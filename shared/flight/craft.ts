@@ -82,6 +82,11 @@ export interface Craft<S extends CraftState, K> {
   copy(into: S, from: S): void;
   /** Whether manoeuvre `m` may begin now (its burst is ready, its gear worn). */
   open(m: Manoeuvre, s: S): boolean;
+  /**
+   * The manoeuvre that, begun now from `s`, flies exactly as `m` does from its tick `t` on (`passing`: a pass gate is
+   * ahead), or -1: the look then flies one of them.
+   */
+  alike?(m: Manoeuvre, t: number, s: S, passing: boolean): number;
   /** Clears what a manoeuvre's program remembers, as it begins. */
   begin(m: Manoeuvre, s: S): void;
   /** The reference at tick `t` of manoeuvre `m`, steering by `aim`. */

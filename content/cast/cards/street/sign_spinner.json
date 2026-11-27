@@ -1,0 +1,33 @@
+{
+  "id": "street:sign_spinner",
+  "name": "The sign spinner",
+  "pitch": "A man spins a GOING OUT OF BUSINESS sign outside a mattress store that has been going out of business for eleven years. He takes the spinning very seriously, and he is about to lose the job anyway.",
+  "roles": [
+    { "role": "spinner", "who": "a wiry man in a sweat-soaked tee, cast:pedestrian, devoted to his craft" },
+    { "role": "owner", "who": "the mattress store's owner, who drives a car worth more than the store" }
+  ],
+  "place": ["storefront", "corner", "busy"],
+  "player": [
+    "Ask for a go with the sign and spin it worse or better than him",
+    "Hand him water, and he spins faster and tells you his life story",
+    "Kick the sign into the road"
+  ],
+  "escalates": "A kicked sign lands on the owner's windshield. The owner gets out, fires the spinner on the spot for letting it happen, and the spinner, now free, follows the player around the city as an unpaid hype man who points at things they do.",
+  "beats": [
+    "He spins, flips, catches, and points at the store",
+    "He notices the player and spins harder, as a challenge",
+    "The owner's car pulls up to check on him",
+    "He is kept, fired or promoted by what the player did"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "drive", "give", "follow"],
+  "items": ["core:waterskin"],
+  "lines": [
+    "Eleven years! Last days! Everything must go!",
+    "You don't spin the sign. The sign spins you.",
+    "Is that your car? Sir, you are blocking my audience.",
+    "I'm free. I've never been free. Where are we going?"
+  ]
+}
