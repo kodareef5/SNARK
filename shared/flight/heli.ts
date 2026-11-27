@@ -13,6 +13,8 @@ import type { CollisionWorld } from "../world/collide.ts";
 import { groundUnder } from "../world/collide.ts";
 import { helicopterWorld } from "../world/helicopter.ts";
 import { castWorld, rayHit } from "../world/ray.ts";
+import { copyModel, HeliBody, heliModel, loadModel, stepModel, type HeliModelParams, type ModelStep } from "./heli-model.ts";
+import { HeliNear, heliShapes, type HeliShapes } from "./heli-near.ts";
 import { Course, GATE_CATCH, GATE_LAND, GATE_PASS, GATE_STOP, type Aim } from "./course.ts";
 import type { Craft, CraftState, Fair, Manoeuvre, Ref } from "./craft.ts";
 import { PRECISE_GAIN, rotorClimb, rotorCyclic, rotorNose } from "./heli-autopilot.ts";
@@ -167,22 +169,44 @@ export function heliCourse(e: HeliEnvelope, tr: Traits = EVEN): Course {
 }
 
 export class HeliState implements CraftState {
-  /** The rotor solver's state as the game loads it from a body (shared/sim/families/rotor.ts). */
-  readonly body: FullState = { ...solverState };
+  /** What the pilot, the programs and the reflex read: the model's state, or the real one's mirrored (HeliCraft). */
+  readonly body = new HeliBody();
+  /** The rotor solver's state as the game loads it from a body (shared/sim/families/rotor.ts): what the real step steps. */
+  readonly full: FullState = { ...solverState };
   /** The manoeuvre asks to come down: touching the ground is then no contact. */
   landing = false;
   /** The pilot's character (shared/flight/traits.ts), set by the pilot. */
   traits: Traits = EVEN;
+  /** What the model meets round this state, made the first time the model steps it; never copied. */
+  near: HeliNear | null = null;
 }
 
-/** Loads `s` from a helicopter's body, as the game's rotor step does before it steps. */
+/** Loads the solver's state of `s` from a helicopter's body, as the game's rotor step does before it steps. */
 export function heliLoad(s: HeliState, b: Body): void {
-  const st = s.body;
+  const st = s.full;
   loadState(st, b);
   st.rotorRpm = b.vehicleRotorRpm;
   st.rotorPhase = b.vehicleRotorPhase;
   st.collective = b.vehicleCollective;
   st.rotorCondition = b.vehicleRotorCondition;
+}
+
+/** The real state's numbers the programs and the reflex read, as they are. */
+function mirror(b: HeliBody, f: FullState): void {
+  b.x = f.x;
+  b.y = f.y;
+  b.z = f.z;
+  b.vx = f.vx;
+  b.vy = f.vy;
+  b.vz = f.vz;
+  b.yaw = f.yaw;
+  b.yawRate = f.yawRate;
+  b.grounded = f.grounded;
+  b.fuel = f.fuel;
+  b.rotorRpm = f.rotorRpm;
+  b.collective = f.collective;
+  b.engineOn = f.engineOn;
+  b.rotorCondition = f.rotorCondition;
 }
 
 export function heliKeys(): HelicopterInput {
@@ -194,7 +218,7 @@ export function heliKeys(): HelicopterInput {
  * strike is the impact the step reports or the speed it took off the craft (`lost`), whichever is more: a contact the
  * physics stops dead can report no impact along its normal.
  */
-export function heliHit(e: HeliEnvelope, r: Readonly<HelicopterStep>, landing: boolean, grounded0: boolean, grounded: boolean, lost: number): number {
+export function heliHit(e: HeliEnvelope, r: Readonly<Pick<HelicopterStep, "blocked" | "impactSpeed" | "rotorHit" | "landSpeed">>, landing: boolean, grounded0: boolean, grounded: boolean, lost: number): number {
   let hit = 0;
   if (r.rotorHit) hit = Math.max(r.impactSpeed, lost, 1);
   else if (r.blocked !== null && Math.max(r.impactSpeed, lost) > GRAZE) hit = Math.max(r.impactSpeed, lost);
@@ -205,8 +229,9 @@ export function heliHit(e: HeliEnvelope, r: Readonly<HelicopterStep>, landing: b
   return hit;
 }
 
-export class HeliCraft implements Craft<HeliState, HelicopterInput> {
-  readonly name = "heli";
+/** What every helicopter craft shares: its manoeuvres, programs and reflex, and its prices. How it steps is its own. */
+export abstract class HeliCraftBase implements Craft<HeliState, HelicopterInput> {
+  readonly name: string = "heli";
   readonly manoeuvres = HELI_MANOEUVRES;
   readonly cruise: number;
   readonly accel: number;
@@ -230,11 +255,12 @@ export class HeliCraft implements Craft<HeliState, HelicopterInput> {
     return heliKeys();
   }
 
-  copy(into: HeliState, from: HeliState): void {
-    const a = into.body as unknown as Record<string, unknown>, b = from.body as unknown as Record<string, unknown>;
-    for (let i = 0; i < FIELDS.length; i++) a[FIELDS[i]!] = b[FIELDS[i]!];
-    into.landing = from.landing;
-  }
+  /** Copies what a step reads and changes. */
+  abstract copy(into: HeliState, from: HeliState): void;
+  /** Steps `s` one tick with `keys` against `w`, and returns the speed of anything struck (heliHit). */
+  abstract step(w: CollisionWorld, s: HeliState, keys: HelicopterInput): number;
+  /** Loads `s` from a helicopter's body, as the game has it now. */
+  abstract load(s: HeliState, b: Body): void;
 
   open(_m: Manoeuvre, _s: HeliState): boolean {
     return true;
@@ -263,12 +289,6 @@ export class HeliCraft implements Craft<HeliState, HelicopterInput> {
 
   reflex(s: HeliState, ref: Ref, _fair: Fair, keys: HelicopterInput): void {
     heliReflex(this.def, this.env, s, ref, keys);
-  }
-
-  step(w: CollisionWorld, s: HeliState, keys: HelicopterInput): number {
-    const b = s.body, g0 = b.grounded, vx = b.vx, vy = b.vy, vz = b.vz;
-    const r = stepHelicopter(b, keys, this.def, helicopterWorld(w));
-    return heliHit(this.env, r, s.landing, g0, b.grounded, r.blocked === null ? 0 : Math.hypot(b.vx - vx, b.vy - vy, b.vz - vz));
   }
 
   short(w: CollisionWorld, s: HeliState, need: number): boolean {
@@ -309,6 +329,63 @@ export class HeliCraft implements Craft<HeliState, HelicopterInput> {
   }
 }
 
+/** The helicopter flown ahead by the game's own rotor step: the truth the model is judged by, and the lab's control. */
+export class HeliCraft extends HeliCraftBase {
+  copy(into: HeliState, from: HeliState): void {
+    const a = into.full as unknown as Record<string, unknown>, b = from.full as unknown as Record<string, unknown>;
+    for (let i = 0; i < FIELDS.length; i++) a[FIELDS[i]!] = b[FIELDS[i]!];
+    mirror(into.body, into.full);
+    into.landing = from.landing;
+  }
+
+  step(w: CollisionWorld, s: HeliState, keys: HelicopterInput): number {
+    const b = s.full, g0 = b.grounded, vx = b.vx, vy = b.vy, vz = b.vz;
+    const r = stepHelicopter(b, keys, this.def, helicopterWorld(w));
+    mirror(s.body, b);
+    return heliHit(this.env, r, s.landing, g0, b.grounded, r.blocked === null ? 0 : Math.hypot(b.vx - vx, b.vy - vy, b.vz - vz));
+  }
+
+  load(s: HeliState, b: Body): void {
+    heliLoad(s, b);
+    mirror(s.body, s.full);
+  }
+}
+
+/**
+ * The helicopter flown ahead by its model (shared/flight/heli-model.ts), measured from the real step once a definition,
+ * against the world round it (shared/flight/heli-near.ts): a few microseconds a step where the real one takes a hundred.
+ */
+export class HeliModelCraft extends HeliCraftBase {
+  readonly model: HeliModelParams;
+  readonly shapes: HeliShapes;
+  private readonly met: ModelStep = { blocked: null, impactSpeed: 0, rotorHit: false, landSpeed: 0 };
+
+  constructor(def: RotorVehicleDefinition, hurt: HeliHurt) {
+    super(def, hurt);
+    this.model = heliModel(def);
+    this.shapes = heliShapes(def);
+  }
+
+  copy(into: HeliState, from: HeliState): void {
+    copyModel(into.body, from.body);
+    into.landing = from.landing;
+  }
+
+  step(w: CollisionWorld, s: HeliState, keys: HelicopterInput): number {
+    const b = s.body, g0 = b.grounded, out = this.met;
+    const near = (s.near ??= new HeliNear(this.shapes));
+    near.ensure(w, b.x, b.z, b.vx, b.vz);
+    stepModel(this.model, b, keys, near, out);
+    near.strike(b, out);
+    return heliHit(this.env, out, s.landing, g0, b.grounded, out.impactSpeed);
+  }
+
+  load(s: HeliState, b: Body): void {
+    heliLoad(s, b);
+    loadModel(s.body, s.full);
+  }
+}
+
 /** Metres to the first thing hit from (x, y, z) along (dx, dy, dz) within `reach`, or Infinity. */
 function cast(w: CollisionWorld, x: number, y: number, z: number, dx: number, dy: number, dz: number, reach: number): number {
   return castWorld(w, x, y, z, dx, dy, dz, reach, true) !== 0 ? rayHit.t : Infinity;
@@ -332,7 +409,7 @@ function turnRef(ref: Ref, a: number): void {
  * Steers for the aim's point (`line`) or its gate's middle at up to `cap`, braking in time for a turn, a stop or a
  * landing; a landing comes in low, or `high` over what stands round its spot.
  */
-function seek(e: HeliEnvelope, tr: Traits, b: FullState, aim: Aim, cap: number, line: boolean, high: boolean, ref: Ref): void {
+function seek(e: HeliEnvelope, tr: Traits, b: HeliBody, aim: Aim, cap: number, line: boolean, high: boolean, ref: Ref): void {
   // Boldness: braking for a stop left later, and a gate's turn taken faster.
   const mid = b.y + e.height * 0.5, planBrake = e.accel * scaled(PLAN_SHARE, tr.boldness, 0.8, 1.25), turnSlow = e.side * scaled(TURN_SHARE, tr.boldness, 0.8, 1.2);
   let tx = line ? aim.tx : aim.gx, ty = line ? aim.ty : aim.gy, tz = line ? aim.tz : aim.gz;

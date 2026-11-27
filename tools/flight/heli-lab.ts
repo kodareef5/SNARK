@@ -4,7 +4,7 @@
 // the plain seek alone (straight at the next gate's middle, braking in time for a turn or a stop).
 
 import { HELICOPTER_VEHICLE } from "../../content/vehicles/helicopter.ts";
-import { heliFlight, type HeliFlown } from "../../server/flight-heli.ts";
+import { HeliFlight, heliFlight, type HeliFlown } from "../../server/flight-heli.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { GATE_LAND, GATE_PASS } from "../../shared/flight/course.ts";
 import { CENTRE, heliCourse, heliEnvelope } from "../../shared/flight/heli.ts";
@@ -31,6 +31,8 @@ export function labHeli(): RotorVehicleDefinition {
   return { ...HELICOPTER_VEHICLE, spec: { ...HELICOPTER_VEHICLE.spec, ...Object.fromEntries(changes.map(([k, v]) => [k!, Number(v)])) } };
 }
 const DEF = labHeli();
+// With HELI_LOOK=real the look-ahead steps the real rotor step in place of its model: the lab's control.
+if (process.env.HELI_LOOK === "real") HeliFlight.real = true;
 const ENV = heliEnvelope(DEF, { impact: HURT_IMPACT, landing: HURT_LANDING });
 
 export interface BuiltHeli {

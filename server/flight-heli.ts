@@ -6,7 +6,7 @@
 // Nothing is hooked until something asks to fly one (heliFlight), so a world with no helicopter flown runs as before.
 
 import type { Course } from "../shared/flight/course.ts";
-import { gatePace, HELI_PRICES, HeliCraft, heliCourse, heliHit, heliKeys, heliLoad, type HeliHurt, type HeliState } from "../shared/flight/heli.ts";
+import { gatePace, HELI_PRICES, HeliCraft, HeliCraftBase, heliCourse, heliHit, heliKeys, HeliModelCraft, type HeliHurt, type HeliState } from "../shared/flight/heli.ts";
 import { Budget, Crowd, Pilot } from "../shared/flight/pilot.ts";
 import { traitsOf, type Traits } from "../shared/flight/traits.ts";
 import type { Body } from "../shared/sim/character.ts";
@@ -27,7 +27,7 @@ const SEEN = 40;
 export class HeliFlown {
   readonly e: number;
   readonly gen: number;
-  readonly craft: HeliCraft;
+  readonly craft: HeliCraftBase;
   readonly pilot: Pilot<HeliState, HelicopterInput>;
   /** This tick's controls, as urban steps the aircraft with them. */
   readonly input = heliKeys();
@@ -47,7 +47,7 @@ export class HeliFlown {
     this.pilot.struck(hit);
   }
 
-  constructor(e: number, gen: number, craft: HeliCraft, pilot: Pilot<HeliState, HelicopterInput>) {
+  constructor(e: number, gen: number, craft: HeliCraftBase, pilot: Pilot<HeliState, HelicopterInput>) {
     this.e = e;
     this.gen = gen;
     this.craft = craft;
@@ -74,10 +74,12 @@ export interface HeliReport {
 }
 
 export class HeliFlight {
+  /** Looks ahead by the real rotor step in place of its model: the lab's control, as dear as it is true. */
+  static real = false;
   private readonly world: ServerWorld;
   private readonly urban: Urban;
   private readonly flown = new Map<number, HeliFlown>();
-  private readonly crafts = new Map<RotorVehicleDefinition, HeliCraft>();
+  private readonly crafts = new Map<RotorVehicleDefinition, HeliCraftBase>();
   readonly budget = new Budget();
   /** Look-ahead steps all flown helicopters together may take in a tick (FlightHeliStepsPerTick). */
   private readonly steps: () => number;
@@ -115,7 +117,7 @@ export class HeliFlight {
     if (had && had.craft.def === def) return had;
     let craft = this.crafts.get(def);
     // A definition the settings changed (urban.retable) is a craft of its own, its envelope read and measured again.
-    if (!craft) this.crafts.set(def, (craft = new HeliCraft(def, HURT)));
+    if (!craft) this.crafts.set(def, (craft = HeliFlight.real ? new HeliCraft(def, HURT) : new HeliModelCraft(def, HURT)));
     // Its character from its id, as server/flight.ts draws a flyer's.
     const env = craft.env, traits = had?.pilot.traits ?? traitsOf(ents.pid[e]!);
     const course = had ? had.course.fit(env.radius, env.height, gatePace(env, traits), env.climb, env.accel, env.descent) : heliCourse(env, traits);
@@ -173,7 +175,7 @@ export class HeliFlight {
       this.budget.left = this.budget.full = Math.max(0, this.steps());
     }
     const pilot = f.pilot;
-    heliLoad(pilot.now, b);
+    f.craft.load(pilot.now, b);
     f.grounded0 = b.grounded;
     f.vx0 = b.vx;
     f.vy0 = b.vy;
