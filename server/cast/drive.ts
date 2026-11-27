@@ -9,7 +9,9 @@ import { COMPACT } from "../../content/vehicles/compact.ts";
 import type { VehicleSpec, VehicleSurface } from "../../shared/sim/vehicle.ts";
 import { ASPHALT, GROUND_CLASS, OFFROAD, PAVING } from "../../shared/world/vehicle-surface.ts";
 import { holds } from "./pace.ts";
+import { parkTurn } from "./park.ts";
 import { legPace, planBrake, planRoute, surfaceAt } from "./plan.ts";
+import { pursueAim } from "./pursue.ts";
 import { BASE, wishAt, type Style } from "./style.ts";
 import type { ArcQuestion, CastWorld, Mover } from "./world.ts";
 
@@ -402,6 +404,18 @@ export class Driver {
 
   /** One turn toward (tx, tz) at `tick`; `ahead` says whether something is in front of the car. The keys are left in `moveX`, `moveZ` and `handbrake`. */
   turn(w: CastWorld, tick: number, car: CarState, tx: number, tz: number, ahead: (car: CarState) => boolean, cruise?: number): Turn {
+    // Parking near its spot, it drives itself in (park.ts); chasing or getting away, its quarry sets its goal (pursue.ts).
+    const intent = this.style.intent;
+    if (intent === "park" && this.spot) {
+      const parked = parkTurn(this, w, tick, car);
+      if (parked !== null) return parked;
+      tx = this.spot.x;
+      tz = this.spot.z;
+    } else if ((intent === "chase" || intent === "getaway") && this.quarry) {
+      pursueAim(this, w, tick, car, tx, tz, GOAL);
+      tx = GOAL.x;
+      tz = GOAL.z;
+    }
     if (!this.route) {
       if (tick < this.retryAt) return "none";
       this.route = route(w, car.x, car.z, tx, tz, this.avoid, car.size, this.style);
@@ -428,7 +442,7 @@ export class Driver {
     if (arcs && tick < this.arcUntil && w.arc!.acts()) return this.onArc(w, tick, car, ahead(car));
     if (tick < this.backUntil) {
       // It stops backing once there is no room behind, or it has backed far enough.
-      if (arcClear(w, car, this.backSteer, -1, 0.5, 0.25) >= 0.25 && Math.hypot(car.x - this.stuckX, car.z - this.stuckZ) < BACK_M) return this.set(Math.round(STEER_SIGN * this.backSteer * 127), -70, false, "back");
+      if (arcClear(w, car, this.backSteer, -1, 0.5, 0.25) >= 0.25 && Math.hypot(car.x - this.stuckX, car.z - this.stuckZ) < BACK_M) return this.press(Math.round(STEER_SIGN * this.backSteer * 127), -70, false, "back");
       this.backUntil = tick;
     }
     // Its pace wanders along the road as a person's does, about what its style wishes, unless it is told one.
@@ -437,7 +451,7 @@ export class Driver {
     this.odoZ = car.z;
     const k = keys(car, this.route, this.next, ahead(car), cruise ?? wishAt(this.style, this.metres), this.sees ? w : undefined, false, this.style);
     this.next = k.next;
-    if (k.done) return this.set(0, 0, true, "done");
+    if (k.done) return this.press(0, 0, true, "done");
     if (arcs) {
       // With something on its way, it asks the decider which arc to take, and drives on till told.
       const steer = (k.moveX / 127) * STEER_SIGN, room = lookAhead(w, car, steer, 0, this.brakeNow(car)), seen = sight.what !== NOTHING;
@@ -470,7 +484,7 @@ export class Driver {
       this.lastZ = car.z;
       this.lastT = tick;
     }
-    return this.set(k.moveX, k.moveZ, k.handbrake, "drive");
+    return this.press(k.moveX, k.moveZ, k.handbrake, "drive");
   }
 
   /** m/s² it plans its slowing at on the ground under it now. */
@@ -513,7 +527,7 @@ export class Driver {
         this.arcUntil = tick;
         const nose = (car.size ?? COMPACT_SIZE).halfLength + AVOID_R;
         this.stuck(w, tick, car, this.next, car.x + Math.sin(car.yaw) * nose, car.z + Math.cos(car.yaw) * nose, AVOID_R);
-        return this.set(0, 0, false, "back");
+        return this.press(0, 0, false, "back");
       }
     }
     if (this.arcPace < 0 && (arcClear(w, car, this.arcSteer, -1, 0.5, 0.25) < 0.25 || Math.hypot(car.x - this.stuckX, car.z - this.stuckZ) >= BACK_M)) this.arcUntil = tick;
@@ -538,7 +552,7 @@ export class Driver {
       }
     }
     const throttle = Math.max(-1, Math.min(1, (pace - along) * 0.35));
-    return this.set(Math.round(STEER_SIGN * steer * 127), Math.round(throttle * 127), pace === 0 && car.speed < 0.5, pace < 0 ? "back" : "drive");
+    return this.press(Math.round(STEER_SIGN * steer * 127), Math.round(throttle * 127), pace === 0 && car.speed < 0.5, pace < 0 ? "back" : "drive");
   }
 
   /** Stuck: it backs off with a steer chosen for the room, and its next route keeps out of (x, z), `r` about. */
@@ -558,13 +572,17 @@ export class Driver {
     this.route = null;
   }
 
-  private set(moveX: number, moveZ: number, handbrake: boolean, turn: Turn): Turn {
+  /** Leaves its keys for this turn, and says what the turn was. */
+  press(moveX: number, moveZ: number, handbrake: boolean, turn: Turn): Turn {
     this.moveX = moveX;
     this.moveZ = moveZ;
     this.handbrake = handbrake;
     return turn;
   }
 }
+
+/** The goal a pursuing driver's quarry gives it this turn. */
+const GOAL = { x: 0, z: 0 };
 
 /** What a driver's look along its way found last: nothing, something built or something that moves; where, how big
  * (a car along its heading, `half` either side), whether it moves and comes this way, and the speed it lets the car go at. */
