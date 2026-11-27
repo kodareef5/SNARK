@@ -67,6 +67,8 @@ export interface Spec {
   budget?: number;
   /** Counts the movers each point was asked about and answered for (`--fair`). */
   fair?: boolean;
+  /** False leaves the lane with no clock, so nothing gives way for time and two runs do the same work (`--no-clock`). */
+  clock?: boolean;
 }
 
 /** A scene built: its world, its movers, and what is done between ticks (new goals, the drivers' turns). */
@@ -357,7 +359,7 @@ export function build(s: Spec): Built {
   if (s.caps) for (let c = 0; c < 3; c++) w.host.decide.caps[c] = s.caps[c]!;
   if (s.budget !== undefined) w.host.decide.budget = s.budget;
   // The lane is timed as in a game, so the decider gives way where the tick has no room.
-  w.host.game.lane.setClock(() => performance.now());
+  if (s.clock !== false) w.host.game.lane.setClock(() => performance.now());
   let last = 0;
   return {
     lab: w,
@@ -513,8 +515,8 @@ export function run(s: Spec): Result {
 
 // ---------------------------------------------------------------- one answer
 
-/** What the answers being timed did: pieces gathered, rays cast, body queries and bodies found, straight lines tried. */
-const work = { gathers: 0, pieces: 0, casts: 0, arounds: 0, bodies: 0, sights: 0 };
+/** What the answers being timed did: pieces gathered, rays cast, body queries and bodies found, straight lines tried, movers a car weighed. */
+const work = { gathers: 0, pieces: 0, casts: 0, arounds: 0, bodies: 0, sights: 0, movers: 0 };
 let counting = false;
 
 /** Counts the work of every answer from here on (prototypes wrapped; nothing in the game is changed). */
@@ -584,6 +586,13 @@ export function answers(s: Spec): { rows: AnswerRow[]; load: [number, number]; t
   countWork();
   const b = build(s), w = b.lab, host = w.host, d = host.decide, ents = w.world.ents;
   const nav = host.creatures.mind.ladder as unknown as Nav;
+  // What moves that a car's arcs are weighed against.
+  const cw = host.cast.cast.world, movers = cw.movers?.bind(cw);
+  if (movers) cw.movers = (x, z, r, self) => {
+    const out = movers(x, z, r, self);
+    work.movers += out.length;
+    return out;
+  };
   // Answers timed six times over would spend the row's time: here nothing gives way, so every answer of the scene is seen.
   d.budget = Infinity;
   host.game.lane.setClock(() => 0);
@@ -912,7 +921,7 @@ function child(args: string[], env: Record<string, string> = {}): { out: string;
 function line(r: Result): string {
   const p = r.parts, pts = r.points.filter((q) => q.put > 0).map((q) => `${q.name} ${q.answered}/${q.put}${q.cut ? ` cut ${q.cut}${q.late ? ` (late ${q.late})` : ""}` : ""}`).join(", ");
   const fair = r.fair ? `; heard ${r.fair.filter((q) => q.asked > 0).map((q) => `${q.name} ${q.answered}/${q.asked}${q.starved ? ` starved ${q.starved}` : ""}`).join(", ")}` : "";
-  return `${r.spec.scene} ${r.movers} ${r.spec.near ? "near" : "none"} ${r.spec.policy.padEnd(5)}${r.spec.caps ? ` caps ${r.spec.caps.join("/")}` : ""}${r.spec.budget !== undefined ? ` budget ${r.spec.budget}` : ""} load ${r.load[0].toFixed(1)}: tick ${f1(r.tick.median / 1000)} ms; decide ${f1(p.row.median)} µs, 99th ${f1(p.row.p99)}, most ${f1(p.row.most)} (off the run queue: 99th ${f1(p.rowOwn.p99)}, most ${f1(p.rowOwn.most)});${r.yielded ? ` lane gave way in ${r.yielded} ticks;` : ""} creatures ${f1(p.creatures.median)}, courses ${f1(p.courses.median)}, cast ${f1(p.spawner.median + p.drivers.median)}; a tick rings ${f1(r.perTick.ring.mean)} probes ${f1(r.perTick.probe.mean)} yes ${f1(r.perTick.yes.mean)}; stuck ${r.stuckTicks}, done ${r.done}; ${pts}${fair}`;
+  return `${r.spec.scene} ${r.movers} ${r.spec.near ? "near" : "none"} ${r.spec.policy.padEnd(5)}${r.spec.caps ? ` caps ${r.spec.caps.join("/")}` : ""}${r.spec.budget !== undefined ? ` budget ${r.spec.budget}` : ""}${r.spec.clock === false ? " no clock" : ""} load ${r.load[0].toFixed(1)}: tick ${f1(r.tick.median / 1000)} ms; decide ${f1(p.row.median)} µs, 99th ${f1(p.row.p99)}, most ${f1(p.row.most)} (off the run queue: 99th ${f1(p.rowOwn.p99)}, most ${f1(p.rowOwn.most)});${r.yielded ? ` lane gave way in ${r.yielded} ticks;` : ""} creatures ${f1(p.creatures.median)}, courses ${f1(p.courses.median)}, cast ${f1(p.spawner.median + p.drivers.median)}; a tick rings ${f1(r.perTick.ring.mean)} probes ${f1(r.perTick.probe.mean)} yes ${f1(r.perTick.yes.mean)}; stuck ${r.stuckTicks}, done ${r.done}; ${pts}${fair}`;
 }
 
 export function benchDecide(section: Section, record: Row): void {
@@ -940,7 +949,7 @@ if (import.meta.main) {
   const nears = list("--near", ["none", "near"] as const, ["none", "near"]), policies = list("--policies", ["off", "watch", "rule"] as const, ["off", "watch", "rule"]);
   const rounds = Number(arg("--rounds") ?? 3), seconds = Number(arg("--seconds") ?? 10), warm = Number(arg("--warm") ?? 5), cars = Number(arg("--cars") ?? 50);
   const caps = arg("--caps")?.split(",").map(Number), budget = arg("--budget") !== undefined ? Number(arg("--budget")) : undefined;
-  const base = (scene: SceneName, n: number, near: boolean, policy: PolicyName): Spec => ({ scene, movers: n, near, policy, seed: 1, warm, seconds, cars, ...(caps ? { caps } : {}), ...(budget !== undefined ? { budget } : {}), ...(process.argv.includes("--fair") ? { fair: true } : {}) });
+  const base = (scene: SceneName, n: number, near: boolean, policy: PolicyName): Spec => ({ scene, movers: n, near, policy, seed: 1, warm, seconds, cars, ...(caps ? { caps } : {}), ...(budget !== undefined ? { budget } : {}), ...(process.argv.includes("--fair") ? { fair: true } : {}), ...(process.argv.includes("--no-clock") ? { clock: false } : {}) });
   if (process.argv.includes("--pools")) {
     for (const r of pools()) console.log(`${r.name.padEnd(40)} ${(r.bytes / 1024).toFixed(1).padStart(9)} KB`);
   } else if (process.argv.includes("--log")) {

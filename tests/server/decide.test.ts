@@ -300,6 +300,25 @@ test("the row begins no answer once its time for the tick is spent", () => {
   expect(d.report().points[0]!.counts).toMatchObject({ cut: 2, late: 2, over: 0 });
 });
 
+test("the cheapest questions are answered first, so the row's time runs out on rings", () => {
+  const at = { ms: 0 };
+  const lane = new Lane(() => at.ms);
+  const { d } = decider({ lane });
+  const ring = new Probe("ring", COST_RING), yes = new Probe("yes", COST_YES);
+  const answer = ring.answer.bind(ring);
+  // A ring takes all the row's time; the yes or no questions asked after it, and less deep, are still answered.
+  ring.answer = (e, tick, rung, ask) => ((at.ms += BUDGET_MS), answer(e, tick, rung, ask));
+  const r = d.add(ring), y = d.add(yes);
+  d.set("*=rule");
+  lane.begin();
+  d.put(r, 1, 3);
+  d.put(r, 2, 3);
+  for (let e = 0; e < 5; e++) d.put(y, 10 + e, 0);
+  d.step(1);
+  expect([ring.asked, yes.asked.length]).toEqual([[1], 5]);
+  expect(d.report().points[0]!.counts).toMatchObject({ cut: 1, late: 1 });
+});
+
 test("a question put before its point was turned off is not acted on", () => {
   const { d } = decider();
   const p = new Probe("a", COST_YES);
