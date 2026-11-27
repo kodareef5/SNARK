@@ -889,7 +889,8 @@ export function pools(): { name: string; bytes: number }[] {
 
 /** The decision log at its default sample over a run of scene `s`: lines and bytes, a day's megabytes at that pace, and the writes. */
 export async function logRun(s: Spec, dir: string): Promise<{ lines: number; bytes: number; dropped: number; seconds: number; perDayMB: number; writes: number }> {
-  const b = build({ ...s, policy: "rule" }), w = b.lab, d = w.host.decide;
+  // With no clock, so a busy machine's lane does not cut the answers the log would sample.
+  const b = build({ ...s, policy: "rule", clock: false }), w = b.lab, d = w.host.decide;
   const log = new LineLog(dir, "decide-bench");
   const ctx = (d as unknown as { ctx: { log: LineLog | null; settings?: () => { policy: string; sample: number; megabytes: number } } }).ctx;
   ctx.log = log;
