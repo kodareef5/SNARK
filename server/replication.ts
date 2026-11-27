@@ -8,7 +8,7 @@ import { CHUNK_SIZE, TICK_RATE, chunkAt, chunkCount, chunkCx, chunkCz } from "..
 import type { BitReader, BitWriter } from "../shared/net/codec.ts";
 import { BUTTON_BITS, HAVE_MOST, MARGIN_UNKNOWN, OWN_SESSION, REMOVAL_NEWS_TICKS, RESULT_INVALID, RESULT_OK, SESSION_ALIVE, S_CHUNK, S_CHUNK_DROP, S_OWN, S_SNAPSHOT, writeBody } from "../shared/net/protocol.ts";
 import { CH_RELIABLE, CH_UNRELIABLE } from "../shared/net/transport.ts";
-import { MAX_VIEW, SentView, type ViewSelection, VIEW_DEFAULT, VIEW_RING, quantX, quantY, writeViewDelta } from "../shared/net/view.ts";
+import { MAX_VIEW, SentView, type ViewSelection, VIEW_DEFAULT, VIEW_RING, deferred, quantX, quantY, writeViewDelta } from "../shared/net/view.ts";
 import { ContactSnapshot, writeContacts } from "../shared/net/contact.ts";
 import { packVehicleDrive, packVehiclePose, quantVehicleWheel, packVehicleRide } from "../shared/sim/vehicle-body.ts";
 import { packSkateWord } from "../shared/sim/skate-state.ts";
@@ -50,6 +50,8 @@ const FAR_RPM = 500;
 // When a crowd fills the view, keep up to eight bodies within eight metres of the viewer.
 const NEAR_BODIES = 8;
 const NEAR_METRES = 8;
+/** How much of each snapshot's share of updates left out goes into a client's smoothed share: about a second's worth. */
+const DEFERRED_EASE = 1 / 30;
 
 /** What replication needs of the game. It needs nothing of the sessions or the player step. */
 export interface ReplicationContext {
@@ -645,6 +647,7 @@ export class Replication {
       return;
     }
     next.recordSeat(this.world, c.ent, c.drive >= 0);
+    c.deferredShare += ((deferred.due > 0 ? deferred.late / deferred.due : 0) - c.deferredShare) * DEFERRED_EASE;
     c.lastSnapshot = T;
     if (c.vehicleSeatSnapshot === -1) c.vehicleSeatSnapshot = T;
     c.conn.send(CH_UNRELIABLE, w.bytes());

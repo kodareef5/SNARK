@@ -1,0 +1,39 @@
+{
+  "id": "waterfront:yacht_party",
+  "name": "The yacht party",
+  "pitch": "An influencer throws a party on a rented yacht at the marina and pretends he owns it. Everyone on board is filming everyone else, and the real owner is on his way.",
+  "roles": [
+    { "role": "host", "who": "a tanned influencer in an open shirt who calls everyone king" },
+    { "role": "guests", "who": "a dozen beautiful people in swimwear, cast:beachgoer, dancing for their phones" },
+    { "role": "bouncer", "who": "a huge man with a clipboard and no list on it" },
+    { "role": "owner", "who": "the yacht's real owner, a plumber from out of town who won it in a raffle, arriving by taxi" }
+  ],
+  "place": ["marina", "beach"],
+  "player": [
+    "Talk past the bouncer as the DJ, the caterer or the owner",
+    "Sell the guests narcoberries as vitamins",
+    "Tell the real owner where his yacht is",
+    "Push the host off the dock",
+    "Untie the yacht and sail it away with everyone still dancing"
+  ],
+  "escalates": "Pushed in, the host comes up laughing, declares the player the vibe, and the whole party follows the player off the yacht in a conga line through the city, live on every phone, until the police and the owner catch up with it at once.",
+  "beats": [
+    "Music, dancing, a bouncer at the gangway",
+    "The player gets on, or makes a scene trying",
+    "The host performs for the phones; the guests flirt and film",
+    "The owner arrives and the lie comes apart",
+    "The party ends in the water, on the open sea, or as a conga line downtown"
+  ],
+  "tone": ["racy", "obnoxious", "comic"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "drive", "sail", "follow", "crowd", "memory"],
+  "items": ["core:narcoberry"],
+  "lines": [
+    "King! Welcome aboard my boat. My personal boat.",
+    "You're not on the list. There is no list. You're still not on it.",
+    "Why is my yacht on the internet?",
+    "Everybody follow the vibe! The vibe is leaving!"
+  ],
+  "hours": [20, 3]
+}

@@ -73,6 +73,12 @@ export interface Part {
   pid?: number;
   /** Arrived and gone. */
   gone?: boolean;
+  /** Its own options of the scene's `each` choices, rolled when cast; over the story's. */
+  choices?: Record<string, string>;
+  /** Loops still to go of each `again` step, by step index, once reached. */
+  loops?: Record<number, number>;
+  /** World tick it may come in from: a crowd arrives over a while, not all at once. */
+  enterAt?: number;
 }
 
 export interface Story {
@@ -103,6 +109,8 @@ export interface Story {
   history: string[];
   /** A story that must wake at this world tick whatever the pace (police coming to trouble). */
   due?: number;
+  /** What an admin asked for in playing it (Cast.play): choices held for everyone, a head count, people there at once. */
+  asked?: { fixed?: string[]; count?: number; now?: boolean };
 }
 
 /** A place: what it is, how many it holds at once, and, for a queue, its line. */

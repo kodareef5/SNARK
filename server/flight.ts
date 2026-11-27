@@ -140,7 +140,6 @@ export class Flight {
     if (!craft) byMove.set(p, (craft = make(p)));
     const course = new Course().fit(p.radius, p.height, craft.cruise, craft.climb, craft.accel);
     const f = new Flown(e, ents.gen[e]!, craft, new Pilot(craft, course, p.radius, p.height));
-    if (craft.looks) f.pilot.prices = { ...f.pilot.prices, ...craft.looks };
     // Its character from who it is, so that no two fly alike.
     f.pilot.traits = traitsOf(ents.pid[e]!);
     if (had) this.drop(had);

@@ -56,6 +56,8 @@ export interface Played {
   wrecked?: boolean;
   /** The most level speed reached, as a share of the best the craft holds. */
   fastest?: number;
+  /** The pilot's own counts of its looks (PilotCounts): probes, runs given up and twins, and the shadow's tallies. */
+  looks?: Record<string, number>;
   /** What was wrong with the scene itself, which a pilot cannot be blamed for. */
   faults: string[];
   /** Ticks each manoeuvre was in hand, by name. */
