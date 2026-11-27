@@ -132,7 +132,104 @@ export type Step = (
   /** Back to step `from` of its own script, a number of times in the range (rolled per body), then on. */
   | { do: "again"; from: number; times: [number, number] }
   | { do: "leave"; pace?: "stroll" | "walk" | "run" | "drive" }
+  /** Items made for the story's player (1 unless `n`). */
+  | { do: "give"; item: string; n?: number }
+  /** Items taken from the story's player, all or none; one who lacks them raises `lacks:<item>`. */
+  | { do: "take"; item: string; n?: number }
+  /** A word or number kept on the story's player (its vars), for a later scene's `if`. */
+  | { do: "set"; name: string; to: string | number }
+  | { do: "add"; name: string; by: number }
+  /** A scene played for the story's player later, `after` seconds on, its `same` role played by the same person. */
+  | { do: "follow_up"; scene: string; after: [number, number]; same?: string }
+  /** A pin on the story's player's map, for its team, where the step runs. */
+  | { do: "pin"; label: string }
+  /** A line to the story's player alone. */
+  | { do: "notice"; text: string }
+  /** Good (above 0) or bad luck, -3 to 3, for `s` seconds: a roll leans its way. */
+  | { do: "luck"; by: number; s: number }
 ) & { when?: Record<string, string> };
+
+/** The steps that change the game for the story's player: a beat's `then` holds only these. */
+export type OutcomeKind = "give" | "take" | "set" | "add" | "follow_up" | "pin" | "notice" | "luck";
+export const OUTCOMES: readonly OutcomeKind[] = ["give", "take", "set", "add", "follow_up", "pin", "notice", "luck"];
+export type Outcome = Extract<Step, { do: OutcomeKind }>;
+
+/** What the stage raises on a story for its beat to answer. `watched` is a stare; `harassed` is near, stare or bump again
+ * and again within a short time, or a blow that did no harm; `left` is the story's players all gone off; `done` every
+ * part through its beat's script; `timeout` the beat's `most`. The rest name a role, an option or an item after a colon. */
+export const SIGNALS = ["talked", "waved", "watched", "near", "attacked", "harassed", "left", "done", "timeout"] as const;
+export const NAMED_SIGNALS = ["died", "killed", "picked", "lacks"] as const;
+export type Signal = (typeof SIGNALS)[number] | `${(typeof NAMED_SIGNALS)[number]}:${string}`;
+
+/** A beat to go to by chance: each branch's weight, and which are good or bad for the player, so luck leans the roll. */
+export interface Roll {
+  roll: Record<string, number>;
+  good?: string[];
+  bad?: string[];
+}
+/** Where a signal takes a story: a beat by name, `end` (everyone leaves), or a roll among beats. */
+export type Next = string | Roll;
+export const END = "end";
+
+/** One part of a situation: a script for each role that has one, where each signal takes it, a time limit, and what it
+ * gives as it begins. */
+export interface Beat {
+  script: Record<string, Step[]>;
+  on?: Partial<Record<Signal, Next>>;
+  /** Seconds before it raises `timeout`. */
+  most?: number;
+  then?: Outcome[];
+}
+
+/** How often a scene comes back to a player who saw it, by how deeply it took part (see `repeatFactor`). */
+export type Repeat = "often" | "sometimes" | "once";
+export const REPEATS: readonly Repeat[] = ["often", "sometimes", "once"];
+
+/** Whether a scene may start for a player: its vars (`is`, `not`, at least `min`), what it carries, the hour, a chance. */
+export interface SceneIf {
+  is?: Record<string, string>;
+  not?: Record<string, string>;
+  min?: Record<string, number>;
+  has?: Record<string, number>;
+  /** [from, to) of the game day; from above to wraps past midnight. */
+  hours?: [number, number];
+  chance?: number;
+}
+
+/** How far a player went into a scene: passed by, watched it (came near or stared), or took part. */
+export const PASSED = 0, WATCHED = 1, JOINED = 2;
+
+/** Times its cooldown a scene waits before it comes back to a player who went this deep; Infinity for never. */
+export function repeatFactor(repeat: Repeat | undefined, depth: number): number {
+  if (!repeat || repeat === "often" || depth <= PASSED) return 1;
+  if (depth === WATCHED) return 3;
+  return repeat === "once" ? Infinity : 10;
+}
+
+const NO_STEPS: readonly Step[] = [];
+/** The one beat of a scene written with a plain `script`. */
+export const MAIN = "main";
+
+/** The beat a story of the scene begins in. */
+export function startOf(sc: Scene): string {
+  return sc.beats ? sc.start ?? "" : MAIN;
+}
+
+/** A role's steps in a beat (the start where none is given): the one way the engine reads a script. */
+export function stepsOf(sc: Scene, beat: string | undefined, role: string): readonly Step[] {
+  if (!sc.beats) return sc.script?.[role] ?? NO_STEPS;
+  return sc.beats[beat ?? sc.start ?? ""]?.script?.[role] ?? NO_STEPS;
+}
+
+/** A beat of the scene by name (the start where none is given); a plain scene's script is its one beat. */
+export function beatOf(sc: Scene, beat: string | undefined): Beat | undefined {
+  return sc.beats ? sc.beats[beat ?? sc.start ?? ""] : { script: sc.script ?? {} };
+}
+
+/** Every beat's scripts, a plain scene's one among them. */
+export function scriptsOf(sc: Scene): Record<string, Step[]>[] {
+  return sc.beats ? Object.values(sc.beats).map((b) => b.script ?? {}) : [sc.script ?? {}];
+}
 
 /** One body's option of a choice the scene rolls per body: its weight (1 unless given), and only for one whose traits
  * fit (as a reaction row's `if`). */
@@ -142,7 +239,8 @@ export interface EachOption {
   if?: Partial<Record<keyof Traits, number>>;
 }
 
-/** An activity: its roles, where it happens, a script for each role, and the choices a planner may make in it. */
+/** An activity: its roles, where it happens, a script for each role (or beats, each with scripts of its own, that what
+ * players do moves it between), and the choices a planner may make in it. */
 export interface Scene {
   id: string;
   name: string;
@@ -150,7 +248,15 @@ export interface Scene {
   about: string;
   roles: Role[];
   place: { tags: SpotTag[] };
-  script: Record<string, Step[]>;
+  /** One script for each role; a scene with beats has none. */
+  script?: Record<string, Step[]>;
+  /** A situation's beats by name, and the one it begins in. */
+  beats?: Record<string, Beat>;
+  start?: string;
+  /** Whether it may start for a player, tested for each when made or woken near it. */
+  if?: SceneIf;
+  /** How often it comes back to the same player: by its cooldown alone (often) unless given. */
+  repeat?: Repeat;
   tags: SceneTag[];
   needs: Capability[];
   /** Relative weight when the caster picks among scenes that fit. */
@@ -251,7 +357,7 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
     if (a.aim !== undefined && !(a.aim >= 0 && a.aim <= 1)) out.push(`archetype ${a.id}: aim is within 0 to 1`);
     for (const [k, r] of Object.entries(a.traits ?? {})) if (!TRAIT_NAMES.includes(k as keyof Traits) || !range(r) || r![1] > 1) out.push(`archetype ${a.id}: trait ${k} wants a range within 0 to 1`);
   }
-  const w: CheckWith = { known, archetypes };
+  const w: CheckWith = { known, archetypes, scenes: new Map(c.scenes.map((s) => [s.id, s])), steps: [] };
   for (const s of c.scenes) {
     unique("scene", s.id);
     const roles = new Set(s.roles.map((r) => r.role));
@@ -276,24 +382,20 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
       if (!r.archetypes.length) out.push(`scene ${s.id}: role ${r.role} needs an archetype`);
       if (r.person !== undefined && !(Number.isSafeInteger(r.person) && r.person >= 1)) out.push(`scene ${s.id}: role ${r.role} names a person by store id`);
       for (const a of r.archetypes) if (!archetypes.has(a)) out.push(`scene ${s.id}: role ${r.role}: archetype ${a} is not in the catalogue`);
-      const steps = s.script[r.role];
+      if (s.beats) continue;
+      const steps = s.script?.[r.role];
       if (!steps?.length) {
         out.push(`scene ${s.id}: role ${r.role} has no script`);
         continue;
       }
       if (steps.at(-1)!.do !== "leave") out.push(`scene ${s.id}: role ${r.role}'s script ends with leave (everyone goes where no one is)`);
-      for (const [i, st] of steps.entries()) {
-        const where = `scene ${s.id}: role ${r.role}: ${st.do}`;
-        for (const [k, v] of Object.entries(st.when ?? {})) if (!s.choices?.[k]?.includes(v)) out.push(`${where}: when ${k}=${v} is not one of the scene's choices`);
-        const spec = specOf(st);
-        if (!spec) {
-          out.push(`${where}: no such step`);
-          continue;
-        }
-        for (const f of spec.check(st, s, r, i, w)) out.push(`${where}: ${f}`);
-        if (spec.needs && !s.needs.includes(spec.needs)) out.push(`${where}: the scene needs ${spec.needs}`);
-      }
+      out.push(...checkSteps(steps, `scene ${s.id}: role ${r.role}`, s, r, w));
     }
+    if (s.beats) out.push(...checkBeats(s, w));
+    else if (!s.script) out.push(`scene ${s.id}: needs a script or beats`);
+    if (s.beats && s.script) out.push(`scene ${s.id}: has a script or beats, not both`);
+    if (s.repeat !== undefined && !REPEATS.includes(s.repeat)) out.push(`scene ${s.id}: repeat is often, sometimes or once`);
+    if (s.if) out.push(...checkIf(s.if, known).map((f) => `scene ${s.id}: if: ${f}`));
     for (const spec of Object.values(VERB_SPECS) as VerbSpec[]) if (spec.scene) out.push(...spec.scene(s));
     if (s.hostile && !s.tags.includes("hostile")) out.push(`scene ${s.id}: a hostile scene is tagged hostile`);
     if (s.needs.includes("drive") && !s.tags.includes("vehicle")) out.push(`scene ${s.id}: a scene that drives is tagged vehicle`);
@@ -310,5 +412,105 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
   }
   for (const [k, v] of Object.entries(c.names)) if (!v.length) out.push(`names ${k}: empty`);
   for (const [k, v] of Object.entries(c.sexes ?? {})) if (v !== 0 && v !== 1) out.push(`sexes ${k}: 0 for a man's name, 1 for a woman's`);
+  return out;
+}
+
+/** Every problem with one role's steps, each after `at` ("scene s: role r"). */
+function checkSteps(steps: readonly Step[], at: string, s: Scene, r: Role, w: CheckWith): string[] {
+  const out: string[] = [];
+  const own: CheckWith = { ...w, steps };
+  for (const [i, st] of steps.entries()) {
+    const where = `${at}: ${st?.do}`;
+    if (!st || typeof st !== "object") {
+      out.push(`${at}: a step is not an object`);
+      continue;
+    }
+    for (const [k, v] of Object.entries(st.when ?? {})) if (!s.choices?.[k]?.includes(v)) out.push(`${where}: when ${k}=${v} is not one of the scene's choices`);
+    const spec = specOf(st);
+    if (!spec) {
+      out.push(`${where}: no such step`);
+      continue;
+    }
+    for (const f of spec.check(st, s, r, i, own)) out.push(`${where}: ${f}`);
+    if (spec.needs && !s.needs.includes(spec.needs)) out.push(`${where}: the scene needs ${spec.needs}`);
+  }
+  return out;
+}
+
+/** Every problem with a situation's beats: its start, each beat's scripts, signals, next beats, limit and outcomes. */
+function checkBeats(s: Scene, w: CheckWith): string[] {
+  const out: string[] = [];
+  const beats = s.beats!, names = Object.keys(beats);
+  if (!names.length) out.push(`scene ${s.id}: beats has no beat`);
+  if (!s.start || !Object.hasOwn(beats, s.start)) out.push(`scene ${s.id}: start names one of its beats`);
+  const roles = new Map(s.roles.map((r) => [r.role, r]));
+  for (const [name, b] of Object.entries(beats)) {
+    const at = `scene ${s.id}: beat ${name}`;
+    if (name === END) out.push(`${at}: no beat may be called end`);
+    if (!b || typeof b.script !== "object" || b.script === null) {
+      out.push(`${at}: needs a script, if only {}`);
+      continue;
+    }
+    for (const [role, steps] of Object.entries(b.script)) {
+      const r = roles.get(role);
+      if (!r) out.push(`${at}: role ${role} is not in the scene`);
+      else if (!Array.isArray(steps)) out.push(`${at}: role ${role}'s script is a list of steps`);
+      else out.push(...checkSteps(steps, `${at}: role ${role}`, s, r, w));
+    }
+    for (const [sig, next] of Object.entries(b.on ?? {})) {
+      const bad = signalFault(sig, s, w.known);
+      if (bad) out.push(`${at}: on ${sig}: ${bad}`);
+      out.push(...nextFaults(next, beats).map((f) => `${at}: on ${sig}: ${f}`));
+    }
+    if (b.most !== undefined && !(b.most > 0)) out.push(`${at}: most is seconds above 0`);
+    for (const o of b.then ?? []) {
+      if (!OUTCOMES.includes(o?.do)) {
+        out.push(`${at}: then: ${o?.do} is not an outcome (${OUTCOMES.join(", ")})`);
+        continue;
+      }
+      for (const f of specOf(o)!.check(o, s, s.roles[0]!, 0, { ...w, steps: [] })) out.push(`${at}: then: ${o.do}: ${f}`);
+    }
+  }
+  return out;
+}
+
+function signalFault(sig: string, s: Scene, known: Known): string | null {
+  if ((SIGNALS as readonly string[]).includes(sig)) return null;
+  const colon = sig.indexOf(":"), kind = sig.slice(0, colon), arg = sig.slice(colon + 1);
+  if (colon < 0 || !(NAMED_SIGNALS as readonly string[]).includes(kind)) return `no such signal (${[...SIGNALS, ...NAMED_SIGNALS.map((k) => `${k}:…`)].join(", ")})`;
+  if ((kind === "died" || kind === "killed") && !s.roles.some((r) => r.role === arg)) return `role ${arg} is not in the scene`;
+  if (kind === "picked" && !/^[a-z][a-z0-9_]*$/.test(arg)) return "an option is a word in lower case";
+  if (kind === "lacks" && !known.items.has(arg)) return `${arg} is no item`;
+  return null;
+}
+
+function nextFaults(next: unknown, beats: Record<string, Beat>): string[] {
+  const beat = (n: string) => (n === END || Object.hasOwn(beats, n) ? [] : [`${n} is not one of its beats or end`]);
+  if (typeof next === "string") return beat(next);
+  const r = next as Roll;
+  if (!r || typeof r !== "object" || !r.roll || typeof r.roll !== "object") return ["goes to a beat, end, or a roll"];
+  const out: string[] = [];
+  const branches = Object.entries(r.roll);
+  if (!branches.length || !branches.some(([, wt]) => wt > 0)) out.push("a roll needs a branch of weight above 0");
+  for (const [n, wt] of branches) {
+    out.push(...beat(n));
+    if (!(typeof wt === "number" && wt >= 0)) out.push(`roll ${n} wants a weight of at least 0`);
+  }
+  for (const n of [...(r.good ?? []), ...(r.bad ?? [])]) if (!Object.hasOwn(r.roll, n)) out.push(`${n} is marked good or bad but is no branch of the roll`);
+  for (const n of r.good ?? []) if (r.bad?.includes(n)) out.push(`${n} is both good and bad`);
+  return out;
+}
+
+function checkIf(c: SceneIf, known: Known): string[] {
+  const out: string[] = [];
+  for (const k of ["is", "not"] as const) for (const [v, x] of Object.entries(c[k] ?? {})) if (typeof x !== "string") out.push(`${k} ${v} wants a word`);
+  for (const [v, x] of Object.entries(c.min ?? {})) if (typeof x !== "number" || !Number.isFinite(x)) out.push(`min ${v} wants a number`);
+  for (const [item, n] of Object.entries(c.has ?? {})) {
+    if (!known.items.has(item)) out.push(`has ${item}, which is no item`);
+    if (!(Number.isInteger(n) && n >= 1)) out.push(`has ${item} wants a whole number of at least 1`);
+  }
+  const h = c.hours;
+  if (h !== undefined && !(Array.isArray(h) && h.length === 2 && h.every((x) => typeof x === "number" && x >= 0 && x <= 24))) out.push("hours are [from, to) within 0 to 24");
+  if (c.chance !== undefined && !(c.chance > 0 && c.chance <= 1)) out.push("chance is above 0 and at most 1");
   return out;
 }

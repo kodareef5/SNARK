@@ -4,10 +4,11 @@
 // stories players can see. Everything here is rules and seeded chance; the planner (server/cast/planner.ts) may change a
 // story's choices and fill its slots before it begins, and nothing waits on it.
 
-import { traitsFit, type Capability, type Catalogue, type Scene, type SceneTag, type Step } from "../../shared/cast/catalogue.ts";
+import { repeatFactor, scriptsOf, startOf, traitsFit, type Capability, type Catalogue, type Scene, type SceneTag, type Step } from "../../shared/cast/catalogue.ts";
 import { specOf } from "../../shared/cast/verbs.ts";
 import { DEFAULT_SETTINGS, type CastSettings, type Casting, type Character, type Pace, type Part, type Region, type Spot, type Story } from "../../shared/cast/state.ts";
 import { Rng } from "../../shared/rng.ts";
+import { DUE_MOST, KeptSurvivors, meets, saw, type CastSurvivors, type FollowUp } from "./memory.ts";
 import { People } from "./people.ts";
 import { PACE_STORIES, Regions } from "./regions.ts";
 import { REGION_SIZE, Spots } from "./spots.ts";
@@ -33,6 +34,8 @@ const POLICE_DELAY: [number, number] = [8, 15], POLICE_M = 300, POLICE_S = 180;
 const ENTER_SPREAD_S = 40;
 /** Seconds a player is spared hostile scenes after rising. */
 export const RISE_GRACE_S = 600;
+/** Seconds past its time a follow-up that found no place near its player is let go. */
+const FOLLOW_UP_LATE_S = 1800;
 
 /** How well a scene's kind suits a region's pace: calm fills the quiet, tense and crowds make the peaks. */
 const FIT: Record<Pace, Partial<Record<SceneTag, number>>> = {
@@ -48,8 +51,6 @@ export interface PlayerState {
   safe: boolean;
   /** Tick a hostile scene may next start for it. */
   hostileAt: number;
-  /** Scene id → tick it last saw one start. */
-  seen: Record<string, number>;
 }
 
 export interface Stage {
@@ -76,6 +77,10 @@ export class Cast {
   readonly spots: Spots;
   readonly stories = new Map<string, Story>();
   readonly players = new Map<string, PlayerState>();
+  /** The survivors' own memory of Cast and the outcomes it gives them: on their records in a server (survivors.ts). */
+  survivors: CastSurvivors = new KeptSurvivors();
+  /** The scenes of the situations library (server/cast/library.ts), beside the catalogue's. */
+  private libraryIds = new Set<string>();
   /** What the engine can do now: a scene needing more is never cast. */
   readonly can: Set<Capability>;
   stage: Stage | null = null;
@@ -122,8 +127,85 @@ export class Cast {
 
   player(name: string): PlayerState {
     let p = this.players.get(name);
-    if (!p) this.players.set(name, (p = { rose: -Infinity, safe: false, hostileAt: 0, seen: {} }));
+    if (!p) this.players.set(name, (p = { rose: -Infinity, safe: false, hostileAt: 0 }));
     return p;
+  }
+
+  /**
+   * The situations library's scenes in place of those it had. A story of a scene that went or changed ends (one only
+   * planned is let go), so nothing runs a beat its scene no longer has; one whose scene is the same goes on with it.
+   */
+  library(scenes: readonly Scene[]): void {
+    const tick = this.world.tick();
+    const next = new Map(scenes.map((s) => [s.id, s]));
+    for (const s of [...this.stories.values()]) {
+      if (!this.libraryIds.has(s.scene) || JSON.stringify(next.get(s.scene)) === JSON.stringify(this.scenes.get(s.scene))) continue;
+      if (s.phase === "planned") this.forget(s);
+      else this.finish(s, tick);
+    }
+    for (const id of this.libraryIds) this.scenes.delete(id);
+    this.libraryIds = new Set();
+    for (const s of scenes) {
+      if (this.scenes.has(s.id)) continue;
+      this.scenes.set(s.id, s);
+      this.libraryIds.add(s.id);
+    }
+  }
+
+  /** Whether a scene may start for a player now: its cooldown, longer the deeper it took part last time, and its `if`.
+   * `m` is the player's memory, where the caller has it already. */
+  fits(sc: Scene, name: string, tick: number, m = this.survivors.memory(name)): boolean {
+    if (!m) return true;
+    const seen = m.seen[sc.id];
+    if (seen && seen.t + sc.cooldown * repeatFactor(sc.repeat, seen.depth) * this.world.rate > tick) return false;
+    return !sc.if || meets(sc.if, m, tick, this.world.hour(), (item) => this.survivors.count(name, item), () => this.rng.float());
+  }
+
+  /** A scene to play for a player `after` seconds on, with the people of `same` roles back in it. */
+  followUp(name: string, scene: string, after: number, same?: Record<string, string>): boolean {
+    const m = this.survivors.memory(name);
+    if (!m || m.due.length >= DUE_MOST || !this.scenes.has(scene)) return false;
+    const f: FollowUp = { scene, at: this.world.tick() + Math.round(after * this.world.rate) };
+    if (same && Object.keys(same).length) f.same = same;
+    m.due.push(f);
+    this.survivors.changed(name);
+    return true;
+  }
+
+  /** Follow-ups due to players about now: each a story near its player, woken as police are, whatever the pace. */
+  private followUps(tick: number, players: readonly CastPlayer[]): void {
+    for (const p of players) {
+      const m = this.survivors.memory(p.name);
+      if (!m?.due.length) continue;
+      for (const f of [...m.due]) {
+        if (f.at > tick) continue;
+        const sc = this.scenes.get(f.scene);
+        const spot = sc && !(sc.hostile && this.settings.hostility === 0) ? this.spotFor(sc, this.spots.regionAt(p.x, p.z), p) : -1;
+        if (spot < 0 && sc && tick - f.at < FOLLOW_UP_LATE_S * this.world.rate) continue;
+        m.due.splice(m.due.indexOf(f), 1);
+        this.survivors.changed(p.name);
+        if (!sc || spot < 0) continue;
+        const at = this.spots.all[spot]!;
+        const story: Story = {
+          id: `s${this.nextStory++}`, scene: sc.id, spot, x: at.x, z: at.z, region: this.spots.regionAt(at.x, at.z), phase: "planned", parts: [],
+          choices: this.choose(sc), slots: {}, for: [], engaged: [], importance: 0.6, made: tick, since: tick, planned: -Infinity,
+          history: [`a follow-up for ${p.name}`], due: tick, lead: p.name,
+        };
+        if (f.same) story.same = f.same;
+        this.stories.set(story.id, story);
+        this.counts.planned++;
+      }
+    }
+  }
+
+  /** The scene's choices at random, but for those that set on a player where the server allows no such thing. */
+  private choose(sc: Scene): Record<string, string> {
+    const choices: Record<string, string> = {};
+    for (const [name, opts] of Object.entries(sc.choices ?? {})) {
+      const allowed = opts.filter((o) => this.settings.hostility >= 2 || !attacksPlayer(sc, name, o));
+      choices[name] = allowed.length ? allowed[this.rng.int(allowed.length)]! : opts[0]!;
+    }
+    return choices;
   }
 
   think(tick: number, dt: number): void {
@@ -136,6 +218,7 @@ export class Cast {
     // Every alarm whose time is up goes, wherever it is in the list (one renewed in place is later than those after it).
     for (let i = this.alarms.length - 1; i >= 0; i--) if (this.alarms[i]!.until <= tick) this.alarms.splice(i, 1);
     this.runTimed(tick, players);
+    this.followUps(tick, players);
     this.wakeDue(tick, players);
     this.plan(tick, players);
     for (const p of players) this.wakeFor(p, tick, players);
@@ -206,14 +289,14 @@ export class Cast {
     const r = this.regions.get(region, tick);
     const hour = this.world.hour();
     const options: [Scene, number][] = [];
+    const m = near ? this.survivors.memory(near.player) : null;
     for (const sc of this.scenes.values()) {
       if (sc.weight <= 0 || sc.placeholder || !sc.needs.every((n) => this.can.has(n))) continue;
       if (sc.hours && !sc.hours.some(([a, b]) => hour >= a && hour < b)) continue;
       if ((r.cooldowns[sc.id] ?? 0) > tick) continue;
       if (sc.hostile && this.settings.hostility === 0) continue;
       if (near) {
-        const p = this.player(near.player);
-        if ((p.seen[sc.id] ?? -Infinity) + sc.cooldown * this.world.rate > tick) continue;
+        if (!this.fits(sc, near.player, tick, m)) continue;
         if (sc.hostile && !this.hostileFor(near.player, tick)) continue;
       }
       const fit = sc.tags.reduce((a, t) => a + (FIT[r.pace][t] ?? 1), 0) / sc.tags.length;
@@ -228,11 +311,7 @@ export class Cast {
       const spot = this.spotFor(sc, region, near);
       if (spot < 0) continue;
       const at = this.spots.all[spot]!;
-      const choices: Record<string, string> = {};
-      for (const [name, opts] of Object.entries(sc.choices ?? {})) {
-        const allowed = opts.filter((o) => this.settings.hostility >= 2 || !attacksPlayer(sc, name, o));
-        choices[name] = allowed.length ? allowed[this.rng.int(allowed.length)]! : opts[0]!;
-      }
+      const choices = this.choose(sc);
       const story: Story = {
         id: `s${this.nextStory++}`, scene: sc.id, spot, x: at.x, z: at.z, region: this.spots.regionAt(at.x, at.z), phase: "planned", parts: [],
         choices, slots: {}, for: [], engaged: [], importance: 0, made: tick, since: tick, planned: -Infinity, history: [],
@@ -296,14 +375,14 @@ export class Cast {
     if (mine.length >= want) return;
     if (this.bodiesFor(p.name) >= this.settings.maxPerPlayer || this.bodies() >= this.settings.maxBodies) return;
     let best: Story | null = null, bestD = Infinity;
-    const ps = this.player(p.name);
+    const m = this.survivors.memory(p.name);
     for (const s of this.stories.values()) {
       if (s.phase !== "planned" || s.due !== undefined) continue;
       const sc = this.scenes.get(s.scene)!;
       const d = Math.hypot(s.x - p.x, s.z - p.z);
       if (d > WAKE_M || d >= bestD || this.alarmed(s.x, s.z)) continue;
-      if ((ps.seen[sc.id] ?? -Infinity) + sc.cooldown * this.world.rate > tick) continue;
       if (sc.hostile && !this.hostileFor(p.name, tick)) continue;
+      if (!this.fits(sc, p.name, tick, m)) continue;
       best = s;
       bestD = d;
     }
@@ -336,13 +415,21 @@ export class Cast {
     s.for = near;
     s.phase = "entering";
     s.since = tick;
+    s.began = tick;
+    if (sc.beats) {
+      s.beat = startOf(sc);
+      s.beatAt = tick;
+    }
     this.counts.woken++;
     const r = this.regions.get(s.region, tick);
     r.cooldowns[sc.id] = tick + sc.cooldown * this.world.rate;
     for (const name of s.for) {
-      const p = this.player(name);
-      p.seen[sc.id] = tick;
-      if (sc.hostile) p.hostileAt = tick + this.settings.hostileCooldown * this.world.rate;
+      const m = this.survivors.memory(name);
+      if (m) {
+        saw(m, sc.id, tick);
+        this.survivors.changed(name);
+      }
+      if (sc.hostile) this.player(name).hostileAt = tick + this.settings.hostileCooldown * this.world.rate;
     }
     s.history.push(`began at tick ${tick} for ${s.for.join(", ") || "nobody"}`);
     if (this.stage) this.stage.enter(s);
@@ -377,8 +464,11 @@ export class Cast {
       if (role === counted) n = Math.max(lo, s.asked!.count!);
       n = Math.min(n, sc.tags.includes("crowd") ? this.settings.crowdMax : n, room - parts.length);
       if (n < lo) return undo();
+      // A follow-up's person comes back to the role it played, if alive and free; else a stranger plays it.
+      const back = s.same?.[role.role] ? this.people.byId.get(s.same[role.role]!) : undefined;
       for (let k = 0; k < n; k++) {
-        const person = k === 0 && named !== undefined ? this.named(named, role.archetypes[0]!, s.region, busy, tick, minted) : null;
+        const again = k === 0 && back && !back.dead && !back.story && !busy.has(back.id) ? back : null;
+        const person = again ?? (k === 0 && named !== undefined ? this.named(named, role.archetypes[0]!, s.region, busy, tick, minted) : null);
         if (person) {
           chosen.add(person.id);
           busy.add(person.id);
@@ -496,6 +586,8 @@ export class Cast {
       // With no stage, or nobody near any longer, the clock runs it: it ends after its length.
       if ((!this.stage || !watched) && age > Math.min(sc.most, timedLength(sc))) this.finish(s, tick);
       else if (age > sc.most) this.finish(s, tick);
+      // A situation's beats each begin anew, so its most counts from when it woke.
+      else if (sc.beats && s.began !== undefined && (tick - s.began) / this.world.rate > sc.most) this.finish(s, tick);
     }
   }
 
@@ -649,13 +741,14 @@ export function castingOf(saved: unknown): Casting {
 
 /** Whether a choice's option makes a role attack the player (allowed only at hostility 2). */
 export function attacksPlayer(sc: Scene, choice: string, option: string): boolean {
-  return Object.values(sc.script).some((steps) => steps.some((st) => (st.do === "attack" || st.do === "shoot") && st.target === "player" && st.when?.[choice] === option));
+  return scriptsOf(sc).some((script) => Object.values(script).some((steps) => steps.some((st) => (st.do === "attack" || st.do === "shoot") && st.target === "player" && st.when?.[choice] === option)));
 }
 
-/** About how long a scene runs unseen: its waits and emotes at their middle, a minute of walking, capped by its most. */
+/** About how long a scene runs unseen: its waits and emotes at their middle, a minute of walking, capped by its most. A
+ * situation's is its longest beat's, as if it went no further. */
 export function timedLength(sc: Scene): number {
   let longest = 0;
-  for (const steps of Object.values(sc.script)) {
+  for (const steps of scriptsOf(sc).flatMap((script) => Object.values(script))) {
     const own: number[] = [];
     for (const [i, st] of (steps as Step[]).entries()) own.push(specOf(st)?.seconds?.(st, own, i) ?? 0);
     longest = Math.max(longest, 60 + own.reduce((a, b) => a + b, 0));

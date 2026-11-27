@@ -1184,6 +1184,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const pins = new Pins({ world, game, records, tribes, deadlines, reach: (c) => gaze.lookReach(c) });
   if (persistence && !loaded!.fresh) pins.restore(persistence.store.meta("pins"));
   persistence?.sidecar("pins", pins, PINS_SAVE_TICKS);
+  castHost.survivors.pins = pins;
   tribes.onMerged = (from, to) => {
     plans.moved(from, to);
     pins.merge(from, to);

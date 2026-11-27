@@ -136,8 +136,7 @@ test("hostile scenes spare a player just risen, wait out its cooldown, never com
   };
   const on = hostiles({});
   expect(on.early).toBe(0);
-  const all = [...on.c.players.values()][0]!;
-  expect(all.seen["cast:gang_standoff"]).toBeDefined();
+  expect(on.c.survivors.memory("Ana")!.seen["cast:gang_standoff"]).toBeDefined();
   expect(hostiles({ hostility: 0 }).c.counts.woken).toBeGreaterThan(0);
   const none = hostiles({ hostility: 0 });
   expect([...none.c.stories.values()].some((s) => s.scene === "cast:gang_standoff")).toBe(false);

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { CAST_CATALOGUE } from "../../content/cast/index.ts";
 import { VERBS } from "../../server/cast/verbs/index.ts";
 import { EMOTES } from "../../shared/anim/emotes.ts";
-import { validateCatalogue, type Catalogue, type Known, type Scene, type Step } from "../../shared/cast/catalogue.ts";
+import { scriptsOf, validateCatalogue, type Catalogue, type Known, type Scene, type Step } from "../../shared/cast/catalogue.ts";
 import { VERB_SPECS, type StepKind, type VerbSpec } from "../../shared/cast/verbs.ts";
 
 const KNOWN: Known = { emotes: new Set(EMOTES.map((e) => e.id)), items: new Set(["core:pistol"]), species: new Set(["core:human", "core:compact"]) };
@@ -47,10 +47,18 @@ const BROKEN: Record<StepKind, { steps: Step[]; needs?: Scene["needs"] }> = {
   sync: { steps: [{ do: "sync", name: "alone" }] },
   again: { steps: [{ do: "wait", s: [1, 2] }, { do: "again", from: 4, times: [1, 2] }] },
   leave: { steps: [bad({ do: "leave", pace: "fly" })] },
+  give: { steps: [{ do: "give", item: "core:nothing" }] },
+  take: { steps: [{ do: "take", item: "core:pistol", n: 0 }] },
+  set: { steps: [{ do: "set", name: "Not A Word", to: 1 }] },
+  add: { steps: [bad({ do: "add", name: "count", by: "lots" })] },
+  follow_up: { steps: [{ do: "follow_up", scene: "cast:nowhere", after: [60, 120] }] },
+  pin: { steps: [{ do: "pin", label: "" }] },
+  notice: { steps: [{ do: "notice", text: "x".repeat(300) }] },
+  luck: { steps: [{ do: "luck", by: 9, s: 60 }] },
 };
 
 test("every step the content's scenes use has a verb and a spec", () => {
-  const used = new Set(CAST_CATALOGUE.scenes.flatMap((s) => Object.values(s.script).flat().map((st) => st.do)));
+  const used = new Set(CAST_CATALOGUE.scenes.flatMap((s) => scriptsOf(s).flatMap((script) => Object.values(script).flat().map((st) => st.do))));
   expect(used.size).toBeGreaterThan(0);
   for (const k of used) expect([k, Object.hasOwn(VERBS, k), Object.hasOwn(VERB_SPECS, k)]).toEqual([k, true, true]);
 });

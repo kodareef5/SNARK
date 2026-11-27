@@ -5,6 +5,8 @@
 import { DecisionLog } from "./decide.ts";
 import { Cast } from "./engine.ts";
 import type { PlayerView } from "./intent.ts";
+import { knownOf, readLibrary, SITUATIONS_DIR } from "./library.ts";
+import { RecordSurvivors } from "./survivors.ts";
 import { ModelGate, openRouter, type Ask } from "./model.ts";
 import { Planner } from "./planner.ts";
 import { castBody, type CastStore } from "./people.ts";
@@ -27,7 +29,7 @@ import type { EntityRecord } from "../records.ts";
 import { worldHour, type ServerWorld } from "../world.ts";
 import { GOAL_NONE, TEMPER_DEFENDS } from "../behavior.ts";
 import { CAST_CATALOGUE } from "../../content/cast/index.ts";
-import type { Archetype, Capability } from "../../shared/cast/catalogue.ts";
+import type { Archetype, Capability, Scene, Signal } from "../../shared/cast/catalogue.ts";
 import type { CastSettings, Character } from "../../shared/cast/state.ts";
 import { DEFAULT_SETTINGS } from "../../shared/cast/state.ts";
 import { EMOTES, EMOTE_NUMBER } from "../../shared/anim/emotes.ts";
@@ -95,6 +97,11 @@ export class CastHost {
   private readonly pool: StagePlayer[] = [];
   /** The store as Cast reads it, or null. */
   readonly store: CastStore | null;
+  /** The survivors' memory of Cast, on their records, and the outcomes it gives them. */
+  readonly survivors: RecordSurvivors;
+  /** The situations library loaded now, and the folder it is read from. */
+  situations: readonly Scene[] = [];
+  situationsDir = SITUATIONS_DIR;
 
   constructor(ctx: CastHostContext) {
     this.ctx = ctx;
@@ -109,6 +116,10 @@ export class CastHost {
     this.cast = new Cast(this.worldView(), CAST_CATALOGUE, ctx.seed, CAST_CAN, this.settingsNow());
     this.stage = new CastStage(this.cast, this.bodyView(), ctx.seed ^ 0x2545f491);
     this.cast.stage = this.stage;
+    this.survivors = new RecordSurvivors({ world: ctx.world, game: ctx.game, records: ctx.records, items: ctx.items });
+    this.cast.survivors = this.survivors;
+    const faults = this.reload();
+    if (faults.length) console.warn(`cast: the situations library was not loaded:\n${faults.join("\n")}`);
     this.cast.personName = (id) => this.store?.latest("person", id)?.body.name ?? null;
     // People hear what is said near them, as anyone standing there would: local chat only, never a tribe's or global, and
     // nothing while Cast is off. A line is kept two minutes at most for the planner's read of the speaker.
@@ -134,12 +145,12 @@ export class CastHost {
     // Shots and blasts come from what is heard (heard(), every one, hit or miss); a blow, an arrow or fire from the hurt.
     const KIND: Record<string, IncidentKind> = { pierce: "fight", melee: "fight", fire: "fight" };
     ctx.bus.on("cast", "damaged", (e) => {
-      const d = e.data as { target: string; victim: number; byPid: number; type: string; killed: boolean };
+      const d = e.data as { target: string; victim: number; byPid: number; type: string; killed: boolean; taken?: number };
       if (d.target !== "body" || !this.cast.settings.enabled) return;
       const victim = ctx.records.byPid.get(d.victim), attacker = d.byPid ? ctx.records.byPid.get(d.byPid) : undefined;
       const by = nameOf(d.byPid);
       const ours = (r: EntityRecord | undefined) => !!r && (r.extra.has(COMP_CAST) || r.keyHash !== null);
-      if (victim?.extra.has(COMP_CAST)) this.stage.attacked(d.victim, attacker?.keyHash !== null ? by : null, this.livePlayers(), attacker && attacker.keyHash === null ? attacker.pid : -1);
+      if (victim?.extra.has(COMP_CAST)) this.stage.attacked(d.victim, attacker?.keyHash !== null ? by : null, this.livePlayers(), d.taken !== 0, d.killed, attacker && attacker.keyHash === null ? attacker.pid : -1);
       if (!ours(victim) && !ours(attacker)) return;
       const at = ctx.records.entOf.get(d.victim);
       if (at === undefined) return;
@@ -209,6 +220,23 @@ export class CastHost {
     // One of Cast's own who fired: its story's people take no fright at it, and others may fight back at it.
     const pid = !c && e >= 0 ? world.ents.pid[e]! : -1, story = pid >= 0 ? this.stage.storyOf(pid) : null;
     this.stage.incident(x, z, gun && !silenced ? "gunshot" : "fight", by, story, { n: 0 }, story !== null ? pid : -1);
+  }
+
+  /**
+   * Reads the situations library again: its faults, each naming its file. A library with any fault is not taken, and
+   * the one loaded before stays (none at start).
+   */
+  reload(): string[] {
+    const lib = readLibrary(this.situationsDir, CAST_CATALOGUE, knownOf(this.ctx.world.reg));
+    if (lib.faults.length) return lib.faults;
+    this.situations = lib.scenes;
+    this.cast.library(lib.scenes);
+    return [];
+  }
+
+  /** Something happened in a story from outside the stage (a player picked an answer: `picked:<option>`). */
+  signal(storyId: string, signal: Signal, player: string | null = null): boolean {
+    return this.stage.signal(storyId, signal, player);
   }
 
   /** Kept in the world's save beside its records, a minute at a time (server/persist: a sidecar). */
