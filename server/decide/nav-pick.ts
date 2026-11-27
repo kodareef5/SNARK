@@ -481,7 +481,10 @@ export class Pick implements Picker {
     if (!fresh) {
       p = this.now;
       if (!this.setup(p, e, this.world.tick, false)) return false;
+      // Priced here in the decider's row: its straight walks are not the next tick's pricing's to pay for.
+      const charge = this.charge;
       this.begin(p);
+      this.charge = charge;
     }
     const o = this.courses.objectiveOf(e)!;
     const n = p.n, aim = p.open[p.aim]!, A = o.choices[aim]!.place, wa = p.ways[p.aim]!, kept = this.courses.keptAim(e);

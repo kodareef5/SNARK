@@ -283,6 +283,34 @@ test("within a rung the turn moves on, so every mover asking is heard in time", 
   expect([...p.asked].sort((x, y) => x - y)).toEqual(Array.from({ length: 3 * cap }, (_, e) => e));
 });
 
+test("each cost's turn moves on by its own answers, whatever the others give", () => {
+  const { d } = decider();
+  const yes = new Probe("yes", COST_YES), ring = new Probe("ring", COST_RING);
+  const y = d.add(yes), r = d.add(ring);
+  d.set("*=rule");
+  const cap = CAPS[COST_RING]!;
+  // The yes or no answers each tick would bring a turn shared with the rings back to where it was.
+  for (let t = 1; t <= 2; t++) {
+    for (let e = 0; e < cap; e++) d.put(y, e, 0);
+    for (let e = 0; e < 2 * cap; e++) d.put(r, 10 + e, 2);
+    d.step(t);
+  }
+  expect([...ring.asked].sort((a, b) => a - b)).toEqual(Array.from({ length: 2 * cap }, (_, e) => 10 + e));
+});
+
+test("a question an answer puts in the other queue is answered in the same row", () => {
+  const { d } = decider();
+  const first = new Probe("first", COST_RING), then = new Probe("then", COST_PROBE);
+  const f = d.add(first), n = d.add(then);
+  // An answer in the background asks a question up close, as nav.ring asks nav.do for a mover that has come near a player.
+  first.apply = (e) => void d.put(n, e, 2, false);
+  d.set("*=rule");
+  d.put(f, 7, 2, true);
+  d.step(1);
+  expect(then.asked).toEqual([7]);
+  expect(d.report().points[1]!.counts).toMatchObject({ put: 1, answered: 1, cut: 0 });
+});
+
 test("the row begins no answer once its time for the tick is spent", () => {
   const at = { ms: 0 };
   const lane = new Lane(() => at.ms);

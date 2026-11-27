@@ -30,11 +30,11 @@ export const LEAVE = -1, SPARE = -2;
 /** What a question costs to answer: a yes or no from numbers already held, a few probes, or a full ring of them. */
 export const COST_YES = 0, COST_PROBE = 1, COST_RING = 2;
 /**
- * Questions of each cost answered in one tick, at most. Guesses, to be set by the bench (tools/bench/decide.ts). A full
- * ring of 12 headings measured 66 µs in a dense wood and 125 at its 99th percentile, so four keep a tick's worst near
- * half a millisecond.
+ * Questions of each cost answered in one tick, at most, from the bench (tools/bench/decide.ts, 500 movers, a quiet core):
+ * a yes or no costs under a microsecond of its own, a probe 27 µs at its 99th percentile, a ring 92 (143 as first asked,
+ * its caches cold). A tick's own work at these caps was 336 µs at most; a probe follows a ring, so eight never bind.
  */
-export const CAPS: readonly number[] = [64, 32, 4];
+export const CAPS: readonly number[] = [64, 8, 4];
 /** Milliseconds the row may spend in a tick, by the lane's clock: no answer is begun after them. A world with no clock never runs out. */
 export const BUDGET_MS = 0.35;
 /**
@@ -119,7 +119,7 @@ export interface DecideReport {
   points: { name: string; policy: string; counts: Counts }[];
   caps: readonly number[];
   budget: number;
-  /** Questions cut because a tick held more than QUEUE or QUEUE_BACK, and the most one tick held of each. */
+  /** Questions cut because a tick held more than QUEUE or QUEUE_BACK, or watched ones past WATCH_SHARE; the most one tick held of each. */
   overflow: number;
   most: number;
   backMost: number;
@@ -192,8 +192,10 @@ class Asked {
   readonly size: number;
   /** Questions of points only watched held now, and the most of them a tick may hold. */
   watched = 0;
-  /** Answers given from this queue since the start: where each rung's turn begins. */
-  turn = 0;
+  /** By place in the order (a cost and a rung), the answers given there since the start: where its turn begins. */
+  readonly turns = new Float64Array(KEYS);
+  /** Questions answerAll put in order; those after it were put while the row ran. */
+  upto = 0;
   readonly watchMost: number;
   constructor(size: number) {
     this.size = size;
@@ -335,6 +337,9 @@ export class Decide {
     }
     if (policy === WATCH) q.watched++;
     const i = q.n++;
+    // In order and not yet answered, so a question an answer puts is in place whichever queue it lands in.
+    q.order[i] = i;
+    q.done[i] = 0;
     q.point[i] = point;
     q.ent[i] = e;
     q.gen[i] = this.ctx.world.ents.gen[e]!;
@@ -372,6 +377,8 @@ export class Decide {
       this.began = this.ctx.lane.room();
       this.answerAll(front, tick, 0);
       this.answerAll(back, tick, 1);
+      // The questions answers put, in either queue, while they are put.
+      for (let more = true; more; ) more = this.later(front, tick, 0) || this.later(back, tick, 1);
       // Points only watched have what all that act left, up close and then in the background.
       if (front.watched > 0) this.pass(front, 0, front.n, tick, 0, 2);
       if (back.watched > 0) this.pass(back, 0, back.n, tick, 1, 2);
@@ -433,9 +440,9 @@ export class Decide {
   }
 
   /**
-   * Answers `q`'s questions of points that act, the deepest rung first and, within a rung, from a place that moves on by
-   * the answers given, so the same movers are not always first. Each point that asks is given its share of its cost's cap
-   * before any is given more. Questions the answers put are answered next, in the order put.
+   * Answers `q`'s questions of points that act, the cheapest cost and the deepest rung first and, within each, from a
+   * place that moves on by the answers given there, so the same movers are not always first. Each point that asks is
+   * given its share of its cost's cap before any is given more.
    */
   private answerAll(q: Asked, tick: number, back: number): void {
     const n = q.n, points = this.points, policyOf = this.policyOf, order = q.order, bucket = this.bucket;
@@ -448,7 +455,7 @@ export class Decide {
     placed.fill(0);
     for (let i = 0; i < n; i++) {
       const k = keyOf(points[q.point[i]!]!.cost, q.rung[i]!), from = bucket[k]!, count = bucket[k + 1]! - from;
-      order[from + ((placed[k]!++ + q.turn) % count)] = i;
+      order[from + ((placed[k]!++ + q.turns[k]!) % count)] = i;
     }
     q.done.fill(0, 0, n);
     // Each cost's share for each point that acts on a question here.
@@ -464,20 +471,16 @@ export class Decide {
     for (let c = 0; c < 3; c++) share[c] = share[c]! > 0 ? Math.max(1, Math.floor((this.caps[c]! - this.spent[c]!) / share[c]!)) : 0;
     this.pass(q, 0, n, tick, back, 0);
     this.pass(q, 0, n, tick, back, 1);
-    // The questions answers put, while they are put.
-    for (let i = n; i < q.n; i++) {
-      order[i] = i;
-      q.done[i] = 0;
-    }
-    for (let from = n; from < q.n; ) {
-      const to = q.n;
-      this.pass(q, from, to, tick, back, 1);
-      for (let i = to; i < q.n; i++) {
-        order[i] = i;
-        q.done[i] = 0;
-      }
-      from = to;
-    }
+    q.upto = n;
+  }
+
+  /** Answers the questions put in `q` since it was last looked at; false where there were none. */
+  private later(q: Asked, tick: number, back: number): boolean {
+    if (q.upto >= q.n) return false;
+    const from = q.upto;
+    q.upto = q.n;
+    this.pass(q, from, q.upto, tick, back, 1);
+    return true;
   }
 
   /** Cuts what is left of `q`: over a cap where the row still had time, else late. */
@@ -485,6 +488,11 @@ export class Decide {
     for (let i = 0; i < q.n; i++) {
       if (q.done[i] !== 0) continue;
       const id = q.point[i]!, c = this.counts[id]!, cost = this.points[id]!.cost;
+      // Turned off since it was put, and never reached: as stale as one that was.
+      if (this.policyOf[id] === OFF) {
+        c.stale++;
+        continue;
+      }
       c.cut++;
       c.backCut += back;
       if (this.room || this.spent[cost]! >= this.caps[cost]!) c.over++;
@@ -523,7 +531,7 @@ export class Decide {
       }
       spent[cost]!++;
       this.taken[id]!++;
-      q.turn++;
+      q.turns[keyOf(cost, rung)]!++;
       this.one(id, point, c, e, tick, rung);
     }
   }
