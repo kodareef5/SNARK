@@ -4,7 +4,7 @@
 
 import { ASPHALT, GRAVEL, MUD, OFFROAD, PAVING, SAND } from "../../shared/world/vehicle-surface.ts";
 import type { VehicleSpec, VehicleSurface } from "../../shared/sim/vehicle.ts";
-import { brakes, gripPace, pushes, top } from "./pace.ts";
+import { brakes, gripPace, holds, pushes, top } from "./pace.ts";
 import type { Style } from "./style.ts";
 import type { CastWorld } from "./world.ts";
 
@@ -27,7 +27,8 @@ export function straightPace(spec: VehicleSpec, s: VehicleSurface, style: Style,
   return Math.min(wish, top(spec, s), Math.sqrt(2 * brakes(spec, s) * style.brake * SIGHT_M));
 }
 
-const LIMIT = Number(process.env.DRIVE_LIMIT ?? "0");
+/** The share of what paving holds below which ground counts as holding less than a street. */
+const STREET_SHARE = 0.98;
 /** Metres between turns, and the radius of a turn, in a town as a route prices it. */
 const LEG_M = 40, TOWN_R = 10;
 
@@ -50,7 +51,7 @@ export function legPace(spec: VehicleSpec, s: VehicleSurface, style: Style): num
 
 /** Metres a second it keeps through a curve of `radius` on a surface, at its style's share of the grip. */
 export function turnPace(spec: VehicleSpec, s: VehicleSurface, radius: number, style: Style): number {
-  return radius === Infinity ? Infinity : gripPace(spec, s, radius) * Math.sqrt(LIMIT || style.limit);
+  return radius === Infinity ? Infinity : gripPace(spec, s, radius) * Math.sqrt(style.limit);
 }
 
 /** m/s² it plans its slowing at on a surface. */
@@ -65,13 +66,14 @@ export function radiusAt(a: number, b: number, turn: number, least: number): num
 }
 
 /** A route's surfaces and paces, filled for a car and its style. */
-export function planRoute(w: CastWorld, x: readonly number[], z: readonly number[], spec: VehicleSpec, style: Style, surf: VehicleSurface[], pace: number[]): void {
-  const n = x.length, least = spec.wheelbase / Math.tan(spec.maxSteer);
+export function planRoute(w: CastWorld, x: readonly number[], z: readonly number[], spec: VehicleSpec, style: Style, surf: VehicleSurface[], pace: number[], everyTurn = true): void {
+  const n = x.length, least = spec.wheelbase / Math.tan(spec.maxSteer), street = holds(spec, PAVING) * STREET_SHARE;
   surf.length = pace.length = n;
   for (let i = 0; i < n; i++) surf[i] = surfaceAt(w, x[i]!, z[i]!);
   for (let i = 0; i < n; i++) {
     let v = straightPace(spec, surf[i]!, style, Infinity);
-    if (i > 0 && i < n - 1) {
+    // In town it plans only the turns on ground that holds less than a street does; in a hurry, every turn.
+    if (i > 0 && i < n - 1 && (everyTurn || holds(spec, surf[i]!) < street)) {
       const ax = x[i]! - x[i - 1]!, az = z[i]! - z[i - 1]!, bx = x[i + 1]! - x[i]!, bz = z[i + 1]! - z[i]!;
       const turn = Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz));
       v = Math.min(v, turnPace(spec, surf[i]!, radiusAt(Math.hypot(ax, az), Math.hypot(bx, bz), turn, least), style));

@@ -9,8 +9,11 @@ import { ARC } from "../../shared/decide/profiles.ts";
 import { tableFor } from "../../shared/decide/table.ts";
 import { signed, unit } from "../../shared/decide/units.ts";
 import { F_ALIVE } from "../../shared/sim/entities.ts";
-import { COMPACT_SIZE, TURNING } from "../cast/drive.ts";
-import { GROUND_CLASS } from "../../shared/world/vehicle-surface.ts";
+import { COMPACT_SIZE, TURNING, specOf } from "../cast/drive.ts";
+import { holds } from "../cast/pace.ts";
+import { straightPace, surfaceAt } from "../cast/plan.ts";
+import { COMPACT } from "../../content/vehicles/compact.ts";
+import { ASPHALT } from "../../shared/world/vehicle-surface.ts";
 import type { ArcAsk, ArcQuestion, CastWorld, Mover } from "../cast/world.ts";
 import type { ServerWorld } from "../world.ts";
 import { COST_RING, type Ask, type Decide, type Point } from "./decide.ts";
@@ -26,10 +29,12 @@ const PASS_GAP = 0.5, PASS_MOST = 3, SHIFT_M = 8, BESIDE_M = 2;
 /** Seconds a pass counts against, and in which something coming the other way counts. */
 const PASSING_S = 6, ONCOMING_S = 4;
 const NONE: readonly Mover[] = [];
-/** Metres a second squared the driver corners at (of the compact's 7.5 or so); the most an arc is looked along. */
-const CORNERING = 4.5, MOST_M = 20;
-/** Seconds a car keeps to a forward arc (the driver's ARC_HOLD), and the metres a second squared it brakes at. */
-const HOLD_S = 0.6, BRAKE = 5;
+/** What moves that an answer weighs its arcs against, at most: the nearest, so a crowd costs no more than this many. */
+export const ARC_MOVERS = 16;
+/** The share of what the ground holds sideways that counts as a full `curve` (4.5 m/s² of a compact's on asphalt); the most an arc is looked along. */
+const CORNERING = 4.5 / holds(COMPACT, ASPHALT), MOST_M = 20;
+/** Seconds a car keeps to a forward arc (the driver's ARC_HOLD). */
+const HOLD_S = 0.6;
 /** Seconds held up that count fully in the state. */
 const HELD_MOST_S = 4;
 
@@ -45,6 +50,9 @@ export class DriveArc {
   /** The question being answered and what its candidates share, while they are filled. */
   private q: ArcQuestion | null = null;
   private movers: readonly Mover[] = NONE;
+  /** The nearest ARC_MOVERS of a crowd, and how near each is. */
+  private readonly nearest: Mover[] = [];
+  private readonly nearD = new Float64Array(ARC_MOVERS);
   private fast = 0;
   private far = 0;
   private lastPick = -1;
@@ -95,7 +103,8 @@ export class DriveArc {
     this.fast = Math.max(TURNING, Math.min(q.cruise, q.want));
     this.far = Math.hypot(q.aimX - car.x, q.aimZ - car.z);
     const size = car.size ?? COMPACT_SIZE;
-    this.movers = this.cast.movers?.(car.x, car.z, MOST_M + 2 * size.halfLength + 6, car.self ?? -1) ?? NONE;
+    const seen = this.cast.movers?.(car.x, car.z, MOST_M + 2 * size.halfLength + 6, car.self ?? -1) ?? NONE;
+    this.movers = seen.length > ARC_MOVERS ? this.nearOf(seen, car.x, car.z) : seen;
     this.lastPick = this.last.get(e) ?? -1;
     this.k = 0;
     this.fill(q.steer, q.stuck ? 0 : Math.max(0, q.want), 0, true);
@@ -125,19 +134,20 @@ export class DriveArc {
     row[at + c.plain] = plain ? 1 : 0;
     row[at + c.held] = i === this.lastPick ? 1 : 0;
     row[at + c.pass] = passing ? 1 : 0;
+    const spec = specOf(car.size);
     if (pace === 0) {
       // Standing still is neither free nor shut: half.
       row[at + c.clear] = 0.5;
       row[at + c.line] = Math.cos(Math.atan2(q.aimX - car.x, q.aimZ - car.z) - car.yaw);
-      row[at + c.ground] = w.ground(car.x, car.z) === GROUND_CLASS.ASPHALT ? 1 : 0;
+      row[at + c.ground] = surfaceAt(w, car.x, car.z).id === "asphalt" ? 1 : 0;
       return;
     }
     // Along the way a metre at a time: something built at its leading end every other metre, and where each thing that
     // moves will be when the car gets there.
     // What its pace needs: the way it drives while it holds to the arc, then the way it stops in.
-    const need = speed * HOLD_S + (speed * speed) / (2 * BRAKE) + 1, most = Math.min(MOST_M, need + 1), bend = shift ? 0 : Math.tan(steer * maxSteer) / wheelbase;
+    const need = speed * HOLD_S + (speed * speed) / (2 * q.brake) + 1, most = Math.min(MOST_M, need + 1), bend = shift ? 0 : Math.tan(steer * maxSteer) / wheelbase;
     const fx0 = Math.sin(car.yaw), fz0 = Math.cos(car.yaw), sn = q.seen, level = (sn.x - car.x) * fx0 + (sn.z - car.z) * fz0;
-    let x = car.x, z = car.z, yaw = car.yaw, room = most, closing = 0, meets = Infinity, on = 0, n = 0, by = Infinity, past = false;
+    let x = car.x, z = car.z, yaw = car.yaw, room = most, closing = 0, meets = Infinity, on = 0, n = 0, by = Infinity, past = false, grip = Infinity;
     for (let d = 1; d <= most; d++) {
       if (shift) {
         const over = shift * Math.min(1, d / SHIFT_M);
@@ -153,8 +163,13 @@ export class DriveArc {
         room = d - 1;
         break;
       }
-      n++;
-      if (w.ground(x, z) === GROUND_CLASS.ASPHALT) on++;
+      // Every other metre, the ground: whether it is road, how much of this pace it lets the car keep, and what it holds.
+      if ((d & 1) === 1) {
+        const s = surfaceAt(w, x, z);
+        n++;
+        if (s.id === "asphalt") on += Math.min(1, straightPace(spec, s, q.style, Infinity) / speed);
+        grip = Math.min(grip, holds(spec, s));
+      }
       // Beside what was seen: how near the car comes to it, and whether it gets level with it.
       if (q.ahead && dir > 0) {
         const sx = sn.x + fx0 * sn.along * when, sz = sn.z + fz0 * sn.along * when;
@@ -183,7 +198,7 @@ export class DriveArc {
     row[at + c.beside] = past && by > 0 ? unit(by, BESIDE_M) : 0;
     row[at + c.closing] = unit(closing, q.cruise);
     row[at + c.oncoming] = meets === Infinity ? 0 : 1 - unit(meets, ONCOMING_S);
-    row[at + c.curve] = unit(speed * speed * Math.abs(bend), CORNERING);
+    row[at + c.curve] = unit(speed * speed * Math.abs(bend), CORNERING * (grip === Infinity ? holds(spec, ASPHALT) : grip));
     // Lined up with the route: the bearing to its aim from where the way ends, or from the car where the way runs past it.
     const ux = (q.aimX - car.x) / Math.max(0.01, this.far), uz = (q.aimZ - car.z) / Math.max(0.01, this.far), went = Math.hypot(x - car.x, z - car.z);
     const run = (x - car.x) * ux + (z - car.z) * uz;
@@ -191,6 +206,24 @@ export class DriveArc {
     row[at + c.gain] = went > 0.5 ? signed(run, went) : 0;
     // How long getting past what was seen takes at this pace.
     if (q.ahead && dir > 0) row[at + c.passing] = unit((level + 2 * (sn.half + sn.r) + 2 * hl) / Math.max(0.5, speed - sn.along), PASSING_S);
+  }
+
+  /** The ARC_MOVERS of `all` nearest (x, z), nearest first, in a list kept for it. */
+  private nearOf(all: readonly Mover[], x: number, z: number): readonly Mover[] {
+    const out = this.nearest, d = this.nearD;
+    out.length = 0;
+    for (const m of all) {
+      const dm = (m.x - x) * (m.x - x) + (m.z - z) * (m.z - z);
+      if (out.length === ARC_MOVERS && dm >= d[ARC_MOVERS - 1]!) continue;
+      let i = out.length < ARC_MOVERS ? out.length++ : ARC_MOVERS - 1;
+      for (; i > 0 && d[i - 1]! > dm; i--) {
+        out[i] = out[i - 1]!;
+        d[i] = d[i - 1]!;
+      }
+      out[i] = m;
+      d[i] = dm;
+    }
+    return out;
   }
 
   private apply(e: number, pick: number): void {

@@ -2,6 +2,7 @@
 // (server/cast/host.ts, over the real one). Positions are the server's own metres.
 
 import type { VehicleSurface } from "../../shared/sim/vehicle.ts";
+import type { Style } from "./style.ts";
 
 export interface CastPlayer {
   name: string;
@@ -42,6 +43,9 @@ export interface ArcQuestion {
   want: number;
   steer: number;
   cruise: number;
+  /** How the driver drives (server/cast/style.ts), and the m/s² it plans its slowing at on the ground under it. */
+  style: Style;
+  brake: number;
   stuck: boolean;
   held: number;
   ahead: boolean;

@@ -16,10 +16,10 @@ import { BASE, wishAt, type Style } from "./style.ts";
 import type { ArcQuestion, CastWorld, Mover } from "./world.ts";
 
 const CELL = 4;
-const EXP = new Set((process.env.DRIVE_EXP ?? "").split(","));
-const ROUGH = Number(process.env.DRIVE_ROUGH ?? "NaN");
 /** What a cell beside one a car does not fit in costs more. */
 const NEAR_WALL = 2;
+/** What a cell of ground a car cannot pull away on costs: crossed only where there is no other way. */
+const STUCK_COST = 40;
 /** Cells a route may search: a few hundred metres of city. */
 const MOST_CELLS = 40_000;
 export interface Route {
@@ -50,7 +50,7 @@ export interface Avoid {
  * the search. A cell costs the seconds this car takes over it at the pace it makes good on its surface, as a share of
  * that on the surface it starts on, more off the road and on walks as its style says.
  */
-export function route(w: CastWorld, x0: number, z0: number, x1: number, z1: number, avoid: readonly Avoid[] = [], size: CarSize = COMPACT_SIZE, style: Style = BASE.cruise): Route | null {
+export function route(w: CastWorld, x0: number, z0: number, x1: number, z1: number, avoid: readonly Avoid[] = [], size: CarSize = COMPACT_SIZE, style: Style = BASE.cruise, cruise = style.wish): Route | null {
   const carR = size.halfWidth + ROUTE_ROOM, spec = specOf(size);
   const pad = 96;
   const minX = Math.max(0, Math.min(x0, x1) - pad), minZ = Math.max(0, Math.min(z0, z1) - pad);
@@ -72,8 +72,8 @@ export function route(w: CastWorld, x0: number, z0: number, x1: number, z1: numb
     let k = Infinity;
     if (g >= 0 && !(w.water(x, z) > 0.3) && !wall(c, r)) {
       const s = surfaceAt(w, x, z), pace = legPace(spec, s, style);
-      if (pace > 0) k = (ref / pace) * (s.id === "asphalt" ? 1 : s.id === "paving" ? walks : s.id === "ground" ? lawns : Number.isNaN(ROUGH) ? style.rough : ROUGH);
-      if (EXP.has("oldprice")) k = ({ [GROUND_CLASS.ASPHALT]: 1, [GROUND_CLASS.GRAVEL]: 2.5, [GROUND_CLASS.PAVING]: 4, [GROUND_CLASS.GROUND]: 5, [GROUND_CLASS.SAND]: 8, [GROUND_CLASS.MUD]: 10 } as Record<number, number>)[g] ?? 5;
+      // Ground it cannot pull away on is crossed only where there is no other way, on what it carries onto it.
+      k = pace > 0 ? (ref / pace) * (s.id === "asphalt" ? 1 : s.id === "paving" ? walks : s.id === "ground" ? lawns : style.rough) : STUCK_COST;
     }
     // A road's edge costs more than its middle, so a route keeps off the kerb.
     const A = GROUND_CLASS.ASPHALT;
@@ -161,7 +161,7 @@ export function route(w: CastWorld, x0: number, z0: number, x1: number, z1: numb
   }
   out.surf = [];
   out.pace = [];
-  planRoute(w, out.x, out.z, spec, style, out.surf, out.pace);
+  planRoute(w, out.x, out.z, spec, style, out.surf, out.pace, cruise > CRUISE);
   return out;
 }
 
@@ -212,6 +212,8 @@ export const CRUISE = 9, TURNING = 3.5;
  * this sign. */
 const STEER_SIGN = -1;
 
+/** Seconds a driver reacts in: its planned braking starts that much sooner. */
+const LEAD_S = 0.3;
 /** What a compact holds sideways on asphalt, which TURNING was found for. */
 const HOLDS_REF = holds(COMPACT, ASPHALT);
 
@@ -245,17 +247,19 @@ export function keys(car: CarState, r: Route, next: number, blocked: boolean, cr
   // Turning, it keeps at least the pace a compact turns at on asphalt, as much less as the ground here holds less.
   // The better of the waypoints either side: a route's first may stand on the walk beside its street.
   const grip = Math.max(holds(spec, here), holds(spec, r.surf?.[next] ?? here));
-  want = Math.max(want, Math.min(TURNING * (EXP.has("oldfloor") ? 1 : Math.sqrt(Math.min(1, grip / HOLDS_REF))), cruise));
-  if (r.pace && !EXP.has("noprofile")) {
+  want = Math.max(want, Math.min(TURNING * Math.sqrt(Math.min(1, grip / HOLDS_REF)), cruise));
+  let planned = Infinity;
+  if (r.pace) {
     // Braking ahead for each waypoint coming whose plan is slower: what is behind the car no longer counts.
     const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
     for (let k = Math.max(0, next - 2); k <= Math.min(last - 1, next + 2); k++) {
       const dx = r.x[k]! - car.x, dz = r.z[k]! - car.z;
       if (dx * fx + dz * fz < 0) continue;
-      want = Math.min(want, Math.sqrt(r.pace[k]! * r.pace[k]! + 2 * brake * Math.hypot(dx, dz)));
+      planned = Math.min(planned, Math.sqrt(r.pace[k]! * r.pace[k]! + 2 * brake * Math.max(0, Math.hypot(dx, dz) - car.speed * LEAD_S)));
     }
+    want = Math.min(want, planned);
   }
-  if (next >= last) want = Math.min(want, Math.max(0, toEnd - 1) * 0.6, EXP.has("oldend") ? Infinity : Math.sqrt(2 * brake * Math.max(0, toEnd - 1)));
+  if (next >= last) want = Math.min(want, Math.max(0, toEnd - 1) * 0.6, Math.sqrt(2 * brake * Math.max(0, toEnd - 1)));
   if (blocked) want = 0;
   // Behind it, it backs round rather than circling.
   const reverse = Math.abs(err) > 2.2 && toEnd < 25;
@@ -349,7 +353,7 @@ export class Driver {
   arcHeld = 0;
   private lastAsked = 0;
   private readonly question: ArcQuestion = {
-    car: { x: 0, z: 0, yaw: 0, speed: 0 }, aimX: 0, aimZ: 0, want: 0, steer: 0, cruise: CRUISE, stuck: false, held: 0, ahead: false,
+    car: { x: 0, z: 0, yaw: 0, speed: 0 }, aimX: 0, aimZ: 0, want: 0, steer: 0, cruise: CRUISE, style: BASE.cruise, brake: BRAKING, stuck: false, held: 0, ahead: false,
     seen: { x: 0, z: 0, r: 0, yaw: 0, half: 0, along: 0 },
     answer: (steer, pace, shift) => {
       this.arcSteer = steer;
@@ -418,11 +422,11 @@ export class Driver {
     }
     if (!this.route) {
       if (tick < this.retryAt) return "none";
-      this.route = route(w, car.x, car.z, tx, tz, this.avoid, car.size, this.style);
+      this.route = route(w, car.x, car.z, tx, tz, this.avoid, car.size, this.style, cruise ?? this.style.wish);
       // Kept out of every way there is: what stopped it may have moved, so it tries the way through again.
       if (!this.route && this.avoid.length) {
         this.avoid.length = 0;
-        this.route = route(w, car.x, car.z, tx, tz, undefined, car.size, this.style);
+        this.route = route(w, car.x, car.z, tx, tz, undefined, car.size, this.style, cruise ?? this.style.wish);
         this.routes++;
       }
       this.routes++;
@@ -502,6 +506,8 @@ export class Driver {
     q.want = want;
     q.steer = steer;
     q.cruise = cruise;
+    q.style = this.style;
+    q.brake = this.brakeNow(car);
     q.stuck = stuck;
     q.held = held;
     q.ahead = ahead;
@@ -560,13 +566,8 @@ export class Driver {
     const rt = this.route!;
     this.backUntil = tick + Math.round(BACK_S * w.rate);
     this.backSteer = backSteer(w, car, rt.x[next]!, rt.z[next]!);
-    // Stopped again where it was stopped before: what stops it there is wider than it was taken for.
-    const again = EXP.has("grow") && !half ? this.avoid.find((a) => !a.half && Math.hypot(a.x - x, a.z - z) < a.r + 1) : undefined;
-    if (again) again.r = Math.min(AVOID_MOST_R, again.r + AVOID_GROW);
-    else {
-      if (this.avoid.length >= AVOID_MOST) this.avoid.shift();
-      this.avoid.push({ x, z, r, yaw, half });
-    }
+    if (this.avoid.length >= AVOID_MOST) this.avoid.shift();
+    this.avoid.push({ x, z, r, yaw, half });
     this.stuckX = car.x;
     this.stuckZ = car.z;
     this.route = null;
@@ -672,8 +673,6 @@ const PROBE = 0.15;
 const HELD_S = 2, HELD_MOVING_S = 10;
 /** The places a driver keeps out of: the last few it was stopped at, and how far about each. */
 const AVOID_MOST = 4, AVOID_R = 2;
-/** Metres a place stopped at again is kept out of more, up to the most. */
-const AVOID_GROW = 1.5, AVOID_MOST_R = 6;
 /** Seconds a stuck car backs off at most, and metres. */
 const BACK_S = 2, BACK_M = 3.5;
 /** Where an arc of `arcClear` ended, and the car's heading there. */
