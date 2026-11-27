@@ -29,9 +29,30 @@ export class Crowd {
   readonly vz = new Float64Array(Crowd.MOST);
   readonly r = new Float64Array(Crowd.MOST);
   readonly h = new Float64Array(Crowd.MOST);
+  /** Each one's squared distance from the one who sees them, where added by `near`. */
+  readonly d2 = new Float64Array(Crowd.MOST);
 
   clear(): void {
     this.n = 0;
+  }
+
+  /** Adds a body `d2` square metres away, keeping the nearest MOST: once full, it takes the farthest one's place if nearer. */
+  near(d2: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, r: number, h: number): void {
+    let i = this.n;
+    if (i >= Crowd.MOST) {
+      i = 0;
+      for (let k = 1; k < Crowd.MOST; k++) if (this.d2[k]! > this.d2[i]!) i = k;
+      if (this.d2[i]! <= d2) return;
+    } else this.n = i + 1;
+    this.d2[i] = d2;
+    this.x[i] = x;
+    this.y[i] = y;
+    this.z[i] = z;
+    this.vx[i] = vx;
+    this.vy[i] = vy;
+    this.vz[i] = vz;
+    this.r[i] = r;
+    this.h[i] = h;
   }
 
   add(x: number, y: number, z: number, vx: number, vy: number, vz: number, r: number, h: number): void {
@@ -94,8 +115,9 @@ export const PRICES = {
   horizon: 24,
   /** Manoeuvres never flown, as bits by id: the lab leaves some out to see what each is worth. */
   off: 0,
-  /** Seconds another manoeuvre must beat the one in hand by. */
+  /** Seconds another manoeuvre must beat the one in hand by, chasing or fleeing a body, and at a gate that stands still. */
   margin: 0.12,
+  marginStill: 0.12,
   /** Something struck: a price, and more for each metre a second. */
   hit: 3,
   hitSpeed: 0.5,
@@ -252,6 +274,7 @@ export class Pilot<S extends CraftState, K> {
   constructor(craft: Craft<S, K>, course: Course, r: number, h: number) {
     this.craft = craft;
     this.course = course;
+    if (craft.looks) this.prices = { ...PRICES, ...craft.looks };
     this.now = craft.state();
     this.keys = craft.keys();
     this.scratch = craft.state();
@@ -422,7 +445,7 @@ export class Pilot<S extends CraftState, K> {
     // The crowd given is this tick's; the look's states are from the tick it began.
     this.lag = (tick - this.lookTick) * TICK_DT;
     // Flown from the state the look began at, so a score is worth the same whichever tick it was flown in.
-    const margin = scaled(prices.margin, this.character.smoothness, 0.4, 2);
+    const margin = scaled(this.lookStill ? prices.marginStill : prices.margin, this.character.smoothness, 0.4, 2);
     const order = this.order;
     let flew = 0;
     for (let j = 0; j < order.length; j++) {

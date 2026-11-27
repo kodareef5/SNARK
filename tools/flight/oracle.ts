@@ -1,4 +1,5 @@
-// The flight lab's oracle: a search over a grid of cells in the air round a scene, each one a body fits in, for the
+// The flight lab's oracle: a search over a grid of cells in the air round a scene, each one a body fits in and each step
+// between two a body fits half way along (so no thin wall is passed through), for the
 // shortest way from where a flyer starts to the place it makes for. A scene it finds no way through is the lab's fault,
 // not the pilot's; the way it finds is the scene's bound at the suit's cruise.
 
@@ -85,6 +86,9 @@ export function flightWay(w: CollisionWorld, x0: number, y0: number, z0: number,
       if (!free(o)) continue;
       const nd = d + CELL * Math.hypot(di, dj, dk);
       if (nd < dist[o]!) {
+        // A wall thinner than a cell may stand between two free ones: the body must fit half way too.
+        const mx = minX + (i + di * 0.5) * CELL, my = minY + (j + dj * 0.5) * CELL, mz = minZ + (k + dk * 0.5) * CELL, ground = w.hf.heightAt(mx, mz);
+        if (my < ground - 0.01 || !capsuleFree(w, mx, Math.max(my, ground + 0.05), mz, r, h)) continue;
         dist[o] = nd;
         push(o, nd + toGoal(o));
       }

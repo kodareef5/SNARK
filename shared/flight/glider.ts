@@ -10,13 +10,13 @@
 // glide sheds, holds sprint for a dive, and folds with a second press when a drop asks for it.
 
 import { TICK_DT } from "../coords.ts";
-import { BTN_CROUCH, BTN_SPRINT, GLIDE_ACCEL, GLIDE_DIVE, GLIDE_SIDE, GLIDE_SPEED, STAMINA_UNITS, stepBody, stepOut, type Body, type MoveParams } from "../sim/character.ts";
+import { BTN_CROUCH, BTN_SPRINT, GLIDE_ACCEL, GLIDE_DIVE, GLIDE_SIDE, GLIDE_SPEED, GLIDE_STEER, GLIDE_TURN, STAMINA_UNITS, stepBody, stepOut, type Body, type MoveParams } from "../sim/character.ts";
 import { groundUnder, type CollisionWorld } from "../world/collide.ts";
 import { BodyKeys, BodyState, type BodyCraft } from "./body.ts";
 import type { Fair, Manoeuvre, Ref } from "./craft.ts";
 import { GATE_LAND, GATE_PASS, GATE_STOP, type Aim } from "./course.ts";
 import { scaled } from "./traits.ts";
-import { DROP_BOTTOM, DROP_TOP, dropFolds, dropsAt, gliderEnvelope, type GliderEnvelope } from "./glider-measure.ts";
+import { DROP_BOTTOM, DROP_TOP, diveDrop, dropFolds, dropsAt, gliderEnvelope, type GliderEnvelope } from "./glider-measure.ts";
 
 /** Of the measured glide ratio, the share a plan counts on, for turns and the time to reach trim. */
 const PLAN_SHARE = 0.9;
@@ -27,7 +27,7 @@ const BRAKE_SHARE = 0.8, APPROACH = 3;
 export const MODE_GLIDE = 0, MODE_DIVE = 1, MODE_FLARE = 2, MODE_LET_GO = 3, MODE_FOLD = 4;
 
 /** Manoeuvre ids, in the order of GLIDER_MANOEUVRES. */
-export const SEEK = 0, WIDE_L = 1, WIDE_R = 2, CIRCLE_L = 3, CIRCLE_R = 4, DIVE = 5, DIVE_LINE = 6, FLARE = 7, LET_GO = 8, DROP = 9;
+export const SEEK = 0, WIDE_L = 1, WIDE_R = 2, CIRCLE_L = 3, CIRCLE_R = 4, DIVE = 5, DIVE_LINE = 6, FLARE = 7, LET_GO = 8, DROP = 9, DIVE_LATE = 10;
 
 export const GLIDER_MANOEUVRES: readonly Manoeuvre[] = [
   { id: SEEK, name: "glide", horizon: 45 },
@@ -40,6 +40,7 @@ export const GLIDER_MANOEUVRES: readonly Manoeuvre[] = [
   { id: FLARE, name: "flare", horizon: 45 },
   { id: LET_GO, name: "let go", horizon: 45 },
   { id: DROP, name: "drops", horizon: 45 },
+  { id: DIVE_LATE, name: "dive in late", horizon: 45 },
 ];
 
 /** Ticks a manoeuvre's own part lasts before it glides on as the plain glide does. */
@@ -77,6 +78,7 @@ const YAW = 65536 / (2 * Math.PI);
 const TO_RAD = (2 * Math.PI) / 65536;
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 const wrap = (u: number): number => ((u + 32768) & 0xffff) - 32768;
+const wrapAngle = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 
 /** A glider's state: the body, and the aim it last steered by, which its price measures height against. */
 export class GliderState extends BodyState {
@@ -91,6 +93,13 @@ export class GliderState extends BodyState {
   ax = 0;
   ay = 0;
   az = 0;
+  /** In the air: level speed and its rate a tick ago, the view's yaw and its turn, and the sums of their changes. */
+  level = 0;
+  rate = 0;
+  view = 0;
+  turned = 0;
+  paceJerk = 0;
+  viewJerk = 0;
 }
 
 export class GliderCraft implements BodyCraft {
@@ -138,6 +147,12 @@ export class GliderCraft implements BodyCraft {
     a.ax = f.ax;
     a.ay = f.ay;
     a.az = f.az;
+    a.level = f.level;
+    a.rate = f.rate;
+    a.view = f.view;
+    a.turned = f.turned;
+    a.paceJerk = f.paceJerk;
+    a.viewJerk = f.viewJerk;
   }
 
   open(m: Manoeuvre, s: BodyState): boolean {
@@ -146,6 +161,13 @@ export class GliderCraft implements BodyCraft {
     if (b.grounded || b.glideGear === 0) return false;
     if (m.id === DROP) return b.glide !== 0 && dropsSafe(s, this) && b.stamina > 3 * STAMINA_UNITS && b.y - (s as GliderState).ty > DROP_HEIGHT * this.env.dropMetres;
     return true;
+  }
+
+  alike(m: Manoeuvre, t: number, s: BodyState, _passing: boolean): number {
+    // Past its own part a manoeuvre glides on as the plain glide does.
+    const id = m.id;
+    const part = id === WIDE_L || id === WIDE_R ? WIDE_TICKS : id === DIVE ? scaled(DIVE_TICKS, s.traits.eagerness, 0.75, 1.25) : id === FLARE ? FLARE_TICKS : id === LET_GO ? LET_GO_TICKS : Infinity;
+    return t >= part ? SEEK : -1;
   }
 
   begin(_m: Manoeuvre, s: BodyState): void {
@@ -193,9 +215,19 @@ export class GliderCraft implements BodyCraft {
         ref.vx *= GLIDE_DIVE / l;
         ref.vz *= GLIDE_DIVE / l;
       }
+    } else if (id === DIVE_LATE && aim.kind === GATE_PASS && GLIDER_KNOBS.late !== 0 && lateDive(s, aim, this)) {
+      ref.burst = MODE_DIVE;
+      const l = Math.hypot(ref.vx, ref.vz);
+      if (l > 1e-6) {
+        ref.vx *= GLIDE_DIVE / l;
+        ref.vz *= GLIDE_DIVE / l;
+      }
     } else if (id === FLARE && t < FLARE_TICKS) ref.burst = MODE_FLARE;
     else if (id === LET_GO && t < LET_GO_TICKS) ref.burst = MODE_LET_GO;
-    else if (id === DROP && dropFolds(b, dropTop(s, this), DROP_BOTTOM * env.trimSink)) ref.burst = MODE_FOLD;
+    else if (id === DROP) {
+      ref.burst = dropFolds(b, dropTop(s, this), DROP_BOTTOM * env.trimSink) ? MODE_FOLD : GLIDER_KNOBS.dropLet !== 0 ? MODE_LET_GO : MODE_GLIDE;
+      if (GLIDER_KNOBS.dropLet === 2 && ref.burst === MODE_FOLD) ref.vx = ref.vz = 0;
+    }
   }
 
   reflex(s: BodyState, ref: Ref, fair: Fair, keys: BodyKeys): void {
@@ -229,7 +261,11 @@ export class GliderCraft implements BodyCraft {
 
   price(from: BodyState, to: BodyState, need: number): number {
     const spent = (from.body.stamina - to.body.stamina) / STAMINA_UNITS;
-    return heightPrice(to as GliderState, this) - heightPrice(from as GliderState, this) + Math.max(0, spent) * staminaPrice(this, from.body, need);
+    const f = from as GliderState, t = to as GliderState, k = GLIDER_KNOBS;
+    // A smooth pilot minds changes of pace and of turn more.
+    const smooth = scaled(1, to.traits.smoothness, 0.5, 1.5);
+    const jerk = (k.pace * (t.paceJerk - f.paceJerk) + k.view * (t.viewJerk - f.viewJerk)) * smooth;
+    return heightPrice(t, this) - heightPrice(f, this) + Math.max(0, spent) * staminaPrice(this, from.body, need) + jerk;
   }
 }
 
@@ -260,6 +296,17 @@ export function staminaPrice(c: GliderCraft, b: Body, need: number): number {
   const share = (need * c.env.trimStamina) / left;
   const tight = clamp((share - 0.4) / 0.6, 0, 1);
   return 0.01 + 0.6 * tight * tight;
+}
+
+/** Metres of hold a dive in late keeps diving by once begun, and metres before a gate it means to be down to the opening's top, to float through level. */
+const LATE_SPARE = 0.3;
+
+/** Whether a dive begun now from trim reaches a pass gate no lower than the top of its opening: glide till then, then dive. */
+function lateDive(s: BodyState, aim: Aim, c: GliderCraft): boolean {
+  const b = s.body, p = c.p;
+  const top = aim.gy + Math.max(0, aim.hh - p.height * 0.5 - PASS_MARGIN), d = Math.hypot(aim.gx - b.x, aim.gz - b.z);
+  const spare = (s.buttons & BTN_SPRINT) !== 0 ? LATE_SPARE : 0, over = b.y + p.height * 0.5 - top;
+  return over > GLIDER_KNOBS.lateTop && over + spare >= diveDrop(c.env, Math.max(0, d - GLIDER_KNOBS.lateLead * c.env.diveInMetres));
 }
 
 /** Metres the body is over the height its aim wants it at: feet over a landing, its middle over a gate's line. */
@@ -321,8 +368,18 @@ export function heightPrice(g: GliderState, c: GliderCraft): number {
 
 /** After a step with `buttons`: what is held, and the speed of anything struck. */
 export function gliderAfter(s: BodyState, c: GliderCraft, buttons: number, vy0: number, grounded0: boolean): number {
-  const b = s.body;
+  const b = s.body, g = s as GliderState;
   s.buttons = buttons;
+  // Changes of the level speed's rate and of the view's turn, in the air, for what a look prices smoothness at.
+  const level = Math.sqrt(b.vx * b.vx + b.vz * b.vz), rate = (level - g.level) / TICK_DT, turned = wrap(b.yaw - g.view) * TO_RAD / TICK_DT;
+  if (!b.grounded) {
+    g.paceJerk += Math.abs(rate - g.rate);
+    g.viewJerk += Math.abs(turned - g.turned);
+  }
+  g.level = level;
+  g.rate = rate;
+  g.view = b.yaw;
+  g.turned = turned;
   let hit = stepOut.wallInto > GRAZE ? stepOut.wallInto : 0;
   if (vy0 > 1 && b.vy === 0 && !b.grounded && vy0 > hit) hit = vy0;
   // Touching down is a contact where it is not asked for, and where it is, one harder than a soft landing.
@@ -349,6 +406,17 @@ function turnRef(ref: Ref, a: number): void {
   ref.vz = z;
 }
 
+/** Radians off the heading past which a way wished counts as behind. */
+const BEHIND = 2.5;
+/**
+ * Knobs the lab turns (GLIDER_KNOBS in tools/flight/glider-lab.ts): how far ahead of the heading the view looks, in
+ * ticks of the step's turn (lead), and how fast it turns under way and otherwise, in turns of the step's own (under,
+ * slow), on 0 for the view snapped to the way wished; the seconds a look prices each metre a second squared of change in
+ * the level speed's rate (pace) and each radian a second of change in the view's turn (view); drops with the stick let
+ * go (dropLet 2, 1 open only); and the dive in late (late), down to the gate's top lateLead dive-ins before it.
+ */
+export const GLIDER_KNOBS = { lead: 1.15, under: 1.5, slow: 1.5, on: 1, fast: 0, pace: 0.05, view: 0.15, dropLet: 2, late: 1, lateLead: 0.6, lateTop: 0.15 };
+
 /** The keys toward `ref` this tick. */
 export function gliderReflex(s: BodyState, ref: Ref, fair: Fair, c: GliderCraft, keys: BodyKeys): void {
   const b = s.body, mode = ref.burst, p = c.p, trim = c.env.trimSpeed;
@@ -357,10 +425,10 @@ export function gliderReflex(s: BodyState, ref: Ref, fair: Fair, c: GliderCraft,
   let face = ref.face === ref.face ? ref.face : want > 0.3 ? Math.atan2(ref.vx, ref.vz) : heading;
   let buttons = 0;
   // Forward and sideways metres a second wished at a full stick, and whether the stick is set by the reference.
-  let full = 0, side = GLIDE_SIDE, stick = -2;
+  let full = 0, side = GLIDE_SIDE, stick = -2, open = false;
   if (b.grounded) full = p.walkSpeed * (b.speedQ / 1000);
   else {
-    let open = b.glide !== 0;
+    open = b.glide !== 0;
     const wantOpen = mode !== MODE_FOLD;
     // A press toggles it; a key held from the tick before is let go first. Whether it opens is the step's to say.
     if (open !== wantOpen && b.glideGear !== 0 && (s.buttons & BTN_CROUCH) === 0) {
@@ -379,19 +447,42 @@ export function gliderReflex(s: BodyState, ref: Ref, fair: Fair, c: GliderCraft,
       buttons |= BTN_SPRINT;
     } else full = GLIDE_SPEED; // the step's stick: full forward wishes GLIDE_SPEED, whatever trim it then flies at
   }
+  const v = GLIDER_KNOBS, step = GLIDE_TURN * TICK_DT, aloft = v.on !== 0 && !b.grounded;
+  // Under way the velocity swings toward the view at the step's own rate, so a view a little ahead of the heading turns it
+  // as fast as one snapped round to the way wished, and the view turns with the flight, not ahead of it.
+  const steer = aloft && open && stick === -2 && have > Math.max(GLIDE_STEER, v.fast * trim) && want > GLIDE_STEER;
+  const view = b.yaw * TO_RAD, lead = wrapAngle(view - heading), most = v.lead * step;
+  if (steer) {
+    let off = wrapAngle(face - heading);
+    // A way wished nearly behind is turned to on the side the view already leads, not on whichever a wobble picks.
+    if (Math.abs(off) > BEHIND && Math.abs(lead) > 0.25 * step && lead * off < 0) off = -off;
+    face = heading + clamp(off, -most, most);
+  } else if (aloft && (!open || stick > -2)) {
+    // Folded the stick pushes alike every way, and set (a flare, let go) it does not steer: the view does nothing to the
+    // flight, so it holds, dragged along by the heading under way.
+    face = have > GLIDE_STEER ? heading + clamp(lead, -most, most) : view;
+  }
   let turn = wrap(Math.round(face * YAW) - b.yaw);
-  if (fair.turn > 0) turn = clamp(turn, -fair.turn, fair.turn);
+  let rate = fair.turn > 0 ? fair.turn : 32768;
+  if (aloft) rate = Math.min(rate, Math.max(1, Math.round((steer ? v.under : v.slow) * step * YAW)));
+  turn = clamp(turn, -rate, rate);
   const yaw = (b.yaw + turn) & 0xffff;
   keys.yaw = yaw;
   keys.pitch = Math.round(clamp(ref.pitch, -1.5, 1.5) * YAW);
+  let rx = ref.vx, rz = ref.vz;
+  if (steer && Math.abs(wrapAngle(yaw * TO_RAD - heading)) <= most + 1e-3) {
+    // The wish along the view, at the speed wished, where the view is no further from the heading than it leads.
+    rx = Math.sin(yaw * TO_RAD) * want;
+    rz = Math.cos(yaw * TO_RAD) * want;
+  }
   if (stick > -2) {
     keys.moveX = 0;
     keys.moveZ = Math.round(stick * 127);
   } else {
-    // The wish in the frame of the view: forward never below nothing, which would be a flare.
+    // The wish in the frame of the view: open, forward never below nothing, which would be a flare.
     const a = yaw * TO_RAD, sn = Math.sin(a), cs = Math.cos(a);
-    let mz = (sn * ref.vx + cs * ref.vz) / Math.max(full, 1e-6), mx = (-cs * ref.vx + sn * ref.vz) / Math.max(side, 1e-6);
-    if (mz < 0) mz = 0;
+    let mz = (sn * rx + cs * rz) / Math.max(full, 1e-6), mx = (-cs * rx + sn * rz) / Math.max(side, 1e-6);
+    if (mz < 0 && (open || !aloft)) mz = 0;
     const l = Math.hypot(mx, mz);
     if (l > 1) {
       mx /= l;

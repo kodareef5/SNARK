@@ -140,7 +140,6 @@ export class Flight {
     if (!craft) byMove.set(p, (craft = make(p)));
     const course = new Course().fit(p.radius, p.height, craft.cruise, craft.climb, craft.accel);
     const f = new Flown(e, ents.gen[e]!, craft, new Pilot(craft, course, p.radius, p.height));
-    if (craft.looks) f.pilot.prices = { ...f.pilot.prices, ...craft.looks };
     // Its character from who it is, so that no two fly alike.
     f.pilot.traits = traitsOf(ents.pid[e]!);
     if (had) this.drop(had);
@@ -258,7 +257,7 @@ export class Flight {
           if (dx * dx + dz * dz > SEEN * SEEN) continue;
           const p = reg.move[ents.kind[o]!];
           if (!p) continue;
-          crowd.add(ents.x[o]!, ents.y[o]!, ents.z[o]!, ents.vx[o]!, ents.vy[o]!, ents.vz[o]!, p.radius, p.height);
+          crowd.near(dx * dx + dz * dz, ents.x[o]!, ents.y[o]!, ents.z[o]!, ents.vx[o]!, ents.vy[o]!, ents.vz[o]!, p.radius, p.height);
         }
       }
     }
