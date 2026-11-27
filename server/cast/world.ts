@@ -1,6 +1,8 @@
 // What Cast asks of the world, and nothing more: so its engine runs headless under test (a fake world) and in the server
 // (server/cast/host.ts, over the real one). Positions are the server's own metres.
 
+import type { VehicleSurface } from "../../shared/sim/vehicle.ts";
+
 export interface CastPlayer {
   name: string;
   x: number;
@@ -69,6 +71,9 @@ export interface CastWorld {
   players(): readonly CastPlayer[];
   /** The ground's class (shared/world/vehicle-surface.ts GROUND_CLASS) where one stands, or -1 off the map. */
   ground(x: number, z: number): number;
+  /** What a wheel meets there, as the physics reads it: a road piece's own surface, else the ground's class, each with
+   * the grip the server's settings give it. Where not given, the ground's class with the untuned grips. */
+  surface?(x: number, z: number): VehicleSurface;
   /** Metres of water over the ground; 0 or less is dry. */
   water(x: number, z: number): number;
   /** Something stands there that a body of radius `r` (a person's 0.35 m unless given) would not fit by: a building,

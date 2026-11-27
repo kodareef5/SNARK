@@ -5,20 +5,32 @@
 // players watch; out of sight a trip is timed (server/cast/stage.ts). The roads team's lane data replaces the route's
 // guess at the road's middle when it ships.
 
-import { GROUND_CLASS } from "../../shared/world/vehicle-surface.ts";
+import { COMPACT } from "../../content/vehicles/compact.ts";
+import type { VehicleSpec, VehicleSurface } from "../../shared/sim/vehicle.ts";
+import { ASPHALT, GROUND_CLASS, OFFROAD, PAVING } from "../../shared/world/vehicle-surface.ts";
+import { holds } from "./pace.ts";
+import { legPace, planBrake, planRoute, surfaceAt } from "./plan.ts";
+import { BASE, wishAt, type Style } from "./style.ts";
 import type { ArcQuestion, CastWorld, Mover } from "./world.ts";
 
 const CELL = 4;
+const EXP = new Set((process.env.DRIVE_EXP ?? "").split(","));
+const ROUGH = Number(process.env.DRIVE_ROUGH ?? "NaN");
 /** What a cell beside one a car does not fit in costs more. */
 const NEAR_WALL = 2;
 /** Cells a route may search: a few hundred metres of city. */
 const MOST_CELLS = 40_000;
-/** What a cell costs to drive over, by ground class; missing classes are open ground. */
-const COST: Record<number, number> = { [GROUND_CLASS.ASPHALT]: 1, [GROUND_CLASS.GRAVEL]: 2.5, [GROUND_CLASS.PAVING]: 4, [GROUND_CLASS.GROUND]: 5, [GROUND_CLASS.SAND]: 8, [GROUND_CLASS.MUD]: 10 };
-
 export interface Route {
   x: number[];
   z: number[];
+  /** What a wheel meets at each waypoint, and the most the car may go there (plan.ts); where planned. */
+  surf?: VehicleSurface[];
+  pace?: number[];
+}
+
+/** A car's full build where its kind gave one, else a compact's. */
+export function specOf(size: CarSize | undefined): VehicleSpec {
+  return size && "brake" in size ? (size as VehicleSpec) : COMPACT;
 }
 
 /** A place a route keeps out of: something a car was stopped by. */
@@ -31,9 +43,13 @@ export interface Avoid {
   half?: number;
 }
 
-/** A route from (x0, z0) to (x1, z1), waypoints about every 8 m, round the places of `avoid`; null if none is found within the search. */
-export function route(w: CastWorld, x0: number, z0: number, x1: number, z1: number, avoid: readonly Avoid[] = [], size: CarSize = COMPACT_SIZE): Route | null {
-  const carR = size.halfWidth + ROUTE_ROOM;
+/**
+ * A route from (x0, z0) to (x1, z1), waypoints about every 8 m, round the places of `avoid`; null if none is found within
+ * the search. A cell costs the seconds this car takes over it at the pace it makes good on its surface, as a share of
+ * that on the surface it starts on, more off the road and on walks as its style says.
+ */
+export function route(w: CastWorld, x0: number, z0: number, x1: number, z1: number, avoid: readonly Avoid[] = [], size: CarSize = COMPACT_SIZE, style: Style = BASE.cruise): Route | null {
+  const carR = size.halfWidth + ROUTE_ROOM, spec = specOf(size);
   const pad = 96;
   const minX = Math.max(0, Math.min(x0, x1) - pad), minZ = Math.max(0, Math.min(z0, z1) - pad);
   const cols = Math.ceil((Math.min(w.sizeX, Math.max(x0, x1) + pad) - minX) / CELL), rows = Math.ceil((Math.min(w.sizeZ, Math.max(z0, z1) + pad) - minZ) / CELL);
@@ -51,7 +67,12 @@ export function route(w: CastWorld, x0: number, z0: number, x1: number, z1: numb
     if (costs[i] !== -1) return costs[i]!;
     const c = i % cols, r = Math.floor(i / cols), x = cx(c), z = cz(r);
     const g = w.ground(x, z);
-    let k = g < 0 || w.water(x, z) > 0.3 || wall(c, r) ? Infinity : COST[g] ?? COST[GROUND_CLASS.GROUND]!;
+    let k = Infinity;
+    if (g >= 0 && !(w.water(x, z) > 0.3) && !wall(c, r)) {
+      const s = surfaceAt(w, x, z), pace = legPace(spec, s, style);
+      if (pace > 0) k = (ref / pace) * (s.id === "asphalt" ? 1 : s.id === "paving" ? walks : s.id === "ground" ? lawns : Number.isNaN(ROUGH) ? style.rough : ROUGH);
+      if (EXP.has("oldprice")) k = ({ [GROUND_CLASS.ASPHALT]: 1, [GROUND_CLASS.GRAVEL]: 2.5, [GROUND_CLASS.PAVING]: 4, [GROUND_CLASS.GROUND]: 5, [GROUND_CLASS.SAND]: 8, [GROUND_CLASS.MUD]: 10 } as Record<number, number>)[g] ?? 5;
+    }
     // A road's edge costs more than its middle, so a route keeps off the kerb.
     const A = GROUND_CLASS.ASPHALT;
     if (k === 1 && (w.ground(x + CELL, z) !== A || w.ground(x - CELL, z) !== A || w.ground(x, z + CELL) !== A || w.ground(x, z - CELL) !== A)) k = 1.6;
@@ -60,6 +81,9 @@ export function route(w: CastWorld, x0: number, z0: number, x1: number, z1: numb
     costs[i] = k;
     return k;
   };
+  // Seconds are counted against untuned asphalt's, so a cell of it costs 1, as a search's step. A walk or a lawn costs its
+  // style's price where its grip is as shipped, and as much more or less as its seconds where a setting moved it.
+  const ref = legPace(spec, ASPHALT, style), walks = (style.walks * legPace(spec, PAVING, style)) / ref, lawns = (style.lawns * legPace(spec, OFFROAD, style)) / ref;
   const cell = (x: number, z: number) => Math.min(rows - 1, Math.max(0, Math.floor((z - minZ) / CELL))) * cols + Math.min(cols - 1, Math.max(0, Math.floor((x - minX) / CELL)));
   const avoided = (i: number): boolean => {
     const x = cx(i % cols), z = cz(Math.floor(i / cols));
@@ -129,10 +153,13 @@ export function route(w: CastWorld, x0: number, z0: number, x1: number, z1: numb
       out.x.push(cx(goal % cols));
       out.z.push(cz(Math.floor(goal / cols)));
     }
-    return out;
+  } else {
+    out.x.push(x1);
+    out.z.push(z1);
   }
-  out.x.push(x1);
-  out.z.push(z1);
+  out.surf = [];
+  out.pace = [];
+  planRoute(w, out.x, out.z, spec, style, out.surf, out.pace);
   return out;
 }
 
@@ -183,8 +210,14 @@ export const CRUISE = 9, TURNING = 3.5;
  * this sign. */
 const STEER_SIGN = -1;
 
-/** The keys toward the route's point `look` ahead; with the world, slowing for what its look along the way finds (`sight`). */
-export function keys(car: CarState, r: Route, next: number, blocked: boolean, cruise = CRUISE, w?: CastWorld, signedSpeed = false): Keys {
+/** What a compact holds sideways on asphalt, which TURNING was found for. */
+const HOLDS_REF = holds(COMPACT, ASPHALT);
+
+/**
+ * The keys toward the route's point `look` ahead, at most `cruise` and what the route's plan lets it go, braking ahead
+ * of each waypoint's pace; with the world, slowing for what its look along the way finds (`sight`).
+ */
+export function keys(car: CarState, r: Route, next: number, blocked: boolean, cruise = CRUISE, w?: CastWorld, signedSpeed = false, style: Style = BASE.cruise): Keys {
   const last = r.x.length - 1;
   const look = Math.max(5, Math.min(14, car.speed + 5));
   while (next < last && Math.hypot(r.x[next]! - car.x, r.z[next]! - car.z) < look) next++;
@@ -205,15 +238,28 @@ export function keys(car: CarState, r: Route, next: number, blocked: boolean, cr
   if (next >= last && toEnd < 3 && car.speed < 0.8) return made(0, 0, true, next, true, 0);
   const err = wrap(Math.atan2(tx - car.x, tz - car.z) - car.yaw);
   let steer = Math.max(-1, Math.min(1, err * 1.8));
+  const spec = specOf(car.size), here = r.surf?.[Math.max(0, next - 1)] ?? ASPHALT, brake = planBrake(spec, here, style);
   let want = cruise * (1 - Math.min(0.75, Math.abs(err) * 0.9));
-  want = Math.max(want, Math.min(TURNING, cruise));
-  if (next >= last) want = Math.min(want, Math.max(0, toEnd - 1) * 0.6);
+  // Turning, it keeps at least the pace a compact turns at on asphalt, as much less as the ground here holds less.
+  // The better of the waypoints either side: a route's first may stand on the walk beside its street.
+  const grip = Math.max(holds(spec, here), holds(spec, r.surf?.[next] ?? here));
+  want = Math.max(want, Math.min(TURNING * (EXP.has("oldfloor") ? 1 : Math.sqrt(Math.min(1, grip / HOLDS_REF))), cruise));
+  if (r.pace && !EXP.has("noprofile")) {
+    // Braking ahead for each waypoint coming whose plan is slower: what is behind the car no longer counts.
+    const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
+    for (let k = Math.max(0, next - 2); k <= Math.min(last - 1, next + 2); k++) {
+      const dx = r.x[k]! - car.x, dz = r.z[k]! - car.z;
+      if (dx * fx + dz * fz < 0) continue;
+      want = Math.min(want, Math.sqrt(r.pace[k]! * r.pace[k]! + 2 * brake * Math.hypot(dx, dz)));
+    }
+  }
+  if (next >= last) want = Math.min(want, Math.max(0, toEnd - 1) * 0.6, EXP.has("oldend") ? Infinity : Math.sqrt(2 * brake * Math.max(0, toEnd - 1)));
   if (blocked) want = 0;
   // Behind it, it backs round rather than circling.
   const reverse = Math.abs(err) > 2.2 && toEnd < 25;
   sight.what = NOTHING;
   if (w && !reverse) {
-    let clear = lookAhead(w, car, steer);
+    let clear = lookAhead(w, car, steer, 0, brake);
     // Something in the way that moves, or a car: it passes by as much as the two need, right of one coming this way and
     // of anything else on its left, left of what is on its right, or the other side where its look finds more room.
     if (sight.what === MOVER) {
@@ -225,12 +271,12 @@ export function keys(car: CarState, r: Route, next: number, blocked: boolean, cr
         const shift = way > 0 ? Math.max(0, side + need) + more : Math.min(0, side - need) - more;
         if (Math.abs(shift) > PASS_MOST) continue;
         const passing = Math.max(-1, Math.min(1, wrap(Math.atan2(tx + rx * shift - car.x, tz + rz * shift - car.z) - car.yaw) * 1.8));
-        const other = lookAhead(w, car, 0, shift);
+        const other = lookAhead(w, car, 0, shift, brake);
         if (other > most + 0.5) [best, most, moved] = [passing, other, shift];
         if (other === Infinity) break;
       }
       steer = best;
-      clear = lookAhead(w, car, moved === 0 ? steer : 0, moved);
+      clear = lookAhead(w, car, moved === 0 ? steer : 0, moved, brake);
     }
     want = Math.min(want, clear);
   }
@@ -254,6 +300,22 @@ function made(moveX: number, moveZ: number, handbrake: boolean, next: number, do
 
 function wrap(a: number): number {
   return Math.atan2(Math.sin(a), Math.cos(a));
+}
+
+/** Something a driver chases or runs from, as it last saw it: where, and its velocity. */
+export interface Quarry {
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+}
+
+/** A place to park: where the car's middle stops, the way it faces there (radians), and whether it backs in. */
+export interface Spot {
+  x: number;
+  z: number;
+  yaw: number;
+  back: boolean;
 }
 
 /** Seconds a driver waits to ask for a route again after one found none, and the most it waits. */
@@ -318,6 +380,16 @@ export class Driver {
   moveX = 0;
   moveZ = 0;
   handbrake = false;
+  /** How it drives: its intent and its character (style.ts). */
+  style: Style = BASE.cruise;
+  /** What it chases (intent chase) or runs from (getaway), set each turn by whoever gave it the intent. */
+  quarry: Quarry | null = null;
+  /** Where it parks (intent park). */
+  spot: Spot | null = null;
+  /** Metres it has driven, and where it was last turn, for its pace's wander. */
+  metres = 0;
+  private odoX = NaN;
+  private odoZ = NaN;
 
   /** Starts again: the next turn asks for a route. */
   reset(): void {
@@ -332,11 +404,11 @@ export class Driver {
   turn(w: CastWorld, tick: number, car: CarState, tx: number, tz: number, ahead: (car: CarState) => boolean, cruise?: number): Turn {
     if (!this.route) {
       if (tick < this.retryAt) return "none";
-      this.route = route(w, car.x, car.z, tx, tz, this.avoid, car.size);
+      this.route = route(w, car.x, car.z, tx, tz, this.avoid, car.size, this.style);
       // Kept out of every way there is: what stopped it may have moved, so it tries the way through again.
       if (!this.route && this.avoid.length) {
         this.avoid.length = 0;
-        this.route = route(w, car.x, car.z, tx, tz, undefined, car.size);
+        this.route = route(w, car.x, car.z, tx, tz, undefined, car.size, this.style);
         this.routes++;
       }
       this.routes++;
@@ -359,12 +431,16 @@ export class Driver {
       if (arcClear(w, car, this.backSteer, -1, 0.5, 0.25) >= 0.25 && Math.hypot(car.x - this.stuckX, car.z - this.stuckZ) < BACK_M) return this.set(Math.round(STEER_SIGN * this.backSteer * 127), -70, false, "back");
       this.backUntil = tick;
     }
-    const k = keys(car, this.route, this.next, ahead(car), cruise, this.sees ? w : undefined);
+    // Its pace wanders along the road as a person's does, about what its style wishes, unless it is told one.
+    if (!Number.isNaN(this.odoX)) this.metres += Math.hypot(car.x - this.odoX, car.z - this.odoZ);
+    this.odoX = car.x;
+    this.odoZ = car.z;
+    const k = keys(car, this.route, this.next, ahead(car), cruise ?? wishAt(this.style, this.metres), this.sees ? w : undefined, false, this.style);
     this.next = k.next;
     if (k.done) return this.set(0, 0, true, "done");
     if (arcs) {
       // With something on its way, it asks the decider which arc to take, and drives on till told.
-      const steer = (k.moveX / 127) * STEER_SIGN, room = lookAhead(w, car, steer), seen = sight.what !== NOTHING;
+      const steer = (k.moveX / 127) * STEER_SIGN, room = lookAhead(w, car, steer, 0, this.brakeNow(car)), seen = sight.what !== NOTHING;
       if (!(room < k.want - 0.5) || car.speed > 0.5) this.arcHeld = tick;
       // Walls are its route's to keep it from; what moves, and cars, the route knows nothing of.
       if (seen && sight.what === MOVER && room < k.want) {
@@ -395,6 +471,11 @@ export class Driver {
       this.lastT = tick;
     }
     return this.set(k.moveX, k.moveZ, k.handbrake, "drive");
+  }
+
+  /** m/s² it plans its slowing at on the ground under it now. */
+  private brakeNow(car: CarState): number {
+    return planBrake(specOf(car.size), this.route?.surf?.[Math.max(0, this.next - 1)] ?? ASPHALT, this.style);
   }
 
   /** Puts the question to the decider's steering point. */
@@ -450,7 +531,7 @@ export class Driver {
       if (toEnd < END_SLOW) pace = Math.min(pace, Math.max(0, toEnd - 1) * 0.6);
       if (toEnd < 3) this.arcUntil = tick;
       // It keeps looking along the way it steers: what comes into it since the answer slows it, and asks again.
-      const room = lookAhead(w, car, steer);
+      const room = lookAhead(w, car, steer, 0, this.brakeNow(car));
       if (room < pace) {
         pace = room;
         this.arcUntil = tick;
@@ -465,8 +546,13 @@ export class Driver {
     const rt = this.route!;
     this.backUntil = tick + Math.round(BACK_S * w.rate);
     this.backSteer = backSteer(w, car, rt.x[next]!, rt.z[next]!);
-    if (this.avoid.length >= AVOID_MOST) this.avoid.shift();
-    this.avoid.push({ x, z, r, yaw, half });
+    // Stopped again where it was stopped before: what stops it there is wider than it was taken for.
+    const again = EXP.has("grow") && !half ? this.avoid.find((a) => !a.half && Math.hypot(a.x - x, a.z - z) < a.r + 1) : undefined;
+    if (again) again.r = Math.min(AVOID_MOST_R, again.r + AVOID_GROW);
+    else {
+      if (this.avoid.length >= AVOID_MOST) this.avoid.shift();
+      this.avoid.push({ x, z, r, yaw, half });
+    }
     this.stuckX = car.x;
     this.stuckZ = car.z;
     this.route = null;
@@ -501,8 +587,8 @@ function axisDistance(px: number, pz: number, x: number, z: number, yaw: number,
  * (where it will be by then), or, within its stopping distance, something built. Its reach grows with speed; what it
  * found is left in `sight`.
  */
-export function lookAhead(w: CastWorld, car: CarState, steer: number, shift = 0): number {
-  const v = car.speed, reach = Math.max(8, 3 + v + (v * v) / (2 * BRAKING)), built = 3 + (v * v) / (2 * BRAKING);
+export function lookAhead(w: CastWorld, car: CarState, steer: number, shift = 0, brake = BRAKING): number {
+  const v = car.speed, reach = Math.max(8, 3 + v + (v * v) / (2 * brake)), built = 3 + (v * v) / (2 * brake);
   const { halfWidth: hw, halfLength: hl, wheelbase, maxSteer } = car.size ?? COMPACT_SIZE;
   const bend = Math.tan(steer * maxSteer) / wheelbase, all = w.movers?.(car.x, car.z, reach + hl + 6, car.self ?? -1) ?? NO_MOVERS;
   const fx0 = Math.sin(car.yaw), fz0 = Math.cos(car.yaw);
@@ -530,9 +616,9 @@ export function lookAhead(w: CastWorld, car: CarState, steer: number, shift = 0)
       // Followed a second behind at its speed.
       sight.toward = m.vx * fx0 + m.vz * fz0 < -0.5;
       sight.along = m.vx * fx0 + m.vz * fz0;
-      return seen(MOVER, mx, mz, m.r, Math.hypot(m.vx, m.vz) > 0.5, along + Math.sqrt(2 * BRAKING * Math.max(0, d - GAP - along)), m.yaw, Math.max(0, m.halfLength - m.r));
+      return seen(MOVER, mx, mz, m.r, Math.hypot(m.vx, m.vz) > 0.5, along + Math.sqrt(2 * brake * Math.max(0, d - GAP - along)), m.yaw, Math.max(0, m.halfLength - m.r));
     }
-    if (d % 2 === 0 && d <= built && w.blocked(nx, nz, hw)) return seen(BUILT, nx, nz, 0.5, false, Math.sqrt(2 * BRAKING * Math.max(0, d - 1)), 0, 0);
+    if (d % 2 === 0 && d <= built && w.blocked(nx, nz, hw)) return seen(BUILT, nx, nz, 0.5, false, Math.sqrt(2 * brake * Math.max(0, d - 1)), 0, 0);
   }
   return Infinity;
 }
@@ -568,6 +654,8 @@ const PROBE = 0.15;
 const HELD_S = 2, HELD_MOVING_S = 10;
 /** The places a driver keeps out of: the last few it was stopped at, and how far about each. */
 const AVOID_MOST = 4, AVOID_R = 2;
+/** Metres a place stopped at again is kept out of more, up to the most. */
+const AVOID_GROW = 1.5, AVOID_MOST_R = 6;
 /** Seconds a stuck car backs off at most, and metres. */
 const BACK_S = 2, BACK_M = 3.5;
 /** Where an arc of `arcClear` ended, and the car's heading there. */

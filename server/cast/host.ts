@@ -39,6 +39,8 @@ import type { Bodies, Revision, RevisedKind } from "../../shared/people/doc.ts";
 import { W_GUN } from "../../shared/sim/weapon.ts";
 import { isWheelVehicle } from "../../shared/sim/vehicle.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
+import { HIT_STRUCTURE, HIT_TERRAIN, castWorld, rayHit } from "../../shared/world/ray.ts";
+import { vehicleSurfaceAt } from "../../shared/world/vehicle-surface.ts";
 
 /** The rec.extra component a Cast body carries: the id of the person it is (server/persist/codec.ts lists it). */
 export const COMP_CAST = 90;
@@ -46,6 +48,8 @@ export const COMP_CAST = 90;
 export const CAST_CAN: readonly Capability[] = ["walk", "emote", "speech", "queue", "drive", "weapon"];
 /** Seconds a survivor's local line is kept for the planner. */
 const SAID_KEPT_S = 120;
+/** Metres above and below the ground a wheel's ray is looked along for a road piece. */
+const SURFACE_REACH = 1;
 /** Metres from a survivor's own building it counts as home, where no scene starts a fight with it. */
 const HOME_M = 60;
 
@@ -341,6 +345,8 @@ export class CastHost {
   private worldView(): CastWorld {
     const { world, game } = this.ctx, hf = world.hf;
     const self = this;
+    // What a wheel's ray meets: the ground and what is built, never trees or rocks.
+    const support = { hf, structs: world.structs };
     return {
       rate: TICK_RATE,
       sizeX: hf.sizeX,
@@ -349,6 +355,14 @@ export class CastHost {
       hour: () => worldHour(world),
       players: () => (self.players.length ? self.players : self.livePlayers()),
       ground: (x, z) => (x < 0 || z < 0 || x >= hf.sizeX || z >= hf.sizeZ ? -1 : hf.groundClassAt(x, z)),
+      surface: (x, z) => {
+        if (x < 0 || z < 0 || x >= hf.sizeX || z >= hf.sizeZ) return vehicleSurfaceAt(world, HIT_TERRAIN, 0, NaN, NaN);
+        // A wheel's ray down from a little above the ground: a road piece there gives its own surface. A kerb or a step that
+        // names none is taken as the ground it stands on, which is what the place is (a walk), not as bare ground.
+        const hit = castWorld(support, x, hf.heightAt(x, z) + SURFACE_REACH, z, 0, -1, 0, 2 * SURFACE_REACH, true);
+        const own = hit === HIT_STRUCTURE && world.structs.parts.vehicleSurface?.[world.structs.chunks[Math.floor(rayHit.ref / 65536)]?.kind[rayHit.ref & 65535] ?? 0];
+        return vehicleSurfaceAt(world, own ? hit : HIT_TERRAIN, rayHit.ref, x, z);
+      },
       water: (x, z) => (x < 0 || z < 0 || x >= hf.sizeX || z >= hf.sizeZ ? 0 : hf.waterAt(x, z) - hf.heightAt(x, z)),
       blocked: (x, z, r = 0.35) => x < 1 || z < 1 || x >= hf.sizeX - 1 || z >= hf.sizeZ - 1 || !placeFree(world, x, groundUnder(hf, x, z, r) + 0.3, z, r, 1.5),
       seen: (x, z) => {

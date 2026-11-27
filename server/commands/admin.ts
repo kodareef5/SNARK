@@ -7,6 +7,7 @@ import { loadoutCommands } from "./loadout.ts";
 import { dressCommands } from "../people/give.ts";
 import { lootCommands } from "./loot.ts";
 import { cityCommands } from "./city.ts";
+import { castDriveCommands } from "./castdrive.ts";
 import { supplyCommands } from "./supply.ts";
 import { eventCommands } from "./event.ts";
 import { castCommands } from "./cast.ts";
@@ -326,5 +327,5 @@ export function addAdminCommands(con: Console): void {
       },
     },
   ];
-  con.add(...commands, ...lootCommands(), ...supplyCommands(), ...eventCommands(), ...loadoutCommands(), ...dressCommands(), ...cityCommands(), ...castCommands());
+  con.add(...commands, ...lootCommands(), ...supplyCommands(), ...eventCommands(), ...loadoutCommands(), ...dressCommands(), ...cityCommands(), ...castCommands(), ...castDriveCommands());
 }

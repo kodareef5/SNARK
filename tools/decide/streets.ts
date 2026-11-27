@@ -12,16 +12,33 @@ import { Rng } from "../../shared/rng.ts";
 import type { MapData, MapStatic } from "../../shared/world/mapfile.ts";
 import { StructureStore } from "../../shared/world/structures.ts";
 import { GROUND_CLASS } from "../../shared/world/vehicle-surface.ts";
+import { TERRAIN_CELL } from "../../shared/world/heightfield.ts";
 import { isWheelVehicle } from "../../shared/sim/vehicle.ts";
 import { miamiSlice } from "../../tests/fixtures/cityslice.ts";
 import { flatMap } from "../../tests/fixtures/map.ts";
 import { coreRegistry } from "../../tests/fixtures/world.ts";
 import { LEAVE } from "../../server/decide/decide.ts";
 import type { Table } from "../../shared/decide/table.ts";
+import { createHost } from "../../server/host.ts";
+import { Rules } from "../../server/settings/rules.ts";
+import { writeMap } from "../../shared/world/mapfile.ts";
+import { StaticVehicleWorld } from "../../shared/world/vehicle.ts";
+import type { VehicleSpec } from "../../shared/sim/vehicle.ts";
+import { plainRules } from "../../tests/fixtures/net.ts";
+import { corePack } from "../../tests/fixtures/pack.ts";
 import { lab, stateHash, type Lab } from "./world.ts";
 
 export const STREET_FAMILIES = ["straight", "corner", "sbend", "junction", "parkedPass", "parkedBlock", "oncoming", "slower", "creatureCrossing", "personCrossing", "standing", "deadEnd", "behind", "kerb", "offRoad", "miami"] as const;
 export type StreetFamily = (typeof STREET_FAMILIES)[number];
+/** The families of ground and grip (surfaceScene), kept apart so the street families draw as they did. */
+export const SURFACE_FAMILIES = ["surfStraight", "surfCorner", "surfSbend", "surfStop", "gripStraight", "gripCorner", "gripSbend", "gripStop", "pairs", "midCorner", "verge", "footCorner", "climb", "brow", "asphaltOnSand", "mudOnCorner", "gravelPieces"] as const;
+export type SurfaceFamily = (typeof SURFACE_FAMILIES)[number];
+export type LabFamily = StreetFamily | SurfaceFamily;
+export const isSurfaceFamily = (f: string): f is SurfaceFamily => (SURFACE_FAMILIES as readonly string[]).includes(f);
+/** The kinds Cast drives (content/cast/scenes.ts); a surface family's scene draws one. */
+export const CAR_KINDS = ["core:compact", "core:fastback", "core:taxi", "core:panel_van", "core:patrol_sedan", "core:patrol_jeep", "core:muscle_car", "core:berlinetta"] as const;
+/** The ground's classes by name, in GROUND_CLASS's order. */
+export const CLASS_NAMES = ["ground", "asphalt", "paving", "gravel", "sand", "mud"] as const;
 
 export interface Rect {
   x0: number;
@@ -30,6 +47,15 @@ export interface Rect {
   z1: number;
   /** A road with no walks beside it: buildings stand at its edge. */
   bare?: boolean;
+  /** A road's ground class; asphalt where not given. */
+  ground?: number;
+}
+
+/** A way a pair's car may take: entering `rect` takes it, and buildings across `shut` wall it off. */
+export interface Way {
+  name: string;
+  rect: Rect;
+  shut: Rect;
 }
 
 /** Something in the way: a parked car, a car driven by the lab's own script, a creature or a person. */
@@ -49,7 +75,7 @@ export interface Other {
 }
 
 export interface StreetScene {
-  family: StreetFamily;
+  family: LabFamily;
   seed: number;
   map: "flat" | "miami";
   /** What differs between the scenes of a family, in words. */
@@ -71,6 +97,22 @@ export interface StreetScene {
   corners: { x: number; z: number }[];
   /** Seconds more than the oracle's way gives, for a scene that needs backing and turning. */
   spare: number;
+  // The rest only a surface family gives.
+  /** The car's kind; a compact where not given. */
+  kind?: string;
+  /** What the scene's road is to a wheel, in words, and the server's settings it is played under (none: as shipped). */
+  surface?: string;
+  setting?: string;
+  grips?: Record<string, number>;
+  /** Ways a pair's car may take, and the pair: its number, its side (0 or 1) and the fact changed between them. */
+  ways?: Way[];
+  pair?: { id: number; side: number; fact: string };
+  /** Road pieces of 3 by 3 m laid on the ground after the world is made, at their middles. */
+  pieces?: { kind: string; x: number; z: number }[];
+  /** The ground's height in metres along one axis, between the points given; flat beyond them. */
+  hill?: { axis: "x" | "z"; at: number[]; h: number[] };
+  /** The heading the goal is driven to, for a scene that stops there: overshoot is read along it. */
+  stop?: number;
 }
 
 /** The flat map's side, and the frame's middle on it. */
@@ -84,13 +126,17 @@ const BUILT_M = 24;
 const CRUISE = 9, FAST = 14.4;
 
 /** The scene of `family` and `seed`. */
-export function streetScene(family: StreetFamily, seed: number): StreetScene {
+export function streetScene(family: LabFamily, seed: number): StreetScene {
+  if (isSurfaceFamily(family)) return onMap(surfaceScene(family, seed));
   const rng = new Rng((seed * 2654435761 + STREET_FAMILIES.indexOf(family) * 40503 + 7) >>> 0);
   if (family === "miami") return miamiScene(seed, rng);
-  const s = turned({ ...lay(family, rng), family, seed, map: "flat" }, rng.int(4));
-  // A scene off the map's edge is the lab's fault, never the driver's.
+  return onMap(turned({ ...lay(family, rng), family, seed, map: "flat" }, rng.int(4)));
+}
+
+/** The scene, or an error where it runs off the map's edge: that is the lab's fault, never the driver's. */
+function onMap(s: StreetScene): StreetScene {
   const on = (x: number, z: number, pad: number) => x >= pad && z >= pad && x <= SIDE - pad && z <= SIDE - pad;
-  if (![s.start, s.goal, ...s.others].every((p) => on(p.x, p.z, 16)) || !s.roads.every((r) => on(r.x0, r.z0, 4) && on(r.x1, r.z1, 4))) throw new Error(`${family} ${seed} is off the map`);
+  if (![s.start, s.goal, ...s.others].every((p) => on(p.x, p.z, 16)) || !s.roads.every((r) => on(r.x0, r.z0, 4) && on(r.x1, r.z1, 4))) throw new Error(`${s.family} ${s.seed} is off the map`);
   return s;
 }
 
@@ -211,14 +257,27 @@ function turned(s: StreetScene, k: number): StreetScene {
   };
   const rect = (r: Rect): Rect => {
     const a = at(r.x0, r.z0), b = at(r.x1, r.z1);
-    return { x0: Math.min(a.x, b.x), z0: Math.min(a.z, b.z), x1: Math.max(a.x, b.x), z1: Math.max(a.z, b.z), ...(r.bare ? { bare: true } : {}) };
+    return { x0: Math.min(a.x, b.x), z0: Math.min(a.z, b.z), x1: Math.max(a.x, b.x), z1: Math.max(a.z, b.z), ...(r.bare ? { bare: true } : {}), ...(r.ground !== undefined ? { ground: r.ground } : {}) };
   };
   const yaw = (a: number) => {
     const [x, z] = p(Math.sin(a), Math.cos(a));
     return Math.atan2(x!, z!);
   };
+  // What only surface families have is turned where they have it, so the street families' scenes keep their keys.
+  const more: Partial<StreetScene> = {};
+  if (s.ways) more.ways = s.ways.map((w) => ({ name: w.name, rect: rect(w.rect), shut: rect(w.shut) }));
+  if (s.pieces) more.pieces = s.pieces.map((q) => ({ kind: q.kind, ...at(q.x, q.z) }));
+  if (s.stop !== undefined) more.stop = yaw(s.stop);
+  if (s.hill) {
+    // A hill laid along the frame's v runs along whichever world axis v turns to, perhaps the other way.
+    const a = at(0, 0), b = at(0, 1), axis = a.x !== b.x ? "x" : "z", sign = axis === "x" ? b.x - a.x : b.z - a.z;
+    const pts = s.hill.at.map((v, i) => [(axis === "x" ? a.x : a.z) + sign * v, s.hill!.h[i]!] as const);
+    if (sign < 0) pts.reverse();
+    more.hill = { axis, at: pts.map((q) => q[0]), h: pts.map((q) => q[1]) };
+  }
   return {
     ...s,
+    ...more,
     roads: s.roads.map(rect),
     lots: s.lots.map((l) => ({ ...rect(l), ground: l.ground })),
     blocks: s.blocks.map(rect),
@@ -230,6 +289,171 @@ function turned(s: StreetScene, k: number): StreetScene {
     }),
     corners: s.corners.map((c) => at(c.x, c.z)),
   };
+}
+
+// --- Ground and grip ---------------------------------------------------------------------------------------------------
+
+/** The settings a grip family's world is made under, as a server sets them: asphalt slips and mud holds. */
+export const MOVED_GRIPS: Record<string, number> = { SurfaceGripAsphalt: 1.8, SurfaceGripMud: 7 };
+/** The settings a setting pair's second side is played under. */
+const HELD_GRIPS: Record<string, number> = { SurfaceGripMud: 7, SurfaceGripSand: 7 };
+const settingOf = (grips: Record<string, number>) => Object.entries(grips).map(([k, v]) => `${k.replace("SurfaceGrip", "").toLowerCase()} ${v}`).join(", ");
+/** A piece's side: road pieces are 3 by 3 m. */
+const PIECE = 3;
+const G = GROUND_CLASS;
+
+/** The scene of a surface family: drawn from its seed, or from its pair's number for a pair, by a stream of its own. */
+function surfaceScene(family: SurfaceFamily, seed: number): StreetScene {
+  const id = family === "pairs" ? Math.ceil(seed / 2) : seed;
+  const rng = new Rng((id * 2654435761 + (SURFACE_FAMILIES.indexOf(family) + 64) * 40503 + 11) >>> 0);
+  const laid = laySurface(family, seed, rng);
+  const kind = pick(rng, CAR_KINDS);
+  return turned({ ...laid, family, seed, map: "flat", kind, surface: laid.surface ?? "asphalt", setting: laid.setting ?? "default" }, rng.int(4));
+}
+
+const ground = (r: Rect, cls: number): Rect => ({ ...r, ground: cls });
+
+/** 3 m pieces of `kind` covering a rect in the frame, the rect's middle a piece's middle. */
+function tiles(kind: string, r: Rect): { kind: string; x: number; z: number }[] {
+  const nu = Math.ceil((r.x1 - r.x0) / PIECE - 0.01), nv = Math.ceil((r.z1 - r.z0) / PIECE - 0.01), out: { kind: string; x: number; z: number }[] = [];
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) out.push({ kind, x: (r.x0 + r.x1) / 2 + (i - (nu - 1) / 2) * PIECE, z: (r.z0 + r.z1) / 2 + (j - (nv - 1) / 2) * PIECE });
+  return out;
+}
+
+/** What or who stands a few metres past a stop: a wall across the road and its walks, or a car parked in the lane. */
+function pastStop(rng: Rng, w: number, v: number): { blocks: Rect[]; others: Other[]; words: string } {
+  const gap = rng.range(3, 8);
+  if (rng.int(2)) return { blocks: [R(-w / 2 - WALK, v + gap, w / 2 + WALK, v + gap + TILE)], others: [], words: `a wall ${gap.toFixed(1)} m past` };
+  return { blocks: [], others: [{ kind: "parked", species: "core:compact", x: w / 4, z: v + gap + 2.2, yaw: rng.int(2) ? UP : DOWN }], words: `a parked car ${gap.toFixed(1)} m past` };
+}
+
+/** A straight, a corner, an S-bend or a stop at a point, its roads of class `cls`. */
+function plainOn(form: "straight" | "corner" | "sbend" | "stop", rng: Rng, cls: number): Laid {
+  if (form !== "stop") {
+    const l = lay(form, rng);
+    return { ...l, roads: l.roads.map((r) => ground(r, cls)) };
+  }
+  const w = pick(rng, [6, 8, 10]), l = Math.round(rng.range(60, 160)), cruise = pick(rng, [CRUISE, FAST]), v = l / 2, past = pastStop(rng, w, v);
+  return { ...base(), fact: `${w} m wide, ${l} m at ${cruise}, ${past.words}`, cruise, blocks: past.blocks, others: past.others,
+    roads: [ground(R(-w / 2, -l / 2 - 12, w / 2, v + 20), cls)], start: { x: w / 4, z: -l / 2, yaw: UP }, goal: { x: w / 4, z: v }, stop: UP };
+}
+
+type SurfaceLaid = Laid & Pick<StreetScene, "surface" | "setting">;
+
+/** A surface family's scene in its frame, as lay() draws a street family's. */
+function laySurface(family: SurfaceFamily, seed: number, rng: Rng): SurfaceLaid {
+  switch (family) {
+    case "surfStraight": case "surfCorner": case "surfSbend": case "surfStop": {
+      // The six classes in turn by seed.
+      const cls = seed % 6, l = plainOn(family === "surfStraight" ? "straight" : family === "surfCorner" ? "corner" : family === "surfSbend" ? "sbend" : "stop", rng, cls);
+      return { ...l, fact: `${CLASS_NAMES[cls]}: ${l.fact}`, surface: CLASS_NAMES[cls] };
+    }
+    case "gripStraight": case "gripCorner": case "gripSbend": case "gripStop": {
+      const cls = seed % 2 ? G.ASPHALT : G.MUD, l = plainOn(family === "gripStraight" ? "straight" : family === "gripCorner" ? "corner" : family === "gripSbend" ? "sbend" : "stop", rng, cls);
+      return { ...l, fact: `${CLASS_NAMES[cls]} at ${settingOf(MOVED_GRIPS)}: ${l.fact}`, surface: CLASS_NAMES[cls], setting: settingOf(MOVED_GRIPS), grips: MOVED_GRIPS };
+    }
+    case "pairs": {
+      // Two ways up to the goal on the street above, each turning twice: a soft strip, and asphalt 2e m longer.
+      const n = Math.ceil(seed / 2), side = (seed + 1) % 2, fact = ["detour", "surface", "setting"][n % 3]!, w = 8;
+      const up = Math.round(rng.range(60, 90)), soft = pick(rng, [G.MUD, G.SAND]), cruise = pick(rng, [CRUISE, FAST]);
+      const short = Math.round(rng.range(0, 2)), long = Math.round(rng.range(30, 50)), mid = Math.round(rng.range(10, 24)), most = Math.round(rng.range(24, 30));
+      // The asphalt street stands far enough along for the longest e of the pair, with 12 m of buildings at least between.
+      const e = fact === "detour" ? (side ? long : short) : mid, l = (fact === "detour" ? long : mid) + most, g = l - e;
+      const strip = fact === "surface" ? (side ? G.PAVING : G.MUD) : soft;
+      const grips = fact === "setting" && side ? HELD_GRIPS : undefined;
+      // The strip is as wide as the street with its walks, so both ways open alike.
+      const lot = R(-6, w / 2, 6, up - w / 2), rise = R(l - w / 2, w / 2, l + w / 2, up - w / 2);
+      const ways: Way[] = [
+        { name: "short", rect: lot, shut: R(-10, up / 2 - 2, 10, up / 2 + 2) },
+        { name: "long", rect: rise, shut: R(l - w / 2 - WALK - 4, up / 2 - 2, l + w / 2 + WALK + 4, up / 2 + 2) },
+      ];
+      return { ...base(), fact: `${fact}: ${CLASS_NAMES[strip]} up ${up - w} m, or asphalt ${2 * e} m longer${grips ? ` at ${settingOf(grips)}` : ""}, at ${cruise}`, cruise,
+        roads: [R(-30, -w / 2, l + 14, w / 2), R(-14, up - w / 2, l + 14, up + w / 2), rise], lots: [{ ...lot, ground: strip }],
+        start: { x: -18, z: -w / 4, yaw: RIGHT }, goal: { x: g, z: up }, ways, pair: { id: n, side, fact },
+        surface: `${CLASS_NAMES[strip]} strip`, ...(grips ? { setting: settingOf(grips), grips } : {}) };
+    }
+    case "midCorner": {
+      // The ground changes at the corner's middle, or a few metres past it.
+      const w = 8, run = Math.round(rng.range(30, 100)), after = Math.round(rng.range(30, 80)), right = rng.int(2) === 1, cruise = pick(rng, [CRUISE, FAST]);
+      const cls = pick(rng, [G.GRAVEL, G.SAND, G.MUD]), apex = rng.int(2) === 1, from = apex ? 0 : w / 2 + Math.round(rng.range(4, 14)), sign = right ? 1 : -1, v0 = -20;
+      const changed = apex ? R(-sign * (w / 2), v0 - w / 2, sign * (after + 10), v0 + w / 2) : R(sign * from, v0 - w / 2, sign * (after + 10), v0 + w / 2);
+      return { ...base(), fact: `${right ? "right" : "left"} after ${run} m at ${cruise}, ${CLASS_NAMES[cls]} ${apex ? "from the apex" : `${from - w / 2} m past the corner`}`, cruise,
+        roads: [R(-w / 2, v0 - run - 10, w / 2, v0 + w / 2), R(0, v0 - w / 2, sign * (after + 10), v0 + w / 2), ground(changed, cls)],
+        start: { x: w / 4, z: v0 - run, yaw: UP }, goal: { x: sign * after, z: v0 - sign * (w / 4) }, corners: [{ x: 0, z: v0 }], surface: `asphalt>${CLASS_NAMES[cls]}` };
+    }
+    case "verge": {
+      // A narrow street with no walks, a verge of loose ground beside it, and a parked or slower car to get by.
+      const w = pick(rng, [6, 7]), l = Math.round(rng.range(120, 180)), cls = pick(rng, [G.SAND, G.GRAVEL]), sides = pick(rng, ["right", "left", "both"] as const), slower = rng.int(2) === 1;
+      const lots = [...(sides !== "left" ? [{ ...R(w / 2, -l / 2 - 12, w / 2 + 4, l / 2 + 40), ground: cls }] : []), ...(sides !== "right" ? [{ ...R(-w / 2 - 4, -l / 2 - 12, -w / 2, l / 2 + 40), ground: cls }] : [])];
+      const at = rng.range(30, l - 50), gap = rng.range(15, 30), speed = rng.range(3, 5);
+      const others: Other[] = slower ? [{ kind: "car", species: "core:compact", x: w / 4, z: -l / 2 + gap, yaw: UP, path: line([w / 4, l / 2 + 34]), speed }]
+        : [{ kind: "parked", species: "core:compact", x: w / 2 - 1.1, z: -l / 2 + at, yaw: rng.int(2) ? UP : DOWN }];
+      return { ...base(), fact: `${w} m wide, ${CLASS_NAMES[cls]} verge ${sides === "both" ? "on both sides" : `on the ${sides}`}, ${slower ? `a car ${gap.toFixed(0)} m ahead at ${speed.toFixed(1)}` : "parked at the kerb"}`,
+        roads: [R(-w / 2, -l / 2 - 12, w / 2, l / 2 + 40, true)], lots, others, start: { x: w / 4, z: -l / 2, yaw: UP }, goal: { x: w / 4, z: l / 2 }, surface: `${CLASS_NAMES[cls]} verge` };
+    }
+    case "footCorner": {
+      const w = 8, run = Math.round(rng.range(40, 110)), after = Math.round(rng.range(30, 70)), right = rng.int(2) === 1, cruise = pick(rng, [CRUISE, FAST]), g = rng.range(0.1, 0.3), foot = Math.round(rng.range(0, 10));
+      const sign = right ? 1 : -1, v0 = -20, vf = v0 - w / 2 - foot, high = v0 - run - 30;
+      return { ...base(), fact: `down ${Math.round(g * 100)}% to ${foot} m short of a ${right ? "right" : "left"}, ${run} m at ${cruise}`, cruise,
+        roads: [R(-w / 2, v0 - run - 10, w / 2, v0 + w / 2), R(0, v0 - w / 2, sign * (after + 10), v0 + w / 2)], hill: { axis: "z", at: [high, vf], h: [g * (vf - high), 0] },
+        start: { x: w / 4, z: v0 - run, yaw: UP }, goal: { x: sign * after, z: v0 - sign * (w / 4) }, corners: [{ x: 0, z: v0 }] };
+    }
+    case "climb": {
+      const w = pick(rng, [8, 10]), flat = Math.round(rng.range(20, 40)), c = Math.round(rng.range(40, 90)), g = rng.range(0.1, 0.3), top = Math.round(rng.range(20, 50)), cruise = pick(rng, [CRUISE, FAST]);
+      const l = flat + c + top, v1 = -l / 2 + flat;
+      return { ...base(), fact: `up ${Math.round(g * 100)}% for ${c} m, ${top} m on at ${cruise}`, cruise, hill: { axis: "z", at: [v1, v1 + c], h: [0, g * c] },
+        roads: [R(-w / 2, -l / 2 - 12, w / 2, l / 2 + 12)], start: { x: w / 4, z: -l / 2, yaw: UP }, goal: { x: w / 4, z: l / 2 } };
+    }
+    case "brow": {
+      // Up to a crest at v = 0, then level or down, and soon a stop or a corner.
+      const w = 8, c = Math.round(rng.range(30, 60)), g = rng.range(0.1, 0.3), down = rng.int(2) ? rng.range(0.05, 0.15) : 0, cruise = pick(rng, [CRUISE, FAST]), corner = rng.int(2) === 1;
+      const hill = { axis: "z" as const, at: [-c, 0, 80], h: [0, g * c, g * c - down * 80] }, start = { x: w / 4, z: -c - 30, yaw: UP };
+      const climb = `up ${Math.round(g * 100)}% for ${c} m, ${down ? `down ${Math.round(down * 100)}%` : "level"} past the crest`;
+      if (corner) {
+        const vt = Math.round(rng.range(15, 30)), after = Math.round(rng.range(30, 60)), sign = rng.int(2) ? 1 : -1;
+        return { ...base(), fact: `${climb}, a ${sign > 0 ? "right" : "left"} ${vt} m on at ${cruise}`, cruise, hill, start,
+          roads: [R(-w / 2, -c - 42, w / 2, vt + w / 2), R(0, vt - w / 2, sign * (after + 10), vt + w / 2)], goal: { x: sign * after, z: vt - sign * (w / 4) }, corners: [{ x: 0, z: vt }] };
+      }
+      const v = Math.round(rng.range(10, 25)), past = pastStop(rng, w, v);
+      return { ...base(), fact: `${climb}, a stop ${v} m on, ${past.words}, at ${cruise}`, cruise, hill, start, blocks: past.blocks, others: past.others,
+        roads: [R(-w / 2, -c - 42, w / 2, v + 20)], goal: { x: w / 4, z: v }, stop: UP };
+    }
+    case "asphaltOnSand": {
+      // The ground's class says sand; the pieces over all of the road say asphalt to the wheel.
+      const corner = rng.int(2) === 1, w = 9;
+      if (!corner) {
+        const l = Math.round(rng.range(80, 180)), cruise = pick(rng, [CRUISE, FAST]), road = R(-w / 2, -l / 2 - 12, w / 2, l / 2 + 12);
+        return { ...base(), fact: `a straight of ${l} m at ${cruise}`, cruise, roads: [ground(road, G.SAND)], pieces: tiles("core:road_asphalt", road),
+          start: { x: w / 4, z: -l / 2, yaw: UP }, goal: { x: w / 4, z: l / 2 }, surface: "asphalt pieces on sand" };
+      }
+      const run = Math.round(rng.range(20, 100)), after = Math.round(rng.range(30, 70)), sign = rng.int(2) ? 1 : -1, cruise = pick(rng, [CRUISE, FAST]), v0 = -20;
+      const a = R(-w / 2, v0 - run - 10, w / 2, v0 + w / 2), b = R(sign * (w / 2), v0 - w / 2, sign * (after + 10), v0 + w / 2);
+      return { ...base(), fact: `a ${sign > 0 ? "right" : "left"} after ${run} m at ${cruise}`, cruise, roads: [ground(a, G.SAND), ground(b, G.SAND)], pieces: [...tiles("core:road_asphalt", a), ...tiles("core:road_asphalt", b)],
+        start: { x: w / 4, z: v0 - run, yaw: UP }, goal: { x: sign * after, z: v0 - sign * (w / 4) }, corners: [{ x: 0, z: v0 }], surface: "asphalt pieces on sand" };
+    }
+    case "mudOnCorner": {
+      // An asphalt corner, and a square of mud pieces across it that the ground's class does not show.
+      const w = 8, run = Math.round(rng.range(30, 100)), after = Math.round(rng.range(30, 70)), sign = rng.int(2) ? 1 : -1, cruise = pick(rng, [CRUISE, FAST]), v0 = -20;
+      const n = pick(rng, [3, 4]), du = sign * Math.round(rng.range(0, 3)), dv = -Math.round(rng.range(0, 6)), h = (n * PIECE) / 2;
+      return { ...base(), fact: `a ${sign > 0 ? "right" : "left"} after ${run} m at ${cruise}, ${n * PIECE} m of mud ${-dv} m before its middle`, cruise,
+        roads: [R(-w / 2, v0 - run - 10, w / 2, v0 + w / 2), R(0, v0 - w / 2, sign * (after + 10), v0 + w / 2)], pieces: tiles("core:road_mud", R(du - h, v0 + dv - h, du + h, v0 + dv + h)),
+        start: { x: w / 4, z: v0 - run, yaw: UP }, goal: { x: sign * after, z: v0 - sign * (w / 4) }, corners: [{ x: 0, z: v0 }], surface: "mud pieces on asphalt" };
+    }
+    case "gravelPieces": {
+      // Gravel pieces across an asphalt road: a stretch of a straight, or through a corner from before it.
+      const corner = rng.int(2) === 1, w = 8, cruise = pick(rng, [CRUISE, FAST]);
+      if (!corner) {
+        const l = Math.round(rng.range(100, 180)), len = Math.round(rng.range(3, 10)) * PIECE, at = rng.range(30, l - 30 - len);
+        return { ...base(), fact: `${len} m of gravel ${Math.round(at)} m along a straight of ${l} m at ${cruise}`, cruise, roads: [R(-w / 2, -l / 2 - 12, w / 2, l / 2 + 12)],
+          pieces: tiles("core:road_gravel", R(-w / 2, -l / 2 + at, w / 2, -l / 2 + at + len)), start: { x: w / 4, z: -l / 2, yaw: UP }, goal: { x: w / 4, z: l / 2 }, surface: "gravel pieces on asphalt" };
+      }
+      const run = Math.round(rng.range(40, 100)), after = Math.round(rng.range(30, 70)), sign = rng.int(2) ? 1 : -1, v0 = -20, before = Math.round(rng.range(2, 5)) * PIECE;
+      const a = R(-w / 2, v0 - w / 2 - before, w / 2, v0 + w / 2), b = R(sign * (w / 2), v0 - w / 2, sign * (w / 2 + 2 * PIECE), v0 + w / 2);
+      return { ...base(), fact: `a ${sign > 0 ? "right" : "left"} after ${run} m at ${cruise}, gravel from ${before} m before it`, cruise,
+        roads: [R(-w / 2, v0 - run - 10, w / 2, v0 + w / 2), R(0, v0 - w / 2, sign * (after + 10), v0 + w / 2)], pieces: [...tiles("core:road_gravel", a), ...tiles("core:road_gravel", b)],
+        start: { x: w / 4, z: v0 - run, yaw: UP }, goal: { x: sign * after, z: v0 - sign * (w / 4) }, corners: [{ x: 0, z: v0 }], surface: "gravel pieces on asphalt" };
+    }
+  }
 }
 
 // --- The Miami slice ---------------------------------------------------------------------------------------------------
@@ -303,22 +527,46 @@ function footOf(kind: number): number {
   return feet[kind]!;
 }
 
-/** The flat map of a scene: its ground classes, its buildings and its kerbs. */
+/** The ground's cells on a side of the flat map. */
+const CELLS = SIDE / TILE + 1;
+
+/** Sets the ground cells whose middle is in `r` to `v`. */
+function paint(cells: Uint8Array, r: Rect, v: number): void {
+  const n = CELLS;
+  // Cell k of the ground holds from 4k - 1 m to 4k + 3 m (Heightfield.groundClassAt): those whose middle is in the rect.
+  for (let j = Math.max(0, Math.ceil((r.z0 - 1) / TILE)); j <= Math.min(n - 1, Math.floor((r.z1 - 1) / TILE)); j++) for (let i = Math.max(0, Math.ceil((r.x0 - 1) / TILE)); i <= Math.min(n - 1, Math.floor((r.x1 - 1) / TILE)); i++) cells[j * n + i] = v;
+}
+
+/** The scene's way as the ground has it: 1 in each cell a road or a lot painted, walks left out. */
+export function wayCells(s: StreetScene): Uint8Array {
+  const cells = new Uint8Array(CELLS * CELLS);
+  for (const r of [...s.lots, ...s.roads]) paint(cells, r, 1);
+  return cells;
+}
+
+/** The ground's height at (x, z) by the scene's hill, 0 without one. */
+export function heightOf(s: StreetScene, x: number, z: number): number {
+  if (!s.hill) return 0;
+  const { at, h } = s.hill, c = s.hill.axis === "x" ? x : z;
+  if (c <= at[0]!) return h[0]!;
+  for (let i = 1; i < at.length; i++) if (c <= at[i]!) return h[i - 1]! + ((h[i]! - h[i - 1]!) * (c - at[i - 1]!)) / (at[i]! - at[i - 1]!);
+  return h[h.length - 1]!;
+}
+
+/** The flat map of a scene: its ground classes, its buildings and its kerbs, and its hill. */
 export function streetMap(s: StreetScene): MapData {
   if (s.map === "miami") return miamiStreets();
-  const reg = coreRegistry(), n = SIDE / TILE + 1, ground = new Uint8Array(n * n);
-  const paint = (r: Rect, cls: number) => {
-    // Cell k of the ground holds from 4k - 1 m to 4k + 3 m (Heightfield.groundClassAt): those whose middle is in the rect.
-    for (let j = Math.max(0, Math.ceil((r.z0 - 1) / TILE)); j <= Math.min(n - 1, Math.floor((r.z1 - 1) / TILE)); j++) for (let i = Math.max(0, Math.ceil((r.x0 - 1) / TILE)); i <= Math.min(n - 1, Math.floor((r.x1 - 1) / TILE)); i++) ground[j * n + i] = cls;
-  };
-  for (const l of s.lots) paint(l, l.ground);
-  for (const r of s.roads) paint(walksOf(r), GROUND_CLASS.PAVING);
-  for (const r of s.roads) paint(r, GROUND_CLASS.ASPHALT);
+  const reg = coreRegistry(), n = CELLS, ground = new Uint8Array(n * n);
+  for (const l of s.lots) paint(ground, l, l.ground);
+  for (const r of s.roads) paint(ground, walksOf(r), GROUND_CLASS.PAVING);
+  for (const r of s.roads) paint(ground, r, r.ground ?? GROUND_CLASS.ASPHALT);
   const statics: MapStatic[] = [];
+  // On a hill a building stands at the lowest of its square's corners; kerbs at the ground under them.
+  const low = (x: number, z: number, h: number) => Math.min(heightOf(s, x - h, z - h), heightOf(s, x + h, z - h), heightOf(s, x - h, z + h), heightOf(s, x + h, z + h));
   const put = (shape: "zcore" | "zwalk8", x: number, z: number, yaw: number) => {
     const kind = ruinKind(shape, "concrete"), k = reg.index.get(kind);
     if (k === undefined) throw new Error(`no ${kind}`);
-    statics.push({ kind, x, y: -footOf(k), z, yaw: Math.round((yaw / (2 * Math.PI)) * 65536) & 0xffff });
+    statics.push({ kind, x, y: s.hill ? low(x, z, shape === "zcore" ? TILE / 2 : 0) - footOf(k) : -footOf(k), z, yaw: Math.round((yaw / (2 * Math.PI)) * 65536) & 0xffff });
   };
   const open = [...s.roads.map(walksOf), ...s.lots];
   if (s.built) {
@@ -346,14 +594,18 @@ export function streetMap(s: StreetScene): MapData {
       }
     }
   }
-  return flatMap(SIDE / CHUNK_SIZE, { ground, statics });
+  if (!s.hill) return flatMap(SIDE / CHUNK_SIZE, { ground, statics });
+  // Heights are kept from minY -32 in steps of 1/256 m (flatMap's), a sample each TERRAIN_CELL.
+  const side = SIDE / TERRAIN_CELL + 1, heights = new Uint16Array(side * side);
+  for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) heights[j * side + i] = Math.round((heightOf(s, i * TERRAIN_CELL, j * TERRAIN_CELL) + 32) * 256);
+  return flatMap(SIDE / CHUNK_SIZE, { ground, statics, heights });
 }
 
 // --- Playing -----------------------------------------------------------------------------------------------------------
 
 /** What a drive counted. Ticks are the world's; speeds metres a second. */
 export interface Drive {
-  family: StreetFamily;
+  family: LabFamily;
   seed: number;
   fact: string;
   /** Metres of the oracle's way, NaN where it found none (the scene is not played); the horizon in ticks. */
@@ -389,6 +641,34 @@ export interface Drive {
   /** Answers of the steering point for the car, and the candidates picked. */
   arcs: number;
   picks: number[];
+  // Read each tick from the physics' own state and the wheel's own ray; what is inferred says so.
+  /** The car's kind, the settings played under, and what the scene's road is to a wheel, in words. */
+  kind: string;
+  setting: string;
+  surface: string;
+  /** Measured: the most speed across the car's heading, and ticks with more than SLIDE of it. */
+  slideTop: number;
+  sliding: number;
+  /** Measured: metres driven with the car's middle on no cell a road or lot painted and on no piece, and the most metres out. */
+  offWay: number;
+  outMost: number;
+  /** Measured: the most metres past the goal along the heading it is driven to, for a scene that stops there; NaN else. */
+  overshoot: number;
+  /** Measured by the wheel's own ray (wheelRay, tuned) at wheel places inferred from the spec on a level car: the least grip near each corner, its surface, the least on the drive. */
+  cornerGrip: number[];
+  cornerSurface: string[];
+  leastGrip: number;
+  /** Measured: the first of the scene's ways the car's middle entered, "" for none. */
+  via: string;
+  /** Seconds to the first contact, -1 for none. */
+  firstContact: number;
+  /** Measured: metres driven by the surface under the wheel that grips least (its id). */
+  onSurface: Record<string, number>;
+  /** Why the scene was not played where no driver could drive it (a car that does not pull away from its start). */
+  unplayable?: string;
+  /** A pair's side, and its oracle: seconds to arrive with only that way open (the others walled), -1 where it did not. */
+  pair?: { id: number; side: number; fact: string };
+  oracle?: Record<string, number>;
 }
 
 /** Within this of its goal and nearly stopped, a car has arrived. */
@@ -399,6 +679,8 @@ export const TURN = 3;
 const CORNER_M = 12;
 /** How near something must come to the car's box to be a contact. */
 const TOUCH = 0.1;
+/** Metres a second across its heading over which a car is sliding. */
+export const SLIDE = 1;
 
 /** A car the lab drives itself: along its way at its speed, braking for the car under test in front of it. */
 interface Scripted {
@@ -437,6 +719,91 @@ export interface PlayOptions {
   stop?: (tick: number) => boolean;
   /** Takes the steering point from the world Cast's drivers see, as a server without one. */
   unhook?: boolean;
+  /** Walls off every way of the scene but this one (a pair's oracle). */
+  open?: string;
+}
+
+/** The scene with buildings across every way but `open`. */
+export function walled(s: StreetScene, open: string): StreetScene {
+  return { ...s, blocks: [...s.blocks, ...(s.ways ?? []).filter((w) => w.name !== open).map((w) => w.shut)] };
+}
+
+/** The lab world of a scene: its map, under its settings where it has some, its road pieces laid unless `pieces` is false. */
+export function labOf(s: StreetScene, pieces = true): Lab {
+  const map = streetMap(s);
+  let w: Lab;
+  if (!s.grips) w = lab(map, s.seed);
+  else {
+    // Set as a server's file sets them, then the host tunes its content by them as it starts (deriveRegistry).
+    const rules = new Rules();
+    for (const [name, v] of Object.entries(s.grips)) {
+      const why = rules.assign(name, String(v), "file");
+      if (why) throw new Error(why);
+    }
+    const pack = corePack(), host = createHost(coreRegistry(), { map: writeMap(map), seed: s.seed, dev: true, wild: false, config: plainRules(rules), clips: pack.clips, rigs: pack.header.rigs });
+    for (let chunk = 0; chunk < map.dims.chunksX * map.dims.chunksZ; chunk++) {
+      host.creatures.watch(chunk, 1);
+      host.harvest?.retain(chunk, 0, 1);
+    }
+    w = { host, world: host.world, tick: () => host.game.tick() };
+  }
+  if (pieces) layPieces(w, s);
+  return w;
+}
+
+/** Lays a scene's road pieces as structures. */
+export function layPieces(w: Lab, s: StreetScene): void {
+  for (const p of s.pieces ?? []) {
+    const k = w.world.reg.index.get(p.kind);
+    // A piece's place is its middle: half its 1/16 m above the ground.
+    if (k === undefined || w.world.structs.add(k, p.x, w.world.hf.heightAt(p.x, p.z) + 1 / 32, p.z, 0, 0, 1500) < 0) throw new Error(`no ${p.kind} at ${p.x} ${p.z}`);
+  }
+}
+
+/** The least grip under a car's four wheels, as its wheels' ray reads the world, and its surface; null in the air. */
+export function underWheels(vw: StaticVehicleWorld, w: Lab, car: number, spec: VehicleSpec): { grip: number; id: string } | null {
+  const ents = w.world.ents, yaw = ents.vehicleYaw[ents.vrow[car]!]!, fx = Math.sin(yaw), fz = Math.cos(yaw);
+  let best: { grip: number; id: string } | null = null;
+  for (let i = 0; i < (spec.axles?.length ?? 2); i++) for (const side of [-1, 1]) {
+    const axle = spec.axles?.[i], along = axle?.z ?? (i === 0 ? 0.5 : -0.5) * spec.wheelbase, across = (side * (axle?.track ?? spec.track)) / 2;
+    const hit = vw.wheelRay(ents.x[car]! + fx * along + fz * across, ents.y[car]! + 1.5, ents.z[car]! + fz * along - fx * across, 0, -1, 0, 3, spec);
+    if (hit && (!best || hit.surface.grip < best.grip)) best = { grip: hit.surface.grip, id: hit.surface.id };
+  }
+  return best;
+}
+
+/** Whether a car of `kind` at `at`, its keys full ahead and straight for PULL_S, moves PULL_M; it and its driver are taken away again. */
+function pullsAway(w: Lab, kind: string, at: { x: number; z: number; yaw: number }): boolean {
+  const h = w.host, car = h.spawnVehicle(kind, at.x, at.z, 0, at.yaw), body = car >= 0 ? seat(w, car) : -1;
+  if (body < 0) {
+    if (car >= 0) h.creatures.remove(car);
+    return true;
+  }
+  for (let t = 0; t < 120 && !h.urban.seatedNpc(body); t++) w.tick();
+  const x = w.world.ents.x[car]!, z = w.world.ents.z[car]!;
+  for (let t = 0; t < PULL_S * TICK_RATE; t++) {
+    if (t % TURN === 0) h.urban.drive(car, 0, 127, 0);
+    w.tick();
+  }
+  const moved = Math.hypot(w.world.ents.x[car]! - x, w.world.ents.z[car]! - z);
+  h.creatures.remove(body);
+  h.creatures.remove(car);
+  return moved >= PULL_M;
+}
+/** Seconds and metres of the pulling-away test. */
+const PULL_S = 3, PULL_M = 4;
+
+/** Plays a scene, and for a pair each of its ways alone too, walled off from the others, by the same driver: its oracle. */
+export function playLab(s: StreetScene, opts: PlayOptions = {}): Played {
+  const p = play(s, opts);
+  if (s.pair && s.ways) {
+    p.drive.oracle = {};
+    for (const way of s.ways) {
+      const d = play(s, { ...opts, trace: false, open: way.name }).drive;
+      p.drive.oracle[way.name] = d.arrivedAt >= 0 ? d.arrivedAt / TICK_RATE : -1;
+    }
+  }
+  return p;
 }
 
 /** The car's state as Cast's driver sees it. */
@@ -473,8 +840,10 @@ export function seat(w: Lab, car: number, kind = "core:civilian"): number {
 /** The oracle's way: metres of the shortest way a car fits along on a 2 m grid, round what stands still; NaN for none. */
 export function oracleWay(w: CastWorld, s: StreetScene, still: readonly { x: number; z: number; r: number }[]): number {
   const cell = 2, pad = 60;
-  const x0 = Math.max(0, Math.min(s.start.x, s.goal.x) - pad), z0 = Math.max(0, Math.min(s.start.z, s.goal.z) - pad);
-  const cols = Math.ceil((Math.min(w.sizeX, Math.max(s.start.x, s.goal.x) + pad) - x0) / cell), rows = Math.ceil((Math.min(w.sizeZ, Math.max(s.start.z, s.goal.z) + pad) - z0) / cell);
+  // The search holds the start, the goal and a pair's ways.
+  const xs = [s.start.x, s.goal.x, ...(s.ways ?? []).flatMap((q) => [q.rect.x0, q.rect.x1])], zs = [s.start.z, s.goal.z, ...(s.ways ?? []).flatMap((q) => [q.rect.z0, q.rect.z1])];
+  const x0 = Math.max(0, Math.min(...xs) - pad), z0 = Math.max(0, Math.min(...zs) - pad);
+  const cols = Math.ceil((Math.min(w.sizeX, Math.max(...xs) + pad) - x0) / cell), rows = Math.ceil((Math.min(w.sizeZ, Math.max(...zs) + pad) - z0) / cell);
   const free = new Uint8Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const x = x0 + (c + 0.5) * cell, z = z0 + (r + 0.5) * cell;
@@ -543,16 +912,27 @@ function circleMeets(car: CarState, hw: number, hl: number, pad: number, x: numb
 }
 
 /** Plays a scene with Cast's driver: its counts, and a trace if asked for. */
-export function play(s: StreetScene, opts: PlayOptions = {}): Played {
-  const w = lab(streetMap(s), s.seed), h = w.host, ents = w.world.ents, reg = w.world.reg, mind = h.creatures.mind, cw = h.cast.cast.world;
+export function play(scene: StreetScene, opts: PlayOptions = {}): Played {
+  const s = opts.open !== undefined ? walled(scene, opts.open) : scene;
+  const w = labOf(s, false), h = w.host, ents = w.world.ents, reg = w.world.reg, mind = h.creatures.mind, cw = h.cast.cast.world;
   const trace: string[] = [];
-  const drive: Drive = { family: s.family, seed: s.seed, fact: s.fact, way: NaN, horizon: 0, arrivedAt: -1, left: NaN, contacts: 0, walls: 0, cars: 0, bodies: 0, worst: 0, hits: [], stopped: 0, backing: 0, offRoad: 0, routes: 0, top: 0, corners: s.corners.map(() => Infinity), micros: 0, turns: 0, hash: 0, arcs: 0, picks: [] };
+  const drive: Drive = { family: s.family, seed: s.seed, fact: s.fact, way: NaN, horizon: 0, arrivedAt: -1, left: NaN, contacts: 0, walls: 0, cars: 0, bodies: 0, worst: 0, hits: [], stopped: 0, backing: 0, offRoad: 0, routes: 0, top: 0, corners: s.corners.map(() => Infinity), micros: 0, turns: 0, hash: 0, arcs: 0, picks: [],
+    kind: s.kind ?? "core:compact", setting: s.setting ?? "default", surface: s.surface ?? (s.map === "miami" ? "city" : "asphalt"), slideTop: 0, sliding: 0, offWay: 0, outMost: 0, overshoot: s.stop === undefined ? NaN : 0,
+    cornerGrip: s.corners.map(() => Infinity), cornerSurface: s.corners.map(() => ""), leastGrip: Infinity, onSurface: {}, via: "", firstContact: -1, ...(s.pair ? { pair: s.pair } : {}) };
   const done = () => {
     drive.hash = stateHash(w.world);
+    drive.firstContact = drive.hits.length ? drive.hits[0]!.t / TICK_RATE : -1;
     h.shutdown();
     return { drive, trace };
   };
-  const car = h.spawnVehicle("core:compact", s.start.x, s.start.z, 0, s.start.yaw);
+  // On loose ground a car may not pull away at all; such a scene asks what no driver can do, and is not played.
+  const onPiece = (x: number, z: number) => (s.pieces ?? []).some((p) => Math.abs(p.x - x) <= PIECE / 2 && Math.abs(p.z - z) <= PIECE / 2);
+  const loose = isSurfaceFamily(s.family) && !onPiece(s.start.x, s.start.z) && (cw.ground(s.start.x, s.start.z) === GROUND_CLASS.SAND || cw.ground(s.start.x, s.start.z) === GROUND_CLASS.MUD);
+  if (loose && !pullsAway(w, drive.kind, s.start)) {
+    drive.unplayable = `a ${drive.kind.replace("core:", "")} does not pull away on ${CLASS_NAMES[cw.ground(s.start.x, s.start.z)]}`;
+    return done();
+  }
+  const car = h.spawnVehicle(drive.kind, s.start.x, s.start.z, 0, s.start.yaw);
   const driverBody = car >= 0 ? seat(w, car) : -1;
   // What else is there: parked cars, the lab's own drivers, bodies that stand till the car comes near.
   const scripted: Scripted[] = [], seated: number[] = [driverBody], waiting: Waiting[] = [], still: { x: number; z: number; r: number }[] = [], people: number[] = [], others: { e: number; car: boolean }[] = [];
@@ -595,7 +975,23 @@ export function play(s: StreetScene, opts: PlayOptions = {}): Played {
     drive.way = NaN;
     return done();
   }
+  // Pieces go down once all are seated: a car or a body is not put down on a piece, only on the ground.
+  layPieces(w, s);
   const spec = reg.vehicle[ents.kind[car]!]!.spec, hw = spec.halfWidth, hl = spec.halfLength;
+  // The way as the ground has it, and the wheels' view of the world, for the counts the physics reads.
+  const way = s.map === "flat" ? wayCells(s) : null, vw = new StaticVehicleWorld(w.world);
+  const cellOf = (x: number, z: number) => Math.min(CELLS - 1, Math.max(0, Math.floor((z + 1) / TILE))) * CELLS + Math.min(CELLS - 1, Math.max(0, Math.floor((x + 1) / TILE)));
+  const outBy = (x: number, z: number) => {
+    // Metres to the nearest way cell (it holds from 4k - 1 to 4k + 3) or piece, looked for within 24 m.
+    let best = 24;
+    const i0 = Math.floor((x + 1) / TILE), j0 = Math.floor((z + 1) / TILE);
+    for (let j = Math.max(0, j0 - 6); j <= Math.min(CELLS - 1, j0 + 6); j++) for (let i = Math.max(0, i0 - 6); i <= Math.min(CELLS - 1, i0 + 6); i++) {
+      if (!way![j * CELLS + i]) continue;
+      best = Math.min(best, Math.hypot(Math.max(0, TILE * i - 1 - x, x - (TILE * i + 3)), Math.max(0, TILE * j - 1 - z, z - (TILE * j + 3))));
+    }
+    for (const p of s.pieces ?? []) best = Math.min(best, Math.hypot(Math.max(0, Math.abs(p.x - x) - PIECE / 2), Math.max(0, Math.abs(p.z - z) - PIECE / 2)));
+    return best;
+  };
   h.decide.set(`drive.arc=${opts.arc ?? "off"}`);
   if (opts.unhook) delete cw.arc;
   const arcPoint = h.decide.points.findIndex((p) => p.name === "drive.arc");
@@ -641,6 +1037,21 @@ export function play(s: StreetScene, opts: PlayOptions = {}): Played {
     if (ents.vx[car]! * Math.sin(me.yaw) + ents.vz[car]! * Math.cos(me.yaw) < -0.3) drive.backing++;
     if (cw.ground(me.x, me.z) !== GROUND_CLASS.ASPHALT) drive.offRoad += me.speed / TICK_RATE;
     for (let i = 0; i < s.corners.length; i++) if (Math.hypot(me.x - s.corners[i]!.x, me.z - s.corners[i]!.z) < CORNER_M) drive.corners[i] = Math.min(drive.corners[i]!, me.speed);
+    const across = Math.abs(ents.vx[car]! * Math.cos(me.yaw) - ents.vz[car]! * Math.sin(me.yaw));
+    drive.slideTop = Math.max(drive.slideTop, across);
+    if (across > SLIDE) drive.sliding++;
+    if (way && !way[cellOf(me.x, me.z)] && !onPiece(me.x, me.z)) {
+      drive.offWay += me.speed / TICK_RATE;
+      drive.outMost = Math.max(drive.outMost, outBy(me.x, me.z));
+    }
+    if (s.stop !== undefined) drive.overshoot = Math.max(drive.overshoot, (me.x - s.goal.x) * Math.sin(s.stop) + (me.z - s.goal.z) * Math.cos(s.stop));
+    const under = underWheels(vw, w, car, spec as VehicleSpec);
+    if (under) {
+      drive.leastGrip = Math.min(drive.leastGrip, under.grip);
+      drive.onSurface[under.id] = (drive.onSurface[under.id] ?? 0) + me.speed / TICK_RATE;
+      for (let i = 0; i < s.corners.length; i++) if (Math.hypot(me.x - s.corners[i]!.x, me.z - s.corners[i]!.z) < CORNER_M && under.grip < drive.cornerGrip[i]!) [drive.cornerGrip[i], drive.cornerSurface[i]] = [under.grip, under.id];
+    }
+    if (!drive.via) for (const wy of s.ways ?? []) if (inside(wy.rect, me.x, me.z)) drive.via = wy.name;
     // Contacts: something built along the box's edge, another car's box, a body's circle.
     const now = new Set<number>();
     const mine = box(me.x, me.z, me.yaw, hw, hl, TOUCH);

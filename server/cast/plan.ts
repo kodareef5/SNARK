@@ -1,0 +1,86 @@
+// What a route lets a car do along it: the surface under each waypoint as a wheel reads it, and the most the car may go
+// there, from what that surface holds through the turn the route makes there (pace.ts), at the share its driver's
+// style drives at, braked for back from every later waypoint. Made once a route; a driver's turn only reads it.
+
+import { ASPHALT, GRAVEL, MUD, OFFROAD, PAVING, SAND } from "../../shared/world/vehicle-surface.ts";
+import type { VehicleSpec, VehicleSurface } from "../../shared/sim/vehicle.ts";
+import { brakes, gripPace, pushes, top } from "./pace.ts";
+import type { Style } from "./style.ts";
+import type { CastWorld } from "./world.ts";
+
+/** The ground's surfaces by class, untuned: for a world that cannot say what a wheel meets. */
+const BY_CLASS: readonly VehicleSurface[] = [OFFROAD, ASPHALT, PAVING, GRAVEL, SAND, MUD];
+
+/** What a wheel meets at (x, z). */
+export function surfaceAt(w: CastWorld, x: number, z: number): VehicleSurface {
+  return w.surface ? w.surface(x, z) : BY_CLASS[w.ground(x, z)] ?? OFFROAD;
+}
+
+/** Metres ahead a driver in town would stop within for what it cannot yet see. */
+export const SIGHT_M = 25;
+
+/**
+ * Metres a second a car keeps to on a surface in a straight line: its wish, the most it holds there, and the most it
+ * stops from within SIGHT_M at its style's share of its brakes.
+ */
+export function straightPace(spec: VehicleSpec, s: VehicleSurface, style: Style, wish = style.wish): number {
+  return Math.min(wish, top(spec, s), Math.sqrt(2 * brakes(spec, s) * style.brake * SIGHT_M));
+}
+
+const LIMIT = Number(process.env.DRIVE_LIMIT ?? "0");
+/** Metres between turns, and the radius of a turn, in a town as a route prices it. */
+const LEG_M = 40, TOWN_R = 10;
+
+/**
+ * Metres a second a car makes good over a leg of town on a surface: from a turn's pace up at what its tyres push,
+ * and down again at its planned braking, never above its straight pace. 0 where it cannot move there.
+ */
+export function legPace(spec: VehicleSpec, s: VehicleSurface, style: Style): number {
+  const v1 = straightPace(spec, s, style), v0 = Math.min(v1, turnPace(spec, s, TOWN_R, style)), a = pushes(spec, s, v0), b = planBrake(spec, s, style);
+  if (!(v1 > 0.1) || !(a > 0.05)) return 0;
+  let top = v1, da = (v1 * v1 - v0 * v0) / (2 * a), db = (v1 * v1 - v0 * v0) / (2 * b);
+  if (da + db > LEG_M) {
+    top = Math.sqrt(v0 * v0 + (2 * LEG_M * a * b) / (a + b));
+    da = (top * top - v0 * v0) / (2 * a);
+    db = LEG_M - da;
+  }
+  const t = (top - v0) / a + (top - v0) / b + Math.max(0, LEG_M - da - db) / top;
+  return t > 0 ? LEG_M / t : v1;
+}
+
+/** Metres a second it keeps through a curve of `radius` on a surface, at its style's share of the grip. */
+export function turnPace(spec: VehicleSpec, s: VehicleSurface, radius: number, style: Style): number {
+  return radius === Infinity ? Infinity : gripPace(spec, s, radius) * Math.sqrt(LIMIT || style.limit);
+}
+
+/** m/s² it plans its slowing at on a surface. */
+export function planBrake(spec: VehicleSpec, s: VehicleSurface, style: Style): number {
+  return brakes(spec, s) * style.brake;
+}
+
+/** The radius of the curve a car takes through a waypoint whose legs are `a` and `b` metres and turn by `turn` radians. */
+export function radiusAt(a: number, b: number, turn: number, least: number): number {
+  if (turn < 1e-3) return Infinity;
+  return Math.max(least, Math.min(a, b) / 2 / Math.tan(Math.min(turn, 3) / 2));
+}
+
+/** A route's surfaces and paces, filled for a car and its style. */
+export function planRoute(w: CastWorld, x: readonly number[], z: readonly number[], spec: VehicleSpec, style: Style, surf: VehicleSurface[], pace: number[]): void {
+  const n = x.length, least = spec.wheelbase / Math.tan(spec.maxSteer);
+  surf.length = pace.length = n;
+  for (let i = 0; i < n; i++) surf[i] = surfaceAt(w, x[i]!, z[i]!);
+  for (let i = 0; i < n; i++) {
+    let v = straightPace(spec, surf[i]!, style, Infinity);
+    if (i > 0 && i < n - 1) {
+      const ax = x[i]! - x[i - 1]!, az = z[i]! - z[i - 1]!, bx = x[i + 1]! - x[i]!, bz = z[i + 1]! - z[i]!;
+      const turn = Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz));
+      v = Math.min(v, turnPace(spec, surf[i]!, radiusAt(Math.hypot(ax, az), Math.hypot(bx, bz), turn, least), style));
+    }
+    pace[i] = v;
+  }
+  // Braked for back: each waypoint no faster than it stops from, on its own surface, for the next.
+  for (let i = n - 2; i >= 0; i--) {
+    const d = Math.hypot(x[i + 1]! - x[i]!, z[i + 1]! - z[i]!);
+    pace[i] = Math.min(pace[i]!, Math.sqrt(pace[i + 1]! * pace[i + 1]! + 2 * planBrake(spec, surf[i]!, style) * d));
+  }
+}

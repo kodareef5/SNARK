@@ -2,17 +2,20 @@
 // it counted. `--against` an earlier audit lists the scenes gained and lost, and contacts and seconds against it, which
 // every change to the driver is judged by.
 //
-//   bun tools/decide/drive-audit.ts [--families straight,corner,...] [--scenes 12] [--first 1] [--workers 4]
-//                                   [--out <file>] [--against <file>] [--arc rule]
+//   bun tools/decide/drive-audit.ts [--families straight,corner,...] [--set streets|surfaces] [--scenes 12] [--first 1]
+//                                   [--workers 4] [--out <file>] [--against <file>] [--arc rule]
 //   bun tools/decide/drive-audit.ts --scene corner:3 [--trace] [--twice]
 //   bun tools/decide/drive-audit.ts --causes <file>
+//   bun tools/decide/drive-audit.ts --report <file>
 //
-// writes .cache/decide/cars/audit.json (or --out). `--scene` plays one, `--trace` prints it twice a second, `--twice`
-// plays it again and says whether both end the same. `--causes` counts an audit's failures and contacts by kind.
+// writes .cache/decide/cars/audit.json (or --out). The street families are played unless `--set surfaces` or
+// `--families` says otherwise. `--scene` plays one, `--trace` prints it twice a second, `--twice` plays it again and says
+// whether both end the same. `--causes` counts an audit's failures and contacts by kind; `--report` prints an audit's
+// lines again. Surface families are printed by family, by class, by setting and by kind, and their pairs.
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { STREET_FAMILIES, play, streetScene, type Drive, type StreetFamily } from "./streets.ts";
+import { STREET_FAMILIES, SURFACE_FAMILIES, isSurfaceFamily, playLab, streetScene, type Drive, type LabFamily } from "./streets.ts";
 
 const DIR = ".cache/decide/cars";
 /** Who decides the steering point: `--arc rule`, or off. */
@@ -48,6 +51,84 @@ export function line(name: string, all: readonly Drive[]): string {
 }
 
 const key = (d: Drive) => `${d.family}/${d.seed}`;
+const good = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+/** A surface family's line for a list of drives: arrived and in what time, contacts and the first, sliding, off the way, overshoot, corners and their grip. */
+export function surfaceLine(name: string, all: readonly Drive[]): string {
+  const list = all.filter(played), got = list.filter(arrived), firsts = list.map((d) => d.firstContact).filter((t) => t >= 0);
+  const over = list.map((d) => d.overshoot).filter(good), corners = list.flatMap((d) => d.corners.filter(good)), grips = list.flatMap((d) => (d.cornerGrip ?? []).filter(good));
+  return [
+    `${name}: ${list.length}/${all.length} played${all.some((d) => d.unplayable) ? ` (${all.filter((d) => d.unplayable).length} not drivable)` : ""}, arrived ${got.length} in ${f1(mean(got.map((d) => d.arrivedAt / TICK_RATE)))} s`,
+    `contacts ${sum(list.map((d) => d.contacts))} (built ${sum(list.map((d) => d.walls))}, cars ${sum(list.map((d) => d.cars))}, bodies ${sum(list.map((d) => d.bodies))}) in ${firsts.length}, first at ${f1(mean(firsts))} s`,
+    `slide top ${f1(mean(list.map((d) => d.slideTop)))} (most ${f1(Math.max(0, ...list.map((d) => d.slideTop)))}), sliding ${f1(mean(list.map((d) => d.sliding / TICK_RATE)))} s`,
+    `off way ${f1(mean(list.map((d) => d.offWay)))} m (most out ${f1(Math.max(0, ...list.map((d) => d.outMost)))})`,
+    ...(over.length ? [`overshoot ${f1(mean(over))} m (most ${f1(Math.max(...over))})`] : []),
+    `stopped ${f1(mean(list.map((d) => d.stopped / TICK_RATE)))} s, top ${f1(mean(list.map((d) => d.top)))}`,
+    `least wheel on ${Object.entries(list.reduce<Record<string, number>>((a, d) => { for (const [k, v] of Object.entries(d.onSurface ?? {})) a[k] = (a[k] ?? 0) + v / list.length; return a; }, {})).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(", ")} m`,
+    ...(corners.length ? [`corners ${f1(mean(corners))} on grip ${f1(mean(grips))}`] : []),
+  ].join("; ");
+}
+
+/** The right way of a pair's side: the faster of its walled plays, and whether it beats the other by PAIR_MARGIN (or the other never arrived). */
+export function rightWay(d: Drive): { way: string; clear: boolean } | null {
+  const times = Object.entries(d.oracle ?? {}).filter(([, t]) => t >= 0).sort((a, b) => a[1] - b[1]);
+  if (!times.length) return null;
+  const other = Object.entries(d.oracle ?? {}).filter(([w]) => w !== times[0]![0]).map(([, t]) => t);
+  return { way: times[0]![0], clear: other.every((t) => t < 0 || t >= PAIR_MARGIN * times[0]![1]) };
+}
+
+/** As the walking lab's ford pairs are counted (audit.ts): the slower way of a side at least this many times the faster. */
+export const PAIR_MARGIN = 1.1;
+
+/** Pairs whose two sides' right ways differ, each by PAIR_MARGIN; and of those, the ones where the free play took the right way and arrived on both. */
+export function pairCount(all: readonly Drive[]): { pairs: number; kept: [Drive, Drive][]; right: [Drive, Drive][] } {
+  const by = new Map<string, Drive[]>();
+  for (const d of all) if (d.pair && played(d)) by.set(`${d.family}/${d.pair.id}`, [...(by.get(`${d.family}/${d.pair.id}`) ?? []), d]);
+  const kept: [Drive, Drive][] = [];
+  for (const v of by.values()) {
+    const a = v.find((d) => d.pair!.side === 0), b = v.find((d) => d.pair!.side === 1);
+    if (!a || !b) continue;
+    const ra = rightWay(a), rb = rightWay(b);
+    if (ra && rb && ra.clear && rb.clear && ra.way !== rb.way) kept.push([a, b]);
+  }
+  const ok = (d: Drive) => arrived(d) && d.via === rightWay(d)!.way;
+  return { pairs: by.size, kept, right: kept.filter(([a, b]) => ok(a) && ok(b)) };
+}
+
+/** Lines for the pairs: how many differ, how many the driver got right on both sides, by fact, and each pair. */
+export function pairLines(all: readonly Drive[]): string[] {
+  const { pairs, kept, right } = pairCount(all), out: string[] = [];
+  if (!pairs) return out;
+  out.push(`pairs: ${kept.length} of ${pairs} have right ways that differ by ${PAIR_MARGIN} on both sides; right on both ${right.length}`);
+  // Every side whose right way is clear, flipped or not: how often the free play took it.
+  const clear = all.filter((d) => d.pair && played(d) && rightWay(d)?.clear);
+  out.push(`  sides with a clear right way: ${clear.length}, taken and arrived in ${clear.filter((d) => arrived(d) && d.via === rightWay(d)!.way).length} (short right in ${clear.filter((d) => rightWay(d)!.way === "short").length}, taken in ${clear.filter((d) => rightWay(d)!.way === "short" && arrived(d) && d.via === "short").length})`);
+  for (const fact of [...new Set(kept.map(([a]) => a.pair!.fact))].sort()) out.push(`  ${fact}: right on both ${right.filter(([a]) => a.pair!.fact === fact).length} of ${kept.filter(([a]) => a.pair!.fact === fact).length}`);
+  const side = (d: Drive) => `oracle ${Object.entries(d.oracle ?? {}).map(([w, t]) => `${w} ${t.toFixed(1)}`).join(" ")}; took ${d.via || "neither"} ${arrived(d) ? `${(d.arrivedAt / TICK_RATE).toFixed(1)} s` : "and did not arrive"}`;
+  for (const d of all.filter((d) => d.pair && d.pair.side === 0)) {
+    const b = all.find((e) => e.pair && e.family === d.family && e.pair.id === d.pair!.id && e.pair.side === 1);
+    out.push(`  ${d.pair!.id} ${d.pair!.fact}${kept.some(([a]) => a === d) ? "" : " (not kept)"}: [${side(d)}] | [${b ? side(b) : "-"}]`);
+  }
+  return out;
+}
+
+/** An audit's lines: a line a family, and for surface families lines by class, setting and kind, and the pairs. */
+export function report(all: readonly Drive[]): string[] {
+  const out: string[] = [], families = [...new Set(all.map((d) => d.family))];
+  const streets = families.filter((f) => !isSurfaceFamily(f)), surfaces = families.filter(isSurfaceFamily);
+  for (const f of streets) out.push(line(f, all.filter((d) => d.family === f)));
+  if (streets.length) out.push(line("all", all.filter((d) => !isSurfaceFamily(d.family))));
+  if (!surfaces.length) return out;
+  const surf = all.filter((d) => isSurfaceFamily(d.family));
+  for (const f of surfaces) out.push(surfaceLine(f, surf.filter((d) => d.family === f)));
+  out.push(surfaceLine("all surfaces", surf));
+  for (const [what, of] of [["class", (d: Drive) => d.surface], ["setting", (d: Drive) => d.setting], ["kind", (d: Drive) => d.kind.replace("core:", "")]] as const) {
+    out.push(`by ${what}:`);
+    for (const k of [...new Set(surf.map(of))].sort()) out.push(`  ${surfaceLine(k, surf.filter((d) => of(d) === k))}`);
+  }
+  out.push(...pairLines(surf));
+  return out;
+}
 
 /** What `now` gained and lost against `was`, scene by scene, and contacts and seconds where both played. */
 export function against(was: readonly Drive[], now: readonly Drive[]): { gained: Drive[]; lost: Drive[]; contacts: number; was: number; seconds: number; common: number; lines: string[] } {
@@ -111,7 +192,7 @@ export function causes(all: readonly Drive[]): string[] {
 }
 
 /** Plays the drives of `list` in `workers` processes, each its share, and gathers them in order. */
-async function inWorkers(list: [StreetFamily, number][], workers: number): Promise<Drive[]> {
+async function inWorkers(list: [LabFamily, number][], workers: number): Promise<Drive[]> {
   mkdirSync(`${DIR}/parts`, { recursive: true });
   const runs = Array.from({ length: workers }, (_, i) => {
     const file = `${DIR}/parts/${process.pid}-${i}.json`;
@@ -130,34 +211,35 @@ async function inWorkers(list: [StreetFamily, number][], workers: number): Promi
 }
 
 if (import.meta.main) {
-  const one = arg("--scene"), part = arg("--list"), why = arg("--causes");
-  if (why) {
+  const one = arg("--scene"), part = arg("--list"), why = arg("--causes"), again = arg("--report");
+  if (again) {
+    for (const l of report(JSON.parse(readFileSync(again, "utf8")) as Drive[])) console.log(l);
+  } else if (why) {
     for (const l of causes(JSON.parse(readFileSync(why, "utf8")) as Drive[])) console.log(l);
   } else if (one) {
     const [f, s] = one.split(":");
-    const scene = streetScene(f as StreetFamily, Number(s));
-    const a = play(scene, { trace: process.argv.includes("--trace"), arc: ARC_POLICY });
+    const scene = streetScene(f as LabFamily, Number(s));
+    const a = playLab(scene, { trace: process.argv.includes("--trace"), arc: ARC_POLICY });
     console.log(JSON.stringify(scene));
     for (const t of a.trace) console.log(t);
     console.log(JSON.stringify(a.drive));
     if (process.argv.includes("--twice")) {
-      const b = play(scene, { arc: ARC_POLICY });
+      const b = playLab(scene, { arc: ARC_POLICY });
       console.log(`twice: ${JSON.stringify({ ...a.drive, micros: 0 }) === JSON.stringify({ ...b.drive, micros: 0 }) ? "the same" : "different"} (hash ${a.drive.hash} and ${b.drive.hash})`);
     }
   } else if (part !== undefined) {
     const out = part ? part.split(",").map((p) => {
       const [f, s] = p.split(":");
-      return play(streetScene(f as StreetFamily, Number(s)), { arc: ARC_POLICY }).drive;
+      return playLab(streetScene(f as LabFamily, Number(s)), { arc: ARC_POLICY }).drive;
     }) : [];
     writeFileSync(arg("--part-out")!, JSON.stringify(out));
   } else {
-    const families = (arg("--families")?.split(",") ?? [...STREET_FAMILIES]) as StreetFamily[];
+    const families = (arg("--families")?.split(",") ?? (arg("--set") === "surfaces" ? [...SURFACE_FAMILIES] : [...STREET_FAMILIES])) as LabFamily[];
     const n = Number(arg("--scenes") ?? 12), first = Number(arg("--first") ?? 1), workers = Number(arg("--workers") ?? 1);
-    const list: [StreetFamily, number][] = families.flatMap((f) => Array.from({ length: n }, (_, i) => [f, first + i] as [StreetFamily, number]));
+    const list: [LabFamily, number][] = families.flatMap((f) => Array.from({ length: n }, (_, i) => [f, first + i] as [LabFamily, number]));
     const from = performance.now();
-    const all = workers > 1 ? await inWorkers(list, workers) : list.map(([f, s]) => play(streetScene(f, s), { arc: ARC_POLICY }).drive);
-    for (const f of families) console.log(line(f, all.filter((d) => d.family === f)));
-    console.log(line("all", all));
+    const all = workers > 1 ? await inWorkers(list, workers) : list.map(([f, s]) => playLab(streetScene(f, s), { arc: ARC_POLICY }).drive);
+    for (const l of report(all)) console.log(l);
     console.log(`${((performance.now() - from) / 1000).toFixed(0)} s in ${workers} worker${workers > 1 ? "s" : ""}`);
     mkdirSync(DIR, { recursive: true });
     writeFileSync(arg("--out") ?? `${DIR}/audit.json`, JSON.stringify(all, null, 1));
