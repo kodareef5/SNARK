@@ -108,9 +108,18 @@ export class SkateEnvelope {
 
   /** The most speed whose full-lock carve turns within `r` metres. */
   carveSpeed(r: number): number {
+    const at = this.carves ??= this.carveRadii();
     let best = 0;
-    for (let v = 0; v <= TURN_SPEEDS - 1; v += 0.25) if (v / Math.max(1e-6, this.turnRate(v)) <= r) best = v;
+    for (let i = 0; i < at.length; i += 2) if (at[i + 1]! <= r) best = at[i]!;
     return best;
+  }
+
+  /** Speeds a quarter of a metre a second apart and the radius each carves at full lock, made once the turn is measured. */
+  private carves: Float64Array | null = null;
+  private carveRadii(): Float64Array {
+    const out: number[] = [];
+    for (let v = 0; v <= TURN_SPEEDS - 1; v += 0.25) out.push(v, v / Math.max(1e-6, this.turnRate(v)));
+    return Float64Array.from(out);
   }
 
   /** Ticks in the air of a pop held `hold` ticks, on flat ground from rolling. */

@@ -83,6 +83,8 @@ export interface SkateReport {
   mostSteps: number;
   /** Steps the crafts took braking a look's end on near a drop, beside the look's own. */
   brakeSteps: number;
+  /** Of the look-ahead's steps, those taken from an earlier manoeuvre's run of the same keys instead of stepping. */
+  sharedSteps: number;
   /** Microseconds the riding took last tick and in all. */
   lastMicros: number;
   micros: number;
@@ -94,6 +96,8 @@ export class Skating {
   private readonly seats: SkateSeats;
   private readonly steps: () => number;
   private readonly ridden = new Map<number, Skater>();
+  /** The boards in the order they are ridden, begun one further along each tick so none always comes last to the cap. */
+  private readonly order: Skater[] = [];
   /** By board, measured once: its envelope, and its crafts getting there and showing off. */
   private readonly crafts = new Map<WheelVehicleDefinition, SkateCraft[]>();
   private readonly crowd = new Crowd();
@@ -132,7 +136,9 @@ export class Skating {
     // Its rider's character, drawn from who it is, so two riders do not ride alike.
     pilot.traits = traitsOf(ents.pid[rider]!);
     const s = new Skater(board, ents.gen[board]!, rider, ents.gen[rider]!, craft, pilot);
+    this.stop(board);
     this.ridden.set(board, s);
+    this.order.push(s);
     return s;
   }
 
@@ -151,7 +157,10 @@ export class Skating {
   }
 
   stop(board: number): void {
+    const s = this.ridden.get(board);
+    if (!s) return;
     this.ridden.delete(board);
+    this.order.splice(this.order.indexOf(s), 1);
   }
 
   get(board: number): Skater | undefined {
@@ -165,10 +174,13 @@ export class Skating {
     const ents = this.world.ents, budget = this.budget, seats = this.seats;
     budget.left = budget.full = Math.max(0, this.steps());
     const before = budget.steps;
-    for (const s of this.ridden.values()) {
+    const order = this.order, n = order.length;
+    let gone = false;
+    for (let k = 0; k < n; k++) {
+      const s = order[(tick + k) % n]!;
       const e = s.board, r = s.rider;
       if (ents.gen[e] !== s.gen || (ents.flags[e]! & F_ALIVE) === 0 || ents.gen[r] !== s.riderGen || (ents.flags[r]! & F_ALIVE) === 0) {
-        this.ridden.delete(e);
+        gone = true;
         continue;
       }
       const pilot = s.pilot, now = pilot.now;
@@ -196,6 +208,10 @@ export class Skating {
       s.keys.buttons = keys.buttons;
       seats.drive(e, keys.moveX, keys.moveZ, keys.buttons);
       s.stepped = true;
+    }
+    if (gone) for (let k = order.length - 1; k >= 0; k--) {
+      const s = order[k]!;
+      if (ents.gen[s.board] !== s.gen || (ents.flags[s.board]! & F_ALIVE) === 0 || ents.gen[s.rider] !== s.riderGen || (ents.flags[s.rider]! & F_ALIVE) === 0) this.stop(s.board);
     }
     this.lastSteps = budget.steps - before;
     if (this.lastSteps > this.mostSteps) this.mostSteps = this.lastSteps;
@@ -237,13 +253,14 @@ export class Skating {
 
   report(): SkateReport {
     const b = this.budget, list: SkateReport["list"] = [];
-    for (const s of this.ridden.values()) {
+    for (const s of this.order) {
       const p = s.pilot, c = p.counts;
       list.push({ board: s.board, rider: s.rider, craft: s.craft.name, gate: p.gate, gates: p.course.n, hand: p.hand >= 0 ? p.craft.manoeuvres[p.hand]!.name : "", hits: c.hits, bails: s.bails, decisions: c.decisions });
     }
     return {
       boards: this.ridden.size, decisions: b.decisions, steps: b.steps, cutCap: b.cutCap, cutLane: b.cutLane, lastSteps: this.lastSteps, mostSteps: this.mostSteps,
-      brakeSteps: [...this.crafts.values()].reduce((n, c) => n + c[0]!.brakeSteps + c[1]!.brakeSteps, 0), lastMicros: Math.round(this.lastMicros), micros: Math.round(this.micros), list,
+      brakeSteps: [...this.crafts.values()].reduce((n, c) => n + c[0]!.brakeSteps + c[1]!.brakeSteps, 0),
+      sharedSteps: [...this.crafts.values()].reduce((n, c) => n + c[0]!.sharedSteps + c[1]!.sharedSteps, 0), lastMicros: Math.round(this.lastMicros), micros: Math.round(this.micros), list,
     };
   }
 }

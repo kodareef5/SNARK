@@ -122,7 +122,17 @@ export class SkateRide implements CraftState {
   edz = 0;
   elen = 0;
   ey = 0;
+  /** What it was copied from, for the craft's runs (SkateCraft.step): its own copy's mark, its source's, ticks stepped
+   * since, the run it follows or writes, and whether it writes it. */
+  mark = 0;
+  src = -1;
+  k = 0;
+  run = -1;
+  writes = false;
 }
+
+/** Runs a look keeps at most, and ticks of each. */
+const RUNS = 24, RUN_TICKS = 64;
 
 export class SkateKeys {
   moveX = 0;
@@ -132,7 +142,7 @@ export class SkateKeys {
 
 /** Whether an edge or a manual holds the board. */
 const edged = (s: SkateState | null): boolean => !!s && (s.move === GRIND || s.move === SLIDE || s.move === MANUAL);
-const level = (b: Moving): number => Math.hypot(b.vx, b.vz);
+const level = (b: Moving): number => Math.sqrt(b.vx * b.vx + b.vz * b.vz);
 
 /** The way the board travels on the ground, radians on the yaw circle. */
 export function headingOf(b: Body): number {
@@ -221,6 +231,25 @@ export class SkateCraft implements Craft<SkateRide, SkateKeys> {
   private readonly brakeKeys = new SkateKeys();
   /** Steps taken by those brakings, which the pilot's own count of a look's steps leaves out. */
   brakeSteps = 0;
+  /** Steps of a look taken from an earlier manoeuvre's run, the same keys from the same state, instead of stepping; and
+   * whether runs are kept for it (off, every tick is stepped). */
+  sharedSteps = 0;
+  share = true;
+  /**
+   * The runs of the look under way, as a tree: each the keys pressed and the state after, tick by tick, from the tick it
+   * parted from its parent's (-1 the look's start). `origin` is the mark of the state they were all copied from.
+   */
+  private origin = -1;
+  private marks = 0;
+  private runs = 0;
+  private readonly parent = new Int8Array(RUNS);
+  private readonly split = new Int16Array(RUNS);
+  private readonly len = new Int16Array(RUNS);
+  private readonly runX = new Int16Array(RUNS * RUN_TICKS);
+  private readonly runZ = new Int16Array(RUNS * RUN_TICKS);
+  private readonly runButtons = new Int32Array(RUNS * RUN_TICKS);
+  private readonly runHit = new Float64Array(RUNS * RUN_TICKS);
+  private readonly runBody: Body[] = [];
 
   constructor(env: SkateEnvelope, w: CollisionWorld, show = 0) {
     this.env = env;
@@ -258,6 +287,11 @@ export class SkateCraft implements Craft<SkateRide, SkateKeys> {
     into.edz = from.edz;
     into.elen = from.elen;
     into.ey = from.ey;
+    into.mark = ++this.marks;
+    into.src = from.mark;
+    into.k = 0;
+    into.run = -1;
+    into.writes = false;
   }
 
   open(m: Manoeuvre, s: SkateRide): boolean {
@@ -354,7 +388,7 @@ export class SkateCraft implements Craft<SkateRide, SkateKeys> {
       if (sk.move === MANUAL) { if (ref.burst === B_MANUAL && keep) buttons |= BTN_PRONE; }
       else if (ref.burst === B_GRIND && keep) buttons |= BTN_SPRINT;
     } else if (b.grounded) {
-      const want = Math.hypot(ref.vx, ref.vz), heading = headingOf(b);
+      const want = Math.sqrt(ref.vx * ref.vx + ref.vz * ref.vz), heading = headingOf(b);
       const way = want > 0.1 ? Math.atan2(ref.vx, ref.vz) : heading;
       const err = wrap(way - heading);
       const rate = this.env.turnRate(speed);
@@ -402,10 +436,57 @@ export class SkateCraft implements Craft<SkateRide, SkateKeys> {
     keys.buttons = buttons;
   }
 
+  /**
+   * One tick of the board's own step. In a look, every manoeuvre starts from the same state, and many press the same keys
+   * for a while (a stop and a carve until the braking, an ollie at the lip until the lip): a tick whose keys match an
+   * earlier run's from the same state takes that run's state after it, which the step would make again exactly.
+   */
   step(w: CollisionWorld, s: SkateRide, keys: SkateKeys): number {
-    const b = s.body, was = b.skate?.move ?? ROLL;
+    const b = s.body, was = b.skate?.move ?? ROLL, k = s.k++;
+    if (k === 0 && s.src !== this.origin) {
+      this.origin = s.src;
+      this.runs = 0;
+    }
+    if (this.share && s.src === this.origin && !s.writes && k < RUN_TICKS) {
+      let r = s.run;
+      if (r < 0 || !this.pressed(r, k, keys)) {
+        r = -1;
+        for (let i = 0; i < this.runs; i++) if (this.parent[i] === s.run && this.split[i] === k && this.pressed(i, k, keys)) r = i;
+      }
+      if (r >= 0) {
+        s.run = r;
+        b.copy(this.runBody[r * RUN_TICKS + k]!);
+        this.sharedSteps++;
+        return this.after(s, keys, was, this.runHit[r * RUN_TICKS + k]!);
+      }
+      // Parted from every run: its own, from here.
+      if (this.runs < RUNS) {
+        const n = this.runs++;
+        this.parent[n] = s.run;
+        this.split[n] = k;
+        this.len[n] = k;
+        s.run = n;
+        s.writes = true;
+      } else s.src = -1;
+    }
     stepVehicleBody(w, b, keys.moveX, keys.moveZ, keys.buttons, this.def);
-    return this.after(s, keys, was, vehicleStep.impactSpeed);
+    const hit = vehicleStep.impactSpeed;
+    if (s.writes && k < RUN_TICKS && s.src === this.origin) {
+      const at = s.run * RUN_TICKS + k;
+      this.runX[at] = keys.moveX;
+      this.runZ[at] = keys.moveZ;
+      this.runButtons[at] = keys.buttons;
+      this.runHit[at] = hit;
+      (this.runBody[at] ??= new Body()).copy(b);
+      this.len[s.run] = k + 1;
+    }
+    return this.after(s, keys, was, hit);
+  }
+
+  /** Whether run `r` pressed `keys` at tick `k`, and holds the state after it. */
+  private pressed(r: number, k: number, keys: SkateKeys): boolean {
+    const at = r * RUN_TICKS + k;
+    return k < this.len[r]! && this.runX[at] === keys.moveX && this.runZ[at] === keys.moveZ && this.runButtons[at] === keys.buttons;
   }
 
   /** After a step with `keys`: what the manoeuvre remembers of it, and the speed of what it struck. */
@@ -472,7 +553,7 @@ function seek(env: SkateEnvelope, b: Body, aim: Aim, cap: number, braking: numbe
     tx = aim.tx;
     tz = aim.tz;
   }
-  const dx = tx - b.x, dz = tz - b.z, dist = Math.hypot(dx, dz);
+  const dx = tx - b.x, dz = tz - b.z, dist = Math.sqrt(dx * dx + dz * dz);
   let pace = cap;
   if (aim.kind === GATE_STOP) pace = Math.min(cap, Math.sqrt(2 * braking * 0.6 * Math.max(0, dist - 0.4)));
   // A turn tighter than a carve at this pace takes: slower, to the speed whose carve turns within the room there is.

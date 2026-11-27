@@ -17,7 +17,7 @@ import { plainRules } from "../../tests/fixtures/net.ts";
 import { corePack } from "../../tests/fixtures/pack.ts";
 import { coreRegistry } from "../../tests/fixtures/world.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { GATE_PASS } from "../../shared/flight/course.ts";
+import { GATE_PASS, GATE_STOP } from "../../shared/flight/course.ts";
 import { CENTRE, SkateCraft, headingOf, pointsGained, rollingUnder } from "../../shared/flight/skate.ts";
 import { Body } from "../../shared/sim/character.ts";
 import { F_ALIVE } from "../../shared/sim/entities.ts";
@@ -43,7 +43,66 @@ export interface BuiltSkate {
   rider: number;
   /** Walkers and cars on the way, by entity. */
   others: number[];
+  /** Boards ridden elsewhere on the map at once, sharing the riding's cap, each up and down a lap of its own. */
+  laps: Lap[];
   faults: string[];
+}
+
+/** A board ridden up and down its own way, far from the scene's. */
+export interface Lap {
+  skater: Skater;
+  x: number[];
+  z: number[];
+  back: boolean;
+}
+
+/**
+ * How many boards the lab rides at once (`SKATE_BOARDS`, the scene's among them), and the riding's cap
+ * (`SKATE_STEPS`, FlightSkateStepsPerTick), read from the environment so every audit worker sees them.
+ */
+export const LAB_BOARDS = { n: Number(process.env.SKATE_BOARDS ?? 1), steps: process.env.SKATE_STEPS ?? "" };
+
+/** Metres every other board's lap keeps from the scene's way, and the length of a lap. */
+const LAP_CLEAR = 45, LAP_LENGTH = 24;
+
+/** The other boards' laps: open ground far from all the scene puts down, a way a board rides between its ends. */
+function lapsFor(l: Lab, s: SkateScene, n: number, show: boolean, traits: Traits): Lap[] {
+  const w = l.world, host = l.host, reg = w.reg, env = boardEnvelope(l), out: Lap[] = [];
+  const near: { x: number; z: number }[] = [s.start, ...s.gates, ...s.pieces, ...s.cars, ...s.walkers];
+  const side = s.map.chunks * CHUNK_SIZE, used: { x: number; z: number }[] = [];
+  for (let gz = 20; gz < side - 20 && out.length < n; gz += 13) {
+    for (let gx = 20; gx < side - 20 && out.length < n; gx += 17) {
+      if (near.some((p) => Math.hypot(p.x - gx, p.z - gz) < LAP_CLEAR) || used.some((p) => Math.hypot(p.x - gx, p.z - gz) < LAP_LENGTH + 12)) continue;
+      const a = openAt(w, env, gx, gz), b = a && openAt(w, env, a.x + LAP_LENGTH, a.z);
+      if (!a || !b || near.some((p) => Math.hypot(p.x - b.x, p.z - b.z) < LAP_CLEAR)) continue;
+      const r = rideRoute(w, env, a.x, a.z, b.x, b.z);
+      if (!r) continue;
+      const y = topAt(l, a.x, a.z, w.hf.heightAt(a.x, a.z) + 1.2);
+      const board = host.spawnVehicle(BOARD_ID, a.x, a.z, 0, Math.atan2(b.x - a.x, b.z - a.z), { y });
+      if (board < 0) continue;
+      const door = [0, 0, 0];
+      host.urban.door(board, reg.vehicle[w.ents.kind[board]!]!.seats[0]!, reg.move[reg.index.get(RIDER)!]!.radius, door);
+      const rider = host.creatures.spawn(reg.index.get(RIDER)!, door[0]!, door[2]!, 1, "admin", topAt(l, door[0]!, door[2]!, y + 0.6));
+      const skater = rider >= 0 ? host.skating.ride(board, rider, show) : null;
+      if (!skater) continue;
+      skater.pilot.traits = traits;
+      used.push(a);
+      out.push({ skater, x: [a.x, ...r.x, b.x], z: [a.z, ...r.z, b.z], back: true });
+    }
+  }
+  return out;
+}
+
+/** Sends a lap's board along its way, the other way from the last time. */
+function sendLap(l: Lab, lap: Lap): void {
+  const c = lap.skater.course, w = l.world, n = lap.x.length;
+  lap.back = !lap.back;
+  c.clear();
+  for (let i = 1; i < n; i++) {
+    const k = lap.back ? n - 1 - i : i, x = lap.x[k]!, z = lap.z[k]!;
+    c.add(i === n - 1 ? GATE_STOP : GATE_PASS, x, topAt(l, x, z, w.hf.heightAt(x, z) + 1.2) + 0.9, z, 0, 1, 2, 1.6, 1.5);
+  }
+  c.faceAlong(lap.x[lap.back ? n - 1 : 0]!, lap.z[lap.back ? n - 1 : 0]!);
 }
 
 /** The height of what is under (x, z) from `above`, or the ground's. */
@@ -132,6 +191,7 @@ export function buildSkate(s0: SkateScene, mode: Mode): BuiltSkate {
   const t = s.tune;
   const l = t?.board || t?.ground !== undefined ? labOn(mapWith(s), s.seed, t.board ? boardTuned(t.board) : coreRegistry()) : lab(mapOf({ map: s.map }), s.seed);
   for (const [name, value] of Object.entries(LAB_RULES)) l.host.rules.assign(name, value, "console");
+  if (LAB_BOARDS.steps) l.host.rules.assign("FlightSkateStepsPerTick", LAB_BOARDS.steps, "console");
   // A server's settings, as its console sets them: the ground's grip.
   for (const [name, value] of Object.entries(t?.rules ?? {})) l.host.rules.assign(name, value, "console");
   const w = l.world, reg = w.reg, host = l.host, ents = w.ents, faults: string[] = [];
@@ -194,8 +254,11 @@ export function buildSkate(s0: SkateScene, mode: Mode): BuiltSkate {
   // Blind: ridden by what the content's own board measures, whatever this world's board is.
   const skater = host.skating.ride(board, rider, s.show, t?.blind ? new SkateCraft(measureSkate(BOARD, reg, w.structs.parts), w, s.show ? 1 : 0) : undefined);
   if (!skater) throw new Error("the rider could not get on");
+  const laps = LAB_BOARDS.n > 1 ? lapsFor(l, s, LAB_BOARDS.n - 1, s.show, traitsFor(s.seed)) : [];
+  if (laps.length < LAB_BOARDS.n - 1) faults.push(`${laps.length + 1} boards of ${LAB_BOARDS.n}`);
   for (let t = 0; t < 60 && !host.urban.seatedNpc(rider); t++) l.tick();
   if (!host.urban.seatedNpc(rider)) throw new Error("the rider never sat down");
+  for (const lap of laps) sendLap(l, lap);
   // The scene's own setup: the board rolling as it starts.
   ents.vx[board] = Math.fround(Math.sin(s.start.yaw) * s.start.speed);
   ents.vz[board] = Math.fround(Math.cos(s.start.yaw) * s.start.speed);
@@ -203,7 +266,7 @@ export function buildSkate(s0: SkateScene, mode: Mode): BuiltSkate {
   skater.pilot.traits = traitsFor(s.seed);
   for (const g of s.gates) skater.course.add(g.kind, g.x, g.y, g.z, 0, 1, g.hw, g.hh, g.radius);
   skater.course.faceAlong(s.start.x, s.start.z);
-  return { scene: s, lab: l, skater, board, rider, others, faults };
+  return { scene: s, lab: l, skater, board, rider, others, laps, faults };
 }
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -232,6 +295,7 @@ export function playSkateBuilt(b: BuiltSkate, mode: Mode, trace?: string[]): Pla
   const grades = [0, 0, 0], touching = new Set<number>();
   for (; t < s.limit; t++) {
     l.tick();
+    for (const lap of b.laps) if (lap.skater.pilot.done) sendLap(l, lap);
     ents.loadBody(board, body);
     const sk = body.skate, speed = Math.hypot(body.vx, body.vz);
     const dh = wrap(headingOf(body) - headingOf(last));
