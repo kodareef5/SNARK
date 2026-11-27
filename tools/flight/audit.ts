@@ -1,0 +1,145 @@
+// The flight lab's board: every family's scenes played by the pilot and by the baseline (the plain seek, straight at the
+// next gate), with what each counts, by family. `--against` an earlier audit lists, scene by scene, the arrivals and
+// gates the pilot gained and the earlier successes it lost, with contacts and seconds beside them: every change to the
+// pilot is judged so, against the commit before it with the same configuration.
+//
+//   bun tools/flight/audit.ts [--craft suit] [--families slalom,window,...] [--scenes 20] [--first 1] [--workers 4] [--out <file>] [--against <file>]
+
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { LABS } from "./crafts.ts";
+import type { Mode, Played } from "./played.ts";
+import { PRICES } from "../../shared/flight/pilot.ts";
+import { LAB_RULES, LAB_TRAITS, LAB_TUNE } from "./lab.ts";
+
+function arg(name: string): string | undefined {
+  const i = process.argv.indexOf(name);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+}
+
+export interface Audit {
+  craft: string;
+  families: string[];
+  scenes: number;
+  first: number;
+  pilot: Played[];
+  base: Played[];
+}
+
+const mean = (v: number[]): number => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN);
+const f1 = (v: number): string => (v === v ? v.toFixed(1) : "-");
+const f2 = (v: number): string => (v === v ? v.toFixed(2) : "-");
+
+/** A family's line for one mode: arrivals, gates, seconds against the bound, contacts, smoothness. */
+export function line(all: readonly Played[]): string {
+  // A scene with no way at all is the lab's, and is left out of what is counted.
+  const list = all.filter((p) => !p.faults.includes("no way")), none = all.length - list.length;
+  const n = list.length, arrived = list.filter((p) => p.arrived);
+  const gates = list.reduce((a, p) => a + p.gates, 0), of = list.reduce((a, p) => a + p.of, 0);
+  const timed = arrived.filter((p) => p.seconds === p.seconds && p.bound > 0);
+  const contacts = list.reduce((a, p) => a + p.contacts, 0), worst = Math.max(0, ...list.map((p) => p.worst));
+  const faults = list.filter((p) => p.faults.some((f) => !f.endsWith("moved") && f !== "no way")).length;
+  return `arrived ${arrived.length}/${n}, gates ${gates}/${of}, seconds ${f1(mean(timed.map((p) => p.seconds)))} (bound ${f1(mean(timed.map((p) => p.bound)))}), contacts ${contacts} (in ${list.filter((p) => p.contacts > 0).length} scenes, worst ${f1(worst)} m/s), health ${f1(list.reduce((a, p) => a + p.health, 0))}, kept ${f2(mean(list.filter((p) => p.kept !== undefined).map((p) => p.kept!)))}, jerk ${Math.round(mean(list.filter((p) => p.jerk !== undefined).map((p) => p.jerk!)))} deg/s² ${f1(mean(list.filter((p) => p.paceJerk !== undefined).map((p) => p.paceJerk!)))} m/s³, reserve ${Math.round(mean(list.map((p) => p.reserve)))}, switches/s ${f2(mean(list.map((p) => p.switches)))}, turn ${Math.round(mean(list.map((p) => p.turn)))} deg/s, stopped ${Math.round(mean(list.map((p) => p.stopped)))} ticks${faults ? `, ${faults} with faults` : ""}${none ? `, ${none} with no way left out` : ""}`;
+}
+
+function key(p: Played): string {
+  return `${p.family}/${p.seed}`;
+}
+
+/** Scene by scene, what `now` gained and lost against `then` for one mode. */
+export function versus(now: readonly Played[], then: readonly Played[]): string[] {
+  const was = new Map(then.map((p) => [key(p), p]));
+  const out: string[] = [];
+  const by = new Map<string, { gained: string[]; lost: string[]; gates: number; contacts: number; seconds: number[]; jerk: number[]; switches: number[] }>();
+  for (const p of now) {
+    const q = was.get(key(p));
+    if (!q || p.faults.includes("no way") || q.faults.includes("no way")) continue;
+    const f = by.get(p.family) ?? { gained: [], lost: [], gates: 0, contacts: 0, seconds: [], jerk: [], switches: [] };
+    by.set(p.family, f);
+    if (p.arrived && !q.arrived) f.gained.push(String(p.seed));
+    if (!p.arrived && q.arrived) f.lost.push(String(p.seed));
+    f.gates += p.gates - q.gates;
+    f.contacts += p.contacts - q.contacts;
+    if (p.arrived && q.arrived && p.seconds === p.seconds && q.seconds === q.seconds) f.seconds.push(p.seconds - q.seconds);
+    if (p.jerk !== undefined && q.jerk !== undefined) f.jerk.push(p.jerk - q.jerk);
+    f.switches.push(p.switches - q.switches);
+  }
+  let gained = 0, lost = 0, contacts = 0;
+  for (const [fam, f] of by) {
+    gained += f.gained.length;
+    lost += f.lost.length;
+    contacts += f.contacts;
+    out.push(`  ${fam}: gained ${f.gained.length}${f.gained.length ? ` (${f.gained.join(" ")})` : ""}, lost ${f.lost.length}${f.lost.length ? ` (${f.lost.join(" ")})` : ""}, gates ${f.gates >= 0 ? "+" : ""}${f.gates}, contacts ${f.contacts >= 0 ? "+" : ""}${f.contacts}, seconds where both arrived ${f.seconds.length ? (mean(f.seconds) >= 0 ? "+" : "") + mean(f.seconds).toFixed(2) : "-"}, jerk ${f.jerk.length ? (mean(f.jerk) >= 0 ? "+" : "") + Math.round(mean(f.jerk)) : "-"}, switches/s ${(mean(f.switches) >= 0 ? "+" : "") + mean(f.switches).toFixed(2)}`);
+  }
+  out.unshift(`gained ${gained}, lost ${lost}, contacts ${contacts >= 0 ? "+" : ""}${contacts}`);
+  return out;
+}
+
+/** The pilot's prices and the look-ahead's cap as the command line sets them, in every worker alike. */
+function tune(): void {
+  for (const name of Object.keys(PRICES) as (keyof typeof PRICES)[]) {
+    const v = arg(`--${name}`);
+    if (v !== undefined) PRICES[name] = Number(v);
+  }
+  if (arg("--steps")) LAB_RULES.FlightStepsPerTick = arg("--steps")!;
+  if (arg("--traits")) LAB_TRAITS.name = arg("--traits") as typeof LAB_TRAITS.name;
+  for (const pair of arg("--tune")?.split(",") ?? []) LAB_TUNE[pair.split("=")[0]!] = Number(pair.split("=")[1]);
+  if (arg("--heliSteps")) LAB_RULES.FlightHeliStepsPerTick = arg("--heliSteps")!;
+}
+
+/** What starts a worker's line of results, among whatever else the host prints. */
+const MARK = "@flight ";
+
+/** Plays `list` (family/seed/mode triples) in this process, a JSON line each. */
+function work(list: string[]): void {
+  tune();
+  for (const item of list) {
+    const [craft, family, seed, mode] = item.split("/");
+    const p = LABS[craft!]!.play(family!, Number(seed), mode as Mode);
+    process.stdout.write(`${MARK}${JSON.stringify(p)}\n`);
+  }
+}
+
+async function main(): Promise<void> {
+  if (process.argv.includes("--worker")) return work(arg("--worker")!.split(","));
+  const craft = arg("--craft") ?? "suit", lab = LABS[craft];
+  if (!lab) throw new Error(`no craft ${craft}; one of ${Object.keys(LABS).join(", ")}`);
+  const families = arg("--families")?.split(",") ?? [...lab.families];
+  for (const f of families) if (!lab.families.includes(f)) throw new Error(`no family ${f}`);
+  const n = Number(arg("--scenes") ?? 10), first = Number(arg("--first") ?? 1), workers = Math.max(1, Math.min(4, Number(arg("--workers") ?? 4)));
+  const modes: Mode[] = (arg("--modes")?.split(",") as Mode[] | undefined) ?? ["pilot", "base"];
+  const items: string[] = [];
+  for (const f of families) for (let k = 0; k < n; k++) for (const m of modes) items.push(`${craft}/${f}/${first + k}/${m}`);
+  const chunks: string[][] = Array.from({ length: workers }, () => []);
+  items.forEach((it, i) => chunks[i % workers]!.push(it));
+  const results: Played[] = [];
+  await Promise.all(chunks.filter((c) => c.length).map(async (c) => {
+    const proc = Bun.spawn(["bun", import.meta.path, ...process.argv.slice(2), "--worker", c.join(",")], { stdout: "pipe", stderr: "inherit" });
+    const text = await new Response(proc.stdout).text();
+    if ((await proc.exited) !== 0) throw new Error("a worker failed");
+    for (const l of text.split("\n")) if (l.startsWith(MARK)) results.push(JSON.parse(l.slice(MARK.length)) as Played);
+  }));
+  const order = (a: Played, b: Played) => families.indexOf(a.family) - families.indexOf(b.family) || a.seed - b.seed;
+  const audit: Audit = { craft, families, scenes: n, first, pilot: results.filter((p) => p.mode === "pilot").sort(order), base: results.filter((p) => p.mode === "base").sort(order) };
+  for (const f of families) {
+    for (const m of modes) console.log(`${f.padEnd(8)} ${m.padEnd(5)} ${line(audit[m].filter((p) => p.family === f))}`);
+  }
+  for (const m of modes) console.log(`${"all".padEnd(8)} ${m.padEnd(5)} ${line(audit[m])}`);
+  if (modes.includes("pilot") && modes.includes("base")) {
+    console.log("the pilot against the baseline:");
+    for (const l of versus(audit.pilot, audit.base)) console.log(l);
+  }
+  const out = arg("--out") ?? ".cache/flight/audit.json";
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, JSON.stringify(audit, null, 1));
+  const against = arg("--against");
+  if (against) {
+    const then = JSON.parse(readFileSync(against, "utf8")) as Audit;
+    for (const m of modes) {
+      console.log(`${m} against ${against}:`);
+      for (const l of versus(audit[m], then[m])) console.log(l);
+    }
+  }
+}
+
+if (import.meta.main) await main();

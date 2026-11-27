@@ -9,7 +9,7 @@ import type { CreatureCombatFacet } from "../shared/content/defs.ts";
 import { AnimState, bodySeed, CUE_LAND, CUE_NONE, CUE_OUT, CUE_ROLL, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, LAYER_EAT, LAYER_FLINCH, LAYER_NONE } from "../shared/anim/pose.ts";
 import { posedSubmerged } from "../shared/anim/breath.ts";
 import { TICK_DT, chunkAt, chunkCount, chunkCx, chunkCz } from "../shared/coords.ts";
-import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, MF_NO_JUMP, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stanceEye, stepBody, stepOut, swimDepth, type MoveParams } from "../shared/sim/character.ts";
+import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, Body, JET_BOOTS, MF_DOWN, MF_NO_JUMP, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stanceEye, stepBody, stepOut, swimDepth, type MoveParams } from "../shared/sim/character.ts";
 import { ACT_DRAW, ACT_HOLD, ACT_NONE, ACT_SWING, actionOut, stepAction } from "../shared/sim/weapon.ts";
 import { Behavior } from "./behavior.ts";
 import type { GameServer } from "./game.ts";
@@ -26,6 +26,7 @@ import { Signal } from "./signal.ts";
 import type { ServerWorld } from "./world.ts";
 import { NO_BUS, event, type Bus } from "./events/bus.ts";
 import { creatureSize, forgetYoungMove, youngMove } from "./young-move.ts";
+import type { Flight } from "./flight.ts";
 
 const CREATURE_SPAWN = event("creature.spawn");
 /** Ticks a cue stays in a creature's state: past any clip it starts and the fade after, and short of the 256 its start counts. */
@@ -104,6 +105,8 @@ export class Creatures {
   /** Only awake hunters using a tactical facet need state; never inherited by a recycled entity slot. */
   private readonly tactics = new Map<number, Tactic>();
   private readonly input = { move: 0, buttons: 0, pressed: 0, yaw: 0, pitch: 0, side: -1 };
+  /** Bodies the server flies (server/flight.ts): each is stepped with its pilot's keys in place of its mind's. */
+  flight: Flight | null = null;
 
   constructor(world: ServerWorld, game: GameServer, records: Records, survival: Survival, seed: number, wakeRadius = 3) {
     this.world = world;
@@ -355,19 +358,21 @@ export class Creatures {
         continue;
       }
       const kind = ents.kind[e]!;
-      const combat = world.reg.combat[kind];
+      const flown = this.flight !== null ? this.flight.keysFor(e) : null;
+      const combat = flown ? undefined : world.reg.combat[kind];
       // Once a second, an owned creature with no leader checks whether the entity its record says to follow is back in the world.
       if (ents.team[e] !== 0 && mind.leader[e]! < 0 && (tick + e) % 30 === 0) this.relink(e);
       if (this.still[kind]) {
         // A still kind only falls, if it was put down in the air.
         if ((ents.flags[e]! & F_GROUNDED) !== 0) continue;
-      } else mind.steer(e, tick, ents.act[e]!);
+      } else if (!flown) mind.steer(e, tick, ents.act[e]!);
       const flags = ents.flags[e]!;
       // A tame runs at its tamed speed. A flyer nobody rides spends no stamina in the air.
       const p = youngMove(world, e, (ents.team[e] !== 0 ? (this.tameFlight[kind] ?? world.reg.tamedMove[kind]) : (this.wildFlight[kind] ?? world.reg.move[kind]))!);
       const input = this.input;
       input.move = mind.move[e]!; input.buttons = mind.buttons[e]!; input.pressed = mind.pressed[e]!;
       input.yaw = this.still[kind] ? ents.yaw[e]! : mind.look[e]!; input.pitch = mind.pitch[e]!; input.side = -1;
+      if (flown) { input.move = flown.moveZ; input.buttons = flown.buttons; input.pressed = flown.pressed; input.yaw = flown.yaw; input.pitch = flown.pitch; }
       if (combat?.ai && !this.still[kind]) this.tactical(e, tick, p, combat);
       const move = input.move, pressed = input.pressed;
       const swims = ents.mode[e] === MODE_SWIM;
@@ -377,14 +382,14 @@ export class Creatures {
       if (swims || cold || world.anims[kind]?.rig.breath) this.breathe(e, p);
       const growingFloat = swims && ents.grown[e] !== 0 && ents.y[e]! > world.hf.waterAt(ents.x[e]!, ents.z[e]!) - swimDepth(p) + 1e-5;
       // Hovering still, with flight costing it nothing, its step would change only its flight counters.
-      if (ents.mode[e] === MODE_FLYER && input.buttons === BTN_JUMP && move === 0 && pressed === 0 && ents.act[e] === ACT_NONE && ents.vx[e] === 0 && ents.vy[e] === 0 && ents.vz[e] === 0 && ents.yaw[e] === input.yaw && p.staminaFly === 0 && (ents.mflags[e]! & (MF_OUT | MF_ROOTED | MF_NO_JUMP | MF_WINDED)) === 0 && ents.stamina[e]! > 0 && ents.stamina[e]! <= ents.staminaMax[e]! * STAMINA_UNITS && this.wet[e] === 0) {
+      if (!flown && ents.mode[e] === MODE_FLYER && input.buttons === BTN_JUMP && move === 0 && pressed === 0 && ents.act[e] === ACT_NONE && ents.vx[e] === 0 && ents.vy[e] === 0 && ents.vz[e] === 0 && ents.yaw[e] === input.yaw && p.staminaFly === 0 && (ents.mflags[e]! & (MF_OUT | MF_ROOTED | MF_NO_JUMP | MF_WINDED)) === 0 && ents.stamina[e]! > 0 && ents.stamina[e]! <= ents.staminaMax[e]! * STAMINA_UNITS && this.wet[e] === 0) {
         if (ents.rollWait[e]! > 0) ents.rollWait[e] = ents.rollWait[e]! - 1;
         ents.regenWait[e] = p.regenWaitTicks;
         continue;
       }
       // At rest on the ground or afloat with no input, with its head above water or out cold, nothing would change but its
       // stamina, so the step is skipped and the stamina got back as the step would give it. A flyer holding its jump takes off.
-      if (!growingFloat && ents.creaturePrimaryCooldown[e] === 0 && ents.creatureCooldown[e] === 0 && move === 0 && pressed === 0 && (input.buttons & (BTN_JUMP | BTN_PRIMARY | BTN_SECONDARY)) === 0 && ents.act[e] === ACT_NONE && ents.vx[e] === 0 && ents.vz[e] === 0 && ents.yaw[e] === input.yaw && ((flags & F_GROUNDED) !== 0 || (swims && ents.vy[e] === 0)) && (this.wet[e] === 0 || cold)) {
+      if (!flown && !growingFloat && ents.creaturePrimaryCooldown[e] === 0 && ents.creatureCooldown[e] === 0 && move === 0 && pressed === 0 && (input.buttons & (BTN_JUMP | BTN_PRIMARY | BTN_SECONDARY)) === 0 && ents.act[e] === ACT_NONE && ents.vx[e] === 0 && ents.vz[e] === 0 && ents.yaw[e] === input.yaw && ((flags & F_GROUNDED) !== 0 || (swims && ents.vy[e] === 0)) && (this.wet[e] === 0 || cold)) {
         const cap = ents.staminaMax[e]! * STAMINA_UNITS;
         const had = ents.stamina[e]!;
         // As the step counts them: a flyer's roll, and its wait after flying before any stamina comes back.
@@ -400,7 +405,7 @@ export class Creatures {
       ents.loadBody(e, b);
       let buttons = input.buttons | pressed;
       // In water it swims at its swim speed and comes up for air. A flyer floats up by itself, and its jump would take it off.
-      if (swims) buttons = (buttons & ~BTN_SPRINT) | (!p.flies && this.under(e, p) ? BTN_JUMP : 0);
+      if (swims && !flown) buttons = (buttons & ~BTN_SPRINT) | (!p.flies && this.under(e, p) ? BTN_JUMP : 0);
       const x0 = b.x;
       const z0 = b.z;
       const previousAct = b.act;
@@ -408,8 +413,9 @@ export class Creatures {
       // What it hunts or fights it presses into, as its reach is counted from its middle.
       world.blockers = this.blocking.around(e, b.x, b.y, b.z, p.radius, ents.team[e]!, true, mind.targetOf(e));
       if (combat) stepCreature(world, b, 0, move, input.yaw, input.pitch, buttons, pressed, p, combat, TICK_DT, false);
-      else stepBody(world, b, 0, move, input.yaw, input.pitch, buttons, p, TICK_DT);
+      else stepBody(world, b, flown ? flown.moveX : 0, move, input.yaw, input.pitch, buttons, p, TICK_DT);
       world.blockers = null;
+      if (flown) this.flight!.stepped(flown, b);
       // The tactic chose a mirrored strike from the actual target bearing before the shared action began.
       if (previousAct === ACT_NONE && b.act === ACT_SWING && input.side >= 0) b.creatureSide = input.side;
       const landing = stepOut.landSpeed;
@@ -418,7 +424,7 @@ export class Creatures {
       else if (landing > 0 && (b.mflags & MF_OUT) !== 0 && world.anims[kind]?.torporFall) this.cue(e, CUE_LAND, false);
       if (p.flies) this.flew(e);
       // Tactical braking/turning is deliberate, not a failed path step. Keep Behavior's cached path input intact.
-      if (!combat?.ai || move !== 0) mind.moved(e, b.x - x0, b.z - z0, p.walkSpeed * (b.speedQ / 1000) * TICK_DT, stepOut.wallInto, stepOut.wallNx, stepOut.wallNz);
+      if (!flown && (!combat?.ai || move !== 0)) mind.moved(e, b.x - x0, b.z - z0, p.walkSpeed * (b.speedQ / 1000) * TICK_DT, stepOut.wallInto, stepOut.wallNx, stepOut.wallNz);
       // A bite goes through the same action step as any blow.
       const jaws = world.reg.weapon[kind];
       let struck = false;
@@ -435,7 +441,8 @@ export class Creatures {
       if (struck) this.onStrike?.(e);
       this.breathe(e, p);
       // The landing may kill it, which takes it out of the world.
-      if (landing > 0) this.landed(e, landing);
+      // A flown body's suit boots take a landing as a player's do.
+      if (landing > 0 && (!flown || (ents.jetGear[e]! & JET_BOOTS) === 0)) this.landed(e, landing);
       if ((ents.flags[e]! & F_ALIVE) !== 0 && crossed && this.chunkRefs[ents.chunk[e]!] === 0) this.sleep(e);
     }
     this.lane.leave();

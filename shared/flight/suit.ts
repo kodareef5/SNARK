@@ -1,0 +1,450 @@
+// The tek suit as a craft for the pilot (shared/flight/craft.ts), flown with a player's keys through the game's own step
+// (shared/sim/character.ts stepBody). Its numbers are measured from that step when the craft is made (suit-envelope.ts),
+// so a server's tuning of the kind, or a change to the suit's step, is flown as it is; none is copied here.
+//
+// The reflex picks one of three jet modes a tick (none, lift, hover) for the vertical speed wanted, and steers the level
+// velocity with the move keys in the frame of the view it turns to. It presses keys only in the rhythm the suit's edge
+// detector reads: two presses of jump, or of sprint, fewer than JET_TAP ticks apart are a burst, so it never presses
+// twice so close unless it asks for one, and never asks for one the reserve or the recovery would refuse.
+
+import { TICK_DT, TICK_RATE } from "../coords.ts";
+import {
+  BTN_JUMP, BTN_MELEE, BTN_SPRINT, type Body, JET_CAPACITY, JET_CUIRASS, JET_GLOVES, JET_GREAVES, JET_STRIDE, JET_UP, MF_NO_JUMP,
+  MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, STANCE_STAND, stepBody, stepOut, type MoveParams,
+} from "../sim/character.ts";
+import { groundUnder, type CollisionWorld } from "../world/collide.ts";
+import { BodyKeys, BodyState, type BodyCraft } from "./body.ts";
+import type { Fair, Manoeuvre, Ref } from "./craft.ts";
+import { GATE_CATCH, GATE_FLEE, GATE_LAND, GATE_STOP, type Aim } from "./course.ts";
+import { suitEnvelope, type SuitEnvelope } from "./suit-envelope.ts";
+import { scaled, type Traits } from "./traits.ts";
+
+/** The bursts a reference may ask for. */
+export const BURST_UP = 1, BURST_FIST = 2, BURST_DASH = 3;
+
+/** Jet modes the reflex chooses among. */
+const FALL = 0, LIFT = 1, HOVER = 2;
+
+const YAW = 65536 / (2 * Math.PI);
+const TO_RAD = (2 * Math.PI) / 65536;
+/** The price of changing jet mode in the reflex's sum, in (m/s)^2: it keeps a mode a few ticks rather than chatter. */
+const SWITCH = 0.6;
+/** Metres a second into a wall below which a touch is a graze, not a contact. */
+const GRAZE = 0.25;
+/** Metres a second down at which a landing asked for is still a soft one. */
+const SOFT_LANDING = 4;
+
+/** Manoeuvre ids, in the order of SUIT_MANOEUVRES. */
+export const SEEK = 0, CENTRE = 1, WIDE_L = 2, WIDE_R = 3, CLIMB_UP = 4, DROP = 5, BRAKE = 6, SLOW = 7, DASH = 8, DASH_L = 9,
+  DASH_R = 10, UP = 11, FIST = 12, HOLD = 13, LEVEL = 14;
+
+export const SUIT_MANOEUVRES: readonly Manoeuvre[] = [
+  { id: SEEK, name: "seek", horizon: 30 },
+  { id: CENTRE, name: "centre", horizon: 30 },
+  { id: WIDE_L, name: "wide left", horizon: 30 },
+  { id: WIDE_R, name: "wide right", horizon: 30 },
+  { id: CLIMB_UP, name: "climb", horizon: 30 },
+  { id: DROP, name: "drop", horizon: 30 },
+  { id: BRAKE, name: "brake", horizon: 30 },
+  { id: SLOW, name: "slow", horizon: 30 },
+  { id: DASH, name: "dash", horizon: 40 },
+  { id: DASH_L, name: "dash left", horizon: 40 },
+  { id: DASH_R, name: "dash right", horizon: 40 },
+  { id: UP, name: "burst up", horizon: 40 },
+  { id: FIST, name: "fist", horizon: 40 },
+  { id: HOLD, name: "hold", horizon: 30 },
+  { id: LEVEL, name: "level", horizon: 30 },
+];
+
+/** Ticks a manoeuvre's own part lasts before it seeks the gate as the plain seek does. */
+const WIDE_TICKS = 12, CLIMB_TICKS = 15, DROP_TICKS = 9, BRAKE_TICKS = 10, SLOW_TICKS = 20, LEVEL_TICKS = 18;
+/** Radians a wide line swings off the way, and a sideways dash. */
+const WIDE_ANGLE = 0.5, DASH_SIDE = 1.1;
+/** The most a seek asks to fall, metres a second. */
+const SINK = 8;
+
+const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
+const wrap = (u: number): number => ((u + 32768) & 0xffff) - 32768;
+
+export class SuitCraft implements BodyCraft {
+  readonly name = "suit";
+  readonly manoeuvres = SUIT_MANOEUVRES;
+  readonly cruise: number;
+  readonly accel: number;
+  readonly climb: number;
+  readonly p: MoveParams;
+  /** What the suit's step gives a body of these moves, measured (suit-envelope.ts). */
+  readonly env: SuitEnvelope;
+
+  constructor(p: MoveParams) {
+    this.p = p;
+    this.env = suitEnvelope(p);
+    this.cruise = this.env.hover;
+    this.accel = this.env.accel;
+    this.climb = this.env.climb;
+  }
+
+  state(): BodyState {
+    return new BodyState();
+  }
+
+  keys(): BodyKeys {
+    return new BodyKeys();
+  }
+
+  copy(into: BodyState, from: BodyState): void {
+    into.body.copy(from.body);
+    into.buttons = from.buttons;
+    into.fired = from.fired;
+    into.landing = from.landing;
+    into.pitch = from.pitch;
+  }
+
+  open(m: Manoeuvre, s: BodyState): boolean {
+    const b = s.body;
+    const id = m.id;
+    if (id < DASH || id >= HOLD) return true;
+    if (b.grounded || (b.jetGear & JET_CUIRASS) === 0 || !jetReady(b)) return false;
+    // Ready within the ticks it takes to press twice.
+    if (b.jetRecovery > 4) return false;
+    const env = this.env;
+    if (id === UP) return b.jetSpent + env.costUp + 6 <= JET_CAPACITY;
+    if (id === FIST) return (b.jetGear & JET_GLOVES) !== 0 && b.held === 0 && b.act === 0 && b.jetSpent + env.costFist + 6 <= JET_CAPACITY;
+    return (b.jetGear & JET_GREAVES) !== 0 && (b.mflags & MF_NO_SPRINT) === 0 && b.jetSpent + env.costDash + 6 <= JET_CAPACITY;
+  }
+
+  begin(_m: Manoeuvre, s: BodyState): void {
+    s.fired = false;
+  }
+
+  program(m: Manoeuvre, t: number, s: BodyState, aim: Aim, ref: Ref): void {
+    ref.clear();
+    const id = m.id;
+    if (id === HOLD) {
+      hold(s.body, aim, this.p, this.env, ref);
+      s.landing = false;
+      return;
+    }
+    const env = this.env, tr = s.traits;
+    // The pace it wishes, never past what the suit holds; not much under it either, as the jet burns by the second.
+    const cruise = Math.min(env.hover, scaled(env.hover, tr.pace, 0.85, 1.2));
+    const cap = id === SLOW && t < SLOW_TICKS ? env.lift : id === CLIMB_UP && t < CLIMB_TICKS ? env.lift : cruise;
+    seek(s.body, aim, this.p, env, tr, cap, id !== CENTRE, ref);
+    s.landing = ref.land;
+    const b = s.body;
+    if ((id === WIDE_L || id === WIDE_R) && t < WIDE_TICKS) turnRef(ref, id === WIDE_L ? WIDE_ANGLE : -WIDE_ANGLE);
+    else if (id === CLIMB_UP && t < CLIMB_TICKS) ref.vy = env.climb;
+    else if (id === DROP && t < DROP_TICKS) ref.vy = -SINK * 2;
+    else if (id === LEVEL && t < LEVEL_TICKS) ref.vy = 0;
+    else if (id === BRAKE && t < BRAKE_TICKS) {
+      ref.vx = ref.vz = 0;
+      ref.vy = 0;
+    } else if (!s.fired && id >= DASH && id <= FIST) {
+      if (id === UP) ref.burst = BURST_UP;
+      else if (id === FIST) {
+        ref.burst = BURST_FIST;
+        const dx = aim.tx - b.x, dz = aim.tz - b.z, dy = aim.ty - (b.y + this.p.height * 0.5);
+        ref.face = Math.atan2(dx, dz);
+        ref.pitch = clamp(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)), -0.8, 0.8);
+      } else {
+        ref.burst = BURST_DASH;
+        const l = Math.sqrt(ref.vx * ref.vx + ref.vz * ref.vz);
+        let ux = l > 0.1 ? ref.vx / l : Math.sin(b.yaw * TO_RAD), uz = l > 0.1 ? ref.vz / l : Math.cos(b.yaw * TO_RAD);
+        if (id !== DASH) {
+          const a = id === DASH_L ? DASH_SIDE : -DASH_SIDE, c = Math.cos(a), sn = Math.sin(a);
+          const rx = ux * c + uz * sn, rz = -ux * sn + uz * c;
+          ux = rx;
+          uz = rz;
+        }
+        ref.bx = ux;
+        ref.bz = uz;
+      }
+    }
+  }
+
+  reflex(s: BodyState, ref: Ref, fair: Fair, keys: BodyKeys): void {
+    suitReflex(s, ref, fair, this.p, this.env, keys);
+  }
+
+  step(w: CollisionWorld, s: BodyState, keys: BodyKeys): number {
+    const b = s.body;
+    const vy0 = b.vy, grounded0 = b.grounded;
+    stepBody(w, b, keys.moveX, keys.moveZ, keys.yaw, keys.pitch, keys.buttons, this.p, TICK_DT);
+    return suitAfter(s, this.env, keys.buttons, vy0, grounded0);
+  }
+
+  after(s: BodyState, buttons: number, vy0: number, grounded0: boolean): number {
+    return suitAfter(s, this.env, buttons, vy0, grounded0);
+  }
+
+  short(w: CollisionWorld, s: BodyState, need: number): boolean {
+    const b = s.body;
+    if (b.grounded || (b.jetGear & JET_CUIRASS) === 0) return false;
+    const left = JET_CAPACITY - b.jetSpent;
+    if (left >= need * TICK_RATE) return false;
+    return left <= descent(b.y - groundUnder(w.hf, b.x, b.z, this.p.radius), this.env) + DESCENT_SPARE;
+  }
+
+  needs(w: CollisionWorld, s: BodyState, need: number): number {
+    const b = s.body;
+    if (b.grounded) return need;
+    return Math.max(need, (descent(b.y - groundUnder(w.hf, b.x, b.z, this.p.radius), this.env) + DESCENT_SPARE) / TICK_RATE);
+  }
+
+  rested(s: BodyState, need: number): boolean {
+    const b = s.body;
+    return b.grounded && (b.jetSpent === 0 || JET_CAPACITY - b.jetSpent >= need * TICK_RATE + DESCENT_SPARE * 2);
+  }
+
+  price(from: BodyState, to: BodyState, need: number): number {
+    const spent = to.body.jetSpent - from.body.jetSpent, price = reservePrice(from.body, need);
+    // A burst gone off is dearer to a pilot slow to use one and cheaper to an eager one, by what a burst costs.
+    const burst = to.fired && !from.fired ? this.env.costUp * price * (scaled(1, from.traits.eagerness, 2.2, 0.35) - 1) : 0;
+    return spent * price + burst;
+  }
+}
+
+/** Reserve ticks kept beyond what a descent takes before it comes down to fill up. */
+const DESCENT_SPARE = 20;
+
+/** Reserve ticks a descent from `h` metres takes: a free fall, then the jet braking it to a stop above the ground. */
+export function descent(h: number, env: SuitEnvelope): number {
+  if (!(h > 0.5)) return 0;
+  // Falling at gravity and braking at the jet's vertical rate meet at a speed of sqrt(h / (1/2g + 1/2a)).
+  const v = Math.sqrt(h / (1 / (2 * env.gravity) + 1 / (2 * env.vertical)));
+  return Math.ceil(v / (env.vertical * TICK_DT));
+}
+
+/** Seconds one tick of the reserve is worth with `need` seconds of the course left: little while it is plenty, a tick's flight once it is short. */
+export function reservePrice(b: Body, need: number): number {
+  const left = Math.max(1, JET_CAPACITY - b.jetSpent);
+  const share = (need * TICK_RATE) / left;
+  // Cheap while the reserve is twice what is left to fly; a tick's flight as the two meet; more again past it.
+  const tight = clamp((share - 0.4) / 0.6, 0, 1);
+  return 0.002 + (TICK_DT - 0.002) * tight * tight + 0.03 * clamp(share - 1, 0, 3);
+}
+
+/** After a step with `buttons`: what is held, whether the burst asked for went off, and the speed of anything struck. */
+export function suitAfter(s: BodyState, env: SuitEnvelope, buttons: number, vy0: number, grounded0: boolean): number {
+  const b = s.body;
+  s.buttons = buttons;
+  if (b.jetRecovery === env.recovery && b.jetThrust >= JET_UP) s.fired = true;
+  let hit = stepOut.wallInto > GRAZE ? stepOut.wallInto : 0;
+  // A ceiling stops a rise dead; the jet never takes a full metre a second off in one tick.
+  if (vy0 > 1 && b.vy === 0 && !b.grounded && vy0 > hit) hit = vy0;
+  // Touching down is a contact where it is not asked for, and where it is, one harder than a step down.
+  if (b.grounded && !grounded0 && (!s.landing || stepOut.landSpeed > SOFT_LANDING)) {
+    const land = stepOut.landSpeed > 0.5 ? stepOut.landSpeed : 0.5;
+    if (land > hit) hit = land;
+  }
+  return hit;
+}
+
+/** Whether the suit's jet answers: the cuirass on, standing, not out cold, tangled or held from jumping. */
+function jetReady(b: Body): boolean {
+  return (b.jetGear & JET_CUIRASS) !== 0 && b.seat === 0 && b.stance === STANCE_STAND && (b.mflags & (MF_OUT | MF_ROOTED | MF_NO_JUMP)) === 0;
+}
+
+/** Turns the level velocity wanted by `a` radians toward +x of the way (left as the yaw circle runs). */
+function turnRef(ref: Ref, a: number): void {
+  const c = Math.cos(a), s = Math.sin(a);
+  const x = ref.vx * c + ref.vz * s, z = -ref.vx * s + ref.vz * c;
+  ref.vx = x;
+  ref.vz = z;
+}
+
+/** Steers for the aim's point (`line`) or its gate's middle at up to `cap`, braking in time for a stop or a landing. */
+function seek(b: Body, aim: Aim, p: MoveParams, env: SuitEnvelope, tr: Traits, cap: number, line: boolean, ref: Ref): void {
+  const mid = b.y + p.height * 0.5;
+  // A flight's gate is the pursuer: its point is away from it, whatever the line.
+  if (aim.kind === GATE_FLEE) line = true;
+  let tx = line ? aim.tx : aim.gx, ty = line ? aim.ty : aim.gy, tz = line ? aim.tz : aim.gz;
+  // A pass gate's middle is no use once the line has been sent round to its front.
+  if (!line && aim.back) {
+    tx = aim.tx;
+    ty = aim.ty;
+    tz = aim.tz;
+  }
+  const dx = tx - b.x, dz = tz - b.z, dist = Math.sqrt(dx * dx + dz * dz);
+  const kind = aim.kind;
+  let pace = cap;
+  const stop = kind === GATE_STOP || kind === GATE_LAND;
+  // A bold pilot brakes later for a stop.
+  if (stop) pace = Math.min(cap, Math.sqrt(2 * env.accel * Math.min(0.9, scaled(0.6, tr.boldness, 0.7, 1.45)) * Math.max(0, dist - 0.2)));
+  // Slow enough to make the height on the way: a lift climbs at its climb, and through a gate it must be up when it gets there.
+  const rise = ty - mid;
+  if (!stop && rise > 0.5 && dist > 0.5) {
+    const climbing = rise / env.climb;
+    if (climbing * pace > dist) pace = Math.max(1, dist / climbing);
+  }
+  const ux = dist > 1e-6 ? dx / dist : 0, uz = dist > 1e-6 ? dz / dist : 0;
+  ref.vx = ux * pace;
+  ref.vz = uz * pace;
+  if (kind === GATE_LAND) {
+    // High enough to clear what is on the way in, then down once over the spot.
+    // Down no faster than the jet can stop in what height is left, with room to spare: a fall, then a brake.
+    // With little reserve beyond what the descent takes it falls longer and brakes harder, as late as it dares.
+    const over = b.y - aim.gy;
+    const tight = JET_CAPACITY - b.jetSpent < descent(over, env) + 2 * DESCENT_SPARE;
+    const fall = Math.sqrt(2 * env.vertical * (tight ? 0.85 : Math.min(0.85, scaled(0.55, tr.boldness, 0.75, 1.45))) * Math.max(0, over - 0.4));
+    if (dist > 1.5) ref.vy = Math.max(-fall, clamp((aim.gy + 2 + dist * 0.15 - b.y) * 1.2, -SINK * 3, env.climb));
+    else ref.vy = -clamp(fall, 0.8, SINK * 3);
+    ref.land = dist < 3;
+  } else if (stop) ref.vy = clamp((ty - mid) * 1.5, -SINK, env.climb);
+  else {
+    const t = dist / Math.max(pace, 2);
+    ref.vy = clamp((ty - mid) / Math.max(t, 0.35), -SINK, env.climb);
+  }
+  if (kind === GATE_CATCH) ref.face = Math.atan2(dx, dz);
+  ref.pitch = clamp(Math.atan2(ty - mid, Math.max(dist, 0.5)), -0.8, 0.8);
+}
+
+/** Hovers where it is, level velocity to nothing, at the aim's height where the aim is a stop, else where it is. */
+function hold(b: Body, aim: Aim, p: MoveParams, env: SuitEnvelope, ref: Ref): void {
+  ref.vx = ref.vz = 0;
+  ref.vy = aim.kind === GATE_STOP ? clamp((aim.ty - b.y - p.height * 0.5) * 1.5, -SINK, env.climb) : 0;
+  ref.face = Math.atan2(aim.tx - b.x, aim.tz - b.z);
+}
+
+/** Vertical speed after a tick in jet mode `m` from `vy`. */
+function nextVy(m: number, vy: number, env: SuitEnvelope): number {
+  if (m === FALL) return vy - env.gravity * TICK_DT;
+  const target = m === HOVER ? 0 : env.climb, most = env.vertical * TICK_DT;
+  return vy + clamp(target - vy, -most, most);
+}
+
+/** The keys toward `ref` this tick. */
+export function suitReflex(s: BodyState, ref: Ref, fair: Fair, p: MoveParams, env: SuitEnvelope, keys: BodyKeys): void {
+  const b = s.body;
+  // The view: toward where it is asked to face, or the way it is asked to go, no faster than fairness allows.
+  const level = Math.sqrt(ref.vx * ref.vx + ref.vz * ref.vz);
+  const face = ref.face === ref.face ? ref.face : level > 0.5 ? Math.atan2(ref.vx, ref.vz) : b.yaw * TO_RAD;
+  let turn = wrap(Math.round(face * YAW) - b.yaw);
+  if (fair.turn > 0) turn = clamp(turn, -fair.turn, fair.turn);
+  const yaw = (b.yaw + turn) & 0xffff;
+  keys.yaw = yaw;
+  let pitch = Math.round(clamp(ref.pitch, -1.5, 1.5) * YAW) - s.pitch;
+  if (fair.turn > 0) pitch = clamp(pitch, -fair.turn, fair.turn);
+  keys.pitch = s.pitch = s.pitch + pitch;
+  const a = yaw * TO_RAD, sn = Math.sin(a), cs = Math.cos(a);
+
+  const held = s.buttons;
+  const jumpHeld = (held & BTN_JUMP) !== 0, sprintHeld = (held & BTN_SPRINT) !== 0;
+  const ready = jetReady(b);
+  const jet = ready && b.jetSpent < JET_CAPACITY;
+  const greaves = (b.jetGear & JET_GREAVES) !== 0 && (b.mflags & MF_NO_SPRINT) === 0;
+  const recovered = b.jetRecovery <= 1;
+  // A second press now would be a burst the suit would give.
+  const upLive = ready && !b.grounded && b.jetJumpTap > 0 && recovered && b.jetSpent + env.costUp <= JET_CAPACITY;
+  const dashLive = ready && !b.grounded && greaves && b.jetSprintTap > 0 && recovered && b.jetSpent + env.costDash <= JET_CAPACITY;
+  const canRun = (b.mflags & MF_WINDED) === 0 && b.stamina > 0;
+
+  let buttons = 0;
+  let dashing = false;
+  let wantMove = true;
+  let mode = -1;
+
+  if (b.grounded) {
+    // On the ground: up into the air for anything but staying down.
+    const stay = ref.land || (ref.vy <= 0.2 && level < 0.5);
+    if (!stay && ready) buttons = BTN_JUMP;
+    mode = FALL;
+  } else if (ref.burst !== 0 && jet && recovered) {
+    const r = burstKeys(s, ref, env, greaves, yaw);
+    if (r >= 0) {
+      buttons = r;
+      dashing = ref.burst === BURST_DASH && (r & BTN_SPRINT) !== 0 && !sprintHeld;
+      mode = -2;
+    }
+  }
+
+  if (mode === -1) {
+    // Which jet mode brings the vertical speed nearest the one wanted, with the level speed it allows.
+    const now = jumpHeld ? (sprintHeld ? HOVER : LIFT) : FALL;
+    const fallCap = canRun ? p.walkSpeed * (b.speedQ / 1000) * p.sprintMul * (greaves ? JET_STRIDE : 1) : p.walkSpeed * (b.speedQ / 1000);
+    let best = -1, bestJ = Infinity;
+    for (let m = FALL; m <= HOVER; m++) {
+      if (m !== FALL && !jet) continue;
+      // Engaging the jet from a fall is a press of jump: not where it would be a burst, unless the fall is a danger.
+      if (m !== FALL && !jumpHeld && upLive && b.vy > -6) continue;
+      const cap = m === HOVER ? (greaves ? env.hover : env.hoverBare) : m === LIFT ? env.lift : fallCap;
+      const acc = (m === FALL ? p.accelAir : env.accel) * TICK_DT;
+      const vy = nextVy(m, b.vy, env);
+      // Level velocity after the tick toward the reference clipped to the mode's pace.
+      let wx = ref.vx, wz = ref.vz;
+      if (level > cap) {
+        wx *= cap / level;
+        wz *= cap / level;
+      }
+      let dvx = wx - b.vx, dvz = wz - b.vz;
+      const dv = Math.sqrt(dvx * dvx + dvz * dvz);
+      if (dv > acc) {
+        dvx *= acc / dv;
+        dvz *= acc / dv;
+      }
+      const ex = b.vx + dvx - ref.vx, ez = b.vz + dvz - ref.vz;
+      const j = (vy - ref.vy) * (vy - ref.vy) + 0.5 * (ex * ex + ez * ez) + (m !== now ? SWITCH : 0);
+      if (j < bestJ) {
+        bestJ = j;
+        best = m;
+      }
+    }
+    mode = best;
+    if (mode === HOVER) buttons = BTN_JUMP | BTN_SPRINT;
+    else if (mode === LIFT) buttons = BTN_JUMP;
+    else buttons = level > 0.5 && canRun ? BTN_SPRINT : 0;
+    // A press of sprint so soon after the last would be a dash: pressed with the stick let go it is not, as the suit
+    // dashes only while moving. In a fall it simply stays let go.
+    if ((buttons & BTN_SPRINT) !== 0 && !sprintHeld && dashLive) {
+      if (mode === HOVER) wantMove = false;
+      else buttons &= ~BTN_SPRINT;
+    }
+  }
+  // A melee press is let go the tick after.
+  if ((held & BTN_MELEE) !== 0) buttons &= ~BTN_MELEE;
+
+  // The level velocity wanted, as stick in the frame of the view: the step wishes speed times the stick.
+  const speedOf = (buttons & BTN_JUMP) !== 0 && jet && !b.grounded
+    ? ((buttons & BTN_SPRINT) !== 0 ? (greaves ? env.hover : env.hoverBare) : env.lift)
+    : (buttons & BTN_SPRINT) !== 0 && canRun ? p.walkSpeed * (b.speedQ / 1000) * p.sprintMul * (greaves ? JET_STRIDE : 1) : p.walkSpeed * (b.speedQ / 1000);
+  if (!wantMove) {
+    keys.moveX = keys.moveZ = 0;
+  } else {
+    // A dash goes the way of the stick at full: the stick is the burst's way, pushed all the way.
+    const mx = dashing ? ref.bx : ref.vx, mz = dashing ? ref.bz : ref.vz;
+    const scale = dashing ? 1 / Math.max(1e-6, Math.sqrt(mx * mx + mz * mz)) : 1 / Math.max(speedOf, 1e-6);
+    const fz = (sn * mx + cs * mz) * scale, fx = (-cs * mx + sn * mz) * scale;
+    const l = Math.sqrt(fx * fx + fz * fz);
+    const k = l > 1 ? 1 / l : 1;
+    keys.moveX = clamp(Math.round(fx * k * 127), -127, 127);
+    keys.moveZ = clamp(Math.round(fz * k * 127), -127, 127);
+  }
+  keys.buttons = buttons;
+}
+
+/**
+ * The buttons that work toward the burst `ref` asks for this tick, or -1 where none is to be pressed now. The second press
+ * of a pair goes in only where the suit will answer it.
+ */
+function burstKeys(s: BodyState, ref: Ref, env: SuitEnvelope, greaves: boolean, yaw: number): number {
+  const b = s.body, held = s.buttons;
+  const jumpHeld = (held & BTN_JUMP) !== 0, sprintHeld = (held & BTN_SPRINT) !== 0;
+  if (ref.burst === BURST_UP) {
+    if (b.jetSpent + env.costUp > JET_CAPACITY) return -1;
+    // Let go, press, let go, press: the second press within the tap window is the burst.
+    if (jumpHeld) return held & BTN_SPRINT;
+    return BTN_JUMP | (held & BTN_SPRINT);
+  }
+  if (ref.burst === BURST_FIST) {
+    if ((b.jetGear & JET_GLOVES) === 0 || b.held !== 0 || b.act !== 0 || b.jetSpent + env.costFist > JET_CAPACITY) return -1;
+    // Jump stays as it is held: pressing it again so soon after the last would be a burst up, not this one.
+    const jump = held & BTN_JUMP;
+    if ((held & BTN_MELEE) !== 0) return jump | BTN_SPRINT;
+    const face = Math.round(ref.face * YAW);
+    if (Math.abs(wrap(face - yaw)) > 400) return -1;
+    return jump | BTN_SPRINT | BTN_MELEE;
+  }
+  if (!greaves || b.jetSpent + env.costDash > JET_CAPACITY) return -1;
+  if (sprintHeld) return held & BTN_JUMP;
+  return (held & BTN_JUMP) | BTN_SPRINT;
+}

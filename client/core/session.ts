@@ -25,6 +25,7 @@ import { airFeedView, type AirFeedView } from "./air-feed.ts";
 import { VehiclePrediction } from "./vehicle-prediction.ts";
 import { CORRECTION_FADE_MS, VehicleCorrection } from "./vehicle-correction.ts";
 import { FallCheckpoints } from "./fall-checkpoints.ts";
+import { hear, type Speech } from "./speech.ts";
 import { readCorpseMotion } from "../../shared/net/corpse.ts";
 import { CMD_CORPSE, IMPACT_MELEE, S_CORPSE } from "../../shared/net/protocol.ts";
 import {
@@ -142,6 +143,7 @@ import {
   writeCommand,
   writeHello,
   PASSENGER_VIEW_DELAY,
+  TEXT_LOCAL,
   writeInputs,
 } from "../../shared/net/protocol.ts";
 import { LOOK_BYTES } from "../../shared/anim/look.ts";
@@ -537,6 +539,8 @@ export interface TextLine {
   text: string;
   /** A chat line's runs (S_CHAT); absent for a plain line. */
   runs?: readonly TextRun[];
+  /** The handle of the body that said a local chat line aloud; absent otherwise. */
+  speaker?: number;
 }
 
 /** Chunks a side round what a sight is on whose near nodes are held, past the centre (D1090). */
@@ -667,6 +671,8 @@ export class ClientSession {
   /** Text from the server, oldest first. `logVersion` counts every line ever added. */
   readonly log: TextLine[] = [];
   logVersion = 0;
+  /** The newest line each body said aloud, by entity index, until the HUD lets it go (client/core/speech.ts). */
+  readonly speech = new Map<number, Speech>();
   /** The last secret the server sent this session alone (S_SECRET), until the console has shown it and closed; "" for none. Never in `log`. */
   secret = "";
   /** Values at a tick and their rates, as the server last sent them. Evaluate with `vitals.at(i, serverTick)`. */
@@ -1797,6 +1803,7 @@ export class ClientSession {
       read(s, r) {
         const line = readChat(r);
         if (!line) return;
+        if (line.speaker !== undefined && line.channel === TEXT_LOCAL) hear(s.speech, line.speaker, line.text, s.tickClock);
         s.log.push(line);
         if (s.log.length > LOG_LINES) s.log.shift();
         s.logVersion++;
