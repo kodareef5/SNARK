@@ -29,7 +29,7 @@ import { BreakEffects, HEARD_RUMBLE, hearStructures } from "./break-effects.ts";
 import { Controls } from "./controls.ts";
 import { pressKey } from "./key-row.ts";
 import { KEY_ROWS } from "./keys.ts";
-import { HudModel, VehicleTelemetry, fillHud, fillOverhead } from "./hud.ts";
+import { HudModel, VehicleTelemetry, fillHud, fillOverhead, fillSpeech } from "./hud.ts";
 import { HudFill } from "./hud/widget.ts";
 import { AppFrame, type FramePart, type PartRow } from "./frame.ts";
 import { JET_CODE } from "./jet-load.ts";
@@ -1196,6 +1196,7 @@ export class GameApp {
     this.feedback.absorb(session, this.reg, f.sceneMs, f.scene.damage);
     this.feedback.fill(hud.combat, cam, c.yaw, alive, f.sceneMs, session.hitMarkers);
     fillOverhead(hud.overhead, session, this.remote, cam, f.scene.characters, alive && !hud.out && !hud.feed ? f.eyeNow : -1, c.yaw, c.pitch, f.lookReach);
+    fillSpeech(hud.overhead, session, this.remote, cam, f.scene.characters, !body.firstPerson);
   }
 
   /** The sound device is told what to play. */
