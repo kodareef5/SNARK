@@ -31,6 +31,11 @@ const TO_RAD = (2 * Math.PI) / 65536;
 const SWITCH = 0.6;
 /** Metres a second into a wall below which a touch is a graze, not a contact. */
 const GRAZE = 0.25;
+/**
+ * The view, free of an aim: metres to the aim's point beyond which it looks there, metres a second beyond which it looks
+ * along the body's way, and in 65536ths of a turn the most its swing changes in a tick and the fastest it swings (0: no limit).
+ */
+export const VIEW = { along: 1.5, swing: 100, ahead: 2, rate: 350 };
 /** Metres a second down at which a landing asked for is still a soft one. */
 const SOFT_LANDING = 4;
 
@@ -100,6 +105,7 @@ export class SuitCraft implements BodyCraft {
     into.fired = from.fired;
     into.landing = from.landing;
     into.pitch = from.pitch;
+    into.turn = from.turn;
   }
 
   open(m: Manoeuvre, s: BodyState): boolean {
@@ -143,6 +149,7 @@ export class SuitCraft implements BodyCraft {
     const cruise = Math.min(env.hover, scaled(env.hover, tr.pace, 0.85, 1.2));
     const cap = id === SLOW && t < SLOW_TICKS ? env.lift : id === CLIMB_UP && t < CLIMB_TICKS ? env.lift : cruise;
     seek(s.body, aim, this.p, env, tr, cap, id !== CENTRE, ref);
+    if (VIEW.ahead > 0 && aim.dist > VIEW.ahead) ref.look = Math.atan2(aim.tx - s.body.x, aim.tz - s.body.z);
     s.landing = ref.land;
     const b = s.body;
     if ((id === WIDE_L || id === WIDE_R) && t < WIDE_TICKS) turnRef(ref, id === WIDE_L ? WIDE_ANGLE : -WIDE_ANGLE);
@@ -330,10 +337,20 @@ function nextVy(m: number, vy: number, env: SuitEnvelope): number {
 export function suitReflex(s: BodyState, ref: Ref, fair: Fair, p: MoveParams, env: SuitEnvelope, keys: BodyKeys): void {
   const b = s.body;
   // The view: toward where it is asked to face, or the way it is asked to go, no faster than fairness allows.
-  const level = Math.sqrt(ref.vx * ref.vx + ref.vz * ref.vz);
-  const face = ref.face === ref.face ? ref.face : level > 0.5 ? Math.atan2(ref.vx, ref.vz) : b.yaw * TO_RAD;
+  const level = Math.sqrt(ref.vx * ref.vx + ref.vz * ref.vz), moving = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
+  // The view looks the way the body goes, as a player watching ahead does: the stick steers the velocity, not the view.
+  const face = ref.face === ref.face ? ref.face : ref.look === ref.look ? ref.look : VIEW.along > 0 && moving > VIEW.along ? Math.atan2(b.vx, b.vz) : level > 0.5 ? Math.atan2(ref.vx, ref.vz) : b.yaw * TO_RAD;
   let turn = wrap(Math.round(face * YAW) - b.yaw);
+  const aiming = ref.face === ref.face;
+  if (VIEW.swing > 0 && !aiming) {
+    // Free of an aim, it swings no faster than it can stop in, its swing changing by at most `swing` a tick and never
+    // past `rate`, as one looking about does; an aim turns as fast as fairness allows.
+    const most = VIEW.swing, cap = VIEW.rate > 0 ? VIEW.rate : Infinity;
+    const stop = Math.min(cap, Math.sqrt(2 * most * Math.abs(turn))), want = turn > 0 ? Math.min(turn, stop) : Math.max(turn, -stop);
+    turn = Math.round(clamp(want, s.turn - most, s.turn + most));
+  }
   if (fair.turn > 0) turn = clamp(turn, -fair.turn, fair.turn);
+  s.turn = aiming && VIEW.rate > 0 ? clamp(turn, -VIEW.rate, VIEW.rate) : turn;
   const yaw = (b.yaw + turn) & 0xffff;
   keys.yaw = yaw;
   let pitch = Math.round(clamp(ref.pitch, -1.5, 1.5) * YAW) - s.pitch;

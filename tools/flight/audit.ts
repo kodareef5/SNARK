@@ -10,6 +10,7 @@ import { dirname } from "node:path";
 import { LABS } from "./crafts.ts";
 import type { Mode, Played } from "./played.ts";
 import { PRICES } from "../../shared/flight/pilot.ts";
+import { VIEW } from "../../shared/flight/suit.ts";
 import { LAB_PRICES, LAB_RULES, LAB_TRAITS, LAB_TUNE } from "./lab.ts";
 
 function arg(name: string): string | undefined {
@@ -85,6 +86,7 @@ function tune(): void {
   if (arg("--traits")) LAB_TRAITS.name = arg("--traits") as typeof LAB_TRAITS.name;
   for (const pair of arg("--tune")?.split(",") ?? []) LAB_TUNE[pair.split("=")[0]!] = Number(pair.split("=")[1]);
   if (arg("--heliSteps")) LAB_RULES.FlightHeliStepsPerTick = arg("--heliSteps")!;
+  for (const pair of arg("--view")?.split(",") ?? []) VIEW[pair.split("=")[0] as keyof typeof VIEW] = Number(pair.split("=")[1]);
 }
 
 /** What starts a worker's line of results, among whatever else the host prints. */
