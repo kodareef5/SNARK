@@ -35,6 +35,16 @@ export interface Traits {
 }
 export const TRAIT_NAMES: readonly (keyof Traits)[] = ["calm", "social", "bold", "playful"];
 
+/** Whether traits meet a condition: each at least its number, or below it where the number is negative. */
+export function traitsFit(t: Traits, cond?: Partial<Record<string, number>>): boolean {
+  if (!cond) return true;
+  for (const [k, v] of Object.entries(cond)) {
+    const own = t[k as keyof Traits];
+    if (v! >= 0 ? own < v! : own >= -v!) return false;
+  }
+  return true;
+}
+
 /** What one wears and looks like. `mesh` is the body (the human's until other models come); `wear` is the armour its role
  * needs, over the clothes its population's outfits give. */
 export interface Look {
@@ -111,8 +121,18 @@ export type Step = (
   | { do: "attack"; target: Target }
   /** Wait here until every role has reached a sync of the same name (a flash mob's beat, a meeting's handshake). */
   | { do: "sync"; name: string }
+  /** Back to step `from` of its own script, a number of times in the range (rolled per body), then on. */
+  | { do: "again"; from: number; times: [number, number] }
   | { do: "leave"; pace?: "stroll" | "walk" | "run" | "drive" }
 ) & { when?: Record<string, string> };
+
+/** One body's option of a choice the scene rolls per body: its weight (1 unless given), and only for one whose traits
+ * fit (as a reaction row's `if`). */
+export interface EachOption {
+  option: string;
+  w?: number;
+  if?: Partial<Record<keyof Traits, number>>;
+}
 
 /** An activity: its roles, where it happens, a script for each role, and the choices a planner may make in it. */
 export interface Scene {
@@ -135,6 +155,8 @@ export interface Scene {
   most: number;
   /** Choices the planner makes (or the rules, at random): each a name and its options, the first the default. */
   choices?: Record<string, string[]>;
+  /** Choices made for each body apart, by weight and traits, over the story's: a crowd whose people differ. */
+  each?: Record<string, EachOption[]>;
   /** Lines of its own, for the roles that play it, beside their archetypes'. */
   lines?: Record<LineKey, string[]>;
   /** It may start a fight with a player (CastHostility 2). */
@@ -237,6 +259,15 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
     if (s.needs.some((n) => !CAPABILITIES.includes(n))) out.push(`scene ${s.id}: an unknown capability`);
     if (!(s.weight >= 0) || !(s.cooldown >= 0) || !(s.most > 0)) out.push(`scene ${s.id}: weight and cooldown at least 0, most above 0`);
     for (const h of s.hours ?? []) if (!range(h) || h[1] > 24) out.push(`scene ${s.id}: hours are [from, to) within 0 to 24`);
+    for (const [name, opts] of Object.entries(s.each ?? {})) {
+      if (!s.choices?.[name]) out.push(`scene ${s.id}: each ${name} is not one of the scene's choices`);
+      else for (const o of opts) {
+        if (!s.choices[name]!.includes(o.option)) out.push(`scene ${s.id}: each ${name}: ${o.option} is not one of its options`);
+        if (o.w !== undefined && !(o.w >= 0)) out.push(`scene ${s.id}: each ${name}: ${o.option} wants a weight of at least 0`);
+        for (const [k, v] of Object.entries(o.if ?? {})) if (!TRAIT_NAMES.includes(k as keyof Traits) || !(Math.abs(v!) <= 1)) out.push(`scene ${s.id}: each ${name}: ${o.option} wants traits within -1 to 1`);
+      }
+      if (!opts.length) out.push(`scene ${s.id}: each ${name} has no options`);
+    }
     const syncs = new Map<string, number>();
     for (const r of s.roles) {
       if (!range(r.count) || r.count[1] < 1) out.push(`scene ${s.id}: role ${r.role} wants a count range of at least 1`);
@@ -249,7 +280,7 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
         continue;
       }
       if (steps.at(-1)!.do !== "leave") out.push(`scene ${s.id}: role ${r.role}'s script ends with leave (everyone goes where no one is)`);
-      for (const st of steps) {
+      for (const [i, st] of steps.entries()) {
         const where = `scene ${s.id}: role ${r.role}: ${st.do}`;
         for (const [k, v] of Object.entries(st.when ?? {})) if (!s.choices?.[k]?.includes(v)) out.push(`${where}: when ${k}=${v} is not one of the scene's choices`);
         switch (st.do) {
@@ -260,6 +291,11 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
           case "hold": if (!known.items.has(st.item)) out.push(`${where}: ${st.item} is no item`); break;
           case "say": for (const a of r.archetypes) if (archetypes.has(a) && !lineOf(archetypes.get(a)!, s, st.line)) out.push(`${where}: ${a} has no lines for ${st.line}`); break;
           case "sync": syncs.set(st.name, (syncs.get(st.name) ?? 0) + 1); break;
+          case "again":
+            if (!Number.isInteger(st.from) || st.from < 0 || st.from >= i) out.push(`${where}: from wants a step before it`);
+            if (!range(st.times)) out.push(`${where}: times wants a range of at least 0`);
+            if (steps.slice(Math.max(0, st.from), i).some((x) => x.do === "sync")) out.push(`${where}: a loop may not hold a sync`);
+            break;
           case "ride": if (!roles.has(st.with) || st.with === r.role) out.push(`${where}: rides with role ${st.with}, which is not another role of the scene`); else if (!s.script[st.with]?.some((x) => x.do === "drive")) out.push(`${where}: role ${st.with} never drives`); break;
         }
         for (const t of [("to" in st ? st.to : undefined), ("target" in st ? st.target : undefined)]) if (t && typeof t === "object" && "role" in t && !roles.has(t.role)) out.push(`${where}: role ${t.role} is not in the scene`);

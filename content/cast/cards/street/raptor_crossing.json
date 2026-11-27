@@ -1,0 +1,37 @@
+{
+  "id": "street:raptor_crossing",
+  "name": "Raptors can't read",
+  "pitch": "A one-man protest against the city's new RAPTOR CROSSING signs meets a counter-protest of one who loves them. Neither knows what to do when a real raptor wants to cross.",
+  "roles": [
+    { "role": "protester", "who": "a man with a sign that says RAPTORS CAN'T READ and a dented megaphone" },
+    { "role": "counter", "who": "a woman from the Sunrise Party with a sign that says SIGNS SAVE LIVES" },
+    { "role": "cop", "who": "cast:cop, bored, here because of a noise complaint" }
+  ],
+  "place": ["corner", "road", "plaza"],
+  "player": [
+    "Take a side and chant with them",
+    "Hold up a sign of your own that says something stupid",
+    "Lead a tamed raptor across at the sign",
+    "Give one of them a stimberry and watch them out-shout the other"
+  ],
+  "escalates": "A raptor led across the sign proves both of them right at once. They unite, turn on the player as the real problem, and the cop writes the raptor a ticket. If the raptor eats the ticket the protest becomes a party.",
+  "beats": [
+    "The protester shouts at traffic; nobody stops",
+    "The counter-protester sets up across the road and shouts back",
+    "The cop arrives and asks both to keep it down",
+    "Something crosses the road, and the argument turns on it",
+    "They leave as enemies, friends, or a small angry crowd"
+  ],
+  "tone": ["political", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "ride", "crowd"],
+  "items": ["core:stimberry"],
+  "lines": [
+    "They can't read! I've tested this! Extensively!",
+    "Officer, he's been shouting at a sign for six hours.",
+    "Ma'am, the sign has the right to be here. So does he. Unfortunately.",
+    "Is that... is it waiting for the green man?"
+  ],
+  "hours": [9, 18]
+}

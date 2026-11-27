@@ -219,7 +219,8 @@ export class CastHost {
   private modelId = "";
 
   /** Settings changed live take hold within five seconds; everything stops at once when Cast is turned off. */
-  private retune(): void {
+  /** Reads Cast's settings again now (they are read every five seconds anyway). */
+  retune(): void {
     const s = this.settingsNow(), was = this.cast.settings.enabled;
     this.cast.settings = s;
     this.planner.model = s.model;
@@ -232,7 +233,16 @@ export class CastHost {
   /** Cast was on, or its people were still walking off, at the last look. */
   private live = false;
 
+  /** Milliseconds Cast's own step took, smoothed over a few seconds: the director and the stage, not the bodies' walking. */
+  ms = 0;
+
   step(): void {
+    const t0 = performance.now();
+    this.run();
+    this.ms += (performance.now() - t0 - this.ms) * 0.02;
+  }
+
+  private run(): void {
     if (this.ctx.world.tick % (5 * TICK_RATE) === 0) {
       this.retune();
       // Off with nobody left, nothing changes, so nothing is saved. The look after it stops keeps the last change.
@@ -484,7 +494,7 @@ export class CastHost {
       },
       say: (pid, name, text) => {
         const e = ent(pid);
-        if (e >= 0) chat.npcSay(name, ents.x[e]!, ents.y[e]!, ents.z[e]!, text);
+        if (e >= 0) chat.npcSay(name, ents.x[e]!, ents.y[e]!, ents.z[e]!, text, undefined, e);
       },
       spawnCar: (kind, x, z, yaw) => {
         const e = this.ctx.park(kind, x, z, yaw);

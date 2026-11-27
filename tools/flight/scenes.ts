@@ -57,7 +57,7 @@ export interface Scene {
   way: number;
 }
 
-export const FAMILIES = ["slalom", "window", "bridge", "canyon", "wood", "streets", "wall", "chase", "flee", "roof", "spent", "duel", "getaway"] as const;
+export const FAMILIES = ["slalom", "window", "bridge", "canyon", "wood", "streets", "wall", "chase", "flee", "roof", "spent", "duel", "getaway", "sky", "mixed"] as const;
 export type Family = (typeof FAMILIES)[number];
 
 /** Seeds of each family start here, so two families never share a scene's seed. */
@@ -370,6 +370,56 @@ const MAKERS: Record<Family, (rng: Rng, seed: number) => Scene> = {
     sc.bound = 0;
     sc.limit = 15 * TICK_RATE;
     return sc;
+  },
+
+  // Open sky: gates with nothing built round them, far apart and high, as most flying is.
+  sky(rng, seed) {
+    const { fr, s } = base("sky", seed, rng);
+    let f = 0, way = 0, pf = 0, pl = 0, py = 0;
+    for (let i = 0; i < 5; i++) {
+      f += rng.range(22, 34);
+      const l = rng.range(-14, 14), y = rng.range(6, 22);
+      way += Math.hypot(f - pf, l - pl, y - py);
+      if (way > 85) break;
+      pf = f;
+      pl = l;
+      py = y;
+      s.gates.push({ kind: GATE_PASS, x: fr.x(f, l), y, z: fr.z(f, l), hw: 3, hh: 3, radius: 0 });
+    }
+    s.start.aloft = rng.int(2) === 0;
+    if (s.start.aloft) s.start.y = rng.range(3, 10);
+    return finish(s);
+  },
+
+  // Open legs and framed gates by turns, with a column of blocks now and then on the line between two.
+  mixed(rng, seed) {
+    const { fr, s } = base("mixed", seed, rng);
+    let f = 4, way = 0, pf = 0, pl = 0;
+    const specs: GateSpec[] = [], framed: boolean[] = [];
+    for (let i = 0; i < 7; i++) {
+      const open = i % 2 === 0;
+      const step = open ? rng.range(18, 28) : rng.range(10, 16);
+      const l = rng.range(-8, 8);
+      f += step;
+      way += Math.hypot(f - pf, l - pl);
+      if (way > 85) break;
+      if (open && rng.int(2) === 0) {
+        const cf = (f + pf) / 2, cl = (l + pl) / 2 + rng.range(-1, 1);
+        for (let r = 0; r < 2 + rng.int(3); r++) s.pieces.push({ id: "core:block", x: fr.x(cf, cl), y: 1 + 2 * r, z: fr.z(cf, cl), yaw: 0 });
+      }
+      pf = f;
+      pl = l;
+      specs.push({ kind: GATE_PASS, x: fr.x(f, l), y: rng.range(2.5, 9), z: fr.z(f, l), hw: open ? 3 : rng.range(1.5, 3), hh: open ? 3 : rng.range(1.4, 2.4), radius: 0 });
+      framed.push(!open);
+    }
+    s.start.aloft = rng.int(2) === 0;
+    if (s.start.aloft) s.start.y = rng.range(2, 6);
+    const ns = facings(s.start.x, s.start.z, specs);
+    specs.forEach((g, i) => {
+      if (framed[i]) frame(s.pieces, g.x, g.y, g.z, ns[i]!.nx, ns[i]!.nz, g.hw, g.hh);
+    });
+    s.gates = specs;
+    return finish(s);
   },
 
   // A landing on a small roof at low speed.

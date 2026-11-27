@@ -633,6 +633,8 @@ const opBits = new Uint16Array(MAX_OPS);
 /** An update's vehicle parts that changed, as `vehicleChange` found them while it was sized. */
 const opVehicle = new Uint16Array(MAX_OPS);
 let admitted = 0;
+/** The last snapshot's ops that were due, and of them those deferred for want of bytes: the server's late share. */
+export const deferred = { due: 0, late: 0 };
 const K_KEEP = 0;
 const K_UPDATE = 1;
 const K_CREATE = 2;
@@ -669,6 +671,7 @@ function admit(list: Int16Array, count: number, rotate: number, budgetBits: numb
     opKind[k] = opKind[k] === K_CREATE ? K_SKIP : K_STALE;
   }
   admitted = allowed;
+  deferred.late += count - allowed;
   return (start + allowed) % count;
 }
 
@@ -895,6 +898,8 @@ export function writeViewDelta(w: BitWriter, base: SentView | null, shared: Sent
 
   // Over budget. Urgent ops go first, and a rotating window of the others takes what is left. The others keep a quarter
   // of the budget, so a fight with more players than a snapshot carries does not freeze every creature in it.
+  deferred.due = urgent + optional;
+  deferred.late = 0;
   if (urgentBits + optionalBits <= budgetBits) {
     written += urgent + optional;
     rotate = 0;

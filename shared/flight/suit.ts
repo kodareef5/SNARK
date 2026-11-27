@@ -68,6 +68,8 @@ const wrap = (u: number): number => ((u + 32768) & 0xffff) - 32768;
 
 export class SuitCraft implements BodyCraft {
   readonly name = "suit";
+  /** A look due by the clock ends at the one in hand while it goes as the last full look foresaw. */
+  readonly looks = { probe: 3, probeSlack: 0.4 };
   readonly manoeuvres = SUIT_MANOEUVRES;
   readonly cruise: number;
   readonly accel: number;
@@ -111,6 +113,17 @@ export class SuitCraft implements BodyCraft {
     if (id === UP) return b.jetSpent + env.costUp + 6 <= JET_CAPACITY;
     if (id === FIST) return (b.jetGear & JET_GLOVES) !== 0 && b.held === 0 && b.act === 0 && b.jetSpent + env.costFist + 6 <= JET_CAPACITY;
     return (b.jetGear & JET_GREAVES) !== 0 && (b.mflags & MF_NO_SPRINT) === 0 && b.jetSpent + env.costDash + 6 <= JET_CAPACITY;
+  }
+
+  alike(m: Manoeuvre, t: number, s: BodyState, passing: boolean): number {
+    const id = m.id;
+    // Past its own part, or its burst gone off, a manoeuvre seeks as the plain seek does; with no pass gate ahead the
+    // line through a gate is its middle.
+    if (id === CENTRE) return passing ? -1 : SEEK;
+    if (id === HOLD || id === SEEK) return -1;
+    if (id >= DASH && id <= FIST) return t > 0 && s.fired ? SEEK : -1;
+    const part = id === WIDE_L || id === WIDE_R ? WIDE_TICKS : id === CLIMB_UP ? CLIMB_TICKS : id === DROP ? DROP_TICKS : id === BRAKE ? BRAKE_TICKS : id === SLOW ? SLOW_TICKS : LEVEL_TICKS;
+    return t >= part ? SEEK : -1;
   }
 
   begin(_m: Manoeuvre, s: BodyState): void {

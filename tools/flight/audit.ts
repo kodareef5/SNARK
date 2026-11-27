@@ -10,7 +10,7 @@ import { dirname } from "node:path";
 import { LABS } from "./crafts.ts";
 import type { Mode, Played } from "./played.ts";
 import { PRICES } from "../../shared/flight/pilot.ts";
-import { LAB_RULES, LAB_TRAITS, LAB_TUNE } from "./lab.ts";
+import { LAB_PRICES, LAB_RULES, LAB_TRAITS, LAB_TUNE } from "./lab.ts";
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(name);
@@ -79,7 +79,7 @@ export function versus(now: readonly Played[], then: readonly Played[]): string[
 function tune(): void {
   for (const name of Object.keys(PRICES) as (keyof typeof PRICES)[]) {
     const v = arg(`--${name}`);
-    if (v !== undefined) PRICES[name] = Number(v);
+    if (v !== undefined) PRICES[name] = LAB_PRICES[name] = Number(v);
   }
   if (arg("--steps")) LAB_RULES.FlightStepsPerTick = arg("--steps")!;
   if (arg("--traits")) LAB_TRAITS.name = arg("--traits") as typeof LAB_TRAITS.name;

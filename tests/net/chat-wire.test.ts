@@ -2,6 +2,7 @@
 
 import { expect, test } from "bun:test";
 import { CHAT_RUNS_MOST, readChat, writeChat, type TextRun } from "../../shared/net/chat.ts";
+import { makeHandle } from "../../shared/ids.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { MAX_SERVER_TEXT_BYTES, TEXT_LOCAL, TEXT_TRIBE } from "../../shared/net/protocol.ts";
 
@@ -21,6 +22,7 @@ const raw = (count: number, runs: { ink?: number; text: string }[]): Uint8Array 
     if (r.ink !== undefined) w.bits(r.ink, 24);
     w.string(r.text);
   }
+  w.bool(false);
   return w.bytes().slice();
 };
 
@@ -37,7 +39,19 @@ test("an ink costs 25 bits and a run with none one bit beside its text", () => {
   };
   const plain = size([{ text: "ada" }, { text: ": hi" }]);
   expect(size([{ text: "ada", ink: 0x123456 }, { text: ": hi" }]) - plain).toBe(24);
-  expect(plain).toBe(8 + 4 + 2 * (1 + 8) + 8 * "ada: hi".length);
+  expect(plain).toBe(8 + 4 + 2 * (1 + 8) + 8 * "ada: hi".length + 1);
+});
+
+test("a line said aloud carries its speaker's handle in 32 more bits; others carry none", () => {
+  const runs = [{ text: "Scout" }, { text: ": anyone about?" }];
+  const w = new BitWriter(256);
+  writeChat(w, TEXT_LOCAL, runs, makeHandle(4242, 7));
+  const said = w.pos;
+  expect(readChat(new BitReader(w.bytes()))).toEqual({ channel: TEXT_LOCAL, text: "Scout: anyone about?", runs, speaker: makeHandle(4242, 7) });
+  const plain = new BitWriter(256);
+  writeChat(plain, TEXT_LOCAL, runs);
+  expect(said - plain.pos).toBe(32);
+  expect("speaker" in readChat(new BitReader(plain.bytes()))!).toBe(false);
 });
 
 test("a message with too many runs, none, or too many bytes is refused", () => {
