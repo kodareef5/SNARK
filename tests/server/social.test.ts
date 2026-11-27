@@ -397,8 +397,9 @@ test("a chat line arrives as the speaker's name and the words, in two runs, from
   expect(h.host.chat.npcSay("Scout", at.x, at.y, at.z, "anyone about?")).toBe(2);
   h.run(300);
   const lines = bob.log.slice(-(bob.logVersion - from));
+  const adaBody = h.host.game.world.ents.handleOf(h.client(ada)!.ent);
   expect(lines).toEqual([
-    { channel: TEXT_LOCAL, text: "ada: hello", runs: [{ text: "ada" }, { text: ": hello" }] },
+    { channel: TEXT_LOCAL, text: "ada: hello", runs: [{ text: "ada" }, { text: ": hello" }], speaker: adaBody },
     { channel: TEXT_LOCAL, text: "Scout: anyone about?", runs: [{ text: "Scout" }, { text: ": anyone about?" }] },
   ]);
 });
