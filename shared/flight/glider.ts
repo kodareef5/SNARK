@@ -92,6 +92,13 @@ export class GliderState extends BodyState {
   ax = 0;
   ay = 0;
   az = 0;
+  /** In the air: level speed and its rate a tick ago, the view's yaw and its turn, and the sums of their changes. */
+  level = 0;
+  rate = 0;
+  view = 0;
+  turned = 0;
+  paceJerk = 0;
+  viewJerk = 0;
 }
 
 export class GliderCraft implements BodyCraft {
@@ -139,6 +146,12 @@ export class GliderCraft implements BodyCraft {
     a.ax = f.ax;
     a.ay = f.ay;
     a.az = f.az;
+    a.level = f.level;
+    a.rate = f.rate;
+    a.view = f.view;
+    a.turned = f.turned;
+    a.paceJerk = f.paceJerk;
+    a.viewJerk = f.viewJerk;
   }
 
   open(m: Manoeuvre, s: BodyState): boolean {
@@ -196,7 +209,10 @@ export class GliderCraft implements BodyCraft {
       }
     } else if (id === FLARE && t < FLARE_TICKS) ref.burst = MODE_FLARE;
     else if (id === LET_GO && t < LET_GO_TICKS) ref.burst = MODE_LET_GO;
-    else if (id === DROP && dropFolds(b, dropTop(s, this), DROP_BOTTOM * env.trimSink)) ref.burst = MODE_FOLD;
+    else if (id === DROP) {
+      ref.burst = dropFolds(b, dropTop(s, this), DROP_BOTTOM * env.trimSink) ? MODE_FOLD : GLIDER_KNOBS.dropLet !== 0 ? MODE_LET_GO : MODE_GLIDE;
+      if (GLIDER_KNOBS.dropLet === 2 && ref.burst === MODE_FOLD) ref.vx = ref.vz = 0;
+    }
   }
 
   reflex(s: BodyState, ref: Ref, fair: Fair, keys: BodyKeys): void {
@@ -230,7 +246,11 @@ export class GliderCraft implements BodyCraft {
 
   price(from: BodyState, to: BodyState, need: number): number {
     const spent = (from.body.stamina - to.body.stamina) / STAMINA_UNITS;
-    return heightPrice(to as GliderState, this) - heightPrice(from as GliderState, this) + Math.max(0, spent) * staminaPrice(this, from.body, need);
+    const f = from as GliderState, t = to as GliderState, k = GLIDER_KNOBS;
+    // A smooth pilot minds changes of pace and of turn more.
+    const smooth = scaled(1, to.traits.smoothness, 0.5, 1.5);
+    const jerk = (k.pace * (t.paceJerk - f.paceJerk) + k.view * (t.viewJerk - f.viewJerk)) * smooth;
+    return heightPrice(t, this) - heightPrice(f, this) + Math.max(0, spent) * staminaPrice(this, from.body, need) + jerk;
   }
 }
 
@@ -322,8 +342,18 @@ export function heightPrice(g: GliderState, c: GliderCraft): number {
 
 /** After a step with `buttons`: what is held, and the speed of anything struck. */
 export function gliderAfter(s: BodyState, c: GliderCraft, buttons: number, vy0: number, grounded0: boolean): number {
-  const b = s.body;
+  const b = s.body, g = s as GliderState;
   s.buttons = buttons;
+  // Changes of the level speed's rate and of the view's turn, in the air, for what a look prices smoothness at.
+  const level = Math.sqrt(b.vx * b.vx + b.vz * b.vz), rate = (level - g.level) / TICK_DT, turned = wrap(b.yaw - g.view) * TO_RAD / TICK_DT;
+  if (!b.grounded) {
+    g.paceJerk += Math.abs(rate - g.rate);
+    g.viewJerk += Math.abs(turned - g.turned);
+  }
+  g.level = level;
+  g.rate = rate;
+  g.view = b.yaw;
+  g.turned = turned;
   let hit = stepOut.wallInto > GRAZE ? stepOut.wallInto : 0;
   if (vy0 > 1 && b.vy === 0 && !b.grounded && vy0 > hit) hit = vy0;
   // Touching down is a contact where it is not asked for, and where it is, one harder than a soft landing.
@@ -352,8 +382,12 @@ function turnRef(ref: Ref, a: number): void {
 
 /** Radians off the heading past which a way wished counts as behind. */
 const BEHIND = 2.5;
-/** Lab knobs for the view (GLIDER_KNOBS in tools/flight/glider-lab.ts): how far ahead of the heading it looks, in ticks of the step's turn, and how fast it turns, in turns of the step's own. */
-export const GLIDER_VIEW = { lead: 1.15, under: 1.5, slow: 1.5, on: 1, fast: 0 };
+/**
+ * Lab knobs (GLIDER_KNOBS in tools/flight/glider-lab.ts): how far ahead of the heading the view looks, in ticks of the
+ * step's turn, and how fast it turns, in turns of the step's own; and the seconds a look prices each metre a second
+ * squared of change in the level speed's rate, and each radian a second of change in the view's turn.
+ */
+export const GLIDER_KNOBS = { lead: 1.15, under: 1.5, slow: 1.5, on: 1, fast: 0, pace: 0.05, view: 0.15, dropLet: 2 };
 
 /** The keys toward `ref` this tick. */
 export function gliderReflex(s: BodyState, ref: Ref, fair: Fair, c: GliderCraft, keys: BodyKeys): void {
@@ -385,30 +419,30 @@ export function gliderReflex(s: BodyState, ref: Ref, fair: Fair, c: GliderCraft,
       buttons |= BTN_SPRINT;
     } else full = GLIDE_SPEED; // the step's stick: full forward wishes GLIDE_SPEED, whatever trim it then flies at
   }
-  const v = GLIDER_VIEW, step = GLIDE_TURN * TICK_DT, aloft = v.on !== 0 && !b.grounded;
+  const v = GLIDER_KNOBS, step = GLIDE_TURN * TICK_DT, aloft = v.on !== 0 && !b.grounded;
   // Under way the velocity swings toward the view at the step's own rate, so a view a little ahead of the heading turns it
-  // as fast as one snapped round to the way wished, and the view turns with the flight, not ahead of it. Folded, the
-  // stick pushes alike every way, so the view may keep to the flight then too.
-  // Folded, the stick pushes alike every way, so the view may keep to the flight then as well.
-  const steer = aloft && stick === -2 && have > Math.max(GLIDE_STEER, v.fast * trim) && (want > GLIDE_STEER || !open);
+  // as fast as one snapped round to the way wished, and the view turns with the flight, not ahead of it.
+  const steer = aloft && open && stick === -2 && have > Math.max(GLIDE_STEER, v.fast * trim) && want > GLIDE_STEER;
+  const view = b.yaw * TO_RAD, lead = wrapAngle(view - heading), most = v.lead * step;
   if (steer) {
     let off = wrapAngle(face - heading);
     // A way wished nearly behind is turned to on the side the view already leads, not on whichever a wobble picks.
-    const lead = wrapAngle(b.yaw * TO_RAD - heading);
     if (Math.abs(off) > BEHIND && Math.abs(lead) > 0.25 * step && lead * off < 0) off = -off;
-    face = heading + clamp(off, -v.lead * step, v.lead * step);
+    face = heading + clamp(off, -most, most);
+  } else if (aloft && (!open || stick > -2)) {
+    // Folded the stick pushes alike every way, and set (a flare, let go) it does not steer: the view does nothing to the
+    // flight, so it holds, dragged along by the heading under way.
+    face = have > GLIDE_STEER ? heading + clamp(lead, -most, most) : view;
   }
-  // Slow and folded, or slow with the stick set (a flare, let go), the view does nothing to the flight: it holds.
-  else if (aloft && (!open || stick > -2) && have <= GLIDE_STEER) face = b.yaw * TO_RAD;
   let turn = wrap(Math.round(face * YAW) - b.yaw);
-  let most = fair.turn > 0 ? fair.turn : 32768;
-  if (aloft) most = Math.min(most, Math.max(1, Math.round((steer ? v.under : v.slow) * step * YAW)));
-  turn = clamp(turn, -most, most);
+  let rate = fair.turn > 0 ? fair.turn : 32768;
+  if (aloft) rate = Math.min(rate, Math.max(1, Math.round((steer ? v.under : v.slow) * step * YAW)));
+  turn = clamp(turn, -rate, rate);
   const yaw = (b.yaw + turn) & 0xffff;
   keys.yaw = yaw;
   keys.pitch = Math.round(clamp(ref.pitch, -1.5, 1.5) * YAW);
   let rx = ref.vx, rz = ref.vz;
-  if (steer && open && Math.abs(wrapAngle(yaw * TO_RAD - heading)) <= v.lead * step + 1e-3) {
+  if (steer && Math.abs(wrapAngle(yaw * TO_RAD - heading)) <= most + 1e-3) {
     // The wish along the view, at the speed wished, where the view is no further from the heading than it leads.
     rx = Math.sin(yaw * TO_RAD) * want;
     rz = Math.cos(yaw * TO_RAD) * want;

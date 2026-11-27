@@ -33,12 +33,14 @@ interface Sums {
   to: Map<string, { n: number; yaw: number; pace: number }>;
   flips: number;
   aloft: number;
+  /** Pace jerk by the change of keys it came at (or "same"). */
+  byKeys: Map<string, { n: number; pace: number }>;
   events: { switches: number; gates: number; keys: number };
 }
 
 function sums(): Sums {
   const z = () => Object.fromEntries(CAUSES.map((c) => [c, 0])) as Record<Cause, number>;
-  return { yaw: z(), pace: z(), ticks: z(), to: new Map(), flips: 0, aloft: 0, events: { switches: 0, gates: 0, keys: 0 } };
+  return { yaw: z(), pace: z(), ticks: z(), to: new Map(), byKeys: new Map(), flips: 0, aloft: 0, events: { switches: 0, gates: 0, keys: 0 } };
 }
 
 /** What the keys ask of an open or folded glider this tick. */
@@ -81,6 +83,7 @@ function playOne(family: GliderFamily, seed: number, mode: Mode, into: Sums, dum
         into.events.gates++;
       }
       const km = keyMode(ents.glide[e]!, flyer.moveX, flyer.moveZ, flyer.buttons);
+      const change = km === lastKeys ? "same" : `${lastKeys} > ${km}`;
       if (km !== lastKeys) {
         if (lastKeys !== "" && since.sw > 0) {
           since.keys = 0;
@@ -96,6 +99,10 @@ function playOne(family: GliderFamily, seed: number, mode: Mode, into: Sums, dum
         into.pace[cause] += pj;
         into.ticks[cause]++;
         into.aloft++;
+        const kr = into.byKeys.get(change) ?? { n: 0, pace: 0 };
+        kr.n++;
+        kr.pace += pj;
+        into.byKeys.set(change, kr);
         if (cause === "steady" && Math.sign(rate) !== Math.sign(lastRate) && Math.abs(rate) > 1 && Math.abs(lastRate) > 1) into.flips++;
         if (cause === "switch") {
           const r = into.to.get(to) ?? { n: 0, yaw: 0, pace: 0 };
@@ -147,6 +154,12 @@ if (import.meta.main) {
         r.pace += v.pace;
         all.to.set(k, r);
       }
+      for (const [k, v] of s.byKeys) {
+        const r = all.byKeys.get(k) ?? { n: 0, pace: 0 };
+        r.n += v.n;
+        r.pace += v.pace;
+        all.byKeys.set(k, r);
+      }
       all.flips += s.flips;
       all.aloft += s.aloft;
       all.events.switches += s.events.switches;
@@ -161,5 +174,6 @@ if (import.meta.main) {
 function report(name: string, s: Sums): void {
   const parts = CAUSES.map((c) => `${c} ${Math.round(s.yaw[c] / Math.max(1, s.aloft))}/${(s.pace[c] / Math.max(1, s.aloft)).toFixed(1)} (${s.ticks[c]}t)`);
   console.log(`${name.padEnd(8)} jerk ${Math.round(CAUSES.reduce((a, c) => a + s.yaw[c], 0) / Math.max(1, s.aloft))} pace ${(CAUSES.reduce((a, c) => a + s.pace[c], 0) / Math.max(1, s.aloft)).toFixed(1)} | ${parts.join(", ")} | switches ${s.events.switches} gates ${s.events.gates} key changes ${s.events.keys} steady flips ${s.flips}`);
+  console.log(`  pace by keys: ${[...s.byKeys].sort((a, b) => b[1].pace - a[1].pace).slice(0, 8).map(([k, v]) => `${k} ${v.n}x ${(v.pace / Math.max(1, s.aloft)).toFixed(2)}`).join(", ")}`);
   if (name === "all") for (const [k, v] of [...s.to].sort((a, b) => b[1].yaw - a[1].yaw)) console.log(`  to ${k.padEnd(16)} ${v.n} switches, jerk ${Math.round(v.yaw / Math.max(1, s.aloft))}, pace ${(v.pace / Math.max(1, s.aloft)).toFixed(1)}`);
 }
