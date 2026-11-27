@@ -3,7 +3,9 @@
 
 import type { AdminChatLine } from "../shared/admin.ts";
 import { TICK_RATE } from "../shared/coords.ts";
+import { NULL_HANDLE } from "../shared/ids.ts";
 import type { TextRun } from "../shared/net/chat.ts";
+import { F_ALIVE } from "../shared/sim/entities.ts";
 import { MAX_CHAT_CHARS, RESULT_BUSY, RESULT_DENIED, RESULT_INVALID, RESULT_OK, SESSION_SPECTATING, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../shared/net/protocol.ts";
 import { event, type Bus } from "./events/bus.ts";
 import type { Client, GameServer } from "./game.ts";
@@ -140,6 +142,7 @@ export class Chat {
     const heard = this.delivered;
 
     const out = this.format(c, channel, line);
+    const speaker = channel === TEXT_LOCAL && c.ent >= 0 ? game.world.ents.handleOf(c.ent) : NULL_HANDLE;
     const x = c.body.x;
     const y = c.body.y;
     const z = c.body.z;
@@ -154,7 +157,7 @@ export class Chat {
           if (dx * dx + dy * dy + dz * dz > LOCAL_RANGE * LOCAL_RANGE) continue;
         } else if (channel === TEXT_TRIBE && records.byPid.get(to.pid)?.team !== tribe!.id) continue;
       }
-      game.sendChat(to, channel, out);
+      game.sendChat(to, channel, out, speaker);
       this.delivered++;
     }
     if (this.recent.length === RECENT_LINES) this.recent.shift();
@@ -185,21 +188,42 @@ export class Chat {
 
   /**
    * A line said aloud by one of the world's people (Cast's), heard in local chat by survivors within `range` of where it
-   * stands, as a survivor's would be; a survivor who muted the name hears nothing. Returns how many heard it.
+   * stands, as a survivor's would be; a survivor who muted the name hears nothing. `ent` is the body that says it, for its
+   * bubble; by default the body of that name standing there. Returns how many heard it.
    */
-  npcSay(name: string, x: number, y: number, z: number, text: string, range = LOCAL_RANGE): number {
+  npcSay(name: string, x: number, y: number, z: number, text: string, range = LOCAL_RANGE, ent = this.bodyAt(name, x, y, z)): number {
     const line = cleanChat(text);
     if (line === "") return 0;
     const out = this.format(name, TEXT_LOCAL, line);
+    const speaker = ent >= 0 ? this.ctx.game.world.ents.handleOf(ent) : NULL_HANDLE;
     let n = 0;
     for (const to of this.ctx.game.clients) {
       if (!to?.active || to.closed || this.muted(to.name, name)) continue;
       const dx = to.body.x - x, dy = to.body.y - y, dz = to.body.z - z;
       if (dx * dx + dy * dy + dz * dz > range * range) continue;
-      this.ctx.game.sendChat(to, TEXT_LOCAL, out);
+      this.ctx.game.sendChat(to, TEXT_LOCAL, out, speaker);
       this.delivered++;
       n++;
     }
     return n;
+  }
+
+  /** The living body named `name` nearest (x, y, z) and within a metre of it, or -1. */
+  private bodyAt(name: string, x: number, y: number, z: number): number {
+    const ents = this.ctx.game.world.ents;
+    // A body keeps 24 characters of its name (EntityStore.setLook).
+    const kept = name.slice(0, 24);
+    let best = -1;
+    let bestD = 1;
+    for (const [e, named] of ents.names) {
+      if (named !== kept || (ents.flags[e]! & F_ALIVE) === 0) continue;
+      const dx = ents.x[e]! - x, dy = ents.y[e]! - y, dz = ents.z[e]! - z;
+      const d = dx * dx + dy * dy + dz * dz;
+      if (d <= bestD) {
+        best = e;
+        bestD = d;
+      }
+    }
+    return best;
   }
 }
