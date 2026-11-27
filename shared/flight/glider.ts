@@ -409,9 +409,11 @@ function turnRef(ref: Ref, a: number): void {
 /** Radians off the heading past which a way wished counts as behind. */
 const BEHIND = 2.5;
 /**
- * Lab knobs (GLIDER_KNOBS in tools/flight/glider-lab.ts): how far ahead of the heading the view looks, in ticks of the
- * step's turn, and how fast it turns, in turns of the step's own; and the seconds a look prices each metre a second
- * squared of change in the level speed's rate, and each radian a second of change in the view's turn.
+ * Knobs the lab turns (GLIDER_KNOBS in tools/flight/glider-lab.ts): how far ahead of the heading the view looks, in
+ * ticks of the step's turn (lead), and how fast it turns under way and otherwise, in turns of the step's own (under,
+ * slow), on 0 for the view snapped to the way wished; the seconds a look prices each metre a second squared of change in
+ * the level speed's rate (pace) and each radian a second of change in the view's turn (view); drops with the stick let
+ * go (dropLet 2, 1 open only); and the dive in late (late), down to the gate's top lateLead dive-ins before it.
  */
 export const GLIDER_KNOBS = { lead: 1.15, under: 1.5, slow: 1.5, on: 1, fast: 0, pace: 0.05, view: 0.15, dropLet: 2, late: 1, lateLead: 0.6, lateTop: 0.15 };
 
