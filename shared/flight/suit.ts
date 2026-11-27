@@ -68,6 +68,8 @@ const wrap = (u: number): number => ((u + 32768) & 0xffff) - 32768;
 
 export class SuitCraft implements BodyCraft {
   readonly name = "suit";
+  /** A look due by the clock ends at the one in hand while it goes as the last full look foresaw. */
+  readonly looks = { probe: 3, probeSlack: 0.4 };
   readonly manoeuvres = SUIT_MANOEUVRES;
   readonly cruise: number;
   readonly accel: number;

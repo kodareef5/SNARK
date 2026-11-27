@@ -5,7 +5,7 @@
 
 import { dress } from "../../server/commands/combat.ts";
 import type { Flown } from "../../server/flight.ts";
-import type { PilotCounts } from "../../shared/flight/pilot.ts";
+import type { PilotCounts, Prices } from "../../shared/flight/pilot.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { GATE_FLEE, GATE_LAND, GATE_STOP } from "../../shared/flight/course.ts";
 import { suitEnvelope } from "../../shared/flight/suit-envelope.ts";
@@ -27,6 +27,8 @@ import { PACE, type Scene } from "./scenes.ts";
 export const SPECIES = "core:civilian";
 /** Settings each lab world is given, by name, as an admin would set them; the audit's `--steps` sets the cap. */
 export const LAB_RULES: Record<string, string> = {};
+/** Prices the command line sets, laid over each flyer's own after its craft's (the audit's `--probe 0`, ...). */
+export const LAB_PRICES: Partial<Prices> = {};
 /** Move parameters of the flyer's kind changed, as content tuning changes them (the audit's `--tune gravity=14,...`). */
 export const LAB_TUNE: Record<string, number> = {};
 /** The flyer's character in the lab: even (no character), bold, timid, or drawn from each scene's seed. */
@@ -169,6 +171,8 @@ export function build(s0: Scene, mode: Mode): BuiltScene {
     }
   }
   const flyer = flight.fly(e)!;
+  flyer.pilot.prices = { ...flyer.pilot.prices, ...LAB_PRICES };
+  if (other) other.pilot.prices = { ...other.pilot.prices, ...LAB_PRICES };
   flyer.pilot.traits = traitsFor(s.seed);
   if (other) other.pilot.traits = EVEN;
   if (mode === "base") flyer.pilot.only = CENTRE;

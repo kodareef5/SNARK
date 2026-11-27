@@ -10,7 +10,7 @@
 import { TICK_DT } from "../coords.ts";
 import { capsuleFree, groundUnder, type CollisionWorld } from "../world/collide.ts";
 import { castWorld, HIT_TERRAIN, rayHit } from "../world/ray.ts";
-import { Aim, Course, GATE_LAND, GATE_NEAR, GATE_PASS, GATE_STOP } from "./course.ts";
+import { Aim, Course, GATE_CATCH, GATE_FLEE, GATE_LAND, GATE_NEAR, GATE_PASS, GATE_STOP } from "./course.ts";
 import { Ref, type Craft, type CraftState, type Fair, type Manoeuvre, type Moving } from "./craft.ts";
 import { EVEN, scaled, type Traits } from "./traits.ts";
 
@@ -61,6 +61,8 @@ const STALL = 45;
 /** Metres to the side a detour may go at most, and up. */
 const DETOUR_SIDE = 24;
 const DETOUR_TOP = 80;
+/** Metres before a pass gate's face a stall goes back to. */
+const FRONT = 4;
 
 /** Whether a body's width of ray from (x0, y0, z0) to (x1, y1, z1) meets nothing built. */
 function clearLine(w: CollisionWorld, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
@@ -396,7 +398,9 @@ export class Pilot<S extends CraftState, K> {
       this.lastScores.set(this.scores);
       this.scores.fill(NaN);
       this.urgent = false;
-      this.probing = routine && hand >= 0 && prices.probe > 0 && this.probesLeft > 0 && this.refTick >= 0 && this.refCourse === course;
+      // A gate that moves (a body chased or fled) is looked at in full each time.
+      const still = gate >= course.n || (course.vx[gate] === 0 && course.vy[gate] === 0 && course.vz[gate] === 0 && course.kind[gate] !== GATE_CATCH && course.kind[gate] !== GATE_FLEE);
+      this.probing = routine && still && hand >= 0 && prices.probe > 0 && this.probesLeft > 0 && this.refTick >= 0 && this.refCourse === course;
       this.verdict = 0;
       this.shadowCut = 0;
       this.flown = 0;
@@ -683,9 +687,19 @@ export class Pilot<S extends CraftState, K> {
    */
   private over(w: CollisionWorld, b: Moving): boolean {
     const c = this.course, i = this.gate, kind = c.kind[i]!;
-    if (kind !== GATE_STOP && kind !== GATE_LAND) return false;
+    if (kind !== GATE_STOP && kind !== GATE_LAND && kind !== GATE_PASS) return false;
     const mid = b.y + this.h * 0.5, gx = c.gx[i]!, gz = c.gz[i]!, gy = kind === GATE_LAND ? c.gy[i]! + this.h * 0.5 : c.gy[i]!;
-    if (this.bodyLine(w, b.x, mid, b.z, gx, gy, gz)) return false;
+    if (this.bodyLine(w, b.x, mid, b.z, gx, gy, gz)) {
+      // Held still with a pass gate in sight: back to before its face at its height, to come at it square.
+      if (kind !== GATE_PASS) return false;
+      const fx = gx - c.nx[i]! * FRONT, fz = gz - c.nz[i]! * FRONT;
+      if ((fx - b.x) * (fx - b.x) + (fz - b.z) * (fz - b.z) + (gy - mid) * (gy - mid) < 4 || !this.bodyLine(w, b.x, mid, b.z, fx, gy, fz)) return false;
+      const d = this.down;
+      d.clear();
+      d.add(GATE_NEAR, fx, gy, fz, 0, 1, 2, 2, 1.5);
+      this.downGate = 0;
+      return true;
+    }
     // Round the side first, at a point off the straight line from which the place is in sight; the shorter way wins.
     const dx = gx - b.x, dz = gz - b.z, l = Math.sqrt(dx * dx + dz * dz) || 1, ux = -dz / l, uz = dx / l;
     let best = Infinity, px = 0, py = 0, pz = 0;
