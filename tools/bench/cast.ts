@@ -1,11 +1,21 @@
-// Cast where it is busiest: a beach of 200 of its people about four survivors, against the same world with Cast off. Rows:
-// the server's tick (median and 99th) and the bytes a second each survivor is sent, with and without, and how many of
-// Cast's bodies were in the world. Run alone: bun tools/bench/cast.ts (a few minutes: the crowd walks in from out of
-// sight first). Record results with the machine in planning/quality/performance.md.
+// Cast where it is busiest, in two parts; `bun tools/bench/cast.ts beach` or `crowd` runs one alone.
+//
+// beach: 200 of its people about four survivors, against the same world with Cast off: the server's tick (median and
+// 99th), the bytes a second each survivor is sent, and how many of Cast's bodies were in the world (a few minutes: the
+// crowd walks in from out of sight first).
+//
+// crowd: what a crowd costs as it grows. Walkers on loops (50 to 400), standing crowds (200 to 800), a survivor carried
+// into 200 people at 30 m/s, and 20 of Cast's cars. Each row gives the tick and its creatures, cast and snapshot parts
+// (median and 99th), the share of due updates left out for want of bytes, and the mean ticks between two updates of one
+// moving body as survivor a is sent them. Record results with the machine and its load in planning/quality/performance.md.
 
-import { cpus } from "node:os";
+import { cpus, loadavg } from "node:os";
 import type { LoopbackEnd } from "../../shared/net/loopback.ts";
+import type { Step } from "../../shared/cast/catalogue.ts";
 import type { Story } from "../../shared/cast/state.ts";
+import { PART } from "../../server/admin/parts.ts";
+import { deferred, quantX, type SentView } from "../../shared/net/view.ts";
+import { F_ALIVE } from "../../shared/sim/entities.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../../tests/fixtures/map.ts";
@@ -75,19 +85,216 @@ function run(withCast: boolean): { median: number; p99: number; down: number; bo
   return out;
 }
 
-console.log(`Cast bench on ${cpus()[0]?.model ?? "?"} x${cpus().length}, ${TICK_RATE} Hz, ${MEASURE_S} s measured after ${WARM_S} s`);
-const off = run(false), on = run(true);
-const row = (name: string, a: number, b: number, unit: string) => console.log(`${name.padEnd(36)} ${a.toFixed(2).padStart(9)} ${b.toFixed(2).padStart(9)} ${unit}`);
-console.log(`${"".padEnd(36)} ${"Cast off".padStart(9)} ${"Cast on".padStart(9)}`);
-row("Tick, median", off.median, on.median, "ms");
-row("Tick, 99th", off.p99, on.p99, "ms");
-row("Sent to each survivor", off.down / 1024, on.down / 1024, "KB/s");
-row("Cast's bodies in the world, most", off.bodies, on.bodies, "");
-row("Cast's bodies brought in", off.entered, on.entered, "");
-row("Of them emoting, on average", off.emoting, on.emoting, "");
-row("Of them moving, on average", off.moving, on.moving, "");
-if (on.stampede) {
-  row("Stampede after a shot: tick, median", 0, on.stampede.median, "ms");
-  row("Stampede after a shot: tick, 99th", 0, on.stampede.p99, "ms");
-  row("Stampede after a shot: sent to each", 0, on.stampede.down / 1024, "KB/s");
+function beach(): void {
+  console.log(`beach: ${MEASURE_S} s measured after ${WARM_S} s`);
+  const off = run(false), on = run(true);
+  const row = (name: string, a: number, b: number, unit: string) => console.log(`${name.padEnd(36)} ${a.toFixed(2).padStart(9)} ${b.toFixed(2).padStart(9)} ${unit}`);
+  console.log(`${"".padEnd(36)} ${"Cast off".padStart(9)} ${"Cast on".padStart(9)}`);
+  row("Tick, median", off.median, on.median, "ms");
+  row("Tick, 99th", off.p99, on.p99, "ms");
+  row("Sent to each survivor", off.down / 1024, on.down / 1024, "KB/s");
+  row("Cast's bodies in the world, most", off.bodies, on.bodies, "");
+  row("Cast's bodies brought in", off.entered, on.entered, "");
+  row("Of them emoting, on average", off.emoting, on.emoting, "");
+  row("Of them moving, on average", off.moving, on.moving, "");
+  if (on.stampede) {
+    row("Stampede after a shot: tick, median", 0, on.stampede.median, "ms");
+    row("Stampede after a shot: tick, 99th", 0, on.stampede.p99, "ms");
+    row("Stampede after a shot: sent to each", 0, on.stampede.down / 1024, "KB/s");
+  }
 }
+
+// --- crowd ---------------------------------------------------------------------------------------------------------
+
+const CROWD_WARM_S = 15, CROWD_MEASURE_S = 30, ENTRY_FROM_M = 420, ENTRY_MPS = 30, ENTRY_S = 25, CARS_WARM_S = 150;
+/** Metres about survivor a within which a row counts Cast's people, as the `cast` command does. */
+const NEAR_M = 150;
+
+interface CrowdRow { name: string; tick: number[]; creatures: number[]; cast: number[]; snapshot: number[]; late: number; gap: number; heads: number; movers: number; kbs: number; extra?: string }
+
+/** A scene of the bench's own, played only when asked: one role of up to 1,000 people with this script. */
+function benchScene(h: Harness, id: string, script: Step[], vehicles?: string[]): void {
+  const cast = h.host.cast.cast, base = cast.scenes.get("cast:beach_crowd")!, role = base.roles[0]!;
+  const needs = script.some((st) => st.do === "drive") ? [...base.needs, "drive" as const] : base.needs;
+  cast.scenes.set(id, { ...base, id, name: id, roles: [{ ...role, count: [1, 1000] }], script: { [role.role]: script }, choices: undefined, each: undefined, hours: undefined, weight: 0, cooldown: 0, most: 3600, needs, ...(vehicles ? { vehicles } : {}) });
+}
+
+/** Spots on a grid about (x, z), in its region, for the walkers' and drivers' loops. */
+function loopSpots(h: Harness, x: number, z: number, half: number, step: number): void {
+  const spots = h.host.cast.cast.spots, region = spots.regionAt(x, z);
+  for (let dx = -half; dx <= half; dx += step) {
+    for (let dz = -half; dz <= half; dz += step) if (spots.regionAt(x + dx, z + dz) === region) spots.add({ x: x + dx, z: z + dz, tags: [LOOP], cap: 50 });
+  }
+}
+const LOOP = "plaza" as const;
+
+function world(survivors: number): { h: Harness; at: { x: number; z: number } } {
+  const most = 1000;
+  const h = new Harness({}, 3, 30, { cast: { activity: 0, crowdMax: most, maxBodies: most, maxPerPlayer: most, hostility: 0, model: "" }, map: writeMap(flatMap(16)) });
+  for (const n of ["a", "b", "c", "d"].slice(0, survivors)) h.join(n);
+  h.run(2000);
+  const a = h.server.clients.find((k) => k?.name === "a")!;
+  return { h, at: { x: h.world.ents.x[a.ent]!, z: h.world.ents.z[a.ent]! } };
+}
+
+/** Times `seconds` of the world: the tick and its parts each tick, the late share over every snapshot, and for
+ * survivor a the ticks between two changes of a moving body of Cast's in what it is sent. */
+function measure(h: Harness, name: string, seconds: number, each?: () => void): CrowdRow {
+  const all = h.server.parts.all, at = [PART.creatures, PART.cast, PART.snapshot];
+  let prev = at.map((k) => all[k]!);
+  const row: CrowdRow = { name, tick: [], creatures: [], cast: [], snapshot: [], late: 0, gap: 0, heads: 0, movers: 0, kbs: 0 };
+  const tick = h.server.tick.bind(h.server);
+  h.server.tick = () => {
+    const t = performance.now();
+    tick();
+    row.tick.push(performance.now() - t);
+    const now = at.map((k) => all[k]!);
+    row.creatures.push(now[0]! - prev[0]!);
+    row.cast.push(now[1]! - prev[1]!);
+    row.snapshot.push(now[2]! - prev[2]!);
+    prev = now;
+  };
+  const rep = h.server.replication, told = rep.onSnapshot;
+  const a = h.server.clients.find((k) => k?.name === "a")!;
+  const ents = h.world.ents, moving = new Set<number>(), last = new Map<number, number>();
+  let due = 0, late = 0, gaps = 0, gapTicks = 0;
+  // A moving body is told of when what a is sent of it is where it is now; a deferred one is sent as it was.
+  rep.onSnapshot = (c, view: SentView) => {
+    told?.(c, view);
+    due += deferred.due;
+    late += deferred.late;
+    if (c !== a) return;
+    const T = h.world.tick;
+    for (let i = 0; i < view.count; i++) {
+      const e = view.id[i]!;
+      if (!moving.has(e)) {
+        last.delete(e);
+        continue;
+      }
+      if (view.qx[i] !== quantX(ents.x[e]!) || view.qz[i] !== quantX(ents.z[e]!)) continue;
+      const was = last.get(e);
+      if (was !== undefined) {
+        gaps++;
+        gapTicks += T - was;
+      }
+      last.set(e, T);
+    }
+  };
+  const sent = (a.conn as LoopbackEnd).bytesSent;
+  const stage = h.host.cast.stage;
+  const own = new Set(h.server.clients.map((k) => k?.ent ?? -1));
+  let samples = 0;
+  h.run(seconds * 1000, () => {
+    moving.clear();
+    for (let e = 0; e < ents.cap; e++) if ((ents.flags[e]! & F_ALIVE) !== 0 && !own.has(e) && Math.hypot(ents.vx[e]!, ents.vz[e]!) > 0.3) moving.add(e);
+    each?.();
+    if (h.world.tick % 30 !== 0) return;
+    const census = stage.census(ents.x[a.ent]!, ents.z[a.ent]!, NEAR_M);
+    row.heads += census.heads;
+    row.movers += census.movers;
+    samples++;
+  });
+  h.server.tick = tick;
+  rep.onSnapshot = told;
+  row.late = due > 0 ? late / due : 0;
+  row.gap = gaps > 0 ? gapTicks / gaps : NaN;
+  row.heads /= Math.max(1, samples);
+  row.movers /= Math.max(1, samples);
+  row.kbs = ((a.conn as LoopbackEnd).bytesSent - sent) / seconds / 1024;
+  return row;
+}
+
+const STANDING: Step[] = [{ do: "goto", to: "slot", pace: "walk" }, { do: "emote", emote: "groove", s: [900, 900] }, { do: "leave" }];
+
+function walkers(n: number): CrowdRow {
+  const { h, at } = world(4);
+  benchScene(h, "bench:walkers", [{ do: "goto", to: { spot: LOOP }, pace: "walk" }, { do: "again", from: 0, times: [999, 999] }, { do: "leave" }]);
+  const x = at.x + 10, z = at.z + 10;
+  loopSpots(h, x, z, 60, 12);
+  h.host.cast.cast.play("bench:walkers", { x, z }, { count: n, now: true });
+  h.run(CROWD_WARM_S * 1000);
+  const row = measure(h, `${n} walking loops`, CROWD_MEASURE_S);
+  h.host.shutdown();
+  return row;
+}
+
+function standing(n: number): CrowdRow {
+  const { h, at } = world(4);
+  benchScene(h, "bench:standing", STANDING);
+  h.host.cast.cast.play("bench:standing", { x: at.x + 10, z: at.z + 10 }, { count: n, now: true });
+  h.run(CROWD_WARM_S * 1000);
+  const row = measure(h, `${n} standing, emoting`, CROWD_MEASURE_S);
+  h.host.shutdown();
+  return row;
+}
+
+/** Survivor a starts ENTRY_FROM_M off a standing crowd of 200 and is carried into its middle at ENTRY_MPS. */
+function entry(): CrowdRow {
+  const { h, at } = world(1);
+  benchScene(h, "bench:standing", STANDING);
+  const a = h.server.clients.find((k) => k?.name === "a")!, ents = h.world.ents;
+  const story = h.host.cast.cast.play("bench:standing", { x: Math.min(h.world.hf.sizeX - 60, at.x + ENTRY_FROM_M), z: at.z }, { count: 200, now: true })!;
+  h.run(CROWD_WARM_S * 1000);
+  const crowd = new Set(h.host.cast.stage.list().map((b) => h.host.records.entOf.get(b.pid)!));
+  let first = -1, done = -1, firstM = 0;
+  const rep = h.server.replication, told = rep.onSnapshot;
+  rep.onSnapshot = (c, view) => {
+    told?.(c, view);
+    if (c !== a || done >= 0) return;
+    let n = 0;
+    for (let i = 0; i < view.count; i++) if (crowd.has(view.id[i]!)) n++;
+    if (n > 0 && first < 0) {
+      first = h.world.tick;
+      firstM = Math.hypot(ents.x[a.ent]! - story.x, ents.z[a.ent]! - story.z);
+    }
+    if (n >= crowd.size) done = h.world.tick;
+  };
+  // Carried as a car would carry it: so many metres a tick toward the crowd's middle.
+  const row = measure(h, "Into 200 at 30 m/s", ENTRY_S, () => {
+    const e = a.ent, x = ents.x[e]!, z = ents.z[e]!, d = Math.hypot(story.x - x, story.z - z);
+    if (d < 2) return;
+    const k = Math.min(1, ENTRY_MPS / TICK_RATE / d), nx = x + (story.x - x) * k, nz = z + (story.z - z) * k;
+    ents.setPosition(e, nx, h.world.hf.heightAt(nx, nz), nz);
+    h.world.history.discontinuity(e);
+  });
+  rep.onSnapshot = told;
+  row.extra = first < 0 ? "never drawn" : done < 0 ? `first drawn ${firstM.toFixed(0)} m off, not all of ${crowd.size} drawn` : `first drawn ${firstM.toFixed(0)} m off, all ${crowd.size} ${((done - first) / TICK_RATE).toFixed(1)} s later`;
+  h.host.shutdown();
+  return row;
+}
+
+function cars(): CrowdRow | null {
+  const { h, at } = world(1);
+  if (!h.host.cast.cast.can.has("drive")) {
+    h.host.shutdown();
+    return null;
+  }
+  benchScene(h, "bench:cars", [{ do: "drive", to: { spot: LOOP } }, { do: "again", from: 0, times: [999, 999] }, { do: "leave", pace: "drive" }], ["core:compact"]);
+  const x = at.x + 10, z = at.z + 10;
+  loopSpots(h, x, z, 90, 45);
+  h.host.cast.cast.play("bench:cars", { x, z }, { count: 20 });
+  h.run(CARS_WARM_S * 1000);
+  const row = measure(h, "20 cars driving", CROWD_MEASURE_S);
+  row.extra = `${h.host.cast.stage.counts.cars} cars brought in, ${h.host.cast.stage.count} people out`;
+  h.host.shutdown();
+  return row;
+}
+
+function crowds(): void {
+  console.log(`crowd: ${CROWD_MEASURE_S} s measured after ${CROWD_WARM_S} s. Parts median / 99th ms; late: due updates left out; gap: ticks between two fresh updates of a moving body sent to a; near and walk: Cast's people within ${NEAR_M} m of a`);
+  const ms = (v: number[]) => `${quantile(v, 0.5).toFixed(2)} / ${quantile(v, 0.99).toFixed(2)}`;
+  console.log(`${"Row".padEnd(24)} ${"tick".padStart(13)} ${"creatures".padStart(13)} ${"cast".padStart(13)} ${"snapshot".padStart(13)} ${"late".padStart(6)} ${"gap".padStart(5)} ${"near".padStart(5)} ${"walk".padStart(5)} ${"KB/s".padStart(6)}`);
+  const print = (r: CrowdRow) => console.log(`${r.name.padEnd(24)} ${ms(r.tick).padStart(13)} ${ms(r.creatures).padStart(13)} ${ms(r.cast).padStart(13)} ${ms(r.snapshot).padStart(13)} ${`${(r.late * 100).toFixed(1)}%`.padStart(6)} ${(Number.isNaN(r.gap) ? "-" : r.gap.toFixed(2)).padStart(5)} ${r.heads.toFixed(0).padStart(5)} ${r.movers.toFixed(0).padStart(5)} ${r.kbs.toFixed(1).padStart(6)}${r.extra ? `  ${r.extra}` : ""}`);
+  for (const n of [50, 100, 200, 400]) print(walkers(n));
+  for (const n of [200, 400, 800]) print(standing(n));
+  print(entry());
+  const c = cars();
+  if (c) print(c);
+  else console.log(`${"20 cars driving".padEnd(24)} skipped: Cast cannot drive in this world`);
+}
+
+const only = process.argv[2];
+console.log(`Cast bench on ${cpus()[0]?.model ?? "?"} x${cpus().length}, ${TICK_RATE} Hz; load ${loadavg().map((n) => n.toFixed(2)).join(" ")}`);
+if (only !== "crowd") beach();
+if (only !== "beach") crowds();
+console.log(`load after: ${loadavg().map((n) => n.toFixed(2)).join(" ")}`);

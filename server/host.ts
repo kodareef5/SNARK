@@ -2553,8 +2553,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     mark(PART.contacts),
     impale,
     ...(spawner ? [spawner] : []),
-    castHost,
     mark(PART.spawner),
+    // Cast's director and stage; its bodies' walking is in creatures.
+    castHost,
+    mark(PART.cast),
     build,
     plans,
     cityCollapse,

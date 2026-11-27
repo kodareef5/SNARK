@@ -196,6 +196,32 @@ export class CastStage implements Stage {
     return n;
   }
 
+  /** Bodies within r metres: all of them, those the creature systems step, and of those, with drivers at the wheel,
+   * the ones walking, driving, running or leaving. */
+  census(x: number, z: number, r: number): { heads: number; awake: number; movers: number } {
+    let heads = 0, awake = 0, movers = 0;
+    const r2 = r * r;
+    for (const b of this.byPid.values()) {
+      const at = this.bodies.at(b.pid);
+      if (!at || (at.x - x) ** 2 + (at.z - z) ** 2 >= r2) continue;
+      heads++;
+      const up = this.bodies.awake(b.pid);
+      if (up) awake++;
+      // One at the wheel is not stepped as a body, but its car moves.
+      if ((up || (b.car >= 0 && !b.passenger && this.bodies.seated(b.pid))) && this.moving(b)) movers++;
+    }
+    return { heads, awake, movers };
+  }
+
+  /** Whether its step now takes it somewhere: a walk, a drive, running from trouble, or leaving. */
+  private moving(b: Body): boolean {
+    if (b.fleeing) return true;
+    // A reaction holds its step: one that cowers stays put, one that goes to watch walks there.
+    if (b.aside > this.world.tick()) return !!b.watching && !this.there(b, 2);
+    const st = this.stepOf(b);
+    return !st || st.do === "goto" || st.do === "drive" || st.do === "leave";
+  }
+
   has(character: string): boolean {
     for (const b of this.byPid.values()) if (b.c.id === character) return true;
     return false;

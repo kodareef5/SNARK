@@ -226,6 +226,8 @@ export class Client {
   /** It holds the map's statics and takes a chunk's from them (HELLO_STATICS). */
   statics = false;
   rotate = 0;
+  /** Of the entity updates due to it, the share its snapshots left out for want of bytes, smoothed over about a second. */
+  deferredShare = 0;
   /** The most entities it is shown and its snapshot byte budget, where it has asked. 0 for the server's own. */
   viewCap = 0;
   snapshotBytes = 0;
@@ -284,7 +286,7 @@ export class Client {
     this.syncChunk = -1;
     this.chunkSent.fill(0);
     this.rowsWaiting = false;
-    this.rotate = 0;
+    this.rotate = this.deferredShare = 0;
     this.viewCap = this.snapshotBytes = this.wantView = this.wantBytes = this.viewReadyAt = 0;
     this.strikes = 0;
     this.cmdSeq = 0;

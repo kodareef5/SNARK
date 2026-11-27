@@ -1,7 +1,7 @@
 // The admin page's Cast panel (client/admin/cast.ts): what Cast is doing, as JSON, and what an admin may do to it.
 //
-//   GET  /admin/cast.json   its settings, counts, cost, regions, stories, featured people, who plays a named person, the
-//                           last decisions, the scenes
+//   GET  /admin/cast.json   its settings, counts, cost, each survivor's crowd, regions, stories, featured people, who
+//                           plays a named person, the last decisions, the scenes
 //   POST /admin/cast        {"op":"set","name":"CastActivity","value":"1.5"}   a Cast setting, live, until a restart
 //                           {"op":"spawn","scene":"cast:flash_mob"}           a scene now, near the first survivor online
 //                           {"op":"retire","story":"s12"}                     a story ends; its people walk off unseen
@@ -15,6 +15,7 @@ import type { Host } from "../host.ts";
 import { PAGE_ACTOR, type Actor } from "../acts.ts";
 import { rowOf } from "../settings/catalog.ts";
 import { CAST_CATALOGUE } from "../../content/cast/index.ts";
+import { NEAR_M } from "../commands/cast.ts";
 
 /** Stories and people the panel lists at most, the newest and the most recently met first. */
 const MOST_STORIES = 300, MOST_PEOPLE = 120;
@@ -46,8 +47,15 @@ export function castState(host: Host, now: number): string {
     outfits: latest(view.records.outfit).filter((o) => !view.retiredOf.outfit.has(o.id)).map((o) => ({ id: o.id, name: o.body.name })),
     people: latest(view.records.person).filter((p) => !view.retiredOf.person.has(p.id)).map((p) => ({ id: p.id, name: p.body.name })),
   };
+  // Each survivor's crowd: Cast's people within NEAR_M, those of them walking, and the share of its updates sent late.
+  const survivors = [];
+  for (const c of host.game.clients) {
+    if (!c?.active || c.closed || c.ent < 0) continue;
+    const seen = ch.stage.census(host.world.ents.x[c.ent]!, host.world.ents.z[c.ent]!, NEAR_M);
+    survivors.push({ name: c.name, near: seen.heads, walking: seen.movers, late: Math.round(c.deferredShare * 1000) / 1000 });
+  }
   return JSON.stringify({
-    enabled: cast.settings.enabled, settings: cast.settings, size: { x: w.sizeX, z: w.sizeZ },
+    enabled: cast.settings.enabled, settings: cast.settings, size: { x: w.sizeX, z: w.sizeZ }, ms: Math.round(ch.ms * 1000) / 1000, survivors,
     counts: { ...cast.counts, ...ch.stage.counts, bodies: ch.stage.count, people: cast.people.byId.size, stories: cast.stories.size },
     planner: { ...ch.planner.counts, ...ch.gate.counts, hour: ch.gate.thisHour(now), model: ch.gate.ask ? cast.settings.model : "" },
     players: w.players().map((p) => ({ name: p.name, x: Math.round(p.x), z: Math.round(p.z) })),
