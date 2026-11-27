@@ -331,6 +331,12 @@ export class Creatures {
   }
 
   /** `e` was set somewhere else. It wakes or sleeps as the chunk it is now in does. */
+  /** The moves `e` is stepped by when nobody rides it: a tame's own, a flyer's with its flight free, a young one's scaled. */
+  movesOf(e: number): MoveParams {
+    const world = this.world, ents = world.ents, kind = ents.kind[e]!;
+    return youngMove(world, e, (ents.team[e] !== 0 ? (this.tameFlight[kind] ?? world.reg.tamedMove[kind]) : (this.wildFlight[kind] ?? world.reg.move[kind]))!);
+  }
+
   relocated(e: number): void {
     const awake = this.chunkRefs[this.world.ents.chunk[e]!]! > 0;
     if (awake && this.awakeSlot[e]! < 0) this.wake(e);
@@ -368,7 +374,7 @@ export class Creatures {
       } else if (!flown) mind.steer(e, tick, ents.act[e]!);
       const flags = ents.flags[e]!;
       // A tame runs at its tamed speed. A flyer nobody rides spends no stamina in the air.
-      const p = youngMove(world, e, (ents.team[e] !== 0 ? (this.tameFlight[kind] ?? world.reg.tamedMove[kind]) : (this.wildFlight[kind] ?? world.reg.move[kind]))!);
+      const p = this.movesOf(e);
       const input = this.input;
       input.move = mind.move[e]!; input.buttons = mind.buttons[e]!; input.pressed = mind.pressed[e]!;
       input.yaw = this.still[kind] ? ents.yaw[e]! : mind.look[e]!; input.pitch = mind.pitch[e]!; input.side = -1;

@@ -1,5 +1,6 @@
 // The flight lab's crafts, by name: the families of scenes each has and how one is played. A new craft is a line here.
 
+import { CREATURE_LAB } from "./creature-lab.ts";
 import { playGlider } from "./glider-lab.ts";
 import { GLIDER_FAMILIES, gliderScene, type GliderFamily } from "./glider-scenes.ts";
 import { playHeli } from "./heli-lab.ts";
@@ -20,4 +21,5 @@ export const LABS: Readonly<Record<string, LabCraft>> = {
   glider: { families: GLIDER_FAMILIES, play: (f, seed, mode, trace) => playGlider(gliderScene(f as GliderFamily, seed), mode, trace) },
   skate: SKATE_LAB,
   heli: { families: HELI_FAMILIES, play: (f, seed, mode, trace) => playHeli(heliScene(f as HeliFamily, seed), mode, trace) },
+  creature: CREATURE_LAB,
 };

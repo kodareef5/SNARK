@@ -2031,6 +2031,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     return flightSettings;
   });
   creatures.flight = flight;
+  // A flying kind's own flight is flown by the moves its step takes, and tames on a course fly by it (server/courses.ts).
+  flight.moves = (e) => creatures.movesOf(e);
+  courses.flight = flight;
   flight.safeLanding = (kind) => survival.safeLanding(kind);
   const skating = new Skating(world, urban, lane, () => rules.num("FlightSkateStepsPerTick"));
   // The stuck ladder's points (server/decide/nav.ts): movers that are snagged or stuck get out.
