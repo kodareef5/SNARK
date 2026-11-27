@@ -314,11 +314,11 @@ export abstract class HeliCraftBase implements Craft<HeliState, HelicopterInput>
 
   ahead(w: CollisionWorld, s: HeliState): number {
     // Boldness: how much of its braking it counts on.
-    const b = s.body, e = this.env, speed = Math.hypot(b.vx, b.vy, b.vz), braking = e.braking * scaled(BRAKING_SHARE, s.traits.boldness, 0.8, 1.2);
+    const b = s.body, e = this.env, speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz), braking = e.braking * scaled(BRAKING_SHARE, s.traits.boldness, 0.8, 1.2);
     if (speed < 1) return -1;
     // Along the way it goes, climb or descent with it, from the rotor's height, the cabin's and the skids' (not while
     // landing, where the ground is what it means to meet): the rotor's tips a radius ahead of its middle.
-    const ux = b.vx / speed, uy = b.vy / speed, uz = b.vz / speed, margin = e.radius * Math.hypot(ux, uz) + 0.1;
+    const ux = b.vx / speed, uy = b.vy / speed, uz = b.vz / speed, margin = e.radius * Math.sqrt(ux * ux + uz * uz) + 0.1;
     const reach = (speed * speed) / (2 * braking) + margin + 0.3;
     let near = Math.min(cast(w, b.x, b.y + e.rotorY, b.z, ux, uy, uz, reach), cast(w, b.x, b.y + e.cabinY, b.z, ux, uy, uz, reach));
     if (!s.landing) near = Math.min(near, cast(w, b.x, b.y + e.skidY, b.z, ux, uy, uz, reach));
@@ -350,7 +350,7 @@ export class HeliCraft extends HeliCraftBase {
     const b = s.full, g0 = b.grounded, vx = b.vx, vy = b.vy, vz = b.vz;
     const r = stepHelicopter(b, keys, this.def, helicopterWorld(w));
     mirror(s.body, b);
-    return heliHit(this.env, r, s.landing, g0, b.grounded, r.blocked === null ? 0 : Math.hypot(b.vx - vx, b.vy - vy, b.vz - vz));
+    return heliHit(this.env, r, s.landing, g0, b.grounded, r.blocked === null ? 0 : Math.sqrt((b.vx - vx) ** 2 + (b.vy - vy) ** 2 + (b.vz - vz) ** 2));
   }
 
   load(s: HeliState, b: Body): void {
@@ -426,19 +426,19 @@ function seek(e: HeliEnvelope, tr: Traits, b: HeliBody, aim: Aim, cap: number, l
     ty = aim.ty;
     tz = aim.tz;
   }
-  const dx = tx - b.x, dz = tz - b.z, dist = Math.hypot(dx, dz);
+  const dx = tx - b.x, dz = tz - b.z, dist = Math.sqrt(dx * dx + dz * dz);
   const kind = aim.kind, stop = kind === GATE_STOP || kind === GATE_LAND;
   let pace = cap;
   if (stop) pace = Math.min(cap, Math.sqrt(2 * planBrake * Math.max(0, dist - 0.3)));
   else if (kind === GATE_PASS && !aim.last) {
     // Slow enough at the gate for the turn onto the next: as sharp as the angle between the two legs.
-    const ax = aim.ax - tx, az = aim.az - tz, al = Math.hypot(ax, az);
+    const ax = aim.ax - tx, az = aim.az - tz, al = Math.sqrt(ax * ax + az * az);
     const cos = dist > 1e-6 && al > 1e-6 ? (dx * ax + dz * az) / (dist * al) : 1;
     const turn = turnSlow + (e.topCruise - turnSlow) * clamp(cos, 0, 1) ** 2;
     pace = Math.min(cap, Math.sqrt(turn * turn + 2 * planBrake * dist));
   }
   // Slow enough to swing the velocity it has onto the way in the room left: the swing is 2v sin(a/2) at its acceleration.
-  const speed = Math.hypot(b.vx, b.vz);
+  const speed = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
   if (!stop && speed > 3 && dist > 1e-6) {
     const cosA = (b.vx * dx + b.vz * dz) / (speed * dist), swing = Math.sqrt(Math.max(0, 2 - 2 * cosA));
     if (swing > 0.05) pace = Math.min(pace, Math.max(turnSlow, Math.sqrt((e.accel * dist) / swing)));
@@ -452,7 +452,7 @@ function seek(e: HeliEnvelope, tr: Traits, b: HeliBody, aim: Aim, cap: number, l
   const ux = dist > 1e-6 ? dx / dist : 0, uz = dist > 1e-6 ? dz / dist : 0;
   ref.vx = ux * pace;
   ref.vz = uz * pace;
-  const level = Math.hypot(b.vx, b.vz);
+  const level = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
   if (kind === GATE_LAND) {
     // Over the spot at the approach height, then straight down, slowing to a touch in the last metres.
     const over = b.y - aim.gy;
@@ -471,14 +471,14 @@ function seek(e: HeliEnvelope, tr: Traits, b: HeliBody, aim: Aim, cap: number, l
 /** This tick's controls toward `ref`, through the carrier's autopilot parts. */
 export function heliReflex(def: RotorVehicleDefinition, e: HeliEnvelope, s: HeliState, ref: Ref, keys: HelicopterInput): void {
   const b = s.body, p = def.spec;
-  const want = Math.hypot(ref.vx, ref.vz);
+  const want = Math.sqrt(ref.vx * ref.vx + ref.vz * ref.vz);
   // Cruise for its steeper attitude: past the plain top speed, or braking harder than the plain attitude gives.
   const sn = Math.sin(b.yaw), cs = Math.cos(b.yaw);
   const along = ((ref.vx - b.vx) * sn + (ref.vz - b.vz) * cs) * GAIN;
   const fast = want > p.maxForward * 1.02 || Math.abs(along) > p.gravity * Math.tan(p.pitchAngle);
   rotorCyclic(b.vx, b.vz, b.yaw, p, ref.vx, ref.vz, GAIN, fast, keys);
   rotorClimb(ref.vy, p, keys);
-  const speed = Math.hypot(b.vx, b.vz);
+  const speed = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
   const nose = e.side * NOSE_SHARE;
   const heading = ref.face === ref.face ? ref.face : want > nose ? Math.atan2(ref.vx, ref.vz) : speed > nose ? Math.atan2(b.vx, b.vz) : b.yaw;
   rotorNose(b.yaw, b.yawRate, heading, keys);

@@ -160,7 +160,11 @@ export class HeliNear implements ModelGround {
     this.stamp = this.versions(w);
     this.gather(w.structs);
     if (w.nodes) this.gather(w.nodes);
+    HeliNear.builds++;
   }
+
+  /** Grids made by every helicopter's model: for counts beside the look's steps. */
+  static builds = 0;
 
   private gather(store: StructureStore): void {
     const n = store.query(this.x0, this.z0, this.x0 + 2 * HALF, this.z0 + 2 * HALF, found);
@@ -302,9 +306,22 @@ export class HeliNear implements ModelGround {
       hb[o + 4] = Math.abs(m10) * HX + Math.abs(m11) * HY + Math.abs(m12) * HZ;
       hb[o + 5] = Math.abs(m20) * HX + Math.abs(m21) * HY + Math.abs(m22) * HZ;
     }
+    // How low and how high any part reaches: a piece wholly under or over that is met by none.
+    let low = cy - R * slope, high = cy + R * slope;
+    for (let k = 0; k < hb.length; k += 6) {
+      if (hb[k + 1]! - hb[k + 4]! < low) low = hb[k + 1]! - hb[k + 4]!;
+      if (hb[k + 1]! + hb[k + 4]! > high) high = hb[k + 1]! + hb[k + 4]!;
+    }
+    for (let k = 0; k < sh.balls.length; k += 4) {
+      const r = sh.balls[k + 3]!, y = s.y + m10 * sh.balls[k]! + m11 * sh.balls[k + 1]! + m12 * sh.balls[k + 2]!;
+      if (y - r < low) low = y - r;
+      if (y + r > high) high = y + r;
+    }
     let hit = 0, rotor = false, why: string | null = null;
+    // Well over the ground under its middle, no part of it reaches the terrain.
+    const clear = low > hf.heightAt(s.x, s.z) + sh.reach;
     // The terrain under the disc's lowest edge and under the hull.
-    {
+    if (!clear) {
       const g = Math.sqrt(ux * ux + uz * uz) || 1, lx = cx + (ux / g) * R, lz = cz + (uz / g) * R;
       if (cy - R * slope < hf.heightAt(lx, lz)) {
         hit = Math.max(hit, -s.vy, Math.sqrt(s.vx * s.vx + s.vz * s.vz) * 0.5);
@@ -322,7 +339,7 @@ export class HeliNear implements ModelGround {
         const o = this.of[e]! * B, bx = b[o]!, by = b[o + 1]!, bz = b[o + 2]!, c = b[o + 3]!, bs = b[o + 4]!;
         const hx = b[o + 5]!, hy = b[o + 6]!, hz = b[o + 7]!, rb = b[o + 8]!;
         let dx = s.x - bx, dz = s.z - bz;
-        if (dx * dx + dz * dz > (rb + reach) * (rb + reach)) continue;
+        if (by - hy > high || by + hy < low || dx * dx + dz * dz > (rb + reach) * (rb + reach)) continue;
         // The disc: near enough level, then the plane's heights over the part of the box's floor within it. That part
         // lies from the nearest distance d out to R along the way to the nearest point, within the root of R² - d²
         // across, and on the box's floor.
@@ -393,7 +410,7 @@ export class HeliNear implements ModelGround {
       }
     }
     // The hull's boxes under the terrain, where it is not standing on it: its tail, pitched up, first of all.
-    if (!s.grounded) {
+    if (!s.grounded && !clear) {
       for (let k = 0; k < hb.length; k += 6) if (hb[k + 1]! - hb[k + 4]! < hf.heightAt(hb[k]!, hb[k + 2]!) - 0.05) hit = Math.max(hit, -s.vy, GRAZE_UP);
     }
     if (hit > 0 || rotor) {
