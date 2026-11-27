@@ -266,6 +266,14 @@ export abstract class HeliCraftBase implements Craft<HeliState, HelicopterInput>
     return true;
   }
 
+  /** Past its own part a manoeuvre flies as the plain seek does: its programs remember nothing and read only their tick. */
+  alike(m: Manoeuvre, t: number, _s: HeliState, _passing: boolean): number {
+    const id = m.id;
+    if (id === SEEK) return SEEK;
+    const part = id === WIDE_L || id === WIDE_R ? WIDE_TICKS : id === DROP ? DROP_TICKS : id === BRAKE ? BRAKE_TICKS : id === SLOW ? SLOW_TICKS : id === FLARE ? FLARE_TICKS : id === SWING_L || id === SWING_R ? SWING_TICKS : -1;
+    return part >= 0 && t >= part ? SEEK : -1;
+  }
+
   begin(_m: Manoeuvre, _s: HeliState): void {}
 
   program(m: Manoeuvre, t: number, s: HeliState, aim: Aim, ref: Ref): void {
