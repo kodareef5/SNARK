@@ -5,7 +5,7 @@
 // no player is near sleeps in the creature systems; the stage walks it itself then, in a straight line at its pace,
 // since nobody is there to see it. Rules only, a few bodies a tick: never a model call here.
 
-import type { Archetype, Catalogue, Response, Scene, Step, Stimulus, Target } from "../../shared/cast/catalogue.ts";
+import { traitsFit, type Archetype, type Catalogue, type Response, type Scene, type Step, type Stimulus, type Target } from "../../shared/cast/catalogue.ts";
 import { Queue } from "../../shared/cast/queue.ts";
 import type { Character, Part, Story } from "../../shared/cast/state.ts";
 import { Rng } from "../../shared/rng.ts";
@@ -20,6 +20,8 @@ const SPEED = [0, 1.3, 2.5, 5.5];
 const TURN = 3;
 /** Seconds a step may take at most before it is let go (a goal it cannot reach, a partner who never came). */
 const STEP_MOST = 120, SYNC_MOST = 45, QUEUE_MOST = 240;
+/** People of a role who come in together from one place; a bigger role comes in as several such groups. */
+const GROUP = 3;
 /** Metres a player is noticed within, and the closeness that is "near". */
 const NOTICE_M = 15, NEAR_M = 3;
 /** Seconds between a body's reactions, and between the same reaction to the same player. */
@@ -160,6 +162,8 @@ export class CastStage implements Stage {
   private readonly stories = new Set<Story>();
   private readonly queues = new Map<number, Queue>();
   private readonly synced = new Map<string, Set<string>>();
+  /** Where each group of a story's roles comes in, while it is coming in (`story:role/group`). */
+  private readonly entries = new Map<string, { x: number; z: number }>();
   private readonly heard: { speaker: string; x: number; z: number; text: string; t: number }[] = [];
   private readonly incidents: Incident[] = [];
   private nextIncident = 1;
@@ -206,6 +210,14 @@ export class CastStage implements Stage {
     return [...this.byPid.values()].map((b) => ({ pid: b.pid, character: b.c.id, story: b.story?.id ?? null, step: b.story && b.part ? (this.stepOf(b)?.do ?? "") : "leaving" }));
   }
 
+  /** A body's person and what it is doing now, for the console's `cast who`; null for a body that is none of Cast's. */
+  doing(pid: number): { c: Character; story: Story | null; role: string; choices: Record<string, string>; step: string } | null {
+    const b = this.byPid.get(pid);
+    if (!b) return null;
+    const step = b.watching ? "watching trouble" : b.fleeing || b.fleeAfter ? "running from trouble" : !b.story ? "leaving" : stepWords(this.stepOf(b));
+    return { c: b.c, story: b.story, role: b.part?.role ?? "", choices: { ...b.story?.choices, ...b.part?.choices }, step };
+  }
+
   enter(story: Story): void {
     this.stories.add(story);
   }
@@ -214,6 +226,7 @@ export class CastStage implements Stage {
     this.stories.delete(story);
     for (const b of this.byPid.values()) if (b.story === story) this.release(b);
     for (const k of [...this.synced.keys()]) if (k.startsWith(`${story.id}:`)) this.synced.delete(k);
+    for (const k of [...this.entries.keys()]) if (k.startsWith(`${story.id}:`)) this.entries.delete(k);
   }
 
   /** A survivor said a line: people near it, or named in it, hear it (a talk stimulus). */
@@ -252,25 +265,26 @@ export class CastStage implements Stage {
   private bringIn(s: Story, tick: number, players: readonly StagePlayer[]): void {
     let made = 0;
     const sc = this.cast.scenes.get(s.scene)!;
-    const entries = new Map<string, { x: number; z: number }>();
+    const now = !!s.asked?.now;
     for (const part of s.parts) {
-      if (part.pid !== undefined || part.gone || made >= 4) continue;
+      if (part.pid !== undefined || part.gone || made >= (now ? 12 : 4)) continue;
+      if (part.enterAt !== undefined && part.enterAt > tick) continue;
       const c = this.cast.people.byId.get(part.character);
       const a = c && this.cast.people.archetype(c.archetype);
       if (!c || !a) {
         part.gone = true;
         continue;
       }
-      // A role comes in together, from one place.
-      let at = entries.get(part.role);
-      if (!at) {
-        const drives = sc.script[part.role]![this.next(sc, s, part.role, -1)]!.do === "drive";
-        const found = this.hidden(s.x, s.z, players, drives ? 3 : 0.35);
-        if (!found) return;
-        entries.set(part.role, (at = found));
-      }
       const k = s.parts.indexOf(part);
-      const first = sc.script[part.role]![this.next(sc, s, part.role, -1)]!;
+      const first = sc.script[part.role]![this.next(sc, s, part, -1)]!;
+      // A few of a role come in together, from one place; a crowd's groups from about the compass.
+      const group = `${part.role}/${Math.floor(s.parts.filter((q) => q.role === part.role).indexOf(part) / GROUP)}`;
+      let at = this.entries.get(`${s.id}:${group}`);
+      if (!at) {
+        const found = (now && first.do !== "drive" ? this.about(s, k) : null) ?? this.hidden(s.x, s.z, players, first.do === "drive" ? 3 : 0.35, this.bearing(group));
+        if (!found) return;
+        this.entries.set(`${s.id}:${group}`, (at = found));
+      }
       // One that drives comes in its car: the car out of sight, the person at its door, getting in.
       let car = -1;
       if (first.do === "drive") {
@@ -295,12 +309,14 @@ export class CastStage implements Stage {
       }
       const door = car >= 0 ? this.bodies.door(car) : null;
       let x = door ? door.x : at.x + (k % 3) * 0.9, z = door ? door.z : at.z + (Math.floor(k / 3) % 3) * 0.9;
-      // Never where a player can see: that place, else a few metres about.
-      let pid = this.world.seen(x, z) ? -1 : this.bodies.spawn(c, a, x, z, Math.atan2(s.x - x, s.z - z));
+      // Never where a player can see (but for an admin's `now`): that place, else a few metres about.
+      const hide = !now || car >= 0;
+      if (now && car < 0) ({ x, z } = this.about(s, k) ?? { x, z });
+      let pid = hide && this.world.seen(x, z) ? -1 : this.bodies.spawn(c, a, x, z, Math.atan2(s.x - x, s.z - z));
       // No room just there (a bin, a parked car): a few metres about, still out of sight.
       for (let tries = 0; pid < 0 && car < 0 && tries < 4; tries++) {
         const jx = at.x + this.rng.range(-6, 6), jz = at.z + this.rng.range(-6, 6);
-        if (this.world.seen(jx, jz)) continue;
+        if (hide && this.world.seen(jx, jz)) continue;
         x = jx;
         z = jz;
         pid = this.bodies.spawn(c, a, x, z, Math.atan2(s.x - x, s.z - z));
@@ -313,7 +329,7 @@ export class CastStage implements Stage {
       made++;
       part.pid = pid;
       part.since = tick;
-      part.step = this.next(sc, s, part.role, -1);
+      part.step = this.next(sc, s, part, -1);
       if (car >= 0) this.bodies.board(pid, car);
       this.byPid.set(pid, { pid, c, story: s, storyId: s.id, part, begun: false, until: 0, tx: 0, tz: 0, outX: 0, outZ: 0, out: false, aside: 0, lastReact: -Infinity, reacted: new Map(), stareSince: new Map(), served: false, car, route: null, next: 0, boarding: car >= 0, lastX: x, lastZ: z, lastT: tick, backUntil: 0, passenger: false, noticed: new Set(), lastIncident: -Infinity, fleeing: false, screamed: false, fleeAfter: null, watching: null });
       this.counts.entered++;
@@ -322,19 +338,36 @@ export class CastStage implements Stage {
     if (s.phase === "entering" && s.parts.every((p) => p.pid !== undefined || p.gone)) {
       s.phase = "active";
       s.since = tick;
+      for (const key of [...this.entries.keys()]) if (key.startsWith(`${s.id}:`)) this.entries.delete(key);
     }
+  }
+
+  /** A bearing for a group of a role to come in from: the first from away from players, the rest about the compass. */
+  private bearing(group: string): number | undefined {
+    const n = Number(group.slice(group.lastIndexOf("/") + 1));
+    return n === 0 ? undefined : n * 2.39996;
+  }
+
+  /** A free place about a story's own for its k-th person, for one an admin asked to be there at once. */
+  private about(s: Story, k: number): { x: number; z: number } | null {
+    for (let tries = 0; tries < 6; tries++) {
+      const r = 2 + 1.6 * Math.sqrt(k + 1) + tries * 2, a = k * 2.39996 + tries;
+      const x = s.x + Math.sin(a) * r, z = s.z + Math.cos(a) * r;
+      if (this.world.ground(x, z) >= 0 && this.world.water(x, z) <= 0.2 && !this.world.blocked(x, z)) return { x, z };
+    }
+    return null;
   }
 
   /** The nearest dry, open place from (x, z) that no player can see, searched outward, the side away from players
    * first; null if there is none within a kilometre. */
-  hidden(x: number, z: number, players: readonly CastPlayer[], room = 0.35): { x: number; z: number } | null {
+  hidden(x: number, z: number, players: readonly CastPlayer[], room = 0.35, turn?: number): { x: number; z: number } | null {
     let ax = 0, az = 0;
     for (const p of players) {
       const d = Math.hypot(x - p.x, z - p.z) || 1;
       ax += (x - p.x) / d;
       az += (z - p.z) / d;
     }
-    const away = ax === 0 && az === 0 ? this.rng.float() * Math.PI * 2 : Math.atan2(ax, az);
+    const away = (ax === 0 && az === 0 ? this.rng.float() * Math.PI * 2 : Math.atan2(ax, az)) + (turn ?? 0);
     const w = this.world;
     for (let r = 40; r <= 1000; r += 24) {
       for (let k = 0; k < 12; k++) {
@@ -395,12 +428,12 @@ export class CastStage implements Stage {
 
   // --- Scripts ------------------------------------------------------------------------------------------------------
 
-  /** The index of the role's next step after `from` that its story's choices allow. */
-  private next(sc: Scene, s: Story, role: string, from: number): number {
-    const steps = sc.script[role]!;
+  /** The index of the part's next step after `from` that its own choices, then its story's, allow. */
+  private next(sc: Scene, s: Story, part: Part, from: number): number {
+    const steps = sc.script[part.role]!;
     for (let i = from + 1; i < steps.length; i++) {
       const w = steps[i]!.when;
-      if (!w || Object.entries(w).every(([k, v]) => s.choices[k] === v)) return i;
+      if (!w || Object.entries(w).every(([k, v]) => (part.choices?.[k] ?? s.choices[k]) === v)) return i;
     }
     return steps.length - 1;
   }
@@ -412,7 +445,7 @@ export class CastStage implements Stage {
 
   private advance(b: Body, tick: number): void {
     const s = b.story!, part = b.part!, sc = this.cast.scenes.get(s.scene)!;
-    part.step = this.next(sc, s, part.role, part.step);
+    part.step = this.next(sc, s, part, part.step);
     part.since = tick;
     b.begun = false;
     b.until = 0;
@@ -585,6 +618,18 @@ export class CastStage implements Stage {
         return;
       case "attack":
         return this.fight(b, tick, players, st.target);
+      case "again": {
+        const loops = (part.loops ??= {});
+        loops[part.step] ??= Math.round(this.rng.range(st.times[0], st.times[1]));
+        if (loops[part.step]! <= 0) return this.advance(b, tick);
+        loops[part.step]!--;
+        const sc = this.cast.scenes.get(s.scene)!;
+        part.step = this.next(sc, s, part, st.from - 1);
+        part.since = tick;
+        b.begun = false;
+        b.until = 0;
+        return;
+      }
       default:
         return this.advance(b, tick);
     }
@@ -969,7 +1014,7 @@ export class CastStage implements Stage {
     if (urgent) b.lastReact = -Infinity;
     const a = this.cast.people.archetype(b.c.archetype)!;
     const table = this.cat.reactions.find((t) => t.id === a.reactions);
-    const row = table?.rows.find((r) => r.on === on && traitsFit(b.c, r.if) && (r.chance === undefined || this.rng.float() < r.chance));
+    const row = table?.rows.find((r) => r.on === on && traitsFit(b.c.traits, r.if) && (r.chance === undefined || this.rng.float() < r.chance));
     if (!row) return;
     b.lastReact = tick;
     this.counts.reactions++;
@@ -1114,14 +1159,13 @@ export class CastStage implements Stage {
   }
 }
 
-/** Whether a person's traits meet a row's condition: at least the number, or below it if negative. */
-function traitsFit(c: Character, cond?: Partial<Record<string, number>>): boolean {
-  if (!cond) return true;
-  for (const [k, v] of Object.entries(cond)) {
-    const t = c.traits[k as keyof Character["traits"]];
-    if (v! >= 0 ? t < v! : t >= -v!) return false;
-  }
-  return true;
+
+function stepWords(st: Step | null): string {
+  if (!st) return "";
+  if (st.do === "emote") return `emote ${st.emote}`;
+  if (st.do === "say") return `saying a ${st.line} line`;
+  if (st.do === "goto" || st.do === "drive") return `${st.do} ${typeof st.to === "string" ? st.to : "role" in st.to ? st.to.role : st.to.spot}`;
+  return st.do;
 }
 
 function angle(a: number): number {

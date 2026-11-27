@@ -4,7 +4,7 @@
 // stories players can see. Everything here is rules and seeded chance; the planner (server/cast/planner.ts) may change a
 // story's choices and fill its slots before it begins, and nothing waits on it.
 
-import type { Capability, Catalogue, Scene, SceneTag, Step } from "../../shared/cast/catalogue.ts";
+import { traitsFit, type Capability, type Catalogue, type Scene, type SceneTag, type Step } from "../../shared/cast/catalogue.ts";
 import { DEFAULT_SETTINGS, type CastSettings, type Casting, type Character, type Pace, type Part, type Region, type Spot, type Story } from "../../shared/cast/state.ts";
 import { Rng } from "../../shared/rng.ts";
 import { People } from "./people.ts";
@@ -28,6 +28,8 @@ const ALARM_M = 120, ALARM_S = 90;
 export const POLICE = "cast:police_response";
 /** Seconds police take to come, least and most, and metres and seconds within which one response covers new trouble. */
 const POLICE_DELAY: [number, number] = [8, 15], POLICE_M = 300, POLICE_S = 180;
+/** Seconds over which a crowd's groups come in at most. */
+const ENTER_SPREAD_S = 40;
 /** Seconds a player is spared hostile scenes after rising. */
 export const RISE_GRACE_S = 600;
 
@@ -204,7 +206,7 @@ export class Cast {
     const hour = this.world.hour();
     const options: [Scene, number][] = [];
     for (const sc of this.scenes.values()) {
-      if (sc.weight <= 0 || !sc.needs.every((n) => this.can.has(n))) continue;
+      if (sc.weight <= 0 || sc.placeholder || !sc.needs.every((n) => this.can.has(n))) continue;
       if (sc.hours && !sc.hours.some(([a, b]) => hour >= a && hour < b)) continue;
       if ((r.cooldowns[sc.id] ?? 0) > tick) continue;
       if (sc.hostile && this.settings.hostility === 0) continue;
@@ -216,9 +218,8 @@ export class Cast {
       const fit = sc.tags.reduce((a, t) => a + (FIT[r.pace][t] ?? 1), 0) / sc.tags.length;
       options.push([sc, sc.weight * fit]);
     }
-    // The best few by weight, one of them by chance: never always the same thing (The Sims' rule).
-    options.sort((a, b) => b[1] - a[1]);
-    const top = options.slice(0, 5);
+    // Any that fits, by its weight: a rare one comes up now and then, and never always the same thing.
+    const top = options;
     while (top.length) {
       const k = weightedIndex(this.rng, top.map((o) => o[1]));
       const sc = top[k]![0];
@@ -365,11 +366,14 @@ export class Cast {
       for (const id of minted) this.people.byId.delete(id);
       return [];
     };
+    // An admin's head count goes to the scene's biggest role.
+    const counted = s.asked?.count === undefined ? null : sc.roles.reduce((a, r) => (r.count[1] > a.count[1] ? r : a));
     for (const role of sc.roles) {
       const named = this.casting.roles[`${sc.id}/${role.role}`] ?? role.person;
       const [lo, hi] = role.count;
       let n = lo + this.rng.int(hi - lo + 1);
       if (sc.tags.includes("crowd")) n = Math.round(lo + (hi - lo) * Math.min(1, (0.3 + heat * 0.25) * this.settings.activity * (0.6 + this.rng.float() * 0.4)));
+      if (role === counted) n = Math.max(lo, s.asked!.count!);
       n = Math.min(n, sc.tags.includes("crowd") ? this.settings.crowdMax : n, room - parts.length);
       if (n < lo) return undo();
       for (let k = 0; k < n; k++) {
@@ -395,7 +399,62 @@ export class Cast {
       }
     }
     for (const id of chosen) this.people.byId.get(id)!.story = s.id;
+    this.dress(sc, s, parts, tick);
     return parts;
+  }
+
+  /** Each part's own options of the scene's `each` choices (but for those an admin held), and when a crowd's groups of
+   * three come in: over half a minute or so, not all at once. */
+  private dress(sc: Scene, s: Story, parts: Part[], tick: number): void {
+    const fixed = new Set(s.asked?.fixed ?? []);
+    const seen = new Map<string, number>();
+    for (const part of parts) {
+      const c = this.people.byId.get(part.character)!;
+      for (const [name, opts] of Object.entries(sc.each ?? {})) {
+        if (fixed.has(name)) continue;
+        const fit = opts.filter((o) => traitsFit(c.traits, o.if));
+        if (!fit.length) continue;
+        (part.choices ??= {})[name] = fit[weightedIndex(this.rng, fit.map((o) => o.w ?? 1))]!.option;
+      }
+      const k = seen.get(part.role) ?? 0;
+      seen.set(part.role, k + 1);
+      const group = Math.floor(k / 3);
+      if (group > 0 && !s.asked?.now) part.enterAt = tick + Math.round(Math.min(ENTER_SPREAD_S, group * this.rng.range(1.5, 4)) * this.world.rate);
+    }
+  }
+
+  /**
+   * A scene played now where an admin asks (the console's `cast play`, the admin page): at a spot of its kind near the
+   * point or the point itself, with any choices held for everyone, a head count, and people there at once (`now`)
+   * rather than walking in from out of sight. Skips the weight, hours and cooldowns, but not the body caps. The story,
+   * planned still if there is no room yet; null for an unknown scene or one Cast cannot play.
+   */
+  play(scene: string, at: { x: number; z: number }, opts: { count?: number; choices?: Record<string, string>; now?: boolean; why?: string } = {}): Story | null {
+    const sc = this.scenes.get(scene);
+    if (!sc || !sc.needs.every((n) => this.can.has(n))) return null;
+    const tick = this.world.tick();
+    const region = this.spots.regionAt(at.x, at.z);
+    let spot = -1, best = Infinity;
+    for (const i of this.around(at.x, at.z).flatMap((r) => [...this.spots.tagged(r, sc.place.tags)])) {
+      const p = this.spots.all[i]!, d = Math.hypot(p.x - at.x, p.z - at.z);
+      if (d < 25 && d < best) (spot = i), (best = d);
+    }
+    if (spot < 0) spot = this.spots.add({ x: at.x, z: at.z, tags: sc.place.tags, cap: 60 });
+    const where = this.spots.all[spot]!;
+    const choices: Record<string, string> = {};
+    for (const [name, os] of Object.entries(sc.choices ?? {})) choices[name] = opts.choices?.[name] ?? os[this.rng.int(os.length)]!;
+    const asked: NonNullable<Story["asked"]> = {};
+    if (opts.choices && Object.keys(opts.choices).length) asked.fixed = Object.keys(opts.choices);
+    if (opts.count !== undefined) asked.count = opts.count;
+    if (opts.now) asked.now = true;
+    const story: Story = {
+      id: `s${this.nextStory++}`, scene: sc.id, spot, x: where.x, z: where.z, region, phase: "planned", parts: [], choices, slots: {},
+      for: [], engaged: [], importance: 0.5, made: tick, since: tick, planned: -Infinity, history: [opts.why ?? "asked for by an admin"], asked,
+    };
+    this.stories.set(story.id, story);
+    this.counts.planned++;
+    this.wake(story, tick, this.world.players());
+    return story;
   }
 
   /**
@@ -596,9 +655,10 @@ export function attacksPlayer(sc: Scene, choice: string, option: string): boolea
 export function timedLength(sc: Scene): number {
   let longest = 0;
   for (const steps of Object.values(sc.script)) {
-    let t = 60;
-    for (const st of steps as Step[]) if ("s" in st && st.s) t += (st.s[0] + st.s[1]) / 2;
-    longest = Math.max(longest, t);
+    // Each step's middle time, and a loop's steps again as many times as it means on the whole.
+    const own = (steps as Step[]).map((st) => ("s" in st && st.s ? (st.s[0] + st.s[1]) / 2 : 0));
+    for (const [i, st] of (steps as Step[]).entries()) if (st.do === "again") own[i] = own.slice(st.from, i).reduce((a, b) => a + b, 0) * ((st.times[0] + st.times[1]) / 2);
+    longest = Math.max(longest, 60 + own.reduce((a, b) => a + b, 0));
   }
   return Math.min(sc.most, longest);
 }

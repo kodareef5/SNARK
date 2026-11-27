@@ -9,6 +9,7 @@ import { lootCommands } from "./loot.ts";
 import { cityCommands } from "./city.ts";
 import { supplyCommands } from "./supply.ts";
 import { eventCommands } from "./event.ts";
+import { castCommands } from "./cast.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
 import { placeFree } from "../place.ts";
 import { named, type Console, type ConsoleCommand } from "../console.ts";
@@ -325,5 +326,5 @@ export function addAdminCommands(con: Console): void {
       },
     },
   ];
-  con.add(...commands, ...lootCommands(), ...supplyCommands(), ...eventCommands(), ...loadoutCommands(), ...dressCommands(), ...cityCommands());
+  con.add(...commands, ...lootCommands(), ...supplyCommands(), ...eventCommands(), ...loadoutCommands(), ...dressCommands(), ...cityCommands(), ...castCommands());
 }

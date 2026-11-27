@@ -12,7 +12,6 @@
 //                           {"op":"feature","character":"c12"}               a person is featured: it keeps the body it has
 
 import type { Host } from "../host.ts";
-import type { Story } from "../../shared/cast/state.ts";
 import { PAGE_ACTOR, type Actor } from "../acts.ts";
 import { rowOf } from "../settings/catalog.ts";
 import { CAST_CATALOGUE } from "../../content/cast/index.ts";
@@ -130,20 +129,14 @@ export function castAct(host: Host, body: unknown, by: Actor = PAGE_ACTOR): stri
     if (!sc.needs.every((n) => cast.can.has(n))) return `${sc.name} needs what Cast cannot do yet (${sc.needs.filter((n) => !cast.can.has(n)).join(", ")})`;
     const p = cast.world.players()[0];
     if (!p) return "nobody is online to play it for";
+    // Any spot of its kind in sight of the survivor, else a place a little way off it.
     const region = cast.spots.regionAt(p.x, p.z);
-    // Any spot of its kind in sight of the survivor, else its own place.
-    let spot = -1;
-    for (const i of [...cast.spots.tagged(region, sc.place.tags)]) {
+    let at = { x: p.x + 40, z: p.z + 40 };
+    for (const i of cast.spots.tagged(region, sc.place.tags)) {
       const s = cast.spots.all[i]!, d = Math.hypot(s.x - p.x, s.z - p.z);
-      if (d > 30 && d < 160) (spot = i);
+      if (d > 30 && d < 160) at = { x: s.x, z: s.z };
     }
-    if (spot < 0) spot = cast.spots.add({ x: p.x + 40, z: p.z + 40, tags: sc.place.tags, cap: 60 });
-    const at = cast.spots.all[spot]!;
-    const choices: Record<string, string> = {};
-    for (const [k, os] of Object.entries(sc.choices ?? {})) choices[k] = os[0]!;
-    const story: Story = { id: `a${host.world.tick}`, scene: sc.id, spot, x: at.x, z: at.z, region, phase: "planned", parts: [], choices, slots: {}, for: [], engaged: [], importance: 0.5, made: host.world.tick, since: host.world.tick, planned: -Infinity, history: ["asked for on the admin page"] };
-    cast.stories.set(story.id, story);
-    cast.wake(story, host.world.tick, cast.world.players());
+    const story = cast.play(sc.id, at, { why: "asked for on the admin page" })!;
     ch.saved.dirty = true;
     // A story with no room yet stays planned, and may start later.
     const waits = story.phase === "planned";
