@@ -302,13 +302,14 @@ export class HeliNear implements ModelGround {
       hb[o + 4] = Math.abs(m10) * HX + Math.abs(m11) * HY + Math.abs(m12) * HZ;
       hb[o + 5] = Math.abs(m20) * HX + Math.abs(m21) * HY + Math.abs(m22) * HZ;
     }
-    let hit = 0, rotor = false;
+    let hit = 0, rotor = false, why: string | null = null;
     // The terrain under the disc's lowest edge and under the hull.
     {
       const g = Math.sqrt(ux * ux + uz * uz) || 1, lx = cx + (ux / g) * R, lz = cz + (uz / g) * R;
       if (cy - R * slope < hf.heightAt(lx, lz)) {
         hit = Math.max(hit, -s.vy, Math.sqrt(s.vx * s.vx + s.vz * s.vz) * 0.5);
         rotor = true;
+        why = "rotor on terrain";
       }
     }
     const cell = this.cell(s.x, s.z);
@@ -322,19 +323,33 @@ export class HeliNear implements ModelGround {
         const hx = b[o + 5]!, hy = b[o + 6]!, hz = b[o + 7]!, rb = b[o + 8]!;
         let dx = s.x - bx, dz = s.z - bz;
         if (dx * dx + dz * dz > (rb + reach) * (rb + reach)) continue;
-        // The disc: near enough level, then the plane's heights over the box's floor, within the disc's own.
+        // The disc: near enough level, then the plane's heights over the part of the box's floor within it. That part
+        // lies from the nearest distance d out to R along the way to the nearest point, within the root of R² - d²
+        // across, and on the box's floor.
         dx = cx - bx;
         dz = cz - bz;
         let lx = c * dx - bs * dz, lz = bs * dx + c * dz;
         let qx = lx < -hx ? -hx : lx > hx ? hx : lx, qz = lz < -hz ? -hz : lz > hz ? hz : lz;
-        if ((lx - qx) * (lx - qx) + (lz - qz) * (lz - qz) < R * R) {
-          const y0 = cy - (ux * (bx - cx) + uz * (bz - cz)) / uy;
-          const gx = -(ux * c - uz * bs) / uy, gz = -(ux * bs + uz * c) / uy, spread = Math.abs(gx) * hx + Math.abs(gz) * hz;
-          const lo = Math.max(y0 - spread, cy - R * slope) - 0.05, hi = Math.min(y0 + spread, cy + R * slope) + 0.05;
-          if (lo < by + hy && hi > by - hy) {
-            const v = speed;
-            hit = Math.max(hit, v + angular, 1);
+        const near2 = (lx - qx) * (lx - qx) + (lz - qz) * (lz - qz);
+        if (near2 < R * R) {
+          let lo = cy - R * slope, hi = cy + R * slope;
+          const d = Math.sqrt(near2);
+          if (d > 1e-6) {
+            // The way out to the nearest point, in the world, and the plane's fall along it and across it.
+            const ex = lx - qx, ez = lz - qz, nx = -(c * ex + bs * ez) / d, nz = -(-bs * ex + c * ez) / d;
+            const gn = (ux * nx + uz * nz) / uy, gt = Math.abs(ux * -nz + uz * nx) / uy, across = gt * Math.sqrt(R * R - near2);
+            const a = gn * d, b = gn * R;
+            lo = Math.max(lo, cy - (a > b ? a : b) - across);
+            hi = Math.min(hi, cy - (a < b ? a : b) + across);
+          }
+          // And within the plane's heights over the whole floor of the box.
+          const y0 = cy - (ux * (bx - cx) + uz * (bz - cz)) / uy, spread = (Math.abs(ux * c - uz * bs) * hx + Math.abs(ux * bs + uz * c) * hz) / uy;
+          lo = Math.max(lo, y0 - spread);
+          hi = Math.min(hi, y0 + spread);
+          if (lo - 0.05 < by + hy && hi + 0.05 > by - hy) {
+            hit = Math.max(hit, speed + angular, 1);
             rotor = true;
+            why = "rotor";
           }
         }
         // Rotors on their side.
@@ -351,6 +366,7 @@ export class HeliNear implements ModelGround {
           if ((lx - qx) ** 2 + (ly - qy) ** 2 + (lz - qz) ** 2 < r * r) {
             hit = Math.max(hit, speed + angular, 1);
             rotor = true;
+            why = "side rotor";
           }
         }
         // The hull's boxes: their heights first, then the two level rectangles on each one's ways.
@@ -368,8 +384,11 @@ export class HeliNear implements ModelGround {
           if (Math.abs(lz) > hz + aS * Math.abs(az) + aF * Math.abs(fz)) continue;
           if (Math.abs(lx * ax + lz * az) > hx * Math.abs(ax) + hz * Math.abs(az) + aS) continue;
           if (Math.abs(lx * fx + lz * fz) > hx * Math.abs(fx) + hz * Math.abs(fz) + aF) continue;
+          // Through the grown boxes' tests: the box as it is turned, against the piece, on every way that may part them.
+          const k6 = k;
+          if (apart(bx, by, bz, c, bs, hx, hy, hz, hb[k6]!, hb[k6 + 1]!, hb[k6 + 2]!, r00, r10, r20, r01, r11, r21, r02, r12, r22, sh.boxes[k6 + 3]!, sh.boxes[k6 + 4]!, sh.boxes[k6 + 5]!)) continue;
           if (speed > hit) hit = speed;
-          if (!out.blocked) out.blocked = "model";
+          why ??= "hull";
         }
       }
     }
@@ -378,9 +397,48 @@ export class HeliNear implements ModelGround {
       for (let k = 0; k < hb.length; k += 6) if (hb[k + 1]! - hb[k + 4]! < hf.heightAt(hb[k]!, hb[k + 2]!) - 0.05) hit = Math.max(hit, -s.vy, GRAZE_UP);
     }
     if (hit > 0 || rotor) {
-      out.blocked = out.blocked ?? "model";
+      out.blocked = why ?? "hull on terrain";
       out.rotorHit = out.rotorHit || rotor;
       out.impactSpeed = Math.max(out.impactSpeed, hit);
     }
   }
+}
+
+const A = new Float64Array(9), Rm = new Float64Array(9), Ra = new Float64Array(9), T = new Float64Array(3), Ha = new Float64Array(3), Hb = new Float64Array(3);
+
+/**
+ * Whether a piece's box (middle, its x way (c, 0, -s), half sizes) and a hull box (middle, its three ways as the
+ * columns given, half sizes) stand apart on any of the fifteen ways that can part two boxes.
+ */
+function apart(ax: number, ay: number, az: number, c: number, s: number, hx: number, hy: number, hz: number, px: number, py: number, pz: number,
+  b00: number, b10: number, b20: number, b01: number, b11: number, b21: number, b02: number, b12: number, b22: number, HX: number, HY: number, HZ: number): boolean {
+  // The piece's ways as rows.
+  A[0] = c; A[1] = 0; A[2] = -s;
+  A[3] = 0; A[4] = 1; A[5] = 0;
+  A[6] = s; A[7] = 0; A[8] = c;
+  Ha[0] = hx; Ha[1] = hy; Ha[2] = hz;
+  Hb[0] = HX; Hb[1] = HY; Hb[2] = HZ;
+  const dx = px - ax, dy = py - ay, dz = pz - az;
+  for (let i = 0; i < 3; i++) {
+    const a0 = A[i * 3]!, a1 = A[i * 3 + 1]!, a2 = A[i * 3 + 2]!;
+    Rm[i * 3] = a0 * b00 + a1 * b10 + a2 * b20;
+    Rm[i * 3 + 1] = a0 * b01 + a1 * b11 + a2 * b21;
+    Rm[i * 3 + 2] = a0 * b02 + a1 * b12 + a2 * b22;
+    for (let j = 0; j < 3; j++) Ra[i * 3 + j] = Math.abs(Rm[i * 3 + j]!) + 1e-9;
+    T[i] = dx * a0 + dy * a1 + dz * a2;
+  }
+  for (let i = 0; i < 3; i++) if (Math.abs(T[i]!) > Ha[i]! + Hb[0]! * Ra[i * 3]! + Hb[1]! * Ra[i * 3 + 1]! + Hb[2]! * Ra[i * 3 + 2]!) return true;
+  for (let j = 0; j < 3; j++) {
+    const t = T[0]! * Rm[j]! + T[1]! * Rm[3 + j]! + T[2]! * Rm[6 + j]!;
+    if (Math.abs(t) > Ha[0]! * Ra[j]! + Ha[1]! * Ra[3 + j]! + Ha[2]! * Ra[6 + j]! + Hb[j]!) return true;
+  }
+  for (let i = 0; i < 3; i++) {
+    const i1 = (i + 1) % 3, i2 = (i + 2) % 3;
+    for (let j = 0; j < 3; j++) {
+      const j1 = (j + 1) % 3, j2 = (j + 2) % 3;
+      const t = Math.abs(T[i2]! * Rm[i1 * 3 + j]! - T[i1]! * Rm[i2 * 3 + j]!);
+      if (t > Ha[i1]! * Ra[i2 * 3 + j]! + Ha[i2]! * Ra[i1 * 3 + j]! + Hb[j1]! * Ra[i * 3 + j2]! + Hb[j2]! * Ra[i * 3 + j1]!) return true;
+    }
+  }
+  return false;
 }

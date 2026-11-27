@@ -18,7 +18,9 @@ import { Budget, Crowd, Pilot } from "../../shared/flight/pilot.ts";
 import { TICK_DT } from "../../shared/coords.ts";
 import type { HelicopterInput } from "../../shared/sim/helicopter.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
-import { loadModel } from "../../shared/flight/heli-model.ts";
+import { HeliBody, loadModel } from "../../shared/flight/heli-model.ts";
+import { HeliNear } from "../../shared/flight/heli-near.ts";
+import { helicopterWorld } from "../../shared/world/helicopter.ts";
 import { buildHeli, labHeli, playBuiltHeli } from "./heli-lab.ts";
 import { HELI_FAMILIES, heliScene, type HeliFamily } from "./heli-scenes.ts";
 
@@ -43,6 +45,12 @@ export interface Pair {
   modelHit: number;
   realSpeed: number;
   modelSpeed: number;
+  /** Over the poses the real flight passed through, ticks the real hull touched something there and the model's did, both, the real alone, the model alone. */
+  poseBoth: number;
+  poseReal: number;
+  poseModel: number;
+  /** Of the poses the model alone touched at, how many by each of its parts. */
+  poseWhy: Record<string, number>;
 }
 
 export interface Sample {
@@ -59,7 +67,7 @@ export interface Sample {
 const aim = new Aim(), ref = new Ref(), fair = { turn: 0 };
 
 /** Flies `m` ahead from `s` for HORIZON ticks, with the reflex or with `given` keys; records the keys pressed into `keys`. */
-function roll(w: CollisionWorld, craft: HeliCraftBase, s: HeliState, m: Manoeuvre, course: Course, gate0: number, keys: HelicopterInput[], given: boolean): { at: number; speed: number } {
+function roll(w: CollisionWorld, craft: HeliCraftBase, s: HeliState, m: Manoeuvre, course: Course, gate0: number, keys: HelicopterInput[], given: boolean, poses?: number[], why: Record<string, number> = {}): { at: number; speed: number } {
   let gate = gate0, at = -1, speed = 0;
   const b = s.body;
   for (let k = 0; k < HORIZON; k++) {
@@ -68,6 +76,12 @@ function roll(w: CollisionWorld, craft: HeliCraftBase, s: HeliState, m: Manoeuvr
     if (!given) craft.reflex(s, ref, fair, keys[k]!);
     const x0 = b.x, y0 = b.y, z0 = b.z;
     const hit = craft.step(w, s, keys[k]!);
+    if (poses && at < 0) {
+      const [a, b] = pose(w, s);
+      poses.push(a, b);
+      if (b && !a) why[lastWhy] = (why[lastWhy] ?? 0) + 1;
+      if (b && !a && process.env.POSE_DUMP && dumped++ < 6) console.error("DUMP", lastWhy, JSON.stringify(s.full));
+    }
     if (hit > 0 && at < 0) {
       at = k;
       speed = hit;
@@ -83,6 +97,23 @@ function fill(craft: HeliCraftBase, s: HeliState, from: HeliState): void {
   if (craft instanceof HeliModelCraft) loadModel(s.body, s.full);
   else REAL.copy(s, from);
   s.landing = from.landing;
+}
+
+const poseBody = new HeliBody(), poseNear = new HeliNear(MODEL.shapes), poseOut = { blocked: null as string | null, impactSpeed: 0, rotorHit: false, landSpeed: 0 };
+
+/** Whether the real hull at the real state of `s` touches anything where it stands, and whether the model's does. */
+let lastWhy = "", dumped = 0;
+
+function pose(w: CollisionWorld, s: HeliState): [number, number] {
+  const real = helicopterWorld(w).blocked(s.full, s.full, DEF) !== null ? 1 : 0;
+  loadModel(poseBody, s.full);
+  poseNear.ensure(w, poseBody.x, poseBody.z, 0, 0);
+  poseOut.blocked = null;
+  poseOut.impactSpeed = 0;
+  poseOut.rotorHit = false;
+  poseNear.strike(poseBody, poseOut);
+  lastWhy = poseOut.blocked ?? "";
+  return [real, poseOut.blocked !== null ? 1 : 0];
 }
 
 /** A fresh pilot of `craft` on `course` at gate `gate`, looking once from the solver's state `full`: its scores. */
@@ -111,7 +142,14 @@ function sample(w: CollisionWorld, pilot: Pilot<HeliState, HelicopterInput>, fam
     fill(REAL, real, from);
     fill(MODEL, model, from);
     fill(MODEL, open, from);
-    const r = roll(w, REAL, real, m, pilot.course, pilot.gate, keys, false);
+    const poses: number[] = [], poseWhy: Record<string, number> = {};
+    const r = roll(w, REAL, real, m, pilot.course, pilot.gate, keys, false, poses, poseWhy);
+    let poseBoth = 0, poseReal = 0, poseModel = 0;
+    for (let i = 0; i < poses.length; i += 2) {
+      if (poses[i] && poses[i + 1]) poseBoth++;
+      else if (poses[i]) poseReal++;
+      else if (poses[i + 1]) poseModel++;
+    }
     const mk = Array.from({ length: HORIZON }, heliKeys);
     const c = roll(w, MODEL, model, m, pilot.course, pilot.gate, mk, false);
     const o = roll(w, MODEL, open, m, pilot.course, pilot.gate, keys, true);
@@ -121,7 +159,7 @@ function sample(w: CollisionWorld, pilot: Pilot<HeliState, HelicopterInput>, fam
     pairs.push({
       place: struck ? NaN : d(model, real), speed: struck ? NaN : v(model, real),
       openPlace: r.at >= 0 || o.at >= 0 ? NaN : d(open, real), openSpeed: r.at >= 0 || o.at >= 0 ? NaN : v(open, real),
-      realHit: r.at, modelHit: c.at, realSpeed: r.speed, modelSpeed: c.speed,
+      realHit: r.at, modelHit: c.at, realSpeed: r.speed, modelSpeed: c.speed, poseBoth, poseReal, poseModel, poseWhy,
     });
   }
   const rs = scores(w, REAL, pilot.course, pilot.gate, from, pilot.traits, tick), ms = scores(w, MODEL, pilot.course, pilot.gate, from, pilot.traits, tick);
@@ -154,12 +192,19 @@ const q = (v: number[], f: number): number => {
 };
 const f2 = (v: number): string => (typeof v === "number" && v === v ? v.toFixed(2) : "-");
 
+function whys(pairs: Pair[]): string {
+  const all: Record<string, number> = {};
+  for (const p of pairs) for (const [k, v] of Object.entries(p.poseWhy ?? {})) all[k] = (all[k] ?? 0) + v;
+  return Object.entries(all).map(([k, v]) => `${k} ${v}`).join(", ");
+}
+
 /** A family's line: errors at the horizon, strikes agreed, picks agreed, regret. */
 export function summary(list: Sample[]): string {
   const pairs = list.flatMap((s) => s.pairs);
   const both = pairs.filter((p) => p.realHit >= 0 && p.modelHit >= 0).length, realOnly = pairs.filter((p) => p.realHit >= 0 && p.modelHit < 0).length, modelOnly = pairs.filter((p) => p.realHit < 0 && p.modelHit >= 0).length;
+  const pb = pairs.reduce((a, p) => a + p.poseBoth, 0), pr = pairs.reduce((a, p) => a + p.poseReal, 0), pm = pairs.reduce((a, p) => a + p.poseModel, 0);
   const same = list.filter((s) => s.regret <= 0).length, regret = list.map((s) => s.regret);
-  return `samples ${list.length}, closed place ${f2(q(pairs.map((p) => p.place), 0.5))} m (90th ${f2(q(pairs.map((p) => p.place), 0.9))}, worst ${f2(q(pairs.map((p) => p.place), 1))}), velocity ${f2(q(pairs.map((p) => p.speed), 0.5))} m/s (worst ${f2(q(pairs.map((p) => p.speed), 1))}); open place ${f2(q(pairs.map((p) => p.openPlace), 0.5))} m (worst ${f2(q(pairs.map((p) => p.openPlace), 1))}), velocity ${f2(q(pairs.map((p) => p.openSpeed), 0.5))} (worst ${f2(q(pairs.map((p) => p.openSpeed), 1))}); strikes both ${both}, real only ${realOnly}, model only ${modelOnly} of ${pairs.length}; same pick ${same}/${list.length}, regret median ${f2(q(regret, 0.5))} s, 90th ${f2(q(regret, 0.9))}, worst ${f2(q(regret, 1))}`;
+  return `samples ${list.length}, closed place ${f2(q(pairs.map((p) => p.place), 0.5))} m (90th ${f2(q(pairs.map((p) => p.place), 0.9))}, worst ${f2(q(pairs.map((p) => p.place), 1))}), velocity ${f2(q(pairs.map((p) => p.speed), 0.5))} m/s (worst ${f2(q(pairs.map((p) => p.speed), 1))}); open place ${f2(q(pairs.map((p) => p.openPlace), 0.5))} m (worst ${f2(q(pairs.map((p) => p.openPlace), 1))}), velocity ${f2(q(pairs.map((p) => p.openSpeed), 0.5))} (worst ${f2(q(pairs.map((p) => p.openSpeed), 1))}); strikes both ${both}, real only ${realOnly}, model only ${modelOnly} of ${pairs.length}; poses touching both ${pb}, real only ${pr}, model only ${pm} (${whys(pairs)}); same pick ${same}/${list.length}, regret median ${f2(q(regret, 0.5))} s, 90th ${f2(q(regret, 0.9))}, worst ${f2(q(regret, 1))}`;
 }
 
 async function main(): Promise<void> {

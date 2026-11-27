@@ -7,7 +7,7 @@ import { autopilot } from "../../server/air-carrier.ts";
 import { heliFlight } from "../../server/flight-heli.ts";
 import { GATE_LAND, GATE_PASS } from "../../shared/flight/course.ts";
 import { Ref } from "../../shared/flight/craft.ts";
-import { gatePace, HeliCraft, heliCourse, HeliState, heliKeys, heliLoad } from "../../shared/flight/heli.ts";
+import { gatePace, HeliCraft, heliCourse, HeliState, heliKeys } from "../../shared/flight/heli.ts";
 import { BOLD, TIMID } from "../../shared/flight/traits.ts";
 import { HURT_IMPACT, HURT_LANDING } from "../../server/urban.ts";
 import { Budget, Crowd, Pilot } from "../../shared/flight/pilot.ts";
@@ -28,12 +28,13 @@ const w = world.world;
 
 /** A helicopter state in the air over the lab's flat ground at `y`, rotor at speed, moving at (vx, vz). */
 function aloft(y: number, vx = 0, vz = 0): HeliState {
-  const s = craft.state(), b = s.body;
+  const s = craft.state(), b = s.full;
   b.x = 192; b.z = 60; b.y = w.hf.heightAt(192, 60) + y; b.vx = vx; b.vz = vz; b.vy = 0;
   b.qx = 0; b.qy = 0; b.qz = 0; b.qw = 1; b.yaw = 0; b.pitch = 0; b.roll = 0;
   b.yawRate = b.pitchRate = b.rollRate = 0;
   b.grounded = false; b.engineOn = true; b.rotorRpm = spec.rotorRpm; b.collective = spec.mass / spec.liftMass;
   b.rotorCondition = 1; b.engineCondition = 1; b.fuel = spec.fuelCapacity; b.payloadMass = 0;
+  craft.copy(s, s);
   return s;
 }
 
@@ -77,17 +78,17 @@ test("a copy allocates no new state and steps as the original does", () => {
   keys.forward = 0.4; keys.right = -0.2; keys.climb = 0.3;
   craft.step(w, a, keys);
   craft.step(w, b, keys);
-  expect(b.body).toEqual(a.body);
+  expect(b.full).toEqual(a.full);
 });
 
 test("a look-ahead step lands where the game's own rotor step puts the body", () => {
   const s = aloft(25, 6, 18), b = new Body();
-  storeState(b, s.body);
-  b.vehicleRotorRpm = s.body.rotorRpm; b.vehicleRotorPhase = s.body.rotorPhase; b.vehicleCollective = s.body.collective; b.vehicleRotorCondition = s.body.rotorCondition;
+  storeState(b, s.full);
+  b.vehicleRotorRpm = s.full.rotorRpm; b.vehicleRotorPhase = s.full.rotorPhase; b.vehicleCollective = s.full.collective; b.vehicleRotorCondition = s.full.rotorCondition;
   const mine = craft.state();
   const keys: HelicopterInput = { ...heliKeys(), forward: 0.7, right: 0.3, yaw: -0.4, climb: 0.5, cruise: true };
   for (let t = 0; t < 60; t++) {
-    heliLoad(mine, b);
+    craft.load(mine, b);
     craft.step(w, mine, keys);
     stepRotorBody(w, b, keys, def);
     expect([b.x, b.y, b.z, b.vx, b.vy, b.vz]).toEqual([Math.fround(mine.body.x), Math.fround(mine.body.y), Math.fround(mine.body.z), Math.fround(mine.body.vx), Math.fround(mine.body.vy), Math.fround(mine.body.vz)]);
