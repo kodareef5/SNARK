@@ -26,6 +26,8 @@ test("a suited civilian flown by the server passes its gates in order, unhurt", 
     const r = l.host.flight.report();
     expect(r.flyers).toBe(1);
     expect(r.decisions).toBeGreaterThan(3);
+    expect(r.crafts.suit).toEqual({ flyers: 1, steps: f.pilot.counts.steps, decisions: f.pilot.counts.decisions, probes: f.pilot.counts.probes });
+    expect(r.steps).toBeGreaterThanOrEqual(f.pilot.counts.steps);
   } finally {
     l.host.shutdown();
   }
