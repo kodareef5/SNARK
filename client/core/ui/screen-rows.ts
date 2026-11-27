@@ -12,6 +12,7 @@ import { MapScreen } from "./screens.ts";
 import { MenuScreen } from "./menu-screen.ts";
 import { NamePrompt } from "./tame.ts";
 import { StructMenu } from "./structure.ts";
+import { TalkPanel } from "./talk.ts";
 import { TravelScreen } from "./travel.ts";
 
 export function screenRows(character: ScreenRow, inventory: ScreenRow): readonly ScreenRow[] {
@@ -22,6 +23,7 @@ export function screenRows(character: ScreenRow, inventory: ScreenRow): readonly
     () => new ChoosingScreen(),
     character,
     () => new EmoteMenu(),
+    () => new TalkPanel(),
     () => new MapScreen(),
     () => new TravelScreen(),
     inventory,

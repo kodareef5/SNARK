@@ -44,6 +44,8 @@ export class Containers {
   riding: ((c: Client) => boolean) | null = null;
   offMount: ((c: Client) => void) | null = null;
   onRide: ((c: Client, e: number) => number) | null = null;
+  /** Talk with one of Cast's people (server/cast/host.ts use): the entity aimed at or -1; a result code, or -1 if it does not take the press. */
+  onTalk: ((c: Client, e: number) => number) | null = null;
   /** The use button aimed at nothing: a hook may take the press (a board nearby to step onto), returning a code, or -1. */
   onNearby: ((c: Client) => number) | null = null;
   /** A session shut `rec`, which it had open. */
@@ -205,6 +207,11 @@ export class Containers {
       return;
     }
     const hit = this.target(c, REACH);
+    if (this.onTalk) {
+      const code = this.onTalk(c, hit);
+      if (code > 0) this.ctx.game.notify(c, code);
+      if (code >= 0) return;
+    }
     if (hit >= 0 && (ents.flags[hit]! & F_PROP) === 0 && this.onRide) {
       const code = this.onRide(c, hit);
       if (code > 0) this.ctx.game.notify(c, code);

@@ -11,8 +11,10 @@ import { ModelGate, openRouter, type Ask } from "./model.ts";
 import { Planner } from "./planner.ts";
 import { castBody, type CastStore } from "./people.ts";
 import { CastStage, type CastBodies, type IncidentKind, type StagePlayer } from "./stage.ts";
+import { CastTalk } from "./talk.ts";
 import type { CastPlace, CastWorld } from "./world.ts";
 import type { Chat } from "../chat.ts";
+import type { Client } from "../game.ts";
 import type { Creatures } from "../creatures.ts";
 import type { Emotes } from "../emote.ts";
 import { EMOTE_PLAY, EMOTE_STOP } from "../emote.ts";
@@ -33,9 +35,11 @@ import type { CastSettings, Character } from "../../shared/cast/state.ts";
 import { DEFAULT_SETTINGS } from "../../shared/cast/state.ts";
 import { EMOTES, EMOTE_NUMBER } from "../../shared/anim/emotes.ts";
 import { CHUNK_SIZE, TICK_RATE } from "../../shared/coords.ts";
-import { RESULT_OK, TEXT_LOCAL } from "../../shared/net/protocol.ts";
+import { CMD_TALK, OWN_TALK, RESULT_INVALID, RESULT_OK, TALK_BYE, TALK_LABEL_BYTES, TALK_LINE_BYTES, TEXT_LOCAL, TEXT_NOTICE, MAX_NAME_BYTES } from "../../shared/net/protocol.ts";
+import { fitBytes, type BitWriter } from "../../shared/net/codec.ts";
+import { holdWord } from "../../shared/sim/loot.ts";
 import { BTN_JUMP } from "../../shared/sim/character.ts";
-import { F_ALIVE, F_AWAKE, GEAR_HELD } from "../../shared/sim/entities.ts";
+import { F_ALIVE, F_AWAKE, F_PROP, GEAR_HELD } from "../../shared/sim/entities.ts";
 import type { Bodies, Revision, RevisedKind } from "../../shared/people/doc.ts";
 import { W_GUN } from "../../shared/sim/weapon.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
@@ -93,6 +97,8 @@ export class CastHost {
   readonly store: CastStore | null;
   /** The survivors' memory of Cast, on their records, and the outcomes it gives them. */
   readonly survivors: RecordSurvivors;
+  /** Who is talking to whom of Cast's people. */
+  readonly talk: CastTalk;
   /** The situations library loaded now, and the folder it is read from. */
   situations: readonly Scene[] = [];
   situationsDir = SITUATIONS_DIR;
@@ -110,6 +116,23 @@ export class CastHost {
     this.cast = new Cast(this.worldView(), CAST_CATALOGUE, ctx.seed, CAST_CAN, this.settingsNow());
     this.stage = new CastStage(this.cast, this.bodyView(), ctx.seed ^ 0x2545f491);
     this.cast.stage = this.stage;
+    this.talk = new CastTalk(this.cast, this.stage, ctx.seed ^ 0x7a1c);
+    this.talk.itemName = (item) => {
+      const def = ctx.world.reg.defs[ctx.world.reg.index.get(item) ?? -1] as { label?: string } | undefined;
+      return def?.label ?? item.slice(item.indexOf(":") + 1).replace(/_/g, " ");
+    };
+    ctx.game.handle(CMD_TALK, (c, r) => {
+      const serial = r.varint(), index = r.u8();
+      if (r.overflow) return RESULT_INVALID;
+      if (index === TALK_BYE) {
+        this.talk.close(c.name);
+        return RESULT_OK;
+      }
+      const got = this.talk.pick(c.name, serial, index);
+      if (got.why) ctx.game.sendText(c, TEXT_NOTICE, got.why);
+      return got.code;
+    });
+    ctx.game.own.add({ kind: OWN_TALK, unsent: 0, version: (c) => this.talk.version(c.name), write: (w, c) => this.writeTalk(w, c) });
     this.survivors = new RecordSurvivors({ world: ctx.world, game: ctx.game, records: ctx.records, items: ctx.items });
     this.cast.survivors = this.survivors;
     const faults = this.reload();
@@ -204,6 +227,40 @@ export class CastHost {
     return [];
   }
 
+  /**
+   * The use key, aimed at entity `e` (or at nothing, -1): with a talk open it ends it, and on one of Cast's people it
+   * opens one. A result code, or -1 where it does not take the press.
+   */
+  use(c: Client, e: number): number {
+    const { world, records } = this.ctx;
+    const rec = e >= 0 && (world.ents.flags[e]! & F_PROP) === 0 ? records.byPid.get(world.ents.pid[e]!) : undefined;
+    const ours = !!rec?.extra.has(COMP_CAST) && this.cast.settings.enabled;
+    if (!ours) {
+      if (!this.talk.panel(c.name)) return -1;
+      this.talk.close(c.name);
+      return RESULT_OK;
+    }
+    const why = this.talk.use({ name: c.name, x: c.body.x, z: c.body.z }, rec!.pid);
+    if (why === null) return -1;
+    if (why) this.ctx.game.sendText(c, TEXT_NOTICE, why);
+    return RESULT_OK;
+  }
+
+  private writeTalk(w: BitWriter, c: Client): void {
+    const t = this.talk.panel(c.name);
+    const e = t ? this.ctx.records.entOf.get(t.pid) : undefined;
+    if (!t || e === undefined) return void w.varint(0);
+    w.varint(t.serial);
+    w.u32(this.ctx.world.ents.handleOf(e));
+    w.string(fitBytes(t.name, MAX_NAME_BYTES * 3));
+    w.string(fitBytes(t.line, TALK_LINE_BYTES));
+    w.u8(t.options.length);
+    for (const o of t.options) {
+      w.string(fitBytes(o.label, TALK_LABEL_BYTES));
+      w.bool(o.short);
+    }
+  }
+
   /** Something happened in a story from outside the stage (a player picked an answer: `picked:<option>`). */
   signal(storyId: string, signal: Signal, player: string | null = null): boolean {
     return this.stage.signal(storyId, signal, player);
@@ -247,7 +304,10 @@ export class CastHost {
     this.gate.budget = { callsPerHour: s.callsPerHour, tokensPerHour: s.callsPerHour * 6000 };
     this.modelFor(s);
     this.log.cap = (this.ctx.rules?.num("CastLogMegabytes") ?? 256) * 2 ** 20;
-    if (was && !s.enabled) for (const st of [...this.cast.stories.values()]) if (st.phase !== "planned") this.cast.finish(st, this.ctx.world.tick);
+    if (was && !s.enabled) {
+      this.talk.closeAll();
+      for (const st of [...this.cast.stories.values()]) if (st.phase !== "planned") this.cast.finish(st, this.ctx.world.tick);
+    }
   }
 
   /** Cast was on, or its people were still walking off, at the last look. */
@@ -281,6 +341,7 @@ export class CastHost {
     if (this.ctx.world.tick % (5 * TICK_RATE) === 0) this.homes();
     this.cast.step();
     this.stage.step(this.livePlayers());
+    this.talk.step(this.players);
     this.planner.step();
   }
 
@@ -381,7 +442,46 @@ export class CastHost {
         return false;
       },
       places: () => [...world.spawns.map((s) => ({ name: s.name, kind: "spawn", x: s.x, z: s.z })), ...this.ctx.places],
+      find: (what, x, z, r) => (what === "wild" ? this.wild(x, z, r) : this.loot(x, z, r)),
     };
+  }
+
+  /** The nearest creature nobody owns within r metres, past a few strides: not a person, a vehicle or a prop. */
+  private wild(x: number, z: number, r: number): CastPlace | null {
+    const { world } = this.ctx, ents = world.ents, reg = world.reg, dims = world.dims;
+    let best: CastPlace | null = null, bestD = r;
+    const span = Math.ceil(r / CHUNK_SIZE), ccx = Math.floor(x / CHUNK_SIZE), ccz = Math.floor(z / CHUNK_SIZE);
+    for (let cz = Math.max(0, ccz - span); cz <= Math.min(dims.chunksZ - 1, ccz + span); cz++) {
+      for (let cx = Math.max(0, ccx - span); cx <= Math.min(dims.chunksX - 1, ccx + span); cx++) {
+        for (let i = ents.chunkHead[cz * dims.chunksX + cx]!; i >= 0; i = ents.next[i]!) {
+          const kind = ents.kind[i]!, def = reg.defs[kind] as { type?: string; name?: string } | undefined;
+          if (def?.type !== "species" || kind === this.kind || reg.vehicle[kind] || ents.team[i] !== 0 || (ents.flags[i]! & (F_ALIVE | F_PROP)) !== F_ALIVE || this.ctx.records.byPid.get(ents.pid[i]!)?.keyHash != null) continue;
+          const d = Math.hypot(ents.x[i]! - x, ents.z[i]! - z);
+          if (d > 12 && d < bestD) (best = { name: def.name ?? "a creature", kind: "wild", x: ents.x[i]!, z: ents.z[i]! }), (bestD = d);
+        }
+      }
+    }
+    return best;
+  }
+
+  /** The nearest thing nobody built that holds loot within r metres, past a few strides. */
+  private loot(x: number, z: number, r: number): CastPlace | null {
+    const { world } = this.ctx, { dims, structs, reg } = world;
+    let best: CastPlace | null = null, bestD = r;
+    const span = Math.ceil(r / CHUNK_SIZE), ccx = Math.floor(x / CHUNK_SIZE), ccz = Math.floor(z / CHUNK_SIZE);
+    for (let cz = Math.max(0, ccz - span); cz <= Math.min(dims.chunksZ - 1, ccz + span); cz++) {
+      for (let cx = Math.max(0, ccx - span); cx <= Math.min(dims.chunksX - 1, ccx + span); cx++) {
+        const t = structs.chunks[cz * dims.chunksX + cx];
+        if (!t || t.live === 0) continue;
+        for (let k = 0; k < t.high; k++) {
+          const tag = t.kind[k] !== 0 && t.owner[k] === 0 ? reg.holds[t.kind[k]!] : null;
+          if (tag == null) continue;
+          const d = Math.hypot(t.x[k]! - x, t.z[k]! - z);
+          if (d > 12 && d < bestD) (best = { name: holdWord(tag), kind: "loot", x: t.x[k]!, z: t.z[k]! }), (bestD = d);
+        }
+      }
+    }
+    return best;
   }
 
   private bodyView(): CastBodies {

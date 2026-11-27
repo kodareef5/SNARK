@@ -1,7 +1,7 @@
 {
   "id": "parties:the_wrong_tin",
   "name": "The wrong tin",
-  "about": "A son reads a eulogy at the water's edge and shakes his mother's ashes over the waves, but the tin was dodo feed and his aunt has the urn in her handbag. Tell him and the aunt owns up; leave it, and he goes home mortified or with a pet.",
+  "about": "A son reads a eulogy at the water's edge and shakes his mother's ashes over the waves, but the tin was dodo feed and his aunt has the urn in her handbag. Tell him or the aunt and she owns up; say nothing, and he goes home mortified or with a pet.",
   "roles": [
     { "role": "son", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
     { "role": "aunt", "archetypes": ["cast:pedestrian"], "count": [1, 1] }
@@ -19,7 +19,35 @@
     "puzzled": ["Why are they so happy? Why do they want more of her?"],
     "truth": ["Gerald, that's the dodo feed. She's in my bag."],
     "fond": ["She always said she'd feed the whole beach one day."],
-    "pet": ["I'm calling this one Margaret. Margaret, stop eating Margaret."]
+    "pet": ["I'm calling this one Margaret. Margaret, stop eating Margaret."],
+    "grief": ["She loved this beach. I'm giving her back to it.", "Sorry. It's my mum. Well, it was."],
+    "hush": ["Shh. Not now, dear.", "Let him finish. Please."]
+  },
+  "exchanges": {
+    "son": {
+      "start": "grief",
+      "nodes": {
+        "grief": {
+          "line": "grief",
+          "options": [
+            { "label": "That tin is bird feed, not ashes.", "signal": "truth" },
+            { "label": "I'm sorry for your loss." }
+          ]
+        }
+      }
+    },
+    "aunt": {
+      "start": "hush",
+      "nodes": {
+        "hush": {
+          "line": "hush",
+          "options": [
+            { "label": "Is that the urn in your bag?", "signal": "truth" },
+            { "label": "Sorry. Carry on." }
+          ]
+        }
+      }
+    }
   },
   "start": "eulogy",
   "beats": {
@@ -37,7 +65,8 @@
           { "do": "wait", "s": [12, 18] }
         ]
       },
-      "on": { "talked": "truth", "done": "scatter" }
+      "talk": { "son": "son", "aunt": "aunt" },
+      "on": { "picked:truth": "truth", "done": "scatter" }
     },
     "scatter": {
       "script": {
@@ -51,8 +80,9 @@
           { "do": "wait", "s": [6, 10] }
         ]
       },
+      "talk": { "son": "son", "aunt": "aunt" },
       "on": {
-        "talked": "truth",
+        "picked:truth": "truth",
         "done": { "roll": { "pet": 1, "mortified": 2 }, "good": ["pet"], "bad": ["mortified"] }
       }
     },

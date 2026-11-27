@@ -5,7 +5,7 @@
 // no player is near sleeps in the creature systems; the stage walks it itself then, in a straight line at its pace,
 // since nobody is there to see it. Rules only, a few bodies a tick: never a model call here.
 
-import { beatOf, END, JOINED, PASSED, stepsOf, traitsFit, WATCHED, type Archetype, type Catalogue, type Next, type Outcome, type Response, type Roll, type Scene, type Signal, type Step, type Stimulus, type Target } from "../../shared/cast/catalogue.ts";
+import { beatOf, END, JOINED, type PinAt, PASSED, stepsOf, traitsFit, WATCHED, type Archetype, type Catalogue, type Next, type Outcome, type Response, type Roll, type Scene, type Signal, type Step, type Stimulus, type Target } from "../../shared/cast/catalogue.ts";
 import { Queue } from "../../shared/cast/queue.ts";
 import type { Character, Part, Story } from "../../shared/cast/state.ts";
 import { Rng } from "../../shared/rng.ts";
@@ -50,6 +50,8 @@ const CAME_M = 25, LEFT_M = 60;
 const MOVES_MOST = 8;
 /** How much luck leans a roll: a good branch's weight times this to the power of the player's luck, a bad one's divided. */
 const LEAN = 1.5;
+/** Metres about a person a pin's landmark, creature or loot is looked for within, and nearer than which it is no news. */
+const FIND_M = 200, FIND_NEAR_M = 12;
 
 /** What the stage keeps of a story's players while it runs: who came about it, their recent nears, whether `left` was raised. */
 interface Marks {
@@ -263,6 +265,86 @@ export class CastStage implements Stage {
     if (!b) return null;
     const step = b.watching ? "watching trouble" : b.fleeing || b.fleeAfter ? "running from trouble" : !b.story ? "leaving" : b.part?.out ? "leaving" : stepWords(this.stepOf(b)) || "waiting for what comes next";
     return { c: b.c, story: b.story, role: b.part?.role ?? "", choices: { ...b.story?.choices, ...b.part?.choices }, step };
+  }
+
+  // --- Talk (server/cast/talk.ts) ----------------------------------------------------------------------------------
+
+  /** A body a player may talk to: its person, story and role, and whether it is too taken up to (running, watching
+   * trouble, fighting, in a car). Null for a body that is none of Cast's. */
+  talkable(pid: number): { c: Character; story: Story | null; role: string; busy: boolean } | null {
+    const b = this.byPid.get(pid);
+    if (!b || !this.bodies.alive(pid)) return null;
+    const busy = b.fleeing || b.fleeAfter !== null || b.watching !== null || b.car >= 0 || this.bodies.fighting(pid);
+    return { c: b.c, story: b.story, role: b.part && !b.part.out ? b.part.role : "", busy };
+  }
+
+  /** A player spoke to it in the talk panel, as a word in local chat would: it is someone now and remembers the player,
+   * and its story hears `talked`. */
+  talkedTo(pid: number, player: string): void {
+    const b = this.byPid.get(pid);
+    if (!b) return;
+    const tick = this.world.tick();
+    this.cast.people.met(b.c, player, 0.05, `${player} spoke to me`, tick);
+    b.reacted.set(`${player}:talk`, tick);
+    const s = b.story;
+    if (!s) return;
+    if (!s.engaged.includes(player)) s.engaged.push(player);
+    s.importance = Math.min(1, s.importance + 0.1);
+    this.cast.engaged(s);
+    this.signal(s, "talked", player);
+  }
+
+  /** Holds it where it stands, facing (x, z), for `seconds`: its step waits, as for a reaction. */
+  holdFor(pid: number, x: number, z: number, seconds: number): void {
+    const b = this.byPid.get(pid);
+    if (!b) return;
+    const tick = this.world.tick();
+    if (b.aside <= tick) this.stand(b);
+    this.bodies.face(pid, x, z);
+    b.aside = tick + Math.round(seconds * this.world.rate);
+    b.lastReact = tick;
+  }
+
+  /** Lets it go on with its step a moment from now. */
+  letGo(pid: number): void {
+    const b = this.byPid.get(pid);
+    if (b && b.aside > 0) b.aside = Math.min(b.aside, this.world.tick() + this.world.rate);
+  }
+
+  bodyAt(pid: number): { x: number; z: number } | null {
+    return this.byPid.has(pid) ? this.bodies.at(pid) : null;
+  }
+
+  gesture(pid: number, emote: string): void {
+    if (this.byPid.has(pid)) this.bodies.emote(pid, emote);
+  }
+
+  /** Says words out loud, as its own. */
+  sayOut(pid: number, text: string): void {
+    const b = this.byPid.get(pid);
+    if (!b || !text) return;
+    this.bodies.say(pid, b.c.name, text);
+    this.counts.said++;
+  }
+
+  /** A line of a kind for it: the planner's own for its story, else one of its archetype's, its scene's or `more`. */
+  lineFor(pid: number, key: string, more: readonly string[] = []): string {
+    const b = this.byPid.get(pid);
+    if (!b) return "";
+    const a = this.cast.people.archetype(b.c.archetype);
+    const sc = b.story ? this.cast.scenes.get(b.story.scene) : undefined;
+    const own = b.story?.slots[`line.${key}`];
+    if (own) return own;
+    const pool = [...(a?.lines[key] ?? []), ...(sc?.lines?.[key] ?? []), ...more];
+    return pool[this.rng.int(pool.length)] ?? "";
+  }
+
+  /** Gives a talk's outcome to `player`, where the body stands; the player leads its story now. */
+  giveFor(pid: number, o: Outcome, player: string): void {
+    const b = this.byPid.get(pid);
+    if (!b) return;
+    if (b.story) b.story.lead = player;
+    this.outcome(b.story, o, b, player);
   }
 
   enter(story: Story): void {
@@ -641,18 +723,18 @@ export class CastStage implements Stage {
     return best;
   }
 
-  /** Gives an outcome to the story's player, where the body `b` is if one runs it. Whether the story moved on (a take
-   * it could not pay raised `lacks:<item>`, which a beat answered). */
-  private outcome(s: Story, o: Outcome, b: Body | null): boolean {
+  /** Gives an outcome to the story's player (or `who`), where the body `b` is if one runs it. Whether the story moved on
+   * (a take it could not pay raised `lacks:<item>`, which a beat answered). A body let go of its story gives to `who`. */
+  private outcome(s: Story | null, o: Outcome, b: Body | null, who = s ? this.leadOf(s) : null): boolean {
     const was = this.moves, tick = this.world.tick();
-    const who = this.leadOf(s), sv = this.cast.survivors;
+    const sv = this.cast.survivors;
     const m = who ? sv.memory(who) : null;
     switch (o.do) {
       case "give":
         if (who) sv.give(who, o.item, o.n ?? 1);
         break;
       case "take":
-        if (!who || !sv.take(who, o.item, o.n ?? 1)) this.signal(s, `lacks:${o.item}`);
+        if ((!who || !sv.take(who, o.item, o.n ?? 1)) && s) this.signal(s, `lacks:${o.item}`);
         break;
       case "set":
         if (m && (Object.hasOwn(m.vars, o.name) || Object.keys(m.vars).length < VARS_MOST)) m.vars[o.name] = o.to;
@@ -663,7 +745,7 @@ export class CastStage implements Stage {
       case "follow_up": {
         if (!who) break;
         const same: Record<string, string> = {};
-        const part = o.same ? s.parts.find((p) => p.role === o.same) : undefined;
+        const part = o.same ? s?.parts.find((p) => p.role === o.same) : undefined;
         const c = part && this.cast.people.byId.get(part.character);
         if (c && !c.dead) {
           same[o.same!] = c.id;
@@ -674,8 +756,11 @@ export class CastStage implements Stage {
         break;
       }
       case "pin": {
-        const at = b ? this.bodies.at(b.pid) : null;
-        if (who) sv.pin(who, at?.x ?? s.x, at?.z ?? s.z, o.label);
+        const at = (b ? this.bodies.at(b.pid) : null) ?? (s ? { x: s.x, z: s.z } : null);
+        if (!who || !at) break;
+        const found = this.findFor(o.at ?? "here", at.x, at.z);
+        if (found) sv.pin(who, found.x, found.z, o.label.replace("{where}", found.name));
+        else sv.notice(who, "Nothing like that around here, it seems.");
         break;
       }
       case "notice":
@@ -687,6 +772,18 @@ export class CastStage implements Stage {
     }
     if (who && m && (o.do === "set" || o.do === "add" || o.do === "luck")) sv.changed(who);
     return this.moves !== was;
+  }
+
+  /** Where a pin goes: here, or the nearest landmark, wild creature or loot about (x, z) but not on top of it. */
+  private findFor(at: PinAt, x: number, z: number): { x: number; z: number; name: string } | null {
+    if (at === "here") return { x, z, name: "here" };
+    if (at === "wild" || at === "loot") return this.world.find?.(at, x, z, FIND_M) ?? null;
+    let best: { x: number; z: number; name: string } | null = null, bestD = FIND_M;
+    for (const p of this.world.places()) {
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (p.kind === "landmark" && d > FIND_NEAR_M && d < bestD) (best = p), (bestD = d);
+    }
+    return best;
   }
 
   /** Once a second for a situation: its beat's time runs out, or its players have all gone off. */
