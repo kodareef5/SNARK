@@ -51,6 +51,8 @@ const WIDE_ANGLE = 0.6, CLIMB_ANGLE = 0.5, DIVE_ANGLE = -0.5, OVER_ANGLE = 1.1;
 const STOP_SHARE = 0.6;
 /** Metres over a landing it comes in at, and more for each metre still to go; in its radii, how near over the spot it lets go. */
 const LAND_OVER = 2, LAND_SLOPE = 0.2, LET_GO_NEAR = 0.6;
+/** Metres from a landing within which, down on its level, it walks the rest. */
+const WALK_NEAR = 6;
 /** Metres a second of level speed under which it lets go over a landing. */
 const LET_GO_SPEED = 1.2;
 /** Seconds of slowing past what its flight sheds at which the reflex brakes. */
@@ -150,9 +152,10 @@ export class CreatureCraft implements BodyCraft {
       s.landing = false;
       return;
     }
-    if (id === LET_GO) {
+    if (id === LET_GO && b.mode === MODE_FLYER) {
       ref.land = true;
-      s.landing = true;
+      // Over the landing's room, coming down there is what it is for (Aim.hw is the room's half width).
+      s.landing = aim.kind === GATE_LAND && aim.dist < aim.hw;
       return;
     }
     // The pace it wishes, never past what it holds.
@@ -239,7 +242,9 @@ export class CreatureCraft implements BodyCraft {
     const unit = staminaPrice(from.body, need, this.rate, env);
     // A roll gone off is a share of the time resting takes to get what it cost back: less to an eager pilot.
     const roll = to.fired && !from.fired ? (env.roll / Math.max(1, env.regen * TICK_RATE)) * scaled(ROLL_SHARE, from.traits.eagerness, 2, 0.3) : 0;
-    return (spent > 0 ? spent * unit : 0) + roll;
+    // Let go, it comes down unhurt at any speed: none of the braking a course counts for a touchdown is owed.
+    const down = to.landing && to.body.mode === MODE_FLYER && to.body.vy < 0 ? to.body.vy / this.accel : 0;
+    return (spent > 0 ? spent * unit : 0) + roll + down;
   }
 }
 
@@ -312,6 +317,14 @@ function seek(b: Body, aim: Aim, p: MoveParams, env: CreatureEnvelope, tr: Trait
   if (kind === GATE_LAND) {
     // In over the spot a little above it, coming lower as it nears, then let go to come straight down.
     const dx = aim.gx - b.x, dz = aim.gz - b.z, dist = Math.sqrt(dx * dx + dz * dz);
+    // Down near it on its level, it walks the rest.
+    if (b.mode !== MODE_FLYER && dist < WALK_NEAR && Math.abs(b.y - aim.gy) < 0.5) {
+      const k = dist > 1e-6 ? Math.min(cap, dist) / dist : 0;
+      ref.vx = dx * k;
+      ref.vz = dz * k;
+      ref.land = true;
+      return;
+    }
     const pace = Math.min(cap, Math.sqrt(2 * env.accel * share * Math.max(0, dist - 0.2)));
     const ux = dist > 1e-6 ? dx / dist : 0, uz = dist > 1e-6 ? dz / dist : 0;
     ref.vx = ux * pace;

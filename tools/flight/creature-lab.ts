@@ -19,7 +19,7 @@ import type { MapData } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../../tests/fixtures/map.ts";
 import { lab, stateHash, type Lab } from "../decide/world.ts";
 import { CREATURE_FAMILIES, Frame, creatureScene, type CreatureFamily, type CreatureScene } from "./creature-scenes.ts";
-import { freeAt, LAB_RULES, LAB_TRAITS, LAB_TUNE } from "./lab.ts";
+import { freeAt, LAB_PRICES, LAB_RULES, LAB_TRAITS, LAB_TUNE } from "./lab.ts";
 import { flightWay } from "./oracle.ts";
 import type { Mode, Played } from "./played.ts";
 
@@ -133,6 +133,7 @@ export function buildCreature(s0: CreatureScene, mode: Mode): BuiltCreature {
   }
   s.bound = Math.round((s.way / env.sprint) * 100) / 100;
   flyer.pilot.traits = traitsFor(s.seed);
+  flyer.pilot.prices = { ...flyer.pilot.prices, ...LAB_PRICES };
   if (mode === "base") flyer.pilot.only = CENTRE;
   let other: Flown | null = null;
   if (s.other) {

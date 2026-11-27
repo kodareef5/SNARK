@@ -21,6 +21,8 @@ const MARGIN = 2, OVER = 4;
 const STEP = 2, AROUND = 6, AROUND_MOST = 160;
 /** Half the width and the height of the opening a way point is flown through. */
 const WAY_WIDE = 3, WAY_HIGH = 2;
+/** Metres on from where it stands that a way point straight up from it is put. */
+const UP_ON = 1.5;
 
 /** Where a flyer comes down for a point: a place to land and its height, or the height of what is there to hold over. */
 export interface Landing {
@@ -117,7 +119,8 @@ export function flightRoute(w: CollisionWorld, x0: number, y0: number, z0: numbe
   const y = Math.max(high, sy, ty);
   let ax = NaN, az = NaN, bx = NaN, bz = NaN;
   for (let s = first; s >= 0; s -= STEP * 2) {
-    const px = x0 + ux * s, pz = z0 + uz * s;
+    // Straight up where it stands, the way point a little on, so that going on through it crosses its face.
+    const px = x0 + ux * Math.max(s, UP_ON), pz = z0 + uz * Math.max(s, UP_ON);
     if (clearWay(w, x0, sy, z0, px, y, pz, r, h)) {
       ax = px;
       az = pz;
@@ -133,8 +136,8 @@ export function flightRoute(w: CollisionWorld, x0: number, y0: number, z0: numbe
     }
   }
   if (ax !== ax && clearWay(w, x0, sy, z0, x0, y, z0, r, h)) {
-    ax = x0;
-    az = z0;
+    ax = x0 + ux * UP_ON;
+    az = z0 + uz * UP_ON;
   }
   if (bx !== bx) {
     bx = tx;
@@ -189,5 +192,7 @@ export function flyTo(c: Course, w: CollisionWorld, x0: number, y0: number, z0: 
   if (at.land) c.add(GATE_LAND, at.x, at.y, at.z, 0, 1, radius, 2, radius);
   else c.add(GATE_STOP, at.x, at.y + h * 0.5 + HOLD_OVER, at.z, 0, 1, radius, 2, Math.max(1.5, radius));
   c.faceAlong(x0, z0);
+  // Past a way point's face beside, over or under its opening, it goes back round to it.
+  c.backPast = true;
   return at.land;
 }
