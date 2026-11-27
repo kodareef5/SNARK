@@ -122,3 +122,15 @@ test("boards ridden at once share the cap, and each in turn comes first to it", 
     b.lab.host.shutdown();
   }
 });
+
+test("a bold rider who leaves its trick for a carve in the air still lands Perfect", () => {
+  LAB_TRAITS.name = "bold";
+  try {
+    const p = playSkate(skateScene("rail", 1), "pilot");
+    expect(p.arrived).toBe(true);
+    expect(p.grades![0]!).toBeGreaterThan(0);
+    expect(p.grades![1]! + p.grades![2]!).toBe(0);
+  } finally {
+    LAB_TRAITS.name = "even";
+  }
+});

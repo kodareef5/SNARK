@@ -326,6 +326,7 @@ export class SkateCraft implements Craft<SkateRide, SkateKeys> {
     if (id === STOP) {
       seek(env, b, aim, cruise, braking * late, entry, true, ref);
       if (aim.dist < 6 || level(b) * level(b) / (2 * braking * late) > aim.dist - 0.5) ref.vx = ref.vz = 0;
+      this.perfectNow(b, ref);
       return;
     }
     let cap = cruise;
@@ -345,6 +346,7 @@ export class SkateCraft implements Craft<SkateRide, SkateKeys> {
     else if ((id === TURN_L || id === TURN_R) && t < TURN_TICKS) turnRef(ref, id === TURN_L ? TURN_ANGLE : -TURN_ANGLE);
     else if (id === BRAKE && t < BRAKE_TICKS) ref.vx = ref.vz = 0;
     else if (id === BACK && t < BACK_TICKS) ref.burst = B_BACK;
+    if (this.perfectNow(b, ref)) return;
     if (id < OLLIE_NOW || id === STOP) return;
     // A pop, held for its manoeuvre's ticks and let go; then what the manoeuvre does in the air.
     if (!s.popped) {
@@ -374,6 +376,19 @@ export class SkateCraft implements Craft<SkateRide, SkateKeys> {
     // A trick done and the ground within the board's Perfect window: Space pressed for a Perfect.
     else if (s.asked && sk && sk.move === OLLIE && sk.pending > 0 && sk.spinRate === 0 && air <= env.perfectTicks - PERFECT_EARLY) ref.burst = B_PERFECT;
     ref.bx = sk ? sk.count : 0;
+  }
+
+  /**
+   * Whether a trick done in this air comes down within the board's Perfect window, so Space is pressed for a Perfect
+   * whichever manoeuvre took over in the air; it asks for it in `ref`.
+   */
+  private perfectNow(b: Body, ref: Ref): boolean {
+    const sk = b.skate;
+    if (b.grounded || !sk || sk.move !== OLLIE || sk.pending === 0 || sk.spinRate !== 0) return false;
+    if (airLeft(this.w, b, this.env.gravity) > this.env.perfectTicks - PERFECT_EARLY) return false;
+    ref.burst = B_PERFECT;
+    ref.bx = sk.count;
+    return true;
   }
 
   reflex(s: SkateRide, ref: Ref, _fair: Fair, keys: SkateKeys): void {
