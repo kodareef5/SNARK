@@ -33,6 +33,8 @@ export class Ref {
   vz = 0;
   /** Where to face, radians on the yaw circle (0 is +z, a quarter is +x); NaN faces the way the velocity wanted goes. */
   face = NaN;
+  /** Where to look when there is nothing to face, radians on the yaw circle; NaN for nowhere in particular. */
+  look = NaN;
   /** Radians up, for an aim. */
   pitch = 0;
   /** A burst asked for (a craft's own numbering, 0 for none), and its way in the world's frame where it has one. */
@@ -45,6 +47,7 @@ export class Ref {
   clear(): void {
     this.vx = this.vy = this.vz = 0;
     this.face = NaN;
+    this.look = NaN;
     this.pitch = 0;
     this.burst = 0;
     this.bx = this.bz = 0;

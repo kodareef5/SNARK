@@ -94,8 +94,9 @@ export const PRICES = {
   horizon: 24,
   /** Manoeuvres never flown, as bits by id: the lab leaves some out to see what each is worth. */
   off: 0,
-  /** Seconds another manoeuvre must beat the one in hand by. */
+  /** Seconds another manoeuvre must beat the one in hand by, chasing or fleeing a body, and at a gate that stands still. */
   margin: 0.12,
+  marginStill: 0.12,
   /** Something struck: a price, and more for each metre a second. */
   hit: 3,
   hitSpeed: 0.5,
@@ -420,7 +421,7 @@ export class Pilot<S extends CraftState, K> {
     // The crowd given is this tick's; the look's states are from the tick it began.
     this.lag = (tick - this.lookTick) * TICK_DT;
     // Flown from the state the look began at, so a score is worth the same whichever tick it was flown in.
-    const margin = scaled(prices.margin, this.character.smoothness, 0.4, 2);
+    const margin = scaled(this.lookStill ? prices.marginStill : prices.margin, this.character.smoothness, 0.4, 2);
     const order = this.order;
     let flew = 0;
     for (let j = 0; j < order.length; j++) {
