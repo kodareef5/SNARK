@@ -351,7 +351,8 @@ export class Actions {
       const wide = r + bodies.r[b]! + Math.hypot(bodies.ax[b]! - bodies.bx[b]!, bodies.az[b]! - bodies.bz[b]!) / 2;
       if (along > 0 && along <= r + far + wide && (side < 0 ? -side : side) < wide) {
         ahead.body = 1;
-        if (bodies.soft[b] !== 0) ahead.moving = 1;
+        // Moving is its own walk: blocking pushes softly out of a body the mover stands inside, even one that stands.
+        if ((ents.anim[bodies.id[b]!]! & 15) !== 0) ahead.moving = 1;
       }
     }
     return true;

@@ -95,6 +95,20 @@ const GOAL_MOVED = 4;
 const SHORT_OF = 1.5;
 /** Points kept of a way. A longer one is followed that far and then found again. */
 const ROUTE_POINTS = 32;
+/** Seconds a hunter leads its prey by at most, and the prey's speed below which it aims where the prey stands. */
+const LEAD_MOST = 2;
+const LEAD_SLOW = 0.3;
+/** Metres at least between the points where a straight line is tried for the whole body. */
+const SWATH_STEP = 1;
+/** Of a body's height, the water over which it swims (SWIM_ENTER in shared/sim/character.ts). */
+const SWIM_SHARE = 0.7;
+/**
+ * A fleer turns the long way round, a quarter turn at a time, where the short way would sweep its facing across what it
+ * flees within THREAT_SECONDS of its sprint; the long way is looked along every ARC_STEP.
+ */
+const LONG_WAY = 16384;
+const ARC_STEP = 8192;
+const THREAT_SECONDS = 3;
 /** Metres. A point of a way is reached within this, or once passed. */
 const ARRIVE = 0.5;
 export { ROUTE_MARGIN } from "../shared/world/path.ts";
@@ -192,6 +206,9 @@ const CAREFUL_SPEED = 2;
 const CAREFUL_AHEAD = 4;
 /** The way out `escape` found, in radians. */
 const escaped = { yaw: 0, pitch: 0 };
+/** Where a hunter leads its prey to (Behavior.intercept), and how far above its eye the middle it last aimed at stands. */
+const ahead = { x: 0, z: 0 };
+const aimed = { dy: 0 };
 /** Metres a following flyer keeps behind and above a flying leader, sprinting from FOLLOW_AIR_RUN. */
 const FOLLOW_AIR = 6;
 const FOLLOW_AIR_RUN = 25;
@@ -941,12 +958,12 @@ export class Behavior {
     return true;
   }
 
-  /** The ladder let `e` go: it is calm, and a search under way for it is cut back to the budget of any other, and keeps dry. */
+  /** The ladder let `e` go: it is calm, and a search under way for it is cut back to the budget of any other, and keeps dry unless every search may swim. */
   letGo(e: number): void {
     this.rung[e] = 0;
     if (this.searching === e && this.finder.budget > SEARCH_CELLS) this.finder.budget = SEARCH_CELLS;
-    // Nor does the rest of its search swim.
-    if (this.searching === e) this.finder.swim = 0;
+    // Nor does the rest of its search swim, unless every search does.
+    if (this.searching === e && !this.steers(e)) this.finder.swim = 0;
   }
 
   /** `e` is on the patient rung: it asks at once for a way, which is searched further (LONG_SEARCH). */
@@ -1194,7 +1211,7 @@ export class Behavior {
     return this.routes[this.routeOf[e]! - 1]!;
   }
 
-  /** Aims at the middle of `prey`. Returns the flat distance to it. */
+  /** Aims at the middle of `prey`. Returns the flat distance to it; `aimed.dy` is the rise from its eye. */
   private aim(e: number, prey: number): number {
     const ents = this.world.ents;
     const reg = this.reg;
@@ -1205,6 +1222,7 @@ export class Behavior {
     const dy = ents.y[prey]! + reg.bodyHeight[ents.kind[prey]!]! * creatureSize(this.world, prey) * 0.55 - eye;
     this.look[e] = Math.round((Math.atan2(dx, dz) / (Math.PI * 2)) * 65536) & 0xffff;
     this.pitch[e] = Math.round((Math.atan2(dy, flat) / (Math.PI / 2)) * 16384);
+    aimed.dy = dy;
     return flat;
   }
 
@@ -1323,9 +1341,10 @@ export class Behavior {
       // One ordered to the hunt keeps on wherever it leads until its time is up.
       if ((this.ordered[e] === 0 && (hx * hx + hz * hz > leash * leash || flat > reg.sight[kind]! * KEEP)) || tick >= this.until[e]!) return this.rest(e, tick, REST_TICKS);
       if (flyer) return this.stoop(e, tick, act, prey);
-      // Within reach it stops and bites, else it runs at the prey. Reach counts from its eye to half a radius inside the prey.
+      // Within reach it stops and bites, else it runs at the prey. Reach counts from its eye to half a radius inside the prey,
+      // along the bite's slant: a tall hunter's eye is well above a small prey.
       const reach = reg.reach[kind]! * creatureSize(this.world, e) + reg.bodyRadius[ents.kind[prey]!]! * creatureSize(this.world, prey) * 0.5;
-      if (flat <= reach) {
+      if (flat * flat + aimed.dy * aimed.dy <= reach * reach) {
         this.way[e] = WAY_STRAIGHT;
         this.move[e] = 0;
         this.buttons[e] = 0;
@@ -1339,7 +1358,11 @@ export class Behavior {
       }
       this.move[e] = 127;
       this.buttons[e] = BTN_SPRINT;
-      if (!this.holding(e, tick) && !this.head(e, tick, ents.x[prey]!, ents.z[prey]!, turn && this.blocked(e, prey, tick))) this.giveUp(e, tick);
+      // Where the decider steers, off the ladder it makes for where the prey will be: its way is searched there, and
+      // heading straight it aims there where its body can walk straight there.
+      const led = this.rung[e] === 0 && this.steers(e) && this.intercept(e, prey), gx = led ? ahead.x : ents.x[prey]!, gz = led ? ahead.z : ents.z[prey]!;
+      if (led && this.way[e] !== WAY_ON && this.swathFree(e, gx, gz, false)) this.look[e] = Math.round((Math.atan2(gx - ents.x[e]!, gz - ents.z[e]!) / (Math.PI * 2)) * 65536) & 0xffff;
+      if (!this.holding(e, tick) && !this.head(e, tick, gx, gz, turn && this.blocked(e, prey, tick))) this.giveUp(e, tick);
       else if (turn) this.think(e, ents.x[prey]!, ents.z[prey]!);
       return;
     }
@@ -1386,6 +1409,7 @@ export class Behavior {
           this.move[e] = 127;
           this.buttons[e] = BTN_SPRINT;
           if (!this.holding(e, tick) && !this.head(e, tick, this.homeX[e]!, this.homeZ[e]!, turn && this.blocked(e, -1, tick))) this.move[e] = this.buttons[e] = 0;
+          else if (this.way[e] === WAY_ON && this.steers(e)) this.turnFrom(e);
           if (turn) this.think(e, this.homeX[e]!, this.homeZ[e]!);
         }
         return;
@@ -2032,7 +2056,76 @@ export class Behavior {
   private blocked(e: number, o: number, tick: number): boolean {
     if (this.way[e] !== WAY_STRAIGHT || this.asked[e] !== 0 || tick < this.askAfter[e]!) return false;
     const hit = o >= 0 ? this.between(e, o) : this.line(e, this.homeX[e]!, NaN, this.homeZ[e]!);
-    return hit === HIT_STRUCTURE || hit === HIT_NODE;
+    if (hit === HIT_STRUCTURE || hit === HIT_NODE) return true;
+    if (!this.steers(e)) return false;
+    const ents = this.world.ents;
+    // One after a body tries only for water: in a wood its own body would graze a trunk every step.
+    return o >= 0 ? !this.swathFree(e, ents.x[o]!, ents.z[o]!, true) : !this.swathFree(e, this.homeX[e]!, this.homeZ[e]!, false);
+  }
+
+  /** Whether the decider steers `e`: then every search may swim, priced at its walk over its swim, and a fleer turns from what it flees. */
+  private steers(e: number): boolean {
+    return this.decide !== null && this.decide.acts(this.ringPoint) && !this.decide.spares(e);
+  }
+
+  /** Fleeing `e`, whose turn the short way round would sweep its facing across what it flees, turns the long way. */
+  private turnFrom(e: number): void {
+    const p = this.walker(e);
+    if (!p) return;
+    const ents = this.world.ents, tx = this.fleeX[e]! - ents.x[e]!, tz = this.fleeZ[e]! - ents.z[e]!, td = Math.hypot(tx, tz);
+    if (td < 0.1 || td > p.walkSpeed * p.sprintMul * THREAT_SECONDS) return;
+    const yaw = ents.yaw[e]!, at = Math.round((Math.atan2(tx, tz) / (Math.PI * 2)) * 65536) & 0xffff;
+    const turn = ((this.look[e]! - yaw + 32768) & 0xffff) - 32768, toThreat = ((at - yaw + 32768) & 0xffff) - 32768;
+    if (Math.abs(turn) < LONG_WAY || Math.sign(turn) !== Math.sign(toThreat) || Math.abs(toThreat) > Math.abs(turn)) return;
+    // Only where the long way round is open to its whole body, every eighth of a turn, as far as it runs turning a quarter.
+    const run = p.turnRate > 0 ? (p.walkSpeed * p.sprintMul * LONG_WAY) / p.turnRate / TICK_RATE : 0;
+    const room = run > p.radius ? run : p.radius, long = 65536 - Math.abs(turn), dir = -Math.sign(turn);
+    for (let k = ARC_STEP; k < long; k += ARC_STEP) {
+      const a = (((yaw + dir * k) & 0xffff) / 65536) * Math.PI * 2;
+      if (!this.swathFree(e, ents.x[e]! + Math.sin(a) * room, ents.z[e]! + Math.cos(a) * room, false)) return;
+    }
+    this.look[e] = (yaw + dir * LONG_WAY) & 0xffff;
+  }
+
+  /**
+   * Where hunter `e`, running at its pace, meets `prey` going on as it goes, at most LEAD_MOST seconds on, into `ahead`; false
+   * where the prey barely moves, or its body could not stand there.
+   */
+  private intercept(e: number, prey: number): boolean {
+    const p = this.walker(e);
+    if (!p) return false;
+    const ents = this.world.ents, dx = ents.x[prey]! - ents.x[e]!, dz = ents.z[prey]! - ents.z[e]!, vx = ents.vx[prey]!, vz = ents.vz[prey]!;
+    const s = p.walkSpeed * ((this.buttons[e]! & BTN_SPRINT) !== 0 ? p.sprintMul : 1);
+    if (vx * vx + vz * vz < LEAD_SLOW * LEAD_SLOW || !(s > 0)) return false;
+    // The least t at which |d + v t| = s t.
+    const a = vx * vx + vz * vz - s * s, b = 2 * (dx * vx + dz * vz), c = dx * dx + dz * dz, disc = b * b - 4 * a * c;
+    let t = LEAD_MOST;
+    if (Math.abs(a) < 1e-9) t = b < 0 ? -c / b : LEAD_MOST;
+    else if (disc >= 0) {
+      const r = Math.sqrt(disc), t1 = (-b - r) / (2 * a), t2 = (-b + r) / (2 * a);
+      t = t1 > 0 && (t1 < t2 || t2 <= 0) ? t1 : t2 > 0 ? t2 : LEAD_MOST;
+    }
+    if (t > LEAD_MOST) t = LEAD_MOST;
+    ahead.x = ents.x[prey]! + vx * t;
+    ahead.z = ents.z[prey]! + vz * t;
+    return groundAt(this.world, p, ahead.x, ahead.z) === GROUND_FREE;
+  }
+
+  /**
+   * Whether the whole body of `e` can walk the straight line to (x, z), a radius or a metre at a time, as far as a search
+   * reaches and stopping a step short: no gap narrower than it, nor water it would swim; with `wet`, only no such water.
+   */
+  private swathFree(e: number, x: number, z: number, wet: boolean): boolean {
+    const p = this.walker(e);
+    if (!p) return true;
+    const ents = this.world.ents, ex = ents.x[e]!, ez = ents.z[e]!, d = Math.hypot(x - ex, z - ez);
+    const step = p.radius > SWATH_STEP ? p.radius : SWATH_STEP, far = (d < PATH_REACH ? d : PATH_REACH) - p.radius - step;
+    const hf = this.world.hf, deep = swimDepth(p, SWIM_SHARE);
+    for (let t = step; t < far; t += step) {
+      const px = ex + ((x - ex) * t) / d, pz = ez + ((z - ez) * t) / d;
+      if (wet ? hf.waterAt(px, pz) - groundUnder(hf, px, pz, p.radius) > deep : groundAt(this.world, p, px, pz) !== GROUND_FREE) return false;
+    }
+    return true;
   }
 
   /** Whether the bite of `e` at `prey` would land on a piece that its kind of damage does not harm. */
@@ -2149,8 +2242,9 @@ export class Behavior {
     if (this.mind[e] === MIND_HUNT || (this.leader[e]! >= 0 && (ents.team[e] !== 0 || ents.grown[e] !== 0))) {
       const o = this.mind[e] === MIND_HUNT ? this.target[e]! : this.leader[e]!;
       if (o < 0 || (ents.flags[o]! & F_ALIVE) === 0) return -1;
-      gx = ents.x[o]!;
-      gz = ents.z[o]!;
+      const led = this.mind[e] === MIND_HUNT && this.rung[e] === 0 && this.steers(e) && this.intercept(e, o);
+      gx = led ? ahead.x : ents.x[o]!;
+      gz = led ? ahead.z : ents.z[o]!;
     } else if (this.goalPace[e] !== GOAL_NONE && this.mind[e] !== MIND_FLEE) {
       gx = this.goalX[e]!;
       gz = this.goalZ[e]!;
@@ -2161,8 +2255,9 @@ export class Behavior {
     } else return -1;
     const f = this.finder;
     f.budget = this.rung[e]! >= 3 && this.game.lane.may() ? LONG_SEARCH : SEARCH_CELLS;
-    // On the patient rung the search crosses water it would swim, priced at its walk over its swim, never under dry ground's.
-    f.swim = this.rung[e]! >= 3 && p.swimSpeed > 0 ? Math.max(1, p.walkSpeed / p.swimSpeed) : 0;
+    // Where the decider steers, and on the patient rung, the search crosses water it would swim, priced at its walk over
+    // its swim, never under dry ground's.
+    f.swim = (this.rung[e]! >= 3 || this.steers(e)) && p.swimSpeed > 0 ? Math.max(1, p.walkSpeed / p.swimSpeed) : 0;
     // The search freezes a slightly wider/taller footprint, capped at adult size. Its step capability and water
     // tolerance remain the young's actual ones: padding must not invent a climb or make deep water walkable.
     this.searchGrowing = ents.grown[e]! > this.world.tick;

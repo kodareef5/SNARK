@@ -23,7 +23,7 @@ export const RING_FAR = profile("ring.far", "choice", true,
 
 /**
  * The mid pass: what the next few seconds along the heading hold. `run` and `runHigh` are the free run at knee and at
- * chest height, as a share of what it covers in `MID_SECONDS`. `drop` and `rise` are how far the ground falls and
+ * chest height, as a share of what it covers in `MID_SECONDS` or `MID_SPANS` spans, whichever is longer. `drop` and `rise` are how far the ground falls and
  * climbs along it, in spans, a share of `MID_SPANS`. `wet` is how far along it lies under any water, and `swum` how far
  * under water deep enough that this body swims rather than wades, each in spans, a share of `MID_SPANS`, not the
  * water's depth. `hurt` is 1 where the run crosses ground that harms. `crowd` is other bodies along it, a share of four.

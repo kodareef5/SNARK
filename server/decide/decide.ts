@@ -210,6 +210,8 @@ export class Decide {
    * every answer while its tables are still filled.
    */
   force: ((point: number, e: number, pick: number) => number) | null = null;
+  /** The lab's too: bodies left wholly to today's code, as if every point were off for them. */
+  spared: Set<number> | null = null;
   tap: ((point: number, e: number, tick: number, rung: number, pick: number) => void) | null = null;
   /** What a point knows of mover `e` now (its rung, the heading it holds), for a page or the debug bar; null where nothing does. */
   describe: ((e: number) => Record<string, unknown> | null) | null = null;
@@ -270,6 +272,11 @@ export class Decide {
     return this.policyOf[point] !== OFF;
   }
 
+  /** Whether the lab has left `e` to today's code (`spared`). */
+  spares(e: number): boolean {
+    return this.spared !== null && this.spared.has(e);
+  }
+
   /** Whether `point`'s answers are acted on (the rule or a trained scorer decides it), not only watched. */
   acts(point: number): boolean {
     return this.policyOf[point]! >= RULE;
@@ -280,7 +287,7 @@ export class Decide {
    * is answered only with what the movers players are close to leave. Does nothing while the point is off.
    */
   put(point: number, e: number, rung: number, back = false): void {
-    if (this.policyOf[point] === OFF) return;
+    if (this.policyOf[point] === OFF || this.spares(e)) return;
     const c = this.counts[point]!, q = back ? this.back : this.front;
     c.put++;
     if (back) c.backPut++;

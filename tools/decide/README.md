@@ -22,7 +22,9 @@ scorer is a line of weights or one hidden layer. The engine and most of the lab 
    scene's horizon is three times that, or as drawn where that is longer. `audit.ts` says, by family, how many have no
    way, how many today's code solves without the ladder ever asking, and who arrives; `--against` an earlier audit lists
    each scene gained and lost, by family and creature, which every change to scenes, columns, rules or movement is
-   measured by.
+   measured by, and so are routes: a route is sensible where the mover takes at most 1.5 times the oracle's seconds.
+   An audit's file says what clips it played with (the built art's; hunts and flights move by them, walks do not) and
+   the revision; `--against` an audit made with other clips is refused unless `--unlike`.
 4. **Make situations** that teach, beside the families (`SITUATIONS` in `catalog.ts`), which leave what the families
    draw as it was:
    - Pairs: one layout played twice with one fact changed, so the right way flips. `ford` is a U with a flooded gap in
@@ -33,6 +35,10 @@ scorer is a line of weights or one hidden layer. The engine and most of the lab 
    - Intents: `intentU` and `intentTrees` put a U or a wood in front of a walk, a chase (of a dodo standing at the
      goal, arriving at the first bite) and an escape (from a threat that comes after the mover; arriving once clear,
      ending if caught), with the same body. Seeds 3n - 2, 3n - 1 and 3n are layout n. Costs follow the intent.
+   - Chases: `chaseLine` (the prey walks a line across the hunter's front) and `chaseFlee` (the prey runs from the
+     hunter), the prey driven by the scene until it is bitten, on open ground, in a wood and round a wall: seeds 3n - 2,
+     3n - 1 and 3n. The audit plays on to the hunt's end and counts the first bite, the bites landed and the hunts
+     that end unbitten.
 5. **Generate and label.** Each scene is played with the chooser, one of its answers is drawn, and the scene is replayed
    from its start once for each open candidate and each of three seeds, that candidate forced there, the mover's luck
    reseeded (`Behavior.reseed`). Today's code is the same replay with the answer spared (`SPARE`): nothing is done for
@@ -54,6 +60,8 @@ bun tools/decide/audit.ts --scenes 40 --first 500001 --out <new.json> --against 
                                                        what a change gained and lost, scene by scene
 bun tools/decide/audit.ts --families ford,gap,intentU,intentTrees --scenes 120
                                                        the pairs and the intents
+bun tools/decide/audit.ts --families chaseLine,chaseFlee --scenes 90
+                                                       hunts of moving prey
 bun tools/decide/generate.ts --point nav.ring --families water --scenes 600 --workers 9
 bun tools/decide/generate.ts --point nav.snag --scenes 150 --yeses 30
 bun tools/decide/generate.ts --point nav.ring --first 100001 --under <weights.json>[,<more.json>]

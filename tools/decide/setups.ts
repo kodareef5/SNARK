@@ -3,7 +3,7 @@
 // headline) and a label's replay (label.ts): the replay forces a candidate at one answer of the point, reseeds the
 // mover's luck there when the movement code allows it, and reads the cost one second on, five, and at the end.
 
-import { GOAL_WALK, MIND_FLEE, SEARCH_CELLS } from "../../server/behavior.ts";
+import { GOAL_RUN, GOAL_WALK, MIND_FLEE, SEARCH_CELLS } from "../../server/behavior.ts";
 import { LEAVE, SPARE, type Point } from "../../server/decide/decide.ts";
 import { PROGRESS } from "../../server/decide/nav.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -12,6 +12,7 @@ import { Rng } from "../../shared/rng.ts";
 import type { Model } from "../../shared/decide/forward.ts";
 import { endDepth, headDepth, swimDepth, type MoveParams } from "../../shared/sim/character.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
+import { F_ALIVE } from "../../shared/sim/entities.ts";
 import { combine } from "../../shared/decide/combine.ts";
 import { answer } from "../../shared/decide/forward.ts";
 import { Table } from "../../shared/decide/table.ts";
@@ -25,7 +26,7 @@ import { flatMap } from "../../tests/fixtures/map.ts";
 import { GAME_CATALOG, NAV_POINTS } from "./catalog.ts";
 import { READINGS, type Final } from "./dataset.ts";
 import { ALONE, type Answer, type Replay, type Replayer } from "./label.ts";
-import { HORIZON_LINES, MIAMI_SIDE, bodyOf, type Pair, type Scene } from "./random.ts";
+import { FLEE_AHEAD, HORIZON_LINES, MIAMI_SIDE, bodyOf, onMap, type Pair, type Scene } from "./random.ts";
 import type { EpisodeResult } from "./rate.ts";
 import { STANDIN, StandIn } from "./standin.ts";
 import { lab, stateHash, type Lab } from "./world.ts";
@@ -107,7 +108,7 @@ export function freeNear(b: Lab, x: number, z: number, r: number, h: number, als
 const FACINGS = 12;
 
 /** Whether a body of `p` at (x, z) facing `yaw` (65536ths of a turn) has both ends and its head clear of every wall, and no wall between it and its head. */
-function limbsClear(b: Lab, p: MoveParams, x: number, z: number, yaw: number): boolean {
+export function limbsClear(b: Lab, p: MoveParams, x: number, z: number, yaw: number): boolean {
   const y = b.world.hf.heightAt(x, z) + 0.05;
   if (p.endRadius! > 0 && (endDepth(b.world, p, x, y, z, yaw, true) !== 0 || endDepth(b.world, p, x, y, z, yaw, false) !== 0)) return false;
   if (!(p.headRadius! > 0)) return true;
@@ -183,12 +184,18 @@ function legsOf(w: Lab, p: MoveParams, f: PathFinder): Leg {
 }
 
 /** One search of the oracle's: the way as legs, or null where none reaches within `arrive` of the goal. */
-function search(w: Lab, body: MoveParams, swim: number, wades: boolean, x0: number, z0: number, x1: number, z1: number, arrive: number, cells: number): Leg | null {
+function search(w: Lab, body: MoveParams, swim: number, wades: boolean, x0: number, z0: number, x1: number, z1: number, arrive: number, cells: number, keepIn?: Pair["mouth"]): Leg | null {
   const reg = w.world.reg;
   const f = new PathFinder(w.world, wades ? { ...body, swimDepth: 1e6 } : body);
   f.budget = cells;
   f.doorways = reg.doorway;
   f.swim = swim;
+  // Kept in: the cells just past the mouth's line, along all of it, are closed, so the way found never goes out by it.
+  if (keepIn) {
+    for (let t = -PATH_REACH; t <= PATH_REACH; t += 0.5) {
+      for (const out of [0.3, 0.8, 1.3, 1.8]) f.avoid(keepIn.x - keepIn.nz * t + keepIn.nx * out, keepIn.z + keepIn.nx * t + keepIn.nz * out);
+    }
+  }
   if (f.find(x0, z0, x1, z1) !== PATH_FOUND || f.count === 0) return null;
   if (Math.hypot(f.x[f.count - 1]! - x1, f.z[f.count - 1]! - z1) > arrive) return null;
   return legsOf(w, body, f);
@@ -219,7 +226,9 @@ export function oracle(w: Lab, kind: string, x0: number, z0: number, x1: number,
   const best = crosses ? wet! : dry;
   if (!mouth) return { dry, wet, choice: crosses ? "cross" : "round", seconds: best?.seconds ?? NaN };
   let round = NaN, cross = NaN;
-  for (const leg of [dry, shortest, priced]) {
+  // The best way that never leaves by the mouth, dry and priced, which the three above may all pass over.
+  const inDry = search(w, body, 0, false, x0, z0, x1, z1, arrive, cells, mouth), inPriced = search(w, body, body.walkSpeed / body.swimSpeed, false, x0, z0, x1, z1, arrive, cells, mouth);
+  for (const leg of [dry, shortest, priced, inDry, inPriced]) {
     if (!leg) continue;
     if (outOf(mouth, leg.x, leg.z)) round = Number.isNaN(round) ? leg.seconds : Math.min(round, leg.seconds);
     else cross = Number.isNaN(cross) ? leg.seconds : Math.min(cross, leg.seconds);
@@ -270,7 +279,10 @@ function place(w: Lab, s: Scene, body: { radius: number; height: number; pace: n
       gx += rng.range(-8, 8);
       gz += rng.range(-8, 8);
     }
-    const start = freeNear(w, sx, sz, body.radius, body.height, (x, z) => clearYaw(w, move, x, z, s.start.yaw) >= 0), goal = freeNear(w, gx, gz, body.radius, body.height);
+    const start = freeNear(w, sx, sz, body.radius, body.height, (x, z) => clearYaw(w, move, x, z, s.start.yaw) >= 0);
+    // A goal is where the whole body can stand facing the way it comes in, not only its middle: a rex's head reaches 6 m.
+    const comes = Math.round((Math.atan2(gx - start.x, gz - start.z) / (2 * Math.PI)) * 65536) & 0xffff;
+    const goal = freeNear(w, gx, gz, body.radius, body.height, (x, z) => limbsClear(w, move, x, z, comes));
     const way = reach(w, s.kind, start.x, start.z, goal.x, goal.z, arrive);
     // An escape's goal is only a place far enough off, for the oracle: any way there will do.
     if (!((way / body.pace) * TICK_RATE <= WAY_SHARE * s.horizon) && !(s.intent?.kind === "escape" && Number.isFinite(way))) continue;
@@ -298,6 +310,7 @@ export function build(s0: Scene, at0?: Placed | null): Built {
   for (const st of s.standers) {
     const e = w.host.spawnCreature(st.kind, st.x, st.z, 1);
     if (e < 0) continue;
+    if (st.yaw !== undefined) w.world.ents.yaw[e] = mind.look[e] = st.yaw;
     mind.stay(e, st.until + s.horizon * 4);
     standers.push({ e, until: st.until, then: st.then });
   }
@@ -306,7 +319,13 @@ export function build(s0: Scene, at0?: Placed | null): Built {
   if (intent === "chase") {
     const pb = bodyOf(s.intent!.prey!), p = freeNear(w, goal.x, goal.z, pb.radius, pb.height);
     prey = w.host.spawnCreature(s.intent!.prey!, p.x, p.z, 1);
-    if (prey >= 0) mind.stay(prey, s.horizon * 4);
+    const moves = s.intent!.moves;
+    if (prey >= 0 && !moves) mind.stay(prey, s.horizon * 4);
+    // A line's far end moves as its start was moved when placed.
+    else if (prey >= 0 && moves?.to) {
+      const to = onMap(moves.to.x + goal.x - s.goal.x, moves.to.z + goal.z - s.goal.z);
+      mind.goTo(prey, to.x, to.z, moves.pace === "run" ? GOAL_RUN : GOAL_WALK);
+    }
   }
   const mover = w.host.spawnCreature(s.kind, start.x, start.z, 1);
   const threat = intent === "escape" ? { x: s.intent!.threat!.x, z: s.intent!.threat!.z } : null;
@@ -332,6 +351,10 @@ export interface Hooks {
   answered?(n: number, tick: number, pick: number): number;
   /** Stops the play once this holds. */
   stop?(tick: number): boolean;
+  /** Plays on past arrival, which is still recorded, until the hooks stop it or the limit. */
+  beyond?: boolean;
+  /** In a chase, the body left wholly to today's code while the policy decides for the other. */
+  spare?: "prey" | "mover";
   extra?: Installer;
 }
 
@@ -348,7 +371,7 @@ export interface Trace {
   round: boolean;
 }
 
-function healthShare(b: Built, e = b.mover): number {
+export function healthShare(b: Built, e = b.mover): number {
   const w = b.lab, rec = w.host.records.byPid.get(w.world.ents.pid[e]!);
   const v = rec?.vitals;
   if (!v) return 1;
@@ -390,7 +413,8 @@ export function progress(b: Built): { left: number; arrived: boolean } {
     const d = Math.hypot(x - b.threat!.x, z - b.threat!.z), safe = intent.threat!.safe;
     return { left: b.caught ? safe : Math.max(0, safe - d), arrived: !b.caught && d >= safe };
   }
-  if (intent?.kind === "chase") return { left: Math.hypot(ents.x[b.prey]! - x, ents.z[b.prey]! - z), arrived: healthShare(b, b.prey) < 1 };
+  // A first bite that kills leaves no health to read: a prey gone is bitten too.
+  if (intent?.kind === "chase") return { left: Math.hypot(ents.x[b.prey]! - x, ents.z[b.prey]! - z), arrived: (ents.flags[b.prey]! & F_ALIVE) === 0 || healthShare(b, b.prey) < 1 };
   const left = Math.hypot(b.goal.x - x, b.goal.z - z);
   return { left, arrived: left <= b.arrive };
 }
@@ -410,6 +434,20 @@ function chase(b: Built, t: number): void {
   else if (d < th.safe && t % SCARE_TICKS === 0 && mind.mind[b.mover] !== MIND_FLEE) b.lab.host.creatures.provoke(b.mover, b.threat!.x, b.threat!.z, -1);
 }
 
+/** Whether a chase's prey has been bitten: hurt, or gone. */
+export function bitten(b: Built): boolean {
+  return (b.lab.world.ents.flags[b.prey]! & F_ALIVE) === 0 || healthShare(b, b.prey) < 1;
+}
+
+/** A fleeing prey is sent each second FLEE_AHEAD metres on, away from the hunter and kept on the map, until it is bitten. */
+function flight(b: Built, t: number): void {
+  if (t % TICK_RATE !== 0 || bitten(b)) return;
+  const ents = b.lab.world.ents, px = ents.x[b.prey]!, pz = ents.z[b.prey]!;
+  const dx = px - ents.x[b.mover]!, dz = pz - ents.z[b.mover]!, d = Math.hypot(dx, dz) || 1;
+  const to = onMap(px + (dx / d) * FLEE_AHEAD, pz + (dz / d) * FLEE_AHEAD);
+  b.lab.host.creatures.mind.goTo(b.prey, to.x, to.z, b.scene.intent!.moves!.pace === "run" ? GOAL_RUN : GOAL_WALK);
+}
+
 /** Plays a built scene under `hooks` until it arrives, the hooks stop it, or `limit` ticks pass. */
 export function play(b: Built, hooks: Hooks, limit = b.scene.horizon): Trace {
   const w = b.lab, d = w.host.decide, mind = w.host.creatures.mind, ents = w.world.ents;
@@ -417,6 +455,7 @@ export function play(b: Built, hooks: Hooks, limit = b.scene.horizon): Trace {
   for (const m of hooks.models ?? []) d.trained.set(m.profile, m);
   const point = install(b, hooks.point, hooks.extra);
   d.set(policyText(hooks.point, hooks.policy));
+  d.spared = hooks.spare ? new Set([hooks.spare === "prey" ? b.prey : b.mover]) : null;
   const trace: Trace = { arrivedAt: -1, acted: 0, ticks: 0, stuckTicks: 0, decideMicros: [], answers: 0, round: false };
   const mouth = b.scene.pair?.mouth;
   if (Number.isNaN(b.way)) return trace;
@@ -438,17 +477,18 @@ export function play(b: Built, hooks: Hooks, limit = b.scene.horizon): Trace {
     step(tick);
     spent = (performance.now() - from) * 1000;
   };
-  const escape = b.scene.intent?.kind === "escape";
+  const escape = b.scene.intent?.kind === "escape", flees = b.scene.intent?.moves?.how === "flee";
   for (let t = 0; t < limit; t++) {
     const tick = w.world.tick;
-    if (progress(b).arrived) {
+    if (trace.arrivedAt < 0 && progress(b).arrived) {
       trace.arrivedAt = t;
-      break;
+      if (!hooks.beyond) break;
     }
     if (escape) {
       chase(b, t);
       if (b.caught) break;
     }
+    if (flees) flight(b, t);
     if (hooks.stop?.(tick)) break;
     for (const s of b.standers) if (s.then && tick === s.until) mind.goTo(s.e, s.then.x, s.then.z, GOAL_WALK);
     point.before(tick);

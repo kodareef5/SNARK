@@ -16,7 +16,8 @@ import { draw } from "../../tools/decide/random.ts";
 import { agreement, layouts } from "../../tools/decide/score.ts";
 import { build, clearYaw, gameReplayer, play, policyText } from "../../tools/decide/setups.ts";
 
-const scene = draw("water", 3);
+// A flooded U whose rex is still stuck now and then: its search swims, so most water scenes ask the ring no more.
+const scene = draw("water", 500026);
 
 /** Survey answers as decisions whose every open candidate cost the same, so none is dropped. */
 const asDecisions = (answers: Answer[]): Decision[] => answers.map((a, i) => {
@@ -109,7 +110,7 @@ test("decisions generated under a trained scorer are its own picks", async () =>
   const file = join(root, "ring.mid.warm.json");
   writeFileSync(file, JSON.stringify(writeModel(warm)));
   try {
-    const r = await generate({ point: "nav.ring", families: ["water"], scenes: 2, first: 3, workers: 2, seeds: 1, under: [file], fresh: true, root });
+    const r = await generate({ point: "nav.ring", families: ["water"], scenes: 2, first: 500025, workers: 2, seeds: 1, under: [file], fresh: true, root });
     expect([r.errors, r.thrown]).toEqual([[], 0]);
     const { manifest, decisions } = readData(join(root, "data", "nav.ring"), GAME_CATALOG.profiles);
     expect(manifest.runs.map((x) => x.under)).toEqual([file]);
