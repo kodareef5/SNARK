@@ -47,7 +47,8 @@
   /* Every child is one interface node; client/shell/ui.ts sets where it goes and how it looks. */
   #ui { position: fixed; inset: 0; overflow: hidden; pointer-events: none; color: #e3f4fc; font: 500 13px Hud, Arial, sans-serif; font-kerning: none; user-select: none; }
   #ui > * { position: absolute; left: 0; top: 0; box-sizing: border-box; white-space: pre; overflow: hidden; touch-action: none; }
-  #ui > input { border: 0; outline: 0; padding: 0 6px; font-family: inherit; user-select: text; }
+  #ui > input { border: 0; outline: 0; padding: 0 6px; font-family: inherit; }
+  #ui > input:not([type=range]) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
   #ui > input[type=range] { appearance: none; margin: 0; padding: 0; background: none; touch-action: none; cursor: ew-resize; }
   #ui > input[type=range]::-webkit-slider-runnable-track { height: 2px; background: transparent; }
   #ui > input[type=range]::-webkit-slider-thumb { appearance: none; width: 16px; height: 28px; margin-top: -13px; background: transparent; border: 0; }
@@ -70,6 +71,18 @@
   <a id="entry-back" href="./?screen=roster" hidden>Return to survivors</a>
 </section>
 <div id="ui"></div>
+<script>
+  // The game reads pointer events. Fields, sliders and links also use the browser's touch actions.
+  function keepGameTouch(event) {
+    const target = event.target instanceof Element ? event.target : event.target.parentElement;
+    if (!target?.closest("input, textarea, [contenteditable=true], a[href]")) event.preventDefault();
+  }
+  for (const surface of document.querySelectorAll("#view, #ui, #boot-splash")) {
+    for (const type of ["touchstart", "gesturestart", "selectstart", "contextmenu"]) {
+      surface.addEventListener(type, keepGameTouch, { passive: false });
+    }
+  }
+</script>
 <script type="module" src="main.js"></script>
 </body>
 </html>

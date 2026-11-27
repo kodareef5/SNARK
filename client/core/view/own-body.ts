@@ -73,12 +73,7 @@ export function ownBody(d: Director, f: AppFrame): void {
   body.state.setAction(session.own.act, f.holding >= 0 ? HOLD_CARRY : poseHold(reg.weapon[session.own.held] ?? FISTS), session.simTick - session.own.actTicks);
   body.state.seed = bodySeed(body.id);
   body.state.stride = session.driving < 0 && !session.own.seat ? predictedStride(session.ownStride, body.state) : -1;
-  // An emote is the server's to say: the one it plays for this body, as the view has it.
-  body.state.unpackEmote(0);
-  for (let i = 0; i < r.count; i++) if (r.id[i] === body.id && r.gen[i] === body.generation) {
-    body.state.unpackEmote(r.emote[i]!);
-    break;
-  }
+  body.state.unpackEmote(r.ownEmote);
   // A blow it reels from is in its predicted body, as the server last set it.
   body.state.react = session.own.react;
   // While riding, the mount is the body it predicts, drawn from the prediction and always from outside.
