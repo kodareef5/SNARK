@@ -649,7 +649,7 @@ export function castingOf(saved: unknown): Casting {
 
 /** Whether a choice's option makes a role attack the player (allowed only at hostility 2). */
 export function attacksPlayer(sc: Scene, choice: string, option: string): boolean {
-  return Object.values(sc.script).some((steps) => steps.some((st) => st.do === "attack" && st.target === "player" && st.when?.[choice] === option));
+  return Object.values(sc.script).some((steps) => steps.some((st) => (st.do === "attack" || st.do === "shoot") && st.target === "player" && st.when?.[choice] === option));
 }
 
 /** About how long a scene runs unseen: its waits and emotes at their middle, a minute of walking, capped by its most. */

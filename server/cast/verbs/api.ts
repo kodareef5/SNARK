@@ -8,6 +8,7 @@ import type { VerbSpec } from "../../../shared/cast/verbs.ts";
 import type { Rng } from "../../../shared/rng.ts";
 import type { Route } from "../drive.ts";
 import type { Cast } from "../engine.ts";
+import type { Foe, Gunfire } from "../gunfire.ts";
 import type { CastBodies, StagePlayer } from "../stage.ts";
 import type { CastWorld } from "../world.ts";
 
@@ -64,6 +65,8 @@ export interface Body {
   /** Cowering, then running from here; watching trouble from a way off, facing this. */
   fleeAfter: { x: number; z: number; cry: { n: number } } | null;
   watching: { x: number; z: number } | null;
+  /** A gunfight it is in (server/cast/gunfire.ts). */
+  gun?: Gunfire | null;
 }
 
 /** The stage as a verb sees it: one object, made once, its tick and players set each tick. */
@@ -94,6 +97,8 @@ export interface StageApi {
   speak(b: Body, key: string): boolean;
   queueAt(s: Story): Queue;
   fight(b: Body, t: Target): void;
+  /** Whom a target means to fight or shoot at, as `fight` chooses; null for none it may. */
+  foe(b: Body, t: Target): Foe | null;
   driveTo(b: Body, t: { x: number; z: number }, then: "alight" | "stay" | "none", fast?: boolean): void;
   leave(b: Body, pace?: string): void;
 }

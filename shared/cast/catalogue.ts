@@ -11,8 +11,9 @@ import { range, specOf, VERB_SPECS, type CheckWith, type VerbSpec } from "./verb
 export type Tier = "featured" | "extra";
 
 /** What a scene needs of the engine and the world. A scene whose needs are not all met is never cast. */
-export type Capability = "walk" | "drive" | "weapon" | "queue" | "emote" | "speech";
-export const CAPABILITIES: readonly Capability[] = ["walk", "drive", "weapon", "queue", "emote", "speech"];
+/** `weapon` draws one; `shoot` fires it. */
+export type Capability = "walk" | "drive" | "weapon" | "queue" | "emote" | "speech" | "shoot";
+export const CAPABILITIES: readonly Capability[] = ["walk", "drive", "weapon", "queue", "emote", "speech", "shoot"];
 
 /** What a spot is: where a scene may take place, or a person stand. */
 export type SpotTag =
@@ -79,6 +80,8 @@ export interface Archetype {
   traits?: Partial<Record<keyof Traits, [number, number]>>;
   /** What one carries, and what it holds in hand when a scene says hold. */
   items?: Record<string, number>;
+  /** How well one shoots, 0 to 1: its aim's error shrinks with it. 0.2 unless given. */
+  aim?: number;
   /** A pool of first names in `names` of the catalogue. */
   names: string;
   lines: Record<LineKey, string[]>;
@@ -121,6 +124,9 @@ export type Step = (
   /** Get into another role's car beside its driver, and go where it goes. */
   | { do: "ride"; with: string }
   | { do: "attack"; target: Target }
+  /** Shoots at a target with the gun in hand, in bursts, `s` seconds once it fires (unless given, till the target is
+   * down or the rounds are gone); `wide` aims to miss. */
+  | { do: "shoot"; target: Target; s?: [number, number]; wide?: boolean }
   /** Wait here until every role has reached a sync of the same name (a flash mob's beat, a meeting's handshake). */
   | { do: "sync"; name: string }
   /** Back to step `from` of its own script, a number of times in the range (rolled per body), then on. */
@@ -242,6 +248,7 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
     for (const i of Object.keys(a.items ?? {})) if (!known.items.has(i)) out.push(`archetype ${a.id}: carries ${i}, which is no item`);
     if (!c.names[a.names]?.length) out.push(`archetype ${a.id}: name pool ${a.names} is missing or empty`);
     if (!tables.has(a.reactions)) out.push(`archetype ${a.id}: reaction table ${a.reactions} is not in the catalogue`);
+    if (a.aim !== undefined && !(a.aim >= 0 && a.aim <= 1)) out.push(`archetype ${a.id}: aim is within 0 to 1`);
     for (const [k, r] of Object.entries(a.traits ?? {})) if (!TRAIT_NAMES.includes(k as keyof Traits) || !range(r) || r![1] > 1) out.push(`archetype ${a.id}: trait ${k} wants a range within 0 to 1`);
   }
   const w: CheckWith = { known, archetypes };

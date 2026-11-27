@@ -397,6 +397,14 @@ export class Behavior {
   private leaderGen = new Uint16Array(0);
   /** Owned creatures that are awake. */
   readonly owned = new Set<number>();
+  /**
+   * Awake bodies of Cast's people a wild hunter may take as prey, as it takes survivors (server/cast/host.ts fills it), and
+   * the call a hunter going for one makes first. One that leaves the set (asleep, nobody near) is let go.
+   */
+  readonly quarry = new Set<number>();
+  onHunt: ((hunter: number, prey: number) => void) | null = null;
+  /** 1 while its hunt is for a body of `quarry`. */
+  private quarried = new Uint8Array(0);
   /** Every awake creature, set by Creatures. The grid of wild creatures is filled from it. */
   herd: { readonly awake: Int32Array; awakeCount: number } | null = null;
   /** Called when a creature takes fright and stands through its startle before it runs. */
@@ -529,6 +537,7 @@ export class Behavior {
     this.rested = wider(this.rested, cap);
     this.calm = wider(this.calm, cap);
     this.ordered = wider(this.ordered, cap);
+    this.quarried = wider(this.quarried, cap);
     this.way = wider(this.way, cap);
     this.routeOf = wider(this.routeOf, cap);
     this.flightOf = wider(this.flightOf, cap);
@@ -1097,6 +1106,9 @@ export class Behavior {
       this.hunts++;
     }
     if (this.mind[e] !== MIND_HUNT || this.target[e] !== prey) this.lose(e);
+    const quarry = this.quarry.size > 0 && this.quarry.has(prey);
+    if (quarry && this.onHunt && (this.mind[e] !== MIND_HUNT || this.target[e] !== prey) && this.temper(e) === TEMPER_HUNTS) this.onHunt(e, prey);
+    this.quarried[e] = quarry ? 1 : 0;
     this.mind[e] = MIND_HUNT;
     this.target[e] = prey;
     this.targetGen[e] = ents.gen[prey]!;
@@ -1285,6 +1297,18 @@ export class Behavior {
         best = o;
       }
     }
+    // A wild one goes for Cast's people too, in the same sight and line.
+    if (team === 0) {
+      for (const o of this.quarry) {
+        if (o === e || (ents.flags[o]! & F_ALIVE) === 0) continue;
+        const dx = ents.x[o]! - ex;
+        const dz = ents.z[o]! - ez;
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= near || this.between(e, o) !== HIT_NONE) continue;
+        near = d2;
+        best = o;
+      }
+    }
     return best;
   }
 
@@ -1315,6 +1339,8 @@ export class Behavior {
       const prey = this.target[e]!;
       // The prey is gone, dead, replaced, or now on its own team.
       if (prey < 0 || (ents.flags[prey]! & F_ALIVE) === 0 || ents.gen[prey] !== this.targetGen[e] || (ents.team[e] !== 0 && ents.team[prey] === ents.team[e])) return this.rest(e, tick, 0);
+      // One of Cast's people nobody is near any more is never hunted down.
+      if (this.quarried[e] !== 0 && !this.quarry.has(prey)) return this.rest(e, tick, REST_TICKS);
       const flat = this.aim(e, prey);
       const hx = ents.x[e]! - this.homeX[e]!;
       const hz = ents.z[e]! - this.homeZ[e]!;

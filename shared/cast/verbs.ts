@@ -70,6 +70,16 @@ export const VERB_SPECS: { readonly [K in StepKind]: VerbSpec<StepOf<K>> } = {
       : [],
   },
   attack: { do: "attack", check: (st, sc) => target(st.target, sc) },
+  shoot: {
+    do: "shoot",
+    needs: "shoot",
+    check: (st, sc) => [
+      ...target(st.target, sc),
+      ...(st.target === "out" || st.target === "slot" ? ["shoots at a role, a player, the culprit, the place or a spot"] : []),
+      ...(st.s ? seconds(st.s) : []),
+    ],
+    seconds: (st) => (st.s ? mid(st.s) : 10),
+  },
   sync: {
     do: "sync",
     check: () => [],
