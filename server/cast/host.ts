@@ -9,6 +9,7 @@ import { ModelGate, openRouter, type Ask } from "./model.ts";
 import { Planner } from "./planner.ts";
 import { castBody, type CastStore } from "./people.ts";
 import { CastStage, type CastBodies, type IncidentKind, type StagePlayer } from "./stage.ts";
+import type { CarState } from "./drive.ts";
 import type { CastPlace, CastWorld, Mover } from "./world.ts";
 import type { Chat } from "../chat.ts";
 import type { Creatures } from "../creatures.ts";
@@ -36,6 +37,7 @@ import { BTN_JUMP } from "../../shared/sim/character.ts";
 import { F_ALIVE, F_AWAKE, F_HELD, F_PROP, GEAR_HELD } from "../../shared/sim/entities.ts";
 import type { Bodies, Revision, RevisedKind } from "../../shared/people/doc.ts";
 import { W_GUN } from "../../shared/sim/weapon.ts";
+import { isWheelVehicle } from "../../shared/sim/vehicle.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
 
 /** The rec.extra component a Cast body carries: the id of the person it is (server/persist/codec.ts lists it). */
@@ -89,6 +91,10 @@ export class CastHost {
   private readonly pool: StagePlayer[] = [];
   /** What a driver's look about it found, reused. */
   private readonly movers: Mover[] = [];
+  /** A car's state as the stage reads it, reused. */
+  private readonly carState: CarState = { x: 0, z: 0, yaw: 0, speed: 0 };
+  /** The objects `movers` hands out, kept however short the list it last gave. */
+  private readonly moverPool: Mover[] = [];
   /** The store as Cast reads it, or null. */
   readonly store: CastStore | null;
 
@@ -346,7 +352,7 @@ export class CastHost {
       },
       places: () => [...world.spawns.map((s) => ({ name: s.name, kind: "spawn", x: s.x, z: s.z })), ...this.ctx.places],
       movers: (x, z, r, self) => {
-        const ents = world.ents, reg = world.reg, dims = world.dims, out = this.movers, own = this.ctx.records.entOf.get(self) ?? -1;
+        const ents = world.ents, reg = world.reg, dims = world.dims, out = this.movers, pool = this.moverPool, own = this.ctx.records.entOf.get(self) ?? -1;
         let n = 0;
         const x0 = Math.max(0, Math.floor((x - r) / CHUNK_SIZE)), x1 = Math.min(dims.chunksX - 1, Math.floor((x + r) / CHUNK_SIZE));
         const z0 = Math.max(0, Math.floor((z - r) / CHUNK_SIZE)), z1 = Math.min(dims.chunksZ - 1, Math.floor((z + r) / CHUNK_SIZE));
@@ -355,7 +361,8 @@ export class CastHost {
             if (e === own || (ents.flags[e]! & (F_ALIVE | F_PROP | F_HELD)) !== F_ALIVE || ents.seat[e]! > 0) continue;
             const move = reg.move[ents.kind[e]!];
             if (!move || Math.abs(ents.x[e]! - x) > r || Math.abs(ents.z[e]! - z) > r) continue;
-            const def = reg.vehicle[ents.kind[e]!], m = (out[n] ??= { x: 0, z: 0, vx: 0, vz: 0, r: 0, car: false, yaw: 0, halfLength: 0 });
+            const def = reg.vehicle[ents.kind[e]!], m = (pool[n] ??= { x: 0, z: 0, vx: 0, vz: 0, r: 0, car: false, yaw: 0, halfLength: 0 });
+            out[n] = m;
             m.x = ents.x[e]!;
             m.z = ents.z[e]!;
             m.vx = ents.vx[e]!;
@@ -521,8 +528,17 @@ export class CastHost {
       car: (car) => {
         const e = ent(car);
         if (e < 0 || ents.vrow[e]! < 0) return null;
-        const yaw = ents.vehicleYaw[ents.vrow[e]!]!;
-        return { x: ents.x[e]!, z: ents.z[e]!, yaw, speed: Math.hypot(ents.vx[e]!, ents.vz[e]!), self: car, along: ents.vx[e]! * Math.sin(yaw) + ents.vz[e]! * Math.cos(yaw) };
+        // One object, filled again each call: the stage reads a car's state before it asks for another's.
+        const yaw = ents.vehicleYaw[ents.vrow[e]!]!, out = this.carState;
+        out.x = ents.x[e]!;
+        out.z = ents.z[e]!;
+        out.yaw = yaw;
+        out.speed = Math.hypot(ents.vx[e]!, ents.vz[e]!);
+        out.self = car;
+        out.along = ents.vx[e]! * Math.sin(yaw) + ents.vz[e]! * Math.cos(yaw);
+        const def = reg.vehicle[ents.kind[e]!];
+        out.size = def && isWheelVehicle(def) ? def.spec : undefined;
+        return out;
       },
       drive: (car, moveX, moveZ, handbrake) => {
         const e = ent(car);

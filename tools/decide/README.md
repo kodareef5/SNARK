@@ -88,7 +88,9 @@ bun tools/decide/drive-audit.ts --scenes 24 --workers 5 [--arc rule] [--out <new
 bun tools/decide/drive-audit.ts --scene oncoming:9 --trace --twice       one scene, twice a second, played twice
 bun tools/decide/drive-audit.ts --causes <audit.json>                    failures and contacts by kind
 taskset -c 2 bun tools/decide/drive-bench.ts                             a turn, a tick, an answer, a route
-bun tools/decide/arc-headroom.ts --scenes 12 --workers 5                 the best arc against the rule, forced
+bun tools/decide/arc-headroom.ts --scenes 48 --answers 3 --workers 6     the best arc against the rule, forced, tabulated
+bun tools/decide/arc-headroom.ts --report <headroom.json>               the table again
+taskset -c 2 bun tools/decide/drive-bench.ts --miami                     fifty cars on the Miami slice in a crowd
 ```
 
 ## Where files go

@@ -5,13 +5,13 @@
 // asks, and drives as off.
 
 import { answer as choose } from "../../shared/decide/forward.ts";
-import { ARC, ARC_SECONDS } from "../../shared/decide/profiles.ts";
-import { RULE_ARC } from "../../shared/decide/rules.ts";
+import { ARC } from "../../shared/decide/profiles.ts";
 import { tableFor } from "../../shared/decide/table.ts";
 import { signed, unit } from "../../shared/decide/units.ts";
 import { F_ALIVE } from "../../shared/sim/entities.ts";
-import { HALF_L, HALF_W, MAX_STEER, TURNING, WHEELBASE, arcEnd, arcGround, arcRoom } from "../cast/drive.ts";
-import type { ArcAsk, ArcQuestion, CastWorld } from "../cast/world.ts";
+import { COMPACT_SIZE, TURNING } from "../cast/drive.ts";
+import { GROUND_CLASS } from "../../shared/world/vehicle-surface.ts";
+import type { ArcAsk, ArcQuestion, CastWorld, Mover } from "../cast/world.ts";
 import type { ServerWorld } from "../world.ts";
 import { COST_RING, type Ask, type Decide, type Point } from "./decide.ts";
 
@@ -19,10 +19,17 @@ import { COST_RING, type Ask, type Decide, type Point } from "./decide.ts";
 export const STEERS = [-1, -0.4, 0, 0.4, 1] as const;
 export const BACK_STEERS = [-1, 0, 1] as const;
 const SLOW = 2, BACKING = -2.5;
-/** Candidates: the plain driver's own, each forward steer at its pace and slow, stopping, each backing steer. */
-export const ARCS = 1 + 2 * STEERS.length + 1 + BACK_STEERS.length;
+/** Candidates: the plain driver's own, each forward steer at its pace and slow, stopping, each backing steer, a pass on either side. */
+export const ARCS = 1 + 2 * STEERS.length + 1 + BACK_STEERS.length + 2;
+/** Passing: the gap kept to what is passed, the most moved over, the metres the move over takes, the room looked for beside. */
+const PASS_GAP = 0.5, PASS_MOST = 3, SHIFT_M = 8, BESIDE_M = 2;
+/** Seconds a pass counts against, and in which something coming the other way counts. */
+const PASSING_S = 6, ONCOMING_S = 4;
+const NONE: readonly Mover[] = [];
 /** Metres a second squared the driver corners at (of the compact's 7.5 or so); the most an arc is looked along. */
-const CORNERING = 4.5, MOST_M = 12;
+const CORNERING = 4.5, MOST_M = 20;
+/** Seconds a car keeps to a forward arc (the driver's ARC_HOLD), and the metres a second squared it brakes at. */
+const HOLD_S = 0.6, BRAKE = 5;
 /** Seconds held up that count fully in the state. */
 const HELD_MOST_S = 4;
 
@@ -34,6 +41,14 @@ export class DriveArc {
   /** Each candidate's steer and pace in the last answer. */
   private readonly steer = new Float64Array(ARCS);
   private readonly pace = new Float64Array(ARCS);
+  private readonly shift = new Float64Array(ARCS);
+  /** The question being answered and what its candidates share, while they are filled. */
+  private q: ArcQuestion | null = null;
+  private movers: readonly Mover[] = NONE;
+  private fast = 0;
+  private far = 0;
+  private lastPick = -1;
+  private k = 0;
   /** The question of each car this tick, by its entity, and the candidate each was given last. */
   private readonly asked = new Map<number, ArcQuestion>();
   private readonly last = new Map<number, number>();
@@ -52,7 +67,6 @@ export class DriveArc {
         arc.last.clear();
       },
     };
-    if (!decide.rules.has(ARC.name)) decide.rules.set(ARC.name, RULE_ARC);
     this.id = decide.add(this.point);
     this.ask = {
       on: () => decide.on(this.id),
@@ -71,74 +85,112 @@ export class DriveArc {
   private answer(e: number, ask: Ask): number {
     const q = this.asked.get(e);
     if (!q) return -1;
-    const t = this.table, c = ARC.c, s = ARC.s, car = q.car, w = this.cast;
+    const t = this.table, st = ARC.s, car = q.car;
     t.clear(ARCS);
-    t.state[s.stuck] = q.stuck ? 1 : 0;
-    t.state[s.held] = unit(q.held, HELD_MOST_S);
-    t.state[s.speed] = unit(car.speed, q.cruise);
-    t.state[s.ahead] = q.ahead ? 1 : 0;
-    const fast = Math.max(TURNING, Math.min(q.cruise, q.want)), far = Math.hypot(q.aimX - car.x, q.aimZ - car.z);
-    const movers = w.movers?.(car.x, car.z, MOST_M + 2 * HALF_L + 4, car.self ?? -1) ?? [];
-    const last = this.last.get(e) ?? -1;
-    let k = 0;
-    const fill = (steer: number, pace: number, plain: boolean) => {
-      const i = k++, at = i * t.width, dir = pace < 0 ? -1 : 1, speed = Math.abs(pace);
-      this.steer[i] = steer;
-      this.pace[i] = pace;
-      const row = t.rows;
-      row[at + c.pace] = signed(pace, q.cruise);
-      row[at + c.back] = pace < 0 ? 1 : 0;
-      row[at + c.stop] = pace === 0 ? 1 : 0;
-      row[at + c.plain] = plain ? 1 : 0;
-      row[at + c.held] = i === last ? 1 : 0;
-      if (pace === 0) {
-        // Standing still is neither free nor shut: half.
-        row[at + c.clear] = 0.5;
-        row[at + c.line] = Math.cos(Math.atan2(q.aimX - car.x, q.aimZ - car.z) - car.yaw);
-        row[at + c.ground] = w.ground(car.x, car.z) === 1 ? 1 : 0;
-        return;
-      }
-      const most = Math.min(MOST_M, speed * ARC_SECONDS + HALF_L);
-      let room = arcRoom(w, car, steer, dir, most);
-      const ex = arcEnd.x, ez = arcEnd.z, eyaw = arcEnd.yaw;
-      row[at + c.ground] = arcGround.share;
-      // What moves: where it will be when the car gets there, along the same arc, a metre at a time.
-      let closing = 0;
-      const bend = Math.tan(steer * MAX_STEER) / WHEELBASE;
-      let x = car.x, z = car.z, yaw = car.yaw;
-      for (let d = 1; d <= room && movers.length; d++) {
+    t.state[st.stuck] = q.stuck ? 1 : 0;
+    t.state[st.held] = unit(q.held, HELD_MOST_S);
+    t.state[st.speed] = unit(car.speed, q.cruise);
+    t.state[st.ahead] = q.ahead ? 1 : 0;
+    this.q = q;
+    this.fast = Math.max(TURNING, Math.min(q.cruise, q.want));
+    this.far = Math.hypot(q.aimX - car.x, q.aimZ - car.z);
+    const size = car.size ?? COMPACT_SIZE;
+    this.movers = this.cast.movers?.(car.x, car.z, MOST_M + 2 * size.halfLength + 6, car.self ?? -1) ?? NONE;
+    this.lastPick = this.last.get(e) ?? -1;
+    this.k = 0;
+    this.fill(q.steer, q.stuck ? 0 : Math.max(0, q.want), 0, true);
+    for (const steer of STEERS) this.fill(steer, this.fast, 0, false);
+    for (const steer of STEERS) this.fill(steer, SLOW, 0, false);
+    this.fill(0, 0, 0, false);
+    for (const steer of BACK_STEERS) this.fill(steer, BACKING, 0, false);
+    // Passing: over to the right of what was seen, and to its left, by as much as the two need.
+    const rx = -Math.cos(car.yaw), rz = Math.sin(car.yaw), sn = q.seen, side = (sn.x - car.x) * rx + (sn.z - car.z) * rz, need = size.halfWidth + sn.r + PASS_GAP;
+    this.fill(0, this.fast, Math.min(PASS_MOST, Math.max(0, side + need)), false);
+    this.fill(0, this.fast, Math.max(-PASS_MOST, Math.min(0, side - need)), false);
+    return choose("choice", t, ask(ARC, t));
+  }
+
+  /** Fills candidate `k`: an arc of `steer` at `pace`, or with `shift`, a move over that many metres right (or left) at `pace`. */
+  private fill(steer: number, pace: number, shift: number, plain: boolean): void {
+    const q = this.q!, t = this.table, c = ARC.c, car = q.car, w = this.cast, movers = this.movers;
+    const { halfWidth: hw, halfLength: hl, wheelbase, maxSteer } = car.size ?? COMPACT_SIZE;
+    const i = this.k++, at = i * t.width, dir = pace < 0 ? -1 : 1, speed = Math.abs(pace), row = t.rows;
+    const passing = i >= ARCS - 2;
+    this.steer[i] = steer;
+    this.pace[i] = pace;
+    this.shift[i] = shift;
+    row[at + c.pace] = signed(pace, q.cruise);
+    row[at + c.back] = pace < 0 ? 1 : 0;
+    row[at + c.stop] = pace === 0 ? 1 : 0;
+    row[at + c.plain] = plain ? 1 : 0;
+    row[at + c.held] = i === this.lastPick ? 1 : 0;
+    row[at + c.pass] = passing ? 1 : 0;
+    if (pace === 0) {
+      // Standing still is neither free nor shut: half.
+      row[at + c.clear] = 0.5;
+      row[at + c.line] = Math.cos(Math.atan2(q.aimX - car.x, q.aimZ - car.z) - car.yaw);
+      row[at + c.ground] = w.ground(car.x, car.z) === GROUND_CLASS.ASPHALT ? 1 : 0;
+      return;
+    }
+    // Along the way a metre at a time: something built at its leading end every other metre, and where each thing that
+    // moves will be when the car gets there.
+    // What its pace needs: the way it drives while it holds to the arc, then the way it stops in.
+    const need = speed * HOLD_S + (speed * speed) / (2 * BRAKE) + 1, most = Math.min(MOST_M, need + 1), bend = shift ? 0 : Math.tan(steer * maxSteer) / wheelbase;
+    const fx0 = Math.sin(car.yaw), fz0 = Math.cos(car.yaw), sn = q.seen, level = (sn.x - car.x) * fx0 + (sn.z - car.z) * fz0;
+    let x = car.x, z = car.z, yaw = car.yaw, room = most, closing = 0, meets = Infinity, on = 0, n = 0, by = Infinity, past = false;
+    for (let d = 1; d <= most; d++) {
+      if (shift) {
+        const over = shift * Math.min(1, d / SHIFT_M);
+        x = car.x + fx0 * d - fz0 * over;
+        z = car.z + fz0 * d + fx0 * over;
+      } else {
         yaw += dir * bend;
         x += dir * Math.sin(yaw);
         z += dir * Math.cos(yaw);
-        const nx = x + dir * Math.sin(yaw) * HALF_L, nz = z + dir * Math.cos(yaw) * HALF_L, when = d / speed;
-        let hit = false;
-        for (const m of movers) {
-          const mx = m.x + m.vx * when, mz = m.z + m.vz * when, reach = HALF_W + m.r + 0.3;
-          const gap = m.car ? distanceToAxis(nx, nz, mx, mz, m.yaw, Math.max(0, m.halfLength - m.r)) : Math.hypot(nx - mx, nz - mz);
-          if (gap >= reach) continue;
-          hit = true;
-          closing = Math.max(closing, speed - (m.vx * Math.sin(yaw) + m.vz * Math.cos(yaw)) * dir);
-        }
-        if (hit) {
-          room = d - 1;
-          break;
-        }
       }
-      // A forward arc with no room at all would touch at once.
-      if (room < 1 && dir > 0) t.mask[i] = 1;
-      row[at + c.clear] = unit(room / speed, ARC_SECONDS);
-      row[at + c.closing] = unit(closing, q.cruise);
-      row[at + c.curve] = unit(speed * speed * Math.abs(bend), CORNERING);
-      row[at + c.line] = Math.cos(Math.atan2(q.aimX - ex, q.aimZ - ez) - eyaw);
-      const went = Math.hypot(ex - car.x, ez - car.z);
-      row[at + c.gain] = went > 0.5 ? signed(far - Math.hypot(q.aimX - ex, q.aimZ - ez), went) : 0;
-    };
-    fill(q.steer, q.stuck ? 0 : Math.max(0, q.want), true);
-    for (const steer of STEERS) fill(steer, fast, false);
-    for (const steer of STEERS) fill(steer, SLOW, false);
-    fill(0, 0, false);
-    for (const steer of BACK_STEERS) fill(steer, BACKING, false);
-    return choose("choice", t, ask(ARC, t));
+      const nx = x + dir * Math.sin(yaw) * hl, nz = z + dir * Math.cos(yaw) * hl, when = d / speed;
+      if ((d & 1) === 0 && w.blocked(nx, nz, hw)) {
+        room = d - 1;
+        break;
+      }
+      n++;
+      if (w.ground(x, z) === GROUND_CLASS.ASPHALT) on++;
+      // Beside what was seen: how near the car comes to it, and whether it gets level with it.
+      if (q.ahead && dir > 0) {
+        const sx = sn.x + fx0 * sn.along * when, sz = sn.z + fz0 * sn.along * when;
+        by = Math.min(by, (sn.half ? axisDistance(x, z, sx, sz, sn.yaw, sn.half) : Math.hypot(x - sx, z - sz)) - hw - sn.r);
+        if ((x - car.x) * fx0 + (z - car.z) * fz0 >= level + sn.along * when) past = true;
+      }
+      let hit = false;
+      for (let m = 0; m < movers.length; m++) {
+        const o = movers[m]!, mx = o.x + o.vx * when, mz = o.z + o.vz * when;
+        const gap = o.car ? axisDistance(nx, nz, mx, mz, o.yaw, Math.max(0, o.halfLength - o.r)) : Math.hypot(nx - mx, nz - mz);
+        if (gap >= hw + o.r + 0.3) continue;
+        hit = true;
+        const along = (o.vx * Math.sin(yaw) + o.vz * Math.cos(yaw)) * dir;
+        closing = Math.max(closing, speed - along);
+        if (along < -0.5) meets = Math.min(meets, when);
+      }
+      if (hit) {
+        room = d - 1;
+        break;
+      }
+    }
+    // A forward way with no room at all would touch at once.
+    if (room < 1 && dir > 0) t.mask[i] = 1;
+    row[at + c.ground] = n ? on / n : 0;
+    row[at + c.clear] = unit(room, need);
+    row[at + c.beside] = past && by > 0 ? unit(by, BESIDE_M) : 0;
+    row[at + c.closing] = unit(closing, q.cruise);
+    row[at + c.oncoming] = meets === Infinity ? 0 : 1 - unit(meets, ONCOMING_S);
+    row[at + c.curve] = unit(speed * speed * Math.abs(bend), CORNERING);
+    // Lined up with the route: the bearing to its aim from where the way ends, or from the car where the way runs past it.
+    const ux = (q.aimX - car.x) / Math.max(0.01, this.far), uz = (q.aimZ - car.z) / Math.max(0.01, this.far), went = Math.hypot(x - car.x, z - car.z);
+    const run = (x - car.x) * ux + (z - car.z) * uz;
+    row[at + c.line] = run >= this.far - 1 ? Math.cos(Math.atan2(ux, uz) - yaw) : Math.cos(Math.atan2(q.aimX - x, q.aimZ - z) - yaw);
+    row[at + c.gain] = went > 0.5 ? signed(run, went) : 0;
+    // How long getting past what was seen takes at this pace.
+    if (q.ahead && dir > 0) row[at + c.passing] = unit((level + 2 * (sn.half + sn.r) + 2 * hl) / Math.max(0.5, speed - sn.along), PASSING_S);
   }
 
   private apply(e: number, pick: number): void {
@@ -146,11 +198,11 @@ export class DriveArc {
     this.asked.delete(e);
     if (!q || pick < 0) return;
     this.last.set(e, pick);
-    q.answer(this.steer[pick]!, this.pace[pick]!);
+    q.answer(this.steer[pick]!, this.pace[pick]!, this.shift[pick]!);
   }
 }
 
-function distanceToAxis(px: number, pz: number, x: number, z: number, yaw: number, half: number): number {
+function axisDistance(px: number, pz: number, x: number, z: number, yaw: number, half: number): number {
   const fx = Math.sin(yaw), fz = Math.cos(yaw), t = Math.max(-half, Math.min(half, (px - x) * fx + (pz - z) * fz));
   return Math.hypot(px - x - fx * t, pz - z - fz * t);
 }

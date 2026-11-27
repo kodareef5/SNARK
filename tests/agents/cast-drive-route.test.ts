@@ -62,3 +62,12 @@ test("a stuck car backs off toward the side with room behind it", () => {
   const s = backSteer(w, car, 110, 110);
   expect(arcClear(w, car, s, -1, 3.5)).toBeGreaterThan(arcClear(w, car, 0, -1, 3.5));
 });
+
+test("a route keeps a wide car out of a street only a compact fits down", () => {
+  // A street 9 m wide from x 60 to 200; ground open at both ends.
+  const w = world([[60, 0, 200, 123.5], [60, 132.5, 200, 256]]);
+  expect(route(w, 40, 128, 220, 128)).not.toBeNull();
+  const wide = { halfWidth: 2.2, halfLength: 4, wheelbase: 5, maxSteer: 0.5 };
+  const r = route(w, 40, 128, 220, 128, [], wide);
+  expect(r === null || r.z.every((z, i) => r.x[i]! < 60 || r.x[i]! > 200 || z < 123.5 || z > 132.5)).toBe(true);
+});

@@ -21,3 +21,11 @@ test("drive.arc by its rule waits behind a creature standing in the lane, then g
   expect(rule.bodies).toBe(0);
   expect(rule.arrivedAt).toBeGreaterThan(0);
 });
+
+test("drive.arc by its rule gets past a slower car untouched and sooner", () => {
+  const s = streetScene("slower", 19), plain = play(s).drive, rule = play(s, { arc: "rule" }).drive;
+  expect(plain.cars).toBeGreaterThan(0);
+  expect(rule.cars).toBe(0);
+  expect(rule.arrivedAt).toBeGreaterThan(0);
+  expect(rule.arrivedAt).toBeLessThan(plain.arrivedAt);
+});

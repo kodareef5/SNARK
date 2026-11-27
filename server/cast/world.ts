@@ -34,7 +34,7 @@ export interface Mover {
  * and a pace, metres a second, less than 0 to back.
  */
 export interface ArcQuestion {
-  car: { x: number; z: number; yaw: number; speed: number; self?: number; along?: number };
+  car: { x: number; z: number; yaw: number; speed: number; self?: number; along?: number; size?: { readonly halfWidth: number; readonly halfLength: number; readonly wheelbase: number; readonly maxSteer: number } };
   aimX: number;
   aimZ: number;
   want: number;
@@ -43,7 +43,10 @@ export interface ArcQuestion {
   stuck: boolean;
   held: number;
   ahead: boolean;
-  answer(steer: number, pace: number): void;
+  /** What it saw: where, its radius and, for a car, its heading and half its length; its speed along the car's way. */
+  seen: { x: number; z: number; r: number; yaw: number; half: number; along: number };
+  /** The arc chosen: a steer, a pace, and, to pass something, metres to move over to the right of the route (less than 0 left). */
+  answer(steer: number, pace: number, shift: number): void;
 }
 
 /** The decider's steering point as a driver reaches it: whether anything decides it, whether its answers are acted on

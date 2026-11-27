@@ -117,7 +117,7 @@ function answers(n: number): number[] {
   h.spawnCreature("core:trike", 25, 112, 1);
   w.tick();
   const point = h.decide.points.find((p) => p.name === "drive.arc")!, ask = (p: Profile, t: Table) => (scoreTable(RULE_ARC, p, t), 1);
-  const q: ArcQuestion = { car: { x: 25, z: 100, yaw: 0, speed: 6, self: ents.pid[car]!, along: 6 }, aimX: 25, aimZ: 140, want: 9, steer: 0, cruise: 9, stuck: false, held: 0, ahead: true, answer: () => {} };
+  const q: ArcQuestion = { car: { x: 25, z: 100, yaw: 0, speed: 6, self: ents.pid[car]!, along: 6 }, aimX: 25, aimZ: 140, want: 9, steer: 0, cruise: 9, stuck: false, held: 0, ahead: true, seen: { x: 25, z: 112, r: 1.2, yaw: 0, half: 0, along: 0 }, answer: () => {} };
   const times: number[] = [];
   for (let i = 0; i < n; i++) {
     cw.arc!.ask(q);
@@ -129,7 +129,67 @@ function answers(n: number): number[] {
   return times;
 }
 
-if (import.meta.main) {
+/**
+ * `cars` cars driving across the Miami slice among `crowd` creatures and people, for `seconds`, with drive.arc set to
+ * `arc`: each driver's turn and each tick, in microseconds.
+ */
+function miami(cars: number, crowd: number, seconds: number, arc: string): { tick: number[]; turn: number[]; asked: number } {
+  const w = lab(miamiStreets(), 1), h = w.host, cw = h.cast.cast.world, ents = w.world.ents, rng = new Rng(5);
+  h.decide.set(`drive.arc=${arc}`);
+  const list: { e: number; d: Driver; gx: number; gz: number }[] = [];
+  for (const [x, z, gx, gz] of pairs(cw, rng, 150, cars * 8)) {
+    if (list.length >= cars || list.some((c) => Math.hypot(ents.x[c.e]! - x, ents.z[c.e]! - z) < 12)) continue;
+    const e = h.spawnVehicle("core:compact", x, z, 0, Math.atan2(gx - x, gz - z));
+    if (e < 0 || seat(w, e) < 0) continue;
+    list.push({ e, d: new Driver(), gx, gz });
+  }
+  const kinds = ["core:civilian", "core:dodo", "core:raptor", "core:parasaur"];
+  for (let n = 0, tries = 0; n < crowd && tries < crowd * 50; tries++) {
+    const x = rng.range(20, cw.sizeX - 20), z = rng.range(20, cw.sizeZ - 20);
+    if (cw.blocked(x, z, 0.6)) continue;
+    const e = h.spawnCreature(kinds[n % kinds.length]!, x, z, 1);
+    if (e >= 0) n++;
+  }
+  for (let t = 0; t < 60; t++) w.tick();
+  const tick: number[] = [], turn: number[] = [], car: CarState = { x: 0, z: 0, yaw: 0, speed: 0 };
+  const none = () => false;
+  for (let t = 0; t < seconds * TICK_RATE; t++) {
+    const from = performance.now();
+    for (const c of list) {
+      if ((ents.pid[c.e]! + w.world.tick) % TURN !== 0) continue;
+      const v = ents.vrow[c.e]!;
+      car.x = ents.x[c.e]!;
+      car.z = ents.z[c.e]!;
+      car.yaw = ents.vehicleYaw[v]!;
+      car.speed = Math.hypot(ents.vx[c.e]!, ents.vz[c.e]!);
+      car.self = ents.pid[c.e]!;
+      car.along = ents.vx[c.e]! * Math.sin(car.yaw) + ents.vz[c.e]! * Math.cos(car.yaw);
+      const routes = c.d.routes, at = performance.now();
+      const r = c.d.turn(cw, w.world.tick, car, c.gx, c.gz, none);
+      if (c.d.routes === routes) turn.push((performance.now() - at) * 1000);
+      h.urban.drive(c.e, c.d.moveX, c.d.moveZ, c.d.handbrake ? 1 : 0);
+      if (r === "done" || r === "none") {
+        const [, , gx, gz] = pairs(cw, rng, 150, 1)[0] ?? [0, 0, c.gx, c.gz];
+        c.gx = gx;
+        c.gz = gz;
+        c.d.reset();
+      }
+    }
+    w.tick();
+    tick.push((performance.now() - from) * 1000);
+  }
+  const asked = h.decide.report().points.find((p) => p.name === "drive.arc")?.counts.answered ?? 0;
+  h.shutdown();
+  return { tick, turn, asked };
+}
+
+if (import.meta.main && process.argv.includes("--miami")) {
+  const cars = Number(arg("--cars") ?? 50), crowd = Number(arg("--crowd") ?? 200), seconds = Number(arg("--seconds") ?? 20);
+  for (const arc of ["off", "rule"]) {
+    const m = miami(cars, crowd, seconds, arc), sum = m.turn.reduce((a, b) => a + b, 0);
+    console.log(`Miami, ${cars} cars among ${crowd} creatures and people, drive.arc ${arc}: a turn ${r1(q(m.turn, 0.5))} µs, 99th percentile ${r1(q(m.turn, 0.99))}, the drivers' turns ${r1(sum / (seconds * TICK_RATE))} µs a tick all told; a tick ${r1(q(m.tick, 0.5))} µs, 99th percentile ${r1(q(m.tick, 0.99))}; ${m.asked} answers`);
+  }
+} else if (import.meta.main) {
   const cars = Number(arg("--cars") ?? 8), seconds = Number(arg("--seconds") ?? 20);
   const parked = drive(cars, seconds, false), driven = drive(cars, seconds, true), arcs = drive(cars, seconds, true, "rule");
   console.log(`a driver's turn, with no route asked: ${r1(q(driven.turn, 0.5))} µs, 99th percentile ${r1(q(driven.turn, 0.99))}, of ${driven.turn.length}; a car's share of a tick a third of it`);

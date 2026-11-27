@@ -164,6 +164,10 @@ export class CastStage implements Stage {
   readonly log: { pid: number; what: "in" | "out"; x: number; z: number; seen: boolean; t: number }[] = [];
   /** Keep the log of comings and goings (tests); off in a server. */
   logging = false;
+  /** The body whose car is being driven, and the players it sees: so its driver's look needs no function made each turn. */
+  private driving: Body | null = null;
+  private drivingPlayers: readonly StagePlayer[] = [];
+  private readonly aheadOf = (car: CarState): boolean => this.ahead(this.driving!, car, this.drivingPlayers);
 
   constructor(cast: Cast, bodies: CastBodies, seed: number) {
     this.cast = cast;
@@ -767,7 +771,9 @@ export class CastStage implements Stage {
       return;
     }
     b.boarding = false;
-    const turn = b.drive.turn(this.world, tick, car, t.x, t.z, (c) => this.ahead(b, c, players), fast ? FAST : undefined);
+    this.driving = b;
+    this.drivingPlayers = players;
+    const turn = b.drive.turn(this.world, tick, car, t.x, t.z, this.aheadOf, fast ? FAST : undefined);
     if (turn === "none") {
       // No way by road: it gets out and goes on foot.
       if (alight && this.bodies.alight(b.pid)) this.advance(b, tick);

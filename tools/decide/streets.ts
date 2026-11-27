@@ -12,10 +12,12 @@ import { Rng } from "../../shared/rng.ts";
 import type { MapData, MapStatic } from "../../shared/world/mapfile.ts";
 import { StructureStore } from "../../shared/world/structures.ts";
 import { GROUND_CLASS } from "../../shared/world/vehicle-surface.ts";
+import { isWheelVehicle } from "../../shared/sim/vehicle.ts";
 import { miamiSlice } from "../../tests/fixtures/cityslice.ts";
 import { flatMap } from "../../tests/fixtures/map.ts";
 import { coreRegistry } from "../../tests/fixtures/world.ts";
 import { LEAVE } from "../../server/decide/decide.ts";
+import type { Table } from "../../shared/decide/table.ts";
 import { lab, stateHash, type Lab } from "./world.ts";
 
 export const STREET_FAMILIES = ["straight", "corner", "sbend", "junction", "parkedPass", "parkedBlock", "oncoming", "slower", "creatureCrossing", "personCrossing", "standing", "deadEnd", "behind", "kerb", "offRoad", "miami"] as const;
@@ -429,6 +431,8 @@ export interface PlayOptions {
   arc?: "off" | "rule";
   /** Sees each answer of the steering point for the car (`n` counts them from 0) and its mask, and returns the candidate to act on, or LEAVE. */
   force?: (n: number, pick: number, mask: Uint8Array) => number;
+  /** Sees the table of each answer of the steering point for the car, as it was filled. */
+  seen?: (n: number, table: Table) => void;
   /** Stops the play once this holds. */
   stop?: (tick: number) => boolean;
   /** Takes the steering point from the world Cast's drivers see, as a server without one. */
@@ -444,6 +448,8 @@ function carState(w: Lab, e: number, out: CarState): CarState {
   out.speed = Math.hypot(ents.vx[e]!, ents.vz[e]!);
   out.self = ents.pid[e]!;
   out.along = ents.vx[e]! * Math.sin(out.yaw) + ents.vz[e]! * Math.cos(out.yaw);
+  const def = w.world.reg.vehicle[ents.kind[e]!];
+  out.size = def && isWheelVehicle(def) ? def.spec : undefined;
   return out;
 }
 
@@ -595,7 +601,9 @@ export function play(s: StreetScene, opts: PlayOptions = {}): Played {
   const arcPoint = h.decide.points.findIndex((p) => p.name === "drive.arc");
   h.decide.force = (point, e, pick) => {
     if (point !== arcPoint || e !== car) return LEAVE;
-    const n = drive.arcs++, forced = opts.force ? opts.force(n, pick, h.decide.points[arcPoint]!.tables[0]!.table.mask) : LEAVE;
+    const table = h.decide.points[arcPoint]!.tables[0]!.table, n = drive.arcs++;
+    opts.seen?.(n, table);
+    const forced = opts.force ? opts.force(n, pick, table.mask) : LEAVE;
     drive.picks.push(forced >= 0 ? forced : pick);
     return forced;
   };
