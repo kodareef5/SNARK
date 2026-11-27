@@ -7,6 +7,7 @@ import { addCombatCommands } from "./combat.ts";
 import { addCoreCommands } from "./core.ts";
 import { addCreatureCommands } from "./creatures.ts";
 import { addFlightCommands } from "./flight.ts";
+import { addCreatureFlightCommands } from "./flight-creature.ts";
 import { addGliderCommands } from "./flight-glider.ts";
 import { addSkateCommands } from "./flight-skate.ts";
 import { addHeliCommands } from "./flight-heli.ts";
@@ -29,4 +30,5 @@ export const COMMAND_FAMILIES: readonly (readonly [family: string, add: (con: Co
   ["Cluster", addClusterCommands],
   ["Permissions", addPermissionsCommands],
   ["Gliders", addGliderCommands],
+  ["Flown creatures", addCreatureFlightCommands],
 ];

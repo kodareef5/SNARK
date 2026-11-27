@@ -6,15 +6,16 @@
 import { capsuleFree, type CollisionWorld } from "../../shared/world/collide.ts";
 
 /** Metres a cell is on a side, and how far round the start and the goal the grid reaches, and above the higher. */
-const CELL = 1.5;
-const MARGIN = 30;
-const ABOVE = 40;
+const CELL_SIZE = 1.5;
+const MARGIN_SIZE = 30;
+const ABOVE_SIZE = 40;
 
 /**
  * Metres of the shortest way through free cells for a body of radius `r` and height `h` from feet (x0, y0, z0) to within
- * `reach` of feet (x1, y1, z1), or NaN where there is none.
+ * `reach` of feet (x1, y1, z1), or NaN where there is none. `grid` may change the cell and how far the grid reaches.
  */
-export function flightWay(w: CollisionWorld, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, h: number, reach: number): number {
+export function flightWay(w: CollisionWorld, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, h: number, reach: number, grid: { cell?: number; margin?: number; above?: number } = {}): number {
+  const CELL = grid.cell ?? CELL_SIZE, MARGIN = grid.margin ?? MARGIN_SIZE, ABOVE = grid.above ?? ABOVE_SIZE;
   const minX = Math.max(r, Math.min(x0, x1) - MARGIN), minZ = Math.max(r, Math.min(z0, z1) - MARGIN);
   const maxX = Math.min(w.hf.sizeX - r, Math.max(x0, x1) + MARGIN), maxZ = Math.min(w.hf.sizeZ - r, Math.max(z0, z1) + MARGIN);
   const minY = Math.min(y0, y1) - 2, maxY = Math.max(y0, y1) + ABOVE;
