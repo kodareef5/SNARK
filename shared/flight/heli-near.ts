@@ -35,7 +35,7 @@ export interface HeliShapes {
 
 /** A rotor as the real sweep holds it, a 24-sided polygon round its disc, and a margin for what a tick's sweep covers. */
 const rotorReach = (r: number): number => r / Math.cos(Math.PI / 24) + ROTOR_SKIN;
-export const ROTOR_SKIN = 0.15;
+export const ROTOR_SKIN = 0.05;
 
 const shapesOf = new WeakMap<RotorVehicleDefinition, HeliShapes>();
 
