@@ -103,7 +103,7 @@ export interface ModelGround {
 }
 
 /** Metres under the skids' level a tilted hull's tip may reach and still set down on them. */
-const TIP = 0.03;
+const TIP = 0.012;
 
 /** A vector the attitude turned, scratch. */
 let rx = 0, ry = 0, rz = 0;
