@@ -1,0 +1,64 @@
+// What the flight lab counts of one play of a scene, for every craft alike, so the audit reads them all the same way.
+
+/** `pilot` flies with the look-ahead; `base` with the plain seek alone, straight at the next gate. */
+export type Mode = "pilot" | "base";
+
+/** What one play of a scene counts. */
+export interface Played {
+  family: string;
+  seed: number;
+  mode: Mode;
+  /** Gates passed in order of those there are, whether it did what the scene asks, and when (seconds, NaN for never). */
+  gates: number;
+  of: number;
+  arrived: boolean;
+  seconds: number;
+  bound: number;
+  /** Things struck in flight and the speed of the worst, metres a second; health lost, a share of the whole in hundredths. */
+  contacts: number;
+  worst: number;
+  health: number;
+  /** Reserve ticks and stamina points spent. */
+  reserve: number;
+  stamina: number;
+  /** Changes of manoeuvre a second, the view's mean turn in degrees a second, and ticks spent stopped short of the end. */
+  switches: number;
+  turn: number;
+  stopped: number;
+  /** Smoothness: the view's mean change of turn rate, degrees a second squared, and of level acceleration, m/s³. */
+  jerk?: number;
+  paceJerk?: number;
+  /** Mean level speed in flight as a share of the best the craft holds. */
+  kept?: number;
+  /** Of the time in flight, the share at the craft's best level speed or over it. */
+  fast?: number;
+  /** The pilot's character, where it was not the even one. */
+  traits?: string;
+  decisions: number;
+  steps: number;
+  /** In a chase or a flight: caught, and the share of the time out of the pursuer's sight. */
+  caught?: boolean;
+  unseen?: number;
+  /** A glider's first touchdown, down and level metres a second; metres over the landing as it came within reach of it; metres from it at the end. */
+  touchdown?: number;
+  touchLevel?: number;
+  spare?: number;
+  miss?: number;
+  /** A skateboard's: bails, its mean speed in metres a second, points banked, and landings Perfect, Clean and Sloppy. */
+  bails?: number;
+  speedKept?: number;
+  /** A skateboard's: the mean of what it could hold where it rode, its measured top speed on that ground. */
+  speedTop?: number;
+  points?: number;
+  grades?: number[];
+  /** A craft's own: rotor strikes among the contacts, and whether it was wrecked. */
+  rotor?: number;
+  wrecked?: boolean;
+  /** The most level speed reached, as a share of the best the craft holds. */
+  fastest?: number;
+  /** What was wrong with the scene itself, which a pilot cannot be blamed for. */
+  faults: string[];
+  /** Ticks each manoeuvre was in hand, by name. */
+  held?: Record<string, number>;
+  hash: number;
+}

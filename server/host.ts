@@ -27,6 +27,8 @@ import { Fixtures } from "./fixtures.ts";
 import { Beds, type Place } from "./beds.ts";
 import { CastHost } from "./cast/host.ts";
 import { Decide } from "./decide/decide.ts";
+import { Flight } from "./flight.ts";
+import { Skating } from "./flight-skate.ts";
 import { LineLog } from "./decide/log.ts";
 import { addNav } from "./decide/nav.ts";
 import { addDriveArc } from "./decide/drive-arc.ts";
@@ -277,6 +279,10 @@ export interface Host {
   readonly survivorLog: SurvivorLog;
   readonly game: GameServer;
   readonly creatures: Creatures;
+  /** Bodies the server flies with a player's keys (server/flight.ts). */
+  readonly flight: Flight;
+  /** Boards the server rides with a player's keys (server/flight-skate.ts). */
+  readonly skating: Skating;
   readonly impale: CreatureImpale;
   readonly items: Items;
   readonly survival: Survival;
@@ -2016,6 +2022,17 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     settings: () => ({ policy: rules.text("DecidePolicy"), sample: rules.num("DecideSample"), megabytes: rules.num("DecideLogMegabytes") }),
     log: opts.dbPath ? new LineLog(join(dirname(resolve(opts.dbPath)), "decide"), `decide-w${records.worldId}`) : null,
   });
+  // Bodies the server flies (server/flight.ts): none until something is asked to fly.
+  const flightSettings = { reaction: 0, turnRate: 0, steps: 0 };
+  const flight = new Flight(world, lane, () => {
+    flightSettings.reaction = rules.num("FlightReactionTicks");
+    flightSettings.turnRate = rules.num("FlightTurnRate");
+    flightSettings.steps = rules.num("FlightStepsPerTick");
+    return flightSettings;
+  });
+  creatures.flight = flight;
+  flight.safeLanding = (kind) => survival.safeLanding(kind);
+  const skating = new Skating(world, urban, lane, () => rules.num("FlightSkateStepsPerTick"));
   // The stuck ladder's points (server/decide/nav.ts): movers that are snagged or stuck get out.
   creatures.mind.decide = decide;
   const nav = addNav(decide, world, creatures.mind, game.players.blocking);
@@ -2528,6 +2545,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     supply,
     mark(PART.life),
     // Riders move with their mounts before combat aims at either.
+    skating,
     urban,
     { step: () => hitches.latch() },
     { step: (tick) => airSupport.step(tick) },
@@ -2546,6 +2564,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     physics(loose, LANE_ROW.loose),
     clouds,
     mark(PART.combat),
+    flight,
+    mark(PART.flight),
     courses,
     creatures,
     mark(PART.creatures),
@@ -2757,6 +2777,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     spawnCreature,
     spawnVehicle,
     refreshBody,
+    flight,
+    skating,
     exec: (line, client) => con.exec({ host, client: client ?? null }, line),
     idle: () => persistence?.idle(),
     shutdown() {

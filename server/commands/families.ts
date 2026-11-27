@@ -6,6 +6,10 @@ import { addClusterCommands } from "./cluster.ts";
 import { addCombatCommands } from "./combat.ts";
 import { addCoreCommands } from "./core.ts";
 import { addCreatureCommands } from "./creatures.ts";
+import { addFlightCommands } from "./flight.ts";
+import { addGliderCommands } from "./flight-glider.ts";
+import { addSkateCommands } from "./flight-skate.ts";
+import { addHeliCommands } from "./flight-heli.ts";
 import { addLookCommands } from "./looks.ts";
 import { addPermissionsCommands } from "./permissions.ts";
 import { addSettingsCommands } from "./settings.ts";
@@ -18,7 +22,11 @@ export const COMMAND_FAMILIES: readonly (readonly [family: string, add: (con: Co
   ["Tribes and talk", addSocialCommands],
   ["Looks", addLookCommands],
   ["Creatures and breeding", addCreatureCommands],
+  ["Flying bodies", addFlightCommands],
+  ["Skateboards ridden by the server", addSkateCommands],
+  ["Flown helicopters", addHeliCommands],
   ["Settings", addSettingsCommands],
   ["Cluster", addClusterCommands],
   ["Permissions", addPermissionsCommands],
+  ["Gliders", addGliderCommands],
 ];

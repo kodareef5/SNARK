@@ -331,10 +331,15 @@ export class Survival {
     if (rec.vitals) this.update(rec);
   }
 
+  /** Metres a second down a body of `kind` may land at unhurt, as the rules have it now. */
+  safeLanding(kind: number): number {
+    return (kind === this.survivor ? SAFE_LANDING : CREATURE_SAFE_LANDING) * (this.rules ? this.rules.num("MaxFallSpeedMultiplier") : 1);
+  }
+
   /** `speed` is in metres per second. */
   landed(rec: EntityRecord, speed: number): void {
     const person = rec.kind === this.survivor;
-    const safe = (person ? SAFE_LANDING : CREATURE_SAFE_LANDING) * (this.rules ? this.rules.num("MaxFallSpeedMultiplier") : 1);
+    const safe = this.safeLanding(rec.kind);
     if (!(speed > safe)) return;
     this.crushed(rec, (speed - safe) * (person ? LANDING_DAMAGE : CREATURE_LANDING_DAMAGE));
   }
