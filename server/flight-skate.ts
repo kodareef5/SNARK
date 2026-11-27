@@ -220,7 +220,7 @@ export class Skating {
     this.micros += this.lastMicros;
   }
 
-  /** The bodies within SEEN metres of a board, its rider aside; a vehicle as discs that cover its box. */
+  /** The nearest bodies within SEEN metres of a board, its rider aside; a vehicle as discs that cover its box. */
   private look(s: Skater): void {
     const crowd = this.crowd, ents = this.world.ents, reg = this.world.reg, dims = this.world.dims;
     crowd.clear();
@@ -240,13 +240,13 @@ export class Skating {
             const half = v.spec.halfLength, wide = v.spec.halfWidth, yaw = ents.vehicleYaw[ents.vrow[o]!]!;
             const n = Math.max(1, Math.ceil(half / (wide * 0.5))), step = (2 * half) / n, r = Math.hypot(wide, step / 2);
             for (let k = 0; k < n; k++) {
-              const at = -half + step * (k + 0.5);
-              crowd.add(ents.x[o]! + Math.sin(yaw) * at, ents.y[o]!, ents.z[o]! + Math.cos(yaw) * at, ents.vx[o]!, ents.vy[o]!, ents.vz[o]!, r, v.spec.height);
+              const at = -half + step * (k + 0.5), cx = ents.x[o]! + Math.sin(yaw) * at, cz = ents.z[o]! + Math.cos(yaw) * at;
+              crowd.near((cx - x) * (cx - x) + (cz - z) * (cz - z), cx, ents.y[o]!, cz, ents.vx[o]!, ents.vy[o]!, ents.vz[o]!, r, v.spec.height);
             }
             continue;
           }
           const p = reg.move[ents.kind[o]!];
-          if (p) crowd.add(ents.x[o]!, ents.y[o]!, ents.z[o]!, ents.vx[o]!, ents.vy[o]!, ents.vz[o]!, p.radius + CROWD_MARGIN, p.height);
+          if (p) crowd.near(dx * dx + dz * dz, ents.x[o]!, ents.y[o]!, ents.z[o]!, ents.vx[o]!, ents.vy[o]!, ents.vz[o]!, p.radius + CROWD_MARGIN, p.height);
         }
       }
     }
