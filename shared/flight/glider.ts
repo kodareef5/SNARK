@@ -162,6 +162,13 @@ export class GliderCraft implements BodyCraft {
     return true;
   }
 
+  alike(m: Manoeuvre, t: number, s: BodyState, _passing: boolean): number {
+    // Past its own part a manoeuvre glides on as the plain glide does.
+    const id = m.id;
+    const part = id === WIDE_L || id === WIDE_R ? WIDE_TICKS : id === DIVE ? scaled(DIVE_TICKS, s.traits.eagerness, 0.75, 1.25) : id === FLARE ? FLARE_TICKS : id === LET_GO ? LET_GO_TICKS : Infinity;
+    return t >= part ? SEEK : -1;
+  }
+
   begin(_m: Manoeuvre, s: BodyState): void {
     s.fired = false;
   }
