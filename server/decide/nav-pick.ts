@@ -18,7 +18,7 @@ import { tableFor } from "../../shared/decide/table.ts";
 import { soon } from "../../shared/decide/units.ts";
 import { F_AWAKE } from "../../shared/sim/entities.ts";
 import { PRIORITY_MOST, WAYPOINT_KINDS, worthOf, type Objective, type Waypoint } from "../../shared/world/course.ts";
-import { PATH_FOUND, PATH_LEG, PATH_NONE, PathFinder } from "../../shared/world/path.ts";
+import { PATH_FOUND, PATH_LEG, PATH_NONE, PathFinder, type Walker } from "../../shared/world/path.ts";
 import type { Behavior } from "../behavior.ts";
 import type { Lane } from "../lane.ts";
 import type { Courses, Picker } from "../courses.ts";
@@ -137,9 +137,10 @@ export class Pick implements Picker {
   private readonly decide: Decide;
   private readonly lane: Lane | null;
   private readonly table = tableFor(PICK, PICK_MOST);
-  /** One for the searches spread over ticks, and one for the straight walks tried between them. */
+  /** The searches spread over ticks, and the straight walks tried between them, for the body and swim of `sightBody`. */
   private readonly finder: PathFinder;
-  private readonly sighter: PathFinder;
+  private sightBody: Walker;
+  private sightSwim = 0;
   /** Of the last answer, by candidate: the choice made for, and the detour taken first or -1. */
   private readonly aimOf = new Int32Array(PICK_MOST);
   private readonly detourOf = new Int32Array(PICK_MOST);
@@ -169,8 +170,7 @@ export class Pick implements Picker {
     this.lane = lane;
     this.finder = new PathFinder(world, world.reg.move[world.reg.index.get("core:survivor") ?? 0]!);
     this.finder.doorways = world.reg.doorway;
-    this.sighter = new PathFinder(world, this.finder.body);
-    this.sighter.doorways = world.reg.doorway;
+    this.sightBody = this.finder.body;
     const pick = this;
     this.point = {
       name: "nav.pick", cost: COST_RING, horizon: 0, tables: [{ profile: PICK, table: this.table }],
@@ -237,7 +237,7 @@ export class Pick implements Picker {
         this.settle(job, job.next - 1);
         continue;
       }
-      const more = this.begin(job);
+      const more = this.begin(job, left);
       left -= this.charge;
       this.charge = 0;
       if (!more) {
@@ -303,16 +303,20 @@ export class Pick implements Picker {
     return true;
   }
 
-  /** Starts `p`'s next trip, settling it at once where no search is needed. False once every trip is priced. */
-  private begin(p: Pricing): boolean {
+  /**
+   * Starts `p`'s next trip, settling it at once where no search is needed, until the straight walks tried have cost
+   * `budget` cells' worth: the rest wait for the next tick. False once every trip is priced.
+   */
+  private begin(p: Pricing, budget = Infinity): boolean {
     const o = this.courses.objectiveOf(p.e);
     if (!o || o !== p.objective || this.world.ents.gen[p.e] !== p.gen) return false;
     const body = this.mind.walkerOf(p.e);
     if (!body) return false;
     // Water is swum where the body swims, at its walk over its swim and never under dry ground's price.
-    this.sighter.body = body;
-    this.sighter.swim = body.swimSpeed > 0 ? Math.max(1, body.walkSpeed / body.swimSpeed) : 0;
+    this.sightBody = body;
+    this.sightSwim = body.swimSpeed > 0 ? Math.max(1, body.walkSpeed / body.swimSpeed) : 0;
     while (p.next < 2 * p.n) {
+      if (this.charge >= budget) return true;
       if (p.next === p.n) p.aim = this.weighedAgainst(p, o.choices);
       const j = p.next++;
       const detour = j >= p.n;
@@ -392,13 +396,13 @@ export class Pick implements Picker {
     out.danger = dangerLine(p.pins, x0, z0, x1, z1);
     if (line <= r) return false;
     this.charge += 1 + line / SIGHT_METRES;
-    if (this.sighter.sight(x0, z0, x1, z1)) return false;
+    if (this.sight(x0, z0, x1, z1)) return false;
     if (!search) {
       out.byWay = false;
       return false;
     }
-    f.body = this.sighter.body;
-    f.swim = this.sighter.swim;
+    f.body = this.sightBody;
+    f.swim = this.sightSwim;
     this.tx0 = x0;
     this.tz0 = z0;
     this.tx1 = x1;
@@ -413,6 +417,17 @@ export class Pick implements Picker {
     }
     this.phase = 1;
     return true;
+  }
+
+  /** Whether the body of `sightBody` walks straight from (x0, z0) to (x1, z1); a search under way keeps its own body. */
+  private sight(x0: number, z0: number, x1: number, z1: number): boolean {
+    const f = this.finder, body = f.body, swim = f.swim;
+    f.body = this.sightBody;
+    f.swim = this.sightSwim;
+    const clear = f.sight(x0, z0, x1, z1);
+    f.body = body;
+    f.swim = swim;
+    return clear;
   }
 
   /** Runs the search under way for at most `cells`; returns the cells spent. Settles the trip when the search is over. */

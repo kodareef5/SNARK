@@ -5,7 +5,7 @@
 //   bun tools/bench/decide.ts [--scenes pen,u,...] [--movers 100,500,2000] [--near none,near] [--policies off,watch,rule]
 //                             [--rounds 3] [--seconds 10] [--out .cache/decide/bench/runs.json]
 //   bun tools/bench/decide.ts --answers [--scenes ...] [--movers 500]    one answer: first time, least of six, work done
-//   bun tools/bench/decide.ts --alloc [--scenes mix] [--movers 500]      bytes allocated a tick and by the row alone
+//   bun tools/bench/decide.ts --alloc [--scenes mix] [--movers 500]      bytes allocated a tick and by the row alone (unpinned)
 //   bun tools/bench/decide.ts --pools                                    the decider's fixed memory
 //   bun tools/bench/decide.ts --log                                      the decision log's lines and bytes a day
 //
@@ -13,7 +13,7 @@
 // parent (`taskset -c 2`) and run it again on another core. The rounds alternate the policies: off, watch, rule, off, ...
 
 import { fullGC } from "bun:jsc";
-import { mkdirSync, openSync, readSync, writeFileSync } from "node:fs";
+import { mkdirSync, openSync, readSync, writeFileSync, writeSync } from "node:fs";
 import { loadavg } from "node:os";
 import { dirname } from "node:path";
 import { PART } from "../../server/admin/parts.ts";
@@ -384,9 +384,15 @@ export interface Result {
   load: [number, number];
   ticks: number;
   movers: number;
-  /** Microseconds: the whole tick with the drivers' turns, the parts, Courses' row, and the drivers. */
+  /**
+   * Microseconds: the whole tick with the drivers' turns, the parts, Courses' row, and the drivers. `row` is the
+   * decider's step timed alone, and `rowOwn` and `tickOwn` the same less the main thread's time on the run queue.
+   */
   tick: Stat;
-  parts: Record<(typeof PARTS_SEEN)[number] | "courses" | "drivers", Stat>;
+  tickOwn: Stat;
+  parts: Record<(typeof PARTS_SEEN)[number] | "courses" | "drivers" | "row" | "rowOwn", Stat>;
+  /** Ticks in which the lane had the work that can wait give way. */
+  yielded: number;
   /** By point over the ticks measured. */
   points: { name: string; put: number; answered: number; cut: number; over: number; late: number; backCut: number; stale: number; none: number; applied: number }[];
   overflow: number;
@@ -435,7 +441,8 @@ export function run(s: Spec): Result {
   const per = { yes: [] as number[], probe: [] as number[], ring: [] as number[] };
   const answered = d.counts.map((c) => c.answered + c.none);
   const was = new Float64Array(parts.all.length);
-  let stuck = 0, queued = 0;
+  let stuck = 0, queued = 0, rowUs = 0;
+  const sched = schedClock(), row: number[] = [], rowOwn: number[] = [], tickOwn: number[] = [];
   const askedTicks = d.points.map(() => new Map<number, number>()), heard = d.points.map(() => new Set<number>());
   if (s.fair) {
     const put = d.put.bind(d), lastAt = d.points.map(() => new Map<number, number>());
@@ -448,25 +455,30 @@ export function run(s: Spec): Result {
     };
     d.tap = (point, e) => void heard[point]!.add(e);
   }
-  if (s.why) {
-    const sched = schedClock(), step = d.step.bind(d);
-    d.step = (tick) => {
-      const q0 = sched()[1];
-      step(tick);
-      queued = sched()[1] - q0;
-    };
-  }
+  const step = d.step.bind(d);
+  d.step = (tick) => {
+    const q0 = sched()[1], from = performance.now();
+    step(tick);
+    rowUs = (performance.now() - from) * 1000;
+    queued = sched()[1] - q0;
+  };
+  const yielded = host.game.lane.yielded;
   for (let i = 0; i < ticks; i++, t++) {
     was.set(parts.all);
     coursesUs = 0;
+    const q0 = sched()[1];
     const from = performance.now();
     const drove = b.before(t);
     w.tick();
-    tick.push((performance.now() - from) * 1000);
+    const us = (performance.now() - from) * 1000;
+    tick.push(us);
+    tickOwn.push(Math.max(0, us - (sched()[1] - q0)));
+    row.push(rowUs);
+    rowOwn.push(Math.max(0, rowUs - queued));
     drivers.push(drove);
     courseRow.push(coursesUs);
     for (const p of PARTS_SEEN) part[p]!.push((parts.all[PART[p]]! - was[PART[p]]!) * 1000);
-    if (s.why) process.stderr.write(`@@tick ${part.decide![part.decide!.length - 1]!.toFixed(0)} ${queued.toFixed(0)}\n`);
+    if (s.why) writeSync(2, `@@tick ${rowUs.toFixed(0)} ${queued.toFixed(0)}\n`);
     const spent = [0, 0, 0];
     for (let k = 0; k < d.counts.length; k++) {
       const now = d.counts[k]!.answered + d.counts[k]!.none;
@@ -482,7 +494,9 @@ export function run(s: Spec): Result {
   const result: Result = {
     spec: s, load: [load0, loadavg()[0]!], ticks, movers: b.movers.length,
     tick: stat(tick),
-    parts: { creatures: stat(part.creatures!), decide: stat(part.decide!), spawner: stat(part.spawner!), courses: stat(courseRow), drivers: stat(drivers) },
+    tickOwn: stat(tickOwn),
+    parts: { creatures: stat(part.creatures!), decide: stat(part.decide!), spawner: stat(part.spawner!), courses: stat(courseRow), drivers: stat(drivers), row: stat(row), rowOwn: stat(rowOwn) },
+    yielded: host.game.lane.yielded - yielded,
     points: after.points.map((p, i) => {
       const a = p.counts, o = before.points[i]!.counts;
       return { name: p.name, put: a.put - o.put, answered: a.answered - o.answered, cut: a.cut - o.cut, over: a.over - o.over, late: a.late - o.late, backCut: a.backCut - o.backCut, stale: a.stale - o.stale, none: a.none - o.none, applied: a.applied - o.applied };
@@ -678,7 +692,8 @@ export function answers(s: Spec): { rows: AnswerRow[]; load: [number, number]; t
 /** Marks a place in the engine's collection log (BUN_JSC_logGC=1), after a full collection. */
 function mark(name: string): void {
   fullGC();
-  process.stderr.write(`@@mark ${name}\n`);
+  // Written at once, so it lands among the engine's own lines where it was made.
+  writeSync(2, `@@mark ${name}\n`);
 }
 
 /**
@@ -723,10 +738,12 @@ function allocChild(s: Spec, ticks: number, replays: number): void {
         }
       };
       replay(asked.length * 4);
+      const given = d.counts.reduce((a, c) => a + c.answered + c.none, 0);
       mark(`row ${replays}`);
       replay(replays);
       mark("end");
-      process.stderr.write(`@@questions ${asked.reduce((a, q) => a + q.length / 4, 0) / asked.length}\n`);
+      writeSync(2, `@@answers ${(d.counts.reduce((a, c) => a + c.answered + c.none, 0) - given) / replays}\n`);
+      writeSync(2, `@@questions ${asked.reduce((a, q) => a + q.length / 4, 0) / asked.length}\n`);
     }
     w.host.shutdown();
   }
@@ -800,7 +817,9 @@ function typedBytes(root: unknown, seen: Set<ArrayBufferLike>, objects = new Set
 /** The decider's fixed memory on a world of the Miami slice: each owner's typed arrays, and in all. */
 export function pools(): { name: string; bytes: number }[] {
   const w = lab(miamiSlice().map, 1), host = w.host, mind = host.creatures.mind, nav = mind.ladder as unknown as Nav;
-  const seen = new Set<ArrayBufferLike>(), of = (x: unknown) => typedBytes(x, seen);
+  // The world and the systems the points read are not the decider's: never walked into.
+  const theirs: object[] = [w.world, host, mind, host.courses, host.cast.cast.world, host.game, host.game.players.blocking, host.decide];
+  const seen = new Set<ArrayBufferLike>(), of = (x: unknown) => typedBytes(x, seen, new Set(theirs.filter((o) => o !== x)));
   const scratch = new Decide({ world: w.world, lane: host.game.lane, weights: null });
   const rows = [
     { name: "nav: pool, ladder, rings, actions", bytes: of(nav) },
@@ -837,6 +856,42 @@ export async function logRun(s: Spec, dir: string): Promise<{ lines: number; byt
   return { lines: log.written, bytes: log.bytes, dropped: log.dropped, seconds, perDayMB: ((log.bytes / seconds) * 86400) / 1048576, writes };
 }
 
+// ---------------------------------------------------------------- the gates
+
+/** The median of `v`. */
+const mid = (v: readonly number[]): number => (v.length ? Float64Array.from(v).sort()[v.length >> 1]! : NaN);
+
+/**
+ * The gates from runs of the matrix (one file a core): for each scene, mover count and nearness, each policy's decide
+ * part (the median over rounds of each run's median, and the worst of any run's 99th percentile and worst tick), the
+ * whole tick's median against the policy off's, with the spread of the off rounds as its noise, and the answers a tick.
+ */
+export function summary(results: readonly Result[]): string[] {
+  const out: string[] = [];
+  const groups = new Map<string, Result[]>();
+  for (const r of results) {
+    const k = `${r.spec.scene} ${r.spec.movers} ${r.spec.near ? "near" : "none"}${r.spec.caps ? ` caps ${r.spec.caps.join("/")}` : ""}${r.spec.budget !== undefined ? ` budget ${r.spec.budget}` : ""}`;
+    groups.set(k, [...(groups.get(k) ?? []), r]);
+  }
+  for (const [k, rs] of groups) {
+    const of = (p: PolicyName) => rs.filter((r) => r.spec.policy === p);
+    const off = of("off"), offTicks = off.map((r) => r.tick.median / 1000), noise = offTicks.length > 1 ? Math.max(...offTicks) - Math.min(...offTicks) : NaN;
+    const loads = rs.map((r) => r.load[0]), load = `load ${Math.min(...loads).toFixed(1)} to ${Math.max(...loads).toFixed(1)}`;
+    out.push(`${k} (${rs.length} runs, ${load}${Math.max(...loads) >= 6 ? ", INDICATIVE" : ""}):`);
+    for (const p of ["off", "watch", "rule"] as const) {
+      const r = of(p);
+      if (r.length === 0) continue;
+      const dMed = mid(r.map((x) => x.parts.row.median)) / 1000, dP99 = Math.max(...r.map((x) => x.parts.row.p99)) / 1000, dMost = Math.max(...r.map((x) => x.parts.row.most)) / 1000;
+      const oP99 = Math.max(...r.map((x) => x.parts.rowOwn.p99)) / 1000, oMost = Math.max(...r.map((x) => x.parts.rowOwn.most)) / 1000;
+      const tick = mid(r.map((x) => x.tick.median / 1000)), vsOff = tick - mid(offTicks);
+      const gate = p === "off" ? "" : `; decide median ${dMed <= 0.1 ? "met" : "NOT met"} (0.1), worst ${dMost <= 0.5 ? "met" : "NOT met"} (0.5), worst off the run queue ${oMost <= 0.5 ? "met" : "NOT met"}; tick ${Number.isNaN(noise) ? "?" : Math.abs(vsOff) <= Math.max(noise, 0.05) ? "within noise" : vsOff < 0 ? "cheaper" : "DEARER"}`;
+      const per = r[0]!.perTick, cuts = r.flatMap((x) => x.points).reduce((a, q) => ({ over: a.over + q.over, late: a.late + q.late }), { over: 0, late: 0 });
+      out.push(`  ${p.padEnd(5)} decide ${dMed.toFixed(3)} ms median, 99th ${dP99.toFixed(3)}, worst ${dMost.toFixed(3)} (off the run queue ${oP99.toFixed(3)}, ${oMost.toFixed(3)}); tick ${tick.toFixed(2)} ms (${vsOff >= 0 ? "+" : ""}${vsOff.toFixed(2)} on off, noise ${noise.toFixed(2)}); creatures ${(mid(r.map((x) => x.parts.creatures.median)) / 1000).toFixed(2)}, courses ${(mid(r.map((x) => x.parts.courses.median)) / 1000).toFixed(3)}, cast ${(mid(r.map((x) => x.parts.spawner.median + x.parts.drivers.median)) / 1000).toFixed(3)}; a tick yes ${per.yes.mean.toFixed(1)} (most ${per.yes.most}), probes ${per.probe.mean.toFixed(1)} (${per.probe.most}), rings ${per.ring.mean.toFixed(1)} (${per.ring.most}); cut over ${cuts.over}, late ${cuts.late}; stuck ${mid(r.map((x) => x.stuckTicks))}, done ${mid(r.map((x) => x.done))}${gate}`);
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- the matrix
 
 function arg(name: string): string | undefined {
@@ -857,7 +912,7 @@ function child(args: string[], env: Record<string, string> = {}): { out: string;
 function line(r: Result): string {
   const p = r.parts, pts = r.points.filter((q) => q.put > 0).map((q) => `${q.name} ${q.answered}/${q.put}${q.cut ? ` cut ${q.cut}${q.late ? ` (late ${q.late})` : ""}` : ""}`).join(", ");
   const fair = r.fair ? `; heard ${r.fair.filter((q) => q.asked > 0).map((q) => `${q.name} ${q.answered}/${q.asked}${q.starved ? ` starved ${q.starved}` : ""}`).join(", ")}` : "";
-  return `${r.spec.scene} ${r.movers} ${r.spec.near ? "near" : "none"} ${r.spec.policy.padEnd(5)}${r.spec.caps ? ` caps ${r.spec.caps.join("/")}` : ""}${r.spec.budget !== undefined ? ` budget ${r.spec.budget}` : ""} load ${r.load[0].toFixed(1)}: tick ${f1(r.tick.median / 1000)} ms; decide ${f1(p.decide.median)} µs, 99th ${f1(p.decide.p99)}, most ${f1(p.decide.most)}; creatures ${f1(p.creatures.median)}, courses ${f1(p.courses.median)}, cast ${f1(p.spawner.median + p.drivers.median)}; a tick rings ${f1(r.perTick.ring.mean)} probes ${f1(r.perTick.probe.mean)} yes ${f1(r.perTick.yes.mean)}; stuck ${r.stuckTicks}, done ${r.done}; ${pts}${fair}`;
+  return `${r.spec.scene} ${r.movers} ${r.spec.near ? "near" : "none"} ${r.spec.policy.padEnd(5)}${r.spec.caps ? ` caps ${r.spec.caps.join("/")}` : ""}${r.spec.budget !== undefined ? ` budget ${r.spec.budget}` : ""} load ${r.load[0].toFixed(1)}: tick ${f1(r.tick.median / 1000)} ms; decide ${f1(p.row.median)} µs, 99th ${f1(p.row.p99)}, most ${f1(p.row.most)} (off the run queue: 99th ${f1(p.rowOwn.p99)}, most ${f1(p.rowOwn.most)});${r.yielded ? ` lane gave way in ${r.yielded} ticks;` : ""} creatures ${f1(p.creatures.median)}, courses ${f1(p.courses.median)}, cast ${f1(p.spawner.median + p.drivers.median)}; a tick rings ${f1(r.perTick.ring.mean)} probes ${f1(r.perTick.probe.mean)} yes ${f1(r.perTick.yes.mean)}; stuck ${r.stuckTicks}, done ${r.done}; ${pts}${fair}`;
 }
 
 export function benchDecide(section: Section, record: Row): void {
@@ -895,11 +950,20 @@ if (import.meta.main) {
   } else if (process.argv.includes("--alloc")) {
     const scene = list("--scenes", SCENES, ["mix"])[0]!, n = Number(arg("--movers") ?? 500), ticks = Number(arg("--ticks") ?? 3000), replays = Number(arg("--replays") ?? 10000);
     const { err } = child(["--child", "alloc", JSON.stringify(base(scene, n, true, "rule")), "--ticks", String(ticks), "--replays", String(replays)], { BUN_JSC_logGC: "1" });
+    writeFileSync(out.replace(/\.json$/, "-alloc.log"), err);
+    // On one core the engine's log leaves out what each cycle allocated.
+    if (!err.includes("ca=")) console.log("NOT MEASURED: the collection log says nothing of bytes allocated; run --alloc on more than one core (no taskset)");
     const questions = Number(/@@questions ([0-9.]+)/.exec(err)?.[1] ?? NaN);
     for (const s of readAlloc(err)) {
       const [what, policy, count] = s.name.split(" ");
       if (what === "ticks") console.log(`${scene} ${n}, ${policy}: ${(s.bytes / 1024).toFixed(0)} KB over ${count} ticks, ${(s.bytes / Number(count)).toFixed(0)} bytes a tick`);
-      else console.log(`the decider's row alone, ${questions.toFixed(0)} questions a tick put and answered ${policy} times: ${(s.bytes / 1024).toFixed(0)} KB, ${(s.bytes / Number(policy)).toFixed(1)} bytes a tick`);
+      else console.log(`the decider's row alone, ${questions.toFixed(0)} questions a tick put (${Number(/@@answers ([0-9.]+)/.exec(err)?.[1] ?? NaN).toFixed(1)} answered) ${policy} times: ${(s.bytes / 1024).toFixed(0)} KB, ${(s.bytes / Number(policy)).toFixed(1)} bytes a tick`);
+    }
+  } else if (process.argv.includes("--summary")) {
+    const files = process.argv.slice(process.argv.indexOf("--summary") + 1).filter((a) => !a.startsWith("--"));
+    for (const file of files) {
+      console.log(`\n${file}`);
+      for (const l of summary(JSON.parse(await Bun.file(file).text()) as Result[])) console.log(l);
     }
   } else if (process.argv.includes("--why")) {
     const over = Number(arg("--over") ?? 500);
