@@ -8,6 +8,8 @@
 //   bun tools/bench/decide.ts --alloc [--scenes mix] [--movers 500]      bytes allocated a tick and by the row alone (unpinned)
 //   bun tools/bench/decide.ts --pools                                    the decider's fixed memory
 //   bun tools/bench/decide.ts --log                                      the decision log's lines and bytes a day
+//   bun tools/bench/decide.ts --flight                                   8 and 32 suits, a board, a helicopter, on worlds of their own
+//   bun tools/bench/decide.ts --scenes u --flyers 32 ...                 suits flying beside the movers: both parts and the worst tick
 //
 // Each run is a child process, so one policy's compiled code never serves the next; it keeps the parent's cores, so pin the
 // parent (`taskset -c 2`) and run it again on another core. The rounds alternate the policies: off, watch, rule, off, ...
@@ -40,6 +42,13 @@ import { miamiSlice } from "../../tests/fixtures/cityslice.ts";
 import { flatMap } from "../../tests/fixtures/map.ts";
 import { miamiStreets, seat } from "../decide/streets.ts";
 import { lab, type Lab } from "../decide/world.ts";
+import { bench as flightBench } from "../flight/bench.ts";
+import { buildHeli } from "../flight/heli-lab.ts";
+import { heliScene } from "../flight/heli-scenes.ts";
+import { suitUp } from "../flight/lab.ts";
+import { scene as flightScene } from "../flight/scenes.ts";
+import { buildSkate } from "../flight/skate-lab.ts";
+import { skateScene } from "../flight/skate-scenes.ts";
 
 type Section = (title: string) => void;
 type Row = (name: string, value: number, unit: string, budget?: number | null) => void;
@@ -69,6 +78,8 @@ export interface Spec {
   fair?: boolean;
   /** False leaves the lane with no clock, so nothing gives way for time and two runs do the same work (`--no-clock`). */
   clock?: boolean;
+  /** Suited flyers going round slaloms in a band of their own beside the movers, on the scenes of flat ground (`--flyers 8`). */
+  flyers?: number;
 }
 
 /** A scene built: its world, its movers, and what is done between ticks (new goals, the drivers' turns). */
@@ -95,10 +106,10 @@ function stone(w: Lab, x: number, z: number, quarter: number, storeys = 2): void
   for (let y = 0; y < storeys; y++) w.world.structs.add(wall, x, hf.heightAt(x, z) + 1.5 + 3 * y, z, quarter * 16384, 0, 10000);
 }
 
-/** The centres of a grid of cells CELL apart that keep 30 m off the map's edges. */
-function cells(w: Lab): [number, number][] {
+/** The centres of a grid of cells CELL apart that keep 30 m off the map's edges, and south of `top`. */
+function cells(w: Lab, top = Infinity): [number, number][] {
   const out: [number, number][] = [], hf = w.world.hf;
-  for (let cz = 30; cz <= hf.sizeZ - 30; cz += CELL) for (let cx = 30; cx <= hf.sizeX - 30; cx += CELL) out.push([cx, cz]);
+  for (let cz = 30; cz <= Math.min(top, hf.sizeZ) - 30; cz += CELL) for (let cx = 30; cx <= hf.sizeX - 30; cx += CELL) out.push([cx, cz]);
   return out;
 }
 
@@ -271,14 +282,46 @@ function cars(w: Lab, n: number, rng: Rng): { turn(t: number): number; routes():
   };
 }
 
+/** `n` suited flyers round slaloms in lanes 50 m apart north of `z0`, as tools/flight/bench.ts flies them; returns what sends each round again. */
+function suits(w: Lab, n: number, z0: number): () => void {
+  const world = w.world, reg = world.reg, lanes = Math.min(8, n), laps: { e: number; seed: number; dx: number; dz: number }[] = [];
+  for (let k = 0; k < lanes; k++) {
+    const sc = flightScene("slalom", 100 + k), dx = 20 + 40 * k - sc.start.x, dz = z0 + 20 - sc.start.z;
+    for (const p of sc.pieces) world.structs.add(reg.index.get(p.id)!, p.x + dx, p.y, p.z + dz, Math.round((p.yaw / (2 * Math.PI)) * 65536), 0, 10000);
+  }
+  for (let i = 0; i < n; i++) {
+    const k = i % lanes, sc = flightScene("slalom", 100 + k), dx = 20 + 40 * k - sc.start.x, dz = z0 + 20 - sc.start.z;
+    const e = suitUp(w, sc.start.x + dx, 3, sc.start.z + dz, true, sc.start.yaw, 31, 0);
+    if (e >= 0) laps.push({ e, seed: 100 + k, dx, dz });
+  }
+  const send = (lap: (typeof laps)[number]): void => {
+    const sc = flightScene("slalom", lap.seed), f = w.host.flight.fly(lap.e);
+    if (!f) return;
+    f.course.clear();
+    for (const g of sc.gates) f.course.add(g.kind, g.x + lap.dx, g.y, g.z + lap.dz, 0, 1, g.hw, g.hh, g.radius);
+    f.course.faceAlong(sc.start.x + lap.dx, sc.start.z + lap.dz);
+  };
+  for (const lap of laps) send(lap);
+  return () => {
+    for (const lap of laps) {
+      const f = w.host.flight.get(lap.e);
+      if (f && f.pilot.done) {
+        world.ents.jetSpent[lap.e] = 0;
+        send(lap);
+      }
+    }
+  };
+}
+
 /** Builds scene `s`. */
 export function build(s: Spec): Built {
-  const rng = new Rng(s.seed * 7919 + SCENES.indexOf(s.scene)), n = s.movers, side = sideFor(n);
-  const city = s.scene === "cars" || s.scene === "mix";
+  const rng = new Rng(s.seed * 7919 + SCENES.indexOf(s.scene)), n = s.movers, city = s.scene === "cars" || s.scene === "mix";
+  // Flyers have a band of three chunks to the north, and their slaloms are 100 m long.
+  const fly = !city && (s.flyers ?? 0) > 0, side = sideFor(n) + (fly ? 3 : 0), top = fly ? (side - 3) * 64 : Infinity;
   const map = city ? miamiStreets() : s.scene === "trees" ? woodMap(side, 160, s.seed) : s.scene === "hunt" ? woodMap(side, 60, s.seed) : s.scene === "ford" ? fordMap(side, 1.6) : flatMap(side);
   const w = lab(map, s.seed), mind = w.host.creatures.mind, cw = w.host.cast.cast.world;
-  const grid = city ? [] : cells(w);
-  const any = (): [number, number] => [rng.range(15, cw.sizeX - 15), rng.range(15, cw.sizeZ - 15)];
+  const grid = city ? [] : cells(w, top);
+  const any = (): [number, number] => [rng.range(15, cw.sizeX - 15), rng.range(15, Math.min(top, cw.sizeZ) - 15)];
   let done: () => number = () => 0, turn: (t: number) => number = () => 0, movers: number[] = [];
   if (s.scene === "pen") {
     for (const [cx, cz] of grid) pen(w, cx, cz);
@@ -360,19 +403,21 @@ export function build(s: Spec): Built {
   if (s.budget !== undefined) w.host.decide.budget = s.budget;
   // The lane is timed as in a game, so the decider gives way where the tick has no room.
   if (s.clock !== false) w.host.game.lane.setClock(() => performance.now());
+  const flyers = fly ? suits(w, s.flyers!, top) : null;
   let last = 0;
   return {
     lab: w,
     movers,
     before: (t) => {
       if (t % (2 * TICK_RATE) === 0) last = done();
+      flyers?.();
       return turn(t);
     },
     done: () => Math.max(last, done()),
   };
 }
 
-const PARTS_SEEN = ["creatures", "decide", "spawner"] as const;
+const PARTS_SEEN = ["creatures", "decide", "spawner", "cast", "flight", "riders"] as const;
 
 export interface Stat {
   median: number;
@@ -497,7 +542,7 @@ export function run(s: Spec): Result {
     spec: s, load: [load0, loadavg()[0]!], ticks, movers: b.movers.length,
     tick: stat(tick),
     tickOwn: stat(tickOwn),
-    parts: { creatures: stat(part.creatures!), decide: stat(part.decide!), spawner: stat(part.spawner!), courses: stat(courseRow), drivers: stat(drivers), row: stat(row), rowOwn: stat(rowOwn) },
+    parts: { creatures: stat(part.creatures!), decide: stat(part.decide!), spawner: stat(part.spawner!), cast: stat(part.cast!), flight: stat(part.flight!), riders: stat(part.riders!), courses: stat(courseRow), drivers: stat(drivers), row: stat(row), rowOwn: stat(rowOwn) },
     yielded: host.game.lane.yielded - yielded,
     points: after.points.map((p, i) => {
       const a = p.counts, o = before.points[i]!.counts;
@@ -879,7 +924,7 @@ export function summary(results: readonly Result[]): string[] {
   const out: string[] = [];
   const groups = new Map<string, Result[]>();
   for (const r of results) {
-    const k = `${r.spec.scene} ${r.spec.movers} ${r.spec.near ? "near" : "none"}${r.spec.caps ? ` caps ${r.spec.caps.join("/")}` : ""}${r.spec.budget !== undefined ? ` budget ${r.spec.budget}` : ""}`;
+    const k = `${r.spec.scene} ${r.spec.movers} ${r.spec.near ? "near" : "none"}${r.spec.flyers ? ` ${r.spec.flyers} flyers` : ""}${r.spec.caps ? ` caps ${r.spec.caps.join("/")}` : ""}${r.spec.budget !== undefined ? ` budget ${r.spec.budget}` : ""}`;
     groups.set(k, [...(groups.get(k) ?? []), r]);
   }
   for (const [k, rs] of groups) {
@@ -895,7 +940,7 @@ export function summary(results: readonly Result[]): string[] {
       const tick = mid(r.map((x) => x.tick.median / 1000)), vsOff = tick - mid(offTicks);
       const gate = p === "off" ? "" : `; decide median ${dMed <= 0.1 ? "met" : "NOT met"} (0.1), worst ${dMost <= 0.5 ? "met" : "NOT met"} (0.5), worst off the run queue ${oMost <= 0.5 ? "met" : "NOT met"}; tick ${Number.isNaN(noise) ? "?" : Math.abs(vsOff) <= Math.max(noise, 0.05) ? "within noise" : vsOff < 0 ? "cheaper" : "DEARER"}`;
       const per = r[0]!.perTick, cuts = r.flatMap((x) => x.points).reduce((a, q) => ({ over: a.over + q.over, late: a.late + q.late }), { over: 0, late: 0 });
-      out.push(`  ${p.padEnd(5)} decide ${dMed.toFixed(3)} ms median, 99th ${dP99.toFixed(3)}, worst ${dMost.toFixed(3)} (off the run queue ${oP99.toFixed(3)}, ${oMost.toFixed(3)}); tick ${tick.toFixed(2)} ms (${vsOff >= 0 ? "+" : ""}${vsOff.toFixed(2)} on off, noise ${noise.toFixed(2)}); creatures ${(mid(r.map((x) => x.parts.creatures.median)) / 1000).toFixed(2)}, courses ${(mid(r.map((x) => x.parts.courses.median)) / 1000).toFixed(3)}, cast ${(mid(r.map((x) => x.parts.spawner.median + x.parts.drivers.median)) / 1000).toFixed(3)}; a tick yes ${per.yes.mean.toFixed(1)} (most ${per.yes.most}), probes ${per.probe.mean.toFixed(1)} (${per.probe.most}), rings ${per.ring.mean.toFixed(1)} (${per.ring.most}); cut over ${cuts.over}, late ${cuts.late}; stuck ${mid(r.map((x) => x.stuckTicks))}, done ${mid(r.map((x) => x.done))}${gate}`);
+      out.push(`  ${p.padEnd(5)} decide ${dMed.toFixed(3)} ms median, 99th ${dP99.toFixed(3)}, worst ${dMost.toFixed(3)} (off the run queue ${oP99.toFixed(3)}, ${oMost.toFixed(3)}); tick ${tick.toFixed(2)} ms (${vsOff >= 0 ? "+" : ""}${vsOff.toFixed(2)} on off, noise ${noise.toFixed(2)}); creatures ${(mid(r.map((x) => x.parts.creatures.median)) / 1000).toFixed(2)}, courses ${(mid(r.map((x) => x.parts.courses.median)) / 1000).toFixed(3)}, cast ${(mid(r.map((x) => (x.parts.cast?.median ?? 0) + x.parts.drivers.median)) / 1000).toFixed(3)}, flight ${(mid(r.map((x) => x.parts.flight?.median ?? 0)) / 1000).toFixed(3)} (worst ${(Math.max(...r.map((x) => x.parts.flight?.most ?? 0)) / 1000).toFixed(3)}); worst tick ${(Math.max(...r.map((x) => x.tick.most)) / 1000).toFixed(2)} (off the run queue ${(Math.max(...r.map((x) => x.tickOwn?.most ?? NaN)) / 1000).toFixed(2)}); a tick yes ${per.yes.mean.toFixed(1)} (most ${per.yes.most}), probes ${per.probe.mean.toFixed(1)} (${per.probe.most}), rings ${per.ring.mean.toFixed(1)} (${per.ring.most}); cut over ${cuts.over}, late ${cuts.late}; stuck ${mid(r.map((x) => x.stuckTicks))}, done ${mid(r.map((x) => x.done))}${gate}`);
     }
   }
   return out;
@@ -921,7 +966,7 @@ function child(args: string[], env: Record<string, string> = {}): { out: string;
 function line(r: Result): string {
   const p = r.parts, pts = r.points.filter((q) => q.put > 0).map((q) => `${q.name} ${q.answered}/${q.put}${q.cut ? ` cut ${q.cut}${q.late ? ` (late ${q.late})` : ""}` : ""}`).join(", ");
   const fair = r.fair ? `; heard ${r.fair.filter((q) => q.asked > 0).map((q) => `${q.name} ${q.answered}/${q.asked}${q.starved ? ` starved ${q.starved}` : ""}`).join(", ")}` : "";
-  return `${r.spec.scene} ${r.movers} ${r.spec.near ? "near" : "none"} ${r.spec.policy.padEnd(5)}${r.spec.caps ? ` caps ${r.spec.caps.join("/")}` : ""}${r.spec.budget !== undefined ? ` budget ${r.spec.budget}` : ""}${r.spec.clock === false ? " no clock" : ""} load ${r.load[0].toFixed(1)}: tick ${f1(r.tick.median / 1000)} ms; decide ${f1(p.row.median)} µs, 99th ${f1(p.row.p99)}, most ${f1(p.row.most)} (off the run queue: 99th ${f1(p.rowOwn.p99)}, most ${f1(p.rowOwn.most)});${r.yielded ? ` lane gave way in ${r.yielded} ticks;` : ""} creatures ${f1(p.creatures.median)}, courses ${f1(p.courses.median)}, cast ${f1(p.spawner.median + p.drivers.median)}; a tick rings ${f1(r.perTick.ring.mean)} probes ${f1(r.perTick.probe.mean)} yes ${f1(r.perTick.yes.mean)}; stuck ${r.stuckTicks}, done ${r.done}; ${pts}${fair}`;
+  return `${r.spec.scene} ${r.movers} ${r.spec.near ? "near" : "none"} ${r.spec.policy.padEnd(5)}${r.spec.caps ? ` caps ${r.spec.caps.join("/")}` : ""}${r.spec.budget !== undefined ? ` budget ${r.spec.budget}` : ""}${r.spec.clock === false ? " no clock" : ""}${r.spec.flyers ? ` ${r.spec.flyers} flyers` : ""} load ${r.load[0].toFixed(1)}: tick ${f1(r.tick.median / 1000)} ms; decide ${f1(p.row.median)} µs, 99th ${f1(p.row.p99)}, most ${f1(p.row.most)} (off the run queue: 99th ${f1(p.rowOwn.p99)}, most ${f1(p.rowOwn.most)});${r.yielded ? ` lane gave way in ${r.yielded} ticks;` : ""} creatures ${f1(p.creatures.median)}, courses ${f1(p.courses.median)}, cast ${f1(p.cast.median + p.drivers.median)};${r.spec.flyers ? ` flight ${f1(p.flight.median)}, 99th ${f1(p.flight.p99)}, most ${f1(p.flight.most)}; tick 99th ${f1(r.tick.p99 / 1000)} ms, most ${f1(r.tick.most / 1000)} (off the run queue ${f1(r.tickOwn.most / 1000)});` : ""} a tick rings ${f1(r.perTick.ring.mean)} probes ${f1(r.perTick.probe.mean)} yes ${f1(r.perTick.yes.mean)}; stuck ${r.stuckTicks}, done ${r.done}; ${pts}${fair}`;
 }
 
 export function benchDecide(section: Section, record: Row): void {
@@ -949,7 +994,7 @@ if (import.meta.main) {
   const nears = list("--near", ["none", "near"] as const, ["none", "near"]), policies = list("--policies", ["off", "watch", "rule"] as const, ["off", "watch", "rule"]);
   const rounds = Number(arg("--rounds") ?? 3), seconds = Number(arg("--seconds") ?? 10), warm = Number(arg("--warm") ?? 5), cars = Number(arg("--cars") ?? 50);
   const caps = arg("--caps")?.split(",").map(Number), budget = arg("--budget") !== undefined ? Number(arg("--budget")) : undefined;
-  const base = (scene: SceneName, n: number, near: boolean, policy: PolicyName): Spec => ({ scene, movers: n, near, policy, seed: 1, warm, seconds, cars, ...(caps ? { caps } : {}), ...(budget !== undefined ? { budget } : {}), ...(process.argv.includes("--fair") ? { fair: true } : {}), ...(process.argv.includes("--no-clock") ? { clock: false } : {}) });
+  const base = (scene: SceneName, n: number, near: boolean, policy: PolicyName): Spec => ({ scene, movers: n, near, policy, seed: 1, warm, seconds, cars, ...(caps ? { caps } : {}), ...(budget !== undefined ? { budget } : {}), ...(process.argv.includes("--fair") ? { fair: true } : {}), ...(process.argv.includes("--no-clock") ? { clock: false } : {}), ...(arg("--flyers") ? { flyers: Number(arg("--flyers")) } : {}) });
   if (process.argv.includes("--pools")) {
     for (const r of pools()) console.log(`${r.name.padEnd(40)} ${(r.bytes / 1024).toFixed(1).padStart(9)} KB`);
   } else if (process.argv.includes("--log")) {
@@ -968,6 +1013,29 @@ if (import.meta.main) {
       if (what === "ticks") console.log(`${scene} ${n}, ${policy}: ${(s.bytes / 1024).toFixed(0)} KB over ${count} ticks, ${(s.bytes / Number(count)).toFixed(0)} bytes a tick`);
       else console.log(`the decider's row alone, ${questions.toFixed(0)} questions a tick put (${Number(/@@answers ([0-9.]+)/.exec(err)?.[1] ?? NaN).toFixed(1)} answered) ${policy} times: ${(s.bytes / 1024).toFixed(0)} KB, ${(s.bytes / Number(policy)).toFixed(1)} bytes a tick`);
     }
+  } else if (process.argv.includes("--flight")) {
+    // Flyers on worlds of their own: suits round the lab's slaloms, a board along a street, a helicopter round its slalom.
+    for (const n of [8, 32]) {
+      const r = flightBench(n, seconds, 300);
+      console.log(`${n} suits round slaloms, load ${loadavg()[0]!.toFixed(1)}: the flight part ${(r.median * 1000).toFixed(1)} µs median, 99th ${(r.p99 * 1000).toFixed(1)}, 99.9th ${(r.p999 * 1000).toFixed(1)}, worst ${(r.worst * 1000).toFixed(1)}; creatures ${(r.creatures * 1000).toFixed(1)}; ${r.looks.toFixed(2)} looks and ${r.steps.toFixed(1)} steps a tick, ${r.cut} cut`);
+    }
+    const ride = (name: string, l: Lab, done: () => boolean, limit: number): void => {
+      const parts = l.host.game.parts, fl: number[] = [], rd: number[] = [], tk: number[] = [];
+      for (let t = 0; t < limit && !done(); t++) {
+        const f0 = parts.all[PART.flight]!, r0 = parts.all[PART.riders]!, from = performance.now();
+        l.tick();
+        tk.push((performance.now() - from) * 1000);
+        fl.push((parts.all[PART.flight]! - f0) * 1000);
+        rd.push((parts.all[PART.riders]! - r0) * 1000);
+      }
+      const a = stat(fl), b = stat(rd), c = stat(tk);
+      console.log(`${name}, ${tk.length} ticks, load ${loadavg()[0]!.toFixed(1)}: flight part ${f1(a.median)} µs, 99th ${f1(a.p99)}, worst ${f1(a.most)}; riders part ${f1(b.median)}, 99th ${f1(b.p99)}, worst ${f1(b.most)}; tick ${f1(c.median)}, worst ${f1(c.most)}`);
+      l.host.shutdown();
+    };
+    const board = buildSkate(skateScene("streets", 1), "pilot");
+    ride("a board along a street", board.lab, () => board.skater.pilot.done, board.scene.limit);
+    const heli = buildHeli(heliScene("slalom", 1), "pilot");
+    ride("a helicopter round a slalom", heli.lab, () => heli.flyer.pilot.done, heli.scene.limit);
   } else if (process.argv.includes("--summary")) {
     const files = process.argv.slice(process.argv.indexOf("--summary") + 1).filter((a) => !a.startsWith("--"));
     for (const file of files) {
