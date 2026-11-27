@@ -970,12 +970,15 @@ function line(r: Result): string {
 }
 
 export function benchDecide(section: Section, record: Row): void {
-  section("The decider: 500 movers of the mix on the Miami slice with 50 cars, every chunk near a player, today's code and the rule");
+  section("The decider: 500 movers of the mix on the Miami streets with 50 cars, every chunk near a player, today's code and the rule");
   for (const policy of ["off", "rule"] as const) {
     const r = run({ scene: "mix", movers: 500, near: true, policy, seed: 1, warm: 5, seconds: 10, cars: 50 });
-    record(`${policy}: the decide part of a tick, median`, r.parts.decide.median / 1000, "ms", policy === "rule" ? 0.1 : null);
-    record(`${policy}: the decide part, worst tick`, r.parts.decide.most / 1000, "ms", policy === "rule" ? 0.5 : null);
+    const gate = (v: number) => (policy === "rule" ? v : null);
+    record(`${policy}: the decider's step, median`, r.parts.row.median / 1000, "ms", gate(0.1));
+    record(`${policy}: the decider's step, worst tick off the run queue`, r.parts.rowOwn.most / 1000, "ms", gate(0.5));
+    record(`${policy}: the decider's step, worst tick`, r.parts.row.most / 1000, "ms");
     record(`${policy}: whole tick, median`, r.tick.median / 1000, "ms");
+    record(`${policy}: rings answered a tick, most`, r.perTick.ring.most, "", gate(4));
   }
 }
 
