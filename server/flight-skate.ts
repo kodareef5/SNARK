@@ -4,7 +4,7 @@
 // go to the board as its rider's (Urban.drive), so the board's own step carries it. A rider thrown off by a bail gets back
 // on once the board has stopped tumbling. Nothing at all is done where nobody is asked to skate.
 
-import { Course } from "../shared/flight/course.ts";
+import { Aim, Course } from "../shared/flight/course.ts";
 import { RESULT_OK } from "../shared/net/protocol.ts";
 import { Budget, Crowd, Pilot } from "../shared/flight/pilot.ts";
 import { traitsOf } from "../shared/flight/traits.ts";
@@ -101,6 +101,7 @@ export class Skating {
   /** By board, measured once: its envelope, and its crafts getting there and showing off. */
   private readonly crafts = new Map<WheelVehicleDefinition, SkateCraft[]>();
   private readonly crowd = new Crowd();
+  private readonly aim = new Aim();
   readonly budget = new Budget();
   private lastSteps = 0;
   private mostSteps = 0;
@@ -202,6 +203,7 @@ export class Skating {
         continue;
       }
       this.look(s);
+      now.left = pilot.done ? 0 : pilot.course.toGo(this.world, pilot.gate, now.body, 0, this.aim);
       const keys = pilot.tick(this.world, tick, this.crowd, budget);
       s.keys.moveX = keys.moveX;
       s.keys.moveZ = keys.moveZ;

@@ -114,6 +114,8 @@ export class SkateRide implements CraftState {
   stopping = false;
   /** The rider's character (shared/flight/traits.ts), which the pilot sets. */
   traits: Traits = EVEN;
+  /** Seconds of the course left, as the host last told it: no trick is begun without room for it. */
+  left = Infinity;
   /** An edge ahead to grind (its near end, its way along travel, its far end's distance and its height), or none. */
   edge = false;
   ex = 0;
@@ -280,6 +282,7 @@ export class SkateCraft implements Craft<SkateRide, SkateKeys> {
     into.crouch = from.crouch;
     into.stopping = from.stopping;
     into.traits = from.traits;
+    into.left = from.left;
     into.edge = from.edge;
     into.ex = from.ex;
     into.ez = from.ez;
@@ -302,9 +305,10 @@ export class SkateCraft implements Craft<SkateRide, SkateKeys> {
     if (id <= SLOW || id === STOP) return true;
     if (id === OLLIE_NOW || id === OLLIE_HIGH || id === OLLIE_LIP) return rolling;
     if (id === GRIND_ON) return rolling && speed > this.env.grindLeast + GRIND_OVER && this.env.grinds && edgeAhead(this.w, this.env, b, s);
-    // Tricks are for showing off; a manual from the speed one starts at.
-    if (id === MANUAL_ON) return this.show > 0 && rolling && speed > Math.max(TRICK_SPEED, this.env.manualLeast);
-    return this.show > 0 && rolling && speed > TRICK_SPEED;
+    // Tricks are for showing off, where the way left has room for one; a manual from the speed one starts at.
+    if (this.show === 0 || !(s.left > ROOM_LEAST)) return false;
+    if (id === MANUAL_ON) return rolling && speed > Math.max(TRICK_SPEED, this.env.manualLeast);
+    return rolling && speed > TRICK_SPEED;
   }
 
   begin(_m: Manoeuvre, s: SkateRide): void {
