@@ -5,6 +5,7 @@
 // story's choices and fill its slots before it begins, and nothing waits on it.
 
 import { traitsFit, type Capability, type Catalogue, type Scene, type SceneTag, type Step } from "../../shared/cast/catalogue.ts";
+import { specOf } from "../../shared/cast/verbs.ts";
 import { DEFAULT_SETTINGS, type CastSettings, type Casting, type Character, type Pace, type Part, type Region, type Spot, type Story } from "../../shared/cast/state.ts";
 import { Rng } from "../../shared/rng.ts";
 import { People } from "./people.ts";
@@ -655,9 +656,8 @@ export function attacksPlayer(sc: Scene, choice: string, option: string): boolea
 export function timedLength(sc: Scene): number {
   let longest = 0;
   for (const steps of Object.values(sc.script)) {
-    // Each step's middle time, and a loop's steps again as many times as it means on the whole.
-    const own = (steps as Step[]).map((st) => ("s" in st && st.s ? (st.s[0] + st.s[1]) / 2 : 0));
-    for (const [i, st] of (steps as Step[]).entries()) if (st.do === "again") own[i] = own.slice(st.from, i).reduce((a, b) => a + b, 0) * ((st.times[0] + st.times[1]) / 2);
+    const own: number[] = [];
+    for (const [i, st] of (steps as Step[]).entries()) own.push(specOf(st)?.seconds?.(st, own, i) ?? 0);
     longest = Math.max(longest, 60 + own.reduce((a, b) => a + b, 0));
   }
   return Math.min(sc.most, longest);

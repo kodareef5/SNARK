@@ -4,6 +4,8 @@
 // in content/cast without touching the engine. An entry marked `placeholder` stands in for art or behaviour still to
 // come: it has its id and works with what exists (planning/workstreams/cast.md).
 
+import { range, specOf, VERB_SPECS, type CheckWith, type VerbSpec } from "./verbs.ts";
+
 /** Persistent and named (a cop with a beat, the gang member who drew on you), or anonymous background, promoted to
  * featured the moment a player engages one. Players are the leads and grunt's bots the second billing. */
 export type Tier = "featured" | "extra";
@@ -212,12 +214,6 @@ export interface Known {
   populations?: ReadonlySet<string>;
 }
 
-const isTarget = (t: unknown): boolean =>
-  t === "place" || t === "slot" || t === "player" || t === "culprit" || t === "out" ||
-  (typeof t === "object" && t !== null && (typeof (t as { role?: unknown }).role === "string" || SPOT_TAGS.includes((t as { spot?: SpotTag }).spot!)));
-
-const range = (r: unknown, lo = 0): boolean => Array.isArray(r) && r.length === 2 && r.every((n) => typeof n === "number" && n >= lo) && r[0] <= r[1];
-
 /** Every problem with a catalogue, as lines; none when it is sound. */
 export function validateCatalogue(c: Catalogue, known: Known): string[] {
   const out: string[] = [];
@@ -248,7 +244,7 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
     if (!tables.has(a.reactions)) out.push(`archetype ${a.id}: reaction table ${a.reactions} is not in the catalogue`);
     for (const [k, r] of Object.entries(a.traits ?? {})) if (!TRAIT_NAMES.includes(k as keyof Traits) || !range(r) || r![1] > 1) out.push(`archetype ${a.id}: trait ${k} wants a range within 0 to 1`);
   }
-  const lineOf = (a: Archetype, s: Scene, k: LineKey) => !!(a.lines[k]?.length || s.lines?.[k]?.length);
+  const w: CheckWith = { known, archetypes };
   for (const s of c.scenes) {
     unique("scene", s.id);
     const roles = new Set(s.roles.map((r) => r.role));
@@ -268,7 +264,6 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
       }
       if (!opts.length) out.push(`scene ${s.id}: each ${name} has no options`);
     }
-    const syncs = new Map<string, number>();
     for (const r of s.roles) {
       if (!range(r.count) || r.count[1] < 1) out.push(`scene ${s.id}: role ${r.role} wants a count range of at least 1`);
       if (!r.archetypes.length) out.push(`scene ${s.id}: role ${r.role} needs an archetype`);
@@ -283,25 +278,16 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
       for (const [i, st] of steps.entries()) {
         const where = `scene ${s.id}: role ${r.role}: ${st.do}`;
         for (const [k, v] of Object.entries(st.when ?? {})) if (!s.choices?.[k]?.includes(v)) out.push(`${where}: when ${k}=${v} is not one of the scene's choices`);
-        switch (st.do) {
-          case "goto": case "face": case "drive": if (!isTarget(st.to)) out.push(`${where}: an unknown target`); break;
-          case "attack": if (!isTarget(st.target)) out.push(`${where}: an unknown target`); break;
-          case "wait": case "serve": if (!range(st.s)) out.push(`${where}: s wants a range of seconds`); break;
-          case "emote": if (!known.emotes.has(st.emote)) out.push(`${where}: ${st.emote} is no emote`); if (st.s && !range(st.s)) out.push(`${where}: s wants a range of seconds`); break;
-          case "hold": if (!known.items.has(st.item)) out.push(`${where}: ${st.item} is no item`); break;
-          case "say": for (const a of r.archetypes) if (archetypes.has(a) && !lineOf(archetypes.get(a)!, s, st.line)) out.push(`${where}: ${a} has no lines for ${st.line}`); break;
-          case "sync": syncs.set(st.name, (syncs.get(st.name) ?? 0) + 1); break;
-          case "again":
-            if (!Number.isInteger(st.from) || st.from < 0 || st.from >= i) out.push(`${where}: from wants a step before it`);
-            if (!range(st.times)) out.push(`${where}: times wants a range of at least 0`);
-            if (steps.slice(Math.max(0, st.from), i).some((x) => x.do === "sync")) out.push(`${where}: a loop may not hold a sync`);
-            break;
-          case "ride": if (!roles.has(st.with) || st.with === r.role) out.push(`${where}: rides with role ${st.with}, which is not another role of the scene`); else if (!s.script[st.with]?.some((x) => x.do === "drive")) out.push(`${where}: role ${st.with} never drives`); break;
+        const spec = specOf(st);
+        if (!spec) {
+          out.push(`${where}: no such step`);
+          continue;
         }
-        for (const t of [("to" in st ? st.to : undefined), ("target" in st ? st.target : undefined)]) if (t && typeof t === "object" && "role" in t && !roles.has(t.role)) out.push(`${where}: role ${t.role} is not in the scene`);
+        for (const f of spec.check(st, s, r, i, w)) out.push(`${where}: ${f}`);
+        if (spec.needs && !s.needs.includes(spec.needs)) out.push(`${where}: the scene needs ${spec.needs}`);
       }
     }
-    for (const [name, n] of syncs) if (n !== s.roles.length) out.push(`scene ${s.id}: sync ${name} must be in every role's script once (it is in ${n} of ${s.roles.length})`);
+    for (const spec of Object.values(VERB_SPECS) as VerbSpec[]) if (spec.scene) out.push(...spec.scene(s));
     if (s.hostile && !s.tags.includes("hostile")) out.push(`scene ${s.id}: a hostile scene is tagged hostile`);
     if (s.needs.includes("drive") && !s.tags.includes("vehicle")) out.push(`scene ${s.id}: a scene that drives is tagged vehicle`);
     for (const v of s.vehicles ?? []) if (!known.species.has(v)) out.push(`scene ${s.id}: vehicle ${v} is not in the content`);
