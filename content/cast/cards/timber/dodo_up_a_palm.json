@@ -1,0 +1,39 @@
+{
+  "id": "timber:dodo_up_a_palm",
+  "name": "Dodo up a palm",
+  "pitch": "A dodo is stuck at the top of a palm, which dodos cannot climb, and its owner has called both the fire department and a lumberjack. The firefighter leans his ladder on the palm just as the lumberjack starts chopping it.",
+  "roles": [
+    { "role": "owner", "who": "a woman in a bathrobe holding an empty leash, cast:pedestrian" },
+    { "role": "firefighter", "who": "a firefighter with a ladder and a speech about protocol" },
+    { "role": "lumberjack", "who": "a lumberjack with a hatchet who charges by the swing, cast:worker" },
+    { "role": "dodo", "who": "her dodo, Mister Biscuits, who will not explain how" }
+  ],
+  "place": ["sidewalk", "park", "corner"],
+  "player": [
+    "Throw berries up to coax the dodo down",
+    "Hold the ladder steady, then let go",
+    "Pay the lumberjack double to keep swinging",
+    "Climb the ladder yourself and take the dodo home"
+  ],
+  "escalates": "The palm goes over with the firefighter on the ladder, the dodo flaps once and lands on the lumberjack, and both men send her a bill. That night Mister Biscuits is at the top of a different palm, and nobody ever sees him go up.",
+  "beats": [
+    "The owner calls up the palm; the dodo stares down",
+    "The firefighter sets his ladder against the trunk",
+    "The lumberjack starts swinging at the same trunk",
+    "They argue over the ladder while the palm leans",
+    "The dodo comes down, gets taken, or stays up there"
+  ],
+  "tone": ["absurd", "obnoxious", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "weapon", "harvest", "give", "carry", "memory", "follow_up"],
+  "items": ["core:hatchet", "core:berry"],
+  "lines": [
+    "He can't fly. He can't climb. And yet.",
+    "Ma'am, the ladder is protocol. The hatchet is not protocol.",
+    "That's swing nine. Swings are twenty each.",
+    "Nobody touch the tree! I'm on the tree!",
+    "Mister Biscuits, how do you keep getting up there?"
+  ],
+  "hours": [6, 20]
+}

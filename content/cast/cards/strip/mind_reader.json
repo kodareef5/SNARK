@@ -1,0 +1,39 @@
+{
+  "id": "strip:mind_reader",
+  "name": "The Great Ferro reads minds",
+  "pitch": "A mentalist on a plaza stage tells tourists their secrets, which his nephew at the back reads off their tribe chat on a stolen radio. Get on that channel and he will say whatever you type, out loud, to a crowd with the Southside gang in it.",
+  "roles": [
+    { "role": "mentalist", "who": "The Great Ferro, a silver cape and a painted third eye, voice like a game show" },
+    { "role": "nephew", "who": "a bored young man in a hoodie at the back, hunched over a radio" },
+    { "role": "marks", "who": "a married couple from out of town who think he is a genius, cast:tourist" },
+    { "role": "gang", "who": "three Southside members at the edge of the crowd, cast:gang_red" }
+  ],
+  "place": ["plaza", "stage", "busy"],
+  "player": [
+    "Steal the radio and feed him something filthy to read out",
+    "Feed him a fake plan to raid Southside, signed by the couple",
+    "Stand at the front and think very loudly with emotes",
+    "Point at the nephew and shout that he has a radio"
+  ],
+  "escalates": "Fed the fake raid, Ferro announces that the couple's tribe hits Southside at dawn. The gang takes their address from him; the couple flees by taxi, and next week Southside has a mentalist on the payroll.",
+  "beats": [
+    "Ferro picks a mark and reveals a small, true, humiliating fact",
+    "The crowd gasps; the nephew types",
+    "The player gets on the channel, exposes the radio, or watches",
+    "Ferro reads out the wrong secret to the wrong people",
+    "He is chased, hired, or carried off the stage"
+  ],
+  "tone": ["crude", "obnoxious", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "crowd", "carry", "drive", "memory", "follow_up"],
+  "items": ["core:radio"],
+  "lines": [
+    "I see a base. A wooden one. Poorly roofed.",
+    "Madam, the spirits say your husband calls your cooking brave.",
+    "Uncle, someone else is on the channel.",
+    "The spirits say... who taught the spirits that word?",
+    "The spirits regret everything they just said."
+  ],
+  "hours": [19, 2]
+}

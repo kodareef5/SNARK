@@ -1,0 +1,39 @@
+{
+  "id": "wilds:thousand_trees",
+  "name": "One thousand trees",
+  "pitch": "A Parks Board assessor must number a thousand standing trees by sundown, or the grove loses its wilderness status and becomes a parking lot. She has sprayed number 998, a developer is waiting with a paving crew, and the player is holding a hatchet.",
+  "roles": [
+    { "role": "assessor", "who": "an earnest assessor in a hard hat with a can of spray paint and a clipboard, cast:worker" },
+    { "role": "developer", "who": "a developer in a pale suit on a folding chair, cast:pedestrian, a paving truck idling behind him" },
+    { "role": "birder", "who": "an old birdwatcher who has hugged every tree in the grove and named most of them" }
+  ],
+  "place": ["park", "wilds", "parking", "quiet"],
+  "player": [
+    "Chop down tree 999 just as she sprays it",
+    "Stand very still with your arms up and be counted as tree one thousand",
+    "Take the developer's money to chop, then chop his truck's tyres instead",
+    "Plant something and argue that it is a tree",
+    "Drive the paving truck into the river"
+  ],
+  "escalates": "If the player is counted as tree one thousand, the grove is certified and the player is protected wilderness. A ranger follows the player from then on and fines anyone who touches them, raiders included, and the birder brings friends to hug the player at weekends.",
+  "beats": [
+    "She sprays a number and ticks the clipboard; the developer checks his watch",
+    "The birder pleads for each tree by name",
+    "998, 999, and a tree short",
+    "The player chops, poses, plants or bribes",
+    "Sundown: a grove, a parking lot, or a protected player"
+  ],
+  "tone": ["absurd", "wholesome", "political"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "harvest", "drive", "talk", "trade", "follow", "memory"],
+  "items": ["core:hatchet", "core:wood"],
+  "lines": [
+    "Nine hundred and ninety-nine. Don't move, please. Are you a tree?",
+    "Is that a tree, or a person doing a tree? The form has no box for that.",
+    "That one's Margaret. She's three hundred years old. Put the hatchet down.",
+    "Sundown in ten. I brought the paint for the parking bays already.",
+    "Sir, you are protected wilderness now. Please don't sit on yourself."
+  ],
+  "hours": [14, 20]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "safari:spino_charter",
+  "name": "Spino fishing, insured",
+  "pitch": "A charter captain takes three tourists spino fishing in a jon boat, with a life insurance man aboard selling cover before every cast. The bait is very large, and the policies get cheaper as the spino gets closer.",
+  "roles": [
+    { "role": "captain", "who": "a charter captain with one boot, who blames the other on the weather" },
+    { "role": "insurer", "who": "a salesman in a seersucker suit from Bagwell Bonded Life, briefcase on his knees" },
+    { "role": "anglers", "who": "three tourists, cast:tourist, in matching hats that say I HOOKED ONE" }
+  ],
+  "place": ["marina", "river", "beach"],
+  "player": [
+    "Buy a policy and name the salesman as your beneficiary",
+    "Swap the bait for his briefcase",
+    "Ram the jon boat from a faster boat",
+    "Sell the tourists cheaper cover from the dock"
+  ],
+  "escalates": "The spino surfaces and takes the bait, the boat and the briefcase. Every policy is in the briefcase. The salesman swims after it with the claim forms, insisting that the spino, now holding all the contracts, is the insured party.",
+  "beats": [
+    "The captain baits a hook with a whole leg of meat",
+    "The salesman works the boat, one tourist at a time",
+    "A fin; the premiums drop",
+    "The spino bites, the boat tips, or the player gets there first",
+    "Survivors claim, or the briefcase floats out to sea"
+  ],
+  "tone": ["dark", "absurd", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "sail", "trade", "give", "hunt", "prey"],
+  "items": ["core:meat", "core:spear"],
+  "lines": [
+    "Before you cast, sir, have you thought about your family? They've thought about you.",
+    "Fin at two o'clock. Premiums are down forty percent. Act now.",
+    "Pays out in full if the spino is the cause. It usually is.",
+    "Lost the boot to weather. Big weather. Teeth on it.",
+    "Technically, sir, the fish now owns your policy."
+  ],
+  "hours": [6, 14]
+}

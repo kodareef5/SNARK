@@ -1,0 +1,45 @@
+{
+  "id": "romance:merger_wedding",
+  "name": "Clause fourteen",
+  "pitch": "Two tribe leaders marry in a parking lot to merge their tribes, with both tribes as guests and the alliance contract as the vows. Each has secretly sent raiders to the other's empty base during the ceremony, and the two raiding parties meet halfway in the same rented van.",
+  "roles": [
+    { "role": "bride", "who": "the leader of the Saltmarsh tribe, in a white dress over flak armour" },
+    { "role": "groom", "who": "the leader of the Overpass tribe, in a tux with a pick on his belt" },
+    { "role": "officiant", "who": "a notary in a cardigan reading the contract aloud, all thirty clauses" },
+    { "role": "guests", "who": "two tribes in their best clothes on opposite sides of the aisle, every one armed" },
+    { "role": "raiders", "who": "four raiders from each tribe, sharing one van because there was only one at the rental desk" },
+    { "role": "cop", "who": "cast:cop, called about a large armed gathering, finding a wedding" }
+  ],
+  "place": ["parking", "road", "plaza", "busy"],
+  "player": [
+    "Object when the officiant asks, and give a reason",
+    "Raid both empty bases yourself while every member is at the wedding",
+    "Cut the cake early and end clause fourteen",
+    "Tell the bride where the groom's raiders are",
+    "Drive the raiders' van, and take it somewhere neither of them meant",
+    "Steal the Stake & Satin raidproof mattress off the gift table"
+  ],
+  "escalates": "Clause fourteen says nobody raids until the cake is cut. If the player cuts it early, the reception becomes the raid: two tribes brawl across the lot in their good clothes, the cop calls for backup at a wedding, and the couple, back to back with a pike each, find they have never been so compatible. A month later they hold the anniversary in the same lot and send the player the bill for the cake.",
+  "beats": [
+    "Both tribes take their sides of the aisle, armed and smiling",
+    "The officiant reads clause after clause; both leaders check their radios",
+    "Out on the road, two raiding parties climb into one van",
+    "The van comes back with loot from both bases, or the player in it",
+    "The cake is cut, early or on time, and everyone moves at once",
+    "A month later: an anniversary, an invoice, or a new war"
+  ],
+  "tone": ["political", "absurd", "comic"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "talk", "crowd", "drive", "weapon", "shoot", "carry", "memory", "follow_up"],
+  "items": ["core:pike", "core:radio", "core:c4", "core:flak_shirt"],
+  "lines": [
+    "Clause fourteen: neither party shall raid until the cake is cut.",
+    "Do you take this tribe, its tames and its debts?",
+    "Why is your van full of my stuff?",
+    "Why is your van full of MY stuff? It's the same van.",
+    "Officer, it's a wedding. The guns are a theme.",
+    "It said raidproof! It says raidproof on the plastic!"
+  ],
+  "hours": [14, 20]
+}

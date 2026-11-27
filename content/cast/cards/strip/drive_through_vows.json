@@ -1,0 +1,40 @@
+{
+  "id": "strip:drive_through_vows",
+  "name": "I do, I accept",
+  "pitch": "A drive-through chapel on the Strip marries anyone in ninety seconds, and its vows are a tribe invitation: say I do and you join the minister's tribe, base and all. He has eleven hundred spouses and a key to every door.",
+  "roles": [
+    { "role": "minister", "who": "a man in a powder-blue tux with a headset, at a hatch, a clipboard of tribe invites" },
+    { "role": "couple", "who": "two adults in a rented convertible who met at ten this morning; she wears a veil and a hide vest" },
+    { "role": "queue", "who": "a line of cars: two widows renewing vows, a drunk man and his dodo, a pair of bikers" },
+    { "role": "spouses", "who": "the minister's tribe, eleven hundred husbands and wives who turn up later as a reception" }
+  ],
+  "place": ["road", "queue", "storefront", "landmark"],
+  "player": [
+    "Get married yourself, then find a stranger's base on your map",
+    "Pay for two strangers in the queue to marry each other",
+    "Swap the vows so the minister says I do instead",
+    "Marry your raptor, and tell him it's for love",
+    "Ram the car at the front of the queue to get served sooner"
+  ],
+  "escalates": "Tricked into saying I do, the minister joins the player's tribe, and his whole tribe of spouses comes with him. The next night eleven hundred newlyweds turn up at the player's base for the reception.",
+  "beats": [
+    "Cars queue at the hatch; the minister rattles through the vows",
+    "Each couple says I do and drives off with a key",
+    "The player marries, meddles, or reads the small print on the hatch",
+    "Later, the couple come home to find strangers in their bed",
+    "The spouses arrive somewhere for a reception, invited or not"
+  ],
+  "tone": ["obnoxious", "comic", "absurd"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["drive", "queue", "speech", "emote", "talk", "trade", "memory", "follow_up", "crowd"],
+  "items": ["core:berry"],
+  "lines": [
+    "Do you take this tribe, and all its foundations?",
+    "You may now kiss the bride. Your stuff is ours. Congratulations!",
+    "Divorces are handled at night, by our raid team.",
+    "Next! Sir, is that a dodo? Does the dodo consent? Lovely.",
+    "Why do I have eleven hundred wives?"
+  ],
+  "hours": [10, 4]
+}

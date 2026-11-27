@@ -1,0 +1,36 @@
+{
+  "id": "roads:brachio_meter",
+  "name": "Eleven spaces",
+  "pitch": "A parking officer writes a brachio eleven tickets, one for each space it is lying across. The owner, a developer who funds the parking office, storms out of lunch to stop her, and the brachio starts eating the meters.",
+  "roles": [
+    { "role": "officer", "who": "a small parking officer, cast:worker, with a ticket printer and a terrible calm" },
+    { "role": "owner", "who": "a property developer in a linen suit, napkin still tucked in, who rides his brachio to lunch" },
+    { "role": "brachio", "who": "his tame brachio, asleep across eleven bays" }
+  ],
+  "place": ["parking", "storefront", "busy"],
+  "player": [
+    "Feed all eleven meters for him and ask for a favour",
+    "Honk until the brachio wakes and steps on the developer's car",
+    "Tuck a twelfth ticket, for your own car, under its foot",
+    "Tell the officer it is your tame and see who she believes"
+  ],
+  "escalates": "Every meter the brachio eats is a new ticket. The developer threatens to cut the office's budget, and she tickets the threat. Woken, the brachio wanders off with her printer on its tail, still printing, and he runs after it, paying.",
+  "beats": [
+    "The officer walks the bays, printing one ticket each",
+    "The developer comes out of lunch shouting",
+    "He threatens, then offers, then begs",
+    "The brachio wakes and leaves, eats a meter, or sits on something"
+  ],
+  "tone": ["political", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "ride"],
+  "lines": [
+    "Space four. Space five. Space six, the tail counts.",
+    "Do you know who pays for that printer?",
+    "Yes, sir. You do. Space seven.",
+    "He isn't parked, he's resting!",
+    "It's eating the meter. That's a separate ticket."
+  ],
+  "hours": [11, 15]
+}

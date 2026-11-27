@@ -1,0 +1,38 @@
+{
+  "id": "police:sleeping_suspect",
+  "name": "He logged off",
+  "pitch": "Cornered after a chase, a burglar lies down on the sidewalk and logs off. His body stays there asleep, and two partners spend the night arguing whether you can arrest a man who is not, technically, in.",
+  "roles": [
+    { "role": "perp", "who": "a burglar in a hoodie, cast:pedestrian, asleep on the pavement with a full backpack" },
+    { "role": "senior", "who": "cast:cop, eighteen years on, wants to cuff the body and go home" },
+    { "role": "junior", "who": "cast:cop, studying law at night, wants a warrant for the body" },
+    { "role": "tribe", "who": "two of the burglar's tribe in a panel van, circling, waiting for the cops to leave" }
+  ],
+  "place": ["sidewalk", "corner", "quiet"],
+  "player": [
+    "Help the senior carry the body to the car",
+    "Side with the junior and recite a law you just made up",
+    "Go through the sleeper's pockets while they argue",
+    "Lay raw meat on him and step back"
+  ],
+  "escalates": "Looted, he logs back in on bare pavement in his underwear, between two cops still arguing. He reports the theft to them, they arrest the player, and his tribe drives off in the patrol car.",
+  "beats": [
+    "A chase on foot ends at a corner",
+    "The burglar lies down and goes still, snoring",
+    "The partners argue: cuff him, wake him or wait",
+    "The van circles; one cop guards while the other phones a judge",
+    "He wakes in a cell, in a van, in his underwear, or not at all"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "emote", "speech", "talk", "carry", "give", "prey"],
+  "items": ["core:meat", "core:hoodie"],
+  "lines": [
+    "He's not resisting. He's not anything. That's the problem.",
+    "You can't search him. He's not here to consent.",
+    "Then who's snoring? The law?",
+    "Eighteen years. First time a suspect used the off switch."
+  ],
+  "hours": [22, 5]
+}

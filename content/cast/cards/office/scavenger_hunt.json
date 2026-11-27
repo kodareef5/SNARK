@@ -1,0 +1,41 @@
+{
+  "id": "office:scavenger_hunt",
+  "name": "The scavenger hunt",
+  "pitch": "Sales and Legal race across the city on a team-building scavenger hunt an intern wrote as a joke: a raptor egg, a cop's hat, a ride in a police helicopter. Both captains swear they've hunted before, and both try to pay the player to cheat.",
+  "roles": [
+    { "role": "sales", "who": "the Head of Sales, cast:worker, with a whistle and a manual sports car he can't drive" },
+    { "role": "legal", "who": "a partner from Legal in a suit and hiking boots with the tags still on" },
+    { "role": "teams", "who": "four from each department, cast:worker, in paper crowns" },
+    { "role": "intern", "who": "the intern who wrote the list, cast:pedestrian, tallying points on a phone" },
+    { "role": "cop", "who": "cast:cop, whose hat is worth forty points" }
+  ],
+  "place": ["plaza", "landmark", "road", "wilds"],
+  "player": [
+    "Take one captain's money and steal an egg from a raptor nest",
+    "Sell both teams the same egg",
+    "Knock a cop's hat off and auction it",
+    "Warn the cop about his hat, for a fee",
+    "Fly one team round in a stolen police helicopter for the bonus"
+  ],
+  "escalates": "Sold the same egg twice, both teams meet at the nest. The mother arrives, the cop arrives for his hat, and the intern awards double points to whoever is left. Next day, the losing team sends the player a memo asking who had the helicopter.",
+  "beats": [
+    "The intern reads the list; both teams sprint for the wrong cars",
+    "The captains split up and try to buy what they can't find",
+    "The player supplies, sabotages, or steals the bonus round",
+    "Raptor, cop and both teams meet at the nest",
+    "A plaque, a hospital, or a memo the next day"
+  ],
+  "tone": ["comic", "absurd", "obnoxious"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "drive", "emote", "speech", "trade", "give", "hunt", "fly", "carry", "crowd", "memory", "follow_up"],
+  "items": ["core:raptor_egg"],
+  "lines": [
+    "Points for the egg. Bonus if the mother doesn't notice.",
+    "I've hunted. Corporate retreats. With a guide. Indoors.",
+    "Legal's offering five? I'll do eleven.",
+    "Why is my hat worth forty points?",
+    "The list was a joke! Why does everyone have a gun?"
+  ],
+  "hours": [9, 19]
+}

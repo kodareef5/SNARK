@@ -1,0 +1,35 @@
+{
+  "id": "tourists:fact_finding",
+  "name": "The fact-finding trip",
+  "pitch": "A councilman from a small inland town is on a taxpayer-funded fact-finding trip about dinosaurs, which is a beach holiday. He needs one photo of himself looking concerned beside a dinosaur, with the player as the local expert, and his aide is quietly filming it all for the other party.",
+  "roles": [
+    { "role": "councilman", "who": "a red-faced councilman of the Harvest Party in a lanyard and swim trunks, cast:tourist" },
+    { "role": "aide", "who": "his aide, a graduate in a blazer with a clipboard and a phone that is always recording" }
+  ],
+  "place": ["beach", "landmark", "plaza"],
+  "player": [
+    "Pose as a professor of raptors and say something grave",
+    "Lead your trike into the shot and let it sit on his rental car",
+    "Tell the aide the real story and hand her better footage",
+    "Give him a narcoberry as a local fruit, just before the photo"
+  ],
+  "escalates": "If the aide's footage gets out he comes back a week later as a former councilman with nothing to lose, and asks the player to take him hunting. He calls it a new fact-finding trip. It is also a beach holiday.",
+  "beats": [
+    "He sunbathes with his lanyard on",
+    "The aide spots a dinosaur; he pulls on a shirt and a concerned face",
+    "He asks the player to be the expert and point at things",
+    "The photo is taken, ruined or leaked"
+  ],
+  "tone": ["political", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "ride", "hunt", "memory", "follow_up"],
+  "items": ["core:narcoberry"],
+  "lines": [
+    "Can you point at it like it's a problem? Good. Now like a budget problem.",
+    "This is a working trip. I'm working on my tan for the voters.",
+    "Say something expert. Anything. Say habitat.",
+    "Got it, sir. All of it. Every second."
+  ],
+  "hours": [10, 17]
+}

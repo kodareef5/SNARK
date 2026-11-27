@@ -1,0 +1,38 @@
+{
+  "id": "food:sixty_dogs",
+  "name": "Sixty dogs",
+  "pitch": "A mayoral candidate's free cookout runs out of meat in twenty minutes, in front of a hungry crowd and a camera. The only other grill on the block belongs to the hot dog man whose cart he had towed, who will sell him sixty dogs for one line in the platform.",
+  "roles": [
+    { "role": "candidate", "who": "a Sunrise Party candidate in an apron printed with his own face" },
+    { "role": "vendor", "who": "cast:vendor, a hot dog man towed twice under the candidate's cart rule" },
+    { "role": "aide", "who": "an aide with a clipboard of promises and a pen that does not work" },
+    { "role": "crowd", "who": "cast:pedestrian, a crowd that came for meat, not policy" }
+  ],
+  "place": ["plaza", "park", "cart"],
+  "player": [
+    "Hunt a dodo and sell the candidate meat yourself, at a price",
+    "Help the vendor word the platform line",
+    "Tell the crowd the dogs are free if they vote for the vendor",
+    "Eat the last burger slowly at the front of the queue"
+  ],
+  "escalates": "Told to vote for the vendor, the crowd chants his name. He announces his run from the top of his cart, and the candidate ends up holding his ketchup. A week later the cart has a campaign banner and the player has a job offer.",
+  "beats": [
+    "The candidate flips burgers for the camera",
+    "The grill runs out; the crowd grumbles",
+    "The aide is sent to the hot dog cart and comes back with terms",
+    "The candidate agrees, refuses or is upstaged, by what the player did",
+    "Next week the cart is a campaign stop, or a towed cart again"
+  ],
+  "tone": ["political", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "hunt", "crowd", "memory", "follow_up"],
+  "items": ["core:meat_cooked", "core:meat"],
+  "lines": [
+    "Free food for every voter! One per voter!",
+    "Sixty dogs. And carts park anywhere. Say it into the microphone.",
+    "Could we put it in the small print?",
+    "I had your cart towed. Twice. I'd like that to be water under the bun."
+  ],
+  "hours": [11, 17]
+}

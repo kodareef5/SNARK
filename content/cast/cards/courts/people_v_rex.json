@@ -1,0 +1,45 @@
+{
+  "id": "courts:people_v_rex",
+  "name": "The People v. the Rex",
+  "pitch": "A judge holds trial on the plaza for a snoring, tranquilised rex that ate a taxi, with a jury of whoever walked past. The defence calls the rex as its only witness, which means somebody has to wake it.",
+  "roles": [
+    { "role": "judge", "who": "a retired judge on a vendor's cart for a bench, banging a femur for a gavel" },
+    { "role": "defence", "who": "a lawyer in a shiny suit who believes in the rex completely" },
+    { "role": "prosecutor", "who": "the cabbie whose taxi was eaten, holding its fare meter, still running" },
+    { "role": "rex", "who": "the accused, a rex in tranq, chained to a lamppost" },
+    { "role": "jury", "who": "twelve passersby, cast:pedestrian and cast:tourist, two of them asleep" },
+    { "role": "bailiff", "who": "cast:cop, who brought one tranquiliser dart" }
+  ],
+  "place": ["plaza", "landmark", "busy"],
+  "player": [
+    "Sit on the jury and hold out for a hung verdict",
+    "Dart the rex each time it stirs, to keep the trial going",
+    "Feed it a stimberry, for the defence",
+    "Drive another taxi past as a re-enactment",
+    "Testify that you sold the rex the taxi",
+    "Steal the femur and adjourn the court yourself"
+  ],
+  "escalates": "The judge lets the defence wake its client; the bailiff's one dart misses. Awake, the rex eats the meter, which the prosecution enters as a second offence, and the jury deliberates from behind cars. Found guilty, it gets community service, and that week it is seen picking litter on the beach with the bailiff riding it.",
+  "beats": [
+    "The court sets up; the rex snores",
+    "The cabbie testifies with the meter, still ticking",
+    "The defence argues the taxi provoked it",
+    "The defence calls the rex; someone must wake it",
+    "It wakes, and the jury decides at a run",
+    "A verdict, a sentence, or a rex loose downtown"
+  ],
+  "tone": ["absurd", "obnoxious", "dark"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "talk", "give", "shoot", "drive", "ride", "crowd", "memory", "follow_up"],
+  "items": ["core:dart_tranq", "core:stimberry"],
+  "lines": [
+    "The meter was still running, Your Honour. It still is.",
+    "My client is a vegetarian who made one mistake. Several times.",
+    "The defence calls... the defendant.",
+    "Bailiff, you brought one dart?",
+    "The jury may deliberate from behind the bus.",
+    "Order! Order! Somebody order it a cow!"
+  ],
+  "hours": [10, 18]
+}

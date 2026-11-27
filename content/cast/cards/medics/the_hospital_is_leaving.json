@@ -1,0 +1,42 @@
+{
+  "id": "medics:the_hospital_is_leaving",
+  "name": "The hospital is leaving",
+  "pitch": "A field hospital is set up in the shade of a sleeping wild stego, and the stego wakes up and walks off. The tents are tied to its plates, so the whole hospital follows it through the city, surgeon mid-operation, and the head nurse needs the player to steer.",
+  "roles": [
+    { "role": "nurse", "who": "a head nurse with a whistle and a clipboard, who treats this as a scheduled transfer" },
+    { "role": "surgeon", "who": "a surgeon walking backwards beside a rolling cot, mid-operation, refusing to stop" },
+    { "role": "patients", "who": "a dozen patients on cots and drips, cast:pedestrian, some walking, one riding the stego's tail" },
+    { "role": "stego", "who": "a wild stego with three tents and a drip stand tied to its plates" },
+    { "role": "cop", "who": "cast:cop on a patrol motorbike, trying to escort a hospital he can't stop" }
+  ],
+  "place": ["park", "road", "plaza", "busy"],
+  "player": [
+    "Tame the stego and ride it to the hospital car park",
+    "Lure it with berries down a quiet street",
+    "Scare it into a gallop and watch the cots try to keep up",
+    "Sell rides on the cots to tourists",
+    "Ride ahead and clear the traffic with your horn"
+  ],
+  "escalates": "At a gallop the stego takes the hospital through an intersection, a bus and four cars join the column, the cop calls in a helicopter, and it all wades into the bay. The hospital opens wherever the stego next sleeps, and the cast go there to be ill, forever after, until someone moves it again.",
+  "beats": [
+    "Tents in a park, a stego snoring under them",
+    "It wakes and walks; ropes go tight; the nurse blows her whistle",
+    "Cots, drips and a surgeon follow it into the road",
+    "The player steers, lures, scares, or sells tickets",
+    "The column grows: traffic, police, a helicopter",
+    "The hospital stops where the stego does, and stays"
+  ],
+  "tone": ["absurd", "wholesome", "comic"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "drive", "emote", "speech", "talk", "give", "trade", "ride", "follow", "fly", "crowd", "memory", "follow_up"],
+  "items": ["core:berry", "core:narcoberry", "core:canteen"],
+  "lines": [
+    "Nobody panic! This is a scheduled transfer!",
+    "Scalpel. Scalpel! Somebody hold this road still.",
+    "Can you steer it? You look like a person who steers.",
+    "Visiting hours are wherever it stops.",
+    "Ten for a cot ride. Drip included. Patient not included."
+  ],
+  "hours": [8, 19]
+}

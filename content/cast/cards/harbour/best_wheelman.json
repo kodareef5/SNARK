@@ -1,0 +1,39 @@
+{
+  "id": "harbour:best_wheelman",
+  "name": "The best wheelman in Miami",
+  "pitch": "Two smugglers hire the best getaway driver in Miami for a night handoff across the harbour. He has never driven a boat, keeps stamping for a brake that isn't there, and the cooler marked BAIT is full of raptor eggs that start to hatch.",
+  "roles": [
+    { "role": "wheelman", "who": "a slick driver in leather gloves and driving shoes, cast:gang_teal, who talks about his reflexes" },
+    { "role": "smuggler", "who": "a jumpy smuggler in a fishing vest with nothing in its pockets, hugging the BAIT cooler" },
+    { "role": "buyer", "who": "a buyer on a dark yacht with a flashlight and a bag of cash" },
+    { "role": "cop", "who": "cast:cop on a harbour police boat, half asleep, one hand on the spotlight" }
+  ],
+  "place": ["marina", "quiet"],
+  "player": [
+    "Offer to drive the boat for a cut",
+    "Tip off the harbour police and watch the chase",
+    "Swap the cooler for one full of spoiled meat",
+    "Steal the cooler and raise whatever hatches"
+  ],
+  "escalates": "Chased by the police boat, the wheelman hits the dock at full throttle, the cooler bursts, and four raptor chicks imprint on whoever is nearest. If that is the cop, the harbour police have a raptor unit by morning.",
+  "beats": [
+    "The wheelman flexes his fingers and boasts",
+    "He starts the boat and drives it straight into the dock",
+    "The handoff at the yacht goes wrong in the flashlight",
+    "The cooler lid lifts; something squeaks",
+    "A chase, a crash, or four chicks with a new mother"
+  ],
+  "tone": ["comic", "obnoxious"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "sail", "emote", "speech", "trade", "carry", "follow", "memory"],
+  "items": ["core:raptor_egg", "core:spoiled_meat", "core:flashlight"],
+  "lines": [
+    "I could drive a getaway through a car wash. Blindfolded.",
+    "Where's the brake? Who builds a car without a brake?",
+    "It's bait. It's bait that's moving.",
+    "Harbour police. Sir, why is your vest chirping?",
+    "Mama? No. Not mama. Mama's driving."
+  ],
+  "hours": [22, 4]
+}

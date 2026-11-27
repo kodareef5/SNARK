@@ -1,0 +1,35 @@
+{
+  "id": "ranch:weigh_off",
+  "name": "Little Miss Megaton",
+  "pitch": "A woman training her stego for the city fertiliser weigh-off needs a witness standing right behind it when it goes. It has not gone in three days, and today it has eaten forty pounds of berries.",
+  "roles": [
+    { "role": "trainer", "who": "a woman in waders and a sash, cast:pedestrian, holding a bucket with a brass plate that says LITTLE MISS MEGATON" },
+    { "role": "stego", "who": "her stego, Megaton, chewing slowly and looking at the player" }
+  ],
+  "place": ["park", "parking", "quiet"],
+  "player": [
+    "Stand exactly where she points, with the bucket",
+    "Feed the stego narcoberries so it falls asleep instead",
+    "Swap in a bigger pile from your own tame and claim the record",
+    "Kick the bucket over just as it starts"
+  ],
+  "escalates": "If the player's own tame outdoes Megaton, she accuses the player of doping, then begs to breed them. The pile draws a vendor who wants to buy it, and a cop who wants to know who owns it.",
+  "beats": [
+    "She paces behind the stego, counting under her breath",
+    "She waves the player over to witness",
+    "The stego goes, or sleeps, or the bucket flies",
+    "She weighs it on a bathroom scale and declares the result"
+  ],
+  "tone": ["crude", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "give", "trade", "carry"],
+  "items": ["core:feces_massive", "core:feces_large", "core:narcoberry", "core:berry"],
+  "lines": [
+    "Forty-one pounds. That's the record. That's the only number in my life.",
+    "Closer. Closer. You're a witness, not a spectator.",
+    "Don't look it in the eye. It gets shy.",
+    "Hold the bucket like you mean it!"
+  ],
+  "hours": [7, 12]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "roads:forkhorn_tow",
+  "name": "Three horns, no jack",
+  "pitch": "The police chief's patrol car breaks down and a trike from Forkhorn Recovery lifts it on its horns with the chief still inside. Its handler has been ticketed by the chief eleven times, and he wants paying first.",
+  "roles": [
+    { "role": "chief", "who": "the police chief, cast:cop, in a patrol_sedan, red in the face, refusing to get out" },
+    { "role": "mechanic", "who": "a Forkhorn mechanic in overalls, cast:worker, with eleven tickets in his top pocket" },
+    { "role": "trike", "who": "the garage's tame trike, set to Follow, holding the car on its horns" },
+    { "role": "rookie", "who": "a junior cop, cast:cop, who arrives and has to pick a side" }
+  ],
+  "place": ["road", "parking", "storefront"],
+  "player": [
+    "Pay the tow for the chief and hold the favour over him",
+    "Whistle the trike to follow you instead, car, chief and all",
+    "Tell the mechanic to drop it, right now, no jack",
+    "Crawl underneath to fix the car while Follow is still on"
+  ],
+  "escalates": "The mechanic reads the tickets back one at a time, and the chief pays each to be lowered a foot. If the player takes the trike, it carries the patrol car through the city behind them, the chief shouting into a dead radio, the rookie following, unsure whom to arrest.",
+  "beats": [
+    "The patrol car stalls; the chief calls for help on a dead radio",
+    "The trike arrives and lifts the car, chief inside",
+    "The mechanic names his price: the tickets, first",
+    "The rookie arrives and has to choose",
+    "The car comes down, goes to the garage, or goes where the trike goes"
+  ],
+  "tone": ["political", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["drive", "walk", "emote", "speech", "talk", "give", "follow", "carry"],
+  "lines": [
+    "Three horns. No jack. No hurry.",
+    "Ticket one. Parked on a horn. Do you recall it, chief?",
+    "Officer! Arrest the dinosaur!",
+    "Sir, it's on Follow. I'd be arresting a setting.",
+    "Cancel Follow before the mechanic goes underneath. It's on the sign."
+  ],
+  "hours": [8, 20]
+}

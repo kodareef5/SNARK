@@ -1,0 +1,36 @@
+{
+  "id": "quarry:claim_to_the_rex",
+  "name": "From this rock to that rex",
+  "pitch": "Two prospectors share a claim whose line is written as from this rock to that rex, signed and stamped. Then the rex wakes and wanders downtown, and both men follow it with their stakes, because the deed moves with it.",
+  "roles": [
+    { "role": "old", "who": "an old prospector with a deed in a tobacco tin, cast:pedestrian, sure of every word on it" },
+    { "role": "young", "who": "his rival, younger, with a survey tripod he cannot work" },
+    { "role": "rex", "who": "a wild rex, asleep at the start, the boundary" }
+  ],
+  "place": ["wilds", "road", "parking", "plaza"],
+  "player": [
+    "Wake the rex",
+    "Lure the rex onto a rival tribe's base with meat",
+    "Tame the rex and with it the claim",
+    "Pull up one man's stakes and plant them round a patrol car"
+  ],
+  "escalates": "The claim walks into the city: they stake a bus stop, a fountain and a patrol car, and a cop is told she is standing on ore rights. If the player tames the rex, both men follow the player for days, asking to be let mine their own dinosaur.",
+  "beats": [
+    "They argue over the line with the rex asleep between them",
+    "The rex wakes, yawns and walks",
+    "They hurry after it, pulling up and replanting stakes",
+    "The claim stops wherever the rex does",
+    "They dig there, whatever it is"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "follow", "give", "mine", "memory", "follow_up"],
+  "items": ["core:meat", "core:pick"],
+  "lines": [
+    "Says right here. From this rock to that rex.",
+    "Don't spook the boundary!",
+    "Officer, you are standing on my ore.",
+    "Deed's good. Deed's always good. It's the rex that's shifty."
+  ]
+}

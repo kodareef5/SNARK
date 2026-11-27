@@ -1,0 +1,42 @@
+{
+  "id": "fitness:raptor_fun_run",
+  "name": "The costume ten-K",
+  "pitch": "A charity fun run asks every entrant to come dressed as a raptor, and the starter's raptor horn calls in one real one. It is winning, the crowd loves the tail work, and the judge is about to hand it best costume.",
+  "roles": [
+    { "role": "runners", "who": "fifty runners in foam raptor suits, cast:jogger and cast:pedestrian" },
+    { "role": "entrant", "who": "a wild raptor in the pack with a race bib stuck on one claw" },
+    { "role": "judge", "who": "a pompous charity chair with a sash and a megaphone, sure it is the finest suit ever made" },
+    { "role": "suit", "who": "a costume maker whose handmade raptor suit is far too good, cast:pedestrian" },
+    { "role": "cop", "who": "cast:cop with a tranq rifle, told to sort out the real one" }
+  ],
+  "place": ["road", "park", "plaza", "busy"],
+  "player": [
+    "Tell the judge it is real, and get booed for spoiling the fun",
+    "Feed it meat at the water station so it drops out",
+    "Point the cop at the man in the good suit",
+    "Enter your tamed rex and say it is a very big suit",
+    "Steal a foam suit and run with the real one"
+  ],
+  "escalates": "A tranq dart drops the man in the good suit. The crowd panics, the real raptor bolts with fifty foam ones behind it, the police helicopter follows the wrong pack, and the evening news names the sleeping man the winner and the raptor the charity's new mascot.",
+  "beats": [
+    "Fifty foam raptors gather at the start; one is real",
+    "The horn sounds and the real one takes the lead",
+    "Spectators praise its realism; it eats a water cup",
+    "Someone notices, or the judge raises the trophy",
+    "A dart, a chase, a medal, or a mascot",
+    "The news crew arrives last and gets it all wrong"
+  ],
+  "tone": ["absurd", "comic", "wholesome"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "crowd", "shoot", "prey", "hunt", "follow", "give", "fly", "ride"],
+  "items": ["core:dart_tranq", "core:meat"],
+  "lines": [
+    "Look at the tail work on that one! You can't buy that!",
+    "Number sixty-one, please stop eating the cups.",
+    "I'm a person! I'm a person in a suit! It took me a month!",
+    "Best costume goes to... I'm told it is not available for comment.",
+    "Sir, which one of you is real?"
+  ],
+  "hours": [7, 12]
+}

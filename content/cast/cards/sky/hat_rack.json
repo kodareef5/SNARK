@@ -1,0 +1,37 @@
+{
+  "id": "sky:hat_rack",
+  "name": "Forty-one hats",
+  "pitch": "A man runs a Hat Recovery stand under the palms, and for twenty dollars he will get back the hat a pteranodon just took off your head. The pteranodon is his, and the rack behind him already holds forty-one tagged hats.",
+  "roles": [
+    { "role": "recoverer", "who": "a sunburnt man in a captain's cap, cast:vendor, with a tin whistle on a string" },
+    { "role": "pteranodon", "who": "his tame pteranodon, perched on a lamppost, trained on hats and nothing else" },
+    { "role": "mark", "who": "a tourist whose straw hat has just gone up, cast:tourist" }
+  ],
+  "place": ["plaza", "park", "cart", "busy"],
+  "player": [
+    "Pay for the tourist's hat and watch which way the pteranodon flies home",
+    "Grab his whistle and send the pteranodon after the cop's hat",
+    "Feed the pteranodon jerky until it brings its hats to you instead",
+    "Put on the ugliest hat from the rack and walk off in it"
+  ],
+  "escalates": "Sent after a cop, the pteranodon brings back her whole helmet. She wants it returned at the posted price, he will not discount his own work, and the bird, fed better by the player, starts dropping all forty-one hats on the player's base.",
+  "beats": [
+    "The pteranodon swoops and a hat is gone",
+    "The man calls out his rates and blows his whistle",
+    "The hat comes back with a tag and a receipt",
+    "The player turns the bird, the price or the crowd",
+    "He packs up, or chases his own pteranodon across the city"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "trade", "give", "fly", "follow", "carry"],
+  "items": ["core:jerky"],
+  "lines": [
+    "Hat Recovery! Sky took your hat? Twenty dollars, no questions.",
+    "That one? Fourteen. It's been here a while.",
+    "He's not trained. He's motivated.",
+    "Officer, your helmet is in the system. Please take a number."
+  ],
+  "hours": [9, 18]
+}

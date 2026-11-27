@@ -1,0 +1,39 @@
+{
+  "id": "safari:canned_stego",
+  "name": "The canned hunt",
+  "pitch": "A trophy guide charges a rich man fifty thousand to hunt a wild stego in the park. The stego is the guide's own tame, kept dozy on narcoberries behind a hedge, and the client has missed it nine times.",
+  "roles": [
+    { "role": "client", "who": "a red-faced developer in brand-new khakis, holding a rifle like an umbrella" },
+    { "role": "guide", "who": "a trophy guide in a pith helmet, cast:worker, who whispers and calls the client chief" },
+    { "role": "nephew", "who": "the guide's nephew, crouched behind the hedge with a sack of narcoberries" },
+    { "role": "stego", "who": "the guide's tame stego, Muffin, wearing a saddle the client has not noticed" }
+  ],
+  "place": ["park", "quiet"],
+  "player": [
+    "Feed the stego a stimberry so it wakes up mid-shot",
+    "Tell the client his trophy has a saddle and a name",
+    "Pay the nephew to stop feeding it",
+    "Climb on and ride the stego away while the client is aiming"
+  ],
+  "escalates": "Woken, Muffin takes the shot personally and chases the client round the park while the guide shouts its name, which gives the whole thing away. The client sues, the guide runs, and Muffin follows whoever fed it last.",
+  "beats": [
+    "The guide talks up the hunt in a whisper",
+    "The client fires and misses; the nephew feeds the stego",
+    "The guide walks the client closer, then closer",
+    "The player wakes it, tells on it, buys off the nephew or rides it",
+    "The client bags it, runs from it, or wants his money back"
+  ],
+  "tone": ["dark", "comic", "political"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "weapon", "shoot", "give", "trade", "ride", "follow"],
+  "items": ["core:narcoberry", "core:stimberry", "core:rifle"],
+  "lines": [
+    "Easy, chief. She's a wily one. Twelve tons of pure instinct.",
+    "Missed again. She's toying with you, chief. That's a compliment.",
+    "Uncle Ray, I'm out of berries.",
+    "Why does my trophy have a saddle?",
+    "Muffin! Muffin, no! I mean... wild beast! Stand back, chief!"
+  ],
+  "hours": [7, 11]
+}

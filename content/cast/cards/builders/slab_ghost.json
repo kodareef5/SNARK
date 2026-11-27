@@ -1,0 +1,39 @@
+{
+  "id": "builders:slab_ghost",
+  "name": "Poured over the bed",
+  "pitch": "A crew pours a foundation over the lot where a man left his sleeping bag, so every time he dies he respawns inside the slab. The crew hear a voice in the concrete, decide the site is haunted, and send for a preacher instead of a pick.",
+  "roles": [
+    { "role": "crew", "who": "two labourers on overtime, cast:worker, one of whom has seen a film about this" },
+    { "role": "voice", "who": "a man inside the concrete, only one hand showing, still holding his sleeping bag tag" },
+    { "role": "preacher", "who": "a street preacher of the Church of the Last Save, with a mop bucket of holy water" }
+  ],
+  "place": ["construction", "quiet", "spawn"],
+  "player": [
+    "Dig him out with a pick",
+    "Tell the crew he's a ghost and charge them for the exorcism",
+    "Pour another layer on top",
+    "Shake the hand, and keep shaking it",
+    "Kill him again to see if he comes back"
+  ],
+  "escalates": "Dug free, he staggers out grey with cement, the crew swear the dead have risen, and the preacher takes the credit. By evening the slab has a shrine, a queue of pilgrims, and the man is charging two hides to climb back in and be raised again.",
+  "beats": [
+    "The crew smooths fresh concrete and it says excuse me",
+    "They argue about it, then keep trowelling",
+    "The voice counts how many times he has woken up in there",
+    "The preacher arrives and blesses the slab",
+    "He is freed, sealed in deeper, or made a saint"
+  ],
+  "tone": ["dark", "absurd"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "mine", "give", "trade", "queue", "crowd", "follow_up"],
+  "items": ["core:pick", "core:stone", "core:hide"],
+  "lines": [
+    "Excuse me. Is somebody standing on my face?",
+    "Concrete doesn't talk, Danny. Keep smoothing.",
+    "Forty-one. That's forty-one times I've woken up in here.",
+    "Spirit of the slab, go towards the light!",
+    "There is no light! There is a great deal of concrete!"
+  ],
+  "hours": [7, 18]
+}

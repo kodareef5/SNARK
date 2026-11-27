@@ -1,0 +1,37 @@
+{
+  "id": "nightlife:carded_raptor",
+  "name": "Carding the raptor",
+  "pitch": "The club lets in tames of level 21 and up, and a woman's raptor is level 20 by a sliver. One kill would do it, and the nearest thing small enough to kill is the bouncer's dodo.",
+  "roles": [
+    { "role": "guest", "who": "a woman in a sequined dress and fur boots, holding her raptor on a pet-shop leash" },
+    { "role": "raptor", "who": "her raptor, level 20 and 96 percent, in a bow tie" },
+    { "role": "bouncer", "who": "a vast man with a clipboard and a level 3 dodo at his feet that he calls Deputy" }
+  ],
+  "place": ["queue", "storefront", "nightclub"],
+  "player": [
+    "Drag a wild dodo over from the park for the raptor to finish",
+    "Vouch that the raptor is 21 in dinosaur years",
+    "Let the raptor off the leash beside Deputy",
+    "Walk your level 150 rex to the front of the queue and ask what its cover is"
+  ],
+  "escalates": "If the raptor gets Deputy it dings 21 mid-bite, the bouncer has to stamp its claw, and it walks in alone. The woman is turned away for arriving without a tame, and the queue starts eyeing the bouncer's ankles.",
+  "beats": [
+    "She argues at the rope while the raptor straightens its bow tie",
+    "The bouncer reads the level aloud, twice, slowly",
+    "She hunts the kerb for anything small enough to count",
+    "The raptor levels, eats Deputy, or the player's rex rewrites the rules",
+    "Someone goes in, and it may not be her"
+  ],
+  "tone": ["comic", "racy"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "queue", "talk", "hunt", "prey"],
+  "lines": [
+    "Tames twenty-one and over. It's on the sign. I wrote the sign.",
+    "Ninety-six percent of the way to twenty-one! Ninety-six!",
+    "He's very mature. He's been mature all night, ask anyone.",
+    "Deputy, no. Deputy, run.",
+    "...He's twenty-one. Stamp the claw."
+  ],
+  "hours": [21, 4]
+}

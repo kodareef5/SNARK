@@ -1,0 +1,39 @@
+{
+  "id": "media:bigger_baby",
+  "name": "Bigger baby",
+  "pitch": "A candidate's photo op has him kiss a baby dodo, but his handler says the voters at the back can't see it. Each retake brings a bigger baby, and the fourth one is a young rex whose mother is not on the guest list.",
+  "roles": [
+    { "role": "candidate", "who": "a Sunrise Party candidate with a fixed smile and lipstick on his collar from the dodo" },
+    { "role": "handler", "who": "his media handler, cast:worker, on two phones, who thinks only in shots" },
+    { "role": "photographer", "who": "a press photographer, cast:pedestrian, who has stopped being surprised" },
+    { "role": "mother", "who": "a grown rex, or the tribe that raised the young one, somewhere close" }
+  ],
+  "place": ["plaza", "park", "landmark"],
+  "player": [
+    "Hand the handler the next baby: a raptor egg, a hatchling, your own young tame",
+    "Swap the baby for a full-grown raptor while he has his eyes shut",
+    "Tell the rex's mother where her baby went",
+    "Step in and kiss the baby first, and steal the photo"
+  ],
+  "escalates": "The mother arrives on the fourth retake. The candidate runs with the young rex still in his arms, and the photographer gets the shot of her life. It is on the city's screens that week under HE WON'T LET GO, and his poll goes up nine points.",
+  "beats": [
+    "A dodo chick, a kiss, a shake of the head from the handler",
+    "A bigger baby is brought; another kiss, another no",
+    "The crowd grows for each retake",
+    "The young rex arrives, then something larger",
+    "A chase, a photo, a campaign poster"
+  ],
+  "tone": ["political", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "carry", "crowd", "ride", "memory", "follow_up"],
+  "items": ["core:dodo_egg", "core:raptor_egg", "core:rex_egg"],
+  "lines": [
+    "Bigger. The back rows can't see a dodo.",
+    "Is it meant to bite? Is that a yes from the baby?",
+    "Keep smiling, sir. Mothers vote.",
+    "Who brought a rex? Where is its mother? Why are we asking now?",
+    "Nine points! Go back! Kiss it again!"
+  ],
+  "hours": [10, 17]
+}

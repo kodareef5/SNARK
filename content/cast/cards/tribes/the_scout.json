@@ -1,0 +1,35 @@
+{
+  "id": "tribes:the_scout",
+  "name": "Four turrets, not three",
+  "pitch": "A raid scout lies in a hedge with a spyglass, whispering a base's defences into his radio. The owner, out watering his plants, kneels beside him and starts correcting him, because nobody ever asks about the turrets.",
+  "roles": [
+    { "role": "scout", "who": "a raid scout in a ghillie suit two shades too green, with a spyglass and a crackling radio" },
+    { "role": "owner", "who": "the base's proud owner, a retired accountant, cast:pedestrian, with a watering can" }
+  ],
+  "place": ["quiet", "park", "sidewalk"],
+  "player": [
+    "Grab the radio and tell the raid crew there is a rex on the roof",
+    "Tell the owner who he is talking to",
+    "Give the owner a stimberry so he brags faster",
+    "Step on the hedge the scout is in and ask it for directions"
+  ],
+  "escalates": "The owner gets so proud he gives the scout the door code and a tour. The raid crew arrives to find their scout inside drinking lemonade, a new member of the tribe he was sent to rob, with the radio still on.",
+  "beats": [
+    "The scout whispers numbers into the radio",
+    "The owner sits down beside him and helps",
+    "The details grow: more turrets, a vault, a spino in the pool",
+    "The raid comes, is called off, or meets two defenders"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "talk", "give", "memory"],
+  "items": ["core:spyglass", "core:radio", "core:ghillie_shirt", "core:stimberry"],
+  "lines": [
+    "Four turrets. No, three. He says four.",
+    "That's metal, son, not stone. Write metal.",
+    "Over. Is it over? Is that how you say it? Over!",
+    "You want to see the vault? Nobody ever wants to see the vault."
+  ],
+  "hours": [9, 18]
+}

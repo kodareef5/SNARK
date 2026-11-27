@@ -1,0 +1,39 @@
+{
+  "id": "police:spotlight_jogger",
+  "name": "Thirty-eight minutes",
+  "pitch": "A police helicopter's spotlight finds a night jogger, and he takes it as the city noticing his personal best. The faster he runs the surer they are, until half the city lines his route to cheer.",
+  "roles": [
+    { "role": "jogger", "who": "cast:jogger in a headlamp and earbuds, chasing a 10K time he is sure is a record" },
+    { "role": "pilot", "who": "cast:cop flying a police helicopter, sure the man is fleeing" },
+    { "role": "patrol", "who": "two patrol sedans of cast:cop, joining one after the other" },
+    { "role": "crowd", "who": "night people, cast:pedestrian, who come out on balconies to cheer him like a marathon" }
+  ],
+  "place": ["road", "beach", "landmark", "busy"],
+  "player": [
+    "Hand him a stimberry at the corner like a water stop",
+    "Run beside him and tell him it's the police",
+    "Stretch a finish line across the road under the Tide Eyes",
+    "Trip him in front of the crowd",
+    "Take the patrol car that fell behind and join the chase"
+  ],
+  "escalates": "Given a stimberry, he breaks his record and the cruisers can't keep up. He crosses the player's finish line, arms up in the spotlight, is cuffed in his finishing photo, and the crowd will not leave until he signs the cuffs.",
+  "beats": [
+    "The light finds him; he waves at it",
+    "The first patrol car sounds its siren; he speeds up, thrilled",
+    "People come out on balconies; someone hands out water",
+    "The chase becomes a race the city has bets on",
+    "He finishes, falls, swims for it, or is cuffed in glory"
+  ],
+  "tone": ["comic", "absurd", "wholesome"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "drive", "emote", "speech", "fly", "give", "follow", "crowd"],
+  "items": ["core:stimberry", "core:waterskin"],
+  "lines": [
+    "They lit me up! The city knows! Thirty-eight minutes, baby!",
+    "Suspect is fleeing at a steady, frankly impressive pace.",
+    "Stop! Police! Is he... is he waving at me?",
+    "Water at the corner! Don't stop for the cops, Dennis!"
+  ],
+  "hours": [21, 4]
+}

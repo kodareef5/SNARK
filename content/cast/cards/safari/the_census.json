@@ -1,0 +1,38 @@
+{
+  "id": "safari:the_census",
+  "name": "The wildlife count",
+  "pitch": "A state game warden is counting the city's wild dinosaurs with a clicker, and anything without a tag counts. That includes the player's tames, which she means to release into the wild, a place she has a brochure for.",
+  "roles": [
+    { "role": "warden", "who": "a brisk woman in a khaki shirt with a clicker and a clipboard, cast:worker, three years from her pension" },
+    { "role": "driver", "who": "her assistant in a patrol jeep towing a trailer, who loads whatever she points at" },
+    { "role": "owner", "who": "another tame owner, furious, chasing the trailer on foot" }
+  ],
+  "place": ["park", "road", "parking"],
+  "player": [
+    "Swear the tame is wild and watch them try to load it",
+    "Hand her a wild raptor and say it's yours",
+    "Steal the clicker and count her as wildlife",
+    "Follow the trailer to find out where the wild is"
+  ],
+  "escalates": "The trailer ends at the edge of the map, where she has been releasing tames for three years onto the last solid tile. Forty of them stand there in a row, waiting, and every owner in the city wants theirs back at once.",
+  "beats": [
+    "She clicks at everything with four legs",
+    "She clicks the player's tame and writes it down",
+    "The jeep backs the trailer up to load it",
+    "The player argues, swaps, steals or follows",
+    "The tame stays, goes, or turns up somewhere stranger"
+  ],
+  "tone": ["absurd", "comic", "political"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "emote", "speech", "give", "follow", "ride", "memory", "follow_up"],
+  "items": ["core:dart_tranq"],
+  "lines": [
+    "Untagged. Untagged. Untagged. Is that a man? Untagged.",
+    "A saddle is not a tag, sir. A saddle is a costume.",
+    "It's going somewhere beautiful. Here's the brochure. Don't read the back.",
+    "Three years to my pension. I count everything twice.",
+    "That's my trike! His name is Darryl and he hates the wild!"
+  ],
+  "hours": [8, 16]
+}

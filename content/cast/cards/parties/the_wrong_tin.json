@@ -1,0 +1,61 @@
+{
+ "id": "parties:the_wrong_tin",
+ "name": "The wrong tin",
+ "pitch": "A son scatters his mother's ashes into the sea at sunset, and the dodos come down the beach to eat them. The tin he grabbed off the kitchen shelf was dodo feed; his aunt has had the urn in her handbag all along.",
+ "roles": [
+  {
+   "role": "son",
+   "who": "a son in his only suit, cast:pedestrian, reading a eulogy off his phone"
+  },
+  {
+   "role": "aunt",
+   "who": "his aunt, cast:pedestrian, with a big handbag and a small smile"
+  }
+ ],
+ "place": [
+  "beach",
+  "quiet"
+ ],
+ "player": [
+  "Tell him gently what the label says",
+  "Read the label out loud, in front of his aunt",
+  "Take a handful and lead the dodos down the beach after you",
+  "Kick the tin into the sea and watch the dodos wade in after it"
+ ],
+ "escalates": "If the player kicks the tin in, the dodos follow it into the surf, and the aunt pours the real ashes into the wind just as the whole flock comes back ashore, wet and hungry. One dodo follows the son home; he names it after his mother.",
+ "beats": [
+  "He reads a eulogy at the water's edge",
+  "He shakes the tin out over the waves",
+  "Dodos arrive: one, then six, then thirty-seven",
+  "The aunt opens her handbag",
+  "He leaves mortified, or with a pet"
+ ],
+ "tone": [
+  "dark",
+  "comic"
+ ],
+ "size": "simple",
+ "repeat": "sometimes",
+ "needs": [
+  "walk",
+  "emote",
+  "speech",
+  "talk",
+  "give",
+  "follow"
+ ],
+ "items": [
+  "core:berry"
+ ],
+ "lines": [
+  "Mum, you loved the sea. And, it seems, birds.",
+  "Why are they so happy? Why do they want more of her?",
+  "Gerald, that's the dodo feed. She's in my bag.",
+  "She always said she'd feed the whole beach one day.",
+  "I'm calling this one Margaret. Margaret, stop eating Margaret."
+ ],
+ "hours": [
+  17,
+  20
+ ]
+}

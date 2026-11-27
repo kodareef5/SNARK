@@ -1,0 +1,38 @@
+{
+  "id": "food:sixth_critic",
+  "name": "The sixth critic",
+  "pitch": "Word runs down a row of food carts that the city's most feared critic is on the block in disguise, so every vendor feeds every stranger for free. The player can claim to be her, until the real critic arrives and nobody believes she is the sixth one today.",
+  "roles": [
+    { "role": "vendors", "who": "cast:vendor, five carts in a row who have hated each other for years" },
+    { "role": "critic", "who": "a small woman in a big coat with her own fork, fourteen one-star reviews this year" },
+    { "role": "rumour", "who": "cast:worker, a delivery rider who started the rumour to get a free lunch" }
+  ],
+  "place": ["cart", "sidewalk", "plaza", "queue"],
+  "player": [
+    "Claim to be the critic and demand a tasting at every cart",
+    "Point at the real critic and call her a fraud",
+    "Give one cart a loud one-star review to its face",
+    "Ride a parasaur down the row and call it your plus-one"
+  ],
+  "escalates": "Called a fraud, the real critic is chased off by five vendors at once. Her review comes out the next day: one star for the whole row and five for the player, by name. The carts fight over the quote, and the panned one follows the player for a week.",
+  "beats": [
+    "The rider whispers at one cart; it spreads down the row",
+    "Vendors start pressing free food on everyone in a coat",
+    "Someone claims to be the critic and is fed like a king",
+    "The real critic arrives with her fork",
+    "The review lands the next day, and the carts remember who caused it"
+  ],
+  "tone": ["obnoxious", "comic"],
+  "size": "big",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "ride", "crowd", "memory", "follow_up", "follow"],
+  "items": ["core:meat_cooked", "core:berry"],
+  "lines": [
+    "She's here. Big coat. Small notebook. Feed everyone.",
+    "Is this a bribe? Lovely. More bribe, please.",
+    "I am the critic. Yes, also the last one. We're a team.",
+    "The critic? Again? You're the sixth one today, love.",
+    "One star. The star is for the napkin."
+  ],
+  "hours": [11, 20]
+}

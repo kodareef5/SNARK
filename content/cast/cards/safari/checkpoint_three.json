@@ -1,0 +1,42 @@
+{
+  "id": "safari:checkpoint_three",
+  "name": "Checkpoint three",
+  "pitch": "A safari outfit has run the same raptor hunt through the park every week for a year, and the raptors have learned the route. Today they are waiting at checkpoint three, where the guide always stops for the group photo.",
+  "roles": [
+    { "role": "guide", "who": "a guide in a pith helmet with a megaphone and a laminated route map he has never changed" },
+    { "role": "hunters", "who": "eight paying hunters in matching khaki, cast:tourist, with tranq rifles nobody has loaded" },
+    { "role": "pack", "who": "the park's raptor pack, five strong, one of them wearing a torn safari hat" },
+    { "role": "cop", "who": "cast:cop, who comes when the screaming starts and makes it worse" }
+  ],
+  "place": ["park", "quiet", "beat"],
+  "player": [
+    "Move the photo stop and see who the raptors catch instead",
+    "Load the hunters' rifles for them, or steal their darts",
+    "Ride out with the raptors and lead the pack",
+    "Hand the guide's megaphone to the cop",
+    "Offer to take the group photo, and take it very slowly"
+  ],
+  "escalates": "The pack takes the hunters one by one while the guide upsells the deluxe exit. The cop fires a tranq at a raptor and drops the guide; the pack picks up the laminated map. Next week they are waiting wherever the player last moved the stop.",
+  "beats": [
+    "The guide gathers the group and reads the route aloud",
+    "Checkpoints one and two pass; something rustles at each",
+    "At checkpoint three he lines them up for the photo",
+    "The pack comes from where it always comes",
+    "Hunters run, fight or vanish while he sells the deluxe exit",
+    "Next week the pack waits wherever the player changed things"
+  ],
+  "tone": ["dark", "absurd", "comic"],
+  "size": "big",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "weapon", "shoot", "hunt", "prey", "ride", "crowd", "memory", "follow_up"],
+  "items": ["core:dart_tranq", "core:rifle", "core:spyglass"],
+  "lines": [
+    "Checkpoint three, folks! Everyone squeeze in! Big smiles!",
+    "Nothing to worry about. Raptors are creatures of habit. So am I.",
+    "The deluxe exit is forty pelts. Same exit. Faster.",
+    "Officer, don't shoot the guide! He has the map!",
+    "Has anybody seen Harold? Harold paid for the full day.",
+    "Where did it get a hat? That's Dennis's hat."
+  ],
+  "hours": [9, 13]
+}

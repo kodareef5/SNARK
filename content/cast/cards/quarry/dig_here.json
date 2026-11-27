@@ -1,0 +1,39 @@
+{
+  "id": "quarry:dig_here",
+  "name": "DIG HERE",
+  "pitch": "A utility painter sprays DIG HERE on a parking lot for a gas line and goes to lunch. By the time he gets back, forty people with picks have started a gold rush, and one of them has found ore.",
+  "roles": [
+    { "role": "painter", "who": "a utility painter with a spray can, cast:worker, on a long lunch" },
+    { "role": "first", "who": "the first passer-by to read it, cast:pedestrian, who tells everyone he meets" },
+    { "role": "crowd", "who": "a growing crowd of diggers, cast:pedestrian and cast:tourist, and a cast:vendor selling picks" },
+    { "role": "cop", "who": "cast:cop, who arrives to find a hole the size of a pool" }
+  ],
+  "place": ["parking", "road", "plaza", "busy"],
+  "player": [
+    "Drop an ingot in the hole and shout gold",
+    "Spray more DIG HERE signs, one on a patrol car",
+    "Sell picks at ten times the price",
+    "Toss a lit torch down to see what's under there"
+  ],
+  "escalates": "Someone hits the gas line and the hole goes up in a column of flame every phone in the city films. The rush moves to the next DIG HERE, wherever the player sprayed it, and by morning there are holes all over downtown with cars, a raptor and one bus in them.",
+  "beats": [
+    "The painter marks the lot and leaves",
+    "A passer-by reads it, digs, and tells two more",
+    "A crowd forms, a vendor sells picks, someone finds ore",
+    "The gas line, the cop, or the painter comes back",
+    "The rush moves to the next sign, or the lot becomes a pit"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "crowd", "mine", "trade", "drive", "memory", "follow_up"],
+  "items": ["core:pick", "core:ingot", "core:ore", "core:torch"],
+  "lines": [
+    "It says dig here. You don't argue with paint.",
+    "Picks! Twenty a pick, forty if you're in a hurry!",
+    "Gold! No. Ore. Still!",
+    "I was gone forty minutes.",
+    "Who is digging under my car?"
+  ],
+  "hours": [10, 19]
+}

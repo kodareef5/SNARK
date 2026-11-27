@@ -1,0 +1,39 @@
+{
+  "id": "medics:district_line",
+  "name": "Which half is worse",
+  "pitch": "A raptor victim lies across the painted line between two districts, and the city ambulance and a private one arrive at once. Each crew may only treat its own half, and they ask the player, as a neutral bystander, which half is more hurt.",
+  "roles": [
+    { "role": "victim", "who": "a man in a torn tee, cast:pedestrian, legs in District Four and head in District Five, quite calm about it" },
+    { "role": "city_crew", "who": "two municipal paramedics in faded vests, an ambulance with one working siren" },
+    { "role": "private_crew", "who": "two Mercyline Plus paramedics in pressed white, with a card reader and a loyalty scheme" },
+    { "role": "raptor", "who": "the raptor that bit him, wild, watching from behind a parked bus" }
+  ],
+  "place": ["road", "corner", "busy"],
+  "player": [
+    "Drag him over the line into one district",
+    "Say his legs are worse, then his head, and watch them swap",
+    "Load him into your own car or helicopter and drive off with him",
+    "Sign up for the Mercyline loyalty scheme in his name",
+    "Paint a new line through the middle of him"
+  ],
+  "escalates": "The raptor comes back for the rest of him. Both crews run for their own districts shouting billing codes, the victim gets up and limps off on his own, and two invoices follow him home. Taken by the player, he sends the player both invoices.",
+  "beats": [
+    "Two sirens arrive from opposite ends of the street",
+    "The crews kneel on either side of the line and argue",
+    "They turn to the player for a ruling",
+    "The player rules, cheats, or takes the patient",
+    "The raptor returns, or the bill does"
+  ],
+  "tone": ["political", "absurd", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "emote", "speech", "talk", "carry", "fly", "prey", "memory"],
+  "lines": [
+    "Below the line is ours. Sir, please stop bleeding north.",
+    "Mercyline Plus. Your head is in a premium district.",
+    "You're neutral. Which half would you say is worse?",
+    "Could somebody treat the middle? The middle hurts.",
+    "Two invoices. One bite. I'm going to need a third half."
+  ],
+  "hours": [7, 2]
+}

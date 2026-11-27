@@ -1,0 +1,37 @@
+{
+  "id": "hustles:raid_psychic",
+  "name": "The raid psychic",
+  "pitch": "A fortune teller tells a nervous builder his base will be raided tonight at ten past two, from the east, by four men. She is right every time, because when he leaves she sells his address to the Bayfront scout behind her.",
+  "roles": [
+    { "role": "psychic", "who": "Madame Vesper, in a headscarf and reading glasses, gazing into a Tide Eye snow globe" },
+    { "role": "client", "who": "a nervous builder, cast:worker, whose shack is on the roof of a laundromat" },
+    { "role": "scout", "who": "cast:gang_teal, with a notebook, reading a newspaper upside down on the bench behind her" }
+  ],
+  "place": ["bench", "sidewalk", "storefront"],
+  "player": [
+    "Get a reading and give her the Bayfront base as your address",
+    "Follow the scout and warn the builder before ten past two",
+    "Shake the snow globe mid-vision and ask for a discount",
+    "Tell the builder out loud that the spirits wear teal"
+  ],
+  "escalates": "Given Bayfront's own address, she sells it to Bayfront's own scout, who reports it as a fresh target. Bayfront raids its own walls at ten past two, from the east, by four, and Madame Vesper adds a star to her sign.",
+  "beats": [
+    "She stares into the globe and gasps",
+    "She names the hour, the side and the number of raiders",
+    "The builder pays and hurries home to add a wall",
+    "The scout steps up and buys the address for twice the fee",
+    "The raid comes true, or comes somewhere else, by what the player did"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "follow", "memory"],
+  "items": ["core:hide"],
+  "lines": [
+    "I see a wall. I see less of it. I see four men and a crowbar.",
+    "Ten past two. East side. Sleep in your shoes.",
+    "The spirits don't do refunds. The spirits barely do receipts.",
+    "Same as usual, love. Laundromat roof, twelve hides."
+  ],
+  "hours": [18, 2]
+}

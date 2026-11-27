@@ -1,0 +1,39 @@
+{
+  "id": "fitness:corpse_pose",
+  "name": "Savasana",
+  "pitch": "An open-air yoga class lies in corpse pose while the teacher talks them through a guided meditation. A raptor pack wanders in and sniffs along the mats, and the teacher, eyes shut, works every sound it makes into the script.",
+  "roles": [
+    { "role": "teacher", "who": "a soft-voiced yoga teacher with her eyes shut and a little brass bell, cast:pedestrian" },
+    { "role": "students", "who": "a dozen people flat on their mats, cast:jogger and cast:beachgoer, very relaxed" },
+    { "role": "pack", "who": "three wild raptors, curious and not quite hungry" }
+  ],
+  "place": ["park", "beach", "quiet"],
+  "player": [
+    "Shout RAPTOR and start a stampede of mats",
+    "Whisper along with the teacher so nobody opens their eyes",
+    "Drop raw meat on the teacher's mat",
+    "Lie down among them and play dead",
+    "Lead the pack away with a trail of cooked meat"
+  ],
+  "escalates": "Shout and the class bolts in every direction with the raptors after the fastest. The teacher, eyes still shut, keeps talking to an empty park, and next week's poster offers Savasana: Raptor Edition at twice the price.",
+  "beats": [
+    "The class lies still; the teacher speaks softly",
+    "Raptors arrive and sniff along the mats",
+    "The teacher hears noises and works them in",
+    "One student opens one eye",
+    "The stillness holds, or everybody runs"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "prey", "hunt", "crowd", "follow", "give"],
+  "items": ["core:meat", "core:meat_cooked"],
+  "lines": [
+    "Feel the warm breath on your neck. That is the universe.",
+    "If something licks you, let it. Let it go.",
+    "Who is growling? Lovely. Growl it out.",
+    "Nobody move. I mean that spiritually. And also please.",
+    "Namaste. Where is everyone?"
+  ],
+  "hours": [6, 10]
+}

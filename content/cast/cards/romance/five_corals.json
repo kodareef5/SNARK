@@ -1,0 +1,38 @@
+{
+  "id": "romance:five_corals",
+  "name": "Coral",
+  "pitch": "A man crosses town in his best shirt to meet Coral, the woman from his tribe chat, by the fountain. Coral is the shared account of a five-man fishing tribe, and all five have come, each planning to be the one who explains.",
+  "roles": [
+    { "role": "suitor", "who": "a shy bank clerk, cast:pedestrian, holding lilies and a tin of angler gel because Coral said she loved the smell" },
+    { "role": "corals", "who": "five sunburnt fishermen, cast:beachgoer, who type in shifts; Dale is the poet" }
+  ],
+  "place": ["plaza", "landmark", "bench", "marina"],
+  "player": [
+    "Walk up first and say you are Coral",
+    "Point him at the wrong fisherman",
+    "Tell all five which of them he liked best",
+    "Take the lilies and push one of the Corals into the fountain"
+  ],
+  "escalates": "If the player claims to be Coral, all five turn on the player as the impostor, and the suitor, moved that so many people want to be Coral, asks to join the tribe. They take him out on the jon boat that night, and a week later he is by the same fountain as the sixth Coral, waiting for someone new.",
+  "beats": [
+    "He waits by the fountain, checking his hair in the water",
+    "One fisherman walks up, then a second, then three more",
+    "Each one tries to take him aside to explain",
+    "Who wrote what comes out, line by line",
+    "He leaves heartbroken, in love with Dale, or in the tribe"
+  ],
+  "tone": ["absurd", "comic", "wholesome"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "sail", "memory", "follow_up"],
+  "items": ["core:angler_gel"],
+  "lines": [
+    "I'm Coral.",
+    "No, I'm Coral.",
+    "She said she loved the smell of angler gel.",
+    "We all said that. We type in shifts.",
+    "Which of you said I had kind eyes?",
+    "That was Dale. Dale's the poet."
+  ],
+  "hours": [17, 22]
+}

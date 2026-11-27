@@ -1,0 +1,43 @@
+{
+  "id": "politics:the_floor_is_yours",
+  "name": "The floor is yours",
+  "pitch": "At the mayoral debate on the plaza the moderator tells a candidate the floor is his, and the sidewalk under him gives way. She rules that he still has the floor, so the debate goes on down the hole, and his rival demands equal floor.",
+  "roles": [
+    { "role": "moderator", "who": "a moderator with a stopwatch and a laminated rulebook she follows to the letter" },
+    { "role": "candidate", "who": "the Steady Hand candidate in a good suit, speaking as he falls" },
+    { "role": "rival", "who": "the Sunrise candidate, who wants exactly as much floor as he got" },
+    { "role": "crowds", "who": "two crowds, cast:pedestrian, in each party's hats, booing on cue" },
+    { "role": "waiter", "who": "a Strata Supper Club waiter below, cast:worker, with menus and a table for two" }
+  ],
+  "place": ["plaza", "landmark", "busy"],
+  "player": [
+    "Push the rival in for his equal time",
+    "Shout questions down the hole",
+    "Lay planks over the hole and stand on it",
+    "Jump in and declare yourself a third candidate",
+    "Sell the crowd standing room round the edge"
+  ],
+  "escalates": "Push the rival in and the moderator rules the hole is now the stage. Both crowds jump after their candidates to keep cheering, and the debate runs on beneath the city with dinner service. Days later the winner holds his victory rally in the same hole, and the waiter has kept the table.",
+  "beats": [
+    "Two candidates on a plaza stage, two crowds chanting",
+    "The floor is given, and gives way",
+    "The moderator rules the debate goes on; the rival wants his floor",
+    "The player pushes, covers, joins or heckles",
+    "The debate, the crowds and dinner go on one floor down",
+    "Days later the result is announced at the hole"
+  ],
+  "tone": ["political", "comic", "absurd"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "crowd", "follow", "memory", "follow_up"],
+  "items": ["core:wood"],
+  "lines": [
+    "Candidate, the floor is yours.",
+    "I have the floor! I have rather a lot of floor!",
+    "Ninety seconds remaining. The hole does not stop the clock.",
+    "I demand equal floor. Exactly equal. Measure it.",
+    "Table for two? We seat by last known coordinates.",
+    "A question from the hole, for the hole."
+  ],
+  "hours": [18, 23]
+}

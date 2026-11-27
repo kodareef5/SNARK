@@ -1,0 +1,35 @@
+{
+  "id": "hustles:lost_property",
+  "name": "The lost property office",
+  "pitch": "A man in a peaked cap runs a Lost Property desk beside the spawn point and charges the newly respawned a fee for their own trousers. Every tag is filled in neatly, in the handwriting of the man who took them off their bodies.",
+  "roles": [
+    { "role": "clerk", "who": "a neat man in a peaked cap and a cardigan, with a rack of tagged clothes, a ledger and a rubber stamp" },
+    { "role": "claimant", "who": "a freshly respawned man in his underwear, cast:pedestrian, still furious at a raptor" }
+  ],
+  "place": ["spawn", "bench", "quiet"],
+  "player": [
+    "Claim somebody else's tagged rifle as yours, with total confidence",
+    "Pay the fee for your own boots and ask for a receipt",
+    "Ask why every tag has a line for cause of death",
+    "Knock the rack over in front of the crowd at the spawn",
+    "Take his cap and run the desk yourself"
+  ],
+  "escalates": "With the rack knocked over, a dozen people in underwear brawl over one pair of jeans while the clerk issues them each a case number. If the player takes the desk, the clerk queues politely to claim his own cap and fills in the form.",
+  "beats": [
+    "A respawned man in his underwear walks up to the desk",
+    "The clerk finds his trousers, tagged with time and cause of death",
+    "The fee is one hide, or the trousers go back to storage",
+    "The claimant pays, argues or grabs, and the clerk stamps whichever it was"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "queue"],
+  "items": ["core:jeans", "core:hide", "core:hide_boots", "core:rifle"],
+  "lines": [
+    "Name, date of death, and a short description of the trousers.",
+    "Cause: raptor. Condition: still warm. Fee: one hide.",
+    "I don't take them, sir. I find them. Usually still on people.",
+    "Unclaimed after an hour, it goes to auction. I am the auction."
+  ]
+}

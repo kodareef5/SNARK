@@ -1,0 +1,34 @@
+{
+  "id": "gangs:vacuum_salesman_thief",
+  "name": "He used to sell vacuums",
+  "pitch": "A Bayfront recruit must steal a ride to get in, but he used to sell vacuums door to door, so he pitches the owner on giving hers up. She says no, but her tamed trike was listening, and it is sold.",
+  "roles": [
+    { "role": "recruit", "who": "a neat young man in a pressed shirt and a teal bandana, cast:gang_teal, with a brochure he drew himself" },
+    { "role": "owner", "who": "cast:pedestrian, a woman on a tamed trike with groceries in its saddlebags" }
+  ],
+  "place": ["parking", "sidewalk", "road"],
+  "player": [
+    "Hear the pitch out and hand him the keys to your own car",
+    "Pitch the trike back on staying with her",
+    "Point him at a police car as his next sale",
+    "Set your own tame to Follow him and watch him panic"
+  ],
+  "escalates": "The trike follows him to the crew with the groceries still aboard and the owner behind it, furious. Sent to a patrol car instead, he talks the officer out of it too and arrives with a cop in the back who asks to join.",
+  "beats": [
+    "He approaches the owner with a smile and the brochure",
+    "He sells freedom from parking, oil and payments",
+    "The owner refuses, the trike does not, or the player steps in",
+    "He leaves proud, sheepish, or with far more than a ride"
+  ],
+  "tone": ["wholesome", "absurd"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "emote", "speech", "talk", "give", "ride", "follow"],
+  "lines": [
+    "Ma'am, when did you last feel free? Truly free? Before the trike, I'd guess.",
+    "And you, big fella. Three horns and nobody listens to you. I listen.",
+    "I'll leave a thank-you card. Is it alright if it's in crayon?",
+    "Officer, picture yourself on foot. The breeze. The respect."
+  ],
+  "hours": [8, 22]
+}

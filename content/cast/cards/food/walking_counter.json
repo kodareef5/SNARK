@@ -1,0 +1,35 @@
+{
+  "id": "food:walking_counter",
+  "name": "The counter walks",
+  "pitch": "A ceviche cook has served off the shell of a live giant turtle on the same beach corner for twelve years. Today a customer hands it a berry, and the counter walks into the sea with fourteen limes and a man still waiting for his order.",
+  "roles": [
+    { "role": "cook", "who": "cast:vendor, a ceviche cook in a straw hat who calls the turtle front of house" },
+    { "role": "customer", "who": "cast:tourist, a sunburned man who has paid and will not leave without his bowl" }
+  ],
+  "place": ["beach", "cart", "sidewalk"],
+  "player": [
+    "Order the biggest bowl so the turtle stays for scraps",
+    "Ride the turtle out past the buoys",
+    "Lead it into the road with berries and stop traffic",
+    "Eat off its back without paying and walk away"
+  ],
+  "escalates": "Led into the road, the turtle stops four lanes and a bus. The cook serves the jam from its shell, sells out for the first time, and refuses to move it back.",
+  "beats": [
+    "The cook slices and plates on the shell",
+    "The turtle gets a berry and starts to walk",
+    "The cook runs alongside, still serving",
+    "The turtle reaches the sea, the road, or stays put for the player"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "trade", "give", "ride", "follow"],
+  "items": ["core:berry"],
+  "lines": [
+    "Counter's walking. Order fast.",
+    "She's not a turtle. She's front of house.",
+    "Twelve years she never left this corner. Then you showed her a berry.",
+    "I paid! I paid for a bowl! The bowl is swimming!"
+  ],
+  "hours": [10, 18]
+}

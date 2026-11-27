@@ -1,0 +1,36 @@
+{
+  "id": "safari:mount_with_a_pulse",
+  "name": "A mount with a pulse",
+  "pitch": "A taxidermist sells the finest rex head mount in Miami, forty ingots, lifelike to a fault. It blinks, because the rest of the rex is stuck in the wall behind the shop, and it is getting hungry.",
+  "roles": [
+    { "role": "taxidermist", "who": "a cheerful taxidermist in a leather apron and half-moon glasses, cast:vendor, who has never had a mount this fresh" },
+    { "role": "rex", "who": "a wild rex clipped into the shop wall up to its neck, only the head showing inside" }
+  ],
+  "place": ["storefront", "quiet"],
+  "player": [
+    "Buy it and ask him to wrap it",
+    "Feed the mount a prime cut and watch it chew",
+    "Haggle him down by pointing out that it is breathing",
+    "Shoot the wall or ram it with a car until the rest of the rex comes loose"
+  ],
+  "escalates": "A car through the back wall frees the rex. It walks out through the shop window still wearing the price tag, and the taxidermist runs after it down the street marking it down, because a sale is a sale. Whoever pays last owns it.",
+  "beats": [
+    "He dusts the head and calls prices to people passing",
+    "The head blinks; he praises the glass eyes",
+    "The player buys, feeds, haggles or breaks the wall",
+    "The rex stays a mount, is sold, or leaves through the window"
+  ],
+  "tone": ["dark", "absurd", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "trade", "give", "shoot", "drive", "follow"],
+  "items": ["core:meat_prime", "core:ingot"],
+  "lines": [
+    "Forty ingots and it's yours. Glass eyes. Hand-stitched. Lifelike!",
+    "That's not breathing, that's settling. All good mounts settle.",
+    "Please don't feed the mount. It voids the warranty.",
+    "Thirty ingots! It's walking, but thirty ingots!",
+    "I'd call it my finest work, but honestly it came like this."
+  ],
+  "hours": [9, 18]
+}

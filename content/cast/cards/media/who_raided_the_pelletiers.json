@@ -1,0 +1,39 @@
+{
+  "id": "media:who_raided_the_pelletiers",
+  "name": "Who raided the Pelletiers",
+  "pitch": "A true-crime podcaster is solving last week's raid on a much-loved family base, boom mic out, and her best witness is the player, who did it. Each episode she comes back a little closer, unless the player hands her someone else.",
+  "roles": [
+    { "role": "podcaster", "who": "a podcaster in a trench coat over gym clothes, a boom mic and a corkboard in her hatchback" },
+    { "role": "victim", "who": "Mr Pelletier, cast:pedestrian, who wants only his fridge back" },
+    { "role": "suspect", "who": "whoever the player points her at: a vendor, a gang member, a cop" },
+    { "role": "cop", "who": "cast:cop, keen, who arrests whoever is on the latest episode" }
+  ],
+  "place": ["sidewalk", "storefront", "parking", "quiet"],
+  "player": [
+    "Confess on the mic, in detail, with sound effects",
+    "Plant a C4 wrapper on a stranger and tip her off",
+    "Tell her the cop did it",
+    "Leave the Pelletiers' fridge on their lawn at night",
+    "Ask to be a co-host"
+  ],
+  "escalates": "Episode one is witnesses, two is the C4 wrapper, three is a suspect. A framed man is arrested, so episode four investigates the wrongful arrest, which leads straight back. The finale is recorded live in the Pelletiers' rebuilt base, the player in the guest chair.",
+  "beats": [
+    "She stops people with the mic: did you hear the boom?",
+    "She stops the player, and the player answers",
+    "Days later she is back with evidence and a theory",
+    "Someone is arrested, rightly or wrongly",
+    "The finale: a confession, a twist, or a sequel"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "drive", "emote", "speech", "talk", "give", "carry", "memory", "follow_up"],
+  "items": ["core:c4"],
+  "lines": [
+    "Episode three. The wrapper. Where were you Tuesday, around the boom?",
+    "Describe the raider. Just vibes. Our listeners love vibes.",
+    "They took the fridge and the dog's bed. Not the dog.",
+    "I'm not saying it was you. My listeners are saying it was you.",
+    "This is a safe space. Unless you did it."
+  ]
+}

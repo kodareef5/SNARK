@@ -1,0 +1,34 @@
+{
+  "id": "office:notice_period",
+  "name": "Notice period",
+  "pitch": "A clerk finally quits, drops his lanyard on the bench and storms off across the plaza, and the lag snaps him back to the bench he quit from. His boss, who has never lost an employee, logs every return as overtime.",
+  "roles": [
+    { "role": "clerk", "who": "a clerk with a cardboard box of desk things and a dying fern, cast:worker" },
+    { "role": "boss", "who": "his supervisor, cast:worker, with a stopwatch and a mug that says WORLD'S MOST RETAINED" }
+  ],
+  "place": ["plaza", "bench", "busy"],
+  "player": [
+    "Drive him out fast enough to beat the snap-back",
+    "Stand on the spot he snaps back to, so he lands on you",
+    "Pick up the lanyard and take his job",
+    "Tell the boss the overtime is unpaid, loudly, near other workers"
+  ],
+  "escalates": "Driven three streets away he snaps back anyway, and the fern lands on the boss. If the player wears the lanyard, the stopwatch starts on the player, and the clerk, free at last, stays to watch.",
+  "beats": [
+    "He quits out loud and walks off",
+    "He blinks back onto the bench, box and all",
+    "He tries running, then crawling, then a taxi",
+    "Out at last, hired again, or replaced by the player"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "drive", "give", "carry"],
+  "lines": [
+    "I quit! I'm gone! I am leaving this plaza forever!",
+    "And he's back. That's four. Lovely commitment.",
+    "I was at the bus stop. I could see the bus.",
+    "Every return is a shift. You've done a week today."
+  ],
+  "hours": [8, 18]
+}

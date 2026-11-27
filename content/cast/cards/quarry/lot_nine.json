@@ -1,0 +1,36 @@
+{
+  "id": "quarry:lot_nine",
+  "name": "Lot nine",
+  "pitch": "A two-man demolition crew has an order to blast whatever stands on lot nine, and a painted post that says 9. The post is light enough to carry, and they will blast whatever it ends up beside.",
+  "roles": [
+    { "role": "blaster", "who": "a demolition man with C4 in a picnic cooler, cast:worker, who reads the order aloud before every charge" },
+    { "role": "spotter", "who": "his cousin with a clipboard, cast:worker, who only ever checks the post" }
+  ],
+  "place": ["construction", "parking", "road", "storefront"],
+  "player": [
+    "Move the post to a rival tribe's base",
+    "Move it next to the crew's own truck",
+    "Stand beside the post and refuse to leave",
+    "Turn the post upside down so it reads 6"
+  ],
+  "escalates": "They level the rival base, get paid by two tribes, and come back the next day with an order for lot ten. If the post ends up by their truck, they blast the truck, read the order again, and walk home pleased with the job.",
+  "beats": [
+    "The crew finds the post and reads the order",
+    "They open the cooler and set charges on what is there",
+    "The spotter checks the post one last time",
+    "A blast, then a long look at the paperwork",
+    "They go home paid, fired or on foot"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "emote", "speech", "carry", "memory", "follow_up"],
+  "items": ["core:c4"],
+  "lines": [
+    "Order says lot nine. Post says nine. We're square.",
+    "Doesn't matter what it is. Matters where it is.",
+    "Is that a six? Turn your head. It's a six.",
+    "Job's done. Truck's done too. Unrelated."
+  ],
+  "hours": [8, 16]
+}

@@ -1,0 +1,41 @@
+{
+  "id": "builders:open_house_raid",
+  "name": "Open plan",
+  "pitch": "A realtor holds an open house at a fortified base while a tribe is raiding it. She tells the buyers the raiders are the renovation crew, the buyers start bidding against the C4, and the raiders begin to wonder who they could sell it to.",
+  "roles": [
+    { "role": "realtor", "who": "a realtor in a blazer and lanyard with a tray of berries on toothpicks, who has never lost a sale" },
+    { "role": "buyers", "who": "four couples with clipboards and tape measures, cast:pedestrian, who think every blast is a feature" },
+    { "role": "raiders", "who": "three raiders in flak with C4 and a crowbar, tired, behind schedule" },
+    { "role": "owner", "who": "the base's owner, offline, asleep in the upstairs bed through all of it" }
+  ],
+  "place": ["quiet", "storefront", "parking"],
+  "player": [
+    "Tell the buyers it is a raid, and watch nobody believe you",
+    "Bid on the house yourself and outbid a crying couple",
+    "Stick a SOLD sign on a raider",
+    "Show the buyers the owner asleep upstairs as a staging piece",
+    "Join the raid and blow a hole where a buyer wanted a skylight"
+  ],
+  "escalates": "Told the truth, the buyers take it as a pressure tactic and bid higher. The raiders breach the vault, find the buyers already in it measuring for shelves, and sell the base to them at dusk for less than the realtor asked. The owner logs in next morning to a new family in his kitchen and the realtor showing the house again, him included.",
+  "beats": [
+    "The realtor greets buyers at the gate with the berry tray",
+    "A wall goes up in smoke; she calls it opening up the floor plan",
+    "The buyers bid louder after each blast",
+    "The raiders reach the vault and find it full of buyers",
+    "The base goes to the buyers, the raiders, the player, or the owner wakes to strangers"
+  ],
+  "tone": ["absurd", "dark", "comic"],
+  "size": "big",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "weapon", "talk", "trade", "carry", "crowd", "memory", "follow_up"],
+  "items": ["core:c4", "core:berry", "core:flak_shirt"],
+  "lines": [
+    "That's our renovation team. They're opening up the floor plan.",
+    "Did that wall just leave? Is that included?",
+    "Four hundred thousand! And I want whatever they're blowing up!",
+    "Lady, we are robbing this place.",
+    "Then you'll love the vault. Great natural light since about a minute ago.",
+    "He came with the house. He's a very deep sleeper."
+  ],
+  "hours": [11, 17]
+}

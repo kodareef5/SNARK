@@ -1,0 +1,37 @@
+{
+  "id": "romance:jealous_raptor",
+  "name": "Alpha moves",
+  "pitch": "A woman takes her new boyfriend to the park to meet her tamed raptor, and it sits between them on the bench and stares at him. He has read that raptors respect dominance and roars at it, and the raptor, thrilled, begins its courtship dance.",
+  "roles": [
+    { "role": "owner", "who": "a dog groomer in a tee, cast:pedestrian, whose raptor Doreen has seen off three boyfriends" },
+    { "role": "boyfriend", "who": "an accountant in a polo shirt holding a paperback, Alpha Moves for Beta Men, second edition" }
+  ],
+  "place": ["park", "bench", "quiet"],
+  "player": [
+    "Roar at the raptor too and become its second suitor",
+    "Tell the boyfriend that the bobbing means he has won",
+    "Feed Doreen prime meat and take her side",
+    "Kiss the owner's hand so the raptor turns on the player instead"
+  ],
+  "escalates": "If the player roars back, Doreen has two suitors and must choose. She picks the player and follows them home, the boyfriend cries with relief, and the owner turns up the next day with a lawyer and a leash, suing for alienation of affection.",
+  "beats": [
+    "Three on a bench: her, him, and Doreen in the middle",
+    "He reads page forty-one and roars",
+    "Doreen bobs, fans her feathers and circles him",
+    "The owner goes from proud to jealous in four seconds",
+    "Someone leaves with the raptor, and it isn't always her"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "give", "follow", "memory", "follow_up"],
+  "items": ["core:meat_prime"],
+  "lines": [
+    "Doreen, this is Kyle. We've discussed Kyle.",
+    "Page forty-one. You have to show them who's alpha.",
+    "Why is she bobbing? Is bobbing good?",
+    "Doreen. He. Is. Mine.",
+    "Is she... is she proposing to me?"
+  ],
+  "hours": [10, 18]
+}

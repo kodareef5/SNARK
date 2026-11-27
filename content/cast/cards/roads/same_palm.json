@@ -1,0 +1,36 @@
+{
+  "id": "roads:same_palm",
+  "name": "Same palm again",
+  "pitch": "A rich man in a red berlinetta floors it out of town and snaps back to the same palm tree, lap after lap. A coconut vendor has set out folding chairs to sell seats, and the man will give his car to anyone who gets him past it.",
+  "roles": [
+    { "role": "driver", "who": "a rich man in driving gloves in a berlinetta, a missed meeting on speakerphone" },
+    { "role": "vendor", "who": "a coconut vendor, cast:vendor, with four folding chairs and a lap board" },
+    { "role": "crowd", "who": "a few people on lunch, cast:pedestrian, paying to watch" }
+  ],
+  "place": ["road", "sidewalk", "cart"],
+  "player": [
+    "Take the wheel and try to break the loop",
+    "Push his car past the palm with a tame or a truck",
+    "Buy a seat and cheer every lap",
+    "Park in front of the palm so he snaps back into you"
+  ],
+  "escalates": "Past the palm, he hands the player the keys and walks off barefoot. If the player gets stuck too, the vendor doubles his prices, and by sunset three cars are snapping back in turn under a small grandstand.",
+  "beats": [
+    "The berlinetta roars off and pops back at the palm",
+    "The vendor calls the lap; the crowd claps",
+    "The driver gets out and offers money, then the car",
+    "Someone breaks the loop, joins it, or sells tickets to it"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["drive", "walk", "emote", "speech", "trade", "give", "crowd"],
+  "lines": [
+    "Lap thirty-one! Seats two coins, coconut free!",
+    "I can see the airport. I've seen it thirty-one times.",
+    "Whoever gets me past that tree gets the car.",
+    "It's not a tree. It's a wall dressed as a tree.",
+    "Folks, he's signalling. He has never signalled before."
+  ],
+  "hours": [10, 18]
+}

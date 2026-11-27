@@ -1,0 +1,44 @@
+{
+  "id": "romance:will_you_leaving",
+  "name": "Will you leaving",
+  "pitch": "A council candidate stages a flash-mob proposal at his own rally for the family photo, and his speechwriter girlfriend has booked the same dance troupe, for the same plaza, to dump him. The troupe took both deposits and is splitting the dancers down the middle.",
+  "roles": [
+    { "role": "candidate", "who": "a candidate of the Steady Hands Party in a sash, running on raptor-proof crossings, ring in his cue cards" },
+    { "role": "girlfriend", "who": "his unpaid speechwriter of four years, cast:worker, with a breakup typed in his font" },
+    { "role": "choreographer", "who": "a troupe leader with two clipboards and one whistle" },
+    { "role": "dancers", "who": "twenty dancers, cast:pedestrian, half rehearsed for a yes and half for a goodbye" },
+    { "role": "press", "who": "a local news crew who came for the crossings speech" },
+    { "role": "handler", "who": "a banner pteranodon handler hired twice, flying two banners on one bird" }
+  ],
+  "place": ["plaza", "stage", "landmark", "busy"],
+  "player": [
+    "Join the dancers and swell whichever side is losing",
+    "Grab the mic and propose to the candidate yourself, on camera",
+    "Cut one banner loose so the sky says only one thing",
+    "Heckle him about the crossings until he forgets which speech he is giving",
+    "Steal the ring from the cue cards and hand it to her"
+  ],
+  "escalates": "The two banners tangle into WILL YOU LEAVING, and the crowd joins whichever routine is louder; the news crew calls it a poll. If she wins the plaza she announces she is running against him, and a week later her rally is on the same plaza and he has booked the troupe.",
+  "beats": [
+    "The rally; the candidate promises crossings and family",
+    "The music starts, and twenty dancers split two ways",
+    "Both of them reach for the mic at the same line",
+    "A pteranodon flies over with a tangled sky banner",
+    "The crowd picks a side, the camera picks a story",
+    "Weeks later: her rally, his troupe, the same song"
+  ],
+  "tone": ["political", "absurd", "comic"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "talk", "crowd", "fly", "carry", "memory", "follow_up"],
+  "items": ["core:silica_pearls", "core:radio"],
+  "lines": [
+    "My fellow voters, and one voter in particular...",
+    "Five, six, seven, eight, and half of you go left.",
+    "That's my speech. I wrote that speech. I wrote all your speeches.",
+    "We take every booking. That's our values.",
+    "Will you leaving? What does that even mean?",
+    "Film from my left. That's my family side."
+  ],
+  "hours": [11, 17]
+}

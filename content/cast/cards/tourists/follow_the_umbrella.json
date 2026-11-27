@@ -1,0 +1,37 @@
+{
+  "id": "tourists:follow_the_umbrella",
+  "name": "Follow the umbrella",
+  "pitch": "Thirty retirees on a coach tour will follow a raised yellow umbrella anywhere, exactly as the brochure told them. The guide puts it down to buy a hot dog, and now the player is holding it.",
+  "roles": [
+    { "role": "guide", "who": "a tour guide with a headset mic who talks over everything, cast:worker" },
+    { "role": "group", "who": "thirty retirees in matching lanyards, cast:tourist, eyes on the umbrella and nowhere else" },
+    { "role": "vendor", "who": "a hot dog vendor, cast:vendor, who has seen this happen before" }
+  ],
+  "place": ["plaza", "landmark", "sidewalk", "busy"],
+  "player": [
+    "Lead them politely back to their coach",
+    "Lead them through a raptor pack, slowly, for the view",
+    "Walk them onto a bus and drive off with all thirty",
+    "Hand the umbrella to a gang member on his corner",
+    "Lead them in circles round the hot dog cart until the guide is dizzy"
+  ],
+  "escalates": "Whoever holds the umbrella has thirty followers. A gang member gets it and has a tour group on his corner; the police arrest the holder, so it is passed down the line like a hot potato, and the retirees follow it into the back of the patrol car.",
+  "beats": [
+    "The guide talks, the umbrella goes up, thirty heads turn with it",
+    "He sets it down to pay for a hot dog",
+    "The player picks it up and the whole group turns to face them",
+    "A chase, a scenic route, or thirty people somewhere they should not be"
+  ],
+  "tone": ["comic", "obnoxious"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "drive", "carry", "follow", "crowd"],
+  "lines": [
+    "Stay with the umbrella! The umbrella is your mother now!",
+    "On your left, a dinosaur. Don't look at it. Look at the umbrella.",
+    "Is this part of it? It must be part of it.",
+    "Excuse me, young man. That's our umbrella. We're your group now.",
+    "Thirty-one. We had thirty. Who's the extra one? Is that a raptor?"
+  ],
+  "hours": [9, 17]
+}

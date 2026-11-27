@@ -1,0 +1,35 @@
+{
+  "id": "fitness:flex_off",
+  "name": "The pose-down",
+  "pitch": "An oiled bodybuilder practises his contest routine in the park and a parasaur honks back at every pose. He thinks he has found a rival; the parasaur thinks it has found a mate, and both keep raising the stakes.",
+  "roles": [
+    { "role": "bodybuilder", "who": "a huge oiled man in very small shorts, a week before his contest, cast:pedestrian" },
+    { "role": "parasaur", "who": "a wild parasaur, crest up, strutting closer with every pose" }
+  ],
+  "place": ["park", "beach", "plaza"],
+  "player": [
+    "Judge the pose-down and give it to the parasaur",
+    "Tell him what the honking means",
+    "Score every pose out loud, low",
+    "Lead the parasaur off with berries before it proposes"
+  ],
+  "escalates": "Give the title to the parasaur and he demands a rematch. The parasaur brings its herd, the herd follows him home, and he wins nothing but seven devoted fans who honk outside his window every dawn.",
+  "beats": [
+    "He poses; the parasaur honks",
+    "He poses harder; it struts closer, crest up",
+    "The player judges, explains, or interferes",
+    "He wins, loses, or is courted all the way home"
+  ],
+  "tone": ["absurd", "comic", "wholesome"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "follow", "give", "talk"],
+  "items": ["core:berry"],
+  "lines": [
+    "Front double biceps! Beat that, big nose!",
+    "Is that a honk of respect? I accept your respect.",
+    "He's not competing, buddy. He's asking you out.",
+    "Seven fans! Seven! They don't clap, but they honk!"
+  ],
+  "hours": [8, 18]
+}

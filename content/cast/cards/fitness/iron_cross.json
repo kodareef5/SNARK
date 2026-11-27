@@ -1,0 +1,38 @@
+{
+  "id": "fitness:iron_cross",
+  "name": "The hold",
+  "pitch": "A bodybuilder has been stuck in a T-pose outside the open-air gym since noon. His gym mate thinks he is going for the iron-cross hold record, and now the whole street is counting the minutes with him.",
+  "roles": [
+    { "role": "holder", "who": "a huge man in a tank top, arms locked straight out by a glitch, who can still talk but not move" },
+    { "role": "spotter", "who": "his gym mate with a stopwatch and a clipboard, who calls him Tank and believes in him completely" },
+    { "role": "crowd", "who": "passers-by, cast:pedestrian, who stop and count aloud" }
+  ],
+  "place": ["park", "sidewalk", "gym", "busy"],
+  "player": [
+    "Tell them he is stuck, and watch nobody believe you",
+    "Hang your gear off his arms to make the record harder",
+    "Nudge him with a car to knock him loose",
+    "Bet the spotter he won't last an hour, then drive a stego past to break his focus"
+  ],
+  "escalates": "Hung with enough gear he becomes a landmark: strangers hang hoodies and canteens on him and a vendor sets up beside him. When a car finally knocks him loose he flies thirty metres, lands in a normal pose, and is cheered as a champion who cannot explain any of it.",
+  "beats": [
+    "He stands arms out while his spotter reads the stopwatch aloud",
+    "He says he can't feel his arms; the spotter calls it grit",
+    "A crowd gathers and counts the minutes",
+    "Something heavy goes on his arms, or something hits him",
+    "He breaks free as a champion, a coat rack or a projectile"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "drive", "give", "crowd", "talk"],
+  "items": ["core:canteen", "core:hoodie"],
+  "lines": [
+    "Three hours, Tank! Talk to me!",
+    "I'm not holding it. It's holding me.",
+    "That's the pain talking, champ. Ignore the pain.",
+    "Sir, do you mind if I hang my hoodie on you?",
+    "Why does the world look like it's still loading?"
+  ],
+  "hours": [10, 18]
+}

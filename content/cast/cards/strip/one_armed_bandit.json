@@ -1,0 +1,36 @@
+{
+  "id": "strip:one_armed_bandit",
+  "name": "The one-armed bandit",
+  "pitch": "A slot machine outside a casino is a man in a painted cardboard box with one arm out of the side as the lever. It pays out in jerky, and only ever to a woman in a blonde wig who keeps rejoining the queue, who is his mother.",
+  "roles": [
+    { "role": "machine", "who": "a man in a box painted LUCKY 7, one arm out as the lever, cast:vendor" },
+    { "role": "mother", "who": "his mother in a blonde wig and huge sunglasses, winning every pull, cast:tourist" }
+  ],
+  "place": ["storefront", "sidewalk", "queue"],
+  "player": [
+    "Pull the lever, get nothing, and kick the box",
+    "Pull the wig off the winner in front of the queue",
+    "Feed the coin slot dodo droppings",
+    "Rob the machine at gunpoint; it pays out at once"
+  ],
+  "escalates": "Exposed, the queue rocks the box till it tips over. A cop rules it unlicensed gambling and impounds the machine, man and all, and it pays jerky to every car at the lights from the back of the jeep.",
+  "beats": [
+    "Tourists pull the arm; the box goes ding and pays nothing",
+    "The woman in the wig wins three jerky, again",
+    "The player pulls, kicks, robs or exposes",
+    "The machine is tipped, impounded, or left to ding alone"
+  ],
+  "tone": ["crude", "obnoxious", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "queue", "give", "weapon", "drive"],
+  "items": ["core:jerky", "core:feces_small"],
+  "lines": [
+    "Ding ding ding. That's me. I'm the ding.",
+    "Machines don't have mothers, sir. Pull again.",
+    "Mom. Take the wig off. They know.",
+    "Jackpot! Three jerky! What are the odds!",
+    "Sir, is the machine crying?"
+  ],
+  "hours": [16, 4]
+}

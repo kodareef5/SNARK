@@ -1,0 +1,39 @@
+{
+  "id": "wilds:form_7b",
+  "name": "Form 7-B",
+  "pitch": "A rescue helicopter hovers over a hiker stranded on a river rock with a spino circling below, and the winchman lowers a clipboard first. Nobody goes up until Form 7-B is complete, and question nine asks him to rate his danger from one to five.",
+  "roles": [
+    { "role": "hiker", "who": "a sunburnt hiker on a rock in one sock, cast:tourist, writing as fast as he can" },
+    { "role": "winchman", "who": "a rescue winchman in a harness who reads every question aloud, cast:worker" },
+    { "role": "pilot", "who": "the pilot, who has to have the helicopter back by six or file a 7-C" }
+  ],
+  "place": ["river", "wilds", "quiet"],
+  "player": [
+    "Fill in the form for him, and write no to Do You Wish To Be Rescued",
+    "Hook yourself onto the cable and claim to be the hiker",
+    "Lure the spino off with meat so his danger drops to a two",
+    "Fetch him off the rock in a boat with no paperwork at all",
+    "Shoot at the spino to push his rating up to a five"
+  ],
+  "escalates": "If the player rides the cable up, the crew files the player as rescued and flies off to hospital, leaving the hiker the clipboard. The spino takes the clipboard, the form must start again from the top, and the next helicopter that comes is a news one.",
+  "beats": [
+    "The helicopter arrives and lowers a clipboard and a pen on a string",
+    "The winchman reads each question aloud over the rotor noise",
+    "The spino circles closer while the hiker reaches question nine",
+    "The player helps, lies, swaps places or steals the rescue",
+    "Someone goes up the cable, into a boat, or into the river"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "fly", "sail", "carry", "give", "prey", "talk"],
+  "items": ["core:meat", "core:rifle"],
+  "lines": [
+    "Question nine: on a scale of one to five, how eaten are you?",
+    "Block capitals, please. You're shaking it into joined-up.",
+    "It's circling! Circling is a three, sir. Lunging is a four.",
+    "Pilot here. If we're not done by six it's a 7-C, and nobody wants a 7-C.",
+    "Do you have a next of kin? Is it the spino? Then leave it blank."
+  ],
+  "hours": [8, 18]
+}

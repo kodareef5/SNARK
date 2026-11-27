@@ -1,0 +1,39 @@
+{
+  "id": "courts:chain_of_custody",
+  "name": "Chain of custody",
+  "pitch": "A man has guarded a pile of dung on the sidewalk for three days as Exhibit A in his suit against the neighbour's trike for eating his hedge. The clerk who finally comes says it is stego, and the only stego on the street is his.",
+  "roles": [
+    { "role": "plaintiff", "who": "a man in a bathrobe on a folding chair beside a huge pile, cast:pedestrian, a sign reading DO NOT TOUCH EVIDENCE" },
+    { "role": "clerk", "who": "a court clerk in rubber gloves with a clipboard and one evidence bag, far too small" },
+    { "role": "neighbour", "who": "the neighbour, walking the accused trike on a rope, very relaxed about it" }
+  ],
+  "place": ["sidewalk", "storefront", "quiet"],
+  "player": [
+    "Step in the evidence and walk it down the street",
+    "Drop a bigger pile beside it and say that one is the real Exhibit A",
+    "Harvest the pile for fertilizer while the men argue",
+    "Testify that you saw the trike do it, for a jerky",
+    "Ride a stego past them at the worst possible moment"
+  ],
+  "escalates": "Each pile the player adds is logged as Exhibit B, C, D, until the clerk's bag splits, the trike eats the clipboard, and the man files a second suit against the clerk for losing it. Next morning he guards a bigger pile, and the court sends a smaller clerk.",
+  "beats": [
+    "He sits by the pile and warns everyone off it",
+    "The clerk arrives, sighs and pulls on gloves",
+    "The neighbour walks the trike past; the two men shout",
+    "The clerk weighs the evidence and names the wrong dinosaur",
+    "The case is dropped, doubled, or eaten"
+  ],
+  "tone": ["crude", "obnoxious", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "harvest", "ride", "memory"],
+  "items": ["core:feces_massive", "core:feces_large", "core:jerky"],
+  "lines": [
+    "Three days. Nobody touches Exhibit A.",
+    "Sir, this bag holds four pounds. This is a ninety-pound case.",
+    "That's not trike. That's stego. Whose stego is that?",
+    "Don't step in the... and he's stepped in the evidence.",
+    "Your trike ate my hedge and then it filed this."
+  ],
+  "hours": [7, 19]
+}

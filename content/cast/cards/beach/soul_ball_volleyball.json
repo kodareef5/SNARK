@@ -1,0 +1,42 @@
+{
+  "id": "beach:soul_ball_volleyball",
+  "name": "Spike it",
+  "pitch": "A beach volleyball game is played with a shiny ball someone found in the sand, and the loudmouth spiker means to win it on his serve. The ball is a soul ball, the block cracks it open, and a tribe's war rex steps out mid-set, on Follow, behind whoever touched it last.",
+  "roles": [
+    { "role": "spiker", "who": "a loud shirtless man with a sports drink, cast:beachgoer, calling his own score" },
+    { "role": "blocker", "who": "a tall woman on the other team who has waited all summer for his serve, cast:beachgoer" },
+    { "role": "crowd", "who": "beachgoers watching, betting and filming, cast:beachgoer" },
+    { "role": "rex", "who": "a tame rex in tribe paint named Duchess, set to Follow" },
+    { "role": "owners", "who": "three tribe members sweeping the sand with a GPS and a magnifying glass" }
+  ],
+  "place": ["beach", "busy"],
+  "player": [
+    "Swap the ball for a soul ball of your own before the serve",
+    "Bet on the game and tip the blocker",
+    "Tell the tribe who has their rex",
+    "Touch the ball last and walk Duchess off the beach",
+    "Pass it to the nearest cop"
+  ],
+  "escalates": "The rex follows whoever touched the ball last, so both teams pass it like a hot potato through the crowd; the tribe arrives, then the police, and it ends in a chase down the boardwalk. Whoever kept the rex is hunted by the tribe for days, and the spiker is back selling genuine soul ball volleyballs.",
+  "beats": [
+    "Smack talk and a long rally",
+    "The spike, the block, a crack and a flash",
+    "Duchess steps out behind the spiker and waits",
+    "Hot potato; the tribe walks up with a GPS",
+    "Police, a chase, or a trade",
+    "Later, the tribe comes looking for whoever kept her"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "drive", "emote", "speech", "crowd", "follow", "trade", "give", "memory", "follow_up"],
+  "items": ["core:soul_ball_full", "core:gps", "core:magnifying_glass"],
+  "lines": [
+    "Game point. My serve. Somebody film this.",
+    "That's not a ball. Why is it warm?",
+    "Don't touch it! Whoever touches it, she's theirs!",
+    "Excuse me. Has anyone seen a rex? About this tall? Answers to Duchess.",
+    "You hit it last. She follows you now. Those are the rules."
+  ],
+  "hours": [12, 19]
+}

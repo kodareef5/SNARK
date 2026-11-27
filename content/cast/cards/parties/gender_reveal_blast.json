@@ -1,0 +1,80 @@
+{
+ "id": "parties:gender_reveal_blast",
+ "name": "It's a breach",
+ "pitch": "A gender reveal is run by a man who swears he did the smoke for the Strip, and the box holds C4. It reveals no colour, only a hole in the neighbours' wall and every car they stole from this street, the couple's among them.",
+ "roles": [
+  {
+   "role": "expert",
+   "who": "a pyrotechnician in a scorched vest, cast:worker, one eyebrow, calls it experience"
+  },
+  {
+   "role": "couple",
+   "who": "an expecting couple, cast:pedestrian, in matching PINK OR BLUE tees"
+  },
+  {
+   "role": "guests",
+   "who": "a dozen guests with phones up"
+  },
+  {
+   "role": "neighbours",
+   "who": "the tribe next door, cast:gang_teal, barbecuing in front of a very solid wall"
+  },
+  {
+   "role": "cop",
+   "who": "cast:cop, already on the way about the noise"
+  }
+ ],
+ "place": [
+  "park",
+  "parking",
+  "quiet"
+ ],
+ "player": [
+  "Swap the C4 for a smoke grenade before the countdown",
+  "Light it early, while he is still explaining",
+  "Loot the neighbours' garage while the dust settles",
+  "Point the couple's stolen car out to the cop, loudly",
+  "Tell the guests it's a boy and run"
+ ],
+ "escalates": "The couple climb into the hole for their car, the neighbours open fire to keep it, the guests film it all, and the cop impounds every car on the street, the player's included. The neighbours remember who looted the garage.",
+ "beats": [
+  "Guests gather round a box on a folding table",
+  "The expert counts down from ten, then from ten again",
+  "The blast; a wall falls; no colour at all",
+  "Stolen cars in the open, a furious tribe, guns out",
+  "The cop arrives and makes it worse"
+ ],
+ "tone": [
+  "dark",
+  "comic"
+ ],
+ "size": "big",
+ "repeat": "once",
+ "needs": [
+  "walk",
+  "drive",
+  "weapon",
+  "emote",
+  "speech",
+  "shoot",
+  "give",
+  "crowd",
+  "memory",
+  "follow_up"
+ ],
+ "items": [
+  "core:c4",
+  "core:grenade_smoke"
+ ],
+ "lines": [
+  "Ten years of reveals. Lost the one eyebrow. Worth it.",
+  "That's not pink. Why isn't it pink?",
+  "That's our car! That's our car, in their wall!",
+  "It's a breach! Congratulations, it's a breach!",
+  "Nobody move. Every car on this street is evidence now."
+ ],
+ "hours": [
+  11,
+  18
+ ]
+}

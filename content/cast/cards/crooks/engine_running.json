@@ -1,0 +1,34 @@
+{
+  "id": "crooks:engine_running",
+  "name": "Keep the engine running",
+  "pitch": "A getaway driver was told to keep the engine running, and he has, for sixty-one hours, outside a bank his crew robbed on Tuesday. The crew was caught on Tuesday, he is nearly out of gas, and he will not hear it.",
+  "roles": [
+    { "role": "driver", "who": "a polite getaway driver in driving gloves, cast:worker, sixty-one tally marks in marker on the windshield" },
+    { "role": "cop", "who": "cast:cop, who has walked past the car for three days and thinks it is a taxi" }
+  ],
+  "place": ["parking", "storefront", "road"],
+  "player": [
+    "Bring him gasoline, and he swears the player into the crew",
+    "Tell him the crew is in jail, and he plans a breakout at exactly the speed limit",
+    "Get in the back and shout Go!",
+    "Reach in and switch his engine off while he naps"
+  ],
+  "escalates": "Told Go!, he floors it on the planned route from memory and arrives at a safe house that is now a dentist's. The cop finally matches the car to a three-day-old bulletin, and the chase begins sixty-one hours late.",
+  "beats": [
+    "He idles at the kerb, eyes on the bank door, engine purring",
+    "He asks the player, without turning round, if they are the crew",
+    "The fuel light comes on and he panics very quietly",
+    "He drives off, gives up, or goes on waiting, by what the player did"
+  ],
+  "tone": ["absurd", "wholesome"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["drive", "speech", "emote", "give", "talk", "memory"],
+  "items": ["core:gasoline"],
+  "lines": [
+    "They said keep it running. They didn't say until when.",
+    "Hour sixty-one. Still running. Still ready.",
+    "Are you the crew? Get in or don't, I'm working.",
+    "You turned it off. You turned off Tuesday."
+  ]
+}

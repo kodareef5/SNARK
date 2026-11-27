@@ -1,0 +1,35 @@
+{
+  "id": "hustles:sixty_second_returns",
+  "name": "Sixty-second returns",
+  "pitch": "A man sells rifles off a blanket at half price because he duplicated them through a door that lags. Every sale comes with a sixty-second returns policy, which is exactly how long a rifle lasts before the server notices.",
+  "roles": [
+    { "role": "dealer", "who": "a sweaty man in a hoodie, a blanket of identical rifles and a carbon-copy receipt book" },
+    { "role": "buyer", "who": "cast:gang_red, who needs to look armed by tonight and has only half the money" }
+  ],
+  "place": ["parking", "sidewalk", "quiet"],
+  "player": [
+    "Buy one and try to shoot the dealer with it before the minute is up",
+    "Sell him your own rifle and watch him dupe it",
+    "Point out to the buyer that his rifle is flickering",
+    "Walk through the lagging door behind him and see what comes out"
+  ],
+  "escalates": "Sold a real rifle, he dupes it nine times. The server takes all ten back, the real one too, and the buyer comes back holding the only working gun on the block, which is the player's.",
+  "beats": [
+    "He lays out rifles, all with the same scratch on the stock",
+    "He sells one and starts a stopwatch on the receipt",
+    "The rifle flickers in the buyer's hands and is gone",
+    "He taps the receipt; the buyer reaches for something that still exists"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "trade", "give", "weapon", "shoot"],
+  "items": ["core:rifle", "core:round_rifle"],
+  "lines": [
+    "Brand new. Twice.",
+    "Returns within sixty seconds. After that it's between you and the server.",
+    "Sir, it was in your hands. That is delivery.",
+    "Same scratch on all of them? That's the craftsman's mark."
+  ],
+  "hours": [20, 4]
+}

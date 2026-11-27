@@ -1,0 +1,38 @@
+{
+  "id": "courts:plaintiff_v_sidewalk",
+  "name": "Plaintiff v. Sidewalk",
+  "pitch": "A man who fell through the city last week has come back with a lawyer to serve papers on the exact sidewalk tile that dropped him. Halfway through the charges, the tile opens again.",
+  "roles": [
+    { "role": "plaintiff", "who": "a man in a mud-caked suit clutching a Seamsure Mutual policy, cast:pedestrian" },
+    { "role": "lawyer", "who": "his lawyer, a tired woman who bills by the tile and reads the charges to the ground" }
+  ],
+  "place": ["sidewalk", "corner", "storefront"],
+  "player": [
+    "Stand on the tile and announce you are its lawyer",
+    "Fall through the tile on purpose and come back as a witness",
+    "Hit the tile with a pick to serve it harder",
+    "Park a car on the tile so it can't be served",
+    "Hand them the wrong tile, three squares over"
+  ],
+  "escalates": "Served, the tile drops the man, the lawyer and the papers below the world. They surface a block away, she files against the new tile, and he rings Seamsure, who will pay as soon as he gives a forwarding depth. By evening there is police tape round a perfectly ordinary square of concrete.",
+  "beats": [
+    "He finds the tile and rings it in chalk",
+    "His lawyer reads the charges to the ground",
+    "They wait for the tile to respond",
+    "The player steps in, on or through",
+    "The tile wins, loses, or swallows the court"
+  ],
+  "tone": ["absurd", "obnoxious", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "mine", "drive", "memory"],
+  "items": ["core:pick"],
+  "lines": [
+    "That one. I'd know that tile anywhere.",
+    "Sidewalk, you are hereby served.",
+    "Let the record show the defendant is concrete.",
+    "I'm covered on every floor, they said. Not under them.",
+    "I'm on hold. They want my forwarding depth."
+  ],
+  "hours": [9, 18]
+}

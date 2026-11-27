@@ -1,0 +1,40 @@
+{
+  "id": "faith:stego_pilgrimage",
+  "name": "The pilgrimage of the plates",
+  "pitch": "Twenty pilgrims walk behind a garlanded stego they believe is leading them to the Promised Land, collecting its dung in jars as relics. The stego is an abandoned tame on Follow, and the moment the player walks past, it follows the player, and so does the faith.",
+  "roles": [
+    { "role": "shepherd", "who": "Mother Agnes, in a quilt cape, who says the stego speaks to her through its tail" },
+    { "role": "stego", "who": "an abandoned tame stego in a flower garland, set to Follow nearest" },
+    { "role": "pilgrims", "who": "twenty followers in sandals carrying sleeping bags and jars, cast:pedestrian" },
+    { "role": "cop", "who": "cast:cop trying to get the procession off the road" }
+  ],
+  "place": ["road", "plaza", "busy", "landmark"],
+  "player": [
+    "Walk past and lead the faith anywhere: the sea, the station, a gang corner",
+    "Lead them through an enemy tribe's front door",
+    "Set the stego to Stay in the middle of the highway",
+    "Climb on and ride the holy beast",
+    "Sell the pilgrims empty jars"
+  ],
+  "escalates": "The faith follows the player into gang turf, onto the highway or into the sea; Mother Agnes names the player a false prophet, then a true one, then false again. The cops close the road, the gangs stop fighting to watch, and wherever the player stops, the pilgrims camp and are still there tomorrow.",
+  "beats": [
+    "The procession crawls down the road behind the stego",
+    "Mother Agnes reads the tail; a pilgrim fills a jar",
+    "The stego turns to follow the player",
+    "The faith follows the player through the city",
+    "They camp where it stops, and remember who led them"
+  ],
+  "tone": ["comic", "absurd", "crude"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "drive", "emote", "speech", "follow", "ride", "crowd", "memory", "follow_up", "trade"],
+  "items": ["core:feces_large"],
+  "lines": [
+    "Where the plates go, we go.",
+    "It's going into the sea, Mother.",
+    "Then we are going into the sea.",
+    "Why is our holy beast following that man?",
+    "He has been chosen. Briefly."
+  ],
+  "hours": [8, 18]
+}

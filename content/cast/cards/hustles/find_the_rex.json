@@ -1,0 +1,39 @@
+{
+  "id": "hustles:find_the_rex",
+  "name": "Find the rex egg",
+  "pitch": "A dealer runs a shell game with three eggs on a folding table, and one is a rex egg worth a fortune. His shill keeps winning, a tourist keeps losing, and nobody sees that the real rex egg is in the dealer's lap and starting to crack.",
+  "roles": [
+    { "role": "dealer", "who": "a fast-handed man in a bowling shirt, Games of Chance permit 0007 laminated and taped to his table" },
+    { "role": "shill", "who": "his cousin in a sun hat, who wins loudly every third round and pretends not to know him" },
+    { "role": "mark", "who": "cast:tourist, with a fanny pack of hides and a growing need to win" },
+    { "role": "cop", "who": "cast:cop, on his break, who has played twice and lost twice" }
+  ],
+  "place": ["corner", "plaza", "sidewalk", "busy"],
+  "player": [
+    "Point at the dealer's lap",
+    "Bet your own raptor egg against the table",
+    "Flip the table",
+    "Tell the cop the lucky winner is the dealer's cousin",
+    "Wait for the crack and bet on whatever comes out"
+  ],
+  "escalates": "With the table flipped, three eggs roll into the road and the one in his lap hatches on the sidewalk. The baby rex imprints on the first face it sees, and the cop reads the laminated permit and rules it a winning, payable to that face.",
+  "beats": [
+    "He shuffles three eggs and calls for bets",
+    "The shill wins big; the tourist bets the fanny pack",
+    "Someone notices his lap, or nobody does",
+    "The egg cracks and the cop looks up from his hot dog",
+    "The table ends paid out, flipped or running"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "follow", "crowd"],
+  "items": ["core:rex_egg", "core:dodo_egg", "core:raptor_egg", "core:hide"],
+  "lines": [
+    "Keep your eye on the rex. The rex is the one that isn't a dodo.",
+    "Permit seven. Laminated. Gaming Commission.",
+    "Winner! Again! What a lucky stranger I have never met!",
+    "That noise? Traffic. That's traffic. In my lap."
+  ],
+  "hours": [10, 22]
+}

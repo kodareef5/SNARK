@@ -1,0 +1,40 @@
+{
+  "id": "police:egg_squad",
+  "name": "Suspicious package",
+  "pitch": "The bomb squad clears the plaza around a suspicious package with a slow robot and a lot of shouting. It is a rex egg, a breakfast vendor wants it for omelets, and its mother is walking up from the beach.",
+  "roles": [
+    { "role": "squad", "who": "two cast:cop in padded suits steering a slow remote robot" },
+    { "role": "sergeant", "who": "cast:cop with a megaphone holding the tape line, very sure it is a bomb" },
+    { "role": "vendor", "who": "a breakfast cart vendor, cast:vendor, who has seen the egg and done the sums" },
+    { "role": "crowd", "who": "evacuated shoppers, cast:pedestrian, filming over the tape" },
+    { "role": "mother", "who": "a wild rex that followed the smell up from the beach" }
+  ],
+  "place": ["plaza", "landmark", "cart", "busy"],
+  "player": [
+    "Duck under the tape and pick it up",
+    "Help the vendor crack it into his pan",
+    "Tell the sergeant it is ticking",
+    "Carry it back to the beach for the rex",
+    "Swap in a dodo egg and let the robot defuse that"
+  ],
+  "escalates": "If it hatches in the plaza, the baby imprints on the robot. The mother arrives to find a robot raising her child, every phone in the crowd is filming, and the sergeant orders the robot arrested for kidnapping.",
+  "beats": [
+    "Tape goes up; the sergeant shouts the plaza clear",
+    "The robot rolls toward the egg at a crawl",
+    "The vendor slips under the tape with a pan",
+    "The ground starts to shake, steadily",
+    "The egg is defused, fried, returned, or hatched on the robot"
+  ],
+  "tone": ["dark", "comic", "absurd"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "drive", "emote", "speech", "crowd", "carry", "give", "prey", "memory"],
+  "items": ["core:rex_egg", "core:dodo_egg", "core:meat_cooked"],
+  "lines": [
+    "Step back! It could be anything! It's an egg! It could be any egg!",
+    "Thirty-six omelets, officer. I'm only asking to look.",
+    "Robot is at the package. Robot is... being sat on.",
+    "Does anyone hear thumping? Steady thumping? Anyone?"
+  ],
+  "hours": [8, 18]
+}

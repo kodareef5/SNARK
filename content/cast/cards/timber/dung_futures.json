@@ -1,0 +1,38 @@
+{
+  "id": "timber:dung_futures",
+  "name": "Dung futures",
+  "pitch": "Two berry growers follow the same tame trike down the street with buckets, each sure the next pile is his. One feeds it stimberries to hurry it along, the other narcoberries to keep it still, and the trike, fed both, dozes off standing and lets go on the one lawn neither of them owns.",
+  "roles": [
+    { "role": "grower", "who": "a retiree in knee pads with a bucket labelled MINE, cast:pedestrian, who grows the biggest berry bush on the block" },
+    { "role": "rival", "who": "his neighbour Gerald, younger, two buckets and a spreadsheet of the trike's feeding times" },
+    { "role": "owner", "who": "the trike's owner, cast:pedestrian, walking it to the store for milk and nothing else" }
+  ],
+  "place": ["sidewalk", "park", "quiet"],
+  "player": [
+    "Feed the trike yourself and claim the pile",
+    "Start an auction for the next one",
+    "Kick over a full bucket",
+    "Ride the trike away mid-meal"
+  ],
+  "escalates": "If the player starts an auction, the growers bid against each other, the owner learns his trike is worth money and sets up a stall at his door, and by evening a queue of gardeners with buckets trails every tame on the street.",
+  "beats": [
+    "Two men with buckets follow a trike at a polite distance",
+    "Each feeds it something, and they argue about the colour",
+    "The trike stops, sways and delivers",
+    "A race, a bid or a spill for the pile",
+    "The owner walks on, or opens for business"
+  ],
+  "tone": ["crude", "obnoxious", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "queue", "give", "trade", "carry", "ride"],
+  "items": ["core:feces_large", "core:stimberry", "core:narcoberry"],
+  "lines": [
+    "That one's mine. I've followed him since Fifth.",
+    "You don't own the trike's lunch, Gerald.",
+    "Not the purple ones! He needs to concentrate!",
+    "I just wanted milk. Why are you both holding buckets?",
+    "Going once. Going twice. Oh, it's going."
+  ],
+  "hours": [7, 18]
+}

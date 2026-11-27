@@ -1,0 +1,39 @@
+{
+  "id": "faith:deep_baptism",
+  "name": "The deep baptism",
+  "pitch": "A beach preacher in white waders dunks converts three at a time and lifts their wallets while they are under. Further out, something bigger is baptising people too, and it does not give anything back.",
+  "roles": [
+    { "role": "preacher", "who": "Pastor Wade, in white waders and a sun visor, hands quicker than his sermons" },
+    { "role": "deacon", "who": "his deacon on the sand, minding the towels and a bulging beach bag" },
+    { "role": "converts", "who": "four sunburnt cast:tourist in matching white shirts, sincere" },
+    { "role": "spino", "who": "a wild spino working the shallows past the buoys" }
+  ],
+  "place": ["beach", "busy"],
+  "player": [
+    "Get baptised and keep a hand on your pockets",
+    "Tell a convert to check her pockets while she is still under",
+    "Throw raw meat in the water behind the preacher",
+    "Hold the preacher under until he confesses",
+    "Steal the deacon's beach bag"
+  ],
+  "escalates": "Meat in the water brings the spino in. The preacher tells his converts to stand firm and sprints for the sand himself, the deacon runs with the bag, the converts chase him wet, and the police arrive and arrest the one holding the meat.",
+  "beats": [
+    "The preacher wades in and calls the converts down",
+    "Three go under; three come up lighter",
+    "The deacon packs the bag; the spino circles",
+    "The player exposes, chums, robs or joins",
+    "Everyone leaves wet, robbed, chased or eaten"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "give", "carry", "hunt", "prey", "crowd"],
+  "items": ["core:meat", "core:spoiled_meat"],
+  "lines": [
+    "Go under a sinner. Come up lighter.",
+    "Don't fret about your things. They're in good hands.",
+    "Pastor, my phone's been saved.",
+    "Stand firm! I'll be standing firm over there."
+  ],
+  "hours": [8, 17]
+}

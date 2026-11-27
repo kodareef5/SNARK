@@ -1,0 +1,36 @@
+{
+  "id": "sky:air_rights",
+  "name": "Sky by the square metre",
+  "pitch": "A man in a sash sells deeds to the sky over the plaza, nine square metres each, stamped with a potato he carved himself. One buyer believes it so hard that he starts charging a toll to everything that flies through his square.",
+  "roles": [
+    { "role": "seller", "who": "a man in a sash that says CITY AIR OFFICE, at a folding table with a potato stamp" },
+    { "role": "buyer", "who": "a retired accountant, cast:pedestrian, sighting the edges of his square through a spyglass" }
+  ],
+  "place": ["plaza", "landmark", "busy"],
+  "player": [
+    "Buy the square over the seller's table and evict him from under it",
+    "Fly a helicopter or a pteranodon through the buyer's square and refuse to pay",
+    "Hover in his square and drop dung on him, as the owner of the square above",
+    "Ask the seller for the sky over the police station"
+  ],
+  "escalates": "The buyer waves his deed at a police helicopter until it lands to pay. The pilot comes to arrest the seller, reads the deeds, and buys the sky over the station so the pteranodons have to go round. The seller is made Minister of Air.",
+  "beats": [
+    "The seller stamps deeds and points at the sky",
+    "The buyer marks out his square with his arms",
+    "Something flies through it, and he demands payment",
+    "The player flies, buys or tells",
+    "The seller is arrested, bought out or promoted"
+  ],
+  "tone": ["political", "absurd"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "fly"],
+  "items": ["core:spyglass", "core:feces_medium"],
+  "lines": [
+    "Nine square metres of sky. Clouds included when available.",
+    "You are in my sky. That's four dollars or one feather.",
+    "It's a potato, but it's an official potato.",
+    "I sold the sky over the sea twice. It's a big sea."
+  ],
+  "hours": [9, 17]
+}

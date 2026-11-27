@@ -1,0 +1,37 @@
+{
+  "id": "server:full_house",
+  "name": "Packed every night",
+  "pitch": "A nightclub promoter drags in the sleeping bodies of logged-off players and poses them along the bar to make his empty club look packed. One by one they log back in mid-pose, holding drinks, holding strangers, asking who did their hair.",
+  "roles": [
+    { "role": "promoter", "who": "a promoter in a shiny suit with a velvet rope and a clicker that reads 2,000, cast:pedestrian" },
+    { "role": "sleepers", "who": "a dozen logged-off adults in party clothes, posed with drinks and on each other's laps" },
+    { "role": "dancer", "who": "the one real guest, dancing very hard in the middle, cast:beachgoer" }
+  ],
+  "place": ["nightclub", "storefront", "sidewalk"],
+  "player": [
+    "Carry in more sleepers off the street for a fee",
+    "Pose the sleepers into a conga line, or something less polite",
+    "Tell the one real dancer that he is alone",
+    "Carry in a logged-off raider and seat him among his rivals"
+  ],
+  "escalates": "A raider posed among his rivals logs in at the bar, sees them asleep beside him, and the club becomes a raid. The promoter clicks his clicker to 2,001 and calls it the best night they've had.",
+  "beats": [
+    "The promoter drags a sleeper in by the ankles",
+    "He poses them in pairs, with drinks, by the DJ booth",
+    "The real dancer works the crowd that isn't there",
+    "Sleepers log in one by one, confused and close together",
+    "A brawl, a party, or a very quiet walk out"
+  ],
+  "tone": ["racy", "comic", "obnoxious"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "carry", "talk", "trade", "crowd", "weapon"],
+  "lines": [
+    "Two thousand inside tonight, king. Can't you hear them?",
+    "She's not asleep. She's mysterious.",
+    "Why am I holding a drink? Why am I holding his hand?",
+    "Best crowd in Miami. Never once complained.",
+    "I was logged out in a bus shelter. Who brought me here?"
+  ],
+  "hours": [21, 4]
+}

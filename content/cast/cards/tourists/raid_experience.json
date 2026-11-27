@@ -1,0 +1,41 @@
+{
+  "id": "tourists:raid_experience",
+  "name": "The authentic raid experience",
+  "pitch": "A cut-price operator sells twenty tourists an Authentic Raid Experience at a base he swears is a film set, and hires the player to play the raider. It is someone's real base, and the owners are asleep inside.",
+  "roles": [
+    { "role": "operator", "who": "a fast-talking man with a megaphone and a laminated waiver, cast:worker" },
+    { "role": "tourists", "who": "twenty tourists in rented flak helmets, cast:tourist, phones up" },
+    { "role": "owners", "who": "a tribe of three asleep in the base in their pants, very good with rifles" },
+    { "role": "cop", "who": "cast:cop, here for a noise complaint, wants to go home" }
+  ],
+  "place": ["quiet", "road", "parking"],
+  "player": [
+    "Do the raid gently, with a club, for the cameras",
+    "Wake the owners first and sell them parts as the defenders",
+    "Hand the tourists real grenades for the finale",
+    "Tell the cop the operator is the raider and stroll off",
+    "Raid it for real while everyone films"
+  ],
+  "escalates": "Woken, the owners fight back as if it were a real raid. The tourists film the best show they have ever seen, a rival tribe sees a raid going on and joins in for real, the cop calls in a helicopter, and the operator sells tickets to watch the helicopter.",
+  "beats": [
+    "The operator briefs the tourists with a waiver and a whistle",
+    "He hands the player a club and points at the wall",
+    "The first hit wakes someone inside",
+    "Tourists film, owners shoot, a real tribe notices",
+    "Police, a helicopter, and a queue for refunds"
+  ],
+  "tone": ["obnoxious", "comic", "dark"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "weapon", "talk", "give", "shoot", "crowd", "queue", "fly", "memory", "follow_up"],
+  "items": ["core:club", "core:grenade", "core:flak_hat"],
+  "lines": [
+    "Twenty-nine ninety-nine and you get to touch a real wall.",
+    "It's a set. They built it for a film. The film is about people sleeping.",
+    "Sign here. And here. This one says you can't sue the dinosaurs.",
+    "Why are there people with lanyards in my base?",
+    "Best tour I've ever been on. Five stars. Is Gary dead?",
+    "Refunds are in the queue behind the helicopter."
+  ],
+  "hours": [22, 4]
+}

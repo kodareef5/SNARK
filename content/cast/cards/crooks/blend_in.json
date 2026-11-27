@@ -1,0 +1,38 @@
+{
+  "id": "crooks:blend_in",
+  "name": "Blend in",
+  "pitch": "A fleeing bag-snatcher is told by his partner on the phone to blend in, and the nearest crowd is a herd of parasaurs. He drops to all fours and chews grass, the herd takes him in, and then the herd moves on.",
+  "roles": [
+    { "role": "snatcher", "who": "a bag-snatcher with a stolen handbag on his arm, cast:pedestrian, very committed" },
+    { "role": "partner", "who": "his partner on the phone, more worried by the minute" },
+    { "role": "cop", "who": "cast:cop, on foot, searching the park" },
+    { "role": "herd", "who": "a herd of wild parasaurs grazing by the path" }
+  ],
+  "place": ["park", "plaza", "wilds"],
+  "player": [
+    "Point him out to the cop",
+    "Feed him berries until the herd thinks he is the favourite",
+    "Scare the herd with a big tame and watch him stampede with them",
+    "Ride the lead parasaur and steer the whole herd to the police"
+  ],
+  "escalates": "Spooked, the herd stampedes across the road with the snatcher galloping among them and the cop chasing on foot. The herd keeps him. Days later he is seen grazing by the river, honking, the handbag still on his arm.",
+  "beats": [
+    "He bolts into the park, phone at his ear",
+    "He drops to all fours among the parasaurs and chews",
+    "The cop walks the herd asking questions",
+    "The herd moves off, panics, or gives him up",
+    "He leaves with the herd, the cop, or the player"
+  ],
+  "tone": ["absurd", "wholesome", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "prey", "crowd", "follow", "ride", "give", "memory", "follow_up"],
+  "items": ["core:berry"],
+  "lines": [
+    "Blend in. Blend in. I am a large green lizard.",
+    "Has anyone seen a man? About this tall? Not green?",
+    "Kevin, you never blended in anywhere. Not even at school.",
+    "They like me. They actually like me.",
+    "Officer, he's honking now. I think he's one of them."
+  ]
+}

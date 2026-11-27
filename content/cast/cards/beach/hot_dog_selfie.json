@@ -1,0 +1,39 @@
+{
+  "id": "beach:hot_dog_selfie",
+  "name": "Higher, Doug",
+  "pitch": "A tourist holds a hot dog over his head so his wife can photograph a pteranodon diving for it, while the man on the next towel quietly loads a flare gun to scare it off. The flare goes up just as the pteranodon has the hot dog, and Doug has not let go.",
+  "roles": [
+    { "role": "tourist", "who": "Doug, cast:tourist, sunburnt in the shape of a camera strap, arm straight up" },
+    { "role": "wife", "who": "his wife, cast:tourist, crouched in the sand saying higher" },
+    { "role": "neighbour", "who": "a retiree on the next towel who has kept a flare gun in his cooler for exactly this" },
+    { "role": "pteranodon", "who": "a wild pteranodon that has done this before" }
+  ],
+  "place": ["beach", "busy"],
+  "player": [
+    "Hand Doug a slab of raw meat for a bigger bird",
+    "Fire a flare of your own before the neighbour does",
+    "Bump the wife's arm so the picture is of the sand",
+    "Tranq the pteranodon mid-dive and tame it while Doug is still under it"
+  ],
+  "escalates": "The pteranodon carries Doug out over the swim zone and drops him by the buoy. The wife posts the photo, and it is a very good photo. The neighbour is arrested for the flare and points at the player the whole way to the car.",
+  "beats": [
+    "Doug holds the hot dog up; she says higher",
+    "The neighbour mutters and loads",
+    "The pteranodon circles, then dives",
+    "Flare, scream, and a man either on the ground or in the air",
+    "The photo is shown to everyone nearby"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "weapon", "give", "shoot", "fly", "carry"],
+  "items": ["core:flare_gun", "core:meat", "core:dart_tranq"],
+  "lines": [
+    "Higher, Doug. The bird can't see it.",
+    "Thirty-one years I've waited for one to try it with me.",
+    "It has the hot dog! It has me! It has both!",
+    "Don't let go, I'm still focusing.",
+    "Relish. It's the relish. They go mad for relish."
+  ],
+  "hours": [9, 18]
+}

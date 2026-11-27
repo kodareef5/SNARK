@@ -1,0 +1,41 @@
+{
+  "id": "ranch:dodo_drive",
+  "name": "The long drive",
+  "pitch": "A former accountant is driving forty dodos across downtown at rush hour and swears he is one hand short, so he makes the player a cowhand. At the far end he counts forty-one, and the buyer is a restaurant.",
+  "roles": [
+    { "role": "boss", "who": "a former accountant in chaps over office trousers, on a racing dodo, cast:worker" },
+    { "role": "herd", "who": "forty dodos, each one named, one of them named Forty-One" },
+    { "role": "driver", "who": "a bus driver blocked at the corner, leaning on the horn" },
+    { "role": "buyer", "who": "the maitre d' of the Strata Supper Club, with a menu and a smile" },
+    { "role": "cop", "who": "cast:cop, trying to direct traffic around birds" }
+  ],
+  "place": ["road", "corner", "busy", "storefront"],
+  "player": [
+    "Ride or drive alongside as an outrider and keep them together",
+    "Lean on your horn and stampede the herd",
+    "Lead a few dodos off and sell them on the side",
+    "Tell the boss what the buyer does for a living",
+    "Cook one at the roadside"
+  ],
+  "escalates": "If the player tells him about the menu, the boss has a crisis on the restaurant steps. Days later he comes back with a plan to steal the herd out of the kitchen, and needs the same cowhand. Forty-One stays with whoever fed it last.",
+  "beats": [
+    "Dodos pour onto the road; traffic stops",
+    "The boss hails the player and hands out a job",
+    "Dodos scatter into shops; the bus honks; the cop gives up",
+    "The count at the far end comes out wrong",
+    "The buyer appears with a menu",
+    "Later, the boss returns for a rescue"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "drive", "ride", "follow", "crowd", "speech", "emote", "talk", "trade", "give", "memory", "follow_up"],
+  "items": ["core:berry", "core:meat_cooked"],
+  "lines": [
+    "Thirty-nine, forty... Forty-One, get back in line!",
+    "I did taxes for nineteen years. This is the first honest work I've done.",
+    "Move 'em out! Politely! There's a bus!",
+    "We seat them by last known coordinates."
+  ],
+  "hours": [7, 10]
+}

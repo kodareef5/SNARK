@@ -1,0 +1,37 @@
+{
+  "id": "medics:still_warm",
+  "name": "The patient is over there",
+  "pitch": "A paramedic is doing CPR on a body on the sidewalk while its owner, freshly respawned, stands beside her in a paper gown saying he is fine. She will not stop until someone qualified signs that the man talking is the patient.",
+  "roles": [
+    { "role": "medic", "who": "a paramedic with a clipboard on her back and a compression count she says out loud, past four hundred" },
+    { "role": "patient", "who": "a man in a bed-spawn paper gown and one sock, cast:pedestrian, very much alive and late for work" }
+  ],
+  "place": ["sidewalk", "corner", "busy"],
+  "player": [
+    "Sign the form as a witness and swear the talking man is the patient",
+    "Swear the body is the patient and the talking man is an impostor",
+    "Loot the body's pockets while she does compressions",
+    "Lie down next to the body and moan until she treats you instead"
+  ],
+  "escalates": "The body despawns under her hands at compression five hundred. She declares a miracle, the patient is declared dead on paper while standing there, and his tribe removes him from the roster by radio. He follows the player, now legally nobody, asking to be adopted.",
+  "beats": [
+    "She pumps a chest and counts; he taps her shoulder and is ignored",
+    "He begs the player to tell her he is him",
+    "She asks the player for a signature, a pulse, or a hand",
+    "The body vanishes, revives, or gets robbed",
+    "He is alive, dead on paper, or both"
+  ],
+  "tone": ["absurd", "dark", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "give", "follow", "memory"],
+  "items": ["core:waterskin", "core:jerky"],
+  "lines": [
+    "Four hundred and twelve. Sir, please step back from your body.",
+    "I'm right here! That's just where I left me!",
+    "Are you next of kin, or next of skin?",
+    "I don't treat the walking ones. They lie.",
+    "It's a miracle. And a lot of paperwork."
+  ],
+  "hours": [6, 23]
+}

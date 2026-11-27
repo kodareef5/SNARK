@@ -1,0 +1,39 @@
+{
+  "id": "sky:body_double_drop",
+  "name": "The candidate has landed",
+  "pitch": "A candidate is to arrive at his rally by parachute, and his campaign has hired a stunt double to make the jump. The double lands, gives a better speech than the man, and when the real candidate turns up by taxi nobody believes he is himself.",
+  "roles": [
+    { "role": "double", "who": "a stunt double in the candidate's suit and a slightly better wig, who has watched every speech" },
+    { "role": "candidate", "who": "the Steady Hand Party candidate in the same suit, late, arriving by taxi" },
+    { "role": "manager", "who": "the campaign manager, with an earpiece and a spare wig in her pocket" },
+    { "role": "crowd", "who": "a rally crowd, cast:pedestrian, with Steady Hand placards" },
+    { "role": "cop", "who": "cast:cop, on rally security, who has never seen either man up close" }
+  ],
+  "place": ["plaza", "landmark", "busy", "stage"],
+  "player": [
+    "Fly the jump helicopter and drop the double on the wrong roof",
+    "Hand the double a promise on a card, and he reads it out",
+    "Swear to the cop that the real candidate is the impostor",
+    "Pull off the double's wig in front of every phone"
+  ],
+  "escalates": "Backed by the player, the cop drags off the real candidate as an impostor and the double wins the crowd. Weeks later he is on the ballot under his own name, with the old candidate as his stunt double, and both remember who chose.",
+  "beats": [
+    "The helicopter climbs and the double jumps",
+    "He lands, more or less where he should, and the crowd cheers",
+    "He gives the speech, better than the original",
+    "The real candidate arrives and insists",
+    "The crowd, the cop and the player decide who is real",
+    "Later the winner is running, and he remembers the player"
+  ],
+  "tone": ["political", "comic", "absurd"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "talk", "give", "drive", "fly", "crowd", "memory", "follow_up"],
+  "lines": [
+    "My fellow citizens, I have literally come down to your level.",
+    "I'm him! Look at my face! It's my face!",
+    "Sir, he wears your wig better than you do.",
+    "I fell from the sky for you. He took a taxi."
+  ],
+  "hours": [11, 17]
+}

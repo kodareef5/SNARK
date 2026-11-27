@@ -1,0 +1,38 @@
+{
+  "id": "builders:code_compliant",
+  "name": "Code compliant",
+  "pitch": "A city inspector fails a raid base because its door is a twelve-turn maze no wheelchair could use. The tribe thinks he's a raider scouting the route, he thinks they're hiding a violation, and both write down everything the other says.",
+  "roles": [
+    { "role": "inspector", "who": "a city building inspector with a clipboard, a tape measure and a hard hat two sizes too big" },
+    { "role": "tribe", "who": "three members of the Graylock tribe on the roof with rifles, sure they are being cased" },
+    { "role": "crew", "who": "two city workers, cast:worker, delivering a ramp nobody ordered" }
+  ],
+  "place": ["quiet", "construction", "parking"],
+  "player": [
+    "Lead the inspector through the maze the long way, past the turrets",
+    "Tell the tribe he is a raider and they should shoot first",
+    "Sign his form as the tribe's leader",
+    "Drive a car up the new ramp straight into the vault"
+  ],
+  "escalates": "The ramp goes in, the maze comes out, and the base passes at four. At five a raid tribe drives up the ramp with C4 and a photocopy of the permit, and the inspector comes back to fine the raiders for going over the room's occupancy.",
+  "beats": [
+    "The inspector knocks on a wall that has no door",
+    "The tribe shouts from the roof; he takes notes",
+    "He walks the maze with a tape measure, turn by turn",
+    "The city ramp arrives on a truck",
+    "The base is passed, failed, shot at, or raided up its own ramp"
+  ],
+  "tone": ["absurd", "political", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "emote", "speech", "weapon", "talk", "give", "crowd", "follow_up"],
+  "items": ["core:rifle", "core:c4"],
+  "lines": [
+    "Where is your door, sir?",
+    "That's exactly what a raider would ask.",
+    "Turn nine is thirty inches. Code is thirty-six.",
+    "Why is he measuring the kill corridor?",
+    "Fail. Fail. Fail. Lovely turret. Fail."
+  ],
+  "hours": [9, 17]
+}

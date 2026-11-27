@@ -1,0 +1,37 @@
+{
+  "id": "medics:one_floor_down",
+  "name": "Geometric fracture",
+  "pitch": "A man has sunk to the waist into the sidewalk, and a paramedic diagnoses a geometric fracture and asks the player to pull on three. The patient does not want rescuing: he has a reservation at the supper club one floor down.",
+  "roles": [
+    { "role": "medic", "who": "a careful paramedic with a splint, a tape measure and a form with no box for this" },
+    { "role": "patient", "who": "a man in a dinner jacket, cast:pedestrian, buried to the belt, holding a Strata Supper Club reservation card" }
+  ],
+  "place": ["sidewalk", "plaza", "storefront"],
+  "player": [
+    "Take his arms and pull on three, as asked",
+    "Push him down by the shoulders and wish him a nice meal",
+    "Hand the medic a pick and let her dig him out",
+    "Park a car over the hole so nobody else falls in"
+  ],
+  "escalates": "Pushed, he drops out of sight with a pop. A minute later the medic's radio crackles: he is seated, the soup is good, and the restaurant wants the player's coordinates for a table for two. The medic writes it up as discharged downward.",
+  "beats": [
+    "He waves from the waist up; she measures the sidewalk around him",
+    "She asks the player to take an arm",
+    "He asks the player to let go, he's late",
+    "Up, down, or dug out with a pick",
+    "A call from below, or a bill from above"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "give", "carry", "drive", "mine"],
+  "items": ["core:pick", "core:pick_metal"],
+  "lines": [
+    "Classic geometric fracture. Below the knee, below the world.",
+    "On three. One. Sir, stop sinking on purpose.",
+    "Fall through the sidewalk? Dinner is one floor down!",
+    "They seat by last known coordinates. Don't move me!",
+    "Discharged. Downward."
+  ],
+  "hours": [17, 23]
+}

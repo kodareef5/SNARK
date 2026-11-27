@@ -1,0 +1,35 @@
+{
+  "id": "strip:double_or_nothing",
+  "name": "Double or nothing",
+  "pitch": "A man takes bets that he can jump off a parking garage and walk back up before the cops come, and he always wins, because his bed is in the motel next door. Tonight raiders sold his mattress at auction while he slept, and he hasn't noticed.",
+  "roles": [
+    { "role": "jumper", "who": "a man in a crash helmet with his record chalked on his chest, 41-0, cast:pedestrian" },
+    { "role": "sister", "who": "his sister with a cash box, taking the bets at the kerb" }
+  ],
+  "place": ["parking", "sidewalk", "busy"],
+  "player": [
+    "Bet he walks back, then push him before the count",
+    "Buy his mattress off the raider selling it on the corner",
+    "Catch him mid-fall on a pteranodon and fly off with him",
+    "Jump with him and beat him back"
+  ],
+  "escalates": "With no bed, he respawns naked at the far city spawn. The crowd waits, then turns on the sister for the money, and the player can sell her the mattress back at five times the price.",
+  "beats": [
+    "The sister calls the odds; a crowd gathers under the garage",
+    "He climbs, waves and jumps",
+    "He walks back from the motel in two minutes, or does not",
+    "The crowd collects, waits, or riots at the cash box"
+  ],
+  "tone": ["crude", "comic", "dark"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "trade", "fly", "carry", "crowd", "memory"],
+  "lines": [
+    "Ten to one he's back before the cops are!",
+    "It's not falling. It's commuting.",
+    "Forty-one and oh! Sleep through anything, that's my mattress!",
+    "Why am I naked by the bus station?",
+    "He'll be here. He's always here. Give it a minute."
+  ],
+  "hours": [19, 3]
+}

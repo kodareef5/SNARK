@@ -1,0 +1,38 @@
+{
+  "id": "beach:shade_by_the_minute",
+  "name": "Shade by the minute",
+  "pitch": "A vendor rents out the shade of his tame brachio at a dollar a minute, and the woman on the next towel has driven two hours for the sun. Every time the brachio turns its head, somebody loses what they came for.",
+  "roles": [
+    { "role": "vendor", "who": "a man with a stopwatch, a cash box and a brachio on a very long rope, cast:vendor" },
+    { "role": "tanner", "who": "a woman oiled for a serious tan, cast:beachgoer, timing each side" },
+    { "role": "customers", "who": "a queue of sweating tourists under the neck, cast:tourist" },
+    { "role": "brachio", "who": "a tame brachio that likes berries more than it likes anyone" }
+  ],
+  "place": ["beach", "queue", "cart", "busy"],
+  "player": [
+    "Pay the vendor to park the brachio over the tanner",
+    "Wave berries from the other side so the neck swings round",
+    "Stand in the shade and refuse to pay",
+    "Ride your own tame in and sell shade for half the price"
+  ],
+  "escalates": "A price war: the player's tame and the brachio are walked up and down the beach after the customers, the tanner drags her towel after the last strip of sun, and the brachio ends it by lying down on the cash box.",
+  "beats": [
+    "A queue under the neck; the vendor calls time",
+    "The tanner complains about the shadow on her legs",
+    "The brachio turns and the queue runs after the shade",
+    "A rival, a deal, or a brachio lying down"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "queue", "trade", "give", "ride", "follow"],
+  "items": ["core:berry"],
+  "lines": [
+    "Shade! Fresh shade! A dollar a minute, two for the neck!",
+    "Your dinosaur is standing on my afternoon.",
+    "Time, sir. You're in the sun now. The sun is free.",
+    "My sister's wedding is Saturday. I need an even colour by Saturday.",
+    "I used to sell mammoths for heating. This is the cooling side of the business."
+  ],
+  "hours": [10, 17]
+}

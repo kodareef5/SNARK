@@ -1,0 +1,35 @@
+{
+  "id": "food:fits_it_flies",
+  "name": "Eighteen forty",
+  "pitch": "A pizza courier lands his pteranodon on a penthouse terrace, and the resident pays the eighteen forty to the cent. The pteranodon, which works for tips, picks the resident up instead and heads for the bank roof across the street.",
+  "roles": [
+    { "role": "courier", "who": "cast:worker, a soaked courier in an Apronwing Freight bib, on his second shift today" },
+    { "role": "resident", "who": "a penthouse resident in a silk robe who has never tipped anyone" }
+  ],
+  "place": ["rooftop", "storefront", "plaza"],
+  "player": [
+    "Tip the courier for him and end it",
+    "Tell the pteranodon the man counts as carry-on",
+    "Fire a flare so it drops him in the pool",
+    "Order another pizza to his new address, the bank roof"
+  ],
+  "escalates": "Left on the bank roof, the resident orders a pizza to be rescued with. The same courier comes, and this time the resident tips everything in his robe, robe included.",
+  "beats": [
+    "The courier lands and hands over the box",
+    "The resident counts out exact change, slowly",
+    "The pteranodon takes the resident instead",
+    "He is dropped, rescued or delivered, by what the player did"
+  ],
+  "tone": ["obnoxious", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "give", "fly", "carry"],
+  "items": ["core:flare_gun"],
+  "lines": [
+    "Eighteen forty. I gave you eighteen forty.",
+    "If it fits, it flies, sir. You fit.",
+    "He's not mine. He's freelance. He works for tips.",
+    "Twenty percent! Put me down at twenty percent!"
+  ],
+  "hours": [11, 24]
+}

@@ -1,0 +1,67 @@
+{
+ "id": "parties:wrong_house_surprise",
+ "name": "Surprise, Dale",
+ "pitch": "Six friends sneak into a base in the dark to throw Dale a surprise fortieth. It is the player's base, and when the player walks in they all shout, and are all completely sure the player is Dale.",
+ "roles": [
+  {
+   "role": "planner",
+   "who": "a woman with a clipboard and a party horn, cast:pedestrian, who found the house by last known coordinates"
+  },
+  {
+   "role": "friends",
+   "who": "five of Dale's friends, cast:pedestrian, crouched behind the player's storage boxes with a cake"
+  },
+  {
+   "role": "dale",
+   "who": "the real Dale, cast:worker, an hour late and looking for his own party"
+  }
+ ],
+ "place": [
+  "quiet",
+  "sidewalk"
+ ],
+ "player": [
+  "Play along as Dale and open the presents",
+  "Ask the planner Dale's surname and watch her check the clipboard",
+  "Lock the door and let the turrets wish them happy birthday",
+  "Eat the whole cake before anyone sings"
+ ],
+ "escalates": "If the player plays Dale long enough, the real Dale arrives and his own friends throw him out as an impostor. They leave the player a gift and come back next year, now with more friends, for Dale's forty-first.",
+ "beats": [
+  "Strangers crouch in the dark behind the player's boxes",
+  "They leap out and shout SURPRISE at the player",
+  "The cake says HAPPY 40TH DALE; the planner will not be told",
+  "The real Dale arrives, or never does",
+  "They leave hugging the player, or running from the turrets"
+ ],
+ "tone": [
+  "comic",
+  "absurd"
+ ],
+ "size": "simple",
+ "repeat": "sometimes",
+ "needs": [
+  "walk",
+  "emote",
+  "speech",
+  "talk",
+  "give",
+  "memory",
+  "follow_up"
+ ],
+ "items": [
+  "core:jerky",
+  "core:radio"
+ ],
+ "lines": [
+  "SURPRISE! Happy fortieth, Dale!",
+  "You look younger, Dale. And armed. Is that new?",
+  "The coordinates are never wrong. People are wrong.",
+  "I'm Dale. Who is that man wearing my birthday?",
+  "We got you a radio. It only gets the police."
+ ],
+ "hours": [
+  18,
+  23
+ ]
+}

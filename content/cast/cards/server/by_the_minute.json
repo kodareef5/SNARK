@@ -1,0 +1,37 @@
+{
+  "id": "server:by_the_minute",
+  "name": "Beds by the minute",
+  "pitch": "Ten minutes to the server restart, the Dozehaven Motor Court's night manager rents his last six beds to people desperate to log out somewhere safe, doubling the price each minute. At zero the restart is put back an hour, and everybody has paid.",
+  "roles": [
+    { "role": "manager", "who": "the night manager, a sweaty man in a cardigan with a stopwatch and a desk bell, cast:worker" },
+    { "role": "guests", "who": "a queue of the desperate: a trucker, a sunburnt tourist couple, a tribe scout, cast:pedestrian" },
+    { "role": "raider", "who": "a raider sitting on the hood of a car in the lot, watching which doors close, cast:gang_red" }
+  ],
+  "place": ["motel", "queue", "parking"],
+  "player": [
+    "Buy all six beds and scalp them back down the queue",
+    "Lie down in the manager's own bed behind the desk",
+    "Tell the raider which room the scout took",
+    "Ring the bell and shout the countdown wrong"
+  ],
+  "escalates": "When the restart is put back, six people lie logged out in six rooms with the doors open, the raider is in the lot, and the manager slides the player a master key for a cut.",
+  "beats": [
+    "The countdown starts; a queue forms at the desk",
+    "The manager rings the bell and doubles the price",
+    "Guests haggle, beg and lie down in a hurry",
+    "The restart is put back an hour",
+    "Six sleepers, one raider, and whatever the player sold him"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "queue", "emote", "speech", "talk", "trade", "memory", "weapon"],
+  "lines": [
+    "Nine minutes! Bed's forty. Eight minutes, bed's eighty.",
+    "Sleep through the raid, sir. It's on the sign.",
+    "Wake-up calls go to the new owners. Company policy.",
+    "Put back an hour? Then that's an extra hour on the room.",
+    "Room four. The scout. Door's open. You didn't hear it from me."
+  ],
+  "hours": [2, 6]
+}

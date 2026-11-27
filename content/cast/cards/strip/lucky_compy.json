@@ -1,0 +1,36 @@
+{
+  "id": "strip:lucky_compy",
+  "name": "Mister Lucky",
+  "pitch": "A high roller shooting dice on the casino steps kisses the tame compy on his shoulder before every roll, and wins every roll. The compy is flipping the dice with its nose, and it will do the same for anyone holding a tin of Peck & Portion.",
+  "roles": [
+    { "role": "roller", "who": "a high roller in a velvet jacket, a ring on every finger, a compy called Mister Lucky on his shoulder" },
+    { "role": "mark", "who": "a sunburnt tourist betting his hotel money, cast:tourist" }
+  ],
+  "place": ["storefront", "landmark", "busy"],
+  "player": [
+    "Feed Mister Lucky one handful of kibble and bet against his owner",
+    "Open the whole tin on the steps",
+    "Tell the mark the lizard is cheating",
+    "Grab the compy and kiss it yourself before your roll"
+  ],
+  "escalates": "The open tin brings thirty-seven compies up the steps. Every one flips dice, the game is chaos, the high roller loses his rings, and the whole pack follows the tin down the Strip.",
+  "beats": [
+    "He kisses the compy loudly and rolls a seven",
+    "The mark loses again and asks to go double",
+    "The compy noses a die and the player sees it, or does not",
+    "The game is won, exposed, or overrun by cousins"
+  ],
+  "tone": ["obnoxious", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "give", "trade", "follow", "crowd"],
+  "items": ["core:meat_cooked"],
+  "lines": [
+    "Kiss for luck, Mister Lucky. Mwah. Big one.",
+    "Sevens again! It must be the kissing.",
+    "Why is your lizard looking at my pocket?",
+    "Table for thirty-seven, apparently.",
+    "That's not luck. That's thirty-seven lucks."
+  ],
+  "hours": [20, 5]
+}

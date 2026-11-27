@@ -1,0 +1,42 @@
+{
+  "id": "ranch:prize_show",
+  "name": "Best in Show",
+  "pitch": "At a prize-dinosaur show in the plaza, the judge mistakes the player's tame for a late entry. Every owner asks the player in private to sabotage another, and the champion three years running is a trilobite.",
+  "roles": [
+    { "role": "judge", "who": "a man in a sash and a pith helmet who has been bitten seventeen times and counts them aloud" },
+    { "role": "raptor_owner", "who": "a woman with a raptor powdered white and wearing a bow, cast:pedestrian" },
+    { "role": "trike_owner", "who": "a big man who whispers to his trike, cast:worker" },
+    { "role": "champion", "who": "an old lady with a trilobite named Duchess on a velvet cushion" },
+    { "role": "crowd", "who": "a dozen onlookers with phones, cast:pedestrian and cast:tourist" },
+    { "role": "cop", "who": "cast:cop, working the event for overtime" }
+  ],
+  "place": ["plaza", "park", "landmark", "busy"],
+  "player": [
+    "Play along and show your tame like a pro",
+    "Enter something absurd: a dodo, a car, yourself",
+    "Feed the raptor narcoberries before its turn",
+    "Bribe the judge with prime jerky",
+    "Coach Duchess"
+  ],
+  "escalates": "A drugged or provoked entrant breaks loose, the raptor eats the judge's sash, the trike charges the crowd and everyone films it. The cop arrests the only one who held still: Duchess. The old lady returns next week to make the player pay.",
+  "beats": [
+    "Owners groom their entrants; the judge inspects",
+    "The judge waves the player into the ring",
+    "Each owner pulls the player aside with a request",
+    "The judging, the sabotage, the stampede",
+    "A ribbon, an arrest, or both",
+    "Next week, Duchess's owner comes looking"
+  ],
+  "tone": ["comic", "absurd", "obnoxious"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "talk", "give", "ride", "prey", "crowd", "memory", "follow_up"],
+  "items": ["core:narcoberry", "core:jerky_prime", "core:bola"],
+  "lines": [
+    "Temperament! I am looking for temperament!",
+    "Seventeen bites. I judge from experience.",
+    "Duchess doesn't do tricks. Duchess IS the trick.",
+    "The ribbon is yours if that thing stops eating the other entrants."
+  ],
+  "hours": [10, 17]
+}

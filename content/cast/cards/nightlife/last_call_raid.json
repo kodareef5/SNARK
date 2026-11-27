@@ -1,0 +1,41 @@
+{
+  "id": "nightlife:last_call_raid",
+  "name": "Tabs before war",
+  "pitch": "Raiders blow the wall of a tribe's dive bar at last call, and the bartender rings her bell: nobody fights until their tab is settled. When the raiders take the building she opens a tab for them and charges her old regulars cover.",
+  "roles": [
+    { "role": "bartender", "who": "an old woman with a brass bell and a ledger of tabs, who serves whoever owns the foundation" },
+    { "role": "regulars", "who": "a dozen drunk members of the tribe that built the bar, half armed" },
+    { "role": "raiders", "who": "a rival tribe in flak armour with C4, polite once inside" },
+    { "role": "bouncer", "who": "a bouncer who checks the dress code and nothing else, even now" }
+  ],
+  "place": ["bar", "busy", "storefront"],
+  "player": [
+    "Pay off a regular's tab so he can fight",
+    "Side with the raiders and order a round on the old tribe",
+    "Ring the bell yourself so last call starts over",
+    "Steal the ledger so nobody owes anything",
+    "Plant C4 under the bar and ask for a receipt"
+  ],
+  "escalates": "With the ledger gone every tab is void and nothing keeps either tribe civil. The fight spills across the dance floor, into the street and onto a passing bus, while the bartender rings for closing time and the bouncer turns raiders away for their boots.",
+  "beats": [
+    "Last call; the bell rings; the wall goes up in smoke",
+    "She rings again: settle up first, then fight",
+    "Raiders queue at the bar behind regulars paying",
+    "The building changes hands in the middle of a round",
+    "She serves the new owners; the old ones pay cover or fight",
+    "Whoever holds the bar tomorrow finds her behind it, polishing"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "big",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "queue", "weapon", "shoot", "trade", "crowd", "memory", "follow_up"],
+  "items": ["core:c4", "core:flak_shirt"],
+  "lines": [
+    "Last call! Tabs first, then you can kill each other.",
+    "The wall is not a door. Use the door, you're letting the heat out.",
+    "New owners, new tab. Old owners, that's a twelve-dollar cover.",
+    "I've poured for nine tribes in this building. You're the second loudest.",
+    "No boots like that in here. I don't care whose bar it is."
+  ],
+  "hours": [1, 4]
+}

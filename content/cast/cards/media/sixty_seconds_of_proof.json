@@ -1,0 +1,37 @@
+{
+  "id": "media:sixty_seconds_of_proof",
+  "name": "Sixty seconds of proof",
+  "pitch": "A citizen journalist knows the sidewalk on her corner swallows people, but every Proofpocket photo she takes fades to beige in sixty seconds. She needs someone to fall in on camera, and her ask gets bigger each time nobody does.",
+  "roles": [
+    { "role": "journalist", "who": "a woman in a press badge she printed herself, cast:pedestrian, a Proofpocket camera and a magnifying glass" },
+    { "role": "cop", "who": "cast:cop, whose patrol car went through this exact tile last month and who will not talk about it" }
+  ],
+  "place": ["sidewalk", "corner", "quiet"],
+  "player": [
+    "Stand on the tile, then jump on it, then drive on it, for her",
+    "Fall through on purpose and climb back out while she is still focusing",
+    "Push her onto the tile mid-shot",
+    "Ask the cop, loudly, where his patrol car went"
+  ],
+  "escalates": "Her asks climb from stand there to bring a dinosaur. If the player shoves the cop in, she gets the perfect photo: his boots and the blue beneath the world. It fades as she holds it up, and the cop climbs back out and arrests her for the push.",
+  "beats": [
+    "She photographs a plain bit of sidewalk and waits",
+    "The photo fades; she blames the admin",
+    "She asks the player for help, a bit more each time",
+    "Someone goes through, or no one does",
+    "A photo of nothing, an arrest, or a convert"
+  ],
+  "tone": ["political", "absurd"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "drive", "ride", "carry"],
+  "items": ["core:magnifying_glass"],
+  "lines": [
+    "Look at it. That is a sidewalk that knows what it did.",
+    "Fifty seconds. Can you jump? Higher. Like you mean it.",
+    "It's fading. The admin's doing it. Right now. Wave, admin.",
+    "That isn't proof, ma'am. That's a photo of beige.",
+    "Prove it was pink! It was blue. Prove it was blue!"
+  ],
+  "hours": [8, 20]
+}

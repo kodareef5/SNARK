@@ -1,0 +1,40 @@
+{
+  "id": "tribes:take_a_number",
+  "name": "Take a number",
+  "pitch": "Two raid crews reach the same offline base at four in the morning and, being polite, start a queue with a roll of raffle tickets. By five there are nine crews, a man selling places, and the owner, who logs in and joins the line thinking it is a sale.",
+  "roles": [
+    { "role": "stickler", "who": "the first crew's leader, in riot gear, with a roll of raffle tickets" },
+    { "role": "rivals", "who": "the second crew, who were here first, they say" },
+    { "role": "crews", "who": "seven more raid crews, cast:gang_red and cast:gang_teal among them, half in pyjamas" },
+    { "role": "hawker", "who": "cast:vendor, selling coffee and places in line from a cart" },
+    { "role": "owner", "who": "the base's owner, cast:pedestrian, logging in wearing a towel" }
+  ],
+  "place": ["queue", "quiet", "parking"],
+  "player": [
+    "Take a ticket and wait your turn",
+    "Sell your place to the crew at the back for their C4",
+    "Cut in at the front and blow the door",
+    "Tell the owner whose line he is standing in",
+    "Hand out fake tickets that all say number one"
+  ],
+  "escalates": "Nine number ones start a fight that pulls in every crew. The gunfire brings a police helicopter, the police take a ticket too, and while the line fights, the owner reaches the front, walks into his own base, locks the door and logs off again.",
+  "beats": [
+    "Two crews meet at the door and argue who was first",
+    "Tickets come out; a queue forms down the street",
+    "More crews arrive; the hawker works the line",
+    "The owner logs in and joins the queue",
+    "The queue breaks: a fight, a raid, the police, or a sale"
+  ],
+  "tone": ["comic", "absurd", "obnoxious"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "queue", "weapon", "drive", "trade", "give", "shoot", "crowd"],
+  "items": ["core:c4", "core:rifle"],
+  "lines": [
+    "Ninety-four? We were here before ninety-four existed.",
+    "Coffee, C4, coffee. Number twelve, you look tired.",
+    "Is this the line for the sale? What are they selling?",
+    "Sir, that's your house. You're number nineteen."
+  ],
+  "hours": [3, 7]
+}
