@@ -133,7 +133,7 @@ export function kit(): string {
   for (const d of defs) if (d.type === "item") {
     const name = d.id.replace(/^core:/, "");
     const cls = (d as { class?: string }).class ?? "other";
-    if (name.startsWith("zz") || name.endsWith("_fertile") || cls === "structure" || cls === "saddle" || cls === "dye") continue;
+    if (name.startsWith("zz") || name.endsWith("_fertile") || cls === "dye") continue;
     if (cls === "armor") sets.add(name.replace(/_[a-z]+$/, ""));
     else (groups.get(cls) ?? groups.set(cls, []).get(cls)!).push(name);
   }
