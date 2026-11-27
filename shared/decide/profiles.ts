@@ -119,7 +119,27 @@ export const DO = profile("do", "choice", false,
   [...EFFECT, "seconds", "stamina", "health", "wear", "noise", "reach", "readySoon", "handSoon", "fits"],
   [[RUNG, "fits"], ["stuckSoon", "fits"], ["tall", "over"], ["soft", "removes"], ["soft", "through"], ["water", "medium"], ["threatSoon", "harms"], ["threatSoon", "waits"]]);
 
-export const PROFILES: readonly Profile[] = [RING_FAR, RING_MID, RING_NEAR, SNAG, SURE, REACH, PROBE, PICK, DO];
 
 /** Where each mode's 1 goes in a profile's state or columns. */
 export const MODES = MODE;
+
+/**
+ * Which steering arc a car takes, asked only when its plain driver sees something that moves, or a car, on its way and
+ * must slow for it. A candidate is an arc at a pace, in the car's own frame: forward at a few steers and two paces,
+ * stopping, or backing. `clear` is the seconds of free run along it at its pace, a share of `ARC_SECONDS`; standing
+ * still counts as half free. `line` is the cosine between where the arc leaves the car facing and the bearing from there
+ * to the point its route aims at, `gain` how much nearer that point it gets for each metre driven, -1 to 1. `curve` is
+ * what the arc asks of the tyres at its pace, a share of what the driver corners at. `ground` is the share of it on
+ * asphalt. `closing` is how fast the nearest thing that moves on it comes nearer, a share of the cruising speed. `pace`
+ * is its pace, -1 to 1 of cruising; `back` and `stop` say which it is; `plain` is 1 for the plain driver's own; `held`
+ * for the one chosen last time. In the state: `stuck` (backing off; no game question sets it yet), how long it has been
+ * held up (a share of four seconds), its speed (a share of cruising), and whether something is ahead.
+ */
+export const ARC = profile("drive.arc", "choice", false,
+  ["stuck", "held", "speed", "ahead"],
+  ["clear", "line", "gain", "curve", "ground", "closing", "pace", "back", "stop", "plain", "held"],
+  [["stuck", "back"], ["stuck", "clear"], ["ahead", "clear"], ["held", "stop"], ["held", "plain"]]);
+/** Seconds of an arc a driver looks along. */
+export const ARC_SECONDS = 2;
+
+export const PROFILES: readonly Profile[] = [RING_FAR, RING_MID, RING_NEAR, SNAG, SURE, REACH, PROBE, PICK, DO, ARC];

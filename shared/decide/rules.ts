@@ -3,7 +3,7 @@
 
 import { linear, type Model } from "./forward.ts";
 import { profileHash, type Profile } from "./profile.ts";
-import { DO, PICK, PROBE, REACH, RING_FAR, RING_MID, RING_NEAR, SNAG, SURE } from "./profiles.ts";
+import { ARC, DO, PICK, PROBE, REACH, RING_FAR, RING_MID, RING_NEAR, SNAG, SURE } from "./profiles.ts";
 
 interface Weights<S extends string, C extends string> {
   state?: Partial<Record<S, number>>;
@@ -77,4 +77,15 @@ export const RULE_DO = ruleOf(DO, {
   cross: { "rung*fits": 2, "tall*over": 1, "soft*removes": 1, "water*medium": 1 },
 });
 
-export const RULES: readonly Model[] = [RULE_FAR, RULE_MID, RULE_NEAR, RULE_SNAG, RULE_SURE, RULE_REACH, RULE_PROBE, RULE_PICK, RULE_DO];
+
+/**
+ * Line up with the route, minus danger: toward the arc that keeps free longest and faces the route's aim, a little toward
+ * pace, asphalt and the plain driver's own; away from arcs that ask much of the tyres or meet something closing. Stuck, it
+ * backs and wants room more; held up long, it would rather go round than wait.
+ */
+export const RULE_ARC = ruleOf(ARC, {
+  own: { clear: 3, line: 1.5, gain: 1.5, curve: -1.5, ground: 0.5, closing: -2, pace: 0.8, back: -1.5, stop: -1, plain: 0.5, held: 0.4 },
+  cross: { "stuck*back": 2.5, "stuck*clear": 1, "ahead*clear": 1, "held*stop": -1.5, "held*plain": -1 },
+});
+
+export const RULES: readonly Model[] = [RULE_FAR, RULE_MID, RULE_NEAR, RULE_SNAG, RULE_SURE, RULE_REACH, RULE_PROBE, RULE_PICK, RULE_DO, RULE_ARC];

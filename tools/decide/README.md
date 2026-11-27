@@ -78,6 +78,19 @@ Wrap long runs in `systemd-run --user --scope -q -p MemoryMax=22G -p MemorySwapM
 processes, at most 20, each kept for 300 scenes or until it holds 2 GB. Each holds about 1.7 GB once the content is
 loaded, so 9 fit under a 22 GB cap. Where the cap kills a run (exit 137 or 143), halve the workers.
 
+## Driving
+
+Cast's cars have a lab of their own ([decide-cars](../../planning/workstreams/decide-cars.md)): street scenes driven by
+the driver in `server/cast/drive.ts`, and the steering point `drive.arc`.
+
+```
+bun tools/decide/drive-audit.ts --scenes 24 --workers 5 [--arc rule] [--out <new.json>] [--against <old.json>]
+bun tools/decide/drive-audit.ts --scene oncoming:9 --trace --twice       one scene, twice a second, played twice
+bun tools/decide/drive-audit.ts --causes <audit.json>                    failures and contacts by kind
+taskset -c 2 bun tools/decide/drive-bench.ts                             a turn, a tick, an answer, a route
+bun tools/decide/arc-headroom.ts --scenes 12 --workers 5                 the best arc against the rule, forced
+```
+
 ## Where files go
 
 | Path | What |

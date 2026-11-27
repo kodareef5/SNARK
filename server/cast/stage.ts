@@ -9,7 +9,7 @@ import type { Archetype, Catalogue, Response, Scene, Step, Stimulus, Target } fr
 import { Queue } from "../../shared/cast/queue.ts";
 import type { Character, Part, Story } from "../../shared/cast/state.ts";
 import { Rng } from "../../shared/rng.ts";
-import { CRUISE, keys, route, type CarState, type Route } from "./drive.ts";
+import { CRUISE, Driver, inCone, type CarState } from "./drive.ts";
 import type { Cast, Stage } from "./engine.ts";
 import type { CastPlayer, CastWorld } from "./world.ts";
 
@@ -126,16 +126,10 @@ interface Body {
   reacted: Map<string, number>;
   stareSince: Map<string, number>;
   served: boolean;
-  /** Its car, while it has one, and the route it drives with where on it it is; and where it was a moment ago, to
-   * know when it is stuck. */
+  /** Its car, while it has one, and its driving. */
   car: number;
-  route: Route | null;
-  next: number;
+  drive: Driver;
   boarding: boolean;
-  lastX: number;
-  lastZ: number;
-  lastT: number;
-  backUntil: number;
   /** It rides in another's car, beside the driver. */
   passenger: boolean;
   /** Incidents it has taken in, and when it last made one (a fight it is in). */
@@ -315,7 +309,7 @@ export class CastStage implements Stage {
       part.since = tick;
       part.step = this.next(sc, s, part.role, -1);
       if (car >= 0) this.bodies.board(pid, car);
-      this.byPid.set(pid, { pid, c, story: s, storyId: s.id, part, begun: false, until: 0, tx: 0, tz: 0, outX: 0, outZ: 0, out: false, aside: 0, lastReact: -Infinity, reacted: new Map(), stareSince: new Map(), served: false, car, route: null, next: 0, boarding: car >= 0, lastX: x, lastZ: z, lastT: tick, backUntil: 0, passenger: false, noticed: new Set(), lastIncident: -Infinity, fleeing: false, screamed: false, fleeAfter: null, watching: null });
+      this.byPid.set(pid, { pid, c, story: s, storyId: s.id, part, begun: false, until: 0, tx: 0, tz: 0, outX: 0, outZ: 0, out: false, aside: 0, lastReact: -Infinity, reacted: new Map(), stareSince: new Map(), served: false, car, drive: new Driver(), boarding: car >= 0, passenger: false, noticed: new Set(), lastIncident: -Infinity, fleeing: false, screamed: false, fleeAfter: null, watching: null });
       this.counts.entered++;
       if (this.logging) this.log.push({ pid, what: "in", x, z, seen: this.world.seen(x, z), t: tick });
     }
@@ -721,7 +715,7 @@ export class CastStage implements Stage {
         b.tx = out.x;
         b.tz = out.z;
         b.out = true;
-        b.route = null;
+        b.drive.reset();
       }
       this.driveTo(b, tick, players, { x: b.tx, z: b.tz }, "none");
       return;
@@ -773,66 +767,36 @@ export class CastStage implements Stage {
       return;
     }
     b.boarding = false;
-    if (!b.route) {
-      b.route = route(this.world, car.x, car.z, t.x, t.z);
-      b.next = 0;
-      b.lastX = car.x;
-      b.lastZ = car.z;
-      b.lastT = tick;
-      if (!b.route) {
-        // No way by road: it gets out and goes on foot.
-        if (alight && this.bodies.alight(b.pid)) this.advance(b, tick);
-        return;
-      }
-    }
-    if (tick < b.backUntil) {
-      this.bodies.drive(b.car, 60, -70, false);
+    const turn = b.drive.turn(this.world, tick, car, t.x, t.z, (c) => this.ahead(b, c, players), fast ? FAST : undefined);
+    if (turn === "none") {
+      // No way by road: it gets out and goes on foot.
+      if (alight && this.bodies.alight(b.pid)) this.advance(b, tick);
       return;
     }
-    const k = keys(car, b.route, b.next, this.ahead(b, car, players), fast ? FAST : undefined);
-    b.next = k.next;
-    if (k.done) {
-      this.bodies.drive(b.car, 0, 0, true);
-      if (then === "stay") {
-        // There, at the wheel: the script goes on from the car (a pick-up).
-        this.counts.arrived++;
-        b.route = null;
-        this.advance(b, tick);
-        return;
-      }
-      if (!alight) return;
+    this.bodies.drive(b.car, b.drive.moveX, b.drive.moveZ, b.drive.handbrake);
+    if (turn !== "done") return;
+    if (then === "stay") {
+      // There, at the wheel: the script goes on from the car (a pick-up).
       this.counts.arrived++;
-      if (this.bodies.alight(b.pid) || !this.bodies.seated(b.pid)) {
-        b.route = null;
-        this.advance(b, tick);
-      }
+      b.drive.reset();
+      this.advance(b, tick);
       return;
     }
-    this.bodies.drive(b.car, k.moveX, k.moveZ, k.handbrake);
-    if (tick - b.lastT >= 2 * this.world.rate) {
-      const moved = Math.hypot(car.x - b.lastX, car.z - b.lastZ);
-      if (moved < 0.6 && k.moveZ > 20) {
-        b.backUntil = tick + Math.round(1.2 * this.world.rate);
-        b.route = null;
-      }
-      b.lastX = car.x;
-      b.lastZ = car.z;
-      b.lastT = tick;
+    if (!alight) return;
+    this.counts.arrived++;
+    if (this.bodies.alight(b.pid) || !this.bodies.seated(b.pid)) {
+      b.drive.reset();
+      this.advance(b, tick);
     }
   }
 
   /** Someone, or another of the stage's bodies, in front of the car within its stopping distance. */
   private ahead(b: Body, car: CarState, players: readonly StagePlayer[]): boolean {
-    const reach = 4 + car.speed * 1.2;
-    const near = (x: number, z: number) => {
-      const dx = x - car.x, dz = z - car.z, d = Math.hypot(dx, dz);
-      return d > 1 && d < reach && Math.abs(angle(Math.atan2(dx, dz) - car.yaw)) < 0.45;
-    };
-    for (const p of players) if (near(p.x, p.z)) return true;
+    for (const p of players) if (inCone(car, p.x, p.z)) return true;
     for (const o of this.byPid.values()) {
       if (o === b || (o.car >= 0 && o.car === b.car) || this.bodies.seated(o.pid)) continue;
       const at = this.bodies.at(o.pid);
-      if (at && near(at.x, at.z)) return true;
+      if (at && inCone(car, at.x, at.z)) return true;
     }
     return false;
   }

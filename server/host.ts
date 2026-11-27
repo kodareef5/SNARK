@@ -29,6 +29,7 @@ import { CastHost } from "./cast/host.ts";
 import { Decide } from "./decide/decide.ts";
 import { LineLog } from "./decide/log.ts";
 import { addNav } from "./decide/nav.ts";
+import { addDriveArc } from "./decide/drive-arc.ts";
 import { addPick, pullToward } from "./decide/nav-pick.ts";
 import { Reach } from "./decide/nav-reach.ts";
 import { DecideCopy, settingsOf } from "./decide/shared.ts";
@@ -2027,6 +2028,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     courses.reach = (e) => reacher.placeOf(e);
     courses.legEnded = (e, ok, x, z) => reacher.ended(e, ok, x, z);
   }
+  // Cast's cars ask which arc to take when something that moves is in their way (server/decide/drive-arc.ts).
+  addDriveArc(decide, world, castHost.cast.world, (pid) => records.entOf.get(pid) ?? -1, (x, z) => !castHost.cast.world.seen(x, z));
   // A cluster's worlds take the Decide settings one of them copies to its folder (server/decide/shared.ts).
   const decideCopy = cluster ? new DecideCopy({
     root: cluster.folder.root, world: cluster.world, now: () => cluster.now(), say,

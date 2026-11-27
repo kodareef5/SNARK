@@ -15,6 +15,45 @@ export interface CastPlace {
   z: number;
 }
 
+/** Something that moves, as a driver sees it: where it is, its velocity, its radius; a vehicle its heading and half its length too. */
+export interface Mover {
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  r: number;
+  car: boolean;
+  yaw: number;
+  halfLength: number;
+}
+
+/**
+ * A driver's question for the decider's steering point (server/decide/drive-arc.ts): its car, where its route points
+ * it (`aimX`, `aimZ`), the speed and steer the plain driver would take, its cruising speed, and how it is placed: stuck
+ * (backing off; no driver asks so yet), held up for `held` seconds, something seen on its way. `answer` takes the arc chosen: a steer, -1 to 1,
+ * and a pace, metres a second, less than 0 to back.
+ */
+export interface ArcQuestion {
+  car: { x: number; z: number; yaw: number; speed: number; self?: number; along?: number };
+  aimX: number;
+  aimZ: number;
+  want: number;
+  steer: number;
+  cruise: number;
+  stuck: boolean;
+  held: number;
+  ahead: boolean;
+  answer(steer: number, pace: number): void;
+}
+
+/** The decider's steering point as a driver reaches it: whether anything decides it, whether its answers are acted on
+ * (not only watched), and a question for this tick. */
+export interface ArcAsk {
+  on(): boolean;
+  acts(): boolean;
+  ask(q: ArcQuestion): void;
+}
+
 export interface CastWorld {
   /** Ticks a second. */
   readonly rate: number;
@@ -35,4 +74,9 @@ export interface CastWorld {
   /** Some player is sent the bodies there (within its ring of chunks, and one more): nothing appears or goes there. */
   seen(x: number, z: number): boolean;
   places(): readonly CastPlace[];
+  /** What moves within `r` of (x, z): creatures, people, players and vehicles, parked or not, but the vehicle of pid
+   * `self` and whoever sits in anything. The list is reused by the next call. */
+  movers?(x: number, z: number, r: number, self: number): readonly Mover[];
+  /** The decider's steering point, where the server has one. */
+  arc?: ArcAsk;
 }
