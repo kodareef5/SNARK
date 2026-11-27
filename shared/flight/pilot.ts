@@ -249,6 +249,7 @@ export class Pilot<S extends CraftState, K> {
   constructor(craft: Craft<S, K>, course: Course, r: number, h: number) {
     this.craft = craft;
     this.course = course;
+    if (craft.looks) this.prices = { ...PRICES, ...craft.looks };
     this.now = craft.state();
     this.keys = craft.keys();
     this.scratch = craft.state();
