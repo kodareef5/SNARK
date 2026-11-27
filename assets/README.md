@@ -7,7 +7,8 @@
 
 Git holds the recipes: specs, Blender scripts, notes and credits. Pictures, models, sounds and
 packs come from the `art` release, which `bun run media art` installs
-([distribution](../distribution/README.md)). Without them the game runs on graybox meshes made
-from the content definitions.
+([distribution](../distribution/README.md)). A few small assets keep their files in Git
+instead; `distribution/bundled-art.json` lists them. Without the art the game runs on graybox
+meshes made from the content definitions.
 
 `bun run build` copies the packs into `client/dist/assets`.
