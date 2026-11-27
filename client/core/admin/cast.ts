@@ -8,6 +8,9 @@ export interface CastJson {
   settings: Record<string, number | string | boolean>;
   size: { x: number; z: number };
   counts: Record<string, number>;
+  /** Cast's own ms a tick, and each survivor's crowd: people near, of them walking, and the share of its updates sent late. */
+  ms: number;
+  survivors: { name: string; near: number; walking: number; late: number }[];
   planner: { calls: number; failed: number; refused: number; cost: number; tokens: number; applied: number; dropped: number; hour: { calls: number; tokens: number }; model: string };
   players: { name: string; x: number; z: number }[];
   regions: { x: number; z: number; heat: number; players: number; pace: string }[];
@@ -42,7 +45,8 @@ export function tilesHtml(s: CastJson): string {
   const t: [string, string | number][] = [
     ["Bodies", s.counts.bodies!], ["Stories", s.counts.stories!], ["People kept", s.counts.people!], ["Woken", s.counts.woken!], ["Ended", s.counts.done!],
     ["Reactions", s.counts.reactions!], ["Lines said", s.counts.said!], ["Cars", s.counts.cars!], ["Planner", p.model || "rules only"],
-    ["Calls this hour", p.hour.calls], ["Spent", `$${p.cost.toFixed(4)}`], ["Plans taken", `${p.applied} of ${p.applied + p.dropped}`],
+    ["Calls this hour", p.hour.calls], ["Spent", `$${p.cost.toFixed(4)}`], ["Plans taken", `${p.applied} of ${p.applied + p.dropped}`], ["Cast ms a tick", s.ms.toFixed(2)],
+    ...s.survivors.map((v): [string, string] => [`${v.name}: near, walking, late`, `${v.near}, ${v.walking}, ${Math.round(v.late * 100)}%`]),
   ];
   return t.map(([k, v]) => `<div class="tile"><b>${esc(String(v))}</b><span>${esc(k)}</span></div>`).join("");
 }

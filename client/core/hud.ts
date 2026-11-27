@@ -3,6 +3,7 @@
 
 import { CUE_DEAD, CUE_MATING_SHIFT } from "../../shared/anim/pose.ts";
 import type { Registry } from "../../shared/content/registry.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
 import { handleIndex } from "../../shared/ids.ts";
 import { MAX_VIEW } from "../../shared/net/view.ts";
 import { STAGES, growthStep, maturity, stageOf, youngScale } from "../../shared/sim/breeding.ts";
@@ -38,6 +39,7 @@ import type { VoiceModel } from "./hud/voice.ts";
 import { HudFill } from "./hud/widget.ts";
 import { HUD_WIDGETS } from "./hud/widgets.ts";
 import type { ClientSession, RemoteSample } from "./session.ts";
+import { SPEECH_FADE } from "./speech.ts";
 import { paintRelief } from "./tactical.ts";
 
 export { ACTION_DRAW, ACTION_NONE, ACTION_RELOAD, fillAction } from "./hud/action.ts";
@@ -54,6 +56,9 @@ export const OVER_RANGE = 30;
 export const MAX_HEARTS = 24;
 /** Rays a frame casts to find whether a heart is behind the world. The nearest hearts are tried first. */
 export const HEART_RAYS = 40;
+/** The most lines shown over heads, the nearest kept, and how far from the camera one shows. Chosen; chat carries 60 m. */
+export const MAX_BUBBLES = 6;
+export const SPEECH_RANGE = 30;
 
 /** What a bar over a creature shows. */
 export const BAR_HEALTH = 0;
@@ -96,6 +101,12 @@ export class OverheadModel {
   dropped = 0;
   /** Rays cast this frame, for measurement. */
   rays = 0;
+  /**
+   * The first bubbleCount are lines said aloud, each over the body that said it, nearest first: its words, how far, how
+   * faded (1 whole), and whether its body is the one looked at, so it stands over that mark.
+   */
+  readonly bubbles: { u: number; v: number; far: number; text: string; alpha: number; looked: boolean }[] = [];
+  bubbleCount = 0;
 }
 
 /** Where the renderer posed each creature's marks this frame (client/core/render/characters.ts). */
@@ -291,6 +302,54 @@ export function fillOverhead(m: OverheadModel, session: ClientSession, remote: R
     h.v = screen[1]!;
     h.far = far;
     h.step = team !== 0 && remote.team[i] === team ? (remote.cue[i]! >>> CUE_MATING_SHIFT) & 7 : 0;
+  }
+}
+
+/**
+ * Fills the lines said aloud over the heads that said them, after fillOverhead, and lets go of lines whose time is up. A
+ * line shows within SPEECH_RANGE of the camera, on screen and not behind the world. Over the viewer's own body it shows
+ * only where `ownShown`, as when the camera is behind it.
+ */
+export function fillSpeech(m: OverheadModel, session: ClientSession, remote: RemoteSample, cam: Camera, heads: Heads, ownShown: boolean): void {
+  m.bubbleCount = 0;
+  const speech = session.speech;
+  const world: CollisionWorld | null = session.world;
+  if (speech.size === 0 || !world) return;
+  const tick = session.tickClock;
+  for (const [id, s] of speech) if ((tick - s.at) / TICK_RATE >= s.seconds) speech.delete(id);
+  const reg = session.registry;
+  const own = handleIndex(session.ownHandle);
+  const keys = over.keys;
+  let n = 0;
+  for (let i = 0; i < remote.count; i++) {
+    const s = speech.get(remote.id[i]!);
+    if (!s || s.gen !== remote.gen[i] || (remote.id[i] === own && !ownShown)) continue;
+    const dx = remote.x[i]! - cam.x;
+    const dy = remote.y[i]! - cam.y;
+    const dz = remote.z[i]! - cam.z;
+    const far = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (far <= SPEECH_RANGE + 2) keys[n++] = Math.min(Math.floor(far * 256), 0xffff) * MAX_VIEW + i;
+  }
+  sortU32(keys, n);
+  const at = over.at;
+  const screen = over.screen;
+  for (let k = 0; k < n && m.bubbleCount < MAX_BUBBLES; k++) {
+    const i = keys[k]! % MAX_VIEW;
+    headOf(reg, remote, i, heads, at);
+    const dx = at[0]! - cam.x;
+    const dy = at[1]! - cam.y;
+    const dz = at[2]! - cam.z;
+    const far = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (far > SPEECH_RANGE || !cam.project(at[0]!, at[1]!, at[2]!, screen) || screen[0]! < 0 || screen[0]! > 1 || screen[1]! < 0 || screen[1]! > 1) continue;
+    if (far > 0.05 && castWorld(world, cam.x, cam.y, cam.z, dx / far, dy / far, dz / far, far - 0.05) !== HIT_NONE) continue;
+    const s = speech.get(remote.id[i]!)!;
+    const b = (m.bubbles[m.bubbleCount++] ??= { u: 0, v: 0, far: 0, text: "", alpha: 1, looked: false });
+    b.u = screen[0]!;
+    b.v = screen[1]!;
+    b.far = far;
+    b.text = s.text;
+    b.alpha = Math.max(0, Math.min(1, (s.seconds - (tick - s.at) / TICK_RATE) / SPEECH_FADE));
+    b.looked = m.look && m.lookedId === remote.id[i];
   }
 }
 

@@ -127,18 +127,33 @@ export const SCENES: Scene[] = [
     tags: ["calm", "busy", "social"], needs: ["walk", "queue", "speech"], weight: 2, cooldown: 600, most: 420,
   },
   {
-    id: "cast:beach_crowd", name: "Beach crowd", about: "The beach fills: people lie in the sun, sit and chat, or dance, and drift home as it ends.",
+    id: "cast:beach_crowd", name: "Beach crowd", about: "The beach fills: each finds a patch and does their own thing (sun, a chat, a dance, a workout, a phone, a think), a few times over, and drifts home as it ends. A party vibe gets everyone moving now and then.",
     roles: [{ role: "beachgoers", archetypes: BEACH, count: [20, 200] }], place: { tags: ["beach"] },
     script: {
       beachgoers: [
         { do: "goto", to: "slot", pace: "stroll" },
-        { do: "emote", emote: "lie_back", s: [60, 240], when: { vibe: "lazy" } },
-        { do: "emote", emote: "groove", s: [40, 120], when: { vibe: "party" } },
-        { do: "emote", emote: "sit_cross", s: [30, 120] },
+        { do: "emote", emote: "lie_back", s: [40, 140], when: { doing: "sun" } },
+        { do: "emote", emote: "sit_cross", s: [10, 30], when: { doing: "chat" } }, { do: "say", line: "talk", when: { doing: "chat" } },
+        { do: "emote", emote: "talk", s: [10, 30], when: { doing: "chat" } }, { do: "emote", emote: "laugh", when: { doing: "chat" } },
+        { do: "emote", emote: "groove", s: [20, 50], when: { doing: "dance" } }, { do: "emote", emote: "disco", s: [6, 12], when: { doing: "dance" } },
+        { do: "emote", emote: "jumping_jacks", s: [8, 16], when: { doing: "workout" } }, { do: "emote", emote: "pushups", s: [8, 14], when: { doing: "workout" } },
+        { do: "emote", emote: "phone", s: [15, 45], when: { doing: "phone" } }, { do: "emote", emote: "point", when: { doing: "phone" } },
+        { do: "emote", emote: "meditate", s: [30, 90], when: { doing: "think" } },
+        { do: "emote", emote: "groove", s: [15, 40], when: { vibe: "party" } }, { do: "emote", emote: "cheer", when: { vibe: "party" } },
+        { do: "wait", s: [4, 16] },
+        { do: "again", from: 1, times: [1, 3] },
+        { do: "emote", emote: "yawn" },
         { do: "leave", pace: "stroll" },
       ],
     },
-    choices: { vibe: ["lazy", "party"] }, tags: ["crowd", "calm"], needs: ["walk", "emote"], weight: 1, hours: [[9, 19]], cooldown: 1800, most: 900,
+    choices: { vibe: ["lazy", "party"], doing: ["sun", "chat", "dance", "workout", "phone", "think"] },
+    each: {
+      doing: [
+        { option: "sun", w: 4 }, { option: "chat", w: 3, if: { social: 0.45 } }, { option: "dance", w: 2, if: { playful: 0.6 } },
+        { option: "workout", w: 1, if: { bold: 0.55 } }, { option: "phone", w: 2 }, { option: "think", w: 1, if: { calm: 0.7 } },
+      ],
+    },
+    tags: ["crowd", "calm"], needs: ["walk", "emote", "speech"], weight: 1, hours: [[9, 19]], cooldown: 1800, most: 900,
   },
   {
     id: "cast:flash_mob", name: "Flash mob", about: "Strangers drift into a plaza, then all at once break into the same dance, cheer, and scatter.",

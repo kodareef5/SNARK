@@ -297,7 +297,8 @@ export const S_PLAN_REPORT = serverKind();
 /**
  * A chat line as runs of text (shared/net/chat.ts). Reliable. channel u8, count of runs 4 bits (1 to 8), then per run: 1 bit
  * for an ink, and if set its colour 24 bits (0xRRGGBB), then its text string. The runs' text takes at most
- * MAX_SERVER_TEXT_BYTES. A run with no ink is in its channel's colour. Notices and other plain lines stay on S_TEXT.
+ * MAX_SERVER_TEXT_BYTES. A run with no ink is in its channel's colour. Then 1 bit for a speaker, and if set the handle u32
+ * of the body that said a local line aloud, for its bubble. Notices and other plain lines stay on S_TEXT.
  */
 export const S_CHAT = serverKind();
 /**
