@@ -1,0 +1,100 @@
+// Cast's verbs, as the catalogue sees them: for each kind of script step, what it needs of the engine, what makes one
+// sound, and how long one takes. The stage runs each in server/cast/verbs/<verb>.ts. A new verb is a member of `Step`
+// (catalogue.ts), a spec here, and a file there with its line in server/cast/verbs/index.ts.
+
+import { SPOT_TAGS, type Archetype, type Capability, type Known, type Role, type Scene, type SpotTag, type Step } from "./catalogue.ts";
+
+export type StepKind = Step["do"];
+export type StepOf<K extends StepKind> = Extract<Step, { do: K }>;
+
+/** What a verb's check may look up beside the step: the world's emotes, items and species, and the archetypes. */
+export interface CheckWith {
+  known: Known;
+  archetypes: ReadonlyMap<string, Archetype>;
+}
+
+export interface VerbSpec<S extends Step = Step> {
+  do: S["do"];
+  /** The capability a scene that uses it must list in its needs. */
+  needs?: Capability;
+  /** Every problem with one step, as words after "scene s: role r: verb: ". */
+  check(st: S, scene: Scene, role: Role, index: number, w: CheckWith): string[];
+  /** Problems across a whole scene, as whole lines. */
+  scene?(scene: Scene): string[];
+  /** Seconds one takes on the whole, for a scene's timed length; `own` holds the steps' before it. */
+  seconds?(st: S, own: readonly number[], index: number): number;
+}
+
+export const isTarget = (t: unknown): boolean =>
+  t === "place" || t === "slot" || t === "player" || t === "culprit" || t === "out" ||
+  (typeof t === "object" && t !== null && (typeof (t as { role?: unknown }).role === "string" || SPOT_TAGS.includes((t as { spot?: SpotTag }).spot!)));
+
+export const range = (r: unknown, lo = 0): boolean => Array.isArray(r) && r.length === 2 && r.every((n) => typeof n === "number" && n >= lo) && r[0] <= r[1];
+
+const mid = (s: [number, number]) => (s[0] + s[1]) / 2;
+
+/** An unknown target, or a role the scene does not have. */
+function target(t: unknown, scene: Scene): string[] {
+  const out: string[] = [];
+  if (!isTarget(t)) out.push("an unknown target");
+  if (t && typeof t === "object" && "role" in t && !scene.roles.some((r) => r.role === (t as { role: string }).role)) out.push(`role ${(t as { role: string }).role} is not in the scene`);
+  return out;
+}
+
+const pace = (p: unknown, also?: string) => (p === undefined || p === "stroll" || p === "walk" || p === "run" || p === also ? [] : [`pace is stroll, walk${also ? ", run or " + also : " or run"}`]);
+const seconds = (s: unknown) => (range(s) ? [] : ["s wants a range of seconds"]);
+
+export const VERB_SPECS: { readonly [K in StepKind]: VerbSpec<StepOf<K>> } = {
+  goto: { do: "goto", check: (st, sc) => [...target(st.to, sc), ...pace(st.pace)] },
+  wait: { do: "wait", check: (st) => seconds(st.s), seconds: (st) => mid(st.s) },
+  face: { do: "face", check: (st, sc) => target(st.to, sc) },
+  emote: {
+    do: "emote",
+    check: (st, _sc, _r, _i, w) => [...(w.known.emotes.has(st.emote) ? [] : [`${st.emote} is no emote`]), ...(st.s ? seconds(st.s) : [])],
+    seconds: (st) => (st.s ? mid(st.s) : 0),
+  },
+  say: {
+    do: "say",
+    check: (st, sc, r, _i, w) => r.archetypes.filter((a) => w.archetypes.has(a) && !(w.archetypes.get(a)!.lines[st.line]?.length || sc.lines?.[st.line]?.length)).map((a) => `${a} has no lines for ${st.line}`),
+  },
+  hold: { do: "hold", check: (st, _sc, _r, _i, w) => (w.known.items.has(st.item) ? [] : [`${st.item} is no item`]) },
+  queue: { do: "queue", needs: "queue", check: () => [] },
+  serve: { do: "serve", needs: "queue", check: (st) => seconds(st.s), seconds: (st) => mid(st.s) },
+  drive: { do: "drive", needs: "drive", check: (st, sc) => target(st.to, sc) },
+  ride: {
+    do: "ride",
+    needs: "drive",
+    check: (st, sc, r) =>
+      !sc.roles.some((x) => x.role === st.with) || st.with === r.role ? [`rides with role ${st.with}, which is not another role of the scene`]
+      : !sc.script[st.with]?.some((x) => x.do === "drive") ? [`role ${st.with} never drives`]
+      : [],
+  },
+  attack: { do: "attack", check: (st, sc) => target(st.target, sc) },
+  sync: {
+    do: "sync",
+    check: () => [],
+    scene: (sc) => {
+      const syncs = new Map<string, number>();
+      for (const r of sc.roles) for (const st of sc.script[r.role] ?? []) if (st.do === "sync") syncs.set(st.name, (syncs.get(st.name) ?? 0) + 1);
+      return [...syncs].filter(([, n]) => n !== sc.roles.length).map(([name, n]) => `scene ${sc.id}: sync ${name} must be in every role's script once (it is in ${n} of ${sc.roles.length})`);
+    },
+  },
+  again: {
+    do: "again",
+    check: (st, sc, r, i) => {
+      const out: string[] = [];
+      if (!Number.isInteger(st.from) || st.from < 0 || st.from >= i) out.push("from wants a step before it");
+      if (!range(st.times)) out.push("times wants a range of at least 0");
+      if (sc.script[r.role]!.slice(Math.max(0, st.from), i).some((x) => x.do === "sync")) out.push("a loop may not hold a sync");
+      return out;
+    },
+    // The steps it loops over, again as many times as it means on the whole.
+    seconds: (st, own, i) => own.slice(st.from, i).reduce((a, b) => a + b, 0) * mid(st.times),
+  },
+  leave: { do: "leave", check: (st) => pace(st.pace, "drive") },
+};
+
+/** The spec of a step's verb; undefined for a kind there is none of. */
+export function specOf(st: Step): VerbSpec | undefined {
+  return Object.hasOwn(VERB_SPECS, st.do) ? (VERB_SPECS[st.do] as VerbSpec) : undefined;
+}

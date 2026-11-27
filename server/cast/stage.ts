@@ -1,6 +1,6 @@
 // Cast's stage: the bodies of the stories players can see. A woken story's people come in from where no player is
-// looking (outside every player's ring, the side away from them), walk to the scene and play their scripts (go, wait,
-// face, emote, say, queue, serve, wait for each other), answer players by their reaction tables (step aside, wave back,
+// looking (outside every player's ring, the side away from them), walk to the scene and play their scripts (each kind of
+// step a verb in server/cast/verbs: go, wait, face, emote, say, queue, serve, wait for each other), answer players by their reaction tables (step aside, wave back,
 // say something, run), and leave toward where no one is, going from the world only once no player can see them. A body
 // no player is near sleeps in the creature systems; the stage walks it itself then, in a straight line at its pace,
 // since nobody is there to see it. Rules only, a few bodies a tick: never a model call here.
@@ -9,17 +9,14 @@ import { traitsFit, type Archetype, type Catalogue, type Response, type Scene, t
 import { Queue } from "../../shared/cast/queue.ts";
 import type { Character, Part, Story } from "../../shared/cast/state.ts";
 import { Rng } from "../../shared/rng.ts";
-import { CRUISE, keys, route, type CarState, type Route } from "./drive.ts";
+import { CRUISE, keys, route, type CarState } from "./drive.ts";
 import type { Cast, Stage } from "./engine.ts";
+import { PACE, SPEED, STEP_MOST, TURN, type Body, type StageApi } from "./verbs/api.ts";
+import { verbOf } from "./verbs/index.ts";
 import type { CastPlayer, CastWorld } from "./world.ts";
 
-/** Paces, as the body systems take them (server/behavior.ts GOAL_), and metres a second a sleeping body is walked at. */
-export const PACE = { none: 0, stroll: 1, walk: 2, run: 3, stay: 4 } as const;
-const SPEED = [0, 1.3, 2.5, 5.5];
-/** Ticks between a body's turns: each body is looked at every third tick, a third of them each tick. */
-const TURN = 3;
-/** Seconds a step may take at most before it is let go (a goal it cannot reach, a partner who never came). */
-const STEP_MOST = 120, SYNC_MOST = 45, QUEUE_MOST = 240;
+export { PACE };
+
 /** People of a role who come in together from one place; a bigger role comes in as several such groups. */
 const GROUP = 3;
 /** Metres a player is noticed within, and the closeness that is "near". */
@@ -96,59 +93,32 @@ export interface CastBodies {
   /** Stops a fight. */
   calm(pid: number): void;
   fighting(pid: number): boolean;
+  /** Firing a held gun at a target. */
+  gun?: CastGun;
+  /** Working a node of the world: a tree, a rock, a bush. */
+  node?: CastNode;
+  /** Sailing a boat. */
+  boat?: CastBoat;
+  /** Flying an aircraft. */
+  air?: CastAir;
+  /** Riding a creature. */
+  mount?: CastMount;
+  /** Giving, taking and carrying items. */
+  bag?: CastBag;
 }
+
+// Abilities to come, each filled by the piece that brings it.
+export interface CastGun {}
+export interface CastNode {}
+export interface CastBoat {}
+export interface CastAir {}
+export interface CastMount {}
+export interface CastBag {}
 
 /** A player as the stage sees it: where it is, where it looks (radians, along (sin, cos)), the emote it plays. */
 export interface StagePlayer extends CastPlayer {
   yaw?: number;
   emote?: string;
-}
-
-interface Body {
-  pid: number;
-  c: Character;
-  story: Story | null;
-  /** The story it came in for, kept after it is let go, so its person is freed only once its body is gone. */
-  storyId: string | null;
-  part: Part | null;
-  /** The step's work was begun (its goal given, its emote asked for). */
-  begun: boolean;
-  /** Tick the current step is done waiting. */
-  until: number;
-  /** Where the current step goes, once worked out. */
-  tx: number;
-  tz: number;
-  /** Seconds the stage walked it while it slept, carried between turns. */
-  outX: number;
-  outZ: number;
-  out: boolean;
-  /** A reaction under way: the step goes on after it. */
-  aside: number;
-  lastReact: number;
-  reacted: Map<string, number>;
-  stareSince: Map<string, number>;
-  served: boolean;
-  /** Its car, while it has one, and the route it drives with where on it it is; and where it was a moment ago, to
-   * know when it is stuck. */
-  car: number;
-  route: Route | null;
-  next: number;
-  boarding: boolean;
-  lastX: number;
-  lastZ: number;
-  lastT: number;
-  backUntil: number;
-  /** It rides in another's car, beside the driver. */
-  passenger: boolean;
-  /** Incidents it has taken in, and when it last made one (a fight it is in). */
-  noticed: Set<number>;
-  lastIncident: number;
-  /** Running from trouble: the first stretch away from it, before it heads out of sight; it screamed (once). */
-  fleeing: boolean;
-  screamed: boolean;
-  /** Cowering, then running from here; watching trouble from a way off, facing this. */
-  fleeAfter: { x: number; z: number; cry: { n: number } } | null;
-  watching: { x: number; z: number } | null;
 }
 
 export class CastStage implements Stage {
@@ -168,6 +138,8 @@ export class CastStage implements Stage {
   private readonly incidents: Incident[] = [];
   private nextIncident = 1;
   private readonly rng: Rng;
+  /** What every verb is handed: made once, its tick and players set at each step. */
+  private readonly api: StageApi;
   /** Counts for the admin page and tests: bodies brought in, sent away, reactions, lines said; and every place a
    * body came into or left the world, with whether a player could see it (a test checks none could). */
   readonly counts = { entered: 0, left: 0, reactions: 0, said: 0, slept: 0, cars: 0, arrived: 0, incidents: 0, fled: 0, watched: 0, cowered: 0, calls: 0, cries: 0 };
@@ -181,6 +153,29 @@ export class CastStage implements Stage {
     this.world = cast.world;
     this.cat = cast.cat;
     this.rng = new Rng(seed);
+    const api: StageApi = (this.api = {
+      tick: 0,
+      players: [],
+      rng: this.rng,
+      world: this.world,
+      cast,
+      bodies,
+      byPid: this.byPid,
+      synced: this.synced,
+      target: (b, t) => this.target(b, t, api.players),
+      walk: (b, pace) => this.walk(b, pace),
+      carry: (b, pace) => this.carry(b, pace),
+      there: (b, r) => this.there(b, r),
+      stand: (b) => this.stand(b),
+      hold: (b, seconds) => this.hold(b, api.tick, seconds),
+      advance: (b) => this.advance(b, api.tick),
+      next: (sc, s, part, from) => this.next(sc, s, part, from),
+      speak: (b, key) => this.speak(b, key),
+      queueAt: (s) => this.queueAt(s),
+      fight: (b, t) => this.fight(b, api.tick, api.players, t),
+      driveTo: (b, t, then, fast) => this.driveTo(b, api.tick, api.players, t, then, fast),
+      leave: (b, pace) => this.leave(b, api.tick, api.players, pace),
+    });
   }
 
   get count(): number {
@@ -219,7 +214,7 @@ export class CastStage implements Stage {
     // A reaction holds its step: one that cowers stays put, one that goes to watch walks there.
     if (b.aside > this.world.tick()) return !!b.watching && !this.there(b, 2);
     const st = this.stepOf(b);
-    return !st || st.do === "goto" || st.do === "drive" || st.do === "leave";
+    return !st || verbOf(st)?.moves === true;
   }
 
   has(character: string): boolean {
@@ -264,6 +259,8 @@ export class CastStage implements Stage {
   /** Called every tick: brings in the people of woken stories, then works a third of the bodies. */
   step(players: readonly StagePlayer[]): void {
     const tick = this.world.tick();
+    this.api.tick = tick;
+    this.api.players = players;
     for (const s of this.stories) this.bringIn(s, tick, players);
     const bodies = this.stepping;
     bodies.length = 0;
@@ -509,156 +506,12 @@ export class CastStage implements Stage {
       }
     }
     const st = this.stepOf(b);
-    if (!st || st.do === "leave") return this.leave(b, tick, players, st?.do === "leave" ? st.pace : undefined);
-    const s = b.story!, part = b.part!;
-    const age = (tick - part.since) / this.world.rate;
-    // A walk is given as long as its distance needs at its pace, with time to spare; anything else its fixed most.
-    if (st.do === "goto" ? b.begun && tick > b.until : age > (st.do === "queue" ? QUEUE_MOST : st.do === "sync" ? SYNC_MOST : STEP_MOST)) return this.advance(b, tick);
-    switch (st.do) {
-      case "goto": {
-        const live = typeof st.to === "object" && "role" in st.to || st.to === "player";
-        if (!b.begun || (live && age % 1 < TURN / this.world.rate)) {
-          const t = this.target(b, st.to, players);
-          b.tx = t.x;
-          b.tz = t.z;
-          this.walk(b, PACE[st.pace ?? "walk"]);
-          if (!b.begun) {
-            const here = this.bodies.at(b.pid);
-            const d = here ? Math.hypot(t.x - here.x, t.z - here.z) : 0;
-            b.until = tick + Math.round(Math.max(STEP_MOST, (1.6 * d) / SPEED[PACE[st.pace ?? "walk"]]! + 30) * this.world.rate);
-          }
-          b.begun = true;
-        }
-        if (this.there(b, live ? 2.5 : 1.2)) this.advance(b, tick);
-        else this.carry(b, PACE[st.pace ?? "walk"]);
-        return;
-      }
-      case "wait":
-        if (!b.begun) this.hold(b, tick, this.rng.range(st.s[0], st.s[1]));
-        if (tick >= b.until) this.advance(b, tick);
-        return;
-      case "face":
-        if (!b.begun) {
-          const t = this.target(b, st.to, players);
-          this.stand(b);
-          this.bodies.face(b.pid, t.x, t.z);
-          b.until = tick + Math.round(0.6 * this.world.rate);
-          b.begun = true;
-        }
-        if (tick >= b.until) this.advance(b, tick);
-        return;
-      case "emote":
-        if (!b.begun) {
-          this.stand(b);
-          if (!this.bodies.emote(b.pid, st.emote) && age < 3) return;
-          b.until = tick + Math.round((st.s ? this.rng.range(st.s[0], st.s[1]) : 3) * this.world.rate);
-          b.begun = true;
-        }
-        if (tick >= b.until) {
-          this.bodies.stopEmote(b.pid);
-          this.advance(b, tick);
-        }
-        return;
-      case "say":
-        if (!b.begun) {
-          this.speak(b, st.line);
-          b.until = tick + Math.round(1.2 * this.world.rate);
-          b.begun = true;
-        }
-        if (tick >= b.until) this.advance(b, tick);
-        return;
-      case "queue": {
-        const q = this.queueAt(s);
-        if (!b.begun) {
-          q.join(b.c.id);
-          b.served = false;
-          b.begun = true;
-        }
-        if (b.served || q.place(b.c.id) < 0) return this.advance(b, tick);
-        const slot = q.slot(q.place(b.c.id));
-        if (Math.abs(slot.x - b.tx) + Math.abs(slot.z - b.tz) > 0.3) {
-          b.tx = slot.x;
-          b.tz = slot.z;
-          this.walk(b, PACE.walk);
-        }
-        this.carry(b, PACE.walk);
-        return;
-      }
-      case "serve": {
-        const q = this.queueAt(s), spot = this.cast.spots.all[s.spot];
-        if (!b.begun) {
-          this.hold(b, tick, this.rng.range(st.s[0], st.s[1]));
-          b.tx = tick;
-          b.begun = true;
-        }
-        const every = (spot?.queue?.serve ?? 8) * this.world.rate;
-        if (tick - b.tx >= every && q.length) {
-          b.tx = tick;
-          const head = q.serve();
-          for (const o of this.byPid.values()) if (o.c.id === head) o.served = true;
-        }
-        if (tick >= b.until) this.advance(b, tick);
-        return;
-      }
-      case "sync": {
-        const key = `${s.id}:${st.name}`;
-        let got = this.synced.get(key);
-        if (!got) this.synced.set(key, (got = new Set()));
-        if (!b.begun) {
-          got.add(b.c.id);
-          this.stand(b);
-          b.begun = true;
-        }
-        const waiting = s.parts.filter((p) => !p.gone && !got!.has(p.character));
-        if (!waiting.length) this.advance(b, tick);
-        return;
-      }
-      case "drive":
-        return this.driveTo(b, tick, players, this.target(b, st.to, players), st.stay ? "stay" : "alight", st.fast);
-      case "ride": {
-        const drv = s.parts.find((p) => p.role === st.with && p.pid !== undefined);
-        const db = drv ? this.byPid.get(drv.pid!) : undefined;
-        if (!db || db.car < 0) return this.advance(b, tick);
-        if (!b.begun) {
-          b.car = db.car;
-          b.passenger = true;
-          b.begun = true;
-        }
-        if (this.bodies.seated(b.pid)) {
-          b.boarding = false;
-          return this.advance(b, tick);
-        }
-        if (b.boarding) return;
-        const door = this.bodies.door(b.car, "passenger"), at = this.bodies.at(b.pid);
-        if (door && at && Math.hypot(door.x - at.x, door.z - at.z) < 2.5) b.boarding = this.bodies.board(b.pid, b.car, "passenger");
-        else if (door) this.bodies.goTo(b.pid, door.x, door.z, PACE.walk);
-        return;
-      }
-      case "hold":
-        if (!b.begun) {
-          this.bodies.hold(b.pid, st.item);
-          b.until = tick + Math.round(0.8 * this.world.rate);
-          b.begun = true;
-        }
-        if (tick >= b.until) this.advance(b, tick);
-        return;
-      case "attack":
-        return this.fight(b, tick, players, st.target);
-      case "again": {
-        const loops = (part.loops ??= {});
-        loops[part.step] ??= Math.round(this.rng.range(st.times[0], st.times[1]));
-        if (loops[part.step]! <= 0) return this.advance(b, tick);
-        loops[part.step]!--;
-        const sc = this.cast.scenes.get(s.scene)!;
-        part.step = this.next(sc, s, part, st.from - 1);
-        part.since = tick;
-        b.begun = false;
-        b.until = 0;
-        return;
-      }
-      default:
-        return this.advance(b, tick);
-    }
+    if (!st) return this.leave(b, tick, players, undefined);
+    const v = verbOf(st);
+    if (!v) return this.advance(b, tick);
+    const age = (tick - b.part!.since) / this.world.rate;
+    if (v.over ? v.over(b, this.api) : age > (v.most ?? STEP_MOST)) return this.advance(b, tick);
+    v.run(b, st, this.api);
   }
 
   /**
@@ -1188,10 +1041,7 @@ export class CastStage implements Stage {
 
 function stepWords(st: Step | null): string {
   if (!st) return "";
-  if (st.do === "emote") return `emote ${st.emote}`;
-  if (st.do === "say") return `saying a ${st.line} line`;
-  if (st.do === "goto" || st.do === "drive") return `${st.do} ${typeof st.to === "string" ? st.to : "role" in st.to ? st.to.role : st.to.spot}`;
-  return st.do;
+  return verbOf(st)?.words?.(st) ?? st.do;
 }
 
 function angle(a: number): number {
