@@ -221,7 +221,7 @@ export class SkateCraft implements Craft<SkateRide, SkateKeys> {
    * A board answers faster than a suit: it looks every 3 ticks, each manoeuvre as far as its own horizon; a look due by the
    * clock flies the one in hand alone while it goes as foreseen and nothing ahead was foreseen to strike or bail.
    */
-  readonly looks: Partial<Prices> = { every: 3, horizon: 0, probe: 12, probeSlack: 0.2, probeTrouble: 1.5 };
+  readonly looks: Partial<Prices>;
   readonly cruise: number;
   readonly accel: number;
   readonly climb = 4;
@@ -268,6 +268,7 @@ export class SkateCraft implements Craft<SkateRide, SkateKeys> {
     this.w = w;
     this.show = show;
     this.name = show > 0 ? "skate show" : "skate";
+    this.looks = { every: 3, horizon: 0, probe: 12, probeSlack: 0.2, probeTrouble: 1.5 };
   }
 
   state(): SkateRide {

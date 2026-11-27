@@ -4,7 +4,7 @@
 // steps a tick (mean and most), the steps taken from an earlier manoeuvre's run instead of stepping, and microseconds a
 // stepped step. Pin it to a core (`taskset -c 2`) and read the load first: the machine is shared.
 //
-//   taskset -c 2 bun tools/flight/skate-bench.ts [--boards 1,8] [--scenes 3] [--first 1] [--families line,park] [--steps 600] [--top]
+//   taskset -c 2 bun tools/flight/skate-bench.ts [--boards 1,8] [--scenes 3] [--first 1] [--families line,park] [--steps 600] [--noshare] [--top]
 
 import { buildSkate, LAB_BOARDS } from "./skate-lab.ts";
 import { SKATE_FAMILIES, skateScene, type SkateFamily } from "./skate-scenes.ts";
@@ -52,6 +52,7 @@ export function benchSkate(boards: number, families: readonly string[], first: n
       } catch {
         continue;
       }
+      if (process.argv.includes("--noshare")) for (const s of [b.skater, ...b.laps.map((l) => l.skater)]) s.craft.share = false;
       const sk = b.lab.host.skating, start = sk.report();
       let last = start;
       for (let t = 0; t < b.scene.limit && !b.skater.pilot.done; t++) {
