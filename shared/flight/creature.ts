@@ -57,6 +57,8 @@ const WALK_NEAR = 6;
 const LET_GO_SPEED = 1.2;
 /** Of the facing's turn left, the share the look leads it by a tick; and of its turn rate, the most the turn changes in a tick. */
 const TURN_EASE = 0.35, TURN_RAMP = 0.25;
+/** Of the time turning to face where it steers takes, the share a look's end is priced; metres within which none is. */
+const FACE_SHARE = 0.5, FACE_NEAR = 1;
 /** Seconds each 65536th of a turn a tick of change in the facing's turn is worth. */
 const SWING_PRICE = 0.0003;
 /** Seconds of slowing past what its flight sheds at which the reflex brakes. */
@@ -87,6 +89,9 @@ export class CreatureState extends BodyState {
   vz0 = 0;
   mode0 = 0;
   yaw0 = 0;
+  /** The point it last steered for. */
+  ax = 0;
+  az = 0;
   /** How far the facing turned in the last step, 65536ths of a turn, and the sum of its changes from step to step. */
   turned = 0;
   swing = 0;
@@ -144,6 +149,8 @@ export class CreatureCraft implements BodyCraft {
     a.yaw0 = f.yaw0;
     a.turned = f.turned;
     a.swing = f.swing;
+    a.ax = f.ax;
+    a.az = f.az;
   }
 
   open(m: Manoeuvre, s: BodyState): boolean {
@@ -170,6 +177,8 @@ export class CreatureCraft implements BodyCraft {
 
   program(m: Manoeuvre, t: number, s: BodyState, aim: Aim, ref: Ref): void {
     ref.clear();
+    (s as CreatureState).ax = aim.kind === GATE_LAND || aim.kind === GATE_STOP ? aim.gx : aim.tx;
+    (s as CreatureState).az = aim.kind === GATE_LAND || aim.kind === GATE_STOP ? aim.gz : aim.tz;
     const b = s.body, id = m.id, env = this.env, tr = s.traits, q = b.speedQ / 1000;
     if (id === HOLD) {
       hold(b, aim, this.p, ref);
@@ -182,8 +191,9 @@ export class CreatureCraft implements BodyCraft {
       s.landing = aim.kind === GATE_LAND && aim.dist < aim.hw;
       return;
     }
-    // The pace it wishes, never past what it holds.
-    const top = env.sprint * q, cruise = Math.min(top, scaled(top, tr.pace, 0.7, 1.1));
+    // The pace it wishes, never past what it holds; after a body or away from one, all it has.
+    const top = env.sprint * q, chasing = aim.kind === GATE_CATCH || aim.kind === GATE_FLEE;
+    const cruise = chasing ? top : Math.min(top, scaled(top, tr.pace, 0.85, 1.1));
     const cap = id === SLOW && t < SLOW_TICKS ? env.speed * q : cruise;
     seek(b, aim, this.p, env, tr, cap, id !== CENTRE, ref);
     s.landing = ref.land;
@@ -270,7 +280,11 @@ export class CreatureCraft implements BodyCraft {
     const down = to.landing && to.body.mode === MODE_FLYER && to.body.vy < 0 ? to.body.vy / this.accel : 0;
     // A facing swung one way and back is worth some time to a smooth pilot.
     const swing = ((to as CreatureState).swing - (from as CreatureState).swing) * SWING_PRICE;
-    return (spent > 0 ? spent * unit : 0) + roll + down + swing;
+    // It goes the way it faces: turning to face where it steers for is time still owed.
+    const c = to as CreatureState, b = to.body, dx = c.ax - b.x, dz = c.az - b.z;
+    let face = 0;
+    if (b.mode === MODE_FLYER && dx * dx + dz * dz > FACE_NEAR * FACE_NEAR) face = (FACE_SHARE * Math.abs(wrap(Math.round(Math.atan2(dx, dz) * YAW) - b.yaw)) * TO_RAD) / env.turn;
+    return (spent > 0 ? spent * unit : 0) + roll + down + swing + face;
   }
 }
 
