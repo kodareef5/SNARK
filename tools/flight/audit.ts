@@ -106,7 +106,7 @@ async function main(): Promise<void> {
   if (!lab) throw new Error(`no craft ${craft}; one of ${Object.keys(LABS).join(", ")}`);
   const families = arg("--families")?.split(",") ?? [...lab.families];
   for (const f of families) if (!lab.families.includes(f)) throw new Error(`no family ${f}`);
-  const n = Number(arg("--scenes") ?? 10), first = Number(arg("--first") ?? 1), workers = Math.max(1, Math.min(4, Number(arg("--workers") ?? 4)));
+  const n = Number(arg("--scenes") ?? 10), first = Number(arg("--first") ?? 1), workers = Math.max(1, Math.min(6, Number(arg("--workers") ?? 4)));
   const modes: Mode[] = (arg("--modes")?.split(",") as Mode[] | undefined) ?? ["pilot", "base"];
   const items: string[] = [];
   for (const f of families) for (let k = 0; k < n; k++) for (const m of modes) items.push(`${craft}/${f}/${first + k}/${m}`);
