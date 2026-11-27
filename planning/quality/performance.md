@@ -861,6 +861,36 @@ in under a millisecond, 298 stories planned over three minutes, 15 bodies at onc
 ms 99th, 7.3 ms at worst. Most of the crowd lies or sits (an emote held), which is what keeps it this cheap; a crowd that
 all walked would cost more and has not been measured.
 
+### Crowds by size (2026-11-27, Apple M5 x10, load 42 at the start and 34 at the end)
+
+`bun tools/bench/cast.ts crowd`: flat ground, Cast's people played there at once about four survivors (one for the
+last two rows), 15 s to settle, then 30 s measured. Times are median / 99th ms a tick. Late is the share of due entity
+updates that snapshots left out for want of bytes (1,100 a snapshot). Gap is the mean ticks between two fresh updates
+of one moving body as survivor a is sent them (1.00 is every snapshot). Walk counts those within 150 m that walk or
+drive. The machine was shared and busy, so read the times as upper bounds.
+
+| Row | Tick | Creatures | Cast | Snapshot | Late | Gap | Near; walk | KB/s to a |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 50 walking loops | 0.13 / 0.23 | 0.04 / 0.09 | 0.01 / 0.03 | 0.05 / 0.07 | 0% | 1.00 | 50; 49 | 10.0 |
+| 100 walking loops | 0.21 / 0.30 | 0.09 / 0.15 | 0.01 / 0.03 | 0.07 / 0.08 | 0% | 1.00 | 100; 98 | 18.5 |
+| 200 walking loops | 0.44 / 0.55 | 0.24 / 0.32 | 0.02 / 0.04 | 0.13 / 0.15 | 8.7% | 1.09 | 200; 198 | 32.2 |
+| 400 walking loops | 0.90 / 1.54 | 0.51 / 0.92 | 0.04 / 0.16 | 0.26 / 0.49 | 61.6% | 2.55 | 400; 393 | 32.3 |
+| 200 standing, emoting | 0.16 / 0.31 | 0.01 / 0.01 | 0.01 / 0.06 | 0.09 / 0.14 | 0% | | 200; 0 | 1.8 |
+| 400 standing, emoting | 0.30 / 0.37 | 0.01 / 0.02 | 0.03 / 0.05 | 0.18 / 0.20 | 0% | | 400; 0 | 1.8 |
+| 800 standing, emoting | 0.49 / 0.62 | 0.02 / 0.03 | 0.05 / 0.08 | 0.28 / 0.33 | 0% | | 800; 0 | 1.8 |
+| Carried at 30 m/s into 200 standing | 0.07 / 0.11 | 0.01 / 0.01 | 0.01 / 0.02 | 0.03 / 0.04 | 75.3% | | 132; 0 | 2.6 |
+| 20 of Cast's cars on loops | 0.54 / 1.25 | 0.00 / 0.00 | 0.01 / 0.74 | 0.01 / 0.03 | 0% | 1.00 | 21; 21 | 5.7 |
+
+- Bytes, not the tick, are the first limit. Each walker in view costs about 0.17 KB/s, so some 175 fill a snapshot; at 400, three updates in five wait,
+  and a walker is told of every 2.5 snapshots. The bytes a second stop rising at 32 KB/s, as the cap makes them.
+- A standing crowd is nearly free: 800 cost 0.07 ms of bodies and Cast, and 1.8 KB/s. Past 512 a survivor is shown
+  only the nearest 512 (the view cap), so the far end of an 800 crowd is not drawn.
+- Coming in at 30 m/s, the crowd was first sent 228 m off and all 200 were drawn 0.7 s later, three in four updates
+  waiting meanwhile. The late share there is the creates' burst, not the crowd's steady cost.
+- Cars cost their drivers nothing in the creature systems; the rest of that tick (about 0.5 ms) is the vehicles' own
+  physics, outside these three parts. Cast's 0.74 ms worst there is its route searches.
+- Flat ground has no obstacles: a city's path searches will cost the walkers more, and that is not measured here.
+
 ## Where the limits are
 
 Reasoned from the rows, in the order a growing world meets them.

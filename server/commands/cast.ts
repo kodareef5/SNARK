@@ -9,7 +9,8 @@ import type { Host } from "../host.ts";
 import { lookPlace } from "../pins.ts";
 
 /** Metres within which `cast` counts people about you, and within which `cast clear` ends scenes unless told. */
-const NEAR_M = 150, CLEAR_M = 80;
+export const NEAR_M = 150;
+const CLEAR_M = 80;
 /** Metres a scene is played ahead of you where you look at nothing nearer than `LOOK_M`. */
 const AHEAD_M = 20, LOOK_M = 200;
 /** People an admin may ask for in one scene. */
@@ -17,7 +18,7 @@ const MOST = 400;
 
 const USAGE = "[on | off | play <scene> [count] [choice=option ...] [now] | who | end | clear [metres] | list [word]]";
 const HELP = [
-  "The city's people. Alone, one line: on or off, how many are out and allowed, how many are near you, and what Cast costs a tick.",
+  "The city's people. Alone, one line: on or off, how many are out and allowed, how many are near you and walking, what Cast costs a tick, and the share of your updates sent late for want of room.",
   "on and off turn it on or off.",
   "play plays a scene where you look: its people walk in from out of sight, or with now they are there at once. A count sets how many play its biggest role; choice=option holds a choice for all of them (vibe=party).",
   "who tells of the person you look at. end ends that person's scene, or the last one you played. clear ends every scene within metres of you (80).",
@@ -52,8 +53,10 @@ function status(ctx: CommandContext): string {
   const ch = ctx.host.cast, cast = ch.cast, c = ctx.client, ents = ctx.host.world.ents;
   const me = c && c.ent >= 0 ? { x: ents.x[c.ent]!, z: ents.z[c.ent]! } : null;
   const live = [...cast.stories.values()].filter((s) => s.phase !== "planned" && s.phase !== "done" && (!me || Math.hypot(s.x - me.x, s.z - me.z) < NEAR_M));
-  const near = me ? `, ${ch.stage.near(me.x, me.z, NEAR_M)} within ${NEAR_M} m of you` : "";
-  return `Cast is ${cast.settings.enabled ? "on" : "off"}: ${ch.stage.count} people out of ${cast.settings.maxBodies} at most${near}; ${live.length} scene${live.length === 1 ? "" : "s"} playing ${me ? "near you" : "in all"}; ${ch.ms.toFixed(2)} ms a tick.`;
+  const seen = me ? ch.stage.census(me.x, me.z, NEAR_M) : null;
+  const near = seen ? `, ${seen.heads} within ${NEAR_M} m of you and ${seen.movers} of them walking` : "";
+  const late = c ? `; late ${Math.round(c.deferredShare * 100)}% of your updates` : "";
+  return `Cast is ${cast.settings.enabled ? "on" : "off"}: ${ch.stage.count} people out of ${cast.settings.maxBodies} at most${near}; ${live.length} scene${live.length === 1 ? "" : "s"} playing ${me ? "near you" : "in all"}; ${ch.ms.toFixed(2)} ms a tick${late}.`;
 }
 
 function turn(ctx: CommandContext, on: boolean): string {

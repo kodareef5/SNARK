@@ -13,7 +13,7 @@ test("cast from the console: on, a crowd where you look, who one is, and clearin
   expect(played).toMatch(/^Beach crowd: 20 people there now, \d+ m away \(.*doing=dance.*\); story s\d+$/);
   h.run(3000);
   // The director plays scenes of its own about her too.
-  expect(h.say(ana, "cast")[0]).toMatch(/^Cast is on: \d+ people out of 120 at most, \d+ within 150 m of you; \d+ scenes? playing near you; [\d.]+ ms a tick\.$/);
+  expect(h.say(ana, "cast")[0]).toMatch(/^Cast is on: \d+ people out of 120 at most, \d+ within 150 m of you and \d+ of them walking; \d+ scenes? playing near you; [\d.]+ ms a tick; late \d+% of your updates\.$/);
   // Look at one of them and ask who it is.
   const cast = h.host.cast, body = cast.stage.list()[0]!;
   look(h, ana, h.host.records.entOf.get(body.pid)!);
