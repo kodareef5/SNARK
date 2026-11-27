@@ -1,0 +1,93 @@
+{
+  "format": 2,
+  "id": "menace:debts_pass_on",
+  "name": "Debts pass on",
+  "pitch": "By Southside custom a man's debts pass to whoever kills him. The player shot Tito last night; Tito respawned owing nothing and is throwing himself a wake, and his loan shark has come to meet her new client.",
+  "roles": [
+    { "role": "tito", "who": "Tito, cast:gang_red, respawned in borrowed clothes, the happiest man at his own wake" },
+    { "role": "shark", "who": "a calm loan shark in a good coat with a ledger, cast:pedestrian, who lends to all of Southside and has never lost a debt" },
+    { "role": "lieutenant", "who": "Southside's lieutenant, cast:gang_red, who must decide whether the player is now an enemy or family" },
+    { "role": "mourners", "who": "a dozen Southside members, cast:gang_red, eating and drinking on Tito's tab, which is now the player's" }
+  ],
+  "place": ["bar", "storefront", "sidewalk"],
+  "player": [
+    "Pay the debt like family, and ask for the jacket that comes with it",
+    "Argue the debt died when Tito came back",
+    "Ask what Tito was owed, since debts pass both ways",
+    "Kill Tito again, and see what he has borrowed since",
+    "Sell the debt to a Bayfront man at the bar"
+  ],
+  "could_go": "The player argues, and the loan shark agrees that debts pass both ways. She opens her ledger: Bayfront's quartermaster owes Tito more than Tito owed her. She offers to buy the player's side for the difference. Tito understands what he gave away and asks the player, quietly, to shoot him back.",
+  "beats": [
+    "Tito raises a glass to the man who killed him",
+    "The loan shark finds the player and opens her ledger",
+    "The lieutenant watches to see whether the player pays like family",
+    "Someone reads out what Tito was owed, not only what he owed",
+    "The debt is paid, sold, split, or killed again"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "group",
+  "repeat": "sometimes",
+  "hours": [20, 4],
+  "mechanisms": ["literal-rule", "ownership-dispute", "hidden-information", "social-obligation", "competent-npc"],
+  "npc_objectives": [
+    { "role": "tito", "wants": "to stay out of debt and keep his new friends" },
+    { "role": "shark", "wants": "her money from whoever holds the debt now, with interest" },
+    { "role": "lieutenant", "wants": "the custom kept, because it stops his men being killed over debts" },
+    { "role": "mourners", "wants": "the free drink, and to see who pays" }
+  ],
+  "without_player": "The player never comes. The loan shark writes the debt under the player's name at interest, and the wake runs until morning on credit.",
+  "interruptions": [
+    "A Bayfront van slows outside and the wake goes quiet; it is the quartermaster with flowers, asking if what he owed Tito is now forgiven",
+    "A raptor gets into the kitchen and eats the funeral ham, and the mourners argue about whose debt the ham was"
+  ],
+  "transferable_roles": [
+    "any gang or tribe can keep the custom",
+    "the bounty jar's hunter can turn up to collect a debt he bought",
+    "a lawyer can read the ledger instead of the loan shark"
+  ],
+  "persistent_effects": [
+    "the player holds a debt or a credit in the loan shark's ledger, and she collects or pays it when it suits her",
+    "Southside treats the player as owing or owed, and greets them that way",
+    "Tito follows the player around, offering to be shot again whenever he borrows",
+    "other Southside members, deep in debt, start asking the player to kill them"
+  ],
+  "natural_variations": [
+    "a tribe whose custom is that a killer inherits the victim's tames, fleas and all",
+    "a bar where a dead man's tab passes to his killer",
+    "a landlord's lease that passes to whoever drove out the tenant",
+    "a gang that makes a killer take the victim's corner and its quota"
+  ],
+  "failure_conditions": [
+    "the wake ends at dawn",
+    "the loan shark is paid in full"
+  ],
+  "reusable_mechanics": [
+    "a debt or credit that passes on death, by custom",
+    "a ledger of who owes whom that the player can read or buy",
+    "an NPC who wants to be killed for what it does to his debts"
+  ],
+  "if_hostile": {
+    "harassed": "The lieutenant reminds the player, kindly, that every Southside member they harass is a debt they might inherit",
+    "attacked": "The mourners close round Tito, not to protect him but because if the player kills him again they want to see the ledger first",
+    "killed": "Whoever the player kills at the wake passes their debts to the player, and the loan shark writes each one down without looking up",
+    "after": "Weeks later her collector, a polite man, asks to be paid in gear, in labour, or in one job: lift a Bayfront stash. Refuse, and she sells the debt to Bayfront, who greet the player in the street with a payment schedule"
+  },
+  "worth": [
+    "Tito's jacket and his corner, if the player pays like family",
+    "Tito's credits: what Bayfront's quartermaster owes, now the player's to collect",
+    "a page of the ledger: who in Southside owes whom",
+    "luck: Tito's lucky chain passes with his debts, and nobody can say whether it worked for him"
+  ],
+  "needs": ["walk", "speech", "emote", "talk", "trade", "give", "shoot", "memory", "follow_up"],
+  "new_items": [
+    { "name": "debt marker", "kind": "document", "why": "an IOU naming who owes whom; it passes to a killer by gang custom and can be sold or collected, for any trade between people" },
+    { "name": "lucky chain", "kind": "charm", "why": "Tito's chain; a luck charm that passes to whoever kills its wearer" }
+  ],
+  "lines": [
+    "To the man who shot me! Drink up, it's on him.",
+    "You have his debts, dear. I hope you also have his manners.",
+    "Debts pass both ways. Let's see what you inherited.",
+    "Could you shoot me again on Friday? I'm buying a car."
+  ]
+}

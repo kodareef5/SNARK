@@ -1,0 +1,92 @@
+{
+  "format": 2,
+  "id": "commerce:run_on_the_vault",
+  "name": "Run on the vault",
+  "pitch": "A tribe banker keeps the block's valuables in her vault and lends most of them out to raid crews at interest. A rumour that she will be raided tonight sends every depositor to her door at once, and the man who started it is in the queue, writing down who carries what home.",
+  "roles": [
+    { "role": "banker", "who": "a tribe banker, cast:worker, fair, calm and very good at sums, whose loans come back on Friday" },
+    { "role": "depositors", "who": "a dozen neighbours, cast:pedestrian, holding deposit slips, each afraid of being last" },
+    { "role": "scout", "who": "a raid scout, cast:gang_teal, who wants the block's valuables out of a steel vault and into houses with wooden doors" }
+  ],
+  "place": ["storefront", "queue", "sidewalk", "busy"],
+  "player": [
+    "Deposit something big in front of the queue, to calm it",
+    "Withdraw first, while there is still something to withdraw",
+    "Point out the scout to the queue",
+    "Lend the banker gear to cover the run, at interest",
+    "Fetch back the rifles she lent to a raid crew",
+    "Follow a depositor home and see who else does"
+  ],
+  "could_go": "The player puts a rex saddle into the vault in front of everyone, and the queue thins. The banker pays the player interest for a month and, quietly, the scout's name, which she had worked out the moment the queue started at his end of the street.",
+  "beats": [
+    "A neighbour whispers at the door; two more arrive with slips",
+    "The queue reaches the corner",
+    "The banker pays the first ones slowly, in full, smiling",
+    "The scout notes who walks home with what",
+    "The vault runs low, or the queue runs out of fear"
+  ],
+  "tone": ["comic", "political"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["conflicting-objectives", "hidden-information", "competent-npc", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "banker", "wants": "to stay open until Friday, when her loans come back" },
+    { "role": "depositors", "wants": "their own things back before the vault is empty, which is what everyone else wants too" },
+    { "role": "scout", "wants": "a list of which houses took vault goods home tonight" }
+  ],
+  "without_player": "The banker pays slowly and in full until dusk, then tells the queue the rumour came from the man near the end with the notebook. They take his notebook. Four houses had already taken their things home, and those four are raided that night.",
+  "interruptions": [
+    "Rain thins the queue: no rumour beats being wet",
+    "A raid crew strolls past with rifles that carry the vault's tags, and the queue doubles",
+    "A supply drop lands on the next street, and half the queue leaves for it"
+  ],
+  "transferable_roles": [
+    "a chapel that keeps the parish's valuables, a pawnshop, or a gang that guards savings",
+    "a Morrowmoth Storage branch, whose keys survive anything except a queue",
+    "the haggler from commerce:the_haggler as a depositor who wants interest for leaving"
+  ],
+  "persistent_effects": [
+    "houses that withdrew are raided in the days after by whoever has the scout's list",
+    "the vault pays interest if it survived, or has a CLOSED sign if not",
+    "the banker remembers who stood in front of her queue and who stood in it"
+  ],
+  "natural_variations": [
+    "a tribe's shared food store in a drought",
+    "a feed co-op whose members suspect the feed is gone",
+    "an insurer facing a run of claims after a famous raid",
+    "a lost-property desk where everyone comes for their bags at once"
+  ],
+  "failure_conditions": ["the vault runs dry and shuts", "the queue gives up at dark"],
+  "reusable_mechanics": [
+    "a run: an NPC queue whose fear grows with its own length",
+    "a lender with loans out in the world that can be fetched back",
+    "a scout's list that turns into raids the player can stop or join"
+  ],
+  "if_hostile": {
+    "harassed": "She serves the player first, loudly and in full, which tells the queue the vault is fine and makes the player look like a fool",
+    "attacked": "The vault door shuts in four seconds, and the depositors, who need her alive to get their things back, turn on the player together",
+    "killed": "Her keys fall, the queue rushes the vault, and the scout walks in behind them with a sack",
+    "after": "Her deputy reopens and pays everyone out; the block remembers who killed the woman who kept their things, and its shops will not sell to the player for a week"
+  },
+  "worth": [
+    "interest on a deposit, paid each day the vault stays open",
+    "the scout's list: map pins to houses holding vault goods tonight, to rob or to guard",
+    "a vault box of the player's own, safer than their base",
+    "a finder's fee for fetching her lent rifles back from the raid crew",
+    "luck: the last slip in the queue is paid in something odd from the back of the vault"
+  ],
+  "needs": ["walk", "queue", "emote", "speech", "talk", "trade", "give", "follow", "memory", "follow_up"],
+  "items": ["core:rifle", "core:ingot", "core:hide"],
+  "new_items": [
+    { "name": "deposit slip", "kind": "document", "why": "proof of what someone keeps in a vault; it can be cashed, stolen or forged" },
+    { "name": "vault box", "kind": "structure", "why": "a rented safe box at an NPC bank; somewhere to keep gear away from the player's own base" }
+  ],
+  "lines": [
+    "Everyone will be paid. Slowly. In order. Name?",
+    "My cousin says they're coming at two.",
+    "Your cousin is standing next to the man who told him.",
+    "Friday, the rifles come back. Today, we have forms.",
+    "I'll stay in. What's the interest if I stay in?"
+  ],
+  "hours": [13, 20]
+}

@@ -1,0 +1,94 @@
+{
+  "format": 2,
+  "id": "menace_b:served",
+  "name": "Served",
+  "pitch": "The man the player killed on Tuesday has sued, itemised down to the uneaten lunch. A process server who has never failed a delivery finds the player within a day, and if they ignore the papers the judgement is collected by a Forkhorn Recovery tow trike.",
+  "roles": [
+    { "role": "server", "who": "a cheerful process server in a cycling jacket, cast:worker, who finds anyone in the city within a day and photographs every delivery" },
+    { "role": "plaintiff", "who": "the player's real victim, cast:pedestrian, who wants his losses back exactly, item by item, and an admission" },
+    { "role": "bailiff", "who": "a bailiff riding a tow trike from Forkhorn Recovery, cast:worker, paid per item and fair to the dollar" }
+  ],
+  "place": ["sidewalk", "plaza", "parking"],
+  "player": [
+    "Take the papers and pay the claim",
+    "Run, and see how she finds you",
+    "Counter-sue: he was in the way",
+    "Pay the server to say she never found you",
+    "Let it go to judgement and park your car somewhere clever"
+  ],
+  "could_go": "The player tears the papers up. Three days later the trike backs up to their car with a court order for the car or goods of equal value. The bailiff decides the car is worth less than the claim says and takes the player's rifle instead. The plaintiff is furious it is not the car.",
+  "beats": [
+    "She calls the player's name across the street, correctly",
+    "She hands over the papers and photographs them in the player's hand",
+    "The plaintiff waits on a bench with his itemised list",
+    "The papers give the player three days",
+    "Forkhorn's trike backs up, beeping"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["institutional-conflict", "persistent-investigation", "competent-npc", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "server", "wants": "a clean delivery, photographed, by noon, and her perfect record kept" },
+    { "role": "plaintiff", "wants": "every item back or paid for, and the player to say they did it" },
+    { "role": "bailiff", "wants": "something worth the judgement, quickly, without a fight" }
+  ],
+  "without_player": "She serves a Bayfront man for a shop's broken window; he pays in cash on the spot, because the trike already knows where he parks.",
+  "interruptions": [
+    "The plaintiff's own pet dodo bites the server mid-delivery, and she serves him for that too",
+    "A rival server tries to deliver the same papers for a better fee, and the two race the player down",
+    "The trike sees a dodo and will not move until it has gone"
+  ],
+  "transferable_roles": [
+    "anyone the player really killed, robbed or ran over can be the plaintiff",
+    "any courier or bounty hunter can be the server",
+    "a tame-run garage of any kind can send the bailiff"
+  ],
+  "persistent_effects": [
+    "an unpaid judgement sits on the courthouse board, and vendors charge the player more until it is cleared",
+    "a paid claim makes the plaintiff tell others the player settles, and the next victim sues instead of seeking revenge",
+    "the player can hire the server to find any NPC in the city"
+  ],
+  "natural_variations": [
+    "a tribe sued by an NPC landlord for a raid, itemised by the brick",
+    "a tame sued for eating a vendor's stock, its owner named as guardian",
+    "one tired lawyer with a class action from everyone the player ran over this week",
+    "the player suing a gang member who robbed them, with the same server",
+    "a noise complaint against a dinosaur breeder, served at three in the morning"
+  ],
+  "failure_conditions": [
+    "the player pays at once",
+    "the plaintiff drops the case after the player does him a kindness"
+  ],
+  "reusable_mechanics": [
+    "a court that turns real harm by the player into an itemised claim",
+    "an NPC who can find a player anywhere in the city",
+    "a bailiff who seizes goods of equal value, only from what the player carries or parks in the street while online"
+  ],
+  "if_hostile": {
+    "harassed": "She keeps smiling and reads the papers aloud in full, which counts as delivery",
+    "attacked": "She has served tougher: a bola round the player's legs, the papers on their chest, a photo for the file",
+    "killed": "Killing her is contempt of court: the claim doubles, a second server is sent, and this one comes with a guard",
+    "after": "The trike tows the player's car from the street into a public lot, while the player is online, and charges storage by the day until the judgement is paid"
+  },
+  "worth": [
+    "hire the server: a map pin to any NPC in the city, for a fee",
+    "win a counter-suit against a gang member and the trike collects for you",
+    "a settlement receipt that halves the next claim against the player",
+    "the bailiff's weekly auction of seized goods, open to anyone with a lot ticket",
+    "cost: a rifle or a car if the player ignores it"
+  ],
+  "needs": ["walk", "drive", "ride", "speech", "emote", "follow", "memory", "follow_up", "give"],
+  "new_items": [
+    { "name": "court papers", "kind": "document", "why": "the claim with a deadline; any lawsuit card can hand them over and track them" },
+    { "name": "settlement receipt", "kind": "document", "why": "proof of a paid claim that other NPCs honour, so settling has a lasting use" },
+    { "name": "auction lot ticket", "kind": "document", "why": "entry to the bailiff's sale of seized goods, a gamble on what is in each lot" }
+  ],
+  "lines": [
+    "You've been served! Smile, that's for the file.",
+    "One bicycle, blue. One lunch, uneaten. Distress, forty dollars.",
+    "Three days. Or the trike comes.",
+    "Car's not worth the claim. I'll take the rifle.",
+    "Three horns. No jack. Sign here."
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "trades:the_buy_back",
+  "name": "The buy-back",
+  "pitch": "A Seamsure Mutual loss adjuster is pricing what raiders took from a family's house when the raiders pull up with a trailer and offer it all back at half. The family wants the payout, the raiders want a quick sale, and the policy only pays for what cannot be bought back.",
+  "roles": [
+    { "role": "adjuster", "who": "a loss adjuster with a clipboard and a camera, very calm, who has priced four hundred raids" },
+    { "role": "owner", "who": "Mrs Vance, cast:pedestrian, who would rather have the payout and a new fridge than her old one" },
+    { "role": "raiders", "who": "two raiders, cast:gang_red, with her fridge and generator on a trailer, who would rather sell today than fence for a week" }
+  ],
+  "place": ["sidewalk", "quiet", "parking"],
+  "player": [
+    "Buy the trailer from the raiders and sell it to the adjuster",
+    "Tell the adjuster about the offer",
+    "Help Mrs Vance keep the offer quiet",
+    "Talk the raiders' price up",
+    "Drive off with the trailer while they haggle"
+  ],
+  "could_go": "The adjuster offers the raiders a finder's fee, which is cheaper than the payout. They take it, Mrs Vance gets her old fridge back and a cheque for the door, and the raiders leave the adjuster their number.",
+  "beats": [
+    "The adjuster photographs the hole in the wall",
+    "Raiders pull up with a trailer and a price",
+    "Mrs Vance waves them away; the adjuster waves them over",
+    "Three people haggle over a fridge on a lawn",
+    "The fridge goes home, to a fence, or to whoever paid"
+  ],
+  "tone": ["comic", "political"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["conflicting-objectives", "economic-exploitation", "institutional-conflict", "competent-npc"],
+  "npc_objectives": [
+    { "role": "adjuster", "wants": "the smallest payout the policy allows, reached fairly" },
+    { "role": "owner", "wants": "the payout in cash, and a newer fridge" },
+    { "role": "raiders", "wants": "cash today, and no week spent fencing a fridge" }
+  ],
+  "without_player": "The adjuster pays the raiders ten percent and closes the claim. They hand her a card, and she calls them after the next raid on her books.",
+  "interruptions": [
+    "The family dog recognises the fridge and climbs onto the trailer",
+    "A second crew's van slows, sees the clipboard, and drives on"
+  ],
+  "transferable_roles": [
+    "a pawnbroker in place of the adjuster",
+    "a tame thief offering a stolen raptor back to its owner",
+    "a shopkeeper whose stolen stock is offered back at the door"
+  ],
+  "persistent_effects": [
+    "Seamsure and the raid crews keep a standing deal: insured NPC houses are raided more often, and get their things back",
+    "Mrs Vance cancels her policy and hires a guard",
+    "the adjuster pays the player to find stolen goods for her claims"
+  ],
+  "natural_variations": [
+    "a stolen tame offered back to its owner at half its insured value",
+    "a raided shop whose insurer pays only for stock already sold on",
+    "raiders who bring back the wrong family's fridge",
+    "an adjuster and a raider who were in the same tribe once",
+    "a claim on a house a player raided, priced with the player as the witness"
+  ],
+  "failure_conditions": ["the raiders panic and drive off", "Mrs Vance signs before the trailer arrives"],
+  "reusable_mechanics": [
+    "stolen goods that can be sold back to their owner",
+    "an insurer who prices a loss and pays for finds",
+    "a raid that leaves a claim NPCs follow up for days"
+  ],
+  "if_hostile": {
+    "harassed": "The adjuster photographs the player and adds them to the claim as a witness, then crosses that out and writes suspect",
+    "attacked": "The raiders protect their sale: two guns turn on the player, not on the adjuster",
+    "killed": "Seamsure pays out on the adjuster too, and opens a claim against the player: a bill that NPC debt collectors come to collect",
+    "after": "Seamsure will not insure anything the player owns or builds, and an adjuster starts asking around about the player's own raids"
+  },
+  "worth": [
+    "a finder's fee from Seamsure for stolen goods returned",
+    "the generator off the trailer",
+    "the raiders' number: a buyer for loot who pays fast",
+    "a Seamsure policy: after an NPC raid on the player's base, an adjuster pays for what was lost"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "give", "carry", "memory", "follow_up"],
+  "items": ["core:c4"],
+  "new_items": [
+    { "name": "raid insurance policy", "kind": "document", "why": "pays out after an NPC raid on the holder's base for what an adjuster can show was lost, and invites fraud" },
+    { "name": "claim form", "kind": "document", "why": "what an adjuster fills in; anyone named on it is followed up by NPCs later" }
+  ],
+  "lines": [
+    "Seamsure Mutual. Covered on every floor. Mostly.",
+    "Half price. Same fridge. We even kept it cold.",
+    "I don't want it back. I want a new one.",
+    "The policy pays for what's lost. That fridge isn't lost. It's on a trailer.",
+    "Ten percent, gentlemen, and no questions. I have six more of these today."
+  ],
+  "hours": [9, 18]
+}

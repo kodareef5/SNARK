@@ -1,0 +1,96 @@
+{
+  "format": 2,
+  "id": "menace:bounty_futures",
+  "name": "Bounty futures",
+  "pitch": "A broker has bundled every bounty on the player into one contract that pays if they die before Sunday noon, and he sells it by the slice. Half the city now wants the player dead by Sunday; the other half bought the other side and has hired guards to keep them alive.",
+  "roles": [
+    { "role": "broker", "who": "a sharp young broker in braces with a chalk price board in a hotel bar, cast:worker, who earns on every trade either way" },
+    { "role": "hunters", "who": "a tribe of bounty hunters who bought the dead side, including the patient hunter from the bounty jar" },
+    { "role": "backers", "who": "a syndicate of rich investors who bought the alive side, cast:pedestrian, and want the player alive and busy" },
+    { "role": "guards", "who": "bodyguards from the hourly agency, cast:worker, hired by the backers to follow the player" },
+    { "role": "victims", "who": "the player's past victims, cast:pedestrian, who wanted it to stop and are offended by the price" }
+  ],
+  "place": ["hotel", "bar", "plaza", "landmark", "busy"],
+  "player": [
+    "Buy the alive side and survive until noon",
+    "Make peace with the victims, so they sell their bounties back and the contract shrinks",
+    "Commit a crime in plain view to push the price, and sell at the top",
+    "Buy the dead side and find out what the broker's small print says about that",
+    "Take the chalk board, which is the contract"
+  ],
+  "could_go": "By Saturday night one of the backers' guards takes a hunter's bribe. The victims, sick of both sides, pool their slices and sell them back to the player at cost, on one condition: an apology to each in person before noon. The player spends Sunday morning crossing the city to apologise, with six guards and a hunter tribe in tow.",
+  "beats": [
+    "The broker chalks the player's name and a price on the board",
+    "The hunters buy the dead side and spread out across the city",
+    "The backers buy the alive side, and guards find the player and say hello",
+    "The price moves with everything the player does",
+    "At Sunday noon the board settles, and someone is rich"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "spectacle",
+  "repeat": "once",
+  "mechanisms": ["economic-exploitation", "conflicting-objectives", "timing-dependency", "competent-npc", "institutional-conflict"],
+  "npc_objectives": [
+    { "role": "broker", "wants": "trades on both sides, and a contract that settles cleanly" },
+    { "role": "hunters", "wants": "the player dead before noon, by their hand" },
+    { "role": "backers", "wants": "the player alive at noon, and wicked enough to keep the price up" },
+    { "role": "guards", "wants": "their hours paid, and to go home when the contract ends" },
+    { "role": "victims", "wants": "the harm stopped, and some money back for what they lost" }
+  ],
+  "without_player": "The contract counts only while the player is online and awake, so if they stay away the clock stops. The broker rolls the contract onto another menace on his board, and the hunters and backers end up chasing a Southside dealer instead.",
+  "interruptions": [
+    "A supply drop lands inside the hunters' cordon, and half of them go for it",
+    "Another menace kills a backer in an unrelated robbery, and the alive side's price crashes"
+  ],
+  "transferable_roles": [
+    "a tribe's quartermaster can run the board instead of the broker",
+    "any gang can buy a side",
+    "the spawn escort can sell her services to whichever side pays"
+  ],
+  "persistent_effects": [
+    "the winning side spends in the district for a week, and the losing side sells its gear cheap at the spawn",
+    "the hunter tribe and the guard agency both know the player's face and habits",
+    "the broker opens a board for every menace in the city, and the player can buy slices on others",
+    "if the player apologised, bounties on them grow more slowly afterwards"
+  ],
+  "natural_variations": [
+    "a book on whether a tribe's base survives the week",
+    "a market on how long a famous wild rex lives in the park",
+    "a bet on whether the mayor's raid shelter holds",
+    "a contract on a gang lieutenant, with the gang buying the alive side"
+  ],
+  "failure_conditions": [
+    "Sunday noon passes and the board settles",
+    "the broker is robbed of the board and nobody can prove who held what"
+  ],
+  "reusable_mechanics": [
+    "a bounty split into shares that people can trade",
+    "NPCs who want the player alive for their own profit",
+    "a deadline that turns the city into two sides",
+    "a contract that pauses while the player is offline or asleep"
+  ],
+  "if_hostile": {
+    "harassed": "The broker chalks HARASSED THE BROKER on the board and the dead side's price ticks up",
+    "attacked": "The backers' guards step in to protect the broker, since the market dies with him, and the hunters hold off, since a dead broker pays nobody",
+    "killed": "The chalk board is the contract: whoever holds it settles the bets, and hunters and backers both rush for it",
+    "after": "Whatever happened, the winners remember who made them rich and the losers remember who did not die on time; both know the player's face for a week"
+  },
+  "worth": [
+    "the payout if the player bets on themselves and lives",
+    "a week of free bodyguards from the backers",
+    "the hunters' gear, cheap, if they lose",
+    "a seat at the broker's table: slices on other menaces",
+    "luck: a slice bought at the bottom of the price"
+  ],
+  "needs": ["walk", "drive", "weapon", "speech", "emote", "talk", "trade", "shoot", "follow", "memory", "follow_up"],
+  "new_items": [
+    { "name": "bounty slice", "kind": "document", "why": "a tradable share of a bounty that pays if the named target dies before a date; any bounty card can use it" },
+    { "name": "backer's armband", "kind": "wearable", "why": "marks a guard or player as working for the alive side, so hunters and guards can tell who is who" }
+  ],
+  "lines": [
+    "Dead by noon Sunday, eighty a slice. Alive, forty. Going up.",
+    "Small print: awake, online, and not by your own hand.",
+    "You're my investment. Please stop standing near windows.",
+    "Say sorry to all of us and we'll sell. All of us. In person."
+  ]
+}

@@ -1,37 +1,102 @@
 {
+  "format": 2,
   "id": "tourists:follow_the_umbrella",
   "name": "Follow the umbrella",
-  "pitch": "Thirty retirees on a coach tour will follow a raised yellow umbrella anywhere, exactly as the brochure told them. The guide puts it down to buy a hot dog, and now the player is holding it.",
+  "pitch": "A coach tour counts heads under a yellow umbrella, and the coach leaves at four with whoever is under it. The guide puts it down to buy a hot dog, the player picks it up, and thirty retirees who paid in advance decide the umbrella is the safer bet.",
   "roles": [
-    { "role": "guide", "who": "a tour guide with a headset mic who talks over everything, cast:worker" },
-    { "role": "group", "who": "thirty retirees in matching lanyards, cast:tourist, eyes on the umbrella and nowhere else" },
-    { "role": "vendor", "who": "a hot dog vendor, cast:vendor, who has seen this happen before" }
+    { "role": "guide", "who": "a tour guide with a headset mic, cast:worker, paid a bonus for every head he brings back to the coach" },
+    { "role": "group", "who": "thirty retirees in matching lanyards, cast:tourist, who know the coach waits only for the umbrella" },
+    { "role": "teacher", "who": "a retired schoolteacher in the group, cast:tourist, who keeps her own headcount and trusts nobody's" },
+    { "role": "vendor", "who": "a hot dog vendor, cast:vendor, who sells thirty hot dogs whenever the umbrella passes his cart" }
   ],
   "place": ["plaza", "landmark", "sidewalk", "busy"],
   "player": [
-    "Lead them politely back to their coach",
-    "Lead them through a raptor pack, slowly, for the view",
-    "Walk them onto a bus and drive off with all thirty",
-    "Hand the umbrella to a gang member on his corner",
-    "Lead them in circles round the hot dog cart until the guide is dizzy"
+    "Lead them back to the coach and collect the guide's bonus yourself",
+    "Take them past the vendor's cart again and again for his commission",
+    "Lead them the long way through the park, so they see a brachio",
+    "Hand the umbrella back to the guide, for a price",
+    "Walk them onto a bus of your own and see who notices"
   ],
-  "escalates": "Whoever holds the umbrella has thirty followers. A gang member gets it and has a tour group on his corner; the police arrest the holder, so it is passed down the line like a hot potato, and the retirees follow it into the back of the patrol car.",
+  "could_go": "The player heads the wrong way. The teacher says so, then says they have never seen a brachio up close and to keep going. The guide catches up at the coach and pays half his bonus to get the umbrella back.",
   "beats": [
-    "The guide talks, the umbrella goes up, thirty heads turn with it",
-    "He sets it down to pay for a hot dog",
-    "The player picks it up and the whole group turns to face them",
-    "A chase, a scenic route, or thirty people somewhere they should not be"
+    "The umbrella goes up and thirty heads turn with it",
+    "The guide sets it down to pay for a hot dog",
+    "The player picks it up and the group turns to face them",
+    "The teacher counts, frowns, and asks the player where the coach is",
+    "The vendor waves the player over and holds up a ten",
+    "The umbrella reaches the coach, the cart, or somewhere new"
   ],
-  "tone": ["comic", "obnoxious"],
-  "size": "medium",
+  "tone": ["comic", "wholesome"],
+  "size": "group",
   "repeat": "sometimes",
-  "needs": ["walk", "emote", "speech", "drive", "carry", "follow", "crowd"],
+  "mechanisms": ["transferable-authority", "conflicting-objectives", "competent-npc", "competing-services"],
+  "npc_objectives": [
+    { "role": "guide", "wants": "every head back on the coach by four, so he gets the full bonus" },
+    { "role": "group", "wants": "not to be left behind in a city with dinosaurs in it, and to see one first" },
+    { "role": "teacher", "wants": "the real number back on the coach, whoever holds the umbrella" },
+    { "role": "vendor", "wants": "the umbrella to pass his cart as often as possible" }
+  ],
+  "without_player": "The guide eats his hot dog in three bites, picks the umbrella up again, and the vendor offers him a free one next time to come back this way.",
+  "interruptions": [
+    "A raptor crosses the plaza: the group bunches tight under the umbrella and the holder cannot move without moving thirty people",
+    "Rain: a second umbrella opens in the crowd, and half the group follows a stranger to a bus stop",
+    "A rival tour with a red flag passes; two retirees drift across and the teacher fetches them back by the sleeve"
+  ],
+  "transferable_roles": [
+    "any vendor on the route can be the one who pays for passing trade",
+    "a gang member or a cop can end up holding the umbrella",
+    "a tourist couple can stand in for the teacher"
+  ],
+  "persistent_effects": [
+    "the vendor pays the player a cut whenever they lead a tour past his cart",
+    "the teacher remembers the player and points them out to the next tour as reliable, or as the one to watch",
+    "the coach company's guides start carrying a whistle as a spare"
+  ],
+  "natural_variations": [
+    "a hen party that follows whoever wears the sash",
+    "a road crew that follows the hi-vis vest and the clipboard, and digs wherever it points",
+    "a herd of tame parasaurs that follows the feed bucket",
+    "a walking club that follows the pacer's balloon, at the pacer's pace",
+    "a museum group that follows a flag on a stick into a gang's corner",
+    "a protest that marches wherever the placard goes",
+    "a tribe's new recruits who obey whoever has the leader's hat"
+  ],
+  "failure_conditions": [
+    "the umbrella is destroyed and the guide switches to his whistle",
+    "four o'clock passes and the coach leaves with whoever is aboard"
+  ],
+  "reusable_mechanics": [
+    "an object that makes a group follow its holder, carried by anyone",
+    "a headcount someone else keeps that exposes a false leader",
+    "a vendor who pays for routed foot traffic",
+    "a group that follows the leader only while following pays them"
+  ],
+  "if_hostile": {
+    "harassed": "The group closes up around the umbrella and the teacher asks the player for their name, slowly, writing it in her trip diary",
+    "attacked": "The guide parries with the steel-shafted umbrella and blows his whistle; the retirees walk off in buddy pairs to the coach, and the driver locks the door",
+    "killed": "Whoever picks up the umbrella inherits thirty frightened people who now follow it straight to the nearest police box, umbrella first",
+    "after": "Next day the coach company's guides carry whistles, the teacher's diary page is pinned in the coach window, and no tour will follow the player's umbrella again"
+  },
+  "worth": [
+    "the guide's bonus, or half of it, for handing the group back",
+    "a cut from the vendor for every tour led past his cart",
+    "tips from retirees who saw a brachio on the player's route",
+    "the teacher's tip: from the coach she saw a supply drop land in a car park, and she marks it on the player's map",
+    "free rides on the tour coach across town while the player is in the group's good books",
+    "luck: one retiree gives the player a lucky coin she has carried since her honeymoon"
+  ],
+  "needs": ["walk", "emote", "speech", "drive", "carry", "follow", "crowd", "give", "memory"],
+  "new_items": [
+    { "name": "tour guide's umbrella", "kind": "tool", "why": "the card's object of authority; raised, it makes nearby tour groups follow the holder, and it keeps off rain and works as a light parrying stick" },
+    { "name": "guide's whistle", "kind": "tool", "why": "the guide's backup authority; one blast calls a group back to its owner, useful for gathering tames or tribemates anywhere" },
+    { "name": "lucky honeymoon coin", "kind": "charm", "why": "the retiree's thanks; a small luck charm that nudges loot rolls for a day" }
+  ],
   "lines": [
-    "Stay with the umbrella! The umbrella is your mother now!",
-    "On your left, a dinosaur. Don't look at it. Look at the umbrella.",
-    "Is this part of it? It must be part of it.",
-    "Excuse me, young man. That's our umbrella. We're your group now.",
-    "Thirty-one. We had thirty. Who's the extra one? Is that a raptor?"
+    "Stay with the umbrella! The coach waits for the umbrella, not for you!",
+    "You are not our guide. Ours had a moustache. Carry on, though.",
+    "Thirty-one. We had thirty. Who is the extra one?",
+    "Bring them past again, friend. Ten every lap.",
+    "Is that a brachio? Oh, this is much better than the brochure."
   ],
   "hours": [9, 17]
 }

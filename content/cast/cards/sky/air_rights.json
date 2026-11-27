@@ -1,36 +1,95 @@
 {
+  "format": 2,
   "id": "sky:air_rights",
   "name": "Sky by the square metre",
-  "pitch": "A man in a sash sells deeds to the sky over the plaza, nine square metres each, stamped with a potato he carved himself. One buyer believes it so hard that he starts charging a toll to everything that flies through his square.",
+  "pitch": "A man in a sash sells deeds to the sky over the plaza, stamped with a potato. The deeds are worthless, but the buyers want a return, so they hire enforcers on pteranodons, and pilots, gangs and roof owners start fighting over squares of air.",
   "roles": [
-    { "role": "seller", "who": "a man in a sash that says CITY AIR OFFICE, at a folding table with a potato stamp" },
-    { "role": "buyer", "who": "a retired accountant, cast:pedestrian, sighting the edges of his square through a spyglass" }
+    { "role": "seller", "who": "a man in a sash that says CITY AIR OFFICE, at a folding table, who knows the deeds are fake and sells to both sides" },
+    { "role": "buyer", "who": "a retired accountant, cast:pedestrian, who has put his savings into four squares and wants them to pay" },
+    { "role": "enforcer", "who": "a gang flyer on a pteranodon, cast:gang_red, paid by the day, who doesn't care whether the sky is real" },
+    { "role": "pilot", "who": "a tour helicopter pilot who has flown the same route for nine years and won't pay a cent" }
   ],
   "place": ["plaza", "landmark", "busy"],
   "player": [
-    "Buy the square over the seller's table and evict him from under it",
-    "Fly a helicopter or a pteranodon through the buyer's square and refuse to pay",
-    "Hover in his square and drop dung on him, as the owner of the square above",
-    "Ask the seller for the sky over the police station"
+    "Buy deeds and run a toll of your own",
+    "Hire out as an enforcer, or hire one",
+    "Fly through every square and refuse to pay",
+    "Sell a roof owner a deed to the sky over her own roof",
+    "Show the buyer the potato"
   ],
-  "escalates": "The buyer waves his deed at a police helicopter until it lands to pay. The pilot comes to arrest the seller, reads the deeds, and buys the sky over the station so the pteranodons have to go round. The seller is made Minister of Air.",
+  "could_go": "The pilot hires her own pteranodon rider to fly escort, the two enforcers meet over the fountain and agree to split the plaza, and the accountant starts paying both of them.",
   "beats": [
     "The seller stamps deeds and points at the sky",
-    "The buyer marks out his square with his arms",
-    "Something flies through it, and he demands payment",
-    "The player flies, buys or tells",
-    "The seller is arrested, bought out or promoted"
+    "The buyer marks out his squares with his arms",
+    "A helicopter flies through and the enforcer peels off after it",
+    "The pilot refuses, and calls someone of her own",
+    "By evening, the squares have owners, guards and a price war"
   ],
-  "tone": ["political", "absurd"],
-  "size": "simple",
+  "tone": ["political", "comic"],
+  "size": "group",
   "repeat": "sometimes",
-  "needs": ["walk", "emote", "speech", "talk", "trade", "fly"],
+  "mechanisms": ["transferable-authority", "economic-exploitation", "competing-services", "conflicting-objectives", "social-obligation"],
+  "npc_objectives": [
+    { "role": "seller", "wants": "to sell every square twice and leave before anyone checks" },
+    { "role": "buyer", "wants": "a return on his savings, by force if need be" },
+    { "role": "enforcer", "wants": "a steady daily wage and a reason to fly" },
+    { "role": "pilot", "wants": "to fly her route on time and never pay for air" }
+  ],
+  "without_player": "The enforcer collects from three slow flyers, the pilot flies round the plaza in protest, and the seller sells the sky over the pilot's helipad to the accountant.",
+  "interruptions": [
+    "A wild pteranodon flock passes over and the enforcer tries to charge it",
+    "A rooftop bar owner comes down waving her own deed, older, written on a napkin"
+  ],
+  "transferable_roles": [
+    "a beach seller can sell squares of sea to jet skis",
+    "a downtown seller can sell rooftop air to helicopter taxis",
+    "any gang can supply enforcers, and two gangs make a turf war"
+  ],
+  "persistent_effects": [
+    "the plaza's sky is split into tolled squares that NPC flyers avoid or pay",
+    "enforcers keep a list and wait at helipads for flyers in arrears",
+    "a seller who's caught moves to another city and sells the sea"
+  ],
+  "natural_variations": [
+    "deeds to the shade under the trees at the beach, sold on a hot day",
+    "a deed to the view, and a roof owner who builds a wall to block it",
+    "the city sends a real inspector who is impressed by the potato",
+    "the accountant's deed passes to his nephew, who hires four enforcers"
+  ],
+  "failure_conditions": [
+    "the seller is run off",
+    "nothing flies through the squares for an hour",
+    "the enforcers quit"
+  ],
+  "reusable_mechanics": [
+    "a worthless paper that NPCs honour because enough of them believe in it",
+    "NPC enforcers hired by the day who collect for whoever pays",
+    "a toll zone that NPC flyers pay, avoid or fight"
+  ],
+  "if_hostile": {
+    "harassed": "The accountant writes down the player's aircraft and the time in a notebook and sends the bill to their base",
+    "attacked": "The enforcer comes down off his pteranodon and the pteranodon keeps fighting from above",
+    "killed": "The deed passes to the accountant's heir, who hires two enforcers instead of one and pins a WANTED for the player on the folding table",
+    "after": "Enforcers wait at the player's usual landing spot for a few days and demand back tolls, politely, then not"
+  },
+  "worth": [
+    "tolls from NPC flyers, if the player runs a square",
+    "an enforcer's daily wage",
+    "the potato stamp: a forger's tool, and NPCs believe what it stamps some of the time",
+    "free passage over the plaza for anyone the enforcers like"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "fly", "follow", "memory", "follow_up"],
   "items": ["core:spyglass", "core:feces_medium"],
+  "new_items": [
+    { "name": "sky deed", "kind": "document", "why": "a potato-stamped claim to a square of air; NPCs who believe it pay or respect it, which is the whole racket" },
+    { "name": "potato stamp", "kind": "tool", "why": "the seller's stamp; makes any paper look official to NPCs at a chance, a little luck and a lot of trouble" }
+  ],
   "lines": [
     "Nine square metres of sky. Clouds included when available.",
     "You are in my sky. That's four dollars or one feather.",
     "It's a potato, but it's an official potato.",
-    "I sold the sky over the sea twice. It's a big sea."
+    "I've flown this route nine years. I'm not paying the air.",
+    "He pays me Tuesday. Tuesday, the sky is his."
   ],
   "hours": [9, 17]
 }

@@ -1,0 +1,86 @@
+{
+  "format": 2,
+  "id": "menace:kill_switch",
+  "name": "Kill switch",
+  "pitch": "The player steals a hatchback and it dies on the bridge. The owner had her mechanic fit a kill switch after the last two thefts, and she arrives on his tow trike with an offer: she would rather sell the car to the thief than keep stealing it back.",
+  "roles": [
+    { "role": "owner", "who": "a home nurse, cast:worker, whose car has been stolen three times this year and who is late for a patient" },
+    { "role": "mechanic", "who": "the best mechanic on the strip, who works for Forkhorn Recovery, fitted the switch, and rides the trike tow" }
+  ],
+  "place": ["bridge", "road"],
+  "player": [
+    "Buy the car on her weekly plan, and get the fob",
+    "Fight for it, and find the mechanic fitted a second switch on the doors",
+    "Ask the mechanic to fit a switch to your own car",
+    "Push the car off the bridge out of spite",
+    "Give it back and drive her to her patient, which is where she was going"
+  ],
+  "could_go": "The player haggles her down to forty a week. The mechanic shakes on it, hands over the fob, and mentions that he has fitted switches to six other cars on her street, should the player be shopping again.",
+  "beats": [
+    "The car coughs and rolls to a stop halfway across the bridge",
+    "A trike walks up the bridge with a tow chain and two people on its back",
+    "The mechanic taps the dash and the headlights blink once, hello",
+    "The owner names a price, a weekly one",
+    "The fob changes hands, or the trike pulls the car home"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["competent-npc", "economic-exploitation", "hidden-information", "ownership-dispute"],
+  "npc_objectives": [
+    { "role": "owner", "wants": "to stop losing a car every month, and to be paid for this one if she cannot keep it" },
+    { "role": "mechanic", "wants": "to sell more kill switches, and to be paid for the tow either way" }
+  ],
+  "without_player": "The next thief takes it a week later; the switch kills it outside the garage, and the mechanic sells that thief a switch for his own car.",
+  "interruptions": [
+    "A bus stuck behind the dead car honks; the trike turns round to face it, and the bus driver decides to wait",
+    "Her patient phones, and she asks whoever has the car to drive her there first and argue after"
+  ],
+  "transferable_roles": [
+    "any car owner on a street of thefts can be the owner",
+    "a boat yard can fit a switch to a jon boat, and the boat dies mid-river"
+  ],
+  "persistent_effects": [
+    "the street's cars carry switches from then on, and cars stolen from it die in awkward places",
+    "the player's own vehicles can carry the mechanic's switch",
+    "the owner waves if she was paid, and if not, she has a second switch fitted that locks the doors with the thief inside"
+  ],
+  "natural_variations": [
+    "a pteranodon saddle with a whistle that calls the animal home, rider and all",
+    "a rented trike that kneels and will not stand when the hire runs out",
+    "a food truck whose stolen fridge stays locked",
+    "a stolen tame that has been trained to walk back to its stable at dusk"
+  ],
+  "failure_conditions": [
+    "the car is destroyed",
+    "the player leaves on foot before the trike arrives"
+  ],
+  "reusable_mechanics": [
+    "vehicles that can be stopped from afar by their owners",
+    "a victim who sells the stolen thing to the thief",
+    "a mechanic who profits from every theft on his street"
+  ],
+  "if_hostile": {
+    "harassed": "The mechanic leans on the trike and mentions the second switch on the door locks, and lets the player think about that",
+    "attacked": "The trike lowers its horns and pushes the car, player inside, back to the garage end of the bridge; the mechanic fights with a big wrench and knows where to hit",
+    "killed": "The trike stands over the mechanic and lets nobody near the car; the owner rings Forkhorn Recovery, which sends three more trikes and a bill",
+    "after": "The mechanic tells the other garages. Any car the player brings in is repaired well, and fitted with a switch they did not ask for, set to cut out a week later on a long road"
+  },
+  "worth": [
+    "the car on a weekly plan, the player's by right once it is paid",
+    "an ignition kill fob for the player's own vehicles",
+    "the mechanic as a contact: repairs at cost, and which cars on the street have no switch",
+    "bad luck: a car stolen from this street may die anywhere"
+  ],
+  "needs": ["drive", "walk", "speech", "emote", "talk", "trade", "give", "ride", "memory", "follow_up"],
+  "new_items": [
+    { "name": "ignition kill fob", "kind": "vehicle_part", "why": "fitted to any vehicle, it lets the owner stop it from afar; makes stealing anyone's car a gamble" },
+    { "name": "bill of sale", "kind": "document", "why": "makes a bought vehicle the player's by right, so a sale between people is more than a handshake" }
+  ],
+  "lines": [
+    "Forty a week. Or I take it back again and we both lose a morning.",
+    "That's the engine switch. There's another one. Guess where.",
+    "I've done six on this street. Just so you know.",
+    "Can we argue in the car? I've a patient at ten."
+  ]
+}

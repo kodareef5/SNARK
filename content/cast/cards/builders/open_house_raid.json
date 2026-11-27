@@ -1,41 +1,101 @@
 {
+  "format": 2,
   "id": "builders:open_house_raid",
   "name": "Open plan",
-  "pitch": "A realtor holds an open house at a fortified base while a tribe is raiding it. She tells the buyers the raiders are the renovation crew, the buyers start bidding against the C4, and the raiders begin to wonder who they could sell it to.",
+  "pitch": "A realtor shows buyers a timeshare in a base, the hours its owner spends asleep, while a tribe raids it. She does not stop the tour: every wall that falls knocks money off, one couple is waiting for the next blast, and the raiders would take a fee to spare the rest.",
   "roles": [
-    { "role": "realtor", "who": "a realtor in a blazer and lanyard with a tray of berries on toothpicks, who has never lost a sale" },
-    { "role": "buyers", "who": "four couples with clipboards and tape measures, cast:pedestrian, who think every blast is a feature" },
-    { "role": "raiders", "who": "three raiders in flak with C4 and a crowbar, tired, behind schedule" },
-    { "role": "owner", "who": "the base's owner, offline, asleep in the upstairs bed through all of it" }
+    { "role": "realtor", "who": "a realtor in a blazer and lanyard with berries on toothpicks, who has never lost a sale and sells sleeping hours as timeshares" },
+    { "role": "bargain", "who": "an older couple, cast:pedestrian, who only buy at raid prices and know every blast is a discount" },
+    { "role": "young", "who": "a young couple, cast:pedestrian, who want a home with the walls on and are priced out by each blast" },
+    { "role": "raiders", "who": "three raiders in flak with C4, paid by the vault, behind schedule" },
+    { "role": "owner", "who": "the base's owner, a Cast tribesman and never a real player, asleep upstairs, who lets the realtor rent out his sleeping hours" }
   ],
   "place": ["quiet", "storefront", "parking"],
   "player": [
-    "Tell the buyers it is a raid, and watch nobody believe you",
-    "Bid on the house yourself and outbid a crying couple",
-    "Stick a SOLD sign on a raider",
-    "Show the buyers the owner asleep upstairs as a staging piece",
-    "Join the raid and blow a hole where a buyer wanted a skylight"
+    "Bid on a timeshare night yourself",
+    "Broker a fee so the raiders take the vault and leave the walls",
+    "Blow the wall the bargain couple want gone, and split the discount with them",
+    "Tell the young couple what each blast costs them",
+    "Wake the owner",
+    "Join the raid"
   ],
-  "escalates": "Told the truth, the buyers take it as a pressure tactic and bid higher. The raiders breach the vault, find the buyers already in it measuring for shelves, and sell the base to them at dusk for less than the realtor asked. The owner logs in next morning to a new family in his kitchen and the realtor showing the house again, him included.",
+  "could_go": "The player gets the raiders a fee out of the realtor's commission to leave the walls. The young couple buy Tuesday nights, the bargain couple walk off, and the realtor gives the player her card and a cut.",
   "beats": [
     "The realtor greets buyers at the gate with the berry tray",
-    "A wall goes up in smoke; she calls it opening up the floor plan",
-    "The buyers bid louder after each blast",
-    "The raiders reach the vault and find it full of buyers",
-    "The base goes to the buyers, the raiders, the player, or the owner wakes to strangers"
+    "A wall goes up in smoke; she calls it opening the floor plan and knocks a little off",
+    "The bargain couple wait for the next blast before they bid",
+    "She takes the raiders aside and asks what it would take to stop at the vault",
+    "The owner wakes, sleeps on, or reads the policy on his nightstand"
   ],
-  "tone": ["absurd", "dark", "comic"],
-  "size": "big",
+  "tone": ["comic", "absurd", "dark"],
+  "size": "group",
   "repeat": "sometimes",
-  "needs": ["walk", "emote", "speech", "weapon", "talk", "trade", "carry", "crowd", "memory", "follow_up"],
+  "mechanisms": ["conflicting-objectives", "competent-npc", "economic-exploitation", "hidden-information"],
+  "npc_objectives": [
+    { "role": "realtor", "wants": "to close a sale before the walls are worth less than her commission" },
+    { "role": "bargain", "wants": "one more blast, then the place cheap" },
+    { "role": "young", "wants": "a whole house at a price they can pay, today" },
+    { "role": "raiders", "wants": "the vault, and to be gone before the owner's tribe logs in" },
+    { "role": "owner", "wants": "rent for the hours he sleeps, though his Seamsure Mutual foundation policy pays more if the walls come down" }
+  ],
+  "without_player": "The raiders take the vault, the realtor gets them to say the walls are sound for the brochure, and the bargain couple buy every weeknight at raid price. The owner wakes to rent on his chest and goes back to sleep.",
+  "interruptions": [
+    "A supply drop lands in the yard: the raiders, the buyers and the realtor each say it came with the house",
+    "Rain: the tour moves indoors, into the room the raiders are working in"
+  ],
+  "transferable_roles": [
+    "any fortified Cast base can be the house",
+    "a trike-run removals firm can replace the raiders",
+    "a land clerk can be the realtor"
+  ],
+  "persistent_effects": [
+    "the base keeps the walls it had when the tour ended, patched or not",
+    "buyers who won a night turn up on their nights and sleep there",
+    "the realtor's sign stays on the gate with the next viewing date"
+  ],
+  "natural_variations": [
+    "she sells weekends to one tribe and weekdays to another, who meet at the handover",
+    "an open house with no raid, and the bargain couple quietly hire one",
+    "a beach hut sold by the hours of low tide",
+    "she sells the base to the raiders, as an investment",
+    "a timeshare for a houseboat whose owner sleeps at sea"
+  ],
+  "failure_conditions": [
+    "the realtor is killed and nobody has her clipboard",
+    "the raiders leave with the vault and every buyer leaves with them"
+  ],
+  "reusable_mechanics": [
+    "timeshares of the hours a sleeper is offline",
+    "a price that falls with damage, watched by buyers",
+    "a raid that can be paid to stop"
+  ],
+  "if_hostile": {
+    "harassed": "She folds the player into the tour as the security consultant and adds it to the price",
+    "attacked": "The raiders, glad of a common enemy, turn their C4 on the player; the bargain couple bid lower",
+    "killed": "The bargain couple point at the body on the lawn and ask what that does to the price",
+    "after": "Her agency lists the player as a local hazard: buyers offer less when the player is near, and days later she offers the player a retainer to stand near her rivals' viewings"
+  },
+  "worth": [
+    "a cut of the commission for brokering the raiders' fee",
+    "a timeshare key: a bed in the base on set nights, usable as a respawn point",
+    "the raiders' share of the vault if the player joins them",
+    "her card: she finds the player a place to rent, at a discount",
+    "information: which of her listings have heavy sleepers"
+  ],
+  "needs": ["walk", "emote", "speech", "weapon", "talk", "trade", "give", "memory", "follow_up"],
   "items": ["core:c4", "core:berry", "core:flak_shirt"],
+  "new_items": [
+    { "name": "timeshare key", "kind": "document", "why": "what the realtor sells: a bed in a Cast base on set hours, a rentable respawn point and safehouse any card can use" },
+    { "name": "SOLD sign", "kind": "structure", "why": "the realtor's sign on the gate; a player can plant one on anything to claim it, and NPCs take it seriously" },
+    { "name": "foundation policy", "kind": "document", "why": "the owner's cover that pays when walls fall; gives NPCs and players a reason to want a raid finished" }
+  ],
   "lines": [
     "That's our renovation team. They're opening up the floor plan.",
-    "Did that wall just leave? Is that included?",
-    "Four hundred thousand! And I want whatever they're blowing up!",
+    "Wait for the next one, Harold. Then we bid.",
+    "Gentlemen. What would it take for you to stop at the vault?",
     "Lady, we are robbing this place.",
-    "Then you'll love the vault. Great natural light since about a minute ago.",
-    "He came with the house. He's a very deep sleeper."
+    "He comes with the nights. Very deep sleeper.",
+    "You'll love the vault. Great natural light since about a minute ago."
   ],
   "hours": [11, 17]
 }

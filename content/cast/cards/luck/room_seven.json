@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "luck:room_seven",
+  "name": "Room seven",
+  "pitch": "Room seven at the Dozehaven Motor Court has not been raided in three years, so the night clerk auctions it every night. She knows why: the man in room eight is a raider, his crew never hits a bed beside its own, and tonight he has paid his bill early.",
+  "roles": [
+    { "role": "clerk", "who": "the motel's night clerk, cast:worker, who runs the room auction with a desk bell and knows every guest's business" },
+    { "role": "raider", "who": "a quiet man in room eight with a duffel bag, cast:gang_teal, a Bayfront raider moving to a better motel tonight" },
+    { "role": "saleswoman", "who": "a travelling saleswoman, cast:worker, who checks the car park plates before she bids on anything" },
+    { "role": "tourists", "who": "a nervous tourist couple, cast:tourist, who read about room seven in their guidebook" }
+  ],
+  "place": ["motel", "parking", "quiet"],
+  "player": [
+    "Bid on room seven",
+    "Book room eight after the raider leaves, and be the lucky neighbour",
+    "Tell the tourists why the room is lucky",
+    "Pay the raider to stay one more night",
+    "Raid room seven tonight yourself"
+  ],
+  "could_go": "The saleswoman sees the raider packing his car and bids on room eight instead. The tourists win seven at a record price. The player pays for the raider's last night so the luck holds, and the clerk gives them a share of the room price.",
+  "beats": [
+    "The clerk rings the bell: room seven, opening bid",
+    "The tourists bid fast; the saleswoman walks out to the car park",
+    "The raider carries his bag to his car, early",
+    "The saleswoman comes back and bids on room eight",
+    "Room seven sleeps safe, or it does not"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "timing-dependency", "luck", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "clerk", "wants": "a high price for seven tonight, and the legend alive for tomorrow" },
+    { "role": "raider", "wants": "a better bed, now that his crew has paid him" },
+    { "role": "saleswoman", "wants": "a safe night at the lowest price" },
+    { "role": "tourists", "wants": "the lucky room, because the book said so and they only have one night" }
+  ],
+  "without_player": "The raider leaves. The clerk does not want the legend to break, so she rents room eight to her cousin at cost and tells him to look mean.",
+  "interruptions": [
+    "A raid on a motel down the road lights the sky, and the bidding on seven doubles",
+    "A raptor sleeps under the car park lights, and nobody will walk to room eight"
+  ],
+  "transferable_roles": [
+    "any lucky place with a hidden cause: a parking spot, a beach towel spot, a market pitch",
+    "any gang's member can be the neighbour who keeps it safe"
+  ],
+  "persistent_effects": [
+    "if room seven is raided the legend dies and the motel's prices fall; if it holds, the player can bid on later nights",
+    "the clerk calls the player when a guest wants a dangerous neighbour",
+    "the raider remembers who paid his bill"
+  ],
+  "natural_variations": [
+    "a lucky bench at the spawn where nobody is shot, because a sniper's spotter sits on it",
+    "a parking space where cars are never stolen, next to the tow yard boss's car",
+    "a lucky market pitch, beside the gang's own stall",
+    "a man who sells respawn tickets to beds he owns around the city, one in a vault, one in a raptor den"
+  ],
+  "failure_conditions": [
+    "the clerk sells the room before the auction",
+    "the raid crew changes motel too"
+  ],
+  "reusable_mechanics": [
+    "a lucky place whose luck has a cause someone can move",
+    "a nightly auction for safety",
+    "NPC sleepers who are only sims and never real players"
+  ],
+  "if_hostile": {
+    "harassed": "The clerk writes the player's plate on the board behind the desk, and every room costs them double",
+    "attacked": "She rings the bell three times; room eight's door opens and the raider leans out with a shotgun, last night or not",
+    "killed": "The raider treats it as a raid next door to him, and his crew comes to check on their man, which ends room seven's luck for good",
+    "after": "Dozehaven pins the player's photo on the cork board behind every desk in the chain: no room, no wake-up call, no refund"
+  },
+  "worth": [
+    "a safe respawn bed for the night, in a sure spot",
+    "a cut of the auction for keeping the legend alive",
+    "information: who sleeps where, from the clerk's book",
+    "luck: room seven's key, a charm that keeps a bed unraided one night"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "give", "memory", "follow_up"],
+  "new_items": [
+    { "name": "room seven key", "kind": "charm", "why": "the lucky key on its brass tag; a bed rented with it is less likely to be raided that night, and any motel card can sell one" }
+  ],
+  "lines": [
+    "Room seven! Three years unraided. Opening at forty.",
+    "I don't sell luck, sir. I sell a room. The luck's free.",
+    "Whose is the grey car in space eight?",
+    "Paid up. I'm out before midnight."
+  ],
+  "hours": [20, 2]
+}

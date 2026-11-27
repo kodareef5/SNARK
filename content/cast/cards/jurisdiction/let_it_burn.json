@@ -1,0 +1,93 @@
+{
+  "format": 2,
+  "id": "jurisdiction:let_it_burn",
+  "name": "Let it burn",
+  "pitch": "A tribe's base is on fire, but city crews may only enter a registered building, and registering hands the city the floor plan. The leader would rather it burned than have raiders read it, and the member whose room is burning shouts the door code to anyone who will listen.",
+  "roles": [
+    { "role": "captain", "who": "a fire captain, cast:worker, twenty years in, who has put out four tribe fires by finding a legal way in each time" },
+    { "role": "leader", "who": "the tribe's leader in riot gear, sure the floor plan would reach a raid crew by morning, and right about it" },
+    { "role": "member", "who": "a tribe member in his socks, whose room holds every saddle he has ever made" }
+  ],
+  "place": ["quiet", "parking", "road"],
+  "player": [
+    "Run in past the live turrets and fetch the saddles",
+    "Give the captain the code the member is shouting",
+    "Memorise the inside as it burns and sell the plan",
+    "Find the turret switch and turn them off one by one",
+    "Tell a raid crew the walls are down",
+    "Help the captain find a window"
+  ],
+  "could_go": "The captain finds the rule she needs: water through a window counts as outside. She sprays every room that has a window, the leader turns off one turret per room in return, and the member's room is saved, because he is the only one who put in a window.",
+  "beats": [
+    "Smoke from the roof; the engine pulls up and the hose comes off",
+    "The captain asks for the registration and the leader folds his arms",
+    "The member starts shouting numbers",
+    "The captain walks the walls with a torch, looking for a gap",
+    "Water goes in through a window, a door, or not at all"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["institutional-conflict", "conflicting-objectives", "competent-npc", "literal-rule", "hidden-information"],
+  "npc_objectives": [
+    { "role": "captain", "wants": "the fire out without sending her crew past live turrets into a building she cannot legally enter" },
+    { "role": "leader", "wants": "the layout secret, even if it costs a wing" },
+    { "role": "member", "wants": "his saddles, and to be in a tribe that values them" }
+  ],
+  "without_player": "The captain hoses every window, the leader trades turrets for rooms, and half the base survives. The next morning the member moves to a tribe across town and takes his saddles and his window with him.",
+  "interruptions": [
+    "A raid crew's car slows down at the end of the road, and the leader looks at it, then at the captain, and gives her the code",
+    "The fire reaches the tribe's tame pen and a trike walks out through the wall, making a door the captain can use",
+    "A hydrant down the road turns out to be a tribe's fake, and the captain needs a real one"
+  ],
+  "transferable_roles": [
+    "a paramedic who may not treat anyone inside a base without the owner's leave",
+    "a plumber called to a burst pipe in a vault",
+    "any NPC tribe's leader and any member"
+  ],
+  "persistent_effects": [
+    "the base rebuilds with windows, or with no windows at all",
+    "if the plan got out, the base is raided within two days through its new weak side",
+    "the member, if saved, turns up in other encounters with a saddle on his back as a rucksack"
+  ],
+  "natural_variations": [
+    "a flood in a vault, and the city pump crew needs the vault's code",
+    "a rex loose inside a gang's warehouse, and animal control needs a warrant",
+    "a heart attack inside a base, and the paramedic has to be let through four doors",
+    "a gas leak in a tribe's kitchen, and the gas board wants to read the meter",
+    "a burglar alarm that will not stop, and a neighbour with a ladder"
+  ],
+  "failure_conditions": [
+    "the base burns down before anyone decides",
+    "the leader orders the crew off and they go"
+  ],
+  "reusable_mechanics": [
+    "a public service that can only act where it is allowed in",
+    "a secret that is worth more than a building to its owner",
+    "a professional who knows the rule book better than the people hiding behind it"
+  ],
+  "if_hostile": {
+    "harassed": "The captain turns the hose on the player at full pressure and knocks them flat, then goes back to the fire",
+    "attacked": "Her crew are good with axes, and the tribe's turrets, still live, cover the street in front of the door",
+    "killed": "If the captain dies, the crew pulls back and lets it burn by the book. If the leader dies, the member gives the code at once",
+    "after": "City fire crews in that district answer the player's fires last for a week. The tribe posts the player's face; the member, if he lived, tells every tame shop in town"
+  },
+  "worth": [
+    "a rex saddle from the member's room, given or taken",
+    "the floor plan, sold to a raid crew or kept",
+    "the member as an ally: he makes saddles, and owes the player one",
+    "the captain's word: one fire on the player's own land answered first"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "carry", "give", "memory"],
+  "new_items": [
+    { "name": "rex saddle", "kind": "tame_gear", "why": "the member's craft, and what he is shouting about; riding gear any tamer would want" },
+    { "name": "fire hose", "kind": "tool", "why": "the captain's tool; puts out fires and knocks people down, and any fire card needs one" }
+  ],
+  "lines": [
+    "Registration, please.",
+    "Not a chance.",
+    "Four, four, nine, one! Four, four, nine, one!",
+    "Is that a window?",
+    "Water through a window is outside. Page twelve."
+  ]
+}

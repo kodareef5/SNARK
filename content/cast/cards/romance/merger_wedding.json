@@ -1,44 +1,95 @@
 {
+  "format": 2,
   "id": "romance:merger_wedding",
   "name": "Clause fourteen",
-  "pitch": "Two tribe leaders marry in a parking lot to merge their tribes, with both tribes as guests and the alliance contract as the vows. Each has secretly sent raiders to the other's empty base during the ceremony, and the two raiding parties meet halfway in the same rented van.",
+  "pitch": "Two tribe leaders marry in a parking lot to merge their tribes, and each has sent raiders to the other's empty base during the vows. The raiders meet in the one van the rental desk had, and work out that after the wedding they would be robbing themselves.",
   "roles": [
-    { "role": "bride", "who": "the leader of the Saltmarsh tribe, in a white dress over flak armour" },
-    { "role": "groom", "who": "the leader of the Overpass tribe, in a tux with a pick on his belt" },
-    { "role": "officiant", "who": "a notary in a cardigan reading the contract aloud, all thirty clauses" },
+    { "role": "bride", "who": "the leader of the Saltmarsh tribe, in a white dress over flak armour, who wants the Overpass base" },
+    { "role": "groom", "who": "the leader of the Overpass tribe, in a tux with a pick on his belt, who wants the Saltmarsh tames" },
+    { "role": "officiant", "who": "a notary in a cardigan, sharp and careful, who drafted the contract and holds both deposits" },
     { "role": "guests", "who": "two tribes in their best clothes on opposite sides of the aisle, every one armed" },
-    { "role": "raiders", "who": "four raiders from each tribe, sharing one van because there was only one at the rental desk" },
-    { "role": "cop", "who": "cast:cop, called about a large armed gathering, finding a wedding" }
+    { "role": "raiders", "who": "four raiders from each tribe sharing one rented van, paid by the item" }
   ],
   "place": ["parking", "road", "plaza", "busy"],
   "player": [
-    "Object when the officiant asks, and give a reason",
-    "Raid both empty bases yourself while every member is at the wedding",
+    "Object when the officiant asks, and give a reason she has to read out",
+    "Tell the bride where the groom's raiders are, and the groom where hers are",
     "Cut the cake early and end clause fourteen",
-    "Tell the bride where the groom's raiders are",
-    "Drive the raiders' van, and take it somewhere neither of them meant",
-    "Steal the Stake & Satin raidproof mattress off the gift table"
+    "Drive the raiders' van somewhere neither of them meant",
+    "Offer to witness the contract, which gives the witness a share of the deposit"
   ],
-  "escalates": "Clause fourteen says nobody raids until the cake is cut. If the player cuts it early, the reception becomes the raid: two tribes brawl across the lot in their good clothes, the cop calls for backup at a wedding, and the couple, back to back with a pike each, find they have never been so compatible. A month later they hold the anniversary in the same lot and send the player the bill for the cake.",
+  "could_go": "The raiders agree a third target, the caterer's lorry, and come back with the wedding cake. The officiant rules that clause fourteen is met, as the cake is now cut, and the couple dance while both tribes count the van.",
   "beats": [
     "Both tribes take their sides of the aisle, armed and smiling",
     "The officiant reads clause after clause; both leaders check their radios",
-    "Out on the road, two raiding parties climb into one van",
-    "The van comes back with loot from both bases, or the player in it",
-    "The cake is cut, early or on time, and everyone moves at once",
-    "A month later: an anniversary, an invoice, or a new war"
+    "On the road, two raiding parties climb into one van and stare at each other",
+    "The raiders argue, agree, and drive somewhere else",
+    "The cake arrives, late, by van; everyone looks at the officiant",
+    "She reads clause fourteen once more, and rules"
   ],
-  "tone": ["political", "absurd", "comic"],
-  "size": "big",
+  "tone": ["political", "comic", "absurd"],
+  "size": "group",
   "repeat": "once",
+  "mechanisms": ["conflicting-objectives", "literal-rule", "competent-npc", "institutional-conflict", "hidden-information"],
+  "npc_objectives": [
+    { "role": "bride", "wants": "the Overpass base, by marriage or by raid, whichever is cheaper" },
+    { "role": "groom", "wants": "the Saltmarsh tames, by marriage or by raid, whichever is quicker" },
+    { "role": "officiant", "wants": "the contract signed as written, her fee, and both deposits kept until the cake is cut" },
+    { "role": "guests", "wants": "a party, a free meal, and to be on the winning side when it ends" },
+    { "role": "raiders", "wants": "loot they can keep, and not to be the ones who rob their own new tribe" }
+  ],
+  "without_player": "The raiders rob the caterer; the cake arrives in their van; the officiant rules the clause met, signs, and releases the deposits. Nobody admits a thing.",
+  "interruptions": [
+    "The caterer arrives on foot with no cake and a story about a van",
+    "A stego wanders between the aisles, and both tribes try to tame it for the dowry"
+  ],
+  "transferable_roles": [
+    "two gangs, two food trucks or two rival garages can be the families",
+    "a priest, a ship's captain or a judge can be the officiant",
+    "a tame mammoth can be the getaway van"
+  ],
+  "persistent_effects": [
+    "the merged tribe holds both territories, and the area's gang colours change",
+    "the officiant becomes the city's notary for tribe deals, and turns up whenever two tribes sign anything",
+    "the player is the witness, the objector or the one who cut the cake, and both tribes remember which"
+  ],
+  "natural_variations": [
+    "a divorce in the same lot, splitting the tames by clause",
+    "the raiders find the bride's and groom's exes in the van too",
+    "the contract has a clause about the player, put in by the officiant as a test",
+    "an adoption: one tribe takes in a lone survivor by contract, with references"
+  ],
+  "failure_conditions": ["the wedding is called off", "the officiant leaves with the deposits", "the van never comes back"],
+  "reusable_mechanics": [
+    "a contract read aloud whose clauses NPCs follow and argue over",
+    "two sides each cheating, whose cheats meet in the middle",
+    "a notary NPC who holds deposits and rules on deals between tribes"
+  ],
+  "if_hostile": {
+    "harassed": "Both tribes close ranks; the officiant adds a clause banning the player from the reception, and it is read out",
+    "attacked": "Both tribes fight the player side by side in their good clothes, and find they like it",
+    "killed": "If the officiant dies the deposits are frozen; both tribes blame each other, then the player, and agree on that",
+    "after": "The merged tribe puts a bounty on the player, the first thing they ever agreed on, and pays it out of the wedding fund"
+  },
+  "worth": [
+    "a witness ribbon: the merged tribe's market sells to the player at members' prices",
+    "a share of the deposit for witnessing, paid by the officiant on the day",
+    "a Stake & Satin raidproof mattress off the gift table, which is not raidproof",
+    "loot from the raiders' van, if the player drives off with it"
+  ],
   "needs": ["walk", "emote", "speech", "talk", "crowd", "drive", "weapon", "shoot", "carry", "memory", "follow_up"],
-  "items": ["core:pike", "core:radio", "core:c4", "core:flak_shirt"],
+  "items": ["core:pike", "core:radio", "core:flak_shirt"],
+  "new_items": [
+    { "name": "tribe contract", "kind": "document", "why": "the vows; a deal between NPC tribes whose clauses they keep, sign and break" },
+    { "name": "witness ribbon", "kind": "wearable", "why": "marks the player as the contract's witness; the merged tribe's shops and guards treat them as a friend" },
+    { "name": "wedding cake", "kind": "consumable", "why": "the clause's trigger; when it is cut the contract binds, and slices feed a crowd" }
+  ],
   "lines": [
     "Clause fourteen: neither party shall raid until the cake is cut.",
     "Do you take this tribe, its tames and its debts?",
-    "Why is your van full of my stuff?",
-    "Why is your van full of MY stuff? It's the same van.",
-    "Officer, it's a wedding. The guns are a theme.",
+    "Why are you in my van? It's the same van.",
+    "If we rob them now, we rob us on Monday.",
+    "The cake is cut. It was cut by a lorry door. It counts.",
     "It said raidproof! It says raidproof on the plastic!"
   ],
   "hours": [14, 20]

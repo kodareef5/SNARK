@@ -1,0 +1,98 @@
+{
+  "format": 2,
+  "id": "menace_b:the_odds_board",
+  "name": "The odds board",
+  "pitch": "A bookie on the plaza chalks up odds on who the player will hit next. The people on the board can read: a retired boxer has bet her pension on herself to hit back, a nervous man pays hourly to be rubbed off, and a tenant has money on her landlord and keeps walking him past the player.",
+  "roles": [
+    { "role": "bookie", "who": "a sharp bookie with a chalkboard and a cash bag, cast:vendor, who sets the odds from the player's real habits" },
+    { "role": "boxer", "who": "a retired boxer in her sixties, cast:pedestrian, with a month's pension on herself to put the player down" },
+    { "role": "wiper", "who": "a nervous office worker, cast:worker, who pays the bookie ten dollars an hour to keep his name off the board" },
+    { "role": "tenant", "who": "a tenant, cast:pedestrian, with a big bet on her landlord, steering him round the plaza like a friend" },
+    { "role": "landlord", "who": "her landlord, cast:pedestrian, who thinks she has finally warmed to him" }
+  ],
+  "place": ["plaza", "busy", "bench"],
+  "player": [
+    "Pay a stranger to place a long-shot bet for you, then make it come in",
+    "Hit nobody at all and watch the bookie's book fall apart",
+    "Take on the boxer and see whether she earned her stake",
+    "Tell the landlord why his tenant is being so nice",
+    "Grab the cash bag"
+  ],
+  "could_go": "The player hits nobody. The bookie chalks a new line, THE MENACE BEHAVES, twelve to one, and the wiper, who has paid all day to be rubbed off, puts his last forty on it. He follows the player round the plaza begging them, very politely, to keep their hands in their pockets until six.",
+  "beats": [
+    "The bookie chalks names and odds, and heads turn to the player",
+    "The boxer stands where the player can see her and rolls her shoulders",
+    "The tenant walks her landlord across the player's path, again",
+    "The wiper pays, and his name is rubbed off",
+    "The player moves, and the bookie wipes and rewrites"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["economic-exploitation", "conflicting-objectives", "competent-npc", "luck", "hidden-information"],
+  "npc_objectives": [
+    { "role": "bookie", "wants": "a balanced book, whoever gets hit" },
+    { "role": "boxer", "wants": "to be picked, and to win, and to double her pension" },
+    { "role": "wiper", "wants": "to get through the afternoon unhit for as little as possible" },
+    { "role": "tenant", "wants": "her landlord picked, the payout, and a rent holiday while he recovers" },
+    { "role": "landlord", "wants": "a pleasant walk and his rent on the first" }
+  ],
+  "without_player": "With no player about, the bookie runs the board on a Bayfront man doing his rounds. He picks the boxer, she drops him, and the next day he walks a different street.",
+  "interruptions": [
+    "A raptor wanders onto the plaza and the bookie adds it to the board at evens",
+    "A rival bookie sets up opposite, offering odds on the player hitting the bookie",
+    "The landlord takes a call and wanders off, spoiling the tenant's plan"
+  ],
+  "transferable_roles": [
+    "any gang member, rancher or menace can be the one the board is about",
+    "any pedestrian can be on the board",
+    "a vendor can stand in for the bookie at a beach or a market"
+  ],
+  "persistent_effects": [
+    "the board's odds come from the player's real choices over days: hit the weak and the strong get long odds",
+    "if the boxer wins she starts training the plaza's regulars, and it gets harder to bully",
+    "the landlord finds out in a day or two, raises her rent, and both of them blame the player"
+  ],
+  "natural_variations": [
+    "odds on which car a reckless driver hits next, chalked at the junction",
+    "odds on which base a tribe raids tonight, chalked outside the bar",
+    "a pool on how long a fresh respawn lasts in underwear",
+    "bets on a raptor pack's next pick, taken at the park fence",
+    "odds on which market stall a tame trike knocks over first"
+  ],
+  "failure_conditions": [
+    "the player leaves the plaza and the board is wiped",
+    "the cash bag goes missing"
+  ],
+  "reusable_mechanics": [
+    "a betting board whose odds come from a player's real past choices",
+    "NPCs who read the board and act to change their odds",
+    "bettors who win when the player obeys or defies expectation"
+  ],
+  "if_hostile": {
+    "harassed": "The bookie shortens the harassed person's odds on the spot, and the boxer drifts closer",
+    "attacked": "A long shot who is hit is paid out from the bag at once, and is now the richest person on the plaza; the boxer fights back properly, and she is quick",
+    "killed": "Kill the bookie and the bag spills: every ticket-holder grabs, the boxer takes back exactly her stake, and asks the player for a fight later anyway",
+    "after": "The bookie keeps the player's record on the board as a form guide; if the player killed him, the top line each day is the player dying before noon, and a few NPCs take that bet and try to win it"
+  },
+  "worth": [
+    "a long-shot payout, bet through a stranger and made to come in",
+    "the boxer's wraps, light melee gloves, if the player fights her fair",
+    "the wiper's bribe to leave him alone, which grows each hour",
+    "the bookie's form guide on the city's other menaces and their habits",
+    "luck: a slip on the player surviving the day, which pays out at dusk"
+  ],
+  "needs": ["walk", "speech", "emote", "trade", "give", "memory", "weapon", "crowd"],
+  "new_items": [
+    { "name": "betting slip", "kind": "document", "why": "a ticket that pays if something happens; races, raids and fights could all use one" },
+    { "name": "boxing wraps", "kind": "wearable", "why": "the boxer's prize; light gloves that make unarmed hits stronger" }
+  ],
+  "lines": [
+    "Green coat, nine to two. The hat, evens.",
+    "Take me off. Here's another ten.",
+    "A month on me. A whole month.",
+    "This way, Mr Halden, it's quicker.",
+    "New line: the menace behaves. Twelve to one."
+  ],
+  "hours": [10, 19]
+}

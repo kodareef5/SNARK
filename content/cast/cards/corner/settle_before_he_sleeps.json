@@ -1,0 +1,89 @@
+{
+  "format": 2,
+  "id": "corner:settle_before_he_sleeps",
+  "name": "Settle before he sleeps",
+  "pitch": "A tamer missed her parasaur and put a tranq dart in a passing courier. He has about four minutes before he sleeps, and they both know that every minute he stays awake his claim gets cheaper.",
+  "roles": [
+    { "role": "tamer", "who": "a quick, excellent parasaur tamer with a dart rifle and a sack of berries, cast:worker, who has been sued before and learned from it" },
+    { "role": "courier", "who": "a bicycle courier with a dart in his neck and a parcel due across town in ten minutes, cast:worker" }
+  ],
+  "place": ["sidewalk", "corner", "park"],
+  "player": [
+    "Feed the courier stimberries, so he stays awake and his price holds",
+    "Slip him a narcoberry, so the tamer gets a bargain, for a cut",
+    "Pull the dart out and sell it back to whichever of them pays more",
+    "Take his parcel and deliver it before he wakes",
+    "Help the tamer with her parasaur, which is still standing there"
+  ],
+  "could_go": "He opens at five hundred and drops fifty a yawn. The player takes his parcel to deliver it, he signs at two hundred and sleeps happy on the bench, and the tamer pays the player in darts to sit with him till he wakes.",
+  "beats": [
+    "A dart thunks into the courier; the parasaur trots off",
+    "He writes a number on his hand with a pen",
+    "She looks at her watch and offers less",
+    "He yawns, and crosses the number out",
+    "He signs, sleeps, or keeps arguing on the pavement"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["timing-dependency", "conflicting-objectives", "competent-npc", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "tamer", "wants": "to settle cheaply before he can file a claim, then get her dart and her parasaur back" },
+    { "role": "courier", "wants": "enough to cover a missed delivery, signed before he falls asleep" }
+  ],
+  "without_player": "He settles at a third of his first price. She props him upright on the bench with the parcel in his lap and goes back to the parasaur, which waited for her.",
+  "interruptions": [
+    "A pharmacist on the corner sells the courier a stimulant at a mark-up, and his price doubles",
+    "The parasaur wanders back and nuzzles the courier, and he offers to settle for the parasaur",
+    "A jogger stops with the tamer's first missed dart in his calf and joins the queue"
+  ],
+  "transferable_roles": [
+    "any tamer with a tranq weapon can be the tamer",
+    "the darted person can be a cop, a tourist, a gang lookout or a bride on her way to church"
+  ],
+  "persistent_effects": [
+    "the tamer offers the player tame work at a friend's rate if they helped either side fairly",
+    "a courier who was helped delivers to the player's base free for a week",
+    "the tamer paints TRANQ ZONE, WEAR A HAT on the lamppost by her patch"
+  ],
+  "natural_variations": [
+    "a bola tangled round a tourist's legs, and a hunter who wants it back",
+    "a shock dart in an off-duty cop who has a notebook and all afternoon",
+    "a tame raptor's nip on a pizza man, settled in pizzas",
+    "a dart in the tamer's own client, the man paying for the parasaur",
+    "a pteranodon that dropped a fish through a windscreen, and its owner on the next roof"
+  ],
+  "failure_conditions": [
+    "the courier falls asleep before any deal",
+    "the dart is pulled early, he feels fine, and he simply cycles off"
+  ],
+  "reusable_mechanics": [
+    "a negotiation whose leverage drains on a timer the player can stretch or cut",
+    "torpor that works on people, and an NPC who prices it",
+    "stimberries and narcoberries as bargaining tools"
+  ],
+  "if_hostile": {
+    "harassed": "The tamer loads a second dart and says, kindly, that she has plenty",
+    "attacked": "She darts the player twice, fast and well, props them on the bench beside the courier and tucks her business card in each lap",
+    "killed": "The courier, now a witness, offers to forget what he saw for exactly the sum she owed him; the parasaur waits by her body",
+    "after": "Her friends in the tamers' co-op will not sell the player darts or tame gear for a week, and the courier tells the story at every door"
+  },
+  "worth": [
+    "a handful of her tranq darts for help",
+    "the courier's delivery fee, and a free delivery owed",
+    "a tame of the player's choosing, done by her at cost",
+    "the pulled dart itself, which either of them will buy back"
+  ],
+  "needs": ["walk", "emote", "speech", "weapon", "talk", "give", "trade", "memory", "follow_up"],
+  "items": ["core:dart_tranq", "core:stimberry", "core:narcoberry", "core:rifle"],
+  "new_items": [
+    { "name": "settlement form", "kind": "document", "why": "the signed waiver the deal turns on; any NPC hurt by the player or a tame could settle for money with one, and a forged one works once" },
+    { "name": "padded collar", "kind": "wearable", "why": "halves the torpor from darts to the neck; the lesson of this card, and useful to any player who works near tamers" }
+  ],
+  "lines": [
+    "Five hundred. Four-fifty. Why is the pavement so soft?",
+    "I'm not going to argue. I'm going to wait.",
+    "Sign here, before you sign off.",
+    "Whose parasaur is it now? Is it mine?"
+  ]
+}

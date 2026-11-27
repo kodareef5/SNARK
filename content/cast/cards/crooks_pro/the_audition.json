@@ -1,0 +1,98 @@
+{
+  "format": 2,
+  "id": "crooks_pro:the_audition",
+  "name": "The audition",
+  "pitch": "A planner auditions a crew for the museum's amber room in a diner's back booth: a safecracker, a tamer, a driver and a face, each the best they know. The player can try out for any chair, and the job she builds runs two nights later with whoever she picked.",
+  "roles": [
+    { "role": "planner", "who": "a heist planner in reading glasses with a notebook, who has never run a job that went wrong and keeps her crews small" },
+    { "role": "safecracker", "who": "an old safecracker, excellent and slow, who brought his own stethoscope and opens the diner's safe for practice" },
+    { "role": "tamer", "who": "a young tamer with a raptor on a lead that can fetch keys from a pocket, cast:pedestrian" },
+    { "role": "driver", "who": "a retired getaway driver who wants one last job and can park between two trikes without touching either" },
+    { "role": "face", "who": "a smooth con man in a good suit who is lying about everything, including his name, and is very good at it" }
+  ],
+  "place": ["diner", "parking", "storefront"],
+  "player": [
+    "Try out for any chair, and prove it in the car park",
+    "Help a candidate win a chair, for a share of theirs",
+    "Sabotage a rival candidate's test",
+    "Warn the museum's night guard, for the museum's reward",
+    "Learn the plan and run the job yourself a night early"
+  ],
+  "could_go": "The player tries out as driver against the old driver and loses the parking test by a hand's width. The planner hires the player as the face instead, because the player talked their way into the booth, and the face she turned away starts asking the player questions.",
+  "beats": [
+    "The planner orders coffee and calls the first name",
+    "The safecracker opens the diner's safe while the owner times him",
+    "The tamer's raptor fetches the planner's car keys from her coat",
+    "The driver parks between two trikes in the lot, slowly",
+    "The face orders the most expensive meal and does not pay",
+    "The planner writes four names, crosses one out, and picks up the bill"
+  ],
+  "tone": ["comic"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["competent-npc", "relationship-development", "timing-dependency", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "planner", "wants": "the best crew at the smallest cut, and nobody who talks" },
+    { "role": "safecracker", "wants": "a chair, and time to do the job properly" },
+    { "role": "tamer", "wants": "a name in the business, and a cut big enough to buy a second raptor" },
+    { "role": "driver", "wants": "one last job, so he retires a winner" },
+    { "role": "face", "wants": "a chair, or failing that, something to sell" }
+  ],
+  "without_player": "She picks the safecracker, the driver and the tamer, and sends the face away. By morning the face has talked his way into a job as the museum's night guard, and he is waiting to be offered a cut.",
+  "interruptions": [
+    "A museum guard comes in for coffee, and every candidate has to stay in character",
+    "The tamer's raptor smells the kitchen and the audition stops for raw steak",
+    "The diner owner wants a cut for his safe, and the planner pays him in the safecracker's time"
+  ],
+  "transferable_roles": [
+    "any job can be auditioned: a supply drop catch, a sleeper's flat, a racing dodo",
+    "a tribe's leader can audition raiders the same way",
+    "a rejected candidate can turn up in any other crooks card as a crew member or rival"
+  ],
+  "persistent_effects": [
+    "the job runs two nights later, and the amber room is robbed, defended or empty",
+    "candidates who lost remember who beat them and why",
+    "the planner's crews in later cards include whoever the player helped, or the player"
+  ],
+  "natural_variations": [
+    "auditions for a raid crew, where the test is breaching the diner's bathroom door",
+    "a smuggler auditioning tames for a crossing, and the best swimmer is a trike",
+    "a con artist auditioning marks instead of partners",
+    "a rival planner holding auditions at the next booth for the same job"
+  ],
+  "failure_conditions": [
+    "a real guard recognises the planner",
+    "the planner decides the booth is too crowded and leaves before the last test"
+  ],
+  "reusable_mechanics": [
+    "an NPC crew built from candidates the player can help, beat or replace",
+    "a planned job that runs later with consequences in the world",
+    "rejected NPCs who come back as rivals in other cards"
+  ],
+  "if_hostile": {
+    "harassed": "The planner auditions the player on the spot: anyone who can make a booth uncomfortable can make a guard uncomfortable, and she offers them the muscle chair",
+    "attacked": "Four specialists react like four specialists: the raptor goes for the ankles, the driver has the engine running, the safecracker is under the table, the face insists he is a customer",
+    "killed": "Her notebook drops: the whole job in pages, times and weak points, runnable by whoever holds it and whoever is left in the booth",
+    "after": "If the player ruined the job, the tamer's raptor knows their scent and growls at them for days; if the job ran, the planner sends the player's cut, or her regards"
+  },
+  "worth": [
+    "a chair in the job and a share of the amber room",
+    "the plan notebook: a whole heist the player can run",
+    "recruits: candidates the player can hire for their own jobs later",
+    "the museum's reward for a warning: a fossil trophy and a pass",
+    "luck: one piece of amber holds a mosquito, and it is a charm"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "follow", "memory", "follow_up"],
+  "new_items": [
+    { "name": "heist plan", "kind": "document", "why": "a target, a time, the roles and the weak point; any NPC or player who holds it can run the job" },
+    { "name": "amber with a mosquito", "kind": "charm", "why": "the amber room's prize; a luck charm and a trophy that collectors pay for" },
+    { "name": "safecracker's stethoscope", "kind": "tool", "why": "opens NPC safes given time; a reward from the safecracker and useful in any burglary" }
+  ],
+  "lines": [
+    "Four chairs. I'm sitting in one of them.",
+    "Forty seconds. I'm getting old.",
+    "Keys. Good girl. No, those are mine.",
+    "I'll have the lobster. It's on him."
+  ],
+  "hours": [21, 3]
+}

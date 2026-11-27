@@ -1,0 +1,71 @@
+{
+ "format": 2,
+ "id": "info:lost_phone",
+ "name": "The lost phone",
+ "pitch": "A phone rings on a bench, and the caller says it is his and to leave it there. A man walks up claiming it, and a woman offers cash for it; the real owner is a tow dispatcher whose whole fleet is in that phone.",
+ "roles": [
+  {"role": "owner", "who": "a sharp tow dispatcher calling from a borrowed phone, cast:worker"},
+  {"role": "claimant", "who": "a pleasant man who sat on this bench an hour ago and saw the lock screen, cast:pedestrian"},
+  {"role": "buyer", "who": "a repo agent who wants the dispatcher's contacts"}
+ ],
+ "place": ["bench", "plaza", "sidewalk"],
+ "player": [
+  "Answer it and ask the caller a question only the owner would know",
+  "Hand it to the claimant, who describes the lock screen perfectly",
+  "Sell it to the buyer",
+  "Keep it and see who calls next"
+ ],
+ "could_go": "The owner tells the player to ask the claimant what the phone is called. He does not know it is called Big Mama, and he leaves fast.",
+ "beats": [
+  "A phone buzzes on an empty bench",
+  "The claimant walks up quickly, patting his pockets",
+  "The buyer watches from the next bench and holds up some notes",
+  "The phone rings again"
+ ],
+ "tone": ["comic"],
+ "size": "micro",
+ "repeat": "often",
+ "mechanisms": ["hidden-information", "ownership-dispute", "mistaken-identity", "competent-npc"],
+ "npc_objectives": [
+  {"role": "owner", "wants": "her phone and forty drivers' numbers back before the evening rush"},
+  {"role": "claimant", "wants": "a phone to sell, at no risk"},
+  {"role": "buyer", "wants": "the list of which cars are being towed where"}
+ ],
+ "without_player": "The claimant takes the phone; the owner tracks it on her laptop, and two of her tow trucks are waiting at the pawn shop when he gets there.",
+ "interruptions": [
+  "A pteranodon lands on the bench and takes the phone, and all three chase it"
+ ],
+ "transferable_roles": ["a wallet or a tame whistle can be what is lost", "any professional with a full contact list can be the owner"],
+ "persistent_effects": [
+  "the owner remembers who returned the phone, and her trucks treat their car kindly",
+  "the claimant turns up at other benches doing the same thing"
+ ],
+ "natural_variations": [
+  "the owner dispatches for Forkhorn Recovery, and her trucks are trikes",
+  "the claimant is honestly mistaken and has the same phone",
+  "the phone holds a photo of a supply drop's landing site"
+ ],
+ "failure_conditions": ["the phone's battery dies", "someone takes it and leaves the district"],
+ "reusable_mechanics": ["a lost object with several rival claimants and one test", "a found item that holds a contact or a map pin"],
+ "if_hostile": {
+  "harassed": "The claimant gives up at once and walks away; he is not paid enough for this",
+  "attacked": "The buyer drops the money and runs; the claimant fights for about two seconds",
+  "killed": "The phone keeps ringing on the bench, and the owner hears everything",
+  "after": "No tow truck in the city will help the player's car for a week, and one may tow it away"
+ },
+ "worth": [
+  "a reward from the owner and a free tow whenever the player needs one",
+  "the buyer's cash, and a dispatcher who now wants the player found",
+  "a map pin from the phone's photos, if the player looks through it"
+ ],
+ "needs": ["walk", "speech", "emote", "talk", "trade", "give", "memory", "follow_up"],
+ "new_items": [
+  {"name": "found phone", "kind": "document", "why": "a phone the player can read; it carries a contact, a map pin or a call that starts another card"},
+  {"name": "tow voucher", "kind": "document", "why": "the dispatcher's thanks; one free tow of a wrecked or stuck vehicle to the player's base"}
+ ],
+ "lines": [
+  "Don't touch it. Ask him what it's called.",
+  "That's mine. It's got a dog on it. A brown dog.",
+  "Forty for the phone. Eighty if you didn't see me."
+ ]
+}

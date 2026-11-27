@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "menace:bounty_jar",
+  "name": "The bounty jar",
+  "pitch": "The player shot an old woman's trike for its hide, and now a jar on her porch says BOUNTY under a drawing of the player, and neighbours drop in coins as they pass. A bounty hunter on the bench opposite watches it fill, and will move when it is worth his afternoon.",
+  "roles": [
+    { "role": "owner", "who": "an old woman in a sun hat, cast:pedestrian, who raised the trike from an egg and wants an apology more than blood" },
+    { "role": "neighbours", "who": "passing neighbours, cast:pedestrian, who drop in a coin and a remark" },
+    { "role": "hunter", "who": "a patient professional bounty hunter, cast:worker, who counts the jar from across the road with a spyglass" }
+  ],
+  "place": ["sidewalk", "quiet", "bench", "apartment"],
+  "player": [
+    "Put money in the jar yourself, and see what that does",
+    "Bring her a trike egg",
+    "Pay the hunter to leave before the jar is full",
+    "Take the jar",
+    "Apologise, in person, on the porch"
+  ],
+  "could_go": "The player brings a trike egg. She takes it in both hands, looks at the player for a long time, and tips the jar into their palm: buying it out was always allowed. The hunter folds his spyglass, crosses the road, and asks if the player has more eggs, because he knows three other jars.",
+  "beats": [
+    "The jar sits on the porch rail with the drawing taped on",
+    "A neighbour drops a coin and reads the drawing aloud",
+    "The hunter checks the jar through his spyglass",
+    "The player passes; the old woman sees them and stands up",
+    "The jar is bought out, stolen, or full"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["persistent-investigation", "social-obligation", "economic-exploitation", "relationship-development"],
+  "npc_objectives": [
+    { "role": "owner", "wants": "an apology, and a trike to raise again" },
+    { "role": "neighbours", "wants": "the menace gone from their street, cheaply" },
+    { "role": "hunter", "wants": "a jar worth his time, and a target who is awake, alone and not too good a shot" }
+  ],
+  "without_player": "The jar fills slowly for days. The hunter decides it is not enough, writes the sum in his book, and moves to a fuller jar two streets away. She buys a dodo.",
+  "interruptions": [
+    "A raptor gets onto the porch and the hunter shoots it, free of charge, and she bakes him a cake",
+    "Rain fills the jar with water, and the neighbours set out a second one under the awning"
+  ],
+  "transferable_roles": [
+    "any victim can set out a jar: a vendor, a stuntman's wife, a gang's widow",
+    "the counter class instructor can be the one who drew the picture"
+  ],
+  "persistent_effects": [
+    "each new harm the player does on that street adds coins to the jar",
+    "a stolen jar is replaced next morning by a bigger one, chained to the rail",
+    "if the player made peace, her new trike grows up on the street and lets them pass",
+    "other victims in the district hear of the jar and set out their own"
+  ],
+  "natural_variations": [
+    "a church collection plate for a stolen bell",
+    "a tip jar at a bar for whoever brings back the stolen jukebox",
+    "a vet's waiting-room jar for a tame that was shot",
+    "a tribe's war chest that buys a tame rex to send after the raider"
+  ],
+  "failure_conditions": [
+    "the jar is bought out",
+    "the hunter takes a fuller job elsewhere"
+  ],
+  "reusable_mechanics": [
+    "a bounty that grows from many small payments and draws a hunter at a threshold",
+    "a bounty the player can buy out instead of fight",
+    "a hunter who only hunts targets who are online and awake, by his own rule"
+  ],
+  "if_hostile": {
+    "harassed": "She sits on the porch with the jar in her lap and tells each neighbour, as they pass, exactly what the player just said",
+    "attacked": "The hunter stands, decides the jar is worth his afternoon after all, and the neighbours empty their pockets into it as he crosses the road",
+    "killed": "The jar overflows by sundown; the hunter takes the job, and a second hunter turns up for the overflow",
+    "after": "The hunter learns the player's routes and comes when they are alone and awake, never to a sleeping body. If he loses, he sells the bounty on to someone better and keeps a cut"
+  },
+  "worth": [
+    "buying out the jar costs less than fighting the hunter",
+    "the old trike's saddle, from her shed, if the player makes peace",
+    "a standing welcome on her street, and her cooking",
+    "the hunter's book: the other jars in the district, for a player who hunts bounties",
+    "luck: one coin in the jar is old and worth more than the rest put together"
+  ],
+  "needs": ["walk", "speech", "emote", "talk", "give", "trade", "shoot", "memory", "follow_up"],
+  "new_items": [
+    { "name": "bounty jar", "kind": "structure", "why": "her jar; anyone can set one out to crowdfund a bounty on a named person, it shows the sum and draws hunters" },
+    { "name": "trike saddle", "kind": "tame_gear", "why": "her late trike's saddle, given in peace; lets the player ride a tamed trike" }
+  ],
+  "lines": [
+    "That's you. The nose is a bit kind.",
+    "Not enough yet. Another week.",
+    "Twenty years I raised her. You owe me an egg.",
+    "Every coin is a vote, dear."
+  ]
+}

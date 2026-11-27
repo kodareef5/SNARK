@@ -1,0 +1,91 @@
+{
+  "format": 2,
+  "id": "warm:returned_with_regrets",
+  "name": "Returned with regrets",
+  "pitch": "The morning after a raid, the raider knocks on the victim's door to return the one thing he did not mean to take: her late mother's photo album. She asks him in for coffee, because he is the only person who knows who paid for the raid.",
+  "roles": [
+    { "role": "raider", "who": "a polite professional raider, cast:pedestrian, who lives three streets away and wants to keep a good name on his own block" },
+    { "role": "owner", "who": "the woman whose house was raided, cast:pedestrian, an accountant who reads people the way she reads ledgers" }
+  ],
+  "place": ["sidewalk", "apartment", "quiet"],
+  "player": [
+    "Pay the raider for his client's name and sell it to her",
+    "Tell her where the rest of her things are being fenced",
+    "Offer to guard her house while she rebuilds",
+    "Help her hire the raider to raid his own client",
+    "Rob the raider on the way out, with her watching from the window"
+  ],
+  "could_go": "She never asks for the name. She pours a second cup and offers him a job: the same raid, on whoever paid for hers, at twice his fee. He takes it, and needs a lookout, and looks at the player.",
+  "beats": [
+    "He knocks and holds out the album with both hands",
+    "She looks at him a long time and opens the door wider",
+    "Coffee; she asks nothing; he talks to fill the quiet",
+    "She notices which of her things he does not look at",
+    "One of them makes an offer"
+  ],
+  "tone": ["wholesome", "dark", "comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "social-obligation", "relationship-development", "competent-npc"],
+  "npc_objectives": [
+    { "role": "raider", "wants": "to stay a decent neighbour where he lives, and to keep his client's name, which is his living" },
+    { "role": "owner", "wants": "to know who paid for the raid, and to make it cost them more than it cost her" }
+  ],
+  "without_player": "They drink coffee and he keeps the name. By evening she has worked it out from what he did not say. A week later the client's house is raided, and nobody can prove who arranged it.",
+  "interruptions": [
+    "Her insurance assessor arrives early with a clipboard and asks the raider which room he is from",
+    "A neighbour leans over the fence to say good morning to both of them by name",
+    "His phone rings; it is the client, asking whether the job went well"
+  ],
+  "transferable_roles": [
+    "any raider with a conscience can come to the door: a tribe's junior, a hired gun on his first job",
+    "the victim can be a shopkeeper, a tamer whose eggs were taken, a retired cop",
+    "the returned thing can be a tame's name tag, a trophy, a box of letters"
+  ],
+  "persistent_effects": [
+    "the client's house is raided days later, and the player may be named in it",
+    "the raider nods to the player on his block and will not take a job against them for a week",
+    "her rebuilt house has a wall in a shape the raider suggested"
+  ],
+  "natural_variations": [
+    "the raider brings back a dead woman's urn and stays for the anniversary",
+    "the victim recognises the raider as her old student",
+    "two raiders turn up to return the same album, from rival crews",
+    "she raided him first, years ago, and he has never mentioned it"
+  ],
+  "failure_conditions": [
+    "she shuts the door on him and keeps the album",
+    "his crew drive by and he leaves in a hurry"
+  ],
+  "reusable_mechanics": [
+    "an heirloom item worth more returned than sold",
+    "a raid that leaves a name someone will pay for",
+    "an NPC who hires a raid back against whoever paid for hers"
+  ],
+  "if_hostile": {
+    "harassed": "He steps outside and shuts her door behind him: not here, this is where he lives",
+    "attacked": "He throws a smoke grenade and leaves through her garden; she is already on the phone to her insurer, describing the player as a second raider",
+    "killed": "His raid ledger falls out of his jacket with the client's name in it; she picks it up first and thanks the player without warmth",
+    "after": "Her claim names the player, so her insurer refuses them cover; the raider respawns, remembers, and tells every crew in the district which house is the player's and how it is built"
+  },
+  "worth": [
+    "the client's name, which both of them will pay for",
+    "the lookout's cut of the return raid",
+    "a map pin to the fence holding the rest of her things",
+    "a favour from a professional raider: one week when he will not take a job against the player"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "memory", "follow_up"],
+  "items": ["core:grenade_smoke"],
+  "new_items": [
+    { "name": "family photo album", "kind": "prop", "why": "the thing taken by mistake; an heirloom any raid can carry off, worth little sold and a lot returned" },
+    { "name": "raid ledger", "kind": "document", "why": "the raider's book of who paid whom to hit what; one page is a client's name and a target" }
+  ],
+  "lines": [
+    "This wasn't on the list. I'm sorry.",
+    "Milk? You'd know. You've been in my kitchen.",
+    "I don't give out names. It's the whole job.",
+    "You didn't look at the safe once. Interesting.",
+    "Same price as mine. Twice, for the trouble."
+  ],
+  "hours": [7, 11]
+}

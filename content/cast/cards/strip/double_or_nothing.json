@@ -1,35 +1,92 @@
 {
+  "format": 2,
   "id": "strip:double_or_nothing",
   "name": "Double or nothing",
-  "pitch": "A man takes bets that he can jump off a parking garage and walk back up before the cops come, and he always wins, because his bed is in the motel next door. Tonight raiders sold his mattress at auction while he slept, and he hasn't noticed.",
+  "pitch": "A man takes bets that he can jump off a parking garage and walk back from his motel bed before the count of a hundred. Tonight a raider sold that bed at auction while he slept, and his sister, who runs the book, has seen it on the raider's cart and quietly bet against him.",
   "roles": [
-    { "role": "jumper", "who": "a man in a crash helmet with his record chalked on his chest, 41-0, cast:pedestrian" },
-    { "role": "sister", "who": "his sister with a cash box, taking the bets at the kerb" }
+    { "role": "jumper", "who": "a man in a crash helmet, 41-0 chalked on his chest, cast:pedestrian, who believes in his record" },
+    { "role": "sister", "who": "his sister with a cash box at the kerb, a sharp bookmaker who always balances the book" },
+    { "role": "raider", "who": "a mattress dealer with a hand cart outside the motel, cast:worker, who sells what raiders lift" }
   ],
   "place": ["parking", "sidewalk", "busy"],
   "player": [
-    "Bet he walks back, then push him before the count",
-    "Buy his mattress off the raider selling it on the corner",
-    "Catch him mid-fall on a pteranodon and fly off with him",
-    "Jump with him and beat him back"
+    "Tell the jumper his bed is on the cart before he climbs",
+    "Bet with the sister, against her brother",
+    "Buy the bed off the dealer, then sell it to whichever of them pays more",
+    "Put down your own bed near the garage and jump with him",
+    "Catch him mid-fall on a pteranodon and spoil every bet"
   ],
-  "escalates": "With no bed, he respawns naked at the far city spawn. The crowd waits, then turns on the sister for the money, and the player can sell her the mattress back at five times the price.",
+  "could_go": "The player buys the bed off the cart and drags it back into the motel room before the jump. The jumper strolls back at the count of sixty; the sister loses her own bet, pays the player twice what the bed cost, and makes them her runner.",
   "beats": [
-    "The sister calls the odds; a crowd gathers under the garage",
+    "The sister calls the odds; a few people bet under the garage",
+    "She glances at the dealer's cart, and slips her own slip into the box",
     "He climbs, waves and jumps",
-    "He walks back from the motel in two minutes, or does not",
-    "The crowd collects, waits, or riots at the cash box"
+    "She counts; the crowd watches the motel door",
+    "He walks out at sixty, or the count reaches a hundred"
   ],
-  "tone": ["crude", "comic", "dark"],
-  "size": "simple",
+  "tone": ["comic", "dark", "crude"],
+  "size": "local",
   "repeat": "sometimes",
-  "needs": ["walk", "emote", "speech", "trade", "fly", "carry", "crowd", "memory"],
+  "mechanisms": ["hidden-information", "conflicting-objectives", "competent-npc", "timing-dependency", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "jumper", "wants": "a forty-second win and his cut of the box" },
+    { "role": "sister", "wants": "to win whichever way it goes; tonight that means her brother losing" },
+    { "role": "raider", "wants": "the best price for the bed, ideally from someone who needs it very badly right now" }
+  ],
+  "without_player": "He respawns at the far city spawn; the sister pays out on a loss, keeps her own winnings, and buys the bed back for his birthday. He takes the bus back and does not speak to her.",
+  "interruptions": [
+    "A busker sets up under the garage and the crowd moves to watch him instead",
+    "The motel's night manager wheels the dealer's cart away, as it is blocking the fire door"
+  ],
+  "transferable_roles": [
+    "a street preacher whose tame raptor eats him, proving life after death, can be the jumper",
+    "a magician who saws his assistant in half for real while she takes a taxi back can be the act",
+    "any shop with a bed in the back room can be the motel"
+  ],
+  "persistent_effects": [
+    "the jumper's record changes on his chest, and he is a little more careful who knows where he sleeps",
+    "the sister turns up at other street acts taking bets, and offers the player odds on their own stunts",
+    "the dealer remembers who bought from him and offers the next bed he lifts first"
+  ],
+  "natural_variations": [
+    "the preacher's tame raptor eats him, and someone has moved his sleeping bag across the city",
+    "the magician's assistant respawns to the north and her taxi is late, so he must keep talking",
+    "a man bets he can get from the morgue to his own funeral before it ends",
+    "two jumpers race back to the same bed",
+    "the bed was sold to the jumper's rival, who is now standing in the crowd"
+  ],
+  "failure_conditions": ["nobody bets", "the jumper will not climb", "the cash box is stolen"],
+  "reusable_mechanics": [
+    "a stunt that only works because the performer respawns nearby, and a bed that can be moved",
+    "a bookmaker NPC who takes bets on any street act and on the player",
+    "a dealer who resells what raiders lift, to the person who just lost it"
+  ],
+  "if_hostile": {
+    "harassed": "The sister puts odds on the player on her chalkboard: how long before someone hits them",
+    "attacked": "The jumper takes the hit and grins; dying is his commute, and he walks back to collect",
+    "killed": "Killing the jumper counts as a jump; the crowd boos the player for spoiling the count and the sister pays out early",
+    "after": "The sister takes bets on the player's next death, wherever they are, and sends the winnings to whoever finally does it"
+  },
+  "worth": [
+    "winnings at the sister's odds, which are fair, which is her trick",
+    "a crash helmet from the jumper, if the player beats him back",
+    "the bed itself, bought low and sold high",
+    "a betting slip from the sister, good for a bet on any street act in the city",
+    "luck: a bet on him tonight is a likely loss; a bet against him, a likely win"
+  ],
+  "needs": ["walk", "emote", "speech", "trade", "fly", "carry", "crowd", "memory", "follow_up"],
+  "new_items": [
+    { "name": "betting slip", "kind": "document", "why": "the sister's slip; a bet on any NPC stunt or on the player, paid out when it settles" },
+    { "name": "crash helmet", "kind": "wearable", "why": "the jumper's trademark; cuts fall damage a little and can be won from him" },
+    { "name": "auction lot tag", "kind": "document", "why": "the dealer's tag on a lifted NPC bed; shows who sold it and where it slept before" }
+  ],
   "lines": [
-    "Ten to one he's back before the cops are!",
+    "Ten to one he's back by the hundred!",
     "It's not falling. It's commuting.",
     "Forty-one and oh! Sleep through anything, that's my mattress!",
-    "Why am I naked by the bus station?",
-    "He'll be here. He's always here. Give it a minute."
+    "Stake and Satin. Says raidproof. Twenty, as is.",
+    "Why am I by the bus station? Where's my bed?",
+    "Ninety-eight. Ninety-nine. Sorry, love."
   ],
   "hours": [19, 3]
 }

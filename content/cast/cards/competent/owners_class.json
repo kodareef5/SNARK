@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "competent:owners_class",
+  "name": "The owners' class",
+  "pitch": "A raptor trainer runs the city's licence class in the park, paid per raptor that passes. The raptors are fine by week two; the owners are the problem, and she trains them with the same clicker.",
+  "roles": [
+    { "role": "trainer", "who": "a raptor trainer with a clicker and a pouch of jerky, cast:worker, the best in three cities" },
+    { "role": "owners", "who": "three owners, cast:pedestrian: a businessman who skips the homework, a woman who feeds treats on the sly, a man who shouts" },
+    { "role": "raptors", "who": "three tame raptors on leads, each sitting nicely" }
+  ],
+  "place": ["park", "quiet"],
+  "player": [
+    "Enrol your own tame",
+    "Take the businessman's raptor through the test for him, for a fee",
+    "Sell the owners treats behind her back",
+    "Bring a wild raptor to class",
+    "Unclip a lead and see whose voice the raptor follows"
+  ],
+  "could_go": "The player enrols a tame. She clicks at the player, not the tame, three times, and the tame sits. The businessman pays the player to walk his raptor through the test in his coat; she passes the raptor and fails the coat.",
+  "beats": [
+    "She clicks; three raptors sit; an owner says no and they stand",
+    "She clicks at that owner; he stops talking",
+    "The secret feeder slips a treat, and her raptor stops listening to anyone",
+    "The test: walk the lead past a dodo",
+    "She signs the licences, or does not"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "local",
+  "repeat": "often",
+  "mechanisms": ["competent-npc", "learned-behavior", "institutional-conflict", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "trainer", "wants": "passes, because the city pays per licence and the failures come back to bite people" },
+    { "role": "owners", "wants": "a park licence for their raptor with as little work as possible" },
+    { "role": "raptors", "wants": "the jerky, from whoever has it" }
+  ],
+  "without_player": "Two pass. The secret feeder fails and blames her raptor, so the trainer gives the raptor the clicker for ten minutes, and the owner passes next week.",
+  "interruptions": [
+    "A wild dodo strolls across the field; every raptor freezes, she clicks once, and only hers stay down",
+    "A jogger with jerky in his pocket runs past, and three raptors leave with him"
+  ],
+  "transferable_roles": [
+    "any tame can be the class: dodos, trikes, pteranodons on long lines",
+    "a driving instructor can run the same class for riders"
+  ],
+  "persistent_effects": [
+    "a player's tame that passes wears a park licence and knows one more command",
+    "her graduates turn up around the city, good or bad, and she is blamed or praised",
+    "she remembers the player's tame by name and asks how it is doing"
+  ],
+  "natural_variations": [
+    "a pteranodon recall class on a rooftop",
+    "a rex class with one pupil and a very long lead",
+    "a class for a tribe's new recruits on taking orders",
+    "a class where the player's raptor is the best and the others copy it"
+  ],
+  "failure_conditions": [
+    "the raptors chase something off the field",
+    "rain cancels the class"
+  ],
+  "reusable_mechanics": [
+    "a trainer who can teach a player's tame a new command",
+    "a tame licence that changes how cops and wardens treat a tame",
+    "people trained by the same signal as their animals"
+  ],
+  "if_hostile": {
+    "harassed": "She clicks at the player; the three raptors turn and sit facing them, all at once, very still",
+    "attacked": "One click and the three raptors are between her and the player; a second click and they are not sitting",
+    "killed": "The raptors stay sitting, as trained, until someone opens the jerky pouch; whoever does has three raptors",
+    "after": "Her graduates have learned her click for that one; for a week licensed raptors in every park turn to look when the player passes"
+  },
+  "worth": [
+    "a park licence for the player's tame, so cops and wardens leave it be",
+    "a new command for a tame: stay, guard or fetch",
+    "her clicker, which every raptor she trained obeys",
+    "paid work helping her with the owners",
+    "luck: a raptor from the class picks the player and follows them home"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "follow", "ride", "memory"],
+  "items": ["core:jerky"],
+  "new_items": [
+    { "name": "training clicker", "kind": "tool", "why": "her tool; teaches a tame one new command, and tames she trained obey whoever clicks it" },
+    { "name": "park licence tag", "kind": "tame_gear", "why": "a collar tag that lets a tame walk in parks and streets without cops or wardens acting; useful to any tamer" }
+  ],
+  "lines": [
+    "The raptor's fine. You're on week three.",
+    "Click. Good. Click. Good. Click. Sit, sir.",
+    "Don't look at him. Look at me. He's looking at me."
+  ],
+  "hours": [8, 12]
+}

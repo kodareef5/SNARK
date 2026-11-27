@@ -1,40 +1,100 @@
 {
+  "format": 2,
   "id": "tribes:take_a_number",
   "name": "Take a number",
-  "pitch": "Two raid crews reach the same offline base at four in the morning and, being polite, start a queue with a roll of raffle tickets. By five there are nine crews, a man selling places, and the owner, who logs in and joins the line thinking it is a sale.",
+  "pitch": "Three raid crews meet at the same rich NPC's walled house at four in the morning. Whoever goes first pays for the walls and whoever goes second walks through the hole, so they queue with raffle tickets, and nobody wants number one.",
   "roles": [
-    { "role": "stickler", "who": "the first crew's leader, in riot gear, with a roll of raffle tickets" },
-    { "role": "rivals", "who": "the second crew, who were here first, they say" },
-    { "role": "crews", "who": "seven more raid crews, cast:gang_red and cast:gang_teal among them, half in pyjamas" },
-    { "role": "hawker", "who": "cast:vendor, selling coffee and places in line from a cart" },
-    { "role": "owner", "who": "the base's owner, cast:pedestrian, logging in wearing a towel" }
+    { "role": "stickler", "who": "a small crew's leader in riot gear with a roll of raffle tickets, who would lose any fight at the door" },
+    { "role": "rivals", "who": "a bigger crew, cast:gang_red, who want number two and will pay for it" },
+    { "role": "hawker", "who": "cast:vendor with a coffee cart, selling coffee and places in line" },
+    { "role": "owner", "who": "the house's owner, a sharp NPC landlady in a dressing gown, cast:pedestrian, awake and watching from an upstairs window" }
   ],
   "place": ["queue", "quiet", "parking"],
   "player": [
-    "Take a ticket and wait your turn",
-    "Sell your place to the crew at the back for their C4",
-    "Cut in at the front and blow the door",
-    "Tell the owner whose line he is standing in",
-    "Hand out fake tickets that all say number one"
+    "Take number one and blow the door for everyone behind you",
+    "Buy number two from the stickler and sell it on at dawn",
+    "Tell the landlady which crew holds which number",
+    "Hand out fake tickets, every one of them a two",
+    "Sell the crews your C4 so whoever is first has no excuse"
   ],
-  "escalates": "Nine number ones start a fight that pulls in every crew. The gunfire brings a police helicopter, the police take a ticket too, and while the line fights, the owner reaches the front, walks into his own base, locks the door and logs off again.",
+  "could_go": "Nobody will take number one, so the line waits till dawn. The landlady has used the time to pay the hawker to wheel her safe out in his coffee cart. The player takes number one, blows the door, and the crews pour into an empty house.",
   "beats": [
-    "Two crews meet at the door and argue who was first",
-    "Tickets come out; a queue forms down the street",
-    "More crews arrive; the hawker works the line",
-    "The owner logs in and joins the queue",
-    "The queue breaks: a fight, a raid, the police, or a sale"
+    "Two crews meet at the door and each insists the other was first",
+    "The stickler tears off tickets; number one goes unclaimed",
+    "The hawker opens a cart and prices number two at three C4",
+    "A light comes on upstairs and the landlady makes a phone call",
+    "Someone finally takes number one, or dawn comes"
   ],
-  "tone": ["comic", "absurd", "obnoxious"],
-  "size": "big",
-  "repeat": "once",
-  "needs": ["walk", "emote", "speech", "queue", "weapon", "drive", "trade", "give", "shoot", "crowd"],
+  "tone": ["comic", "absurd"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["conflicting-objectives", "economic-exploitation", "social-obligation", "competent-npc", "hidden-information"],
+  "npc_objectives": [
+    { "role": "stickler", "wants": "order, because in a fight at the door his crew loses" },
+    { "role": "rivals", "wants": "number two, so someone else spends the explosives" },
+    { "role": "hawker", "wants": "the queue long and slow, and to be paid by both sides" },
+    { "role": "owner", "wants": "to keep her valuables and let the crews wreck an empty house she is insured for" }
+  ],
+  "without_player": "No crew takes number one. At dawn they agree to come back tomorrow, the hawker sells them all reservations, and the landlady has her doors reinforced by noon.",
+  "interruptions": [
+    "A garbage truck needs the street: the whole queue shuffles onto the pavement in ticket order",
+    "A wild trike wanders to the front and the crews argue whether it counts as number one",
+    "A fourth crew arrives with a ram and the line instantly offers them number one, free"
+  ],
+  "transferable_roles": [
+    "any vendor can be the hawker",
+    "a cop on a quiet beat can take a ticket and stand in line, off duty",
+    "the owner can be a shopkeeper, a bank manager, or a motel night clerk"
+  ],
+  "persistent_effects": [
+    "tickets from that night trade for days as raid reservations around the district",
+    "the landlady remembers who warned her and who blew her door",
+    "the hawker's cart turns up at the next raid before the crews do"
+  ],
+  "natural_variations": [
+    "harvesters queuing at a dead rex with a deli-counter ticket roll, best cuts to the earliest",
+    "a broker selling appointment slots to tame a wild alpha, and the alpha keeps no appointments",
+    "a reservation book for the landing zone of the next supply drop",
+    "a priority pass for the one respawn bed in a district",
+    "crews booking tables at a diner with a view of tonight's raid",
+    "a queue to be second to cross a bridge a spino guards"
+  ],
+  "failure_conditions": [
+    "a crew loses patience and starts a fight at the door",
+    "the landlady moves out before anyone takes number one"
+  ],
+  "reusable_mechanics": [
+    "a queue whose places have a market price, bought and sold by NPCs",
+    "being first is a cost, not a prize, so people pay to be later",
+    "a ticket roll that grants authority to whoever holds it",
+    "a target who uses the waiting time better than the attackers do"
+  ],
+  "if_hostile": {
+    "harassed": "The whole line agrees the player is at the back, and the stickler writes a new ticket: zero",
+    "attacked": "The crews stop competing and hand the attacker number one with a smile: anyone that keen should pay for the walls",
+    "killed": "The ticket roll drops; whoever picks it up runs the queue, and the hawker raises the price of number two",
+    "after": "The crews pass the player's face along; at any later raid they are quietly given number one and offered no coffee"
+  },
+  "worth": [
+    "a ticket for number two, which sells for C4 or a rifle before dawn",
+    "the crews' C4 when they pay the player to swap places",
+    "the landlady's thanks for a warning: a reinforced door blueprint, or a room at half rent",
+    "a map pin from the hawker: where he parked the landlady's safe",
+    "luck: one of the raffle tickets on the roll is also a real lottery ticket"
+  ],
+  "needs": ["walk", "emote", "speech", "queue", "weapon", "trade", "give", "talk", "memory"],
   "items": ["core:c4", "core:rifle"],
+  "new_items": [
+    { "name": "queue ticket", "kind": "document", "why": "the tradable place in line the whole card turns on; any queue, raid or sale in the game can price its numbers" },
+    { "name": "raffle ticket roll", "kind": "tool", "why": "the stickler's authority; whoever holds it can start a queue anywhere and NPCs will take a number" },
+    { "name": "reinforced door blueprint", "kind": "document", "why": "the landlady's reward; a sturdier door for the player's own base" }
+  ],
   "lines": [
-    "Ninety-four? We were here before ninety-four existed.",
-    "Coffee, C4, coffee. Number twelve, you look tired.",
-    "Is this the line for the sale? What are they selling?",
-    "Sir, that's your house. You're number nineteen."
+    "Number one is free. Number one has always been free.",
+    "Coffee, or number two. Number two is three C4.",
+    "After you. No, I insist. Your crew, your walls.",
+    "She's been on the phone up there for an hour.",
+    "Gentlemen, I've put the kettle on. I'm number forty."
   ],
   "hours": [3, 7]
 }

@@ -1,0 +1,74 @@
+{
+ "format": 2,
+ "id": "info:evidence_with_legs",
+ "name": "Evidence with legs",
+ "pitch": "A detective walks a confiscated pteranodon, trained to snatch handbags, down the block where its owner worked, to see who it greets. It greets a vendor, the thief's ex, and a quiet bank clerk who has never been near the case.",
+ "roles": [
+  {"role": "detective", "who": "a patient, clever detective who wants the fence, not the thief, cast:cop"},
+  {"role": "pteranodon", "who": "a confiscated pteranodon on a lead, friendly to anyone who ever fed it"},
+  {"role": "clerk", "who": "a bank clerk on her lunch break, very calm, cast:worker"},
+  {"role": "thief", "who": "the owner, out on bail, watching from a café and wanting his tame back"}
+ ],
+ "place": ["sidewalk", "storefront", "plaza"],
+ "player": [
+  "Feed the pteranodon a snack, so it greets you next",
+  "Follow the clerk after lunch",
+  "Tell the detective what the clerk did when it squawked",
+  "Bid for the pteranodon at the police auction"
+ ],
+ "could_go": "The clerk smiles and keeps walking, then cancels her afternoon. The detective lets her go and follows her for two days, to a storage unit full of handbags.",
+ "beats": [
+  "The detective walks the pteranodon slowly along the shopfronts",
+  "It squawks at a hot dog vendor, who laughs: he fed it",
+  "It squawks at the clerk; she does not look round",
+  "The thief stands up in the café, then sits back down"
+ ],
+ "tone": ["comic"],
+ "size": "local",
+ "repeat": "sometimes",
+ "hours": [11, 15],
+ "mechanisms": ["competent-npc", "persistent-investigation", "learned-behavior", "hidden-information"],
+ "npc_objectives": [
+  {"role": "detective", "wants": "the person who bought the bags, which closes thirty cases"},
+  {"role": "pteranodon", "wants": "snacks from people it knows"},
+  {"role": "clerk", "wants": "to finish lunch and be forgotten"},
+  {"role": "thief", "wants": "his tame back and his fence kept out of it, or he is next"}
+ ],
+ "without_player": "The detective notes three faces, follows the one that did not look round, and closes the case in a week; the pteranodon goes to auction.",
+ "interruptions": [
+  "A tourist drops her handbag, and the pteranodon does what it was trained to do"
+ ],
+ "transferable_roles": ["a raptor trained to pick pockets", "any shop street can be the walk"],
+ "persistent_effects": [
+  "the pteranodon is sold at a later auction, and the player can bid",
+  "if the fence is caught, stolen goods dry up and street prices rise for a while"
+ ],
+ "natural_variations": [
+  "the clerk is innocent and only fed it chips, and the detective is wrong for once",
+  "the pteranodon greets the detective's own partner",
+  "it greets the player, from a time they fed a stray"
+ ],
+ "failure_conditions": ["the pteranodon flies off", "the detective is called away"],
+ "reusable_mechanics": ["a tame that remembers everyone who fed it", "a police auction where confiscated tames and goods are sold"],
+ "if_hostile": {
+  "harassed": "The detective takes the player's photo and asks, politely, where they were on Tuesday",
+  "attacked": "The detective handcuffs the pteranodon's lead to a lamp post and fights very well",
+  "killed": "If the pteranodon dies, the evidence dies with it; the thief walks free and owes the player, and the detective does not forget",
+  "after": "The detective's case notes name the player; for a while they turn up wherever the player sells goods"
+ },
+ "worth": [
+  "paid work: the detective hires the player to tail the clerk",
+  "hush money from the clerk, or a share of the storage unit's contents",
+  "the pteranodon itself, cheaply at auction, already trained to grab things"
+ ],
+ "needs": ["walk", "speech", "emote", "talk", "give", "follow", "memory", "follow_up"],
+ "items": ["core:jerky"],
+ "new_items": [
+  {"name": "impound tag", "kind": "document", "why": "claims one tame or vehicle from the police lot for a fee; the auction and any impounded creature need it"}
+ ],
+ "lines": [
+  "Take your time. Who do we know?",
+  "He knows me! I gave him a hot dog. Is that a crime?",
+  "Sorry, I'm allergic to birds."
+ ]
+}

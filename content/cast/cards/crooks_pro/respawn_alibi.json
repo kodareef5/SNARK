@@ -1,0 +1,91 @@
+{
+  "format": 2,
+  "id": "crooks_pro:respawn_alibi",
+  "name": "The respawn alibi",
+  "pitch": "A hitman finishes a job and steps in front of a bus, so he respawns across town a minute later in front of witnesses. The detective on the spawn bench has seen it twice before, and she knows his death bag, gun and all, is lying wherever the bus hit him.",
+  "roles": [
+    { "role": "hitman", "who": "a calm, well-spoken man in his underwear, a professional who has done this before and planned every answer" },
+    { "role": "detective", "who": "a plainclothes detective with a thermos and a stopwatch, cast:cop, patient and very good at questions" }
+  ],
+  "place": ["spawn", "bench", "quiet"],
+  "player": [
+    "Fetch his death bag before she does, for his fee",
+    "Tell the detective which way the bus route runs",
+    "Swear you were with him at the spawn all afternoon",
+    "Find the bag and sell the pistol in it to whoever pays more",
+    "Offer the detective your help, and ask what it pays"
+  ],
+  "could_go": "He says he drowned at the beach. She says then his bag will have sand on it, and sends the player to look. The bag is behind a bus stop on the avenue, dry, with a silenced pistol in it, and now the player has to decide whose it is.",
+  "beats": [
+    "A man in underwear walks out of the spawn and checks the clock",
+    "He greets everyone on the bench loudly, with the time",
+    "The detective asks how he died; he has an answer ready",
+    "She asks a second question he did not prepare for",
+    "One of them sets off across town for the body"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["competent-npc", "timing-dependency", "persistent-investigation", "hidden-information"],
+  "npc_objectives": [
+    { "role": "hitman", "wants": "his bag back before anyone reads it, and a clean time on the spawn clock" },
+    { "role": "detective", "wants": "the bag, because a gun in a death bag is the only alibi-breaker she has" }
+  ],
+  "without_player": "His answers hold. She lets him go and walks the bus route herself, but his cleaner reached the bag ten minutes ago. She writes his face in her notebook, and the next time he walks out of the spawn she is on the bench again.",
+  "interruptions": [
+    "A raptor kills a jogger nearby, and the jogger respawns beside them in his underwear, which makes the hitman look ordinary",
+    "Rain: everyone who spawns arrives wet, and her sand question is worthless",
+    "A bus pulls up at the spawn stop, and the hitman will not get on it"
+  ],
+  "transferable_roles": [
+    "any professional criminal can use the trick: a thief, a raider who needs to be seen elsewhere",
+    "an insurance investigator can be the one on the bench",
+    "a gang lookout can be the one who knows where the body fell"
+  ],
+  "persistent_effects": [
+    "the detective keeps a spawn log, and the player's own respawns start appearing in it",
+    "the hitman's cleaner learns the player's face, as a help or as a problem",
+    "if the gun reaches the detective, the hitman's name goes on a city bounty board"
+  ],
+  "natural_variations": [
+    "a raider who dies on purpose so his body sleeps by the target and his face is seen at a bar",
+    "a pickpocket who respawns to shed stolen goods and swears she was born with nothing",
+    "a hit on a tame: the rancher's raptor dies and the rancher respawns across town, furious and naked",
+    "two hitmen who both use the trick at the same minute and argue over whose alibi it is",
+    "a tribe that dies together to clear their bounty, and spawns as a crowd of underwear"
+  ],
+  "failure_conditions": [
+    "the bag is looted by a passer-by before either reaches it",
+    "the detective's shift ends and she goes home"
+  ],
+  "reusable_mechanics": [
+    "a respawn used as an alibi, with a spawn log that can break it",
+    "a death bag as evidence that two people race to reach",
+    "a detective who keeps watch at the spawn point and remembers faces"
+  ],
+  "if_hostile": {
+    "harassed": "He asks the player politely what they charge to go away, and pays it; the detective writes them both down",
+    "attacked": "He lets the blows land, because a second death puts a second time on him and spoils her clock; she sees it and steps in front of him",
+    "killed": "He respawns a minute later at the same spawn and thanks the player warmly; the detective now has two deaths to time and one witness, the player",
+    "after": "Days later a man in a good suit pays the player's bar tab without a word, or sends a cleaner to their base; the detective leaves a card asking for a statement"
+  },
+  "worth": [
+    "his fee for fetching the bag, and the silenced pistol if the player keeps it",
+    "the detective's thanks for the bag: one offence forgotten in the district and a reward",
+    "a contact: the hitman's calling card, for work that pays well and is never explained",
+    "bad luck: carrying the gun makes every cop in the district look twice for a day"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "follow", "memory", "follow_up"],
+  "items": ["core:pistol", "core:silencer"],
+  "new_items": [
+    { "name": "spawn slip", "kind": "document", "why": "a stamped record of the minute someone respawned; an alibi, a claim or a clue for any card about deaths" },
+    { "name": "calling card", "kind": "document", "why": "a professional's card; used later, it calls that NPC for a job, a favour or a warning" }
+  ],
+  "lines": [
+    "Good afternoon. Three-oh-two. Lovely day for it.",
+    "Nobody walks out of there by accident at three-oh-two.",
+    "Drowned. Terrible current.",
+    "Then there'll be sand in your bag. Shall we go and look?",
+    "I pay twice what she does, and I don't write anything down."
+  ]
+}

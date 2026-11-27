@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "corner_b:chip_per_lamp",
+  "name": "A chip per lamp",
+  "pitch": "A line cook walks home at one in the morning and drops a chip under every streetlight. The raptor behind her is not stalking her: she has fed it this way for eight months, and it keeps muggers off her street better than any boyfriend did.",
+  "roles": [
+    { "role": "cook", "who": "a line cook in kitchen clogs with a paper bag of the day's spare chips, cast:worker, who cannot afford a taxi home" },
+    { "role": "raptor", "who": "a wild raptor with a notched ear, the pack's leader, who has learned her route lamp by lamp" },
+    { "role": "mugger", "who": "a man new to the block, cast:pedestrian, who has not learned the street yet" }
+  ],
+  "place": ["sidewalk", "corner", "quiet"],
+  "player": [
+    "Shoot the raptor that seems to be stalking her, and take away her bodyguard",
+    "Walk her home, and watch the raptor drop back and sulk",
+    "Pick up the chips behind her and steal the raptor's habit for yourself",
+    "Pay her to teach you how she did it",
+    "Try to mug her, and meet the raptor"
+  ],
+  "could_go": "The player draws on the raptor. She steps between them, holds up the bag and says it took eight months. They walk on together; at her door she gives the player the last of the chips and says the raptor will walk them home once, if they drop one under each light.",
+  "beats": [
+    "She comes out of the kitchen's back door and opens the bag",
+    "A chip under the first lamp; the raptor steps out of the dark to eat it",
+    "A man in a doorway pushes off the wall and falls in behind them both",
+    "The raptor stops eating and turns round",
+    "She reaches her door and leaves the last chip on the step"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["learned-behavior", "competent-npc", "hidden-information"],
+  "npc_objectives": [
+    { "role": "cook", "wants": "to get home safe every night without paying for a taxi" },
+    { "role": "raptor", "wants": "its forty chips, and no rival on its route" },
+    { "role": "mugger", "wants": "her tip money, quickly, from someone who looks alone" }
+  ],
+  "without_player": "The mugger falls in step, the raptor turns between them, and he crosses the road, deciding she is somebody's tame. She gets home and the raptor sleeps under her stairs.",
+  "interruptions": [
+    "A fried-chicken van parks on her route and the raptor leaves her for it, for one block",
+    "Rain: she walks under the awnings and the raptor will not, so the lamps she skips are the ones where she is alone",
+    "A second raptor crosses the end of the street, and both raptors stop to measure each other"
+  ],
+  "transferable_roles": [
+    "any night worker with scraps can be the cook: a baker, a butcher, a fishmonger",
+    "a pteranodon fed from a balcony can be the guard",
+    "a gang member on his way home can be the mugger, and know better next time"
+  ],
+  "persistent_effects": [
+    "if the raptor dies, the cook pays the player or someone else to walk her home, and the mugger learns her hours",
+    "a raptor the player has fed waits on the player's route at that hour for days",
+    "her street has fewer muggings while the raptor lives, and neighbours start leaving scraps of their own"
+  ],
+  "natural_variations": [
+    "a night nurse who feeds a pteranodon off the hospital car park roof",
+    "a fishmonger whose walk along the canal is guarded by a spino",
+    "a baker followed home by dodos that honk at strangers",
+    "a cook whose raptor has started bringing friends, and the bag is no longer big enough"
+  ],
+  "failure_conditions": [
+    "the raptor is killed or tamed",
+    "she takes a taxi because it is pouring"
+  ],
+  "reusable_mechanics": [
+    "a wild creature an NPC's routine has trained into a guard",
+    "a habit the player can steal by feeding a creature on the same route",
+    "creatures on a learned route that react to strangers who join it"
+  ],
+  "if_hostile": {
+    "harassed": "She keeps the same pace and drops two chips under the next lamp, and the raptor comes closer",
+    "attacked": "She drops the whole bag at the player's feet and steps back, and the raptor goes for the food and whoever is standing on it",
+    "killed": "The raptor eats the chips, then sits on her step all night and lets nobody up; at dawn it follows whoever smells of her kitchen",
+    "after": "The raptor knows the player's face: for days at that hour it shadows them down her street and hisses, and her kitchen never has a table for them"
+  },
+  "worth": [
+    "the trick itself: a chip trail trains a wild raptor to walk a route and guard whoever drops it",
+    "a free meal at the kitchen's back door any night she is on shift",
+    "whatever the mugger was carrying, if the raptor drops him",
+    "luck: the notched raptor leads the pack, and a player it likes finds the pack leaves their base alone that night"
+  ],
+  "needs": ["walk", "emote", "speech", "follow", "prey", "give", "memory", "follow_up"],
+  "items": ["core:meat_cooked"],
+  "new_items": [
+    { "name": "kitchen scrap bag", "kind": "consumable", "why": "dropped one at a time, it trains a wild creature to follow a route and guard whoever drops it; useful for luring and leading creatures anywhere" }
+  ],
+  "lines": [
+    "Eight months. Don't you dare.",
+    "He's not mine. I'm his.",
+    "One per lamp. He can count to forty."
+  ],
+  "hours": [0, 3]
+}

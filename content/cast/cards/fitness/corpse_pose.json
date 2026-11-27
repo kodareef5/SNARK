@@ -1,39 +1,100 @@
 {
+  "format": 2,
   "id": "fitness:corpse_pose",
   "name": "Savasana",
-  "pitch": "An open-air yoga class lies in corpse pose while the teacher talks them through a guided meditation. A raptor pack wanders in and sniffs along the mats, and the teacher, eyes shut, works every sound it makes into the script.",
+  "pitch": "An open-air yoga class lies in corpse pose while three raptors sniff along the mats. The teacher saw them coming and knows raptors chase what moves, so she keeps talking, softly, to keep twelve people still.",
   "roles": [
-    { "role": "teacher", "who": "a soft-voiced yoga teacher with her eyes shut and a little brass bell, cast:pedestrian" },
-    { "role": "students", "who": "a dozen people flat on their mats, cast:jogger and cast:beachgoer, very relaxed" },
+    { "role": "teacher", "who": "a soft-voiced yoga teacher with a little brass bell, once a wildlife ranger, cast:pedestrian" },
+    { "role": "students", "who": "a dozen people flat on their mats, cast:jogger and cast:beachgoer, who paid in advance" },
+    { "role": "one_eye", "who": "a student near the edge, cast:jogger, who has opened one eye and is working out the distance to his car" },
     { "role": "pack", "who": "three wild raptors, curious and not quite hungry" }
   ],
   "place": ["park", "beach", "quiet"],
   "player": [
-    "Shout RAPTOR and start a stampede of mats",
-    "Whisper along with the teacher so nobody opens their eyes",
-    "Drop raw meat on the teacher's mat",
-    "Lie down among them and play dead",
-    "Lead the pack away with a trail of cooked meat"
+    "Shout RAPTOR and give the pack something to chase",
+    "Lie down on a spare mat and hold still with them",
+    "Lay cooked meat by a sniffing raptor and start taming it while it is calm",
+    "Lead the pack off with a trail of meat so the class can finish",
+    "Tell the one-eyed jogger to stay put, or tell him to run"
   ],
-  "escalates": "Shout and the class bolts in every direction with the raptors after the fastest. The teacher, eyes still shut, keeps talking to an empty park, and next week's poster offers Savasana: Raptor Edition at twice the price.",
+  "could_go": "The player lies down among them. A raptor licks the player's ear and moves on, and the jogger bolts and draws the pack across the park. The teacher rings the bell, sits up and tells the class to stay as long as they like, then quietly says where the pack sleeps.",
   "beats": [
-    "The class lies still; the teacher speaks softly",
+    "The class lies still; the teacher speaks softly with her eyes half open",
     "Raptors arrive and sniff along the mats",
-    "The teacher hears noises and works them in",
-    "One student opens one eye",
-    "The stillness holds, or everybody runs"
+    "The teacher works every growl into the script",
+    "The jogger near the edge opens one eye",
+    "The pack loses interest, or finds something that runs"
   ],
   "tone": ["absurd", "comic"],
-  "size": "medium",
+  "size": "local",
   "repeat": "sometimes",
-  "needs": ["walk", "emote", "speech", "prey", "hunt", "crowd", "follow", "give"],
+  "mechanisms": ["competent-npc", "timing-dependency", "conflicting-objectives", "hidden-information"],
+  "npc_objectives": [
+    { "role": "teacher", "wants": "to keep her class alive and still until the pack gets bored, without a refund or a stampede" },
+    { "role": "students", "wants": "the calm they paid for, and not to be the one who moves first" },
+    { "role": "one_eye", "wants": "to get to his car alive, and he thinks the others will slow the pack down" },
+    { "role": "pack", "wants": "an easy meal, which means whatever runs" }
+  ],
+  "without_player": "The raptors sniff every mat, lick a man's ankle and wander off toward the bins. The teacher rings the bell, and the class calls it the deepest savasana of their lives.",
+  "interruptions": [
+    "A car alarm goes off across the road: the pack turns to it and the teacher calls it the city breathing out",
+    "A jogger who is not in the class runs past, and the pack follows him",
+    "An ice cream truck's tune starts and two students quietly cry"
+  ],
+  "transferable_roles": [
+    "a hotel pool float class can be the students",
+    "a spino in a pond or a pair of dilos can be the pack",
+    "a monk, a hypnotist or a sleep coach can be the teacher"
+  ],
+  "persistent_effects": [
+    "the pack learns the park at dawn has people lying still, and comes back to sniff",
+    "students who lay through it greet the player as a classmate",
+    "the jogger, if he ran and lived, never lets anyone forget he got out first"
+  ],
+  "natural_variations": [
+    "a sound bath with gongs while a spino surfaces in the pond",
+    "a stargazing group lying on the beach at night as pteranodons land among them",
+    "a laughter yoga class that has to stop laughing",
+    "a sleep clinic napping on cots in a car park when a trike wanders through",
+    "a meditation retreat on a rooftop with a pteranodon nesting on the water tank",
+    "a group of actors rehearsing a battlefield of the dead as a pack arrives"
+  ],
+  "failure_conditions": [
+    "the pack is killed or tamed before it reaches the mats",
+    "the whole class runs at once"
+  ],
+  "reusable_mechanics": [
+    "predators that react to movement rather than presence",
+    "a still person beside a calm wild animal can feed it and start a tame",
+    "an NPC who narrates events into a script so others stay calm",
+    "a group holding still as a test of nerve that the player can join"
+  ],
+  "if_hostile": {
+    "harassed": "The teacher works the player into the script: there is a loud man; let him be loud, and let him be the one they watch. Nobody moves.",
+    "attacked": "The class stays flat while the player moves, so the pack goes for the player. The teacher rolls clear and calls the raptors off with a ranger's whistle.",
+    "killed": "With no bell, the class lies still until dusk and the pack sleeps among them. The jogger is the only one who leaves.",
+    "after": "The teacher tells every park class in the city about the player. For a day, groups lie down when the player arrives, so the player cannot get a word out of anyone in a park, and a wild pack nearby is drawn to the one person moving."
+  },
+  "worth": [
+    "a raptor started on a tame, fed while it sniffed",
+    "the pack's sleeping spot as a map pin, from the teacher",
+    "a brass bell that calms a wild animal you are lying still beside",
+    "a class pass that teaches stillness: wild predators lose interest sooner while you lie still",
+    "bad luck: shouting RAPTOR makes the pack choose the loudest person"
+  ],
+  "needs": ["walk", "emote", "speech", "prey", "hunt", "follow", "give", "memory"],
   "items": ["core:meat", "core:meat_cooked"],
+  "new_items": [
+    { "name": "brass meditation bell", "kind": "charm", "why": "the teacher's tool; ringing it beside a calm wild animal makes it lose interest, useful for any sneaking or taming" },
+    { "name": "yoga mat", "kind": "structure", "why": "the spare mat the player lies on; a placeable that makes resting on it quieter to predators" },
+    { "name": "stillness class pass", "kind": "document", "why": "the reward for lying through it; a few uses of slower predator interest while lying still" }
+  ],
   "lines": [
     "Feel the warm breath on your neck. That is the universe.",
     "If something licks you, let it. Let it go.",
     "Who is growling? Lovely. Growl it out.",
     "Nobody move. I mean that spiritually. And also please.",
-    "Namaste. Where is everyone?"
+    "The breath that runs is the breath that is chased."
   ],
   "hours": [6, 10]
 }

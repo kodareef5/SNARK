@@ -1,0 +1,92 @@
+{
+  "format": 2,
+  "id": "institutions_b:plot_fourteen",
+  "name": "Plot fourteen",
+  "pitch": "Nobody stays buried, so the cemetery rents its graves as strongboxes: no tribe wants to be seen digging one up. A raider knows what is in plot fourteen and will dig once the widow at the next grave goes home, so the groundskeeper pays her to stay, and she knows her rate.",
+  "roles": [
+    { "role": "groundskeeper", "who": "Moss, a groundskeeper with a spade and a ledger of who rents which plot, cast:worker, who never asks what goes in" },
+    { "role": "raider", "who": "a patient, polite raider in a good coat, cast:gang_teal, who will not dig in front of anyone" },
+    { "role": "widow", "who": "Ines, cast:pedestrian, whose husband stopped respawning one winter, who really does mourn at his grave and is charging by the hour for it" }
+  ],
+  "place": ["park", "quiet", "bench"],
+  "player": [
+    "Rent a plot of your own and bury your best gear",
+    "Sit at the grave in the widow's place and take her fee",
+    "Offer to dig fourteen for the raider, for half",
+    "Find out who rents fourteen and warn them",
+    "Ask Moss what a plot costs next to a tribe's"
+  ],
+  "could_go": "The player rents plot nine and buries a spare rifle. The widow's bus is at six; she asks Moss for double to take the eight, and he pays. The raider waits on a bench until the eight, then shakes the player's hand and asks, pleasantly, what they put in nine.",
+  "beats": [
+    "A widow arranges flowers on a grave, slowly",
+    "A man in a good coat reads the stones near plot fourteen",
+    "The groundskeeper rakes the path between them",
+    "Five o'clock: the widow looks at her watch, then at the groundskeeper",
+    "Someone digs, someone pays, or the gates shut at dusk"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["social-obligation", "economic-exploitation", "competent-npc", "hidden-information", "luck"],
+  "npc_objectives": [
+    { "role": "groundskeeper", "wants": "a cemetery nobody digs up, because the day one grave is robbed every renter leaves" },
+    { "role": "raider", "wants": "what is in fourteen, without being the man seen robbing a grave" },
+    { "role": "widow", "wants": "her husband's grave kept nicely, and the best hourly rate in the city for doing what she would do anyway" }
+  ],
+  "without_player": "The widow takes the late bus at double rate. The raider waits until the gates shut, finds them locked, and goes home. Moss adds the widow's fee to everyone's rent next month.",
+  "interruptions": [
+    "A funeral arrives for someone who really is gone, and the raider takes off his hat and stands with the mourners for an hour",
+    "A wild dodo digs at fourteen for grubs, and nobody can say whether that counts",
+    "Dusk: the lamps come on, and the widow's shadow falls right across plot fourteen"
+  ],
+  "transferable_roles": [
+    "a priest or a jogger can be the one whose presence keeps the raider off",
+    "a tribe's quartermaster can be the renter of fourteen",
+    "any raider with a code can be the one who waits"
+  ],
+  "persistent_effects": [
+    "a plot the player rents is a stash no NPC raider will dig while anyone is near",
+    "the widow remembers whoever sat with her, and leaves flowers on their plot",
+    "if fourteen is dug, the renters move out and the cemetery becomes the place raiders dig at night"
+  ],
+  "natural_variations": [
+    "a church crypt rented as tribe vaults, kept by an organist who practises all night",
+    "a memorial bench with a hollow seat",
+    "a cemetery for tames whose plots hold saddles",
+    "a wishing well that is really a dead drop"
+  ],
+  "failure_conditions": ["plot fourteen is dug", "Moss shuts the gates"],
+  "reusable_mechanics": [
+    "a taboo place that works as storage",
+    "a witness whose presence is a defence, paid like a guard",
+    "a curse that follows a grave robber"
+  ],
+  "if_hostile": {
+    "harassed": "The widow tells her husband's stone all about the player, loudly and by description, for anyone passing to hear",
+    "attacked": "Moss has dug a thousand holes and fights with the spade like it; the raider steps in on his side, since a fight in the cemetery brings the very attention he cannot have",
+    "killed": "Killing a mourner in the cemetery carries its jinx for a day: crows follow the player, loot rolls sour, and Moss rings the bell so every renter learns the face",
+    "after": "Renters pay to put the player's name on the board by the gate, and if the player rents a plot, Moss quietly gives the raider its number"
+  },
+  "worth": [
+    "a plot of the player's own: a stash raiders will not touch while a mourner is near",
+    "the widow's hourly fee, if the player sits in for her",
+    "the raider's cut, if the player digs for him, and the jinx that comes with it",
+    "what is in fourteen: a tribe's soul ball, with a tame inside",
+    "luck: the widow's pressed flower, which keeps a jinx off for a day"
+  ],
+  "needs": ["walk", "emote", "speech", "harvest", "trade", "give", "memory", "follow_up"],
+  "items": ["core:soul_ball_full", "core:pick", "core:rifle"],
+  "new_items": [
+    { "name": "grave deed", "kind": "document", "why": "the rent on a cemetery plot used as a stash; NPC raiders will not dig it while anyone mourns nearby" },
+    { "name": "mourner's veil", "kind": "wearable", "why": "NPCs treat the wearer as a mourner, so raiders, muggers and crews keep a respectful distance" },
+    { "name": "pressed flower", "kind": "charm", "why": "the widow's thanks; it keeps a jinx off for a day" }
+  ],
+  "lines": [
+    "Lovely day for it. I'm on till six.",
+    "Six is the bus. Eight is double.",
+    "I don't ask what goes in, sir. I only ask the rent.",
+    "Just reading the names. Nice name, fourteen.",
+    "He'd have liked you. He liked anybody who sat still."
+  ],
+  "hours": [15, 21]
+}

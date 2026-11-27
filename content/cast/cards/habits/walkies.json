@@ -1,0 +1,94 @@
+{
+  "format": 2,
+  "id": "habits:walkies",
+  "name": "Walkies",
+  "pitch": "A Bayfront gang feeds its raptor at the stash, so every night at ten the raptor pulls its walker straight toward it. The walker spends the walk hauling it the other way, and a patient detective on a bench writes down which way it pulls.",
+  "roles": [
+    { "role": "walker", "who": "a junior gang member, cast:gang_teal, given the raptor to walk because nobody senior will" },
+    { "role": "detective", "who": "a plain-clothes detective, cast:cop, very good, who has learned the raptor's habits better than its owners" },
+    { "role": "raptor", "who": "Biscuit, the gang's tame raptor, fed at the stash every night since she was small" }
+  ],
+  "place": ["sidewalk", "bench", "corner", "quiet"],
+  "player": [
+    "Feed the raptor yourself, so it stops caring where dinner is",
+    "Offer to take the lead and let it pull",
+    "Tell the detective which way it went, for a fee",
+    "Tell the walker he is being followed",
+    "Follow the raptor's nose to the stash yourself"
+  ],
+  "could_go": "The player gives the raptor a cooked steak. It lies down on the pavement, full, and will not go anywhere. The walker shakes the player's hand. The detective folds her paper and asks, pleasantly, where they bought the steak.",
+  "beats": [
+    "At ten the raptor plants its feet and points its nose east",
+    "The walker hauls it west and says it is a nice night for west",
+    "On the bench the detective turns a page and notes the time",
+    "The raptor finds slack in the lead and pulls hard",
+    "It reaches dinner, the walker wins, or someone else feeds it"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["learned-behavior", "persistent-investigation", "competent-npc", "hidden-information", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "walker", "wants": "to walk the raptor without leading anyone to the stash, and keep his place in the gang" },
+    { "role": "detective", "wants": "the stash's address, without one arrest that would warn them" },
+    { "role": "raptor", "wants": "dinner, which is always at the stash" }
+  ],
+  "without_player": "The walker wins tonight, and the raptor is fed late and sulks. Over a week the detective's notebook fills with arrows on a street map, and they all point at one block.",
+  "interruptions": [
+    "A hot dog cart rolls past and the raptor forgets the stash and follows the cart",
+    "A Southside lookout recognises the raptor and starts walking behind the detective",
+    "Rain: the walker gives up and lets it pull, just to get indoors"
+  ],
+  "transferable_roles": [
+    "any tame fed at a secret place: a tribe's pteranodon, a smuggler's dodo",
+    "the detective can be a rival gang's scout, a tax inspector, or an insurer"
+  ],
+  "persistent_effects": [
+    "each night the raptor pulls, the detective's map gains an arrow",
+    "a walker caught out is moved to a worse job, and someone new walks the raptor",
+    "a raptor the player has fed comes to find the player at ten"
+  ],
+  "natural_variations": [
+    "a smuggler's pteranodon that flies home to the stash at dusk",
+    "a tribe's trike that wanders back to the base they moved out of",
+    "a walker paid to walk six tames, each pulling toward its owner's secret",
+    "a dodo that always waddles to where its owner hides his money",
+    "a raptor that leads a tax inspector to the second, undeclared shop"
+  ],
+  "failure_conditions": [
+    "someone raids the stash first",
+    "the raptor is killed or sold",
+    "the walker spots the detective and the gang changes the feeding place"
+  ],
+  "reusable_mechanics": [
+    "a tame that pulls toward where it is fed",
+    "following an animal instead of a person",
+    "an investigation that builds a little each night"
+  ],
+  "if_hostile": {
+    "harassed": "The walker lets go of the lead, slowly, and the raptor decides the player is dinner",
+    "attacked": "He drops the lead and shouts her name; she was trained by people with enemies",
+    "killed": "The raptor stands over him, then walks straight to the stash and waits outside it; the detective just follows her",
+    "after": "The gang blames whoever was seen near the walker and puts a price on the player; Biscuit remembers the smell and growls at the player across any street for weeks"
+  },
+  "worth": [
+    "the stash's location as a map pin, if the player follows the pull",
+    "the detective's fee for a direction: cash, or one offence overlooked in the district",
+    "the walker's thanks: the job of walking the raptor, paid by the night, no questions",
+    "the raptor's spiked collar, if she is ever unowned"
+  ],
+  "needs": ["walk", "emote", "speech", "follow", "give", "memory", "follow_up", "talk"],
+  "items": ["core:meat_prime_cooked", "core:meat"],
+  "new_items": [
+    { "name": "tame lead", "kind": "tame_gear", "why": "walks a tame on foot; a tame on a lead pulls toward its feeding place, a clue any player can read" },
+    { "name": "arrow map", "kind": "document", "why": "the detective's notebook; nights of pull directions that point at a hidden place" }
+  ],
+  "lines": [
+    "West! West is lovely tonight! Smell the west!",
+    "She's not pulling. She's stretching.",
+    "Ten past ten. East again. Thank you, Biscuit.",
+    "Don't feed her, she'll follow you home. Feed her.",
+    "Nice dog. Where does she eat?"
+  ],
+  "hours": [21, 1]
+}

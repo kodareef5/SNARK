@@ -1,0 +1,88 @@
+{
+  "format": 2,
+  "id": "menace:crash_for_cash",
+  "name": "Crash for cash",
+  "pitch": "A man in a neck brace steps out in front of fast cars, and he is very good at being hit. The player who clips him finds an invoice under the wiper, because his wife on the bench has already written down the plate and a list of injuries in the right order.",
+  "roles": [
+    { "role": "stuntman", "who": "a stuntman between films, cast:pedestrian, who falls beautifully and has never broken a thing" },
+    { "role": "wife", "who": "his wife on the bench with a notebook and a box camera, who files the claims and knows every form" }
+  ],
+  "place": ["road", "corner", "bench"],
+  "player": [
+    "Pay the invoice and ask how he does it",
+    "Brake in time, and watch him pick the next car",
+    "Hire him to step in front of a rival's car",
+    "Argue the claim with his wife, page by page",
+    "Drive past slowly every day and see what he does"
+  ],
+  "could_go": "The player stops and gets out. The wife reads the invoice aloud and he groans on cue. When the player won't pay, she offers a deal: drive a rival crew's van down this road at four, and the invoice goes to them instead.",
+  "beats": [
+    "He waits at the kerb and watches the traffic like a cat",
+    "A fast car comes and he times his step",
+    "He rolls over the bonnet and lands the right way up for the photo",
+    "The wife notes the plate and tucks an invoice under the wiper",
+    "The invoice is paid, torn up, or sent to someone else"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "often",
+  "hours": [10, 18],
+  "mechanisms": ["economic-exploitation", "competent-npc", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "stuntman", "wants": "one good hit a day, paid, with nothing broken" },
+    { "role": "wife", "wants": "claims that hold up, and a husband who has found a film part by spring" }
+  ],
+  "without_player": "He picks a taxi, rolls, and the driver pays in cash without a word, because he has paid before.",
+  "interruptions": [
+    "A raptor runs across, the car swerves, and he has to decide on the spot whether a raptor counts",
+    "A bus comes slowly and he lets it pass: buses never pay"
+  ],
+  "transferable_roles": [
+    "any agile pedestrian can work the road, a retired gymnast or a jogger with debts",
+    "a tame dodo trained to waddle out, with its owner on the bench"
+  ],
+  "persistent_effects": [
+    "an unpaid invoice comes back from a collections firm, doubled, and the firm sells the player's plate to anyone who asks",
+    "a player who paid is waved through his road, and he steps out for the car behind",
+    "pedestrians on that road learn whether the player's car stops"
+  ],
+  "natural_variations": [
+    "a man who slips on the same wet floor in every supermarket",
+    "a trike owner whose trike walks into parked cars for her",
+    "a woman who stands under pteranodon nests and claims for the droppings",
+    "a stuntman's apprentice who is learning and lands badly"
+  ],
+  "failure_conditions": [
+    "the player never drives fast near him",
+    "a real accident puts him in hospital and his wife stops the business"
+  ],
+  "reusable_mechanics": [
+    "an NPC who profits from the player's reckless driving",
+    "an invoice that follows the player and can be sold on",
+    "a hired accident aimed at a rival"
+  ],
+  "if_hostile": {
+    "harassed": "He stays down and moans louder; his wife writes verbal abuse on the next line and the invoice grows",
+    "attacked": "He rolls away from every blow like the stuntman he is, and his wife adds a line for each one",
+    "killed": "He respawns in a fresh brace; his wife files the death as the worst injury on the list and sells the invoice to a collections firm",
+    "after": "Days later a polite, large collector waits by the player's usual parking spot with the invoice, now with interest, and takes payment in goods"
+  },
+  "worth": [
+    "hire him: a perfect fall in front of a rival's car, and the invoice goes to them",
+    "pay up, and the wife tells the player who in the district pays claims without asking",
+    "a dashcam the wife sells, to void fake claims and prove what happened",
+    "his spare neck brace: wearers are treated gently by drivers and nurses"
+  ],
+  "needs": ["drive", "walk", "emote", "speech", "talk", "trade", "memory", "follow_up"],
+  "new_items": [
+    { "name": "dashcam", "kind": "vehicle_part", "why": "records the last minute of driving; voids fake claims here, and any card about proof can use it" },
+    { "name": "neck brace", "kind": "wearable", "why": "his costume; a wearer is treated gently by drivers, nurses and some insurers" },
+    { "name": "invoice", "kind": "document", "why": "a debt that names the player and can be paid, torn up or sold to a collector" }
+  ],
+  "lines": [
+    "Oof. Ah. My neck. In that order, dear.",
+    "Plate's down. Injuries are numbered.",
+    "Buses don't pay. Never buses.",
+    "Four o'clock, this road, a blue van. The invoice goes to them."
+  ]
+}

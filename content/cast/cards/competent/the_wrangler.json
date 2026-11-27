@@ -1,0 +1,99 @@
+{
+  "format": 2,
+  "id": "competent:the_wrangler",
+  "name": "The wrangler",
+  "pitch": "A rex steps off a tipped zoo truck onto the main avenue at rush hour. The wrangler has a whistle, a side of beef and about forty minutes before the zoo's insurer decides a dead rex is cheaper than a building, and a licensed hunter is already on his way.",
+  "roles": [
+    { "role": "wrangler", "who": "the zoo's head wrangler, cast:worker, who has walked rexes through two cities before" },
+    { "role": "driver", "who": "the truck driver, cast:worker, who would like this to be a delay and not a loss" },
+    { "role": "insurer", "who": "the zoo's insurer, on the phone and then on the pavement, cast:worker, counting buildings" },
+    { "role": "hunter", "who": "a big-game hunter in a jeep, cast:tourist, holding a permit to take any rex loose in the city" },
+    { "role": "rex", "who": "a zoo rex in a numbered tag, hungry and then sleepy" }
+  ],
+  "place": ["road", "landmark", "busy"],
+  "player": [
+    "Carry the beef: the rex follows whoever smells of it",
+    "Tranq and tame the rex before anyone else, and then argue about whose it is",
+    "Clear the cars from her route",
+    "Drive the hunter the wrong way round the block",
+    "Take the insurer's side, for his fee"
+  ],
+  "could_go": "The player carries the beef and the rex follows at walking pace. The hunter blocks a junction; the wrangler blows the whistle, the rex sits, and she points out that his permit covers a rex loose in the city, and this one is sitting. He pays for a photo with it instead.",
+  "beats": [
+    "The rex steps off the truck into four lanes of traffic",
+    "She walks out in front of it with the beef on her shoulder",
+    "The insurer rings, then arrives, and starts counting buildings",
+    "The hunter's jeep turns onto the avenue",
+    "She walks it, block by block, toward the zoo",
+    "Whistle: the rex sits, or does not"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "spectacle",
+  "repeat": "once",
+  "mechanisms": ["competent-npc", "conflicting-objectives", "literal-rule", "timing-dependency", "ownership-dispute"],
+  "npc_objectives": [
+    { "role": "wrangler", "wants": "the rex home alive and her name clean" },
+    { "role": "driver", "wants": "the rex back on the truck, so it goes down as a delay" },
+    { "role": "insurer", "wants": "the smallest claim, which is a dead rex before it touches a building" },
+    { "role": "hunter", "wants": "the trophy his permit promised, legally" },
+    { "role": "rex", "wants": "the beef, and then a long sleep" }
+  ],
+  "without_player": "She walks it eleven blocks at the pace of the beef. The insurer counts every building it passes, the hunter follows at a legal distance waiting for it to stand up, and at the zoo gate it lies down to sleep and he goes home.",
+  "interruptions": [
+    "A food truck opens its hatch on the avenue and the rex turns toward the grill",
+    "A pteranodon snatches the beef off her shoulder, and the rex considers what is left: her",
+    "A wild raptor pack sees a rex on the avenue and leaves fast, clearing her a lane"
+  ],
+  "transferable_roles": [
+    "any big creature can fall off any truck: a brachio, a spino, a stego herd",
+    "a circus, a ranch or an NPC tribe can own it instead of the zoo"
+  ],
+  "persistent_effects": [
+    "a rex the player tames off the truck keeps its zoo tag; the zoo and its insurer chase it for days, by letter and then by bailiff",
+    "the wrangler calls the player for the next escape",
+    "the hunter, still without his trophy, books the player as a guide"
+  ],
+  "natural_variations": [
+    "a brachio off a crane barge, too big to turn round",
+    "a trike herd from a ranch auction, walked home behind a bin of cabbages",
+    "a spino loose in the canals, walked with a fishing rod",
+    "a circus pteranodon loose in a hotel atrium"
+  ],
+  "failure_conditions": [
+    "the rex is shot",
+    "the rex is tamed",
+    "the rex reaches the zoo"
+  ],
+  "reusable_mechanics": [
+    "a creature led through the city by whoever carries its food",
+    "an insurer for whom a dead animal is cheaper than a live one",
+    "a permit with a literal condition that a sharp NPC can turn"
+  ],
+  "if_hostile": {
+    "harassed": "She hands the player the beef and steps away; the rex looks at the player",
+    "attacked": "She blows the whistle twice, which means something else, and the rex stops following the beef and starts following the player",
+    "killed": "The whistle drops and the rex walks toward the nearest smell, the food truck; the insurer calls it a building and rings the hunter himself",
+    "after": "The insurer settles with the zoo and sends the player the bill, itemised by building, cancelled if they bring the rex back"
+  },
+  "worth": [
+    "the zoo's reward for walking it home: money and the right to buy zoo eggs",
+    "a tamed rex, for a player quick enough and unbothered by the lawsuit",
+    "the hunter's fee for a legal shot, or for his photo",
+    "the wrangler's whistle, which halts one big creature for a moment",
+    "bad luck: whoever carried the beef smells of it for an hour, and every wild predator notices"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "carry", "follow", "shoot", "hunt", "memory", "follow_up"],
+  "items": ["core:meat_prime", "core:dart_tranq", "core:rifle_sniper"],
+  "new_items": [
+    { "name": "wrangler's whistle", "kind": "tool", "why": "halts or calms one large creature for a moment; useful on any tame or wild beast" },
+    { "name": "zoo tag", "kind": "tame_gear", "why": "marks a creature as the zoo's; a tame wearing one is chased by its owner and insurer, a dispute any tame card can use" },
+    { "name": "hunting permit", "kind": "document", "why": "the hunter's paper with a literal condition; any hunt card can turn on what it allows" }
+  ],
+  "lines": [
+    "Nobody honk. He thinks honking is a challenge.",
+    "Your permit says loose. Does he look loose to you?",
+    "I walked one through Tampa. This is easier, the roads are straighter.",
+    "One building is a claim. Two is a pattern."
+  ],
+  "hours": [7, 19]
+}

@@ -1,38 +1,93 @@
 {
+  "format": 2,
   "id": "safari:the_census",
   "name": "The wildlife count",
-  "pitch": "A state game warden is counting the city's wild dinosaurs with a clicker, and anything without a tag counts. That includes the player's tames, which she means to release into the wild, a place she has a brochure for.",
+  "pitch": "A state game warden counts the city's dinosaurs with a clicker, and anything without a tag counts as wild. She is paid per head she relocates and can tell a tame by its gait at fifty yards, and her driver sells tags out of the jeep.",
   "roles": [
-    { "role": "warden", "who": "a brisk woman in a khaki shirt with a clicker and a clipboard, cast:worker, three years from her pension" },
-    { "role": "driver", "who": "her assistant in a patrol jeep towing a trailer, who loads whatever she points at" },
-    { "role": "owner", "who": "another tame owner, furious, chasing the trailer on foot" }
+    { "role": "warden", "who": "a brisk woman in khaki, cast:worker, the best animal handler in the state service, three years from her pension" },
+    { "role": "driver", "who": "her assistant in a patrol jeep towing a trailer, cast:worker, with a box of tags under the seat at fifty dollars each" },
+    { "role": "owner", "who": "a trike owner, cast:pedestrian, who never registered Darryl and is chasing the trailer on foot" }
   ],
   "place": ["park", "road", "parking"],
   "player": [
-    "Swear the tame is wild and watch them try to load it",
-    "Hand her a wild raptor and say it's yours",
-    "Steal the clicker and count her as wildlife",
-    "Follow the trailer to find out where the wild is"
+    "Buy a tag from the driver behind her back",
+    "Tell the warden her driver is selling tags",
+    "Swear a wild raptor is yours, so it gets a tag and a home",
+    "Help the owner prove Darryl is tame",
+    "Follow the trailer to the impound yard",
+    "Take a spare clicker and count for her, for pay"
   ],
-  "escalates": "The trailer ends at the edge of the map, where she has been releasing tames for three years onto the last solid tile. Forty of them stand there in a row, waiting, and every owner in the city wants theirs back at once.",
+  "could_go": "The player shows her the driver's tag box. She impounds the box instead of Darryl, gives the owner a free tag, and offers the player the driver's seat for the afternoon.",
   "beats": [
     "She clicks at everything with four legs",
-    "She clicks the player's tame and writes it down",
-    "The jeep backs the trailer up to load it",
-    "The player argues, swaps, steals or follows",
-    "The tame stays, goes, or turns up somewhere stranger"
+    "She clicks a tame and writes it down",
+    "The driver backs up the trailer and loads what she points at",
+    "The owner arrives running, and the driver quietly offers him a tag",
+    "The tame is tagged, taken, or argued off the trailer"
   ],
-  "tone": ["absurd", "comic", "political"],
-  "size": "medium",
+  "tone": ["comic", "political"],
+  "size": "local",
   "repeat": "sometimes",
-  "needs": ["walk", "drive", "emote", "speech", "give", "follow", "ride", "memory", "follow_up"],
+  "mechanisms": ["institutional-conflict", "ownership-dispute", "competent-npc", "economic-exploitation", "persistent-investigation"],
+  "npc_objectives": [
+    { "role": "warden", "wants": "her quota of relocated heads by four, counted honestly" },
+    { "role": "driver", "wants": "fifty dollars a tag, without her seeing" },
+    { "role": "owner", "wants": "Darryl back without paying three years of licence fees" }
+  ],
+  "without_player": "Darryl goes on the trailer, the owner buys a tag at the yard gate from the same driver, and Darryl is home by dinner. The warden makes her quota and suspects nothing.",
+  "interruptions": [
+    "A wild raptor pack crosses the park, and the warden handles them alone, beautifully, while the driver hides in the jeep",
+    "A supply drop lands nearby and the driver runs for it, leaving the tag box open on the seat"
+  ],
+  "transferable_roles": [
+    "a dodo catcher with a net in place of the warden",
+    "a parking warden ticketing tames instead of loading them",
+    "any NPC tame owner as the owner"
+  ],
+  "persistent_effects": [
+    "the impound yard fills with NPC tames, auctioned on Sundays",
+    "the warden keeps a book of untagged tames and visits each again",
+    "a player's own tame is only ever written up, never loaded: she pins a notice and comes back with a longer one"
+  ],
+  "natural_variations": [
+    "two owners and two tags on one raptor, both sure it is theirs",
+    "a licence exam for tame riders, with a written part",
+    "parking tickets for a stego asleep in a loading zone",
+    "a vet who tags tames for less than the state and is not allowed to",
+    "the Sunday auction of impounded tames, bidding against a breeder",
+    "a count of the tames in a tribe's base, done from the street with binoculars"
+  ],
+  "failure_conditions": ["the trailer is full", "the warden's shift ends"],
+  "reusable_mechanics": [
+    "a tag that turns a tame from wild to owned in an official's eyes",
+    "an impound yard that holds NPC tames for sale",
+    "an honest official with a quota and an assistant with a side business"
+  ],
+  "if_hostile": {
+    "harassed": "She clicks the player and writes it down: one, untagged, bipedal, loud",
+    "attacked": "She darts the player with a tranquilliser, and the driver loads the sleeping player into the trailer with the trikes",
+    "killed": "The driver takes the clipboard, empties the trailer for a price, and sells tags openly from then on",
+    "after": "A darted player wakes in the impound pen among the tames; if she died, two wardens come next week and count the player's tames twice"
+  },
+  "worth": [
+    "a tame tag for each of the player's own tames, which ends the warden's notices",
+    "the impound yard as a map pin, where NPC tames sell cheap on Sundays",
+    "a day's pay as a counter, and the clicker to keep",
+    "the owner's thanks: Darryl pulls the player's car out of one ditch, any time"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "give", "trade", "follow", "ride", "memory", "follow_up"],
   "items": ["core:dart_tranq"],
+  "new_items": [
+    { "name": "tame tag", "kind": "tame_gear", "why": "the card's whole dispute; an ear tag that tells NPC officials a tame is owned, and can be bought, forged or sold" },
+    { "name": "tally clicker", "kind": "tool", "why": "the warden's tool and the player's job; counts creatures or people for city work that pays per count" },
+    { "name": "impound claim ticket", "kind": "document", "why": "gets an NPC tame out of the yard; tradeable, so whoever holds it can claim the tame" }
+  ],
   "lines": [
     "Untagged. Untagged. Untagged. Is that a man? Untagged.",
     "A saddle is not a tag, sir. A saddle is a costume.",
-    "It's going somewhere beautiful. Here's the brochure. Don't read the back.",
-    "Three years to my pension. I count everything twice.",
-    "That's my trike! His name is Darryl and he hates the wild!"
+    "Look at the hips. That trike has been ridden. Load it.",
+    "Fifty, cash, and she never looks under the seat.",
+    "His name is Darryl and he hates the wild!"
   ],
   "hours": [8, 16]
 }

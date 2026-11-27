@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "corner_b:the_whistling_angler",
+  "name": "The whistling angler",
+  "pitch": "An old angler on the breakwater catches nothing all night and still sells the most fish at the dawn market, because a wild pteranodon drops its catch at his feet when he whistles four notes. A rival two rods down has been listening for a week, and tonight he whistles first.",
+  "roles": [
+    { "role": "angler", "who": "a patient old fisherman with a good ear, cast:pedestrian, who does not need his rod but keeps it out for show" },
+    { "role": "rival", "who": "a younger angler behind on his boat payments, cast:worker, who has learned three of the four notes" },
+    { "role": "pteranodon", "who": "a wild pteranodon who brings fish to the right whistle and pecks at the wrong one" }
+  ],
+  "place": ["beach", "quiet", "marina"],
+  "player": [
+    "Listen and learn the whistle yourself",
+    "Sell the rival the fourth note",
+    "Warn the old man, for a fish",
+    "Shoot the pteranodon and end both their trades",
+    "Feed it a fish of your own and see whose bird it becomes"
+  ],
+  "could_go": "The rival whistles three notes and a cough. The pteranodon circles and drops the fish halfway between them, and both men walk towards it at the same speed, not running. The player, nearer, picks it up, and both men offer to buy it.",
+  "beats": [
+    "The old man puts his rod out and pours his tea",
+    "The rival starts whistling, carefully",
+    "A shape crosses the moon and circles the breakwater",
+    "Something falls, wet, onto the stones",
+    "Two men look at one fish"
+  ],
+  "tone": ["comic", "wholesome", "crude"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["learned-behavior", "hidden-information", "competent-npc", "competing-services"],
+  "npc_objectives": [
+    { "role": "angler", "wants": "to keep the only arrangement on the coast that works" },
+    { "role": "rival", "wants": "the whistle, and his boat payments made" },
+    { "role": "pteranodon", "wants": "the fish skin and the head, which the old man gives it back" }
+  ],
+  "without_player": "The pteranodon drops the fish on the rival, then knocks his hat off for the wrong fourth note. The old man laughs so hard he misses his own whistle, and at dawn they share the one fish and a thermos.",
+  "interruptions": [
+    "A trawler's lights sweep the breakwater and the pteranodon follows the boat instead",
+    "A tourist couple asks for a photo with the old man's pet just as it dives",
+    "Wind: the notes carry the wrong way, and a pteranodon from up the coast comes too"
+  ],
+  "transferable_roles": [
+    "a woman in the park who whistles up dodos and sells their eggs",
+    "a gang lookout whose trained pteranodon drops packages on rooftops",
+    "a trike that answers a bicycle bell at a building site"
+  ],
+  "persistent_effects": [
+    "a player who learns the whistle can call the bird on that stretch of coast at night",
+    "the old man's dawn market stall gives the player a fish whenever they pass, or never",
+    "the rival, if he gets the note, sets up on the other breakwater and the two stalls start a price war"
+  ],
+  "natural_variations": [
+    "a whistle that brings the bird's catch, and another that brings what it stole from tourists",
+    "a breakwater with three whistlers and one bird, all slightly wrong",
+    "a pteranodon who has learned to drop fish on whoever whistles worst",
+    "an old woman who has trained a spino to push fish into a net"
+  ],
+  "failure_conditions": [
+    "the pteranodon is killed or tamed",
+    "a storm keeps everyone off the breakwater"
+  ],
+  "reusable_mechanics": [
+    "a wild creature that serves whoever knows its signal",
+    "a signal the player can learn by listening and copying",
+    "NPCs who compete for one creature's habit"
+  ],
+  "if_hostile": {
+    "harassed": "The old man whistles a fifth note the player has not heard, and the pteranodon drops something that is not a fish on the player's head",
+    "attacked": "He whistles short and sharp and the pteranodon comes in low, beak first; the rival, who wants it alive, throws his tackle box at the player",
+    "killed": "The bird circles over the body until dawn holding a fish nobody whistles for, then drops it on the rival, who now has the trade and no idea how it works",
+    "after": "The pteranodon remembers the player: for days, anywhere on the coast at night, it drops whatever it is carrying on them from a height"
+  },
+  "worth": [
+    "the four-note whistle: once learned, a wild pteranodon on that coast brings the player a fish at night",
+    "the night's catch, sold at the dawn market",
+    "the old man's favour: a seat on his boat for a sunrise trip out to the reef",
+    "luck: a fish dropped from the sky is lucky by harbour custom, and one that hits you is very lucky"
+  ],
+  "needs": ["walk", "emote", "speech", "fly", "trade", "memory", "follow_up"],
+  "items": ["core:meat", "core:feces_medium"],
+  "new_items": [
+    { "name": "bird whistle", "kind": "tool", "why": "plays a learned tune that calls a creature trained to it; useful for any trained wild creature, not only this one" }
+  ],
+  "lines": [
+    "Four notes. You're whistling three and a cough.",
+    "He doesn't work for me. We have an arrangement.",
+    "Don't look up. Never look up."
+  ],
+  "hours": [1, 6]
+}

@@ -1,0 +1,89 @@
+{
+  "format": 2,
+  "id": "reporters:graded_rumours",
+  "name": "Graded rumours",
+  "pitch": "A woman at the laundromat sells rumours graded like eggs: A for seen it, B for heard it, C for made up, priced to match. A gang scout buys only A's, a tabloid hack buys only C's, and both of them would like to hear what the player knows.",
+  "roles": [
+    { "role": "dealer", "who": "a sharp woman folding other people's laundry, cast:vendor, whose grades are honest because her customers come back" },
+    { "role": "scout", "who": "cast:gang_teal, who buys A grades about rival bases and pays in rifle rounds" },
+    { "role": "hack", "who": "a tabloid reporter in sunglasses, who buys C grades because they are cheaper and read better" }
+  ],
+  "place": ["storefront", "bench", "quiet"],
+  "player": [
+    "Sell her something true you really saw today",
+    "Sell her a made-up story about a rival tribe and read it in tomorrow's paper",
+    "Buy an A grade and get there before the scout",
+    "Pass off a C as an A, and see how long her grades survive it",
+    "Ask her what the district is saying about you"
+  ],
+  "could_go": "The player sells a true sighting of a wild alpha rex as an A. The scout buys it and leaves quietly. The hack buys the same story regraded as a C, and prints a rex in a crown. By noon the park is full of treasure hunters, and the scout comes looking for whoever sold it twice.",
+  "beats": [
+    "A dryer buzzes and she folds, listening",
+    "The scout leans on the machine and asks for anything A",
+    "The hack asks for anything at all",
+    "She writes a grade on a slip and names a price"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "often",
+  "mechanisms": ["hidden-information", "economic-exploitation", "competent-npc", "persistent-investigation"],
+  "npc_objectives": [
+    { "role": "dealer", "wants": "repeat customers, which means her grades have to be right" },
+    { "role": "scout", "wants": "true news about rivals before anyone else has it" },
+    { "role": "hack", "wants": "a story that sells papers, true or not" }
+  ],
+  "without_player": "She sells the scout an A about a Southside stash, and the hack a C about the scout. The scout reads the paper next morning and comes back for a refund. She gives it, in rumours.",
+  "interruptions": [
+    "A Southside member walks in to do his washing, and the scout and the hack both find their laundry fascinating",
+    "The power cuts out and every machine stops mid-cycle; nobody leaves, because nobody's clothes are dry"
+  ],
+  "transferable_roles": [
+    "a barber, a taxi driver or a bartender can deal the rumours",
+    "a cop or a rival tribe's scout can be the one who buys only A's"
+  ],
+  "persistent_effects": [
+    "her A grades come from what really happened: the player's raids, tames and deaths become rumours others buy",
+    "a C grade printed in the paper sticks: NPCs ask the player about it for days",
+    "she remembers whose rumours graded true, and pays them more"
+  ],
+  "natural_variations": [
+    "a rumour about a supply drop that sends three tribes to one roof",
+    "a rumour that a vendor's hot dogs are raptor, which halves his queue",
+    "a true rumour sold as a C because nobody would believe it",
+    "a rumour about the player's base that is truer than they would like"
+  ],
+  "failure_conditions": [
+    "she runs out of rumours and starts on the weather",
+    "the scout and the hack recognise each other's names in each other's work"
+  ],
+  "reusable_mechanics": [
+    "rumours graded by truth, built from the world's real events",
+    "a story that changes as it is passed on, and changes how NPCs act",
+    "a broker whose honesty is a business decision"
+  ],
+  "if_hostile": {
+    "harassed": "She grades the player C, out loud. For a week, anything the player tells an NPC in that district is believed a little less, and haggling with them gets harder",
+    "attacked": "The scout's best source is under attack, so he steps in; she throws a basket of hot washing over the player's head and the hack writes it all down",
+    "killed": "Her grade book drops, with every source's name in it. The scout grabs the A pages, the hack the C pages, and both run",
+    "after": "The hack prints a C about the player: that they keep a rex in their bathtub. For days NPCs ask about it, two offer to buy the bathtub rex, and one raid crew comes to see"
+  },
+  "worth": [
+    "A grades: true map pins to stashes, wild alphas and weak walls",
+    "rifle rounds from the scout for true sightings",
+    "what the district believes about the player, told straight, so they know who is after them",
+    "luck: now and then a cheap C grade turns out to be true"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "memory", "follow_up"],
+  "items": ["core:round_rifle"],
+  "new_items": [
+    { "name": "rumour slip", "kind": "document", "why": "a rumour with its grade written on; an A is a true map pin, a C is a gamble, and any broker can sell them" },
+    { "name": "tabloid page", "kind": "document", "why": "the printed story; NPCs who read it act on it, so the player can plant one or tear one down" }
+  ],
+  "lines": [
+    "A is seen it. B is heard it. C is fun.",
+    "That's a B, love. You heard it from someone who saw it.",
+    "Give me a C. Make it a rex. Make it wearing something.",
+    "I don't sell lies. I sell lies labelled as lies.",
+    "Refund? Have a rumour on the house. It's an A."
+  ]
+}

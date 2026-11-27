@@ -1,0 +1,83 @@
+{
+  "format": 2,
+  "id": "tame_work:window_round",
+  "name": "Window round",
+  "pitch": "A window cleaner hangs from a pteranodon outside a hotel, steered by his sister on the pavement with a whistle, and sells what he sees on thirty floors. This morning someone on twelve paid her a hundred to keep him off their window, which is now the only window he wants to see.",
+  "roles": [
+    { "role": "cleaner", "who": "a window cleaner in a harness with a squeegee and a radio, cast:worker, who has cleaned this hotel for nine years and knows every regular" },
+    { "role": "sister", "who": "his sister on the pavement with a whistle and a hundred dollars in her apron, cast:worker, who does the books" }
+  ],
+  "place": ["hotel", "sidewalk", "storefront", "busy"],
+  "player": [
+    "Buy what he saw on any floor, over his radio",
+    "Pay the sister more to send him to twelve",
+    "Take the whistle and fly him yourself",
+    "Go up to twelve by the stairs and knock",
+    "Pay the sister to keep him away from your own hotel window"
+  ],
+  "could_go": "The player outbids the guest by twenty. The bird takes him down to twelve, and he radios that the room is empty and the safe is open: the guest has already done what they paid not to be seen doing.",
+  "beats": [
+    "The pteranodon lifts him up the glass, floor by floor",
+    "Her whistle stops it just short of twelve",
+    "He radios down to ask why; she says a hundred dollars",
+    "He offers her half of whatever he can sell from twelve",
+    "The bird goes up, comes down, or rests on a balcony"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "conflicting-objectives", "competent-npc", "competing-services"],
+  "npc_objectives": [
+    { "role": "cleaner", "wants": "to see twelve and sell it before lunch" },
+    { "role": "sister", "wants": "to keep the guest's hundred and the hotel contract" }
+  ],
+  "without_player": "They argue over the radio for ten minutes and she wins, because she has the whistle. He cleans every window but twelve and sells the card game on twenty instead.",
+  "interruptions": [
+    "A gust swings him into a balcony party on nine, which hands him a drink and asks him to stay",
+    "A tribe's pteranodon flies past and the bird turns to follow it, taking him along"
+  ],
+  "transferable_roles": [
+    "a sign painter on an office tower",
+    "a billboard paster lifted by a pteranodon",
+    "two brothers, or a husband and wife"
+  ],
+  "persistent_effects": [
+    "the cleaner sells the player tips from the hotel windows on later visits, if they got on",
+    "the guest on twelve remembers who looked",
+    "the sister keeps the whistle in her apron from then on"
+  ],
+  "natural_variations": [
+    "a cleaner on a casino tower who can see the card tables",
+    "a billboard crew who can see an NPC tribe's roof garden",
+    "the guest on twelve is the cleaner's own wife, with a lawyer"
+  ],
+  "failure_conditions": ["the round is done by lunch", "the hotel grounds the bird"],
+  "reusable_mechanics": [
+    "a worker whose job lets him see into private rooms and sell it",
+    "a tame steered by one person while it carries another",
+    "a pair who disagree over a bribe one of them took"
+  ],
+  "if_hostile": {
+    "harassed": "She whistles him up out of reach and leaves the player shouting at the pavement while he radios their description to every floor",
+    "attacked": "She blows three short notes and the pteranodon drops him onto the player from two floors up, squeegee first",
+    "killed": "With the sister dead nobody holds the whistle; the bird lands on the roof with him still in the harness, shouting offers to buy his way down",
+    "after": "The guest on twelve, who watched it all through the glass, pays the player's hotel bill one night and leaves a job offer under the door"
+  },
+  "worth": [
+    "a tip from a floor, as a map pin: a safe, an NPC tribe's meeting, a card game's stakes",
+    "a ride up the glass in the harness, for a price, to any balcony",
+    "the guest's hundred, if the player keeps him off twelve",
+    "the whistle, which steers this pteranodon"
+  ],
+  "needs": ["walk", "fly", "speech", "emote", "trade", "memory"],
+  "new_items": [
+    { "name": "steering whistle", "kind": "tool", "why": "steers a tame that is carrying someone else; the sister's tool, and useful to any rider who lifts a friend" },
+    { "name": "lift harness", "kind": "tame_gear", "why": "lets a flying tame carry a person beneath it, a way to reach balconies and roofs" }
+  ],
+  "lines": [
+    "Twelve's dirty. I can see it from here.",
+    "A hundred dollars says it's clean.",
+    "Twenty's got a card game. Eighteen's got a raptor in the bath."
+  ],
+  "hours": [7, 13]
+}

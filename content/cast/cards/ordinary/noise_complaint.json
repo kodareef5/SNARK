@@ -1,0 +1,73 @@
+{
+ "format": 2,
+ "id": "ordinary:noise_complaint",
+ "name": "Noise complaint",
+ "pitch": "A night-shift nurse cannot sleep because her neighbour runs a parasaur stud service next door, and the honking is the business. The city's noise inspector arrives with a meter and complaints from both houses.",
+ "roles": [
+  {"role": "nurse", "who": "a night-shift nurse who has not slept in four days, cast:worker"},
+  {"role": "breeder", "who": "a cheerful breeder whose clients pay well for his prize bull, cast:vendor"},
+  {"role": "inspector", "who": "a dry, fair city noise inspector who has seen everything"}
+ ],
+ "place": ["quiet", "sidewalk", "apartment"],
+ "player": [
+  "Take the bull on a walk so the nurse can sleep an hour",
+  "Find the breeder a field outside town",
+  "Bring the nurse earplugs, or a quieter room",
+  "Sneak a female parasaur away so the honking stops"
+ ],
+ "could_go": "The inspector rules that breeding is a daylight trade, and daylight is when the nurse sleeps. She moves her bed into the back of her car, and the breeder pays her rent for the car park.",
+ "beats": [
+  "The bull honks; a blind on the next house snaps open",
+  "The nurse in scrubs and a sleep mask bangs on the breeder's fence",
+  "The inspector holds up a meter, reads it, and writes in two books",
+  "A ruling, a deal, or another honk"
+ ],
+ "tone": ["comic", "crude"],
+ "size": "local",
+ "repeat": "sometimes",
+ "hours": [9, 17],
+ "mechanisms": ["conflicting-objectives", "institutional-conflict", "competent-npc", "literal-rule"],
+ "npc_objectives": [
+  {"role": "nurse", "wants": "six hours of sleep before her shift"},
+  {"role": "breeder", "wants": "his clients' fees, and parasaurs only mate when they call"},
+  {"role": "inspector", "wants": "to close both files without a hearing"}
+ ],
+ "without_player": "The inspector splits the day: honking from four to seven, and the breeder buys the nurse a raidproof mattress she says does not help at all.",
+ "interruptions": [
+  "A client's female parasaur gets loose down the street; the nurse, in her mask, is the only one who can calm her"
+ ],
+ "transferable_roles": ["a rooster farmer or a band rehearsal for the breeder", "a cop can be the inspector"],
+ "persistent_effects": [
+  "if the breeder moved, the street is quiet and the nurse is friendly on her days off",
+  "the inspector remembers useful players and offers paid noise readings around the city"
+ ],
+ "natural_variations": [
+  "the nurse files a counter-complaint about the breeder's dung smell",
+  "the breeder offers the nurse a cut of the fees for her silence",
+  "the nurse, with a Stake & Satin mattress that promised she would sleep through the auction, wants a refund"
+ ],
+ "failure_conditions": ["the bull is sold", "the nurse leaves for her shift"],
+ "reusable_mechanics": ["a city official who settles disputes between NPCs", "a tame whose natural call is someone's income"],
+ "if_hostile": {
+  "harassed": "The breeder lets the bull out to honk in the player's face",
+  "attacked": "The nurse fights like someone with nothing left to lose and knows exactly where to hit",
+  "killed": "The nurse respawns in her own bed, in silence, and has the best sleep of her month",
+  "after": "The inspector writes the player up; for a week every loud thing they do in that district earns a fine"
+ },
+ "worth": [
+  "a parasaur egg from the breeder for moving his business",
+  "a box of earplugs from the nurse",
+  "paid work from the inspector: noise readings at five addresses"
+ ],
+ "needs": ["walk", "speech", "emote", "talk", "give", "follow", "memory", "follow_up"],
+ "items": ["core:parasaur_egg"],
+ "new_items": [
+  {"name": "foam earplugs", "kind": "consumable", "why": "the nurse's thanks; cuts the stun from a roar or a horn for a few minutes"},
+  {"name": "sound meter", "kind": "tool", "why": "the inspector's instrument; reads loudness, for her jobs and for anyone hunting a loud creature"}
+ ],
+ "lines": [
+  "Ninety-four decibels. That is a parasaur being in love.",
+  "I sew people back together at three in the morning. Please.",
+  "He's not loud, he's popular."
+ ]
+}

@@ -1,37 +1,101 @@
 {
+  "format": 2,
   "id": "medics:still_warm",
   "name": "The patient is over there",
-  "pitch": "A paramedic is doing CPR on a body on the sidewalk while its owner, freshly respawned, stands beside her in a paper gown saying he is fine. She will not stop until someone qualified signs that the man talking is the patient.",
+  "pitch": "A paramedic is doing CPR on a body on the sidewalk while its owner, freshly respawned, stands beside her in a paper gown. Then a life insurance adjuster arrives with a payout for the body, and the man starts hoping she fails.",
   "roles": [
-    { "role": "medic", "who": "a paramedic with a clipboard on her back and a compression count she says out loud, past four hundred" },
-    { "role": "patient", "who": "a man in a bed-spawn paper gown and one sock, cast:pedestrian, very much alive and late for work" }
+    { "role": "medic", "who": "a paramedic, very good at her job, cast:worker, paid by the city per patient revived, counting compressions aloud" },
+    { "role": "patient", "who": "a man in a respawn paper gown and one sock, cast:pedestrian, late for work, whose keys are in the body's pocket" },
+    { "role": "adjuster", "who": "a brisk life insurance adjuster, cast:worker, who pays out on a body certified dead and not before" }
   ],
   "place": ["sidewalk", "corner", "busy"],
   "player": [
-    "Sign the form as a witness and swear the talking man is the patient",
-    "Swear the body is the patient and the talking man is an impostor",
-    "Loot the body's pockets while she does compressions",
-    "Lie down next to the body and moan until she treats you instead"
+    "Sign as a witness that the talking man is the patient",
+    "Sign as a witness that the body is dead",
+    "Get the keys out of the body's pocket for him, for a fee",
+    "Tell the medic what the adjuster is waiting for",
+    "Lie down beside the body and ask to be the patient"
   ],
-  "escalates": "The body despawns under her hands at compression five hundred. She declares a miracle, the patient is declared dead on paper while standing there, and his tribe removes him from the roster by radio. He follows the player, now legally nobody, asking to be adopted.",
+  "could_go": "The medic revives the body, and now there are two of him. The adjuster closes the file. The man, furious and doubled, splits the keys with himself, and the medic asks the player to witness her form.",
   "beats": [
-    "She pumps a chest and counts; he taps her shoulder and is ignored",
-    "He begs the player to tell her he is him",
-    "She asks the player for a signature, a pulse, or a hand",
-    "The body vanishes, revives, or gets robbed",
-    "He is alive, dead on paper, or both"
+    "She counts compressions past four hundred; he taps her shoulder",
+    "He asks the player to tell her he is him",
+    "The adjuster arrives and opens a folder on the body",
+    "The man reads the payout and stops arguing",
+    "She asks the player for a signature, a pulse or a hand",
+    "The body revives, is certified, or is robbed"
   ],
   "tone": ["absurd", "dark", "comic"],
-  "size": "simple",
+  "size": "local",
   "repeat": "often",
-  "needs": ["walk", "emote", "speech", "give", "follow", "memory"],
+  "mechanisms": ["institutional-conflict", "conflicting-objectives", "competent-npc", "literal-rule"],
+  "npc_objectives": [
+    { "role": "medic", "wants": "to revive the body, because her contract pays per revival and a respawn is a separate person until someone signs" },
+    { "role": "patient", "wants": "his keys, his job, and now the payout, if he can stay dead on paper" },
+    { "role": "adjuster", "wants": "to close the file with the smallest payout the rules allow" }
+  ],
+  "without_player": "The body despawns at compression five hundred. The medic writes no pulse, the adjuster pays the man his own life insurance, and he goes to work an hour late and richer.",
+  "interruptions": [
+    "A second ambulance crew arrives for the same body and the two medics argue whose patient it is",
+    "His boss walks past, sees him in a paper gown, and tells him he is fired, unless he is dead, in which case condolences",
+    "A dodo pecks at the body's pockets and gets the keys"
+  ],
+  "transferable_roles": [
+    "a landlord can be the adjuster, evicting a tenant whose last body died in the flat",
+    "a tribe's registrar can strike the man from the roster",
+    "a lawyer can read the will with the deceased in the room"
+  ],
+  "persistent_effects": [
+    "the medic remembers who helped her count, and treats the player first next time they are downed nearby",
+    "the man, if paid out, shares a cut with whoever signed for him",
+    "a second copy of the man can turn up elsewhere in town, claiming his car"
+  ],
+  "natural_variations": [
+    "two respawns of the same man, each with a key to one car",
+    "a will read aloud while the deceased stands in the room objecting to each bequest",
+    "a bank that closes a dead man's account while he stands at the counter",
+    "a parking ticket written to the body, and the respawn told it is not his to pay",
+    "a tribe that removes a dead member from the roster by radio and will not take him back without a form",
+    "a widow and a respawned husband both claiming the insurance, and both of them right"
+  ],
+  "failure_conditions": [
+    "the medic is called away to another patient",
+    "the adjuster leaves to file the claim unsigned"
+  ],
+  "reusable_mechanics": [
+    "two sensible systems that disagree about who a respawned person is",
+    "a death certificate as a paper object with value",
+    "an NPC who prefers being dead on paper",
+    "a medic who remembers who helped"
+  ],
+  "if_hostile": {
+    "harassed": "She keeps counting without looking up and adds the player to her report: bystander, hostile, description to follow",
+    "attacked": "She stands, takes the defibrillator paddles, and uses them well",
+    "killed": "If the patient dies again there are three of him: the adjuster pays out twice, and he thanks the player",
+    "after": "A medic the player hurt walks past them for a week whenever they are downed, counting someone else's compressions"
+  },
+  "worth": [
+    "a witness fee from whoever's form the player signs",
+    "a share of the insurance payout, if the man stays dead on paper",
+    "the keys out of the body's pocket: his car, his locker",
+    "a medic who treats the player first when they are downed nearby",
+    "a death certificate the player can keep",
+    "luck: the man's lucky sock, still on the body"
+  ],
+  "needs": ["walk", "emote", "speech", "give", "follow", "memory", "talk", "trade"],
   "items": ["core:waterskin", "core:jerky"],
+  "new_items": [
+    { "name": "death certificate", "kind": "document", "why": "proof someone died; shown to a bounty hunter it closes one bounty on the holder, and wills, banks and insurers can ask for it" },
+    { "name": "defibrillator paddles", "kind": "weapon", "why": "the medic's tool turned on attackers; a short stun weapon that can also revive a downed tame or player" },
+    { "name": "life insurance policy", "kind": "document", "why": "pays the holder when their body is certified dead; a reason to die well, and a target for fraud cards" },
+    { "name": "lucky sock", "kind": "charm", "why": "the one sock that stayed on the body; a small luck charm with a story" }
+  ],
   "lines": [
     "Four hundred and twelve. Sir, please step back from your body.",
     "I'm right here! That's just where I left me!",
-    "Are you next of kin, or next of skin?",
-    "I don't treat the walking ones. They lie.",
-    "It's a miracle. And a lot of paperwork."
+    "The policy pays on the body. Is this the body?",
+    "Actually, now I look at it, I'm not sure that's me.",
+    "It's a revival. And a lot of paperwork."
   ],
   "hours": [6, 23]
 }

@@ -1,0 +1,92 @@
+{
+  "format": 2,
+  "id": "trades:weekday_trike",
+  "name": "The weekday trike",
+  "pitch": "A man back early from a work trip finds his boarded trike on a building site, moving girders. The kennel rents its boarders out by day and has them home by dark, and the trike is fitter and happier than it has ever been.",
+  "roles": [
+    { "role": "owner", "who": "the trike's owner, cast:pedestrian, in a suit with his luggage still in the car" },
+    { "role": "boarder", "who": "the kennel's owner, a brisk woman with a whistle and forty tames on her books, who has never lost one" },
+    { "role": "foreman", "who": "a building foreman, cast:worker, who pays the kennel by the day and is a week ahead of schedule" },
+    { "role": "trike", "who": "the trike, in a hard hat, very good with girders" }
+  ],
+  "place": ["construction", "road", "busy"],
+  "player": [
+    "Help the owner take his trike home",
+    "Offer the foreman your own tames for hire",
+    "Negotiate the owner a cut of the trike's wages",
+    "Bring the kennel more boarders to rent",
+    "Ride the trike off the site yourself"
+  ],
+  "could_go": "The owner shouts, then sees the trike will not leave the girders. The foreman offers him its wages, the kennel offers a discount, and he takes both and asks her if she has work for a man.",
+  "beats": [
+    "The owner sees his trike over the site fence, carrying steel",
+    "He storms in; the trike does not look up",
+    "The foreman shows him a week of hire receipts",
+    "The kennel owner arrives with her whistle",
+    "Someone is paid, or the trike goes home and sulks"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["economic-exploitation", "ownership-dispute", "competent-npc", "relationship-development"],
+  "npc_objectives": [
+    { "role": "owner", "wants": "his trike back, or a share of what it earned behind his back" },
+    { "role": "boarder", "wants": "her side income, and her good name kept" },
+    { "role": "foreman", "wants": "the trike until the frame is up on Friday" },
+    { "role": "trike", "wants": "the job, and the sandwiches the crew shares at noon" }
+  ],
+  "without_player": "The kennel owner pays the owner half the hire and he signs a form that makes it legal. The trike works until Friday and he collects it with a cheque.",
+  "interruptions": [
+    "The lunch whistle goes; the trike puts down a girder and walks to the sandwich van",
+    "A rival kennel's van passes with a stego in the back, on its way to another site"
+  ],
+  "transferable_roles": [
+    "a dodo rented to a bakery for its eggs",
+    "a pteranodon from a pet hotel doing roof deliveries",
+    "a gang hiring a boarded tame for one night's job"
+  ],
+  "persistent_effects": [
+    "the trike works the site until it is built, and the building has a trike-sized door",
+    "the kennel rents out the player's boarded tames too, if the player signs the form, and pays them their share",
+    "the foreman hires the player's tames by the day"
+  ],
+  "natural_variations": [
+    "a racing parasaur rented to a rival stable to run under another name",
+    "a guard raptor rented to a bank by night",
+    "a stego rented to a raid crew as a ram, home by dawn with chipped plates",
+    "a boarded rex in a film shoot",
+    "a kennel that rented the same trike to two sites, and both want it Friday"
+  ],
+  "failure_conditions": ["the trike is hurt on the site", "the owner walks it home before anyone talks"],
+  "reusable_mechanics": [
+    "tames that earn money for whoever holds them",
+    "boarding as a service the player can use or run",
+    "a tame that grows attached to a job and its people"
+  ],
+  "if_hostile": {
+    "harassed": "The foreman says anyone in a hard-hat zone is carrying girders or leaving, and hands the player a girder",
+    "attacked": "The crew downs tools, and the trike, which likes the crew, charges",
+    "killed": "The site stops. The kennel owner blows her whistle, and every tame on her books walks back to the kennel past the player's body",
+    "after": "Kennels in town will not board the player's tames, and on Friday the crew, a day's pay short, waits at the site gate for the player"
+  },
+  "worth": [
+    "the trike's wages, or a cut for brokering them",
+    "cheap boarding at the kennel, with day hire money for the player's tames",
+    "a day job on the site",
+    "the foreman's spare hard hat"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "give", "ride", "memory", "follow_up"],
+  "items": ["core:ingot", "core:berry"],
+  "new_items": [
+    { "name": "hard hat", "kind": "wearable", "why": "on a person or a tame, it makes NPC crews treat the wearer as one of them on any site" },
+    { "name": "boarding ticket", "kind": "document", "why": "proof a tame is boarded; whoever holds it collects the tame and any hire it earned" }
+  ],
+  "lines": [
+    "That's my trike. That's my trike on a girder.",
+    "Twelve a day, fed and walked. He's never been happier.",
+    "Week ahead of schedule. Don't take him off me now.",
+    "He's had a bath, a sandwich and a career.",
+    "Nobody said he couldn't work. Read your form."
+  ],
+  "hours": [7, 17]
+}

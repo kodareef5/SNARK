@@ -1,39 +1,102 @@
 {
+  "format": 2,
   "id": "media:bigger_baby",
   "name": "Bigger baby",
-  "pitch": "A candidate's photo op has him kiss a baby dodo, but his handler says the voters at the back can't see it. Each retake brings a bigger baby, and the fourth one is a young rex whose mother is not on the guest list.",
+  "pitch": "A candidate's photo op has him kiss a baby dodo, but his handler says the back rows can't see it, so each retake brings a bigger baby. The fourth is a young rex rented from a breeder who knows to the minute when its mother will notice.",
   "roles": [
-    { "role": "candidate", "who": "a Sunrise Party candidate with a fixed smile and lipstick on his collar from the dodo" },
+    { "role": "candidate", "who": "a Sunrise Party candidate with a fixed smile and dodo lipstick on his collar" },
     { "role": "handler", "who": "his media handler, cast:worker, on two phones, who thinks only in shots" },
-    { "role": "photographer", "who": "a press photographer, cast:pedestrian, who has stopped being surprised" },
-    { "role": "mother", "who": "a grown rex, or the tribe that raised the young one, somewhere close" }
+    { "role": "photographer", "who": "a freelance press photographer, cast:pedestrian, very good, with two papers bidding for her pictures" },
+    { "role": "breeder", "who": "a rex breeder in a leather apron, an excellent trainer, renting out the young rex by the quarter hour" },
+    { "role": "mother", "who": "a grown rex at the breeder's pen two streets away, who has started pacing" }
   ],
   "place": ["plaza", "park", "landmark"],
   "player": [
-    "Hand the handler the next baby: a raptor egg, a hatchling, your own young tame",
-    "Swap the baby for a full-grown raptor while he has his eyes shut",
-    "Tell the rex's mother where her baby went",
-    "Step in and kiss the baby first, and steal the photo"
+    "Hand the handler a bigger baby: a raptor egg, a hatchling, your own young tame",
+    "Rent the breeder another quarter hour, or tell the handler the rental is nearly up",
+    "Open the breeder's pen gate, or bring the mother a steak to keep her calm",
+    "Step in and kiss the baby first, and steal the photo",
+    "Sell the photographer a tip about where the mother is"
   ],
-  "escalates": "The mother arrives on the fourth retake. The candidate runs with the young rex still in his arms, and the photographer gets the shot of her life. It is on the city's screens that week under HE WON'T LET GO, and his poll goes up nine points.",
+  "could_go": "The player lends a young raptor, and it bites the candidate's ear. The handler loves it: he bleeds for this city. The breeder quietly offers the player double for the raptor's next booking, and the candidate gives the player a parking permit to never mention the ear.",
   "beats": [
     "A dodo chick, a kiss, a shake of the head from the handler",
     "A bigger baby is brought; another kiss, another no",
-    "The crowd grows for each retake",
-    "The young rex arrives, then something larger",
-    "A chase, a photo, a campaign poster"
+    "The breeder checks her watch and names a price for the young rex",
+    "The photographer moves to where the mother would come from",
+    "The rental runs out, or the shot is taken first"
   ],
   "tone": ["political", "comic"],
-  "size": "medium",
+  "size": "group",
   "repeat": "sometimes",
-  "needs": ["walk", "emote", "speech", "talk", "give", "carry", "crowd", "ride", "memory", "follow_up"],
-  "items": ["core:dodo_egg", "core:raptor_egg", "core:rex_egg"],
+  "mechanisms": ["competent-npc", "timing-dependency", "conflicting-objectives", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "candidate", "wants": "to win the district without being bitten on camera" },
+    { "role": "handler", "wants": "one picture that reads from the back row and from a moving bus" },
+    { "role": "photographer", "wants": "the picture nobody else has, and she thinks it is the mother arriving" },
+    { "role": "breeder", "wants": "her fee and her young rex back before its mother breaks the pen" },
+    { "role": "mother", "wants": "her baby back" }
+  ],
+  "without_player": "The breeder takes the young rex back at the exact minute, and the handler settles for the candidate holding a stego egg above his head. The photographer goes home with nothing and tells the breeder to call her next time.",
+  "interruptions": [
+    "A rival candidate's bus passes with a speaker playing his slogan, and the handler demands a baby big enough to be seen from it",
+    "A supply drop lands in the next street and half the crowd leaves to loot it",
+    "A real mother with a pram walks through, and the handler tries to book her"
+  ],
+  "transferable_roles": [
+    "a city councillor, a sheriff or a mayor can be the candidate",
+    "a petting zoo keeper or a tribe's breeder can be the breeder",
+    "a mother spino in the canal can be the mother"
+  ],
+  "persistent_effects": [
+    "the election, days later, decides whether the candidate's promises to the player come true",
+    "the breeder rents young tames to the player from then on",
+    "the photographer offers the player money for any good picture of a big creature"
+  ],
+  "natural_variations": [
+    "a pageant judge asks each contestant to hold a bigger pet",
+    "a wedding photographer wants the couple on a bigger and bigger mount",
+    "a church needs a bigger lamb for its nativity every year",
+    "a car dealer wants a bigger creature beside each car in his advert",
+    "a mayor cutting a ribbon is handed bigger and bigger scissors",
+    "a candidate shaking hands at a farm is given a bigger animal to milk"
+  ],
+  "failure_conditions": [
+    "the candidate leaves after the first bite",
+    "the breeder refuses to rent out the young rex"
+  ],
+  "reusable_mechanics": [
+    "a rented tame that must go back on a timer",
+    "a demand that escalates one step at a time until it reaches something dangerous",
+    "an election that pays off promises days later",
+    "a photographer who buys the player's tips and pictures"
+  ],
+  "if_hostile": {
+    "harassed": "The handler hands the player a microphone and calls them a concerned voter, and the candidate answers every insult with the same three-point plan.",
+    "attacked": "A campaign bodyguard in sunglasses steps in and is good at it. The breeder whistles once and the young rex goes straight back to her.",
+    "killed": "Within the hour the handler has the running mate on the plaza, kissing the same dodo, and the running mate offers the player a job.",
+    "after": "The campaign hands out flyers with the player's face as a threat to the district. If the candidate wins, police there stop the player more often for a week; if he loses, he hires the player to annoy his rival."
+  },
+  "worth": [
+    "a campaign parking permit: park anywhere in the district for a week without a tow",
+    "a fee for each baby the player brings, bigger pays more",
+    "the breeder's card: she sells hatchlings and eggs to the player",
+    "a map pin to the mother rex's pen, from a careless word",
+    "a campaign button that makes the district's police friendlier, if he wins"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "carry", "crowd", "follow", "memory", "follow_up", "trade"],
+  "items": ["core:dodo_egg", "core:raptor_egg", "core:stego_egg", "core:meat_prime"],
+  "new_items": [
+    { "name": "campaign parking permit", "kind": "document", "why": "the candidate's bribe for silence; a timed pass that stops tows in one district" },
+    { "name": "campaign button", "kind": "charm", "why": "a promise that pays off only if the election goes his way; any political card can hand one out" },
+    { "name": "rental tag", "kind": "tame_gear", "why": "the breeder's tag on the young rex; a tame wearing one goes home to its owner when time runs out, so players can lend tames safely" }
+  ],
   "lines": [
     "Bigger. The back rows can't see a dodo.",
     "Is it meant to bite? Is that a yes from the baby?",
     "Keep smiling, sir. Mothers vote.",
-    "Who brought a rex? Where is its mother? Why are we asking now?",
-    "Nine points! Go back! Kiss it again!"
+    "Quarter hour's up in four minutes. After that, she's your problem.",
+    "I'm not here for him. I'm here for her."
   ],
   "hours": [10, 17]
 }

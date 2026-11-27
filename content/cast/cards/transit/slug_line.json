@@ -1,0 +1,91 @@
+{
+  "format": 2,
+  "id": "transit:slug_line",
+  "name": "The slug line",
+  "pitch": "Cars in the fast lane must carry two, so a woman waits at the on-ramp to be the second, and she charges drivers for the lane. This driver thinks he is giving her a free lift, and he has brought a dodo in a raincoat to prove he does not need her.",
+  "roles": [
+    { "role": "slug", "who": "a sharp woman with a cardboard sign and a rate card, cast:pedestrian, who rides into town in a different car every morning and knows what the lane camera counts" },
+    { "role": "driver", "who": "a rex dentist in a sedan, cast:worker, late for his first patient, with a dodo in a raincoat on the passenger seat" }
+  ],
+  "place": ["road", "corner", "sidewalk"],
+  "player": [
+    "Get in as the second person and charge less than she does",
+    "Sell him a better dummy than a dodo",
+    "Ride as a third and charge them both",
+    "Take her place at the ramp while they argue",
+    "Hold the dodo for him so he can take her"
+  ],
+  "could_go": "She tells him the lane camera started fining dodos in coats on Tuesday. He does not believe her, then checks his post. They settle: she rides free, the dodo sits on her lap, and he drops her at her office. They do it again every morning that week.",
+  "beats": [
+    "The sedan slows at the ramp; she holds up her sign",
+    "He points at the dodo; she points at its feet",
+    "They argue about who is doing whom the favour",
+    "The dodo eats a corner of her sign",
+    "She gets in, he drives off with the dodo, or a third person settles it"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["conflicting-objectives", "literal-rule", "competing-services", "relationship-development"],
+  "npc_objectives": [
+    { "role": "slug", "wants": "a lift into town every morning, paid, from a driver who will stop for her again" },
+    { "role": "driver", "wants": "the fast lane, free, and his first patient by nine" }
+  ],
+  "without_player": "They split the difference: she rides free and holds the dodo, which is quieter on a lap. By Friday he stops for her without asking, and the dodo has its own seat belt.",
+  "interruptions": [
+    "A rival slug walks up the ramp with a cheaper sign",
+    "A stego jams the slow lane, and every driver behind starts looking for a second person",
+    "The dodo gets out and stands in the fast lane, and now nobody moves"
+  ],
+  "transferable_roles": [
+    "any commuter can be the driver",
+    "a gang member who sells himself as the second person and a little protection",
+    "a sleepy cousin hired to sit in a back seat and count"
+  ],
+  "persistent_effects": [
+    "a driver and a slug who settle become a carpool, and turn up together in other places",
+    "dodos in coats start appearing in passenger seats across the district",
+    "her sign at the ramp names the drivers who pay and the ones who do not"
+  ],
+  "natural_variations": [
+    "a toll bridge with a passenger discount, worked by a man who is a passenger for hire",
+    "a parasaur rider who charges cars to follow close and count as part of the herd",
+    "a ferry with a family fare, and a woman who is everyone's aunt for the crossing",
+    "a raid convoy that needs four cars to pass a checkpoint and has three"
+  ],
+  "failure_conditions": [
+    "he takes the slow lane in a huff",
+    "a car with an empty seat stops behind and she gets into that one"
+  ],
+  "reusable_mechanics": [
+    "a rule that counts heads, and people who sell themselves as heads",
+    "two people who each think they are doing the other the favour",
+    "a creature dressed up to pass a rule"
+  ],
+  "if_hostile": {
+    "harassed": "She turns her sign round. The back says DOESN'T PAY with an arrow, and she holds it at the player's car for every driver on the ramp to see",
+    "attacked": "She steps out into the fast lane, where every car slows for her and none for the player, and gets into the third one that stops",
+    "killed": "Her rate card falls in the gutter: every regular driver she rides with, each owing her a morning. Whoever picks it up can call in those lifts",
+    "after": "She is back at the ramp the next morning and quotes the player double, by their plate. Her regular drivers have heard, and will not let the player merge"
+  },
+  "worth": [
+    "her rate card: a dozen drivers who owe her a morning lift and will take the player instead",
+    "the fast lane, by being somebody's second person",
+    "the dentist's card: a free check-up that fixes a damaged bite on one of the player's carnivores",
+    "a dodo in a raincoat, if the dentist decides it is more trouble than she is"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "give", "memory"],
+  "new_items": [
+    { "name": "slug sign", "kind": "tool", "why": "held at a roadside, it makes NPC drivers stop and offer a lift; for any player who needs a ride and has no car" },
+    { "name": "dodo raincoat", "kind": "wearable", "why": "dresses a small tame as a person for rules that count heads, and keeps it dry" },
+    { "name": "rate card", "kind": "document", "why": "a list of NPC drivers who owe a lift, each one a free ride across town" }
+  ],
+  "lines": [
+    "You get the lane. I get the ride. One of those costs money.",
+    "Her name is Maureen and she is a passenger.",
+    "Since Tuesday the camera counts knees. Show me its knees.",
+    "I'm doing you the favour. You're in my car.",
+    "You're in my lane, love. The lane is the favour."
+  ],
+  "hours": [6, 10]
+}

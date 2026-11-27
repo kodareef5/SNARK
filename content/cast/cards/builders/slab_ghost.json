@@ -1,38 +1,96 @@
 {
+  "format": 2,
   "id": "builders:slab_ghost",
   "name": "Poured over the bed",
-  "pitch": "A crew pours a foundation over the lot where a man left his sleeping bag, so every time he dies he respawns inside the slab. The crew hear a voice in the concrete, decide the site is haunted, and send for a preacher instead of a pick.",
+  "pitch": "A crew pours a foundation over the lot where a man left his sleeping bag, so every time he dies he wakes inside the slab. The foreman knows what it is and has done the sums: digging him out costs a day, and a day costs more than he does.",
   "roles": [
-    { "role": "crew", "who": "two labourers on overtime, cast:worker, one of whom has seen a film about this" },
-    { "role": "voice", "who": "a man inside the concrete, only one hand showing, still holding his sleeping bag tag" },
-    { "role": "preacher", "who": "a street preacher of the Church of the Last Save, with a mop bucket of holy water" }
+    { "role": "foreman", "who": "a site foreman, cast:worker, very good at her job, paid by the slab" },
+    { "role": "labourer", "who": "a labourer on overtime who has seen a film about this and is sure it is a ghost" },
+    { "role": "voice", "who": "a man inside the concrete, one hand showing, who has woken in there forty-one times" },
+    { "role": "preacher", "who": "a street preacher of the Church of the Last Save, with a mop bucket of holy water, who knows a man when he hears one" }
   ],
   "place": ["construction", "quiet", "spawn"],
   "player": [
-    "Dig him out with a pick",
-    "Tell the crew he's a ghost and charge them for the exorcism",
-    "Pour another layer on top",
-    "Shake the hand, and keep shaking it",
-    "Kill him again to see if he comes back"
+    "Dig him out with a pick, and bill the foreman for your time",
+    "Pass him a new sleeping bag through a crack so he can move",
+    "Tell the labourer it is a ghost and charge him for the exorcism",
+    "Pay the preacher to back the foreman, or the foreman to back the preacher",
+    "Shake the hand, and keep shaking it"
   ],
-  "escalates": "Dug free, he staggers out grey with cement, the crew swear the dead have risen, and the preacher takes the credit. By evening the slab has a shrine, a queue of pilgrims, and the man is charging two hides to climb back in and be raised again.",
+  "could_go": "The player passes a new sleeping bag through a crack. He dies on purpose, wakes across the road, and waves. The foreman pays the player, and the preacher blesses the empty crack anyway.",
   "beats": [
     "The crew smooths fresh concrete and it says excuse me",
-    "They argue about it, then keep trowelling",
-    "The voice counts how many times he has woken up in there",
-    "The preacher arrives and blesses the slab",
-    "He is freed, sealed in deeper, or made a saint"
+    "The labourer drops his trowel; the foreman keeps smoothing and does sums",
+    "The voice counts how many times he has woken in there",
+    "The preacher arrives, listens, and starts measuring for a shrine",
+    "He is moved, dug out, sealed in deeper, or kept as a saint"
   ],
-  "tone": ["dark", "absurd"],
-  "size": "medium",
+  "tone": ["dark", "absurd", "comic"],
+  "size": "local",
   "repeat": "sometimes",
-  "needs": ["walk", "emote", "speech", "talk", "mine", "give", "trade", "queue", "crowd", "follow_up"],
-  "items": ["core:pick", "core:stone", "core:hide"],
+  "mechanisms": ["conflicting-objectives", "competent-npc", "economic-exploitation", "engine-parody"],
+  "npc_objectives": [
+    { "role": "foreman", "wants": "the slab finished today, and the man moved somewhere cheaper than digging" },
+    { "role": "labourer", "wants": "an exorcism, so he never has to trowel near the voice again" },
+    { "role": "voice", "wants": "out, with his sleeping bag, the only one he owns" },
+    { "role": "preacher", "wants": "a talking slab with a shrine on it, a queue of pilgrims, and the man inside to keep talking" }
+  ],
+  "without_player": "The foreman lowers a bag on a string, the man moves himself, and the slab is done by five. The preacher keeps the crack as a relic and preaches at it on Sundays.",
+  "interruptions": [
+    "A trike wanders onto the wet slab and leaves four footprints the foreman cannot afford to fix",
+    "A raider sees a hand in concrete and offers to buy the whole slab as a doorstep"
+  ],
+  "transferable_roles": [
+    "any crew pouring any foundation can be the crew",
+    "a road crew laying asphalt works the same way",
+    "a raid insurance adjuster can replace the preacher"
+  ],
+  "persistent_effects": [
+    "a crack or a shrine stays on the slab",
+    "a man the player freed turns up in later encounters, grey with cement, and knows things about the site",
+    "the building on the slab, when it rises, has one cold spot in the lobby"
+  ],
+  "natural_variations": [
+    "two sleeping bags under one slab, whose owners argue through the concrete",
+    "a sleeping bag under fresh asphalt, with traffic",
+    "a man who likes it in there and charges the crew rent to leave",
+    "a sleeping bag under a new swimming pool",
+    "the preacher's own bag, under his own church"
+  ],
+  "failure_conditions": [
+    "he gives up and moves his spawn by himself",
+    "the foreman jackhammers the slab and starts again"
+  ],
+  "reusable_mechanics": [
+    "a respawn point somebody else built over",
+    "a site boss who prices every choice",
+    "a preacher who turns odd events into a church"
+  ],
+  "if_hostile": {
+    "harassed": "The hand gives the player a thumbs down, and the foreman bills the player for standing on wet concrete",
+    "attacked": "The foreman fights well with a metal pick and calls site security, which is the labourer with a shovel",
+    "killed": "Kill the voice and he wakes in the slab again and says forty-two; kill the foreman and the labourer walks off and the slab sets for good",
+    "after": "If the player left him in, once he is out he tells every crew in town; for a while builders will not sell the player stone or ingots"
+  },
+  "worth": [
+    "the foreman's pay for a fix that costs her less than a day",
+    "information: after forty-one lives listening to the crew, he knows where they hide the copper",
+    "a relic chip of the slab from the preacher, a luck charm",
+    "a job: the foreman calls the player for the next buried-bag problem"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "mine", "give", "trade", "memory", "follow_up"],
+  "items": ["core:pick", "core:pick_metal", "core:stone", "core:ingot"],
+  "new_items": [
+    { "name": "sleeping bag", "kind": "structure", "why": "a cheap, portable respawn point; the card turns on one buried under a slab, and players would carry one anyway" },
+    { "name": "hard hat", "kind": "wearable", "why": "the crew's gear; lets a player walk a site without being billed, and stops one falling brick" },
+    { "name": "relic chip", "kind": "charm", "why": "the preacher's blessed bit of slab; a small luck charm, a little more health on the next respawn" }
+  ],
   "lines": [
     "Excuse me. Is somebody standing on my face?",
-    "Concrete doesn't talk, Danny. Keep smoothing.",
+    "It's a ghost, Bev. I've seen this film.",
+    "It's a man with a bed under my slab. That's worse. Ghosts don't bill.",
     "Forty-one. That's forty-one times I've woken up in here.",
-    "Spirit of the slab, go towards the light!",
+    "Spirit of the slab, would you be willing to stay?",
     "There is no light! There is a great deal of concrete!"
   ],
   "hours": [7, 18]

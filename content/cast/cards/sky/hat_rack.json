@@ -1,37 +1,94 @@
 {
+  "format": 2,
   "id": "sky:hat_rack",
   "name": "Forty-one hats",
-  "pitch": "A man runs a Hat Recovery stand under the palms, and for twenty dollars he will get back the hat a pteranodon just took off your head. The pteranodon is his, and the rack behind him already holds forty-one tagged hats.",
+  "pitch": "A man runs a Hat Recovery stand under the palms, and for twenty dollars he gets back the hat a pteranodon just took. The pteranodon is his, it never takes a cop's hat or the same head twice, and the rack behind him holds forty-one tagged hats.",
   "roles": [
-    { "role": "recoverer", "who": "a sunburnt man in a captain's cap, cast:vendor, with a tin whistle on a string" },
-    { "role": "pteranodon", "who": "his tame pteranodon, perched on a lamppost, trained on hats and nothing else" },
-    { "role": "mark", "who": "a tourist whose straw hat has just gone up, cast:tourist" }
+    { "role": "recoverer", "who": "a sunburnt man in a captain's cap, cast:vendor, the best bird trainer on the coast, with a tin whistle on a string" },
+    { "role": "pteranodon", "who": "his tame pteranodon on a lamppost, trained on hats and on his whistle" },
+    { "role": "mark", "who": "a tourist whose straw hat has just gone up, cast:tourist, with a flight in two hours" },
+    { "role": "hatter", "who": "a hat seller at the next cart, cast:vendor, who is not in on it and does very well" }
   ],
   "place": ["plaza", "park", "cart", "busy"],
   "player": [
-    "Pay for the tourist's hat and watch which way the pteranodon flies home",
-    "Grab his whistle and send the pteranodon after the cop's hat",
-    "Feed the pteranodon jerky until it brings its hats to you instead",
+    "Pay for the tourist's hat and follow the bird home to its roost",
+    "Tell the tourist the stand owns the bird",
+    "Out-feed him: give the pteranodon prime meat until it brings hats to you",
+    "Copy his whistle and send the bird after something better than a hat",
+    "Offer to buy the business, bird and all",
     "Put on the ugliest hat from the rack and walk off in it"
   ],
-  "escalates": "Sent after a cop, the pteranodon brings back her whole helmet. She wants it returned at the posted price, he will not discount his own work, and the bird, fed better by the player, starts dropping all forty-one hats on the player's base.",
+  "could_go": "The player follows the bird to a hotel roof stacked with old hats, sunglasses and one set of car keys. The keys open a car parked below that nobody has come back for.",
   "beats": [
-    "The pteranodon swoops and a hat is gone",
-    "The man calls out his rates and blows his whistle",
+    "The pteranodon swoops and a straw hat is gone",
+    "The man calls out his rates and blows the whistle",
     "The hat comes back with a tag and a receipt",
-    "The player turns the bird, the price or the crowd",
-    "He packs up, or chases his own pteranodon across the city"
+    "The hatter sells the tourist a spare, just in case",
+    "The player turns the bird, the price or the tourist"
   ],
   "tone": ["comic", "absurd"],
-  "size": "simple",
+  "size": "local",
   "repeat": "often",
-  "needs": ["walk", "emote", "speech", "trade", "give", "fly", "follow", "carry"],
-  "items": ["core:jerky"],
+  "mechanisms": ["economic-exploitation", "competent-npc", "learned-behavior", "hidden-information"],
+  "npc_objectives": [
+    { "role": "recoverer", "wants": "steady cash, in amounts too small for anyone to call the police" },
+    { "role": "pteranodon", "wants": "the fish it gets for every hat" },
+    { "role": "mark", "wants": "her hat back before her flight, without being made a fool of" },
+    { "role": "hatter", "wants": "the bird to keep flying, since every theft sells her a hat" }
+  ],
+  "without_player": "The tourist pays, laughs, and buys a backup hat next door. By sunset the rack is back to forty-one.",
+  "interruptions": [
+    "A wild pteranodon flock passes and his bird follows them for a minute, hatless and free",
+    "A gust takes a hat on its own, and he charges for that one too"
+  ],
+  "transferable_roles": [
+    "any vendor with a trained tame can run a recovery stand",
+    "the hatter can be replaced by a sunscreen seller, for the bald"
+  ],
+  "persistent_effects": [
+    "the bird learns who fed it best and brings that person small things",
+    "the hatter moves her cart to wherever the stand goes",
+    "the stand never again takes from a player who paid twice"
+  ],
+  "natural_variations": [
+    "a dodo that finds lost keys it buried itself, for a finder's fee",
+    "a raptor escort that walks tourists past the raptors its owner whistled up",
+    "a dilo that spits on windshields at a red light while its owner squeegees for a dollar",
+    "a compy troupe that picks pockets while their owner sells pocket insurance",
+    "a trike that stalls cars at a corner where its owner's tow truck waits",
+    "an honest pteranodon courier across the street, losing customers to the thief"
+  ],
+  "failure_conditions": ["the bird is killed or tamed away", "the tourist gives up on the hat"],
+  "reusable_mechanics": [
+    "a tame trained on one kind of object, which a player can retrain",
+    "a racket that makes the problem it sells the cure for",
+    "a roost of stolen things, as a loot spot"
+  ],
+  "if_hostile": {
+    "harassed": "He whistles once and the player's own hat or helmet goes up; it is on the rack, tagged, twenty dollars",
+    "attacked": "The pteranodon snatches the weapon from the player's hands and drops it in the sea; he keeps a pistol under the counter",
+    "killed": "The bird circles, then goes on stealing hats with nobody to sell them back; the rack and its forty-one hats are free to loot",
+    "after": "His sister reopens the stand with a second bird that takes only the player's hats, at higher prices"
+  },
+  "worth": [
+    "the roost: a map pin to a roof of lost hats, sunglasses and keys",
+    "the tin whistle, which sends a trained flier to fetch small things",
+    "a job: he pays for each tourist the player walks past the palms",
+    "luck: one hat on the rack is lucky for a day and one is a jinx, and the tags do not say which"
+  ],
+  "needs": ["walk", "emote", "speech", "trade", "give", "fly", "follow", "carry", "memory"],
+  "items": ["core:meat_prime", "core:pistol"],
+  "new_items": [
+    { "name": "tin whistle", "kind": "tool", "why": "the trainer's command; lets a player send a trained flier to fetch or drop a small item" },
+    { "name": "lost-property tag", "kind": "document", "why": "on every recovered thing; it names the owner, so a player can return or ransom what the roost holds" },
+    { "name": "lucky straw hat", "kind": "charm", "why": "the gamble on the rack; a hat that brings a day of good or bad luck" }
+  ],
   "lines": [
     "Hat Recovery! Sky took your hat? Twenty dollars, no questions.",
     "That one? Fourteen. It's been here a while.",
     "He's not trained. He's motivated.",
-    "Officer, your helmet is in the system. Please take a number."
+    "Never a cop, never twice. That's the whole business.",
+    "You fed him the good fish. Now he's your problem too."
   ],
   "hours": [9, 18]
 }

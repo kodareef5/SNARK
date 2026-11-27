@@ -1,0 +1,71 @@
+{
+ "format": 2,
+ "id": "info:getaway_reservation",
+ "name": "Getaway reservation",
+ "pitch": "A disciplined robbery crew booked a getaway driver who also took an airport pickup five minutes later. They run out of the jeweller's to find a sunburnt tourist and her luggage in their back seat.",
+ "roles": [
+  {"role": "leader", "who": "a calm, prepared crew leader with a plan B for everything, cast:gang_teal"},
+  {"role": "driver", "who": "a hard-working ride driver who never turns down a fare, cast:worker"},
+  {"role": "tourist", "who": "a retired claims adjuster on holiday who has seen worse, cast:tourist"}
+ ],
+ "place": ["storefront", "road", "parking"],
+ "player": [
+  "Offer your own car as the second getaway",
+  "Take the tourist and her bags off their hands",
+  "Swap a bag while nobody is looking",
+  "Sit in the front seat and ask where everyone is going"
+ ],
+ "could_go": "The leader had a second car parked a block away all along. The crew takes the wrong suitcase in the rush, and three days later the tourist finds a velvet bag in her sunscreen pocket.",
+ "beats": [
+  "The driver idles outside the jeweller's with the tourist in the back",
+  "Three people in masks walk out briskly, not running",
+  "The leader opens the door, sees the tourist, and closes it again",
+  "Someone leaves with the loot, and someone with the luggage"
+ ],
+ "tone": ["comic"],
+ "size": "local",
+ "repeat": "sometimes",
+ "mechanisms": ["timing-dependency", "competent-npc", "conflicting-objectives", "mistaken-identity"],
+ "npc_objectives": [
+  {"role": "leader", "wants": "to be four streets away in ninety seconds, with the loot"},
+  {"role": "driver", "wants": "both fares paid, and a five-star rating"},
+  {"role": "tourist", "wants": "to get to her hotel with her bags, and a good story"}
+ ],
+ "without_player": "The leader walks his crew to the spare car a block away; the driver takes the tourist to her hotel and wonders why nobody paid him for the first fare.",
+ "interruptions": [
+  "A parade of trikes closes the road: both cars are stuck side by side at the light, and the tourist waves"
+ ],
+ "transferable_roles": ["any shop can be the target", "a taxi or a tame-cab can be the driver"],
+ "persistent_effects": [
+  "the crew remembers anyone who helped and offers them a driving job next time",
+  "the tourist's bag, with whatever ended up in it, shows up later at her hotel or a lost-luggage desk"
+ ],
+ "natural_variations": [
+  "the tourist insists on coming along, and is useful",
+  "the second fare is a cop going to the airport",
+  "the driver double-booked a third fare, a wedding party"
+ ],
+ "failure_conditions": ["the crew leaves on foot", "the driver drives away before they come out"],
+ "reusable_mechanics": ["a driver who takes more fares than he can carry", "luggage that carries loot between unrelated people"],
+ "if_hostile": {
+  "harassed": "The leader offers the player cash to walk away, once, and means it",
+  "attacked": "The crew fights well: one covers, two carry, and they never stop moving",
+  "killed": "The crew respawns with nothing, but the leader wrote down the player's plate before he died",
+  "after": "A few days later the player's car is found stripped in a lot, keys left on the seat, with a polite note"
+ },
+ "worth": [
+  "money: the crew pays the player well to drive them",
+  "the tourist's luggage: souvenirs, sunscreen, perhaps a pouch of stolen rings",
+  "a standing offer of getaway work from a crew that does not get caught"
+ ],
+ "needs": ["walk", "drive", "speech", "emote", "talk", "carry", "memory", "follow_up"],
+ "items": ["core:pistol"],
+ "new_items": [
+  {"name": "rolling suitcase", "kind": "prop", "why": "the tourist's bag; a small container a player can carry or steal, slow to run with"}
+ ],
+ "lines": [
+  "I'm sorry, is this the airport car?",
+  "You have two bookings. We discussed one booking.",
+  "Ma'am, which one of these bags is yours? Please think fast."
+ ]
+}

@@ -1,39 +1,95 @@
 {
+  "format": 2,
   "id": "media:who_raided_the_pelletiers",
   "name": "Who raided the Pelletiers",
-  "pitch": "A true-crime podcaster is solving last week's raid on a much-loved family base, boom mic out, and her best witness is the player, who did it. Each episode she comes back a little closer, unless the player hands her someone else.",
+  "pitch": "A true-crime podcaster is working out who really raided the Pelletier family's base last week, and her best witness is the player, who may have done it. She is good, and Mr Pelletier's insurer pays only once a raider is named, so he will accept any name.",
   "roles": [
-    { "role": "podcaster", "who": "a podcaster in a trench coat over gym clothes, a boom mic and a corkboard in her hatchback" },
-    { "role": "victim", "who": "Mr Pelletier, cast:pedestrian, who wants only his fridge back" },
-    { "role": "suspect", "who": "whoever the player points her at: a vendor, a gang member, a cop" },
-    { "role": "cop", "who": "cast:cop, keen, who arrests whoever is on the latest episode" }
+    { "role": "podcaster", "who": "a podcaster in a trench coat over gym clothes, with a boom mic, a corkboard in her hatchback and a real eye for evidence" },
+    { "role": "victim", "who": "Mr Pelletier, cast:pedestrian, insured with Seamsure Mutual, who wants his fridge back or his payout" },
+    { "role": "cop", "who": "cast:cop, who clears cases and likes a named suspect" },
+    { "role": "suspect", "who": "an NPC the evidence, or the player, points at: a vendor, a gang member, a rival tribe's scout" }
   ],
   "place": ["sidewalk", "storefront", "parking", "quiet"],
   "player": [
-    "Confess on the mic, in detail, with sound effects",
-    "Plant a C4 wrapper on a stranger and tip her off",
-    "Tell her the cop did it",
-    "Leave the Pelletiers' fridge on their lawn at night",
-    "Ask to be a co-host"
+    "Confess on the mic and become the episode",
+    "Plant a C4 wrapper on someone and tip her off",
+    "Work for her as a field producer",
+    "Leave the fridge on the Pelletiers' lawn at night",
+    "Get Pelletier his payout by naming anyone, and take a cut",
+    "Lead her to a different crime, one the player did not do"
   ],
-  "escalates": "Episode one is witnesses, two is the C4 wrapper, three is a suspect. A framed man is arrested, so episode four investigates the wrongful arrest, which leads straight back. The finale is recorded live in the Pelletiers' rebuilt base, the player in the guest chair.",
+  "could_go": "The player becomes her field producer and leads her, episode by episode, to a raid by a rival gang. Pelletier gets paid, the gang is arrested, and three episodes later she starts asking where her producer was that Tuesday.",
   "beats": [
     "She stops people with the mic: did you hear the boom?",
     "She stops the player, and the player answers",
-    "Days later she is back with evidence and a theory",
-    "Someone is arrested, rightly or wrongly",
-    "The finale: a confession, a twist, or a sequel"
+    "Days later she is back with evidence from the real scene",
+    "Someone is named, rightly or wrongly",
+    "The case closes, or the next episode reopens it"
   ],
   "tone": ["dark", "comic"],
-  "size": "big",
-  "repeat": "once",
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["persistent-investigation", "competent-npc", "conflicting-objectives", "hidden-information", "relationship-development"],
+  "npc_objectives": [
+    { "role": "podcaster", "wants": "a story that holds up, and listeners, in that order on most days" },
+    { "role": "victim", "wants": "his payout, which needs a raider's name on a police report" },
+    { "role": "cop", "wants": "a cleared case, the sooner the better" },
+    { "role": "suspect", "wants": "to stay out of the episode" }
+  ],
+  "without_player": "She builds a case from what the raid really left: the C4, the tame tracks, the hour. Sometimes she is right; sometimes the wrong vendor is arrested and episode four is about him.",
+  "interruptions": [
+    "A fresh raid booms two blocks away, and she drops the Pelletiers mid-sentence",
+    "The Pelletiers' dog digs up the fridge's ice tray in a stranger's yard"
+  ],
+  "transferable_roles": [
+    "any raided NPC family as the victims",
+    "a local news van crew in place of the podcaster",
+    "a Seamsure Mutual claims investigator who wants the opposite answer"
+  ],
+  "persistent_effects": [
+    "she keeps a corkboard of what players really did: raids, kills, collapsed bases, stolen tames",
+    "a player named on the show is recognised by NPCs for a week",
+    "a framed NPC stays framed until someone clears him"
+  ],
+  "natural_variations": [
+    "a tame theft: she interviews the empty pen and the neighbour who heard it go",
+    "a base that collapsed: she visits the rebuilt one and asks who built the first",
+    "a string of robberies of sleeping bodies along one street",
+    "an attack on a vendor, retold by three witnesses three ways",
+    "a player's good deed, investigated as if it were a crime",
+    "a cold case from the world's first week"
+  ],
+  "failure_conditions": ["no real event is recent enough to chase", "she finds a better story"],
+  "reusable_mechanics": [
+    "an NPC who reads the world's record of what players really did",
+    "a recurring reporter who remembers the player",
+    "an insurance claim that needs a culprit, any culprit"
+  ],
+  "if_hostile": {
+    "harassed": "She keeps recording, and the episode is now about the person shouting at her",
+    "attacked": "Her co-host has the car running and a dashcam on; she leaves with the tape",
+    "killed": "Her co-host publishes the last episode with the player's description, and cops in that district watch the player for a week",
+    "after": "A listener, an amateur sleuth, tails the player for days asking about the night of the boom"
+  },
+  "worth": [
+    "a field producer's fee per episode",
+    "tips from listeners: map pins to unsolved raids with loot still lying there",
+    "a cut of Pelletier's payout",
+    "a press pass that gets the player past cordons",
+    "luck: being on the show is fame, which means lower prices at some stalls and higher ones at others"
+  ],
   "needs": ["walk", "drive", "emote", "speech", "talk", "give", "carry", "memory", "follow_up"],
   "items": ["core:c4"],
+  "new_items": [
+    { "name": "press pass", "kind": "document", "why": "her access and the player's reward; lets a player past NPC cordons and into interviews" },
+    { "name": "evidence bag", "kind": "tool", "why": "how anyone collects a clue from a real scene, such as casings, wrappers or tracks, to hand over or hide" },
+    { "name": "boom mic", "kind": "tool", "why": "records what an NPC says, to play back later to her, a cop or a rival" }
+  ],
   "lines": [
-    "Episode three. The wrapper. Where were you Tuesday, around the boom?",
     "Describe the raider. Just vibes. Our listeners love vibes.",
     "They took the fridge and the dog's bed. Not the dog.",
-    "I'm not saying it was you. My listeners are saying it was you.",
+    "I'm not saying it was you. The wrapper is saying it was you.",
+    "The insurance needs a name. I'm not fussy which.",
     "This is a safe space. Unless you did it."
   ]
 }

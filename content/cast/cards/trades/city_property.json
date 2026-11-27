@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "trades:city_property",
+  "name": "City property",
+  "pitch": "A parked trike leaves a massive pile at a bus stop, and a fertiliser broker with a barrow and a street sweeper with a by-law reach it together. Both are right, and they settle it in a minute, because the trike is not finished.",
+  "roles": [
+    { "role": "broker", "who": "a fertiliser broker in waders with a barrow and a list of rooftop gardens that pay cash, cast:vendor" },
+    { "role": "sweeper", "who": "a city street sweeper, cast:worker, who knows the by-laws by heart and is paid a bonus by the ton" },
+    { "role": "trike", "who": "a tame trike tied to a parking meter, owned by neither of them" }
+  ],
+  "place": ["corner", "sidewalk", "busy"],
+  "player": [
+    "Feed the trike a bag of berries and sell the results",
+    "Bring your own tame to the bus stop and sell to the broker",
+    "Tell the sweeper the trike's owner owes the city",
+    "Barrow it off yourself while they argue",
+    "Find the trike's owner and ask him for a cut"
+  ],
+  "could_go": "The player feeds the trike a bag of berries. By noon there are three piles: the sweeper logs two, the broker barrows the third, and both pay the player for the berries.",
+  "beats": [
+    "The trike lifts its tail at the bus stop",
+    "Barrow and brush reach the pile from two sides",
+    "The sweeper reads the by-law off her phone",
+    "He names a price; she names a weigh-in",
+    "The trike lifts its tail again"
+  ],
+  "tone": ["crude", "comic"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["ownership-dispute", "competing-services", "competent-npc", "institutional-conflict"],
+  "npc_objectives": [
+    { "role": "broker", "wants": "the pile, which a rooftop garden on Seventh pays forty for" },
+    { "role": "sweeper", "wants": "the weight on her log, for her bonus" },
+    { "role": "trike", "wants": "the shade of the bus shelter and anything green" }
+  ],
+  "without_player": "She logs the weight, he barrows the pile, and they shake on a standing deal for this stop. Next week the broker pays the trike's owner to park it there every morning.",
+  "interruptions": [
+    "A bus pulls in and the driver will not open the doors until someone moves it",
+    "The trike's owner comes back from the bank and asks who is paying him"
+  ],
+  "transferable_roles": [
+    "a ranch hand selling a herd's dung by the cart",
+    "a gardener who wants it for free",
+    "a brachio in place of the trike, and a lorry in place of the barrow"
+  ],
+  "persistent_effects": [
+    "the bus stop becomes a dung stop, where owners park tames to earn",
+    "the broker buys dung from the player's tames at a fixed price",
+    "the sweeper's log shows which streets the player's tames have fouled"
+  ],
+  "natural_variations": [
+    "a pile on the steps of city hall, under the mayor's window",
+    "a pile on a rival broker's patch",
+    "a parasaur herd crossing a car park, ten small piles at once",
+    "a stego's pile on a golf green, with the greenkeeper",
+    "a pile in front of a restaurant, whose owner pays anyone to move it"
+  ],
+  "failure_conditions": ["a car drives through it", "rain washes it into the drain"],
+  "reusable_mechanics": [
+    "creature dung as a trade good with buyers and a by-law",
+    "a city worker paid by the weight of what she collects",
+    "a tame that earns its owner money where it stands"
+  ],
+  "if_hostile": {
+    "harassed": "The broker hands the player a shovel and quotes the going rate; the sweeper writes down the player's description under repeat offenders",
+    "attacked": "The broker tips the full barrow over the player, who smells so bad for an hour that wild creatures track them from across the district",
+    "killed": "The sweeper logs the body as street debris and radios for the truck; the broker takes the pile and the dead man's bag in one barrow",
+    "after": "For a week any pile the player's tames leave in the city becomes a fine, payable at a city desk before the player can buy any permit"
+  },
+  "worth": [
+    "dung that sells as fertiliser, so the player's tames earn while parked",
+    "the broker's fertiliser, which makes the player's crops grow faster",
+    "a standing price from the broker for every pile the player brings",
+    "bad luck: a barrow tipped over you makes wild creatures smell you for an hour"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "carry", "give", "memory"],
+  "items": ["core:feces_massive", "core:berry"],
+  "new_items": [
+    { "name": "dung barrow", "kind": "tool", "why": "carries heavy dung piles whole to sell, and tipped over a person it is a stinking weapon" },
+    { "name": "sweeper's log", "kind": "document", "why": "the city's tally of what each street and tame left; NPCs fine or pay by it" }
+  ],
+  "lines": [
+    "By-law nine. Anything on the pavement belongs to the city.",
+    "Forty a barrow. The rooftop on Seventh is desperate.",
+    "Weigh it, log it, take it. I'm paid by the ton, not the pile.",
+    "He's not done. Look at his face. He is not done.",
+    "Nobody owns it until it's off the street."
+  ],
+  "hours": [7, 19]
+}

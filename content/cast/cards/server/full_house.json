@@ -1,37 +1,98 @@
 {
+  "format": 2,
   "id": "server:full_house",
   "name": "Packed every night",
-  "pitch": "A nightclub promoter drags in the sleeping bodies of logged-off players and poses them along the bar to make his empty club look packed. One by one they log back in mid-pose, holding drinks, holding strangers, asking who did their hair.",
+  "pitch": "A promoter pays NPC sleepers from a sleep-for-hire agency to doze along his bar, because a full club fills itself. Tonight a fire inspector is counting heads, and sleepers count toward capacity.",
   "roles": [
     { "role": "promoter", "who": "a promoter in a shiny suit with a velvet rope and a clicker that reads 2,000, cast:pedestrian" },
-    { "role": "sleepers", "who": "a dozen logged-off adults in party clothes, posed with drinks and on each other's laps" },
-    { "role": "dancer", "who": "the one real guest, dancing very hard in the middle, cast:beachgoer" }
+    { "role": "sleepers", "who": "a dozen hired sleepers in party clothes, adults on a night rate, slumped along the bar on Stake & Satin cushions, cast:pedestrian" },
+    { "role": "inspector", "who": "a fire inspector with a clicker of her own, cast:worker, sharp, polite and impossible to bribe with drinks" }
   ],
   "place": ["nightclub", "storefront", "sidewalk"],
   "player": [
-    "Carry in more sleepers off the street for a fee",
-    "Pose the sleepers into a conga line, or something less polite",
-    "Tell the one real dancer that he is alone",
-    "Carry in a logged-off raider and seat him among his rivals"
+    "Carry sleepers out the back door while the inspector counts",
+    "Wake one sleeper and offer them double to walk out",
+    "Tell the inspector which ones are paid",
+    "Take a night rate yourself and lie down at the bar",
+    "Bring real friends in, so the promoter needs fewer sleepers"
   ],
-  "escalates": "A raider posed among his rivals logs in at the bar, sees them asleep beside him, and the club becomes a raid. The promoter clicks his clicker to 2,001 and calls it the best night they've had.",
+  "could_go": "The inspector counts 140 in a room licensed for 90. The promoter asks the player to carry ten sleepers out the back. They wake on the pavement, demand the full night's pay, and walk straight back in through the front as paying guests.",
   "beats": [
-    "The promoter drags a sleeper in by the ankles",
-    "He poses them in pairs, with drinks, by the DJ booth",
-    "The real dancer works the crowd that isn't there",
-    "Sleepers log in one by one, confused and close together",
-    "A brawl, a party, or a very quiet walk out"
+    "Sleepers doze along the bar with drinks in their hands",
+    "Two real guests walk in because it looks packed",
+    "The inspector clicks her clicker at the door",
+    "The promoter clicks his faster, then hides it",
+    "Sleepers are moved, woken, paid, or counted"
   ],
-  "tone": ["racy", "comic", "obnoxious"],
-  "size": "medium",
+  "tone": ["comic", "racy"],
+  "size": "local",
   "repeat": "sometimes",
-  "needs": ["walk", "emote", "speech", "carry", "talk", "trade", "crowd", "weapon"],
+  "mechanisms": ["conflicting-objectives", "economic-exploitation", "competent-npc", "literal-rule"],
+  "npc_objectives": [
+    { "role": "promoter", "wants": "a club that looks full, so real paying guests come in" },
+    { "role": "sleepers", "wants": "the full night's pay for lying still, and not to be moved" },
+    { "role": "inspector", "wants": "an honest headcount under the licence, and to go home on time" }
+  ],
+  "without_player": "The inspector fines the promoter for every sleeper over capacity. He pays it, because the fine is less than a night's takings, and the sleepers wake up at closing time and ask where the afterparty is.",
+  "interruptions": [
+    "A real crowd off a cruise ship arrives, and the promoter has to choose between them and the sleepers he has paid for",
+    "The DJ plays one loud track and three sleepers sit up, then lie back down, because the rate is better asleep",
+    "A raptor wanders in, sniffs the sleepers, and leaves; the inspector counts it"
+  ],
+  "transferable_roles": [
+    "a restaurant owner can hire sleepers to fill the window seats",
+    "a rally organiser for the Sunrise Party can bus sleepers to a speech",
+    "a building safety officer can stand in for the inspector"
+  ],
+  "persistent_effects": [
+    "the sleep agency hires the player as a carrier or a sleeper",
+    "the club fills up for real if the player brought guests, and the promoter owes them",
+    "the inspector remembers who told her the truth"
+  ],
+  "natural_variations": [
+    "a diner that seats hired sleepers in the window so it looks busy at lunch",
+    "a tribe that rents sleepers to stand at its base so raiders think it is manned",
+    "a gym with sleepers on the benches to look popular",
+    "a political rally with a sleeping crowd in matching hats",
+    "a motel that puts sleepers in parked cars so it looks fully booked",
+    "a beach bar that hires sleepers to hold the best sunbeds"
+  ],
+  "failure_conditions": [
+    "the club empties at closing time",
+    "the inspector leaves with her count"
+  ],
+  "reusable_mechanics": [
+    "NPC sleepers as hired objects in the economy, never real players",
+    "faked occupancy that a competent counter can see through",
+    "a crowd that looks real enough to draw a real one",
+    "a fine smaller than the profit, so the rule is a cost of business"
+  ],
+  "if_hostile": {
+    "harassed": "The promoter offers the player a free night rate, lying down, out of the way",
+    "attacked": "A sleeper paid to sleep is not paid to be hit: a dozen annoyed sleepers wake at once and throw the player out together",
+    "killed": "The agency bills the promoter for a lost sleeper, the promoter bills the player, and the inspector adds a body to her count",
+    "after": "The agency blacklists the player; its sleepers wake and point whenever the player walks into any club in town"
+  },
+  "worth": [
+    "a carrier's fee from the agency for every sleeper moved",
+    "a night rate for the player's own character, paid in cash while they lie still",
+    "a VIP wristband that lets the player into the club with drinks on the house",
+    "a whistleblower's reward from the inspector",
+    "luck: one sleeper, woken kindly, gives the player a winning ticket from the dodo races"
+  ],
+  "needs": ["walk", "emote", "speech", "carry", "talk", "trade", "crowd", "memory"],
+  "items": ["core:stimberry"],
+  "new_items": [
+    { "name": "VIP wristband", "kind": "wearable", "why": "access to the club and free drinks; any club or event card can use it as a door" },
+    { "name": "sleep agency contract", "kind": "document", "why": "hires the player as a carrier or a sleeper; a way to earn while idle" },
+    { "name": "headcount clicker", "kind": "tool", "why": "the inspector's and the promoter's tool; shows the true count of a crowd, guests and sleepers apart" }
+  ],
   "lines": [
     "Two thousand inside tonight, king. Can't you hear them?",
     "She's not asleep. She's mysterious.",
-    "Why am I holding a drink? Why am I holding his hand?",
-    "Best crowd in Miami. Never once complained.",
-    "I was logged out in a bus shelter. Who brought me here?"
+    "I count a hundred and forty. Eighty of them are snoring.",
+    "Don't move me. I'm on the night rate.",
+    "Best crowd in town. Never once complained."
   ],
   "hours": [21, 4]
 }

@@ -1,0 +1,85 @@
+{
+  "format": 2,
+  "id": "business:closing_down_again",
+  "name": "Closing down again",
+  "pitch": "Two feed stores face each other across a street. One holds a closing-down sale every weekend at its normal prices, the other is honestly cheaper and losing, and the rancher who supplies both is raising prices on each.",
+  "roles": [
+    { "role": "showman", "who": "the owner of the closing-down store, shrewd and cheerful, closing down for six years" },
+    { "role": "honest", "who": "the owner across the street, cast:vendor, cheapest in town and empty" },
+    { "role": "rancher", "who": "the rancher who supplies both, and plays them off against each other" },
+    { "role": "tamer", "who": "a tamer who reads every price tag and buys only the cheaper one, this hour" }
+  ],
+  "place": ["storefront", "market", "sidewalk"],
+  "player": [
+    "Supply one store with berries or meat, cheaper than the rancher",
+    "Show the shoppers last weekend's sale sign, and the one before",
+    "Become the wholesaler to both",
+    "Buy everything in the sale and sell it across the street"
+  ],
+  "could_go": "The honest owner puts up a sign saying NOT CLOSING DOWN; the showman puts up CLOSING DOWN FOREVER and gets the queue, until the tamer points out his prices are higher.",
+  "beats": [
+    "The showman's banner goes up: LAST WEEKEND EVER",
+    "The honest owner relabels his shelves, lower again",
+    "The rancher raises the price to both, separately",
+    "The tamer stands in the road with two price tags"
+  ],
+  "tone": ["comic", "political"],
+  "size": "local",
+  "repeat": "often",
+  "mechanisms": ["competing-services", "economic-exploitation", "competent-npc", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "showman", "wants": "the queue, and to keep the sale sign working another year" },
+    { "role": "honest", "wants": "his customers back without lying to them" },
+    { "role": "rancher", "wants": "both stores dependent on him, paying more each week" },
+    { "role": "tamer", "wants": "the cheapest feed in town, whoever sells it" }
+  ],
+  "without_player": "The sale draws the weekend crowd; the honest store gets the weekdays. The rancher raises prices on both, and both owners, separately, ask the player where else to buy.",
+  "interruptions": [
+    "A trike walks into the sale, eats a display, and the showman calls it a final clearance",
+    "A city inspector asks to see the closing-down permit"
+  ],
+  "transferable_roles": [
+    "two raid-insurance offices, two saddleries, two taco stands",
+    "a market stall can replace either store"
+  ],
+  "persistent_effects": [
+    "both stores' prices and stock change by who won: one goes cheap, one goes quiet, or both buy from the player",
+    "the player who became wholesaler gets a weekly order from one or both"
+  ],
+  "natural_variations": [
+    "the two owners are brothers who split the family store",
+    "the sale is real this time and nobody believes it",
+    "a third store opens on the corner with a GRAND OPENING that never ends"
+  ],
+  "failure_conditions": [
+    "one store really closes",
+    "the weekend ends"
+  ],
+  "reusable_mechanics": [
+    "Cast shop prices that move with player trade",
+    "a standing supply order a player can win"
+  ],
+  "if_hostile": {
+    "harassed": "The showman gives the player a closing-down discount to leave, at full price",
+    "attacked": "The honest owner fights with a feed shovel, hard, and the rancher calls his ranch hands",
+    "killed": "The other store has a genuine closing-down sale for its rival, and it is the best sale all year",
+    "after": "Both stores refuse to sell kibble to the player; the rancher sells it to them at double"
+  },
+  "worth": [
+    "a weekly wholesale order, steady money for berries and meat",
+    "cheap kibble from whichever store the player helped",
+    "a loyalty card that gives a discount at that store"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "harvest", "carry", "memory"],
+  "new_items": [
+    { "name": "kibble", "kind": "consumable", "why": "the feed both stores sell; a taming food that makes taming faster, useful far beyond this street" },
+    { "name": "loyalty card", "kind": "document", "why": "the reward from a store the player helped; a discount at one Cast shop" }
+  ],
+  "lines": [
+    "Everything must go! Again!",
+    "We are not closing. We are cheaper. Please.",
+    "Price went up. For both of you. I didn't say that.",
+    "Yours is forty. His is thirty-eight. Bye."
+  ],
+  "hours": [8, 19]
+}

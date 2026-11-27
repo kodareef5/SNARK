@@ -1,67 +1,90 @@
 {
- "id": "parties:wrong_house_surprise",
- "name": "Surprise, Dale",
- "pitch": "Six friends sneak into a base in the dark to throw Dale a surprise fortieth. It is the player's base, and when the player walks in they all shout, and are all completely sure the player is Dale.",
- "roles": [
-  {
-   "role": "planner",
-   "who": "a woman with a clipboard and a party horn, cast:pedestrian, who found the house by last known coordinates"
+  "format": 2,
+  "id": "parties:wrong_house_surprise",
+  "name": "Surprise, Dale",
+  "pitch": "Six friends crouch by the player's front wall to throw Dale a surprise fortieth, and leap out at the player. Most can see it is not Dale, but none will tell the planner, who has run two hundred parties and never once had the wrong house.",
+  "roles": [
+    { "role": "planner", "who": "a party planner with a clipboard and a party horn, cast:pedestrian, very good at her job and found the house by coordinates" },
+    { "role": "friends", "who": "five of Dale's friends, cast:pedestrian, holding a cake, who each paid ten towards it" },
+    { "role": "dale", "who": "the real Dale, cast:worker, an hour late, who hates surprises" }
+  ],
+  "place": ["quiet", "sidewalk"],
+  "player": [
+    "Play along as Dale and open the presents",
+    "Ask the planner Dale's surname and watch her check the clipboard",
+    "Tell them gently; then watch them all decide to stay anyway",
+    "Take Dale aside when he arrives and agree to keep being Dale, for a fee",
+    "Eat a slice and leave, as Dale would"
+  ],
+  "could_go": "The real Dale arrives, sees the cake and his friends round a stranger, and slips the player twenty to stay Dale until they leave. The planner looks from one to the other and decides the party went well.",
+  "beats": [
+    "Strangers crouch in the dark by the player's front wall",
+    "They leap out and shout SURPRISE at the player",
+    "The cake says HAPPY 40TH DALE; a friend mouths sorry over the planner's head",
+    "Presents, a song, a speech about Dale nobody can quite finish",
+    "The real Dale arrives, or never does, and everyone hugs someone"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["mistaken-identity", "social-obligation", "competent-npc", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "planner", "wants": "a party that goes off, and a record of two hundred without a wrong house" },
+    { "role": "friends", "wants": "their ten worth of cake, an easy evening, and nobody embarrassed, themselves least of all" },
+    { "role": "dale", "wants": "no surprise party, his friends happy, and to go home" }
+  ],
+  "without_player": "Nobody comes out; after an hour the planner holds the party on the player's front step, sings to the door, and leaves a slice on the mat.",
+  "interruptions": [
+    "A delivery driver knocks with a parcel for the player's real name, and the planner signs for it as Dale",
+    "A dodo wanders through the party and a friend, desperate, toasts it as Dale's"
+  ],
+  "transferable_roles": [
+    "a retirement send-off or a baby shower can be the party",
+    "a tribe can be the guests, throwing a welcome-home for a member back from a raid",
+    "Dale can be Dalia, or a tame with a birthday"
+  ],
+  "persistent_effects": [
+    "Dale's friends greet the player as Dale in the street from then on, for better and worse",
+    "the planner uses the player's front lawn for parties again, since it is a known venue",
+    "the real Dale, met later in another encounter, nods at the player like an old accomplice"
+  ],
+  "natural_variations": [
+    "a wake for a man who is alive and is the player",
+    "the friends are sure the player is Dale's long-lost brother",
+    "two planners booked the same house for two different Dales",
+    "the party is for the player's real birthday, set up by someone the player robbed"
+  ],
+  "failure_conditions": ["the player never comes home", "the cake is destroyed", "the planner admits the mistake out loud"],
+  "reusable_mechanics": [
+    "a crowd that sees the truth but will not say it to a confident person",
+    "being taken for someone else, and inheriting their friends, favours and debts",
+    "a mistake that a competent person turns into a success"
+  ],
+  "if_hostile": {
+    "harassed": "The friends treat insults as Dale's famous sense of humour and laugh harder",
+    "attacked": "The planner herds everyone out in order, as she would in a fire, and takes the cake",
+    "killed": "The friends hold a short memorial for Dale on the step, and the real Dale is very confused to hear of it",
+    "after": "The planner posts a warning about the house on the community board; party invitations to the player's street stop for a while"
   },
-  {
-   "role": "friends",
-   "who": "five of Dale's friends, cast:pedestrian, crouched behind the player's storage boxes with a cake"
-  },
-  {
-   "role": "dale",
-   "who": "the real Dale, cast:worker, an hour late and looking for his own party"
-  }
- ],
- "place": [
-  "quiet",
-  "sidewalk"
- ],
- "player": [
-  "Play along as Dale and open the presents",
-  "Ask the planner Dale's surname and watch her check the clipboard",
-  "Lock the door and let the turrets wish them happy birthday",
-  "Eat the whole cake before anyone sings"
- ],
- "escalates": "If the player plays Dale long enough, the real Dale arrives and his own friends throw him out as an impostor. They leave the player a gift and come back next year, now with more friends, for Dale's forty-first.",
- "beats": [
-  "Strangers crouch in the dark behind the player's boxes",
-  "They leap out and shout SURPRISE at the player",
-  "The cake says HAPPY 40TH DALE; the planner will not be told",
-  "The real Dale arrives, or never does",
-  "They leave hugging the player, or running from the turrets"
- ],
- "tone": [
-  "comic",
-  "absurd"
- ],
- "size": "simple",
- "repeat": "sometimes",
- "needs": [
-  "walk",
-  "emote",
-  "speech",
-  "talk",
-  "give",
-  "memory",
-  "follow_up"
- ],
- "items": [
-  "core:jerky",
-  "core:radio"
- ],
- "lines": [
-  "SURPRISE! Happy fortieth, Dale!",
-  "You look younger, Dale. And armed. Is that new?",
-  "The coordinates are never wrong. People are wrong.",
-  "I'm Dale. Who is that man wearing my birthday?",
-  "We got you a radio. It only gets the police."
- ],
- "hours": [
-  18,
-  23
- ]
+  "worth": [
+    "Dale's presents: a radio that only gets the police band, and a bottle",
+    "a name badge that says DALE, which makes Dale's friends give the player his discounts",
+    "twenty from the real Dale to stay Dale until they leave",
+    "bad luck: Dale's bar tab, which his friends now expect the player to pay"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "trade", "memory", "follow_up"],
+  "items": ["core:radio", "core:jerky"],
+  "new_items": [
+    { "name": "birthday cake", "kind": "consumable", "why": "the party's centre; slices to share for a small mood boost, and NPCs gather round it" },
+    { "name": "party horn", "kind": "prop", "why": "the planner's signal; a noise that makes nearby NPCs look and cheer, useful as a distraction" },
+    { "name": "DALE name badge", "kind": "wearable", "why": "lets the player be taken for Dale by the people who know him, gaining his favours and his debts" }
+  ],
+  "lines": [
+    "SURPRISE! Happy fortieth, Dale!",
+    "You look younger, Dale. And armed. Is that new?",
+    "Two hundred parties. The coordinates are never wrong.",
+    "Sorry. Just say you're Dale. Please. She paid for a band.",
+    "I'm Dale. Look, here's twenty. You keep it."
+  ],
+  "hours": [18, 23]
 }

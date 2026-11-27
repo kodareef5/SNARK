@@ -1,0 +1,102 @@
+{
+  "format": 2,
+  "id": "habits:the_new_route",
+  "name": "The new route",
+  "pitch": "Every Thursday a brachio herd walks the boulevard to the lake, and the cafés on its route sell the best tables in town. This week the herd turned at a new wall and went down a quiet street of bungalows instead, and by next Thursday both streets want it back, or gone.",
+  "roles": [
+    { "role": "cafe_owner", "who": "a shrewd café owner on the boulevard, cast:vendor, who sells Thursday tables at three times the price" },
+    { "role": "residents", "who": "a retired couple on the bungalow street, cast:pedestrian, whose hedge was eaten and whose car is under a brachio" },
+    { "role": "realtor", "who": "an estate agent, cast:worker, quick and good, already selling the bungalows as herd-view homes" },
+    { "role": "drover", "who": "the city's old drover, cast:worker, who has walked the herd for twenty years and knows it turns at walls and follows water" },
+    { "role": "herd", "who": "eight brachios who have learned that the bungalow hedges are better than the boulevard palms" }
+  ],
+  "place": ["road", "sidewalk", "storefront", "quiet", "busy"],
+  "player": [
+    "Find out who built the wall, and ask them for a gate on Thursdays",
+    "Help the drover lay wet hay back to the boulevard at dawn",
+    "Sell the bungalow street a fence, or the café a bigger sign",
+    "Buy a bungalow cheap before the realtor's buyers see the herd",
+    "Ride along with the drover and learn to turn a herd"
+  ],
+  "could_go": "The drover lays wet hay down the boulevard at dawn, and the herd follows the smell back to the cafés. The realtor, unbothered, re-lists the bungalows as quiet and herd-free, and sells two by noon.",
+  "beats": [
+    "Thursday: the ground shakes and the café sets out its best chairs",
+    "The lead brachio reaches the new wall, and turns",
+    "Eight brachios fill a street of bungalows, eating the hedges",
+    "The realtor walks beside them with a buyer and a clipboard",
+    "The drover studies the wall, then the wind, then the player",
+    "Next Thursday the herd goes one way or the other"
+  ],
+  "tone": ["comic", "political"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["learned-behavior", "conflicting-objectives", "competent-npc", "competing-services", "physical-chain-reaction"],
+  "npc_objectives": [
+    { "role": "cafe_owner", "wants": "the herd back past his windows by Thursday" },
+    { "role": "residents", "wants": "their hedge, their car and their quiet" },
+    { "role": "realtor", "wants": "to sell bungalows as herd-view or herd-free, whichever pays this week" },
+    { "role": "drover", "wants": "a route that does not end with a brachio in someone's pool" },
+    { "role": "herd", "wants": "the lake, and the tastiest way to it" }
+  ],
+  "without_player": "The drover lays hay; half the herd goes back to the boulevard and half has learned that hedges are better. The herd splits, both streets have brachios on Thursdays, and both complain to the drover.",
+  "interruptions": [
+    "A raptor pack follows the herd into the bungalow street, which has no shops to duck into",
+    "A Molt & Marrow salesman goes door to door down the bungalows selling domestic mammoths as the quiet option",
+    "Rain: the herd stops in the street and will not move until it is over"
+  ],
+  "transferable_roles": [
+    "a trike or a stego herd can take the route",
+    "a hotel can be the business on the old route, a school sports ground the new",
+    "a park ranger or a tribe's herder can be the drover"
+  ],
+  "persistent_effects": [
+    "the herd's route goes wherever the walls let it, and changes whenever someone builds or pulls one down on it",
+    "the café or the bungalows go up or down in price with the herd",
+    "the drover asks the player about the route before they build near it"
+  ],
+  "natural_variations": [
+    "pteranodons that change roost when a new tower goes up",
+    "a raptor pack's patrol pushed by a new base's turrets onto the busiest shopping street",
+    "a parasaur herd that crosses at the new bridge instead of the ford",
+    "a trike herd that walks through a mall since the road closed",
+    "a dodo flock that has found a player's farm and brings its friends"
+  ],
+  "failure_conditions": [
+    "the herd is killed or tamed",
+    "the wall comes down and the herd goes back on its own",
+    "the drover quits"
+  ],
+  "reusable_mechanics": [
+    "creature routes that change with what players build",
+    "a city job that manages wildlife routes",
+    "property prices tied to creature habits"
+  ],
+  "if_hostile": {
+    "harassed": "The drover whistles the lead brachio to a halt beside the player and lets it stand there, chewing, a few feet above their head",
+    "attacked": "The herd panics and stamps; everyone who is not a brachio runs, and the café owner holds his door open for anyone but the player",
+    "killed": "If the drover dies the herd walks without him: next Thursday it follows the smell of water straight through the market",
+    "after": "The realtor lists the player's own street as herd-view in the paper, and for a week strangers knock on the player's door asking to look round"
+  },
+  "worth": [
+    "a free Thursday table at the café for life, if the herd comes back",
+    "the realtor's finder's fee for a buyer the player brings, either way",
+    "brachio dung, a cartload, the best fertiliser in the city",
+    "the drover's goad and his map of every creature route in the district",
+    "a bungalow at half price, for the brave"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "ride", "follow", "crowd", "give", "trade", "memory", "follow_up"],
+  "items": ["core:feces_massive", "core:berry"],
+  "new_items": [
+    { "name": "drover's goad", "kind": "tool", "why": "turns a wild herd's lead animal; a player can steer a migration past or away from a base" },
+    { "name": "hay bale", "kind": "consumable", "why": "laid in a line, it draws grazing herds along it; useful for luring herbivores anywhere" },
+    { "name": "creature route map", "kind": "document", "why": "the drover's map; shows where herds and packs walk and on which days" }
+  ],
+  "lines": [
+    "Thursday tables! Herd-side! Brachio at your elbow!",
+    "They turn at walls. Always have. Who built a wall?",
+    "Herd-view. Herd-free. I have the sign for both.",
+    "That was a privet hedge. It was forty years old.",
+    "Wet hay at dawn, and they'll follow it to the sea."
+  ],
+  "hours": [8, 16]
+}

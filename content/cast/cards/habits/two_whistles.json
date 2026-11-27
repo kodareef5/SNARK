@@ -1,0 +1,98 @@
+{
+  "format": 2,
+  "id": "habits:two_whistles",
+  "name": "Two whistles",
+  "pitch": "Two building sites face each other across a street, and the wild raptor that eats crusts at the lunch whistle sleeps on whichever site fed it, which is why the copper goes from the other one at night. So each foreman blows lunch a little earlier every day, and lunch is now at ten past nine.",
+  "roles": [
+    { "role": "east_foreman", "who": "a woman who runs the best crew in town, cast:worker, on time and on budget until the raptor" },
+    { "role": "west_foreman", "who": "her rival across the street, cast:worker, with a bigger budget, worse sandwiches and a louder whistle" },
+    { "role": "raptor", "who": "a scarred wild raptor that comes to the first lunch whistle and sleeps on the copper after" },
+    { "role": "thief", "who": "a copper thief, cast:pedestrian, a former electrician, who has learned the raptor better than either foreman" }
+  ],
+  "place": ["construction", "road", "corner"],
+  "player": [
+    "Blow a whistle of your own, earlier than both",
+    "Sell the thief which site the raptor chose today",
+    "Feed the raptor yourself at noon so neither site has it",
+    "Get the two crews to share one whistle and one raptor",
+    "Tame the raptor and rent it to both sites by the night"
+  ],
+  "could_go": "The player blows a whistle at nine. The raptor crosses to the player and lies down on the pavement between the sites. The thief walks over, quite friendly, and offers a cut of both sites' copper to keep doing it every morning.",
+  "beats": [
+    "At nine a whistle blows on the east site, then the west",
+    "Both crews stop for lunch, grumbling, after one hour's work",
+    "The raptor crosses the street to the louder sandwiches",
+    "On the corner the thief writes down which site it chose",
+    "Night: one site has a raptor asleep on its copper, one does not"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["learned-behavior", "competing-services", "competent-npc", "timing-dependency", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "east_foreman", "wants": "to keep her copper and finish the job on time" },
+    { "role": "west_foreman", "wants": "to keep his copper, and to beat her at something" },
+    { "role": "raptor", "wants": "the first crusts of the day, and a warm pile of wire to sleep on" },
+    { "role": "thief", "wants": "whichever site the raptor did not choose, every night" }
+  ],
+  "without_player": "Lunch creeps back to half eight. Both crews demand a second lunch and get it, the raptor learns the second whistle is the better one, and the thief starts working afternoons.",
+  "interruptions": [
+    "An ice cream van plays its tune at eleven and the raptor leaves both sites for it",
+    "Rain: both crews eat in their vans, and the raptor sits in the middle of the street between the doors",
+    "A delivery of steel blocks the road at lunch and the raptor cannot cross, so the near site wins by default"
+  ],
+  "transferable_roles": [
+    "two diners on one street and a pteranodon that keeps thieves off whichever fed it",
+    "two tribes' farms and a wild trike that guards whichever gives it berries",
+    "the thief can be a gang, a scrap man, or a rival tribe's scout"
+  ],
+  "persistent_effects": [
+    "whichever site wins the raptor keeps its copper, and finishes first",
+    "the raptor learns the player's whistle if the player ever feeds it",
+    "the losing foreman hires the player as night watch, by the night"
+  ],
+  "natural_variations": [
+    "two bars sharing a parasaur that honks at every fight",
+    "two hot dog carts and a pteranodon that guards the one that drops the most",
+    "two tribes bidding for a wild rex's afternoon nap beside their wall",
+    "a raptor that guards whichever parked car has meat in the boot",
+    "a factory siren that a trike herd learned means lunch, and a rival factory that bought a louder one"
+  ],
+  "failure_conditions": [
+    "the raptor is killed or tamed",
+    "one site finishes and its crew leaves",
+    "both crews refuse to stop work before eleven"
+  ],
+  "reusable_mechanics": [
+    "a wild creature as a security guard paid in food",
+    "bidding with a routine instead of money",
+    "a thief who reads creatures better than their owners"
+  ],
+  "if_hostile": {
+    "harassed": "The east foreman hands the player a shovel and says if they are staying they are working, and her crew stands round to make the point",
+    "attacked": "Both crews drop tools and come with spades and rebar; it is the one thing the two sites have ever agreed on",
+    "killed": "The surviving foreman files a claim against the player for a lost day, and with no whistle the raptor goes looking for crusts in the street",
+    "after": "The claim arrives itemised; unpaid, the player's face goes on both site gates, and no builder in the district will sell them cement or ingots"
+  },
+  "worth": [
+    "a site whistle that calls this raptor, and any creature that learns it",
+    "night-watch pay from whichever foreman lost",
+    "the thief's cut: ingots and electronics from the site the raptor did not choose",
+    "the thief's map of every site in the district and its guard, creature or human",
+    "a hard hat that makes NPC builders treat the wearer as crew, gates included"
+  ],
+  "needs": ["walk", "emote", "speech", "give", "trade", "prey", "memory", "follow_up"],
+  "items": ["core:ingot", "core:electronics", "core:meat"],
+  "new_items": [
+    { "name": "site whistle", "kind": "tool", "why": "the foremen's weapon; a creature that has been fed after its blast comes to it, so players can train any wild habit" },
+    { "name": "hard hat", "kind": "wearable", "why": "light head armour; builders and site gates treat whoever wears it as crew" }
+  ],
+  "lines": [
+    "Lunch! It's lunch! It's nine o'clock, it's lunch!",
+    "He blew at nine. I'm blowing at ten to.",
+    "She chose west. Lovely. East it is, then.",
+    "I've had three lunches and laid four bricks.",
+    "Best guard on the street, and she works for crusts."
+  ],
+  "hours": [7, 17]
+}

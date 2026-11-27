@@ -1,36 +1,92 @@
 {
+  "format": 2,
   "id": "quarry:claim_to_the_rex",
   "name": "From this rock to that rex",
-  "pitch": "Two prospectors share a claim whose line is written as from this rock to that rex, signed and stamped. Then the rex wakes and wanders downtown, and both men follow it with their stakes, because the deed moves with it.",
+  "pitch": "Two prospectors share a claim that runs from this rock to that rex. The old one wrote it that way on purpose, since a rex sleeps on warm stone and warm stone has ore under it, so when the rex wakes and walks, both men follow it with their stakes.",
   "roles": [
-    { "role": "old", "who": "an old prospector with a deed in a tobacco tin, cast:pedestrian, sure of every word on it" },
-    { "role": "young", "who": "his rival, younger, with a survey tripod he cannot work" },
+    { "role": "old", "who": "an old prospector with a deed in a tobacco tin, cast:pedestrian, who knows more about rexes than anyone in the quarry" },
+    { "role": "young", "who": "his partner and rival, younger, with a survey tripod he cannot work, who thinks the old man is losing it" },
     { "role": "rex", "who": "a wild rex, asleep at the start, the boundary" }
   ],
   "place": ["wilds", "road", "parking", "plaza"],
   "player": [
     "Wake the rex",
-    "Lure the rex onto a rival tribe's base with meat",
-    "Tame the rex and with it the claim",
-    "Pull up one man's stakes and plant them round a patrol car"
+    "Lure it with meat onto ground you want claimed",
+    "Tame it, which makes it a different rex and voids the deed",
+    "Buy the young man's half before he learns the trick",
+    "Pull up one man's stakes"
   ],
-  "escalates": "The claim walks into the city: they stake a bus stop, a fountain and a patrol car, and a cop is told she is standing on ore rights. If the player tames the rex, both men follow the player for days, asking to be let mine their own dinosaur.",
+  "could_go": "The player sees the old man dig where the rex lay and strike metal, buys the young man's half for a few hides, and the rex next lies down in a car park, where the player now owns ore rights under a bus stop.",
   "beats": [
     "They argue over the line with the rex asleep between them",
     "The rex wakes, yawns and walks",
     "They hurry after it, pulling up and replanting stakes",
-    "The claim stops wherever the rex does",
-    "They dig there, whatever it is"
+    "The rex lies down; the old man digs there at once",
+    "It is ore, or it is a car park"
   ],
   "tone": ["comic", "absurd"],
-  "size": "simple",
+  "size": "local",
   "repeat": "sometimes",
-  "needs": ["walk", "emote", "speech", "follow", "give", "mine", "memory", "follow_up"],
-  "items": ["core:meat", "core:pick"],
+  "mechanisms": ["literal-rule", "competent-npc", "hidden-information", "ownership-dispute"],
+  "npc_objectives": [
+    { "role": "old", "wants": "to stake wherever the rex next lies down, before anyone works out why" },
+    { "role": "young", "wants": "to buy the old man's half cheap, then make the rex stop on his side" },
+    { "role": "rex", "wants": "to sleep somewhere warm, and to eat whatever follows it too closely" }
+  ],
+  "without_player": "The rex walks a mile and lies down on a sunny ridge. The old man stakes it and strikes ore, and the young one asks very quietly what he wants for the deed.",
+  "interruptions": [
+    "A tribe tames the rex while the men watch, and the deed now runs from this rock to someone's pet",
+    "Night falls; the rex sleeps, and both men camp beside it back to back"
+  ],
+  "transferable_roles": [
+    "a stego or a trike can be the boundary",
+    "a spino can mark a river claim",
+    "a land clerk can turn up to read the deed aloud"
+  ],
+  "persistent_effects": [
+    "stakes are left in odd places round the city, each over a small real ore spot",
+    "the old man gives the player a tip on rocks whenever they meet",
+    "a rex the player tamed has two prospectors who visit it"
+  ],
+  "natural_variations": [
+    "the deed says that trike, and there are four trikes",
+    "two deeds and two rexes whose paths cross",
+    "the rex lies down on a rival tribe's lawn",
+    "the young man learns the trick and finds a rex of his own",
+    "a fishing claim from this buoy to that spino"
+  ],
+  "failure_conditions": [
+    "the rex is killed, and the claim freezes from this rock to that carcass",
+    "one man sells out to the other"
+  ],
+  "reusable_mechanics": [
+    "a creature that marks where resources are",
+    "a deed read word for word",
+    "two rivals who share one interest"
+  ],
+  "if_hostile": {
+    "harassed": "The old man waves the deed and charges the player a toll for standing on his claim",
+    "attacked": "Both men drop the feud and fight together with picks, and they are hard men",
+    "killed": "The deed goes to the survivor, who thanks the player in a way that sounds like a threat; kill the rex and both mine round the carcass in silence",
+    "after": "The old man tells every prospector the player is a claim jumper; for a few days quarry traders pay the player less for ore, unless the player buys him a drink"
+  },
+  "worth": [
+    "a map pin to the ore where the rex last slept",
+    "a share in the claim and a cut of its ore",
+    "the deed itself, if bought",
+    "a lesson: a sleeping rex marks ore, on any map"
+  ],
+  "needs": ["walk", "emote", "speech", "follow", "give", "trade", "mine", "memory", "follow_up"],
+  "items": ["core:meat", "core:pick", "core:ore", "core:hide"],
+  "new_items": [
+    { "name": "claim deed", "kind": "document", "why": "the deed in the tobacco tin; marks a resource spot as someone's, and other cards can buy, sell or forge one" },
+    { "name": "claim stake", "kind": "structure", "why": "what they plant round the rex; shows a mining spot is claimed, so NPC prospectors argue with whoever mines it" }
+  ],
   "lines": [
     "Says right here. From this rock to that rex.",
     "Don't spook the boundary!",
-    "Officer, you are standing on my ore.",
+    "He's gone soft in the head. Two hides for his half.",
+    "A rex never sleeps on cold ground. Never.",
     "Deed's good. Deed's always good. It's the rex that's shifty."
   ]
 }

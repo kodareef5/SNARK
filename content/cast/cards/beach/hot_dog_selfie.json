@@ -1,38 +1,91 @@
 {
+  "format": 2,
   "id": "beach:hot_dog_selfie",
   "name": "Higher, Doug",
-  "pitch": "A tourist holds a hot dog over his head so his wife can photograph a pteranodon diving for it, while the man on the next towel quietly loads a flare gun to scare it off. The flare goes up just as the pteranodon has the hot dog, and Doug has not let go.",
+  "pitch": "Doug holds a hot dog over his head so his wife, a prize-winning wildlife photographer, can catch a pteranodon diving for it. On the next towel a retiree who has lost thirty lunches to that bird loads a flare gun, and he does not care about the photo.",
   "roles": [
-    { "role": "tourist", "who": "Doug, cast:tourist, sunburnt in the shape of a camera strap, arm straight up" },
-    { "role": "wife", "who": "his wife, cast:tourist, crouched in the sand saying higher" },
-    { "role": "neighbour", "who": "a retiree on the next towel who has kept a flare gun in his cooler for exactly this" },
-    { "role": "pteranodon", "who": "a wild pteranodon that has done this before" }
+    { "role": "tourist", "who": "Doug, cast:tourist, arm straight up, who would like this to be over" },
+    { "role": "wife", "who": "his wife, cast:tourist, crouched in the sand, who knows the dive angle to the degree" },
+    { "role": "neighbour", "who": "a retiree on the next towel with a flare gun in his cooler and a sandwich he means to finish" },
+    { "role": "pteranodon", "who": "a wild pteranodon that has done this before and does it well" }
   ],
   "place": ["beach", "busy"],
   "player": [
-    "Hand Doug a slab of raw meat for a bigger bird",
-    "Fire a flare of your own before the neighbour does",
-    "Bump the wife's arm so the picture is of the sand",
-    "Tranq the pteranodon mid-dive and tame it while Doug is still under it"
+    "Hand Doug a slab of raw meat for a bigger dive",
+    "Talk the neighbour round with a sandwich of his own",
+    "Fire a flare of your own first",
+    "Tranq the pteranodon mid-dive and tame it while Doug is still under it",
+    "Offer to hold the hot dog, for a print of the photo"
   ],
-  "escalates": "The pteranodon carries Doug out over the swim zone and drops him by the buoy. The wife posts the photo, and it is a very good photo. The neighbour is arrested for the flare and points at the player the whole way to the car.",
+  "could_go": "The player buys the neighbour a sandwich. He puts the flare gun away and holds it up for the pteranodon himself, grinning; the wife gets two men and a bird in one frame and enters it.",
   "beats": [
-    "Doug holds the hot dog up; she says higher",
-    "The neighbour mutters and loads",
-    "The pteranodon circles, then dives",
-    "Flare, scream, and a man either on the ground or in the air",
-    "The photo is shown to everyone nearby"
+    "Doug holds the hot dog up; she says higher, then a bit left",
+    "The neighbour unwraps his lunch and loads the flare gun",
+    "The pteranodon circles twice, then dives",
+    "A flare, a scream, a hot dog gone, or a perfect shot",
+    "The wife checks the picture and shows it to whoever is nearest"
   ],
   "tone": ["comic", "absurd"],
-  "size": "simple",
+  "size": "micro",
   "repeat": "often",
-  "needs": ["walk", "emote", "speech", "weapon", "give", "shoot", "fly", "carry"],
+  "mechanisms": ["conflicting-objectives", "competent-npc", "timing-dependency", "learned-behavior"],
+  "npc_objectives": [
+    { "role": "tourist", "wants": "his wife happy and his arm attached" },
+    { "role": "wife", "wants": "the dive shot that wins the beach photo contest" },
+    { "role": "neighbour", "wants": "to finish one lunch on this beach without a bird taking it" },
+    { "role": "pteranodon", "wants": "the hot dog, or anything else held up high" }
+  ],
+  "without_player": "The flare goes up as the bird dives; it swerves, drops the hot dog on the neighbour's sandwich, and the wife gets the neighbour's face instead, which wins.",
+  "interruptions": [
+    "A second pteranodon arrives and the two fight over the hot dog above Doug's head",
+    "A lifeguard confiscates the flare gun and stays for the shot"
+  ],
+  "transferable_roles": [
+    "a dodo with a cracker, a raptor at a kerb or a carbonemys at a pier can be the creature",
+    "a food truck owner can be the neighbour, sick of losing stock",
+    "a couple on a honeymoon can be the photographers"
+  ],
+  "persistent_effects": [
+    "the winning photo hangs at the beach snack bar, with the player in it if they were",
+    "the pteranodon learns which people hold food up, and dives at the player for a day",
+    "the wife hires the player to hold bait at her next shoot"
+  ],
+  "natural_variations": [
+    "an ice cream, and the pteranodon takes the cone and leaves the scoop",
+    "Doug is a trained falconer and the bird lands on his glove",
+    "the neighbour's flare sets off a fishing boat's flares out at sea",
+    "the photo contest judge is on the next towel"
+  ],
+  "failure_conditions": ["the pteranodon flies off", "Doug eats the hot dog", "the camera falls in the sea"],
+  "reusable_mechanics": [
+    "a creature that learns who carries food",
+    "a photo taken in the world that can hang up later and show who was in it",
+    "two neighbours wanting opposite things from the same animal"
+  ],
+  "if_hostile": {
+    "harassed": "The wife keeps shooting, and the photos of the player being a pest go up at the snack bar instead",
+    "attacked": "The neighbour turns the flare gun on the player, accurately; Doug drops the hot dog and the bird takes the player's hat",
+    "killed": "The wife photographs the body, calmly, and sells it to the coroner's office for a fee",
+    "after": "The neighbour tells the lifeguards; the player is refused at the snack bar and the beach towels shuffle away when they arrive"
+  },
+  "worth": [
+    "a print of the winning photo, a trophy for a base wall",
+    "a tamed pteranodon, if the player tranqs it in time",
+    "a paid job holding bait for the wife's next wildlife shoot",
+    "the neighbour's spare flare gun, if he likes the player"
+  ],
+  "needs": ["walk", "emote", "speech", "weapon", "give", "shoot", "fly", "carry", "memory"],
   "items": ["core:flare_gun", "core:meat", "core:dart_tranq"],
+  "new_items": [
+    { "name": "hot dog", "kind": "consumable", "why": "the bait; a snack that flying creatures dive for when it is held up, so a lure for taming" },
+    { "name": "camera", "kind": "tool", "why": "the wife's tool; takes a picture in the world that can be printed and hung" },
+    { "name": "photo print", "kind": "trophy", "why": "the contest shot; a picture of a real moment that hangs on a wall and shows who was there" }
+  ],
   "lines": [
-    "Higher, Doug. The bird can't see it.",
-    "Thirty-one years I've waited for one to try it with me.",
-    "It has the hot dog! It has me! It has both!",
-    "Don't let go, I'm still focusing.",
+    "Higher, Doug. And a bit left. Your left.",
+    "Thirty lunches. Thirty-one, if you count the pickle.",
+    "It has the hot dog! It has my sleeve!",
+    "Don't move. I've waited all week for this light.",
     "Relish. It's the relish. They go mad for relish."
   ],
   "hours": [9, 18]

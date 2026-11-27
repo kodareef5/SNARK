@@ -1,0 +1,87 @@
+{
+  "format": 2,
+  "id": "reporters:raid_forecast",
+  "name": "The raid forecast",
+  "pitch": "A radio forecaster reads the nightly raid odds street by street, built from real reports, and she is usually right, except on Coral Lane, where she lives, which she calls at eighty percent every night to keep raiders off. A burglar with a year of her forecasts has noticed that Coral Lane stopped boarding its windows.",
+  "roles": [
+    { "role": "forecaster", "who": "a smooth-voiced radio forecaster with a wall map and a direct line from every night watchman in the district, cast:worker" },
+    { "role": "burglar", "who": "a careful burglar in a cardigan with a notebook of every forecast for a year, cast:pedestrian, waiting outside the station door" }
+  ],
+  "place": ["storefront", "sidewalk", "quiet"],
+  "player": [
+    "Pay her to call your street high for a night, or a rival's low",
+    "Tell Coral Lane its forecast is fake",
+    "Buy the burglar's notebook and read which streets are soft",
+    "Rob Coral Lane before the burglar does",
+    "Warn the forecaster; she pays well for her own street"
+  ],
+  "could_go": "The burglar offers her his notebook for a zero on Maple Street tomorrow. She agrees, calls Maple at zero, and quietly rings the Maple residents to sit up with rifles. The player is the only one who heard both halves.",
+  "beats": [
+    "The on-air light goes off and she steps out for air",
+    "The burglar opens his notebook to Coral Lane",
+    "She listens, and does not deny anything",
+    "They agree a number, and both of them are lying"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["learned-behavior", "competent-npc", "hidden-information", "conflicting-objectives", "persistent-investigation"],
+  "npc_objectives": [
+    { "role": "forecaster", "wants": "her own street safe and her forecasts trusted everywhere else" },
+    { "role": "burglar", "wants": "one street a night that nobody is watching" }
+  ],
+  "without_player": "She calls Maple at zero and tips Maple off. The burglar expected that, and raids Coral Lane instead while Maple sits up all night with rifles. Next evening she calls Coral Lane at twenty, and Coral Lane boards up for the first time in a year.",
+  "interruptions": [
+    "A real raid booms during the broadcast and she reads it out live, with the street, before the dust settles",
+    "A Coral Lane resident walks past and thanks her for the warning, as he does every night"
+  ],
+  "transferable_roles": [
+    "a pirate radio host, a diner's chalkboard or a bus driver can read the odds",
+    "any careful thief, or a tribe's scout, can be the one who keeps the notebook"
+  ],
+  "persistent_effects": [
+    "streets forecast high board up and arm for the night; streets forecast low do not",
+    "the player's real raids raise the odds where they raid, and NPC residents there start sleeping in their shoes",
+    "a street that is forecast high too often stops listening"
+  ],
+  "natural_variations": [
+    "a stampede forecast on a ranch road, read by a rancher who wants the road to himself",
+    "a supply-drop forecast that sends a crowd to the wrong park",
+    "a rex-sighting report that keeps one beach empty for its owner's sunbathing",
+    "a traffic reporter who calls her own commute jammed every morning"
+  ],
+  "failure_conditions": [
+    "the station loses power for the night",
+    "the burglar is caught elsewhere"
+  ],
+  "reusable_mechanics": [
+    "a public forecast that changes how NPCs defend, and so changes the outcome",
+    "a warning that stops working when it is given too often",
+    "an NPC who has learned a pattern in another NPC's habits"
+  ],
+  "if_hostile": {
+    "harassed": "On air that night she calls the player's own street at zero, and NPC crews start testing its walls",
+    "attacked": "The station door is a raid door and she is behind glass in seconds; she keeps broadcasting and describes the player, carefully, to every listener in the district",
+    "killed": "Dead air at nine. With no forecast, every street boards up at once, plank prices triple at the hardware store, and the burglar has the best night of his year",
+    "after": "She comes back on air with a special bulletin: the player's base at a hundred percent, nightly, for a week. NPC neighbours there stop trading with them, and a raid crew that likes a challenge tunes in"
+  },
+  "worth": [
+    "a bought high forecast: fewer NPC raids on the player's street for a night",
+    "the burglar's notebook: map pins to the streets that are not really watched",
+    "her thanks for a warning: ads for the player's shop on her show, so NPC customers come",
+    "luck: a bought zero is a gamble, because some crews believe it and some read it the other way"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "memory", "follow_up"],
+  "items": ["core:radio"],
+  "new_items": [
+    { "name": "burglar's notebook", "kind": "document", "why": "a year of forecasts and what really happened; read as pins to streets whose warnings are false" },
+    { "name": "storm shutters", "kind": "structure", "why": "what residents nail up on a high forecast; a cheap, quick raid defence for the player's own windows" }
+  ],
+  "lines": [
+    "Northside, sixty. Harbour, twenty. Coral Lane, eighty. Sleep tight.",
+    "Three hundred and forty nights at eighty. Not one raid.",
+    "I'm not saying it's wrong, dear. I'm saying it's mine.",
+    "Maple at zero. Tell nobody. Especially Maple."
+  ],
+  "hours": [20, 24]
+}

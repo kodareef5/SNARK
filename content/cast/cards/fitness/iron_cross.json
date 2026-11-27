@@ -1,38 +1,103 @@
 {
+  "format": 2,
   "id": "fitness:iron_cross",
   "name": "The hold",
-  "pitch": "A bodybuilder has been stuck in a T-pose outside the open-air gym since noon. His gym mate thinks he is going for the iron-cross hold record, and now the whole street is counting the minutes with him.",
+  "pitch": "At the open-air gym's monthly hold contest, a real champion has held two kettlebells straight out for two hours, and his left shoulder has just cramped. The woman beside him is barely sweating, because her kettlebells are hollow.",
   "roles": [
-    { "role": "holder", "who": "a huge man in a tank top, arms locked straight out by a glitch, who can still talk but not move" },
-    { "role": "spotter", "who": "his gym mate with a stopwatch and a clipboard, who calls him Tank and believes in him completely" },
-    { "role": "crowd", "who": "passers-by, cast:pedestrian, who stop and count aloud" }
+    { "role": "holder", "who": "Tank, a huge, genuinely strong man in a tank top, arms out, holding the park record" },
+    { "role": "coach", "who": "his coach with a stopwatch and a clipboard, who may not touch him or he is out" },
+    { "role": "rival", "who": "a lean challenger, cast:jogger, with painted foam kettlebells and a sponsor who paid her up front" },
+    { "role": "judge", "who": "the gym's owner, cast:worker, who keeps the record board and wants the records to mean something" },
+    { "role": "crowd", "who": "passers-by, cast:pedestrian, who stop and count the minutes aloud" }
   ],
   "place": ["park", "sidewalk", "gym", "busy"],
   "player": [
-    "Tell them he is stuck, and watch nobody believe you",
-    "Hang your gear off his arms to make the record harder",
-    "Nudge him with a car to knock him loose",
-    "Bet the spotter he won't last an hour, then drive a stego past to break his focus"
+    "Give Tank water or rub his shoulder: the rules let anyone in the crowd do it",
+    "Lift the rival's kettlebell and show the judge it weighs nothing",
+    "Enter the hold yourself and beat them both",
+    "Hang more weight on Tank to make his record count double",
+    "Bet with the crowd on who drops first"
   ],
-  "escalates": "Hung with enough gear he becomes a landmark: strangers hang hoodies and canteens on him and a vendor sets up beside him. When a car finally knocks him loose he flies thirty metres, lands in a normal pose, and is cheered as a champion who cannot explain any of it.",
+  "could_go": "The player picks up the rival's kettlebell and it nearly flies over their head. The judge disqualifies her, Tank drops his arms laughing, and the record stands. The rival tells the player her sponsor wants the money back and offers half to make the foam ones disappear.",
   "beats": [
-    "He stands arms out while his spotter reads the stopwatch aloud",
-    "He says he can't feel his arms; the spotter calls it grit",
-    "A crowd gathers and counts the minutes",
-    "Something heavy goes on his arms, or something hits him",
-    "He breaks free as a champion, a coat rack or a projectile"
+    "Two holders stand arms out while the judge reads the clock aloud",
+    "Tank's shoulder cramps; he asks the crowd for water",
+    "The coach shouts advice and keeps his hands behind his back",
+    "The rival smiles at Tank and holds on easily",
+    "Someone drops, or someone is caught"
   ],
-  "tone": ["absurd", "comic"],
-  "size": "medium",
-  "repeat": "sometimes",
-  "needs": ["walk", "emote", "speech", "drive", "give", "crowd", "talk"],
-  "items": ["core:canteen", "core:hoodie"],
+  "tone": ["comic"],
+  "size": "group",
+  "repeat": "often",
+  "mechanisms": ["competent-npc", "hidden-information", "literal-rule", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "holder", "wants": "to keep his record and the sponsor's prize before the cramp beats him" },
+    { "role": "coach", "wants": "his athlete to win without being disqualified for helping" },
+    { "role": "rival", "wants": "the title her sponsor already paid for, by whatever works" },
+    { "role": "judge", "wants": "an honest record board, because sponsors only pay for records people believe" },
+    { "role": "crowd", "wants": "a winner to cheer, and to win their bets" }
+  ],
+  "without_player": "Tank holds through the cramp for eleven more minutes and drops. The rival wins, the judge frowns at her kettlebells and lets it go, and Tank asks the board for a rematch next month.",
+  "interruptions": [
+    "A stego wanders through, and both holders must keep their arms up while it sniffs them",
+    "A dodo pecks at the rival's kettlebell and knocks it a metre, and only the judge sees",
+    "Rain starts, and the foam starts to sag"
+  ],
+  "transferable_roles": [
+    "any gym's champion can be the holder",
+    "a dodo-carry, tyre-flip or stego-push contest can replace the hold",
+    "a tribe's best fighter can be the rival"
+  ],
+  "persistent_effects": [
+    "the record board carries the winner's name, and the player's if they won",
+    "the gym holds a different contest each month, and Tank and the rival turn up at each",
+    "a rival caught cheating turns up at other contests in the city with a new trick"
+  ],
+  "natural_variations": [
+    "a dodo-carry race where one runner's dodo is stuffed",
+    "a hot dog eating contest where a contestant feeds his plate to a compy under the table",
+    "a fishing contest where the winning fish was bought at the market that morning",
+    "a hold contest for tames: a trike holding a log on its horns",
+    "a tug of war against a brachio",
+    "a sand-castle contest where the winner used a mould"
+  ],
+  "failure_conditions": [
+    "both holders drop in the first minutes",
+    "the judge calls the contest off"
+  ],
+  "reusable_mechanics": [
+    "a recurring contest with a record board the player can top",
+    "a cheat the player can expose or protect for a cut",
+    "a rule that bars the helper but lets the crowd help",
+    "a champion who becomes a recurring ally"
+  ],
+  "if_hostile": {
+    "harassed": "Tank cannot move, so his coach steps between them and the judge bans the player from the contest ground for the day.",
+    "attacked": "Tank drops his kettlebells, is out of the contest, and punches harder than anyone in the park. The gym regulars join him.",
+    "killed": "The judge voids the contest and puts the player's photo on the board under DO NOT SPOT. The rival takes the prize uncontested.",
+    "after": "Gym regulars will not sell the player food or water at the park. Tank, respawned, challenges the player to a hold at a place the player often goes, and refusing brings jeers wherever the player meets a regular."
+  },
+  "worth": [
+    "the record belt and the prize purse, for the player who wins the hold",
+    "a share of the bets for a well-placed wager",
+    "the rival's foam kettlebells: weights that look heavy and weigh nothing",
+    "Tank as an ally who will carry heavy things or stand guard for a day",
+    "a gym pass that trains stamina"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "crowd", "memory", "follow_up", "trade"],
+  "items": ["core:canteen", "core:waterskin", "core:jerky_prime"],
+  "new_items": [
+    { "name": "record belt", "kind": "trophy", "why": "the hold's prize, worn to show the record; other contests can award it too" },
+    { "name": "foam kettlebells", "kind": "prop", "why": "the rival's cheat, taken as proof; light decoy weights useful for cheating any strength contest" },
+    { "name": "liniment", "kind": "consumable", "why": "what the player rubs on Tank's cramp; ends cramps and speeds stamina back" },
+    { "name": "gym pass", "kind": "document", "why": "the gym's thanks; lets the player train stamina and enter the monthly contests" }
+  ],
   "lines": [
-    "Three hours, Tank! Talk to me!",
-    "I'm not holding it. It's holding me.",
-    "That's the pain talking, champ. Ignore the pain.",
-    "Sir, do you mind if I hang my hoodie on you?",
-    "Why does the world look like it's still loading?"
+    "Two hours, Tank! Talk to me!",
+    "Left side's gone. Somebody, anybody, water.",
+    "I can't touch you, champ. I can only believe at you.",
+    "Lovely day for it. Barely feel a thing.",
+    "Clock stops when the elbow drops."
   ],
   "hours": [10, 18]
 }

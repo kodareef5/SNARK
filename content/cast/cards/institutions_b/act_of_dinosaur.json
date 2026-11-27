@@ -1,0 +1,87 @@
+{
+  "format": 2,
+  "id": "institutions_b:act_of_dinosaur",
+  "name": "Act of dinosaur",
+  "pitch": "A coroner kneels by a body while its owner, respawned in a paper gown, waits for her stamp, because his policy pays for death by dinosaur and nothing for death by person. The teeth say raptor, but she has just found a bullet under them, and she asks the player where they were at ten past two.",
+  "roles": [
+    { "role": "coroner", "who": "Dr Ilse Marr, a city coroner and former army field medic, with a kit bag and a rubber stamp, whose every certificate is audited" },
+    { "role": "claimant", "who": "Wendell, a nervous bookkeeper in a paper gown, cast:pedestrian, holding the Hollowbrook Life policy he has paid into for twelve years" }
+  ],
+  "place": ["sidewalk", "park", "quiet"],
+  "player": [
+    "Swear you saw a raptor do it",
+    "Say you saw who fired, or that it was you",
+    "Bring the raptor close, so its teeth can be matched",
+    "Palm the bullet while she reaches for her stamp",
+    "Ask Wendell what the payout is, and what your share would be"
+  ],
+  "could_go": "The player swears a raptor did it. The coroner asks which way the raptor ran, and the player points. She says that is the way the bullet came from, and stamps it undetermined, which pays half. Wendell splits his half with the player anyway, because half is more than he had.",
+  "beats": [
+    "A woman in gloves kneels by a body on the path",
+    "A man in a paper gown hovers over her, clutching a policy",
+    "She finds a bullet and holds it up to the light",
+    "She asks the nearest stranger where they were at ten past two",
+    "She stamps raptor, person, or undetermined"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["hidden-information", "competent-npc", "institutional-conflict", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "coroner", "wants": "the true cause on every certificate, because her name is on it and the insurers audit her" },
+    { "role": "claimant", "wants": "the word raptor on the certificate, and twelve years of premiums back" }
+  ],
+  "without_player": "Wendell says the bullet must be an old one. She asks when he was last shot. He thinks, says Tuesday, and she stamps it undetermined. He takes half and buys a better hat.",
+  "interruptions": [
+    "The raptor comes back for the rest; without getting up she darts it, and takes a cast of its teeth while it sleeps",
+    "A Hollowbrook Life adjuster rings Wendell mid-inquest to ask, sweetly, whether there was a gun",
+    "The body crumbles to a death bag; the coroner sighs and certifies from her notes"
+  ],
+  "transferable_roles": [
+    "any claimant: a widow, a tribe treasurer, a man claiming on his own tame",
+    "a vet can be the coroner for a dead tame",
+    "a priest can certify instead, for the faithful, for a fee"
+  ],
+  "persistent_effects": [
+    "the coroner keeps a file on the player; later deaths near the player are stamped person unless someone proves otherwise",
+    "insurers stop paying claims where the player was nearby, and NPCs in raptor country ask the player to keep their distance",
+    "Wendell, if paid, buys the player a drink whenever they meet and calls them his witness"
+  ],
+  "natural_variations": [
+    "a dead tame whose policy pays for illness but not for being eaten",
+    "a raid death, where the tribe's policy pays only if the raiders are named",
+    "a man who wants it stamped person, so he can sue the shooter",
+    "a death by bus, which the bus company and the dinosaur both deny"
+  ],
+  "failure_conditions": ["the coroner leaves with her stamp after twenty minutes", "Wendell gives up and goes to find trousers"],
+  "reusable_mechanics": [
+    "a cause of death that decides who pays",
+    "a competent official who tests an eyewitness's story",
+    "a payout that depends on what the player says they saw"
+  ],
+  "if_hostile": {
+    "harassed": "She photographs the player's boots for the file and asks their name twice, writing it down the second time",
+    "attacked": "She has seen every way people die and steps inside the first swing; Wendell, who badly wants paying, sits on the player's legs",
+    "killed": "Her stamp drops. Whoever picks it up can certify a cause of death, and Wendell begs the player to stamp raptor on his form before her deputy comes",
+    "after": "Her deputy inherits the file. Forged certificates are traced to the player's face within two days, and no insurer will pay any claim the player is named in"
+  },
+  "worth": [
+    "a cut of Wendell's payout for the right testimony",
+    "the coroner's thanks for honest testimony: where the raptor that bit him dens, with eggs",
+    "the coroner's rubber stamp, if the player ends up with it, which insurers will honour until it is traced",
+    "luck: a certificate stamped act of dinosaur is said to be lucky; raptors pass the bearer by"
+  ],
+  "needs": ["walk", "emote", "speech", "weapon", "talk", "give", "memory", "follow_up"],
+  "items": ["core:dart_tranq", "core:raptor_egg"],
+  "new_items": [
+    { "name": "coroner's stamp", "kind": "tool", "why": "certifies a cause of death on a form; NPC insurers pay on it, it can be forged, and any card about claims or deaths can use it" },
+    { "name": "death certificate", "kind": "document", "why": "proof of a death and its cause; insurers, banks and heirs ask for one, and many cards turn on what it says" }
+  ],
+  "lines": [
+    "Teeth, yes. Teeth don't usually come with a calibre.",
+    "It says act of dinosaur, Doctor. Right there. In the policy.",
+    "Where were you at ten past two? Take your time.",
+    "When were you last shot, Wendell?",
+    "Undetermined. Half. Don't spend it all on trousers."
+  ]
+}

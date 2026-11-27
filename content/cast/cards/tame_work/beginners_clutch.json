@@ -1,0 +1,83 @@
+{
+  "format": 2,
+  "id": "tame_work:beginners_clutch",
+  "name": "Beginner's clutch",
+  "pitch": "A champion breeder has spent six years chasing a white-striped raptor, and her neighbour, who keeps dodos and bought one raptor last week to guard the coop, hatched the stripe this morning. She offers him fifty dollars for it, too casually, and he has just worked out what that means.",
+  "roles": [
+    { "role": "breeder", "who": "a champion raptor breeder with a ledger of bloodlines, cast:worker, whose stock has won the plaza show four years running" },
+    { "role": "farmer", "who": "a dodo farmer in rubber boots, cast:pedestrian, who knows nothing about colours and a lot about people" }
+  ],
+  "place": ["quiet", "parking", "park"],
+  "player": [
+    "Tell him what the stripe is worth",
+    "Bid against the breeder",
+    "Offer to breed it for him, for half its first clutch",
+    "Tell the breeder he knows, so she stops pretending",
+    "Take the hatchling while they haggle"
+  ],
+  "could_go": "The player tells the farmer the truth. He will not sell; he rents her the hatchling's future clutches, and she agrees, because she would rather have a share than a rival.",
+  "beats": [
+    "The farmer holds up a hatchling with a white stripe",
+    "The breeder leans on the fence and offers fifty",
+    "He asks why fifty; she says it's a neighbourly thing",
+    "He looks at her ledger, then at the hatchling",
+    "They shake on a price, a partnership, or nothing"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["luck", "hidden-information", "competent-npc", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "breeder", "wants": "the stripe in her bloodline before anyone else has it" },
+    { "role": "farmer", "wants": "the most he can get, now that he knows there is a most" }
+  ],
+  "without_player": "He refuses fifty, then two hundred. She stops pretending and offers a partnership, and he takes it, because he could never afford to feed a raptor anyway.",
+  "interruptions": [
+    "A judge from the plaza show walks past and stops dead at the stripe",
+    "The hatchling slips out into the coop, and two dozen dodos sit on it"
+  ],
+  "transferable_roles": [
+    "any rare colour: a blue trike, a two-tone pteranodon",
+    "an NPC tribe's breeder in place of the champion",
+    "a florist with one parasaur in place of the farmer"
+  ],
+  "persistent_effects": [
+    "a white-striped raptor line exists in the city from then on, owned by whoever won",
+    "the breeder remembers who told the farmer, for better or worse",
+    "the farmer starts selling lucky dodo eggs to every beginner in town"
+  ],
+  "natural_variations": [
+    "two beginners on the same street hatch the stripe on the same morning",
+    "the stripe turns out to be paint, and the breeder knows it first",
+    "the breeder is the farmer's ex-wife"
+  ],
+  "failure_conditions": ["the hatchling is sold", "the breeder walks away to save face"],
+  "reusable_mechanics": [
+    "beginner's luck as an event that lands on a random NPC or player",
+    "an expert whose interest gives away the value",
+    "a rare colour that can be bred into a line"
+  ],
+  "if_hostile": {
+    "harassed": "The farmer tucks the hatchling into his coat and sits on the porch with a shotgun across his knees, which the breeder quietly approves of",
+    "attacked": "The breeder's two prize raptors come over the fence at her whistle; she will not let anyone else have that stripe either",
+    "killed": "If the farmer dies, the breeder pays his widow a fair price at once and makes sure she is seen doing it; if the breeder dies, her ledger is in her pocket and every breeder in town wants it",
+    "after": "The farmer's family put a bounty on the player, paid in raptor eggs, and beginners all over town want to collect it"
+  },
+  "worth": [
+    "a share in the white-striped line: one hatchling from every clutch",
+    "the breeder's ledger: which yards in town keep the best stock, as map pins",
+    "luck: the farmer's lucky dodo egg, which makes a rare colour a little more likely in the holder's next clutch",
+    "a finder's fee from the breeder if the player brokers the partnership"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "memory"],
+  "new_items": [
+    { "name": "bloodline ledger", "kind": "document", "why": "a breeder's book of parentage; shows a tame's line and where good stock lives, and buyers pay more for papered tames" },
+    { "name": "lucky dodo egg", "kind": "charm", "why": "the farmer's new trade; carried as a charm, it slightly raises the chance of a rare colour in the holder's next clutch" }
+  ],
+  "lines": [
+    "Fifty dollars. As a neighbourly thing.",
+    "You've not been neighbourly in eleven years.",
+    "Six years I've waited for that stripe. Six."
+  ],
+  "hours": [7, 12]
+}

@@ -1,0 +1,84 @@
+{
+  "format": 2,
+  "id": "competent:the_old_beat",
+  "name": "The old beat",
+  "pitch": "A beat cop and the best pickpocket in the city have shared one plaza for twenty years. She may rob tourists if she posts back their keys and IDs, and in return she points out every new thief: today, the player.",
+  "roles": [
+    { "role": "cop", "who": "a beat cop near retirement, cast:cop, who watches hands, never faces" },
+    { "role": "pickpocket", "who": "a woman in her sixties in a sun hat, cast:pedestrian, the best pickpocket in the city" }
+  ],
+  "place": ["plaza", "busy", "bench", "beat"],
+  "player": [
+    "Pick a pocket on the plaza and see how fast they both know",
+    "Hire her to lift something from someone else",
+    "Report her to the cop, who already knows",
+    "Get your own things back: the cop can, for a favour",
+    "Offer the cop a better informant than her"
+  ],
+  "could_go": "She lifts the player's keys and a clip of ammo in passing and nods to the cop. He walks over, hands back the keys, and asks the player to carry a parcel to the precinct. The ammo is not mentioned.",
+  "beats": [
+    "She bumps a tourist; the cop watches her hands, not her face",
+    "She drifts past the cop and murmurs a description",
+    "The cop turns to look at whoever she described",
+    "Something comes back to its owner, or does not"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["competent-npc", "social-obligation", "institutional-conflict", "hidden-information"],
+  "npc_objectives": [
+    { "role": "cop", "wants": "a quiet plaza with no new thieves until his pension" },
+    { "role": "pickpocket", "wants": "her living, and no competition on her plaza" }
+  ],
+  "without_player": "She lifts two wallets and a raptor whistle, posts the IDs, and points the cop at a young man with a switchblade. The cop walks him off the plaza and buys him lunch on the way.",
+  "interruptions": [
+    "A tourist's tame raptor sniffs her pocket, and she feeds it the jerky she lifted from its owner",
+    "A new cop on his first day arrests her, and the old cop must explain why that is a mistake without saying it aloud"
+  ],
+  "transferable_roles": [
+    "a bouncer and a card counter can share a casino floor the same way",
+    "a park warden and a poacher who keeps other poachers out"
+  ],
+  "persistent_effects": [
+    "once she has pointed out the player, the cop greets them by name and watches their hands",
+    "things the player loses on that plaza come back by post, minus anything edible",
+    "if she is arrested the plaza fills with clumsy thieves for a week"
+  ],
+  "natural_variations": [
+    "a lifeguard and the man who rents out the beach chairs he rescues",
+    "a gang lookout and a traffic warden who share one corner and its gossip",
+    "a hotel detective and the woman who steals only from guests who are rude to staff",
+    "the cop retires and the pickpocket offers the deal to the player"
+  ],
+  "failure_conditions": [
+    "either of them leaves the plaza",
+    "she is caught by someone else"
+  ],
+  "reusable_mechanics": [
+    "an unofficial truce between an officer and a criminal that keeps worse ones away",
+    "a pickpocket who can take an item from any NPC or the player",
+    "lost items that come back later by post"
+  ],
+  "if_hostile": {
+    "harassed": "She takes one small thing every time the player comes close, and gives the cop a list",
+    "attacked": "The cop is between them before the blow lands, and arrests the player for the wallet she has just put in their pocket",
+    "killed": "The cop does not call it in; he files it as a fall, and from then on works the player's case alone, off the clock",
+    "after": "Days later the player's pockets start emptying on every plaza in the city: she had friends, and the cop gave them a description"
+  },
+  "worth": [
+    "a favour from the cop: a parcel run now, a word with the plaza's gangs later",
+    "one item lifted from any NPC the player names, for her fee",
+    "lost things returned by post",
+    "luck: she slips a lucky coin into the pocket of anyone who makes her laugh"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "follow", "memory", "follow_up"],
+  "new_items": [
+    { "name": "pickpocket's lucky coin", "kind": "charm", "why": "what she slips to people she likes; a little luck on finds, and she can always find whoever carries it" }
+  ],
+  "lines": [
+    "Blue hoodie. Hands too still. Third bench.",
+    "Morning, officer. Lovely day for it.",
+    "You dropped these. Both of you. Twice."
+  ],
+  "hours": [9, 18]
+}

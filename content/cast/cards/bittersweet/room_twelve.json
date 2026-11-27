@@ -1,0 +1,95 @@
+{
+  "format": 2,
+  "id": "bittersweet:room_twelve",
+  "name": "Room twelve",
+  "pitch": "At the Dozehaven Motor Court the clerk rings room twelve at seven every morning, as the contract says, and nobody answers. The man in twelve lay down the week his tribe was wiped nineteen months ago and pays to stay asleep; today his daughter has come to take him home, and two looters have come for his boots.",
+  "roles": [
+    { "role": "clerk", "who": "the night clerk, a calm woman with a shotgun under the desk, cast:worker, whose long-stay rooms are the motel's whole profit" },
+    { "role": "sleeper", "who": "the man in room twelve, a simulated NPC sleeper in his old tribe armour, who asked to be woken only when the tribe that wiped his is gone" },
+    { "role": "daughter", "who": "his daughter, a practical nurse, cast:worker, with a stimulant in her bag and his bank statements in her hand" },
+    { "role": "looters", "who": "a couple who work motels, cast:pedestrian, who have worked out that long-stay sleepers wear their best gear" }
+  ],
+  "place": ["motel", "parking", "quiet"],
+  "player": [
+    "Help the daughter carry him to her car",
+    "Guard the room for the clerk, at her nightly rate",
+    "Wake him with a stimulant and hear what he asks",
+    "Find out which tribe he is waiting out, and whether it is still in the city",
+    "Tip off the looters, or warn the clerk about them"
+  ],
+  "could_go": "The player wakes him. He asks one question: is the Bonehouse still on the hill? Told yes, he gives the player a pin to his old tribe's cache in exchange for silence, pays the clerk another month, and goes back to sleep. His daughter, who heard all of it, follows the player to the cache.",
+  "beats": [
+    "Seven o'clock: the clerk rings twelve and lets it ring nine times, as written",
+    "The daughter arrives with a nurse's bag and a folder of bank statements",
+    "The clerk explains, kindly, that the room is paid to the end of the year",
+    "Two people in the car park try the handle of twelve, casually",
+    "The man in twelve wakes, stays asleep, or leaves in a car"
+  ],
+  "tone": ["dark", "wholesome", "comic"],
+  "size": "local",
+  "repeat": "once",
+  "hours": [6, 10],
+  "mechanisms": ["conflicting-objectives", "hidden-information", "competent-npc", "social-obligation"],
+  "npc_objectives": [
+    { "role": "clerk", "wants": "the long-stay paid and the guest undisturbed, because three rooms like twelve keep the motel open" },
+    { "role": "sleeper", "wants": "to sleep until the tribe that wiped his has left the city, and not to see it before then" },
+    { "role": "daughter", "wants": "her father home and awake, and his account to stop draining into a motel" },
+    { "role": "looters", "wants": "his armour and whatever he lay down with, before the clerk's shift ends" }
+  ],
+  "without_player": "The clerk shows the daughter his signed instruction. The daughter sits by the bed for an hour, then pays a month herself and leaves her number at the desk. The looters wait for the shift change and find the day clerk has the same shotgun.",
+  "interruptions": [
+    "A tribe's trucks go past on the highway with Bonehouse flags, and the clerk closes the blinds of twelve",
+    "Another long-stay in room nine wakes up after two years and asks what year it is; the clerk tells him the checkout time",
+    "A trike from the garage over the road wanders into the car park and lies down against twelve's door"
+  ],
+  "transferable_roles": [
+    "a sleeping tribe chief in a hospital ward can be the sleeper, with a ward sister as the clerk",
+    "a son, a former tribemate or a creditor can be the one who has come to wake him",
+    "a hotel porter or a lighthouse keeper can keep the long-stay"
+  ],
+  "persistent_effects": [
+    "a woken sleeper walks into the city and turns up in other encounters: at the Lost Property desk, in bars, asking about his tribe",
+    "if the Bonehouse leaves the city for any reason, the clerk phones the player and the man wakes",
+    "the clerk offers the player a long-stay rate if they helped"
+  ],
+  "natural_variations": [
+    "a rich woman asleep in a hotel suite while her children argue over who wakes her",
+    "a sleeping fisherman on his boat whose mooring fee is due",
+    "a man who has slept through three raids on his own house and pays a neighbour to say nothing",
+    "a sleeping soldier in a bunker whose relief never came, and a museum that wants the bunker"
+  ],
+  "failure_conditions": [
+    "the daughter leaves and the looters give up",
+    "the sleeper is carried out of the motel"
+  ],
+  "reusable_mechanics": [
+    "simulated NPC sleepers who chose to sleep and have a condition for waking",
+    "a motel that guards sleeping bodies as a business",
+    "an NPC whose wake condition is something real that changes in the world"
+  ],
+  "if_hostile": {
+    "harassed": "The clerk shows the player the rate card: anyone loitering on the walkway is billed as a guest, by the hour, and she writes up the bill",
+    "attacked": "The clerk fights back well with the shotgun from under the desk; the daughter drags her father into the bathroom and locks it; the looters take the moment to try room nine",
+    "killed": "Killing the sleeper wakes him: he respawns at the far spawn, awake for the first time in nineteen months, and walks into the city looking for the Bonehouse and for whoever killed him",
+    "after": "The man from twelve turns up days later in other places, angry and well armed, and once at the player's base gate, asking for a word. The clerk files an insurance claim against the player for one lost long-stay"
+  },
+  "worth": [
+    "a map pin to the sleeper's old tribe cache, for keeping his secret",
+    "the clerk's nightly fee for guarding twelve, and a long-stay room at half rate",
+    "the daughter's thanks: a medic who patches the player up for free for a week",
+    "the looters' cut, if the player opens the door for them, and the clerk's memory of it",
+    "information: who the Bonehouse are and where they sleep"
+  ],
+  "needs": ["walk", "drive", "speech", "emote", "talk", "give", "trade", "carry", "memory", "follow_up", "weapon"],
+  "items": ["core:stimulant", "core:shotgun", "core:fur_shirt"],
+  "new_items": [
+    { "name": "wake-up instruction", "kind": "document", "why": "the sleeper's signed note saying when to wake him; readable, forgeable, and the hinge of who has the right to wake him" },
+    { "name": "long-stay key", "kind": "document", "why": "a room the clerk watches; a safe place for the player to rest in town, and any motel or hotel can issue one" }
+  ],
+  "lines": [
+    "Seven o'clock, room twelve. Good morning. As per your instructions.",
+    "He's paid to December. I'm sorry, love. He was very clear.",
+    "Is the Bonehouse still on the hill? Then I'm not up.",
+    "Wake-up calls go to the guest, sir. Not to the guest's family."
+  ]
+}

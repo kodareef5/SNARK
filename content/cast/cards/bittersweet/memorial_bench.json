@@ -1,0 +1,91 @@
+{
+  "format": 2,
+  "id": "bittersweet:memorial_bench",
+  "name": "In loving memory of Walt",
+  "pitch": "Walt respawned the week after his family paid for a bench plaque IN LOVING MEMORY OF WALT, and he has sat on it every afternoon since. A parks clerk has come with a screwdriver, because memorial benches are for people who stayed dead.",
+  "roles": [
+    { "role": "walt", "who": "a retired ferry pilot in a cardigan, cast:pedestrian, who has outlived his own plaque by six years" },
+    { "role": "clerk", "who": "a sharp parks clerk with a waiting list of 212 families, cast:worker, who has read the memorial bylaw more often than anyone alive" }
+  ],
+  "place": ["park", "bench", "quiet"],
+  "player": [
+    "Sit on the bench, in Walt's spot",
+    "Find proof that Walt really died here: the Lost Property ledger has it",
+    "Pay the clerk the plaque's renewal fee on Walt's behalf",
+    "Unscrew the plaque yourself and sell it to the next family on the list",
+    "Sit with Walt until ten past five, when he says the view is worth it"
+  ],
+  "could_go": "Walt argues that he did die, on this spot, to a raptor, and the bylaw never says how long for. The clerk agrees the bylaw is silent, then offers him mornings for a waiting-list widow and afternoons for him. Walt takes it, and asks the player to witness the deal.",
+  "beats": [
+    "Walt sits in the exact middle of the bench and looks at the water",
+    "The clerk reads the bylaw to him, kindly, from a folder",
+    "Walt reads her the plaque back, word for word, from memory",
+    "The clerk kneels by the plaque with a screwdriver and waits for an answer",
+    "At ten past five the pteranodons go over low, and both of them look up"
+  ],
+  "tone": ["wholesome", "comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "hours": [14, 18],
+  "mechanisms": ["literal-rule", "ownership-dispute", "competent-npc", "institutional-conflict"],
+  "npc_objectives": [
+    { "role": "walt", "wants": "the one bench in the park that nobody else may sit on, which is the best seat for the evening flight" },
+    { "role": "clerk", "wants": "to free a plaque for a family whose person did not come back, and to close the oldest file on her desk" }
+  ],
+  "without_player": "The clerk takes a photo of Walt on the bench for the file, marks it under review, and goes. She comes back next month, and they have the same argument, a little shorter.",
+  "interruptions": [
+    "A woman with flowers stops at the bench, reads the plaque, and looks at Walt; he moves over to make room for her",
+    "A raptor noses along the path, and Walt, who knows how this ends, lies flat on the bench and tells the clerk to do the same",
+    "Rain: the clerk sits under Walt's umbrella, and the file gets wet"
+  ],
+  "transferable_roles": [
+    "a respawned gang member whose crew painted a memorial mural can be Walt",
+    "a cemetery groundskeeper or a tribe's own record-keeper can be the clerk",
+    "a tame whose owner put up a plaque to it can sit where Walt sits"
+  ],
+  "persistent_effects": [
+    "the plaque gets a second line, naming whoever witnessed the deal or whoever took the plaque",
+    "Walt waves the player over whenever they pass the park in the afternoon, and keeps the end of the bench free",
+    "the clerk's waiting list moves by one, and a new plaque goes up somewhere in the park"
+  ],
+  "natural_variations": [
+    "a memorial parking space at the hospital, still used by the man it remembers",
+    "a mural of a gang member who is standing under it selling the prints",
+    "a memorial tree that the man it remembers keeps pruning badly",
+    "a statue of a tribe founder who respawned and wants the pigeons dealt with",
+    "a reserved table at a diner for a regular who respawned in another city and keeps phoning to keep it"
+  ],
+  "failure_conditions": [
+    "Walt leaves for the evening and the clerk leaves the file open",
+    "the bench is broken or the plaque destroyed"
+  ],
+  "reusable_mechanics": [
+    "a memorial that still names someone who came back",
+    "a bylaw written before respawning that cannot say what dead means",
+    "a reserved seat that NPCs will not sit in"
+  ],
+  "if_hostile": {
+    "harassed": "Walt shifts to the middle so there is no room, and tells the player about the ferry in 1962 until they leave; the clerk writes their name down as a hostile witness",
+    "attacked": "Walt plays dead on the bench, very well, he has had practice; the clerk photographs it for the file and says it strengthens his claim",
+    "killed": "By the clerk's own bylaw the bench is now plainly a memorial; she leaves the plaque and adds a line: KILLED HERE BY the player's name, with the date",
+    "after": "Walt is back by evening. The plaque with the player's name stays up for a year, and anyone who reads it greets the player by it, coldly, around the park"
+  },
+  "worth": [
+    "Walt's tip: the time and spot where pteranodons fly low over the park, a map pin for an easy tame",
+    "the clerk's thanks: a parks permit to put one plaque of the player's own on any bench in the city",
+    "Walt's old ferry compass, given to anyone who sits through ten past five with him",
+    "bad luck: sitting on another family's memorial bench brings a day of bad luck, Walt says, and one time in five he is right"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "memory", "follow_up"],
+  "items": ["core:compass"],
+  "new_items": [
+    { "name": "memorial plaque", "kind": "structure", "why": "the thing argued over; a player can fix one to any seat and NPCs will leave that seat free, which is useful at a base or a favourite corner" },
+    { "name": "parks permit", "kind": "document", "why": "the clerk's reward; lets the holder put up one plaque or claim one bench, and other civic desks can issue the same kind of paper" }
+  ],
+  "lines": [
+    "It says I loved this view. I still do. Nobody said it was a past tense view.",
+    "Two hundred and twelve families, Walt. Some of them stayed dead.",
+    "Ten past five. Watch the water, not me.",
+    "The bylaw says no longer with us. It does not say for how long."
+  ]
+}

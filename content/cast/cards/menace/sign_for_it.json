@@ -1,0 +1,88 @@
+{
+  "format": 2,
+  "id": "menace:sign_for_it",
+  "name": "Sign for it",
+  "pitch": "The player mugs a man in a good suit, and he follows them down the block, not for his wallet but for a signature. His policy pays double for a theft the thief has signed for, and he is an actuary who has done the sums and will split them.",
+  "roles": [
+    { "role": "victim", "who": "a claims actuary in a good suit, cast:worker, with a clipboard and a Seamsure Mutual personal-effects policy he knows by clause" },
+    { "role": "wife", "who": "his wife on speakerphone from her office, cast:worker, who reads a policy faster than he does and likes him in one piece" }
+  ],
+  "place": ["sidewalk", "corner", "busy"],
+  "player": [
+    "Sign the form for half the payout",
+    "Sign a false name and see whether anyone checks",
+    "Give the wallet back and ask what the policy pays for that",
+    "Refuse, and be followed for three blocks by a man with a pen",
+    "Rob him again, for a second form"
+  ],
+  "could_go": "The player signs. The wife, on speaker, finds that the policy also pays for injury during a witnessed theft, and asks whether the player would mind pushing him over, gently. He lands well. Next morning a courier finds the player with half the cheque.",
+  "beats": [
+    "He hands over the wallet without a fight and asks for one moment",
+    "He takes out a clipboard and a pen and walks after the player",
+    "He explains: the thief's signature makes it a witnessed theft, and that pays double",
+    "His wife, on speaker, asks which pen he is using",
+    "The form is signed, torn up, or signed with a false name"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "hours": [8, 19],
+  "mechanisms": ["economic-exploitation", "literal-rule", "competent-npc", "institutional-conflict"],
+  "npc_objectives": [
+    { "role": "victim", "wants": "the payout, which is worth far more than the wallet" },
+    { "role": "wife", "wants": "the largest claim that will survive an adjuster, and her husband home unhurt" }
+  ],
+  "without_player": "With no thief to sign, he offers a hot dog vendor a cut to sign as witness. Weeks later the claim is refused: the vendor has witnessed four thefts this month.",
+  "interruptions": [
+    "A raptor snatches the clipboard and runs; his wife says theft by an animal pays triple and tells him to chase it",
+    "A second mugger, unrelated, tries to rob him mid-explanation, and he asks that one to sign too"
+  ],
+  "transferable_roles": [
+    "any well-insured worker can be the victim: a jeweller, a dentist, a tribe's accountant",
+    "a business partner or a lawyer can be the voice on the phone"
+  ],
+  "persistent_effects": [
+    "the actuary nods to the player in the street and holds up a pen",
+    "a false signature brings an adjuster days later, a patient woman with the form in a plastic sleeve, asking the player for a sample of their handwriting",
+    "if the player signs too often, Seamsure flags the name and every future form with it pays nothing"
+  ],
+  "natural_variations": [
+    "a tourist whose travel cover pays only with a police report, and the police are busy, so she wants the mugger to write one",
+    "a shop owner who asks a burglar to sign the broken window",
+    "a rancher whose stolen trike was insured, who wants the rustler's thumbprint on the bill of sale",
+    "a man carrying two wallets, who hands over the one with the policy number in it"
+  ],
+  "failure_conditions": [
+    "the form is destroyed and he has no spare",
+    "the player leaves the district before he catches up"
+  ],
+  "reusable_mechanics": [
+    "an insurance claim that needs the player as a witness or a culprit",
+    "a victim who gains more from the crime than he lost",
+    "an adjuster who checks claims later and remembers names"
+  ],
+  "if_hostile": {
+    "harassed": "He keeps a polite two metres behind, pen out, reading the clauses aloud",
+    "attacked": "He takes the blow, writes the time on the form, and tells his wife: assault, witnessed, four minutes past twelve. The claim goes up and he thanks the player",
+    "killed": "He respawns, buys a new suit, and his wife files the death under the same policy, with the player described in full on page two",
+    "after": "The Seamsure adjuster comes to see the player days later to confirm the claim, and offers them a policy of their own: cover for being the thief"
+  },
+  "worth": [
+    "half the payout, more than the wallet ever held",
+    "the actuary's card: later he prices any deal the player brings him, for free",
+    "a pad of theft affidavits, which turn the player's own losses into claims",
+    "luck: a false signature might pay out, or might bring the adjuster"
+  ],
+  "needs": ["walk", "speech", "emote", "talk", "trade", "give", "follow", "memory", "follow_up"],
+  "new_items": [
+    { "name": "theft affidavit", "kind": "document", "why": "the form he needs signed; signed by a culprit, it turns any robbery into a payout, for NPCs and players alike" },
+    { "name": "insurance policy", "kind": "document", "why": "the adjuster's offer; a held policy pays out on stated losses, which gives many cards a claim to make" }
+  ],
+  "lines": [
+    "Keep the wallet. I need your autograph.",
+    "Witnessed theft pays double. You are the witness.",
+    "Print your name under 'perpetrator'. Neatly, please.",
+    "Ask if he'd push you. Gently. Clause nine.",
+    "Pleasure doing crime with you."
+  ]
+}

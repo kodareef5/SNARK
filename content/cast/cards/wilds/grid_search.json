@@ -1,41 +1,108 @@
 {
+  "format": 2,
   "id": "wilds:grid_search",
   "name": "The line does not break",
-  "pitch": "A volunteer search party sweeps for a missing hiker in one line, arm's length apart, and the coordinator says the line breaks for nothing. It doesn't break for a rex, a gang standoff or the player's walls, and the missing man has been in the line for two days, searching hardest.",
+  "pitch": "Two rival search lines sweep the city for Dale, a missing hiker with a reward on him, and each wants the credit. Dale went fishing for two days, came back to find his face on flyers, and joined the line rather than explain, and he searches hardest, away from his camp.",
   "roles": [
     { "role": "coordinator", "who": "a retired gym teacher with a megaphone and a laminated grid map, cast:pedestrian" },
-    { "role": "searchers", "who": "twenty volunteers in orange vests, arms out, cast:pedestrian and cast:jogger" },
-    { "role": "missing", "who": "Dale, the missing hiker, third from the left in the line, who has not looked at the flyer" },
-    { "role": "wife", "who": "Dale's wife, handing out flyers with his face on them, including to Dale" }
+    { "role": "rival_coordinator", "who": "the neighbourhood watch captain with a survey drone and a newer map, cast:pedestrian" },
+    { "role": "missing", "who": "Dale, third from the left in the first line, in an orange vest and a fishing hat" },
+    { "role": "wife", "who": "Dale's wife, handing out flyers, who has worked out where he is and is letting him sweat" },
+    { "role": "bounty_hunter", "who": "a calm bounty hunter with binoculars, who saw Dale in the line in two minutes" },
+    { "role": "searchers", "who": "twenty volunteers in orange vests, arms out, cast:pedestrian and cast:jogger" }
   ],
   "place": ["wilds", "park", "road", "sidewalk", "busy"],
   "player": [
-    "Point out that Dale is in the line, and watch him take it badly",
-    "Report a fake sighting that sends the whole line into the sea or onto gang turf",
-    "Join the line and steer it through your rival's base",
-    "Shut your own gate and see whether the line climbs it",
-    "Hand Dale a flyer of himself and say nothing"
+    "Point out that Dale is in the line",
+    "Help the bounty hunter walk Dale home, for a share of the reward",
+    "Sell one coordinator a tip that sends the other line the wrong way",
+    "Find Dale's fishing camp before anyone else does",
+    "Look for the volunteer who has really gone missing"
   ],
-  "escalates": "The line sweeps through a standoff and both gangs stand aside, then over a sleeping rex, which wakes up and joins the line with its arms out. Anything the line passes it bags as found, so the lost and found table fills with rifles, a gang's car and the player's loot, and the police come to help and get bagged too.",
+  "could_go": "The player tells the gym teacher where Dale is, and he will not believe it from a stranger. The bounty hunter quietly takes Dale's elbow, walks him to his wife and claims the reward. Then a volunteer from the other line fails to answer the roll, and the wife puts up a new reward.",
   "beats": [
-    "The coordinator lines everyone up at arm's length and reads the grid aloud",
-    "The line moves off the trail and into the city, unbroken",
-    "It meets something it should stop for, and does not stop",
-    "Someone notices Dale, or nobody does",
-    "Everything found goes on the table, and someone comes to claim it",
-    "Next week Dale goes missing again, on purpose, and the line comes back"
+    "Both coordinators line up their volunteers and read the grid aloud",
+    "The lines sweep off the trail and into the city",
+    "Dale steers his line away from the river",
+    "The two lines meet and argue over whose grid it is",
+    "A roll call comes up one short",
+    "Found things go on the table, and someone comes to claim them"
   ],
-  "tone": ["wholesome", "absurd", "comic"],
-  "size": "big",
+  "tone": ["comic", "wholesome"],
+  "size": "group",
   "repeat": "sometimes",
+  "mechanisms": ["competing-services", "hidden-information", "competent-npc", "conflicting-objectives", "persistent-investigation"],
+  "npc_objectives": [
+    { "role": "coordinator", "wants": "to find Dale with his own line, the way he always said a search should be run" },
+    { "role": "rival_coordinator", "wants": "to find Dale first and win the watch's election next month" },
+    { "role": "missing", "wants": "to be found somewhere that makes his two days look like an accident" },
+    { "role": "wife", "wants": "Dale home, and Dale to know she knows" },
+    { "role": "bounty_hunter", "wants": "the reward, which is for bringing Dale home, not for saying where he is" },
+    { "role": "searchers", "wants": "to help, to be seen helping, and to be home for dinner" }
+  ],
+  "without_player": "The bounty hunter waits until the lines tire, walks Dale over to his wife and is paid. Both coordinators claim their line flushed him out, and the gym teacher hands out certificates.",
+  "interruptions": [
+    "A raptor pack crosses the trail and a volunteer runs into the trees and does not come back",
+    "A supply drop lands in the grid, and both lines claim it as found property",
+    "A tow truck takes the coordinator's car while he is in the line"
+  ],
+  "transferable_roles": [
+    "a missing dog, a missing tame dodo or a missing groom can be the missing",
+    "a fire captain, a scout leader or a ranger can be a coordinator",
+    "a tribe looking for its runaway raptor can be the bounty hunter"
+  ],
+  "persistent_effects": [
+    "a volunteer who really went missing turns up days later, somewhere odd, with a story",
+    "the lost and found table stays at the trailhead for a day, and anything dropped on public ground goes there",
+    "the bounty hunter offers the player work on other flyers",
+    "the watch captain wins or loses his election by how the search went"
+  ],
+  "natural_variations": [
+    "a beach sweep for a lost wedding ring, and the groom has it in his pocket",
+    "a line searching a mall for a lost child's dodo, which is in a pram",
+    "two tow companies racing to the same breakdown",
+    "a search for a missing tame stego that has been grazing in the searchers' car park",
+    "a search for a missing hiker who did go missing, and a second who went looking",
+    "a roll call at a beach where one swimmer keeps answering for a friend"
+  ],
+  "failure_conditions": [
+    "Dale is pointed out and walks home before the lines meet",
+    "night falls and the lines go home"
+  ],
+  "reusable_mechanics": [
+    "a search line that sweeps public ground and bags dropped things as found",
+    "a lost and found table where players reclaim dropped things for a fee",
+    "a reward on a person that bounty hunters and players compete for",
+    "rival NPC services working the same job"
+  ],
+  "if_hostile": {
+    "harassed": "The line flows around the player at arm's length, and the coordinator marks the player on his map as a hazard.",
+    "attacked": "The volunteers scatter and fire flares to call the other line. The bounty hunter fights well, and she keeps the player's face.",
+    "killed": "A killed volunteer is added to the flyers as missing too, and the coordinator draws a new grid around where they fell.",
+    "after": "For a day a search line sweeps the area where the player killed someone and bags what it finds, the player's dropped loot included. The bounty hunter posts a flyer with the player's face and a reward."
+  },
+  "worth": [
+    "a share of Dale's reward, for helping bring him home",
+    "a pin to Dale's fishing camp, with a cooler of fish and a jon boat",
+    "the lost and found table: claim tickets for whatever the lines bagged",
+    "the bounty hunter's flyers: paid work finding people across the city",
+    "the coordinator's compass and flare gun, given to a good volunteer"
+  ],
   "needs": ["walk", "emote", "speech", "crowd", "follow", "talk", "give", "carry", "memory", "follow_up"],
-  "items": ["core:compass", "core:flare_gun"],
+  "items": ["core:compass", "core:flare_gun", "core:spyglass"],
+  "new_items": [
+    { "name": "missing person flyer", "kind": "document", "why": "names a person and a reward; the base for bounty work, and for flyers with the player's own face" },
+    { "name": "claim ticket", "kind": "document", "why": "takes a bagged item back from the lost and found table" },
+    { "name": "orange search vest", "kind": "wearable", "why": "lets the player join a line and walk through crowds and cordons as a volunteer" },
+    { "name": "volunteer certificate", "kind": "trophy", "why": "the gym teacher's thanks; shows a coordinator the player can be trusted with a line" }
+  ],
   "lines": [
-    "Arm's length! The line does not break! Not for traffic, not for teeth!",
+    "Arm's length! The line does not break!",
     "Has anyone seen this man? ...Gosh. Poor fella. No.",
-    "Found: one boot, one rifle, one whole base. Bag it.",
-    "Dale. Dale, honey. That's you on the flyer.",
-    "Can I be found after lunch? We're nearly at the good bit."
+    "Nothing past the river, I'd say. Nothing at all. Let's go left.",
+    "Dale. Have a flyer, Dale.",
+    "Reward says home. Not pointed at. Home.",
+    "Roll call! Nineteen. Who's twenty?"
   ],
   "hours": [8, 19]
 }

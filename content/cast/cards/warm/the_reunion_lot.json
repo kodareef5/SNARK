@@ -1,0 +1,99 @@
+{
+  "format": 2,
+  "id": "warm:the_reunion_lot",
+  "name": "The reunion lot",
+  "pitch": "Five members of a tribe that broke up ten years ago meet in the parking lot where their base stood, each sure of a different story about who opened the gate on the last night. One brought the brass Morrowmoth key to the old vault, and only the lot's attendant knows his ticket machine stands on the hatch.",
+  "roles": [
+    { "role": "chief", "who": "the old chief, now a ferry captain, cast:pedestrian, who organised this to get everyone talking again" },
+    { "role": "gate_opener", "who": "a quiet mechanic, cast:worker, who opened the gate that night to let the tames run, and has never said so" },
+    { "role": "keyholder", "who": "a former quartermaster, now a cook, cast:pedestrian, who kept the vault key and wants to dig alone" },
+    { "role": "others", "who": "two more old members, a barber and a bus driver, who each blame someone else" },
+    { "role": "attendant", "who": "the lot's attendant, cast:worker, paid by the space and the hour, who found the hatch years ago" }
+  ],
+  "place": ["parking", "quiet", "corner"],
+  "player": [
+    "Pay the attendant to move the ticket machine",
+    "Tell the chief the cook has the key",
+    "Get the mechanic to say what he did that night",
+    "Join the tribe for one night, as the member they never had",
+    "Take the key off the cook while they argue"
+  ],
+  "could_go": "The mechanic says he opened the gate so the tames could run. The chief laughs, then cries, then says that is why they all lived. The attendant moves his machine for a fee; inside the vault are the tribe's old banner and its wall plans, and they give the plans to the player.",
+  "beats": [
+    "They arrive one by one and park in what used to be the kitchen",
+    "Somebody brings up the gate; five versions of the night come out",
+    "The cook keeps looking at bay forty-one",
+    "The attendant charges them all for an extra hour and watches",
+    "Someone tells the truth, or someone digs"
+  ],
+  "tone": ["wholesome", "comic", "dark"],
+  "size": "group",
+  "repeat": "once",
+  "mechanisms": ["hidden-information", "relationship-development", "ownership-dispute", "competent-npc"],
+  "npc_objectives": [
+    { "role": "chief", "wants": "the tribe on speaking terms again, whatever the truth costs" },
+    { "role": "gate_opener", "wants": "to be forgiven without having to confess" },
+    { "role": "keyholder", "wants": "what is in the vault, before the others remember it exists" },
+    { "role": "others", "wants": "for the blame to land on anyone else" },
+    { "role": "attendant", "wants": "fees for every hour and every space, and a share of whatever is under his machine" }
+  ],
+  "without_player": "They talk until dark and agree on nothing. The cook comes back at two with a shovel, and the attendant is waiting, and they open the vault together and split it, and tell nobody.",
+  "interruptions": [
+    "A driver needs bay forty-one and will not be talked out of it",
+    "Rain: they all crowd under the attendant's booth roof, shoulder to shoulder, as they used to in the old base",
+    "A raptor wanders through the lot and the five of them fall into the old formation without a word"
+  ],
+  "transferable_roles": [
+    "any broken group can meet: an old band, a disbanded gang, a closed restaurant's staff",
+    "the site can be a car wash, a supermarket, a church built on the old base",
+    "the attendant can be a landlord, a security guard, a supermarket manager"
+  ],
+  "persistent_effects": [
+    "the five turn up across the city in their trades, and each remembers what the player did tonight",
+    "the old wall plans can be built, and raiders who knew the tribe recognise them",
+    "the attendant lets the player park free, or tows them on sight"
+  ],
+  "natural_variations": [
+    "a gang's reunion at the corner that is now a coffee shop",
+    "the reunion is crashed by the tribe that raided them, also nostalgic",
+    "the vault is empty and someone at the reunion emptied it years ago",
+    "the attendant was a member of the raiding tribe"
+  ],
+  "failure_conditions": [
+    "two of them leave in a fury before the gate comes up",
+    "the vault is opened by someone else first"
+  ],
+  "reusable_mechanics": [
+    "a group of NPCs who hold different memories of one event",
+    "a stash from an old map under today's map",
+    "recurring characters who show up later in their everyday jobs"
+  ],
+  "if_hostile": {
+    "harassed": "The five fall into step around the cook without discussing it, ten years apart and still a tribe",
+    "attacked": "They fight in the old formation, the mechanic on the flank and the chief calling it; the attendant drops the barrier arm on the player's car",
+    "killed": "Whoever takes the key off a body becomes the person who opened the gate, and for the first time in ten years the tribe agree who the enemy is",
+    "after": "A ferry that will not carry the player, a barber who will not cut for them, a bus that does not stop: the five spread the player's face through their trades"
+  },
+  "worth": [
+    "the tribe's old wall plans, a blueprint the player can build",
+    "a share of the vault: old gear, a banner, a sealed egg of uncertain age",
+    "a night as a member, with the old tribe's contacts after it",
+    "the five as allies across the city: a ferry, a garage, a bus, a barber, a kitchen",
+    "luck: the sealed egg in the vault may still hatch, or may not"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "give", "mine", "memory", "follow_up"],
+  "items": ["core:pick_metal", "core:raptor_egg"],
+  "new_items": [
+    { "name": "Morrowmoth vault key", "kind": "document", "why": "the brass key the cook kept; opens one stash from an old map, and could seed many stash hunts" },
+    { "name": "wall blueprint", "kind": "document", "why": "the old tribe's plans; teaches a wall design the player can build" },
+    { "name": "tribe banner", "kind": "trophy", "why": "the tribe's old flag; placed at a base, it marks a history old members greet" }
+  ],
+  "lines": [
+    "This was the kitchen. I'm parked in the kitchen.",
+    "Somebody opened that gate. Somebody here.",
+    "Extra hour's eight. Each. It's a reunion rate.",
+    "Why do you keep looking at forty-one?",
+    "I let them run. The tames. That's all I did."
+  ],
+  "hours": [16, 23]
+}

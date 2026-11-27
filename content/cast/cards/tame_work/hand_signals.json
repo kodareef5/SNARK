@@ -1,0 +1,87 @@
+{
+  "format": 2,
+  "id": "tame_work:hand_signals",
+  "name": "Hand signals",
+  "pitch": "A courier sits her raptor riding test, and the raptor rides perfectly, because her instructor in the back of the test car is giving it hand signals. The examiner saw it at the first corner, and without a word he asks the instructor to swap seats and watches the raptor wait for orders.",
+  "roles": [
+    { "role": "pupil", "who": "a courier who needs a riding licence by Friday to keep her job, cast:worker, nervous but not hopeless" },
+    { "role": "instructor", "who": "a riding instructor with a ninety-eight percent pass rate, cast:worker, who trained the school raptor to his hands" },
+    { "role": "examiner", "who": "a city riding examiner, cast:worker, a retired cavalry rider who fails people politely and passes them gladly" }
+  ],
+  "place": ["road", "parking", "quiet"],
+  "player": [
+    "Signal the raptor from the pavement yourself",
+    "Teach the pupil two real commands in the car park before the second half",
+    "Tell the examiner whose hands they were",
+    "Distract the examiner at the next corner",
+    "Offer the pupil a job that needs no licence",
+    "Learn the instructor's signals by watching"
+  ],
+  "could_go": "The player teaches the pupil two commands while the examiner has a coffee. She rides the second half on her own, badly but honestly. He passes her, and puts the instructor's next forty pupils on his own list.",
+  "beats": [
+    "The raptor stops at the line, signals, and turns, perfectly",
+    "The examiner glances in his mirror at the back seat",
+    "He asks the instructor to swap seats; the raptor stands still",
+    "The pupil kicks; it waits for a hand that isn't there",
+    "She asks for a minute; the examiner gives her ten",
+    "She passes, fails, or rides off without the licence"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["competent-npc", "hidden-information", "institutional-conflict", "learned-behavior"],
+  "npc_objectives": [
+    { "role": "pupil", "wants": "a licence by Friday, however she gets it" },
+    { "role": "instructor", "wants": "his pass rate, which is his whole business" },
+    { "role": "examiner", "wants": "to know whether this woman can ride before she rides in traffic" }
+  ],
+  "without_player": "Stuck, the pupil climbs down and talks to the raptor like a horse. It doesn't work, then it does. She rides the last turn on her own and gets a retest instead of a fail.",
+  "interruptions": [
+    "A dodo wanders across the junction, and the raptor, with no orders, does exactly what a raptor does",
+    "A rider from the pupil's courier firm passes and shouts that her shift starts in an hour"
+  ],
+  "transferable_roles": [
+    "a trike test for a tow company",
+    "a pteranodon flying test from a car park roof",
+    "an NPC tribe testing a recruit, with a sponsor cheating for him"
+  ],
+  "persistent_effects": [
+    "the school raptor obeys only the instructor's hands; whoever learns his signals can ride it",
+    "the examiner checks the back seat on every test from then on",
+    "the pupil, if licensed, carries for the player at cost"
+  ],
+  "natural_variations": [
+    "the instructor signals with a laser pointer from a roof",
+    "the examiner is the instructor's old pupil",
+    "two pupils from rival schools test on the same raptor"
+  ],
+  "failure_conditions": ["the pupil walks off", "the test ends at the school gate"],
+  "reusable_mechanics": [
+    "a tame that obeys a hidden signaller, not its rider",
+    "a licence an NPC or the player can hold, needed for some jobs",
+    "an examiner who tests what is really there"
+  ],
+  "if_hostile": {
+    "harassed": "The examiner notes the player as a hazard on the route and moves the test to a quieter street, which the player has to find",
+    "attacked": "The instructor drops one hand flat and the raptor, trained to his signals for years, goes for whoever he points at",
+    "killed": "With the examiner dead the test is void and the pupil loses Friday; she gets two courier friends to find out who did it",
+    "after": "The pupil's courier firm stops carrying anything for the player, and tells the other firms why"
+  },
+  "worth": [
+    "the instructor's signals: learn them and his school's raptors obey the player",
+    "a courier who owes the player and carries for them at cost",
+    "a riding licence the player can sit for, which some jobs and shops ask for",
+    "the school raptor, sold cheap if the instructor is exposed"
+  ],
+  "needs": ["ride", "drive", "walk", "speech", "emote", "memory", "follow"],
+  "new_items": [
+    { "name": "riding licence", "kind": "document", "why": "the city's card for riding tames on roads; couriers, tow firms and some shops ask for it, and an examiner can take it away" },
+    { "name": "learner's saddle cloth", "kind": "tame_gear", "why": "marks a learner's tame; city traffic slows and gives it room" }
+  ],
+  "lines": [
+    "Would you mind swapping seats? I like the view from the back.",
+    "Take your time. I have all afternoon.",
+    "Ninety-eight percent. Nobody fails with me."
+  ],
+  "hours": [9, 17]
+}

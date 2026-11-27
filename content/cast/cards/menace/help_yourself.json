@@ -1,0 +1,87 @@
+{
+  "format": 2,
+  "id": "menace:help_yourself",
+  "name": "Help yourself",
+  "pitch": "The player holds up a corner shop and the owner helps. She is insured for stock and not for cash, so she walks the player down the aisles, recommends the prime jerky, and keeps one foot on the time-lock safe.",
+  "roles": [
+    { "role": "owner", "who": "a corner shop owner, cast:vendor, thirty years behind the counter and robbed nine times, who knows her policy by heart" },
+    { "role": "regular", "who": "an old man buying a lottery ticket, cast:pedestrian, who has seen all nine robberies and gives each a mark out of ten" }
+  ],
+  "place": ["storefront", "corner"],
+  "player": [
+    "Take what she offers and carry out a bag of insured stock",
+    "Ignore her and wait for the safe's time lock",
+    "Ask the regular what the other eight robbers did",
+    "Pay for the jerky, which confuses everyone",
+    "Shoot the lock and find out what she keeps in the safe"
+  ],
+  "could_go": "The player fills a bag with prime jerky, tame kibble and a rifle scope from behind the counter. The regular gives it a six. As the player leaves, the owner asks them to knock over the card rack on the way out, for the claim, and pays them a scratch card to do it.",
+  "beats": [
+    "She raises her hands, then lowers one to point at the shelves",
+    "She walks the player down the aisles reading the prices aloud",
+    "The regular watches from the counter with his ticket",
+    "The safe ticks at her feet",
+    "The player leaves with stock, with cash, or with a scratch card"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["competent-npc", "conflicting-objectives", "economic-exploitation", "literal-rule"],
+  "npc_objectives": [
+    { "role": "owner", "wants": "the biggest claim she can make, with her cash untouched" },
+    { "role": "regular", "wants": "a story worth telling, and his ticket checked before anybody shoots" }
+  ],
+  "without_player": "She closes at ten, counts the safe, and tells the regular the ninth robber is still the best she has had.",
+  "interruptions": [
+    "The bread van pulls up, and her nephew carries in the trays, sees the player, and asks if they need help with the bags",
+    "A raptor puts its head in the door and the player and the owner both duck behind the same counter"
+  ],
+  "transferable_roles": [
+    "a gas station clerk, a pharmacist or a feed store owner can run the counter",
+    "any old regular, or a bored taxi driver waiting for change, can keep score"
+  ],
+  "persistent_effects": [
+    "the shelves restock with what the player took, at higher prices",
+    "the owner remembers what kind of robber the player was and offers the same deal next time, or keeps the shutter down",
+    "the regular tells other shopkeepers the player's mark"
+  ],
+  "natural_variations": [
+    "a jeweller insured for the window display, not the back room",
+    "a feed store that pushes the player toward the cheap kibble it overstocked",
+    "a gun shop owner who is insured for nothing and draws first",
+    "a tribe's trading post whose owner insures only what was bought from rivals"
+  ],
+  "failure_conditions": [
+    "the player leaves without taking anything",
+    "the safe opens on its timer and she empties it into her handbag"
+  ],
+  "reusable_mechanics": [
+    "a victim who steers a robbery to what suits her",
+    "a time-locked safe that makes the player wait",
+    "a witness who grades the player and tells others"
+  ],
+  "if_hostile": {
+    "harassed": "She reads aloud the clause on verbal threats, which pays nothing, and offers the player a coffee so they can get on with it",
+    "attacked": "She drops behind a counter armoured to the ceiling and talks through the hatch; the regular plays dead with his ticket in his teeth",
+    "killed": "The regular buys his ticket from the open till, pays exactly, and leaves; next day her daughter runs the counter with the same policy and less patience",
+    "after": "If the player opened the safe, the claim fails and she puts a bounty on them for exactly what was inside. If they only took stock, she posts them a thank-you card with her claim number on it"
+  },
+  "worth": [
+    "a bag of good stock: prime jerky, tame kibble, a rifle scope",
+    "a scratch card for knocking over the rack on the way out",
+    "the safe: real cash, and a bounty that comes with it",
+    "the regular's tips: which shops in the district have weak safes"
+  ],
+  "needs": ["walk", "weapon", "speech", "emote", "talk", "trade", "give", "memory", "follow_up"],
+  "new_items": [
+    { "name": "time-lock safe", "kind": "structure", "why": "opens only at set hours; shops use it here, and a player base could use one so raiders must wait" },
+    { "name": "scratch card", "kind": "charm", "why": "her tip for the player; scratch it for a small chance of a large payout, a luck item for any vendor to give" }
+  ],
+  "lines": [
+    "Not the safe, love. The jerky. The prime jerky.",
+    "Stock's covered. Cash isn't. Help yourself.",
+    "Knock the rack over on your way out. For the claim.",
+    "Six out of ten. Number four had a mask.",
+    "Can I just check my numbers before anyone shoots?"
+  ]
+}

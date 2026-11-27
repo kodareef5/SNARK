@@ -1,0 +1,88 @@
+{
+  "format": 2,
+  "id": "corner_b:say_when",
+  "name": "Say when",
+  "pitch": "A spino hunts the seawall path at night, and an old woman on a folding chair calls the safe gaps for a coin. A nurse jogging home has never paid her and never been eaten, because he runs when she says go to paying customers, so tonight she calls in numbers.",
+  "roles": [
+    { "role": "caller", "who": "a retired lifeguard with a flask and a tin cup, cast:pedestrian, who has watched the water off this wall for thirty years" },
+    { "role": "jogger", "who": "a fit night-shift nurse running home, cast:jogger, who listens for her go and never pays" }
+  ],
+  "place": ["beach", "quiet", "road"],
+  "player": [
+    "Pay her and walk the path on her call",
+    "Run it without paying and try to learn the spino's timing",
+    "Buy her number card and sell the calls to the jogger cheaper",
+    "Tell the jogger what the numbers mean, for a coin of your own",
+    "Kill the spino and put her out of business"
+  ],
+  "could_go": "The player pays and walks on her call, and the jogger falls in behind them for free. At the far end he offers the player half a coin to walk at that pace every night, and the player now has a small business of their own.",
+  "beats": [
+    "She calls a number nobody understands",
+    "The jogger stops at the head of the path, listening",
+    "The water by the wall goes flat and still",
+    "Someone pays, and she says walk, don't run",
+    "A fin turns behind whoever walked"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["hidden-information", "economic-exploitation", "competent-npc", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "caller", "wants": "a coin from everyone who uses her eyes, including him" },
+    { "role": "jogger", "wants": "the shortcut home, free, alive" }
+  ],
+  "without_player": "The jogger stands at the head of the path for two minutes listening to numbers, then pays, grumbling. She gives him the regular's rate and calls his name from then on.",
+  "interruptions": [
+    "A fishing boat throws its scraps over the side, and the spino goes for them: half a minute when nobody needs her",
+    "A hen party in sashes wants to cross all at once, and she charges by the head",
+    "Fog comes in and she calls by the sound of the water"
+  ],
+  "transferable_roles": [
+    "a gang lookout can call the gaps between police patrols on a corner",
+    "a park keeper can call the gaps in a trike stampede",
+    "any regular commuter can be the free rider"
+  ],
+  "persistent_effects": [
+    "a player who pays becomes a regular, and gets one free go a night",
+    "if the spino dies, she sits with nothing to call and asks the player for work",
+    "callers start setting up at other dangerous shortcuts once she has made it pay"
+  ],
+  "natural_variations": [
+    "a man who calls the gaps in rooftop sniper fire across an alley",
+    "a bridge over a carbonemys pond with a caller at each end, competing",
+    "a crossing on the coast road where a caller times the pteranodon dives",
+    "a caller who has gone blind and calls by ear, and is better for it"
+  ],
+  "failure_conditions": [
+    "the spino is killed or tamed",
+    "she packs her chair at dawn"
+  ],
+  "reusable_mechanics": [
+    "an NPC who sells the timing of a danger",
+    "a free rider who profits from someone else's paid information",
+    "a shortcut whose danger runs on a learnable clock"
+  ],
+  "if_hostile": {
+    "harassed": "She calls go to the player at exactly the wrong moment, then says sorry, love, her eyes are not what they were",
+    "attacked": "She blows her lifeguard whistle twice; she has fed the spino off this wall for years to that whistle, and it surfaces wherever she is pointing",
+    "killed": "The jogger stands at the head of the path with nobody to call it, then starts calling it himself for a coin, badly",
+    "after": "For days the spino surfaces near the player anywhere on the seawall, and whoever is calling the path will not call it for them"
+  },
+  "worth": [
+    "safe passage on a deadly shortcut, quicker than the long road",
+    "her number card: read the spino's feeding gaps on any stretch of seawall",
+    "information: for a week of coins, where the spino sleeps by day",
+    "luck: a coin in her cup before crossing is lucky by harbour custom, and skipping it gives a jinx for the night"
+  ],
+  "needs": ["walk", "speech", "emote", "trade", "prey", "memory", "follow_up"],
+  "new_items": [
+    { "name": "tide card", "kind": "document", "why": "her code for the spino's gaps; held, it warns when a creature in the water is about to surface, useful on any shore" },
+    { "name": "lifeguard whistle", "kind": "tool", "why": "her way of calling a creature she has fed to it; any trained creature can answer a whistle" }
+  ],
+  "lines": [
+    "Walk. Walk. Don't run, he likes runners.",
+    "Go. Go now. Not you, Gary.",
+    "Coin in the cup or you're on your own."
+  ],
+  "hours": [22, 6]
+}

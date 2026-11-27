@@ -1,0 +1,98 @@
+{
+  "format": 2,
+  "id": "bounty:drop_on_the_roof",
+  "name": "Drop on the roof",
+  "pitch": "A supply drop lands on an apartment roof: the landlord says the roof is his, the tenants say their rent covers it, and a drop chaser is already on the fire escape. The Plumbfall Parcel courier wants one signature, and a tenant who reads contracts has noticed whoever signs owns it.",
+  "roles": [
+    { "role": "landlord", "who": "a landlord who owns three buildings and lives in none, cast:pedestrian, who arrives by car in three minutes" },
+    { "role": "tenants", "who": "six tenants in slippers on the stairwell, cast:pedestrian" },
+    { "role": "lawyer", "who": "a retired contract lawyer on the fourth floor, one of the tenants, who has read the Plumbfall terms" },
+    { "role": "chaser", "who": "a drop chaser with a grappling hook, cast:worker, who has opened ninety drops this year" },
+    { "role": "courier", "who": "a Plumbfall Parcel man with a clipboard, cast:worker, who loses his bonus if a drop goes unsigned" },
+    { "role": "neighbour", "who": "an old woman on the next roof who has signed for the whole block's parcels for thirty years" }
+  ],
+  "place": ["rooftop", "apartment", "sidewalk", "busy"],
+  "player": [
+    "Climb the fire escape ahead of the chaser",
+    "Sign for the drop yourself; anyone may",
+    "Help the tenants hold the roof door",
+    "Rent the roof from the landlord for the afternoon, before he reads the terms",
+    "Hire the chaser to open it for a share"
+  ],
+  "could_go": "The landlord, the lawyer and the chaser reach the roof together and start arguing. The neighbour leans over from her roof, takes the courier's clipboard and signs it out of habit. She then shares out the drop by flat number, and gives the landlord the bill for the hole.",
+  "beats": [
+    "The drop comes down through the smog and lands on the roof",
+    "The tenants come up the stairs and the chaser comes up the outside",
+    "The courier climbs last, wheezing, clipboard up",
+    "The lawyer reads clause four aloud and everyone reaches for a pen",
+    "Someone signs, and the drop opens for them"
+  ],
+  "tone": ["comic"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["ownership-dispute", "institutional-conflict", "competent-npc", "timing-dependency", "literal-rule"],
+  "npc_objectives": [
+    { "role": "landlord", "wants": "the drop's contents to pay for the hole it made in his roof" },
+    { "role": "tenants", "wants": "the contents, because they live under it and pay for the roof" },
+    { "role": "lawyer", "wants": "the tenants to own it fairly, and to be right in public" },
+    { "role": "chaser", "wants": "to be the first hand on it, which is her living" },
+    { "role": "courier", "wants": "one signature, from anyone, before his bonus clock runs out" },
+    { "role": "neighbour", "wants": "to sign for things, which she has always done, and a little peace" }
+  ],
+  "without_player": "The chaser reaches the roof first, and the lawyer meets her there with the terms. They agree a split: she keeps the gear, the tenants keep the food. The landlord gets Plumbfall's bill for the roof.",
+  "interruptions": [
+    "A pteranodon lands on the drop and will not get off for anyone",
+    "A second drop lands on the landlord's car in the street",
+    "The building's lift breaks with the landlord in it"
+  ],
+  "transferable_roles": [
+    "any building with an owner and occupants: a church, a gym, a gang's clubhouse",
+    "a tribe's runner can be the chaser",
+    "any patient neighbour can be the one who signs"
+  ],
+  "persistent_effects": [
+    "tenants who were helped give the player a key to the roof, a safe perch over the block",
+    "the chaser shares where drops tend to land, or races the player to each one for a week",
+    "the landlord raises the rent, and the tenants remember who stood with them"
+  ],
+  "natural_variations": [
+    "a drop in a hotel pool, between the lifeguard and the guests",
+    "a drop on a church roof during a wedding",
+    "a drop on a sleeping rex in the park",
+    "a drop on the roof of a moving bus",
+    "a drop on a Cast tribe's wall, where the turrets say no"
+  ],
+  "failure_conditions": [
+    "the drop is opened",
+    "its beacon times out and the drop is gone",
+    "it is blown up"
+  ],
+  "reusable_mechanics": [
+    "NPC disputes over who owns a supply drop",
+    "drop chasers who race to every landing",
+    "a delivery signature that decides ownership"
+  ],
+  "if_hostile": {
+    "harassed": "The tenants wedge the roof door with a chair, and the lawyer reads the player the relevant clause through it",
+    "attacked": "The chaser swings off the roof edge on her line and lands behind the attacker; the tenants throw flowerpots from the windows",
+    "killed": "A signature still counts if the signer is dead; the contents wait for whoever brings their keys. Kill the courier and the drop stays sealed, and Plumbfall sends two next time",
+    "after": "The player's face goes up on the building's noticeboard; drops near that block are guarded, and the chaser beats the player to every drop in the district for a week"
+  },
+  "worth": [
+    "the supply drop's contents: gear, ammo, rare resources",
+    "a key to the roof, a safe high spot over the block",
+    "the lawyer's favour: she will read any contract for the player",
+    "the chaser's tips on where drops will land"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "crowd", "memory"],
+  "items": ["core:grappling_hook"],
+  "new_items": [
+    { "name": "signature pad", "kind": "tool", "why": "signs for drops and parcels, which NPCs treat as ownership; any delivery or drop card can use it" },
+    { "name": "roof key", "kind": "document", "why": "a building's roof access given as thanks; a lookout spot and a landing pad" }
+  ],
+  "lines": [
+    "Clause four. The signatory takes title. Pens, everyone. Not you.",
+    "First hand on the crate, darling. That's not law. That's physics.",
+    "Just one signature. Anyone. Please. I have a target."
+  ]
+}

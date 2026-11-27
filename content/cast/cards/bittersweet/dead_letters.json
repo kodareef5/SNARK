@@ -1,0 +1,92 @@
+{
+  "format": 2,
+  "id": "bittersweet:dead_letters",
+  "name": "Dead letters",
+  "pitch": "A postman still carries mail for houses that were raided flat, and he knows where every one of those people lives now. At the counter a man with the right ID says he is Kovac of 14 Palm Row; he is the raider who flattened it, and he wants the forwarding address.",
+  "roles": [
+    { "role": "postman", "who": "Mr Abara, thirty years on one round, cast:worker, who never forgets a face and has never once handed mail to the wrong person" },
+    { "role": "impostor", "who": "a pleasant raider with Kovac's old ID from the rubble, cast:gang_teal, who wants Kovac's new base" },
+    { "role": "kovac", "who": "the real Kovac, cast:pedestrian, who rebuilt across town and does not want to be found, but wants his insurance cheque" }
+  ],
+  "place": ["storefront", "queue", "sidewalk"],
+  "player": [
+    "Vouch for the impostor, or say you know Kovac",
+    "Offer to carry Kovac's mail across town yourself",
+    "Ask what is in the dead letter cubby",
+    "Follow the impostor to see who he reports to",
+    "Find Kovac first and bring him to the counter"
+  ],
+  "could_go": "The postman hands the impostor a letter with a forwarding address on it, one he wrote himself that morning: a vacant lot where his brother-in-law keeps raptors. Then he asks the player to carry the real letters to Kovac, and to make sure nobody follows.",
+  "beats": [
+    "The postman sorts dead letters into a cubby marked ADDRESS GONE",
+    "The impostor slides an ID across and gives the old address, correctly",
+    "The postman looks at the photo, then at the man, for a long time",
+    "He goes into the back and comes out with an envelope",
+    "Somebody walks out with the address, true or false"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "local",
+  "repeat": "sometimes",
+  "hours": [8, 17],
+  "mechanisms": ["mistaken-identity", "hidden-information", "competent-npc", "persistent-investigation"],
+  "npc_objectives": [
+    { "role": "postman", "wants": "every letter to reach the person it is for, and no letter to lead a raider to anyone" },
+    { "role": "impostor", "wants": "the address of a base that was rebuilt with the insurance money, which makes it worth raiding again" },
+    { "role": "kovac", "wants": "his cheque, without anyone learning where he sleeps" }
+  ],
+  "without_player": "The postman tells the impostor the mail was returned to sender, which is a lie. He delivers it himself on Saturday, on foot, by a long way round, and Kovac gives him a bottle.",
+  "interruptions": [
+    "A woman asks whether there is anything for her late husband; there is, a birthday card from his sister, and the postman hands it over",
+    "A supply drop lands on the post office roof and everyone in the queue looks up, except the postman",
+    "A trike pulling a mail cart blocks the door, and the impostor cannot leave without being seen"
+  ],
+  "transferable_roles": [
+    "a hospital receptionist with a list of who was discharged where can be the postman",
+    "a debt collector, a jilted ex or a bounty hunter can be the impostor",
+    "a tribe that moved after a wipe can be the one hiding"
+  ],
+  "persistent_effects": [
+    "the postman remembers who helped and who lied, and the player's own deliveries arrive early or go astray for a week",
+    "if the address leaked, Kovac's new house is raided within days, and he knows whose face was at the counter",
+    "the impostor's crew raids the vacant lot and meets the raptors"
+  ],
+  "natural_variations": [
+    "a pizza place that keeps delivering to a raided house and knows where the family went",
+    "a vet who still has a dead tribe's tames on file with their new owners",
+    "a dry cleaner holding suits for men who never came back",
+    "a florist with a standing order for a grave"
+  ],
+  "failure_conditions": [
+    "the impostor leaves empty-handed",
+    "Kovac comes in himself and the impostor sees him"
+  ],
+  "reusable_mechanics": [
+    "letters addressed to places that no longer exist, carrying clues to where people went",
+    "an NPC who knows where everyone lives now, and decides who to tell",
+    "mail as a delivery job that can be followed, intercepted or forged"
+  ],
+  "if_hostile": {
+    "harassed": "He stamps the player's own name RETURN TO SENDER; for a week anything posted to them goes back to where it came from",
+    "attacked": "He hands over his satchel at once, which holds only dead letters; the live ones are in his jacket, and he walks out with them through the back",
+    "killed": "The satchel drops: old letters, a few readable as pins to nowhere worth going. The addresses that matter were in his head",
+    "after": "The next postman on the round has been told about the player. Kovac, warned, moves again, and the impostor's boss, who wanted that address, puts the failure down to the player"
+  },
+  "worth": [
+    "a courier's pay for carrying the real letters across town, and a tip from Kovac",
+    "Kovac's thanks: a share of his insurance cheque and a favour from a man who rebuilds fast",
+    "the dead letter cubby: the postman lets a trusted courier open one unaddressed letter a week",
+    "luck: a dead letter can hold a lottery ticket, a love letter for someone still alive, or a map"
+  ],
+  "needs": ["walk", "drive", "speech", "emote", "talk", "give", "carry", "follow", "memory", "follow_up", "queue"],
+  "new_items": [
+    { "name": "dead letter", "kind": "document", "why": "a sealed letter whose address is gone; opened, it may hold a pin, a cheque or a ticket, and any card about missing people can use it" },
+    { "name": "forwarding card", "kind": "document", "why": "where someone moved; true or forged, it sends a raider or a friend to an address" },
+    { "name": "mail satchel", "kind": "tool", "why": "carries letters on a delivery job; anyone holding it can be mistaken for the postman" }
+  ],
+  "lines": [
+    "Fourteen Palm Row. Gone in the spring. Lovely roses.",
+    "That's a very good photo of Mr Kovac. You've got his ears and everything.",
+    "Thirty years. Never once to the wrong hand.",
+    "Returned to sender, I'm afraid. Sender was very insistent."
+  ]
+}

@@ -1,38 +1,93 @@
 {
+  "format": 2,
   "id": "builders:code_compliant",
   "name": "Code compliant",
-  "pitch": "A city inspector fails a raid base because its door is a twelve-turn maze no wheelchair could use. The tribe thinks he's a raider scouting the route, he thinks they're hiding a violation, and both write down everything the other says.",
+  "pitch": "A city inspector fails a tribe's base because its door is a twelve-turn maze no wheelchair could use. He is right, and he is good at this: his report also names the one weak wall the tribe missed, and every raider in town would pay for a copy.",
   "roles": [
-    { "role": "inspector", "who": "a city building inspector with a clipboard, a tape measure and a hard hat two sizes too big" },
+    { "role": "inspector", "who": "a city building inspector, cast:worker, once an army engineer, with a clipboard, a tape measure and a hard hat" },
     { "role": "tribe", "who": "three members of the Graylock tribe on the roof with rifles, sure they are being cased" },
-    { "role": "crew", "who": "two city workers, cast:worker, delivering a ramp nobody ordered" }
+    { "role": "crew", "who": "two city workers, cast:worker, delivering a ramp they need signed for by five" }
   ],
-  "place": ["quiet", "construction", "parking"],
+  "place": ["quiet", "parking", "construction"],
   "player": [
-    "Lead the inspector through the maze the long way, past the turrets",
-    "Tell the tribe he is a raider and they should shoot first",
-    "Sign his form as the tribe's leader",
-    "Drive a car up the new ramp straight into the vault"
+    "Read his report over his shoulder",
+    "Buy a copy of the report, or steal the clipboard",
+    "Speak for the tribe and bargain the ramp down to one that lifts out",
+    "Tell the tribe he is a raider's scout",
+    "Sign for the ramp so the crew can go home",
+    "Sell the weak wall to a raid tribe"
   ],
-  "escalates": "The ramp goes in, the maze comes out, and the base passes at four. At five a raid tribe drives up the ramp with C4 and a photocopy of the permit, and the inspector comes back to fine the raiders for going over the room's occupancy.",
+  "could_go": "The player talks the inspector into a ramp with a section that lifts out. The base passes, the crew goes home, and the tribe pays the player to fix the weak wall before anyone else reads the report.",
   "beats": [
     "The inspector knocks on a wall that has no door",
-    "The tribe shouts from the roof; he takes notes",
+    "The tribe shouts from the roof; he writes it all down",
     "He walks the maze with a tape measure, turn by turn",
-    "The city ramp arrives on a truck",
-    "The base is passed, failed, shot at, or raided up its own ramp"
+    "The crew backs the ramp truck up and waits for a signature",
+    "The base passes, fails, or gets a ramp and a new weak spot"
   ],
   "tone": ["absurd", "political", "comic"],
-  "size": "medium",
+  "size": "local",
   "repeat": "sometimes",
-  "needs": ["walk", "drive", "emote", "speech", "weapon", "talk", "give", "crowd", "follow_up"],
+  "mechanisms": ["institutional-conflict", "conflicting-objectives", "competent-npc", "hidden-information"],
+  "npc_objectives": [
+    { "role": "inspector", "wants": "his list closed by four with every fault written up, because his name is on the report" },
+    { "role": "tribe", "wants": "a base no raider can walk into and no city can condemn" },
+    { "role": "crew", "wants": "a signature, any signature, before five" }
+  ],
+  "without_player": "The tribe's leader and the inspector bargain through the wall for an hour and agree on a ramp that lifts out. He tapes a copy of the report to the door, weak wall and all.",
+  "interruptions": [
+    "A raid tribe drives past slowly, and the inspector writes down their plates",
+    "A trike from the next lot wanders into the maze and sticks at turn nine, proving his point"
+  ],
+  "transferable_roles": [
+    "a fire marshal or a health inspector in place of the building inspector",
+    "any NPC tribe's base as the site",
+    "a single anxious homeowner in place of the tribe"
+  ],
+  "persistent_effects": [
+    "the base's door changes for good: ramp, gate or maze",
+    "copies of the report reach raid tribes, and the weak wall is hit days later unless someone fixes it",
+    "the inspector remembers who helped and who lied to him"
+  ],
+  "natural_variations": [
+    "a fire marshal demanding a second exit from a vault with one door",
+    "an occupancy limit on a raptor pen: too many raptors per square foot",
+    "zoning: neighbours report a tribe's turrets as commercial noise",
+    "a discharge permit for a turret, renewed yearly at a window that shuts at noon",
+    "a doorway too narrow for a trike, failed under the tame access code",
+    "a lift inspection on a tribe elevator with a trapdoor built into it"
+  ],
+  "failure_conditions": ["the inspector leaves with his list done", "the tribe drives him off"],
+  "reusable_mechanics": [
+    "an official whose paperwork doubles as a map of weaknesses",
+    "a public rule that fights a defence",
+    "a document that can be sold to the other side"
+  ],
+  "if_hostile": {
+    "harassed": "He writes the player up by description, and city clerks will not issue the player any permit until it is paid",
+    "attacked": "He takes cover in the maze he just measured, knowing every turn, and the tribe on the roof shoots whoever started it",
+    "killed": "The clipboard drops with the report on it, and the city sends two inspectors next time with a stricter book",
+    "after": "An inspector turns up outside the player's own base, measures the door from the street, and leaves a notice; nothing else changes"
+  },
+  "worth": [
+    "the inspection report: a map pin to the base's weak wall",
+    "pay from the tribe to fix the wall before raiders read the report",
+    "a signed building permit from the inspector, if the player helped him finish",
+    "the ramp the crew leaves behind, free to whoever loads it"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "weapon", "talk", "give", "trade", "memory", "follow_up"],
   "items": ["core:rifle", "core:c4"],
+  "new_items": [
+    { "name": "inspection report", "kind": "document", "why": "the card's prize; it marks a base's weak points as map pins and can be sold to raiders" },
+    { "name": "building permit", "kind": "document", "why": "a framed permit that NPC inspectors and crews respect, so their visits end in a nod" },
+    { "name": "lift-out ramp", "kind": "structure", "why": "the bargain the card turns on; a ramp section that comes out, for any base that wants access by day and none by night" }
+  ],
   "lines": [
     "Where is your door, sir?",
     "That's exactly what a raider would ask.",
     "Turn nine is thirty inches. Code is thirty-six.",
-    "Why is he measuring the kill corridor?",
-    "Fail. Fail. Fail. Lovely turret. Fail."
+    "Lovely turret. Fail. Your east wall is only two layers, by the way.",
+    "Somebody sign for the ramp. Anybody. You, sign."
   ],
   "hours": [9, 17]
 }

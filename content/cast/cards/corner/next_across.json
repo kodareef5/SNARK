@@ -1,0 +1,95 @@
+{
+  "format": 2,
+  "id": "corner:next_across",
+  "name": "Next across",
+  "pitch": "Every Saturday a bookie on a folding chair takes bets on what crosses the junction next: dodo, raptor, trike or bus. One regular wins far too often because she has worked out the lights, and a man down the road has started driving dodos.",
+  "roles": [
+    { "role": "bookie", "who": "a bookie in a cardigan with a chalkboard and a folding chair, cast:pedestrian, who sets fair odds and checks them" },
+    { "role": "engineer", "who": "a retired traffic engineer, cast:pedestrian, who knows every light's timing and wins quietly" },
+    { "role": "herder", "who": "a man with a dodo flock and a long stick, cast:worker, who rigs the board by herding at the right moment" },
+    { "role": "punters", "who": "five neighbours with small stakes and big opinions, cast:pedestrian" }
+  ],
+  "place": ["corner", "road", "bench", "busy"],
+  "player": [
+    "Bet, then make it come true: herd something across",
+    "Drive a bus through at the right second",
+    "Tell the bookie about the herder, or about the engineer",
+    "Ask the engineer for her method, for a cut",
+    "Park your own tame on the crossing and wreck everyone's odds"
+  ],
+  "could_go": "The engineer takes the bus at three to one; the herder bets dodos and raises his stick. The player rides a trike across first. The bookie pays out to one old man who has bet trike every Saturday for six years.",
+  "beats": [
+    "The bookie chalks dodo two to one, raptor five, trike four, bus three",
+    "Stakes go down; the engineer checks her watch",
+    "Down the road the herder raises his stick",
+    "The lights change",
+    "Something crosses first",
+    "The bookie pays out, or names a cheat"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["luck", "hidden-information", "competent-npc", "economic-exploitation", "learned-behavior"],
+  "npc_objectives": [
+    { "role": "bookie", "wants": "a fair book that keeps the regulars coming, with no cheats" },
+    { "role": "engineer", "wants": "small, steady wins nobody notices" },
+    { "role": "herder", "wants": "to win by making dodos cross without the bookie seeing him do it" },
+    { "role": "punters", "wants": "an afternoon out and one win to boast about" }
+  ],
+  "without_player": "The bookie notices the dodos come only when the herder has bet, cuts dodos to evens and lengthens buses. The engineer saw that coming, switches to buses and wins the afternoon.",
+  "interruptions": [
+    "A wild raptor pack crosses without warning and pays five to one to the one punter who always bets raptor",
+    "A van stalls on the crossing, and the bookie must rule whether a thing that stopped halfway has crossed",
+    "Rain: nothing moves, and the punters bet on which puddle a dodo steps in"
+  ],
+  "transferable_roles": [
+    "any place where creatures and traffic pass can hold the book: a bridge, a beach, a park gate",
+    "the bookie can be a bartender, a priest, a nurse on her break"
+  ],
+  "persistent_effects": [
+    "the board runs every Saturday, and its odds shift with what the player did: a player who rigged it is barred or quoted short",
+    "the engineer, if helped, gives the player the timings for every light in the district",
+    "a herder who was caught sells his dodos cheap the next week"
+  ],
+  "natural_variations": [
+    "bets on which tame a buyer picks at a stable",
+    "bets on what comes out of the next supply drop",
+    "bets on which bench a pteranodon lands on",
+    "bets on how long a sleeper on the beach sleeps",
+    "bets on which beach a respawning man wakes up on"
+  ],
+  "failure_conditions": [
+    "the bookie packs up at dusk",
+    "a fight over a ruling empties the corner"
+  ],
+  "reusable_mechanics": [
+    "a book of odds on world events the player can make happen",
+    "a creature herded across a road on cue",
+    "an NPC who has learned a pattern in the city's timings"
+  ],
+  "if_hostile": {
+    "harassed": "The bookie chalks the player on the board, odds on them leaving in five minutes, and the punters pile in",
+    "attacked": "The punters bet on the fight instead; the engineer has money on the player losing and trips them with her umbrella",
+    "killed": "The punters scatter with their stakes, the bookie writes the player in her book under barred and moves her chair a block east, and the herder's dodos wander into traffic",
+    "after": "The engineer still has keys to the light boxes: the next time the player flees down that road, every light ahead of them turns red"
+  },
+  "worth": [
+    "winnings at the board's odds, in money or goods",
+    "the engineer's light timings: when every light in the district changes, for a getaway or a race",
+    "luck: the bookie's lucky chalk, one bet a day at better odds",
+    "the herder's flock, cheap, if he is caught"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "trade", "ride", "crowd", "memory", "follow_up"],
+  "new_items": [
+    { "name": "betting slip", "kind": "document", "why": "a bet on a world event, paid by an NPC bookie; many cards can take bets on what happens next" },
+    { "name": "lucky chalk", "kind": "charm", "why": "a little luck on one bet a day, and a reason to come back to the board" },
+    { "name": "light timing card", "kind": "document", "why": "when each traffic light in a district changes; a getaway map and a racing aid" }
+  ],
+  "lines": [
+    "Dodo evens, raptor five, bus three. Nothing at all, a hundred to one.",
+    "The 2:14 is always early on Saturdays.",
+    "Funny how the dodos only cross when you've got money on them, Ray.",
+    "Did it cross if it stopped halfway?"
+  ],
+  "hours": [11, 18]
+}

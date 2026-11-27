@@ -1,0 +1,92 @@
+{
+  "format": 2,
+  "id": "transit:body_run",
+  "name": "Body run",
+  "pitch": "A taxi waits at the respawn beach for people in their underwear. The fare is a third of whatever the body is carrying, paid when they reach it, so he asks how you died and what you had on, and from his scanner he can tell when a man in boxers is lying about a rifle.",
+  "roles": [
+    { "role": "driver", "who": "a cab driver with a police scanner and raptor bites in his door, cast:worker, who has driven to every body in the district" },
+    { "role": "fare", "who": "a freshly respawned man in boxers, cast:pedestrian, who swears his body has nothing on it but a canteen" }
+  ],
+  "place": ["spawn", "beach", "parking"],
+  "player": [
+    "Be a fare yourself, and tell him the truth or not",
+    "Offer the man a ride to his body for a flat fee",
+    "Listen to the scanner and reach his body first",
+    "Ride shotgun as the driver's guard, for a cut",
+    "Tell the driver what the man really had on"
+  ],
+  "could_go": "The man swears it was only a canteen. The driver turns up the scanner: a man in a red cap, killed outside the gun shop ten minutes ago. He agrees a third of a canteen, drives there and gets out first. The canteen is on the body, and so is a rifle.",
+  "beats": [
+    "A man walks up the beach in his boxers and knocks on the window",
+    "The driver asks how, where, and what he had on",
+    "The scanner crackles with a different story",
+    "They agree a third of something and drive",
+    "At the body, someone has to get out first"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["economic-exploitation", "hidden-information", "competent-npc", "competing-services"],
+  "npc_objectives": [
+    { "role": "driver", "wants": "a true third of every body, and to get there before the scavengers do" },
+    { "role": "fare", "wants": "his gear back for as little as he can pay, before anyone else finds it" }
+  ],
+  "without_player": "They reach the body and find the Lost Property clerk's runner already bagging it. The driver takes his third as an IOU, drives the man on to the clerk's desk, and the clerk tips him for bringing a customer.",
+  "interruptions": [
+    "Two more people respawn at once and the driver auctions the back seat",
+    "The scanner reports a death beside a fresh supply drop, and he loses all interest in the man's canteen",
+    "A raptor is still eating near the body, and the fare asks whether a third covers that"
+  ],
+  "transferable_roles": [
+    "a pteranodon rider who flies the respawned to their bodies at twice the price",
+    "a tow trike that drags the body to the beach instead",
+    "a tribe's medic who runs the same service for members only"
+  ],
+  "persistent_effects": [
+    "after any death, the driver may be waiting at the player's spawn with the meter running",
+    "a fare who cheats him is never picked up again by anyone at his rank",
+    "his boot fills with thirds, which he sells at the pawnshop on Fridays"
+  ],
+  "natural_variations": [
+    "a bicycle courier who runs your body's gear to you for half",
+    "a ferry from a respawn island that charges by what you will have",
+    "a priest who walks the respawned to their bodies and asks for a tithe",
+    "a rank of three drivers who bid for each fare by what he is worth",
+    "a driver who only takes fares killed by rexes, because rexes don't loot"
+  ],
+  "failure_conditions": [
+    "the man gets a free ride from a friend",
+    "the scanner dies and the driver will not drive blind"
+  ],
+  "reusable_mechanics": [
+    "a service paid as a share of what a death dropped",
+    "an NPC who hears about deaths and knows where bodies lie",
+    "a bargain where one side can check the other's story"
+  ],
+  "if_hostile": {
+    "harassed": "He rolls the window up to a slot, reads out from the scanner where the player died last, and drives off towards it",
+    "attacked": "He reverses hard into the player and is gone up the beach road. The door has raptor bites in it; he has been in worse",
+    "killed": "His scanner keeps calling out deaths from the front seat. Whoever takes the cab hears where every fresh body is, and his cousins at the rank hear who took it",
+    "after": "The next time the player dies, he is at their body before they are. He asks a full half, and if they will not pay he drives the gear to the Lost Property desk and collects the finder's fee"
+  },
+  "worth": [
+    "a ride straight to the player's own body after a death, for a third",
+    "his scanner: map pins to fresh bodies nearby, for a day",
+    "a guard's cut of every third",
+    "his boot full of thirds, for whoever takes the cab",
+    "luck: a fare who cannot pay hands over a scratchcard he died holding, and the driver offers it to the player for a canteen"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "memory", "follow_up"],
+  "items": ["core:canteen", "core:rifle"],
+  "new_items": [
+    { "name": "police scanner", "kind": "tool", "why": "the driver's radio; shows recent deaths and fights nearby as map pins, for looting, rescuing or keeping away" },
+    { "name": "IOU slip", "kind": "document", "why": "a signed promise of a share of a body's gear; it can be sold, collected or forgotten, and any NPC bargain can use one" }
+  ],
+  "lines": [
+    "How did you die, where, and what were you wearing?",
+    "A canteen. Just a canteen. A very small canteen.",
+    "Scanner says gun shop. Scanner says red cap.",
+    "A third of a rifle is a rifle. I give change.",
+    "I get out first. That's the only rule."
+  ]
+}

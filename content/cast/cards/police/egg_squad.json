@@ -1,40 +1,95 @@
 {
+  "format": 2,
   "id": "police:egg_squad",
   "name": "Suspicious package",
-  "pitch": "The bomb squad clears the plaza around a suspicious package with a slow robot and a lot of shouting. It is a rex egg, a breakfast vendor wants it for omelets, and its mother is walking up from the beach.",
+  "pitch": "The bomb squad's robot shows the suspicious package in the plaza is a rex egg, and the sergeant rightly keeps the tape up: its mother is walking up from the beach. A breakfast vendor has done the sums on what a breeder pays for one.",
   "roles": [
-    { "role": "squad", "who": "two cast:cop in padded suits steering a slow remote robot" },
-    { "role": "sergeant", "who": "cast:cop with a megaphone holding the tape line, very sure it is a bomb" },
-    { "role": "vendor", "who": "a breakfast cart vendor, cast:vendor, who has seen the egg and done the sums" },
-    { "role": "crowd", "who": "evacuated shoppers, cast:pedestrian, filming over the tape" },
-    { "role": "mother", "who": "a wild rex that followed the smell up from the beach" }
+    { "role": "sergeant", "who": "cast:cop with a megaphone, who knows it is an egg and wants the plaza empty when the mother arrives" },
+    { "role": "squad", "who": "two cast:cop in padded suits steering a slow robot, an hour from the end of their shift" },
+    { "role": "vendor", "who": "a breakfast cart vendor, cast:vendor, who knows a breeder paying four thousand for a rex egg" },
+    { "role": "mother", "who": "a wild rex following the smell up from the beach" }
   ],
   "place": ["plaza", "landmark", "cart", "busy"],
   "player": [
     "Duck under the tape and pick it up",
-    "Help the vendor crack it into his pan",
-    "Tell the sergeant it is ticking",
-    "Carry it back to the beach for the rex",
-    "Swap in a dodo egg and let the robot defuse that"
+    "Help the vendor smuggle it out in his cart",
+    "Carry it toward the beach and meet the mother halfway",
+    "Buy it off the vendor before he reaches the breeder",
+    "Swap in a dodo egg and let the robot take that",
+    "Help the sergeant keep the plaza clear"
   ],
-  "escalates": "If it hatches in the plaza, the baby imprints on the robot. The mother arrives to find a robot raising her child, every phone in the crowd is filming, and the sergeant orders the robot arrested for kidnapping.",
+  "could_go": "The vendor rolls his cart under the tape with the egg in a pot. The mother follows the cart, not the robot, and the sergeant, very calm, has him lead her out of the plaza and down to the sea.",
   "beats": [
     "Tape goes up; the sergeant shouts the plaza clear",
-    "The robot rolls toward the egg at a crawl",
-    "The vendor slips under the tape with a pan",
+    "The robot rolls to the egg; the squad says egg on the radio",
+    "The vendor slips under the tape with a pot",
     "The ground starts to shake, steadily",
-    "The egg is defused, fried, returned, or hatched on the robot"
+    "The egg goes to the mother, the breeder, a pan, or the player"
   ],
-  "tone": ["dark", "comic", "absurd"],
-  "size": "big",
-  "repeat": "once",
-  "needs": ["walk", "drive", "emote", "speech", "crowd", "carry", "give", "prey", "memory"],
-  "items": ["core:rex_egg", "core:dodo_egg", "core:meat_cooked"],
+  "tone": ["comic", "absurd", "dark"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["conflicting-objectives", "ownership-dispute", "competent-npc", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "sergeant", "wants": "nobody in the plaza when the rex arrives" },
+    { "role": "squad", "wants": "to log it as a package and go home on time" },
+    { "role": "vendor", "wants": "four thousand dollars from a breeder" },
+    { "role": "mother", "wants": "her egg" }
+  ],
+  "without_player": "The squad bags the egg as evidence. The mother arrives, the sergeant pulls the robot out of her way, and the rex leaves with the egg in its evidence bag.",
+  "interruptions": [
+    "A shopper's dog runs under the tape and lies down by the egg",
+    "The breeder turns up in a van and starts bidding against the vendor through the tape"
+  ],
+  "transferable_roles": [
+    "any cop can be the sergeant",
+    "a raptor, a spino or a stego as the mother, with its own egg",
+    "a chef from a fancy restaurant in place of the vendor"
+  ],
+  "persistent_effects": [
+    "the mother remembers who carried her egg, and shows it next time",
+    "the breeder becomes a buyer for any egg the player brings",
+    "the vendor's cart sells rex omelets for a week, or is closed for good"
+  ],
+  "natural_variations": [
+    "a supply drop in a cul-de-sac: the residents, an NPC tribe and a salvage crew",
+    "a dead stego at a bus stop: a butcher, the city cleanup crew and a hungry spino",
+    "a lost briefcase on a bench: its owner, a cop, a thief and a busker",
+    "a winning lottery ticket stuck to a bus window",
+    "a wandering tame dodo that three people say is theirs",
+    "a helicopter part on a roof: the pilot, the roof's owner and a scrap man"
+  ],
+  "failure_conditions": ["the egg is fried or smashed", "the mother takes it before anyone moves"],
+  "reusable_mechanics": [
+    "a cordon that holds back everyone with a claim",
+    "one valuable object that four people want for four reasons",
+    "a creature parent that comes for what was taken"
+  ],
+  "if_hostile": {
+    "harassed": "The sergeant moves the tape out around the player, and now the player is the package",
+    "attacked": "The padded suits soak up the hits, and the squad drives the robot into the player's shins",
+    "killed": "The cordon breaks and everyone with a claim rushes the egg at once, just as the mother reaches the plaza",
+    "after": "For a day, cops in that district treat the player as a suspicious package; the rex remembers whoever held the egg when it arrived"
+  },
+  "worth": [
+    "the rex egg, worth a fortune to a breeder or to the player's own incubator",
+    "the vendor's cut, if the player helps him sell it",
+    "the sergeant's commendation: one offence overlooked in that district",
+    "the mother's trust: next time she lets the player pass"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "crowd", "carry", "give", "trade", "prey", "memory"],
+  "items": ["core:rex_egg", "core:dodo_egg"],
+  "new_items": [
+    { "name": "police tape", "kind": "tool", "why": "lets a player put up a cordon that NPC crowds keep out of, for events, raids or scenes" },
+    { "name": "egg cradle", "kind": "tame_gear", "why": "carries an egg without breaking or chilling it; this card's egg changes hands four times" },
+    { "name": "padded suit", "kind": "wearable", "why": "the squad's armour; shrugs off blasts and bites but walks slowly, handy in raids" }
+  ],
   "lines": [
-    "Step back! It could be anything! It's an egg! It could be any egg!",
+    "Step back! It could be anything! It's an egg! Step back anyway!",
     "Thirty-six omelets, officer. I'm only asking to look.",
-    "Robot is at the package. Robot is... being sat on.",
-    "Does anyone hear thumping? Steady thumping? Anyone?"
+    "Robot is at the package. Package is an egg. Repeat, egg.",
+    "Does anyone hear thumping? Steady thumping? Anyone?",
+    "Four thousand. Cash. In the pot."
   ],
   "hours": [8, 18]
 }

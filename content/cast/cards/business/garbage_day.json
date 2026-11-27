@@ -1,0 +1,85 @@
+{
+  "format": 2,
+  "id": "business:garbage_day",
+  "name": "Garbage day",
+  "pitch": "A sanitation crew collects the gear nobody came back for. One block ahead of the truck, a scavenger buys the good stuff off the curb, and at the dump a trader whose market depends on that stuff is running out of stock.",
+  "roles": [
+    { "role": "crew", "who": "a sanitation driver, cast:worker, who has never once finished late" },
+    { "role": "scavenger", "who": "an old pro with a shopping cart who reads a curb like a map" },
+    { "role": "trader", "who": "the woman who runs the second-hand market at the dump, cast:vendor" },
+    { "role": "resident", "who": "a householder clearing out a dead tribe member's gear who wants it gone and would like money" }
+  ],
+  "place": ["sidewalk", "road", "cart"],
+  "player": [
+    "Race the scavenger to the next curb",
+    "Put your own junk out and see who pays most for it",
+    "Tip off the trader about where the scavenger is",
+    "Ride the truck and sort the haul for the crew"
+  ],
+  "could_go": "The trader pays the crew to run the route backwards; the scavenger finds empty curbs, works out why within a block, and cuts across to the dump to buy from the trader's own stall.",
+  "beats": [
+    "The scavenger walks the curb, lifting lids, pricing out loud",
+    "The resident hauls out a box and asks the scavenger what it is worth",
+    "The truck turns the corner on the minute",
+    "The good box goes to the cart, the truck or the player"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "often",
+  "mechanisms": ["competing-services", "economic-exploitation", "competent-npc", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "crew", "wants": "the route done by noon, no lifting what is not on the list" },
+    { "role": "scavenger", "wants": "the best items before the truck gets them, for under five dollars each" },
+    { "role": "trader", "wants": "good stock arriving at the dump, not in a shopping cart" },
+    { "role": "resident", "wants": "the box gone today, and a little money for it" }
+  ],
+  "without_player": "The scavenger stays one block ahead all morning. The trader learns his route and pays the crew a sandwich to start at the other end; next week he starts at the other end too.",
+  "interruptions": [
+    "A raptor gets into a bin and nobody wants to be first to lift the lid",
+    "A supply drop lands on the route, and all three race for it"
+  ],
+  "transferable_roles": [
+    "a dodo can follow the truck instead of the scavenger, eating",
+    "a beach clean-up crew with a beachcomber ahead of it"
+  ],
+  "persistent_effects": [
+    "the dump market's stock and prices follow who won the curbs that morning",
+    "the scavenger remembers a player who left him a good box and saves them one in return"
+  ],
+  "natural_variations": [
+    "a post-raid street where the curb is full of good gear",
+    "the scavenger is the trader's ex-husband",
+    "a rich district where everything thrown out is nearly new"
+  ],
+  "failure_conditions": [
+    "the truck finishes the route",
+    "the scavenger's cart is full"
+  ],
+  "reusable_mechanics": [
+    "a moving route NPCs and players race along",
+    "a market whose stock depends on what happened upstream"
+  ],
+  "if_hostile": {
+    "harassed": "The scavenger offers the player first pick of the cart to leave him alone, and gives them the worst thing in it",
+    "attacked": "The crew drive the truck at the player, slowly, with the horn on",
+    "killed": "The cart is left on the curb, and the truck takes it on schedule",
+    "after": "The dump trader refuses to sell to the player, and the crew skip the player's street for a week"
+  },
+  "worth": [
+    "cheap tools and gear off the curb, and sometimes a blueprint in a box",
+    "the scavenger's route sheet: map pins to the richest curbs for the week",
+    "luck: a sealed mystery box, which may be a blueprint or a dead man's jinx"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "give", "carry", "follow", "memory"],
+  "new_items": [
+    { "name": "mystery box", "kind": "consumable", "why": "the curbside gamble; opens to a random item, good or cursed, usable in any market or loot card" },
+    { "name": "salvage hook", "kind": "tool", "why": "the scavenger's tool; lifts items out of bins and loot piles from a step away, handy in any scavenge" }
+  ],
+  "lines": [
+    "Lamp, four. Saddle, twelve. Helmet, nobody wants that.",
+    "Is this anything? It was his.",
+    "Truck's in two minutes, I'll give you three bucks.",
+    "On the list or not on the list. That's the job."
+  ],
+  "hours": [6, 12]
+}
