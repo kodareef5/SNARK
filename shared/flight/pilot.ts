@@ -103,6 +103,9 @@ export const PRICES = {
   room: 0.35,
   roomEvery: 6,
   roomPrice: 0.06,
+  /** Seconds a metre a second squared of change in level acceleration is worth over a look, and in vertical: 0 prices none. */
+  jerk: 0,
+  jerkUp: 0,
 };
 
 /** What a pilot did, for counts. */
@@ -165,6 +168,13 @@ export class Pilot<S extends CraftState, K> {
   private lastX = NaN;
   private lastY = 0;
   private lastZ = 0;
+  /** The velocity a tick before now, and the acceleration the look began with. */
+  private lastVx = 0;
+  private lastVy = 0;
+  private lastVz = 0;
+  private lookAx = 0;
+  private lookAy = 0;
+  private lookAz = 0;
   private readonly scratch: S;
   private character: Traits = EVEN;
   /** A look under way: the state it began at, its horizon, gate, course, the manoeuvre then in hand and its tick, the
@@ -303,6 +313,9 @@ export class Pilot<S extends CraftState, K> {
     this.craft.program(m, this.handT, this.now, this.aim, this.ref);
     this.craft.reflex(this.now, this.ref, this.fair, this.keys);
     this.handT++;
+    this.lastVx = b.vx;
+    this.lastVy = b.vy;
+    this.lastVz = b.vz;
     return this.keys;
   }
 
@@ -324,6 +337,7 @@ export class Pilot<S extends CraftState, K> {
       let horizon = this.prices.horizon;
       if (!(horizon > 0)) for (let i = 0; i < list.length; i++) if (((open & (1 << i)) !== 0 || i === hand) && list[i]!.horizon > horizon) horizon = list[i]!.horizon;
       this.craft.copy(this.origin, this.now);
+      this.began();
       this.lookHorizon = horizon;
       this.lookGate = gate;
       this.lookCourse = course;
@@ -389,6 +403,7 @@ export class Pilot<S extends CraftState, K> {
       const pick = this.best;
       this.confirming = true;
       this.craft.copy(this.origin, this.now);
+      this.began();
       this.lookGate = gate;
       this.lookHandT = this.handT;
       this.lookHand = this.hand;
@@ -411,6 +426,14 @@ export class Pilot<S extends CraftState, K> {
     this.next = tick + this.prices.every;
   }
 
+  /** Notes the acceleration the state a look begins at has, from the tick before. */
+  private began(): void {
+    const b = this.now.body, k = 1 / TICK_DT;
+    this.lookAx = (b.vx - this.lastVx) * k;
+    this.lookAy = (b.vy - this.lastVy) * k;
+    this.lookAz = (b.vz - this.lastVz) * k;
+  }
+
   /** Seconds manoeuvre `m` is worth over `horizon` ticks and on to the gate after the next. */
   private rollout(w: CollisionWorld, m: Manoeuvre, horizon: number, crowd: Crowd, budget: Budget, course: Course, start: number): number {
     const craft = this.craft, s = this.scratch, keys = this.scratchKeys, ref = this.ref, aim = this.aim;
@@ -427,13 +450,24 @@ export class Pilot<S extends CraftState, K> {
     if (craft.needs) need = craft.needs(w, this.origin, need);
     let cost = 0;
     let k = 0;
+    // What a change of acceleration costs: the look's sum of it, level and vertical, from the acceleration it began with.
+    const jerky = prices.jerk > 0 || prices.jerkUp > 0;
+    let ax = this.lookAx, ay = this.lookAy, az = this.lookAz, jerk = 0, jerkUp = 0;
     for (; k < horizon; k++) {
       const t = k * TICK_DT;
       course.aim(gate, b, t, aim);
       craft.program(m, t0 + k, s, aim, ref);
       craft.reflex(s, ref, this.fair, keys);
-      const x0 = b.x, y0 = b.y, z0 = b.z;
+      const x0 = b.x, y0 = b.y, z0 = b.z, vx0 = b.vx, vy0 = b.vy, vz0 = b.vz;
       const hit = craft.step(w, s, keys);
+      if (jerky) {
+        const nx = (b.vx - vx0) / TICK_DT, ny = (b.vy - vy0) / TICK_DT, nz = (b.vz - vz0) / TICK_DT;
+        jerk += Math.sqrt((nx - ax) * (nx - ax) + (nz - az) * (nz - az));
+        jerkUp += Math.abs(ny - ay);
+        ax = nx;
+        ay = ny;
+        az = nz;
+      }
       if (this.watch) this.watch(m, k, s, hit);
       budget.steps++;
       budget.left--;
@@ -455,7 +489,7 @@ export class Pilot<S extends CraftState, K> {
       }
       if ((k + 1) % prices.roomEvery === 0 && !capsuleFree(w, b.x, b.y + 0.05, b.z, this.r + prices.room, this.h)) cost += roomPrice;
     }
-    cost += k * TICK_DT + course.toGo(w, gate, b, k * TICK_DT, this.aim2);
+    cost += k * TICK_DT + course.toGo(w, gate, b, k * TICK_DT, this.aim2) + prices.jerk * jerk + prices.jerkUp * jerkUp;
     // A wall closer along the way it is going than it can stop in is a hit put off, not one missed.
     if (!course.done(gate)) cost += this.blocked(w, s, course.kind[gate] === GATE_LAND);
     return cost + craft.price(this.origin, s, need);
