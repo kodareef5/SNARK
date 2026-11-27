@@ -86,6 +86,8 @@ const ENTRIES = 40000;
 const RECHECK = 240;
 
 const found = new Found(256);
+/** The least speed a touch of the terrain is priced at. */
+const GRAZE_UP = 0.6;
 const hullSolid = new Solid();
 
 /** The world round one helicopter's look-ahead, as boxes in a grid, and the tests of its shapes against them. */
@@ -106,9 +108,12 @@ export class HeliNear implements ModelGround {
   private since = 0;
   /** Grids made, for counts. */
   made = 0;
+  /** The hull's boxes where they are this step: middle x, y, z and half side, up, forward. */
+  private readonly hull: Float64Array;
 
   constructor(shapes: HeliShapes) {
     this.shapes = shapes;
+    this.hull = new Float64Array(shapes.boxes.length);
   }
 
   /** Makes the grid round (x, z) again where it does not hold the craft there, or what is built in it changed. */
@@ -248,6 +253,13 @@ export class HeliNear implements ModelGround {
     return sum / 4;
   }
 
+  tip(s: HeliBody): number {
+    const b = this.shapes.boxes, qx = s.qx, qy = s.qy, qz = s.qz, qw = s.qw;
+    const r10 = 2 * (qx * qy + qz * qw), r11 = 1 - 2 * (qx * qx + qz * qz), r12 = 2 * (qy * qz - qx * qw);
+    const low = r10 * b[0]! + r11 * b[1]! + r12 * b[2]! - (Math.abs(r10) * b[3]! + Math.abs(r11) * b[4]! + Math.abs(r12) * b[5]!);
+    return b[1]! - b[4]! - low;
+  }
+
   /**
    * What the model's craft `s` strikes where it is now: the rotor's disc tilted with its thrust, its other rotors and its
    * hull's boxes against the boxes near and the terrain, into `out` (blocked, a rotor's, and the speed into it). Touching
@@ -269,6 +281,18 @@ export class HeliNear implements ModelGround {
     const dS = m00 * sh.discX + m01 * sh.discY + m02 * sh.discZ, dU = m10 * sh.discX + m11 * sh.discY + m12 * sh.discZ, dF = m20 * sh.discX + m21 * sh.discY + m22 * sh.discZ;
     const cx = s.x + dS * cs + dF * sn, cy = s.y + dU, cz = s.z - dS * sn + dF * cs;
     const R = sh.disc, slope = Math.sqrt(ux * ux + uz * uz) / uy;
+    // The hull's boxes where they are now: middle, and half sizes grown to hold the tilt.
+    const hb = this.hull;
+    for (let k = 0, o = 0; k < sh.boxes.length; k += 6, o += 6) {
+      const X = sh.boxes[k]!, Y = sh.boxes[k + 1]!, Z = sh.boxes[k + 2]!, HX = sh.boxes[k + 3]!, HY = sh.boxes[k + 4]!, HZ = sh.boxes[k + 5]!;
+      const pS = m00 * X + m01 * Y + m02 * Z, pU = m10 * X + m11 * Y + m12 * Z, pF = m20 * X + m21 * Y + m22 * Z;
+      hb[o] = s.x + pS * cs + pF * sn;
+      hb[o + 1] = s.y + pU;
+      hb[o + 2] = s.z - pS * sn + pF * cs;
+      hb[o + 3] = Math.abs(m00) * HX + Math.abs(m01) * HY + Math.abs(m02) * HZ;
+      hb[o + 4] = Math.abs(m10) * HX + Math.abs(m11) * HY + Math.abs(m12) * HZ;
+      hb[o + 5] = Math.abs(m20) * HX + Math.abs(m21) * HY + Math.abs(m22) * HZ;
+    }
     let hit = 0, rotor = false;
     // The terrain under the disc's lowest edge and under the hull.
     {
@@ -321,17 +345,12 @@ export class HeliNear implements ModelGround {
           }
         }
         // The hull's boxes: their heights first, then the two level rectangles on each one's ways.
-        for (let k = 0; k < sh.boxes.length; k += 6) {
-          const X = sh.boxes[k]!, Y = sh.boxes[k + 1]!, Z = sh.boxes[k + 2]!, HX = sh.boxes[k + 3]!, HY = sh.boxes[k + 4]!, HZ = sh.boxes[k + 5]!;
-          const pS = m00 * X + m01 * Y + m02 * Z, pU = m10 * X + m11 * Y + m12 * Z, pF = m20 * X + m21 * Y + m22 * Z;
-          const aS = Math.abs(m00) * HX + Math.abs(m01) * HY + Math.abs(m02) * HZ;
-          const aU = Math.abs(m10) * HX + Math.abs(m11) * HY + Math.abs(m12) * HZ;
-          const aF = Math.abs(m20) * HX + Math.abs(m21) * HY + Math.abs(m22) * HZ;
-          const py = s.y + pU, deep = Math.min(py + aU, by + hy) - Math.max(py - aU, by - hy);
+        for (let k = 0; k < hb.length; k += 6) {
+          const py = hb[k + 1]!, aU = hb[k + 4]!, deep = Math.min(py + aU, by + hy) - Math.max(py - aU, by - hy);
           if (deep <= 0.03) continue;
-          const px = s.x + pS * cs + pF * sn, pz = s.z - pS * sn + pF * cs;
-          dx = px - bx;
-          dz = pz - bz;
+          const aS = hb[k + 3]!, aF = hb[k + 5]!;
+          dx = hb[k]! - bx;
+          dz = hb[k + 2]! - bz;
           lx = c * dx - bs * dz;
           lz = bs * dx + c * dz;
           // The craft's side and forward ways in the box's frame.
@@ -340,16 +359,15 @@ export class HeliNear implements ModelGround {
           if (Math.abs(lz) > hz + aS * Math.abs(az) + aF * Math.abs(fz)) continue;
           if (Math.abs(lx * ax + lz * az) > hx * Math.abs(ax) + hz * Math.abs(az) + aS) continue;
           if (Math.abs(lx * fx + lz * fz) > hx * Math.abs(fx) + hz * Math.abs(fz) + aF) continue;
-          qx = lx < -hx ? -hx : lx > hx ? hx : lx;
-          qz = lz < -hz ? -hz : lz > hz ? hz : lz;
-          const v = speed;
-          if (v > hit) hit = v;
+          if (speed > hit) hit = speed;
           if (!out.blocked) out.blocked = "model";
         }
       }
     }
-    // The hull's foot under the terrain, where it is not standing on it.
-    if (!s.grounded && s.y < hf.heightAt(s.x, s.z) - 0.05) hit = Math.max(hit, -s.vy);
+    // The hull's boxes under the terrain, where it is not standing on it: its tail, pitched up, first of all.
+    if (!s.grounded) {
+      for (let k = 0; k < hb.length; k += 6) if (hb[k + 1]! - hb[k + 4]! < hf.heightAt(hb[k]!, hb[k + 2]!) - 0.05) hit = Math.max(hit, -s.vy, GRAZE_UP);
+    }
     if (hit > 0 || rotor) {
       out.blocked = out.blocked ?? "model";
       out.rotorHit = out.rotorHit || rotor;

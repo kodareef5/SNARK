@@ -98,7 +98,12 @@ const unit = (v: number): number => (v === v ? clamp(v, -1, 1) : 0);
 export interface ModelGround {
   /** The height the skids would stand at round (x, z) facing `yaw`, searching down from `y` at most `reach`; -Infinity for none. */
   under(x: number, y: number, z: number, yaw: number, reach: number): number;
+  /** Metres the hull's lowest point of `s`, as it is tilted, lies under the skids' own level: a tilted hull meets the ground by its tip. */
+  tip(s: HeliBody): number;
 }
+
+/** Metres under the skids' level a tilted hull's tip may reach and still set down on them. */
+const TIP = 0.03;
 
 /** A vector the attitude turned, scratch. */
 let rx = 0, ry = 0, rz = 0;
@@ -212,7 +217,14 @@ export function stepModel(m: HeliModelParams, s: HeliBody, keys: Readonly<Helico
   if (s.engineOn) s.fuel = Math.max(0, s.fuel - (m.fuelIdle + m.fuelCollective * s.collective) * dt);
   if (ground && !s.grounded && s.vy <= 0) {
     const floor = ground.under(s.x, y0 + 0.04, s.z, s.yaw, Math.max(0.12, y0 - s.y + 0.06));
-    if (floor > -Infinity && s.y <= floor + 0.012) {
+    if (floor > -Infinity && s.y <= floor + 0.012 && ground.tip(s) > TIP) {
+      // Tilted, it meets the ground by the tip of a skid first: struck at the speed it comes down, and held where it was.
+      out.blocked = "ground";
+      out.impactSpeed = -s.vy;
+      s.y = y0;
+      s.vy = 0;
+      s.pitchRate = s.yawRate = s.rollRate = 0;
+    } else if (floor > -Infinity && s.y <= floor + 0.012) {
       // Set down: the stop's impulse takes off level speed as the skids' friction allows, as the real touchdown does.
       const normal = -s.vy, speed = Math.sqrt(s.vx * s.vx + s.vz * s.vz);
       const after = Math.max(0, speed - (normal * m.friction) / m.gravity), keep = speed > 0 ? after / speed : 0;
@@ -294,7 +306,7 @@ const SKY: HelicopterWorld = { support: () => null, blocked: () => null, waterAt
 const flatHit: HelicopterSupport = { y: 0, pitch: 0, roll: 0 };
 /** Open air over an endless flat floor at height 0. */
 const FLAT: HelicopterWorld = { support: (_x, y, _z, _yaw, reach) => (y >= 0 && y - reach <= 0 ? flatHit : null), blocked: () => null, waterAt: () => -Infinity };
-const FLAT_GROUND: ModelGround = { under: (_x, y, _z, _yaw, reach) => (y >= 0 && y - reach <= 0 ? 0 : -Infinity) };
+const FLAT_GROUND: ModelGround = { under: (_x, y, _z, _yaw, reach) => (y >= 0 && y - reach <= 0 ? 0 : -Infinity), tip: () => 0 };
 
 /** One tick of a played trace: the keys, then the state the real step left. */
 interface Tick {
