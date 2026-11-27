@@ -268,9 +268,13 @@ async function selectWorld(w: World, to: Screen = "roster", wanted = ""): Promis
   loadError = false;
   fromWorld = true;
   notice = "";
+  const keepCreator = screen === "create" && to === "create";
   screen = to;
-  render();
-  topOfPage();
+  if (keepCreator) updateWorldDetails();
+  else {
+    render();
+    topOfPage();
+  }
   try {
     const asked = owner("roster").catch((e: Error) => e);
     const info = await json(new URL("entry-world.json", address).href);
@@ -300,7 +304,8 @@ async function selectWorld(w: World, to: Screen = "roster", wanted = ""): Promis
   }
   if (v === version) {
     loadingWorld = false;
-    render();
+    if (screen === "create") updateWorldDetails();
+    else render();
   }
   // A world that still waits on a sign-in is not one to enter or make a survivor in.
   return v === version && !loadError && screen !== "signin";
@@ -373,7 +378,7 @@ function syncScene() {
   const portrait = screen === "create" || !!saved;
   const cover = screen === "spawn" ? mapArt(selected?.mapId, selected?.map)?.cover : undefined;
   document.body.style.setProperty("--world-cover", cover ? "url(" + JSON.stringify(cover) + ")" : "");
-  sceneFor(selected?.address ?? "", portrait, saved ? Uint8Array.from(saved) : look, Math.max(0, spawn), turn, false, screen === "title");
+  sceneFor(screen, selected?.address ?? "", portrait, saved ? Uint8Array.from(saved) : look, Math.max(0, spawn), turn, false);
 }
 
 function panel(title: string, inside: string, primary = "", style = "") {
@@ -537,7 +542,7 @@ function render() {
       : "";
     html = panel("Create a survivor", `<div class="identity-fields">${identityFields(look, draft)}</div>
       <div class="support">${button("customise", customise ? "Hide appearance options" : "Customize appearance", "quiet", `aria-expanded="${customise}"`)}</div>${controls}`,
-      button("spawn", "Choose spawn", "primary", loadingWorld || loadError ? "disabled" : ""), "creator");
+      button("spawn", "Choose spawn", "primary"), "creator");
   } else if (screen === "spawn") {
     const points = data?.spawns ?? [], point = points[spawn], art = mapArt(selected?.mapId, selected?.map);
     const pins = points.map((p, i) => `<button type="button" class="pin" aria-label="${esc(p.name)}" title="${esc(p.name)}" data-action="place" data-index="${i}" aria-pressed="${i === spawn}" style="left:${(1 - p.x / data!.width) * 100}%;top:${(1 - p.z / data!.height) * 100}%"></button>`).join("");
@@ -595,6 +600,17 @@ function render() {
       };
   }
   if (focusKey && focusAttr) root.querySelector<HTMLElement>(focusAttr)?.focus({ preventScroll: true });
+  updateWorldDetails();
+}
+
+function updateWorldDetails() {
+  if (screen === "create") {
+    const advance = root.querySelector<HTMLButtonElement>(".entry-actions .primary")!;
+    advance.dataset.action = loadError ? "retry-world" : "spawn";
+    advance.textContent = loadError ? "Retry world" : "Choose spawn";
+    advance.disabled = loadingWorld;
+    root.querySelector(".message")!.textContent = notice;
+  }
   document.querySelector("#world-label")!.textContent = selected && fromWorld && !["title", "servers"].includes(screen)
     ? [...new Set([selected.name, selected.map].filter(Boolean))].join(" · ") : "";
   syncScene();
@@ -911,7 +927,7 @@ root.addEventListener("input", (e) => {
   const input = e.target as HTMLInputElement;
   if (input.id === "name") {
     draft = input.value;
-    if (notice && validName(draft)) {
+    if (notice && !loadError && validName(draft)) {
       notice = "";
       const message = root.querySelector(".message");
       if (message) message.textContent = "";
