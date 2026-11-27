@@ -6,7 +6,7 @@ import type { Host } from "../../server/host.ts";
 import type { Flown } from "../../server/flight.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { GATE_LAND } from "../../shared/flight/course.ts";
-import { GLIDER_VIEW, SEEK } from "../../shared/flight/glider.ts";
+import { GLIDER_KNOBS, SEEK } from "../../shared/flight/glider.ts";
 import { F_ALIVE, F_GROUNDED } from "../../shared/sim/entities.ts";
 import { STAMINA_UNITS } from "../../shared/sim/character.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
@@ -44,11 +44,11 @@ function tune(l: Lab): void {
 }
 const tuned = new WeakSet<object>();
 
-// The view's knobs, from GLIDER_KNOBS ("lead=1.5,under=2"), for the lab to try in every worker alike.
+// The glider's knobs, from GLIDER_KNOBS ("lead=1.5,pace=0.05"), for the lab to try in every worker alike.
 for (const pair of (process.env.GLIDER_KNOBS ?? "").split(",").filter((x) => x)) {
-  const [name, value] = pair.split("=") as [keyof typeof GLIDER_VIEW, string];
-  if (!(name in GLIDER_VIEW)) throw new Error(`no glider knob ${name}`);
-  GLIDER_VIEW[name] = Number(value);
+  const [name, value] = pair.split("=") as [keyof typeof GLIDER_KNOBS, string];
+  if (!(name in GLIDER_KNOBS)) throw new Error(`no glider knob ${name}`);
+  GLIDER_KNOBS[name] = Number(value);
 }
 
 /** The flyer's character, as the lab's `--traits` says (tools/flight/lab.ts LAB_TRAITS). */
