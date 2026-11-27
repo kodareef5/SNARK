@@ -108,6 +108,8 @@ export const PRICES = {
   jerkUp: 0,
 };
 
+export type Prices = typeof PRICES;
+
 /** What a pilot did, for counts. */
 export class PilotCounts {
   decisions = 0;

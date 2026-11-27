@@ -5,6 +5,7 @@
 
 import type { CollisionWorld } from "../world/collide.ts";
 import type { Aim } from "./course.ts";
+import type { Prices } from "./pilot.ts";
 import type { Traits } from "./traits.ts";
 
 /** What the pilot reads of any craft's state. */
@@ -71,8 +72,8 @@ export interface Craft<S extends CraftState, K> {
   readonly accel: number;
   /** Metres a second it climbs at its steady best. */
   readonly climb: number;
-  /** How often it looks and how far, where not the pilot's own (PRICES.every, PRICES.horizon; a horizon of 0 is each manoeuvre's). */
-  readonly looks?: { readonly every: number; readonly horizon: number };
+  /** Its own of the pilot's prices (PRICES): how often it looks and how far (a horizon of 0 is each manoeuvre's), and any other. */
+  readonly looks?: Partial<Prices>;
   /** A floor ahead (a face turned up) is somewhere it comes down on, not a wall it strikes: a glider sinks onto one. */
   readonly floorsAhead?: boolean;
   /** A scratch state and a scratch set of keys, made once and reused. */
