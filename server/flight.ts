@@ -85,6 +85,9 @@ export interface FlightReport {
   flyers: number;
   decisions: number;
   steps: number;
+  /** Looks a probe ended, and runs given up as worse than the best. */
+  probes: number;
+  pruned: number;
   /** Looks cut by the cap and by the lane, which kept the manoeuvre in hand. */
   cutCap: number;
   cutLane: number;
@@ -92,7 +95,9 @@ export interface FlightReport {
   lastSteps: number;
   mostSteps: number;
   settings: FlightSettings;
-  list: { e: number; craft: string; gate: number; gates: number; hand: string; reserve: number; hits: number; decisions: number; switches: number }[];
+  /** By craft: flyers, look-ahead steps, looks and probes, over every tick. */
+  crafts: Record<string, { flyers: number; steps: number; decisions: number; probes: number }>;
+  list: { e: number; craft: string; gate: number; gates: number; hand: string; reserve: number; hits: number; decisions: number; switches: number; steps: number; probes: number }[];
 }
 
 export class Flight {
@@ -295,11 +300,16 @@ export class Flight {
   }
 
   report(): FlightReport {
-    const b = this.budget, list: FlightReport["list"] = [];
+    const b = this.budget, list: FlightReport["list"] = [], crafts: FlightReport["crafts"] = {};
     for (const f of this.flown.values()) {
-      const p = f.pilot, c = p.counts;
-      list.push({ e: f.e, craft: f.craft.name, gate: p.gate, gates: p.course.n, hand: p.hand >= 0 ? p.craft.manoeuvres[p.hand]!.name : "", reserve: p.now.body.jetSpent, hits: c.hits, decisions: c.decisions, switches: c.switches });
+      const p = f.pilot, c = p.counts, name = f.craft.name;
+      list.push({ e: f.e, craft: name, gate: p.gate, gates: p.course.n, hand: p.hand >= 0 ? p.craft.manoeuvres[p.hand]!.name : "", reserve: p.now.body.jetSpent, hits: c.hits, decisions: c.decisions, switches: c.switches, steps: c.steps, probes: c.probes });
+      const k = (crafts[name] ??= { flyers: 0, steps: 0, decisions: 0, probes: 0 });
+      k.flyers++;
+      k.steps += c.steps;
+      k.decisions += c.decisions;
+      k.probes += c.probes;
     }
-    return { flyers: this.flown.size, decisions: b.decisions, steps: b.steps, cutCap: b.cutCap, cutLane: b.cutLane, lastSteps: this.lastSteps, mostSteps: this.mostSteps, settings: this.settled, list };
+    return { flyers: this.flown.size, decisions: b.decisions, steps: b.steps, probes: b.probes, pruned: b.pruned, cutCap: b.cutCap, cutLane: b.cutLane, lastSteps: this.lastSteps, mostSteps: this.mostSteps, settings: this.settled, crafts, list };
   }
 }

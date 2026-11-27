@@ -100,6 +100,9 @@ export class Budget {
   may: () => boolean = () => true;
   steps = 0;
   decisions = 0;
+  /** Looks a probe ended, and runs given up. */
+  probes = 0;
+  pruned = 0;
   /** Decisions due and not made: over the cap, or the lane had no room. */
   cutCap = 0;
   cutLane = 0;
@@ -492,6 +495,7 @@ export class Pilot<S extends CraftState, K> {
           this.pending = 0;
           this.probesLeft--;
           this.counts.probes++;
+          budget.probes++;
           this.next = tick + prices.every;
           return;
         }
@@ -667,6 +671,7 @@ export class Pilot<S extends CraftState, K> {
         if (cost + at + course.toGo(w, gate, b, at, this.aim2) + prices.jerk * jerk + prices.jerkUp * jerkUp > bound) {
           if (prices.shadow === 0) {
             this.counts.pruned++;
+            budget.pruned++;
             return Infinity;
           }
           this.shadowCut |= 1 << id;
