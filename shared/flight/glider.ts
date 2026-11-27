@@ -16,7 +16,7 @@ import { BodyKeys, BodyState, type BodyCraft } from "./body.ts";
 import type { Fair, Manoeuvre, Ref } from "./craft.ts";
 import { GATE_LAND, GATE_PASS, GATE_STOP, type Aim } from "./course.ts";
 import { scaled } from "./traits.ts";
-import { DROP_BOTTOM, DROP_TOP, dropFolds, dropsAt, gliderEnvelope, type GliderEnvelope } from "./glider-measure.ts";
+import { DROP_BOTTOM, DROP_TOP, diveDrop, dropFolds, dropsAt, gliderEnvelope, type GliderEnvelope } from "./glider-measure.ts";
 
 /** Of the measured glide ratio, the share a plan counts on, for turns and the time to reach trim. */
 const PLAN_SHARE = 0.9;
@@ -27,7 +27,7 @@ const BRAKE_SHARE = 0.8, APPROACH = 3;
 export const MODE_GLIDE = 0, MODE_DIVE = 1, MODE_FLARE = 2, MODE_LET_GO = 3, MODE_FOLD = 4;
 
 /** Manoeuvre ids, in the order of GLIDER_MANOEUVRES. */
-export const SEEK = 0, WIDE_L = 1, WIDE_R = 2, CIRCLE_L = 3, CIRCLE_R = 4, DIVE = 5, DIVE_LINE = 6, FLARE = 7, LET_GO = 8, DROP = 9;
+export const SEEK = 0, WIDE_L = 1, WIDE_R = 2, CIRCLE_L = 3, CIRCLE_R = 4, DIVE = 5, DIVE_LINE = 6, FLARE = 7, LET_GO = 8, DROP = 9, DIVE_LATE = 10;
 
 export const GLIDER_MANOEUVRES: readonly Manoeuvre[] = [
   { id: SEEK, name: "glide", horizon: 45 },
@@ -40,6 +40,7 @@ export const GLIDER_MANOEUVRES: readonly Manoeuvre[] = [
   { id: FLARE, name: "flare", horizon: 45 },
   { id: LET_GO, name: "let go", horizon: 45 },
   { id: DROP, name: "drops", horizon: 45 },
+  { id: DIVE_LATE, name: "dive in late", horizon: 45 },
 ];
 
 /** Ticks a manoeuvre's own part lasts before it glides on as the plain glide does. */
@@ -214,6 +215,13 @@ export class GliderCraft implements BodyCraft {
         ref.vx *= GLIDE_DIVE / l;
         ref.vz *= GLIDE_DIVE / l;
       }
+    } else if (id === DIVE_LATE && aim.kind === GATE_PASS && GLIDER_KNOBS.late !== 0 && lateDive(s, aim, this)) {
+      ref.burst = MODE_DIVE;
+      const l = Math.hypot(ref.vx, ref.vz);
+      if (l > 1e-6) {
+        ref.vx *= GLIDE_DIVE / l;
+        ref.vz *= GLIDE_DIVE / l;
+      }
     } else if (id === FLARE && t < FLARE_TICKS) ref.burst = MODE_FLARE;
     else if (id === LET_GO && t < LET_GO_TICKS) ref.burst = MODE_LET_GO;
     else if (id === DROP) {
@@ -288,6 +296,17 @@ export function staminaPrice(c: GliderCraft, b: Body, need: number): number {
   const share = (need * c.env.trimStamina) / left;
   const tight = clamp((share - 0.4) / 0.6, 0, 1);
   return 0.01 + 0.6 * tight * tight;
+}
+
+/** Metres of hold a dive in late keeps diving by once begun, and metres before a gate it means to be down to the opening's top, to float through level. */
+const LATE_SPARE = 0.3;
+
+/** Whether a dive begun now from trim reaches a pass gate no lower than the top of its opening: glide till then, then dive. */
+function lateDive(s: BodyState, aim: Aim, c: GliderCraft): boolean {
+  const b = s.body, p = c.p;
+  const top = aim.gy + Math.max(0, aim.hh - p.height * 0.5 - PASS_MARGIN), d = Math.hypot(aim.gx - b.x, aim.gz - b.z);
+  const spare = (s.buttons & BTN_SPRINT) !== 0 ? LATE_SPARE : 0, over = b.y + p.height * 0.5 - top;
+  return over > GLIDER_KNOBS.lateTop && over + spare >= diveDrop(c.env, Math.max(0, d - GLIDER_KNOBS.lateLead * c.env.diveInMetres));
 }
 
 /** Metres the body is over the height its aim wants it at: feet over a landing, its middle over a gate's line. */
@@ -394,7 +413,7 @@ const BEHIND = 2.5;
  * step's turn, and how fast it turns, in turns of the step's own; and the seconds a look prices each metre a second
  * squared of change in the level speed's rate, and each radian a second of change in the view's turn.
  */
-export const GLIDER_KNOBS = { lead: 1.15, under: 1.5, slow: 1.5, on: 1, fast: 0, pace: 0.05, view: 0.15, dropLet: 2 };
+export const GLIDER_KNOBS = { lead: 1.15, under: 1.5, slow: 1.5, on: 1, fast: 0, pace: 0.05, view: 0.15, dropLet: 2, late: 1, lateLead: 0.6, lateTop: 0.15 };
 
 /** The keys toward `ref` this tick. */
 export function gliderReflex(s: BodyState, ref: Ref, fair: Fair, c: GliderCraft, keys: BodyKeys): void {
