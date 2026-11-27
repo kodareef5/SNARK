@@ -18,6 +18,8 @@ export class BodyState implements CraftState {
   pitch = 0;
   /** The view's turn last tick, 65536ths of a turn, for a craft whose view swings no faster than it can smoothly. */
   turn = 0;
+  /** The manoeuvre in hand chases a body or flees one. */
+  chasing = false;
   /** Metres a second down at which a touchdown begins to hurt, as the server's rules say; Infinity where nothing says. */
   safeLanding = Infinity;
   /** The pilot's character (Pilot.traits), for what a craft's programs and prices make of it. */

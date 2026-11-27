@@ -106,6 +106,7 @@ export class SuitCraft implements BodyCraft {
     into.landing = from.landing;
     into.pitch = from.pitch;
     into.turn = from.turn;
+    into.chasing = from.chasing;
   }
 
   open(m: Manoeuvre, s: BodyState): boolean {
@@ -149,6 +150,7 @@ export class SuitCraft implements BodyCraft {
     const cruise = Math.min(env.hover, scaled(env.hover, tr.pace, 0.85, 1.2));
     const cap = id === SLOW && t < SLOW_TICKS ? env.lift : id === CLIMB_UP && t < CLIMB_TICKS ? env.lift : cruise;
     seek(s.body, aim, this.p, env, tr, cap, id !== CENTRE, ref);
+    s.chasing = aim.kind === GATE_CATCH || aim.kind === GATE_FLEE;
     if (VIEW.ahead > 0 && aim.dist > VIEW.ahead) ref.look = Math.atan2(aim.tx - s.body.x, aim.tz - s.body.z);
     s.landing = ref.land;
     const b = s.body;
@@ -219,10 +221,13 @@ export class SuitCraft implements BodyCraft {
   price(from: BodyState, to: BodyState, need: number): number {
     const spent = to.body.jetSpent - from.body.jetSpent, price = reservePrice(from.body, need);
     // A burst gone off is dearer to a pilot slow to use one and cheaper to an eager one, by what a burst costs.
-    const burst = to.fired && !from.fired ? this.env.costUp * price * (scaled(1, from.traits.eagerness, 2.2, 0.35) - 1) : 0;
+    const burst = to.fired && !from.fired ? this.env.costUp * price * (scaled(1, from.traits.eagerness, 2.2, 0.35) - 1) + (to.chasing ? 0 : BURST.price) : 0;
     return spent * price + burst;
   }
 }
+
+/** Seconds a burst's jolt is priced at beside its reserve, where it chases or flees nothing: it must win more to be worth watching. */
+export const BURST = { price: 0.3 };
 
 /** Reserve ticks kept beyond what a descent takes before it comes down to fill up. */
 const DESCENT_SPARE = 20;
