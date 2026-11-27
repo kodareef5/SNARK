@@ -1,7 +1,7 @@
 // What a verb of the stage works with: the body it runs, and the stage's helpers handed to every verb (StageApi). One
 // file per verb sits beside this one; index.ts lists them.
 
-import type { Scene, Step, Target } from "../../../shared/cast/catalogue.ts";
+import type { Outcome, Scene, Step, Target } from "../../../shared/cast/catalogue.ts";
 import type { Queue } from "../../../shared/cast/queue.ts";
 import type { Character, Part, Story } from "../../../shared/cast/state.ts";
 import type { VerbSpec } from "../../../shared/cast/verbs.ts";
@@ -64,6 +64,8 @@ export interface Body {
   /** Cowering, then running from here; watching trouble from a way off, facing this. */
   fleeAfter: { x: number; z: number; cry: { n: number } } | null;
   watching: { x: number; z: number } | null;
+  /** The survivor whose blow killed it, told before its death is seen. */
+  killer: string | null;
 }
 
 /** The stage as a verb sees it: one object, made once, its tick and players set each tick. */
@@ -96,6 +98,10 @@ export interface StageApi {
   fight(b: Body, t: Target): void;
   driveTo(b: Body, t: { x: number; z: number }, then: "alight" | "stay" | "none", fast?: boolean): void;
   leave(b: Body, pace?: string): void;
+  /** A role's steps in the story's beat now. */
+  steps(s: Story, role: string): readonly Step[];
+  /** Gives an outcome to the body's story's player, then on to the next step unless the story moved on because of it. */
+  outcome(b: Body, o: Outcome): void;
 }
 
 /** One kind of step as the stage runs it. */

@@ -1,0 +1,86 @@
+{
+  "id": "tourists:follow_the_umbrella",
+  "name": "Follow the umbrella",
+  "about": "A tour guide talks over everything under a raised umbrella, and the group follows it anywhere. Speak to them and the group follows you instead; the guide thanks you, or they wander off and are lost.",
+  "roles": [
+    { "role": "guide", "archetypes": ["cast:worker"], "count": [1, 1] },
+    { "role": "group", "archetypes": ["cast:tourist"], "count": [3, 6] }
+  ],
+  "place": { "tags": ["plaza", "landmark", "sidewalk"] },
+  "tags": ["social", "comic"],
+  "needs": ["walk", "emote", "speech"],
+  "weight": 2,
+  "cooldown": 600,
+  "most": 300,
+  "repeat": "sometimes",
+  "hours": [[9, 17]],
+  "lines": {
+    "tour": ["Stay with the umbrella! The umbrella is your mother now!", "On your left, a dinosaur. Don't look at it. Look at the umbrella."],
+    "follow": ["Is this part of it? It must be part of it.", "Excuse me, young man. That's our umbrella. We're your group now."],
+    "thanks": ["You found them! Here, for your trouble.", "All of them, every one. Bless you."],
+    "lost": ["We had six. Who has the umbrella now?", "Where did they all go?"]
+  },
+  "start": "tour",
+  "beats": {
+    "tour": {
+      "script": {
+        "guide": [
+          { "do": "goto", "to": "place" },
+          { "do": "say", "line": "tour" },
+          { "do": "emote", "emote": "point", "s": [3, 5] },
+          { "do": "say", "line": "tour" },
+          { "do": "wait", "s": [20, 40] }
+        ],
+        "group": [
+          { "do": "goto", "to": { "role": "guide" } },
+          { "do": "face", "to": { "role": "guide" } },
+          { "do": "wait", "s": [30, 50] }
+        ]
+      },
+      "on": { "talked": "follow", "waved": "follow", "done": "end" },
+      "most": 150
+    },
+    "follow": {
+      "script": {
+        "group": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "follow" },
+          { "do": "goto", "to": "player" },
+          { "do": "wait", "s": [8, 15] }
+        ],
+        "guide": [
+          { "do": "emote", "emote": "facepalm" },
+          { "do": "goto", "to": "player" }
+        ]
+      },
+      "on": {
+        "done": { "roll": { "thanks": 3, "lost": 1 }, "good": ["thanks"], "bad": ["lost"] },
+        "left": "lost"
+      },
+      "most": 90
+    },
+    "thanks": {
+      "script": {
+        "guide": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "thanks" },
+          { "do": "emote", "emote": "bow" }
+        ]
+      },
+      "then": [
+        { "do": "give", "item": "core:berry", "n": 5 },
+        { "do": "add", "name": "tours_rescued", "by": 1 },
+        { "do": "follow_up", "scene": "tourists:follow_the_umbrella", "after": [1200, 2400], "same": "guide" }
+      ]
+    },
+    "lost": {
+      "script": {
+        "guide": [
+          { "do": "say", "line": "lost" },
+          { "do": "emote", "emote": "cry", "s": [3, 5] }
+        ]
+      },
+      "then": [{ "do": "set", "name": "umbrella", "to": "lost_a_tour" }]
+    }
+  }
+}
