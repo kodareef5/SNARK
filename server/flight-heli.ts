@@ -7,6 +7,7 @@
 
 import type { Course } from "../shared/flight/course.ts";
 import { gatePace, HELI_PRICES, HeliCraft, HeliCraftBase, heliCourse, heliHit, heliKeys, HeliModelCraft, type HeliHurt, type HeliState } from "../shared/flight/heli.ts";
+import { HeliNear } from "../shared/flight/heli-near.ts";
 import { Budget, Crowd, Pilot } from "../shared/flight/pilot.ts";
 import { traitsOf, type Traits } from "../shared/flight/traits.ts";
 import type { Body } from "../shared/sim/character.ts";
@@ -65,6 +66,10 @@ export interface HeliReport {
   steps: number;
   cutCap: number;
   cutLane: number;
+  /** Look-ahead steps in the last tick flown and the most in one tick; grids of the world round a model made (heli-near.ts). */
+  lastSteps: number;
+  mostSteps: number;
+  grids: number;
   /** Microseconds the pilots took in the last tick they flew, the most in one tick, and over all ticks flown. */
   lastMicros: number;
   mostMicros: number;
@@ -86,6 +91,9 @@ export class HeliFlight {
   private readonly crowd = new Crowd();
   private tick = -1;
   private tickMicros = 0;
+  private tickSteps = 0;
+  private lastSteps = 0;
+  private mostSteps = 0;
   private lastMicros = 0;
   private mostMicros = 0;
   private micros = 0;
@@ -228,6 +236,9 @@ export class HeliFlight {
   /** Closes the last tick's count of time. */
   private close(): void {
     if (this.tick < 0) return;
+    this.lastSteps = this.budget.steps - this.tickSteps;
+    if (this.lastSteps > this.mostSteps) this.mostSteps = this.lastSteps;
+    this.tickSteps = this.budget.steps;
     this.lastMicros = this.tickMicros;
     if (this.tickMicros > this.mostMicros) this.mostMicros = this.tickMicros;
     this.micros += this.tickMicros;
@@ -241,7 +252,7 @@ export class HeliFlight {
       const p = f.pilot, c = p.counts;
       list.push({ e: f.e, gate: p.gate, gates: p.course.n, hand: p.hand >= 0 ? p.craft.manoeuvres[p.hand]!.name : "", hits: c.hits, decisions: c.decisions, switches: c.switches, fuel: Math.round(p.now.body.fuel * 100) / 100 });
     }
-    return { flyers: this.flown.size, decisions: b.decisions, steps: b.steps, cutCap: b.cutCap, cutLane: b.cutLane, lastMicros: Math.round(this.lastMicros), mostMicros: Math.round(this.mostMicros), micros: Math.round(this.micros + this.tickMicros), ticks: this.ticks, list };
+    return { flyers: this.flown.size, decisions: b.decisions, steps: b.steps, cutCap: b.cutCap, cutLane: b.cutLane, lastSteps: this.lastSteps, mostSteps: this.mostSteps, grids: HeliNear.builds, lastMicros: Math.round(this.lastMicros), mostMicros: Math.round(this.mostMicros), micros: Math.round(this.micros + this.tickMicros), ticks: this.ticks, list };
   }
 }
 

@@ -107,7 +107,7 @@ let lastWhy = "", dumped = 0;
 function pose(w: CollisionWorld, s: HeliState): [number, number] {
   const real = helicopterWorld(w).blocked(s.full, s.full, DEF) !== null ? 1 : 0;
   loadModel(poseBody, s.full);
-  poseNear.ensure(w, poseBody.x, poseBody.z, 0, 0);
+  poseNear.ensure(w, poseBody.x, poseBody.y, poseBody.z, 0, 0);
   poseOut.blocked = null;
   poseOut.impactSpeed = 0;
   poseOut.rotorHit = false;

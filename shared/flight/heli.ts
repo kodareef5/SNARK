@@ -382,7 +382,7 @@ export class HeliModelCraft extends HeliCraftBase {
   step(w: CollisionWorld, s: HeliState, keys: HelicopterInput): number {
     const b = s.body, g0 = b.grounded, out = this.met;
     const near = (s.near ??= new HeliNear(this.shapes));
-    near.ensure(w, b.x, b.z, b.vx, b.vz);
+    near.ensure(w, b.x, b.y, b.z, b.vx, b.vz);
     stepModel(this.model, b, keys, near, out);
     near.strike(b, out);
     return heliHit(this.env, out, s.landing, g0, b.grounded, out.impactSpeed);

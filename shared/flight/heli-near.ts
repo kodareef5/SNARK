@@ -91,6 +91,10 @@ const HALF = (CELL * SIDE) / 2;
 /** Most boxes and most entries of the cells' lists. */
 const MOST = 6000;
 const ENTRIES = 40000;
+/** Metres under and over the craft a grid holds what is built, and how far inside that band the craft must stay. */
+const BAND_DOWN = 24;
+const BAND_UP = 30;
+const BAND_KEEP = 12;
 /** Steps between looks at whether what is built in the grid changed. */
 const RECHECK = 240;
 
@@ -104,6 +108,7 @@ export class HeliNear implements ModelGround {
   readonly shapes: HeliShapes;
   private world: CollisionWorld | null = null;
   private x0 = 0;
+  private y0 = 0;
   private z0 = 0;
   private count = 0;
   private readonly box = new Float64Array(MOST * B);
@@ -126,15 +131,15 @@ export class HeliNear implements ModelGround {
   }
 
   /** Makes the grid round (x, z) again where it does not hold the craft there, or what is built in it changed. */
-  ensure(w: CollisionWorld, x: number, z: number, vx: number, vz: number): void {
+  ensure(w: CollisionWorld, x: number, y: number, z: number, vx: number, vz: number): void {
     const r = this.shapes.reach + 2;
-    if (w === this.world && x - r > this.x0 && z - r > this.z0 && x + r < this.x0 + 2 * HALF && z + r < this.z0 + 2 * HALF) {
+    if (w === this.world && x - r > this.x0 && z - r > this.z0 && x + r < this.x0 + 2 * HALF && z + r < this.z0 + 2 * HALF && y > this.y0 - BAND_DOWN + BAND_KEEP && y < this.y0 + BAND_UP - BAND_KEEP) {
       if (++this.since < RECHECK) return;
       this.since = 0;
       if (this.versions(w) === this.stamp) return;
     }
     // Centred a little ahead, where the looks will go.
-    this.build(w, x + vx * 0.6 - HALF, z + vz * 0.6 - HALF);
+    this.build(w, x + vx * 0.6 - HALF, y, z + vz * 0.6 - HALF);
   }
 
   private versions(w: CollisionWorld): number {
@@ -148,9 +153,10 @@ export class HeliNear implements ModelGround {
     return v;
   }
 
-  private build(w: CollisionWorld, x0: number, z0: number): void {
+  private build(w: CollisionWorld, x0: number, y0: number, z0: number): void {
     this.world = w;
     this.x0 = x0;
+    this.y0 = y0;
     this.z0 = z0;
     this.count = this.entries = 0;
     this.head.fill(-1);
@@ -167,7 +173,7 @@ export class HeliNear implements ModelGround {
   static builds = 0;
 
   private gather(store: StructureStore): void {
-    const n = store.query(this.x0, this.z0, this.x0 + 2 * HALF, this.z0 + 2 * HALF, found);
+    const n = store.query(this.x0, this.z0, this.x0 + 2 * HALF, this.z0 + 2 * HALF, found, this.y0 - BAND_DOWN, this.y0 + BAND_UP);
     const parts = store.parts, boxes = parts.box, hulls = parts.hulls;
     for (let i = 0; i < n; i++) {
       const ref = found.refs[i]!, t = store.chunks[Math.floor(ref / 65536)]!, slot = ref & 0xffff, kind = t.kind[slot]!;

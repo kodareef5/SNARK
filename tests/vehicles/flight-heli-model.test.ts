@@ -96,7 +96,7 @@ test("the model sets down level on a pad's top, and a tilted touchdown strikes b
   t.body.qw = Math.cos(0.06);
   t.body.vy = -1;
   const o = out(), near = new HeliNear(heliShapes(def));
-  near.ensure(w, t.body.x, t.body.z, 0, 0);
+  near.ensure(w, t.body.x, t.body.y, t.body.z, 0, 0);
   const m = heliModel(def), flat = heliKeys();
   flat.forward = -0.35;
   for (let k = 0; k < 40 && o.blocked === null && !t.body.grounded; k++) stepModel(m, t.body, flat, near, o);
