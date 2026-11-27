@@ -3,20 +3,24 @@
 // a hunt; a wild flyer never; the cheat; and the craft's own reflex and envelope.
 
 import { expect, test } from "bun:test";
+import { heapStats } from "bun:jsc";
 import { orderMove } from "../../client/core/courses.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { ORDERED } from "../../server/courses.ts";
 import type { EntityRecord } from "../../server/records.ts";
 import { Ref } from "../../shared/flight/craft.ts";
+import { Course, GATE_LAND, GATE_PASS } from "../../shared/flight/course.ts";
+import { Budget, Crowd, Pilot } from "../../shared/flight/pilot.ts";
+import { TICK_DT } from "../../shared/coords.ts";
 import { BodyKeys } from "../../shared/flight/body.ts";
 import { CreatureCraft, CreatureState, SEEK } from "../../shared/flight/creature.ts";
 import { creatureEnvelope } from "../../shared/flight/creature-measure.ts";
 import { CMD_ORDER, ORDER_ALL, ORDER_STAY, RESULT_OK } from "../../shared/net/protocol.ts";
-import { BTN_BRAKE, BTN_JUMP, BTN_SPRINT, MODE_FLYER, MODE_WALK } from "../../shared/sim/character.ts";
+import { BTN_BRAKE, BTN_JUMP, BTN_SPRINT, MODE_FLYER, MODE_WALK, stepBody } from "../../shared/sim/character.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { COURSE_ONCE, course } from "../../shared/world/course.ts";
 import type { Harness } from "../fixtures/net.ts";
-import { coreRegistry } from "../fixtures/world.ts";
+import { coreRegistry, flatWorld } from "../fixtures/world.ts";
 import { camp } from "../kit/kit.ts";
 
 const reg = coreRegistry();
@@ -156,4 +160,59 @@ test("the reflex holds jump to fly, sprints past its flying speed and brakes to 
   craft.reflex(s, ref, { turn: 0 }, keys);
   expect(keys.buttons & BTN_BRAKE).toBe(BTN_BRAKE);
   expect(craft.manoeuvres[SEEK]!.name).toBe("seek");
+});
+
+/** A pilot of the creature on a flat world, flown from (128, 10, 40) through a way point to land at (150, 200). */
+function piloted() {
+  const w = flatWorld(4), p = w.reg.tamedMove[w.kind("core:pteranodon")]!;
+  const craft = new CreatureCraft(p);
+  const course = new Course().fit(p.radius, p.height, craft.cruise, craft.climb, craft.accel);
+  course.add(GATE_PASS, 140, 12, 120, 0, 1, 3, 2, 0);
+  course.add(GATE_LAND, 150, 0, 200, 0, 1, 2, 2, 2);
+  course.faceAlong(128, 40);
+  const pilot = new Pilot(craft, course, p.radius, p.height);
+  pilot.prices = { ...pilot.prices, ...craft.looks };
+  const reset = (): void => {
+    const b = pilot.now.body;
+    b.x = 128;
+    b.y = 10;
+    b.z = 40;
+    b.vx = b.vy = b.vz = 0;
+    b.mode = MODE_FLYER;
+    b.grounded = false;
+  };
+  reset();
+  const crowd = new Crowd(), budget = new Budget();
+  const run = (ticks: number): void => {
+    for (let t = 0; t < ticks && !pilot.done; t++) {
+      budget.left = budget.full = 300;
+      const b = pilot.now.body;
+      const k = pilot.tick(w, t, crowd, budget);
+      stepBody(w, b, 0, k.moveZ, k.yaw, k.pitch, k.buttons, p, TICK_DT);
+      pilot.struck(craft.after(pilot.now, k.buttons, 0, false));
+    }
+  };
+  return { pilot, run, reset };
+}
+
+test("on its own the pilot flies a way point and lands at its place, nothing struck", () => {
+  const { pilot, run } = piloted();
+  run(600);
+  expect([pilot.done, pilot.counts.gates, pilot.counts.hits, pilot.now.body.mode]).toEqual([true, 2, 0, MODE_WALK]);
+});
+
+test("a look allocates nothing", () => {
+  const { pilot, run, reset } = piloted();
+  run(60);
+  const stepped = pilot.counts.steps;
+  Bun.gc(true);
+  const before = heapStats().heapSize;
+  for (let rep = 0; rep < 6; rep++) {
+    reset();
+    pilot.course.version++;
+    run(150);
+  }
+  // Some thousands of look-ahead steps, and no more than a few kilobytes of the engine's own.
+  expect(pilot.counts.steps - stepped).toBeGreaterThan(3000);
+  expect(heapStats().heapSize - before).toBeLessThan(64 * 1024);
 });
