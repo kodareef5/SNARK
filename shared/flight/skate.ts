@@ -311,6 +311,20 @@ export class SkateCraft implements Craft<SkateRide, SkateKeys> {
     return rolling && speed > TRICK_SPEED;
   }
 
+  /**
+   * Past its own part, or its pop gone and its trick asked, a manoeuvre carves on as the plain carve does. What `s`
+   * remembers is the manoeuvre in hand's, so only one under way (`t` past 0) is judged by it.
+   */
+  alike(m: Manoeuvre, t: number, s: SkateRide): number {
+    const id = m.id;
+    if (id === CARVE) return -1;
+    if (id >= OLLIE_NOW && id <= OLLIE_LIP) return t > 0 && s.popped && s.body.grounded ? CARVE : -1;
+    if (id >= TRICK_FLIP && id <= TRICK_SPIN) return t > 0 && s.popped && s.asked && s.body.grounded ? CARVE : -1;
+    const part = id === WIDE_L || id === WIDE_R ? WIDE_TICKS : id === TURN_L || id === TURN_R ? TURN_TICKS : id === BRAKE ? BRAKE_TICKS
+      : id === SLOW ? SLOW_TICKS : id === BACK ? BACK_TICKS : id === MANUAL_ON ? MANUAL_TICKS : Infinity;
+    return t >= part ? CARVE : -1;
+  }
+
   begin(_m: Manoeuvre, s: SkateRide): void {
     s.popped = false;
     s.asked = false;
