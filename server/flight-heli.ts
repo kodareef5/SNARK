@@ -215,11 +215,11 @@ export class HeliFlight {
       for (let cx = c0x; cx <= c1x; cx++) {
         for (let o = ents.chunkHead[cz * dims.chunksX + cx]!; o >= 0; o = ents.next[o]!) {
           if (o === f.e || (ents.flags[o]! & F_ALIVE) === 0) continue;
-          const dx = ents.x[o]! - x, dz = ents.z[o]! - z;
-          if (dx * dx + dz * dz > SEEN * SEEN) continue;
+          const dx = ents.x[o]! - x, dz = ents.z[o]! - z, d2 = dx * dx + dz * dz;
+          if (d2 > SEEN * SEEN) continue;
           const p = reg.move[ents.kind[o]!];
           if (!p) continue;
-          crowd.add(ents.x[o]!, ents.y[o]!, ents.z[o]!, ents.vx[o]!, ents.vy[o]!, ents.vz[o]!, p.radius, p.height);
+          crowd.near(d2, ents.x[o]!, ents.y[o]!, ents.z[o]!, ents.vx[o]!, ents.vy[o]!, ents.vz[o]!, p.radius, p.height);
         }
       }
     }
