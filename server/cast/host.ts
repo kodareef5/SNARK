@@ -460,7 +460,7 @@ export class CastHost {
       },
       say: (pid, name, text) => {
         const e = ent(pid);
-        if (e >= 0) chat.npcSay(name, ents.x[e]!, ents.y[e]!, ents.z[e]!, text);
+        if (e >= 0) chat.npcSay(name, ents.x[e]!, ents.y[e]!, ents.z[e]!, text, undefined, e);
       },
       spawnCar: (kind, x, z, yaw) => {
         const e = this.ctx.park(kind, x, z, yaw);
