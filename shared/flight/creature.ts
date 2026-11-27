@@ -55,6 +55,10 @@ const LAND_OVER = 2, LAND_SLOPE = 0.2, LET_GO_NEAR = 0.6;
 const WALK_NEAR = 6;
 /** Metres a second of level speed under which it lets go over a landing. */
 const LET_GO_SPEED = 1.2;
+/** Of the facing's turn left, the share the look leads it by a tick; and of its turn rate, the most the turn changes in a tick. */
+const TURN_EASE = 0.35, TURN_RAMP = 0.25;
+/** Seconds each 65536th of a turn a tick of change in the facing's turn is worth. */
+const SWING_PRICE = 0.0003;
 /** Seconds of slowing past what its flight sheds at which the reflex brakes. */
 const BRAKE_LEAD = 0.25;
 /** Metres a second into something below which a touch is a graze, not a contact. */
@@ -82,10 +86,16 @@ export class CreatureState extends BodyState {
   vy0 = 0;
   vz0 = 0;
   mode0 = 0;
+  yaw0 = 0;
+  /** How far the facing turned in the last step, 65536ths of a turn, and the sum of its changes from step to step. */
+  turned = 0;
+  swing = 0;
 }
 
 export class CreatureCraft implements BodyCraft {
   readonly name = "creature";
+  /** Measured best in the lab: a change of level acceleration priced, and a look that only checks the plan while it holds. */
+  readonly looks = { jerk: 0.005, probe: 3, probeSlack: 0.4 };
   readonly manoeuvres = CREATURE_MANOEUVRES;
   readonly cruise: number;
   readonly accel: number;
@@ -131,6 +141,9 @@ export class CreatureCraft implements BodyCraft {
     a.vy0 = f.vy0;
     a.vz0 = f.vz0;
     a.mode0 = f.mode0;
+    a.yaw0 = f.yaw0;
+    a.turned = f.turned;
+    a.swing = f.swing;
   }
 
   open(m: Manoeuvre, s: BodyState): boolean {
@@ -138,6 +151,17 @@ export class CreatureCraft implements BodyCraft {
     if (id === ROLL) return b.mode === MODE_FLYER && b.rollWait <= 2 && (b.mflags & MF_NO_SPRINT) === 0 && b.stamina >= this.env.roll + this.env.fly * 30;
     if (id === LET_GO) return b.mode === MODE_FLYER;
     return true;
+  }
+
+  alike(m: Manoeuvre, t: number, s: BodyState, passing: boolean): number {
+    const id = m.id;
+    // Past its own part, or its roll gone off, a manoeuvre seeks as the plain seek does; with no pass gate ahead the
+    // line through a gate is its middle.
+    if (id === CENTRE) return passing ? -1 : SEEK;
+    if (id === SEEK || id === HOLD || id === LET_GO) return -1;
+    if (id === ROLL) return t > 0 && s.fired ? SEEK : -1;
+    const part = id === WIDE_L || id === WIDE_R ? WIDE_TICKS : id === CLIMB ? CLIMB_TICKS : id === DIVE ? DIVE_TICKS : id === SLOW ? SLOW_TICKS : id === BRAKE ? BRAKE_TICKS : id === LEVEL ? LEVEL_TICKS : OVER_TICKS;
+    return t >= part ? SEEK : -1;
   }
 
   begin(_m: Manoeuvre, s: BodyState): void {
@@ -244,7 +268,9 @@ export class CreatureCraft implements BodyCraft {
     const roll = to.fired && !from.fired ? (env.roll / Math.max(1, env.regen * TICK_RATE)) * scaled(ROLL_SHARE, from.traits.eagerness, 2, 0.3) : 0;
     // Let go, it comes down unhurt at any speed: none of the braking a course counts for a touchdown is owed.
     const down = to.landing && to.body.mode === MODE_FLYER && to.body.vy < 0 ? to.body.vy / this.accel : 0;
-    return (spent > 0 ? spent * unit : 0) + roll + down;
+    // A facing swung one way and back is worth some time to a smooth pilot.
+    const swing = ((to as CreatureState).swing - (from as CreatureState).swing) * SWING_PRICE;
+    return (spent > 0 ? spent * unit : 0) + roll + down + swing;
   }
 }
 
@@ -263,6 +289,9 @@ export function staminaPrice(b: Body, need: number, rate: number, env: CreatureE
 export function creatureAfter(s: CreatureState, env: CreatureEnvelope, buttons: number): number {
   const b = s.body;
   s.buttons = buttons;
+  const turned = wrap(b.yaw - s.yaw0);
+  s.swing += Math.abs(turned - s.turned);
+  s.turned = turned;
   if (stepOut.rolled) s.fired = true;
   if (s.mode0 !== MODE_FLYER) return stepOut.wallInto > GRAZE ? stepOut.wallInto : 0;
   // Set down from its flight it is unhurt: no contact.
@@ -362,12 +391,22 @@ export function creatureReflex(s: CreatureState, ref: Ref, fair: Fair, env: Crea
   s.vy0 = b.vy;
   s.vz0 = b.vz;
   s.mode0 = b.mode;
+  s.yaw0 = b.yaw;
   const flying = b.mode === MODE_FLYER;
   const level = Math.sqrt(ref.vx * ref.vx + ref.vz * ref.vz);
   if (s.view < 0) s.view = b.yaw;
   // The view: toward where it is asked to face, or the way it is asked to go, no faster than fairness allows.
   const face = ref.face === ref.face ? ref.face : level > 0.3 ? Math.atan2(ref.vx, ref.vz) : s.view * TO_RAD;
-  let turn = wrap(Math.round(face * YAW) - s.view);
+  let want = Math.round(face * YAW);
+  if (flying) {
+    // In the air the look leads the facing by what the facing should turn this tick: the turn eases in and out, a part
+    // of what is left and no more than a step past the last tick's, as a hand on a mouse does.
+    const rate = Math.max(1, Math.round(env.turn * TICK_DT * YAW)), ramp = Math.max(1, Math.round(rate * TURN_RAMP));
+    const left = wrap(want - b.yaw), last = s.turned;
+    const ease = clamp(Math.round(left * TURN_EASE), -rate, rate);
+    want = b.yaw + clamp(ease, last - ramp, last + ramp);
+  }
+  let turn = wrap(want - s.view);
   if (fair.turn > 0) turn = clamp(turn, -fair.turn, fair.turn);
   const view = (s.view + turn) & 0xffff;
   keys.yaw = s.view = view;
