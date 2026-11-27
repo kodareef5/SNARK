@@ -225,6 +225,8 @@ export class Pilot<S extends CraftState, K> {
   private readonly lastScores: Float64Array;
   private twinHand = -1;
   private lookPassing = false;
+  /** Whether the look's gate stands still: one that moves is looked at in full, every run to its end. */
+  private lookStill = true;
   /** Manoeuvres this pass of the look has scored, as bits. */
   private flown = 0;
   /** A probe under way, its verdict (0 none, 1 held, 2 failed), and the last full look's pick: its score, tick, gate and course. */
@@ -400,6 +402,7 @@ export class Pilot<S extends CraftState, K> {
       this.urgent = false;
       // A gate that moves (a body chased or fled) is looked at in full each time.
       const still = gate >= course.n || (course.vx[gate] === 0 && course.vy[gate] === 0 && course.vz[gate] === 0 && course.kind[gate] !== GATE_CATCH && course.kind[gate] !== GATE_FLEE);
+      this.lookStill = still;
       this.probing = routine && still && hand >= 0 && prices.probe > 0 && this.probesLeft > 0 && this.refTick >= 0 && this.refCourse === course;
       this.verdict = 0;
       this.shadowCut = 0;
@@ -445,7 +448,7 @@ export class Pilot<S extends CraftState, K> {
         }
       }
       // A run that stands worse than the best finished by the slack is given up; one in hand never is.
-      const bound = i === from || this.bestCost === Infinity ? Infinity : this.bestCost + prices.prune - margin;
+      const bound = i === from || this.bestCost === Infinity || !this.lookStill ? Infinity : this.bestCost + prices.prune - margin;
       let cost: number;
       if (twin >= 0) {
         cost = this.scores[twin]!;
