@@ -7,7 +7,7 @@ and commands a browser sends, and has no powers a player lacks.
 
 | File | Contents |
 | --- | --- |
-| `main.ts` | Process entry: arguments, the key file, the manifest and the map fetched from the server, the 60 Hz timer, the pipes, joining again after a dropped link, and travel between servers |
+| `main.ts` | Process entry: arguments, the key file, the 60 Hz timer, the pipes, joining again after a dropped link, and travel between servers |
 | `mcp.ts` | The protocol: JSON-RPC 2.0, one object a line, in both eras (below) |
 | `defs.ts` | The tools as a client lists them: arguments, answers, annotations, and the instructions |
 | `tools.ts` | `Agent`: what each tool does, as commands and tasks, and status |
@@ -17,7 +17,7 @@ and commands a browser sends, and has no powers a player lacks.
 | `commands.ts` | Commands at ten a second, and each one's result |
 | `travel.ts` | The travel tool and the cluster's servers |
 | `socket.ts` | WebSocket as a `Connection`, as the shell has it |
-| `join.ts` | Joining a server as a survivor: the clips' hash, the map read whole, the session |
+| `join.ts` | Joining a server as a survivor: the manifest and the map fetched and read whole, the clips' hash, the session |
 | `gateway.ts` | The grunt protocol (`grunt/protocol.md`) for a server: a WebSocket at `/grunt`, one survivor a connection |
 | `grunt.ts` | A survivor as a grunt world: its senses as the protocol's channels, the controls as the Agent's inputs and tools |
 | `plan.ts` | The build helper: a plan's pieces resolved to slots of a base by the pose the game gives each, checked whole on a scratch store |
@@ -25,7 +25,8 @@ and commands a browser sends, and has no powers a player lacks.
 | `focus.ts` | The focus channel: what the crosshair is on, by the ray the server casts, and what the use key would do |
 
 The zone may import `shared`, `content`, `client/core` and `grunt` (the
-protocol and its endpoint, for the gateway), and Bun's built-ins. It names nothing of the server's. Ways are found in `shared/world`:
+protocol and its endpoint, for the gateway), and the `bun:` and `node:` built-ins. It names nothing of the server's.
+Ways are found in `shared/world`:
 `path.ts` on the ground, `layers.ts` up stairs, over bridges and across water,
 both written against `CollisionWorld` so that creatures can use them too.
 
@@ -97,7 +98,7 @@ left, ten a sector); a storey is chosen with `y`.
 | `attack` | Melee or bare hands, or from range with a bow, crossbow, slingshot, gun or bola: it loads `ammo`, keeps its distance and leads the target. `until` out, dead or an item count. Riding, the mount bites |
 | `open` | A box, bag, station or door; a knocked-out creature, or one of your tribe's, opens its inventory |
 | `move_item` | A stack by slot or item between `self`, `box` (the open one) and `ground` |
-| `craft` | In the hands, or at a station (`at`, else the nearest of yours), learning the engram with `learn` |
+| `craft` | In the hands, or at a station (`at`, else the nearest of the right kind), learning the engram with `learn` |
 | `use_item` | Eats; drinks from a skin, or `water` where you stand or swim; wears armour; takes a weapon or tool in hand; loads ammunition; fits an attachment. With `on`, food or a narcotic into a knocked-out creature, a saddle onto a tame |
 | `mount` | Gets on a saddled tame or into a car at its door; `off` gets off or out |
 | `carry` | Picks up a small creature or an egg; `put` down or throw |
@@ -195,7 +196,7 @@ hunter comes, it ends like any task.
 
 - Breeding beyond carrying an egg: claiming a baby and feeding it.
 - Grenades thrown at a target, and the pteranodon's grab.
-- Refuelling a car: nothing in the game does yet.
+- Refuelling a car. The game can; the agent has no tool for it.
 
 ## The grunt gateway
 
@@ -217,7 +218,7 @@ before it) offer, by the pose the game gives the slot (`slotsNear`), so no table
 places is kept, a piece the content adds is built by the same rule, and a base
 turned any way is joined as it stands; a whole plan is checked first on
 a scratch copy of the structure store with the server's own checks in its order
-(room, height, enemies, support). A base is known by any of its foundations and its
+(height, room, enemies, support). A base is known by any of its foundations and its
 grid is that foundation's; any piece of it finds it. `survey` reads a base back as
 plan pieces; `remove` picks up (within the 30 s window) or demolishes; the repair
 assist mends a base's pieces as the cooldown allows, and `damaged`/`repaired`

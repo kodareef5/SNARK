@@ -1,0 +1,33 @@
+{
+  "id": "waterfront:metal_detector",
+  "name": "Forty years of bottle caps",
+  "pitch": "A retiree sweeps the beach with a metal detector, sure that today is the day. Forty years of bottle caps say otherwise, unless the player buries something for him.",
+  "roles": [
+    { "role": "seeker", "who": "a retired dentist in socks and sandals, cast:tourist, headphones over a sun hat" }
+  ],
+  "place": ["beach", "quiet"],
+  "player": [
+    "Drop something shiny where he is about to sweep",
+    "Dig beside him with a pick and find nothing, loudly",
+    "Pick up what he finds and run"
+  ],
+  "escalates": "If the player buries a pistol he digs it up, holds it aloft in triumph and the whole beach screams. The next day there are nine of him, all told by him where the treasure is, and one of them brings a lawyer.",
+  "beats": [
+    "He sweeps, it beeps, he kneels and digs",
+    "A bottle cap; he pockets it anyway",
+    "A real find, or a theft, or a crowd, by what the player did",
+    "He comes back tomorrow with friends, or with the police"
+  ],
+  "tone": ["wholesome", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "give", "carry", "memory", "follow_up", "crowd"],
+  "items": ["core:pick", "core:pistol", "core:ingot"],
+  "lines": [
+    "Beep means hope.",
+    "Bottle cap. Lovely one, though. Nineteen ninety-four.",
+    "Is this... is this a gun? Is this mine now?",
+    "My grandson said I'd never find anything. My grandson is wrong!"
+  ],
+  "hours": [6, 11]
+}

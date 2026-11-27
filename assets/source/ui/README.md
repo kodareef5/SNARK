@@ -1,11 +1,10 @@
 # Interface surface
 
 `glass-source.png` is the generated transparent surface approved for the blue
-glass HUD. It was made on 2026-11-15 with the image tool that
-[prompts.json](../../../planning/reference/ui-hud-art/v2/prompts.json) names
-(`built-in image_gen.imagegen`), from its last prompt; the same file is kept
-there as `glass-surface-source.png`. The exact prompts and concept frames are
-retained in [the design references](../../../planning/reference/ui-hud-art/v2/).
+glass HUD, made on 2026-11-15 with a built-in image generation tool. Its prompt and concept
+frames were not kept in the repository. The status icons' prompt is in
+[PROVENANCE.md](PROVENANCE.md), and the field and touch art's are in their folders. Like the
+other pictures here, it comes from the art release (`ui`, `ui-touch` and `ui-field`).
 
 `tools/ui/assets.ts` takes the clean central half of the image, averages it in
 premultiplied alpha, grades it to dark blue and combines it with the original

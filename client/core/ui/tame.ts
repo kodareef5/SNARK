@@ -5,9 +5,9 @@
 import type { Registry } from "../../../shared/content/registry.ts";
 import { MATING_STEPS } from "../../../shared/anim/pose.ts";
 import { CMD_NAME, MAX_NAME_BYTES, SESSION_CREATING } from "../../../shared/net/protocol.ts";
-import { BAR_FOOD, BAR_HEALTH, BAR_TAMING, BAR_TORPOR, MAX_HEARTS, OVER_RANGE, OWNER_OTHER, OWNER_TRIBE, OWNER_WILD, type OverheadModel } from "../hud.ts";
+import { BAR_FOOD, BAR_HEALTH, BAR_TAMING, BAR_TORPOR, MAX_BUBBLES, MAX_HEARTS, OVER_RANGE, OWNER_OTHER, OWNER_TRIBE, OWNER_WILD, type OverheadModel } from "../hud.ts";
 import type { ClientSession } from "../session.ts";
-import { K_BAR, K_IMAGE, K_INPUT, K_PANEL, fitText, lineHeight, textWidth, type UiFrame, type UiImage } from "./nodes.ts";
+import { K_BAR, K_IMAGE, K_INPUT, K_PANEL, fitText, lineHeight, textWidth, wrapText, type UiFrame, type UiImage } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
 import { S_FOOD, S_HEALTH, S_INPUT, S_LABEL, S_OVER_OTHER, S_OVER_PANEL, S_OVER_TAMING, S_OVER_TEXT, S_OVER_TRIBE, S_OVER_WILD, S_PANEL, S_TITLE, S_TORPOR } from "./style.ts";
 
@@ -24,6 +24,13 @@ export const KEY_OVER_BAR = 2504;
 export const KEY_OVER_NOTE = 2514;
 /** One heart per mating creature, MAX_HEARTS at most. */
 export const KEY_HEART = 2520;
+/** One bubble per line said aloud, MAX_BUBBLES at most: its backdrop, then its rows. */
+export const KEY_SPEECH = 2544;
+/** Rows of a bubble, and its text's most width in canvas units. Chosen. */
+export const SPEECH_ROWS = 2;
+const SPEECH_W = 220;
+/** Canvas units either side of the crosshair a bubble keeps above the middle. */
+const CROSS_CLEAR = 24;
 /** In the frame's image table: a heart that shows no progress, then one filled for each mating step. */
 export const IMAGE_HEART = 3;
 
@@ -119,7 +126,10 @@ export function buildOverhead(f: UiFrame, m: OverheadModel): void {
     const y = Math.max(0, Math.min(H - s, h.v * H - s - 2));
     f.add(KEY_HEART + k, K_IMAGE, x, y, s, s, S_LABEL).image = IMAGE_HEART + h.step;
   }
-  if (!m.look) return;
+  if (!m.look) {
+    buildSpeech(f, m, -1);
+    return;
+  }
   const markW = Math.min(MARK_W, W - EDGE * 2);
   const barW = Math.min(BAR_W, markW);
   const titleStyle = OWNER_STYLE[m.owner]!;
@@ -135,6 +145,8 @@ export function buildOverhead(f: UiFrame, m: OverheadModel): void {
   const bottom = Math.min(m.v * H - lift, H / 2 - 12) - PAD;
   let y = Math.max(EDGE + PAD, bottom - height);
   const cx = Math.max(EDGE + wide / 2, Math.min(W - EDGE - wide / 2, m.u * W));
+  // Lines said aloud are drawn before the mark. The looked-at body's line stands on top of the mark.
+  buildSpeech(f, m, y - PAD);
   f.add(KEY_OVER_PANEL, K_PANEL, cx - wide / 2, y - PAD, wide, height + PAD * 2, S_OVER_PANEL);
   centred(f, KEY_OVER_TITLE, cx, y, markW, titleStyle, m.title);
   y += titleH;
@@ -152,6 +164,44 @@ export function buildOverhead(f: UiFrame, m: OverheadModel): void {
     y += rowH;
   }
   if (m.note !== "") centred(f, KEY_OVER_NOTE, cx, y, markW, S_OVER_TEXT, m.note);
+}
+
+const speechRows: string[] = [];
+
+/**
+ * Each line said aloud over the head that said it, the farthest drawn first: on the mark's backdrop, in at most
+ * SPEECH_ROWS rows of the mark's text, the last cut with an ellipsis. The looked-at body's stands on its mark, whose top
+ * is `markTop`. A bubble near the middle never comes down to the crosshair or the line under it.
+ */
+export function buildSpeech(f: UiFrame, m: OverheadModel, markTop: number): void {
+  const W = f.width;
+  const H = f.height;
+  const most = Math.min(SPEECH_W, W - EDGE * 2 - PAD * 2);
+  const rowH = lineHeight(S_OVER_TEXT);
+  for (let k = Math.min(m.bubbleCount, MAX_BUBBLES) - 1; k >= 0; k--) {
+    const b = m.bubbles[k]!;
+    const rows = speechRows;
+    rows.length = 0;
+    wrapText(b.text, most, S_OVER_TEXT, rows);
+    if (rows.length > SPEECH_ROWS) {
+      rows[SPEECH_ROWS - 1] = fitText(rows.slice(SPEECH_ROWS - 1).join(" "), most, S_OVER_TEXT);
+      rows.length = SPEECH_ROWS;
+    }
+    let wide = 0;
+    for (const r of rows) wide = Math.max(wide, textWidth(r, S_OVER_TEXT));
+    wide += PAD * 2;
+    const height = rows.length * rowH + PAD * 2;
+    const cx = Math.max(EDGE + wide / 2, Math.min(W - EDGE - wide / 2, b.u * W));
+    let bottom = b.looked && markTop >= 0 ? markTop - 2 : b.v * H - 6;
+    if (Math.abs(cx - W / 2) < wide / 2 + CROSS_CLEAR) bottom = Math.min(bottom, H / 2 - 12);
+    const top = Math.max(EDGE, Math.min(H - EDGE - height, bottom - height));
+    const key = KEY_SPEECH + k * (SPEECH_ROWS + 1);
+    f.add(key, K_PANEL, cx - wide / 2, top, wide, height, S_OVER_PANEL).alpha = b.alpha;
+    for (let r = 0; r < rows.length; r++) {
+      const w = Math.max(1, textWidth(rows[r]!, S_OVER_TEXT));
+      f.text(key + 1 + r, cx - w / 2, top + PAD + r * rowH, w, S_OVER_TEXT, rows[r]!).alpha = b.alpha;
+    }
+  }
 }
 
 /** The `te` the server sends for a creature claimed as young and not tamed. Matches CLAIMED in server/breeding.ts. */

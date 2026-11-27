@@ -25,6 +25,7 @@ import {
   MAX_SECRET_BYTES,
 } from "../shared/net/protocol.ts";
 import { writeChat, type TextRun } from "../shared/net/chat.ts";
+import { NULL_HANDLE } from "../shared/ids.ts";
 import { CH_RELIABLE, type Connection } from "../shared/net/transport.ts";
 import { PassengerView } from "./passenger-view.ts";
 import { OwnState } from "./ownstate.ts";
@@ -423,13 +424,13 @@ export class GameServer {
     }
   }
 
-  /** A chat line in runs (S_CHAT). */
-  sendChat(c: Client, channel: number, runs: readonly TextRun[]): void {
+  /** A chat line in runs (S_CHAT). `speaker` is the handle of the body that said it aloud, or NULL_HANDLE. */
+  sendChat(c: Client, channel: number, runs: readonly TextRun[], speaker = NULL_HANDLE): void {
     if (c.closed) return;
     const w = this.w;
     w.reset();
     w.u8(S_CHAT);
-    writeChat(w, channel, runs);
+    writeChat(w, channel, runs, speaker);
     c.conn.send(CH_RELIABLE, w.bytes());
   }
 

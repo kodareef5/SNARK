@@ -1,0 +1,181 @@
+// The `cast` command: Cast's people from inside the game. How many are out and what they cost, a scene played where
+// you look (its people walking in from out of sight, or there at once), who a person is and what they are doing, and
+// ending or clearing scenes. The admin page's Cast panel does the same through server/admin/cast.ts.
+
+import type { Scene } from "../../shared/cast/catalogue.ts";
+import { parseNumber } from "../../shared/console.ts";
+import type { CommandContext, ConsoleCommand } from "../console.ts";
+import type { Host } from "../host.ts";
+import { lookPlace } from "../pins.ts";
+
+/** Metres within which `cast` counts people about you, and within which `cast clear` ends scenes unless told. */
+const NEAR_M = 150, CLEAR_M = 80;
+/** Metres a scene is played ahead of you where you look at nothing nearer than `LOOK_M`. */
+const AHEAD_M = 20, LOOK_M = 200;
+/** People an admin may ask for in one scene. */
+const MOST = 400;
+
+const USAGE = "[on | off | play <scene> [count] [choice=option ...] [now] | who | end | clear [metres] | list [word]]";
+const HELP = [
+  "The city's people. Alone, one line: on or off, how many are out and allowed, how many are near you, and what Cast costs a tick.",
+  "on and off turn it on or off.",
+  "play plays a scene where you look: its people walk in from out of sight, or with now they are there at once. A count sets how many play its biggest role; choice=option holds a choice for all of them (vibe=party).",
+  "who tells of the person you look at. end ends that person's scene, or the last one you played. clear ends every scene within metres of you (80).",
+  "list names the scenes, or those with a word in them.",
+].join(" ");
+
+export function castCommands(): ConsoleCommand[] {
+  return [{
+    name: "cast",
+    usage: USAGE,
+    examples: ["cast", "cast play beach 60 doing=dance now", "cast who", "cast clear 200"],
+    help: HELP,
+    admin: true,
+    run(ctx, args) {
+      const verb = (args[0] ?? "").toLowerCase();
+      if (verb === "") return status(ctx);
+      if (verb === "on" || verb === "off") return turn(ctx, verb === "on");
+      if (verb === "play") return play(ctx, args.slice(1));
+      if (verb === "who") return who(ctx);
+      if (verb === "end") return end(ctx);
+      if (verb === "clear") return clear(ctx, args[1]);
+      if (verb === "list") return list(ctx.host, args[1]);
+      return `cast ${USAGE}`;
+    },
+  }];
+}
+
+/** The last story each survivor played, by name, for `cast end` with nobody looked at. */
+const lastPlayed = new WeakMap<Host, Map<string, string>>();
+
+function status(ctx: CommandContext): string {
+  const ch = ctx.host.cast, cast = ch.cast, c = ctx.client, ents = ctx.host.world.ents;
+  const me = c && c.ent >= 0 ? { x: ents.x[c.ent]!, z: ents.z[c.ent]! } : null;
+  const live = [...cast.stories.values()].filter((s) => s.phase !== "planned" && s.phase !== "done" && (!me || Math.hypot(s.x - me.x, s.z - me.z) < NEAR_M));
+  const near = me ? `, ${ch.stage.near(me.x, me.z, NEAR_M)} within ${NEAR_M} m of you` : "";
+  return `Cast is ${cast.settings.enabled ? "on" : "off"}: ${ch.stage.count} people out of ${cast.settings.maxBodies} at most${near}; ${live.length} scene${live.length === 1 ? "" : "s"} playing ${me ? "near you" : "in all"}; ${ch.ms.toFixed(2)} ms a tick.`;
+}
+
+function turn(ctx: CommandContext, on: boolean): string {
+  const why = ctx.host.setSetting("CastEnabled", on ? "true" : "false");
+  if (why !== "") return why;
+  ctx.host.cast.retune();
+  return on ? "Cast is on: people come and go about every survivor." : "Cast is off: its people walk off where nobody sees.";
+}
+
+/** The one scene a word names: its id, its id without the pack, its name, or a part of either that only it has. */
+export function sceneNamed(scenes: Iterable<Scene>, word: string): Scene | string {
+  const all = [...scenes], w = word.toLowerCase();
+  const exact = all.find((s) => s.id === w || s.id.slice(s.id.indexOf(":") + 1) === w || s.name.toLowerCase() === w);
+  if (exact) return exact;
+  const some = all.filter((s) => s.id.includes(w) || s.name.toLowerCase().includes(w));
+  if (some.length === 1) return some[0]!;
+  return some.length ? `"${word}" could be ${some.map((s) => s.id).join(" or ")}; say which` : `no scene "${word}": cast list names them`;
+}
+
+function play(ctx: CommandContext, args: string[]): string {
+  const c = ctx.client, host = ctx.host, cast = host.cast.cast;
+  if (!c || c.ent < 0) return "this needs a body; you have none right now";
+  if (!args[0]) return "cast play <scene> [count] [choice=option ...] [now]";
+  const sc = sceneNamed(cast.scenes.values(), args[0]);
+  if (typeof sc === "string") return sc;
+  if (!sc.needs.every((n) => cast.can.has(n))) return `${sc.name} needs what Cast cannot do yet (${sc.needs.filter((n) => !cast.can.has(n)).join(", ")})`;
+  if (sc.placeholder) return `${sc.name} is a placeholder still: ${sc.about}`;
+  if (!cast.settings.enabled) return "Cast is off: cast on first";
+  let count: number | undefined, now = false;
+  const choices: Record<string, string> = {};
+  for (const a of args.slice(1)) {
+    const eq = a.indexOf("=");
+    if (a.toLowerCase() === "now") now = true;
+    else if (eq > 0) {
+      const name = a.slice(0, eq), option = a.slice(eq + 1), opts = sc.choices?.[name];
+      if (!opts) return `${sc.name} has no choice ${name}${sc.choices ? ` (it has ${Object.keys(sc.choices).join(", ")})` : ""}`;
+      if (!opts.includes(option)) return `${name} is one of ${opts.join(", ")}`;
+      choices[name] = option;
+    } else {
+      const n = parseNumber(a);
+      if (!Number.isInteger(n) || n < 1 || n > MOST) return `"${a}" is not a count from 1 to ${MOST}, a choice=option, or now`;
+      count = n;
+    }
+  }
+  const ents = host.world.ents, at = { x: 0, z: 0 };
+  if (!lookPlace(host.world, c.ent, LOOK_M, at)) {
+    const a = (c.heldYaw / 65536) * 2 * Math.PI;
+    at.x = ents.x[c.ent]! + Math.sin(a) * AHEAD_M;
+    at.z = ents.z[c.ent]! + Math.cos(a) * AHEAD_M;
+  }
+  const story = cast.play(sc.id, at, { count, choices, now })!;
+  host.cast.saved.dirty = true;
+  let mine = lastPlayed.get(host);
+  if (!mine) lastPlayed.set(host, (mine = new Map()));
+  mine.set(c.name, story.id);
+  if (story.phase === "planned") return `${sc.name} waits for room: Cast is at its ${cast.settings.maxBodies} people (setting CastMaxBodies)`;
+  const held = Object.entries(story.choices).map(([k, v]) => `${k}=${v}`).join(" ");
+  const d = Math.round(Math.hypot(at.x - ents.x[c.ent]!, at.z - ents.z[c.ent]!));
+  return `${sc.name}: ${story.parts.length} people ${now ? "there now" : "walking in"}, ${d} m away${held ? ` (${held})` : ""}; story ${story.id}`;
+}
+
+/** The person you look at as Cast knows them, or why there is none. */
+function lookedAt(ctx: CommandContext): NonNullable<ReturnType<Host["cast"]["stage"]["doing"]>> | string {
+  const c = ctx.client, host = ctx.host;
+  if (!c || c.ent < 0) return "this needs a body; you have none right now";
+  const hit = host.containers.target(c, 60);
+  if (hit < 0) return "you are looking at nobody";
+  return host.cast.stage.doing(host.world.ents.pid[hit]!) ?? "that is none of Cast's people";
+}
+
+function who(ctx: CommandContext): string {
+  const d = lookedAt(ctx);
+  if (typeof d === "string") return d;
+  const cast = ctx.host.cast.cast, ch = d.c;
+  const kind = cast.people.archetype(ch.archetype)?.name ?? ch.archetype;
+  const traits = Object.entries(ch.traits).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(", ");
+  const sc = d.story ? cast.scenes.get(d.story.scene) : undefined;
+  const choices = Object.entries(d.choices).map(([k, v]) => `${k}=${v}`).join(" ");
+  const lines = [`${ch.name}, ${kind.toLowerCase()}${ch.tier === "featured" ? ", featured" : ""} (${traits})`];
+  lines.push(sc ? `in ${sc.name} (${d.story!.id}) as ${d.role}, ${d.step}${choices ? `; ${choices}` : ""}` : d.step);
+  if (ch.want) lines.push(`wants ${ch.want}; struggles with ${ch.struggle}; hopes for ${ch.hope}`);
+  const me = ctx.client ? ch.relations[ctx.client.name] : undefined;
+  const feeling = me && (me.stance > 0.2 ? "likes you" : me.stance < -0.2 ? "dislikes you" : "no feeling either way");
+  lines.push(me ? `knows you: met ${me.met} time${me.met === 1 ? "" : "s"}, ${feeling}${me.notes.length ? `; ${me.notes.at(-1)}` : ""}` : "has not met you");
+  return lines.join("\n");
+}
+
+function end(ctx: CommandContext): string {
+  const host = ctx.host, cast = host.cast.cast;
+  const d = lookedAt(ctx);
+  const id = typeof d !== "string" ? d.story?.id : ctx.client ? lastPlayed.get(host)?.get(ctx.client.name) : undefined;
+  const s = id ? cast.stories.get(id) : undefined;
+  if (!s || s.phase === "done") return typeof d === "string" ? `${d}, and no scene you played is still going` : "that person is in no scene now";
+  cast.finish(s, host.world.tick);
+  host.cast.saved.dirty = true;
+  return `ended ${cast.scenes.get(s.scene)?.name ?? s.scene} (${s.id}): its people walk off`;
+}
+
+function clear(ctx: CommandContext, word: string | undefined): string {
+  const c = ctx.client, host = ctx.host, cast = host.cast.cast;
+  if (!c || c.ent < 0) return "this needs a body; you have none right now";
+  const r = word === undefined ? CLEAR_M : parseNumber(word);
+  if (!(r > 0)) return "cast clear [metres]";
+  const x = host.world.ents.x[c.ent]!, z = host.world.ents.z[c.ent]!;
+  let n = 0;
+  for (const s of [...cast.stories.values()]) {
+    if (s.phase === "planned" || s.phase === "done" || Math.hypot(s.x - x, s.z - z) > r) continue;
+    cast.finish(s, host.world.tick);
+    n++;
+  }
+  if (n) host.cast.saved.dirty = true;
+  return n ? `ended ${n} scene${n === 1 ? "" : "s"} within ${r} m: their people walk off` : `no scene is playing within ${r} m`;
+}
+
+function list(host: Host, word: string | undefined): string {
+  const cast = host.cast.cast, w = word?.toLowerCase();
+  const rows = [...cast.scenes.values()].filter((s) => !w || s.id.includes(w) || s.name.toLowerCase().includes(w) || s.tags.some((t) => t === w));
+  if (!rows.length) return `no scene has "${word}" in it`;
+  return rows.map((s) => {
+    const lo = s.roles.reduce((a, r) => a + r.count[0], 0), hi = s.roles.reduce((a, r) => a + r.count[1], 0);
+    const off = !s.needs.every((k) => cast.can.has(k)) ? ", cannot play yet" : s.weight <= 0 ? ", only when asked" : "";
+    const choices = s.choices ? `, ${Object.entries(s.choices).map(([k, v]) => `${k} ${v.join("/")}`).join(", ")}` : "";
+    return `${s.id.slice(s.id.indexOf(":") + 1)}: ${s.name}, ${lo === hi ? lo : `${lo} to ${hi}`} people${choices}${off}`;
+  }).join("\n");
+}
