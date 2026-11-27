@@ -30,3 +30,8 @@ test("a way through the streets plays the same twice and lands", () => {
   expect(JSON.stringify(a)).toBe(JSON.stringify(b));
   expect([a.arrived, a.contacts, a.faults]).toEqual([true, 0, []]);
 });
+
+test("under a low deck it dives in late and floats on to the landing beyond", () => {
+  const a = LABS.glider!.play("dive", 7, "pilot");
+  expect([a.arrived, a.contacts, a.health]).toEqual([true, 0, 0]);
+});
