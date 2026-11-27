@@ -24,13 +24,18 @@ export interface HeliShapes {
   readonly balls: Float64Array;
   /** The hull's boxes: centre x, y, z and half x, y, z each. */
   readonly boxes: Float64Array;
-  /** The skids' corners, half across and half along. */
+  /** The skids' corners, half across and half along, and where in `boxes` the box round them begins. */
   skidX: number;
   skidZ: number;
+  skids: number;
   /** Metres round its mast's foot, level, that hold every part; what a rotor strike adds a radian a second of turn. */
   reach: number;
   span: number;
 }
+
+/** A rotor as the real sweep holds it, a 24-sided polygon round its disc, and a margin for what a tick's sweep covers. */
+const rotorReach = (r: number): number => r / Math.cos(Math.PI / 24) + ROTOR_SKIN;
+export const ROTOR_SKIN = 0.15;
 
 const shapesOf = new WeakMap<RotorVehicleDefinition, HeliShapes>();
 
@@ -41,9 +46,9 @@ export function heliShapes(def: RotorVehicleDefinition): HeliShapes {
   const p = def.spec;
   const main = def.rotors.reduce((a, r) => (Math.abs(r.axis[1]) * r.radius > Math.abs(a.axis[1]) * a.radius ? r : a), def.rotors[0]!);
   const balls: number[] = [];
-  for (const r of def.rotors) if (r !== main) balls.push(r.at[0], r.at[1], r.at[2], r.radius);
+  for (const r of def.rotors) if (r !== main) balls.push(r.at[0], r.at[1], r.at[2], rotorReach(r.radius));
   // The cabin, engine, body and skids as one box; the tail's boom and fins as another.
-  const box = (parts: { at: readonly number[]; half: readonly number[] }[]): number[] => {
+  const box = (parts: readonly { readonly at: readonly number[]; readonly half: readonly number[] }[]): number[] => {
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (const b of parts) {
       x0 = Math.min(x0, b.at[0]! - b.half[0]!);
@@ -55,18 +60,22 @@ export function heliShapes(def: RotorVehicleDefinition): HeliShapes {
     }
     return [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2];
   };
-  const hull = [{ at: [0, (p.clearance + p.height) / 2, 0], half: [p.halfWidth, (p.height - p.clearance) / 2, p.halfLength] }, ...(p.engineBox ? [p.engineBox] : []), ...(p.bodyBoxes ?? [])];
-  for (const side of [-1, 1]) hull.push({ at: [side * p.skidHalfWidth, 0.1, 0.05], half: [0.075, 0.075, p.skidHalfLength + 0.2] });
+  // The cabin, its engine and mast each a box; the skids one box; the tail's boom one and its fins another.
+  const parts: number[] = [];
+  for (const b of [{ at: [0, (p.clearance + p.height) / 2, 0], half: [p.halfWidth, (p.height - p.clearance) / 2, p.halfLength] }, ...(p.engineBox ? [p.engineBox] : []), ...(p.bodyBoxes ?? [])]) parts.push(...box([b]));
+  const skids = parts.length;
+  parts.push(...box([-1, 1].map((side) => ({ at: [side * p.skidHalfWidth, 0.1, 0.05], half: [0.075, 0.075, p.skidHalfLength + 0.2] }))));
   const t = p.tail, tip = t.tipRadius ?? t.radius;
-  const tail = [{ at: t.from, half: [t.radius, t.radius, t.radius] }, { at: t.to, half: [tip, tip, tip] }, ...(t.boxes ?? [])];
-  const boxes = [...box(hull), ...box(tail)];
+  parts.push(...box([{ at: t.from, half: [t.radius, t.radius, t.radius] }, { at: t.to, half: [tip, tip, tip] }]));
+  if (t.boxes?.length) parts.push(...box(t.boxes));
+  const boxes = parts;
   let reach = Math.hypot(main.at[0], main.at[2]) + main.radius;
   for (let i = 0; i < balls.length; i += 4) reach = Math.max(reach, Math.hypot(balls[i]!, balls[i + 2]!) + balls[i + 3]!);
   for (let i = 0; i < boxes.length; i += 6) reach = Math.max(reach, Math.hypot(Math.abs(boxes[i]!) + boxes[i + 3]!, Math.abs(boxes[i + 2]!) + boxes[i + 5]!));
   s = {
-    discX: main.at[0], discY: main.at[1], discZ: main.at[2], disc: main.radius,
+    discX: main.at[0], discY: main.at[1], discZ: main.at[2], disc: rotorReach(main.radius),
     balls: new Float64Array(balls), boxes: new Float64Array(boxes),
-    skidX: p.skidHalfWidth, skidZ: p.skidHalfLength,
+    skidX: p.skidHalfWidth, skidZ: p.skidHalfLength, skids,
     reach, span: Math.max(6, ...def.rotors.map((r) => r.radius + Math.hypot(r.at[0], r.at[1], r.at[2]))),
   };
   shapesOf.set(def, s);
@@ -254,10 +263,10 @@ export class HeliNear implements ModelGround {
   }
 
   tip(s: HeliBody): number {
-    const b = this.shapes.boxes, qx = s.qx, qy = s.qy, qz = s.qz, qw = s.qw;
+    const b = this.shapes.boxes, k = this.shapes.skids, qx = s.qx, qy = s.qy, qz = s.qz, qw = s.qw;
     const r10 = 2 * (qx * qy + qz * qw), r11 = 1 - 2 * (qx * qx + qz * qz), r12 = 2 * (qy * qz - qx * qw);
-    const low = r10 * b[0]! + r11 * b[1]! + r12 * b[2]! - (Math.abs(r10) * b[3]! + Math.abs(r11) * b[4]! + Math.abs(r12) * b[5]!);
-    return b[1]! - b[4]! - low;
+    const low = r10 * b[k]! + r11 * b[k + 1]! + r12 * b[k + 2]! - (Math.abs(r10) * b[k + 3]! + Math.abs(r11) * b[k + 4]! + Math.abs(r12) * b[k + 5]!);
+    return b[k + 1]! - b[k + 4]! - low;
   }
 
   /**
