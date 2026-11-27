@@ -29,9 +29,30 @@ export class Crowd {
   readonly vz = new Float64Array(Crowd.MOST);
   readonly r = new Float64Array(Crowd.MOST);
   readonly h = new Float64Array(Crowd.MOST);
+  /** Each one's squared distance from the one who sees them, where added by `near`. */
+  readonly d2 = new Float64Array(Crowd.MOST);
 
   clear(): void {
     this.n = 0;
+  }
+
+  /** Adds a body `d2` square metres away, keeping the nearest MOST: once full, it takes the farthest one's place if nearer. */
+  near(d2: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, r: number, h: number): void {
+    let i = this.n;
+    if (i >= Crowd.MOST) {
+      i = 0;
+      for (let k = 1; k < Crowd.MOST; k++) if (this.d2[k]! > this.d2[i]!) i = k;
+      if (this.d2[i]! <= d2) return;
+    } else this.n = i + 1;
+    this.d2[i] = d2;
+    this.x[i] = x;
+    this.y[i] = y;
+    this.z[i] = z;
+    this.vx[i] = vx;
+    this.vy[i] = vy;
+    this.vz[i] = vz;
+    this.r[i] = r;
+    this.h[i] = h;
   }
 
   add(x: number, y: number, z: number, vx: number, vy: number, vz: number, r: number, h: number): void {

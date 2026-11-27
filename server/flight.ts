@@ -257,7 +257,7 @@ export class Flight {
           if (dx * dx + dz * dz > SEEN * SEEN) continue;
           const p = reg.move[ents.kind[o]!];
           if (!p) continue;
-          crowd.add(ents.x[o]!, ents.y[o]!, ents.z[o]!, ents.vx[o]!, ents.vy[o]!, ents.vz[o]!, p.radius, p.height);
+          crowd.near(dx * dx + dz * dz, ents.x[o]!, ents.y[o]!, ents.z[o]!, ents.vx[o]!, ents.vy[o]!, ents.vz[o]!, p.radius, p.height);
         }
       }
     }
