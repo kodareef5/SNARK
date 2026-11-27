@@ -26,7 +26,7 @@ import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { capsuleFree } from "../../shared/world/collide.ts";
 import { castWorld, HIT_NONE, rayHit } from "../../shared/world/ray.ts";
 import { lab, stateHash, type Lab } from "../decide/world.ts";
-import { freeAt, mapOf, LAB_RULES, LAB_TRAITS } from "./lab.ts";
+import { freeAt, mapOf, LAB_PRICES, LAB_RULES, LAB_TRAITS } from "./lab.ts";
 import { BOLD, EVEN, TIMID, traitsOf, type Traits } from "../../shared/flight/traits.ts";
 import type { Mode, Played } from "./played.ts";
 import { LAB_PACE, SKATE_FAMILIES, skateScene, type SkateFamily, type SkateScene } from "./skate-scenes.ts";
@@ -86,6 +86,7 @@ function lapsFor(l: Lab, s: SkateScene, n: number, show: boolean, traits: Traits
       const skater = rider >= 0 ? host.skating.ride(board, rider, show) : null;
       if (!skater) continue;
       skater.pilot.traits = traits;
+      skater.pilot.prices = { ...skater.pilot.prices, ...LAB_PRICES };
       used.push(a);
       out.push({ skater, x: [a.x, ...r.x, b.x], z: [a.z, ...r.z, b.z], back: true });
     }
@@ -254,6 +255,7 @@ export function buildSkate(s0: SkateScene, mode: Mode): BuiltSkate {
   // Blind: ridden by what the content's own board measures, whatever this world's board is.
   const skater = host.skating.ride(board, rider, s.show, t?.blind ? new SkateCraft(measureSkate(BOARD, reg, w.structs.parts), w, s.show ? 1 : 0) : undefined);
   if (!skater) throw new Error("the rider could not get on");
+  skater.pilot.prices = { ...skater.pilot.prices, ...LAB_PRICES };
   const laps = LAB_BOARDS.n > 1 ? lapsFor(l, s, LAB_BOARDS.n - 1, s.show, traitsFor(s.seed)) : [];
   if (laps.length < LAB_BOARDS.n - 1) faults.push(`${laps.length + 1} boards of ${LAB_BOARDS.n}`);
   for (let t = 0; t < 60 && !host.urban.seatedNpc(rider); t++) l.tick();

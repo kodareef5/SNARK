@@ -132,8 +132,7 @@ export class Skating {
     const craft = own ?? this.craftsOf(def)[show ? 1 : 0]!, env = craft.env;
     const course = new Course().fit(env.riderR, env.riderH, craft.cruise, craft.climb, craft.accel);
     const pilot = new Pilot(craft, course, env.riderR, env.riderH);
-    // A board answers faster than a suit: it looks every 3 ticks, each manoeuvre as far ahead as its own horizon.
-    pilot.prices = { ...pilot.prices, every: 3, horizon: 0 };
+    pilot.prices = { ...pilot.prices, ...craft.looks };
     // Its rider's character, drawn from who it is, so two riders do not ride alike.
     pilot.traits = traitsOf(ents.pid[rider]!);
     const s = new Skater(board, ents.gen[board]!, rider, ents.gen[rider]!, craft, pilot);

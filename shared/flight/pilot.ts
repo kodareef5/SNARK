@@ -114,6 +114,8 @@ export const PRICES = {
    */
   probe: 0,
   probeSlack: 0.1,
+  /** Seconds the last full look's pick, and the craft's first manoeuvre, may cost beyond the way left at its start (a strike, a fall foreseen) for a probe to stand on it; Infinity for any. */
+  probeTrouble: Infinity,
   /** Seconds a manoeuvre's run may stand worse than the best finished before it is given up, checked every `pruneEvery` ticks; Infinity for never. */
   prune: Infinity,
   pruneEvery: 6,
@@ -234,6 +236,7 @@ export class Pilot<S extends CraftState, K> {
   private verdict = 0;
   private probesLeft = 0;
   private refCost = NaN;
+  private refTrouble = 0;
   private refTick = -1;
   private refCourse: Course | null = null;
   /** Runs that would have been given up, as bits, in the lab's shadow. */
@@ -403,7 +406,7 @@ export class Pilot<S extends CraftState, K> {
       // A gate that moves (a body chased or fled) is looked at in full each time.
       const still = gate >= course.n || (course.vx[gate] === 0 && course.vy[gate] === 0 && course.vz[gate] === 0 && course.kind[gate] !== GATE_CATCH && course.kind[gate] !== GATE_FLEE);
       this.lookStill = still;
-      this.probing = routine && still && hand >= 0 && prices.probe > 0 && this.probesLeft > 0 && this.refTick >= 0 && this.refCourse === course;
+      this.probing = routine && still && hand >= 0 && prices.probe > 0 && this.probesLeft > 0 && this.refTick >= 0 && this.refCourse === course && this.refTrouble <= prices.probeTrouble;
       this.verdict = 0;
       this.shadowCut = 0;
       this.flown = 0;
@@ -526,6 +529,11 @@ export class Pilot<S extends CraftState, K> {
       this.craft.begin(list[best]!, this.now);
     }
     this.refCost = this.scores[best]!;
+    // Trouble foreseen for the pick, or for the craft's plain line (its first manoeuvre): the way ahead is not clear.
+    if (prices.probeTrouble < Infinity) {
+      const way = this.lookCourse!.done(this.lookGate) ? 0 : this.lookCourse!.toGo(w, this.lookGate, this.origin.body, 0, this.aim2), plain = this.scores[0]!;
+      this.refTrouble = Math.max(this.refCost, plain === plain ? plain : -Infinity) - way;
+    }
     this.refTick = this.lookTick;
     this.refCourse = this.lookCourse;
     this.probesLeft = prices.probe;

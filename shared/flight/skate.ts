@@ -23,6 +23,7 @@ import type { SkateEnvelope } from "./skate-measure.ts";
 import { EVEN, scaled, type Traits } from "./traits.ts";
 import { GATE_STOP, type Aim } from "./course.ts";
 import type { Craft, CraftState, Fair, Manoeuvre, Moving, Ref } from "./craft.ts";
+import type { Prices } from "./pilot.ts";
 
 
 /** What the reference's burst asks of the reflex this tick. */
@@ -216,6 +217,11 @@ export function skateMet(before: Body, after: Body, graze: number): number {
 export class SkateCraft implements Craft<SkateRide, SkateKeys> {
   readonly name: string;
   readonly manoeuvres = SKATE_MANOEUVRES;
+  /**
+   * A board answers faster than a suit: it looks every 3 ticks, each manoeuvre as far as its own horizon; a look due by the
+   * clock flies the one in hand alone while it goes as foreseen and nothing ahead was foreseen to strike or bail.
+   */
+  readonly looks: Partial<Prices> = { every: 3, horizon: 0, probe: 12, probeSlack: 0.2, probeTrouble: 1.5 };
   readonly cruise: number;
   readonly accel: number;
   readonly climb = 4;
