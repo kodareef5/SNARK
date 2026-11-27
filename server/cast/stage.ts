@@ -261,7 +261,7 @@ export class CastStage implements Stage {
   doing(pid: number): { c: Character; story: Story | null; role: string; choices: Record<string, string>; step: string } | null {
     const b = this.byPid.get(pid);
     if (!b) return null;
-    const step = b.watching ? "watching trouble" : b.fleeing || b.fleeAfter ? "running from trouble" : !b.story ? "leaving" : stepWords(this.stepOf(b));
+    const step = b.watching ? "watching trouble" : b.fleeing || b.fleeAfter ? "running from trouble" : !b.story ? "leaving" : b.part?.out ? "leaving" : stepWords(this.stepOf(b)) || "waiting for what comes next";
     return { c: b.c, story: b.story, role: b.part?.role ?? "", choices: { ...b.story?.choices, ...b.part?.choices }, step };
   }
 
