@@ -14,7 +14,7 @@ import { gridAt } from "../../tools/mapworld/base.ts";
 import { bridgeHoles, makeBridges, roadDeckSlab, worldFrame, type DeckPoint } from "../../tools/mapworld/bridges.ts";
 import { inRing, Mason } from "../../tools/mapworld/ruin-geometry.ts";
 import type { Site } from "../../tools/mapworld/statics.ts";
-import type { Way } from "../../tools/mapworld/ways.ts";
+import { cutBridgeWater, type Way } from "../../tools/mapworld/ways.ts";
 import { gradeRoadEntrances, roadGroundSamples, roadRunout, surveyRoadShoulder, type RoadEntrance } from "../../tools/mapworld/bridge-earthwork.ts";
 import { gradeApproaches } from "../../tools/mapworld/ruin-access.ts";
 import { S } from "../../tools/mapworld/ground.ts";
@@ -446,4 +446,23 @@ test("a dry rail end comes down onto its embankment and one on flat ground stays
     expect(Math.max(...embanked.deck.map((d) => d.y))).toBeGreaterThan(12);
     for (const d of [flat.deck[0]!, flat.deck.at(-1)!]) expect(d.y - 1).toBeGreaterThan(5);
   } finally { done(); }
+});
+
+test("a bridge digs its water only through its shadow and low banks, not real land", () => {
+  const grid = gridAt([-100, -100, 100, 100]), n = grid.nx;
+  const way = road(1, 1, "primary", []);
+  /** The ground left at the bridge's middle, and whether it is water, with land of `top` m in a band `across` samples wide. */
+  const dug = (top: number, across: number): { height: number; water: number } => {
+    const height = new Float32Array(n * n).fill(top), water = new Uint8Array(n * n);
+    for (let row = 0; row < n; row++) for (let col = 0; col < n; col++) if (Math.abs(row - 50) > across / 2) water[row * n + col] = 1;
+    // The bridge runs along the band, as a causeway's does beside it.
+    cutBridgeWater([{ way, points: [[60, 100], [140, 100]], width: 12, outline: false }], height, water, grid);
+    return { height: height[50 * n + 50]!, water: water[50 * n + 50]! };
+  };
+  // A causeway 3 m over the bay with the water 30 m off: real land.
+  expect(dug(3, 30)).toEqual({ height: 3, water: 0 });
+  // A bank at the water's level there: the bed the two waters share.
+  expect(dug(.5, 30)).toEqual({ height: -3, water: 1 });
+  // Dry ground no wider than the deck's shadow is dug however high it stands.
+  expect(dug(3, 8)).toEqual({ height: -3, water: 1 });
 });
