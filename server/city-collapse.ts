@@ -1,7 +1,7 @@
 // A city building comes down. When a piece that carried carries no more, its building is in doubt: after a wait in
 // which more losses join and those near hear it, the building's pieces are judged for support (shared/world/bearing.ts),
-// and what falls goes a wave at a time, lowest first, at a pace every client follows. Nothing is saved: after a restart
-// each building with a carrier broken is judged once more.
+// and what falls goes a wave at a time, lowest first, at a pace every client follows. Nothing is saved: after a restart,
+// and when CityCollapse is turned on again, each building with a carrier broken is judged once more.
 //
 // A wave is the pieces of two levels. Those that fall go as one batch a chunk with the first loss as their origin, those
 // that hang take their hung form, and a fallen piece with something standing right under its foot is left as its heap.
@@ -82,6 +82,8 @@ export class CityCollapse implements CitySupport {
   private under = new Uint8Array(0);
   private readonly rest = new Set<number>();
   private coming = 0;
+  /** Whether buildings were judged at the last step: turned on again, what broke meanwhile is found as after a load. */
+  private was = false;
   /** Pieces judged since the last step ended: this tick's, a blast's askings before its step among them. */
   private used = 0;
   /** Pieces judged in the last tick, and since the start; waves, pieces fallen and hung, bodies harmed, buildings settled. */
@@ -176,11 +178,12 @@ export class CityCollapse implements CitySupport {
   }
 
   /**
-   * After a load: every building with a carrier that carries no more is put in doubt, to be judged within the tick's
-   * budget like any other. Nothing is heard of these.
+   * After a load, and when CityCollapse is turned on: every building with a carrier that carries no more is put in doubt,
+   * to be judged within the tick's budget like any other. Nothing is heard of these.
    */
   begin(): void {
-    if (!this.on) return;
+    this.was = this.on;
+    if (!this.was) return;
     const { world } = this.ctx;
     const structs = world.structs, reg = world.reg, buildings = world.buildings!;
     for (const chunk of structs.held) {
@@ -262,6 +265,7 @@ export class CityCollapse implements CitySupport {
   }
 
   step(tick: number): void {
+    if (this.on !== this.was) this.begin();
     if (this.doubts.size > 0) this.walk(tick);
     this.spent = this.used;
     this.used = 0;

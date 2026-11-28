@@ -295,6 +295,22 @@ test("with CityCollapse off pieces break and nothing falls", () => {
   expect(slabs.flat().every((k) => c.form(c.refs[k]!) === FORM_WHOLE)).toBe(true);
 });
 
+test("turned on again, CityCollapse brings down what broke while it was off", () => {
+  const { s, piers, slabs } = mast(3, 96, 96);
+  const c = sketchCity(s);
+  const { h } = c;
+  const collapse = h.host.cityCollapse;
+  expect(h.host.rules.assign("CityCollapse", "false", "console")).toBe("");
+  openUp(c, c.refs[piers[0]!]!);
+  until(c, h.world.tick + 3 * FIRST_WAIT);
+  expect([collapse.waiting, slabs.flat().every((k) => c.form(c.refs[k]!) === FORM_WHOLE)]).toEqual([0, true]);
+  expect(h.host.rules.assign("CityCollapse", "true", "console")).toBe("");
+  until(c, h.world.tick + 1);
+  expect(collapse.waiting).toBe(1);
+  settle(c);
+  expect(slabs.flat().every((k) => c.form(c.refs[k]!) === -1)).toBe(true);
+});
+
 test("a destroyed piece of a building is left as its heap where the rule says it rests", () => {
   const s = new Sketch(1, 1);
   s.storeys = 3;
