@@ -190,3 +190,16 @@ test("MaxTekShields holds the map's count, MinShieldPlacementDistanceInFoundatio
   put(h, ada, { x: at.x + 12, z: at.z });
   expect(() => setDown(h, ada, "core:piece_tek_shield", 0, 4)).toThrow();
 });
+
+test("a tek shield whose field would overlap another's is refused", () => {
+  const { h, ada, at } = shieldCamp({ rules: { MinShieldPlacementDistanceInFoundations: 0 } });
+  const ref = setDown(h, ada, "core:piece_tek_shield", 0, 4);
+  feed(h, ref, 3);
+  h.run(11000);
+  expect(useDevice(h, ada, ref, 2, 300)).toBe(RESULT_OK);
+  h.run(30000);
+  put(h, ada, { x: at.x + 32, z: at.z });
+  expect(() => setDown(h, ada, "core:piece_tek_shield", 0, 4)).toThrow();
+  put(h, ada, { x: at.x + 40, z: at.z });
+  setDown(h, ada, "core:piece_tek_shield", 0, 4);
+});

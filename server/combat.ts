@@ -1440,7 +1440,7 @@ export class Combat {
     const slot = ref & 0xffff;
     if (!t || slot >= t.high || t.kind[slot] === 0) return 0;
     if (src.mount && !this.mountsHarmStructures) return 0;
-    if (this.fields.table.safe > 0 && this.fields.table.safeAt(t.x[slot]!, t.y[slot]!, t.z[slot]!, world.tick)) return 0;
+    // A safe field spares bodies, not what is built: no player builds in one, and what stood there when it rose is harmed.
     // A city piece is of the kind the map placed, whatever form it has taken, and the city's own rules judge the hit.
     const city = this.city;
     const placed = city.kindOf(ref);

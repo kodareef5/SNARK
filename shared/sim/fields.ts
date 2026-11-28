@@ -371,7 +371,7 @@ export class Fields {
    * at `tick`, or Infinity. A shell stops a ray of a pass it does not pass: going in where the row stops shots from
    * outside, going out where it stops them from inside. `hit` and the way out (nx, ny, nz) say what it met.
    */
-  ray(pass: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, tick: number): number {
+  ray(pass: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, tick: number, standing: FieldStanding | null = null, inward = FIELD_STOP_IN, outward = FIELD_STOP_OUT): number {
     this.hit = -1;
     if (this.rows === 0 || !(maxT > 0)) return Infinity;
     // Clip the ray's way over the ground to the cells any row is in.
@@ -422,7 +422,7 @@ export class Fields {
         const i = runs[k]!;
         if (this.stamp[i] === q) continue;
         this.stamp[i] = q;
-        const t = this.meet(i, pass, ox, oy, oz, dx, dy, dz, maxT, tick);
+        const t = this.meet(i, pass, ox, oy, oz, dx, dy, dz, maxT, tick, standing, inward, outward);
         if (t < best) {
           best = t;
           this.hit = i;
@@ -456,10 +456,10 @@ export class Fields {
   }
 
   /** Where the ray meets row `i`'s shell in a way that stops it, within `maxT`, or Infinity. */
-  private meet(i: number, pass: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, tick: number): number {
+  private meet(i: number, pass: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, tick: number, standing: FieldStanding | null, inward: number, outward: number): number {
     const cur = tick >= this.since[i]!;
     if ((cur ? this.state[i]! : this.wasState[i]!) !== FIELD_UP) return Infinity;
-    if (passRule(cur ? this.rule[i]! : this.wasRule[i]!, cur ? this.owner[i]! : this.wasOwner[i]!, pass)) return Infinity;
+    if (standing ? standing.passes(i, tick) : passRule(cur ? this.rule[i]! : this.wasRule[i]!, cur ? this.owner[i]! : this.wasOwner[i]!, pass)) return Infinity;
     const r = cur ? ease(this.r0[i]!, this.r1[i]!, this.t0[i]!, this.t1[i]!, tick) : ease(this.wasR0[i]!, this.wasR1[i]!, this.wasT0[i]!, this.wasT1[i]!, tick);
     if (!(r > 0)) return Infinity;
     const flags = cur ? this.flags[i]! : this.wasFlags[i]!;
@@ -472,10 +472,10 @@ export class Fields {
     if (!(disc > 0)) return Infinity;
     let t: number;
     if (c < 0) {
-      if ((flags & FIELD_STOP_OUT) === 0) return Infinity;
+      if ((flags & outward) === 0) return Infinity;
       t = -b + Math.sqrt(disc);
     } else {
-      if ((flags & FIELD_STOP_IN) === 0) return Infinity;
+      if ((flags & inward) === 0) return Infinity;
       t = -b - Math.sqrt(disc);
       if (t < 0) return Infinity;
     }
@@ -577,6 +577,20 @@ export class Fields {
       const i = this.runs[k]!;
       if (this.stateAt(i, tick) !== FIELD_UP || (this.flagsAt(i, tick) & FIELD_BAR_IN) === 0) continue;
       if (standing ? standing.passes(i, tick) : this.passes(i, pass, tick)) continue;
+      const r = this.radiusAt(i, tick) + reach;
+      const mx = x - this.x[i]!, my = y - this.y[i]!, mz = z - this.z[i]!;
+      if (mx * mx + my * my + mz * mz < r * r) return true;
+    }
+    return false;
+  }
+
+  /** Whether a thing reaching `reach` metres from (x, y, z) would stand in or across a standing safe field at `tick`. */
+  safeHolds(x: number, y: number, z: number, reach: number, tick: number): boolean {
+    if (this.safe === 0) return false;
+    const c = this.cellOf(x, z);
+    for (let k = this.head[c]!, end = this.head[c + 1]!; k < end; k++) {
+      const i = this.runs[k]!;
+      if ((this.flagsAt(i, tick) & FIELD_SAFE) === 0 || this.stateAt(i, tick) !== FIELD_UP) continue;
       const r = this.radiusAt(i, tick) + reach;
       const mx = x - this.x[i]!, my = y - this.y[i]!, mz = z - this.z[i]!;
       if (mx * mx + my * my + mz * mz < r * r) return true;

@@ -44,6 +44,7 @@ export class ServerFields {
 export const FIELD_TOLD_RANGE = 2000;
 /** Ticks between the looks at which rows a session should be told, for one walking into their range. */
 const RANGE_EVERY = 32;
+const NO_RIDERS: readonly number[] = [];
 /** Ticks between looks at a field out of fuel, for fuel put in its device. */
 const STARVED_EVERY = 300;
 /** Ticks between saves of the fields sidecar while pools change. */
@@ -81,6 +82,8 @@ export interface FieldsContext {
   permsVersion(): number;
   /** The fixture record of the device of pid `id`, which holds its fuel; null for none. */
   deviceRec(id: number): EntityRecord | null;
+  /** The pids of the bodies a session's body takes with it: the riders of what it drives, or what it carries. */
+  riders(c: Client): readonly number[];
   /** Leaves the device of fixture pid `id` with `keep` of its health; 0 destroys it. */
   wound(id: number, keep: number): void;
   /** The map's orbs, and the settings their fields follow. */
@@ -125,6 +128,8 @@ interface Told {
   team: number;
   own: number;
   perms: number;
+  /** The riders of the body it drives, as a key. */
+  ridden: string;
   standingSent: boolean;
   rangeAt: number;
   /** Feed bytes sent it, kind and length bytes counted. */
@@ -166,6 +171,7 @@ export class FieldEngine {
   private readonly due: number;
   private readonly w = new BitWriter(16 * 1024);
   private readonly want = new Uint32Array(FieldStanding.WORDS);
+  private readonly riddenScratch = new FieldStanding();
   /** Rows with rule "permission", whose standing follows the groups. */
   private permRows = 0;
   /** The orb settings the orb rows were last laid by. */
@@ -680,7 +686,7 @@ export class FieldEngine {
   private toldOf(c: Client): Told {
     let told = this.told.get(c.conn);
     if (!told) {
-      told = { version: -1, rev: new Uint32Array(FIELD_MOST), standing: new FieldStanding(), body: -2, ghost: false, team: -1, own: -1, perms: -1, standingSent: true, rangeAt: 0, bytes: 0 };
+      told = { version: -1, rev: new Uint32Array(FIELD_MOST), standing: new FieldStanding(), body: -2, ghost: false, ridden: "", team: -1, own: -1, perms: -1, standingSent: true, rangeAt: 0, bytes: 0 };
       this.told.set(c.conn, told);
     }
     return told;
@@ -746,24 +752,49 @@ export class FieldEngine {
     // A body come into the world (a login, a ghost ending) inside a shell it does not pass is set outside, where asked.
     if (t.rows > 0 && e >= 0 && !ghost && (told.body !== e || told.ghost) && c.drive < 0) this.eject(e, own);
     told.ghost = ghost;
-    if (told.version === t.version && told.body === e && told.team === team && told.own === own && told.perms === perms) return;
-    [told.body, told.team, told.own, told.perms] = [e, team, own, perms];
+    const riders = e >= 0 ? this.ctx.riders(c) : NO_RIDERS;
+    const ridden = riders.length === 0 ? "" : riders.join(",");
+    if (told.version === t.version && told.body === e && told.team === team && told.own === own && told.perms === perms && told.ridden === ridden) return;
+    [told.body, told.team, told.own, told.perms, told.ridden] = [e, team, own, perms, ridden];
     const want = this.want;
-    want.fill(0);
+    // The body passes where it, its driver and every other rider all do.
+    this.passBits(team, c.pid, own, riders, want);
+    if (told.standing.same(want)) return;
+    told.standing.set(want, now);
+    told.standingSent = false;
+  }
+
+  /**
+   * Into `out`, the rows a body of `team` passes now, driven by survivor `pid` of team `own` (0 for none) and carrying
+   * `riders`: a row passes it only where each of them passes.
+   */
+  private passBits(team: number, pid: number, own: number, riders: readonly number[], out: Uint32Array): void {
+    const t = this.table;
+    out.fill(0);
     for (let i = 0; i < FIELD_MOST; i++) {
       if (t.used[i] === 0) continue;
       const rule = t.rule[i]!, owner = t.owner[i]!;
       let pass: boolean;
       if (rule === RULE_ALL) pass = true;
       else if (rule === RULE_NONE) pass = false;
-      else if (rule === RULE_PERMISSION) pass = c.pid !== 0 && this.ctx.has(c.pid, t.perm[i]!);
-      // A ridden body passes where its rider and it both do.
-      else pass = owner > 0 && own === owner && team === owner;
-      if (pass) want[i >>> 5]! |= 1 << (i & 31);
+      else if (rule === RULE_PERMISSION) {
+        pass = (pid !== 0 || riders.length > 0) && (pid === 0 || this.ctx.has(pid, t.perm[i]!));
+        for (let k = 0; k < riders.length && pass; k++) pass = this.ctx.has(riders[k]!, t.perm[i]!);
+      } else {
+        pass = owner > 0 && team === owner && (pid === 0 || own === owner);
+        for (let k = 0; k < riders.length && pass; k++) pass = (this.ctx.records.byPid.get(riders[k]!)?.team ?? 0) === owner;
+      }
+      if (pass) out[i >>> 5]! |= 1 << (i & 31);
     }
-    if (told.standing.same(want)) return;
-    told.standing.set(want, now);
-    told.standingSent = false;
+  }
+
+  /** What a body nobody steers passes, of `team` and carrying `riders`, from now: for a car left to coast, a boat adrift. */
+  riddenStanding(team: number, riders: readonly number[]): FieldStanding {
+    const s = this.riddenScratch;
+    this.passBits(team, 0, 0, riders, s.bits);
+    s.was.set(s.bits);
+    s.since = 0;
+    return s;
   }
 
   /** Sets body `e` of team `team` outside each standing shell that ejects, holds it, and that it does not pass. */

@@ -88,6 +88,11 @@ class Bound implements DeviceIndex {
     return d && d.bound === this ? d : null;
   }
 
+  atRef(ref: number): DeviceView | null {
+    const d = this.host.at(ref) as Device | null;
+    return d && d.bound === this ? d : null;
+  }
+
   of(team: number, kind?: string): readonly DeviceView[] {
     if (kind === undefined) return this.byTeam.get(team) ?? EMPTY;
     const k = this.host.kindOf(kind);

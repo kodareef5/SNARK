@@ -51,7 +51,7 @@ export class Seating {
     const ae = this.entity(actor), move = ae >= 0 ? world.reg.move[ents.kind[ae]!] : kind >= 0 ? world.reg.move[kind] : null;
     if (!move || !capsuleFree(world, p.x, p.y, p.z, move.radius, height ?? move.height)) return false;
     // Out of a seat, never across a shell the body does not pass.
-    if (ae >= 0 && shellBetween(world, ents.x[ae]!, ents.y[ae]!, ents.z[ae]!, p.x, p.y, p.z, move.radius, height ?? move.height, ents.team[ae]!)) return false;
+    if (ae >= 0 && shellBetween(world, ents.x[ae]!, ents.y[ae]!, ents.z[ae]!, p.x, p.y, p.z, move.radius, height ?? move.height, ents.team[ae]!, world.standingOf?.(ae) ?? null)) return false;
     const on = ignoredHost ? this.entity(ignoredHost) + 1 : 0;
     const pad = move.radius + this.reach;
     const x0 = Math.max(0, Math.floor((p.x - pad) / CHUNK_SIZE)), x1 = Math.min(world.dims.chunksX - 1, Math.floor((p.x + pad) / CHUNK_SIZE));
