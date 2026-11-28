@@ -16,7 +16,7 @@ import { CAST_CATALOGUE } from "../../content/cast/index.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { EMOTES } from "../../shared/anim/emotes.ts";
 import { CARD_PLACES, ITEM_KINDS, MECHANISMS, NEEDS, PLANNED_NEEDS, REPEATS, SIZES, SIZES_2, TONES, cardDupes, checkCard, needWorks, tallyCards, wishedItems, type Card, type CardKnown } from "../../shared/cast/card.ts";
-import { CAPABILITIES, SPOT_TAGS } from "../../shared/cast/catalogue.ts";
+import { BEAST_TEMPLATE, CAPABILITIES, SPOT_TAGS } from "../../shared/cast/catalogue.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 
 const ROOT = join(import.meta.dir, "../..");
@@ -123,7 +123,7 @@ export function kit(): string {
   out.push(wrap("needs (planned)", PLANNED_NEEDS));
   out.push(wrap("tone", TONES), `size: ${SIZES.join(" | ")}    repeat: ${REPEATS.join(" | ")}    hours: [from, to), wraps past midnight`, "");
   out.push("archetypes (name one in a role's who, or describe someone new):");
-  for (const a of CAST_CATALOGUE.archetypes) out.push(`  ${a.id}: ${a.name.toLowerCase()}; wants ${a.wants.join(", ")}; struggles with ${a.struggles.join(", ")}`);
+  for (const a of CAST_CATALOGUE.archetypes.filter((x) => x.id !== BEAST_TEMPLATE)) out.push(`  ${a.id}: ${a.name.toLowerCase()}; wants ${a.wants.join(", ")}; struggles with ${a.struggles.join(", ")}`);
   out.push("", wrap("emotes", EMOTES.map((e) => e.id)));
   const species = (cls: string) => defs.filter((d) => d.type === "species" && (d as { class?: string }).class === cls).map((d) => d.id.replace(/^core:/, "")).filter((n) => !n.startsWith("zz"));
   out.push(wrap("creatures", species("creature")), wrap("vehicles", species("vehicle")), "");
