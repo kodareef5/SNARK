@@ -37,15 +37,10 @@ export function benchDetails(section: Section, record: Row): void {
   const dodo = reg.index.get("core:dodo")!;
   const [X, Z] = [256, 362];
 
-  // Where a plunge goes in: the proving ground's water nearest the scene.
-  const sea = ((): [number, number] => {
-    for (let z = 300; z < 420; z += 2) for (let x = 100; x < 256; x += 2) if (hf.heightAt(x, z) < hf.waterAt(x, z) - 1) return [x, z];
-    return [172, 250];
-  })();
   const run = (title: string, tier: string, birds: number, place: (k: number) => [number, number], set: (s: AnimState, t: number) => void, out: { section: Section; record: Row } = { section, record }, plunges = false): void => {
     out.section(title);
     const details = new Details(reg, pack.header.details, pack.palette, (k) => characters.creature(k));
-    // With plunges: a body falls into the water every half second, a dodo to a rex in turn, 10 to 30 m off (render/splashes.ts).
+    // With plunges: a body falls into water every half second, a dodo to a rex in turn, 10 to 30 m off (render/splashes.ts).
     const splashes = plunges ? new Splashes(details) : null, ring = new WaterHitRing();
     if (splashes) splashes.hits = ring;
     const p = new FramePacket();
@@ -80,9 +75,9 @@ export function benchDetails(section: Section, record: Row): void {
       p.beginFrame();
       const ms = tick * (1000 / TICK_RATE);
       if (splashes && f % 30 === 0) {
-        const size = [0.22, 0.6, 1.26, 1.7][(f / 30) % 4]!, a = f * 0.37;
-        const [x, z] = [sea[0] + Math.sin(a) * 4, sea[1] + Math.cos(a) * 4];
-        ring.push("plunge", x, z, hf.waterAt(x, z), ms, tick, size, 7 + (f % 7), 0, 0, 500 + f, dodo);
+        // In view among the birds, as if on water: what it costs, not where it lands, is measured.
+        const size = [0.22, 0.6, 1.26, 1.7][(f / 30) % 4]!, [x, z] = ahead((f / 30) % 20, 10, 30, 20);
+        ring.push("plunge", x, z, hf.heightAt(x, z), ms, tick, size, 7 + (f % 7), 0, 0, 500 + f, dodo);
       }
       const t0 = performance.now();
       splashes?.frame(ms, p.tier);
