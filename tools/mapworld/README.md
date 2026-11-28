@@ -85,7 +85,10 @@ these modules.
 
 Where a street's line runs through a footprint, or within half a metre of one,
 its class settles which of the two yields (`streets/yield.ts`). Every reader of
-the roads takes them through `readRoads`, so all follow one line.
+the roads takes them through `readRoads`, so all follow one line. Only the
+footprints the ruins build on count: not one where no 4 m tile, no wall and no
+heap of rubble fits (`ruin-geometry.ts` `tilesOf`, `remains`), nor a named place
+the ruins keep as ground (`ruins/places.json`, layout `ground`).
 
 - A small way yields: a service way, an alley, a track, or a residential or
   unclassified street of one lane. A junction of small ways in the wall moves
@@ -97,6 +100,15 @@ the roads takes them through `readRoads`, so all follow one line.
 - A residential, unclassified or living street shifts up to 2 m where that
   clears its whole width. It is never narrowed or cut.
 - A tertiary street, anything above it and every link keeps its line.
+- A clip is the exception: a local or through street whose line runs no more
+  than 2 m into a building for no more than 16 m, away from a junction, where
+  the street bends (its line strays over a metre from straight within 40 m
+  either side). Kept, it would cut the building through every storey, as no
+  pier stands on its outer side. It shifts up to 2.5 m: by the least that
+  clears its whole width, else the least that takes its line half a metre off
+  every wall. Its tapers run six times the shift and end before a junction; it
+  keeps off other streets and takes its edge no further into another building.
+  It is never narrowed. A clip that cannot shift keeps its line.
 - Where a street keeps its line through a footprint, the building yields: the
   piece carries the runs inside as `passage_runs`, with `passage_why`, and the
   ruins open their ground storey along them across the street's width
@@ -105,19 +117,52 @@ the roads takes them through `readRoads`, so all follow one line.
 An opened building still stands (`ruin-openings.ts`, from the building's own
 pieces and the passage's line). The clearance takes the ground storey a storey
 high, 3.3 m, leaving the slabs and beams over it, and any stair in the street
-with its route. A pier then stands each side, a metre outside the street's
-width, wherever the building's own floor is over that place and no street's
-carriageway is. What happens over the street is settled every 4 m along it:
+with its route: a piece goes where its box comes within 0.46 m of the street's
+width. A pier then stands each side, its box a centimetre outside that reach
+however the building is turned, wherever the building's own floor is over that
+place and no street's carriageway is: up to 16 m tall, the kit's piers stacked.
+Where one is refused, the place beside it tries one. What happens over the
+street is settled every 4 m along it:
 
-- Walls or piers on both sides, and an opening no wider than 12 m wall to wall
-  (a street up to 11 m): the storeys above stay, and the street runs under them.
+- Both sides held, by piers or by walls that reach up to the floor over them,
+  and an opening no wider than 12 m wall to wall (a street up to 11 m): the
+  storeys above stay, and the street runs under them. A wall that stops short of
+  a tall ground storey's floor holds nothing there; a pier stands instead.
 - Else, a building too narrow to stand a pier in, a side with no floor over it,
-  a wider street: what is over the street is taken away at every storey, a slab
-  cut to its 4 m tiles at the edge.
+  a wider street: what is over the street is taken away at every storey, by the
+  ground storey's own test, a slab by its 4 m tiles.
 - A piece the opening left with no wall or pier of its building within 5 m goes
-  too, and a room or a way out whose floor went.
-- A building left with no wall or pier of its own loses every piece, and its
-  record its doors, ways and rooms: it is in no map.
+  too.
+- A stair whose flights stand but which lost a floor it leads to (a landing, or
+  the floor past its top one) reaches as high as it still can: its route's
+  `floors` is cut back and its flights over that storey go, or the route goes
+  from the record with all its flights. A room or a way out with a floor gone
+  anywhere along it is none. A door to a stair that went is none, and its way
+  from the street goes with the ramps and slabs laid for it.
+- A building left with under a quarter of its ground storey's uprights (walls,
+  piers, panels, shop fronts and fins 3 m tall, by their length along the
+  ground, as the support rule counts them, `shared/world/bearing.ts`) is a
+  remnant: in play that storey would give way. It loses every piece, and its
+  record its doors, ways and rooms. It is in no map.
+- The buildings section takes each record's stairs as they are left: the storeys
+  walked are no more than the highest stair reaches, and the roof is reached
+  only while a stair that reached it is whole.
+
+A way to a door that the clearance would cut a neighbour's upright with (its
+box within 0.46 m of the way, at its ground storey) is not planned where that
+neighbour was built first, and is given up where it was built after: the
+access planner knows the uprights by the outlines of the buildings built so
+far, and the clearance gives up any way, from the street to the door or from
+the door in to the core, that one stands in.
+
+Under a building a passage's ground, across its width and 0.46 m either side,
+runs straight along its line from the street's ground just outside one wall to
+the street's just outside the other (`passages.ts` `gradePassages`), never more
+than 1.25 m off the building's base: its edges stay a slope a survivor walks,
+and a raised one keeps the beams and floors over it. The floor beside it stays
+at the base. The cuts a building makes round its
+rooms, its ways from door to core and its stairs leave the ground of streets,
+crossings, sidewalks and passages as it lies.
 
 A passage is kept clear as a way is (`growthRoutes`): no prop, parked car or
 tree stands in it.

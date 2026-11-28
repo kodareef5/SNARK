@@ -2,10 +2,14 @@
 // `passage`: a building passage, a covered or an indoor way), and those that keep their line through a footprint
 // (streets/yield.ts `passage_runs`: a through street the building yields to). The street stays a ground street; the
 // ruins clear their ground storey along it (ruin-clearance.ts), as they clear a bridge's runout, and what stands over
-// it is carried on piers or taken away (ruin-openings.ts).
+// it is carried on piers or taken away (ruin-openings.ts). Under a building its ground runs straight from the street at
+// one wall to the street at the other (gradePassages).
 
+import type { Grid } from "./base.ts";
+import { S } from "./ground.ts";
+import { BESIDE } from "./ruin-openings.ts";
 import type { Site } from "./statics.ts";
-import { binKey } from "./raster.ts";
+import { binKey, segmentSamples } from "./raster.ts";
 import { NOT_DRIVEN, readRoads } from "./streets/yield.ts";
 
 /** A passage's line at the ground, in lattice metres, and the street's width. */
@@ -20,6 +24,15 @@ export interface Passage {
 const STEP = 4;
 /** The side of the squares the streets near a passage are listed by. */
 const NEAR = 32;
+/** Metres between the places along a passage where it is looked at for a floor under it. */
+const LOOK = 0.5;
+/** Metres past each end that a passage is followed for the street outside a wall it ends at. */
+const PAST = 8;
+/**
+ * The most a passage's ground departs from its building's floor: its band's edge stays a slope a survivor walks over a
+ * 2 m sample (SLOPE_COS 0.71), and a passage raised so keeps the beams and floors over it (ruin-clearance.ts CLEAR).
+ */
+export const DEPART = 1.25;
 
 type Road = { geometry: { type: string; coordinates: number[][] | number[][][] }; properties: { passage?: boolean; passage_runs?: number[][][]; bridge?: boolean; tunnel?: boolean; width_m?: number; mtfcc?: string; highway?: string | null } };
 const runsOf = (f: Road): number[][][] => (f.geometry.type === "MultiLineString" ? (f.geometry.coordinates as number[][][]) : [f.geometry.coordinates as number[][]]);
@@ -90,4 +103,90 @@ export function readPassages(site: Pick<Site, "source" | "toLattice" | "groundAt
 /** The passages with each point's height set to the ground there, as it stands when called. */
 export function onGround(passages: readonly Passage[], groundAt: (x: number, z: number) => number): Passage[] {
   return passages.map((p) => ({ ...p, points: p.points.map((q) => ({ x: q.x, y: groundAt(q.x, q.z), z: q.z })) }));
+}
+
+/**
+ * The samples within half its width, BESIDE and `more` metres of each passage's line. With no more, its band: the ground
+ * storey the clearance opens, which no building levels or cuts; the piers beside it stand on the floor past it.
+ */
+export function passageBand(grid: Grid, passages: readonly Passage[], more = 0): Set<number> {
+  const band = new Set<number>();
+  for (const p of passages) for (let k = 1; k < p.points.length; k++) segmentSamples(grid, p.points[k - 1]!, p.points[k]!, p.width / 2 + BESIDE + more, (i) => band.add(i));
+  return band;
+}
+
+/**
+ * Grades each passage's ground where it runs over a levelled floor, a floor sample of a footprint whose base `levelled`
+ * gives: on its band's floor samples, a straight grade along its line from the street's ground just outside the wall it
+ * goes in by to the street's ground just outside the wall it comes out by, never more than DEPART off that base. A
+ * band's floor no such stretch runs over is set to the base, as the rest of the floor is.
+ */
+export function gradePassages(site: Pick<Site, "ground">, passages: readonly Passage[], levelled: ReadonlyMap<number, number>): void {
+  const { grid: g, height, surface, water, lakes, heaps } = site.ground;
+  const sampleAt = (x: number, z: number): number => {
+    const col = Math.round((g.x1 - x) / g.cell), row = Math.round((g.z1 - z) / g.cell);
+    return row < 0 || col < 0 || row >= g.nz || col >= g.nx ? -1 : row * g.nx + col;
+  };
+  const xOf = (i: number): number => g.x1 - (i % g.nx) * g.cell, zOf = (i: number): number => g.z1 - Math.floor(i / g.nx) * g.cell;
+  const floor = (i: number): boolean => i >= 0 && surface[i] === S.FLOOR && levelled.has(heaps.owner[i]!);
+  const dry = (i: number): boolean => i >= 0 && !water[i] && !lakes?.body[i];
+  // The bands' floor samples, and those a stretch was graded over.
+  const band = new Set<number>(), graded = new Set<number>();
+  for (const p of passages) {
+    // Its line without repeated points, and the metres along it to each.
+    const xs: number[] = [], zs: number[] = [], at: number[] = [];
+    for (const q of p.points) {
+      const k = xs.length, leg = k === 0 ? 0 : Math.hypot(q.x - xs[k - 1]!, q.z - zs[k - 1]!);
+      if (k > 0 && leg < 1e-6) continue;
+      xs.push(q.x); zs.push(q.z); at.push(k === 0 ? 0 : at[k - 1]! + leg);
+    }
+    const n = xs.length;
+    if (n < 2) continue;
+    // A place along it, and the metres along it to a place, carry its first and last legs on past its ends.
+    const pointAt = (s: number): [number, number] => {
+      let k = 1;
+      while (k < n - 1 && at[k]! < s) k++;
+      const t = (s - at[k - 1]!) / (at[k]! - at[k - 1]!);
+      return [xs[k - 1]! + (xs[k]! - xs[k - 1]!) * t, zs[k - 1]! + (zs[k]! - zs[k - 1]!) * t];
+    };
+    const along = (x: number, z: number): number => {
+      let best = Infinity, s = 0;
+      for (let k = 1; k < n; k++) {
+        const ax = xs[k - 1]!, az = zs[k - 1]!, ex = xs[k]! - ax, ez = zs[k]! - az, l = at[k]! - at[k - 1]!;
+        let t = ((x - ax) * ex + (z - az) * ez) / (l * l);
+        if (k > 1) t = Math.max(0, t);
+        if (k < n - 1) t = Math.min(1, t);
+        const d = Math.hypot(x - ax - ex * t, z - az - ez * t);
+        if (d < best) [best, s] = [d, at[k - 1]! + l * t];
+      }
+      return s;
+    };
+    // The samples under it every LOOK metres, from PAST before its start to PAST after its end.
+    const length = at[n - 1]!, steps = Math.ceil((length + 2 * PAST) / LOOK);
+    const on = Array.from({ length: steps + 1 }, (_, k) => sampleAt(...pointAt(k * LOOK - PAST)));
+    // Each run of them on a floor that meets the line, between the street's samples just before it and just after it.
+    const stretches: { from: number; to: number; sa: number; ha: number; sb: number; hb: number }[] = [];
+    for (let k = 0; k <= steps; k++) {
+      if (!floor(on[k]!)) continue;
+      let end = k;
+      while (end < steps && floor(on[end + 1]!)) end++;
+      const first = k * LOOK - PAST, last = end * LOOK - PAST, a = on[k - 1] ?? -1, b = on[end + 1] ?? -1;
+      if (last >= 0 && first <= length && dry(a) && dry(b)) {
+        const sa = along(xOf(a), zOf(a)), sb = along(xOf(b), zOf(b));
+        if (sb > sa) stretches.push({ from: first - LOOK, to: last + LOOK, sa, ha: height[a]!, sb, hb: height[b]! });
+      }
+      k = end;
+    }
+    for (const i of passageBand(g, [p])) {
+      if (!floor(i)) continue;
+      band.add(i);
+      const s = along(xOf(i), zOf(i)), st = stretches.find((r) => s >= r.from && s <= r.to);
+      if (!st) continue;
+      const base = levelled.get(heaps.owner[i]!)!, grade = st.ha + (st.hb - st.ha) * Math.max(0, Math.min(1, (s - st.sa) / (st.sb - st.sa)));
+      height[i] = Math.max(base - DEPART, Math.min(base + DEPART, grade));
+      graded.add(i);
+    }
+  }
+  // A band's floor that no stretch runs over, past a run's end or along a way that ends indoors, is its building's floor.
+  for (const i of band) if (!graded.has(i)) height[i] = levelled.get(heaps.owner[i]!)!;
 }

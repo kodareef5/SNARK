@@ -73,3 +73,47 @@ test("a way a neighbour's wall stands in is given up with what was laid for it, 
   clearCirculation(clear, off, 0);
   expect([clear.length, off[1]!.approaches.length, off[1]!.blocks]).toEqual([6, 1, 2]);
 });
+
+test("a neighbour's lobby and shop front stand in a way as its walls do: the way is given up", () => {
+  // A house fronted along x = 100 by a lobby and a shop, 8 m each, and a neighbour's way up the front 0.4 m off it.
+  const pieces = [piece("zlobby", 100, 2, 104, 90), piece("zstore", 100, 2, 112, 90)];
+  pieces.forEach((p, k) => know(p, 0, k, 0));
+  const way = { street: { x: 99.6, y: 0, z: 90 }, door: { x: 99.6, y: 0, z: 124 }, core: { x: 99.6, y: 0, z: 128 }, ramp: 1 };
+  pieces.push(piece("floor4", 99.6, -0.2, 108));
+  const records = [{ id: 1, firstPiece: 0, blocks: 2, x: 104, y: 0, z: 108, yaw: 0, width: 8, depth: 16, approaches: [], entries: [], rooms: [], escapes: [], routes: [] }, { id: 2, firstPiece: 2, blocks: 1, x: 99.6, y: 0, z: 130, yaw: 0, width: 8, depth: 8, approaches: [way], entries: [], rooms: [], escapes: [], routes: [] }] as unknown as RuinRecord[];
+  clearCirculation(pieces, records, 0);
+  expect(pieces.map((p) => p.kind.split("_")[1])).toEqual(["zlobby", "zstore"]);
+  expect([records[1]!.approaches, records[1]!.blocks]).toEqual([[], 0]);
+});
+
+test("a way whose leg from the door in to the core a neighbour's wall stands in is given up", () => {
+  // The house's wall along x = 100; the neighbour's door at x = 98, its core 8 m in, through that wall.
+  const pieces = [0, 1, 2, 3].map((k) => { const p = piece("wall4", 100, 1.4, 102 + k * 4, 90); know(p, 0, k, 0); return p; });
+  const way = { street: { x: 90, y: 0, z: 108 }, door: { x: 98, y: 0, z: 108 }, core: { x: 106, y: 0, z: 108 }, ramp: 1 };
+  const records = [{ id: 1, firstPiece: 0, blocks: 4, x: 104, y: 0, z: 108, yaw: 0, width: 8, depth: 16, approaches: [], entries: [], rooms: [], escapes: [], routes: [] }, { id: 2, firstPiece: 4, blocks: 0, x: 94, y: 0, z: 108, yaw: 0, width: 8, depth: 8, approaches: [way], entries: [], rooms: [], escapes: [], routes: [] }] as unknown as RuinRecord[];
+  clearCirculation(pieces, records, 0);
+  expect([pieces.length, records[1]!.approaches]).toEqual([4, []]);
+});
+
+test("a door's way keeps off the uprights of a building planned before it, outline or none", () => {
+  // As above, with no neighbour's outline: a wall planned before stands 0.6 m beside the straight way north.
+  const grid = gridAt([0, 0, 256, 256]), n = grid.nx * grid.nz;
+  const at = (x: number, z: number): number => Math.round((grid.z1 - z) / 2) * grid.nx + Math.round((grid.x1 - x) / 2);
+  const frame: Frame = { x: 128, z: 128, yaw: 0, c: 1, s: 0, width: 40, depth: 40, rings: [[[-20, -20], [20, -20], [20, 20], [-20, 20], [-20, -20]]] };
+  const plan = (stood: boolean): { x: number; z: number } | null => {
+    const surface = new Uint8Array(n);
+    for (const [x, z] of [[132, 172], [124, 172]] as const) surface[at(x, z)] = S.STREET;
+    const site = { ground: { grid, surface, height: new Float32Array(n).fill(10), water: new Uint8Array(n), heaps: { owner: new Int32Array(n).fill(-1) } }, groundAt: () => 10, footprints: [], toLattice: (e: number, north: number) => [e, north] } as unknown as Site;
+    const planner = accessPlanner(site, [], [], new Set());
+    if (stood) {
+      const before = new Mason({ x: 0, z: 0, yaw: 0, c: 1, s: 0, width: 4, depth: 4, rings: [[[200, 200], [201, 200], [201, 201], [200, 200]]] }, 10);
+      before.put("wall4", 132.6, 1.4, 160, "concrete", 90);
+      planner.stand(before, 1);
+    }
+    const m = new Mason(frame, 10);
+    m.entries.push({ x: 132, y: 10, z: 148, yaw: 0, coreX: 132, coreZ: 144 });
+    return planner(m, 0)[0]?.street ?? null;
+  };
+  expect(plan(false)).toMatchObject({ x: 132, z: 172 });
+  expect(plan(true)).toMatchObject({ x: 124, z: 172 });
+});

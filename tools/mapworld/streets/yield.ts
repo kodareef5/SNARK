@@ -3,7 +3,9 @@
 // - a service way, an alley, a track or a street of one lane yields: a junction in the wall moves clear, the line shifts
 //   sideways, the piece narrows, or it ends at the wall;
 // - a residential or unclassified street shifts up to 2 m where that clears its whole width, and else keeps its line;
-// - a tertiary street, anything above it and every link keeps its line.
+// - a tertiary street, anything above it and every link keeps its line;
+// - but a local or through street that bends past a building it only clips, its line no more than 2 m inside for no
+//   more than 16 m, shifts up to 2.5 m round it, clearing its whole width where it can and else its line.
 // Where a street keeps its line through a footprint the building yields: the piece carries the runs inside as
 // `passage_runs`, which the ruins open their ground storey along (passages.ts).
 // All of it is worked out in the data's own metres from the piece, the footprints near it and the pieces it joins, so a
@@ -12,15 +14,20 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { area } from "../heaps.ts";
 import { binKey } from "../raster.ts";
+import { frameOfRings, remains, tilesOf } from "../ruin-geometry.ts";
 
 export interface RoadFeature { geometry: { type: string; coordinates: number[][] | number[][][] }; properties: Record<string, unknown> }
 
 /** A building's outline in the data's metres, its outer ring first, then its holes. */
 export interface Footprint { rings: number[][][]; parking: boolean }
 
-/** Pieces by what became of them; one piece may count under several. `opened` are those a building opens for, `stalls` those kept for a lot's stalls. */
-export interface YieldCount { shifted: number; narrowed: number; cut: number; dropped: number; junctions: number; opened: number; parking: number; stalls: number; marked: number }
+/**
+ * Pieces by what became of them; one piece may count under several. `clips` are those shifted past a building they only
+ * clipped, `opened` those a building opens for, `stalls` those kept for a lot's stalls.
+ */
+export interface YieldCount { shifted: number; narrowed: number; cut: number; dropped: number; junctions: number; clips: number; opened: number; parking: number; stalls: number; marked: number }
 
 /** A line in the data's metres, half the width of what ran along it, and whether the data made walks along it. */
 export interface Band { line: number[][]; half: number; walked: boolean }
@@ -55,6 +62,15 @@ const MERGE = 8;
 /** How far a shift holds along a line still too near a wall, and the room it keeps to taper in before a held point. */
 const HOLD = 40;
 const ROOM = 8;
+/** A clip: a street's line in a building no deeper than CLIP_DEEP, for no more than CLIP_LONG along it. */
+const CLIP_DEEP = 2, CLIP_LONG = 16;
+/** The furthest a local or through street shifts for a clip, on tapers this many times as long as the shift. */
+const CLIP_SHIFT = CLIP_DEEP + TRIGGER, CLIP_TAPER = 6;
+/** A line within STRAIGHT of its chord for SIGHT either side of a clip runs straight there, and keeps its line. */
+const STRAIGHT = 1, SIGHT = 40;
+
+/** A shift sideways: its metres, its tapers' lengths before and after, and the least room it leaves. */
+interface Shift { d: number; ta: number; tb: number; c: number }
 
 /** A piece's kind: one walked, one marked as crossing a building or another level, and a street by its class. */
 const WALKED = 0, MARKED = 1, SMALL_WAY = 2, LOCAL = 3, THROUGH = 4;
@@ -269,7 +285,7 @@ function simplify(points: { x: number; z: number; keep: boolean }[]): number[][]
  * that serves one is not cut there.
  */
 export function yieldRoads(features: readonly RoadFeature[], footprints: readonly Footprint[], stalls: readonly (readonly [number, number])[] = []): Yielded {
-  const count: YieldCount = { shifted: 0, narrowed: 0, cut: 0, dropped: 0, junctions: 0, opened: 0, parking: 0, stalls: 0, marked: 0 };
+  const count: YieldCount = { shifted: 0, narrowed: 0, cut: 0, dropped: 0, junctions: 0, clips: 0, opened: 0, parking: 0, stalls: 0, marked: 0 };
   const changed = new Map<number, RoadFeature>(), bands: Band[] = [];
   if (footprints.length === 0) return { changed, count, gone: bands };
   const walls = new Walls(footprints);
@@ -346,7 +362,7 @@ export function yieldRoads(features: readonly RoadFeature[], footprints: readonl
     for (const run of runsOf(f)) for (const p of run) for (const r of nodes.get(nodeKey(p[0]!, p[1]!))!.rows) own.add(r);
     const before = runsOf(f), after: number[][][] = [], starts: number[] = [], numbers: number[] = [];
     const given = Array.isArray(f.properties.runs_from_m) && f.properties.runs_from_m.length === before.length ? (f.properties.runs_from_m as unknown[]).map(Number) : null;
-    let walked = num(f.properties.from_m) ?? 0, narrow = Infinity, squeezed = 0, length = 0, shifted = false, cut = false;
+    let walked = num(f.properties.from_m) ?? 0, narrow = Infinity, squeezed = 0, length = 0, shifted = false, clipped = false, cut = false;
 
     before.forEach((run, r) => {
       if (given) walked = given[r]!;
@@ -388,47 +404,80 @@ export function yieldRoads(features: readonly RoadFeature[], footprints: readonl
       const g = new Float64Array(n);
       for (let i = 0; i < n; i++) g[i] = walls.gap(x[i]! + dx[i]!, z[i]! + dz[i]!);
 
-      // Each stretch of the line still at a wall shifts sideways, by the least that clears its full width, else the most room there is.
-      const tried = new Uint8Array(n);
-      for (let i0 = 0; i0 < n && reach > 0; i0++) {
-        if (g[i0]! >= TRIGGER || tried[i0]) continue;
-        let i1 = i0;
-        for (let k = i0 + 1; k < n && s[k]! - s[i1]! <= MERGE && (!pin[k] || g[k]! < TRIGGER); k++) if (g[k]! < TRIGGER) i1 = k;
-        let fixed = false;
-        for (let k = i0; k <= i1; k++) { tried[k] = 1; fixed ||= pin[k] === 1; }
-        if (fixed) continue;
+      /** Metres from a wall to station k's edge on the side of `d`, its line moved `by` that way. */
+      const edge = (k: number, d: number, by: number): number => {
+        const out = by + Math.sign(d) * half;
+        return walls.gap(x[k]! + dx[k]! + out * nx[k]!, z[k]! + dz[k]! + out * nz[k]!);
+      };
+      /**
+       * Shifts stations i0 to i1 sideways by up to `most`, each `need` off every wall: by the least that clears the full
+       * width, else the most room there is, or for a clip the least that clears `need`. Whether it found a shift.
+       */
+      const fit = (i0: number, i1: number, need: number, most: number, clip: boolean): boolean => {
         let a = i0, b = i1, p = i0 - 1, q = i1 + 1;
         while (p >= 0 && !pin[p]) p--;
         while (q < n && !pin[q]) q++;
         // The shift holds while the line is too near a wall, short of the room it tapers in before a held point.
-        while (a - 1 > p && g[a - 1]! < least && s[i0]! - s[a - 1]! <= HOLD && (p < 0 || s[a - 1]! - s[p]! >= ROOM)) a--;
-        while (b + 1 < q && g[b + 1]! < least && s[b + 1]! - s[i1]! <= HOLD && (q >= n || s[q]! - s[b + 1]! >= ROOM)) b++;
+        while (a - 1 > p && g[a - 1]! < need && s[i0]! - s[a - 1]! <= HOLD && (p < 0 || s[a - 1]! - s[p]! >= ROOM)) a--;
+        while (b + 1 < q && g[b + 1]! < need && s[b + 1]! - s[i1]! <= HOLD && (q >= n || s[q]! - s[b + 1]! >= ROOM)) b++;
         const roomA = p < 0 ? Infinity : s[a]! - s[p]!, roomB = q >= n ? Infinity : s[q]! - s[b]!;
         lines ??= new Lines(features, kinds);
-        let best: { d: number; ta: number; tb: number; c: number } | null = null;
-        search: for (let mag = 0.25; mag <= reach && roomA >= 2 * mag && roomB >= 2 * mag; mag += 0.25) for (const d of [mag, -mag]) {
-          const ta = Math.min(roomA, Math.max(4, Math.min(12, 3 * mag))), tb = Math.min(roomB, Math.max(4, Math.min(12, 3 * mag)));
-          let c = full, ok = true;
-          for (let k = p + 1; k < q && ok; k++) {
-            const w = k < a ? 1 - (s[a]! - s[k]!) / ta : k > b ? 1 - (s[k]! - s[b]!) / tb : 1;
-            if (w <= 0) continue;
-            const px = x[k]! + dx[k]! + w * d * nx[k]!, pz = z[k]! + dz[k]! + w * d * nz[k]!, gn = walls.gap(px, pz);
-            if (k < a || k > b) ok = gn >= Math.min(least, g[k]!) - 0.01;
-            else { ok = gn >= least - 1e-6 && lines!.clear(px, pz, x[k]!, z[k]!, half, own); c = Math.min(c, gn); }
+        let best: Shift | null = null, first: Shift | null = null;
+        search: for (let mag = 0.25; mag <= most; mag += 0.25) {
+          // A clip's tapers fit whole before a held point; another shift's are cut short there.
+          const taper = clip ? Math.max(4, CLIP_TAPER * mag) : Math.max(4, Math.min(12, 3 * mag));
+          if (Math.min(roomA, roomB) < (clip ? taper : 2 * mag)) break;
+          const ta = Math.min(roomA, taper), tb = Math.min(roomB, taper);
+          for (const d of [mag, -mag]) {
+            let c = full, ok = true;
+            for (let k = p + 1; k < q && ok; k++) {
+              const w = k < a ? 1 - (s[a]! - s[k]!) / ta : k > b ? 1 - (s[k]! - s[b]!) / tb : 1;
+              if (w <= 0) continue;
+              const px = x[k]! + dx[k]! + w * d * nx[k]!, pz = z[k]! + dz[k]! + w * d * nz[k]!, gn = walls.gap(px, pz);
+              if (k < a || k > b) ok = gn >= Math.min(need, g[k]!) - 0.01 && (!clip || lines!.clear(px, pz, x[k]!, z[k]!, half, own));
+              else { ok = gn >= need - 1e-6 && lines!.clear(px, pz, x[k]!, z[k]!, half, own); c = Math.min(c, gn); }
+              // A clip's edge on the side it moves toward goes no further into a building than it was.
+              if (ok && clip) ok = edge(k, d, w * d) >= Math.min(0, edge(k, d, 0)) - 0.01;
+            }
+            if (!ok) continue;
+            first ??= { d, ta, tb, c };
+            if (!best || c > best.c + 0.05) best = { d, ta, tb, c };
+            if (c >= full - 1e-6) break search;
           }
-          if (!ok) continue;
-          if (!best || c > best.c + 0.05) best = { d, ta, tb, c };
-          if (c >= full - 1e-6) break search;
         }
-        if (!best) continue;
-        shifted = true;
-        if (best.c < full - 0.05) { narrow = Math.min(narrow, best.c); squeezed += s[b]! - s[a]! + STATION; }
+        const chosen = clip && best && best.c < full - 1e-6 ? first : best;
+        if (!chosen) return false;
+        if (!clip && chosen.c < full - 0.05) { narrow = Math.min(narrow, chosen.c); squeezed += s[b]! - s[a]! + STATION; }
         for (let k = p + 1; k < q; k++) {
-          const w = k < a ? 1 - (s[a]! - s[k]!) / best.ta : k > b ? 1 - (s[k]! - s[b]!) / best.tb : 1;
+          const w = k < a ? 1 - (s[a]! - s[k]!) / chosen.ta : k > b ? 1 - (s[k]! - s[b]!) / chosen.tb : 1;
           if (w <= 0) continue;
-          dx[k]! += w * best.d * nx[k]!; dz[k]! += w * best.d * nz[k]!;
+          dx[k]! += w * chosen.d * nx[k]!; dz[k]! += w * chosen.d * nz[k]!;
           g[k] = walls.gap(x[k]! + dx[k]!, z[k]! + dz[k]!);
         }
+        return true;
+      };
+      /** Whether the line as drawn runs straight from SIGHT before stations i0 to i1 to SIGHT past them. */
+      const straight = (i0: number, i1: number): boolean => {
+        let a = i0, b = i1;
+        while (a > 0 && s[i0]! - s[a - 1]! <= SIGHT) a--;
+        while (b < n - 1 && s[b + 1]! - s[i1]! <= SIGHT) b++;
+        const ex = x[b]! - x[a]!, ez = z[b]! - z[a]!, l = Math.hypot(ex, ez) || 1;
+        for (let k = a + 1; k < b; k++) if (Math.abs((x[k]! - x[a]!) * ez - (z[k]! - z[a]!) * ex) / l > STRAIGHT) return false;
+        return true;
+      };
+      // Each stretch of the line still at a wall shifts sideways as its class may. A clip, shallow and short in a building,
+      // shifts further: kept, it would open the building through every storey, as no pier stands on its outer side.
+      const tried = new Uint8Array(n);
+      for (let i0 = 0; i0 < n; i0++) {
+        if (g[i0]! >= TRIGGER || tried[i0]) continue;
+        let i1 = i0;
+        for (let k = i0 + 1; k < n && s[k]! - s[i1]! <= MERGE && (!pin[k] || g[k]! < TRIGGER); k++) if (g[k]! < TRIGGER) i1 = k;
+        let fixed = false, deepest = 0;
+        for (let k = i0; k <= i1; k++) { tried[k] = 1; fixed ||= pin[k] === 1; deepest = Math.min(deepest, g[k]!); }
+        if (fixed) continue;
+        if (reach > 0 && fit(i0, i1, least, reach, false)) { shifted = true; continue; }
+        const clip = kind !== SMALL_WAY && deepest < 0 && deepest >= -CLIP_DEEP && s[i1]! - s[i0]! <= CLIP_LONG && !straight(i0, i1);
+        if (clip && fit(i0, i1, TRIGGER, CLIP_SHIFT, true)) shifted = clipped = true;
       }
 
       const at = (i: number): [number, number] => [x[i]! + dx[i]!, z[i]! + dz[i]!];
@@ -508,6 +557,7 @@ export function yieldRoads(features: readonly RoadFeature[], footprints: readonl
     const properties: Record<string, unknown> = { ...f.properties };
     const did: string[] = [];
     if (shifted) { count.shifted++; did.push("shifted"); }
+    if (clipped) { count.clips++; did.push("clip"); }
     // A piece's width is its whole length's: one squeezed past a wall for under a third of it keeps its own.
     if (squeezed * 3 >= length) {
       const width = Math.max(least * 2, Math.floor(narrow * 20) / 10);
@@ -533,17 +583,29 @@ export function yieldRoads(features: readonly RoadFeature[], footprints: readonl
   return { changed, count, gone: bands };
 }
 
-/** The footprints of a work folder, each marked where its label says it is a parking structure. */
+/**
+ * The footprints of a work folder the ruins build on, each marked where its label says it is a parking structure. Left
+ * out: one no 4 m tile, wall or heap of rubble fits (ruin-geometry.ts), and a named place the ruins keep as ground.
+ */
 export function readFootprints(source: string): Footprint[] {
   const file = join(source, "base/buildings.geojson");
   if (!existsSync(file)) return [];
-  const labelFile = join(source, "blocks/labels.json");
+  const labelFile = join(source, "blocks/labels.json"), placeFile = join(source, "ruins/places.json");
   const labels = existsSync(labelFile) ? (JSON.parse(readFileSync(labelFile, "utf8")) as Record<string, { kind?: string | null; primary_use?: string | null } | undefined>) : {};
+  const places = existsSync(placeFile) ? (JSON.parse(readFileSync(placeFile, "utf8")) as { footprint?: number; layout?: string }[]) : [];
+  const ground = new Set(places.filter((p) => p.layout === "ground").map((p) => p.footprint));
   const doc = JSON.parse(readFileSync(file, "utf8")) as { features: { geometry: { type: string; coordinates: unknown }; properties: { id?: number } }[] };
   return doc.features.flatMap((f) => {
     const label = labels[String(f.properties.id)];
     const parking = label?.kind === "parking_garage" || label?.primary_use === "Parking";
-    return ((f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates) as number[][][][]).map((rings) => ({ rings, parking }));
+    const polygons = (f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates) as number[][][][];
+    // A named place stands on its row's largest polygon, as the ruins pick it.
+    const sizes = ground.has(f.properties.id) ? polygons.map((rings) => rings.reduce((a, ring, k) => a + (k === 0 ? 1 : -1) * Math.abs(area(ring)), 0)) : [];
+    const place = sizes.indexOf(Math.max(...sizes));
+    return polygons.flatMap((rings, k) => {
+      const frame = frameOfRings(rings);
+      return k !== place && (tilesOf(frame, 4, 1).length > 0 || remains(frame).length > 0) ? [{ rings, parking }] : [];
+    });
   });
 }
 
@@ -607,7 +669,7 @@ const kept = new Map<string, { stamp: string; yielded: Yielded; seconds: number;
 
 /** What yields in a work folder, worked out once for the files as they stand. */
 export function yieldOf(source: string, features: readonly RoadFeature[]): Yielded {
-  const stamp = ["base/roads.geojson", "base/buildings.geojson", "blocks/labels.json", "base/stalls.json"].map((name) => {
+  const stamp = ["base/roads.geojson", "base/buildings.geojson", "blocks/labels.json", "base/stalls.json", "ruins/places.json"].map((name) => {
     const file = join(source, name);
     if (!existsSync(file)) return "-";
     const s = statSync(file);

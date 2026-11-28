@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { RUIN_SHAPES, ruinKind, type RuinShape } from "../../content/ruins.ts";
 import { readPassages, type Passage } from "../../tools/mapworld/passages.ts";
 import { clearCirculation } from "../../tools/mapworld/ruin-clearance.ts";
-import { PORTAL_SPAN } from "../../tools/mapworld/ruin-openings.ts";
+import { LEAST_SHARE, PORTAL_SPAN, uprightMetres } from "../../tools/mapworld/ruin-openings.ts";
 import type { RuinRecord } from "../../tools/mapworld/ruins.ts";
 import type { StaticPiece } from "../../tools/mapworld/statics.ts";
 
@@ -58,8 +58,8 @@ test("a street through a wide building runs under it between piers: the storeys 
   clearCirculation(pieces, [r], 0, [], [], [alongX(128, 6)]);
   const stood = piers(pieces);
   expect(stood.length).toBeGreaterThanOrEqual(4);
-  // Each a metre outside the street's width, from the floor to the slab it carries.
-  for (const p of stood) expect([Math.abs(Math.abs(p.z - 128) - 4.01) < 0.01, foot(p), top(p)]).toEqual([true, 0, 4]);
+  // Each just outside the street's cleared width, its box a centimetre clear of it, from the floor to the slab it carries.
+  for (const p of stood) expect([Math.abs(Math.abs(p.z - 128) - 4.07) < 0.01, foot(p), top(p)]).toEqual([true, 0, 4]);
   expect(new Set(stood.map((p) => Math.sign(p.z - 128))).size).toBe(2);
   expect(pieces.filter((p) => foot(p) >= 3).length).toBe(upper);
   // A storey high under it, across the street's whole width.
@@ -140,4 +140,95 @@ test("a passage is kept clear as a way is, and knows every street's carriageway 
   expect(growthRoutes.map((g) => [g.width, g.points.length, g.points[0]!.y])).toEqual([[6, 11, 2]]);
   // On the cross street 10 m off the passage, and beside it; not 6 m from any.
   expect([passage!.onStreet!(20, 10, 0.4), passage!.onStreet!(23.2, 10, 0.4), passage!.onStreet!(26, 10, 0.4), passage!.onStreet!(10, 3.2, 0.4)]).toEqual([true, true, false, true]);
+});
+
+test("a stair cut back to the storey it still reaches loses the flights over it; one reaching none goes", () => {
+  // The street takes the roof west of two stairs in the east part: each led onto it from its top landing.
+  const pieces = block(10, 6, 2);
+  // A stair turned a quarter, so its landings lie east and west of it: two storeys at z = 122, one at z = 134.
+  const stair = (z: number, floors: number, yaw: number): StaticPiece[] =>
+    Array.from({ length: floors }, (_, f) => [piece("flight", 140, f * 4 + 2, z), piece("landing", 140 + (yaw === 90 ? 1 : -1) * (f % 2 === 0 ? 3 : -3), f * 4 + 3.8, z, 90)]).flat();
+  pieces.push(...stair(122, 2, 90), ...stair(134, 1, 270));
+  const r = record(pieces, 10, 6, { routes: [{ x: 140, y: 0, z: 122, yaw: 90, floors: 2 }, { x: 140, y: 0, z: 134, yaw: 270, floors: 1 }] });
+  clearCirculation(pieces, [r], 0, [], [], [alongZ(128, 15.2)]);
+  // The first is walked to its first landing and east onto that storey's floor; the second led only west, over the street.
+  expect(r.routes).toEqual([{ x: 140, y: 0, z: 122, yaw: 90, floors: 1 }]);
+  expect(pieces.filter((p) => shapeOf(p) === "flight" || shapeOf(p) === "landing").map((p) => [shapeOf(p), p.z, top(p)])).toEqual([["flight", 122, 4], ["landing", 122, 4]]);
+});
+
+test("a room or a way out that crosses the cut between two floors that stand is none", () => {
+  const pieces = block(10, 6, 2);
+  const across = { points: [{ x: 116, y: 8, z: 122 }, { x: 142, y: 8, z: 122 }] }, east = { points: [{ x: 140, y: 8, z: 122 }, { x: 146, y: 8, z: 122 }] };
+  const r = record(pieces, 10, 6, { escapes: [across, east], rooms: [{ kind: "room", ...across }, { kind: "room", ...east }] });
+  clearCirculation(pieces, [r], 0, [], [], [alongZ(128, 15.2)]);
+  expect(r.escapes).toEqual([east]);
+  expect(r.rooms.map((room) => room.points[0]!.x)).toEqual([140]);
+});
+
+test("an opened building left under a quarter of its ground storey's uprights goes whole", () => {
+  expect(LEAST_SHARE).toBe(0.25);
+  // 16 by 8 m, one storey, 48 m of walls. A street 12 m wide takes all but the east wall's 8 m, a sixth: no building.
+  const pieces = block(4, 2, 1), r = record(pieces, 4, 2, { entries: [{ x: 128, y: 0, z: 124, yaw: 0, coreX: 128, coreZ: 128 }] });
+  clearCirculation(pieces, [r], 0, [], [], [alongZ(126, 12)]);
+  expect(pieces).toEqual([]);
+  expect([r.blocks, r.entries]).toEqual([0, []]);
+  // One 8.6 m wide leaves 16 m of them, a third: the rest stands.
+  const more = block(4, 2, 1), s = record(more, 4, 2);
+  clearCirculation(more, [s], 0, [], [], [alongZ(125, 8.6)]);
+  expect(more.filter((p) => shapeOf(p) === "wall4").length).toBe(4);
+  expect(s.blocks).toBe(more.length);
+});
+
+test("over an open street a piece goes or stays by the reach the ground storey is cleared by", () => {
+  // A wall across the building's middle on each storey, its west end 0.06 m into the cleared reach of a wide street, and
+  // one a metre further east; and a beam over the upper storey placed as each.
+  const pieces = block(10, 6, 2);
+  for (const x of [138, 139]) pieces.push(piece("wall4", x, 1.4, 128), piece("wall4", x, 5.4, 128), piece("beam8", x + 2, 7.7, 128));
+  const r = record(pieces, 10, 6);
+  clearCirculation(pieces, [r], 0, [], [], [alongZ(128, 15.2)]);
+  const at = (shape: RuinShape, y: number): number[] => pieces.filter((p) => shapeOf(p) === shape && p.y === y && p.z === 128).map((p) => p.x);
+  expect([at("wall4", 1.4), at("wall4", 5.4), at("beam8", 7.7)]).toEqual([[139], [139], [141]]);
+});
+
+test("a pier taller than 12 m stands under a floor 16 m up, where walls stop short of it", () => {
+  // A ground storey 16 m high: its walls 2.8 m, its floor at 15.6 m. A wall beside the street holds no side under it.
+  const pieces = block(6, 6, 1).filter((p) => shapeOf(p) !== "floor4");
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) pieces.push(piece("floor4", 118 + i * 4, 15.8, 118 + j * 4));
+  pieces.push(piece("wall4", 130, 1.4, 123.5));
+  const r = record(pieces, 6, 6);
+  clearCirculation(pieces, [r], 0, [], [], [alongX(128, 6)]);
+  const stood = piers(pieces);
+  expect(stood.length).toBeGreaterThanOrEqual(8);
+  for (const p of stood) expect([shapeOf(p), foot(p), top(p)]).toEqual(["pier16", 0, 16]);
+  expect(stood.some((p) => p.x === 130 && p.z < 128)).toBe(true);
+  // The floor over the street stays, carried on them.
+  expect(pieces.filter((p) => shapeOf(p) === "floor4" && Math.abs(p.z - 128) < 3).length).toBe(12);
+});
+
+test("where a pier is refused the place beside it stands one, and the storeys stay over the street", () => {
+  // 64 m long, two storeys; a street 6 m wide along it, whose piers may not stand 4 m east of its middle at 122.
+  const pieces = block(16, 6, 2), r = record(pieces, 16, 6);
+  clearCirculation(pieces, [r], 0, [], [], [{ ...alongX(128, 6), onStreet: (x) => Math.abs(x - 122) < 1 }]);
+  expect(piers(pieces).filter((p) => p.x === 118).length).toBe(2);
+  expect(piers(pieces).filter((p) => p.x === 122)).toEqual([]);
+  // Every slab over the street stands, on both storeys.
+  expect(pieces.filter((p) => shapeOf(p) === "floor4" && Math.abs(p.z - 128) < 3).length).toBe(64);
+});
+
+test("a door to a stair the street took goes, with its way and what was laid for it", () => {
+  const pieces = block(10, 6, 2);
+  pieces.push(piece("flight", 126.5, 2, 127.5), piece("landing", 128, 3.8, 131), piece("floor4", 128, -0.2, 108));
+  const toStair = { street: { x: 128, y: 0, z: 100 }, door: { x: 128, y: 0, z: 116 }, core: { x: 128, y: 0, z: 128 }, ramp: 1 };
+  const toEast = { street: { x: 170, y: 0, z: 128 }, door: { x: 148, y: 0, z: 128 }, core: { x: 144, y: 0, z: 128 }, ramp: 1 };
+  const east = { x: 148, y: 0, z: 128, yaw: 90, coreX: 144, coreZ: 128 };
+  const r = record(pieces, 10, 6, { routes: [{ x: 128, y: 0, z: 128, yaw: 0, floors: 1 }], approaches: [toStair, toEast], entries: [{ x: 128, y: 0, z: 116, yaw: 0, coreX: 128, coreZ: 128 }, east] });
+  clearCirculation(pieces, [r], 0, [], [], [alongZ(128, 15.2)]);
+  expect([r.routes, r.entries, r.approaches]).toEqual([[], [east], [toEast]]);
+  expect(pieces.filter((p) => p.z === 108)).toEqual([]);
+});
+
+test("the uprights a storey stands on are measured as the support rule measures them", () => {
+  const counted = ["zlobby", "zstore", "zshutter", "zstorecut", "zdeck", "zgate", "wall4", "pier16", "fin4"].map(uprightMetres);
+  expect(counted).toEqual([8, 8, 8, 8, 8, 8, 4, 1.2, 1.2]);
+  expect(["sill8", "beam8", "floor8", "zparapet8", "trim8", "flight"].map(uprightMetres)).toEqual([0, 0, 0, 0, 0, 0]);
 });
