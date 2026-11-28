@@ -230,8 +230,49 @@ test("a player can download the debug capture on a narrow screen without reporti
   const report = JSON.parse(capture.fields.get("report")!);
   expect(report.build).toEqual(build);
   expect(report.shots).toHaveLength(capture.pictures.length);
-  // The fake GPU is not Apple's, so the bar times it with a query per pass.
-  expect(JSON.parse(capture.fields.get("perf")!).summary.gpu.timed).toBe("passes");
+  // This browser has no timer queries, so the record does not say how the GPU was timed.
+  expect(JSON.parse(capture.fields.get("perf")!).summary.gpu).toEqual({ frames: 0, middle: 0, p95: 0, worst: 0 });
+});
+
+test("three slow frames merge into one lag event, and the capture counts them by cause", async () => {
+  const h = new Harness({}, 1, 60), port = fakePort(), { app, run, late } = client(h, port);
+  app.ui.settings.debug = true;
+  const bar = await barOf(app, run);
+  let pageMs = bar.spans.now();
+  bar.spans.now = () => pageMs;
+  await play(run, 2500);
+  // No pictures, so no slow frame is left out for being beside one.
+  bar.shots!.paused = true;
+  await play(run, 100);
+  // Each slow frame spends 60 ms in the dash, and the frame after it comes 70 ms late.
+  const dash = app["dash"], step = dash.step.bind(dash);
+  let slow = false;
+  dash.step = (f: Parameters<typeof step>[0]) => {
+    if (slow) {
+      slow = false;
+      pageMs += 60;
+      late(70);
+    }
+    step(f);
+  };
+  for (let i = 0; i < 3; i++) {
+    slow = true;
+    await play(run, 100);
+  }
+  const merged = bar.events.list.filter((e) => e.kind === EV_LONG);
+  expect(merged.map((e) => e.count)).toEqual([3]);
+  bar.show(0);
+  await play(run, 50);
+  // The timeline's row shows the count by cause in place of the worst frame's cause alone.
+  const rows = app.ui.frame.nodes.slice(0, app.ui.frame.count).filter((n) => n.key >= KEY_DEBUG).map((n) => n.text);
+  expect(rows.some((t) => /^3× app › .*dash \d+(\.\d)? ms/.test(t))).toBe(true);
+  bar.save("", true);
+  await play(run, 200);
+  const saved = JSON.parse(port.downloads[0]!.fields.get("events")!).events.find((e: { kind: string }) => e.kind === "long frame");
+  expect(saved.count).toBe(3);
+  expect(saved.causes).toEqual([{ slot: expect.stringMatching(/\bdash$/), count: 3, ms: expect.any(Number), frame: expect.any(Number) }]);
+  expect(saved.causes[0].ms).toBeGreaterThan(55);
+  expect(saved.causes[0].frame).toBeGreaterThan(80);
 });
 
 test("asset requests are logged while the bar records with the Assets tab shut, and a capture lists them", async () => {
@@ -268,6 +309,8 @@ test("asset requests are logged while the bar records with the Assets tab shut, 
 
 test("an admin's local ZIP includes the server's log lines, its tick events and its state", async () => {
   const h = new Harness({}, 1, 60, { dev: true }), port = fakePort(), { app, run } = client(h, port);
+  // A GPU that is not Apple's answers a timer query per pass.
+  port.gpu = (_mode, out) => ((out[0] = 2), (out[1] = 3), true);
   run(600);
   app.session.text("enablecheats");
   app.ui.settings.debug = true;
@@ -291,11 +334,16 @@ test("an admin's local ZIP includes the server's log lines, its tick events and 
   // `got` is when the bar got the state, inside the capture.
   expect(server.got).toBeGreaterThan(0);
   expect(server.got).toBeLessThanOrEqual(read("report").ms);
+  expect(read("perf").summary.gpu).toMatchObject({ middle: 5, timed: "passes" });
+  expect(read("perf").summary.gpu.overReads).toBeUndefined();
 });
 
 test("a capture holds the governor's steps and says an Apple GPU was timed by one whole-frame query", async () => {
   const h = new Harness({}, 1, 60), port = fakePort(), { app, run } = client(h, port);
   port.page = () => ({ browser: "test", card: "ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)", format: "rgba", display: 1 });
+  // The whole frame's query reads 25 ms.
+  const modes: number[] = [];
+  port.gpu = (mode, out) => (modes.push(mode), (out[0] = 25), true);
   app.ui.settings.debug = true;
   const bar = await barOf(app, run);
   await play(run, 1000);
@@ -308,7 +356,8 @@ test("a capture holds the governor's steps and says an Apple GPU was timed by on
   // A step's time counts from the capture's start, like the events' times.
   expect(report.governor.steps).toEqual([{ at: Math.round(stepAt - bar.recordingFrom), level: 1, name: "levels", why: "21 ms a frame" }]);
   expect(report.governor.steps[0].at).toBeGreaterThan(0);
-  expect(perf.summary.gpu).toMatchObject({ timed: "frame", overReads: true, note: expect.stringContaining("not the frame's cost") });
+  expect(modes.every((m) => m === 1)).toBe(true);
+  expect(perf.summary.gpu).toMatchObject({ middle: 25, timed: "frame", overReads: true, note: expect.stringContaining("not the frame's cost") });
 });
 
 test("a source-only client leaves its build unknown when the server has a sidecar", async () => {

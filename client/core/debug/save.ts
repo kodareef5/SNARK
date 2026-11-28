@@ -125,7 +125,7 @@ export async function saveCapture(d: DebugBar, words: string, local: boolean, fu
   const wallFrom = head.wall - (head.at - from), since = (oldest: number, start: number): number => Math.max(0, Math.min(span, Math.round(oldest - start)));
   const frames = perf.frames(from, head.at, from), summary = perf.summary(from, head.at);
   // How the GPU was timed, so a reader does not take a whole-frame query's ms on an Apple GPU as the frame's cost.
-  if (summary.gpu && d.gpuTimed !== "") Object.assign(summary.gpu, d.gpuTimed === "frame" ? { timed: d.gpuTimed, overReads: true, note: GPU_FRAME_NOTE } : { timed: d.gpuTimed });
+  if (summary.gpu && (summary.gpu.frames ?? 0) > 0 && d.gpuTimed !== "") Object.assign(summary.gpu, d.gpuTimed === "frame" ? { timed: d.gpuTimed, overReads: true, note: GPU_FRAME_NOTE } : { timed: d.gpuTimed });
   const perfRecord = {
     version: REPORT_VERSION, start: Math.round(from), window: { from: frames.length > 0 ? since(frames[0]![0]!, 0) : span, to: span }, fields: FRAME_FIELDS, frames,
     secondFields: SECOND_FIELDS, seconds: perf.secondRows(from, from, head.at), summary: { ...summary, ringMs: Math.round(d.costMs * 10000) / 10000 },
