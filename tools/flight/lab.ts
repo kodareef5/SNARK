@@ -5,11 +5,13 @@
 
 import { dress } from "../../server/commands/combat.ts";
 import type { Flown } from "../../server/flight.ts";
+import type { PilotCounts, Prices } from "../../shared/flight/pilot.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { GATE_FLEE, GATE_LAND, GATE_STOP } from "../../shared/flight/course.ts";
 import { suitEnvelope } from "../../shared/flight/suit-envelope.ts";
 import { BOLD, EVEN, TIMID, traitsOf, type Traits } from "../../shared/flight/traits.ts";
 import { flightWay } from "./oracle.ts";
+import { touchesOf, watchTouches } from "./touch.ts";
 import { CENTRE } from "../../shared/flight/suit.ts";
 import { F_ALIVE, F_GROUNDED } from "../../shared/sim/entities.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
@@ -26,10 +28,16 @@ import { PACE, type Scene } from "./scenes.ts";
 export const SPECIES = "core:civilian";
 /** Settings each lab world is given, by name, as an admin would set them; the audit's `--steps` sets the cap. */
 export const LAB_RULES: Record<string, string> = {};
+/** Prices the command line sets, laid over each flyer's own after its craft's (the audit's `--probe 0`, ...). */
+export const LAB_PRICES: Partial<Prices> = {};
 /** Move parameters of the flyer's kind changed, as content tuning changes them (the audit's `--tune gravity=14,...`). */
 export const LAB_TUNE: Record<string, number> = {};
 /** The flyer's character in the lab: even (no character), bold, timid, or drawn from each scene's seed. */
 export const LAB_TRAITS: { name: "even" | "bold" | "timid" | "seeded" } = { name: "even" };
+/** Whether the flyer carries a kite: as each scene says, in every scene, or in none (the audit's `--kite all|none`). */
+export const LAB_KITE: { mode: "scene" | "all" | "none" } = { mode: "scene" };
+/** The kite a suited flyer may carry in its bag. */
+export const KITE_ITEM = "core:frond_glider";
 
 function traitsFor(seed: number): Traits {
   const n = LAB_TRAITS.name;
@@ -70,10 +78,12 @@ export interface BuiltScene {
   other: Flown | null;
   e: number;
   faults: string[];
+  /** The flyer carries a kite. */
+  kite: boolean;
 }
 
-/** A suited civilian at (x, y above the ground, z), its gear and reserve as the scene says; -1 where it could not be set down. */
-export function suitUp(l: Lab, x: number, y: number, z: number, aloft: boolean, yaw: number, gear: number, spent: number): number {
+/** A suited civilian at (x, y above the ground, z), its gear, reserve and kite as the scene says; -1 where it could not be set down. */
+export function suitUp(l: Lab, x: number, y: number, z: number, aloft: boolean, yaw: number, gear: number, spent: number, kite = false): number {
   const host = l.host, ents = l.world.ents, reg = l.world.reg;
   const ground = l.world.hf.heightAt(x, z);
   const e = host.creatures.spawn(reg.index.get(SPECIES)!, x, z, 1, "admin", aloft ? ground + y : undefined);
@@ -82,6 +92,7 @@ export function suitUp(l: Lab, x: number, y: number, z: number, aloft: boolean, 
   PIECES.forEach((piece, k) => {
     if (gear & (1 << k)) dress(host, rec, reg.index.get(`core:meridian_${piece}`)!);
   });
+  if (kite && host.items.mint(rec, reg.index.get(KITE_ITEM)!, 1) !== 1) return -1;
   host.refreshBody(rec);
   ents.yaw[e] = Math.round((yaw / (2 * Math.PI)) * 65536) & 0xffff;
   if (aloft) ents.flags[e] = ents.flags[e]! & ~F_GROUNDED;
@@ -151,7 +162,8 @@ export function build(s0: Scene, mode: Mode): BuiltScene {
   }
   // The bound at the pace this body's suit really hovers at.
   s.bound = Math.round(s.bound * (PACE / suitEnvelope(pm).hover) * 100) / 100;
-  const e = suitUp(l, s.start.x, s.start.y, s.start.z, s.start.aloft, s.start.yaw, s.gear, s.spent);
+  const kite = LAB_KITE.mode === "all" || (LAB_KITE.mode === "scene" && s.kite === true);
+  const e = suitUp(l, s.start.x, s.start.y, s.start.z, s.start.aloft, s.start.yaw, s.gear, s.spent, kite);
   if (e < 0) throw new Error(`${s.family} ${s.seed}: no room for the flyer`);
   const flight = l.host.flight;
   let other: Flown | null = null, oe = -1;
@@ -168,6 +180,9 @@ export function build(s0: Scene, mode: Mode): BuiltScene {
     }
   }
   const flyer = flight.fly(e)!;
+  watchTouches(flyer.pilot, w, e, pm.radius, pm.height);
+  flyer.pilot.prices = { ...flyer.pilot.prices, ...LAB_PRICES };
+  if (other) other.pilot.prices = { ...other.pilot.prices, ...LAB_PRICES };
   flyer.pilot.traits = traitsFor(s.seed);
   if (other) other.pilot.traits = EVEN;
   if (mode === "base") flyer.pilot.only = CENTRE;
@@ -177,7 +192,7 @@ export function build(s0: Scene, mode: Mode): BuiltScene {
     for (const g of s.gates) flyer.course.add(g.kind, g.x, g.y, g.z, 0, 1, g.hw, g.hh, g.radius);
     flyer.course.faceAlong(s.start.x, s.start.z);
   }
-  return { scene: s, lab: l, flyer, other, e, faults };
+  return { scene: s, lab: l, flyer, other, e, faults, kite };
 }
 
 const wrap = (u: number): number => ((u + 32768) & 0xffff) - 32768;
@@ -190,7 +205,8 @@ export function playBuilt(b: BuiltScene, mode: Mode, trace?: string[]): Played {
   const health0 = rec.vitals ? rec.vitals.at(V_HEALTH, w.tick) : 0;
   let reserve = 0, stamina = 0, turn = 0, stopped = 0, unseen = 0, caught = false, arrivedAt = -1;
   let lastSpent = ents.jetSpent[e]!, lastStamina = ents.stamina[e]!, lastYaw = ents.yaw[e]!;
-  const flee = s.gates[0]!.kind === GATE_FLEE, catching = s.gates[0]!.kind === 3, spentFamily = s.family === "spent";
+  const flee = s.gates[0]!.kind === GATE_FLEE, catching = s.gates[0]!.kind === 3, spentFamily = s.family === "spent" || s.family === "kitespent";
+  let glided = 0;
   const pm = w.reg.move[ents.kind[e]!]!;
   let t = 0, lastDecisions = 0, landed = -1;
   let jerk = 0, paceJerk = 0, lastRate = 0, lastLevel = Math.hypot(ents.vx[e]!, ents.vz[e]!), lastAccel = 0, levelSum = 0, aloft = 0, smoothTicks = 0;
@@ -221,6 +237,7 @@ export function playBuilt(b: BuiltScene, mode: Mode, trace?: string[]): Played {
     lastAccel = accel;
     const speed = Math.hypot(ents.vx[e]!, ents.vy[e]!, ents.vz[e]!);
     if (landed < 0 && (ents.flags[e]! & F_GROUNDED) !== 0) landed = t;
+    if (ents.glide[e] !== 0) glided++;
     if (speed < 0.5 && !flyer.pilot.done) stopped++;
     if (b.other) {
       const o = b.other.e;
@@ -237,7 +254,7 @@ export function playBuilt(b: BuiltScene, mode: Mode, trace?: string[]): Played {
         lastDecisions = f.counts.decisions;
         trace.push(`  look: ${Array.from(f.scores, (v, i) => (v === v ? `${f.craft.manoeuvres[i]!.name} ${v.toFixed(2)}` : "")).filter((x) => x).join(", ")}`);
       }
-      trace.push(`${t} x ${ents.x[e]!.toFixed(2)} y ${ents.y[e]!.toFixed(2)} z ${ents.z[e]!.toFixed(2)} v ${ents.vx[e]!.toFixed(2)} ${ents.vy[e]!.toFixed(2)} ${ents.vz[e]!.toFixed(2)} gate ${f.gate}/${f.course.n} hand ${f.hand >= 0 ? f.craft.manoeuvres[f.hand]!.name : "-"} keys ${flyer.moveX} ${flyer.moveZ} ${flyer.buttons} res ${spent} hits ${f.counts.hits} worst ${f.counts.worst.toFixed(1)}`);
+      trace.push(`${t} x ${ents.x[e]!.toFixed(2)} y ${ents.y[e]!.toFixed(2)} z ${ents.z[e]!.toFixed(2)} v ${ents.vx[e]!.toFixed(2)} ${ents.vy[e]!.toFixed(2)} ${ents.vz[e]!.toFixed(2)} gate ${f.gate}/${f.course.n} hand ${f.hand >= 0 ? f.craft.manoeuvres[f.hand]!.name : "-"} keys ${flyer.moveX} ${flyer.moveZ} ${flyer.buttons} res ${spent}${b.kite ? ` kite ${ents.glide[e]} st ${(ents.stamina[e]! / 1000).toFixed(1)}` : ""} hits ${f.counts.hits} worst ${f.counts.worst.toFixed(1)}`);
     }
     if (flee) {
       if (caught) break;
@@ -267,12 +284,26 @@ export function playBuilt(b: BuiltScene, mode: Mode, trace?: string[]): Played {
     jerk: Math.round(jerk / Math.max(1, smoothTicks)), paceJerk: Math.round((paceJerk / Math.max(1, smoothTicks)) * 10) / 10,
     kept: Math.round((levelSum / Math.max(1, aloft) / suitEnvelope(pm).hover) * 100) / 100,
     ...(flyer.pilot.traits !== EVEN ? { traits: LAB_TRAITS.name } : {}),
-    decisions: c.decisions, steps: c.steps, faults: b.faults, hash: stateHash(w),
+    decisions: c.decisions, steps: c.steps, faults: b.faults, hash: stateHash(w), looks: looksOf(c), touched: touchesOf(flyer.pilot),
     held: Object.fromEntries(flyer.pilot.craft.manoeuvres.map((m) => [m.name, c.held[m.id]!])),
   };
   if (flee || catching) out.caught = flee ? caught : arrived;
+  if (b.kite) {
+    out.glided = Math.round((glided / TICK_RATE) * 10) / 10;
+    out.rests = c.rests;
+  }
+  if (spentFamily) {
+    const g = s.gates[s.gates.length - 1]!;
+    out.miss = Math.round(Math.hypot(ents.x[e]! - g.x, ents.z[e]! - g.z) * 10) / 10;
+  }
   if (flee) out.unseen = Math.round((unseen / Math.max(1, t)) * 100) / 100;
   return out;
+}
+
+/** A pilot's counts of its looks, for the audit. */
+export function looksOf(c: PilotCounts): Record<string, number> {
+  const { probes, pruned, twins, probeHeld, probeHeldSwitched, probeHeldGain, probeFailed, probeFailedKept, wouldCut, wrongCuts } = c;
+  return { probes, pruned, twins, probeHeld, probeHeldSwitched, probeHeldGain: Math.round(probeHeldGain * 1000) / 1000, probeFailed, probeFailedKept, wouldCut, wrongCuts };
 }
 
 export function play(s: Scene, mode: Mode, trace?: string[]): Played {

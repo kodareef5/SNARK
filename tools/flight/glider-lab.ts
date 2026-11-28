@@ -6,7 +6,7 @@ import type { Host } from "../../server/host.ts";
 import type { Flown } from "../../server/flight.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { GATE_LAND } from "../../shared/flight/course.ts";
-import { SEEK } from "../../shared/flight/glider.ts";
+import { GLIDER_KNOBS, SEEK } from "../../shared/flight/glider.ts";
 import { F_ALIVE, F_GROUNDED } from "../../shared/sim/entities.ts";
 import { STAMINA_UNITS } from "../../shared/sim/character.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
@@ -18,6 +18,7 @@ import { BOLD, EVEN, TIMID, traitsOf, type Traits } from "../../shared/flight/tr
 import { gliderEnvelope } from "../../shared/flight/glider-measure.ts";
 import type { Mode, Played } from "./played.ts";
 import type { GliderScene } from "./glider-scenes.ts";
+import { touchesOf, watchTouches } from "./touch.ts";
 
 export const GLIDER_ITEM = "core:frond_glider";
 
@@ -43,6 +44,13 @@ function tune(l: Lab): void {
   }
 }
 const tuned = new WeakSet<object>();
+
+// The glider's knobs, from GLIDER_KNOBS ("lead=1.5,pace=0.05"), for the lab to try in every worker alike.
+for (const pair of (process.env.GLIDER_KNOBS ?? "").split(",").filter((x) => x)) {
+  const [name, value] = pair.split("=") as [keyof typeof GLIDER_KNOBS, string];
+  if (!(name in GLIDER_KNOBS)) throw new Error(`no glider knob ${name}`);
+  GLIDER_KNOBS[name] = Number(value);
+}
 
 /** The flyer's character, as the lab's `--traits` says (tools/flight/lab.ts LAB_TRAITS). */
 function traitsFor(seed: number): Traits {
@@ -101,6 +109,7 @@ export function buildGlider(s0: GliderScene, mode: Mode): BuiltGlider {
   const e = gliderUp(l.host, s.start.x, s.start.y, s.start.z, s.start.yaw, s.stamina);
   if (e < 0) throw new Error(`${s.family} ${s.seed}: no room for the flyer`);
   const flyer = l.host.flight.fly(e, "glider")!;
+  watchTouches(flyer.pilot, w, e, pm.radius, pm.height);
   flyer.pilot.traits = traitsFor(s.seed);
   if (mode === "base") flyer.pilot.only = SEEK;
   for (const g of s.gates) flyer.course.add(g.kind, g.x, g.y, g.z, 0, 1, g.hw, g.hh, g.radius);
@@ -109,6 +118,8 @@ export function buildGlider(s0: GliderScene, mode: Mode): BuiltGlider {
 }
 
 const wrap = (u: number): number => ((u + 32768) & 0xffff) - 32768;
+/** Metres a second of level speed lost or gained that make a pulse; under STILL_LEVEL aloft, more than STILL_HIGH over its landing or off it, it stands still. */
+const PULSE = 2, STILL_LEVEL = 2, STILL_HIGH = 3;
 /** Ticks down short of the course after which a play is over. */
 const DOWN_TICKS = 90;
 
@@ -126,6 +137,8 @@ export function playGliderBuilt(b: BuiltGlider, mode: Mode, trace?: string[]): P
   let t = 0, lastDecisions = 0;
   let jerk = 0, paceJerk = 0, lastRate = 0, lastLevel = 0, lastAccel = 0, levelSum = 0, aloft = 0, fast = 0, smoothTicks = 0;
   const trim = gliderEnvelope(w.reg.move[ents.kind[e]!]!).trimSpeed;
+  // Pulses of pace: turns of the level speed from rising to falling or back by PULSE m/s; still: ticks aloft barely moving with somewhere to go.
+  let pulses = 0, still = 0, peak = NaN, rising = true, moved = false;
   for (; t < s.limit; t++) {
     l.tick();
     if ((ents.flags[e]! & F_ALIVE) === 0 || ents.pid[e] !== rec.pid) break;
@@ -145,6 +158,19 @@ export function playGliderBuilt(b: BuiltGlider, mode: Mode, trace?: string[]): P
       if (levelSpeed >= trim * 0.99) fast++;
       aloft++;
       smoothTicks++;
+    }
+    if (t > 0 && !grounded) {
+      if (peak !== peak) peak = levelSpeed;
+      else if (rising ? levelSpeed > peak : levelSpeed < peak) peak = levelSpeed;
+      else if (Math.abs(levelSpeed - peak) >= PULSE) {
+        pulses++;
+        rising = !rising;
+        peak = levelSpeed;
+      }
+      // Once under way, and not down to fill up again, which it does where it is.
+      if (levelSpeed >= STILL_LEVEL) moved = true;
+      const far = Math.hypot(ents.x[e]! - goal.x, ents.z[e]! - goal.z) > goal.radius || ents.y[e]! - goal.y > STILL_HIGH;
+      if (moved && levelSpeed < STILL_LEVEL && far && !flyer.pilot.done && !flyer.pilot.resting) still++;
     }
     lastRate = rate;
     lastLevel = levelSpeed;
@@ -194,9 +220,10 @@ export function playGliderBuilt(b: BuiltGlider, mode: Mode, trace?: string[]): P
     contacts: c.hits, worst: Math.round(c.worst * 100) / 100, health: Math.round(health * 10) / 10,
     reserve: Math.round((y0 - (alive ? ents.y[e]! : y0)) * 10) / 10, stamina: Math.round(stamina * 10) / 10,
     switches: Math.round((c.switches / played) * 100) / 100, turn: Math.round(((turn / 65536) * 360) / played), stopped,
-    decisions: c.decisions, steps: c.steps, faults: b.faults, hash: stateHash(w),
+    decisions: c.decisions, steps: c.steps, faults: b.faults, hash: stateHash(w), touched: touchesOf(flyer.pilot),
     touchdown, touchLevel, spare, miss: Math.round(miss * 10) / 10,
     jerk: Math.round(jerk / Math.max(1, smoothTicks)), paceJerk: Math.round((paceJerk / Math.max(1, smoothTicks)) * 10) / 10,
+    pulses: Math.round((pulses / 2 / Math.max(1, aloft / TICK_RATE)) * 100) / 100, still: Math.round((still / TICK_RATE) * 10) / 10,
     kept: Math.round((levelSum / Math.max(1, aloft) / trim) * 100) / 100, fast: Math.round((fast / Math.max(1, aloft)) * 100) / 100,
     ...(flyer.pilot.traits !== EVEN ? { traits: LAB_TRAITS.name } : {}),
   };

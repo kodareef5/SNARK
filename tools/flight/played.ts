@@ -21,13 +21,16 @@ export interface Played {
   /** Reserve ticks and stamina points spent. */
   reserve: number;
   stamina: number;
-  /** Changes of manoeuvre a second, the view's mean turn in degrees a second, and ticks spent stopped short of the end. */
+  /** Changes of manoeuvre a second, the view's mean turn in degrees a second, and ticks spent standing still (under 0.5 m/s) with somewhere still to go. */
   switches: number;
   turn: number;
   stopped: number;
   /** Smoothness: the view's mean change of turn rate, degrees a second squared, and of level acceleration, m/s³. */
   jerk?: number;
   paceJerk?: number;
+  /** A glider's: pulses of pace a second in the air (its level speed falling and rising again), and seconds aloft barely moving with somewhere to go. */
+  pulses?: number;
+  still?: number;
   /** Mean level speed in flight as a share of the best the craft holds. */
   kept?: number;
   /** Of the time in flight, the share at the craft's best level speed or over it. */
@@ -54,8 +57,18 @@ export interface Played {
   /** A craft's own: rotor strikes among the contacts, and whether it was wrecked. */
   rotor?: number;
   wrecked?: boolean;
+  /** Seconds under the course's height band, and nearly still in the air with somewhere to go: counted as contacts are. */
+  low?: number;
+  hover?: number;
   /** The most level speed reached, as a share of the best the craft holds. */
   fastest?: number;
+  /** A suit with a kite: seconds the kite was open, and times it came down to fill up. */
+  glided?: number;
+  rests?: number;
+  /** The pilot's own counts of its looks (PilotCounts): probes, runs given up and twins, and the shadow's tallies. */
+  looks?: Record<string, number>;
+  /** What the flyer touched (tools/flight/touch.ts): by built, craft and body, contacts under 1.5 m/s, to 4, over 4, and the worst. */
+  touched?: { built: number[]; craft: number[]; body: number[]; worst: { built: number; craft: number; body: number } };
   /** What was wrong with the scene itself, which a pilot cannot be blamed for. */
   faults: string[];
   /** Ticks each manoeuvre was in hand, by name. */

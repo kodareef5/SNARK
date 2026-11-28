@@ -40,12 +40,14 @@ mkdirSync(out, { recursive: true });
 /** An act: the cheat that starts it, how long it is watched, and the cheat that ends it. */
 interface Act { say: string[]; seconds: number; end: string[]; pitch: number }
 const ACTS: Record<string, Act> = {
-  slalom: { say: ["flyer slalom 4"], seconds: 30, end: [], pitch: -0.05 },
+  slalom: { say: ["flyer slalom 4"], seconds: 45, end: ["flyer clear"], pitch: -0.05 },
+  bare: { say: ["flyer slalom 4 bare"], seconds: 35, end: [], pitch: -0.05 },
   flee: { say: ["flyer flee"], seconds: 8, end: [], pitch: 0 },
   land: { say: ["flyer here", "flyer land"], seconds: 10, end: ["flyer clear"], pitch: -0.1 },
-  glider: { say: ["glider 60"], seconds: 16, end: [], pitch: -0.06 },
-  skate: { say: ["skate", "skate show"], seconds: 20, end: ["skate stop"], pitch: -0.05 },
+  glider: { say: ["glider 60"], seconds: 32, end: [], pitch: -0.06 },
+  skate: { say: ["skate show"], seconds: 45, end: ["skate stop"], pitch: -0.05 },
   heli: { say: ["helislalom 4 40"], seconds: 30, end: ["helistop"], pitch: -0.03 },
+  flyto: { say: ["flyto 60"], seconds: 20, end: ["flyto stop"], pitch: -0.03 },
 };
 /** The slalom the cheat lays for four gates a side, looking north from the world's middle: its middle and half its length and width. */
 const OVAL = { x: 256, z: 256 + 8 + 6 * 4 + 6, along: 8 + 6 * 4, across: 4 + 2.5 * 4 };

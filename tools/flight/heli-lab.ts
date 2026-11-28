@@ -4,9 +4,9 @@
 // the plain seek alone (straight at the next gate's middle, braking in time for a turn or a stop).
 
 import { HELICOPTER_VEHICLE } from "../../content/vehicles/helicopter.ts";
-import { heliFlight, type HeliFlown } from "../../server/flight-heli.ts";
+import { HeliFlight, heliFlight, type HeliFlown } from "../../server/flight-heli.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { GATE_LAND, GATE_PASS } from "../../shared/flight/course.ts";
+import { GATE_LAND, GATE_PASS, type Course } from "../../shared/flight/course.ts";
 import { CENTRE, heliCourse, heliEnvelope } from "../../shared/flight/heli.ts";
 import type { RotorVehicleDefinition } from "../../shared/sim/vehicle.ts";
 import { HURT_IMPACT, HURT_LANDING } from "../../server/urban.ts";
@@ -14,10 +14,12 @@ import { F_ALIVE, F_GROUNDED } from "../../shared/sim/entities.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { helicopterAirspace } from "../../shared/world/helicopter.ts";
 import { lab, stateHash, type Lab } from "../decide/world.ts";
-import { freeAt, LAB_RULES, LAB_TRAITS, mapOf } from "./lab.ts";
+import { freeAt, LAB_PRICES, LAB_RULES, LAB_TRAITS, mapOf } from "./lab.ts";
 import { BOLD, EVEN, TIMID, traitsOf, type Traits } from "../../shared/flight/traits.ts";
 import type { Mode, Played } from "./played.ts";
+import type { ServerWorld as World } from "../../server/world.ts";
 import { facings, type HeliScene } from "./heli-scenes.ts";
+import { touchesOf, watchTouches } from "./touch.ts";
 
 export const HELI = HELICOPTER_VEHICLE.id;
 
@@ -31,6 +33,8 @@ export function labHeli(): RotorVehicleDefinition {
   return { ...HELICOPTER_VEHICLE, spec: { ...HELICOPTER_VEHICLE.spec, ...Object.fromEntries(changes.map(([k, v]) => [k!, Number(v)])) } };
 }
 const DEF = labHeli();
+// With HELI_LOOK=real the look-ahead steps the real rotor step in place of its model: the lab's control.
+if (process.env.HELI_LOOK === "real") HeliFlight.real = true;
 const ENV = heliEnvelope(DEF, { impact: HURT_IMPACT, landing: HURT_LANDING });
 
 export interface BuiltHeli {
@@ -98,10 +102,13 @@ export function buildHeli(s0: HeliScene, mode: Mode): BuiltHeli {
     l.host.urban.retable();
   }
   const flyer = heliFlight(l.host).fly(e)!;
+  watchTouches(flyer.pilot, w, e, ENV.radius, ENV.height);
   // The lab's control for the rule that a pilot flies by what the server has: with HELI_COPIED=1 the craft keeps the
   // content's envelope however the definition was changed, as a pilot of numbers copied from today's defaults would.
   if (process.env.HELI_COPIED && DEF !== HELICOPTER_VEHICLE) copied(flyer);
   if (mode === "base") flyer.pilot.only = CENTRE;
+  // The command line's prices over the helicopter's own, as the suit's lab lays them.
+  flyer.pilot.prices = { ...flyer.pilot.prices, ...LAB_PRICES };
   heliFlight(l.host).character(flyer, traitsFor(s.seed));
   for (const g of s.gates) flyer.course.add(g.kind, g.x, g.y, g.z, 0, 1, g.hw, g.hh, g.radius);
   flyer.course.faceAlong(s.start.x, s.start.z);
@@ -125,6 +132,53 @@ function traitsFor(seed: number): Traits {
 }
 
 const wrap = (u: number): number => ((u + 32768) & 0xffff) - 32768;
+/** Metres under a gate's floor that count as under the course's band, and metres a second under which it is nearly still. */
+const LOW_MARGIN = 1, HOVER = 1;
+
+/**
+ * What a flown helicopter's flight counts tick by tick besides its contacts: seconds under the course's band (below the
+ * floor of the gate made for and of the one before, the start's own height before the first, a landing's way down left
+ * out) and seconds nearly still in the air with somewhere to go (in runs of a second or more: lifting off and turning back
+ * are moments, not hovers), both from its first time off the ground.
+ */
+export class HeliWatch {
+  private flown = false;
+  private low = 0;
+  private hovering = 0;
+  private run = 0;
+  private readonly y0: number;
+
+  constructor(y0: number) {
+    this.y0 = y0;
+  }
+
+  tick(ents: World["ents"], e: number, flyer: HeliFlown): void {
+    const grounded = (ents.flags[e]! & F_GROUNDED) !== 0;
+    if (!grounded) this.flown = true;
+    if (!this.flown || flyer.pilot.done) return;
+    const c = flyer.course, g = flyer.pilot.gate, mid = ents.y[e]! + ENV.height / 2, speed = Math.hypot(ents.vx[e]!, ents.vy[e]!, ents.vz[e]!);
+    if (g < c.n && c.kind[g] !== GATE_LAND && mid < Math.min(floorOf(c, g), g > 0 ? floorOf(c, g - 1) : this.y0 + ENV.height / 2) - LOW_MARGIN) this.low++;
+    const near = g < c.n && c.kind[g] !== GATE_PASS && Math.hypot(ents.x[e]! - c.gx[g]!, ents.z[e]! - c.gz[g]!) < c.radius[g]! + 1;
+    if (g < c.n && speed < HOVER && !grounded && !near) this.run++;
+    else {
+      if (this.run >= TICK_RATE) this.hovering += this.run;
+      this.run = 0;
+    }
+  }
+
+  lowSeconds(): number {
+    return Math.round((this.low / TICK_RATE) * 10) / 10;
+  }
+
+  hoverSeconds(): number {
+    return Math.round(((this.hovering + (this.run >= TICK_RATE ? this.run : 0)) / TICK_RATE) * 10) / 10;
+  }
+}
+
+/** The lowest a body's middle may pass gate `i` at: a pass gate's opening's floor, a stop's middle less its radius. */
+function floorOf(c: Course, i: number): number {
+  return c.kind[i] === GATE_PASS ? c.gy[i]! - c.hh[i]! : c.gy[i]! - c.radius[i]!;
+}
 
 /** Plays a built scene to its end or its limit. */
 export function playBuiltHeli(b: BuiltHeli, mode: Mode, trace?: string[]): Played {
@@ -135,6 +189,7 @@ export function playBuiltHeli(b: BuiltHeli, mode: Mode, trace?: string[]): Playe
   let turn = 0, stopped = 0, arrivedAt = -1, lastYaw = ents.yaw[e]!, lastDecisions = 0, fuel = fuel0, alive = true;
   let t = 0, levelSum = 0, fastest = 0, aloft = 0, jerk = 0, paceJerk = 0, smooth = 0, lastRate = 0, lastAccel = 0;
   let lastLevel = Math.hypot(ents.vx[e]!, ents.vz[e]!);
+  const watch = new HeliWatch(ents.y[e]!);
   for (; t < s.limit; t++) {
     l.tick();
     alive = ents.pid[e] === pid && (ents.flags[e]! & F_ALIVE) !== 0;
@@ -154,6 +209,7 @@ export function playBuiltHeli(b: BuiltHeli, mode: Mode, trace?: string[]): Playe
         levelSum += level;
         aloft++;
       }
+      watch.tick(ents, e, flyer);
     }
     lastRate = rate;
     lastLevel = level;
@@ -186,10 +242,12 @@ export function playBuiltHeli(b: BuiltHeli, mode: Mode, trace?: string[]): Playe
     reserve: Math.round(((fuel0 - fuel) / spec.fuelCapacity) * 10000) / 10,
     stamina: 0,
     switches: Math.round((c.switches / played) * 100) / 100, turn: Math.round(((turn / 65536) * 360) / played), stopped,
-    decisions: c.decisions, steps: c.steps, faults: b.faults, hash: stateHash(w),
+    decisions: c.decisions, steps: c.steps, faults: b.faults, hash: stateHash(w), touched: touchesOf(flyer.pilot),
     rotor: flyer.rotorHits, wrecked: !alive,
     jerk: Math.round(jerk / Math.max(1, smooth)), paceJerk: Math.round((paceJerk / Math.max(1, smooth)) * 10) / 10,
     kept: Math.round((levelSum / Math.max(1, aloft) / ENV.top) * 100) / 100, fastest: Math.round((fastest / ENV.top) * 100) / 100,
+    low: watch.lowSeconds(), hover: watch.hoverSeconds(),
+    held: Object.fromEntries(flyer.pilot.craft.manoeuvres.map((m) => [m.name, c.held[m.id]!])),
     ...(flyer.pilot.traits !== EVEN ? { traits: LAB_TRAITS.name } : {}),
   };
 }

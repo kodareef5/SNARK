@@ -10,7 +10,7 @@
 import { TICK_DT } from "../coords.ts";
 import { capsuleFree, groundUnder, type CollisionWorld } from "../world/collide.ts";
 import { castWorld, HIT_TERRAIN, rayHit } from "../world/ray.ts";
-import { Aim, Course, GATE_LAND, GATE_NEAR, GATE_STOP } from "./course.ts";
+import { Aim, Course, GATE_CATCH, GATE_FLEE, GATE_LAND, GATE_NEAR, GATE_PASS, GATE_STOP } from "./course.ts";
 import { Ref, type Craft, type CraftState, type Fair, type Manoeuvre, type Moving } from "./craft.ts";
 import { EVEN, scaled, type Traits } from "./traits.ts";
 
@@ -29,9 +29,30 @@ export class Crowd {
   readonly vz = new Float64Array(Crowd.MOST);
   readonly r = new Float64Array(Crowd.MOST);
   readonly h = new Float64Array(Crowd.MOST);
+  /** Each one's squared distance from the one who sees them, where added by `near`. */
+  readonly d2 = new Float64Array(Crowd.MOST);
 
   clear(): void {
     this.n = 0;
+  }
+
+  /** Adds a body `d2` square metres away, keeping the nearest MOST: once full, it takes the farthest one's place if nearer. */
+  near(d2: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, r: number, h: number): void {
+    let i = this.n;
+    if (i >= Crowd.MOST) {
+      i = 0;
+      for (let k = 1; k < Crowd.MOST; k++) if (this.d2[k]! > this.d2[i]!) i = k;
+      if (this.d2[i]! <= d2) return;
+    } else this.n = i + 1;
+    this.d2[i] = d2;
+    this.x[i] = x;
+    this.y[i] = y;
+    this.z[i] = z;
+    this.vx[i] = vx;
+    this.vy[i] = vy;
+    this.vz[i] = vz;
+    this.r[i] = r;
+    this.h[i] = h;
   }
 
   add(x: number, y: number, z: number, vx: number, vy: number, vz: number, r: number, h: number): void {
@@ -61,6 +82,10 @@ const STALL = 45;
 /** Metres to the side a detour may go at most, and up. */
 const DETOUR_SIDE = 24;
 const DETOUR_TOP = 80;
+/** Seconds to go a craft that stalls unmoving must gain in a stall's ticks to count as getting on. */
+const PROGRESS = 0.5;
+/** Metres before a pass gate's face a stall goes back to. */
+const FRONT = 4;
 
 /** Whether a body's width of ray from (x0, y0, z0) to (x1, y1, z1) meets nothing built. */
 function clearLine(w: CollisionWorld, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
@@ -77,6 +102,9 @@ export class Budget {
   may: () => boolean = () => true;
   steps = 0;
   decisions = 0;
+  /** Looks a probe ended, and runs given up. */
+  probes = 0;
+  pruned = 0;
   /** Decisions due and not made: over the cap, or the lane had no room. */
   cutCap = 0;
   cutLane = 0;
@@ -92,8 +120,9 @@ export const PRICES = {
   horizon: 24,
   /** Manoeuvres never flown, as bits by id: the lab leaves some out to see what each is worth. */
   off: 0,
-  /** Seconds another manoeuvre must beat the one in hand by. */
+  /** Seconds another manoeuvre must beat the one in hand by, chasing or fleeing a body, and at a gate that stands still. */
   margin: 0.12,
+  marginStill: 0.12,
   /** Something struck: a price, and more for each metre a second. */
   hit: 3,
   hitSpeed: 0.5,
@@ -103,7 +132,27 @@ export const PRICES = {
   room: 0.35,
   roomEvery: 6,
   roomPrice: 0.06,
+  /** Ticks between the checks of a run against the bodies round it. */
+  crowdEvery: 3,
+  /** Seconds a metre a second squared of change in level acceleration is worth over a look, and in vertical: 0 prices none. */
+  jerk: 0,
+  jerkUp: 0,
+  /**
+   * Looks due by the clock alone that may end once the one in hand is flown, where it goes as the last full look foresaw
+   * within `probeSlack` seconds, in a row before a full look again; 0 for none.
+   */
+  probe: 0,
+  probeSlack: 0.1,
+  /** Seconds the last full look's pick, and the craft's first manoeuvre, may cost beyond the way left at its start (a strike, a fall foreseen) for a probe to stand on it; Infinity for any. */
+  probeTrouble: Infinity,
+  /** Seconds a manoeuvre's run may stand worse than the best finished before it is given up, checked every `pruneEvery` ticks; Infinity for never. */
+  prune: Infinity,
+  pruneEvery: 6,
+  /** The lab's: probes and cuts are judged and counted but not acted on, so their mistakes can be counted. */
+  shadow: 0,
 };
+
+export type Prices = typeof PRICES;
 
 /** What a pilot did, for counts. */
 export class PilotCounts {
@@ -115,6 +164,18 @@ export class PilotCounts {
   held = new Uint32Array(0);
   steps = 0;
   cut = 0;
+  /** Looks a probe ended, runs given up, runs not flown for flying as one already flown does. */
+  probes = 0;
+  pruned = 0;
+  twins = 0;
+  /** In the lab's shadow: probes that would have ended a look, and of them the looks that then switched, with the seconds those switches won; probes that would not, and of them the looks that kept the one in hand; runs that would have been given up, and of them those that were the pick. */
+  probeHeld = 0;
+  probeHeldSwitched = 0;
+  probeHeldGain = 0;
+  probeFailed = 0;
+  probeFailedKept = 0;
+  wouldCut = 0;
+  wrongCuts = 0;
   /** Gates passed; contacts the real flight met (a run of ticks touching is one), the ticks touching, and the worst speed. */
   gates = 0;
   hits = 0;
@@ -159,12 +220,23 @@ export class Pilot<S extends CraftState, K> {
   private urgent = true;
   /** Ticks the flight has been still. */
   private still = 0;
+  /** For a craft that stalls unmoving (Craft.stallsUnmoving): its least time to go at this gate, and ticks since it fell. */
+  private stallGate = -1;
+  private stallNeed = Infinity;
+  private stalled = 0;
   private touched = false;
   private seen = -1;
   private wasOpen = 0;
   private lastX = NaN;
   private lastY = 0;
   private lastZ = 0;
+  /** The velocity a tick before now, and the acceleration the look began with. */
+  private lastVx = 0;
+  private lastVy = 0;
+  private lastVz = 0;
+  private lookAx = 0;
+  private lookAy = 0;
+  private lookAz = 0;
   private readonly scratch: S;
   private character: Traits = EVEN;
   /** A look under way: the state it began at, its horizon, gate, course, the manoeuvre then in hand and its tick, the
@@ -182,6 +254,26 @@ export class Pilot<S extends CraftState, K> {
   private pending = 0;
   private best = -1;
   private bestCost = Infinity;
+  /** The order a look flies its manoeuvres in, the last look's scores, the one that flies as the one in hand does, and
+   * whether a pass gate is ahead. */
+  private readonly order: Uint8Array;
+  private readonly lastScores: Float64Array;
+  private twinHand = -1;
+  private lookPassing = false;
+  /** Whether the look's gate stands still: one that moves is looked at in full, every run to its end. */
+  private lookStill = true;
+  /** Manoeuvres this pass of the look has scored, as bits. */
+  private flown = 0;
+  /** A probe under way, its verdict (0 none, 1 held, 2 failed), and the last full look's pick: its score, tick, gate and course. */
+  private probing = false;
+  private verdict = 0;
+  private probesLeft = 0;
+  private refCost = NaN;
+  private refTrouble = 0;
+  private refTick = -1;
+  private refCourse: Course | null = null;
+  /** Runs that would have been given up, as bits, in the lab's shadow. */
+  private shadowCut = 0;
   private readonly scratchKeys: K;
   private readonly ref = new Ref();
   private readonly aim = new Aim();
@@ -193,12 +285,15 @@ export class Pilot<S extends CraftState, K> {
   constructor(craft: Craft<S, K>, course: Course, r: number, h: number) {
     this.craft = craft;
     this.course = course;
+    if (craft.looks) this.prices = { ...PRICES, ...craft.looks };
     this.now = craft.state();
     this.keys = craft.keys();
     this.scratch = craft.state();
     this.origin = craft.state();
     this.scratchKeys = craft.keys();
     this.scores = new Float64Array(craft.manoeuvres.length).fill(NaN);
+    this.lastScores = new Float64Array(craft.manoeuvres.length).fill(NaN);
+    this.order = new Uint8Array(craft.manoeuvres.length);
     this.counts.held = new Uint32Array(craft.manoeuvres.length);
     this.r = r;
     this.h = h;
@@ -215,11 +310,15 @@ export class Pilot<S extends CraftState, K> {
     if (!this.touched) {
       c.hits++;
       this.urgent = this.restart = true;
+      this.contact?.(speed);
     }
     this.touched = true;
     c.touching++;
     if (speed > c.worst) c.worst = speed;
   }
+
+  /** Told of each new contact the real flight meets, with its speed: the lab's count of what was touched; null in the game. */
+  contact: ((speed: number) => void) | null = null;
 
   /** Whether the course is flown to its end. */
   get done(): boolean {
@@ -228,6 +327,8 @@ export class Pilot<S extends CraftState, K> {
 
   /** Down to fill up again (Craft.short), on a landing course of its own, and the gate of it made for. */
   resting = false;
+  /** Whether, down to fill up, it goes on toward its place on foot (Craft.walk); off, it stands where it came down. */
+  walks = true;
   /** Gone up and over what stands between it and a place it makes for (a detour), and its own course for that. */
   detour = false;
   private readonly down: Course;
@@ -265,7 +366,14 @@ export class Pilot<S extends CraftState, K> {
       this.detour = false;
       this.counts.rests++;
       this.down.clear();
-      this.down.add(GATE_LAND, b.x + b.vx * 0.6, groundUnder(w.hf, b.x + b.vx * 0.6, b.z + b.vz * 0.6, this.r), b.z + b.vz * 0.6, 0, 1, 2, 2, 4);
+      let x = b.x + b.vx * 0.6, z = b.z + b.vz * 0.6;
+      // A craft that says where along the way to come down (a kite's glide) comes down there; the lab's baseline, under it.
+      const along = this.craft.restAt && this.only < 0 ? this.craft.restAt(w, this.now, this.course.aim(this.gate, b, 0, this.aim)) : NaN;
+      if (along === along) {
+        x = b.x + ((this.aim.tx - b.x) / this.aim.dist) * along;
+        z = b.z + ((this.aim.tz - b.z) / this.aim.dist) * along;
+      }
+      this.down.add(GATE_LAND, x, groundUnder(w.hf, x, z, this.r), z, 0, 1, 2, 2, 4);
       this.downGate = 0;
       this.urgent = true;
     } else if (this.resting && this.craft.rested?.(this.now, need)) {
@@ -274,10 +382,27 @@ export class Pilot<S extends CraftState, K> {
     }
     // Held still a while short of a place out of sight behind something built: up over it, as a player would.
     this.still = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) < 0.5 ? this.still + 1 : 0;
-    if (!this.resting && !this.detour && this.only < 0 && this.still >= STALL && !this.course.done(this.gate) && this.over(w, b)) {
+    const unmoving = this.craft.stallsUnmoving?.(this.now) === true && (this.detour || this.course.kind[this.gate] !== GATE_PASS);
+    if (unmoving) {
+      // Its time to go, on the detour where it is on one, not down by a share since its best: held, whatever it moves.
+      // On a detour, the metres to its point: nearer by a metre a stall's ticks is getting on.
+      const d = this.down, k = this.downGate, at = this.detour ? -2 - k : this.gate;
+      const left = !this.detour ? need : k < d.n ? Math.sqrt((d.gx[k]! - b.x) ** 2 + (d.gy[k]! - b.y - this.h * 0.5) ** 2 + (d.gz[k]! - b.z) ** 2) / PROGRESS : 0;
+      if (at !== this.stallGate || this.resting || left < this.stallNeed - PROGRESS) {
+        this.stallGate = at;
+        this.stallNeed = left;
+        this.stalled = 0;
+      } else this.stalled++;
+      if (this.stalled > this.still) this.still = this.stalled;
+    } else this.stalled = 0;
+    // A detour held as well is planned again from where it is: higher, or round another way.
+    const again = this.detour && unmoving && this.stalled >= STALL;
+    if (!this.resting && (!this.detour || again) && this.only < 0 && this.still >= STALL && !this.course.done(this.gate) && this.over(w, b)) {
       this.detour = true;
       this.counts.detours++;
       this.urgent = true;
+      this.stalled = 0;
+      this.stallGate = -1;
     }
     const side = this.resting || this.detour;
     const course = side ? this.down : this.course, gate = side ? this.downGate : this.gate;
@@ -287,8 +412,8 @@ export class Pilot<S extends CraftState, K> {
     // A manoeuvre come open (a burst ready) is a change worth a look.
     let open = 0;
     const list = this.craft.manoeuvres;
-    for (let i = 0; i < list.length && i < 31; i++) if ((this.prices.off & (1 << i)) === 0 && this.craft.open(list[i]!, this.now)) open |= 1 << i;
-    if ((open & ~this.wasOpen) !== 0) this.urgent = true;
+    for (let i = 0; i < list.length && i < 31; i++) if ((this.prices.off & (1 << i)) === 0 && this.craft.open(list[i]!, this.now, w)) open |= 1 << i;
+    if ((open & ~this.wasOpen & ~(this.craft.calm ?? 0)) !== 0) this.urgent = true;
     this.wasOpen = open;
     if (this.only >= 0) {
       if (this.hand !== this.only) {
@@ -299,10 +424,19 @@ export class Pilot<S extends CraftState, K> {
     } else if ((this.pending !== 0 || this.urgent || tick >= this.next || this.hand < 0) && !course.done(gate)) this.look(w, tick, crowd, budget, open, course, gate);
     const m = this.hand >= 0 ? list[this.hand]! : list[0]!;
     this.counts.held[m.id]!++;
-    course.aim(gate, b, 0, this.aim);
-    this.craft.program(m, this.handT, this.now, this.aim, this.ref);
+    // Down to fill up and there: on toward the place made for on foot, where the craft goes on foot, while it fills.
+    if (this.resting && this.walks && this.craft.walk && course.done(gate) && !this.course.done(this.gate)) {
+      this.course.aim(this.gate, b, 0, this.aim);
+      this.craft.walk(w, this.now, this.aim, this.ref);
+    } else {
+      course.aim(gate, b, 0, this.aim);
+      this.craft.program(m, this.handT, this.now, this.aim, this.ref);
+    }
     this.craft.reflex(this.now, this.ref, this.fair, this.keys);
     this.handT++;
+    this.lastVx = b.vx;
+    this.lastVy = b.vy;
+    this.lastVz = b.vz;
     return this.keys;
   }
 
@@ -312,18 +446,21 @@ export class Pilot<S extends CraftState, K> {
    * taken, the one in hand kept unless another beats it by the margin. A change starts the look again from where it is.
    */
   private look(w: CollisionWorld, tick: number, crowd: Crowd, budget: Budget, open: number, course: Course, gate: number): void {
-    const list = this.craft.manoeuvres, hand = this.hand;
+    const list = this.craft.manoeuvres, hand = this.hand, prices = this.prices;
     // A look under way is begun again only for a new gate or course, or something struck: a burst come ready waits for the next.
     if (this.pending === 0 || this.restart || this.lookCourse !== course || this.lookGate !== gate) {
+      // Due by the clock alone, nothing changed since the last full look: the one in hand may be all it needs to fly.
+      const routine = !this.urgent && !this.restart && this.pending === 0;
       this.restart = this.confirming = false;
       if (hand >= 0 && !budget.may()) {
         budget.cutLane++;
         this.counts.cut++;
         return;
       }
-      let horizon = this.prices.horizon;
+      let horizon = prices.horizon;
       if (!(horizon > 0)) for (let i = 0; i < list.length; i++) if (((open & (1 << i)) !== 0 || i === hand) && list[i]!.horizon > horizon) horizon = list[i]!.horizon;
       this.craft.copy(this.origin, this.now);
+      this.began();
       this.lookHorizon = horizon;
       this.lookGate = gate;
       this.lookCourse = course;
@@ -333,8 +470,17 @@ export class Pilot<S extends CraftState, K> {
       this.pending = open | (hand >= 0 ? 1 << hand : 0);
       this.best = -1;
       this.bestCost = Infinity;
+      this.lastScores.set(this.scores);
       this.scores.fill(NaN);
       this.urgent = false;
+      // A gate that moves (a body chased or fled) is looked at in full each time.
+      const still = gate >= course.n || (course.vx[gate] === 0 && course.vy[gate] === 0 && course.vz[gate] === 0 && course.kind[gate] !== GATE_CATCH && course.kind[gate] !== GATE_FLEE);
+      this.lookStill = still;
+      this.probing = routine && still && hand >= 0 && prices.probe > 0 && this.probesLeft > 0 && this.refTick >= 0 && this.refCourse === course && this.refTrouble <= prices.probeTrouble;
+      this.verdict = 0;
+      this.shadowCut = 0;
+      this.flown = 0;
+      this.arrange(course, gate);
     }
     const horizon = this.lookHorizon, from = this.lookHand;
     // A look carried over from a tick before gives way to the lane as one begun does.
@@ -346,37 +492,63 @@ export class Pilot<S extends CraftState, K> {
     // The crowd given is this tick's; the look's states are from the tick it began.
     this.lag = (tick - this.lookTick) * TICK_DT;
     // Flown from the state the look began at, so a score is worth the same whichever tick it was flown in.
-    const order = from >= 0 ? -1 : 0;
+    const margin = scaled(this.lookStill ? prices.marginStill : prices.margin, this.character.smoothness, 0.4, 2);
+    const order = this.order;
     let flew = 0;
-    for (let j = order; j < list.length; j++) {
-      const i = j < 0 ? from : j;
-      if (j >= 0 && i === from) continue;
+    for (let j = 0; j < order.length; j++) {
+      const i = order[j]!;
       if ((this.pending & (1 << i)) === 0) continue;
-      // With nothing in hand a whole first look goes in a tick of its own: where another has spent some of this one, it
-      // seeks (the first manoeuvre) and looks again next tick.
-      if (from < 0 && flew === 0 && budget.left < budget.full && budget.left < horizon * bits(this.pending)) {
-        budget.cutCap++;
-        this.counts.cut++;
-        this.pending = 0;
-        this.hand = 0;
-        this.handT = 0;
-        this.craft.begin(list[0]!, this.now);
-        this.urgent = true;
-        return;
-      }
-      if ((from >= 0 || flew > 0) && budget.left < horizon) {
-        if (flew === 0) {
+      const twin = this.twinOf(i, from);
+      if (twin < 0) {
+        // With nothing in hand a whole first look goes in a tick of its own: where another has spent some of this one, it
+        // seeks (the first manoeuvre) and looks again next tick.
+        if (from < 0 && flew === 0 && budget.left < budget.full && budget.left < horizon * bits(this.pending)) {
           budget.cutCap++;
           this.counts.cut++;
+          this.pending = 0;
+          this.hand = 0;
+          this.handT = 0;
+          this.craft.begin(list[0]!, this.now);
+          this.urgent = true;
+          return;
         }
-        return;
+        if ((from >= 0 || flew > 0) && budget.left < horizon) {
+          if (flew === 0) {
+            budget.cutCap++;
+            this.counts.cut++;
+          }
+          return;
+        }
       }
-      const cost = this.rollout(w, list[i]!, horizon, crowd, budget, this.lookCourse!, this.lookGate);
-      flew++;
+      // A run that stands worse than the best finished by the slack is given up; one in hand never is.
+      const bound = i === from || this.bestCost === Infinity || !this.lookStill ? Infinity : this.bestCost + prices.prune - margin;
+      let cost: number;
+      if (twin >= 0) {
+        cost = this.scores[twin]!;
+        this.counts.twins++;
+      } else {
+        cost = this.rollout(w, list[i]!, horizon, crowd, budget, this.lookCourse!, this.lookGate, bound, i);
+        flew++;
+      }
       this.pending &= ~(1 << i);
+      this.flown |= 1 << i;
       this.scores[i] = cost;
+      if (i === from && this.probing) {
+        // The one in hand still goes as the last full look foresaw: that look stands.
+        this.probing = false;
+        const held = cost <= this.refCost - (this.lookTick - this.refTick) * TICK_DT + prices.probeSlack;
+        this.verdict = held ? 1 : 2;
+        if (held && prices.shadow === 0) {
+          this.pending = 0;
+          this.probesLeft--;
+          this.counts.probes++;
+          budget.probes++;
+          this.next = tick + prices.every;
+          return;
+        }
+      }
       // A smooth pilot keeps to what it does: another manoeuvre must win by more.
-      const priced = i === from ? cost : cost + scaled(this.prices.margin, this.character.smoothness, 0.4, 2);
+      const priced = i === from ? cost : cost + margin;
       if (priced < this.bestCost) {
         this.bestCost = priced;
         this.best = i;
@@ -389,6 +561,7 @@ export class Pilot<S extends CraftState, K> {
       const pick = this.best;
       this.confirming = true;
       this.craft.copy(this.origin, this.now);
+      this.began();
       this.lookGate = gate;
       this.lookHandT = this.handT;
       this.lookHand = this.hand;
@@ -396,23 +569,102 @@ export class Pilot<S extends CraftState, K> {
       this.pending = (1 << pick) | (1 << this.hand);
       this.best = -1;
       this.bestCost = Infinity;
+      this.probing = false;
+      this.flown = 0;
+      this.arrange(course, gate);
       return this.look(w, tick, crowd, budget, open, course, gate);
     }
     this.confirming = false;
     budget.decisions++;
-    this.counts.decisions++;
+    const c = this.counts;
+    c.decisions++;
     const best = this.best;
+    if (this.verdict === 1) {
+      c.probeHeld++;
+      if (best !== this.hand) {
+        c.probeHeldSwitched++;
+        c.probeHeldGain += this.scores[this.hand]! - this.bestCost;
+      }
+    } else if (this.verdict === 2) {
+      c.probeFailed++;
+      if (best === this.hand) c.probeFailedKept++;
+    }
+    if (this.shadowCut !== 0) {
+      c.wouldCut += bits(this.shadowCut);
+      if ((this.shadowCut & (1 << best)) !== 0) c.wrongCuts++;
+    }
     if (best !== this.hand) {
-      if (this.hand >= 0) this.counts.switches++;
+      if (this.hand >= 0) c.switches++;
       this.hand = best;
       this.handT = 0;
       this.craft.begin(list[best]!, this.now);
     }
-    this.next = tick + this.prices.every;
+    this.refCost = this.scores[best]!;
+    // Trouble foreseen for the pick, or for the craft's plain line (its first manoeuvre): the way ahead is not clear.
+    if (prices.probeTrouble < Infinity) {
+      const way = this.lookCourse!.done(this.lookGate) ? 0 : this.lookCourse!.toGo(w, this.lookGate, this.origin.body, 0, this.aim2), plain = this.scores[0]!;
+      this.refTrouble = Math.max(this.refCost, plain === plain ? plain : -Infinity) - way;
+    }
+    this.refTick = this.lookTick;
+    this.refCourse = this.lookCourse;
+    this.probesLeft = prices.probe;
+    this.next = tick + prices.every;
+  }
+
+  /**
+   * The order this look flies its manoeuvres in, the one in hand first; with runs given up, the rest by the last look's
+   * scores, best first, so that the best finished is low early. Also what flies as the one in hand does.
+   */
+  private arrange(course: Course, gate: number): void {
+    const list = this.craft.manoeuvres, order = this.order, from = this.lookHand, last = this.lastScores;
+    let n = 0;
+    if (from >= 0) order[n++] = from;
+    const ranked = this.prices.prune < Infinity;
+    for (let i = 0; i < list.length; i++) {
+      if (i === from) continue;
+      let at = n++;
+      if (ranked) {
+        const v = last[i]! === last[i]! ? last[i]! : Infinity;
+        for (; at > (from >= 0 ? 1 : 0); at--) {
+          const o = order[at - 1]!, ov = last[o]! === last[o]! ? last[o]! : Infinity;
+          if (ov <= v) break;
+          order[at] = o;
+        }
+      }
+      order[at] = i;
+    }
+    let passing = false;
+    for (let g = gate; g < course.n && !passing; g++) passing = course.kind[g] === GATE_PASS;
+    this.lookPassing = passing;
+    this.twinHand = from >= 0 && this.craft.alike ? this.craft.alike(list[from]!, this.lookHandT, this.origin, passing) : -1;
+  }
+
+  /** A manoeuvre this look has flown that `i`, begun now, flies exactly as, so its score serves for both; or -1. */
+  private twinOf(i: number, from: number): number {
+    const craft = this.craft;
+    if (!craft.alike || i === from) return -1;
+    const scores = this.scores, flown = this.flown;
+    if (i === this.twinHand && (flown & (1 << from)) !== 0) return from;
+    const list = craft.manoeuvres, origin = this.origin, passing = this.lookPassing;
+    const a = craft.alike(list[i]!, 0, origin, passing);
+    if (a >= 0 && a !== i && (flown & (1 << a)) !== 0 && scores[a]! < Infinity) return a;
+    for (let k = 0; k < list.length; k++) {
+      if (k === i || k === from || (flown & (1 << k)) === 0 || scores[k] === Infinity) continue;
+      if (craft.alike(list[k]!, 0, origin, passing) === i) return k;
+    }
+    return -1;
+  }
+
+  /** Notes the acceleration the state a look begins at has, from the tick before. */
+  private began(): void {
+    const b = this.now.body, k = 1 / TICK_DT;
+    this.lookAx = (b.vx - this.lastVx) * k;
+    this.lookAy = (b.vy - this.lastVy) * k;
+    this.lookAz = (b.vz - this.lastVz) * k;
   }
 
   /** Seconds manoeuvre `m` is worth over `horizon` ticks and on to the gate after the next. */
-  private rollout(w: CollisionWorld, m: Manoeuvre, horizon: number, crowd: Crowd, budget: Budget, course: Course, start: number): number {
+  private rollout(w: CollisionWorld, m: Manoeuvre, horizon: number, crowd: Crowd, budget: Budget, course: Course, start: number, bound: number, id: number): number {
     const craft = this.craft, s = this.scratch, keys = this.scratchKeys, ref = this.ref, aim = this.aim;
     const prices = this.prices;
     // A bold pilot minds less what it passes close to.
@@ -427,13 +679,24 @@ export class Pilot<S extends CraftState, K> {
     if (craft.needs) need = craft.needs(w, this.origin, need);
     let cost = 0;
     let k = 0;
+    // What a change of acceleration costs: the look's sum of it, level and vertical, from the acceleration it began with.
+    const jerky = prices.jerk > 0 || prices.jerkUp > 0;
+    let ax = this.lookAx, ay = this.lookAy, az = this.lookAz, jerk = 0, jerkUp = 0;
     for (; k < horizon; k++) {
       const t = k * TICK_DT;
       course.aim(gate, b, t, aim);
       craft.program(m, t0 + k, s, aim, ref);
       craft.reflex(s, ref, this.fair, keys);
-      const x0 = b.x, y0 = b.y, z0 = b.z;
+      const x0 = b.x, y0 = b.y, z0 = b.z, vx0 = b.vx, vy0 = b.vy, vz0 = b.vz;
       const hit = craft.step(w, s, keys);
+      if (jerky) {
+        const nx = (b.vx - vx0) / TICK_DT, ny = (b.vy - vy0) / TICK_DT, nz = (b.vz - vz0) / TICK_DT;
+        jerk += Math.sqrt((nx - ax) * (nx - ax) + (nz - az) * (nz - az));
+        jerkUp += Math.abs(ny - ay);
+        ax = nx;
+        ay = ny;
+        az = nz;
+      }
       if (this.watch) this.watch(m, k, s, hit);
       budget.steps++;
       budget.left--;
@@ -448,14 +711,26 @@ export class Pilot<S extends CraftState, K> {
         k++;
         break;
       }
-      if ((k + 1) % 3 === 0 && crowd.n > 0 && this.meets(crowd, b.x, b.y, b.z, t + TICK_DT)) {
+      if ((k + 1) % prices.crowdEvery === 0 && crowd.n > 0 && this.meets(crowd, b.x, b.y, b.z, t + TICK_DT)) {
         cost += prices.hit + prices.hitSpeed * Math.sqrt(b.vx * b.vx + b.vz * b.vz);
         k++;
         break;
       }
       if ((k + 1) % prices.roomEvery === 0 && !capsuleFree(w, b.x, b.y + 0.05, b.z, this.r + prices.room, this.h)) cost += roomPrice;
+      // Worse already, by what is spent and what is left, than the best finished by the slack: given up.
+      if (bound < Infinity && (k + 1) % prices.pruneEvery === 0 && k + 1 < horizon) {
+        const at = (k + 1) * TICK_DT;
+        if (cost + at + course.toGo(w, gate, b, at, this.aim2) + prices.jerk * jerk + prices.jerkUp * jerkUp > bound) {
+          if (prices.shadow === 0) {
+            this.counts.pruned++;
+            budget.pruned++;
+            return Infinity;
+          }
+          this.shadowCut |= 1 << id;
+        }
+      }
     }
-    cost += k * TICK_DT + course.toGo(w, gate, b, k * TICK_DT, this.aim2);
+    cost += k * TICK_DT + course.toGo(w, gate, b, k * TICK_DT, this.aim2) + prices.jerk * jerk + prices.jerkUp * jerkUp;
     // A wall closer along the way it is going than it can stop in is a hit put off, not one missed.
     if (!course.done(gate)) cost += this.blocked(w, s, course.kind[gate] === GATE_LAND);
     return cost + craft.price(this.origin, s, need);
@@ -495,9 +770,19 @@ export class Pilot<S extends CraftState, K> {
    */
   private over(w: CollisionWorld, b: Moving): boolean {
     const c = this.course, i = this.gate, kind = c.kind[i]!;
-    if (kind !== GATE_STOP && kind !== GATE_LAND) return false;
+    if (kind !== GATE_STOP && kind !== GATE_LAND && kind !== GATE_PASS) return false;
     const mid = b.y + this.h * 0.5, gx = c.gx[i]!, gz = c.gz[i]!, gy = kind === GATE_LAND ? c.gy[i]! + this.h * 0.5 : c.gy[i]!;
-    if (this.bodyLine(w, b.x, mid, b.z, gx, gy, gz)) return false;
+    if (this.bodyLine(w, b.x, mid, b.z, gx, gy, gz)) {
+      // Held still with a pass gate in sight: back to before its face at its height, to come at it square.
+      if (kind !== GATE_PASS) return false;
+      const fx = gx - c.nx[i]! * FRONT, fz = gz - c.nz[i]! * FRONT;
+      if ((fx - b.x) * (fx - b.x) + (fz - b.z) * (fz - b.z) + (gy - mid) * (gy - mid) < 4 || !this.bodyLine(w, b.x, mid, b.z, fx, gy, fz)) return false;
+      const d = this.down;
+      d.clear();
+      d.add(GATE_NEAR, fx, gy, fz, 0, 1, 2, 2, 1.5);
+      this.downGate = 0;
+      return true;
+    }
     // Round the side first, at a point off the straight line from which the place is in sight; the shorter way wins.
     const dx = gx - b.x, dz = gz - b.z, l = Math.sqrt(dx * dx + dz * dz) || 1, ux = -dz / l, uz = dx / l;
     let best = Infinity, px = 0, py = 0, pz = 0;
@@ -523,6 +808,9 @@ export class Pilot<S extends CraftState, K> {
     }
     for (let h = Math.max(mid, gy) + 2; h <= DETOUR_TOP; h += 2) {
       if (!clearLine(w, b.x, mid, b.z, b.x, h, b.z) || !clearLine(w, b.x, h, b.z, gx, h, gz) || !clearLine(w, gx, h, gz, gx, gy, gz)) continue;
+      // A craft that keeps clear by more (Craft.overClearance): its feet that much under the way across clear as well.
+      const low = h - this.h * 0.5 - (this.craft.overClearance ?? 0);
+      if (this.craft.overClearance !== undefined && !clearLine(w, b.x, low, b.z, gx, low, gz)) continue;
       const d = this.down;
       d.clear();
       d.add(GATE_NEAR, b.x, h, b.z, 0, 1, 2, 2, 1.5);

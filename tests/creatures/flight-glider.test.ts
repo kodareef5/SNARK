@@ -2,20 +2,22 @@
 // (shared/flight/glider.ts): the keys it presses, a glide held, a soft landing, coming down before its stamina is spent,
 // and the admin's cheat that sets one up (server/commands/flight-glider.ts).
 
+import { heapStats } from "bun:jsc";
 import { expect, test } from "bun:test";
 import { TICK_DT, TICK_RATE } from "../../shared/coords.ts";
-import { GATE_LAND } from "../../shared/flight/course.ts";
+import { Course, GATE_LAND } from "../../shared/flight/course.ts";
+import { Budget, Crowd, Pilot } from "../../shared/flight/pilot.ts";
 import { GliderCraft, SEEK, shortOf } from "../../shared/flight/glider.ts";
 import { BOLD, EVEN, TIMID, type Traits } from "../../shared/flight/traits.ts";
 import { gliderEnvelope } from "../../shared/flight/glider-measure.ts";
-import { BTN_CROUCH, BTN_JUMP, Body, GLIDE_SINK, GLIDE_SPEED, STAMINA_UNITS, stepBody, type MoveParams } from "../../shared/sim/character.ts";
+import { BTN_CROUCH, BTN_JUMP, Body, GLIDE_SINK, GLIDE_SPEED, GLIDE_STEER, GLIDE_TURN, STAMINA_UNITS, stepBody, type MoveParams } from "../../shared/sim/character.ts";
 import { F_ALIVE, F_GROUNDED } from "../../shared/sim/entities.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { lab, type Lab } from "../../tools/decide/world.ts";
 import { gliderUp } from "../../tools/flight/glider-lab.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
-import { coreRegistry } from "../fixtures/world.ts";
+import { coreRegistry, flatWorld } from "../fixtures/world.ts";
 
 const MIDDLE = 256;
 
@@ -185,4 +187,63 @@ test("a bold pilot counts on more of its glide than a timid one", () => {
   };
   expect(short(BOLD)).toBeLessThan(short(EVEN));
   expect(short(EVEN)).toBeLessThan(short(TIMID));
+});
+
+test("under way its view turns no faster than the step swings its flight", () => {
+  // A landing off to its right: it turns a quarter round under way.
+  const l = lab(flatMap(8), 1);
+  const e = gliderUp(l.host, MIDDLE, 60, 40, 0, 100);
+  const f = l.host.flight.fly(e, "glider")!;
+  f.course.add(GATE_LAND, MIDDLE - 200, 0, 140, 0, 1, 2, 2, 3);
+  const ents = l.world.ents, most = 1.5 * GLIDE_TURN * TICK_DT * (65536 / (2 * Math.PI)) + 1;
+  let last = ents.yaw[e]!, fastest = 0, opened = false;
+  for (let t = 0; t < 6 * TICK_RATE; t++) {
+    l.tick();
+    const turn = Math.abs((((ents.yaw[e]! - last + 32768) & 0xffff) - 32768));
+    last = ents.yaw[e]!;
+    if (Math.hypot(ents.vx[e]!, ents.vz[e]!) > GLIDE_STEER) opened = true;
+    if (opened) fastest = Math.max(fastest, turn);
+  }
+  const heading = Math.atan2(ents.vx[e]!, ents.vz[e]!), way = Math.atan2(MIDDLE - 200 - ents.x[e]!, 140 - ents.z[e]!);
+  l.host.shutdown();
+  expect(fastest).toBeLessThanOrEqual(most);
+  expect(Math.abs(heading - way)).toBeLessThan(0.1);
+});
+
+test("a glider's look allocates nothing", () => {
+  const w = flatWorld(4), p = w.reg.move[w.kind("core:civilian")]!;
+  const craft = new GliderCraft(p), course = new Course().fit(p.radius, p.height, craft.cruise, craft.climb, craft.accel);
+  course.add(GATE_LAND, 128, w.hf.heightAt(128, 200), 200, 0, 1, 2, 2, 3);
+  const pilot = new Pilot(craft, course, p.radius, p.height), crowd = new Crowd(), budget = new Budget();
+  pilot.prices = { ...pilot.prices, ...craft.looks };
+  const b = pilot.now.body;
+  const reset = (): void => {
+    b.x = 128;
+    b.z = 60;
+    b.y = w.hf.heightAt(128, 60) + 30;
+    b.vx = b.vy = b.vz = 0;
+    b.grounded = false;
+    b.glideGear = 1;
+    b.glide = 0;
+    b.staminaMax = 100;
+    b.stamina = 100 * STAMINA_UNITS;
+    course.version++;
+  };
+  let t = 0;
+  const run = (ticks: number): void => {
+    for (let i = 0; i < ticks; i++, t++) {
+      if (pilot.done || b.grounded || t % 400 === 0) reset();
+      const vy0 = b.vy, g0 = b.grounded, k = pilot.tick(w, t, crowd, budget);
+      stepBody(w, b, k.moveX, k.moveZ, k.yaw, k.pitch, k.buttons, p, TICK_DT);
+      craft.after(pilot.now, k.buttons, vy0, g0);
+    }
+  };
+  run(600);
+  Bun.gc(true);
+  const before = heapStats().heapSize, looks = pilot.counts.decisions;
+  run(1200);
+  const grew = heapStats().heapSize - before;
+  expect(pilot.counts.decisions - looks).toBeGreaterThan(100);
+  // A few kilobytes of the engine's own; a look that allocated would leave tens of kilobytes a look.
+  expect(grew).toBeLessThan(64 * 1024);
 });

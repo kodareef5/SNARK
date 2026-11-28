@@ -28,9 +28,11 @@ export interface GliderEnvelope {
   /** Metres a second squared a full flare slows it from trim, and the metres it goes before it is still. */
   flareDecel: number;
   flareStop: number;
-  /** A dive's steady speed and sink. */
+  /** A dive's steady speed and sink, and from trim to it: the metres it goes and the height it loses. */
   diveSpeed: number;
   diveSink: number;
+  diveInMetres: number;
+  diveInDrop: number;
   /** Speed as height: metres saved for each m²/s² over trim (the float), and lost for each under it (reaching trim again). */
   overK: number;
   underK: number;
@@ -113,7 +115,15 @@ function measure(p: MoveParams): GliderEnvelope {
   y0 = b.y;
   z0 = b.z;
   run(b, 6 * TICK_RATE, 127, 0, (b) => level(b) <= trimSpeed * 1.005);
-  const overK = (diveSpeed * diveSpeed - trimSpeed * trimSpeed) / Math.max(1e-3, (b.z - z0) / ratio - (y0 - b.y));
+  const overK0 = (b.z - z0) / ratio - (y0 - b.y);
+  // From trim into a dive, till it is all but at the dive's speed.
+  const c = fresh();
+  open(c, 127);
+  run(c, 3 * TICK_RATE, 127);
+  const cy = c.y, cz = c.z;
+  run(c, 6 * TICK_RATE, 127, BTN_SPRINT, (c) => level(c) >= diveSpeed - 0.1);
+  const diveInMetres = c.z - cz, diveInDrop = cy - c.y;
+  const overK = (diveSpeed * diveSpeed - trimSpeed * trimSpeed) / Math.max(1e-3, overK0);
   // Stamina at trim.
   b = fresh();
   open(b, 127);
@@ -123,9 +133,14 @@ function measure(p: MoveParams): GliderEnvelope {
   const trimStamina = (s0 - b.stamina) / STAMINA_UNITS / 2;
   const d = dropsAt(p, DROP_TOP * trimSink, DROP_BOTTOM * trimSink);
   return {
-    trimSpeed, trimSink, ratio, stillMetres, stillDrop, flareDecel, flareStop, diveSpeed, diveSink, overK, underK, trimStamina,
+    trimSpeed, trimSink, ratio, stillMetres, stillDrop, flareDecel, flareStop, diveSpeed, diveSink, diveInMetres, diveInDrop, overK, underK, trimStamina,
     dropRate: d.rate, dropStamina: d.stamina, dropMetres: d.metres,
   };
+}
+
+/** Metres a dive from trim loses over `d` level metres. */
+export function diveDrop(env: GliderEnvelope, d: number): number {
+  return d <= env.diveInMetres ? (d * env.diveInDrop) / env.diveInMetres : env.diveInDrop + ((d - env.diveInMetres) * env.diveSink) / env.diveSpeed;
 }
 
 /** Level metres a glide from still reaches from `h` metres up. */
