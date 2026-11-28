@@ -184,10 +184,7 @@ export function readLakes(base: Base, rules: LakeRules | false | undefined, sea:
   return bodies.length > 0 ? { body, bodies, made } : null;
 }
 
-/**
- * Lowers each sample's step in `step` (its index on a grid `nx` samples wide) until none stands more than one step over
- * a sample of the map beside it, by a side or a corner: a fall steeper than a step a sample is cut into a step a sample.
- */
+/** Lowers the steps of samples on a grid `nx` wide until none stands more than one over a sample beside it, by a side or a corner. */
 function settleSteps(step: Map<number, number>, nx: number): void {
   const by = new Map<number, number[]>();
   for (const [i, k] of step) (by.get(k) ?? by.set(k, []).get(k)!).push(i);
@@ -281,11 +278,8 @@ const LADDERS = 12;
 const REACH = 3;
 
 /**
- * Raises the shore of each lake, pond and stream: a dry sample beside one of its samples, by a side or a corner, that
- * stands under its surface comes up to RIM_OVER over it, so its water meets ground and stands as no wall over lower ground
- * past it, as a channel's bed outside its drawn outline is. Where its water meets another's lower by more than MEET, its
- * samples there are shore. `kept` is ground never moved: footprints, roads and the sea. A pool's rim is raiseRims'.
- * Returns how many samples rose, and the most one did.
+ * Raises each lake's, pond's and stream's dry shore under its surface to RIM_OVER over it, its water where it meets lower
+ * water by more than MEET made shore first; `kept` (footprints, roads, the sea) never moves. Says how many rose and most.
  */
 export function raiseShores(lakes: Lakes, height: Float32Array, grid: Grid, kept: (i: number) => boolean): { raised: number; most: number } {
   const { body, bodies } = lakes;
@@ -736,9 +730,8 @@ const SPILL = 0.25;
 
 /**
  * The bodies' squares of `cell` metres for the map file, row by row from z = 0 as the engine has them: a square is the
- * body of a corner sample in one, else of a corner next to one where no corner of it (its ground in `height`) stands more
- * than SPILL under that body's surface, so that each body's squares reach over its shore and not over ground below it. A
- * rimmed body takes no square past its own: its rim is its shore.
+ * body of a corner sample in one, else of a corner next to one where no corner (`height`) is over SPILL under its surface,
+ * so that each body's squares reach over its shore. A rimmed body takes no square past its own: its rim is its shore.
  */
 export function lakeSquares(lakes: Lakes, grid: Grid, cell: number, height: Float32Array): Uint16Array {
   const { body, bodies } = lakes;

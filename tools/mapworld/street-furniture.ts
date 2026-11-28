@@ -285,10 +285,7 @@ export function placeFurniture(site: Site, placed: readonly StaticPiece[], rules
   let quiet = false; let lastWhy = "";
   const refuse = (rule: string, why: string): false => { lastWhy = why; if (!quiet) { const r = (summary.refused[rule] ??= {}); r[why] = (r[why] ?? 0) + 1; } return false; };
 
-  /**
-   * Where a piece's foot at (x, z), its points `corners` partly on a walk as `tops` says, stands on the walk whole: moved
-   * from its points off the walk toward those on it, ONTO_STEP at a time and ONTO_WALK at most; null where none is.
-   */
+  /** Where a foot at (x, z) partly on a walk (`tops` of its `corners`) stands on it whole, moved toward its points on it; null for nowhere near. */
   const ontoWalk = (foot: Part, x: number, z: number, yaw: number, corners: readonly [number, number][], tops: readonly number[]): [number, number] | null => {
     const mean = (on: boolean): [number, number] => {
       const ps = corners.filter((_, i) => (tops[i]! > -Infinity) === on);
@@ -303,10 +300,9 @@ export function placeFurniture(site: Site, placed: readonly StaticPiece[], rules
     return null;
   };
   /**
-   * Sets the piece down if every rule allows it, on the ground under its foot; says whether it did. A post stands on its
-   * lowest corner, a piece lying along the ground at the mean of its corners, each corner within the piece's `off` of it.
-   * Its foot keeps `road` metres off every road's edge (less than none: that far inside it, where no lane runs). `onto`
-   * lets one over a walk's edge move onto the walk.
+   * Sets the piece down if every rule allows it, a post on its lowest corner and a lying piece at its corners' mean; says
+   * whether it did. Its foot keeps `road` metres off every road's edge (less than none: that far inside it, where no lane
+   * runs). `onto` lets one over a walk's edge move onto the walk.
    */
   const put = (rule: string, name: string, x: number, z: number, yaw: number, between = clear.between, road = clear.road, onto = true): boolean => {
     const shape = PARTS.get(name); if (!shape) throw new Error(`furniture.forms names ${name}, which is no street piece`);
@@ -388,10 +384,7 @@ export function placeFurniture(site: Site, placed: readonly StaticPiece[], rules
     }
     return false;
   };
-  /**
-   * A run of rail or fence at (x, z) along the street (dx, dz), touching the runs beside it: where the ground there is too
-   * steep for it, a metre along the street either way. Refused once, for what its own place met.
-   */
+  /** A run of rail or fence at (x, z) along the street (dx, dz), or where too steep there a metre along it either way; refused once. */
   const putRun = (rule: string, name: string, x: number, z: number, yaw: number, dx: number, dz: number): boolean => {
     const was = quiet;
     quiet = true;
