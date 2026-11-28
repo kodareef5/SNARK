@@ -3,6 +3,8 @@
 // the emotes and the chat). The host makes one, steps it each tick and hears every line survivors say.
 
 import { DecisionLog } from "./decide.ts";
+import { GOVERN_S, parseHeads } from "./density.ts";
+import { PART } from "../admin/parts.ts";
 import { Cast } from "./engine.ts";
 import type { PlayerView } from "./intent.ts";
 import { knownOf, readLibrary, SITUATIONS_DIR } from "./library.ts";
@@ -247,7 +249,8 @@ export class CastHost {
     const r = this.ctx.rules;
     const fromRules: Partial<CastSettings> = r ? {
       enabled: r.on("CastEnabled"), size: r.num("CastSize"), activity: r.num("CastActivity"), spikiness: r.num("CastSpikiness"),
-      maxBodies: r.num("CastMaxBodies"), maxPerPlayer: r.num("CastMaxPerPlayer"), crowdMax: r.num("CastCrowdMax"), hostility: r.num("CastHostility"),
+      maxBodies: r.num("CastMaxBodies"), levelHeads: parseHeads(r.text("CastLevelHeads")) ?? DEFAULT_SETTINGS.levelHeads, walkersMost: r.num("CastWalkersMost"),
+      tickBudgetMs: r.num("CastTickBudgetMs"), lateBudget: r.num("CastLateBudget"), crowdMax: r.num("CastCrowdMax"), hostility: r.num("CastHostility"),
       hostileCooldown: r.num("CastHostileCooldown"), model: r.text("CastModel"), callsPerHour: r.num("CastCallsPerHour"), hourlyBatch: r.num("CastHourlyBatch"),
       prey: r.on("CastPrey"),
     } : {};
@@ -286,11 +289,41 @@ export class CastHost {
 
   /** Milliseconds Cast's own step took, smoothed over a few seconds: the director and the stage, not the bodies' walking. */
   ms = 0;
+  /** Each tick's milliseconds since the governor last looked, and the creatures part's total then. */
+  private readonly times: number[] = [];
+  private creaturesWas = -1;
 
   step(): void {
     const t0 = performance.now();
     this.run();
-    this.ms += (performance.now() - t0 - this.ms) * 0.02;
+    const ms = performance.now() - t0;
+    this.ms += (ms - this.ms) * 0.02;
+    this.times.push(ms);
+    if (this.ctx.world.tick % (GOVERN_S * TICK_RATE) === 0) this.govern();
+  }
+
+  /**
+   * The governor's look, every GOVERN_S: Cast's median tick, with the creature systems' time a tick in the share of
+   * their awake bodies that are Cast's, against CastTickBudgetMs; and the worst survivor's late share against
+   * CastLateBudget.
+   */
+  private govern(): void {
+    const { game, world } = this.ctx, ents = world.ents;
+    const sorted = this.times.splice(0).sort((a, b) => a - b), median = sorted.length ? sorted[sorted.length >> 1]! : 0;
+    const total = game.parts.all[PART.creatures] ?? 0, ticks = GOVERN_S * TICK_RATE;
+    const creatures = this.creaturesWas < 0 ? 0 : (total - this.creaturesWas) / ticks;
+    this.creaturesWas = total;
+    let ours = 0, awake = 0;
+    for (const pid of this.stage.pids()) {
+      const e = this.ctx.records.entOf.get(pid);
+      if (e !== undefined && (ents.flags[e]! & F_AWAKE) !== 0) ours++;
+    }
+    if (ours > 0) for (let e = 0; e < ents.cap; e++) if ((ents.flags[e]! & (F_ALIVE | F_AWAKE)) === (F_ALIVE | F_AWAKE)) awake++;
+    const ms = median + (awake > 0 ? (creatures * ours) / awake : 0);
+    let late = 0;
+    for (const c of game.clients) if (c?.active && !c.closed) late = Math.max(late, c.deferredShare);
+    const s = this.cast.settings;
+    this.cast.governor.step(ms, late, GOVERN_S, s.tickBudgetMs, s.lateBudget);
   }
 
   private run(): void {

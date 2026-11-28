@@ -4,6 +4,7 @@
 // in content/cast without touching the engine. An entry marked `placeholder` stands in for art or behaviour still to
 // come: it has its id and works with what exists (planning/workstreams/cast.md).
 
+import { validateMixes, type Mix } from "./mixes.ts";
 import { range, specOf, VERB_SPECS, type CheckWith, type VerbSpec } from "./verbs.ts";
 
 /** Persistent and named (a cop with a beat, the gang member who drew on you), or anonymous background, promoted to
@@ -315,6 +316,8 @@ export interface Catalogue {
   names: Record<string, string[]>;
   /** First names that are a man's (0) or a woman's (1): a person of one is drawn of that sex. */
   sexes?: Record<string, number>;
+  /** Which scenes each kind of place plays at each hour (shared/cast/mixes.ts). */
+  mixes?: Mix[];
 }
 
 /** What the world offers, to check a catalogue against: the emotes, items and species it has. */
@@ -412,6 +415,7 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
   }
   for (const [k, v] of Object.entries(c.names)) if (!v.length) out.push(`names ${k}: empty`);
   for (const [k, v] of Object.entries(c.sexes ?? {})) if (v !== 0 && v !== 1) out.push(`sexes ${k}: 0 for a man's name, 1 for a woman's`);
+  out.push(...validateMixes(c));
   return out;
 }
 

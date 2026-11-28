@@ -69,6 +69,10 @@ export interface Body {
   killer: string | null;
   /** A gunfight it is in (server/cast/gunfire.ts). */
   gun?: Gunfire | null;
+  /** Standing at the walker gate: its next walk waits while a survivor's view it is in holds CastWalkersMost walking. */
+  waiting?: boolean;
+  /** Walking a stroll it began out of every survivor's view, to be there sooner. */
+  hurry?: boolean;
 }
 
 /** The stage as a verb sees it: one object, made once, its tick and players set each tick. */

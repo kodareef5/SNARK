@@ -12,6 +12,7 @@ import { Rng } from "../../shared/rng.ts";
 import { CRUISE, keys, route, type CarState } from "./drive.ts";
 import type { Cast, Stage } from "./engine.ts";
 import { gunfight, gunfire, type Foe } from "./gunfire.ts";
+import { VIEW_M } from "./density.ts";
 import { deepen, luckNow, saw, VARS_MOST } from "./memory.ts";
 import { PACE, SPEED, STEP_MOST, TURN, type Body, type StageApi } from "./verbs/api.ts";
 import { verbOf } from "./verbs/index.ts";
@@ -175,6 +176,8 @@ export class CastStage implements Stage {
   private readonly incidents: Incident[] = [];
   private nextIncident = 1;
   private readonly marks = new Map<string, Marks>();
+  /** Bodies walking in each survivor's view, by name: counted each second, and each walk let through since. */
+  private readonly walkers = new Map<string, number>();
   /** Beats being moved through now, against a loop that never waits; and every move made, so a step knows one happened. */
   private depth = 0;
   private moves = 0;
@@ -256,9 +259,26 @@ export class CastStage implements Stage {
     return { heads, awake, movers };
   }
 
-  /** Whether its step now takes it somewhere: a walk, a drive, running from trouble, or leaving. */
+  /** Bodies within r metres still in a story: not walking off. */
+  staying(x: number, z: number, r: number): number {
+    let n = 0;
+    for (const b of this.byPid.values()) {
+      if (!b.story || !b.part || b.part.out || b.fleeing) continue;
+      const at = this.bodies.at(b.pid);
+      if (at && (at.x - x) ** 2 + (at.z - z) ** 2 < r * r) n++;
+    }
+    return n;
+  }
+
+  where(pid: number): { x: number; z: number } | null {
+    return this.byPid.has(pid) ? this.bodies.at(pid) : null;
+  }
+
+  /** Whether its step now takes it somewhere: a walk, a drive, running from trouble, or leaving. One held at the
+   * walker gate is not. */
   private moving(b: Body): boolean {
     if (b.fleeing) return true;
+    if (b.waiting) return false;
     // A reaction holds its step: one that cowers stays put, one that goes to watch walks there.
     if (b.aside > this.world.tick()) return !!b.watching && !this.there(b, 2);
     const st = this.stepOf(b);
@@ -323,7 +343,11 @@ export class CastStage implements Stage {
     this.api.tick = tick;
     this.api.players = players;
     for (const s of this.stories) this.bringIn(s, tick, players);
-    if (tick % this.world.rate === 0) for (const s of this.stories) this.clock(s, tick, players);
+    if (tick % this.world.rate === 0) {
+      for (const s of this.stories) this.clock(s, tick, players);
+      this.walkers.clear();
+      for (const p of players) this.walkers.set(p.name, this.census(p.x, p.z, VIEW_M).movers);
+    }
     const bodies = this.stepping;
     bodies.length = 0;
     for (const b of this.byPid.values()) bodies.push(b);
@@ -351,8 +375,10 @@ export class CastStage implements Stage {
     let made = 0;
     const sc = this.cast.scenes.get(s.scene)!;
     const now = !!s.asked?.now;
+    // Made ahead of a survivor and still out of everyone's sight: its people are stood in place, not walked in.
+    const ahead = !now && !!s.asked?.ahead && !this.world.seen(s.x, s.z);
     for (const part of s.parts) {
-      if (part.pid !== undefined || part.gone || made >= (now ? 12 : 4)) continue;
+      if (part.pid !== undefined || part.gone || made >= (now || ahead ? 12 : 4)) continue;
       if (part.enterAt !== undefined && part.enterAt > tick) continue;
       const c = this.cast.people.byId.get(part.character);
       const a = c && this.cast.people.archetype(c.archetype);
@@ -364,7 +390,8 @@ export class CastStage implements Stage {
       const first = this.steps(s, part.role)[this.next(sc, s, part, -1)] ?? { do: "wait", s: [0, 0] };
       // A few of a role come in together, from one place; a crowd's groups from about the compass.
       const group = `${part.role}/${Math.floor(s.parts.filter((q) => q.role === part.role).indexOf(part) / GROUP)}`;
-      let at = this.entries.get(`${s.id}:${group}`);
+      const placed = ahead && first.do !== "drive" ? (this.slotAt(s, k) ?? this.about(s, k)) : null;
+      let at = placed ?? this.entries.get(`${s.id}:${group}`);
       if (!at) {
         const found = (now && first.do !== "drive" ? this.about(s, k) : null) ?? this.hidden(s.x, s.z, players, first.do === "drive" ? 3 : 0.35, this.bearing(group));
         if (!found) return;
@@ -393,7 +420,7 @@ export class CastStage implements Stage {
         this.counts.cars++;
       }
       const door = car >= 0 ? this.bodies.door(car) : null;
-      let x = door ? door.x : at.x + (k % 3) * 0.9, z = door ? door.z : at.z + (Math.floor(k / 3) % 3) * 0.9;
+      let x = door ? door.x : placed ? placed.x : at.x + (k % 3) * 0.9, z = door ? door.z : placed ? placed.z : at.z + (Math.floor(k / 3) % 3) * 0.9;
       // Never where a player can see (but for an admin's `now`): that place, else a few metres about.
       const hide = !now || car >= 0;
       if (now && car < 0) ({ x, z } = this.about(s, k) ?? { x, z });
@@ -415,6 +442,8 @@ export class CastStage implements Stage {
       part.pid = pid;
       part.since = tick;
       part.step = this.next(sc, s, part, -1);
+      // Stood in place, it is there already: on to what it does there.
+      for (let st = this.steps(s, part.role)[part.step]; placed && st?.do === "goto" && (st.to === "place" || st.to === "slot"); st = this.steps(s, part.role)[part.step]) part.step = this.next(sc, s, part, part.step);
       if (car >= 0) this.bodies.board(pid, car);
       this.byPid.set(pid, { pid, c, story: s, storyId: s.id, part, begun: false, until: 0, tx: 0, tz: 0, outX: 0, outZ: 0, out: false, aside: 0, lastReact: -Infinity, reacted: new Map(), stareSince: new Map(), served: false, car, route: null, next: 0, boarding: car >= 0, lastX: x, lastZ: z, lastT: tick, backUntil: 0, passenger: false, noticed: new Set(), lastIncident: -Infinity, fleeing: false, screamed: false, fleeAfter: null, watching: null, killer: null });
       this.counts.entered++;
@@ -432,6 +461,12 @@ export class CastStage implements Stage {
   private bearing(group: string): number | undefined {
     const n = Number(group.slice(group.lastIndexOf("/") + 1));
     return n === 0 ? undefined : n * 2.39996;
+  }
+
+  /** Where a story's k-th person's `slot` is, if it is free. */
+  private slotAt(s: Story, k: number): { x: number; z: number } | null {
+    const r = 1.6 * Math.sqrt(k + 1), x = s.x + Math.sin(k * 2.39996) * r, z = s.z + Math.cos(k * 2.39996) * r;
+    return this.world.ground(x, z) >= 0 && this.world.water(x, z) <= 0.2 && !this.world.blocked(x, z) ? { x, z } : null;
   }
 
   /** A free place about a story's own for its k-th person, for one an admin asked to be there at once. */
@@ -548,6 +583,7 @@ export class CastStage implements Stage {
     b.begun = false;
     b.until = 0;
     b.gun = null;
+    b.hurry = false;
     if (s.phase === "active" && s.parts.every((p) => p.gone || p.out || this.steps(s, p.role)[p.step]?.do === "leave")) {
       s.phase = "leaving";
       s.since = tick;
@@ -821,13 +857,35 @@ export class CastStage implements Stage {
         b.begun = true;
         return;
       }
+      if (this.holds(b, null, players)) return;
       return this.leave(b, tick, players, undefined);
     }
     const v = verbOf(st);
     if (!v) return this.advance(b, tick);
+    if (this.holds(b, st, players)) return;
     const age = (tick - b.part!.since) / this.world.rate;
     if (v.over ? v.over(b, this.api) : age > (v.most ?? STEP_MOST)) return this.advance(b, tick);
     v.run(b, st, this.api);
+  }
+
+  /**
+   * The walker gate: a new walk on foot (a goto begun, a way out set off on) waits, standing, while a survivor's view
+   * that the body or its story's place is in holds CastWalkersMost walking. Let through, it counts in each such view
+   * until the next count. Running from trouble never waits, nor one in or by a car.
+   */
+  private holds(b: Body, st: Step | null, players: readonly StagePlayer[]): boolean {
+    const leg = st ? (st.do === "goto" && !b.begun) || (st.do === "leave" && !b.out) : !b.out;
+    if (!leg || b.fleeing || b.screamed || b.car >= 0 || b.passenger) return (b.waiting = false);
+    const at = this.bodies.at(b.pid);
+    if (!at) return (b.waiting = false);
+    const most = this.cast.settings.walkersMost, s = b.story;
+    const sees = (p: StagePlayer) => Math.hypot(p.x - at.x, p.z - at.z) < VIEW_M || (!!s && Math.hypot(p.x - s.x, p.z - s.z) < VIEW_M);
+    if (players.some((p) => (this.walkers.get(p.name) ?? 0) >= most && sees(p))) {
+      if (!b.waiting) this.stand(b);
+      return (b.waiting = true);
+    }
+    for (const p of players) if (sees(p)) this.walkers.set(p.name, (this.walkers.get(p.name) ?? 0) + 1);
+    return (b.waiting = false);
   }
 
   /**

@@ -8,16 +8,25 @@
   </head>
   <body>
     <main class="tool-page cast-page">
-      <header class="tool-intro"><h1>Cast</h1><p>Manage background characters, follow their stories and inspect the decisions behind them.</p></header>
+      <header class="tool-intro"><h1>Cast</h1><p>How many of the city's people each place holds, and what they are doing.</p></header>
       <span id="state" class="dim"></span>
+      <section class="glass wide readout" id="readout"></section>
+      <section class="glass wide">
+        <h2>Levels and places</h2>
+        <div class="cast-map">
+          <canvas id="map" width="720" height="720" tabindex="0" aria-label="Map of the regions' levels: click a region to choose it and a place to play at"></canvas>
+          <div><div id="place"></div><p id="said" class="dim" aria-live="polite"></p>
+            <div class="key"><div><i style="background:#a9d6f2"></i>rare</div><div><i style="background:#8fd9c4"></i>slow</div><div><i style="background:#ecb048"></i>medium</div><div><i style="background:#ec6a52"></i>busy</div><div><i style="background:transparent;outline:2px solid #eef7ff"></i>set by an admin</div><div class="dim">Regions nobody has been near are not shaded.</div></div>
+          </div>
+        </div>
+      </section>
       <section class="glass wide"><div class="tiles" id="tiles"></div></section>
       <section class="glass">
-        <h2>Population &amp; pacing</h2>
+        <h2>How many, and how lively</h2>
         <div class="knobs" id="knobs"></div>
-        <p><button id="toggle"></button> <select id="scene" aria-label="Scene to play"></select> <button id="spawn">Play it now</button></p>
+        <p><button id="toggle"></button> <select id="scene" aria-label="Scene to play"></select> <button id="spawn">Play it near the first survivor</button></p>
         <p id="msg" class="dim"></p>
       </section>
-      <section class="glass"><h2>Cast activity map</h2><canvas id="map" width="720" height="720"></canvas></section>
       <section class="glass"><h2>Stories</h2><div class="scroll"><table><thead><tr><th>Story</th><th>Phase</th><th>People</th><th>Choices and lines</th><th></th></tr></thead><tbody id="stories"></tbody></table></div></section>
       <section class="glass wide"><h2>Who plays what</h2><p class="dim">A look's people may come from an admin population and wear an admin outfit; a role's first body may be a named person. Each is made in the people store.</p><div class="scroll" id="casting"></div></section>
       <section class="glass"><h2>Featured people</h2><div class="scroll" id="people"></div></section>

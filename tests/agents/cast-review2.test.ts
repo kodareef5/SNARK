@@ -29,7 +29,7 @@ function play(h: Harness, scene: string, choices: Record<string, string>, dx: nu
 }
 
 test("a pistol shot into empty ground beside people frightens them and brings the police for the one who fired", () => {
-  const h = new Harness({ entityRadius: 1 }, 3, 30, { dev: true, cast: { hostility: 1, model: "", activity: 0, maxPerPlayer: 60 }, wakeRadius: 1, map: writeMap(flatMap(8)) });
+  const h = new Harness({ entityRadius: 1 }, 3, 30, { dev: true, cast: { hostility: 1, model: "", activity: 0 }, wakeRadius: 1, map: writeMap(flatMap(8)) });
   const ana = h.join("Ana");
   h.run(1000);
   const ch = h.host.cast;
@@ -60,7 +60,7 @@ test("a pistol shot into empty ground beside people frightens them and brings th
 });
 
 test("a person whose body is still walking off is neither cast again nor uncounted: with one body a player, nobody new comes until it is gone", () => {
-  const h = new Harness({ entityRadius: 1 }, 5, 30, { cast: { hostility: 0, model: "", activity: 0, maxPerPlayer: 1 }, wakeRadius: 1, map: writeMap(flatMap(8)) });
+  const h = new Harness({ entityRadius: 1 }, 5, 30, { cast: { hostility: 0, model: "", activity: 0, maxBodies: 1 }, wakeRadius: 1, map: writeMap(flatMap(8)) });
   h.join("Ana");
   h.run(2000);
   const ch = h.host.cast;
@@ -71,7 +71,7 @@ test("a person whose body is still walking off is neither cast again nor uncount
   // Its story is ended while its body is still about (it walks off out of sight).
   ch.cast.finish(jog, h.world.tick);
   expect(ch.stage.has(c1)).toBe(true);
-  expect(ch.cast.bodiesFor("Ana")).toBe(1);
+  expect(ch.cast.bodies()).toBe(1);
   const again = play(h, "cast:jog_by", {}, -30, 0, ["sidewalk"]);
   expect(again.phase).toBe("planned");
   let twice = false;
@@ -114,7 +114,7 @@ test("police come by car to the scene, timed at the scene itself, and the planne
 });
 
 test("one fight at a crowd's edge is three cries at most, its spreading screams included", () => {
-  const h = new Harness({ entityRadius: 1 }, 6, 30, { cast: { hostility: 1, model: "", activity: 2, crowdMax: 40, maxPerPlayer: 80 }, wakeRadius: 1, map: writeMap(flatMap(8)) });
+  const h = new Harness({ entityRadius: 1 }, 6, 30, { cast: { hostility: 1, model: "", activity: 2, crowdMax: 40 }, wakeRadius: 1, map: writeMap(flatMap(8)) });
   h.join("Ana");
   h.run(2000);
   const ch = h.host.cast, c = h.client(h.sessions[0]!)!;

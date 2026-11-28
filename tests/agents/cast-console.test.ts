@@ -7,13 +7,17 @@ test("cast from the console: on, a crowd where you look, who one is, and clearin
   const { h } = camp();
   const ana = survivor(h, "Ana");
   expect(h.say(ana, "cast")[0]).toMatch(/^Cast is off: 0 people/);
+  expect(h.say(ana, "cast here busy")[0]).toMatch(/^the region about \d+, \d+ is busy \(.+, set by an admin\): 200 people in a view there, before activity$/);
+  expect(h.say(ana, "cast")[0]).toContain("Here: busy (");
+  expect(h.say(ana, "cast here auto")[0]).toContain("by its places and the hour");
+  expect(h.say(ana, "cast here loud")[0]).toBe("a level is one of none, rare, slow, medium, busy, or auto");
   expect(h.say(ana, "cast play beach 20 now")[0]).toBe("Cast is off: cast on first");
   expect(h.say(ana, "cast on")[0]).toContain("Cast is on");
   const played = h.say(ana, "cast play beach 20 doing=dance now")[0]!;
   expect(played).toMatch(/^Beach crowd: 20 people there now, \d+ m away \(.*doing=dance.*\); story s\d+$/);
   h.run(3000);
   // The director plays scenes of its own about her too.
-  expect(h.say(ana, "cast")[0]).toMatch(/^Cast is on: \d+ people out of 120 at most, \d+ within 150 m of you and \d+ of them walking; \d+ scenes? playing near you; [\d.]+ ms a tick; late \d+% of your updates\.$/);
+  expect(h.say(ana, "cast")[0]).toMatch(/^Cast is on: \d+ people out of 400 at most\. Here: (none|rare|slow|medium|busy) \(.+, by its places and the hour\), asking \d+ within 150 m of you, \d+ there and \d+ walking \(100 at most\)\. \d+ scenes? playing near you; [\d.]+ ms a tick; \d+% of your updates late; the governor asks 100%: nothing is over budget\.$/);
   // Look at one of them and ask who it is.
   const cast = h.host.cast, body = cast.stage.list()[0]!;
   look(h, ana, h.host.records.entOf.get(body.pid)!);

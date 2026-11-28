@@ -111,8 +111,9 @@ export interface Story {
   history: string[];
   /** A story that must wake at this world tick whatever the pace (police coming to trouble). */
   due?: number;
-  /** What an admin asked for in playing it (Cast.play): choices held for everyone, a head count, people there at once. */
-  asked?: { fixed?: string[]; count?: number; now?: boolean };
+  /** What an admin asked for in playing it (Cast.play): choices held for everyone, a head count, people there at once.
+   * `ahead`: made ahead of a moving survivor, its people stood in place while no one sees it. */
+  asked?: { fixed?: string[]; count?: number; now?: boolean; ahead?: boolean };
   /** A situation's beat now (its start when not given), and the world tick it began. */
   beat?: string;
   beatAt?: number;
@@ -122,6 +123,8 @@ export interface Story {
   lead?: string;
   /** Roles whose first body is a person by character id (a follow-up's same person). */
   same?: Record<string, string>;
+  /** Woken by the filler to bring a view toward its heads: the one story it may end again when a view holds too many. */
+  filled?: boolean;
 }
 
 /** A place: what it is, how many it holds at once, and, for a queue, its line. */
@@ -165,8 +168,15 @@ export interface CastSettings {
   activity: number;
   /** 0 (even) to 1 (long quiet, sharp peaks). */
   spikiness: number;
+  /** Bodies in the world at once, at most: the server's hard cap. */
   maxBodies: number;
-  maxPerPlayer: number;
+  /** Heads in a survivor's view at each density level (none, rare, slow, medium, busy), before activity. */
+  levelHeads: number[];
+  /** Bodies walking in one survivor's view at most: past it, a new walk waits. */
+  walkersMost: number;
+  /** The governor's budgets: Cast's milliseconds a tick (median), and the share of a survivor's updates sent late. */
+  tickBudgetMs: number;
+  lateBudget: number;
   /** Bodies a crowd scene may have at once. */
   crowdMax: number;
   /** 0 never fights, 1 fights back, 2 may start one. */
@@ -183,6 +193,6 @@ export interface CastSettings {
 }
 
 export const DEFAULT_SETTINGS: CastSettings = {
-  enabled: true, size: 300, activity: 1, spikiness: 0.6, maxBodies: 120, maxPerPlayer: 14, crowdMax: 200,
+  enabled: true, size: 300, activity: 1, spikiness: 0.6, maxBodies: 400, levelHeads: [0, 8, 25, 70, 200], walkersMost: 100, tickBudgetMs: 1.5, lateBudget: 0.05, crowdMax: 200,
   hostility: 2, hostileCooldown: 1200, model: "anthropic/claude-haiku-5.5", callsPerHour: 90, hourlyBatch: 50, prey: true,
 };
