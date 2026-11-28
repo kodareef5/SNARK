@@ -1,0 +1,33 @@
+{
+  "id": "tribes:the_rename",
+  "name": "Dale smells of dodo",
+  "pitch": "A tribe votes its founder out on the bench outside the base, but he is the only one with the rank to rename it. Each time they vote again, the name floating over all their heads gets worse.",
+  "roles": [
+    { "role": "founder", "who": "a sulking founder in a bathrobe over flak armour, thumbs going on his phone" },
+    { "role": "leader", "who": "Dale, the new leader, trying to be gracious under a new name every minute" }
+  ],
+  "place": ["bench", "storefront", "quiet"],
+  "player": [
+    "Suggest a name to the founder, the ruder the better",
+    "Join the tribe so the name floats over your head too",
+    "Wrestle the phone off him and rename it yourself",
+    "Comfort the founder until he renames it something kind"
+  ],
+  "escalates": "The player's suggestion goes up, and forty members across the city walk round under it until the next wipe. The founder, satisfied, defects to a rival tribe and asks, very politely, for the rank to rename that one.",
+  "beats": [
+    "Dale thanks the founder for his service",
+    "The tribe name changes to something petty",
+    "They vote again; it changes to something worse",
+    "He is bribed, beaten, hugged, or left to name it forever"
+  ],
+  "tone": ["crude", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "memory"],
+  "lines": [
+    "You can take my tribe. You can't take my keyboard.",
+    "We are now called Dale Smells Of Dodo. I'm Dale. I lead it.",
+    "Vote again. I dare you. I have so many names.",
+    "Fine. You're The Fart Alliance. Good luck at the treaty talks."
+  ]
+}

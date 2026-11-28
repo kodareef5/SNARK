@@ -1,0 +1,36 @@
+{
+  "id": "media:the_paddles",
+  "name": "The paddles",
+  "pitch": "A council candidate walks the block boasting, and a volunteer fact-checker follows one step behind holding up TRUE or FALSE. When he claims he tamed a raptor with his bare hands, the player happens to have a raptor that could make it true.",
+  "roles": [
+    { "role": "candidate", "who": "a council candidate of the Even Keel Party in a sash, with a megaphone and a laminated record" },
+    { "role": "checker", "who": "a retired librarian, cast:pedestrian, with a red FALSE paddle and a green TRUE one that still has its price sticker" }
+  ],
+  "place": ["sidewalk", "plaza", "corner"],
+  "player": [
+    "Lend him a tamed raptor so his boast comes true on the spot",
+    "Steal the FALSE paddle and hold it up behind the checker",
+    "Ask him if he's ever been raided while your tribe's flag flies on his roof",
+    "Hand the checker the megaphone"
+  ],
+  "escalates": "Each FALSE makes him promise something bigger and then try to do it: ride a trike, wrestle a raptor, tame the rex by the fountain. If the player helps him climb, the checker finally lifts the green paddle as the rex sits on him. She peels the sticker off at last.",
+  "beats": [
+    "He boasts into the megaphone; she lifts FALSE",
+    "He boasts bigger; she lifts FALSE again",
+    "He tries to make a boast true, here, now",
+    "The player helps, sabotages, or takes a paddle",
+    "TRUE, FALSE, or a candidate under a dinosaur"
+  ],
+  "tone": ["political", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "ride", "carry", "crowd"],
+  "lines": [
+    "I have never once been raided. Not once. Next question.",
+    "False.",
+    "She is not with my campaign. She is with a library.",
+    "Bare hands! Well. Gloved. Bare-ish. False? Fine. Watch this.",
+    "True. Barely. I'll allow it."
+  ],
+  "hours": [9, 18]
+}

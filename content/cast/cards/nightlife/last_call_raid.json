@@ -1,0 +1,96 @@
+{
+  "format": 2,
+  "id": "nightlife:last_call_raid",
+  "name": "Tabs before war",
+  "pitch": "Raiders blow the wall of a tribe's dive bar at last call, and the bartender rings her bell: nobody fights until their tab is settled. Both sides obey, because she holds the only licence on the block and the raiders want the bar open tomorrow.",
+  "roles": [
+    { "role": "bartender", "who": "an old woman with a brass bell and a ledger of tabs, who rents from whoever holds the foundation and has outlasted nine tribes" },
+    { "role": "regulars", "who": "a dozen members of the NPC tribe that built the bar, half drunk, half armed, most in debt" },
+    { "role": "raiders", "who": "a rival NPC tribe in flak with C4, who came for the bar's takings and want it unbroken" },
+    { "role": "bouncer", "who": "a bouncer paid by the night by whoever pays, who checks boots and nothing else" }
+  ],
+  "place": ["bar", "busy", "storefront"],
+  "player": [
+    "Pay off a regular's tab so he can fight",
+    "Buy the ledger, and with it every debt in the bar",
+    "Hire the bouncer for the side you like",
+    "Broker the handover: the regulars keep their stools, the raiders keep the till",
+    "Offer the bartender a bar of your own",
+    "Ring the bell yourself and start last call over"
+  ],
+  "could_go": "The player buys the ledger. The regulars, who now owe the player, stop fighting and start ducking, and the raiders learn that the bar's real takings were the tabs.",
+  "beats": [
+    "Last call; the bell rings; the wall goes up in smoke",
+    "She rings again: settle up first, then fight",
+    "Raiders queue at the bar behind regulars counting change",
+    "A regular with no money edges toward the ledger with a lighter",
+    "The building changes hands between rounds",
+    "She serves the new owners; the old ones pay cover or fight"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["conflicting-objectives", "economic-exploitation", "social-obligation", "competent-npc", "ownership-dispute"],
+  "npc_objectives": [
+    { "role": "bartender", "wants": "her tabs paid and her bar open, under any owner" },
+    { "role": "regulars", "wants": "to keep their bar, or else to lose it with their tabs unpaid" },
+    { "role": "raiders", "wants": "a working bar and its takings, not a hole in the ground" },
+    { "role": "bouncer", "wants": "his night's pay, from whoever holds the till at closing" }
+  ],
+  "without_player": "The regulars who can pay, pay and fight; the rest go home in debt. The raiders take the building at three and keep her on, and by four the bouncer is turning the old tribe away for their boots.",
+  "interruptions": [
+    "A cook in the back has never heard of either tribe and keeps sending out wings",
+    "A tame trike walks in through the hole and orders by standing at the bar until served"
+  ],
+  "transferable_roles": [
+    "any NPC business inside a raided NPC base",
+    "a cook, a DJ or a cashier as the one who carries on",
+    "a gang turf change in place of a raid"
+  ],
+  "persistent_effects": [
+    "the bar has new owners and the same bartender",
+    "the old regulars owe whoever holds the ledger",
+    "the bouncer remembers who paid him, and works for them again"
+  ],
+  "natural_variations": [
+    "a barber who cuts for whichever gang holds the block, mid-takeover",
+    "a hotel front desk during a hostile takeover, still checking guests in",
+    "a staff contract that passes with the building, to staff who hate the new owners",
+    "a neutral diner on a turf line where both gangs eat in shifts",
+    "a loan shark's book, bought along with the building it was kept in",
+    "a karaoke host who keeps the queue going through a shootout"
+  ],
+  "failure_conditions": ["the bar burns down", "the raid fails before last call ends"],
+  "reusable_mechanics": [
+    "a ledger of NPC debts that can be bought and collected",
+    "a neutral worker who serves any owner",
+    "a rule both sides keep because breaking it costs them more"
+  ],
+  "if_hostile": {
+    "harassed": "She cuts the player off and writes their name on the back page, which she shares with every bar she has poured in",
+    "attacked": "The bouncer handles it fast, and both tribes stop fighting each other to throw the player out",
+    "killed": "She respawns behind the bar at opening the next night, ledger in hand, with a new line on the player's tab: funeral, mine",
+    "after": "The back page follows the player: some bars will not serve them, and one bartender offers to clear it if the player settles a friend's tab"
+  },
+  "worth": [
+    "the ledger: each debt the player collects pays cash or a favour",
+    "the bouncer as a hired ally for a night",
+    "the house bottle, a drink that makes the next fight hit harder",
+    "a free tab at whichever bar she pours at next"
+  ],
+  "needs": ["walk", "emote", "speech", "queue", "weapon", "shoot", "trade", "crowd", "memory", "follow_up"],
+  "items": ["core:c4", "core:flak_shirt"],
+  "new_items": [
+    { "name": "tab ledger", "kind": "document", "why": "the bar's real treasure; a list of NPC debts that its holder can collect as cash or favours" },
+    { "name": "last-call bell", "kind": "tool", "why": "rung, it pauses a fight inside a building for a minute; any bar or business could use one" },
+    { "name": "house bottle", "kind": "consumable", "why": "the bartender's reward; a drink that briefly boosts melee and makes the drinker sway" }
+  ],
+  "lines": [
+    "Last call! Tabs first, then you can kill each other.",
+    "The wall is not a door. Use the door, you're letting the heat out.",
+    "New owners, new tab. Old owners, that's a twelve-dollar cover.",
+    "I've poured for nine tribes in this building. You're the second loudest.",
+    "No boots like that in here. I don't care whose bar it is."
+  ],
+  "hours": [1, 4]
+}

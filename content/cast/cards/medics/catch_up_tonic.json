@@ -1,0 +1,37 @@
+{
+  "id": "medics:catch_up_tonic",
+  "name": "Catch-up tonic",
+  "pitch": "A man in a white coat sells a tonic for lag to a woman who flickers two seconds behind herself. It's stimberries in a jar, and it works too well: she starts arriving before she gets there.",
+  "roles": [
+    { "role": "quack", "who": "a smooth man in a white coat over a beach shirt, with a folding table and twelve jars of red mash" },
+    { "role": "patient", "who": "a well-dressed woman, cast:pedestrian, who flickers and repeats her words a beat late, wearing a Parallax Pearl necklace" }
+  ],
+  "place": ["cart", "sidewalk", "plaza", "busy"],
+  "player": [
+    "Buy a jar and drink it in front of everyone",
+    "Tell her it's berries; he tells her you're lagging",
+    "Pour the tonic in a raptor's water",
+    "Steal his table while he's mid-pitch"
+  ],
+  "escalates": "Two jars in, she arrives at the cart before she leaves it, and there are two of her arguing over the change. A second necklace drops out of the air onto her neck. The quack declares the cure a success and doubles the price; both of her want a refund.",
+  "beats": [
+    "He pitches; she flickers and says yes twice",
+    "She drinks; nothing; she drinks again",
+    "The tonic kicks in, early, or both",
+    "The player buys, exposes, or spikes something",
+    "One of her, two of her, or a very fast raptor"
+  ],
+  "tone": ["absurd", "obnoxious", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "trade", "give", "prey"],
+  "items": ["core:stimberry", "core:water_jar"],
+  "lines": [
+    "Lag is a humour, ma'am. Like bile. Like vibes.",
+    "Yes. ...Yes. Sorry, I'm a bit behind today.",
+    "Ten for a jar. Twenty if you want it before you pay.",
+    "Doctor! Who? Doctor! Which one of me said that?",
+    "Side effects include punctuality."
+  ],
+  "hours": [10, 22]
+}

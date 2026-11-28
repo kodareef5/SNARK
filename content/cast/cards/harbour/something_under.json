@@ -1,0 +1,41 @@
+{
+  "id": "harbour:something_under",
+  "name": "Something under the hull",
+  "pitch": "An eyepatched charter captain recruits a crew to hunt the beast that has bumped his hull every night for two years. He is seasick by the breakwater, the patch keeps changing eyes, and the beast is his own lost rex, still on Follow, walking the seabed under the world.",
+  "roles": [
+    { "role": "captain", "who": "a charter captain with a harpoon, an unlit pipe and an eyepatch that changes eyes, cast:worker" },
+    { "role": "niece", "who": "his niece, cast:worker, who does all of the actual sailing and none of the speeches" },
+    { "role": "crew", "who": "two hopefuls from the marina, cast:pedestrian, here for a share of a reward nobody has offered" }
+  ],
+  "place": ["marina", "beach", "quiet"],
+  "player": [
+    "Sign on for a share, or for nothing and the story",
+    "Harpoon the thing on the first night, before he is ready",
+    "Take the wheel while he is sick over the side",
+    "Throw his harpoon overboard and tell him it is a sign",
+    "Dive down in scuba and read the nametag",
+    "Leave him on a buoy and claim the beast yourself"
+  ],
+  "escalates": "The captain reads the nametag in his own handwriting: BISCUIT. He set his rex to Follow and drove off a dock in a storm. Cancel Follow and the rex stops for good; claim it and it walks up the beach behind the player, and the captain wants it back every night after.",
+  "beats": [
+    "Night one: he recruits at the marina with a speech and a harpoon",
+    "Night two: past the breakwater he is sick and his niece steers",
+    "Something huge bumps the hull and keeps pace under it",
+    "The crew harpoons it, feeds it, or dives to look",
+    "It is his lost rex, still on Follow, nametag and all",
+    "It walks out of the sea behind someone: him, the player, or nobody"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "talk", "sail", "hunt", "shoot", "follow", "memory", "follow_up", "crowd"],
+  "items": ["core:spear", "core:scuba_mask", "core:meat_prime"],
+  "lines": [
+    "Two years it's bumped my hull. Tonight, I bump back.",
+    "I lost this eye to it. Or that one. The point is the eye.",
+    "Uncle, the wheel is the round thing.",
+    "That's a nametag. That's my writing. Oh no. Biscuit?",
+    "Good boy. Bad boy. Good boy! Stay! Why do you never stay?"
+  ],
+  "hours": [20, 4]
+}

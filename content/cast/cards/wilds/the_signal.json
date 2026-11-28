@@ -1,0 +1,34 @@
+{
+  "id": "wilds:the_signal",
+  "name": "Waiting for the tone",
+  "pitch": "A survivalist has kept a bunker stocked for thirty years and will not go in until the emergency broadcast tells him to. Dinosaurs, raids and the hole in the sky do not count, because none of them came with a tone.",
+  "roles": [
+    { "role": "survivalist", "who": "a man in a fur hat on his bunker hatch with a hand-crank radio, cast:pedestrian, a dented Plumbfall Parcel crate beside him" }
+  ],
+  "place": ["wilds", "quiet", "park"],
+  "player": [
+    "Hum the broadcast tone into a radio and watch him go under",
+    "Tell him the all-clear has already been given",
+    "Loot the bunker while he sits on the hatch listening",
+    "Sit down beside him and wait for the tone too"
+  ],
+  "escalates": "A faked tone sends him and every survivalist in earshot down their hatches at once for the mandatory thirty days, and their camps stand open to anyone. A faked all-clear brings him up handing out thirty years of jerky to the street, and he comes back the next day to thank the player.",
+  "beats": [
+    "He cranks the radio and listens to static with total focus",
+    "Something with teeth walks past; he notes it as wildlife",
+    "The player brings a tone, an all-clear, or a crowbar",
+    "He goes under, comes out, or finds his bunker emptied"
+  ],
+  "tone": ["absurd", "wholesome"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "memory", "follow_up"],
+  "items": ["core:radio", "core:jerky", "core:canteen"],
+  "lines": [
+    "No tone, no bunker. That's the rule.",
+    "That's a rex, son. That's not an emergency. That's wildlife.",
+    "Thirty years. Sixteen hundred tins. One tone.",
+    "Was that the tone? Do it again. Lower. More federal.",
+    "Last supply drop came right through the roof. As advertised."
+  ]
+}

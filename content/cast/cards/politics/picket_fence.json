@@ -1,0 +1,39 @@
+{
+  "id": "politics:picket_fence",
+  "name": "Form a picket line",
+  "pitch": "Told to form a picket line, striking depot workers build an actual white picket fence round the depot, with a gate and a mailbox. The city counts it as a base, a tribe turns up to raid it, and the strikers end up defending the depot they are striking against.",
+  "roles": [
+    { "role": "steward", "who": "the shop steward, cast:worker, a carpenter with a hammer and strong views on gates" },
+    { "role": "strikers", "who": "six depot workers, cast:worker, with placards nailed to the pickets" },
+    { "role": "manager", "who": "the depot manager outside the fence in a sovereign, honking" },
+    { "role": "raiders", "who": "a small tribe in hide armour who take the fence as an invitation" }
+  ],
+  "place": ["parking", "storefront", "busy"],
+  "player": [
+    "Climb over the fence and be booed as a scab",
+    "Bring wood so they can build it higher",
+    "Tell the raiders the depot is full of electronics",
+    "Blow the gate with C4"
+  ],
+  "escalates": "Once the gate is blown the raiders pour in, and strikers and manager fight them side by side. They win, settle the strike on the spot, and the steward gets a raise and a contract to fence every depot in town. White fences start going up the next week.",
+  "beats": [
+    "The strikers nail up pickets and paint them",
+    "The manager pulls up and can't get in",
+    "Raiders arrive and size up the fence",
+    "The player crosses, builds up or breaches it",
+    "The strike ends in a deal, a raid or a fortress"
+  ],
+  "tone": ["comic", "political", "absurd"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "weapon", "emote", "speech", "talk", "give", "crowd", "memory", "follow_up"],
+  "items": ["core:wood", "core:c4", "core:hatchet"],
+  "lines": [
+    "Picket line. A line of pickets. It's right there in the word.",
+    "I'm not crossing that. It's a lovely fence.",
+    "The gate opens outward, Gary. We're in.",
+    "Is this a base? Lads, this is a base.",
+    "Solidarity! And a second coat on the gate."
+  ],
+  "hours": [7, 19]
+}

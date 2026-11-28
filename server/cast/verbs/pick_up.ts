@@ -14,7 +14,7 @@ export const pick_up: Verb<StepOf<"pick_up">> = {
   most: 40,
   words: (st) => `picking up ${st.item ?? "a bag"}`,
   run(b, st, api) {
-    const bag = api.bodies.bag;
+    const bag = api.bodies.carry;
     if (!b.begun) {
       b.begun = true;
       const here = api.bodies.at(b.pid);

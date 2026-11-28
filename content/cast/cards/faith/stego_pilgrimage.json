@@ -1,0 +1,103 @@
+{
+  "format": 2,
+  "id": "faith:stego_pilgrimage",
+  "name": "The pilgrimage of the plates",
+  "pitch": "Twenty pilgrims walk behind a garlanded stego to the Promised Land, but they no longer agree which end of it points there. Mother Agnes follows its head, Brother Ross follows its tail, and a farmer has come with papers that say the stego is hers.",
+  "roles": [
+    { "role": "shepherd", "who": "Mother Agnes, in a quilt cape, who says the beast walks toward the Promised Land" },
+    { "role": "treasurer", "who": "Brother Ross, the faith's treasurer, who says the tail points the way and keeps the relic money" },
+    { "role": "stego", "who": "a runaway farm stego in a flower garland, grazing its way down the road" },
+    { "role": "pilgrims", "who": "twenty followers in sandals with sleeping bags and jars, cast:pedestrian" },
+    { "role": "farmer", "who": "the stego's owner, cast:worker, an excellent handler with the brand papers and a sack of berries" }
+  ],
+  "place": ["road", "plaza", "busy", "landmark"],
+  "player": [
+    "Lead a second stego in, and watch the faith split over which is true",
+    "Steer the stego with berries, and so steer one faction",
+    "Help the farmer take her stego home, or tell the pilgrims she is a test of faith",
+    "Buy relic jars from one side and sell them across town",
+    "Preach for one side, or start a third"
+  ],
+  "could_go": "The player rides a tame stego past, and half the pilgrims follow it. Brother Ross declares the new beast true, taking the relic money with him. The farmer, ignored, leads her stego home with a berry, and Mother Agnes walks after her, because the beast is going somewhere.",
+  "beats": [
+    "The procession crawls down the road behind the stego",
+    "The stego stops to graze, and both leaders read it differently",
+    "The pilgrims start walking in two directions",
+    "The farmer shows her papers and is told the beast belongs to no one",
+    "A second beast, a berry or a farmer settles who follows what"
+  ],
+  "tone": ["comic", "absurd", "crude"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["ownership-dispute", "institutional-conflict", "conflicting-objectives", "competent-npc", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "shepherd", "wants": "to keep her flock together and on the road she believes in" },
+    { "role": "treasurer", "wants": "his own flock and the relic trade, without being the one who left" },
+    { "role": "stego", "wants": "the next good patch of plants" },
+    { "role": "pilgrims", "wants": "to be on the side that gets there, and not to walk all day for nothing" },
+    { "role": "farmer", "wants": "her stego home before planting, without a fight with twenty people" }
+  ],
+  "without_player": "The stego grazes in a circle for an hour, both factions declare it a sign, and the farmer waits for dusk. When the pilgrims sleep she leads it home with a berry, and they wake to argue over whether it rose.",
+  "interruptions": [
+    "A supply drop lands in front of the stego, and each faction calls it a sign for its side",
+    "A wild stego crosses the road, and three pilgrims follow it without asking anyone",
+    "A gas station's hose is left running, and the stego stops to drink while both leaders argue about the water"
+  ],
+  "transferable_roles": [
+    "a brachio, a trike or a giant tortoise can be the beast",
+    "a tour company that wants the beast for its route can be the farmer",
+    "a pilgrim who has kept every jar can be the treasurer"
+  ],
+  "persistent_effects": [
+    "the two factions camp in different parts of the city and recruit passers-by",
+    "a faction remembers the player as prophet or heretic",
+    "where the stego stopped longest, a small shrine appears and gathers offerings"
+  ],
+  "natural_variations": [
+    "two stegos meet in a plaza and the faith splits down the middle",
+    "a faction follows a stego's shadow, and so only walks at noon",
+    "a pilgrim claims a baby stego hatched from a relic jar",
+    "a faith that follows a pteranodon must keep running",
+    "pilgrims who follow a trike to the scrapyard where it was born",
+    "a schism over whether the stego's dung is a relic or fertiliser, and who may sell it"
+  ],
+  "failure_conditions": [
+    "the farmer takes the stego home early",
+    "the stego is killed or tamed by someone else"
+  ],
+  "reusable_mechanics": [
+    "followers who read meaning into an animal's ordinary behaviour",
+    "a group that splits when a second leader or a second animal appears",
+    "a lost tame with an NPC owner who can prove it",
+    "relics sold as goods with a real use"
+  ],
+  "if_hostile": {
+    "harassed": "The pilgrims bless the player loudly and follow them for a while, blessing everything they touch, so no shop can hear the player speak.",
+    "attacked": "The pilgrims form a ring around the stego, and the stego swings its tail, which hurts. Brother Ross offers to pay the player to attack the other side instead.",
+    "killed": "A killed pilgrim becomes a martyr, and the faction grows. Killing the stego unites both factions against the player and leaves a shrine where it fell.",
+    "after": "Pilgrims across the city call the player the Unplated for days and will not trade with them. The shrine fills with offerings; taking them brings a day of bad luck."
+  },
+  "worth": [
+    "relic jars of dung that make crops grow faster",
+    "the farmer's reward for bringing her stego home, and her stego for hire after",
+    "a plate charm, from the faction the player led, that brings a day of good luck",
+    "a day of pilgrim labour: a faction that follows the player will harvest or carry for them",
+    "bad luck: robbing the shrine"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "follow", "ride", "crowd", "memory", "follow_up", "trade", "give"],
+  "items": ["core:feces_large", "core:berry"],
+  "new_items": [
+    { "name": "relic jar", "kind": "consumable", "why": "the faith's trade good, bought or sold; blessed dung that speeds crop growth, useful to any farmer" },
+    { "name": "plate charm", "kind": "charm", "why": "a faction's blessing on the player; a day of good luck" },
+    { "name": "flower garland", "kind": "tame_gear", "why": "the stego's garland; a garlanded tame is left alone by pilgrims and other gentle NPCs" },
+    { "name": "brand papers", "kind": "document", "why": "the farmer's proof that a tame is hers; lets NPC owners claim lost tames in other cards" }
+  ],
+  "lines": [
+    "Where the plates go, we go.",
+    "The tail points behind it, Mother. Behind it is where it came from.",
+    "It is eating a hedge, Brother Ross. That is a sign.",
+    "Here are her papers. Here is her brand. Here is a berry.",
+    "Two beasts. One of them is lying. I'm going with the bigger one."
+  ],
+  "hours": [8, 18]
+}

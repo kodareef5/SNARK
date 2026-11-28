@@ -1,0 +1,71 @@
+{
+ "format": 2,
+ "id": "info:witness_for_hire",
+ "name": "Witness for hire",
+ "pitch": "A professional witness sells testimony on the courthouse steps, and his price depends on how often juries believe him. Today a real witness's story contradicts the one a lawyer just bought, so he has to decide which version is better for business.",
+ "roles": [
+  {"role": "witness", "who": "a neat, observant man with a rate card who reads every case file, cast:pedestrian"},
+  {"role": "real_witness", "who": "a delivery driver who saw the raid and is losing a day's pay to say so, cast:worker"},
+  {"role": "lawyer", "who": "a tired tribe lawyer who has already paid"}
+ ],
+ "place": ["landmark", "plaza", "bench"],
+ "player": [
+  "Hire the witness for your own case, a raid or an insurance claim",
+  "Pay the driver's lost wages so she stays to testify",
+  "Tell the lawyer his witness has the wrong colour of the getaway trike",
+  "Sell the witness details of a case you actually saw"
+ ],
+ "could_go": "The witness reads the driver's statement over her shoulder and quietly changes his story to match hers, because being right is what keeps his price up. He charges the lawyer anyway.",
+ "beats": [
+  "He takes a fee from the lawyer and runs through the story twice",
+  "The driver sits down on the same bench with her own version",
+  "He listens, frowns, and takes out his notebook",
+  "In court, one story, two stories, or none"
+ ],
+ "tone": ["comic", "political"],
+ "size": "local",
+ "repeat": "often",
+ "hours": [8, 17],
+ "mechanisms": ["competent-npc", "economic-exploitation", "hidden-information", "persistent-investigation"],
+ "npc_objectives": [
+  {"role": "witness", "wants": "to keep his record of being believed, which sets his price"},
+  {"role": "real_witness", "wants": "to say what she saw and get back to her van by noon"},
+  {"role": "lawyer", "wants": "a story that wins, true or not"}
+ ],
+ "without_player": "The driver leaves at noon to save her job; the witness gives his paid story, the jury believes him, and his price goes up ten percent.",
+ "interruptions": [
+  "The accused tribe's leader walks up the steps, and the witness gives him his card too"
+ ],
+ "transferable_roles": ["any NPC who saw a real event can be the true witness", "an insurance adjuster can be the lawyer"],
+ "persistent_effects": [
+  "his price rises or falls with each case; caught lying, he sits on the bench half price for a week",
+  "the driver remembers who paid her wages and sends business their way"
+ ],
+ "natural_variations": [
+  "two lawyers have both hired him, for opposite sides",
+  "the real witness is lying too, for her own reasons",
+  "his only rival is a parrot-voiced pteranodon trained to say I SAW IT"
+ ],
+ "failure_conditions": ["the case is dropped", "the driver leaves and nobody pays the witness"],
+ "reusable_mechanics": ["an NPC whose credibility is a price the world tracks", "testimony the player can buy for other cards"],
+ "if_hostile": {
+  "harassed": "He writes down the time, the place and what the player is wearing, and smiles",
+  "attacked": "He runs straight into the courthouse, where the guards know him",
+  "killed": "He respawns and is now a true witness to his own murder, and his price doubles",
+  "after": "He testifies against the player for free in the next claim against them, and juries believe him"
+ },
+ "worth": [
+  "a sworn statement from him, usable in a raid claim or a bounty dispute",
+  "the driver's thanks: a free delivery of anything once",
+  "information about what really happened in the raid, and where the loot went"
+ ],
+ "needs": ["walk", "speech", "emote", "talk", "trade", "give", "memory", "follow_up"],
+ "new_items": [
+  {"name": "sworn statement", "kind": "document", "why": "what the witness sells; strengthens an insurance claim, a bounty or a court case in other cards"}
+ ],
+ "lines": [
+  "Eyewitness, forty. Expert eyewitness, ninety. I was there either way.",
+  "Pink trike? No. Trust me, juries hate a pink trike.",
+  "I'm only as good as my last true lie."
+ ]
+}

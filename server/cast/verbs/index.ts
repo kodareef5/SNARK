@@ -7,7 +7,9 @@ import { again } from "./again.ts";
 import { follow_up } from "./follow_up.ts";
 import { give } from "./give.ts";
 import { luck } from "./luck.ts";
+import { menace } from "./menace.ts";
 import { notice } from "./notice.ts";
+import { rumour } from "./rumour.ts";
 import { pin } from "./pin.ts";
 import { set } from "./set.ts";
 import { take } from "./take.ts";
@@ -67,6 +69,8 @@ export const VERBS: { readonly [K in StepKind]: Verb<StepOf<K>> } = {
   mine,
   hunt,
   butcher,
+  menace,
+  rumour,
 };
 
 /** The verb that runs a step; undefined for a kind there is none of. */

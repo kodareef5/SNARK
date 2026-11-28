@@ -1,0 +1,81 @@
+{
+  "format": 2,
+  "id": "transit:two_repo_men",
+  "name": "Two repo men, one car",
+  "pitch": "Two repossession agents arrive with valid papers from two lenders for the same car. While they argue over its hood, the owner, who borrowed twice on one car, asks the player for a quiet lift to the car round the corner.",
+  "roles": [
+    { "role": "veteran", "who": "an old repo agent with a clipboard and a slim jim, cast:worker, who reads a VIN like a palm" },
+    { "role": "rookie", "who": "a young repo agent with a panel van and a tame raptor on a lead" },
+    { "role": "owner", "who": "a cheerful man with a suitcase who has done his sums better than either lender" }
+  ],
+  "place": ["parking", "sidewalk", "storefront"],
+  "player": [
+    "Give the owner his lift, and see which car he points at",
+    "Tell the veteran to check the VIN",
+    "Buy one agent's papers and repossess the car yourself",
+    "Drive off in the disputed car while they argue"
+  ],
+  "could_go": "The veteran checks the VIN and laughs: the plates were swapped. Both agents look up as the owner goes past in the real car, in the player's passenger seat, waving.",
+  "beats": [
+    "Both agents slap their papers on the hood at once",
+    "They compare dates, then lenders, then commissions",
+    "The owner sidles up to the player and asks for a lift",
+    "The veteran crouches to read the VIN"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["ownership-dispute", "hidden-information", "competent-npc", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "veteran", "wants": "his commission, and not to repossess the wrong car twice in one career" },
+    { "role": "rookie", "wants": "his first big commission, before the veteran takes it" },
+    { "role": "owner", "wants": "out of town with the real car and both loans spent" }
+  ],
+  "without_player": "The agents toss a coin; the rookie wins and tows the decoy. The veteran reads the VIN as it goes, says nothing, and drives off after the owner alone.",
+  "interruptions": [
+    "A trike wanders into the lot and sits on the decoy car, and neither agent wants to repossess that",
+    "A third agent arrives, from a third lender"
+  ],
+  "transferable_roles": [
+    "the car can be a boat at a marina, or a saddled trike",
+    "two bailiffs can stand in for the agents"
+  ],
+  "persistent_effects": [
+    "the veteran remembers a player who helped him and offers repo jobs by phone",
+    "a player who gave the owner a lift is asked about it by a lender's investigator days later"
+  ],
+  "natural_variations": [
+    "two lenders for one tame rex",
+    "the owner is genuinely innocent and the lenders sold the same loan twice",
+    "the agents are married to each other"
+  ],
+  "failure_conditions": [
+    "both cars leave the block",
+    "the agents agree to split the commission and go for lunch"
+  ],
+  "reusable_mechanics": [
+    "two valid claims on one thing, and a third person who knows better",
+    "a competent NPC who becomes a recurring employer"
+  ],
+  "if_hostile": {
+    "harassed": "The veteran writes down the player's plate and their face, slowly",
+    "attacked": "The rookie lets the raptor off its lead; the veteran gets behind the van and phones for backup",
+    "killed": "The surviving agent shrugs, takes both sets of papers, and doubles his commission",
+    "after": "The lenders put the player's description on their list: repo vans circle any Cast-hired car the player rides in for a day"
+  },
+  "worth": [
+    "the owner pays the fare with a spare key to the decoy car, which is real and nobody's",
+    "a finder's fee from the veteran for pointing at the real car",
+    "a repossession order the player can buy, good for one named Cast car"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "follow", "memory", "follow_up"],
+  "new_items": [
+    { "name": "repossession order", "kind": "document", "why": "the agents' papers; lets the holder lawfully take one named Cast vehicle, a job card for later repo work" }
+  ],
+  "lines": [
+    "My papers are dated the ninth.",
+    "Mine are dated the ninth. In the morning.",
+    "Just to the corner, friend. I'll pay cash.",
+    "Plates say one car. The chassis says another."
+  ]
+}

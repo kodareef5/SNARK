@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "commerce:row_three",
+  "name": "Row three",
+  "pitch": "A cold store's power fails, and its owner, an electrician, can keep one row of lockers cold on her generator. Row one holds a tamer's prime meat for tomorrow's taming; row three holds a breeder's rex eggs, kept cold so they cannot hatch before her buyer pays.",
+  "roles": [
+    { "role": "owner", "who": "the cold store's owner, cast:worker, an electrician who knows to the minute how long each row has" },
+    { "role": "tamer", "who": "a tamer, cast:pedestrian, with a week's prime meat in row one for a rex he means to take tomorrow" },
+    { "role": "breeder", "who": "a breeder, cast:vendor, with six rex eggs in row three and a buyer whose money clears tonight" }
+  ],
+  "place": ["storefront", "quiet", "parking"],
+  "player": [
+    "Fetch fuel so the generator runs both rows",
+    "Bid for which row stays cold",
+    "Buy the meat cheap as it warms",
+    "Wait by row three to be the first face the hatchlings see",
+    "Carry the eggs somewhere cold, for the breeder or for yourself"
+  ],
+  "could_go": "The owner keeps row three cold, because the eggs are worth more. The tamer sells the player his meat at half before it turns, then asks the player to help him take something today instead, while the meat is still prime.",
+  "beats": [
+    "The lights go out and the compressor stops",
+    "The owner reads a thermometer and writes sums on the wall",
+    "Tamer and breeder arrive within a minute of each other",
+    "She asks each of them what their row is worth",
+    "One row warms: the meat turns, or the eggs start to rock"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["conflicting-objectives", "timing-dependency", "competent-npc"],
+  "npc_objectives": [
+    { "role": "owner", "wants": "to lose least: in refunds, in customers, and in her name for keeping things cold" },
+    { "role": "tamer", "wants": "his meat cold till dawn, so tomorrow's taming goes ahead" },
+    { "role": "breeder", "wants": "her eggs cold until the buyer pays, and not one minute warm" }
+  ],
+  "without_player": "She keeps row three cold. The tamer's meat turns; she refunds him in cash and a free month, and he makes narcotic from the spoiled meat and tames something smaller.",
+  "interruptions": [
+    "The whole street loses power, and every shop on it starts bidding for the same can of fuel",
+    "A raptor smells the warming meat and sits outside the loading door, waiting",
+    "The breeder's buyer arrives early with a cooler and the money in cash"
+  ],
+  "transferable_roles": [
+    "an ice cream depot, a fishmonger's freezer, or a florist's cooler before three weddings",
+    "a tribe renting lockers for a raid night's food",
+    "any shop on a shared generator"
+  ],
+  "persistent_effects": [
+    "the cold store rents the player a locker if they helped: a safe cold cache in town",
+    "hatchlings born in the dark follow whoever was there when they cracked",
+    "the tamer's taming goes ahead or not, and his new tame is seen about the district"
+  ],
+  "natural_variations": [
+    "a cold store that shares a circuit with a bank vault's door",
+    "a tribe's turrets on the same generator, and the tribe wants its turrets",
+    "a morgue for the sleeping: bodies kept cool, and nobody asked them",
+    "a fishmonger out of ice, followed home by the harbour spino"
+  ],
+  "failure_conditions": ["the power comes back", "both rows are emptied"],
+  "reusable_mechanics": [
+    "a shared resource that can serve only one claimant",
+    "stock with a clock the player can see",
+    "eggs that hatch with warmth and bond with whoever is there"
+  ],
+  "if_hostile": {
+    "harassed": "She locks the store and does her sums outside; if the player has a locker, it is the last one cold",
+    "attacked": "She cuts the only light; she knows every aisle in the dark, and the tamer has a club and a reason to use it",
+    "killed": "Her keys drop; tamer and breeder each grab and run for their own row, and the eggs warm while they fight over the generator",
+    "after": "The breeder gives her buyers the player's description, and for a week any rex egg the player tries to buy is quietly priced double"
+  },
+  "worth": [
+    "the tamer's prime meat at half price, before it turns",
+    "a cold locker of the player's own",
+    "rex hatchlings that bond with the player if they are there when the eggs crack",
+    "the breeder's fee for carrying eggs somewhere cold",
+    "a favour from an electrician who can fix anything with wires in it"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "carry", "drive", "memory"],
+  "items": ["core:meat_prime", "core:rex_egg", "core:gasoline", "core:spoiled_meat"],
+  "new_items": [
+    { "name": "cold locker", "kind": "structure", "why": "a rented locker that keeps meat fresh and stops eggs hatching; useful to anyone who tames or breeds" },
+    { "name": "thermometer", "kind": "tool", "why": "shows how long food and eggs have before they turn or hatch; tamers and breeders would carry one" }
+  ],
+  "lines": [
+    "Row one has forty minutes. Row three has twenty-two.",
+    "One row. I can keep one row. Talk me into it.",
+    "That meat is a rex tomorrow. A rex.",
+    "If those warm up, they hatch. In here. In the dark.",
+    "Petrol. Anyone. I'll pay twice the pump."
+  ]
+}

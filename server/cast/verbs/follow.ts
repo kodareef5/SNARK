@@ -96,7 +96,7 @@ function leaderOf(b: Body, st: StepOf<"follow">, api: StageApi): { x: number; z:
     return best ? { x: best.x, z: best.z, self: false } : null;
   }
   if (st.whom === "holder") {
-    const bag = api.bodies.bag;
+    const bag = api.bodies.carry;
     if (!bag || !st.item) return null;
     let h = holders.get(s);
     if (!h || h.item !== st.item || api.tick - h.t >= api.world.rate) {

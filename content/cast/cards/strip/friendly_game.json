@@ -1,0 +1,38 @@
+{
+  "id": "strip:friendly_game",
+  "name": "The friendly game",
+  "pitch": "Four strangers playing cards on a car bonnet behind a casino invite a tourist to sit in. They are one tribe and cheat with emotes, a stretch for a strong hand, a yawn for a bluff, and the code falls apart once the player starts yawning too.",
+  "roles": [
+    { "role": "players", "who": "four strangers who all wear the same tribe tag and pretend not to know each other" },
+    { "role": "gary", "who": "Gary, one of the four, very tired, who yawns for real" },
+    { "role": "mark", "who": "a retired dentist with a raptor egg in his bag, cast:tourist" }
+  ],
+  "place": ["parking", "quiet"],
+  "player": [
+    "Sit in and do the signals at random",
+    "Teach the mark the code under the table",
+    "Start a real yawn going round the table",
+    "Drive off in the car they are playing on, mid-hand"
+  ],
+  "escalates": "Driven off, the pot of hides and the egg go flying. The tribe blames Gary, kicks him on the spot, and he follows the player for days offering to cheat for them, badly, by yawning.",
+  "beats": [
+    "Four strangers deal; one waves the mark over",
+    "They stretch, yawn and win",
+    "The player joins, spoils the code, or tells the mark",
+    "Someone yawns who should not have",
+    "The tribe splits, the mark wins, or the table drives away"
+  ],
+  "tone": ["obnoxious", "comic"],
+  "size": "medium",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "drive", "trade", "follow", "memory"],
+  "items": ["core:hide", "core:raptor_egg"],
+  "lines": [
+    "Friendly game. Small stakes. Hides and pride.",
+    "Why is everyone stretching?",
+    "Nobody yawn. Nobody. Gary.",
+    "I'm not signalling, I'm tired! It's two in the morning!",
+    "Strangers? You're all wearing the same tag."
+  ],
+  "hours": [22, 5]
+}

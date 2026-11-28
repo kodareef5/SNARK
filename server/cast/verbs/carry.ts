@@ -14,7 +14,7 @@ export const carry: Verb<StepOf<"carry">> = {
   moves: true,
   words: (st) => `carrying ${st.item} to ${st.hand ?? targetWords(st.to)}`,
   run(b, st, api) {
-    const bag = api.bodies.bag, n = st.n ?? 1;
+    const bag = api.bodies.carry, n = st.n ?? 1;
     if (!b.begun) {
       b.begun = true;
       if (!bag || bag.count(b.pid, st.item) < n || !bag.ready(b.pid, st.item)) return api.advance(b);

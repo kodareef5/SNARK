@@ -9,6 +9,7 @@ import { LEVELS, levelOf, VIEW_M } from "../cast/density.ts";
 import type { CommandContext, ConsoleCommand } from "../console.ts";
 import type { Host } from "../host.ts";
 import { lookPlace } from "../pins.ts";
+import { FEARED, WARY } from "../cast/menace.ts";
 
 /** Metres within which `cast` counts people about you (a survivor's view), and within which `cast clear` ends scenes
  * unless told. */
@@ -71,7 +72,9 @@ function status(ctx: CommandContext): string {
   }
   const late = c ? `; ${Math.round(c.deferredShare * 100)}% of your updates late` : "";
   const g = cast.governor;
-  return `Cast is ${cast.settings.enabled ? "on" : "off"}: ${ch.stage.count} people out of ${cast.settings.maxBodies} at most.${here} ${live.length} scene${live.length === 1 ? "" : "s"} playing ${me ? "near you" : "in all"}; ${ch.ms.toFixed(2)} ms a tick${late}; the governor asks ${Math.round(g.factor * 100)}%: ${g.why}.`;
+  const mine = c ? ch.stage.menace.of(c.name) : 0, known = c && me ? ch.stage.menace.known(c.name, me.x, me.z) : 0;
+  const menace = mine >= 0.05 || known >= 0.05 ? ` Your menace ${mine.toFixed(1)}, known here ${known.toFixed(1)}.` : "";
+  return `Cast is ${cast.settings.enabled ? "on" : "off"}: ${ch.stage.count} people out of ${cast.settings.maxBodies} at most.${here} ${live.length} scene${live.length === 1 ? "" : "s"} playing ${me ? "near you" : "in all"}; ${ch.ms.toFixed(2)} ms a tick${late}; the governor asks ${Math.round(g.factor * 100)}%: ${g.why}.${menace}`;
 }
 
 /** A level in words, with the kind of place and whose it is: "busy (a beach, by its places and the hour)". */
@@ -240,6 +243,8 @@ function who(ctx: CommandContext): string {
   const me = ctx.client ? ch.relations[ctx.client.name] : undefined;
   const feeling = me && (me.stance > 0.2 ? "likes you" : me.stance < -0.2 ? "dislikes you" : "no feeling either way");
   lines.push(me ? `knows you: met ${me.met} time${me.met === 1 ? "" : "s"}, ${feeling}${me.notes.length ? `; ${me.notes.at(-1)}` : ""}` : "has not met you");
+  const known = ctx.client ? ctx.host.cast.stage.knownTo(d.pid, ctx.client.name) : 0;
+  if (known >= 0.1) lines.push(`has heard you are a menace (${known.toFixed(1)}${known >= FEARED ? ", feared" : known >= WARY ? ", wary of you" : ""})`);
   return lines.join("\n");
 }
 

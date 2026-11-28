@@ -1,0 +1,43 @@
+{
+  "id": "timber:last_tree_on_the_strip",
+  "name": "The last tree on the Strip",
+  "pitch": "A woman has chained herself to the last tree on the Las Vegas Strip, and a tribe's woodcutter needs exactly forty wood from it for a raid door tonight. When someone finally lands a swing, the tree turns out to be a casino's plastic prop, and it bleeds polymer.",
+  "roles": [
+    { "role": "hugger", "who": "a woman in a fur coat in the desert heat, chained to the trunk with a bike lock, cast:pedestrian" },
+    { "role": "woodcutter", "who": "a tribe woodcutter with a metal hatchet and a list that says WOOD 40, cast:worker" },
+    { "role": "security", "who": "two casino guards who say the tree is a registered fixture" },
+    { "role": "crowd", "who": "tourists who came to see the amber ball and stay to film the tree, cast:tourist" },
+    { "role": "cop", "who": "cast:cop, who wants this off the Strip before the evening show" }
+  ],
+  "place": ["landmark", "plaza", "road", "busy", "casino"],
+  "player": [
+    "Chop the tree yourself while they argue",
+    "Hand the hugger a longer chain",
+    "Sell the woodcutter forty wood from elsewhere at triple price",
+    "Chain yourself to the woodcutter",
+    "Tell the tourists the tree is lucky and worth touching"
+  ],
+  "escalates": "The first swing bleeds polymer; the casino bills the woodcutter, the hugger demands to be chained to something real, tourists strip the prop for souvenirs, and his tribe is raided that night through the doorway he never filled. Next week a new plastic tree stands there, with a plaque naming the player.",
+  "beats": [
+    "The hugger chains up and chants; tourists drift over",
+    "The woodcutter arrives with his list and bargains",
+    "Security, a cop and a crowd join the argument",
+    "Someone swings, and the tree bleeds polymer",
+    "Everyone turns on whoever swung",
+    "Next pass: a new tree, a raided tribe, or a plaque"
+  ],
+  "tone": ["obnoxious", "political", "comic"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "weapon", "harvest", "talk", "trade", "crowd", "memory", "follow_up"],
+  "items": ["core:hatchet_metal", "core:wood", "core:polymer"],
+  "lines": [
+    "This is the last tree on the Strip. You'll go through me.",
+    "I need forty wood. You are not wood.",
+    "Sir, that tree is a registered fixture of the casino.",
+    "Why is it bleeding plastic? Why is it warm?",
+    "Fine. Chain me to something real. Name one thing.",
+    "Every room faces the ball. One room faced the tree."
+  ],
+  "hours": [16, 2]
+}

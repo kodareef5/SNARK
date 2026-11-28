@@ -7,7 +7,7 @@ export const drop: Verb<StepOf<"drop">> = {
   spec: VERB_SPECS.drop,
   words: (st) => `dropping ${st.item}`,
   run(b, st, api) {
-    const bag = api.bodies.bag;
+    const bag = api.bodies.carry;
     if (!b.begun) {
       const have = bag?.count(b.pid, st.item) ?? 0, n = Math.min(st.n ?? have, have);
       if (bag && n > 0) {

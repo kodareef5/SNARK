@@ -1,0 +1,40 @@
+{
+  "id": "wilds:here_be_monsters",
+  "name": "Here be monsters",
+  "pitch": "A historical society re-walks the city's 1821 founding expedition in costume, step for step off the original map. The margin says HERE BE MONSTERS beside a little drawing of a rex, which they insist is decorative, and the route goes straight through a rex's nest.",
+  "roles": [
+    { "role": "president", "who": "the society's president in a tricorn hat who reads the expedition journal aloud, cast:pedestrian" },
+    { "role": "members", "who": "eight members in wool coats with wooden muskets, cast:pedestrian, sweating and proud" },
+    { "role": "quartermaster", "who": "the quartermaster, leading a hired trike dressed as a mule" },
+    { "role": "thomas", "who": "whoever drew the short straw to play Thomas, who the journal says is lost on day one" }
+  ],
+  "place": ["wilds", "river", "park", "landmark", "plaza"],
+  "player": [
+    "Steal the map and redraw the route through your base, a casino or the sea",
+    "Tell them the monster is real, and be told cartographers were whimsical",
+    "Hand them a rex egg as a historical artefact",
+    "Play the monster yourself, on a tame or on foot",
+    "Swap their wooden muskets for real ones"
+  ],
+  "escalates": "The society walks whatever the map says, so a redrawn route takes them through a raid, a nightclub and a river ford with a spino in it, one leg a day. On the last day they plant the founding flag where the map ends. If that is the player's base, they read out a charter that makes it the town hall, and they come back every year on the date.",
+  "beats": [
+    "Day one: the president reads the journal and the line sets off in step",
+    "They reach the monster in the margin, and it is home",
+    "Thomas is lost, as the journal requires, by script or by rex",
+    "Day two: the ford, with no bridge used, because there was no bridge",
+    "The final leg ends with a flag and a charter, wherever the map says",
+    "A year later they return to the same spot for the anniversary"
+  ],
+  "tone": ["absurd", "comic", "wholesome"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "crowd", "follow", "ride", "prey", "give", "trade", "carry", "memory", "follow_up"],
+  "items": ["core:rex_egg", "core:spyglass", "core:compass", "core:rifle"],
+  "lines": [
+    "From the journal: 'Here we rested, and lost Thomas.' Who's Thomas today?",
+    "The monster is decorative. Cartographers were whimsical.",
+    "Day two! The ford! We do not use the bridge. There was no bridge.",
+    "Nobody panic. The journal says we panic on day three.",
+    "I hereby found this city. Again. Properly, this time."
+  ]
+}

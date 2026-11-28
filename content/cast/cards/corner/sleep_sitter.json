@@ -1,0 +1,92 @@
+{
+  "format": 2,
+  "id": "corner:sleep_sitter",
+  "name": "The sleep sitter",
+  "pitch": "A night nurse naps on a bench at noon and pays a sitter by the hour to watch his things. A pickpocket lies down on the next bench and pays her double to watch him too, and by the rules of her trade she guards every client equally.",
+  "roles": [
+    { "role": "sitter", "who": "a sitter with a folding stool, knitting and a licence on a lanyard, cast:worker, who has never lost a client's wallet" },
+    { "role": "pickpocket", "who": "a polite, excellent pickpocket in a nice shirt, cast:pedestrian" },
+    { "role": "sleeper", "who": "a night-shift nurse asleep on the bench with his shoes under his head, cast:worker" }
+  ],
+  "place": ["bench", "park", "plaza", "quiet"],
+  "player": [
+    "Hire her yourself at triple and lie down on a third bench",
+    "Offer to sit for her while she takes lunch",
+    "Wake the nurse and tell him",
+    "Pick the pickpocket's pocket while he pretends to sleep",
+    "Tell her he works this park"
+  ],
+  "could_go": "She sets her stool exactly between the benches and knits. He fakes sleep for forty minutes, waiting for her to look away; she does not. Her hour ends, the nurse wakes with everything, and she offers the pickpocket a loyalty card.",
+  "beats": [
+    "She knits beside the sleeping nurse",
+    "The pickpocket asks her rate, pays double, and lies down next door",
+    "She moves her stool to the middle",
+    "He snores, carefully",
+    "She looks away, the nurse wakes, or her hour runs out"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["conflicting-objectives", "competent-npc", "economic-exploitation", "social-obligation"],
+  "npc_objectives": [
+    { "role": "sitter", "wants": "her fee and her record, which is her whole business" },
+    { "role": "pickpocket", "wants": "the nurse's wallet, bought with her own hour" },
+    { "role": "sleeper", "wants": "a real sleep, and his wallet when he wakes" }
+  ],
+  "without_player": "She keeps the stool in the middle for the hour, wakes the nurse when his time is up as she promised, and the pickpocket has paid double for a nap.",
+  "interruptions": [
+    "A dodo pecks at the nurse's shoes and she must stand to shoo it, one step away",
+    "A tourist asks to hire her for a third bench, and she cannot see all three",
+    "Rain: she opens one umbrella, and only one bench fits under it"
+  ],
+  "transferable_roles": [
+    "the sitter can be a bouncer on his day off, or a tame raptor trained to guard",
+    "the sleeper can be a tourist, a bus driver between shifts, a drunk best man",
+    "the pickpocket can be a gang lookout or a scavenger from the spawn point"
+  ],
+  "persistent_effects": [
+    "the sitter keeps a list of faces who tried, and the player may be on it, or on her list of reliable relief",
+    "she recommends the player to other sleepers as a sitter: paid work",
+    "the pickpocket recognises the player in a later crowd and robs them, or keeps clear"
+  ],
+  "natural_variations": [
+    "a beach sitter watching sunbathers' towels, and a seagull that works for someone",
+    "a sitter at the spawn point watching new arrivals' first things",
+    "a cloakroom attendant with two customers who claim the same coat",
+    "a sitter for tames left outside a shop, and a rustler who ties his own dodo there",
+    "a night sitter for parked cars on a street with no streetlights"
+  ],
+  "failure_conditions": [
+    "the nurse wakes early",
+    "the sitter is robbed herself"
+  ],
+  "reusable_mechanics": [
+    "an NPC paid to watch a simulated NPC sleeper, never a real offline player",
+    "a guard whose own rules a criminal uses against her",
+    "a hired watch the player can take over"
+  ],
+  "if_hostile": {
+    "harassed": "She keeps knitting and says, without looking up, that the player is now on her list",
+    "attacked": "She stabs with a knitting needle, quick and precise, and blows a whistle that wakes the nurse, who is bigger than he looked",
+    "killed": "The pickpocket gets up, robs the nurse and the sitter both, and leaves her licence on her body; the nurse wakes and remembers the player standing over them",
+    "after": "The city's sitters share her list: none will watch the player's things, and a few will watch them for someone else's money"
+  },
+  "worth": [
+    "sitting work: an hourly wage watching sleepers",
+    "the pickpocket's own pockets: a wallet of three other people's cash and keys",
+    "the nurse's thanks: free patching up at his clinic for a week",
+    "her spare licence, which makes sleepers trust the player with their things"
+  ],
+  "needs": ["walk", "emote", "speech", "trade", "memory", "follow_up"],
+  "new_items": [
+    { "name": "sitter's licence", "kind": "wearable", "why": "worn on a lanyard, it makes NPCs leave their sleeping things with the holder; players can earn as sitters, and thieves can pose as one" },
+    { "name": "knitting needles", "kind": "weapon", "why": "the sitter's defence; a quick, quiet stabbing weapon nobody searches for" }
+  ],
+  "lines": [
+    "Two clients, one stool. I'll manage.",
+    "You snore like a man who's awake.",
+    "The rate is per hour, not per wallet.",
+    "Sweet dreams, both of you."
+  ],
+  "hours": [11, 16]
+}

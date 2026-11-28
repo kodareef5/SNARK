@@ -1,0 +1,36 @@
+{
+  "id": "builders:sunken_living_room",
+  "name": "Sunken living room",
+  "pitch": "A realtor shows a buyer a house that has fallen through the map, so only the chimney sticks out of the lawn. She calls it a sunken living room, the buyer asks about schools, and the insurer on hold wants a forwarding depth.",
+  "roles": [
+    { "role": "realtor", "who": "a realtor in heels on the lawn, phone on hold with Seamsure Mutual, never off message" },
+    { "role": "buyer", "who": "a first-time buyer, cast:pedestrian, who has been outbid eleven times this year and will take anything" }
+  ],
+  "place": ["quiet", "park", "sidewalk"],
+  "player": [
+    "Drop a stone down the chimney and count out loud",
+    "Climb down the chimney to look",
+    "Tell the buyer you live down there and the rent is due",
+    "Push the realtor's SOLD sign down the chimney"
+  ],
+  "escalates": "If the player climbs in, they drop out under the city and respawn somewhere else; the buyer takes it as the tour and follows them down. The realtor sells the empty lawn to the next couple as a garden with a basement.",
+  "beats": [
+    "The realtor pats the chimney like a newel post",
+    "The buyer peers down it and asks where the stairs are",
+    "Someone drops something in, and nothing hits bottom",
+    "The buyer signs, flees, or goes down"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "follow"],
+  "items": ["core:stone"],
+  "lines": [
+    "Very private. No neighbours below you. Or anywhere near you.",
+    "Is it in a good school district?",
+    "Hold, please. Seamsure needs a forwarding depth.",
+    "I dropped a stone eleven seconds ago. Still dropping.",
+    "The basement goes all the way down. That's a feature."
+  ],
+  "hours": [10, 18]
+}

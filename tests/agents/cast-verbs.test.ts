@@ -63,6 +63,8 @@ const BROKEN: Record<StepKind, { steps: Step[]; needs?: Scene["needs"] }> = {
   mine: { steps: [bad({ do: "mine", material: "wood" })], needs: ["walk", "harvest"] },
   hunt: { steps: [{ do: "hunt", kinds: ["core:unicorn"] }], needs: ["walk", "hunt"] },
   butcher: { steps: [{ do: "butcher", n: 0 }], needs: ["walk", "hunt"] },
+  menace: { steps: [{ do: "menace", by: 0 }] },
+  rumour: { steps: [{ do: "rumour", by: 40 }] },
 };
 
 test("every step the content's scenes use has a verb and a spec", () => {

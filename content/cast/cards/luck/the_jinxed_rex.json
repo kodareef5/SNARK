@@ -1,0 +1,89 @@
+{
+  "format": 2,
+  "id": "luck:the_jinxed_rex",
+  "name": "The jinxed rex",
+  "pitch": "A prize rex has been sold five times in two months, and each owner died chasing it into the wilds one night. The seller calls it a curse and lets it go cheap; a trainer at the pens noticed it only wanders when a whistle blows from the seller's yard.",
+  "roles": [
+    { "role": "seller", "who": "a charming dealer with a different name on each bill of sale and a whistle on a chain under his shirt" },
+    { "role": "buyer", "who": "a tribe quartermaster, cast:worker, with a budget, a rex-shaped hole in her defences and a nose for a bargain" },
+    { "role": "trainer", "who": "an excellent rex trainer, cast:worker, who works the pens and heard the whistle all five times" }
+  ],
+  "place": ["market", "parking", "quiet", "wilds"],
+  "player": [
+    "Buy the rex at the cursed price and watch it at night",
+    "Find the whistle, and keep it",
+    "Tell the buyer, for a share of what she saves",
+    "Go into business with the seller",
+    "Follow the rex at night to wherever it goes"
+  ],
+  "could_go": "The trainer tells the buyer, for a fee. The buyer buys the rex anyway at the cursed price, and that night she is waiting in the seller's yard when it walks home, with the player beside her.",
+  "beats": [
+    "The seller tells the rex's sad history honestly, with a price to match",
+    "The trainer leans on the pen rail, listening",
+    "The buyer haggles the curse down further",
+    "At dusk, a whistle the player can barely hear",
+    "The rex walks off, or stays"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "competent-npc", "economic-exploitation", "luck", "persistent-investigation"],
+  "npc_objectives": [
+    { "role": "seller", "wants": "to sell the same rex a sixth time" },
+    { "role": "buyer", "wants": "the best rex her budget can buy, and to live to use it" },
+    { "role": "trainer", "wants": "to be paid for what she knows, and to see a good rex kept by someone good" }
+  ],
+  "without_player": "The buyer pays the trainer to sit with the rex the first night. The whistle blows, the rex stirs, the trainer feeds it a prime steak and it stays. The seller buys another rex to sell.",
+  "interruptions": [
+    "A wild rex roars from the wilds and the jinxed rex answers, and for a moment everyone thinks the curse is real",
+    "A stray dog in the market hears the whistle and runs off too, straight to the seller's yard"
+  ],
+  "transferable_roles": [
+    "any tame can come home on a whistle: a trike, a parasaur, a pteranodon",
+    "a gang can run the sell-and-steal with a whole pen",
+    "any animal handler can be the one who heard the whistle"
+  ],
+  "persistent_effects": [
+    "whoever holds the whistle can call the rex",
+    "the seller turns up selling other jinxed tames across the city, under other names",
+    "the trainer recommends the player to anyone buying a tame"
+  ],
+  "natural_variations": [
+    "a cursed car stolen back each time with the dealer's spare key",
+    "a jinxed flat whose last three tenants were raided, let cheap by the agent who copies the keys",
+    "a cursed parasaur whose horn call brings her wild herd to every new owner",
+    "a lucky rex sold dear that is only very well trained"
+  ],
+  "failure_conditions": [
+    "the rex is killed",
+    "the seller is caught at another market"
+  ],
+  "reusable_mechanics": [
+    "a tame with a second master's whistle",
+    "a cursed item that is valuable once its cause is found",
+    "a trainer who sells her expertise"
+  ],
+  "if_hostile": {
+    "harassed": "He drops the price again and says the curse passes to anyone who argues about it, and he says it so well that the buyer steps back",
+    "attacked": "He blows the whistle hard, and the rex comes through the pen fence for him",
+    "killed": "The whistle falls on its chain; whoever picks it up can call the rex, and the buyer's tribe will want it back",
+    "after": "He respawns under a new name, and a week later sells the player a cheap car that vanishes on its first night"
+  },
+  "worth": [
+    "a prize rex at a cursed price",
+    "the whistle: call one tame from far away",
+    "the trainer as a friend who reads any tame you buy",
+    "a bounty from the tribes of the five dead owners"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "follow", "ride", "memory", "follow_up"],
+  "items": ["core:meat_prime"],
+  "new_items": [
+    { "name": "tame recall whistle", "kind": "tool", "why": "the seller's trick; calls the one tame bound to it from far away, useful to any tamer and any thief" }
+  ],
+  "lines": [
+    "Five owners. Five. I won't lie to you, she's unlucky.",
+    "Unlucky for who, though?",
+    "A curse knocks thirty percent off. I'll take forty.",
+    "Every time. Just after dusk. A whistle."
+  ]
+}

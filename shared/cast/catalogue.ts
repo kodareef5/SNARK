@@ -70,6 +70,13 @@ export interface Look {
   note?: string;
 }
 
+/** One line of a person's bag. */
+export interface BagLine {
+  item: string;
+  n: [number, number];
+  chance?: number;
+}
+
 /** Keys of lines a person says: a scene step or a reaction names one, and the archetype (or the scene) has lines for it. */
 export type LineKey = string;
 
@@ -90,6 +97,11 @@ export interface Archetype {
   items?: Record<string, number>;
   /** How well one shoots, 0 to 1: its aim's error shrinks with it. 0.2 unless given. */
   aim?: number;
+  /** How well one fights hand to hand, 0 to 1: `fight_well` squares up at 0.5 and over, and backs off below. 0.3 unless given. */
+  skill?: number;
+  /** A small bag rolled for each one as it comes in, beside `items`: each line's count in its range, with its chance (1 unless
+   * given). What it hands over when robbed, and part of what it drops when killed. */
+  bag?: BagLine[];
   /** A pool of first names in `names` of the catalogue. */
   names: string;
   lines: Record<LineKey, string[]>;
@@ -176,15 +188,19 @@ export type Step = (
   | { do: "hunt"; kinds?: string[]; r?: number }
   /** Butchers the nearest carcass into its bag, `n` blows at most. */
   | { do: "butcher"; n?: number }
-) & { when?: Record<string, string> };
+  /** The story's player's menace up (or down, below 0), as the city sees it. */
+  | { do: "menace"; by: number }
+  /** What is said of the story's player here and in the regions about, up or down (a story printed, a lie put right). */
+  | { do: "rumour"; by: number }
+) &{ when?: Record<string, string> };
 
 /** Where a pin goes: here, or the nearest of a kind about the person (none found, the player is told so). */
 export type PinAt = "here" | "landmark" | "wild" | "loot";
 export const PIN_ATS: readonly PinAt[] = ["here", "landmark", "wild", "loot"];
 
 /** The steps that change the game for the story's player: a beat's `then` holds only these. */
-export type OutcomeKind = "give" | "take" | "set" | "add" | "follow_up" | "pin" | "notice" | "luck";
-export const OUTCOMES: readonly OutcomeKind[] = ["give", "take", "set", "add", "follow_up", "pin", "notice", "luck"];
+export type OutcomeKind = "give" | "take" | "set" | "add" | "follow_up" | "pin" | "notice" | "luck" | "menace" | "rumour";
+export const OUTCOMES: readonly OutcomeKind[] = ["give", "take", "set", "add", "follow_up", "pin", "notice", "luck", "menace", "rumour"];
 export type Outcome = Extract<Step, { do: OutcomeKind }>;
 
 /** What the stage raises on a story for its beat to answer. `watched` is a stare; `harassed` is near, stare or bump again
@@ -348,14 +364,21 @@ export interface Scene {
 
 /** What a person notices. */
 /** `fight`: violence seen near (a brawl, a body falling); `gunshot`: a shot heard; `danger`: a dinosaur hunting near, or
- * the people about running and screaming. */
-export type Stimulus = "near" | "stare" | "wave" | "talk" | "attacked" | "gunshot" | "fight" | "danger" | "bumped";
-export const STIMULI: readonly Stimulus[] = ["near", "stare", "wave", "talk", "attacked", "gunshot", "fight", "danger", "bumped"];
+ * the people about running and screaming; `harassed`: a player near or staring again and again, or a blow that did no harm. */
+export type Stimulus = "near" | "stare" | "wave" | "talk" | "attacked" | "gunshot" | "fight" | "danger" | "bumped" | "harassed";
+export const STIMULI: readonly Stimulus[] = ["near", "stare", "wave", "talk", "attacked", "gunshot", "fight", "danger", "bumped", "harassed"];
 
 /** What a person does about it, at once and by rule. */
-/** `watch`: keeps back from the trouble, out of harm's way, and looks on (a phone out, a finger pointing). */
-export type Response = "ignore" | "glance" | "wave" | "step_aside" | "say" | "flee" | "cower" | "watch" | "fight" | "call_cop";
-export const RESPONSES: readonly Response[] = ["ignore", "glance", "wave", "step_aside", "say", "flee", "cower", "watch", "fight", "call_cop"];
+/** `watch`: keeps back from the trouble, out of harm's way, and looks on (a phone out, a finger pointing). `beg`: kneels
+ * and pleads. `bargain`: hands the player something from its bag to be left alone. `surrender`: hands up, and drops what
+ * it holds and carries. `play_dead`: falls and lies still, and slips away once the player looks away or goes. `call_friend`:
+ * a friend (two more, for a gang member) comes to its side. `film`: films it, which the city hears of. `fight_well`:
+ * squares up if it can fight (its skill, or its aim with a gun in hand), else backs off. `run_to_cop`: runs to the nearest
+ * officer, who comes for the player. */
+export type Response = "ignore" | "glance" | "wave" | "step_aside" | "say" | "flee" | "cower" | "watch" | "fight" | "call_cop"
+  | "beg" | "bargain" | "surrender" | "play_dead" | "call_friend" | "film" | "fight_well" | "run_to_cop";
+export const RESPONSES: readonly Response[] = ["ignore", "glance", "wave", "step_aside", "say", "flee", "cower", "watch", "fight", "call_cop",
+  "beg", "bargain", "surrender", "play_dead", "call_friend", "film", "fight_well", "run_to_cop"];
 
 /** One row: a stimulus, optionally only for a trait over a threshold, a response and maybe a line. The first row that
  * matches (and passes its chance) answers. */
@@ -366,6 +389,8 @@ export interface ReactionRow {
   do: Response;
   line?: LineKey;
   chance?: number;
+  /** Only toward a player known here as a menace of at least this much (server/cast/menace.ts). */
+  menace?: number;
 }
 
 export interface ReactionTable {
@@ -435,6 +460,12 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
     if (!tables.has(a.reactions)) out.push(`archetype ${a.id}: reaction table ${a.reactions} is not in the catalogue`);
     if (a.talk !== undefined && !c.exchanges?.[a.talk]) out.push(`archetype ${a.id}: talk ${a.talk} is not one of the catalogue's exchanges`);
     if (a.aim !== undefined && !(a.aim >= 0 && a.aim <= 1)) out.push(`archetype ${a.id}: aim is within 0 to 1`);
+    if (a.skill !== undefined && !(a.skill >= 0 && a.skill <= 1)) out.push(`archetype ${a.id}: skill is within 0 to 1`);
+    for (const l of a.bag ?? []) {
+      if (!known.items.has(l?.item)) out.push(`archetype ${a.id}: its bag holds ${l?.item}, which is no item`);
+      if (!range(l?.n) || !Number.isInteger(l.n[0]) || !Number.isInteger(l.n[1])) out.push(`archetype ${a.id}: its bag's ${l?.item} wants a range of whole numbers`);
+      if (l?.chance !== undefined && !(l.chance > 0 && l.chance <= 1)) out.push(`archetype ${a.id}: its bag's ${l.item} has a chance above 0 and at most 1`);
+    }
     for (const [k, r] of Object.entries(a.traits ?? {})) if (!TRAIT_NAMES.includes(k as keyof Traits) || !range(r) || r![1] > 1) out.push(`archetype ${a.id}: trait ${k} wants a range within 0 to 1`);
   }
   const w: CheckWith = { known, archetypes, scenes: new Map(c.scenes.map((s) => [s.id, s])), steps: [] };
@@ -493,6 +524,7 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
       if (!STIMULI.includes(row.on) || !RESPONSES.includes(row.do)) out.push(`reactions ${t.id}: an unknown stimulus or response (${row.on} → ${row.do})`);
       if (row.do === "say" && !row.line) out.push(`reactions ${t.id}: say needs a line (${row.on})`);
       if (row.chance !== undefined && !(row.chance > 0 && row.chance <= 1)) out.push(`reactions ${t.id}: chance is above 0 and at most 1`);
+      if (row.menace !== undefined && !(row.menace > 0)) out.push(`reactions ${t.id}: menace is above 0`);
     }
     for (const a of c.archetypes.filter((a) => a.reactions === t.id)) for (const row of t.rows) if (row.line && !a.lines[row.line]?.length) out.push(`reactions ${t.id}: ${a.id} has no lines for ${row.line}`);
   }

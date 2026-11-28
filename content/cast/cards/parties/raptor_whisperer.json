@@ -1,0 +1,71 @@
+{
+ "id": "parties:raptor_whisperer",
+ "name": "The raptor whisperer",
+ "pitch": "A hen party has booked a raptor whisperer in a tearaway safari suit, whose act ends with his tame raptor taking a bow. This raptor is wild, and it takes the suit.",
+ "roles": [
+  {
+   "role": "whisperer",
+   "who": "an oiled entertainer in a tearaway safari suit, cast:worker, who rehearsed the act with a dodo"
+  },
+  {
+   "role": "bride",
+   "who": "the bride-to-be, a woman in her late thirties in a sash and a plastic tiara"
+  },
+  {
+   "role": "friends",
+   "who": "five of her friends, grown women in matching pink tees, phones up"
+  },
+  {
+   "role": "raptor",
+   "who": "a wild raptor, drawn out of the bushes by the steak in his pocket"
+  }
+ ],
+ "place": [
+  "park",
+  "beach"
+ ],
+ "player": [
+  "Tranq the raptor before the second verse",
+  "Cheer the raptor on",
+  "Walk in your own tamed raptor and take over the act",
+  "Shout that it's wild, at the worst possible moment"
+ ],
+ "escalates": "If the player brings a tame raptor, the whisperer claims it as his partner, the friends book the player for the wedding instead, and the wild raptor chases him across the park in a bow tie and very little else.",
+ "beats": [
+  "Music; he strides in and tears off the first sleeve",
+  "He whistles; something in the bushes whistles back",
+  "The raptor tears off more than the act planned",
+  "The friends film; the bride hides behind the cake",
+  "He flees, is saved, or is replaced by the player"
+ ],
+ "tone": [
+  "racy",
+  "comic"
+ ],
+ "size": "simple",
+ "repeat": "sometimes",
+ "needs": [
+  "walk",
+  "emote",
+  "speech",
+  "shoot",
+  "prey",
+  "ride",
+  "crowd"
+ ],
+ "items": [
+  "core:dart_tranq",
+  "core:meat_prime"
+ ],
+ "lines": [
+  "Ladies. Meet Brutus. Brutus does exactly as he is told.",
+  "That's not Brutus. Brutus is a dodo. Brutus is at home.",
+  "Is this part of it? Tell me this is part of it!",
+  "Somebody tranq it! Not me! It!",
+  "Best hen do ever. Is he still running?"
+ ],
+ "hours": [
+  19,
+  1
+ ]
+}

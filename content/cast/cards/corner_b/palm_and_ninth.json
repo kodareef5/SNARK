@@ -1,0 +1,94 @@
+{
+  "format": 2,
+  "id": "corner_b:palm_and_ninth",
+  "name": "Palm and Ninth",
+  "pitch": "The night bus home carries a nurse, a cleaner, a baker, and four men with a bag of crowbars who have rung for Palm and Ninth. The baker lives at Palm and Ninth, and she has three stops to change their minds, and she knows the building better than they do.",
+  "roles": [
+    { "role": "baker", "who": "a night baker going home at three with flour on her sleeves, cast:worker, quick and calm, whose phone holds every neighbour's number" },
+    { "role": "raiders", "who": "four raiders from a small tribe with a crowbar bag, cast:gang_red, who want a quiet building and an easy door" },
+    { "role": "cleaner", "who": "an office cleaner with a ring of keys, cast:worker, who hates his boss and sees an opening" },
+    { "role": "driver", "who": "the bus driver, cast:worker, paid a bonus for running on time, who stops only at stops" }
+  ],
+  "place": ["road", "sidewalk", "apartment", "quiet"],
+  "player": [
+    "Sit with the raiders and join the crew",
+    "Ring the bell early and see who gets off",
+    "Back up the baker's story about the building",
+    "Buy the cleaner's keys before the raiders do",
+    "Get off at Palm and Ninth first"
+  ],
+  "could_go": "The baker tells the nurse, loudly, that the new landlord has turrets on the stairs. The cleaner leans across the aisle and offers the raiders a better building, with keys. They get off a stop early, and the baker gives the player a loaf and her roof key for keeping quiet.",
+  "beats": [
+    "The raiders ring for Palm and Ninth, and the baker looks up",
+    "She starts talking to the nurse, a little too loudly",
+    "The cleaner jingles his keys and moves seats",
+    "The bus passes a stop; one raider counts on his fingers",
+    "The bell rings, and some of them stand"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "conflicting-objectives", "competent-npc", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "baker", "wants": "her building left alone, without four men learning her face" },
+    { "role": "raiders", "wants": "a soft target tonight with no surprises" },
+    { "role": "cleaner", "wants": "a cut of a raid on his own office, and his boss to suffer" },
+    { "role": "driver", "wants": "to reach the depot on time, whoever is on board" }
+  ],
+  "without_player": "The turret story half works. Two raiders follow the cleaner to his office block; two get off at Palm and Ninth and find every light on her landing lit, because she messaged her neighbours from the bus.",
+  "interruptions": [
+    "A trike herd crosses the road and the bus waits four minutes, longer than three stops",
+    "A drunk man gets on, sits between the raiders and the baker, and tells them all about his divorce",
+    "The bus breaks down, and all of them walk on together in the dark"
+  ],
+  "transferable_roles": [
+    "a night nurse can be the one who lives at the stop",
+    "a security guard going on shift can be the cleaner, with better keys",
+    "a taxi driver can be the driver, and charge for detours"
+  ],
+  "persistent_effects": [
+    "the baker leaves bread for the player at her bakery's back door each morning, if they helped",
+    "the cleaner's office block is raided that night and stays easy to break into for a week",
+    "the raiders know the player's face, as a partner or a problem"
+  ],
+  "natural_variations": [
+    "a taxi share where the other passenger gives the address of the player's own street",
+    "a ferry where the raiders ask the deckhand which pier is nearest the gallery",
+    "a lift in an apartment block where the raiders press her floor",
+    "a bus where the baker has her own crew aboard, and the raiders are the ones outnumbered"
+  ],
+  "failure_conditions": [
+    "the raiders get off before Palm and Ninth",
+    "the baker misses her stop on purpose and rides to the depot"
+  ],
+  "reusable_mechanics": [
+    "a shared ride where NPCs overhear each other's plans",
+    "a target who talks a raid away with a lie",
+    "an insider who sells access to his own workplace"
+  ],
+  "if_hostile": {
+    "harassed": "The raiders tell the player to sit down; the baker moves next to the player and loudly asks how their mother is, as cover for both of them",
+    "attacked": "The driver brakes hard on purpose, everyone standing goes down the aisle, and he opens the doors and waits; nobody gets back on until someone has got off",
+    "killed": "If it is the baker, the raiders get off at Palm and Ninth anyway and find her neighbours waiting on the stairs; if it is a raider, the other three get off at the next stop with the bag and the player's description",
+    "after": "The raiders' tribe puts a small bounty on the player and tells its people to watch the bus stops, and the night bus drives past the player's stop for a week"
+  },
+  "worth": [
+    "the baker's thanks: fresh bread at her back door, and a key to her roof, a lookout over the block",
+    "the cleaner's key ring: one night's access to an office block",
+    "a cut of the raid, if the player joins the crew",
+    "the raiders' bag: crowbars and C4",
+    "information: the raiders' list of their other stops tonight"
+  ],
+  "needs": ["drive", "walk", "speech", "talk", "trade", "memory", "follow_up"],
+  "items": ["core:c4", "core:pick_metal"],
+  "new_items": [
+    { "name": "key ring", "kind": "tool", "why": "a cleaner's ring of keys that opens one NPC building's doors for a night; any janitor, guard or caretaker card can use one" },
+    { "name": "roof key", "kind": "document", "why": "access to one NPC building's roof as a lookout or sniper post; a reward any resident could give" }
+  ],
+  "lines": [
+    "Turrets on the stairs. New landlord's a lunatic.",
+    "Palm and Ninth? Nothing there. Ninth and Coral, though.",
+    "I stop at stops. Ring the bell like a person."
+  ],
+  "hours": [2, 4]
+}

@@ -1,0 +1,42 @@
+{
+  "id": "harbour:weigh_in",
+  "name": "Eleven ninety-nine a pound",
+  "pitch": "The three-time champion of the harbour fishing derby hangs a record tarpon on the scale to cheers. It still has a fish-market price sticker on its tail, his rival has a colour photo of him buying it, and the judge is his brother-in-law.",
+  "roles": [
+    { "role": "champion", "who": "a silver-haired fishing legend in a sponsor-patched shirt, waving to the crowd like a senator" },
+    { "role": "rival", "who": "a bitter second-place angler holding a Proofpocket Color photo in a plastic sleeve" },
+    { "role": "judge", "who": "the derby judge, the champion's brother-in-law, in a blazer and a sash" },
+    { "role": "crowd", "who": "two dozen locals and tourists with drinks, cast:tourist and cast:pedestrian" },
+    { "role": "cop", "who": "cast:cop, working the derby for overtime" }
+  ],
+  "place": ["marina", "plaza", "busy"],
+  "player": [
+    "Peel the sticker off and hand it to the judge",
+    "Bring something bigger to the scale: a spino you hunted, a trilobite, a sack of stone",
+    "Bribe the judge with prime jerky",
+    "Push the champion off the stage into the water",
+    "Buy a fish at the market yourself and enter it"
+  ],
+  "escalates": "The rival tackles the champion over the sticker, the judge takes family's side, the crowd splits in two, and the cop arrests the fish as evidence. If the player then hauls a hunted spino onto the scale it breaks, and the trophy goes to whoever is still standing.",
+  "beats": [
+    "The champion hangs his tarpon and the crowd cheers",
+    "The rival pushes forward waving the photo",
+    "The judge rules for family and the crowd boos",
+    "A fight, a bigger fish, or a broken scale",
+    "The trophy is won, stolen, or bagged as evidence",
+    "Next derby the champion is back in a false beard"
+  ],
+  "tone": ["comic", "obnoxious"],
+  "size": "big",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "hunt", "carry", "crowd", "memory", "follow_up"],
+  "items": ["core:jerky_prime", "core:stone"],
+  "lines": [
+    "Forty pounds of fight! Took me all morning!",
+    "It's got a sticker! Eleven ninety-nine a pound!",
+    "The sticker is a tag. For science. Ruling stands.",
+    "Sir, put the fish down. The fish is evidence.",
+    "You can't weigh a trilobite. Can you weigh a trilobite?"
+  ],
+  "hours": [10, 18]
+}

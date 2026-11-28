@@ -1,0 +1,86 @@
+{
+  "format": 2,
+  "id": "tame_work:the_walker",
+  "name": "The walker",
+  "pitch": "A raptor walker collects six raptors every morning from two tribes at war, and has the gate code to both yards. Each tribe has offered her, separately, a year's pay for the other's code, and she has to walk both packs past both leaders before lunch.",
+  "roles": [
+    { "role": "walker", "who": "a raptor walker with six leads, a bag of jerky and two key rings, cast:worker, trusted by every yard in the district" },
+    { "role": "quartermaster", "who": "the Ashcombe tribe's quartermaster, an NPC, who walks to the park to watch his raptors and to make his offer again" },
+    { "role": "leader", "who": "the Saltmarsh tribe's leader, an NPC, who sends the walker notes by her own raptors" }
+  ],
+  "place": ["park", "sidewalk", "quiet"],
+  "player": [
+    "Walk a lead for her and hear both offers",
+    "Buy one tribe's code from her",
+    "Tell each tribe what the other offered",
+    "Hire her to walk your own tames",
+    "Follow her back to the yards",
+    "Pay her more to sell to nobody"
+  ],
+  "could_go": "The player tells both tribes about both offers. Each leader, learning the other wanted in, doubles her fee for not selling, and she buys a second lead belt.",
+  "beats": [
+    "Six raptors on six leads, three in each tribe's colours, playing",
+    "The quartermaster joins her at the gate, talks about the weather, then money",
+    "A raptor trots back to her with a note in its mouth",
+    "She reads it, folds it away, and walks on",
+    "She hands the leads back at both yards, or sells one"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "conflicting-objectives", "competent-npc", "social-obligation"],
+  "npc_objectives": [
+    { "role": "walker", "wants": "to keep both clients, because trust is her whole business" },
+    { "role": "quartermaster", "wants": "the Saltmarsh gate code, cheaply" },
+    { "role": "leader", "wants": "the Ashcombe gate code, before Ashcombe gets theirs" }
+  ],
+  "without_player": "She reads both offers aloud to both tribes at the park gate, and raises her prices by a third. Neither tribe can sack her without the other hiring her.",
+  "interruptions": [
+    "A wild raptor pack crosses the park and her six close round her, both tribes' raptors together",
+    "On the walk home the Ashcombe raptors dig under the Saltmarsh fence, because their friends live there"
+  ],
+  "transferable_roles": [
+    "a tame-sitter, a pool cleaner or a postman who holds both tribes' keys",
+    "two rich neighbours suing each other in place of tribes",
+    "a vet who treats both tribes' tames"
+  ],
+  "persistent_effects": [
+    "raptors that walk together will not fight each other in a raid",
+    "a tribe that bought a code raids the other's yard days later, and the walker loses both clients",
+    "her prices go up, and so does her loyalty to whoever kept her honest"
+  ],
+  "natural_variations": [
+    "she walks one rex shared between both tribes",
+    "she used to walk for three tribes, and one of them is gone",
+    "her apprentice is the one selling codes"
+  ],
+  "failure_conditions": ["the walk ends and every lead goes home", "one tribe stops using her"],
+  "reusable_mechanics": [
+    "a neutral worker who holds keys to rivals",
+    "tames that make friends with other owners' tames and refuse to fight them",
+    "an offer the player can expose to the person it is aimed at"
+  ],
+  "if_hostile": {
+    "harassed": "She lets all six leads go at once, and six raptors who love her take up places round her while the player decides how long to stay",
+    "attacked": "Both tribes' raptors fight for her together, and both tribes hear about it within the hour",
+    "killed": "Both key rings lie on the grass; the six raptors stand over them and let nobody near, not even their owners, and each tribe blames the other",
+    "after": "The two tribes put a joint bounty on the player, the only thing they have ever done together"
+  },
+  "worth": [
+    "a gate code to an NPC tribe's yard, bought or earned, with what follows",
+    "a walker for the player's own tames, who feeds and walks them while the player is away",
+    "jerky from her bag, which makes any raptor friendly for a minute",
+    "the raptors' friendship: tames that walked with the player's tames will not attack them"
+  ],
+  "needs": ["walk", "follow", "speech", "talk", "emote", "trade", "give", "memory"],
+  "new_items": [
+    { "name": "lead belt", "kind": "tame_gear", "why": "leads for six tames at once on foot; lets a player walk several tames through town without riding" },
+    { "name": "gate code card", "kind": "document", "why": "a written code to an NPC yard; it can be sold or copied, and goes stale once the owner finds out" }
+  ],
+  "lines": [
+    "Lovely day for it. Your three are doing well.",
+    "I don't sell codes. I'd lose you both.",
+    "They're friends. Don't make them pick."
+  ],
+  "hours": [7, 11]
+}

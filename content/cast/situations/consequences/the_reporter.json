@@ -1,0 +1,102 @@
+{
+  "id": "consequences:the_reporter",
+  "name": "The reporter",
+  "about": "A while after a killing people saw, a reporter finds the player with the story as the witnesses told it, wrong in one detail or more. Put it right and what the street says of the player cools; sell her something worse and she pays for it, and the street fears the player more; threaten her and she drops it or prints it angrier. Made by a kill with witnesses, never by chance.",
+  "roles": [{ "role": "reporter", "archetypes": ["cast:reporter"], "count": [1, 1] }],
+  "place": { "tags": ["sidewalk", "corner", "plaza", "park", "beach", "storefront"] },
+  "tags": ["tense", "social"],
+  "needs": ["walk", "emote", "speech"],
+  "weight": 0,
+  "cooldown": 3600,
+  "most": 240,
+  "lines": {
+    "ask": ["I'm with the Herald. Witnesses say you {deed} {victim}, and that {wrong}. Comment?", "The way I hear it, you {deed} {victim}. And {wrong}. True?"],
+    "corrected": ["Huh. That's not what they told me. I'll run it straight.", "Fine. The record will say so."],
+    "unconvinced": ["Nice try. I've got three witnesses."],
+    "fed": ["Oh, that's good. That's the front page. Here, for the exclusive.", "Readers will love this. You're famous now."],
+    "scared": ["Okay. Okay. The story's dead. I never saw you."],
+    "defiant": ["Threatening the press. That's going in too.", "Now it's a story."],
+    "printed": ["Thanks for nothing. It runs tomorrow."]
+  },
+  "exchanges": {
+    "interview": {
+      "start": "ask",
+      "nodes": {
+        "ask": {
+          "line": "ask",
+          "options": [
+            { "label": "That's not what happened.", "signal": "correct" },
+            { "label": "Want the real story? It's worse.", "signal": "feed" },
+            { "label": "Print that and you're next.", "signal": "threaten" },
+            { "label": "No comment." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "ask",
+  "beats": {
+    "ask": {
+      "script": {
+        "reporter": [
+          { "do": "goto", "to": "player" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "ask" },
+          { "do": "emote", "emote": "phone", "s": [20, 30] }
+        ]
+      },
+      "talk": { "reporter": "interview" },
+      "most": 75,
+      "on": {
+        "picked:correct": { "roll": { "corrected": 2, "unconvinced": 1 }, "good": ["corrected"], "bad": ["unconvinced"] },
+        "picked:feed": "fed",
+        "picked:threaten": { "roll": { "scared": 1, "defiant": 1 }, "good": ["scared"], "bad": ["defiant"] },
+        "attacked": "defiant",
+        "done": "printed"
+      }
+    },
+    "corrected": {
+      "script": { "reporter": [{ "do": "say", "line": "corrected" }, { "do": "emote", "emote": "nod" }, { "do": "leave", "pace": "walk" }] },
+      "then": [
+        { "do": "set", "name": "press", "to": "corrected" },
+        { "do": "rumour", "by": -2 },
+        { "do": "menace", "by": -1 }
+      ]
+    },
+    "unconvinced": {
+      "script": { "reporter": [{ "do": "say", "line": "unconvinced" }, { "do": "leave", "pace": "walk" }] },
+      "then": [{ "do": "rumour", "by": 1 }]
+    },
+    "fed": {
+      "script": { "reporter": [{ "do": "say", "line": "fed" }, { "do": "emote", "emote": "thumbs_up" }, { "do": "leave", "pace": "walk" }] },
+      "then": [
+        { "do": "set", "name": "press", "to": "fed" },
+        { "do": "add", "name": "notoriety", "by": 1 },
+        { "do": "give", "item": "core:ingot", "n": 2 },
+        { "do": "rumour", "by": 3 }
+      ]
+    },
+    "scared": {
+      "script": { "reporter": [{ "do": "say", "line": "scared" }, { "do": "leave", "pace": "run" }] },
+      "then": [
+        { "do": "set", "name": "press", "to": "scared" },
+        { "do": "rumour", "by": -1 },
+        { "do": "menace", "by": 1 }
+      ]
+    },
+    "defiant": {
+      "script": { "reporter": [{ "do": "say", "line": "defiant" }, { "do": "emote", "emote": "phone", "s": [3, 5] }, { "do": "leave", "pace": "run" }] },
+      "then": [
+        { "do": "set", "name": "press", "to": "defiant" },
+        { "do": "rumour", "by": 3 }
+      ]
+    },
+    "printed": {
+      "script": { "reporter": [{ "do": "say", "line": "printed" }, { "do": "leave", "pace": "walk" }] },
+      "then": [
+        { "do": "set", "name": "press", "to": "printed" },
+        { "do": "rumour", "by": 1 }
+      ]
+    }
+  }
+}

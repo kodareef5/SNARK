@@ -1,0 +1,93 @@
+{
+  "format": 2,
+  "id": "safari:mount_with_a_pulse",
+  "name": "A mount with a pulse",
+  "pitch": "The best taxidermist in Miami sells trophy heads so lifelike they blink. They are live animals, drugged and boxed into the wall behind the shop, and his trapper is late with this week's narcoberries.",
+  "roles": [
+    { "role": "taxidermist", "who": "a cheerful taxidermist in a leather apron and half-moon glasses, cast:vendor, a fine salesman and a superb shot with a tranq rifle" },
+    { "role": "trapper", "who": "a sunburnt trapper with a pickup full of cages, cast:worker, paid by the head and by the sack of narcoberries" },
+    { "role": "collector", "who": "a rich hunter shopping for a rex head for his lobby, who has shot real ones and knows how a dead eye looks" },
+    { "role": "mounts", "who": "a parasaur, a dodo and a young rex, wild, sedated, only their heads showing through the shop wall" }
+  ],
+  "place": ["storefront", "quiet"],
+  "player": [
+    "Feed a mount a prime cut in front of the collector and let it chew",
+    "Stop the narcoberry drip and let the wall wake up",
+    "Bring him a knocked-out creature of your own and get paid by the head",
+    "Buy a mount, cheap, and carry home a sleeping creature to tame"
+  ],
+  "could_go": "The collector notices the rex's pupils follow his hand, buys it anyway at half price as a live tame, and hires the player to get it home before it wakes.",
+  "beats": [
+    "He dusts the heads and calls prices to people passing",
+    "A head blinks; he praises his own glass eyes",
+    "The collector leans in close and goes quiet",
+    "The trapper pulls up, late, with half the narcoberries he promised",
+    "The wall stays asleep, is sold, or wakes up"
+  ],
+  "tone": ["dark", "comic", "absurd"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "economic-exploitation", "competent-npc", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "taxidermist", "wants": "to sell premium trophies without the months of work a real mount takes" },
+    { "role": "trapper", "wants": "to be paid for every head and to sell the shop more narcoberries than it needs" },
+    { "role": "collector", "wants": "the most impressive head in Miami, and not to be the man who bought a fake" },
+    { "role": "mounts", "wants": "to wake up, get out of the wall and eat whoever is nearest" }
+  ],
+  "without_player": "The trapper arrives just in time, the heads sleep on, and the collector buys a parasaur, telling himself the warmth is the lighting.",
+  "interruptions": [
+    "A power cut stops the shop's fans; the rex sneezes and the collector sees its breath",
+    "A dodo wanders in from the street and the parasaur head starts honking at it"
+  ],
+  "transferable_roles": [
+    "a florist can sell live, drugged flowers that keep growing",
+    "a museum curator can run the same trick with a sleeping brachio in a diorama"
+  ],
+  "persistent_effects": [
+    "a woken wall leaves a hole and a loose rex in the block for the rest of the day",
+    "if exposed, the shop becomes a legal sedation service, KNOCKOUTS WHILE YOU WAIT, and the taxidermist offers it to the player",
+    "the collector's lobby shows whatever he bought, and it may be chewing"
+  ],
+  "natural_variations": [
+    "the trapper is the honest one and blows the whistle when he isn't paid",
+    "the collector sees through it at once and wants to buy the method, not the head",
+    "a bigger order: a rich tribe wants a whole live trophy room for a party tonight",
+    "the mount is someone's lost tame, and its owner walks past and recognises it"
+  ],
+  "failure_conditions": [
+    "every mount wakes and leaves",
+    "the collector leaves without looking closely",
+    "the narcoberries run out with nobody in the shop"
+  ],
+  "reusable_mechanics": [
+    "a sedated creature that stays asleep only while someone keeps feeding it",
+    "a shop that buys knocked-out creatures from players by the head",
+    "an expert buyer who checks goods and can be fooled, or not"
+  ],
+  "if_hostile": {
+    "harassed": "He offers a 20% discount to anyone who leaves quietly, then a free bag of narcoberries",
+    "attacked": "He drops behind the counter and puts a tranq dart in the attacker; the player wakes up mounted on the wall, head through the hole, with a price tag",
+    "killed": "With nobody feeding the drip, the heads wake one by one and push the wall over; the trapper loads the dazed ones into his pickup to sell elsewhere",
+    "after": "He respawns, opens again, and puts a cheap likeness of the player's head in the window, marked DISCOUNTED"
+  },
+  "worth": [
+    "a sedated creature for a few ingots: the cheapest knockout in the city, if you get it home before it wakes",
+    "ingots for each creature the player brings in knocked out",
+    "the collector's favour: a standing offer to buy the player's best trophies",
+    "a narcoberry drip, taken or bought, for keeping your own tames asleep"
+  ],
+  "needs": ["walk", "emote", "speech", "trade", "give", "shoot", "carry", "follow", "memory"],
+  "items": ["core:narcoberry", "core:narcotic", "core:dart_tranq", "core:meat_prime", "core:ingot"],
+  "new_items": [
+    { "name": "narcotic drip", "kind": "tool", "why": "keeps a knocked-out creature asleep without hand-feeding; the shop runs on them and players would use one for every slow tame" },
+    { "name": "trophy plaque", "kind": "trophy", "why": "a wall mount of a creature the player has really killed or tamed; what the shop pretends to sell, and a reason to bring kills in" }
+  ],
+  "lines": [
+    "Forty ingots. Glass eyes. Hand-stitched. Lifelike!",
+    "That's not breathing, that's settling. All good mounts settle.",
+    "Please don't feed the mount. It voids the warranty.",
+    "I've shot eleven of these. None of them ever followed me with its eyes.",
+    "You said three sacks. That is one sack and a sandwich."
+  ],
+  "hours": [9, 18]
+}

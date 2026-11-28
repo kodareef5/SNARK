@@ -1,0 +1,99 @@
+{
+  "format": 2,
+  "id": "jurisdiction:grievance_night",
+  "name": "Grievance night",
+  "pitch": "Southside and Bayfront have each rented a house on Palmetto Close, so both are residents, and both now settle turf by filing HOA complaints. The fines are cheaper than a war, and the secretary, a retired magistrate, runs the meeting like a court and fines everyone.",
+  "roles": [
+    { "role": "secretary", "who": "the HOA secretary, a retired magistrate with a minute book and a gavel, cast:pedestrian, scrupulously fair and collecting every fine" },
+    { "role": "red", "who": "two Southside members in pressed shirts, cast:gang_red, with a folder of complaints and photographs" },
+    { "role": "teal", "who": "two Bayfront members, cast:gang_teal, with a bigger folder and a witness" },
+    { "role": "president", "who": "the HOA president, cast:pedestrian, who wants both gangs evicted and loses every vote" },
+    { "role": "residents", "who": "a handful of ordinary residents on folding chairs, who like how quiet the close has been and how cheap the dues are" }
+  ],
+  "place": ["quiet", "parking", "bench"],
+  "player": [
+    "Rent a room for the night, which makes you a resident under bylaw two",
+    "Speak for one gang as its advocate, for a fee",
+    "File a grievance of your own against either gang",
+    "Reveal that one gang is behind on its dues",
+    "Bring a tame dinosaur to the meeting, which breaks bylaw seven",
+    "Second the president's motion to evict"
+  ],
+  "could_go": "The player speaks for Southside and wins the corner lot for them on a parking technicality. Bayfront lodges an appeal for next month, pays its fine in advance, and asks the player for their rates.",
+  "beats": [
+    "Folding chairs in a garage; the secretary bangs the gavel",
+    "Grievance one: a red car parked on teal's side of the kerb",
+    "Photographs are passed round, and the residents vote",
+    "The president moves to evict, and nobody seconds it",
+    "Fines are paid in cash on the table, and the corner lot is awarded",
+    "Everyone stacks their own chair"
+  ],
+  "tone": ["comic", "political", "absurd"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["institutional-conflict", "competent-npc", "literal-rule", "conflicting-objectives", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "secretary", "wants": "every grievance heard, every fine paid, and the close quiet" },
+    { "role": "red", "wants": "the corner lot, won by vote, because votes cost less than bullets" },
+    { "role": "teal", "wants": "the same lot, and Southside's parking space" },
+    { "role": "president", "wants": "both gangs out of the close, and his street back" },
+    { "role": "residents", "wants": "quiet, and the gang fines to keep paying for the pool" }
+  ],
+  "without_player": "Nine grievances, nine fines. The corner lot goes to whichever gang paid its dues earliest in the month, the president's motion dies again, and the pool gets a new heater.",
+  "interruptions": [
+    "A raptor walks into the garage, and both gangs and the secretary all draw on it at once, then holster together",
+    "A resident's phone rings with a noise complaint about the meeting itself, and the secretary hears it as grievance ten",
+    "The president's wife stands up and seconds his motion, then votes against it"
+  ],
+  "transferable_roles": [
+    "two NPC tribes instead of two gangs",
+    "a church council, a marina board or a market traders' committee",
+    "a parking warden can be the secretary"
+  ],
+  "persistent_effects": [
+    "the corner lot is used by whichever gang won it, and the other paints nothing on it",
+    "the player, if they took a side, is that gang's advocate at the next meeting",
+    "the close stays the quietest street in the district, or loses its truce"
+  ],
+  "natural_variations": [
+    "a meeting where two tribes argue over whose turret faces whose pool",
+    "a residents' vote on whether a tamed rex counts as a pet or a vehicle",
+    "a hearing on whose raptors keep eating the communal hedge",
+    "a gang leader standing for HOA president against the president",
+    "an appeals night, where last month's losers bring a lawyer"
+  ],
+  "failure_conditions": [
+    "a gang refuses a fine and walks out",
+    "the meeting is closed early for lack of a quorum"
+  ],
+  "reusable_mechanics": [
+    "a dull institution that rivals use instead of fighting",
+    "fines as the price of peace, and someone who profits from them",
+    "a rule that turns the player into a resident for one night"
+  ],
+  "if_hostile": {
+    "harassed": "The secretary fines the player fifty dollars per interruption, and both gangs offer to pay it in advance if the player will sit down",
+    "attacked": "Both gangs turn on the attacker at once, because the truce is what pays their rent. The secretary calls a recess and keeps writing",
+    "killed": "The minute book drops, and whoever picks it up chairs next month. If the secretary dies, the gangs cannot agree on her successor, and the close loses its peace by Friday",
+    "after": "Palmetto Close votes the player banned, unanimously, and both gangs enforce it. For days, members of both gangs nod coldly at the player in other districts: the one who broke the meeting"
+  },
+  "worth": [
+    "an advocate's fee from whichever gang the player speaks for",
+    "a resident's gate fob for the close: access to its pool and its quiet",
+    "information: each gang's folder lists the other's stash houses by address",
+    "the corner lot's use for a month, if the player wins it for themselves"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "crowd", "memory", "follow_up"],
+  "new_items": [
+    { "name": "minute book", "kind": "document", "why": "the record of every grievance and fine; whoever holds it chairs, and its pages are evidence" },
+    { "name": "gate fob", "kind": "tool", "why": "opens a gated street's gate and pool; access that any gated-street card can check for" }
+  ],
+  "lines": [
+    "Grievance four. Southside, regarding a teal bin on a red kerb.",
+    "Your honour, look at the photograph.",
+    "I am not your honour. I am the secretary. Fifty dollars.",
+    "Motion to evict? Anyone? Anyone.",
+    "Fines on the table, chairs on the stack."
+  ],
+  "hours": [19, 23]
+}

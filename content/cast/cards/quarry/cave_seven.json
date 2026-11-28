@@ -1,0 +1,38 @@
+{
+  "id": "quarry:cave_seven",
+  "name": "Do not open Cave 7",
+  "pitch": "A blasting crew has a city order to OPEN CAVE 7, nailed up beside a city plaque that says DO NOT OPEN CAVE 7. They open it, because the order is newer, and the cave goes down past the bottom of the world.",
+  "roles": [
+    { "role": "foreman", "who": "a blasting foreman, cast:worker, who always trusts the later date" },
+    { "role": "crew", "who": "two blasters, cast:worker, with a crate of C4 and opinions" },
+    { "role": "clerk", "who": "a city clerk running up the road waving a third paper" },
+    { "role": "adjuster", "who": "a Seamsure Mutual adjuster in a raincoat, here before anyone called" }
+  ],
+  "place": ["wilds", "quiet", "construction"],
+  "player": [
+    "Read the plaque out loud to them, slowly",
+    "Swap the dates on the two papers",
+    "Go into the cave first",
+    "Push the clerk in, papers and all"
+  ],
+  "escalates": "Whoever goes in falls through the world. Days later they turn up across the city at their last known coordinates: on rooftops, in the bay, one in a bank vault, all telling the same story. A grey raptor with no texture walks out and sits by the road. Weeks later the clerk is back with CLOSE CAVE 7.",
+  "beats": [
+    "The crew reads both papers and goes with the newer one",
+    "They wire the charge while the clerk runs up the road",
+    "The blast opens a hole with no bottom and a cold draft",
+    "Someone goes in, is pushed in, or throws something in",
+    "Days later, the fallen turn up across the city"
+  ],
+  "tone": ["dark", "absurd"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "talk", "crowd", "carry", "memory", "follow_up"],
+  "items": ["core:c4", "core:flare_gun"],
+  "lines": [
+    "Order's dated Tuesday. Plaque's dated nineteen-something. Tuesday wins.",
+    "Stop! I have a paper!",
+    "Hear that? That's the rock we dropped. Still going.",
+    "For claims below the world, I'll need a forwarding depth.",
+    "I've been under Tampa. Don't go under Tampa."
+  ]
+}

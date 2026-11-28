@@ -1,0 +1,94 @@
+{
+  "format": 2,
+  "id": "wild_work:the_long_nap",
+  "name": "The long nap",
+  "pitch": "A trapping crew has knocked out a wild brachio across all four lanes of the highway out of town, and must keep it asleep till the buyer pays. It will tame to whoever feeds it the last berry, so the boss holds every berry on site, and a stuck semi is full of them.",
+  "roles": [
+    { "role": "boss", "who": "the trapping crew's boss, cast:worker, eleven brachios taken and none lost, who searched every pocket at dawn" },
+    { "role": "crew", "who": "twelve trappers on ladders along the neck, cast:worker, dosing narcotics on her count, paid by the day" },
+    { "role": "agent", "who": "the buyer's agent from Apronwing Freight in a pressed suit, who wants the brachio as a cargo tame and the price lower" },
+    { "role": "driver", "who": "a semi driver at the front of the jam, cast:worker, with a trailer of berries that spoil at six" }
+  ],
+  "place": ["road", "wilds", "busy"],
+  "player": [
+    "Take a ladder at the day rate and dose on her count",
+    "Buy berries from the semi and slip one in",
+    "Tell the boss that the agent has paid a ladder man",
+    "Sell the crew narcotics when theirs run low",
+    "Let it wake, and see who owns the highway"
+  ],
+  "could_go": "The boss spots ladder seven chewing, searches him and finds berries from the semi. She buys the whole trailer on the spot, which clears the road, and the agent, outplayed, pays her asking price.",
+  "beats": [
+    "Four lanes, one sleeping brachio, twelve ladders up its side",
+    "Narcotics go in every ninety seconds, on her count",
+    "The semi driver climbs out and rolls up his trailer door: berries",
+    "The agent walks along the ladders, shaking hands",
+    "A berry goes in that she did not feed",
+    "The brachio wakes, sells, or tames to someone she never expected"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "spectacle",
+  "repeat": "once",
+  "mechanisms": ["conflicting-objectives", "timing-dependency", "hidden-information", "competent-npc", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "boss", "wants": "the tame in her name and the sale at her price" },
+    { "role": "crew", "wants": "the day rate, or a brachio of their own if the chance comes" },
+    { "role": "agent", "wants": "the brachio for less, by owning one man on one ladder" },
+    { "role": "driver", "wants": "the road clear before six, or his load sold" }
+  ],
+  "without_player": "The boss catches one man and misses another. The brachio tames to ladder nine, a quiet trapper who always wanted one. He sells it to the agent at her price and pays her a finder's fee so he can keep his job.",
+  "interruptions": [
+    "A raptor pack works through the jam, and the ladder men choose between their doses and their legs",
+    "Rain soaks the narcotic sacks, and the count slips by a dose",
+    "A wild parasaur herd stops to eat the berries off the open semi"
+  ],
+  "transferable_roles": [
+    "a rex knocked out in a car park in place of the brachio",
+    "a tribe's tamer in place of the boss, with tribemates on the ladders",
+    "a rival trapping crew in place of the agent"
+  ],
+  "persistent_effects": [
+    "the brachio is seen later hauling Apronwing freight, and it remembers who fed it",
+    "the highway has a crushed lane and a dip for weeks, which every driver slows for",
+    "the boss hires a player who helped for her next big take"
+  ],
+  "natural_variations": [
+    "a rex asleep across a hotel pool, a guest dosing it with sleeping pills",
+    "a spino knocked out on a harbour slipway at low tide",
+    "three trikes asleep across a stadium car park on match day",
+    "a pteranodon asleep on a church roof, the crew on the bell tower"
+  ],
+  "failure_conditions": ["the brachio wakes and walks off", "the buyer backs out and the boss lets it go"],
+  "reusable_mechanics": [
+    "a big tame kept asleep by a crew on a count",
+    "a tame that goes to whoever feeds it last",
+    "one man on one ladder worth more than the crew"
+  ],
+  "if_hostile": {
+    "harassed": "The boss hands the player a sack and a ladder: anyone that keen can work, and she watches their hands",
+    "attacked": "Twelve men come down with pikes and the boss keeps the count without looking up; the doses do not stop",
+    "killed": "A dose is missed; the brachio stirs and starts to roll, and everyone on that side of it, the player too, is under it",
+    "after": "The trapping crews know the player; the next creature the player knocks out has a stranger in the bushes feeding it berries"
+  },
+  "worth": [
+    "a day's pay on a ladder",
+    "the brachio itself, for whoever feeds the last berry",
+    "the agent's bribe: a lot of money for one berry",
+    "the semi's berries cheap, before six",
+    "a delivery contract with Apronwing Freight"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "give", "crowd", "memory", "follow_up"],
+  "items": ["core:narcotic", "core:berry", "core:pike"],
+  "new_items": [
+    { "name": "narcotic sack", "kind": "tame_gear", "why": "a sack of doses hung on a sleeping creature with a counter; lets a crew keep a big tame down for hours" },
+    { "name": "tame claim", "kind": "document", "why": "a paper naming who a knocked-out creature is being tamed for; NPCs mostly respect it, and it can be sold" }
+  ],
+  "lines": [
+    "Dose. Ninety. Dose. Nobody chews.",
+    "Open your mouth, Pete. Wider.",
+    "Berries, two for one, while she sleeps!",
+    "Our client would pay a great deal for one berry.",
+    "If it fits, it flies. This will fit."
+  ],
+  "hours": [5, 18]
+}

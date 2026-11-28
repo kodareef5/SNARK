@@ -1,0 +1,36 @@
+{
+  "id": "romance:roof_counts",
+  "name": "Right to his door",
+  "pitch": "A woman sends her ex everything he left at her place by Plumbfall Parcel drop, right to his door. He is up on his roof with candles, a table for two and a borrowed violin, about to beg her back, and the crate is coming in fast.",
+  "roles": [
+    { "role": "ex", "who": "a man in his only good shirt on a tar roof, cast:pedestrian, sure she will see the candles from the street" },
+    { "role": "sender", "who": "his ex, cast:worker, on the sidewalk below with the tracking page open on her phone" }
+  ],
+  "place": ["rooftop", "sidewalk", "storefront"],
+  "player": [
+    "Shout up to him that she is down here",
+    "Open the crate first and wear his hoodie to the dinner",
+    "Sell his things back to him one at a time",
+    "Sit at the candlelit table and eat the dinner yourself"
+  ],
+  "escalates": "The crate goes through the roof, the candles go with it, and his whole wardrobe burns in his kitchen. On top of the ashes is the ring he gave her; he takes it as a sign, runs down to propose with it in front of her, and the player is still wearing his hoodie.",
+  "beats": [
+    "He lights candles and tunes a violin he can't play",
+    "She checks her phone: delivery in one minute",
+    "A parachute crate comes down on the roof, and the table",
+    "He comes down to the street, burnt, ringed and hopeful"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "carry", "trade", "give"],
+  "items": ["core:hoodie", "core:trainers", "core:loose_tee"],
+  "lines": [
+    "She'll see the candles. She'll come up. She always comes up.",
+    "Right to your door, Dennis.",
+    "My roof is not my door!",
+    "Contents: one hoodie, two trainers, one raptor leash, no raptor.",
+    "That is my hoodie. You are wearing my hoodie at my reconciliation."
+  ],
+  "hours": [18, 23]
+}

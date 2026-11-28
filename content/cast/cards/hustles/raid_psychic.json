@@ -1,0 +1,99 @@
+{
+  "format": 2,
+  "id": "hustles:raid_psychic",
+  "name": "The raid psychic",
+  "pitch": "A fortune teller tells a nervous builder his base will be raided tonight at ten past two, from the east, by four men. She is always right, because she sells his address and the hour to the Bayfront scout behind her, who is starting to wonder why every target is awake.",
+  "roles": [
+    { "role": "psychic", "who": "Madame Vesper, in a headscarf and reading glasses, a careful businesswoman with a snow globe and two ledgers" },
+    { "role": "client", "who": "a nervous builder, cast:worker, whose shack is on the roof of a laundromat" },
+    { "role": "scout", "who": "cast:gang_teal with a notebook, reading a newspaper upside down on the bench behind her" }
+  ],
+  "place": ["bench", "sidewalk", "storefront"],
+  "player": [
+    "Get a reading and give her the Bayfront base as your address",
+    "Follow the scout and help the builder be ready at ten past two",
+    "Tell the scout what she tells his targets",
+    "Buy a reading on a rival's base and let her prophecy do the work",
+    "Offer to be her second scout, and sell to Southside"
+  ],
+  "could_go": "The builder, warned, sits up on his roof with a crossbow and wins. Bayfront loses four men and blames the scout. The scout asks Madame Vesper why the prophecy said four, and she sells him a reading on his own future for twelve hides.",
+  "beats": [
+    "She stares into the globe and gasps",
+    "She names the hour, the side and the number of raiders",
+    "The builder pays and hurries home to build a wall",
+    "The scout steps up and buys the address and the hour",
+    "The scout counts the last three raids on his fingers and frowns",
+    "The raid comes true, comes somewhere else, or never comes"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "local",
+  "repeat": "often",
+  "mechanisms": ["hidden-information", "conflicting-objectives", "competent-npc", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "psychic", "wants": "to be paid by both sides and keep her record of being right" },
+    { "role": "client", "wants": "to keep his shack, and he will pay anyone who knows when the raid comes" },
+    { "role": "scout", "wants": "soft targets that are asleep, and to keep his place in Bayfront" }
+  ],
+  "without_player": "The builder is ready, the raid comes at ten past two, and both sides lose something. Next evening the builder brings her a friend, and the scout buys that address too.",
+  "interruptions": [
+    "A Southside lookout sits on the same bench and starts reading his own newspaper upside down",
+    "A gust takes her second ledger across the sidewalk, open at a page of addresses",
+    "A real raid siren sounds across town and her queue triples"
+  ],
+  "transferable_roles": [
+    "a weather man on a radio show can be the psychic",
+    "any gang's scout can buy the addresses",
+    "the client can be a shopkeeper, a vet with tames to lose, or a tribe's nervous treasurer"
+  ],
+  "persistent_effects": [
+    "addresses the player gave her get raided at the hour she named",
+    "a builder the player helped leaves his door open to them",
+    "if the scout learns the truth, Madame Vesper's stall is empty next day and her sign has moved to another district"
+  ],
+  "natural_variations": [
+    "an insurer who sells raid cover and passes the uninsured list to a crew",
+    "a locksmith who fits every lock in the street and keeps a copy of each key",
+    "a weather forecaster who knows the storms and sells the shelter's address to looters",
+    "a tipster selling races at the dodo track who owns the dodo that wins",
+    "a tribe's recruiter whose application form asks where your base is and what's in it",
+    "a fortune teller whose prophecy of a curse is followed by her nephew with a slingshot"
+  ],
+  "failure_conditions": [
+    "the client stops coming after one wrong prophecy",
+    "the scout is caught and Bayfront sends someone else"
+  ],
+  "reusable_mechanics": [
+    "an informant who sells the same fact to both sides of a fight",
+    "a prediction that comes true because the predictor arranges it",
+    "a scheduled NPC raid the player can learn about, defend or loot after",
+    "a gang member who grows suspicious of his own source"
+  ],
+  "if_hostile": {
+    "harassed": "She gazes into the globe and sees the player's base, clearly, and sells it to the scout before the player has left the bench",
+    "attacked": "She saw it coming in the globe's reflection; the scout drops his newspaper and steps between them, because she is his only source",
+    "killed": "Her second ledger drops: every address she ever sold, with the hours. The scout grabs for it, and so does every builder in the queue",
+    "after": "She was paid in advance: at ten past two the next night, from the east, by four men, the player's own base is raided"
+  },
+  "worth": [
+    "a reading on a real NPC target: the hour of tonight's raid, to defend for a reward or loot after",
+    "her second ledger: a page of addresses and hours, as map pins",
+    "the builder's thanks: a free wall section, or a key to his roof",
+    "a job as her runner, paid by both sides",
+    "luck: a reading gives a lucky or unlucky night, and she will not say which"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "follow", "memory", "follow_up"],
+  "items": ["core:hide", "core:crossbow"],
+  "new_items": [
+    { "name": "Tide Eye snow globe", "kind": "charm", "why": "her prop and a luck charm; shaken, it gives the holder a small random luck change for the night" },
+    { "name": "prophecy slip", "kind": "document", "why": "a written reading that pins a real NPC raid's hour and place; useful for defending or looting" },
+    { "name": "informant's ledger", "kind": "document", "why": "her second book; a stack of addresses with raid hours, a loot map and a reason for others to hunt the holder" }
+  ],
+  "lines": [
+    "I see a wall. I see less of it. I see four men and a crowbar.",
+    "Ten past two. East side. Sleep in your shoes.",
+    "The spirits don't do refunds. The spirits barely do receipts.",
+    "Same as usual, love. Laundromat roof. And the time.",
+    "Every one of them was awake. Every single one."
+  ],
+  "hours": [18, 2]
+}

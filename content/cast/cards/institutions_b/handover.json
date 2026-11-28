@@ -1,0 +1,91 @@
+{
+  "format": 2,
+  "id": "institutions_b:handover",
+  "name": "The handover",
+  "pitch": "A court order says a divorced couple hand their rex over every Sunday at noon in the supermarket car park, signed off by a neutral adult, or he keeps it another week. She waves at strangers with a pen, and he reaches each one first with his wallet out.",
+  "roles": [
+    { "role": "holder", "who": "Gil, a haulier, cast:worker, who has the rex this week and a stuck truck to pull out on Monday for a month's pay" },
+    { "role": "trainer", "who": "Renata, his ex-wife, cast:pedestrian, a prize-winning tame trainer with a show on Tuesday" },
+    { "role": "rex", "who": "Bramble, their old, calm, tame rex, imprinted on both and loyal to whoever has meat" }
+  ],
+  "place": ["parking", "storefront", "busy"],
+  "player": [
+    "Sign as the neutral adult and hand the rex to Renata",
+    "Take Gil's money to walk past, then sign anyway",
+    "Tell each what the other needs the rex for, and broker a split week",
+    "Hire the rex yourself for the gap, and pay them both",
+    "Walk off with jerky in your pocket and see who the rex follows"
+  ],
+  "could_go": "The player takes Gil's money and walks on. Bramble follows, because the player has jerky in a pocket, and Renata points out that the rex is now with a neutral adult, who may as well sign. Gil laughs, hands over the lead, and asks the player to help pull his truck out on Monday, for a cut.",
+  "beats": [
+    "Two people stand thirty feet apart in a car park, a rex sitting between them",
+    "She holds up a form and a pen to every passer-by",
+    "He gets to each passer-by first and opens his wallet",
+    "The rex lifts its nose toward the butcher's door",
+    "Someone signs, someone is paid, or the clock passes half past"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["conflicting-objectives", "ownership-dispute", "timing-dependency", "competent-npc", "transferable-authority"],
+  "npc_objectives": [
+    { "role": "holder", "wants": "one more week with the rex, to pull the truck out and get paid" },
+    { "role": "trainer", "wants": "the rex by Tuesday, groomed and rested, to win the show it was trained for" },
+    { "role": "rex", "wants": "meat, and both of them where it can see them" }
+  ],
+  "without_player": "The third passer-by is a pensioner who takes Gil's money, thanks him, and signs anyway. Renata gets the rex, Gil pulls his truck out with a borrowed trike, and they both stay to argue about the trike.",
+  "interruptions": [
+    "A wild raptor crosses the car park; the rex steps over both of them to stand guard, and for a minute they stand side by side behind it",
+    "The butcher throws out the day's scraps and the rex walks off to the bins with neither of them",
+    "A second couple arrives with a trike for their own handover and tries to borrow the same neutral adult"
+  ],
+  "transferable_roles": [
+    "any two people who share a tame: business partners, a tribe that split, two sisters with a stego",
+    "a priest or a bus driver on a break can be the neutral adult they hoped for",
+    "the tame can be a pteranodon that flies to whoever whistles"
+  ],
+  "persistent_effects": [
+    "the rex lives with whoever won the week, and turns up at that one's work",
+    "whoever signed is their neutral adult from then on, and the couple look for the player on Sundays",
+    "a deal the player brokered becomes the new order: split weeks, with the player's name on it"
+  ],
+  "natural_variations": [
+    "two business partners handing over a delivery trike at every shift change",
+    "a tribe that split, swapping a soul ball in a church car park",
+    "a timeshare stego passed between three families at a petrol station",
+    "a pteranodon shared by two exes, released at noon to fly to whichever it likes"
+  ],
+  "failure_conditions": ["half past twelve passes with no signature", "one of them walks off with the rex"],
+  "reusable_mechanics": [
+    "a court order that needs a passer-by to make it work",
+    "a tame with two owners that follows whoever feeds it",
+    "a deadline that favours one side, so the other must recruit help"
+  ],
+  "if_hostile": {
+    "harassed": "They stop arguing at once and stand shoulder to shoulder, the one thing they still do well together",
+    "attacked": "Renata says one word and the rex puts a foot on the player, gently; Gil then negotiates the terms of release, and they are not cheap",
+    "killed": "Whoever is left has the rex by default until the other walks back from the spawn, and uses the twenty minutes to drive it out of the district",
+    "after": "They file a joint complaint, their first joint anything in two years, and for a week no NPC will let the player witness a sale, a will or a handover"
+  },
+  "worth": [
+    "Gil's money to walk past",
+    "Renata's fee for signing, and a free lesson for the player's own tame",
+    "a day's hire of the rex for a job of the player's own",
+    "a cut from Gil for help with the stuck truck, which is full of freight orders",
+    "luck: a rex tooth Renata keeps for show days, lucky for whoever wins"
+  ],
+  "needs": ["walk", "emote", "speech", "give", "trade", "follow", "memory"],
+  "items": ["core:jerky", "core:freight_order"],
+  "new_items": [
+    { "name": "handover form", "kind": "document", "why": "the court's order; signed by a neutral adult it moves a shared tame to its other owner, and any shared-tame or rental deal can use one" },
+    { "name": "tame lead", "kind": "tame_gear", "why": "passed between them; whoever holds it commands the tame for a set time, which makes tames lendable and rentable" }
+  ],
+  "lines": [
+    "Excuse me! Are you an adult? Are you neutral?",
+    "Here's twenty. Keep walking. Lovely day for it.",
+    "He's been feeding her ham. I can smell it from here.",
+    "It's twelve twenty-six. Just saying.",
+    "Sit, Bramble. No. Sit for me, not for him."
+  ],
+  "hours": [11, 14]
+}

@@ -1,0 +1,94 @@
+{
+  "format": 2,
+  "id": "commerce:narcoberry_corner",
+  "name": "The narcoberry corner",
+  "pitch": "A trader has bought every narcoberry in the district the morning a rex is due through the park, and tamers must pay her price. She did not count the baker on Fourth, whose narcoberry pies put night-shift workers to sleep, and eight of them would put down a rex.",
+  "roles": [
+    { "role": "trader", "who": "a commodities trader in a linen suit, cast:pedestrian, with a warehouse key and a creature timetable that is always right" },
+    { "role": "baker", "who": "a baker, cast:vendor, whose narcoberry pies are for nurses and night guards who need to sleep by day" },
+    { "role": "tamer", "who": "a tamer, cast:worker, with a trap pen ready in the park and not enough money for the trader's price" }
+  ],
+  "place": ["storefront", "park", "market"],
+  "player": [
+    "Tell the tamer about the pies",
+    "Tell the trader about the pies, for a fee",
+    "Buy every pie and become the second monopoly",
+    "Pick wild narcoberries out of town and break her price",
+    "Help the tamer take the rex, for a share",
+    "Get into her warehouse"
+  ],
+  "could_go": "The player buys eight pies for the tamer. The trader, watching, buys the bakery's flour for the week. The baker, offended, gives the tamer her recipe: it works with the wild berries in the quarry, which nobody owns and nobody can corner.",
+  "beats": [
+    "The trader chalks a price; tamers groan",
+    "A nurse leaves the bakery with a pie and yawns",
+    "The tamer notices, and so does the trader",
+    "Both reach the bakery counter at once",
+    "The baker decides who her pies are for",
+    "The rex walks through the park at noon"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["economic-exploitation", "competent-npc", "hidden-information", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "trader", "wants": "to sell every sleeping dose in the district at her price before the rex leaves the park" },
+    { "role": "baker", "wants": "to keep her regulars sleeping, and her pies a pie and not a tranquilliser" },
+    { "role": "tamer", "wants": "the rex, worth a year's wages, at a price he can pay" }
+  ],
+  "without_player": "The trader sees the pies first, buys the tray, and resells them to tamers at her price. The night shift cannot sleep that week, and the baker never sells to her again.",
+  "interruptions": [
+    "The rex comes through an hour early, every tamer runs, and the price drops to whatever anyone will pay in the next five minutes",
+    "A night nurse who needs her pie will not give up her place at the counter and bids against both of them",
+    "A brachio eats the bakery's awning, and the baker shuts for ten minutes to argue with it"
+  ],
+  "transferable_roles": [
+    "any shop with a sleeping draught in its stock: a chemist, a bar's nightcap, a tea room",
+    "a gang can corner the berries instead of a trader",
+    "the haggler from commerce:the_haggler can bargain for the tamer"
+  ],
+  "persistent_effects": [
+    "a rex tamed that day walks the district with an owner who remembers who helped",
+    "the bakery's pies are rationed or plentiful for a week, depending on who won",
+    "the trader's next corner is something the player needs: she has noticed what the player buys"
+  ],
+  "natural_variations": [
+    "a man who buys every bola before a raptor pack passes",
+    "ice before a heatwave",
+    "dodo feed the week before the racing season",
+    "C4 before a known raid night, until the crew finds a fireworks shop",
+    "tranquilliser darts the morning the zoo truck tips over"
+  ],
+  "failure_conditions": ["the rex leaves the park untamed", "the trader sells out"],
+  "reusable_mechanics": [
+    "a cornered good with a substitute nobody priced",
+    "market prices that move with a creature's timetable",
+    "a local shop whose goods double as tools"
+  ],
+  "if_hostile": {
+    "harassed": "She doubles the player's price, and writes down why, on a card she hands them",
+    "attacked": "She keeps two tamers with tranq darts on retainer; the player wakes up in the park with a pie in their mouth",
+    "killed": "Her warehouse key drops, and every tamer in the park runs for it",
+    "after": "She buys ahead of the player: for a week, whatever the player bought last is sold out in every shop in the district, except at her stall"
+  },
+  "worth": [
+    "a share of a tamed rex, for helping the tamer",
+    "narcoberry pies: a gentle knockout food that creatures eat willingly",
+    "the baker's recipe, so the player can bake their own from wild berries",
+    "a map pin to the warehouse, a room of narcoberries",
+    "the trader's creature timetable, bought or taken: when big animals cross the city, and where"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "harvest", "ride", "memory"],
+  "items": ["core:narcoberry", "core:narcotic", "core:dart_tranq", "core:meat_prime"],
+  "new_items": [
+    { "name": "narcoberry pie", "kind": "consumable", "why": "the substitute the card turns on; a slow, gentle knockout food for taming, and a bait creatures take willingly" },
+    { "name": "creature timetable", "kind": "document", "why": "the trader's edge; map pins for when big creatures cross the city, useful to tamers, hunters and anyone with a stall" }
+  ],
+  "lines": [
+    "Narcoberries are four hundred today. Tomorrow, one.",
+    "It's a pie. It's for people who work nights.",
+    "Eight pies? What on earth are you feeding?",
+    "Nobody owns the berries in the quarry, love. Go and pick them.",
+    "Noon. It always comes through at noon."
+  ],
+  "hours": [6, 13]
+}

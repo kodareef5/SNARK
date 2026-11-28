@@ -1,0 +1,34 @@
+{
+  "id": "police:radar_pteranodon",
+  "name": "Ninety-four in a thirty",
+  "pitch": "A speed-trap cop clocks a pteranodon at 94 in a 30 and tries to pull it over with his lights. The courier riding it says the sky has no limit; the cop says the sky is over a road.",
+  "roles": [
+    { "role": "cop", "who": "cast:cop in a patrol sedan under a billboard, radar gun on his knee" },
+    { "role": "courier", "who": "a delivery woman on a saddled pteranodon, a parcel strapped under it marked FRAGILE" }
+  ],
+  "place": ["road", "parking", "landmark"],
+  "player": [
+    "Stand in the road holding up a sign that says SLOW",
+    "Tell the cop you saw her doing 140",
+    "Fly beside her and race",
+    "Chase her down in the patrol car's own lane"
+  ],
+  "escalates": "Raced, she drops the parcel to go faster and it falls through the patrol car's roof. It was addressed to the cop. It was his new radar gun.",
+  "beats": [
+    "The radar gun beeps at the sky",
+    "The lights go on and the patrol car chases a shadow down the road",
+    "She lands on a roof to argue from above",
+    "She is ticketed, gets away, or the parcel arrives early"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["drive", "emote", "speech", "talk", "fly", "ride", "carry"],
+  "lines": [
+    "Ninety-four. In a thirty. In the air above a thirty.",
+    "Pull over! Pull... down! Pull down!",
+    "Show me the sign. Show me where the sign is in the sky.",
+    "License and wingspan, ma'am."
+  ],
+  "hours": [7, 20]
+}

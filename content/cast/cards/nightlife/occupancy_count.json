@@ -1,0 +1,40 @@
+{
+  "id": "nightlife:occupancy_count",
+  "name": "Does a dodo count",
+  "pitch": "A fire marshal counts a packed club to 139, one under the legal limit. Then nine dodos wander in from the alley after the bass, and he must rule, by the book, whether a dodo is a patron.",
+  "roles": [
+    { "role": "marshal", "who": "a fire marshal with a hand clicker and a rulebook bookmarked at Livestock" },
+    { "role": "manager", "who": "the club's manager, who has never wanted a dodo to be a person more" },
+    { "role": "dodos", "who": "nine wild dodos that like bass" },
+    { "role": "dancers", "who": "a full floor of adults, sweating, counted" }
+  ],
+  "place": ["nightclub", "queue", "alley"],
+  "player": [
+    "Lure more dodos in with berries",
+    "Argue that a dodo is a person and buy it a drink",
+    "Carry a dodo out so the count drops by one",
+    "Ride a trike to the door and ask what that counts as",
+    "Click his clicker a few times while he reads"
+  ],
+  "escalates": "He rules that dodos count and the club is eight over. The dodos came in under the count, so eight people are put out instead, and they start a queue for a club of their own across the street, which a rex then joins.",
+  "beats": [
+    "The marshal clicks heads at the door: 139",
+    "A dodo waddles past his knee; he clicks, then unclicks",
+    "He reads the Livestock page aloud to the manager",
+    "He rules, and somebody has to leave",
+    "The ones put out start a party of their own"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "queue", "talk", "crowd", "carry", "ride"],
+  "items": ["core:berry"],
+  "lines": [
+    "One thirty-nine. Nobody breathe out.",
+    "Is it on two legs? It's on two legs.",
+    "Section four: anything that dances is a patron.",
+    "Eight of you out. The dodos were here first, legally.",
+    "Sir, your trike counts as three. It has three horns."
+  ],
+  "hours": [23, 4]
+}

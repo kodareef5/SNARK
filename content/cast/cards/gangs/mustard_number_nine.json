@@ -1,0 +1,36 @@
+{
+  "id": "gangs:mustard_number_nine",
+  "name": "Mustard Number Nine",
+  "pitch": "A travelling clothier sells a Southside member a jacket in a mustard shade raptors supposedly cannot stand. His order book says he sold Bayfront the same jacket this morning, and Bayfront is walking up the street in it.",
+  "roles": [
+    { "role": "clothier", "who": "a cheerful man with a rack of mustard jackets on wheels and a tape measure round his neck" },
+    { "role": "southside", "who": "cast:gang_red, being measured, proud of his shoulders" },
+    { "role": "bayfront", "who": "cast:gang_teal, already wearing the jacket, collar up" }
+  ],
+  "place": ["sidewalk", "corner", "storefront"],
+  "player": [
+    "Buy one and stand between them",
+    "Point out to each, loudly, that they match",
+    "Test the claim by leading a raptor at both of them",
+    "Say you run a third crew and order forty"
+  ],
+  "escalates": "The raptor loves mustard, chases both, and the rivals end up back to back on a car roof, matching, while the clothier measures them for the trousers.",
+  "beats": [
+    "The clothier fits the Southside member and praises his shoulders",
+    "The Bayfront member arrives in the same jacket",
+    "They stare; the clothier sells harder",
+    "A test, a fight, or a truce in matching colours",
+    "The clothier leaves with an order, or chased"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "trade", "give", "prey", "crowd"],
+  "lines": [
+    "Mustard Number Nine. A raptor sees this and simply loses interest.",
+    "He's wearing my jacket. Why is he wearing my jacket?",
+    "Gentlemen. Great minds. Can I interest either of you in the trousers?",
+    "It's not losing interest! It's very interested!"
+  ],
+  "hours": [10, 19]
+}

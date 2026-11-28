@@ -1,0 +1,95 @@
+{
+  "format": 2,
+  "id": "habits:dinner_bell",
+  "name": "The dinner bell",
+  "pitch": "A pawnbroker answers every robbery by firing a starter pistol at the ceiling and waiting, because the raptors in the alley learned long ago that a gunshot means a body. Today's robber knows it too, and has brought a knife, soft shoes and a plan that takes ninety seconds.",
+  "roles": [
+    { "role": "pawnbroker", "who": "a calm woman in reading glasses, cast:vendor, robbed nine times and not a dollar lost since the raptors learned" },
+    { "role": "robber", "who": "a careful professional, cast:gang_teal, who has timed the alley pack for a week from the bus shelter opposite" },
+    { "role": "pack", "who": "three raptors that sleep in the alley behind the shop and come running to any shot on the block" }
+  ],
+  "place": ["storefront", "alley", "quiet"],
+  "player": [
+    "Rob her yourself, with a gun, and find out what comes",
+    "Warn the robber that the till is a decoy",
+    "Hold the shop door shut against the pack, for one of them",
+    "Fire a shot down the street to pull the pack the wrong way",
+    "Buy what he came for before he can steal it"
+  ],
+  "could_go": "She fires. He was ready and goes up the fire escape with the till while the raptors fill the doorway. The till holds receipts. She steps round a raptor to lock the door and asks the player if they came to buy.",
+  "beats": [
+    "He shows the knife and asks for the till, politely",
+    "She smiles and reaches under the counter",
+    "The shot; in the alley, three heads come up",
+    "He moves for the back stairs, she for the safe",
+    "The pack reaches the door and looks for whoever is bleeding"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["learned-behavior", "competent-npc", "hidden-information", "physical-chain-reaction"],
+  "npc_objectives": [
+    { "role": "pawnbroker", "wants": "to lose no stock and never pay a guard's wage" },
+    { "role": "robber", "wants": "the cash, without becoming the body the pack was promised" },
+    { "role": "pack", "wants": "the meal every gunshot on this block has meant" }
+  ],
+  "without_player": "She fires, he leaves by the roof with the decoy till, and the pack sniffs the doorway, finds no body, and goes back to the alley. Each false alarm makes them a little slower to come.",
+  "interruptions": [
+    "A car backfires two streets away and the pack runs the wrong way at the worst moment",
+    "A customer walks in mid-robbery with a lamp to pawn and asks for a valuation",
+    "A trike is asleep across the alley mouth and the pack cannot get out"
+  ],
+  "transferable_roles": [
+    "any shopkeeper on a block with a pack can keep the pistol",
+    "the robber can be a respawned man in his underwear, or a whole crew",
+    "pteranodons that learned sirens, or a lone rex that learned shotguns, can be the pack"
+  ],
+  "persistent_effects": [
+    "every shot that brings no body makes the pack slower to come, until she has to hire a guard",
+    "on a block where the pack is sure, nobody draws a gun, and the shops there charge more",
+    "she remembers who robbed her and who held the door"
+  ],
+  "natural_variations": [
+    "a farmer who rings a feed bell when thieves come and lets the raptors sort it out",
+    "a bar where a parasaur honks at every fight and the pack comes for the loser",
+    "a gang that fires one shot at a rival's door and walks away",
+    "a hunter who never fires twice in the same street",
+    "pteranodons that have learned that sirens mean bodies, and get there before the ambulance"
+  ],
+  "failure_conditions": [
+    "the pack is killed, tamed or moved",
+    "she runs out of blanks",
+    "the robber sees her hand move and leaves before the shot"
+  ],
+  "reusable_mechanics": [
+    "creatures that come to gunshots because shots have meant food",
+    "a learned habit that fades when it stops paying",
+    "wildlife used as a burglar alarm"
+  ],
+  "if_hostile": {
+    "harassed": "She takes the starter pistol out, sets it on the counter between them, and goes on pricing a watch",
+    "attacked": "She fires, steps into the walk-in safe and shuts it; the player has the shop, the door, and about two minutes",
+    "killed": "Her shot, or the player's, rings the bell: the pack arrives to a body that is hers and to whoever is standing over it",
+    "after": "Her nephew reopens the shop with a real guard who has the player's description pinned behind the till, and the pack has learned the player's gun: for days any shot they fire on that block brings it"
+  },
+  "worth": [
+    "the starter pistol, which calls any pack that has learned gunfire to wherever it is fired",
+    "the robber's notebook: a week of the block's habits, every shop's shutter time and every pack's run",
+    "a regular's price at the pawnshop for whoever held the door: guns and gear below the street rate",
+    "the real cash, in the safe, if the player learns where she keeps the key"
+  ],
+  "needs": ["walk", "emote", "speech", "weapon", "shoot", "prey", "memory", "follow_up", "trade"],
+  "items": ["core:pistol", "core:rifle"],
+  "new_items": [
+    { "name": "starter pistol", "kind": "tool", "why": "her alarm; loud and harmless, it calls creatures that have learned gunfire, so a player can bait a pack anywhere" },
+    { "name": "casing notebook", "kind": "document", "why": "the robber's week of notes; read, it marks a block's shop hours and creature runs on the map" }
+  ],
+  "lines": [
+    "Take the till, love. You've got about two minutes.",
+    "Ninety seconds from the alley. I counted.",
+    "That's a starter pistol. They don't know that.",
+    "Receipts. You robbed me of receipts.",
+    "Are you buying, or are you the next one?"
+  ],
+  "hours": [10, 20]
+}

@@ -1,0 +1,92 @@
+{
+  "format": 2,
+  "id": "bounty:the_last_apprentice",
+  "name": "The last apprentice",
+  "pitch": "The city's best trike trainer takes one apprentice a year, and picks the player because they stood still when her trike charged. Her first apprentice now runs the bigger stable across the road, and pays well for notes on whatever the new one is taught.",
+  "roles": [
+    { "role": "trainer", "who": "an old trike trainer in a straw hat, cast:worker, who can stop a charging trike with one whistle" },
+    { "role": "rival", "who": "her first apprentice, now owner of the biggest stable in town, cast:worker, good at business and pretty good at trikes" },
+    { "role": "trike", "who": "Brisket, a half-trained trike who wants the grass on the other side of the fence" }
+  ],
+  "place": ["park", "parking", "quiet"],
+  "player": [
+    "Learn the lesson and keep it to yourself",
+    "Sell your notes to the rival",
+    "Ask the rival why she left",
+    "Bring the trainer a wild trike to finish the course on",
+    "Tell the trainer the rival is paying for notes"
+  ],
+  "could_go": "The trainer teaches the player to stop a trike with a whistle and a turn of the shoulder. The rival buys the notes and tries it on her best trike, and it works. She sends the trainer flowers, and they are speaking again for the first time in years.",
+  "beats": [
+    "The trainer lets Brisket charge and watches who runs",
+    "She hands the player the whistle and shows the shoulder turn",
+    "The rival leans on her own fence across the road, watching",
+    "She finds the player at lunch with an envelope",
+    "Brisket charges the player, and stops, or does not"
+  ],
+  "tone": ["wholesome", "comic"],
+  "size": "local",
+  "repeat": "once",
+  "mechanisms": ["competent-npc", "relationship-development", "competing-services", "hidden-information", "learned-behavior"],
+  "npc_objectives": [
+    { "role": "trainer", "wants": "an apprentice who keeps her method alive and does not hand it to the stable that undercut her" },
+    { "role": "rival", "wants": "the method, because her trikes are big and well fed and do not stop" },
+    { "role": "trike", "wants": "the grass across the fence, and whoever has the snacks" }
+  ],
+  "without_player": "The trainer drills Brisket alone. The rival watches through binoculars and copies it badly, and for a month her trikes do half a turn at the whistle and then carry on.",
+  "interruptions": [
+    "A trike from the rival's stable breaks loose and the trainer stops it with one whistle, in front of the rival's clients",
+    "A raptor gets into the paddock, and both women work it out of the fence together without a word",
+    "Rain, and the trainer teaches the whistle in the barn with a bucket instead of a trike"
+  ],
+  "transferable_roles": [
+    "a locksmith, a bomb-disposal tech or a narcoberry chef can be the master",
+    "any successful competitor across the road can be the rival",
+    "a pteranodon, a raptor or a parasaur can be the half-trained animal"
+  ],
+  "persistent_effects": [
+    "the player's own tames answer the trainer's whistle: stop, turn, follow",
+    "the trainer sends the player clients, and greets them by name",
+    "the rival offers the player a stable job, whatever they chose"
+  ],
+  "natural_variations": [
+    "a pteranodon courier teaching landings on rooftops",
+    "a safe-cracker who teaches on her own safe",
+    "a dodo racer whose rival trainer is her own son",
+    "a master whose real lesson is in pencil in the margins of the notes"
+  ],
+  "failure_conditions": [
+    "Brisket is hurt or sold",
+    "the player walks off halfway through"
+  ],
+  "reusable_mechanics": [
+    "an apprenticeship that teaches a real skill or gives a working tool",
+    "rival businesses that buy each other's secrets",
+    "tames that learn signals and answer them"
+  ],
+  "if_hostile": {
+    "harassed": "She lets Brisket do the talking: the trike steps between them, and she says lesson one is not to annoy a trike",
+    "attacked": "One whistle and Brisket charges, exactly as trained, and stops a foot from the player's face; the second whistle means do not stop",
+    "killed": "Brisket stands over her and will let nobody near until the rival comes across, calms him with her own whistle, and takes over both stables",
+    "after": "The rival raises prices across town, and every trike either woman trained blocks the player's path when it hears a whistle"
+  },
+  "worth": [
+    "the trainer's whistle, and a technique that makes the player's own tames easier to handle",
+    "the rival's envelope of cash for the notes",
+    "a trained trike at a discount from either stable",
+    "luck: she gives each apprentice a keratin charm cut from the first trike she ever stopped"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "ride", "memory", "follow_up"],
+  "items": ["core:keratin", "core:berry"],
+  "new_items": [
+    { "name": "trainer's whistle", "kind": "tool", "why": "gives tames learned signals: stop, turn, follow; any taming, herding or racing card can use it" },
+    { "name": "training notes", "kind": "document", "why": "teaches a technique when read, and sells to rivals; the card turns on who reads them" },
+    { "name": "first-stop charm", "kind": "charm", "why": "the apprentice's keepsake; a small luck bonus when a tame charges the wearer" }
+  ],
+  "lines": [
+    "You didn't run. Everyone runs. Come back at seven.",
+    "Shoulder first. The whistle is just manners.",
+    "She taught me everything except how she does it."
+  ],
+  "hours": [7, 18]
+}

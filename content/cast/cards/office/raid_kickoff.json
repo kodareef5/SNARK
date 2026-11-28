@@ -1,0 +1,40 @@
+{
+  "id": "office:raid_kickoff",
+  "name": "The raid kickoff",
+  "pitch": "A tribe leader who runs his tribe like a firm holds a raid kickoff in a car park, with a flipchart and thirty-one agenda items. The target is the player's base, his Head of Raids has never raided, and the meeting will not end.",
+  "roles": [
+    { "role": "leader", "who": "a tribe leader in a fleece vest with the tribe logo, who says circle back" },
+    { "role": "head", "who": "the Head of Raids, cast:gang_red, laminated job title, never once raided" },
+    { "role": "tribe", "who": "eight tribe members on folding chairs, cast:pedestrian and cast:gang_teal" },
+    { "role": "intern", "who": "the intern taking minutes, cast:worker, the only one who knows where the C4 is" }
+  ],
+  "place": ["parking", "quiet", "office"],
+  "player": [
+    "Pull up a chair and join the meeting",
+    "Raise a hand about item nineteen: your own base",
+    "Volunteer to guide them to the target",
+    "Steal the C4 from the intern during the vote",
+    "Keep adding agenda items until dark"
+  ],
+  "escalates": "Kept talking, the meeting meets again each evening, smaller and angrier, until only the intern comes, who raids the player alone with the C4. Guided instead, they storm the wrong base, and the leader takes the credit at the next meeting.",
+  "beats": [
+    "Chairs, a flipchart, a leader clearing his throat",
+    "Item one, the raid's name, takes twenty minutes",
+    "The player sits in, heckles, steals or volunteers",
+    "Dusk, item seven; someone is asleep",
+    "Days later they meet again, raid the wrong base, or the intern acts alone"
+  ],
+  "tone": ["absurd", "dark", "comic"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "crowd", "talk", "give", "follow", "carry", "memory", "follow_up"],
+  "items": ["core:c4"],
+  "lines": [
+    "Before we storm anything, let's align on what storm means.",
+    "Item nineteen: their base. Which, I'm told, is very well built.",
+    "Can we park the explosives and circle back?",
+    "A year as Head of Raids. What's a raid like?",
+    "Minutes say the raid was approved. Minutes also say nobody asked me."
+  ],
+  "hours": [17, 23]
+}

@@ -1,0 +1,36 @@
+{
+  "id": "faith:resurrectionist",
+  "name": "The resurrectionist",
+  "pitch": "For twenty ingots a man proves there is life after death: his raptor eats him on the plaza and he strolls back from his sleeping bag behind the laundromat. Move the bag and he comes back somewhere very far away.",
+  "roles": [
+    { "role": "resurrectionist", "who": "a cheerful man in a white suit covered in old bite marks, cast:pedestrian" },
+    { "role": "raptor", "who": "his tame raptor, Rocky, overfed, on a long leash" },
+    { "role": "crowd", "who": "a few cast:tourist with phones up, and one who has paid" }
+  ],
+  "place": ["plaza", "busy", "spawn"],
+  "player": [
+    "Pay, watch him die, and follow him to the laundromat",
+    "Pick up his sleeping bag before Rocky is done",
+    "Kill him yourself before the show and spoil the timing",
+    "Die beside him and respawn first to steal the crowd"
+  ],
+  "escalates": "With the bag gone he wakes on a beach across the city in his underwear and runs all the way back, arriving to find the player charging for resurrections and Rocky on the player's leash. He asks for a job.",
+  "beats": [
+    "He takes the ingots and gives a short sermon on death",
+    "Rocky eats him; the crowd screams and films",
+    "He walks back round the corner, sticky, arms wide",
+    "He is believed, exposed, or lost somewhere far away"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "trade", "prey", "follow", "carry", "memory"],
+  "items": ["core:ingot"],
+  "lines": [
+    "Death is a door. I have the key. It's behind the laundromat.",
+    "Watch closely. Rocky? Dinner.",
+    "And I am returned! Slightly sticky.",
+    "Who moved my bag? I woke up on the wrong beach!"
+  ],
+  "hours": [11, 21]
+}

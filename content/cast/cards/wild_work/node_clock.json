@@ -1,0 +1,85 @@
+{
+  "format": 2,
+  "id": "wild_work:node_clock",
+  "name": "The node clock",
+  "pitch": "A metal rock outside town grows back every twenty minutes, and an old miner sits beside it with a pocket watch and mines it in four swings. A young woman on a tame stego could do it in two, but she has never once known when.",
+  "roles": [
+    { "role": "old_hand", "who": "an old miner on a camp stool, cast:worker, who has timed this rock for nine years, with a pocket watch, a metal pick and bad knees" },
+    { "role": "rookie", "who": "a young miner on a tame stego with its tail plated for rock, cast:worker, strong and keen and always early by the wrong amount" }
+  ],
+  "place": ["wilds", "road", "quiet"],
+  "player": [
+    "Mine the rock yourself the moment it grows back",
+    "Steal the old man's watch",
+    "Time the rock by watching, and sell the time to her",
+    "Broker a partnership: his clock, her stego",
+    "Tell a mining tribe where the rock is"
+  ],
+  "could_go": "The player times one regrowth and offers it to her. The old man offers the player twice that to forget it. She hears, and offers him half the ore and a ride home on the stego, because she has watched him limp off every evening.",
+  "beats": [
+    "The rock comes back with a soft crack, and he is already swinging",
+    "The stego arrives a minute late, again",
+    "She sits down across from him and watches him check the watch",
+    "He offers her one regrowth in three for a ride home",
+    "The rock goes to one, to both, or to a stranger"
+  ],
+  "tone": ["wholesome", "comic"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["timing-dependency", "hidden-information", "competent-npc", "relationship-development"],
+  "npc_objectives": [
+    { "role": "old_hand", "wants": "his rock, his rhythm, and a way home that is not a two-hour walk" },
+    { "role": "rookie", "wants": "the timing, so the stego never stands waiting again" }
+  ],
+  "without_player": "By the third regrowth she has worked it out by counting his swings, and arrives on time. He says nothing and moves his stool to her side, because the stego blocks the wind.",
+  "interruptions": [
+    "A mining tribe's convoy pulls up and strips the rock in seconds, and the two of them share a look",
+    "A wild trike comes to lick the rock for salt, and neither can mine it until it wanders off"
+  ],
+  "transferable_roles": [
+    "any slow expert and quick beginner sharing one resource",
+    "a fisherman who knows when the shoal comes in, beside a boat with a better net"
+  ],
+  "persistent_effects": [
+    "whoever the player tells about the timing turns up at that rock from then on",
+    "the pair become partners and work the other rocks on his list",
+    "a stolen watch keeps this rock's time and no other"
+  ],
+  "natural_variations": [
+    "a berry bush only the gardener knows the clock of",
+    "a pool where trilobites come up at dawn, timed by a man with a thermos",
+    "a lone tree outside a sawmill, timed by the lumberman who planted it",
+    "a crystal vein in a cave that a blind miner times by the sound it makes growing"
+  ],
+  "failure_conditions": ["a tribe walls the rock in", "the old man packs up and goes home"],
+  "reusable_mechanics": [
+    "a resource that grows back on a clock, and an NPC who knows it",
+    "the timing itself as information to trade",
+    "an old hand and a beginner trading what each one has"
+  ],
+  "if_hostile": {
+    "harassed": "He keeps mining and talks to the rock instead of the player; she moves the stego between them",
+    "attacked": "The stego swings its tail at whoever swung first; the old man's pick lands where a wound already is, because he knows where things break",
+    "killed": "His watch stops on the rock's next time; whoever takes it can time this rock, and she will never mine beside them",
+    "after": "She tells every miner on the road; for a week the rocks the player reaches have been mined a minute before they get there"
+  },
+  "worth": [
+    "the old man's watch: tells when this one rock grows back",
+    "a share of metal ore at every regrowth as a partner",
+    "his list of timed rocks as map pins, given to someone he trusts",
+    "a ride on the stego to the next rock on the list"
+  ],
+  "needs": ["walk", "emote", "speech", "mine", "ride", "trade", "give", "talk", "memory"],
+  "items": ["core:pick_metal", "core:ore"],
+  "new_items": [
+    { "name": "miner's pocket watch", "kind": "tool", "why": "held at a rock, tree or bush, it learns when that spot grows back; any gathering job gains from timed resources" },
+    { "name": "rock list", "kind": "document", "why": "an old miner's map pins to rich rocks with their regrowth times; a gift, a theft or a sale" }
+  ],
+  "lines": [
+    "Nineteen minutes forty. Sit down.",
+    "You're early. You're always early.",
+    "Two swings? Show-off.",
+    "Nine years. It's never been late once."
+  ],
+  "hours": [6, 18]
+}

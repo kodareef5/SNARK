@@ -1,0 +1,99 @@
+{
+  "format": 2,
+  "id": "habits:the_ferry_wake",
+  "name": "The ferry wake",
+  "pitch": "A jet-ski renter's sign says the megalodon passes at ten past four, so the bay is safe from half past. An old charter fisherman knows it follows the ferry's galley scraps, not the clock, and today the ferry is forty minutes late; he fishes the shark's wake, and jet-skis scare off his tuna.",
+  "roles": [
+    { "role": "fisherman", "who": "an old charter skipper, cast:worker, the best on the bay, who has followed the megalodon for years because it drives the tuna up" },
+    { "role": "renter", "who": "a sharp young woman, cast:vendor, who built a good business on the four-ten sighting and logs every fin she sees" },
+    { "role": "cook", "who": "the ferry's galley cook, cast:worker, who tips the scraps over the stern at closing and has never looked back" },
+    { "role": "shark", "who": "a megalodon that has followed the ferry's scraps across the bay for years" }
+  ],
+  "place": ["beach", "marina", "busy"],
+  "player": [
+    "Tell the renter the ferry is the clock, and watch the fisherman's face",
+    "Buy the cook's closing time and sell it to either of them",
+    "Rent a jet-ski at half four and ride it into the wake",
+    "Go out on the fisherman's boat after the tuna",
+    "Ask the cook to tip the scraps somewhere else tonight"
+  ],
+  "could_go": "The renter checks her log, sees every fin came within ten minutes of the ferry, and works it out before anyone says a word. She keeps her customers on the sand and sells them ice creams while the ferry comes in. The fisherman, beaten, offers the player a place on his boat.",
+  "beats": [
+    "The renter opens at half four, as her sign says",
+    "The fisherman watches the point, not his watch",
+    "Two customers race out over the deep water",
+    "The ferry rounds the point forty minutes late, galley door open",
+    "A fin rises in its wake, and the tuna jump ahead of it"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["learned-behavior", "hidden-information", "timing-dependency", "conflicting-objectives", "competent-npc"],
+  "npc_objectives": [
+    { "role": "fisherman", "wants": "the tuna the shark herds up, and no jet-skis in his water" },
+    { "role": "renter", "wants": "a full hour of rentals every day without losing a customer or a jet-ski" },
+    { "role": "cook", "wants": "to close the galley on time and go home" },
+    { "role": "shark", "wants": "the scraps it has followed for years" }
+  ],
+  "without_player": "The renter sees the ferry is late, reads her log, and calls her customers in by flare. From the next day her sign says: half an hour after the ferry. The fisherman's secret is out, and so are her jet-skis, in his water, every afternoon.",
+  "interruptions": [
+    "A storm keeps the ferry in port, and the shark comes looking along the beach for its dinner",
+    "The cook is moved to the night run, and from then on the megalodon passes in the dark",
+    "A pteranodon flock follows the same scraps, and the renter learns to read the birds instead"
+  ],
+  "transferable_roles": [
+    "any boat with a galley can be the ferry: a party boat, a trawler, a tribe's supply barge",
+    "a spino on a river can follow a river taxi's scrap bucket",
+    "a lifeguard can stand in for the renter, with the same sign"
+  ],
+  "persistent_effects": [
+    "the renter's sign follows the ferry from then on, or the clock, whichever she believed",
+    "if the cook tips elsewhere, the shark's route moves with the scraps",
+    "the fisherman takes whoever kept his secret out to the tuna, and nobody who did not"
+  ],
+  "natural_variations": [
+    "pteranodons that follow the bin lorry, not the bin day",
+    "raptors that follow the butcher's van and its five o'clock bones",
+    "a trike herd that follows a hay truck down the motorway",
+    "a megalodon that follows the player's own boat after they gut fish on it",
+    "a spino that follows the river ferry's dish water"
+  ],
+  "failure_conditions": [
+    "the shark is killed",
+    "the ferry is cancelled",
+    "the renter closes for the day"
+  ],
+  "reusable_mechanics": [
+    "a creature that follows a moving source of food, not a clock",
+    "a timetable that is only a proxy for its real cause",
+    "one person's secret that is another person's safety"
+  ],
+  "if_hostile": {
+    "harassed": "The renter smiles and offers the player a jet-ski, half price, at half past four, on a day the ferry is late",
+    "attacked": "The fisherman pulls off the pier, and the cook empties his scrap bucket over the attacker; the shark knows that smell",
+    "killed": "If the cook dies, the scraps stop, and the next afternoon the megalodon comes looking along the beach",
+    "after": "The renter logs the player as a hazard and tells every hire stand on the marina, and the fisherman takes the player's rivals out to the tuna instead"
+  },
+  "worth": [
+    "a seat on the fisherman's boat in the wake: tuna, angler gel, and a rare megalodon tooth",
+    "free rentals for a week from the renter, for a warning in time",
+    "the cook's scrap bucket, which brings the shark to wherever it is tipped",
+    "information: the ferry's real timetable and the shark's route as a line on the map",
+    "luck: a tooth caught in the fisherman's net, a sailor's charm against bites"
+  ],
+  "needs": ["walk", "emote", "speech", "sail", "drive", "talk", "trade", "give", "prey", "memory", "follow_up"],
+  "items": ["core:angler_gel", "core:meat", "core:spyglass", "core:flare_gun"],
+  "new_items": [
+    { "name": "galley scrap bucket", "kind": "consumable", "why": "tipped into water, it draws sea predators that have learned it; bait for a hunt, or a trap for a rival's boat" },
+    { "name": "sighting log", "kind": "document", "why": "the renter's log of fins and times; read, it draws a creature's route and hours on the map" },
+    { "name": "megalodon tooth", "kind": "charm", "why": "the fisherman's prize; a trophy, and a small luck charm against bites at sea" }
+  ],
+  "lines": [
+    "Four ten, every day! Safe from half past!",
+    "The shark doesn't own a watch, love.",
+    "Galley's shut. Over she goes. Same as always.",
+    "Ferry's late. Get your people out of my water.",
+    "Ten minutes after the ferry. Every single one."
+  ],
+  "hours": [13, 19]
+}

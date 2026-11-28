@@ -1,0 +1,88 @@
+{
+  "format": 2,
+  "id": "reporters:the_trail",
+  "name": "The trail",
+  "pitch": "A repo agent is tracking a debtor's stego across town by its droppings, aging each pile by the flies on it. The debtor has bought a sack of dung from a ranch and is laying a second trail, and she can tell, because a ranch stego eats better.",
+  "roles": [
+    { "role": "tracker", "who": "a repo agent with a magnifying glass, a long scoop and a lender's papers, the best tame tracker in the district, cast:worker" },
+    { "role": "debtor", "who": "a man four payments behind on a stego he loves, cast:pedestrian, walking ahead of her with a sack and a trowel" }
+  ],
+  "place": ["sidewalk", "park", "road"],
+  "player": [
+    "Sell the debtor more dung, from your own tames",
+    "Follow the tracker to the real stego and ask for a finder's fee",
+    "Hide the stego in your base for a week, for rent",
+    "Pay one of his payments and buy him a month",
+    "Lend the debtor a worse stego of your own to hand in"
+  ],
+  "could_go": "She follows the false trail to the ranch, pays the rancher to say which way the sack went, and comes back to the real trail an hour behind. By then the stego is asleep in the player's yard, and the debtor is paying the player rent.",
+  "beats": [
+    "She kneels at a pile and checks the flies",
+    "Two piles a street apart; she smells both",
+    "The debtor shakes out his sack around a corner",
+    "One trail ends at a stego, and the other at a ranch"
+  ],
+  "tone": ["comic", "crude"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["persistent-investigation", "competent-npc", "hidden-information", "ownership-dispute"],
+  "npc_objectives": [
+    { "role": "tracker", "wants": "the stego, or the money, by the end of the week, which is when she is paid" },
+    { "role": "debtor", "wants": "to keep his stego until payday" }
+  ],
+  "without_player": "She reads the decoy in a minute and follows the real trail to a car park, where the stego is eating a hedge. The debtor turns out his pockets for one payment rather than lose it, and she gives him a week. Nobody is hurt.",
+  "interruptions": [
+    "A street sweeper clears both trails, and the two of them stand on the clean road and look at each other",
+    "A dodo eats the freshest evidence",
+    "A gardener comes out and asks if anyone is selling that"
+  ],
+  "transferable_roles": [
+    "any lender's agent can be the tracker, or a tribe hunting its own runaway",
+    "any tame can be the one in debt: a trike, a raptor, a parasaur"
+  ],
+  "persistent_effects": [
+    "she remembers every tame she has tracked, and the player's yard if the stego slept there",
+    "a debtor helped through a week brings the player his stego's first egg",
+    "she can be hired later to find tames the player has lost"
+  ],
+  "natural_variations": [
+    "a tribe tracking a deserter by his raptor's footprints",
+    "a vet tracking a sick parasaur that is spreading it",
+    "a tourist couple following a rex trail on purpose, for a photo",
+    "a pteranodon delivery firm tracking a lost bird by what it dropped on cars",
+    "a gardener paying for the trail to lead past her roses"
+  ],
+  "failure_conditions": [
+    "the stego is found, paid for or sold",
+    "rain washes out both trails"
+  ],
+  "reusable_mechanics": [
+    "tames leave a trail a good tracker can follow and a clever owner can fake",
+    "a repo agent with papers for a tame",
+    "a tracker for hire who finds lost or stolen tames"
+  ],
+  "if_hostile": {
+    "harassed": "She writes the player in her book as an accomplice and adds a line to the debt: interference",
+    "attacked": "She repossesses things that bite for a living; she uses her prod well, and steps back to call her partner with the tow truck",
+    "killed": "Her book drops: map pins to every tame in the district with missed payments. The debtor picks it up and runs to warn the others",
+    "after": "The lender sells the debt to a harder firm. Its agent turns up at the player's gate with papers for the wrong stego and argues for days, and a stego that slept in the player's yard is now, in his file, the player's"
+  },
+  "worth": [
+    "a finder's fee for the stego",
+    "a week's rent for hiding a tame, paid in stego eggs",
+    "dung sold to the debtor, which any farm can also use",
+    "her card: she will track any tame the player loses, for a fee"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "follow", "memory", "follow_up"],
+  "items": ["core:feces_large", "core:magnifying_glass", "core:prod", "core:stego_egg"],
+  "new_items": [
+    { "name": "repo papers", "kind": "document", "why": "a lender's claim on a tame; NPCs hand the tame over to whoever holds them, so they can be stolen, forged, or simply wrong" },
+    { "name": "dung scoop", "kind": "tool", "why": "picks up droppings for fertiliser or evidence; a tracker reads the age and the diet of what it picks up" }
+  ],
+  "lines": [
+    "Two hours old. Ate a hedge. Ate it angrily.",
+    "Ranch hay. Your stego has never seen ranch hay.",
+    "I'm not hiding him. I'm walking him. Slowly.",
+    "Thursday, or I come with the truck and the scoop."
+  ]
+}

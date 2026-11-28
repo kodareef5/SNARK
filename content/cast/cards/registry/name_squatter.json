@@ -1,0 +1,94 @@
+{
+  "format": 2,
+  "id": "registry:name_squatter",
+  "name": "Gerald is taken",
+  "pitch": "The tame registry allows one of each name per district. A man wants to name his new rex Gerald, after his late father, and Gerald belongs to a dodo owned by a woman who holds forty good names on forty cheap dodos and is also next in line for every one of them.",
+  "roles": [
+    { "role": "buyer", "who": "a quiet man in a black tie, cast:pedestrian, with a rex on a lead and a registry form filled in to the last box" },
+    { "role": "squatter", "who": "a brisk businesswoman with a clipboard of names and a dodo under each arm, who tames dodos for a berry each and sells their names" },
+    { "role": "gerald", "who": "a dodo called Gerald, who wants a berry and has no idea what he is worth" }
+  ],
+  "place": ["storefront", "queue", "sidewalk"],
+  "player": [
+    "Pay for the name and give it to him",
+    "Kill the dodo, then find out who is next in the queue for Gerald",
+    "Get into the registry queue behind her before the dodo dies",
+    "Tame a dodo of your own and squat the next name she wants",
+    "Talk him into his father's middle name, which nobody holds"
+  ],
+  "could_go": "The player kills Gerald. The registry board hands the name to the next in line, which is her. She tames a new dodo with a berry from her pocket, calls it Gerald, and adds the price of a dodo to the bill.",
+  "beats": [
+    "He reaches the desk and the clerk says Gerald is taken",
+    "She steps out of the queue with a dodo and a price",
+    "He looks at the dodo for a long moment",
+    "She lifts Gerald higher and taps her clipboard: she is next in line",
+    "The name is sold, freed, or given up"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["economic-exploitation", "literal-rule", "competent-npc", "ownership-dispute"],
+  "npc_objectives": [
+    { "role": "buyer", "wants": "his father's name on his rex, at a price he can explain to his wife" },
+    { "role": "squatter", "wants": "three hundred dollars for a name that cost her one berry" },
+    { "role": "gerald", "wants": "the berry in her pocket" }
+  ],
+  "without_player": "They haggle on the steps and settle at a hundred and eighty. She renames the dodo Bartholomew, which she expects to be popular next week, and he registers Gerald with his eyes wet.",
+  "interruptions": [
+    "A wild raptor crosses the street; her forty dodos panic in their pen and she has to choose between the sale and her stock",
+    "A second man walks up and also wants Gerald, for his trike, and the price doubles",
+    "The clerk calls closing time, and both of them must decide in a minute"
+  ],
+  "transferable_roles": [
+    "any grieving or proud owner can be the buyer",
+    "a gang can squat names in its own district and sell them as respect",
+    "a cheap compy or trilobite can hold the name in place of the dodo"
+  ],
+  "persistent_effects": [
+    "names of tames the player made famous turn up on her clipboard, priced by how famous they are",
+    "a rex called Gerald walks that district from then on, and its owner nods to whoever helped",
+    "if the player squats names, she treats them as a rival and buys up the names they ask for first"
+  ],
+  "natural_variations": [
+    "a boat name taken by a rowing boat in a dry dock",
+    "a tribe name held by a tribe of one old man who wants a pension for it",
+    "a racing dodo's name held by a pet dodo whose owner wants a share of the winnings",
+    "a phone number for a taxi firm that a man bought to sell back to the firm",
+    "a plot at the cemetery reserved under a dodo's name"
+  ],
+  "failure_conditions": [
+    "the buyer picks another name and walks off",
+    "the dodo is eaten by something wild before anyone pays"
+  ],
+  "reusable_mechanics": [
+    "a registry of unique names that can be held, sold and inherited",
+    "a queue of claims that releases a thing the moment its holder dies",
+    "a seller who has already planned for the obvious attack"
+  ],
+  "if_hostile": {
+    "harassed": "She registers a dodo under the player's own name and lets it follow the player round the district, so people shout the player's name at a dodo",
+    "attacked": "She whistles and her forty dodos pour out of the pen round her ankles, a soft feathered wall the player has to wade through while she walks off",
+    "killed": "Her names fall free one by one into the registry queue; the buyer gets Gerald for nothing, thanks the player very awkwardly, and leaves fast",
+    "after": "She respawns, queues for every name again, and sells the dodo named after the player to a diner, which puts it on the menu"
+  },
+  "worth": [
+    "a name certificate for any name the player wants to give a tame, bought or squatted",
+    "a job taming dodos for her at a few coins each, and cheap practice at taming",
+    "the buyer's thanks: his father's old saddle, which fits a rex",
+    "luck: she sells one name, Lucky, at a high price, and swears a tame that carries it finds more loot"
+  ],
+  "needs": ["walk", "emote", "speech", "queue", "talk", "trade", "give", "memory"],
+  "items": ["core:berry", "core:dodo_egg"],
+  "new_items": [
+    { "name": "name certificate", "kind": "document", "why": "proves a tame's registered name; can be sold, inherited or squatted, and any registry or show card can use it" },
+    { "name": "registry queue slip", "kind": "document", "why": "a place in line for a name or a licence; it turns a death or a lapse into someone else's gain" }
+  ],
+  "lines": [
+    "Gerald is three hundred. Geralt is forty, if your father was flexible.",
+    "Kill him if you like, love. I'm next for Gerald. I'm next for all of them.",
+    "He was a good man. He would have haggled.",
+    "Bartholomew. Mark my words. Bartholomew is the next big one.",
+    "I don't sell names, sir. I keep them warm."
+  ],
+  "hours": [9, 17]
+}

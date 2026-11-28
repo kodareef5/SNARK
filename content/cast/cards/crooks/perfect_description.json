@@ -1,0 +1,37 @@
+{
+  "id": "crooks:perfect_description",
+  "name": "The perfect description",
+  "pitch": "A burglar was raised never to lie, so when a cop asks the street if anyone saw anything, he describes himself perfectly, down to the sack of ingots on his shoulder. The cop's sketch comes out looking like the player.",
+  "roles": [
+    { "role": "burglar", "who": "a burglar in a striped shirt, cast:pedestrian, a sack of ingots on his shoulder, honest to the bone" },
+    { "role": "cop", "who": "cast:cop with a sketchpad and no talent" },
+    { "role": "witness", "who": "a neighbour, cast:pedestrian, who saw everything and is ignored" }
+  ],
+  "place": ["sidewalk", "storefront", "corner"],
+  "player": [
+    "Stand next to the burglar so the cop can compare",
+    "Take the pad and fix the sketch, badly",
+    "Confess, for a laugh",
+    "Steal the sack while he is describing it"
+  ],
+  "escalates": "If the player confesses or shrugs, posters of the player's face go up on the block next day. The burglar, sick with guilt, follows the player tearing them down and owning up to every cop who passes, until both are arrested.",
+  "beats": [
+    "The cop asks the street if anyone saw anything",
+    "The burglar steps up and describes himself, with care",
+    "The cop sketches, frowns, and looks at the player",
+    "A chase, an arrest, or a sketch that gets better",
+    "Next day, the posters go up, or they do not"
+  ],
+  "tone": ["absurd", "wholesome"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "speech", "emote", "talk", "give", "carry", "follow", "memory", "follow_up"],
+  "items": ["core:ingot"],
+  "lines": [
+    "Medium height. Striped shirt. Holding a sack. Handsome, if I'm honest, and I am.",
+    "Huh. That's a pretty good likeness of you.",
+    "Officer, it was him. He's holding the sack. He's still holding it.",
+    "I can't lie, officer. I can only not be asked.",
+    "That's not me. My nose is bigger. Sorry, it matters."
+  ]
+}

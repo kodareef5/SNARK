@@ -1,0 +1,38 @@
+{
+  "id": "medics:mostly_compy",
+  "name": "Mostly compy now",
+  "pitch": "A man bitten by a compy believes he is turning into one, so his wife has called a dinosaur vet instead of a doctor. The vet takes him at his word and needs the player to hold him still for his shots.",
+  "roles": [
+    { "role": "bitten", "who": "a man in a cardigan with a small bandaged hand, cast:pedestrian, crouched on a bench and chirping" },
+    { "role": "wife", "who": "his patient wife, holding his shoes and a tin of Peck & Portion kibble" },
+    { "role": "vet", "who": "a brisk dinosaur vet in rubber boots, cast:worker, who has never treated a human and won't start now" }
+  ],
+  "place": ["bench", "park", "quiet"],
+  "player": [
+    "Hold him still and help the vet check his teeth",
+    "Chirp back at him, and he chirps you his whole childhood",
+    "Tell him he's a raptor now, not a compy, and watch him stalk the vet",
+    "Open the kibble tin and shake it"
+  ],
+  "escalates": "The open tin brings thirty-seven compies out of the hedges. They accept him at once. He leaves with the pack, the wife leaves with his shoes, and the vet books the player for the pack's checkups since the player is clearly good with him.",
+  "beats": [
+    "He crouches on the bench and chirps at pigeons",
+    "The vet asks the player to hold his snout, she means his face",
+    "The wife asks the player to please just go along with it",
+    "Real compies come, or don't, by what the player did",
+    "He is cured, adopted, or the vet's new assistant"
+  ],
+  "tone": ["absurd", "wholesome", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "give", "follow", "crowd"],
+  "items": ["core:meat", "core:berry"],
+  "lines": [
+    "Hold his snout. His face. Whatever he's calling it.",
+    "Please. He's been like this since Tuesday. Just chirp.",
+    "Skrrk. Skrrk-skrrk. That means I love you, Janet.",
+    "Thirty-seven of them. Table for thirty-seven. Oh no.",
+    "Fetches, sits, cries at weddings. Healthy compy."
+  ],
+  "hours": [8, 18]
+}

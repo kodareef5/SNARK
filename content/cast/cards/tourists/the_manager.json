@@ -1,0 +1,36 @@
+{
+  "id": "tourists:the_manager",
+  "name": "The manager of the dinosaurs",
+  "pitch": "A tourist wants to speak to whoever is in charge of the dinosaurs, because a spino is lying in the parking space she paid eleven dollars for. When the player says they are the manager she believes it completely, and starts asking for things.",
+  "roles": [
+    { "role": "complainer", "who": "a woman with sunglasses on her head and a parking stub held out like a warrant, cast:tourist" },
+    { "role": "husband", "who": "her husband, cast:tourist, who apologises to the spino on her behalf" }
+  ],
+  "place": ["parking", "beach", "road"],
+  "player": [
+    "Say you're the manager and comp her a free ride on your tame",
+    "Ride the spino out of the space for her",
+    "Hand her a refund: a small lump of dung in a paper bag",
+    "Park your own car in the next space she was eyeing"
+  ],
+  "escalates": "Comped once, she tells the whole beach where the manager is. A queue forms: a jogger whose personal best was eaten, a vendor with a raptor in his cart, and her husband, because the spino has moved into their rental car.",
+  "beats": [
+    "She stands at the space and holds the stub out at the spino",
+    "She asks the player if they work here; any answer means yes",
+    "She demands, the husband apologises, the spino yawns",
+    "She leaves happy, furious or towed"
+  ],
+  "tone": ["obnoxious", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "talk", "give", "ride", "queue", "memory"],
+  "items": ["core:feces_small"],
+  "lines": [
+    "I paid eleven dollars. Eleven. It has been in my space since lunch.",
+    "Are you the manager? You look like a manager. Tired.",
+    "I'm not angry. I'm writing it down.",
+    "Honey, it's a wild animal. Sorry. So sorry about her.",
+    "I want its name and its supervisor's name."
+  ],
+  "hours": [10, 18]
+}

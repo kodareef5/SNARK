@@ -1,0 +1,70 @@
+{
+ "id": "parties:reading_of_the_will",
+ "name": "The reading of the will",
+ "pitch": "An estate lawyer reads a dead tribe leader's will to three feuding heirs on his lawn, and opens the soul ball to settle who gets the rex. He has never opened a soul ball.",
+ "roles": [
+  {
+   "role": "lawyer",
+   "who": "an estate lawyer in a three-piece suit, cast:worker, reading glasses on a chain"
+  },
+  {
+   "role": "heirs",
+   "who": "three grown children, cast:pedestrian, who have not spoken in nine years"
+  },
+  {
+   "role": "rex",
+   "who": "the late leader's tamed rex, which only ever answered to one man"
+  }
+ ],
+ "place": [
+  "park",
+  "quiet"
+ ],
+ "player": [
+  "Stand up as a fourth heir nobody has heard of",
+  "Bid on the rex while the heirs argue",
+  "Feed the rex while nobody is looking and become its favourite",
+  "Pick the lawyer's pocket for the ball before he opens it"
+ ],
+ "escalates": "The released rex follows whoever fed it last. If that is the player, the lawyer reads out a clause he wrote in the car naming the player executor, and all three heirs follow the player round the city for a week asking for the house.",
+ "beats": [
+  "The lawyer reads out thatch, a crossbow, a lifetime",
+  "The heirs fight over every line",
+  "He opens the ball to show the rex as an asset",
+  "The rex is out, with no master and no patience",
+  "Whoever it follows owns it, under a clause he makes up"
+ ],
+ "tone": [
+  "dark",
+  "comic"
+ ],
+ "size": "medium",
+ "repeat": "sometimes",
+ "needs": [
+  "walk",
+  "emote",
+  "speech",
+  "talk",
+  "trade",
+  "give",
+  "follow",
+  "memory",
+  "follow_up"
+ ],
+ "items": [
+  "core:soul_ball_full",
+  "core:meat_prime",
+  "core:crossbow"
+ ],
+ "lines": [
+  "To my eldest, my thatch. All of it.",
+  "Item seven: one rex, in good health, presently in this ball.",
+  "How does one open... is it a twist? It's a twist.",
+  "The asset is loose. The asset is eating the gazebo.",
+  "Under section nine, whoever it doesn't eat inherits it."
+ ],
+ "hours": [
+  10,
+  17
+ ]
+}

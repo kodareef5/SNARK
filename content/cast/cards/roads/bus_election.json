@@ -1,0 +1,41 @@
+{
+  "id": "roads:bus_election",
+  "name": "Who drives the bus",
+  "pitch": "Halfway along her route the bus driver pulls the handbrake, says she quits, and walks off. The passengers hold an election for a new driver, with speeches and a recount, and the dodo on the back seat keeps winning.",
+  "roles": [
+    { "role": "driver", "who": "the bus driver, cast:worker, nine years on the route and done" },
+    { "role": "suit", "who": "a man in a suit who declares before she is off the step" },
+    { "role": "nurse", "who": "a nurse off a night shift who just wants to go home" },
+    { "role": "voters", "who": "a busload, cast:pedestrian and cast:tourist, who vote by show of hands" },
+    { "role": "dodo", "who": "somebody's tame dodo, on the back seat, unbothered" }
+  ],
+  "place": ["road", "busy", "corner"],
+  "player": [
+    "Stand for driver and make a speech",
+    "Buy votes with jerky",
+    "Campaign for the dodo, loudly",
+    "Call a recount every time your side loses",
+    "Drive the bus off while they are still voting"
+  ],
+  "escalates": "The winner drives where the winner wants: the suit to his own office, the nurse home, the dodo nowhere. Days later the bus comes back along the route under the driver-elect, a manifesto taped to the windscreen, and the old driver is at a stop, waiting to see how it went.",
+  "beats": [
+    "The driver stops the bus and walks off",
+    "The suit declares; the nurse stands against him; the dodo sits",
+    "Speeches, a show of hands, a recount",
+    "The winner takes the wheel, or the player does",
+    "Days later the bus returns, driven by the result"
+  ],
+  "tone": ["political", "absurd", "comic"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["drive", "walk", "emote", "speech", "talk", "give", "crowd", "memory", "follow_up"],
+  "items": ["core:jerky"],
+  "lines": [
+    "Nine years. This is my stop now.",
+    "Friends! I have never driven a bus. That's why I'm fresh.",
+    "Vote for going home. That's the whole platform.",
+    "Recount! The dodo voted twice!",
+    "The dodo has a mandate. The dodo is not moving."
+  ],
+  "hours": [6, 22]
+}

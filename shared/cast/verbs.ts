@@ -192,14 +192,16 @@ export const VERB_SPECS: { readonly [K in StepKind]: VerbSpec<StepOf<K>> } = {
     seconds: () => 60,
   },
   butcher: { do: "butcher", needs: "hunt", check: (st) => swings(st.n), seconds: (st) => 10 + (st.n ?? 12) },
+  menace: { do: "menace", check: (st) => (typeof st.by === "number" && st.by !== 0 && Math.abs(st.by) <= 10 ? [] : ["by is a number from -10 to 10, not 0"]) },
+  rumour: { do: "rumour", check: (st) => (typeof st.by === "number" && st.by !== 0 && Math.abs(st.by) <= 10 ? [] : ["by is a number from -10 to 10, not 0"]) },
 };
 
 /** Swings or blows a worker gives at most. */
 const swings = (n: unknown): string[] => (n === undefined || (Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 60) ? [] : ["n is a whole number from 1 to 60"]);
 
 const VAR = /^[a-z][a-z0-9_]*$/;
-/** A player's var: a word in lower case, and not luck, which is luck's own. */
-const varName = (n: unknown): string[] => (typeof n === "string" && VAR.test(n) && n !== "luck" ? [] : ["name is a word in lower case (and not luck)"]);
+/** A player's var: a word in lower case, and not luck or menace, which are their own. */
+const varName = (n: unknown): string[] => (typeof n === "string" && VAR.test(n) && n !== "luck" && n !== "menace" ? [] : ["name is a word in lower case (and not luck or menace)"]);
 const items = (item: string, n: unknown, w: CheckWith): string[] => [
   ...(w.known.items.has(item) ? [] : [`${item} is no item`]),
   ...(n === undefined || (Number.isInteger(n) && (n as number) >= 1) ? [] : ["n is a whole number of at least 1"]),

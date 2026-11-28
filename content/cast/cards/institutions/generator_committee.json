@@ -1,0 +1,78 @@
+{
+ "format": 2,
+ "id": "institutions:generator_committee",
+ "name": "The generator committee",
+ "pitch": "Four shops share one generator in an alley and split the fuel bill. The bill has doubled, the block keeps losing power, and the barber has a cable running from it to a back room where something is very warm.",
+ "roles": [
+  {"role": "treasurer", "who": "the baker, who reads the fuel gauge every morning and remembers every number, cast:worker"},
+  {"role": "barber", "who": "a charming barber who breeds raptors behind the shop, cast:vendor"},
+  {"role": "launderer", "who": "the laundromat owner, whose dryers die every time the power dips, cast:worker"}
+ ],
+ "place": ["alley", "storefront", "quiet"],
+ "player": [
+  "Follow the cable from the generator to the back room",
+  "Sell the committee fuel, or fix the generator",
+  "Offer to buy the egg in the incubator",
+  "Unplug the incubator while the barber is cutting hair",
+  "Fit a meter so each shop pays for its own plug"
+ ],
+ "could_go": "The baker follows the cable herself and does the arithmetic. The barber pays a third of the bill and gives each shop a share in the hatchling's sale, and the launderer gets the night shift on the plug.",
+ "beats": [
+  "The lights flicker on the whole block; three owners step out into the alley",
+  "The baker reads the gauge and says the number twice",
+  "The launderer counts the plugs and finds one more than there should be",
+  "The barber says his clippers use a lot of power",
+  "They vote, split the bill a new way, or someone pulls the plug"
+ ],
+ "tone": ["comic"],
+ "size": "local",
+ "repeat": "sometimes",
+ "mechanisms": ["hidden-information", "conflicting-objectives", "persistent-investigation", "competent-npc", "economic-exploitation"],
+ "npc_objectives": [
+  {"role": "treasurer", "wants": "a fair bill and a block whose lights stay on while the bread proves"},
+  {"role": "barber", "wants": "the egg kept warm until it hatches, since it is worth more than a year of fuel"},
+  {"role": "launderer", "wants": "his dryers running through the night, when most of his customers come"}
+ ],
+ "without_player": "The baker traces the cable on the third outage. The barber shows them the egg, offers shares, and the committee votes to keep it plugged in until it hatches, at his expense.",
+ "interruptions": [
+  "A delivery truck blocks the alley and the driver plugs his fridge van into the generator too",
+  "A raptor smells the warm back room and starts pacing outside the barber's door"
+ ],
+ "transferable_roles": ["a tattoo parlour, a diner or a gym can be on the committee", "an apartment block's tenants work the same way"],
+ "persistent_effects": [
+  "the block's lights stay on or keep failing, by what was agreed",
+  "the hatchling grows up in the back of the barber's shop and later sits in the window",
+  "the committee hires a fuel runner who comes back every few days"
+ ],
+ "natural_variations": [
+  "the incubator is a chrome Cinder Cradle, and the barber is still paying it off",
+  "the secret load is the baker's own new oven, and she is the one hiding it",
+  "the egg is a rex egg, and the barber has a buyer coming at midnight"
+ ],
+ "failure_conditions": ["the generator runs out of fuel and nobody refills it", "the egg hatches before anyone notices"],
+ "reusable_mechanics": ["a shared power source whose cost is split by agreement", "a cable the player can follow to a secret"],
+ "if_hostile": {
+  "harassed": "The committee holds an emergency vote and bans the player from the alley, three to nothing",
+  "attacked": "The baker throws the kill switch; the alley goes dark and they all vanish into their shops",
+  "killed": "The others split the dead member's share of the bill among themselves, and look rather pleased",
+  "after": "Every shop on the block adds the fuel lost in the fight to the player's price, and the baker keeps the figure exact"
+ },
+ "worth": [
+  "a job as the block's fuel runner, paid in cash and bread",
+  "the raptor egg, bought, or stolen from an unwatched back room",
+  "free haircuts for a month if the player keeps the barber's secret",
+  "a sub-meter of the player's own, after fitting one for the committee"
+ ],
+ "needs": ["walk", "speech", "emote", "talk", "trade", "give", "follow", "memory", "follow_up"],
+ "items": ["core:gasoline", "core:raptor_egg", "core:electronics"],
+ "new_items": [
+  {"name": "sub-meter", "kind": "structure", "why": "counts what each plug on a shared generator draws; tribes sharing power could use one to settle their own bills"},
+  {"name": "extension cable", "kind": "tool", "why": "the barber's secret line; a cable the player can lay, follow, cut or tap, to steal or share power"}
+ ],
+ "lines": [
+  "Forty litres a week. It was twenty. Somebody explain.",
+  "Clippers are very hungry machines.",
+  "My dryers died at nine. Again. With a woman's wedding dress in them.",
+  "It's not a secret. It's an investment you're all in now."
+ ]
+}

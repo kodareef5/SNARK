@@ -1,0 +1,37 @@
+{
+  "id": "police:same_face",
+  "name": "Tee, jeans, a face",
+  "pitch": "A mugging victim says the man wore a tee and jeans. A keen officer starts bringing her every man in a tee and jeans, and every one has exactly the same face as the last.",
+  "roles": [
+    { "role": "witness", "who": "a tourist, cast:tourist, sure she'd know him anywhere, her camera gone" },
+    { "role": "officer", "who": "cast:cop who has not closed a case this month and will close this one" },
+    { "role": "men", "who": "a growing line of men in a tee and jeans, cast:pedestrian, one face between them, none pleased" }
+  ],
+  "place": ["plaza", "sidewalk", "queue"],
+  "player": [
+    "Give one man a hoodie so he stops matching",
+    "Change into a tee and jeans and join the line",
+    "Find the one with her camera and point",
+    "Tell the witness it was the officer"
+  ],
+  "escalates": "If the player joins the line, the witness picks the player. The men cheer, the officer arrests the player, and the real mugger, also in a tee and jeans, offers to give a statement.",
+  "beats": [
+    "The witness describes him: tee, jeans, a face",
+    "The officer brings a man; she isn't sure",
+    "He brings four more; they look at each other and say nothing",
+    "The line grows and one of them starts organising it",
+    "Someone is picked, someone walks, and the camera turns up"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "queue", "talk", "give", "crowd"],
+  "items": ["core:tee", "core:jeans", "core:hoodie"],
+  "lines": [
+    "Tee. Jeans. A face. Like a normal face.",
+    "Is it him? Is it him? Ma'am. Is it him?",
+    "We are not the same man. I have a mole. Somewhere.",
+    "Fine. Everyone who didn't do it, step forward."
+  ],
+  "hours": [9, 21]
+}

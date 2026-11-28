@@ -1,0 +1,36 @@
+{
+  "id": "romance:same_excuse",
+  "name": "A raptor in the kitchen",
+  "pitch": "Two people on a bad first date at a diner window each get a planned rescue call at the same minute, with the same lie: a raptor in my kitchen. They stand up together, hear each other and sit back down, and then a real raptor walks into the diner's kitchen.",
+  "roles": [
+    { "role": "him", "who": "a dentist in a cardigan, cast:pedestrian, whose mother does a very good raptor noise down the phone" },
+    { "role": "her", "who": "a crane operator, cast:worker, whose sister is calling from the bathroom of this same diner" }
+  ],
+  "place": ["diner", "storefront", "sidewalk"],
+  "player": [
+    "Walk a tamed raptor into the kitchen and make the lie true",
+    "Sit in the empty chair and eat their fries",
+    "Tell each of them the other one's plan",
+    "Pull up in a taxi and offer the pair one ride home"
+  ],
+  "escalates": "If a real raptor gets in, both say see? at the same time, flee in the same taxi and find they agree on everything when terrified. They book a second date for the next raid night, and the sister walks out of the bathroom to an empty table and a raptor drinking her shake.",
+  "beats": [
+    "Silence over two milkshakes; both check the clock",
+    "Two phones ring; two people say raptor, in my kitchen",
+    "They stare, sit down, and laugh or don't",
+    "A real raptor, a taxi, or a stranger eating their fries"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "talk", "drive", "ride"],
+  "items": ["core:berry"],
+  "lines": [
+    "Oh no. A raptor. In my kitchen. Right now.",
+    "...In your kitchen?",
+    "My sister is very convincing.",
+    "Mine's my mum. She does the noise.",
+    "That isn't my phone. That's the actual kitchen."
+  ],
+  "hours": [19, 23]
+}

@@ -1,0 +1,36 @@
+{
+  "id": "sky:still_in_the_crate",
+  "name": "The pilot is on his way",
+  "pitch": "A man on a car park roof takes deposits for sunset helicopter tours, and the helicopter is a crate with HELICOPTER stencilled on the side. He has never opened it, the tourists are getting restless, and the pilot he keeps promising is him.",
+  "roles": [
+    { "role": "operator", "who": "a man in mirrored aviators and an Apronwing Freight jacket he never gave back, holding a clipboard of deposits" },
+    { "role": "tourists", "who": "three tourists in matching visors, cast:tourist, sitting on the crate" }
+  ],
+  "place": ["parking", "landmark", "rooftop"],
+  "player": [
+    "Open the crate, build the helicopter and fly his customers yourself",
+    "Say you are the pilot, take the deposits and drive off",
+    "Charge the tourists for seats on the crate",
+    "Tell the tourists he has never flown, and offer to watch him try"
+  ],
+  "escalates": "If the player builds it, the operator climbs in to take the controls for the photo, and the tour goes out over the sea with nobody aboard who can land. The tourists give it five stars from the water.",
+  "beats": [
+    "The operator collects money and points at the sky",
+    "The tourists ask when; he says sunset, again",
+    "The player opens, steals or sells",
+    "A helicopter goes up, or a crowd goes after him"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "drive", "fly"],
+  "items": ["core:helicopter_assembly"],
+  "lines": [
+    "Pilot's on his way. He's been on his way since Tuesday.",
+    "Today's sunset is fully booked. Tomorrow's is filling.",
+    "It's in the crate for aerodynamics.",
+    "If it fits, it flies. It fits. Mostly.",
+    "Which end is up? Asking for the pilot."
+  ],
+  "hours": [16, 21]
+}

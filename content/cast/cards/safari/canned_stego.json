@@ -1,0 +1,92 @@
+{
+  "format": 2,
+  "id": "safari:canned_stego",
+  "name": "The canned hunt",
+  "pitch": "A trophy guide charges a developer fifty thousand to hunt a wild stego that is really his own dozy tame behind a hedge. The guide thinks the client cannot shoot, but the client misses on purpose: he only wants a photo with a wild stego for his resort brochure.",
+  "roles": [
+    { "role": "client", "who": "a developer in brand-new khakis, a fine shot pretending not to be, who keeps asking for one more photo" },
+    { "role": "guide", "who": "a trophy guide in a pith helmet, cast:worker, who whispers, calls the client chief and books him again after every miss" },
+    { "role": "nephew", "who": "the guide's nephew behind the hedge with a sack of narcoberries, who loves the stego and is paid by the hour" },
+    { "role": "stego", "who": "the guide's tame stego, Muffin, drowsy, wearing a saddle under a camouflage net" }
+  ],
+  "place": ["park", "quiet"],
+  "player": [
+    "Feed Muffin a stimberry so she wakes up and spoils the pose",
+    "Tell the client his trophy has a saddle; watch him not care",
+    "Tell the guide the client is missing on purpose",
+    "Pay the nephew to stop feeding her, or to hand her over",
+    "Offer to be in the brochure photo, in a pith helmet, for a fee"
+  ],
+  "could_go": "The player tells the guide the client is acting. The guide stops pretending, charges the client for a photo session instead, and the two shake hands over a sleeping Muffin while the nephew goes home early.",
+  "beats": [
+    "The guide whispers the stego's legend; the client nods and checks the light",
+    "The client fires wide, on purpose; the nephew feeds Muffin a berry",
+    "The guide walks the client closer; the client asks for a photo with her",
+    "Muffin stirs, the net slips, or the player says what they know",
+    "A handshake, a refund, a brochure, or a stego walking off with the nephew"
+  ],
+  "tone": ["comic", "political", "dark"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "conflicting-objectives", "competent-npc", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "client", "wants": "a photo with a wild stego for his brochure, and no kill, since a kill needs a licence he lacks" },
+    { "role": "guide", "wants": "a client who misses forever and books again every week" },
+    { "role": "nephew", "wants": "to keep Muffin safe, get paid, and stop spending his mornings behind a hedge" },
+    { "role": "stego", "wants": "more narcoberries and her afternoon nap" }
+  ],
+  "without_player": "The client gets his photo with a sleeping Muffin, misses twice more for form, and books again for Thursday; the guide thinks he has won.",
+  "interruptions": [
+    "A park ranger walks past; all three pretend to be birdwatching, Muffin included",
+    "A real wild stego wanders out of the trees and the client, for the first time, looks frightened"
+  ],
+  "transferable_roles": [
+    "a trike or a parasaur can be the canned animal",
+    "a film crew can be the client, after footage of a wild charge",
+    "the guide's daughter can feed the berries"
+  ],
+  "persistent_effects": [
+    "the client's resort brochure goes up on a bus shelter days later, with Muffin and whoever was in the photo",
+    "if the nephew is paid off, Muffin follows him through the park and he sells rides on her",
+    "the guide charges the player a finder's fee on any client the player sends him"
+  ],
+  "natural_variations": [
+    "a fishing charter with a tame carbonemys hooked on the line every trip",
+    "a pteranodon safari where the wild pteranodon is on a long thin wire",
+    "the client is a real hunter and the guide must make him miss",
+    "two guides sharing one stego, booked by two clients the same morning"
+  ],
+  "failure_conditions": ["Muffin wakes and leaves", "the client really shoots her", "the guide's cover is blown to a crowd"],
+  "reusable_mechanics": [
+    "two people each sure they are fooling the other",
+    "a tame dressed as a wild animal for paying customers",
+    "a photo taken in the world that turns up later on a billboard or brochure"
+  ],
+  "if_hostile": {
+    "harassed": "The guide offers the player a cut of the next booking to go away, and means it",
+    "attacked": "The client stops pretending and shoots back, very accurately; the nephew rides Muffin into the trees",
+    "killed": "If Muffin dies, the nephew remembers the player's face; the guide bills the client for a successful hunt",
+    "after": "The nephew turns up at the player's tame pen weeks later and leaves narcoberries in the trough, a lot of them"
+  },
+  "worth": [
+    "Muffin herself, saddle and all, if the nephew is paid and trusts the player",
+    "a certificate of wild provenance the guide will sell for any tame, so it fetches a wild price",
+    "a cut of the guide's next booking, or the client's card and a paid job as a brochure model",
+    "a sack of narcoberries from the nephew, enough to keep a big tame asleep"
+  ],
+  "needs": ["walk", "emote", "speech", "weapon", "shoot", "give", "trade", "ride", "follow", "memory", "follow_up"],
+  "items": ["core:narcoberry", "core:stimberry", "core:rifle"],
+  "new_items": [
+    { "name": "certificate of wild provenance", "kind": "document", "why": "the guide's real product; attached to a tame, it makes traders pay a wild-caught price, true or not" },
+    { "name": "pith helmet", "kind": "wearable", "why": "the guide's costume and the brochure model's; a hat that makes tames slow to notice the wearer" },
+    { "name": "brochure photo", "kind": "trophy", "why": "the client's prize and the player's, if they posed; it can hang on a base wall" }
+  ],
+  "lines": [
+    "Easy, chief. She's a wily one. Twelve tons of pure instinct.",
+    "Missed again. She's toying with you, chief. That's a compliment.",
+    "One more with her head up. Can she do head up?",
+    "Uncle Ray, I'm out of berries.",
+    "Muffin! Muffin, no! I mean... wild beast! Stand back, chief!"
+  ],
+  "hours": [7, 11]
+}

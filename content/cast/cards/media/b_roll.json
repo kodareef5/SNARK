@@ -1,0 +1,40 @@
+{
+  "id": "media:b_roll",
+  "name": "B-roll",
+  "pitch": "The Sunrise Party's ad crew pays the player to make one block look dangerous for an attack ad, and the Steady Hand Party's crew pays more to make the same block look safe. Both are filming at once, and the player is in both.",
+  "roles": [
+    { "role": "dark_director", "who": "the Sunrise director in a black turtleneck, with a price list for chaos written on a coffee cup" },
+    { "role": "bright_director", "who": "the Steady Hand director in a pastel cardigan, who wants a dodo in every shot" },
+    { "role": "extras", "who": "pedestrians, cast:pedestrian, who will be in any ad and ask which side they are on" },
+    { "role": "cop", "who": "cast:cop, who is in neither ad and would like to know what is going on" }
+  ],
+  "place": ["sidewalk", "plaza", "storefront", "busy"],
+  "player": [
+    "Take Sunrise money to tip bins, let a raptor loose, set a car alight",
+    "Take Steady Hand money to help a stranger cross while a dodo watches",
+    "Take both, and do both in the same shot",
+    "Push one crew's van into the other crew's set",
+    "Hand the cop to a director as a free extra"
+  ],
+  "escalates": "Each director pays more for one rung further: a burning bin, then a burning car. Both ads run that night on the city's screens, the player on fire in one and cuddling a dodo in the other. For days after, strangers stop the player to ask about policy, and both parties want to sign them.",
+  "beats": [
+    "Two crews set up at opposite ends of the block",
+    "Each director takes the player aside with an offer",
+    "The block gets worse and better at once, rung by rung",
+    "The crews meet in the middle, mid-take",
+    "Both ads air; the city recognises the player"
+  ],
+  "tone": ["political", "obnoxious", "comic"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "give", "crowd", "memory", "follow_up"],
+  "items": ["core:torch", "core:meat", "core:gasoline"],
+  "lines": [
+    "Can the raptor look more unregulated?",
+    "Fifty for a burning bin. A hundred if it's a burning car.",
+    "We need safe. Can you be safe at that dodo?",
+    "Cut! Who is the man on fire in my safe ad?",
+    "Paid for by Citizens for a Sunrise, who are also us."
+  ],
+  "hours": [9, 19]
+}

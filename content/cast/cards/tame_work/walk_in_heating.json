@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "tame_work:walk_in_heating",
+  "name": "Walk-in heating",
+  "pitch": "A removal firm comes to take a family's Molt & Marrow house mammoth out of the home it has outgrown, and the foreman has done two hundred of these without a scratch. The family's insurer pays for the wall only if the mammoth breaks it, and the family would very much like it to.",
+  "roles": [
+    { "role": "foreman", "who": "the removal foreman, cast:worker, a calm woman with a tape measure, a tub of lard and two hundred clean jobs" },
+    { "role": "crew", "who": "three removal men, cast:worker, paid by the hour and in no hurry" },
+    { "role": "family", "who": "the homeowners, cast:pedestrian, who bought the mammoth as a calf for heating and want a new kitchen out of it" },
+    { "role": "neighbour", "who": "the old man next door, cast:pedestrian, whose house has been warm through the shared wall for six years" }
+  ],
+  "place": ["quiet", "road", "parking"],
+  "player": [
+    "Spook the mammoth so it goes through the wall",
+    "Help the foreman ease it out the door",
+    "Sell the neighbour on buying the mammoth",
+    "Sign the insurance form as witness to an act of animal",
+    "Buy the mammoth at the kerb and ride it away",
+    "Keep the crew working, or keep them on the clock"
+  ],
+  "could_go": "The player talks the neighbour into buying the mammoth. The foreman walks it next door through his garage, which is wider, the insurer pays for nothing, and the neighbour gives the player a key to his warm spare room.",
+  "beats": [
+    "The crew parks the truck and stares at the front door",
+    "The foreman measures the mammoth, then the door, twice",
+    "She greases the door frame and talks to the mammoth quietly",
+    "The family, at the window, hold up a box of fireworks",
+    "The neighbour leans on the fence in a cardigan, saying it's cold",
+    "The mammoth leaves by the door, the wall, or not at all"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["conflicting-objectives", "competent-npc", "institutional-conflict", "physical-chain-reaction"],
+  "npc_objectives": [
+    { "role": "foreman", "wants": "the mammoth out by the door: her two hundred and first clean job" },
+    { "role": "crew", "wants": "the most hours for the least lifting" },
+    { "role": "family", "wants": "a broken wall the insurer pays for, and a new kitchen with it" },
+    { "role": "neighbour", "wants": "a warm house through one more winter" }
+  ],
+  "without_player": "The foreman gets it out through the door in two hours, greased and inching, while the family sulk. The neighbour asks where it is going and follows the truck in his car.",
+  "interruptions": [
+    "A raptor runs down the street and the frightened mammoth backs into the kitchen, and the family cheer",
+    "A rival removal firm drives past slowly with a brachio and hands the family a card"
+  ],
+  "transferable_roles": [
+    "a stego in a garage, a brachio in a courtyard, a trike in a shop",
+    "an NPC tribe moving a tame out of a base it outgrew",
+    "an office whose mascot parasaur no longer fits the lift"
+  ],
+  "persistent_effects": [
+    "the neighbour's house goes cold, or gets the mammoth, and he remembers who did it",
+    "the foreman's firm offers the player big moves, if they helped",
+    "the insurer keeps the player on file as a witness if they signed"
+  ],
+  "natural_variations": [
+    "it went in through a window the house no longer has",
+    "two firms booked for the same mammoth",
+    "the mammoth will not leave without its armchair"
+  ],
+  "failure_conditions": ["the mammoth is out", "the job is put off and the crew goes home on the clock"],
+  "reusable_mechanics": [
+    "a tame too big for where it lives, and someone paid to move it",
+    "an insurer that pays for some causes and not others",
+    "a removal firm the player can work for"
+  ],
+  "if_hostile": {
+    "harassed": "The crew sit on the tailgate, paid to watch; the foreman hands the player a tub of lard and tells them that, since they're here, they can help",
+    "attacked": "The foreman taps the mammoth's leg and it turns round and leans on the player, slowly, against the truck",
+    "killed": "Without the foreman the crew do it the fast way, through the wall; the family get their kitchen, and the insurer opens a file on the player for the wall and for her",
+    "after": "One morning the firm's empty trucks are parked round the player's car, boxing it in, with the meter running on the player's name"
+  },
+  "worth": [
+    "removal work: big moves pay well, and the foreman pays on time",
+    "the neighbour's spare room key: a warm, safe place to sleep",
+    "the mammoth, bought at the kerb, if the player can feed it",
+    "a share of the insurance payout, and the file that comes with it",
+    "a tub of the foreman's lard, which gets a big tame through a tight gap"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "trade", "ride", "give", "carry", "crowd", "memory"],
+  "new_items": [
+    { "name": "door grease", "kind": "consumable", "why": "the foreman's lard; lets a big tame squeeze through a gap one size too small, useful at any base door" },
+    { "name": "removal docket", "kind": "document", "why": "the firm's job sheet; whoever holds it is the mover of record, and the tame goes where it says" }
+  ],
+  "lines": [
+    "She came in a size eight. She's a size thirty now.",
+    "Lard and patience. Mostly patience.",
+    "That wall's been warm six years. Leave her be."
+  ],
+  "hours": [8, 16]
+}

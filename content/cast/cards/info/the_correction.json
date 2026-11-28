@@ -1,0 +1,71 @@
+{
+ "format": 2,
+ "id": "info:the_correction",
+ "name": "The correction",
+ "pitch": "A local reporter wrongly wrote that a second-hand gear shop sells stolen goods, and its customers have gone. The owner wants a correction, the reporter wants proof, and the real thief offers her a better story, which points at an innocent rival.",
+ "roles": [
+  {"role": "reporter", "who": "an ambitious reporter who needs a second scoop to keep her job"},
+  {"role": "owner", "who": "the shop's owner, honest and good with serial numbers, cast:vendor"},
+  {"role": "thief", "who": "the real thief, charming, who sells to a different shop, cast:pedestrian"}
+ ],
+ "place": ["storefront", "sidewalk", "bench"],
+ "player": [
+  "Bring the reporter the shop's receipts and serial numbers",
+  "Sell the reporter the thief, or let the thief sell her the rival",
+  "Shop at the empty store while its prices are low",
+  "Write a review, good or bad, and see who believes it"
+ ],
+ "could_go": "The correction runs small on page nine, beside a big new story about the rival shop, which the thief invented. The owner frames the correction; the rival shop owner comes looking for a reporter.",
+ "beats": [
+  "The owner stands in his empty shop holding the newspaper",
+  "The reporter walks past and he follows her out to the pavement",
+  "The thief catches her up at the corner with a quiet offer",
+  "A correction, a new accusation, or both"
+ ],
+ "tone": ["comic", "political"],
+ "size": "local",
+ "repeat": "once",
+ "mechanisms": ["conflicting-objectives", "hidden-information", "persistent-investigation", "institutional-conflict"],
+ "npc_objectives": [
+  {"role": "reporter", "wants": "a story that stands up, so she keeps her column"},
+  {"role": "owner", "wants": "his name cleared and his customers back"},
+  {"role": "thief", "wants": "the attention moved onto someone else, for money"}
+ ],
+ "without_player": "The reporter checks the owner's serial numbers, prints a small correction, and half the customers come back; the other half still cross the street.",
+ "interruptions": [
+  "A customer walks in to sell a very new crossbow with the serial filed off, in front of the reporter"
+ ],
+ "transferable_roles": ["a radio host or a gossip can be the reporter", "a feed store or a tame dealer can be the shop"],
+ "persistent_effects": [
+  "shoppers in the district react to whatever was published: prices, crowds and suspicion change for a week",
+  "the reporter remembers the player as a source and pays for tips in later stories"
+ ],
+ "natural_variations": [
+  "the owner really did buy a few stolen items, without knowing",
+  "the thief wants the reporter to name him, for the fame",
+  "the paper runs the correction and the original headline on the same page"
+ ],
+ "failure_conditions": ["the shop closes for good", "the reporter is fired"],
+ "reusable_mechanics": ["a published story that changes how NPCs treat a shop or a person", "a reporter who buys tips from the player"],
+ "if_hostile": {
+  "harassed": "The reporter takes notes; the player is in tomorrow's paper",
+  "attacked": "The owner, who has handled a lot of gear, picks the right thing off the shelf and uses it well",
+  "killed": "The reporter's next story is about the player, with a photo, on the front page",
+  "after": "For a week, shopkeepers in the district charge the player more and watch them closely"
+ },
+ "worth": [
+  "the owner's gratitude: first look at good second-hand gear and blueprints",
+  "cheap prices while the scandal lasts, for those who shop there anyway",
+  "money from the reporter for any tip that turns out true"
+ ],
+ "needs": ["walk", "speech", "emote", "talk", "trade", "give", "memory", "follow_up"],
+ "items": ["core:crossbow"],
+ "new_items": [
+  {"name": "newspaper", "kind": "document", "why": "today's edition; its headlines show what the city believes and shift prices and NPC moods in other cards"}
+ ],
+ "lines": [
+  "Page nine. You called me a thief on page one.",
+  "Bring me something I can print and I'll print it.",
+  "I can give you a real one. Same street. Better photos."
+ ]
+}

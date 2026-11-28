@@ -1,0 +1,97 @@
+{
+  "format": 2,
+  "id": "hustles:lost_property",
+  "name": "The lost property office",
+  "pitch": "A neat man runs a Lost Property desk beside the spawn point: he walks out to where people died, bags what they dropped, and charges a finder's fee, and he is good at it. Across the street a scavenger sells the same trousers by the hour.",
+  "roles": [
+    { "role": "clerk", "who": "a neat man in a peaked cap and cardigan, with a rack of tagged gear, a ledger of every death nearby, and a rubber stamp" },
+    { "role": "claimant", "who": "a freshly respawned man in his underwear, cast:pedestrian, who wants his rifle back and has one hide" },
+    { "role": "scavenger", "who": "a quick woman with a shopping trolley, cast:vendor, who reaches bodies before the clerk and sells to anyone" }
+  ],
+  "place": ["spawn", "bench", "quiet"],
+  "player": [
+    "Pay the fee for your own boots and ask for a receipt",
+    "Claim somebody else's tagged rifle as yours, with total confidence",
+    "Sign on as a runner who fetches bodies for a cut",
+    "Tip the scavenger off to a fresh body before the clerk hears",
+    "Read the ledger over his shoulder for where people died carrying good gear"
+  ],
+  "could_go": "The claimant cannot pay. The clerk will not drop his fee, but offers a job: fetch a body from the park and the rifle is his. The claimant asks the player to go instead and offers half the fee. The scavenger is already in the park.",
+  "beats": [
+    "A respawned man in his underwear walks up to the desk",
+    "The clerk finds his rifle, tagged with time, place and cause of death",
+    "The fee is two hides; the claimant has one",
+    "The scavenger calls across the street: same rifle, one hide, no questions",
+    "The claimant pays, works, haggles or crosses the street"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "local",
+  "repeat": "often",
+  "mechanisms": ["economic-exploitation", "competing-services", "competent-npc", "ownership-dispute"],
+  "npc_objectives": [
+    { "role": "clerk", "wants": "a fee on every item, and a reputation that makes the spawn come to him first" },
+    { "role": "claimant", "wants": "his rifle back before the raptor that killed him finds the next person" },
+    { "role": "scavenger", "wants": "to reach the bodies first and sell before the owners respawn" }
+  ],
+  "without_player": "The claimant haggles the clerk down to one hide and a promise. He is back in an hour, killed by the same raptor, and the clerk tags the rifle again with a note: second time.",
+  "interruptions": [
+    "A wave of fresh respawns after a raid nearby: a queue forms, all in underwear, and the clerk sends runners",
+    "A raptor kills someone in sight of the desk, and the clerk and the scavenger both start walking very fast",
+    "Rain: the clerk covers the rack; the scavenger's stock gets wet and she drops her prices"
+  ],
+  "transferable_roles": [
+    "any vendor can turn scavenger",
+    "a gang can run the desk as a protection racket",
+    "a tribe's quartermaster can run a desk for its own members only"
+  ],
+  "persistent_effects": [
+    "a player on good terms finds their own dropped gear waiting on his rack after a death, fee discounted",
+    "the clerk's ledger fills with the player's deaths, and he greets them by cause",
+    "a runner the player trained works the district from then on"
+  ],
+  "natural_variations": [
+    "a repo man with a tow truck who collects tames left saddled outside a dead man's house",
+    "an insurer who pays out on lost gear only if the body is found by her own recovery team",
+    "a pawnshop that buys dropped gear and sells it back to the respawned at a markup",
+    "salvage rights on a crashed helicopter, argued by three people with crowbars",
+    "an auctioneer selling a sleeping NPC's lot while the NPC is still on the mattress",
+    "a dry cleaner who offers to wash the blood out, no questions"
+  ],
+  "failure_conditions": [
+    "the clerk's rack is emptied by a mob of the respawned",
+    "the claimant gives up and gathers fibre for new trousers"
+  ],
+  "reusable_mechanics": [
+    "an NPC service that recovers death drops for a fee",
+    "a death ledger that turns into map pins for loot",
+    "two businesses competing for the same body",
+    "a job offered in place of a payment"
+  ],
+  "if_hostile": {
+    "harassed": "He stamps the player's ledger page DIFFICULT and every fee doubles from then on",
+    "attacked": "He blows a whistle; the respawned who depend on him, half of them armed with gear off his rack, close round the desk",
+    "killed": "His ledger drops and the rack becomes a free-for-all among people in underwear; the scavenger takes the ledger",
+    "after": "His deputy reopens the desk next day, and for a week the player's own dropped gear is never found, or turns up on the scavenger's trolley priced for their enemies"
+  },
+  "worth": [
+    "the player's own dropped gear recovered after a death, for a fee",
+    "a runner's job: fetch bodies for a third of the fee, with map pins from the ledger",
+    "a claim ticket for unclaimed gear, a gamble on what is in the bag",
+    "information: the ledger lists who died where today carrying what",
+    "luck: the unclaimed bin holds a charm nobody came back for"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "queue", "follow", "memory"],
+  "items": ["core:rifle", "core:hide", "core:hide_boots", "core:jeans"],
+  "new_items": [
+    { "name": "claim ticket", "kind": "document", "why": "the stub that proves a bag is yours; can be sold, forged or stolen, and any recovery business can use it" },
+    { "name": "death ledger page", "kind": "document", "why": "a torn page of the clerk's ledger, readable as map pins to recent deaths and their dropped gear" },
+    { "name": "body bag", "kind": "tool", "why": "the runner's tool; carries one dropped death bag whole, so the gear can be returned or sold" }
+  ],
+  "lines": [
+    "Name, place of death, and a short description of the trousers.",
+    "Cause: raptor. Location: the fountain. Fee: two hides.",
+    "One hide, love, and nobody asks what the tag says.",
+    "I don't take them, sir. I find them. There's a difference, and it's a fee.",
+    "Second time this week. Have you thought about a different fountain?"
+  ]
+}

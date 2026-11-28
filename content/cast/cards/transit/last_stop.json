@@ -1,0 +1,92 @@
+{
+  "format": 2,
+  "id": "transit:last_stop",
+  "name": "Last stop",
+  "pitch": "The night bus reaches the depot with one man asleep on the back seat, as it does every night. He sleeps on the bus because a moving body is hard to rob and a monthly pass costs less than a Stake & Satin mattress, and the driver cannot clock off until the bus is empty.",
+  "roles": [
+    { "role": "driver", "who": "a night bus driver, cast:worker, twenty years on the route, paid until she clocks off and not a minute after" },
+    { "role": "sleeper", "who": "Mr Lawrence, a pawnshop night clerk in a suit, cast:pedestrian, asleep with his shoes in a bag, who has lived on the night bus since his flat was raided twice" }
+  ],
+  "place": ["road", "parking", "quiet"],
+  "player": [
+    "Carry him off the bus for her, gently or not",
+    "Ride the extra lap as his paid guard",
+    "Go through his shoe bag while he sleeps",
+    "Tell him about a cheaper safe bed, and take a cut from whoever runs it",
+    "Shout raid in the depot yard and see who wakes first"
+  ],
+  "could_go": "The player offers to carry him off. The driver says no: in the yard the scavengers would have his shoes in a minute. She pays the player to ride one more lap with him instead, and at the end of it he wakes, thanks them both, and gives the player his spare pass.",
+  "beats": [
+    "The bus pulls into the depot; the driver calls last stop, twice",
+    "She walks to the back seat; he is asleep with his shoes in a bag",
+    "She tries what worked before: the horn, the lights, the landlady's voice",
+    "He sleeps on, or opens one eye and offers her a coffee for one more lap",
+    "The bus goes round again, or he is walked off into the yard"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["conflicting-objectives", "competent-npc", "social-obligation"],
+  "npc_objectives": [
+    { "role": "driver", "wants": "to clock off on time without leaving a sleeping man where he will be robbed" },
+    { "role": "sleeper", "wants": "a safe night's sleep for the price of a bus pass, and to be woken by nobody" }
+  ],
+  "without_player": "She plays a recording of his old landlady asking for the rent. He is on his feet before the second sentence, apologising, and she drops him at his stop on her way home, as she did yesterday.",
+  "interruptions": [
+    "A raptor noses along the depot fence, and the driver decides he can stay aboard tonight with the doors shut",
+    "A second sleeper climbs on at the last stop with a pillow, and the driver sees her nights getting longer",
+    "The depot cleaner comes aboard with a mop and an opinion: sleepers tip, drivers don't"
+  ],
+  "transferable_roles": [
+    "a taxi driver whose regular sleeps in the back while she circles the block",
+    "a ferry deckhand with a passenger who never gets off",
+    "any worker who sleeps wherever the rent is a ticket"
+  ],
+  "persistent_effects": [
+    "if he loses his pass, he sleeps in the bus shelter, is robbed by morning, and turns up in the Lost Property queue in his socks",
+    "the driver waves the player aboard free on her route at night",
+    "the depot posts a notice, no sleeping past the last stop, and every night driver ignores it"
+  ],
+  "natural_variations": [
+    "a long-haul trucker who rents his sleeper cab by the hour to people dodging raids",
+    "a ferry where one passenger has slept through four hundred crossings",
+    "a dodo that rides to the end of the line every night and has to be lifted off",
+    "an airport shuttle with a man who has ridden to the terminal and back for a month",
+    "two sleepers who both bought the back seat"
+  ],
+  "failure_conditions": [
+    "he wakes on his own and walks off",
+    "she hands the bus to the morning shift with him still aboard"
+  ],
+  "reusable_mechanics": [
+    "a moving vehicle as a safe place for an NPC to sleep",
+    "an NPC who knows exactly what wakes another one",
+    "a worker whose shift ends only when a task is done"
+  ],
+  "if_hostile": {
+    "harassed": "She switches on every light in the bus and parks under the depot floodlights with the doors open; the night cleaners come aboard and stand between the player and the back seat",
+    "attacked": "She has been robbed eleven times on this route and keeps a fire extinguisher by her seat. She empties it in the player's face, and he sleeps through all of it",
+    "killed": "If he dies, he respawns on the beach with nothing and walks back to the depot at dawn for his shoes, which she kept. If she dies, the bus sits with its doors open and he wakes alone at noon, late for work",
+    "after": "She pins the player's description in the drivers' room. For a week no night bus stops for them, and the drivers wave as they pass"
+  },
+  "worth": [
+    "his spare monthly pass: free night rides on every city bus",
+    "the driver's pay for riding the extra lap as a guard",
+    "a free lift home on her route, any night, while she likes the player",
+    "his shoe bag: a week's wages and a pawn ticket, for anyone willing to rob a sleeping man",
+    "information: he clerks nights at the pawnshop and knows what came in today, and who pawned it"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "give", "carry", "memory"],
+  "new_items": [
+    { "name": "night bus pass", "kind": "document", "why": "the sleeper's monthly pass; free rides on NPC buses, which makes the bus a way to cross town and a place to wait" },
+    { "name": "landlady tape", "kind": "tool", "why": "the driver's recording; played near a sleeping NPC or tame, it wakes them at once" }
+  ],
+  "lines": [
+    "Last stop. Last stop. Mr Lawrence, I know you can hear me.",
+    "One more lap. I'll buy the coffee.",
+    "A bus that moves is a bed nobody can find.",
+    "Mr Lawrence, the rent was due on the first.",
+    "Don't you touch him. In that yard he'd lose his shoes."
+  ],
+  "hours": [0, 5]
+}

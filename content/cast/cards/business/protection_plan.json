@@ -1,0 +1,83 @@
+{
+  "format": 2,
+  "id": "business:protection_plan",
+  "name": "Two protection plans",
+  "pitch": "An insurance agent sells raid cover and a gang sells protection to the same corner shop. After last night's break-in both turn up at once, each insisting the other was responsible, and the shopkeeper means to collect from both.",
+  "roles": [
+    { "role": "agent", "who": "an insurance agent from Seamsure Mutual, polite, with a clipboard full of exclusions" },
+    { "role": "collector", "who": "a gang collector, cast:gang_red, who takes his service seriously" },
+    { "role": "shopkeeper", "who": "the corner shopkeeper, who has paid both for years and is good at arithmetic" }
+  ],
+  "place": ["storefront", "corner", "sidewalk"],
+  "player": [
+    "Say who really broke in, if you know, or if you did",
+    "Back the agent's exclusion, or the gang's",
+    "Sell the shopkeeper a third plan",
+    "Find the burglar for one side and get paid"
+  ],
+  "could_go": "The agent and the collector work out they lose the same money, and leave together with a joint plan; the shopkeeper is their first customer, at a price she agrees is fair.",
+  "beats": [
+    "The shopkeeper sweeps glass and waits for both",
+    "The agent reads an exclusion: gang activity",
+    "The collector says a gang would not have done this to a customer",
+    "Somebody pays for the window"
+  ],
+  "tone": ["comic", "political"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["institutional-conflict", "competing-services", "conflicting-objectives", "competent-npc"],
+  "npc_objectives": [
+    { "role": "agent", "wants": "to pay nothing, by proving the gang let it happen" },
+    { "role": "collector", "wants": "to keep a paying customer, and to find out who broke in on his corner" },
+    { "role": "shopkeeper", "wants": "the window paid for twice, and both plans kept or both dropped" }
+  ],
+  "without_player": "Each pays half, believing the other paid the rest. The shopkeeper fixes the window with one half and keeps the other. Neither finds out.",
+  "interruptions": [
+    "The real burglar walks in to buy cigarettes, and the shopkeeper recognises his shoes",
+    "A rival gang member walks past and both men suddenly agree whose fault it was"
+  ],
+  "transferable_roles": [
+    "a tame-care clinic insuring a pet that a gang raptor bit",
+    "a marina office, a valet stand"
+  ],
+  "persistent_effects": [
+    "if the player broke the window, both the agent and the collector come looking, separately, later that week",
+    "the corner's gang and insurer now share a price list, or now openly hate each other"
+  ],
+  "natural_variations": [
+    "the break-in was a raptor, and both say it was an act of nature",
+    "the shopkeeper did it herself, and is very calm",
+    "a cop arrives, with her own protection plan"
+  ],
+  "failure_conditions": [
+    "both men leave",
+    "the window is fixed"
+  ],
+  "reusable_mechanics": [
+    "real damage in the world raising claims days later",
+    "two rival services sold to one customer"
+  ],
+  "if_hostile": {
+    "harassed": "The agent hands the player a policy quote; the collector hands them his number",
+    "attacked": "The collector is quick and has friends round the corner; the agent writes the attack up as an exclusion",
+    "killed": "The surviving one sells the shopkeeper a plan covering the other's death",
+    "after": "Seamsure files a claim against the player for the window and the agent; the gang puts a small bounty out the same day"
+  },
+  "worth": [
+    "a reward from whichever side the player helps find the burglar",
+    "a raid insurance policy, sold or given to the player, which pays out on their next loss",
+    "a protection token from the gang: their members leave the player alone on this corner for a day"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "memory", "follow_up"],
+  "new_items": [
+    { "name": "raid insurance policy", "kind": "document", "why": "the agent's product; pays the holder something after a loss, and can be claimed, disputed or forged" },
+    { "name": "protection token", "kind": "charm", "why": "the gang's receipt; their members leave the bearer alone on one corner for a day" }
+  ],
+  "lines": [
+    "Clause nine. Gang-related damage is excluded.",
+    "Nobody on my corner did this. I'd know.",
+    "I'll take a cheque from each of you, thanks.",
+    "So you're saying we should have protected her from you?"
+  ],
+  "hours": [8, 20]
+}

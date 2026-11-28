@@ -1,0 +1,97 @@
+{
+  "format": 2,
+  "id": "quarry:dig_here",
+  "name": "DIG HERE",
+  "pitch": "A road crew digging for a gas line turns up one fist of crystal and the foreman holds it up to the light. Within the hour the lot is full of strangers with picks, staking claims, selling gear and arguing, and most of them will find nothing.",
+  "roles": [
+    { "role": "foreman", "who": "a road crew foreman in a hard hat, cast:worker, who has to finish the trench by five" },
+    { "role": "finder", "who": "the passer-by who saw the crystal first, cast:pedestrian, a terrible liar about where it came from" },
+    { "role": "assayer", "who": "a retired geologist with a folding table and a loupe, who charges to look at a lump and is always right" },
+    { "role": "vendor", "who": "cast:vendor who swapped his hot dogs for picks in eleven minutes" },
+    { "role": "diggers", "who": "a dozen claim-stakers, cast:pedestrian and cast:tourist, who came because they saw someone else holding something shiny" }
+  ],
+  "place": ["parking", "road", "plaza", "busy"],
+  "player": [
+    "Mine the real vein properly with a metal pick before the crowd finds it",
+    "Salt a claim with ore from your bag and sell it to the highest bidder",
+    "Pay the assayer to tell you where the vein runs",
+    "Help the foreman clear his trench and get paid in crew rates",
+    "Buy the finder's claim while she still thinks it's worth nothing"
+  ],
+  "could_go": "The player salts a claim and sells it for a fortune; the assayer picks up the lump, says it came out of a backpack, and the buyer spends the rest of the day following the player.",
+  "beats": [
+    "The crew digs; the foreman lifts a crystal and squints at it",
+    "The finder tells two people it was nothing, loudly, and they start digging",
+    "Claims go down in chalk and string; the vendor sells picks",
+    "Someone holds up a lump; the assayer prices it and the crowd doubles or thins",
+    "Half an hour with no finds and people pack up and blame each other"
+  ],
+  "tone": ["comic", "political"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["conflicting-objectives", "economic-exploitation", "competent-npc", "hidden-information", "ownership-dispute"],
+  "npc_objectives": [
+    { "role": "foreman", "wants": "his trench finished by five and the strangers out of it" },
+    { "role": "finder", "wants": "to keep the real spot to herself and sell her lump for the top price" },
+    { "role": "assayer", "wants": "a fee for every lump, and her name to mean something" },
+    { "role": "vendor", "wants": "the rush to last as long as he has picks" },
+    { "role": "diggers", "wants": "each their own find, and the claim next to the one that hit" }
+  ],
+  "without_player": "Two small finds draw a crowd, a dozen dry holes empty it, the vendor sells every pick, and the foreman fills the trench back in at five past five.",
+  "interruptions": [
+    "Rain floods the holes; the diggers bail with hard hats and the vendor starts selling buckets",
+    "A trike wanders onto the lot and roots in a hole, and three diggers stake a claim beside it"
+  ],
+  "transferable_roles": [
+    "a jeweller can play the assayer, and lie",
+    "a beach after a storm can play the lot, with a shell that might be a pearl"
+  ],
+  "persistent_effects": [
+    "the lot stays pitted for days and cars drive round the holes",
+    "the assayer's table stays in the plaza; she appraises anything the player brings, for a fee",
+    "a found vein leaves a small, real ore node that respawns slowly"
+  ],
+  "natural_variations": [
+    "a fossil instead of crystal, and a museum buyer in a hurry",
+    "a dropped supply crate key, and everyone digs for the crate",
+    "the finder is honest and the assayer is the liar",
+    "a rush in the sand at low tide, with the sea as the deadline"
+  ],
+  "failure_conditions": [
+    "half an hour passes with no new find",
+    "the foreman's crew fills the trench",
+    "the vein is mined out"
+  ],
+  "reusable_mechanics": [
+    "a crowd that grows with each visible find and shrinks without one",
+    "claims marked on the ground that people respect and fight over",
+    "an appraiser who can tell real goods from salted ones"
+  ],
+  "if_hostile": {
+    "harassed": "The diggers close ranks around their claims and stand on them with picks on their shoulders",
+    "attacked": "Diggers turn picks on the attacker together; the foreman's crew comes out of the trench with pipe wrenches",
+    "killed": "The dead digger's claim stake falls, and three people race for it; whoever holds the stake owns the hole as far as the lot is concerned",
+    "after": "The assayer refuses the player's lumps for a week, or prices them at half, and tells every buyer in the plaza why"
+  },
+  "worth": [
+    "real ore and a few crystals from the vein for whoever reads it right",
+    "the assayer's slip, which lets the player sell a lump to any NPC at full price",
+    "a map pin from the assayer to a real deposit elsewhere, sold for a fee",
+    "crew rates from the foreman for clearing his trench",
+    "luck: a bought claim can be the one that hits"
+  ],
+  "needs": ["walk", "emote", "speech", "crowd", "mine", "trade", "talk", "memory", "follow_up"],
+  "items": ["core:pick", "core:pick_metal", "core:crystal", "core:ore", "core:magnifying_glass"],
+  "new_items": [
+    { "name": "claim stake", "kind": "prop", "why": "marks a patch of ground that NPCs treat as someone's; drops when its holder dies, and works for any rush, pitch or picnic spot" },
+    { "name": "assay slip", "kind": "document", "why": "a geologist's signed note of what a lump is worth; raises what NPCs pay and tells a salted lump from a real one" }
+  ],
+  "lines": [
+    "It was nothing. Nothing! Stop digging there.",
+    "Picks! Twenty a pick, forty if you're in a hurry!",
+    "This came out of a bag, not the ground. It's still warm.",
+    "Five o'clock. I'm filling it in with whoever is in it.",
+    "My string was here first. Your string is on my string."
+  ],
+  "hours": [10, 19]
+}

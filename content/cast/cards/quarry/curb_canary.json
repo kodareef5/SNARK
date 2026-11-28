@@ -1,0 +1,35 @@
+{
+  "id": "quarry:curb_canary",
+  "name": "Canary down the shaft",
+  "pitch": "An old miner bought a Curb Canary raptor horn because the box said canary, and he will not go down the shaft until it gives him a green light. The manual says that comes after the sixth raptor, and he is counting.",
+  "roles": [
+    { "role": "miner", "who": "a grizzled miner with a headlamp and a lunch pail, cast:worker, the horn clipped to his collar like a bird" },
+    { "role": "pack", "who": "wild raptors, answering the horn one at a time" }
+  ],
+  "place": ["construction", "wilds", "quiet"],
+  "player": [
+    "Honk a car horn and see if he counts it",
+    "Walk one tamed raptor past him six times",
+    "Swap his horn for a dodo and call it the upgrade",
+    "Count out loud over him, wrong, every time"
+  ],
+  "escalates": "Raptor six arrives, the light turns green, and he climbs down the shaft with the whole pack behind him. Nothing for an hour. Then the raptors come up carrying ore, and he comes up last, honking, asking who wants to be seven.",
+  "beats": [
+    "He sits at the shaft head and honks the horn",
+    "A raptor arrives; he chalks a mark on his pail",
+    "More arrive and circle him; he keeps the count",
+    "Six, a green light, and he goes down with company"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "prey", "follow", "mine"],
+  "items": ["core:pick", "core:ore"],
+  "lines": [
+    "Four. Good bird. Two more.",
+    "Green light after the sixth raptor. Says so on the box.",
+    "That one's been round twice. Doesn't count twice.",
+    "Air's fine, lads. Mind the teeth."
+  ],
+  "hours": [5, 14]
+}

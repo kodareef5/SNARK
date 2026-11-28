@@ -1,0 +1,89 @@
+{
+  "format": 2,
+  "id": "bittersweet:fourth_house",
+  "name": "The fourth house",
+  "pitch": "Hester is rebuilding her house for the fourth time, in thatch, on purpose, because raiders choose houses by their walls. The scout who picked her the last three times leans on her fence and notices that her new pick is metal.",
+  "roles": [
+    { "role": "builder", "who": "Hester, sixty, forearms like hawsers, cast:pedestrian, who builds fast and keeps everything that matters buried somewhere in the garden" },
+    { "role": "scout", "who": "a polite raid scout with a notebook, cast:gang_red, who is paid by what his crew finds" }
+  ],
+  "place": ["sidewalk", "quiet", "parking"],
+  "player": [
+    "Help Hester raise the thatch walls, for pay",
+    "Sell the scout a guess about where she keeps her things",
+    "Build her a decoy chest that looks rich",
+    "Dig in the garden yourself while they talk",
+    "Offer her stone, and listen to why she says no"
+  ],
+  "could_go": "The player helps with the walls, and Hester pays them in a blueprint for a stone house she will never build. The scout, reasoning that whoever helped her knows where she keeps it, follows the player home instead.",
+  "beats": [
+    "Hester lays out the walls of house number four with string",
+    "The scout leans on the fence and says it is looking nice",
+    "She tells him there is nothing in it, and shows him the empty rooms",
+    "He looks at her metal pick for a long time",
+    "Thatch goes up, or something gets dug up"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "competent-npc", "conflicting-objectives", "learned-behavior"],
+  "npc_objectives": [
+    { "role": "builder", "wants": "a house too poor to be worth raiding, and her tools and savings safe where nobody would think to look" },
+    { "role": "scout", "wants": "a target worth his crew's charges, and to be right about her, because he hates being wrong" }
+  ],
+  "without_player": "The walls go up by dusk. The scout writes POOR in his notebook, then crosses it out, then writes it again. His crew raids the stone house two streets over instead.",
+  "interruptions": [
+    "A trike wanders into the garden and starts grazing the tomato bed; Hester moves faster than anyone has seen her move",
+    "The rain comes and she stops, because thatch is a dry-day job; the scout waits under the porch with her",
+    "A supply drop lands three streets over and the scout must decide between it and her"
+  ],
+  "transferable_roles": [
+    "a tribe of three rebuilding an outpost can be the builder",
+    "a cop watching a fence's shop for stolen goods can be the scout",
+    "a parrot tame or a dog can be the scout, sniffing round the garden"
+  ],
+  "persistent_effects": [
+    "Hester's house changes with what happened: thatch, stone with a turret, or a fifth start",
+    "the scout's crew raids whoever he decides is richer, the player's base included",
+    "Hester sends the player for timber whenever she rebuilds, and pays"
+  ],
+  "natural_variations": [
+    "a shopkeeper who keeps his till empty and his takings in the freezer under the ice cream",
+    "a rancher whose good trike always wears the scruffiest saddle",
+    "a tribe whose base looks wrecked from the outside on purpose",
+    "a woman who rebuilt the same house four times in the same blue paint"
+  ],
+  "failure_conditions": [
+    "the scout finds the stash",
+    "the house burns or is raided before it is finished"
+  ],
+  "reusable_mechanics": [
+    "NPC raiders who choose targets by what a base looks like",
+    "a person who hides wealth in plain sight and a rival who reads the clues",
+    "a builder who returns to rebuild after every raid"
+  ],
+  "if_hostile": {
+    "harassed": "She hands the player a mallet and says that if they are staying, they are working",
+    "attacked": "She fights back well with the metal pick: four houses have given her the arms for it. The scout steps away and writes down how the player fights, for his crew",
+    "killed": "Nothing much drops; it is a thatch house. She respawns and is back by dusk with a new pick, and to arm herself she had to go to the stash, which the scout watched her do",
+    "after": "Her fifth house is stone, with a turret facing where the player parked; or she tells the scout's crew the player's base looks richer than hers, and they go and look"
+  },
+  "worth": [
+    "Hester's wage for a day's building, and a stone house blueprint she will never use",
+    "the scout's price for a good guess, paid in charges",
+    "Hester's tip, true and useful: NPC raiders pass bases that look poor, so a shabby outside protects a rich inside",
+    "a weekly payment from Hester if the player stands guard on raid nights instead"
+  ],
+  "needs": ["walk", "speech", "emote", "talk", "harvest", "give", "trade", "follow", "memory", "follow_up"],
+  "items": ["core:thatch", "core:pick_metal", "core:c4"],
+  "new_items": [
+    { "name": "decoy chest", "kind": "structure", "why": "a chest that looks rich and holds junk; NPC raiders open it first, which makes it useful for any base the player wants to protect" },
+    { "name": "stone house blueprint", "kind": "document", "why": "Hester's payment; a small sturdy house layout the player can build" }
+  ],
+  "lines": [
+    "Thatch, love. Nobody blows a door on thatch.",
+    "Lovely job on the eaves. Is that a metal pick?",
+    "Four houses. I've got very good at the first day.",
+    "It's empty. Go in. Look. Mind the tomatoes."
+  ]
+}

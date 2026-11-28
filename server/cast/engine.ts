@@ -215,11 +215,12 @@ export class Cast {
   }
 
   /** A scene to play for a player `after` seconds on, with the people of `same` roles back in it. */
-  followUp(name: string, scene: string, after: number, same?: Record<string, string>): boolean {
+  followUp(name: string, scene: string, after: number, same?: Record<string, string>, slots?: Record<string, string>): boolean {
     const m = this.survivors.memory(name);
     if (!m || m.due.length >= DUE_MOST || !this.scenes.has(scene)) return false;
     const f: FollowUp = { scene, at: this.world.tick() + Math.round(after * this.world.rate) };
     if (same && Object.keys(same).length) f.same = same;
+    if (slots && Object.keys(slots).length) f.slots = slots;
     m.due.push(f);
     this.survivors.changed(name);
     return true;
@@ -241,7 +242,7 @@ export class Cast {
         const at = this.spots.all[spot]!;
         const story: Story = {
           id: `s${this.nextStory++}`, scene: sc.id, spot, x: at.x, z: at.z, region: this.spots.regionAt(at.x, at.z), phase: "planned", parts: [],
-          choices: this.choose(sc), slots: {}, for: [], engaged: [], importance: 0.6, made: tick, since: tick, planned: -Infinity,
+          choices: this.choose(sc), slots: { ...f.slots }, for: [], engaged: [], importance: 0.6, made: tick, since: tick, planned: -Infinity,
           history: [`a follow-up for ${p.name}`], due: tick, lead: p.name,
         };
         if (f.same) story.same = f.same;

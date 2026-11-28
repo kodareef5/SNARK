@@ -1,0 +1,96 @@
+{
+  "format": 2,
+  "id": "warm:the_rex_wake",
+  "name": "The rex wake",
+  "pitch": "A tribe holds a wake for its old rex in the park where it fell, with a eulogy and a cooler of beer. The butcher they booked stands at the edge with his cleavers, respectful and on the clock, because prime meat spoils in an hour and every speech is costing someone money.",
+  "roles": [
+    { "role": "tamer", "who": "the rex's rider for nine years, cast:pedestrian, who wants this to take as long as it takes" },
+    { "role": "tribe", "who": "four tribe-mates, cast:pedestrian, sad, and doing the sums on the meat" },
+    { "role": "butcher", "who": "a master butcher, cast:vendor, the best in the city, paid by the weight of what does not spoil" },
+    { "role": "scavengers", "who": "pteranodons, circling lower with every speech" }
+  ],
+  "place": ["park", "plaza", "quiet"],
+  "player": [
+    "Give a eulogy, short or long",
+    "Keep the pteranodons off the body",
+    "Buy the prime meat at a wake price, there and then",
+    "Bring ice, or a cooler truck, so the speeches can go on",
+    "Take a tooth while everyone has their eyes closed"
+  ],
+  "could_go": "The tamer sees the butcher check his watch, finishes the speech mid-sentence and nods to him. He hands her the first tooth before he cuts anything else. The tribe offer the player the saddle, because nobody else can bear to carry it.",
+  "beats": [
+    "The tamer stands on a cooler and starts at the beginning",
+    "The butcher checks his watch and says nothing, very loudly",
+    "A tribe-mate whispers the price of prime meat per hour",
+    "The pteranodons come lower; someone throws a can",
+    "The speech ends, or the butcher begins"
+  ],
+  "tone": ["wholesome", "dark", "comic"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["timing-dependency", "conflicting-objectives", "competent-npc", "social-obligation"],
+  "npc_objectives": [
+    { "role": "tamer", "wants": "a proper goodbye, for as long as it needs" },
+    { "role": "tribe", "wants": "their fair shares of meat, hide and saddle before any of it spoils" },
+    { "role": "butcher", "wants": "to start while the meat is prime, because his name rests on nothing wasted" },
+    { "role": "scavengers", "wants": "the body, before or after the speeches" }
+  ],
+  "without_player": "The speeches run long and the butcher waits until the last safe minute, then cuts so well that nothing is lost. The tribe split it evenly and the tamer keeps the tooth.",
+  "interruptions": [
+    "Rain cools the body and buys ten minutes, and the tamer starts a second speech",
+    "The rival tribe whose rex killed this one arrives with flowers, which nobody knows what to do with",
+    "A jogger stops, takes off her earbuds, and stands with them for a minute"
+  ],
+  "transferable_roles": [
+    "any beloved tame can be mourned: a stego that pulled a ferry, a tribe's oldest dodo",
+    "the butcher can be a tanner, a taxidermist, a museum buyer",
+    "the scavengers can be a scrap dealer's raptors or a street gang with knives"
+  ],
+  "persistent_effects": [
+    "a rex tooth hangs over the tribe's gate, and the player is welcome under it or not",
+    "the butcher sells to the player at his best price, or never",
+    "a small shrine appears where the rex fell, and other tamers leave things at it"
+  ],
+  "natural_variations": [
+    "a ferry company mourns the old brachio that carried its cables",
+    "a wake for a raptor pack's alpha, run by the pack",
+    "the tamer's speech names who killed the rex, and that person is here",
+    "the rex was insured and the adjuster wants to see the body before anyone cuts"
+  ],
+  "failure_conditions": [
+    "the meat spoils before anyone cuts",
+    "the pteranodons take the body"
+  ],
+  "reusable_mechanics": [
+    "a carcass whose value falls by the minute while people talk",
+    "a mourning group that remembers who stood with them",
+    "a master craftsman who works better for people he respects"
+  ],
+  "if_hostile": {
+    "harassed": "The tribe close round the body without a word; the butcher offers the player a cut of the meat to go and be rude somewhere else",
+    "attacked": "The tribe fight over their dead like a tribe; the butcher steps in with both cleavers and is very quick",
+    "killed": "Kill the tamer and the tribe postpone the wake until she walks back; the butcher packs up, the meat spoils, and the tribe bill the player for every kilo",
+    "after": "The tribe pin a reward for the player on their gate, and the butcher's guild will not buy meat from the player at any market in the city"
+  },
+  "worth": [
+    "a rex tooth, a trophy that brings luck to whoever was given it",
+    "prime meat bought at a wake price",
+    "the rex's old saddle, offered to whoever helped",
+    "the butcher's lesson: the player harvests more prime meat from then on",
+    "the tribe's favour: a welcome at their gate and a place in their next hunt"
+  ],
+  "needs": ["walk", "emote", "speech", "harvest", "trade", "give", "shoot", "crowd", "memory", "follow_up"],
+  "items": ["core:meat_prime", "core:hide", "core:keratin"],
+  "new_items": [
+    { "name": "rex tooth", "kind": "trophy", "why": "the keepsake from the body; a trophy that tribes hang at the gate and that carries a little luck" },
+    { "name": "butcher's cleaver", "kind": "tool", "why": "the master's tool; harvesting with it yields more prime meat and less spoiled" }
+  ],
+  "lines": [
+    "Nine years. He never bit anyone who didn't need it.",
+    "Take all the time you need. About forty minutes.",
+    "That's twelve kilos a speech, roughly.",
+    "Somebody throw a can at that bird.",
+    "First tooth's yours. It always is."
+  ],
+  "hours": [9, 18]
+}

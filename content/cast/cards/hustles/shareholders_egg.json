@@ -1,0 +1,41 @@
+{
+  "id": "hustles:shareholders_egg",
+  "name": "The shareholders' egg",
+  "pitch": "A promoter sells forty shares in one rex egg from champion parents, kept warm in a Cinder Cradle on a dolly. It hatches at level two, and the shareholders' meeting must now vote, with minutes, on what to do with it.",
+  "roles": [
+    { "role": "promoter", "who": "a man in a three-piece suit with a chalkboard share price and an incubator on a hand truck" },
+    { "role": "shareholders", "who": "forty pedestrians, workers and one vendor, each holding a paper certificate for a fortieth of a rex" },
+    { "role": "chair", "who": "a retired accountant who insists on minutes and a seconder for everything" },
+    { "role": "hatchling", "who": "a level-two baby rex that bites whoever is speaking" }
+  ],
+  "place": ["plaza", "landmark", "busy"],
+  "player": [
+    "Buy a share and move to sell the hatchling to Southside",
+    "Buy up shares cheap from people as they panic",
+    "Second every motion, especially the stupid ones",
+    "Feed the hatchling until it imprints on you, then claim the majority",
+    "Wheel the incubator away during the vote"
+  ],
+  "escalates": "If it imprints on the player, the meeting rules the player majority shareholder and liable for everything it eats. A week later the annual meeting gathers on the same plaza, the rex comes too, bigger, and eats the chalkboard and the promoter.",
+  "beats": [
+    "The promoter sells shares and chalks the price higher",
+    "The incubator dings and forty people crowd in",
+    "Level two; the price is rubbed out",
+    "The chair calls the meeting to order and motions fly",
+    "The hatchling is sold, kept, voted out, or follows the player",
+    "A week later the meeting gathers again, with a bigger rex"
+  ],
+  "tone": ["comic", "dark", "absurd"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "carry", "follow", "crowd", "memory", "follow_up"],
+  "items": ["core:rex_egg", "core:meat_prime"],
+  "lines": [
+    "One egg. Two champions. Forty owners. What could go down?",
+    "Level two is a starting level. A strong start.",
+    "Motion to feed it. Seconded. Motion to feed it the promoter.",
+    "Let the minutes show the asset has bitten the chair. Again.",
+    "Any other business? It's eating the other business."
+  ],
+  "hours": [10, 19]
+}

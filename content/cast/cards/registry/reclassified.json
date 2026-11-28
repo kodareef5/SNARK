@@ -1,0 +1,101 @@
+{
+  "format": 2,
+  "id": "registry:reclassified",
+  "name": "Parasaurs are vehicles now",
+  "pitch": "At midnight the city reclassified parasaurs as vehicles, so by noon each needs plates and insurance or it is towed. Most owners are furious, but one farmer has read the whole ordinance and is riding hers in the bus lane, parking free in the car park and taking fares.",
+  "roles": [
+    { "role": "farmer", "who": "a farmer in a sun hat, cast:pedestrian, with the ordinance in her pocket, highlighted in three colours" },
+    { "role": "clerk", "who": "the transport office clerk who wrote the rule to end parasaur double-parking, selling plates from a folding table" },
+    { "role": "broker", "who": "an insurance broker, cast:vendor, selling parasaur cover by the hour under a parasol" },
+    { "role": "tow", "who": "a tow crew, cast:worker, paid per tow, whose truck cannot lift a parasaur" },
+    { "role": "cabbie", "who": "a taxi driver at the rank, cast:worker, watching the farmer take his fares" },
+    { "role": "owners", "who": "a dozen parasaur owners, cast:pedestrian, queuing at the clerk's table and arguing with each other" }
+  ],
+  "place": ["road", "parking", "queue", "plaza", "busy"],
+  "player": [
+    "Sell owners plates you made yourself",
+    "Ride the farmer's parasaur taxi and learn the loopholes",
+    "Lend the tow crew a tame that can lift a parasaur, for a share",
+    "Argue at the clerk's table that a trike with a cart is a vehicle too",
+    "Insure a parasaur and then crash a car into it",
+    "Help the cabbie get the farmer off his rank"
+  ],
+  "could_go": "The tow crew pays the player to lift parasaurs with a trike. By three the impound is full, and the clerk, swamped by complaints, rules that towed parasaurs may wait parked in the street, free, which is where they started.",
+  "beats": [
+    "Parasaur owners queue at a folding table under a new sign",
+    "The tow truck backs up to a parasaur, and its winch whines and gives up",
+    "The farmer rides past in the bus lane, ringing a bell, with a fare on her back",
+    "The cabbie steps out of his taxi and reads her plate",
+    "The broker raises his hourly price",
+    "Noon comes, and the plated, the towed and the clever part ways"
+  ],
+  "tone": ["comic", "political", "absurd"],
+  "size": "group",
+  "repeat": "once",
+  "mechanisms": ["literal-rule", "institutional-conflict", "economic-exploitation", "competent-npc", "competing-services"],
+  "npc_objectives": [
+    { "role": "farmer", "wants": "every privilege a vehicle has, and not one of its costs" },
+    { "role": "clerk", "wants": "the fee revenue, and his rule to stand" },
+    { "role": "broker", "wants": "as many policies as there are parasaurs" },
+    { "role": "tow", "wants": "tows, and a way to lift what they tow" },
+    { "role": "cabbie", "wants": "his rank and his fares back" },
+    { "role": "owners", "wants": "to pay nothing and keep their animals" }
+  ],
+  "without_player": "By evening half the parasaurs are plated, a quarter towed, and the farmer has a queue of fares. At midnight the council reverses the rule, and she re-registers hers as a historic vehicle, exempt from everything for ever.",
+  "interruptions": [
+    "A wild parasaur herd walks down the boulevard with no plates, and the tow crew has to decide if wild counts",
+    "A brachio arrives to ask, slowly, through its owner, whether it is a building",
+    "The bus driver whose lane the farmer is using offers her a job"
+  ],
+  "transferable_roles": [
+    "any common tame can be reclassified: dodos as poultry, trikes as plant machinery, pteranodons as aircraft",
+    "a tribe can be classed a business overnight and owe tax",
+    "a gang can sell the plates in place of the clerk"
+  ],
+  "persistent_effects": [
+    "plated parasaurs keep their plates, and NPC drivers treat them as traffic",
+    "the farmer's parasaur taxi runs in that district from then on",
+    "the clerk keeps the table, and next month reclassifies something else"
+  ],
+  "natural_variations": [
+    "dodos become pets overnight and need a dog licence",
+    "beds become property and a sleeping body needs a deed",
+    "trikes become forklifts and need a certified driver",
+    "raptors become weapons and need a permit to carry"
+  ],
+  "failure_conditions": [
+    "the council reverses the rule early",
+    "a storm clears the streets and nobody is out to be towed"
+  ],
+  "reusable_mechanics": [
+    "a rule that reclassifies a kind of tame and changes what NPCs do with it",
+    "a clever NPC who reads a new rule for loopholes before anyone else",
+    "a tow crew paid per tow who needs help to tow tames"
+  ],
+  "if_hostile": {
+    "harassed": "The owners pass the hat and pay the player to go and harass the clerk instead",
+    "attacked": "The farmer's parasaur kicks hard, and she points out that under the ordinance the player has just been in a road accident and owes her insurance",
+    "killed": "A parasaur whose owner dies is an abandoned vehicle, and the tow crew hooks it within a minute and offers the player the finder's share",
+    "after": "The farmer's taxi will not pick the player up, and the owners pin the player's face on the board by the taxi rank, where every cabbie in the district reads it"
+  },
+  "worth": [
+    "a tame licence plate, which lets the player's tame use vehicle lanes and car parks",
+    "the farmer's annotated ordinance: a page of loopholes the player can use with the city",
+    "a share of the tow crew's fees for lifting parasaurs",
+    "a parasaur taxi ride across town, cheaper than a cab",
+    "luck: one of the clerk's plates has a lucky number, and NPC drivers give way to it"
+  ],
+  "needs": ["walk", "drive", "ride", "emote", "speech", "queue", "trade", "give", "crowd", "memory"],
+  "new_items": [
+    { "name": "tame licence plate", "kind": "tame_gear", "why": "a plate on a saddle that makes NPC traffic and wardens treat the tame as a vehicle; for lanes, car parks and tolls" },
+    { "name": "annotated ordinance", "kind": "document", "why": "the farmer's copy, with every loophole marked; a document that can win any argument with a city clerk once" }
+  ],
+  "lines": [
+    "Section four. Vehicles may use the bus lane if carrying a fare. I have a fare.",
+    "Plates are forty, insurance is the gentleman under the parasol.",
+    "My winch is rated for a sedan. That is not a sedan.",
+    "She's taking fares on a parasaur! Where's the meter? Where's her meter?",
+    "Three policies left at this price. Two. Your parasaur is eating my parasol."
+  ],
+  "hours": [8, 18]
+}

@@ -1,0 +1,93 @@
+{
+  "format": 2,
+  "id": "habits:the_birdwatcher",
+  "name": "The birdwatcher",
+  "pitch": "Pteranodons reach a supply drop before anyone, because the crates carry meat, and a retired birdwatcher reads their circling well enough to walk to every drop first. A tribe's scout has learned to follow her instead of the birds, and she has learned to watch the wrong birds when he is behind her.",
+  "roles": [
+    { "role": "birdwatcher", "who": "a retired woman in a sun hat with old binoculars, cast:pedestrian, who pays her rent from what is in the crates" },
+    { "role": "scout", "who": "a tribe's scout, cast:gang_red, patient and nearly as good, who stopped looking up a month ago" }
+  ],
+  "place": ["sidewalk", "park", "rooftop", "quiet"],
+  "player": [
+    "Watch the birds yourself and beat them both to the crate",
+    "Tell her the scout is half a block behind",
+    "Tell the scout she has been leading him to empty car parks",
+    "Offer her a lift to the real drop for a share",
+    "Shoot the pteranodons off the crate and see who comes running"
+  ],
+  "could_go": "She leads the scout to an empty car park, sits on a bench, and pours tea. The player has watched the real flock drop over a roof two streets away and gets there first. She finds them at the crate and asks, politely, for a third.",
+  "beats": [
+    "She stops, raises the binoculars, and counts wings",
+    "Half a block behind, the scout stops too",
+    "She turns into a side street, away from the birds",
+    "The flock drops over a roof somewhere else",
+    "Someone reaches the crate: her, him, the birds, or the player"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["learned-behavior", "hidden-information", "competent-npc", "persistent-investigation"],
+  "npc_objectives": [
+    { "role": "birdwatcher", "wants": "to reach each drop alone, and keep the one skill that pays her rent" },
+    { "role": "scout", "wants": "drops for his tribe without the years it took her to read birds" }
+  ],
+  "without_player": "She leads him to an empty lot twice, then lets him have a small drop on the third day, so he keeps following her and never learns to look up.",
+  "interruptions": [
+    "A drop lands in the middle of the street in plain sight, and every pteranodon in the district comes at once",
+    "A raptor is already at the crate; the birds circle high, and she reads it and stops",
+    "A strong wind pushes the flock off its circle, and for once she guesses like everyone else"
+  ],
+  "transferable_roles": [
+    "anyone who reads animals for loot: a fisherman reading birds for shoals, a scavenger reading raptors for bodies",
+    "the scout can be a rival pensioner, a courier firm, or a tribe of players' worth of NPCs"
+  ],
+  "persistent_effects": [
+    "while she trusts the player, she points out the next drop's flock to them",
+    "a scout who was beaten learns to follow the player instead",
+    "a flock that is shot at learns to circle higher over that district, and drops get harder to read"
+  ],
+  "natural_variations": [
+    "a scavenger who reads where raptors gather to find fresh bodies to loot",
+    "a miner who finds ore where the trikes lick the rocks",
+    "an old man who reads dodos to find a berry patch nobody else knows",
+    "a raider who reads the pteranodons circling a new base for its feeding trough",
+    "a fisherman who knows the megalodon is close when the gulls go quiet"
+  ],
+  "failure_conditions": [
+    "no drop falls today",
+    "the flock is shot out of the sky",
+    "the scout gives up and goes back to looking at maps"
+  ],
+  "reusable_mechanics": [
+    "creatures used as a sensor for loot",
+    "following the follower, and a decoy that keeps a tail",
+    "a skill an NPC teaches to whoever earns it"
+  ],
+  "if_hostile": {
+    "harassed": "She hands the player the binoculars, points kindly at the wrong birds, and walks off in the other direction",
+    "attacked": "She lies down and stops breathing, a trick she learned watching dodos; the scout, who needs her alive, comes running and fights for her",
+    "killed": "The binoculars and her bird notebook drop; the scout takes both, and finds the notebook is in a shorthand only she can read",
+    "after": "She respawns and for a week reaches every drop near the player first; each crate is empty but for one pressed pteranodon feather on top"
+  },
+  "worth": [
+    "the supply drop itself: gear, ammo, blueprints, and whatever meat the birds left",
+    "a third of every drop she finds, if the player drives her or guards her",
+    "the scout's tribe pays well for the trick of reading the birds",
+    "her lesson: after three drops together, the player can read a circling flock on the map",
+    "luck: a pressed pteranodon feather from her notebook, a finder's charm"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "follow", "give", "memory", "follow_up", "talk"],
+  "items": ["core:spyglass", "core:meat"],
+  "new_items": [
+    { "name": "bird notebook", "kind": "document", "why": "her shorthand of flock shapes; read, it marks circling flocks on the map as likely drops, bodies or nests" },
+    { "name": "pressed feather", "kind": "charm", "why": "her calling card and a finder's charm; a small boost to supply drop loot for a day" }
+  ],
+  "lines": [
+    "Seven wings, low, tight. That's meat. That's a crate.",
+    "Lovely afternoon for it. For a walk. Just a walk.",
+    "He's behind the van, dear. He's always behind something.",
+    "Look up. Nobody looks up. That's the whole trick.",
+    "A third, I think, for the birds."
+  ],
+  "hours": [8, 19]
+}

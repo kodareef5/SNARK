@@ -1,0 +1,41 @@
+{
+  "id": "beach:umbrella_claim",
+  "name": "Ten paces apart",
+  "pitch": "At dawn a man plants beach umbrellas every ten paces to claim the whole beach for his family reunion, and the reunion next door fills every gap with their own. By noon nobody can lie down, and a tribe arrives with C4 to clear the spawn.",
+  "roles": [
+    { "role": "organiser", "who": "a man in a REUNION ORGANISER lanyard with eighty umbrellas in a van, cast:beachgoer" },
+    { "role": "rival", "who": "the head of the other family, with a cooler on wheels and her own umbrellas, cast:beachgoer" },
+    { "role": "families", "who": "two reunions of cousins and uncles, and one man who came for neither, cast:beachgoer" },
+    { "role": "tribe", "who": "three tribe members in flak armour who only want to land their boat" },
+    { "role": "lifeguard", "who": "a lifeguard, cast:worker, who can no longer see the sea from the tower" }
+  ],
+  "place": ["beach", "spawn", "parking", "busy"],
+  "player": [
+    "Plant one umbrella in the last gap and claim the beach for yourself",
+    "Sell umbrellas to both families out of the back of a van",
+    "Tell the tribe whose umbrellas they are",
+    "Knock one over and blame the other family"
+  ],
+  "escalates": "The tribe blows a lane to the water. Both reunions unite, raid the tribe's boat and take it out to sea; the player who sold both sides umbrellas is chased by all three. Next week the organiser is back, with umbrellas made of metal.",
+  "beats": [
+    "Dawn: umbrellas go in, ten paces apart",
+    "The other family fills the gaps, one by one",
+    "Noon: the beach is a maze of shade and no one can sit down",
+    "The tribe comes in to land and finds no beach",
+    "A blast, a raid, or a truce over the cooler",
+    "Next week: metal umbrellas"
+  ],
+  "tone": ["comic", "obnoxious"],
+  "size": "big",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "weapon", "emote", "speech", "trade", "crowd", "sail", "memory", "follow_up"],
+  "items": ["core:c4", "core:hatchet"],
+  "lines": [
+    "Ten paces. Ten paces is the rule.",
+    "Every gap is a gap for family.",
+    "We need to land a boat. Whose are all these?",
+    "If you can see sand, somebody missed a spot.",
+    "This is not an umbrella. This is a foundation."
+  ],
+  "hours": [5, 20]
+}

@@ -1,0 +1,40 @@
+{
+  "id": "neighbours:hoa_election",
+  "name": "Item four: the dinosaur",
+  "pitch": "The HOA meets in a garage to re-elect its president, unopposed for twelve years. Anyone on the street may stand, the gardener has never been allowed to speak, and the corner lot is legally owned by a dodo.",
+  "roles": [
+    { "role": "president", "who": "the HOA president with a gavel, a lectern made of paint tins, and twelve years of minutes" },
+    { "role": "gardener", "who": "the gardener, cast:worker, who mows every lawn in the room and sits at the back" },
+    { "role": "members", "who": "six homeowners on folding chairs, cast:pedestrian, each with one complaint about a bin" },
+    { "role": "dodo", "who": "a dodo in the front row, left the corner lot in a will" }
+  ],
+  "place": ["quiet", "park"],
+  "player": [
+    "Stand for president with a speech of one word",
+    "Nominate the gardener and whip the vote",
+    "Bribe the dodo with berries",
+    "Ride your rex in as a plus one and claim it as a household",
+    "Object to every motion until they adjourn"
+  ],
+  "escalates": "If the gardener wins, his first act is to fine every lawn he has ever mowed, starting with the president's. The old president asks him for work and is given the dodo to look after.",
+  "beats": [
+    "Chairs, a gavel and a sign-in sheet; the president calls the meeting",
+    "Items one to three are about each other's bins",
+    "Item four is the dinosaur, and somebody stands against him",
+    "The vote, with the dodo's ballot counted last",
+    "A new president, the old one, or the player"
+  ],
+  "tone": ["political", "obnoxious", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "ride", "crowd", "memory"],
+  "items": ["core:berry"],
+  "lines": [
+    "Item four. The dinosaur. We all know which dinosaur.",
+    "I've mowed your lawns for twelve years. I'd like a turn with the hammer.",
+    "The chair recognises the dodo.",
+    "The dodo abstains. The dodo always abstains.",
+    "Motion to fine the motion."
+  ],
+  "hours": [18, 22]
+}

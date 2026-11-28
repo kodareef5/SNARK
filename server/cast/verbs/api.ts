@@ -69,6 +69,16 @@ export interface Body {
   killer: string | null;
   /** A gunfight it is in (server/cast/gunfire.ts). */
   gun?: Gunfire | null;
+  /** Survivors it went for first: one that fights back at it is defending itself. */
+  first: Set<string>;
+  /** Survivors whose menace hurting it raised already. */
+  hurtBy: Set<string>;
+  /** Playing dead before a survivor: since when, and since when that survivor last looked away (-1 while it looks). */
+  down: { player: string; since: number; away: number } | null;
+  /** It called a friend over already. */
+  called: boolean;
+  /** It was someone as it came in: featured, or a named person. What a player does to it weighs more. */
+  mattered: boolean;
   /** Standing at the walker gate: its next walk waits while a survivor's view it is in holds CastWalkersMost walking. */
   waiting?: boolean;
   /** Walking a stroll it began out of every survivor's view, to be there sooner. */

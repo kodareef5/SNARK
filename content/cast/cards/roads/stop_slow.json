@@ -1,0 +1,38 @@
+{
+  "id": "roads:stop_slow",
+  "name": "The man with the paddle",
+  "pitch": "A road worker has held a STOP paddle for fourteen hours over a hole nobody is digging. Then the councilman's motorcade arrives, late for his own ribbon-cutting, and the paddle still says STOP.",
+  "roles": [
+    { "role": "flagger", "who": "a road worker in an orange vest, cast:worker, with a lunchbox he has not been allowed to open" },
+    { "role": "councilman", "who": "a city councilman in the back of a black sovereign, holding giant scissors" },
+    { "role": "driver", "who": "his driver, who obeys whoever is holding the paddle" }
+  ],
+  "place": ["road", "busy", "corner", "construction"],
+  "player": [
+    "Hold the paddle for him so he can finally eat his lunch",
+    "Flip the paddle to SLOW behind his back",
+    "Snatch the paddle and run off down the road with it",
+    "Drive straight through the cones and into the hole"
+  ],
+  "escalates": "Whoever holds the paddle runs the road, and the motorcade obeys the player too. The councilman offers the flagger a job, a raise, then his own seat; a trike wanders into the hole, the paddle stays on STOP, and the ribbon-cutting happens here, on a cone.",
+  "beats": [
+    "The flagger holds STOP over an empty hole; traffic idles",
+    "The motorcade pulls up and honks twice, politely, then not",
+    "The councilman gets out and pleads, then bargains",
+    "The paddle turns, changes hands, or is stolen",
+    "The motorcade drives on, waits, or walks"
+  ],
+  "tone": ["political", "absurd"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "drive", "emote", "speech", "talk", "give", "carry"],
+  "items": ["core:jerky"],
+  "lines": [
+    "Paddle says stop.",
+    "Do you know who I am? / Yes, sir. Paddle says stop.",
+    "Fourteen hours. Nobody has told me what we're digging.",
+    "Name your price. Any price. Is that a sandwich?",
+    "I'm opening this road in ten minutes! / Not this one."
+  ],
+  "hours": [7, 19]
+}

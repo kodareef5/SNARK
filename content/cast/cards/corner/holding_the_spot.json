@@ -1,0 +1,89 @@
+{
+  "format": 2,
+  "id": "corner:holding_the_spot",
+  "name": "Holding the spot",
+  "pitch": "A café owner ties dodos in the parking spaces outside, because a tethered animal counts as a parked vehicle and cannot be towed. A van driver who has circled for twenty minutes wants the last space, and he is not paying a dodo for it.",
+  "roles": [
+    { "role": "keeper", "who": "the café's owner, a sharp businesswoman with six dodos on leads and a cash tin, cast:vendor" },
+    { "role": "driver", "who": "a delivery driver in a hurry, cast:worker, with a fridge in the back of his van that has started to drip" }
+  ],
+  "place": ["parking", "storefront", "corner", "busy"],
+  "player": [
+    "Buy the space and park your own car in it",
+    "Untie the dodo and ride it off",
+    "Carry the driver's fridge from the far car park, for a fee",
+    "Start a rival service on the next block with a trike, which holds three spaces",
+    "Ask the keeper for a job walking the dodos"
+  ],
+  "could_go": "He haggles from nothing to five, she holds at ten, and the dodo sits down in the space. The player offers to carry the fridge from round the corner for seven, and the keeper hires the player to do it for every van that stops.",
+  "beats": [
+    "The van slows, signals, and sees the dodo",
+    "He honks; the dodo looks at him",
+    "The keeper steps out with a price written on a little card",
+    "They haggle while the fridge drips",
+    "The dodo is paid off, untied, ridden off, or kept"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["literal-rule", "economic-exploitation", "ownership-dispute", "competent-npc"],
+  "npc_objectives": [
+    { "role": "keeper", "wants": "steady trade, and a public street sold at ten dollars a dodo" },
+    { "role": "driver", "wants": "to unload before the fridge thaws, without paying anyone for a public space" }
+  ],
+  "without_player": "He pays her seven, she unties the dodo, and the dodo walks itself back to the café door to wait for the next car.",
+  "interruptions": [
+    "A wild raptor eyes the dodos, the keeper calls them all inside, and five cars dive for six spaces",
+    "A parking warden tickets a dodo for an expired meter, and the keeper pays happily: a ticketed dodo is a legally parked one",
+    "A rex walks down the street and the driver parks on the pavement without asking anyone"
+  ],
+  "transferable_roles": [
+    "any shopkeeper can run dodos; a gang can run the same racket with raptors and no prices",
+    "the driver can be a tourist, an ambulance, or the mayor's car"
+  ],
+  "persistent_effects": [
+    "the block keeps dodos in its spaces from then on, or never again if the racket was broken",
+    "a player who worked for her gets a space with a dodo that knows their car",
+    "drivers on that block wave at the player's car, or key it"
+  ],
+  "natural_variations": [
+    "a beach where carbonemys hold the best towel spots",
+    "a stego holding three spaces outside a church for a wedding",
+    "a dodo holding a place in the bank queue",
+    "a man who holds his space by lying in it and sleeping",
+    "a gang holding a whole street with raptors for a car meet"
+  ],
+  "failure_conditions": [
+    "every dodo is untied, stolen or eaten",
+    "the café closes for the day"
+  ],
+  "reusable_mechanics": [
+    "a tame tied in place that counts as a parked vehicle",
+    "an NPC who sells something public",
+    "a tame that walks home when untied"
+  ],
+  "if_hostile": {
+    "harassed": "She offers the player a space, then leads a dodo into the one their car is pulling into",
+    "attacked": "She whistles, six dodos mob the player, she throws hot coffee and takes the cash tin inside",
+    "killed": "The driver takes the space; the dodos walk themselves into the café, and next day her cousin runs the spaces with a raptor among the dodos",
+    "after": "Whenever the player drives down that block, every space holds a dodo and none is for sale to them"
+  },
+  "worth": [
+    "a fee for each fridge or crate carried from the far car park",
+    "a hitching lead from her, so a small tame of the player's holds their car's space where nobody can tow it",
+    "a stolen dodo: slow, but an egg a day",
+    "the café's back door, which opens on the alley a raid crew uses to move loot"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "trade", "ride", "carry", "memory"],
+  "items": ["core:dodo_egg"],
+  "new_items": [
+    { "name": "hitching lead", "kind": "tame_gear", "why": "ties a small tame in place, where it holds a parking space, a queue place or a door; many cards and players can use a placeholder animal" }
+  ],
+  "lines": [
+    "That's not a space. That's Doris.",
+    "Ten dollars, or Doris stays.",
+    "She's a parked vehicle. She's got a leg on each corner.",
+    "My fridge is crying."
+  ],
+  "hours": [7, 19]
+}

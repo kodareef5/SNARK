@@ -1,0 +1,38 @@
+{
+  "id": "timber:foraging_date",
+  "name": "The foraging date",
+  "pitch": "A first date in the park goes two ways at once: he packed a picnic and a candle, she brought her stego and an empty saddle bag she means to fill with berries. The stego settles it by eating the picnic, the candle and the bush he meant to kiss her behind.",
+  "roles": [
+    { "role": "romantic", "who": "a man in his thirties in a linen shirt, with a basket, a blanket and one scented candle" },
+    { "role": "forager", "who": "a woman in her thirties in work gloves, who calls this a date and also a berry run" },
+    { "role": "stego", "who": "her tame stego, with a harvesting saddle and three hundred empty slots" }
+  ],
+  "place": ["park", "quiet"],
+  "player": [
+    "Lend him a sickle so he can keep up",
+    "Tell her he's only after her berries",
+    "Steal the picnic basket before the stego does",
+    "Ride the stego off with a full saddle"
+  ],
+  "escalates": "If the player rides off with the stego, the two chase the player together, find they run well as a pair, and by the end they are holding hands and calling the player their first enemy as a couple.",
+  "beats": [
+    "He spreads the blanket; she points at the bushes",
+    "Each steers the other toward their own plan",
+    "Innuendo about bushes, saddles and how much she can carry",
+    "The stego eats the picnic",
+    "A kiss, a walkout, or a chase after a stolen stego"
+  ],
+  "tone": ["racy", "crude", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "harvest", "give", "ride", "follow"],
+  "items": ["core:berry", "core:sickle"],
+  "lines": [
+    "I thought we'd lie on the grass. You thought we'd strip the bushes.",
+    "Don't be shy. Get your hands in there. Gently, they bruise.",
+    "Three hundred slots, and I fill every one on a first date.",
+    "Is it always this big? The saddle. I meant the saddle.",
+    "He ate the candle. Is that a good sign?"
+  ],
+  "hours": [10, 20]
+}

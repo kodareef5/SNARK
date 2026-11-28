@@ -1,0 +1,92 @@
+{
+  "format": 2,
+  "id": "trades:rubble_rights",
+  "name": "Rubble rights",
+  "pitch": "Two raid clean-up crews reach a freshly blown NPC base at once, and since the city pays by the ton and salvage goes to whoever clears it, they race shovel for shovel. Then the owner respawns, sees her things going into skips, and both foremen offer her a deal.",
+  "roles": [
+    { "role": "foreman", "who": "Dana, a clean-up foreman with a bulldozer stego, fast and fair, who has cleared three hundred raids" },
+    { "role": "crew", "who": "a rival crew of four with shovels and a skip lorry, cast:worker, cheaper and slower and not above padding a skip" },
+    { "role": "owner", "who": "the base's owner, cast:pedestrian, freshly respawned in her underwear, who wants her safe and her photo albums" },
+    { "role": "clerk", "who": "a city clerk with a weighbridge and a sandwich, who pays by the ton and checks every skip" }
+  ],
+  "place": ["sidewalk", "road", "construction", "quiet"],
+  "player": [
+    "Join a crew for a share of the salvage",
+    "Help the owner reach her safe before the skips leave",
+    "Sign the clearing contract yourself and hire both crews",
+    "Pad a skip with stone",
+    "Sell the owner's things back to her"
+  ],
+  "could_go": "Dana gives the owner ten minutes to carry what she loves before the stego goes in. The player carries the safe for a share, and the clerk catches the rival crew's skip of stone and docks them.",
+  "beats": [
+    "Smoke clears; two crews pull up at the kerb",
+    "Shovels race; the stego shoves a wall into a skip",
+    "The owner runs back in her underwear",
+    "Both foremen hold out a clipboard to her",
+    "The clerk weighs the skips and pays by the ton"
+  ],
+  "tone": ["comic"],
+  "size": "group",
+  "repeat": "often",
+  "mechanisms": ["competing-services", "ownership-dispute", "competent-npc", "economic-exploitation", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "foreman", "wants": "the contract and the salvage, by being the crew the owner trusts" },
+    { "role": "crew", "wants": "the tonnage, whatever the skips hold" },
+    { "role": "owner", "wants": "her safe and her albums before the skips leave" },
+    { "role": "clerk", "wants": "honest weights, and her lunch" }
+  ],
+  "without_player": "The owner signs with Dana and saves what she can carry. The rival crew pads a skip, the clerk docks them, and the owner rebuilds by dusk with Dana's leftover stone.",
+  "interruptions": [
+    "The raiders come back for a bag they forgot and ask the crews politely if they have seen it",
+    "The stego finds the base's berry store and stops work to eat it"
+  ],
+  "transferable_roles": [
+    "any raided NPC base, including one the player raided",
+    "a car crash in place of a raid, with a tow truck and a scrap man",
+    "a collapsed tribe vault with a salvage firm"
+  ],
+  "persistent_effects": [
+    "the lot is cleared and rebuilt, or left as rubble for a week",
+    "Dana's crew turns up after the player's own raids on NPC bases and pays for tip-offs",
+    "the owner remembers who carried her safe"
+  ],
+  "natural_variations": [
+    "a crew that arrives before the raid has finished",
+    "a crew that clears the wrong house on the street",
+    "a raided bar whose bartender wants the bar top saved",
+    "a crew whose stego is rented from a kennel by the day",
+    "a base raided twice in a night, with two owners and one pile"
+  ],
+  "failure_conditions": ["one crew finishes before the other arrives", "the owner respawns far away"],
+  "reusable_mechanics": [
+    "raid wreckage that NPC crews clear and sell by weight",
+    "salvage rights won by signing a contract",
+    "a crew that follows the world's real raids"
+  ],
+  "if_hostile": {
+    "harassed": "Dana says anyone on her site is either working or rubble, and hands the player a shovel",
+    "attacked": "Dana turns the stego toward the player, and for once the rival crew joins in",
+    "killed": "The player's bag is shovelled into a skip, weighed, and paid out to the city by the ton",
+    "after": "For a week clean-up crews follow the player's raids to get there first, and their yards will not sell the player stone, wood or metal"
+  },
+  "worth": [
+    "salvage from the skips: metal, wood and stone",
+    "a share of the tonnage pay",
+    "the owner's thanks for her safe: cash, a key, or a favour",
+    "Dana's tip-off line: she pays for word of a fresh raid on an NPC base",
+    "luck: one skip holds the raiders' forgotten C4"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "carry", "ride", "crowd", "memory", "follow_up"],
+  "items": ["core:stone", "core:wood", "core:ingot", "core:c4"],
+  "new_items": [
+    { "name": "skip", "kind": "structure", "why": "holds rubble and salvage; its owner sells what is in it by weight, and anyone can pad it" },
+    { "name": "clearing contract", "kind": "document", "why": "gives its holder salvage rights on a wrecked lot; NPC crews respect it and owners sign it" }
+  ],
+  "lines": [
+    "Ten minutes. Carry what you love. The stego does the rest.",
+    "City pays by the ton, love. Not by the photo album.",
+    "My safe! That's my safe in your skip!",
+    "Who put a boulder in a skip of plaster? Every single week.",
+    "Sign with me and you keep the albums. Sign with them and you keep a receipt."
+  ]
+}

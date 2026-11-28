@@ -1,0 +1,89 @@
+{
+  "format": 2,
+  "id": "menace_b:the_rematch",
+  "name": "The rematch",
+  "pitch": "A man the player killed last week for his bike walks up in better gear and asks for a fair fight at noon by the fountain. He has spent the week with a trainer, she has been watching the player's fights, and her fee is riding on him.",
+  "roles": [
+    { "role": "challenger", "who": "a soft-handed accountant the player killed for his bike, cast:pedestrian, now in hide armour and very focused" },
+    { "role": "trainer", "who": "a former pit fighter with a stopwatch and a notebook, cast:worker, who has studied every fight the player had on her street" }
+  ],
+  "place": ["plaza", "park", "landmark"],
+  "player": [
+    "Turn up and fight fair",
+    "Shoot him at eleven, before the fight",
+    "Bribe the trainer to throw it",
+    "Bet on yourself with the trainer",
+    "Give him the bike back and skip the whole thing"
+  ],
+  "could_go": "The player turns up with a rifle. The trainer shrugs and walks her pupil behind the fountain, and the player learns she spent the week teaching him the bola. The player wakes up tied by the ankles; he takes back his bike and nothing else.",
+  "beats": [
+    "He walks up and states the time and the place",
+    "The trainer stands back with a stopwatch and a notebook",
+    "At noon he steps in, guard up, the way she taught him",
+    "She shouts the one thing she noticed about the player's swing",
+    "One of them rides off on the bike"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["relationship-development", "competent-npc", "persistent-investigation", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "challenger", "wants": "his bike back, and to stop flinching on that street" },
+    { "role": "trainer", "wants": "her pupil to win, her fee paid, and the player's other victims as her next clients" }
+  ],
+  "without_player": "He waits until one, chalks NO SHOW on the fountain, and the trainer takes him for a coffee and turns to the next menace in her notebook.",
+  "interruptions": [
+    "A rex comes to drink at the fountain at noon, and both fighters wait politely",
+    "His ex-wife walks past and he drops his guard; the trainer calls a timeout",
+    "A stranger asks the trainer for lessons in the middle of the fight"
+  ],
+  "transferable_roles": [
+    "anyone the player really killed, robbed or ran over can be the challenger",
+    "any coach, from a gym, a ranch or a gang, can be the trainer"
+  ],
+  "persistent_effects": [
+    "win or lose, he greets the player by name from then on",
+    "if he wins, the trainer gets a waiting list of the player's other victims, and a new challenger comes each week",
+    "a player who lost fair gets a favour: he does their tribe's books once, free"
+  ],
+  "natural_variations": [
+    "a woman whose car the player stole, back in a faster one for a race",
+    "a rancher whose raptor the player killed, back with a better-trained one",
+    "a builder whose wall the player blew, daring them to break the new one",
+    "a vendor the player robbed, back with a shotgun and a lawyer",
+    "a fisherman whose boat the player sank, offering a race to the buoy"
+  ],
+  "failure_conditions": [
+    "the player logs off before noon",
+    "something else kills him on the way"
+  ],
+  "reusable_mechanics": [
+    "an NPC who remembers a real act and returns days later, stronger",
+    "a trainer who studies the player's actual fight history",
+    "a fair-fight challenge with a set time and place"
+  ],
+  "if_hostile": {
+    "harassed": "He does not rise to it; the trainer tells him it is the player warming up, and to watch the feet",
+    "attacked": "Jump him before noon and the trainer steps in herself, fights very well, and calls it an early start",
+    "killed": "He walks back from the spawn point and asks for tomorrow at noon; she raises her fee and he pays it",
+    "after": "Each loss makes him better: by the third rematch he brings a crossbow and a bola, and if he ever wins he never asks again, and tells the street whether the player fought fair"
+  },
+  "worth": [
+    "his bike, or the trainer's stake if the player bet on themselves and won",
+    "the trainer's notes on the player's own swing, a short melee boost",
+    "his hide helmet as a trophy if he concedes",
+    "a favour from an accountant who knows who in the city is hiding money"
+  ],
+  "needs": ["walk", "speech", "emote", "weapon", "memory", "follow_up", "trade"],
+  "new_items": [
+    { "name": "trainer's notes", "kind": "consumable", "why": "her one lesson on the player's flaw; a short melee boost any coach in the game could sell" },
+    { "name": "challenge card", "kind": "document", "why": "names a time and place for a fair fight; any NPC with a grudge could hand one over" }
+  ],
+  "lines": [
+    "Noon. The fountain. Bring the bike or bring your fists.",
+    "Watch the left. They always drop the left.",
+    "I've been practising. Ask her.",
+    "Win or lose, my fee's the same."
+  ],
+  "hours": [10, 14]
+}

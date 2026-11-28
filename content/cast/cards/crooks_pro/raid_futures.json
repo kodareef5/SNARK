@@ -1,0 +1,98 @@
+{
+  "format": 2,
+  "id": "crooks_pro:raid_futures",
+  "name": "Raid futures",
+  "pitch": "A raid crew cannot afford tonight's C4, so the planner sells shares in the loot at a diner table, one hide a share. A retired accountant wants to see the target first, and if she does not like it, warning the target pays her better than buying in.",
+  "roles": [
+    { "role": "planner", "who": "a charming raid planner with a share book and a map of an NPC tribe's compound, good with numbers and better with people" },
+    { "role": "demolitionist", "who": "the crew's demolitionist, cast:gang_red, who knows exactly how much C4 the wall needs and will not go in with less" },
+    { "role": "accountant", "who": "a retired accountant in a cardigan, cast:pedestrian, who invests in raids and has never lost money" },
+    { "role": "small_investor", "who": "a night-shift worker, cast:worker, who has brought his rent in a paper bag" }
+  ],
+  "place": ["diner", "quiet"],
+  "player": [
+    "Buy shares, and ask what the target really holds",
+    "Scout the target for the accountant, for a fee",
+    "Supply the C4 yourself for a big share",
+    "Sell the share list to the target tribe",
+    "Buy the worker's share off him before he loses his rent",
+    "Raid the compound first, tonight, with what you heard"
+  ],
+  "could_go": "The accountant pays the player to look at the compound. The player reports a turret on the east wall; the demolitionist says that doubles the C4, the share price doubles, and the worker sells his share to the player for exactly his rent.",
+  "beats": [
+    "The planner spreads a map between the ketchup and the coffee",
+    "One hide a share, payable in loot by breakfast",
+    "The accountant asks to see the wall",
+    "The demolitionist does the sums on a napkin",
+    "The worker counts his rent twice",
+    "Shares sell, the price moves, or the table empties"
+  ],
+  "tone": ["comic", "political"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["economic-exploitation", "conflicting-objectives", "competent-npc", "hidden-information"],
+  "npc_objectives": [
+    { "role": "planner", "wants": "enough money for the C4 tonight and as few shares as possible to pay out" },
+    { "role": "demolitionist", "wants": "the right amount of C4 and nobody else's opinion about it" },
+    { "role": "accountant", "wants": "a sure profit, from the raid or from warning its target" },
+    { "role": "small_investor", "wants": "to turn one month's rent into three" }
+  ],
+  "without_player": "The accountant scouts the wall herself and buys in. The raid goes at three and half works. Shares pay a third, and the worker, who borrowed his rent, now owes the planner.",
+  "interruptions": [
+    "A cop orders pie at the next table, and the planner starts talking loudly about a birthday party with fireworks",
+    "The target tribe's own cook comes in for takeaway, and the accountant buys him a coffee",
+    "The diner's power goes out, and the planner keeps selling by candlelight"
+  ],
+  "transferable_roles": [
+    "any crew can sell shares: smugglers in a crossing, a heist crew, a salvage team",
+    "a gang boss or a pawnbroker can be the big investor",
+    "the worker can be a vendor, a tourist or a raptor breeder"
+  ],
+  "persistent_effects": [
+    "shareholders are paid in loot at breakfast, or come looking for whoever let them down",
+    "the target compound gets a new wall where the player said it was weak",
+    "the share book passes to whoever holds it, debts and all"
+  ],
+  "natural_variations": [
+    "shares in a sunken helicopter's salvage, sold before anyone has dived",
+    "a futures market in tomorrow's supply drop",
+    "shares in a rex egg that has not hatched, sold to people who disagree on what it is",
+    "a crew that sells more than one hundred per cent of the loot and hopes nobody adds it up",
+    "a tribe selling shares in its own defence against a raid it knows is coming"
+  ],
+  "failure_conditions": [
+    "nobody buys and the raid is called off",
+    "the target moves out before three"
+  ],
+  "reusable_mechanics": [
+    "tradeable shares in an NPC raid's loot",
+    "an investor whose best move is to betray the investment",
+    "a scheduled NPC raid the player can fund, warn or beat"
+  ],
+  "if_hostile": {
+    "harassed": "The planner gives the player a free share to sit quietly, and puts it at the bottom of the book, paid last",
+    "attacked": "The crew scatter with the cash box in three directions; the accountant keeps the share book, which is the part worth having",
+    "killed": "The share book drops; investors start coming to whoever holds it for their payout, because the book says who is owed",
+    "after": "If the raid failed because of the player, shareholders recognise them for days and some ask for refunds; if the player warned the target, the tribe leaves its side gate open to them"
+  },
+  "worth": [
+    "shares that pay out in loot at breakfast, or nothing",
+    "a fee for scouting the target, and a map pin to its weak wall",
+    "the share book: a list of who is owed what, as debts to collect or sell",
+    "the target tribe's thanks: a key to their side gate and a trade discount",
+    "luck: a share bought from the worker might be the one the planner forgot to count"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "memory", "follow_up"],
+  "items": ["core:c4", "core:hide"],
+  "new_items": [
+    { "name": "share certificate", "kind": "document", "why": "a numbered claim on one job's loot; can be bought, sold or worthless, and any crew card can issue them" },
+    { "name": "share book", "kind": "document", "why": "the planner's ledger of who is owed what; its holder can collect, pay or cancel the debts" }
+  ],
+  "lines": [
+    "One hide a share. Paid in loot by breakfast.",
+    "Six bricks. Not five. I don't do five.",
+    "I'd like to see the wall before I own part of it.",
+    "This is my rent. Is it a good wall?"
+  ],
+  "hours": [22, 3]
+}

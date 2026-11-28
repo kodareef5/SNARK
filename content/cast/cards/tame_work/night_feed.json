@@ -1,0 +1,84 @@
+{
+  "format": 2,
+  "id": "tame_work:night_feed",
+  "name": "Night feed",
+  "pitch": "A rich man fires the nurse who cuddled his baby rex every three hours for a month. She goes quietly, smiling: a rex fights best for whoever raised it, that is her, and the tribe across the road has already offered to hire the pair.",
+  "roles": [
+    { "role": "nurse", "who": "an imprint nurse in scrubs with a stopwatch, cast:worker, who has raised nine rexes for other people and kept none" },
+    { "role": "owner", "who": "a rich man in a robe, cast:pedestrian, who bought a rex egg because the tribe across the road has a rex" }
+  ],
+  "place": ["quiet", "parking", "apartment"],
+  "player": [
+    "Take the next cuddle yourself while the nurse is at the gate",
+    "Tell the owner what imprinting means, and get her rehired at double",
+    "Broker the nurse and the rex to the tribe across the road for a cut",
+    "Hire her to raise a tame of your own",
+    "Ride the rex round the block to show the owner what it does for a stranger"
+  ],
+  "could_go": "The player rides the rex round the block and it sulks under them. The owner, watching, works it out and offers the nurse a contract for life. She asks for a percentage instead.",
+  "beats": [
+    "The owner hands the nurse an envelope and her coat",
+    "The half-grown rex follows her to the gate, crying",
+    "She sits on the kerb and lets it come to her",
+    "The owner shakes a bucket of meat; it turns its back on him",
+    "A tribe member leans on the fence across the road and waves her over",
+    "The rex leaves with someone, or stays and sulks"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["relationship-development", "competent-npc", "hidden-information", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "nurse", "wants": "to be paid for what she built, by whoever pays most" },
+    { "role": "owner", "wants": "a rex that beats the neighbours' without paying a nurse for ever" }
+  ],
+  "without_player": "The rex will not eat for the owner. By evening he rings her, she names three times her old fee, and he pays it.",
+  "interruptions": [
+    "A wild raptor tests the fence: the baby rex runs to the nurse, not the owner, and the owner sees it",
+    "Her next client rings about a stego egg hatching across town, and she has to choose which job to keep"
+  ],
+  "transferable_roles": [
+    "any costly baby tame: a spino, a pteranodon, a racing dodo",
+    "a tribe's quartermaster in place of the rich man",
+    "a retired jockey raising other people's dodos"
+  ],
+  "persistent_effects": [
+    "the rex fights well only for whoever raised it; under anyone else it is ordinary",
+    "the nurse turns up later raising someone else's tame, and remembers who got her paid",
+    "if she went across the road, that tribe has a rex with a rider who knows it"
+  ],
+  "natural_variations": [
+    "a racing stable's groom whose dodo only wins for him",
+    "two nurses on shifts, one rex, each claiming the last cuddle",
+    "an owner who does the cuddles himself and sleeps through every alarm"
+  ],
+  "failure_conditions": ["the rex is grown and the imprint window closes", "the owner sells the rex before noon"],
+  "reusable_mechanics": [
+    "a tame that is better for the person who raised it than for the one who owns it",
+    "a carer worth more than what she cares for",
+    "a schedule the player can step into while the carer is away"
+  ],
+  "if_hostile": {
+    "harassed": "She keeps walking and the rex walks with her, between her and the player, growling at knee height",
+    "attacked": "She whistles once and the half-grown rex goes for the player; the owner shouts at it to stop and it ignores him",
+    "killed": "The rex stands over her and lets nobody near; the owner pays the tribe across the road to move it, and they keep it",
+    "after": "The rex grows up, and whenever it sees the player it charges them, whoever is riding it"
+  },
+  "worth": [
+    "a share of the cuddle schedule: take a shift and learn how to raise a baby tame that is better for you",
+    "her card: she will raise one tame for the player at a fair price",
+    "a cut of the deal if the player brokers her to the tribe",
+    "the owner's spare incubator, sold cheap when he gives up on rexes"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "follow", "memory"],
+  "new_items": [
+    { "name": "imprint stopwatch", "kind": "tool", "why": "the nurse's timer; it beeps when any baby tame near the holder needs its next cuddle, useful to anyone raising tames" },
+    { "name": "nursing blanket", "kind": "tame_gear", "why": "the blanket a tame was raised in; the tame calms near whoever carries it" }
+  ],
+  "lines": [
+    "Every three hours for thirty days. You slept through all of them.",
+    "He's not crying. He's asking where I'm going.",
+    "My rate went up when he did."
+  ],
+  "hours": [6, 11]
+}

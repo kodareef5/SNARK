@@ -1,0 +1,85 @@
+{
+  "format": 2,
+  "id": "competent:tailors_eye",
+  "name": "The tailor's eye",
+  "pitch": "A tailor can see at a glance where a suit of armour will give, and she charges to mend it. She also charges anyone who asks to say where the last customer's gives, and she sells both answers to whoever pays.",
+  "roles": [
+    { "role": "tailor", "who": "a tailor with pins in her mouth and a tape round her neck, cast:vendor, who has armoured both gangs and taken no side" },
+    { "role": "buyer", "who": "a gang enforcer on the bench outside, cast:gang_red, asking after a Bayfront man she fitted last week" }
+  ],
+  "place": ["storefront", "bench", "sidewalk"],
+  "player": [
+    "Have your armour mended, and pay extra to keep its weak seam quiet",
+    "Outbid the enforcer for what she knows about his rival",
+    "Ask her what she would tell the enforcer about you",
+    "Bring her a rival's coat to read",
+    "Warn the Bayfront man before the enforcer finds him"
+  ],
+  "could_go": "The player pays her to keep their seam quiet. The enforcer pays more. She tells him, then tells the player she told him, and sells them a patch for that seam at cost.",
+  "beats": [
+    "She looks the player up and down and names their weak seam",
+    "The enforcer comes in and asks about the Bayfront man's left side",
+    "She names her price for each answer, aloud, to both",
+    "Someone outbids someone, and she pins the next hem"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["competent-npc", "economic-exploitation", "hidden-information", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "tailor", "wants": "to stay the only tailor both gangs use, which means selling to both" },
+    { "role": "buyer", "wants": "the one place a blade goes through his rival's coat" }
+  ],
+  "without_player": "The enforcer pays and she tells him. That evening the Bayfront man comes in for a patch on exactly that seam; she sold him the warning before the enforcer reached the corner.",
+  "interruptions": [
+    "The Bayfront man walks in for his fitting while the enforcer is still there, and she measures him without a word",
+    "A raptor noses at the shop door and she pins the door shut with her tape measure without looking up"
+  ],
+  "transferable_roles": [
+    "any gang member can be the buyer, from either side",
+    "a saddler, a locksmith or a mechanic can sell the same kind of secret"
+  ],
+  "persistent_effects": [
+    "armour she mends for the player has one weak spot fewer, and anyone who bought the secret knows which",
+    "the player's weak seam has a price on her board that rises as they grow famous",
+    "gang members who fight the player aim where she told them"
+  ],
+  "natural_variations": [
+    "a saddler who knows where every tame's saddle slips",
+    "a locksmith who knows which doors in town give on the third kick",
+    "a mechanic who knows which car in the lot has a soft left tyre",
+    "a tailor who fitted the player's whole tribe, now taking calls from its rival"
+  ],
+  "failure_conditions": [
+    "the enforcer leaves without paying",
+    "a fight starts in the shop and she shuts it"
+  ],
+  "reusable_mechanics": [
+    "a neutral trader who sells what she knows about customers to their enemies",
+    "a player weakness with a price that others can buy",
+    "armour that gains or loses a weak spot through an NPC"
+  ],
+  "if_hostile": {
+    "harassed": "She keeps pinning and tells the whole street where the player's armour gives",
+    "attacked": "She steps inside the swing with her shears and cuts two straps, the exact two that hold the player's armour on",
+    "killed": "Her pin book drops: every gang member's measurements and weak seams, and both gangs want it from whoever holds it",
+    "after": "For a week both gangs agree on one thing: find the player, and aim at the seam she sold them"
+  },
+  "worth": [
+    "armour mended with one seam reinforced, harder to wound in that spot",
+    "a rival's weak spot, which makes one fight much easier",
+    "her pin book if taken, wanted by both gangs",
+    "a standing deal: she tells the player who has asked about them, for a fee"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "memory"],
+  "new_items": [
+    { "name": "pin book", "kind": "document", "why": "her notebook of every customer's measurements and weak seams; information both gangs would pay or fight for" },
+    { "name": "seam patch", "kind": "consumable", "why": "stitched into a piece of armour, it removes one weak spot; any armour in the game could take one" }
+  ],
+  "lines": [
+    "Left side, under the arm. Hold still.",
+    "I don't take sides. I take measurements.",
+    "Forty to fix it. Sixty to forget it. He's offering eighty."
+  ],
+  "hours": [9, 20]
+}

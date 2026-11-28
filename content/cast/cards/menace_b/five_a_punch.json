@@ -1,0 +1,91 @@
+{
+  "format": 2,
+  "id": "menace_b:five_a_punch",
+  "name": "Five a punch",
+  "pitch": "A man in riot armour stands beside a flower stall under a price board: five dollars a punch, twenty with a club, a hundred to kill him. He is there so the street's menaces hit him instead of his mother's stall, and he makes more in a day than she does.",
+  "roles": [
+    { "role": "bagman", "who": "a big, calm former bouncer in riot armour, cast:worker, who can take a hit and can read who will pay" },
+    { "role": "mother", "who": "his mother, who runs the flower stall and does the books, cast:vendor, and thinks he has always undercharged" }
+  ],
+  "place": ["storefront", "sidewalk", "cart"],
+  "player": [
+    "Pay and punch, and see the real damage your weapon does",
+    "Reach for the roses instead, which are not on the board",
+    "Haggle for a bulk rate",
+    "Offer to wear the armour for an afternoon and split the take",
+    "Pay the hundred and see whether he means it"
+  ],
+  "could_go": "The player pays a hundred to kill him. He hands the money to his mother first, lets it happen, and walks back from the spawn point six minutes later in his underwear. She has the spare armour ready and has chalked a new price: a hundred and fifty.",
+  "beats": [
+    "He wipes the board: PUNCH $5, CLUB $20, THE LOT $100",
+    "His mother trims roses and watches the player's hands",
+    "The player pays, or reaches for the stall",
+    "He takes it, says thank you, and stays standing",
+    "His mother rubs out a price and writes a higher one"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["economic-exploitation", "competent-npc", "role-substitution", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "bagman", "wants": "every bit of violence on this block to go through him, and be paid for" },
+    { "role": "mother", "wants": "higher prices, and nobody touching her roses" }
+  ],
+  "without_player": "Two Bayfront men pay for three rounds each to settle an argument; he referees it, takes the hits, and his mother sells them both roses on the way out.",
+  "interruptions": [
+    "A wild raptor goes for him; he drops it with one blow and asks the street who wants to pay to finish it",
+    "Rain runs the chalk, and he honours the smudged prices, which are lower",
+    "A Seamsure Mutual agent stops to sell him a policy, and his mother asks what it pays per punch"
+  ],
+  "transferable_roles": [
+    "any big NPC in good armour can stand in for him",
+    "any stallholder can be the one he protects",
+    "the player, in his armour, for an afternoon"
+  ],
+  "persistent_effects": [
+    "the block where he works sees fewer attacks on its vendors, and the vendors chip in for his armour",
+    "the board's prices rise with every kill and fall on slow days",
+    "his mother remembers who paid and who reached for the roses"
+  ],
+  "natural_variations": [
+    "a stunt man in padding who charges to be run over, at a set speed",
+    "a tester who lets players try new rifles on his plate, for the numbers",
+    "a ranch trike that charges to be rammed, its owner holding the money tin",
+    "a sparring partner outside a gym who charges by the round",
+    "a raptor trainer whose padded raptor takes bites for a fee"
+  ],
+  "failure_conditions": [
+    "his mother closes the stall at dusk and he walks her home",
+    "the armour breaks and he chalks BACK TOMORROW"
+  ],
+  "reusable_mechanics": [
+    "an NPC who sells himself as a target, so violence becomes a trade",
+    "a chalk price board that changes with what happened today",
+    "a protector who draws harm away from someone else"
+  ],
+  "if_hostile": {
+    "harassed": "He listens, nods, and taps the board: talking is free",
+    "attacked": "Hitting the stall or skipping the fee gets the bouncer: he puts the player on the pavement in three moves and charges them twenty for the lesson",
+    "killed": "An unpaid kill is a debt; his mother writes the bill, a hundred plus the morning's lost trade, and pins it at the spawn point with the player's description",
+    "after": "He finds the player every day after, politely, and asks for the hundred; once it is paid, his receipt counts as good credit at every stall on the block"
+  },
+  "worth": [
+    "a cheap, safe way to test a weapon and see what it really does",
+    "a job: wear the armour for an afternoon and keep the take, less his mother's cut",
+    "a bunch of roses, which softens any NPC it is given to",
+    "his receipt, which every stall on the block accepts as credit",
+    "his spare riot helmet, if he likes the player's afternoon in the armour"
+  ],
+  "needs": ["walk", "speech", "emote", "trade", "give", "memory", "weapon"],
+  "new_items": [
+    { "name": "chalk price board", "kind": "prop", "why": "the board his mother rewrites through the day; any vendor could use one whose prices react to events" },
+    { "name": "receipt", "kind": "document", "why": "proof a debt was paid, which other NPCs honour; useful for any card where a debt follows the player" },
+    { "name": "bunch of roses", "kind": "consumable", "why": "her stock; a gift that raises one NPC's mood, useful in any card that needs an apology" }
+  ],
+  "lines": [
+    "Five a punch. Twenty with a stick. Hundred for the lot.",
+    "Thank you. Next.",
+    "He undercharges. He has always undercharged.",
+    "Don't touch the roses. The roses are not on the board."
+  ]
+}

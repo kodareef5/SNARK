@@ -1,0 +1,36 @@
+{
+  "id": "strip:vanishing_convertible",
+  "name": "Abracadabra, your car",
+  "pitch": "A street magician vanishes a tourist's rented convertible under a supply-drop parachute while his partner drives it out the back, then brings it back for a tip. What comes back depends on who is under the parachute when he pulls it off.",
+  "roles": [
+    { "role": "magician", "who": "a man in a sequined tux wearing a supply-drop parachute as a cape" },
+    { "role": "partner", "who": "his brother-in-law in a hi-vis vest, the getaway driver" },
+    { "role": "tourist", "who": "a proud man with a rented red convertible and full cover, cast:tourist" }
+  ],
+  "place": ["road", "parking", "landmark"],
+  "player": [
+    "Get to the convertible before the partner and drive it away",
+    "Lead a trike or a rex under the parachute before the reveal",
+    "Put the magician's own van under it and shout abracadabra",
+    "Tell the tourist the trick and charge him for the car back"
+  ],
+  "escalates": "A rex under the cloth: the magician bows, the crowd roars, the rex eats the parachute, and a tow truck sent by the rental company tries to hook a rex.",
+  "beats": [
+    "The magician draws a crowd and borrows a car",
+    "The parachute drops; the partner slips in and drives off",
+    "The player takes the car, swaps it, or tips off the tourist",
+    "The reveal: the car, no car, the wrong car, or teeth"
+  ],
+  "tone": ["obnoxious", "comic", "absurd"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "emote", "speech", "ride", "crowd"],
+  "lines": [
+    "Watch the car. Watch the car. Don't watch my brother-in-law.",
+    "Abraca... sir, that is not your car.",
+    "Was it always this toothy?",
+    "I took the full cover. Does full cover cover teeth?",
+    "Tips for the return. The return is extra."
+  ],
+  "hours": [12, 23]
+}

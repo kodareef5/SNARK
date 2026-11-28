@@ -1,0 +1,91 @@
+{
+  "format": 2,
+  "id": "tame_work:post_bucket",
+  "name": "The post bucket",
+  "pitch": "Racing dodos run to whoever holds a feed bucket at the finish, so every stable sends a groom to stand there, and a bookmaker has paid the city's best trainer to lose with her favourite. She has entered a second dodo as well, and both of hers run to her whistle, not a bucket.",
+  "roles": [
+    { "role": "trainer", "who": "a dodo trainer with eleven wins this season, cast:worker, who trained her birds to a whistle so no rival's bucket can steal them" },
+    { "role": "bookmaker", "who": "a bookmaker in a good suit with two large friends, who took heavy bets on her favourite" },
+    { "role": "groom", "who": "a rival stable's groom at the finish with a bucket and a feed mix he thinks is a secret" },
+    { "role": "steward", "who": "the track steward, a retired jockey, cast:worker, who watches the buckets and not the birds" }
+  ],
+  "place": ["park", "plaza", "busy"],
+  "player": [
+    "Stand at the finish with a bucket of your own",
+    "Bet on her second dodo",
+    "Tell the bookmaker about the second dodo",
+    "Swap the rival groom's feed for plain berries",
+    "Ride for a stable that is a jockey short",
+    "Blow a whistle of your own at the post"
+  ],
+  "could_go": "The player bets on the second dodo at long odds. It wins by a beak, the favourite comes second as promised, and the bookmaker pays both the player and the trainer from the same pocket, looking at each of them.",
+  "beats": [
+    "Grooms take their places at the finish, buckets out",
+    "The bookmaker leans on the rail and nods at the trainer",
+    "The gate drops and twelve dodos run for twelve buckets",
+    "Her favourite slows; her long shot does not",
+    "The rival groom shakes his bucket harder",
+    "Someone collects, someone pays, someone complains to the steward"
+  ],
+  "tone": ["comic"],
+  "size": "group",
+  "repeat": "often",
+  "mechanisms": ["competent-npc", "learned-behavior", "conflicting-objectives", "luck"],
+  "npc_objectives": [
+    { "role": "trainer", "wants": "the bookmaker's money and a win, both" },
+    { "role": "bookmaker", "wants": "her favourite to lose; he never thought further" },
+    { "role": "groom", "wants": "his stable's first win of the season" },
+    { "role": "steward", "wants": "a clean race with no buckets over the line" }
+  ],
+  "without_player": "Her long shot wins, her favourite places, and the bookmaker, beaten and too proud to say so, pays her and books her for next Saturday.",
+  "interruptions": [
+    "A raptor gets onto the track and twelve dodos run to the steward, who has no bucket but is the tallest person there",
+    "Rain fills the buckets, the feed turns to mush, and the dodos run to whoever kept theirs dry"
+  ],
+  "transferable_roles": [
+    "parasaur racing, or trikes pulling sledges",
+    "an NPC tribe betting on its own dodos",
+    "a tourist who wanders onto the finish line with a hot dog"
+  ],
+  "persistent_effects": [
+    "the bookmaker remembers who beat him, and his odds for the player change",
+    "rival stables start training their birds to whistles",
+    "the player's jockey record, if they rode"
+  ],
+  "natural_variations": [
+    "a Gravelark Saddlery race where last place wins a saddle, and every stable tries to lose",
+    "a charity race in which every dodo belongs to the same retiree",
+    "a groom paid by two stables to stand at the same post"
+  ],
+  "failure_conditions": ["the race is called off", "the steward bans buckets"],
+  "reusable_mechanics": [
+    "a race decided by whoever stands at the finish",
+    "a bookmaker whose odds change with what the player has done",
+    "tames trained to a whistle, a bucket or a face"
+  ],
+  "if_hostile": {
+    "harassed": "The trainer whistles every bird in her stable to her at once, and twenty dodos stand round her like a hedge, pecking ankles",
+    "attacked": "The bookmaker's two friends walk the player off the track, and he voids every bet the player has with him",
+    "killed": "With the trainer dead her birds run to every whistle at the track; the bookmaker loses more than he paid and puts a price on the player to get it back",
+    "after": "No groom at the track lets the player near the finish, and her old favourite, now someone else's, runs at them whenever it sees them"
+  },
+  "worth": [
+    "a winning bet at long odds",
+    "a jockey's ride and a share of the purse",
+    "a trained racing dodo, sold cheap by a stable that lost",
+    "the trainer's whistle call, which makes her birds come to the player",
+    "luck: a feather from the winner, a charm the regulars swear by"
+  ],
+  "needs": ["walk", "ride", "emote", "speech", "trade", "crowd", "memory"],
+  "new_items": [
+    { "name": "racing silks", "kind": "wearable", "why": "a stable's colours; a jockey wearing them is let onto the track, and that stable's tames trust them" },
+    { "name": "betting slip", "kind": "document", "why": "a bet on a race, paid by the bookmaker who wrote it; it can be sold, stolen or forged" },
+    { "name": "winner's feather", "kind": "charm", "why": "a feather from a winning dodo; a small run of luck on the holder's next bet" }
+  ],
+  "lines": [
+    "Lose with the favourite. That's all I asked.",
+    "She lost. You never said a word about the other one.",
+    "No buckets past the white line! I see you, Marcus."
+  ],
+  "hours": [10, 16]
+}
