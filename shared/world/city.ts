@@ -973,6 +973,10 @@ let gridList = new Uint32Array(16384);
 /** A box's eight corners in the world, and a face's four, or a part's face's every one. */
 const corners = new Float64Array(24);
 const face = new Float64Array(12);
+/** The ground under each of a box's eight corners, NaN until asked for: a corner is three faces'. */
+const cornerGround = new Float64Array(8);
+/** The corners at the two ends of each of a face's four borders, by pairs (outerEdges). */
+const BORDER_ENDS = Uint8Array.of(0, 3, 1, 2, 0, 1, 3, 2);
 const ring = new Float64Array(3 * MAX_CORNERS);
 
 /**
@@ -1152,7 +1156,7 @@ const keying = new Keyed();
  */
 function boxFaces(F: Float64Array, o: number, skip: number, edge: number, colour: number, under: number, hf: Ground, gx0: number, gz0: number, keyed: Keyed | null, own: number, group: number): void {
   const n = boxes.n;
-  const [bx, by, bz, hx, hy, hz, c, s] = [F[o]!, F[o + 1]!, F[o + 2]!, F[o + 3]!, F[o + 4]!, F[o + 5]!, F[o + 6]!, F[o + 7]!];
+  const bx = F[o]!, by = F[o + 1]!, bz = F[o + 2]!, hx = F[o + 3]!, hy = F[o + 4]!, hz = F[o + 5]!, c = F[o + 6]!, s = F[o + 7]!;
   for (let k = 0; k < 8; k++) {
     const lx = k & 1 ? hx : -hx;
     const lz = k & 4 ? hz : -hz;
@@ -1160,6 +1164,7 @@ function boxFaces(F: Float64Array, o: number, skip: number, edge: number, colour
     corners[k * 3 + 1] = (k & 2 ? hy : -hy) + by;
     corners[k * 3 + 2] = c * lz - s * lx + bz;
   }
+  cornerGround.fill(NaN);
   const ground = hf.heightAt(bx, bz);
   for (let f = 0; f < 6; f++) {
     for (let m = 0; m < 4; m++) {
@@ -1172,7 +1177,13 @@ function boxFaces(F: Float64Array, o: number, skip: number, edge: number, colour
     let above = !(f === 3 && face[1]! <= ground + 0.1);
     if (above) {
       above = false;
-      for (let m = 0; m < 4 && !above; m++) above = face[m * 3 + 1]! > hf.heightAt(face[m * 3]!, face[m * 3 + 2]!) + 0.05;
+      for (let m = 0; m < 4 && !above; m++) {
+        // The ground under a corner is looked up once a box: each corner is three faces'.
+        const k = FACE_CORNERS[f * 4 + m]!;
+        let low = cornerGround[k]!;
+        if (low !== low) low = cornerGround[k] = hf.heightAt(face[m * 3]!, face[m * 3 + 2]!);
+        above = face[m * 3 + 1]! > low + 0.05;
+      }
     }
     if (!above) {
       if (keyed) keyed.buried++;
@@ -1340,7 +1351,7 @@ function outerEdges(q: number, face: Float64Array, ground: number, gx0: number, 
   const mx = (face[0]! + face[6]!) / 2, my = (face[1]! + face[7]!) / 2, mz = (face[2]! + face[8]!) / 2;
   const n = boxes.n;
   for (let k = 0; k < 4; k++) {
-    const [a, b] = [[0, 3], [1, 2], [0, 1], [3, 2]][k]!;
+    const a = BORDER_ENDS[k * 2]!, b = BORDER_ENDS[k * 2 + 1]!;
     const bx = (face[a * 3]! + face[b * 3]!) / 2, by = (face[a * 3 + 1]! + face[b * 3 + 1]!) / 2, bz = (face[a * 3 + 2]! + face[b * 3 + 2]!) / 2;
     const l = len3(bx - mx, by - my, bz - mz);
     if (l <= 0) continue;
