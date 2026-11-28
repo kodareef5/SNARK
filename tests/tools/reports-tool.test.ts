@@ -3,11 +3,11 @@
 // as quoted strings only.
 
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ReportStore } from "../../server/reports.ts";
-import { list, mark, perf, remove, show } from "../../tools/reports.ts";
+import { assets, events, list, mark, perf, remove, show } from "../../tools/reports.ts";
 import { jpegHead } from "../fixtures/jpeg.ts";
 
 const ROOT = join(import.meta.dir, "../..");
@@ -64,6 +64,34 @@ test("a report the store wrote is listed, shown with its pictures, summed up, ma
     // A record that knows the display's interval says the game's rate against it.
     expect(((await (await send(dir, "again", { target: 16.67, middle: 33.33, worstIntervals: 2.5 })).json()) as { id: number }).id).toBe(2);
     expect(perf(dir, 2)[0]).toBe("Report 2: 2 frames timed. The display 60 Hz (16.7 ms, the fastest the page kept up), the game 30 fps of 60: middle 33.3 ms, 95th 41.0 ms, 99th 41.0 ms, worst 41.0 ms; late 50.0% (past 1.25 display intervals), the worst 2.5 display intervals; over 33 ms 50.0%, over 50 0.0%.");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a capture's asset requests, its events' causes and its GPU timing are printed", () => {
+  const dir = mkdtempSync(join(tmpdir(), "snark-reports-tool-"));
+  try {
+    const folder = join(dir, "0001");
+    mkdirSync(folder);
+    writeFileSync(join(folder, "report.json"), JSON.stringify({ kind: "capture", shots: [], text: [] }));
+    writeFileSync(join(folder, "assets.json"), JSON.stringify({ window: { from: 0, to: 9000 }, total: 40, failed: 1, dead: 0, lastStatus: 404, logged: 2, requests: [
+      { at: -1500, name: "Tall palm, model level 0", why: "level", status: "done", from: "network", asked: 4800, bytes: 5000, ms: 60, doneMs: 80 },
+      { at: 2000, name: "Rock, model level 1", why: "level", status: "failed", from: "", asked: 900, bytes: 0, ms: 950, retry: true },
+    ] }));
+    const listed = assets(dir, 1);
+    expect(listed[0]).toBe("Report 1: 2 asset requests, 0:00 to 0:09 of the capture, of 2 since the bar began to record. Since the world loaded: 40 requests, 1 failed, 0 given up, last HTTP status 404. At is from the capture's start, negative before it.");
+    expect(listed[1]).toMatch(/^ +-1\.5 s {2}done +5000 B {2}network +60 ms +80 ms {2}"Tall palm, model level 0" \(level\)$/);
+    expect(listed[2]).toMatch(/^ +2\.0 s {2}failed +900 B {2}- +950 ms +- {2}"Rock, model level 1" \(level, retry\)$/);
+    writeFileSync(join(folder, "events.json"), JSON.stringify({ events: [{ at: 4000, end: 21_000, kind: "long frame", size: 90, count: 160, cause: "app > build 40.0 ms", causes: [{ slot: "app > build", count: 120, ms: 40, frame: 90 }, { slot: "outside the page's code", count: 40, ms: 30, frame: 61 }] }] }));
+    const said = events(dir, 1);
+    expect(said.some((l) => /120×  app > build, at most 40\.0 ms by itself, longest frame 90\.0 ms$/.test(l))).toBe(true);
+    expect(said.some((l) => /40×  outside the page's code/.test(l))).toBe(true);
+    writeFileSync(join(folder, "perf.json"), JSON.stringify({ summary: { frames: 900, target: 8.33, middle: 8.4, gpu: { frames: 800, middle: 25, p95: 30, worst: 41, timed: "frame", overReads: true } } }));
+    expect(perf(dir, 1)[1]).toContain("GPU: 800 frames, middle 25.0 ms, 95th 30.0 ms, worst 41.0 ms, timed by one query over the whole frame, which reads 1.5 to 2 times long on an Apple GPU");
+    // A report without the record says so.
+    rmSync(join(folder, "assets.json"));
+    expect(assets(dir, 1)).toEqual([`report 1 in ${dir} has no asset requests`]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

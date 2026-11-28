@@ -11,15 +11,25 @@
 // each level (`levels` runs those alone, `work` the people at work). Each row gives the tick and its creatures, cast and snapshot parts
 // (median and 99th), the share of due updates left out for want of bytes, and the mean ticks between two updates of one
 // moving body as survivor a is sent them. Record results with the machine and its load in planning/quality/performance.md.
+//
+// city: `bun tools/bench/cast.ts city <file.snmap>` runs Cast on a built city map (Miami) with four players, one of whom
+// walks and then moves at car speed. It prints Cast's time per server tick, the whole tick and its creatures part (the
+// walkers and their path searches), the engine's time per think round, region reads, route searches, the worst ticks and
+// the start-up time of Cast.load.
 
+import { readFileSync } from "node:fs";
 import { cpus, loadavg } from "node:os";
 import type { LoopbackEnd } from "../../shared/net/loopback.ts";
 import type { Scene, Step } from "../../shared/cast/catalogue.ts";
 import { DEFAULT_SETTINGS, type CastSettings, type Story } from "../../shared/cast/state.ts";
 import { LEVELS } from "../../server/cast/density.ts";
+import { Cast, THINK_S, type CastSave } from "../../server/cast/engine.ts";
+import { routeSearch } from "../../server/cast/drive.ts";
+import { knownOf, readLibrary } from "../../server/cast/library.ts";
 import type { CastBodies } from "../../server/cast/stage.ts";
 import { PART } from "../../server/admin/parts.ts";
 import { deferred, quantX, type SentView } from "../../shared/net/view.ts";
+import { MODE_GHOST } from "../../shared/sim/character.ts";
 import { F_ALIVE } from "../../shared/sim/entities.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { writeMap, type MapData, type NodeScatter } from "../../shared/world/mapfile.ts";
@@ -510,8 +520,180 @@ function crowds(levels = false, work = false, sea = false, pets = false, ride = 
   for (const level of [1, 2, 3, 4]) print(beachDay(level));
 }
 
+// --- city ----------------------------------------------------------------------------------------------------------
+
+/** City run: seconds player a stands still, walks, then is moved north at CITY_MPS metres a second (car speed). */
+const CITY_STAND_S = 5, CITY_WALK_S = 90, CITY_DRIVE_S = 150, CITY_MPS = 20;
+/** Milliseconds of spare time given to each idle call between ticks, as a server that keeps its tick rate has. */
+const CITY_IDLE_MS = 25;
+
+interface CityTick { tick: number; phase: string; ms: number; think: number; read: number; reads: number; spawn: number; made: number; drive: number; cells: number; cars: number; carMs: number; hide: number }
+
+/** Wraps the method `o[name]` (private ones too) and reports each call's milliseconds and return value to `add`. */
+function timedCall(o: object, name: string, add: (ms: number, got: unknown) => void): void {
+  const own = o as Record<string, (...a: unknown[]) => unknown>, was = own[name];
+  if (!was) throw new Error(`cast bench: no method ${name} to time`);
+  own[name] = function (this: unknown, ...a: unknown[]) {
+    const t = performance.now(), got = was.apply(this, a);
+    add(performance.now() - t, got);
+    return got;
+  };
+}
+
+/**
+ * Runs Cast on a built city map with default settings (no model, hostility 0) and four players. Player a stands, walks,
+ * then is moved north at car speed; b, c and d stand at other spawn points. Prints Cast's time per server tick (median,
+ * 99th, worst) for each phase, the engine's time per 5 s think round, the region reads and their time, a breakdown of
+ * the worst ticks, and how long Cast.load takes at start-up. host.idle runs after every tick, as in the real loop.
+ */
+function city(path: string): void {
+  const began = performance.now();
+  const h = new Harness({}, 3, 30, { cast: { model: "", hostility: 0 }, map: new Uint8Array(readFileSync(path)) });
+  const ch = h.host.cast, cast = ch.cast, stage = ch.stage, ents = h.world.ents;
+  // A real clock for the lane, as the server has: work that can wait gives way in a long tick.
+  h.server.lane.setClock(() => performance.now());
+  console.log(`city: ${path.split("/").at(-1)}, ${cast.world.sizeX} m a side, ${cast.spots.cols * cast.spots.rows} regions; world made in ${((performance.now() - began) / 1000).toFixed(1)} s`);
+  const blank = (): CityTick => ({ tick: h.world.tick, phase, ms: 0, think: 0, read: 0, reads: 0, spawn: 0, made: 0, drive: 0, cells: 0, cars: 0, carMs: 0, hide: 0 });
+  const ticks: CityTick[] = [], readTimes: number[] = [];
+  let phase = "stand", inTick = false, now = blank(), idleReads = 0, idleMs = 0;
+  timedCall(cast.spots, "read", (ms) => {
+    readTimes.push(ms);
+    if (!inTick) return void idleReads++;
+    now.read += ms;
+    now.reads++;
+  });
+  timedCall(cast, "step", (ms) => void (now.think += ms));
+  timedCall((stage as unknown as { bodies: CastBodies }).bodies, "spawn", (ms, pid) => {
+    now.spawn += ms;
+    if ((pid as number) >= 0) now.made++;
+  });
+  timedCall(stage, "driveTo", (ms) => void (now.drive += ms));
+  const bodies = (stage as unknown as { bodies: CastBodies }).bodies;
+  timedCall(bodies, "spawnCar", (ms, car) => {
+    now.carMs += ms;
+    if ((car as number) >= 0) now.cars++;
+  });
+  timedCall(bodies, "removeCar", (ms) => void (now.carMs += ms));
+  timedCall(stage, "hidden", (ms) => void (now.hide += ms));
+  timedCall(stage, "outOfSight", (ms) => void (now.hide += ms));
+  const step = ch.step.bind(ch);
+  ch.step = () => {
+    now = blank();
+    inTick = true;
+    const cells = stage.counts.routeCells, t = performance.now();
+    step();
+    now.ms = performance.now() - t;
+    now.cells = stage.counts.routeCells - cells;
+    inTick = false;
+    ticks.push(now);
+  };
+  const whole: number[] = [], creatures: number[] = [], parts = h.server.parts.all;
+  const tick = h.server.tick.bind(h.server), idle = h.host.idle as (spareMs?: number) => void;
+  h.server.tick = () => {
+    let t = performance.now();
+    const before = parts[PART.creatures]!;
+    tick();
+    whole.push(performance.now() - t);
+    creatures.push(parts[PART.creatures]! - before);
+    t = performance.now();
+    idle(CITY_IDLE_MS);
+    idleMs += performance.now() - t;
+  };
+  for (const name of ["a", "b", "c", "d"]) h.join(name);
+  h.run(1000);
+  const client = (name: string) => h.server.clients.find((k) => k?.name === name)!;
+  const put = (e: number, x: number, z: number) => {
+    ents.setPosition(e, x, h.world.hf.heightAt(x, z) + 1, z);
+    h.world.history.discontinuity(e);
+  };
+  ["b", "c", "d"].forEach((name, k) => {
+    const at = h.world.spawns[k + 1];
+    if (at) put(client(name).ent, at.x, at.z);
+  });
+  h.run((CITY_STAND_S - 1) * 1000);
+  const a = client("a");
+  const rose = { x: ents.x[a.ent]!, z: ents.z[a.ent]! };
+  phase = "walk";
+  h.pilots[0]!.moveZ = 1;
+  h.run(CITY_WALK_S * 1000);
+  h.pilots[0]!.moveZ = 0;
+  phase = "drive";
+  ents.mode[a.ent] = MODE_GHOST;
+  h.run(CITY_DRIVE_S * 1000, () => put(a.ent, ents.x[a.ent]!, Math.min(cast.world.sizeZ - 400, ents.z[a.ent]! + CITY_MPS / 30)));
+  const moved = Math.hypot(ents.x[a.ent]! - rose.x, ents.z[a.ent]! - rose.z);
+  console.log(`player a started at ${rose.x.toFixed(0)}, ${rose.z.toFixed(0)} and ended ${moved.toFixed(0)} m away; ${stage.counts.entered} bodies spawned, ${stage.count} alive at the end, ${stage.counts.cars} cars; stories planned ${cast.counts.planned}, woken ${cast.counts.woken}, placed ahead ${cast.counts.ahead}; governor ${Math.round(cast.governor.factor * 100)}%`);
+  const ms3 = (v: number[]) => `${quantile(v, 0.5).toFixed(3).padStart(8)} ${quantile(v, 0.99).toFixed(2).padStart(8)} ${Math.max(...v).toFixed(2).padStart(8)}`;
+  const over = (v: number[]) => `${String(v.filter((x) => x > 2).length).padStart(7)} ${String(v.filter((x) => x > 5).length).padStart(7)}`;
+  console.log(`${"Cast's time per tick, ms".padEnd(28)} ${"median".padStart(8)} ${"99th".padStart(8)} ${"worst".padStart(8)} ${"over 2".padStart(7)} ${"over 5".padStart(7)}`);
+  for (const p of ["stand", "walk", "drive", ""]) {
+    const v = ticks.filter((t) => !p || t.phase === p).map((t) => t.ms);
+    console.log(`${(p || "all").padEnd(28)} ${ms3(v)} ${over(v)}`);
+  }
+  console.log(`${"Whole server tick, ms".padEnd(28)} ${ms3(whole)} ${over(whole)}`);
+  // The creatures part moves every body, Cast's walkers and their path searches among them.
+  console.log(`${"Creatures part, ms".padEnd(28)} ${ms3(creatures)} ${over(creatures)}`);
+  // The engine's work for one think round: every tick from one think to the next, THINK_S apart.
+  const round = THINK_S * TICK_RATE, rounds: { sum: number; most: number; reads: number; bare: number }[] = [];
+  for (const t of ticks) {
+    const r = (rounds[Math.floor((t.tick - ticks[0]!.tick) / round)] ??= { sum: 0, most: 0, reads: 0, bare: 0 });
+    r.sum += t.think;
+    r.most = Math.max(r.most, t.think);
+    r.reads += t.reads;
+    r.bare += t.think - t.read;
+  }
+  const sums = rounds.map((r) => r.sum), mosts = rounds.map((r) => r.most), bare = rounds.map((r) => r.bare);
+  console.log(`think rounds: ${rounds.length}; engine ms a round median ${quantile(sums, 0.5).toFixed(2)}, worst ${Math.max(...sums).toFixed(2)}; without region reads median ${quantile(bare, 0.5).toFixed(2)}, worst ${Math.max(...bare).toFixed(2)}; its longest single tick median ${quantile(mosts, 0.5).toFixed(2)}, worst ${Math.max(...mosts).toFixed(2)}`);
+  console.log(`each round: engine ms, longest tick (regions read in ticks): ${rounds.map((r) => `${r.sum.toFixed(1)},${r.most.toFixed(1)}(${r.reads})`).join(" ")}`);
+  const tickReads = ticks.reduce((n, t) => n + t.reads, 0), all = (v: number[]) => v.reduce((x, y) => x + y, 0);
+  console.log(`regions read: ${readTimes.length} (${tickReads} inside ticks, ${idleReads} in idle time); ms each median ${quantile(readTimes, 0.5).toFixed(2)}, worst ${Math.max(...readTimes).toFixed(2)}, total ${all(readTimes).toFixed(1)}; most inside one tick ${Math.max(...ticks.map((t) => t.reads))}; idle calls took ${idleMs.toFixed(1)} ms in total`);
+  const mostMade = ticks.reduce((m, t) => (t.made > m.made ? t : m));
+  console.log(`bodies spawned: most in one tick ${mostMade.made} (tick ${mostMade.tick}, Cast ${mostMade.ms.toFixed(2)} ms, spawning ${mostMade.spawn.toFixed(2)} ms)`);
+  const restOf = (t: CityTick) => t.ms - t.think - t.spawn - t.drive - t.carMs - t.hide;
+  const drive = ticks.map((t) => t.drive), hide = ticks.map((t) => t.hide), cars = ticks.map((t) => t.carMs), rest = ticks.map(restOf);
+  console.log(`driving (route searches): ticks over 1 ms ${drive.filter((x) => x > 1).length}, worst ${Math.max(...drive).toFixed(2)}, total ${all(drive).toFixed(1)} ms; searches ${stage.counts.routes}, failed ${stage.counts.noRoute}, cells ${stage.counts.routeCells}, most cells in one tick ${Math.max(...ticks.map((t) => t.cells))}`);
+  console.log(`cars spawned or removed: ticks with one ${ticks.filter((t) => t.cars > 0).length}, worst tick ${Math.max(...cars).toFixed(2)}, total ${all(cars).toFixed(1)} ms; hiding-place searches: worst tick ${Math.max(...hide).toFixed(2)}, total ${all(hide).toFixed(1)} ms; everything else: worst tick ${Math.max(...rest).toFixed(2)} ms`);
+  console.log(`worst ticks: Cast ms = engine (regions read, their ms) + bodies spawned (ms) + driving (route cells) + cars spawned (ms) + hiding places + rest`);
+  for (const t of ticks.slice().sort((x, y) => y.ms - x.ms).slice(0, 8)) {
+    console.log(`  tick ${String(t.tick).padStart(5)} ${t.phase.padEnd(5)} ${t.ms.toFixed(2).padStart(7)} = engine ${t.think.toFixed(2)} (${t.reads} read, ${t.read.toFixed(2)}) + ${t.made} spawned (${t.spawn.toFixed(2)}) + driving ${t.drive.toFixed(2)} (${t.cells}) + ${t.cars} cars (${t.carMs.toFixed(2)}) + hiding ${t.hide.toFixed(2)} + ${restOf(t).toFixed(2)}`);
+  }
+  // What one route search costs: north along the street from where players a (the beach island) and c (downtown) are.
+  for (const name of ["a", "c"]) for (const m of [150, 400]) {
+    const e = client(name).ent, x = ents.x[e]!, z = ents.z[e]!, t = performance.now(), s = routeSearch(cast.world, x, z - m, x, z);
+    const over = s?.run(Infinity), ms = performance.now() - t;
+    console.log(`a road route search over ${m} m by player ${name}: ${ms.toFixed(2)} ms, ${s?.cells ?? 0} cells expanded, ${s?.looks ?? 0} new cells looked at (${((ms * 1000) / Math.max(1, s?.looks ?? 0)).toFixed(2)} us each), ${over && s?.route() ? "found" : "no route"}`);
+  }
+  // Start-up cost: load this run's save, then a worst-case save with CastSize planned stories, each in a different region.
+  let t0 = performance.now();
+  const text = cast.save();
+  const saveMs = performance.now() - t0;
+  const saved = JSON.parse(text) as CastSave;
+  const loadOf = (save: string): { ms: number; stories: number; regions: number } => {
+    const c = new Cast(cast.world, cast.cat, 1, cast.can, cast.settings);
+    c.library(ch.situations);
+    const t = performance.now();
+    c.load(save);
+    return { ms: performance.now() - t, stories: c.stories.size, regions: c.spots.regionsRead().length };
+  };
+  const own = loadOf(text);
+  const side = Math.ceil(Math.sqrt(cast.settings.size)), c0 = Math.max(0, Math.floor(rose.x / 256) - (side >> 1)), r0 = Math.max(0, Math.floor(rose.z / 256) - (side >> 1));
+  const one = saved.stories[0];
+  const far: CastSave = { ...saved, stories: one ? Array.from({ length: cast.settings.size }, (_, k) => {
+    const x = (c0 + (k % side) + 0.5) * 256, z = (r0 + Math.floor(k / side) + 0.5) * 256;
+    return { ...one, id: `far${k}`, x, z, region: cast.spots.regionAt(x, z), at: { x, z, tags: ["plaza" as const], cap: 6 } };
+  }) : [] };
+  const wide = loadOf(JSON.stringify(far));
+  console.log(`start-up: Cast.load of this run's save (${own.stories} planned stories, ${(text.length / 1024).toFixed(0)} KB) ${own.ms.toFixed(1)} ms, ${own.regions} regions read; a save of ${wide.stories} stories each in a different region ${wide.ms.toFixed(1)} ms, ${wide.regions} regions read; Cast.save ${saveMs.toFixed(2)} ms`);
+  t0 = performance.now();
+  readLibrary(ch.situationsDir, cast.cat, knownOf(h.world.reg));
+  console.log(`start-up: reading and checking the situations library ${(performance.now() - t0).toFixed(1)} ms`);
+  h.host.shutdown();
+}
+
 const only = process.argv[2];
 console.log(`Cast bench on ${cpus()[0]?.model ?? "?"} x${cpus().length}, ${TICK_RATE} Hz; load ${loadavg().map((n) => n.toFixed(2)).join(" ")}`);
-if (only !== "crowd" && only !== "levels" && only !== "work" && only !== "vessels" && only !== "animals" && only !== "riders") beach();
-if (only !== "beach") crowds(only === "levels", only === "work", only === "vessels", only === "animals", only === "riders");
+if (only === "city") city(process.argv[3] ?? process.env.CITY_MAP ?? "var/maps/miami.snmap");
+else {
+  if (only !== "crowd" && only !== "levels" && only !== "work" && only !== "vessels" && only !== "animals" && only !== "riders") beach();
+  if (only !== "beach") crowds(only === "levels", only === "work", only === "vessels", only === "animals", only === "riders");
+}
 console.log(`load after: ${loadavg().map((n) => n.toFixed(2)).join(" ")}`);

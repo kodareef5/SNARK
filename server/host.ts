@@ -458,8 +458,11 @@ export interface Host {
   refreshBody(rec: EntityRecord): void;
   /** Run a console line as the operator, or as `client`. Returns what it printed. */
   exec(line: string, client?: Client): string;
-  /** Call between ticks, when there is time to spare. Does work that would otherwise stop a tick: the database checkpoint. */
-  idle(): void;
+  /**
+   * Call between ticks, when there is time to spare. Does work that would otherwise stop a tick: the database checkpoint,
+   * and with `spareMs` (milliseconds until the next tick is due) Cast's region reads.
+   */
+  idle(spareMs?: number): void;
   /** Commit and close the store. */
   shutdown(): void;
   /**
@@ -1211,6 +1214,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   }
   const tribesSaved = { dirty: false, serialize: () => tribes.serialize() };
   persistence?.sidecar("tribes", tribesSaved);
+  if (persistence) {
+    if (!loaded!.fresh) for (const row of persistence.store.loadBlobs(tribes.logs.tag)) tribes.restoreLog(row.chunk, row.data);
+    persistence.blobs.push(tribes.logs);
+  }
   tribes.onSave = () => {
     tribesSaved.dirty = true;
   };
@@ -2855,7 +2862,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     spawnVehicle,
     refreshBody,
     exec: (line, client) => con.exec({ host, client: client ?? null }, line),
-    idle: () => persistence?.idle(),
+    idle: (spareMs = 0) => {
+      persistence?.idle();
+      castHost.idle(spareMs);
+    },
     shutdown() {
       activity.checkpointAll();
       survivorLog.stop();

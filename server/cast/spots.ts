@@ -22,6 +22,12 @@ const SHORE: readonly (readonly [number, number])[] = [[8, 0], [-8, 0], [0, 8], 
 export class Spots {
   readonly all: Spot[] = [];
   private readonly byRegion = new Map<number, number[]>();
+  /** Spots added to a region that is not read yet. They go after the region's own spots when it is read. */
+  private readonly added = new Map<number, number[]>();
+  /** Regions read so far, and the milliseconds that took by `clock` (0 without a clock). */
+  reads = 0;
+  readMs = 0;
+  clock: () => number = () => 0;
   private readonly world: CastWorld;
   readonly cols: number;
   readonly rows: number;
@@ -43,12 +49,19 @@ export class Spots {
     return { x: ((region % this.cols) + 0.5) * REGION_SIZE, z: (Math.floor(region / this.cols) + 0.5) * REGION_SIZE };
   }
 
-  /** Adds a spot from outside (authored, or a test's); returns its index. */
+  /** Adds a spot from outside (authored, saved, or a test's) without reading its region; returns its index. */
   add(s: Spot): number {
     const i = this.all.push(s) - 1;
     const r = this.regionAt(s.x, s.z);
-    this.of(r).push(i);
+    const got = this.byRegion.get(r) ?? this.added.get(r);
+    if (got) got.push(i);
+    else this.added.set(r, [i]);
     return i;
+  }
+
+  /** Whether a region's spots are read already. */
+  ready(region: number): boolean {
+    return this.byRegion.has(region);
   }
 
   /** A region's spots, read from the ground the first time they are asked for. */
@@ -61,7 +74,16 @@ export class Spots {
     if (got) return got;
     got = [];
     this.byRegion.set(region, got);
+    const began = this.clock();
     this.read(region, got);
+    this.readMs += this.clock() - began;
+    this.reads++;
+    // Spots added before the read keep their place after the region's own, as if it had been read first.
+    const added = this.added.get(region);
+    if (added) {
+      for (const i of added) got.push(i);
+      this.added.delete(region);
+    }
     return got;
   }
 

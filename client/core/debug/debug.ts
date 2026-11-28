@@ -6,17 +6,19 @@
 import type { App } from "../app.ts";
 import { LEVEL_ERROR, LEVEL_INFO, LEVEL_WARN, type CodeNames, type DebugAnswer, type ServerState } from "../../../shared/debug.ts";
 import { TEXT_NOTICE } from "../../../shared/net/protocol.ts";
+import { RequestLog } from "../assets/requests.ts";
+import type { Residency } from "../assets/residency.ts";
 import { PASSES, type PassCpu } from "../passes.ts";
 import type { FramePacket } from "../render/packet.ts";
 import type { UiFrame, UiImage } from "../ui/nodes.ts";
 import { Draw, KEY_DEBUG } from "./draw.ts";
-import { EV_ASSET, EV_CORRECTION, EV_ERROR, EV_GAP, EV_GOVERNOR, EV_JUMP, EV_TASK, EV_TICK, GAP_MS, LagEvents, Rises, type LagEvent } from "./events.ts";
+import { CAUSE_NONE, CAUSE_OTHER, CAUSE_OUTSIDE, EV_ASSET, EV_CORRECTION, EV_ERROR, EV_GAP, EV_GOVERNOR, EV_JUMP, EV_TASK, EV_TICK, GAP_MS, LagEvents, Rises, type FrameFacts, type LagEvent } from "./events.ts";
 import { LogRing, SOURCE_GAME, SOURCE_PAGE, SOURCE_SERVER } from "./log.ts";
 import { NetLog, bodyClass } from "./net.ts";
 import type { DebugPort, LongFrame, PageLine } from "./port.ts";
-import { C, CELLS, FLAG_AFTER_SHOT, FLAG_SHOT, PerfRing } from "./ring.ts";
+import { C, CAPTURE_MS, CELLS, FLAG_AFTER_SHOT, FLAG_SHOT, PerfRing } from "./ring.ts";
 import { FrameSampler, type FrameExtra } from "./sample.ts";
-import { CAPTURE_MS, FULL_QUALITY, FULL_WIDE, captureHead, saveCapture } from "./save.ts";
+import { FULL_QUALITY, FULL_WIDE, captureHead, saveCapture } from "./save.ts";
 import { ShotRing, type ShotPose } from "./shots.ts";
 import { LANE_FRAME, MOST_SLOTS, SpanFrame, SpanRing } from "./spans.ts";
 import { D_BAR, D_BADGE, D_BAD, D_DRAWER, D_FAINT, D_GOOD, D_NUM, D_NUM_DIM, D_TAB, D_TAB_ON, D_WARN, FILL_RULE } from "./styles.ts";
@@ -77,6 +79,9 @@ export class DebugBar {
   chosenSpans: SpanFrame | null = null;
   /** When the bar last began to record, on the frame's clock: a capture reaches back no further. */
   recordingFrom = Infinity;
+  /** The asset request log, attached to the residency while the bar records, and the residency it is attached to. */
+  requests: RequestLog | null = null;
+  private requestsOf: Residency | null = null;
   /** What the last save said, for the bar; words waiting for the next frame's picture to save with. */
   saved = "";
   private saving: { words: string; local: boolean } | null = null;
@@ -136,6 +141,11 @@ export class DebugBar {
     return new NetLog({ now: () => app.nowMs }, bodyClass(app.session.registry));
   }
 
+  /** How the GPU is timed: "passes" for a timer query per pass, "frame" for one query over the whole frame, "" while it is not timed. */
+  get gpuTimed(): "" | "frame" | "passes" {
+    return this.gpuMode === 1 ? "frame" : this.gpuMode === 2 ? "passes" : "";
+  }
+
   /** Hands the frame's code the bar's hooks, or takes them back. */
   private hook(on: boolean): void {
     const app = this.app;
@@ -151,8 +161,21 @@ export class DebugBar {
     this.cpu = this.port ? this.port.passCpu(on) : null;
     if (!on && this.port && this.gpuMode !== 0) this.port.gpu((this.gpuMode = 0), this.passMs);
     if (on) return;
-    for (const t of this.tabs) if (t instanceof AssetsTab) t.watch(null);
+    this.watchRequests(null);
     this.open = this.focused = false;
+  }
+
+  /** Attaches a new request log to the residency `r` and detaches the last one's; null only detaches. */
+  private watchRequests(r: Residency | null): void {
+    if (this.requestsOf) this.requestsOf.log = null;
+    this.requestsOf = r;
+    this.requests = r ? new RequestLog(r["state"].length) : null;
+    if (r) r.log = this.requests;
+  }
+
+  /** The request log of the residency `r`, or null where the bar's log is not attached to it. */
+  requestLog(r: Residency): RequestLog | null {
+    return r === this.requestsOf ? this.requests : null;
   }
 
   /** The drawer's height for a frame `f`: what leaves the HUD its least room, within a share of the screen. */
@@ -262,7 +285,14 @@ export class DebugBar {
   private watch(nowMs: number): void {
     const app = this.app, s = app.session, st = s.stats, ev = this.events, perf = this.perf;
     const k = perf.row(0), interval = k >= 0 ? perf.cells[k * CELLS + C.interval]! : 0;
-    const made = ev.frame({ at: nowMs, interval, target: perf.target, upload: k >= 0 ? perf.cells[k * CELLS + C.upload]! : 0, frame: this.spans.rows - 2, shot: (this.extra.flags & (FLAG_SHOT | FLAG_AFTER_SHOT)) !== 0 }, this.cause);
+    const facts = this.facts;
+    facts.at = nowMs;
+    facts.interval = interval;
+    facts.target = perf.target;
+    facts.upload = k >= 0 ? perf.cells[k * CELLS + C.upload]! : 0;
+    facts.frame = this.spans.rows - 2;
+    facts.shot = (this.extra.flags & (FLAG_SHOT | FLAG_AFTER_SHOT)) !== 0;
+    const made = ev.frame(facts, this.cause, this.causeSlot);
     if (made) {
       // The frame the long interval followed is the one before this.
       const spans = made.spans ?? (made.spans = new Float32Array(MOST_SLOTS * 2));
@@ -281,7 +311,9 @@ export class DebugBar {
       if (this.snapshotAt >= 0 && nowMs - this.snapshotAt > GAP_MS) ev.note(nowMs, EV_GAP, nowMs - this.snapshotAt, "no snapshot came for a while");
       this.snapshotAt = nowMs;
     }
-    const r = app.scene?.assets.residency;
+    const r = app.scene?.assets.residency ?? null;
+    // The request log stays attached while the bar records. A new scene's residency gets a new log.
+    if (r !== this.requestsOf) this.watchRequests(r);
     if (r && (n = this.rises.rise(R_FAILED, r.stats.failed + r.stats.dead)) > 0) ev.note(nowMs, EV_ASSET, n, `${r.stats.lastStatus ? `HTTP ${r.stats.lastStatus}` : "no answer"}`);
     const g = app.governor;
     if (g.level !== this.level) {
@@ -325,10 +357,15 @@ export class DebugBar {
     this.log.add((this.port?.origin ?? 0) + this.app.nowMs, source, level, text);
   }
 
-  /** Names the slot that took most of a frame by itself, and its path: what a lag event says was its cause. */
-  readonly cause = (): string => {
-    const row = this.spans.row(1);
-    if (row < 0) return "";
+  /**
+   * Finds the cause of the frame before the latest, into `found`: the slot that took most ms by itself and those ms, then
+   * the page's ms and the interval. The slot is CAUSE_OUTSIDE where the page's code took under half the interval.
+   */
+  private findCause(): void {
+    const out = this.found, row = this.spans.row(1);
+    out[0] = CAUSE_NONE;
+    out[1] = out[2] = out[3] = 0;
+    if (row < 0) return;
     const f = this.spans.read(row, this.span), names = this.spans.names, parents = this.spans.parents;
     const own = this.selfMs;
     own.fill(0);
@@ -336,13 +373,36 @@ export class DebugBar {
     for (let s = 0; s < names.length; s++) if (!Number.isNaN(f.start[s]!) && parents[s]! >= 0) own[parents[s]!]! -= f.ms[s]!;
     let best = -1;
     for (let s = 0; s < names.length; s++) if (parents[s]! >= 0 && this.spans.lane(s) === LANE_FRAME && (best < 0 || own[s]! > own[best]!)) best = s;
-    if (best < 0) return "";
+    if (best < 0) return;
     const frame = f.ms[LANE_FRAME]!, perf = this.perf, k = perf.row(0), interval = k >= 0 ? perf.cells[k * CELLS + C.interval]! : 0;
     // Most of the time between frames outside the page's own code: the card or the browser held it.
-    if (interval > 0 && frame < interval * 0.5) return `outside the page's code: it took ${ms(frame)} of ${ms(interval)}`;
-    return `${this.pathOf(best)} ${ms(own[best]!)}`;
+    const outside = interval > 0 && frame < interval * 0.5;
+    out[0] = outside ? CAUSE_OUTSIDE : best;
+    out[1] = outside ? interval - frame : own[best]!;
+    out[2] = frame;
+    out[3] = interval;
+  }
+
+  /** A lag event's cause in words: the slot that took most of the frame by itself, with its path. */
+  readonly cause = (): string => {
+    this.findCause();
+    const found = this.found, slot = found[0]!;
+    if (slot === CAUSE_NONE) return "";
+    return slot === CAUSE_OUTSIDE ? `outside the page's code: it took ${ms(found[2]!)} of ${ms(found[3]!)}` : `${this.pathOf(slot)} ${ms(found[1]!)}`;
   };
 
+  /** The same cause as numbers, for an event's count by cause (events.ts CauseSlot). It makes nothing. */
+  readonly causeSlot = (out: Float64Array): void => {
+    this.findCause();
+    out[0] = this.found[0]!;
+    out[1] = this.found[1]!;
+  };
+
+  /** A cause's name: a slot's path, or what a CAUSE_ stands for. */
+  readonly causeName = (cause: number): string => (cause >= 0 ? this.pathOf(cause) : cause === CAUSE_OUTSIDE ? "outside the page's code" : cause === CAUSE_OTHER ? "other causes" : "unknown");
+
+  private readonly found = new Float64Array(4);
+  private readonly facts: FrameFacts = { at: 0, interval: 0, target: 0, upload: 0, frame: 0, shot: false };
   private readonly selfMs = new Float64Array(MOST_SLOTS);
   private readonly netRates = new Float64Array(4);
 

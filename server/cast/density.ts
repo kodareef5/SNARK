@@ -117,11 +117,14 @@ export class Governor {
   /** What it read last: Cast's milliseconds a tick, and the worst survivor's late share. */
   ms = 0;
   late = 0;
+  /** Cast's worst single tick in the period it last read, in milliseconds. It is shown, and does not change the factor. */
+  worst = 0;
   private under = 0;
 
-  step(ms: number, late: number, seconds: number, budgetMs: number, lateBudget: number): void {
+  step(ms: number, late: number, seconds: number, budgetMs: number, lateBudget: number, worst = 0): void {
     this.ms = ms;
     this.late = late;
+    this.worst = worst;
     const pct = (v: number) => `${Math.round(v * 100)}%`;
     if (ms > budgetMs || late > lateBudget) {
       this.under = 0;

@@ -167,3 +167,8 @@ test("element and shards are made at the fabricator, the generator is Tek tier, 
   for (const cls of ["arms", "armour", "works", "voyage"]) expect(items(tableKey("meridian", cls))).toContain("core:element_shard");
   for (const cls of ["works", "voyage"]) expect(items(tableKey("meridian", cls))).toContain("core:element");
 });
+
+test("element and shards stay on their server, as in ARK", () => {
+  const reg = coreRegistry();
+  for (const name of ["core:element", "core:element_shard"]) expect((reg.defs[reg.index.get(name)!] as ItemDef).travels).toBe(false);
+});
