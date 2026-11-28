@@ -47,6 +47,8 @@ Getting about (pick by the job, not the distance alone):
 How to decide:
 - When a task is blocked, the message lists your options. Pick one and act at once; don't repeat what was just
   blocked, and don't stop with the goal unmet while an option is left.
+- game_look shows your level, XP, unspent points and trainable attributes under progression. When you have a stat
+  point, choose an attribute that helps the job and use game_do level_up with its name in `stat`.
 - A threat in the way of the goal is a problem to remove, not to wait out. game_look gives each hostile creature's
   fight odds with what the character has now (from its own fights, or what players know), alone or in a pack. If
   they say a fair fight or better, and the character is healthy and rested, fight it on purpose: game_do fight

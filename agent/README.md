@@ -214,7 +214,7 @@ plays it through the same headless client: the server is not changed and sees a
 player. Positions turn from SNARK's frame (x west, z north) to the protocol's (x
 east, z south). The assists are the Agent's tasks (its attack walks up and
 strikes, or keeps its distance and aims ahead with a bow; its harvest takes the
-right tool in hand).
+right tool in hand). A survivor can inspect its XP, stat points, engram points and carry limit, and spend a stat point through `level_up`.
 
 The build helper (`plan`, `plan.ts`) works with a player's own place command: each
 piece of a plan is matched to a slot that pieces already standing (or planned

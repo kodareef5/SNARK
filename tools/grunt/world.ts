@@ -763,6 +763,7 @@ export class World {
         this.me.crafting.push({ item: a.item, left: a.count, ready: Math.max(last, this.t) + r.seconds * 1000, command, index });
         return null;
       }
+      case "level_up":
       case "rotate":
         return "unknown_control";
       case "crouch":
