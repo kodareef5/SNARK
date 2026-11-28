@@ -19,12 +19,14 @@ import type { Client } from "../../server/game.ts";
 import { startServer } from "../../server/main.ts";
 import { rowOf } from "../../server/settings/catalog.ts";
 import { Rules } from "../../server/settings/rules.ts";
+import { CHUNK_SIZE } from "../../shared/coords.ts";
 import { F_ALIVE } from "../../shared/sim/entities.ts";
+import { GROUND_CLASS } from "../../shared/world/vehicle-surface.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { wallX, wallZ } from "../../tests/fixtures/decide-scenes.ts";
-import { miamiSlice } from "../../tests/fixtures/cityslice.ts";
 import { flatMap } from "../../tests/fixtures/map.ts";
 import { CHROME_FLAGS, findChrome } from "../chrome.ts";
+import { miamiStreets } from "../decide/streets.ts";
 import { devtools } from "../map/trip.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
@@ -74,13 +76,36 @@ const hold = (what: string, ok: boolean, detail = ""): void => {
 };
 
 const map = join(out, city ? "miami.snmap" : "flat.snmap");
-writeFileSync(map, writeMap(city ? miamiSlice().map : flatMap(8)));
+writeFileSync(map, writeMap(city ? miamiStreets() : flatMap(8)));
 const config = new Rules();
 const refused = config.set(rowOf("NoDinos", true)!, "True", "command line");
 if (refused !== "") throw new Error(refused);
 const scratch = mkdtempSync(join(ROOT, "var/flight/trip-"));
 const server = startServer({ dev: true, hostname: "127.0.0.1", port: 0, clientDir: dist, config, map, dbPath: join(scratch, "world.db"), noBackups: true });
 const host = server.host, ents = host.world.ents;
+/** In the city the watcher stands on its longest straight street, a little way in, looking along it. */
+const street = { x: 0, z: 0, yaw: 0, run: 0 };
+if (city) {
+  const w = host.cast.cast.world, side = host.world.dims.chunksX * CHUNK_SIZE;
+  const road = (x: number, z: number): boolean => x > 8 && z > 8 && x < side - 8 && z < side - 8 && w.ground(x, z) === GROUND_CLASS.ASPHALT && !w.blocked(x, z, 1.4);
+  for (let z = 40; z < side - 40; z += 6) for (let x = 40; x < side - 40; x += 6) {
+    if (!road(x, z)) continue;
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * 2 * Math.PI, dx = Math.sin(a), dz = Math.cos(a);
+      let d = 0;
+      while (d < 600 && road(x + dx * (d + 3), z + dz * (d + 3))) d += 3;
+      if (d > street.run) Object.assign(street, { x: x + dx * 12, z: z + dz * 12, yaw: a, run: d });
+    }
+  }
+  // To the middle of the street's width there.
+  const nx = Math.cos(street.yaw), nz = -Math.sin(street.yaw);
+  let right = 0, left = 0;
+  while (right < 20 && road(street.x + nx * (right + 0.5), street.z + nz * (right + 0.5))) right += 0.5;
+  while (left < 20 && road(street.x - nx * (left + 0.5), street.z - nz * (left + 0.5))) left += 0.5;
+  street.x += (nx * (right - left)) / 2;
+  street.z += (nz * (right - left)) / 2;
+  console.log(`the street: ${street.run} m straight from ${street.x.toFixed(0)}, ${street.z.toFixed(0)}, heading ${((street.yaw * 180) / Math.PI).toFixed(0)}, ${(right + left).toFixed(1)} m wide`);
+}
 // A pylon between each pair of the slalom's gates, across the way from one to the next, so the weaving has something to weave round.
 if (!city) {
   const w = { host, world: host.world, tick: () => {} };
@@ -131,11 +156,17 @@ try {
     return s;
   };
 
+  if (city) {
+    await say(`tp ${street.x.toFixed(1)} ${street.z.toFixed(1)}`);
+    for (let i = 0; i < 50 && Math.hypot(ents.x[body]! - street.x, ents.z[body]! - street.z) > 3; i++) await Bun.sleep(200);
+    hold("the watcher stands on the street", Math.hypot(ents.x[body]! - street.x, ents.z[body]! - street.z) <= 3, `${ents.x[body]!.toFixed(0)}, ${ents.z[body]!.toFixed(0)}`);
+    await Bun.sleep(1500);
+  }
   let watched = -1;
   for (const name of wanted) {
     const act = ACTS[name]!;
     const before = alive();
-    await look(0, act.pitch);
+    await look(street.yaw, act.pitch);
     await Bun.sleep(500);
     for (const line of act.say) {
       await say(line);
