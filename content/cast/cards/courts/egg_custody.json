@@ -1,0 +1,39 @@
+{
+  "id": "courts:egg_custody",
+  "name": "That's my egg",
+  "pitch": "A woman spots a raptor egg on a vendor's cart and swears it is the one taken from her balcony, so her cousin, in a borrowed tie, files for custody on the spot. The egg hatches mid-argument and imprints on whoever is standing closest.",
+  "roles": [
+    { "role": "claimant", "who": "a woman in a robe and curlers, completely sure, cast:pedestrian" },
+    { "role": "cousin", "who": "her cousin in a tie over a vest, with a law degree he calls mostly online" },
+    { "role": "vendor", "who": "cast:vendor who sells eggs he got from a guy" }
+  ],
+  "place": ["cart", "storefront", "sidewalk"],
+  "player": [
+    "Buy the egg out from under both of them",
+    "Swap it for a dodo egg while they argue",
+    "Testify, straight-faced, that you laid it",
+    "Warm it with a torch to hurry the hatch",
+    "Stand closest when it cracks"
+  ],
+  "escalates": "The cousin climbs a rung a minute: a claim, a demand, a restraining order on the vendor, a citizen's arrest on the egg. If it imprints on the player, she sues for visitation and turns up later with the cousin and a paternity test for a raptor.",
+  "beats": [
+    "She grabs the egg; the vendor grabs it back",
+    "The cousin arrives and loosens his tie",
+    "Claims fly: a balcony, a guy, a receipt in pencil",
+    "The player buys, swaps, warms or testifies",
+    "It hatches, and somebody becomes a parent"
+  ],
+  "tone": ["comic", "obnoxious"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "follow", "memory", "follow_up"],
+  "items": ["core:raptor_egg", "core:dodo_egg", "core:torch"],
+  "lines": [
+    "I'd know that egg anywhere. It has my nose.",
+    "As her counsel and her cousin, I demand the egg.",
+    "I got it from a guy. The guy was a raptor.",
+    "It's looking at you. Oh no. It's looking at you.",
+    "We'll be needing a paternity test. For the lizard."
+  ],
+  "hours": [9, 19]
+}

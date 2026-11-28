@@ -1,0 +1,38 @@
+{
+  "id": "neighbours:borrowed_raptor",
+  "name": "Just for the weekend",
+  "pitch": "A tribe alpha lent her raptor to the slob next door for one weekend, three wipes ago. She has come to take it back, and the raptor would rather stay with the man who lets it sleep on the couch.",
+  "roles": [
+    { "role": "lender", "who": "a tribe alpha in riot armour with a clipboard listing forty tames, cast:pedestrian" },
+    { "role": "borrower", "who": "a man in a loose tee and shorts on a couch on his front lawn, cast:pedestrian; he calls the raptor Kevin" },
+    { "role": "raptor", "who": "a tame raptor wearing a borrowed hoodie" }
+  ],
+  "place": ["sidewalk", "bench", "quiet"],
+  "player": [
+    "Blow a recall whistle to see whose raptor it really is",
+    "Offer the slob jerky to hand it over",
+    "Tame it yourself while they argue",
+    "Drop jerky at the alpha's feet and watch Kevin go for her",
+    "Sit on the couch and refuse to leave until someone pays you"
+  ],
+  "escalates": "The whistle brings every raptor on the block running, and all of them answer to Kevin. The alpha asks the slob to teach her how he does it, and he charges her by the hour.",
+  "beats": [
+    "She knocks and reads her claim off the clipboard",
+    "He says the raptor chose him",
+    "Both call it; it climbs onto the couch",
+    "It goes home, stays, or a whole pack turns up"
+  ],
+  "tone": ["comic", "obnoxious"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "follow", "prey", "memory"],
+  "items": ["core:jerky", "core:hoodie"],
+  "lines": [
+    "One weekend. You said one weekend.",
+    "His name's Kevin now. Kevin, sit. Good boy.",
+    "I have a tribe of forty. He has a couch.",
+    "The whistle calls your raptor. Oh. It calls all the raptors.",
+    "Lessons are fifty an hour. Kevin's watching, so be nice."
+  ],
+  "hours": [16, 22]
+}

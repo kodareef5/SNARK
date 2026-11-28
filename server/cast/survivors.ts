@@ -9,11 +9,11 @@ import type { Pins } from "../pins.ts";
 import { part, type EntityRecord, type Records } from "../records.ts";
 import { moved, saved } from "../saved.ts";
 import type { ServerWorld } from "../world.ts";
-import { DUE_MOST, freshMemory, SEEN_MOST, VARS_MOST, type CastMemory, type CastSurvivors, type FollowUp } from "./memory.ts";
+import { DUE_MOST, FACTIONS_MOST, freshMemory, MENACE_MOST, SEEN_MOST, STANDING_MOST, VARS_MOST, type CastMemory, type CastSurvivors, type FollowUp } from "./memory.ts";
 
 export const CAST_MEMORY = part<CastMemory>(freshMemory);
-/** Bytes of one survivor's memory a save holds at most. */
-const MEMORY_BYTES = 1 << 16;
+/** Bytes of one survivor's memory a save holds at most, and characters of a follow-up's slot. */
+const MEMORY_BYTES = 1 << 16, SLOT_MOST = 80;
 /** A pin of the meet kind (server/pins.ts PIN_KINDS). */
 const PIN_MEET = 4;
 
@@ -21,7 +21,7 @@ saved({
   name: "cast_memory",
   has: (rec) => {
     const m = rec.part(CAST_MEMORY);
-    return !!m && (m.due.length > 0 || m.luck.by !== 0 || Object.keys(m.vars).length > 0 || Object.keys(m.seen).length > 0);
+    return !!m && (m.due.length > 0 || m.luck.by !== 0 || m.menace.v > 0 || Object.keys(m.vars).length > 0 || Object.keys(m.seen).length > 0 || Object.keys(m.standing).length > 0);
   },
   write(rec, w) {
     w.string(JSON.stringify(rec.part(CAST_MEMORY)));
@@ -42,6 +42,7 @@ saved({
     for (const s of Object.values(m.seen)) s.t = moved(s.t, delta);
     for (const f of m.due) f.at = moved(f.at, delta);
     m.luck.until = moved(m.luck.until, delta);
+    m.menace.t = moved(m.menace.t, delta);
   },
 });
 
@@ -61,10 +62,15 @@ export function memoryOf(raw: unknown): CastMemory {
     const due: FollowUp = { scene: f.scene, at: f.at };
     const same = Object.entries(obj(f.same)).filter(([, c]) => typeof c === "string");
     if (same.length) due.same = Object.fromEntries(same) as Record<string, string>;
+    const slots = Object.entries(obj(f.slots)).filter(([, v]) => typeof v === "string" && v.length <= SLOT_MOST).slice(0, 8);
+    if (slots.length) due.slots = Object.fromEntries(slots) as Record<string, string>;
     out.due.push(due);
   }
   const l = obj(o.luck);
   if (typeof l.by === "number" && typeof l.until === "number") out.luck = { by: l.by, until: l.until };
+  const mn = obj(o.menace);
+  if (typeof mn.v === "number" && Number.isFinite(mn.v) && typeof mn.t === "number") out.menace = { v: Math.min(MENACE_MOST, Math.max(0, mn.v)), t: mn.t };
+  for (const [k, v] of Object.entries(obj(o.standing)).slice(0, FACTIONS_MOST)) if (typeof v === "number" && Number.isFinite(v) && v !== 0) out.standing[k] = Math.min(STANDING_MOST, Math.max(-STANDING_MOST, v));
   return out;
 }
 
@@ -90,7 +96,8 @@ export class RecordSurvivors implements CastSurvivors {
     return null;
   }
 
-  private rec(name: string): EntityRecord | null {
+  /** The record of the survivor in the world by that name, or null. */
+  rec(name: string): EntityRecord | null {
     const c = this.client(name);
     return (c && this.ctx.records.byPid.get(c.pid)) || null;
   }
@@ -117,6 +124,18 @@ export class RecordSurvivors implements CastSurvivors {
   take(name: string, item: string, n: number): boolean {
     const rec = this.rec(name), id = this.ctx.world.reg.index.get(item);
     return !!rec && id !== undefined && this.ctx.items.burnItem(rec, id, n);
+  }
+
+  trade(name: string, cost: Readonly<Record<string, number>>, gives: Readonly<Record<string, number>>): string {
+    const rec = this.rec(name), { items, world } = this.ctx;
+    if (!rec || rec.dead) return "gone";
+    const inv = items.inv(rec), id = (item: string) => world.reg.index.get(item) ?? -1;
+    for (const [item, n] of Object.entries(cost)) if (id(item) < 0 || inv.total(id(item)) < n) return `short:${item}`;
+    // Room is judged before anything is paid, so a stack paid away does not count as room.
+    for (const [item, n] of Object.entries(gives)) if (id(item) < 0 || inv.room(id(item), 0, items.table) < n) return "full";
+    for (const [item, n] of Object.entries(cost)) items.burnItem(rec, id(item), n);
+    for (const [item, n] of Object.entries(gives)) items.mint(rec, id(item), n, 0, 0, -1, "cast");
+    return "";
   }
 
   pin(name: string, x: number, z: number, label: string): void {

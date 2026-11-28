@@ -1,0 +1,94 @@
+{
+  "format": 2,
+  "id": "transit:bessies_choice",
+  "name": "Bessie's choice",
+  "pitch": "A parasaur pulls a cab, and once she is tired she walks her first owner's old round whatever the fare says, so her driver, a fine handler, now sells Bessie's Choice: a flat fee, wherever she likes. A man late for court has just climbed in, because no other cab stopped.",
+  "roles": [
+    { "role": "driver", "who": "a cab driver in a flat cap, cast:worker, an excellent handler who knows every stop on Bessie's round and never forces her off it" },
+    { "role": "fare", "who": "a man in a borrowed tie, cast:pedestrian, due at the courthouse at two over an unpaid ferry fine" },
+    { "role": "bessie", "who": "a big old tame parasaur in a cab harness, who walks the round of the woman who raised her: bakery, bank, lottery kiosk, courthouse lawn" }
+  ],
+  "place": ["road", "sidewalk", "storefront"],
+  "player": [
+    "Ride along for Bessie's Choice and take what each stop brings",
+    "Steer her with the bakery's rolls, which she follows anywhere",
+    "Offer the late man a faster ride, for more",
+    "Ask the driver who her first owner was",
+    "Wait on the courthouse lawn and sell the man a better excuse"
+  ],
+  "could_go": "The man pays for Bessie's Choice. The baker hands him a roll for Bessie's old owner; the kiosk clerk sells him her old numbers out of habit. He reaches court forty minutes late, and the ticket wins twelve dollars, exactly the fine.",
+  "beats": [
+    "The cab stops; the driver names the fee and says the destination is Bessie's business",
+    "The fare explains the court date; the driver lists the stops honestly",
+    "Bessie turns down a side street with a sigh",
+    "At each stop someone waves to Bessie and hands something in",
+    "The fare gets out where he needs to, or rides to the end"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["learned-behavior", "luck", "competent-npc", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "driver", "wants": "a fare from every ride, and a parasaur who is never forced off her route" },
+    { "role": "fare", "wants": "to reach court before two without paying for a second cab" },
+    { "role": "bessie", "wants": "her old round, which ends with a nap on the courthouse lawn" }
+  ],
+  "without_player": "The man rides two stops, does the sums and gets out to run. Bessie finishes the round with an empty cab, the driver eats the baker's roll, and they are back at the rank by three.",
+  "interruptions": [
+    "A raptor crosses ahead; Bessie stops dead until it has gone round the corner, and the driver will not make her move",
+    "Bessie's first owner, in town for the day, waves from a café, and Bessie leaves the round entirely",
+    "A tourist couple flag the cab and pay double to ride wherever it is going"
+  ],
+  "transferable_roles": [
+    "a trike rickshaw that walks a retired postman's round",
+    "a pteranodon air taxi that always lands on one particular roof",
+    "any tame vehicle with a habit its driver turned into a product"
+  ],
+  "persistent_effects": [
+    "the bakery, the kiosk and the bank greet whoever rides Bessie's round as one of hers",
+    "Bessie remembers a rider who fed her, and stops for them without being hailed",
+    "if her round is broken for good, she sulks at the rank for a week and the driver cannot work"
+  ],
+  "natural_variations": [
+    "a trike that pulls a bin lorry and stops at every house that ever fed it",
+    "a raptor courier that delivers to its old owner's address first, whatever the label says",
+    "a dodo cart that follows one particular ice cream van",
+    "an old bus that the driver lets a brachio push, at the brachio's pace"
+  ],
+  "failure_conditions": [
+    "Bessie is spooked off the round and the cab goes back to the rank",
+    "the fare jumps out at the first stop"
+  ],
+  "reusable_mechanics": [
+    "a tame with a remembered route that pays out at each stop",
+    "a ride with a random destination, sold as a gamble",
+    "people along a route who know a tame and treat its riders as friends"
+  ],
+  "if_hostile": {
+    "harassed": "The driver clicks his tongue and Bessie gives her long hooting call. The shopkeepers on her round come to their doors, and every one of them knows the player's face now",
+    "attacked": "Bessie kicks once, hard, and the driver, who has handled her twenty years, has her trotting down an alley before the player is up",
+    "killed": "If the driver dies, Bessie finishes the round alone and each shop asks after him. If Bessie dies, the driver sells her round: the bakery and the kiosk will pay whoever brings them a parasaur at the old hours",
+    "after": "Bessie learns where the player lives. For a week her round ends under the player's window at three in the morning, where she hoots for her driver"
+  },
+  "worth": [
+    "a ride with something at every stop: a free roll, a dropped coin, a parcel still addressed to Bessie's first owner",
+    "the first owner's lottery numbers, still taped to the dash: a real lottery ticket at the kiosk stop",
+    "Bessie's trust: she stops for the player unhailed and carries them anywhere on her round for free",
+    "the driver's handling tip: the player's own parasaurs follow a whistle a little faster",
+    "bad luck: drag her off the round and she sits down in the road, and the player sits in a cab in traffic"
+  ],
+  "needs": ["walk", "drive", "ride", "emote", "speech", "talk", "give", "follow", "trade", "memory"],
+  "items": ["core:berry"],
+  "new_items": [
+    { "name": "Bessie's Choice token", "kind": "document", "why": "a flat-fee ride to a random destination; any tame taxi could sell one, and each stop pays out something" },
+    { "name": "taped lottery numbers", "kind": "charm", "why": "the first owner's numbers; played at a kiosk they make a lottery ticket with a small luck bonus" }
+  ],
+  "lines": [
+    "Flat fee. Where to? Ask her, not me.",
+    "Bakery first. Then the bank. Court's fifth, if she's in the mood.",
+    "I don't steer her, sir. Nobody steers her.",
+    "Morning, Bessie! One for the road, for your mum.",
+    "It says two o'clock. It doesn't say two o'clock sharp."
+  ],
+  "hours": [8, 18]
+}

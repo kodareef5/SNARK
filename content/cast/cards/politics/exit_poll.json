@@ -1,0 +1,38 @@
+{
+  "id": "politics:exit_poll",
+  "name": "Exit poll",
+  "pitch": "A pollster was told to ask everyone leaving the building how they voted, and the building she picked is a base mid-raid. The raiders walking out with the loot queue up to answer, because she has a clipboard, and the owner fleeing out the back is next in line.",
+  "roles": [
+    { "role": "pollster", "who": "a pollster from Plumb Line Polling in a lanyard, cast:worker, unshakeable" },
+    { "role": "raiders", "who": "three raiders in flak armour, cast:gang_red, arms full of someone else's things" },
+    { "role": "owner", "who": "the base's owner in a bathrobe, who escaped through a window and still has to queue" }
+  ],
+  "place": ["parking", "storefront", "queue", "quiet"],
+  "player": [
+    "Join the queue as a raider and swing the result",
+    "Tell her the owner has already voted twice",
+    "Rob the raiders while they fill in question nine",
+    "Cut in at the front and answer every question for the whole queue"
+  ],
+  "escalates": "Robbed mid-survey, the raiders blame the owner, the owner blames the pollster, and she publishes anyway: 61 percent of raiders back the Steady Hand Party. The party spends a week denying it, and on the next raid night there are three pollsters at every breach.",
+  "beats": [
+    "Raiders come out of the base carrying loot",
+    "The pollster stops them, and they queue and answer",
+    "The owner climbs out the back and is waved into the line",
+    "The player answers, cuts in, lies or robs the queue",
+    "The numbers are out by morning"
+  ],
+  "tone": ["comic", "political", "absurd"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "queue", "emote", "speech", "talk", "give", "carry", "memory", "follow_up"],
+  "items": ["core:electronics", "core:ingot", "core:c4"],
+  "lines": [
+    "Leaving the building? Two minutes of your time.",
+    "Age bracket? Uh. Raiding age.",
+    "And how satisfied were you with tonight's raid, one to five?",
+    "That's my fridge! He's answering with my fridge!",
+    "Sir, you're entering the building. I only poll exits."
+  ],
+  "hours": [21, 4]
+}

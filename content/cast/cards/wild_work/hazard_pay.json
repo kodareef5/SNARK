@@ -1,0 +1,87 @@
+{
+  "format": 2,
+  "id": "wild_work:hazard_pay",
+  "name": "Hazard pay",
+  "pitch": "The county pays a bounty on the rex that keeps eating loggers, and the best hunter in the state has come to collect it. The loggers have been feeding it for months: while it lives the company pays them triple, and they respawn at camp anyway.",
+  "roles": [
+    { "role": "hunter", "who": "a famous hunter, cast:worker, patient and very good, with a sniper rifle and twelve years of tracking" },
+    { "role": "foreman", "who": "the logging foreman, cast:worker, who leaves a side of meat at the tree line every night" },
+    { "role": "manager", "who": "the company's site manager in clean boots, paying triple hazard rates and half the bounty, and tired of both" }
+  ],
+  "place": ["wilds", "road", "quiet"],
+  "player": [
+    "Help the hunter track the rex",
+    "Show the hunter why the rex never leaves",
+    "Sign on to the crew at triple pay",
+    "Tame the rex yourself, so nobody gets the bounty and the crew keeps a rex",
+    "Show the manager the meat at the tree line"
+  ],
+  "could_go": "The hunter finds the meat on her first morning and does the sums. She offers the foreman a deal: she will miss, slowly, all week, for a quarter of the hazard pay. The manager starts wondering why the best shot in the state cannot hit a rex.",
+  "beats": [
+    "The hunter reads the tracks and frowns: it comes here to eat",
+    "A logger is eaten, respawns at camp, and goes back to work",
+    "The foreman offers the hunter a coffee, at length",
+    "The hunter finds the meat pile at the tree line",
+    "The rex dies, moves on, or joins the payroll"
+  ],
+  "tone": ["dark", "comic", "political"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["conflicting-objectives", "economic-exploitation", "competent-npc", "persistent-investigation"],
+  "npc_objectives": [
+    { "role": "hunter", "wants": "the bounty, and her name on one more record kill" },
+    { "role": "foreman", "wants": "the rex alive and close, so the triple pay keeps coming" },
+    { "role": "manager", "wants": "the rex gone so he can stop paying triple" }
+  ],
+  "without_player": "The hunter shoots it on the second day and collects. On the fourth the crew carries a rex egg up from the coast and starts raising a replacement in the woodshed.",
+  "interruptions": [
+    "The rex walks into a crew meeting and eats the manager; he respawns in town and doubles the bounty",
+    "Rain washes the tracks out, and the hunter has to work from the meat pile instead"
+  ],
+  "transferable_roles": [
+    "miners with a spino in the river below the dig",
+    "a road crew with a raptor pack that never quite leaves",
+    "a fishing fleet with one bad stretch of sea"
+  ],
+  "persistent_effects": [
+    "if the rex lives, the camp stays on triple pay and loggers bring their friends to sign on",
+    "a hunter the player helped asks for them on her next hunt",
+    "the manager starts checking tree lines on every site he runs"
+  ],
+  "natural_variations": [
+    "a mine where danger money hangs on one cave spino",
+    "a fishing fleet that rescues the spino it is paid danger money for",
+    "road workers who keep a raptor pack well fed beside the job",
+    "a bridge crew paid extra while a brachio sleeps under the span"
+  ],
+  "failure_conditions": ["the rex wanders off on its own", "the hunter quits and keeps her fee"],
+  "reusable_mechanics": [
+    "a danger that some people are paid to keep",
+    "a bounty working against a wage",
+    "respawning turning a deadly job into a pay rise"
+  ],
+  "if_hostile": {
+    "harassed": "The crew turn their backs and keep cutting; the hunter notes the player as a possible poacher",
+    "attacked": "The hunter puts the player down without any fuss: she has spent twelve years shooting things that charge",
+    "killed": "If the hunter dies the crew cheers, then worries, because the next hunter the county sends is worse; a dead foreman respawns at camp and docks the player's pay if they work there",
+    "after": "The hunter has the player's scent; days later she turns up on a hunt the player is on and takes the kill a second before them"
+  },
+  "worth": [
+    "the rex bounty, if the player gets there first",
+    "triple hazard pay on the crew, in wood or money",
+    "a wild rex to tame, if the player can take it before either side",
+    "the hunter's tracking: once, she pins any creature the player names"
+  ],
+  "needs": ["walk", "drive", "speech", "talk", "hunt", "harvest", "shoot", "weapon", "follow", "memory", "follow_up"],
+  "items": ["core:rifle_sniper", "core:meat", "core:wood", "core:rex_egg"],
+  "new_items": [
+    { "name": "bounty notice", "kind": "document", "why": "a paper on a named creature, paid out with proof of the kill; NPCs can post them on creatures and on players" },
+    { "name": "hazard pay slip", "kind": "document", "why": "a site's daily pay at the danger rate; the reason people keep a danger alive, and a job the player can take" }
+  ],
+  "lines": [
+    "It comes here to eat. Something here feeds it.",
+    "Coffee? Sit down. Have two.",
+    "I died twice on Tuesday. Best week I ever had.",
+    "Triple. For a rex nobody can hit. Interesting."
+  ]
+}

@@ -1,0 +1,92 @@
+{
+  "format": 2,
+  "id": "bounty:two_quotes",
+  "name": "Two quotes",
+  "pitch": "A caterer needs a wedding cake across town in twenty minutes and asks both couriers on her corner for a quote: a cyclist who knows every alley, and a pteranodon rider who flies straight. She hires both, with one tier each, and pays the first in full and the second half.",
+  "roles": [
+    { "role": "caterer", "who": "a caterer who has never been late to a wedding, cast:vendor, and has seen every courier trick there is" },
+    { "role": "cyclist", "who": "a bike courier who knows which alleys the raptors use at noon, cast:worker" },
+    { "role": "rider", "who": "a pteranodon courier, cast:worker, whose mount drops whatever it carries when a raptor shrieks" }
+  ],
+  "place": ["corner", "storefront", "road", "busy"],
+  "player": [
+    "Give a third quote, with your car",
+    "Ride shotgun for the cyclist through the raptor alley",
+    "Spook the pteranodon for the cyclist, for a cut",
+    "Suggest the couriers split the fee and take it easy",
+    "Carry the cake yourself when one of them drops it"
+  ],
+  "could_go": "The two couriers agree on the corner to split the fee and take their time. The caterer has seen that before: she hands the player a third box from her van, and that one holds the real top tier.",
+  "beats": [
+    "The caterer asks for two quotes and gets two very confident ones",
+    "She boxes a tier for each of them and checks her watch",
+    "The couriers set off, one up and one down the alley",
+    "A raptor shrieks somewhere on the route",
+    "A cake arrives at the wedding, or a box arrives with a dent"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "local",
+  "repeat": "often",
+  "mechanisms": ["competing-services", "competent-npc", "timing-dependency", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "caterer", "wants": "a cake on the table on time, whoever brings it" },
+    { "role": "cyclist", "wants": "the full fee and the caterer's regular work" },
+    { "role": "rider", "wants": "the full fee without his pteranodon being blamed for anything" }
+  ],
+  "without_player": "They race. The pteranodon drops its box in a pond at a raptor's shriek, and the cyclist arrives first with a squashed tier. The caterer pays him in full and the rider half for trying, and both keep working for her.",
+  "interruptions": [
+    "A supply drop lands two streets over and the pteranodon goes for it, cake and all",
+    "A trike herd blocks the cyclist's alley and he has to carry the bike over a fence",
+    "The bride rings: the wedding has moved to a boat"
+  ],
+  "transferable_roles": [
+    "a pharmacist, a tribe's quartermaster or a lawyer with papers can be the customer",
+    "a taxi driver or a dodo runner can be a courier",
+    "a gang can offer a quote and turn up with a motorbike"
+  ],
+  "persistent_effects": [
+    "the caterer offers the player deliveries by the job",
+    "couriers remember who slowed them down, and quote the player more",
+    "the cyclist's raptor-safe route through the alleys becomes something the player knows"
+  ],
+  "natural_variations": [
+    "medicine to a clinic, and the patient is getting worse",
+    "a tribe's C4 order, and both couriers want to stay well clear of it",
+    "a soul ball holding a pedigree tame",
+    "a ring for a proposal on a ferry",
+    "Apronwing Freight bidding with a tame that carries a whole crate"
+  ],
+  "failure_conditions": [
+    "the cake arrives",
+    "both tiers are lost and the caterer starts baking again"
+  ],
+  "reusable_mechanics": [
+    "NPC delivery jobs where competing couriers carry copies",
+    "pay by order of arrival",
+    "courier routes through creature territory"
+  ],
+  "if_hostile": {
+    "harassed": "The rider takes off and circles over the player, and his pteranodon drops something it did not get from the cake",
+    "attacked": "The cyclist goes through an alley no car can follow, and the caterer writes down the player's plate",
+    "killed": "The dead courier's box drops; the other picks it up and charges double for two; the caterer pays and adds the player to her list of things that make weddings late",
+    "after": "Caterers, florists and bakers in the city will not hire the player, and NPC deliveries to the player's base arrive late and slightly dented"
+  },
+  "worth": [
+    "the delivery fee, in full or half",
+    "a standing courier job with the caterer",
+    "the leftover tier, which heals like a meal and makes a good bribe",
+    "information: the cyclist's route that avoids the raptor packs at noon"
+  ],
+  "needs": ["walk", "drive", "speech", "talk", "carry", "fly", "follow", "memory"],
+  "items": ["core:feces_small"],
+  "new_items": [
+    { "name": "courier box", "kind": "tool", "why": "a padded box that keeps its contents whole through a drop or a crash; good for cakes, eggs and C4" },
+    { "name": "delivery docket", "kind": "document", "why": "proof of delivery that NPCs pay on; any delivery job can use it" }
+  ],
+  "lines": [
+    "Two quotes. Don't look at each other.",
+    "First one there gets it all. Second one gets my sympathy and half.",
+    "He doesn't drop things. He lets go of them on purpose, sometimes."
+  ],
+  "hours": [10, 18]
+}

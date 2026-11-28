@@ -1,0 +1,40 @@
+{
+  "id": "server:admins_mother",
+  "name": "The admin's mother",
+  "pitch": "An old woman on a bench says her son is the admin, and a queue of people bring her pies so she'll put in a word for their banned friends. When someone hands her a spoiled one, a hot-pink rex appears on the plaza, and she says she has no idea what you mean.",
+  "roles": [
+    { "role": "mother", "who": "a tiny old woman in a church hat, knitting a scarf long enough to cross the plaza, cast:pedestrian" },
+    { "role": "supplicants", "who": "a queue holding pies, berries and petitions for banned friends, cast:pedestrian" },
+    { "role": "photographer", "who": "a tourist with a Proofpocket Color camera, cast:tourist" },
+    { "role": "cop", "who": "cast:cop, who waits his turn to ask about his partner" }
+  ],
+  "place": ["bench", "plaza", "queue"],
+  "player": [
+    "Join the queue and ask for something absurd: a ban for a rival, a raise, a rex",
+    "Hand her spoiled meat in a pie tin",
+    "Sell places at the front of the queue",
+    "Tell the queue she has never met her son"
+  ],
+  "escalates": "Offend her and a pink rex walks across the plaza. The tourist photographs it, the photo fades in sixty seconds, the queue riots over whether it was pink, and the cop takes her side. Next day she is back, the queue is longer, and she has a list with the player's name on it.",
+  "beats": [
+    "She knits; the queue shuffles forward with pies",
+    "She hears each request and promises to ring him",
+    "The player asks, gives, cheats or insults",
+    "Something happens on the plaza that nobody can prove",
+    "She comes back later with a longer queue and a longer memory"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "big",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "queue", "talk", "give", "trade", "crowd", "memory", "follow_up"],
+  "items": ["core:berry", "core:spoiled_meat", "core:meat_cooked"],
+  "lines": [
+    "My boy's very busy. He's up in the sky, you know. Not like that.",
+    "Blueberry? He'll unban anybody for blueberry.",
+    "Oh dear. Oh dear me. I'd step back from the fountain.",
+    "There was no pink rex, young man. Sit down.",
+    "Ma'am. My partner. The one in the river. Could he come back?",
+    "Prove it was pink! Somebody prove it!"
+  ],
+  "hours": [10, 17]
+}

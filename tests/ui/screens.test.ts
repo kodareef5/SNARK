@@ -31,6 +31,7 @@ import type { MenuScreen } from "../../client/core/ui/menu-screen.ts";
 import type { HammerPanel } from "../../client/core/ui/hammer.ts";
 import type { FieldDock } from "../../client/core/ui/field-dock.ts";
 import { Hammer } from "../../client/core/hammer.ts";
+import type { TalkPanel } from "../../client/core/ui/talk.ts";
 
 const reg = compileContent(CORE_CONTENT).registry!;
 const hf = buildProvingHeightfield();
@@ -133,11 +134,18 @@ const opens: Record<string, (ui: Ui, session: ClientSession) => { s: Screen; shu
     Object.assign(session, { sessionState: SESSION_ALIVE, tamed: [{ handle: 7, kind: reg.index.get("core:parasaur")!, level: 3, te: 80 }] });
     return { s: ui.screen<NamePrompt>("naming"), shut: () => ui.screen<NamePrompt>("naming").close() };
   },
+  talk: (ui, session) => {
+    Object.assign(session, { sessionState: SESSION_ALIVE, talk: { serial: 3, speaker: 9, name: "Rosa", line: "What'll it be?", options: [{ label: "Jerky", short: false }, { label: "Bye.", short: false }] } });
+    return { s: ui.screen<TalkPanel>("talk"), shut: () => (session.talk = null) };
+  },
   choosing: (ui, session) => {
     Object.assign(session, { sessionState: SESSION_DEAD, choosing: CHOOSE_DIED, placesList: 0, respawnPoints: [{ kind: 0, name: "Beach", x: 10, z: 10, readyAt: 0 }, { kind: 1, name: "Bed", x: 40, z: 30, readyAt: 0 }] });
     return { s: ui.screen<ChoosingScreen>("choosing"), shut: () => (session.sessionState = SESSION_ALIVE) };
   },
 };
+
+/** Screens drawn only with the HUD while the body is played, which leave it the pointer. */
+const PLAY_ONLY = new Set(["talk"]);
 
 test("each open screen frees the pointer, draws inside its bands and owns what it drew", () => {
   for (const name of new Ui().screens.map((s) => s.name)) {
@@ -146,7 +154,7 @@ test("each open screen frees the pointer, draws inside its bands and owns what i
     const ui = new Ui();
     const { s } = opens[name]!(ui, session);
     const nodes = drawn(ui, s, session);
-    expect(ui.wantsPointerLock, name).toBe(false);
+    if (!PLAY_ONLY.has(name)) expect(ui.wantsPointerLock, name).toBe(false);
     expect(nodes.length, name).toBeGreaterThan(0);
     for (const n of nodes) expect(inBands(s, n.key), `${name} drew key ${n.key}`).toBe(true);
     for (const n of nodes) expect(n.x >= 0 && n.y >= 0 && n.x + n.w <= ui.frame.width && n.y + n.h <= ui.frame.height, `${name} ${n.key} on the canvas`).toBe(true);

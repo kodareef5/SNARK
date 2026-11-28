@@ -1,0 +1,34 @@
+{
+  "id": "tribes:returning_parasaur",
+  "name": "Biscuit again",
+  "pitch": "A man has defected between the same two tribes eleven times, and each time he brings the same stolen parasaur as his welcome gift. Both tribes keep paying him for her, and the parasaur has started crossing the road on her own.",
+  "roles": [
+    { "role": "defector", "who": "a cheerful man in mismatched armour, one boot from each tribe, cast:pedestrian" },
+    { "role": "leader", "who": "the leader of whichever tribe he is joining today, who half remembers him" }
+  ],
+  "place": ["road", "sidewalk", "quiet"],
+  "player": [
+    "Offer him more for the parasaur than either tribe",
+    "Ride the parasaur away while he signs in",
+    "Tell the leader it is the twelfth time",
+    "Paint the parasaur a third tribe's colour"
+  ],
+  "escalates": "Stolen by the player, the parasaur walks back by herself at dusk, and both tribes, comparing notes at last, put a bounty on the defector. He shrugs, defects to the player's tribe, and turns up with the player's own tame as his welcome gift.",
+  "beats": [
+    "He crosses the road with the parasaur on a lead",
+    "He knocks; the leader welcomes him back with jerky",
+    "He hands over the parasaur and swaps one boot",
+    "The parasaur, the player or a bounty decides where he sleeps"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "give", "trade", "ride", "follow", "memory", "follow_up"],
+  "items": ["core:jerky"],
+  "lines": [
+    "I've seen the light. Again. This is Biscuit. She's yours.",
+    "Haven't we got a parasaur like this? We had one.",
+    "Biscuit, wait. You're not meant to go back till Thursday.",
+    "It's not defecting if you always come back."
+  ]
+}

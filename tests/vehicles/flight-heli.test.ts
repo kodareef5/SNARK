@@ -7,7 +7,7 @@ import { autopilot } from "../../server/air-carrier.ts";
 import { heliFlight } from "../../server/flight-heli.ts";
 import { GATE_LAND, GATE_PASS } from "../../shared/flight/course.ts";
 import { Ref } from "../../shared/flight/craft.ts";
-import { gatePace, HeliCraft, heliCourse, HeliState, heliKeys, heliLoad } from "../../shared/flight/heli.ts";
+import { gatePace, HeliCraft, heliCourse, HeliState, heliKeys } from "../../shared/flight/heli.ts";
 import { BOLD, TIMID } from "../../shared/flight/traits.ts";
 import { HURT_IMPACT, HURT_LANDING } from "../../server/urban.ts";
 import { Budget, Crowd, Pilot } from "../../shared/flight/pilot.ts";
@@ -21,6 +21,9 @@ import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
 import { lab } from "../../tools/decide/world.ts";
 import { heliAt } from "../../tools/flight/heli-lab.ts";
+import { slalomFlight } from "../../server/commands/flight-heli.ts";
+import { helicopterAirspace } from "../../shared/world/helicopter.ts";
+import { wallZ } from "../fixtures/decide-scenes.ts";
 
 const craft = new HeliCraft(def, { impact: HURT_IMPACT, landing: HURT_LANDING });
 const world = lab(flatMap(6), 1);
@@ -28,12 +31,13 @@ const w = world.world;
 
 /** A helicopter state in the air over the lab's flat ground at `y`, rotor at speed, moving at (vx, vz). */
 function aloft(y: number, vx = 0, vz = 0): HeliState {
-  const s = craft.state(), b = s.body;
+  const s = craft.state(), b = s.full;
   b.x = 192; b.z = 60; b.y = w.hf.heightAt(192, 60) + y; b.vx = vx; b.vz = vz; b.vy = 0;
   b.qx = 0; b.qy = 0; b.qz = 0; b.qw = 1; b.yaw = 0; b.pitch = 0; b.roll = 0;
   b.yawRate = b.pitchRate = b.rollRate = 0;
   b.grounded = false; b.engineOn = true; b.rotorRpm = spec.rotorRpm; b.collective = spec.mass / spec.liftMass;
   b.rotorCondition = 1; b.engineCondition = 1; b.fuel = spec.fuelCapacity; b.payloadMass = 0;
+  craft.copy(s, s);
   return s;
 }
 
@@ -77,17 +81,17 @@ test("a copy allocates no new state and steps as the original does", () => {
   keys.forward = 0.4; keys.right = -0.2; keys.climb = 0.3;
   craft.step(w, a, keys);
   craft.step(w, b, keys);
-  expect(b.body).toEqual(a.body);
+  expect(b.full).toEqual(a.full);
 });
 
 test("a look-ahead step lands where the game's own rotor step puts the body", () => {
   const s = aloft(25, 6, 18), b = new Body();
-  storeState(b, s.body);
-  b.vehicleRotorRpm = s.body.rotorRpm; b.vehicleRotorPhase = s.body.rotorPhase; b.vehicleCollective = s.body.collective; b.vehicleRotorCondition = s.body.rotorCondition;
+  storeState(b, s.full);
+  b.vehicleRotorRpm = s.full.rotorRpm; b.vehicleRotorPhase = s.full.rotorPhase; b.vehicleCollective = s.full.collective; b.vehicleRotorCondition = s.full.rotorCondition;
   const mine = craft.state();
   const keys: HelicopterInput = { ...heliKeys(), forward: 0.7, right: 0.3, yaw: -0.4, climb: 0.5, cruise: true };
   for (let t = 0; t < 60; t++) {
-    heliLoad(mine, b);
+    craft.load(mine, b);
     craft.step(w, mine, keys);
     stepRotorBody(w, b, keys, def);
     expect([b.x, b.y, b.z, b.vx, b.vy, b.vz]).toEqual([Math.fround(mine.body.x), Math.fround(mine.body.y), Math.fround(mine.body.z), Math.fround(mine.body.vx), Math.fround(mine.body.vy), Math.fround(mine.body.vz)]);
@@ -223,12 +227,36 @@ test("FlightHeliStepsPerTick caps a helicopter's look-ahead steps a tick after i
   expect(f.pilot.counts.decisions).toBeGreaterThan(2);
   expect(most).toBeGreaterThan(0);
   expect(most).toBeLessThanOrEqual(60);
+  // The report an admin reads: steps, looks, cuts, the last tick's steps and the most in one.
+  const r = hf.report();
+  expect(r.steps).toBe(hf.budget.steps);
+  expect(r.decisions).toBe(f.pilot.counts.decisions);
+  expect(r.mostSteps).toBeGreaterThan(0);
+  expect(r.mostSteps).toBeLessThanOrEqual(60);
+  expect(r.lastSteps).toBeLessThanOrEqual(r.mostSteps);
+  expect(r.cutCap + r.cutLane).toBeGreaterThanOrEqual(0);
   l.host.shutdown();
 });
 
 test("a bold pilot plans its gates faster than an even one, a timid one slower", () => {
   const e = craft.env;
-  expect(gatePace(e)).toBe(e.top * (4 / 7));
+  expect(gatePace(e)).toBe(e.top);
   expect(gatePace(e, BOLD)).toBeGreaterThan(gatePace(e));
   expect(gatePace(e, TIMID)).toBeLessThan(gatePace(e));
+});
+
+test("helislalom parks the helicopter where its rotor turns clear, and fits its points inside the map", () => {
+  const l = lab(flatMap(8), 4), w = l.world;
+  // A slab just where the helicopter would stand 10 m ahead, within its rotor's reach.
+  wallZ(l, 252, 265, 268);
+  const { flown, said } = slalomFlight(l.host, 256, 256, 0, 0, 6, 60);
+  expect(flown).not.toBeNull();
+  const ents = w.ents, e = flown!.e;
+  expect(helicopterAirspace(w, ents.x[e]!, ents.y[e]! + 0.1, ents.z[e]!, 0, def)).toBe(true);
+  expect(Math.hypot(ents.x[e]! - 252, ents.z[e]! - 266.5)).toBeGreaterThan(def.rotors[0]!.radius + 1);
+  // From the middle of an 8-chunk map, 60 m apart would run off it: the points are drawn closer and it says so.
+  expect(said).toContain("would run off the map");
+  const c = flown!.course;
+  for (let i = 0; i < c.n; i++) expect(c.gz[i]!).toBeLessThan(w.hf.sizeZ - 30);
+  l.host.shutdown();
 });

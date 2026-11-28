@@ -1,0 +1,95 @@
+{
+  "format": 2,
+  "id": "corner_b:two_per_customer",
+  "name": "Two per customer",
+  "pitch": "A tamer has a rex knocked out on the causeway and needs forty narcotics before it wakes. The all-night pharmacist sells two per customer by law, so he stands outside paying strangers to buy two each, and she knows exactly what he is doing, and the law says nothing about that.",
+  "roles": [
+    { "role": "tamer", "who": "a sweating, very good tamer with a stopwatch, cast:worker, who has done this to six rexes and lost none" },
+    { "role": "pharmacist", "who": "the night pharmacist, cast:worker, sharp and dry, who keeps the signature book the inspector reads" },
+    { "role": "insomniac", "who": "a man in a dressing gown, cast:pedestrian, who has bought two already and is back in a hat" },
+    { "role": "rex", "who": "a wild rex asleep across the causeway, its leg twitching" }
+  ],
+  "place": ["storefront", "corner", "road", "quiet"],
+  "player": [
+    "Buy two for the tamer's fee, and come back in a hat",
+    "Carry the packets to the rex faster than he can run",
+    "Sell him the narcotics you already carry, at his desperate price",
+    "Let the clock run out, then tame the rex yourself",
+    "Ask the pharmacist what she sells that the law does not count"
+  ],
+  "could_go": "The player buys two, then two more in a hat; the pharmacist signs both and asks the hat its name. The tamer runs the last four packets down the causeway with ninety seconds left, and pays the player with a ride across the water on the rex's back.",
+  "beats": [
+    "The tamer checks his stopwatch and waves money at the first person out of the door",
+    "The pharmacist slides two packets across and turns the book round to be signed",
+    "The insomniac comes back in a hat",
+    "Down on the causeway the rex's leg twitches",
+    "The tamer runs"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["literal-rule", "timing-dependency", "economic-exploitation", "competent-npc"],
+  "npc_objectives": [
+    { "role": "tamer", "wants": "forty narcotics into the rex before it wakes, as cheaply as he can" },
+    { "role": "pharmacist", "wants": "to sell as much as she can without one bad page in the book" },
+    { "role": "insomniac", "wants": "as many fees as he can collect before she says his name" },
+    { "role": "rex", "wants": "to wake up" }
+  ],
+  "without_player": "He gets thirty-six from the night's few customers. Then the pharmacist sells him a sack of narcoberries at triple price, which the law does not count, and the rex goes tame at dawn. He owes her its first ride.",
+  "interruptions": [
+    "A paramedic comes in for real narcotics for a patient, and the tamer begs her for her two",
+    "A raptor pack sniffs at the sleeping rex, and the tamer has to leave the door to defend it",
+    "A hen party of six comes out of a bar and each of them buys two, for a fee and a photo"
+  ],
+  "transferable_roles": [
+    "any shop with a limit per customer can be the pharmacy: one can of fuel each during a tribe war, one bag of cement each in raid week",
+    "a gang member can be the straw buyer, and keep half",
+    "any tamer can be the man with the stopwatch: a pteranodon, a stego, a brachio"
+  ],
+  "persistent_effects": [
+    "a tamed rex turns up working the docks with the tamer, who gives the player a lift on it once",
+    "the pharmacist stocks narcoberries by the sack for gardeners, and the player gets the gardener's rate",
+    "the tamer remembers who ran for him and offers the next taming job"
+  ],
+  "natural_variations": [
+    "a bait shop that limits squid while a tamer tries to tame a spino",
+    "a feed store that limits kibble in taming season, and a queue of tamers in hats",
+    "a hardware store that sells one bolt-cutter each, and a raid crew of nine",
+    "a tamer who runs out of strangers and starts paying the pharmacist's brother"
+  ],
+  "failure_conditions": [
+    "the rex wakes up",
+    "the pharmacy runs out",
+    "the tamer gives up and goes for berries"
+  ],
+  "reusable_mechanics": [
+    "a per-customer limit beaten with straw buyers",
+    "a taming clock that keeps running while NPCs bargain",
+    "a shopkeeper who keeps the letter of a rule and sells round its edges"
+  ],
+  "if_hostile": {
+    "harassed": "The tamer pays the player to go away, then pays them again to buy two; the pharmacist writes the player in the book as a concern",
+    "attacked": "The pharmacist drops the shutter with a foot switch and keeps selling through the slot; the tamer puts a tranq dart in the player and leaves them asleep on the step beside the insomniac",
+    "killed": "The stopwatch keeps going; the pharmacist sells the rest of his packets to the insomniac, who walks down to the rex with them and becomes a tamer",
+    "after": "No pharmacy in that district sells the player medicine for a week, and the rex, if it was tamed, stands across the causeway whenever the player tries to cross"
+  },
+  "worth": [
+    "a fee for every pair the player buys",
+    "a ride on the rex, or the tamer's next taming job",
+    "the pharmacist's gardener rate on narcoberries",
+    "a map pin to the rex if the tamer fails: tame it yourself",
+    "luck: a hat might get the player served twice, or written down"
+  ],
+  "needs": ["walk", "speech", "queue", "trade", "give", "carry", "ride", "memory", "follow_up"],
+  "items": ["core:narcotic", "core:narcoberry", "core:dart_tranq"],
+  "new_items": [
+    { "name": "torpor stopwatch", "kind": "tool", "why": "the tamer's clock; shows how long a knocked-out creature has before it wakes, useful in every taming" },
+    { "name": "disguise hat", "kind": "wearable", "why": "a cheap hat that makes a shopkeeper treat the wearer as a new customer once; buy limits, bans and grudges all meet it" }
+  ],
+  "lines": [
+    "Two per customer. You're a customer. Congratulations.",
+    "Nice hat, Derek.",
+    "Eleven minutes! He's eleven minutes from breakfast!"
+  ],
+  "hours": [22, 5]
+}

@@ -12,6 +12,8 @@ import type { Client } from "../game.ts";
 
 /** Metres the look reaches for the point to ride to, and from the admin the board is put down. */
 const REACH = 160, AHEAD = 3;
+/** Metres ahead of the admin a show's circuit goes round where the look meets nothing. */
+const SHOW_AHEAD = 30;
 
 /** Each admin's board, by session pid, so a second command sends the same board on. */
 const boards = new WeakMap<Host, Map<number, Skater>>();
@@ -37,6 +39,7 @@ function sendTo(host: Host, s: Skater, x: number, z: number): number {
   const env = s.craft.env, end = openAt(host.world, env, x, z) ?? { x, z };
   const r = rideRoute(host.world, env, bx, bz, end.x, end.z);
   const c = s.course.clear();
+  s.lap = 0;
   let way = 0, px = bx, pz = bz;
   for (let i = 0; r && i < r.x.length; i++) {
     way += Math.hypot(r.x[i]! - px, r.z[i]! - pz);
@@ -55,7 +58,7 @@ export function addSkateCommands(con: Console): void {
       name: "skate",
       usage: "[show|stop]",
       examples: ["skate", "skate show", "skate stop"],
-      help: "Put down a board beside you with a civilian on it, ridden by the server's pilot to where you look; again sends the same board on. show rides it showing off; stop lets it roll to a stop.",
+      help: "Put down a board beside you with a civilian on it, ridden by the server's pilot to where you look; again sends the same board on. show rides it round and round a circuit about where you look, showing off, until stop; stop lets it roll to a stop.",
       admin: true,
       run(ctx, args) {
         const c = ctx.client, host = ctx.host;
@@ -71,9 +74,11 @@ export function addSkateCommands(con: Console): void {
           host.skating.stop(had!.board);
           return "the board rolls to a stop";
         }
-        const to = lookedAt(host, c);
-        if (!to) return `look at the ground within ${REACH} m`;
         const show = args[0] === "show";
+        const yaw = (c.heldYaw / 65536) * 2 * Math.PI;
+        // A show goes round a circuit about where the admin looks, or about a point ahead where the look meets nothing.
+        const to = lookedAt(host, c) ?? (show ? { x: ents.x[c.ent]! + Math.sin(yaw) * SHOW_AHEAD, z: ents.z[c.ent]! + Math.cos(yaw) * SHOW_AHEAD } : null);
+        if (!to) return `look at the ground within ${REACH} m`;
         let s = alive && (had!.craft.show > 0) === show ? had! : null;
         if (!s) {
           let board = alive ? had!.board : -1, rider = alive ? had!.rider : -1;
@@ -91,6 +96,10 @@ export function addSkateCommands(con: Console): void {
           s = host.skating.ride(board, rider, show);
           if (!s) return "the rider could not get on the board";
           mine.set(c.pid, s);
+        }
+        if (show) {
+          const lap = host.skating.circuit(s, to.x, to.z, yaw);
+          if (lap > 0) return `${alive ? "the board" : "a board and its rider"} goes round a circuit of ${lap} m about ${Math.round(to.x)}, ${Math.round(to.z)}, showing off, until skate stop`;
         }
         const way = sendTo(host, s, to.x, to.z);
         return `${alive ? "the board rides on" : "a board and its rider"} to ${Math.round(to.x)}, ${Math.round(to.z)}, ${way} m${show ? ", showing off" : ""}`;

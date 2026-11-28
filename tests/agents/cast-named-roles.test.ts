@@ -27,7 +27,6 @@ function world(db: string, pages: string) {
   const h = new Harness({ entityRadius: 1 }, 2, 30, { dbPath: db, cast: { size: 0, activity: 0, hostility: 0 }, wakeRadius: 1 });
   h.join("Ana");
   h.run(1000);
-  h.host.cast.cast.settings.maxPerPlayer = 30;
   const admin = new AdminPages({ host: h.host, meter: new TickMeter(() => gaugesOf(h.host)), dir: pages, start: { tick: 0, wall: Date.now() } });
   const gate = { dev: false, password: "kiwi", guesses: new Guesses(), tick: () => 0 };
   const cast = async (body: object): Promise<void> => {

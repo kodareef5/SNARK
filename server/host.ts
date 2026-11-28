@@ -1122,8 +1122,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     ...(typeof opts.cast === "object" ? { settings: { enabled: true, ...opts.cast } } : opts.cast === true ? { settings: { enabled: true } } : {}),
     // A folder of the save's own, as its backups have, so no two worlds write one file.
     logDir: opts.dbPath ? `${resolve(opts.dbPath)}.cast` : null,
-    people,
+    people, harvest, corpses, death,
+    spill: (x, y, z, name) => death.spill(x, y, z, name),
   });
+  containers.onTalk = (c, e) => castHost.use(c, e);
   const fixtures = new Fixtures(world, records, items);
   fixtures.rules = rules;
   fixtures.index();
@@ -1207,6 +1209,20 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   taming.courses = tameOrders;
   creatures.onAdopt.on((e, rec) => tameOrders.adopted(e, rec));
   creatures.onRemove.on((e) => void courses.stop(e));
+  // Bodies the server flies (server/flight.ts): none until something is asked to fly. Made before the world loads, so a
+  // tame flyer's saved order is flown as it is adopted.
+  const flightSettings = { reaction: 0, turnRate: 0, steps: 0 };
+  const flight = new Flight(world, game.lane, () => {
+    flightSettings.reaction = rules.num("FlightReactionTicks");
+    flightSettings.turnRate = rules.num("FlightTurnRate");
+    flightSettings.steps = rules.num("FlightStepsPerTick");
+    return flightSettings;
+  });
+  creatures.flight = flight;
+  // A flying kind's own flight is flown by the moves its step takes, and tames on a course fly by it (server/courses.ts).
+  flight.moves = (e) => creatures.movesOf(e);
+  courses.flight = flight;
+  flight.safeLanding = (kind) => survival.safeLanding(kind);
   if (persistence) {
     if (!loaded!.fresh) plans.load(persistence.store.loadPlans());
     persistence.plans = plans;
@@ -1296,6 +1312,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     buffs.died(rec);
     spawner?.left(rec);
     if (reg.vehicle[rec.kind]?.movement === "boat") urban.releaseHost(rec.pid);
+    castHost.fell(rec, by);
     corpses.fell(rec, cause, by, impact);
     if (rec.kind === survivor) beds.died(rec, by !== 0 ? (records.byPid.get(by)?.team ?? 0) : 0);
     death.die(rec, cause);
@@ -2025,16 +2042,6 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     settings: () => ({ policy: rules.text("DecidePolicy"), sample: rules.num("DecideSample"), megabytes: rules.num("DecideLogMegabytes") }),
     log: opts.dbPath ? new LineLog(join(dirname(resolve(opts.dbPath)), "decide"), `decide-w${records.worldId}`) : null,
   });
-  // Bodies the server flies (server/flight.ts): none until something is asked to fly.
-  const flightSettings = { reaction: 0, turnRate: 0, steps: 0 };
-  const flight = new Flight(world, lane, () => {
-    flightSettings.reaction = rules.num("FlightReactionTicks");
-    flightSettings.turnRate = rules.num("FlightTurnRate");
-    flightSettings.steps = rules.num("FlightStepsPerTick");
-    return flightSettings;
-  });
-  creatures.flight = flight;
-  flight.safeLanding = (kind) => survival.safeLanding(kind);
   const skating = new Skating(world, urban, lane, () => rules.num("FlightSkateStepsPerTick"));
   // The stuck ladder's points (server/decide/nav.ts): movers that are snagged or stuck get out.
   creatures.mind.decide = decide;

@@ -1,0 +1,95 @@
+{
+  "format": 2,
+  "id": "bounty:three_prices",
+  "name": "Three prices",
+  "pitch": "A loose rex downtown has three prices: the city pays for its removal, a museum pays twice that for an unmarked skeleton, and its owner pays most to have it home alive. Three crews take the job, one for each price, and none tells the others.",
+  "roles": [
+    { "role": "owner", "who": "a rich rex owner in riding boots, cast:pedestrian, who raised it from an egg and wants it home" },
+    { "role": "hunters", "who": "a bounty crew of three with a rocket launcher and a flatbed, cast:worker, working for the city's fee" },
+    { "role": "preparator", "who": "a museum preparator with poison darts and a tape measure, cast:worker, who needs every bone whole" },
+    { "role": "wrangler", "who": "the owner's wrangler, the best tranq shot in the state, cast:worker, with a truckload of narcotics" },
+    { "role": "rex", "who": "the rex, well fed and bored, eating the hedges along the main avenue" }
+  ],
+  "place": ["road", "plaza", "parking", "landmark", "busy"],
+  "player": [
+    "Join one of the crews for its price",
+    "Sell each crew where the other two are",
+    "Point out the city's notice pays for removal, not for death",
+    "Tranq the rex yourself and hold all three bidders over it",
+    "Ride it out of downtown and claim the removal fee"
+  ],
+  "could_go": "The wrangler puts the rex to sleep in a car park just as the hunters arrive. The preparator makes the owner an offer for the skeleton, payable when the rex dies of old age. The city's fee goes to whoever drives it out of downtown, and the player has the flatbed's keys.",
+  "beats": [
+    "The rex walks down the avenue eating hedges, one per block",
+    "Three crews read the same notice in three different places",
+    "Each crew follows the rex in its own way: smoke, dart or bait",
+    "Two crews reach it at once and stop to argue over price",
+    "The rex sleeps, or wakes, or dies, and someone gets paid"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "spectacle",
+  "repeat": "once",
+  "mechanisms": ["conflicting-objectives", "competing-services", "competent-npc", "literal-rule", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "owner", "wants": "her rex home and alive, and nobody's fee coming out of its hide" },
+    { "role": "hunters", "wants": "the city's fee, quickly, by the surest method they have" },
+    { "role": "preparator", "wants": "a perfect skeleton for the museum, so no explosives and no bullets in the bone" },
+    { "role": "wrangler", "wants": "the rex asleep and on the owner's trailer, and her reputation intact" },
+    { "role": "rex", "wants": "more hedges, and nobody in its face" }
+  ],
+  "without_player": "The wrangler and the preparator meet first and agree to work together against the hunters. The rex goes home asleep on a trailer, the museum buys its bones forward, and the hunters claim the fee because the rex has left downtown. Only the hedge owners get nothing.",
+  "interruptions": [
+    "A second, wild rex walks into downtown, and the three crews have to agree which one is the rex",
+    "A wedding party crosses the avenue and the rex follows the cake",
+    "Rain, and the wrangler's darts skid off wet hide"
+  ],
+  "transferable_roles": [
+    "any loose tame worth more alive than dead: a spino in the canals, a brachio on the freeway",
+    "a tribe can be the hunting crew, or a rival collector instead of the museum",
+    "the owner's ex can turn up with papers for half the rex"
+  ],
+  "persistent_effects": [
+    "if it lives, the owner's rex turns up in other cards, and knows whoever saved it",
+    "if it dies, the museum shows its skeleton with a plaque that names who killed it",
+    "the bounty office puts the player on its list for big jobs"
+  ],
+  "natural_variations": [
+    "a spino in the canals, priced by the city, a sushi chain and a zoo",
+    "a pteranodon flock on a casino roof, priced per bird by three buyers",
+    "a carbonemys in a hotel pool, priced for its shell",
+    "a stolen tame whose thief has also put a price on it",
+    "a brachio on the freeway that nobody can move at any price"
+  ],
+  "failure_conditions": [
+    "the rex walks out of the city into the wilds on its own",
+    "an unrelated person kills it before any crew reaches it"
+  ],
+  "reusable_mechanics": [
+    "one creature carrying several bounties for different states: dead, whole, alive",
+    "NPC crews competing for one target",
+    "museums and owners as NPC buyers of creatures"
+  ],
+  "if_hostile": {
+    "harassed": "The crews ignore the player until the player gets close to the rex, and then all three agree on one thing for the first time: the player",
+    "attacked": "The hunters treat the player as one more price and come with the rocket launcher; the wrangler darts the attacker and leaves them asleep in the road",
+    "killed": "Killing a crew lead puts a bounty on the player from the hunters' guild; killing the rex pays the city fee, half the museum's, and the owner hires the preparator to find out who did it",
+    "after": "A rex owner who lost her rex does not forget; for weeks a quiet woman with a tape measure is seen near the player's base, and a rex the owner trains later knows the player's scent"
+  },
+  "worth": [
+    "three prices: the city's removal fee, the museum's money, or the owner's reward",
+    "a rex trophy, or a forward sale of its skeleton",
+    "the owner's favour: access to her estate's stable and a rex saddle",
+    "information: where the rex sleeps between blocks, which every crew would buy"
+  ],
+  "needs": ["walk", "drive", "weapon", "speech", "talk", "trade", "shoot", "hunt", "ride", "follow", "memory"],
+  "items": ["core:dart_tranq", "core:narcotic", "core:rocket_launcher"],
+  "new_items": [
+    { "name": "removal certificate", "kind": "document", "why": "the city's proof a creature has left downtown, paid out at the bounty office whatever state it is in" },
+    { "name": "bone futures contract", "kind": "document", "why": "a forward sale of a living creature's skeleton, payable when it dies; tradeable, and gives the holder a reason to want it dead" }
+  ],
+  "lines": [
+    "Removal. It says removal. Read it.",
+    "No bullets in the femur. I mean it. I will invoice you for the femur.",
+    "She was an egg on my kitchen table. Bring her home."
+  ]
+}

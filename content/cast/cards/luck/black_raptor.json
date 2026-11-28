@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "luck:black_raptor",
+  "name": "The black raptor",
+  "pitch": "A man walks a black raptor across gamblers' paths outside the casino, because a black raptor crossing you is a day of bad luck, and he charges to go round. Seamsure Mutual's adjuster has worked out it is cheaper to hire him than to pay the claims.",
+  "roles": [
+    { "role": "handler", "who": "a polite man in a flat cap, cast:vendor, with a black-feathered raptor on a short lead, trained to cross on a click" },
+    { "role": "adjuster", "who": "a sharp claims adjuster from Seamsure Mutual, cast:worker, with every jinx claim on the street mapped on her tablet" },
+    { "role": "gambler", "who": "a high roller in a white suit, cast:tourist, with a big game tonight and no policy" }
+  ],
+  "place": ["sidewalk", "casino", "plaza", "busy"],
+  "player": [
+    "Pay him to keep the raptor off your path",
+    "Buy a policy, let it cross you, and claim",
+    "Tame a black raptor of your own and work the other side of the street",
+    "Tell the gambler what the adjuster is offering the handler",
+    "Buy the adjuster's claims map, and see who is uninsured"
+  ],
+  "could_go": "The adjuster offers the handler a retainer to cross only the uninsured. The gambler, watching, buys a policy on the spot and stops paying tolls. The handler's takings fall until the player points him at the hotel lobby, where nobody is insured.",
+  "beats": [
+    "On a click the raptor crosses a tourist's path; the tourist pays to have it cross back",
+    "The gambler sees it and stops dead, wallet already out",
+    "The adjuster taps her tablet and walks over to the handler",
+    "Two offers on the table: the toll and the retainer",
+    "The raptor crosses someone, or nobody, or the player"
+  ],
+  "tone": ["comic", "political"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["economic-exploitation", "institutional-conflict", "competent-npc", "luck", "learned-behavior"],
+  "npc_objectives": [
+    { "role": "handler", "wants": "tolls from everyone who would rather not be crossed" },
+    { "role": "adjuster", "wants": "fewer jinx claims and more policies sold, whichever costs less" },
+    { "role": "gambler", "wants": "a clean night's luck at the table for as little as possible" }
+  ],
+  "without_player": "The handler takes the retainer. By evening every gambler on the strip carries a Seamsure policy, and the raptor sleeps under the adjuster's desk.",
+  "interruptions": [
+    "A white trike wanders past the other way, and a rumour starts that it cancels the jinx",
+    "The raptor slips its lead after a dodo and crosses everyone at once, and the adjuster's phone starts ringing"
+  ],
+  "transferable_roles": [
+    "any creature with an omen: a one-horned trike, a pteranodon whose shadow is lucky",
+    "a gang can run the crossing as a protection racket",
+    "any insurer's agent can be the adjuster"
+  ],
+  "persistent_effects": [
+    "a black raptor crossing the player's path gives a real day of bad luck",
+    "people on that street buy policies or pay tolls from then on, and so must the player",
+    "the handler remembers who paid and nods them through"
+  ],
+  "natural_variations": [
+    "a lucky white trike whose owner charges to touch its horn before the races",
+    "a pteranodon flown over weddings for a lucky shadow, at a fee",
+    "a black dodo on a bridge that drivers pay to keep off the road",
+    "an undertaker who sells cover against the raptor and walks one of his own"
+  ],
+  "failure_conditions": [
+    "the raptor is killed or tamed away",
+    "the casino ropes off the sidewalk"
+  ],
+  "reusable_mechanics": [
+    "a creature that carries a real luck effect",
+    "an insurer who prices a risk and then changes it",
+    "a toll for avoiding a bad omen"
+  ],
+  "if_hostile": {
+    "harassed": "He clicks, and the raptor crosses the player's path, back and forth, one jinx for every pass",
+    "attacked": "The raptor defends him well, and the adjuster films it all and files a claim against the player for an injured asset",
+    "killed": "The raptor stays by his body, then follows the player at a distance, crossing their path whenever it can",
+    "after": "A Seamsure letter arrives: the player is uninsurable, and the claim against them has become a bill that any debt collector in the city may come to collect"
+  },
+  "worth": [
+    "a Seamsure jinx rider: bad luck that hits you is paid out in money",
+    "the handler's goodwill: he steers the raptor round you for good",
+    "a black raptor of your own, trained to cross on a click, and the toll trade",
+    "bad luck: one crossing is a day of it"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "follow", "memory", "follow_up"],
+  "new_items": [
+    { "name": "jinx rider", "kind": "document", "why": "a Seamsure policy that pays a little each time a bad luck effect hits you; any card with a curse can sell or use one" },
+    { "name": "click trainer", "kind": "tool", "why": "the handler's clicker; teaches a tame one trick at one spot, useful for any trainer or street-act card" }
+  ],
+  "lines": [
+    "Mind the raptor, sir. Unless you'd like her to mind you.",
+    "Two to go round. One more and she goes round twice.",
+    "You're cheaper on retainer than as a claim.",
+    "I've a game tonight. I'll pay anything. Within reason. Mostly anything."
+  ],
+  "hours": [18, 4]
+}

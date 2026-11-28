@@ -1,0 +1,38 @@
+{
+  "id": "courts:rubber_band_service",
+  "name": "You've been served, eventually",
+  "pitch": "A process server chases a man who snaps back ten paces every time her hand touches his shoulder, envelope out, forty-one tries and counting. When the player finally pins him, she reads the name on the envelope, and it is the player's.",
+  "roles": [
+    { "role": "server", "who": "a process server in running shoes and a lanyard, a stopwatch round her neck, cast:jogger" },
+    { "role": "target", "who": "a man in a Parallax Pearl necklace who flickers back ten paces whenever anyone touches him" }
+  ],
+  "place": ["sidewalk", "plaza", "parking"],
+  "player": [
+    "Tackle him while she lunges",
+    "Bola him in place and watch him snap out of it",
+    "Grab the envelope and serve it to a raptor",
+    "Tell her you are him",
+    "Drive him away in a taxi, a block at a time"
+  ],
+  "escalates": "Pinned by a bola, he snaps out and leaves the bola behind, which she serves out of habit. When she reads the player's name she starts the stopwatch again, and the man, free at last, runs beside her cheering a second late. A second necklace drops into his hand as they go.",
+  "beats": [
+    "She closes on him and reaches out",
+    "He snaps back ten paces and shrugs",
+    "She tries again, faster, then from behind a car",
+    "Someone helps, hinders or volunteers",
+    "The papers find somebody, perhaps the right one"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "give", "follow", "drive"],
+  "items": ["core:bola"],
+  "lines": [
+    "You've been ser... where did he go?",
+    "I'm not dodging. My jewellery's ahead of me.",
+    "Forty-one tries. I have a stopwatch.",
+    "Wait. This one's for you.",
+    "Tag. You're it. Legally."
+  ],
+  "hours": [8, 20]
+}

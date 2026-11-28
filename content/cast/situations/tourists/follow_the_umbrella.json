@@ -1,14 +1,14 @@
 {
   "id": "tourists:follow_the_umbrella",
   "name": "Follow the umbrella",
-  "about": "A tour guide talks over everything under a raised umbrella, and the group follows it anywhere. Speak to them and the group follows you instead; the guide thanks you, or they wander off and are lost.",
+  "about": "A tour guide talks over everything under a raised umbrella, and the group follows whoever holds it up. Speak to them and they ask you to lead them; say yes and the guide hands you the umbrella, and the group follows you while you hold it up, or anyone you give it to. Bring them along and the guide thanks you and takes it back; lose them and they are lost. The umbrella is a torch until the umbrella item exists.",
   "roles": [
-    { "role": "guide", "archetypes": ["cast:worker"], "count": [1, 1] },
+    { "role": "guide", "archetypes": ["cast:guide"], "count": [1, 1] },
     { "role": "group", "archetypes": ["cast:tourist"], "count": [3, 6] }
   ],
   "place": { "tags": ["plaza", "landmark", "sidewalk"] },
   "tags": ["social", "comic"],
-  "needs": ["walk", "emote", "speech"],
+  "needs": ["walk", "emote", "speech", "follow", "carry"],
   "weight": 2,
   "cooldown": 600,
   "most": 300,
@@ -17,40 +17,75 @@
   "lines": {
     "tour": ["Stay with the umbrella! The umbrella is your mother now!", "On your left, a dinosaur. Don't look at it. Look at the umbrella."],
     "follow": ["Is this part of it? It must be part of it.", "Excuse me, young man. That's our umbrella. We're your group now."],
-    "thanks": ["You found them! Here, for your trouble.", "All of them, every one. Bless you."],
-    "lost": ["We had six. Who has the umbrella now?", "Where did they all go?"]
+    "hold_it": ["Here. Hold it up high, or they'll never find you.", "Take the umbrella. Up high, where they can see it!"],
+    "thanks": ["You found them! Here, for your trouble. I'll take that back.", "All of them, every one. Bless you. My umbrella, please."],
+    "lost": ["We had six. Who has the umbrella now?", "Where did they all go?"],
+    "ask": ["Are you with the tour? Could you lead us?", "Excuse me. Are you our new guide?"]
+  },
+  "exchanges": {
+    "lead_us": {
+      "start": "ask",
+      "nodes": {
+        "ask": {
+          "line": "ask",
+          "options": [
+            { "label": "Follow me, everyone!", "signal": "lead" },
+            { "label": "Your guide's right there.", "signal": "stay" },
+            { "label": "Sorry, I can't." }
+          ]
+        }
+      }
+    }
   },
   "start": "tour",
   "beats": {
     "tour": {
       "script": {
         "guide": [
+          { "do": "hold", "item": "core:torch" },
           { "do": "goto", "to": "place" },
           { "do": "say", "line": "tour" },
           { "do": "emote", "emote": "point", "s": [3, 5] },
+          { "do": "goto", "to": { "spot": "sidewalk" } },
           { "do": "say", "line": "tour" },
-          { "do": "wait", "s": [20, 40] }
+          { "do": "wait", "s": [10, 20] }
         ],
         "group": [
-          { "do": "goto", "to": { "role": "guide" } },
-          { "do": "face", "to": { "role": "guide" } },
-          { "do": "wait", "s": [30, 50] }
+          { "do": "follow", "whom": "holder", "item": "core:torch", "until": [60, 110] }
         ]
       },
-      "on": { "talked": "follow", "waved": "follow", "done": "end" },
+      "on": { "talked": "asked", "waved": "follow", "done": "end" },
       "most": 150
+    },
+    "asked": {
+      "script": {
+        "group": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "ask" },
+          { "do": "wait", "s": [20, 30] }
+        ],
+        "guide": [
+          { "do": "emote", "emote": "point", "s": [2, 4] },
+          { "do": "wait", "s": [20, 30] }
+        ]
+      },
+      "talk": { "group": "lead_us", "guide": "lead_us" },
+      "on": { "picked:lead": "follow", "picked:stay": "tour", "left": "tour", "done": "tour" },
+      "most": 40
     },
     "follow": {
       "script": {
         "group": [
           { "do": "face", "to": "player" },
           { "do": "say", "line": "follow" },
-          { "do": "goto", "to": "player" },
-          { "do": "wait", "s": [8, 15] }
+          { "do": "follow", "whom": "holder", "item": "core:torch", "until": [50, 70] },
+          { "do": "wait", "s": [4, 8] }
         ],
         "guide": [
           { "do": "emote", "emote": "facepalm" },
-          { "do": "goto", "to": "player" }
+          { "do": "carry", "item": "core:torch", "to": "player", "hand": "player" },
+          { "do": "say", "line": "hold_it" },
+          { "do": "follow", "whom": "holder", "item": "core:torch", "until": [50, 70], "keep": 5 }
         ]
       },
       "on": {
@@ -70,7 +105,8 @@
       "then": [
         { "do": "give", "item": "core:berry", "n": 5 },
         { "do": "add", "name": "tours_rescued", "by": 1 },
-        { "do": "follow_up", "scene": "tourists:follow_the_umbrella", "after": [1200, 2400], "same": "guide" }
+        { "do": "follow_up", "scene": "tourists:follow_the_umbrella", "after": [1200, 2400], "same": "guide" },
+        { "do": "take", "item": "core:torch" }
       ]
     },
     "lost": {

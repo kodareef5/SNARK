@@ -1,0 +1,39 @@
+{
+  "id": "builders:claim_the_road",
+  "name": "Snapped to the street",
+  "pitch": "A builder snaps a foundation into the middle of a four-lane road overnight and says the road is his now. The cop says it's a public street, the builder says the green outline said otherwise, and by noon the traffic is going round his porch.",
+  "roles": [
+    { "role": "builder", "who": "a man in a bathrobe on a lawn chair on his slab, with one pillar, a torch and a doormat" },
+    { "role": "cop", "who": "cast:cop, who has never had to evict a road" },
+    { "role": "driver", "who": "a bus driver, cast:worker, who will not change his route for anyone" }
+  ],
+  "place": ["road", "busy"],
+  "player": [
+    "Drive into the slab at speed to prove it won't move",
+    "Build a wall on his slab and claim his claim",
+    "Pay him a toll to pass, so he starts charging everyone",
+    "Tell the cop the builder owns the cop now too"
+  ],
+  "escalates": "Paid once, he puts up a toll booth. The bus driver refuses to pay, stops at the porch, and his passengers get off and start building on the next lane. By dusk it is a street of houses down the middle of a street, and the cop is renting the corner.",
+  "beats": [
+    "Traffic stops at a slab in the road with a doormat on it",
+    "The builder sets out his chair and a sign",
+    "The cop asks him to move; he asks the cop to leave his property",
+    "Cars try to go round it, through it or over it",
+    "The road is cleared, tolled, or becomes a neighbourhood"
+  ],
+  "tone": ["absurd", "obnoxious"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "queue", "crowd"],
+  "items": ["core:torch", "core:hide"],
+  "lines": [
+    "Sir, this is a four-lane road.",
+    "It was. Now it's three lanes and a home.",
+    "I placed it. It went green. That's the law.",
+    "Toll is one hide or one sincere compliment.",
+    "Officer, can I park on his porch?",
+    "Wipe your tyres. This is my kitchen."
+  ],
+  "hours": [7, 21]
+}

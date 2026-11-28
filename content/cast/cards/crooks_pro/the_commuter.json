@@ -1,0 +1,89 @@
+{
+  "format": 2,
+  "id": "crooks_pro:the_commuter",
+  "name": "The commuter",
+  "pitch": "A pack parasaur crosses the causeway toll alone every evening with full saddlebags and exact change round its neck, and no smuggler ever walks with it. The toll keeper has stopped searching the bags and started following it home.",
+  "roles": [
+    { "role": "mule", "who": "a tame parasaur with saddlebags and a coin purse on a cord, which has walked this route a hundred times" },
+    { "role": "toll_keeper", "who": "the causeway toll keeper, cast:worker, sharp and patient, who wants the receiver and the city's reward for him" }
+  ],
+  "place": ["bridge", "road", "beat"],
+  "player": [
+    "Follow the parasaur to the receiver and sell the address",
+    "Lure it to your base with berries, bags and all",
+    "Swap what is in the saddlebags and let it walk on",
+    "Offer to tail it for the toll keeper, for a share of the reward",
+    "Pay its toll with a fake coin and see what it does"
+  ],
+  "could_go": "The player lures it off the route with berries. It follows halfway, then hears the receiver's whistle at seven and leaves at a trot. The toll keeper, who was following both of them, now has the receiver's street and the player's base.",
+  "beats": [
+    "The parasaur stops at the barrier and lowers its head to the purse",
+    "The toll keeper takes the coin and waves it through",
+    "She locks her booth and follows at a distance",
+    "It turns where it always turns, and she gets a street further than yesterday"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["learned-behavior", "persistent-investigation", "competent-npc", "hidden-information"],
+  "npc_objectives": [
+    { "role": "mule", "wants": "the dinner waiting at the end of its route" },
+    { "role": "toll_keeper", "wants": "the man at the end of the route, and the reward that comes with him" }
+  ],
+  "without_player": "The parasaur pays, passes and walks its route. The toll keeper follows three streets further than yesterday, then has to go back to her booth. In a week she will reach the door.",
+  "interruptions": [
+    "A trike herd blocks the causeway; the parasaur waits with the cars and pays its toll after them",
+    "A raptor at the far end makes the parasaur take its other route home, and the toll keeper loses it",
+    "A real driver without change holds up the queue, and the parasaur pushes past him to the barrier"
+  ],
+  "transferable_roles": [
+    "any learned tame can be the mule: a dodo with a basket, a pteranodon on a mail route",
+    "a parking warden or a park ranger can be the one who follows it",
+    "a gang can be the receiver, or a respectable shop"
+  ],
+  "persistent_effects": [
+    "if the receiver is found, his street changes hands, and a new mule starts on a new route",
+    "a parasaur the player lured keeps turning up at their base at seven",
+    "the toll keeper waves the player through free if they helped her"
+  ],
+  "natural_variations": [
+    "a dodo that carries a lunch basket into the prison every day",
+    "a pteranodon that drops a parcel on the same roof every dawn",
+    "a stego that pulls a cart of scrap from the dump and is never asked where it goes",
+    "a trike that walks into the bank queue and leaves with a heavier saddle",
+    "a mule whose route was set by a smuggler who died years ago, still delivering to nobody"
+  ],
+  "failure_conditions": [
+    "the parasaur is killed or tamed by someone else",
+    "the receiver moves, and the parasaur waits at an empty door"
+  ],
+  "reusable_mechanics": [
+    "a tame that walks a learned route alone, which anyone can follow, lure or rob",
+    "an investigator who gets a little further each day",
+    "contraband carried by an animal nobody can arrest"
+  ],
+  "if_hostile": {
+    "harassed": "It honks and trots on along its route, which is the only thing it knows; the toll keeper notes the player's plate",
+    "attacked": "It runs its route at full speed and leads the player straight to the receiver, who is armed and expecting a parasaur, not a visitor",
+    "killed": "The bags burst open with gunpowder and electronics free to take; the toll keeper loses her lead and puts the player in her report instead",
+    "after": "A week later the receiver's man comes to the player's base with a bill for the parasaur, and an offer: walk the route yourself"
+  },
+  "worth": [
+    "the saddlebags: gunpowder, electronics or whatever the ring moves that week",
+    "the receiver's address as a map pin, which the toll keeper or a rival ring will pay for",
+    "a job: walk the route for the ring, paid per crossing",
+    "a tame: a parasaur that already knows its way across the city"
+  ],
+  "needs": ["walk", "emote", "follow", "give", "trade", "memory", "follow_up"],
+  "items": ["core:gunpowder", "core:electronics", "core:berry"],
+  "new_items": [
+    { "name": "saddlebags", "kind": "tame_gear", "why": "let a pack tame carry goods along a route on its own; any tame courier or smuggling card uses them" },
+    { "name": "route whistle", "kind": "tool", "why": "calls a tame home along the route it has learned; the receiver's, and a way to steal a mule" }
+  ],
+  "lines": [
+    "Evening. Exact change again. Good boy.",
+    "Nobody pays a toll that well without a reason.",
+    "Left at the laundromat. Same as yesterday. Further today."
+  ],
+  "hours": [17, 21]
+}

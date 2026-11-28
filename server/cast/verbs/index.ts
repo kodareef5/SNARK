@@ -7,7 +7,9 @@ import { again } from "./again.ts";
 import { follow_up } from "./follow_up.ts";
 import { give } from "./give.ts";
 import { luck } from "./luck.ts";
+import { menace } from "./menace.ts";
 import { notice } from "./notice.ts";
+import { rumour } from "./rumour.ts";
 import { pin } from "./pin.ts";
 import { set } from "./set.ts";
 import { take } from "./take.ts";
@@ -26,6 +28,14 @@ import { serve } from "./serve.ts";
 import { shoot } from "./shoot.ts";
 import { sync } from "./sync.ts";
 import { wait } from "./wait.ts";
+import { follow } from "./follow.ts";
+import { carry } from "./carry.ts";
+import { pick_up } from "./pick_up.ts";
+import { drop } from "./drop.ts";
+import { harvest } from "./harvest.ts";
+import { mine } from "./mine.ts";
+import { hunt } from "./hunt.ts";
+import { butcher } from "./butcher.ts";
 
 export const VERBS: { readonly [K in StepKind]: Verb<StepOf<K>> } = {
   goto,
@@ -51,6 +61,16 @@ export const VERBS: { readonly [K in StepKind]: Verb<StepOf<K>> } = {
   pin,
   notice,
   luck,
+  follow,
+  carry,
+  pick_up,
+  drop,
+  harvest,
+  mine,
+  hunt,
+  butcher,
+  menace,
+  rumour,
 };
 
 /** The verb that runs a step; undefined for a kind there is none of. */

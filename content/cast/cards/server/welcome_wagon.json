@@ -1,0 +1,35 @@
+{
+  "id": "server:welcome_wagon",
+  "name": "The welcome wagon",
+  "pitch": "A hostess in pearls greets each fresh spawn, standing there in his underwear, with a covered dish and a brochure for a furnished home. The house in the brochure is the player's, photographed through its window last night.",
+  "roles": [
+    { "role": "hostess", "who": "a crisp hostess in pearls, white gloves and a sundress, with a covered dish, cast:pedestrian" },
+    { "role": "newcomer", "who": "a freshly spawned man in his underwear, shielding himself with a palm frond, cast:pedestrian" }
+  ],
+  "place": ["spawn", "sidewalk"],
+  "player": [
+    "Eat the casserole and ask for the tour",
+    "Tell the newcomer whose house it is, and that it isn't for sale",
+    "Take her gloves and pearls and give them to the newcomer to wear",
+    "Claim to be the buyer and haggle her down"
+  ],
+  "escalates": "Claim to be the buyer and she walks the player and the newcomer, underwear and all, to the player's own front door. Her tribe is waiting on the porch with keys they cut last night.",
+  "beats": [
+    "A man spawns in his underwear; the hostess is already there smiling",
+    "She hands him the dish and opens the brochure",
+    "She spots the player and her smile gets wider",
+    "A tour, a scene, or a walk to the player's front door"
+  ],
+  "tone": ["racy", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "trade", "follow", "memory"],
+  "items": ["core:meat_cooked", "core:shorts"],
+  "lines": [
+    "Welcome to the neighbourhood! My, you've come just as you are.",
+    "Nobody wears trousers on their first day, dear. That's what the casserole's for.",
+    "Two bedrooms, metal walls, a turret on the porch. The owner keeps such odd hours.",
+    "Oh. Is this your house? How lovely for you. Still."
+  ],
+  "hours": [7, 12]
+}

@@ -1,0 +1,93 @@
+{
+  "format": 2,
+  "id": "romance:jealous_raptor",
+  "name": "Alpha moves",
+  "pitch": "Doreen the tamed raptor has seen off three of her owner's boyfriends. Today's date read that raptors respect dominance and roars at her; next week's brings steak; the one after that just ignores her, and that is the one Doreen fears most.",
+  "roles": [
+    { "role": "owner", "who": "a dog groomer in a tee, cast:pedestrian, who wants a partner and will not give up the raptor" },
+    { "role": "doreen", "who": "a tamed raptor, clever and possessive, who sits between her owner and anyone else on a bench" },
+    { "role": "suitor", "who": "this week's date: an accountant with a paperback, Alpha Moves for Beta Men, or someone new with a different plan" }
+  ],
+  "place": ["park", "bench", "quiet"],
+  "player": [
+    "Coach the suitor: meat, roaring, patience or ignoring her",
+    "Take Doreen's side and help her see him off",
+    "Offer to walk Doreen during dates, for a fee",
+    "Become a suitor yourself and win Doreen over first"
+  ],
+  "could_go": "The player tells the suitor to bring Doreen a bola to play with instead of roaring; she chews it, lets him sit down, and the owner pays the player to come to the next date.",
+  "beats": [
+    "Three on a bench: owner, Doreen in the middle, the suitor at the end",
+    "The suitor tries his method: a roar, a steak, a bola, or nothing",
+    "Doreen answers: courtship dance, theft, a nip, or a sulk",
+    "The owner picks a side, sometimes the raptor's",
+    "Next week, a new suitor, and Doreen remembers what worked"
+  ],
+  "tone": ["comic", "wholesome", "absurd"],
+  "size": "local",
+  "repeat": "often",
+  "mechanisms": ["relationship-development", "learned-behavior", "conflicting-objectives", "competent-npc"],
+  "npc_objectives": [
+    { "role": "owner", "wants": "a partner who will put up with Doreen, without having to choose" },
+    { "role": "doreen", "wants": "to stay first in her owner's life and get the bench to herself" },
+    { "role": "suitor", "wants": "a second date, by whatever method his last book recommended" }
+  ],
+  "without_player": "The suitor's method fails in a new way, Doreen trots home on the bench seat, and the owner books another date for next week.",
+  "interruptions": [
+    "A wild raptor pack passes the park; Doreen stands between them and the suitor, and he takes it personally",
+    "An ice-cream cart rings, and all three of them want one for different reasons"
+  ],
+  "transferable_roles": [
+    "a jealous trike can guard a widower",
+    "a parasaur can honk over every compliment",
+    "the suitor can be a woman, a vet, a trainer, or a man who is secretly scared of feathers"
+  ],
+  "persistent_effects": [
+    "Doreen learns: a method that beat her once never works again, and she tries the winning suitor's trick on the next one",
+    "a suitor who won stays on as a regular at the park bench",
+    "Doreen remembers the player, warmly or not, and acts on it whenever she sees them"
+  ],
+  "natural_variations": [
+    "a suitor who is an excellent raptor trainer and wins in three minutes, and the owner is jealous of that",
+    "the owner's ex comes back, and Doreen likes him",
+    "two of Doreen's beaten suitors meet on the next bench and compare scars",
+    "Doreen brings a date of her own: a wild raptor she wants the owner to approve of"
+  ],
+  "failure_conditions": [
+    "the suitor runs",
+    "the owner calls the date off",
+    "Doreen falls asleep in the sun"
+  ],
+  "reusable_mechanics": [
+    "a tame that learns from each encounter and changes its answer next time",
+    "a recurring pair of NPCs who meet a new stranger on schedule",
+    "a pet whose loyalty can be bought, won or broken by the player"
+  ],
+  "if_hostile": {
+    "harassed": "Doreen stands, fans her feathers and steps between the player and her owner, hissing",
+    "attacked": "Doreen fights fast and well; the owner whistles twice and the raptor goes for the player's legs, not their chest",
+    "killed": "If the owner dies, Doreen goes wild and stalks the player for days, at night, from rooftops; if Doreen dies, the owner files a claim with her tame insurer and posts a bounty",
+    "after": "Doreen remembers the player's smell for a week; whenever they are near the park she waits for them"
+  },
+  "worth": [
+    "pay for walking Doreen during dates, and a raptor that fights at your side for the walk",
+    "Doreen's dropped feather, a charm that makes wild raptors hesitate",
+    "the paperback, which does nothing for people and makes tamed raptors think you are courting them",
+    "the owner's grooming discount for the player's tames"
+  ],
+  "needs": ["walk", "emote", "speech", "give", "follow", "memory", "follow_up"],
+  "items": ["core:meat_prime", "core:bola"],
+  "new_items": [
+    { "name": "Alpha Moves for Beta Men", "kind": "document", "why": "the suitor's paperback; carried, it sets a tamed raptor's mood to courtship, which is useful and dangerous" },
+    { "name": "raptor feather charm", "kind": "charm", "why": "Doreen's gift or her loss; wild raptors pause before attacking the wearer" },
+    { "name": "tame leash", "kind": "tame_gear", "why": "keeps a tame at heel during a walk; the job the player can take, and handy for every tame in town" }
+  ],
+  "lines": [
+    "Doreen, this is Kyle. We've discussed Kyle.",
+    "Page forty-one. You have to show them who's alpha.",
+    "Why is she bobbing? Is bobbing good?",
+    "She took my steak and gave it to you. Is that a no?",
+    "He ignored her for a whole hour. She's never been so upset."
+  ],
+  "hours": [10, 18]
+}

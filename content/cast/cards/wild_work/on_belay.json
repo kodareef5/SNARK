@@ -1,0 +1,84 @@
+{
+  "format": 2,
+  "id": "wild_work:on_belay",
+  "name": "On belay",
+  "pitch": "An egg climber hangs sixty feet up a sea cliff with three warm pteranodon eggs in her bag, and her partner at the bottom picks this moment to ask for a bigger share. He holds the rope, she holds the eggs, and the eggs go cold in eight minutes.",
+  "roles": [
+    { "role": "climber", "who": "the best egg climber on the coast, cast:worker, chalk to the elbows, with a knife on her belt and three eggs in a padded bag" },
+    { "role": "anchor", "who": "her rope partner, cast:worker, who holds the belay and has the buyer's number in his phone" }
+  ],
+  "place": ["wilds", "quiet", "beach"],
+  "player": [
+    "Take the rope from the anchor so he cannot drop her",
+    "Back the anchor and ask for a third",
+    "Climb up and buy an egg off her directly",
+    "Phone the buyer and outbid both of them",
+    "Throw a stone at the nest so the mother comes home early"
+  ],
+  "could_go": "The climber lowers one egg to the player on a cord and tells the anchor the player now holds his share. Outvoted by a stranger, he ties her off properly, and she pays the player in egg.",
+  "beats": [
+    "Three eggs go into the bag while the mother is a speck out at sea",
+    "The anchor locks the rope and names a new split",
+    "She names hers: the eggs cool in eight minutes whoever wins",
+    "The mother pteranodon turns back toward the cliff",
+    "One of them gives in, or a third person takes the rope"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["conflicting-objectives", "timing-dependency", "hidden-information", "competent-npc"],
+  "npc_objectives": [
+    { "role": "climber", "wants": "two eggs of the three, because she did the climbing" },
+    { "role": "anchor", "wants": "half, because without him she is a stain on the rocks" }
+  ],
+  "without_player": "They settle at sixty-forty as the eggs start to cool. Then she abseils down in four seconds, and he learns she never needed him: she clipped a second rope at the top an hour ago.",
+  "interruptions": [
+    "The mother comes back early: the argument stops and he lowers her as fast as the rope will run",
+    "A fishing boat passes below and its captain shouts a better price up the cliff, to her"
+  ],
+  "transferable_roles": [
+    "any two workers sharing one dangerous job",
+    "a raider on a wall rope and the tribemate holding the ladder"
+  ],
+  "persistent_effects": [
+    "the climber takes a new partner, and if the player held the rope she asks for them by name",
+    "the anchor sells the nest's place to anyone, and the cliff gets busier for a week"
+  ],
+  "natural_variations": [
+    "a diver at a wreck on a breathing hose, with the pump man on deck",
+    "a lumberjack up a palm with the only saw, and his mate holding the ladder",
+    "a trapper in a pit with a knocked-out raptor, and her partner holding the rope ladder",
+    "a window cleaner on a cradle with a crystal off a rooftop garden"
+  ],
+  "failure_conditions": ["the eggs go cold and are worth nothing", "the mother lands and both of them run"],
+  "reusable_mechanics": [
+    "two people on one rope, each holding what the other needs",
+    "a find that loses value by the minute",
+    "a split renegotiated at the worst possible moment"
+  ],
+  "if_hostile": {
+    "harassed": "She stops arguing with him and starts on the player, from above, with the nest's loose rocks to hand",
+    "attacked": "The anchor ties off to a stump and runs; she cuts loose, drops onto the player with the egg bag hugged to her chest, and lands soft",
+    "killed": "If he dies the rope holds on the stump; if she dies the bag falls, two eggs break, and the mother sees who stands over the third",
+    "after": "The coast's climbers pass the player's face round and none will sell them an egg; that nest's pteranodon dives at the player whenever they pass the cliff"
+  },
+  "worth": [
+    "a warm pteranodon egg, for a breeder or the player's own incubator",
+    "a third of the sale for backing one side",
+    "her nest map, given to anyone who held the rope honestly",
+    "luck: a dropped egg has a small chance to land whole in a bush"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "carry", "memory"],
+  "items": ["core:pteranodon_egg", "core:fiber"],
+  "new_items": [
+    { "name": "climbing rope", "kind": "tool", "why": "the belay the card turns on; lets a player climb a cliff or wall, or hold someone else's fall" },
+    { "name": "nest map", "kind": "document", "why": "the climber's thanks; pins to wild nests that lay again, useful to any breeder or egg thief" }
+  ],
+  "lines": [
+    "Sixty-forty, Ray. I'm the one holding you up.",
+    "They're cooling while you do sums.",
+    "Say a number. Say it fast.",
+    "I clipped a second rope at lunch, love."
+  ],
+  "hours": [7, 18]
+}

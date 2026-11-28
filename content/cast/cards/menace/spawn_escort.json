@@ -1,0 +1,88 @@
+{
+  "format": 2,
+  "id": "menace:spawn_escort",
+  "name": "Spawn escort",
+  "pitch": "The player has been killing people as they respawn, and a bodyguard has set up at the spawn point. She walks the naked to the bus stop for a hide each, every kill is an advert for her, and she would like the player to keep it up, a little less often.",
+  "roles": [
+    { "role": "escort", "who": "a big calm woman in riot armour with a pike, cast:worker, who has walked four hundred people to the bus stop and lost two" },
+    { "role": "respawned", "who": "the freshly respawned, cast:pedestrian, in underwear, each with one hide or a favour to pay" },
+    { "role": "rival", "who": "a cheaper escort, a jumpy young man with a slingshot, cast:pedestrian, who charges half her fee" }
+  ],
+  "place": ["spawn", "plaza", "queue"],
+  "player": [
+    "Keep camping, and take her cut",
+    "Walk the naked to the bus stop yourself, for less",
+    "Kill only the rival's customers, to prove her point",
+    "Hire her for your own respawn, the day someone camps you",
+    "Stop camping, and watch her trade dry up"
+  ],
+  "could_go": "She offers the player a deal: one kill an hour, never two in a row, never her fares, and a hide from every walk. The player agrees. The rival's customers keep dying, and by evening the rival is carrying her spare pike.",
+  "beats": [
+    "Someone respawns, naked, and the player raises a weapon",
+    "She steps between them and names her fee to the respawned, not to the player",
+    "She walks them out, pike up, watching the rooftops",
+    "The rival waves at the next respawn and shouts half price",
+    "In a quiet minute she walks over to the player and makes an offer"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["economic-exploitation", "competing-services", "competent-npc", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "escort", "wants": "steady trade, which needs a steady danger and not a massacre" },
+    { "role": "respawned", "wants": "to reach the bus stop with their one hide" },
+    { "role": "rival", "wants": "her customers, and to live long enough to get good" }
+  ],
+  "without_player": "With nobody camping, trade dries up. She drops her fee, then sits on a bench and shows the rival how to hold a pike.",
+  "interruptions": [
+    "A raptor pack wanders onto the spawn and both escorts suddenly have twelve customers",
+    "A supply drop lands near the bus stop, and every escorted fare breaks away to loot it"
+  ],
+  "transferable_roles": [
+    "the Lost Property clerk across the road can sell her the dead's gear back",
+    "a tribe can run the escort as a business, with a tame for the worst stretches",
+    "the hourly guard agency can send someone on its spare shifts"
+  ],
+  "persistent_effects": [
+    "if the player made the deal, the spawn has a fee and a timetable, and the respawned queue for her",
+    "if the player got greedy, she organises the respawned, and they leave the spawn ten at a time with stones",
+    "a rival who joined her works that spawn from then on and greets the player by name"
+  ],
+  "natural_variations": [
+    "a taxi rank at the spawn point that charges by how dangerous the street is",
+    "a church that offers sanctuary and a robe to the respawned, for a donation",
+    "a tame rental at the spawn: a trike to ride out on, with a deposit",
+    "an escort who walks the respawned back to their bodies, for a cut of what is recovered"
+  ],
+  "failure_conditions": [
+    "she is killed three times in an hour and closes for the day",
+    "nobody respawns there for a long while"
+  ],
+  "reusable_mechanics": [
+    "a business that depends on the player's harm and wants it in moderation",
+    "an escort for hire for the player's own respawn",
+    "the respawned organising against a camper"
+  ],
+  "if_hostile": {
+    "harassed": "She keeps her body between the player and her fare and talks prices with the player at the same time",
+    "attacked": "She is excellent with the pike: she holds the player at its length while her fare runs, and calls the respawned to throw stones together",
+    "killed": "She respawns at the same spawn, naked; the rival charges her half price to walk her out, and she pays",
+    "after": "She tells every respawn which roof the player camps from. For days the respawned leave the other way, and a few pool their single hides to hire a tribe to clear that roof"
+  },
+  "worth": [
+    "a cut of her fares: a hide or a stone tool for each walk",
+    "a discounted escort whenever the player respawns there",
+    "her respawn kit, sold by the bag: clothes, a club, a canteen",
+    "information: who respawns there often, and what they carry back"
+  ],
+  "needs": ["walk", "weapon", "speech", "emote", "talk", "trade", "follow", "memory", "follow_up"],
+  "new_items": [
+    { "name": "respawn kit", "kind": "consumable", "why": "her goods; a bag with clothes, a club and water, useful to anyone fresh from a respawn" }
+  ],
+  "lines": [
+    "One hide, bus stop, nobody dies. Line up.",
+    "Half price gets you half the way.",
+    "You're bad for them and good for me. Let's talk about how often.",
+    "Never two in a row. It scares off the regulars."
+  ]
+}

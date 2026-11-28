@@ -91,4 +91,6 @@ export interface CastWorld {
   movers?(x: number, z: number, r: number, self: number): readonly Mover[];
   /** The decider's steering point, where the server has one. */
   arc?: ArcAsk;
+  /** The nearest wild creature or thing holding loot within `r` metres, and what it is; null for none. */
+  find?(what: "wild" | "loot", x: number, z: number, r: number): CastPlace | null;
 }

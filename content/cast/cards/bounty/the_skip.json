@@ -1,0 +1,87 @@
+{
+  "format": 2,
+  "id": "bounty:the_skip",
+  "name": "The skip",
+  "pitch": "A man who owes the revival clinic for six deaths keeps dying on purpose to wake at a different spawn point. The recovery agent sent after him does not chase: she has worked out which spawn he likes best, and is waiting there with two coffees.",
+  "roles": [
+    { "role": "skip", "who": "a cheerful man in a paper gown, cast:pedestrian, who owes six revivals and calls it relocating" },
+    { "role": "agent", "who": "a recovery agent with a notebook of his habits, cast:worker, paid a share of whatever she brings in" }
+  ],
+  "place": ["spawn", "plaza", "bench"],
+  "player": [
+    "Watch the other spawn point for the agent, for a share",
+    "Take the skip's watch to walk him to the bus stop",
+    "Claim the bounty on him yourself",
+    "Tell the clinic the agent offers payment plans and keeps a cut",
+    "Kill him where he asks, so he wakes across town"
+  ],
+  "could_go": "The skip gives the player his watch to walk him to the bus. The agent offers twice the watch to walk him slowly. He reaches the stop just as her colleague steps off the bus.",
+  "beats": [
+    "The skip wakes at a spawn point, sees nobody, and grins",
+    "The agent sits on the bench with two coffees and waves",
+    "She holds out his coffee: medium, oat, no sugar",
+    "He weighs the coffee against another trip off a roof",
+    "They agree a plan, or he runs, or he dies again on purpose"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["persistent-investigation", "competent-npc", "institutional-conflict", "learned-behavior"],
+  "npc_objectives": [
+    { "role": "skip", "wants": "never to pay the clinic, and to keep his favourite fountain" },
+    { "role": "agent", "wants": "her share, which pays the same in instalments as in handcuffs" }
+  ],
+  "without_player": "He takes the coffee. They sit and work out a payment plan on a napkin; she gets her fee in instalments, and he goes back to dying more carefully.",
+  "interruptions": [
+    "A raptor kills the skip mid-sentence; the agent finishes her coffee and walks to the spawn she knows he will pick",
+    "A second debtor wakes at the same spawn, and the agent opens her notebook to another page",
+    "A clinic van passes with a sign that says FIRST REVIVAL FREE"
+  ],
+  "transferable_roles": [
+    "a tribe member dodging dues can be the skip",
+    "a loan shark's collector or a jilted partner can be the one waiting",
+    "a tame that keeps escaping to the same field can be the skip, with a farmer waiting"
+  ],
+  "persistent_effects": [
+    "the agent remembers the player as a help or a hindrance, and turns up in other cards",
+    "if the player owes a clinic in the game, she is waiting at their usual spawn with an invoice and a coffee",
+    "a helped skip owes the player one, and pays it on another street"
+  ],
+  "natural_variations": [
+    "a man who drowns at sea each time to wake on the beach spawn",
+    "a gang member who dies to skip a meeting he is late for",
+    "a debtor who respawns into a different city's spawn by mistake",
+    "two agents from rival clinics waiting for the same man"
+  ],
+  "failure_conditions": [
+    "the skip pays in full",
+    "the agent gives up at sunset and bills the clinic for coffee"
+  ],
+  "reusable_mechanics": [
+    "NPCs who use dying and respawning as transport",
+    "a hunter who predicts where someone will wake from their habits",
+    "a bounty that pays the same whether the target is caught or settles"
+  ],
+  "if_hostile": {
+    "harassed": "The skip is delighted to die to get away, and the agent writes down which way the player looks when they are bored",
+    "attacked": "The agent drops the attacker with a bola without spilling either coffee, then sits on them and asks if they also owe the clinic",
+    "killed": "Killing the skip only moves him, and he thanks the player; killing the agent drops her notebook, full of where debtors hide their spare cash",
+    "after": "The agent keeps a page on the player: where they spawn, where they park; the next time they die, a colleague is waiting there with a bill for the trouble"
+  },
+  "worth": [
+    "a share of the recovery fee, paid by the agent",
+    "the skip's watch, or his promise of a favour",
+    "the agent's notebook: map pins to where debtors keep stashes",
+    "work: the agency pays the player to watch spawn points"
+  ],
+  "needs": ["walk", "speech", "talk", "trade", "follow", "memory", "follow_up"],
+  "new_items": [
+    { "name": "recovery warrant", "kind": "document", "why": "lets the holder claim a wanted NPC's bounty at the clinic or bounty office; any bounty card can issue one" },
+    { "name": "habit notebook", "kind": "document", "why": "an NPC's routine written out as map pins and hours; for finding, ambushing or helping someone" }
+  ],
+  "lines": [
+    "You always pick the one by the fountain. You like the fountain.",
+    "Medium, oat, no sugar. You told me in March.",
+    "I am not running. I am relocating, with dignity."
+  ]
+}

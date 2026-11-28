@@ -1,0 +1,35 @@
+{
+  "id": "faith:walks_on_water",
+  "name": "He walks on water",
+  "pitch": "A preacher walks out across the shallows every morning to prove he is chosen, and the beach tips him. Just under the surface a carbonemys he trained with berries on a string carries him, and it has started to notice other people's berries.",
+  "roles": [
+    { "role": "preacher", "who": "a lean man in a white robe hitched to the knee, a fishing line of berries round his ankle" },
+    { "role": "turtle", "who": "a carbonemys just under the surface, greedy and slow, cast as the miracle" }
+  ],
+  "place": ["beach", "river", "quiet"],
+  "player": [
+    "Throw berries the other way so the turtle swims off mid-sermon",
+    "Wade out and stand beside him on nothing, and sink",
+    "Race past in a jon boat and swamp him with the wake",
+    "Tame the turtle out from under him and walk on water yourself"
+  ],
+  "escalates": "Lured off, the turtle leaves him waist-deep, and he blames the sea for its doubts. If the player tames it and walks out alongside, the beach tips the player instead, and the preacher wades over to ask for a cut and then for his turtle back.",
+  "beats": [
+    "He steps off the sand and does not sink",
+    "He preaches from the water; the beach throws coins",
+    "The turtle drifts toward someone else's berries",
+    "He sinks, floats, or is outdone by what the player did"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "give", "sail", "ride"],
+  "items": ["core:berry"],
+  "lines": [
+    "Behold! The water holds the righteous!",
+    "The sea is a little wobbly today. The sea's faith is wobbly.",
+    "Why is the sea going left?",
+    "Brother. Brother. Get off my sea."
+  ],
+  "hours": [7, 12]
+}

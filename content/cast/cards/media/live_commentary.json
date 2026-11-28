@@ -1,0 +1,39 @@
+{
+  "id": "media:live_commentary",
+  "name": "The Watch is watching",
+  "pitch": "A man on a bench livestreams the player to his 312 followers as a dangerous raider, narrating every step, sure of everything and right about nothing. The more ordinary the player is, the bigger his theory gets, until he calls the police on a hot dog.",
+  "roles": [
+    { "role": "narrator", "who": "a man in a bucket hat, cast:pedestrian, phone held sideways, who calls his followers the Watch" },
+    { "role": "vendor", "who": "a hot dog vendor, cast:vendor, who becomes an accomplice the moment the player buys anything" },
+    { "role": "cop", "who": "cast:cop, who answers the call and wants to see the footage" }
+  ],
+  "place": ["bench", "plaza", "busy"],
+  "player": [
+    "Do something slow and sinister on purpose, like staring at a bin",
+    "Walk over and give him an exclusive interview full of lies",
+    "Hand him a raptor egg and say it is the evidence",
+    "Point at a stranger, and he starts narrating them instead",
+    "Bring a tamed raptor to his bench to say hello"
+  ],
+  "escalates": "His theory climbs from raider to tribe boss to a dinosaur in a person suit. The cop arrives and watches the footage, which is forty minutes of the player buying a hot dog, and arrests the narrator for wasting her time. If the raptor ate his phone, it is the best stream he ever had.",
+  "beats": [
+    "He spots the player and starts narrating, loud",
+    "Every ordinary thing the player does becomes a clue",
+    "He calls the police with a straight face",
+    "The cop arrives and asks to see the footage",
+    "Someone leaves in cuffs, or the Watch grows"
+  ],
+  "tone": ["obnoxious", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "talk", "give", "follow", "memory"],
+  "items": ["core:raptor_egg"],
+  "lines": [
+    "He's looking at the bin. Why would an innocent man look at a bin?",
+    "Watch, stay with me. He's buying a hot dog. That's what they want you to think.",
+    "Mustard. Interesting. A raider's condiment.",
+    "Officer, it's all on here. Forty minutes. Uncut.",
+    "Ma'am, it's a man eating lunch. You've filmed a man eating lunch."
+  ],
+  "hours": [10, 22]
+}

@@ -1,0 +1,89 @@
+{
+  "format": 2,
+  "id": "crooks_pro:sleeping_bait",
+  "name": "Sleeping bait",
+  "pitch": "A woman lies on a doorstep as if logged off, a good rifle beside her, and passers-by kneel to take it. Her partner across the street picks pockets, and nobody minds their own pockets while kneeling over free loot.",
+  "roles": [
+    { "role": "bait", "who": "a woman who plays a sleeping body perfectly, eyes shut, breathing slow, a rifle with no firing pin beside her" },
+    { "role": "dip", "who": "her partner, a quick pickpocket in a delivery jacket, cast:pedestrian, who has done this in four cities" }
+  ],
+  "place": ["sidewalk", "storefront", "quiet"],
+  "player": [
+    "Kneel for the rifle with your pockets emptied first",
+    "Warn the next passer-by, and ask them for a tip",
+    "Offer to be the one who kneels first, for a cut",
+    "Check her pulse, and watch her try not to laugh",
+    "Follow the dip to where he sells the day's pickings"
+  ],
+  "could_go": "The player spots the dip and kneels anyway, with nothing in their pockets but a dead dodo. The pair laugh and offer a cut to kneel first on the next street, because a mark always follows somebody who is already looting.",
+  "beats": [
+    "A body lies on a doorstep with a rifle beside it",
+    "A passer-by slows, looks round, and kneels",
+    "The dip brushes past behind him",
+    "The passer-by walks off with a rifle and lighter pockets",
+    "The sleeper opens one eye and checks the street"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["mistaken-identity", "competent-npc", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "bait", "wants": "to look asleep long enough for each mark to commit" },
+    { "role": "dip", "wants": "a pocket a minute, and never the same street twice" }
+  ],
+  "without_player": "A gang member kneels, takes the rifle, and walks off a few hides lighter. Round the corner he finds it has no firing pin. The pair have moved two streets over before he comes back.",
+  "interruptions": [
+    "A real raptor sniffs the sleeper, and she must decide how asleep she is",
+    "A medic stops to help the sleeper and starts loading her onto a stretcher",
+    "Rain: the sleeper stays put, soaked, and the dip complains about the hours"
+  ],
+  "transferable_roles": [
+    "any con pair can work it: a mother and son, two old friends from the docks",
+    "a gang can run it on its own corner as a tax on looters",
+    "the bait can be a tame playing dead with a saddle still on"
+  ],
+  "persistent_effects": [
+    "a player who joined is offered the bait's spot on another street the next night",
+    "the dip's pickings turn up at a fence the player can then buy from",
+    "marks the player warned remember them and give a better price"
+  ],
+  "natural_variations": [
+    "a fake supply crate on a corner, with the dip working the crowd that gathers",
+    "a dodo playing dead with a full saddlebag, and its owner working the looters",
+    "a fake sleeping body inside a doorless shack, and the partner selling the shack's door",
+    "a sleeper whose rifle is real, because tonight the partner wants a fight, not a pocket"
+  ],
+  "failure_conditions": [
+    "a mark catches the dip's hand and the pair walk away fast",
+    "someone carries the bait off on a stretcher"
+  ],
+  "reusable_mechanics": [
+    "an NPC that plays a sleeping body as a lure, never a real player's",
+    "a distraction that one person stages and another works",
+    "pickings that move from a thief to a fence the player can find"
+  ],
+  "if_hostile": {
+    "harassed": "She wakes with a groan and accuses the player, loudly, of looting her body; passers-by side with the sleeper",
+    "attacked": "She has a real pistol under the backpack; the dip throws a smoke grenade and they leave in two directions",
+    "killed": "Her bag drops, full of the day's pickings from a dozen marks; the dip shouts the player's description down the street as the one who robs sleepers",
+    "after": "Days later the dip brushes past the player in an unrelated crowd and lifts something small, then sells it back to them at the next corner"
+  },
+  "worth": [
+    "the pickings bag: wallets, charms and small gear from a day's marks",
+    "a cut for kneeling first, every night the player works with them",
+    "the bait rifle, a convincing prop for the player's own cons",
+    "luck: the dip leaves a lucky coin in place of what he takes, and it works"
+  ],
+  "needs": ["walk", "emote", "speech", "give", "trade", "follow", "memory"],
+  "items": ["core:rifle", "core:grenade_smoke", "core:pistol"],
+  "new_items": [
+    { "name": "bait rifle", "kind": "prop", "why": "a convincing rifle with no firing pin; a lure and a decoy for any con, and a joke for whoever steals it" },
+    { "name": "pickpocket's gloves", "kind": "wearable", "why": "let the wearer lift a small item from a busy NPC; the dip's trade, taught or taken" }
+  ],
+  "lines": [
+    "Help. Someone. He's looting me.",
+    "Don't look at me, look at the rifle.",
+    "Same street twice is how you meet the same man twice."
+  ],
+  "hours": [18, 3]
+}

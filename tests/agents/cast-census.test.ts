@@ -48,7 +48,7 @@ test("census counts heads, awake bodies and those walking, within its radius", (
 });
 
 function crowd(count: number) {
-  const h = new Harness({}, 3, 30, { dev: true, cast: { activity: 0, crowdMax: 400, maxBodies: 460, maxPerPlayer: 460, hostility: 0, model: "" }, map: writeMap(flatMap(16)) });
+  const h = new Harness({}, 3, 30, { dev: true, cast: { activity: 0, crowdMax: 400, maxBodies: 460, hostility: 0, model: "" }, map: writeMap(flatMap(16)) });
   const ana = h.join("ana");
   h.run(2000);
   const c = h.client(ana)!;
@@ -75,9 +75,9 @@ test("no update is late with a few people about, and some are with a crowd past 
 test("cast and the admin page say how many near each survivor walk and how late its updates are", () => {
   const { h, ana } = crowd(30);
   h.say(ana, "enablecheats");
-  expect(h.say(ana, "cast")[0]).toMatch(/^Cast is on: 30 people out of 460 at most, 30 within 150 m of you and \d+ of them walking; .* ms a tick; late \d+% of your updates\.$/);
+  expect(h.say(ana, "cast")[0]).toMatch(/^Cast is on: 30 people out of 460 at most\. Here: .*, asking 0 within 150 m of you, 30 there and \d+ walking \(100 at most\)\. .* ms a tick; \d+% of your updates late; the governor asks \d+%: .*\.$/);
   const state = JSON.parse(castState(h.host, Date.now()));
   expect(state.ms).toBeGreaterThan(0);
-  expect(state.survivors).toEqual([{ name: "ana", near: 30, walking: expect.any(Number), late: expect.any(Number) }]);
+  expect(state.survivors).toEqual([expect.objectContaining({ name: "ana", near: 30, walking: expect.any(Number), late: expect.any(Number), asked: 0 })]);
   h.host.shutdown();
 });

@@ -1,0 +1,100 @@
+{
+  "format": 2,
+  "id": "transit:booked_twice",
+  "name": "Booked twice",
+  "pitch": "A pteranodon rider for hire is booked by a raid crew to spot from above, and by the tribe they mean to raid to watch for raiders, and he tells each side exactly what he sees. Both sides work out where his other radio is tuned, and start putting on a show for him.",
+  "roles": [
+    { "role": "spotter", "who": "a pteranodon rider in goggles, cast:worker, with a radio on each shoulder and a name for never lying" },
+    { "role": "raid_lead", "who": "the raid crew's leader, cast:gang_red, patient and careful, who has never lost a raid she planned" },
+    { "role": "quartermaster", "who": "the defending tribe's quartermaster, cast:pedestrian, who counts everything and trusts nothing" },
+    { "role": "pteranodon", "who": "the spotter's tame pteranodon, who must land and eat every forty minutes" }
+  ],
+  "place": ["rooftop", "quiet", "parking"],
+  "player": [
+    "Hire him as well, for a third side",
+    "Bribe him to lie to one side, if he will",
+    "Drive a convoy of your own for him to report",
+    "Raid either base while both sides watch the sky",
+    "Leave fish on the wrong roof, so he lands where you want",
+    "Shoot the pteranodon down and leave both sides blind"
+  ],
+  "could_go": "Both sides start driving empty trucks around for him to report. The player raids the defenders' storage while every rifle is aimed at a decoy convoy, and the spotter reports the raid, accurately, to both sides at once.",
+  "beats": [
+    "A pteranodon circles the neighbourhood at dusk",
+    "He reports to one radio, then the other, word for word",
+    "The raid leader hears her own trucks in his report and goes quiet",
+    "Decoy trucks start driving in circles on both sides",
+    "The pteranodon has to land and eat, and the sky goes dark",
+    "Someone attacks, someone calls it off, or someone else takes the base"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["conflicting-objectives", "hidden-information", "competent-npc", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "spotter", "wants": "two fees for one flight, and his name for never lying kept clean" },
+    { "role": "raid_lead", "wants": "a raid with surprise, or no raid at all" },
+    { "role": "quartermaster", "wants": "to see them coming and spend nothing" },
+    { "role": "pteranodon", "wants": "a fish every forty minutes on a flat roof" }
+  ],
+  "without_player": "Each side hears the other's preparations in his reports and works out the rest. The raid leader calls it off at midnight, the quartermaster sends his tribe to bed, and the spotter lands at dawn with both fees, having seen nobody fight.",
+  "interruptions": [
+    "A rex walks between the two sides; he reports it to both, and both stand very still",
+    "A second rider circles too, hired by a third crew, and the two spotters wave to each other",
+    "Fog: he sees nothing and reports nothing, and each side takes the silence to mean the other is coming"
+  ],
+  "transferable_roles": [
+    "a lookout on a water tower who sells to both gangs",
+    "a traffic helicopter that a getaway driver and the police both listen to",
+    "a survey drone operator for hire"
+  ],
+  "persistent_effects": [
+    "he works for the player too from then on, and tells their enemies exactly as much",
+    "the raid leader remembers who spoiled or helped her night",
+    "decoy trucks become a habit in that district, and both sides keep running them for days"
+  ],
+  "natural_variations": [
+    "a getaway driver booked by robbers and, for the same hour, by the bank guards' carpool",
+    "a tour boat that a smuggler and the coastguard both ride",
+    "a tracker hired by a hunter and by the tamer of the rex he is hunting",
+    "a weather man paid by both tribes for the night of the storm",
+    "a bodyguard hired by both people in a duel"
+  ],
+  "failure_conditions": [
+    "the pteranodon is shot down",
+    "the raid leader finds a spotter who works for her alone"
+  ],
+  "reusable_mechanics": [
+    "an honest informant who serves both sides of a fight",
+    "a known observer whom people perform for",
+    "a creature's feeding schedule that leaves a gap in a watch"
+  ],
+  "if_hostile": {
+    "harassed": "He climbs out of reach and reports the player to both radios as an unknown third crew, and both sides turn their rifles towards them",
+    "attacked": "He drops a flare to blind the shooter and banks over the defenders' turrets, where nobody follows",
+    "killed": "Both radios go silent at once. Each side decides the other did it, and the raid starts early, in the dark, with neither sure where the other is",
+    "after": "He respawns, flies over the player's base the next evening, and describes it on both channels for anyone listening, free, as a public service"
+  },
+  "worth": [
+    "his services: an aerial scout who reports a base's guards and movements honestly",
+    "both fees, if the player takes over the job",
+    "a free raid window while both sides watch decoys",
+    "the raid leader's thanks: a share of the take, or a place in her crew",
+    "the quartermaster's thanks: a key to the tribe's guest room, a safe bed in that district"
+  ],
+  "needs": ["walk", "drive", "fly", "ride", "emote", "speech", "talk", "trade", "shoot", "memory", "follow_up"],
+  "items": ["core:flare_gun", "core:radio"],
+  "new_items": [
+    { "name": "spotter's radio pair", "kind": "tool", "why": "two radios on two channels; lets the holder hear and speak to two NPC groups at once" },
+    { "name": "decoy truck shell", "kind": "vehicle_part", "why": "a painted plywood shell that makes any car read as a crew truck to NPC lookouts and spotters" },
+    { "name": "flyer's fish pouch", "kind": "tame_gear", "why": "carries a flyer's food on its saddle, so it can stay up past its feeding time and close the gap in a watch" }
+  ],
+  "lines": [
+    "Two trucks on Palm, west side. Same to you: Palm, west side.",
+    "I don't lie. I'm not cheap enough to lie.",
+    "Those are my trucks. He's describing my trucks.",
+    "Then they know what we know. Lovely.",
+    "She needs a fish. Five minutes. Nobody move."
+  ],
+  "hours": [20, 4]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "courts:jury_dodger",
+  "name": "Excuse me from jury duty",
+  "pitch": "A man with a jury summons tries to get excused by being the worst person on the sidewalk, louder each time the clerk only writes it down. The clerk excuses him the moment the player does something worse, and drafts the player instead.",
+  "roles": [
+    { "role": "dodger", "who": "a man in a suit and one sock, a jury summons taped to his chest, cast:worker" },
+    { "role": "clerk", "who": "a court clerk on a bench with a stack of summonses and a thermos, impossible to shock" }
+  ],
+  "place": ["bench", "sidewalk", "plaza"],
+  "player": [
+    "Out-do him: shout GUILTY at a passing dinosaur",
+    "Agree with every word he says, so he sounds reasonable",
+    "Tell the clerk he is the fairest man you ever met",
+    "Eat a narcoberry and pass out across the clerk's bench",
+    "Fold his summons into a dart and throw it at a cop"
+  ],
+  "escalates": "Every rung is reasonable to him: he calls a trike guilty, then its owner, then eats the summons, then takes his trousers off for justice. The clerk writes 'keen'. If the player does worse, the clerk drafts the player, and the man asks to be foreman so he can vote against them.",
+  "beats": [
+    "He reads the summons aloud, appalled",
+    "He tries opinions: everyone guilty, dinosaurs most of all",
+    "The clerk nods and writes it down",
+    "He tries something cruder; the clerk nods again",
+    "Someone is excused, and someone is drafted"
+  ],
+  "tone": ["obnoxious", "crude", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "talk", "give"],
+  "items": ["core:narcoberry"],
+  "lines": [
+    "Guilty. You. Guilty. That trike? Extremely guilty.",
+    "I hate everyone equally. Is that bias? Tell me that's bias.",
+    "Sir, that's what we call impartial.",
+    "I'm taking my trousers off. For justice.",
+    "Congratulations. You're juror twelve."
+  ],
+  "hours": [8, 17]
+}

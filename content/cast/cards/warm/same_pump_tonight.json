@@ -1,0 +1,86 @@
+{
+  "format": 2,
+  "id": "warm:same_pump_tonight",
+  "name": "Same pump tonight",
+  "pitch": "Two old tribe-mates meet at a gas pump at midnight: she is the night sergeant at the armoury depot, and he drives the crew that hits it at two. Each spends the fill-up trying to talk the other into going home sick, without saying why.",
+  "roles": [
+    { "role": "sergeant", "who": "a sharp night-shift police sergeant, cast:cop, who never misses a change in anyone's voice" },
+    { "role": "driver", "who": "her old tribe-mate, now a getaway driver, cast:gang_teal, who is very good at his job and bad at lying to her" }
+  ],
+  "place": ["gas_station", "parking", "quiet"],
+  "player": [
+    "Tell the sergeant what time the crew comes",
+    "Tell the driver she is on shift at the depot tonight",
+    "Sell each of them the other's plan",
+    "Offer to drive the crew in his place",
+    "Siphon his tank while they talk, so the choice is made for him"
+  ],
+  "could_go": "The player tells her. She says she knew at hello, and pays the player to keep him busy until three. The depot is hit without him; he finds out why, is furious, and is alive.",
+  "beats": [
+    "Two pumps, two cars, one long look",
+    "They talk about the old base and who still owes whom",
+    "She says the depot shift is a bore; he says take the night off",
+    "He says he's quitting driving; she says start tonight",
+    "Both pumps click off and neither moves"
+  ],
+  "tone": ["wholesome", "dark"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "relationship-development", "conflicting-objectives", "competent-npc"],
+  "npc_objectives": [
+    { "role": "sergeant", "wants": "a quiet depot tonight, and her old friend nowhere near it" },
+    { "role": "driver", "wants": "his fee for the job, and her nowhere near the depot at two" }
+  ],
+  "without_player": "Neither says it. She doubles the depot guard; he tells the crew the route is hot and they hit a feed store instead. They both know, and they meet at the same pump next month.",
+  "interruptions": [
+    "The attendant comes out to say the card machine is down, and they argue over who pays for both",
+    "A trike herd crosses the forecourt and they stand side by side waiting, like the old days",
+    "His crew's van rolls past slowly and does not stop"
+  ],
+  "transferable_roles": [
+    "any two people on opposite sides of one job: a bank guard and a safecracker, a ranger and a poacher",
+    "the friendship can be a divorced couple, two brothers, a teacher and her best student"
+  ],
+  "persistent_effects": [
+    "whichever of them the player helped buys the player a coffee whenever they meet at a pump",
+    "the depot is guarded differently from then on, and the player knows how",
+    "the crew learn who talked, and treat the player as a friend or a leak"
+  ],
+  "natural_variations": [
+    "a fire captain and an arsonist for hire",
+    "a ranch's night watchman and the rustler who learned to ride at that ranch",
+    "a tour guide and the raptor poacher who knows his route",
+    "both of them are working the same job, and neither knows"
+  ],
+  "failure_conditions": [
+    "one of them drives off before the pump clicks",
+    "the raid is called off by somebody else"
+  ],
+  "reusable_mechanics": [
+    "two NPCs who share a secret neither will say aloud",
+    "a planned crime with a time the player can learn and trade",
+    "an old friendship that changes how each NPC acts on the job"
+  ],
+  "if_hostile": {
+    "harassed": "They stop arguing and turn on the player together, back to back, as if the tribe never broke up",
+    "attacked": "She draws and he covers her flank without being asked; they fight well, and they leave together",
+    "killed": "If he dies she takes his keys and the crew's route off him and the raid fails at the gate; if she dies he calls the job off and waits at her spawn with two coffees",
+    "after": "The survivor remembers the player's face; the crew put a price on the player, or the sergeant flags the player's plate for every stop"
+  },
+  "worth": [
+    "the raid's time and target, to sell, use or stop",
+    "a driver's cut, if the player takes his seat",
+    "the sergeant's favour: one fine or charge quietly lost",
+    "a full tank, paid by whichever of them wins the argument"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "memory", "follow_up"],
+  "items": ["core:gasoline", "core:pistol"],
+  "lines": [
+    "You still fill it to the top. Every time.",
+    "Depot's a bore tonight. You should come by. Joking.",
+    "Take a night off. For me. Just the one.",
+    "I'm getting out of driving. Soon. Not tonight.",
+    "You said 'hey' like you used to say 'run'."
+  ],
+  "hours": [23, 2]
+}

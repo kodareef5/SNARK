@@ -1,0 +1,35 @@
+{
+  "id": "nightlife:noise_complaint",
+  "name": "Seventy after midnight",
+  "pitch": "A noise inspector measures a club's music at 68 decibels, two under the limit, and is crushed. Then a parasaur on the pavement honks at 112, and he rules that the pavement belongs to the club.",
+  "roles": [
+    { "role": "inspector", "who": "a thin man in a reflective vest with a sound meter and a carbon-copy ticket book" },
+    { "role": "manager", "who": "the club's manager in a velvet jacket, quoting the bylaws back at him" },
+    { "role": "parasaur", "who": "a wild parasaur eating the planter by the door" }
+  ],
+  "place": ["storefront", "sidewalk", "nightclub"],
+  "player": [
+    "Turn the club's speakers up while he looks away",
+    "Spook the parasaur so it honks again",
+    "Bring your rex and make it roar into his meter",
+    "Stand next to him and hum, closer and closer"
+  ],
+  "escalates": "A rex roar pins the needle at 140. He tickets the club, the street, the rex and finally himself for screaming, and the club prints his reading on its poster as the loudest night in town.",
+  "beats": [
+    "He holds the meter up by the door, solemn",
+    "68; he taps it, sure it is broken",
+    "Something outside gets louder, by chance or by the player",
+    "He writes a ticket for everything the noise touched"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "talk", "ride"],
+  "lines": [
+    "Sixty-eight. Sixty-eight! Turn it up. No. I did not say that.",
+    "The bylaw says premises. Pavement is premises if you dance on it.",
+    "Ma'am, is this your parasaur? It is now.",
+    "One hundred and forty. I'm writing myself up."
+  ],
+  "hours": [0, 5]
+}

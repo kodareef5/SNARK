@@ -1,0 +1,87 @@
+{
+  "format": 2,
+  "id": "menace:hourly_rate",
+  "name": "Hourly rate",
+  "pitch": "A rich man's bodyguard stops the player cold, and he is very good at it. He is also paid by the hour, his shift ends at six and his client never tips, so at ten to six he starts telling the player things.",
+  "roles": [
+    { "role": "guard", "who": "an ex-boxer in a cheap suit, quick and calm, cast:worker, paid by the hour by a guard agency" },
+    { "role": "client", "who": "a property developer in linen, cast:pedestrian, who counts every coin he pays the guard and none of what he carries" }
+  ],
+  "place": ["sidewalk", "storefront", "busy"],
+  "player": [
+    "Wait out the shift and rob the client at six",
+    "Outbid the client for the last ten minutes",
+    "Hire the guard yourself, for the walk home through your own district",
+    "Tell the client what his guard is saying, and see who pays whom",
+    "Attack before six, while he is still paid to care"
+  ],
+  "could_go": "At ten to six the guard mentions, unasked, that the client's watch is real and his shoes are not. The client overhears and offers double time. The guard says the agency needs that in writing. The client writes it, and the guard gives the player a card: free from seven.",
+  "beats": [
+    "The client walks; the guard walks half a step behind, watching the street",
+    "The player comes close and the guard is between them before they notice",
+    "The guard looks at his watch, then at the player's gear",
+    "At ten to six he starts making conversation",
+    "At six he takes out his earpiece"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "often",
+  "hours": [16, 19],
+  "mechanisms": ["competent-npc", "conflicting-objectives", "timing-dependency", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "guard", "wants": "to go home on time, unhurt, with every hour paid" },
+    { "role": "client", "wants": "protection at the lowest rate, and to look important while he gets it" }
+  ],
+  "without_player": "At six the guard leaves him at a bus stop. The client walks the last block alone, is followed by a raptor, and phones the agency to complain about the raptor.",
+  "interruptions": [
+    "A guard from the same agency walks past off shift, and the two of them compare rates in front of the client",
+    "A rival agency's guard offers the client a cheaper deal on the spot, and the first guard starts the bidding"
+  ],
+  "transferable_roles": [
+    "a gang enforcer paid by the job instead of the hour",
+    "a nightclub bouncer walking the manager home",
+    "a hired tame raptor that goes home when its handler blows the end-of-shift whistle"
+  ],
+  "persistent_effects": [
+    "the agency's guards know the player as a rival, a client, or a reason to charge more",
+    "the client hires two guards next time, with shifts that overlap so neither ends at six",
+    "the guard, if the player hired him, can be hired again by name"
+  ],
+  "natural_variations": [
+    "a store's night guard paid until midnight and not a minute later",
+    "a cash van crew on overtime rules",
+    "a tribe's rented turret that runs out of paid ammo at six",
+    "a lifeguard whose beach stops being his problem when the flag comes down"
+  ],
+  "failure_conditions": [
+    "the client takes a taxi",
+    "the guard is killed and the agency sends a replacement within five minutes"
+  ],
+  "reusable_mechanics": [
+    "a guard whose loyalty ends with the paid hour",
+    "an escort for hire by the hour, for NPCs and the player",
+    "an agency that sets its prices by the menaces in a district"
+  ],
+  "if_hostile": {
+    "harassed": "The guard steps into the player's path every time, polite, and tells them his rate in case they ever need one",
+    "attacked": "Before six he is very hard to beat: he fights fast, disarms rather than kills, and bills the client for the overtime",
+    "killed": "The client, alone, offers the player the rest of the guard's hour to walk him home, and haggles over the minutes",
+    "after": "The guard respawns and works his next shift. He holds no grudge, only a note: he stands on the side of his next client that the player attacks from, and he will sell the player that client's route for a fair price"
+  },
+  "worth": [
+    "the client's watch, or his route home, sold by the guard after six",
+    "the guard for an hour: a capable ally on the player's own errands",
+    "the guard's agency card, which hires him later at a regular's rate",
+    "luck: the cufflinks are real too, and the guard will not say which pocket"
+  ],
+  "needs": ["walk", "speech", "emote", "weapon", "talk", "trade", "follow", "memory"],
+  "new_items": [
+    { "name": "bodyguard's calling card", "kind": "document", "why": "hires that guard for an hour later; any card or player that needs an escort can use it" }
+  ],
+  "lines": [
+    "Please stand back, sir. For another eleven minutes.",
+    "The watch is real. The shoes are not. I'm only making conversation.",
+    "Double time is in writing or it isn't.",
+    "I'm free from seven."
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "format": 2,
+  "id": "bittersweet:the_paper_round",
+  "name": "The paper round",
+  "pitch": "Every morning at seven a tame raptor walks a dead man's round: the newsstand for his paper, the bakery for his roll, then his bench. Its owner stopped respawning last spring, so a licensed tamer has come to claim it, and the baker would much rather keep the raptor that keeps the wild ones off his bins.",
+  "roles": [
+    { "role": "raptor", "who": "a big old tame raptor in a worn collar, ownerless and very good at its round" },
+    { "role": "newsagent", "who": "the newsagent, cast:vendor, who still puts the paper out because the subscription is paid to next year" },
+    { "role": "baker", "who": "the baker, cast:vendor, whose bins have not been raided since the raptor started coming" },
+    { "role": "tamer", "who": "a licensed tamer with a claim form and a dart rifle, cast:worker, excellent at her job and paid per claim" }
+  ],
+  "place": ["sidewalk", "storefront", "bench", "corner"],
+  "player": [
+    "Follow the raptor after the bench, to where it sleeps",
+    "File a claim on the raptor before the tamer does",
+    "Pay the subscription on and keep the round going",
+    "Tame it yourself, the slow way, with the baker's rolls",
+    "Tell the tamer where it sleeps, for a fee"
+  ],
+  "could_go": "The player follows it home: an old garage, a nest of a year's papers, and under them the dead man's worn saddle. The tamer offers good money for the saddle; the baker offers free rolls for life if the raptor stays on the round.",
+  "beats": [
+    "Seven o'clock: the raptor takes the paper from the stand in its teeth",
+    "The baker holds out a roll at arm's length, as he does every day",
+    "The tamer steps out of a car with a form and a rifle",
+    "The raptor reaches the bench, lays the paper down, and waits",
+    "Somebody files, darts, or follows"
+  ],
+  "tone": ["wholesome", "dark"],
+  "size": "local",
+  "repeat": "once",
+  "hours": [6, 9],
+  "mechanisms": ["learned-behavior", "ownership-dispute", "competent-npc", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "raptor", "wants": "its round, its roll and its bench, in that order, every day" },
+    { "role": "newsagent", "wants": "to honour a paid subscription, and to keep the one customer who never complains" },
+    { "role": "baker", "wants": "a raptor at his door every morning, so the wild ones stay away from his bins" },
+    { "role": "tamer", "wants": "a high-level ownerless raptor, claimed legally before anyone else files" }
+  ],
+  "without_player": "The tamer darts it at the bench and files the claim. The next morning the baker's bins are raided by a wild pack, and he is out at seven with a roll, waiting for a raptor that does not come.",
+  "interruptions": [
+    "A jogger runs the same route at the same hour and the raptor falls in beside him as it did with its owner",
+    "A wild raptor tries the baker's bins and the old one drops the paper to see it off",
+    "The dead man's sister comes by to see the bench, and the raptor lies down at her feet"
+  ],
+  "transferable_roles": [
+    "a trike that pulls a dead farmer's cart to market can walk the round",
+    "a vet, a gang breeder or a museum can want the creature",
+    "a café owner or a bus driver can be the one who depends on it"
+  ],
+  "persistent_effects": [
+    "whoever ends up with the raptor, the round goes on: it walks to the stand at seven, from the player's base if they tamed it",
+    "the baker's bins are safe or raided, by what happened",
+    "papers pile up at the stand if nobody collects them, and the newsagent keeps them"
+  ],
+  "natural_variations": [
+    "a dodo that walks a dead woman's dog-walking route and collects treats at every door",
+    "a pteranodon that meets the ferry its owner used to work on",
+    "a carbonemys that waits at the beach where its owner swam each morning",
+    "a parasaur that honks outside the bar at closing, as it did to fetch him home"
+  ],
+  "failure_conditions": [
+    "the raptor is tamed, claimed or killed",
+    "the subscription runs out and the stand stops putting the paper out"
+  ],
+  "reusable_mechanics": [
+    "an ownerless tame that keeps its old owner's routine",
+    "a claim form that lets anyone file for an ownerless creature",
+    "townsfolk who depend on a creature's habit without owning it"
+  ],
+  "if_hostile": {
+    "harassed": "The raptor drops the paper and walks the rest of the round three paces behind the player, watching. The tamer gives the player her card and says to call her when they want to sell it",
+    "attacked": "The raptor is old and very good, and fights like it; the baker swings a bread peel; the tamer darts the raptor to stop it killing the player, then files the claim on it while it sleeps",
+    "killed": "The papers keep coming and the newsagent stacks them on the bench. The baker's bins are raided the next morning, and he stops selling to the player",
+    "after": "A week later a second raptor walks the round, the first one's mate, which the dead man trained too, and which knows the player's smell"
+  },
+  "worth": [
+    "a high-level raptor already trained to a route, if tamed or claimed",
+    "the dead man's worn saddle, which fits that raptor and makes it faster",
+    "a free roll every morning from the baker while the round goes on",
+    "the tamer's finder's fee for the den's location, or her offer of work on the next ownerless tame",
+    "information: the dead man's paper has his crossword, half done, with an address written in the margin"
+  ],
+  "needs": ["walk", "speech", "emote", "follow", "give", "trade", "hunt", "ride", "memory", "follow_up"],
+  "items": ["core:dart_tranq", "core:meat_cooked"],
+  "new_items": [
+    { "name": "tame claim form", "kind": "document", "why": "files a legal claim on an ownerless creature; the race to file first is the card, and any stray tame in the city can use it" },
+    { "name": "worn raptor saddle", "kind": "tame_gear", "why": "the dead man's saddle under the papers; a saddle shaped to one creature, faster on it than any new one" },
+    { "name": "morning paper", "kind": "prop", "why": "what the raptor carries; a tame can be taught to fetch it, and its crossword or classifieds can hold a clue" }
+  ],
+  "lines": [
+    "Paid to next March. I put it out. It comes. That's the arrangement.",
+    "Here you go, love. Here you go. Don't take the hand.",
+    "Unclaimed tame, level forty-one. I file at nine, sir.",
+    "He used to sit there and read me the football."
+  ]
+}

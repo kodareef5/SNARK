@@ -1,0 +1,67 @@
+{
+ "id": "parties:below_the_world",
+ "name": "A forwarding depth",
+ "pitch": "A funeral director lowers a coffin with great dignity, and it keeps going, through the bottom of the grave and out of the world. He insists this is how it is always done.",
+ "roles": [
+  {
+   "role": "director",
+   "who": "a funeral director in a long black coat, cast:worker, eighteen years in the trade, never lost a client"
+  },
+  {
+   "role": "widow",
+   "who": "the widow, cast:pedestrian, already on the phone to her insurer"
+  },
+  {
+   "role": "mourners",
+   "who": "four mourners, cast:pedestrian, leaning further and further over the hole"
+  }
+ ],
+ "place": [
+  "park",
+  "quiet"
+ ],
+ "player": [
+  "Jump into the grave after the coffin",
+  "Drop a stone in and count out loud until everyone cries",
+  "Tell the widow he does this to every coffin",
+  "Offer to dig the deceased back up with a pick, for a fee"
+ ],
+ "escalates": "If the player jumps in, the player falls out of the world too and walks back from the spawn holding the coffin lid. The widow buries the lid, the director takes the credit, and the mourners ask the player what it is like down there.",
+ "beats": [
+  "The director gives a slow speech beside the grave",
+  "The coffin goes down and does not stop",
+  "The mourners lean in; nobody hears it land",
+  "The director pretends this was the plan",
+  "The widow rings her insurer, or the player goes in"
+ ],
+ "tone": [
+  "dark",
+  "comic",
+  "absurd"
+ ],
+ "size": "simple",
+ "repeat": "sometimes",
+ "needs": [
+  "walk",
+  "emote",
+  "speech",
+  "talk",
+  "trade",
+  "mine"
+ ],
+ "items": [
+  "core:pick",
+  "core:stone"
+ ],
+ "lines": [
+  "He is at rest now. Further at rest than most.",
+  "Entirely normal. Very traditional. Please step back from the void.",
+  "Seamsure wants a forwarding depth. How deep is under?",
+  "Listen. Still going. He always was a go-getter.",
+  "Eighteen years. Not one lost. This one is merely elsewhere."
+ ],
+ "hours": [
+  9,
+  17
+ ]
+}

@@ -1,6 +1,6 @@
 // What a skate audit (tools/flight/audit.ts --craft skate --out <file>) counts that the audit's own lines leave out: bails,
 // the speed kept, points and grades by family, and against an earlier audit, scene by scene, arrivals gained and lost
-// with bails, contacts and seconds beside them.
+// with bails, contacts, seconds standing still with somewhere to go, and seconds beside them.
 //
 //   bun tools/flight/skate-report.ts <audit.json> [--against <earlier.json>]
 
@@ -22,12 +22,16 @@ export function skateLine(list: readonly Played[]): string {
 /** Scene by scene, what `now` gained and lost against `then`, with bails, contacts and seconds. */
 export function skateVersus(now: readonly Played[], then: readonly Played[]): string[] {
   const was = new Map(then.map((p) => [`${p.family}/${p.seed}`, p]));
-  const fams = new Map<string, { gained: string[]; lost: string[]; bails: number; contacts: number; seconds: number[]; points: number }>();
+  const fams = new Map<string, { gained: string[]; lost: string[]; bails: number; contacts: number; seconds: number[]; points: number; still: number; stiller: string[] }>();
   for (const p of now) {
     const q = was.get(`${p.family}/${p.seed}`);
     if (!q) continue;
     let f = fams.get(p.family);
-    if (!f) fams.set(p.family, (f = { gained: [], lost: [], bails: 0, contacts: 0, seconds: [], points: 0 }));
+    if (!f) fams.set(p.family, (f = { gained: [], lost: [], bails: 0, contacts: 0, seconds: [], points: 0, still: 0, stiller: [] }));
+    // Standing still with somewhere to go, judged as contacts are: half a second more in a scene is named.
+    const still = (p.stopped - q.stopped) / 30;
+    f.still += still;
+    if (still > 0.5) f.stiller.push(String(p.seed));
     if (p.arrived && !q.arrived) f.gained.push(String(p.seed));
     if (!p.arrived && q.arrived) f.lost.push(String(p.seed));
     f.bails += (p.bails ?? 0) - (q.bails ?? 0);
@@ -37,16 +41,18 @@ export function skateVersus(now: readonly Played[], then: readonly Played[]): st
   }
   const sign = (v: number): string => (v >= 0 ? "+" : "") + v;
   const out: string[] = [];
-  let gained = 0, lost = 0, bails = 0, contacts = 0;
+  let gained = 0, lost = 0, bails = 0, contacts = 0, still = 0, stiller = 0;
   for (const [fam, f] of fams) {
+    still += f.still;
+    stiller += f.stiller.length;
     gained += f.gained.length;
     lost += f.lost.length;
     bails += f.bails;
     contacts += f.contacts;
     const s = mean(f.seconds);
-    out.push(`  ${fam}: gained ${f.gained.length}${f.gained.length ? ` (${f.gained.join(" ")})` : ""}, lost ${f.lost.length}${f.lost.length ? ` (${f.lost.join(" ")})` : ""}, bails ${sign(f.bails)}, contacts ${sign(f.contacts)}, points ${sign(f.points)}, seconds where both arrived ${s === s ? (s >= 0 ? "+" : "") + s.toFixed(2) : "-"}`);
+    out.push(`  ${fam}: gained ${f.gained.length}${f.gained.length ? ` (${f.gained.join(" ")})` : ""}, lost ${f.lost.length}${f.lost.length ? ` (${f.lost.join(" ")})` : ""}, bails ${sign(f.bails)}, contacts ${sign(f.contacts)}, points ${sign(f.points)}, still ${sign(Math.round(f.still * 10) / 10)} s${f.stiller.length ? ` (${f.stiller.join(" ")})` : ""}, seconds where both arrived ${s === s ? (s >= 0 ? "+" : "") + s.toFixed(2) : "-"}`);
   }
-  out.unshift(`gained ${gained}, lost ${lost}, bails ${sign(bails)}, contacts ${sign(contacts)}`);
+  out.unshift(`gained ${gained}, lost ${lost}, bails ${sign(bails)}, contacts ${sign(contacts)}, still ${sign(Math.round(still * 10) / 10)} s (more in ${stiller} scenes)`);
   return out;
 }
 

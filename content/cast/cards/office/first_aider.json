@@ -1,0 +1,35 @@
+{
+  "id": "office:first_aider",
+  "name": "The designated first aider",
+  "pitch": "A dodo pecks an office worker's ankle on her lunch break, and the building's designated first aider sprints in with a hi-vis vest and a laminated card. The card was written for paper cuts, and he follows it to the letter.",
+  "roles": [
+    { "role": "aider", "who": "a man in a vest that says FIRST AIDER, cast:worker, a one-hour course behind him" },
+    { "role": "patient", "who": "a woman from accounts with a small peck on her ankle, cast:worker" }
+  ],
+  "place": ["bench", "park", "plaza"],
+  "player": [
+    "Hand him a narcoberry and say it's on the card",
+    "Treat her yourself with a waterskin and keep his vest",
+    "Point out the dodo is still there, and still hungry",
+    "Kick the dodo at him"
+  ],
+  "escalates": "Pecked himself, he reads his own card aloud as he faints. The patient picks up the card, treats him, and wears the vest the next time this happens; he wears a lanyard that says PATIENT.",
+  "beats": [
+    "The dodo pecks; she yelps and sits down hard",
+    "He runs in reading the card as he runs",
+    "Step four: elevate the paper",
+    "She is mended, made worse, or wearing the vest"
+  ],
+  "tone": ["absurd", "dark", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "give", "prey", "memory"],
+  "items": ["core:narcoberry", "core:waterskin"],
+  "lines": [
+    "Stand back! I'm certified! Since lunch!",
+    "Step three: is the paper still cutting you?",
+    "It's a bird. The card doesn't do birds.",
+    "Don't panic. I'm panicking for both of us."
+  ],
+  "hours": [11, 15]
+}

@@ -1,0 +1,40 @@
+{
+  "id": "tourists:under_map_tour",
+  "name": "Tours of the underneath",
+  "pitch": "A man sells tickets for a guided tour under the city, through a hole in the sidewalk where the world was never finished. The tour is real and the queue is forty long, but nobody who goes down comes back up on the same street.",
+  "roles": [
+    { "role": "barker", "who": "a man in a miner's helmet selling tickets from a cash box, cast:vendor" },
+    { "role": "queue", "who": "forty tourists with torches, some in swimwear, cast:tourist" },
+    { "role": "insurer", "who": "a Seamsure Mutual salesman working the queue, cast:worker" },
+    { "role": "maitre", "who": "a maitre d' from the Strata Supper Club, standing in the hole up to his waist, taking bookings" }
+  ],
+  "place": ["sidewalk", "queue", "busy", "landmark"],
+  "player": [
+    "Buy a ticket and go down",
+    "Push in at the front of the queue",
+    "Push the barker in",
+    "Undercut the insurer with cheaper policies of your own",
+    "Build a foundation over the hole and close the business"
+  ],
+  "escalates": "Tourists pop up all over the city for days: in the bay, on a rooftop, inside a tribe's vault, one on the back of a wild rex. Each one wants a refund, and each one goes looking for whoever they last saw near the hole: the player.",
+  "beats": [
+    "The barker calls out the tour and the queue grows",
+    "The insurer works the line; the maitre d' takes bookings from the hole",
+    "Someone goes down, and pops up somewhere else in the city",
+    "The queue hears about it and grows longer, not shorter",
+    "The player closes it, joins it, or takes over the cash box"
+  ],
+  "tone": ["absurd", "obnoxious", "comic"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "queue", "talk", "trade", "crowd", "memory", "follow_up"],
+  "items": ["core:torch"],
+  "lines": [
+    "Tours of the underneath! Bring a torch! Return not included!",
+    "Covered on every floor, sir. Below the floors is a separate policy.",
+    "Table for two? We seat by last known coordinates.",
+    "I went down on Fifth and came up in the sea. Ten out of ten.",
+    "No refunds. You can't refund a place that isn't there."
+  ],
+  "hours": [11, 23]
+}

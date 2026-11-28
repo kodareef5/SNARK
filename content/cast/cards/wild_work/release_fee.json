@@ -1,0 +1,84 @@
+{
+  "format": 2,
+  "id": "wild_work:release_fee",
+  "name": "Release fee",
+  "pitch": "A hiker has her foot in a leg trap set on public land, and the trapper who comes to check it would rather not let her go, because she will report it. She will not report it if he lets her go, and neither believes the other.",
+  "roles": [
+    { "role": "hiker", "who": "a lawyer on her day off, cast:pedestrian, calm, with four bars of signal and a ranger's number saved" },
+    { "role": "trapper", "who": "the best trapper in the county, cast:worker, one strike left on his licence and the key on his belt" }
+  ],
+  "place": ["wilds", "park", "quiet"],
+  "player": [
+    "Witness a deal between them and hold the key until both have signed",
+    "Spring the trap yourself and ask the trapper for silence money",
+    "Phone the ranger",
+    "Help the trapper move his line before anyone comes",
+    "Offer the hiker a ride once she is free, for a fee"
+  ],
+  "could_go": "She writes a release on the back of a receipt: no report, no claim. He wants it to say the trap was on his land. They haggle over one line until the player offers to sign as witness, and both pay the player to hold the key.",
+  "beats": [
+    "A trap snaps and a woman says something unprintable",
+    "The trapper arrives, sees who is in it, and sits down on a log",
+    "She takes out her phone; he takes out the key",
+    "Each names a price for trust",
+    "The trap opens, or one of them makes a call"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["conflicting-objectives", "hidden-information", "social-obligation", "competent-npc"],
+  "npc_objectives": [
+    { "role": "hiker", "wants": "her foot out, and something to keep him honest afterwards" },
+    { "role": "trapper", "wants": "his licence, and his trap line kept secret" }
+  ],
+  "without_player": "She photographs the trap, the man and his licence, then deletes each photo in front of him as he loosens each spring. He saw her back them up first and says nothing; nor does she.",
+  "interruptions": [
+    "A raptor comes for the noise: he opens the trap at once and they climb the same tree",
+    "A ranger's jeep passes on the road below and both go perfectly quiet"
+  ],
+  "transferable_roles": [
+    "a tourist, an off-duty cop or a gang member in the trap",
+    "a fisherman whose net has caught a diver"
+  ],
+  "persistent_effects": [
+    "the trapper moves his line, and a rival trapper takes over the old spots",
+    "if she reported him, he loses his licence and blames whoever stood there watching",
+    "the lawyer remembers the player and later helps with one claim or bounty against them"
+  ],
+  "natural_variations": [
+    "a bola round a jogger's legs, thrown by a raptor trapper",
+    "a tranq dart in a birdwatcher",
+    "a pit trap outside a tribe's base with a rival tribe's scout in it",
+    "a fish net round a diver who was poaching pearls herself"
+  ],
+  "failure_conditions": ["she frees herself with the multitool she always carries", "the ranger arrives and settles it"],
+  "reusable_mechanics": [
+    "a trap that catches the wrong thing and makes a hostage of a secret",
+    "a deal that needs a witness, and pays one"
+  ],
+  "if_hostile": {
+    "harassed": "She photographs the player too and mentions, mildly, what she does for a living",
+    "attacked": "He has a bola and throws it well; she has one knee free and uses it",
+    "killed": "If he dies, the key is on his body and she bargains with the player for it; if she dies, she respawns and walks straight to the ranger station with both their descriptions",
+    "after": "She files a claim against the player; for days a process server finds the player's camp with papers, and paying him clears it"
+  },
+  "worth": [
+    "the trapper's map of his line, and a share of what it catches",
+    "a favour from a lawyer: one bounty or claim against the player quietly dropped",
+    "the trapper's spare bola and leg trap",
+    "a witness's fee, from both of them"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "trade", "memory", "follow_up"],
+  "items": ["core:bola"],
+  "new_items": [
+    { "name": "leg trap", "kind": "tool", "why": "the trap the card is about; holds a creature or a person in place until opened with its key, good for hunting and base defence" },
+    { "name": "witnessed agreement", "kind": "document", "why": "a deal two NPCs signed with the player as witness; if either breaks it, the witness becomes evidence" }
+  ],
+  "lines": [
+    "You set a trap on a public trail.",
+    "You walked off a public trail.",
+    "I have four bars and a ranger on speed dial.",
+    "And I have the key."
+  ],
+  "hours": [7, 19]
+}

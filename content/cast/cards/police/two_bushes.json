@@ -1,0 +1,37 @@
+{
+  "id": "police:two_bushes",
+  "name": "Two bushes, one bust",
+  "pitch": "Two undercover officers from rival precincts stake out the park in ghillie suits for a narcoberry dealer. Each finds a suspicious bush, buys from it and makes the arrest, and neither bush will let go of the other.",
+  "roles": [
+    { "role": "bush_one", "who": "cast:cop undercover in a ghillie suit, a wire under the leaves, up for promotion" },
+    { "role": "bush_two", "who": "cast:cop from the other precinct, also in ghillie, also up for promotion" },
+    { "role": "dealer", "who": "a real dealer on a bench with a cooler marked VITAMINS, watching both" }
+  ],
+  "place": ["park", "bench", "quiet"],
+  "player": [
+    "Tell each bush the other is the real dealer",
+    "Water one of the bushes",
+    "Buy from the real dealer in plain view of both",
+    "Wave a lit torch near them and ask if they are flammable"
+  ],
+  "escalates": "Told, each bush calls for backup. Six more bushes arrive in a patrol jeep, nobody knows who is who, and the dealer sells to all of them while they cuff each other in a ring.",
+  "beats": [
+    "A bush shuffles toward a bench; another bush shuffles toward it",
+    "They trade codewords; both are wrong",
+    "Each buys a berry from the other and pulls a badge",
+    "They wrestle in the grass while the dealer watches",
+    "Backup, a ring of bushes, or a dealer who sells out"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "crowd"],
+  "items": ["core:narcoberry", "core:ghillie_shirt", "core:torch", "core:water_jar"],
+  "lines": [
+    "The eagle flies at dawn. Or berries. Do you have berries?",
+    "Freeze. Police. Your bush is under arrest.",
+    "No, you're under arrest. I'm a better bush.",
+    "Vitamins, officers? Two for one, on account of the uniform."
+  ],
+  "hours": [10, 19]
+}

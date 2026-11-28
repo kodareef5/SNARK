@@ -1,0 +1,35 @@
+{
+  "id": "sky:glow_sticks",
+  "name": "Waved in",
+  "pitch": "A man in an orange vest waves glow sticks at every passing helicopter, lands it on a car park roof he does not own, and charges forty dollars for the spot. Tonight he is waving in the police helicopter, and it is coming down.",
+  "roles": [
+    { "role": "marshal", "who": "a man in an orange vest over a bathrobe, two glow sticks, total confidence" },
+    { "role": "pilot", "who": "the police helicopter's pilot, cast:cop, sure she is being flagged down for an emergency" }
+  ],
+  "place": ["parking", "landmark", "rooftop"],
+  "player": [
+    "Land your own helicopter on his signal and refuse to pay",
+    "Take his glow sticks and wave a pteranodon down onto the police rotor",
+    "Wave the police helicopter onto the roof next door, which is a pool",
+    "Tell the cop the emergency is the man in the bathrobe"
+  ],
+  "escalates": "With the sticks, the player can land anything anywhere: a taxi on the roof's edge, a pteranodon on the cop, the police helicopter in the sea. The man watches, moved, and asks for his vest back so he can charge them all.",
+  "beats": [
+    "He waves at the sky with great ceremony",
+    "A helicopter comes down because of him",
+    "He walks up with a ticket book",
+    "The cop lands and asks where the emergency is",
+    "He is paid, arrested or hired"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "fly", "drive"],
+  "lines": [
+    "Left a bit. Your other left. Lovely. Forty dollars.",
+    "I'm not staff. I'm a vibe with a vest.",
+    "Officer, the emergency is you haven't paid.",
+    "Nobody lands by themselves. They want a man with sticks."
+  ],
+  "hours": [19, 4]
+}

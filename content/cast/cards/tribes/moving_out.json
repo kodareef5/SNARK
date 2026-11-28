@@ -1,0 +1,38 @@
+{
+  "id": "tribes:moving_out",
+  "name": "I placed it, I take it",
+  "pitch": "A defector carries her things from her old tribe's base to her new one across the street, and both tribes argue every crate in the road. The argument climbs from a lamp to her raptors to the wall she built, and she has hired a pteranodon to fly that over too.",
+  "roles": [
+    { "role": "defector", "who": "a woman in hide armour with a clipboard listing everything she ever placed" },
+    { "role": "old", "who": "her old tribe's leader, who says the lamp is communal" },
+    { "role": "new", "who": "her new tribe's leader, who mostly wants the wall" },
+    { "role": "mover", "who": "an Apronwing Freight pilot on a pteranodon, paid by the item" }
+  ],
+  "place": ["road", "sidewalk", "quiet"],
+  "player": [
+    "Carry crates for one side and drop them on the other",
+    "Tell the pilot the old tribe's whole porch fits",
+    "Say one of the raptors is yours and lead it off with meat",
+    "Stand in the road holding the lamp and refuse to move"
+  ],
+  "escalates": "The pilot takes everything that fits, then the porch, then the old leader standing on it. Both tribes chase the pteranodon across the city together, merge out of spite by the time it lands, and the defector is back in the tribe she left.",
+  "beats": [
+    "She carries a crate out; the old tribe stops her",
+    "Lamp, bed, a dodo: each one is argued in the road",
+    "Her raptors follow whoever is holding meat",
+    "The pteranodon starts lifting things nobody agreed on",
+    "The road ends with two tribes, one tribe, or none"
+  ],
+  "tone": ["comic", "obnoxious"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "carry", "follow", "fly", "crowd"],
+  "items": ["core:meat", "core:thatch"],
+  "lines": [
+    "I placed it, I take it. That's the whole rule.",
+    "You placed it. With our thatch.",
+    "If it fits, it flies. The porch fits.",
+    "The raptors are coming with me. Raptors? Raptors. With me."
+  ],
+  "hours": [8, 19]
+}

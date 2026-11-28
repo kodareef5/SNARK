@@ -1,0 +1,37 @@
+{
+  "id": "medics:say_aah",
+  "name": "Say aah",
+  "pitch": "A vet on a house call to a sulking tame rex needs a volunteer to hold its jaw open while she looks for the toothache. The toothache is a police riot helmet, and its owner has been missing since Thursday.",
+  "roles": [
+    { "role": "vet", "who": "a small calm vet with a headlamp, a dental mirror the size of a frying pan and no fear" },
+    { "role": "owner", "who": "the rex's tribe owner, a big man in a tribe hoodie, who swears his rex is a vegetarian" }
+  ],
+  "place": ["parking", "park", "quiet"],
+  "player": [
+    "Climb up and hold the jaw open with a pike",
+    "Reach in and pull the helmet out yourself",
+    "Feed the rex a stimberry to wake it up mid-check",
+    "Tickle its nose while the vet's head is inside"
+  ],
+  "escalates": "When the helmet comes out, the officer's radio inside it is still on, and dispatch hears everything. Two patrol cars arrive. The owner says the rex found it. The vet says the rex is a good boy, and both are probably lying.",
+  "beats": [
+    "The rex lies with its mouth shut, sulking; the owner pleads",
+    "The vet asks the player to hold the jaw",
+    "Headlamp in, mirror in, the vet whistles",
+    "Out comes the helmet, a cop's radio, or the vet",
+    "The police come, the owner runs, or the rex smiles"
+  ],
+  "tone": ["comic", "crude", "absurd"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "give", "carry", "ride", "drive", "memory"],
+  "items": ["core:pike", "core:stimberry", "core:riot_hat"],
+  "lines": [
+    "Wider. Wider. Good. Don't look at the breath, it can tell.",
+    "He's vegetarian. Mostly. Since the raid.",
+    "Ah. There's our toothache. Badge number four-one-one.",
+    "Unit four-one-one, please respond. Why are you moist?",
+    "Good boy. Very good boy. Who ate the officer?"
+  ],
+  "hours": [9, 20]
+}

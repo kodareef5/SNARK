@@ -1,0 +1,35 @@
+{
+  "id": "office:open_door_policy",
+  "name": "The open door policy",
+  "pitch": "A regional manager whose office was raided flat overnight carries its one surviving door around the plaza and holds one-to-ones through it. He still has the key, and he still says no to every raise.",
+  "roles": [
+    { "role": "manager", "who": "a regional manager in a tie and one shoe, cast:worker, hauling a door with his name on it" },
+    { "role": "report", "who": "his last direct report, cast:worker, taking minutes on a napkin" }
+  ],
+  "place": ["plaza", "bench", "office"],
+  "player": [
+    "Knock politely and ask for a raise",
+    "Walk round the door instead of through it",
+    "Lock it from the far side and pocket the key",
+    "Kick the door flat and stand on it during his meeting"
+  ],
+  "escalates": "Grant one raise and the report wants one too; by noon strangers queue at a door in an empty plaza, and the raiders who took the office come back for the door.",
+  "beats": [
+    "He props the door upright and waits behind it",
+    "The report knocks, enters, asks, and is told no",
+    "The player knocks, walks round, locks it or breaks it",
+    "A raise paid in thatch, a firing, or a queue at a door with no wall"
+  ],
+  "tone": ["absurd", "dark", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "queue", "talk", "give", "carry"],
+  "items": ["core:thatch"],
+  "lines": [
+    "Knock first. I have an open door policy.",
+    "Please use the door. The walls are there in spirit.",
+    "Raise approved. It's thatch. The budget is thatch now.",
+    "Who locked my office? From outside my office?"
+  ],
+  "hours": [9, 17]
+}

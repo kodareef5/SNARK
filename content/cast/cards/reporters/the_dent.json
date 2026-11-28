@@ -1,0 +1,85 @@
+{
+  "format": 2,
+  "id": "reporters:the_dent",
+  "name": "The dent",
+  "pitch": "A body-shop mechanic can run her thumb along any dent and name what made it: a bollard, a raptor, or the hot dog cart on Fifth that was hit and left on Tuesday. When a car comes in with mustard in the grille, she quotes two prices: the repair, and the repair with no questions.",
+  "roles": [
+    { "role": "mechanic", "who": "a woman in oil-black overalls who has fixed every car on the block and reads damage like handwriting, cast:worker" },
+    { "role": "vendor", "who": "the hot dog vendor whose cart was hit, cast:vendor, walking every body shop in the district with a photo of a mustard smear" }
+  ],
+  "place": ["storefront", "parking", "road"],
+  "player": [
+    "Bring in your own dented car and pay the second price",
+    "Ask her to read the dents on a rival's car parked across the road",
+    "Bring her a stolen car with someone else's dent in it",
+    "Pay for the vendor's cart yourself, whoever hit it",
+    "Sell the vendor the plate of the car you saw that Tuesday"
+  ],
+  "could_go": "The player's car comes in with mustard in the grille. She quotes the quiet price, the vendor walks in mid-quote, and she tells him truthfully that this dent is a bollard. Then she adds the bollard to the player's bill.",
+  "beats": [
+    "The vendor holds his photo up to the shop window",
+    "A car rolls in and she reads the dent before the engine stops",
+    "She writes two prices on the job card",
+    "The vendor comes back, or the car leaves in new paint"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["persistent-investigation", "competent-npc", "economic-exploitation", "hidden-information"],
+  "npc_objectives": [
+    { "role": "mechanic", "wants": "to be paid by both sides of every crash and trusted by both" },
+    { "role": "vendor", "wants": "a new cart axle paid for, not revenge" }
+  ],
+  "without_player": "A delivery van comes in with the mustard. She repairs it, charges the quiet price, then sells the vendor the delivery firm's address, not the driver's. The firm pays for the cart, and the driver keeps his job.",
+  "interruptions": [
+    "A raptor scrapes a parked car outside, and she names the dent before the alarm stops",
+    "A cheaper garage opens across the street and the driver goes there; it paints over the mustard and the vendor finds it in a minute",
+    "The vendor's cart rolls past on its one good wheel, and both of them stop to watch it"
+  ],
+  "transferable_roles": [
+    "anyone hit by a car can be the vendor: a jogger, a parked trike's owner, a bus stop",
+    "a boatyard welder can read hulls the same way at the marina"
+  ],
+  "persistent_effects": [
+    "her job cards keep the player's real crashes: what they hit, where, and when",
+    "a car she repainted is not recognised by witnesses to its last crash",
+    "she turns up in other cards as the person who can read any wreck, for a fee"
+  ],
+  "natural_variations": [
+    "a saddler who reads claw marks on a saddle and names the tame that threw its rider",
+    "a glazier who knows from the hole in a window whose rifle it was",
+    "a tailor who mends a raider's coat and recognises the singe pattern of last night's C4",
+    "a vet who stitches a raptor and knows which car it went under"
+  ],
+  "failure_conditions": [
+    "the car is never brought to a body shop",
+    "the vendor gets a new cart from somewhere else and stops asking"
+  ],
+  "reusable_mechanics": [
+    "a tradesperson who reads the world's real damage and names its cause",
+    "a repair that wipes a vehicle from witnesses' memory",
+    "a service with a public price and a quiet price"
+  ],
+  "if_hostile": {
+    "harassed": "She writes a third price on the job card, for manners, and it is on every job card the player gets from her after",
+    "attacked": "She drops the player's own car off the lift onto its rims, steps behind the bench with a pneumatic wrench, and pulls the shutter down with the car inside",
+    "killed": "Her job cards spill across the floor: every quiet repair in the district, with what each car hit. The vendor gathers them up and starts knocking on doors",
+    "after": "Her apprentice opens the shop next day and will not touch the player's car, so its dents stay on, and witnesses to every crash it has had know it on sight for a week"
+  },
+  "worth": [
+    "the quiet repair: witnesses stop recognising the player's car",
+    "a dent reading on any car: which tame, wall or cart it hit, and roughly when",
+    "a job card from her drawer: a map pin to someone who hit something and will pay to keep it quiet",
+    "the vendor's thanks for a paid axle: a free hot dog every time the player passes his corner"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "give", "memory", "follow_up"],
+  "new_items": [
+    { "name": "job card", "kind": "document", "why": "the mechanic's record of a car's damage and its cause; sold to a victim, burned by a driver, or forged, and any repair trade can write one" }
+  ],
+  "lines": [
+    "Bollard. Bollard. Raptor. That one's a mustard cart.",
+    "Repair's two hundred. Repair and I never saw it is five.",
+    "I'm not after revenge. I'm after an axle.",
+    "Mustard doesn't come off with the dent, love. It never does."
+  ]
+}

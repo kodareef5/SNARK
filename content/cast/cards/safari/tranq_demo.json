@@ -1,0 +1,37 @@
+{
+  "id": "safari:tranq_demo",
+  "name": "The porch demonstration",
+  "pitch": "A door-to-door salesman demonstrates the Snoozewell porch trap, one step and any raptor is out cold till morning, and steps on it. When he wakes, he is imprinted on whoever fed him first.",
+  "roles": [
+    { "role": "salesman", "who": "a salesman in a bow tie and a straw hat with a sample case, cast:worker, sure of every word" },
+    { "role": "homeowner", "who": "a woman in curlers watching through the screen door, cast:pedestrian, not convinced" }
+  ],
+  "place": ["sidewalk", "quiet", "storefront"],
+  "player": [
+    "Feed him a berry while he sleeps, so he wakes up yours",
+    "Take his sample case and set the traps all down the block",
+    "Sign the order form in his name for forty traps",
+    "Draw on his face and walk off"
+  ],
+  "escalates": "Imprinted, he follows the player and demonstrates the trap on every raptor that comes near, which works, then on himself again, which also works. The woman in curlers orders one after all, and calls the player when a raptor is asleep on her porch.",
+  "beats": [
+    "He knocks, tips his hat and opens the case",
+    "He sets the trap and walks her through it, step by step",
+    "He steps on it and drops mid-sentence",
+    "The player feeds, robs, signs for or leaves him",
+    "He wakes loyal, robbed, or with an order he does not remember"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "give", "trade", "carry", "follow", "memory"],
+  "items": ["core:dart_tranq", "core:berry", "core:narcoberry"],
+  "lines": [
+    "Ma'am, would you trust your family to a door? Or to science?",
+    "One step, and the intruder is out like a light. Watch closely.",
+    "Good news, ma'am. It works. I've checked. Twice.",
+    "You fed me. I'd follow you anywhere. Can I show you a trap?",
+    "Who drew on my face? Was it a raptor? Raptors can't draw."
+  ],
+  "hours": [10, 17]
+}

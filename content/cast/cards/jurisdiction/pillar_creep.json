@@ -1,0 +1,91 @@
+{
+  "format": 2,
+  "id": "jurisdiction:pillar_creep",
+  "name": "Pillar creep",
+  "pitch": "A pillar stops anyone else building within a few yards of it, so a tribe's builder has been planting pillars across the empty lot next door at night. The retired surveyor who owns the lot has started planting them back, and she is better at geometry.",
+  "roles": [
+    { "role": "builder", "who": "an NPC tribe's builder with a stack of stone pillars on his back, cast:worker, who needs the lot before the tribe across town takes it" },
+    { "role": "surveyor", "who": "a retired city surveyor with a measuring wheel and a thermos, cast:pedestrian, who means to sell the lot whole for her retirement" }
+  ],
+  "place": ["quiet", "parking", "construction"],
+  "player": [
+    "Sell pillars to both of them",
+    "Place a pillar of your own in the one gap left",
+    "Bring a developer who wants the lot",
+    "Knock down one side's pillars at night",
+    "Broker a split and charge both for the fence"
+  ],
+  "could_go": "The surveyor leaves the builder a corridor of exact width, too narrow for any wall, and sells the rest to a developer. The builder buys the corridor from the developer as a driveway, and his tribe gets a gate, if not a wall.",
+  "beats": [
+    "He sets down a pillar, steps off his yards and sets another",
+    "She wheels up, measures, and sets one exactly between them",
+    "He stops, counts on his fingers, and swears",
+    "They take turns, faster and faster, across the lot",
+    "The lot ends as a chessboard, a deal, or a sale"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["ownership-dispute", "competent-npc", "conflicting-objectives", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "builder", "wants": "room for his tribe to grow, pinned cheaply before a rival tribe pins it" },
+    { "role": "surveyor", "wants": "the lot clear enough to sell to a developer for a pension" }
+  ],
+  "without_player": "By dawn the lot is so full of pillars that nobody can build anything. They share her thermos on the last empty square and agree to split it down the middle with a fence, which neither can build, because of the pillars.",
+  "interruptions": [
+    "A trike walks across the lot and knocks over three pillars, and both race to replant first",
+    "The rival tribe's builder arrives with his own stack, and the two old enemies team up at once",
+    "A storm: she keeps measuring under an umbrella; he goes home"
+  ],
+  "transferable_roles": [
+    "any NPC tribe's builder can be the one planting",
+    "a farmer whose field is being pinned, or a church whose car park is",
+    "a gang painting tags to claim walls, and a shop owner painting over them"
+  ],
+  "persistent_effects": [
+    "the lot keeps its pillars, and the pattern shows who won",
+    "the surveyor's map of the district marks which ground anyone can still build on",
+    "the builder's tribe grows onto the lot, or moves on to pin somewhere else"
+  ],
+  "natural_variations": [
+    "two beach concessions planting umbrellas to claim the sand between them",
+    "two tribes racing to pin a river crossing with pillars, each pillar a toll",
+    "a man pinning every parking space on his street with cones",
+    "a developer pinning a park with show homes, and a gardener planting trees in the gaps",
+    "two food trucks parking a foot apart to box out a third"
+  ],
+  "failure_conditions": [
+    "one of them runs out of pillars",
+    "a third party builds on the lot first"
+  ],
+  "reusable_mechanics": [
+    "a build-block radius used as a weapon in a property war between NPCs",
+    "an expert who wins a game of placement by measuring",
+    "ground that is cheaper to pin than to use"
+  ],
+  "if_hostile": {
+    "harassed": "She measures where the player stands to the inch and sets a pillar exactly there the moment they step off",
+    "attacked": "The builder hides behind his pillars and swings a hatchet out between them; she hits the player across the shins with the measuring wheel and keeps measuring",
+    "killed": "The other one takes the whole lot by morning. If the surveyor dies, her daughter sells it to the rival tribe the same day; if the builder dies, his tribe's pillars decay unclaimed",
+    "after": "The survivor marks the player's base on her map as a trespass on the city plan and sells the map to a raid crew, who now know exactly where the player's walls stand"
+  },
+  "worth": [
+    "the surveyor's measuring wheel: shows exactly how far a structure blocks others from building",
+    "a build spot on the lot for the player, if they broker the split",
+    "money: pillars sell to both at a price that rises each turn",
+    "an invitation to join the builder's tribe as a junior, with a key to its gate"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "carry", "memory"],
+  "new_items": [
+    { "name": "measuring wheel", "kind": "tool", "why": "shows a structure's build-block radius on the ground; helps any player plan a base or block a rival" },
+    { "name": "survey map", "kind": "document", "why": "a plat of a district showing city ground and pinned ground; sold, stolen or used as raid information" }
+  ],
+  "lines": [
+    "Seven yards. You always forget the seventh.",
+    "That's my side!",
+    "There are no sides. There are only measurements.",
+    "Fine. Fence down the middle.",
+    "You can't build a fence. I pinned the middle."
+  ],
+  "hours": [20, 6]
+}

@@ -1,0 +1,92 @@
+{
+  "format": 2,
+  "id": "bounty:good_likeness",
+  "name": "Good likeness",
+  "pitch": "A masked man robbed a corner shop, and the owner's insurer pays only if a robber is named on a bounty poster, so the owner describes the last face he saw: the player's. The bounty office artist draws it well and suspects he is lying, while a hunter reads the fresh posters.",
+  "roles": [
+    { "role": "owner", "who": "a corner shop owner with an empty till and an insurance form, cast:vendor" },
+    { "role": "artist", "who": "the bounty office sketch artist, cast:worker, who has never drawn a bad likeness and hates drawing a wrong one" },
+    { "role": "hunter", "who": "a bounty hunter who reads faces for a living, cast:pedestrian, careful about who she brings in" },
+    { "role": "robber", "who": "the real robber, cast:pedestrian, who has changed his shirt and is buying a coffee two doors down" }
+  ],
+  "place": ["storefront", "corner", "sidewalk"],
+  "player": [
+    "Find the real robber before the hunter finds you",
+    "Sit for the artist, so she can show the poster is wrong",
+    "Pay the owner his till yourself, so he drops the description",
+    "Turn yourself in in a hat and claim your own bounty",
+    "Help the hunter, and take half the real bounty"
+  ],
+  "could_go": "The player sits for the artist. She draws them properly beside the poster and shows the hunter the ears are wrong. The hunter then hires the player to find the man with those ears.",
+  "beats": [
+    "The owner points down the street and describes the player",
+    "The artist draws fast, then stops and asks about the mask",
+    "The posters go up on the lampposts by four",
+    "The hunter peels one off and looks at the player for a long time",
+    "The robber buys a second coffee two doors down"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["mistaken-identity", "competent-npc", "persistent-investigation", "institutional-conflict"],
+  "npc_objectives": [
+    { "role": "owner", "wants": "his insurance paid, which needs any face on a poster" },
+    { "role": "artist", "wants": "a poster that is right, because her name is on every one" },
+    { "role": "hunter", "wants": "the bounty, and never to bring in the wrong person, which costs her licence" },
+    { "role": "robber", "wants": "to let someone else's face carry his crime out of the district" }
+  ],
+  "without_player": "The hunter watches the player for an hour, decides they are too calm to be the robber, and asks the owner which way the masked man really went. The owner's insurer pays anyway, and the poster stays up.",
+  "interruptions": [
+    "The robber comes back to rob the same shop again, in the same shirt",
+    "Rain turns the posters to pulp, and the artist redraws them from memory, a little better",
+    "A raptor's lost-pet poster goes up on the same lamppost, with a bigger reward"
+  ],
+  "transferable_roles": [
+    "any shopkeeper, tourist or tribe can be the witness who needs a face",
+    "a gang member can be the one framed, and his gang can take an interest",
+    "a parasaur with a good nose can work for the hunter"
+  ],
+  "persistent_effects": [
+    "for a day or two the player's face is on posters across the district, and NPC hunters stop them to compare",
+    "the artist will draw the player's own wanted posters for their bounties, and NPCs report sightings",
+    "the hunter becomes a contact who tips the player off about bounties"
+  ],
+  "natural_variations": [
+    "a poster of a tame raptor blamed for a bite it did not do",
+    "a drawing of a getaway car that looks like the player's car",
+    "a lost-dodo reward poster drawn from a description of a different dodo",
+    "a tribe's sigil described wrong, so the wrong tribe gets raided"
+  ],
+  "failure_conditions": [
+    "the real robber is caught",
+    "the owner's claim is paid and the posters come down"
+  ],
+  "reusable_mechanics": [
+    "NPC bounty posters naming whoever was seen, rightly or wrongly",
+    "hunters that work from posters and check faces",
+    "an artist NPC who makes posters for the player"
+  ],
+  "if_hostile": {
+    "harassed": "The artist draws the player harassing her, in four quick panels, and pins it up beside the poster",
+    "attacked": "The hunter is right there, and now the poster is accurate; she brings the attacker down with a bola and claims it",
+    "killed": "A dead artist cannot redraw, so the poster is final; a dead owner's claim stands with a second charge; a dead robber's coffee and the till money land on the pavement",
+    "after": "The posters stay up a week, and the artist's next one has the player's hat on it, and their walk"
+  },
+  "worth": [
+    "the real bounty on the robber, and the till money he carries",
+    "the artist's service: a poster of anyone the player wants found, with NPC sightings",
+    "the hunter as a contact who shares bounty work",
+    "the owner's discount, once his claim is paid honestly"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "follow", "memory", "follow_up"],
+  "items": ["core:bola"],
+  "new_items": [
+    { "name": "wanted poster", "kind": "document", "why": "a printed face and a bounty that NPCs read and act on; players could post their own for any target" },
+    { "name": "bounty voucher", "kind": "document", "why": "paid out at the bounty office on proof; makes a bounty a thing that changes hands" }
+  ],
+  "lines": [
+    "About your height. About your hair. About your everything, really.",
+    "Was the mask on when you saw his nose?",
+    "I don't bring in the wrong ones. It's bad for the licence and worse for the ones."
+  ]
+}

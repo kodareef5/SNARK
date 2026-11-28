@@ -1,0 +1,92 @@
+{
+  "format": 2,
+  "id": "jurisdiction:one_pole",
+  "name": "One pole",
+  "pitch": "A power company lineman climbs a pole to cut a tribe's illegal tap and finds the tribe's electrician already at the top. Cutting it turns off the turrets, and the turrets are the only thing keeping the raptors off his truck.",
+  "roles": [
+    { "role": "lineman", "who": "a power company lineman, cast:worker, thirty years on the poles, quick, careful and a day from his pension" },
+    { "role": "electrician", "who": "a tribe's electrician in chitin, a young woman who spliced the tap and is every bit as good as he is" }
+  ],
+  "place": ["road", "quiet", "sidewalk"],
+  "player": [
+    "Hold the ladder for one of them",
+    "Cut the line yourself and walk away",
+    "Lead the raptors away from the truck",
+    "Pay the lineman to put a tap on your own base",
+    "Tell a rival tribe when the turrets will go dark",
+    "Take the truck while they are both up the pole"
+  ],
+  "could_go": "She rewires the tap through the streetlight timer, so it reads as city lighting. He photographs the old cut cable and closes his ticket. The turrets stay on until dawn, and he lets her keep his spare pliers.",
+  "beats": [
+    "He climbs; she is already sitting on the crossbar",
+    "They argue in low voices about whose splice is tidier",
+    "A raptor sniffs at the truck and a turret clicks round to it",
+    "He shows her the work order; she shows him the raptors",
+    "They come down with a deal, or one of them comes down fast"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["conflicting-objectives", "competent-npc", "institutional-conflict", "timing-dependency", "relationship-development"],
+  "npc_objectives": [
+    { "role": "lineman", "wants": "a photo of a cut line on his ticket by end of shift, and his truck in one piece" },
+    { "role": "electrician", "wants": "the turrets powered until her tribe logs on at dusk" }
+  ],
+  "without_player": "They work out the streetlight trick together in ten minutes. He closes the ticket, she keeps her turrets till dawn, and from then on he takes this pole last on his route so she can be up there first.",
+  "interruptions": [
+    "A trike scratches its back on the pole and both of them hold on with their knees",
+    "Rain starts: both stop at once and wait, because neither of them works live wires wet",
+    "The lineman's dispatcher radios to ask why the meter still reads, and the electrician answers for him"
+  ],
+  "transferable_roles": [
+    "a water company fitter and a tribe plumber at a hydrant",
+    "a cable installer and a gang's lookout who taps the same box for cameras",
+    "any NPC tribe's builder can be the electrician"
+  ],
+  "persistent_effects": [
+    "the tribe's turrets go dark at a fixed time each night, or never, depending on the deal",
+    "the lineman's route changes, and every pole he skips stays tapped",
+    "if they got on, the two of them turn up together on other jobs, one on each side of the law"
+  ],
+  "natural_variations": [
+    "a gas meter reader and a tribe's cook sharing the same pipe",
+    "a street sweeper and a vendor who runs his cart off the sweeper's charging point",
+    "a phone engineer and a gang listening on the same line",
+    "a city gardener cutting back a hedge that hides a tribe's spike wall",
+    "a lamp repairman and a pteranodon nesting in the lamp"
+  ],
+  "failure_conditions": [
+    "the line is cut before they reach a deal",
+    "the raptors reach the truck and he leaves the job"
+  ],
+  "reusable_mechanics": [
+    "two skilled workers from opposite sides who respect each other's craft",
+    "a defence that depends on a public service, and goes off when the service does",
+    "a work order that can be closed honestly in more than one way"
+  ],
+  "if_hostile": {
+    "harassed": "Both stay up the pole. He drops a spanner by the player's feet, a warning; she swings the turret round to cover the bottom of the ladder",
+    "attacked": "She flips the tap and the nearest turret sweeps the foot of the pole. He radios his dispatcher with the player's description",
+    "killed": "If the lineman falls, the electrician climbs down and drives his truck away from the raptors. If she falls, he cuts the tap at once and the turrets go dark, and he stands guard over her body until her tribe comes",
+    "after": "The power company sends two linemen and a guard next time, and the tap is gone for good. The tribe posts the player's face at its gate. The electrician, if she lived, offers to wire the player's base for nothing, or never speaks to them again"
+  },
+  "worth": [
+    "a splice kit from the electrician: power a structure from a street pole, until a lineman finds it",
+    "a meter seal from the lineman that makes the next inspector pass the player's wiring",
+    "information: the exact hour the tribe's turrets go dark",
+    "a favour from whichever one the player helped down safely"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "prey", "memory"],
+  "new_items": [
+    { "name": "splice kit", "kind": "tool", "why": "taps a street pole to power a structure; risky, cuttable, and useful to any player who builds in town" },
+    { "name": "meter seal", "kind": "document", "why": "a lineman's seal that passes wiring at an inspection; any card with an inspector can check for it" }
+  ],
+  "lines": [
+    "That's my pole.",
+    "It's the city's pole. You're just climbing it.",
+    "You crimped that by hand? Nice.",
+    "Cut it and those three eat your truck.",
+    "Ticket says cut. Doesn't say which wire."
+  ],
+  "hours": [9, 17]
+}

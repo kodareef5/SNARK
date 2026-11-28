@@ -1,0 +1,91 @@
+{
+  "format": 2,
+  "id": "menace_b:one_block_behind",
+  "name": "One block behind",
+  "pitch": "A freelance paramedic has learned that wherever the player goes, someone will need patching, so she rides one block behind them all day. Her rate card is public, and the people the player threatens have started checking it before they decide whether to fight back.",
+  "roles": [
+    { "role": "medic", "who": "a quick, unflappable paramedic on a kitted-out scooter, cast:worker, freelance and paid per patient, the fastest patch in the district" },
+    { "role": "patient", "who": "whoever the player has just picked on, cast:pedestrian, who would like to come out of this at the lowest total cost" }
+  ],
+  "place": ["road", "sidewalk", "beat"],
+  "player": [
+    "Threaten someone and watch them price the threat against her rate card",
+    "Let her patch you mid-fight at her triple rate for the attacker",
+    "Hurt nobody for an hour, and see what a medic with no patients does",
+    "Pay a victim's bill yourself",
+    "Lead her into a dead-end street and steal the scooter"
+  ],
+  "could_go": "The player draws on a man at a bus stop. He looks past them at the medic, she holds up the card, and he works out that a stab costs ninety and his wallet holds sixty. He hands the player the sixty. The medic writes the stop down and turns her scooter to follow.",
+  "beats": [
+    "The scooter idles at the end of the block, engine ticking",
+    "The player draws a weapon; the target looks past them to the medic",
+    "She holds up her card: forty for a bruise, ninety for a stab",
+    "The target does the sum and pays, runs or fights",
+    "She writes the street in her notebook and rolls on one block"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["learned-behavior", "economic-exploitation", "competent-npc", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "medic", "wants": "steady fees all day, and her name known as the fastest patch in the city" },
+    { "role": "patient", "wants": "to leave with the lowest bill, the player's or hers" }
+  ],
+  "without_player": "She follows a Southside lad on a bad day instead, patches the two people he shoves, and by evening has parked at the spawn point with a coffee, waiting for the night shift.",
+  "interruptions": [
+    "A raptor bites a cyclist two streets over and she peels off at once: a sure patient beats a maybe",
+    "A rival private ambulance starts tailing the player too, and the two race to every victim",
+    "A man faints from the heat in front of her and she treats him for free, loudly, to show the street she can"
+  ],
+  "transferable_roles": [
+    "a tow driver can tail a reckless driver the same way",
+    "a vet can tail a player who keeps fighting tames",
+    "any pedestrian can be the patient"
+  ],
+  "persistent_effects": [
+    "her notebook holds the player's real routes, and she waits at their usual corners before they arrive",
+    "people near the player quote her rate card when threatened, and pay the cheaper of the two",
+    "if the player ever paid a victim's bill, she patches the player for free once a day"
+  ],
+  "natural_variations": [
+    "a glazier van that follows a tribe that raids at night",
+    "a lawyer on a moped who hands each victim her card",
+    "a coffee cart that follows a fight club round the car parks",
+    "a tailor who follows the spawn point's naked crowd with a rail of trousers",
+    "a farrier who follows a rancher whose tames keep throwing shoes"
+  ],
+  "failure_conditions": [
+    "the player logs off or leaves the district",
+    "the scooter runs out of gas and she flags a taxi home"
+  ],
+  "reusable_mechanics": [
+    "an NPC who learns a player's route and follows at a distance",
+    "a public price list that victims use to decide how to answer a threat",
+    "a service whose demand is the player's own behaviour"
+  ],
+  "if_hostile": {
+    "harassed": "She keeps her distance, writes the time down, and adds a line to her card: the player's own rate, doubled",
+    "attacked": "She puts a tranq dart from her kit in the player's leg, patches the cut she got, and leaves an invoice in their pocket while they sleep",
+    "killed": "Her scooter's alarm calls the private ambulance firm, and for a day no medic in the district will patch the player at any price",
+    "after": "She is back in two days on a new scooter, two blocks behind instead of one, and sells the player's routes to the people who live on them"
+  },
+  "worth": [
+    "a mid-fight patch at her triple rate, which can turn a fight the player is losing",
+    "her loyalty card: every fifth patch free",
+    "field dressings bought from her bag, which heal over time",
+    "her notebook, traded or stolen: where the district's other menaces work and when",
+    "a favour from a victim whose bill the player paid"
+  ],
+  "needs": ["walk", "drive", "speech", "emote", "follow", "memory", "trade", "give"],
+  "new_items": [
+    { "name": "rate card", "kind": "document", "why": "her public price list; NPCs read it to price a threat, and any service NPC could carry one" },
+    { "name": "field dressing", "kind": "consumable", "why": "what she sells; a slow heal the player can carry into any fight" },
+    { "name": "loyalty card", "kind": "document", "why": "her stamp card; every fifth patch free, and the same card works for any shop that keeps regulars" }
+  ],
+  "lines": [
+    "Forty for a bruise. Ninety for a stab. Exact change helps.",
+    "I'm not with them. I'm after them.",
+    "Take your time. I'm paid either way.",
+    "You again. Same route as Tuesday?"
+  ]
+}

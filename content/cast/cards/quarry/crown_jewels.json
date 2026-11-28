@@ -1,0 +1,37 @@
+{
+  "id": "quarry:crown_jewels",
+  "name": "Miami's crown jewels",
+  "pitch": "A prospector read a visitors' guide that calls the Tide Eyes Miami's crown jewels, and has chartered a helicopter to mine one with a pick. The pilot thinks it is a sightseeing trip, and the city has never said what the Eyes are made of.",
+  "roles": [
+    { "role": "prospector", "who": "a sunburnt prospector from out of state, cast:tourist, in a climbing harness bought at the airport" },
+    { "role": "pilot", "who": "a charter pilot, cast:worker, who charges by the minute and narrates the whole time" },
+    { "role": "police", "who": "a police helicopter crew, cast:cop, late and annoyed" }
+  ],
+  "place": ["landmark", "beach", "rooftop"],
+  "player": [
+    "Fly up and mine the Eye before he does",
+    "Cut his rope over the bay",
+    "Call the police and tell them he is planting a bomb",
+    "Pay the pilot double to fly off with him still dangling"
+  ],
+  "escalates": "His first swing knocks off a chip that glows on its own, and every prospector in the city has heard by dusk. Next morning there is a queue of helicopters at the Eye, and the chip in his pocket has started to hum.",
+  "beats": [
+    "He boards the helicopter with a pick and a guidebook",
+    "They hover at the Eye and he swings out on a rope",
+    "The pilot narrates; the police helicopter calls in",
+    "A chip comes off, or he does",
+    "Others come for the Eyes, or nobody mentions it again"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "medium",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "fly", "mine", "crowd", "memory", "follow_up"],
+  "items": ["core:pick_metal", "core:crystal"],
+  "lines": [
+    "Says crown jewels. Right here in the guide.",
+    "On your left, the Eye. On your right, a man with a pick.",
+    "Sir, put the pick down and step away from the landmark.",
+    "It's warm. Why is it warm?"
+  ],
+  "hours": [9, 18]
+}

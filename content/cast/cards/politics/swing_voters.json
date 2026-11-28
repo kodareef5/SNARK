@@ -1,0 +1,37 @@
+{
+  "id": "politics:swing_voters",
+  "name": "Target the swing voters",
+  "pitch": "A new Sunrise Party canvasser read the memo, target swing voters, and went to the address of an actual swingers' club. The couple who answer are thrilled to be courted, and keen to hear what the other party is offering too.",
+  "roles": [
+    { "role": "canvasser", "who": "a fresh canvasser for the Sunrise Party in a straw boater, reading the memo very carefully" },
+    { "role": "couple", "who": "a tanned married couple in their fifties in matching robes, cast:beachgoer, very open-minded" }
+  ],
+  "place": ["storefront", "quiet", "beach"],
+  "player": [
+    "Vouch for him as his very experienced campaign partner",
+    "Fetch a canvasser from the Long Table Party so they can compare offers",
+    "Radio his field captain and tell her exactly where he is",
+    "Answer the door yourself in a robe and pledge for the couple"
+  ],
+  "escalates": "With a rival canvasser at the door too, the couple invite both parties to their mixer by the pool that night. By morning they are still undecided, very relaxed and on both campaigns' volunteer lists, and the canvasser is promoted for turnout.",
+  "beats": [
+    "He knocks and reads the memo aloud",
+    "The couple lean in the doorway, delighted",
+    "He gives his pitch; they ask what else he's offering",
+    "The player vouches, spoils it or brings the other party",
+    "He leaves with a pledge, a phone number or a robe"
+  ],
+  "tone": ["racy", "comic", "political"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "follow", "memory"],
+  "items": ["core:radio"],
+  "lines": [
+    "Good evening! I'm told you're swing voters?",
+    "Oh, we swing every which way, darling. What's your platform?",
+    "We like to hear from both sides. At once, ideally.",
+    "Is that in the manifesto? I'll check the manifesto.",
+    "I'm putting you down as leaning. You're both leaning on me."
+  ],
+  "hours": [18, 24]
+}

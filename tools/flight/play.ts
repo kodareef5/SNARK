@@ -9,17 +9,18 @@ import { writeFileSync } from "node:fs";
 import { LABS } from "./crafts.ts";
 import type { Mode } from "./played.ts";
 import { PRICES } from "../../shared/flight/pilot.ts";
-import { LAB_RULES, LAB_TRAITS } from "./lab.ts";
+import { LAB_KITE, LAB_PRICES, LAB_RULES, LAB_TRAITS } from "./lab.ts";
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(name);
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
-for (const name of Object.keys(PRICES) as (keyof typeof PRICES)[]) if (arg(`--${name}`) !== undefined) PRICES[name] = Number(arg(`--${name}`));
+for (const name of Object.keys(PRICES) as (keyof typeof PRICES)[]) if (arg(`--${name}`) !== undefined) PRICES[name] = LAB_PRICES[name] = Number(arg(`--${name}`));
 if (arg("--steps")) LAB_RULES.FlightStepsPerTick = arg("--steps")!;
 if (arg("--heliSteps")) LAB_RULES.FlightHeliStepsPerTick = arg("--heliSteps")!;
 if (arg("--traits")) LAB_TRAITS.name = arg("--traits") as typeof LAB_TRAITS.name;
+if (arg("--kite")) LAB_KITE.mode = arg("--kite") as typeof LAB_KITE.mode;
 const craft = LABS[arg("--craft") ?? "suit"];
 if (!craft) throw new Error(`no craft ${arg("--craft")}; one of ${Object.keys(LABS).join(", ")}`);
 const family = arg("--family") ?? craft.families[0]!;

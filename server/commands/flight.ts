@@ -1,5 +1,6 @@
 // Cheats to watch the server fly a suited body (server/flight.ts): one put by the admin and sent round a slalom of points
-// ahead of where they look, after them, away from them, or down where they look.
+// ahead of where they look, after them, away from them, or down where they look. The flyer carries a kite, which its
+// pilot glides on between thrusts; `bare` puts one up without it.
 
 import { CHUNK_SIZE } from "../../shared/coords.ts";
 import { GATE_LAND, GATE_PASS, GATE_STOP } from "../../shared/flight/course.ts";
@@ -13,11 +14,13 @@ import { dress } from "./combat.ts";
 
 const SPECIES = "core:civilian";
 const PIECES = ["hat", "shirt", "gloves", "pants", "boots"];
+/** The kite a flyer carries in its bag. */
+const KITE = "core:frond_glider";
 /** Metres round the admin within which `flyer` acts on the bodies it flies. */
 const NEAR = 2 * CHUNK_SIZE;
 
-/** A civilian in the full suit at (x, y, z), facing `yaw` (65536ths of a turn), in the air; -1 where there was no room. */
-export function suitedFlyer(host: Host, x: number, y: number, z: number, yaw: number): number {
+/** A civilian in the full suit at (x, y, z), facing `yaw` (65536ths of a turn), in the air, a kite in its bag or not; -1 where there was no room. */
+export function suitedFlyer(host: Host, x: number, y: number, z: number, yaw: number, kite = true): number {
   const reg = host.world.reg, ents = host.world.ents;
   const kind = reg.index.get(SPECIES);
   if (kind === undefined) return -1;
@@ -25,6 +28,8 @@ export function suitedFlyer(host: Host, x: number, y: number, z: number, yaw: nu
   if (e < 0) return -1;
   const rec = host.records.byPid.get(ents.pid[e]!)!;
   for (const piece of PIECES) dress(host, rec, reg.index.get(`core:meridian_${piece}`)!);
+  const glider = reg.index.get(KITE);
+  if (kite && glider !== undefined) host.items.mint(rec, glider, 1);
   host.refreshBody(rec);
   ents.yaw[e] = rec.yaw = yaw & 0xffff;
   ents.flags[e] = ents.flags[e]! & ~F_GROUNDED;
@@ -75,23 +80,24 @@ export function addFlightCommands(con: Console): void {
   const commands: ConsoleCommand[] = [
     {
       name: "flyer",
-      usage: "<slalom [gates]|chase|flee|here|land|stop|clear>",
-      examples: ["flyer slalom", "flyer slalom 8", "flyer chase", "flyer flee", "flyer land", "flyer clear"],
-      help: "Put a person in a flying suit beside you and send them round a slalom of twice as many gates round an oval ahead of where you look, again and again; or send the nearest one after you, away from you, to hover by you, or down where you look. stop lets them go; clear takes every one near you away.",
+      usage: "<slalom [gates] [bare]|chase|flee|here|land|stop|clear>",
+      examples: ["flyer slalom", "flyer slalom 8", "flyer slalom 4 bare", "flyer chase", "flyer flee", "flyer land", "flyer clear"],
+      help: "Put a person in a flying suit beside you, a kite in their bag to glide on between thrusts (bare: none), and send them round a slalom of twice as many gates round an oval ahead of where you look, again and again; or send the nearest one after you, away from you, to hover by you, or down where you look. stop lets them go; clear takes every one near you away.",
       admin: true,
       run(ctx, args) {
         const c = ctx.client;
         if (!c || c.ent < 0) return "this needs a body; you have none right now";
         const host = ctx.host, flight = host.flight, what = args[0] ?? "slalom";
         if (what === "slalom") {
-          const n = Math.max(2, Math.min(8, Math.round(Number(args[1] ?? 4)) || 4));
+          const bare = args.includes("bare"), count = args[1] === "bare" ? undefined : args[1];
+          const n = Math.max(2, Math.min(8, Math.round(Number(count ?? 4)) || 4));
           const a = (c.heldYaw / 65536) * 2 * Math.PI;
-          const e = suitedFlyer(host, c.body.x + Math.sin(a) * 3, host.world.hf.heightAt(c.body.x, c.body.z) + 2, c.body.z + Math.cos(a) * 3, c.heldYaw);
+          const e = suitedFlyer(host, c.body.x + Math.sin(a) * 3, host.world.hf.heightAt(c.body.x, c.body.z) + 2, c.body.z + Math.cos(a) * 3, c.heldYaw, !bare);
           if (e < 0) return "no room for a flyer there";
           const f = flight.fly(e);
           if (!f) return "it would not fly";
           slalom(ctx, f, n);
-          return `a flyer going round ${2 * n} gates ahead of you, over and over`;
+          return `a flyer${bare ? " with no kite" : " with a kite"} going round ${2 * n} gates ahead of you, over and over`;
         }
         const list = near(ctx);
         if (what === "clear") {

@@ -55,6 +55,16 @@ const BROKEN: Record<StepKind, { steps: Step[]; needs?: Scene["needs"] }> = {
   pin: { steps: [{ do: "pin", label: "" }] },
   notice: { steps: [{ do: "notice", text: "x".repeat(300) }] },
   luck: { steps: [{ do: "luck", by: 9, s: 60 }] },
+  follow: { steps: [{ do: "follow", whom: "holder" }], needs: ["walk", "follow"] },
+  carry: { steps: [{ do: "carry", item: "core:pistol", to: "place", hand: "ghost" }], needs: ["walk", "carry"] },
+  pick_up: { steps: [{ do: "pick_up", r: 300 }], needs: ["walk", "carry"] },
+  drop: { steps: [{ do: "drop", item: "core:nothing" }], needs: ["walk", "carry"] },
+  harvest: { steps: [bad({ do: "harvest", material: "gold" })], needs: ["walk", "harvest"] },
+  mine: { steps: [bad({ do: "mine", material: "wood" })], needs: ["walk", "harvest"] },
+  hunt: { steps: [{ do: "hunt", kinds: ["core:unicorn"] }], needs: ["walk", "hunt"] },
+  butcher: { steps: [{ do: "butcher", n: 0 }], needs: ["walk", "hunt"] },
+  menace: { steps: [{ do: "menace", by: 0 }] },
+  rumour: { steps: [{ do: "rumour", by: 40 }] },
 };
 
 test("every step the content's scenes use has a verb and a spec", () => {

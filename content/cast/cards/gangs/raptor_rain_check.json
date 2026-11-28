@@ -1,0 +1,36 @@
+{
+  "id": "gangs:raptor_rain_check",
+  "name": "The raptor rain check",
+  "pitch": "A Southside collector comes for a hot dog vendor's protection money and gets a sales pitch for a coupon book instead: if a raptor eats your hot dog, the next one is free. He buys the book, and a raptor is already watching his lunch.",
+  "roles": [
+    { "role": "collector", "who": "cast:gang_red, polite, with a little notebook of who owes what" },
+    { "role": "vendor", "who": "cast:vendor, a cheerful man in a paper hat who has never once been out-talked" }
+  ],
+  "place": ["cart", "sidewalk", "storefront"],
+  "player": [
+    "Pay the vendor's protection yourself and become his patron",
+    "Drop raw meat at the collector's feet to bring the raptor in",
+    "Buy a coupon book and redeem all twelve at once",
+    "Tip the cart over and blame the raptor"
+  ],
+  "escalates": "Once a raptor takes the collector's hot dog the coupon is good, so he orders another, then another; a small pack learns the cart pays out, and the collector ends up guarding the cart for free.",
+  "beats": [
+    "The collector asks for the week's money",
+    "The vendor pitches the coupon book like it is the last one on Earth",
+    "The collector buys one and orders lunch",
+    "A raptor arrives, or the player brings one",
+    "The collector leaves broke, hungry, or as the cart's new guard"
+  ],
+  "tone": ["wholesome", "absurd", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "trade", "give", "prey"],
+  "items": ["core:meat"],
+  "lines": [
+    "Protection's due, Sal. Same as every Tuesday.",
+    "Protection? Friend, I'm offering peace of mind. Twelve rain checks, one dollar.",
+    "Raptor eats your dog, the next dog's on me. Read the back.",
+    "The back says one raptor per customer. There are four of them."
+  ],
+  "hours": [11, 20]
+}

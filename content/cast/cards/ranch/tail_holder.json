@@ -1,0 +1,39 @@
+{
+  "id": "ranch:tail_holder",
+  "name": "Hold the tail",
+  "pitch": "A street vet needs the player to hold a stego's spiked tail still during a deeply personal exam, because her intern quit after one swing. Wearing a glove to the shoulder, she finds the owner's car keys.",
+  "roles": [
+    { "role": "vet", "who": "a calm woman in a glove to the shoulder, cast:worker, a van that says MOBILE LARGE ANIMAL" },
+    { "role": "owner", "who": "a man in a shirt printed with stego plates, cast:pedestrian, giving the stego pep talks" },
+    { "role": "intern", "who": "a young man on a bench with a thousand-yard stare, cast:worker" },
+    { "role": "stego", "who": "a stego that is fine with all of this until it isn't" }
+  ],
+  "place": ["parking", "sidewalk", "storefront"],
+  "player": [
+    "Hold the tail with both arms and hang on",
+    "Sing to the stego to calm it",
+    "Tickle it",
+    "Film the whole exam",
+    "Take the car keys she found and drive off in the owner's van"
+  ],
+  "escalates": "If the player takes the keys, the owner gives chase on the stego, still half-examined, and the vet follows in her van with the glove still on. The intern finally gets up, and leaves the other way.",
+  "beats": [
+    "The vet waves the player over; the intern points at the tail",
+    "The player holds on, or doesn't",
+    "The stego swings; somebody flies",
+    "The vet pulls out a car key, a GPS and a dodo feather",
+    "The owner thanks the player, or chases them"
+  ],
+  "tone": ["crude", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "give", "drive", "ride", "follow"],
+  "items": ["core:gps", "core:radio"],
+  "lines": [
+    "Both arms. Lean in. Think of something nice.",
+    "Who's a brave boy? You are. Not you. Him.",
+    "Well. I've found your keys.",
+    "And a GPS. Still pinging. It thinks it's in Tampa."
+  ],
+  "hours": [8, 17]
+}

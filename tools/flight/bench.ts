@@ -1,18 +1,19 @@
 // What flying costs the server: `n` suited flyers going round slaloms in one lab world, timed tick by tick as the tick's
 // `flight` part (the pilots' looks and reflexes) and the creatures' part (their steps, which a player's body costs too).
 //
-//   taskset -c 2 bun tools/flight/bench.ts [--flyers 1,8,32] [--seconds 20] [--steps 300] [--every 12] [--base]
+//   taskset -c 2 bun tools/flight/bench.ts [--family slalom|sky|mixed|long|laps] [--flyers 1,8,32] [--seconds 20] [--steps 300] [--every 12] [--base] [--kite]
 //
 // prints for each count the mean, median, 99th percentile and worst of the flight part a tick, the looks and steps a tick,
-// and the cost of one look alone (ticks with exactly one look). `--base` flies the plain seek with no look, for the floor.
+// and the cost of one look alone (ticks with exactly one look). `--base` flies the plain seek with no look, for the floor;
+// `--kite` gives every flyer a kite.
 
 import { PART } from "../../server/admin/parts.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { PRICES } from "../../shared/flight/pilot.ts";
+import { PRICES, type Prices } from "../../shared/flight/pilot.ts";
 import { flatMap } from "../../tests/fixtures/map.ts";
 import { lab, type Lab } from "../decide/world.ts";
 import { suitUp } from "./lab.ts";
-import { scene } from "./scenes.ts";
+import { scene, type Family } from "./scenes.ts";
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(name);
@@ -33,12 +34,21 @@ interface Lap {
   dz: number;
 }
 
-/** A world of `lanes` slaloms side by side, `n` flyers spread over them a second apart. */
+/** Prices the command line sets (`--prune 0.3`, ...), laid over each flyer's own. */
+const OVER: Partial<Prices> = {};
+for (const name of Object.keys(PRICES) as (keyof Prices)[]) if (arg(`--${name}`) !== undefined) OVER[name] = Number(arg(`--${name}`));
+
+/** The family each lane flies (`--family slalom|sky|mixed`). */
+const FAMILY = (arg("--family") ?? "slalom") as Family;
+const KITE = process.argv.includes("--kite");
+
+/** A world of `lanes` courses side by side, `n` flyers spread over them a second apart. */
+
 function setup(n: number): { l: Lab; laps: Lap[] } {
   const l = lab(flatMap(8), 1), w = l.world, reg = w.reg;
   const lanes = Math.min(8, n), laps: Lap[] = [];
   for (let k = 0; k < lanes; k++) {
-    const s = scene("slalom", 100 + k);
+    const s = scene(FAMILY, 100 + k);
     // Each slalom moved to its own band of the map, all running the same way.
     const dx = 60 + 50 * k - s.start.x, dz = 40 - s.start.z + (s.start.yaw === 0 ? 0 : 0);
     for (const p of s.pieces) {
@@ -47,9 +57,9 @@ function setup(n: number): { l: Lab; laps: Lap[] } {
     }
   }
   for (let i = 0; i < n; i++) {
-    const k = i % lanes, s = scene("slalom", 100 + k);
+    const k = i % lanes, s = scene(FAMILY, 100 + k);
     const dx = 60 + 50 * k - s.start.x, dz = 40 - s.start.z;
-    const e = suitUp(l, s.start.x + dx, 3, s.start.z + dz, true, s.start.yaw, 31, 0);
+    const e = suitUp(l, s.start.x + dx, 3, s.start.z + dz, true, s.start.yaw, 31, 0, KITE);
     if (e < 0) throw new Error("no room for a flyer");
     laps.push({ e, seed: 100 + k, dx, dz });
   }
@@ -58,8 +68,9 @@ function setup(n: number): { l: Lab; laps: Lap[] } {
 
 /** Sends a flyer round its slalom from where it is. */
 function send(l: Lab, lap: Lap): void {
-  const s = scene("slalom", lap.seed), f = l.host.flight.fly(lap.e)!;
+  const s = scene(FAMILY, lap.seed), f = l.host.flight.fly(lap.e)!;
   if (process.argv.includes("--base")) f.pilot.only = 1;
+  f.pilot.prices = { ...f.pilot.prices, ...OVER };
   f.course.clear();
   for (const g of s.gates) f.course.add(g.kind, g.x + lap.dx, g.y, g.z + lap.dz, 0, 1, g.hw, g.hh, g.radius);
   f.course.faceAlong(s.start.x + lap.dx, s.start.z + lap.dz);
@@ -139,6 +150,5 @@ export function bench(n: number, seconds: number, steps: number): BenchResult {
 if (import.meta.main) {
   const counts = (arg("--flyers") ?? "1,8,32").split(",").map(Number), seconds = Number(arg("--seconds") ?? 20);
   const steps = Number(arg("--steps") ?? 300);
-  if (arg("--every")) PRICES.every = Number(arg("--every"));
   for (const n of counts) console.log(JSON.stringify(bench(n, seconds, steps)));
 }

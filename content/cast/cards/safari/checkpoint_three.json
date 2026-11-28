@@ -1,0 +1,102 @@
+{
+  "format": 2,
+  "id": "safari:checkpoint_three",
+  "name": "Checkpoint three",
+  "pitch": "A safari outfit has run the same raptor hunt through the park every week for a year, because its permit names the stops. The raptors have learned the route, and the park warden likes it that way: a pack that eats at checkpoint three does not eat at the café.",
+  "roles": [
+    { "role": "guide", "who": "a guide in a pith helmet with a megaphone and a laminated route map stamped by the city, cast:worker" },
+    { "role": "hunters", "who": "four paying hunters in matching khaki, cast:tourist, one of them a retired vet who has loaded her rifle" },
+    { "role": "pack", "who": "the park's raptor pack, five strong, one wearing a torn safari hat" },
+    { "role": "warden", "who": "the park warden, an excellent animal handler, cast:worker, who times the pack's day by the tour" }
+  ],
+  "place": ["park", "quiet", "beat"],
+  "player": [
+    "Move the photo stop and see who the raptors catch instead",
+    "Warn the vet, the one hunter who would listen",
+    "Ask the warden why she has never warned the guide",
+    "Offer to take the group photo, and take it very slowly",
+    "Follow the pack home after checkpoint three, to its den"
+  ],
+  "could_go": "The vet sees the hat in the bushes and makes the group take the photo at checkpoint two. The pack, waiting at three, gives up and walks to the café. The warden finds the player and asks them to help get the tour back on schedule, for pay.",
+  "beats": [
+    "The guide reads the route aloud from the map",
+    "Checkpoints one and two pass; something rustles at each",
+    "The vet watches the bushes and loads her rifle",
+    "At checkpoint three the guide lines them up for the photo",
+    "The pack comes from where it always comes, or does not",
+    "The warden checks her watch and writes something down"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["learned-behavior", "conflicting-objectives", "competent-npc", "timing-dependency", "literal-rule"],
+  "npc_objectives": [
+    { "role": "guide", "wants": "to keep his permit, which voids if he leaves the stamped route" },
+    { "role": "hunters", "wants": "a raptor trophy and a good photo, alive" },
+    { "role": "pack", "wants": "the easy meal that comes at the same place every week" },
+    { "role": "warden", "wants": "a predictable pack that stays away from the café and the playground fence" }
+  ],
+  "without_player": "The vet tranqs the first raptor out of the bushes, the pack scatters, and the hunters get their photo with a sleeping raptor. The pack waits at checkpoint four next week.",
+  "interruptions": [
+    "An ice cream van plays its tune on the park road, and the pack turns its heads to it as one",
+    "A jogger runs the same loop every day at this hour and the pack has learned him too",
+    "A trike herd crosses the route and the guide, by the permit, must wait for it"
+  ],
+  "transferable_roles": [
+    "any guide with a fixed route can lead the tour: a bus driver, a postman, a bin lorry",
+    "any creature that learns can be the pack: pteranodons, dodos, a lone rex",
+    "a gang lookout can be the one who has learned the route instead of the warden"
+  ],
+  "persistent_effects": [
+    "the pack waits wherever the player last moved the stop",
+    "a pack that learns the player's habits waits by the player's base at the hour they usually log in",
+    "the warden asks the player first when the pack needs moving"
+  ],
+  "natural_variations": [
+    "pteranodons that have learned the fish market's closing time",
+    "trikes that follow the bin lorry's route and eat the recycling",
+    "a rex that has learned the ice cream van's tune",
+    "dodos at a building site that know the lunch whistle",
+    "raptors that wait outside the bank at shift change",
+    "parasaurs that cross with the green man at the lights",
+    "a pack that learns the player's own farming route and waits at the berry bushes"
+  ],
+  "failure_conditions": [
+    "the pack is killed or tamed",
+    "the tour is cancelled for rain"
+  ],
+  "reusable_mechanics": [
+    "creatures that learn an NPC's schedule and act at its stops",
+    "a creature memory of where food comes, which the player can move",
+    "a warden who manages wildlife with other people's routines",
+    "a permit that fixes a route and makes it predictable"
+  ],
+  "if_hostile": {
+    "harassed": "The guide leaves the route for once, permit or not, and the pack follows the player, now the most predictable thing in the park",
+    "attacked": "The vet tranqs the player, cleanly, and the guide offers the group a photo with the sleeping attacker",
+    "killed": "The pack learns where the player left the body, and from then on waits there at that hour",
+    "after": "The warden bills the player for feeding the pack off schedule, and when they will not pay she moves the pack's route past their base"
+  },
+  "worth": [
+    "the torn safari hat off the raptor, a trophy that hunters will pay for",
+    "the warden's map pin to the pack's den, with raptor eggs in it",
+    "a fee from the hunters for a photo that goes well",
+    "the warden's job: move the pack's habits away from somewhere, for pay",
+    "luck: the safari hat is lucky for whoever did not lose it"
+  ],
+  "needs": ["walk", "emote", "speech", "weapon", "shoot", "hunt", "prey", "memory", "follow_up", "follow"],
+  "items": ["core:dart_tranq", "core:rifle", "core:spyglass", "core:raptor_egg"],
+  "new_items": [
+    { "name": "torn safari hat", "kind": "trophy", "why": "the pack's prize, taken from a raptor; proof of the hunt and a small luck charm" },
+    { "name": "laminated route map", "kind": "document", "why": "the guide's permit route; whoever holds it knows every stop the pack has learned" },
+    { "name": "scent lure", "kind": "consumable", "why": "the warden's tool for moving a pack's habit; a creature learns to visit where it is laid" }
+  ],
+  "lines": [
+    "Checkpoint three, folks! Everyone squeeze in! Big smiles!",
+    "The permit says three. I don't write the permit.",
+    "That bush has a hat in it. Everyone stand very still.",
+    "They're five minutes early. They're never early.",
+    "Where did it get a hat? That's Dennis's hat."
+  ],
+  "hours": [9, 13]
+}

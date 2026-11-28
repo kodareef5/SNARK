@@ -1,0 +1,105 @@
+{
+  "format": 2,
+  "id": "bittersweet:rebuilding_sunday",
+  "name": "Rebuilding Sunday",
+  "pitch": "Pelican Row has been raided flat eleven times, and every time the whole street rebuilds in one Sunday, in a drill it could do asleep. The developer who pays the raiders has come to watch with an offer for the street, because by her contract any plot still bare at sunset is hers.",
+  "roles": [
+    { "role": "captain", "who": "the street captain, a retired foreman with a whistle and a Seamsure Mutual clipboard, cast:pedestrian, who runs the rebuild like a dock" },
+    { "role": "developer", "who": "a successful developer in sensible shoes, cast:worker, who is patient and has done her sums: each raid costs her less than it costs them" },
+    { "role": "raid_boss", "who": "the raid crew's boss, cast:gang_red, paid by the job, who has raided this street eleven times and is sick of it" },
+    { "role": "hardware", "who": "the hardware store owner on the corner, cast:vendor, who sells stone to the street on Sunday and charges to the raiders on Friday" },
+    { "role": "blue_door", "who": "Mrs Liang, the oldest resident, cast:pedestrian, whose house goes up last because it must have the same blue door she digs out of the rubble every time" },
+    { "role": "street", "who": "thirty residents in work gloves, cast:pedestrian, each with a job in the drill and a rack of pikes at every third house" }
+  ],
+  "place": ["sidewalk", "road", "storefront", "busy"],
+  "player": [
+    "Haul stone from the hardware store, for wages",
+    "Sell the street materials at a markup while the store runs out",
+    "Help Mrs Liang's house, the last and slowest, beat sunset",
+    "Take the developer's money to hold up a delivery",
+    "Tell the street who pays the raiders, with proof",
+    "Loot the rubble while everyone is busy building"
+  ],
+  "could_go": "By four every house is up except Mrs Liang's, because the blue door will not fit the new frame. The developer stands at the gate with a pen. The raid boss puts down his coffee, takes a plane from the hardware stall, and fits the door himself; he says he is not doing a twelfth.",
+  "beats": [
+    "Seven o'clock: the whistle, and thirty people take their places in the rubble",
+    "Water first, walls second, the bakery's oven third so the crews can eat",
+    "The developer sets up a folding chair across the road and opens a flask",
+    "The hardware store runs short of stone at noon, as it always does",
+    "Mrs Liang digs her blue door out of the rubble and dusts it off",
+    "Sunset: every plot is built, or one is not"
+  ],
+  "tone": ["wholesome", "comic", "political"],
+  "size": "spectacle",
+  "repeat": "once",
+  "hours": [7, 20],
+  "mechanisms": ["timing-dependency", "learned-behavior", "competent-npc", "conflicting-objectives", "economic-exploitation", "literal-rule"],
+  "npc_objectives": [
+    { "role": "captain", "wants": "every plot built by sunset, so not one foot of Pelican Row can be claimed" },
+    { "role": "developer", "wants": "one bare plot at sunset, a foothold that makes the rest of the street sell" },
+    { "role": "raid_boss", "wants": "his fee, and a different job, because this street is wearing his crew down" },
+    { "role": "hardware", "wants": "the cycle to go on: he sells to both sides, and has never been raided" },
+    { "role": "blue_door", "wants": "her house as it first was, with the door her husband hung" },
+    { "role": "street", "wants": "their own houses up, and the drill to work again so it is never in doubt" }
+  ],
+  "without_player": "Mrs Liang's house goes up with an hour to spare; the street has done this eleven times. The developer raises her offer by ten percent, leaves a card with every household, and books the raid crew for next month.",
+  "interruptions": [
+    "A trike herd wanders onto the street at midday, and the captain calmly puts six of them to work hauling stone",
+    "A supply drop lands in the middle of the road; the street votes, in ninety seconds, to open it after sunset",
+    "The developer's own daughter turns up with a hod and starts helping Mrs Liang"
+  ],
+  "transferable_roles": [
+    "a tribe compound or a market street can be the one that rebuilds",
+    "a rival tribe, a casino or the city can be the one waiting for a bare plot",
+    "a cop, a priest or a retired raider can be the captain"
+  ],
+  "persistent_effects": [
+    "Pelican Row stands, a little stronger, or one plot has a developer's sign on it and the street starts to sell",
+    "the street's drill crew comes to rebuild the player's own base once after a raid, if they helped",
+    "the hardware store's prices and who it sells to change with what the player did",
+    "the raid crew takes a different job, or comes back next month with more charges"
+  ],
+  "natural_variations": [
+    "a fishing village on the bay that rebuilds its piers after every spino season",
+    "a tribe that rebuilds the same fort on the same hill after every wipe and has a song for it",
+    "a market whose stalls are knocked down by a rex every Thursday and are up again by Friday",
+    "a block where each house is rebuilt by the neighbour who was raided last"
+  ],
+  "failure_conditions": [
+    "a plot stays bare at sunset and the developer claims it",
+    "the raid crew comes back during the rebuild"
+  ],
+  "reusable_mechanics": [
+    "a community that has learned to rebuild fast, and gets better each time",
+    "a deadline that turns a social event into a race",
+    "a supplier who profits from both sides of a cycle of raids",
+    "a crew of NPC builders who can be called to rebuild a player's base"
+  ],
+  "if_hostile": {
+    "harassed": "The captain hands the player a hod of stone; on a Sunday, anyone standing on Pelican Row carries",
+    "attacked": "The street drops the trowels and takes the pikes from the racks, and fights in drilled pairs, well; then it goes straight back to work",
+    "killed": "The drill does not stop: a deputy takes the whistle, and the dead resident's neighbours build his house for him, so it is up by sunset. He walks back from the spawn in his underwear carrying a brick",
+    "after": "The player's name goes on the board at the hardware store under the raiders', and he stops selling to them. The developer, interested, offers them the raid crew's job"
+  },
+  "worth": [
+    "wages for hauling, paid in stone and food from the bakery oven",
+    "the street's thanks: the drill crew rebuilds the player's base once, in a day",
+    "the developer's money to delay a delivery, and her offer of steady work",
+    "information: the date of the next raid, from the raid boss, who would like someone else to stop it",
+    "Mrs Liang's spare blue door, which she says nobody has ever got through"
+  ],
+  "needs": ["walk", "drive", "speech", "emote", "talk", "carry", "give", "trade", "harvest", "weapon", "memory", "follow_up", "crowd"],
+  "items": ["core:stone", "core:wood", "core:c4", "core:pike"],
+  "new_items": [
+    { "name": "drill whistle", "kind": "tool", "why": "the captain's whistle; whoever holds it can call a crew of NPC builders to rebuild one base, which helps any player after a raid" },
+    { "name": "blue door", "kind": "structure", "why": "Mrs Liang's door; a door with extra strength and a little luck, and a kept thing from before that NPCs dig out of rubble" },
+    { "name": "plot claim notice", "kind": "document", "why": "the developer's paper; posted on a bare plot at sunset it marks it as claimed by NPCs, never by or against a real player's land" }
+  ],
+  "lines": [
+    "Water, walls, oven. Water, walls, oven. Go.",
+    "Eleven times. They get faster. I get patient.",
+    "Stone's forty a load till noon, and sixty after.",
+    "That door was hung in 1971 by my husband. It will be hung again by six.",
+    "I'm not doing a twelfth. Give me that plane."
+  ]
+}

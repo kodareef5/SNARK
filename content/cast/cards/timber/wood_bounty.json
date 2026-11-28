@@ -1,0 +1,39 @@
+{
+  "id": "timber:wood_bounty",
+  "name": "One ingot a stack",
+  "pitch": "A tribe tapes up a sign paying one ingot a stack for wood, and by noon every harvester in the neighbourhood has stripped the street bare and is queued at their gate. The tribe has four ingots, and overnight every felled tree grows back inside their walls.",
+  "roles": [
+    { "role": "treasurer", "who": "the tribe's treasurer with a ledger, a folding table and four ingots, cast:worker" },
+    { "role": "harvesters", "who": "a dozen harvesters with hatchets and shopping carts of logs, cast:pedestrian and cast:worker" },
+    { "role": "neighbour", "who": "a neighbour in a deckchair, now in full sun, whose shade palm went first" },
+    { "role": "builder", "who": "the tribe's builder, who planned a wall and gets a forest" }
+  ],
+  "place": ["sidewalk", "road", "queue", "storefront", "busy", "construction"],
+  "player": [
+    "Join the queue with wood chopped from the tribe's own wall",
+    "Chop down their sign post and sell it to them",
+    "Tell the queue the tribe has a vault full of ingots",
+    "Help the neighbour replant his palm just inside their gate"
+  ],
+  "escalates": "Told about the vault, the queue becomes a raid: harvesters break in for their pay, find four ingots and a ledger, and leave with the furniture. Next morning the street's trees stand inside the base, through the floors, and the tribe sells tickets to its new garden.",
+  "beats": [
+    "The sign goes up: ONE INGOT A STACK",
+    "Harvesters strip the street and queue at the gate",
+    "The treasurer pays four and stalls the rest",
+    "The queue turns into a riot, a raid or a refund",
+    "Next day, the trees grow through the tribe's floors"
+  ],
+  "tone": ["obnoxious", "absurd", "comic"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "weapon", "queue", "harvest", "trade", "carry", "crowd", "memory", "follow_up"],
+  "items": ["core:wood", "core:ingot", "core:hatchet"],
+  "lines": [
+    "One ingot a stack! Stacks only! No loose logs!",
+    "I have four ingots and a great deal of paperwork.",
+    "That was my shade. I was sitting in that.",
+    "Why is there a palm in the armoury?",
+    "We planned a wall. We got a park."
+  ],
+  "hours": [8, 20]
+}

@@ -1,0 +1,96 @@
+{
+  "format": 2,
+  "id": "habits:end_of_the_pier",
+  "name": "The end of the pier",
+  "pitch": "For nine years an old angler has gutted his catch at the end of the pier and thrown the heads to a wild spino, which is why nobody else fishes there. Today a young angler with better gear has taken the end spot, and he lets her, because the spino comes up at five for its heads.",
+  "roles": [
+    { "role": "angler", "who": "an old angler in a cap full of hooks, cast:pedestrian, the best on the pier, who reads the tide, the gulls and the spino" },
+    { "role": "newcomer", "who": "a young angler with an expensive rod and a cooler, cast:pedestrian, who wants the end spot because the big snapper are there" },
+    { "role": "spino", "who": "Duchess, a wild spino that has taken fish heads from the end of this pier at five every day for nine years" }
+  ],
+  "place": ["marina", "beach", "quiet"],
+  "player": [
+    "Tell the newcomer why the end spot is always free",
+    "Bring the spino its heads yourself and take over the deal",
+    "Buy the old man's spot, and the arrangement that comes with it",
+    "Throw the heads off the side of the pier and see where the spino follows",
+    "Stand at the end at five and find out"
+  ],
+  "could_go": "The old man says nothing and sits down halfway along. At five the spino rises at the end, finds no heads but a cooler full of fish, and takes the cooler. The newcomer keeps her rod, and he offers her the second-best spot for half her catch.",
+  "beats": [
+    "The newcomer sets up at the end, in the old man's spot",
+    "He looks at his watch, says nothing, and moves back",
+    "At five a fin rises beside the end post",
+    "The spino waits for heads that do not come",
+    "It takes the heads, the cooler, the rod, or nothing"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["learned-behavior", "hidden-information", "competent-npc", "ownership-dispute", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "angler", "wants": "the best spot on the pier, which the spino guards for him for the price of the heads" },
+    { "role": "newcomer", "wants": "the end spot and the big snapper, and not to be told where to fish by an old man" },
+    { "role": "spino", "wants": "its heads at five, as it has had them for nine years" }
+  ],
+  "without_player": "The newcomer sees the fin at two minutes to five and packs up fast. The old man walks to the end and throws the heads as if nothing happened. Next day she brings him a coffee and asks how it works.",
+  "interruptions": [
+    "A pteranodon snatches a head mid-throw, and the spino comes up the pier ladder after it",
+    "Low tide: the spino cannot reach the end, and the newcomer lands the fish of her life",
+    "A ferry's wake rocks the pier, both anglers grab the rail, and the bucket goes in early"
+  ],
+  "transferable_roles": [
+    "any regular with a creature habit: a butcher whose back step a rex keeps clear, a café owner under a pteranodon nest",
+    "the newcomer can be a tourist, a gang member, or a cop on a day off"
+  ],
+  "persistent_effects": [
+    "whoever throws the heads at five holds the end of the pier from then on",
+    "a spino not fed for two days moves up the pier to the bait shop's back door",
+    "the old man remembers who warned the newcomer and who watched"
+  ],
+  "natural_variations": [
+    "a park bench held by a man whose wild raptor naps under it at noon",
+    "a parking space nobody takes because a trike sleeps in it till eight",
+    "a busker's pitch kept clear by a parasaur that honks along",
+    "a butcher's back door where a rex takes the bones at closing",
+    "a beach hut whose owner has fed the same carbonemys for twenty years"
+  ],
+  "failure_conditions": [
+    "the spino is killed or tamed",
+    "the old man does not come",
+    "a storm closes the pier"
+  ],
+  "reusable_mechanics": [
+    "a spot held by a wild creature's feeding habit",
+    "a habit that passes to whoever does the feeding",
+    "a wild creature that punishes a broken routine"
+  ],
+  "if_hostile": {
+    "harassed": "He keeps gutting, and starts throwing the heads short, onto the boards round the player's feet, a minute before five",
+    "attacked": "He swings the gaff he has used for forty years, and he is quick with it; then he rattles the bucket, and the spino comes up the ladder",
+    "killed": "The heads stop. The spino waits at five for two days, then starts coming up onto the pier for whoever stands at the end",
+    "after": "The bait shop keeps faith with its oldest customer and sells the player nothing; and the spino has learned the player's smell with the heads on it, so for days it rises wherever the player stands by water at five"
+  },
+  "worth": [
+    "the end of the pier: the best catch in the district, and a spino that keeps other predators off it",
+    "the old man's boat gaff, a hooked melee weapon",
+    "information: once he trusts the player, he says when the megalodon passes the bay, and why",
+    "the newcomer's rod, sold cheap after she has seen the fin",
+    "luck: a spino tooth he found on the boards, an angler's charm"
+  ],
+  "needs": ["walk", "emote", "speech", "give", "harvest", "prey", "memory", "follow_up", "trade"],
+  "items": ["core:meat", "core:angler_gel"],
+  "new_items": [
+    { "name": "bait bucket", "kind": "tool", "why": "rattled, it calls a creature that has learned to be fed from it; the old man's deal, and any feeding habit, passes with the bucket" },
+    { "name": "boat gaff", "kind": "weapon", "why": "the old man's defence; a hooked pole that pulls a fish, or a person, toward you" },
+    { "name": "spino tooth", "kind": "charm", "why": "his luck charm; a small bonus to fishing for a day, and a trophy any angler would trade for" }
+  ],
+  "lines": [
+    "End spot's free. Always is, round five.",
+    "I don't feed her. I pay rent.",
+    "Nine years. She's never once been late.",
+    "You can have the end tomorrow. If you're still here tomorrow.",
+    "Heads, love. She wants heads. She'll settle for anything."
+  ],
+  "hours": [15, 19]
+}

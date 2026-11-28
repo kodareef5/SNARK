@@ -1,0 +1,35 @@
+{
+  "id": "crooks:take_what_you_need",
+  "name": "Take only what you need",
+  "pitch": "A pickpocket read TAKE ONLY WHAT YOU NEED on a free pantry box and took it as a rule for life. Now he picks pockets backwards, slipping in whatever people need, and his victims are the ones getting searched.",
+  "roles": [
+    { "role": "pickpocket", "who": "a soft-handed reformed pickpocket, cast:pedestrian, who still cannot keep his hands to himself" },
+    { "role": "marks", "who": "passers-by, cast:jogger and cast:tourist, who find a waterskin or a stick of jerky in their pocket" },
+    { "role": "cop", "who": "cast:cop, who has never had a case like it" }
+  ],
+  "place": ["sidewalk", "busy", "bench"],
+  "player": [
+    "Follow him and guess what each mark needs before he does",
+    "Stand near him looking as hungry as possible",
+    "Shout THIEF and point at him",
+    "Pick his pocket back and find it full of things for later"
+  ],
+  "escalates": "At a shout of THIEF the cop searches the street, finds a waterskin in every pocket and not one receipt, and cuffs three joggers. The pickpocket confesses to giving, nobody can find a law against it, and the cop fines him one sandwich.",
+  "beats": [
+    "He drifts through the crowd and brushes past someone",
+    "They find something in their pocket and look about",
+    "He sizes up the player, head to toe",
+    "The player gets a gift, a cop arrives, or the street figures him out"
+  ],
+  "tone": ["wholesome", "absurd"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "give", "carry"],
+  "items": ["core:waterskin", "core:jerky", "core:berry"],
+  "lines": [
+    "You looked thirsty. I'm not sorry.",
+    "Officer, someone put a canteen in my pocket and I'd like to press charges.",
+    "I took the box at its word. The box was right.",
+    "Hold still. You need a jerky."
+  ]
+}

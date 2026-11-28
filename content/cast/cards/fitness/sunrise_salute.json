@@ -1,0 +1,36 @@
+{
+  "id": "fitness:sunrise_salute",
+  "name": "Sunrise at midnight",
+  "pitch": "A jet-lagged yoga teacher unrolls his mat on the Strip and greets the rising sun. It is midnight, the sun is the giant amber ball running its brightness test, and he has greeted it twelve times tonight.",
+  "roles": [
+    { "role": "teacher", "who": "a calm yoga teacher in loose linen, twelve hours off his body clock and certain it is dawn" },
+    { "role": "guest", "who": "a sleepless hotel guest in an Orbside Rooms robe, who joins in hoping it will make her tired" }
+  ],
+  "place": ["landmark", "plaza", "sidewalk", "hotel"],
+  "player": [
+    "Tell him it is midnight and watch him refuse",
+    "Join in and lead the salutes in the wrong order",
+    "Stand between him and the ball with a torch, and become his sun",
+    "Roll up his mat while he is in downward dog"
+  ],
+  "escalates": "Hold a torch in front of the ball and he follows the player down the Strip as his sun, saluting. Robe-wearing guests fall in behind him. When the real dawn comes they all go to bed, sure it is sunset.",
+  "beats": [
+    "He unrolls his mat and bows to the ball",
+    "The ball dims and brightens; he salutes again, delighted",
+    "A guest in a robe comes out and joins him",
+    "The player tells the truth, joins in, or becomes the sun",
+    "They part at real dawn, everyone thinking it is dusk"
+  ],
+  "tone": ["wholesome", "absurd"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "follow", "crowd"],
+  "items": ["core:torch", "core:flashlight"],
+  "lines": [
+    "Good morning, sun! Again! You're so generous today.",
+    "It's midnight. I know it's midnight. I can't sleep.",
+    "My room faces the ball. Every room faces the ball. That's the problem.",
+    "You are a very small sun. I respect you."
+  ],
+  "hours": [23, 4]
+}

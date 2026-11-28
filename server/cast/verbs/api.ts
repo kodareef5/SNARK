@@ -9,7 +9,7 @@ import type { Rng } from "../../../shared/rng.ts";
 import type { Driver, Quarry } from "../drive.ts";
 import type { Cast } from "../engine.ts";
 import type { Foe, Gunfire } from "../gunfire.ts";
-import type { CastBodies, Order, StagePlayer } from "../stage.ts";
+import type { CastBodies, IncidentKind, Order, StagePlayer } from "../stage.ts";
 import type { Intent } from "../style.ts";
 import type { CastWorld } from "../world.ts";
 
@@ -64,6 +64,33 @@ export interface Body {
   killer: string | null;
   /** A gunfight it is in (server/cast/gunfire.ts). */
   gun?: Gunfire | null;
+  /** Survivors it went for first: one that fights back at it is defending itself. */
+  first: Set<string>;
+  /** Survivors whose menace hurting it raised already. */
+  hurtBy: Set<string>;
+  /** Playing dead before a survivor: since when, and since when that survivor last looked away (-1 while it looks). */
+  down: { player: string; since: number; away: number } | null;
+  /** It called a friend over already. */
+  called: boolean;
+  /** It was someone as it came in: featured, or a named person. What a player does to it weighs more. */
+  mattered: boolean;
+  /** Standing at the walker gate: its next walk waits while a survivor's view it is in holds CastWalkersMost walking. */
+  waiting?: boolean;
+  /** Walking a stroll it began out of every survivor's view, to be there sooner. */
+  hurry?: boolean;
+  /** Through trouble (it ran, watched it, paid off, gave up, played dead): it goes home and walks on to nothing more. */
+  shaken: boolean;
+  /** Its routine, the place's heads or its long day sent it home: it leaves. */
+  home: boolean;
+  /** Its day: the stories it has played, the most it plays, and the world tick it goes home by. */
+  played: number;
+  most: number;
+  dayEnd: number;
+  /** Where its story is, kept once the story is over (a featured person's haunt). */
+  px: number;
+  pz: number;
+  /** What a working verb (follow, carry, harvest, hunt and their like) keeps between turns; made anew as it begins. */
+  work?: object | null;
   /** It ran from trouble, and from whom if a survivor made it: it drives off in a hurry, or gets away from that one. */
   fled: { by: string | null } | null;
   /** The intent its driver's style is for. */
@@ -109,6 +136,8 @@ export interface StageApi {
   steps(s: Story, role: string): readonly Step[];
   /** Gives an outcome to the body's story's player, then on to the next step unless the story moved on because of it. */
   outcome(b: Body, o: Outcome): void;
+  /** Trouble at a place that everyone near takes in; `from` is the record pid of what caused it. */
+  incident(x: number, z: number, kind: IncidentKind, from: number): void;
 }
 
 /** One kind of step as the stage runs it. */

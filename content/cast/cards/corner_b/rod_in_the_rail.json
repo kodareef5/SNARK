@@ -1,0 +1,89 @@
+{
+  "format": 2,
+  "id": "corner_b:rod_in_the_rail",
+  "name": "The rod in the rail",
+  "pitch": "On the pier a rod in the rail holder keeps your spot, and an old man's rod has kept the best spot all night on a bare hook while he sleeps in his car. A bait-shop clerk off her shift lifts it out by the pier's own rule, and the line goes tight in her hands.",
+  "roles": [
+    { "role": "clerk", "who": "the bait-shop clerk, cast:worker, who knows what bites on this pier and when, and has one hour to fish before bed" },
+    { "role": "angler", "who": "a retired angler asleep in his car with a thermos, cast:pedestrian, who has held this spot for nine years with a bare hook" }
+  ],
+  "place": ["beach", "quiet", "parking", "marina"],
+  "player": [
+    "Reel the fish in yourself while they argue whose it is",
+    "Wake the old man, or let him sleep through it",
+    "Buy the spot from whichever of them ends up owning it",
+    "Cut the line and end the argument",
+    "Learn the bare-hook trick and hold the spot yourself tomorrow"
+  ],
+  "could_go": "The clerk plays the fish for ten minutes, perfectly. The reel's scream wakes the old man, who comes down the boards in his slippers. She hands him the rod at the last moment because it is his rod; he lands it and hands her the fish because it was her work. The player, who held the net, gets the tail.",
+  "beats": [
+    "She checks the rod and finds the hook bare",
+    "She lifts the rod out of the rail and the line jerks tight",
+    "The reel screams across the pier; a car door opens in the car park",
+    "The old man and the clerk both have a hand on the rod",
+    "Something big comes up into the lamplight"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["ownership-dispute", "literal-rule", "competent-npc"],
+  "npc_objectives": [
+    { "role": "clerk", "wants": "one good hour on the best spot, and the catch if she earns it" },
+    { "role": "angler", "wants": "his spot held free every night, and whatever his rod catches" }
+  ],
+  "without_player": "She lands the fish alone. He wakes and they argue the rule on the bench for an hour, then split it: she keeps the fish, he keeps the story that his rod caught it, and next night she brings bait for both of them.",
+  "interruptions": [
+    "A spino surfaces under the pier and takes the fish off the line, and they suddenly agree on everything",
+    "A pteranodon dives for the fish as it comes up into the light",
+    "The tide turns, spray hits the car park, and his car alarm goes off"
+  ],
+  "transferable_roles": [
+    "a night guard on his break can be the one who lifts the rod",
+    "a gang member can be the one asleep in the car, which changes the argument",
+    "a tourist can stand in for the old man, sure he paid for the spot"
+  ],
+  "persistent_effects": [
+    "whoever wins the argument holds the spot on that pier on later nights, and NPC anglers leave it alone",
+    "the bait shop gives the player a discount if they backed the clerk, or charges double if they robbed her",
+    "the old man leaves real bait on his hook from then on, and catches more"
+  ],
+  "natural_variations": [
+    "a sun lounger on the beach held by a towel since six in the morning",
+    "a parking space held by a traffic cone and a man in a deckchair",
+    "a table at a night market held by one empty cup",
+    "a dock mooring held by a dinghy nobody has seen move"
+  ],
+  "failure_conditions": [
+    "the line breaks",
+    "the old man wakes before she lifts the rod"
+  ],
+  "reusable_mechanics": [
+    "a spot reserved by leaving an object, which any NPC or player can test",
+    "an argument that changes when the reserved thing suddenly becomes valuable",
+    "a pier spot that gives better catches to whoever holds it"
+  ],
+  "if_hostile": {
+    "harassed": "The old man pretends harder to be asleep, and the clerk hands the player the bending rod and says it's theirs now, they can explain it to him",
+    "attacked": "She handles the gaff like someone who lands sharks; he leans on the car horn, and the pier's three other night anglers walk down the boards with theirs",
+    "killed": "The rod stays in the rail with the fish still on; whoever is left lands it and puts it on ice labelled with the player's description, for the record",
+    "after": "The bait shop will not sell the player bait, and a card on the rail with the player's face on it tells night anglers on every pier not to share a spot"
+  },
+  "worth": [
+    "the catch: a big fish worth prime meat or good money at the dawn market",
+    "the best spot on the pier, where rare catches come more often",
+    "the clerk's bait discount for a week",
+    "the old man's spare rod, if the player stays on his side"
+  ],
+  "needs": ["walk", "emote", "speech", "harvest", "trade", "memory"],
+  "items": ["core:meat_prime"],
+  "new_items": [
+    { "name": "fishing rod", "kind": "tool", "why": "the card turns on it; casts from piers and boats, and left in a rail holder it keeps the spot for its owner" },
+    { "name": "gaff", "kind": "weapon", "why": "the clerk's tool for landing big fish; a hooked pole that also makes a fair melee weapon on any dock" }
+  ],
+  "lines": [
+    "Bare hook's no hook. Pier rule.",
+    "Nine years. Same rail. Same hook.",
+    "It's your rod. It's my fish. Hold this."
+  ],
+  "hours": [22, 5]
+}

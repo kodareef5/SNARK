@@ -1,0 +1,35 @@
+{
+  "id": "food:last_known_coordinates",
+  "name": "Table nine",
+  "pitch": "A tycoon is turned away from the Strata Supper Club with no reservation, while the maitre d' seats a wild raptor that walked onto the exact spot where a booked guest last stood. The raptor gets the tasting menu, and the tycoon begs to join it.",
+  "roles": [
+    { "role": "maitre_d", "who": "a maitre d' with a ledger of coordinates instead of names, cast:worker" },
+    { "role": "tycoon", "who": "a property tycoon in a dinner jacket who has never waited for a table" }
+  ],
+  "place": ["storefront", "sidewalk", "diner"],
+  "player": [
+    "Step onto the raptor's spot and claim its booking",
+    "Tell the maitre d' the tycoon is the raptor's plus-one",
+    "Honk at the window so the raptor bolts with the bread basket",
+    "Tame the raptor at the table with the tycoon's own steak"
+  ],
+  "escalates": "Tamed at the table, the raptor's bill goes to the player's tribe. The tycoon is seated as the raptor's guest, cuts its meat for it, and tips it on the way out.",
+  "beats": [
+    "The tycoon argues at the door and loses",
+    "A raptor wanders in and the maitre d' checks his ledger",
+    "The raptor is seated, given a napkin and a candle",
+    "The tycoon begs, bribes or leaves, by what the player did"
+  ],
+  "tone": ["obnoxious", "comic", "absurd"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "drive", "memory"],
+  "items": ["core:meat_prime_cooked"],
+  "lines": [
+    "We seat by last known coordinates, sir. You have none.",
+    "The guest at table nine is eating the candle. It has a booking.",
+    "Do you know who I am? No? Do you know where I am?",
+    "Could I sit with it? I'd sit under it. I'll pay for both."
+  ],
+  "hours": [18, 24]
+}

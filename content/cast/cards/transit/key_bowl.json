@@ -1,0 +1,84 @@
+{
+  "format": 2,
+  "id": "transit:key_bowl",
+  "name": "The key bowl",
+  "pitch": "A bartender keeps drunk customers' keys in a numbered bowl. A sober friend comes to collect four sets, one customer swears he is fine to drive, and a taxi waits outside for the fares.",
+  "roles": [
+    { "role": "bartender", "who": "a bartender who remembers every face and every number in the bowl" },
+    { "role": "friend", "who": "a sober friend with a list of four names, and only one car" },
+    { "role": "customer", "who": "a man three drinks over, who does not want to pay a taxi tonight and a tow tomorrow" },
+    { "role": "taxi", "who": "a taxi driver parked outside, cast:worker, counting the fares in the bar" }
+  ],
+  "place": ["bar", "storefront", "parking"],
+  "player": [
+    "Offer to drive one of the cars home",
+    "Win the customer's keys back for him with a bet against the bartender",
+    "Vouch that you are one of the friend's four",
+    "Send every drunk customer to the taxi for a cut"
+  ],
+  "could_go": "The bartender makes the deal: the taxi takes the customer, the friend drives his car behind them, and the taxi driver grumbles about one fare instead of four.",
+  "beats": [
+    "The friend reads out four names; the bartender checks each face",
+    "The customer asks for number nine and walks a straight line, nearly",
+    "The taxi driver comes in to tell everyone how drunk they are",
+    "A set of keys leaves the bowl"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "local",
+  "repeat": "often",
+  "mechanisms": ["competent-npc", "conflicting-objectives", "competing-services", "social-obligation"],
+  "npc_objectives": [
+    { "role": "bartender", "wants": "nobody leaves here and crashes, and the bar keeps its licence" },
+    { "role": "friend", "wants": "everyone home without making four trips" },
+    { "role": "customer", "wants": "his keys and his car home tonight, without paying anyone" },
+    { "role": "taxi", "wants": "four fares, and a return trip in the morning to collect the cars" }
+  ],
+  "without_player": "The bartender pairs the friend with the taxi: two ride, two cars follow. The customer stays at the bar, orders coffee, and is asleep with number nine still in the bowl at closing.",
+  "interruptions": [
+    "A raptor in the car park: nobody wants to walk to their car, sober or not",
+    "A cop comes in for coffee, and the customer stops asking for his keys"
+  ],
+  "transferable_roles": [
+    "a stable hand holding saddles for drunk riders",
+    "a marina office holding boat keys"
+  ],
+  "persistent_effects": [
+    "a player who drove a car home is a known safe driver at this bar, and gets called for the job",
+    "a player who took keys and kept the car is remembered by the bartender, who never serves them again"
+  ],
+  "natural_variations": [
+    "the bowl holds saddles and the drunks rode in on tames",
+    "the friend has a list of four names and five people answer",
+    "a wedding reception where the bowl is a cake tin"
+  ],
+  "failure_conditions": [
+    "the bar closes",
+    "every key leaves the bowl"
+  ],
+  "reusable_mechanics": [
+    "a held possession that releases on a judgement",
+    "a gatekeeper who remembers faces"
+  ],
+  "if_hostile": {
+    "harassed": "The bartender pours the player a free water and does not stop staring",
+    "attacked": "She vaults the bar with a bat, and half the drunks rally behind her",
+    "killed": "The bowl spills; drunks take whatever keys land nearest and drive whatever they open",
+    "after": "Every bar on the block shuts its door when the player walks up, for a night"
+  },
+  "worth": [
+    "a tip and a ride back, for driving a car home",
+    "a bar tab and a regular's discount from the bartender",
+    "a numbered key tag the player keeps: leave a car's keys at this bar and it is guarded overnight"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "give", "memory"],
+  "new_items": [
+    { "name": "breath tester", "kind": "tool", "why": "the bartender's judge; shows if a Cast person is drunk, which opens lines and deals in bars, cops and taxis" }
+  ],
+  "lines": [
+    "Number nine stays in the bowl, Ray.",
+    "Watch. Heel to toe. Heel. Toe. See?",
+    "Four names. I've got Dana, Luis, and two I made up.",
+    "I'm outside. Meter's running for nobody."
+  ],
+  "hours": [21, 4]
+}

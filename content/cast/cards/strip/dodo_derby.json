@@ -1,0 +1,40 @@
+{
+  "id": "strip:dodo_derby",
+  "name": "Last place is a place",
+  "pitch": "A bookie runs a dodo derby down a side street off the Strip and has fed every dodo narcoberries, so none finishes and he keeps the pot. The jockeys are paid only at the finish line, and the one in last place has a stimberry in his pocket.",
+  "roles": [
+    { "role": "bookie", "who": "a man in a checked jacket with a chalkboard and a pocket full of narcoberries" },
+    { "role": "jockeys", "who": "five wiry adults in Gravelark silks, paid by the finish, cast:worker" },
+    { "role": "crowd", "who": "two dozen gamblers holding paper tickets, cast:tourist and cast:pedestrian" },
+    { "role": "cop", "who": "cast:cop, who has money on number four" }
+  ],
+  "place": ["road", "corner", "busy"],
+  "player": [
+    "Slip stimberries to the dodos at the start",
+    "Enter on a raptor and insist it is a big dodo",
+    "Feed the bookie his own narcoberries and run his book",
+    "Bet on last place, then shoot the leader",
+    "Carry the sleeping favourite over the line yourself"
+  ],
+  "escalates": "The crowd sees the dodos asleep at halfway and turns on the bookie. The jockeys carry their birds over the line, the cop arrests the dodos as evidence, and next Sunday the bookie is back on the same street with tortoises.",
+  "beats": [
+    "The bookie chalks the odds; the crowd bets",
+    "The dodos set off, wobble, and lie down",
+    "The player dopes, races, robs or carries",
+    "The crowd works out the fix and goes for the chalkboard",
+    "Next week, the same street, a slower species"
+  ],
+  "tone": ["obnoxious", "crude", "comic"],
+  "size": "big",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "crowd", "give", "ride", "carry", "shoot", "memory", "follow_up"],
+  "items": ["core:narcoberry", "core:stimberry"],
+  "lines": [
+    "Last place is a place, folks! Forty to one!",
+    "They're off! They're... they're lying down.",
+    "I'm paid at the line. I'll carry her if I have to.",
+    "Officer, it was asleep when I bet on it! It's a fix!",
+    "Next week: tortoises. Unbeatable odds."
+  ],
+  "hours": [13, 22]
+}

@@ -1,0 +1,88 @@
+{
+  "format": 2,
+  "id": "crooks_pro:not_on_my_shift",
+  "name": "Not on my shift",
+  "pitch": "A crew's scout cases a jeweller's like a tourist, photographing the locks. The guard on the door was a burglar for twenty years and spots it at once, but he calls nobody: he wants it done on Tuesday, his day off, and done well enough that the shop stays open.",
+  "roles": [
+    { "role": "scout", "who": "a young scout in a sun hat with a camera, cast:tourist, good at looking lost" },
+    { "role": "guard", "who": "the jeweller's door guard, a retired burglar in a blazer, cast:worker, who knows every trick because he used them" }
+  ],
+  "place": ["storefront", "sidewalk", "busy"],
+  "player": [
+    "Tell the jeweller what her guard is doing",
+    "Hit the shop on Monday, before the crew",
+    "Offer to be the Tuesday cover guard",
+    "Sell the scout's photos to a rival crew",
+    "Tell the scout the guard will sell him out"
+  ],
+  "could_go": "The player offers to cover Tuesday. The old guard trains them in what not to notice, for half the crew's tip, and on Tuesday the crew walks in and the player has to choose which side of the door to stand on.",
+  "beats": [
+    "The scout photographs the shop sign, then the lock, then the hinges",
+    "The guard walks over and says the hinges are the wrong idea",
+    "They talk shop like two plumbers",
+    "The guard names his day off and the case to take",
+    "The scout writes it down and buys a ring, to look like a customer"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["competent-npc", "conflicting-objectives", "hidden-information", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "scout", "wants": "a plan his crew can do without anyone getting hurt or caught" },
+    { "role": "guard", "wants": "a clean record on his shifts, and a shop that is still open next month" }
+  ],
+  "without_player": "They agree on Tuesday and the window case, never the safe. On Tuesday the case goes, the jeweller claims on her insurance, and the guard gets a raise for his clean record.",
+  "interruptions": [
+    "The jeweller comes out for a cigarette, and both men start talking about the weather",
+    "A raptor in the street sends shoppers into the shop, and the scout has to wait inside, next to the safe, beside the guard"
+  ],
+  "transferable_roles": [
+    "any guard with a past can be the one who spots the scout: a bouncer, a bank greeter, a museum attendant",
+    "the scout can be a tamer measuring the doors for a raptor",
+    "the target can be a tame stable, a bar, a tribe's storehouse"
+  ],
+  "persistent_effects": [
+    "the jeweller's shop has a new guard, or a new lock, or a new case in the window",
+    "the guard points the player to shops with honest guards and shops without",
+    "a crew the player crossed hits the player's favourite shop instead"
+  ],
+  "natural_variations": [
+    "a bouncer who wants the bar robbed on the night his rival works the door",
+    "a night watchman who sells the crew a better route that avoids his own camera",
+    "a ranch hand who will let the raptors be stolen if they take the biting one",
+    "a museum attendant who asks the crew to take the exhibit he hates dusting"
+  ],
+  "failure_conditions": [
+    "the jeweller sees them together and fires the guard",
+    "a pteranodon takes the scout's camera by the strap, plan and all"
+  ],
+  "reusable_mechanics": [
+    "an insider whose interest shapes a robbery rather than stops it",
+    "a scheduled NPC robbery the player can learn about and change",
+    "two professionals who recognise each other's trade"
+  ],
+  "if_hostile": {
+    "harassed": "The guard steps in front of the player and does his job: move along, nothing to see; the scout keeps shooting, now photographs of the player",
+    "attacked": "The guard fights like a man who was on the other side for twenty years and knows where people keep their knives; the scout hits the shop alarm",
+    "killed": "The scout's camera drops with the whole plan; the guard picks it up and sells it to the next crew, or the jeweller hires an honest guard and the job is off for good",
+    "after": "A week later the crew sends the player a card: a job offer, or a note that they now case the player's base instead"
+  },
+  "worth": [
+    "a share of the Tuesday job, in rings and gems",
+    "the casing photos: a plan of the shop, which other crews pay for",
+    "the jeweller's thanks for a warning: a ring that is a small luck charm",
+    "the guard as a contact who knows which shops have which guards"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "memory", "follow_up"],
+  "new_items": [
+    { "name": "casing photos", "kind": "document", "why": "a set of photographs of a target's locks, guards and hours, readable as a plan; any crew card can sell or steal it" },
+    { "name": "lucky ring", "kind": "charm", "why": "the jeweller's thanks; a small luck bonus for a day, and a thing crews want to take" }
+  ],
+  "lines": [
+    "Not the hinges, son. Nobody's done hinges since the nineties.",
+    "Tuesday. I'm at my sister's.",
+    "The case, not the safe. She closes, I'm out of work.",
+    "Buy something. You look like a man who's casing a shop."
+  ],
+  "hours": [9, 18]
+}

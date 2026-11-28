@@ -1,0 +1,92 @@
+{
+  "format": 2,
+  "id": "wilds:form_7b",
+  "name": "Form 7-B",
+  "pitch": "A rescue helicopter hovers over a hiker on a river rock with a spino circling, and lowers a clipboard first. Rescue is billed by danger rating, so the hiker keeps rating the spino a two while it circles, and the winchman, paid by the form, keeps arguing it up.",
+  "roles": [
+    { "role": "hiker", "who": "a sunburnt hiker in one sock on a river rock, cast:tourist, haggling as he writes" },
+    { "role": "winchman", "who": "a rescue winchman in a harness, cast:worker, who has read the spino's habits for twelve years and is right about them" },
+    { "role": "pilot", "who": "the pilot, holding a perfect hover in a crosswind, who is not paid past six" },
+    { "role": "spino", "who": "a wild spino that circles the rock, then lunges on the fourth lap" }
+  ],
+  "place": ["river", "wilds", "quiet"],
+  "player": [
+    "Lure the spino off with meat, so his rating drops to a two and the bill with it",
+    "Fetch him off the rock in a boat with no form at all",
+    "Hook yourself onto the cable and be rescued, and billed, in his place",
+    "Shoot at the spino to push the rating to a five, for the winchman's cut",
+    "Tell the winchman the hiker found something upriver; he will want it on the form"
+  ],
+  "could_go": "The player rows over in a jon boat and takes the hiker off for free. The winchman lowers his card instead of the clipboard: if the player ever wants freelance work, a form pays forty.",
+  "beats": [
+    "The helicopter arrives and lowers a clipboard and a pen on a string",
+    "The winchman reads each question aloud; the hiker rates everything a one",
+    "The spino laps the rock; the winchman calls each lap and what it means",
+    "The pilot taps her watch; the hiker reaches question nine",
+    "Someone goes up the cable, into a boat, or the spino lunges"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["conflicting-objectives", "competent-npc", "economic-exploitation", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "hiker", "wants": "to get off the rock alive and owe as little as possible for it" },
+    { "role": "winchman", "wants": "a signed, honest form, because the last six people rescued walked off without paying" },
+    { "role": "pilot", "wants": "to be back at the pad by six, rescue or no rescue" },
+    { "role": "spino", "wants": "the man on the rock, on its fourth lap, as always" }
+  ],
+  "without_player": "On the third lap the winchman says the next lap is the lunge; the hiker writes five in block capitals, signs, and goes up at the full price, swearing.",
+  "interruptions": [
+    "A fishing boat drifts past and offers a ride for less; the winchman pulls up the clipboard in a sulk",
+    "A pteranodon steals the pen on its string, and the hiker has to sign in sunscreen"
+  ],
+  "transferable_roles": [
+    "a stranded driver on a car roof in a flood can be the hiker",
+    "a lifeguard on a jet ski can replace the helicopter crew",
+    "a rex, raptor pack or swarm of trilobites can stand in for the spino"
+  ],
+  "persistent_effects": [
+    "a hiker the player saved for free sends a map pin to what he was hiking to find",
+    "the winchman turns up at other wild rescues and greets the player as a colleague or as a hazard",
+    "the rescue service keeps a file on the player: a member, a freelancer, or a person who shot at a customer"
+  ],
+  "natural_variations": [
+    "a cat in a tree with a raptor below, and Form 7-F for felines",
+    "a man who rates himself a five for a sprained ankle, to get a free ride home",
+    "two hikers on one rock who must agree on one rating",
+    "the form is in a language the hiker reads and the winchman does not"
+  ],
+  "failure_conditions": ["the spino gets the hiker", "the clock passes six and the pilot leaves", "the hiker swims for it"],
+  "reusable_mechanics": [
+    "a service priced by how bad things are, so the customer and the seller argue about the danger",
+    "a crew that bills whoever was rescued, even the wrong person",
+    "a wild creature whose attack follows a pattern a good NPC can read aloud"
+  ],
+  "if_hostile": {
+    "harassed": "The winchman logs the player on the form as a hazard, category three, and the hiker's rating goes up a point",
+    "attacked": "The pilot climbs out of range; the winchman drops a smoke marker on the player and calls the position in",
+    "killed": "The winchman files a 7-D for the hiker and bills the next of kin, which on the form is now the player",
+    "after": "For a week no rescue comes for the player in the wilds, and a rescue that does arrives with the bill already written"
+  },
+  "worth": [
+    "a rescue membership card: one free pick-up the next time the player is stranded in the wilds",
+    "forty a form as a freelance boat rescuer, if the player keeps bringing people off rocks",
+    "a map pin from the hiker to a supply drop he saw upriver",
+    "a spino tooth for whoever puts it down while it circles"
+  ],
+  "needs": ["walk", "emote", "speech", "fly", "sail", "carry", "give", "prey", "talk", "memory", "follow_up"],
+  "items": ["core:meat", "core:rifle", "core:flare_gun"],
+  "new_items": [
+    { "name": "Form 7-B", "kind": "document", "why": "the rescue contract the card turns on; signed by whoever is lifted, it bills them and logs a rating" },
+    { "name": "rescue membership card", "kind": "document", "why": "the reward for helping the crew; it calls one free rescue to a stranded player anywhere wild" },
+    { "name": "spino tooth", "kind": "trophy", "why": "proof the player killed the circling spino; a trophy for a wall or a trade" }
+  ],
+  "lines": [
+    "Question nine: on a scale of one to five, how eaten are you?",
+    "That's lap three, sir. Lap four is a lunge. I'd write a five.",
+    "It's a two. It looks bored. Bored is a two.",
+    "Pilot here. Six o'clock, with or without him.",
+    "Block capitals, please. You're shaking it into joined-up."
+  ],
+  "hours": [8, 18]
+}

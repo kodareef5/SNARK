@@ -1,0 +1,35 @@
+{
+  "id": "ranch:biscuit_whistle",
+  "name": "Here, Biscuit",
+  "pitch": "A man blows his brand-new Second Bell recall whistle to find his lost raptor, Biscuit. Every raptor within a mile answers, and he asks the player to help pick out which one is his.",
+  "roles": [
+    { "role": "owner", "who": "a soft-spoken man in a cardigan, cast:pedestrian, holding a LOST: BISCUIT poster and a whistle still on its card" },
+    { "role": "raptors", "who": "five to nine wild raptors, arriving one at a time, all very interested" }
+  ],
+  "place": ["park", "plaza", "corner"],
+  "player": [
+    "Point at the wildest raptor and say that's Biscuit",
+    "Grab the whistle and blow it yourself",
+    "Show him your own tame raptor and ask if that's Biscuit",
+    "Throw a hunk of meat into the middle and run"
+  ],
+  "escalates": "Whoever holds the whistle is followed by the pack. If the player takes it, raptors trail them across the city until it is dropped, eaten or blown in a police station. Biscuit, one white toe, turns up last and goes home with the player.",
+  "beats": [
+    "He blows the whistle and calls the name",
+    "One raptor comes; then three; then all of them",
+    "He asks the player which one has the white toe",
+    "The pack follows the whistle, the meat or the player"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "give", "prey", "follow", "hunt"],
+  "items": ["core:meat", "core:bola"],
+  "lines": [
+    "BIIIISCUIT!",
+    "He's got one white toe. And trust issues.",
+    "These are all very good boys. Which one is mine?",
+    "The box said they'd all hear it. I thought that was a figure of speech."
+  ],
+  "hours": [7, 21]
+}

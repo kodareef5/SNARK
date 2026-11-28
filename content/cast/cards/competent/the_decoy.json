@@ -1,0 +1,91 @@
+{
+  "format": 2,
+  "id": "competent:the_decoy",
+  "name": "The decoy",
+  "pitch": "A calm woman pays the player to carry a heavy bag past the bank at noon, fast and nervous. The bag is bricks, and she has hired three other couriers with the same bag, because the bank's guard is very good, and the job is across the road.",
+  "roles": [
+    { "role": "planner", "who": "a calm woman with a stopwatch, cast:pedestrian, the most careful thief in the city" },
+    { "role": "guard", "who": "the bank's guard, cast:worker, an excellent judge of nervous people" },
+    { "role": "driver", "who": "her getaway driver in a taxi with the light off, cast:worker" },
+    { "role": "couriers", "who": "three other hired couriers with identical bags, cast:pedestrian" }
+  ],
+  "place": ["storefront", "sidewalk", "busy", "corner"],
+  "player": [
+    "Carry the bag and earn the fee",
+    "Open the bag",
+    "Walk calmly, so the guard ignores you, and spoil her plan",
+    "Tell the guard",
+    "Follow her to the real job and cut yourself in, or get there first"
+  ],
+  "could_go": "The player opens the bag, sees bricks, and takes it to her taxi. She pays them double to carry it anyway, more slowly. The guard follows the player two blocks while the jeweller's across the road is emptied.",
+  "beats": [
+    "She hands over the bag and says: noon, walk fast, sweat a bit",
+    "Four couriers reach the bank from four sides",
+    "The guard steps out and follows the most nervous one",
+    "Across the road a taxi idles outside a jeweller's",
+    "At half past twelve the taxi pulls away"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["competent-npc", "hidden-information", "timing-dependency", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "planner", "wants": "the jeweller's safe, with every eye on the bank" },
+    { "role": "guard", "wants": "the bank unrobbed, and his eye for trouble proved right" },
+    { "role": "driver", "wants": "to be paid and gone before anyone looks at the taxi" },
+    { "role": "couriers", "wants": "their fee, and no questions" }
+  ],
+  "without_player": "The guard tackles the sweatiest courier, finds bricks, and laughs. Ten minutes later he hears about the jeweller's, stops laughing, and remembers the woman with the stopwatch.",
+  "interruptions": [
+    "A stego wanders onto the road and the taxi cannot get out",
+    "The jeweller shuts early for lunch; she calls the job off without a word and pays the couriers in full"
+  ],
+  "transferable_roles": [
+    "any careful criminal can be the planner",
+    "a cop, a bouncer or a gang lookout can be the one watching for nervous people"
+  ],
+  "persistent_effects": [
+    "the guard knows the player carried a bag and watches them at every bank",
+    "the planner offers the player a real job next time, or never again",
+    "if the player robs the jeweller first, she turns up days later with an offer to split, or a bill"
+  ],
+  "natural_variations": [
+    "a fake protest that marches past the real target",
+    "a tame let loose in a market while the till is emptied",
+    "a noisy raid on one side of an NPC base while the crew walks in the other",
+    "she hires the player to rob a shop she has already robbed, so they are blamed"
+  ],
+  "failure_conditions": [
+    "noon passes with no couriers",
+    "the guard goes on his break"
+  ],
+  "reusable_mechanics": [
+    "an NPC job whose real purpose is hidden from the player",
+    "an observant guard whose attention can be steered",
+    "a criminal who rehires or blacklists the player by how they did"
+  ],
+  "if_hostile": {
+    "harassed": "She pays the player in advance and walks away; the job is off, and the player is the only person anyone saw with her",
+    "attacked": "The driver is out of the taxi with a shotgun; she neither hurries nor draws",
+    "killed": "Her stopwatch and a floor plan of the jeweller's drop; the driver is still parked, and asks whoever picks them up if it is still on",
+    "after": "Days later every bank guard in the city has the player's description, sent anonymously, beside a robbery she did across town"
+  },
+  "worth": [
+    "the courier fee, doubled if the player plays the part well",
+    "a cut of the jeweller's safe if they cut themselves in",
+    "her floor plan and stopwatch: a map pin to a robbery and its timing",
+    "the planner as a recurring employer with better jobs",
+    "the guard's thanks for a warning: a safe-deposit box at the bank"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "give", "follow", "carry", "memory", "follow_up"],
+  "new_items": [
+    { "name": "stopwatch", "kind": "tool", "why": "her timing; shows the time to any scheduled NPC event nearby, useful for raids, robberies and tours" },
+    { "name": "floor plan", "kind": "document", "why": "a map pin to a building's safe and doors; any robbery card can hand one out" }
+  ],
+  "lines": [
+    "Noon. Walk fast. Look over your shoulder twice.",
+    "Sweat a little. Good. You're a natural.",
+    "He's very good. That's why I picked his bank."
+  ],
+  "hours": [10, 15]
+}

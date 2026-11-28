@@ -128,6 +128,8 @@ test("Cast's memory stays on a survivor's record through a restart; a new one is
   const s = host.cast.play(sc.id, { x: ents.x[e]! + 10, z: ents.z[e]! }, { now: true })!;
   expect(s.for).toContain("ada");
   expect(host.signal(s.id, "talked", "ada")).toBe(true);
+  expect(s.beat).toBe("asked");
+  expect(host.signal(s.id, "picked:lead", "ada")).toBe(true);
   expect(s.beat).toBe("follow");
   host.stage.forceRoll = "thanks";
   expect(host.signal(s.id, "done")).toBe(true);

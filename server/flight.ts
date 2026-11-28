@@ -13,6 +13,7 @@ import { Course, GATE_CATCH, GATE_FLEE, GATE_STOP } from "../shared/flight/cours
 import { Budget, Crowd, Pilot } from "../shared/flight/pilot.ts";
 import { traitsOf } from "../shared/flight/traits.ts";
 import type { BodyCraft, BodyKeys, BodyState } from "../shared/flight/body.ts";
+import { CreatureCraft } from "../shared/flight/creature.ts";
 import { GliderCraft } from "../shared/flight/glider.ts";
 import { SuitCraft } from "../shared/flight/suit.ts";
 import { type Body, type MoveParams } from "../shared/sim/character.ts";
@@ -34,7 +35,11 @@ export interface FlightSettings {
 export const BODY_CRAFTS: Readonly<Record<string, (p: MoveParams) => BodyCraft>> = {
   suit: (p) => new SuitCraft(p),
   glider: (p) => new GliderCraft(p),
+  creature: (p) => new CreatureCraft(p),
 };
+
+/** The craft a flying kind flies by its own flight: the one craft flown for a body of any team. */
+const OWN_FLIGHT = "creature";
 
 /** The most ticks a reaction may be, and the metres round a flyer it looks for bodies in. */
 export const REACTION_MOST = 15;
@@ -85,6 +90,9 @@ export interface FlightReport {
   flyers: number;
   decisions: number;
   steps: number;
+  /** Looks a probe ended, and runs given up as worse than the best. */
+  probes: number;
+  pruned: number;
   /** Looks cut by the cap and by the lane, which kept the manoeuvre in hand. */
   cutCap: number;
   cutLane: number;
@@ -92,7 +100,9 @@ export interface FlightReport {
   lastSteps: number;
   mostSteps: number;
   settings: FlightSettings;
-  list: { e: number; craft: string; gate: number; gates: number; hand: string; reserve: number; hits: number; decisions: number; switches: number }[];
+  /** By craft: flyers, look-ahead steps, looks and probes, over every tick. */
+  crafts: Record<string, { flyers: number; steps: number; decisions: number; probes: number }>;
+  list: { e: number; craft: string; gate: number; gates: number; hand: string; reserve: number; hits: number; decisions: number; switches: number; steps: number; probes: number }[];
 }
 
 export class Flight {
@@ -110,6 +120,8 @@ export class Flight {
   private settled: FlightSettings = { reaction: 6, turnRate: 720, steps: 300 };
   /** Metres a second down a body of a kind may land at unhurt (Survival.safeLanding), told to each craft's state. */
   safeLanding: (kind: number) => number = () => Infinity;
+  /** The moves the creatures' step steps `e` by (Creatures.movesOf), which a flying kind's own flight is flown by. */
+  moves: (e: number) => MoveParams | null = (e) => this.world.reg.move[this.world.ents.kind[e]!] ?? null;
 
   constructor(world: ServerWorld, lane: Lane, settings: () => FlightSettings) {
     this.world = world;
@@ -125,14 +137,15 @@ export class Flight {
   /**
    * Flies `e` from now on by craft `name` (BODY_CRAFTS) with an empty course (it holds where it is); null for a body that is
    * not alive, a craft there is none of, or a body the creatures' step does not move by its plain moves (a player, a
-   * vehicle, a tame or a young one, a fighting kind). Its course is the caller's to set.
+   * vehicle, a tame or a young one, a fighting kind). A flying kind flown by its own flight (OWN_FLIGHT) may be a tame.
+   * Its course is the caller's to set.
    */
   fly(e: number, name = "suit"): Flown | null {
-    const ents = this.world.ents, reg = this.world.reg, kind = ents.kind[e]!;
-    if ((ents.flags[e]! & (F_ALIVE | F_PLAYER)) !== F_ALIVE || reg.vehicle[kind] || reg.combat[kind] || ents.team[e] !== 0 || ents.grown[e] !== 0) return null;
+    const ents = this.world.ents, reg = this.world.reg, kind = ents.kind[e]!, own = name === OWN_FLIGHT;
+    if ((ents.flags[e]! & (F_ALIVE | F_PLAYER)) !== F_ALIVE || reg.vehicle[kind] || reg.combat[kind] || (ents.team[e] !== 0 && !own) || (own && !reg.flies[kind]) || ents.grown[e] !== 0) return null;
     const had = this.flown.get(e);
     if (had && had.gen === ents.gen[e] && had.craft.name === name) return had;
-    const p = this.world.reg.move[ents.kind[e]!], make = BODY_CRAFTS[name];
+    const p = own ? this.moves(e) : this.world.reg.move[ents.kind[e]!], make = BODY_CRAFTS[name];
     if (!p || !make) return null;
     let byMove = this.crafts.get(name);
     if (!byMove) this.crafts.set(name, (byMove = new Map()));
@@ -140,7 +153,6 @@ export class Flight {
     if (!craft) byMove.set(p, (craft = make(p)));
     const course = new Course().fit(p.radius, p.height, craft.cruise, craft.climb, craft.accel);
     const f = new Flown(e, ents.gen[e]!, craft, new Pilot(craft, course, p.radius, p.height));
-    if (craft.looks) f.pilot.prices = { ...f.pilot.prices, ...craft.looks };
     // Its character from who it is, so that no two fly alike.
     f.pilot.traits = traitsOf(ents.pid[e]!);
     if (had) this.drop(had);
@@ -180,7 +192,8 @@ export class Flight {
   keysFor(e: number): Flown | null {
     if (this.flown.size === 0) return null;
     const f = this.flown.get(e);
-    return f && f.gen === this.world.ents.gen[e] ? f : null;
+    // One given its pilot since the flight's row moves by its mind until the pilot has chosen its keys.
+    return f && f.gen === this.world.ents.gen[e] && f.lastTick >= 0 ? f : null;
   }
 
   /** After the creatures' step of a flown body: whether it struck something. */
@@ -258,7 +271,7 @@ export class Flight {
           if (dx * dx + dz * dz > SEEN * SEEN) continue;
           const p = reg.move[ents.kind[o]!];
           if (!p) continue;
-          crowd.add(ents.x[o]!, ents.y[o]!, ents.z[o]!, ents.vx[o]!, ents.vy[o]!, ents.vz[o]!, p.radius, p.height);
+          crowd.near(dx * dx + dz * dz, ents.x[o]!, ents.y[o]!, ents.z[o]!, ents.vx[o]!, ents.vy[o]!, ents.vz[o]!, p.radius, p.height);
         }
       }
     }
@@ -296,11 +309,16 @@ export class Flight {
   }
 
   report(): FlightReport {
-    const b = this.budget, list: FlightReport["list"] = [];
+    const b = this.budget, list: FlightReport["list"] = [], crafts: FlightReport["crafts"] = {};
     for (const f of this.flown.values()) {
-      const p = f.pilot, c = p.counts;
-      list.push({ e: f.e, craft: f.craft.name, gate: p.gate, gates: p.course.n, hand: p.hand >= 0 ? p.craft.manoeuvres[p.hand]!.name : "", reserve: p.now.body.jetSpent, hits: c.hits, decisions: c.decisions, switches: c.switches });
+      const p = f.pilot, c = p.counts, name = f.craft.name;
+      list.push({ e: f.e, craft: name, gate: p.gate, gates: p.course.n, hand: p.hand >= 0 ? p.craft.manoeuvres[p.hand]!.name : "", reserve: p.now.body.jetSpent, hits: c.hits, decisions: c.decisions, switches: c.switches, steps: c.steps, probes: c.probes });
+      const k = (crafts[name] ??= { flyers: 0, steps: 0, decisions: 0, probes: 0 });
+      k.flyers++;
+      k.steps += c.steps;
+      k.decisions += c.decisions;
+      k.probes += c.probes;
     }
-    return { flyers: this.flown.size, decisions: b.decisions, steps: b.steps, cutCap: b.cutCap, cutLane: b.cutLane, lastSteps: this.lastSteps, mostSteps: this.mostSteps, settings: this.settled, list };
+    return { flyers: this.flown.size, decisions: b.decisions, steps: b.steps, probes: b.probes, pruned: b.pruned, cutCap: b.cutCap, cutLane: b.cutLane, lastSteps: this.lastSteps, mostSteps: this.mostSteps, settings: this.settled, crafts, list };
   }
 }

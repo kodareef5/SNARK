@@ -1,0 +1,35 @@
+{
+  "id": "politics:roof_canvasser",
+  "name": "Your roof counts as a door",
+  "pitch": "A Steady Hand Party canvasser has orders to knock on every door, and his only training was a Plumbfall Parcel leaflet. So he is up a ladder on the player's base, knocking on the roof, and he will not come down without a pledge.",
+  "roles": [
+    { "role": "canvasser", "who": "a sunburnt volunteer with a clipboard, a rosette and a borrowed ladder, cast:pedestrian" },
+    { "role": "captain", "who": "his field captain on the sidewalk below, counting doors on a clicker" }
+  ],
+  "place": ["storefront", "quiet", "sidewalk"],
+  "player": [
+    "Pledge your vote, and he climbs down and carries the ladder to the next roof",
+    "Take his ladder away while he is mid-script",
+    "Answer from inside as the roof, in a deep voice, and pledge to the other party",
+    "Fly up in a helicopter and canvass him back for the Sunrise Party"
+  ],
+  "escalates": "With no ladder he canvasses on from the roof all night, jumping to every roof he can reach and knocking on each. By morning the whole block has pledged just to get him down, and his captain logs a landslide and sends him to the tallest roofs downtown.",
+  "beats": [
+    "He climbs up and knocks on the roof three times, politely",
+    "He reads his script down at the shingles",
+    "The player pledges, ignores him, answers back or takes the ladder",
+    "He moves to the next roof, or stays up there for good"
+  ],
+  "tone": ["comic", "absurd", "political"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "talk", "carry", "fly", "follow_up"],
+  "lines": [
+    "Knock knock! Steady Hand Party. Is this a good time?",
+    "It's in the leaflet, sir. Your roof counts as a door.",
+    "Forty-one roofs today. Your voice matters.",
+    "I'll wait. I brought a sandwich.",
+    "Door forty-two! Nobody answers a chimney any more."
+  ],
+  "hours": [10, 20]
+}

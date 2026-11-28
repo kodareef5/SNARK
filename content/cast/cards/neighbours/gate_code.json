@@ -1,0 +1,38 @@
+{
+  "id": "neighbours:gate_code",
+  "name": "The gate guard remembers",
+  "pitch": "The HOA president has sworn at the guard on the community's boom gate every morning for a year. After the wipe his key card opens nothing, and the guard has decided to follow the rules exactly.",
+  "roles": [
+    { "role": "guard", "who": "a small man in a too-big uniform, cast:worker, in a booth with a desk fan and a laminated rulebook" },
+    { "role": "president", "who": "the HOA president in a cream convertible, waving a key card that worked yesterday" },
+    { "role": "queue", "who": "two or three cars of homeowners behind him, cast:pedestrian, late for work" }
+  ],
+  "place": ["road", "parking", "quiet"],
+  "player": [
+    "Vouch for the president, and be told your own name is not on the list",
+    "Bribe the guard with jerky and watch him wave through everyone but the president",
+    "Lean on your horn behind the president until he cries",
+    "Ride a trike through the boom gate",
+    "Sit in the guard's chair while he is on break and let everyone in"
+  ],
+  "escalates": "A trike through the gate leaves the guard with no gate to guard. He hands the player the rulebook and his hat, and every morning after that the president has to ask the player to let him into his own street.",
+  "beats": [
+    "The president swipes his card; the light stays red",
+    "He shouts; the guard reads him rule four, paragraph two, slowly",
+    "The cars behind him start to honk",
+    "The president is let in, sent round, or the gate is gone"
+  ],
+  "tone": ["obnoxious", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["drive", "speech", "emote", "queue", "talk", "give", "ride", "memory"],
+  "items": ["core:jerky"],
+  "lines": [
+    "Card says you don't live here, sir. Card's never lied to me.",
+    "I have lived here for nine years!",
+    "Rule four. No vehicle without a valid card. You wrote rule four.",
+    "Tomorrow you'll own this key, the man said. It's tomorrow.",
+    "Please sign the visitor log. Purpose of visit: home."
+  ],
+  "hours": [6, 10]
+}

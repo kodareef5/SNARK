@@ -1,0 +1,35 @@
+{
+  "id": "hustles:occupancy_permit",
+  "name": "Dinosaur occupancy permit",
+  "pitch": "A man in a hi-vis vest tells a juice vendor she needs a Dinosaur Occupancy Permit, twenty dollars, stamped while you wait. She pays, a raptor wanders up to the cart, and the form says he has to inspect it too.",
+  "roles": [
+    { "role": "inspector", "who": "a man in a hi-vis vest and a clip-on tie, with a clipboard, a rubber stamp and a pen on a string" },
+    { "role": "vendor", "who": "cast:vendor, who runs a juice cart and has paid three inspectors this week" }
+  ],
+  "place": ["cart", "sidewalk", "corner"],
+  "player": [
+    "Ask to see his inspector's permit, then sell him one",
+    "Lure a raptor to him with raw meat while he reads out clause nine",
+    "Ask for a permit for your own tamed rex, and bring the rex",
+    "Report the vendor to him for harbouring a wild dodo"
+  ],
+  "escalates": "Lured in mid-clause, the raptor eats the clipboard and he chases it down the block for a signature. The vendor keeps his stamp, puts on his vest and charges the next inspector who comes along.",
+  "beats": [
+    "He circles the cart, measuring it with his pen",
+    "He reads the clause and the fee; she sighs and pays",
+    "A raptor sniffs at the juice",
+    "He turns to the raptor with the clipboard, by the book"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "prey"],
+  "items": ["core:meat"],
+  "lines": [
+    "Clause nine. Any cart within bite range of a dinosaur.",
+    "Stamped while you wait. Unless you don't wait.",
+    "Sir. Sir. Name and claw count, please.",
+    "No signature, no permit. I'll put an X. That's what they all do."
+  ],
+  "hours": [8, 18]
+}

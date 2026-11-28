@@ -1,0 +1,96 @@
+{
+  "format": 2,
+  "id": "commerce:sealed_lot",
+  "name": "The sealed lot",
+  "pitch": "An auctioneer sells a cargo helicopter off the bay floor as one sealed lot. A salvage diver bids low because he went down last night, the auctioneer has the manifest in her lectern, and the pilot, who wants only his bag, knows the strongbox's combination.",
+  "roles": [
+    { "role": "auctioneer", "who": "the harbour board's auctioneer, cast:worker, who has sold three hundred wrecks and reads bidders better than lots" },
+    { "role": "diver", "who": "a salvage diver, cast:worker, still a little damp, who has seen the hold" },
+    { "role": "tribe", "who": "two buyers from a tribe, loud, sure the hold is full of rifle crates" },
+    { "role": "pilot", "who": "the helicopter's pilot, respawned and broke, cast:pedestrian, whose bag is still in the cockpit" }
+  ],
+  "place": ["marina", "beach", "busy"],
+  "player": [
+    "Dive the wreck yourself before the hammer falls",
+    "Read the manifest in her lectern",
+    "Bid against the diver to push his price up, for the auctioneer's thanks",
+    "Buy the pilot a drink and learn the combination",
+    "Tell the tribe it is dodo feed",
+    "Win the lot and hire the diver to raise it"
+  ],
+  "could_go": "The player tells the tribe the hold is feed. They stop bidding, the diver wins cheap and finds the strongbox needs a combination. The pilot trades it for his bag and a lift home, and the player, sitting beside the pilot, heard every number.",
+  "beats": [
+    "The auctioneer opens with the lot's best story",
+    "The tribe bids loud; the diver bids small and steady",
+    "The pilot asks for his bag and is ignored",
+    "The price climbs past what feed is worth",
+    "The hammer falls",
+    "The winner dives, and the strongbox is shut"
+  ],
+  "tone": ["comic"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "competent-npc", "economic-exploitation", "ownership-dispute"],
+  "npc_objectives": [
+    { "role": "auctioneer", "wants": "the highest hammer price and her fee on it, so the manifest stays shut" },
+    { "role": "diver", "wants": "the strongbox at the price of forty crates of feed" },
+    { "role": "tribe", "wants": "the rifles they think are aboard" },
+    { "role": "pilot", "wants": "his bag back: his licence, his lucky charm and the rent" }
+  ],
+  "without_player": "The tribe outbids the diver and raises forty crates of dodo feed. The diver buys the strongbox off them for the price of the feed, and the pilot, still ignored, gives the tribe the combination for free.",
+  "interruptions": [
+    "A spino surfaces by the wreck buoy, and the diver's price goes up: nobody else will go down",
+    "The tide shifts the wreck, and the auctioneer adds 'as it lies' and keeps going",
+    "Dodos gather on the dock: one feed crate has already washed up"
+  ],
+  "transferable_roles": [
+    "the haggler from commerce:the_haggler, bidding for a client",
+    "a gang in place of the tribe",
+    "a sunk boat, a crashed supply drop or a trampled lorry in place of the helicopter"
+  ],
+  "persistent_effects": [
+    "the wreck stays on the bay floor until raised: a dive site with loot",
+    "whoever won the lot sells feed or rifles from a stall on the dock for a week",
+    "the pilot owes a flight to whoever got his bag back"
+  ],
+  "natural_variations": [
+    "a storage auction where the unit was a dead tribe's vault",
+    "the city's towed cars, each sold with whatever is in the boot",
+    "a bankrupt zoo's tames, sold unseen in crates",
+    "a lost-property clearance of unclaimed death bags, sold by weight"
+  ],
+  "failure_conditions": ["nobody bids over the reserve", "the wreck slides into deep water"],
+  "reusable_mechanics": [
+    "a sealed lot whose contents several NPCs each know a part of",
+    "an auction the player can bid in, rig or read",
+    "a wreck that becomes a dive site"
+  ],
+  "if_hostile": {
+    "harassed": "She takes the player's heckling as bids, out loud, and holds them to the price in front of everyone",
+    "attacked": "She ends the sale with the hammer, which she has used before; the tribe guards a lot they think is theirs, and the diver goes into the water where nobody follows",
+    "killed": "Her lectern falls open and the manifest blows down the dock; the bidders stop bidding and start reading",
+    "after": "The harbour board will not take the player's bids for a month, and the diver, who saw it all, sells the tribe the player's name"
+  },
+  "worth": [
+    "the strongbox, if the player wins the lot and learns the combination",
+    "the pilot's lucky charm, from his bag, as thanks",
+    "the auctioneer's fee for a bidder who pushes a price up",
+    "a dive site with loot left after the lot is raised",
+    "a bid paddle that gets the player into later salvage sales"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "sail", "carry", "memory"],
+  "items": ["core:rifle", "core:helicopter_assembly"],
+  "new_items": [
+    { "name": "bid paddle", "kind": "document", "why": "lets the player bid at NPC auctions; salvage, lost property and tame sales can all use it" },
+    { "name": "cargo manifest", "kind": "document", "why": "what a wreck or crate holds; can be read, hidden, sold or forged" },
+    { "name": "strongbox", "kind": "prop", "why": "a locked box whose combination someone in the world knows; a small puzzle many cards can hide" }
+  ],
+  "lines": [
+    "Lot nine: one helicopter, as it lies, contents sealed.",
+    "I don't know what's in it. Nobody does. Do I hear forty?",
+    "Forty-five. And I'm wet, so I'm serious.",
+    "My bag's in there. I just want my bag.",
+    "It's feed. I'm telling you, it's feed."
+  ],
+  "hours": [10, 15]
+}

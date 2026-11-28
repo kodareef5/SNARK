@@ -1,0 +1,89 @@
+{
+  "format": 2,
+  "id": "menace_b:the_second_wallet",
+  "name": "The second wallet",
+  "pitch": "A woman being mugged hands over her wallet so readily that it should worry the player. It holds eight dollars, a library card and a tracker, and her nephew is already coasting after the player on his bike to see where they keep their things.",
+  "roles": [
+    { "role": "commuter", "who": "a tidy office manager, cast:worker, mugged eleven times on this walk, who now carries two wallets" },
+    { "role": "nephew", "who": "her nephew on a bicycle, cast:pedestrian, a grown man good with maps, who sells muggers' hideouts to raid crews by the pin" }
+  ],
+  "place": ["sidewalk", "corner", "quiet"],
+  "player": [
+    "Mug her and keep the wallet",
+    "Search the wallet and find the tracker",
+    "Tie the tracker to a wild raptor, a bus, or a rival's car",
+    "Spot the nephew and buy him off",
+    "Offer her a deal: you keep this street clear for a weekly fee"
+  ],
+  "could_go": "The player finds the tracker and ties it to a wild raptor. The nephew follows the raptor into the park and comes back walking his bike, one tyre bitten. His aunt hires the player to walk her to work for the rest of the week.",
+  "beats": [
+    "She sees the weapon and has the wallet out before the player asks",
+    "The nephew rolls off the kerb and coasts after them",
+    "The wallet holds eight dollars and a small blinking disc",
+    "The nephew keeps a block back, typing on his phone",
+    "The tracker stops somewhere, and someone will pay for that address"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "competent-npc", "economic-exploitation", "persistent-investigation"],
+  "npc_objectives": [
+    { "role": "commuter", "wants": "to reach work on time with her real wallet, and to make every mugging cost the mugger" },
+    { "role": "nephew", "wants": "a hideout pin he can sell to a raid crew tonight" }
+  ],
+  "without_player": "A Southside lad takes the decoy. By teatime the nephew has sold the lad's stash flat to Bayfront, and the lad mugs a different street from then on.",
+  "interruptions": [
+    "A pickpocket lifts the wallet off the player, and the nephew follows the pickpocket instead",
+    "The nephew's chain snaps and he has to ask the player, of all people, to hold the bike",
+    "A dodo eats the tracker and the pin goes wandering"
+  ],
+  "transferable_roles": [
+    "any regular commuter can carry the decoy",
+    "a gang lookout can do the nephew's job for his own crew"
+  ],
+  "persistent_effects": [
+    "a muggers' stash she tracked is hit by an NPC crew within a day, while its owner is about",
+    "her street gets a name for being a trap, and NPC muggers start avoiding it",
+    "if the tracker reached the player's base, an NPC crew comes knocking while the player is home, asking for her eight dollars back with interest"
+  ],
+  "natural_variations": [
+    "a tourist whose camera bag is a decoy with a tracker in the strap",
+    "a courier whose top parcel is a dye pack",
+    "a rancher whose easiest egg to steal is a painted stone with a tracker",
+    "a corner shop with a decoy till drawer",
+    "a raptor saddle with a bell sewn into the padding"
+  ],
+  "failure_conditions": [
+    "the player leaves her alone",
+    "the tracker's battery dies at nightfall"
+  ],
+  "reusable_mechanics": [
+    "a decoy item that reports where it is taken",
+    "an NPC who sells hideout pins to raid crews",
+    "a victim who planned for this and turns the attack into a sale"
+  ],
+  "if_hostile": {
+    "harassed": "She checks her watch and hands over the decoy just to end it; she has a meeting at nine",
+    "attacked": "She goes down with her hands up and offers her other wallet too, also a decoy, also tracked",
+    "killed": "The nephew stops following, rides to her spawn point with her spare clothes, then rides to the last pin: two trackers are better than one",
+    "after": "For a week the player keeps finding small blinking discs in loot taken near her street, each one telling somebody where the player went"
+  },
+  "worth": [
+    "the tracker itself: tag a tame, a car or a crate and follow it on the map",
+    "a week's escort job, paid on Friday, with a bonus if she is never late",
+    "the nephew's list of pins, bought or taken: other muggers' stashes",
+    "bad luck: carry the decoy for an hour without searching it and someone knows where you sleep"
+  ],
+  "needs": ["walk", "speech", "emote", "give", "follow", "memory", "trade"],
+  "new_items": [
+    { "name": "tracker disc", "kind": "tool", "why": "the trap in the wallet; tags anything so the holder can follow it on the map, useful for tames, cars and loot" },
+    { "name": "decoy wallet", "kind": "prop", "why": "a cheap wallet with a few dollars in it; the player can carry one too and hand it over when robbed" }
+  ],
+  "lines": [
+    "Here. Take it. I have a meeting at nine.",
+    "He's my nephew. He's very good with maps.",
+    "Eight dollars. Every time. You'd think they'd learn.",
+    "Stopped by the laundromat. Second floor. Nice."
+  ],
+  "hours": [7, 10]
+}

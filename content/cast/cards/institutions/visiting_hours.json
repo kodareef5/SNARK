@@ -1,0 +1,82 @@
+{
+ "format": 2,
+ "id": "institutions:visiting_hours",
+ "name": "Visiting hours",
+ "pitch": "The hospital lets tames visit their owners. A rex has come to see its injured rider and will not leave the bed, the ward is terrified, and the night nurse has eleven patients to see before midnight.",
+ "roles": [
+  {"role": "nurse", "who": "a veteran night nurse who has walked past worse than a rex, cast:worker"},
+  {"role": "rex", "who": "a saddled rex lying across the ward, its head on the end of its owner's bed"},
+  {"role": "owner", "who": "its rider, sedated after a bad fall, who murmurs the rex's name in his sleep, cast:pedestrian"},
+  {"role": "patient", "who": "the man in the next bed, who wants to be moved, then decides he feels very safe, cast:pedestrian"}
+ ],
+ "place": ["hospital", "quiet"],
+ "player": [
+  "Bring meat to lure the rex into the corridor",
+  "Wake the owner with a stimulant so he can call it off",
+  "Fetch the owner's jacket from his bike, so the rex follows its smell",
+  "Rob the frightened ward while the rex holds everyone still",
+  "Take a turn guarding the bed so the rex will eat"
+ ],
+ "could_go": "The nurse waits for feeding time, puts cooked meat in the corridor and does the rounds in the six minutes the rex is out. She has done this before, with a spino.",
+ "beats": [
+  "The rex growls at anyone who comes near the bed",
+  "The nurse stops at the door and checks her watch",
+  "The next-bed patient asks to be moved, loudly, twice",
+  "The owner mumbles; the rex lifts its head and listens",
+  "The nurse makes her move, or someone else does"
+ ],
+ "tone": ["comic", "wholesome"],
+ "size": "local",
+ "repeat": "sometimes",
+ "mechanisms": ["competent-npc", "conflicting-objectives", "learned-behavior", "social-obligation"],
+ "npc_objectives": [
+  {"role": "nurse", "wants": "every patient seen on time, without getting eaten or filing a form"},
+  {"role": "rex", "wants": "nothing to happen to its rider while he sleeps"},
+  {"role": "owner", "wants": "to sleep, and to wake up with his rex still his"},
+  {"role": "patient", "wants": "to be moved, until he sees no thief will come near his wallet tonight"}
+ ],
+ "without_player": "The nurse lures the rex out with meat at feeding time and does her rounds. The next-bed patient asks if he can book the rex for tomorrow night too.",
+ "interruptions": [
+  "A thief working the ward's lockers steps in, sees the rex and quietly walks out again",
+  "A second visiting tame, a dodo, wanders in, and the rex will not let it near either"
+ ],
+ "transferable_roles": ["a raptor pack can be the visitors", "a vet clinic or a care home can be the place"],
+ "persistent_effects": [
+  "the owner, once discharged, finds whoever helped or hurt the rex",
+  "the hospital changes its visiting rules for large tames, posted by the door",
+  "the next-bed patient tells everyone it was the safest night of his life"
+ ],
+ "natural_variations": [
+  "the owner is a gang leader and the ward is full of his rivals",
+  "the rex is in season and the nurse does not want to explain",
+  "the owner has died and respawned across town, and the rex does not know"
+ ],
+ "failure_conditions": ["the owner wakes and calls the rex off", "visiting hours end and the hospital sends its own tamer"],
+ "reusable_mechanics": ["a loyal tame guarding a helpless owner", "an institution with rules for animals", "a competent worker timing a gap"],
+ "if_hostile": {
+  "harassed": "The rex stands up between the player and the bed and does not take its eyes off them",
+  "attacked": "The rex fights; the nurse calmly moves every patient who can walk into the linen room",
+  "killed": "Killing the rex leaves the owner to wake beside a body; killing the nurse puts her back on shift ten minutes later, annoyed, adding a ward fee to the player's bill",
+  "after": "The owner, discharged, tracks the player down on a new tame, or puts a bounty on them, by what they did"
+ },
+ "worth": [
+  "the owner's gratitude: a loan of the rex's saddle, or a favour from his tribe",
+  "a box of medical supplies from the nurse, for helping her rounds",
+  "a visitor's badge that opens the ward's supply cupboard",
+  "bad luck: robbing the ward while the rex watches means the owner hears all about it"
+ ],
+ "needs": ["walk", "speech", "emote", "talk", "give", "carry", "follow", "memory", "follow_up"],
+ "items": ["core:meat_cooked", "core:stimberry", "core:stimulant"],
+ "new_items": [
+  {"name": "medical kit", "kind": "consumable", "why": "the nurse's thanks; heals faster than food, and a useful thing to carry for any player"},
+  {"name": "visitor's badge", "kind": "document", "why": "access to a hospital ward and its supply cupboard for a day; it can be lent, stolen or forged"},
+  {"name": "owner's scent rag", "kind": "tame_gear", "why": "a worn piece of an owner's clothing; a tame follows it calmly, so the player can lead an animal that is not theirs"}
+ ],
+ "lines": [
+  "Visiting hours end at nine. Somebody tell him.",
+  "I'm not asking to be moved. I'm begging.",
+  "Six minutes. That's how long a rex takes to eat a leg of beef.",
+  "Actually, can he stay? Nobody's touched my grapes."
+ ],
+ "hours": [18, 24]
+}

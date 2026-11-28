@@ -91,7 +91,7 @@ test("a shot brings the police: they come after a while, go after the survivor w
 });
 
 test("a gang shoot-out of the world's own frightens the people about it, and nobody calls a second police response for the same trouble", () => {
-  const t = setup({ hostility: 2, activity: 2, crowdMax: 24, maxPerPlayer: 80 });
+  const t = setup({ hostility: 2, activity: 2, crowdMax: 24 });
   t.ch.cast.regions.get(t.ch.cast.spots.regionAt(t.c.body.x + 30, t.c.body.z), t.h.world.tick).heat = 4;
   // People lying about a plaza, and two gangs coming to the corner beside it.
   t.play("cast:beach_crowd", { vibe: "lazy" }, 30, 0, ["beach"]);

@@ -1,0 +1,89 @@
+{
+  "format": 2,
+  "id": "menace_b:both_sides_of_the_note",
+  "name": "Both sides of the note",
+  "pitch": "A ghostwriter at a folding desk writes threats to order, short and frightening, on good paper. He wrote the player's note to the baker, and the baker's reply, and he would like neither of them to do anything at all, because he is paid by the letter.",
+  "roles": [
+    { "role": "ghostwriter", "who": "a polite man with a fountain pen and a folding desk, cast:pedestrian, the best threat-writer in the district" },
+    { "role": "baker", "who": "a baker who has been leaned on before, cast:vendor, who knows exactly what he is doing and finds it cheaper than protection" }
+  ],
+  "place": ["bench", "storefront", "quiet"],
+  "player": [
+    "Hire him to write a threat to the bakery",
+    "Read the drafts in his folder while he is across the road",
+    "Skip the letters and walk into the bakery yourself",
+    "Pay him to write the letter that ends it",
+    "Ask the baker what she pays him"
+  ],
+  "could_go": "The baker's reply is so well written the player reads it twice and checks behind them. The ghostwriter offers a stronger answer for twenty. The baker sends a tray of pastries across instead, with a note in her own hand, and he loses both clients in a minute.",
+  "beats": [
+    "He looks up from the desk: threats, apologies, ransom notes",
+    "He reads the player's request back, improved",
+    "He walks the note across to the bakery himself, for delivery",
+    "He comes back with her reply and an offer to answer it",
+    "The baker watches from her window, eating a croissant"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "competing-services", "economic-exploitation", "competent-npc"],
+  "npc_objectives": [
+    { "role": "ghostwriter", "wants": "a correspondence that runs for months and never ends in anyone acting" },
+    { "role": "baker", "wants": "to pay nobody protection, as cheaply as possible, for as long as possible" }
+  ],
+  "without_player": "A Southside lad hires him against the baker. The letters run for a month, beautifully, and by then the lad has moved to another corner and the baker has framed them all.",
+  "interruptions": [
+    "Wind lifts his drafts across the street and a passer-by reads one and walks home the long way",
+    "A raptor knocks the desk over, and he writes it a note",
+    "A second ghostwriter sets up on the next bench and undercuts him by two dollars"
+  ],
+  "transferable_roles": [
+    "any shopkeeper can be the one he writes back for",
+    "a gang member or a tribe can be the one sending threats"
+  ],
+  "persistent_effects": [
+    "a letter in his hand becomes real pressure: an NPC who receives one complies or prepares, without a fight",
+    "the baker's window shows every threat she was sent, framed, with the player's among them",
+    "his folder keeps every letter, a record of who threatened whom in the district"
+  ],
+  "natural_variations": [
+    "a writer of apologies hired by both sides of a feud",
+    "a tribe's raid declarations written by the same scribe who writes the target's terms",
+    "love letters for both halves of a breakup",
+    "a lawyer sending cease-and-desist letters for both neighbours over one fence",
+    "ransom notes for a stolen tame, and the owner's counter-offers, from one desk"
+  ],
+  "failure_conditions": [
+    "someone walks into the bakery armed and the letters stop mattering",
+    "his ink runs out"
+  ],
+  "reusable_mechanics": [
+    "a written threat that changes an NPC's behaviour without force",
+    "a middleman paid by the exchange who keeps it going",
+    "letters as items carried between NPCs"
+  ],
+  "if_hostile": {
+    "harassed": "He offers to write the harassment down, better, and quotes a price",
+    "attacked": "He hands over the folder at once and says, mildly, that half the people named in it would very much like to know who has it now",
+    "killed": "The folder becomes loot full of the district's threats, and the people named in it start asking around for whoever carries it",
+    "after": "The baker hires a new writer, worse at prose and better with a shotgun, and every reply now opens with the player's name"
+  },
+  "worth": [
+    "a written threat: hand it to an NPC and they pay up or prepare, no fight needed",
+    "the folder, sold or read: names, addresses, and who owes whom",
+    "a standing discount at the bakery if the player ends the letters, and pastries that feed well",
+    "a favour: one free note from him, any kind, apology or ransom"
+  ],
+  "needs": ["walk", "speech", "emote", "give", "carry", "trade", "memory"],
+  "new_items": [
+    { "name": "threat letter", "kind": "document", "why": "his product; handed to an NPC it changes what they do, a way to pressure people without force" },
+    { "name": "ghostwriter's folder", "kind": "document", "why": "every letter he wrote; reading it gives pins and names, and carrying it makes the holder a target" },
+    { "name": "pastry tray", "kind": "consumable", "why": "the baker's peace offering; food for the player and a gift that settles a quarrel" }
+  ],
+  "lines": [
+    "Threats, apologies, ransoms. All on good paper.",
+    "'Or else' is weak. Let's say what the else is.",
+    "She's answered. Shall I answer it?",
+    "Nobody has ever been hurt. That's what makes it good business."
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "format": 2,
+  "id": "competent:by_ear",
+  "name": "By ear",
+  "pitch": "A tame mechanic finds what is wrong with a limping trike by listening to it breathe for ten seconds. She can also hear that whoever trained it rode left-handed, and the man paying her rides with his right.",
+  "roles": [
+    { "role": "mechanic", "who": "a tame mechanic in overalls with a stethoscope, cast:worker, the best in the district and priced like it" },
+    { "role": "customer", "who": "a man in a good jacket who bought a trike cheap last night and asked nothing, cast:pedestrian" }
+  ],
+  "place": ["storefront", "parking", "sidewalk"],
+  "player": [
+    "Bring your own tame in and hear what she hears in it",
+    "Tell the customer what she has noticed, and take his tip",
+    "Claim to be the trike's real owner",
+    "Find the real owner from her description, for the reward",
+    "Offer the customer a quick fix round the back, cheaper and worse"
+  ],
+  "could_go": "She fixes the trike, charges the full rate, and hands the customer a receipt with a phone number on the back. The number is the real owner's. The player rings it first and is paid to bring the trike home.",
+  "beats": [
+    "The customer leads the trike in, limping on the left fore",
+    "She listens at its chest, then its feet, eyes shut",
+    "She asks him which hand he rides with",
+    "She names the fault, the price, and one thing he did not ask about",
+    "She fixes it fast and writes a long receipt"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["competent-npc", "hidden-information", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "mechanic", "wants": "to be paid for the work, and not be the last person seen with a stolen trike" },
+    { "role": "customer", "wants": "a sound trike today and no questions about where it came from" }
+  ],
+  "without_player": "She fixes it, charges double for the trouble, and puts a FOUND notice in her window describing the trike. The real owner walks in two days later and she takes a finder's fee from him too.",
+  "interruptions": [
+    "A trike from Forkhorn Recovery across the road tows a car past, and the stolen trike tries to follow it down its old route",
+    "The trike's real owner walks past the window, and the trike turns its head before anyone else notices him"
+  ],
+  "transferable_roles": [
+    "any rider with a tame he did not raise can be the customer",
+    "a vet, a farrier or a saddler can be the one who hears it"
+  ],
+  "persistent_effects": [
+    "a tame the player brings her is shown once with its true fault and a line of its history",
+    "she remembers which tames came in with the player and asks after them by name",
+    "the FOUND notice stays in her window until someone claims the trike"
+  ],
+  "natural_variations": [
+    "a pteranodon whose wingbeat says which tribe taught it to fly",
+    "a parasaur that honks a car alarm it learned in a stolen car's garage",
+    "a raptor that sits at the wrong word, a word from another tribe",
+    "the player's own tame, whose limp comes from the way the player rides it"
+  ],
+  "failure_conditions": [
+    "the customer leaves before she finishes",
+    "the trike bolts or dies"
+  ],
+  "reusable_mechanics": [
+    "an NPC who reads a tame's history from how it moves and breathes",
+    "a tame that remembers its first owner's route and voice",
+    "a receipt or notice that carries a clue to another person"
+  ],
+  "if_hostile": {
+    "harassed": "She keeps working and lists aloud what is wrong with the player's own tame, for anyone in earshot",
+    "attacked": "She puts the trike between herself and the player with one word it obeys, though it is not hers",
+    "killed": "The trike lies down beside her and will not move for anyone; the customer leaves it and walks off fast",
+    "after": "Every garage in the district hears; for a week the player's tames are refused everywhere but Forkhorn's, where the trikes charge triple"
+  },
+  "worth": [
+    "one true diagnosis of the player's own tame: a hidden fault and how to fix it",
+    "the real owner's reward for the trike: money and its old saddle",
+    "the customer's tip for a warning, if the player tells him what she heard",
+    "repairs at a discount for good once she trusts the player",
+    "luck: a tame she fixes has a small chance of coming back better than it went in"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "trade", "memory", "follow_up"],
+  "new_items": [
+    { "name": "tame stethoscope", "kind": "tool", "why": "her tool; held to any tame it shows its health and one hidden trait, useful to every tamer" },
+    { "name": "repair receipt", "kind": "document", "why": "the receipt with the real owner's number on the back; a clue that leads to another person and a reward" }
+  ],
+  "lines": [
+    "Breathe for me. Again. Thank you.",
+    "It's not the leg. Which hand do you ride with?",
+    "Two hundred for the shoe. The rest is free advice.",
+    "Whoever trained him rode left. You don't."
+  ],
+  "hours": [8, 19]
+}

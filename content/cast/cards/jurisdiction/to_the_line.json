@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "jurisdiction:to_the_line",
+  "name": "To the line",
+  "pitch": "Two animal control officers from two towns are herding the same stray stego, each toward the other's town, because whoever has it at five files the damage report. Then a tamer with a spyglass reads its level aloud, and they start herding it the other way.",
+  "roles": [
+    { "role": "north", "who": "a north town animal control officer with a prod and a feed bucket, cast:worker, a fine herder with a long day behind her" },
+    { "role": "south", "who": "a south town officer, cast:worker, just as good, who has trained the same stego back and forth for an hour" },
+    { "role": "stego", "who": "a big, calm wild stego, happy to stand on the painted town line, which is warm" }
+  ],
+  "place": ["road", "park", "quiet"],
+  "player": [
+    "Read the stego's level aloud yourself",
+    "Lay a trail of berries into one town",
+    "Tame it where it stands, on the line, where neither has a say",
+    "Sign as witness to which side it stands on at five",
+    "Ride it away to a third town"
+  ],
+  "could_go": "The player reads the level, and suddenly the stego is worth an auction. Both officers herd it home, the stego goes nowhere, and at five they split the sale and the damage report down the line, half each.",
+  "beats": [
+    "One officer prods, the stego takes three steps over the line",
+    "The other officer prods, it takes three steps back",
+    "They take turns, politely, checking their watches",
+    "Someone reads its level, and both stop pushing",
+    "Five o'clock comes with the stego on one side, or on the line"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["institutional-conflict", "conflicting-objectives", "competent-npc", "ownership-dispute", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "north", "wants": "the stego out of her town before five, unless it is worth something" },
+    { "role": "south", "wants": "the same, the other way" },
+    { "role": "stego", "wants": "to stand on the warm paint and eat the hedge" }
+  ],
+  "without_player": "At five the stego is still on the line. Both officers write it up as standing in the other town, both reports are filed, and the stego is billed to nobody. It sleeps on the line all night.",
+  "interruptions": [
+    "A bus needs the road; both officers herd the stego together, perfectly, then go back to fighting",
+    "A rex passes on the next street and the stego bolts into whichever town is downhill",
+    "A tamer stops, reads its level through a spyglass, and offers to buy it"
+  ],
+  "transferable_roles": [
+    "two harbour masters pushing a dead spino out to each other's water",
+    "two parish priests and one unclaimed wedding",
+    "any wild grazer can be the stray"
+  ],
+  "persistent_effects": [
+    "the stego learns the line and comes back to it, so the town line becomes its pasture",
+    "the officer who lost it to the other town has a grudge that shows up the next time they meet",
+    "a tamed stego belongs to the player, and both towns fine its owner for the hedge"
+  ],
+  "natural_variations": [
+    "two park rangers with one raptor nest on the boundary of two parks",
+    "two counties with one drunk sleeping on the line, and a free cell on one side",
+    "two lifeguards and one sunbather between their flags",
+    "two tribes with a wild trike that wanders between their claims and eats both gardens",
+    "two street sweepers and one broken couch"
+  ],
+  "failure_conditions": [
+    "the stego is killed or tamed",
+    "it wanders off into a third town"
+  ],
+  "reusable_mechanics": [
+    "a burden that becomes a prize once its value is known",
+    "two officials who each only need it off their own patch",
+    "a boundary painted on the ground that creatures can learn"
+  ],
+  "if_hostile": {
+    "harassed": "Both officers stop herding the stego and herd the player instead, prods out, toward the line",
+    "attacked": "They prod well, and the stego, who has been fed by both of them all afternoon, swings its tail at whoever hurt its herders",
+    "killed": "The surviving officer herds the stego onto the body and writes it up as a wildlife incident in the other town",
+    "after": "For a day, animal control in the dead officer's town treats the player as a stray: officers herd the player toward the town line on sight, and the stego, if it was tamed, is impounded the first time it steps over"
+  },
+  "worth": [
+    "a tame stego, if the player tames it first",
+    "a cut of the auction if the player tells one officer its level",
+    "an animal control prod, lent or taken, that moves wild grazers",
+    "information: the herd the stego strayed from grazes at a pin both officers know"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "follow", "memory"],
+  "items": ["core:prod", "core:berry", "core:spyglass"],
+  "lines": [
+    "It's on your side.",
+    "That's paint. Paint isn't a side.",
+    "Four-thirty. You've got half an hour of stego.",
+    "Did she say level one-forty?",
+    "Come on, big girl. Come home."
+  ],
+  "hours": [13, 17]
+}

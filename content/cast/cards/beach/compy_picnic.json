@@ -1,0 +1,37 @@
+{
+  "id": "beach:compy_picnic",
+  "name": "Table for thirty-seven",
+  "pitch": "A man brings a tin of compy kibble to tame his date a pet, not knowing she came to the beach to leave him. There are no compys on this beach, so when he opens the tin halfway through her speech, thirty-seven dodos come instead.",
+  "roles": [
+    { "role": "suitor", "who": "a nervous man with a picnic basket and a bow on a tin of Peck & Portion, cast:pedestrian" },
+    { "role": "date", "who": "a woman who rehearsed her speech on the bus, cast:pedestrian" },
+    { "role": "dodos", "who": "one dodo, then nine, then the rest of the coast" }
+  ],
+  "place": ["beach", "quiet"],
+  "player": [
+    "Count the dodos out loud as they arrive",
+    "Tame one of the dodos and present it to her yourself",
+    "Feed him the line she has been trying to say",
+    "Steal the tin and lead the dodos through every other picnic on the beach"
+  ],
+  "escalates": "Steal the tin and thirty-seven dodos follow the player up the beach through every towel and cooler; the date laughs for the first time in a year, takes him back out of pity, and the dodos are now theirs.",
+  "beats": [
+    "He spreads the blanket; she starts her speech",
+    "He opens the tin for his surprise, mid-sentence",
+    "One dodo, then nine, then thirty-seven",
+    "She leaves, stays, or rides off on one"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "give", "follow", "crowd", "ride"],
+  "items": ["core:berry"],
+  "lines": [
+    "I think we should see other people.",
+    "Close your eyes. Wait, no, open them. Look at the tin.",
+    "Table for thirty-seven. I thought that was a figure of speech.",
+    "The tin said one handful. It didn't say for whom.",
+    "Are they all yours now? Are they all OURS now?"
+  ],
+  "hours": [11, 19]
+}

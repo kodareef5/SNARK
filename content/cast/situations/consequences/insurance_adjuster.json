@@ -1,0 +1,135 @@
+{
+  "id": "consequences:insurance_adjuster",
+  "name": "The insurance adjuster",
+  "about": "A while after a player wrecks a car or ruins a vendor's cart, an adjuster in a pressed shirt finds it with a claim. Pay, dispute it with evidence (a reporter's straight story counts), or slip him something; refuse, and the player's name goes on a list. Made by a wreck or a ruined cart, never by chance.",
+  "roles": [{ "role": "adjuster", "archetypes": ["cast:adjuster"], "count": [1, 1] }],
+  "place": { "tags": ["sidewalk", "corner", "storefront", "plaza", "parking", "road"] },
+  "tags": ["comic", "tense"],
+  "needs": ["walk", "emote", "speech"],
+  "weight": 0,
+  "cooldown": 3600,
+  "most": 240,
+  "lines": {
+    "claim": ["Afternoon. You're the one who destroyed a {what}. I represent the insurer.", "We have a claim against you. One {what}, a total loss."],
+    "terms": ["Settle now and it goes no further. Dispute it, and I'll need evidence.", "Pay today, and the file closes."],
+    "ask": ["Evidence? Go on then.", "I'm listening. Make it good."],
+    "paid": ["Pleasure doing business. The file is closed.", "Thank you. Drive safely. Or at all."],
+    "dropped": ["Well. That changes things. Our apologies, and a little something for your time.", "Claim withdrawn. Here, for the trouble."],
+    "upheld": ["Nice story. The claim stands.", "No. Pay up."],
+    "bribed": ["I didn't see this. Neither did you.", "Paperwork gets lost all the time."],
+    "reported": ["Attempted bribery. That goes in the file too."],
+    "unpaid": ["Then it goes to collections. And your name goes on a list."]
+  },
+  "exchanges": {
+    "claim": {
+      "start": "terms",
+      "nodes": {
+        "terms": {
+          "line": "terms",
+          "options": [
+            { "label": "Pay the claim. (4 ingots)", "cost": { "core:ingot": 4 }, "signal": "pay" },
+            { "label": "I dispute that.", "signal": "dispute" },
+            { "label": "Make it go away. (1 ingot)", "cost": { "core:ingot": 1 }, "signal": "bribe" },
+            { "label": "I'm not paying.", "signal": "refuse" }
+          ]
+        }
+      }
+    },
+    "evidence": {
+      "start": "ask",
+      "nodes": {
+        "ask": {
+          "line": "ask",
+          "options": [
+            { "label": "Read the paper. The Herald ran it straight.", "if": { "is": { "press": "corrected" } }, "signal": "proven" },
+            { "label": "A dinosaur did it, not me.", "signal": "proof" },
+            { "label": "Fine. I'll pay. (4 ingots)", "cost": { "core:ingot": 4 }, "signal": "pay" },
+            { "label": "No.", "signal": "refuse" }
+          ]
+        }
+      }
+    }
+  },
+  "start": "claim",
+  "beats": {
+    "claim": {
+      "script": {
+        "adjuster": [
+          { "do": "goto", "to": "player" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "claim" },
+          { "do": "emote", "emote": "check_wrist" },
+          { "do": "wait", "s": [30, 40] }
+        ]
+      },
+      "talk": { "adjuster": "claim" },
+      "most": 90,
+      "on": {
+        "picked:pay": "paid",
+        "picked:dispute": "evidence",
+        "picked:bribe": { "roll": { "bribed": 2, "reported": 1 }, "good": ["bribed"], "bad": ["reported"] },
+        "picked:refuse": "unpaid",
+        "attacked": "reported",
+        "done": "unpaid"
+      }
+    },
+    "evidence": {
+      "script": {
+        "adjuster": [{ "do": "say", "line": "ask" }, { "do": "wait", "s": [20, 30] }]
+      },
+      "talk": { "adjuster": "evidence" },
+      "on": {
+        "picked:proven": "dropped",
+        "picked:proof": { "roll": { "dropped": 1, "upheld": 2 }, "good": ["dropped"], "bad": ["upheld"] },
+        "picked:pay": "paid",
+        "picked:refuse": "unpaid",
+        "done": "unpaid"
+      }
+    },
+    "upheld": {
+      "script": {
+        "adjuster": [{ "do": "say", "line": "upheld" }, { "do": "wait", "s": [15, 20] }]
+      },
+      "talk": { "adjuster": "claim" },
+      "on": {
+        "picked:pay": "paid",
+        "picked:bribe": { "roll": { "bribed": 1, "reported": 2 }, "good": ["bribed"], "bad": ["reported"] },
+        "picked:refuse": "unpaid",
+        "done": "unpaid"
+      }
+    },
+    "paid": {
+      "script": { "adjuster": [{ "do": "say", "line": "paid" }, { "do": "emote", "emote": "thumbs_up" }, { "do": "leave", "pace": "walk" }] },
+      "then": [{ "do": "set", "name": "claim", "to": "paid" }]
+    },
+    "dropped": {
+      "script": { "adjuster": [{ "do": "say", "line": "dropped" }, { "do": "leave", "pace": "walk" }] },
+      "then": [
+        { "do": "set", "name": "claim", "to": "dropped" },
+        { "do": "give", "item": "core:ingot", "n": 2 },
+        { "do": "luck", "by": 1, "s": 600 }
+      ]
+    },
+    "bribed": {
+      "script": { "adjuster": [{ "do": "say", "line": "bribed" }, { "do": "leave", "pace": "walk" }] },
+      "then": [{ "do": "set", "name": "claim", "to": "bribed" }]
+    },
+    "reported": {
+      "script": { "adjuster": [{ "do": "say", "line": "reported" }, { "do": "leave", "pace": "walk" }] },
+      "then": [
+        { "do": "set", "name": "claim", "to": "reported" },
+        { "do": "menace", "by": 1 },
+        { "do": "luck", "by": -1, "s": 1800 }
+      ]
+    },
+    "unpaid": {
+      "script": { "adjuster": [{ "do": "say", "line": "unpaid" }, { "do": "leave", "pace": "walk" }] },
+      "then": [
+        { "do": "set", "name": "claim", "to": "unpaid" },
+        { "do": "luck", "by": -1, "s": 3600 },
+        { "do": "rumour", "by": 0.5 },
+        { "do": "notice", "text": "Your name is on an insurer's list. Luck turns from you for a while." }
+      ]
+    }
+  }
+}

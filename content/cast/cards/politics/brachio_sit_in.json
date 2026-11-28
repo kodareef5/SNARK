@@ -1,0 +1,43 @@
+{
+  "id": "politics:brachio_sit_in",
+  "name": "We don't move until it does",
+  "pitch": "Open Gate Party protesters stage a sit-in on a sleeping brachio lying across City Hall's steps, sworn not to move until the council does. Then the brachio stands up and wanders off, and the sit-in keeps its word and goes with it.",
+  "roles": [
+    { "role": "organiser", "who": "a grey-haired organiser with a megaphone and a cushion, veteran of eleven sit-ins" },
+    { "role": "sitters", "who": "twenty protesters with banners, cast:pedestrian, cross-legged along its back" },
+    { "role": "counter", "who": "a counter-protest of three in visors with a banner reading GET OFF THE DINOSAUR" },
+    { "role": "cop", "who": "cast:cop on foot, trying to serve a notice to a moving building" },
+    { "role": "brachio", "who": "a wild brachio, asleep, and then not" }
+  ],
+  "place": ["landmark", "plaza", "road", "busy"],
+  "player": [
+    "Wake the brachio with a shot in the air",
+    "Ride alongside and pass up water and jerky",
+    "Steer it with berries toward the opposition's headquarters",
+    "Climb up, join the sit-in, and refuse to get off either",
+    "Lift the counter-protesters up there by helicopter"
+  ],
+  "escalates": "Steered with berries, it carries the sit-in through four districts, picking up sympathisers at each stop while the counter-protest jogs behind. It lies down in the mayor's car park, the council meets there to get it moved, and the sit-in claims victory. A week later it is back on the steps, and so are they, with tents.",
+  "beats": [
+    "Protesters sit on the sleeping brachio and chant",
+    "The counter-protest and a cop arrive",
+    "The brachio wakes and stands, and nobody gets off",
+    "It walks the city; the protest grows or falls off",
+    "It lies down somewhere that decides the result",
+    "A week later it is back, and so are they"
+  ],
+  "tone": ["political", "comic", "absurd"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "weapon", "emote", "speech", "talk", "give", "ride", "fly", "follow", "crowd", "memory", "follow_up"],
+  "items": ["core:berry", "core:jerky", "core:waterskin"],
+  "lines": [
+    "We do not move until the council moves!",
+    "The council hasn't moved. The dinosaur has. We stay.",
+    "Get off the dinosaur! It's a public dinosaur!",
+    "Ma'am, I need to serve this on whoever's driving.",
+    "Nobody is driving! That's the point!",
+    "Day nine. We have annexed a car wash."
+  ],
+  "hours": [8, 20]
+}

@@ -1,0 +1,39 @@
+{
+  "id": "beach:the_bubbles",
+  "name": "It wasn't me",
+  "pitch": "Two friends wading chest-deep blame each other for every bubble that rises between them, keeping score in sunscreen on their forearms. The bubbles keep getting bigger than either of them could manage.",
+  "roles": [
+    { "role": "accuser", "who": "a big man with a scoreboard drawn on his arm, cast:beachgoer, Gary 4 Me 1" },
+    { "role": "denier", "who": "his friend Gary, cast:beachgoer, who denies everything with great dignity" },
+    { "role": "spino", "who": "a wild spino lying on the seabed just past them" },
+    { "role": "lifeguard", "who": "a lifeguard on a jet ski, cast:worker, who has seen the fin and has room for one" }
+  ],
+  "place": ["beach", "busy"],
+  "player": [
+    "Wade in and proudly claim the next bubble",
+    "Shout spino and watch neither of them believe you",
+    "Throw raw meat into the water between them",
+    "Push one of them under and blame him for what comes up"
+  ],
+  "escalates": "With meat in the water the spino rises between them. Each shoves the other toward it, the lifeguard can only take one on the jet ski, and the one left behind swims for shore keeping score the whole way.",
+  "beats": [
+    "A bubble, an accusation, a point on the arm",
+    "A bigger bubble and a louder denial",
+    "A smell and a shadow at the same time",
+    "A fin; panic, shoving and a jet ski",
+    "A truce on the sand, or a final score nobody agrees on"
+  ],
+  "tone": ["crude", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "drive", "give", "prey"],
+  "items": ["core:meat"],
+  "lines": [
+    "That's five, Gary. Own it.",
+    "That one came from the ocean. I'm a gentleman.",
+    "That bubble had a smell AND a shadow.",
+    "I'm not saying it was me. I'm saying I'm proud of it.",
+    "Take him! He's the one doing it!"
+  ],
+  "hours": [10, 18]
+}

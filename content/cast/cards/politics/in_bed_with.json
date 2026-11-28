@@ -1,0 +1,39 @@
+{
+  "id": "politics:in_bed_with",
+  "name": "In bed with Stake & Satin",
+  "pitch": "A protester's sign says the mayor is in bed with Stake & Satin, and a reporter with a Proofpocket camera sets out to prove it. She finds him in the mattress store's window, in silk pyjamas, under one duvet with the leader of the opposition.",
+  "roles": [
+    { "role": "protester", "who": "a man with a sign reading MAYOR IN BED WITH STAKE & SATIN, hoarse from saying it was a metaphor" },
+    { "role": "reporter", "who": "a reporter with a Proofpocket Color camera and sixty seconds of film" },
+    { "role": "mayor", "who": "the mayor, a silver-haired man in silk pyjamas, in the shop window" },
+    { "role": "rival", "who": "the opposition leader, a woman in a sleep mask, under the same duvet" },
+    { "role": "salesman", "who": "the store's salesman, cast:worker, who calls it a demonstration" }
+  ],
+  "place": ["storefront", "sidewalk", "busy"],
+  "player": [
+    "Pull the display curtain shut before she can shoot",
+    "Climb into the display bed as a third party",
+    "Bang on the glass and wake them up",
+    "Sell the photo to whichever of them pays more"
+  ],
+  "escalates": "Mid-scoop a tribe raids the store and carries the mattress out with both of them still on it, through the streets, the protester running behind with his sign, vindicated. By morning the two are polling higher as a unity ticket and the photo has gone pink and blank.",
+  "beats": [
+    "The protester pickets outside the mattress store",
+    "The reporter arrives and spots the lit window",
+    "Inside, two rivals freeze under one satin duvet",
+    "The player helps the scoop, hides it or climbs in",
+    "The photo runs, fades, or the bed leaves with them on it"
+  ],
+  "tone": ["racy", "comic", "political"],
+  "size": "medium",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "carry", "crowd", "follow"],
+  "lines": [
+    "Literally! I said literally! Nobody listens to me!",
+    "Sixty seconds of film. Hold still, Mr Mayor.",
+    "This is a bipartisan sleep study.",
+    "We were testing the firm side. Separately. Together.",
+    "Third party? There's room if you take your boots off."
+  ],
+  "hours": [20, 2]
+}

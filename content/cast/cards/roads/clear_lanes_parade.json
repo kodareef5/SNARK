@@ -1,0 +1,41 @@
+{
+  "id": "roads:clear_lanes_parade",
+  "name": "The traffic relief parade",
+  "pitch": "The Clear Lanes Party holds a parade for its plan to end traffic, led by a stego pulling the float at walking pace. By noon the whole city is jammed behind it, and the candidate on the float is late for his own rally across town.",
+  "roles": [
+    { "role": "candidate", "who": "a Clear Lanes candidate waving from the float, in shoes worth more than the float" },
+    { "role": "stego", "who": "a tame stego in a sash, pulling the float at its own pace" },
+    { "role": "marshal", "who": "a parade marshal, cast:worker, with a megaphone and no plan for side streets" },
+    { "role": "drivers", "who": "a mile of stuck drivers, cast:pedestrian, getting out of their cars" },
+    { "role": "escort", "who": "two cops, cast:cop, escorting the parade on foot" }
+  ],
+  "place": ["road", "landmark", "busy", "plaza"],
+  "player": [
+    "Fly in and offer the candidate a lift out, for a price",
+    "Feed the stego so it speeds up, or sits down",
+    "Start a honk and get the whole jam honking",
+    "Drive a monster truck the wrong way down the parade",
+    "Climb on the float and take his microphone"
+  ],
+  "escalates": "The jam honks until the stego sits down. The candidate climbs off and begs rides from stuck drivers, and each names a policy as the fare. Flown out, he promises his rally a helicopter each; if the player takes the microphone, the jam elects the player, and next week the party parades past their base.",
+  "beats": [
+    "The float sets off at stego pace, with confetti and an anthem",
+    "Behind it, traffic backs up for blocks; the horns start",
+    "Drivers get out and walk beside the float, shouting up",
+    "The stego stops; the candidate climbs down to beg a lift",
+    "The party, the candidate and the jam come out of it changed"
+  ],
+  "tone": ["political", "absurd"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["drive", "walk", "emote", "speech", "talk", "give", "fly", "ride", "crowd", "memory", "follow_up"],
+  "items": ["core:berry", "core:stimberry"],
+  "lines": [
+    "A vote for Clear Lanes is a vote for moving!",
+    "Sir, the stego is moving at the speed of democracy.",
+    "You, in the helicopter! What's the fare? I'll pay in policy.",
+    "I'll widen this road personally!",
+    "Everybody honk if you're not moving!"
+  ],
+  "hours": [10, 16]
+}

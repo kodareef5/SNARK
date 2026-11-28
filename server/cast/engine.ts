@@ -4,13 +4,15 @@
 // stories players can see. Everything here is rules and seeded chance; the planner (server/cast/planner.ts) may change a
 // story's choices and fill its slots before it begins, and nothing waits on it.
 
-import { repeatFactor, scriptsOf, startOf, traitsFit, type Capability, type Catalogue, type Scene, type SceneTag, type Step } from "../../shared/cast/catalogue.ts";
+import { repeatFactor, scriptsOf, stanceOf, startOf, stepsOf, traitsFit, type Capability, type Catalogue, type Role, type RoutineEntry, type Scene, type SceneTag, type Step } from "../../shared/cast/catalogue.ts";
+import { inHours, mixFor, type Mix } from "../../shared/cast/mixes.ts";
 import { specOf } from "../../shared/cast/verbs.ts";
 import { DEFAULT_SETTINGS, type CastSettings, type Casting, type Character, type Pace, type Part, type Region, type Spot, type Story } from "../../shared/cast/state.ts";
 import { Rng } from "../../shared/rng.ts";
+import { Density, Governor, VIEW_M } from "./density.ts";
 import { DUE_MOST, KeptSurvivors, meets, saw, type CastSurvivors, type FollowUp } from "./memory.ts";
 import { People } from "./people.ts";
-import { PACE_STORIES, Regions } from "./regions.ts";
+import { PACE_SHARE, Regions } from "./regions.ts";
 import { REGION_SIZE, Spots } from "./spots.ts";
 import type { CastPlayer, CastWorld } from "./world.ts";
 
@@ -36,6 +38,44 @@ const ENTER_SPREAD_S = 40;
 export const RISE_GRACE_S = 600;
 /** Seconds past its time a follow-up that found no place near its player is let go. */
 const FOLLOW_UP_LATE_S = 1800;
+/** Stories woken for one view in one think at most, and the share of its heads a view may be short before it is filled
+ * or over before its oldest story is ended. */
+const FILL_STORIES = 6, FILL_SLACK = 0.05, TRIM_SLACK = 0.3;
+/** Heads a story made to fill a view may have past what the view is short of. */
+const FILL_OVER = 5;
+/** Filling ahead of a moving survivor: the speed it must keep (metres a second), the seconds ahead it looks within the
+ * metres least and most (past everyone's ring), the metres about that point its spots may be, and stories a think. */
+const AHEAD_SPEED = 6, AHEAD_S = 12, AHEAD_LEAST = 320, AHEAD_MOST = 480, AHEAD_R = 100, AHEAD_STORIES = 4;
+/** Walking on: metres about a body whose part ended that its next scene may be, the people besides it a new scene may
+ * need at its least (more would bring a crowd in), and the share of its ask a view may be over and still keep it. */
+const WALK_ON_M = 90, WALK_ON_LEAST = 2, WALK_ON_SLACK = 0.1;
+/** Metres about two who clash that their scene's spot may be. */
+const CLASH_M = 30;
+/** Points of a view its heads are asked at: a grid every 60 m within VIEW_M. */
+const SAMPLES = [-120, -60, 0, 60, 120].flatMap((dz) => [-120, -60, 0, 60, 120].map((dx) => [dx, dz] as const)).filter(([dx, dz]) => Math.hypot(dx, dz) <= VIEW_M);
+
+/** A survivor's view at the last think: what its places ask, who is there and still to come, and its level. */
+export interface ViewCount {
+  asked: number;
+  present: number;
+  coming: number;
+  walking: number;
+  region: number;
+  level: number;
+  auto: boolean;
+  kind: string;
+}
+
+/** Where a story is made: near a point, its spot between `from` and `to` metres off it and, `unseen`, out of every
+ * survivor's sight; for a player, whose memory and spared time it answers to. */
+interface Near {
+  x: number;
+  z: number;
+  player: string;
+  from: number;
+  to: number;
+  unseen?: boolean;
+}
 
 /** How well a scene's kind suits a region's pace: calm fills the quiet, tense and crowds make the peaks. */
 const FIT: Record<Pace, Partial<Record<SceneTag, number>>> = {
@@ -51,6 +91,12 @@ export interface PlayerState {
   safe: boolean;
   /** Tick a hostile scene may next start for it. */
   hostileAt: number;
+  /** Where it was at the last think, and its speed since, metres a second along x and z. */
+  lastX?: number;
+  lastZ?: number;
+  lastT?: number;
+  vx?: number;
+  vz?: number;
 }
 
 export interface Stage {
@@ -58,13 +104,23 @@ export interface Stage {
   readonly count: number;
   /** Its bodies within `r` metres of a point. */
   near(x: number, z: number, r: number): number;
+  /** Its bodies within `r` metres: all, awake, and walking. */
+  census?(x: number, z: number, r: number): { heads: number; awake: number; movers: number };
+  /** Its bodies within `r` metres still in a story (not walking off). */
+  staying?(x: number, z: number, r: number): number;
+  /** Where a body of it is. */
+  where?(pid: number): { x: number; z: number } | null;
   /** Whether a person has a body in the world now; and every person who has. */
   has(character: string): boolean;
   people(): Iterable<string>;
+  /** People about a story's place who may be taken into one of its roles, `most` at most, none of `not`: nearest first. */
+  takers?(sc: Scene, s: Story, role: Role, most: number, not: ReadonlySet<string>): Character[];
+  /** Whether a person's body is in a story it may be taken from (idling, or its part over). */
+  interruptible?(character: string): boolean;
   /** A story wakes for players: its people should come in from where no one is. */
   enter(story: Story): void;
-  /** A story is over or let go: any bodies still in it leave. */
-  end(story: Story): void;
+  /** A story is over or let go: any bodies still in it walk on, or leave with `home`. */
+  end(story: Story, home?: boolean): void;
 }
 
 export class Cast {
@@ -75,6 +131,11 @@ export class Cast {
   readonly people: People;
   readonly regions: Regions;
   readonly spots: Spots;
+  /** Each region's level, an admin's or its own, and the governor over every view's heads. */
+  readonly density: Density;
+  readonly governor = new Governor();
+  /** Each survivor's view at the last think, by name. */
+  readonly views = new Map<string, ViewCount>();
   readonly stories = new Map<string, Story>();
   readonly players = new Map<string, PlayerState>();
   /** The survivors' own memory of Cast and the outcomes it gives them: on their records in a server (survivors.ts). */
@@ -86,6 +147,8 @@ export class Cast {
   stage: Stage | null = null;
   /** What an admin chose of who plays what (server/admin/cast.ts). */
   casting: Casting = { looks: {}, roles: {} };
+  /** An admin's verdict on each scene auditioned (the console's cast rate): it scales how often the scene plays. */
+  ratings: Record<string, Rating> = {};
   /** A named person's name in the people store by its id, or null where the store holds none (the host's). */
   personName: (id: number) => string | null = () => null;
   /** Trouble about the map: where, and the tick it is over. */
@@ -93,7 +156,7 @@ export class Cast {
   /** Stories a player engaged with since the planner last looked: it takes them first (server/cast/planner.ts). */
   readonly wakes = new Set<string>();
   /** Counts for the admin page and tests. */
-  readonly counts = { planned: 0, woken: 0, filled: 0, done: 0, letGo: 0 };
+  readonly counts = { planned: 0, woken: 0, filled: 0, ahead: 0, done: 0, letGo: 0 };
   private nextStory = 1;
   private lastThink = -Infinity;
   private readonly rng: Rng;
@@ -106,6 +169,7 @@ export class Cast {
     this.people = new People(cat);
     this.regions = new Regions(seed ^ 0x9e3779b9);
     this.spots = new Spots(world);
+    this.density = new Density(this.spots);
     this.can = new Set(can);
     this.rng = new Rng(seed);
   }
@@ -141,7 +205,7 @@ export class Cast {
     for (const s of [...this.stories.values()]) {
       if (!this.libraryIds.has(s.scene) || JSON.stringify(next.get(s.scene)) === JSON.stringify(this.scenes.get(s.scene))) continue;
       if (s.phase === "planned") this.forget(s);
-      else this.finish(s, tick);
+      else this.finish(s, tick, true);
     }
     for (const id of this.libraryIds) this.scenes.delete(id);
     this.libraryIds = new Set();
@@ -162,11 +226,12 @@ export class Cast {
   }
 
   /** A scene to play for a player `after` seconds on, with the people of `same` roles back in it. */
-  followUp(name: string, scene: string, after: number, same?: Record<string, string>): boolean {
+  followUp(name: string, scene: string, after: number, same?: Record<string, string>, slots?: Record<string, string>): boolean {
     const m = this.survivors.memory(name);
     if (!m || m.due.length >= DUE_MOST || !this.scenes.has(scene)) return false;
     const f: FollowUp = { scene, at: this.world.tick() + Math.round(after * this.world.rate) };
     if (same && Object.keys(same).length) f.same = same;
+    if (slots && Object.keys(slots).length) f.slots = slots;
     m.due.push(f);
     this.survivors.changed(name);
     return true;
@@ -188,7 +253,7 @@ export class Cast {
         const at = this.spots.all[spot]!;
         const story: Story = {
           id: `s${this.nextStory++}`, scene: sc.id, spot, x: at.x, z: at.z, region: this.spots.regionAt(at.x, at.z), phase: "planned", parts: [],
-          choices: this.choose(sc), slots: {}, for: [], engaged: [], importance: 0.6, made: tick, since: tick, planned: -Infinity,
+          choices: this.choose(sc), slots: { ...f.slots }, for: [], engaged: [], importance: 0.6, made: tick, since: tick, planned: -Infinity,
           history: [`a follow-up for ${p.name}`], due: tick, lead: p.name,
         };
         if (f.same) story.same = f.same;
@@ -221,7 +286,150 @@ export class Cast {
     this.followUps(tick, players);
     this.wakeDue(tick, players);
     this.plan(tick, players);
-    for (const p of players) this.wakeFor(p, tick, players);
+    this.moved(tick, players);
+    // An extra nobody met is a seed again once its story is over: a busy city mints thousands an hour.
+    this.people.forgetIdleExtras();
+    for (const p of players) this.fill(p, tick, players);
+    for (const p of players) this.ahead(p, tick, players);
+  }
+
+  /** Each player's speed since the last think, from where it was then. */
+  private moved(tick: number, players: readonly CastPlayer[]): void {
+    for (const p of players) {
+      const st = this.player(p.name);
+      const dt = st.lastT === undefined ? 0 : (tick - st.lastT) / this.world.rate;
+      st.vx = dt > 0 ? (p.x - st.lastX!) / dt : 0;
+      st.vz = dt > 0 ? (p.z - st.lastZ!) / dt : 0;
+      st.lastX = p.x;
+      st.lastZ = p.z;
+      st.lastT = tick;
+    }
+  }
+
+  /** The heads a view about a point asks: each sample's region's level in heads, by its pace, through activity and the
+   * governor. A sample off the map asks none. */
+  asked(x: number, z: number): number {
+    const hour = this.world.hour(), heads = this.settings.levelHeads;
+    let sum = 0;
+    for (const [dx, dz] of SAMPLES) {
+      const px = x + dx, pz = z + dz;
+      if (px < 0 || pz < 0 || px >= this.world.sizeX || pz >= this.world.sizeZ) continue;
+      const r = this.spots.regionAt(px, pz);
+      sum += (heads[this.density.level(r, hour).level] ?? 0) * PACE_SHARE[this.regions.byIndex.get(r)?.pace ?? "build"];
+    }
+    return (sum / SAMPLES.length) * this.settings.activity * this.governor.factor;
+  }
+
+  /** People still to come into a view: those of the stories there with no body yet, or a body not yet in it. */
+  private coming(x: number, z: number): number {
+    let n = 0;
+    for (const s of this.stories.values()) {
+      if (s.phase === "planned" || s.phase === "done" || Math.hypot(s.x - x, s.z - z) >= VIEW_M) continue;
+      for (const part of s.parts) {
+        if (part.gone) continue;
+        const at = part.pid === undefined ? null : this.stage?.where?.(part.pid);
+        if (!at || Math.hypot(at.x - x, at.z - z) >= VIEW_M) n++;
+      }
+    }
+    return n;
+  }
+
+  /** A view about a point: what it asks, who is in it and who is still to come. */
+  view(x: number, z: number): ViewCount {
+    const seen = this.stage?.census?.(x, z, VIEW_M) ?? { heads: 0, awake: 0, movers: 0 };
+    const region = this.spots.regionAt(x, z), lv = this.density.level(region, this.world.hour());
+    return { asked: this.asked(x, z), present: seen.heads, coming: this.coming(x, z), walking: seen.movers, region, level: lv.level, auto: lv.auto, kind: lv.kind };
+  }
+
+  /**
+   * Fills a player's view toward the heads its places ask: planned stories near it first, then stories made at spots in
+   * its view from their mixes, a crowd sized to what is short. A view holding far more than it asks (its level fell)
+   * ends its oldest everyday story, whose people walk off.
+   */
+  private fill(p: CastPlayer, tick: number, players: readonly CastPlayer[]): void {
+    const v = this.view(p.x, p.z);
+    this.views.set(p.name, v);
+    let short = v.asked - v.present - v.coming;
+    if (short < Math.max(1, v.asked * FILL_SLACK)) {
+      const staying = this.stage?.staying?.(p.x, p.z, VIEW_M) ?? v.present;
+      if (staying + v.coming > v.asked + Math.max(4, v.asked * TRIM_SLACK)) this.trim(p, tick);
+      return;
+    }
+    const m = this.survivors.memory(p.name);
+    for (let n = 0; n < FILL_STORIES && short >= 1 && this.bodies() < this.settings.maxBodies; n++) {
+      let best: Story | null = null, bestD = Infinity;
+      for (const s of this.stories.values()) {
+        if (s.phase !== "planned" || s.due !== undefined) continue;
+        const d = Math.hypot(s.x - p.x, s.z - p.z);
+        if (d > VIEW_M || d >= bestD || this.alarmed(s.x, s.z)) continue;
+        const sc = this.scenes.get(s.scene)!;
+        if (least(sc) > short + FILL_OVER || (sc.hostile && !this.hostileFor(p.name, tick)) || (!everyday(sc) && !this.fits(sc, p.name, tick, m))) continue;
+        best = s;
+        bestD = d;
+      }
+      if (!best) {
+        // At its size, the oldest planned story makes room (first in, first out).
+        if (this.stories.size >= this.settings.size && !this.letOldestGo()) return;
+        best = this.make(this.spots.regionAt(p.x, p.z), tick, { x: p.x, z: p.z, player: p.name, from: FILL_NEAR, to: VIEW_M }, short + FILL_OVER);
+        if (!best) return;
+        this.counts.filled++;
+      }
+      best.filled = true;
+      this.wake(best, tick, players, Math.ceil(short));
+      if (best.phase === "planned") return;
+      short -= best.parts.length;
+    }
+  }
+
+  /** Lets the oldest planned story go, to make room; false if none is only planned. */
+  private letOldestGo(): boolean {
+    let oldest: Story | null = null;
+    for (const s of this.stories.values()) if (s.phase === "planned" && s.due === undefined && (!oldest || s.made < oldest.made)) oldest = s;
+    if (!oldest) return false;
+    this.forget(oldest);
+    this.counts.letGo++;
+    return true;
+  }
+
+  /** The oldest story the filler woke in a player's view ends, but for a situation or one a player met. */
+  private trim(p: CastPlayer, tick: number): void {
+    let oldest: Story | null = null;
+    for (const s of this.stories.values()) {
+      if ((s.phase !== "entering" && s.phase !== "active") || !s.filled || s.engaged.length || s.importance >= 0.5) continue;
+      if (this.scenes.get(s.scene)?.beats || Math.hypot(s.x - p.x, s.z - p.z) >= VIEW_M) continue;
+      if (!oldest || (s.began ?? s.made) < (oldest.began ?? oldest.made)) oldest = s;
+    }
+    if (oldest) {
+      oldest.history.push("ended: more people about than the place asks");
+      this.finish(oldest, tick);
+    }
+  }
+
+  /**
+   * Ahead of a player moving fast (a driver), where it will be in some seconds, past everyone's ring: places there short
+   * of their heads get people stood in place already, mid-activity, so the street is alive as it arrives.
+   */
+  private ahead(p: CastPlayer, tick: number, players: readonly CastPlayer[]): void {
+    const st = this.player(p.name), speed = Math.hypot(st.vx ?? 0, st.vz ?? 0);
+    if (speed < AHEAD_SPEED) return;
+    const lead = Math.min(AHEAD_MOST, Math.max(AHEAD_LEAST, speed * AHEAD_S));
+    const x = p.x + (st.vx! / speed) * lead, z = p.z + (st.vz! / speed) * lead;
+    if (x < 0 || z < 0 || x >= this.world.sizeX || z >= this.world.sizeZ) return;
+    const v = this.view(x, z);
+    let short = v.asked - v.present - v.coming;
+    if (short < Math.max(1, v.asked * FILL_SLACK)) return;
+    for (let n = 0; n < AHEAD_STORIES && short >= 1 && this.bodies() < this.settings.maxBodies; n++) {
+      if (this.stories.size >= this.settings.size && !this.letOldestGo()) return;
+      const s = this.make(this.spots.regionAt(x, z), tick, { x, z, player: p.name, from: 0, to: AHEAD_R, unseen: true }, short + FILL_OVER);
+      if (!s) return;
+      s.asked = { ahead: true };
+      s.filled = true;
+      s.history.push(`stood ahead of ${p.name}`);
+      this.counts.ahead++;
+      this.wake(s, tick, players, Math.ceil(short));
+      if (s.phase === "planned") return;
+      short -= s.parts.length;
+    }
   }
 
   /** Bodies in the world (the stage's, those walking off from stories already over among them) and those stories are
@@ -231,18 +439,6 @@ export class Cast {
     for (const s of this.stories.values()) {
       if (s.phase !== "entering" && s.phase !== "active" && s.phase !== "leaving") continue;
       for (const p of s.parts) if (!p.gone && (!this.stage || p.pid === undefined)) n++;
-    }
-    return n;
-  }
-
-  /** Bodies about a player: the stage's within its reach (those walking off from stories already over among them), and
-   * those its stories are still to bring in. */
-  bodiesFor(name: string): number {
-    const p = this.world.players().find((q) => q.name === name);
-    let n = this.stage && p ? this.stage.near(p.x, p.z, AWAY_M) : 0;
-    for (const s of this.stories.values()) {
-      if ((s.phase !== "entering" && s.phase !== "active" && s.phase !== "leaving") || !s.for.includes(name)) continue;
-      for (const part of s.parts) if (!part.gone && (!this.stage || part.pid === undefined)) n++;
     }
     return n;
   }
@@ -284,43 +480,100 @@ export class Cast {
     }
   }
 
-  /** A planned story in a region (or near a point), of a scene that suits the region's pace, at a spot that fits it. */
-  private make(region: number, tick: number, near: { x: number; z: number; player: string } | null): Story | null {
+  /**
+   * A planned story in a region (or near a point): a free spot first, then a scene from that spot's mix at this hour
+   * that fits its place and the region's pace, with the mix's choices held; a spot with no mix draws from every scene.
+   * No scene of more than `most` people at its least.
+   */
+  private make(region: number, tick: number, near: Near | null, most = Infinity): Story | null {
     const r = this.regions.get(region, tick);
     const hour = this.world.hour();
-    const options: [Scene, number][] = [];
     const m = near ? this.survivors.memory(near.player) : null;
-    for (const sc of this.scenes.values()) {
-      if (sc.weight <= 0 || sc.placeholder || !sc.needs.every((n) => this.can.has(n))) continue;
-      if (sc.hours && !sc.hours.some(([a, b]) => hour >= a && hour < b)) continue;
-      if ((r.cooldowns[sc.id] ?? 0) > tick) continue;
-      if (sc.hostile && this.settings.hostility === 0) continue;
-      if (near) {
-        if (!this.fits(sc, near.player, tick, m)) continue;
-        if (sc.hostile && !this.hostileFor(near.player, tick)) continue;
-      }
-      const fit = sc.tags.reduce((a, t) => a + (FIT[r.pace][t] ?? 1), 0) / sc.tags.length;
-      options.push([sc, sc.weight * fit]);
-    }
-    // Any that fits, by its weight: a rare one comes up now and then, and never always the same thing.
-    const top = options;
-    while (top.length) {
-      const k = weightedIndex(this.rng, top.map((o) => o[1]));
-      const sc = top[k]![0];
-      top.splice(k, 1);
-      const spot = this.spotFor(sc, region, near);
-      if (spot < 0) continue;
+    const mixes = this.cat.mixes ?? [];
+    const usable = (sc: Scene, mixed: boolean): boolean => {
+      if (this.rated(sc) === 0 || this.toneOff(sc)) return false;
+      if (sc.weight <= 0 || sc.placeholder || !sc.needs.every((n) => this.can.has(n)) || least(sc) > most) return false;
+      // A mix's hours stand for its scenes' own.
+      if (!mixed && !inHours(sc.hours, hour)) return false;
+      if ((!everyday(sc) && (r.cooldowns[sc.id] ?? 0) > tick) || (sc.hostile && this.settings.hostility === 0)) return false;
+      return !near || ((everyday(sc) || this.fits(sc, near.player, tick, m)) && (!sc.hostile || this.hostileFor(near.player, tick)));
+    };
+    const fit = (sc: Scene) => sc.tags.reduce((a, t) => a + (FIT[r.pace][t] ?? 1), 0) / sc.tags.length;
+    const spots = this.openSpots(near ? this.around(near.x, near.z) : [region], near);
+    // A kind of spot that had nothing to play is not tried again.
+    const failed = new Set<string>();
+    for (let tries = 0; tries < 8 && spots.length; tries++) {
+      const spot = spots.splice(this.rng.int(spots.length), 1)[0]!;
       const at = this.spots.all[spot]!;
-      const choices = this.choose(sc);
+      const mix: Mix | null = mixFor(mixes, at.tags, hour);
+      const kind = mix?.id ?? at.tags.join(",");
+      if (failed.has(kind)) {
+        tries--;
+        continue;
+      }
+      const options: [Scene, number, Record<string, string> | undefined][] = [];
+      for (const e of mix?.scenes ?? []) {
+        const sc = this.scenes.get(e.scene);
+        if (sc && usable(sc, true) && this.suits(sc, at, region)) options.push([sc, e.w * fit(sc) * this.rated(sc), e.choices]);
+      }
+      // A mix with nothing it can play here (a road's, with no driving) leaves the spot to every scene.
+      const mixed = options.length > 0;
+      if (!mixed) for (const sc of this.scenes.values()) if (usable(sc, false) && this.suits(sc, at, region)) options.push([sc, sc.weight * fit(sc) * this.rated(sc), undefined]);
+      if (!options.length) {
+        failed.add(kind);
+        continue;
+      }
+      // Any that fits, by its weight: a rare one comes up now and then, and never always the same thing.
+      const [sc, , held] = options[weightedIndex(this.rng, options.map((o) => o[1]))]!;
       const story: Story = {
         id: `s${this.nextStory++}`, scene: sc.id, spot, x: at.x, z: at.z, region: this.spots.regionAt(at.x, at.z), phase: "planned", parts: [],
-        choices, slots: {}, for: [], engaged: [], importance: 0, made: tick, since: tick, planned: -Infinity, history: [],
+        choices: { ...this.choose(sc), ...held }, slots: {}, for: [], engaged: [], importance: 0, made: tick, since: tick, planned: -Infinity,
+        history: mixed ? [`from the ${mix!.name.toLowerCase()} mix`] : [],
       };
       this.stories.set(story.id, story);
       this.counts.planned++;
       return story;
     }
     return null;
+  }
+
+  /** How a judged scene's weight is scaled: cut never plays, keep as written, funny three times as often. */
+  rated(sc: Scene): number {
+    const v = this.ratings[sc.id]?.verdict;
+    return v === "cut" ? 0 : v === "funny" ? 3 : 1;
+  }
+
+  /** Whether a scene has a kind of humour this world switched off. */
+  toneOff(sc: Scene): boolean {
+    return !!sc.tone?.some((t) => this.settings.tonesOff.includes(t));
+  }
+
+  /** Whether a scene plays at a spot: one of its place's tags (but quiet and busy, which only say when) is the spot's,
+   * and a quiet one is not where players have been much. */
+  private suits(sc: Scene, at: Spot, region: number): boolean {
+    const tags = sc.place.tags.filter((t) => t !== "quiet" && t !== "busy");
+    if (sc.place.tags.includes("quiet") && this.regions.get(region, this.world.tick()).heat > 1.5) return false;
+    return (tags.length ? tags : sc.place.tags).some((t) => at.tags.includes(t));
+  }
+
+  /** The spots of some regions a new story may have: none a story has, nor near trouble; near a point, within its
+   * metres and, if asked, out of everyone's sight. */
+  private openSpots(regions: readonly number[], near: Near | null): number[] {
+    const taken = new Set<number>();
+    for (const s of this.stories.values()) if (s.phase !== "done") taken.add(s.spot);
+    const out: number[] = [];
+    for (const r of regions) {
+      for (const i of this.spots.in(r)) {
+        if (taken.has(i)) continue;
+        const s = this.spots.all[i]!;
+        if (near) {
+          const d = Math.hypot(s.x - near.x, s.z - near.z);
+          if (d < near.from || d > near.to || (near.unseen && this.world.seen(s.x, s.z))) continue;
+        }
+        if (!this.alarmed(s.x, s.z)) out.push(i);
+      }
+    }
+    return out;
   }
 
   /** A spot of the scene's tags in the region; near a player, one in its sight but not on top of it. */
@@ -367,49 +620,14 @@ export class Cast {
     return tick >= p.hostileAt && tick - p.rose >= RISE_GRACE_S * this.world.rate && !p.safe;
   }
 
-  /** Wakes stories for a player who has fewer than its region's pace wants: a planned one near it, or one made now. */
-  private wakeFor(p: CastPlayer, tick: number, players: readonly CastPlayer[]): void {
-    const r = this.regions.get(this.spots.regionAt(p.x, p.z), tick);
-    const want = Math.round(PACE_STORIES[r.pace] * this.settings.activity);
-    const mine = this.storiesFor(p);
-    if (mine.length >= want) return;
-    if (this.bodiesFor(p.name) >= this.settings.maxPerPlayer || this.bodies() >= this.settings.maxBodies) return;
-    let best: Story | null = null, bestD = Infinity;
-    const m = this.survivors.memory(p.name);
-    for (const s of this.stories.values()) {
-      if (s.phase !== "planned" || s.due !== undefined) continue;
-      const sc = this.scenes.get(s.scene)!;
-      const d = Math.hypot(s.x - p.x, s.z - p.z);
-      if (d > WAKE_M || d >= bestD || this.alarmed(s.x, s.z)) continue;
-      if (sc.hostile && !this.hostileFor(p.name, tick)) continue;
-      if (!this.fits(sc, p.name, tick, m)) continue;
-      best = s;
-      bestD = d;
-    }
-    if (!best) {
-      // At its size, the oldest planned story makes room (first in, first out).
-      if (this.stories.size >= this.settings.size) {
-        let oldest: Story | null = null;
-        for (const s of this.stories.values()) if (s.phase === "planned" && (!oldest || s.made < oldest.made)) oldest = s;
-        if (!oldest) return;
-        this.forget(oldest);
-        this.counts.letGo++;
-      }
-      best = this.make(this.spots.regionAt(p.x, p.z), tick, { x: p.x, z: p.z, player: p.name });
-      if (best) this.counts.filled++;
-    }
-    if (best) this.wake(best, tick, players);
-  }
-
-  /** A story wakes: its roles are cast, it is the players' near it, and the stage brings its people in. */
-  wake(s: Story, tick: number, players: readonly CastPlayer[]): void {
+  /** A story wakes: its roles are cast, it is the players' near it, and the stage brings its people in. A crowd is
+   * `want` people where a view is filled, within the server's bodies; `own` is a person in the world who plays a role
+   * of it first (one walking on to it). */
+  wake(s: Story, tick: number, players: readonly CastPlayer[], want?: number, own?: { role: string; c: Character }): void {
     const sc = this.scenes.get(s.scene)!;
     const near = players.filter((p) => Math.hypot(p.x - s.x, p.z - s.z) < AWAY_M).map((p) => p.name);
-    // Room: within the server's bodies, and (but for a crowd, which keeps to its own cap) each player's near it.
-    let room = Math.max(0, this.settings.maxBodies - this.bodies());
-    // A crowd keeps to its own cap, and police coming to trouble to the server's alone.
-    if (!sc.tags.includes("crowd") && s.due === undefined) for (const name of near) room = Math.min(room, Math.max(0, this.settings.maxPerPlayer - this.bodiesFor(name)));
-    const parts = this.castRoles(sc, s, tick, room, near);
+    const room = Math.max(0, this.settings.maxBodies - this.bodies());
+    const parts = this.castRoles(sc, s, tick, room, near, want, own);
     if (!parts.length) return;
     s.parts = parts;
     s.for = near;
@@ -437,56 +655,240 @@ export class Cast {
   }
 
   /**
-   * Who plays each role, all of them or none: featured people free near the region first (regulars come back, those who
-   * know a player near before others; a featured one of an everyday kind, met once, comes back now and then), else new
-   * people. A crowd's size follows activity and the region's heat, within the crowd and body caps. Nobody is cast twice,
-   * and a cast that cannot be filled takes nobody and leaves no one new behind.
+   * Whether a place holds more than the views about it ask, by the last think: true where any survivor's view about it
+   * is over (one there should go), false where every view about it has room, null where it is in no survivor's view.
    */
-  private castRoles(sc: Scene, s: Story, tick: number, room: number, players: readonly string[]): Part[] {
+  crowded(x: number, z: number): boolean | null {
+    let seen = false;
+    for (const p of this.world.players()) {
+      if (Math.hypot(p.x - x, p.z - z) >= VIEW_M) continue;
+      seen = true;
+      const v = this.views.get(p.name);
+      if (v && v.present + v.coming > Math.ceil(v.asked * (1 + WALK_ON_SLACK))) return true;
+    }
+    return seen ? false : null;
+  }
+
+  /**
+   * What a person in the world does now its part is over, by its archetype's routine and the hour: it joins a story near
+   * of a scene that passes time (people idling at a corner), or a new story is made for it at a spot near (its haunts
+   * first, for a featured one), with as few others as the scene allows, taken from the people about where they may be.
+   * The story and its part for the person, or null when it goes home (or nothing near suits): it leaves.
+   */
+  walkOn(c: Character, x: number, z: number, tick: number, players: readonly CastPlayer[]): { story: Story; part: Part } | null {
+    const a = this.people.archetype(c.archetype);
+    if (!this.settings.enabled || !a?.routine?.length || c.dead || c.person !== undefined) return null;
+    const hour = this.world.hour();
+    const entries = a.routine.filter((e) => e.w > 0 && inSpan(e.hours, hour));
+    // Tried in an order drawn by weight, until one works; home, and it goes.
+    while (entries.length) {
+      const e = entries.splice(weightedIndex(this.rng, entries.map((x) => x.w)), 1)[0]!;
+      if (e.scene === undefined && !e.tags?.length) return null;
+      const got = this.join(c, a.id, e, x, z, tick) ?? this.begin(c, a.id, e, x, z, tick, players);
+      if (got) return got;
+    }
+    return null;
+  }
+
+  /** A role a person of an archetype may play in a scene: the first that lists it. */
+  private roleFor(sc: Scene, archetype: string): Role | null {
+    return sc.roles.find((r) => r.archetypes.includes(archetype)) ?? null;
+  }
+
+  /** Whether a new story of a scene may be made for one walking on: castable, no situation, condition or hostility, a
+   * role it may play, and few others at its least (a crowd is joined, never begun so). */
+  private walkable(sc: Scene | undefined, archetype: string): sc is Scene {
+    if (!sc || sc.placeholder || !sc.needs.every((n) => this.can.has(n)) || !everyday(sc) || this.rated(sc) === 0 || this.toneOff(sc)) return false;
+    return !!this.roleFor(sc, archetype) && least(sc) <= 1 + WALK_ON_LEAST;
+  }
+
+  /** Joins a running story near of a scene that passes time, with room in the role and none of a hostile side in it. */
+  private join(c: Character, archetype: string, e: RoutineEntry, x: number, z: number, tick: number): { story: Story; part: Part } | null {
+    const faction = this.people.archetype(archetype)?.faction;
+    let best: Story | null = null, bestD = WALK_ON_M;
+    for (const s of this.stories.values()) {
+      if (s.phase !== "active" || s.asked?.now || s.id === c.story) continue;
+      const sc = this.scenes.get(s.scene);
+      if (!sc?.idle || this.rated(sc) === 0 || (e.scene !== undefined && e.scene !== sc.id) || (e.tags && !sc.place.tags.some((t) => e.tags!.includes(t)))) continue;
+      const d = Math.hypot(s.x - x, s.z - z);
+      if (d >= bestD) continue;
+      const role = this.roleFor(sc, archetype);
+      if (!role || s.parts.filter((p) => p.role === role.role && !p.gone).length >= role.count[1]) continue;
+      if (faction && s.parts.some((p) => !p.gone && stanceOf(this.cat, faction, this.people.archetype(this.people.byId.get(p.character)?.archetype ?? "")?.faction) === "hostile")) continue;
+      best = s;
+      bestD = d;
+    }
+    if (!best) return null;
+    const sc = this.scenes.get(best.scene)!, role = this.roleFor(sc, archetype)!;
+    const part: Part = { character: c.id, role: role.role, step: 0, since: tick };
+    best.parts.push(part);
+    this.dress(sc, best, [part], tick);
+    delete part.enterAt;
+    c.story = best.id;
+    best.history.push(`${c.name} joined`);
+    if (best.history.length > 24) best.history.splice(1, 1);
+    return { story: best, part };
+  }
+
+  /** A new story for a person at a spot near: of the entry's scene, or one from the mix of a spot with its tags. */
+  private begin(c: Character, archetype: string, e: RoutineEntry, x: number, z: number, tick: number, players: readonly CastPlayer[]): { story: Story; part: Part } | null {
+    const hour = this.world.hour();
+    const named = e.scene !== undefined ? this.scenes.get(e.scene) : undefined;
+    if (e.scene !== undefined && !this.walkable(named, archetype)) return null;
+    const haunts = c.haunts ?? [];
+    let best: [number, Scene, Record<string, string> | undefined] | null = null, bestScore = Infinity;
+    for (const i of this.openSpots(this.around(x, z), { x, z, player: "", from: 0, to: WALK_ON_M })) {
+      const at = this.spots.all[i]!;
+      if (e.tags && !e.tags.some((t) => at.tags.includes(t))) continue;
+      let sc: Scene | undefined = named, held: Record<string, string> | undefined;
+      if (sc) {
+        if (!this.suits(sc, at, this.spots.regionAt(at.x, at.z))) continue;
+      } else {
+        const mix = mixFor(this.cat.mixes ?? [], at.tags, hour);
+        const options = (mix?.scenes ?? []).filter((m) => m.w > 0 && this.walkable(this.scenes.get(m.scene), archetype));
+        if (!options.length) continue;
+        const m = options[weightedIndex(this.rng, options.map((o) => o.w))]!;
+        sc = this.scenes.get(m.scene)!;
+        held = m.choices;
+      }
+      // Near, and nearer still to a haunt: a regular keeps to its blocks.
+      let score = Math.hypot(at.x - x, at.z - z) + this.rng.float() * 20;
+      for (const h of haunts) if (Math.hypot(at.x - h.x, at.z - h.z) < 40) score -= 60;
+      if (score < bestScore) (best = [i, sc, held]), (bestScore = score);
+    }
+    // At its size, the oldest planned story makes room, once a spot is found.
+    if (!best || (this.stories.size >= this.settings.size && !this.letOldestGo())) return null;
+    const [spot, sc, held] = best, at = this.spots.all[spot]!;
+    const story: Story = {
+      id: `s${this.nextStory++}`, scene: sc.id, spot, x: at.x, z: at.z, region: this.spots.regionAt(at.x, at.z), phase: "planned", parts: [],
+      choices: { ...this.choose(sc), ...held }, slots: {}, for: [], engaged: [], importance: 0, made: tick, since: tick, planned: -Infinity,
+      history: [`${c.name} walked on to it`], filled: true,
+    };
+    this.stories.set(story.id, story);
+    this.counts.planned++;
+    this.wake(story, tick, players, undefined, { role: this.roleFor(sc, archetype)!.role, c });
+    const part = story.parts.find((p) => p.character === c.id);
+    if (story.phase === "planned" || !part) {
+      this.forget(story);
+      return null;
+    }
+    return { story, part };
+  }
+
+  /**
+   * Two of hostile sides met at (x, z): the clash scene of one of them plays there, its roles taken from the people
+   * about as they may be, if the server's hostility, the region's cooldown and every survivor near allow it. The story,
+   * or null.
+   */
+  clash(scene: string, x: number, z: number, tick: number, players: readonly CastPlayer[]): Story | null {
+    const sc = this.scenes.get(scene);
+    if (!sc || sc.placeholder || !sc.needs.every((n) => this.can.has(n)) || (sc.hostile && this.settings.hostility === 0) || this.rated(sc) === 0 || this.toneOff(sc)) return null;
+    const region = this.spots.regionAt(x, z);
+    if ((this.regions.get(region, tick).cooldowns[sc.id] ?? 0) > tick || this.alarmed(x, z)) return null;
+    if (sc.hostile && players.some((p) => Math.hypot(p.x - x, p.z - z) < AWAY_M && !this.hostileFor(p.name, tick))) return null;
+    if (this.stories.size >= this.settings.size && !this.letOldestGo()) return null;
+    let spot = -1, bestD = CLASH_M;
+    for (const i of this.openSpots(this.around(x, z), { x, z, player: "", from: 0, to: CLASH_M })) {
+      const at = this.spots.all[i]!, d = Math.hypot(at.x - x, at.z - z);
+      if (d < bestD && this.suits(sc, at, region)) (spot = i), (bestD = d);
+    }
+    if (spot < 0) spot = this.spots.add({ x, z, tags: sc.place.tags, cap: 12 });
+    const at = this.spots.all[spot]!;
+    const story: Story = {
+      id: `s${this.nextStory++}`, scene: sc.id, spot, x: at.x, z: at.z, region, phase: "planned", parts: [], choices: this.choose(sc), slots: {},
+      for: [], engaged: [], importance: 0.4, made: tick, since: tick, planned: -Infinity, history: ["rivals met here"],
+    };
+    this.stories.set(story.id, story);
+    this.counts.planned++;
+    this.wake(story, tick, players);
+    if (story.phase !== "planned") return story;
+    this.forget(story);
+    return null;
+  }
+
+  /**
+   * Who plays each role, all of them or none: a person walking on to it first, then people about the place idling or
+   * done with their part (the stage's takers), then featured people free near the region (regulars come back, those who
+   * know a player near before others, those whose haunts are here; a featured one of an everyday kind, met once, comes
+   * back now and then), else new people. A crowd's size follows activity and the region's heat, within the crowd and
+   * body caps; people taken from about need no room. Nobody is cast twice, and a cast that cannot be filled takes nobody
+   * and leaves no one new behind.
+   */
+  private castRoles(sc: Scene, s: Story, tick: number, room: number, players: readonly string[], want?: number, own?: { role: string; c: Character }): Part[] {
     const parts: Part[] = [];
     const chosen = new Set<string>(), minted: string[] = [];
-    // Nobody already in the world in another body, nor cast twice here (chosen ones join it as they are cast).
+    // Nobody already in the world in another body, nor cast twice here (chosen ones join it as they are cast). People
+    // about who may be taken from what they do come in as takers, not through here.
     const busy = new Set<string>(this.stage ? this.stage.people() : []);
     const heat = this.regions.get(s.region, tick).heat;
     const cols = this.spots.cols;
     const near = (h: number) => Math.abs((h % cols) - (s.region % cols)) <= 2 && Math.abs(Math.floor(h / cols) - Math.floor(s.region / cols)) <= 2;
+    const here = { x: s.x, z: s.z, hour: this.world.hour(), tick, rate: this.world.rate };
     const undo = (): Part[] => {
       for (const id of minted) this.people.byId.delete(id);
       return [];
     };
+    const take = (c: Character, role: Role) => {
+      chosen.add(c.id);
+      busy.add(c.id);
+      parts.push({ character: c.id, role: role.role, step: 0, since: tick });
+    };
+    let made = 0;
     // An admin's head count goes to the scene's biggest role.
     const counted = s.asked?.count === undefined ? null : sc.roles.reduce((a, r) => (r.count[1] > a.count[1] ? r : a));
     for (const role of sc.roles) {
       const named = this.casting.roles[`${sc.id}/${role.role}`] ?? role.person;
       const [lo, hi] = role.count;
       let n = lo + this.rng.int(hi - lo + 1);
-      if (sc.tags.includes("crowd")) n = Math.round(lo + (hi - lo) * Math.min(1, (0.3 + heat * 0.25) * this.settings.activity * (0.6 + this.rng.float() * 0.4)));
+      // A crowd filling a view is as many as it is short of, the other roles taken first; else by heat and activity.
+      const others = sc.roles.reduce((a, o) => (o === role ? a : a + o.count[0]), 0);
+      if (sc.tags.includes("crowd")) n = want !== undefined ? Math.max(lo, Math.min(hi, want - others)) : Math.round(lo + (hi - lo) * Math.min(1, (0.3 + heat * 0.25) * this.settings.activity * (0.6 + this.rng.float() * 0.4)));
       if (role === counted) n = Math.max(lo, s.asked!.count!);
-      n = Math.min(n, sc.tags.includes("crowd") ? this.settings.crowdMax : n, room - parts.length);
+      // One walking on to a scene plays its role with as few others in it as the role allows.
+      const mine = own?.role === role.role ? own.c : null;
+      if (mine) n = Math.max(1, lo);
+      n = Math.min(n, sc.tags.includes("crowd") ? this.settings.crowdMax : n);
+      // People about first: those who come in by car or ride, an admin's people there at once and those stood in place
+      // ahead of a survivor are not taken from what they do.
+      const first = stepsOf(sc, startOf(sc), role.role)[0]?.do;
+      const about = this.stage?.takers && !s.asked?.now && !s.asked?.ahead && first !== "drive" && first !== "ride" ? this.stage.takers(sc, s, role, n - (mine ? 1 : 0), mine ? new Set([...chosen, mine.id]) : chosen) : [];
+      n = Math.min(n, (mine ? 1 : 0) + about.length + Math.max(0, room - made));
       if (n < lo) return undo();
-      // A follow-up's person comes back to the role it played, if alive and free; else a stranger plays it.
+      let k = 0;
+      if (mine) (take(mine, role), k++);
+      // A follow-up's person comes back to the role it played, if alive and free (or idling about); else a stranger.
       const back = s.same?.[role.role] ? this.people.byId.get(s.same[role.role]!) : undefined;
-      for (let k = 0; k < n; k++) {
-        const again = k === 0 && back && !back.dead && !back.story && !busy.has(back.id) ? back : null;
-        const person = again ?? (k === 0 && named !== undefined ? this.named(named, role.archetypes[0]!, s.region, busy, tick, minted) : null);
+      const idling = !!back && !!this.stage?.interruptible?.(back.id);
+      if (k < n && back && !back.dead && !chosen.has(back.id) && ((!back.story && !busy.has(back.id)) || idling)) {
+        if (!idling) made++;
+        take(back, role);
+        k++;
+      } else if (k === 0 && named !== undefined) {
+        const person = this.named(named, role.archetypes[0]!, s.region, busy, tick, minted);
         if (person) {
-          chosen.add(person.id);
-          busy.add(person.id);
-          parts.push({ character: person.id, role: role.role, step: 0, since: tick });
-          continue;
+          made++;
+          take(person, role);
+          k++;
         }
+      }
+      for (const c of about) {
+        if (k >= n) break;
+        if (chosen.has(c.id)) continue;
+        take(c, role);
+        k++;
+      }
+      for (; k < n; k++) {
         const kind = role.archetypes[this.rng.int(role.archetypes.length)]!;
         const a = this.people.archetype(kind)!;
         // A featured kind always looks for its regulars; an everyday kind's featured ones (met by a player) half the time.
         const look = a.tier === "featured" || this.rng.float() < 0.5;
-        let c = look ? this.people.free(role.archetypes, s.region, near, busy, players) : null;
+        let c = look ? this.people.free(role.archetypes, s.region, near, busy, players, here) : null;
         if (!c) {
           c = this.people.mint(kind, s.region, this.rng.u32(), tick);
           minted.push(c.id);
         }
-        chosen.add(c.id);
-        busy.add(c.id);
-        parts.push({ character: c.id, role: role.role, step: 0, since: tick });
+        made++;
+        take(c, role);
       }
     }
     for (const id of chosen) this.people.byId.get(id)!.story = s.id;
@@ -546,6 +948,32 @@ export class Cast {
     this.counts.planned++;
     this.wake(story, tick, this.world.players());
     return story;
+  }
+
+  /**
+   * A mix played where an admin asks, `count` people in all: scenes drawn from it by weight, a crowd taking what is left
+   * and smaller scenes their own, each as `play` plays it. The stories, none for an unknown mix or nothing it can play.
+   */
+  playMix(id: string, at: { x: number; z: number }, count: number, now = false): Story[] {
+    const mix = this.cat.mixes?.find((m) => m.id === id);
+    const out: Story[] = [];
+    if (!mix) return out;
+    let left = count;
+    for (let k = 0; left > 0 && k < 12; k++) {
+      const options = mix.scenes.flatMap((e) => {
+        const sc = this.scenes.get(e.scene);
+        if (!sc || e.w <= 0 || sc.placeholder || !sc.needs.every((n) => this.can.has(n)) || (sc.hostile && this.settings.hostility === 0) || least(sc) > left) return [];
+        return [{ sc, e, w: e.w * (sc.tags.includes("crowd") && left >= 10 ? 4 : 1) }];
+      });
+      if (!options.length) break;
+      const { sc, e } = options[weightedIndex(this.rng, options.map((o) => o.w))]!;
+      const s = this.play(sc.id, at, { ...(sc.tags.includes("crowd") ? { count: left } : {}), ...(e.choices ? { choices: e.choices } : {}), now, why: `the ${mix.name.toLowerCase()} mix, asked for by an admin` });
+      if (!s) break;
+      out.push(s);
+      if (s.phase === "planned") break;
+      left -= s.parts.length;
+    }
+    return out;
   }
 
   /**
@@ -644,14 +1072,15 @@ export class Cast {
     this.wakes.add(s.id);
   }
 
-  /** A story is over: its people are free again, and the stage sends any still about away. */
-  finish(s: Story, tick: number): void {
+  /** A story is over: its people are free again, and walk on to what they do next, or with `home` (an admin ended it)
+   * the stage sends any still about away. */
+  finish(s: Story, tick: number, home = false): void {
     if (s.phase === "done") return;
     s.phase = "done";
     s.since = tick;
     s.history.push(`ended at tick ${tick}`);
     this.counts.done++;
-    this.stage?.end(s);
+    this.stage?.end(s, home);
     // Its people are free again, but for those whose bodies are still walking off: the stage frees them once gone.
     for (const part of s.parts) {
       const c = this.people.byId.get(part.character);
@@ -670,6 +1099,8 @@ export class Cast {
       players: [...this.players.entries()].map(([n, p]) => [n, { hostileAt: p.hostileAt }]),
       next: this.nextStory,
       casting: this.casting,
+      levels: [...this.density.set.entries()],
+      ratings: this.ratings,
     };
     return JSON.stringify(data);
   }
@@ -699,6 +1130,9 @@ export class Cast {
     for (const [n, p] of data.players) this.player(n).hostileAt = p.hostileAt;
     this.nextStory = Math.max(this.nextStory, data.next);
     this.casting = castingOf(data.casting);
+    const regions = this.spots.cols * this.spots.rows;
+    this.ratings = ratingsOf(data.ratings);
+    for (const [i, level] of Array.isArray(data.levels) ? data.levels : []) if (Number.isInteger(i) && i >= 0 && i < regions && Number.isInteger(level) && level >= 0 && level <= 4) this.density.set.set(i, level);
   }
 
   private forget(s: Story): void {
@@ -721,6 +1155,27 @@ export interface CastSave {
   players: [string, { hostileAt: number }][];
   next: number;
   casting: Casting;
+  /** An admin's level for each region it set, by region index. */
+  levels?: [number, number][];
+  ratings?: Record<string, Rating>;
+}
+
+/** An admin's verdict on a scene: as written, funnier than most, or never again; with a note and who and when. */
+export interface Rating {
+  verdict: "keep" | "funny" | "cut";
+  note?: string;
+  by: string;
+  t: number;
+}
+
+/** Saved verdicts as kept: only those of a known shape. */
+export function ratingsOf(saved: unknown): Record<string, Rating> {
+  const out: Record<string, Rating> = {};
+  for (const [id, v] of Object.entries(saved && typeof saved === "object" ? saved : {})) {
+    const r = (v ?? {}) as Partial<Rating>;
+    if ((r.verdict === "keep" || r.verdict === "funny" || r.verdict === "cut") && typeof r.by === "string" && typeof r.t === "number") out[id] = { verdict: r.verdict, by: r.by, t: r.t, ...(typeof r.note === "string" && r.note ? { note: r.note } : {}) };
+  }
+  return out;
 }
 
 const storeId = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 1;
@@ -754,6 +1209,22 @@ export function timedLength(sc: Scene): number {
     longest = Math.max(longest, 60 + own.reduce((a, b) => a + b, 0));
   }
   return Math.min(sc.most, longest);
+}
+
+/** An everyday scene, which a place may play again and again to keep its people: no situation, condition, repeat rule or
+ * hostility, each of which keeps its cooldowns. */
+export function everyday(sc: Scene): boolean {
+  return !sc.beats && !sc.if && !sc.repeat && !sc.hostile;
+}
+
+/** The fewest people a scene plays with. */
+export function least(sc: Scene): number {
+  return sc.roles.reduce((a, r) => a + r.count[0], 0);
+}
+
+/** Whether an hour is in [from, to) of the day; from above to wraps past midnight. */
+function inSpan([a, b]: readonly [number, number], hour: number): boolean {
+  return a <= b ? hour >= a && hour < b : hour >= a || hour < b;
 }
 
 function weightedIndex(rng: Rng, ws: readonly number[]): number {

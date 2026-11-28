@@ -1,0 +1,35 @@
+{
+  "id": "server:lag_forecast",
+  "name": "Heavy lag over Brickell",
+  "pitch": "A street-corner weatherman in a bow tie forecasts lag like rain and sells umbrellas against rubber-banding. His forecast is perfect: the umbrella is what makes you snap back.",
+  "roles": [
+    { "role": "weatherman", "who": "a weatherman in a bow tie with a pointer and a hand-drawn map of the city on an easel, cast:vendor" },
+    { "role": "customer", "who": "a jogger with an open umbrella who has run past the same lamppost forty-one times, cast:jogger" }
+  ],
+  "place": ["corner", "sidewalk", "busy"],
+  "player": [
+    "Buy an umbrella and try to run with it",
+    "Snap the jogger's umbrella shut, so she runs off for good",
+    "Open an umbrella over the weatherman mid-forecast",
+    "Pay him to forecast a storm over a rival tribe's base"
+  ],
+  "escalates": "With an umbrella over him, he snaps back to the start of his own forecast again and again. A crowd gathers to watch the weather loop, and a dodo that wanders into it each time gets a fan club.",
+  "beats": [
+    "He taps the map and gives the afternoon's lag",
+    "The jogger passes, snaps back, passes again",
+    "He sells, or the player buys, opens or shuts an umbrella",
+    "The forecast comes true on whoever is holding one"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "trade", "give", "crowd"],
+  "lines": [
+    "Heavy rubber-banding over Brickell by four. Bring an umbrella.",
+    "Ninety percent chance of being exactly where you were.",
+    "She isn't lagging, sir. She's holding position. She's rated to.",
+    "Stays where you stand, or your money back. Where you stood.",
+    "Forty-one. Hi again. Forty-two."
+  ],
+  "hours": [6, 20]
+}

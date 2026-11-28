@@ -1,0 +1,82 @@
+{
+  "format": 2,
+  "id": "wild_work:hatchet_or_pick",
+  "name": "Hatchet or pick",
+  "pitch": "A trapper sold the same fresh trike carcass to a tanner and a butcher, ten minutes apart, and drove off. A hatchet takes the hide and a pick takes the meat, so every blow decides whose sale it was, and the carcass rots in ten minutes.",
+  "roles": [
+    { "role": "tanner", "who": "a tanner with a metal hatchet and an order for hide armour due tonight, cast:worker" },
+    { "role": "butcher", "who": "a butcher who runs a meat stall in town, cast:vendor, with a pick, a cooler and a strong swing" }
+  ],
+  "place": ["wilds", "road", "quiet"],
+  "player": [
+    "Hold one of them off while the other works",
+    "Bring a third tool and harvest it yourself",
+    "Broker a split: one end each, alternate blows",
+    "Chase the trapper down for a refund for both",
+    "Buy it off both of them at once and sell it on"
+  ],
+  "could_go": "The player calls alternate blows and counts. The butcher agrees, then swings on the half-count. The tanner sees it, works faster on his own end, and each leaves with about half of what they paid for and the trapper's plate number.",
+  "beats": [
+    "Two people walk up to one dead trike holding the same receipt",
+    "Each reads the other's receipt and swears quietly",
+    "The hatchet goes in; the pick goes in faster",
+    "The carcass starts to grey at the edges",
+    "It is stripped, split, or gone"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["ownership-dispute", "timing-dependency", "conflicting-objectives", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "tanner", "wants": "every hide off it, for an armour order due tonight" },
+    { "role": "butcher", "wants": "every pound of meat, for a stall that opens at six" }
+  ],
+  "without_player": "Fighting would rot it, so they take turns, one blow each, counting out loud. Half a sale each. They part on good terms and agree to buy from that trapper never again, or together.",
+  "interruptions": [
+    "A raptor pack smells the meat: both stop, and work out in one look which of them is slower",
+    "A dodo pecks at the carcass and the two of them chase it off as a team"
+  ],
+  "transferable_roles": [
+    "any two buyers of one find",
+    "a taxidermist in place of the butcher, wanting it whole and unswung"
+  ],
+  "persistent_effects": [
+    "the tanner and the butcher buy jointly from then on, and pay the player to haul",
+    "the trapper's name gets round the stalls, so he sells only to strangers, the player among them"
+  ],
+  "natural_variations": [
+    "a felled tree sold to a carpenter and a thatcher: a hatchet for wood, a pick for thatch",
+    "a metal rock sold to a smith and a stonemason",
+    "a dead rex sold three ways: hide, meat and teeth",
+    "a fallen supply crate sold to two tribes by the man who saw it land"
+  ],
+  "failure_conditions": ["the carcass rots away", "a predator drags it off"],
+  "reusable_mechanics": [
+    "the tool used decides which buyer gets the yield",
+    "one find sold twice by someone who has left",
+    "a deadline set by rot"
+  ],
+  "if_hostile": {
+    "harassed": "They close up shoulder to shoulder, hatchet and pick turned outward, and agree to finish their argument later",
+    "attacked": "The butcher fights better than she looks and goes for the knees with the pick; the tanner keeps harvesting, because that is now his half",
+    "killed": "The survivor picks up the dead one's tool and takes both yields, nods to the player, and leaves",
+    "after": "The dead one's stall or tannery will not serve the player, and the trapper, hearing of it, sells the player a carcass next week that is already stripped"
+  },
+  "worth": [
+    "hide or meat off a trike as a broker's cut",
+    "the trapper's receipt book: everyone he double-sold this week, and where those kills lie",
+    "a standing order: the butcher pays for raw meat delivered by six",
+    "a discount on hide armour from the tanner"
+  ],
+  "needs": ["walk", "emote", "speech", "harvest", "trade", "give", "talk", "memory"],
+  "items": ["core:hatchet_metal", "core:pick_metal", "core:hide", "core:meat"],
+  "new_items": [
+    { "name": "bill of sale", "kind": "document", "why": "the receipt both buyers hold; proves who bought a kill, a tame or a crate, and can be copied or forged" }
+  ],
+  "lines": [
+    "Hatchet's hide, pick's meat. That's not my rule, that's bones.",
+    "He sold it to me at nine.",
+    "He sold it to me at ten past.",
+    "One each. Count with me. One."
+  ]
+}

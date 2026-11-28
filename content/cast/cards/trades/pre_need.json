@@ -1,0 +1,88 @@
+{
+  "format": 2,
+  "id": "trades:pre_need",
+  "name": "Pre-need",
+  "pitch": "A recovery firm sells prepaid contracts: die anywhere and its diver fetches your bag. A new client signs, smiles and walks into the spino's river, where a drowned tribe left its rifles, but the diver has read the small print better than he has.",
+  "roles": [
+    { "role": "diver", "who": "the firm's best recovery diver, cast:worker, in a wetsuit with a hook pole and twelve years of dead men's bags behind her" },
+    { "role": "client", "who": "a cheerful man in new trunks, cast:pedestrian, who has paid one premium and knows what lies on the riverbed" }
+  ],
+  "place": ["river", "park", "quiet"],
+  "player": [
+    "Warn the diver before he goes in",
+    "Race them both to the riverbed",
+    "Buy his contract off him on the bank",
+    "Keep the spino busy while she works",
+    "Sign a contract yourself and die beside the rifles"
+  ],
+  "could_go": "She fetches his bag and nothing else, because clause four says items on the body. On the bank she offers him a second dive for half the rifles, and hires the player to keep the spino busy.",
+  "beats": [
+    "He signs her clipboard and grins",
+    "He wades into the river in his trunks",
+    "The water thrashes once and goes still",
+    "She reads clause four aloud, to nobody",
+    "She dives, bargains, or waits for him to respawn"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["literal-rule", "competent-npc", "conflicting-objectives", "hidden-information"],
+  "npc_objectives": [
+    { "role": "diver", "wants": "to fetch only what the contract covers, and be paid twice for anything more" },
+    { "role": "client", "wants": "the drowned tribe's rifles, fetched by someone else at the firm's risk" }
+  ],
+  "without_player": "She fetches his bag, signs it off, and dives again at dusk on her own account. He respawns, reads clause four, and asks her for a job.",
+  "interruptions": [
+    "A fisherman on the bank has watched that riverbed for a week and wants his share",
+    "The spino goes off after a passing boat, and the riverbed is open for a minute"
+  ],
+  "transferable_roles": [
+    "a rival firm's diver who reads the contract worse",
+    "a tamer who uses the firm to fetch from a rex's den",
+    "a sinkhole, a rooftop or a wild nest in place of the river"
+  ],
+  "persistent_effects": [
+    "the firm adds a clause, and every contract sold to players carries it",
+    "the riverbed loot is gone, or three people know the pin",
+    "the client turns up later as her apprentice, and is not good yet"
+  ],
+  "natural_variations": [
+    "a man who dies on purpose in a rex's den to have his bag fetched past it",
+    "a woman who dies inside a rival tribe's vault to get the firm's crew through the door",
+    "a client who dies on a crumbling roof the firm cannot reach",
+    "two clients who die in the same spot, and one bag is fuller",
+    "a diver who brings up a client's bag that is not his"
+  ],
+  "failure_conditions": ["the client loses his nerve on the bank", "the spino takes the diver too"],
+  "reusable_mechanics": [
+    "a contract to fetch a dead person's bag that players can buy",
+    "an NPC who uses another's service to reach a place he cannot",
+    "loot left by a drowned NPC tribe, as a map pin"
+  ],
+  "if_hostile": {
+    "harassed": "She hooks the player's belt with the pole and offers them a contract, cheap, given their habits",
+    "attacked": "She backs knee-deep into the river and lets the player follow; she knows where the spino rests and they do not",
+    "killed": "Her bag floats. Two divers from the firm come for it by evening and take the rest of the riverbed while they are there",
+    "after": "The firm puts a price on the player's own bag: next time the player dies, its divers get there first and offer the bag back at a fee"
+  },
+  "worth": [
+    "a recovery contract: after a death, the firm fetches the player's bag",
+    "a map pin to the drowned tribe's rifles",
+    "pay in rifles for keeping the spino busy",
+    "her hook pole, which drags a bag out of deep water from the bank"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "carry", "prey", "memory", "follow_up"],
+  "items": ["core:rifle"],
+  "new_items": [
+    { "name": "recovery contract", "kind": "document", "why": "a prepaid fetch of the holder's death bag from anywhere the firm can reach; its clause four is the card" },
+    { "name": "hook pole", "kind": "tool", "why": "pulls a death bag or a dropped item out of deep water or off a ledge from a few metres away" }
+  ],
+  "lines": [
+    "Sign here. And here. And where it says next of kin.",
+    "Clause four. Items on the person. The person, sir.",
+    "He read about the spino. He didn't read about me.",
+    "Half the rifles and I'll go back down. Or you can drown again.",
+    "Twelve years. Nobody dies somewhere dry on purpose."
+  ],
+  "hours": [7, 20]
+}

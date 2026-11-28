@@ -1,0 +1,87 @@
+{
+  "format": 2,
+  "id": "luck:unscratched",
+  "name": "Unscratched",
+  "pitch": "A man respawns in his underwear and runs back for his dropped bag, which held a scratch card he never scratched. The scavenger who got there first will not scratch it, because unscratched it is worth hope, and he will not pay for hope.",
+  "roles": [
+    { "role": "claimant", "who": "a freshly respawned man in his underwear, cast:pedestrian, who spent his last coin on the card before a raptor got him" },
+    { "role": "scavenger", "who": "the quick woman with the shopping trolley from the spawn, cast:vendor, who sells dead men's things and prices by mood" }
+  ],
+  "place": ["spawn", "sidewalk", "quiet"],
+  "player": [
+    "Buy the card unscratched, at the price of hope",
+    "Lend him the money for half of whatever it pays",
+    "Snatch it and scratch it before anyone can stop you",
+    "Tell him you saw it lose, and buy it cheap",
+    "Buy back the rest of his bag from her trolley"
+  ],
+  "could_go": "He offers half the winnings; she wants a price now. The player offers each a fixed sum and they both take it at once. The card wins a crate of jerky and a voucher for a raptor horn.",
+  "beats": [
+    "He runs up in his underwear, pointing at her trolley",
+    "She holds the card up between two fingers",
+    "He says scratch it; she says pay first",
+    "The price rises when he looks keen and falls when he looks away",
+    "Someone scratches it"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["luck", "ownership-dispute", "economic-exploitation", "hidden-information"],
+  "npc_objectives": [
+    { "role": "claimant", "wants": "his card back for what a losing card is worth" },
+    { "role": "scavenger", "wants": "a price for the card while it could still be anything" }
+  ],
+  "without_player": "They meet at one hide and she scratches. It loses. She throws his trousers in for free, because it was a good haggle.",
+  "interruptions": [
+    "The raptor that killed him comes back across the road, and suddenly they are on the same side of the trolley",
+    "A lottery van's loudspeaker reads out a number, and both freeze, because nobody knows if it is this kind of card"
+  ],
+  "transferable_roles": [
+    "any finder and any loser can haggle this way",
+    "a tribe and a raider can haggle the same way over an unopened crate",
+    "a pawnbroker can stand in for the scavenger"
+  ],
+  "persistent_effects": [
+    "a winner remembers who helped and sends a share later",
+    "the scavenger starts saving unscratched cards for the player at a set price",
+    "the claimant buys a new card at the same kiosk every day, and the kiosk knows the player"
+  ],
+  "natural_variations": [
+    "a sealed supply crate pulled out of a lake",
+    "an unopened letter from a lawyer's office",
+    "a locked safe from a raided base, sold by weight",
+    "a ticket on a dodo race that is still being run"
+  ],
+  "failure_conditions": [
+    "the card tears in the scuffle",
+    "he gives up and goes to make trousers"
+  ],
+  "reusable_mechanics": [
+    "an item whose worth is hidden until used, priced by hope",
+    "the spawn scavenger as a recurring character"
+  ],
+  "if_hostile": {
+    "harassed": "She raises the price every time the player speaks, and tells the claimant he had it for one hide before his friend opened his mouth",
+    "attacked": "She tears the card in half and holds one half out to each of them: a whole card is worth fighting for, half of one is worth talking about",
+    "killed": "The card falls face down on the pavement, still unscratched; the claimant grabs it and runs, and if it wins, he hires a bodyguard with the prize",
+    "after": "For a week anything the player drops at a spawn turns up on her trolley, sold to their enemies first"
+  },
+  "worth": [
+    "the scratch card: a small chance of a large prize",
+    "the claimant's thanks: a share of the prize, or his last good item",
+    "a standing deal with the scavenger for unscratched cards",
+    "his gear back from the trolley, cheap"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "memory", "follow_up"],
+  "items": ["core:hide", "core:jeans", "core:jerky"],
+  "new_items": [
+    { "name": "scratch card", "kind": "charm", "why": "the stake; unknown until scratched, with a small chance of a large prize, so any vendor or body can carry one" }
+  ],
+  "lines": [
+    "Scratch it. Then I'll pay.",
+    "Pay. Then I'll scratch it.",
+    "Unscratched, it could be anything. That's what you're paying for.",
+    "It was my last coin!",
+    "And now it's my first."
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "neighbours:pool_spino",
+  "name": "Something in the deep end",
+  "pitch": "A rich man's pool has a spino in it, and the pool cleaner he stiffed last month is the only one who knows how to get it out. The quote goes up every time the spino moves.",
+  "roles": [
+    { "role": "owner", "who": "a man in a silk robe standing on a sun lounger, phone in hand, cast:pedestrian with money" },
+    { "role": "cleaner", "who": "the pool cleaner, cast:worker, with a long net, a bucket of raw meat and a grudge" },
+    { "role": "spino", "who": "a wild spino, half under the water, very relaxed" }
+  ],
+  "place": ["pool", "quiet"],
+  "player": [
+    "Hand the cleaner meat for the lure and take a cut of his fee",
+    "Offer to do it cheaper and undercut him",
+    "Tell the owner the brown thing by the steps is not a log",
+    "Push the owner in",
+    "Tranq the spino and claim it as your own"
+  ],
+  "escalates": "Push the owner in and the spino takes an interest. The cleaner fishes him out with the net for the price of the house, the owner signs it over on a wet napkin, and the cleaner keeps the spino as a water feature.",
+  "beats": [
+    "The owner shouts at his pool from the sun lounger",
+    "The cleaner arrives, looks, and doubles his quote",
+    "The spino surfaces; the quote doubles again",
+    "The spino leaves on the meat, on a tranq dart, or with the owner"
+  ],
+  "tone": ["crude", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "speech", "emote", "talk", "trade", "give", "shoot", "prey"],
+  "items": ["core:meat", "core:dart_tranq", "core:feces_large"],
+  "lines": [
+    "Last month you paid me in exposure. This month it's eight hundred.",
+    "It's looking at me. Is it allowed to look at me?",
+    "That's not a log, sir. I wish it was a log.",
+    "Every time it blinks, that's another hundred.",
+    "Fine! Fine! Take the boat too!"
+  ],
+  "hours": [10, 19]
+}

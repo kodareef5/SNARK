@@ -1,0 +1,93 @@
+{
+  "format": 2,
+  "id": "strip:drive_through_vows",
+  "name": "I do, I accept",
+  "pitch": "A drive-through chapel on the Strip marries anyone in ninety seconds, and its vows end with joining the Chapel Tribe, its dues and its raid nights. Nobody listens to the end, so the minister has eleven hundred spouses who think they owe him a Saturday.",
+  "roles": [
+    { "role": "minister", "who": "a man in a powder-blue tux with a headset at a hatch, a quick talker who has never once lied out loud" },
+    { "role": "bride", "who": "a paralegal in a veil and a hide vest, adult, marrying before her shift, who reads everything" },
+    { "role": "groom", "who": "her boyfriend of two weeks, delighted, who would sign anything put in front of him" },
+    { "role": "collector", "who": "a cheerful woman with a clipboard who visits newlyweds to collect tribe dues and sign them up for raid night" }
+  ],
+  "place": ["road", "queue", "storefront", "landmark"],
+  "player": [
+    "Read the vows aloud to the cars in the queue",
+    "Get married yourself, pay the dues, and use the spouses",
+    "Pay for two strangers in the queue to marry each other",
+    "Take the headset while he's on a break and marry the minister to the collector",
+    "Marry your raptor and argue about whether it owes dues"
+  ],
+  "could_go": "The bride reads the card before she says I do, strikes out the last line, and the minister marries them anyway; later the collector knocks, and the groom tries to pay the dues to be polite.",
+  "beats": [
+    "Cars queue at the hatch; the minister rattles through the vows",
+    "Each couple says I do and drives off with a souvenir key",
+    "The bride stops at the last line and asks him to repeat it",
+    "Days later, the collector visits newlyweds with her clipboard",
+    "Some pay, some argue, some turn up on Saturday to help a raid"
+  ],
+  "tone": ["comic", "obnoxious", "absurd"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["social-obligation", "hidden-information", "literal-rule", "economic-exploitation", "persistent-investigation"],
+  "npc_objectives": [
+    { "role": "minister", "wants": "a tribe of people who believe they owe him dues and a Saturday, without saying anything false" },
+    { "role": "bride", "wants": "married in ninety seconds and no obligations she didn't read" },
+    { "role": "groom", "wants": "a wedding, a photo and everyone to like him" },
+    { "role": "collector", "wants": "her commission on each due paid and each raid-night sign-up" }
+  ],
+  "without_player": "Ten couples marry; the bride crosses out the tribe line, the groom quietly signs the collector's sheet a week later, and the two of them argue in a diner.",
+  "interruptions": [
+    "A rex walks down the Strip and the queue scatters; the minister marries the two cars left at the hatch to each other",
+    "A tribe of bikers in the queue hears the vows and wants to join for real"
+  ],
+  "transferable_roles": [
+    "a gym can sign members to a tribe in its terms and conditions",
+    "a timeshare seller can do it with a free breakfast"
+  ],
+  "persistent_effects": [
+    "the Chapel Tribe is a crowd of NPCs who know each other by their keys and help each other out",
+    "anyone who paid dues gets a Saturday visit and a raid-night invitation",
+    "the bride, if helped, sets up a table outside the chapel reading vows to couples for a fee"
+  ],
+  "natural_variations": [
+    "a divorce window next door that charges more than the wedding",
+    "a renewal of vows where the old couple discover they've been paying dues for forty years",
+    "a rival chapel across the road whose vows join a different tribe, and a mixed marriage",
+    "a funeral parlour where the eulogy signs the mourners up"
+  ],
+  "failure_conditions": [
+    "the queue empties",
+    "the minister closes the hatch for the night"
+  ],
+  "reusable_mechanics": [
+    "an NPC network that believes it has a claim on you and acts on it, with no real game permissions changed",
+    "a contract whose small print NPCs ignore unless someone reads it aloud",
+    "a collector who visits days later to follow up a deal"
+  ],
+  "if_hostile": {
+    "harassed": "The minister reads the vows at the player over the speaker and pronounces them married to whoever is behind them in the queue",
+    "attacked": "The spouses in the queue get out of their cars: two bikers, a pair of widows with handbags, a man with a dodo, all family",
+    "killed": "He respawns before the reception ends; the spouses hold a wake in the parking lot and pass round a jar for the funeral",
+    "after": "Spouses across the city know the player's face and refuse to serve, sell or lend to them for a few days"
+  },
+  "worth": [
+    "a marriage certificate: any Chapel spouse will lend a couch, a car or a box of ammo to family",
+    "a refund of dues from the minister for the player's silence",
+    "a fee from the bride's vow-reading table for sending couples her way",
+    "the souvenir key, which opens nothing and is a little lucky"
+  ],
+  "needs": ["drive", "queue", "speech", "emote", "talk", "trade", "memory", "follow_up", "crowd"],
+  "items": ["core:berry"],
+  "new_items": [
+    { "name": "marriage certificate", "kind": "document", "why": "shows an NPC network you belong to; Chapel spouses give small favours to holders, and the same kind of paper works for any club" },
+    { "name": "chapel key", "kind": "charm", "why": "the souvenir every couple gets; opens no door, gives a small luck bonus and marks you as family to other spouses" }
+  ],
+  "lines": [
+    "Do you take this person, this tribe, its dues and its Saturdays?",
+    "I said it. I say it every time. Nobody listens to the end.",
+    "Repeat the last bit. Slowly. What raid?",
+    "Congratulations! First dues are due Friday.",
+    "Next! Sir, is that a dodo? Does the dodo consent? Lovely."
+  ],
+  "hours": [10, 4]
+}

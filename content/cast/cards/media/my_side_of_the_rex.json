@@ -1,0 +1,40 @@
+{
+  "id": "media:my_side_of_the_rex",
+  "name": "My side of the rex",
+  "pitch": "Two news crews reach a rex eating a bus at the same moment and fight over the one spot with the rex behind them. Each shove for a better angle puts one reporter a step closer to the rex, until one of them is the story.",
+  "roles": [
+    { "role": "reporter_a", "who": "the Channel 6 reporter, in a jacket two sizes too warm, who calls every disaster a moment" },
+    { "role": "reporter_b", "who": "the Bayside 9 reporter, who has a better van and a worse cameraman" },
+    { "role": "witness", "who": "the bus driver, cast:worker, still holding his ticket machine" },
+    { "role": "cop", "who": "cast:cop, holding a cordon tape with nothing to tie it to" },
+    { "role": "rex", "who": "a wild rex, busy with the bus" }
+  ],
+  "place": ["road", "landmark", "busy"],
+  "player": [
+    "Give each crew a different eyewitness story",
+    "Park a car across both shots",
+    "Nudge one reporter one step closer",
+    "Throw meat between the reporters and the rex",
+    "Ride a tame through the cordon so both crews film you"
+  ],
+  "escalates": "The crews climb: elbows, then tripods, then a van parked in front of the other van, then a reporter past the tape. The rex picks one up mid-sentence, and the rival reports it live, glowing. The cop finally ties the cordon round the surviving reporter.",
+  "beats": [
+    "Both vans pull up; both crews want the same patch of curb",
+    "They take turns asking the driver to scream again",
+    "Each move for the shot is a step toward the rex",
+    "The rex notices the lights",
+    "One reporter is the news; the other reads it"
+  ],
+  "tone": ["obnoxious", "comic", "dark"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "emote", "speech", "talk", "give", "ride", "crowd", "prey"],
+  "items": ["core:meat"],
+  "lines": [
+    "This is my side of the rex. Get your own rex.",
+    "Could you scream again? Same scream, toward the light.",
+    "Back up, Bayside. We had this bus first.",
+    "Sir, it ate your bus. How did that make you feel, briefly?",
+    "I'm being eaten live for Channel 6. Wait, are we live?"
+  ]
+}

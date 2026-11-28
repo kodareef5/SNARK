@@ -1,0 +1,35 @@
+{
+  "id": "harbour:knot_lesson",
+  "name": "The hitch that never slipped",
+  "pitch": "An old salt sells tourists lessons in the Halloran hitch, never slipped since 1971. Behind him his own boat, tied with that very knot, drifts quietly out of its slip and toward the Tide Eyes.",
+  "roles": [
+    { "role": "salt", "who": "a leathery man in a captain's hat from the gift shop, cast:vendor, a coil of rope over his shoulder" },
+    { "role": "tourists", "who": "a couple in matching visors, cast:tourist, all thumbs" }
+  ],
+  "place": ["marina", "bench", "quiet"],
+  "player": [
+    "Point at the drifting boat, or very carefully don't",
+    "Untie his knot yourself while he is talking",
+    "Catch the boat and sell it back to him",
+    "Ask for a lesson and tie him to the bench"
+  ],
+  "escalates": "Sold back his own boat, he pays in rope and the tourists' fee, then tells the next tourists the hitch was invented by the player. The knot carries the player's name from then on, and it still slips.",
+  "beats": [
+    "He ties the knot on a bollard with a flourish",
+    "The tourists try it and fail; he tuts",
+    "His boat slips out of the slip behind him",
+    "He notices, or never does and keeps teaching"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "trade", "sail", "memory"],
+  "items": ["core:fiber"],
+  "lines": [
+    "The Halloran hitch. Never slipped since nineteen seventy-one.",
+    "Over, under, round the shark, back in the hole.",
+    "You're doing it wrong. Gently wrong. Again.",
+    "That's not my boat. That's... that is my boat."
+  ],
+  "hours": [8, 18]
+}

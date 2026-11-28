@@ -1,0 +1,110 @@
+{
+  "format": 2,
+  "id": "registry:sold_where_it_stands",
+  "name": "Sold where it stands",
+  "pitch": "An alpha rex was impounded for blocking a bus lane, and since nobody can move it, the city auctions it where it lies, tranquilised, at noon. The tranq wears off at half past twelve; whoever's food is in its mouth when it wakes will own it, so the auctioneer has a man sitting on its jaw.",
+  "roles": [
+    { "role": "auctioneer", "who": "the best auctioneer in the state, quick, dry and unflappable, on a stepladder beside the rex's head" },
+    { "role": "vet", "who": "the impound's vet with a tranq rifle and too few darts, who will buy narcotics from anyone" },
+    { "role": "jaw", "who": "a very large impound worker sitting on the rex's lower jaw, paid by the hour" },
+    { "role": "park", "who": "a theme park manager in a polo shirt, who wants it alive, calm and in a trailer by one" },
+    { "role": "butcher", "who": "a butcher with a cleaver and a van, who bids low because a dead rex needs no trailer" },
+    { "role": "warlord", "who": "an NPC tribe's warlord in flak, who wants a war mount and offers to pay after a raid tonight" },
+    { "role": "depot", "who": "the bus depot manager, who does not bid and will pay anyone to clear the lane" },
+    { "role": "commuters", "who": "two hundred people at a bus stop who cannot get home" }
+  ],
+  "place": ["road", "busy", "landmark"],
+  "player": [
+    "Sell the vet your narcotics, at a price that rises every minute",
+    "Bid, and win a rex that wakes up in half an hour",
+    "Bribe the man on the jaw to slide off for one minute, with prime meat ready",
+    "Back the warlord's credit, and take a share of tonight's raid",
+    "Get the depot manager to pay you to move it, and tame it in the lane",
+    "Run a book on the auction for the commuters"
+  ],
+  "could_go": "The vet runs out of darts at twenty past and buys the player's narcotics at triple. The park wins by one bid. The warlord, outbid, asks the player where the impound keeps its next auction list, and pays well to see it.",
+  "beats": [
+    "A rex lies across the bus lane with a man sitting on its jaw",
+    "The auctioneer climbs his stepladder and opens at one dollar",
+    "The rex snores and every bidder steps back",
+    "The vet checks her darts and her watch and looks for a seller",
+    "The warlord bids on credit and the auctioneer, politely, asks for collateral",
+    "The hammer falls, or the rex wakes first"
+  ],
+  "tone": ["comic", "absurd", "dark"],
+  "size": "spectacle",
+  "repeat": "once",
+  "mechanisms": ["timing-dependency", "conflicting-objectives", "competent-npc", "ownership-dispute", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "auctioneer", "wants": "a sale above reserve before half past twelve, and his commission" },
+    { "role": "vet", "wants": "the rex down until the hammer falls, and nobody eaten on her watch" },
+    { "role": "jaw", "wants": "his hourly rate, and to be somewhere else at half past twelve" },
+    { "role": "park", "wants": "a calm live rex for the park's new enclosure" },
+    { "role": "butcher", "wants": "three tonnes of prime meat at the price of a used car" },
+    { "role": "warlord", "wants": "a war mount now, on credit" },
+    { "role": "depot", "wants": "the lane open, whoever owns the rex" },
+    { "role": "commuters", "wants": "a bus" }
+  ],
+  "without_player": "The park wins by one bid and its trailer is ten minutes away. At twenty-eight past the vet fires her last dart. The trailer arrives at thirty-one, the rex is loaded asleep, and the depot sends the city a bill for four lost hours.",
+  "interruptions": [
+    "A wild raptor pack smells the rex and circles the bus stop, and the bidding speeds up",
+    "A bus with nowhere to go noses up to the rex and honks, and the rex's eye opens",
+    "A supply drop lands two streets away and half the commuters leave for it"
+  ],
+  "transferable_roles": [
+    "any huge creature that falls asleep in the wrong place: a brachio on a runway, a spino in a pool",
+    "a stolen tame recovered by police can be the lot, with its old owner bidding",
+    "a tribe's war mount, impounded after a raid, with both tribes in the crowd"
+  ],
+  "persistent_effects": [
+    "whoever wins the rex has it in the city from then on: in the park's enclosure, the butcher's window or the warlord's stable",
+    "the auctioneer runs the city's impound auctions and greets bidders he knows",
+    "the vet buys narcotics from the player at a good price whenever she is short"
+  ],
+  "natural_variations": [
+    "a crashed helicopter auctioned on the roof it hit",
+    "a sleeping NPC's bed auctioned while he sleeps, by his own landlord",
+    "an abandoned boat auctioned at low tide, before the water comes back",
+    "a supply drop's contents auctioned before anyone has opened it"
+  ],
+  "failure_conditions": [
+    "the rex wakes before the hammer and walks to the beach",
+    "the reserve is not met and the city keeps a rex in a bus lane"
+  ],
+  "reusable_mechanics": [
+    "an auction with a hard time limit set by a creature waking",
+    "an auctioneer the player can bid with, sell to or work for",
+    "a taming rule that lets anyone steal a sale at the last moment",
+    "an NPC buyer offering credit backed by a raid that has not happened"
+  ],
+  "if_hostile": {
+    "harassed": "The auctioneer takes every shout from the player as a bid, and by the end the player has the highest one and an invoice from the city",
+    "attacked": "The vet turns the tranq rifle on the player, because she has plenty of darts for small things, and the auction goes on over the player's sleeping body",
+    "killed": "The auctioneer's gavel rolls into the road and the bidders push it into the player's hands; whoever holds it runs the sale and takes the commission",
+    "after": "The winner remembers who helped and who cost them. The butcher gives the player prime meat cheap or none at all, and the warlord's crews give the player a wide berth or an unwelcome visit at a sale"
+  },
+  "worth": [
+    "the rex itself, by bid or by a tame in the last minute",
+    "the vet's price for narcotics, high and rising",
+    "the depot manager's reward for clearing the lane",
+    "a share of the warlord's raid, if the player backs his credit",
+    "an auction paddle and the impound's list of next week's lots, as map pins",
+    "luck: a rex tooth the auctioneer throws in for whoever bids last"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "crowd", "trade", "give", "shoot", "ride", "memory", "follow_up"],
+  "items": ["core:narcotic", "core:narcoberry", "core:dart_tranq", "core:meat_prime", "core:flak_shirt"],
+  "new_items": [
+    { "name": "auction paddle", "kind": "document", "why": "a numbered paddle that lets the player bid at any NPC auction, and makes the auctioneer take their bids seriously" },
+    { "name": "impound catalogue", "kind": "document", "why": "next week's impound lots with times and places, as map pins; a reason to come back to auctions" },
+    { "name": "rex tooth", "kind": "charm", "why": "the auctioneer's last-bid gift; a small luck charm, and a trophy for show" }
+  ],
+  "lines": [
+    "Lot one. One alpha rex, as seen, where seen. Do I hear a dollar?",
+    "Sir, you on the jaw. Stay on the jaw.",
+    "Four darts. Three. Has anyone got a narcotic? Anyone at all?",
+    "I'll pay after tonight. Ask anyone. Well, ask anyone left.",
+    "I don't care who owns it. I care that my number nine is late.",
+    "Sold, to the lady in the polo shirt. She has eleven minutes. Lovely."
+  ],
+  "hours": [11, 14]
+}

@@ -1,0 +1,84 @@
+{
+  "format": 2,
+  "id": "luck:passed_on",
+  "name": "Passed on",
+  "pitch": "A broker has carried a jinxed gold coin since breakfast, and the jinx leaves only with a gift. The coffee vendor he keeps tipping knows what he is doing and makes him put every coin on the counter, so he turns to the player with a smile and an open hand.",
+  "roles": [
+    { "role": "carrier", "who": "a broker in a good suit, cast:pedestrian, with a bandaged thumb, a flat tyre and a coin he cannot lose fast enough" },
+    { "role": "vendor", "who": "a coffee vendor, cast:vendor, who has watched that coin go round the block four times and takes nothing from anyone's hand" }
+  ],
+  "place": ["sidewalk", "cart", "corner", "busy"],
+  "player": [
+    "Take the coin, and the jinx, for what the gold is worth",
+    "Refuse, and watch him try the next stranger",
+    "Take it, then wrap it up as a present for a rival",
+    "Ask the vendor how she knew",
+    "Buy it from him for a cent, and see if a sale counts"
+  ],
+  "could_go": "The player refuses. The broker tips a jogger, who pockets the coin without looking and trips on the kerb ten metres on. The vendor pours the broker a free coffee, now that it is safe to.",
+  "beats": [
+    "He drops the coin in her tip jar; she tips it back out with a spoon",
+    "His shoelace snaps while he waits for his change",
+    "He sees the player and holds out the coin, heads up, smiling",
+    "The coin changes hands, or he tries the next stranger"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["luck", "hidden-information", "social-obligation"],
+  "npc_objectives": [
+    { "role": "carrier", "wants": "the coin gone before his meeting, to anyone who will take it from his hand" },
+    { "role": "vendor", "wants": "his money for the coffee, and never his gift" }
+  ],
+  "without_player": "He leaves the coin in a busker's hat. The busker plays one more bar and a string snaps. The vendor wheels her cart a block further up the street.",
+  "interruptions": [
+    "A raptor runs down the sidewalk and goes for the man holding the coin, past three others",
+    "Rain starts the moment the coin changes hands, and falls only on the new holder"
+  ],
+  "transferable_roles": [
+    "anyone who holds the coin becomes the carrier, NPC or player",
+    "any vendor with a long memory can be the one who knows"
+  ],
+  "persistent_effects": [
+    "the coin goes on round the city, and whoever holds it walks into other cards with a day of bad luck",
+    "people the player handed it to remember who did it",
+    "a vendor who saw the player take it freely serves them first for a week"
+  ],
+  "natural_variations": [
+    "a widower trying to give away a jinxed wedding ring",
+    "a cursed saddle that rides beautifully and throws you once a day",
+    "a jinxed lottery ticket that might also be the winner",
+    "a raptor egg that brings bad luck to whoever carries it when it hatches"
+  ],
+  "failure_conditions": [
+    "the broker passes it to someone else first",
+    "the coin rolls down a drain, and turns up later in a sewer worker's pocket"
+  ],
+  "reusable_mechanics": [
+    "a valuable cursed item that passes only as a gift or by force, and can be used as a weapon",
+    "an NPC who never takes anything from a hand",
+    "a luck effect that follows its holder into other cards"
+  ],
+  "if_hostile": {
+    "harassed": "He offers the player money to go away, holding it out coin first in his open palm",
+    "attacked": "He drops and plays dead with the coin in his open hand, waiting for the player to search him",
+    "killed": "Looting him counts as taking it: the jinx passes to the killer, and the vendor says so, loudly, to the queue",
+    "after": "He respawns light and lucky, and the vendor tells every cart on the block what the player carries, so no vendor takes money from their hand for a day"
+  },
+  "worth": [
+    "the gold coin: real money, if you can stand a day of bad luck",
+    "a weapon: give it to a rival, and their next hours go wrong",
+    "the broker's card: he owes a favour to whoever took it off him freely",
+    "bad luck: snapped laces, stalled engines, tames that break taming, until you give it away"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "trade", "memory", "follow_up"],
+  "new_items": [
+    { "name": "jinxed gold coin", "kind": "charm", "why": "the card's centre; worth real money, gives a day of bad luck, and passes only as a gift or by force, so any card can hand it on" }
+  ],
+  "lines": [
+    "Keep the change. Please. Keep all of it.",
+    "Counter, sir. Not my hand. Never my hand.",
+    "Heads up, see? Heads is lucky.",
+    "A cent is just a gift with paperwork."
+  ]
+}

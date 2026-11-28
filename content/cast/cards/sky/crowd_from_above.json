@@ -1,0 +1,39 @@
+{
+  "id": "sky:crowd_from_above",
+  "name": "Every dodo counts",
+  "pitch": "A candidate's aide pays passers-by five dollars each to stand in the plaza and spell 10,000 for the press helicopter overhead. He is short of the last zero, so he fills it with dodos in campaign hats, and the dodos keep wandering.",
+  "roles": [
+    { "role": "aide", "who": "a candidate's aide with a bullhorn, an envelope of cash and a box of straw hats" },
+    { "role": "filler", "who": "a dozen paid passers-by, cast:pedestrian, standing on chalk marks and checking their phones" },
+    { "role": "dodos", "who": "eleven dodos in straw campaign hats" },
+    { "role": "pilot", "who": "the press helicopter's pilot, who wants a better angle and keeps coming lower" }
+  ],
+  "place": ["plaza", "landmark", "busy"],
+  "player": [
+    "Take five dollars to stand in the zero, then walk out at the shutter",
+    "Lead a brachio into the plaza and demand it count as forty voters",
+    "Herd the dodos with berries into a rude shape",
+    "Radio the pilot to come lower until he can count faces"
+  ],
+  "escalates": "Whatever the plaza spells at the shutter runs on every screen next morning, and the candidate stands by it. If the player spelled something rude, it becomes his slogan, and the aide comes looking for the player to run the next crowd.",
+  "beats": [
+    "The aide places people on chalk marks",
+    "The helicopter circles and the aide counts on his fingers",
+    "Dodos go into the gaps and start to wander",
+    "The player fills, ruins or rewrites the number",
+    "The shutter: whatever the plaza says, it said",
+    "Next day the photo is on the screens, and the aide is back"
+  ],
+  "tone": ["political", "absurd"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "trade", "give", "fly", "follow", "crowd", "memory", "follow_up"],
+  "items": ["core:berry"],
+  "lines": [
+    "Five dollars. Stand on the X. Look like you believe in something.",
+    "Dodos are three voters each. That's the official method. I wrote it.",
+    "Can you come lower? I think the zero is eating.",
+    "Nobody leave the zero! The zero is the whole point!"
+  ],
+  "hours": [10, 17]
+}

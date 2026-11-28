@@ -1,0 +1,99 @@
+{
+  "format": 2,
+  "id": "beach:soul_ball_volleyball",
+  "name": "Spike it",
+  "pitch": "A beach volleyball game is played with a shiny ball found in the sand. The block cracks it open, a tribe's rex steps out on Follow behind whoever touched it last, and suddenly everyone on the court wants the last touch.",
+  "roles": [
+    { "role": "spiker", "who": "a loud shirtless man with a sports drink, cast:beachgoer, calling his own score" },
+    { "role": "blocker", "who": "a tall woman on the other team, cast:beachgoer, the better player, who has waited all summer for his serve" },
+    { "role": "bookie", "who": "a man with a cooler who takes bets on every point, cast:vendor" },
+    { "role": "trainer", "who": "the tribe's animal trainer, excellent at her job, who arrives alone with a whistle and a bucket of meat" },
+    { "role": "rex", "who": "Duchess, a tame rex in tribe paint, set to Follow" }
+  ],
+  "place": ["beach", "busy"],
+  "player": [
+    "Swap the ball for a soul ball of your own before the serve",
+    "Get the last touch and walk Duchess off the beach",
+    "Tell the trainer where the ball is, for her reward",
+    "Bet with the bookie on who ends up with the rex",
+    "Spike the ball into the sea"
+  ],
+  "could_go": "The trainer knows the ball is only half of it, so she has them finish the set: the winner gets her reward and nobody keeps Duchess. The blocker wins, Duchess leaves at heel to a whistle, and the spiker wants a rematch with the empty ball.",
+  "beats": [
+    "Smack talk and a long rally",
+    "The spike, the block, a crack, and Duchess standing behind the spiker",
+    "Everyone dives for the last touch; the bookie opens a new book",
+    "The trainer walks up with a whistle and a bucket of meat",
+    "The set ends, Duchess leaves at heel or behind someone, or the ball goes in the sea"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["literal-rule", "conflicting-objectives", "competent-npc", "ownership-dispute"],
+  "npc_objectives": [
+    { "role": "spiker", "wants": "to win the game, and once he sees what follows the ball, to keep the rex" },
+    { "role": "blocker", "wants": "to beat him, and a rex is a better prize than the game" },
+    { "role": "bookie", "wants": "to keep taking bets, now on who keeps the rex" },
+    { "role": "trainer", "wants": "Duchess home without a fight on a crowded beach, since a rex that bites a beachgoer costs her tribe a fine" },
+    { "role": "rex", "wants": "to follow whoever touched the ball last, and to eat whenever someone has meat" }
+  ],
+  "without_player": "The rally of last touches goes on until the blocker sits on the ball. The trainer arrives, whistles Duchess to heel without touching it, and pays the blocker for the ball.",
+  "interruptions": [
+    "A raptor runs across the court: Duchess chases it and the game is dragged behind her",
+    "A beach cleaner rakes the ball up with the sand and walks off with a rex behind him"
+  ],
+  "transferable_roles": [
+    "any tame can be in any ball: a stego in a bowling ball, a raptor in a beach ball",
+    "a lifeguard can be the trainer",
+    "a bowling league can play the game"
+  ],
+  "persistent_effects": [
+    "the blocker, if she won, plays the court every afternoon and waves the player over to make up numbers",
+    "a tribe that got its rex back sells the player meat cheap",
+    "a tribe that did not puts up lost-rex posters, with the player's face if the player kept her"
+  ],
+  "natural_variations": [
+    "a dodo in the ball, so nobody wants the last touch",
+    "a raptor in a bowling ball at the alley",
+    "two soul balls in play, and two tames who hate each other",
+    "the ball is empty, and the bookie knows it",
+    "a game of catch in the park with a trike in the ball"
+  ],
+  "failure_conditions": [
+    "the ball goes in the sea and nobody swims",
+    "Duchess is whistled home before the set ends"
+  ],
+  "reusable_mechanics": [
+    "a creature that follows whoever touched an object last",
+    "a lost tame and an owner's reward",
+    "a bookie who takes odds on anything going on nearby"
+  ],
+  "if_hostile": {
+    "harassed": "The spiker serves the ball off the player's head, and Duchess now follows the player",
+    "attacked": "Duchess guards whoever touched the ball last, which may be the person the player is hitting",
+    "killed": "The ball rolls free; Duchess stands over the body until someone touches it, and the trainer whistles the beach clear",
+    "after": "If the player kept Duchess, her tribe pays beachgoers to report sightings; they ask once politely, then send three riders"
+  },
+  "worth": [
+    "the trainer's reward: prime meat and a lesson in whistling a tame to heel",
+    "a winning slip from the bookie",
+    "a rex for as long as the player keeps the last touch",
+    "bad luck: keep Duchess and the reward turns into a bounty"
+  ],
+  "needs": ["walk", "emote", "speech", "follow", "give", "trade", "memory", "follow_up"],
+  "items": ["core:soul_ball_full", "core:soul_ball", "core:meat_prime"],
+  "new_items": [
+    { "name": "trainer's whistle", "kind": "tool", "why": "how the trainer calls Duchess without the ball; a player could call their own tames from a distance" },
+    { "name": "volleyball", "kind": "prop", "why": "the ball the game should have used; a plain ball for beach games that looks like a soul ball from a distance" },
+    { "name": "tribe tag", "kind": "tame_gear", "why": "Duchess's collar with her tribe and a reward on it; lets any lost-tame card say where a creature belongs" }
+  ],
+  "lines": [
+    "Game point. My serve. Somebody keep score.",
+    "That's not a ball. Why is it warm?",
+    "You touched it last. She follows you now. Those are the rules.",
+    "Don't let him touch it! Bump it to me!",
+    "Two to one the lady keeps the rex.",
+    "Finish the set. Winner gets the reward. Nobody gets Duchess."
+  ],
+  "hours": [12, 19]
+}

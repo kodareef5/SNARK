@@ -1,0 +1,89 @@
+{
+  "format": 2,
+  "id": "reporters:death_notice",
+  "name": "The death notice",
+  "pitch": "The bank writes off a debt the day its debtor's death notice prints. A man who has respawned three times this month wants his printed, his debt collector wants it held, and the obituary writer will print it the moment she has two witnesses.",
+  "roles": [
+    { "role": "writer", "who": "an obituary writer with a notebook and a pencil behind her ear, who checks every death with two sources and has never printed a wrong one" },
+    { "role": "debtor", "who": "a cheerful man in his underwear, cast:pedestrian, fresh from the respawn point, who owes the bank for a boat" },
+    { "role": "collector", "who": "a debt collector, cast:worker, who knows exactly how respawning works and is paid only on what he collects" }
+  ],
+  "place": ["bench", "spawn", "storefront"],
+  "player": [
+    "Be the second witness to his death, whether you saw it or not",
+    "Kill him in front of her, so the notice is true",
+    "Tell the collector where the debtor sleeps",
+    "Buy the debt from the collector cheap, then keep the debtor alive",
+    "Pay her to print your own death notice"
+  ],
+  "could_go": "The player vouches for the death. She asks for a second source, and the collector gives it: the bank pays him a small fee for every write-off, and that beats chasing a man who dies weekly. The notice prints, and the debtor asks the player for a lift to look at boats.",
+  "beats": [
+    "The debtor walks up from the spawn and spells his name for her",
+    "She asks who saw it; he points at a raptor",
+    "The collector sits on the next bench and opens a sandwich",
+    "A second witness turns up, or is found, or is made"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["institutional-conflict", "literal-rule", "competent-npc", "conflicting-objectives", "persistent-investigation"],
+  "npc_objectives": [
+    { "role": "writer", "wants": "a page with no mistakes on it, ever" },
+    { "role": "debtor", "wants": "his notice in print, so the boat is his" },
+    { "role": "collector", "wants": "money, from the debtor or from the bank, whichever is easier" }
+  ],
+  "without_player": "She has only one source and prints nothing. The debtor goes back to the fountain to be eaten where people can see. The collector follows him and photographs him alive afterwards, to send the bank.",
+  "interruptions": [
+    "A raptor kills a stranger across the plaza, and she has two sources at once, for the wrong man",
+    "A funeral procession passes, and the debtor asks if he can walk in it for the look of the thing",
+    "The bank's clerk comes out for lunch and the collector hides his sandwich"
+  ],
+  "transferable_roles": [
+    "a coroner, a priest or a tribe's record keeper can hold the rule about witnesses",
+    "a landlord or an ex-wife can be the one who wants the dead man alive"
+  ],
+  "persistent_effects": [
+    "her page is the city's record of who died where: the player's real kills appear there, with the player as cause, and NPC relatives read it",
+    "a man printed dead is greeted in the street as a ghost for a week",
+    "she turns up in other cards to check any death, two sources each"
+  ],
+  "natural_variations": [
+    "a tribe's will that is read the moment the notice prints, while its author is respawning",
+    "a widow who would very much like her respawned husband's notice to stand",
+    "a gang member who wants to be printed dead to get off a rival's list",
+    "a tame declared dead by its insurer that keeps coming home",
+    "a landlord who reads the page every morning to see which flats are free"
+  ],
+  "failure_conditions": [
+    "the debtor pays",
+    "the bank changes its rule"
+  ],
+  "reusable_mechanics": [
+    "a printed notice that changes how NPCs treat the person in it",
+    "an institution that has not caught up with respawning",
+    "a rule of two witnesses that the player can satisfy, honestly or not"
+  ],
+  "if_hostile": {
+    "harassed": "She writes the player's notice in advance, all but the date, and tells them she will fill it in when it comes",
+    "attacked": "The collector steps in front of the debtor, because a dead debtor is a write-off and a live one is money, and the writer walks off writing down everything she saw",
+    "killed": "Kill the debtor in front of her and she has her sources: it prints, naming the player as cause, and NPCs read it. Kill her and her notebook falls open, the city's checked record of who died where and who did it",
+    "after": "Next morning the page carries the player's work as a cause of death, and for a week relatives of the dead, alive again, know the player's face at every stall"
+  },
+  "worth": [
+    "the collector's fee for where the debtor sleeps",
+    "the boat, cheap, from a man who no longer owes on it",
+    "the player's own death notice: for a day, NPC grudges and bounties on them lapse, because they are dead",
+    "the obituary page: places and causes of yesterday's deaths, as pins to dropped gear",
+    "bad luck: a man printed dead too early finds some shops will not serve him"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "memory", "follow_up"],
+  "new_items": [
+    { "name": "death notice", "kind": "document", "why": "a clipping that tells NPCs someone is dead; it clears debts and grudges, and the living can buy, forge or frame one" }
+  ],
+  "lines": [
+    "Two witnesses. The raptor doesn't count, it's biased.",
+    "Third time this month. I'd like it in the Sunday edition.",
+    "Dead men don't pay. You're not a dead man. You're a regular.",
+    "Cause of death? Write 'fountain'. They'll know."
+  ]
+}

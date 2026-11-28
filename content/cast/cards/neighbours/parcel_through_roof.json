@@ -1,0 +1,37 @@
+{
+  "id": "neighbours:parcel_through_roof",
+  "name": "Signature required",
+  "pitch": "A supply drop comes through the HOA president's roof, addressed to the tenant next door he has been trying to evict. Inside is a rocket launcher, and the label says signature required.",
+  "roles": [
+    { "role": "president", "who": "the HOA president in a bathrobe, plaster dust in his hair" },
+    { "role": "tenant", "who": "the tenant next door, cast:pedestrian, a woman in a hoodie with an eviction notice taped to her door" }
+  ],
+  "place": ["sidewalk", "quiet"],
+  "player": [
+    "Sign for it as the tenant",
+    "Tell the tenant her parcel came early, and through someone else",
+    "Open the crate before either of them can",
+    "Tell the president it's ticking",
+    "Fire the launcher at the eviction notice"
+  ],
+  "escalates": "Told it is ticking, the president carries it to her door on his knees, apologises for everything since he moved in, and tears up the eviction himself. She sends it back. Return to sender also goes through his roof.",
+  "beats": [
+    "A crate falls out of the sky and through his roof",
+    "He reads the label and goes very pale",
+    "He carries it next door, hides it, or opens it",
+    "The tenant signs, refuses, or fires it"
+  ],
+  "tone": ["obnoxious", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "carry", "shoot"],
+  "items": ["core:rocket_launcher", "core:rocket"],
+  "lines": [
+    "My roof counts as a door, apparently.",
+    "Signature required. Do I sign as the roof?",
+    "Ma'am. Neighbour. Friend. You have a parcel.",
+    "About the eviction. Let's call it a misunderstanding. Let's call it anything.",
+    "Return to sender, please. Same way it came."
+  ],
+  "hours": [8, 20]
+}

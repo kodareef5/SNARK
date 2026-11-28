@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "luck:hot_hand",
+  "name": "The hot hand",
+  "pitch": "A sunburned man has won nine dodo races in a row on long shots, and a businesswoman offers him cash now for his next five bets. He sensibly takes it; she wanted his hat, which has a lucky feather in the band.",
+  "roles": [
+    { "role": "bettor", "who": "a sunburned man in a straw hat with a dodo feather in the band, cast:pedestrian, who knows that streaks end" },
+    { "role": "buyer", "who": "a successful businesswoman who owns a chain of feed stores, cast:worker, who has noticed the feather" },
+    { "role": "stable_hand", "who": "the stable hand who trains the race dodos, cast:worker, superb at it, who lost that feather last week" },
+    { "role": "crowd", "who": "bettors at the dodo track, cast:tourist and cast:pedestrian, who stand behind whoever is winning" }
+  ],
+  "place": ["park", "busy", "queue"],
+  "player": [
+    "Bet on whatever he bets on",
+    "Buy the hat before she does",
+    "Tell him what she really wants",
+    "Tell the stable hand where her feather went",
+    "Sell him a fake charm so he gives up the real one"
+  ],
+  "could_go": "He sells her the bets but keeps the hat, and loses all five anyway. She shrugs, buys the hat for twice its worth, then hires the stable hand to train her own dodos, which was the better buy.",
+  "beats": [
+    "He wins again and the crowd shuffles to stand behind him",
+    "She offers cash for his next five bets, and adds the hat as a joke",
+    "The stable hand sees the feather and stares",
+    "He decides what to sell",
+    "The next race is run"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["luck", "hidden-information", "economic-exploitation", "competent-npc", "ownership-dispute"],
+  "npc_objectives": [
+    { "role": "bettor", "wants": "to cash out before the streak breaks" },
+    { "role": "buyer", "wants": "the luck itself, for the price of a hat" },
+    { "role": "stable_hand", "wants": "her feather back, and credit for dodos she trained" },
+    { "role": "crowd", "wants": "to ride the streak while it lasts" }
+  ],
+  "without_player": "He sells the bets and keeps the hat. He loses the next race on purpose to prove it is not him, wins the one after anyway, and she doubles her offer.",
+  "interruptions": [
+    "A dodo leaves the track after a dropped hot dog, and every bet on the race is void",
+    "Wind takes the hat across the track, and four people chase it"
+  ],
+  "transferable_roles": [
+    "any streak: a fisherman who keeps landing pearls, a taxi driver who is never robbed",
+    "any rich collector can be the buyer"
+  ],
+  "persistent_effects": [
+    "whoever holds the feather has real luck at races, and people follow them to bet",
+    "the businesswoman offers the player work if they helped her",
+    "the stable hand's dodos win more often once she is paid fairly"
+  ],
+  "natural_variations": [
+    "a fisherman on a run of pearls, and a jeweller who wants his rod",
+    "a taxi driver never robbed in ten years, and a gang that wants to know why",
+    "a tamer who never fails a taming, and the sock she never washes",
+    "a card player on a streak at the strip, and a casino that wants him gone"
+  ],
+  "failure_conditions": [
+    "the races are called off",
+    "the feather blows onto the track and a dodo eats it"
+  ],
+  "reusable_mechanics": [
+    "a charm that carries a streak and can be bought, lost or stolen",
+    "buying and selling future bets",
+    "a crowd that stands behind a winner"
+  ],
+  "if_hostile": {
+    "harassed": "He gives the player his next tip to make them go away; it is a long shot, and it wins",
+    "attacked": "The businesswoman's bodyguard, a large quiet man she pays for exactly this, steps between them and wins",
+    "killed": "The hat rolls under the rail and the feather's luck is anyone's; the stable hand gets there first",
+    "after": "The bettors who lost their streak put a small bounty on the player at the track, and the bodyguard collects it in his spare time"
+  },
+  "worth": [
+    "the lucky dodo feather: real luck at races and taming for whoever holds it",
+    "winnings for riding his streak",
+    "a job at the stables, training race dodos",
+    "bet slips for his next five races"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "crowd", "memory", "follow_up"],
+  "new_items": [
+    { "name": "lucky dodo feather", "kind": "charm", "why": "the streak itself; tips races, bets and tamings the holder's way, and passes to whoever takes it" },
+    { "name": "race bet slip", "kind": "document", "why": "a bet on a future dodo race; sold, bought and stolen in this card, and useful at any track" }
+  ],
+  "lines": [
+    "Nine. Nine! Streaks end, though. Everybody knows streaks end.",
+    "Five bets, cash now. Throw in the hat.",
+    "That's my feather. I'd know it anywhere.",
+    "I'm not buying your luck. I'm buying your hat."
+  ]
+}

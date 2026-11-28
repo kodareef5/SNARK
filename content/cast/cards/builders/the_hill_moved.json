@@ -1,0 +1,39 @@
+{
+  "id": "builders:the_hill_moved",
+  "name": "The hill moved",
+  "pitch": "A crew builds a three-storey house overnight on the only hill in flat old Miami. The hill is a sleeping brachio, and the foreman and the man who paid cash both swear the shaking is just the house settling.",
+  "roles": [
+    { "role": "foreman", "who": "a foreman, cast:worker, with a spirit level he trusts more than his own eyes" },
+    { "role": "buyer", "who": "the new owner in a bathrobe, cast:pedestrian, who paid cash for the view" },
+    { "role": "tamer", "who": "a tribe tamer with a spyglass and a stack of LOST: BERTHA posters, a week into the search" }
+  ],
+  "place": ["construction", "park", "quiet"],
+  "player": [
+    "Tell the buyer his hill has a tail",
+    "Feed the hill a berry and watch its head come up through the patio",
+    "Help the tamer whistle Bertha awake",
+    "Sell the buyer earthquake insurance, then wake the hill",
+    "Tear down a poster and tell the tamer you saw Bertha in Tampa"
+  ],
+  "escalates": "Woken, the brachio stands and walks off with the house on her back and the buyer waving from the balcony. Days later the house turns up in another district, parked knee-deep in a lake, the buyer selling lakefront tours from the window, and the tamer at the door asking for six weeks' rent.",
+  "beats": [
+    "The crew nails the last wall; the hill breathes out",
+    "The buyer moves in; the foreman lays the level on the floor and it rolls",
+    "The tamer passes, calling a name, and the hill rumbles back",
+    "The hill wakes, or the player keeps it asleep with berries",
+    "Later the house is found somewhere new, with the buyer still in it"
+  ],
+  "tone": ["absurd", "wholesome"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "talk", "give", "ride", "follow", "crowd", "memory", "follow_up"],
+  "items": ["core:berry", "core:spyglass"],
+  "lines": [
+    "That's settling. Every new house settles.",
+    "It's settling towards the beach, though.",
+    "Level says flat. The level has never lied to me.",
+    "Bertha? BERTHA! Who put a duplex on Bertha?",
+    "I paid for a view. The view keeps changing."
+  ],
+  "hours": [6, 20]
+}
