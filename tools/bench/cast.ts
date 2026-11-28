@@ -549,6 +549,8 @@ function city(path: string): void {
   const began = performance.now();
   const h = new Harness({}, 3, 30, { cast: { model: "", hostility: 0 }, map: new Uint8Array(readFileSync(path)) });
   const ch = h.host.cast, cast = ch.cast, stage = ch.stage, ents = h.world.ents;
+  // A real clock for the lane, as the server has: work that can wait gives way in a long tick.
+  h.server.lane.setClock(() => performance.now());
   console.log(`city: ${path.split("/").at(-1)}, ${cast.world.sizeX} m a side, ${cast.spots.cols * cast.spots.rows} regions; world made in ${((performance.now() - began) / 1000).toFixed(1)} s`);
   const blank = (): CityTick => ({ tick: h.world.tick, phase, ms: 0, think: 0, read: 0, reads: 0, spawn: 0, made: 0, drive: 0, cells: 0, cars: 0, carMs: 0, hide: 0 });
   const ticks: CityTick[] = [], readTimes: number[] = [];
@@ -649,11 +651,11 @@ function city(path: string): void {
   for (const t of ticks.slice().sort((x, y) => y.ms - x.ms).slice(0, 8)) {
     console.log(`  tick ${String(t.tick).padStart(5)} ${t.phase.padEnd(5)} ${t.ms.toFixed(2).padStart(7)} = engine ${t.think.toFixed(2)} (${t.reads} read, ${t.read.toFixed(2)}) + ${t.made} spawned (${t.spawn.toFixed(2)}) + driving ${t.drive.toFixed(2)} (${t.cells}) + ${t.cars} cars (${t.carMs.toFixed(2)}) + hiding ${t.hide.toFixed(2)} + ${restOf(t).toFixed(2)}`);
   }
-  // What one route search costs here: from where player a ended, north along its street.
-  for (const m of [150, 400, 800]) {
-    const x = ents.x[a.ent]!, z = ents.z[a.ent]!, t = performance.now(), s = routeSearch(cast.world, x, z - m, x, z);
-    const over = s?.run(Infinity);
-    console.log(`a road route search over ${m} m: ${(performance.now() - t).toFixed(2)} ms, ${s?.cells ?? 0} cells expanded, ${s?.looks ?? 0} cells looked at, ${over && s?.route() ? "found" : "no route"}`);
+  // What one route search costs: north along the street from where players a (the beach island) and c (downtown) are.
+  for (const name of ["a", "c"]) for (const m of [150, 400]) {
+    const e = client(name).ent, x = ents.x[e]!, z = ents.z[e]!, t = performance.now(), s = routeSearch(cast.world, x, z - m, x, z);
+    const over = s?.run(Infinity), ms = performance.now() - t;
+    console.log(`a road route search over ${m} m by player ${name}: ${ms.toFixed(2)} ms, ${s?.cells ?? 0} cells expanded, ${s?.looks ?? 0} new cells looked at (${((ms * 1000) / Math.max(1, s?.looks ?? 0)).toFixed(2)} us each), ${over && s?.route() ? "found" : "no route"}`);
   }
   // Start-up cost: load this run's save, then a worst-case save with CastSize planned stories, each in a different region.
   let t0 = performance.now();

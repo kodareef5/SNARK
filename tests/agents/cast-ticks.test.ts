@@ -1,15 +1,19 @@
-// Cast's work spread over server ticks: route searches run in slices, a failed search is not repeated every turn, and a
-// saved city loads without reading regions.
+// Cast's work spread over server ticks: route searches run in slices, a failed search is not repeated every turn, a
+// saved city loads without reading regions, a tick reads one region at most, and the think runs one job per tick.
 
 import { expect, test } from "bun:test";
 import { CAST_CATALOGUE } from "../../content/cast/index.ts";
+import { castState } from "../../server/admin/cast.ts";
+import { Governor } from "../../server/cast/density.ts";
 import { route, routeSearch, seaRoute, seaSearch } from "../../server/cast/drive.ts";
 import { Cast } from "../../server/cast/engine.ts";
+import { Spots } from "../../server/cast/spots.ts";
 import type { Capability } from "../../shared/cast/catalogue.ts";
 import { DEFAULT_SETTINGS, type CastSettings } from "../../shared/cast/state.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { CastCity, SEA } from "../fixtures/castworld.ts";
 import { COAST, coastMap } from "../fixtures/coast.ts";
+import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
 
 const ON_FOOT: Capability[] = ["walk", "emote", "speech", "queue"];
@@ -101,4 +105,120 @@ test("loading a saved city keeps every story's spot and reads no region", () => 
   expect(b.c.spots.reads).toBe(1);
   expect(got.slice(0, own.length)).toEqual(own);
   expect(got.length).toBe(own.length + planned.filter((s) => s.region === region).length);
+});
+
+test("a region read early has the same spots in the same order as one read later", () => {
+  const city = new CastCity();
+  const a = new Spots(city), b = new Spots(city);
+  const r1 = a.regionAt(900, 900), r2 = a.regionAt(1930, 600);
+  a.in(r1);
+  a.in(r2);
+  b.in(r2);
+  b.in(r1);
+  for (const r of [r1, r2]) expect(b.in(r).map((i) => b.all[i]!)).toEqual(a.in(r).map((i) => a.all[i]!));
+  expect(a.ready(r1) && !a.ready(a.regionAt(100, 1900))).toBe(true);
+});
+
+test("no server tick reads more than one region, and the player's view is still filled", () => {
+  const { city, c } = engine();
+  city.people = [{ name: "Ana", x: 900, z: 900 }];
+  let most = 0;
+  city.run(30, () => {
+    const was = c.spots.reads;
+    c.step();
+    most = Math.max(most, c.spots.reads - was);
+  });
+  expect(most).toBe(1);
+  // The nine regions about her, and those the think planned in.
+  expect(c.spots.reads).toBeGreaterThan(9);
+  expect(c.counts.woken).toBeGreaterThan(0);
+});
+
+test("when regions are read between ticks, no tick reads one", () => {
+  const { city, c } = engine();
+  c.readsBetweenTicks = true;
+  city.people = [{ name: "Ana", x: 900, z: 900 }];
+  let inTick = 0;
+  city.run(30, () => {
+    const was = c.spots.reads;
+    c.step();
+    inTick += c.spots.reads - was;
+    // What the server does in idle time: read every region wanted soon.
+    while (c.readOne());
+  });
+  expect(inTick).toBe(0);
+  expect(c.spots.reads).toBeGreaterThan(9);
+  expect(c.counts.woken).toBeGreaterThan(0);
+});
+
+test("each player's view is filled on a tick of its own", () => {
+  const { city, c } = engine();
+  // Further apart than a story counts for two of them.
+  city.people = [{ name: "Ana", x: 300, z: 300 }, { name: "Ben", x: 1700, z: 400 }, { name: "Cy", x: 900, z: 1750 }];
+  const filled = new Set<string>();
+  let together = 0;
+  city.run(20, () => {
+    c.step();
+    const now = new Set([...c.stories.values()].filter((s) => s.began === city.t).flatMap((s) => s.for));
+    together = Math.max(together, now.size);
+    for (const name of now) filled.add(name);
+  });
+  expect(together).toBe(1);
+  expect([...filled].sort()).toEqual(["Ana", "Ben", "Cy"]);
+});
+
+test("a think queues one job per story to plan and per player, and never the same job twice", () => {
+  const { city, c } = engine();
+  city.people = [{ name: "Ana", x: 900, z: 900 }];
+  city.t = 1;
+  c.think(city.t, 5);
+  // Twelve stories to plan and Ana's view to fill.
+  expect(c.backlog.jobs).toBe(13);
+  c.think(city.t, 5);
+  expect(c.backlog.jobs).toBe(13);
+  let planned = 0;
+  city.run(3, () => {
+    const was = c.counts.planned - c.counts.filled;
+    c.step();
+    planned = Math.max(planned, c.counts.planned - c.counts.filled - was);
+  });
+  // One story planned in a tick at most; the jobs are all done well inside the five seconds to the next think.
+  expect(planned).toBe(1);
+  expect(c.backlog.jobs).toBe(0);
+});
+
+test("the governor keeps the worst tick it is shown, and its factor follows the median as before", () => {
+  const g = new Governor();
+  g.step(0.2, 0, 10, 1.5, 0.05, 40);
+  expect(g.worst).toBe(40);
+  expect(g.factor).toBe(1);
+  g.step(2, 0, 10, 1.5, 0.05, 3);
+  expect(g.worst).toBe(3);
+  expect(g.factor).toBeCloseTo(0.9);
+});
+
+test("the host reads regions in idle time only when given time to spare, and the admin state shows Cast's cost", () => {
+  const h = new Harness({}, 3, 30, { cast: { model: "", hostility: 0 }, map: writeMap(flatMap(16)) });
+  const ch = h.host.cast;
+  // Before any tick no region is read. A think queues stories to plan, each in a region that must be read first.
+  ch.cast.think(h.world.tick, 5);
+  expect(ch.cast.spots.reads).toBe(0);
+  expect(ch.cast.backlog.jobs).toBeGreaterThan(0);
+  h.host.idle();
+  expect(ch.cost.idleReads).toBe(0);
+  h.host.idle(30);
+  expect(ch.cost.idleReads).toBeGreaterThan(0);
+  expect(ch.cast.spots.reads).toBe(ch.cost.idleReads);
+  h.join("Ana");
+  h.run(11_000);
+  const state = JSON.parse(castState(h.host, 0)) as { cost: Record<string, number>; density: { governor: { worst: number } } };
+  expect(state.cost.regions).toBe(ch.cast.spots.reads);
+  expect(state.cost.idleReads).toBe(ch.cost.idleReads);
+  expect(state.cost.think).toBeGreaterThan(0);
+  expect(state.cost.thinkTick).toBeGreaterThan(0);
+  expect(state.cost.thinkTick).toBeLessThanOrEqual(state.cost.think);
+  expect(state.cost.worst).toBeGreaterThan(0);
+  expect(state.density.governor.worst).toBe(state.cost.worst);
+  expect(state.cost.jobs + state.cost.wanted).toBeGreaterThanOrEqual(0);
+  h.host.shutdown();
 });
