@@ -212,7 +212,7 @@ const WATER_GLSL = `uint waterHash(uint x) {
   x ^= x >> 16u;
   return x;
 }
-vec3 sheetOf(vec2 c, float seed, float age) {
+vec3 sheetOf(vec2 c, float seed, float age, float pixel) {
   float s = 6.2831853 * seed;
   float y2 = c.y * c.y;
   float w = sqrt(max(0.0, 1.0 - y2 * y2)) * (0.8 + 0.12 * sin(4.7 * c.y + s) + 0.08 * sin(11.3 * c.y - 2.0 * s));
@@ -224,6 +224,7 @@ vec3 sheetOf(vec2 c, float seed, float age) {
   float torn = smoothstep(open - 0.08, open + 0.08, field);
   float bead = mix(1.0, smoothstep(-0.2, 0.6, sin(17.0 * c.y + 5.0 * field + s)), smoothstep(0.55, 0.9, age));
   float foam = max(smoothstep(0.45, 0.85, edge), 1.0 - smoothstep(0.0, 0.2, field - open));
+  foam = max(foam, smoothstep(0.03, 0.12, pixel));
   return vec3(body * torn * bead * (0.45 + 0.55 * foam), 0.0, 0.5 + 0.5 * foam);
 }
 vec3 sprayOf(vec2 c, float seed, float age, float cells, float pixel) {
@@ -299,7 +300,7 @@ float scorchOf(vec2 c, float seed) {
   return max(soot, 0.7 * rays);
 }
 ${WATER_GLSL}vec3 pooled(vec2 c) {
-  if (vFlags == ${DETAIL_SHEET}u) return sheetOf(c, vB.r, vB.g);
+  if (vFlags == ${DETAIL_SHEET}u) return sheetOf(c, vB.r, vB.g, max(length(dFdx(c)), length(dFdy(c))));
   if (vFlags == ${DETAIL_SPRAY}u) return sprayOf(c, vB.r, vB.g, vGrey * 255.0, max(length(dFdx(c)), length(dFdy(c))));
   if (vFlags == ${DETAIL_WAKE}u) return wakeOf(c,vGrey);
   if (vFlags == ${DETAIL_SMOKE}u) return smokeOf(c, vB.r, vGrey * ${f(255 / SMOKE_STEPS)}, vB.g);
@@ -498,9 +499,10 @@ const smoothstep = (a: number, b: number, v: number): number => {
 /**
  * A torn sheet of water at corner (x, y) of its card, `y` along the way it flies: a thin film, white with air at its
  * ragged rim, holed as `age` (0 to 1) goes, each hole's lip white, the holes opening into threads and the threads
- * beading into drops, until little is left. Alpha, 0, and how white it is with air. Twin of sheetOf in the detail shaders.
+ * beading into drops, until little is left. `pixel` is a pixel's step across the card in its corners' units. Alpha, 0,
+ * and how white it is with air. Twin of sheetOf in the detail shaders.
  */
-export function waterSheet(x: number, y: number, seed: number, age: number, out: Float64Array | number[]): void {
+export function waterSheet(x: number, y: number, seed: number, age: number, out: Float64Array | number[], pixel = 0): void {
   const s = 6.2831853 * seed;
   const y2 = y * y;
   const w = Math.sqrt(Math.max(0, 1 - y2 * y2)) * (0.8 + 0.12 * Math.sin(4.7 * y + s) + 0.08 * Math.sin(11.3 * y - 2 * s));
@@ -512,7 +514,8 @@ export function waterSheet(x: number, y: number, seed: number, age: number, out:
   const torn = smoothstep(open - 0.08, open + 0.08, field);
   const bead = 1 + (smoothstep(-0.2, 0.6, Math.sin(17 * y + 5 * field + s)) - 1) * smoothstep(0.55, 0.9, age);
   // White with air at its rim and beside each tear, a thin film of water between.
-  const foam = Math.max(smoothstep(0.45, 0.85, edge), 1 - smoothstep(0, 0.2, field - open));
+  // A sheet a few pixels across is all white water: its film and rim are finer than the eye can tell apart.
+  const foam = Math.max(smoothstep(0.45, 0.85, edge), 1 - smoothstep(0, 0.2, field - open), smoothstep(0.03, 0.12, pixel));
   out[0] = body * torn * bead * (0.45 + 0.55 * foam);
   out[1] = 0;
   out[2] = 0.5 + 0.5 * foam;

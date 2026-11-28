@@ -1628,7 +1628,7 @@ export class Rasterizer {
             if ((flags === DETAIL_SHEET || flags === DETAIL_SPRAY) && p.lit) {
               // Water in the air, lit as water (detailtext.ts): no shadow is looked up here.
               const pixel = Math.max(Math.hypot(right[0]! - cx, right[1]! - cy), Math.hypot(below[0]! - cx, below[1]! - cy));
-              if (flags === DETAIL_SHEET) waterSheet(cx, cy, (b & 255) / 255, ((b >>> 8) & 255) / 255, shape);
+              if (flags === DETAIL_SHEET) waterSheet(cx, cy, (b & 255) / 255, ((b >>> 8) & 255) / 255, shape, pixel);
               else waterSpray(cx, cy, (b & 255) / 255, ((b >>> 8) & 255) / 255, grey * 255, pixel, shape);
               const alpha = shape[0]! * shows * (flags === DETAIL_SPRAY ? Math.min(1, Math.max(0, (ry - f[o + DETAIL.floor]!) / (0.5 * half))) : 1);
               if (alpha < 0.004) continue;
@@ -1668,7 +1668,7 @@ export class Rasterizer {
             }
             if ((flags & (DETAIL_ROTOR | DETAIL_LAMP | DETAIL_POOL)) !== 0) {
               if (flags === DETAIL_WAKE) wakeFoam(cx, cy, grey, shape);
-              else if (flags === DETAIL_SHEET) waterSheet(cx, cy, (b & 255) / 255, ((b >>> 8) & 255) / 255, shape);
+              else if (flags === DETAIL_SHEET) waterSheet(cx, cy, (b & 255) / 255, ((b >>> 8) & 255) / 255, shape, Math.max(Math.hypot(right[0]! - cx, right[1]! - cy), Math.hypot(below[0]! - cx, below[1]! - cy)));
               else if (flags === DETAIL_SPRAY) waterSpray(cx, cy, (b & 255) / 255, ((b >>> 8) & 255) / 255, grey * 255, Math.max(Math.hypot(right[0]! - cx, right[1]! - cy), Math.hypot(below[0]! - cx, below[1]! - cy)), shape);
               else if (flags === DETAIL_SMOKE) smokeOf(cx, cy, (b & 255) / 255, shape, (grey * 255) / SMOKE_STEPS, ((b >>> 8) & 255) / 255);
               else if (flags === DETAIL_SCORCH) [shape[0], shape[1], shape[2]] = [scorchOf(cx, cy, (b & 255) / 255), 0, 1];

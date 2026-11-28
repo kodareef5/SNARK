@@ -213,6 +213,9 @@ test("a torn sheet is a thin film white at its rim, never square, holed more as 
   // Near its rim it is whiter with air, and shows more.
   expect(out[2]).toBeGreaterThan(middle[2]!);
   expect(out[0]).toBeGreaterThan(middle[0]!);
+  // A few pixels across, its film and rim are one white.
+  waterSheet(0, 0, 0.3, 0, out, 0.2);
+  expect([out[0]! > 0.9, out[2]]).toEqual([true, 1]);
   for (const [x, y] of [[0.95, 0.95], [-0.95, 0.95], [0.95, -0.95], [-0.95, -0.95], [0, 1], [1, 0]]) {
     waterSheet(x!, y!, 0.3, 0, out);
     expect(out[0]).toBeLessThan(0.05);
