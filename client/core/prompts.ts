@@ -9,6 +9,7 @@ import { isMoored } from "../../content/vehicles/mooring.ts";
 import { FORM_BREACH_A, FORM_OPEN } from "../../shared/content/breaks.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
+import { handleIndex } from "../../shared/ids.ts";
 import { PI, TAU } from "../../shared/math/scalar.ts";
 import { KEEP_REACH } from "../../shared/sim/balls.ts";
 import { youngScale } from "../../shared/sim/breeding.ts";
@@ -41,6 +42,8 @@ import { lookAt, nearbyBoard, riddenOf, vehiclePrompt } from "./vehicle-prompt.t
 
 /** Metres. Matches the server's REACH. */
 const REACH = 3.5;
+/** The species Cast's people walk in. */
+const CIVILIAN = "core:civilian";
 /** Holding the use key on a structure this long opens its menu. */
 const STRUCT_HOLD_MS = 350;
 /** Metres. */
@@ -292,8 +295,14 @@ export class Prompts implements FramePart {
     this.lookedAt = hit >= 0 && mine && (r.flags[hit]! & VIEW_FLAG_PROP) === 0 && !characters.human(r.kind[hit]!) ? r.id[hit]! : -1;
     // A car nobody owns, or the tribe's, within reach: F opens its hold from outside, as a boat's (server/vehicle-service.ts).
     this.aimedCar = hit >= 0 && best <= REACH + 1.5 && reg.vehicle[r.kind[hit]!] !== undefined && this.aimedBoat < 0 && (mine || r.team[hit] === 0) ? r.id[hit]! : -1;
+    if (hit < 0 || r.name[hit] === "" || (r.flags[hit]! & VIEW_FLAG_PROP) !== 0) return "";
+    // One of the city's people is talked to with the use key (server/cast/talk.ts).
+    if (r.kind[hit] === reg.index.get(CIVILIAN)) {
+      if (s.talk && handleIndex(s.talk.speaker) === r.id[hit]) return `E goodbye  ${r.name[hit]}`;
+      return best <= REACH ? `E talk  ${r.name[hit]}` : r.name[hit]!;
+    }
     // A creature's name is in the mark over it (fillOverhead).
-    if (hit < 0 || r.name[hit] === "" || (r.flags[hit]! & VIEW_FLAG_PROP) !== 0 || !characters.human(r.kind[hit]!)) return "";
+    if (!characters.human(r.kind[hit]!)) return "";
     return `${r.name[hit]}${mine ? " (tribe)" : ""}  level ${r.level[hit]}`;
   }
 

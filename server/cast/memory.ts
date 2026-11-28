@@ -80,6 +80,8 @@ export interface CastSurvivors {
   give(name: string, item: string, n: number): number;
   /** Takes items from it, all or none. */
   take(name: string, item: string, n: number): boolean;
+  /** Takes every cost and makes every gift, or nothing: "" when done, else what stopped it (`short:<item>`, `full`, `gone`). */
+  trade(name: string, cost: Readonly<Record<string, number>>, gives: Readonly<Record<string, number>>): string;
   pin(name: string, x: number, z: number, label: string): void;
   notice(name: string, text: string): void;
 }
@@ -115,6 +117,15 @@ export class KeptSurvivors implements CastSurvivors {
     if (has < n) return false;
     b.set(item, has - n);
     return true;
+  }
+  /** Names whose bags take nothing more. */
+  readonly full = new Set<string>();
+  trade(name: string, cost: Readonly<Record<string, number>>, gives: Readonly<Record<string, number>>): string {
+    for (const [item, n] of Object.entries(cost)) if (this.count(name, item) < n) return `short:${item}`;
+    if (Object.keys(gives).length && this.full.has(name)) return "full";
+    for (const [item, n] of Object.entries(cost)) this.take(name, item, n);
+    for (const [item, n] of Object.entries(gives)) this.give(name, item, n);
+    return "";
   }
   pin(name: string, x: number, z: number, label: string): void {
     this.pins.push({ name, x, z, label });
