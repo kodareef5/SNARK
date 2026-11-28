@@ -3,6 +3,7 @@
 // out in its own frame, the car at the bottom facing +v, then turned a whole number of quarters about the map's middle,
 // so streets stay square to the world. What a play counts is in `Drive`; drive-audit.ts prints them by family.
 
+import type { Style } from "../../server/cast/style.ts";
 import { BUILT, Driver, inCone, sight, type CarState } from "../../server/cast/drive.ts";
 import type { CastWorld } from "../../server/cast/world.ts";
 import { GOAL_RUN, GOAL_WALK } from "../../server/behavior.ts";
@@ -641,6 +642,13 @@ export interface Drive {
   /** Answers of the steering point for the car, and the candidates picked. */
   arcs: number;
   picks: number[];
+  /** Smoothness, from the keys the driver gave (measured): how often steer and throttle changed sign, and their mean change
+   * a second as a share of full; and the least gap kept to a car followed in its lane (box to box, metres). */
+  steerFlips?: number;
+  throttleFlips?: number;
+  steerRate?: number;
+  throttleRate?: number;
+  followGap?: number;
   // Read each tick from the physics' own state and the wheel's own ray; what is inferred says so.
   /** The car's kind, the settings played under, and what the scene's road is to a wheel, in words. */
   kind: string;
@@ -721,6 +729,8 @@ export interface PlayOptions {
   unhook?: boolean;
   /** Walls off every way of the scene but this one (a pair's oracle). */
   open?: string;
+  /** The driver's style for the scene's seed: a character to drive it with (server/cast/style.ts). */
+  style?: (seed: number) => Style;
 }
 
 /** The scene with buildings across every way but `open`. */
@@ -918,7 +928,7 @@ export function play(scene: StreetScene, opts: PlayOptions = {}): Played {
   const trace: string[] = [];
   const drive: Drive = { family: s.family, seed: s.seed, fact: s.fact, way: NaN, horizon: 0, arrivedAt: -1, left: NaN, contacts: 0, walls: 0, cars: 0, bodies: 0, worst: 0, hits: [], stopped: 0, backing: 0, offRoad: 0, routes: 0, top: 0, corners: s.corners.map(() => Infinity), micros: 0, turns: 0, hash: 0, arcs: 0, picks: [],
     kind: s.kind ?? "core:compact", setting: s.setting ?? "default", surface: s.surface ?? (s.map === "miami" ? "city" : "asphalt"), slideTop: 0, sliding: 0, offWay: 0, outMost: 0, overshoot: s.stop === undefined ? NaN : 0,
-    cornerGrip: s.corners.map(() => Infinity), cornerSurface: s.corners.map(() => ""), leastGrip: Infinity, onSurface: {}, via: "", firstContact: -1, ...(s.pair ? { pair: s.pair } : {}) };
+    cornerGrip: s.corners.map(() => Infinity), cornerSurface: s.corners.map(() => ""), leastGrip: Infinity, onSurface: {}, via: "", firstContact: -1, steerFlips: 0, throttleFlips: 0, steerRate: 0, throttleRate: 0, followGap: Infinity, ...(s.pair ? { pair: s.pair } : {}) };
   const done = () => {
     drive.hash = stateHash(w.world);
     drive.firstContact = drive.hits.length ? drive.hits[0]!.t / TICK_RATE : -1;
@@ -1004,11 +1014,12 @@ export function play(scene: StreetScene, opts: PlayOptions = {}): Played {
     return forced;
   };
   const driver = opts.driver?.() ?? new Driver();
+  if (opts.style) driver.style = opts.style(s.seed);
   const me: CarState = { x: 0, z: 0, yaw: 0, speed: 0 }, them: CarState = { x: 0, z: 0, yaw: 0, speed: 0 };
   const ahead = (c: CarState) => people.some((p) => inCone(c, ents.x[p]!, ents.z[p]!));
   const touching = new Set<number>();
   const pid = ents.pid[car]!, t0 = w.world.tick;
-  let turn = "drive";
+  let turn = "drive", lastX = 0, lastZ = 0;
   for (let t = 0; t < drive.horizon; t++) {
     const tick = w.world.tick;
     carState(w, car, me);
@@ -1018,6 +1029,11 @@ export function play(scene: StreetScene, opts: PlayOptions = {}): Played {
       drive.micros += (performance.now() - from) * 1000;
       drive.turns++;
       if (turn !== "none") h.urban.drive(car, driver.moveX, driver.moveZ, driver.handbrake ? 1 : 0);
+      if (Math.sign(driver.moveX) * Math.sign(lastX) < 0) drive.steerFlips!++;
+      if (Math.sign(driver.moveZ) * Math.sign(lastZ) < 0) drive.throttleFlips!++;
+      drive.steerRate! += Math.abs(driver.moveX - lastX) / 127;
+      drive.throttleRate! += Math.abs(driver.moveZ - lastZ) / 127;
+      [lastX, lastZ] = [driver.moveX, driver.moveZ];
     }
     for (const c of scripted) {
       carState(w, c.e, them);
@@ -1064,6 +1080,9 @@ export function play(scene: StreetScene, opts: PlayOptions = {}): Played {
         carState(w, o.e, them);
         const ospec = reg.vehicle[ents.kind[o.e]!]!.spec;
         if (quadsMeet(mine, box(them.x, them.z, them.yaw, ospec.halfWidth, ospec.halfLength, 0))) now.add(o.e);
+        // Followed: a car ahead in its lane going its way, the gap between their bumpers.
+        const fx = Math.sin(me.yaw), fz = Math.cos(me.yaw), dx = them.x - me.x, dz = them.z - me.z, along = dx * fx + dz * fz;
+        if (me.speed > 1 && them.speed > 1 && along > 0 && Math.abs(dx * fz - dz * fx) < 1.5 && Math.cos(them.yaw - me.yaw) > 0.9) drive.followGap = Math.min(drive.followGap!, along - hl - ospec.halfLength);
       } else if (circleMeets(me, hw, hl, TOUCH, ents.x[o.e]!, ents.z[o.e]!, reg.move[ents.kind[o.e]!]!.radius)) now.add(o.e);
     }
     const back = ents.vx[car]! * Math.sin(me.yaw) + ents.vz[car]! * Math.cos(me.yaw) < -0.3;
@@ -1088,6 +1107,9 @@ export function play(scene: StreetScene, opts: PlayOptions = {}): Played {
   }
   drive.left = Math.hypot(me.x - s.goal.x, me.z - s.goal.z);
   drive.routes = driver.routes;
+  const secs = Math.max(1, (drive.arrivedAt >= 0 ? drive.arrivedAt : drive.horizon) / TICK_RATE);
+  drive.steerRate = Math.round((drive.steerRate! / secs) * 1000) / 1000;
+  drive.throttleRate = Math.round((drive.throttleRate! / secs) * 1000) / 1000;
   return done();
 }
 

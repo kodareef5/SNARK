@@ -461,7 +461,7 @@ export class Driver {
     this.odoX = car.x;
     this.odoZ = car.z;
     const sees = this.sees || this.style.sees;
-    const k = keys(car, this.route, this.next, ahead(car), Math.min(cruise ?? wishAt(this.style, this.metres), this.cap), sees ? w : undefined, false, this.style);
+    const k = keys(car, this.route, this.next, ahead(car), Math.min(this.wish(cruise), this.cap), sees ? w : undefined, false, this.style);
     this.next = k.next;
     if (k.done) return this.press(0, 0, true, "done");
     if (arcs) {
@@ -497,6 +497,12 @@ export class Driver {
       this.lastT = tick;
     }
     return this.press(k.moveX, k.moveZ, k.handbrake, "drive");
+  }
+
+  /** Metres a second it wishes now: its style's, wandering along the road; a pace it is told is moved as its style moves its intent's. */
+  private wish(cruise: number | undefined): number {
+    const own = wishAt(this.style, this.metres);
+    return cruise === undefined ? own : cruise * (own / BASE[this.style.intent].wish);
   }
 
   /** m/s² it plans its slowing at on the ground under it now. */

@@ -3,7 +3,7 @@
 // every change to the driver is judged by.
 //
 //   bun tools/decide/drive-audit.ts [--families straight,corner,...] [--set streets|surfaces] [--scenes 12] [--first 1]
-//                                   [--workers 4] [--out <file>] [--against <file>] [--arc rule]
+//                                   [--workers 4] [--out <file>] [--against <file>] [--arc rule] [--style timid|bold|calm|wild]
 //   bun tools/decide/drive-audit.ts --scene corner:3 [--trace] [--twice]
 //   bun tools/decide/drive-audit.ts --causes <file>
 //   bun tools/decide/drive-audit.ts --report <file>
@@ -15,11 +15,22 @@
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { TICK_RATE } from "../../shared/coords.ts";
+import { styleOf, type Traits } from "../../server/cast/style.ts";
 import { STREET_FAMILIES, SURFACE_FAMILIES, isSurfaceFamily, playLab, streetScene, type Drive, type LabFamily } from "./streets.ts";
 
 const DIR = ".cache/decide/cars";
 /** Who decides the steering point: `--arc rule`, or off. */
 const ARC_POLICY = process.argv[process.argv.indexOf("--arc") + 1] === "rule" && process.argv.includes("--arc") ? "rule" : "off";
+/** A character to drive every scene with, `--style timid|bold|calm|wild`: its traits, and each scene's seed its own. */
+const STYLE = process.argv.includes("--style") ? process.argv[process.argv.indexOf("--style") + 1]! : "";
+const CHARACTERS: Record<string, Traits> = {
+  timid: { calm: 0.9, social: 0.5, bold: 0.1, playful: 0.2 },
+  bold: { calm: 0.2, social: 0.5, bold: 0.9, playful: 0.6 },
+  calm: { calm: 0.9, social: 0.5, bold: 0.5, playful: 0.2 },
+  wild: { calm: 0.1, social: 0.5, bold: 0.8, playful: 0.9 },
+};
+if (STYLE && !CHARACTERS[STYLE]) throw new Error(`no character ${STYLE}: ${Object.keys(CHARACTERS).join(", ")}`);
+const OPTS = { arc: ARC_POLICY, ...(STYLE ? { style: (seed: number) => styleOf("cruise", seed, CHARACTERS[STYLE]) } : {}) } as const;
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(name);
@@ -46,6 +57,9 @@ export function line(name: string, all: readonly Drive[]): string {
     `top ${f1(mean(list.map((d) => d.top)))}, corners ${f1(mean(corners))}`,
     `${f1(sum(list.map((d) => d.micros)) / Math.max(1, sum(list.map((d) => d.turns))))} µs a turn`,
     ...(list.some((d) => d.arcs) ? [`arcs asked ${f1(mean(list.map((d) => d.arcs ?? 0)))} a scene`] : []),
+
+    ...(list.some((d) => d.steerRate !== undefined) ? [`flips ${f1(mean(list.map((d) => ((d.steerFlips ?? 0) * 60 * TICK_RATE) / Math.max(1, d.arrivedAt >= 0 ? d.arrivedAt : d.horizon))))}/${f1(mean(list.map((d) => ((d.throttleFlips ?? 0) * 60 * TICK_RATE) / Math.max(1, d.arrivedAt >= 0 ? d.arrivedAt : d.horizon))))} a minute, change ${mean(list.map((d) => d.steerRate ?? 0)).toFixed(2)}/${mean(list.map((d) => d.throttleRate ?? 0)).toFixed(2)} a second (steer/throttle)`] : []),
+    ...(list.some((d) => typeof d.followGap === "number" && Number.isFinite(d.followGap)) ? [`least follow gap ${f1(mean(list.flatMap((d) => (typeof d.followGap === "number" && Number.isFinite(d.followGap) ? [d.followGap] : []))))} m`] : []),
   ];
   return parts.join("; ");
 }
@@ -197,7 +211,7 @@ async function inWorkers(list: [LabFamily, number][], workers: number): Promise<
   const runs = Array.from({ length: workers }, (_, i) => {
     const file = `${DIR}/parts/${process.pid}-${i}.json`;
     const mine = list.filter((_, k) => k % workers === i).map(([f, s]) => `${f}:${s}`).join(",");
-    const p = Bun.spawn(["bun", import.meta.path, "--list", mine, "--part-out", file, "--arc", ARC_POLICY], { stdout: "inherit", stderr: "inherit" });
+    const p = Bun.spawn(["bun", import.meta.path, "--list", mine, "--part-out", file, "--arc", ARC_POLICY, ...(STYLE ? ["--style", STYLE] : [])], { stdout: "inherit", stderr: "inherit" });
     return p.exited.then((code) => {
       if (code !== 0) throw new Error(`a worker ended with ${code}`);
       const got = JSON.parse(readFileSync(file, "utf8")) as Drive[];
@@ -219,18 +233,18 @@ if (import.meta.main) {
   } else if (one) {
     const [f, s] = one.split(":");
     const scene = streetScene(f as LabFamily, Number(s));
-    const a = playLab(scene, { trace: process.argv.includes("--trace"), arc: ARC_POLICY });
+    const a = playLab(scene, { ...OPTS, trace: process.argv.includes("--trace") });
     console.log(JSON.stringify(scene));
     for (const t of a.trace) console.log(t);
     console.log(JSON.stringify(a.drive));
     if (process.argv.includes("--twice")) {
-      const b = playLab(scene, { arc: ARC_POLICY });
+      const b = playLab(scene, OPTS);
       console.log(`twice: ${JSON.stringify({ ...a.drive, micros: 0 }) === JSON.stringify({ ...b.drive, micros: 0 }) ? "the same" : "different"} (hash ${a.drive.hash} and ${b.drive.hash})`);
     }
   } else if (part !== undefined) {
     const out = part ? part.split(",").map((p) => {
       const [f, s] = p.split(":");
-      return playLab(streetScene(f as LabFamily, Number(s)), { arc: ARC_POLICY }).drive;
+      return playLab(streetScene(f as LabFamily, Number(s)), OPTS).drive;
     }) : [];
     writeFileSync(arg("--part-out")!, JSON.stringify(out));
   } else {
@@ -238,7 +252,7 @@ if (import.meta.main) {
     const n = Number(arg("--scenes") ?? 12), first = Number(arg("--first") ?? 1), workers = Number(arg("--workers") ?? 1);
     const list: [LabFamily, number][] = families.flatMap((f) => Array.from({ length: n }, (_, i) => [f, first + i] as [LabFamily, number]));
     const from = performance.now();
-    const all = workers > 1 ? await inWorkers(list, workers) : list.map(([f, s]) => playLab(streetScene(f, s), { arc: ARC_POLICY }).drive);
+    const all = workers > 1 ? await inWorkers(list, workers) : list.map(([f, s]) => playLab(streetScene(f, s), OPTS).drive);
     for (const l of report(all)) console.log(l);
     console.log(`${((performance.now() - from) / 1000).toFixed(0)} s in ${workers} worker${workers > 1 ? "s" : ""}`);
     mkdirSync(DIR, { recursive: true });

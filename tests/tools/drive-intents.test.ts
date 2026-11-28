@@ -71,7 +71,7 @@ test("a getaway counts both sides, the car and its pursuer", () => {
   expect(d.own.pursuerContacts).toBe(d.sides[1]!.contacts);
   expect(d.own.carContacts).toBe(d.sides[0]!.contacts);
   expect(d.ok || d.own.caught === 1 || d.ticks === d.horizon).toBe(true);
-}, 60_000);
+});
 
 /** A driver that holds its car where it stands. */
 class Still extends Driver {
@@ -90,7 +90,7 @@ test("a park's error is measured from where the car stops", () => {
   expect(d.ok).toBe(false);
   expect(Math.abs(d.own.placeErr! - dist(s.start, sp))).toBeLessThan(0.3);
   expect(Math.abs(d.own.headErr! - head)).toBeLessThan(2);
-}, 60_000);
+});
 
 test("a hurried driver with more contacts than the calm one is counted", () => {
   const drive = (family: "cruise" | "hurry", seed: number, contacts: number) => ({ family, seed, played: true, ok: true, at: 300, sides: [{ contacts }] }) as never;
@@ -111,4 +111,4 @@ test("sight between two cars is cut by a block of buildings and open along a str
   const mx = a!.x + Math.sin(a!.yaw) * 20, mz = a!.z + Math.cos(a!.yaw) * 20, rx = -Math.cos(a!.yaw) * 30, rz = Math.sin(a!.yaw) * 30;
   expect(inSight(cw, mx, mz, mx + rx, mz + rz)).toBe(false);
   w.host.shutdown();
-}, 60_000);
+});
