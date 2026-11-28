@@ -65,6 +65,8 @@ export interface WorldView {
   foughtAgo(pid: number): number;
   /** Whether another team's foundation has its middle within `metres` of (x, z). */
   enemyNear(team: number, x: number, z: number, metres: number): boolean;
+  /** The kept-clear cylinders of devices (a pad's) with their middles within `metres` of (x, z): where, how big, whose. */
+  clearings(x: number, z: number, metres: number): readonly { x: number; y: number; z: number; radius: number; height: number; team: number }[];
 }
 
 /** A survivor as it is now. Its place is its body's, or where it last stood without one. */

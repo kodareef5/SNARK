@@ -5,6 +5,7 @@
 // Nothing here runs per field per tick. A field's life (charging, standing, falling, rising again) and the fuel it burns
 // are deadlines; its pool regrows lazily, worked out when read. The feed costs one compare a session while nothing changes.
 
+import { RANK_ADMIN } from "../shared/ranks.ts";
 import type { FieldDef, FieldHandlers, FieldPatch, FieldSpec, FieldState, FieldsApi, FieldView } from "./api/fields.ts";
 import { FIELD_BAR_IN, FIELD_BAR_OUT, FIELD_FAR, FIELD_HIDDEN, FIELD_RULES, FIELD_SAFE, FIELD_STOP_IN, FIELD_STOP_OUT, OWNER_WORLD, type FieldRule } from "../shared/sim/field-flags.ts";
 import type { OrbSite } from "../shared/world/orb.ts";
@@ -344,8 +345,9 @@ export class FieldEngine {
       t.regen[id] = patch.regen;
     }
     if (patch.pool !== undefined && patch.pool > 0) {
-      const left = this.poolNow(id);
-      this.setPool(id, Math.min(left, patch.pool), patch.pool);
+      // A new most keeps the share of the pool left.
+      const left = this.poolNow(id), was = t.most[id]!;
+      this.setPool(id, Number.isFinite(was) && was > 0 && Number.isFinite(patch.pool) ? (left / was) * patch.pool : Math.min(left, patch.pool), patch.pool);
     }
     if (patch.burn !== undefined) {
       if (patch.burn === null) {
@@ -362,6 +364,12 @@ export class FieldEngine {
     }
     life.spec = { ...life.spec, ...withoutNulls(patch) };
     this.saved.dirty = true;
+  }
+
+  /** Everything of team `from` became `to`'s: each field it owned is now `to`'s, from FIELD_LEAD on. */
+  merged(from: number, to: number): void {
+    if (from === to || from <= 0) return;
+    for (let i = 0; i < FIELD_MOST; i++) if (this.life[i] && this.table.owner[i] === from) this.set(i, { owner: to });
   }
 
   remove(id: number): void {
@@ -748,13 +756,21 @@ export class FieldEngine {
     const own = c.ent >= 0 ? ents.team[c.ent]! : this.ctx.records.byPid.get(c.pid)?.team ?? 0;
     const team = e >= 0 ? ents.team[e]! : own;
     const perms = this.permRows > 0 ? this.ctx.permsVersion() : 0;
+    // Whether its session may build in a safe field, which its ghost is told.
+    const safeBuild = t.rows > 0 ? c.passwordCheats || c.rank >= RANK_ADMIN : told.standing.safeBuild;
     const ghost = e >= 0 && ents.mode[e] === MODE_GHOST;
     // A body come into the world (a login, a ghost ending) inside a shell it does not pass is set outside, where asked.
     if (t.rows > 0 && e >= 0 && !ghost && (told.body !== e || told.ghost) && c.drive < 0) this.eject(e, own);
     told.ghost = ghost;
     const riders = e >= 0 ? this.ctx.riders(c) : NO_RIDERS;
-    const ridden = riders.length === 0 ? "" : riders.join(",");
-    if (told.version === t.version && told.body === e && told.team === team && told.own === own && told.perms === perms && told.ridden === ridden) return;
+    // Who rides, and each one's tribe: a rider leaving its tribe changes what the body passes.
+    let ridden = "";
+    for (let k = 0; k < riders.length; k++) ridden += `${riders[k]}:${this.ctx.records.byPid.get(riders[k]!)?.team ?? 0},`;
+    if (told.version === t.version && told.body === e && told.team === team && told.own === own && told.perms === perms && told.ridden === ridden && told.standing.safeBuild === safeBuild) return;
+    if (told.standing.safeBuild !== safeBuild) {
+      told.standing.safeBuild = safeBuild;
+      told.standingSent = false;
+    }
     [told.body, told.team, told.own, told.perms, told.ridden] = [e, team, own, perms, ridden];
     const want = this.want;
     // The body passes where it, its driver and every other rider all do.

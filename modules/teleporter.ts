@@ -3,6 +3,7 @@
 // says who may use a pad and to where: its lock and PIN, the rank in its bag, the tribe's caps, cooldowns, power, the
 // combat clock and the permissions an admin may ask for. Its settings are [Teleporters] in GameUserSettings.ini.
 
+import { FIELD_BAR_IN } from "../server/api/fields.ts";
 import type { DeviceIndex, DeviceUser, DeviceView, Panel, PanelRow } from "../server/api/device.ts";
 import type { ModuleContext, ModuleDef, SettingDecl } from "../server/api/module.ts";
 import type { TeleportRules } from "../server/api/teleport.ts";
@@ -99,10 +100,18 @@ function setup(m: ModuleContext): void {
     if (mine(t, by.team)) return ranked(t, by) ? "" : "Only its tribe's owner may send to that pad.";
     return isPublic(t) ? "" : "That pad is not public.";
   };
+  /** Whether pad `t` stands under a field that bars `by`: nobody arrives there, so it is not offered. */
+  const fenced = (t: DeviceView, by: DeviceUser): boolean =>
+    m.fields.at(t.x, t.y + 1, t.z).some((f) => {
+      if (f.state !== "up" || (f.flags & FIELD_BAR_IN) === 0 || f.rule === "all") return false;
+      if (f.rule === "team") return !(f.owner > 0 && f.owner === by.team);
+      if (f.rule === "permission") return !m.perms.has(by.pid, f.perm ?? "");
+      return true;
+    });
   /** The pads `by` sees from `d`, nearest first. */
   const destinations = (d: DeviceView, by: DeviceUser): DeviceView[] => {
     const seeAll = on("AdminsSeeAllTeleporters") && staff(by.pid, "seeall");
-    const out = all().filter((t) => t.id !== d.id && (seeAll || (mine(t, by.team) ? ranked(t, by) : isPublic(t))));
+    const out = all().filter((t) => t.id !== d.id && !fenced(t, by) && (seeAll || (mine(t, by.team) ? ranked(t, by) : isPublic(t))));
     const far = (t: DeviceView): number => Math.hypot(t.x - d.x, t.z - d.z);
     return out.sort((a, b) => far(a) - far(b)).slice(0, LISTED);
   };

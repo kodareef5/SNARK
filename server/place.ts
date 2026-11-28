@@ -1,7 +1,8 @@
 // Where a body may be put, and where one found inside something is set. Nodes join the collision world only round players, so a
 // place is also tested against the nodes the map puts in chunks nobody has loaded, as they stand.
 
-import { fieldAcross, type FieldSet } from "../shared/sim/field-set.ts";
+import { fieldAcross, fieldHullBars, type FieldSet } from "../shared/sim/field-set.ts";
+import { fieldRadiusOf, hullShape } from "../shared/sim/vehicle-body.ts";
 import type { FieldStanding } from "../shared/sim/fields.ts";
 import { FIELD_BAR_IN, FIELD_BAR_OUT, FIELD_STOP_IN, FIELD_STOP_OUT } from "../shared/sim/field-flags.ts";
 import { CHUNK_SIZE, chunkCount, chunkCx, chunkCz, type MapDims } from "../shared/coords.ts";
@@ -160,15 +161,42 @@ export function shellAhead(world: ServerWorld, e: number, ox: number, oy: number
   return t.ray(world.ents.team[e]!, ox, oy, oz, dx, dy, dz, most, world.tick, world.standingOf?.(e) ?? null, FIELD_BAR_IN, FIELD_BAR_OUT);
 }
 
+/**
+ * Whether body `e` reaching from (ox, oy, oz) to (tx, ty, tz) reaches across a shell that bars it. Every action that
+ * reaches or sees a thing to act on it asks this, through its own sight test: the use key, a piece's acts, a vehicle's
+ * service, a pick-up.
+ */
+export function reachBarredTo(world: ServerWorld, e: number, ox: number, oy: number, oz: number, tx: number, ty: number, tz: number): boolean {
+  const t = world.shells;
+  if (!t || t.rows === 0 || e < 0) return false;
+  const dx = tx - ox, dy = ty - oy, dz = tz - oz;
+  const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  return l > 1e-6 && shellAhead(world, e, ox, oy, oz, dx / l, dy / l, dz / l, l) < l;
+}
+
 /** Whether body `a` reaching body `b` (to use, ride, carry or board it) reaches across a shell that bars `a`. */
 export function reachBarred(world: ServerWorld, a: number, b: number): boolean {
+  const ents = world.ents, reg = world.reg;
+  return reachBarredTo(world, a, ents.x[a]!, ents.y[a]! + reg.bodyHeight[ents.kind[a]!]! * 0.5, ents.z[a]!, ents.x[b]!, ents.y[b]! + reg.bodyHeight[ents.kind[b]!]! * 0.5, ents.z[b]!);
+}
+
+/**
+ * Whether setting body or vehicle `e` from where it stands to (x, y, z), outside its own step (a shove between two
+ * vehicles), takes it across a shell that bars it: a vehicle as its hull's capsule, a body as its capsule.
+ */
+export function movedAcross(world: ServerWorld, e: number, x: number, y: number, z: number): boolean {
   const t = world.shells;
   if (!t || t.rows === 0) return false;
-  const ents = world.ents, reg = world.reg;
-  const ax = ents.x[a]!, ay = ents.y[a]! + reg.bodyHeight[ents.kind[a]!]! * 0.5, az = ents.z[a]!;
-  const dx = ents.x[b]! - ax, dy = ents.y[b]! + reg.bodyHeight[ents.kind[b]!]! * 0.5 - ay, dz = ents.z[b]! - az;
-  const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
-  return l > 1e-6 && shellAhead(world, a, ax, ay, az, dx / l, dy / l, dz / l, l) < l;
+  const ents = world.ents, kind = ents.kind[e]!, def = world.reg.vehicle[kind];
+  const x0 = ents.x[e]!, y0 = ents.y[e]!, z0 = ents.z[e]!;
+  if (!def) return shellBetween(world, x0, y0, z0, x, y, z, world.reg.bodyRadius[kind]!, world.reg.bodyHeight[kind]!, ents.team[e]!, world.standingOf?.(e) ?? null);
+  const reach = fieldRadiusOf(world.reg, kind) + Math.hypot(x - x0, y - y0, z - z0) + 2;
+  const set = t.gather((x0 + x) * 0.5, (y0 + y) * 0.5, (z0 + z) * 0.5, reach, world.tick, ents.team[e]!, world.standingOf?.(e) ?? null);
+  if (!set) return false;
+  const { r, half } = hullShape(def), v = ents.vrow[e]!;
+  const qx = ents.vehicleQx[v]!, qy = ents.vehicleQy[v]!, qz = ents.vehicleQz[v]!, qw = ents.vehicleQw[v]!;
+  const fx = 2 * (qx * qz + qw * qy) * half, fy = 2 * (qy * qz - qw * qx) * half, fz = (1 - 2 * (qx * qx + qy * qy)) * half;
+  return fieldHullBars(set, x0 - fx, y0 - fy, z0 - fz, x0 + fx, y0 + fy, z0 + fz, x - fx, y - fy, z - fz, x + fx, y + fy, z + fz, r);
 }
 
 /** Metres from a body that freePlace tries places at, finely at first. */

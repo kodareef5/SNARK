@@ -59,6 +59,7 @@ function writeRadius(w: BitWriter, r0: number, r1: number, t0: number, t1: numbe
 export function writeStanding(w: BitWriter, s: FieldStanding | null, base: number): void {
   w.bool(s !== null);
   if (!s) return;
+  w.bool(s.safeBuild);
   writeWords(w, s.bits);
   const waits = s.since > base;
   w.bool(waits);
@@ -137,6 +138,7 @@ export function readFields(r: BitReader, f: Fields, s: FieldStanding, out: { cha
     laid = true;
   }
   if (r.bool()) {
+    s.safeBuild = r.bool();
     readWords(r, s.bits);
     if (r.bool()) {
       s.since = base + r.varint();

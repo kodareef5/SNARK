@@ -2,7 +2,7 @@
 // A door opens by becoming another kind in the same place. Locks, PINs and box contents are a record beside the row (server/fixtures.ts).
 
 import { RANK_ADMIN } from "../shared/ranks.ts";
-import { shellBetween } from "./place.ts";
+import { reachBarredTo, shellBetween } from "./place.ts";
 import type { Holders } from "./holders.ts";
 import { STRUCT_UNITS } from "../shared/coords.ts";
 import type { StructureDef } from "../shared/content/defs.ts";
@@ -349,6 +349,7 @@ export class Build {
     const ez = ents.z[e]!;
     const far = Math.hypot(x - ex, y - ey, z - ez);
     if (far < 1e-6) return true;
+    if (reachBarredTo(world, e, ex, ey, ez, x, y, z)) return false;
     const hit = castWorld(world, ex, ey, ez, (x - ex) / far, (y - ey) / far, (z - ez) / far, far);
     if (hit === HIT_NONE || (hit === HIT_STRUCTURE && rayHit.ref === ref)) return true;
     if (centreOnly) return false;

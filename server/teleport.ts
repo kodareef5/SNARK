@@ -258,7 +258,7 @@ export class Teleports {
     const near = this.warmOf(p);
     for (const chunk of near) this.ctx.warm(chunk, 1);
     try {
-      const far = this.farFault(p, rec.team);
+      const far = this.farFault(p, rec.team, rec.pid);
       if (far !== "") return far;
       const ents = world.ents;
       const root = this.rootOf(e);
@@ -306,7 +306,7 @@ export class Teleports {
     const mine = this.unitPids(root);
     const fought = Math.min(...mine.map((pid) => this.ctx.foughtAgo(pid)));
     if (fought < t.rules.combatTicks) return `you or what you ride fought ${Math.ceil(fought / TICK_RATE)} s ago`;
-    const far = this.farFault(to, rec.team);
+    const far = this.farFault(to, rec.team, rec.pid);
     if (far !== "") return far;
     const count = this.gather(from, null).length;
     const data = { from: t.from, to: t.to, byPid: t.by, team: rec.team, count, charge, module };
@@ -524,12 +524,15 @@ export class Teleports {
 
 
   /** What the far pad's cylinder or its ways out hold that no body may arrive into. "" for none. */
-  private farFault(to: Pad, team: number): string {
+  private farFault(to: Pad, team: number, pid = 0): string {
     const world = this.ctx.world;
     if (this.inCylinder(world.structs, to, to.ref)) return "something is built on the far pad";
     if (world.nodes && this.inCylinder(world.nodes, to, -1)) return "something grows on the far pad";
     if (world.unloaded?.meets(to.x, to.y + 0.05, to.z, Math.min(to.r, to.h / 2), to.h - 0.05)) return "something grows on the far pad";
     if (this.walledIn(to, team)) return "the far pad is walled in";
+    // Its middle under a field the traveller may not enter: known now, not after the charge.
+    const e = pid !== 0 ? this.ctx.records.entOf.get(pid) : undefined;
+    if (world.shells?.holds(to.x, to.y + 1, to.z, 0, world.tick, team, e !== undefined ? (world.standingOf?.(e) ?? null) : null)) return "the far pad is under a field you may not enter";
     return "";
   }
 

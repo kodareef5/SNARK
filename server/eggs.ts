@@ -4,6 +4,7 @@
 // which keeps the young's genome and the time it has left and does not hatch while held (server/breeding.ts). Nothing of
 // the genome is ever sent: an egg is seen by its kind, its name and when it will hatch.
 
+import { reachBarredTo } from "./place.ts";
 import { CHUNK_SIZE } from "../shared/coords.ts";
 import { RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_INVALID, RESULT_OK } from "../shared/net/protocol.ts";
 import { EGG_LIMIT, EGG_LIMIT_RANGE } from "../shared/sim/breeding.ts";
@@ -106,6 +107,7 @@ export class Eggs {
     if (d > REACH + LATE) return RESULT_FAR;
     const clear = d - reg.bodyRadius[egg.kind]!;
     if (clear > 0 && castWorld(world, ox, oy, oz, dx / d, dy / d, dz / d, clear) !== HIT_NONE) return RESULT_FAR;
+    if (reachBarredTo(world, c.ent, ox, oy, oz, ents.x[e]!, ents.y[e]!, ents.z[e]!)) return RESULT_FAR;
     return this.takeUp(me, egg, c.ent);
   }
 

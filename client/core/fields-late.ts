@@ -2,6 +2,7 @@
 // it up front. A session's table is the server's to the bit, so its own body is moved against the shells as the server
 // moves it.
 
+import { fieldRadiusOf } from "../../shared/sim/vehicle-body.ts";
 import { BitReader } from "../../shared/net/codec.ts";
 import { readFields } from "../../shared/net/fields.ts";
 import type { FieldSet } from "../../shared/sim/field-set.ts";
@@ -39,12 +40,14 @@ export class ClientFields implements SessionFields {
     const t = this.table;
     if (!t || t.rows === 0) return null;
     const b = this.s.own, reg = this.s.registry;
-    return bodyFields(t, b.x, b.y, b.z, reg.bodyHeight[b.kind]!, reg.bodyRadius[b.kind]!, b.vx, b.vy, b.vz, tick, 0, this.standing);
+    return bodyFields(t, b.x, b.y, b.z, reg.bodyHeight[b.kind]!, fieldRadiusOf(reg, b.kind), b.vx, b.vy, b.vz, tick, 0, this.standing);
   }
 
   holds(x: number, y: number, z: number, reach: number): boolean {
     const t = this.table;
-    return t !== null && t.rows > 0 && t.holds(x, y, z, reach, this.s.simTick, 0, this.standing);
+    if (t === null || t.rows === 0) return false;
+    // A safe field takes no piece but an admin's, as the server judges.
+    return t.holds(x, y, z, reach, this.s.simTick, 0, this.standing) || (!this.standing.safeBuild && t.safeHolds(x, y, z, reach, this.s.simTick));
   }
 
   /** The table, made for the map the session is on, as the server's is: a cell a chunk. */

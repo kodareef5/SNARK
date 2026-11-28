@@ -202,3 +202,94 @@ export function fieldSlide(vx: number, vy: number, vz: number): void {
   fieldOut.vy = vy;
   fieldOut.vz = vz;
 }
+
+/** The square of the metres from (cx, cy, cz) to the segment a-b; its nearest point in segAt. */
+function segGap2(cx: number, cy: number, cz: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number): number {
+  const ux = bx - ax, uy = by - ay, uz = bz - az;
+  const l2 = ux * ux + uy * uy + uz * uz;
+  let s = l2 > 0 ? ((cx - ax) * ux + (cy - ay) * uy + (cz - az) * uz) / l2 : 0;
+  s = s < 0 ? 0 : s > 1 ? 1 : s;
+  segAt[0] = ax + ux * s;
+  segAt[1] = ay + uy * s;
+  segAt[2] = az + uz * s;
+  const dx = segAt[0] - cx, dy = segAt[1] - cy, dz = segAt[2] - cz;
+  return dx * dx + dy * dy + dz * dz;
+}
+const segAt = [0, 0, 0];
+
+/**
+ * A hull, a capsule of radius r along a0-b0 before its step and a1-b1 after, held to the shells that bar it: one it would
+ * cross moves it back on the shell, along the line from the shell's middle. True where any moved it, with the move in
+ * fieldOut's x, y, z and the way of the last push in its nx, ny, nz.
+ */
+export function fieldHullPush(set: FieldSet, a0x: number, a0y: number, a0z: number, b0x: number, b0y: number, b0z: number, a1x: number, a1y: number, a1z: number, b1x: number, b1y: number, b1z: number, r: number): boolean {
+  let mx = 0, my = 0, mz = 0, moved = false;
+  for (let k = 0; k < set.n; k++) {
+    if ((set.flags[k]! & (FIELD_BAR_IN | FIELD_BAR_OUT)) === 0) continue;
+    const cx = set.x[k]!, cy = set.y[k]!, cz = set.z[k]!;
+    const a2 = segGap2(cx, cy, cz, a0x, a0y, a0z, b0x, b0y, b0z);
+    const b2 = segGap2(cx, cy, cz, a1x + mx, a1y + my, a1z + mz, b1x + mx, b1y + my, b1z + mz);
+    const target = held(set, k, a2, b2, r);
+    if (target < 0) continue;
+    const d1 = Math.sqrt(b2);
+    let ux = segAt[0]! - cx, uy = segAt[1]! - cy, uz = segAt[2]! - cz, l = d1;
+    if (!(l > 1e-9)) {
+      ux = (a0x + b0x) * 0.5 - cx;
+      uy = (a0y + b0y) * 0.5 - cy;
+      uz = (a0z + b0z) * 0.5 - cz;
+      l = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1;
+    }
+    const s = (target - d1) / l;
+    mx += ux * s;
+    my += uy * s;
+    mz += uz * s;
+    const out = target > d1 ? 1 / l : -1 / l;
+    fieldOut.nx = ux * out;
+    fieldOut.ny = uy * out;
+    fieldOut.nz = uz * out;
+    moved = true;
+  }
+  fieldOut.x = mx;
+  fieldOut.y = my;
+  fieldOut.z = mz;
+  return moved;
+}
+
+/** Whether a hull moved from a0-b0 to a1-b1 crosses a shell that bars it. */
+export function fieldHullBars(set: FieldSet, a0x: number, a0y: number, a0z: number, b0x: number, b0y: number, b0z: number, a1x: number, a1y: number, a1z: number, b1x: number, b1y: number, b1z: number, r: number): boolean {
+  for (let k = 0; k < set.n; k++) {
+    if ((set.flags[k]! & (FIELD_BAR_IN | FIELD_BAR_OUT)) === 0) continue;
+    const cx = set.x[k]!, cy = set.y[k]!, cz = set.z[k]!;
+    if (held(set, k, segGap2(cx, cy, cz, a0x, a0y, a0z, b0x, b0y, b0z), segGap2(cx, cy, cz, a1x, a1y, a1z, b1x, b1y, b1z), r) >= 0) return true;
+  }
+  return false;
+}
+
+/**
+ * A body set down straddling a shell that bars it (a ragdoll getting up against it) is set back wholly outside, as a
+ * step's push sets it, so it counts as outside; one deeper in than its radius is left inside. True where it moved, with
+ * the place in fieldOut.
+ */
+export function fieldSetOut(set: FieldSet, x: number, y: number, z: number, r: number, h: number): boolean {
+  let moved = false;
+  for (let k = 0; k < set.n; k++) {
+    if (!barsIn(set, k)) continue;
+    const cx = set.x[k]!, cy = set.y[k]!, cz = set.z[k]!, R = set.r[k]!;
+    const d2 = axisGap2(cx, cy, cz, x, y, z, r, h);
+    const out = R + r, deep = R - r;
+    if (d2 >= out * out || (deep > 0 && d2 < deep * deep)) continue;
+    const d = Math.sqrt(d2);
+    let ux = x - cx, uy = axisY - cy, uz = z - cz;
+    const l = d > 1e-9 ? d : 1;
+    if (!(d > 1e-9)) [ux, uy, uz] = [0, 1, 0];
+    const s = (out - d) / l;
+    x += ux * s;
+    y += uy * s;
+    z += uz * s;
+    moved = true;
+  }
+  fieldOut.x = x;
+  fieldOut.y = y;
+  fieldOut.z = z;
+  return moved;
+}

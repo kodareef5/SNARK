@@ -123,7 +123,7 @@ export class Urban {
   readonly incidents: UrbanIncident[] = [];
   private readonly ctx: UrbanContext;
   /** The shells a vehicle nobody drives may not cross, for its team and riders (server/fields.ts); unset, none. */
-  fieldsFor: ((e: number, b: Body, riders: readonly number[]) => FieldSet | null) | null = null;
+  fieldsFor: ((e: number, b: Body) => FieldSet | null) | null = null;
   private readonly hosts = new Map<number, HostSeat>();
 
   /** Gives each vehicle its definition from the world's content again, which its settings may have changed. */
@@ -1192,7 +1192,7 @@ export class Urban {
         ents.loadBody(e, this.body);
         const b = this.body, x = b.x, y = b.y, z = b.z, qx = b.vehicleQx, qy = b.vehicleQy, qz = b.vehicleQz, qw = b.vehicleQw, steering = b.steering;
         // Nobody steers it, but its team and everyone in it are still held to the shells.
-        world.fields = this.fieldsFor?.(e, b, this.riders(e)) ?? null;
+        world.fields = this.fieldsFor?.(e, b) ?? null;
         this.stepped++;
         const beat = resting && !pushed && !npc && !pilot ? (host.beat ??= new RestingBeat()) : null;
         if (beat?.holds(world, this.body)) this.restingKept++;
