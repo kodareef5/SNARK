@@ -29,6 +29,6 @@ test("the audit names the scenes a change gained and lost, by family", () => {
   const then = [played("slalom", 1, true), played("slalom", 2, false), played("roof", 1, true)];
   const now = [played("slalom", 1, false), played("slalom", 2, true, 2), played("roof", 1, true)];
   const lines = versus(now, then);
-  expect(lines[0]).toBe("gained 1, lost 1, contacts +2");
+  expect(lines[0]).toBe("gained 1, lost 1, contacts +2, stopped +0.0 s");
   expect(lines.find((l) => l.includes("slalom"))).toContain("gained 1 (2), lost 1 (1)");
 });
