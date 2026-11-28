@@ -25,6 +25,12 @@ export interface Corridor { a: Point; b: Point; width: number; low: number; high
 export const worldFrame = (grid: Pick<Grid, "sizeX" | "sizeZ">): Frame => ({ x: 0, z: 0, yaw: 0, c: 1, s: 0, width: grid.sizeX, depth: grid.sizeZ, rings: [] });
 /** Of a way's deck points, so many to one place it can be swum under: 94.5 m. */
 const SWIM_EVERY = 27;
+/** Metres a level of a way's layer stands over the level under it: a deck and a lorry's headroom. */
+export const LEVEL = 5.5;
+/** Metres the ground at a rail line's end stands over the ground under its deck, or the ground ahead over it, on an embankment. */
+const EMBANKMENT = 1.5;
+/** A path's level: its way's layer, kept to 1 to 4. */
+const levelOf = (p: Path): number => Math.max(1, Math.min(4, p.way.layer ?? 1));
 const key = (p: Point, kind: string): string => `${kind === "rail_bridge" ? "rail" : "road"}:${Math.round(p[0] * 5)},${Math.round(p[1] * 5)}`;
 
 /** A road's square deck keeps its footprint; its top follows adjacent grades, including the turn onto level road. */
@@ -66,46 +72,113 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
   // The sea's water or a lake's, which an approach or a ramp does not go down into.
   const wetAt = (i: number): boolean => site.ground.water[i] !== 0 || (site.ground.lakes?.body[i] ?? 0) !== 0;
   const wet = (p: Point): boolean => site.ground.water[at(p[0], p[1])] === 1 || (site.ground.lakes?.body[at(p[0], p[1])] ?? 0) !== 0;
-  const nodes = new Map<string, { height: number; degree: number; p: Point; terminal: boolean }>();
-  const edges: { a: string; b: string; length: number; grade: number }[] = [];
-  const nominal = (p: Path, point: Point): number => {
+  const nominal = (p: Path, point: Point, level: number): number => {
     const ground = site.groundAt(...point);
     // Over the sea's water or a lake's surface.
     const water = site.waterAt(...point);
     if (p.way.kind === "breakwater") return Math.max(water + 1.2, ground + .2);
     if (p.way.kind === "pier") return Math.max(water + 2, ground + .2);
     const rail = p.way.kind === "rail_bridge";
-    const level = Math.max(1, Math.min(4, p.way.layer ?? 1));
     const base = rail ? p.way.class === "monorail" ? 12 : 16 : /motorway|trunk/.test(p.way.class ?? "") ? 8 : 5;
-    return Math.max(base + (level - 1) * 5, ground + (rail ? 7 : 5));
+    return Math.max(base, ground + (rail ? 7 : 5)) + (level - 1) * LEVEL;
   };
-  for (const p of paths) for (let i = 0; i < p.points.length; i++) {
-    const point = p.points[i]!; const k = key(point, p.way.kind); const node = nodes.get(k);
-    const degree = i === 0 || i === p.points.length - 1 ? 1 : 2;
-    if (node) { node.height = Math.max(node.height, nominal(p, point)); node.degree += degree; }
-    else nodes.set(k, { height: nominal(p, point), degree, p: point, terminal: p.way.kind !== "rail_bridge" && p.way.kind !== "breakwater" });
-    // A deck hung from cables keeps the height it left the land at; others may fall at a tenth toward their class.
-    if (i > 0) edges.push({ a: key(p.points[i - 1]!, p.way.kind), b: k, length: Math.hypot(point[0] - p.points[i - 1]![0], point[1] - p.points[i - 1]![1]), grade: SUSPENDED.has(p.way.structure ?? "") ? .005 : .10 });
+  // Every way's points by place. Ways of different levels sharing two places or more are a stack's storeys, not a junction.
+  const visits = new Map<string, { p: Path; i: number }[]>();
+  for (const p of paths) p.points.forEach((point, i) => {
+    const k = key(point, p.way.kind), list = visits.get(k);
+    if (list) list.push({ p, i }); else visits.set(k, [{ p, i }]);
+  });
+  const pairKey = (a: Path, b: Path): string => a.way.id < b.way.id ? `${a.way.id},${b.way.id}` : `${b.way.id},${a.way.id}`;
+  const shared = new Map<string, number>();
+  for (const list of visits.values()) {
+    const seen = new Set<string>();
+    for (const a of list) for (const b of list) {
+      const k = pairKey(a.p, b.p);
+      if (a.p.way.id >= b.p.way.id || levelOf(a.p) === levelOf(b.p) || seen.has(k)) continue;
+      seen.add(k); shared.set(k, (shared.get(k) ?? 0) + 1);
+    }
   }
-  for (const n of nodes.values()) if (n.degree === 1 && n.terminal && !wet(n.p)) n.height = Math.max(.25, site.groundAt(...n.p) + .1);
+  const end = (v: { p: Path; i: number }): boolean => v.i === 0 || v.i === v.p.points.length - 1;
+  // A node is a place and a level; levels join only where one way ends on another, as a ramp on its freeway.
+  const parent = new Map<string, string>();
+  const find = (k: string): string => { let r = k; for (let up = parent.get(r); up !== undefined && up !== r; up = parent.get(r)) r = up; if (r !== k) parent.set(k, r); return r; };
+  const nodeKey = (v: { p: Path; i: number }): string => `${key(v.p.points[v.i]!, v.p.way.kind)}:${levelOf(v.p)}`;
+  for (const list of visits.values()) for (const a of list) for (const b of list) {
+    if (levelOf(a.p) === levelOf(b.p) || !(end(a) || end(b)) || (shared.get(pairKey(a.p, b.p)) ?? 0) >= 2) continue;
+    const ra = find(nodeKey(a)), rb = find(nodeKey(b));
+    if (ra !== rb) parent.set(rb < ra ? ra : rb, rb < ra ? rb : ra);
+  }
+  // A clipped end is where the map's edge cuts the way, not where it ends.
+  const clipped = (v: { p: Path; i: number }): boolean => (v.i === 0 && v.p.spans[0]!.lo > 0) || (v.i === v.p.points.length - 1 && v.p.spans.at(-1)!.hi < 1);
+  // On flat ground a rail line's end goes on as a viaduct the map has not drawn, as through an elevated station.
+  const embanked = (v: { p: Path; i: number }): boolean => {
+    const at = v.p.points[v.i]!, next = v.p.points[v.i === 0 ? 1 : v.i - 1]!, length = Math.hypot(next[0] - at[0], next[1] - at[1]) || 1;
+    const dx = (next[0] - at[0]) / length, dz = (next[1] - at[1]) / length, here = site.groundAt(...at);
+    let under = Infinity, beyond = -Infinity;
+    for (const s of [10, 20, 30]) {
+      under = Math.min(under, site.groundAt(at[0] + dx * s, at[1] + dz * s));
+      beyond = Math.max(beyond, site.groundAt(at[0] - dx * s, at[1] - dz * s));
+    }
+    return here - under >= EMBANKMENT || beyond - here >= EMBANKMENT;
+  };
+  interface Node { p: Point; visits: { p: Path; i: number }[]; degree: number; level: number; height: number; terminal: boolean }
+  const nodes = new Map<string, Node>();
+  const roots = new Map<Path, string[]>();
+  for (const p of paths) roots.set(p, []);
+  for (const list of visits.values()) for (const v of list) {
+    const k = find(nodeKey(v)), node = nodes.get(k);
+    roots.get(v.p)![v.i] = k;
+    if (node) { node.visits.push(v); node.degree += end(v) ? 1 : 2; }
+    else nodes.set(k, { p: v.p.points[v.i]!, visits: [v], degree: end(v) ? 1 : 2, level: 0, height: 0, terminal: false });
+  }
+  for (const n of nodes.values()) {
+    // A node stands at the lowest level that runs through it, or that ends there where none does.
+    const passing = n.visits.filter((v) => !end(v));
+    n.level = Math.min(...(passing.length ? passing : n.visits).map((v) => levelOf(v.p)));
+    n.height = Math.max(...n.visits.filter((v) => levelOf(v.p) === n.level).map((v) => nominal(v.p, n.p, n.level)));
+    const only = n.visits[0]!;
+    n.terminal = n.degree === 1 && !clipped(only) && !wet(n.p) && only.p.way.kind !== "breakwater" && (only.p.way.kind !== "rail_bridge" || embanked(only));
+    if (n.terminal) n.height = Math.max(.25, site.groundAt(...n.p) + .1);
+  }
+  const edges: { a: string; b: string; length: number; grade: number; level: number }[] = [];
+  for (const p of paths) for (let i = 1; i < p.points.length; i++) {
+    const a = p.points[i - 1]!, b = p.points[i]!;
+    // A deck hung from cables keeps the height it left the land at; others may fall at a tenth toward their class.
+    edges.push({ a: roots.get(p)![i - 1]!, b: roots.get(p)![i]!, length: Math.hypot(b[0] - a[0], b[1] - a[1]), grade: SUSPENDED.has(p.way.structure ?? "") ? .005 : .10, level: levelOf(p) });
+  }
   // A shared graph gives adjoining ways the same deck elevation. Raise low nodes only enough to keep steps walkable.
+  // A way of a higher level does not raise the node where it meets a lower one, but rises from it at the same grade.
   for (let pass = 0; pass < 40; pass++) {
     let changed = false;
     for (const edge of edges) {
       const a = nodes.get(edge.a)!; const b = nodes.get(edge.b)!; const delta = edge.length * edge.grade;
-      if (a.height < b.height - delta) { a.height = b.height - delta; changed = true; }
-      if (b.height < a.height - delta) { b.height = a.height - delta; changed = true; }
+      if (edge.level <= a.level && a.height < b.height - delta) { a.height = b.height - delta; changed = true; }
+      if (edge.level <= b.level && b.height < a.height - delta) { b.height = a.height - delta; changed = true; }
     }
     if (!changed) break;
   }
+  for (let level = 1; level < 4; level++) for (let pass = 0; pass < 40; pass++) {
+    let changed = false;
+    for (const edge of edges) {
+      if (edge.level <= level) continue;
+      const a = nodes.get(edge.a)!; const b = nodes.get(edge.b)!; const delta = edge.length * edge.grade;
+      if (a.level >= level && b.level > level && b.height > a.height + delta) { b.height = a.height + delta; changed = true; }
+      if (b.level >= level && a.level > level && a.height > b.height + delta) { a.height = b.height + delta; changed = true; }
+    }
+    if (!changed) break;
+  }
+  // Paths that share a node meet there: a deck of one does not stand a level over the other's.
+  const meets = new Set<string>();
+  for (const n of nodes.values()) for (const a of n.visits) for (const b of n.visits) if (a.p !== b.p) meets.add(pairKey(a.p, b.p));
   const records: BridgeRecord[] = []; const corridors: Corridor[] = [];
-  // `numbers` are each deck point's number along its way from the way's own start (ways.ts Span), -1 where a cut clips the way.
+  // `numbers` are each deck point's number along its way from the way's own start (ways.ts Span), NaN where a cut clips the
+  // way; an approach's points go on counting from the end it leaves.
   const planned: { p: Path; deck: DeckPoint[]; length: number; numbers: number[] }[] = [];
   for (const p of paths.sort((a, b) => Number(b.way.kind === "rail_bridge") - Number(a.way.kind === "rail_bridge") || a.way.id - b.way.id)) {
     const deck: DeckPoint[] = []; const numbers: number[] = []; let length = 0;
     for (let k = 1; k < p.points.length; k++) {
       const a = p.points[k - 1]!; const b = p.points[k]!; const len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < .01) continue;
-      const y0 = nodes.get(key(a, p.way.kind))!.height; const y1 = nodes.get(key(b, p.way.kind))!.height;
+      const y0 = nodes.get(roots.get(p)![k - 1]!)!.height; const y1 = nodes.get(roots.get(p)![k]!)!.height;
       const dx = (b[0] - a[0]) / len; const dz = (b[1] - a[1]) / len;
       // The points stand where the way's whole segment has them, so a cut that clips it moves none but its own end.
       const { first, steps: byLength, lo, hi } = p.spans[k - 1]!; const kept = hi - lo;
@@ -116,7 +189,7 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
         const gap = [-4, 0, 4].some((s) => site.ground.gaps[at(x + dx * s, z + dz * s)] === 1);
         deck.push({ x, y, z, yaw: Math.atan2(-dz, dx) * 180 / Math.PI, gap }); numbers.push(number);
       };
-      if (lo > 0) put(0, -1);
+      if (lo > 0) put(0, NaN);
       for (let j = 0; j <= steps; j++) {
         if (k > 1 && j === 0) continue;
         const u = j / steps;
@@ -124,32 +197,40 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
         if (hi < 1 ? u > hi - clear : u > 1) continue;
         put((u - lo) / kept, first + Math.floor(j * byLength / steps));
       }
-      if (hi < 1) put(1, -1);
+      if (hi < 1) put(1, NaN);
       length += len;
     }
     // Under half a metre of a way inside the map's edge leaves it one point: no bridge.
     if (deck.length >= 2) planned.push({ p, deck, length, numbers });
   }
   /** Whether point `i` of a deck is the first with a number that is `phase` past a multiple of `every`: every third, every ninth. */
-  const marked = (numbers: readonly number[], i: number, every: number, phase = 0): boolean => numbers[i]! >= 0 && numbers[i]! % every === phase && numbers[i] !== numbers[i - 1];
-  // Nearby decks less than one body-height apart are a junction, not two usable levels.
+  const marked = (numbers: readonly number[], i: number, every: number, phase = 0): boolean => Number.isFinite(numbers[i]) && ((numbers[i]! % every) + every) % every === phase && numbers[i] !== numbers[i - 1];
   const deckBins = new Map<string, { d: DeckPoint; width: number; path: Path }[]>();
   for (const { p, deck } of planned) for (const d of deck) {
     const k = `${Math.floor(d.x / 16)},${Math.floor(d.z / 16)}`;
     if (!deckBins.has(k)) deckBins.set(k, []); deckBins.get(k)!.push({ d, width: p.width, path: p });
   }
-  // Which other ways' deck points stand near enough beside each, in the order the bins list them: only heights change.
-  const beside = planned.map(({ p, deck }) => deck.map((d) => {
-    const near: DeckPoint[] = [];
-    const bx = Math.floor(d.x / 16); const bz = Math.floor(d.z / 16);
-    for (let x = bx - 2; x <= bx + 2; x++) for (let z = bz - 2; z <= bz + 2; z++) for (const other of deckBins.get(`${x},${z}`) ?? []) {
-      if (other.path !== p && Math.hypot(other.d.x - d.x, other.d.z - d.z) < (p.width + other.width) / 2 + 2) near.push(other.d);
+  // Nearby decks of one level less than one body-height apart are a junction, not two usable levels.
+  // A deck over one of a lower level stands a level over it, unless the two meet at a node.
+  const beside: DeckPoint[][][] = [], under: DeckPoint[][][] = [];
+  for (const { p, deck } of planned) {
+    beside.push([]); under.push([]);
+    for (const d of deck) {
+      const near: DeckPoint[] = [], below: DeckPoint[] = [];
+      const bx = Math.floor(d.x / 16); const bz = Math.floor(d.z / 16);
+      for (let x = bx - 2; x <= bx + 2; x++) for (let z = bz - 2; z <= bz + 2; z++) for (const other of deckBins.get(`${x},${z}`) ?? []) {
+        if (other.path === p) continue;
+        const plan = Math.hypot(other.d.x - d.x, other.d.z - d.z);
+        if (levelOf(other.path) === levelOf(p)) { if (plan < (p.width + other.width) / 2 + 2) near.push(other.d); }
+        else if (levelOf(other.path) < levelOf(p) && plan < (p.width + other.width) / 2 + 1 && !meets.has(pairKey(p, other.path))) below.push(other.d);
+      }
+      beside.at(-1)!.push(near); under.at(-1)!.push(below);
     }
-    return near;
-  }));
+  }
   for (let pass = 0; pass < 16; pass++) {
     planned.forEach(({ deck }, k) => deck.forEach((d, n) => {
       for (const o of beside[k]![n]!) if (Math.abs(o.y - d.y) < 3.2) d.y = o.y = Math.max(d.y, o.y);
+      for (const o of under[k]![n]!) if (d.y < o.y + LEVEL) d.y = o.y + LEVEL;
     }));
     for (const { deck } of planned) for (const direction of [1, -1]) {
       for (let i = direction > 0 ? 1 : deck.length - 2; i >= 0 && i < deck.length; i += direction) {
@@ -160,8 +241,10 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
   }
   for (const { deck } of planned) for (const d of deck) d.y = Math.round(d.y * 16) / 16;
   const approaches = new Map<Path, number>();
-  for (const { p, deck } of planned.filter(({ p }) => p.way.kind === "road_bridge")) {
+  // A rail line's approach comes down onto its embankment, where its end is one.
+  for (const { p, deck, numbers } of planned.filter(({ p }) => p.way.kind === "road_bridge" || p.way.kind === "rail_bridge")) {
     for (const end of [0, 1]) {
+      if (p.way.kind === "rail_bridge" && !nodes.get((end ? roots.get(p)!.at(-1) : roots.get(p)![0])!)!.terminal) continue;
       const d = (end ? deck.at(-1) : deck[0])!; const next = (end ? deck.at(-2) : deck[1])!;
       const length = Math.hypot(d.x - next.x, d.z - next.z); if (length < .01 || d.gap) continue;
       const dx = (d.x - next.x) / length; const dz = (d.z - next.z) / length;
@@ -190,7 +273,8 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
           ramp.push({ x: px, y: top, z: pz, yaw: d.yaw, gap: false });
         }
         if (ramp.length !== count) continue;
-        if (end) deck.push(...ramp); else deck.unshift(...ramp.reverse());
+        if (end) { const last = numbers.at(-1)!; deck.push(...ramp); numbers.push(...ramp.map((_, i) => last + i + 1)); }
+        else { const first = numbers[0]!; deck.unshift(...ramp.reverse()); numbers.unshift(...ramp.map((_, i) => first - ramp.length + i)); }
         for (const d of ramp) {
           const k = `${Math.floor(d.x / 16)},${Math.floor(d.z / 16)}`;
           if (!deckBins.has(k)) deckBins.set(k, []); deckBins.get(k)!.push({ d, width: p.width, path: p });
@@ -343,7 +427,7 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
       if (blocked || swimmer) m.pieces.splice(i, 1);
     }
     const record: BridgeRecord = { id: p.way.id, name: p.way.name, kind: p.way.kind, class: p.way.class, layer: p.way.layer, width: p.width,
-      length: Number(length.toFixed(1)), blocks: m.pieces.length, status: "built", heightRule: "class clearance, layer +5 m; shared vertices; dry terminal at ground; target grade 10% before 1/16 m quantization; deck steps <=0.3125 m; close overlapping levels joined",
+      length: Number(length.toFixed(1)), blocks: m.pieces.length, status: "built", heightRule: "class clearance, layer +5.5 m; shared vertices at their lowest through level, higher ways rising from them; dry terminal at ground, a rail one on its embankment; target grade 10% before 1/16 m quantization; deck steps <=0.3125 m; close decks of one level joined, a higher level 5.5 m over a lower",
       low: Math.min(...deck.map((d) => d.y)), high: Math.max(...deck.map((d) => d.y)), deck, swim: [], access: [], approaches: approaches.get(p) ?? 0, entrances: [] };
     if (!m.pieces.length) record.status = "no pieces";
     else if (!accept(m)) record.status = "budget rejected";
