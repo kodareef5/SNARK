@@ -9,7 +9,7 @@ import { gridAt } from "../../tools/mapworld/base.ts";
 import { S } from "../../tools/mapworld/ground.ts";
 import { boxOf, meets, type Box } from "../../tools/mapworld/ruin-obstacles.ts";
 import type { Site, StaticPiece } from "../../tools/mapworld/statics.ts";
-import { parkCars, roadIndex, type Cars, type Parked } from "../../tools/mapworld/street-cars.ts";
+import { parkCars, roadIndex, SQUARE, SQUARE_SHARE, type Cars, type Parked } from "../../tools/mapworld/street-cars.ts";
 
 const FLEET = ROAD_FLEET.map((s) => ({ id: s.id, def: s.vehicle as WheelVehicleDefinition }));
 const DEF = new Map(FLEET.map((f) => [f.id, f.def]));
@@ -83,10 +83,14 @@ test("near a place a rule lists, its weights change the district's: patrol cars 
 
 test("the default rules weigh only cars of the fleet, and a kind they misname stops the build", () => {
   const site = fixture(streets(100, 300, 100));
-  const cars = park(site, DEFAULTS);
-  // At most two a sector, the square's one, spread 150 m apart.
-  expect(cars.length).toBeGreaterThanOrEqual(1); expect(cars.length).toBeLessThanOrEqual(2);
-  for (const [i, p] of cars.entries()) for (const q of cars.slice(i + 1)) expect(Math.hypot(q.x - p.x, q.z - p.z)).toBeGreaterThanOrEqual(150);
+  const square = (p: Parked): string => `${Math.floor(p.x / SQUARE)},${Math.floor(p.z / SQUARE)}`;
+  // The defaults give a square a sixteenth of a sector's two: one at most.
+  const few = park(site, DEFAULTS);
+  expect(new Set(few.map(square)).size).toBe(few.length);
+  // The default kinds at two a square, spread 150 m apart within it.
+  const cars = park(site, rules({ perKm: 100, most: DEFAULTS.parked.most / SQUARE_SHARE }));
+  expect(cars.length).toBeGreaterThanOrEqual(1);
+  for (const [i, p] of cars.entries()) for (const q of cars.slice(i + 1)) if (square(p) === square(q)) expect(Math.hypot(q.x - p.x, q.z - p.z)).toBeGreaterThanOrEqual(150);
   for (const p of cars) expect(DEF.has(p.kind)).toBe(true);
   expect(() => park(site, rules({ styles: { industrial: { "core:lorry": 3 } } }))).toThrow("street.cars.parked weighs core:lorry, which is not a car of the fleet");
 });
@@ -110,7 +114,7 @@ test("no two parked cars' envelopes cross, nor one's door room the other's body,
   const route = { points: [{ x: 700, y: GROUND, z: 585 }, { x: 700, y: GROUND, z: 615 }], width: 2 };
   const crate: StaticPiece = { kind: "core:crate", x: 200, y: GROUND, z: 302.7, yaw: 0 };
   const site = fixture([...streets(100, 900, 100), lot], [route]);
-  const tight = rules({ ...MANY, apart: 6, lots: { classes: ["S1780"], least: 2, most: 4, apart: 6, perSector: 1 } });
+  const tight = rules({ ...MANY, apart: 6, lots: { classes: ["S1780"], least: 2, most: 4, apart: 6, perSector: 1 / SQUARE_SHARE } });
   const cars = park(site, tight, [crate]);
   expect(cars.length).toBeGreaterThan(150);
   const clear = tight.parked.clear;
@@ -123,15 +127,19 @@ test("no two parked cars' envelopes cross, nor one's door room the other's body,
       expect(meets(room(p, clear), body(q)) || meets(room(q, clear), body(p))).toBe(false);
     }
   }
-  // The car park's road: two to four cars together on it, each the lot's `apart` from the next and the sector's from any other.
+  // The car park's road: in each square it crosses, two to four cars together on it, each the lot's `apart` from the next
+  // and the square's from any other.
   const parked = cars.filter((p) => p.lot);
-  expect(parked.length).toBeGreaterThanOrEqual(2); expect(parked.length).toBeLessThanOrEqual(4);
+  expect(parked.length).toBeGreaterThanOrEqual(2);
   for (const p of parked) {
     expect(Math.abs(p.z - 960)).toBeLessThan(3); expect(p.x).toBeGreaterThan(100); expect(p.x).toBeLessThan(400);
     for (const q of cars) if (q !== p) expect(Math.hypot(q.x - p.x, q.z - p.z)).toBeGreaterThanOrEqual(6);
   }
-  const xs = parked.map((p) => p.x).sort((a, b) => a - b);
-  expect(xs.at(-1)! - xs[0]!).toBeLessThanOrEqual((parked.length - 1) * (6 + 4));
+  for (const column of new Set(parked.map((p) => Math.floor(p.x / SQUARE)))) {
+    const xs = parked.filter((p) => Math.floor(p.x / SQUARE) === column).map((p) => p.x).sort((a, b) => a - b);
+    expect(xs.length).toBeGreaterThanOrEqual(2); expect(xs.length).toBeLessThanOrEqual(4);
+    expect(xs.at(-1)! - xs[0]!).toBeLessThanOrEqual((xs.length - 1) * (6 + 4));
+  }
 });
 
 test("a share of the parked cars are hurt in a range they drive in, the rest whole, and every one's fuel is in a band, most of them low", () => {
@@ -165,17 +173,17 @@ test("city parking puts buses on residential streets, semis in industrial distri
   writeFileSync(join(site.source, "base/stalls.json"), JSON.stringify([0, 12, 24].map(d => ({ lot: "yard", e: cx + d, n: cz, fe: cx + d, fn: cz + 2.5 }))));
   expect(park(site, heavy)).toEqual([]);
   for (const id of ["core:compact", "core:caravan", "core:panel_van", "core:patrol_sedan"]) {
-    const fitting = park(site, rules({ kinds: { [id]: 1, "core:semi": 1000 }, styles: {}, districts: {} }));
+    const fitting = park(site, rules({ kinds: { [id]: 1, "core:semi": 1000 }, styles: {}, districts: {}, lots: { ...DEFAULTS.parked.lots, perSector: 1 / SQUARE_SHARE } }));
     expect(fitting.length).toBeGreaterThan(0);
     expect(fitting.every(p => p.lot && p.kind === id)).toBe(true);
   }
 });
 
-test("trailers stand on dry level industrial hardstanding, a few a sector, clear of pieces", () => {
+test("trailers stand on dry level industrial hardstanding, a few a square, clear of pieces", () => {
   const site = fixture(streets(100, 400, 100));
   const roads = roadIndex(site);
   const pieces: StaticPiece[] = [];
-  const rules = { styles: ["industrial"], perSector: 2 };
+  const rules = { styles: ["industrial"], perSector: 2 / SQUARE_SHARE };
   const place = (blocked: boolean) => parkFreightTrailers(site, roads, rules, () => blocked, m => { pieces.push(...m.pieces); return true; });
   place(false);
   expect(pieces).toHaveLength(0);
@@ -186,7 +194,9 @@ test("trailers stand on dry level industrial hardstanding, a few a sector, clear
   place(true);
   expect(pieces).toHaveLength(0);
   place(false);
-  expect(pieces).toHaveLength(2);
+  expect(pieces.length).toBeGreaterThanOrEqual(2);
+  const squares = pieces.map((p) => `${Math.floor(p.x / SQUARE)},${Math.floor(p.z / SQUARE)}`);
+  for (const k of new Set(squares)) expect(squares.filter((s) => s === k).length).toBeLessThanOrEqual(2);
   for (const p of pieces) {
     expect(p.kind).toBe("core:box_trailer");
     expect(p.x).toBeLessThan(SIZE / 2);

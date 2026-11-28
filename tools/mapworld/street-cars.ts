@@ -13,8 +13,13 @@ import { CHUNK_SIZE, SECTOR_CHUNKS } from "../../shared/coords.ts";
 import { meets, obstacleIndex, type Box } from "./ruin-obstacles.ts";
 import type { Site, StaticPiece } from "./statics.ts";
 
-/** Metres a side of a sector of the lattice, by which parked cars and trailers are counted. */
+/** Metres a side of a sector of the lattice, which the rules give parked cars and trailers a budget by. */
 export const SECTOR = CHUNK_SIZE * SECTOR_CHUNKS;
+/** Metres a side of the squares cars and trailers are counted in, each its share of a sector's budget: a map's edge through one moves cars 362 m in at most. */
+export const SQUARE = 256;
+export const SQUARE_SHARE = (SQUARE / SECTOR) ** 2;
+/** How many of a budget's `expected` a square takes: the whole number under it, and one more by a hash of the square's key. */
+export const taken = (expected: number, key: number, seed: number): number => Math.floor(expected + hash3(key, 0, seed) / 4294967296);
 
 /**
  * A centreline's stretch between two of its points, in engine metres, with its class (TIGER MTFCC) and half width; its
@@ -217,11 +222,11 @@ export interface Fleet { id: string; def: WheelVehicleDefinition; }
  * Drivable cars a new world parks, owned by nobody (README, "Cars"): at the right kerb of a street or a car park's road
  * of the listed classes, turned along it, away from junctions, on dry street ground level enough for the kind to drive
  * off, its envelope, door room and a margin clear of every piece, every reserved route and every other parked car. Each
- * place's kind is drawn by the weights of its district and the places near it. Each sector of the lattice takes a few
- * car parks first, each holding several, then so many a kilometre of its street, within its least and most, chosen by a
- * hash and spread apart; intact streets, with fewest pieces near, first. A share of them are hurt, and each one's fuel is
- * drawn from a band. A sector's cars are chosen among its own places, so what a map parks in a sector it holds whole is
- * the same however far the map runs.
+ * place's kind is drawn by the weights of its district and the places near it. Each 256 m square of the lattice takes its
+ * share of a sector's budget: a car park first, holding several, then so many a kilometre of its street, within a
+ * sector's least and most, chosen by a hash and spread apart; intact streets, with fewest pieces near, first. A share of
+ * them are hurt, and each one's fuel is drawn from a band. A square's cars are chosen among its own places, so what a
+ * map parks in a square it holds whole is the same however far the map runs.
  */
 export function parkCars(site: Site, pieces: readonly StaticPiece[], roads: ReturnType<typeof roadIndex>, cars: Cars, seed: number, fleet: readonly Fleet[], near: CarGround["near"] = () => false): Parked[] {
   const rules = cars.parked; const { ground } = site; const { nx, nz, x0, z0, x1, z1 } = ground.grid;
@@ -271,10 +276,10 @@ export function parkCars(site: Site, pieces: readonly StaticPiece[], roads: Retu
     }
     return false;
   };
-  // A candidate's car park (a lot's or its road's id, hashed) and its sector of the lattice.
-  type Candidate = Omit<Parked, "condition" | "fuel"> & { rank: number; clutter: number; group: number; sector: number; room: Room };
+  // A candidate's car park (a lot's or its road's id, hashed) and its square of the lattice.
+  type Candidate = Omit<Parked, "condition" | "fuel"> & { rank: number; clutter: number; group: number; square: number; room: Room };
   const candidates: Candidate[] = []; const length = new Map<number, number>();
-  const sectorOf = (x: number, z: number): number => binKey(Math.floor(x / SECTOR), Math.floor(z / SECTOR));
+  const squareOf = (x: number, z: number): number => binKey(Math.floor(x / SQUARE), Math.floor(z / SQUARE));
   const STREETS = new Set<number>([S.STREET, S.HIGHWAY]);
   // A lot's car stands in its stall, on the lot's ground or its aisle's.
   const LOT_GROUND = new Set<number>([S.LOT, S.STREET]);
@@ -302,7 +307,7 @@ export function parkCars(site: Site, pieces: readonly StaticPiece[], roads: Retu
     if (1 / Math.hypot(1, along, across) < spec.minGroundNormal + .1 || Math.max(...h) - Math.min(...h) > spec.maxRise) return;
     const degrees = yaw * 180 / Math.PI;
     if (obstacles.hits({ x, y: y + (spec.height + 1) / 2, z, yaw: degrees, size: [room.side * 2, spec.height + 1, room.end * 2] }) || crossesRoute(x, z, c, sn, y, room)) return;
-    candidates.push({ kind: id, x, z, yaw: degrees, district, lot, rank: hash3(Math.round(x), Math.round(z), seed + 1213), clutter: obstacles.count(x, z, 12), group, sector: sectorOf(x, z), room });
+    candidates.push({ kind: id, x, z, yaw: degrees, district, lot, rank: hash3(Math.round(x), Math.round(z), seed + 1213), clutter: obstacles.count(x, z, 12), group, square: squareOf(x, z), room });
   };
   // A lot's stalls where the streets stage drew them (tools/mapdata/streets.py), in the map's projection metres: a car
   // in a stall, nose to the aisle it drives out by. Where there are none, a lot's cars stand along its road's kerb.
@@ -323,7 +328,7 @@ export function parkCars(site: Site, pieces: readonly StaticPiece[], roads: Retu
       const cx = s.ax + dx * d; const cz = s.az + dz * d;
       const index = ground.district[at(cx, cz)]!; const district = site.world.districts[index - 1]?.name ?? "";
       if (!district) continue;
-      if (!lot) length.set(sectorOf(cx, cz), (length.get(sectorOf(cx, cz)) ?? 0) + 4);
+      if (!lot) length.set(squareOf(cx, cz), (length.get(squareOf(cx, cz)) ?? 0) + 4);
       // A car park's road may take a car at every step, a street one step in six.
       if ((!lot && hash3(Math.round(cx), Math.round(cz), seed + 1201) % 6 !== 0) || roads.junction(cx, cz, rules.junction)) continue;
       // At the right kerb of the way it was drawn, nose along it: the kind's half width in from the kerb.
@@ -338,19 +343,19 @@ export function parkCars(site: Site, pieces: readonly StaticPiece[], roads: Retu
   const clash = (p: Candidate, q: Candidate): boolean => meets(flat(p, p.room.side, p.room.end), flat(q, q.room.spec.halfWidth, q.room.spec.halfLength)) || meets(flat(q, q.room.side, q.room.end), flat(p, p.room.spec.halfWidth, p.room.spec.halfLength));
   const free = (p: Candidate, others: readonly Candidate[], apart: number): boolean => !others.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < apart || clash(p, q));
   const out: Candidate[] = []; const { lots } = rules;
-  const bySector = new Map<number, Candidate[]>();
-  for (const p of candidates) { const list = bySector.get(p.sector); if (list) list.push(p); else bySector.set(p.sector, [p]); }
-  for (const sector of [...new Set([...length.keys(), ...bySector.keys()])].sort((a, b) => a - b)) {
-    const mine = (bySector.get(sector) ?? []).sort((a, b) => a.clutter - b.clutter || a.rank - b.rank);
-    // Kept `apart` from the sector's other cars, and clear of every car's room: one beyond its edge decides only a clash.
+  const bySquare = new Map<number, Candidate[]>();
+  for (const p of candidates) { const list = bySquare.get(p.square); if (list) list.push(p); else bySquare.set(p.square, [p]); }
+  for (const square of [...new Set([...length.keys(), ...bySquare.keys()])].sort((a, b) => a - b)) {
+    const mine = (bySquare.get(square) ?? []).sort((a, b) => a.clutter - b.clutter || a.rank - b.rank);
+    // Kept `apart` from the square's other cars and clear of their rooms; a clash with another square's is settled after.
     const here: Candidate[] = [];
-    const fits = (p: Candidate): boolean => free(p, here, rules.apart) && !out.some((q) => q.sector !== sector && clash(p, q));
+    const fits = (p: Candidate): boolean => free(p, here, rules.apart);
     // Its car parks first, each a car park's road holding several nose to tail.
     const roadsOf = new Map<number, Candidate[]>();
     for (const p of mine) if (p.lot) { if (!roadsOf.has(p.group)) roadsOf.set(p.group, []); roadsOf.get(p.group)!.push(p); }
     let held = 0;
     for (const group of [...roadsOf.keys()].sort((a, b) => hash3(a, 0, seed + 1229) - hash3(b, 0, seed + 1229) || a - b)) {
-      if (held >= lots.perSector) break;
+      if (held >= taken(lots.perSector * SQUARE_SHARE, square, seed + 1229)) break;
       const want = lots.least + hash3(group, 1, seed + 1229) % Math.max(1, lots.most - lots.least + 1);
       const road = roadsOf.get(group)!; const first = road.find(fits);
       if (!first) continue;
@@ -359,15 +364,26 @@ export function parkCars(site: Site, pieces: readonly StaticPiece[], roads: Retu
       for (const p of [...road].sort((a, b) => Math.hypot(a.x - first.x, a.z - first.z) - Math.hypot(b.x - first.x, b.z - first.z))) if (chosen.length < want && free(p, chosen, lots.apart) && fits(p)) chosen.push(p);
       if (chosen.length >= lots.least) { out.push(...chosen); here.push(...chosen); held++; }
     }
-    const want = Math.max(rules.least, Math.min(rules.most, Math.round((length.get(sector) ?? 0) / 1000 * rules.perKm)));
+    // As a sector laid out as this square is would want, its share of that.
+    const want = taken(Math.max(rules.least, Math.min(rules.most, (length.get(square) ?? 0) / 1000 * rules.perKm / SQUARE_SHARE)) * SQUARE_SHARE, square, seed + 1233);
     let streets = 0;
     for (const p of mine) {
       if (streets >= want) break;
       if (!p.lot && fits(p)) { out.push(p); here.push(p); streets++; }
     }
   }
+  // Where two squares' cars meet, the one first by its hash stands: settled by those two squares alone, in 16 m bins.
+  const bins = new Map<number, Candidate[]>();
+  const binOf = (x: number, z: number): number => binKey(Math.floor(x / 16), Math.floor(z / 16));
+  for (const p of out) { const k = binOf(p.x, p.z); const list = bins.get(k); if (list) list.push(p); else bins.set(k, [p]); }
+  const before = (p: Candidate, q: Candidate): boolean => (p.rank - q.rank || p.x - q.x || p.z - q.z) < 0;
+  const yields = (p: Candidate): boolean => {
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (const q of bins.get(binOf(p.x + dx * 16, p.z + dz * 16)) ?? []) if (q.square !== p.square && before(q, p) && clash(p, q)) return true;
+    return false;
+  };
+  const stand = out.filter((p) => !yields(p));
   const bands = rules.fuel.map((b) => [b, b[2]] as const);
-  return out.map((p) => {
+  return stand.map((p) => {
     const hurt = hash3(Math.round(p.x * 4), Math.round(p.z * 4), seed + 1231) / 4294967296 < rules.hurt.share;
     const [from, to] = pick(bands, hash3(Math.round(p.z * 4), Math.round(p.x * 4), seed + 1237));
     return { kind: p.kind, x: p.x, z: p.z, yaw: p.yaw, district: p.district, lot: p.lot, ...(hurt ? { condition: [rules.hurt.condition[0], rules.hurt.condition[1]] as [number, number] } : {}), fuel: [from, to] };
