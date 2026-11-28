@@ -3,8 +3,10 @@
 
 import { COMMAND_FAMILIES } from "../../server/commands/families.ts";
 import { Console } from "../../server/console.ts";
-import { CATALOG } from "../../server/settings/catalog.ts";
-import { FILE_OF, SECTION_OF } from "../../server/settings/config.ts";
+import { loadModules } from "../../server/events/load.ts";
+import { CATALOG, extendModules, ownerOf } from "../../server/settings/catalog.ts";
+import { FILE_OF, sectionOf } from "../../server/settings/config.ts";
+import type { Row } from "../../server/settings/row.ts";
 
 export interface Command {
   family: string;
@@ -45,13 +47,18 @@ export interface Setting {
   live: boolean;
 }
 
+// The game's own modules add their rows first. A module of a test or a server's own folder is not listed.
+const OWN = await loadModules([], "");
+extendModules(OWN);
+
 export function publicSettings(): Setting[] {
-  return CATALOG.filter((r) => r.public && r.status === "live").map((r) => ({
+  const listed = (r: Row): boolean => ownerOf(r) === "" || OWN.some((m) => m.name === ownerOf(r));
+  return CATALOG.filter((r) => r.public && r.status === "live" && listed(r)).map((r) => ({
     name: r.name,
     def: typeof r.def === "boolean" ? (r.def ? "True" : "False") : String(r.def),
     doc: r.doc,
     group: r.group,
-    where: `${FILE_OF[r.at]} ${SECTION_OF[r.at]}`.trim(),
+    where: `${FILE_OF[r.at]} ${sectionOf(r)}`.trim(),
     live: r.live,
   }));
 }

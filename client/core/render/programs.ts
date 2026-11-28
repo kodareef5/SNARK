@@ -14,7 +14,7 @@ import { FAR_MESH_VERTEX, FLAT_BODY_FRAGMENT, FLAT_FAR_FRAGMENT, FLAT_FRAGMENT, 
 import { EYE_DOME_FRAGMENT, EYE_DOME_VERTEX, EYE_ENERGY_GLSL, EYE_STRIKE_GLSL } from "./tide-eye.ts";
 import { DROP_GLSL } from "./supply-light.ts";
 import { FACE_FRAGMENT, FACE_VERTEX } from "./screen-shade.ts";
-import { DRAW_BLEND, DRAW_EMISSIVE, DRAW_FIRE, DRAW_ORB, DRAW_SPLASH, DRAW_PRINTED, DRAW_SCREENS, DRAW_SKYLINE, FRAME_BLOCK, SKYLINE_MAX_FOG, DRAW_CUTOUT, DRAW_PULLED, DRAW_TEXTURED, DRAW_WATER, SOURCE_MAP, SOURCE_WINDOW, WATER_HIT_COUNT, WATER_MARK_COUNT, type FramePacket } from "./packet.ts";
+import { DRAW_BLEND, DRAW_EMISSIVE, DRAW_FIELD, DRAW_FIRE, DRAW_ORB, DRAW_SPLASH, DRAW_PRINTED, DRAW_SCREENS, DRAW_SKYLINE, FRAME_BLOCK, SKYLINE_MAX_FOG, DRAW_CUTOUT, DRAW_PULLED, DRAW_TEXTURED, DRAW_WATER, SOURCE_MAP, SOURCE_WINDOW, WATER_HIT_COUNT, WATER_MARK_COUNT, type FramePacket } from "./packet.ts";
 import { BLOOM_DOWN, BLOOM_UP, FINISH, POST_VERTEX, drawsLight } from "./post.ts";
 import { MIRAGE_FRAGMENT, MIRAGE_VERTEX } from "./mirage.ts";
 import { DEPTH_CUTOUT_FRAGMENT, DEPTH_FRAGMENT, DEPTH_VERTEX, clampDepth, shadowDefines } from "./shadowtext.ts";
@@ -66,8 +66,8 @@ const WINDOW = { uHeight: UNIT.windowHeights, uTint: UNIT.windowTint };
  * finish tones and grades.
  */
 const out = (tier: Tier, light: boolean): string => (tier.contact ? "#define CONTACT\n" : "") + (tier.roofs ? "#define ROOF\n" : "") + (drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : "");
-/** And where the tier lights by an orb (orb-light.ts), for a program that lights by `lit`: the ground's by its own say. */
-const lights = (tier: Tier, light: boolean, ground = false): string => ((ground ? tier.orb.ground : tier.orb.light) ? "#define ORB_LIGHT\n" : "") + fireLight(tier) + out(tier, light);
+/** And where the tier lights by an orb (orb-light.ts) or draws a field's meeting line (field-line.ts), for a program that lights by `lit`: the ground's by its own say. */
+const lights = (tier: Tier, light: boolean, ground = false): string => ((ground ? tier.orb.ground : tier.orb.light) ? "#define ORB_LIGHT\n" : "") + (tier.fields.line > (ground ? 0 : 1) ? "#define FIELD_LINE\n" : "") + fireLight(tier) + out(tier, light);
 /** Smoke's billows (detailtext.ts smokeOf), where the tier's fire reads both octaves of the noise: smoke is many pixels, and medium's are left plain. */
 const smokeNoise = (tier: Tier): string => (smokeBillows(tier) ? "#define SMOKE_NOISE\n" : "");
 /** Fire's light (fire-lights.ts), where the tier carries any. */
@@ -127,12 +127,13 @@ function water(tier: Tier, hard: boolean, light: boolean, wakes: boolean): Progr
 }
 
 /**
- * Texts that come after the first frame, each set by the late file that holds it: the orb's (orb-late.ts), and those of
- * water thrown up as meshes and of a baked splash's card (splash-late.ts), 80 KB of source no first frame draws with.
- * Until one has come its program is not among a tier's, and nothing is drawn with it. The programs that draw prints are
- * a tier's once the first print's array is made (prints.ts), so a world with none links none of them.
+ * Texts that come after the first frame, each set by the late file that holds it: the orb's (orb-late.ts), those of
+ * water thrown up as meshes and of a baked splash's card (splash-late.ts), 80 KB of source no first frame draws with,
+ * and a field's shell's two (field-sight.ts). Until one has come its program is not among a tier's, and nothing is
+ * drawn with it. The programs that draw prints are a tier's once the first print's array is made (prints.ts), so a
+ * world with none links none of them.
  */
-export const LATE: { orb: string | null; prints: boolean; splash: { vertex: string; fragment: string } | null } = { orb: null, prints: false, splash: null };
+export const LATE: { orb: string | null; prints: boolean; splash: { vertex: string; fragment: string } | null; field: { vertex: string; fragment: string } | null } = { orb: null, prints: false, splash: null, field: null };
 
 const MAKE = {
   flat: (tier, format, hard = false, light = false) => phaseMesh(tier, flatOr(tier, format, hard, light, FLAT_MESH_VERTEX, FLAT_BODY_FRAGMENT, LIT_MESH_FRAGMENT, MESH, undefined, true)),
@@ -227,6 +228,8 @@ void main() {
   mirage: () => ({ vertex: MIRAGE_VERTEX, fragment: MIRAGE_FRAGMENT, defines: "", samplers: {} }),
   // Water thrown up as meshes (packet.ts DRAW_SPLASH, splash-meshes.ts): shaped from its age, lit as water, in the sun's shadow.
   splash: (tier, format, hard = false, light = false): ProgramText => LATE.splash === null ? MAKE.signal(tier, format, hard, light) : ({ vertex: LATE.splash.vertex, fragment: LATE.splash.fragment, defines: shadowDefines(tier.shadows, hard) + (drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : ""), samplers: { uSkyTable: UNIT.sky, uShadow: UNIT.shadow } }),
+  // A field's shell (packet.ts DRAW_FIELD, field-shell.ts), which low poly draws as a flat rim. Signal's texts stand in until the late ones have come.
+  field: (tier, format, hard, light = false): ProgramText => LATE.field === null ? MAKE.signal(tier, format, hard, light) : { ...LATE.field, defines: (tier.lit ? "" : "#define FIELD_FLAT\n") + (drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : ""), samplers: {} },
 } satisfies Record<string, Make>;
 
 /**
@@ -297,6 +300,7 @@ const WARM: Readonly<Record<keyof typeof MAKE, WarmDraw>> = {
   surfaceHair: warm(TEXTURED, CUT),
   mirage: warm(WARM_FORM.detail, WARM_STATE.blended),
   splash: warm(MESH_FORM, WARM_STATE.blended, null, true),
+  field: warm(MESH_FORM, CUT),
 };
 /**
  * The programs the first frame waits for (WarmDraw.early). The world's own are drawn at once by the first frame or a
@@ -349,6 +353,7 @@ const ROWS: Readonly<Record<keyof typeof MAKE, readonly UniformRow[]>> = {
   surfaceHair: SURFACE_DRAW,
   mirage: [],
   splash: [...FRAME_ROWS, ...MESH_ROWS],
+  field: FLAT_DRAW,
 };
 /** The same by a program's number. */
 export const UNIFORMS: readonly (readonly UniformRow[])[] = Object.keys(MAKE).map((name) => ROWS[name as keyof typeof MAKE]);
@@ -362,13 +367,13 @@ export function orderedAs(program: number): number {
 }
 
 /** The programs low poly draws with: no materials, dome, sea or shadows. */
-const UNLIT = ["skyline", "signal", "sky", "flat", "terrain", "terrainWindow", "seeThrough", "far", "pulled", "details", "fire", "orb", "screens"];
+const UNLIT = ["skyline", "signal", "sky", "flat", "terrain", "terrainWindow", "seeThrough", "far", "pulled", "details", "fire", "orb", "screens", "field"];
 const POST = ["bloomDown", "bloomUp", "finish"];
 const PRINTED = ["surfacePrinted", "surfacePrintedCut", "surfacePrintedLayer"];
 
 /** The programs a frame of `tier` may ask for, by number, which a shell may begin making before one does. */
 export function tierPrograms(tier: Tier): number[] {
-  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" || tier.split > 0) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
+  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" || tier.split > 0) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (name !== "field" || LATE.field !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
 }
 
 /**
@@ -397,6 +402,8 @@ const DROPS = DRAW_CUTOUT | IS_HANDED | IS_SWAPPING;
  */
 export const CHOICE: readonly Choice[] = [
   pick(PROGRAM.screens, DRAW_SCREENS),
+  // Before fire's, whose bit their flags hold. A field never sets TWO_SIDED and a splash never PRINTED, so no draw takes two.
+  pick(PROGRAM.field, DRAW_FIELD),
   pick(PROGRAM.splash, DRAW_SPLASH),
   pick(PROGRAM.fire, DRAW_FIRE),
   pick(PROGRAM.orb, DRAW_ORB),

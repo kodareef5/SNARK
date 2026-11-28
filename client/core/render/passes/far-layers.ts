@@ -18,7 +18,7 @@ import type { CitySource, FarCity } from "../farcity.ts";
 import type { FarLandmarks } from "../farlandmarks.ts";
 import { FarNodes, farLevelOf, type NodeLooks } from "../farnodes.ts";
 import type { FarShadow } from "../farshadow.ts";
-import { DRAW_PULLED, DRAW_RANGED, FRAME, MAX_DRAWS, PASS_FAR, PASS_NEAR, type FramePacket } from "../packet.ts";
+import { DRAW_PULLED, DRAW_RANGED, FRAME, PASS_FAR, PASS_NEAR, type FramePacket } from "../packet.ts";
 import type { Frame, PassRow } from "../pass.ts";
 import { TopFix } from "../topfix.ts";
 import type { RenderWorld } from "../scene.ts";
@@ -238,7 +238,7 @@ export class FarLayers {
     const p = this.packet;
     const d = p.drawCount;
     const copies = passes === (NEAR | FAR) ? 2 : 1;
-    if (d + this.put.doubled + copies > MAX_DRAWS) {
+    if (d + this.put.doubled + copies > this.put.limit) {
       p.dropped++;
       return;
     }
@@ -265,7 +265,7 @@ export class FarLayers {
     const p = this.packet;
     const d = p.drawCount;
     const copies = passes === (NEAR | FAR) ? 2 : 1;
-    if (d + this.put.doubled + copies > MAX_DRAWS) {
+    if (d + this.put.doubled + copies > this.put.limit) {
       p.dropped++;
       return;
     }
@@ -294,7 +294,7 @@ export class FarLayers {
     const p = this.packet;
     const d = p.drawCount;
     const copies = passes === (NEAR | FAR) ? 2 : 1;
-    if (d + this.put.doubled + copies > MAX_DRAWS) {
+    if (d + this.put.doubled + copies > this.put.limit) {
       p.dropped++;
       return;
     }
@@ -323,7 +323,7 @@ export class FarLayers {
     const p = this.packet;
     const d = p.drawCount;
     const copies = passes === (NEAR | FAR) ? 2 : 1;
-    if (d + this.put.doubled + copies > MAX_DRAWS) {
+    if (d + this.put.doubled + copies > this.put.limit) {
       p.dropped++;
       return;
     }

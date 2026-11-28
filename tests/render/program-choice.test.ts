@@ -2,7 +2,7 @@
 // the place of a branch for each program, which is written out here to hold them to it.
 import { expect, test } from "bun:test";
 import { HAND_FAR, HAND_NEAR } from "../../client/core/render/hand.ts";
-import { DRAW_BENT, DRAW_BLEND, DRAW_CUTOUT, DRAW_EMISSIVE, DRAW_FIRE, DRAW_GROUND, DRAW_HEAT_SHIFT, DRAW_NEAR, DRAW_ONE_BONE, DRAW_ORB, DRAW_PLAIN, DRAW_PRINTED, DRAW_SCREENS, DRAW_PULLED, DRAW_RANGED, DRAW_SIZED, DRAW_SKINNED, DRAW_SKYLINE, DRAW_SPLASH, DRAW_TEXTURED, DRAW_TWO_SIDED, DRAW_WATER, FramePacket, WATER_MARK_COUNT } from "../../client/core/render/packet.ts";
+import { DRAW_BENT, DRAW_BLEND, DRAW_CUTOUT, DRAW_EMISSIVE, DRAW_FIELD, DRAW_FIRE, DRAW_GROUND, DRAW_HEAT_SHIFT, DRAW_NEAR, DRAW_ONE_BONE, DRAW_ORB, DRAW_PLAIN, DRAW_PRINTED, DRAW_SCREENS, DRAW_PULLED, DRAW_RANGED, DRAW_SIZED, DRAW_SKINNED, DRAW_SKYLINE, DRAW_SPLASH, DRAW_TEXTURED, DRAW_TWO_SIDED, DRAW_WATER, FramePacket, WATER_MARK_COUNT } from "../../client/core/render/packet.ts";
 import { CHOICE, HAS_SPLIT, IS_LAYERED, PROGRAM, PROGRAMS, drawProgram } from "../../client/core/render/programs.ts";
 import type { PackMaterial } from "../../shared/pack/pack.ts";
 import { HAIR } from "../../content/street-finishes.ts";
@@ -12,6 +12,8 @@ function branches(p: FramePacket, d: number, material: PackMaterial | undefined)
   const flags = p.drawFlags[d]!;
   // A screen on a prop names no mesh: its quads are its program's alone.
   if ((flags & DRAW_SCREENS) !== 0) return PROGRAM.screens;
+  // A field's shell holds fire's bit and the prints', which no flat draw has.
+  if ((flags & DRAW_FIELD) === DRAW_FIELD) return PROGRAM.field;
   // Water thrown up is fire's bit with both faces shown, and its own program's.
   if ((flags & DRAW_SPLASH) === DRAW_SPLASH) return PROGRAM.splash;
   // Fire is its own, whatever else its draw says.
@@ -74,4 +76,15 @@ test("the last row takes any draw, and every row names a program", () => {
   const last = CHOICE.at(-1)!;
   expect([last.program, last.all, last.any, last.none]).toEqual([PROGRAM.flat, 0, 0, 0]);
   for (const c of CHOICE) expect(Object.keys(PROGRAMS)[c.program]).toBeDefined();
+});
+
+test("a shell's draw and a splash's share fire's bit but never fit each other's row", () => {
+  // As passes/fields.ts and splash-meshes.ts write them.
+  const shell = DRAW_FIELD | DRAW_BLEND | DRAW_PLAIN, thrown = DRAW_SPLASH | DRAW_BLEND | DRAW_PLAIN;
+  expect([shell & DRAW_TWO_SIDED, thrown & DRAW_PRINTED]).toEqual([0, 0]);
+  const fits = (row: number, flags: number) => CHOICE.filter((c) => c.program === row).some((c) => (flags & c.all) === c.all && (c.any === 0 || (flags & c.any) !== 0) && (flags & c.none) === 0);
+  expect([fits(PROGRAM.splash, shell), fits(PROGRAM.field, thrown)]).toEqual([false, false]);
+  const p = new FramePacket();
+  const programs = [shell, thrown].map((flags) => ((p.drawFlags[1] = flags), drawProgram(p, 1, undefined)));
+  expect(programs).toEqual([PROGRAM.field, PROGRAM.splash]);
 });

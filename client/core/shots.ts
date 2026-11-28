@@ -29,6 +29,7 @@ import { PLASMA_CATCH_MS, PLASMA_FAR, boreFrom, plasmaSegment, type PlasmaBore }
 import type { ShotEnd } from "./occasions.ts";
 import type { ClientSession, RemoteSample } from "./session.ts";
 import { MAX_VIEW } from "../../shared/net/view.ts";
+import { FIELDS_SEEN, type FieldsSeen } from "./fields-seen.ts";
 
 export const TRACER_MS = 90;
 export const BLAST_MS = 220;
@@ -39,7 +40,7 @@ export const BALL_MS = 320;
  * Attachment). The flash is the blast's cube at this many metres across, for FLASH_MS (ours).
  */
 export const FLASH_MS = 50;
-const FLASH_SIZE = 0.14;
+export const FLASH_SIZE = 0.14;
 /** A bolt of light (ammo.bolt): its flash and its burst, in milliseconds and in metres across at a size of 1, and its tail's length. */
 export const BOLT_FLASH_MS = 80;
 export const BOLT_BURST_MS = 160;
@@ -121,6 +122,8 @@ interface Flying extends Flight {
   fieldRef: number;
   fieldNx: number;
   fieldNz: number;
+  /** What it met at the end of its free part is a field's shell. */
+  shell: boolean;
   /**
    * A round that goes off where it ends (EVENT_ROCKET): the server ends it, by its blast, and it meets no body here.
    * Its number, 0 until it is told, and the name the fire knows it by.
@@ -138,7 +141,12 @@ interface Flying extends Flight {
   waits: number;
 }
 
-interface Tracer {
+/** Lines of shots drawn after the players' tracers, with the tracer's and the blast's meshes (-1 for none). */
+export interface ShotLines {
+  draw(ch: Characters, p: FramePacket, cam: Camera, tracer: number, blast: number, now: number): void;
+}
+
+export interface Tracer {
   x: number;
   y: number;
   z: number;
@@ -225,6 +233,10 @@ export class Shots {
   private tick = -1;
 
   readonly tekImpacts: TekImpacts;
+  /** The session's fields as this frame sees them, or null while it has none (fields-seen.ts). */
+  fieldsSeen: FieldsSeen | null = null;
+  /** Mounts' tracers and flashes, which mounts-late.ts keeps apart from the players' MAX_TRACERS; null until it has come. */
+  mountLines: ShotLines | null = null;
 
   constructor(reg: Registry, pack?: Pack) {
     this.reg = reg;
@@ -256,6 +268,8 @@ export class Shots {
 
   absorb(session: ClientSession, world: CollisionWorld, nowMs: number, remote: RemoteSample | null = null): void {
     this.bodiesSorted = false;
+    const fields = (this.fieldsSeen = FIELDS_SEEN.of?.(session) ?? null);
+    fields?.frame(session, nowMs);
     this.hf = world.hf;
     const reg = this.reg;
     const d = this.dir;
@@ -308,6 +322,7 @@ export class Shots {
       if (ev.kind === EVENT_BLAST) {
         // Its round ends here, wherever this client had flown it to.
         if (ev.id !== 0) this.finish(ev.id, nowMs);
+        fields?.blast(ev.x, ev.y, ev.z, ev.far, nowMs);
         if (this.fire) this.fire.burst(reg.burstLook[ev.item] ?? 0, ev.x, ev.y, ev.z, ev.vx, ev.vy, ev.vz, ev.far, ev.surface, ev.made, blastSeed(ev.id, ev.x, ev.y, ev.z), nowMs);
         else {
           if (this.blasts.length >= MAX_TRACERS) this.blasts.shift();
@@ -358,9 +373,15 @@ export class Shots {
     return (x - me.x) ** 2 + (y - me.y) ** 2 + (z - me.z) ** 2 <= (TEK_IMPACT_REACH + 3) ** 2;
   }
 
-  private castTracer(world: CollisionWorld, x: number, y: number, z: number, d: readonly number[], own: boolean, remote: RemoteSample | null, now: number): number {
+  castTracer(world: CollisionWorld, x: number, y: number, z: number, d: readonly number[], own: boolean, remote: RemoteSample | null, now: number): number {
     const dx = d[0]!, dy = d[1]!, dz = d[2]!;
-    if (castWorld(world, x, y, z, dx, dy, dz, HITSCAN_RANGE) === HIT_NONE) return HITSCAN_RANGE;
+    // A shell that stops the round ends it first, unless the world or a body is nearer.
+    const fields = this.fieldsSeen, shell = fields ? fields.stop(x, y, z, dx, dy, dz, HITSCAN_RANGE, own) : Infinity;
+    const range = shell < HITSCAN_RANGE ? shell : HITSCAN_RANGE;
+    if (castWorld(world, x, y, z, dx, dy, dz, range) === HIT_NONE) {
+      if (range < HITSCAN_RANGE && this.bodyReach(own, !own, x, z, x, y, z, dx, dy, dz, range, remote) >= range) fields!.ended(x + dx * range, y + dy * range, z + dz * range, now);
+      return range;
+    }
     const { kind, ref, t, nx, nz } = rayHit;
     const ex = x + dx * t, ey = y + dy * t, ez = z + dz * t;
     if (kind !== HIT_STRUCTURE || !this.tekImpacts.accepts(world.structs.chunks[ref >>> 16]?.kind[ref & 65535]) || !this.nearImpact(ex, ey, ez)) return t;
@@ -373,6 +394,7 @@ export class Shots {
 
   /** The server supplies another shooter's endpoint. A short probe recovers the struck face. */
   private terminalContact(world: CollisionWorld, x: number, y: number, z: number, ex: number, ey: number, ez: number, now: number): void {
+    this.fieldsSeen?.ended(ex, ey, ez, now);
     if (!this.tekImpacts.kinds.solid || !this.nearImpact(ex, ey, ez)) return;
     const length = Math.hypot(ex - x, ey - y, ez - z);
     if (length < 0.03) return;
@@ -478,7 +500,7 @@ export class Shots {
     const f: Flying = {
       x, y, z, vx, vy, vz, bore, gravity: reg.ammoGravity[ammo]!, mesh, ammo, left: FLIGHT_TICKS, age: 0, flown: 0, reach: reg.ammoReach[ammo]!, sx: x, sz: z,
       own: mine, wet, under: y < world.hf.waterAt(x, z), clear: 0, lead: 0, met: false, gone: false, splash: false, water: false, fresh: !rocket,
-      fieldRef: -1, fieldNx: 0, fieldNz: 0, rocket, id, key: id, lit: false, ox: 0, oy: 0, oz: 0, waits: 0,
+      fieldRef: -1, fieldNx: 0, fieldNz: 0, shell: false, rocket, id, key: id, lit: false, ox: 0, oy: 0, oz: 0, waits: 0,
     };
     const flame = reg.ammoFlame[ammo]!;
     if (rocket && speed > 0) {
@@ -598,6 +620,7 @@ export class Shots {
     let length = piece.length;
     const { x, y, z, dx, dy, dz } = piece;
     f.fieldRef = -1;
+    f.shell = false;
     f.met = f.splash = f.water = false;
     // The piece that reaches its reach is cut there, as the server cuts it.
     f.gone = !(length > 0) || (f.reach > 0 && f.flown + length >= f.reach);
@@ -621,7 +644,16 @@ export class Shots {
       f.splash = f.wet;
       f.water = true;
     }
+    if (whole && length > 0 && this.fieldsSeen) {
+      const shell = this.fieldsSeen.stop(x, y, z, dx, dy, dz, length, f.own);
+      if (shell < length) {
+        length = shell;
+        f.shell = f.met = true;
+        f.splash = f.water = false;
+      }
+    }
     if (whole && length > 0 && castWorld(world, x, y, z, dx, dy, dz, length) !== HIT_NONE) {
+      f.shell = false;
       length = rayHit.t;
       if (rayHit.kind === HIT_STRUCTURE && this.tekImpacts.accepts(world.structs.chunks[rayHit.ref >>> 16]?.kind[rayHit.ref & 65535])) {
         f.fieldRef = rayHit.ref;
@@ -649,6 +681,7 @@ export class Shots {
     const length = this.bodyReach(f.own, f.age < 2, f.sx, f.sz, x, y, z, dx, dy, dz, f.clear, remote);
     if (length >= f.clear) return;
     f.fieldRef = -1;
+    f.shell = false;
     f.clear = length;
     if (length < f.lead) f.lead = length;
     f.met = true;
@@ -712,10 +745,11 @@ export class Shots {
     if (--f.left < 0) return f.rocket && this.wait(f, nowMs);
     flyStep(f, f.gravity);
     const whole = piece.length;
-    if (f.fieldRef >= 0) {
+    if (f.fieldRef >= 0 || f.shell) {
       const { x, y, z, dx, dy, dz } = piece;
       const ex = x + dx * f.clear, ey = y + dy * f.clear, ez = z + dz * f.clear;
-      if (this.nearImpact(ex, ey, ez)) this.tekImpacts.hit(world.structs, f.fieldRef, ex, ey, ez, f.fieldNx, f.fieldNz, dx, dy, dz, nowMs);
+      if (f.shell) this.fieldsSeen?.ended(ex, ey, ez, nowMs);
+      else if (this.nearImpact(ex, ey, ez)) this.tekImpacts.hit(world.structs, f.fieldRef, ex, ey, ez, f.fieldNx, f.fieldNz, dx, dy, dz, nowMs);
     }
     if (f.water && !f.rocket) this.onWater?.(piece.x + piece.dx * f.clear, piece.y + piece.dy * f.clear, piece.z + piece.dz * f.clear, f.vx, f.vy, f.vz, f.ammo);
     if (f.rocket && (f.met || f.gone)) {
@@ -985,6 +1019,7 @@ export class Shots {
     }
     if (this.tracerMesh < 0) return;
     for (const t of this.tracers) if (!ch.loose(p, this.tracerMesh, t.x - cam.x, t.y - cam.y, t.z - cam.z, t.dx, t.dy, t.dz, t.length)) return;
+    this.mountLines?.draw(ch, p, cam, this.tracerMesh, this.blastMesh, this.now);
   }
 }
 

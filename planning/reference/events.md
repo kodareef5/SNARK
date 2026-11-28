@@ -10,8 +10,8 @@ marked "may change". An **after** event says what has happened, in values, and
 is delivered once a tick, before the commit. The module contract is in
 `server/api/module.ts`.
 
-There are 98 events: 83 raised today, 0 with a place in the code and not
-raised yet, and 15 that wait for a feature.
+There are 104 events: 90 raised today, 0 with a place in the code and not
+raised yet, and 14 that wait for a feature.
 
 The ARK column says what a plugin for ARK's unofficial server API hooks for the
 same purpose. ARK has no event API, so plugins hook the game's own functions.
@@ -214,6 +214,12 @@ same purpose. ARK has no event API, so plugins hook the game's own functions.
 | `supply.gone` | after | `id`, `tier`, `class`, `why`, `landed`, `opened` |  | the supply crate's destruction | `server/supply.ts` | wired |
 | `loot.roll` | before | `source`, `kind`, `pid`, `byPid`, `level`, `tier`, `chance` | `tier`, `chance` | the death inventory's and a loot crate's roll | `server/loot.ts` | wired |
 | `loot.found` | after | `source`, `kind`, `pid`, `byPid`, `tier`, `stacks` |  |  | `server/loot.ts` | wired |
+| `teleport.charge` | before | `from`, `to`, `byPid`, `team`, `count`, `charge`, `module` |  |  | `server/teleport.ts` | wired |
+| `teleport.go` | after | `id`, `from`, `to`, `byPid`, `went`, `stayed`, `names` |  |  | `server/teleport.ts` | wired |
+| `teleport.cancel` | after | `id`, `from`, `to`, `byPid`, `why`, `text` |  |  | `server/teleport.ts` | wired |
+| `mount.kill` | after | `mount`, `kind`, `team`, `victim`, `victimKind`, `victimTeam` |  | the turret's kill | `server/mounts.ts` | wired |
+| `mount.empty` | after | `mount`, `kind`, `team` |  |  | `server/mounts.ts` | wired |
+| `mount.destroyed` | after | `mount`, `kind`, `team`, `byPid` |  | the turret's death | `server/mounts.ts` | wired |
 
 - **`supply.call`.** A supply drop is about to be called at a place, by a circuit of the drop book, the console, the admin page or a module. `tier` and `class` are the book's keys. `ringed` is 1, 0, or -1 for the book's chance to decide.
 - **`supply.landed`.** A supply drop's capsule has landed, holding `stacks` stacks. `pid` is the capsule's record. Each stack was asked of `item.gain` with the reason "supply".
@@ -221,6 +227,12 @@ same purpose. ARK has no event API, so plugins hook the game's own functions.
 - **`supply.gone`.** A supply drop is over. `why` is "emptied", "expired", "cancelled", "removed", or "empty" for one that had nothing to hold and never landed.
 - **`loot.roll`.** A source of the drop book is about to be rolled for a thing that may hold its loot: `kind` is "body", `pid` the thing's record, `byPid` who opened it or 0, `level` a body's. `tier` is the book's key of the tier it rolls at and `chance` what the source's own chance is multiplied by. Refused, the source gives this thing nothing.
 - **`loot.found`.** A source put `stacks` stacks in a thing. Each stack was asked of `item.gain` with the reason "loot".
+- **`teleport.charge`.** A teleport is about to begin charging from pad `from` to pad `to` (device ids), started by `byPid`, with `count` bodies on the pad and `charge` ticks to go. Refused, it does not begin.
+- **`teleport.go`.** A teleport moved `went` bodies. `stayed` units were left behind, named with why in `names`.
+- **`teleport.cancel`.** A teleport stopped before it moved anyone: `why` is "asked", "pad" (a pad gone), "left" (its starter left the pad, died or was knocked out), "hurt" or "blocked" (no room at the far pad).
+- **`mount.kill`.** A turret killed a body. `mount` is its device's id.
+- **`mount.empty`.** A turret ran out of ammunition with a target in its sight.
+- **`mount.destroyed`.** A turret was destroyed. `byPid` is who did it, 0 for nobody known.
 
 ## Map events
 
@@ -257,7 +269,7 @@ same purpose. ARK has no event API, so plugins hook the game's own functions.
 | `tribe.joined` | after | `pid`, `team` |  |  | `server/tribes.ts` | wired |
 | `tribe.leave` | after | `team`, `pid`, `why`, `heir`, `disbanded` |  | leaving, removal and the passing of ownership | `server/tribes.ts` | wired |
 | `tribe.renamed` | after | `team`, `name` |  | the rename request | `server/tribes.ts` | wired |
-| `tribe.log` | after | `team`, `text` |  | the tribe log | `server/host.ts` | planned: tribes |
+| `tribe.log` | after | `team`, `text` |  | the tribe log | `server/tribes.ts` | wired |
 | `tribe.rank` | after | `team`, `pid`, `rank` |  | promote and demote | `server/tribes.ts` | planned: tribes |
 | `tribe.war` | after | `team`, `other` |  | the tribe-war call | `server/tribes.ts` | planned: tribes |
 | `tribe.alliance` | after | `team`, `other` |  | the alliance question | `server/tribes.ts` | planned: tribes |
@@ -320,7 +332,7 @@ same purpose. ARK has no event API, so plugins hook the game's own functions.
 - **Structure limits, platforms, caves, and where building is prevented.** `zone.enter`, `zone.leave`, `limit.hit`.
 - **Decay in finer grain, and of tamed creatures; unclaiming.** `creature.unclaim`.
 - **Offline protection, PvP timers, and hardcore.** `protect.changed`.
-- **Tribes in depth: alliances, the log, wars, merges, cooldowns.** `tribe.log`, `tribe.rank`, `tribe.war`, `tribe.alliance`.
+- **Tribes in depth: alliances, the log, wars, merges, cooldowns.** `tribe.rank`, `tribe.war`, `tribe.alliance`.
 - **Flyers.** `carry.allow`.
 - **Transfers between servers.** `cluster.message`.
 - **Operations: RCON, ban and admin lists, exclusive join, logs, filters, the live file by URL.** `server.broadcast`, `ban.changed`.

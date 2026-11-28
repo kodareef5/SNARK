@@ -3,7 +3,7 @@
 
 import { expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
-import { loadModules, OWN_MODULES } from "../../server/main.ts";
+import { loadModules, OWN_MODULES } from "../../server/events/load.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";

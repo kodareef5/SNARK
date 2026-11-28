@@ -10,6 +10,7 @@
 // It runs in the physics lane (server/lane.ts). At most MOST fly at once: a throw beyond that is let fall at the
 // thrower's feet at rest, decided as it is thrown, so one in flight is never slowed or cut short.
 
+import { reachBarred, shellsStopping } from "./place.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import { RESULT_DENIED, RESULT_FULL, RESULT_INVALID, RESULT_OK } from "../shared/net/protocol.ts";
 import { MODE_GHOST, MODE_NONE } from "../shared/sim/character.ts";
@@ -147,7 +148,10 @@ export class Loose {
       if ((ents.flags[f.ent]! & F_ALIVE) === 0 || ents.gen[f.ent] !== f.gen || records.entOf.get(f.bag.pid) !== f.ent) continue;
       const b = f.body;
       const px = b.x, py = b.y, pz = b.z;
+      // A shell that stops what its thrower throws stops it.
+      world.fields = shellsStopping(world, f.byRec?.team ?? 0, px, py, pz, 2 + b.speed() / 10);
       const moving = b.step(world);
+      world.fields = null;
       if (!f.struck) this.strike(f, px, py, pz);
       if (!moving || b.age > MOST_SECONDS) {
         this.lay(f.bag, f.ent, b);
@@ -170,7 +174,7 @@ export class Loose {
     const inv = bag.inv ? items.inv(bag) : null;
     if (!inv || inv.used() !== 1) return RESULT_INVALID;
     const dx = ents.x[e]! - ents.x[c.ent]!, dy = ents.y[e]! - ents.y[c.ent]!, dz = ents.z[e]! - ents.z[c.ent]!;
-    if (dx * dx + dy * dy + dz * dz > TAKE_REACH * TAKE_REACH) return RESULT_INVALID;
+    if (dx * dx + dy * dy + dz * dz > TAKE_REACH * TAKE_REACH || reachBarred(world, c.ent, e)) return RESULT_INVALID;
     let slot = 0;
     while (slot < inv.cap && inv.item[slot] === 0) slot++;
     const item = inv.item[slot]!;

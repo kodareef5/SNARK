@@ -210,6 +210,11 @@ export const DRAW_SCREENS = 1 << 22;
  */
 export const DRAW_PRINTED = 1 << 23;
 /**
+ * A field's shell (render/passes/fields.ts): a flat draw of `core:field_shell`, its instance the field. Every bit under
+ * 24 is taken, so it is fire's bit with one no flat draw has: drawn as fire is, light weighed by what shows, front faces alone.
+ */
+export const DRAW_FIELD = DRAW_FIRE | DRAW_PRINTED;
+/**
  * Water thrown up as meshes (render/splash-meshes.ts): a draw of `core:splash_crown`, `core:splash_column` or
  * `core:splash_ribbon` whose instances say where each is and how old. No bit is left under the program's facts, so it is
  * fire's bit with both faces shown, which no fire draw sets: its colour is weighed as fire's is, and both faces show.
@@ -377,6 +382,8 @@ export const DROP_LANES = DROP_STREAKS * 2 + 3;
 export const ORB_LANES = 19;
 /** Lights from fire a frame carries at the most (fire-lights.ts), two lanes each. */
 export const FIRE_LIGHTS = 4;
+/** Lanes of fFields (FIELDS_AT): two fields, a lane of both, and four strikes of each. */
+export const FIELD_LANES = 11;
 
 /** A section of the frame block: its name, the first of FRAME_BLOCK's members it holds, and its floats, whole vec4s. */
 export interface FrameSection {
@@ -414,6 +421,7 @@ export const FRAME_SECTIONS = [
   { name: "window", first: "fWindow", floats: 4 },
   { name: "fires", first: "fFires", floats: FIRE_LIGHTS * 8 },
   { name: "mirage", first: "fMirage", floats: 4 },
+  { name: "fields", first: "fFields", floats: FIELD_LANES * 4 },
   { name: "waterHits", first: "fHits", floats: 4 + MAX_WATER_HITS * WATER_HIT_LANES * 4 },
 ] as const satisfies readonly FrameSection[];
 
@@ -648,6 +656,12 @@ export const FIRES_AT = SECTION.fires;
  */
 export const MIRAGE_AT = SECTION.mirage;
 /**
+ * fFields: the two shells nearest the eye (passes/fields.ts), each its centre from the eye and its radius (0 for none);
+ * how strongly each meets the ground and walls (field-line.ts) and the fields' clock in seconds; then each one's four
+ * strikes, the unit way to the strike from its centre, and its strength and age (field-shell.ts STRIKE_STEP).
+ */
+export const FIELDS_AT = SECTION.fields;
+/**
  * fHits and fWaterHits: how many things meeting water the frame holds (water-rings.ts) and how many of the first of them
  * rain drops, then four lanes each: its
  * place from the eye, x and z, its level from the eye and its age in seconds; its size, its ring's slope now, its foam
@@ -684,6 +698,7 @@ export const FRAME_BLOCK = `layout(std140) uniform Frame {
   highp vec4 fWindow;
   highp vec4 fFires[${FIRE_LIGHTS * 2}];
   highp vec4 fMirage;
+  highp vec4 fFields[${FIELD_LANES}];
   highp vec4 fHits, fWaterHits[${MAX_WATER_HITS * WATER_HIT_LANES}];
 };
 #define fSkyScale fSkyAbove.w

@@ -146,7 +146,8 @@ export const TEK: TierRecipe = {
 
 const palette = defaultPalette();
 const colours = new Map(Object.entries(TONES).map(([name, rgb]) => [name, nearestColour(palette, rgb[0], rgb[1], rgb[2])]));
-function colour(mat: string): number {
+/** The palette colour of a Tek finish, as the kit's meshes take it: the teleporter's pad too (tools/pack/teleporter.ts). */
+export function tekColour(mat: string): number {
   if (mat === "field" || mat === "alloy") return REGION_BASE;
   if (mat === "membrane") return TEK_INLAY_COLOUR;
   if (mat === "emitter") return TEK_RAIL_COLOUR;
@@ -159,7 +160,7 @@ function bake(name: string, shapes: Shape[]): SourceMesh {
   return {
     id: `core:${name}_tek`,
     lods: shapes.map((shape, level) => {
-      const lod = flatLod(shape, colour, level < 3 && shape.triangles > 2, { stableDiagonals: true });
+      const lod = flatLod(shape, tekColour, level < 3 && shape.triangles > 2, { stableDiagonals: true });
       if (name !== "wall" && !name.startsWith("wall_join_")) {
         const bones = lod.bones ??= new Uint8Array(lod.colors.length);
         for (let i = 0; i < bones.length; i++) bones[i]! |= FACE_PLAIN;

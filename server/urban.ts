@@ -1,5 +1,6 @@
 // Vehicle seats in the normal game world. The surviving actor, its record, inventory,
 // team and connection stay the same; only the body its inputs drive changes.
+import { reachBarred } from './place.ts';
 import { LAUNCH_BOARDING } from '../content/vehicles/boat-art.ts';
 import { Pose } from '../shared/anim/clip.ts';
 import { HUMAN, HUMAN_BONES, SOCKET_EYE } from '../shared/anim/human.ts';
@@ -17,6 +18,7 @@ import { bodyMass } from '../shared/sim/body-mass.ts';
 import { BTN_JUMP, Body, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND, stanceHeight } from '../shared/sim/character.ts';
 import { F_ALIVE, F_AWAKE, F_GROUNDED, F_PLAYER, F_PROP } from '../shared/sim/entities.ts';
 import { stepRotorBody, stepVehicleBody, vehicleDoor, withVehicleDoor, vehicleStep } from '../shared/sim/vehicle-body.ts';
+import type { FieldSet } from '../shared/sim/field-set.ts';
 import type { HelicopterInput } from '../shared/sim/helicopter.ts';
 import { vehiclePoint, vehicleRotation } from '../shared/sim/vehicle-frame.ts';
 import { skateBail } from "../shared/sim/skateboard.ts";
@@ -120,6 +122,8 @@ export class Urban {
   /** Bounded live incident feed; production save components are a separate follow-up. */
   readonly incidents: UrbanIncident[] = [];
   private readonly ctx: UrbanContext;
+  /** The shells a vehicle nobody drives may not cross, for its team and riders (server/fields.ts); unset, none. */
+  fieldsFor: ((e: number, b: Body) => FieldSet | null) | null = null;
   private readonly hosts = new Map<number, HostSeat>();
 
   /** Gives each vehicle its definition from the world's content again, which its settings may have changed. */
@@ -868,7 +872,7 @@ export class Urban {
     for (const [pid, host] of this.hosts) {
       const e = host.entity, seat = host.definition.seats[0];
       if (!isSkateboard(host.definition) || !seat || ents.resolve(host.handle) !== e || records.byPid.get(pid)?.team !== me.team) continue;
-      if (this.occupancy.occupant(pid, seat.id) || Math.abs(ents.y[e]! - ents.y[c.ent]!) > 1.2) continue;
+      if (this.occupancy.occupant(pid, seat.id) || Math.abs(ents.y[e]! - ents.y[c.ent]!) > 1.2 || reachBarred(world, c.ent, e)) continue;
       const d = Math.hypot(ents.x[e]! - ents.x[c.ent]!, ents.z[e]! - ents.z[c.ent]!);
       if (d < best) { best = d; found = e; }
     }
@@ -1187,6 +1191,8 @@ export class Urban {
       if (!driven && !towed && (npc || pilot || !resting || (world.tick + e) % REST_TICKS === 0)) {
         ents.loadBody(e, this.body);
         const b = this.body, x = b.x, y = b.y, z = b.z, qx = b.vehicleQx, qy = b.vehicleQy, qz = b.vehicleQz, qw = b.vehicleQw, steering = b.steering;
+        // Nobody steers it, but its team and everyone in it are still held to the shells.
+        world.fields = this.fieldsFor?.(e, b) ?? null;
         this.stepped++;
         const beat = resting && !pushed && !npc && !pilot ? (host.beat ??= new RestingBeat()) : null;
         if (beat?.holds(world, this.body)) this.restingKept++;
@@ -1202,6 +1208,7 @@ export class Urban {
           }
           beat?.end(world, this.body);
         }
+        world.fields = null;
         if (beat?.kept) host.beatAt = world.tick;
         else idle = false;
         ents.storeBody(e, this.body);
@@ -1719,6 +1726,17 @@ export class Urban {
   }
 
   /** Whether anyone sits in the vehicle: an asleep car with nobody in it and its doors shut has nothing to do this tick. */
+  /** The pids of the bodies seated in vehicle `e`, its driver among them. */
+  riders(e: number): number[] {
+    const pid = this.ctx.world.ents.pid[e]!, host = this.hosts.get(pid);
+    const out: number[] = [];
+    if (host) for (const seat of host.definition.seats) {
+      const actor = this.occupancy.occupant(pid, seat.id);
+      if (actor !== 0) out.push(actor);
+    }
+    return out;
+  }
+
   private occupied(pid: number, host: HostSeat): boolean {
     for (const seat of host.definition.seats) if (this.occupancy.occupant(pid, seat.id) !== 0) return true;
     return false;

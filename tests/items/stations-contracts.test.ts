@@ -77,12 +77,14 @@ test("station states compile their base, fuel, power and storage columns", () =>
   const vault = [id(reg, "soul_vault"), id(reg, "soul_vault_lit")];
   const fires = ["campfire", "standing_torch", "cooking_pot", "fireplace"].map(name => [id(reg, name), id(reg, `${name}_lit`)]);
   for (const [out, lit] of fires) expect(reg.stationBase[lit!]).toBe(out);
-  const litKinds = [...fires.map(pair => pair[1]), forge[1], fabricator[1], bin[1], vault[1]];
+  // The Tek Generator: element alone, and it cooks nothing (tests/items/tek-power.test.ts).
+  const tek = [id(reg, "tek_generator"), id(reg, "tek_generator_lit")];
+  const litKinds = [...fires.map(pair => pair[1]), forge[1], fabricator[1], bin[1], vault[1], tek[1]];
   expect(structures.filter(k => !litKinds.includes(k) && reg.stationBase[k] !== k)).toEqual([]);
   const byIndex = (ks: number[]): number[] => [...ks].sort((a, b) => a - b);
   // S2's fabricator: gasoline alone, powered, not lit under water, and it cooks nothing (stations-plan.md, S2).
   // S3's preserving bin: sparkpowder alone, half an hour a piece (Preserving Bin), and it cooks nothing.
-  expect(reg.stationFuel.flatMap((t, k) => (t === null ? [] : [k]))).toEqual(byIndex([...fabricator, ...bin, ...vault]));
+  expect(reg.stationFuel.flatMap((t, k) => (t === null ? [] : [k]))).toEqual(byIndex([...fabricator, ...bin, ...vault, ...tek]));
   expect([reg.stationFuel[vault[0]!]![id(reg, "gasoline")], reg.stationFuel[vault[0]!]!.filter((v) => v !== 0).length]).toEqual([3600 * TICK_RATE, 1]);
   expect(vault.map((k) => [reg.stationBase[k], reg.stationCooks[k], reg.structKeeps[k], reg.keeps[k], reg.powered[k], reg.dry[k], reg.charges[k]])).toEqual([[vault[0], 0, 1, 1, 0, 1, 0], [vault[0], 0, 1, 1, 0, 1, 1]]);
   expect(structures.filter((k) => reg.charges[k] !== 0)).toEqual([vault[1]!]);
@@ -93,7 +95,7 @@ test("station states compile their base, fuel, power and storage columns", () =>
   expect(bin.map((k) => [reg.stationBase[k], reg.stationCooks[k], reg.structKeeps[k], reg.keeps[k], reg.powered[k], reg.dry[k]])).toEqual([[bin[0], 0, 1, 1, 0, 0], [bin[0], 0, 10, 10, 0, 0]]);
   // S1's forge: it burns every item's own fuel, is not powered, is dry and does not cook; the ingot and gasoline are fired
   // at it, and wood leaves charcoal. Since S6 the preserving bin makes both jerkies (tests/items/ark-stations.test.ts).
-  expect(structures.filter(k => reg.stationCooks[k] !== 1)).toEqual(byIndex([...both, ...bin, ...vault, ...fires.slice(1).flat()]));
+  expect(structures.filter(k => reg.stationCooks[k] !== 1)).toEqual(byIndex([...both, ...bin, ...vault, ...tek, ...fires.slice(1).flat()]));
   expect(structures.filter(k => reg.dry[k] !== 0)).toEqual(byIndex([...both, ...vault]));
   expect([[...reg.firedAt].flatMap((v, k) => (v === 0 ? [] : [[reg.ids[k], reg.ids[v]]])).sort(), [...reg.burnsInto].flatMap((v, k) => (v === 0 ? [] : [[reg.ids[k], reg.ids[v]]]))]).toEqual([[["core:gasoline", "core:forge"], ["core:ingot", "core:forge"], ["core:jerky", "core:preserving_bin"], ["core:jerky_prime", "core:preserving_bin"]], [["core:wood", "core:charcoal"]]]);
   // Sparkpowder is made at the mortar, as before, and since S6 the narcotic, cementing paste and gunpowder (tests/items/ark-stations.test.ts).

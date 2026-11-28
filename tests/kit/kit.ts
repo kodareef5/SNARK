@@ -6,10 +6,11 @@ import { join } from "node:path";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import type { HostOptions } from "../../server/host.ts";
 import type { EntityRecord } from "../../server/records.ts";
-import { rowOf } from "../../server/settings/catalog.ts";
-import { FILE_OF, GAME_FILE, SECTION_OF, loadConfig } from "../../server/settings/config.ts";
+import { extendModules, rowOf } from "../../server/settings/catalog.ts";
+import { FILE_OF, GAME_FILE, loadConfig, sectionOf } from "../../server/settings/config.ts";
 import type { Rules } from "../../server/settings/rules.ts";
 import type { LevelsDef } from "../../shared/content/defs.ts";
+import type { Registry } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
 import type { LinkOptions } from "../../shared/net/loopback.ts";
@@ -69,6 +70,8 @@ export interface CampOptions extends SurvivorOptions {
   /** Frames a second each client runs at. */
   fps?: number;
   host?: HostOptions;
+  /** Content beside the core's, such as tests/fixtures/device-kinds.ts gives. */
+  registry?: Registry;
 }
 
 export interface Camp {
@@ -85,6 +88,7 @@ interface Started {
   host: HostOptions;
   seed: number;
   fps: number;
+  registry: Registry;
 }
 const STARTED = new WeakMap<Harness, Started>();
 
@@ -106,7 +110,7 @@ export function rules(settings: Readonly<Record<string, string | number | boolea
   for (const [name, value] of Object.entries(settings)) {
     const row = rowOf(name);
     if (!row) throw new Error(`there is no setting called ${name}`);
-    (text[FILE_OF[row.at]] ??= []).push(SECTION_OF[row.at], `${name}=${typeof value === "boolean" ? (value ? "True" : "False") : value}`);
+    (text[FILE_OF[row.at]] ??= []).push(sectionOf(row), `${name}=${typeof value === "boolean" ? (value ? "True" : "False") : value}`);
   }
   const { [GAME_FILE]: game, ...rest } = text;
   const gus = Object.values(rest).flat();
@@ -120,9 +124,11 @@ export function rules(settings: Readonly<Record<string, string | number | boolea
 export function camp(o: CampOptions = {}): Camp {
   const place = o.place ?? field();
   const db = o.save === true ? saveFile() : o.save || undefined;
+  // A module's rows are known before its settings are read.
+  extendModules(o.host?.modules ?? []);
   const host: HostOptions = { dev: true, ...(place.map ? { map: place.map } : {}), ...(db ? { dbPath: db } : {}), ...(o.rules ? { config: rules(o.rules) } : {}), ...o.host };
-  const started = { host, seed: o.seed ?? 1, fps: o.fps ?? 60 };
-  const h = new ScreenHarness({}, started.seed, started.fps, host);
+  const started = { host, seed: o.seed ?? 1, fps: o.fps ?? 60, registry: o.registry ?? reg };
+  const h = new ScreenHarness({}, started.seed, started.fps, host, started.registry);
   STARTED.set(h, started);
   const ada = survivor(h, o.name ?? "ada", o);
   const to = place.at(h);
@@ -137,7 +143,7 @@ export function restart(h: Harness): Harness {
   const started = STARTED.get(h);
   if (!started?.host.dbPath) throw new Error("only a camp with a save can restart: camp({ save: true })");
   h.host.shutdown();
-  const next = new ScreenHarness({}, started.seed, started.fps, { ...started.host, config: h.host.rules });
+  const next = new ScreenHarness({}, started.seed, started.fps, { ...started.host, config: h.host.rules }, started.registry);
   STARTED.set(next, started);
   return next;
 }
@@ -165,7 +171,7 @@ export function survivor(h: Harness, name: string, o: SurvivorOptions = {}): Cli
   if (o.at) put(h, s, o.at);
   if (o.god) told(h, s, "god", "god on");
   for (const kit of o.gear ?? []) told(h, s, `kit ${kit}`, "gave ");
-  for (const [item, n] of Object.entries(o.items ?? {})) told(h, s, `give ${reg.ids[id(item)]} ${n}`, `gave ${n} `);
+  for (const [item, n] of Object.entries(o.items ?? {})) told(h, s, `give ${item.includes(":") ? item : reg.ids[id(item)]} ${n}`, `gave ${n} `);
   if (o.level !== undefined && o.level > 1) {
     const table = (reg.defs.find((d) => d?.type === "levels") as LevelsDef).xp;
     told(h, s, `addxp ${table[o.level - 1]! - record(h, s).xp}`, `level ${o.level},`);
@@ -283,7 +289,7 @@ export interface Body {
 
 /** A wild creature at a spot, standing still until something disturbs it. */
 export function creature(h: Harness, species: string, at: Spot, level = 1): Body {
-  const e = h.host.spawnCreature(reg.ids[id(species)]!, at.x, at.z, level);
+  const e = h.host.spawnCreature(reg.ids[id(species)]!, at.x, at.z, level, "wild", at.y);
   if (e < 0) throw new Error(`no room for a ${species} at ${at.x}, ${at.z}`);
   h.host.creatures.mind.stay(e, h.world.tick + 30 * TICK_RATE);
   h.run(100);
@@ -322,7 +328,7 @@ export function vehicle(h: Harness, s: ClientSession, kind: string, o: { at?: Sp
   const me = pos(h, s);
   const yaw = o.yaw ?? pilot(h, s).yaw;
   const at = o.at ?? { x: me.x + Math.sin(yaw) * 6, z: me.z + Math.cos(yaw) * 6 };
-  const e = h.host.spawnVehicle(reg.ids[id(kind)]!, at.x, at.z, record(h, s).team, yaw);
+  const e = h.host.spawnVehicle(reg.ids[id(kind)]!, at.x, at.z, record(h, s).team, yaw, at.y === undefined ? {} : { y: at.y });
   if (e < 0) throw new Error(`no room for a ${kind} at ${at.x}, ${at.z}`);
   h.run(500);
   if (o.drive) drive(h, s, e);

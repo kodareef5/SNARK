@@ -51,12 +51,10 @@ export class TekPhaseWalls {
     this.kinds = tekWallKinds(reg.index);
     this.sensor = new DoorSensor(ctx, this.kinds.door, this.kinds.open);
     this.cellsX = dims.chunksX * CHUNK_SIZE / CELL;
-    const count = structs.onOwned;
     // Owned rows change here on placement, destruction, mode edits and tribe transfers.
-    structs.onOwned = (kind, x, z, owner, by) => {
-      count?.(kind, x, z, owner, by);
+    structs.onOwned.on((kind, x, z) => {
       if (!this.moving && isTekWall(this.kinds, kind, true)) this.changed.add(Math.floor(z / CELL) * this.cellsX + Math.floor(x / CELL));
-    };
+    });
   }
 
   accepts(kind: number): boolean { return isTekWall(this.kinds, kind); }

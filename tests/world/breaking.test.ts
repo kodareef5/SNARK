@@ -62,11 +62,7 @@ test("pieces broken together are one version, one batch and one shape signal a c
   const shaped: number[] = [];
   const removed: number[] = [];
   structs.onShape.push((chunk) => void shaped.push(chunk));
-  const was = structs.onRemove;
-  structs.onRemove = (ref, cause) => {
-    removed.push(ref, cause);
-    was?.(ref, cause);
-  };
+  structs.onRemove.on((ref, cause) => void removed.push(ref, cause));
   // Two leave their heaps and two are emptied.
   const leaves = (ref: number, out: Leaves): void => {
     if (ref !== a && ref !== far) return;

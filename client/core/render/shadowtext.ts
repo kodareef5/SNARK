@@ -18,6 +18,7 @@ import { FAR_LEAD, FAR_OUT, FAR_RISE, FAR_SPAN, FLAT_LEAST, farLayer } from "./s
 import { LAMP_CORNER, LAMP_GROUND, LAMP_LONG, LAMP_NEAREST, LAMP_OUT, LAMP_TAN, LAMP_WIDE } from "./lamp.ts";
 import { ORB_SEES_GLSL, ORB_SHADE_GLSL } from "./orb-light.ts";
 import { FIRE_SEES_GLSL } from "./fire-lights.ts";
+import { FIELD_LINE_GLSL } from "./field-line.ts";
 import { BONES_PER_ROW, MAX_CASCADES } from "./packet.ts";
 import { MAX_REACH } from "./shadow.ts";
 import { BEND_GLSL, BEND_PLACE } from "./bend.ts";
@@ -174,11 +175,12 @@ function filterText(m: number): string {
  * `sunShadow` first finds how much of the street lamp's light reaches the point (`lampSees`, the twin of lamp.ts
  * `lampReach` but for the shadow): by its pool, distance and facing, and by four compared taps of the lamp's map in
  * its corner of its layer, moved off the surface as the cascades' are; LIGHT's `lit` adds it from gLamp. With ORB_LIGHT
- * it finds an orb's light too, shadows or none (orb-light.ts), which `lit` adds from gOrb. The maps'
+ * it finds an orb's light too, shadows or none (orb-light.ts), which `lit` adds from gOrb, and with FIELD_LINE a
+ * field's meeting line (field-line.ts), from gField. The maps'
  * share is `mapShadow`; with ORB_SHADE the share an orb's own shadow leaves is taken of it (orb-light.ts `orbShade`),
  * whether or not the frame has cascades.
  */
-export const SHADOW_GLSL = `${ORB_SEES_GLSL}${FIRE_SEES_GLSL}${ORB_SHADE_GLSL}#define fFarAt fSwell.zw
+export const SHADOW_GLSL = `${ORB_SEES_GLSL}${FIRE_SEES_GLSL}${FIELD_LINE_GLSL}${ORB_SHADE_GLSL}#define fFarAt fSwell.zw
 #define fFarScale fLook.w
 #define fFarDepth fSkyAlong.w
 #define fFarLayer fShore.z
@@ -310,6 +312,9 @@ float sunShadow(vec3 rel, vec3 normal) {
 #ifdef FIRE_LIGHT
   fireSees(rel, normal);
 #endif
+#ifdef FIELD_LINE
+  fieldSees(rel);
+#endif
 #ifdef ORB_SHADE
   return mapShadow(rel, normal) * orbShade(rel);
 #else
@@ -323,6 +328,9 @@ float sunShadow(vec3 rel, vec3 normal) {
 #endif
 #ifdef FIRE_LIGHT
   fireSees(rel, normal);
+#endif
+#ifdef FIELD_LINE
+  fieldSees(rel);
 #endif
   return 1.0;
 }

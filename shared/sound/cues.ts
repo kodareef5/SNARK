@@ -178,6 +178,12 @@ cue("supply/settle", "prop", "build", "world", "fire", "a landed capsule's louvr
 cue("supply/count", "prop", "item", "world", "fire", "a chime for each step of a drop's tier, as its lantern opens", { falls: ["core:tech/chime"] });
 cue("supply/open", "prop", "item", "world", "fire", "a capsule's hatch is first opened", { falls: ["core:bang/gate"] });
 cue("supply/gone", "prop", "item", "world", "fire", "a capsule shuts and goes", { falls: ["core:tech/pulse"] });
+// A teleport (client/core/teleport/hearing.ts), heard from S_TELEPORT and the tick at each pad.
+cue("teleport/hum", "structure", "build", "world", "fire", "a teleport charges: at both pads, rising to its move", { loop: true, falls: ["{owner}/hum", "core:tech/obelisk"] });
+cue("teleport/lock", "structure", "item", "world", "fire", "a teleport locks who goes, at both pads", { falls: ["core:tech/chime"] });
+cue("teleport/out", "structure", "weapon", "world", "fire", "the bodies leave the near pad at the move", { falls: ["core:tech/shimmer"] });
+cue("teleport/in", "structure", "hit", "world", "fire", "the bodies come down on the far pad at the move", { falls: ["core:tech/pulse"] });
+cue("teleport/refused", "structure", "ui", "world", "fire", "a teleport is called off as its far pad is blocked", { falls: ["core:ui/error"] });
 // The orb (shared/world/orb.ts). Nothing is sent for it: each client hears it from the map's sites (client/core/sound/orb.ts).
 // No take of its own exists yet (assets/source/core/sfx/orb): the obelisk's drone stands in, played lower.
 cue("orb/hum", "prop", "build", "world", "fire", "an orb within hearing, at the point of its sphere nearest the ear", { loop: true, falls: ["core:orb/hum", "core:tech/obelisk@0.8"] });
@@ -367,6 +373,10 @@ cue("music/explore/{biome}/{time}", "music", "music", "ear", "waits:music", "qui
 cue("music/combat/{time}", "music", "music", "ear", "waits:music", "hostile creatures aware of the player, or recent harm");
 cue("music/death", "music", "music", "ear", "waits:music", "the player dies");
 cue("music/menu", "music", "music", "ear", "waits:music", "the title and creation screens");
+
+// A turret's shots (client/core/sound/mounts.ts): nothing is sent for them; each client finds them from the mounts' rows.
+cue("mount/fire", "structure", "weapon", "world", "fire", "a turret's shot, of the three firing nearest the ear", { falls: ["{owner}/fire", "core:weapon/fire/rifle"] });
+cue("mount/battery", "structure", "weapon", "world", "fire", "the turrets firing past the three nearest, as one sound where they stand", { loop: true, falls: ["{owner}/battery", "core:weapon/fire/rifle@1.15"] });
 
 export const CUES: readonly Cue[] = C;
 

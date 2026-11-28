@@ -21,7 +21,7 @@ import type { Containers } from "./containers.ts";
 import type { Death } from "./death.ts";
 import type { Client, GameServer } from "./game.ts";
 import type { Items } from "./items.ts";
-import { freeAt, freePlace } from "./place.ts";
+import { freeAt, freePlace, reachBarredTo } from "./place.ts";
 import type { EntityRecord, Records } from "./records.ts";
 import type { Riding } from "./riding.ts";
 import { moved, saved } from "./saved.ts";
@@ -269,6 +269,9 @@ export class Balls {
     if (ents.room < STORE_RESERVE) return NO_BODY;
     const p = reg.tamedMove[rec.kind] ?? reg.move[rec.kind];
     if (!p || !freePlace(world, x, y, z, p.radius, p.height, me.team, p.stepUp, p.slopeCos) || Math.hypot(freeAt.x - x, freeAt.z - z) > LOOSE_NEAR) return NO_ROOM;
+    // Never let loose across a shell that bars the one letting it go.
+    const body = records.entOf.get(me.pid) ?? -1;
+    if (body >= 0 && reachBarredTo(world, body, ents.x[body]!, ents.y[body]! + 1, ents.z[body]!, freeAt.x, freeAt.y + p.height * 0.5, freeAt.z)) return NO_ROOM;
     // Its clocks go on from where they stopped.
     const tick = world.tick;
     const away = tick - rec.stored;

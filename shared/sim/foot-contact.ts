@@ -70,8 +70,11 @@ export class FootContacts {
   private readonly result: DynamicResult = { signedClosingSpeed: 0, pointSpeedA: 0, pointSpeedB: 0, impulse: 0, deltaSpeedA: 0, deltaSpeedB: 0, unresolved: false };
   private readonly q = new Float64Array(4);
 
+  private readonly world: CollisionWorld;
+
   constructor(world: CollisionWorld, reg: Registry) {
     this.reg = reg;
+    this.world = world;
     this.pair = new VehiclePairQueries(world);
     let reach = 0;
     for (const def of reg.vehicle) if (def) reach = Math.max(reach, vehicleSolidRadius(def));
@@ -118,6 +121,9 @@ export class FootContacts {
       met = true;
     }
     if (!met) return false;
+    // A vehicle never sets a body across a shell it may not cross: it keeps where its own step left it.
+    const fs = this.world.fields;
+    if (fs && fs.bars(before.x, before.y, before.z, to.x, to.y, to.z, r, h)) return false;
     b.x = Math.fround(to.x); b.y = Math.fround(to.y); b.z = Math.fround(to.z);
     b.vx = Math.fround(to.vx); b.vy = Math.fround(to.vy); b.vz = Math.fround(to.vz);
     if (b.vy > .01) b.grounded = false;

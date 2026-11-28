@@ -11,7 +11,10 @@
 // --hud MODE draws the HUD or one of its screens in the whole client (tools/snap/hud.ts).
 // --blast LOOK (--surface WHAT, --at MS,MS) draws a blast at moments after it went off, --rocket a rocket in flight and --bolt a plasma bolt leaving its gun (tools/snap/blast.ts).
 // --fire draws a lit campfire and burning hulls from near, farther, far off and over them (tools/snap/fires.ts).
+// --fields draws fields' shells from outside and within, struck, spent, rising and falling (tools/snap/fields.ts).
 // --strikes fists|hatchet|pick draws a blow as a sheet of its moments (tools/snap/strikes.ts).
+// --teleport draws a teleport's beats at both pads and from afar (tools/snap/teleport.ts).
+// --pad draws the teleporter's pad, unpowered and powered, by day and night, near and far (tools/snap/pad.ts).
 
 import { zoomed } from "../client/core/optics.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -88,7 +91,10 @@ import { RIDE_MOMENTS, rideGame, rideScene, type Game, type RideMoment } from ".
 import { orbitScene } from "./snap/orbit.ts";
 import { launcherScene } from "./snap/launcher.ts";
 import { blastSnap } from "./snap/blast.ts";
+import { teleportReal, teleportSnap } from "./snap/teleport.ts";
+import { padSnap } from "./snap/pad.ts";
 import { fireSnap } from "./snap/fires.ts";
+import { fieldSnap } from "./snap/fields.ts";
 import { HUD_MODES, hudScene, type HudMode } from "./snap/hud.ts";
 import { saddleAsset, saddleMeshes, type Ways } from "../tests/fixtures/saddles.ts";
 import { frame as frameFlight, moments, recordFlight, stage } from "./snap/flight.ts";
@@ -1167,8 +1173,21 @@ if (import.meta.main) {
     blastSnap(args, arg, provingView);
     process.exit(0);
   }
+  if (args.includes("--pad")) {
+    padSnap(arg, (w, h, shape) => provingView(w, h, undefined, undefined, undefined, undefined, 0, false, shape));
+    process.exit(0);
+  }
+  if (args.includes("--teleport")) {
+    if (args.includes("--real")) teleportReal(arg);
+    else teleportSnap(arg, provingView);
+    process.exit(0);
+  }
   if (args.includes("--fire")) {
     fireSnap(arg, provingView);
+    process.exit(0);
+  }
+  if (args.includes("--fields")) {
+    fieldSnap(arg, provingView);
     process.exit(0);
   }
   const [w, h] = (arg("size") ?? "960x540").split("x").map(Number);

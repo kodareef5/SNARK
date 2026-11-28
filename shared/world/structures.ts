@@ -9,6 +9,7 @@ import { CLASS_STRETCH_MOST, HALF_SIDE, STRETCH_MOST, frame, frameOf } from "./f
 import type { FormTable } from "./lattice/forms.ts";
 import { Frames, keyFits, poseOf, twOfKey, type Frame, type FrameDef, type LatticeKey, type LatticePose } from "./lattice/frames.ts";
 import { Cells, Occupancy, formCells } from "./lattice/occupancy.ts";
+import { Signal } from "../signal.ts";
 
 export const GRID_CELL = 4;
 /**
@@ -824,18 +825,18 @@ export class StructureStore {
   }
 
   /** Called with a structure's ref and cause before it is removed, while its row can still be read. Authority only. */
-  onRemove: ((ref: number, cause: number) => void) | null = null;
+  readonly onRemove = new Signal<[ref: number, cause: number]>();
 
   /** Called as a piece with an owner is set down (`by` 1) or goes (-1), and once each way when one changes owner. (x, z) is as its row holds it. */
-  onOwned: ((kind: number, x: number, z: number, owner: number, by: number) => void) | null = null;
+  readonly onOwned = new Signal<[kind: number, x: number, z: number, owner: number, by: number]>();
 
   /** Gives the piece in `slot` to `to`, which may be nobody. */
   private own(t: ChunkTable, slot: number, to: number): void {
     const was = t.owner[slot]!;
     if (was === to) return;
-    if (was !== 0) this.onOwned?.(t.kind[slot]!, t.x[slot]!, t.z[slot]!, was, -1);
+    if (was !== 0) this.onOwned.emit(t.kind[slot]!, t.x[slot]!, t.z[slot]!, was, -1);
     t.owner[slot] = to;
-    if (to !== 0) this.onOwned?.(t.kind[slot]!, t.x[slot]!, t.z[slot]!, to, 1);
+    if (to !== 0) this.onOwned.emit(t.kind[slot]!, t.x[slot]!, t.z[slot]!, to, 1);
     // A frame is its rows' owner's.
     if (t.fr !== null && t.fr[slot] !== 0) this.frames.get(t.fr[slot]!)!.team = to;
   }
@@ -846,7 +847,7 @@ export class StructureStore {
     const slot = ref & 0xffff;
     const t = this.chunks[chunk];
     if (!t || slot >= t.high || t.kind[slot] === 0) return false;
-    this.onRemove?.(ref, cause);
+    this.onRemove.emit(ref, cause);
     // Removals in a row with the same cause and stamp and no other change between (a blast through a wall)
     // join one batch, which began at the first.
     const last = t.gone[t.gone.length - 1];
@@ -899,7 +900,7 @@ export class StructureStore {
           out.kind = 0;
           leaves?.(sorted[k]!, out);
           const heap = out.kind !== 0;
-          if (!heap) this.onRemove?.(sorted[k]!, cause);
+          if (!heap) this.onRemove.emit(sorted[k]!, cause);
           if (count === 0) t.version++;
           if (heap) {
             const [px, py, pz, yaw, owner] = [t.x[slot]!, t.y[slot]!, t.z[slot]!, t.yaw[slot]!, t.owner[slot]!];
@@ -1362,7 +1363,7 @@ export class StructureStore {
       t.yaw[slot] = yaw;
     }
     t.owner[slot] = owner;
-    if (owner !== 0) this.onOwned?.(kind, t.x[slot]!, t.z[slot]!, owner, 1);
+    if (owner !== 0) this.onOwned.emit(kind, t.x[slot]!, t.z[slot]!, owner, 1);
     t.hp[slot] = hp;
     this.tally(t, slot, was);
     t.mod[slot] = mod;
@@ -1398,7 +1399,7 @@ export class StructureStore {
     if (!stays) t.placed++;
     if (t.fr !== null && t.fr[slot] !== 0) this.unkey(chunk, t, slot, stays);
     this.unlink(chunk, t, slot);
-    if (t.owner[slot] !== 0) this.onOwned?.(t.kind[slot]!, t.x[slot]!, t.z[slot]!, t.owner[slot]!, -1);
+    if (t.owner[slot] !== 0) this.onOwned.emit(t.kind[slot]!, t.x[slot]!, t.z[slot]!, t.owner[slot]!, -1);
     // Empty slots hold zeros, so equal tables are equal byte for byte. A map's slot keeps its place and turn, which are the map's.
     const was = this.differsAt(t, slot);
     t.kind[slot] = 0;

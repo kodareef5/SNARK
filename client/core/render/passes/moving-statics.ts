@@ -7,7 +7,7 @@ import type { MapStatics } from "../../../../shared/world/mapfile.ts";
 import type { Assets } from "../../assets/assets.ts";
 import type { FarLandmarks } from "../farlandmarks.ts";
 import { PART_FLOATS, movingOf, poseMoving, type Moving } from "../motion.ts";
-import { BONE_FLOATS, DRAW_BLEND, DRAW_SKINNED, FRAME, MAX_BONES, MAX_DRAWS, TRANSIENT_BUFFER } from "../packet.ts";
+import { BONE_FLOATS, DRAW_BLEND, DRAW_SKINNED, FRAME, MAX_BONES, TRANSIENT_BUFFER } from "../packet.ts";
 import type { Frame, Pass } from "../pass.ts";
 
 export class MovingStatics implements Pass {
@@ -50,7 +50,7 @@ export class MovingStatics implements Pass {
     }
     const own = Math.min(f.view, tier.reach.parts), landmark = Math.min(f.view, Math.max(tier.reach.parts, f.alongGround(tier.reach.city)));
     const states = source.states(), tick = source.tick();
-    const bones = Math.min(tier.bones, MAX_BONES), draws = Math.min(MAX_DRAWS, tier.budget.draws);
+    const bones = Math.min(tier.bones, MAX_BONES), draws = Math.min(f.put.limit, tier.budget.draws);
     for (const t of this.moving) {
       const ours = this.landmarkKinds[t.kind] === 1;
       const x = t.x - cam.x, y = t.y - cam.y, z = t.z - cam.z;

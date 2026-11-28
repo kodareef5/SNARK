@@ -192,11 +192,7 @@ test("a piece destroyed in the tick it was placed leaves nothing behind", () => 
   app.key("Digit1", true);
   look(5);
   let p = run(600);
-  const was = h.host.build.onPlaced;
-  h.host.build.onPlaced = (by, ref) => {
-    was?.(by, ref);
-    h.world.structs.damage(ref, 1e9);
-  };
+  h.host.build.onPlaced.on((_by, ref) => void h.world.structs.damage(ref, 1e9));
   const before = [h.world.structs.count, s.world!.structs.count];
   click();
   p = run(1);

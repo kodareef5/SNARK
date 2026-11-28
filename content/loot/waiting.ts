@@ -7,6 +7,10 @@ export const NEVER_FOUND: Readonly<Record<string, string>> = {
   "core:cannon_round": "fitted to the hidden jet",
   "core:jet_missile_rack": "fitted to the hidden jet",
   "core:jet_missile": "fitted to the hidden jet",
+  "core:turret_auto_gun": "the auto turret's own gun",
+  "core:turret_heavy_gun": "the heavy turret's own gun",
+  "core:turret_tek_gun": "the tek turret's own gun",
+  "core:bolt_tek_turret": "what the tek turret fires",
 };
 
 /** What should be found and is not yet, and where ARK has it. */

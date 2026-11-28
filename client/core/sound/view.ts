@@ -9,6 +9,7 @@ import { handleIndex } from "../../../shared/ids.ts";
 import { Found, type ChunkTable } from "../../../shared/world/structures.ts";
 import type { NodeSpot } from "../../../shared/world/nodes.ts";
 import type { ClientSession } from "../session.ts";
+import { FIELDS_SEEN } from "../fields-seen.ts";
 import type { SkyClock } from "../sky.ts";
 import type { SoundView, Sounds } from "./sounds.ts";
 
@@ -43,6 +44,7 @@ export function soundView(session: ClientSession, sky: SkyClock | null = null): 
     // The supply drops are heard at the tick they are drawn at.
     supply: { list: session.supply, tick: session.tickClock },
     orbs: session.world?.orbs,
+    fields: FIELDS_SEEN.of?.(session) ?? null,
     hour: sky ? sky.hour : hourOfDay(session.serverTick, session.dayOffset, session.clock),
     turned: sky?.turned ?? false,
     trees: (x, z, r) => (field ? field.store.query(x - r, z - r, x + r, z + r, found) : 0),

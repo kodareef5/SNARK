@@ -183,6 +183,8 @@ export function addCombatCommands(con: Console): void {
         const ref = begins ? startBase(world.structs, kind, { x: Math.round(x * STRUCT_UNITS), y: Math.round(y * STRUCT_UNITS), z: Math.round(z * STRUCT_UNITS), yaw }, team, def.hp) : world.structs.add(kind, x, y, z, yaw, team, def.hp);
         // A bed is one only with its record, as one built is (Build.place).
         if (ref >= 0 && reg.isBed[kind] === 1) ctx.host.fixtures.ensure(ref);
+        // A device is one only with its record too, and its def hears it was set down.
+        if (ref >= 0 && reg.device[kind] != null) ctx.host.devices.placed(c.pid, ref);
         return ref < 0 ? "no room for it there" : `placed ${def.id} (${def.hp} health)`;
       },
     },

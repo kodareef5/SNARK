@@ -171,12 +171,15 @@ export class AirFlights {
       const solid = castWorld(world, f.x, f.y, f.z, dx, dy, dz, length) !== HIT_NONE;
       const solidAt = solid ? rayHit.t : Infinity;
       const waterAt = bodyAlong(world.hf.water, f.x, f.y, f.z, dx, dy, dz, length);
-      const stop = Math.min(length, solidAt, waterAt);
+      // A shell its operator does not pass stops it, and it goes off there.
+      const fields = combat.fields.table;
+      const shellAt = fields.rows > 0 ? fields.ray(combat.passOf(this.ctx.records.byPid.get(f.pid) ?? null), f.x, f.y, f.z, dx, dy, dz, length, tick) : Infinity;
+      const stop = Math.min(length, solidAt, waterAt, shellAt);
       const body = combat.castBodiesBesides(home, e, f.x, f.y, f.z, dx, dy, dz, stop);
       const near = body >= 0 ? combat.t : stop;
       // A craft in the sky it flies into (server/sky.ts): its payload's blast then reaches the hull.
       const sky = combat.sky.targets.length > 0 && combat.sky.ray(f.x, f.y, f.z, dx, dy, dz, near, tick) !== null;
-      const hit = sky || body >= 0 || solidAt <= length || waterAt <= length;
+      const hit = sky || body >= 0 || solidAt <= length || waterAt <= length || shellAt <= length;
       const distance = hit ? Math.max(0, (sky ? combat.sky.t : near) - 0.05) : length;
       droneMove(f, travel, distance);
       if (f.x < 0 || f.z < 0 || f.x >= world.hf.sizeX || f.z >= world.hf.sizeZ) { this.finish(c, "Drone left the map"); continue; }

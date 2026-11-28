@@ -24,6 +24,10 @@ export const STRUCT_TEK_DOOR = 10;
 export const STRUCT_TEK_SOLID = 11;
 /** Begins the search of a thing that holds loot; STRUCT_USE after its seconds opens it (server/holders.ts). */
 export const STRUCT_SEARCH = 12;
+/** One of a device's actions (server/api/device.ts): its place in the def's list u8, an argument varint and a string. */
+export const STRUCT_DEVICE = 13;
+/** Bytes of STRUCT_DEVICE's string. */
+export const DEVICE_TEXT_BYTES = 72;
 /** The PIN value that means none. */
 export const NO_PIN = 0xffff;
 /** Wrong PINs in a row before a survivor must wait, and the first wait in ticks. Each further wrong one doubles the wait, up to an hour. */

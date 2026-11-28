@@ -122,6 +122,9 @@ export const EMOTES: readonly EmoteDef[] = [
   whole("zombie_scratch", "Zombie scratch", ["scary", "taunt"]),
   whole("plant", "Plant a seed", ["idle", "work"]),
   whole("water_plants", "Water the plants", ["idle", "work"]),
+  // A teleport's, out_0 to out_2 then in_0 to in_2: the server plays one on each survivor that goes, as it leaves and as
+  // it comes. No wheel page lists them.
+  ...["out", "in"].flatMap((way) => [0, 1, 2].map((k) => gesture(`teleport_${way}_${k}`, "", ["teleport"]))),
 ];
 
 /** Emotes whose clips come from the motion library in the art packs (assets/source/core/humans/human-clips): where a

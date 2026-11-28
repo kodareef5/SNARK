@@ -87,7 +87,7 @@ export function supportRows(section: Section, record: Row): void {
     }
 
     const collapse = new Collapse(structs, reg, flat);
-    structs.onRemove = (ref, cause) => void (cause !== GONE_FELL && collapse.gone(ref));
+    structs.onRemove.on((ref, cause) => void (cause !== GONE_FELL && collapse.gone(ref)));
     for (const ref of ground) structs.damage(ref, 1e9, 1);
     const steps: number[] = [];
     let units = 0;
@@ -164,11 +164,11 @@ export function supportRows(section: Section, record: Row): void {
     /** Each fallen piece: the tick it went, how far from where the collapse began, and the seconds its drop takes. */
     const fell: number[] = [];
     let tick = 1;
-    structs.onRemove = (ref, cause) => {
+    structs.onRemove.on((ref, cause) => {
       if (cause !== GONE_FELL) return void collapse.gone(ref);
       const c = structs.chunks[Math.floor(ref / 65536)]!, slot = ref & 0xffff;
       fell.push(tick, Math.sqrt((c.x[slot]! - ox) ** 2 + (c.y[slot]! - oy) ** 2 + (c.z[slot]! - oz) ** 2), Math.sqrt((2 * (c.y[slot]! + reg.halfY[c.kind[slot]!]!)) / FALL_GRAVITY));
-    };
+    });
     for (const ref of ground) structs.damage(ref, 1e9, 1);
     const steps: number[] = [];
     const sizes: number[] = [];

@@ -1,4 +1,5 @@
 import { SurvivorActivity } from "./survivor-activity.ts";
+import { bodyFields } from "../shared/sim/fields.ts";
 import { SurvivorIds, idText } from "./survivor-ids.ts";
 // The jet's family code, which a browser fetches late (shared/sim/families.ts JET_FAMILY): the server has it from the start.
 import "../shared/sim/families/jet.ts";
@@ -19,6 +20,11 @@ import { CHOOSE_ARRIVED, CHOOSE_DIED, SESSION_DEAD, CMD_CARRY, CMD_CHAT, CMD_EMO
 import { Rng } from "../shared/rng.ts";
 import { Genome } from "../shared/sim/genome.ts";
 import { Build } from "./build.ts";
+import { Devices } from "./devices.ts";
+import { TRAVEL_SHOW_TICKS, Teleports } from "./teleport.ts";
+import { FieldSet, fieldOut, fieldRadiusOf } from "../shared/sim/field-set.ts";
+import { FIELD_SAVE_EVERY, FieldEngine } from "./fields.ts";
+import { Mounts } from "./mounts.ts";
 import { Plans } from "./plans.ts";
 import { PINS_SAVE_TICKS, Pins } from "./pins.ts";
 import { Courses, TameOrders } from "./courses.ts";
@@ -69,17 +75,19 @@ import type { CorpseImpact } from "../shared/anim/corpse.ts";
 import type { PackRig } from "../shared/pack/pack.ts";
 import { Stations, tellStation } from "./stations.ts";
 import { wirePower } from "./power.ts";
+import { TekPower } from "./tekpower.ts";
 import { wirePreserve } from "./preserve.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import { Chat, plainRuns } from "./chat.ts";
 import { ChatRelay } from "./cluster/chat-relay.ts";
 import { globalRefused, shownTagNames, speakerLine } from "./permissions/chat-tags.ts";
-import { Tribes } from "./tribes.ts";
+import { Tribes, friendly } from "./tribes.ts";
+import { Fought } from "./fought.ts";
 import { Voice } from "./voice.ts";
 import { Console, OP_ADMIN } from "./console.ts";
 import { Acts, OP_OPEN, OP_STAFF, PAGE_ACTOR, sessionActor, type Actor } from "./acts.ts";
 import { PermissionStore } from "./permissions/store.ts";
-import { Permissions, type Acting, type PermissionSubject } from "./permissions/permissions.ts";
+import { Permissions, UNWRITTEN, type Acting, type PermissionSubject } from "./permissions/permissions.ts";
 import { CHANGED_MEANWHILE, type PermissionOp } from "../shared/permissions/model.ts";
 import { changeWords } from "../shared/permissions/commands.ts";
 import { makePassword, passwordHash } from "./permissions/secrets.ts";
@@ -122,7 +130,7 @@ import { WorldStore, type StoreOptions } from "./persist/store.ts";
 import { Records, hashKey, type EntityRecord } from "./records.ts";
 import { Use } from "./use.ts";
 import { Rules, timersOf, wordsOf } from "./settings/rules.ts";
-import { CATALOG, fixedWhy, rowOf } from "./settings/catalog.ts";
+import { CATALOG, extendModules, fixedWhy, rowOf } from "./settings/catalog.ts";
 import { KeptSettings, rowNamed } from "./settings/kept.ts";
 import { Lists } from "./settings/lists.ts";
 import { LIVE_FILE, applyLive, emptyReport, formatReport } from "./settings/config.ts";
@@ -132,7 +140,7 @@ import { withSurfaces } from "../shared/world/structures.ts";
 import { hourOfDay, offsetForHour } from "../shared/sim/clock.ts";
 import { CAUSE_WORDS, Survival, refreshMods } from "./survival.ts";
 import { createMapWorld, provingFile, type ServerWorld } from "./world.ts";
-import { settle, settleNear } from "./place.ts";
+import { reachBarred, settle, settleNear } from "./place.ts";
 import { Spawner, wildStep } from "./spawner.ts";
 import { PART } from "./admin/parts.ts";
 import { LANE_ROW } from "./lane.ts";
@@ -285,9 +293,19 @@ export interface Host {
   readonly buffs: Buffs;
   readonly rules: Rules;
   readonly tribes: Tribes;
+  /** When each body last fought another team (server/fought.ts). */
+  readonly fought: Fought;
   readonly chat: Chat;
   readonly voice: Voice;
   readonly build: Build;
+  /** Structures a module binds behaviour to (server/devices.ts). */
+  readonly devices: Devices;
+  /** Group moves from pad to pad (server/teleport.ts). */
+  readonly teleports: Teleports;
+  /** Fields' pools, lives, fuel and feed (server/fields.ts); the table is `combat.fields.table`. */
+  readonly fieldEngine: FieldEngine;
+  /** Devices that acquire and fire (server/mounts.ts). */
+  readonly mounts: Mounts;
   readonly plans: Plans;
   readonly pins: Pins;
   /** Movers sent through places in an order, and the tame orders that send them (server/courses.ts). */
@@ -296,6 +314,8 @@ export interface Host {
   readonly fixtures: Fixtures;
   readonly motion: Motion;
   readonly stations: Stations;
+  /** What lit Tek Generators power (server/tekpower.ts). */
+  readonly tekPower: TekPower;
   readonly taming: Taming;
   readonly riding: Riding;
   readonly urban: Urban;
@@ -439,7 +459,8 @@ export interface Host {
   readonly clusterPassword: string | null;
   readonly dev: boolean;
   /** `id` is a content id. Returns the entity index, or -1. */
-  spawnCreature(id: string, x: number, z: number, level: number, why?: string): number;
+  /** A creature at (x, z), on the ground there or with its feet at `y`. Its entity index, or -1 where there is no room. */
+  spawnCreature(id: string, x: number, z: number, level: number, why?: string, y?: number): number;
   /** Creates a normal vehicle record/entity; ownerTeam is legal title, separate from its driver. */
   spawnVehicle(id: string, x: number, z: number, ownerTeam?: number, yaw?: number, start?: VehicleStart): number;
   /** Recomputes a body's vitals' maxima, movement modifiers, level and gear. Call it after changing its stat points or what it carries. */
@@ -543,8 +564,11 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // A map's landmarks bring their own definitions, compiled after the core's.
   const given = opts.world || !opts.map ? null : parseMap(typeof opts.map === "string" ? fileBytes(opts.map) : opts.map);
   const content = withContent(core, given?.content?.defs ?? []);
+  // Before the rules are read: a module's rows are in the catalogue, and rules made earlier take their defaults.
+  extendModules(opts.modules ?? []);
   // The config files are the truth at every start (D88). No rule is read from the save.
   const rules = opts.config ?? new Rules();
+  rules.adopt();
   // The admin page's values are laid over them, from their own file beside the save.
   const kept = new KeptSettings(opts.dbPath ? `${opts.dbPath}.settings.json` : null, rules);
   const keptSaid = kept.load();
@@ -675,9 +699,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     return pid === undefined ? undefined : records.byPid.get(pid);
   };
 
-  const spawnCreature = (id: string, x: number, z: number, level: number, why = "wild"): number => {
+  const spawnCreature = (id: string, x: number, z: number, level: number, why = "wild", y?: number): number => {
     const kind = reg.index.get(id);
-    const e = kind === undefined ? -1 : creatures.spawn(kind, x, z, level, why);
+    const e = kind === undefined ? -1 : creatures.spawn(kind, x, z, level, why, y);
     if (e >= 0 && reg.vehicle[kind!]) urban.register(e);
     if (e >= 0 && persistence) persistence.attach(records.byPid.get(world.ents.pid[e]!)!, e);
     return e;
@@ -779,6 +803,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   containers.eye = (e, out) => { combat.eye(e, out); };
   creatures.onStrike = (e) => combat.bite(e);
   const tribes = new Tribes(world, records);
+  const fought = new Fought(() => world.tick);
+  combat.onFought = (pidA, teamA, pidB, teamB) => fought.mark(pidA, teamA, pidB, teamB, world.tick);
   tribes.rules = rules;
   tribes.bus = bus;
   if (persistence && !loaded!.fresh) tribes.restore(persistence.store.meta("tribes"));
@@ -904,7 +930,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   persistence?.sidecar("cityRegrow", cityRegrow.saved);
   const trees = harvest ? new VehicleTrees(world, harvest, combat.city, () => records.byPid.get(game.players.driving) ?? null) : null;
   if (trees) game.players.vehicleStep = trees.step;
-  const urban = new Urban({ world, game, records, items, creatures, vehicleStep: game.players.vehicleStep, rigs: opts.rigs ?? [], refresh: (rec) => refreshBody(rec), may: urbanMay, tangled: rec => entangle.tangled(rec), damage: (rec, points, by) => survival.hurt(rec, points, by), collisionDamage: (rec, points, by) => combat.vehicleHurt(rec, points, by),
+  // Nothing inside a safe field is harmed, a vehicle's blow neither.
+  const safeIn = (rec: EntityRecord): boolean => {
+    const t = combat.fields.table, e = records.entOf.get(rec.pid);
+    return t.safe > 0 && e !== undefined && t.safeAt(world.ents.x[e]!, world.ents.y[e]! + world.reg.bodyHeight[world.ents.kind[e]!]! * 0.5, world.ents.z[e]!, world.tick);
+  };
+  const urban = new Urban({ world, game, records, items, creatures, vehicleStep: game.players.vehicleStep, rigs: opts.rigs ?? [], refresh: (rec) => refreshBody(rec), may: urbanMay, tangled: rec => entangle.tangled(rec), damage: (rec, points, by) => survival.hurt(rec, points, by), collisionDamage: (rec, points, by) => (safeIn(rec) ? 0 : combat.vehicleHurt(rec, points, by)),
     mayDisplaceRider: (by, vehicle, rider) => combat.vehicleDisplaces(by, vehicle, rider),
   });
   combat.onPanelHit.on((target, panel, damage) => urban.hitPanel(target, panel, damage));
@@ -1025,6 +1056,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   containers.onNearby = (c) => urban.nearbyBoard(c);
   containers.onRide = (c, e) => {
     if (impale.held(c.pid) || world.ents.seatSlot[e] === IMPALE_SLOT) return RESULT_BUSY;
+    // Nothing is ridden, carried or boarded across a shell that bars the one reaching for it.
+    if (c.ent >= 0 && reachBarred(world, c.ent, e)) return RESULT_DENIED;
     if (carry.holding(c) < 0) {
       const vehicle = urban.mount(c, e);
       if (vehicle >= 0) return vehicle;
@@ -1129,6 +1162,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const stations = new Stations(world, records, items, fixtures, deadlines);
   // A powered station (the fabricator) makes things only while it burns; why it refuses is told as a notice.
   wirePower(world, stations, progression);
+  // Lit Tek Generators power their tribe's devices; the saved world's lit ones are found here.
+  const tekPower = new TekPower(world, rules, stations, fixtures, bus);
   progression.onNotice = (pid, text) => notice(pid, text);
   // A preserving bin keeps food longer only while lit: its clocks are rescaled at the tick it swaps.
   wirePreserve(stations, items);
@@ -1136,7 +1171,11 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   function rise(c: Client, p: Place, why: number): number {
     const at = Number.isNaN(p.y) ? undefined : p.y;
     if (why === CHOOSE_DIED) return death.respawn(c, p.x, p.z, p.yaw, at);
-    if (why === CHOOSE_ARRIVED && cluster) return cluster.rise(c, p.x, p.z, p.yaw, at);
+    if (why === CHOOSE_ARRIVED && cluster) {
+      const code = cluster.rise(c, p.x, p.z, p.yaw, at);
+      if (code === RESULT_OK && c.ent >= 0) teleports.arrive(c.ent);
+      return code;
+    }
     const rec = records.byPid.get(c.pid);
     if (!rec) return RESULT_INVALID;
     rec.dead = false;
@@ -1161,7 +1200,53 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   if (persistence && !loaded!.fresh) beds.restore(persistence.store.meta("beds"));
   persistence?.sidecar("beds", beds.saved);
   const build = new Build({ world, game, records, items, tribes, rules, fixtures, bus, motion: (ref) => motion.throw(ref), light: (ref) => stations.toggle(ref), bed: (c, ref, action, name) => beds.act(c, ref, action, name), spill: (x, y, z, name, owner) => death.spill(x, y, z, name, owner) });
-  build.onPlaced = (by, ref) => beds.placed(by, ref);
+  build.onPlaced.on((by, ref) => beds.placed(by, ref));
+  const devices = new Devices({ world, game, records, fixtures, build, idOf: (pid) => idOfPid(pid), tell: (pid, text) => notice(pid, text), log: say });
+  build.devices = devices;
+  build.onPlaced.on((by, ref) => devices.placed(by.pid, ref));
+  build.onLeaving.on((ref, rec, how, byPid) => devices.leaving(ref, rec, how, byPid));
+  build.onLanded.on((rec) => devices.landed(rec));
+  // A device within reach of its tribe's lit Tek Generator is powered, and swaps to its `_on` twin. Power is not saved:
+  // the devices a load finds are added here too, and powered as the generators stand.
+  devices.onAdded.on((id, ref) => {
+    const d = devices.byId.get(id)!;
+    tekPower.follow(id, () => (d.ref < 0 ? null : d));
+    devices.setPower(ref, tekPower.powered(id));
+  });
+  devices.onGone.on((id) => tekPower.unwatch(id));
+  tekPower.onPower.on((id, on) => {
+    const d = devices.byId.get(id);
+    if (d && d.ref >= 0) devices.setPower(d.ref, on);
+  });
+  const NO_PIDS: readonly number[] = [];
+  const fieldEngine = new FieldEngine({ world, game, records, items, deadlines, fields: combat.fields, has: (pid, perm) => {
+    const s = subjectOfPid(pid);
+    return s !== null && permissions.has(s, perm);
+  }, permsVersion: () => permissions.version, log: say, orbs: world.orbs, rules, riders: (c) => {
+    if (c.drive >= 0) return urban.riders(c.drive);
+    const held = carry.holding(c);
+    return held >= 0 ? [world.ents.pid[held]!] : NO_PIDS;
+  }, deviceRec: (id) => devices.byId.get(id)?.rec ?? null, wound: (id, keep) => {
+    const ref = devices.byId.get(id)?.ref ?? -1;
+    const t = ref >= 0 ? world.structs.chunks[ref >>> 16] : undefined;
+    if (!t) return;
+    const slot = ref & 65535;
+    const cut = t.hp[slot]! - Math.floor(world.reg.maxHp[t.kind[slot]!]! * keep);
+    if (cut > 0 && world.structs.damage(ref, cut, world.tick) > 0) combat.onStructureHurt.emit(ref);
+  } });
+  game.players.fieldTable = creatures.fieldTable = world.shells = combat.fields.table;
+  game.players.standingOf = (c) => fieldEngine.standingOf(c);
+  urban.fieldsFor = (e, b) => {
+    const t = combat.fields.table;
+    // One compare with no field, one grid read with none near; only then its riders and what they pass.
+    const radius = fieldRadiusOf(world.reg, b.kind), h = world.reg.bodyHeight[b.kind]!;
+    if (t.rows === 0 || !t.anyNear(b.x, b.z, h * 0.5 + radius + 2 + Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) / 15)) return null;
+    return bodyFields(t, b.x, b.y, b.z, h, radius, b.vx, b.vy, b.vz, world.tick, 0, fieldEngine.riddenStanding(world.ents.team[e]!, urban.riders(e)));
+  };
+  world.standingOf = (e) => {
+    for (const c of game.clients) if (c?.active && (c.ent === e || c.drive === e)) return fieldEngine.standingOf(c);
+    return null;
+  };
   containers.onUseBuilt = (c, ref) => build.use(c, ref);
   containers.keepsBuilt = (c, ref) => build.keeps(c, ref);
   if (persistence && !loaded!.fresh) build.decay.restore(persistence.store.meta("decay"));
@@ -1178,6 +1263,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   }
   const tribesSaved = { dirty: false, serialize: () => tribes.serialize() };
   persistence?.sidecar("tribes", tribesSaved);
+  if (persistence) {
+    if (!loaded!.fresh) for (const row of persistence.store.loadBlobs(tribes.logs.tag)) tribes.restoreLog(row.chunk, row.data);
+    persistence.blobs.push(tribes.logs);
+  }
   tribes.onSave = () => {
     tribesSaved.dirty = true;
   };
@@ -1191,6 +1280,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   persistence?.sidecar("pins", pins, PINS_SAVE_TICKS);
   castHost.survivors.pins = pins;
   tribes.onMerged = (from, to) => {
+    devices.merged(from, to);
+    fieldEngine.merged(from, to);
+    mounts.merged(from, to);
     plans.moved(from, to);
     pins.merge(from, to);
   };
@@ -1262,6 +1354,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   vehicles.ctx.arms = (rec) => vehicleWeapons.words(rec);
   vehicles.ctx.armed = (rec) => vehicleWeapons.full(rec);
   vehicles.ctx.rearm = (rec) => vehicleWeapons.rearm(rec);
+  // Turrets: devices that fire. A mount's magazine goes back to its inventory before the piece's contents are cached.
+  const mounts = new Mounts({ world, game, records, items, projectiles, combat, devices, rules, bus,
+    awake: () => creatures.awake, awakeCount: () => creatures.awakeCount, ridden: (e) => riding.occupied(e),
+    tribeName: (team) => tribes.byId.get(team)?.name ?? "", spill: (x, y, z, name) => death.spill(x, y, z, name) });
+  build.onLeaving.on((ref, rec, how, byPid) => mounts.leaving(ref, rec, how, byPid));
+  build.onLanded.on((rec) => mounts.landed(rec));
   const clouds = new Clouds({ world, records, buffs, rules });
   projectiles.onCloud = (item, x, y, z, by) => clouds.make(item, x, y, z, by);
   // The killer is credited before death.die, which may delete the record.
@@ -1339,6 +1437,62 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     woke.length = 0;
   };
   if (harvest) harvest.onGrown = (x, z, reach) => void (settled.bodies += settleNear(world, x, z, reach, relocated));
+  // The shells about a trip's two ends, and those holding either.
+  const crossing = new FieldSet();
+  const holding: number[] = [];
+  const teleports = new Teleports({
+    world, game, records, devices, deadlines, bus, riding, carry, creatures, emotes,
+    tangled: (rec) => entangle.tangled(rec),
+    warm: (chunk, delta) => {
+      creatures.watch(chunk, delta, woke);
+      if (harvest && wakeRadius >= 0) harvest.retain(chunk, 0, delta);
+      if (woke.length > 0) settled.bodies += settle(world, woke, relocated);
+      woke.length = 0;
+    },
+    wakeRadius: Math.max(0, wakeRadius),
+    foughtAgo: (pid) => fought.ago(pid),
+    friendly,
+    crosses: (e, x0, y0, z0, x1, y1, z1, out) => {
+      const table = combat.fields.table;
+      if (table.rows === 0) return false;
+      const ents = world.ents, kind = ents.kind[e]!, r = reg.bodyRadius[kind]!, h = reg.bodyHeight[kind]!;
+      // The pass and standing the body walks with: its session's for a survivor, its team for any other.
+      const rec = records.byPid.get(ents.pid[e]!) ?? null, c = rec ? sessionOf(rec.pid) : null;
+      const pass = combat.passOf(rec), standing = c ? fieldEngine.standingOf(c) : null, tick = world.tick;
+      // Only the two ends are compared, so only the shells about each end are asked: near it, or holding it.
+      const set = crossing;
+      set.n = 0;
+      const take = (i: number): void => {
+        for (let k = 0; k < set.n; k++) if (set.id[k] === i) return;
+        if (set.n === FieldSet.MOST || !table.solid(i, tick) || (standing ? standing.passes(i, tick) : table.passes(i, pass, tick))) return;
+        const k = set.n++;
+        [set.id[k], set.x[k], set.y[k], set.z[k]] = [i, table.x[i]!, table.y[i]!, table.z[i]!];
+        set.r[k] = set.rWas[k] = table.radiusAt(i, tick);
+        set.flags[k] = table.flagsAt(i, tick);
+      };
+      for (const [x, y, z] of [[x0, y0, z0], [x1, y1, z1]] as const) {
+        table.at(x, y + h * 0.5, z, tick, holding);
+        for (const i of holding) take(i);
+        const near = table.gather(x, y + h * 0.5, z, h + r + 1, tick, pass, standing);
+        if (near) for (let k = 0; k < near.n; k++) take(near.id[k]!);
+      }
+      if (set.n === 0 || !set.across(x0, y0, z0, x1, y1, z1, r, h)) return false;
+      // Where it would cross, the nearest place on the shell's own side, as a step is set back.
+      if (!out || !set.push(x0, y0, z0, x1, y1, z1, r, h)) return true;
+      [out[0], out[1], out[2]] = [fieldOut.x, fieldOut.y, fieldOut.z];
+      return true;
+    },
+    stay: (e) => {
+      const rec = records.byPid.get(world.ents.pid[e]!);
+      if (!rec) return;
+      rec.follow = 0;
+      creatures.mind.follow(e, -1);
+      records.dirty.add(rec.pid);
+    },
+    tell: (pid, text) => notice(pid, text),
+    log: say,
+  });
+  game.replication.ahead = (c) => teleports.ahead(c);
   /**
    * The setting values the world's timers and rates were computed under. A save's own until retime brings it to this server's.
    * A setting the save omits was at its default.
@@ -1700,7 +1854,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   urban.doorsHeld = () => airSupport.doors();
   airSupport.begin(persistence && !loaded!.fresh ? persistence.store.meta("air-support") as string | null : null);
   persistence?.sidecar("air-support", airSupport.saved);
-  build.keepClear = (x, z) => supply.buildFault(x, z);
+  build.keepClear.on((x, z) => supply.buildFault(x, z));
   // Cast's people and planned stories are kept a minute at a time; its bodies never are (a start sweeps them).
   castHost.cast.load(persistence && !loaded!.fresh ? (persistence.store.meta("cast") as string | null) : null);
   persistence?.sidecar("cast", castHost.saved, 60 * TICK_RATE);
@@ -2466,6 +2620,28 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
           return world.tick;
         },
         online: () => game.clients.flatMap((c) => (c?.active && !c.closed ? [{ pid: c.pid, id: idOfPid(c.pid), name: c.name }] : [])),
+        survivor: (pid) => {
+          const rec = records.byPid.get(pid);
+          if (!rec || rec.kind !== survivor) return null;
+          const e = records.entOf.get(pid);
+          const at = e === undefined ? rec : { x: world.ents.x[e]!, y: world.ents.y[e]!, z: world.ents.z[e]! };
+          return { pid, id: idText(rec), name: rec.name, team: rec.team, online: sessionOf(pid) !== null, alive: e !== undefined, x: at.x, y: at.y, z: at.z };
+        },
+        tribe: (team) => {
+          const t = tribes.byId.get(team);
+          return t ? { team, name: t.name, owner: t.owner, members: [...t.members] } : null;
+        },
+        friendly,
+        foughtAgo: (pid) => fought.ago(pid),
+        enemyNear: (team, x, z, metres) => world.claims.enemyNear(team, x, z, metres, 0),
+        clearings: (x, z, metres) => {
+          const out: { x: number; y: number; z: number; radius: number; height: number; team: number }[] = [];
+          for (const d of devices.byId.values()) {
+            const clear = d.ref >= 0 ? world.reg.device[devices.kindAt(d.ref)]?.clear : undefined;
+            if (clear && Math.hypot(d.x - x, d.z - z) <= metres) out.push({ x: d.x, y: d.y, z: d.z, radius: clear.radius, height: clear.height, team: d.team });
+          }
+          return out;
+        },
       },
       perms: {
         has: (pid, permission) => {
@@ -2484,13 +2660,26 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       },
       permissionWorld: permissions.world,
       changePermissions,
+      rules: {
+        num: (k) => rules.num(k),
+        on: (k) => rules.on(k),
+        text: (k) => rules.text(k),
+        list: (k) => rules.words(k),
+      },
       act: {
         tell: (pid, text) => notice(pid, text),
+        tribeLog: (team, text) => void tribes.writeLog(team, text),
         broadcast: (text) => {
           for (const c of game.clients) if (c?.active && !c.closed) game.sendText(c, TEXT_NOTICE, text);
         },
       },
       defineEvent: (module, def) => mapEvents.define(module, def),
+      device: (module, def) => devices.define(module, def),
+      panel: (module, pid, id, panel) => devices.panel(module, pid, id, panel),
+      teleports: (module) => teleports.api(module),
+      fields: (module) => fieldEngine.api(module),
+      field: (module, def) => fieldEngine.define(module, def),
+      mounts: mounts.api(),
       events: (module) => mapEvents.api(module),
       addCommand: (module, c) => {
         if (con.commands.has(c.name.toLowerCase())) throw new Error(`module ${module}: there is already a command "${c.name}"`);
@@ -2500,6 +2689,25 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     },
     opts.modules ?? [],
   );
+  // A module's default permissions go to Default once in the cluster's store, so an admin who takes one away keeps it away.
+  // Loading a module is the operator's act, so it is made at the top rank, and only ever as a grant to Default.
+  for (const def of opts.modules ?? []) {
+    const names = (def.permissions ?? []).filter((p) => p.default).map((p) => p.name);
+    if (names.length === 0) continue;
+    const top = cluster ? RANK_CLUSTER : RANK_MAP;
+    const by: Actor = { name: `(${def.name})`, id: "", pid: 0, rank: top, via: "module", from: "", baseRank: top, open: false };
+    for (const made of permissions.seedDefaults(acting(by), def.name, names)) {
+      if (made.why === "" && made.words !== "") acts.write(by, made.words, "change", made.rank);
+      else if (made.why === UNWRITTEN) say(`module ${def.name}: its default permissions could not be written, and are given at the next start`);
+    }
+  }
+  settleStanding();
+  // The modules have bound their kinds: the devices the world holds are found, and each def resumes its own.
+  devices.begin();
+  // The fields the save held, once the devices they stand for are known.
+  fieldEngine.load(persistence && !loaded!.fresh ? (persistence.store.meta("fields") as string | null) : null, (id) => devices.byId.has(id));
+  persistence?.sidecar("fields", fieldEngine.saved, FIELD_SAVE_EVERY);
+  fieldEngine.layOrbs();
   // The event book is a file beside the save, as the drop book is, checked against the kinds the modules defined. The
   // events that are live are the save's, written in the commit that writes their crates.
   const eventBook = new Store<EventBook>(mapEvents.bookKind(), opts.dbPath ? `${opts.dbPath}.events.json` : null, world.mapId, () => mapEvents.starterBook(), say);
@@ -2548,6 +2756,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     combat,
     projectiles,
     vehicleWeapons,
+    mounts,
     // After this tick's shots and missiles, so the kinds hear of what they did in the same tick.
     mapEvents,
     physics(loose, LANE_ROW.loose),
@@ -2571,6 +2780,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     plans,
     cityCollapse,
     cityRegrow,
+    // After building, so what a module's devices hear of this tick's pieces runs in this tick.
+    devices,
+    { step: () => teleports.step() },
+    fieldEngine,
     mark(PART.build),
     taming,
     breeding,
@@ -2600,6 +2813,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     { replicate: (c) => supply.sync(c) },
     { replicate: (c) => airSupport.sync(c) },
     { replicate: (c) => mapEvents.sync(c) },
+    { replicate: (c) => fieldEngine.sync(c) },
+    { replicate: (c) => mounts.sync(c) },
     { snapshot: (c, view) => corpseReplication.sync(c, view) },
   ];
   const tick = walk(systems);
@@ -2622,9 +2837,14 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     buffs,
     rules,
     tribes,
+    fought,
     chat,
     voice,
     build,
+    devices,
+    teleports,
+    fieldEngine,
+    mounts,
     plans,
     pins,
     courses,
@@ -2632,6 +2852,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     fixtures,
     motion,
     stations,
+    tekPower,
     taming,
     riding,
     urban,
@@ -2825,10 +3046,14 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (r.overflow || !cluster) return RESULT_INVALID;
     // A survivor travels from a terminal it stands at, as ARK's from an obelisk's.
     if (!cluster.atTerminal(c, at)) return RESULT_FAR;
-    const why = cluster.leave(c, to);
-    if (why === "") return RESULT_OK;
-    game.sendText(c, TEXT_NOTICE, why);
-    return RESULT_DENIED;
+    const why = cluster.whyNotLeave(c, to);
+    if (why !== "") {
+      game.sendText(c, TEXT_NOTICE, why);
+      return RESULT_DENIED;
+    }
+    // The leaving half of the show plays first; the survivor goes as it ends, if it still may.
+    teleports.leave(c, TRAVEL_SHOW_TICKS, () => (cluster.atTerminal(c, at) ? cluster.leave(c, to) : "you walked away from the terminal"));
+    return RESULT_OK;
   });
   game.handle(CMD_CHAT, (c, r) => {
     const channel = r.bits(3);
