@@ -78,6 +78,6 @@ test("cast and the admin page say how many near each survivor walk and how late 
   expect(h.say(ana, "cast")[0]).toMatch(/^Cast is on: 30 people out of 460 at most\. Here: .*, asking 0 within 150 m of you, 30 there and \d+ walking \(100 at most\)\. .* ms a tick; \d+% of your updates late; the governor asks \d+%: .*\.$/);
   const state = JSON.parse(castState(h.host, Date.now()));
   expect(state.ms).toBeGreaterThan(0);
-  expect(state.survivors).toEqual([{ name: "ana", near: 30, walking: expect.any(Number), late: expect.any(Number) }]);
+  expect(state.survivors).toEqual([expect.objectContaining({ name: "ana", near: 30, walking: expect.any(Number), late: expect.any(Number), asked: 0 })]);
   h.host.shutdown();
 });

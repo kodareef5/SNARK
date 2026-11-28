@@ -61,8 +61,8 @@ test("the map shades each read region by its level, edges an admin's and the cho
   const marks = castMarks(400, s, 5, { x: 500, z: 500 });
   const box5 = regionBox(s, 5, 400), box6 = regionBox(s, 6, 400);
   expect(marks.some((m) => !m.edge && m.x === box5.x && m.y === box5.y && m.colour === "#ec6a52")).toBe(true);
-  expect(marks.some((m) => m.edge && m.x === box6.x && m.colour === "#eef7ff")).toBe(true);
-  expect(marks.some((m) => m.edge && m.x === box5.x && m.colour === "#ecb048")).toBe(true);
+  expect(marks.some((m) => m.edge && m.x === box6.x && m.colour === "#24588d")).toBe(true);
+  expect(marks.some((m) => m.edge && m.x === box5.x && m.colour === "#0b1a2a")).toBe(true);
   expect(marks.find((m) => m.text === "Ana")).toBeDefined();
   expect(marks.filter((m) => !m.edge && m.w === 12)).toEqual([]);
   expect(marks.some((m) => m.edge && m.w === 12)).toBe(true);

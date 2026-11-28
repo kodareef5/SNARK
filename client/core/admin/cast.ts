@@ -173,7 +173,7 @@ export function placeUnder(s: CastJson, px: number, py: number, side: number): {
 
 /**
  * The map's marks over the ground, `side` pixels square: each region whose places have been read shaded in its level's
- * colour (an admin's edged white), the chosen region edged, the stories (planned small and grey, under way larger and
+ * colour (an admin's edged blue), the chosen region edged dark, the stories (planned small and grey, under way larger and
  * amber), the place chosen to play at, and the survivors, a box and a name each.
  */
 export function castMarks(side: number, s: CastJson, chosen = -1, at: { x: number; z: number } | null = null): CastMark[] {
@@ -181,9 +181,9 @@ export function castMarks(side: number, s: CastJson, chosen = -1, at: { x: numbe
   for (const r of s.density.levels) {
     const b = regionBox(s, r.i, side);
     out.push({ ...b, colour: LEVEL_COLOUR[r.level] ?? "#5f778c", alpha: r.level === 0 ? 0.08 : 0.18 + r.level * 0.1 });
-    if (!r.auto) out.push({ ...b, colour: "#eef7ff", alpha: 0.9, edge: true });
+    if (!r.auto) out.push({ ...b, colour: "#24588d", alpha: 0.9, edge: true });
   }
-  if (chosen >= 0) out.push({ ...regionBox(s, chosen, side), colour: "#ecb048", alpha: 1, edge: true });
+  if (chosen >= 0) out.push({ ...regionBox(s, chosen, side), colour: "#0b1a2a", alpha: 1, edge: true });
   const w = sizeOf(s);
   for (const st of s.stories) {
     const big = st.phase !== "planned", d = big ? 5 : 3, [x, y] = toPixel(w, st.x, st.z, side);
@@ -195,7 +195,7 @@ export function castMarks(side: number, s: CastJson, chosen = -1, at: { x: numbe
   }
   for (const p of s.players) {
     const [x, y] = toPixel(w, p.x, p.z, side);
-    out.push({ x: x - 4, y: y - 4, w: 8, h: 8, colour: "#eef7ff", alpha: 1 }, { x: x + 6, y: y + 4, w: 0, h: 0, colour: "#eef7ff", alpha: 1, text: p.name });
+    out.push({ x: x - 4, y: y - 4, w: 8, h: 8, colour: "#0b1a2a", alpha: 1 }, { x: x + 6, y: y + 4, w: 0, h: 0, colour: "#0b1a2a", alpha: 1, text: p.name });
   }
   return out;
 }
