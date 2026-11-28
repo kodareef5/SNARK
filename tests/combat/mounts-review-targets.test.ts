@@ -1,7 +1,7 @@
 // Review: bodies a turret should fire on and does not, and rockets it should leave alone and does not.
 import { expect, test } from "bun:test";
 import { F_ALIVE } from "../../shared/sim/entities.ts";
-import { id, look, pilot, pond, pos, record, survivor, until, walk } from "../kit/kit.ts";
+import { id, look, pilot, pond, pos, put, record, survivor, until, walk } from "../kit/kit.ts";
 import { MODE_SWIM } from "../../shared/sim/character.ts";
 import { turret, turretCamp } from "../fixtures/turrets.ts";
 
@@ -46,4 +46,20 @@ test("a turret on the shore strikes a stranger swimming at the surface", () => {
   const m = h.host.mounts;
   expect(until(h, () => m.shots >= 10, 15)).toBe(true);
   expect(m.hits).toBeGreaterThan(0);
+});
+
+test("a stranger's auto turret does not shoot down a tek turret's bolts", () => {
+  const { h, ada, at } = turretCamp({ tribe: "Reds", items: { piece_turret_tek: 1 } });
+  const bob = survivor(h, "bob", { at: { x: at.x, z: at.z + 30 }, tribe: "Blues", god: true, items: { piece_turret_auto: 1 } });
+  const guard = turret(h, bob, 2, 0);
+  put(h, ada, { x: at.x - 120, z: at.z - 120 });
+  put(h, ada, { x: at.x, z: at.z });
+  const tek = turret(h, ada, 0, 3, 40, "piece_turret_tek");
+  put(h, ada, { x: at.x - 120, z: at.z - 120 });
+  h.run(500);
+  const m = h.host.mounts;
+  expect(until(h, () => m.api().get(tek.id)!.state === "firing", 10)).toBe(true);
+  h.run(4000);
+  expect(m.api().get(guard.id)!.team).not.toBe(m.api().get(tek.id)!.team);
+  expect(m.intercepted).toBe(0);
 });
