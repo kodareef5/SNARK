@@ -18,24 +18,31 @@ test("gl.ts makes no blocking GPU call in a frame except the one memory check", 
 });
 
 const MB = 1 << 20;
+/** Half of tier high's 1536 MB budget. */
+const SAFE = 768 * MB;
 
 test("memory check: runs at once when the GPU is idle, never with nothing uploaded", () => {
-  expect(memoryCheckDue(true, 0, 500 * MB, 500 * MB)).toBe(true);
-  expect(memoryCheckDue(false, -1, 900 * MB, 0)).toBe(false);
+  expect(memoryCheckDue(true, 0, 100 * MB, 100 * MB, SAFE)).toBe(true);
+  expect(memoryCheckDue(false, -1, 900 * MB, 0, SAFE)).toBe(false);
 });
 
-test("memory check: busy GPU with memory use at a new high checks after 5 s", () => {
-  const checked = 400 * MB, used = checked * NEW_HIGH + MB;
-  expect(memoryCheckDue(false, CHECK_MS_GROWING - 1, used, checked)).toBe(false);
-  expect(memoryCheckDue(false, CHECK_MS_GROWING, used, checked)).toBe(true);
-  // Nothing has passed a check yet: any use is a new high.
-  expect(memoryCheckDue(false, CHECK_MS_GROWING, MB, 0)).toBe(true);
+test("memory check: a busy GPU under half the tier's budget is never checked on a timer", () => {
+  // Loading a city: use at a new high every few seconds, nothing checked yet.
+  for (const used of [60 * MB, 300 * MB, SAFE]) expect(memoryCheckDue(false, CHECK_MS_STEADY * 10, used, 0, SAFE)).toBe(false);
 });
 
-test("memory check: busy GPU with memory use under an earlier high checks after 60 s", () => {
-  const checked = 500 * MB;
+test("memory check: busy GPU over half the budget with use at a new high checks after 5 s", () => {
+  const checked = 800 * MB, used = checked * NEW_HIGH + MB;
+  expect(memoryCheckDue(false, CHECK_MS_GROWING - 1, used, checked, SAFE)).toBe(false);
+  expect(memoryCheckDue(false, CHECK_MS_GROWING, used, checked, SAFE)).toBe(true);
+  // Nothing has passed a check yet: any use over the safe share is a new high.
+  expect(memoryCheckDue(false, CHECK_MS_GROWING, SAFE + MB, 0, SAFE)).toBe(true);
+});
+
+test("memory check: busy GPU over half the budget with use under an earlier high checks after 60 s", () => {
+  const checked = 1000 * MB;
   for (const used of [checked * 0.9, checked, checked * NEW_HIGH]) {
-    expect(memoryCheckDue(false, CHECK_MS_GROWING * 4, used, checked)).toBe(false);
-    expect(memoryCheckDue(false, CHECK_MS_STEADY, used, checked)).toBe(true);
+    expect(memoryCheckDue(false, CHECK_MS_GROWING * 4, used, checked, SAFE)).toBe(false);
+    expect(memoryCheckDue(false, CHECK_MS_STEADY, used, checked, SAFE)).toBe(true);
   }
 });
