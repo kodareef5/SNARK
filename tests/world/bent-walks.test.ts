@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
+import { KERB_BACK } from "../../shared/world/bends.ts";
 import { DROP_CROSSING, DROP_DRIVE, decodeStreets, encodeStreets, heldSide, kindsByte } from "../../shared/world/streets.ts";
 import { dropSpans, judged, makeBentWalks } from "../../tools/mapworld/bent-walks.ts";
 import { S } from "../../tools/mapworld/ground.ts";
@@ -93,4 +94,17 @@ test("a kerb never lies on a building's floor", () => {
   // The kerb across the street is laid as it was.
   const west = (pieces: StaticPiece[]): StaticPiece[] => pieces.filter((p) => out(p.x, p.z) < 0);
   expect(west(built)).toEqual(west(bare));
+});
+
+test("a walk stops at the building line: a kerb before a building's floor is laid alone", () => {
+  // As above, a footprint 6 to 9 m out from the street's line from 50 to 70 m along: behind the kerb, over its walk's back.
+  const [ax, az, bx, bz] = [7790.25, 6880.5, 7850.75, 6990.25], l = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / l, uz = (bz - az) / l;
+  const along = (x: number, z: number): number => (x - ax) * ux + (z - az) * uz, out = (x: number, z: number): number => (x - ax) * uz - (z - az) * ux;
+  const behind = (x: number, z: number): boolean => along(x, z) > 50 && along(x, z) < 70 && out(x, z) > 6 && out(x, z) < 9;
+  // The east pieces with a walk past the kerb's own back, by the stretch of the street each runs along; a walk's back in
+  // millimetres is the low bits of its bend's seventh.
+  const walked = (pieces: StaticPiece[]): [number, number][] => pieces.filter((p) => p.kind.startsWith("core:zzzzzbend_") && out(p.x, p.z) > 0 && (p.bend![6]! & 16383) > KERB_BACK * 1000 + 10).map((p) => [along(p.x, p.z) - p.bend![0]! / 1000, along(p.x, p.z) + p.bend![0]! / 1000]);
+  const meets = ([a, b]: [number, number]): boolean => b > 51 && a < 69;
+  expect(walked(laidBy([2144, 2128], 48)).some(meets)).toBe(true);
+  expect(walked(laidBy([2144, 2128], 48, behind)).filter(meets)).toEqual([]);
 });

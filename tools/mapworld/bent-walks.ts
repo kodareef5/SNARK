@@ -115,7 +115,7 @@ export function makeBentWalks(site: Site, v: Vocabulary, accept: (m: Mason) => b
     const side = walkSide(k, part.corners), n = k.stations.length;
     const kerbAlone: Section = { ...section, walk: 0 };
     // Each point's state, then judged over the line.
-    const state = new Uint8Array(n), ys = new Float64Array(n);
+    const state = new Uint8Array(n), ys = new Float64Array(n), built = new Uint8Array(n);
     for (let q = 0; q < n; q++) {
       const x = k.xz[q * 2]! + ox, z = k.xz[q * 2 + 1]! + oz;
       if (!open(x, z)) continue;
@@ -131,9 +131,16 @@ export function makeBentWalks(site: Site, v: Vocabulary, accept: (m: Mason) => b
         continue;
       }
       state[q] = WALKED;
-      if (section.walk > 0) for (const back of [section.walk / 2, section.walk]) if (Math.abs(site.groundAt(x + nx * back, z + nz * back) - y) > rules.flat) state[q] = ALONE;
+      if (section.walk > 0) for (const back of [section.walk / 2, section.walk]) {
+        const [bx, bz] = [x + nx * back, z + nz * back], ground = site.ground.surface[at(bx, bz)];
+        if (Math.abs(site.groundAt(bx, bz) - y) > rules.flat) state[q] = ALONE;
+        if (ground === S.FLOOR || ground === S.WALL) [state[q], built[q]] = [ALONE, 1];
+      }
     }
     out.filled! += judged(state, k.stations);
+    // A walk stops at the building line however short the stretch: one that would run onto a building's floor or walls
+    // leaves the kerb alone there.
+    for (let q = 0; q < n; q++) if (built[q] && state[q] === WALKED) state[q] = ALONE;
     let run: Run | null = null;
     for (let q = 0; q < n; q++) {
       if (state[q]! < ALONE) {
