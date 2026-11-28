@@ -795,6 +795,8 @@ export const OWN_PINS = ownKind();
  * label string and 1 bit for "cannot pay for it now".
  */
 export const OWN_TALK = ownKind();
+/** The survivor's effective load and carrying capacity in kilograms, both f32. */
+export const OWN_WEIGHT = ownKind();
 
 export const MARKER_DEATH = 1;
 

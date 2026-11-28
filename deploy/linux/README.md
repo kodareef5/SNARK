@@ -26,8 +26,11 @@ world is a real server, not a development one (`--dev`), and the tunnel is publi
 on, as a server does unless told not to, so everyone who joins has cheats; under `CONFIG=config/official`, `enablecheats`
 asks the password in `var/admin-password.txt`, which `up` makes the first time.
 
-The world runs the checkout it is in, as built. After pulling or changing branch, `test.sh build` again, then
-`down` and `up`. Players' pages wait the restart out and come back by themselves.
+The world runs the checkout it is in, as built. After pulling or changing branch, run `test.sh build`, then
+`down` and `up`. Players' pages wait out the restart and come back by themselves.
+
+`build` always rebuilds the client but keeps a map that is already built. To pick up map changes, delete
+`var/maps/<city>.snmap` first.
 
 ## Before the first build
 
@@ -46,4 +49,5 @@ bun run media kit miami        # the city's prepared kit; test.sh build then mak
 - Anyone with the address can play. A fixed address, or one only some people can open, needs a Cloudflare account
   with a domain (a named tunnel, and Cloudflare Access in front of it).
 - The tunnel's connector runs on this machine, so the server takes each survivor's own address from
-  `X-Forwarded-For` (`planning/reference/operators.md`).
+  `X-Forwarded-For` (`server/front.ts`).
+- `snark-test` runs `deploy/mac/cluster.sh`, which works on Linux too. Its first lines list what else it can do.

@@ -31,6 +31,7 @@ export const EMOTE_PAGES: readonly { name: string; tags: readonly string[] }[] =
 ];
 
 const REASONS: Readonly<Record<number, string>> = {
+  [RESULT_BUSY]: "Wait a moment before another emote",
   [RESULT_DENIED]: "Not now: stand still, hands free",
   [RESULT_FAR]: "Too far away",
   [RESULT_INVALID]: "That needs someone to do it with",
@@ -147,16 +148,21 @@ export class EmoteMenu implements Screen {
       this.say("Look at someone to do that with", this.now);
       return;
     }
-    this.asked = session.emote(PLAY, EMOTE_NUMBER.get(e.id)!, e.pair ? this.target : -1);
+    this.requestEmote(session, EMOTE_NUMBER.get(e.id)!, e.pair ? this.target : -1);
     if (e.pair) this.say(`Asked ${this.targetName || "them"}`, this.now);
     this.open = false;
   }
 
-  /** The server's answer to what this menu sent. */
+  requestEmote(session: ClientSession, n: number, target = -1): void {
+    this.notice = "";
+    this.asked = session.emote(PLAY, n, target);
+  }
+
+  /** The server answers both the menu and the field dock here. */
   result(seq: number, code: number): void {
     if (seq !== this.asked || seq === 0) return;
     this.asked = 0;
-    if (code !== RESULT_OK && code !== RESULT_BUSY) this.say(REASONS[code] ?? "Not now", this.now);
+    if (code !== RESULT_OK) this.say(REASONS[code] ?? "Not now", this.now);
   }
 
   private say(text: string, nowMs: number): void {

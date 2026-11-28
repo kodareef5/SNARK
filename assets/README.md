@@ -1,14 +1,14 @@
 # Assets
 
-Original editable art goes in [source](source/README.md). The proving ground
-uses graybox meshes generated from content definitions. Packs made by other
-people are kept unchanged in [raw](raw/README.md) with their licence and where
-they came from; `bun run art` converts them into `source`.
+- [source](source/README.md): editable art, one folder per asset. A folder with an `asset.ts`
+  is an asset, and `bun run art` builds it into a pack beside it.
+- [raw](raw/README.md): packs made by other people, kept as they came, with their licence and
+  where they came from. Third-party art must be CC0 or public domain.
 
-The pipeline: a glTF binary export in `assets/source/<pack>/<name>.glb` becomes
-the mesh `<pack>:<name>` in the pack when `bun run build` runs. The pack format, palette, and export conventions are in
-[rendering](../planning/architecture/rendering.md) and
-[contracts](../planning/architecture/contracts.md).
+Git holds the recipes: specs, Blender scripts, notes and credits. Pictures, models, sounds and
+packs come from the `art` release, which `bun run media art` installs
+([distribution](../distribution/README.md)). A few small assets keep their files in Git
+instead; `distribution/bundled-art.json` lists them. Without the art the game runs on graybox
+meshes made from the content definitions.
 
-Agree on per-device budgets before bulk production. A storage policy for large
-binaries is not decided.
+`bun run build` copies the packs into `client/dist/assets`.

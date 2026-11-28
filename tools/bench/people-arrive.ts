@@ -4,7 +4,10 @@
 // Each run's worst frame of our own work and of the page's frame interval, and the worst in the two seconds after the
 // arrival, against the crowd that was there all along.
 //
-//   bun tools/bench/people-arrive.ts [--client dir] [--runs 3] [--tier medium] [--profile] [--nowarm] [--firsts]
+//   bun tools/bench/people-arrive.ts [--client dir] [--runs 3] [--tier medium] [--looks unique] [--profile] [--nowarm] [--firsts]
+//
+// --looks dresses the crowd as the people bench does (people-crowd.ts CROWD_LOOKS): gear for clothes and armour, printed
+// for garments with a print each.
 //
 // --profile prints each stretch the page's main thread worked 30 ms or more without a break, and what took it.
 // --nowarm runs the page without its warm draws (client/shell/gl.ts warmStep); --firsts lists each program's first
@@ -16,7 +19,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { CROWD_VIEWER, crowdView } from "../../client/core/people-crowd.ts";
+import { CROWD_LOOKS, CROWD_VIEWER, crowdView } from "../../client/core/people-crowd.ts";
 import { SETTLE_MS } from "../../client/core/bench-run.ts";
 import { startServer } from "../../server/main.ts";
 import { buildClientApart } from "../build-client.ts";
@@ -33,6 +36,8 @@ const argv = process.argv.slice(2);
 const arg = (name: string, or: string): string => (argv.includes(name) ? argv[argv.indexOf(name) + 1]! : or);
 const runs = Number(arg("--runs", "3"));
 const tier = arg("--tier", "medium");
+const looks = arg("--looks", "unique");
+if (!(CROWD_LOOKS as readonly string[]).includes(looks)) throw new Error(`--looks is one of ${CROWD_LOOKS.join(", ")}`);
 const profiled = argv.includes("--profile");
 const query = (argv.includes("--nowarm") ? "&nowarm" : "") + (argv.includes("--firsts") ? "&firsts" : "");
 const given = argv.includes("--client") ? resolve(arg("--client", "")) : null;
@@ -74,7 +79,7 @@ async function once(arrive: boolean): Promise<Record<string, any> | null> {
       await page.send("Profiler.setSamplingInterval", { interval: 250 });
       await page.send("Profiler.start");
     }
-    await page.send("Page.navigate", { url: `http://127.0.0.1:${server.port}/?bench=1&name=bench${++survivors}&tier=${tier}&still&look=near&people=near&looks=unique&close=8${arrive ? `&arrive=${ARRIVE}` : ""}${query}` });
+    await page.send("Page.navigate", { url: `http://127.0.0.1:${server.port}/?bench=1&name=bench${++survivors}&tier=${tier}&still&look=near&people=near&looks=${looks}&close=8${arrive ? `&arrive=${ARRIVE}` : ""}${query}` });
     const r = await report;
     if (profiled) longTasks((await page.send("Profiler.stop")).profile);
     const warm = JSON.parse((await page.send("Runtime.evaluate", { expression: "JSON.stringify(globalThis.snarkWarm?.() ?? null)", returnByValue: true }))?.result?.value ?? "null");

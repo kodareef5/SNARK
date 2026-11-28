@@ -346,7 +346,7 @@ export function* build(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
   return {
     status: "done",
     summary: `built the ${name} (${tier}) at ${at}: ${pieces.length - skipped.length} pieces (${tally(pieces)}), base ${p.base ?? "?"}${skipped.length ? `; left out ${skipped.join("; ")}` : ""}${notes.length ? `. Note: ${notes.join("; ")}` : ""}`,
-    data: { base: p.base, pieces: pieces.length, skipped, notes },
+    data: { completedBase: true, base: p.base, pieces: pieces.length, skipped, notes },
   };
 }
 

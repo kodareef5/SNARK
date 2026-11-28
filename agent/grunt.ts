@@ -10,17 +10,21 @@
 import type { GameWorld, WorldEvent } from "../grunt/endpoint.ts";
 import type {
   Action, Building, Capabilities, ChatLine, Craftable, EmoteSpec, FormSpec, Plan, EntitiesChannel, Entity, FocusChannel, Interruption, InventoryChannel, MapChannel,
-  RejectCode, SelfChannel, Slot, TerrainChannel,
+  MapMark, MapReference, RejectCode, SelfChannel, Slot, Team, TerrainChannel,
 } from "../grunt/protocol.ts";
 import { ownIndex } from "../client/core/session.ts";
 import type { ItemDef } from "../shared/content/defs.ts";
 import { TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE, SESSION_ALIVE } from "../shared/net/protocol.ts";
 import { BTN_CROUCH, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, STAMINA_UNITS } from "../shared/sim/character.ts";
+import { STAT_NAMES } from "../shared/sim/genome.ts";
 import { V_FOOD, V_HEALTH, V_WATER } from "../shared/sim/vitals.ts";
 import type { Answer } from "./mcp.ts";
 import { observe, shortName } from "./observe.ts";
 import { focusOf } from "./focus.ts";
 import { MapRaster } from "./map.ts";
+import { WAYPOINT_KINDS } from "../shared/world/course.ts";
+import { latOf, lonOf, xOfLon, zOfLat } from "../shared/world/coords.ts";
+import { MARK_MATE } from "../shared/world/tactical.ts";
 import { EMOTES, EMOTE_NUMBER, emoteOf } from "../shared/anim/emotes.ts";
 import { emoteClips } from "../shared/anim/emote-clips.ts";
 import { AnimState } from "../shared/anim/pose.ts";
@@ -195,6 +199,9 @@ export class SnarkWorld implements GameWorld {
           const name = EMOTES.find((e) => e.name.toLowerCase() === inv[2])?.id ?? inv[3]!;
           this.event("invited", { from: this.idOfName(inv[1]!) ?? inv[1]!, name, with: inv[3]! });
         }
+        // A tribe's invitation, as server/tribes.ts says it.
+        const team = /^(.+?) invites you to join (.+?)\. Type "tribe accept"/.exec(l.text);
+        if (team) this.event("team_invite", { team: team[2]!, by: team[1]!, ...(this.idOfName(team[1]!) ? { by_id: this.idOfName(team[1]!) } : {}) });
         this.event("notice", { text: l.text, level: "info" });
         continue;
       }
@@ -263,6 +270,8 @@ export class SnarkWorld implements GameWorld {
         return this.call(command, index, "say", { channel: a.channel === "group" ? "tribe" : a.channel, text: a.text });
       case "emote":
         return this.emote(command, index, a);
+      case "level_up":
+        return this.call(command, index, "level_up", { stat: a.stat });
       case "craft":
         return this.call(command, index, "craft", { recipe: a.item, count: a.count, learn: true, wait_s: 50 });
       case "select": {
@@ -292,9 +301,12 @@ export class SnarkWorld implements GameWorld {
         if (a.kind === "attack") return this.call(command, index, "attack", { id: a.target, until: "dead", wait_s: 50 }, undefined, true);
         if (a.kind === "harvest") {
           // The right tool for what it is, if carried: a pick for stone (flint comes only so), a hatchet for wood.
-          const want = this.material(a.target) === "rock" ? ["metal_pick", "pick", "metal_hatchet", "hatchet"] : ["metal_hatchet", "hatchet", "metal_pick", "pick"];
+          const kind = this.material(a.target);
+          const want = kind === "rock" ? ["metal_pick", "pick", "metal_hatchet", "hatchet"] : ["metal_hatchet", "hatchet", "metal_pick", "pick"];
           const tool = want.find((t) => (this.s.inventory?.total(this.s.registry.index.get(`core:${t}`) ?? -1) ?? 0) > 0);
-          return this.call(command, index, "harvest", { id: a.target, ...(tool ? { tool } : {}), wait_s: 50 }, undefined, true);
+          const item = a.until?.item ?? (kind === "rock" ? "stone" : kind === "tree" ? "wood" : "fiber");
+          const until = a.until?.count ? { item, count: Math.min(a.until.count, 10000) } : undefined;
+          return this.call(command, index, "harvest", { id: a.target, ...(tool ? { tool } : {}), ...(until ? { until } : {}), wait_s: 50 }, undefined, true);
         }
         if (a.kind === "follow") return this.follow(command, index, a);
         if (a.kind === "repair") return this.repairBase(command, index, a.target);
@@ -302,6 +314,16 @@ export class SnarkWorld implements GameWorld {
       }
       case "plan":
         return this.plan(command, index, a, instant);
+      case "team":
+        if (a.op === "create") return this.call(command, index, "tribe", { do: a.op, name: a.name });
+        if (a.op === "invite") return this.call(command, index, "tribe", { do: a.op, who: a.who });
+        if (a.op === "accept" || a.op === "decline" || a.op === "leave") return this.call(command, index, "tribe", { do: a.op });
+        return "bad_arguments";
+      case "mark": {
+        if (a.op === "remove") return this.call(command, index, "pin", { remove: a.id });
+        const [x, z] = toG(a.at[0], a.at[1]);
+        return this.call(command, index, "pin", { kind: a.kind, x, z, ...(a.label ? { label: a.label } : {}), shared: a.shared !== false });
+      }
       default:
         return "unknown_control";
     }
@@ -335,7 +357,7 @@ export class SnarkWorld implements GameWorld {
         type: "outcome", command, index, status: state === "done" ? "completed" : "failed",
         ...(state === "done" ? {} : { code: state === "refused" ? "not_permitted" : "blocked" }),
         // The agent says "gathered"; the protocol, "gained".
-        detail: { ...rest, ...(rest.gathered ? { gained: rest.gathered } : {}), ...(task ? { result: resultOf(tool, state, rest) } : {}) },
+        detail: { ...rest, ...(tool === "use_item" && rest.held ? { item: rest.held } : {}), ...(rest.gathered ? { gained: rest.gathered } : {}), ...(task ? { result: resultOf(tool, state, rest) } : {}) },
       });
     })();
     return null;
@@ -382,6 +404,13 @@ export class SnarkWorld implements GameWorld {
   }
 
   /** Following: go_to the target, again and again, as long as asked; a little variation in how near it keeps. */
+  /** Metres to a body in view, by its id; Infinity when it is not in view. */
+  private away(id: string): number {
+    const r = this.agent.remote, b = this.s.own, n = Number(id.slice(1));
+    for (let i = 0; i < r.count; i++) if (r.id[i] === n) return Math.hypot(r.x[i]! - b.x, r.z[i]! - b.z);
+    return Infinity;
+  }
+
   private follow(command: string, index: number, a: Extract<Action, { control: "assist" }>): RejectCode | null {
     this.endTask("replaced");
     const id = ++this.tasks;
@@ -397,8 +426,8 @@ export class SnarkWorld implements GameWorld {
           result = "lost";
           break;
         }
-        // Waiting: a moment before following on.
-        await this.sleep(600 + Math.random() * 1200);
+        // Waiting a moment before following on, unless the one followed is already off again.
+        if (this.away(a.target) <= far) await this.sleep(600 + Math.random() * 1200);
       }
       if (this.task?.id !== id) return;
       this.task = null;
@@ -411,7 +440,10 @@ export class SnarkWorld implements GameWorld {
 
   /** The capabilities, with the building this server's content has (agent/plan.ts). */
   capabilities(base: Capabilities): Capabilities {
-    return { ...base, building: (this.buildingCache ??= this.planner.building()), emotes: EMOTE_SPECS };
+    const species = this.s.registry.defs[this.s.registry.index.get("core:survivor")!];
+    const stats = species?.type === "species" ? species.stats : undefined;
+    const level_stats = STAT_NAMES.filter((name) => (stats?.[name]?.[2] ?? 0) > 0);
+    return { ...base, level_stats, building: (this.buildingCache ??= this.planner.building()), emotes: EMOTE_SPECS };
   }
 
   // --- Emotes -------------------------------------------------------------------------------------------------------
@@ -704,15 +736,34 @@ export class SnarkWorld implements GameWorld {
     const [x, z] = toG(b.x, b.z);
     const inv = s.inventory;
     const heldItem = inv && inv.hotbar >= 0 && s.held >= 0 ? inv.item[inv.hotbar + s.held]! : 0;
+    const weight = this.load();
     const v = (i: number) => this.vital(i) ?? [100, 100];
     const ride = s.driving >= 0 ? s.driving : b.seat !== 0 ? b.seat - 1 : -1;
     return {
       id: this.me.id, name: this.me.name, alive: this.me.alive, pos: [x, b.y, z], yaw: wrap(-s.ownYaw), pitch: 0, vel: [0, 0, 0],
       on: ride >= 0 ? "mount" : b.y - (s.world?.hf.heightAt(b.x, b.z) ?? b.y) > 1.5 ? "air" : "ground",
       held: heldItem ? { item: shortName(s.registry.ids[heldItem]), slot: s.held } : null,
-      mount: ride >= 0 ? `e${ride}` : null, status: [],
-      vitals: { health: v(V_HEALTH), stamina: [b.stamina / STAMINA_UNITS, b.staminaMax], food: v(V_FOOD), water: v(V_WATER) },
+      mount: ride >= 0 ? `e${ride}` : null, status: s.driving < 0 && weight && weight[0] >= weight[1] ? ["overloaded"] : [],
+      level: s.progress.level, xp: s.progress.xp, stat_points: s.progress.statPoints, engram_points: s.progress.engramPoints,
+      vitals: { health: v(V_HEALTH), stamina: [b.stamina / STAMINA_UNITS, b.staminaMax], food: v(V_FOOD), water: v(V_WATER), ...(weight ? { weight } : {}) },
+      ...(s.world ? { map_ref: `${latOf(s.world.hf.dims, b.z).toFixed(1)} ${lonOf(s.world.hf.dims, b.x).toFixed(1)}` } : {}),
+      team: this.team(),
     } as unknown as SelfChannel;
+  }
+
+  private load(): [number, number] | undefined {
+    const w = this.s.carryWeight;
+    return w && Number.isFinite(w[1]) ? w : undefined;
+  }
+
+  /** The survivor's tribe, as the protocol's team. */
+  private team(): Team {
+    const t = this.s.tribe;
+    return {
+      name: t.name || null,
+      members: t.members.map((m) => ({ name: m.name, online: m.online, leader: m.owner })),
+      ...(t.invite ? { invite: { team: t.invite, by: t.inviteBy } } : {}),
+    };
   }
 
   /** The things about, from the agent's own view of them (agent/observe.ts), as protocol entities. */
@@ -780,7 +831,21 @@ export class SnarkWorld implements GameWorld {
   }
 
   mapChannel(cell?: number, radius?: number): MapChannel | null {
-    return (this.map ??= new MapRaster(this.s)).channel(cell, radius);
+    const ch = (this.map ??= new MapRaster(this.s)).channel(cell, radius);
+    const s = this.s;
+    if (!ch || !s.world) return ch;
+    const d = s.world.hf.dims;
+    const marks: MapMark[] = s.pins.map((p) => {
+      const [x, z] = toG(p.x, p.z);
+      return { id: `p${p.id}`, kind: WAYPOINT_KINDS[p.kind] ?? "go", x, z, ...(p.label ? { label: p.label } : {}), ...(p.author ? { by: p.author } : {}), mine: p.mine, shared: p.shared };
+    });
+    const m = s.tactical.marks;
+    const mates: [number, number][] = [];
+    for (let i = 0; i < m.count; i++) if (m.kind[i] === MARK_MATE && i !== m.self) mates.push(toG(m.x[i]!, m.z[i]!).map((v) => Math.round(v)) as [number, number]);
+    // The map screen's two numbers: the first counts south, the second east, from its top left.
+    const [ox, oz] = toG(xOfLon(d, 0), zOfLat(d, 0));
+    const reference: MapReference = { about: "two numbers, as the map screen gives them and players say them: the first counts south, the second east, from the map's top left", unit: zOfLat(d, 0) - zOfLat(d, 1), origin: [ox, oz], axes: ["south", "east"] };
+    return { ...ch, marks, mates, reference };
   }
   private map: MapRaster | null = null;
 
@@ -814,10 +879,8 @@ export class SnarkWorld implements GameWorld {
       }
       craftable.push({ item: shortName(reg.ids[k]), needs, seconds: 5, at: null, can: later || can === Infinity ? 0 : can, ...(later ? { level: later } : {}) });
     }
-    let weight = 0;
-    for (const sl of slots) weight += (reg.weight[reg.index.get(`core:${sl.item}`) ?? 0] ?? 0) * sl.count;
     return {
-      slots, capacity: inv?.cap ?? 0, weight: [Math.round(weight * 10) / 10, 1e9],
+      slots, capacity: inv?.cap ?? 0, weight: this.load(),
       hotbar: Array.from({ length: 10 }, (_, i) => (inv && inv.hotbar >= 0 ? inv.hotbar + i : null)),
       open: s.open ? { id: this.openedId ?? "open", slots: slotsOf(s.open.inventory), capacity: s.open.inventory.cap, name: s.open.name } : null,
       craftable, crafting: s.progress.jobs.map((j) => ({ item: shortName(reg.ids[j.item]), left: j.left, ready_in_s: 0 })),
@@ -860,8 +923,10 @@ function kindOf(def: ItemDef | null): string {
 
 /** What an assist's end was, from the tool's answer. */
 function resultOf(tool: string, state: string, a: Record<string, unknown>): string {
+  if (state === "done" && tool === "harvest" && a.node === "standing") return "count";
   if (state === "done") return tool === "attack" ? (a.target === "gone" ? "gone" : "killed") : "gone";
   const why = String(a.reason ?? "");
+  if (/too much to move/.test(why)) return "weight";
   if (/sight|gone/.test(why)) return "lost";
   if (/ammo|arrow/.test(why)) return "ammo";
   if (/health|hurt|danger/.test(why)) return "health";

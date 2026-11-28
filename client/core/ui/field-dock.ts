@@ -33,6 +33,7 @@ interface Leaf {
   readonly art: string;
   readonly page?: DockPage;
   readonly touchOnly?: boolean;
+  readonly emote?: number;
   /** The key it stands for while a finger is on it: the rim holds it down (touch-dock.ts). */
   readonly hold?: string;
   /** A setting, which the rim never stands for. */
@@ -54,7 +55,7 @@ const EMBLEM = page("emblem", "Field menus", "emblem");
 const ACTIONS = page("actions", "Actions", "gestures");
 const RADIO: Leaf & DockEntry = { id: "radio", label: "Radio", art: "radio", rank: 50, open: (c) => c.pressKey("Enter"), run: (c) => c.pressKey("Enter") };
 const SUPPLIES = ["drink", "eat", "spyglass"] as const;
-const EMOTES = ["wave", "point", "salute"] as const;
+const gestureMenu = (c: ScreenCtx) => c.screens.find((s) => s.name === "emotes") as EmoteMenu;
 
 /** The pages that are the dock's own: the families of action and what each holds. */
 const OWN: Record<Exclude<DockPage, "emblem">, readonly Leaf[]> = {
@@ -69,7 +70,7 @@ const OWN: Record<Exclude<DockPage, "emblem">, readonly Leaf[]> = {
     { id: "drink", label: "Drink", art: "drink" }, { id: "eat", label: "Eat berries", art: "eat" }, { id: "spyglass", label: "Equip spyglass", art: "spyglass" },
     { id: "controls", label: "Play controls", art: "settings", touchOnly: true, setting: true, run: (c) => { c.settings.playControls = !c.settings.playControls; c.settings.changed(); } },
   ],
-  gestures: EMOTES.map((id) => ({ id, label: id[0]!.toUpperCase() + id.slice(1), art: id })),
+  gestures: ["wave", "point", "salute"].map((id) => ({ id, emote: EMOTE_NUMBER.get(id)!, label: id[0]!.toUpperCase() + id.slice(1), art: id })),
 };
 
 /**
@@ -182,10 +183,7 @@ export class FieldDock implements Screen {
   available(l: Leaf, c: ScreenCtx): boolean {
     if (l.touchOnly && !this.touch) return false;
     if (l.id === "attack-target") return c.aimed;
-    if ((EMOTES as readonly string[]).includes(l.id)) {
-      const emotes = c.screens.find((s) => s.name === "emotes") as EmoteMenu | undefined;
-      return emotes?.has(EMOTE_NUMBER.get(l.id)!) ?? true;
-    }
+    if (l.emote !== undefined) return gestureMenu(c).has(l.emote);
     if (!(SUPPLIES as readonly string[]).includes(l.id)) return true;
     const inv = c.session?.inventory ?? null;
     if (this.supplyInv !== inv || this.supplyVersion !== (inv?.version ?? -1)) {
@@ -213,11 +211,7 @@ export class FieldDock implements Screen {
       else session.command(CMD_USE, (w) => { w.varint(slot); w.u16(inv.item[slot]!); });
       return;
     }
-    if ((EMOTES as readonly string[]).includes(l.id)) {
-      const emote = EMOTE_NUMBER.get(l.id);
-      if (emote !== undefined) session.emote(0, emote);
-      return;
-    }
+    if (l.emote !== undefined) return gestureMenu(c).requestEmote(session, l.emote);
     l.run?.(c);
   }
 

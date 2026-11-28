@@ -36,6 +36,7 @@ import type { ClientSession, RemoteSample } from "./session.ts";
 import { itemLabel, waitWords } from "./ui/item-words.ts";
 import { STABILITY } from "../../shared/world/support.ts";
 import { structName, type StructMenu } from "./ui/structure.ts";
+import type { FieldDock } from "./ui/field-dock.ts";
 import type { EmoteMenu } from "./ui/emotes.ts";
 import type { VehiclePlacement } from "./vehicle-placement.ts";
 import { lookAt, nearbyBoard, riddenOf, vehiclePrompt } from "./vehicle-prompt.ts";
@@ -194,7 +195,7 @@ export class Prompts implements FramePart {
       emotes.target = this.target;
       emotes.targetName = r.name[i]!;
     }
-    if (emotes.open) characters.wantEmotes();
+    if (emotes.open || f.ui.screen<FieldDock>("dock").page === "gestures") characters.wantEmotes();
     f.prompt = !alive ? "" : v.active ? v.notice : b?.active ? menu.notice || (b.notice !== "" && built !== "" ? `${b.notice}\n${built}` : b.notice || built) : menu.notice || this.seatNotice.notice || emotes.notice || this.handPrompt(f, world, eyeNow) || whom || built || this.gliderPrompt(f);
   }
 

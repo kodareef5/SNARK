@@ -43,7 +43,9 @@ export function* openUp(ctx: SkillContext, id: string): Run<boolean> {
   if (r !== "arrived" && (b.things.get(id) && b.distance(b.things.get(id)!.pos) < 15)) r = yield* ctx.body.walkTo(() => b.things.get(id)?.pos ?? null, 2.0, { ignore: id });
   // A box or vault takes its own patch of the map: the way may end just short of it, within reach all the same.
   const there = b.things.get(id);
-  if ((r !== "arrived" && (!there || b.distance(there.pos) > 3.2)) || !(yield* ctx.body.face(id))) return false;
+  if (r !== "arrived" && (!there || b.distance(there.pos) > 3.2)) return false;
+  // A bag lies below the crosshair. Opening by id aims down at it.
+  if (there?.type !== "bag" && !(yield* ctx.body.face(id))) return false;
   const at = b.now;
   yield* ctx.body.settle(ctx.body.act([{ control: "interact", target: id, verb: "open" }], `open ${id}`), 2000);
   yield { until: () => b.inventoryAt > at && b.inventory?.open?.id === id, ms: 2000 };
@@ -100,6 +102,7 @@ export function* loot(ctx: SkillContext, args: Record<string, unknown>): Run<Ski
   const b = ctx.belief;
   const f: Filter = { ...(Array.isArray(args.items) ? { items: args.items as string[] } : {}), ...(Array.isArray(args.kinds) ? { kinds: args.kinds as string[] } : {}) };
   const one = resolve(b, args.target);
+  if (args.target && !one) return { status: "blocked", summary: `I cannot find ${args.target} to loot`, data: { got: {}, reason: "unknown_target" } };
   const bodies = () => b.find((t) => t.type === "corpse" && b.distance(t.pos) < 60);
   // A kill this moment: its body comes into view a moment later.
   if (!one && !bodies().length) yield { until: () => bodies().length > 0, ms: 1500 };
@@ -107,10 +110,21 @@ export function* loot(ctx: SkillContext, args: Record<string, unknown>): Run<Ski
   if (!targets.length) return { status: "done", summary: "nothing to loot about" };
   const got: Moved = {};
   for (const t of targets) {
-    if (!(yield* openUp(ctx, t.id))) continue;
+    if (!(yield* openUp(ctx, t.id))) {
+      if (one) return { status: "blocked", summary: `I could not open ${t.name ?? t.type} ${t.id}`, data: { got, reason: "open" } };
+      continue;
+    }
     const r = yield* transfer(ctx, "open", f);
     add(got, r.moved);
     if (r.reason === "weight" || r.reason === "full") return { status: "blocked", summary: `my bag is full; looted ${said(got)}`, data: { got, reason: "weight" } };
+    if (one && r.reason) return { status: "blocked", summary: `looted ${said(got)} before the transfer stopped (${r.reason})`, data: { got, reason: r.reason } };
+  }
+  if (one) {
+    const target = `${one.name ?? one.type} ${one.id}`;
+    if (!Object.keys(got).length && (f.items?.length || f.kinds?.length)) {
+      return { status: "blocked", summary: `I found none of the requested items in ${target}`, data: { got, reason: "empty" } };
+    }
+    return { status: "done", summary: `looted ${said(got)} from ${target}`, data: { got } };
   }
   return { status: "done", summary: `looted ${said(got)} from ${targets.length} ${targets.length > 1 ? "bodies" : "body"}`, data: { got } };
 }

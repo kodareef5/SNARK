@@ -118,6 +118,7 @@ export class Runtime {
     this.skills = o.skills ?? SKILLS;
     this.monitors = o.monitors ?? MONITORS;
     this.owners = o.owners ?? [];
+    this.belief.owners = this.owners;
     this.lively = !!o.lively;
     this.idler = new Idle(personaOf(o.persona), o.seed ?? 1);
     this.onReport = o.onReport ?? (() => {});
@@ -151,6 +152,7 @@ export class Runtime {
     const w = await this.session.hello(name);
     this.name = w.character.name;
     this.belief.building = w.capabilities.building ?? null;
+    this.belief.levelStats = w.capabilities.level_stats ?? [];
     this.belief.emotes = w.capabilities.emotes ?? null;
     this.belief.assists = w.capabilities.assists ?? null;
     this.trace.record("connected", { game: w.game, character: w.character, limits: w.limits });
@@ -589,6 +591,16 @@ export class Runtime {
     return said ? `${said}${saddle} (what players know; you have not fought one)` : "unknown: you have never fought one";
   }
 
+  /** Where the owner is, as game_look says it: seen, or where the map shows them, or not known. */
+  private ownerSaid(): Record<string, unknown> {
+    const b = this.belief;
+    if (!this.owners.length) return {};
+    const o = b.owner();
+    if (!o) return { owner: `${this.owners.join(" or ")}: not in sight, and not on your map (in your team, the map shows them)` };
+    const d = b.distance(o.pos);
+    return { owner: { name: o.name, ...(o.id && o.seen ? { id: o.id } : {}), distance: d >= 1000 ? `${Math.round(d / 100) / 10} km` : `${Math.round(d)} m`, dir: compass(b.yawTo(o.pos)), seen: o.seen ? "in sight" : "on the map, out of sight" } };
+  }
+
   summary(): Record<string, unknown> {
     const b = this.belief, s = b.self;
     // What matters first (the hostile, people, rides, boxes), then the nearest of the rest: the senses reach far now.
@@ -607,6 +619,11 @@ export class Runtime {
     return {
       name: this.name, alive: s?.alive ?? null, axes: "pos is [x, height, z]: x grows to the east, z to the south (north is -z)",
       pos: s ? s.pos.map((v) => Math.round(v * 10) / 10) : null, yaw: s ? Math.round(s.yaw * 100) / 100 : null,
+      ...(s?.map_ref ? { on_the_map: `${s.map_ref}: where you are as players name places on the map screen; say this, not pos, to players` } : {}),
+      ...(s?.team?.name ? { team: { name: s.team.name, members: s.team.members.map((m) => `${m.name}${m.leader ? " (leader)" : ""}${m.online ? "" : " (away)"}`) } } : {}),
+      ...(s?.team?.invite ? { invited: `${s.team.invite.by} invites you to join ${s.team.invite.team}` } : {}),
+      ...this.ownerSaid(),
+      ...(s?.level !== undefined ? { progression: { level: s.level, xp: s.xp, stat_points: s.stat_points, engram_points: s.engram_points, level_stats: b.levelStats } } : {}),
       vitals: s ? Object.fromEntries(Object.entries(s.vitals).map(([k, v]) => [k, `${Math.round(v[0])}/${v[1]}`])) : null,
       held: s?.held?.item ?? null,
       inventory: (b.inventory?.slots ?? []).map((x) => `${x.item}×${x.count}`),
@@ -614,6 +631,9 @@ export class Runtime {
       near,
       ...(b.places.length ? { places: [...b.places].map((p) => ({ p, d: b.distance([p.x, 0, p.z]) })).sort((x, y) => x.d - y.d).slice(0, 10).map(({ p, d }) => ({
         name: p.name, kind: p.kind, x: p.x, z: p.z, distance: d >= 1000 ? `${Math.round(d / 100) / 10} km` : `${Math.round(d)} m`, dir: compass(b.yawTo([p.x, 0, p.z])), ...(p.about ? { about: p.about } : {}),
+      })) } : {}),
+      ...(b.marks.length ? { pins: [...b.marks].map((m) => ({ m, d: b.distance([m.x, 0, m.z]) })).sort((x, y) => x.d - y.d).slice(0, 10).map(({ m, d }) => ({
+        id: m.id, kind: m.kind, ...(m.label ? { label: m.label } : {}), ...(m.by ? { by: m.by } : {}), x: Math.round(m.x), z: Math.round(m.z), distance: d >= 1000 ? `${Math.round(d / 100) / 10} km` : `${Math.round(d)} m`, dir: compass(b.yawTo([m.x, 0, m.z])),
       })) } : {}),
       doing: this.current ? { task: this.current.id, skill: this.current.skill, by: this.current.by === "arbiter" ? "reflex" : "you", args: this.current.args, progress: this.current.progress } : null,
       put_aside: this.suspended.map((t) => ({ task: t.id, skill: t.skill })),

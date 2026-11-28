@@ -28,6 +28,14 @@ test("a survivor preview needs consent on a slow link and a visible tab", () => 
   expect(survivorPreview(undefined, true, false)).toBe(false);
 });
 
+test("the creator waits for a preview request on every connection", () => {
+  for (const hint of [undefined, { downlink: 10 }, { saveData: true }]) {
+    expect(survivorPreview(hint, false, false, true)).toBe(false);
+    expect(survivorPreview(hint, false, true, true)).toBe(true);
+    expect(survivorPreview(hint, true, true, true)).toBe(false);
+  }
+});
+
 test("first-frame work takes priority and duplicate callers share one transfer", async () => {
   const pending: { url: string; done: (response: Response) => void }[] = [];
   const queue = makeQueue((url) => new Promise((done) => pending.push({ url, done })));

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileUrl, loadKey, parseArgs } from "../../agent/main.ts";
 import { INVALID_PARAMS, INVALID_REQUEST, LEGACY, MODERN, NO_METHOD, PARSE_ERROR, UNSUPPORTED_VERSION, type Answer } from "../../agent/mcp.ts";
+import { Agent } from "../../agent/tools.ts";
 import { V_FOOD } from "../../shared/sim/vitals.ts";
 import { play } from "../fixtures/agent.ts";
 
@@ -243,7 +244,17 @@ test("a call left waiting when the server goes is answered, and so is every call
   const walking = p.call("go_to", { x: 256, z: 200 });
   p.run(500);
   p.h.ends[0]!.peer.close();
-  expect(await walking).toEqual({ state: "refused", reason: "not connected (reason -1)" });
-  expect(await p.call("status")).toEqual({ state: "refused", reason: "not connected (reason -1)" });
-  expect((await p.ask("tools/list"))!.result.tools.length).toBe(19);
+  expect(await walking).toEqual({ state: "refused", reason: "not connected: the connection closed" });
+  expect(await p.call("status")).toEqual({ state: "refused", reason: "not connected: the connection closed" });
+  expect((await p.ask("tools/list"))!.result.tools.length).toBe(p.agent.list().length);
+});
+
+test("a server that lets in only signed-in browsers refuses the agent, and its tools say why in words", async () => {
+  const p = play();
+  expect(p.h.host.setSetting("SignIn", "discrod")).toBe("");
+  const s = p.h.join("Bot", {}, { manual: true });
+  const agent = new Agent(s, {});
+  p.h.run(500, (now) => agent.tick(now));
+  expect(s.state).toBe("closed");
+  expect(await agent.call("status", {})).toEqual({ state: "refused", reason: "not connected: the server lets in only survivors signed in on its sign-in page in a browser, which a program cannot do" });
 });
