@@ -70,7 +70,6 @@ const MOST_BURSTS = 24;
 const EYE_FADE = 1;
 /** How far a sheet of water is stood up from the way it flies: its way's rise, made positive, gains this much. */
 const SHEET_STAND = 0.5;
-const SPRAY_STAND = 0.15;
 /** A hull throws a bow sheet past this share of its planing speed, and a rooster tail behind its drive past its planing speed. */
 const BOW_FROM = 0.5;
 const TAIL_FROM = 1;
@@ -189,6 +188,7 @@ export class Details {
   private readonly bowSheet: number;
   private readonly tailFan: number;
   private readonly bowSpray: number;
+  private readonly splashDrop: number;
   muting = false;
   /** The last frame's eye, tier, ground and view, which a burst with no body is thinned by (`burst`). */
   private eyeX = 0;
@@ -230,6 +230,7 @@ export class Details {
     this.bowSheet = this.effectOf("splash/bow");
     this.tailFan = this.effectOf("splash/tail");
     this.bowSpray = this.effectOf("splash/fan");
+    this.splashDrop = this.effectOf("splash/drops");
     this.thrown = new Uint8Array(this.effects.length);
     for (const k of [this.bowSheet, this.tailFan, this.bowSpray]) if (k >= 0) this.thrown[k] = 1;
     this.pool = new Pool(MAX_DETAILS);
@@ -385,12 +386,16 @@ export class Details {
     az /= al;
     const bx = ny * az - nz * ay, by = nz * ax - nx * az, bz = nx * ay - ny * ax;
     const pool = this.pool;
+    const spray = e.water === "spray" || effect === this.splashDrop;
+    const phaseAround = spray ? this.next() * Math.PI * 2 : 0;
     let made = 0, spent = 0;
     for (let k = 0; k < n; k++) {
       // Where it starts, and the way across it goes; the rest of its speed is along the way out.
       let sx = 0, sy = 0, sz = 0, c: number, w: number;
       if (e.shape === "ring" || e.shape === "disc") {
-        const turn = ((k + this.next() * 0.6) / n) * Math.PI * 2;
+        const sector = ((k + this.next() * 0.6) / n) * Math.PI * 2;
+        // Loose strands peel off different parts of the lip at each impact.
+        const turn = spray ? sector + phaseAround + 0.23 * Math.sin(3 * sector + phaseAround) : sector;
         const r = e.radius * scale * (e.shape === "disc" ? Math.sqrt(this.next()) : 0.85 + this.next() * 0.3);
         c = Math.cos(turn);
         w = Math.sin(turn);
@@ -408,7 +413,8 @@ export class Details {
           sz = (az * c * ring + nz * Math.abs(u) + bz * w * ring) * r;
         }
       }
-      const fast = (e.speed[0] + this.next() * (e.speed[1] - e.speed[0])) * speed, across = (1 - e.up) * fast, out = e.up * fast;
+      const up = spray ? e.up * (0.60 + 0.4 * this.next()) : e.up;
+      const fast = (e.speed[0] + this.next() * (e.speed[1] - e.speed[0])) * speed, across = (1 - up) * fast, out = up * fast;
       const vx = (ax * c + bx * w) * across + nx * out, vy = (ay * c + by * w) * across + ny * out, vz = (az * c + bz * w) * across + nz * out;
       // Every number of it is drawn whether it is made or not, so one left out changes none of the others.
       const ends = (e.life[0] + this.next() * (e.life[1] - e.life[0])) * life;
@@ -1080,7 +1086,7 @@ export class Details {
         const e = this.effects[pool.effect[i]!]!;
         if ((e.pass === "blend") !== (pass === 1) || (this.muting && this.muted[pool.effect[i]!] === 1)) continue;
         // Water that falls back into water is gone into it.
-        if (e.water && pool.landed[i]! >= 0) continue;
+        if (pool.landed[i]! >= 0 && (e.water || pool.effect[i] === this.splashDrop)) continue;
         const half = pool.size[i]! * (e.grow === 1 ? 1 : 1 + (e.grow - 1) * ease(pool.age[i]! / pool.end[i]!)) * 0.5;
         const x = pool.x[i]! - cx;
         const y = pool.y[i]! - cy;
@@ -1132,9 +1138,9 @@ export class Details {
             ay /= al;
             az /= al;
           }
-          if (e.water) {
-            // Water stands as a wall does, rising or falling, and turns over at the top without a jump; a streak of spray less so.
-            ay = Math.abs(ay) + (e.water === "sheet" ? SHEET_STAND : SPRAY_STAND);
+          if (e.water === "sheet") {
+            // The film stays upright while detached spray follows its velocity back down.
+            ay = Math.abs(ay) + SHEET_STAND;
             const l = Math.hypot(ax, ay, az);
             ax /= l;
             ay /= l;
