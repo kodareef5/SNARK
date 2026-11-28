@@ -515,3 +515,14 @@ test("a stair of the top storey's layer ending among stacked walkways keeps them
     }
   } finally { done(); }
 });
+
+test("a viaduct lifted over a stack past its layer change keeps the joint level", () => {
+  // Layers 1 to 3 cross 90 m past the joint, so the fourth stands 16.5 m up there and comes down toward the joint.
+  const crossings = [3, 2, 1].map((layer, i) => road(10 + layer, layer, "primary", [[90 + i, -100], [90 + i, 100]]));
+  const { site, done } = waySite([road(1, 1, "motorway", [[-150, 0], [0, 0]]), road(2, 4, "motorway", [[0, 0], [200, 0]]), ...crossings]);
+  try {
+    const made = makeBridges(site, () => true), deck = (id: number) => made.records.find((r) => r.id === id)!.deck;
+    expect(Math.max(...deck(2).map((d) => d.y))).toBeGreaterThan(15);
+    expect(deck(1).at(-1)!.y).toBe(deck(2)[0]!.y);
+  } finally { done(); }
+});

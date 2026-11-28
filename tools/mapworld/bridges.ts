@@ -278,6 +278,14 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
     }));
     fade();
   }
+  // A level lifted far from its joint can still reach it: close the joint again, lifting the other side's foot.
+  for (let pass = 0; pass < 4; pass++) {
+    planned.forEach(({ deck }, k) => deck.forEach((d, n) => {
+      for (const o of joined[k]![n]!) d.y = o.y = Math.max(d.y, o.y);
+      for (const o of follows[k]![n]!) d.y = Math.max(d.y, o.y);
+    }));
+    fade();
+  }
   for (const { deck } of planned) for (const d of deck) d.y = Math.round(d.y * 16) / 16;
   const approaches = new Map<Path, number>();
   // A rail line's approach comes down onto its embankment, where its end is one.
