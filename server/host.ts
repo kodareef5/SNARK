@@ -21,7 +21,7 @@ import { Genome } from "../shared/sim/genome.ts";
 import { Build } from "./build.ts";
 import { Devices } from "./devices.ts";
 import { TRAVEL_SHOW_TICKS, Teleports } from "./teleport.ts";
-import { FIELD_BAR_IN } from "../shared/sim/field-flags.ts";
+import { fieldAcross, fieldOut, fieldPush } from "../shared/sim/field-set.ts";
 import { FIELD_SAVE_EVERY, FieldEngine } from "./fields.ts";
 import { Mounts } from "./mounts.ts";
 import { Plans } from "./plans.ts";
@@ -1417,7 +1417,6 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     woke.length = 0;
   };
   if (harvest) harvest.onGrown = (x, z, reach) => void (settled.bodies += settleNear(world, x, z, reach, relocated));
-  const fieldRows: number[] = [];
   const teleports = new Teleports({
     world, game, records, devices, deadlines, bus, riding, carry, creatures, emotes,
     tangled: (rec) => entangle.tangled(rec),
@@ -1430,15 +1429,21 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     wakeRadius: Math.max(0, wakeRadius),
     foughtAgo: (pid) => fought.ago(pid),
     friendly,
-    barred: (e, x, y, z) => {
+    crosses: (e, x0, y0, z0, x1, y1, z1, out) => {
       const table = combat.fields.table;
       if (table.rows === 0) return false;
-      const rec = records.byPid.get(world.ents.pid[e]!) ?? null, tick = world.tick;
-      for (let k = 0, n = table.at(x, y + 1, z, tick, fieldRows); k < n; k++) {
-        const i = fieldRows[k]!;
-        if (table.solid(i, tick) && (table.flagsAt(i, tick) & FIELD_BAR_IN) !== 0 && !table.passes(i, combat.passOf(rec), tick)) return true;
-      }
-      return false;
+      const ents = world.ents, kind = ents.kind[e]!, r = reg.bodyRadius[kind]!, h = reg.bodyHeight[kind]!;
+      // The pass and standing the body walks with: its session's for a survivor, its team for any other.
+      const rec = records.byPid.get(ents.pid[e]!) ?? null, c = rec ? sessionOf(rec.pid) : null;
+      const pass = combat.passOf(rec), standing = c ? fieldEngine.standingOf(c) : null, tick = world.tick;
+      // Every shell the straight way between meets, as shellBetween gathers them.
+      const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+      const set = table.gather((x0 + x1) * 0.5, (y0 + y1) * 0.5 + h * 0.5, (z0 + z1) * 0.5, Math.sqrt(dx * dx + dy * dy + dz * dz) * 0.5 + h + r + 1, tick, pass, standing);
+      if (set === null || !fieldAcross(set, x0, y0, z0, x1, y1, z1, r, h)) return false;
+      // Where it would cross, the nearest place on the shell's own side, as a step is set back.
+      if (!out || !fieldPush(set, x0, y0, z0, x1, y1, z1, r, h)) return true;
+      [out[0], out[1], out[2]] = [fieldOut.x, fieldOut.y, fieldOut.z];
+      return true;
     },
     stay: (e) => {
       const rec = records.byPid.get(world.ents.pid[e]!);

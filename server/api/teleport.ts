@@ -29,10 +29,10 @@ export interface TeleportBegin {
   readonly rules: TeleportRules;
   readonly look: TeleportLook;
   /**
-   * Asked again at the move: "" while the survivor `pid` may still go, else why not. The starter refused calls the
-   * teleport off; any other survivor refused stays with what it rides.
+   * Asked at the move for each survivor and tame that would go: "" while it may, else why not. A tame is judged as its
+   * tribe would be. The starter refused calls the teleport off; any other refused stays, with what it rides or carries.
    */
-  readonly check?: (pid: number, starter: boolean) => string;
+  readonly check?: (pid: number, team: number, as: "starter" | "survivor" | "tame") => string;
 }
 
 /** Group moves between pads. */

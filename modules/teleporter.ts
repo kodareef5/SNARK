@@ -162,14 +162,16 @@ function setup(m: ModuleContext): void {
     }
     const r = rules(d);
     // At the move, asked again: what was allowed at the begin may not be now.
-    const check = (pid: number, starter: boolean): string => {
-      const s = m.world.survivor(pid);
+    const check = (pid: number, team: number, as: "starter" | "survivor" | "tame"): string => {
       const [a, b] = [pads!.get(d.id), pads!.get(t.id)];
-      if (!s || !a || !b) return "That pad is gone.";
-      const u: DeviceUser = { pid, id: s.id, name: s.name, team: s.team };
-      if (starter) return mayUse(a, u) || maySend(b, u);
-      // One taken along by another's trip: its own tribe's pad by its rank, a stranger's only while public, or from a pad still public that takes others.
-      if (mine(b, u.team)) return ranked(b, u) ? "" : "Only its tribe's owner may go to that pad.";
+      if (!a || !b) return "That pad is gone.";
+      if (as === "starter") {
+        const s = m.world.survivor(pid);
+        return s ? mayUse(a, { pid, id: s.id, name: s.name, team: s.team }) || maySend(b, { pid, id: s.id, name: s.name, team: s.team }) : "That survivor is gone.";
+      }
+      // One taken along: to its own tribe's pad by its rank (a tame by its tribe's), a stranger's only while that is public,
+      // or from a pad still public that takes others.
+      if (mine(b, team)) return as === "tame" || ranked(b, { pid, id: "", name: "", team }) ? "" : "Only its tribe's owner may go to that pad.";
       return isPublic(b) || (isPublic(a) && on("TeleportOthersOnPublicPads")) ? "" : "That pad is not public.";
     };
     const id = m.teleports.begin({ from: d.id, to: t.id, by: by.pid, chargeTicks: Math.round(num("BubbleDuration") * TICK_RATE), rules: staff(by.pid, "nocooldown") ? { ...r, combatTicks: 0 } : r, look: "pad", check });

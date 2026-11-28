@@ -36,7 +36,6 @@ import {
   writeTeleportLock,
   type TeleportEnd,
 } from "../shared/net/teleport.ts";
-import { familyOf } from "../shared/sim/families.ts";
 import { MF_DOWN, MODE_GHOST, MODE_SWIM, endDepth, headClear, stanceHeight, type MoveParams } from "../shared/sim/character.ts";
 import { F_ALIVE, F_PLAYER, F_PROP } from "../shared/sim/entities.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
@@ -128,14 +127,15 @@ interface Charge {
   state: number;
   count: number;
   units: Unit[];
-  /** Every body listed at the lock, ascending: roots and members. */
+  /** Every body listed at the lock, ascending: roots and members; and each one's generation then. */
   listed: number[];
+  listedGen: number[];
   /** The chunks round the far pad to hold awake, nearest first, and how many are held so far. */
   warm: Int32Array;
   warmed: number;
   /** The starter's unit as last found, by pid: what of it is hurt stops the charge. */
   mine: number[];
-  check: ((pid: number, starter: boolean) => string) | null;
+  check: TeleportBegin["check"] | null;
   /** The sum of the versions of the chunks the far pad's proof looked at, as they were at the begin. */
   farVersion: number;
   ahead: Int32Array;
@@ -163,8 +163,11 @@ export interface TeleportContext {
   /** Ticks since a survivor or creature last fought another tribe; Infinity for never. */
   foughtAgo(pid: number): number;
   friendly(a: number, b: number): boolean;
-  /** Whether a field bars body `e` from standing at (x, y, z), its feet there, at this tick. */
-  barred(e: number, x: number, y: number, z: number): boolean;
+  /**
+   * Whether setting body `e` from where it stands to (x1, y1, z1) takes it across a shell it may not cross, either way.
+   * With `out`, where it does, the nearest place short of the shell goes in it, if there is one.
+   */
+  crosses(e: number, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, out?: Float64Array): boolean;
   /** A tame left behind by one it followed is told to stay where it is. */
   stay(e: number): void;
   tell(pid: number, text: string): void;
@@ -202,8 +205,10 @@ export class Teleports {
   private readonly w = new BitWriter(2048);
   /** Bodies on the far pad at the go that do not go, as x, y, z, radius, top; vehicles there, by entity. */
   private readonly there: number[] = [];
-  private readonly cars: number[] = [];
+  /** The far pad's vehicles for one go: entity, middle, reach and a frame each, kept between goes. */
+  private readonly cars = { n: 0, e: new Int32Array(64), x: new Float64Array(64), z: new Float64Array(64), r: new Float64Array(64), sin: new Float64Array(64), cos: new Float64Array(64), hw: new Float64Array(64), hl: new Float64Array(64), y: new Float64Array(64), h: new Float64Array(64) };
   private stumpForms: Set<number> | null = null;
+  private readonly short = new Float64Array([NaN, NaN, NaN]);
   /** The farthest any vehicle reaches from its middle. */
   private readonly carReach: number;
   /** The chunks ahead of each pad, by its device: a pad does not move. */
@@ -313,7 +318,7 @@ export class Teleports {
     const c: Charge = {
       id, from, to, by: t.by, at, lockAt: Math.max(world.tick + 1, at - TP_LOCK_TICKS), charge, look: t.look === "plain" ? TP_LOOK_PLAIN : TP_LOOK_PAD,
       rules: t.rules, deny: new Set(t.rules.deny.flatMap((s) => { const k = world.reg.index.get(s); return k === undefined ? [] : [k]; })),
-      state: CHARGING, count, units: [], listed: [], warm: this.warmOf(to), warmed: 0, farVersion: this.versionOf(to), mine, check: t.check ?? null, ahead: this.aheadOf(to), told: new Set(), name: d?.name || "a teleporter",
+      state: CHARGING, count, units: [], listed: [], listedGen: [], warm: this.warmOf(to), warmed: 0, farVersion: this.versionOf(to), mine, check: t.check ?? null, ahead: this.aheadOf(to), told: new Set(), name: d?.name || "a teleporter",
     };
     this.charges.set(id, c);
     this.travellers.set(t.by, c);
@@ -408,6 +413,7 @@ export class Teleports {
       for (const pid of u.pids) this.travellers.set(pid, t);
     }
     listed.sort((a, b) => a - b);
+    t.listedGen = listed.map((e) => this.ctx.world.ents.gen[e]!);
     t.state = LOCKED;
     this.brace(t);
     this.send(t, (w) => writeTeleportLock(w, t.id, listed));
@@ -420,7 +426,7 @@ export class Teleports {
     if (!this.standing(t)) return this.stop(t, TP_WHY_PAD, "a pad is gone");
     const why = this.starterFault(t);
     if (why !== 0) return this.stop(t, why, why === TP_WHY_HURT ? "you were hurt" : "you left the pad");
-    const refused = t.check ? t.check(t.by, true) : "";
+    const refused = t.check ? t.check(t.by, records.byPid.get(t.by)!.team, "starter") : "";
     if (refused !== "") return this.stop(t, TP_WHY_REFUSED, refused.replace(/\.$/, "").toLowerCase());
     // A door shut or a piece come since the begin: where a piece round the far pad changed, it is proved again. Nodes
     // cannot grow there, and each body's own place is proved clear of them below.
@@ -429,29 +435,23 @@ export class Teleports {
       if (this.inCylinder(world.structs, t.to, t.to.ref)) return this.stop(t, TP_WHY_BLOCKED, "something is built on the far pad");
       if (this.walledIn(t.to, team)) return this.stop(t, TP_WHY_BLOCKED, "the far pad is walled in");
     }
-    const ents = world.ents;
     const starter = records.entOf.get(t.by)!;
     const mine = this.rootOf(starter);
     const stayed: string[] = [];
-    // Each unit is judged where it stands now: one that walked off, died or was hurt since the lock stays.
+    // Each unit is made again as it stands now, a listed body's root with all that rides or is held by it, listed or not,
+    // and every member of every unit is judged by the same rules. A unit with any member refused stays whole.
+    t.units = this.regroup(t, mine);
+    const most = Math.min(TP_MOST, Math.max(1, Math.floor(t.rules.most)));
+    let bodies = 0;
     for (const u of t.units) {
-      u.went = false;
-      if (ents.gen[u.root] !== u.gen || !this.may(u.root, t) || !this.onPad(u.root, t.from) || u.members.some((m) => ents.seat[m]! - 1 !== this.carrierOf(m, u))) {
-        if (u.root !== mine) stayed.push(`${this.nameOf(u.root)} (not on the pad)`);
-        continue;
-      }
-      if (u.root !== mine && this.hurt(u, t)) {
-        stayed.push(`${this.nameOf(u.root)} (in a fight)`);
-        continue;
-      }
-      if (u.root !== mine && t.check && u.pids.some((pid) => t.check!(pid, false) !== "")) {
-        stayed.push(`${this.nameOf(u.root)} (may not go there)`);
-        continue;
-      }
-      u.went = true;
+      let why = this.judge(u, t);
+      if (why === "" && u.root !== mine && bodies + 1 + u.members.length > most) why = "too many";
+      u.went = why === "";
+      if (u.went) bodies += 1 + u.members.length;
+      else if (u.root === mine) return this.stop(t, why === "in a fight" ? TP_WHY_HURT : why === "may not go there" ? TP_WHY_REFUSED : TP_WHY_LEFT, why === "in a fight" ? "what goes with you was in a fight" : why === "may not go there" ? "what goes with you may not go there" : "you left the pad");
+      else stayed.push(`${this.nameOf(u.root)} (${why})`);
     }
-    const me = t.units.find((u) => u.root === mine);
-    if (!me || !me.went) return this.stop(t, TP_WHY_LEFT, "you left the pad");
+    const me = t.units.find((u) => u.root === mine)!;
     // Places are proved for every unit before anyone moves: the starter's first, then the rest.
     this.farBodies(t.to);
     const spots: number[] = [];
@@ -474,6 +474,12 @@ export class Teleports {
     this.land(t);
     const gone = new Set<number>();
     for (const u of t.units) if (u.went) for (const e of [u.root, ...u.members]) gone.add(e);
+    // A body that joined a unit since the lock is told now, so every client cuts it too.
+    const all = [...new Set([...t.listed, ...gone])].sort((a, b) => a - b);
+    if (all.length !== t.listed.length) {
+      t.listed = all;
+      this.send(t, (w) => writeTeleportLock(w, t.id, all));
+    }
     const went = t.listed.map((e) => gone.has(e));
     this.send(t, (w) => writeTeleportGo(w, t.id, went));
     this.finish(t);
@@ -516,13 +522,6 @@ export class Teleports {
     return t.at - Math.max(1, t.charge);
   }
 
-  /** Whether a unit other than the starter's fought within the combat cooldown or since the charge began. */
-  private hurt(u: Unit, t: Charge): boolean {
-    const since = Math.max(t.rules.combatTicks, this.ctx.world.tick - this.startOf(t));
-    const ents = this.ctx.world.ents;
-    if (this.ctx.foughtAgo(ents.pid[u.root]!) < since) return true;
-    return u.members.some((m) => this.ctx.foughtAgo(ents.pid[m]!) < since);
-  }
 
   /** What the far pad's cylinder or its ways out hold that no body may arrive into. "" for none. */
   private farFault(to: Pad, team: number): string {
@@ -598,6 +597,45 @@ export class Teleports {
     return e;
   }
 
+  /** The units as they stand now: the root of each body the lock listed that is still that body, the starter's first. */
+  private regroup(t: Charge, mine: number): Unit[] {
+    const ents = this.ctx.world.ents;
+    const roots: number[] = [mine];
+    for (let i = 0; i < t.listed.length; i++) {
+      const e = t.listed[i]!;
+      if (ents.gen[e] !== t.listedGen[i] || (ents.flags[e]! & F_ALIVE) === 0) continue;
+      const r = this.rootOf(e);
+      if (!roots.includes(r)) roots.push(r);
+    }
+    return roots.map((root) => {
+      const u: Unit = { root, gen: ents.gen[root]!, members: [], pids: [], went: false };
+      this.membersOf(u);
+      u.members.sort((a, b) => a - b);
+      for (const e of [root, ...u.members]) if ((ents.flags[e]! & F_PLAYER) !== 0) u.pids.push(ents.pid[e]!);
+      return u;
+    });
+  }
+
+  /** Why a unit may not go now, or "": its root wholly on the pad, and every member by what it is, its fights and the module. */
+  private judge(u: Unit, t: Charge): string {
+    const { world, carry } = this.ctx;
+    const ents = world.ents;
+    if (!this.onPad(u.root, t.from)) return "not on the pad";
+    const window = Math.max(t.rules.combatTicks, world.tick - this.startOf(t));
+    for (const e of [u.root, ...u.members]) {
+      if ((ents.flags[e]! & F_ALIVE) === 0) return "not on the pad";
+      // What is in arms goes with its carrier, wild or not, but no fight is forgiven it.
+      if (!carry.held(e) && !this.may(e, t)) return "may not go";
+      const pid = ents.pid[e]!;
+      if (this.ctx.foughtAgo(pid) < window) return "in a fight";
+      if (!t.check) continue;
+      const survivor = (ents.flags[e]! & F_PLAYER) !== 0, team = ents.team[e]!;
+      if (!survivor && team === 0) continue;
+      if (t.check(pid, team, pid === t.by ? "starter" : survivor ? "survivor" : "tame") !== "") return "may not go there";
+    }
+    return "";
+  }
+
   /** Fills a unit's members: what rides or is held by its root, from the chunks round it. */
   private membersOf(u: Unit): void {
     const { world } = this.ctx;
@@ -610,12 +648,6 @@ export class Teleports {
     }
   }
 
-  /** The body a member of a unit sits on or is held by, as the unit was listed. */
-  private carrierOf(m: number, u: Unit): number {
-    const ents = this.ctx.world.ents;
-    const c = ents.seat[m]! - 1;
-    return c === u.root || u.members.includes(c) ? c : -2;
-  }
 
   /** Whether a root body's footprint ends and head lie inside the pad's disc, its feet on the pad. */
   private onPad(e: number, p: Pad): boolean {
@@ -722,7 +754,7 @@ export class Teleports {
     const ents = world.ents, reg = world.reg, dims = world.dims;
     const there = this.there;
     there.length = 0;
-    this.cars.length = 0;
+    this.cars.n = 0;
     const reach = p.r + 8 + this.carReach;
     for (let cz = Math.max(0, Math.floor((p.z - reach) / CHUNK_SIZE)); cz <= Math.min(dims.chunksZ - 1, Math.floor((p.z + reach) / CHUNK_SIZE)); cz++) {
       for (let cx = Math.max(0, Math.floor((p.x - reach) / CHUNK_SIZE)); cx <= Math.min(dims.chunksX - 1, Math.floor((p.x + reach) / CHUNK_SIZE)); cx++) {
@@ -730,7 +762,7 @@ export class Teleports {
           if ((ents.flags[e]! & F_ALIVE) === 0 || ents.seat[e] !== 0) continue;
           // A vehicle is met by its own hull, not a body's capsule.
           if (reg.vehicle[ents.kind[e]!]) {
-            if (Math.hypot(ents.x[e]! - p.x, ents.z[e]! - p.z) <= p.r + this.carReach) this.cars.push(e);
+            if (Math.hypot(ents.x[e]! - p.x, ents.z[e]! - p.z) <= p.r + this.carReach) this.addCar(e);
             continue;
           }
           const mp = reg.move[ents.kind[e]!];
@@ -782,7 +814,16 @@ export class Teleports {
         z = to.z + detCos(a) * d;
       }
       const y = to.y + (lift > FLOOR_SLACK ? lift : 0);
-      if (this.fits(e, x, y, z, yaw, reach, to, spots)) {
+      // A place just past a shell it may not cross is set back to the shell's near side, as a step would be.
+      this.short[0] = NaN;
+      if (k === 0 && this.ctx.crosses(e, ents.x[e]!, ents.y[e]!, ents.z[e]!, x, y, z, this.short) && Number.isFinite(this.short[0]!)) {
+        if (this.fits(u, this.short[0]!, y, this.short[2]!, yaw, reach, to, spots)) {
+          spots.push(this.short[0]!, y, this.short[2]!, yaw, reach);
+          return true;
+        }
+        continue;
+      }
+      if (this.fits(u, x, y, z, yaw, reach, to, spots)) {
         spots.push(x, y, z, yaw, reach);
         return true;
       }
@@ -790,8 +831,9 @@ export class Teleports {
     return false;
   }
 
-  private fits(e: number, x: number, y: number, z: number, yaw: number, reach: number, p: Pad, spots: number[]): boolean {
+  private fits(u: Unit, x: number, y: number, z: number, yaw: number, reach: number, p: Pad, spots: number[]): boolean {
     const { world } = this.ctx;
+    const e = u.root;
     const ents = world.ents, reg = world.reg, kind = ents.kind[e]!;
     const mp: MoveParams | null = reg.move[kind] ?? null;
     const r = mp ? mp.radius : reg.bodyRadius[kind]!;
@@ -808,18 +850,40 @@ export class Teleports {
       const dx = spots[i]! - x, dz = spots[i + 2]! - z, d = reach + spots[i + 4]!;
       if (dx * dx + dz * dz < d * d) return false;
     }
-    for (const car of this.cars) if (this.meetsCar(car, x, y, z, reach, h)) return false;
-    if (!placeFree(world, x, y, z, r, h) || this.ctx.barred(e, x, y, z)) return false;
+    const cars = this.cars;
+    for (let i = 0; i < cars.n; i++) {
+      const dx = x - cars.x[i]!, dz = z - cars.z[i]!, d = cars.r[i]! + reach;
+      if (dx * dx + dz * dz >= d * d) continue;
+      // The body's reach against the vehicle's plan box, where their heights meet: its hull's bound, and no hull test a try.
+      if (y >= cars.y[i]! + cars.h[i]! || y + h <= cars.y[i]!) continue;
+      const across = dx * cars.cos[i]! - dz * cars.sin[i]!, along = dx * cars.sin[i]! + dz * cars.cos[i]!;
+      const hw = cars.hw[i]!, hl = cars.hl[i]!;
+      const qa = across < -hw ? -hw : across > hw ? hw : across, ql = along < -hl ? -hl : along > hl ? hl : along;
+      if ((across - qa) * (across - qa) + (along - ql) * (along - ql) < reach * reach) return false;
+    }
+    if (!placeFree(world, x, y, z, r, h)) return false;
+    // No shell the body or its riders may not cross between where they stand and where they would arrive.
+    const ox = x - ents.x[e]!, oy = y - ents.y[e]!, oz = z - ents.z[e]!;
+    for (const m of [e, ...u.members]) if (this.ctx.crosses(m, ents.x[m]!, ents.y[m]!, ents.z[m]!, ents.x[m]! + ox, ents.y[m]! + oy, ents.z[m]! + oz)) return false;
     if (mp && mp.headRadius !== undefined && !headClear(world, mp, x, y, z, yaw)) return false;
     return !(mp && mp.endRadius !== undefined && (endDepth(world, mp, x, y, z, yaw, true) > 0 || endDepth(world, mp, x, y, z, yaw, false) > 0));
   }
 
-  /** Whether a vehicle's hull meets a body of radius `r` and height `h` standing at (x, y, z). */
-  private meetsCar(car: number, x: number, y: number, z: number, r: number, h: number): boolean {
-    const ents = this.ctx.world.ents, def = this.ctx.world.reg.vehicle[ents.kind[car]!]!, v = ents.vrow[car]!;
-    const frame = { x: ents.x[car]!, y: ents.y[car]!, z: ents.z[car]!, yaw: ents.vehicleYaw[v]!, pitch: ents.vehiclePitch[v]!, roll: ents.vehicleRoll[v]!,
-      qx: ents.vehicleQx[v]!, qy: ents.vehicleQy[v]!, qz: ents.vehicleQz[v]!, qw: ents.vehicleQw[v]!, steering: ents.steering[v]! };
-    return familyOf(def)?.meetsCapsule(def, frame, x, y, z, r, h) != null;
+  /** Notes a vehicle on the far pad once a go: its middle, reach, facing, plan box and height. */
+  private addCar(e: number): void {
+    const c = this.cars, { ents, reg } = this.ctx.world, spec = reg.vehicle[ents.kind[e]!]!.spec;
+    if (c.n === c.e.length) return;
+    const i = c.n++, yaw = ents.vehicleYaw[ents.vrow[e]!]!;
+    c.e[i] = e;
+    c.x[i] = ents.x[e]!;
+    c.z[i] = ents.z[e]!;
+    c.r[i] = Math.hypot(spec.halfWidth, spec.halfLength);
+    c.sin[i] = Math.sin(yaw);
+    c.cos[i] = Math.cos(yaw);
+    c.hw[i] = spec.halfWidth;
+    c.hl[i] = spec.halfLength;
+    c.y[i] = ents.y[e]! - 0.5;
+    c.h[i] = reg.bodyHeight[ents.kind[e]!]! + 1;
   }
 
   /** Moves a unit to its place. The bodies moved. */

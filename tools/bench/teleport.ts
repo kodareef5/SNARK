@@ -6,7 +6,7 @@ import { Teleports } from "../../server/teleport.ts";
 import type { TeleportRules } from "../../server/api/teleport.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../../tests/fixtures/map.ts";
-import { device, onPad, pad, padCamp, stand } from "../../tests/fixtures/teleport.ts";
+import { PIECE, device, onPad, pad, padCamp, stand } from "../../tests/fixtures/teleport.ts";
 import { creature, record } from "../../tests/kit/kit.ts";
 
 /** Ticks a measured trip charges: the far side's 49 chunks wake two a tick before it. */
@@ -39,7 +39,7 @@ if (process.env.PARTS) timed("farFault", faults);
 if (process.env.PARTS) timed("aheadOf", aheads);
 const parts2 = new Map(["warmOf", "inCylinder", "walledIn", "pad", "unitPids"].map((n) => [n, [] as number[]]));
 if (process.env.PARTS) for (const [n, a] of parts2) timed(n, a);
-const PARTS = ["gather", "tellNear", "send", "leftBehind", "farBodies", "spot", "move", "brace", "land", "finish", "pad", "onPad", "starterFault", "versionOf", "walledIn", "release", "standing"];
+const PARTS = ["gather", "tellNear", "send", "leftBehind", "farBodies", "spot", "move", "brace", "land", "finish", "pad", "onPad", "starterFault", "versionOf", "walledIn", "release", "standing", "regroup", "judge", "fits", "membersOf"];
 const parts = new Map(PARTS.map((n) => [n, [] as number[]]));
 if (process.env.PARTS) for (const [n, a] of parts) timed(n, a);
 const sum = (a: number[]): number => a.reduce((x, y) => x + y, 0);
@@ -180,6 +180,44 @@ function cold(): { begin: number; tick: number; chunks: number } {
   return { begin: median(costs), tick: busy[Math.floor(busy.length * 0.99)]!, chunks };
 }
 
+/** A go of three dozen dodos onto a far pad crowded with 14 parked cars, after a bare trip there and back: its median. */
+function crowded(): number {
+  const out: number[] = [];
+  for (let camp = 0; camp < 3; camp++) {
+    console.log = () => {};
+    const { h, ada, at } = padCamp({ items: { [PIECE]: 2 } });
+    const a = pad(h, ada, at);
+    const b = pad(h, ada, { x: at.x + 80, z: at.z });
+    const ids = [device(h, a).id, device(h, b).id];
+    for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
+      if ((i === 0 && j === 0) || Math.hypot(i, j) * 2.6 > 9) continue;
+      creature(h, "dodo", onPad(h, a, i * 2.6, j * 2.6));
+    }
+    const trip = (from: number, to: number, pad: number): number => {
+      stand(h, ada, pad);
+      fires.length = 0;
+      const id = h.host.teleports.begin({ from, to, by: record(h, ada).pid, chargeTicks: CHARGE, rules: RULES, look: "pad" });
+      if (typeof id === "string") throw new Error(id);
+      for (let k = 0; k <= CHARGE; k++) h.server.tick();
+      return fires[0]!;
+    };
+    trip(ids[0]!, ids[1]!, a);
+    trip(ids[1]!, ids[0]!, b);
+    const team = record(h, ada).team;
+    for (let i = -2; i <= 2; i++) for (let j = -1; j <= 1; j++) if (i !== 0 || j !== 0) {
+      const p = onPad(h, b, i * 4.2, j * 6.5);
+      h.host.spawnVehicle("core:compact", p.x, p.z, team, 0, { y: p.y });
+    }
+    h.run(2000);
+    for (const a2 of parts.values()) a2.length = 0;
+    out.push(trip(ids[0]!, ids[1]!, a));
+    console.log = quiet;
+    if (process.env.PARTS) console.error(`  crowded go: ${[...parts].filter(([, a2]) => a2.length > 0).map(([n, a2]) => `${n} ${sum(a2).toFixed(0)}/${a2.length}`).join(", ")} µs`);
+    h.host.shutdown();
+  }
+  return median(out);
+}
+
 const idle = (): number => {
   console.log = () => {};
   const { h } = padCamp();
@@ -194,7 +232,7 @@ const idle = (): number => {
 };
 
 const rows: [string, number, string, number][] = [];
-const only = process.argv.includes("--cold");
+const only = process.argv.includes("--cold") || process.argv.includes("--crowded");
 const five = only ? { loop: 0, begin: 0, lock: 0, fire: 0, went: 0, offered: 0 } : trips("dodo", 4, 41, true);
 rows.push(["begin, one call timed", five.begin, "µs", 0], ["begin and cancel, in a loop", five.loop, "µs", 60], ["lock, 5 bodies", five.lock, "µs", 0], ["go, 5 bodies", five.fire, "µs", 80]);
 const forty = only ? five : trips("dodo", 39, 41, true);
@@ -202,7 +240,8 @@ rows.push(["lock, 40 bodies", forty.lock, "µs", 0], ["go, 40 bodies", forty.fir
 const rexes = only ? five : trips("rex", 63, 21, false);
 rows.push(["lock, 64 rexes offered", rexes.lock, "µs", 0], ["go, 64 rexes offered", rexes.fire, "µs", 1000], ["rexes that fit and went", rexes.went, "bodies", 0]);
 rows.push(["step with nothing under way", idle(), "µs", 0]);
-const woods = cold();
+rows.push(["go, 36 dodos among 14 parked cars", crowded(), "µs", 1000]);
+const woods = process.argv.includes("--crowded") ? { begin: 0, tick: 0, chunks: 0 } : cold();
 rows.push(["begin, far pad in cold woods", woods.begin, "µs", 60], ["far side waking, p99 tick", woods.tick, "µs", 500]);
 console.log("row".padEnd(30), "value".padStart(10), "gate".padStart(8));
 for (const [name, v, unit, gate] of rows) console.log(name.padEnd(30), `${v.toFixed(2)} ${unit}`.padStart(12), gate > 0 ? `${gate} ${unit}` : "");
