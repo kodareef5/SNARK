@@ -84,6 +84,8 @@ export interface DeviceDef {
 /** A module's devices, kept by kind and by tribe as they are placed and removed. */
 export interface DeviceIndex {
   get(id: number): DeviceView | null;
+  /** The device of this def whose piece is at structure ref `ref` (as an event names a piece), or null. */
+  atRef(ref: number): DeviceView | null;
   /** A tribe's devices of this def, or of one of its kinds. */
   of(team: number, kind?: string): readonly DeviceView[];
   count(team: number, kind?: string): number;

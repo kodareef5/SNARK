@@ -1,7 +1,9 @@
 // Where a body may be put, and where one found inside something is set. Nodes join the collision world only round players, so a
 // place is also tested against the nodes the map puts in chunks nobody has loaded, as they stand.
 
-import { fieldAcross } from "../shared/sim/field-set.ts";
+import { fieldAcross, type FieldSet } from "../shared/sim/field-set.ts";
+import type { FieldStanding } from "../shared/sim/fields.ts";
+import { FIELD_BAR_IN, FIELD_BAR_OUT, FIELD_STOP_IN, FIELD_STOP_OUT } from "../shared/sim/field-flags.ts";
 import { CHUNK_SIZE, chunkCount, chunkCx, chunkCz, type MapDims } from "../shared/coords.ts";
 import { TAU, detCos, detSin } from "../shared/math/scalar.ts";
 import { MODE_GHOST, stanceHeight } from "../shared/sim/character.ts";
@@ -117,13 +119,56 @@ export function placeFree(world: ServerWorld, x: number, y: number, z: number, r
  * Whether setting a body of team `team` from (x0, y0, z0) to (x1, y1, z1), outside its own step (a dismount, a drop, a
  * seat's exit), takes it across a shell it does not pass: such a place is not free for it.
  */
-export function shellBetween(world: ServerWorld, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, h: number, team: number): boolean {
+export function shellBetween(world: ServerWorld, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, h: number, team: number, standing: FieldStanding | null = null): boolean {
   const t = world.shells;
   if (!t || t.rows === 0) return false;
   const mx = (x0 + x1) * 0.5, my = (y0 + y1) * 0.5 + h * 0.5, mz = (z0 + z1) * 0.5;
   const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
-  const set = t.gather(mx, my, mz, Math.sqrt(dx * dx + dy * dy + dz * dz) * 0.5 + h + r + 1, world.tick, team);
+  const set = t.gather(mx, my, mz, Math.sqrt(dx * dx + dy * dy + dz * dz) * 0.5 + h + r + 1, world.tick, team, standing);
   return set !== null && fieldAcross(set, x0, y0, z0, x1, y1, z1, r, h);
+}
+
+/**
+ * The shells within `reach` of (x, y, z) that body `e` may not cross: its session's standing where one steps it, else its
+ * team's. For whatever moves a body outside players.ts: a ragdoll, a car nobody drives, a thing thrown. Null for none.
+ */
+export function shellsFor(world: ServerWorld, e: number, x: number, y: number, z: number, reach: number): FieldSet | null {
+  const t = world.shells;
+  if (!t || t.rows === 0) return null;
+  return t.gather(x, y, z, reach, world.tick, world.ents.team[e]!, world.standingOf?.(e) ?? null);
+}
+
+/** The shells within `reach` of (x, y, z) that stop what `team` throws, as shells that bar it: for a thing in flight. */
+export function shellsStopping(world: ServerWorld, team: number, x: number, y: number, z: number, reach: number): FieldSet | null {
+  const t = world.shells;
+  const set = t && t.rows > 0 ? t.gather(x, y, z, reach, world.tick, team) : null;
+  if (!set) return null;
+  for (let k = 0; k < set.n; k++) {
+    const f = set.flags[k]!;
+    set.flags[k] = (f & ~(FIELD_BAR_IN | FIELD_BAR_OUT)) | ((f & FIELD_STOP_IN) !== 0 ? FIELD_BAR_IN : 0) | ((f & FIELD_STOP_OUT) !== 0 ? FIELD_BAR_OUT : 0);
+  }
+  return set;
+}
+
+/**
+ * The metres along the unit ray from (ox, oy, oz) to the first shell that bars body `e`'s way, within `most`, or Infinity:
+ * a hand reaching across one, as the use key does, stops there.
+ */
+export function shellAhead(world: ServerWorld, e: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, most: number): number {
+  const t = world.shells;
+  if (!t || t.rows === 0) return Infinity;
+  return t.ray(world.ents.team[e]!, ox, oy, oz, dx, dy, dz, most, world.tick, world.standingOf?.(e) ?? null, FIELD_BAR_IN, FIELD_BAR_OUT);
+}
+
+/** Whether body `a` reaching body `b` (to use, ride, carry or board it) reaches across a shell that bars `a`. */
+export function reachBarred(world: ServerWorld, a: number, b: number): boolean {
+  const t = world.shells;
+  if (!t || t.rows === 0) return false;
+  const ents = world.ents, reg = world.reg;
+  const ax = ents.x[a]!, ay = ents.y[a]! + reg.bodyHeight[ents.kind[a]!]! * 0.5, az = ents.z[a]!;
+  const dx = ents.x[b]! - ax, dy = ents.y[b]! + reg.bodyHeight[ents.kind[b]!]! * 0.5 - ay, dz = ents.z[b]! - az;
+  const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  return l > 1e-6 && shellAhead(world, a, ax, ay, az, dx / l, dy / l, dz / l, l) < l;
 }
 
 /** Metres from a body that freePlace tries places at, finely at first. */

@@ -1282,7 +1282,11 @@ export class Projectiles {
     this.ctx.combat.eye(e, this.eyeAt);
     // Check the short release segment too; a throw cannot skip a nearby roof/wall.
     const obstruction = castWorld(world, this.eyeAt[0]!, this.eyeAt[1]!, this.eyeAt[2]!, d[0]!, d[1]!, d[2]!, .5);
-    const ahead = obstruction === HIT_NONE ? .5 : Math.max(0, rayHit.t - .01);
+    let ahead = obstruction === HIT_NONE ? .5 : Math.max(0, rayHit.t - .01);
+    // Nor a shell it leans on: it is let go of outside, short of it.
+    const fields = this.ctx.combat.fields.table;
+    const shell = fields.rows > 0 ? fields.ray(this.ctx.combat.passOf(rec), this.eyeAt[0]!, this.eyeAt[1]!, this.eyeAt[2]!, d[0]!, d[1]!, d[2]!, ahead, world.tick) : Infinity;
+    if (shell < ahead) ahead = Math.max(0, shell - BLAST_OUT);
     const x = this.eyeAt[0]! + d[0]! * ahead, y = this.eyeAt[1]! + d[1]! * ahead, z = this.eyeAt[2]! + d[2]! * ahead;
     const ent = ents.create(live, x, y, z, F_PROP);
     if (ent < 0) return;

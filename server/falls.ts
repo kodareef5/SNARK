@@ -7,6 +7,7 @@
 // topples the body by its reaction instead (server/reactions.ts). A fall among structures costs more units than one in
 // the open, as its ragdoll meets more of them each substep.
 
+import { shellsFor } from "./place.ts";
 import { CHUNK_SIZE, TICK_RATE } from "../shared/coords.ts";
 import { Fall, corpseSize, layCorpse, sizeSpan, wireX, wireY, yawOf16, type FallenState } from "../shared/anim/corpse.ts";
 import { brace, layHuman, RISE_BLEND, type FallenPose } from "../shared/anim/human-fall.ts";
@@ -329,7 +330,10 @@ export class Falls {
       if (d.ticks === 0 && d.motion?.tick === this.world.tick) continue;
       const was = d.fall.still, r = d.fall.ragdoll;
       r.movers = this.cars.near(r);
+      // Its limbs may not carry it across a shell it does not pass.
+      this.world.fields = shellsFor(this.world, d.e, ents.x[d.e]!, ents.y[d.e]! + 1, ents.z[d.e]!, 8);
       d.fall.tick(this.world);
+      this.world.fields = null;
       d.ticks++;
       if ((d.fall.still && d.ticks >= DOWN_LEAST) || d.ticks >= DOWN_MOST) {
         this.rise(d);

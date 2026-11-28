@@ -1,6 +1,7 @@
 // What a session has open, and what its use key acts on. A client never names what it opens. The server casts a ray from
 // the body's eye. The bags and caches themselves, and their time, are Death's (server/death.ts).
 
+import { shellAhead } from "./place.ts";
 import { TEXT_NOTICE } from "../shared/net/protocol.ts";
 import { BTN_USE, stanceEye } from "../shared/sim/character.ts";
 import { youngScale } from "../shared/sim/breeding.ts";
@@ -168,6 +169,12 @@ export class Containers {
     const what = castWorld(world, ox, oy, oz, d[0]!, d[1]!, d[2]!, reach);
     let best = what === HIT_NONE ? reach : rayHit.t;
     this.struck = what === HIT_STRUCTURE ? rayHit.ref : -1;
+    // A hand stops at a shell that bars its body, as a wall stops it.
+    const shell = shellAhead(world, e, ox, oy, oz, d[0]!, d[1]!, d[2]!, best);
+    if (shell < best) {
+      best = shell;
+      this.struck = -1;
+    }
     let hit = -1;
     const dims = world.dims;
     const ccx = chunkCx(dims, ents.chunk[e]!);

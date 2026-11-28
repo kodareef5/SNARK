@@ -1,6 +1,7 @@
 // Taming state. The arithmetic is ARK's (shared/sim/taming.ts). Nothing steps. Each bite is a deadline computed
 // from the creature's hunger, so a tame finishes on the same tick watched or not (D77).
 
+import { reachBarred } from "./place.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import type { BitReader } from "../shared/net/codec.ts";
 import { CUE_DEAD } from "../shared/anim/pose.ts";
@@ -501,6 +502,7 @@ export class Taming {
     const dz = ents.z[e]! - ents.z[c.ent]!;
     const reach = 3.5 + world.reg.bodyRadius[rec.kind]!;
     if (c.drive !== e && dx * dx + dz * dz > reach * reach) return RESULT_FAR;
+    if (c.drive !== e && reachBarred(world, c.ent, e)) return RESULT_DENIED;
     if (c.open !== rec.pid && !this.ctx.game.mayOpen(c, rec.pid)) return RESULT_DENIED;
     c.open = c.open === rec.pid ? 0 : rec.pid;
     return RESULT_OK;

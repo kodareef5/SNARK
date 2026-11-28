@@ -1,6 +1,7 @@
 // Judges every build request. The client names a frame and a slot's key, and the server works out the pose and every check from its own rows (shared/world/lattice/place.ts).
 // A door opens by becoming another kind in the same place. Locks, PINs and box contents are a record beside the row (server/fixtures.ts).
 
+import { RANK_ADMIN } from "../shared/ranks.ts";
 import { shellBetween } from "./place.ts";
 import type { Holders } from "./holders.ts";
 import { STRUCT_UNITS } from "../shared/coords.ts";
@@ -173,6 +174,8 @@ export class Build {
   /** What the shared checks ask of this server about a place. `team` is the builder's while a request is judged. */
   private readonly site: Site;
   private team = 0;
+  /** The session whose piece is being judged, for the fields it may build in. */
+  private builder: Client | null = null;
   /** Whether `set` last found no piece in the builder's hand. */
   private bare = false;
   /** Per session, the pieces it may still set down and the tick that was counted at. */
@@ -207,7 +210,13 @@ export class Build {
       heightAt,
       body: (kind, x, y, z, yaw, tw) => this.bodyIn(kind, x, y, z, yaw, tw),
       enemy: (x, z, out) => this.enemyNear(this.team, x, z) && (this.enemyGap(this.team, x, z, out), true),
-      shell: (x, y, z, reach) => world.shells?.holds(x, y, z, reach, world.tick, this.team) ?? false,
+      // A shell that bars the builder, by its session's standing as its ghost judges; and a safe field, but for an admin.
+      shell: (x, y, z, reach) => {
+        const t = world.shells, c = this.builder;
+        if (!t || t.rows === 0) return false;
+        if (t.holds(x, y, z, reach, world.tick, this.team, c && c.ent >= 0 ? (world.standingOf?.(c.ent) ?? null) : null)) return true;
+        return !(c && (c.passwordCheats || c.rank >= RANK_ADMIN)) && t.safeHolds(x, y, z, reach, world.tick);
+      },
       full: (x, z, out) => {
         const cap = ctx.rules.num("TheMaxStructuresInRange");
         const have = cap > 0 ? world.claims.near(x, z) : 0;
@@ -1022,6 +1031,7 @@ export class Build {
     const ey = ents.y[e]! + stanceEye(reg.move[ents.kind[e]!]!, ents.stance[e]!);
     const ez = ents.z[e]!;
     this.team = rec.team;
+    this.builder = c;
     let code: number;
     // A row is reached by its first piece.
     if (planned) code = validatePlan(this.site, kind, rec.team, planned.frame, planned.k0, planned.k1, ex, ey, ez, verdict, PLAN_FILL_REACH);

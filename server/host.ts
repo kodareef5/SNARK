@@ -1,4 +1,5 @@
 import { SurvivorActivity } from "./survivor-activity.ts";
+import { bodyFields } from "../shared/sim/fields.ts";
 import { SurvivorIds, idText } from "./survivor-ids.ts";
 // The jet's family code, which a browser fetches late (shared/sim/families.ts JET_FAMILY): the server has it from the start.
 import "../shared/sim/families/jet.ts";
@@ -139,7 +140,7 @@ import { withSurfaces } from "../shared/world/structures.ts";
 import { hourOfDay, offsetForHour } from "../shared/sim/clock.ts";
 import { CAUSE_WORDS, Survival, refreshMods } from "./survival.ts";
 import { createMapWorld, provingFile, type ServerWorld } from "./world.ts";
-import { settle, settleNear } from "./place.ts";
+import { reachBarred, settle, settleNear } from "./place.ts";
 import { Spawner, wildStep } from "./spawner.ts";
 import { PART } from "./admin/parts.ts";
 import { LANE_ROW } from "./lane.ts";
@@ -1055,6 +1056,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   containers.onNearby = (c) => urban.nearbyBoard(c);
   containers.onRide = (c, e) => {
     if (impale.held(c.pid) || world.ents.seatSlot[e] === IMPALE_SLOT) return RESULT_BUSY;
+    // Nothing is ridden, carried or boarded across a shell that bars the one reaching for it.
+    if (c.ent >= 0 && reachBarred(world, c.ent, e)) return RESULT_DENIED;
     if (carry.holding(c) < 0) {
       const vehicle = urban.mount(c, e);
       if (vehicle >= 0) return vehicle;
@@ -1215,10 +1218,15 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     const d = devices.byId.get(id);
     if (d && d.ref >= 0) devices.setPower(d.ref, on);
   });
+  const NO_PIDS: readonly number[] = [];
   const fieldEngine = new FieldEngine({ world, game, records, items, deadlines, fields: combat.fields, has: (pid, perm) => {
     const s = subjectOfPid(pid);
     return s !== null && permissions.has(s, perm);
-  }, permsVersion: () => permissions.version, log: say, orbs: world.orbs, rules, deviceRec: (id) => devices.byId.get(id)?.rec ?? null, wound: (id, keep) => {
+  }, permsVersion: () => permissions.version, log: say, orbs: world.orbs, rules, riders: (c) => {
+    if (c.drive >= 0) return urban.riders(c.drive);
+    const held = carry.holding(c);
+    return held >= 0 ? [world.ents.pid[held]!] : NO_PIDS;
+  }, deviceRec: (id) => devices.byId.get(id)?.rec ?? null, wound: (id, keep) => {
     const ref = devices.byId.get(id)?.ref ?? -1;
     const t = ref >= 0 ? world.structs.chunks[ref >>> 16] : undefined;
     if (!t) return;
@@ -1228,6 +1236,14 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   } });
   game.players.fieldTable = creatures.fieldTable = world.shells = combat.fields.table;
   game.players.standingOf = (c) => fieldEngine.standingOf(c);
+  urban.fieldsFor = (e, b, riders) => {
+    const t = combat.fields.table;
+    return t.rows === 0 ? null : bodyFields(t, b.x, b.y, b.z, world.reg.bodyHeight[b.kind]!, world.reg.bodyRadius[b.kind]!, b.vx, b.vy, b.vz, world.tick, 0, fieldEngine.riddenStanding(world.ents.team[e]!, riders));
+  };
+  world.standingOf = (e) => {
+    for (const c of game.clients) if (c?.active && (c.ent === e || c.drive === e)) return fieldEngine.standingOf(c);
+    return null;
+  };
   containers.onUseBuilt = (c, ref) => build.use(c, ref);
   containers.keepsBuilt = (c, ref) => build.keeps(c, ref);
   if (persistence && !loaded!.fresh) build.decay.restore(persistence.store.meta("decay"));

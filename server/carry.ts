@@ -9,6 +9,7 @@
 // Clients see it held by CUE_HELD in its cue word and its carrier by its seat (EntityStore.seat), and draw it at the
 // carrier's palms (shared/anim/hold.ts). The server keeps it on the carrier's side of anything the arms reach into.
 
+import { reachBarred, shellBetween } from "./place.ts";
 import { AnimState, CUE_HELD, humanPose, type HumanAnim } from "../shared/anim/pose.ts";
 import { handsAt } from "../shared/anim/hold.ts";
 import { HUMAN } from "../shared/anim/human.ts";
@@ -376,7 +377,7 @@ export class Carry {
       const x = hold.x + dx * off;
       const z = hold.z + dz * off;
       const y = Math.max(groundUnder(world.hf, x, z, r), hold.y);
-      if (!capsuleFree(world, x, y, z, r, h)) continue;
+      if (!capsuleFree(world, x, y, z, r, h) || shellBetween(world, hold.x, hold.y, hold.z, x, y, z, r, h, ents.team[e]!)) continue;
       // All the way from the carrier, or a carrier against a wall would set it down on the far side.
       let clear = true;
       for (let k = 1, steps = Math.ceil(off / (r * 0.5)); k < steps && clear; k++) {
@@ -539,6 +540,8 @@ export class Carry {
       const top = ents.y[o]! + reg.bodyHeight[ents.kind[o]!]!;
       const dy = beak < ents.y[o]! ? ents.y[o]! - beak : beak > top ? beak - top : 0;
       if (Math.hypot(dx, dz, dy) > reg.reach[kind]! + reg.bodyRadius[ents.kind[o]!]! * 0.5) return false;
+      // Never across a shell that bars the bird.
+      if (reachBarred(world, e, o)) return false;
       // In front of the carrier, and in its sight.
       const ox = ents.x[o]! - hold.x;
       const oz = ents.z[o]! - hold.z;

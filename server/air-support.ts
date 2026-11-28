@@ -21,6 +21,11 @@ import type { Hitches } from "./hitches.ts";
 import type { Urban } from "./urban.ts";
 import type { Items } from "./items.ts";
 
+/** Metres from a ground drop's mark that its rack and trailer reach, for the fields it may not stand in. */
+const GROUND_DROP_REACH = 5;
+/** The nearest to the cab a mark drawn back out of a field may come. */
+const GROUND_DROP_NEAREST = 6;
+
 export interface AirSupportContext extends Omit<AirFlightContext, "valid" | "spawn"> {
   urban: Urban;
   items: Items;
@@ -228,6 +233,15 @@ export class AirSupport {
       if (!finite(ground) || Math.hypot(at.x - ground.x, at.z - ground.z) > 24) return this.tell(c, "Choose a delivery spot within 24 m of the semi.", RESULT_FAR);
       ground = { ...ground, yaw: angle(ground.yaw), y: at.y };
       if (!this.stationary(e)) return this.tell(c, "Park the semi before marking a ground delivery.", RESULT_BUSY);
+      // Nothing is set down in or across a field that bars its caller: the mark is drawn back toward the cab out of it.
+      const shells = world.shells, standing = world.standingOf?.(e) ?? null;
+      if (shells && shells.rows > 0) {
+        const away = Math.hypot(ground.x - at.x, ground.z - at.z);
+        let back = 0;
+        while (back <= away && shells.holds(ground.x + ((at.x - ground.x) * back) / away, ground.y + 1, ground.z + ((at.z - ground.z) * back) / away, GROUND_DROP_REACH, world.tick, caller.team, standing)) back++;
+        if (away - back < GROUND_DROP_NEAREST) return this.tell(c, "That spot is inside a field you cannot enter.", RESULT_DENIED);
+        if (back > 0) ground = { ...ground, x: ground.x + ((at.x - ground.x) * back) / away, z: ground.z + ((at.z - ground.z) * back) / away };
+      }
     }
     const owner = records.byPid.get(c.pid)!, paper = world.reg.index.get("core:freight_order") ?? 0;
     const pays = rules.on("AirSupportOrderRequired") && paper > 0;

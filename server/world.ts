@@ -1,5 +1,5 @@
 import type { CreatureAnim } from "../shared/anim/creature.ts";
-import type { Fields } from "../shared/sim/fields.ts";
+import type { FieldStanding, Fields } from "../shared/sim/fields.ts";
 import type { Rig } from "../shared/anim/rigs.ts";
 import { NO_CLIPS } from "../shared/anim/clip.ts";
 import { HumanAnim } from "../shared/anim/pose.ts";
@@ -64,6 +64,8 @@ export interface ServerWorld extends CollisionWorld {
   readonly unloaded: UnloadedNodes | null;
   /** The shells bodies may not cross (server/fields.ts), which a body set somewhere outside its step is held to too. */
   shells?: Fields | null;
+  /** What the session that steps body `e` was told it passes, or null where no session does (server/fields.ts). */
+  standingOf?: ((e: number) => FieldStanding | null) | null;
   /** These clips place hit zones, so they must be the ones clients draw with. With none, bodies rest in a T-pose. */
   anim: HumanAnim;
   /** Creature skeletons by rig id, from the same pack as the clips. Empty without one. */

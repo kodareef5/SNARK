@@ -15,6 +15,7 @@ import { chunkAt, mapSizeX, mapSizeZ } from "../coords.ts";
 import { detAtan2, detCos, detSin, len3 } from "../math/scalar.ts";
 import { quatMul, quatNormalize, quatRotate, quatUnrotate } from "../math/quat.ts";
 import type { CollisionWorld } from "../world/collide.ts";
+import { fieldOut, fieldPush, type FieldSet } from "../sim/field-set.ts";
 import { capsuleHull, hullPush } from "../world/convex.ts";
 import { frame, frameOf } from "../world/frame.ts";
 import type { Heightfield } from "../world/heightfield.ts";
@@ -1536,6 +1537,7 @@ export class Ragdoll {
   }
 
   private collide(world: CollisionWorld, i: number, extra = -1): void {
+    if (extra < 0 && world.fields) this.shells(world.fields, i);
     this.terrain(world.hf, i, extra);
     for (let m = 0; m < this.movers.length && m < MOST_MOVERS; m++) this.moverBoxes(m, i, extra);
     for (let k = 0; k < this.nRefs; k++) {
@@ -1543,6 +1545,14 @@ export class Ragdoll {
       this.boxes(store === 1 ? world.nodes! : world.structs, this.refs[k]!, i, extra);
       if (store === 2) this.parts(world.structs, this.refs[k]!, i, extra);
     }
+  }
+
+  /** Holds body `i` to the shells it may not cross (shared/sim/field-set.ts), as a ball about its middle. */
+  private shells(fs: FieldSet, i: number): void {
+    const r = this.rad[i]!, x = this.x, px = this.px, o = i * 3;
+    if (!fieldPush(fs, px[o]!, px[o + 1]! - r, px[o + 2]!, x[o]!, x[o + 1]! - r, x[o + 2]!, r, r + r)) return;
+    this.touched = true;
+    this.push(i, 0, 0, 0, fieldOut.x - x[o]!, fieldOut.y + r - x[o + 1]!, fieldOut.z - x[o + 2]!);
   }
 
   /** Pushes body `i` out of the ground at points along its own or an attached capsule. */

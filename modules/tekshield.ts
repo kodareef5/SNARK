@@ -7,6 +7,7 @@ import type { DeviceView, Panel } from "../server/api/device.ts";
 import type { FieldSpec, FieldView } from "../server/api/fields.ts";
 import { FIELD_BAR_IN, FIELD_BAR_OUT, FIELD_STOP_IN } from "../server/api/fields.ts";
 import type { ModuleContext, ModuleDef, SettingDecl } from "../server/api/module.ts";
+import { TICK_RATE } from "../shared/coords.ts";
 
 const KINDS = ["core:tek_shield", "core:tek_shield_on"];
 const TAG = "tekshield";
@@ -44,6 +45,8 @@ interface Bag {
   radius: number;
   open: boolean;
   field: number;
+  /** The tick a broken shield may rise again from, 0 for none: kept through its switch, a restart, and no pickup. */
+  downUntil: number;
 }
 
 function tekShield(m: ModuleContext): void {
@@ -61,7 +64,7 @@ function tekShield(m: ModuleContext): void {
   const powered = (d: DeviceView): boolean => d.powered || !m.rules.on("TekShieldRequiresPower");
   const bagOf = (d: DeviceView): Bag => {
     const b = d.bag;
-    return { on: b.on !== false, radius: Number(b.radius ?? minR()), open: b.open === true, field: typeof b.field === "number" ? b.field : -1 };
+    return { on: b.on !== false, radius: Number(b.radius ?? minR()), open: b.open === true, field: typeof b.field === "number" ? b.field : -1, downUntil: Number(b.downUntil ?? 0) };
   };
   const keep = (d: DeviceView, bag: Bag): void => {
     Object.assign(d.bag, bag);
@@ -82,11 +85,22 @@ function tekShield(m: ModuleContext): void {
     wound: m.rules.on("TekShieldBreaksGenerator") ? 0 : 0.1, eject: m.rules.on("TekShieldEjectsOnLogin"),
   });
 
-  /** Raises or takes down the device's dome as its switch and power say. */
+  /** Looks at a broken shield again as its wait ends: timers are not saved, so a restart asks again through resume. */
+  const waitOut = (d: DeviceView, until: number): void => {
+    const id = d.id;
+    m.after(Math.max(1, until - m.world.tick), () => {
+      const now = devices.get(id);
+      if (now) sync(now);
+    });
+  };
+
+  /** Raises or takes down the device's dome as its switch and power say, and not while a break waits out its delay. */
   const sync = (d: DeviceView): void => {
     const bag = bagOf(d);
     const f = fieldOf(d, bag);
-    const want = bag.on && powered(d);
+    const waiting = bag.downUntil > m.world.tick;
+    const want = bag.on && powered(d) && !(waiting && !f);
+    if (bag.on && powered(d) && waiting && !f) waitOut(d, bag.downUntil);
     if (want && !f) {
       const id = m.fields.raise(specOf(d, bag));
       if (typeof id === "string") m.log(`${where(d)}: ${id}`);
@@ -109,6 +123,7 @@ function tekShield(m: ModuleContext): void {
     const f = fieldOf(d, bag);
     if (!bag.on) return "Switched off.";
     if (!powered(d)) return "No power: a lit Tek Generator of the tribe must reach it.";
+    if (!f && bag.downUntil > m.world.tick) return `Broken: it may rise in ${clock((bag.downUntil - m.world.tick) / TICK_RATE)}.`;
     if (!f) return "Down.";
     const fuel = Number.isFinite(f.fuel) ? `; element for ${clock(f.fuel)}` : "";
     if (f.state === "charging") return `Charging${fuel}.`;
@@ -134,7 +149,7 @@ function tekShield(m: ModuleContext): void {
     actions: ["open", "toggle", "radius", "door"],
     on: {
       placed: (d) => {
-        keep(d, { on: true, radius: minR(), open: false, field: -1 });
+        keep(d, { on: true, radius: minR(), open: false, field: -1, downUntil: 0 });
         log(d.team, `${where(d)} was placed.`);
         sync(d);
       },
@@ -193,13 +208,23 @@ function tekShield(m: ModuleContext): void {
         if (!d) return;
         const who = by !== 0 ? m.world.survivor(by)?.name ?? "someone" : "something";
         log(d.team, `${where(d)} was broken by ${who}.`);
-        if (!m.rules.on("TekShieldBreaksGenerator")) m.fields.respawn(f.id, num("ShieldRespawnDelayInSeconds"));
+        if (m.rules.on("TekShieldBreaksGenerator")) return;
+        const delay = num("ShieldRespawnDelayInSeconds");
+        keep(d, { ...bagOf(d), downUntil: m.world.tick + Math.round(delay * TICK_RATE) });
+        m.fields.respawn(f.id, delay);
       },
       respawned: (f) => {
         const d = devices.get(f.device ?? -1);
         if (d) log(d.team, `${where(d)} is rising again.`);
       },
     },
+  });
+
+  // A broken shield is not picked up to be set down again whole.
+  m.on("structure.act", (e) => {
+    if (e.data.action !== "pickup") return;
+    const d = devices.atRef(Number(e.data.ref));
+    if (d && bagOf(d).downUntil > m.world.tick) e.refuse("A broken tek shield cannot be picked up until it may rise again.");
   });
 
   m.on("build.place", (e) => {
@@ -213,6 +238,8 @@ function tekShield(m: ModuleContext): void {
     const apart = num("MinShieldPlacementDistanceInFoundations") * FOUNDATION;
     if (devices.near(x, z, apart).length > 0) return e.refuse(`A tek shield must be ${apart} m from another.`);
     if (m.fields.at(x, Number(e.data.y) + 1, z).some((f) => f.owner !== team)) return e.refuse("Not inside another's field.");
+    // Its dome at the smallest would overlap one standing near.
+    if (m.fields.near(x, z, minR() + 4096).some((f) => Math.hypot(f.x - x, f.y - Number(e.data.y), f.z - z) < minR() + f.radius)) return e.refuse("Its field would overlap another.");
   });
 }
 
