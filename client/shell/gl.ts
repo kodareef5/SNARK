@@ -164,6 +164,14 @@ export class GlRenderer {
   /** The light target's format and samples (post.ts), or 0 where the device has none. */
   light = 0;
   private samples = 0;
+  /**
+   * Bench-only switches from a bench page's `?probe=a,b` (main.ts), to measure what parts of a frame cost. Empty in play.
+   * canvasaa0, canvasdepth0: the canvas without its own 4x samples, or depth. samples1: the light target with no
+   * multisampling. fmt11: the light target as R11F_G11F_B10F, half the bytes. depthfirst: the scene's depth discarded
+   * before the resolve, not after. finishhalf: the finish drawn into a quarter of the canvas (the picture is wrong).
+   * aniso1, aniso4: texture filtering held to 1x or 4x.
+   */
+  static probes: ReadonlySet<string> = new Set();
   /** The most anisotropy the card filters with, 0 for none: asked once, since asking waits for the card. */
   private mostAnisotropy = 0;
   /**
@@ -351,7 +359,7 @@ export class GlRenderer {
   private readonly transparentStage: boolean;
   constructor(canvas: HTMLCanvasElement, pack: Pack, hf: Heightfield, manifest: Manifest, forced: string | null = null, transparentStage = false, readAtlas?: ReadAtlas) {
     this.transparentStage = transparentStage;
-    const gl = canvas.getContext("webgl2", { alpha: transparentStage, antialias: true, powerPreference: "high-performance" });
+    const gl = canvas.getContext("webgl2", { alpha: transparentStage, antialias: !GlRenderer.probes.has("canvasaa0"), depth: !GlRenderer.probes.has("canvasdepth0"), powerPreference: "high-performance" });
     if (!gl) throw new Error("WebGL2 is not available in this browser");
     this.gl = gl;
     const atlas = pack.header.details?.atlas;
@@ -394,8 +402,8 @@ export class GlRenderer {
       if (!gl.getExtension("EXT_color_buffer_float")) return 0;
       return (gl.getInternalformatParameter(gl.RENDERBUFFER, f, gl.SAMPLES) as Int32Array | null)?.[0] ?? 0;
     };
-    this.light = LIGHT_FORMATS.find((f) => most(f) > 0) ?? 0;
-    this.samples = this.light && Math.min(LIGHT_SAMPLES, most(this.light));
+    this.light = (GlRenderer.probes.has("fmt11") ? LIGHT_FORMATS.slice(1) : LIGHT_FORMATS).find((f) => most(f) > 0) ?? 0;
+    this.samples = GlRenderer.probes.has("samples1") ? 0 : this.light && Math.min(LIGHT_SAMPLES, most(this.light));
     this.post = { size: "", w: 0, h: 0, drawn: [0, 0], extent: this.post.extent, fbs: [], tex: [], bufs: [], mirage: null, mirageFb: null };
     this.shadow = { texture: null, targets: [], size: 0 };
     this.open = { texture: null, size: 0 };
@@ -798,7 +806,8 @@ export class GlRenderer {
 
   /** Reads the texture bound to `target` for the angle it is seen at, as far as the frame's tier asks and the card offers. */
   private anisotropy(target: number): void {
-    if (this.mostAnisotropy > 0) this.gl.texParameterf(target, 0x84fe, Math.max(1, Math.min(this.warmed!.anisotropy, this.mostAnisotropy)));
+    const most = GlRenderer.probes.has("aniso1") ? 1 : GlRenderer.probes.has("aniso4") ? 4 : this.mostAnisotropy;
+    if (this.mostAnisotropy > 0) this.gl.texParameterf(target, 0x84fe, Math.max(1, Math.min(this.warmed!.anisotropy, most)));
   }
 
   /** Rows of a world finish's picture into its layer of its role's array, which is made at the side the frame asks when first written. */
@@ -1996,6 +2005,7 @@ export class GlRenderer {
     const gl = this.gl, t = this.post, levels = Math.min(p.frame[FRAME.levels]!, t.tex.length - 1), [w, h] = this.post.drawn;
     this.mark(PASS_FINISH);
     if (this.miraged && this.bodied) this.mirageMask(p);
+    if (GlRenderer.probes.has("depthfirst")) gl.invalidateFramebuffer(gl.DRAW_FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, t.fbs[0]!);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, t.fbs[1]!);
     if (t.fbs[0] !== t.fbs[1]) gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
@@ -2033,7 +2043,8 @@ export class GlRenderer {
     const gl = this.gl, t = this.post, [w, h] = this.post.drawn, cw = gl.drawingBufferWidth, ch = gl.drawingBufferHeight;
     const prog = this.use(n, p);
     gl.bindFramebuffer(gl.FRAMEBUFFER, to < 0 ? null : t.fbs[to + 1]!);
-    gl.viewport(0, 0, to < 0 ? cw : Math.max(1, w >> levelShift(to)), to < 0 ? ch : Math.max(1, h >> levelShift(to)));
+    const whole = GlRenderer.probes.has("finishhalf") ? 1 : 0;
+    gl.viewport(0, 0, to < 0 ? cw >> whole : Math.max(1, w >> levelShift(to)), to < 0 ? ch >> whole : Math.max(1, h >> levelShift(to)));
     gl.activeTexture(gl.TEXTURE0 + UNIT.details);
     gl.bindTexture(gl.TEXTURE_2D, t.tex[from]!);
     const tw = Math.max(1, t.w >> tapShift(from, to)), th = Math.max(1, t.h >> tapShift(from, to));
