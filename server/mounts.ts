@@ -19,6 +19,7 @@ import { HUMAN } from "../shared/anim/human.ts";
 import { MOUNT_EMPTY, MOUNT_FIRING, MOUNT_HOLDING, MOUNT_IDLE, SHOT_UNITS, lead, periodUnits, rateUnits, shotAt, shotTick } from "../shared/sim/mount.ts";
 import { MOUNT_ROWS, writeMountRow, writeMountsHead, writeOwnMount } from "../shared/net/mounts.ts";
 import { OWN_MOUNT, S_MOUNTS } from "../shared/net/protocol.ts";
+import { YAW_UNITS } from "../shared/coords.ts";
 import { F_ALIVE, F_PLAYER } from "../shared/sim/entities.ts";
 import { HIT_NONE, castWorld } from "../shared/world/ray.ts";
 import type { Combat } from "./combat.ts";
@@ -1050,7 +1051,7 @@ export class Mounts {
     const { world } = this.ctx;
     const t = world.structs.chunks[ref >>> 16]!, slot = ref & 65535;
     const f = this.facets[s]!;
-    const yaw = t.yaw[slot]!, c = Math.cos(yaw), n = Math.sin(yaw);
+    const yaw = (t.yaw[slot]! / YAW_UNITS) * Math.PI * 2, c = Math.cos(yaw), n = Math.sin(yaw);
     this.ref[s] = ref;
     this.bySlot.set(ref, s);
     this.px[s] = t.x[slot]! + f.pivot[0] * c + f.pivot[2] * n;
