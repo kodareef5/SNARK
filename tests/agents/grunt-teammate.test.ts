@@ -97,6 +97,19 @@ test("it joins its owner's tribe by itself, turns a stranger's down, and finds i
   expect(Math.hypot(t.s.own.x - t.mako.session.own.x, t.s.own.z - t.mako.session.own.z)).toBeLessThan(6);
 });
 
+test("too heavy to walk, give leaves some on the ground, says where, and brings the rest", async () => {
+  const t = await team();
+  await t.typed(t.mako, `tp ${t.g.x + 20} ${t.g.z + 40}`);
+  t.h.say(t.s, "give wood 30");
+  t.h.say(t.s, "give stone 260");
+  expect(await t.until(() => !!t.rt.belief.self?.status.includes("overloaded"), 10_000)).toBe(true);
+  const gave = t.rt.start("give", {});
+  expect(await t.until(() => gave.status !== "running", 90_000)).toBe(true);
+  expect(gave.status).toBe("done");
+  expect(gave.result!.summary).toMatch(/I had to leave on the ground at .* to be able to walk/);
+  expect(Math.hypot(t.s.own.x - t.mako.session.own.x, t.s.own.z - t.mako.session.own.z)).toBeLessThan(6);
+});
+
 test("give puts what it gathered at its owner's feet, and it goes to a pin and to a place in the map's numbers", async () => {
   const t = await team();
   t.h.say(t.s, "give wood 30");

@@ -101,7 +101,7 @@ function destination(b: Belief, args: Record<string, unknown>): { point: () => V
   // The owner, seen or where the map shows them; a mark on the map; or a place as the map screen's two numbers name it.
   // An owner named by id, out of sight, is tracked as the owner is: the id's last place goes stale.
   const named = typeof args.to === "string" ? b.things.get(args.to) : undefined;
-  const ownerById = !!named?.name && b.owners.some((o) => o.toLowerCase() === named.name!.toLowerCase()) && b.age(named.seen) > 3000;
+  const ownerById = typeof args.to === "string" && (named ? !!named.name && b.owners.some((o) => o.toLowerCase() === named.name!.toLowerCase()) && b.age(named.seen) > 3000 : b.ownerIds.has(args.to));
   if (args.to === "owner" || ownerById) {
     const o = b.owner();
     return { point: () => b.owner()?.pos ?? null, to: o?.seen ? o.id! : null, label: o?.name ?? "my owner" };
@@ -508,8 +508,19 @@ export function* craft(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
 /** Hands things to someone: walks up to them and lets the things fall at their feet, where they take them up. */
 function* give(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
   const b = ctx.belief;
-  const stuck = heavy(b);
-  if (stuck) return { ...stuck, summary: "I carry too much to walk it over: game_do stash it in a box near, or come and take some" };
+  // Rooted by the load: lightened here first, the biggest stack of what is not gear at a time, until it can walk.
+  const left: Record<string, number> = {};
+  for (let k = 0; k < 40 && heavy(b); k++) {
+    const slot = [...(b.inventory?.slots ?? [])].filter((x) => x.kind === "resource" || x.kind === "food").sort((p, q) => q.count - p.count)[0];
+    if (!slot) break;
+    const since = b.selfAt;
+    const [o] = yield* ctx.body.settle(ctx.body.act([{ control: "items", op: "drop", slot: slot.slot, count: slot.count }], `lighten ${slot.item}`), 5000);
+    if (o?.status === "completed") left[slot.item] = (left[slot.item] ?? 0) + slot.count;
+    yield { until: () => b.selfAt > since + 500, ms: 2000 };
+  }
+  const lightened = Object.entries(left).map(([k, v]) => `${v} ${k}`).join(", ");
+  const leftAt = b.self?.map_ref ? `${b.self.map_ref} on the map` : `${Math.round(b.pos[0])}, ${Math.round(b.pos[2])}`;
+  if (heavy(b)) return { status: "blocked", summary: "I carry too much to walk it over even with the rest put down: come and take some", data: { reason: "weight" } };
   const { point, to, label } = destination(b, { to: args.to ?? "owner" });
   if (!point()) return { status: "failed", summary: `I don't know where ${label} is` };
   const r = yield* ctx.body.goTo(point, 2.5, { ...(to ? { ignore: to } : {}), dangers: () => dangerCosts(b) });
@@ -527,8 +538,9 @@ function* give(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResul
     if (o?.status === "completed") given[slot.item] = (given[slot.item] ?? 0) + count;
   }
   const words = Object.entries(given).map(([k, v]) => `${v} ${k}`).join(", ");
-  if (!words) return { status: "blocked", summary: want || names ? "I carry none of that" : "I carry nothing gathered to give", data: { reason: "nothing" } };
-  return { status: "done", summary: `put ${words} at ${label}'s feet, for them to take up`, data: { given } };
+  const behind = lightened ? `; ${lightened} I had to leave on the ground at ${leftAt} to be able to walk` : "";
+  if (!words) return { status: lightened ? "done" : "blocked", summary: lightened ? `nothing else to give${behind}` : want || names ? "I carry none of that" : "I carry nothing gathered to give", data: { reason: "nothing", left } };
+  return { status: "done", summary: `put ${words} at ${label}'s feet, for them to take up${behind}`, data: { given, ...(lightened ? { left } : {}) } };
 }
 
 /** A mark on the map for the team: where it stands, or at x and z; or one taken away. */

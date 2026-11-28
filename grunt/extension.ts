@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { nearest } from "./build.ts";
 import { BLUEPRINTS } from "./blueprints.ts";
 import { Agenda } from "./agenda.ts";
+import { compass } from "./belief.ts";
 import { brief, BriefDelivery, type Goal, type Situation } from "./brief.ts";
 import { missing } from "./kit.ts";
 import { compile } from "./layout.ts";
@@ -434,7 +435,9 @@ export default function grunt(pi: PiExtensionAPI): void {
       lastDue = key;
       idleSince = Date.now();
       const kitShort = missing(mind.rt.belief);
-      const lines = due.slice(0, 4).map((t) => `${t.id} (${t.priority}): ${t.text}${t.key === "loadout" && kitShort.length ? ` [missing: ${kitShort.join(", ")}]` : t.key === "loadout" ? " [complete: mark it done]" : ""}`);
+      const b = mind.rt.belief;
+      const pins = b.marks.filter((m) => m.kind === "resource").map((m) => `${m.id}${m.label ? ` "${m.label}"` : ""} ${Math.round(b.distance([m.x, 0, m.z]))} m ${compass(b.yawTo([m.x, 0, m.z]))}`);
+      const lines = due.slice(0, 4).map((t) => `${t.id} (${t.priority}): ${t.text}${t.key === "loadout" && kitShort.length ? ` [missing: ${kitShort.join(", ")}]` : t.key === "loadout" ? " [complete: mark it done]" : t.key === "pins" ? (pins.length ? ` [resource pins now: ${pins.join("; ")}]` : " [no resource pins now: put it off]") : ""}`);
       wake({ kind: "need", t: mind.rt.belief.now, text: `nothing is asked of you. Due on your agenda, first things first:\n${lines.join("\n")}\nStart the first that needs doing now (game_do with "todo": its id, and it is marked done when the task is). An owner's silence is not an order to wait: being useful unasked is what they want. Put a chore off only when it cannot be done at all, and then start the next. An owner's word comes first.`, data: { idle: true, due: due.map((t) => t.id) } });
       return;
     }

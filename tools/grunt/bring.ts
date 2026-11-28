@@ -56,6 +56,7 @@ const quit = (code = 0) => {
   setTimeout(() => process.exit(code), 300);
 };
 process.on("SIGINT", () => (console.log(`\n${name} goes home.`), quit()));
+process.on("SIGTERM", () => quit());
 
 // The gateway: one survivor a connection, on this machine only.
 const port = await freePort();
@@ -95,6 +96,7 @@ createInterface({ input: pi.stdout! }).on("line", (line) => {
     return;
   }
   if (e.type === "extension_ui_request" && e.method === "notify") console.log(`  ${e.message}`);
+  if (e.type === "message_end" && e.message?.role === "custom") console.log(`  [game] ${String(e.message.content).replace(/^\[game\] /, "").split("\n").slice(0, 6).join(" | ").slice(0, 300)}`);
   if (e.type === "tool_execution_start" && e.toolName === "game_do") console.log(`  → ${JSON.stringify(e.args).slice(0, 160)}`);
   if (e.type === "tool_execution_start" && e.toolName === "game_say") console.log(`  ${name}: ${String(e.args?.text ?? "")}`);
   if (e.type === "message_end" && e.message?.role === "assistant") {

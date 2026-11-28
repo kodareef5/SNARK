@@ -55,8 +55,9 @@ export class Belief {
   mates: [number, number][] = [];
   matesAt = -Infinity;
   reference: MapReference | null = null;
-  /** Whose word the character follows (the runtime's owners). */
+  /** Whose word the character follows (the runtime's owners), and the ids they have been seen by. */
   owners: string[] = [];
+  readonly ownerIds = new Set<string>();
   readonly chat: { t: number; from: string; from_id?: string; text: string; channel: string; voice?: ChatLine["voice"]; read: boolean }[] = [];
   readonly heard: Heard[] = [];
   readonly events: GameEvent[] = [];
@@ -97,6 +98,7 @@ export class Belief {
     let last: Remembered | null = null;
     for (const t of this.things.values()) {
       if (t.kind !== "player" || !t.name || !names.includes(t.name.toLowerCase())) continue;
+      this.ownerIds.add(t.id);
       if (this.age(t.seen) < 3000) return { name: t.name, pos: t.pos, id: t.id, seen: true };
       if (!last || t.seen > last.seen) last = t;
     }
