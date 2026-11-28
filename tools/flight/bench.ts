@@ -7,6 +7,7 @@
 // and the cost of one look alone (ticks with exactly one look). `--base` flies the plain seek with no look, for the floor;
 // `--kite` gives every flyer a kite.
 
+import { openSync, readSync } from "node:fs";
 import { PART } from "../../server/admin/parts.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { PRICES, type Prices } from "../../shared/flight/pilot.ts";
@@ -84,6 +85,9 @@ export interface BenchResult {
   p99: number;
   p999: number;
   worst: number;
+  /** The flight part with the thread's wait for a core taken out: 99th percentile and worst, ms. */
+  ownP99: number;
+  ownWorst: number;
   creatures: number;
   /** Looks and look-ahead steps a tick, mean; looks cut by the cap, in all. */
   looks: number;
@@ -102,11 +106,20 @@ export function bench(n: number, seconds: number, steps: number): BenchResult {
   host.rules.assign("FlightStepsPerTick", String(steps), "console");
   for (const lap of laps) send(l, lap);
   const ticks = seconds * TICK_RATE;
-  const times: number[] = [], creature: number[] = [], one: number[] = [], looks: number[] = [], stepped: number[] = [];
+  const times: number[] = [], own: number[] = [], creature: number[] = [], one: number[] = [], looks: number[] = [], stepped: number[] = [];
+  // The flight step's wait on the run queue, by the kernel's count: a desktop's other threads take a core for 3 ms at a time.
+  const sched = schedWait(), inner = flight.step.bind(flight);
+  let waited = 0;
+  flight.step = (tick: number): void => {
+    const q0 = sched();
+    inner(tick);
+    waited += sched() - q0;
+  };
   let lastLooks = 0, lastSteps = 0, cut0 = flight.budget.cutCap;
   // Each flyer starts a second after the one before, so their looks do not fall on the same ticks.
   for (let t = 0; t < ticks + 2 * TICK_RATE; t++) {
     const f0 = parts.all[PART.flight]!, c0 = parts.all[PART.creatures]!;
+    waited = 0;
     l.tick();
     for (const lap of laps) {
       const f = flight.get(lap.e);
@@ -126,6 +139,7 @@ export function bench(n: number, seconds: number, steps: number): BenchResult {
     lastLooks = flight.budget.decisions;
     lastSteps = flight.budget.steps;
     times.push(ms);
+    own.push(Math.max(0, ms - waited / 1000));
     creature.push(parts.all[PART.creatures]! - c0);
     looks.push(dl);
     stepped.push(ds);
@@ -135,6 +149,7 @@ export function bench(n: number, seconds: number, steps: number): BenchResult {
   const out: BenchResult = {
     flyers: n,
     mean: r3(totalMs / times.length), median: r3(quantile(times, 0.5)), p99: r3(quantile(times, 0.99)), p999: r3(quantile(times, 0.999)), worst: r3(Math.max(...times)),
+    ownP99: r3(quantile(own, 0.99)), ownWorst: r3(Math.max(...own)),
     creatures: r3(quantile(creature, 0.5)),
     looks: r3(looks.reduce((a, b) => a + b, 0) / looks.length), steps: r3(totalSteps / stepped.length), cut: flight.budget.cutCap - cut0,
     look: r3(quantile(one, 0.5)), lookP99: r3(quantile(one, 0.99)), perStep: r3((totalMs * 1000) / Math.max(1, totalSteps)),
@@ -145,6 +160,21 @@ export function bench(n: number, seconds: number, steps: number): BenchResult {
     console.log(`slowest ticks: ${JSON.stringify(top)}`);
   }
   return out;
+}
+
+/** The main thread's time waiting for a core so far, µs, from the kernel's scheduler counts; 0 where there are none. */
+function schedWait(): () => number {
+  let fd = -1;
+  try {
+    fd = openSync(`/proc/self/task/${process.pid}/schedstat`, "r");
+  } catch {
+    return () => 0;
+  }
+  const buf = Buffer.alloc(96);
+  return () => {
+    const n = readSync(fd, buf, 0, 96, 0), text = buf.toString("utf8", 0, n), a = text.indexOf(" "), b = text.indexOf(" ", a + 1);
+    return Number(text.slice(a + 1, b)) / 1000;
+  };
 }
 
 if (import.meta.main) {
