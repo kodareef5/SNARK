@@ -335,6 +335,12 @@ export class HeliNear implements ModelGround {
         why = "rotor on terrain";
       }
     }
+    // The map's edge stands as a wall to every part.
+    if (cx - R < 0 || cz - R < 0 || cx + R > hf.sizeX || cz + R > hf.sizeZ) {
+      hit = Math.max(hit, Math.sqrt(s.vx * s.vx + s.vz * s.vz), 1);
+      rotor = true;
+      why = "map edge";
+    }
     const cell = this.cell(s.x, s.z);
     if (cell >= 0) {
       const b = this.box, reach = sh.reach;
