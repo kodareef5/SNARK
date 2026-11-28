@@ -333,7 +333,8 @@ export function playRange(view: ProvingView, c: RangeCase, sites: Record<Spot, S
     const shots = c.shot ? new Shots(reg, view.pack) : null;
     scene.shots = shots;
     const events: unknown[] = [];
-    const session = { fired: [], inventory: null, held: -1, events, ownHandle: 1, driving: -1, own: null } as unknown as ClientSession;
+    const own = { x: cam.x, y: cam.y - 1.6, z: cam.z, kind: reg.index.get("core:survivor")!, stance: 0, seat: 0, rounds: -1 };
+    const session = { fired: [], inventory: null, held: -1, events, ownHandle: 1, driving: -1, own } as unknown as ClientSession;
     let fired = false;
     let next = 0;
     while (next < c.moments.length) {

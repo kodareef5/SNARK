@@ -11,7 +11,7 @@
 // eye height toward the light and away from it at the keys' eight hours, the sea from 50 m up, and the shore from a
 // boat and from 100 m up.
 // Run by itself, with the folder: bun tools/probe-lit/water.ts [folder]; with WATER_TIME it instead measures WATER full
-// screen, calm and with its waves, and LIT beside it, in ms a megapixel.
+// screen, calm and with its waves, and LIT beside it, in ms a megapixel, and the close view with the drop range's marks.
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -42,6 +42,7 @@ import { EYE, KEYS } from "../sky/base.ts";
 import { PICK_SKY, PICK_TERRAIN, Rasterizer } from "../snap/raster.ts";
 import { encodePng } from "../snap/png.ts";
 import { provingView } from "../snap.ts";
+import { CAMERAS, RANGE, cutBay, playRange } from "../snap/range.ts";
 import { Shot, type LitCheck, type Readback } from "./shot.ts";
 import { hazedShown, sendPictures } from "./sky.ts";
 import { CHROME_FLAGS, findChrome } from "../chrome.ts";
@@ -53,7 +54,7 @@ const NEAR = 5;
 const bank: Bank = { soft: 0, built: 0, still: 0, muddy: 0, grade: 0 };
 
 /** The waves' pictures as the rgba variant sends them, in the frame given, as `fill` in the shell takes them. */
-function sendWaves(p: FramePacket, pack: Uint8Array): void {
+export function sendWaves(p: FramePacket, pack: Uint8Array): void {
   const manifest = describePack(parsePack(pack), { name: "", bytes: pack.length });
   const material = manifest.materials!.find((m) => m.id === WATER_MATERIAL)!;
   for (const [role, file] of [["mask", "long.png"], ["mask2", "short.png"]] as const) {
@@ -444,6 +445,21 @@ export const waterCheck: LitCheck = {
   },
 };
 
+/** The range's cases timed, each at a moment after its hit, in seconds. */
+const RANGE_TIMED: readonly (readonly [string, number])[] = [["survivor-2m", 0.3], ["rex-6m", 0.3], ["boat-slow", 1], ["boat-planing", 0.4], ["riptide-planing", 0.4], ["walk-knee", 1.6], ["walk-edge", 1.6]];
+
+/** The frame block of range case `name` at `at` seconds, from its 5 m camera, on high. */
+function rangeBlock(name: string, at: number): Float32Array {
+  const c = RANGE.find((r) => r.name === name)!;
+  const moment = c.moments.indexOf(at);
+  if (moment < 0) throw new Error(`${name} has no moment ${at}`);
+  const view = provingView(64, 36);
+  view.scene.assets.tier = tierOf("high");
+  let block = new Float32Array(0);
+  playRange(view, c, cutBay(view), { cameras: [CAMERAS[0]], noRaster: true, each: (p, m) => void (m === moment && (block = p.frame.slice())) });
+  return block;
+}
+
 /**
  * The timing page: each program full screen on a canvas 1,024 square, blended so that a tiled GPU shades every pixel of
  * every draw, by timer query where there is one, else by the clock; seven rounds in a turned order, the median. The
@@ -605,6 +621,24 @@ async function timeWater(chrome: string): Promise<Record<string, number | string
     }
     const fragment = count ? water.fragment.replace("#version 300 es", "#version 300 es\n#define LOCAL_WAKES") : water.fragment;
     runs.push({ name: `WATER, close hull, ${count} marks`, vertex: close, fragment, samplers: water.samplers, frame: f, waves: true });
+  }
+  // The drop range's own marks (tools/snap/range.ts), as the high tier's trails made them from 5 m, moved under the close view.
+  for (const [name, at] of RANGE_TIMED) {
+    const block = rangeBlock(name, at);
+    const count = block[WATER_MARK_COUNT]!;
+    const f = frame(true);
+    let [cx, cz] = [0, 0];
+    for (let i = 0; i < count; i++) [cx, cz] = [cx + block[WATER_MARKS + 8 * i]! / count, cz + block[WATER_MARKS + 8 * i + 1]! / count];
+    f[WATER_MARK_COUNT] = count;
+    f.splice(WATER_BOUNDS, 4, block[WATER_BOUNDS]! - cx, block[WATER_BOUNDS + 1]! - cz + 8, block[WATER_BOUNDS + 2]! - cx, block[WATER_BOUNDS + 3]! - cz + 8);
+    for (let i = 0; i < count; i++) {
+      const m = [...block.subarray(WATER_MARKS + 8 * i, WATER_MARKS + 8 * i + 8)];
+      [m[0], m[1], m[4]] = [m[0]! - cx, m[1]! - cz + 8, -10];
+      f.splice(WATER_MARKS + 8 * i, 8, ...m);
+      f.splice(WATER_PATHS + 4 * i, 4, ...block.subarray(WATER_PATHS + 4 * i, WATER_PATHS + 4 * i + 4));
+    }
+    const fragment = count ? water.fragment.replace("#version 300 es", "#version 300 es\n#define LOCAL_WAKES") : water.fragment;
+    runs.push({ name: `WATER, close, range ${name} at ${at} s, ${count} marks`, vertex: close, fragment, samplers: water.samplers, frame: f, waves: true });
   }
   const mips = { long: packedMips(readPicture(join(ROOT, "assets/source/core/water/long.png"))), short: packedMips(readPicture(join(ROOT, "assets/source/core/water/short.png"))) };
   let finish: (r: Record<string, number | string | boolean>) => void = () => {};
