@@ -264,8 +264,8 @@ let has = new Uint8Array(0), held = new Uint8Array(0), state = new Uint8Array(0)
 let mark = new Uint32Array(0), touched = new Uint32Array(0), queue = new Uint32Array(0), order = new Uint32Array(0);
 const starts = new Uint32Array(258);
 let marks = 0;
-/** Per level while `judge` sweeps: the metres of uprights found standing and carrying there so far. */
-const stood = new Float32Array(256);
+/** Per level while `judge` sweeps: the metres of uprights found standing and carrying there so far; and the pieces off the frame that carry. */
+const stood = new Float32Array(256), offAt = new Uint16Array(256);
 /** A part that has not given way. */
 const NEVER = 255;
 /**
@@ -298,25 +298,24 @@ function join(a: number, b: number): void {
 
 /**
  * Splits `p`'s tiles into the parts the storey rule asks apart: tiles side by side whose tops are alike are one part, so a
- * tower and the podium round it are two and a ragged crown is not. A tile's top is the highest slab over it as placed; a
- * stair's tile with none takes the tallest beside it. Returns how many parts.
+ * tower and the podium round it are two and a ragged crown is not. A tile's top is the highest slab over it as placed,
+ * which `judge` has put in `tileTop`; a stair's tile with none takes the tallest beside it. Returns how many parts.
  */
 function parts(p: Pieces): number {
-  const { n, cols, rows } = p, tiles = cols * rows;
-  if (tileTop.length < tiles) [tileTop, tilePart, roots] = [new Uint8Array(tiles), new Int32Array(tiles), new Int32Array(tiles)];
-  else tileTop.fill(0, 0, tiles);
-  for (let k = 0; k < n; k++) {
-    if (p.part[k] !== PART_PLATE) continue;
-    const level = p.level[k]!;
-    for (let v = p.v0[k]! | 1; v <= p.v1[k]!; v += 2) {
-      for (let u = p.u0[k]! | 1; u <= p.u1[k]!; u += 2) if (tileTop[(v >> 1) * cols + (u >> 1)]! < level) tileTop[(v >> 1) * cols + (u >> 1)] = level;
-    }
-  }
+  const { cols } = p, tiles = cols * p.rows;
+  let low = 255, high = 0;
   for (let t = 0; t < tiles; t++) {
-    if (p.stairs[t] !== 1 || tileTop[t] !== 0) continue;
-    const i = t % cols;
-    tileTop[t] = Math.max(i > 0 ? tileTop[t - 1]! : 0, i + 1 < cols ? tileTop[t + 1]! : 0, t >= cols ? tileTop[t - cols]! : 0, t + cols < tiles ? tileTop[t + cols]! : 0);
+    if (p.stairs[t] === 1 && tileTop[t] === 0) {
+      const i = t % cols;
+      tileTop[t] = Math.max(i > 0 ? tileTop[t - 1]! : 0, i + 1 < cols ? tileTop[t + 1]! : 0, t >= cols ? tileTop[t - cols]! : 0, t + cols < tiles ? tileTop[t + cols]! : 0);
+    }
+    if (tileTop[t]! < low) low = tileTop[t]!;
+    if (tileTop[t]! > high) high = tileTop[t]!;
   }
+  cost.ops += tiles;
+  // A frame whose every tile is under tops alike is one part.
+  if (low > 0 && alike(low, high)) return 1;
+  if (tilePart.length < tiles) [tilePart, roots] = [new Int32Array(tiles), new Int32Array(tiles)];
   for (let t = 0; t < tiles; t++) roots[t] = t;
   for (let t = 0; t < tiles; t++) {
     const top = tileTop[t]!;
@@ -328,7 +327,7 @@ function parts(p: Pieces): number {
   let count = 0;
   for (let t = 0; t < tiles; t++) if (tileTop[t] !== 0) tilePart[t] = root(t) === t ? count++ : tilePart[root(t)]!;
   for (let t = 0; t < tiles; t++) if (tileTop[t] === 0) tilePart[t] = count;
-  cost.ops += tiles * 4;
+  cost.ops += tiles * 3;
   return count;
 }
 
@@ -419,15 +418,26 @@ export function judge(p: Pieces, out: Uint8Array, pin: Uint8Array | null = null,
     [mark, touched, queue] = [new Uint32Array(tiles), new Uint32Array(tiles), new Uint32Array(tiles)];
   }
   if (order.length < n) order = new Uint32Array(n);
+  // For the storey rule, each tile's top as placed.
+  if (share > 0) {
+    if (tileTop.length < tiles) tileTop = new Uint8Array(tiles);
+    else tileTop.fill(0, 0, tiles);
+  }
   // The pieces by level.
   starts.fill(0);
+  offAt.fill(0);
   let top = 0, offs = 0;
   for (let k = 0; k < n; k++) {
     out[k] = STANDS | RESTS;
+    if (share > 0 && p.part[k] === PART_PLATE) {
+      for (let v = p.v0[k]! | 1; v <= p.v1[k]!; v += 2) for (let u = p.u0[k]! | 1; u <= p.u1[k]!; u += 2) if (tileTop[(v >> 1) * cols + (u >> 1)]! < p.level[k]!) tileTop[(v >> 1) * cols + (u >> 1)] = p.level[k]!;
+    }
     if (p.part[k] === PART_FIXED || (p.bits[k]! & BIT_GONE) !== 0) continue;
     starts[p.level[k]! + 2]!++;
     if (p.level[k]! > top) top = p.level[k]!;
-    offs |= p.bits[k]! & BIT_OFF;
+    if ((p.bits[k]! & (BIT_OFF | BIT_CARRIES)) !== (BIT_OFF | BIT_CARRIES)) continue;
+    offAt[p.level[k]!]!++;
+    offs++;
   }
   if (offs !== 0) offTop.fill(0, 0, W * H);
   for (let f = 0; f <= top; f++) starts[f + 2]! += starts[f + 1]!;
@@ -446,12 +456,7 @@ export function judge(p: Pieces, out: Uint8Array, pin: Uint8Array | null = null,
       if (from !== to) down += level(p, out, failed ? null : pin, f, from, to, !failed);
     } else for (let q = from; q < to; q++) if ((p.bits[order[q]!]! & BIT_FOOTED) === 0) out[order[q]!] = STANDS;
     // What is off the frame carries what rides with it, whatever gives way in the building.
-    for (let q = from; q < to && offs !== 0; q++) {
-      const k = order[q]!;
-      if ((p.bits[k]! & (BIT_OFF | BIT_CARRIES | BIT_GHOST)) !== (BIT_OFF | BIT_CARRIES) || (out[k]! & VERDICT) !== STANDS || p.family[k] === SLAB) continue;
-      const upTo = f + p.tall[k]! > 255 ? 255 : f + p.tall[k]!;
-      if (offTop[p.v0[k]! * W + p.u0[k]!]! < upTo) offTop[p.v0[k]! * W + p.u0[k]!] = upTo;
-    }
+    if (offAt[f] !== 0) offCarry(p, out, f, from, to, W);
     // Over a storey that gave way nothing is held up.
     if (failed) continue;
     if (count > 1) down += giveWay(p, out, f, from, to, share, top, count);
@@ -498,12 +503,23 @@ export function judge(p: Pieces, out: Uint8Array, pin: Uint8Array | null = null,
   return down;
 }
 
+/** Puts in `offTop` what of level `f`'s pieces `order[from..to)` stands off the frame and carries. */
+function offCarry(p: Pieces, out: Uint8Array, f: number, from: number, to: number, W: number): void {
+  for (let q = from; q < to; q++) {
+    const k = order[q]!;
+    if ((p.bits[k]! & (BIT_OFF | BIT_CARRIES | BIT_GHOST)) !== (BIT_OFF | BIT_CARRIES) || (out[k]! & VERDICT) !== STANDS || p.family[k] === SLAB) continue;
+    const upTo = f + p.tall[k]! > 255 ? 255 : f + p.tall[k]!;
+    if (offTop[p.v0[k]! * W + p.u0[k]!]! < upTo) offTop[p.v0[k]! * W + p.u0[k]!] = upTo;
+  }
+}
+
 /** Whether a slab that carries stands in `cell`. */
 const stands = (cell: number): boolean => has[cell] === 2 && state[cell] === STANDS;
 
 /** Whether a stair is in tile (i, j) of `p` or in one beside it, at level `f`: over a part that gave way none is. */
 function stairBy(p: Pieces, i: number, j: number, f: number): boolean {
-  const { cols, rows } = p, cell = j * cols + i;
+  const { cols, rows, stairs } = p, cell = j * cols + i;
+  if (!lost) return (stairs[cell]! | (i > 0 ? stairs[cell - 1]! : 0) | (i + 1 < cols ? stairs[cell + 1]! : 0) | (j > 0 ? stairs[cell - cols]! : 0) | (j + 1 < rows ? stairs[cell + cols]! : 0)) === 1;
   return stairAt(p, cell, f) || (i > 0 && stairAt(p, cell - 1, f)) || (i + 1 < cols && stairAt(p, cell + 1, f)) || (j > 0 && stairAt(p, cell - cols, f)) || (j + 1 < rows && stairAt(p, cell + cols, f));
 }
 
@@ -523,7 +539,7 @@ function over(tops: Uint8Array, u: number, v: number, f: number, W: number, H: n
 
 /** Judges the pieces `order[from..to)` of level `f` over what stands under it, a stair holding its tiles if `stairs`. Returns how many do not stand. */
 function level(p: Pieces, out: Uint8Array, pin: Uint8Array | null, f: number, from: number, to: number, stairs: boolean): number {
-  const { cols, rows } = p;
+  const { cols, rows } = p, given = lost;
   const W = 2 * cols + 1, H = 2 * rows + 1;
   let down = 0, cells = 0, plates = 0;
   // The level's slab cells.
@@ -549,7 +565,7 @@ function level(p: Pieces, out: Uint8Array, pin: Uint8Array | null, f: number, fr
   for (let q = 0; q < cells; q++) {
     const cell = touched[q]!;
     const i = cell % cols, j = (cell - i) / cols;
-    if (tileGave(cell, f) || (!over(holdTop, 2 * i + 1, 2 * j + 1, f, W, H, 1) && !(stairs && stairBy(p, i, j, f)))) continue;
+    if ((given && tileGave(cell, f)) || (!over(holdTop, 2 * i + 1, 2 * j + 1, f, W, H, 1) && !(stairs && stairBy(p, i, j, f)))) continue;
     held[cell] = 1;
     state[cell] = STANDS;
   }
@@ -637,7 +653,7 @@ function level(p: Pieces, out: Uint8Array, pin: Uint8Array | null, f: number, fr
       }
     }
     let verdict = fell * 2 > all ? FALLS : (fell + hung) * 2 >= all ? ((p.bits[k]! & (BIT_CAN_HANG | BIT_HUNG)) !== 0 ? HANGS : FALLS) : STANDS;
-    if (verdict !== STANDS && pin !== null && pin[k] !== 0 && !ghost && !gaveUnder(k, f)) {
+    if (verdict !== STANDS && pin !== null && pin[k] !== 0 && !ghost && !(given && gaveUnder(k, f))) {
       if (pin[k] === PIN_ALWAYS) verdict = STANDS;
       else waits++;
     }
@@ -648,7 +664,7 @@ function level(p: Pieces, out: Uint8Array, pin: Uint8Array | null, f: number, fr
     moved = false;
     for (let q = from; q < to; q++) {
       const k = order[q]!;
-      if (p.part[k] !== PART_PLATE || (out[k]! & VERDICT) === STANDS || pin![k] !== PIN_WHILE || (p.bits[k]! & BIT_GHOST) !== 0 || gaveUnder(k, f)) continue;
+      if (p.part[k] !== PART_PLATE || (out[k]! & VERDICT) === STANDS || pin![k] !== PIN_WHILE || (p.bits[k]! & BIT_GHOST) !== 0 || (given && gaveUnder(k, f))) continue;
       let on = false;
       for (let v = p.v0[k]! | 1; v <= p.v1[k]! && !on; v += 2) {
         for (let u = p.u0[k]! | 1; u <= p.u1[k]! && !on; u += 2) {
@@ -680,7 +696,7 @@ function level(p: Pieces, out: Uint8Array, pin: Uint8Array | null, f: number, fr
     const [a0, a1, b0, b1] = [inner0(p.u0[k]!, p.u1[k]!), inner1(p.u0[k]!, p.u1[k]!), inner0(p.v0[k]!, p.v1[k]!), inner1(p.v0[k]!, p.v1[k]!)];
     const bits = p.bits[k]!;
     // Over a part that gave way nothing under it carries, and no pin holds it: only a slab cell that stands beside the part.
-    const gave = gaveUnder(k, f), off = (bits & BIT_OFF) !== 0;
+    const gave = given && gaveUnder(k, f), off = (bits & BIT_OFF) !== 0;
     let all = 0, sound = 0, loose = 0, rests = 0;
     for (let v = b0; v <= b1; v++) {
       for (let u = a0; u <= a1; u++) {
