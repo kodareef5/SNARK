@@ -226,6 +226,19 @@ export const DEFS: ToolDef[] = [
     { said: { type: "string" }, tribe: { type: "object" } },
   ),
   tool(
+    "vehicle",
+    "Service a vehicle",
+    "Stand by a stopped car, boat or aircraft (out of it) and look it over (its health, hull, fuel and engine, and its hold opens), fill its tank with gasoline you carry, or mend it with ingots, polymer and electronics, as its panel does. status shows the fuel of the one you drive.",
+    {
+      id: thing("The vehicle"),
+      do: { type: "string", enum: ["inspect", "refuel", "repair"], description: "Default inspect." },
+      count: { type: "integer", minimum: 1, maximum: 255, description: "For refuel: gasoline to pour in. Left out: as much as it takes to fill." },
+    },
+    ["id"],
+    ACT,
+    { did: { type: "string" }, said: { type: "array", items: { type: "string" } } },
+  ),
+  tool(
     "pin",
     "Pin",
     "Drop a pin on the map for your team, or take one away. Your team sees shared pins on its map and compass, and tames can be sent to them (order move, patrol). Kinds: go, danger, enemy, resource, meet. A danger pin goes after 30 minutes, an enemy pin after 5. status lists the pins.",

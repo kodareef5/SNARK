@@ -9,7 +9,7 @@ import { WAYPOINT_KINDS } from "../shared/world/course.ts";
 import type { EngramDef, ItemDef, PropDef, SpeciesDef } from "../shared/content/defs.ts";
 import { find } from "../shared/content/find.ts";
 import { STRUCT_UNITS, TICK_RATE, YAW_UNITS } from "../shared/coords.ts";
-import { BOX_OPEN, BOX_SELF, CARRY_DROP, CARRY_PICK_UP, CARRY_THROW, CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_ATTACH, CMD_CARRY, CMD_CRAFT, CMD_CRAFT_AT, CMD_DROP, CMD_FEED, CMD_LEARN, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_TAKE, CMD_USE, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_TAMED, MAX_CHAT_CHARS, MAX_NAME_BYTES, MAX_TRIBE_NAME, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, PIN_LABEL_BYTES, REJECT_CONTENT, REJECT_DENIED, REJECT_FULL, REJECT_KICKED, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_VERSION, RESULT_BUSY, RESULT_OK, SESSION_ALIVE, SESSION_DEAD, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../shared/net/protocol.ts";
+import { BOX_OPEN, BOX_SELF, CARRY_DROP, CARRY_PICK_UP, CARRY_THROW, CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_ATTACH, CMD_CARRY, CMD_CRAFT, CMD_CRAFT_AT, CMD_DROP, CMD_FEED, CMD_LEARN, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_TAKE, CMD_USE, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_TAMED, MAX_CHAT_CHARS, MAX_NAME_BYTES, MAX_TRIBE_NAME, CMD_VEHICLE, VEHICLE_INSPECT, VEHICLE_REFUEL, VEHICLE_REPAIR, RESULT_SHORT, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, PIN_LABEL_BYTES, REJECT_CONTENT, REJECT_DENIED, REJECT_FULL, REJECT_KICKED, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_VERSION, RESULT_BUSY, RESULT_OK, SESSION_ALIVE, SESSION_DEAD, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../shared/net/protocol.ts";
 import { CUE_DEAD } from "../shared/anim/pose.ts";
 import { makeHandle } from "../shared/ids.ts";
 import { STAMINA_UNITS } from "../shared/sim/character.ts";
@@ -174,6 +174,7 @@ export class Agent implements ToolHost {
       order: (a) => this.order(a),
       pin: (a) => this.pin(a),
       tribe: (a) => this.tribe(a),
+      vehicle: (a) => this.vehicle(a),
       place: (a, ctx) => this.put(a, ctx),
       structure: (a, ctx) => this.structure(a, ctx),
       rise: (a) => this.rise(a),
@@ -387,8 +388,38 @@ export class Agent implements ToolHost {
     const on = s.driving >= 0 ? s.driving : s.own.seat !== 0 ? s.own.seat - 1 : -1;
     if (on < 0) return {};
     const r = this.remote;
-    for (let i = 0; i < r.count; i++) if (r.id[i] === on) return { riding: `${r.name[i] || this.nameOf(r.kind[i]!)} (e${on})`, steering: s.driving >= 0 };
-    return { riding: s.driving >= 0 ? `${this.nameOf(s.bodyKind)} (e${on})` : `e${on}`, steering: s.driving >= 0 };
+    const spec = s.driving >= 0 ? s.registry.vehicle[s.bodyKind]?.spec : undefined;
+    const fuel = spec ? { fuel: `${s.own.fuel.toFixed(1)} of ${spec.fuelCapacity}` } : {};
+    for (let i = 0; i < r.count; i++) if (r.id[i] === on) return { riding: `${r.name[i] || this.nameOf(r.kind[i]!)} (e${on})`, steering: s.driving >= 0, ...fuel };
+    return { riding: s.driving >= 0 ? `${this.nameOf(s.bodyKind)} (e${on})` : `e${on}`, steering: s.driving >= 0, ...fuel };
+  }
+
+  /** Looks a vehicle over, fills its tank with gasoline carried, or mends it, as its panel does: standing by it, stopped. */
+  private async vehicle(a: Record<string, unknown>): Promise<Answer> {
+    const s = this.session;
+    const reg = s.registry;
+    const what = a.do === undefined ? "inspect" : text(a, "do");
+    const action = what === "inspect" ? VEHICLE_INSPECT : what === "refuel" ? VEHICLE_REFUEL : what === "repair" ? VEHICLE_REPAIR : -1;
+    if (action < 0) throw new Bad("do is inspect, refuel or repair");
+    const named = Number(/^e(\d+)$/.exec(text(a, "id").trim())?.[1] ?? -1);
+    if (named >= 0 && (s.driving === named || s.own.seat === named + 1)) return refused("get out first (mount with off): it is serviced standing by it, stopped");
+    const it = this.body(text(a, "id"));
+    const r = this.remote;
+    let at = -1;
+    for (let i = 0; i < r.count; i++) if (r.id[i] === it.entity) at = i;
+    if (at < 0 || !reg.vehicle[r.kind[at]!]) throw new Bad(`${String(a.id)} is not a car, boat or aircraft in sight`);
+    const count = what === "refuel" && a.count !== undefined ? whole(a, "count", 1, 255) : 0;
+    const before = s.logVersion;
+    const seq = this.commands.send(CMD_VEHICLE, (w) => {
+      w.u8(action);
+      w.u32(makeHandle(it.entity, r.gen[at]!));
+      if (action === VEHICLE_REFUEL) w.u8(count);
+    });
+    const answer = this.outcome(seq, seq === 0 ? 0 : await this.result(seq), {});
+    await this.pause(3000 / TICK_RATE);
+    const said = this.since(before).filter((l) => l.channel === TEXT_NOTICE).map((l) => l.text);
+    if (answer.state !== "done") return what === "refuel" && answer.reason === resultWords(RESULT_SHORT) ? refused("you carry no gasoline: a forge makes it from oil and hide") : said.length > 0 ? { ...answer, said } : answer;
+    return { state: "done", did: what, ...(said.length > 0 ? { said } : {}), ...(what === "inspect" ? this.opened() : {}) };
   }
 
   /** Lines of chat and notices that arrived since this was last asked, oldest first. */
