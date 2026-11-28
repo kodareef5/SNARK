@@ -42,7 +42,8 @@ export const CITY_TILE = 4;
 const TILE_METRES = CITY_TILE * CHUNK_SIZE;
 /**
  * A tile's vertices are stored from its corner less this across, within bounds of the city's own: a square this much
- * wider than the tile each way, so faces reaching past its edges stay within it, and FAR_MESH's heights.
+ * wider than the tile each way, so faces reaching past its edges stay within it, and FAR_MESH's heights, or the tile's
+ * own where its pieces stand taller.
  */
 const LOCAL = 32;
 /**
@@ -135,6 +136,8 @@ interface Tile {
   /** The box its pieces stand in, in the world, and where its stored heights begin. */
   readonly box: Float64Array;
   readonly base: number;
+  /** How far up from its base its heights are stored where FAR_MESH's bounds hold too few, as a tile of the city's blocks is; else 0. */
+  readonly height: number;
   /** The level its nearest point asks for, kept a little past where it ends; -1 before it is first asked. */
   primary: number;
   /** Its levels on the card, by their form. */
@@ -388,9 +391,9 @@ export class FarCity {
       }
     }
     const base = Math.floor(box[1]!);
-    if (box[4]! - base > FAR_HEIGHT) throw new Error(`far city: the pieces of tile ${t} stand ${Math.round(box[4]! - base)} m tall, and a tile holds ${FAR_HEIGHT}`);
+    const height = box[4]! - base > FAR_HEIGHT ? Math.ceil(box[4]! - base) : 0;
     for (const c of list) this.tileOfChunk[c] = t;
-    this.tiles[t] = { t, chunks: list, boxes: Float64Array.from(boxes), box, base, primary: -1, held: [], unseen: 0, wants: 0, making: 0, epoch: (was?.epoch ?? 0) + 1, version: 0, changedAt: 0, changedFrom: -1, letGoAt: -1, entered: -1, rank: 0, zoomed: 0, zoomedUntil: 0, farReach: 0, farUntil: 0, shownReach: 0 };
+    this.tiles[t] = { t, chunks: list, boxes: Float64Array.from(boxes), box, base, height, primary: -1, held: [], unseen: 0, wants: 0, making: 0, epoch: (was?.epoch ?? 0) + 1, version: 0, changedAt: 0, changedFrom: -1, letGoAt: -1, entered: -1, rank: 0, zoomed: 0, zoomedUntil: 0, farReach: 0, farUntil: 0, shownReach: 0 };
   }
 
   /** Scratch: one chunk's reach. */
@@ -870,7 +873,7 @@ export class FarCity {
     this.asked.set(id, { tile: n, form, epoch: tile.epoch, version: tile.version });
     tile.making |= 1 << form;
     this.out++;
-    this.maker.make(cityJob(id, this.source.statics, this.hf, (c) => this.leftOut(c), tile.chunks, this.forms[form]!, this.cornerX(tile.t) - LOCAL, tile.base, this.cornerZ(tile.t) - LOCAL));
+    this.maker.make(cityJob(id, this.source.statics, this.hf, (c) => this.leftOut(c), tile.chunks, this.forms[form]!, this.cornerX(tile.t) - LOCAL, tile.base, this.cornerZ(tile.t) - LOCAL, tile.height));
   }
 
   /** The number of `form` among the forms levels are drawn in, given one if it has none. */
@@ -933,7 +936,8 @@ export class FarCity {
       if (made.data.length > 0) {
         slot = CITY_SLOTS + this.next;
         this.next = (this.next + 1) % CITY_SLOT_SPAN;
-        p.assetUploads.push({ slot, mesh: this.mesh, level: 0, data: made.data, indexCount: made.first.at(-1)! + made.count.at(-1)!, indexBytes: made.indexBytes, quads: true, bounds: this.bounds });
+        const bounds = tile.height > 0 ? { center: [this.bounds.center[0]!, tile.height / 2, this.bounds.center[2]!], half: [this.bounds.half[0]!, tile.height / 2, this.bounds.half[2]!] } : this.bounds;
+        p.assetUploads.push({ slot, mesh: this.mesh, level: 0, data: made.data, indexCount: made.first.at(-1)! + made.count.at(-1)!, indexBytes: made.indexBytes, quads: true, bounds });
         budget.spend(made.data.length);
       }
       // One asked for before a change the tile still waits on is drawn until the wait ends, and is made again then.

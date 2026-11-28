@@ -45,6 +45,8 @@ export interface CityJob {
   readonly ox: number;
   readonly oy: number;
   readonly oz: number;
+  /** Metres up from `oy` its vertices are stored within, where FAR_MESH's bounds hold too few; else 0 for those. */
+  readonly height: number;
   /** The chunks whose pieces are sent, in order, and how many each: the tile's, and for boxes those round them, whose pieces hide their faces. */
   readonly area: Int32Array;
   readonly counts: Uint32Array;
@@ -114,9 +116,10 @@ export function cityKinds(city: CityStatics, hf: Heightfield, bounds: { center: 
 
 /**
  * What a level of the tile whose chunks with pieces are `chunks` (in its mesh's order) is made from: `level`'s form, with
- * its vertices stored from (ox, oy, oz). `gone` says which pieces of a chunk are gone.
+ * its vertices stored from (ox, oy, oz), and `height` metres up from there where FAR_MESH's bounds hold too few. `gone`
+ * says which pieces of a chunk are gone.
  */
-export function cityJob(id: number, city: CityStatics, hf: Heightfield, gone: (chunk: number) => Gone, chunks: readonly number[], level: { gap: number; least: number; cell: number; tall: number; thin?: number }, ox: number, oy: number, oz: number): CityJob {
+export function cityJob(id: number, city: CityStatics, hf: Heightfield, gone: (chunk: number) => Gone, chunks: readonly number[], level: { gap: number; least: number; cell: number; tall: number; thin?: number }, ox: number, oy: number, oz: number, height = 0): CityJob {
   const dims = city.dims;
   let cx0 = Infinity, cz0 = Infinity, cx1 = -Infinity, cz1 = -Infinity;
   for (const c of chunks) {
@@ -155,7 +158,7 @@ export function cityJob(id: number, city: CityStatics, hf: Heightfield, gone: (c
   const i1 = Math.min(hf.nx - 1, Math.floor(((cx1 + 2) * CHUNK_SIZE) / hf.cell) + 1);
   const j1 = Math.min(hf.nz - 1, Math.floor(((cz1 + 2) * CHUNK_SIZE) / hf.cell) + 1);
   const { gap, least, cell, tall, thin = 0 } = level;
-  return { id, gap, least, cell, tall, thin, chunks: Int32Array.from(chunks), ox, oy, oz, area: Int32Array.from(area), counts, kind, yaw, x, y, z, gone: lost, i0, j0, w: i1 - i0 + 1, heights: hf.window(i0, j0, i1, j1) };
+  return { id, gap, least, cell, tall, thin, chunks: Int32Array.from(chunks), ox, oy, oz, height, area: Int32Array.from(area), counts, kind, yaw, x, y, z, gone: lost, i0, j0, w: i1 - i0 + 1, heights: hf.window(i0, j0, i1, j1) };
 }
 
 /** Every buffer of a job, or of what was made, to move it to another thread rather than copy it. */
@@ -219,7 +222,7 @@ export class LevelMaking {
     const faces = parts.reduce((n, part) => n + part.faces, 0);
     const data = new Uint8Array(faces * 4 * VERTEX_BYTES);
     const view = new DataView(data.buffer);
-    const ce = k.center, h = k.half;
+    const ce = job.height > 0 ? [k.center[0]!, job.height / 2, k.center[2]!] : k.center, h = job.height > 0 ? [k.half[0]!, job.height / 2, k.half[2]!] : k.half;
     const q = (v: number, a: number): number => Math.max(-32767, Math.min(32767, Math.round(((v - ce[a]!) / h[a]!) * 32767)));
     const first = new Uint32Array(parts.length);
     const count = new Uint32Array(parts.length);

@@ -489,6 +489,33 @@ test("across the reach's fade no city block stands in front of the far city", ()
   expect(ghosts).toBe(0);
 });
 
+test("a tile whose pieces stand over 1,024 m tall is stored in its own bounds and drawn", () => {
+  // Frames in two tiles, the second with a plate 1,400 m over its frame: a stray piece of a map, or a mast's top.
+  const [x, z] = mid(2, 2), [x2, z2] = mid(6, 2);
+  const w = cityWorld({ chunks: 16, statics: [...building(x, z, 0, 3), ...building(x2, z2, 0, 3), { kind: FLOOR, x: x2, y: 1400, z: z2, yaw: 0 }] });
+  w.look(x2, 1400, z2, 150, 0, 1480);
+  const uploads: FramePacket["assetUploads"] = [];
+  for (let f = 0; f < 3; f++) uploads.push(...w.frame().assetUploads);
+  // The plate is drawn where it stands, alone in view.
+  expect(sum(w.covered().far)).toBeGreaterThan(10);
+  // Each tile's level on the card: the tall one's heights reach from the frame's feet to the plate's top.
+  const spans = uploads.map((u) => {
+    const v = new DataView(u.data.buffer, u.data.byteOffset, u.data.byteLength);
+    let [lo, hi] = [Infinity, -Infinity];
+    for (let o = 2; o < u.data.length; o += VERTEX_BYTES) {
+      const y = u.bounds!.center[1]! + (v.getInt16(o, true) / 32767) * u.bounds!.half[1]!;
+      [lo, hi] = [Math.min(lo, y), Math.max(hi, y)];
+    }
+    return hi - lo;
+  });
+  const half = (kind: string): number => w.reg.halfY[w.reg.index.get(kind)!]!;
+  const foot = Math.min(...building(x2, z2, 0, 3).map((s) => s.y - half(s.kind)));
+  const tall = spans.filter((s) => s > 1000);
+  expect(tall.length).toBeGreaterThan(0);
+  for (const s of tall) expect(Math.abs(s - (1400 + half(FLOOR) - foot))).toBeLessThan(0.05);
+  expect(spans.filter((s) => s < 1000).every((s) => s > 10 && s < 20)).toBe(true);
+});
+
 test("a tile wholly short of the last tenth of its reach draws with no fade, and one reaching into it fades there", () => {
   // Two towers in line, one 300 m off and one 2,412 m off, on medium (reach 2,500 m, its last level from 2,000 m).
   const statics = [...building(...mid(2, 30), 0, 6), ...building(...mid(2, 63), 0, 6)];
