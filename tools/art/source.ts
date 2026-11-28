@@ -81,7 +81,8 @@ export function readPacks(dir: string = SOURCE): SourceArt {
     from.set(key, file);
   };
   for (const file of filesUnder(dir, ".snpk")) {
-    if (dir === SOURCE && file.startsWith(LANDMARKS + sep)) continue;
+    // Retired assets can leave an installed pack in the checkout.
+    if (dir === SOURCE && (file.startsWith(LANDMARKS + sep) || !existsSync(join(dirname(file), "asset.ts")))) continue;
     const pack = parsePack(new Uint8Array(readFileSync(file)));
     for (const m of pack.header.meshes) claim("mesh", m.id, file);
     for (const r of pack.header.rigs) claim("rig", r.id, file);

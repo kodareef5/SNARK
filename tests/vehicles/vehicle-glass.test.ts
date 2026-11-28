@@ -1,10 +1,11 @@
 // A vehicle's glass where its own mesh holds the pane, seen through by half of each pixel (client/core/render/vehicle-glass.ts).
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import { flatWorld } from "../fixtures/world.ts";
 import { CONCEPT003_ART } from "../../content/vehicles/concept003-art.ts";
 import { Windscreens, paneOptics } from "../../client/core/render/windscreens.ts";
 import { GLASS } from "../../content/vehicles/glass.ts";
 import { effectsOff, packetWithout } from "../../client/core/passes.ts";
-import { BONE_FLOATS, DETAIL, DRAW_CUTOUT, DRAW_TEXTURED, FramePacket } from "../../client/core/render/packet.ts";
+import { BONE_FLOATS, DETAIL, DETAIL_FLOATS, DRAW_CUTOUT, DRAW_TEXTURED, FramePacket } from "../../client/core/render/packet.ts";
 import { PROGRAMS } from "../../client/core/render/programs.ts";
 import { StreetDraws } from "../../client/core/render/street-draws.ts";
 import { TIERS } from "../../client/core/assets/tiers.ts";
@@ -135,4 +136,34 @@ test("six Concept glass sheets follow their own bones and vanish independently",
     expect(p.details[0]).toBeCloseTo(x + .36);
     p.bones[offset] = 0;
   }
+});
+
+test("the air-side windscreen reflection stops at the waterline as a car sinks", () => {
+  const glass = new Windscreens(), p = new FramePacket(), { hf } = flatWorld();
+  hf.seaLevel = 3;
+  p.lit = true; p.tier = TIERS[2]!; p.camY = 4;
+  p.bones[0] = p.bones[5] = p.bones[10] = 1;
+  const pane = (bodyY: number): number[] => {
+    glass.begin(); p.detailCount = 0;
+    p.bones[7] = bodyY - p.camY;
+    glass.add(p, 0, "core:compact", 1, 0, 0, undefined, hf);
+    glass.write(p);
+    return Array.from({ length: p.detailCount }, (_, i) => p.detailWords[i * DETAIL_FLOATS + DETAIL.colourA]!);
+  };
+  expect(pane(3)).toEqual([0]);
+  expect(pane(1.8)).toEqual([1001]);
+  expect(pane(1.4)).toEqual([]);
+  p.camY = 2;
+  expect(pane(1.4)).toEqual([0]);
+});
+
+test("the Concept samples the same local waterline for all six windows", () => {
+  const glass = new Windscreens(), p = new FramePacket(), { hf } = flatWorld();
+  const sample = spyOn(hf, "waterAt").mockReturnValue(2);
+  p.lit = true; p.tier = TIERS[2]!; p.camX = 20; p.camY = 5; p.camZ = 30;
+  p.bones[0] = p.bones[5] = p.bones[10] = 1;
+  p.bones[3] = -4; p.bones[11] = 2;
+  glass.add(p, 0, CONCEPT003_ART.id, 1, 0, 0, undefined, hf);
+  expect(glass.count).toBe(6);
+  expect(sample.mock.calls).toEqual([[16, 32]]);
 });

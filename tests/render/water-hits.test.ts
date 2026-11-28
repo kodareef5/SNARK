@@ -13,6 +13,7 @@ import { washDepth } from "../../client/core/render/swash.ts";
 import { AnimState, CUE_DEAD } from "../../shared/anim/pose.ts";
 import { makeHandle } from "../../shared/ids.ts";
 import { MODE_SWIM } from "../../shared/sim/character.ts";
+import { vehicleRotation } from "../../shared/sim/vehicle-frame.ts";
 import { flatWorld } from "../fixtures/world.ts";
 
 const G = 9.8;
@@ -124,6 +125,55 @@ test("a car driven off a quay plunges once, going across as it falls", () => {
   expect(seen.map((h) => h.kind)).toEqual(["plunge"]);
   expect(seen[0]!.across).toBeGreaterThan(9);
   expect(seen[0]!.size).toBeCloseTo(0.9);
+});
+
+test("cars meet the water along their lower end and keep the chassis heading", () => {
+  for (const [yaw, pitch] of [[0, -0.3], [Math.PI / 2, -0.3], [Math.PI / 2, 0.3], [0.6, 0]] as const) {
+    const { seen, step, r, reg } = bay();
+    const car = { id: 5, kind: "core:compact", x: 40, y: 6, z: 40 };
+    const q = new Float64Array(4);
+    vehicleRotation({ ...car, yaw, pitch, roll: 0 }, q);
+    [r.vehicleQx[0], r.vehicleQy[0], r.vehicleQz[0], r.vehicleQw[0]] = [q[0]!, q[1]!, q[2]!, q[3]!];
+    for (let n = 0; n < 60; n++) {
+      car.y = 6 - 6 * n * FRAME;
+      step(n, [car]);
+    }
+    expect(seen.map(h => h.kind)).toEqual(["plunge"]);
+    const h = seen[0]!, spec = reg.vehicle[reg.index.get(car.kind)!]!.spec;
+    expect(h.contactAspect).toBeCloseTo(spec.halfLength / spec.halfWidth);
+    const end = pitch <= 0 ? 1 : -1;
+    expect(Math.sin(h.contactYaw)).toBeCloseTo(end * Math.sin(yaw));
+    expect(Math.cos(h.contactYaw)).toBeCloseTo(end * Math.cos(yaw));
+    const lower = Math.abs(Math.sin(pitch)) * spec.halfLength;
+    const centerY = 6 - 6 * h.at / 1000;
+    expect(Math.abs(centerY - lower - 3)).toBeLessThan(6 * FRAME + 1e-4);
+    const reach = pitch === 0 ? 0 : Math.cos(pitch) * spec.halfLength;
+    expect(h.x).toBeCloseTo(car.x + end * reach * Math.sin(yaw));
+    expect(h.z).toBeCloseTo(car.z + end * reach * Math.cos(yaw));
+    expect(h.size * h.contactAspect * h.contactLead).toBeCloseTo(reach);
+  }
+});
+
+test("a pitching car can dip its bumper while its centre stays above water", () => {
+  const { seen, step, r } = bay();
+  const car = { id: 5, kind: "core:compact", x: 40, y: 3.6, z: 40 };
+  r.yaw[0] = Math.PI / 2;
+  for (let n = 0; n < 42; n++) {
+    r.vehiclePitch[0] = -Math.min(0.5, n * 0.035);
+    step(n, [car]);
+  }
+  expect(seen.map(h => h.kind)).toEqual(["plunge"]);
+  expect(seen[0]!.x).toBeGreaterThan(car.x + 1.5);
+  expect(seen[0]!.z).toBeCloseTo(car.z);
+});
+
+test("a fresh hit clears the car footprint from a reused ring slot", () => {
+  const ring = new WaterHitRing();
+  const old = ring.push("plunge", 0, 0, 0, 0, 0, 1, 4, 0, 0, 1, 1);
+  old.contactAspect = 2; old.contactLead = 0.7; old.contactYaw = 1.5;
+  for (let k = 0; k < WATER_HITS; k++) ring.push("step", 0, 0, 0, k, k, 0.12, 1, 0, 1, 2, 2);
+  expect(old.kind).toBe("step");
+  expect([old.contactYaw, old.contactAspect, old.contactLead]).toEqual([0, 1, 0]);
 });
 
 test("the own body falling in plunges once, its echo in the sample making none", () => {

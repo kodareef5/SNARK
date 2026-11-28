@@ -207,7 +207,7 @@ const SHEET_TEAR = [1.45, 0.5, 0.15] as const;
 /** The share of a sheet's half length over which it fades into the water it goes into. */
 export const SHEET_SINK = 0.25;
 /** White spray: the haze between its specks near, and what its mean gains far off, at all white. */
-const SPRAY_HAZE = 0.35, SPRAY_WHITE = 0.4;
+const SPRAY_HAZE = 0.045, SPRAY_WHITE = 0.085;
 
 /**
  * Water in the air (DETAIL_SHEET, DETAIL_SPRAY), worked out with no picture: a hash of whole numbers, a torn sheet, a
@@ -256,18 +256,27 @@ vec3 sheetOf(vec2 c, float seed, float age, float pixel, float white) {
   return vec3(body * torn * bead * flow * mix(0.4 + 0.6 * foam, 1.0, thick), 0.0, 0.5 + 0.5 * foam);
 }
 vec3 sprayOf(vec2 c, float seed, float age, float cells, float pixel, float white) {
+  if (cells < 1.5) {
+    float edge = length(vec2(c.x * (1.05 - 0.18 * c.y), c.y));
+    float soft = clamp(0.68 * pixel, 0.08, 0.45);
+    float glint = 1.0 - smoothstep(0.15, 0.75, abs(c.x - 0.32 * c.y + 0.18));
+    return vec3((1.0 - smoothstep(0.86 - soft, 0.86 + soft, edge)) * (0.4 + 0.60 * glint), 0.0, 0.73 + 0.74 * glint);
+  }
   vec2 p = clamp(c * 0.5 + 0.5, 0.0, 0.9999) * cells;
   vec2 cell = floor(p), f = p - cell;
   uint h = waterHash(uint(cell.x) * 73u + uint(cell.y) * 9277u + uint(seed * 255.0 + 0.5) * 104729u);
   float h1 = float(h & 255u) / 255.0, h2 = float((h >> 8u) & 255u) / 255.0, h3 = float((h >> 16u) & 255u) / 255.0, h4 = float(h >> 24u) / 255.0;
-  float dense = (1.0 - smoothstep(0.3, 1.0, length(c))) * (1.0 - 0.6 * age) * (1.0 + 0.5 * white);
-  float rad = 0.16 + 0.16 * h4;
-  float d = length(f - (vec2(rad) + (1.0 - 2.0 * rad) * vec2(h2, h3)));
+  float phase = 6.2831853 * seed;
+  float spine = c.x + 0.19 * sin(2.7 * c.y + phase) + 0.09 * c.y * sin(2.0 * phase);
+  float dense = (1.0 - smoothstep(0.05, 0.99, length(vec2(1.25 * spine, c.y)))) * (1.0 - smoothstep(0.86, 1.0, abs(c.x))) * (1.0 - 0.68 * age) * (1.0 + 0.24 * white);
+  float rad = 0.115 + 0.17 * h4;
+  vec2 drift = mix(vec2(h2, h3), vec2(h4, h1), 0.75 * age);
+  float d = length(f - (vec2(rad) + (1.0 - 2.0 * rad) * drift));
   float across = pixel * cells * 0.5;
   float soft = max(0.04, 0.75 * across);
   float speck = step(h1, dense) * (1.0 - smoothstep(rad - soft, rad + soft, d));
   float far = smoothstep(0.6, 1.6, across);
-  return vec3(mix(max(speck, ${f(SPRAY_HAZE)} * white * dense), (0.3 + ${f(SPRAY_WHITE)} * white) * dense, far), 0.0, 0.85 + 0.25 * h2 * (1.0 - far));
+  return vec3(mix(max(speck, ${f(SPRAY_HAZE)} * white * dense), (0.15 + ${f(SPRAY_WHITE)} * white) * dense, far), 0.0, 0.85 + 0.25 * h2 * (1.0 - far));
 }
 `;
 
@@ -459,6 +468,8 @@ void main() {
     return;
   }
   if (vFlags == ${DETAIL_GLASS}u) {
+    float line = dot(vA.rg, vec2(255.0, 65280.0));
+    if (line > 0.5 && -1000.0 * vRel.y > line - 1.0) discard;
     vec3 eye = -normalize(vRel);
     float nv = dot(vNormal,eye), edge = pow(1.0-min(1.0,abs(nv)),3.0);
     float reflected = min(0.86,(nv < 0.0 ? 0.014+0.09*edge : 0.07+0.74*edge)*(1.0+0.45*fStreetLook.x));
@@ -583,20 +594,32 @@ export function waterSheet(x: number, y: number, seed: number, age: number, out:
  * a speck is smaller than a pixel the spray is its mean, a mist. Alpha, 0, and its shade. Twin of sprayOf.
  */
 export function waterSpray(x: number, y: number, seed: number, age: number, cells: number, pixel: number, out: Float64Array | number[], white = 0): void {
+  if (cells < 1.5) {
+    const edge = Math.hypot(x * (1.05 - 0.18 * y), y);
+    const soft = Math.min(0.45, Math.max(0.08, 0.68 * pixel));
+    const glint = 1 - smoothstep(0.15, 0.75, Math.abs(x - 0.32 * y + 0.18));
+    out[0] = (1 - smoothstep(0.86 - soft, 0.86 + soft, edge)) * (0.4 + 0.60 * glint);
+    out[1] = 0;
+    out[2] = 0.73 + 0.74 * glint;
+    return;
+  }
   const px = Math.min(0.9999, Math.max(0, x * 0.5 + 0.5)) * cells, py = Math.min(0.9999, Math.max(0, y * 0.5 + 0.5)) * cells;
   const cx = Math.floor(px), cy = Math.floor(py);
   const h = waterHash((Math.imul(cx, 73) + Math.imul(cy, 9277) + Math.imul(Math.floor(seed * 255 + 0.5), 104729)) >>> 0);
   const h1 = (h & 255) / 255, h2 = ((h >>> 8) & 255) / 255, h3 = ((h >>> 16) & 255) / 255, h4 = (h >>> 24) / 255;
-  const dense = (1 - smoothstep(0.3, 1, Math.hypot(x, y))) * (1 - 0.6 * age) * (1 + 0.5 * white);
-  const rad = 0.16 + 0.16 * h4;
-  const d = Math.hypot(px - cx - (rad + (1 - 2 * rad) * h2), py - cy - (rad + (1 - 2 * rad) * h3));
+  const phase = 6.2831853 * seed;
+  const spine = x + 0.19 * Math.sin(2.7 * y + phase) + 0.09 * y * Math.sin(2 * phase);
+  const dense = (1 - smoothstep(0.05, 0.99, Math.hypot(1.25 * spine, y))) * (1 - smoothstep(0.86, 1, Math.abs(x))) * (1 - 0.68 * age) * (1 + 0.24 * white);
+  const rad = 0.115 + 0.17 * h4;
+  const dx = h2 + (h4 - h2) * 0.75 * age, dy = h3 + (h1 - h3) * 0.75 * age;
+  const d = Math.hypot(px - cx - (rad + (1 - 2 * rad) * dx), py - cy - (rad + (1 - 2 * rad) * dy));
   const across = pixel * cells * 0.5;
   const soft = Math.max(0.04, 0.75 * across);
   const speck = (dense >= h1 ? 1 : 0) * (1 - smoothstep(rad - soft, rad + soft, d));
   const far = smoothstep(0.6, 1.6, across);
   // White spray (`white`) has a haze of finer drops between its specks, and is whiter far off.
   const near = Math.max(speck, SPRAY_HAZE * white * dense);
-  out[0] = near + ((0.3 + SPRAY_WHITE * white) * dense - near) * far;
+  out[0] = near + ((0.15 + SPRAY_WHITE * white) * dense - near) * far;
   out[1] = 0;
   out[2] = 0.85 + 0.25 * h2 * (1 - far);
 }

@@ -9,7 +9,7 @@ import { Camera } from "../../client/core/render/camera.ts";
 import { waterScatter } from "../../client/core/render/detailtext.ts";
 import { DRAW_BLEND, DRAW_FIRE, DRAW_PLAIN, DRAW_SPLASH, FramePacket } from "../../client/core/render/packet.ts";
 import { PROGRAM, PROGRAMS, drawProgram, tierPrograms, withDefines } from "../../client/core/render/programs.ts";
-import { AGE_STEPS, CROWN_CAP, JET_AFTER, JET_CAP, MAX_LIVE, MESH_FAR, MESH_LEAST, MESH_NEAR, MESH_STEP, SPLASH_COLUMN, SPLASH_CROWN, SPLASH_GLSL, SPLASH_MESHES, SPLASH_RIBBON, SPLASH_TURN, SPLASH_VERTEX_FLOATS, SplashMeshes, columnCover, crownCover, crownHigh, jetFrom, jetHigh, meshParticles, meshWeight, meshesDraw, putRibbon, putSplash, ribbonCover, risesIn, splashFlat, splashLife, splashScatter, splashVertex } from "../../client/core/render/splash-meshes.ts";
+import { AGE_STEPS, CROWN_CAP, JET_AFTER, JET_CAP, MESH_LEAST, SPLASH_COLUMN, SPLASH_CROWN, SPLASH_GLSL, SPLASH_MESHES, SPLASH_RIBBON, SPLASH_TURN, SPLASH_VERTEX_FLOATS, SplashMeshes, columnCover, crownCover, crownHigh, jetFrom, jetHigh, meshWeight, meshesDraw, putRibbon, putSplash, ribbonCover, risesIn, splashFlat, splashLife, splashScatter, splashVertex } from "../../client/core/render/splash-meshes.ts";
 import { COLUMN_AFTER, Splashes } from "../../client/core/render/splashes.ts";
 import { tiled } from "../../client/core/tiled-noise.ts";
 import { WaterHitRing } from "../../client/core/water-hits.ts";
@@ -87,7 +87,7 @@ test("times go with the root of the size: four times as large lasts twice as lon
   const rex = lives(1.7, 10.8);
   expect([rex.columnAt > jetFrom(1.7), rex.columnAt > rex.crownAt * 0.8]).toEqual([true, true]);
   // At its end nothing of either stands.
-  putSplash(bytes, 0, 0, 0, 0, splashLife(1.7, 10.8), 1.7, 10.8, 0.37, 0, 0, 1, false);
+  putSplash(bytes, 0, 0, 0, 0, splashLife(1.6875, 10.75) + 1 / AGE_STEPS, 1.6875, 10.75, 0.37, 0, 0, 1, false);
   expect([extent(SPLASH_CROWN).top, extent(SPLASH_COLUMN).top].map((v) => Math.abs(v) < 1e-6)).toEqual([true, true]);
   // An instance's age is told to a quarter of a millisecond.
   expect(1 / AGE_STEPS).toBeLessThan(0.0003);
@@ -103,15 +103,58 @@ test("a crown's rim goes on out as it falls back, a slap's is low and wide, and 
   expect([top.top > rising.top, falling.top < top.top, falling.wide > top.wide, top.wide > rising.wide]).toEqual([true, true, true, true]);
   const slap = at(risesIn(crownHigh(1.2, 9, true)), true);
   expect([slap.top < 0.6 * top.top, slap.wide > top.wide]).toEqual([true, true]);
-  // Leaning toward +x, the rim on that side reaches further out than on the other.
+  putSplash(bytes, 0, 0, 0, 0, peak, 1.2, 9, 0.6, 0, 0, 1, false);
+  splashVertex(out, SPLASH_CROWN, 1, 0, 1, 0, bytes, 0);
+  const still = out[0]!;
   putSplash(bytes, 0, 0, 0, 0, peak, 1.2, 9, 0.6, 1, 0, 1, false);
   splashVertex(out, SPLASH_CROWN, 1, 0, 1, 0, bytes, 0);
-  const east = out[0]!;
-  splashVertex(out, SPLASH_CROWN, -1, 0, 1, 0.5, bytes, 0);
-  expect(east).toBeGreaterThan(-out[0]! + 0.5);
+  expect(out[0]! - still).toBeCloseTo(out[1]! * 0.35, 5);
   // A point of its wall faces out from its middle, and over its rim it faces up and out.
   splashVertex(out, SPLASH_CROWN, 1, 0, 0.5, 0, bytes, 0);
-  expect([out[3]! > 0.3, Math.hypot(out[3]!, out[4]!, out[5]!)]).toEqual([true, expect.closeTo(1, 6) as unknown as number]);
+  expect(out[3]!).toBeGreaterThan(0);
+  expect(Math.hypot(out[3]!, out[4]!, out[5]!)).toBeCloseTo(1, 6);
+});
+
+test("sectors of the splash land separately and the rebound tapers to its tip", () => {
+  const size = 1.5, speed = 10;
+  putSplash(bytes, 0, 0, 0, 0, 1.4 * risesIn(crownHigh(size, speed)), size, speed, 0.37, 0, 0, 1, false);
+  const heights: number[] = [];
+  for (let k = 0; k < 24; k++) {
+    const turn = k / 24, angle = turn * Math.PI * 2;
+    splashVertex(out, SPLASH_CROWN, Math.cos(angle), Math.sin(angle), 1, turn, bytes, 0);
+    heights.push(out[1]!);
+    if (out[1]! === 0) expect(out[8]).toBe(0);
+  }
+  expect(Math.min(...heights)).toBe(0);
+  expect(Math.max(...heights)).toBeGreaterThan(size);
+
+  putSplash(bytes, 0, 0, 0, 0, jetFrom(size) + risesIn(jetHigh(size, speed)), size, speed, 0.37, 0, 0, 1, false);
+  let previous = Infinity;
+  for (let k = 0; k <= 20; k++) {
+    const v = k / 20;
+    splashVertex(out, SPLASH_COLUMN, 1, 0, v, 0, bytes, 0);
+    const x = out[0]!;
+    splashVertex(out, SPLASH_COLUMN, -1, 0, v, 0.5, bytes, 0);
+    const width = x - out[0]!;
+    expect(width).toBeLessThan(previous);
+    previous = width;
+  }
+  expect(previous).toBe(0);
+});
+
+test("a broad cavity rebounds in three short streams around its edge", () => {
+  const size = 1.25, speed = 9, high = jetHigh(size, speed);
+  putSplash(bytes, 0, 0, 0, 0, jetFrom(size) + 0.8 * risesIn(high), size, speed, 0.34, 0, 0, 1, false);
+  const tips: number[][] = [];
+  for (let b = 0; b < 3; b++) {
+    splashVertex(out, SPLASH_COLUMN, 1, 0, 1 + 2 * b, 0, bytes, 0);
+    const x = out[0]!, y = out[1]!, z = out[2]!;
+    expect(Math.hypot(x, z)).toBeGreaterThan(size);
+    expect(y).toBeGreaterThan(0.15 * high);
+    expect(y).toBeLessThan(0.8 * high);
+    for (const tip of tips) expect(Math.hypot(x - tip[0]!, z - tip[1]!)).toBeGreaterThan(size);
+    tips.push([x, z]);
+  }
 });
 
 test("a bow sheet is thrown low, out on its side and back along the hull, and longer and higher the faster the hull", () => {
@@ -166,8 +209,9 @@ test("the card's covers and their twins agree: a crown, a column and a bow sheet
   const glsl = compiled(), twin = [0, 0];
   for (let k = 0; k < 600; k++) {
     const [u, v, life, seed, pixel, facing, size] = [spread(k, 0.618), spread(k, 0.377), 2.2 * spread(k, 0.233) - 0.1, spread(k, 0.91), 0.12 * spread(k, 0.53), spread(k, 0.43), 3 * spread(k, 0.17)];
-    crownCover(u, v, life, seed, size, facing, pixel, twin);
-    glsl.crownCover!(u, v, life, seed, size, facing, pixel).forEach((x, c) => expect(x).toBeCloseTo(twin[c]!, 9));
+    const rimTurn = u + (k % 2 === 0 ? 2 : 0);
+    crownCover(rimTurn, v, life, seed, size, facing, pixel, twin);
+    glsl.crownCover!(rimTurn, v, life, seed, size, facing, pixel).forEach((x, c) => expect(x).toBeCloseTo(twin[c]!, 9));
     columnCover(u, v, life, seed, facing, pixel, twin);
     glsl.columnCover!(u, v, life, seed, facing, pixel).forEach((x, c) => expect(x).toBeCloseTo(twin[c]!, 9));
     const [t, phase] = [0.7 * spread(k, 0.71), 4 * spread(k, 0.29)];
@@ -181,7 +225,7 @@ test("the card's covers and their twins agree: a crown, a column and a bow sheet
   }
 });
 
-test("a crown is whole as it rises, fingers out at its rim, opens into holes from the rim down, and is gone by its end", () => {
+test("a thin entry sheet tears from the rim and its foam drains away", () => {
   const face = (tau: number, from = 0, to = 1): number => {
     const c = [0, 0];
     let [sum, n] = [0, 0];
@@ -192,15 +236,25 @@ test("a crown is whole as it rises, fingers out at its rim, opens into holes fro
     }
     return sum / n;
   };
-  // Whole as it rises but for its streaks; its rim is fingers by the top of its rise, much of the band between them open.
-  expect(face(0.2, 0.1, 1)).toBeGreaterThan(0.8);
-  expect([face(1, 0.9, 1) < 0.5 * face(0.2, 0.9, 1), face(1, 0.1, 0.3) > 0.7]).toEqual([true, true]);
-  expect(face(1.5)).toBeLessThan(0.6 * face(0.8));
+  const rising = face(0.2, 0.1, 1);
+  expect(rising).toBeGreaterThan(0.15);
+  expect(rising).toBeLessThan(0.4);
+  const early = [0, 0];
+  let gaps = 0, threads = 0;
+  for (let i = 0; i < 192; i++) {
+    crownCover(i / 192, 0.75, 0.32, 0.4, 1, 1, 0, early);
+    if (early[0]! < 0.04) gaps++;
+    if (early[0]! > 0.22) threads++;
+  }
+  expect(gaps).toBeGreaterThan(48);
+  expect(threads).toBeGreaterThan(48);
+  expect(face(1.25, 0.9, 1)).toBeLessThan(0.35 * face(1.25, 0.1, 0.3));
+  expect(face(1.5)).toBeLessThan(0.4 * face(0.8));
   expect(face(2)).toBe(0);
   // It is white at its foot, and a small one a clear film over it while whole; one a few pixels across is white water.
   const c = [0, 0];
   crownCover(0.3, 0, 0.3, 0.4, 1, 1, 0, c);
-  expect(c[1]!).toBeGreaterThan(0.8);
+  expect(c[1]!).toBeGreaterThan(0.7);
   let clear = 0;
   for (let u = 0; u < 1; u += 0.01) {
     crownCover(u, 0.55, 0.3, 0.4, 0.4, 1, 0, c);
@@ -233,9 +287,9 @@ test("a crown is whole as it rises, fingers out at its rim, opens into holes fro
   expect(broken[0]!).toBeCloseTo(whole[0]!, 6);
 });
 
-test("the meshes are a tube, a closed tube and a strip of a few hundred triangles at most, each with coarser levels", () => {
+test("the near rim has smooth folds and distant meshes shed triangles", () => {
   expect(splashMeshes().map((m) => m.id)).toEqual([...SPLASH_MESHES]);
-  expect(splashMeshes().map((m) => m.lods.map((l) => l.indices.length / 3))).toEqual([[336, 128, 48], [252, 88, 30], [78, 28, 8]]);
+  expect(splashMeshes().map((m) => m.lods.map((l) => l.indices.length / 3))).toEqual([[1536, 480, 96], [540, 216, 90], [78, 28, 8]]);
   for (const mesh of splashMeshes()) {
     for (const level of mesh.lods) {
       expect(level.error!).toBeLessThan(0.1);
@@ -259,10 +313,10 @@ test("the meshes are a tube, a closed tube and a strip of a few hundred triangle
 
 /** A pass over a stub of the card's assets and the draws' writer, which keeps what it is asked to draw. */
 const drawing = { p: new FramePacket() };
-function pass(): { meshes: SplashMeshes; draws: { mesh: number; first: number; count: number; flags: number; kind: number }[]; ring: WaterHitRing } {
+function pass(level = (_mesh: number) => 0, want = (_mesh: number) => {}): { meshes: SplashMeshes; draws: { mesh: number; first: number; count: number; flags: number; kind: number }[]; ring: WaterHitRing } {
   const draws: { mesh: number; first: number; count: number; flags: number; kind: number }[] = [];
   const effect = new Float32Array(4);
-  const assets = { table: { find: (id: string) => SPLASH_MESHES.indexOf(id as (typeof SPLASH_MESHES)[number]), error: [[0, 0.03, 0.08], [0, 0.03, 0.08], [0, 0.03, 0.08]] }, choose: () => 0, want: () => {} };
+  const assets = { table: { find: (id: string) => SPLASH_MESHES.indexOf(id as (typeof SPLASH_MESHES)[number]), error: [[0, 0.03, 0.08], [0, 0.03, 0.08], [0, 0.03, 0.08]] }, choose: () => 0, level, want };
   const put = { effect, draw: (mesh: number, _level: number, _buffer: number, first: number, count: number, _ox: number, _oy: number, _oz: number, flags: number) => {
     draws.push({ mesh, first, count, flags, kind: effect[0]! });
     drawing.p.drawCount++;
@@ -285,48 +339,113 @@ function frame(tier: string, now: number): { f: never; p: FramePacket } {
   return { f: { packet: p, cam, tier: p.tier, now, viewHeight: 720, remote: null, world: { hf: null } } as never, p };
 }
 
-test("the pass draws the nearest hits the tier allows, each kind in one draw, the farthest first, and nothing on medium", () => {
+test("a pitched car lifts water at the low end before the far end", () => {
   const { meshes, draws, ring } = pass();
-  // Twenty rex plunges ahead, 22 to 60 m off, and a dodo and a step that throw up no crown.
-  for (let k = 0; k < 20; k++) ring.push("plunge", 0, 22 + 2 * k, 0, 1000, 30, 1.7, 9, 0, 0, 100 + k, 1);
-  ring.push("plunge", 0, 8, 0, 1000, 30, MESH_LEAST - 0.1, 9, 0, 0, 200, 1);
-  ring.push("step", 0, 8, 0, 1000, 30, 0.5, 2, 0, 0, 201, 1);
-  // Its column has begun, its crown not yet ended.
-  const now = 1000 + 1000 * (jetFrom(1.7) + 0.2);
-  const high = frame("high", now);
-  meshes.draw(high.f);
-  expect(meshes.count).toBe(20);
-  expect(draws.map((d) => [d.mesh, d.kind, d.count, (d.flags & DRAW_SPLASH) === DRAW_SPLASH])).toEqual([[0, SPLASH_CROWN, 6, true], [1, SPLASH_COLUMN, 6, true]]);
-  expect([meshes.drawn, meshes.draws]).toEqual([12, 2]);
-  // The farthest first, and none past the nearest six.
-  const zs = Array.from({ length: 6 }, (_, k) => new DataView(high.p.transient.buffer, high.p.transient.byteOffset + (draws[0]!.first + k) * INSTANCE_BYTES, 12).getFloat32(8, true));
-  expect(zs).toEqual([32, 30, 28, 26, 24, 22]);
-  // Ultra draws twelve; medium, low poly and a phone none, and the particles stand in.
-  draws.length = 0;
-  meshes.draw(frame("ultra", now).f);
-  expect(draws.map((d) => d.count)).toEqual([12, 12]);
-  for (const tier of ["medium", "lowpoly"]) {
+  const hit = ring.push("plunge", 0, 20, 0, 1000, 30, 1, 10.5, 0, 0, 12, 1);
+  hit.contactYaw = Math.PI / 2;
+  hit.contactAspect = 2.4;
+  hit.contactLead = 1;
+  const rim = (ms: number, turn: number, height: number): number[] => {
     draws.length = 0;
-    meshes.draw(frame(tier, now).f);
-    expect(draws).toEqual([]);
-  }
-  // Off, it draws nothing and keeps its hits.
-  meshes.on = false;
-  meshes.draw(frame("high", now).f);
-  expect([draws.length, meshes.count]).toEqual([0, 20]);
-  // Once its life is over a hit is let go; more hits than it keeps let go of the oldest.
-  meshes.draw(frame("high", 1000 + 1000 * splashLife(1.7, 9) + 1).f);
-  expect(meshes.count).toBe(0);
-  for (let k = 0; k < MAX_LIVE + 5; k++) ring.push("slap", 0, 10, 0, 5000 + k, 30, 1, 5, 0, 0, 300 + k, 1);
-  meshes.draw(frame("high", 5000).f);
-  expect(meshes.count).toBe(MAX_LIVE);
+    const { f, p } = frame("high", 1000 + ms);
+    meshes.draw(f);
+    expect(draws).toHaveLength(1);
+    const a = turn * 2 * Math.PI;
+    splashVertex(out, SPLASH_CROWN, Math.cos(a), Math.sin(a), height, turn, p.transient, 0);
+    return [out[0]!, out[1]! + 1.7, out[2]! - 20];
+  };
+  expect(rim(50, 0.25, 1)[1]).toBeGreaterThan(0.15);
+  expect(rim(50, 0.75, 1)[1]).toBeCloseTo(0, 5);
+  expect(rim(450, 0.75, 1)[1]).toBeGreaterThan(0.12);
+  const nose = rim(450, 0.25, 0), tail = rim(450, 0.75, 0);
+  const left = rim(450, 0, 0), right = rim(450, 0.5, 0);
+  expect(nose[0]! - tail[0]!).toBeGreaterThan(1.7 * (right[2]! - left[2]!));
+  expect((nose[0]! + tail[0]!) / 2).toBeCloseTo(-2.4, 0);
 });
 
-test("the tiers that draw meshes are high and ultra, not on a phone, and a draw of them takes the splash program", () => {
+test("a hard car landing throws scattered crests higher than its main sheet", () => {
+  putSplash(bytes, 0, 0, 0, 0, 0.37, 1, 10.5, 0.37, 0, 0, 1, false, 0, 2.4, 0);
+  const heights: number[] = [];
+  for (let j = 0; j < 96; j++) {
+    const angle = j * 2 * Math.PI / 96;
+    splashVertex(out, SPLASH_CROWN, Math.cos(angle), Math.sin(angle), 1, j / 96, bytes, 0);
+    heights.push(out[1]!);
+  }
+  heights.sort((a, b) => a - b);
+  expect(heights[95]!).toBeGreaterThan(2.0);
+  expect(heights[48]!).toBeLessThan(0.65 * heights[95]!);
+  expect(heights[95]!).toBeLessThan(10.5 ** 2 / (2 * G));
+});
+
+test("air separates the tall water strands above the car's connected rim", () => {
+  putSplash(bytes, 0, 0, 0, 0, 0.33, 1, 10, 0.37, 0, 0, 1, false, 1.2, 2.3, 0.45);
+  const covered = (v: number): number => {
+    let seen = 0;
+    const cover = [0, 0];
+    for (let j = 0; j < 512; j++) {
+      const u = j / 512, a = 2 * Math.PI * u;
+      splashVertex(out, SPLASH_CROWN, Math.cos(a), Math.sin(a), v, u, bytes, 0);
+      crownCover(out[6]!, v, splashFlat[0]!, splashFlat[1]!, splashFlat[3]!, 0.65, 0.02, cover);
+      if (cover[0]! > 0.075) seen++;
+    }
+    return seen / 512;
+  };
+  expect(covered(0.06)).toBeGreaterThan(0.75);
+  expect(covered(0.6)).toBeGreaterThan(0.03);
+  expect(covered(0.6)).toBeLessThan(0.28);
+});
+
+test("each tier reserves its nearest new hits and keeps those slots until expiry", () => {
+  for (const [tier, limit] of [["medium", 2], ["high", 6], ["ultra", 12], ["lowpoly", 0]] as const) {
+    const { meshes, draws, ring } = pass();
+    const hits = Array.from({length: 20}, (_, i) =>
+      ring.push("plunge", 0, 60 - 2 * i, 0, 1000, 30, 1.7, 9, 0, 0, i, 1));
+    meshes.draw(frame(tier, 1020).f);
+    expect(meshes.count).toBe(limit);
+    expect(hits.filter(h => meshes.claimed(h) > 0).map(h => h.z)).toEqual(hits.map(h => h.z).slice(20 - limit));
+    if (limit) expect(draws.map(d => d.count)).toEqual([limit]);
+    const late = ring.push("plunge", 0, 8, 0, 1040, 31, 1.7, 9, 0, 0, 99, 1);
+    meshes.draw(frame(tier, 1040).f);
+    expect(meshes.claimed(late)).toBe(0);
+    meshes.draw(frame(tier, 4000).f);
+    expect(meshes.count).toBe(0);
+    const fresh = ring.push("plunge", 0, 8, 0, 4100, 124, 1.7, 9, 0, 0, 7, 1);
+    meshes.draw(frame(tier, 4110).f);
+    expect(meshes.claimed(fresh) > 0).toBe(limit > 0);
+  }
+});
+
+test("an unseen hit, a distant hit and a hit around the eye retain their spray", () => {
+  const { meshes, ring } = pass();
+  const hits = [-14, 300, 2.4, 16].map((z,i) => ring.push("plunge", 0, z, 0, 1000, 30, 1.7, 9, 0, 0, i, 1));
+  meshes.draw(frame("high", 1000).f);
+  expect(hits.map(h => meshes.claimed(h))).toEqual([0, 0, 0, 1]);
+  const turn = frame("high", 1180).f as import("../../client/core/render/pass.ts").Frame;
+  turn.cam.yaw = Math.PI;
+  turn.cam.update();
+  meshes.draw(turn);
+  expect(hits.map(h => meshes.claimed(h))).toEqual([0, 0, 0, 1]);
+});
+
+test("a plunge requests both missing meshes and keeps its own spray", () => {
+  const wanted: number[] = [];
+  let resident = false;
+  const { meshes, ring } = pass(() => resident ? 0 : -1, mesh => { wanted.push(mesh); });
+  const first = ring.push("plunge", 0, 20, 0, 1000, 30, 1, 9, 0, 0, 7, 1);
+  meshes.draw(frame("medium", 1010).f);
+  expect(wanted).toEqual([SPLASH_CROWN, SPLASH_COLUMN]);
+  expect(meshes.claimed(first)).toBe(0);
+  resident = true;
+  const next = ring.push("plunge", 0, 20, 0, 1100, 33, 1, 9, 0, 0, 8, 1);
+  meshes.draw(frame("medium", 1110).f);
+  expect([meshes.claimed(first), meshes.claimed(next)]).toEqual([0, 1]);
+});
+
+test("desktop lit tiers use the splash shader and phones use spray", () => {
   for (const tier of TIERS) {
     for (const touch of [false, true]) {
       const t = forTouch(tier, touch), draws = meshesDraw(t);
-      expect(draws, `${tier.name} ${touch}`).toBe(!touch && (tier.name === "high" || tier.name === "ultra"));
+      expect(draws, `${tier.name} ${touch}`).toBe(!touch && tier.lit);
       expect(tierPrograms(t).includes(PROGRAM.splash)).toBe(draws);
       expect(meshesDraw(tierWithout(t, effectsOff("splashmesh")))).toBe(false);
     }
@@ -337,13 +456,13 @@ test("the tiers that draw meshes are high and ultra, not on a phone, and a draw 
   p.split = 384;
   expect([drawProgram(p, 0, undefined), drawProgram(p, 1, undefined)]).toEqual([PROGRAM.splash, PROGRAM.fire]);
   // Its texts compile and link as far as the fake compiler sees, read the sky and the shadows, and name what they hand on alike.
-  for (const name of ["high", "ultra"]) {
+  for (const name of ["medium", "high", "ultra"]) {
     for (const light of [false, true]) {
       const text = PROGRAMS.splash!(tierOf(name), "rgba", false, light);
       const [vertex, fragment] = [withDefines(text.vertex, text.defines), withDefines(text.fragment, text.defines)];
       expect([...compileErrors(vertex), ...compileErrors(fragment), ...linkErrors(vertex, fragment)]).toEqual([]);
       expect(Object.keys(text.samplers).sort()).toEqual(["uShadow", "uSkyTable"]);
-      expect(text.defines.includes("LIGHT_TARGET")).toBe(light);
+      expect(text.defines.includes("LIGHT_TARGET")).toBe(light && tierOf(name).post !== null);
     }
   }
   // "splash" off draws none of them, and "bursts" off leaves them to it.
@@ -358,83 +477,50 @@ test("the tiers that draw meshes are high and ultra, not on a phone, and a draw 
 test("where meshes draw a large plunge, its particles' crown steps back, and a small one keeps all of it", () => {
   const reg = compileContent(CORE_CONTENT).registry!, pack = corePack();
   /** The crown's particles asked for by one plunge `size` across on `tier`. */
-  const asked = (tier: Tier, size: number): number => {
+  const asked = (tier: Tier, size: number, ready = true): number => {
     const details = new Details(reg, pack.header.details, pack.palette, () => null);
     const splashes = new Splashes(details);
+    const { meshes, ring } = pass();
+    if (ready) splashes.meshShare = h => meshes.claimed(h);
     const crown = details.effectOf("splash/crown"), burst = details.burst.bind(details);
     let n = 0;
     details.burst = ((effect: number, ...rest: number[]) => {
       if (effect === crown) n += rest[8]!;
       return (burst as (...a: number[]) => number)(effect, ...rest);
     }) as typeof details.burst;
-    const ring = new WaterHitRing();
     splashes.hits = ring;
     ring.push("plunge", 0, 10, 0, 1000, 30, size, 9, 0, 0, 7, 1);
+    const f = frame(tier.name, 1000).f as import("../../client/core/render/pass.ts").Frame;
+    f.tier = tier;
+    meshes.draw(f);
     splashes.frame(1000, tier);
     return n;
   };
   const high = tierOf("high"), off = tierWithout(high, effectsOff("splashmesh"));
   const [big, bigOff, small, smallOff] = [asked(high, 1.7), asked(off, 1.7), asked(high, 0.3), asked(off, 0.3)];
-  expect([bigOff > 4, big]).toEqual([true, Math.max(1, Math.round(bigOff * MESH_STEP))]);
+  expect([bigOff > 4, big]).toEqual([true, 0]);
+  expect(asked(high, 1.7, false)).toBe(bigOff);
   expect([small > 0, small]).toEqual([true, smallOff]);
 });
 
-test("near the eye a plunge is particles alone, far off its meshes are whole, and from above they come in nearer", () => {
-  const high = tierOf("high"), medium = tierOf("medium");
-  // Level with the eye: none within MESH_NEAR of its sizes, whole past MESH_FAR, and more of it the further off between.
-  expect([meshWeight(high, 1.7, 5, -1.7, 0), meshWeight(high, 1.7, 1.7 * MESH_NEAR - 0.2, -1.7, 0), meshWeight(high, 1.7, 1.7 * MESH_FAR + 0.5, -1.7, 0)]).toEqual([0, 0, 1]);
-  let last = 0;
-  for (let d = 1.7 * MESH_NEAR; d <= 1.7 * MESH_FAR; d += 1) {
-    const w = meshWeight(high, 1.7, 0, -1.7, d);
-    expect(w).toBeGreaterThanOrEqual(last);
-    last = w;
-  }
-  // Looked down on from 9 m up, 7 m back: whole, where level with it at the same distance it is not.
-  const steep = meshWeight(high, 1.7, 7, -9, 0), level = meshWeight(high, 1.7, Math.hypot(7, 9), -1.7, 0);
-  expect([steep, level < 1]).toEqual([1, true]);
-  // A smaller hit is whole nearer: it is smaller on the screen.
-  expect(meshWeight(high, 0.9, 8, -1.7, 0)).toBeGreaterThan(meshWeight(high, 1.7, 8, -1.7, 0));
-  // A tier with no meshes, a small hit, and no eye at all.
-  expect([meshWeight(medium, 1.7, 40, -1.7, 0), meshWeight(high, MESH_LEAST - 0.01, 40, -1.7, 0), meshWeight(high, 1.7, Infinity, 0, 0)]).toEqual([0, 0, 1]);
-  // The particles keep all where the meshes draw none, and step back to MESH_STEP where they are whole.
-  expect([meshParticles(0), meshParticles(1), meshParticles(0.5)]).toEqual([1, MESH_STEP, 1 - (1 - MESH_STEP) * 0.5]);
+test("small impacts blend from the spray to the moving sheet by size", () => {
+  const high = tierOf("high");
+  expect(meshWeight(high, MESH_LEAST)).toBe(0);
+  expect(meshWeight(high, 0.425)).toBeCloseTo(0.5);
+  expect(meshWeight(high, 0.5)).toBe(1);
+  expect(meshWeight(tierOf("lowpoly"), 2)).toBe(0);
 });
 
-test("the pass fades a hit's meshes by its weight, and draws none near the eye", () => {
+test("the sheet stays visible as the player approaches a large impact", () => {
   const { meshes, draws, ring } = pass();
-  // A rex 6 m off and one 12 m off, both ahead of the eye.
-  ring.push("plunge", 0, 6, 0, 1000, 30, 1.7, 9, 0, 0, 7, 1);
-  ring.push("plunge", 0, 12, 0, 1000, 30, 1.7, 9, 0, 0, 8, 1);
-  const high = frame("high", 1000 + 300);
+  for (const z of [6, 12]) ring.push("plunge", 0, z, 0, 1000, 30, 1.7, 9, 0, 0, 7, 1);
+  const high = frame("high", 1300);
   meshes.draw(high.f);
-  expect(draws.map((d) => [d.kind, d.count])).toEqual([[SPLASH_CROWN, 1]]);
-  const at = draws[0]!.first * INSTANCE_BYTES, view = new DataView(high.p.transient.buffer, high.p.transient.byteOffset + at, INSTANCE_BYTES);
-  const shows = (high.p.transient[at + 19]! & 127) / 127, weight = meshWeight(tierOf("high"), 1.7, 0, -1.7, 12);
-  expect([view.getFloat32(8, true), weight > 0.05 && weight < 0.95]).toEqual([12, true]);
-  expect(shows).toBeCloseTo(weight, 1);
-});
-
-test("a plunge's particle crown steps back by the weight its meshes draw from where the eye is", () => {
-  const reg = compileContent(CORE_CONTENT).registry!, pack = corePack();
-  const asked = (tier: Tier, eye: number): number => {
-    const details = new Details(reg, pack.header.details, pack.palette, () => null);
-    const splashes = new Splashes(details);
-    const crown = details.effectOf("splash/crown"), burst = details.burst.bind(details);
-    let n = 0;
-    details.burst = ((effect: number, ...rest: number[]) => {
-      if (effect === crown) n += rest[8]!;
-      return (burst as (...a: number[]) => number)(effect, ...rest);
-    }) as typeof details.burst;
-    const ring = new WaterHitRing();
-    splashes.hits = ring;
-    ring.push("plunge", 0, 10, 0, 1000, 30, 1.7, 9, 0, 0, 7, 1);
-    splashes.frame(1000, tier, 0, 1.7, 10 - eye);
-    return n;
-  };
-  const high = tierOf("high"), whole = asked(tierWithout(high, effectsOff("splashmesh")), 5);
-  // Near, all of it; far, MESH_STEP of it; between, as much as the meshes leave.
-  expect([asked(high, 5), asked(high, 40)]).toEqual([whole, Math.max(1, Math.round(whole * MESH_STEP))]);
-  const between = asked(high, 12);
-  expect(between).toBe(Math.max(1, Math.round(whole * meshParticles(meshWeight(high, 1.7, 0, -1.7, 12)))));
-  expect([between > asked(high, 40), between < whole]).toEqual([true, true]);
+  expect(draws.map((d) => [d.kind, d.count])).toEqual([[SPLASH_CROWN, 2]]);
+  const positions = [0, 1].map((k) => {
+    const at = (draws[0]!.first + k) * INSTANCE_BYTES;
+    expect(high.p.transient[at + 19]! & 127).toBe(127);
+    return new DataView(high.p.transient.buffer, high.p.transient.byteOffset + at).getFloat32(8, true);
+  });
+  expect(positions).toEqual([12, 6]);
 });

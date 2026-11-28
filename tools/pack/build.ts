@@ -28,7 +28,7 @@ import { blockoutMeshes } from "./blockout.ts";
 import { gliderMeshes } from "./glider.ts";
 import { weaponMeshes } from "./weapons.ts";
 import { fireMeshes } from "./fire.ts";
-import { cardMeshes, splashMeshes } from "./splash.ts";
+import { splashMeshes } from "./splash.ts";
 import { slotMeshes } from "./slots.ts";
 import { boxMesh, buildPack, type SourceLod, type SourceMesh } from "./write.ts";
 
@@ -226,7 +226,7 @@ export function withArt(made: readonly SourceMesh[], art: readonly SourceMesh[])
 
 /** `landmarks` are the rows of landmark far meshes among `extra` (tools/pack/far.ts). */
 export function buildCorePack(extra: SourceMesh[] = [], landmarks: readonly LandmarkFarRow[] = []): Uint8Array {
-  const made = [...grayboxMeshes(CORE_CONTENT), farMesh(), ...mannequinMeshes(), ...weaponMeshes(), ...gliderMeshes(), ...ballMeshes(), ...supplyMeshes(), ...airSupportMeshes(), ...blockoutMeshes(), ...fireMeshes(), ...splashMeshes(), ...cardMeshes(), ...slotMeshes(), ...mapEventMeshes()];
+  const made = [...grayboxMeshes(CORE_CONTENT), farMesh(), ...mannequinMeshes(), ...weaponMeshes(), ...gliderMeshes(), ...ballMeshes(), ...supplyMeshes(), ...airSupportMeshes(), ...blockoutMeshes(), ...fireMeshes(), ...splashMeshes(), ...slotMeshes(), ...mapEventMeshes()];
   const art = coreArt();
   const rigs = new Map(art.rigs.map((rig) => [rig.id, rig]));
   const available = new Set([...made, ...art.meshes, ...extra].map((m) => m.id));

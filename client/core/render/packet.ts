@@ -215,11 +215,6 @@ export const DRAW_PRINTED = 1 << 23;
  * fire's bit with both faces shown, which no fire draw sets: its colour is weighed as fire's is, and both faces show.
  */
 export const DRAW_SPLASH = DRAW_FIRE | DRAW_TWO_SIDED;
-/**
- * A baked splash seen near (render/splash-flipbook.ts): a draw of `core:splash_card` whose instances stand on the water,
- * with a book's material. It is the splash bit with the sea's, so its material's maps are bound as the sea's waves are.
- */
-export const DRAW_FLIPBOOK = DRAW_SPLASH | DRAW_WATER;
 /** Screens a frame may draw, and the floats of each, as `faces` lays them out (FACE). */
 export const MAX_FACES = 32;
 export const FACE_FLOATS = 24;

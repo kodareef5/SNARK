@@ -207,6 +207,8 @@ function build(w: World, now: number): FramePacket {
  */
 function hitsInto(shot: Shot, w: World, x0: number, z0: number, level: number, hits: readonly (readonly [WaterHitKind, number, number, number, number, number])[]): void {
   const ring = new WaterHitRing();
+  // The level check measures only the water surface.
+  w.scene.splashing = false;
   w.scene.waterHits = ring;
   shot.add(build(w, HIT_NOW));
   hits.forEach(([kind, x, z, size, speed, age], i) => ring.push(kind, x0 + x, z0 + z, level, HIT_NOW - age * 1000, 0, size, speed, 0, 0, 900 + i, 1));
@@ -504,9 +506,9 @@ export const waterCheck: LitCheck = {
           hitShare.slopeZ = wash.slopeZ;
           hitShare.foam = hitShare.churn = 0;
           waterHitsAt(h.block, rel[0]!, rel[1]!, rel[2]!, wash.depth, wide, hitShare);
-          foam = Math.max(foam, wakeLace(h.block, rel[0]!, rel[2]!, hitShare.foam, 0.5, wide));
+          foam = Math.max(foam, wakeLace(h.block, rel[0]!, rel[2]!, hitShare.foam, 0.5, wide, hitShare.churn, hitShare.slopeX, hitShare.slopeZ));
           const n = Math.hypot(hitShare.slopeX, 1, hitShare.slopeZ);
-          const px = seaPixel(h.block, table, [-hitShare.slopeX / n, 1 / n, -hitShare.slopeZ / n], r.map((c) => -c), wash.depth, 0, 1, foam, bank);
+          const px = seaPixel(h.block, table, [-hitShare.slopeX / n, 1 / n, -hitShare.slopeZ / n], r.map((c) => -c), wash.depth, 0, 1, foam, bank, null, hitShare.churn);
           px.film = wash.film;
           foamed += foam;
           const shown = seaShown(px, rel, below, h.block, table);
