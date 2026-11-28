@@ -56,6 +56,8 @@ const HIDDEN_TICKS = 6;
 const INTERCEPT_LOOKS = 4;
 /** Mounts judged again against the hard limit in a tick, after a removal; the rest wait for the next. */
 const JUDGED_MOST = 64;
+/** Ticks within which taking up again the target let go keeps the shots' times and tells no new row. */
+const REPICK_TICKS = 12;
 /** Metres a target unseen moves before it is looked at again. */
 const BLIND_MOVE = 1;
 /** Candidates a mount keeps between picks. */
@@ -73,8 +75,6 @@ const LATE_TICKS = 16;
 const OWN_TICKS = 8;
 /** Ticks between tries of an empty mount's inventory while bodies come near it. */
 const EMPTY_RETRY = 30;
-/** Ticks between the times a firing mount's record is marked to be saved. */
-const SAVE_TICKS = 30;
 /** Bodies whose aim point a tick remembers, by entity index: a power of two. */
 const AIMED = 64;
 /** Metres a placement's rays look out for a field of fire. */
@@ -385,6 +385,7 @@ export class Mounts {
     this.candN[s] = 0;
     this.short[s] = 0;
     this.pickLate[s] = 0;
+    this.lastE[s] = -1;
     this.blinds[s] = 0;
     this.blindUntil.fill(0, s * BLIND, s * BLIND + BLIND);
     this.row[s] = 0;
@@ -834,6 +835,11 @@ export class Mounts {
       this.candN[s] = 0;
       return;
     }
+    if (this.safe(s)) {
+      this.idle(s);
+      this.candN[s] = 0;
+      return;
+    }
     const base = s * CANDIDATES;
     for (let tries = 0; tries < CANDIDATES && this.candN[s]! > 0; tries++) {
       let best = 0;
@@ -935,9 +941,26 @@ export class Mounts {
   /** One dry cast of the world from the muzzle to the target's middle. */
   private sight(s: number, e: number): boolean {
     this.sightsLeft--;
-    this.casts++;
     const t = this.aimAt(s, e, false);
-    return castWorld(this.ctx.world, this.o3[0]!, this.o3[1]!, this.o3[2]!, this.dir[0]!, this.dir[1]!, this.dir[2]!, t) === HIT_NONE;
+    // A body no round of its can harm, behind a shell it does not pass or in a safe field, is as good as unseen.
+    if (this.shielded(s, t)) return false;
+    const o = this.o3, d = this.dir;
+    this.casts++;
+    return castWorld(this.ctx.world, o[0]!, o[1]!, o[2]!, d[0]!, d[1]!, d[2]!, t) === HIT_NONE;
+  }
+
+  /** Whether the aim just taken (`o3`, `dir`, `p3`, `t` metres) meets a shell `s` does not pass, or ends in a safe field. */
+  private shielded(s: number, t: number): boolean {
+    const { combat, world } = this.ctx, table = combat.fields.table, o = this.o3, d = this.dir, p = this.p3;
+    if (table.rows === 0) return false;
+    if (table.safe > 0 && table.safeAt(p[0]!, p[1]!, p[2]!, world.tick)) return true;
+    return table.ray(combat.passOf(this.recs[s]!), o[0]!, o[1]!, o[2]!, d[0]!, d[1]!, d[2]!, t, world.tick) < t;
+  }
+
+  /** Whether a mount stands in a safe field: nothing in one harms what is outside it, so it does not fire. */
+  private safe(s: number): boolean {
+    const table = this.ctx.combat.fields.table;
+    return table.safe > 0 && table.safeAt(this.px[s]!, this.py[s]!, this.pz[s]!, this.ctx.world.tick);
   }
 
   /** The height a body is judged in reach at: cheap, by its eye as posed or its rig's middle. */
@@ -1027,18 +1050,27 @@ export class Mounts {
     }
   }
 
-  /** Starts firing at the held target: the first shot is this tick. */
+  /**
+   * Starts firing at the held target: the first shot is this tick, or, taking up again the target it let go lately, the
+   * next of the shots it was firing, so a re-pick neither fires early nor tells clients a new start.
+   */
   private begin(s: number, tick: number): void {
     this.state[s] = MOUNT_FIRING;
-    this.began[s] = tick * SHOT_UNITS;
-    this.shotK[s] = 0;
-    this.due[s] = tick;
+    const e = this.target[s]!;
+    if (e === this.lastE[s] && this.targetGen[s] === this.lastGen[s] && tick - this.lastAt[s]! <= REPICK_TICKS) {
+      this.shotK[s] = Math.max(this.shotK[s]!, shotAt(this.began[s]!, tick, this.period[s]!));
+      this.due[s] = shotTick(this.began[s]!, this.shotK[s]!, this.period[s]!);
+    } else {
+      this.began[s] = tick * SHOT_UNITS;
+      this.shotK[s] = 0;
+      this.due[s] = tick;
+    }
     this.changed(s);
   }
 
   private fire(s: number, tick: number): void {
     const e = this.target[s]!;
-    if (!this.inReach(s, e, this.targetGen[s]!)) {
+    if (!this.inReach(s, e, this.targetGen[s]!) || this.safe(s)) {
       this.idle(s);
       return;
     }
@@ -1053,11 +1085,18 @@ export class Mounts {
     this.ammo[s] = this.ammo[s]! - need;
     this.touchOwn(s);
     this.recs[s]!.own(MOUNT).magazine = this.ammo[s]!;
-    if (tick - this.savedAt[s]! >= SAVE_TICKS) this.keep(s, tick);
+    // The saved magazine is always what is left: a shot marks the record, at most once a tick.
+    if (this.savedAt[s] !== tick) this.keep(s, tick);
     const rec = this.recs[s]!, team = this.team[s]!, p = this.ctx.projectiles;
     const bolt = (this.flags[s]! & F_BOLT) !== 0;
     const dist = this.aimAt(s, e, bolt);
     const o = this.o3, d = this.dir;
+    if (this.shielded(s, dist)) {
+      // A round could not harm it now: none is spent, and the target is let go as unseen.
+      this.blind(s, e, this.targetGen[s]!, tick);
+      this.idle(s);
+      return;
+    }
     if (bolt) {
       if (castWorld(this.ctx.world, o[0]!, o[1]!, o[2]!, d[0]!, d[1]!, d[2]!, dist) !== HIT_NONE) this.short[s] = this.short[s]! + 1;
       else this.short[s] = 0;
@@ -1121,8 +1160,11 @@ export class Mounts {
   /** Lets go of its target. */
   private idle(s: number): void {
     if (this.target[s]! >= 0) this.untarget(s);
+    if (this.state[s] === MOUNT_FIRING) {
+      this.keep(s, this.ctx.world.tick);
+      [this.lastE[s], this.lastGen[s], this.lastAt[s]] = [this.target[s]!, this.targetGen[s]!, this.ctx.world.tick];
+    }
     this.target[s] = -1;
-    if (this.state[s] === MOUNT_FIRING) this.keep(s, this.ctx.world.tick);
     if (this.state[s] === MOUNT_HOLDING || this.state[s] === MOUNT_FIRING) {
       this.state[s] = MOUNT_IDLE;
       this.changed(s);
@@ -1213,6 +1255,8 @@ export class Mounts {
     for (let i = w.length - 1; i >= 0; i--) {
       const s = w[i]!;
       if (tick - this.rowAt[s]! < ROW_TICKS) continue;
+      // Let go while firing, it may take the same target up again: its idle row waits a little before it is told.
+      if (this.state[s] === MOUNT_IDLE && this.toldState[s] === MOUNT_FIRING && tick - this.lastAt[s]! < REPICK_TICKS) continue;
       w[i] = w[w.length - 1]!;
       w.pop();
       this.pending[s] = 0;
@@ -1376,6 +1420,9 @@ export class Mounts {
   private blindUntil = new Int32Array(0);
   private blindX = new Float32Array(0);
   private hiddenRound = new Int32Array(0);
+  private lastE = new Int32Array(0);
+  private lastGen = new Uint16Array(0);
+  private lastAt = new Int32Array(0);
   private hiddenUntil = new Int32Array(0);
   private blindZ = new Float32Array(0);
   /** 1 for a mount with species or level rules. */
@@ -1679,6 +1726,9 @@ export class Mounts {
     this.blindUntil = wide(this.blindUntil, BLIND);
     this.blindX = wide(this.blindX, BLIND);
     this.hiddenRound = wide(this.hiddenRound, HIDDEN_ROUNDS);
+    this.lastE = wide(this.lastE);
+    this.lastGen = wide(this.lastGen);
+    this.lastAt = wide(this.lastAt);
     this.hiddenUntil = wide(this.hiddenUntil, HIDDEN_ROUNDS);
     this.blindZ = wide(this.blindZ, BLIND);
     this.picky = wide(this.picky);

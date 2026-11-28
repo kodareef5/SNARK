@@ -20,8 +20,11 @@ function decoy(mode: "safe" | "none") {
   put(h, bob, { x: v.x + 12, z: v.z });
   const e = h.ent(bob), ents = h.world.ents;
   if (mode !== "none") expect(h.say(ada, `field add ${ents.x[e]!.toFixed(2)} ${(ents.y[e]! + 1).toFixed(2)} ${ents.z[e]!.toFixed(2)} 3 ${mode}`)[0]).toContain("raised");
+  // Counted from the field standing: bob stood in the open for the console's ticks before it rose.
+  h.run(100);
+  const from = fired(h, t);
   h.run(3000);
-  const atBob = fired(h, t);
+  const atBob = fired(h, t) - from;
   const health = (): number => h.host.survival.value(record(h, cara), V_HEALTH);
   const was = health();
   put(h, cara, { x: v.x - 12, z: v.z });
@@ -105,7 +108,10 @@ test("control: a turret on a body in the open fires at its rate, a cast a round"
 test("a turret on a body behind a shell fires no faster than its rate, a cast a round", () => {
   const r = rate("safe");
   expect(r.rounds).toBeLessThan(2.95);
-  expect(r.casts).toBeLessThan(r.rounds * 1.1);
+  // At most a cast a round: holding off entirely, no round and no cast, passes too.
+  expect(r.casts).toBeLessThanOrEqual(r.rounds * 1.1);
+  // Holding off, it tells nearby clients next to nothing.
+  expect(r.rows).toBeLessThan(0.2);
 });
 
 test("a turret on a body behind a shell does not tell nearby clients a new start every few shots", () => {
