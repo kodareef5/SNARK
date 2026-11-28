@@ -7,7 +7,8 @@ const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 let allow = !reduce.matches,
   paused = !allow,
   title = false,
-  human = false;
+  human = false,
+  creating = false;
 let titleIdle = false,
   titleTimer = 0,
   idleCallback = 0,
@@ -67,7 +68,7 @@ function sync() {
   if (title && automatic && !document.hidden) startTitleAfterPaint();
   else cancelTitleStart();
   const canShowPortrait = human && world !== "" && new URL(world).origin === location.origin;
-  const portrait = canShowPortrait && !failed && survivorPreview(hint, document.hidden, previewRequested);
+  const portrait = canShowPortrait && !failed && survivorPreview(hint, document.hidden, previewRequested, creating);
   const next = portrait
     ? new URL("flight.html", world).href
     : title && (ready || !document.hidden) && !failed && (ready || !paused) && (requested || (automatic && titleIdle))
@@ -87,7 +88,7 @@ function sync() {
       box.append(frame);
     }
   }
-  motion.hidden = !title && !(canShowPortrait && (constrained || failed));
+  motion.hidden = !title && !(canShowPortrait && (creating || constrained || failed));
   if (title) motion.textContent = failed ? "Retry live scene" : paused || !url ? "Play live scene" : "Pause live scene";
   else motion.textContent = url ? "Hide survivor preview" : "Show survivor preview";
   motion.setAttribute("aria-pressed", String(!!url && (!title || !paused)));
@@ -96,16 +97,20 @@ function sync() {
   send();
 }
 export function sceneFor(
+  screen: string,
   address: string,
   portrait: boolean,
   appearance: Uint8Array,
   at: number,
   angle: number,
   left = true,
-  opening = false,
 ) {
-  if (opening !== title || portrait !== human || address !== world) failed = false;
-  if (portrait !== human || address !== world) previewRequested = false;
+  const opening = screen === "title", creator = screen === "create";
+  if (opening !== title || portrait !== human || creator !== creating || address !== world) {
+    failed = false;
+    previewRequested = false;
+  }
+  creating = creator;
   title = opening;
   human = portrait;
   world = address;
