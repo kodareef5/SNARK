@@ -288,18 +288,24 @@ export function benchTurrets(record: Row, section: (t: string) => void): void {
 
   section("12 rockets of the turrets' tribe flying in the cover of 100");
   for (let i = 0; i < 100; i++) refs.push(plant(host, "core:turret_auto", cx + (i % 10) * 6 - 27, cz + Math.floor(i / 10) * 6 - 27, 1000));
+  run(2, null);
+  // Survivors only, so a grazer that wanders in is not what is measured.
+  for (const ref of refs) m.api().set(host.fixtures.find(ref)!.pid, { mode: "survivors" });
   const keeperClient = keeper;
   const rocket = world.reg.index.get("core:rocket")!, launcher = world.reg.index.get("core:rocket_launcher")!;
   ents.setPosition(keeperClient.ent, cx - 60, world.hf.heightAt(cx - 60, cz), cz);
   run(30, null);
   times = [];
-  const flying: number[] = [];
+  const flying: number[] = [], hot: number[] = [], before = { ...parts };
   run(TICKS, times, () => {
     for (let k = 0; k < 12 && host.projectiles.flyingCount < 12; k++) {
       host.projectiles.fireFrom(keeperClient.ent, keeperRec, launcher, 0, rocket, 16384 + (world.tick % 7) * 300, 400);
     }
     flying.push(host.projectiles.flyingCount);
+    hot.push(m.hotCount);
   });
+  for (const name of Object.keys(parts)) record(`rockets: ${name} a tick, mean`, (parts[name]! - before[name]!) / TICKS, "ms");
+  record("rockets: hot turrets, median", median(hot), "");
   record("rockets: in the air, median", median(flying), "");
   record("rockets: mounts' row, median", median(times), "ms", 0.03);
   record("rockets: shot down", m.intercepted, "", 0);

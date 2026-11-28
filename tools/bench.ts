@@ -275,6 +275,7 @@ if (fightTarget) {
     world.anim = new HumanAnim(parsePack(buildCorePack()).clips);
     record("turrets at the fight's base", turretBase(host, centers[0]!, 100), "");
     benchFirefight(section, record, host, centers[0]!, run, [ASSAULT_RIFLE]);
+    record("turret shots during the fight", host.mounts.shots, "");
   } finally {
     host.shutdown();
     rmSync(dir, { recursive: true, force: true });

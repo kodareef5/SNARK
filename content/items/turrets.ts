@@ -56,8 +56,8 @@ export const TURRETS: readonly Def[] = [
   { type: "item", class: "structure", id: "core:piece_turret_tek", stack: 1, weight: 4, label: "tek turret", color: 9, places: ["core:turret_tek"] },
   ...made("piece_turret_auto", "Auto turret", 68, 40, 5, [["electronics", 70], ["ingot", 210], ["silica_pearls", 210], ["paste", 50], ["polymer", 20]], ["piece_fabricator", "rifle_assault"], "fabricator", 280),
   ...made("piece_turret_heavy", "Heavy auto turret", 100, 100, 5, [["piece_turret_auto", 1], ["stone", 720], ["keratin", 360], ["silica_pearls", 810], ["polymer", 50], ["obsidian", 40], ["paste", 150], ["ingot", 810]], ["piece_turret_auto"], "fabricator", 280),
-  // ARK's comes from the Tek Replicator after a boss. Ours is made at the Fabricator, as Tek pieces are (build-tek.md).
-  ...made("piece_turret_tek", "Tek turret", 90, 30, 5, [["electronics", 100], ["ingot", 200], ["silica_pearls", 300], ["paste", 50], ["polymer", 50], ["element", 3]], ["piece_turret_auto", "element"], "fabricator", 464),
+  // ARK's is a tekgram, no points, made at the Tek Replicator after a boss. Ours is made at the Fabricator, as Tek pieces are.
+  ...made("piece_turret_tek", "Tek turret", 90, 0, 5, [["electronics", 100], ["ingot", 200], ["silica_pearls", 300], ["paste", 50], ["polymer", 50], ["element", 3]], ["piece_turret_auto", "element"], "fabricator", 464),
   // The ammo box: 300 slots of ammunition that tops up the turrets near it. ARK's 100 metal is 50 ingots here.
   { type: "shape", id: "core:shape_ammo_box", role: "thing", boxes: [{ at: [0, 0, 0], half: [0.7, 0.4, 0.45] }] },
   { type: "structure", class: "container", id: "core:ammo_box", mesh: "shape", shape: "core:shape_ammo_box", half: [0.7, 0.4, 0.45], color: 4, hp: 12000, material: "core:mat_metal", decayDays: 16, slots: 300, device: { use: "Open" } },

@@ -288,7 +288,7 @@ export class Mounts {
       write: (w, _c, rec) => {
         const s = this.byId.get(ctx.devices.openFor(rec.pid));
         if (s === undefined) return writeOwnMount(w, false);
-        writeOwnMount(w, true, this.ref[s]!, this.state[s]!, (this.flags[s]! & F_POWERED) !== 0, (this.flags[s]! & F_LIMITED) !== 0, this.ammo[s]!, this.stored(s));
+        writeOwnMount(w, true, this.ref[s]!, this.state[s]!, (this.flags[s]! & F_POWERED) !== 0 || !this.tuning.requirePower, (this.flags[s]! & F_LIMITED) !== 0, this.ammo[s]!, this.stored(s));
       },
     });
   }
