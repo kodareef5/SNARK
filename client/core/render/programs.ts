@@ -299,8 +299,8 @@ const WARM: Readonly<Record<keyof typeof MAKE, WarmDraw>> = {
   surfacePrintedLayer: warm(TEXTURED, CUT),
   surfaceHair: warm(TEXTURED, CUT),
   mirage: warm(WARM_FORM.detail, WARM_STATE.blended),
-  splash: warm(MESH_FORM, WARM_STATE.blended),
-  flipbook: warm(MESH_FORM, WARM_STATE.blended),
+  splash: warm(MESH_FORM, WARM_STATE.blended, null, true),
+  flipbook: warm(MESH_FORM, WARM_STATE.blended, null, true),
 };
 /**
  * The programs the first frame waits for (WarmDraw.early). The world's own are drawn at once by the first frame or a
