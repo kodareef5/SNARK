@@ -12,8 +12,9 @@
 //   which stands while a third of the cells at its edge are held.
 // - Any other piece rides what carries under it or a standing slab cell it touches, by most of the places it covers. On
 //   a hanging cell it hangs, where its shape has a hung form.
-// - A piece with no family and a piece somebody owns never fall. One whose middle lies outside the frame rides the middle
-//   of the tile on the rim nearest it, and holds up no slab.
+// - A piece with no family, a piece somebody owns, and on the ground off the frame a slab or what carries nothing, never
+//   fall. Any other whose middle lies outside the frame rides the middle of the tile on the rim nearest it, and holds up
+//   no slab.
 //
 // - In a building of 4 m bays, a cell beside a held one stands too: a slab reaches 4 m past what holds it.
 //
