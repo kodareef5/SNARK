@@ -588,9 +588,9 @@ export function groundWalks(grid: Pick<Grid, "nx" | "nz" | "cell" | "x1" | "z1">
  */
 export function cutToFloors(site: Site, records: readonly RuinRecord[], kept: ReadonlySet<number>): void {
   const { height, surface } = site.ground; const { nx, nz, x1, z1 } = site.ground.grid;
-  const lower = (row: number, col: number, y: number): void => {
+  const lower = (row: number, col: number, y: number, street = false): void => {
     const i = row * nx + col;
-    if (row >= 0 && col >= 0 && row < nz && col < nx && !kept.has(i) && !STREET_GROUND.has(surface[i]!)) height[i] = Math.min(y, height[i]!);
+    if (row >= 0 && col >= 0 && row < nz && col < nx && !kept.has(i) && (street || !STREET_GROUND.has(surface[i]!))) height[i] = Math.min(y, height[i]!);
   };
   for (const r of records) for (const a of r.approaches) {
     const length = Math.hypot(a.core.x - a.door.x, a.core.z - a.door.z);
@@ -599,8 +599,11 @@ export function cutToFloors(site: Site, records: readonly RuinRecord[], kept: Re
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) lower(Math.round((z1 - z) / 2) + dz, Math.round((x1 - x) / 2) + dx, a.core.y);
     }
   }
-  for (const r of records) for (const room of r.rooms) if (room.kind !== "rubble" && room.points[0]!.y === r.y) {
-    for (const p of room.points) for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) lower(Math.round((z1 - p.z) / 2) + dz, Math.round((x1 - p.x) / 2) + dx, r.y);
+  for (const r of records) for (const room of r.rooms) if (room.kind !== "rubble" && room.points[0]!.y === r.y) for (const p of room.points) {
+    for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) lower(Math.round((z1 - p.z) / 2) + dz, Math.round((x1 - p.x) / 2) + dx, r.y);
+    // The samples the ground at the point itself is laid between, a street's too: the room is walked there at its floor.
+    const [row, col] = [Math.floor((z1 - p.z) / 2), Math.floor((x1 - p.x) / 2)];
+    for (let dz = 0; dz <= 1; dz++) for (let dx = 0; dx <= 1; dx++) lower(row + dz, col + dx, r.y, true);
   }
   for (const r of records) for (const stair of r.routes) {
     const a = stair.yaw * Math.PI / 180; const c = Math.cos(a); const s = Math.sin(a);

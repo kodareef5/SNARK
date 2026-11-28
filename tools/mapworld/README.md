@@ -166,7 +166,8 @@ at the base. A stretch the building's ground storey is walked across, by a
 room or a way out on that storey or a way from a door in to its core, within a
 sample, stays at the base too: those are walked at the floor's height. The cuts
 a building makes round its rooms, its ways from door to core and its stairs
-leave the ground of streets, crossings, sidewalks and passages as it lies. No
+leave the ground of streets, crossings, sidewalks and passages as it lies, but
+for the samples a ground-storey room's own point lies between. No
 way to a door is planned where a highway's ground, which no grading cuts, would
 bury it by more than a step (0.5 m).
 

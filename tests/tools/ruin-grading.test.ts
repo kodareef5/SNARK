@@ -116,3 +116,14 @@ test("a passage's stretch a ground storey is walked across stays at its floor", 
   for (const walked of [walks([room(20)], []), walks([], [way])]) expect(graded(walked)).toEqual([20, 20]);
   expect(walks([room(24)], []).size).toBe(0);
 });
+
+test("a ground room's point by a sidewalk is walked at its floor: the samples it lies between are cut", () => {
+  const site = hillside(), { height, surface } = site.ground;
+  for (let x = 96; x <= 144; x += 2) surface[at(x, 146)] = S.SIDEWALK;
+  const before = Float32Array.from(height);
+  // A room's point a metre in from the wall at z = 144, between the floor's samples and the sidewalk's.
+  const record = { y: 15, rooms: [{ kind: "suites", points: [{ x: 110, y: 15, z: 145 }, { x: 110, y: 15, z: 135 }] }], routes: [], approaches: [] } as unknown as RuinRecord;
+  cutToFloors(site, [record], new Set());
+  expect([height[at(110, 146)], height[at(108, 146)]]).toEqual([15, 15]);
+  expect([height[at(112, 146)], height[at(106, 146)]]).toEqual([before[at(112, 146)], before[at(106, 146)]]);
+});
