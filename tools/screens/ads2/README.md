@@ -1,6 +1,6 @@
 # SNARK screen library
 
-Forty original ads and operating screens are ready for handoff in `var/ads2/out/`. Its `sheet.csv` supplies the names, screen types, channels, poster times and rights. The [visual proof](../../../var/ads2/work/screen-library.pdf) shows the final stills and frames from each encoded clip.
+Forty original ads and operating screens are ready for handoff in `var/ads2/out/`. Its `sheet.csv` supplies the names, screen types, channels, poster times and rights. The visual proof, `var/ads2/work/screen-library.pdf` (`proof.py` writes it), shows the final stills and frames from each encoded clip.
 
 | Channel | Delivery | Art, copy and rebuild instructions |
 | --- | --- | --- |

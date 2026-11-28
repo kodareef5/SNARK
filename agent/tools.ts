@@ -1,16 +1,20 @@
 // The tools an agent plays through, each a thing a player can do. An Agent drives one session: `tick` it at the frame rate,
 // and `call` a tool by name. A call resolves from inside a later tick, so the clock that ticks it is the only clock.
 
-import { RemoteSample, type ClientSession, type TextLine } from "../client/core/session.ts";
+import { PATROL_MOST, orderMove, orderPatrol } from "../client/core/courses.ts";
+import { pinAt, unpin } from "../client/core/pins.ts";
+import { CLOSED_BAD_CONTENT, RemoteSample, type ClientSession, type TextLine } from "../client/core/session.ts";
+import type { BitWriter } from "../shared/net/codec.ts";
+import { WAYPOINT_KINDS } from "../shared/world/course.ts";
 import type { EngramDef, ItemDef, PropDef, SpeciesDef } from "../shared/content/defs.ts";
 import { find } from "../shared/content/find.ts";
 import { STRUCT_UNITS, TICK_RATE, YAW_UNITS } from "../shared/coords.ts";
-import { BOX_OPEN, BOX_SELF, CARRY_DROP, CARRY_PICK_UP, CARRY_THROW, CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_ATTACH, CMD_CARRY, CMD_CRAFT, CMD_CRAFT_AT, CMD_DROP, CMD_FEED, CMD_LEARN, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_TAKE, CMD_USE, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_TAMED, MAX_CHAT_CHARS, MAX_NAME_BYTES, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, RESULT_BUSY, RESULT_OK, SESSION_ALIVE, SESSION_DEAD, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../shared/net/protocol.ts";
+import { BOX_OPEN, BOX_SELF, CARRY_DROP, CARRY_PICK_UP, CARRY_THROW, CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_ATTACH, CMD_CARRY, CMD_CRAFT, CMD_CRAFT_AT, CMD_DROP, CMD_FEED, CMD_LEARN, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_TAKE, CMD_USE, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_TAMED, MAX_CHAT_CHARS, MAX_NAME_BYTES, MAX_TRIBE_NAME, CMD_CRAFT_BLUEPRINT, CMD_THROW, CMD_VEHICLE, VEHICLE_INSPECT, VEHICLE_REFUEL, VEHICLE_REPAIR, RESULT_SHORT, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, PIN_LABEL_BYTES, REJECT_CONTENT, REJECT_DENIED, REJECT_FULL, REJECT_KICKED, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_VERSION, RESULT_BUSY, RESULT_OK, SESSION_ALIVE, SESSION_DEAD, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../shared/net/protocol.ts";
 import { CUE_DEAD } from "../shared/anim/pose.ts";
 import { makeHandle } from "../shared/ids.ts";
 import { STAMINA_UNITS } from "../shared/sim/character.ts";
 import { STAT_NAMES } from "../shared/sim/genome.ts";
-import type { Inventory } from "../shared/sim/items.ts";
+import { FLAG_BLUEPRINT, QUALITY_NAMES, blueprintCost, type Inventory } from "../shared/sim/items.ts";
 import { V_FOOD, V_HEALTH, V_OXYGEN, V_TORPOR, V_WATER } from "../shared/sim/vitals.ts";
 import { vehiclePoint } from "../shared/sim/vehicle-frame.ts";
 import { W_MELEE } from "../shared/sim/weapon.ts";
@@ -46,6 +50,31 @@ const PLACE_REACH = 10.5;
 /** Why a survivor without a body chooses, in words. */
 const CHOOSE_WORDS: Record<number, string> = { [CHOOSE_DIED]: "died", [CHOOSE_ARRIVED]: "arrived", [CHOOSE_TRAVEL]: "travelling from a bed" };
 const WORN = ["head", "torso", "hands", "legs", "feet"];
+/** A throw leaves the hand at this many metres a second (server/loose.ts THROW_SPEED), and falls at this gravity. */
+const THROW_V = 14;
+const THROW_G = 9.81;
+/** The tribe tool's words for the console's tribe command. */
+const TRIBE_DOES: Record<string, string> = { show: "", create: "create", invite: "invite", accept: "accept", decline: "decline", leave: "leave", kick: "kick", rename: "name" };
+/** Why a session closed. -1 and -2 are ClientSession's own: the link dropped, and the map is not one this client has. */
+const CLOSED: Record<number, string> = {
+  [-1]: "the connection closed",
+  [-2]: "the server runs a map or a protocol this build does not have",
+  [CLOSED_BAD_CONTENT]: "this build's content is not the server's",
+  [REJECT_VERSION]: "the server speaks another protocol version",
+  [REJECT_CONTENT]: "this build's content or clips are not the server's",
+  [REJECT_FULL]: "the server is full",
+  [REJECT_NAME]: "the name is in use or not allowed",
+  [REJECT_DENIED]: "the server refused the login: the name belongs to another key, or it lets nobody in now",
+  [REJECT_KICKED]: "kicked",
+  [REJECT_PASSWORD]: "the server asks a password, and SNARK_PASSWORD was not it",
+  [REJECT_SIGNIN]: "the server lets in only survivors signed in on its sign-in page in a browser, which a program cannot do",
+};
+
+/** Why a session closed, in words, with what the server said. */
+export function closedWords(reason: number, text = ""): string {
+  const words = CLOSED[reason] ?? `reason ${reason}`;
+  return text && !words.includes(text) ? `${words} (${text})` : words;
+}
 /** The structure actions by name. Lighting and putting out are one action, which changes a fire to the other. */
 const ACTIONS: Record<string, number> = { light: STRUCT_LIGHT, put_out: STRUCT_LIGHT, lock: STRUCT_LOCK, unlock: STRUCT_UNLOCK, pin: STRUCT_PIN, pick_up: STRUCT_PICKUP, demolish: STRUCT_DEMOLISH, repair: STRUCT_REPAIR, name: STRUCT_NAME, travel: STRUCT_TRAVEL };
 /** Combat news kept for status, newest last. */
@@ -130,7 +159,10 @@ export class Agent implements ToolHost {
       observe: (a) => {
         const cell = a.cell ?? 2;
         if (cell !== 1 && cell !== 2 && cell !== 4) throw new Bad("cell must be 1, 2 or 4");
-        return observe(this.session, this.remote, amount(a, "radius", 8, 96, 32), cell, this.far, whole(a, "list", 1, 40, 10)) as Answer;
+        const radius = amount(a, "radius", 8, 96, 32);
+        const seen = observe(this.session, this.remote, radius, cell, this.far, whole(a, "list", 1, 40, 10)) as Answer;
+        const pins = this.pinRows(radius);
+        return pins.length > 0 ? { ...seen, pin: pins } : seen;
       },
       status: (a) => this.status(a),
       go_to: (a, ctx) => this.goTo(a, ctx),
@@ -143,6 +175,10 @@ export class Agent implements ToolHost {
       mount: (a, ctx) => this.mount(a, ctx),
       carry: (a, ctx) => this.carry(a, ctx),
       order: (a) => this.order(a),
+      pin: (a) => this.pin(a),
+      tribe: (a) => this.tribe(a),
+      vehicle: (a) => this.vehicle(a),
+      throw: (a) => this.throw(a),
       place: (a, ctx) => this.put(a, ctx),
       structure: (a, ctx) => this.structure(a, ctx),
       rise: (a) => this.rise(a),
@@ -243,7 +279,7 @@ export class Agent implements ToolHost {
   }
 
   private down(): Answer {
-    return refused(this.session.state === "closed" ? `not connected (reason ${this.session.closeReason})` : "still connecting");
+    return refused(this.session.state === "closed" ? `not connected: ${closedWords(this.session.closeReason, this.session.closeText)}` : "still connecting");
   }
 
   /** Resolves with the first value `poll` gives that is not null. It is asked once a tick. */
@@ -356,8 +392,39 @@ export class Agent implements ToolHost {
     const on = s.driving >= 0 ? s.driving : s.own.seat !== 0 ? s.own.seat - 1 : -1;
     if (on < 0) return {};
     const r = this.remote;
-    for (let i = 0; i < r.count; i++) if (r.id[i] === on) return { riding: `${r.name[i] || this.nameOf(r.kind[i]!)} (e${on})`, steering: s.driving >= 0 };
-    return { riding: s.driving >= 0 ? `${this.nameOf(s.bodyKind)} (e${on})` : `e${on}`, steering: s.driving >= 0 };
+    const spec = s.driving >= 0 ? s.registry.vehicle[s.bodyKind]?.spec : undefined;
+    const rotor = s.registry.vehicle[s.bodyKind]?.movement === "rotor";
+    const fuel = spec ? { fuel: `${s.own.fuel.toFixed(1)} of ${spec.fuelCapacity}`, engine: `${Math.round(s.own.vehicleEngineCondition * 100)}%`, ...(rotor ? { rotor: `${Math.round(s.own.vehicleRotorCondition * 100)}%` } : {}) } : {};
+    for (let i = 0; i < r.count; i++) if (r.id[i] === on) return { riding: `${r.name[i] || this.nameOf(r.kind[i]!)} (e${on})`, steering: s.driving >= 0, ...fuel };
+    return { riding: s.driving >= 0 ? `${this.nameOf(s.bodyKind)} (e${on})` : `e${on}`, steering: s.driving >= 0, ...fuel };
+  }
+
+  /** Looks a vehicle over, fills its tank with gasoline carried, or mends it, as its panel does: standing by it, stopped. */
+  private async vehicle(a: Record<string, unknown>): Promise<Answer> {
+    const s = this.session;
+    const reg = s.registry;
+    const what = a.do === undefined ? "inspect" : text(a, "do");
+    const action = what === "inspect" ? VEHICLE_INSPECT : what === "refuel" ? VEHICLE_REFUEL : what === "repair" ? VEHICLE_REPAIR : -1;
+    if (action < 0) throw new Bad("do is inspect, refuel or repair");
+    const named = Number(/^e(\d+)$/.exec(text(a, "id").trim())?.[1] ?? -1);
+    if (named >= 0 && (s.driving === named || s.own.seat === named + 1)) return refused("get out first (mount with off): it is serviced standing by it, stopped");
+    const it = this.body(text(a, "id"));
+    const r = this.remote;
+    let at = -1;
+    for (let i = 0; i < r.count; i++) if (r.id[i] === it.entity) at = i;
+    if (at < 0 || !reg.vehicle[r.kind[at]!]) throw new Bad(`${String(a.id)} is not a car, boat or aircraft in sight`);
+    const count = what === "refuel" && a.count !== undefined ? whole(a, "count", 1, 255) : 0;
+    const before = s.logVersion;
+    const seq = this.commands.send(CMD_VEHICLE, (w) => {
+      w.u8(action);
+      w.u32(makeHandle(it.entity, r.gen[at]!));
+      if (action === VEHICLE_REFUEL) w.u8(count);
+    });
+    const answer = this.outcome(seq, seq === 0 ? 0 : await this.result(seq), {});
+    await this.pause(3000 / TICK_RATE);
+    const said = this.since(before).filter((l) => l.channel === TEXT_NOTICE).map((l) => l.text);
+    if (answer.state !== "done") return what === "refuel" && answer.reason === resultWords(RESULT_SHORT) ? refused("you carry no gasoline: a forge makes it from oil and hide") : said.length > 0 ? { ...answer, said } : answer;
+    return { state: "done", did: what, ...(said.length > 0 ? { said } : {}), ...(what === "inspect" ? this.opened() : {}) };
   }
 
   /** Lines of chat and notices that arrived since this was last asked, oldest first. */
@@ -437,7 +504,7 @@ export class Agent implements ToolHost {
     if (a.id === undefined && !at) throw new Bad("give x and z, lat and lon, or an id");
     const reg = this.session.registry;
     const flown = this.session.driving >= 0 ? reg.vehicle[this.session.bodyKind]?.movement : undefined;
-    if (flown === "rotor" || flown === "jet") return Promise.resolve(refused(`flying a ${flown === "jet" ? "jet" : "helicopter"} is not one of your ways yet: land it and mount with off`));
+    if (flown === "jet") return Promise.resolve(refused("flying a jet is not one of your ways yet: land it and mount with off"));
     let target = a.id !== undefined ? this.target(a) : c.place(at![0], at![1]);
     this.idle();
     // A floor, a slab or a foundation is gone onto, not up to.
@@ -447,7 +514,8 @@ export class Agent implements ToolHost {
       target.y = top;
     }
     if (a.y !== undefined) target.y = amount(a, "y", -1000, 5000, 0);
-    c.sprint = a.run === true;
+    // A ridden creature runs unless told not to: at a walk a ride is slower than going on foot.
+    c.sprint = typeof a.run === "boolean" ? a.run : this.session.driving >= 0 && !reg.vehicle[this.session.bodyKind];
     c.swim = a.swim !== false;
     const vehicle = this.session.driving >= 0 && this.session.own.vehicle;
     c.walkTo(this.now, target, a.within === undefined && (vehicle || this.flying()) ? 4 : near, a.fly !== false, a.land !== false);
@@ -559,8 +627,9 @@ export class Agent implements ToolHost {
   private async order(a: Record<string, unknown>): Promise<Answer> {
     const what = text(a, "order");
     const code = ORDERS[what];
-    if (code === undefined && what !== "name") throw new Bad(`order is one of ${[...Object.keys(ORDERS), "name"].join(", ")}`);
+    if (code === undefined && !["name", "move", "patrol"].includes(what)) throw new Bad(`order is one of ${[...Object.keys(ORDERS), "name", "move", "patrol"].join(", ")}`);
     const all = a.id === undefined || a.id === "all";
+    if (what === "move" || what === "patrol") return this.course(a, what, all);
     if (all && ["wander", "mate", "no_mating", "unsaddle", "name", "level"].includes(what)) throw new Bad(`${what} needs the id of one creature`);
     if (what === "name") {
       const it = this.body(text(a, "id"));
@@ -587,6 +656,133 @@ export class Agent implements ToolHost {
       },
       { ordered: what, who: all ? "every tribe creature in earshot" : a.id },
     );
+  }
+
+  /** A tame sent to a pin, or a place given a private pin of its own, to stay there; or walked round pins. */
+  private async course(a: Record<string, unknown>, what: "move" | "patrol", all: boolean): Promise<Answer> {
+    const s = this.session;
+    const who = all ? ORDER_ALL : this.body(text(a, "id")).entity;
+    let pins: number[];
+    if (what === "patrol") {
+      if (!Array.isArray(a.pins) || a.pins.length < 2 || a.pins.length > PATROL_MOST) throw new Bad(`patrol takes pins: 2 to ${PATROL_MOST} pin ids from status, walked in that order`);
+      pins = a.pins.map((p) => this.pinId(p));
+    } else if (a.pin !== undefined) pins = [this.pinId(a.pin)];
+    else {
+      if (!this.where(a)) throw new Bad("move takes a pin, or a place: x and z, or lat and lon");
+      const dropped = await this.pin({ kind: "go", x: a.x, z: a.z, lat: a.lat, lon: a.lon, label: "sent here", shared: false });
+      if (dropped.state !== "done") return dropped;
+      if (!Array.isArray(dropped.pin)) return refused("the pin for it did not come back from the server: try again");
+      pins = [this.pinId(dropped.pin[0])];
+    }
+    for (const id of pins) if (!s.pins.some((p) => p.id === id)) throw new Bad(`p${id} is not one of your team's pins: status lists them`);
+    const back = a.back === true;
+    const sender = { command: (op: number, args?: (w: BitWriter) => void) => this.commands.send(op, args) };
+    const seq = what === "move" ? orderMove(sender, who, pins[0]!) : orderPatrol(sender, who, pins, back);
+    return this.outcome(seq, seq === 0 ? 0 : await this.result(seq), {
+      ordered: what,
+      who: all ? "every tribe creature in earshot" : a.id,
+      pins: pins.map((id) => `p${id}`),
+      ...(what === "patrol" ? { round: back ? "back and forth" : "round and round" } : {}),
+    });
+  }
+
+  /** Drops a pin for the team, where given or where the survivor stands, or takes one away. */
+  private async pin(a: Record<string, unknown>): Promise<Answer> {
+    const s = this.session;
+    const sender = { command: (op: number, args?: (w: BitWriter) => void) => this.commands.send(op, args) };
+    if (a.remove !== undefined) {
+      const id = this.pinId(a.remove);
+      if (!s.pins.some((p) => p.id === id)) throw new Bad(`${String(a.remove)} is not one of your team's pins: status lists them`);
+      const seq = unpin(sender, id);
+      const sent = this.outcome(seq, seq === 0 ? 0 : await this.result(seq), {});
+      if (sent.state !== "done") return sent;
+      for (let k = 0; k < 30 && s.pins.some((p) => p.id === id); k++) await this.pause(100);
+      return { state: "done", removed: `p${id}` };
+    }
+    const word = a.kind === undefined ? "go" : text(a, "kind");
+    const kind = (WAYPOINT_KINDS as readonly string[]).indexOf(word === "supply" ? "resource" : word);
+    if (kind < 0) throw new Bad(`kind is one of ${WAYPOINT_KINDS.join(", ")}`);
+    const label = a.label === undefined ? "" : text(a, "label");
+    if (new TextEncoder().encode(label).length > PIN_LABEL_BYTES) throw new Bad(`a label is at most ${PIN_LABEL_BYTES} letters`);
+    const at = this.where(a) ?? [s.own.x, s.own.z];
+    const before = new Set(s.pins.map((p) => p.id));
+    const seq = pinAt(sender, at[0], at[1], kind, a.shared !== false, label);
+    const sent = this.outcome(seq, seq === 0 ? 0 : await this.result(seq), {});
+    if (sent.state !== "done") return sent;
+    for (let k = 0; k < 30; k++) {
+      const made = s.pins.find((p) => !before.has(p.id));
+      if (made) return { state: "done", pin: this.pinRows().find((r) => r[0] === `p${made.id}`) };
+      await this.pause(100);
+    }
+    return { state: "done", note: "the server took it; status lists it once it is told" };
+  }
+
+  /** The team's pins the survivor may see, nearest first, within `radius` metres: id, kind, x, z, metres away, direction, then the rest. */
+  private pinRows(radius = Infinity): unknown[][] {
+    const s = this.session;
+    const b = s.own;
+    return s.pins
+      .map((p) => ({ p, far: Math.hypot(p.x - b.x, p.z - b.z) }))
+      .filter((r) => r.far <= radius)
+      .sort((u, v) => u.far - v.far)
+      .map(({ p, far }) => [
+        `p${p.id}`,
+        WAYPOINT_KINDS[p.kind] ?? "go",
+        Math.round(p.x),
+        Math.round(p.z),
+        Math.round(far),
+        compass(Math.atan2(p.x - b.x, p.z - b.z)),
+        ...(p.label ? [`"${p.label}"`] : []),
+        p.mine ? "yours" : `by ${p.author || "a tribe mate"}`,
+        p.shared ? "shared" : "private",
+        ...(p.expires > 0 ? [`goes in ${Math.max(1, Math.ceil((p.expires - s.serverTick) / TICK_RATE / 60))} min`] : []),
+      ]);
+  }
+
+  /** The tribe, as the console's tribe command runs it for any player: shown, founded, joined, left or run. */
+  private async tribe(a: Record<string, unknown>): Promise<Answer> {
+    const what = a.do === undefined ? "show" : text(a, "do");
+    const words = TRIBE_DOES[what];
+    if (words === undefined) throw new Bad(`do is one of ${Object.keys(TRIBE_DOES).join(", ")}`);
+    let rest = "";
+    if (what === "create" || what === "rename") {
+      rest = text(a, "name").trim();
+      if (rest === "" || new TextEncoder().encode(rest).length > MAX_TRIBE_NAME) throw new Bad(`a tribe's name is 1 to ${MAX_TRIBE_NAME} letters`);
+    } else if (what === "invite" || what === "kick") {
+      const who = text(a, "who").trim();
+      rest = /^e\d+$/.test(who) ? this.playerName(who) : who;
+    }
+    const typed = await this.typed({ line: `tribe ${words}${rest ? ` ${rest}` : ""}`.trim() });
+    if (typed.state !== "done") return typed;
+    const said = ((typed.lines as string[] | undefined) ?? []).join(" ");
+    await this.pause(3000 / TICK_RATE);
+    // The console's words for a thing done begin so; anything else is why not.
+    const ok = what === "show" || /^(You founded|You invited|You joined|You declined|You left|The tribe is now)|is out of the tribe\.$/.test(said);
+    return ok ? { state: "done", said, tribe: this.tribeView() } : { state: "blocked", reason: said || "the server said nothing" };
+  }
+
+  /** The tribe and an invitation waiting, as status shows them. */
+  private tribeView(): Record<string, unknown> {
+    const t = this.session.tribe;
+    return {
+      ...(t.name !== "" ? { name: t.name, rank: t.rank >= 2 ? "owner" : t.rank === 1 ? "admin" : "member", members: t.members.map((m) => `${m.name}${m.owner ? " (owner)" : ""}${m.online ? "" : " (away)"}`) } : { name: null }),
+      ...(t.invite !== "" ? { invited: `${t.inviteBy} invites you to join ${t.invite}: tribe accept or decline` } : {}),
+    };
+  }
+
+  /** The name of a player in view, by id. */
+  private playerName(id: string): string {
+    const seen = observe(this.session, this.remote, 96, 4, undefined, 40) as Record<string, unknown>;
+    const row = ((seen.player as unknown[][] | undefined) ?? []).find((r) => r[0] === id);
+    if (!row || typeof row[1] !== "string") throw new Bad(`${id} is no player in sight`);
+    return row[1];
+  }
+
+  /** A pin's id from "p12" or 12. */
+  private pinId(v: unknown): number {
+    const n = typeof v === "number" ? v : typeof v === "string" ? Number(/^p?(\d+)$/.exec(v.trim())?.[1] ?? NaN) : NaN;
+    if (!Number.isInteger(n) || n <= 0) throw new Bad(`${String(v)} is not a pin's id: status lists them as p and a number`);
+    return n;
   }
 
   private async open(a: Record<string, unknown>, ctx: CallContext): Promise<Answer> {
@@ -689,6 +885,8 @@ export class Agent implements ToolHost {
       ...this.opened(),
       ...(jobs.length > 0 ? { making: jobs } : {}),
       ...(news.length > 0 ? { news } : {}),
+      ...(s.tribe.name !== "" || s.tribe.invite !== "" ? { tribe: this.tribeView() } : {}),
+      ...(s.pins.length > 0 ? { pins: this.pinRows() } : {}),
       heard: this.heard(),
     };
   }
@@ -1148,6 +1346,7 @@ export class Agent implements ToolHost {
     const def = reg.defs[item] as ItemDef;
     if (def.craft?.fired) return refused(`${this.nameOf(item)} is not crafted: a lit ${this.nameOf(at)} makes it by itself from ${Object.keys(recipe).join(" and ")} lying in it. Open the ${this.nameOf(at)}, move them in, and light it with structure`);
     if (at === 0 && a.at !== undefined) return refused(`${this.nameOf(item)} is made in the hands, not at a station`);
+    if (a.blueprint === true) return this.fromBlueprint(item, count, at, waitMs);
     const engram = reg.defs.findIndex((d) => d?.type === "engram" && (d as EngramDef).item === reg.ids[item]);
     if (engram >= 0 && !s.progress.engrams.includes(engram)) {
       const e = reg.defs[engram] as EngramDef;
@@ -1172,6 +1371,65 @@ export class Agent implements ToolHost {
     const answer: Answer = { state: made() >= want ? "done" : state, item: this.nameOf(item), made: made() };
     if (answer.state === "blocked") return { ...answer, reason: "the ingredients ran out", needs: recipe };
     return answer.state === "running" ? { ...answer, making: s.progress.jobs.map((j) => [this.nameOf(j.item), j.left]) } : answer;
+  }
+
+  /** Made from a blueprint of `item`: in the hands from one carried, or at the open station from one lying in it. */
+  private async fromBlueprint(item: number, count: number, at: number, waitMs: number): Promise<Answer> {
+    const s = this.session;
+    const reg = s.registry;
+    const station = at !== 0 && s.station && (s.station.kind === at || reg.stationBase[s.station.kind] === at);
+    if (at !== 0 && !station) return refused(`${this.nameOf(item)} is made at a ${this.nameOf(at)}: open one, and move the blueprint into it`);
+    const inv = at === 0 ? s.inventory : (s.open?.inventory ?? null);
+    const slot = inv ? inv.item.findIndex((k, i) => k === item && (inv.flags[i]! & FLAG_BLUEPRINT) !== 0) : -1;
+    if (!inv || slot < 0) return refused(at === 0 ? `you carry no blueprint of ${this.nameOf(item)}` : `no blueprint of ${this.nameOf(item)} lies in the ${this.nameOf(at)}: move_item it in from yours`);
+    const made = (): number => {
+      let n = 0;
+      const box = at === 0 ? s.inventory : (s.open?.inventory ?? null);
+      for (let i = 0; box && i < box.cap; i++) if (box.item[i] === item && (box.flags[i]! & FLAG_BLUEPRINT) === 0) n += box.count[i]!;
+      return n;
+    };
+    const had = made();
+    const queued = await this.send(CMD_CRAFT_BLUEPRINT, (w) => (w.bits(at === 0 ? BOX_SELF : BOX_OPEN, 1), w.varint(slot), w.u8(count)));
+    if (queued.state !== "done") return queued.reason === resultWords(RESULT_SHORT) ? { ...queued, reason: "the ingredients are short: the blueprint's quality takes more than the recipe", needs: this.blueprintNeeds(item, inv.quality[slot]!) } : queued;
+    const by = this.now + waitMs;
+    const want = count * (reg.recipeMakes[item]! || 1);
+    const state = await this.until((now) => (made() - had >= want ? "done" : now >= by ? "running" : null));
+    return { state, item: this.nameOf(item), made: made() - had, from: `${QUALITY_NAMES[inv.quality[slot]!] ?? "a"} blueprint` };
+  }
+
+  /** What a blueprint of `item` at quality `q` takes, in words. */
+  private blueprintNeeds(item: number, q: number): string[] {
+    const needs = this.session.registry.recipeOf[item] ?? [];
+    const out: string[] = [];
+    for (let k = 0; k + 1 < needs.length; k += 2) out.push(`${blueprintCost(needs[k + 1]!, q)} ${this.nameOf(needs[k]!)}`);
+    return out;
+  }
+
+  /** Throws one of what is held: lobbed at a thing or a place within reach of a throw, or along the look. */
+  private async throw(a: Record<string, unknown>): Promise<Answer> {
+    const s = this.session;
+    const c = this.controller;
+    const inv = s.inventory;
+    const slot = inv && inv.hotbar >= 0 && s.held >= 0 ? inv.hotbar + s.held : -1;
+    if (!inv || slot < 0 || inv.item[slot] === 0) return refused("you hold nothing: use_item takes a thing in hand");
+    if (s.driving >= 0 || s.own.seat !== 0) return refused("nothing is thrown from a seat: mount with off first");
+    if (c.busy) return refused(`${c.busy} is running: cancel it first`);
+    const thing = this.nameOf(inv.item[slot]!);
+    const to = a.id !== undefined ? this.target(a) : null;
+    const at = to ? [to.x, to.z] as [number, number] : this.where(a);
+    let far = 0;
+    if (at) {
+      const b = s.own;
+      far = Math.hypot(at[0] - b.x, at[1] - b.z);
+      // The low arc that carries a throw this far, from the hand, or the farthest one.
+      const lob = Math.min(1, (THROW_G * far) / (THROW_V * THROW_V));
+      c.yaw = Math.atan2(at[0] - b.x, at[1] - b.z);
+      c.pitch = Math.asin(lob) / 2;
+      await this.pause(4000 / TICK_RATE);
+    }
+    const thrown = await this.send(CMD_THROW, () => {}, { thrown: thing });
+    if (thrown.state !== "done" || !at) return thrown;
+    return { ...thrown, at_m: Math.round(far), ...(far > (THROW_V * THROW_V) / THROW_G ? { note: "too far for a throw: it falls short" } : {}) };
   }
 
   /** The nearest station of `kind` (lit or out) of the tribe's in sight, as an id, or null. */

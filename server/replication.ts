@@ -2,7 +2,7 @@
 // entities in its interest as a delta against one it acknowledged, and the rows of the chunks round it. A sight's cone
 // (server/gaze.ts) widens both. The order within a session's turn is the order of `send`.
 
-import { OWN_STRIDE_BITS, ownStrideWord } from "../shared/anim/pose.ts";
+import { EMOTE_BITS, OWN_STRIDE_BITS, ownStrideWord } from "../shared/anim/pose.ts";
 import { MODE_WALK } from "../shared/sim/character.ts";
 import { CHUNK_SIZE, TICK_RATE, chunkAt, chunkCount, chunkCx, chunkCz } from "../shared/coords.ts";
 import type { BitReader, BitWriter } from "../shared/net/codec.ts";
@@ -629,6 +629,10 @@ export class Replication {
     const strideChanged = next.ownStride !== (base?.ownStride ?? 0);
     w.bool(strideChanged);
     if (strideChanged) w.bits(next.ownStride, OWN_STRIDE_BITS);
+    next.ownEmote = self >= 0 && c.state === SESSION_ALIVE ? ents.emote[self]! : 0;
+    const emoteChanged = next.ownEmote !== (base?.ownEmote ?? 0);
+    w.bool(emoteChanged);
+    if (emoteChanged) w.bits(next.ownEmote, EMOTE_BITS);
     writeBody(w, c.body);
     const bytes = c.snapshotBytes !== 0 ? c.snapshotBytes : this.opts.snapshotBytes;
     const contacts = this.contactSnapshot;

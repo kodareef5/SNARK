@@ -1,6 +1,8 @@
 // Reading source for the check's rules. A rule that looks for an import or a banned call must not see comments, and
 // must not be fooled by what a string holds: "/*" in a string is not the start of a comment.
 
+import { posix } from "node:path";
+
 /** A "/" after one of these words begins a regular expression, not a division. */
 const BEFORE_REGEX = new Set(["return", "typeof", "case", "do", "else", "in", "of", "void", "delete", "throw", "new", "yield", "await"]);
 
@@ -169,4 +171,40 @@ export function madeArrays(src: string): { line: number; what: "destructured" | 
     if (eq && givesLiteral(code, end + 1 + eq[0].length)) out.push({ line: line(i), what: "destructured" });
   }
   return out.sort((a, b) => a.line - b.line);
+}
+
+/** The planning pages the public copy keeps (PUBLIC_PLANNING in tools/private/publish.py). */
+export const PUBLIC_PLANNING = new Set(["planning/reference/settings.md", "planning/reference/catalogue.md", "planning/reference/events.md", "planning/quality/performance.md"]);
+
+/** The credit notes under assets/ the public copy leaves out (CREDIT in tools/private/publish.py); a city's SOURCES.md stays. */
+const CREDIT = /^assets\/(?!source\/maps\/).*\/(SOURCES|PROVENANCE|REFERENCES)\.md$/;
+
+/** Whether the public copy leaves this path out. */
+export function privatePath(path: string): boolean {
+  return path === "tools/private" || path.startsWith("tools/private/") || CREDIT.test(path) ||
+    ((path === "planning" || path.startsWith("planning/")) && !PUBLIC_PLANNING.has(path));
+}
+
+/**
+ * What is wrong with the links of a README at `page`, a path from the repository's top: a link to a page the public copy
+ * leaves out, or to a Markdown page or a folder that is not there. Pictures and other files are not judged, since many are
+ * installed art. Links in code fences, to other sites and to anchors on the same page are passed by.
+ */
+export function readmeLinkProblems(page: string, text: string, exists: (path: string) => boolean): string[] {
+  const out: string[] = [];
+  let fence = false;
+  for (const [n, line] of text.split("\n").entries()) {
+    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+    if (fence) continue;
+    for (const m of line.matchAll(/\]\(([^)\s]+)\)/g)) {
+      const target = m[1]!;
+      if (/^[a-z][a-z+.-]*:/i.test(target) || target.startsWith("#") || target.startsWith("/")) continue;
+      const path = posix.normalize(posix.join(posix.dirname(page), decodeURIComponent(target.split("#")[0]!))).replace(/\/$/, "");
+      const where = `${page}:${n + 1}: ${target}`;
+      if (path.startsWith("..")) out.push(`${where} leaves the repository`);
+      else if (privatePath(path)) out.push(`${where} is a private page, left out of the public copy`);
+      else if ((path.endsWith(".md") || posix.extname(path) === "") && !exists(path)) out.push(`${where} is not there`);
+    }
+  }
+  return out;
 }

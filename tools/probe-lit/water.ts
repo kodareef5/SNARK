@@ -14,7 +14,8 @@
 // eye height toward the light and away from it at the keys' eight hours, the sea from 50 m up, and the shore from a
 // boat and from 100 m up.
 // Run by itself, with the folder: bun tools/probe-lit/water.ts [folder]; with WATER_TIME it instead measures WATER full
-// screen, calm and with its waves, and LIT beside it, and a close view with marks and hits, in ms a megapixel.
+// screen, calm and with its waves, and LIT beside it, in ms a megapixel, and the close view with marks and hits and
+// with the drop range's marks.
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -47,6 +48,7 @@ import { EYE, KEYS } from "../sky/base.ts";
 import { PICK_SKY, PICK_TERRAIN, Rasterizer } from "../snap/raster.ts";
 import { encodePng } from "../snap/png.ts";
 import { provingView } from "../snap.ts";
+import { CAMERAS, RANGE, baySites, cutBay, playRange } from "../snap/range.ts";
 import { Shot, type LitCheck, type Readback } from "./shot.ts";
 import { hazedShown, sendPictures } from "./sky.ts";
 import { CHROME_FLAGS, findChrome } from "../chrome.ts";
@@ -59,7 +61,7 @@ const bank: Bank = { soft: 0, built: 0, still: 0, muddy: 0, grade: 0 };
 const hitShare = { slopeX: 0, slopeZ: 0, foam: 0, churn: 0 };
 
 /** The waves' pictures as the rgba variant sends them, in the frame given, as `fill` in the shell takes them. */
-function sendWaves(p: FramePacket, pack: Uint8Array): void {
+export function sendWaves(p: FramePacket, pack: Uint8Array): void {
   const manifest = describePack(parsePack(pack), { name: "", bytes: pack.length });
   const material = manifest.materials!.find((m) => m.id === WATER_MATERIAL)!;
   for (const [role, file] of [["mask", "long.png"], ["mask2", "short.png"]] as const) {
@@ -532,6 +534,21 @@ export const waterCheck: LitCheck = {
   },
 };
 
+/** The range's cases timed, each at a moment after its hit, in seconds. */
+const RANGE_TIMED: readonly (readonly [string, number])[] = [["survivor-2m", 0.3], ["rex-6m", 0.3], ["boat-slow", 1], ["boat-planing", 0.4], ["riptide-planing", 0.4], ["walk-knee", 1.6], ["walk-edge", 1.6]];
+
+/** The frame block of range case `name` at `at` seconds, from its 5 m camera, on high. */
+function rangeBlock(name: string, at: number): Float32Array {
+  const c = RANGE.find((r) => r.name === name)!;
+  const moment = c.moments.indexOf(at);
+  if (moment < 0) throw new Error(`${name} has no moment ${at}`);
+  const view = provingView(64, 36, undefined, undefined, undefined, undefined, 0, false, cutBay);
+  view.scene.assets.tier = tierOf("high");
+  let block = new Float32Array(0);
+  playRange(view, c, baySites(view), { cameras: [CAMERAS[0]], noRaster: true, each: (p, m) => void (m === moment && (block = p.frame.slice())) });
+  return block;
+}
+
 /**
  * The timing page: each program full screen on a canvas 1,024 square, blended so that a tiled GPU shades every pixel of
  * every draw, by timer query where there is one, else by the clock; seven rounds in a turned order, the median. The
@@ -683,20 +700,16 @@ async function timeWater(chrome: string): Promise<Record<string, number | string
     return [...f];
   };
   // The sea 10 m under the eye, spread over the screen from 20 m to 420 m off.
-  const vertex = `#version 300 es\nout vec3 vRel;\nflat out vec3 vColor;\nflat out int vSurface;\nflat out vec4 vFinish; flat out float vShare;\nvoid main() {\n  vec2 at = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0;\n  vRel = vec3(at.x * 200.0, -10.0, at.y * 200.0 + 220.0);\n  gl_Position = vec4(at, 0.5, 1.0);\n  vColor = vec3(0.24, 0.43, 0.67);\n  vSurface = 0; vFinish = vec4(0); vShare = 0.0;\n}`;
+  // LIT's fragment reads a Tek wall's cell too (render/tek-phase.ts), which is none here.
+  const vertex = `#version 300 es\nout vec3 vRel;\nflat out vec3 vColor;\nflat out int vSurface;\nflat out vec4 vFinish; flat out float vShare;\nout highp vec4 vTekCell;\nvoid main() {\n  vTekCell = vec4(0.0);\n  vec2 at = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0;\n  vRel = vec3(at.x * 200.0, -10.0, at.y * 200.0 + 220.0);\n  gl_Position = vec4(at, 0.5, 1.0);\n  vColor = vec3(0.24, 0.43, 0.67);\n  vSurface = 0; vFinish = vec4(0); vShare = 0.0;\n}`;
   const water = PROGRAMS.water!(tierOf("medium"), "rgba");
   const lit = PROGRAMS.flat!(tierOf("medium"), "rgba");
-  // Every input LIT reads past vRel and vColor, written as zero.
-  const extra = [...lit.fragment.matchAll(/^\s*(flat |smooth )?in (?:highp )?(\w+) (\w+);/gm)].filter((m) => m[3] !== "vRel" && m[3] !== "vColor");
-  const litVertex = vertex
-    .replace(/flat out int vSurface;\nflat out vec4 vFinish; flat out float vShare;\n/, extra.map((m) => `${m[1] ?? ""}out ${m[2]} ${m[3]};\n`).join(""))
-    .replace("  vSurface = 0; vFinish = vec4(0); vShare = 0.0;\n", extra.map((m) => `  ${m[3]} = ${m[2]}(0);\n`).join(""));
   const runs = [
     { name: "WATER, calm", vertex, fragment: water.fragment, samplers: water.samplers, frame: frame(true), waves: false },
     { name: "WATER, waves", vertex, fragment: water.fragment, samplers: water.samplers, frame: frame(true), waves: true },
     { name: "WATER, waves, open sea", vertex, fragment: water.fragment, samplers: water.samplers, frame: frame(false), waves: true },
     { name: "WATER, waves, 15 cm deep, foam", vertex, fragment: water.fragment, samplers: water.samplers, frame: frame(true, 0.15), waves: true },
-    { name: "LIT, hazed, same place", vertex: litVertex, fragment: lit.fragment, samplers: lit.samplers, frame: frame(true), waves: false },
+    { name: "LIT, hazed, same place", vertex, fragment: lit.fragment, samplers: lit.samplers, frame: frame(true), waves: false },
   ];
   // A nearby hull covers the view. Measure empty, touch and desktop budgets with identical pixels and wave maps.
   const close = vertex.replace("at.x * 200.0", "at.x * 7.0").replace("at.y * 200.0 + 220.0", "at.y * 6.0 + 8.0");
@@ -721,6 +734,24 @@ async function timeWater(chrome: string): Promise<Record<string, number | string
   for (const count of [0, 4, MAX_WATER_MARKS]) runs.push({ name: `WATER, close hull, ${count} marks`, vertex: close, fragment: count ? wakes : water.fragment, samplers: water.samplers, frame: hitFrame(count, 0, false), waves: true });
   for (const [marks, hits, worst] of [[6, 4, true], [0, 8, true], [MAX_WATER_MARKS, 8, false], [MAX_WATER_MARKS, 8, true]] as const)
     runs.push({ name: `WATER, close hull, ${marks} marks, ${hits} hits${worst ? " over every pixel" : ""}`, vertex: close, fragment: wakes, samplers: water.samplers, frame: hitFrame(marks, hits, worst), waves: true });
+  // The drop range's own marks (tools/snap/range.ts), as the high tier's trails made them from 5 m, moved under the close view.
+  for (const [name, at] of RANGE_TIMED) {
+    const block = rangeBlock(name, at);
+    const count = block[WATER_MARK_COUNT]!;
+    const f = frame(true);
+    let [cx, cz] = [0, 0];
+    for (let i = 0; i < count; i++) [cx, cz] = [cx + block[WATER_MARKS + 8 * i]! / count, cz + block[WATER_MARKS + 8 * i + 1]! / count];
+    f[WATER_MARK_COUNT] = count;
+    f.splice(WATER_BOUNDS, 4, block[WATER_BOUNDS]! - cx, block[WATER_BOUNDS + 1]! - cz + 8, block[WATER_BOUNDS + 2]! - cx, block[WATER_BOUNDS + 3]! - cz + 8);
+    for (let i = 0; i < count; i++) {
+      const m = [...block.subarray(WATER_MARKS + 8 * i, WATER_MARKS + 8 * i + 8)];
+      [m[0], m[1], m[4]] = [m[0]! - cx, m[1]! - cz + 8, -10];
+      f.splice(WATER_MARKS + 8 * i, 8, ...m);
+      f.splice(WATER_PATHS + 4 * i, 4, ...block.subarray(WATER_PATHS + 4 * i, WATER_PATHS + 4 * i + 4));
+    }
+    const fragment = count ? water.fragment.replace("#version 300 es", "#version 300 es\n#define LOCAL_WAKES") : water.fragment;
+    runs.push({ name: `WATER, close, range ${name} at ${at} s, ${count} marks`, vertex: close, fragment, samplers: water.samplers, frame: f, waves: true });
+  }
   const mips = { long: packedMips(readPicture(join(ROOT, "assets/source/core/water/long.png"))), short: packedMips(readPicture(join(ROOT, "assets/source/core/water/short.png"))) };
   let finish: (r: Record<string, number | string | boolean>) => void = () => {};
   const finished = new Promise<Record<string, number | string | boolean>>((r) => (finish = r));

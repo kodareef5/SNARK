@@ -306,11 +306,13 @@ export interface ProvingView {
  * With `files` as well (tools/snap/files.ts) those are fetched instead, textures among them. `game` is content and a pack
  * of its own in place of the core's. With `city`, a map's statics are the world's city as well, as a client's are, all
  * of them held whole by the near store: the far shadow, the sky's openness and what stands overhead come with it.
+ * `shape` changes the ground before anything is made on it (tools/snap/range.ts).
  */
-export function provingView(width = 640, height = 360, net?: NetOptions, files?: GameFiles, map?: MapFile, game?: { reg: Registry; pack: Uint8Array }, moved = 0, city = false): ProvingView {
+export function provingView(width = 640, height = 360, net?: NetOptions, files?: GameFiles, map?: MapFile, game?: { reg: Registry; pack: Uint8Array }, moved = 0, city = false, shape?: (hf: Heightfield) => void): ProvingView {
   const reg = game?.reg ?? withContent(compileContent(CORE_CONTENT).registry!, map?.content?.defs ?? []);
   const dims = map?.dims ?? PROVING_DIMS;
   const hf = map ? mapHeightfield(map) : buildProvingHeightfield();
+  shape?.(hf);
   const structs = new StructureStore(dims, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts);
   if (map) placeStatics(map, structs, reg);
   else populateProving(structs, hf, reg);

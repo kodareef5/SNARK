@@ -15,6 +15,7 @@ import { EVENT_HIT, EVENT_KILL, EVENT_SHOT } from "../../shared/net/protocol.ts"
 import { ACT_SWING, HOLD_HANDS } from "../../shared/sim/weapon.ts";
 import { RemoteSample, type CombatEvent } from "../../client/core/session.ts";
 import { ActionSounds, type OwnState } from "../../client/core/sound/actions.ts";
+import { EMOTE_NUMBER } from "../../shared/anim/emotes.ts";
 import { BodySounds, type Hear } from "../../client/core/sound/bodies.ts";
 import { BuildSounds } from "../../client/core/sound/build.ts";
 import { coverage } from "../../client/core/sound/coverage.ts";
@@ -446,4 +447,17 @@ test("with the button held, every swing of a combo is heard, the player's own an
   }
   expect(heard.filter((h) => h === "swing/hands -1")).toHaveLength(3);
   expect(heard.filter((h) => h === "swing/hands 40")).toHaveLength(3);
+});
+
+test("the owner hears its wave once at the ear without a remote body row", () => {
+  const sounds = new BodySounds(), remote = new RemoteSample(), st = new AnimState();
+  const heard: [string, boolean][] = [];
+  const hear: Hear = (_o, key, _e, _x, _y, _z, _lift, _level, flat) => heard.push([KEYS[key]!.key, flat]);
+  const self = { x: 380, y: 0, z: 380, vx: 0, vy: 0, vz: 0, grounded: true, mode: 0, stance: 0, mflags: 0, glide: 0 };
+  const frame = () => sounds.update(1 / 30, remote, hf, 380, 1.6, 380, 1, self, true, 0, () => true, hear);
+  st.emote = EMOTE_NUMBER.get("wave")!;
+  remote.ownEmote = st.packEmote();
+  frame();
+  frame();
+  expect(heard).toEqual([["voice/female/emote/greet", true]]);
 });

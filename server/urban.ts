@@ -158,7 +158,7 @@ export class Urban {
   doorsHeld: (() => Iterable<[number, number]>) | null = null;
   /** A vehicle another system moves every tick, such as a flying drone (server/air-flight.ts): never stepped here. */
   external: ((e: number) => boolean) | null = null;
-  /** Commands for an aircraft nobody sits in that flies itself (server/air-carrier.ts), or null to leave it unflown. */
+  /** Commands for an aircraft nobody sits in that flies itself (shared/autopilot.ts), or null to leave it unflown. */
   autopilot: ((e: number, b: Body) => HelicopterInput | null) | null = null;
   /** Rotorcraft the world's people fly (Cast's pilots), by vehicle entity: the commands for this tick, read before
    * `autopilot` and only while one who is not a survivor holds its controls. Many fly at once. */
