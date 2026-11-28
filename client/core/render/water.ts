@@ -269,13 +269,15 @@ export function wakeLace(frame: Float32Array, rx: number, rz: number, wake: numb
   if (wake <= 0.006) return 0;
   const c = Math.cos(SHORT.turn) / SHORT.span, s = Math.sin(SHORT.turn) / SHORT.span;
   const u = c * rx + s * rz + frame[FRAME.waves + 2]!, v = c * rz - s * rx + frame[FRAME.waves + 3]!;
-  const grain = foamNoise(u * 32 + 1.8 * (height - 0.5 + 0.24 * slopeX), v * 32 + 1.8 * (0.5 - height + 0.24 * slopeZ), 32);
+  const x = 32 * u + 1.8 * (height - 0.5 + 0.24 * slopeX) + 0.83 * Math.sin(2 * Math.PI * (3 * u + 2 * v));
+  const z = 32 * v + 1.8 * (0.5 - height + 0.24 * slopeZ) + 0.68 * Math.sin(2 * Math.PI * (u - 4 * v));
+  const grain = 0.74 * foamNoise(x, z, 32) + 0.26 * foamNoise(2 * x + 7.3, 2 * z - 3.5, 32);
   const edge = Math.abs(grain - (0.48 + 0.16 * (height - 0.5)));
   const strand = 1 - smooth(0.02 + 0.04 * churn, 0.11 + 0.05 * churn, edge);
   const dense = smooth(0.65, 1.3, wake) * (0.22 + 0.24 * height);
   const close = 0.10 + 1.20 * strand + dense;
   const coverage = close + (0.52 + dense - close) * smooth(0.09, 0.28, wide);
-  return Math.min(0.79, wake * coverage);
+  return Math.min(0.79, wake * (coverage + 0.48 * (1 - smooth(0.07, 0.38, wake))));
 }
 
 /** What the WATER program makes of a pixel before it is shown: the light it adds over what is under it, and how much of that it covers. */
@@ -561,12 +563,15 @@ void main() {
   if (wakeFoam>.006) {
     vec2 rel=vRel.xz;
     vec2 distortion=vec2(foamHeight-.5,.5-foamHeight)+.24*localSlope;
-    float grain=foamNoise((${tiles(SHORT, "fWaves.zw")})*32.+1.8*distortion,32);
+    vec2 uv=${tiles(SHORT, "fWaves.zw")};
+    vec2 bend=6.2831853*vec2(dot(uv,vec2(3.,2.)),dot(uv,vec2(1.,-4.)));
+    vec2 cells=uv*32.+1.8*distortion+vec2(.83,.68)*sin(bend);
+    float grain=.74*foamNoise(cells,32)+.26*foamNoise(2.*cells+vec2(7.3,-3.5),32);
     float edge=abs(grain-(.48+.16*(foamHeight-.5)));
     float strand=1.-smoothstep(.02+.04*churn,.11+.05*churn,edge);
     float denseFoam=smoothstep(.65,1.3,wakeFoam)*(.22+.24*foamHeight);
     float coverage=mix(.10+1.20*strand+denseFoam,.52+denseFoam,smoothstep(.09,.28,wide));
-    foam=max(foam,min(.79,wakeFoam*coverage));
+    foam=max(foam,min(.79,wakeFoam*(coverage+.48*(1.-smoothstep(.07,.38,wakeFoam)))));
   }
 #endif
   if (any(notEqual(localSlope,vec2(0.)))) n=normalize(n-vec3(localSlope.x,0.,localSlope.y)*n.y);
