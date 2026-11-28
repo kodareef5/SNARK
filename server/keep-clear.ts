@@ -29,6 +29,24 @@ function mostOf(world: ServerWorld): { r: number; h: number } {
   return m;
 }
 
+/** Whether a node at (x, z) whose boxes reach `reach` from it would stand in a kept-clear cylinder: it does not grow back there. */
+export function keptClear(world: ServerWorld, x: number, z: number, reach: number): boolean {
+  const { reg, structs } = world;
+  const m = mostOf(world);
+  if (m.r === 0) return false;
+  const far = m.r + reach;
+  const n = structs.query(x - far, z - far, x + far, z + far, found);
+  for (let i = 0; i < n; i++) {
+    const ref = found.refs[i]!;
+    const t = structs.chunks[Math.floor(ref / 65536)]!, s = ref & 0xffff;
+    const clear = reg.device[t.kind[s]!]?.clear;
+    if (!clear) continue;
+    const dx = t.x[s]! - x, dz = t.z[s]! - z, d = clear.radius + reach;
+    if (dx * dx + dz * dz < d * d) return true;
+  }
+  return false;
+}
+
 /** Why a piece of `kind` at (x, y, z) turned `yaw` (65536ths) may not be set for a kept cylinder, or "". */
 export function clearFault(world: ServerWorld, kind: number, x: number, y: number, z: number, yaw: number): string {
   const { reg, structs } = world;

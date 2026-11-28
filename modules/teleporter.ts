@@ -65,6 +65,8 @@ export function teleporter(): ModuleDef {
 
 function setup(m: ModuleContext): void {
   const going = new Map<number, Going>();
+  /** By survivor, the tick it may start again: a trip, made or called off, rests its starter as it rests the pads. */
+  const rested = new Map<number, number>();
   /** By survivor, the pads its panel last listed: a list row sends a place in it, as ids do not fit an argument. */
   const listed = new Map<number, number[]>();
   const num = (k: string): number => m.rules.num(k);
@@ -153,11 +155,24 @@ function setup(m: ModuleContext): void {
     if (!staff(by.pid, "nocooldown")) {
       const rest = Math.max(d.readyAt, t.readyAt) - tick;
       if (rest > 0) return `The pads rest ${seconds(rest)} s more.`;
+      const mine = (rested.get(by.pid) ?? 0) - tick;
+      if (mine > 0) return `You rest ${seconds(mine)} s more.`;
       const fought = m.world.foughtAgo(by.pid), most = num("TeleportCombatCooldown") * TICK_RATE;
       if (fought < most) return `You fought ${seconds(fought)} s ago: wait ${seconds(most - fought)} s more.`;
     }
     const r = rules(d);
-    const id = m.teleports.begin({ from: d.id, to: t.id, by: by.pid, chargeTicks: Math.round(num("BubbleDuration") * TICK_RATE), rules: staff(by.pid, "nocooldown") ? { ...r, combatTicks: 0 } : r, look: "pad" });
+    // At the move, asked again: what was allowed at the begin may not be now.
+    const check = (pid: number, starter: boolean): string => {
+      const s = m.world.survivor(pid);
+      const [a, b] = [pads!.get(d.id), pads!.get(t.id)];
+      if (!s || !a || !b) return "That pad is gone.";
+      const u: DeviceUser = { pid, id: s.id, name: s.name, team: s.team };
+      if (starter) return mayUse(a, u) || maySend(b, u);
+      // One taken along by another's trip: its own tribe's pad by its rank, a stranger's only while public, or from a pad still public that takes others.
+      if (mine(b, u.team)) return ranked(b, u) ? "" : "Only its tribe's owner may go to that pad.";
+      return isPublic(b) || (isPublic(a) && on("TeleportOthersOnPublicPads")) ? "" : "That pad is not public.";
+    };
+    const id = m.teleports.begin({ from: d.id, to: t.id, by: by.pid, chargeTicks: Math.round(num("BubbleDuration") * TICK_RATE), rules: staff(by.pid, "nocooldown") ? { ...r, combatTicks: 0 } : r, look: "pad", check });
     if (typeof id === "string") {
       if (/walled|built|grows|room/.test(id)) log(by.team, `${by.name} could not teleport from ${label(d)} to ${label(t)}: ${id}.`);
       return `${id[0]!.toUpperCase()}${id.slice(1)}.`;
@@ -222,13 +237,20 @@ function setup(m: ModuleContext): void {
     if (own > 0 && all().filter((d) => d.bag.by === pid).length >= own) return e.refuse(`You have set down ${own} teleporters, the most you may.`);
   });
 
+  const rest = (by: number): void => {
+    if (staff(by, "nocooldown")) return;
+    rested.set(by, m.world.tick + Math.round(num("TeleportCooldown") * TICK_RATE));
+    for (const [pid, until] of rested) if (until <= m.world.tick) rested.delete(pid);
+  };
+
   m.on("teleport.go", (e) => {
     const g = going.get(Number(e.data.id));
     if (!g) return;
     going.delete(Number(e.data.id));
-    const rest = m.world.tick + Math.round(num("TeleportCooldown") * TICK_RATE);
+    rest(g.by);
+    const until = m.world.tick + Math.round(num("TeleportCooldown") * TICK_RATE);
     const [a, b] = [pads!.get(g.from), pads!.get(g.to)];
-    if (!staff(g.by, "nocooldown")) for (const d of [a, b]) d?.setReady(rest);
+    if (!staff(g.by, "nocooldown")) for (const d of [a, b]) d?.setReady(until);
     const who = m.world.survivor(g.by)?.name ?? "Someone";
     const stayed = Number(e.data.stayed);
     log(g.team, `${who} teleported from ${a ? label(a) : "a pad"} to ${b ? label(b) : "a pad"}: ${String(e.data.went)} went${stayed > 0 ? `, ${stayed} stayed (${String(e.data.names)})` : ""}.`);
@@ -238,6 +260,8 @@ function setup(m: ModuleContext): void {
     const g = going.get(Number(e.data.id));
     if (!g) return;
     going.delete(Number(e.data.id));
+    // A charge called off rests its starter too, so a begin cannot be looped to hold pads busy.
+    rest(g.by);
     const who = m.world.survivor(g.by)?.name ?? "Someone";
     log(g.team, `${who}'s teleport was called off: ${String(e.data.text) || String(e.data.why)}.`);
   });

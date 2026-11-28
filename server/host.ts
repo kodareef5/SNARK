@@ -1421,7 +1421,13 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const teleports = new Teleports({
     world, game, records, devices, deadlines, bus, riding, carry, creatures, emotes,
     tangled: (rec) => entangle.tangled(rec),
-    hold: (chunk, on) => (on ? moved(-1, chunk) : moved(chunk, -1)),
+    warm: (chunk, delta) => {
+      creatures.watch(chunk, delta, woke);
+      if (harvest && wakeRadius >= 0) harvest.retain(chunk, 0, delta);
+      if (woke.length > 0) settled.bodies += settle(world, woke, relocated);
+      woke.length = 0;
+    },
+    wakeRadius: Math.max(0, wakeRadius),
     foughtAgo: (pid) => fought.ago(pid),
     friendly,
     barred: (e, x, y, z) => {

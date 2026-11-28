@@ -10,7 +10,7 @@
 //
 // Clients are told by S_TELEPORT (shared/net/teleport.ts) and draw the show from the tick.
 
-import { TICK_RATE, CHUNK_SIZE, chunkAt } from "../shared/coords.ts";
+import { TICK_RATE, CHUNK_SIZE } from "../shared/coords.ts";
 import { TAU, detCos, detSin } from "../shared/math/scalar.ts";
 import { EMOTE_NUMBER } from "../shared/anim/emotes.ts";
 import { CUE_LAND, CUE_STARTLE } from "../shared/anim/pose.ts";
@@ -29,12 +29,14 @@ import {
   TP_WHY_HURT,
   TP_WHY_LEFT,
   TP_WHY_PAD,
+  TP_WHY_REFUSED,
   writeTeleportBegin,
   writeTeleportCancel,
   writeTeleportGo,
   writeTeleportLock,
   type TeleportEnd,
 } from "../shared/net/teleport.ts";
+import { familyOf } from "../shared/sim/families.ts";
 import { MF_DOWN, MODE_GHOST, MODE_SWIM, endDepth, headClear, stanceHeight, type MoveParams } from "../shared/sim/character.ts";
 import { F_ALIVE, F_PLAYER, F_PROP } from "../shared/sim/entities.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
@@ -64,8 +66,10 @@ export const TRAVEL_SHOW_TICKS = 45;
 export const TELL_RANGE = 600;
 /** Metres round the far pad whose chunks a traveller is sent ahead, nearest first. */
 const AHEAD_RANGE = 128;
-/** Ticks after the go that the far chunk is still held, until the travellers' own sessions hold it. */
+/** Ticks after the go that the far chunks are still held, until the travellers' own sessions hold them. */
 const HOLD_AFTER = 30;
+/** Chunks round the far pad woken a tick, and let go a tick: no tick pays for many. */
+const WARM_PER_TICK = 2;
 /** The longest charge a module may ask for: a minute. */
 const MOST_CHARGE = 60 * TICK_RATE;
 /** Feet within this band of a pad's top are on it: a little under, and up to a hop above. */
@@ -126,7 +130,14 @@ interface Charge {
   units: Unit[];
   /** Every body listed at the lock, ascending: roots and members. */
   listed: number[];
-  far: number;
+  /** The chunks round the far pad to hold awake, nearest first, and how many are held so far. */
+  warm: Int32Array;
+  warmed: number;
+  /** The starter's unit as last found, by pid: what of it is hurt stops the charge. */
+  mine: number[];
+  check: ((pid: number, starter: boolean) => string) | null;
+  /** The sum of the versions of the chunks the far pad's proof looked at, as they were at the begin. */
+  farVersion: number;
   ahead: Int32Array;
   told: Set<Client>;
   name: string;
@@ -145,8 +156,10 @@ export interface TeleportContext {
   readonly emotes: Emotes;
   /** Whether a body is tangled in a bola or a net. */
   tangled(rec: EntityRecord): boolean;
-  /** Holds a chunk awake as a player in it would, or lets it go. */
-  hold(chunk: number, on: boolean): void;
+  /** Holds one chunk awake as a player near it would (its creatures, its nodes, and bodies in it set free), or lets it go. */
+  warm(chunk: number, delta: 1 | -1): void;
+  /** Chunks round a player's that are held awake, each way. */
+  readonly wakeRadius: number;
   /** Ticks since a survivor or creature last fought another tribe; Infinity for never. */
   foughtAgo(pid: number): number;
   friendly(a: number, b: number): boolean;
@@ -187,16 +200,24 @@ export class Teleports {
   private readonly fireKind: number;
   private readonly releaseKind: number;
   private readonly w = new BitWriter(2048);
-  /** Bodies on the far pad at the go that do not go, as x, y, z, radius, top. */
+  /** Bodies on the far pad at the go that do not go, as x, y, z, radius, top; vehicles there, by entity. */
   private readonly there: number[] = [];
+  private readonly cars: number[] = [];
+  private stumpForms: Set<number> | null = null;
+  /** The farthest any vehicle reaches from its middle. */
+  private readonly carReach: number;
   /** The chunks ahead of each pad, by its device: a pad does not move. */
   private readonly aheadKept = new Map<number, Int32Array>();
+  private readonly warmKept = new Map<number, Int32Array>();
 
   constructor(ctx: TeleportContext) {
     this.ctx = ctx;
+    let most = 0;
+    for (const v of ctx.world.reg.vehicle) if (v?.spec) most = Math.max(most, Math.hypot(v.spec.halfWidth, v.spec.halfLength));
+    this.carReach = most;
     this.lockKind = ctx.deadlines.kind("teleport.lock", (id) => this.lock(id));
     this.fireKind = ctx.deadlines.kind("teleport.fire", (id) => this.fire(id));
-    this.releaseKind = ctx.deadlines.kind("teleport.release", (chunk) => ctx.hold(chunk, false));
+    this.releaseKind = ctx.deadlines.kind("teleport.release", (chunk) => ctx.warm(chunk, -1));
     ctx.devices.onGone.on((id) => {
       for (const t of this.charges.values()) if (t.from.device === id || t.to.device === id) this.stop(t, TP_WHY_PAD, "a pad is gone");
     });
@@ -229,7 +250,8 @@ export class Teleports {
     const rec = records.byPid.get(pid);
     const e = rec ? records.entOf.get(pid) : undefined;
     if (!rec || e === undefined || rec.dead) return "that survivor has no body here";
-    this.ctx.hold(chunkAt(world.dims, p.x, p.z), true);
+    const near = this.warmOf(p);
+    for (const chunk of near) this.ctx.warm(chunk, 1);
     try {
       const far = this.farFault(p, rec.team);
       if (far !== "") return far;
@@ -246,7 +268,7 @@ export class Teleports {
       this.plain(root, from, { x: p.x, y: p.y, z: p.z, yaw: p.yaw });
       return "";
     } finally {
-      this.ctx.deadlines.push(world.tick + HOLD_AFTER, this.releaseKind, chunkAt(world.dims, p.x, p.z), 0);
+      this.release(near, near.length);
     }
   }
 
@@ -276,6 +298,9 @@ export class Teleports {
     if (rec.out) return "you are unconscious";
     const root = this.rootOf(e);
     if (!this.onPad(root, from)) return "stand wholly on the pad";
+    const mine = this.unitPids(root);
+    const fought = Math.min(...mine.map((pid) => this.ctx.foughtAgo(pid)));
+    if (fought < t.rules.combatTicks) return `you or what you ride fought ${Math.ceil(fought / TICK_RATE)} s ago`;
     const far = this.farFault(to, rec.team);
     if (far !== "") return far;
     const count = this.gather(from, null).length;
@@ -288,12 +313,10 @@ export class Teleports {
     const c: Charge = {
       id, from, to, by: t.by, at, lockAt: Math.max(world.tick + 1, at - TP_LOCK_TICKS), charge, look: t.look === "plain" ? TP_LOOK_PLAIN : TP_LOOK_PAD,
       rules: t.rules, deny: new Set(t.rules.deny.flatMap((s) => { const k = world.reg.index.get(s); return k === undefined ? [] : [k]; })),
-      state: CHARGING, count, units: [], listed: [], far: chunkAt(world.dims, to.x, to.z), ahead: this.aheadOf(to), told: new Set(), name: d?.name || "a teleporter",
+      state: CHARGING, count, units: [], listed: [], warm: this.warmOf(to), warmed: 0, farVersion: this.versionOf(to), mine, check: t.check ?? null, ahead: this.aheadOf(to), told: new Set(), name: d?.name || "a teleporter",
     };
     this.charges.set(id, c);
     this.travellers.set(t.by, c);
-    // The far side wakes now: its nodes load and dormant bodies there settle before anyone arrives.
-    this.ctx.hold(c.far, true);
     this.ctx.deadlines.push(c.lockAt, this.lockKind, id, 0);
     this.ctx.deadlines.push(at, this.fireKind, id, 0);
     this.begun++;
@@ -312,6 +335,8 @@ export class Teleports {
         this.stop(t, why, why === TP_WHY_HURT ? "you were hurt" : "you left the pad");
         continue;
       }
+      // The far side wakes a little a tick: its nodes load and dormant bodies there settle before anyone arrives.
+      for (let k = 0; k < WARM_PER_TICK && t.warmed < t.warm.length; k++) this.ctx.warm(t.warm[t.warmed++]!, 1);
       this.tellNear(t);
     }
   }
@@ -375,6 +400,8 @@ export class Teleports {
     const why = this.starterFault(t);
     if (why !== 0) return this.stop(t, why, "you left the pad");
     t.units = this.gather(t.from, t);
+    const me = this.ctx.records.entOf.get(t.by);
+    if (me !== undefined) t.mine = this.unitPids(this.rootOf(me));
     const listed = t.listed;
     for (const u of t.units) {
       listed.push(u.root, ...u.members);
@@ -393,6 +420,15 @@ export class Teleports {
     if (!this.standing(t)) return this.stop(t, TP_WHY_PAD, "a pad is gone");
     const why = this.starterFault(t);
     if (why !== 0) return this.stop(t, why, why === TP_WHY_HURT ? "you were hurt" : "you left the pad");
+    const refused = t.check ? t.check(t.by, true) : "";
+    if (refused !== "") return this.stop(t, TP_WHY_REFUSED, refused.replace(/\.$/, "").toLowerCase());
+    // A door shut or a piece come since the begin: where a piece round the far pad changed, it is proved again. Nodes
+    // cannot grow there, and each body's own place is proved clear of them below.
+    if (this.versionOf(t.to) !== t.farVersion) {
+      const team = records.byPid.get(t.by)!.team;
+      if (this.inCylinder(world.structs, t.to, t.to.ref)) return this.stop(t, TP_WHY_BLOCKED, "something is built on the far pad");
+      if (this.walledIn(t.to, team)) return this.stop(t, TP_WHY_BLOCKED, "the far pad is walled in");
+    }
     const ents = world.ents;
     const starter = records.entOf.get(t.by)!;
     const mine = this.rootOf(starter);
@@ -406,6 +442,10 @@ export class Teleports {
       }
       if (u.root !== mine && this.hurt(u, t)) {
         stayed.push(`${this.nameOf(u.root)} (in a fight)`);
+        continue;
+      }
+      if (u.root !== mine && t.check && u.pids.some((pid) => t.check!(pid, false) !== "")) {
+        stayed.push(`${this.nameOf(u.root)} (may not go there)`);
         continue;
       }
       u.went = true;
@@ -467,7 +507,8 @@ export class Teleports {
     const rec = records.byPid.get(t.by);
     const e = rec ? records.entOf.get(rec.pid) : undefined;
     if (!rec || e === undefined || rec.dead || rec.out) return TP_WHY_LEFT;
-    if (this.ctx.foughtAgo(t.by) < this.ctx.world.tick - this.startOf(t)) return TP_WHY_HURT;
+    const since = this.ctx.world.tick - this.startOf(t);
+    for (const pid of t.mine) if (this.ctx.foughtAgo(pid) < since) return TP_WHY_HURT;
     return this.onPad(this.rootOf(e), t.from) ? 0 : TP_WHY_LEFT;
   }
 
@@ -475,9 +516,9 @@ export class Teleports {
     return t.at - Math.max(1, t.charge);
   }
 
-  /** Whether a unit other than the starter's was in a fight since the charge began. */
+  /** Whether a unit other than the starter's fought within the combat cooldown or since the charge began. */
   private hurt(u: Unit, t: Charge): boolean {
-    const since = this.ctx.world.tick - this.startOf(t);
+    const since = Math.max(t.rules.combatTicks, this.ctx.world.tick - this.startOf(t));
     const ents = this.ctx.world.ents;
     if (this.ctx.foughtAgo(ents.pid[u.root]!) < since) return true;
     return u.members.some((m) => this.ctx.foughtAgo(ents.pid[m]!) < since);
@@ -495,15 +536,26 @@ export class Teleports {
 
   /** Whether a piece of `store` other than `self` reaches into a pad's cylinder above its top. */
   private inCylinder(store: StructureStore, p: Pad, self: number): boolean {
-    const reg = this.ctx.world.reg;
+    const reg = this.ctx.world.reg, nodes = store !== this.ctx.world.structs;
     const n = store.query(p.x - p.r, p.z - p.r, p.x + p.r, p.z + p.r, found, p.y + 0.02, p.y + p.h);
     for (let i = 0; i < n; i++) {
       const ref = found.refs[i]!;
       if (ref === self) continue;
       const t = store.chunks[Math.floor(ref / 65536)]!, s = ref & 0xffff, k = t.kind[s]!;
-      if (boxMeetsDisc(t.x[s]!, t.z[s]!, (t.yaw[s]! * TAU) / 65536, reg.halfX[k]!, reg.halfZ[k]!, p.x, p.z, p.r)) return true;
+      // A node's kind is its form, whose boxes reach `spread` from it at any yaw; a piece's is a registry kind.
+      // A stump is left alone: each body's own place is proved clear of it at the move.
+      if (nodes) {
+        if (store.isSoft(k) || this.stumps().has(k)) continue;
+        const dx = t.x[s]! - p.x, dz = t.z[s]! - p.z, d = p.r + store.spread[k]!;
+        if (dx * dx + dz * dz < d * d) return true;
+      } else if (boxMeetsDisc(t.x[s]!, t.z[s]!, (t.yaw[s]! * TAU) / 65536, reg.halfX[k]!, reg.halfZ[k]!, p.x, p.z, p.r)) return true;
     }
     return false;
+  }
+
+  /** The node forms that are what is left of a node once used up. */
+  private stumps(): ReadonlySet<number> {
+    return (this.stumpForms ??= new Set([...(this.ctx.world.nodeField?.forms.left ?? [])].filter((f) => f !== 0)));
   }
 
   /** Whether every way out of the far pad meets a piece of a tribe not friendly to `team`. */
@@ -670,11 +722,17 @@ export class Teleports {
     const ents = world.ents, reg = world.reg, dims = world.dims;
     const there = this.there;
     there.length = 0;
-    const reach = p.r + 8;
+    this.cars.length = 0;
+    const reach = p.r + 8 + this.carReach;
     for (let cz = Math.max(0, Math.floor((p.z - reach) / CHUNK_SIZE)); cz <= Math.min(dims.chunksZ - 1, Math.floor((p.z + reach) / CHUNK_SIZE)); cz++) {
       for (let cx = Math.max(0, Math.floor((p.x - reach) / CHUNK_SIZE)); cx <= Math.min(dims.chunksX - 1, Math.floor((p.x + reach) / CHUNK_SIZE)); cx++) {
         for (let e = ents.chunkHead[cz * dims.chunksX + cx]!; e >= 0; e = ents.next[e]!) {
           if ((ents.flags[e]! & F_ALIVE) === 0 || ents.seat[e] !== 0) continue;
+          // A vehicle is met by its own hull, not a body's capsule.
+          if (reg.vehicle[ents.kind[e]!]) {
+            if (Math.hypot(ents.x[e]! - p.x, ents.z[e]! - p.z) <= p.r + this.carReach) this.cars.push(e);
+            continue;
+          }
           const mp = reg.move[ents.kind[e]!];
           const r = mp ? mp.radius : reg.bodyRadius[ents.kind[e]!]!;
           if (Math.hypot(ents.x[e]! - p.x, ents.z[e]! - p.z) > p.r + r + 4) continue;
@@ -750,9 +808,18 @@ export class Teleports {
       const dx = spots[i]! - x, dz = spots[i + 2]! - z, d = reach + spots[i + 4]!;
       if (dx * dx + dz * dz < d * d) return false;
     }
+    for (const car of this.cars) if (this.meetsCar(car, x, y, z, reach, h)) return false;
     if (!placeFree(world, x, y, z, r, h) || this.ctx.barred(e, x, y, z)) return false;
     if (mp && mp.headRadius !== undefined && !headClear(world, mp, x, y, z, yaw)) return false;
     return !(mp && mp.endRadius !== undefined && (endDepth(world, mp, x, y, z, yaw, true) > 0 || endDepth(world, mp, x, y, z, yaw, false) > 0));
+  }
+
+  /** Whether a vehicle's hull meets a body of radius `r` and height `h` standing at (x, y, z). */
+  private meetsCar(car: number, x: number, y: number, z: number, r: number, h: number): boolean {
+    const ents = this.ctx.world.ents, def = this.ctx.world.reg.vehicle[ents.kind[car]!]!, v = ents.vrow[car]!;
+    const frame = { x: ents.x[car]!, y: ents.y[car]!, z: ents.z[car]!, yaw: ents.vehicleYaw[v]!, pitch: ents.vehiclePitch[v]!, roll: ents.vehicleRoll[v]!,
+      qx: ents.vehicleQx[v]!, qy: ents.vehicleQy[v]!, qz: ents.vehicleQz[v]!, qw: ents.vehicleQw[v]!, steering: ents.steering[v]! };
+    return familyOf(def)?.meetsCapsule(def, frame, x, y, z, r, h) != null;
   }
 
   /** Moves a unit to its place. The bodies moved. */
@@ -812,7 +879,7 @@ export class Teleports {
     for (const e of t.listed) {
       const seed = mix(ents.pid[e]!, t.id);
       if ((ents.flags[e]! & F_PLAYER) !== 0) {
-        const n = EMOTE_NUMBER.get(`teleport_out_${seed % 3}`);
+        const n = OUT[seed % 3];
         if (n !== undefined && emotes.playingOf(e) === 0) emotes.cue(e, n);
       } else if (seed % 3 === 0) creatures.cue(e, CUE_STARTLE, false, (seed >>> 4) % 6);
     }
@@ -830,7 +897,7 @@ export class Teleports {
         if ((ents.flags[e]! & F_PLAYER) !== 0) {
           const playing = emotes.playingOf(e);
           if (playing !== 0 && isBrace(playing)) emotes.stop(e);
-          const n = EMOTE_NUMBER.get(`teleport_in_${seed % 3}`);
+          const n = IN[seed % 3];
           if (n !== undefined && emotes.playingOf(e) === 0) emotes.cue(e, n);
         } else if (ents.seat[e] === 0) creatures.cue(e, CUE_LAND, false, (seed >>> 4) % 6);
       }
@@ -851,7 +918,51 @@ export class Teleports {
     t.state = DONE;
     this.charges.delete(t.id);
     for (const [pid, c] of this.travellers) if (c === t) this.travellers.delete(pid);
-    this.ctx.deadlines.push(this.ctx.world.tick + HOLD_AFTER, this.releaseKind, t.far, 0);
+    this.release(t.warm, t.warmed);
+  }
+
+  /** Lets the first `n` chunks of `list` go after HOLD_AFTER, a few a tick. */
+  private release(list: Int32Array, n: number): void {
+    const tick = this.ctx.world.tick + HOLD_AFTER;
+    for (let k = 0; k < n; k++) this.ctx.deadlines.push(tick + Math.floor(k / WARM_PER_TICK), this.releaseKind, list[k]!, 0);
+  }
+
+  /** The chunks a player at a pad would hold awake, the pad's own first. */
+  private warmOf(p: Pad): Int32Array {
+    const kept = this.warmKept.get(p.device);
+    if (kept) return kept;
+    const dims = this.ctx.world.dims, r = this.ctx.wakeRadius;
+    const cx = Math.floor(p.x / CHUNK_SIZE), cz = Math.floor(p.z / CHUNK_SIZE);
+    const out: [number, number][] = [];
+    for (let z = Math.max(0, cz - r); z <= Math.min(dims.chunksZ - 1, cz + r); z++) {
+      for (let x = Math.max(0, cx - r); x <= Math.min(dims.chunksX - 1, cx + r); x++) out.push([z * dims.chunksX + x, Math.max(Math.abs(x - cx), Math.abs(z - cz))]);
+    }
+    out.sort((a, b) => a[1] - b[1]);
+    const list = Int32Array.from(out.map((o) => o[0]));
+    if (this.warmKept.size > 256) this.warmKept.clear();
+    this.warmKept.set(p.device, list);
+    return list;
+  }
+
+  /** The sum of the versions of the structure chunks the far proof looks at: any change there changes it. */
+  private versionOf(p: Pad): number {
+    const { structs, dims } = this.ctx.world;
+    const reach = p.r + WALLED_PAST;
+    let sum = 0;
+    for (let cz = Math.max(0, Math.floor((p.z - reach) / CHUNK_SIZE)); cz <= Math.min(dims.chunksZ - 1, Math.floor((p.z + reach) / CHUNK_SIZE)); cz++) {
+      for (let cx = Math.max(0, Math.floor((p.x - reach) / CHUNK_SIZE)); cx <= Math.min(dims.chunksX - 1, Math.floor((p.x + reach) / CHUNK_SIZE)); cx++) sum += structs.chunks[cz * dims.chunksX + cx]?.version ?? 0;
+    }
+    return sum;
+  }
+
+  /** The pids of a root body and what rides it or is held by it. */
+  private unitPids(root: number): number[] {
+    const ents = this.ctx.world.ents;
+    // A survivor on foot with empty arms is a unit of one.
+    if ((ents.flags[root]! & F_PLAYER) !== 0 && this.ctx.carry.heldBy(ents.pid[root]!) < 0) return [ents.pid[root]!];
+    const u: Unit = { root, gen: 0, members: [], pids: [], went: false };
+    this.membersOf(u);
+    return [root, ...u.members].map((e) => ents.pid[e]!);
   }
 
   /** Tells the sessions near either pad that have not been told: the begin, and the lock once there is one. */
@@ -926,7 +1037,11 @@ export class Teleports {
   }
 }
 
-const WHY_WORDS = ["asked", "pad", "left", "hurt", "blocked"];
+/** The brace and the arrival emotes' numbers, three of each. */
+const OUT = [0, 1, 2].map((k) => EMOTE_NUMBER.get(`teleport_out_${k}`));
+const IN = [0, 1, 2].map((k) => EMOTE_NUMBER.get(`teleport_in_${k}`));
+
+const WHY_WORDS = ["asked", "pad", "left", "hurt", "blocked", "refused"];
 
 /** Whether a circle at (x, z) of radius r lies inside a pad's disc. */
 function inDisc(x: number, z: number, r: number, p: Pad): boolean {
@@ -943,7 +1058,6 @@ function mix(a: number, b: number): number {
 
 /** Whether an emote number is one of the teleport's brace moves. */
 function isBrace(n: number): boolean {
-  for (let k = 0; k < 3; k++) if (EMOTE_NUMBER.get(`teleport_out_${k}`) === n) return true;
-  return false;
+  return OUT.includes(n);
 }
 

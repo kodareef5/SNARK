@@ -28,6 +28,11 @@ export interface TeleportBegin {
   readonly chargeTicks: number;
   readonly rules: TeleportRules;
   readonly look: TeleportLook;
+  /**
+   * Asked again at the move: "" while the survivor `pid` may still go, else why not. The starter refused calls the
+   * teleport off; any other survivor refused stays with what it rides.
+   */
+  readonly check?: (pid: number, starter: boolean) => string;
 }
 
 /** Group moves between pads. */

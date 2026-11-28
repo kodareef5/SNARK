@@ -415,6 +415,8 @@ const MARGIN_CAP = 5;
 const STALL_TICKS = 4;
 const MARGIN_WINDOW = 90;
 const MAX_STEPS_PER_UPDATE = 8;
+/** Ticks a teleport's cut is kept past the tick drawn. */
+const CUT_PAST = 10;
 /** Time constant of the fade that hides a correction, and the largest correction hidden, in metres. */
 const SMOOTH_MS = CORRECTION_FADE_MS;
 const SMOOTH_LIMIT = 3;
@@ -2746,6 +2748,8 @@ export class ClientSession {
     this.ownEmote = next.ownEmote = emote ?? base?.ownEmote ?? 0;
     this.previousSnapshot = this.latestSnapshot;
     this.latestSnapshot = tick;
+    // A cut long behind what is drawn spans no two views any more.
+    if (this.cuts.size > 0) for (const [id, at] of this.cuts) if (at + CUT_PAST < tick - this.remoteDelay) this.cuts.delete(id);
     this.needFull = false;
     this.sessionState = state;
     this.driving = driving;
