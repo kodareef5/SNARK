@@ -134,3 +134,23 @@ test("a bold rider who leaves its trick for a carve in the air still lands Perfe
     LAB_TRAITS.name = "even";
   }
 });
+
+test("a board probes its plan on a clear line at half the steps, and rides stairs safe", () => {
+  const ride = (family: "line" | "stairs", probe: boolean) => {
+    const b = buildSkate(skateScene(family, 3), "pilot");
+    try {
+      if (!probe) b.skater.pilot.prices = { ...b.skater.pilot.prices, probe: 0 };
+      const p = playSkateBuilt(b, "pilot");
+      return { p, probes: b.skater.pilot.counts.probes };
+    } finally {
+      b.lab.host.shutdown();
+    }
+  };
+  const line = ride("line", true), full = ride("line", false);
+  expect(line.p.arrived && full.p.arrived).toBe(true);
+  expect(line.probes).toBeGreaterThan(0);
+  expect(line.p.steps).toBeLessThan(full.p.steps / 2);
+  const stairs = ride("stairs", true);
+  expect(stairs.p.arrived).toBe(true);
+  expect(stairs.p.bails).toBe(0);
+});
