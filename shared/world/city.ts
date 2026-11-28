@@ -967,9 +967,21 @@ function pushHulls(form: CityForm, k: number, cx: number, cy: number, cz: number
   }
 }
 
-const gridCount = new Uint32Array(GRID_SIDE * GRID_SIDE + 1);
-const gridFill = new Uint32Array(GRID_SIDE * GRID_SIDE);
+/**
+ * The grid's cells are stacked in storeys: a cell of a tower would else list every box of the column over it, hundreds,
+ * and each test of a face walked them all. A storey is `gridTall` metres, GRID or more where the boxes reach higher
+ * than STOREYS_MOST of those, from `gridLow` up, `gridStoreys` of them.
+ */
+const STOREYS_MOST = 128;
+let gridCount = new Uint32Array(GRID_SIDE * GRID_SIDE + 1);
+let gridFill = new Uint32Array(GRID_SIDE * GRID_SIDE);
 let gridList = new Uint32Array(16384);
+let gridLow = 0, gridTall = GRID, gridStoreys = 1;
+/** The first cell of the storey a point at height `y` is in: a box that holds the point is listed there. */
+function storeyAt(y: number): number {
+  const k = Math.floor((y - gridLow) / gridTall);
+  return (k < 0 ? 0 : k >= gridStoreys ? gridStoreys - 1 : k) * GRID_SIDE * GRID_SIDE;
+}
 /** A box's eight corners in the world, and a face's four, or a part's face's every one. */
 const corners = new Float64Array(24);
 const face = new Float64Array(12);
@@ -1035,11 +1047,13 @@ export function boxPart(city: CityStatics, chunk: number, hf: Ground, gone: (chu
 function holds(q: number, wx: number, wy: number, wz: number): boolean {
   const B = boxes.f;
   const o = q * 8;
+  // Height first: a grid cell lists every box of the tower over it, and all but a storey's fail here.
+  if (!(Math.abs(wy - B[o + 1]!) <= B[o + 4]! + HELD)) return false;
   const dx = wx - B[o]!;
   const dz = wz - B[o + 2]!;
   const c = B[o + 6]!;
   const s = B[o + 7]!;
-  return Math.abs(c * dx - s * dz) <= B[o + 3]! + HELD && Math.abs(s * dx + c * dz) <= B[o + 5]! + HELD && Math.abs(wy - B[o + 1]!) <= B[o + 4]! + HELD;
+  return Math.abs(c * dx - s * dz) <= B[o + 3]! + HELD && Math.abs(s * dx + c * dz) <= B[o + 5]! + HELD;
 }
 
 /**
@@ -1194,7 +1208,8 @@ function boxFaces(F: Float64Array, o: number, skip: number, edge: number, colour
     const gj = Math.floor(((face[2]! + face[8]!) / 2 - gz0) / GRID);
     let held = false, holder = 0, never = false;
     if (gi >= 0 && gj >= 0 && gi < GRID_SIDE && gj < GRID_SIDE) {
-      const cell = gj * GRID_SIDE + gi;
+      // What holds all four corners holds the middle, so it is listed on the middle's storey.
+      const cell = storeyAt((face[1]! + face[7]!) / 2) + gj * GRID_SIDE + gi;
       for (let e = gridCount[cell]!; e < gridCount[cell + 1]!; e++) {
         const h = gridList[e]!;
         if (h === skip || !(h < n ? holds(h, face[0]!, face[1]!, face[2]!) && holds(h, face[3]!, face[4]!, face[5]!) && holds(h, face[6]!, face[7]!, face[8]!) && holds(h, face[9]!, face[10]!, face[11]!) : hulls.holdsAll(h - n, face, 4))) continue;
@@ -1232,11 +1247,29 @@ function faces(dims: MapDims, chunk: number, hf: Ground, keyed: Keyed | null = n
   const H = hulls.box;
   const gx0 = x0 - MARGIN;
   const gz0 = z0 - MARGIN;
-  // Each box and part in every grid cell its turned box reaches, counted and then listed.
-  gridCount.fill(0);
+  // The storeys: from the lowest box or part to the highest, what holds a point reaching HELD past its own.
+  let low = Infinity, high = -Infinity;
+  for (let q = 0; q < n; q++) {
+    low = Math.min(low, B[q * 8 + 1]! - B[q * 8 + 4]!);
+    high = Math.max(high, B[q * 8 + 1]! + B[q * 8 + 4]!);
+  }
+  for (let q = 0; q < hulls.n; q++) {
+    low = Math.min(low, H[q * 6 + 1]!);
+    high = Math.max(high, H[q * 6 + 4]!);
+  }
+  gridLow = low === Infinity ? 0 : low - HELD;
+  gridTall = Math.max(GRID, (high - low + 2 * HELD) / STOREYS_MOST);
+  gridStoreys = low === Infinity ? 1 : Math.min(STOREYS_MOST, Math.floor((high + HELD - gridLow) / gridTall) + 1);
+  const flat = GRID_SIDE * GRID_SIDE, cells = flat * gridStoreys;
+  if (gridCount.length < cells + 1) {
+    gridCount = new Uint32Array(cells + 1);
+    gridFill = new Uint32Array(cells);
+  }
+  // Each box and part in every grid cell its turned box reaches, on every storey it reaches, counted and then listed.
+  gridCount.fill(0, 0, cells + 1);
   for (let pass = 0; pass < 2; pass++) {
     for (let q = 0; q < n + hulls.n; q++) {
-      let i0: number, i1: number, j0: number, j1: number;
+      let i0: number, i1: number, j0: number, j1: number, k0: number, k1: number;
       if (q < n) {
         const o = q * 8;
         const c = Math.abs(B[o + 6]!);
@@ -1247,25 +1280,31 @@ function faces(dims: MapDims, chunk: number, hf: Ground, keyed: Keyed | null = n
         i1 = Math.min(GRID_SIDE - 1, Math.floor((B[o]! + ex - gx0) / GRID));
         j0 = Math.max(0, Math.floor((B[o + 2]! - ez - gz0) / GRID));
         j1 = Math.min(GRID_SIDE - 1, Math.floor((B[o + 2]! + ez - gz0) / GRID));
+        k0 = storeyAt(B[o + 1]! - B[o + 4]! - HELD);
+        k1 = storeyAt(B[o + 1]! + B[o + 4]! + HELD);
       } else {
         const o = (q - n) * 6;
         i0 = Math.max(0, Math.floor((H[o]! - HELD - gx0) / GRID));
         i1 = Math.min(GRID_SIDE - 1, Math.floor((H[o + 3]! + HELD - gx0) / GRID));
         j0 = Math.max(0, Math.floor((H[o + 2]! - HELD - gz0) / GRID));
         j1 = Math.min(GRID_SIDE - 1, Math.floor((H[o + 5]! + HELD - gz0) / GRID));
+        k0 = storeyAt(H[o + 1]! - HELD);
+        k1 = storeyAt(H[o + 4]! + HELD);
       }
-      for (let j = j0; j <= j1; j++) {
-        for (let i = i0; i <= i1; i++) {
-          const cell = j * GRID_SIDE + i;
-          if (pass === 0) gridCount[cell + 1]!++;
-          else gridList[gridFill[cell]!++] = q;
+      for (let k = k0; k <= k1; k += flat) {
+        for (let j = j0; j <= j1; j++) {
+          for (let i = i0; i <= i1; i++) {
+            const cell = k + j * GRID_SIDE + i;
+            if (pass === 0) gridCount[cell + 1]!++;
+            else gridList[gridFill[cell]!++] = q;
+          }
         }
       }
     }
     if (pass === 0) {
-      for (let c = 0; c < GRID_SIDE * GRID_SIDE; c++) gridCount[c + 1]! += gridCount[c]!;
-      if (gridList.length < gridCount[GRID_SIDE * GRID_SIDE]!) gridList = new Uint32Array(gridCount[GRID_SIDE * GRID_SIDE]! * 2);
-      gridFill.set(gridCount.subarray(0, GRID_SIDE * GRID_SIDE));
+      for (let c = 0; c < cells; c++) gridCount[c + 1]! += gridCount[c]!;
+      if (gridList.length < gridCount[cells]!) gridList = new Uint32Array(gridCount[cells]! * 2);
+      gridFill.set(gridCount.subarray(0, cells));
     }
   }
   for (let q = 0; q < n; q++) if (boxes.own[q] === 1) boxFaces(B, q * 8, q, q, boxes.color[q]!, boxes.under[q]!, hf, gx0, gz0, keyed, boxes.key[q]!, 0);
@@ -1326,7 +1365,8 @@ function heldWhole(q: number, c: Float64Array, count: number, mx: number, mz: nu
   const gi = Math.floor((mx - gx0) / GRID);
   const gj = Math.floor((mz - gz0) / GRID);
   if (gi < 0 || gj < 0 || gi >= GRID_SIDE || gj >= GRID_SIDE) return 0;
-  const cell = gj * GRID_SIDE + gi;
+  // What holds every corner holds the first, so it is listed on the first's storey.
+  const cell = storeyAt(c[1]!) + gj * GRID_SIDE + gi;
   const n = boxes.n;
   let holder = 0;
   for (let e = gridCount[cell]!; e < gridCount[cell + 1]!; e++) {
@@ -1362,7 +1402,7 @@ function outerEdges(q: number, face: Float64Array, ground: number, gx0: number, 
     const gi = Math.floor((beyond[0] - gx0) / GRID), gj = Math.floor((beyond[2] - gz0) / GRID);
     let held = false;
     if (gi >= 0 && gj >= 0 && gi < GRID_SIDE && gj < GRID_SIDE) {
-      const cell = gj * GRID_SIDE + gi;
+      const cell = storeyAt(beyond[1]) + gj * GRID_SIDE + gi;
       for (let e = gridCount[cell]!; e < gridCount[cell + 1]! && !held; e++) {
         const h = gridList[e]!;
         held = h !== q && (h < n ? holds(h, beyond[0], beyond[1], beyond[2]) : hulls.holdsAll(h - n, beyond, 1));

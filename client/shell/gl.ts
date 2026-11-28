@@ -224,6 +224,8 @@ export class GlRenderer {
    */
   private readonly programs = new Map<Tier, Program[]>();
   private readonly linked = new Map<string, Program>();
+  /** The small target a debug picture is scaled into (snapshot). */
+  private shotTarget: { w: number; h: number; fb: WebGLFramebuffer; rb: WebGLRenderbuffer } | null = null;
   private warmed: Tier | null = null;
   private made: Program[] = [];
   /** Each tier's programs as `ready` asks after them, and whether the card links away from the page. */
@@ -2147,6 +2149,61 @@ export class GlRenderer {
       gl.drawElementsInstanced(gl.TRIANGLES, this.tileIndexCount - this.tileGround, gl.UNSIGNED_SHORT, this.tileGround * 2, n);
       this.drawCalls++;
     }
+  }
+
+  /**
+   * Starts a copy of the canvas as it is now, scaled to `w` by `h`, that never waits for the GPU: the frame is scaled into
+   * a small target and read into a buffer on the GPU, behind a fence. `read` fills `out` (w * h * 4 bytes, RGBA, the
+   * bottom row first) and returns true once the GPU has done that, and false until then; `drop` lets go of it unread.
+   * Reading the canvas itself (a bitmap of it, `toBlob`) makes the GPU process wait for the frame: 40 ms on a busy GPU.
+   */
+  snapshot(w: number, h: number): { read(out: Uint8Array): boolean; drop(): void } {
+    const gl = this.gl;
+    let t = this.shotTarget;
+    if (!t || t.w !== w || t.h !== h) {
+      if (t) {
+        gl.deleteFramebuffer(t.fb);
+        gl.deleteRenderbuffer(t.rb);
+      }
+      const rb = gl.createRenderbuffer()!, fb = gl.createFramebuffer()!;
+      gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, w, h);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb);
+      gl.framebufferRenderbuffer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
+      t = this.shotTarget = { w, h, fb, rb };
+    }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, t.fb);
+    gl.blitFramebuffer(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+    let buffer: WebGLBuffer | null = gl.createBuffer()!;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, t.fb);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, w * h * 4, gl.STREAM_READ);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    let fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    const drop = (): void => {
+      if (fence) gl.deleteSync(fence);
+      if (buffer) gl.deleteBuffer(buffer);
+      fence = buffer = null;
+    };
+    return {
+      read: (out) => {
+        if (!fence || !buffer) throw new Error("the picture's copy was let go of");
+        if (gl.isContextLost()) throw new Error("the graphics context was lost");
+        const state = gl.clientWaitSync(fence, 0, 0);
+        if (state === gl.TIMEOUT_EXPIRED) return false;
+        if (state === gl.WAIT_FAILED) throw new Error("the wait for the picture's copy failed");
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+        gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, out);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+        drop();
+        return true;
+      },
+      drop,
+    };
   }
 
   /** `sx` and `sy` are 0..1, origin top-left. */

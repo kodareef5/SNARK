@@ -4,7 +4,7 @@
 //
 //   bun tools/bench/flight.ts <world url> --route x,y,z:x,y,z[:...] --out <folder>
 //       [--speed 300] [--settle 15] [--hover 10] [--hour 15] [--tier high] [--canvas 1800x962@2] [--name perfbench]
-//       [--profile <client dist folder>] [--trace]
+//       [--profile <client dist folder>] [--trace] [--no-pictures]
 //
 // With `--profile` the page's main thread is sampled from the first move to the end, kept as flight.cpuprofile (Chrome's
 // DevTools opens it), and the time is printed by the source's own files and lines, read through the build's source maps
@@ -36,6 +36,9 @@ const out = flag("out", ""), speed = Number(flag("speed", "300")), settle = Numb
 const hour = flag("hour", "15"), tier = flag("tier", "high"), name = flag("name", "perfbench"), dist = flag("profile", "");
 const traced = args.includes("--trace");
 if (traced) args.splice(args.indexOf("--trace"), 1);
+// The bar's own pictures cost frames. Without them a flight shows what is left.
+const pictures = !args.includes("--no-pictures");
+if (!pictures) args.splice(args.indexOf("--no-pictures"), 1);
 const canvas = /^(\d+)x(\d+)@([\d.]+)$/.exec(flag("canvas", "1800x962@2"));
 const [url] = args;
 if (!url || !out || !canvas || route.length < 2 || route.some((p) => p.length !== 3 || p.some(Number.isNaN))) {
@@ -95,6 +98,7 @@ try {
   await tab.value("(() => { snarkTrip.app.ui.settings.debug = true; return true; })()");
   await until("the debug bar", "!!(snarkTrip.app.ui.debug && snarkTrip.app.ui.debug.port)", 30_000);
   await tab.value("(() => { snarkTrip.app.ui.debug.port.download = async (name, fields) => { globalThis.flightCapture = fields; }; return true; })()");
+  if (!pictures) await tab.value("(() => { snarkTrip.app.ui.debug.shots.paused = true; return true; })()");
   // Each frame that hands the GPU a quarter megabyte or more: when, mesh bytes and the largest mesh's slot, instance
   // buffer bytes, texture bytes. A slot says whose mesh it is (render/*.ts *_SLOTS).
   await tab.value(`(() => {
