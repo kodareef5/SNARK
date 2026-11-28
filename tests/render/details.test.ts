@@ -15,6 +15,7 @@ import { detailKeeps, shapeOf } from "../../client/core/render/detailtext.ts";
 import { DETAIL, DETAIL_FLOATS, DETAIL_PUFF, DRAW_BLEND, DRAW_CUTOUT, DRAW_DETAILS, FramePacket } from "../../client/core/render/packet.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { WaterHitRing, WaterHits } from "../../client/core/water-hits.ts";
+import { Splashes } from "../../client/core/render/splashes.ts";
 import { AnimState, CUE_HELD, CUE_LAND, CUE_TAKEOFF, CUE_TORPOR, LAYER_FLINCH } from "../../shared/anim/pose.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -261,10 +262,13 @@ artTest("the rasterizer draws a landing on low poly and on medium from the same 
 });
 
 artTest("a dodo dropped into the water splashes from its plunge as its sheet says", () => {
-  const run = (): { drops: number; rings: number; words: number } => {
+  const run = (thrown = false): { drops: number; rings: number; words: number; water: number } => {
     const details = new Details(reg, pack.header.details, pack.palette, animOf);
     const ring = new WaterHitRing(), hits = new WaterHits(ring);
     details.hits = ring;
+    const splashes = thrown ? new Splashes(details) : null;
+    if (splashes) splashes.hits = ring;
+    let water = 0;
     const drops = pack.header.details!.effects.findIndex((e) => e.id.endsWith("/splash_drops"));
     const rings = pack.header.details!.effects.findIndex((e) => e.id.endsWith("/splash_ring"));
     let [x, z] = [172, 250];
@@ -285,6 +289,8 @@ artTest("a dodo dropped into the water splashes from its plunge as its sheet say
       sample(r, tick, [bird]);
       hits.frame(reg, hf, r, null, -1, [], cam.x, cam.y, cam.z, tick * (1000 / TICK_RATE));
       p.beginFrame();
+      splashes?.frame(tick * (1000 / TICK_RATE), p.tier);
+      water += splashes?.made ?? 0;
       details.frame(p, cam, r, [], [], null, hf, p.tier, tick * (1000 / TICK_RATE));
       let [d, g] = [0, 0];
       for (let i = 0; i < details.pool.count; i++) {
@@ -295,7 +301,7 @@ artTest("a dodo dropped into the water splashes from its plunge as its sheet say
       vy = bird.y > sea - 0.3 ? vy - 9.8 / 60 : 0;
       bird.y = Math.max(sea - 0.3, bird.y + vy / 60);
     }
-    return { drops: most[0]!, rings: most[1]!, words: hashBytes(new Uint8Array(details.pool.x.buffer, 0, details.pool.count * 4)) };
+    return { drops: most[0]!, rings: most[1]!, words: hashBytes(new Uint8Array(details.pool.x.buffer, 0, details.pool.count * 4)), water };
   };
   const a = run();
   // The dodo's sheet: 10 to 16 drops and two rings, thinned by the tier's share.
@@ -304,6 +310,10 @@ artTest("a dodo dropped into the water splashes from its plunge as its sheet say
   expect(a.rings).toBeGreaterThan(0);
   expect(a.rings).toBeLessThanOrEqual(2);
   expect(run()).toEqual(a);
+  // With the hits' own splashes (render/splashes.ts) the sheet's water is theirs: none of it twice.
+  const b = run(true);
+  expect([b.drops, b.rings]).toEqual([0, 0]);
+  expect(b.water).toBeGreaterThan(10);
 });
 
 test("the ground's kind and the dust it gives: sand at the shore, soil from grass, pale stone, none on water", () => {

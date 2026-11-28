@@ -1057,6 +1057,7 @@ export class GameApp {
     if (this.split && code && !this.sounds && this.stream!.manifest.sounds) {
       this.sounds = new code.Sounds(this.stream!.manifest, this.split.sounds, this.reg, (kind) => this.scene!.characters.creature(kind), this.soundDecoder ?? undefined, this.pack.header.details?.sheets ?? []);
       code.hearSession(session, this.sounds);
+      this.sounds.waterHits = this.f.waterHits;
       this.ui.hear = (key) => this.sounds?.hearUi(code.cueKey(key));
     }
     const strike = session.strike;

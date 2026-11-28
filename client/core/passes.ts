@@ -173,8 +173,10 @@ export const BENCH_TURN_MS = 15000;
  * (render/passes/orb.ts), "orbmirror" shows no ball in what mirrors, "orblight" draws the lit programs without its
  * light, the ground's too, and "orbshade" without the shadow the ball casts (render/orb-light.ts `orbMirror`, `orbSees`,
  * `orbShade`). "wakes" draws the sea with none of its local marks (render/water-trails.ts), which are still kept.
+ * "splash" throws up no water from what meets it (render/splashes.ts): no sheet, spray, drop or mist of a hit, a hull's
+ * bow or a rooster tail.
  */
-export const EFFECTS = ["shadows", "haze", "clouds", "water", "farblocks", "farnodes", "farcity", "band", "layers", "light", "bloom", "contact", "facades", "hide", "order", "edges", "lamps", "wires", "road", "walks", "nearmesh", "reflections", "roofs", "bounce", "moon", "lamp", "glass", "pools", "streets", "kerbs", "weather", "bursts", "fires", "firelight", "mirage", "orbglow", "orbmirror", "orblight", "orbshade", "wakes"] as const;
+export const EFFECTS = ["shadows", "haze", "clouds", "water", "farblocks", "farnodes", "farcity", "band", "layers", "light", "bloom", "contact", "facades", "hide", "order", "edges", "lamps", "wires", "road", "walks", "nearmesh", "reflections", "roofs", "bounce", "moon", "lamp", "glass", "pools", "streets", "kerbs", "weather", "bursts", "fires", "firelight", "mirage", "orbglow", "orbmirror", "orblight", "orbshade", "wakes", "splash"] as const;
 export type Effect = (typeof EFFECTS)[number];
 
 export function effectsOff(text: string | null): ReadonlySet<Effect> {
@@ -208,12 +210,13 @@ export function tierWithout(tier: Tier, off: ReadonlySet<Effect>): Tier {
 }
 
 /** The effects that live in how the scene builds a frame: what is hidden left out, the opaque draws nearest first, and the near city's meshes. */
-export function sceneWithout(scene: { hide: boolean; nearFirst: boolean; nearMesh: boolean; bursts?: boolean; burning?: boolean }, off: ReadonlySet<Effect>): void {
+export function sceneWithout(scene: { hide: boolean; nearFirst: boolean; nearMesh: boolean; bursts?: boolean; burning?: boolean; splashing?: boolean }, off: ReadonlySet<Effect>): void {
   scene.hide = !off.has("hide");
   scene.nearFirst = !off.has("order");
   scene.nearMesh = !off.has("nearmesh");
   if (scene.bursts !== undefined) scene.bursts = !off.has("bursts");
   if (scene.burning !== undefined) scene.burning = !off.has("fires");
+  if (scene.splashing !== undefined) scene.splashing = !off.has("splash");
 }
 
 /** The effects that live in a built frame: the haze, the ball in what mirrors, bodies' contact, what stands overhead, the facades, the edges and the road's wear in its block, the sea's detail, the hand-over's discard, bodies' layers and vehicles' glass in its draws. */
@@ -229,9 +232,9 @@ export function packetWithout(p: FramePacket, off: ReadonlySet<Effect>): void {
   if (off.has("wakes")) p.frame[WATER_MARK_COUNT] = p.frame[WATER_HIT_COUNT] = 0;
   p.frame[FRAME.edgesOff] = (off.has("edges") ? 1 : 0) + (off.has("weather") ? 2 : 0);
   p.frame[FRAME.roadOff] = (off.has("road") ? 1 : 0) + (off.has("walks") ? 2 : 0) + (off.has("streets") ? 4 : 0) + (off.has("kerbs") ? 8 : 0);
-  const bursts = off.has("bursts"), fires = off.has("fires");
-  // A blast's particles are drawn as nothing: cards of no size, in the draws they are in.
-  for (let n = 0; bursts && n < p.detailOwn; n++) if (p.detailTag[n] === 1) p.details.fill(0, n * DETAIL_FLOATS + DETAIL.along, n * DETAIL_FLOATS + DETAIL.floor);
+  const bursts = off.has("bursts"), fires = off.has("fires"), splash = off.has("splash");
+  // A blast's particles, and a hit's water, are drawn as nothing: cards of no size, in the draws they are in.
+  for (let n = 0; (bursts || splash) && n < p.detailOwn; n++) if ((bursts && p.detailTag[n] === 1) || (splash && p.detailTag[n] === 2)) p.details.fill(0, n * DETAIL_FLOATS + DETAIL.along, n * DETAIL_FLOATS + DETAIL.floor);
   for (let d = 0; d < p.drawCount; d++) {
     // Fire's draws and the draw of the rockets' smoke are of none; a fire that stands is the fires'.
     const standing = (p.drawFlags[d]! & DRAW_FIRE) !== 0 && p.drawEffect[d * 4] === FIRE_BLAZE;

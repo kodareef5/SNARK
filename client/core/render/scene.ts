@@ -51,6 +51,7 @@ import { farPlane, type Camera } from "./camera.ts";
 import { Characters, riderFitScratch, seatScratch, type RiderFit, type VehicleRenderPose, type VehicleSeatPose } from "./characters.ts";
 import { exhaustPhase } from "./suit-finish.ts";
 import { Blasts } from "./blasts.ts";
+import { Splashes } from "./splashes.ts";
 import { Fires } from "./fires.ts";
 import { FireLights } from "./fire-lights.ts";
 import { Mirage } from "./mirage.ts";
@@ -372,11 +373,17 @@ export class Scene {
   set waterHits(ring: WaterHitRing | null) {
     this.hitsRing = ring;
     this.details.hits = ring;
+    this.splashes.hits = ring;
   }
   private hitsRing: WaterHitRing | null = null;
   shotTick = 0;
   /** The scene draws rocket flames, smoke and blasts. */
   readonly blasts: Blasts;
+  /** The water each hit throws into the air, among the details. */
+  readonly splashes: Splashes;
+  /** Whether hits throw water up, which a page turns off for a before and after (passes.ts "splash"). */
+  get splashing(): boolean { return this.splashes.on; }
+  set splashing(on: boolean) { this.splashes.on = on; }
   /** The screens on props (passes/screens.ts), which the app tells each frame what each type shows. */
   readonly screens: Screens;
   /** The prints on garments (prints.ts): their pictures on the card, and the layer each wearer's instance names. */
@@ -731,6 +738,7 @@ export class Scene {
     this.supplyDrops = new SupplyDrops(reg, this.assets, pack.palette, this.details);
     this.palette = pack.palette;
     this.blasts = new Blasts(reg, this.assets, this.put, this.details);
+    this.splashes = new Splashes(this.details);
     this.blasts.hf = this.world.hf;
     this.fires = new Fires(reg, this.assets, this.put);
     this.screens = new Screens(reg.screenFace);
@@ -1123,6 +1131,7 @@ export class Scene {
     if (p.tier.post?.mirage) this.blasts.waver(mirage, cam, this.now);
     fireLights.write(p.frame, p.tier.lit ? p.tier.fires.lights : 0, this.now, lampsOn(p.frame));
     const beacons = this.supplyDrops.beacons;
+    this.splashes.frame(this.now, this.assets.tier);
     const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + windscreens.count + rotorBlur.count + patrolLights.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0));
     const particles = p.detailCount;
     // An orb's halo first of the cards, so what is nearer is drawn over it.
