@@ -227,7 +227,7 @@ export class SuitCraft implements BodyCraft {
 }
 
 /** Seconds a burst's jolt is priced at beside its reserve, where it chases or flees nothing: it must win more to be worth watching. */
-export const BURST = { price: 0.3 };
+export const BURST = { price: 0.15 };
 
 /** Reserve ticks kept beyond what a descent takes before it comes down to fill up. */
 const DESCENT_SPARE = 20;

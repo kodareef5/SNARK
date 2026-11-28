@@ -21,7 +21,7 @@ export interface Played {
   /** Reserve ticks and stamina points spent. */
   reserve: number;
   stamina: number;
-  /** Changes of manoeuvre a second, the view's mean turn in degrees a second, and ticks spent stopped short of the end. */
+  /** Changes of manoeuvre a second, the view's mean turn in degrees a second, and ticks spent standing still (under 0.5 m/s) with somewhere still to go. */
   switches: number;
   turn: number;
   stopped: number;
