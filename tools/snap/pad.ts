@@ -45,15 +45,15 @@ export interface PadCell {
 }
 
 const ROWS = [
-  { row: "unpowered, day", powered: false, hour: 11, show: false },
-  { row: "powered, day", powered: true, hour: 11, show: false },
-  { row: "powered, day, charging", powered: true, hour: 11, show: true },
-  { row: "unpowered, night", powered: false, hour: 23, show: false },
-  { row: "powered, night", powered: true, hour: 23, show: false },
-  { row: "powered, night, charging", powered: true, hour: 23, show: true },
+  { row: "off, day", powered: false, hour: 11, show: false },
+  { row: "on, day", powered: true, hour: 11, show: false },
+  { row: "on, day, show", powered: true, hour: 11, show: true },
+  { row: "off, night", powered: false, hour: 23, show: false },
+  { row: "on, night", powered: true, hour: 23, show: false },
+  { row: "on, night, show", powered: true, hour: 23, show: true },
 ] as const;
 const LOOKS = ["rim", "rider", "60 m", "60 m up", "100 m up"] as const;
-const NAMES: Record<PadCell["look"], string> = { rim: "a survivor at the rim", rider: "riding a rex to the edge", "60 m": "60 m off, standing", "60 m up": "60 m off, in a rex's saddle", "100 m up": "100 m off, flying 25 m up" };
+const NAMES: Record<PadCell["look"], string> = { rim: "at the rim", rider: "rex at the edge", "60 m": "60 m, eye", "60 m up": "60 m, saddle", "100 m up": "100 m, 25 m up" };
 
 /** Every cell of the sheet, row by row. */
 export function padCells(): PadCell[] {
