@@ -87,7 +87,8 @@ export class Fields {
   readonly hurtAt = new Int32Array(FIELD_MOST);
   /** FIELD_TAKES shares a row. */
   readonly takes = new Float32Array(FIELD_MOST * FIELD_TAKES);
-  readonly device = new Int32Array(FIELD_MOST);
+  /** A device's fixture pid, which passes 2^31. */
+  readonly device = new Float64Array(FIELD_MOST);
   readonly tag: string[] = new Array<string>(FIELD_MOST).fill("");
   readonly perm: string[] = new Array<string>(FIELD_MOST).fill("");
 

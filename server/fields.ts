@@ -40,6 +40,8 @@ export class ServerFields {
 export const FIELD_TOLD_RANGE = 2000;
 /** Ticks between the looks at which rows a session should be told, for one walking into their range. */
 const RANGE_EVERY = 32;
+/** Ticks between looks at a field out of fuel, for fuel put in its device. */
+const STARVED_EVERY = 300;
 /** Ticks between saves of the fields sidecar while pools change. */
 export const FIELD_SAVE_EVERY = 150;
 
@@ -54,6 +56,10 @@ export interface FieldsContext {
   has(pid: number, permission: string): boolean;
   /** Counts every change to the permission groups. */
   permsVersion(): number;
+  /** The fixture record of the device of pid `id`, which holds its fuel; null for none. */
+  deviceRec(id: number): EntityRecord | null;
+  /** Leaves the device of fixture pid `id` with `keep` of its health; 0 destroys it. */
+  wound(id: number, keep: number): void;
   log(line: string): void;
 }
 
@@ -73,6 +79,8 @@ interface Life {
   piece: number;
   burnAt: number;
   burning: boolean;
+  /** Down for want of fuel: looked at again now and then. */
+  starved: boolean;
   /** Bumped by each reschedule, so a stale deadline is known. */
   serial: number;
   struck: number;
@@ -91,6 +99,8 @@ interface Told {
   perms: number;
   standingSent: boolean;
   rangeAt: number;
+  /** Feed bytes sent it, kind and length bytes counted. */
+  bytes: number;
 }
 
 const ROW_OF: Record<FieldRule, number> = { team: RULE_TEAM, all: RULE_ALL, none: RULE_NONE, permission: RULE_PERMISSION };
@@ -177,7 +187,7 @@ export class FieldEngine {
     const rule = ROW_OF[spec.rule];
     const i = t.add(spec.x, spec.y, spec.z, spec.radius, spec.owner, rule, spec.flags & 127, this.now - FIELD_LEAD + lead, charge > 0 ? FIELD_CHARGING : FIELD_UP, at);
     if (i < 0) return "There are as many fields as the map holds.";
-    const life: Life = { spec, module, charge, regenDelay: Math.max(0, spec.regenDelay ?? 0), lifeAt: 0, fuel: 0, perPiece: 0, piece: 0, burnAt: this.now, burning: false, serial: 0, struck: 0, struckBy: 0 };
+    const life: Life = { spec, module, charge, regenDelay: Math.max(0, spec.regenDelay ?? 0), lifeAt: 0, fuel: 0, perPiece: 0, piece: 0, burnAt: this.now, burning: false, starved: false, serial: 0, struck: 0, struckBy: 0 };
     this.life[i] = life;
     t.look[i] = spec.look ?? 0;
     t.perm[i] = spec.perm ?? "";
@@ -191,6 +201,7 @@ export class FieldEngine {
     if (charge > 0) life.lifeAt = this.now + lead + Math.round(charge * TICK_RATE);
     else this.later(i, (f, on) => on.raised?.(f));
     this.burn(i, this.now, true);
+    if (life.fuel !== 0 && !life.burning) this.starve(i);
     this.schedule(i);
     this.saved.dirty = true;
     return i;
@@ -205,7 +216,7 @@ export class FieldEngine {
     if (spec.takes.length !== FIELD_TAKES || !spec.takes.every((v) => v >= 0)) return `A field takes ${FIELD_TAKES} shares, none below 0.`;
     if (!(spec.regen >= 0)) return "A field's regrowth is 0 or more.";
     if (spec.burn && !(spec.burn.perHour > 0 && this.ctx.world.reg.index.has(spec.burn.item))) return "A field burns an item that is, at a rate above 0.";
-    if (spec.burn && !(spec.device !== undefined && this.ctx.records.byPid.has(spec.device))) return "A field that burns fuel stands for a device.";
+    if (spec.burn && !(spec.device !== undefined && this.ctx.deviceRec(spec.device))) return "A field that burns fuel stands for a device.";
     return "";
   }
 
@@ -218,6 +229,21 @@ export class FieldEngine {
     this.table.setState(id, FIELD_DOWN, this.now);
     this.schedule(id);
     this.later(id, (f, on) => on.lowered?.(f));
+    this.saved.dirty = true;
+  }
+
+  /** Down for want of fuel, and looked at again now and then for fuel put in. */
+  private starve(i: number): void {
+    const life = this.life[i]!;
+    const was = life.starved;
+    life.starved = true;
+    life.burning = false;
+    life.lifeAt = this.now + STARVED_EVERY;
+    if (this.table.state[i] !== FIELD_DOWN) {
+      this.table.setState(i, FIELD_DOWN, this.now);
+      if (!was) this.later(i, (f, on) => on.lowered?.(f));
+    }
+    this.schedule(i);
     this.saved.dirty = true;
   }
 
@@ -239,6 +265,14 @@ export class FieldEngine {
     this.burn(id, this.now, false);
     life.lifeAt = 0;
     this.table.setState(id, FIELD_DOWN, this.now);
+    const keep = life.spec.wound;
+    if (keep !== undefined && this.table.device[id]! >= 0) {
+      // Its device loses the fuel it holds, and most of its health.
+      const rec = this.deviceRec(id);
+      if (rec && life.fuel !== 0) this.ctx.items.burnItem(rec, life.fuel, this.ctx.items.inv(rec).total(life.fuel));
+      life.piece = 0;
+      this.ctx.wound(this.table.device[id]!, keep);
+    }
     this.schedule(id);
     this.later(id, (f, on) => on.broke?.(f, by));
     this.saved.dirty = true;
@@ -464,7 +498,7 @@ export class FieldEngine {
 
   private deviceRec(i: number): EntityRecord | null {
     const id = this.table.device[i]!;
-    return id >= 0 ? this.ctx.records.byPid.get(id) ?? null : null;
+    return id >= 0 ? this.ctx.deviceRec(id) : null;
   }
 
   /** Seconds of fuel left, the pieces in its device counted; Infinity for a field that burns none. */
@@ -504,7 +538,7 @@ export class FieldEngine {
       life.burnAt = tick;
       if (!this.takePiece(i)) {
         this.saved.dirty = true;
-        this.lower(i, 0);
+        this.starve(i);
         return;
       }
       this.saved.dirty = true;
@@ -519,9 +553,10 @@ export class FieldEngine {
         this.setPool(i, t.most[i]!, t.most[i]!);
         this.burn(i, tick, true);
         if (life.fuel !== 0 && !life.burning) {
-          this.schedule(i);
+          this.starve(i);
           return;
         }
+        life.starved = false;
         if (life.charge > 0) {
           t.setState(i, FIELD_CHARGING, tick);
           life.lifeAt = tick + FIELD_LEAD + Math.round(life.charge * TICK_RATE);
@@ -580,10 +615,15 @@ export class FieldEngine {
   private toldOf(c: Client): Told {
     let told = this.told.get(c.conn);
     if (!told) {
-      told = { version: -1, rev: new Uint32Array(FIELD_MOST), standing: new FieldStanding(), body: -2, team: -1, own: -1, perms: -1, standingSent: true, rangeAt: 0 };
+      told = { version: -1, rev: new Uint32Array(FIELD_MOST), standing: new FieldStanding(), body: -2, team: -1, own: -1, perms: -1, standingSent: true, rangeAt: 0, bytes: 0 };
       this.told.set(c.conn, told);
     }
     return told;
+  }
+
+  /** The feed bytes a session has been sent. */
+  toldBytes(c: Client): number {
+    return this.toldOf(c).bytes;
   }
 
   /** Tells a session the rows it has not been told as they stand, and its standing if it changed. One compare idle. */
@@ -624,6 +664,7 @@ export class FieldEngine {
     }
     writeStanding(w, told.standingSent ? null : told.standing, now);
     told.standingSent = true;
+    told.bytes += w.bytes().length + 3;
     this.ctx.game.begin(S_FIELDS).blobOf(w);
     this.ctx.game.endOwn(c);
   }

@@ -1198,7 +1198,14 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const fieldEngine = new FieldEngine({ world, game, records, items, deadlines, fields: combat.fields, has: (pid, perm) => {
     const s = subjectOfPid(pid);
     return s !== null && permissions.has(s, perm);
-  }, permsVersion: () => permissions.version, log: say });
+  }, permsVersion: () => permissions.version, log: say, deviceRec: (id) => devices.byId.get(id)?.rec ?? null, wound: (id, keep) => {
+    const ref = devices.byId.get(id)?.ref ?? -1;
+    const t = ref >= 0 ? world.structs.chunks[ref >>> 16] : undefined;
+    if (!t) return;
+    const slot = ref & 65535;
+    const cut = t.hp[slot]! - Math.floor(world.reg.maxHp[t.kind[slot]!]! * keep);
+    if (cut > 0 && world.structs.damage(ref, cut, world.tick) > 0) combat.onStructureHurt.emit(ref);
+  } });
   game.players.fieldTable = creatures.fieldTable = combat.fields.table;
   game.players.standingOf = (c) => fieldEngine.standingOf(c);
   containers.onUseBuilt = (c, ref) => build.use(c, ref);

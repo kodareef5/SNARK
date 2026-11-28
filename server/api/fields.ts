@@ -37,8 +37,12 @@ export interface FieldSpec {
   readonly regenDelay?: number;
   /** Fuel it burns from its device's slots while it charges or stands; out of it, it falls. */
   readonly burn?: { readonly item: string; readonly perHour: number };
-  /** The style its shell is drawn in: 0 Tek, 1 the orb's rim. */
+  /** The style its shell is drawn in: 0 Tek, 1 the orb's rim, 2 the orb's full shell. */
   readonly look?: number;
+  /** When it breaks, its device keeps this share of its health (0 destroys it) and loses the fuel it holds. Unset, nothing. */
+  readonly wound?: number;
+  /** A body that does not pass, coming into the world inside it (a login, a ghost ending), is set outside it. */
+  readonly eject?: boolean;
 }
 
 /** "charging" while it rises; "down" while it falls or after it broke. */
