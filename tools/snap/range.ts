@@ -1,6 +1,6 @@
 // The drop range: bodies dropped, driven, sailed, walked and shot into water on a bay cut into the proving ground's
 // west side, drawn as a client draws them from what the server would send, at moments after each hit and from three
-// cameras. Each case is one line of RANGE. The splash work is judged by these pictures (.cache/splashes/plan.md).
+// cameras. RANGE holds the cases used to check the water effects in planning/workstreams/splashes.md.
 // `bun tools/snap/range.ts [--cases rex-6m,boat-planing] [--graphics medium] [--off splashmesh] [--cameras eye-5m,eye-15m] [--size 640x360] [--out DIR]` writes a
 // sheet per case and camera into DIR (artifacts/range by default) and DIR/index.txt, which lists them.
 
