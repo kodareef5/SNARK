@@ -28,6 +28,6 @@ for (const seed of [1, 2, 3, 4]) {
     if (ents.jetSpent[e]! > last) reserve += ents.jetSpent[e]! - last;
     last = ents.jetSpent[e]!;
   }
-  console.log("seed", seed, "gates", f.pilot.counts.gates, "still s", (still / 30).toFixed(1), "ground s", (ground / 30).toFixed(1), "glided s", (glided / 30).toFixed(1), "reserve", reserve, "hits", f.pilot.counts.hits, "rests", f.pilot.counts.rests);
+  console.log("seed", seed, "gates", f.pilot.counts.gates, "still s", (still / 30).toFixed(1), "ground s", (ground / 30).toFixed(1), "glided s", (glided / 30).toFixed(1), "reserve", reserve, "hits", f.pilot.counts.hits, "worst", f.pilot.counts.worst.toFixed(1), "rests", f.pilot.counts.rests);
   l.host.shutdown();
 }

@@ -116,6 +116,8 @@ export function buildGlider(s0: GliderScene, mode: Mode): BuiltGlider {
 }
 
 const wrap = (u: number): number => ((u + 32768) & 0xffff) - 32768;
+/** Metres a second of level speed lost or gained that make a pulse; under STILL_LEVEL aloft, more than STILL_HIGH over its landing or off it, it stands still. */
+const PULSE = 2, STILL_LEVEL = 2, STILL_HIGH = 3;
 /** Ticks down short of the course after which a play is over. */
 const DOWN_TICKS = 90;
 
@@ -133,6 +135,8 @@ export function playGliderBuilt(b: BuiltGlider, mode: Mode, trace?: string[]): P
   let t = 0, lastDecisions = 0;
   let jerk = 0, paceJerk = 0, lastRate = 0, lastLevel = 0, lastAccel = 0, levelSum = 0, aloft = 0, fast = 0, smoothTicks = 0;
   const trim = gliderEnvelope(w.reg.move[ents.kind[e]!]!).trimSpeed;
+  // Pulses of pace: turns of the level speed from rising to falling or back by PULSE m/s; still: ticks aloft barely moving with somewhere to go.
+  let pulses = 0, still = 0, peak = NaN, rising = true, moved = false;
   for (; t < s.limit; t++) {
     l.tick();
     if ((ents.flags[e]! & F_ALIVE) === 0 || ents.pid[e] !== rec.pid) break;
@@ -152,6 +156,19 @@ export function playGliderBuilt(b: BuiltGlider, mode: Mode, trace?: string[]): P
       if (levelSpeed >= trim * 0.99) fast++;
       aloft++;
       smoothTicks++;
+    }
+    if (t > 0 && !grounded) {
+      if (peak !== peak) peak = levelSpeed;
+      else if (rising ? levelSpeed > peak : levelSpeed < peak) peak = levelSpeed;
+      else if (Math.abs(levelSpeed - peak) >= PULSE) {
+        pulses++;
+        rising = !rising;
+        peak = levelSpeed;
+      }
+      // Once under way, and not down to fill up again, which it does where it is.
+      if (levelSpeed >= STILL_LEVEL) moved = true;
+      const far = Math.hypot(ents.x[e]! - goal.x, ents.z[e]! - goal.z) > goal.radius || ents.y[e]! - goal.y > STILL_HIGH;
+      if (moved && levelSpeed < STILL_LEVEL && far && !flyer.pilot.done && !flyer.pilot.resting) still++;
     }
     lastRate = rate;
     lastLevel = levelSpeed;
@@ -204,6 +221,7 @@ export function playGliderBuilt(b: BuiltGlider, mode: Mode, trace?: string[]): P
     decisions: c.decisions, steps: c.steps, faults: b.faults, hash: stateHash(w),
     touchdown, touchLevel, spare, miss: Math.round(miss * 10) / 10,
     jerk: Math.round(jerk / Math.max(1, smoothTicks)), paceJerk: Math.round((paceJerk / Math.max(1, smoothTicks)) * 10) / 10,
+    pulses: Math.round((pulses / 2 / Math.max(1, aloft / TICK_RATE)) * 100) / 100, still: Math.round((still / TICK_RATE) * 10) / 10,
     kept: Math.round((levelSum / Math.max(1, aloft) / trim) * 100) / 100, fast: Math.round((fast / Math.max(1, aloft)) * 100) / 100,
     ...(flyer.pilot.traits !== EVEN ? { traits: LAB_TRAITS.name } : {}),
   };

@@ -33,7 +33,7 @@ export interface GliderScene {
   slack?: number;
 }
 
-export const GLIDER_FAMILIES = ["range", "streets", "roof", "dive", "far", "tired"] as const;
+export const GLIDER_FAMILIES = ["range", "streets", "roof", "dive", "far", "tired", "steep"] as const;
 export type GliderFamily = (typeof GLIDER_FAMILIES)[number];
 
 /** Seeds of each family start here, so two families never share a scene's seed. */
@@ -181,6 +181,19 @@ const MAKERS: Record<GliderFamily, (rng: Rng, seed: number) => GliderScene> = {
     finish(s);
     s.bound = 0;
     s.limit = Math.round((r / 10 + 20) * TICK_RATE);
+    return s;
+  },
+
+  // A landing far below and near, as the admin's `glider 60` gives: the height is shed by turning, not by stopping.
+  steep(rng, seed) {
+    const { fr, s } = flat("steep", seed, rng);
+    const h = rng.range(35, 80), d = rng.range(12, 40), l = rng.range(-0.3, 0.3) * d;
+    s.start.y = h;
+    s.gates = [land(fr.x(d, l), 0, fr.z(d, l), 3)];
+    finish(s);
+    // Its bound is a spiral down at trim's sink.
+    s.bound = round(h / ENV.trimSink);
+    s.limit = Math.round((2 * s.bound + 20) * TICK_RATE);
     return s;
   },
 

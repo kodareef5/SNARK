@@ -156,6 +156,35 @@ test("the skate cheat rides a board with a rider to where the admin looks", () =
   }
 });
 
+test("skate show goes round a circuit stringing tricks until skate stop", () => {
+  const h = new Harness({}, 1, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(4)) });
+  try {
+    const s = h.join("ada");
+    h.run(500);
+    h.say(s, "enablecheats");
+    h.pilots[0]!.yaw = 0;
+    h.pilots[0]!.pitch = -Math.atan2(1.6, 25);
+    h.run(200);
+    expect(h.say(s, "skate show").join(" ")).toContain("circuit");
+    const sk = h.host.skating.get(h.host.skating.report().list[0]!.board)!, ents = h.world.ents;
+    let laps = 0, gate = 0, still = 0, longest = 0;
+    for (let k = 0; k < 600; k++) {
+      h.run(100);
+      if (sk.pilot.gate < gate) laps++;
+      gate = sk.pilot.gate;
+      still = Math.hypot(ents.vx[sk.board]!, ents.vz[sk.board]!) < 0.5 ? still + 1 : 0;
+      longest = Math.max(longest, still);
+    }
+    expect(laps).toBeGreaterThanOrEqual(2);
+    expect(longest).toBeLessThan(10);
+    expect(sk.bails).toBe(0);
+    expect(sk.pilot.now.body.skate!.count + sk.pilot.now.body.skate!.banks).toBeGreaterThan(3);
+    expect(h.say(s, "skate stop").join(" ")).toContain("rolls to a stop");
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("FlightSkateStepsPerTick caps the riding's look-ahead steps a tick", () => {
   const h = new Harness({}, 1, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(4)) });
   try {

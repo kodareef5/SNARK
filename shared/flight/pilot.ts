@@ -130,6 +130,8 @@ export const PRICES = {
   room: 0.35,
   roomEvery: 6,
   roomPrice: 0.06,
+  /** Ticks between the checks of a run against the bodies round it. */
+  crowdEvery: 3,
   /** Seconds a metre a second squared of change in level acceleration is worth over a look, and in vertical: 0 prices none. */
   jerk: 0,
   jerkUp: 0,
@@ -139,6 +141,8 @@ export const PRICES = {
    */
   probe: 0,
   probeSlack: 0.1,
+  /** Seconds the last full look's pick, and the craft's first manoeuvre, may cost beyond the way left at its start (a strike, a fall foreseen) for a probe to stand on it; Infinity for any. */
+  probeTrouble: Infinity,
   /** Seconds a manoeuvre's run may stand worse than the best finished before it is given up, checked every `pruneEvery` ticks; Infinity for never. */
   prune: Infinity,
   pruneEvery: 6,
@@ -259,6 +263,7 @@ export class Pilot<S extends CraftState, K> {
   private verdict = 0;
   private probesLeft = 0;
   private refCost = NaN;
+  private refTrouble = 0;
   private refTick = -1;
   private refCourse: Course | null = null;
   /** Runs that would have been given up, as bits, in the lab's shadow. */
@@ -444,7 +449,7 @@ export class Pilot<S extends CraftState, K> {
       // A gate that moves (a body chased or fled) is looked at in full each time.
       const still = gate >= course.n || (course.vx[gate] === 0 && course.vy[gate] === 0 && course.vz[gate] === 0 && course.kind[gate] !== GATE_CATCH && course.kind[gate] !== GATE_FLEE);
       this.lookStill = still;
-      this.probing = routine && still && hand >= 0 && prices.probe > 0 && this.probesLeft > 0 && this.refTick >= 0 && this.refCourse === course;
+      this.probing = routine && still && hand >= 0 && prices.probe > 0 && this.probesLeft > 0 && this.refTick >= 0 && this.refCourse === course && this.refTrouble <= prices.probeTrouble;
       this.verdict = 0;
       this.shadowCut = 0;
       this.flown = 0;
@@ -568,6 +573,11 @@ export class Pilot<S extends CraftState, K> {
       this.craft.begin(list[best]!, this.now);
     }
     this.refCost = this.scores[best]!;
+    // Trouble foreseen for the pick, or for the craft's plain line (its first manoeuvre): the way ahead is not clear.
+    if (prices.probeTrouble < Infinity) {
+      const way = this.lookCourse!.done(this.lookGate) ? 0 : this.lookCourse!.toGo(w, this.lookGate, this.origin.body, 0, this.aim2), plain = this.scores[0]!;
+      this.refTrouble = Math.max(this.refCost, plain === plain ? plain : -Infinity) - way;
+    }
     this.refTick = this.lookTick;
     this.refCourse = this.lookCourse;
     this.probesLeft = prices.probe;
@@ -674,7 +684,7 @@ export class Pilot<S extends CraftState, K> {
         k++;
         break;
       }
-      if ((k + 1) % 3 === 0 && crowd.n > 0 && this.meets(crowd, b.x, b.y, b.z, t + TICK_DT)) {
+      if ((k + 1) % prices.crowdEvery === 0 && crowd.n > 0 && this.meets(crowd, b.x, b.y, b.z, t + TICK_DT)) {
         cost += prices.hit + prices.hitSpeed * Math.sqrt(b.vx * b.vx + b.vz * b.vz);
         k++;
         break;
@@ -736,8 +746,9 @@ export class Pilot<S extends CraftState, K> {
     if (kind !== GATE_STOP && kind !== GATE_LAND && kind !== GATE_PASS) return false;
     const mid = b.y + this.h * 0.5, gx = c.gx[i]!, gz = c.gz[i]!, gy = kind === GATE_LAND ? c.gy[i]! + this.h * 0.5 : c.gy[i]!;
     if (this.bodyLine(w, b.x, mid, b.z, gx, gy, gz)) {
-      // Held still with a pass gate in sight: back to before its face at its height, to come at it square.
-      if (kind !== GATE_PASS) return false;
+      // Held still in the air with a pass gate in sight: back to before its face at its height, to come at it square. On
+      // the ground it is getting ready (a rotor spooling up), not stuck.
+      if (kind !== GATE_PASS || b.y - groundUnder(w.hf, b.x, b.z, this.r) < 1) return false;
       const fx = gx - c.nx[i]! * FRONT, fz = gz - c.nz[i]! * FRONT;
       if ((fx - b.x) * (fx - b.x) + (fz - b.z) * (fz - b.z) + (gy - mid) * (gy - mid) < 4 || !this.bodyLine(w, b.x, mid, b.z, fx, gy, fz)) return false;
       const d = this.down;

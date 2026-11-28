@@ -105,3 +105,33 @@ test("the free view swings no faster than its rate and changes its swing gently"
 test("the default prices leave every craft's other ways off", () => {
   expect([PRICES.probe, PRICES.prune, PRICES.shadow, PRICES.jerk, PRICES.jerkUp, PRICES.marginStill]).toEqual([0, Infinity, 0, 0, 0, PRICES.margin]);
 });
+
+test("short of reserve, the suit comes down and runs on toward its stop", () => {
+  const craft = new SuitCraft(p), c = new Course().fit(p.radius, p.height, craft.cruise, craft.climb, craft.accel);
+  c.add(GATE_STOP, 128, 4, 228, 0, 1, 2, 2, 1.5);
+  const pl = new Pilot(craft, c, p.radius, p.height), b = new Body();
+  b.x = b.z = 128;
+  b.y = 3;
+  b.jetGear = JET_FULL_SUIT;
+  b.jetSpent = 270;
+  pl.now.body.copy(b);
+  const crowd = new Crowd(), budget = new Budget();
+  let grounded = 0, standing = 0, zDown = NaN;
+  for (let t = 0; t < 300 && !pl.done; t++) {
+    budget.left = budget.full = 300;
+    const s = pl.now.body, vy0 = s.vy, g0 = s.grounded;
+    const k = pl.tick(w, t, crowd, budget);
+    stepBody(w, s, k.moveX, k.moveZ, k.yaw, k.pitch, k.buttons, p, TICK_DT);
+    pl.struck(craft.after(pl.now, k.buttons, vy0, g0));
+    if (s.grounded && pl.resting) {
+      if (zDown !== zDown) zDown = s.z;
+      grounded++;
+      if (Math.hypot(s.vx, s.vz) < 0.5) standing++;
+    }
+  }
+  expect(pl.counts.rests).toBeGreaterThan(0);
+  expect(grounded).toBeGreaterThan(30);
+  expect(standing).toBeLessThan(grounded / 4);
+  expect(pl.now.body.z).toBeGreaterThan(zDown + 10);
+  expect(pl.counts.hits).toBe(0);
+});

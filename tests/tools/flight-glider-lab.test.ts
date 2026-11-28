@@ -35,3 +35,10 @@ test("under a low deck it dives in late and floats on to the landing beyond", ()
   const a = LABS.glider!.play("dive", 7, "pilot");
   expect([a.arrived, a.contacts, a.health]).toEqual([true, 0, 0]);
 });
+
+test("far over a spot near by it spirals down at trim and lands, never standing still", () => {
+  const a = LABS.glider!.play("steep", 3, "pilot");
+  expect([a.arrived, a.contacts, a.still]).toEqual([true, 0, 0]);
+  expect(a.pulses!).toBeLessThan(0.1);
+  expect(a.kept!).toBeGreaterThan(0.9);
+});
