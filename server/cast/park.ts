@@ -13,10 +13,6 @@ import type { VehicleSpec } from "../../shared/sim/vehicle.ts";
 import { specOf, type CarState, type Driver, type Spot, type Turn } from "./drive.ts";
 import type { CastWorld } from "./world.ts";
 
-/** Experiments only: parking left to the ordinary driver. */
-const OFF = process.env.CAST_PARK === "off";
-const DEBUG = process.env.CAST_PARK === "debug";
-const TURN_MS: number[] = [];
 /** Metres from the spot within which a driver parks the car itself, and beyond which it gives the spot up. */
 const TAKE_M = 45, LEAVE_M = 70;
 /** The search: cells of its window in metres, headings, most cells and nodes, metres an arc runs, metres about car and spot. */
@@ -32,7 +28,7 @@ const SLOTS = 1 << 17;
 /** What a path costs past its metres: backing (a share more), each change of direction, a turn of the wheel, a wheel off the spot's ground, entering the spot the wrong way. */
 const REV = 2, CUSP = 4, WHEEL = 0.4, OFF_GROUND = 2, WRONG_WAY = 25;
 /** The heuristic's weight, and expansions searched on once a way in is found. */
-const GREED = 1.4, AFTER = Number(process.env.PARK_AFTER ?? "300");
+const GREED = 1.4, AFTER = 300;
 /** Share of the creep's full-lock curvature a plan uses. */
 const LOCK = 0.86;
 /** Room kept about the car where the spot allows: tried largest first. */
@@ -99,11 +95,8 @@ class Park {
   lastT = 0;
   lastTick = -1;
   dir = 1;
-  /** Milliseconds its plan has taken so far; in debugging, its turns and the most one took. */
-  planned = 0;
+  /** Arcs' ends its searches have expanded. */
   expanded = 0;
-  planTurns = 0;
-  planMost = 0;
 
   restart(s: Spot): void {
     this.phase = IDLE;
@@ -138,7 +131,6 @@ function geometry(spec: VehicleSpec): void {
 
 /** The keys for this turn where the driver parks the car itself (left on the driver by `press`), or null to drive on to the spot. */
 export function parkTurn(d: Driver, w: CastWorld, tick: number, car: CarState): Turn | null {
-  if (OFF) return null;
   const spot = d.spot!;
   let p = parks.get(d);
   if (!p) parks.set(d, (p = new Park()));
@@ -162,13 +154,11 @@ export function parkTurn(d: Driver, w: CastWorld, tick: number, car: CarState): 
     if (k.owner && k.owner !== p && tick - k.touched < ABANDONED_S * w.rate) return d.press(0, 0, true, "drive");
     geometry(specOf(car.size));
     if (p.plans >= PLANS || !plan(p, w, car, spot)) {
-      if (DEBUG) console.log(`park plan ${p.plans} at ${car.x.toFixed(2)} ${car.z.toFixed(2)}: none to begin`);
       p.phase = DONE;
       return d.press(0, 0, true, "done");
     }
     p.plans++;
     p.phase = PLANNING;
-    p.planned = p.planTurns = p.planMost = 0;
   }
   if (p.phase === PLANNING) {
     const k = ws!;
@@ -178,16 +168,8 @@ export function parkTurn(d: Driver, w: CastWorld, tick: number, car: CarState): 
       return d.press(0, 0, true, "drive");
     }
     geometry(specOf(car.size));
-    const before = stats.expanded, t0 = performance.now(), c0 = DEBUG ? process.cpuUsage() : null, got = advance(k, EXPAND_TURN), spent = performance.now() - t0;
-    p.planned += spent;
+    const before = stats.expanded, got = advance(k, EXPAND_TURN);
     p.expanded += stats.expanded - before;
-    if (DEBUG) {
-      if (p.planTurns > 0) p.planMost = Math.max(p.planMost, spent);
-      p.planTurns++;
-      const c = process.cpuUsage(c0!);
-      TURN_MS.push((c.user + c.system) / 1000);
-      if ((c.user + c.system) / 1000 > 1) console.log(`park slow turn ${p.planTurns}: ${((c.user + c.system) / 1000).toFixed(2)} ms cpu, ${spent.toFixed(2)} wall, expanded ${stats.expanded}, asks ${k.asks}, shots ${stats.shots}, shot poses ${k.poses}`);
-    }
     k.touched = tick;
     if (got === 0 && p.expanded < PARK_MOST) return d.press(0, 0, true, "drive");
     // Nothing at the coarser headings: again at the finer, which find the small moves of a tight spot, then with less room.
@@ -198,7 +180,6 @@ export function parkTurn(d: Driver, w: CastWorld, tick: number, car: CarState): 
     }
     k.owner = null;
     const laid = (got > 0 || k.found >= 0) && lay(p, k.found, k.carX, k.carZ, k.carYaw);
-    if (DEBUG) console.log(`park plan ${p.plans - 1} at ${car.x.toFixed(2)} ${car.z.toFixed(2)} ${car.yaw.toFixed(3)}: ${laid} in ${p.planned.toFixed(1)} ms over ${p.planTurns} turns (most after the first ${p.planMost.toFixed(2)}, all turns so far p50 ${[...TURN_MS].sort((a, b) => a - b)[TURN_MS.length >> 1]!.toFixed(2)} p95 ${[...TURN_MS].sort((a, b) => a - b)[Math.floor(TURN_MS.length * 0.95)]!.toFixed(2)}), ${stats.expanded} expanded ${k.nodes} nodes, margin ${k.margin}, moves ${[...p.ends.subarray(0, p.segs)].map((e, i) => `${p.pd[e]! > 0 ? "+" : "-"}${((e - (i ? p.ends[i - 1]! : 0)) * p.ds).toFixed(1)}`).join(" ")}`);
     if (!laid) {
       p.phase = DONE;
       return d.press(0, 0, true, "done");
@@ -249,7 +230,6 @@ export function parkTurn(d: Driver, w: CastWorld, tick: number, car: CarState): 
   if (left - Math.max(0, v) * dt * 0.5 < 0.02) {
     // At the move's end: stopped, the next move, or parked.
     if (car.speed > 0.08) return d.press(steerFor(p.pk[b]!, v), Math.round(-sigma * 110), false, sigma < 0 ? "back" : "drive");
-    if (DEBUG) console.log(`park move ${p.seg} ends off ${off.toFixed(3)} m head ${(head * 57.3).toFixed(1)} deg, spot ${Math.hypot(car.x - spot.x, car.z - spot.z).toFixed(3)} m ${(wrap(car.yaw - spot.yaw) * 57.3).toFixed(1)} deg`);
     if (p.seg + 1 < p.segs) {
       if (Math.abs(off) > CUSP_M || Math.abs(head) > CUSP_RAD) return replan(p, d, car, along);
       p.seg++;
@@ -295,7 +275,6 @@ export function parkTurn(d: Driver, w: CastWorld, tick: number, car: CarState): 
   else if (want - v > 0.1) pedal = Math.min(0.6, 0.12 + 0.3 * (want - v));
   else if (v - want > 0.25) pedal = -Math.min(1, 0.2 + 0.4 * (v - want));
   else pedal = 0;
-  if (DEBUG) console.log(`park follow ${tick} move ${p.seg} at ${best}/${b} left ${left.toFixed(2)} off ${off.toFixed(3)} head ${(head * 57.3).toFixed(1)} v ${v.toFixed(2)} want ${want.toFixed(2)} k ${p.pk[best]!.toFixed(3)} cmd ${k.toFixed(3)} steer ${steerFor(k, v)}`);
   return d.press(steerFor(k, v), Math.round(sigma * pedal * 127), false, sigma < 0 ? "back" : "drive");
 }
 
@@ -415,8 +394,10 @@ function wideAt(k: Work, x: number, z: number): boolean {
   if (i < 0 || j < 0 || i >= k.cols || j >= k.rows) return false;
   const c = j * k.cols + i;
   let v = k.wide[c]!;
-  if (v < 0) k.asks++;
-  if (v < 0) v = k.wide[c] = k.w!.blocked(k.ox + (i + 0.5) * CELL, k.oz + (j + 0.5) * CELL, Math.hypot(car0.hl + MARGINS[0]!, car0.hw + MARGINS[0]!) + CELL * 0.71) ? 0 : 1;
+  if (v < 0) {
+    k.asks++;
+    v = k.wide[c] = k.w!.blocked(k.ox + (i + 0.5) * CELL, k.oz + (j + 0.5) * CELL, Math.hypot(car0.hl + MARGINS[0]!, car0.hw + MARGINS[0]!) + CELL * 0.71) ? 0 : 1;
+  }
   return v === 1;
 }
 
@@ -429,7 +410,7 @@ function free(k: Work, x: number, z: number, yaw: number, m = k.margin): boolean
     if (dx * dx + dz * dz > r * r) continue;
     if (boxesMeet(cx, cz, yaw, hw, hl, k.sx[s]!, k.sz[s]!, k.syaw[s]!, k.shw[s]!, k.shl[s]!)) return false;
   }
-  if (wideAt(k, cx, cz)) return true;
+  if (m <= MARGINS[0]! && wideAt(k, cx, cz)) return true;
   // The box's edge every quarter metre: what is built is never wholly inside a car that moves a quarter metre a sample.
   const rx = fz, rz = -fx, nl = Math.ceil((2 * hl) / FINE), nw = Math.ceil((2 * hw) / FINE);
   for (let j = 0; j <= nw; j++) {
@@ -608,7 +589,8 @@ function guess(x: number, z: number, yaw: number, gx: number, gz: number, gy: nu
   return best === Infinity ? Math.hypot(gx - x, gz - z) : best;
 }
 
-const stats = { expanded: 0, nodes: 0, shots: 0 };
+/** Arcs' ends the search under way has expanded. */
+const stats = { expanded: 0 };
 /** The curve of the best way in found so far. */
 const foundShot = { n: 0, len: new Float64Array(5), type: new Int8Array(5) };
 
@@ -923,7 +905,6 @@ function reedsShepp(k: Work, x: number, z: number, yaw: number, gx: number, gz: 
   const r = 1 / car0.k, dX = gz - z, dY = gx - x, c = Math.cos(yaw), s = Math.sin(yaw);
   const lx = (c * dX + s * dY) / r, ly = (-s * dX + c * dY) / r, phi = wrap(gy - yaw);
   let ways = 0;
-  if (DEBUG) stats.shots++;
   // Every word, and each turned back in time, mirrored, and both.
   for (let q = 0; q < WORDS.length; q++) for (let tf = 0; tf < 4; tf++) {
     const flip = tf & 1 ? -1 : 1, mirror = tf & 2 ? -1 : 1;
@@ -961,7 +942,6 @@ function reedsShepp(k: Work, x: number, z: number, yaw: number, gx: number, gz: 
       TRYT[i] = WAY_TYPE[best * 5 + i]!;
     }
     const reached = reaches(x, z, yaw, gx, gz, gy), cleared = reached && clear(k, x, z, yaw);
-    if (DEBUG && process.env.PARK_SHOTS && ways > 0 && WAY_COST[best]! < 80) console.log(`  shot try ${WAY_COST[best]!.toFixed(1)} [${[...TRY.subarray(0, wn)].map((v, i) => `${TRYT[i]}:${v.toFixed(1)}`).join(" ")}] reach ${reached} clear ${cleared} from ${x.toFixed(1)} ${z.toFixed(1)} ${yaw.toFixed(2)}`);
     if (!reached || !cleared) continue;
     shot.cost = WAY_COST[best]!;
     shot.n = wn;
