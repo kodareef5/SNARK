@@ -38,7 +38,8 @@ export const TURRETS: readonly Def[] = [
   // ARK's bolt does 500 to what it strikes and 400 about it. Ours is one round with a blast, 500 where it lands.
   { type: "item", class: "ammo", id: "core:bolt_tek_turret", label: "tek turret bolt", stack: 1, weight: 0, color: 14, ammo: { damage: 500, type: "energy", speed: 120, gravity: 0, blast: 3, reach: 160, mesh: "core:plasma_bolt", bolt: { flash: "core:plasma_flash", burst: "core:plasma_burst", size: 2 } } },
   gun("core:turret_tek_gun", "tek turret gun", "core:bolt_tek_turret", 1),
-  shape("core:shape_turret_auto", AUTO_HALF, 0.3),
+  // One block: a base of two steps would be walked up.
+  shape("core:shape_turret_auto", AUTO_HALF, AUTO_HALF[0]),
   shape("core:shape_turret_heavy", HEAVY_HALF, 0.4),
   shape("core:shape_turret_tek", TEK_HALF, 0.32),
   // Turrets take damage as stone, though they look like metal (Auto Turret). The Tek turret is of the Tek tier, metal's.
