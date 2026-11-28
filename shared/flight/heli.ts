@@ -56,7 +56,7 @@ export interface HeliHurt {
 }
 
 /** The pilot's shares: gates planned at this much of the top, a turn at a gate at this much of the side speed. */
-const GATE_SHARE = 4 / 7, TURN_SHARE = 0.75;
+const GATE_SHARE = 1, TURN_SHARE = 0.75;
 /** A slow manoeuvre at this much of the top; the nose held below this much of the side speed. */
 const SLOW_SHARE = 0.5, NOSE_SHARE = 0.5;
 /** A look's end judged at this much of the measured braking; a stop planned at this much of the acceleration. */

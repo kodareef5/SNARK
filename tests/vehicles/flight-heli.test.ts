@@ -229,7 +229,7 @@ test("FlightHeliStepsPerTick caps a helicopter's look-ahead steps a tick after i
 
 test("a bold pilot plans its gates faster than an even one, a timid one slower", () => {
   const e = craft.env;
-  expect(gatePace(e)).toBe(e.top * (4 / 7));
+  expect(gatePace(e)).toBe(e.top);
   expect(gatePace(e, BOLD)).toBeGreaterThan(gatePace(e));
   expect(gatePace(e, TIMID)).toBeLessThan(gatePace(e));
 });

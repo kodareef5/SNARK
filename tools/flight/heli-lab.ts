@@ -192,6 +192,7 @@ export function playBuiltHeli(b: BuiltHeli, mode: Mode, trace?: string[]): Playe
     rotor: flyer.rotorHits, wrecked: !alive,
     jerk: Math.round(jerk / Math.max(1, smooth)), paceJerk: Math.round((paceJerk / Math.max(1, smooth)) * 10) / 10,
     kept: Math.round((levelSum / Math.max(1, aloft) / ENV.top) * 100) / 100, fastest: Math.round((fastest / ENV.top) * 100) / 100,
+    held: Object.fromEntries(flyer.pilot.craft.manoeuvres.map((m) => [m.name, c.held[m.id]!])),
     ...(flyer.pilot.traits !== EVEN ? { traits: LAB_TRAITS.name } : {}),
   };
 }
