@@ -9,7 +9,7 @@ import { beatOf, END, JOINED, leavesOf, PET_REACTIONS, WILD_REACTIONS, type Mate
 import { Queue } from "../../shared/cast/queue.ts";
 import type { Character, Part, Story } from "../../shared/cast/state.ts";
 import { Rng } from "../../shared/rng.ts";
-import { CRUISE, keys, navigable, route, SEA_CRUISE, seaKeys, seaRoute, type CarState } from "./drive.ts";
+import { CRUISE, keys, navigable, routeSearch, SEA_CRUISE, seaKeys, seaSearch, type CarState, type Route } from "./drive.ts";
 import { airGoal, CLEAR_M, cruiseAlt, LAP_POINTS, lapPoint, padNear, type AirState, type Craft, type Flight, type FlyHow } from "./fly.ts";
 import type { CarrierGoal } from "../../shared/autopilot.ts";
 import { everyday, RESCUE, type Cast, type Stage } from "./engine.ts";
@@ -37,6 +37,9 @@ const WAVES = new Set(["wave", "wave_big", "beckon", "salute", "thumbs_up"]);
 const FIGHT_MOST = 25, FIGHT_AWAY = 40;
 /** Metres a second police drive to a call at, against everyone's 9. */
 const FAST = CRUISE * 1.6;
+/** Route searches: new cells all of them may look at in one tick, seconds before a failed search is tried again, and
+ * metres a target may move and still count as the same target. */
+const ROUTE_LOOKS = 4000, ROUTE_AGAIN_S = 10, ROUTE_SAME_M = 12;
 /** Metres an officer of the stage's comes from when called. */
 const COP_M = 140;
 /** Trouble as people take it: how far off each kind is noticed, and as what. A runner's panic is trouble to those within
@@ -329,12 +332,15 @@ export class CastStage implements Stage {
   private moves = 0;
   /** The branch the next roll takes, whatever its weights (the dry run's). */
   forceRoll: string | null = null;
+  /** New cells route searches may still look at in tick `routeTick`. */
+  private routeTick = -1;
+  private routeLooks = 0;
   private readonly rng: Rng;
   /** What every verb is handed: made once, its tick and players set at each step. */
   private readonly api: StageApi;
   /** Counts for the admin page and tests: bodies brought in, sent away, reactions, lines said; and every place a
    * body came into or left the world, with whether a player could see it (a test checks none could). */
-  readonly counts = { entered: 0, left: 0, reactions: 0, said: 0, slept: 0, cars: 0, boats: 0, flights: 0, landed: 0, capped: 0, swept: 0, arrived: 0, incidents: 0, fled: 0, watched: 0, cowered: 0, calls: 0, cries: 0, robbed: 0, walkedOn: 0, taken: 0, home: 0, glares: 0, clashes: 0 };
+  readonly counts = { entered: 0, left: 0, reactions: 0, said: 0, slept: 0, cars: 0, boats: 0, flights: 0, landed: 0, capped: 0, swept: 0, arrived: 0, incidents: 0, fled: 0, watched: 0, cowered: 0, calls: 0, cries: 0, robbed: 0, walkedOn: 0, taken: 0, home: 0, glares: 0, clashes: 0, routes: 0, routeCells: 0, noRoute: 0 };
   /** How often each response was given, for the admin page and tests. */
   readonly answers: Partial<Record<Response, number>> = {};
   /** Each survivor's menace and what the city has heard of it. */
@@ -2192,7 +2198,13 @@ export class CastStage implements Stage {
     // Bound for a point on the water that moved off (another vessel under way): a new route to it.
     if (boat && b.route && Math.hypot(b.route.x.at(-1)! - t.x, b.route.z.at(-1)! - t.z) > 12 && navigable(this.world, t.x, t.z)) b.route = null;
     if (!b.route) {
-      b.route = boat ? seaRoute(this.world, car.x, car.z, t.x, t.z) : route(this.world, car.x, car.z, t.x, t.z);
+      const found = this.findRoute(b, car, t, boat, tick);
+      if (found === "searching") {
+        // A stuck car keeps backing off while its new route search runs.
+        if (tick < b.backUntil) this.bodies.drive(b.car, 60, -70, false);
+        return;
+      }
+      b.route = found;
       b.next = 0;
       b.lastX = car.x;
       b.lastZ = car.z;
@@ -2243,6 +2255,42 @@ export class CastStage implements Stage {
       b.lastZ = car.z;
       b.lastT = tick;
     }
+  }
+
+  /**
+   * Runs a body's route search to `t` within this tick's budget of cells. Returns the route, null if there is none, or
+   * "searching" if the search needs more ticks. A failed search is not started again for ROUTE_AGAIN_S.
+   */
+  private findRoute(b: Body, car: CarState, t: { x: number; z: number }, boat: boolean, tick: number): Route | null | "searching" {
+    const no = b.noRoute;
+    if (no && tick < no.until && Math.hypot(no.x - t.x, no.z - t.z) <= ROUTE_SAME_M) return null;
+    if (b.seek && Math.hypot(b.seek.x - t.x, b.seek.z - t.z) > ROUTE_SAME_M) b.seek = null;
+    if (!b.seek) {
+      const search = boat ? seaSearch(this.world, car.x, car.z, t.x, t.z) : routeSearch(this.world, car.x, car.z, t.x, t.z);
+      this.counts.routes++;
+      if (!search) return this.noRoute(b, t, tick);
+      b.seek = { search, x: t.x, z: t.z };
+    }
+    if (this.routeTick !== tick) {
+      this.routeTick = tick;
+      this.routeLooks = ROUTE_LOOKS;
+    }
+    // The first search of a tick always runs; later ones only while the tick has time (server/lane.ts).
+    if (this.routeLooks <= 0 || (this.routeLooks < ROUTE_LOOKS && !this.cast.may())) return "searching";
+    const search = b.seek.search, looks = search.looks, cells = search.cells;
+    const over = search.run(this.routeLooks);
+    this.routeLooks -= Math.max(1, search.looks - looks);
+    this.counts.routeCells += search.cells - cells;
+    if (!over) return "searching";
+    b.seek = null;
+    return search.route() ?? this.noRoute(b, t, tick);
+  }
+
+  /** Remembers that no route to `t` was found, so the search is not repeated every turn. */
+  private noRoute(b: Body, t: { x: number; z: number }, tick: number): null {
+    b.noRoute = { x: t.x, z: t.z, until: tick + ROUTE_AGAIN_S * this.world.rate };
+    this.counts.noRoute++;
+    return null;
   }
 
   /** Out of its vehicle: to its door and in. A boat is boarded from beside its hull, by the nearer side. Once refused
@@ -2904,7 +2952,7 @@ function body(pid: number, c: Character, car: number, x: number, z: number, tick
   const seed = c.seed >>> 0, share = ((seed >>> 8) % 1000) / 1000;
   return {
     pid, c, story: null, storyId: null, part: null, begun: false, until: 0, tx: 0, tz: 0, outX: 0, outZ: 0, out: false, aside: 0, lastReact: -Infinity, reacted: new Map(),
-    stareSince: new Map(), served: false, car, route: null, next: 0, boarding: car >= 0, lastX: x, lastZ: z, lastT: tick, backUntil: 0, passenger: false, noticed: new Set(),
+    stareSince: new Map(), served: false, car, route: null, next: 0, seek: null, noRoute: null, boarding: car >= 0, lastX: x, lastZ: z, lastT: tick, backUntil: 0, passenger: false, noticed: new Set(),
     lastIncident: -Infinity, fleeing: false, screamed: false, fleeAfter: null, watching: null, killer: null, first: new Set(), hurtBy: new Set(), down: null, called: false,
     mattered: c.tier === "featured" || c.person !== undefined, shaken: false, home: false, played: 0, most: DAY_STORIES[0] + (seed % (DAY_STORIES[1] - DAY_STORIES[0] + 1)),
     dayEnd: tick + Math.round((DAY_S[0] + share * (DAY_S[1] - DAY_S[0])) * rate), px: x, pz: z,
@@ -2922,6 +2970,8 @@ function fresh(b: Body, s: Story, part: Part): void {
   b.aside = 0;
   b.served = false;
   b.route = null;
+  b.seek = null;
+  b.noRoute = null;
   b.next = 0;
   b.waiting = false;
   b.hurry = false;

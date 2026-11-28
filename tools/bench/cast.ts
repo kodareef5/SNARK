@@ -23,6 +23,7 @@ import type { Scene, Step } from "../../shared/cast/catalogue.ts";
 import { DEFAULT_SETTINGS, type CastSettings, type Story } from "../../shared/cast/state.ts";
 import { LEVELS } from "../../server/cast/density.ts";
 import { Cast, THINK_S, type CastSave } from "../../server/cast/engine.ts";
+import { routeSearch } from "../../server/cast/drive.ts";
 import { knownOf, readLibrary } from "../../server/cast/library.ts";
 import type { CastBodies } from "../../server/cast/stage.ts";
 import { PART } from "../../server/admin/parts.ts";
@@ -525,7 +526,7 @@ const CITY_STAND_S = 5, CITY_WALK_S = 90, CITY_DRIVE_S = 150, CITY_MPS = 20;
 /** Milliseconds of spare time given to each idle call between ticks, as a server that keeps its tick rate has. */
 const CITY_IDLE_MS = 25;
 
-interface CityTick { tick: number; phase: string; ms: number; think: number; read: number; reads: number; spawn: number; made: number; drive: number; hide: number }
+interface CityTick { tick: number; phase: string; ms: number; think: number; read: number; reads: number; spawn: number; made: number; drive: number; cells: number; cars: number; carMs: number; hide: number }
 
 /** Wraps the method `o[name]` (private ones too) and reports each call's milliseconds and return value to `add`. */
 function timedCall(o: object, name: string, add: (ms: number, got: unknown) => void): void {
@@ -549,7 +550,7 @@ function city(path: string): void {
   const h = new Harness({}, 3, 30, { cast: { model: "", hostility: 0 }, map: new Uint8Array(readFileSync(path)) });
   const ch = h.host.cast, cast = ch.cast, stage = ch.stage, ents = h.world.ents;
   console.log(`city: ${path.split("/").at(-1)}, ${cast.world.sizeX} m a side, ${cast.spots.cols * cast.spots.rows} regions; world made in ${((performance.now() - began) / 1000).toFixed(1)} s`);
-  const blank = (): CityTick => ({ tick: h.world.tick, phase, ms: 0, think: 0, read: 0, reads: 0, spawn: 0, made: 0, drive: 0, hide: 0 });
+  const blank = (): CityTick => ({ tick: h.world.tick, phase, ms: 0, think: 0, read: 0, reads: 0, spawn: 0, made: 0, drive: 0, cells: 0, cars: 0, carMs: 0, hide: 0 });
   const ticks: CityTick[] = [], readTimes: number[] = [];
   let phase = "stand", inTick = false, now = blank(), idleReads = 0, idleMs = 0;
   timedCall(cast.spots, "read", (ms) => {
@@ -564,15 +565,22 @@ function city(path: string): void {
     if ((pid as number) >= 0) now.made++;
   });
   timedCall(stage, "driveTo", (ms) => void (now.drive += ms));
+  const bodies = (stage as unknown as { bodies: CastBodies }).bodies;
+  timedCall(bodies, "spawnCar", (ms, car) => {
+    now.carMs += ms;
+    if ((car as number) >= 0) now.cars++;
+  });
+  timedCall(bodies, "removeCar", (ms) => void (now.carMs += ms));
   timedCall(stage, "hidden", (ms) => void (now.hide += ms));
   timedCall(stage, "outOfSight", (ms) => void (now.hide += ms));
   const step = ch.step.bind(ch);
   ch.step = () => {
     now = blank();
     inTick = true;
-    const t = performance.now();
+    const cells = stage.counts.routeCells, t = performance.now();
     step();
     now.ms = performance.now() - t;
+    now.cells = stage.counts.routeCells - cells;
     inTick = false;
     ticks.push(now);
   };
@@ -633,11 +641,19 @@ function city(path: string): void {
   console.log(`regions read: ${readTimes.length} (${tickReads} inside ticks, ${idleReads} in idle time); ms each median ${quantile(readTimes, 0.5).toFixed(2)}, worst ${Math.max(...readTimes).toFixed(2)}, total ${all(readTimes).toFixed(1)}; most inside one tick ${Math.max(...ticks.map((t) => t.reads))}; idle calls took ${idleMs.toFixed(1)} ms in total`);
   const mostMade = ticks.reduce((m, t) => (t.made > m.made ? t : m));
   console.log(`bodies spawned: most in one tick ${mostMade.made} (tick ${mostMade.tick}, Cast ${mostMade.ms.toFixed(2)} ms, spawning ${mostMade.spawn.toFixed(2)} ms)`);
-  const drive = ticks.map((t) => t.drive), hide = ticks.map((t) => t.hide), rest = ticks.map((t) => t.ms - t.think - t.spawn - t.drive - t.hide);
-  console.log(`driving (route searches): ticks over 1 ms ${drive.filter((x) => x > 1).length}, worst ${Math.max(...drive).toFixed(2)}, total ${all(drive).toFixed(1)} ms; hiding-place searches: worst tick ${Math.max(...hide).toFixed(2)}, total ${all(hide).toFixed(1)} ms; everything else: worst tick ${Math.max(...rest).toFixed(2)} ms`);
-  console.log(`worst ticks: Cast ms = engine (regions read, their ms) + spawned (ms) + driving + hiding places + rest`);
+  const restOf = (t: CityTick) => t.ms - t.think - t.spawn - t.drive - t.carMs - t.hide;
+  const drive = ticks.map((t) => t.drive), hide = ticks.map((t) => t.hide), cars = ticks.map((t) => t.carMs), rest = ticks.map(restOf);
+  console.log(`driving (route searches): ticks over 1 ms ${drive.filter((x) => x > 1).length}, worst ${Math.max(...drive).toFixed(2)}, total ${all(drive).toFixed(1)} ms; searches ${stage.counts.routes}, failed ${stage.counts.noRoute}, cells ${stage.counts.routeCells}, most cells in one tick ${Math.max(...ticks.map((t) => t.cells))}`);
+  console.log(`cars spawned or removed: ticks with one ${ticks.filter((t) => t.cars > 0).length}, worst tick ${Math.max(...cars).toFixed(2)}, total ${all(cars).toFixed(1)} ms; hiding-place searches: worst tick ${Math.max(...hide).toFixed(2)}, total ${all(hide).toFixed(1)} ms; everything else: worst tick ${Math.max(...rest).toFixed(2)} ms`);
+  console.log(`worst ticks: Cast ms = engine (regions read, their ms) + bodies spawned (ms) + driving (route cells) + cars spawned (ms) + hiding places + rest`);
   for (const t of ticks.slice().sort((x, y) => y.ms - x.ms).slice(0, 8)) {
-    console.log(`  tick ${String(t.tick).padStart(5)} ${t.phase.padEnd(5)} ${t.ms.toFixed(2).padStart(7)} = engine ${t.think.toFixed(2)} (${t.reads} read, ${t.read.toFixed(2)}) + ${t.made} spawned (${t.spawn.toFixed(2)}) + driving ${t.drive.toFixed(2)} + hiding ${t.hide.toFixed(2)} + ${(t.ms - t.think - t.spawn - t.drive - t.hide).toFixed(2)}`);
+    console.log(`  tick ${String(t.tick).padStart(5)} ${t.phase.padEnd(5)} ${t.ms.toFixed(2).padStart(7)} = engine ${t.think.toFixed(2)} (${t.reads} read, ${t.read.toFixed(2)}) + ${t.made} spawned (${t.spawn.toFixed(2)}) + driving ${t.drive.toFixed(2)} (${t.cells}) + ${t.cars} cars (${t.carMs.toFixed(2)}) + hiding ${t.hide.toFixed(2)} + ${restOf(t).toFixed(2)}`);
+  }
+  // What one route search costs here: from where player a ended, north along its street.
+  for (const m of [150, 400, 800]) {
+    const x = ents.x[a.ent]!, z = ents.z[a.ent]!, t = performance.now(), s = routeSearch(cast.world, x, z - m, x, z);
+    const over = s?.run(Infinity);
+    console.log(`a road route search over ${m} m: ${(performance.now() - t).toFixed(2)} ms, ${s?.cells ?? 0} cells expanded, ${s?.looks ?? 0} cells looked at, ${over && s?.route() ? "found" : "no route"}`);
   }
   // Start-up cost: load this run's save, then a worst-case save with CastSize planned stories, each in a different region.
   let t0 = performance.now();

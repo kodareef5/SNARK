@@ -155,6 +155,7 @@ export class CastHost {
     this.cast = new Cast(this.worldView(), CAST_CATALOGUE, ctx.seed, can, this.settingsNow());
     this.stage = new CastStage(this.cast, this.bodyView(), ctx.seed ^ 0x2545f491);
     this.cast.stage = this.stage;
+    this.cast.may = () => ctx.game.lane.may();
     this.talk = new CastTalk(this.cast, this.stage, ctx.seed ^ 0x7a1c);
     this.talk.itemName = (item) => {
       const def = ctx.world.reg.defs[ctx.world.reg.index.get(item) ?? -1] as { label?: string } | undefined;

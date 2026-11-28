@@ -161,6 +161,8 @@ export class Cast {
   readonly wakes = new Set<string>();
   /** Counts for the admin page and tests. */
   readonly counts = { planned: 0, woken: 0, filled: 0, ahead: 0, done: 0, letGo: 0 };
+  /** Whether work that can wait may still run in this server tick (server/lane.ts). Always true without a clock. */
+  may: () => boolean = () => true;
   private nextStory = 1;
   private lastThink = -Infinity;
   private readonly rng: Rng;
