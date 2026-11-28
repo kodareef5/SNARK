@@ -119,7 +119,7 @@ test("pads need a lit generator's power, and losing it mid-charge calls the trip
   expect(goTo(h, ada, a)).toBe(RESULT_OK);
   h.run(300);
   expect(ada.log.at(-1)?.text).toBe("This pad has no power.");
-  put(h, ada, { x: at.x, z: at.z - 17 });
+  put(h, ada, { x: at.x, z: at.z - 18 });
   const gen = setDown(h, ada, "core:piece_tek_generator", 0, 3);
   h.host.items.mint(h.host.fixtures.ensure(gen), h.reg.index.get("core:element")!, 1);
   const light = (): number => send(h, ada, CMD_STRUCT, (w) => (w.u32(gen), w.u8(STRUCT_LIGHT)));
@@ -139,14 +139,14 @@ test("pads need a lit generator's power, and losing it mid-charge calls the trip
 test("with ModulesOff=teleporter a pad is a plain piece that keeps its cylinder clear", async () => {
   const modules = await loadModules([], "", "teleporter");
   expect(modules.map((m) => m.name)).not.toContain("teleporter");
-  const { h, ada, at } = camp({ items: { [PIECE]: 1, piece_mortar: 1 }, host: { modules } });
-  put(h, ada, { x: at.x, z: at.z - 14 });
-  const a = setDown(h, ada, PIECE, 0, 14);
+  const { h, ada, at } = camp({ items: { [PIECE]: 1, piece_foundation_wood: 1 }, host: { modules } });
+  put(h, ada, { x: at.x, z: at.z - 16 });
+  const a = setDown(h, ada, PIECE, 0, 16);
   expect(h.host.devices.at(a)).toBeNull();
   stand(h, ada, a);
   expect(useDevice(h, ada, a, 0)).toBe(RESULT_INVALID);
-  put(h, ada, { x: at.x + 6.2, z: at.z + 9.6 + 3 });
-  expect(() => setDown(h, ada, "core:piece_mortar", 0, -3)).toThrow("code 3");
+  put(h, ada, { x: at.x, z: at.z - 16 });
+  expect(() => setDown(h, ada, "core:piece_foundation_wood", 0, 3, -1, 8)).toThrow("code 3");
 });
 
 test("BubbleDuration sets the charge; a vehicle stays even with AllowTeleportingVehicles", () => {

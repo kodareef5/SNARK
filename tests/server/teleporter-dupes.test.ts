@@ -66,13 +66,13 @@ test("dying at the move: nobody goes, and what she carried lies once where she f
 test("travelling by bed at the move: nobody goes, and her things lie once at the bed", () => {
   const { h, ada, at, go } = begun({ items: { piece_foundation_wood: 2, piece_bed: 2 } });
   // Home's bed is just past the pad's rim; the outpost's 80 m off.
-  put(h, ada, { x: at.x, z: at.z - 18 });
+  put(h, ada, { x: at.x, z: at.z - 18.2 });
   const floor = setDown(h, ada, "core:piece_foundation_wood", 0, 3);
   const home = setDown(h, ada, "core:piece_bed", 0, 3, floor);
-  put(h, ada, { x: at.x - 80, z: at.z - 18 });
+  put(h, ada, { x: at.x - 80, z: at.z - 18.2 });
   setDown(h, ada, "core:piece_bed", 0, 3, setDown(h, ada, "core:piece_foundation_wood", 0, 3));
   const was = stones(h);
-  const at0 = go(ada, 0, -11);
+  const at0 = go(ada, 0, -11.5);
   expect(before(h, at0)).toBe(true);
   expect(send(h, ada, CMD_STRUCT, (w) => (w.u32(home), w.u8(STRUCT_TRAVEL)))).toBe(RESULT_OK);
   h.run(5000);
@@ -82,7 +82,7 @@ test("travelling by bed at the move: nobody goes, and her things lie once at the
 
 test("a box open as she goes is shut by the move, and nothing is made by it", () => {
   const { h, ada, at, go } = begun({ items: { piece_storage_box: 1 } });
-  put(h, ada, { x: at.x, z: at.z - 16 });
+  put(h, ada, { x: at.x, z: at.z - 17 });
   const box = setDown(h, ada, "core:piece_storage_box", 0, 2.5);
   const was = stones(h);
   const at0 = go(ada, 0, -11);

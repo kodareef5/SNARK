@@ -4,7 +4,7 @@
 // on a raider; the orb's field on Vegas. Each feature's pictures and a sheet go under var/gpu-devices, and the GPU's time
 // of the frames is told beside the load.
 //
-//   SNARK_GPU=nvidia bun tools/snap/gpu-devices.ts [teleport,fields,turrets,line,orb] [--size 800x450] [--tiers medium,high,lowpoly] [--map FILE]
+//   SNARK_GPU=nvidia bun tools/snap/gpu-devices.ts [teleport,pad,fields,turrets,line,orb] [--size 800x450] [--tiers medium,high,lowpoly] [--map FILE]
 
 import "../../client/core/teleport-late.ts";
 import "../../client/core/mounts-late.ts";
@@ -38,6 +38,7 @@ import { litProbe } from "../probe-lit.ts";
 import { Shot, type LitCheck, type Readback } from "../probe-lit/shot.ts";
 import { label, provingView, type ProvingView } from "../snap.ts";
 import { gameFiles } from "./files.ts";
+import { PadStage, flattenForPad, padCells } from "./pad.ts";
 import { encodePng } from "./png.ts";
 
 const args = process.argv.slice(2);
@@ -244,6 +245,47 @@ function teleportShots(tier: string): Shot[] {
   // The watcher at A's frames are timed on the card: the charge's peak, the go's flash, against before it began.
   shots[0]!.repeats = 11;
   shots[0]!.together = 60;
+  return shots;
+}
+
+// ---------------------------------------------------------------- the pad
+
+/** The pad's cells (tools/snap/pad.ts) on each tier, on the proving ground with its textures, each settled before it is taken. */
+async function padShots(): Promise<Shot[]> {
+  const files = await gameFiles();
+  const view: ProvingView = provingView(W, H, {}, files, undefined, undefined, 0, false, flattenForPad);
+  const { scene, cam, hf } = view;
+  scene.viewHeight = H;
+  cam.aspect = W / H;
+  const stage = new PadStage(view);
+  const shots: Shot[] = [];
+  let base = 100_000;
+  for (const tier of TIERS) {
+    const shot = new Shot(`pad-${tier}`, W, H, hf, files.files[0]!.slice());
+    shot.manifest = files.manifest;
+    shot.shadows = true;
+    scene.assets.tier = tierOf(tier);
+    for (const c of padCells()) {
+      base += 20_000;
+      const t = stage.cell(c);
+      scene.now = base - 6000;
+      for (let k = 0; k < 400; k++) {
+        scene.now += 1000 / 60;
+        view.port?.advance(scene.now);
+        stage.at(t - 1);
+        const p = scene.build(cam, view.remote);
+        const r = scene.assets.residency;
+        if (moved(p) > 0) shot.add(p, false);
+        else if (r.flying === 0 && r.waiting === 0 && k > 4) break;
+      }
+      scene.now = base;
+      stage.at(t);
+      const p = scene.build(cam, view.remote);
+      if (!feed(shot, p, [{ sheet: `pad-${tier}`, row: c.row, col: c.col }])) notes.push(`pad ${tier} ${c.row} ${c.col}: the frame drawn still uploaded`);
+    }
+    console.log(`  pad ${tier}: ${shot.frames.length} frames, ${(process.memoryUsage().rss / 1e9).toFixed(1)} GB`);
+    shots.push(shot);
+  }
   return shots;
 }
 
@@ -622,6 +664,7 @@ const check = (name: string, prefix: string, shots: () => Shot[] | Promise<Shot[
 const wanted = (args[0] && !args[0].startsWith("--") ? args[0] : "teleport,fields,turrets,orb").split(",");
 const checks: LitCheck[] = [];
 if (wanted.includes("teleport")) for (const tier of TIERS) checks.push(check(`teleport ${tier}`, `tp-${tier}`, () => teleportShots(tier), () => [`teleport-${tier}`]));
+if (wanted.includes("pad")) checks.push(check("pad", "pad-", padShots, () => TIERS.map((t) => `pad-${t}`)));
 if (wanted.includes("fields")) checks.push(check("fields", "fields-", fieldShots, () => TIERS.map((t) => `fields-${t}`)));
 if (wanted.includes("turrets") || wanted.includes("line")) {
   if (wanted.includes("turrets")) for (const tier of TIERS) checks.push(check(`turrets ${tier}`, `tu-${tier}`, () => turretShots(tier), () => [`turrets-${tier}`]));

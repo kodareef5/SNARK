@@ -18,6 +18,7 @@ function deviceFacet(d: StructureDef): string[] {
   const v = d.device!, out: string[] = [];
   if (typeof v.use !== "string" || v.use.length < 1 || v.use.length > 24) out.push(`${d.id}: a device's use word is 1 to 24 characters`);
   if (v.clear !== undefined && !(v.clear.radius > 0 && v.clear.radius <= 32 && v.clear.height > 0 && v.clear.height <= 32)) out.push(`${d.id}: a device keeps clear a cylinder more than 0 and at most 32 m across and high`);
+  if (v.clear?.floor !== undefined && !(Math.abs(v.clear.floor) <= MAX_STRUCTURE_HALF)) out.push(`${d.id}: a kept cylinder's floor is within ${MAX_STRUCTURE_HALF} m of its middle`);
   return out;
 }
 

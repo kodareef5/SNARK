@@ -48,6 +48,8 @@ const GLOW_MOST = 0.035;
 const SMALL_GLOW = 0.5;
 /** The fewest pixels a flash's core is across, so it reads far off. */
 const CORE_PIXELS = 5;
+/** Metres from the middle the clock's ring ends at: the pad's lens (tools/pack/teleporter.ts), as it starts on the ring. */
+const CLOCK_END = 0.65;
 /** Metres the far pad's shaft stands, and the near column over the pad's radius. */
 const SHAFT_TALL = 48;
 
@@ -238,7 +240,7 @@ export class TeleportPass implements Pass {
     const from = -Math.max(c, TP_LOCK_TICKS / 3);
     if (!this.low && u >= from && u <= 18) this.rim(x, y, z, R, e.yaw, near, u, q, fade);
     if (c > 0 && u >= -c && u < 0) {
-      const r = R * 0.95 * (1 - q) + 0.2, alpha = (0.55 + 0.45 * q) * fade * ease((u + c) / 6), tint = word(mixRgb(CYAN, WHITE, q));
+      const r = CLOCK_END + (R - CLOCK_END) * (1 - q), alpha = (0.55 + 0.45 * q) * fade * ease((u + c) / 6), tint = word(mixRgb(CYAN, WHITE, q));
       for (let i = 0; i < CLOCK; i++) {
         const a = (TAU * i) / CLOCK;
         this.glow(x + Math.sin(a) * r, y + 0.06, z + Math.cos(a) * r, 0.18, tint, alpha, 8 + 6 * q);
@@ -260,7 +262,7 @@ export class TeleportPass implements Pass {
 
   private rim(x: number, y: number, z: number, R: number, yaw: number, near: boolean, u: number, q: number, fade: number): void {
     const cool = u > 0 ? Math.exp(-u / 5) : 1, lead = near || u >= -TP_LOCK_TICKS ? 1 : 0.6;
-    const head = TAU * (1.5 * q + 2.5 * q * q) + (near ? 0 : Math.PI), r = R * 0.96;
+    const head = TAU * (1.5 * q + 2.5 * q * q) + (near ? 0 : Math.PI), r = R;
     for (let i = 0; i < RIM; i++) {
       const a = (TAU * i) / RIM + yaw, d = Math.cos(a - head), d2 = d * d, back = -d;
       let peak = d > 0 ? d2 * d2 * d2 : 0;

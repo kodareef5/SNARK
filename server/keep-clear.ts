@@ -17,6 +17,11 @@ export function boxMeetsDisc(bx: number, bz: number, yaw: number, hx: number, hz
   return (lx - qx) * (lx - qx) + (lz - qz) * (lz - qz) < r * r;
 }
 
+/** Metres over its origin where the cylinder of a structure of kind `k` stands: its pad's floor, else its top. */
+export function floorOf(world: ServerWorld, k: number): number {
+  return world.reg.device[k]?.clear?.floor ?? world.structs.top[k]!;
+}
+
 /** The widest and tallest cylinder any kind keeps clear, per registry. */
 const most = new WeakMap<object, { r: number; h: number }>();
 
@@ -53,11 +58,11 @@ export function clearFault(world: ServerWorld, kind: number, x: number, y: numbe
   const m = mostOf(world);
   if (m.r === 0) return "";
   const own = reg.device[kind]?.clear;
-  const low = y + structs.low[kind]!, top = y + structs.top[kind]!;
+  const low = y + structs.low[kind]!, top = y + structs.top[kind]!, floor = own ? y + floorOf(world, kind) : top;
   const a = (yaw * TAU) / 65536, hx = reg.halfX[kind]!, hz = reg.halfZ[kind]!;
   if (own && top < world.hf.waterAt(x, z)) return "A teleporter cannot be set under water.";
   const reach = Math.max(m.r, own ? own.radius : 0) + Math.hypot(hx, hz);
-  const n = structs.query(x - reach, z - reach, x + reach, z + reach, found, low - m.h, own ? top + own.height : top);
+  const n = structs.query(x - reach, z - reach, x + reach, z + reach, found, low - m.h, own ? Math.max(top, floor + own.height) : top);
   for (let i = 0; i < n; i++) {
     const ref = found.refs[i]!;
     const t = structs.chunks[Math.floor(ref / 65536)]!, s = ref & 0xffff, k = t.kind[s]!;
@@ -65,11 +70,11 @@ export function clearFault(world: ServerWorld, kind: number, x: number, y: numbe
     const clear = reg.device[k]?.clear;
     // A piece in a pad's cylinder, above its top.
     if (clear) {
-      const padTop = py + structs.top[k]!;
+      const padTop = py + floorOf(world, k);
       if (top > padTop + 0.02 && low < padTop + clear.height && boxMeetsDisc(x, z, a, hx, hz, px, pz, clear.radius)) return "Nothing may be built on a teleporter's pad.";
     }
     // A pad set where a piece stands in its own cylinder.
-    if (own && py + structs.top[k]! > top + 0.02 && py + structs.low[k]! < top + own.height && boxMeetsDisc(px, pz, b, reg.halfX[k]!, reg.halfZ[k]!, x, z, own.radius)) return "A teleporter needs its space clear above it.";
+    if (own && py + structs.top[k]! > floor + 0.02 && py + structs.low[k]! < floor + own.height && boxMeetsDisc(px, pz, b, reg.halfX[k]!, reg.halfZ[k]!, x, z, own.radius)) return "A teleporter needs its space clear above it.";
   }
   return "";
 }

@@ -46,11 +46,13 @@ test("a wall in the far pad's cylinder refuses the teleport before anyone moves"
 });
 
 test("nothing may be built in a pad's cylinder, by its owner either", () => {
-  const { h, ada, at } = padCamp({ items: { piece_mortar: 1 } });
+  const { h, ada, at } = padCamp({ items: { piece_mortar: 1, piece_foundation_wood: 1 } });
   const a = pad(h, ada, at);
-  // A gap between the disc's steps and its rim: no box of the pad there, but inside its cylinder.
+  // On the deck a piece meets the pad itself; a foundation raised a metre over its south rim clears the deck and is in the cylinder.
   put(h, ada, { x: at.x + 6.2, z: at.z + 9.6 + 3 });
-  expect(() => setDown(h, ada, "core:piece_mortar", 0, -3)).toThrow("code 3");
+  expect(() => setDown(h, ada, "core:piece_mortar", 0, -3)).toThrow("code 16");
+  put(h, ada, { x: at.x, z: at.z - 16 });
+  expect(() => setDown(h, ada, "core:piece_foundation_wood", 0, 3, -1, 8)).toThrow("code 3");
   expect(ada.log.map((l) => l.text)).toContain("Nothing may be built on a teleporter's pad.");
   expect(device(h, a).hp).toBe(15000);
 });
@@ -68,6 +70,24 @@ test("a rex wholly on the pad goes, and one with its head past the rim stays", (
   const far = onPad(h, b);
   expect(Math.hypot(pos(h, inside.e).x - far.x - 4, pos(h, inside.e).z - far.z - 3)).toBeLessThan(0.01);
   expect(pos(h, over.e).x).toBeLessThan(at.x);
+});
+
+test("the ring is the gather's edge: a survivor just inside it goes, one whose feet cross it stays", () => {
+  const { h, ada, at } = padCamp({ tribe: "Ring" });
+  const a = pad(h, ada, at);
+  const b = pad(h, ada, { x: at.x + 60, z: at.z });
+  put(h, ada, { x: at.x, z: at.z - 15 });
+  const eve = survivor(h, "eve", { tribe: "Ring", at: { x: at.x + 1, z: at.z - 15 } });
+  const joe = survivor(h, "joe", { tribe: "Ring", at: { x: at.x - 1, z: at.z - 15 } });
+  // A survivor's footprint is 0.4 m about its middle: eve's reaches 11.95 m out, joe's 12.15.
+  stand(h, ada, a, 0, 0);
+  stand(h, eve, a, -11.55, 0);
+  stand(h, joe, a, 0, 11.75);
+  expect(goTo(h, ada, a)).toBe(RESULT_OK);
+  h.run(4500);
+  const far = onPad(h, b);
+  expect(Math.hypot(pos(h, eve).x - far.x + 11.55, pos(h, eve).z - far.z)).toBeLessThan(0.01);
+  expect(Math.hypot(pos(h, joe).x - at.x, pos(h, joe).z - at.z - 11.75)).toBeLessThan(0.5);
 });
 
 test("a mount goes with its rider and a carried dodo with its carrier", () => {
@@ -171,7 +191,7 @@ test("a node grown in the far pad's cylinder refuses the teleport", () => {
   }
   if (!tree) throw new Error("the place has no node");
   const kind = h.reg.index.get("core:teleporter_large")!;
-  const ref = h.world.structs.add(kind, tree.x + 3, h.world.hf.heightAt(tree.x + 3, tree.z) + 0.16, tree.z, 0, record(h, ada).team, 15000);
+  const ref = h.world.structs.add(kind, tree.x + 3, h.world.hf.heightAt(tree.x + 3, tree.z) + h.world.structs.halfYOf(kind), tree.z, 0, record(h, ada).team, 15000);
   h.host.fixtures.ensure(ref);
   h.host.devices.placed(record(h, ada).pid, ref);
   h.run(200);

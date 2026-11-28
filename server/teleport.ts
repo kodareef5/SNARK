@@ -51,7 +51,7 @@ import type { Emotes } from "./emote.ts";
 import type { Bus } from "./events/bus.ts";
 import { eventIndex } from "./events/catalog.ts";
 import type { Client, GameServer } from "./game.ts";
-import { boxMeetsDisc } from "./keep-clear.ts";
+import { boxMeetsDisc, floorOf } from "./keep-clear.ts";
 import { placeFree } from "./place.ts";
 import type { EntityRecord, Records } from "./records.ts";
 import type { Riding } from "./riding.ts";
@@ -539,7 +539,7 @@ export class Teleports {
     if (!d || d.ref < 0) return null;
     const clear = world.reg.device[d.k]?.clear;
     if (!clear) return null;
-    return { device: id, ref: d.ref, x: d.x, y: d.y + world.structs.top[d.k]!, z: d.z, yaw: (d.yaw * TAU) / 65536, r: clear.radius, h: clear.height, team: d.team };
+    return { device: id, ref: d.ref, x: d.x, y: d.y + floorOf(world, d.k), z: d.z, yaw: (d.yaw * TAU) / 65536, r: clear.radius, h: clear.height, team: d.team };
   }
 
   /** Both pads still stand where they stood. */

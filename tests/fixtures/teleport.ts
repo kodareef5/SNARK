@@ -32,10 +32,10 @@ export function pad(h: Harness, s: ClientSession, at: Spot): number {
   return setDown(h, s, PIECE, 0, 14);
 }
 
-/** Where a pad's top is, `dx` and `dz` metres from its middle. */
+/** Where a pad's floor is, `dx` and `dz` metres from its middle. */
 export function onPad(h: Harness, ref: number, dx = 0, dz = 0): { x: number; y: number; z: number } {
-  const t = h.world.structs.chunks[ref >>> 16]!, s = ref & 65535;
-  return { x: t.x[s]! + dx, y: t.y[s]! + h.world.structs.top[t.kind[s]!]!, z: t.z[s]! + dz };
+  const t = h.world.structs.chunks[ref >>> 16]!, s = ref & 65535, k = t.kind[s]!;
+  return { x: t.x[s]! + dx, y: t.y[s]! + (h.world.reg.device[k]?.clear?.floor ?? h.world.structs.top[k]!), z: t.z[s]! + dz };
 }
 
 /** Stands a survivor on a pad, `dx` and `dz` metres from its middle. */

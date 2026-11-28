@@ -122,12 +122,12 @@ export function deviceCamp(o: CampOptions = {}): Camp & { heard: DevicesHeard } 
   return { ...c, heard: mod.heard };
 }
 
-/** Sets a piece of `item` down (dx, dz) metres from where `s` stands: on open ground, or on the floor at ref `on`. Its ref, or throws with the code. */
-export function setDown(h: Harness, s: ClientSession, item: string, dx: number, dz: number, on = -1): number {
+/** Sets a piece of `item` down (dx, dz) metres from where `s` stands: on open ground, raised `lift` steps, or on the floor at ref `on`. Its ref, or throws with the code. */
+export function setDown(h: Harness, s: ClientSession, item: string, dx: number, dz: number, on = -1, lift = 0): number {
   takeInHand(h, s, h.reg.index.get(item)!);
   const e = h.ent(s);
   const [x, z] = [Math.round((h.world.ents.x[e]! + dx) * STRUCT_UNITS), Math.round((h.world.ents.z[e]! + dz) * STRUCT_UNITS)];
-  const code = send(h, s, CMD_PLACE, (w) => (on < 0 ? writeNew(w, 0, x, z, 0) : writeRest(w, 0, on, x, z, 0)));
+  const code = send(h, s, CMD_PLACE, (w) => (on < 0 ? writeNew(w, 0, x, z, 0, lift) : writeRest(w, 0, on, x, z, 0)));
   if (code !== RESULT_OK) throw new Error(`${item} was not set down: code ${code}`);
   h.run(100);
   return h.host.build.last;

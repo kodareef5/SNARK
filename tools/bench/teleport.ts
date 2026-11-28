@@ -118,7 +118,7 @@ function cold(): { begin: number; tick: number; chunks: number } {
   const kind = h.reg.index.get("core:teleporter_large")!;
   const team = record(h, ada).team;
   const pads = far.map((p) => {
-    const ref = h.world.structs.add(kind, p.x, h.world.hf.heightAt(p.x, p.z) + 0.16, p.z, 0, team, 15000);
+    const ref = h.world.structs.add(kind, p.x, h.world.hf.heightAt(p.x, p.z) + h.world.structs.halfYOf(kind), p.z, 0, team, 15000);
     h.host.fixtures.ensure(ref);
     h.host.devices.placed(record(h, ada).pid, ref);
     return ref;
