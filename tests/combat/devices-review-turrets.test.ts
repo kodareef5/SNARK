@@ -4,7 +4,9 @@
 import { expect, test } from "bun:test";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { fired, turret, turretCamp } from "../fixtures/turrets.ts";
-import { put, record, survivor } from "../kit/kit.ts";
+import tekshield from "../../modules/tekshield.ts";
+import { setDown } from "../fixtures/device-kinds.ts";
+import { id, put, record, survivor } from "../kit/kit.ts";
 
 /** Ada's turret; bob stands 12 m east of it in a zone of `mode` round him; cara walks up 12 m west 3 s later. */
 function decoy(mode: "safe" | "none") {
@@ -34,4 +36,25 @@ test("control: with no zone the turret fires on bob", () => {
 test("a turret does not empty its rounds into a safe zone", () => {
   const r = decoy("safe");
   expect(r.atBob).toBe(0);
+});
+
+test("a turret does not empty its rounds into a stranger's dome they cannot harm", () => {
+  const { h, ada, at } = turretCamp({ tribe: "Reds", host: { modules: [tekshield] }, rules: { TekShieldRequiresPower: false, ShieldPowerUpTimeInSeconds: 0 } });
+  const bob = survivor(h, "bob", { at: { x: at.x + 100, z: at.z }, tribe: "Blues", items: { piece_tek_shield: 1 } });
+  const ref = setDown(h, bob, "core:piece_tek_shield", 0, 3);
+  h.host.items.mint(h.host.fixtures.ensure(ref), id("core:element"), 5);
+  // A dome raised with no element looks for it again after 10 s.
+  h.run(11000);
+  expect(h.host.fieldEngine.rows().map((i) => h.host.fieldEngine.view(i)!.state)).toEqual(["up"]);
+  const g = h.host.devices.at(ref)!;
+  // Bob stands inside his dome 3 m west of his generator; ada sets her turret 13 m west of him, outside it.
+  put(h, ada, { x: g.x - 16, z: g.z });
+  const t = turret(h, ada, 0, 2);
+  h.run(500);
+  put(h, bob, { x: g.x - 3, z: g.z + 2 });
+  h.run(10000);
+  // The dome takes nothing from bullets by default: every round is spent on its shell.
+  expect(h.host.fieldEngine.rows().map((i) => h.host.fieldEngine.view(i)!.state)).toEqual(["up"]);
+  expect(h.host.survival.value(record(h, bob), V_HEALTH)).toBe(100);
+  expect(fired(h, t)).toBe(0);
 });
