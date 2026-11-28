@@ -9,7 +9,6 @@ import type { Console, ConsoleCommand } from "../console.ts";
 import type { Client } from "../game.ts";
 import { heliFlight, type HeliFlown } from "../flight-heli.ts";
 import type { Host } from "../host.ts";
-import { parkAhead } from "./admin.ts";
 import { isRotorVehicle } from "../../shared/sim/vehicle.ts";
 import { helicopterAirspace } from "../../shared/world/helicopter.ts";
 import { capsuleFree } from "../../shared/world/collide.ts";
@@ -59,24 +58,43 @@ function nearest(host: Host, c: Client): HeliFlown | undefined {
 }
 
 /**
- * A helicopter put down ahead of the admin where its rotor turns clear of what is built: the first such place from just
- * ahead out to 40 metres more, straight on or to either side; else as any vehicle is parked ahead.
+ * A helicopter put down ahead of (x, z) facing `yaw` where its rotor turns clear of what is built: the first such place
+ * from just ahead out to 40 metres more, straight on or to either side; -1 for none.
  */
-function parkClear(host: Host, c: Client, kind: number, team: number): { e: number; said: string } {
-  const w = host.world, def = w.reg.vehicle[kind]!, a = (c.heldYaw / 65536) * 2 * Math.PI, fx = Math.sin(a), fz = Math.cos(a);
-  if (!isRotorVehicle(def)) return parkAhead(host, c, kind, team);
+function parkClear(host: Host, x0: number, z0: number, yaw: number, kind: number, team: number): { e: number; said: string } {
+  const w = host.world, def = w.reg.vehicle[kind]!, fx = Math.sin(yaw), fz = Math.cos(yaw), id = w.reg.ids[kind]!;
+  if (!isRotorVehicle(def)) return { e: -1, said: `${id} is no helicopter` };
   const reach = Math.max(...def.rotors.map((r) => Math.hypot(r.at[0], r.at[2]) + r.radius)), near = 4 + reach;
   for (let ahead = near; ahead <= near + 40; ahead += 4) {
     for (const side of [0, -8, 8]) {
-      const x = c.body.x + fx * ahead + fz * side, z = c.body.z + fz * ahead - fx * side;
-      if (x < 0 || z < 0 || x > w.hf.sizeX || z > w.hf.sizeZ || !helicopterAirspace(w, x, w.hf.heightAt(x, z) + 0.1, z, a, def)) continue;
+      const x = x0 + fx * ahead + fz * side, z = z0 + fz * ahead - fx * side;
+      if (x < 0 || z < 0 || x > w.hf.sizeX || z > w.hf.sizeZ || !helicopterAirspace(w, x, w.hf.heightAt(x, z) + 0.1, z, yaw, def)) continue;
       // Room round the rotor to tilt as it lifts off: its reach and a margin, up past the rotor.
       if (!capsuleFree(w, x, w.hf.heightAt(x, z) + 0.3, z, reach + ROOM, 2 * (reach + ROOM))) continue;
-      const e = host.spawnVehicle(w.reg.ids[kind]!, x, z, team, a);
-      if (e >= 0) return { e, said: `${w.reg.ids[kind]} ${Math.round(ahead)} m ahead${side ? `, ${Math.abs(side)} m aside` : ""}` };
+      const e = host.spawnVehicle(id, x, z, team, yaw);
+      if (e >= 0) return { e, said: `${id} ${Math.round(ahead)} m ahead${side ? `, ${Math.abs(side)} m aside` : ""}` };
     }
   }
-  return parkAhead(host, c, kind, team);
+  return { e: -1, said: `no room for ${id}'s rotor within ${Math.round(near + 40)} m ahead` };
+}
+
+/**
+ * The helislalom cheat from (x, z) looking `yaw`: a helicopter parked clear ahead, cold, and flown round `n - 1` points
+ * `spacing` metres apart (drawn closer where the map would end first) to a hover. Its flight, or null, and what to say.
+ */
+export function slalomFlight(host: Host, x: number, z: number, yaw: number, team: number, n: number, spacing: number): { flown: HeliFlown | null; said: string } {
+  const kind = host.world.reg.index.get(HELI);
+  if (kind === undefined) return { flown: null, said: `no ${HELI} in this world's content` };
+  const hf = host.world.hf, room = roomAhead(x, z, Math.sin(yaw), Math.cos(yaw), hf.sizeX, hf.sizeZ) - EDGE;
+  const fits = Math.floor(Math.min(spacing, room / n));
+  if (fits < 30) return { flown: null, said: `no room for ${n - 1} points ahead before the map ends; look another way or ask for fewer` };
+  const parked = parkClear(host, x, z, yaw, kind, team);
+  if (parked.e < 0) return { flown: null, said: parked.said };
+  const f = heliFlight(host).fly(parked.e);
+  if (!f) return { flown: null, said: "it could not be flown" };
+  const ents = host.world.ents;
+  slalomCourse(f.course, (x, z) => hf.heightAt(Math.max(0, Math.min(hf.sizeX, x)), Math.max(0, Math.min(hf.sizeZ, z))), ents.x[parked.e]!, ents.z[parked.e]!, yaw, n, fits);
+  return { flown: f, said: `${parked.said}, flown by the server round ${n - 1} points ${fits} m apart${fits < spacing ? ` (${spacing} would run off the map)` : ""} to a hover; heliland lands it where you look, helistop lets it go` };
 }
 
 export function addHeliCommands(con: Console): void {
@@ -94,20 +112,7 @@ export function addHeliCommands(con: Console): void {
         const n = args[0] === undefined ? 6 : Number(args[0]), spacing = args[1] === undefined ? 60 : Number(args[1]);
         if (!Number.isInteger(n) || n < 2 || n > 12) return "points must be a whole number from 2 to 12";
         if (!Number.isFinite(spacing) || spacing < 30 || spacing > 150) return "metres must be from 30 to 150";
-        const kind = host.world.reg.index.get(HELI);
-        if (kind === undefined) return `no ${HELI} in this world's content`;
-        // The slalom drawn closer where the map ends before it would: its last point and the points' sideways reach inside the edge.
-        const hf = host.world.hf, yaw = (c.heldYaw / 65536) * 2 * Math.PI, fx = Math.sin(yaw), fz = Math.cos(yaw);
-        const room = roomAhead(c.body.x, c.body.z, fx, fz, hf.sizeX, hf.sizeZ) - EDGE;
-        const fits = Math.floor(Math.min(spacing, room / n));
-        if (fits < 30) return `no room for ${n - 1} points ahead before the map ends; look another way or ask for fewer`;
-        const parked = parkClear(host, c, kind, me.team);
-        if (parked.e < 0) return parked.said;
-        const f = heliFlight(host).fly(parked.e);
-        if (!f) return "it could not be flown";
-        const ents = host.world.ents;
-        slalomCourse(f.course, (x, z) => hf.heightAt(Math.max(0, Math.min(hf.sizeX, x)), Math.max(0, Math.min(hf.sizeZ, z))), ents.x[parked.e]!, ents.z[parked.e]!, yaw, n, fits);
-        return `${parked.said}, flown by the server round ${n - 1} points ${fits} m apart${fits < spacing ? ` (${spacing} would run off the map)` : ""} to a hover; heliland lands it where you look, helistop lets it go`;
+        return slalomFlight(host, c.body.x, c.body.z, (c.heldYaw / 65536) * 2 * Math.PI, me.team, n, spacing).said;
       },
     },
     {

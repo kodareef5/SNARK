@@ -21,6 +21,9 @@ import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
 import { lab } from "../../tools/decide/world.ts";
 import { heliAt } from "../../tools/flight/heli-lab.ts";
+import { slalomFlight } from "../../server/commands/flight-heli.ts";
+import { helicopterAirspace } from "../../shared/world/helicopter.ts";
+import { wallZ } from "../fixtures/decide-scenes.ts";
 
 const craft = new HeliCraft(def, { impact: HURT_IMPACT, landing: HURT_LANDING });
 const world = lab(flatMap(6), 1);
@@ -232,4 +235,20 @@ test("a bold pilot plans its gates faster than an even one, a timid one slower",
   expect(gatePace(e)).toBe(e.top);
   expect(gatePace(e, BOLD)).toBeGreaterThan(gatePace(e));
   expect(gatePace(e, TIMID)).toBeLessThan(gatePace(e));
+});
+
+test("helislalom parks the helicopter where its rotor turns clear, and fits its points inside the map", () => {
+  const l = lab(flatMap(8), 4), w = l.world;
+  // A slab just where the helicopter would stand 10 m ahead, within its rotor's reach.
+  wallZ(l, 252, 265, 268);
+  const { flown, said } = slalomFlight(l.host, 256, 256, 0, 0, 6, 60);
+  expect(flown).not.toBeNull();
+  const ents = w.ents, e = flown!.e;
+  expect(helicopterAirspace(w, ents.x[e]!, ents.y[e]! + 0.1, ents.z[e]!, 0, def)).toBe(true);
+  expect(Math.hypot(ents.x[e]! - 252, ents.z[e]! - 266.5)).toBeGreaterThan(def.rotors[0]!.radius + 1);
+  // From the middle of an 8-chunk map, 60 m apart would run off it: the points are drawn closer and it says so.
+  expect(said).toContain("would run off the map");
+  const c = flown!.course;
+  for (let i = 0; i < c.n; i++) expect(c.gz[i]!).toBeLessThan(w.hf.sizeZ - 30);
+  l.host.shutdown();
 });
