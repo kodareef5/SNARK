@@ -39,11 +39,9 @@ export class TekWallView {
       store.onShape.push((c, kind) => {
         if (kind === undefined || isTekWall(this.kinds, kind)) this.pending.add(c);
       });
-      const previous = store.onOwned;
-      store.onOwned = (kind, x, z, owner, by) => {
-        previous?.(kind, x, z, owner, by);
+      store.onOwned.on((kind, x, z) => {
         if (isTekWall(this.kinds, kind)) this.pending.add(chunkAt(store.dims, x, z));
-      };
+      });
     }
   }
 

@@ -6,6 +6,7 @@ import { RANK_ADMIN } from "../../shared/ranks.ts";
 import type { Actor } from "../acts.ts";
 import type { Actions, Caller, ModuleCommand, ModuleContext, ModuleDef, PermissionsView, RulesView, WorldView } from "../api/module.ts";
 import type { EventKindDef, EventsApi } from "../api/event.ts";
+import type { DeviceDef, DeviceIndex, Panel } from "../api/device.ts";
 import type { Fields } from "../../shared/mapevent/fields.ts";
 import type { Bus } from "./bus.ts";
 import { eventIndex } from "./catalog.ts";
@@ -38,6 +39,9 @@ export interface ModuleHost {
   /** Defines a kind of map event for a module, and what a module may do with map events. */
   defineEvent(module: string, def: EventKindDef<Fields>): void;
   events(module: string): EventsApi;
+  /** Binds a module's device def (server/devices.ts), and opens, sends again or shuts one of its devices' panels. */
+  device(module: string, def: DeviceDef): DeviceIndex;
+  panel(module: string, pid: number, device: number, panel: Panel | null): void;
 }
 
 /** A part of the contract that is declared and not built: any call to it throws. */
@@ -155,8 +159,11 @@ export class Modules {
       },
       mapEvents: host.events(module),
       rules: host.rules,
-      device: unbuilt("device"),
-      panel: unbuilt("panel"),
+      device: (def) => {
+        late("devices");
+        return host.device(module, def);
+      },
+      panel: (pid, device, panel) => host.panel(module, pid, device, panel),
       teleports: notBuilt("teleports"),
       fields: notBuilt("fields"),
       field: unbuilt("field"),

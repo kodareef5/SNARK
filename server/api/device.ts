@@ -41,7 +41,7 @@ export interface DeviceView {
   readonly lock: DeviceLock;
   /** The tick it may be used from, 0 for now. */
   readonly readyAt: number;
-  /** Says its bag changed: it is saved, and an open panel of it is sent again. */
+  /** Says its bag changed: it is saved, and each open panel of it is made again by the `panel` handler. */
   touch(): void;
   /** Turns it into another kind in the same place, keeping its record. False where that kind is no device of this module. */
   swap(kind: string): boolean;
@@ -64,13 +64,15 @@ export interface DeviceHandlers {
   power?(d: DeviceView, on: boolean): void;
   /** After a restart, for each device saved: put back what lives outside the bag. */
   resume?(d: DeviceView): void;
+  /** Its panel as one survivor sees it, made again for each who has it open after `touch()`; null shuts it. */
+  panel?(d: DeviceView, by: DeviceUser): Panel | null;
 }
 
 /** Binds behaviour to kinds of structure. Each kind has the `device` facet and belongs to one module. */
 export interface DeviceDef {
   /** Structure kinds by content id. */
   readonly kinds: readonly string[];
-  /** The actions STRUCT_DEVICE may name, by their place in this list. At most 255. */
+  /** The actions STRUCT_DEVICE may name, by their place in this list. At most 255. The first is what the use button does. */
   readonly actions?: readonly string[];
   readonly on: DeviceHandlers;
 }
