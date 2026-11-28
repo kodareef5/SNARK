@@ -1,0 +1,270 @@
+// The water a hit throws into the air (client/core/render/splashes.ts): a plunge's parts and their moments, how they
+// scale with the size of what went in, the caps on particles and fill, each kind of hit's recipe, and the two looks of
+// water worked out with no picture (render/detailtext.ts), with their twins.
+import { expect, test } from "bun:test";
+import { tierOf } from "../../client/core/assets/tiers.ts";
+import { Details } from "../../client/core/details/details.ts";
+import { SPLASH_PARTS } from "../../client/core/details/water.ts";
+import { Camera } from "../../client/core/render/camera.ts";
+import { DETAIL_FLAT_FRAGMENT, DETAIL_LIT_FRAGMENT, waterScatter, waterSheet, waterSpray } from "../../client/core/render/detailtext.ts";
+import { DETAIL, DETAIL_FLOATS, DETAIL_SHEET, DETAIL_SPRAY, FramePacket } from "../../client/core/render/packet.ts";
+import * as packet from "../../client/core/render/packet.ts";
+import { COLUMN_AFTER, CURTAIN_AFTER, Splashes } from "../../client/core/render/splashes.ts";
+import { WaterHitRing, type WaterHitKind } from "../../client/core/water-hits.ts";
+import { compileContent } from "../../shared/content/registry.ts";
+import { CORE_CONTENT } from "../../content/core.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
+import { hashBytes } from "../../shared/hash.ts";
+import { buildProvingHeightfield } from "../../shared/world/proving.ts";
+import { corePack } from "../fixtures/pack.ts";
+
+const reg = compileContent(CORE_CONTENT).registry!;
+const pack = corePack();
+const hf = buildProvingHeightfield();
+const G = 9.81;
+/** A point out on the proving ground's water, a few metres from its edge. */
+const [X, Z] = ((): [number, number] => {
+  for (let z = 256; z < 300; z++) for (let x = 140; x < 200; x++) if (hf.heightAt(x, z) < hf.waterAt(x, z) - 1.5 && hf.heightAt(x + 6, z) > hf.waterAt(x + 6, z)) return [x - 4, z];
+  return [172, 250];
+})();
+const SEA = hf.waterAt(X, Z);
+
+interface Run {
+  /** Per part: the milliseconds after the hit its first particle was seen, and the highest any rose over the water. */
+  first: Map<string, number>;
+  high: Map<string, number>;
+  /** Particles made in all, and the most alive at once by part. */
+  made: number;
+  most: Map<string, number>;
+  thinned: number;
+  details: Details;
+}
+
+/**
+ * One hit of `kind`, `size` across, going in at `speed`, seen on `tier` from `metres` off at eye height, run for
+ * `seconds` at `fps` frames a second.
+ */
+function splash(kind: WaterHitKind, size: number, speed: number, opts: { tier?: string; metres?: number; seconds?: number; fps?: number; across?: number; seed?: number; } = {}): Run {
+  const { tier: name = "medium", metres = 8, seconds = 3, fps = 60, across = 0, seed = 7 } = opts;
+  const tier = tierOf(name);
+  const details = new Details(reg, pack.header.details, pack.palette, () => null);
+  const splashes = new Splashes(details);
+  const ring = new WaterHitRing();
+  splashes.hits = ring;
+  const cam = new Camera();
+  [cam.x, cam.y, cam.z, cam.yaw, cam.pitch] = [X, SEA + 1.7, Z - metres, 0, -0.05];
+  cam.aspect = 16 / 9;
+  cam.update();
+  const p = new FramePacket();
+  p.tier = tier;
+  const parts = new Map(SPLASH_PARTS.map((part) => [details.effectOf(`splash/${part}`), part] as const));
+  const run: Run = { first: new Map(), high: new Map(), made: 0, most: new Map(), thinned: 0, details };
+  let now = 10000;
+  const step = (): void => {
+    splashes.frame(now, tier);
+    run.made += splashes.made;
+    p.beginFrame();
+    details.frame(p, cam, null, [], [], null, hf, tier, now);
+  };
+  step();
+  const hitAt = (now += 1000 / fps);
+  ring.push(kind, X, Z, SEA, hitAt, hitAt * (TICK_RATE / 1000), size, speed, across, 0, seed, -1);
+  for (let f = 0; f < seconds * fps; f++) {
+    step();
+    const alive = new Map<string, number>();
+    for (let i = 0; i < details.pool.count; i++) {
+      const part = parts.get(details.pool.effect[i]!);
+      if (!part) continue;
+      alive.set(part, (alive.get(part) ?? 0) + 1);
+      if (!run.first.has(part)) run.first.set(part, now - hitAt);
+      run.high.set(part, Math.max(run.high.get(part) ?? 0, details.pool.y[i]! - SEA));
+    }
+    for (const [part, n] of alive) run.most.set(part, Math.max(run.most.get(part) ?? 0, n));
+    now += 1000 / fps;
+  }
+  run.thinned = details.thinned;
+  return run;
+}
+
+test("a plunge throws a sheet and a crown at once, then its column as the hole closes, then the curtain", () => {
+  const rex = splash("plunge", 1.7, 9, { fps: 240 });
+  const T = 1000 * Math.sqrt(1.7 / G);
+  expect(rex.first.get("entry")).toBeLessThan(10);
+  expect(rex.first.get("crown")).toBeLessThan(10);
+  expect(rex.first.get("column")! / T).toBeCloseTo(COLUMN_AFTER, 1);
+  expect(rex.first.get("curtain")! / T).toBeCloseTo(CURTAIN_AFTER, 1);
+  expect(rex.first.get("mist")).toBeGreaterThan(rex.first.get("crown")!);
+  // The entry sheet stays low and goes out; the column is the tallest part.
+  expect(rex.high.get("entry")!).toBeLessThan(rex.high.get("crown")!);
+  expect(rex.high.get("column")!).toBeGreaterThan(rex.high.get("crown")!);
+});
+
+test("a rex's column rises higher and later than a dodo's, its moments as the root of their sizes", () => {
+  const rex = splash("plunge", 1.7, 9, { fps: 240 }), dodo = splash("plunge", 0.22, 9, { fps: 240 });
+  expect(rex.high.get("column")!).toBeGreaterThan(2 * dodo.high.get("column")!);
+  expect(rex.first.get("column")! / dodo.first.get("column")!).toBeCloseTo(Math.sqrt(1.7 / 0.22), 0);
+  expect(Math.abs(rex.first.get("column")! / dodo.first.get("column")! / Math.sqrt(1.7 / 0.22) - 1)).toBeLessThan(0.06);
+  // Its drops are no larger, and there are more of them.
+  expect(rex.most.get("drops")!).toBeGreaterThan(dodo.most.get("drops")!);
+});
+
+test("no part of a plunge rises higher than v² / 2g of the speed it went in at", () => {
+  for (const speed of [2, 3.5, 6]) {
+    const slow = splash("plunge", 1.7, speed);
+    const cap = (speed * speed) / (2 * G);
+    for (const [part, high] of slow.high) if (part !== "mist") expect(high).toBeLessThanOrEqual(cap + 0.05 + (part === "rim" || part === "curtain" ? 0.4 : 0.1));
+  }
+});
+
+test("a hit never asks for more particles than its tier gives a burst, whatever its size or speed", () => {
+  for (const name of ["lowpoly", "medium", "high", "ultra"]) {
+    const most = tierOf(name).bursts.particles;
+    for (const kind of ["plunge", "slap", "skim", "step", "shot"] as const) {
+      for (const size of [0.04, 0.22, 0.9, 1.7, 3]) for (const speed of [1.6, 6, 20]) {
+        const run = splash(kind, size, speed, { tier: name, metres: 3, seconds: 2, across: kind === "skim" ? 9 : 0 });
+        expect(run.made).toBeLessThanOrEqual(most);
+      }
+    }
+  }
+});
+
+test("a rex plunge 6 m off, thinned for the screen's fill, keeps its crown and its column", () => {
+  const rex = splash("plunge", 1.7, 9, { metres: 6 });
+  expect(rex.thinned).toBeGreaterThan(0);
+  expect(rex.most.get("crown")!).toBeGreaterThanOrEqual(Math.floor(0.14 * 60) - 1);
+  expect(rex.most.get("column")!).toBeGreaterThanOrEqual(Math.floor(0.12 * 60) - 1);
+});
+
+test("each kind of hit has its own recipe: a step's few drops, a round's small jet, a hull's wide sheet, a skim's fan", () => {
+  const step = splash("step", 0.12, 1.2);
+  expect([...step.first.keys()].sort()).toEqual(["drops", "entry"]);
+  expect(step.made).toBeLessThanOrEqual(8);
+  expect(step.most.get("drops")!).toBeGreaterThanOrEqual(2);
+  const shot = splash("shot", 0.04, 400);
+  expect([...shot.first.keys()].sort()).toEqual(["drops", "jet", "ring"]);
+  // Players aim through a round's splash: it stays below half a metre or so.
+  expect(shot.high.get("jet")!).toBeLessThan(0.7);
+  const slap = splash("slap", 1.3, 3);
+  expect(slap.first.has("column")).toBe(false);
+  expect(slap.high.get("entry")!).toBeLessThan(1);
+  const skim = splash("skim", 0.75, 2, { across: 12 });
+  expect(skim.first.has("fan")).toBe(true);
+  // The fan goes on along the way the skim went (+x here).
+  const d = skim.details, fan = d.effectOf("splash/fan");
+  const fresh = splash("skim", 0.75, 2, { across: 12, seconds: 0.1 }).details;
+  let along = 0;
+  for (let i = 0; i < fresh.pool.count; i++) if (fresh.pool.effect[i] === fan) along += fresh.pool.vx[i]!;
+  expect(along).toBeGreaterThan(0);
+  void d;
+});
+
+test("a splash is the same from the same hit, and another from another", () => {
+  const word = (seed: number): number => {
+    const run = splash("plunge", 0.9, 7, { seconds: 1, seed });
+    return hashBytes(new Uint8Array(run.details.pool.x.buffer, 0, run.details.pool.count * 8));
+  };
+  expect(word(7)).toBe(word(7));
+  expect(word(8)).not.toBe(word(7));
+});
+
+test("low poly throws up its flat drops and rings alone, at half the count", () => {
+  const low = splash("plunge", 1.7, 9, { tier: "lowpoly", metres: 3 }), medium = splash("plunge", 1.7, 9, { metres: 12 });
+  expect([...low.first.keys()].sort()).toEqual(["drops", "ring"]);
+  expect(low.most.get("drops")!).toBeLessThanOrEqual(Math.ceil(0.6 * tierOf("lowpoly").bursts.particles * 0.5));
+  expect(medium.first.has("column")).toBe(true);
+});
+
+test("the water's sheets and sprays are written with their seed and age, and none is drawn once it is back in the water", () => {
+  const run = splash("plunge", 1.7, 9, { seconds: 0.4, metres: 6 });
+  const p = new FramePacket();
+  p.tier = tierOf("medium");
+  const cam = new Camera();
+  [cam.x, cam.y, cam.z, cam.yaw, cam.pitch] = [X, SEA + 1.7, Z - 6, 0, -0.05];
+  cam.aspect = 16 / 9;
+  cam.update();
+  run.details.frame(p, cam, null, [], [], null, hf, p.tier, 10400);
+  const flags = new Set<number>(), ages: number[] = [];
+  for (let n = 0; n < p.detailCount; n++) {
+    const misc = p.detailWords[n * DETAIL_FLOATS + DETAIL.misc]!, flag = (misc >>> 8) & 255;
+    flags.add(flag);
+    if (flag === DETAIL_SHEET || flag === DETAIL_SPRAY) ages.push((p.detailWords[n * DETAIL_FLOATS + DETAIL.colourB]! >>> 8) & 255);
+    if (flag === DETAIL_SPRAY) expect(misc >>> 24).toBeGreaterThanOrEqual(2);
+  }
+  expect(flags.has(DETAIL_SHEET) && flags.has(DETAIL_SPRAY)).toBe(true);
+  expect(Math.max(...ages)).toBeGreaterThan(Math.min(...ages));
+  // Seconds later every sheet has fallen back: nothing of them is drawn while they lie.
+  const later = splash("slap", 1.3, 3, { seconds: 1.2 });
+  const q = new FramePacket();
+  q.tier = p.tier;
+  later.details.frame(q, cam, null, [], [], null, hf, q.tier, 11200);
+  for (let i = 0; i < later.details.pool.count; i++) if (later.details.pool.landed[i]! >= 0 && later.details.effectAt(later.details.pool.effect[i]!)?.water) {
+    let drawn = false;
+    for (let n = 0; n < q.detailCount; n++) if (Math.abs(q.details[n * DETAIL_FLOATS]! - (later.details.pool.x[i]! - cam.x)) < 1e-4 && Math.abs(q.details[n * DETAIL_FLOATS + 2]! - (later.details.pool.z[i]! - cam.z)) < 1e-4) drawn = true;
+    expect(drawn).toBe(false);
+  }
+});
+
+test("a torn sheet is full in its middle, never square, holed more as it ages, and gone by its end", () => {
+  const out = [0, 0, 0];
+  waterSheet(0, 0, 0.3, 0, out);
+  expect(out[0]).toBeGreaterThan(0.8);
+  for (const [x, y] of [[0.95, 0.95], [-0.95, 0.95], [0.95, -0.95], [-0.95, -0.95], [0, 1], [1, 0]]) {
+    waterSheet(x!, y!, 0.3, 0, out);
+    expect(out[0]).toBeLessThan(0.05);
+  }
+  const mean = (age: number): number => {
+    let sum = 0;
+    for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) {
+      waterSheet(-1 + (i + 0.5) / 20, -1 + (j + 0.5) / 20, 0.6, age, out);
+      sum += out[0]!;
+    }
+    return sum / 1600;
+  };
+  const ages = [0, 0.3, 0.6, 0.9, 1].map(mean);
+  for (let k = 1; k < ages.length; k++) expect(ages[k]!).toBeLessThan(ages[k - 1]!);
+  expect(ages[4]!).toBeLessThan(0.05);
+  // Two seeds tear two ways.
+  const a = [0, 0, 0], b = [0, 0, 0];
+  waterSheet(0.2, 0.3, 0.1, 0.5, a);
+  waterSheet(0.2, 0.3, 0.7, 0.5, b);
+  expect(Math.abs(a[0]! - b[0]!)).toBeGreaterThan(0.01);
+});
+
+test("a spray is hard specks near, its mean far off, and thins to nothing at its rim", () => {
+  const out = [0, 0, 0];
+  let soft = 0, some = 0;
+  // Near: a speck's edge is a pixel wide, so few samples are neither in nor out.
+  for (let i = 0; i < 64; i++) for (let j = 0; j < 64; j++) {
+    waterSpray(-1 + (i + 0.5) / 32, -1 + (j + 0.5) / 32, 0.4, 0.2, 8, 0.002, out);
+    if (out[0]! > 0.05 && out[0]! < 0.95) soft++;
+    if (out[0]! > 0.5) some++;
+  }
+  expect(some).toBeGreaterThan(80);
+  expect(soft / (64 * 64)).toBeLessThan(0.08);
+  waterSpray(0.99, 0.99, 0.4, 0.2, 8, 0.002, out);
+  expect(out[0]).toBe(0);
+  // Far, where a speck is under a pixel: a smooth mist, the same at neighbouring points.
+  const m = [0, 0, 0], n = [0, 0, 0];
+  waterSpray(0.1, 0.05, 0.4, 0.2, 40, 0.2, m);
+  waterSpray(0.12, 0.05, 0.4, 0.2, 40, 0.2, n);
+  expect(Math.abs(m[0]! - n[0]!)).toBeLessThan(0.02);
+  expect(m[0]).toBeGreaterThan(0.1);
+});
+
+test("water sends more of the sun's light toward an eye looking at the sun through it", () => {
+  const toward = waterScatter(0, 0.6, 0.8, 0, 0.6, 0.8), away = waterScatter(0, -0.6, -0.8, 0, 0.6, 0.8);
+  expect(toward).toBeGreaterThan(3 * away);
+  expect(away).toBeGreaterThan(0);
+});
+
+test("the water's looks have codes of their own, and both detail shaders draw them", () => {
+  const codes = Object.entries(packet).filter(([k, v]) => k.startsWith("DETAIL_") && typeof v === "number" && k !== "DETAIL_FLOATS" && k !== "DETAIL_LIT" && k !== "DETAIL_PUFF" && k !== "DETAIL_ROTOR" && k !== "DETAIL_LAMP" && k !== "DETAIL_POOL").map(([, v]) => v as number);
+  expect(codes.filter((c) => c === DETAIL_SHEET)).toHaveLength(1);
+  expect(codes.filter((c) => c === DETAIL_SPRAY)).toHaveLength(1);
+  for (const text of [DETAIL_FLAT_FRAGMENT, DETAIL_LIT_FRAGMENT]) {
+    expect(text).toContain(`vFlags == ${DETAIL_SHEET}u`);
+    expect(text).toContain(`vFlags == ${DETAIL_SPRAY}u`);
+    expect(text).toContain("sheetOf(");
+    expect(text).toContain("sprayOf(");
+  }
+});

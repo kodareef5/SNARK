@@ -147,6 +147,15 @@ export const DETAIL_SMOKE = DETAIL_POOL | DETAIL_LIT | DETAIL_PUFF;
 export const SMOKE_STEPS = 16;
 /** A scorch (shared/pack/details.ts `stain`): an uneven patch of soot with rays, which takes light and gives none. Its second colour's first byte is its seed. */
 export const DETAIL_SCORCH = DETAIL_POOL | DETAIL_LIT | 3;
+/**
+ * Water in the air, worked out with no picture and lit as water (shared/pack/details.ts `water`): a torn sheet drawn out
+ * along its way, and a spray of hard specks that fades near the water under it. Each one's second colour's first byte
+ * is its seed and its second how far through its life it is; a spray's grey byte is how many specks it is across.
+ */
+export const DETAIL_SHEET = DETAIL_POOL | DETAIL_LIT | 1;
+export const DETAIL_SPRAY = DETAIL_POOL | DETAIL_LIT | DETAIL_PUFF | 1;
+/** How many specks a spray's grey byte may say it is across, at the least and the most. */
+export const SPECKS_LEAST = 2, SPECKS_MOST = 48;
 /** The sixteenths of a DETAIL_GLOW particle's grey byte. */
 export const GLOW_STEPS = 16;
 /**

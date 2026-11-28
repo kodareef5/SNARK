@@ -16,7 +16,7 @@ import { SMOKE_FIRE } from "./fire-lights.ts";
 import { TILED_GLSL, tiled } from "../tiled-noise.ts";
 import { FIELD_COORDS_GLSL, RIPPLE_GLSL } from "./tek-ripple.ts";
 import { DIGITS_GLSL } from "./digits.ts";
-import { DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SMOKE, FRAME_BLOCK, GLOW_STEPS, SMOKE_STEPS, DETAIL_TIRE, DETAIL_GLASS, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_SHADED_POOL, DETAIL_WAKE, DETAIL_WIRE, MAX_CONTACTS } from "./packet.ts";
+import { DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, FRAME_BLOCK, GLOW_STEPS, SMOKE_STEPS, DETAIL_TIRE, DETAIL_GLASS, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_SHADED_POOL, DETAIL_WAKE, DETAIL_WIRE, MAX_CONTACTS } from "./packet.ts";
 import { POOL_ACROSS, POOL_UP, poolShadeGlsl } from "./lamp.ts";
 import { AMBIENT, DIFFUSE } from "./shading.ts";
 import { DEPTH_SLACK, SHADOW_GLSL } from "./shadowtext.ts";
@@ -93,7 +93,7 @@ ${lit ? SMOKE_SHADE : ""}${FIELD_COORDS_GLSL}void main() {
     vB.xy = fieldCoords(iB) - 3.0 * cell;
   } else vBulge = c.x * normalize(iAcross) + (iMisc.w > ${Math.round(1.5 * SMOKE_STEPS)}u ? 0.0 : c.y) * normalize(iAlong);
 ${lit ? `#ifdef SHADOW_CASCADES
-  vShade = iMisc.y == ${DETAIL_SMOKE}u ? smokeShade(iMiddle) : 1.0;
+  vShade = iMisc.y == ${DETAIL_SMOKE}u || iMisc.y == ${DETAIL_SHEET}u || iMisc.y == ${DETAIL_SPRAY}u ? smokeShade(iMiddle) : 1.0;
 #else
   vShade = 1.0;
 #endif` : "  vShade = 1.0;"}
@@ -196,6 +196,50 @@ const LAMP_SHAPE = `vec3 lampOf(vec2 c) {
 }
 `;
 
+/** The colour thin water takes before the light, where it is not white with air, of 1; and the forward scatter's numbers. */
+export const WATER_THIN = [0.55, 0.68, 0.78] as const;
+const SCATTER_BASE = 0.5, SCATTER_FORWARD = 1.6, SCATTER_POWER = 6;
+
+/**
+ * Water in the air (DETAIL_SHEET, DETAIL_SPRAY), worked out with no picture: a hash of whole numbers, a torn sheet, a
+ * spray of specks, and the light either takes. Twins of waterSheet, waterSpray and waterScatter below.
+ */
+const WATER_GLSL = `uint waterHash(uint x) {
+  x ^= x >> 16u;
+  x *= 0x7feb352du;
+  x ^= x >> 15u;
+  x *= 0x846ca68bu;
+  x ^= x >> 16u;
+  return x;
+}
+vec3 sheetOf(vec2 c, float seed, float age) {
+  float s = 6.2831853 * seed;
+  float w = sqrt(max(0.0, 1.0 - c.y * c.y)) * (0.78 + 0.14 * sin(4.7 * c.y + s) + 0.08 * sin(11.3 * c.y - 2.0 * s));
+  float x = c.x + 0.16 * sin(2.9 * c.y + 1.3 * s);
+  float edge = abs(x) / max(w, 0.001);
+  float body = 1.0 - smoothstep(0.62, 1.0, edge);
+  float field = 0.5 + 0.5 * sin(9.0 * x + 2.2 * sin(3.1 * c.y + s)) * cos(4.3 * c.y - 1.9 * x + 2.0 * s);
+  float open = 1.25 * age - 0.2;
+  float torn = smoothstep(open - 0.1, open + 0.1, field);
+  float bead = mix(1.0, smoothstep(-0.2, 0.6, sin(17.0 * c.y + 5.0 * field + s)), smoothstep(0.55, 0.9, age));
+  return vec3(body * torn * bead, 0.0, 0.8 + 0.2 * (1.0 - min(edge, 1.0)) * (1.0 - age));
+}
+vec3 sprayOf(vec2 c, float seed, float age, float cells, float pixel) {
+  vec2 p = clamp(c * 0.5 + 0.5, 0.0, 0.9999) * cells;
+  vec2 cell = floor(p), f = p - cell;
+  uint h = waterHash(uint(cell.x) * 73u + uint(cell.y) * 9277u + uint(seed * 255.0 + 0.5) * 104729u);
+  float h1 = float(h & 255u) / 255.0, h2 = float((h >> 8u) & 255u) / 255.0, h3 = float((h >> 16u) & 255u) / 255.0, h4 = float(h >> 24u) / 255.0;
+  float dense = (1.0 - smoothstep(0.3, 1.0, length(c))) * (1.0 - 0.6 * age);
+  float rad = 0.16 + 0.16 * h4;
+  float d = length(f - (vec2(rad) + (1.0 - 2.0 * rad) * vec2(h2, h3)));
+  float across = pixel * cells * 0.5;
+  float soft = max(0.04, 0.75 * across);
+  float speck = step(h1, dense) * (1.0 - smoothstep(rad - soft, rad + soft, d));
+  float far = smoothstep(0.6, 1.6, across);
+  return vec3(mix(speck, 0.3 * dense, far), 0.0, 0.85 + 0.25 * h2 * (1.0 - far));
+}
+`;
+
 /**
  * Alpha across a street lamp's soft disc of light, falling off smoothly to nothing at its rim, or across a wire's width
  * (DETAIL_WIRE), soft at its edges. Twins of poolOf and wireOf below.
@@ -252,7 +296,9 @@ float scorchOf(vec2 c, float seed) {
   float rays = smoothstep(0.7 + 0.29 * min(1.0, r / reach), 1.0, abs(sin(2.5 * t + s + 0.6 * sin(t + s)))) * (1.0 - smoothstep(0.5 * reach, reach, r));
   return max(soot, 0.7 * rays);
 }
-vec3 pooled(vec2 c) {
+${WATER_GLSL}vec3 pooled(vec2 c) {
+  if (vFlags == ${DETAIL_SHEET}u) return sheetOf(c, vB.r, vB.g);
+  if (vFlags == ${DETAIL_SPRAY}u) return sprayOf(c, vB.r, vB.g, vGrey * 255.0, max(length(dFdx(c)), length(dFdy(c))));
   if (vFlags == ${DETAIL_WAKE}u) return wakeOf(c,vGrey);
   if (vFlags == ${DETAIL_SMOKE}u) return smokeOf(c, vB.r, vGrey * ${f(255 / SMOKE_STEPS)}, vB.g);
   if (vFlags == ${DETAIL_SCORCH}u) return vec3(scorchOf(c, vB.r), 0.0, 1.0);
@@ -364,6 +410,20 @@ void main() {
     o = weighed(shown(vA * vA * s.z * (fSunColor.rgb * ((0.14 + 0.86 * sun * sun) * key.x) + fMoonColor.rgb * ((0.14 + 0.86 * moon * moon) * key.y) + 1.35 * mix(vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))), sky, 0.4)) + fire, vRel), a);
     return;
   }
+  if (vFlags == ${DETAIL_SHEET}u || vFlags == ${DETAIL_SPRAY}u) {
+    // Water: white where it holds air, thin and tinted by the sky where it does not, brightest looking toward the sun,
+    // whose light the drops scatter on the way it goes, and in the sun's shadow where its middle is.
+    vec3 s = pooled(vCorner);
+    float a = covers(s.x);
+    if (a < 0.004) discard;
+    vec3 d = normalize(vRel);
+    vec2 key = keyShade(vShade);
+    float sun = ${f(SCATTER_BASE)} + ${f(SCATTER_FORWARD)} * pow(max(0.0, dot(d, fSun.xyz)), ${f(SCATTER_POWER)});
+    float moon = ${f(SCATTER_BASE)} + ${f(SCATTER_FORWARD)} * pow(max(0.0, dot(d, fMoon.xyz)), ${f(SCATTER_POWER)});
+    vec3 body = vA * vA * mix(vec3(${WATER_THIN.map(f).join(", ")}), vec3(1.0), clamp(s.z, 0.0, 1.0));
+    o = weighed(shown(body * (fSunColor.rgb * (sun * key.x) + fMoonColor.rgb * (moon * key.y) + skyOn(0.4)), vRel), a);
+    return;
+  }
   if (vFlags == ${DETAIL_GLASS}u) {
     vec3 eye = -normalize(vRel);
     float nv = dot(vNormal,eye), edge = pow(1.0-min(1.0,abs(nv)),3.0);
@@ -417,6 +477,67 @@ export function wakeFoam(x: number, y: number, seed: number, out: Float64Array |
   const fringe=(1-smooth(.02,.18,Math.abs(spine-.34)))*smooth(-.5,.7,Math.sin(7*y-phase));
   out[0] = edge*(veil*(.12+.73*holes)+.36*fringe);
   out[1] = 0; out[2] = .90+.10*holes;
+}
+
+/** WATER_GLSL's hash of a whole number, as unsigned 32 bits. */
+export function waterHash(x: number): number {
+  x = (x ^ (x >>> 16)) >>> 0;
+  x = Math.imul(x, 0x7feb352d) >>> 0;
+  x = (x ^ (x >>> 15)) >>> 0;
+  x = Math.imul(x, 0x846ca68b) >>> 0;
+  return (x ^ (x >>> 16)) >>> 0;
+}
+
+const smoothstep = (a: number, b: number, v: number): number => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * A torn sheet of water at corner (x, y) of its card, `y` along the way it flies: full in its middle and thinning to its
+ * ragged ends, holed along its length as `age` (0 to 1) goes, the holes opening into threads and the threads beading
+ * into drops, until little is left. Alpha, 0, and how white it is with air. Twin of sheetOf in the detail shaders.
+ */
+export function waterSheet(x: number, y: number, seed: number, age: number, out: Float64Array | number[]): void {
+  const s = 6.2831853 * seed;
+  const w = Math.sqrt(Math.max(0, 1 - y * y)) * (0.78 + 0.14 * Math.sin(4.7 * y + s) + 0.08 * Math.sin(11.3 * y - 2 * s));
+  const across = x + 0.16 * Math.sin(2.9 * y + 1.3 * s);
+  const edge = Math.abs(across) / Math.max(w, 0.001);
+  const body = 1 - smoothstep(0.62, 1, edge);
+  const field = 0.5 + 0.5 * Math.sin(9 * across + 2.2 * Math.sin(3.1 * y + s)) * Math.cos(4.3 * y - 1.9 * across + 2 * s);
+  const open = 1.25 * age - 0.2;
+  const torn = smoothstep(open - 0.1, open + 0.1, field);
+  const bead = 1 + (smoothstep(-0.2, 0.6, Math.sin(17 * y + 5 * field + s)) - 1) * smoothstep(0.55, 0.9, age);
+  out[0] = body * torn * bead;
+  out[1] = 0;
+  out[2] = 0.8 + 0.2 * (1 - Math.min(edge, 1)) * (1 - age);
+}
+
+/**
+ * A spray of hard specks at corner (x, y) of its card, `cells` of them across at most, thinning to its rim and as `age`
+ * goes: each a disc with an edge a pixel wide, `pixel` being a pixel's step across the card in its corners' units. Where
+ * a speck is smaller than a pixel the spray is its mean, a mist. Alpha, 0, and its shade. Twin of sprayOf.
+ */
+export function waterSpray(x: number, y: number, seed: number, age: number, cells: number, pixel: number, out: Float64Array | number[]): void {
+  const px = Math.min(0.9999, Math.max(0, x * 0.5 + 0.5)) * cells, py = Math.min(0.9999, Math.max(0, y * 0.5 + 0.5)) * cells;
+  const cx = Math.floor(px), cy = Math.floor(py);
+  const h = waterHash((Math.imul(cx, 73) + Math.imul(cy, 9277) + Math.imul(Math.floor(seed * 255 + 0.5), 104729)) >>> 0);
+  const h1 = (h & 255) / 255, h2 = ((h >>> 8) & 255) / 255, h3 = ((h >>> 16) & 255) / 255, h4 = (h >>> 24) / 255;
+  const dense = (1 - smoothstep(0.3, 1, Math.hypot(x, y))) * (1 - 0.6 * age);
+  const rad = 0.16 + 0.16 * h4;
+  const d = Math.hypot(px - cx - (rad + (1 - 2 * rad) * h2), py - cy - (rad + (1 - 2 * rad) * h3));
+  const across = pixel * cells * 0.5;
+  const soft = Math.max(0.04, 0.75 * across);
+  const speck = (dense >= h1 ? 1 : 0) * (1 - smoothstep(rad - soft, rad + soft, d));
+  const far = smoothstep(0.6, 1.6, across);
+  out[0] = speck + (0.3 * dense - speck) * far;
+  out[1] = 0;
+  out[2] = 0.85 + 0.25 * h2 * (1 - far);
+}
+
+/** How much of the sun's light (or the moon's) water in the air sends to an eye looking along unit (dx, dy, dz): it scatters most on the way the light goes. Twin of the lit shader's. */
+export function waterScatter(dx: number, dy: number, dz: number, lx: number, ly: number, lz: number): number {
+  return SCATTER_BASE + SCATTER_FORWARD * Math.max(0, dx * lx + dy * ly + dz * lz) ** SCATTER_POWER;
 }
 
 /** Whether a tier's smoke billows (`smokeOf`): where it is lit and its fire reads both octaves of the noise. */

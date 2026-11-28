@@ -19,6 +19,8 @@ const STROKE = 1.6;
 /** Metres a second of falling that makes a landing heard, and that hurts enough to be heard in the voice. */
 const LAND_SPEED = 3;
 const LAND_HURT_SPEED = 9;
+/** Metres a second of falling past which going into water is a plunge of the water hits (client/core/water-hits.ts). */
+const PLUNGE_SPEED = 1.5;
 /** Metres a step is heard to at most, whatever its sound says. */
 const STEP_REACH = 25;
 
@@ -172,7 +174,8 @@ export class BodySounds {
     const moved = covered < 3 ? covered : 0;
     const lift = flat ? 0 : 0.05;
     if (swimming !== w.swimming) {
-      hear(survivor, swimming ? SPLASH_IN : SPLASH_OUT, entity, x, y, z, lift, 1, flat);
+      // A body that fell in fast is heard going in by its water hit (splashes.ts).
+      if (!swimming || w.fall < PLUNGE_SPEED) hear(survivor, swimming ? SPLASH_IN : SPLASH_OUT, entity, x, y, z, lift, 1, flat);
       w.stride = 0;
     } else if (swimming) {
       w.stride += moved;
