@@ -105,24 +105,43 @@ the roads takes them through `readRoads`, so all follow one line.
 An opened building still stands (`ruin-openings.ts`, from the building's own
 pieces and the passage's line). The clearance takes the ground storey a storey
 high, 3.3 m, leaving the slabs and beams over it, and any stair in the street
-with its route. A pier then stands each side, a metre outside the street's
-width, wherever the building's own floor is over that place and no street's
-carriageway is. What happens over the street is settled every 4 m along it:
+with its route: a piece goes where its box comes within 0.46 m of the street's
+width. A pier then stands each side, its box a centimetre outside that reach
+however the building is turned, wherever the building's own floor is over that
+place and no street's carriageway is: up to 16 m tall, the kit's piers stacked.
+Where one is refused, the place beside it tries one. What happens over the
+street is settled every 4 m along it:
 
-- Walls or piers on both sides, and an opening no wider than 12 m wall to wall
-  (a street up to 11 m): the storeys above stay, and the street runs under them.
+- Both sides held, by piers or by walls that reach up to the floor over them,
+  and an opening no wider than 12 m wall to wall (a street up to 11 m): the
+  storeys above stay, and the street runs under them. A wall that stops short of
+  a tall ground storey's floor holds nothing there; a pier stands instead.
 - Else, a building too narrow to stand a pier in, a side with no floor over it,
-  a wider street: what is over the street is taken away at every storey, a slab
-  cut to its 4 m tiles at the edge.
+  a wider street: what is over the street is taken away at every storey, by the
+  ground storey's own test, a slab by its 4 m tiles.
 - A piece the opening left with no wall or pier of its building within 5 m goes
   too.
 - A stair whose flights stand but which lost a floor it leads to (a landing, or
   the floor past its top one) reaches as high as it still can: its route's
-  `floors` is cut back, or the route goes from the record. A room or a way out
-  with a floor gone anywhere along it is none.
-- A building left with fewer than three walls, fins and piers of its own is a
-  remnant: it loses every piece, and its record its doors, ways and rooms. It is
-  in no map.
+  `floors` is cut back and its flights over that storey go, or the route goes
+  from the record with all its flights. A room or a way out with a floor gone
+  anywhere along it is none. A door to a stair that went is none, and its way
+  from the street goes with the ramps and slabs laid for it.
+- A building left with under a quarter of its ground storey's uprights (walls,
+  piers, panels, shop fronts and fins 3 m tall, by their length along the
+  ground, as the support rule counts them, `shared/world/bearing.ts`) is a
+  remnant: in play that storey would give way. It loses every piece, and its
+  record its doors, ways and rooms. It is in no map.
+- The buildings section takes each record's stairs as they are left: the storeys
+  walked are no more than the highest stair reaches, and the roof is reached
+  only while a stair that reached it is whole.
+
+A way to a door that the clearance would cut a neighbour's upright with (its
+box within 0.46 m of the way, at its ground storey) is not planned where that
+neighbour was built first, and is given up where it was built after: the
+access planner knows the uprights by the outlines of the buildings built so
+far, and the clearance gives up any way, from the street to the door or from
+the door in to the core, that one stands in.
 
 A passage is kept clear as a way is (`growthRoutes`): no prop, parked car or
 tree stands in it.

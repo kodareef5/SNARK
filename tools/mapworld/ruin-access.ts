@@ -3,7 +3,8 @@ import type { BridgeRecord, DeckPoint } from "./bridges.ts";
 import { S } from "./ground.ts";
 import { SLACK } from "./cell-lists.ts";
 import { binKey } from "./raster.ts";
-import type { Mason } from "./ruin-geometry.ts";
+import { inRing, type Mason } from "./ruin-geometry.ts";
+import { BESIDE, CLEAR, uprightMetres } from "./ruin-openings.ts";
 import type { Site, StaticPiece } from "./statics.ts";
 
 /** The ground an approach to a door may start from. */
@@ -23,6 +24,28 @@ export const deckCeiling = (bridge: Pick<BridgeRecord, "kind">, d: DeckPoint): n
  * which would take a wall standing on that outline (ruin-clearance.ts).
  */
 export const NEIGHBOUR_CLEAR = 0.5;
+
+/** An upright of a building planned before, at its ground storey, as the clearance would meet it: its box widened by BESIDE. */
+interface Upright { x: number; z: number; c: number; s: number; w: number; d: number; foot: number; top: number; owner: number }
+/** How far past its widened box an upright is listed in the bins about it, half the step a way is looked at by and more. */
+const UPRIGHT_MARGIN = 0.5;
+/** Metres between the places a way is looked at for an upright in its line. */
+const UPRIGHT_STEP = 0.5;
+/** How far in from its outline an upright may stand and still be met by another building's way. */
+const OUTLINE_BAND = 1.5;
+
+/** Whether the segment a to b on the plan meets an upright's widened box. */
+function cutsUpright(o: Upright, ax: number, az: number, bx: number, bz: number): boolean {
+  const local = (x: number, z: number): [number, number] => [(x - o.x) * o.c - (z - o.z) * o.s, (x - o.x) * o.s + (z - o.z) * o.c];
+  const [p, q] = [local(ax, az), local(bx, bz)], half = [o.w, o.d];
+  let enter = 0, leave = 1;
+  for (let axis = 0; axis < 2; axis++) {
+    const delta = q[axis]! - p[axis]!;
+    if (Math.abs(delta) < 1e-8) { if (Math.abs(p[axis]!) >= half[axis]!) return false; }
+    else { const t0 = (-half[axis]! - p[axis]!) / delta, t1 = (half[axis]! - p[axis]!) / delta; enter = Math.max(enter, Math.min(t0, t1)); leave = Math.min(leave, Math.max(t0, t1)); }
+  }
+  return enter <= leave;
+}
 
 /** Metres from point (px, pz) to the segment a to b. */
 function toSegment(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
@@ -47,7 +70,7 @@ export interface Approach { street: { x: number; y: number; z: number }; door: {
  * except on the samples `kept` (the road's own ground at their ends), so an approach is planned on the ground as they will
  * leave it: one that starts beside a deck starts at the dug level, and no ramp is left standing over the hole.
  */
-export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[], bridges: readonly Pick<BridgeRecord, "kind" | "deck">[] = [], kept: ReadonlySet<number> = new Set()): ((m: Mason, owner: number) => Approach[]) & { reserve: (routes: Approach[]) => void } {
+export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[], bridges: readonly Pick<BridgeRecord, "kind" | "deck">[] = [], kept: ReadonlySet<number> = new Set()): ((m: Mason, owner: number) => Approach[]) & { reserve: (routes: Approach[]) => void; stand: (m: Mason, owner: number) => void } {
   const { surface, heaps } = site.ground; const { nx, nz, x1, z1 } = site.ground.grid;
   const dug = new Map<number, number>();
   for (const r of bridges) for (const d of r.deck) if (!d.gap) for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
@@ -83,6 +106,41 @@ export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[]
     for (const a of routes) for (let z = Math.floor((Math.min(a.street.z, a.door.z) - 8) / 32); z <= Math.floor((Math.max(a.street.z, a.door.z) + 8) / 32); z++) for (let x = Math.floor((Math.min(a.street.x, a.door.x) - 8) / 32); x <= Math.floor((Math.max(a.street.x, a.door.x) + 8) / 32); x++) {
       const k = binKey(x, z); if (!reserved.has(k)) reserved.set(k, []); reserved.get(k)!.push(a);
     }
+  };
+  // The uprights of the buildings planned so far that stand by their outlines, in 4 m bins: a way the clearance would
+  // cut one of open is never planned (ruin-clearance.ts gives such a way up).
+  const uprights = new Map<number, Upright[]>();
+  const stand = (m: Mason, owner: number): void => {
+    const f = m.frame, outer = f.rings[0]!;
+    for (const p of m.pieces) {
+      const name = p.kind.split("_")[1] as RuinShape, [w, h, d] = RUIN_SHAPES[name] ?? [0, 0, 0], y = pieceMiddle(name, p.y);
+      if (uprightMetres(name) === 0 || y - h / 2 > m.base + 1.2) continue;
+      // Its middle on its frame, and how far in from the outline that is.
+      const dx = p.x - f.x, dz = p.z - f.z, u = dx * f.c - dz * f.s, v = dx * f.s + dz * f.c;
+      let edge = Infinity;
+      for (let i = 1; i < outer.length; i++) edge = Math.min(edge, toSegment(u, v, outer[i - 1]![0], outer[i - 1]![1], outer[i]![0], outer[i]![1]));
+      if (inRing(u, v, outer) && edge > Math.max(w, d) / 2 + OUTLINE_BAND) continue;
+      const angle = p.yaw * Math.PI / 180;
+      const o: Upright = { x: p.x, z: p.z, c: Math.cos(angle), s: Math.sin(angle), w: w / 2 + BESIDE, d: d / 2 + BESIDE, foot: y - h / 2, top: y + h / 2, owner };
+      const ex = o.w * Math.abs(o.c) + o.d * Math.abs(o.s) + UPRIGHT_MARGIN, ez = o.w * Math.abs(o.s) + o.d * Math.abs(o.c) + UPRIGHT_MARGIN;
+      for (let z = Math.floor((p.z - ez) / 4); z <= Math.floor((p.z + ez) / 4); z++) for (let x = Math.floor((p.x - ex) / 4); x <= Math.floor((p.x + ex) / 4); x++) {
+        const bin = uprights.get(binKey(x, z)); if (bin) bin.push(o); else uprights.set(binKey(x, z), [o]);
+      }
+    }
+  };
+  /** Whether a way from a to b, rising from ya to yb, would have the clearance cut another building's upright open. */
+  const cutsNeighbour = (owner: number, ax: number, az: number, ya: number, bx: number, bz: number, yb: number): boolean => {
+    if (uprights.size === 0) return false;
+    const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / UPRIGHT_STEP)), low = Math.min(ya, yb), high = Math.max(ya, yb);
+    let last = NaN;
+    for (let k = 0; k <= steps; k++) {
+      const key = binKey(Math.floor((ax + (bx - ax) * k / steps) / 4), Math.floor((az + (bz - az) * k / steps) / 4));
+      if (key === last) continue;
+      last = key;
+      // As the clearance meets a piece: its foot within CLEAR over the way, its top past the way's head.
+      for (const o of uprights.get(key) ?? []) if (o.owner !== owner && o.foot <= high + CLEAR && o.top >= low + .38 && cutsUpright(o, ax, az, bx, bz)) return true;
+    }
+    return false;
   };
   const plan = (m: Mason, owner: number): Approach[] => {
     const out: Approach[] = [];
@@ -164,6 +222,7 @@ export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[]
         if (Math.abs(y - m.base) > .4) ramp = Math.floor(len * ramp / 4) * 4 / len;
         if (ramp <= 0) return false;
         if (Math.abs(y - m.base) / (len * ramp) > .18) return false;
+        if (cutsNeighbour(owner, p.x, p.z, y, entry.x, entry.z, m.base) || cutsNeighbour(owner, entry.x, entry.z, m.base, entry.coreX, entry.coreZ, m.base)) return false;
         let depth = 0;
         walking(p.x, p.z, entry.x, entry.z);
         const outNear = out.filter(nearWay);
@@ -226,7 +285,7 @@ export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[]
     }
     return out;
   };
-  return Object.assign(plan, { reserve });
+  return Object.assign(plan, { reserve, stand });
 }
 const NEAR = 8.01;
 interface Solid { x: number; z: number; lo: number; hi: number; floor: boolean; c: number; s: number; w: number; d: number; }

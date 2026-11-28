@@ -191,6 +191,7 @@ export function makeRuins(site: Site): StaticPiece[] {
     // An orb's pieces are its place's building's, as a ruin's are: its record is the next.
     for (const o of built.orbs) { const orb: SiteOrb = { name: p.named?.name ?? (p.facts.label.name || "Orb"), ...o }; site.orbs.push(orb); orbRecords.set(orb, records.length); }
     planAccess.reserve(approaches);
+    planAccess.stand(built, ownerIndex.get(f.building.id)!);
     levelFloor(site, frame, ownerIndex.get(f.building.id)!, base, roadGround);
     gradeApproaches(site, approaches, ownerIndex.get(f.building.id)!, roadGround);
     const bay = built.bay || rule.bay;
