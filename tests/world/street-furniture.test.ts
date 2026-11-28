@@ -211,13 +211,13 @@ test("a rail on a 10% cross-fall and 5% grade stands at its corners' mean", () =
 });
 
 test("a rail whose place spans a step in its shoulder moves a metre along the street", () => {
-  // The shoulder 0.4 m lower east of x 500.5: the rail from 500 to 504 spans the step.
-  const groundAt = (x: number, z: number): number => 30 + embankment(z) - (z > 506 && x > 500.5 ? 0.4 : 0);
+  // The shoulder 0.7 m lower east of x 500.5: the rail from 500 to 504 spans the step, more than a rail may stand off.
+  const groundAt = (x: number, z: number): number => 30 + embankment(z) - (z > 506 && x > 500.5 ? 0.7 : 0);
   const site = { ...fixture([], [], { lines: [HIGHWAY] }), groundAt } as Site;
   const rails = place(site, [], RAILS_ONLY).pieces.filter((p) => p.kind.startsWith(streetKind("rail")));
   expect(rails.find((p) => Math.abs(p.x - 502) < 0.01)).toBeUndefined();
   expect(rails.find((p) => Math.abs(p.x - 503) < 0.01)).toBeDefined();
-  for (const p of rails) for (const h of footGround(p, groundAt)) expect([p.x, Math.abs(h - p.y) <= 0.15 + 1e-9]).toEqual([p.x, true]);
+  for (const p of rails) for (const h of footGround(p, groundAt)) expect([p.x, Math.abs(h - p.y) <= 0.3 + 1e-9]).toEqual([p.x, true]);
 });
 
 test("a shelter over the back of a walk moves onto it and stands on its top", () => {

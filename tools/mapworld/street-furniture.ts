@@ -128,6 +128,8 @@ const FOOT = 2.2;
 const LYING = 1;
 /** The most a lying piece's corner stands buried or over the ground: this, or this share of its foot's height where less. */
 const LYING_OFF = 0.15, LYING_SHARE = 0.2;
+/** A rail or fence whose foot is no deeper than THIN_FOOT, set on a bank's crown, may stand THIN_OFF off at a corner. */
+const THIN_FOOT = 0.6, THIN_OFF = 0.3;
 /** Metres a piece over a walk's edge is moved at most to stand on the walk whole, a step at a time. */
 const ONTO_WALK = 1, ONTO_STEP = 0.05;
 /** The yaw of a piece whose +Z looks along (dx, dz). */
@@ -162,7 +164,8 @@ const PARTS = new Map(STREET_PIECES.map((whole) => {
   }
   const foot: Part = { lo: [Math.min(...points.map((q) => q[0]!)), 0, Math.min(...points.map((q) => q[2]!))], hi: [Math.max(...points.map((q) => q[0]!)), Math.max(...points.map((q) => q[1]!)), Math.max(...points.map((q) => q[2]!))] };
   const lying = parts.some((q) => q.lo[1] <= 0.05 && Math.max(q.hi[0] - q.lo[0], q.hi[2] - q.lo[2]) > Math.max(LYING, q.hi[1] - q.lo[1]));
-  return [p.name, { parts, foot, lift, lying, off: Math.min(LYING_OFF, LYING_SHARE * foot.hi[1]) }];
+  const thin = Math.min(foot.hi[0] - foot.lo[0], foot.hi[2] - foot.lo[2]) <= THIN_FOOT;
+  return [p.name, { parts, foot, lift, lying, off: thin ? THIN_OFF : Math.min(LYING_OFF, LYING_SHARE * foot.hi[1]) }];
 }));
 
 /** A part of a piece standing at (x, y, z) turned `yaw` as a box in the world. */
