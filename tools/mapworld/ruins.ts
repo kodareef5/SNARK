@@ -9,6 +9,7 @@ import { settledLine, settleRims } from "./lakes.ts";
 import { gradePassages, onGround, passageBand, readPassages } from "./passages.ts";
 import { accessPlanner, deckCeiling, gradeApproaches, STREET_GROUND, type Approach } from "./ruin-access.ts";
 import { clearCirculation, reconcileRubble } from "./ruin-clearance.ts";
+import { settleStairs } from "./ruin-openings.ts";
 import { contextualize, waterNear } from "./ruin-context.ts";
 import { joinFrontages } from "./ruin-frontage.ts";
 import { boxOf, extentOf, middleOf, obstacleIndex, obstructs, type Box } from "./ruin-obstacles.ts";
@@ -173,6 +174,7 @@ export function makeRuins(site: Site): StaticPiece[] {
   const infrastructureCount = pieces.length;
   const corridors = corridorIndex(bridges.corridors);
   const decks = deckTally();
+  let deckShortened = 0;
   const entrances = bridges.records.flatMap(r => r.entrances);
   const roadGround = roadGroundSamples(site, entrances);
   const planAccess = accessPlanner(site, pieces, bridges.records, roadGround);
@@ -223,7 +225,9 @@ export function makeRuins(site: Site): StaticPiece[] {
       const low = (h: number): number => Math.min(h, 8);
       const r = detail === 3 ? { ...rule, height: low(rule.height), holes: .4, wall: 0, ...(rule.parts ? { parts: rule.parts.map((part) => ({ ...part, height: low(part.height) })), ...(rule.rest !== undefined ? { rest: low(rule.rest) } : {}) } : {}) } : rule;
       layout(m, r, { seed: seedOf(f.building.id) ^ v.seed, playable, detail }, detail === 3 ? undefined : p.named?.layout);
-      const opened = deckCut(m, corridors(original), rule.height);
+      const laidFirst = m.pieces.slice(), opened = deckCut(m, corridors(original), rule.height);
+      // A stair whose exit floor the deck took, its own pieces standing, is cut back or goes, as one an opening leaves.
+      if (opened.pieces > 0) { const left = settleStairs(m, laidFirst); opened.stairs += left.stairs; opened.doors += left.doors; deckShortened += left.shortened; }
       reserveRoutes(m); compactWalls(m);
       approaches = planAccess(m, ownerIndex.get(f.building.id)!);
       if (!approaches.length && m.alternatives.length) {
@@ -266,6 +270,7 @@ export function makeRuins(site: Site): StaticPiece[] {
       blocks: built.pieces.length, detail, approaches, entries: built.entries, escapes: built.escapes, wings: built.wings, routes: built.routes, provisional: rule.provisional, modifiers: rule.matched, lore: p.facts.research?.lore ?? null, kind: p.facts.kind, sourceHeight: p.facts.height, heightFrom: p.facts.heightFrom, kindFrom: p.facts.kindFrom, researchFrom: p.facts.researchFrom ?? null });
   }
   console.log(decks.line());
+  if (deckShortened > 0) console.log(`ruins: ${deckShortened} stairs cut back a storey or more where a deck took the floor past their top`);
   // Each pass leaves garbage the next would lay its own peak on: the buildings' tries here, the walks' and the cars' below.
   Bun.gc(true);
   // The streets through buildings, graded between the streets at their walls now that every floor is levelled, but where
@@ -331,6 +336,8 @@ export function makeRuins(site: Site): StaticPiece[] {
     console.log(`ruins: ${settledLine(settleRims(lakes, site.world.lakes, site.ground.height, site.ground.grid, site.world.minY, site.world.stepY, pools))}`);
     dryRestored(site.ground);
   }
+  const unfloored = dropUnfloored(site, pieces, records);
+  if (unfloored > 0) console.log(`ruins: ${unfloored} rooms and ways out given up where no floor of their ground storey is under them: water, or a road's ground`);
   for (const r of records) {
     for (const a of r.approaches) site.growthRoutes.push({ points: [a.street, a.door, a.core], width: 2 });
     for (const route of [...r.rooms, ...r.escapes]) site.growthRoutes.push({ points: route.points, width: 2 });
@@ -564,6 +571,38 @@ export function levelFloor(site: Site, frame: Frame, owner: number, base: number
   }
 }
 
+/** How far off its floor the ground under a ground-storey room's point may lie and the room still be walked: room-walk.ts holds 0.2 m. */
+const FLOOR_MISS = 0.18;
+
+/**
+ * Gives up each room and way out a building's ground storey is walked by where neither the ground nor a slab of its own
+ * is at the floor under one of its points at the floor: water a footprint reaches over, or a road's ground a building
+ * may not cut. Returns how many.
+ */
+export function dropUnfloored(site: Pick<Site, "groundAt">, pieces: readonly StaticPiece[], records: readonly Pick<RuinRecord, "y" | "rooms" | "escapes" | "firstPiece" | "blocks">[]): number {
+  let dropped = 0;
+  for (const r of records) {
+    let slabs: StaticPiece[] | null = null;
+    const floored = (p: { x: number; y: number; z: number }): boolean => {
+      if (Math.abs(p.y - r.y) > 0.01) return true;
+      // Ground over the floor buries a slab; ground under it may have one laid over it.
+      const off = site.groundAt(p.x, p.z) - r.y;
+      if (off > FLOOR_MISS) return false;
+      if (off >= -FLOOR_MISS) return true;
+      slabs ??= pieces.slice(r.firstPiece, r.firstPiece + r.blocks).filter((q) => { const shape = q.kind.split("_")[1] as RuinShape; return (shape.startsWith("floor") || shape === "landing") && Math.abs(pieceMiddle(shape, q.y) + RUIN_SHAPES[shape][1] / 2 - r.y) <= 0.05; });
+      return slabs.some((q) => {
+        const [w, , d] = RUIN_SHAPES[q.kind.split("_")[1] as RuinShape], a = (q.yaw * Math.PI) / 180, dx = p.x - q.x, dz = p.z - q.z;
+        return Math.abs(dx * Math.cos(a) - dz * Math.sin(a)) <= w / 2 + 0.2 && Math.abs(dx * Math.sin(a) + dz * Math.cos(a)) <= d / 2 + 0.2;
+      });
+    };
+    const walked = (route: { points: readonly { x: number; y: number; z: number }[] }): boolean => route.points.every(floored);
+    const [rooms, escapes] = [r.rooms.filter(walked), r.escapes.filter(walked)];
+    dropped += r.rooms.length - rooms.length + r.escapes.length - escapes.length;
+    [r.rooms, r.escapes] = [rooms, escapes];
+  }
+  return dropped;
+}
+
 /** How near a line its ground storey is walked along a sample is walked on: one sample, as the ground between two is laid. */
 const WALKED = 2;
 
@@ -575,7 +614,8 @@ export function groundWalks(grid: Pick<Grid, "nx" | "nz" | "cell" | "x1" | "z1">
   const out = new Set<number>();
   const walk = (a: { x: number; z: number }, b: { x: number; z: number }): void => segmentSamples(grid, a, b, WALKED, (i) => out.add(i));
   for (const r of records) {
-    const low = (p: { y: number }): boolean => p.y <= r.y + 1;
+    // Under half a storey up: the ground storey's, a heap of rubble's top too, which reconcileRubble may lay at the floor.
+    const low = (p: { y: number }): boolean => p.y < r.y + 2;
     for (const route of [...r.rooms, ...r.escapes]) for (let k = 1; k < route.points.length; k++) if (low(route.points[k - 1]!) && low(route.points[k]!)) walk(route.points[k - 1]!, route.points[k]!);
     for (const a of r.approaches) walk(a.door, a.core);
   }

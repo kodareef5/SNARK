@@ -144,6 +144,61 @@ function inStairTile(route: Pick<Route, "x" | "z" | "yaw">, x: number, z: number
 }
 
 /**
+ * The storeys a stair's route reaches, as ruin-walk.ts walks it: each landing, then the floor past its top one. Its own
+ * `floors` where every such place `stands`; else the highest storey under it whose places hold a floor `now` and whose way
+ * off its landing is `clear` (a storey under the top was never walked off its landing); else 0, no route.
+ */
+export function stairReach(route: Route, stands: (x: number, y: number, z: number) => boolean, now: (x: number, y: number, z: number) => boolean, clear: (x: number, y: number, z: number) => boolean): number {
+  const a = (route.yaw * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  const at = (u: number, v: number, level: number): [number, number, number] => [route.x + u * c + v * s, route.y + level * 4, route.z - u * s + v * c];
+  const landings = (level: number): [number, number, number][] => [[-1.5, 3.25], [1.5, 3.25]].map(([u, v]) => at(u!, (level % 2 === 0 ? 1 : -1) * v!, level + 1));
+  const exits = (top: number): [number, number, number][] => [4.5, 5.5].map((v) => at(top % 2 === 0 ? -1.5 : 1.5, (top % 2 === 0 ? -1 : 1) * v, top));
+  const whole = (top: number, standing: (x: number, y: number, z: number) => boolean): boolean =>
+    exits(top).every((p) => standing(...p)) && Array.from({ length: top }, (_, level) => landings(level)).every((pair) => pair.every((p) => standing(...p)));
+  if (whole(route.floors, stands)) return route.floors;
+  const walkedOff = (top: number): boolean => [3.5, 4, 4.5, 5, 5.5].every((v) => clear(...at(top % 2 === 0 ? -1.5 : 1.5, (top % 2 === 0 ? -1 : 1) * v, top)));
+  for (let top = route.floors - 1; top >= 1; top--) if (whole(top, now) && walkedOff(top)) return top;
+  return 0;
+}
+
+/**
+ * Settles the stairs of a building laid in `m` after some of its pieces were taken away, `before` its pieces as laid: a
+ * stair that lost a floor it is walked onto is cut back to the storey it still reaches, its flights and landings over that
+ * taken away, or goes with all of them and its route; a door to a stair that went goes too (settleOpenings does as much
+ * for a street through a building). Returns how many stairs were cut back and gone, and doors gone.
+ */
+export function settleStairs(m: { pieces: StaticPiece[]; routes: Route[]; stairsAt: { floors: number }[]; entries: { coreX: number; coreZ: number }[]; alternatives: { entry: { coreX: number; coreZ: number } }[]; base: number }, before: readonly StaticPiece[]): { shortened: number; stairs: number; doors: number } {
+  const out = { shortened: 0, stairs: 0, doors: 0 };
+  if (m.routes.length === 0) return out;
+  const floorsOf = (list: readonly StaticPiece[]): Boxed[] => list.map(boxed).filter((b): b is Boxed => b !== null && (b.shape.startsWith("floor") || b.shape === "landing"));
+  const [was, now] = [floorsOf(before), floorsOf(m.pieces)];
+  const under = (b: Boxed, x: number, y: number, z: number): boolean => Math.abs(b.top - y) <= 0.35 && planGap(b, x, z) <= 0.2;
+  const floorNow = (x: number, y: number, z: number): boolean => now.some((b) => under(b, x, y, z));
+  const gone = (x: number, y: number, z: number): boolean => y > m.base + 1 && was.some((b) => under(b, x, y, z)) && !floorNow(x, y, z);
+  const live = m.pieces.map(boxed).filter((b): b is Boxed => b !== null);
+  const dropped: Route[] = [], cut = new Map<Route, number>();
+  for (let k = m.routes.length - 1; k >= 0; k--) {
+    const route = m.routes[k]!;
+    const clear = (x: number, y: number, z: number): boolean => !live.some((b) => !(STAIRS.has(b.shape) && inStairTile(route, b.p.x, b.p.z)) && b.foot < y + 1.8 && b.top > y + 0.4 && planGap(b, x, z) <= 0.45);
+    const top = stairReach(route, (x, y, z) => !gone(x, y, z), floorNow, clear);
+    if (top === route.floors) continue;
+    cut.set(route, top);
+    if (top > 0) { route.floors = m.stairsAt[k]!.floors = top; out.shortened++; continue; }
+    m.routes.splice(k, 1); m.stairsAt.splice(k, 1); dropped.push(route); out.stairs++;
+  }
+  if (cut.size === 0) return out;
+  const kept = m.pieces.filter((p) => {
+    const b = boxed(p);
+    return !b || !STAIRS.has(b.shape) || ![...cut].some(([route, top]) => b.top > route.y + top * 4 + 0.5 && inStairTile(route, p.x, p.z));
+  });
+  m.pieces.length = 0; m.pieces.push(...kept);
+  const toGone = (x: number, z: number): boolean => dropped.some((route) => inStairTile(route, x, z, 8.2));
+  for (let k = m.entries.length - 1; k >= 0; k--) if (toGone(m.entries[k]!.coreX, m.entries[k]!.coreZ)) { m.entries.splice(k, 1); out.doors++; }
+  for (let k = m.alternatives.length - 1; k >= 0; k--) if (toGone(m.alternatives[k]!.entry.coreX, m.alternatives[k]!.entry.coreZ)) m.alternatives.splice(k, 1);
+  return out;
+}
+
+/**
  * The places among `pieces[from..to)` of what a way to a door laid for itself (ruin-access.ts): its ramps and slabs, which
  * no tile placed, along its line from the street to the door and on to the core.
  */
@@ -320,25 +375,18 @@ export function settleOpenings(pieces: readonly StaticPiece[], records: RuinReco
       for (let n = 1; n < steps; n++) if (gone(p.x + ((q.x - p.x) * n) / steps, p.y + ((q.y - p.y) * n) / steps, p.z + ((q.z - p.z) * n) / steps)) return true;
       return false;
     });
-    // A stair whose flights stand but which lost a floor it is walked onto (ruin-walk.ts: each landing, then the floor
-    // past the top one) reaches as high as it still can, or is no route.
+    // A stair whose flights stand but which lost a floor it is walked onto reaches as high as it still can, or is no route.
     const reached = new Map<Route, number>();
     r.routes = r.routes.filter((route) => {
-      const a = (route.yaw * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
-      const at = (u: number, v: number, level: number): [number, number, number] => [route.x + u * c + v * s, route.y + level * 4, route.z - u * s + v * c];
-      const landings = (level: number): [number, number, number][] => [[-1.5, 3.25], [1.5, 3.25]].map(([u, v]) => at(u!, (level % 2 === 0 ? 1 : -1) * v!, level + 1));
-      const exits = (top: number): [number, number, number][] => [4.5, 5.5].map((v) => at(top % 2 === 0 ? -1.5 : 1.5, (top % 2 === 0 ? -1 : 1) * v, top));
-      const whole = (top: number, standing: (x: number, y: number, z: number) => boolean): boolean =>
-        exits(top).every((p) => standing(...p)) && Array.from({ length: top }, (_, level) => landings(level)).every((pair) => pair.every((p) => standing(...p)));
-      if (whole(route.floors, (x, y, z) => !gone(x, y, z))) return true;
-      // A storey below the top was never walked off its landing: the way onto its floor must be open too.
-      const walkedOff = (top: number): boolean => [3.5, 4, 4.5, 5, 5.5].every((v) => {
-        const [x, y, z] = at(top % 2 === 0 ? -1.5 : 1.5, (top % 2 === 0 ? -1 : 1) * v, top);
-        return !items.some((it) => !it.dead && it.b.foot < y + 1.8 && it.b.top > y + 0.4 && planGap(it.b, x, z) <= 0.45);
-      });
-      for (let top = route.floors - 1; top >= 1; top--) if (whole(top, floorNow) && walkedOff(top)) { route.floors = top; reached.set(route, top); tally.shortened++; return true; }
-      reached.set(route, 0);
-      return false;
+      // The way off a landing past what stands there, the stair's own flights aside: those over its new top go.
+      const clear = (x: number, y: number, z: number): boolean => !items.some((it) => !it.dead && !(STAIRS.has(it.b.shape) && inStairTile(route, it.b.p.x, it.b.p.z)) && it.b.foot < y + 1.8 && it.b.top > y + 0.4 && planGap(it.b, x, z) <= 0.45);
+      const top = stairReach(route, (x, y, z) => !gone(x, y, z), floorNow, clear);
+      if (top === route.floors) return true;
+      reached.set(route, top);
+      if (top === 0) return false;
+      route.floors = top;
+      tally.shortened++;
+      return true;
     });
     // The flights and landings over the storey a stair now reaches are in no route: they go.
     for (const [route, top] of reached) for (const it of items) {

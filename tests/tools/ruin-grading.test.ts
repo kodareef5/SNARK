@@ -7,7 +7,7 @@ import { S } from "../../tools/mapworld/ground.ts";
 import { DEPART, gradePassages, passageBand, type Passage } from "../../tools/mapworld/passages.ts";
 import { gradeApproaches } from "../../tools/mapworld/ruin-access.ts";
 import type { Frame } from "../../tools/mapworld/ruin-geometry.ts";
-import { cutToFloors, groundWalks, levelFloor, type RuinRecord } from "../../tools/mapworld/ruins.ts";
+import { cutToFloors, dropUnfloored, groundWalks, levelFloor, type RuinRecord } from "../../tools/mapworld/ruins.ts";
 import type { Site } from "../../tools/mapworld/statics.ts";
 
 const grid = gridAt([0, 0, 256, 256]), n = grid.nx * grid.nz;
@@ -126,4 +126,20 @@ test("a ground room's point by a sidewalk is walked at its floor: the samples it
   cutToFloors(site, [record], new Set());
   expect([height[at(110, 146)], height[at(108, 146)]]).toEqual([15, 15]);
   expect([height[at(112, 146)], height[at(106, 146)]]).toEqual([before[at(112, 146)], before[at(106, 146)]]);
+});
+
+test("a rubble room's way over its heaps is the ground storey's too, which a passage stays at the floor under", () => {
+  const rubble = { kind: "rubble", points: [{ x: 120, y: 20, z: 118 }, { x: 120, y: 20.7, z: 124 }, { x: 120, y: 21.1, z: 130 }, { x: 120, y: 20, z: 138 }] };
+  const walked = groundWalks(grid, [{ y: 20, rooms: [rubble], escapes: [], approaches: [] }] as unknown as RuinRecord[]);
+  expect([at(120, 130), at(120, 134)].every((i) => walked.has(i))).toBe(true);
+});
+
+test("a ground room with no floor under a point is given up: water, or a road's ground over it", () => {
+  // Water north of z = 140 and a road's ground half a metre up east of x = 150; a slab at the floor over the water at 130.
+  const groundAt = (x: number, z: number): number => (z > 140 ? 18 : x > 150 ? 20.5 : 20);
+  const room = (x: number, z: number, y = 20) => ({ kind: "suites", points: [{ x, y, z }, { x: x + 2, y, z }] });
+  const slab = { kind: "core:zruin_floor4_concrete", x: 131, y: 19.8, z: 145, yaw: 0 };
+  const record = { y: 20, firstPiece: 0, blocks: 1, rooms: [room(120, 145), room(130, 145), room(155, 120), room(120, 120), room(120, 145, 21.1)], escapes: [] } as unknown as RuinRecord;
+  expect(dropUnfloored({ groundAt }, [slab], [record])).toBe(2);
+  expect(record.rooms.map((r) => [r.points[0]!.x, r.points[0]!.z, r.points[0]!.y])).toEqual([[130, 145, 20], [120, 120, 20], [120, 145, 21.1]]);
 });

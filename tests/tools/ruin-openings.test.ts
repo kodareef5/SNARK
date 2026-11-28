@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { RUIN_SHAPES, ruinKind, type RuinShape } from "../../content/ruins.ts";
 import { readPassages, type Passage } from "../../tools/mapworld/passages.ts";
 import { clearCirculation } from "../../tools/mapworld/ruin-clearance.ts";
-import { LEAST_SHARE, PORTAL_SPAN, uprightMetres } from "../../tools/mapworld/ruin-openings.ts";
+import { LEAST_SHARE, PORTAL_SPAN, settleStairs, uprightMetres } from "../../tools/mapworld/ruin-openings.ts";
 import type { RuinRecord } from "../../tools/mapworld/ruins.ts";
 import type { StaticPiece } from "../../tools/mapworld/statics.ts";
 
@@ -231,4 +231,21 @@ test("the uprights a storey stands on are measured as the support rule measures 
   const counted = ["zlobby", "zstore", "zshutter", "zstorecut", "zdeck", "zgate", "wall4", "pier16", "fin4"].map(uprightMetres);
   expect(counted).toEqual([8, 8, 8, 8, 8, 8, 4, 1.2, 1.2]);
   expect(["sill8", "beam8", "floor8", "zparapet8", "trim8", "flight"].map(uprightMetres)).toEqual([0, 0, 0, 0, 0, 0]);
+});
+
+test("a stair whose exit floor a cut took is cut back to the storey it reaches, or goes with its door", () => {
+  // A stair of two flights in the tile round (128, 128), its exit floors past its first and second landings.
+  const stair = [piece("floor8", 128, -0.2, 128), piece("flight", 126.5, 2, 127.5), piece("landing", 128, 3.8, 131), piece("flight", 129.5, 6, 128.5, 180), piece("landing", 128, 7.8, 125)];
+  const first = piece("floor4", 130, 3.8, 134), second = piece("floor4", 126, 7.8, 122);
+  const laid = (gone: readonly StaticPiece[]) => {
+    const before = [...stair, first, second];
+    const m = { pieces: before.filter((p) => !gone.includes(p)), routes: [{ x: 128, y: 0, z: 128, yaw: 0, floors: 2 }], stairsAt: [{ i: 1, j: 1, floors: 2, escape: false }], entries: [{ x: 128, y: 0, z: 136, yaw: 0, coreX: 128, coreZ: 128 }], alternatives: [], base: 0 };
+    return { m, left: settleStairs(m, before) };
+  };
+  const cut = laid([second]);
+  expect([cut.left, cut.m.routes, cut.m.stairsAt[0]!.floors, cut.m.entries.length]).toEqual([{ shortened: 1, stairs: 0, doors: 0 }, [{ x: 128, y: 0, z: 128, yaw: 0, floors: 1 }], 1, 1]);
+  expect(cut.m.pieces.filter((p) => shapeOf(p) === "flight" || shapeOf(p) === "landing").map((p) => top(p))).toEqual([4, 4]);
+  const gone = laid([first, second]);
+  expect([gone.left, gone.m.routes, gone.m.entries]).toEqual([{ shortened: 0, stairs: 1, doors: 1 }, [], []]);
+  expect(gone.m.pieces.map(shapeOf)).toEqual(["floor8"]);
 });
