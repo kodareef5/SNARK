@@ -103,7 +103,8 @@ const TEK: Head = { id: "core:turret_tek_head", ring: 0.32, up: 0.1, ahead: 0.6,
 /** The ring and its yoke, whose arms hold the gun's trunnion. */
 function ring(l: Lod, h: Head, sides: number): void {
   const yoke = h.ring * 0.58;
-  if (sides < 4) l.box(0, 0.04, 0, h.ring, 0.04, h.ring, h.dark, RING);
+  // A square across the circle, its corners and sides about as far out and in.
+  if (sides < 4) l.box(0, 0.04, 0, h.ring * 0.84, 0.04, h.ring * 0.84, h.dark, RING);
   else {
     l.upright(0, 0, 0, 0.06, h.ring, sides, h.dark, RING);
     if (sides > 8) l.upright(0, 0, 0.06, 0.1, h.ring * 0.74, sides, h.body, RING);
