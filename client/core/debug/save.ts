@@ -149,7 +149,7 @@ export async function saveCapture(d: DebugBar, words: string, local: boolean, fu
       ...(e.causes && e.count > 1 ? { causes: causesOf(e).map((c) => ({ slot: d.causeName(c.cause), count: c.count, ms: Math.round(c.ms * 100) / 100, frame: Math.round(c.frame * 100) / 100 })) } : {}),
     })),
   };
-  const net = d.net.record(from, from), assets = requestsRecord(d, from, span);
+  const net = d.net.record(from, from), assets = requestsRecord(d, from, span), governor = governorOf(app, from);
   const chosenAt = d.chosenAt, chosenEvent = player && d.chosenEvent?.kind === EV_TICK ? null : d.chosenEvent;
   // An admin's ZIP holds the server's state as the bar last got it. An upload does not: the server writes its own server.json.
   const server = local && admin && d.server ? serverRecord(d.server, d.serverAt - from) : null;
@@ -165,7 +165,7 @@ export async function saveCapture(d: DebugBar, words: string, local: boolean, fu
   if (big) perfRecord.census[0]!.shot = pictures.length - 1;
   const s = app.session;
   const report: Report = {
-    version: REPORT_VERSION, kind: "capture", began: Math.round(wallFrom), ms: span, ...head.head, governor: governorOf(app, from), map: { id: s.world?.mapId ?? "" }, build: port.build, shots,
+    version: REPORT_VERSION, kind: "capture", began: Math.round(wallFrom), ms: span, ...head.head, governor, map: { id: s.world?.mapId ?? "" }, build: port.build, shots,
     ...(chosenAt >= from && chosenAt <= head.at && shots.length > 0 ? { chosen: chosenOf(chosenAt - from, chosenEvent, shots) } : {}),
     text: words ? [{ at: span, line: words }] : [], voice: { segments: [] },
   };
