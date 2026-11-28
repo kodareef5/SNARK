@@ -165,6 +165,8 @@ export class Draws {
   /** The depth ranges of each draw made so far, a bit each by PASS_, and how many draws are in both. */
   readonly passOf = new Uint8Array(MAX_DRAWS);
   doubled = 0;
+  /** Room kept for draws a later pass makes (`keep`), which no draw made before then may take. */
+  kept = 0;
   /**
    * For putting the draws in order: the packet's columns of draws as their bits, room for one of them as made, each
    * draw's place in each range (its step, an opaque step's cut-outs a place after its other draws), where each place
@@ -220,8 +222,19 @@ export class Draws {
   /** Before a frame's first draw. */
   begin(): void {
     this.doubled = 0;
+    this.kept = 0;
     this.boxed.fill(0);
     this.nearAt = 0;
+  }
+
+  /** Keeps room for `draws` more, each copy in a second range counted, or counts one draw left out where there is none. */
+  keep(draws: number): boolean {
+    if (this.packet.drawCount + this.doubled + this.kept + draws > MAX_DRAWS) {
+      this.packet.dropped++;
+      return false;
+    }
+    this.kept += draws;
+    return true;
   }
 
   /**
@@ -239,7 +252,7 @@ export class Draws {
     const p = this.packet;
     const n = p.drawCount;
     const copies = passes === (NEAR | FAR) ? 2 : 1;
-    if (n + this.doubled + copies > MAX_DRAWS) {
+    if (n + this.doubled + this.kept + copies > MAX_DRAWS) {
       p.dropped++;
       return;
     }
@@ -270,7 +283,7 @@ export class Draws {
     const parts = ranged ? this.unhidden(this.parts(over, runs, top !== lod, leaves), zones, hide) : this.parts(over, runs, top !== lod, leaves);
     const draws = parts.length / 4;
     // A mesh the frame has no room for all of is left out whole.
-    if (n + this.doubled + draws * copies > MAX_DRAWS) {
+    if (n + this.doubled + this.kept + draws * copies > MAX_DRAWS) {
       p.dropped++;
       return;
     }
@@ -399,7 +412,7 @@ export class Draws {
     const d = p.drawCount;
     if (count === 0) return;
     const copies = passes === (NEAR | FAR) ? 2 : 1;
-    if (d + this.doubled + copies > MAX_DRAWS) {
+    if (d + this.doubled + this.kept + copies > MAX_DRAWS) {
       p.dropped++;
       return;
     }
@@ -424,7 +437,7 @@ export class Draws {
     const d = p.drawCount;
     if (count === 0) return;
     const copies = passes === (NEAR | FAR) ? 2 : 1;
-    if (d + this.doubled + copies > MAX_DRAWS) {
+    if (d + this.doubled + this.kept + copies > MAX_DRAWS) {
       p.dropped++;
       return;
     }
