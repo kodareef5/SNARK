@@ -352,7 +352,7 @@ export const MAX_CONTACTS = 12;
 export const MAX_WATER_MARKS = 12;
 /** Things meeting water the frame block holds, each its own slots apart from the marks (water-rings.ts), and its vec4 lanes. */
 export const MAX_WATER_HITS = 8;
-export const WATER_HIT_LANES = 3;
+export const WATER_HIT_LANES = 4;
 export const MAX_TIRE_CONTACTS = 8;
 
 /** The supply drops' streaks in the sky a frame holds, and the vec4 lanes of their section (`drops`). */
@@ -628,9 +628,10 @@ export const FIRES_AT = SECTION.fires;
 export const MIRAGE_AT = SECTION.mirage;
 /**
  * fHits and fWaterHits: how many things meeting water the frame holds (water-rings.ts) and how many of the first of them
- * rain drops, then three lanes each: its
+ * rain drops, then four lanes each: its
  * place from the eye, x and z, its level from the eye and its age in seconds; its size, its ring's slope now, its foam
- * now and the foam's radius; its drops' slope, its seed, the seconds its drops land over and the metres it reaches.
+ * now and the foam's radius; its drops' slope, its seed, the share of its foam's life gone and the metres it reaches;
+ * its foam's outline (water-rings.ts foamLobes).
  */
 export const WATER_HIT_COUNT = SECTION.waterHits;
 export const WATER_HITS_AT = SECTION.waterHits + 4;

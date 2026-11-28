@@ -2,7 +2,7 @@
 // the frame block gives them.
 import { expect, test } from "bun:test";
 import { FRAME_FLOATS, MAX_WATER_HITS, WATER_HIT_COUNT, WATER_HITS_AT, WATER_HIT_LANES } from "../../client/core/render/packet.ts";
-import { BOOT, GRAVITY, KMAX, WaterRings, foamLife, foamPatch, rainLife, rainSlope, rainSpan, ringLife, ringSlope, ringWave, waterHitsAt } from "../../client/core/render/water-rings.ts";
+import { BOOT, GRAVITY, KMAX, WaterRings, foamLeft, foamLife, foamLobes, foamPatch, foamRadius, rainLife, rainSlope, rainSpan, ringLife, ringSlope, ringWave, waterHitsAt } from "../../client/core/render/water-rings.ts";
 import { WaterHitRing } from "../../client/core/water-hits.ts";
 
 /** The radius where the packet's share is most at age `t`, over water `depth` deep, seen finely. */
@@ -15,11 +15,11 @@ function peak(t: number, size: number, depth: number): number {
   return at;
 }
 
-test("in deep water a ring's strongest waves travel at half the root of g L, so a larger hit's ring runs ahead", () => {
+test("in deep water a ring's strongest waves are those of kL near 2 at their group speed, so a larger hit's runs ahead", () => {
   for (const size of [0.4, 1.7]) {
-    const t = 3, ideal = (t * Math.sqrt(GRAVITY * size)) / 2;
+    const t = 3, ideal = t * Math.sqrt((GRAVITY * size) / 8);
     // The spread L / (L + r) pulls the peak in a little.
-    expect(peak(t, size, 200) / ideal).toBeGreaterThan(0.75);
+    expect(peak(t, size, 200) / ideal).toBeGreaterThan(0.7);
     expect(peak(t, size, 200) / ideal).toBeLessThan(1.05);
   }
   expect(peak(3, 1.7, 200) / peak(3, 0.4, 200)).toBeCloseTo(Math.sqrt(1.7 / 0.4), 0);
@@ -31,8 +31,8 @@ test("in shallow water no wave outruns the root of g times the depth, and the wa
   const t = 2, depth = 0.2, front = t * Math.sqrt(GRAVITY * depth);
   expect(ringWave(front * 1.01, t, 1.7, depth, 1e6).weight).toBe(0);
   expect(ringWave(front * 0.98, t, 1.7, depth, 1e6).weight).toBeGreaterThan(0.05);
-  // In deep water the same hit's waves are well past that radius.
-  expect(peak(t, 1.7, 200)).toBeGreaterThan(front);
+  // In deep water the same hit's long waves are past that radius.
+  expect(ringWave(front * 1.2, t, 1.7, 200, 1e6).weight).toBeGreaterThan(0.05);
   // At the same radius, shallow waves are shorter than deep ones: the packet crowds.
   expect(ringWave(front * 0.6, t, 0.4, depth, 1e6).k).toBeGreaterThan(ringWave(front * 0.6, t, 0.4, 200, 1e6).k);
 });
@@ -43,6 +43,19 @@ test("waves shorter than a pixel can show are cut, so a coarse pixel sees none o
   expect(far / near).toBeLessThan(1e-3);
 });
 
+test("a rex's plunge shows a few crests spreading over several seconds", () => {
+  const crests = (t: number): number => {
+    let n = 0, last = 0;
+    for (let r = 0.05; r < 40; r += 0.01) {
+      const w = ringWave(r, t, 1.7, 200, KMAX / 0.02), v = w.weight * Math.sin(w.phase);
+      if (w.weight > 0.03 && last !== 0 && Math.sign(v) !== Math.sign(last)) n++;
+      last = v;
+    }
+    return n / 2;
+  };
+  expect([crests(3) >= 2, crests(6) >= 3, crests(6) > crests(3)]).toEqual([true, true, true]);
+});
+
 test("a ring is as strong as the body is large and fast: a rex plunge far stronger than a boot step", () => {
   const rex = ringSlope("plunge", 1.7, 8), boot = ringSlope("step", BOOT, 0.7), man = ringSlope("plunge", 0.4, 5);
   expect(rex).toBeGreaterThan(4 * boot);
@@ -51,14 +64,30 @@ test("a ring is as strong as the body is large and fast: a rex plunge far strong
   expect([ringLife(BOOT), ringLife(1.7) > 8]).toEqual([2.6, true]);
 });
 
-test("foam lasts about 4 s for a boot and 9 s for a rex, starts 1.5 sizes wide and spreads", () => {
+test("foam lasts about 4 s for a boot and 9 s for a rex, starts 1.5 sizes wide and drifts out", () => {
   expect(foamLife(BOOT)).toBeCloseTo(4, 1);
   expect(foamLife(1.7)).toBeCloseTo(9, 1);
   const life = foamLife(1.7);
-  expect(foamPatch(0, 0.01, 1.7, life)).toBeGreaterThan(0.99);
-  expect(foamPatch(0.75 * 1.7 * 1.02, 0.01, 1.7, life)).toBeLessThan(0.05);
-  expect(foamPatch(1.7, life * 0.5, 1.7, life)).toBeGreaterThan(0.1);
-  expect([foamPatch(0, life, 1.7, life), foamPatch(0, life + 1, 1.7, life)]).toEqual([0, 0]);
+  expect(foamRadius(0, 1.7, life)).toBeCloseTo(0.75 * 1.7, 5);
+  expect(foamRadius(life / 2, 1.7, life)).toBeGreaterThan(2 * foamRadius(0, 1.7, life));
+  expect([foamRadius(life, 1.7, life), foamLeft(life, life)]).toEqual([0, 0]);
+});
+
+test("a foam patch is an uneven blotch: its outline wanders, its core is off the middle, and it ages into a ring of lace", () => {
+  const radius = foamRadius(0.05, 1.7, foamLife(1.7)), lobes = foamLobes(77);
+  // Round a circle at 90% of its radius: foam on some ways out, none on others.
+  const round = Array.from({ length: 72 }, (_, i) => foamPatch(0.9 * radius * Math.cos(i / 11.46), 0.9 * radius * Math.sin(i / 11.46), radius, 0.01, lobes));
+  expect(Math.max(...round)).toBeGreaterThan(0.1);
+  expect(Math.min(...round)).toBeLessThan(0.02);
+  // The solid core: strongest where the outline's three lobes push it, not at the middle.
+  const at = (x: number, z: number) => foamPatch(x, z, radius, 0.01, lobes);
+  expect(at(2 * radius * lobes[2]!, 2 * radius * lobes[3]!)).toBeGreaterThan(at(-2 * radius * lobes[2]!, -2 * radius * lobes[3]!));
+  // Late in its life the middle is clear and lace lies further out.
+  const late = foamRadius(0.8 * foamLife(1.7), 1.7, foamLife(1.7));
+  expect(foamPatch(0.01, 0, late, 0.8, lobes)).toBeLessThan(0.05);
+  expect(Math.max(...Array.from({ length: 200 }, (_, i) => foamPatch(0.85 * late * Math.cos(i / 31.8), 0.85 * late * Math.sin(i / 31.8), late, 0.8, lobes)))).toBeGreaterThan(0.05);
+  // Another seed, another outline.
+  expect(foamLobes(78)).not.toEqual(lobes);
 });
 
 test("drops land round a plunge for a second or so, inside 3 sizes, and stop after their time", () => {
@@ -106,7 +135,7 @@ test("the hits written are the nearest that matter, each in its own lanes, and t
   // Its ring, foam and rain where the twin reads them.
   const out = { slopeX: 0, slopeZ: 0, foam: 0, churn: 0 };
   waterHitsAt(f, 60, -3, 0.3, 50, 0.01, out);
-  expect(out.foam).toBeGreaterThan(1);
+  expect(out.foam).toBeGreaterThan(0.5);
   const other = { slopeX: 0, slopeZ: 0, foam: 0, churn: 0 };
   waterHitsAt(f, 60, 0, 0.3, 50, 0.01, other);
   expect(other).toEqual({ slopeX: 0, slopeZ: 0, foam: 0, churn: 0 });

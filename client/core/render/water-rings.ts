@@ -5,7 +5,8 @@
 //
 // The ring is Cauchy and Poisson's: after a disturbance of size L, at radius r and age t, deep water carries the waves
 // whose group velocity is r / t, of wavenumber k = g t² / (4 r²), and phase k r - ω t. Their share is the disturbance's
-// spectrum, (kL)² exp(-(kL)²), cut where a pixel is too coarse to show them. In shallow water no wave outruns
+// spectrum, rising as (kL)³ to kL about 2 and falling slowly past it (RING_TAIL), as a splash's collapse and curtain
+// add short waves; it is cut where a pixel is too coarse to show them. In shallow water no wave outruns
 // sqrt(g × depth): k comes from the finite-depth group velocity, by a fit (FIT), so rings in a pool or on a beach slow
 // and crowd behind their front.
 
@@ -31,11 +32,19 @@ export const RING_LIFE = 2.6;
 const RING_DECAY = 0.4;
 /** Rings reach out at REACH_SPEED times sqrt(g L): past it kL is under KL[0] in deep water. */
 const REACH_SPEED = 1.3;
+/** Past kL of about 2 the packet's slope falls by e every RING_TAIL of kL; RING_NORM makes its most 1. */
+const RING_TAIL = 6;
+const RING_NORM = 1.56;
 /** A foam patch lasts FOAM_LIFE[0] + FOAM_LIFE[1] sqrt(L) seconds: 4 for a boot, 9 for a rex. */
 export const FOAM_LIFE = [2.2, 5.2] as const;
-/** Its radius, in sizes: FOAM_WIDE at first, FOAM_SPREAD more by the root of its age over its life. */
+/** Its radius, in sizes: FOAM_WIDE at first, FOAM_SPREAD more by the root of its age over its life, drifting out with the rings. */
 export const FOAM_WIDE = 0.75;
-const FOAM_SPREAD = 1.4;
+const FOAM_SPREAD = 1.6;
+/** Its outline: two and three lobes, each of up to LOBES of the radius, and ragged by waves about FOAM_RAG sizes long. */
+const LOBES = [0.22, 0.14] as const;
+const FOAM_RAG = 0.35;
+/** The edge and the core reach no further than FOAM_EDGE radii out. */
+export const FOAM_EDGE = 1.55;
 /** Drops land for RAIN_SPAN sqrt(L) seconds, each a ring for RAIN_DROP seconds, from RAIN_IN to RAIN_OUT sizes out. */
 export const RAIN_SPAN = 0.8;
 export const RAIN_DROP = 0.45;
@@ -48,10 +57,11 @@ const RAIN_DENSITY = 0.55;
 const REACH = 80;
 const FADE = 12;
 const LIVE = 32;
-/** Hits whose drops are drawn at once, the nearest. */
+/** Hits whose drops are drawn at once, and whose foam is, the nearest. */
 export const RAIN_HITS = 2;
+export const FOAM_HITS = 4;
 /** Waves of kL outside KL carry under a hundredth of the packet's most: they are not worked out. */
-export const KL = [0.15, 3.2] as const;
+export const KL = [0.15, 18] as const;
 /** Water shallower than SHOAL metres shows no ring, as the trails' marks: they fade in over 1.5 cm to 24 cm. */
 const SHOAL = [0.015, 0.24] as const;
 
@@ -104,7 +114,7 @@ export function ringWave(r: number, t: number, size: number, depth: number, kMax
   if (kl < KL[0] || kl > KL[1]) return out;
   out.k = k;
   out.phase = k * r - t * Math.sqrt(GRAVITY * k * (k * d < DEEP ? Math.tanh(k * d) : 1));
-  out.weight = Math.E * kl * kl * kl * Math.exp(-k * k * (size * size + 1 / (kMax * kMax))) * (size / (size + r)) * smooth(SHOAL[0], SHOAL[1], depth);
+  out.weight = ((RING_NORM * kl * kl * kl) / (1 + kl * kl * kl)) * Math.exp(-kl / RING_TAIL - (k * k) / (kMax * kMax)) * (size / (size + r)) * smooth(SHOAL[0], SHOAL[1], depth);
   return out;
 }
 
@@ -112,10 +122,39 @@ export function ringWave(r: number, t: number, size: number, depth: number, kMax
 export const foamRadius = (t: number, size: number, life: number): number => (t >= life || t < 0 ? 0 : size * (FOAM_WIDE + FOAM_SPREAD * Math.sqrt(t / life)));
 export const foamLeft = (t: number, life: number): number => (t >= life || t < 0 ? 0 : (1 - t / life) * Math.sqrt(1 - t / life));
 
-/** The twin of the foam patch: its share at radius `r` and age `t`, of a patch of `size` that lasts `life`, before its strength. */
-export function foamPatch(r: number, t: number, size: number, life: number): number {
-  const radius = foamRadius(t, size, life);
-  return r < radius ? foamLeft(t, life) * (1 - smooth(0.55 * radius, radius, r)) : 0;
+/** A hit's outline from its seed: the two lobes' and the three lobes' cosine and sine parts. */
+export function foamLobes(seed: number, out: number[] = [0, 0, 0, 0]): number[] {
+  const h = rainHash(seed & 0xffff, seed >>> 16, 0x5bd1e995);
+  const a2 = LOBES[0] * (0.5 + 0.5 * ((h >>> 24) / 255)), b2 = (((h >>> 16) & 255) / 256) * 2 * Math.PI;
+  const a3 = LOBES[1] * (0.4 + 0.6 * (((h >>> 8) & 255) / 255)), b3 = ((h & 255) / 256) * 2 * Math.PI;
+  out[0] = a2 * Math.cos(b2);
+  out[1] = a2 * Math.sin(b2);
+  out[2] = a3 * Math.cos(b3);
+  out[3] = a3 * Math.sin(b3);
+  return out;
+}
+
+/**
+ * The twin of the foam patch: its share at `dx`, `dz` from the hit, of a patch `radius` wide (foamRadius) a share `s`
+ * through its life, its outline `lobes` (foamLobes), before its strength. Its outline wanders, its edge breaks into
+ * streaks, its solid core is smaller and off the middle, and as it ages a hole opens in it, leaving a ring of lace.
+ */
+export function foamPatch(dx: number, dz: number, radius: number, s: number, lobes: ArrayLike<number>): number {
+  const r = Math.sqrt(Math.max(dx * dx + dz * dz, 1e-6));
+  if (s >= 1 || r >= FOAM_EDGE * radius) return 0;
+  const ux = dx / r, uz = dz / r, size = radius / (FOAM_WIDE + FOAM_SPREAD * Math.sqrt(s));
+  const wander = lobes[0]! * (ux * ux - uz * uz) + lobes[1]! * 2 * ux * uz + lobes[2]! * ux * (4 * ux * ux - 3) + lobes[3]! * uz * (3 - 4 * uz * uz);
+  // Crossed waves for its ragged outline and streaks out along it: a noise's look for a few sines, not its hashes.
+  const qx = dx / (FOAM_RAG * size) + 50 * lobes[2]!, qz = dz / (FOAM_RAG * size) + 50 * lobes[3]!;
+  const rag = 0.5 + 0.25 * (Math.sin(1.9 * qx + 1.1 * qz) + Math.sin(2.1 * qz - 1.3 * qx));
+  const streak = 0.5 + 0.25 * (Math.sin(ux * (11 + 40 * lobes[0]!) + uz * (5 + 40 * lobes[1]!)) + Math.sin(ux * (-4 + 40 * lobes[1]!) + uz * (13 + 40 * lobes[0]!)));
+  const e = r / (radius * (1 + wander + 0.3 * (rag - 0.5)));
+  const hole = 1.05 * Math.sqrt(s) * Math.sqrt(Math.sqrt(s));
+  const edge = smooth(0.45, 1, e);
+  const body = (1 - smooth(0.35, 1, e)) * smooth(hole - 0.3, hole, e) * (1 + (0.3 + 1.4 * streak - 1) * edge);
+  const cx = dx - 2 * radius * lobes[2]!, cz = dz - 2 * radius * lobes[3]!;
+  const core = (1 - smooth(0, 0.5, Math.sqrt(cx * cx + cz * cz) / radius)) * (1 - s) * (1 - s);
+  return Math.max(0.62 * body, core);
 }
 
 /** The twin of rainHash: a hash of a drop's cell and the hit's seed. */
@@ -169,6 +208,7 @@ export interface HitShare {
 }
 
 const wave: RingWave = { k: 0, phase: 0, weight: 0 };
+const lobes = [0, 0, 0, 0];
 const rain = [0, 0];
 
 /**
@@ -192,13 +232,13 @@ export function waterHitsAt(frame: Float32Array, rx: number, ry: number, rz: num
       out.slopeZ -= uz * ring;
     }
     const radius = frame[at + 7]!;
-    if (r < radius) {
-      const froth = frame[at + 6]! * (1 - smooth(0.55 * radius, radius, r));
+    if (r < FOAM_EDGE * radius) {
+      const froth = frame[at + 6]! * foamPatch(dx, dz, radius, frame[at + 10]!, frame.subarray(at + 12, at + 16));
       out.foam = Math.max(out.foam, froth);
       out.churn = Math.max(out.churn, Math.min(1, froth));
     }
     if (frame[at + 8]! > 0) {
-      rainSlope(dx, dz, t, size, frame[at + 9]!, frame[at + 10]!, wide, rain);
+      rainSlope(dx, dz, t, size, frame[at + 9]!, rainSpan(size), wide, rain);
       out.slopeX += frame[at + 8]! * rain[0]!;
       out.slopeZ += frame[at + 8]! * rain[1]!;
     }
@@ -235,11 +275,31 @@ void waterHits(vec3 rel, float depth, float wide, inout vec2 slope, inout float 
       float kl = k * size;
       if (kl > ${g(KL[0])} && kl < ${g(KL[1])}) {
       float phase = k * r - t * sqrt(${g(GRAVITY)} * k * (k * d < ${g(DEEP)} ? tanh(k * d) : 1.0));
-      slope -= dir * (b.y * ${g(Math.E)} * kl * kl * kl * exp(-k * k * (size * size + cut * cut)) * (size / (size + r)) * shoal * sin(phase));
+      slope -= dir * (b.y * ${g(RING_NORM)} * kl * kl * kl / (1.0 + kl * kl * kl) * exp(-kl * ${g(1 / RING_TAIL)} - k * k * cut * cut) * (size / (size + r)) * shoal * sin(phase));
       }
     }
-    if (r < b.w) {
-      float froth = b.z * (1.0 - smoothstep(0.55 * b.w, b.w, r));
+  }
+  // The foam, in a loop of its own over the first FOAM_HITS: in the rings' loop it costs the rings' pixels too.
+  for (int i = 0; i < ${FOAM_HITS}; i++) {
+    if (i >= n) break;
+    vec4 a = fWaterHits[${WATER_HIT_LANES}*i], b = fWaterHits[${WATER_HIT_LANES}*i+1];
+    float s = fWaterHits[${WATER_HIT_LANES}*i+2].z;
+    vec2 p = rel.xz - a.xy;
+    float r2 = dot(p, p), edge = ${g(FOAM_EDGE)} * b.w;
+    if (abs(rel.y - a.z) > 0.12 || r2 >= edge * edge || s >= 1.0) continue;
+    float ir = inversesqrt(max(r2, 1e-6)), r = r2 * ir;
+    vec2 dir = p * ir;
+    {
+      vec4 lobes = fWaterHits[${WATER_HIT_LANES}*i+3];
+      float grown = b.w / (${g(FOAM_WIDE)} + ${g(FOAM_SPREAD)} * sqrt(s)) * ${g(FOAM_RAG)};
+      float wander = lobes.x * (dir.x * dir.x - dir.y * dir.y) + lobes.y * 2.0 * dir.x * dir.y + lobes.z * dir.x * (4.0 * dir.x * dir.x - 3.0) + lobes.w * dir.y * (3.0 - 4.0 * dir.y * dir.y);
+      vec2 q = p / grown + 50.0 * lobes.zw;
+      float rag = 0.5 + 0.25 * (sin(1.9 * q.x + 1.1 * q.y) + sin(2.1 * q.y - 1.3 * q.x));
+      float streak = 0.5 + 0.25 * (sin(dot(dir, vec2(11.0, 5.0) + 40.0 * lobes.xy)) + sin(dot(dir, vec2(-4.0, 13.0) + 40.0 * lobes.yx)));
+      float e = r / (b.w * (1.0 + wander + 0.3 * (rag - 0.5))), hole = 1.05 * sqrt(s) * sqrt(sqrt(s));
+      float body = (1.0 - smoothstep(0.35, 1.0, e)) * smoothstep(hole - 0.3, hole, e) * (1.0 + (0.3 + 1.4 * streak - 1.0) * smoothstep(0.45, 1.0, e));
+      float core = (1.0 - smoothstep(0.0, 0.5, length(p - 2.0 * b.w * lobes.zw) / b.w)) * (1.0 - s) * (1.0 - s);
+      float froth = b.z * max(0.62 * body, core);
       foam = max(foam, froth);
       churn = max(churn, min(1.0, froth));
     }
@@ -256,7 +316,7 @@ void waterHits(vec3 rel, float depth, float wide, inout vec2 slope, inout float 
       vec2 q = p / cell + 256.0, id = floor(q);
       uint h = rainHash(uvec2(id), uint(c.y));
       if (float(h >> 24u) >= ${g(RAIN_DENSITY * 256)}) continue;
-      float age = (a.w - float((h >> 12u) & 4095u) * ${g(1 / 4096)} * c.z) / ${g(RAIN_DROP)};
+      float age = (a.w - float((h >> 12u) & 4095u) * ${g(1 / 4096)} * ${g(RAIN_SPAN)} * sqrt(size)) / ${g(RAIN_DROP)};
       if (age <= 0.0 || age >= 1.0) continue;
       vec2 at = q - id - 0.5 - (vec2(float((h >> 6u) & 63u), float(h & 63u)) * ${g(1 / 64)} - 0.5) * 0.08;
       float dist = max(length(at), 1e-4), band = 0.08 + 0.06 * age, w = (dist - (0.05 + 0.28 * age)) / band;
@@ -393,12 +453,14 @@ export class WaterRings {
       f[a + 3] = age;
       f[a + 4] = l.size;
       f[a + 5] = ringOn ? l.ring * Math.exp(-age / (RING_DECAY * l.ringLife)) * (1 - (age / l.ringLife) ** 2) * fade : 0;
-      f[a + 6] = l.foam * foamLeft(age, l.foamLife) * fade;
+      f[a + 6] = s < FOAM_HITS ? l.foam * foamLeft(age, l.foamLife) * fade : 0;
       f[a + 7] = foamRadius(age, l.foamSize, l.foamLife);
       f[a + 8] = rainOn && s < raining ? l.rain * fade : 0;
       f[a + 9] = l.seed;
-      f[a + 10] = rainSpan(l.size);
-      f[a + 11] = Math.max(ringOn ? REACH_SPEED * Math.sqrt(GRAVITY * l.size) * age + 2 * l.size : 0, f[a + 7]!, rainOn ? RAIN_OUT * l.size : 0);
+      f[a + 10] = Math.min(1, age / l.foamLife);
+      f[a + 11] = Math.max(ringOn ? REACH_SPEED * Math.sqrt(GRAVITY * l.size) * age + 2 * l.size : 0, FOAM_EDGE * f[a + 7]!, rainOn ? RAIN_OUT * l.size : 0);
+      foamLobes(l.seed, lobes);
+      f.set(lobes, a + 12);
     }
     f[WATER_HIT_COUNT] = n;
     f[WATER_HIT_COUNT + 1] = raining;

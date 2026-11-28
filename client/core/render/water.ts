@@ -17,6 +17,7 @@ import { type Bank, BANK_FAR, MURK, MURK_CLEAR, bankFade, bankGlsl, bankMurk, ba
 import { SWASH_GLSL, swashFrame } from "./swash.ts";
 import { WATER_TRAILS_GLSL } from "./water-trails.ts";
 import { WATER_HITS_GLSL } from "./water-rings.ts";
+import { foamNoise } from "./foam-noise.ts";
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
 import { AIR, hazed } from "./atmosphere.ts";
 import { SEE_THROUGH_SPLIT } from "./glsl.ts";
@@ -228,22 +229,6 @@ export function seaBank(frame: Float32Array, hf: Heightfield, size: GroundSize, 
   for (let k = 0; k < 4; k++) cornerTints[k] = t.tint[t.off + (b + (k >> 1)) * t.stride + a + (k & 1)]!;
   const level = frame[FRAME.sea]! + (frame[FRAME.eyeHeight]! + ry) / frame[FRAME.sea + 1]!;
   return shoreBank(corners, cornerTints, cu - i, cv - j, level, size.cell[SOURCE_WINDOW]!, hf.stepY, fine, out);
-}
-
-/** A hash of the cell `x`, `y` of a noise of `n` cells a side that tiles, `n` a power of two, 0 to 1. */
-function foamHash(x: number, y: number, n: number): number {
-  let h = (Math.imul(x & (n - 1), 1597334677) ^ Math.imul(y & (n - 1), 3812015801)) >>> 0;
-  h = Math.imul(h ^ (h >>> 16), 2246822519) >>> 0;
-  return ((h ^ (h >>> 13)) >>> 8) / 16777216;
-}
-
-/** That noise at `x`, `y` in its cells, eased between its cells' corners. */
-function foamNoise(x: number, y: number, n: number): number {
-  const i = Math.floor(x), j = Math.floor(y);
-  const fx = (x - i) * (x - i) * (3 - 2 * (x - i)), fy = (y - j) * (y - j) * (3 - 2 * (y - j));
-  const a = foamHash(i, j, n) * (1 - fx) + foamHash(i + 1, j, n) * fx;
-  const b = foamHash(i, j + 1, n) * (1 - fx) + foamHash(i + 1, j + 1, n) * fx;
-  return a * (1 - fy) + b * fy;
 }
 
 const unit = (x: number): number => Math.max(0, Math.min(1, x));
