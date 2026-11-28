@@ -1,11 +1,13 @@
-// Blows written as key poses: a punch with either hand, a hatchet's chop, a pick's blow, and how a tool is carried.
-// A key says where the wrists are and how the tool lies at one tick. Between keys the wrists run on a smooth curve and
-// every frame is solved from them, so each pose between two keys is a pose of its own and not a mix of two.
+// Blows written as key poses: a punch with either hand, a hatchet's chop, a pick's blow, a soul ball's cast, and how a
+// tool or a ball is carried. A key says where the wrists are and how the tool lies at one tick. Between keys the wrists
+// run on a smooth curve and every frame is solved from them, so each pose between two keys is a pose of its own and not
+// a mix of two.
 // Model space: +Z ahead, +X the body's left, +Y up, the ground at 0. Only exactly rounded arithmetic.
 
 import { clamp, detAtan2 } from "../math/scalar.ts";
 import { quatMulConj, quatNlerp, quatRotate } from "../math/quat.ts";
-import { HOLD_HANDS, HOLD_TOOL, SWING_TICKS } from "../sim/weapon.ts";
+import { BALL_CATCH, BALL_OPEN, BALL_OPENED, BALL_RELEASE, BALL_SHUT, BALL_SHUT_DONE, BALL_TICKS } from "../sim/balls.ts";
+import { HOLD_HANDS, HOLD_TOOL } from "../sim/weapon.ts";
 import { clip, type PoseBuilder } from "./pose-builder.ts";
 import type { Clip } from "./clip.ts";
 import { reach, type Side } from "./limb-pose.ts";
@@ -32,6 +34,8 @@ export interface ArmKey {
   roll?: number;
   /** 0 an open hand, 1 a fist. */
   curl?: number;
+  /** A free hand of a palm move: degrees the hand bends back at the wrist, the palm turning ahead. */
+  bend?: number;
   /** The wrist as the body's own eye sees it: metres to the eye's left, above it and ahead of it along its look. */
   eye?: V;
   /** Direction of the haft in the first-person view. */
@@ -39,7 +43,7 @@ export interface ArmKey {
 }
 
 export interface Key {
-  /** The tick of the swing, 0 to SWING_TICKS. */
+  /** The tick of the swing, from 0. The last key's is the move's length. */
   t: number;
   r?: ArmKey;
   l?: ArmKey;
@@ -60,7 +64,8 @@ export const S_ROLL = 12;
 export const S_CURL = 13;
 export const S_EYE = 14;
 const S_EYE_HAFT = 17;
-const ARM = 20;
+const S_BEND = 20;
+const ARM = 21;
 export const S_RIGHT = 0;
 export const S_LEFT = ARM;
 export const S_TWIST = 2 * ARM;
@@ -73,10 +78,14 @@ export const SAMPLE = S_TWIST + 4;
 export const GRIP_NONE = 0;
 export const GRIP_RIGHT = 1;
 export const GRIP_BOTH = 2;
+/** No haft, and both hands turned as their keys' roll and bend say, not toward the aim: a soul ball's. */
+export const GRIP_PALM = 3;
 
 export interface Move {
   readonly id: string;
   readonly grip: number;
+  /** Ticks from the first key to the last. */
+  readonly length: number;
   readonly times: Float64Array;
   /** A row of SAMPLE numbers a key, and each number's slope at that key. */
   readonly rows: Float64Array;
@@ -93,6 +102,9 @@ const GRIP_ROLL = 90;
 const LEFT_PASSES = 4;
 /** The share of a gripping hand's turn about the forearm that the forearm takes. */
 const FOREARM_SHARE = 0.65;
+/** Degrees of bend at which an open hand seen from the eye turns its palm to the look as far as it goes, PALM_SHARE. */
+const PALM_BEND = 60;
+const PALM_SHARE = 0.7;
 
 const ARM_REST: Readonly<Record<Side, ArmKey>> = {
   [-1]: { at: [-0.27, 0.95, 0.03], pole: [-0.5, -0.3, -1], haft: [0, 0.6, 0.8], edge: [0, -0.1, 0.1], roll: 20, curl: 0.3 },
@@ -124,6 +136,7 @@ function compile(id: string, grip: number, keys: readonly Key[]): Move {
       rows.set(arm.edge!, o + at + S_EDGE);
       rows[o + at + S_ROLL] = arm.roll!;
       rows[o + at + S_CURL] = arm.curl!;
+      rows[o + at + S_BEND] = arm.bend ?? 0;
       rows.set(arm.eye ?? [arm.at![0], arm.at![1] - EYE_HEIGHT, arm.at![2]], o + at + S_EYE);
     }
     rows[o + S_TWIST] = twist;
@@ -136,7 +149,7 @@ function compile(id: string, grip: number, keys: readonly Key[]): Move {
     const span = times[i + 1]! - times[i - 1]!;
     for (let c = 0; c < SAMPLE; c++) slopes[i * SAMPLE + c] = (rows[(i + 1) * SAMPLE + c]! - rows[(i - 1) * SAMPLE + c]!) / span;
   }
-  return { id, grip, times, rows, slopes };
+  return { id, grip, length: times[n - 1]!, times, rows, slopes };
 }
 
 /** The move at `tick` into `out`, SAMPLE numbers. Before its first key and after its last it holds them. */
@@ -260,8 +273,9 @@ export function poseArm(b: PoseBuilder, m: Move, s: Float64Array, side: Side, ey
   const upper = side < 0 ? B_UPPER_ARM_R : B_UPPER_ARM_L, lower = side < 0 ? B_LOWER_ARM_R : B_LOWER_ARM_L;
   const hand = side < 0 ? B_HAND_R : B_HAND_L, prop = side < 0 ? B_PROP_R : B_PROP_L;
   const armLength = between(b.rest, upper, lower), foreLength = between(b.rest, lower, hand);
+  const hafted = m.grip === GRIP_RIGHT || m.grip === GRIP_BOTH;
   // The left hand of a two-handed move goes to the haft the right hand holds, as far as `join` says.
-  const held = side < 0 ? (m.grip !== GRIP_NONE ? 1 : 0) : m.grip === GRIP_BOTH ? Math.min(1, Math.max(0, s[S_JOIN]!)) : 0;
+  const held = side < 0 ? (hafted ? 1 : 0) : m.grip === GRIP_BOTH ? Math.min(1, Math.max(0, s[S_JOIN]!)) : 0;
   let x = s[o + S_AT]!, y = s[o + S_AT + 1]!, z = s[o + S_AT + 2]!;
   if (eye) {
     const l = s[o + S_EYE]! + eye.left, u = s[o + S_EYE + 1]! + eye.up, f = s[o + S_EYE + 2]!;
@@ -269,7 +283,7 @@ export function poseArm(b: PoseBuilder, m: Move, s: Float64Array, side: Side, ey
     y = eye.y + u * eye.height * eye.cos + f * eye.sin;
     z = eye.ahead + f * eye.cos - u * eye.height * eye.sin;
   }
-  if (eye && (side < 0 || m.grip === GRIP_BOTH || m.grip === GRIP_NONE)) {
+  if (eye && (side < 0 || m.grip !== GRIP_RIGHT)) {
     const shoulder = side < 0 ? B_SHOULDER_R : B_SHOULDER_L;
     const forward = m.grip === GRIP_BOTH && side > 0 ? 0.92 * held : 0.35;
     b.aim(shoulder, side * (1 - forward / 2), forward * eye.sin - 0.12, forward * eye.cos);
@@ -322,6 +336,20 @@ export function poseArm(b: PoseBuilder, m: Move, s: Float64Array, side: Side, ey
     quatNlerp(grip, 0, fore, 0, grip, 0, 0.60);
     b.rotate(hand, grip, 0);
   }
+  if (m.grip === GRIP_PALM) {
+    // The hand lies along the forearm whatever the pose had it at, then bends back.
+    b.straighten(hand);
+    const bend = s[o + S_BEND]!;
+    if (bend !== 0) b.local(hand, 0, 0, side * bend);
+    // Seen from the eye, a hand bent back turns its palm square to the look, the fingers up the view.
+    const square = eye ? Math.min(1, Math.abs(bend) / PALM_BEND) * PALM_SHARE : 0;
+    if (square > 0) {
+      gripRotation(side, -side, 0, 0, 0, eye!.cos, -eye!.sin, grip);
+      b.rotation(hand, fore, 0);
+      quatNlerp(grip, 0, fore, 0, grip, 0, square);
+      b.rotate(hand, grip, 0);
+    }
+  }
   // The fingers and the tool start as they rest, whatever the pose had them at.
   const bones = side < 0 ? RIGHT_HAND : LEFT_HAND;
   for (const bone of bones) b.straighten(bone);
@@ -330,7 +358,7 @@ export function poseArm(b: PoseBuilder, m: Move, s: Float64Array, side: Side, ey
   b.local(bones[0], 0, 0, -(75 - 15 * held) * curl);
   b.local(bones[3], 0, 0, -(95 + 20 * held) * curl);
   b.local(bones[1], 0, 0, 20 * curl).local(bones[1], 0, (70 - 5 * held) * curl, 0);
-  if (side < 0 && m.grip !== GRIP_NONE) b.local(prop, 0, 0, -side * GRIP_ROLL);
+  if (side < 0 && hafted) b.local(prop, 0, 0, -side * GRIP_ROLL);
 }
 
 const sample = new Float64Array(SAMPLE);
@@ -357,6 +385,52 @@ const TUCK: V = [-0.5, -0.4, -1], OUT: V = [-0.9, -0.3, 0.1], DOWN: V = [-0.8, -
 
 const GUARD_L: ArmKey = { ...ARM_REST[1], eye: [0.20, -0.15, 0.25], curl: 0.9 };
 const GUARD_R: ArmKey = { ...ARM_REST[-1], eye: [-0.21, -0.15, 0.24], curl: 0.9 };
+
+/** A soul ball carried in the right palm, the forearm ahead. Its cast starts and ends on it. */
+const BALL_CARRY: ArmKey = { at: [-0.22, 1.08, 0.24], eye: [-0.17, -0.16, 0.30], pole: [-0.5, -0.4, -1], roll: 80, curl: 0.55, bend: 0 };
+const BALL_REST_L: ArmKey = { ...ARM_REST[1], eye: [0.24, -0.38, 0.12] };
+const along = (from: number, to: number, share: number): number => from + (to - from) * share;
+
+/**
+ * A ball's cast on the ticks of shared/sim/balls.ts: wound up and thrown, the palm held out while the ball is open and
+ * its stream runs, a pull as it shuts, and the hand opened to catch it coming back.
+ */
+function ballCast(): Key[] {
+  const keys: Key[] = [
+    { t: 0, r: BALL_CARRY, l: BALL_REST_L, twist: 0, lean: 0 },
+    // The ball back by the shoulder, the other arm out toward the look, the chest turned away.
+    { t: 2.5, r: { at: [-0.30, 1.50, -0.16], eye: [-0.27, 0.02, 0.10], pole: [-0.9, -0.2, -0.4], roll: 40, curl: 0.6 }, l: { at: [0.10, 1.38, 0.36], eye: [0.10, -0.06, 0.34], pole: [0.6, -0.8, 0], roll: 0, curl: 0.2 }, twist: -24, lean: -3 },
+    { t: 5, r: { at: [-0.24, 1.60, 0.10], eye: [-0.20, 0.08, 0.22], pole: [-0.9, -0.3, 0], roll: 10 }, l: { at: [0.18, 1.22, 0.20], eye: [0.16, -0.18, 0.26], pole: [0.6, -0.7, -0.4], curl: 0.4 }, twist: -6, lean: 3 },
+    // It leaves the hand near full reach, a little right of the look and above it.
+    { t: BALL_RELEASE, r: { at: [-0.12, 1.52, 0.36], eye: [-0.11, 0.04, 0.34], pole: [-0.8, -0.6, 0], roll: 0, curl: 0.2 }, l: { at: [0.22, 1.08, 0.08], eye: [0.20, -0.28, 0.22], curl: 0.5 }, twist: 18, lean: 8 },
+    { t: along(BALL_RELEASE, BALL_OPEN, 0.4), r: { at: [-0.05, 1.30, 0.38], eye: [-0.05, -0.12, 0.33], pole: [-0.7, -0.7, 0], curl: 0, bend: 15 }, l: { at: [0.23, 1.04, 0.05], eye: [0.20, -0.30, 0.20] }, twist: 20, lean: 10 },
+    // The open palm held out toward the ball, the other hand coming up under the wrist.
+    { t: BALL_OPEN, r: { at: [-0.10, 1.40, 0.38], eye: [-0.09, -0.05, 0.33], pole: [-0.8, -0.6, 0], roll: -40, bend: 60 }, l: { at: [0.06, 1.20, 0.30], eye: [0.04, -0.16, 0.28], pole: [0.6, -0.8, -0.2], roll: 100, curl: 0.3 }, twist: 8, lean: 5 },
+    { t: BALL_OPENED, r: { at: [-0.10, 1.41, 0.38], eye: [-0.09, -0.04, 0.33], bend: 65, curl: 0.08 }, l: { at: [0.0, 1.25, 0.34], eye: [0.01, -0.13, 0.30], roll: 140, curl: 0.3 }, lean: 6 },
+  ];
+  // While the stream runs the fingers work, drawing it in, and the body leans in.
+  const work = [[0.28, 62, 0.4], [0.1, 66, 0.25], [0.3, 61, 0.42], [0.12, 64, 0.3]] as const;
+  work.forEach(([curl, bend, left], i) => {
+    const out = (i & 1) === 0 ? 0.01 : 0;
+    keys.push({
+      t: along(BALL_OPENED, BALL_SHUT, (i + 1) / 5),
+      r: { at: [-0.10, 1.41, 0.37 + out], eye: [-0.09, -0.04, 0.32 + out], bend, curl },
+      l: { at: [0.0, 1.25, 0.33 + out], eye: [0.01, -0.13, 0.29 + out], curl: left },
+      lean: 6.5 + i / 2,
+    });
+  });
+  keys.push(
+    // A pull back as the ball snaps shut.
+    { t: BALL_SHUT, r: { at: [-0.12, 1.38, 0.32], eye: [-0.10, -0.06, 0.28], bend: 40, curl: 0.2 }, l: { at: [0.06, 1.18, 0.28], eye: [0.03, -0.18, 0.27], roll: 50, curl: 0.35 }, twist: 6, lean: 4 },
+    { t: BALL_SHUT_DONE, r: { at: [-0.12, 1.38, 0.33], eye: [-0.10, -0.06, 0.29], bend: 35, curl: 0.1 }, l: { at: [0.18, 1.06, 0.14], eye: [0.14, -0.28, 0.22], roll: 30, curl: 0.4 } },
+    // The hand opens and rises to meet it, and closes on it.
+    { t: along(BALL_SHUT_DONE, BALL_CATCH, 0.5), r: { at: [-0.12, 1.46, 0.36], eye: [-0.10, 0.0, 0.31], bend: 50, curl: 0 }, l: BALL_REST_L, twist: 5, lean: 5 },
+    { t: BALL_CATCH, r: { at: [-0.13, 1.43, 0.33], eye: [-0.11, -0.02, 0.29], bend: 20, curl: 0.65 }, lean: 3 },
+    { t: along(BALL_CATCH, BALL_TICKS, 0.4), r: { at: [-0.18, 1.24, 0.28], eye: [-0.15, -0.11, 0.30], pole: [-0.6, -0.5, -0.7], roll: 50, bend: 0, curl: 0.6 }, twist: 2, lean: 1 },
+    { t: BALL_TICKS, r: BALL_CARRY, l: BALL_REST_L, twist: 0, lean: 0 },
+  );
+  return keys;
+}
 
 const MOVES_: readonly Move[] = [
   compile("human/tool_carry", GRIP_RIGHT, [{ t: 0, r: CARRY }]),
@@ -430,11 +504,15 @@ const MOVES_: readonly Move[] = [
     { t: 11.5, r: { at: [-0.2, 1.12, 0.26], eye: [-0.24, -0.29, 0.23], pole: TUCK, haft: [0.1, 0.56, 0.82] }, join: 1, twist: 2, lean: 3 },
     { t: 15, r: CARRY, l: PICK_L, join: 0, twist: 0, lean: 0 },
   ]),
+  compile("human/ball_carry", GRIP_PALM, [{ t: 0, r: BALL_CARRY }]),
+  compile("human/ball_cast", GRIP_PALM, ballCast()),
 ];
 
 export const MOVES: ReadonlyMap<string, Move> = new Map(MOVES_.map((m) => [m.id, m]));
 
 export const CARRY_MOVE: Move = MOVES.get("human/tool_carry")!;
+export const BALL_CARRY_MOVE: Move = MOVES.get("human/ball_carry")!;
+export const BALL_CAST_MOVE: Move = MOVES.get("human/ball_cast")!;
 
 /** The move a swing of `hold` is: a pick's or a chop for a tool, and the one of its two that an `odd` first tick takes. Null for any other hold. */
 export function strikeMove(hold: number, pick: boolean, odd: boolean): Move | null {
@@ -447,7 +525,7 @@ const FRAMES_A_TICK = 4;
 
 let clips: readonly Clip[] | null = null;
 
-/** The moves as clips: a swing over SWING_TICKS at FRAMES_A_TICK, the carry as one frame. */
+/** The moves as clips: each over its own length at FRAMES_A_TICK, a carry as one frame. */
 export function strikeClips(): readonly Clip[] {
-  return (clips ??= MOVES_.map((m) => (m.times.length === 1 ? clip(m.id, 1, true, (b) => poseMove(b, m, 0)) : clip(m.id, SWING_TICKS * FRAMES_A_TICK + 1, false, (b, phase) => poseMove(b, m, phase * SWING_TICKS)))));
+  return (clips ??= MOVES_.map((m) => (m.times.length === 1 ? clip(m.id, 1, true, (b) => poseMove(b, m, 0)) : clip(m.id, m.length * FRAMES_A_TICK + 1, false, (b, phase) => poseMove(b, m, phase * m.length)))));
 }

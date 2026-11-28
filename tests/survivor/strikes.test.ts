@@ -7,7 +7,8 @@ import { Pose } from "../../shared/anim/clip.ts";
 import { B_HAND_L, B_HAND_R, B_PROP_R, B_SHOULDER_R, B_UPPER_LEG_L, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { AnimState, PITCH_STEPS, humanPose } from "../../shared/anim/pose.ts";
 import { Solved, boneToModel, solve } from "../../shared/anim/skeleton.ts";
-import { MOVES, SAMPLE, S_AT, S_LEFT, S_RIGHT, sampleMove } from "../../shared/anim/strikes.ts";
+import { MOVES, SAMPLE, S_AT, S_LEFT, S_RIGHT, sampleMove, strikeClips } from "../../shared/anim/strikes.ts";
+import { BALL_TICKS } from "../../shared/sim/balls.ts";
 import { STANCE_CROUCH, STANCE_STAND } from "../../shared/sim/character.ts";
 import { ACT_NONE, ACT_SWING, HOLD_HANDS, HOLD_PICK, HOLD_TOOL, SWING_TICKS } from "../../shared/sim/weapon.ts";
 import { artTest } from "../fixtures/needs-art.ts";
@@ -127,14 +128,23 @@ artTest("a carried tool changes the right arm alone", () => {
 });
 
 test("every move starts and ends where its hold rests", () => {
-  const first = new Float64Array(SAMPLE), last = new Float64Array(SAMPLE), carry = new Float64Array(SAMPLE);
+  const first = new Float64Array(SAMPLE), last = new Float64Array(SAMPLE), carry = new Float64Array(SAMPLE), ball = new Float64Array(SAMPLE);
   sampleMove(MOVES.get("human/tool_carry")!, 0, carry);
+  sampleMove(MOVES.get("human/ball_carry")!, 0, ball);
   for (const [id, m] of MOVES) {
     sampleMove(m, 0, first);
-    sampleMove(m, SWING_TICKS, last);
+    sampleMove(m, m.length, last);
+    // A blow lasts a swing; a ball's cast, the ball's whole act.
+    expect(m.length, id).toBe(m.times.length === 1 ? 0 : id === "human/ball_cast" ? BALL_TICKS : SWING_TICKS);
     for (const arm of [S_RIGHT, S_LEFT]) for (let k = 0; k < 3; k++) expect(last[arm + S_AT + k], id).toBe(first[arm + S_AT + k]!);
     if (id.includes("chop") || id.includes("pick")) for (let k = 0; k < 3; k++) expect(first[S_RIGHT + S_AT + k], id).toBe(carry[S_RIGHT + S_AT + k]!);
+    if (id === "human/ball_cast") for (let k = 0; k < 3; k++) expect(first[S_RIGHT + S_AT + k], id).toBe(ball[S_RIGHT + S_AT + k]!);
   }
+});
+
+test("each move bakes over its own length, four frames a tick", () => {
+  const baked = new Map(strikeClips().map((c) => [c.id, c.frames]));
+  for (const [id, m] of MOVES) expect(baked.get(id), id).toBe(m.times.length === 1 ? 1 : m.length * 4 + 1);
 });
 
 /** Where a point of the model is seen from an eye `y` up and `ahead`, pitched: across and up the view, -1 to 1 at its edges, and metres off. */
