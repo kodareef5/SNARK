@@ -411,6 +411,16 @@ def main():
             i = holder(geoms, tree, e, n)
             if i is None: raise ValueError(f"heights.json: no footprint holds {correction['name']} {correction['at']}")
             row = out[str(ids[i])]
+            if correction.get("part"):
+                # A reviewed part: the least part holding the point takes the height, and its building stands to its tallest part.
+                held = sorted((Polygon(p["ring"]).area, k) for k, p in enumerate(row.get("parts") or []) if Polygon(p["ring"]).covers(Point(e, n)))
+                if not held: raise ValueError(f"heights.json: no part of {correction['name']} holds {correction['at']}")
+                if row.get("polygons"): raise ValueError(f"heights.json: {correction['name']} stands in polygons of their own heights: correct the building")
+                lv = correction["set"].get("levels")
+                row["parts"][held[0][1]]["height_m"] = correction["set"].get("height_m") or round(lv * LEVEL_M, 1)
+                row["height_m"] = max([row.get("rest_m") or 0] + [p["height_m"] or 0 for p in row["parts"]]) or None
+                kept += 1
+                continue
             was = row["height_m"]
             row.update(correction["set"])
             # Reviewed storeys stand where the height kept disagrees with them by more than half.
