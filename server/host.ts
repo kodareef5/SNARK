@@ -1203,7 +1203,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const fieldEngine = new FieldEngine({ world, game, records, items, deadlines, fields: combat.fields, has: (pid, perm) => {
     const s = subjectOfPid(pid);
     return s !== null && permissions.has(s, perm);
-  }, permsVersion: () => permissions.version, log: say, deviceRec: (id) => devices.byId.get(id)?.rec ?? null, wound: (id, keep) => {
+  }, permsVersion: () => permissions.version, log: say, orbs: world.orbs, rules, deviceRec: (id) => devices.byId.get(id)?.rec ?? null, wound: (id, keep) => {
     const ref = devices.byId.get(id)?.ref ?? -1;
     const t = ref >= 0 ? world.structs.chunks[ref >>> 16] : undefined;
     if (!t) return;
@@ -2595,6 +2595,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // The fields the save held, once the devices they stand for are known.
   fieldEngine.load(persistence && !loaded!.fresh ? (persistence.store.meta("fields") as string | null) : null, (id) => devices.byId.has(id));
   persistence?.sidecar("fields", fieldEngine.saved, FIELD_SAVE_EVERY);
+  fieldEngine.layOrbs();
   // The event book is a file beside the save, as the drop book is, checked against the kinds the modules defined. The
   // events that are live are the save's, written in the commit that writes their crates.
   const eventBook = new Store<EventBook>(mapEvents.bookKind(), opts.dbPath ? `${opts.dbPath}.events.json` : null, world.mapId, () => mapEvents.starterBook(), say);

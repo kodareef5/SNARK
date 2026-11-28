@@ -6,7 +6,8 @@
 // are deadlines; its pool regrows lazily, worked out when read. The feed costs one compare a session while nothing changes.
 
 import type { FieldDef, FieldHandlers, FieldPatch, FieldSpec, FieldState, FieldsApi, FieldView } from "./api/fields.ts";
-import { FIELD_FAR, FIELD_RULES, type FieldRule } from "../shared/sim/field-flags.ts";
+import { FIELD_BAR_IN, FIELD_BAR_OUT, FIELD_FAR, FIELD_HIDDEN, FIELD_RULES, FIELD_SAFE, FIELD_STOP_IN, FIELD_STOP_OUT, OWNER_WORLD, type FieldRule } from "../shared/sim/field-flags.ts";
+import type { OrbSite } from "../shared/world/orb.ts";
 import { FIELD_CHARGING, FIELD_DOWN, FIELD_LEAD, FIELD_MOST, FIELD_OFF, FIELD_TAKES, FIELD_UP, FieldStanding, Fields, RULE_ALL, RULE_NONE, RULE_PERMISSION, RULE_TEAM } from "../shared/sim/fields.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import { BitWriter } from "../shared/net/codec.ts";
@@ -48,6 +49,25 @@ const STARVED_EVERY = 300;
 /** Ticks between saves of the fields sidecar while pools change. */
 export const FIELD_SAVE_EVERY = 150;
 
+/** What an orb's field does, by OrbShieldMode. */
+export const ORB_MODES = ["shots", "sealed", "safe", "off"] as const;
+/** How a field is drawn, by OrbShieldVisible. */
+export const FIELD_LOOKS = ["rim", "hidden", "shell"] as const;
+/** The permission that passes a sealed orb's field. */
+export const ORB_ENTER = "Fields.Orb.Enter";
+/** Ticks between looks at the orb rows for a change. */
+const ORB_EVERY = 30;
+
+/** What a field of one mode is, as the orb's and an admin's are: its rule, its flags, the permission that passes it. */
+export function modeOf(mode: string, perm: string): { rule: FieldRule; flags: number; perm?: string } | null {
+  if (mode === "shots") return { rule: "none", flags: FIELD_STOP_IN };
+  if (mode === "sealed") return { rule: "permission", flags: FIELD_BAR_IN | FIELD_STOP_IN, perm };
+  if (mode === "safe") return { rule: "none", flags: FIELD_SAFE | FIELD_STOP_IN };
+  if (mode === "wall") return { rule: "none", flags: FIELD_BAR_IN | FIELD_STOP_IN };
+  if (mode === "arena") return { rule: "none", flags: FIELD_BAR_IN | FIELD_BAR_OUT | FIELD_STOP_IN | FIELD_STOP_OUT };
+  return null;
+}
+
 export interface FieldsContext {
   readonly world: ServerWorld;
   readonly game: GameServer;
@@ -63,6 +83,9 @@ export interface FieldsContext {
   deviceRec(id: number): EntityRecord | null;
   /** Leaves the device of fixture pid `id` with `keep` of its health; 0 destroys it. */
   wound(id: number, keep: number): void;
+  /** The map's orbs, and the settings their fields follow. */
+  readonly orbs: readonly OrbSite[];
+  readonly rules: { on(k: string): boolean; num(k: string): number; text(k: string): string };
   log(line: string): void;
 }
 
@@ -145,6 +168,8 @@ export class FieldEngine {
   private readonly want = new Uint32Array(FieldStanding.WORDS);
   /** Rows with rule "permission", whose standing follows the groups. */
   private permRows = 0;
+  /** The orb settings the orb rows were last laid by. */
+  private orbKey = "";
 
   constructor(ctx: FieldsContext) {
     this.ctx = ctx;
@@ -577,6 +602,7 @@ export class FieldEngine {
   // ---- The row of the tick: handlers, then the save.
 
   step(): void {
+    if (this.now % ORB_EVERY === 0 && this.ctx.orbs.length > 0) this.layOrbs();
     for (const i of this.struckRows) {
       const life = this.life[i];
       if (!life || life.struck === 0) continue;
@@ -608,6 +634,40 @@ export class FieldEngine {
 
   private row(id: number): Life | null {
     return id >= 0 && id < FIELD_MOST && Number.isInteger(id) ? this.life[id]! : null;
+  }
+
+  // ---- The orbs': one world-owned row an orb, laid as the settings say.
+
+  /** Lays each orb's row again if the orb settings changed since: raised, set or taken away. */
+  layOrbs(): void {
+    const rules = this.ctx.rules;
+    const on = rules.on("OrbShield");
+    const mode = on ? rules.text("OrbShieldMode") : "off";
+    const gap = rules.num("OrbShieldGap");
+    const visible = rules.text("OrbShieldVisible");
+    const key = `${mode}|${gap}|${visible}`;
+    if (key === this.orbKey) return;
+    this.orbKey = key;
+    const kind = modeOf(mode, ORB_ENTER);
+    const look = visible === "shell" ? 2 : 1;
+    const hidden = visible === "hidden" ? FIELD_HIDDEN : 0;
+    this.ctx.orbs.forEach((site, k) => {
+      const tag = `orb:${k}`;
+      const at = this.rows().find((i) => this.table.tag[i] === tag);
+      if (!kind) {
+        if (at !== undefined) this.remove(at);
+        return;
+      }
+      const radius = site.radius + gap;
+      if (at === undefined) {
+        const spec: FieldSpec = { x: site.x, y: site.y + site.centre, z: site.z, radius, owner: OWNER_WORLD, ...kind, flags: kind.flags | hidden | FIELD_FAR, pool: Infinity, takes: [0, 0, 0, 0, 0, 0], regen: 0, tag, look };
+        const id = this.raise("engine", spec);
+        if (typeof id === "string") this.ctx.log(`The field of orb ${site.name} could not be raised: ${id}`);
+        return;
+      }
+      this.set(at, { rule: kind.rule, perm: kind.perm ?? "", flags: kind.flags | hidden | FIELD_FAR, look });
+      if (this.table.r1[at] !== Math.fround(radius)) this.resize(at, radius, 0);
+    });
   }
 
   // ---- The feed.
