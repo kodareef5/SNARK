@@ -23,6 +23,7 @@ export const GPU_CASES: Record<string, readonly number[]> = {
   "survivor-2m": [1, 3, 5],
   "dodo-6m": [1, 3, 5],
   "rex-6m": [1, 3, 5],
+  "raptor-6m": [1, 3, 5],
   "stego-6m": [1, 3, 5],
   "compact-6m": [1, 3, 5],
   "stego-6m-metre": [1, 3, 5],

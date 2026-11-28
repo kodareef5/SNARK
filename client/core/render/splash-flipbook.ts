@@ -56,6 +56,9 @@ export const MOTION = 4;
 /** The books of the set, as bake.py and assemble.py made them (assets/source/core/splash/asset.ts). */
 export const BOOKS: readonly Book[] = [
   { name: "plunge-big-1", kind: "plunge", band: "big", size: 1, speed: 10.8, view: 8, under: 0.15, fps: 20, top: 5.2 },
+  { name: "plunge-big-2", kind: "plunge", band: "big", size: 1, speed: 11.05, view: 8, under: 0.15, fps: 20, top: 6.2 },
+  { name: "plunge-medium-1", kind: "plunge", band: "medium", size: 0.4, speed: 7.7, view: 3.2, under: 0.06, fps: 20, top: 2.6 },
+  { name: "plunge-medium-2", kind: "plunge", band: "medium", size: 0.4, speed: 7.4, view: 3.2, under: 0.06, fps: 20, top: 2.6 },
 ];
 
 /** Least L a plunge is drawn from a book of each band, and a slap. */
@@ -76,6 +79,8 @@ export const PULL = 0.12;
 export const NEAR_FROM = 0.3, NEAR_OVER = 0.08;
 /** Over this share of a cell's height its water fades, so a jet that rose out of the square has no edge. */
 export const TOP_FADE = 0.9;
+/** Over this share of its frames to the last a card fades out. */
+export const END_FADE = 0.85;
 /** The least white the water is lit as. */
 export const WHITE_LEAST = 0.4;
 /** A hit is taken only where its card would show at least this much from the eye at the time. */
@@ -477,7 +482,8 @@ export class SplashFlipbook implements Pass {
         const how = this.how[k]!, frame = frameAt((nowMs - this.born[k]!) / 1000, how.seconds);
         if (Number.isNaN(frame)) continue;
         const x = this.at[k * 3]! - cam.x, y = this.at[k * 3 + 1]! - cam.y, z = this.at[k * 3 + 2]! - cam.z;
-        const shows = cardShows(x, y, z, how.wide) * (1 - meshWeight(tier, this.size[k]!, x, y, z));
+        // It goes over the last of its frames, where the bake's water has not all fallen back.
+        const shows = cardShows(x, y, z, how.wide) * (1 - meshWeight(tier, this.size[k]!, x, y, z)) * (1 - smoothstep(END_FADE, 1, frame / (FRAMES - 1)));
         if (shows <= 0.02) continue;
         putCard(bytes, first + n, x, y, z, frame, how.wide, how.high, how.mirror, shows, BOOKS[b]!.under / BOOKS[b]!.view);
         ids[first + n] = 0;
