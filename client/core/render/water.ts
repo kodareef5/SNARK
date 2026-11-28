@@ -537,26 +537,28 @@ void main() {
     float swell = ${g(SWELL_SHARE / (RMS_SLOPE * RMS_SLOPE))} * spread;
     spread = spread * ${g(1 - SWELL_SHARE)} + swell * max(ww.z * ${g(SQUARE_MOST)} - dot(sw, sw), 0.0);
 #ifdef LOCAL_WAKES
-    // Read turbulence from the short waves already in cache. Broken bubbles follow the rough wake and fade into the wind ripples.
+    // Aerated water roughens the short waves beneath the surface foam.
     foamHeight=.74*ws.a+.26*wl.a;
     if (churn > 0.) {
       sb *= 1.+2.4*churn;
       spread += .014*churn;
-      float bubbles = smoothstep(.35,.67,foamHeight);
-      wakeFoam = max(wakeFoam,.50*churn*bubbles);
+      wakeFoam = max(wakeFoam,.22*churn*foamHeight);
     }
 #endif
     vec2 s = sa + sb + sqrt(swell) * sw;
     n = normalize(vec3(-s.x, 1.0, -s.y));
   }
 #ifdef LOCAL_WAKES
-  // Aerated water separates into cells as it spreads. Break up the joined wake once per covered fragment.
+  // Foam gathers into thin moving strands, with darker water between them.
   if (wakeFoam>.006) {
     vec2 rel=vRel.xz;
-    float fineFoam=foamNoise((${tiles(SHORT, "fWaves.zw")})*32.,32);
-    float flecks=smoothstep(.33,.64,.77*fineFoam+.23*foamHeight);
-    float coverage=mix(.09+1.48*flecks,.8,smoothstep(.12,.32,wide));
-    foam=max(foam,min(.87,wakeFoam*coverage));
+    vec2 distortion=vec2(foamHeight-.5,.5-foamHeight)+.24*localSlope;
+    float grain=foamNoise((${tiles(SHORT, "fWaves.zw")})*32.+1.8*distortion,32);
+    float edge=abs(grain-(.48+.16*(foamHeight-.5)));
+    float strand=1.-smoothstep(.02+.04*churn,.11+.05*churn,edge);
+    float packed=smoothstep(.65,1.3,wakeFoam)*(.22+.24*foamHeight);
+    float coverage=mix(.05+.78*strand+packed,.34+packed,smoothstep(.09,.28,wide));
+    foam=max(foam,min(.79,wakeFoam*coverage));
   }
 #endif
   if (any(notEqual(localSlope,vec2(0.)))) n=normalize(n-vec3(localSlope.x,0.,localSlope.y)*n.y);
@@ -591,6 +593,9 @@ void main() {
   float through = exp(-${g(CLEAR)} * (1.0 + ${g(MURK_CLEAR)} * murk) * depth * (1.0 + 1.0 / sqrt(1.0 - (1.0 - up * up) / ${g(BEND * BEND)})));
   vec3 lit = skyOn(1.0) + fSunColor.rgb * (max(fSun.y, 0.0) * key.x) + fMoonColor.rgb * (max(fMoon.y, 0.0) * key.y);
   vec3 body = mix(mix(${vec3([...SHALLOW])}, ${vec3([...DEEP])}, 1.0 - exp(-depth / ${g(TURN)})), ${vec3([...MURK])}, murk) * lit;
+#ifdef LOCAL_WAKES
+  body = mix(body,vec3(.095,.30,.32)*lit,.26*churn);
+#endif
   vec3 light = mirror + shine + (1.0 - f) * (1.0 - through) * body;
   vec3 top = (mirror + shine) * fSunColor.w;
   float under = 1.0 - (1.0 - f) * through;

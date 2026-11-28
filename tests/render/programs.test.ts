@@ -160,7 +160,7 @@ test("a tier's programs are every one its frames may draw with, each once, the s
       if (!tier.lit) expect(names).toEqual(["flat", "terrain", "terrainWindow", "far", "pulled", "sky", "details", "skyline", "signal", "fire", "orb", "screens"]);
       // The programs that draw prints are a tier's once a print's array has been made (LATE.prints), the hot air's where its
       // finish reads it, and water thrown up as meshes where the tier draws them, which medium and a phone do not.
-      else expect(names).toEqual(Object.keys(PROGRAMS).filter((n) => (tier.post !== null || !["bloomDown", "bloomUp", "finish"].includes(n)) && (n !== "mirage" || tier.post?.mirage === true) && (!n.startsWith("surfacePrinted") || LATE.prints) && (n !== "splash" || (tier.splashMeshes > 0 && ["high", "ultra"].includes(tier.name))) && (n !== "flipbook" || tier.splashCards > 0)));
+      else expect(names).toEqual(Object.keys(PROGRAMS).filter((n) => (tier.post !== null || !["bloomDown", "bloomUp", "finish"].includes(n)) && (n !== "mirage" || tier.post?.mirage === true) && (!n.startsWith("surfacePrinted") || LATE.prints) && (n !== "splash" || (LATE.splash !== null && tier.splashMeshes > 0)) && (n !== "flipbook" || tier.splashCards > 0)));
       const texts = new Set(names.map((n) => JSON.stringify(PROGRAMS[n]!(tier, "astc"))));
       expect(texts.size).toBe(names.length);
     }

@@ -177,7 +177,7 @@ export function takes(h: WaterHit, ex: number, ey: number, ez: number, tier: Tie
   const how = played(BOOKS[book]!, h.size, h.speed, h.seed);
   // An eye inside the splash, or over it, is left to the particles, and one far enough for the meshes to them.
   const x = h.x - ex, y = h.level - ey, z = h.z - ez;
-  return how !== null && cardShows(x, y, z, how.wide) * (1 - meshWeight(tier, h.size, x, y, z)) >= TAKE_SHOWS;
+  return how !== null && cardShows(x, y, z, how.wide) * (1 - meshWeight(tier, h.size)) >= TAKE_SHOWS;
 }
 
 /** An instance's frame is told in these to a frame, its sizes in these to a metre. */
@@ -501,7 +501,7 @@ export class SplashFlipbook implements Pass {
         if (Number.isNaN(frame)) continue;
         const x = this.at[k * 3]! - cam.x, y = this.at[k * 3 + 1]! - cam.y, z = this.at[k * 3 + 2]! - cam.z;
         // It goes over the last of its frames, where the bake's water has not all fallen back.
-        const shows = cardShows(x, y, z, how.wide) * (1 - meshWeight(tier, this.size[k]!, x, y, z)) * (1 - smoothstep(END_FADE, 1, frame / (FRAMES - 1)));
+        const shows = cardShows(x, y, z, how.wide) * (1 - meshWeight(tier, this.size[k]!)) * (1 - smoothstep(END_FADE, 1, frame / (FRAMES - 1)));
         if (shows <= 0.02) continue;
         putCard(bytes, first + n, x, y, z, frame, how.wide, how.high, how.mirror, shows, BOOKS[b]!.under / BOOKS[b]!.view);
         ids[first + n] = 0;

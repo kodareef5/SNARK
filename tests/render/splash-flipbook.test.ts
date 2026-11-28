@@ -2,14 +2,13 @@
 // frame it shows, the card's bytes and pixels, the pass, and the particles and meshes stepping aside for it.
 
 import { expect, test } from "bun:test";
-import { TIERS, forTouch, tierOf } from "../../client/core/assets/tiers.ts";
+import { TIERS, forTouch, tierOf, type Tier } from "../../client/core/assets/tiers.ts";
 import { Details } from "../../client/core/details/details.ts";
 import { effectsOff, packetWithout, tierWithout } from "../../client/core/passes.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { DRAW_BLEND, DRAW_FLIPBOOK, DRAW_PLAIN, DRAW_SPLASH, DRAW_WATER, FramePacket } from "../../client/core/render/packet.ts";
 import { PROGRAM, PROGRAMS, UNIT, drawProgram, tierPrograms, withDefines } from "../../client/core/render/programs.ts";
 import { ACROSS, BOOKS, CAP, CARD_MESH, FRAMES, FRAME_STEPS, METRE_STEPS, MOTION, STEEP_TAKE, SplashFlipbook, TAKE_REACH, bandOf, bookOf, cardNormal, cardPixel, cardShows, cardWhite, cardsOf, cellPoint, frameAt, played, putCard, takes, type Book } from "../../client/core/render/splash-flipbook.ts";
-import { meshWeight } from "../../client/core/render/splash-meshes.ts";
 import { Splashes } from "../../client/core/render/splashes.ts";
 import { WaterHit, WaterHitRing } from "../../client/core/water-hits.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
@@ -22,6 +21,12 @@ import "../../client/core/render/splash-late.ts";
 
 const G = 9.81;
 const BOOK: Book = { name: "test", kind: "plunge", band: "big", size: 1, speed: 10.8, view: 8, under: 0.15, fps: 24, top: 4 };
+
+// An art preview may explicitly select the baked assets.
+function bookTier(name: string): Tier {
+  const tier = tierOf(name);
+  return { ...tier, splashMeshes: 0, splashCards: ({ medium: 2, high: 4, ultra: 6 } as Record<string, number>)[name] ?? 0 };
+}
 
 function hit(kind: WaterHit["kind"], size: number, speed: number, seed: number, x = 0, z = 20, level = 0): WaterHit {
   const h = new WaterHit();
@@ -103,7 +108,7 @@ test("a card goes as the eye rises over it, comes into it, or goes far off, and 
   const rising = [2, 8, 12, 16, 20, 24].map((up) => cardShows(0, -up, 20, 10));
   for (let k = 1; k < rising.length; k++) expect(rising[k]!).toBeLessThanOrEqual(rising[k - 1]!);
   // A hit is taken only near, from the side, on a tier with cards, by a band with a book.
-  const high = tierOf("high");
+  const high = bookTier("high");
   const h = hit("plunge", 1.7, 10.8, 5, 0, 7);
   expect(takes(h, 0, 2, 0, high)).toBe(true);
   // An eye 3 m from a rex is inside its splash.
@@ -174,7 +179,7 @@ function frame(tier: string, now: number, p = new FramePacket()): { f: never; p:
   [cam.x, cam.y, cam.z, cam.yaw, cam.pitch] = [0, 1.7, 0, 0, -0.05];
   cam.aspect = 16 / 9;
   cam.update();
-  p.tier = tierOf(tier);
+  p.tier = bookTier(tier);
   const hf = { waterAt: () => 0, heightAt: () => -5 };
   return { f: { packet: p, cam, tier: p.tier, now, viewHeight: 720, remote: null, world: { hf } } as never, p };
 }
@@ -205,8 +210,8 @@ test("the pass draws the nearest cards the tier allows, one draw a book with its
   const high = frame("high", 1500, p);
   book.draw(high.f);
   // No more are taken than the tier draws at once: the rest keep their particles.
-  expect(book.count).toBe(tierOf("high").splashCards);
-  expect(draws.reduce((n, d) => n + d.count, 0)).toBe(tierOf("high").splashCards);
+  expect(book.count).toBe(bookTier("high").splashCards);
+  expect(draws.reduce((n, d) => n + d.count, 0)).toBe(bookTier("high").splashCards);
   for (const d of draws) expect([d.mesh, (d.flags & DRAW_FLIPBOOK) === DRAW_FLIPBOOK, (d.flags & DRAW_BLEND) !== 0]).toEqual([7, true, true]);
   // Each draw names its book's material.
   expect(Array.from(p.drawMaterial.subarray(0, draws.length)).every((m) => m === 0 || m === 1)).toBe(true);
@@ -258,11 +263,11 @@ test("hits at once past the tier's cards keep their particles, and each hit is a
   expect(book.claim(later)).toBe(true);
 });
 
-test("the tiers that draw cards are medium and up, not a phone, and a card's draw takes the flipbook program on the sea's units", () => {
+test("game tiers skip the baked splash program and art previews can draw it", () => {
   for (const tier of TIERS) {
     for (const touch of [false, true]) {
       const t = forTouch(tier, touch), n = cardsOf(t);
-      expect(n > 0, `${tier.name} ${touch}`).toBe(!touch && tier.lit);
+      expect(n, `${tier.name} ${touch}`).toBe(0);
       expect(tierPrograms(t).includes(PROGRAM.flipbook)).toBe(n > 0);
       expect(cardsOf(tierWithout(t, effectsOff("flipbook")))).toBe(0);
     }
@@ -312,20 +317,14 @@ test("where a book draws a hit, the particles' crown, entry, column and curtain 
     const ring = new WaterHitRing();
     splashes.hits = ring;
     ring.push("plunge", 0, 10, 0, 1000, 30, size, 10.8, 0, 0, 7, 1);
-    for (let t = 1000; t < 4000; t += 16) splashes.frame(t, tierOf("high"));
+    for (let t = 1000; t < 4000; t += 16) splashes.frame(t, bookTier("high"));
     return n;
   };
   const [whole, taken] = [asked(1.7, false), asked(1.7, true)];
   expect([whole.crown! > 0, whole.column! > 0, whole.curtain! > 0, whole.entry! > 0]).toEqual([true, true, true, true]);
   expect([taken.crown, taken.entry, taken.column, taken.curtain]).toEqual([0, 0, 0, 0]);
   expect([taken.drops, taken.mist]).toEqual([whole.drops, whole.mist]);
-  // A book is the meshes' near band: on high it is taken while they are out, and not past where they are whole.
-  const high = tierOf("high"), h = hit("plunge", 1.7, 10.8, 5);
-  const shown = (z: number): number => (takes(h, 0, 2, 20 - z, high) ? cardShows(0, -2, z, 13.6) * (1 - meshWeight(high, 1.7, 0, -2, z)) : 0);
-  expect(meshWeight(high, 1.7, 0, -2, 7)).toBe(0);
-  expect(shown(7)).toBeGreaterThan(0.5);
-  expect(meshWeight(high, 1.7, 0, -2, 16)).toBe(1);
-  expect(shown(16)).toBe(0);
-  // Medium has no meshes, so the book is taken to TAKE_REACH.
-  expect(takes(h, 0, 2, 20 - 40, tierOf("medium"))).toBe(true);
+  const h = hit("plunge", 1.7, 10.8, 5);
+  expect(takes(h, 0, 2, 13, tierOf("high"))).toBe(false);
+  expect(takes(h, 0, 2, 13, bookTier("high"))).toBe(true);
 });

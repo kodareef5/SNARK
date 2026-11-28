@@ -34,7 +34,7 @@ import { LIGHT } from "./surface.ts";
 import { MESH_LEAST, meshWeight, meshesDraw } from "./splash-weight.ts";
 
 // How a plunge is shared with its particles is in a file of its own, which the first frame's script holds.
-export { ABOVE, MESH_FAR, MESH_LEAST, MESH_NEAR, MESH_STEP, meshParticles, meshWeight, meshesDraw } from "./splash-weight.ts";
+export { MESH_LEAST, meshParticles, meshWeight, meshesDraw } from "./splash-weight.ts";
 
 /** What a draw of splash meshes is, in its effect's x. */
 export const SPLASH_CROWN = 0;
@@ -731,7 +731,7 @@ export class SplashMeshes implements Pass {
       const x = this.at[k * 3]! - cam.x, y = this.at[k * 3 + 1]! - cam.y, z = this.at[k * 3 + 2]! - cam.z;
       const d = Math.hypot(x, y + 0.5 * high, z);
       // Near the eye the particles draw it whole and the mesh none.
-      const weight = meshWeight(tier, size, x, y, z);
+      const weight = meshWeight(tier, size);
       this.weight[k] = weight;
       if (weight <= 0.02 || d > REACH || (size / Math.max(d, 0.1)) * pixels < LEAST_PIXELS || !cam.boxVisible(x - reach, y, z - reach, x + reach, y + high * 1.2, z + reach)) continue;
       // The nearest are kept, as many as the tier draws.

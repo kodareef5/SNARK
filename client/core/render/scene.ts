@@ -1075,8 +1075,8 @@ export class Scene {
       ["things", this.loose],
       // Before the details, so a plunge's drops and mist are drawn over its sheets.
       // First of the water in the air, so the hits it takes are known to the meshes and particles in the same frame.
-      ["splash flipbook", { draw: (f) => this.splashPasses()?.splashFlipbook!.draw(f) }],
-      ["splash meshes", { draw: (f) => this.splashMeshes?.draw(f) }],
+      ["splash flipbook", { draw: (f) => { if (f.tier.splashCards > 0) this.splashPasses()?.splashFlipbook?.draw(f); } }],
+      ["splash meshes", { draw: (f) => this.splashPasses()?.splashMeshes?.draw(f) }],
       ["details", { draw: (f) => this.showDetails(f.cam, f.remote) }],
       // After the details, so a fire's flames are drawn over its own smoke and what lies round it.
       ["fires", { draw: (f) => this.fires.draw(p, f.cam, f.now) }],
@@ -1128,15 +1128,19 @@ export class Scene {
 
   /** The splash meshes' pass and the baked splashes', made once their code has come (splash-late.ts), or null until then. */
   private splashPasses(): this | null {
-    if (this.splashMeshes) return this;
     const late = Scene.splash;
     if (!late) return null;
-    this.splashMeshes = new late.SplashMeshes(this.splashReg, this.assets, this.put, (kind) => this.characters.creature(kind));
-    const cards = (this.splashFlipbook = new late.SplashFlipbook(this.assets, this.put));
-    // A hit drawn from a book near is not drawn again as a crown and column of particles; its meshes come in past it.
-    this.splashes.flipbook = (h) => cards.claim(h);
-    this.splashMeshes.hits = cards.hits = this.hitsRing;
-    this.splashMeshes.on = cards.on = this.splashes.on;
+    if (!this.splashMeshes) {
+      this.splashMeshes = new late.SplashMeshes(this.splashReg, this.assets, this.put, (kind) => this.characters.creature(kind));
+      this.splashMeshes.hits = this.hitsRing;
+      this.splashMeshes.on = this.splashes.on;
+    }
+    if (this.assets.tier.splashCards > 0 && !this.splashFlipbook) {
+      const cards = (this.splashFlipbook = new late.SplashFlipbook(this.assets, this.put));
+      this.splashes.flipbook = (h) => cards.claim(h);
+      cards.hits = this.hitsRing;
+      cards.on = this.splashes.on;
+    }
     return this;
   }
   private splashReg!: Registry;
