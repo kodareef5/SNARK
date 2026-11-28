@@ -175,7 +175,7 @@ export const BENCH_TURN_MS = 15000;
  * light, the ground's too, and "orbshade" without the shadow the ball casts (render/orb-light.ts `orbMirror`, `orbSees`,
  * `orbShade`).
  */
-export const EFFECTS = ["shadows", "haze", "clouds", "water", "farblocks", "farnodes", "farcity", "band", "layers", "light", "bloom", "contact", "facades", "hide", "order", "edges", "lamps", "wires", "road", "walks", "nearmesh", "reflections", "roofs", "bounce", "moon", "lamp", "glass", "pools", "streets", "kerbs", "weather", "bursts", "fires", "firelight", "mirage", "orbglow", "orbmirror", "orblight", "orbshade", "taps"] as const;
+export const EFFECTS = ["shadows", "haze", "clouds", "water", "farblocks", "farnodes", "farcity", "band", "layers", "light", "bloom", "contact", "facades", "hide", "order", "edges", "lamps", "wires", "road", "walks", "nearmesh", "reflections", "roofs", "bounce", "moon", "lamp", "glass", "pools", "streets", "kerbs", "weather", "bursts", "fires", "firelight", "mirage", "orbglow", "orbmirror", "orblight", "orbshade", "taps", "cascades"] as const;
 export type Effect = (typeof EFFECTS)[number];
 
 export function effectsOff(text: string | null): ReadonlySet<Effect> {
@@ -205,6 +205,8 @@ export function tierWithout(tier: Tier, off: ReadonlySet<Effect>): Tier {
     if (off.has("orbshade")) copy = { ...copy, shadows: { ...copy.shadows, orb: false } };
     // Not an effect off: the sun's shadows read with 4 taps, as medium reads them, to measure what 9 cost.
     if (off.has("taps")) copy = { ...copy, shadows: { ...copy.shadows, taps: 4 } };
+    // The sun's shadows from the top-down far map alone: the cascades reach half a metre, so nothing is drawn into them.
+    if (off.has("cascades")) copy = { ...copy, shadows: { ...copy.shadows, distance: 0.6, lamp: false } };
     mine.set(key, copy);
   }
   return copy;

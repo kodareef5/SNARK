@@ -1,7 +1,7 @@
 // Times frames on a world that is already running, in a real Chrome window on this machine's display.
 //
 //   bun tools/bench/live.ts <world url> --at x,y,z --look yaw,pitch [--hour 15] [--canvas 1800x962@2] [--tier high]
-//       [--runs 1] [--out file.json] <row> [<row> ...]
+//       [--runs 1] [--out file.json] [--shots folder] <row> [<row> ...]
 //
 // A row is `name` or `name:key=value&key=value`: the page parameters added for that run (`off=clouds`, `level=20`).
 // Each run opens the world's bench page (`?bench=1&sync=1&still=1`), puts the survivor at `--at` as a ghost looking
@@ -39,7 +39,8 @@ const flag = (name: string, fallback: string): string => {
   return at < 0 ? fallback : args.splice(at, 2)[1]!;
 };
 const at = flag("at", "").split(",").map(Number), look = flag("look", "0,0").split(",").map(Number);
-const hour = flag("hour", "15"), tier = flag("tier", "high"), runs = Number(flag("runs", "1")), out = flag("out", ""), name = flag("name", "perfbench");
+const hour = flag("hour", "15"), tier = flag("tier", "high"), runs = Number(flag("runs", "1")), out = flag("out", ""), name = flag("name", "perfbench"), shots = flag("shots", "");
+if (shots) mkdirSync(shots, { recursive: true });
 const canvas = /^(\d+)x(\d+)@([\d.]+)$/.exec(flag("canvas", "1800x962@2"));
 const [url, ...rows] = args;
 if (!url || at.length !== 3 || at.some(Number.isNaN) || !canvas || rows.length === 0) {
@@ -97,6 +98,7 @@ try {
       const result = JSON.parse(await tab.value<string>("liveBench")) as Result;
       const where = await tab.value<number[]>("(() => { const o = snarkTrip.app.session.own, c = snarkTrip.app.controls; return [o.x, o.y, o.z, c.yaw, c.pitch]; })()");
       const off = Math.hypot(where[0]! - at[0]!, where[2]! - at[2]!);
+      if (shots && run === 0) await tab.shot(join(shots, `${label!.replace(/[^a-z0-9]+/gi, "-")}.png`));
       done.push({ row: label!, run, result });
       const f = result.frameMs, t = result.turn, g = result.gpuMs?.frame ?? { median: NaN, p95: NaN };
       console.log(`${label!.padEnd(28)} ${g.median.toFixed(2).padStart(7)} ${g.p95.toFixed(2).padStart(6)} ${f.median.toFixed(2).padStart(6)} ${result.buildAndSubmitMs.median.toFixed(2).padStart(6)} ${String(Math.round(t.draws)).padStart(6)} ${String(Math.round(t.triangles)).padStart(10)} ${result.share.toFixed(3).padStart(6)}  ${result.canvas.join("x")}${result.waited.gaveUp ? "  (never settled)" : ""}${off > 5 ? `  (NOT at the place: ${off.toFixed(0)} m off)` : ""}`);
