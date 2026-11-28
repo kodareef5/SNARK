@@ -373,7 +373,7 @@ function partsPlaced(p: Pieces, top: number, count: number): void {
 function giveWay(p: Pieces, out: Uint8Array, f: number, from: number, to: number, share: number, top: number, count: number): number {
   for (let q = from; q < to; q++) {
     const k = order[q]!, c = pieceParts[k]!;
-    if (p.post[k]! === 0 || partLost[c] !== NEVER || (out[k]! & VERDICT) !== STANDS || (p.bits[k]! & (BIT_CARRIES | BIT_GHOST)) !== BIT_CARRIES) continue;
+    if (p.post[k]! === 0 || c === count || partLost[c] !== NEVER || (out[k]! & VERDICT) !== STANDS || (p.bits[k]! & (BIT_CARRIES | BIT_GHOST)) !== BIT_CARRIES) continue;
     for (let l = f, end = Math.min(top + 1, f + p.tall[k]!); l < end; l++) partStood[l * count + c]! += p.post[k]!;
   }
   let gave = false;
