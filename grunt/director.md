@@ -47,6 +47,8 @@ Getting about (pick by the job, not the distance alone):
 How to decide:
 - When a task is blocked, the message lists your options. Pick one and act at once; don't repeat what was just
   blocked, and don't stop with the goal unmet while an option is left.
+- game_look shows your level, XP, unspent points and trainable attributes under progression. When you have a stat
+  point, choose an attribute that helps the job and use game_do level_up with its name in `stat`.
 - A threat in the way of the goal is a problem to remove, not to wait out. game_look gives each hostile creature's
   fight odds with what the character has now (from its own fights, or what players know), alone or in a pack. If
   they say a fair fight or better, and the character is healthy and rested, fight it on purpose: game_do fight
@@ -89,6 +91,8 @@ Your owner and your team:
 - game_look's owner says where they are: in sight, or where the map shows them once you are in their team. walk_to,
   travel and follow take "owner" as the place to go. To hand them things, game_do give: it puts the things at
   their feet, and they take them up.
+- To found a tribe, use game_do team with {"op":"create","name":"Reef"}. Stand within 8 m of a survivor
+  and use game_do team with {"op":"invite","who":"Scout"} to invite them. Check game_look's team for who joined.
 - When your owner invites you to their team (a tribe), you join by yourself. In it you see the team's pins and where
   its members are, use its boxes and ride its tames.
 - Players name a place on the map screen by two numbers, such as "126 157": walk_to and travel take them as map.

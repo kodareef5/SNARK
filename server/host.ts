@@ -2373,7 +2373,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (mount && mount !== rec) refreshBody(mount);
     // A young creature carries a share of a grown one's capacity, so its load is scaled up.
     const strength = youngShare(growthStep(rec.span, rec.grown, world.tick));
-    refreshMods(reg, world.ents, e, rec.genome, load / strength, buffs.speedOf(rec) * creatureTraits.speedOf(rec), buffs.rooted(rec), rec.out, creatures.swimGain);
+    const capacity = refreshMods(reg, world.ents, e, rec.genome, load / strength, buffs.speedOf(rec) * creatureTraits.speedOf(rec), buffs.rooted(rec), rec.out, creatures.swimGain) * strength;
+    if (rec.kind === survivor && (load !== rec.carryWeight?.[0] || capacity !== rec.carryWeight[1])) rec.carryWeight = [load, capacity];
     const level = rec.kind === survivor ? progression.levelOf(rec.xp) : rec.genome ? rec.genome.level : 1;
     world.ents.setLook(e, level, rec.genome ? rec.genome.colors : null, rec.name);
     world.ents.setTeam(e, rec.team);

@@ -13,9 +13,10 @@ import type {
   MapMark, MapReference, RejectCode, SelfChannel, Slot, Team, TerrainChannel,
 } from "../grunt/protocol.ts";
 import { ownIndex } from "../client/core/session.ts";
-import type { ItemDef, SpeciesDef } from "../shared/content/defs.ts";
+import type { ItemDef } from "../shared/content/defs.ts";
 import { TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE, SESSION_ALIVE } from "../shared/net/protocol.ts";
-import { BTN_CROUCH, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, MF_ROOTED, STAMINA_UNITS } from "../shared/sim/character.ts";
+import { BTN_CROUCH, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, STAMINA_UNITS } from "../shared/sim/character.ts";
+import { STAT_NAMES } from "../shared/sim/genome.ts";
 import { V_FOOD, V_HEALTH, V_WATER } from "../shared/sim/vitals.ts";
 import type { Answer } from "./mcp.ts";
 import { observe, shortName } from "./observe.ts";
@@ -269,6 +270,8 @@ export class SnarkWorld implements GameWorld {
         return this.call(command, index, "say", { channel: a.channel === "group" ? "tribe" : a.channel, text: a.text });
       case "emote":
         return this.emote(command, index, a);
+      case "level_up":
+        return this.call(command, index, "level_up", { stat: a.stat });
       case "craft":
         return this.call(command, index, "craft", { recipe: a.item, count: a.count, learn: true, wait_s: 50 });
       case "select": {
@@ -298,9 +301,12 @@ export class SnarkWorld implements GameWorld {
         if (a.kind === "attack") return this.call(command, index, "attack", { id: a.target, until: "dead", wait_s: 50 }, undefined, true);
         if (a.kind === "harvest") {
           // The right tool for what it is, if carried: a pick for stone (flint comes only so), a hatchet for wood.
-          const want = this.material(a.target) === "rock" ? ["metal_pick", "pick", "metal_hatchet", "hatchet"] : ["metal_hatchet", "hatchet", "metal_pick", "pick"];
+          const kind = this.material(a.target);
+          const want = kind === "rock" ? ["metal_pick", "pick", "metal_hatchet", "hatchet"] : ["metal_hatchet", "hatchet", "metal_pick", "pick"];
           const tool = want.find((t) => (this.s.inventory?.total(this.s.registry.index.get(`core:${t}`) ?? -1) ?? 0) > 0);
-          return this.call(command, index, "harvest", { id: a.target, ...(tool ? { tool } : {}), wait_s: 50 }, undefined, true);
+          const item = a.until?.item ?? (kind === "rock" ? "stone" : kind === "tree" ? "wood" : "fiber");
+          const until = a.until?.count ? { item, count: Math.min(a.until.count, 10000) } : undefined;
+          return this.call(command, index, "harvest", { id: a.target, ...(tool ? { tool } : {}), ...(until ? { until } : {}), wait_s: 50 }, undefined, true);
         }
         if (a.kind === "follow") return this.follow(command, index, a);
         if (a.kind === "repair") return this.repairBase(command, index, a.target);
@@ -309,7 +315,10 @@ export class SnarkWorld implements GameWorld {
       case "plan":
         return this.plan(command, index, a, instant);
       case "team":
-        return this.call(command, index, "tribe", { do: a.op });
+        if (a.op === "create") return this.call(command, index, "tribe", { do: a.op, name: a.name });
+        if (a.op === "invite") return this.call(command, index, "tribe", { do: a.op, who: a.who });
+        if (a.op === "accept" || a.op === "decline" || a.op === "leave") return this.call(command, index, "tribe", { do: a.op });
+        return "bad_arguments";
       case "mark": {
         if (a.op === "remove") return this.call(command, index, "pin", { remove: a.id });
         const [x, z] = toG(a.at[0], a.at[1]);
@@ -348,7 +357,7 @@ export class SnarkWorld implements GameWorld {
         type: "outcome", command, index, status: state === "done" ? "completed" : "failed",
         ...(state === "done" ? {} : { code: state === "refused" ? "not_permitted" : "blocked" }),
         // The agent says "gathered"; the protocol, "gained".
-        detail: { ...rest, ...(rest.gathered ? { gained: rest.gathered } : {}), ...(task ? { result: resultOf(tool, state, rest) } : {}) },
+        detail: { ...rest, ...(tool === "use_item" && rest.held ? { item: rest.held } : {}), ...(rest.gathered ? { gained: rest.gathered } : {}), ...(task ? { result: resultOf(tool, state, rest) } : {}) },
       });
     })();
     return null;
@@ -431,7 +440,10 @@ export class SnarkWorld implements GameWorld {
 
   /** The capabilities, with the building this server's content has (agent/plan.ts). */
   capabilities(base: Capabilities): Capabilities {
-    return { ...base, building: (this.buildingCache ??= this.planner.building()), emotes: EMOTE_SPECS };
+    const species = this.s.registry.defs[this.s.registry.index.get("core:survivor")!];
+    const stats = species?.type === "species" ? species.stats : undefined;
+    const level_stats = STAT_NAMES.filter((name) => (stats?.[name]?.[2] ?? 0) > 0);
+    return { ...base, level_stats, building: (this.buildingCache ??= this.planner.building()), emotes: EMOTE_SPECS };
   }
 
   // --- Emotes -------------------------------------------------------------------------------------------------------
@@ -724,30 +736,24 @@ export class SnarkWorld implements GameWorld {
     const [x, z] = toG(b.x, b.z);
     const inv = s.inventory;
     const heldItem = inv && inv.hotbar >= 0 && s.held >= 0 ? inv.item[inv.hotbar + s.held]! : 0;
+    const weight = this.load();
     const v = (i: number) => this.vital(i) ?? [100, 100];
     const ride = s.driving >= 0 ? s.driving : b.seat !== 0 ? b.seat - 1 : -1;
     return {
       id: this.me.id, name: this.me.name, alive: this.me.alive, pos: [x, b.y, z], yaw: wrap(-s.ownYaw), pitch: 0, vel: [0, 0, 0],
       on: ride >= 0 ? "mount" : b.y - (s.world?.hf.heightAt(b.x, b.z) ?? b.y) > 1.5 ? "air" : "ground",
       held: heldItem ? { item: shortName(s.registry.ids[heldItem]), slot: s.held } : null,
-      mount: ride >= 0 ? `e${ride}` : null, status: s.driving < 0 && (b.mflags & MF_ROOTED) !== 0 ? ["overloaded"] : [],
-      vitals: { health: v(V_HEALTH), stamina: [b.stamina / STAMINA_UNITS, b.staminaMax], food: v(V_FOOD), water: v(V_WATER), weight: this.load() },
+      mount: ride >= 0 ? `e${ride}` : null, status: s.driving < 0 && weight && weight[0] >= weight[1] ? ["overloaded"] : [],
+      level: s.progress.level, xp: s.progress.xp, stat_points: s.progress.statPoints, engram_points: s.progress.engramPoints,
+      vitals: { health: v(V_HEALTH), stamina: [b.stamina / STAMINA_UNITS, b.staminaMax], food: v(V_FOOD), water: v(V_WATER), ...(weight ? { weight } : {}) },
       ...(s.world ? { map_ref: `${latOf(s.world.hf.dims, b.z).toFixed(1)} ${lonOf(s.world.hf.dims, b.x).toFixed(1)}` } : {}),
       team: this.team(),
     } as unknown as SelfChannel;
   }
 
-  /**
-   * Kilograms carried, and the most it carries before it cannot move: its species' base, since a client is not told the
-   * levels put into weight; what it carries, when the server holds it rooted short of that.
-   */
-  private load(): [number, number] {
-    const s = this.s, reg = s.registry, inv = s.inventory;
-    let kg = 0;
-    for (let k = 0; inv && k < inv.cap; k++) if (inv.item[k]) kg += (reg.weight[inv.item[k]!] ?? 0) * inv.count[k]!;
-    const base = (reg.defs[s.ownKind] as SpeciesDef | undefined)?.stats?.weight?.[0] ?? 100;
-    const rooted = s.driving < 0 && (s.own.mflags & MF_ROOTED) !== 0;
-    return [Math.round(kg * 10) / 10, Math.round((rooted ? Math.min(base, kg) : kg > base ? kg / 0.9 : base) * 10) / 10];
+  private load(): [number, number] | undefined {
+    const w = this.s.carryWeight;
+    return w && Number.isFinite(w[1]) ? w : undefined;
   }
 
   /** The survivor's tribe, as the protocol's team. */
@@ -873,10 +879,8 @@ export class SnarkWorld implements GameWorld {
       }
       craftable.push({ item: shortName(reg.ids[k]), needs, seconds: 5, at: null, can: later || can === Infinity ? 0 : can, ...(later ? { level: later } : {}) });
     }
-    let weight = 0;
-    for (const sl of slots) weight += (reg.weight[reg.index.get(`core:${sl.item}`) ?? 0] ?? 0) * sl.count;
     return {
-      slots, capacity: inv?.cap ?? 0, weight: [Math.round(weight * 10) / 10, this.load()[1]],
+      slots, capacity: inv?.cap ?? 0, weight: this.load(),
       hotbar: Array.from({ length: 10 }, (_, i) => (inv && inv.hotbar >= 0 ? inv.hotbar + i : null)),
       open: s.open ? { id: this.openedId ?? "open", slots: slotsOf(s.open.inventory), capacity: s.open.inventory.cap, name: s.open.name } : null,
       craftable, crafting: s.progress.jobs.map((j) => ({ item: shortName(reg.ids[j.item]), left: j.left, ready_in_s: 0 })),
@@ -919,8 +923,10 @@ function kindOf(def: ItemDef | null): string {
 
 /** What an assist's end was, from the tool's answer. */
 function resultOf(tool: string, state: string, a: Record<string, unknown>): string {
+  if (state === "done" && tool === "harvest" && a.node === "standing") return "count";
   if (state === "done") return tool === "attack" ? (a.target === "gone" ? "gone" : "killed") : "gone";
   const why = String(a.reason ?? "");
+  if (/too much to move/.test(why)) return "weight";
   if (/sight|gone/.test(why)) return "lost";
   if (/ammo|arrow/.test(why)) return "ammo";
   if (/health|hurt|danger/.test(why)) return "health";

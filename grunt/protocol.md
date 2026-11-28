@@ -149,10 +149,10 @@ it will really send (clamped to `max_rate_hz`), then sends `observation` message
   "vitals": { "health": [82, 100], "stamina": [40, 100], "food": [60, 100], "water": [71, 100],
               "oxygen": [100, 100], "weight": [31.5, 120] },
   "held": { "item": "stone_pick", "slot": 1, "uses": [88, 100] },
-  "mount": null, "status": ["cold"], "level": 4 }
+  "mount": null, "status": ["cold"], "level": 4, "xp": 65, "stat_points": 1, "engram_points": 8 }
 ```
 
-A vital is `[value, max]`. A game omits vitals it has none of and may add its own.
+The optional XP, level and point counts come from the character's progression screen. A vital is `[value, max]`. The self and inventory channels omit weight until the game has a finite carrying limit. A game omits vitals it has none of and may add its own.
 
 **`entities`**: the things the character perceives, nearest first, within `radius` (metres) and at most `max`.
 
@@ -313,11 +313,12 @@ the connection is about to close.
 | `select` | `slot` | Takes a hotbar slot in hand |
 | `items` | `op` (`move`, `drop`, `equip`, `consume`), `slot`, `from`, `to`, `count` | The inventory screen's moves; `from` is `self` or `open`, `to` is `self`, `open` or `ground` |
 | `items` | `op: "transfer"`, `from`, `to`, `items`, `kinds`, `keep` | The screen's "transfer all" with a filter: every matching stack between the bag and the open container (a box, a vault, a body, a tame's inventory), as far as there is room and the character can carry; `keep` leaves so many |
+| `level_up` | `stat` | Spend one stat point on an attribute from `capabilities.level_stats`. The outcome confirms the spend or explains the refusal. |
 | `craft` | `item`, `count` | The inventory screen's craft button, from `craftable`; the outcome comes when the last is made (`crafted` events between) |
 | `rotate` | `steps` | Turns the held structure's preview, a step being the game's own (90° for most pieces) |
 | `chat` | `channel` (`local`, `global`, `group`), `text` | As a player types it |
 | `plan` | `op` (`check`, `build`), `plan`, `from`, `to` | The build helper, below |
-| `team` | `op` (`accept`, `decline`, `leave`) | Answers the invitation waiting, or leaves the team |
+| `team` | `op` (`create` with `name`, `invite` with `who`, `accept`, `decline`, `leave`) | Founds a team, invites a nearby survivor, answers an invitation or leaves |
 | `mark` | `op: "add"`, `kind`, `at` (`[x, z]`), `label`, `shared`; or `op: "remove"`, `id` | A mark on the map for the team, or one taken away |
 | `assist` | `kind` (`aim`, `attack`, `harvest`), `target`, `range`, `until` | The hands done for the client, below |
 
@@ -402,7 +403,8 @@ until it is done, at limits it sets and advertises:
 - `attack`: close in and strike at the weapon's own pace; with a bow, keep `range` [near, far] metres (turning to run
   when the target comes inside `near`), lead, and loose. Until the target is dead (`result: "killed"`), or
   `until.health_below` / `until.stamina_below` (the client's own line to break off at).
-- `harvest`: swing (or pick) at the tool's pace until the thing is used up (`gone`) or `until.count` of its yield.
+- `harvest`: swing (or pick) at the tool's pace until the thing is used up (`gone`) or the next swing brings the total gained to `until.count` (`count`).
+  Set `until.item` to count a particular material. The default is the primary yield.
 - `follow`: keep near the target (`range` [near, far] metres), walking or running as the gap asks. With `natural`
   (the default) it moves as a person does: the spot it keeps changes now and then (behind, to one side), its line
   wanders a little, and waiting it glances about (at the one it follows most) and shifts its feet.

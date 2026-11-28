@@ -188,6 +188,8 @@ test("a harvest assist takes a tree in one action, or stops at a count", () => {
   const [a, b] = [...s.world.things.values()].filter((t) => t.type === "tree").map((t) => t.id);
   const some = s.act({ control: "assist", kind: "harvest", target: a!, until: { count: 30 } });
   expect(until(s, some, 200)).toMatchObject({ status: "completed", detail: { result: "count", gained: { wood: 36, thatch: 12 } } });
+  const more = s.act({ control: "assist", kind: "harvest", target: a!, until: { item: "thatch", count: 10 } });
+  expect(until(s, more, 200)).toMatchObject({ detail: { result: "count", gained: { wood: 36, thatch: 12 } } });
   const all = s.act({ control: "assist", kind: "harvest", target: b! });
   expect(until(s, all, 400)).toMatchObject({ status: "completed", detail: { result: "gone", swings: 13, gained: { wood: 150, thatch: 52 } } });
 });
