@@ -1325,10 +1325,11 @@ vec2 worldRelief(int id, vec2 q, vec2 dx, vec2 dy, vec3 view, float depth, bool 
 }
 #endif
 // A finish's maps at tile point q, its second copy shown over the first where the noise says, the higher showing; read
-// where the ray to the eye meets the painted height where depth is more than 0.
-void finishMaps(int id, vec2 q, vec2 dx, vec2 dy, vec3 view, float depth, out vec4 base, out vec4 mro, out vec2 bump, out float tone) {
+// where the ray to the eye meets the painted height where depth is more than 0. The noise is read at the point in the
+// world's tiles (at): q is less the eye's whole tiles, so a noise read at q moved a tile each time the eye crossed one.
+void finishMaps(int id, vec2 q, vec2 at, vec2 dx, vec2 dy, vec3 view, float depth, out vec4 base, out vec4 mro, out vec2 bump, out float tone) {
   bool turned = WM[id].x == 0.0;
-  float second = clamp((surfaceNoise(q * ${fl(WORLD_PATCH)} + vec2(5.3, 1.7)) - 0.35) / 0.3, 0.0, 1.0);
+  float second = clamp((surfaceNoise(at * ${fl(WORLD_PATCH)} + vec2(5.3, 1.7)) - 0.35) / 0.3, 0.0, 1.0);
   second = second * second * (3.0 - 2.0 * second);
 #ifdef WORLD_LIGHT
   float far = 1.0;
@@ -1399,7 +1400,7 @@ const vec4 MD[${MADE_READS.length + 1}] = vec4[${MADE_READS.length + 1}](vec4(1.
 const vec2 MS[${MADE_READS.length + 1}] = vec2[${MADE_READS.length + 1}](vec2(0.0), ${MADE_READS.map((r) => `vec2(${r.shift.map(fl).join(", ")})`).join(", ")});
 const float MQ[${MADE_READS.length + 1}] = float[${MADE_READS.length + 1}](1.0, ${MADE_READS.map((r) => fl(r.plain)).join(", ")});
 const bool ML[${MADE_READS.length + 1}] = bool[${MADE_READS.length + 1}](false, ${MADE_READS.map((r) => String(r.lies)).join(", ")});
-bool made(int k, int id, inout int axis, vec3 face, vec3 rel, vec3 dpx, vec3 dpy, vec2 qf, out vec4 base, out vec4 mro, out vec2 bump, out float tone, inout vec3 scales) {
+bool made(int k, int id, inout int axis, vec3 face, vec3 rel, vec3 dpx, vec3 dpy, vec2 at, out vec4 base, out vec4 mro, out vec2 bump, out float tone, inout vec3 scales) {
   float m = MD[k].x;
   vec4 s = fMade[k * 2 - 2];
   vec3 ph = fMade[k * 2 - 1].xyz, p = rel + uWorldEye;
@@ -1426,7 +1427,7 @@ bool made(int k, int id, inout int axis, vec3 face, vec3 rel, vec3 dpx, vec3 dpy
   }
   bool uprightStock = k == ${TEK_FIELD} && (worldPiece & ${PIECE_PLAIN | PIECE_ALLOY}) == ${PIECE_PLAIN} && abs(worldOwn.x) > abs(worldOwn.y);
   if (uprightStock) { q = q.yx; dx = dx.yx; dy = dy.yx; }
-  tone = clamp((surfaceNoise(qf * ${fl(WORLD_PATCH)} + vec2(5.3, 1.7)) - 0.35) / 0.3, 0.0, 1.0);
+  tone = clamp((surfaceNoise(at * ${fl(WORLD_PATCH)} + vec2(5.3, 1.7)) - 0.35) / 0.3, 0.0, 1.0);
   tone = tone * tone * (3.0 - 2.0 * tone);
   float t = s.y * (1.0 - clamp((log2(max(length(dx), length(dy)) * m / MD[k].z) - ${fl(WORLD_FAR)}) / ${fl(WORLD_FAR_BAND)}, 0.0, 1.0));
   base = WB[id];
@@ -1511,6 +1512,9 @@ float worldSurface(inout vec3 albedo, out vec3 orm, inout vec3 n, vec3 face, int
   vec2 q = axis == 1 ? rel.xz / metres + phase.xz : axis == 0 ? vec2(rel.z / metres + phase.z, -rel.y / metres - phase.y) : vec2(rel.x / metres + phase.x, -rel.y / metres - phase.y);
   vec2 dx = (axis == 1 ? dpx.xz : axis == 0 ? vec2(dpx.z, -dpx.y) : vec2(dpx.x, -dpx.y)) / metres;
   vec2 dy = (axis == 1 ? dpy.xz : axis == 0 ? vec2(dpy.z, -dpy.y) : vec2(dpy.x, -dpy.y)) / metres;
+  // The point in the world and in the world's tiles, whole tiles and all, for what is not a tile's own picture.
+  vec3 p = rel + uWorldEye;
+  vec2 at = (axis == 1 ? p.xz : axis == 0 ? vec2(p.z, -p.y) : vec2(p.x, -p.y)) / metres;
   vec4 base, mro; vec2 bump; float tone;
   vec3 view = vec3(0.0, 0.0, 1.0);
   float depth = 0.0;
@@ -1522,11 +1526,10 @@ float worldSurface(inout vec3 albedo, out vec3 orm, inout vec3 n, vec3 face, int
   vec3 scales = vec3(f.z, f.y, WM[id].z);
 #ifdef WORLD_WEATHER
   bool own = false;
-  if (worldMade > 0 && (!ML[worldMade] || (axis == 1 && face.y > 0.0))) own = made(worldMade, id, axis, face, rel, dpx, dpy, q, base, mro, bump, tone, scales);
+  if (worldMade > 0 && (!ML[worldMade] || (axis == 1 && face.y > 0.0))) own = made(worldMade, id, axis, face, rel, dpx, dpy, at, base, mro, bump, tone, scales);
   else
 #endif
-  finishMaps(id, q, dx, dy, view, depth, base, mro, bump, tone);
-  vec3 p = rel + uWorldEye;
+  finishMaps(id, q, at, dx, dy, view, depth, base, mro, bump, tone);
   float macro = surfaceNoise(vec2(p.x/37.0+p.y/53.0,p.z/37.0));
 #ifdef WORLD_LIGHT
   float stain = 0.0;
