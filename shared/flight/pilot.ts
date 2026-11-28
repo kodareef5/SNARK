@@ -82,6 +82,8 @@ const STALL = 45;
 /** Metres to the side a detour may go at most, and up. */
 const DETOUR_SIDE = 24;
 const DETOUR_TOP = 80;
+/** Seconds to go a craft that stalls unmoving must gain in a stall's ticks to count as getting on. */
+const PROGRESS = 0.5;
 /** Metres before a pass gate's face a stall goes back to. */
 const FRONT = 4;
 
@@ -218,6 +220,10 @@ export class Pilot<S extends CraftState, K> {
   private urgent = true;
   /** Ticks the flight has been still. */
   private still = 0;
+  /** For a craft that stalls unmoving (Craft.stallsUnmoving): its least time to go at this gate, and ticks since it fell. */
+  private stallGate = -1;
+  private stallNeed = Infinity;
+  private stalled = 0;
   private touched = false;
   private seen = -1;
   private wasOpen = 0;
@@ -365,10 +371,27 @@ export class Pilot<S extends CraftState, K> {
     }
     // Held still a while short of a place out of sight behind something built: up over it, as a player would.
     this.still = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) < 0.5 ? this.still + 1 : 0;
-    if (!this.resting && !this.detour && this.only < 0 && this.still >= STALL && !this.course.done(this.gate) && this.over(w, b)) {
+    const unmoving = this.craft.stallsUnmoving?.(this.now) === true && (this.detour || this.course.kind[this.gate] !== GATE_PASS);
+    if (unmoving) {
+      // Its time to go, on the detour where it is on one, not down by a share since its best: held, whatever it moves.
+      // On a detour, the metres to its point: nearer by a metre a stall's ticks is getting on.
+      const d = this.down, k = this.downGate, at = this.detour ? -2 - k : this.gate;
+      const left = !this.detour ? need : k < d.n ? Math.sqrt((d.gx[k]! - b.x) ** 2 + (d.gy[k]! - b.y - this.h * 0.5) ** 2 + (d.gz[k]! - b.z) ** 2) / PROGRESS : 0;
+      if (at !== this.stallGate || this.resting || left < this.stallNeed - PROGRESS) {
+        this.stallGate = at;
+        this.stallNeed = left;
+        this.stalled = 0;
+      } else this.stalled++;
+      if (this.stalled > this.still) this.still = this.stalled;
+    } else this.stalled = 0;
+    // A detour held as well is planned again from where it is: higher, or round another way.
+    const again = this.detour && unmoving && this.stalled >= STALL;
+    if (!this.resting && (!this.detour || again) && this.only < 0 && this.still >= STALL && !this.course.done(this.gate) && this.over(w, b)) {
       this.detour = true;
       this.counts.detours++;
       this.urgent = true;
+      this.stalled = 0;
+      this.stallGate = -1;
     }
     const side = this.resting || this.detour;
     const course = side ? this.down : this.course, gate = side ? this.downGate : this.gate;
@@ -775,6 +798,9 @@ export class Pilot<S extends CraftState, K> {
     }
     for (let h = Math.max(mid, gy) + 2; h <= DETOUR_TOP; h += 2) {
       if (!clearLine(w, b.x, mid, b.z, b.x, h, b.z) || !clearLine(w, b.x, h, b.z, gx, h, gz) || !clearLine(w, gx, h, gz, gx, gy, gz)) continue;
+      // A craft that keeps clear by more (Craft.overClearance): its feet that much under the way across clear as well.
+      const low = h - this.h * 0.5 - (this.craft.overClearance ?? 0);
+      if (this.craft.overClearance !== undefined && !clearLine(w, b.x, low, b.z, gx, low, gz)) continue;
       const d = this.down;
       d.clear();
       d.add(GATE_NEAR, b.x, h, b.z, 0, 1, 2, 2, 1.5);

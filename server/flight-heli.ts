@@ -6,7 +6,8 @@
 // Nothing is hooked until something asks to fly one (heliFlight), so a world with no helicopter flown runs as before.
 
 import type { Course } from "../shared/flight/course.ts";
-import { gatePace, HELI_PRICES, HeliCraft, heliCourse, heliHit, heliKeys, heliLoad, type HeliHurt, type HeliState } from "../shared/flight/heli.ts";
+import { gatePace, HELI_PRICES, HeliCraft, HeliCraftBase, heliCourse, heliHit, heliKeys, HeliModelCraft, type HeliHurt, type HeliState } from "../shared/flight/heli.ts";
+import { HeliNear } from "../shared/flight/heli-near.ts";
 import { Budget, Crowd, Pilot } from "../shared/flight/pilot.ts";
 import { traitsOf, type Traits } from "../shared/flight/traits.ts";
 import type { Body } from "../shared/sim/character.ts";
@@ -27,7 +28,7 @@ const SEEN = 40;
 export class HeliFlown {
   readonly e: number;
   readonly gen: number;
-  readonly craft: HeliCraft;
+  readonly craft: HeliCraftBase;
   readonly pilot: Pilot<HeliState, HelicopterInput>;
   /** This tick's controls, as urban steps the aircraft with them. */
   readonly input = heliKeys();
@@ -47,7 +48,7 @@ export class HeliFlown {
     this.pilot.struck(hit);
   }
 
-  constructor(e: number, gen: number, craft: HeliCraft, pilot: Pilot<HeliState, HelicopterInput>) {
+  constructor(e: number, gen: number, craft: HeliCraftBase, pilot: Pilot<HeliState, HelicopterInput>) {
     this.e = e;
     this.gen = gen;
     this.craft = craft;
@@ -65,6 +66,10 @@ export interface HeliReport {
   steps: number;
   cutCap: number;
   cutLane: number;
+  /** Look-ahead steps in the last tick flown and the most in one tick; grids of the world round a model made (heli-near.ts). */
+  lastSteps: number;
+  mostSteps: number;
+  grids: number;
   /** Microseconds the pilots took in the last tick they flew, the most in one tick, and over all ticks flown. */
   lastMicros: number;
   mostMicros: number;
@@ -74,16 +79,21 @@ export interface HeliReport {
 }
 
 export class HeliFlight {
+  /** Looks ahead by the real rotor step in place of its model: the lab's control, as dear as it is true. */
+  static real = false;
   private readonly world: ServerWorld;
   private readonly urban: Urban;
   private readonly flown = new Map<number, HeliFlown>();
-  private readonly crafts = new Map<RotorVehicleDefinition, HeliCraft>();
+  private readonly crafts = new Map<RotorVehicleDefinition, HeliCraftBase>();
   readonly budget = new Budget();
   /** Look-ahead steps all flown helicopters together may take in a tick (FlightHeliStepsPerTick). */
   private readonly steps: () => number;
   private readonly crowd = new Crowd();
   private tick = -1;
   private tickMicros = 0;
+  private tickSteps = 0;
+  private lastSteps = 0;
+  private mostSteps = 0;
   private lastMicros = 0;
   private mostMicros = 0;
   private micros = 0;
@@ -115,7 +125,7 @@ export class HeliFlight {
     if (had && had.craft.def === def) return had;
     let craft = this.crafts.get(def);
     // A definition the settings changed (urban.retable) is a craft of its own, its envelope read and measured again.
-    if (!craft) this.crafts.set(def, (craft = new HeliCraft(def, HURT)));
+    if (!craft) this.crafts.set(def, (craft = HeliFlight.real ? new HeliCraft(def, HURT) : new HeliModelCraft(def, HURT)));
     // Its character from its id, as server/flight.ts draws a flyer's.
     const env = craft.env, traits = had?.pilot.traits ?? traitsOf(ents.pid[e]!);
     const course = had ? had.course.fit(env.radius, env.height, gatePace(env, traits), env.climb, env.accel, env.descent) : heliCourse(env, traits);
@@ -173,7 +183,7 @@ export class HeliFlight {
       this.budget.left = this.budget.full = Math.max(0, this.steps());
     }
     const pilot = f.pilot;
-    heliLoad(pilot.now, b);
+    f.craft.load(pilot.now, b);
     f.grounded0 = b.grounded;
     f.vx0 = b.vx;
     f.vy0 = b.vy;
@@ -213,11 +223,11 @@ export class HeliFlight {
       for (let cx = c0x; cx <= c1x; cx++) {
         for (let o = ents.chunkHead[cz * dims.chunksX + cx]!; o >= 0; o = ents.next[o]!) {
           if (o === f.e || (ents.flags[o]! & F_ALIVE) === 0) continue;
-          const dx = ents.x[o]! - x, dz = ents.z[o]! - z;
-          if (dx * dx + dz * dz > SEEN * SEEN) continue;
+          const dx = ents.x[o]! - x, dz = ents.z[o]! - z, d2 = dx * dx + dz * dz;
+          if (d2 > SEEN * SEEN) continue;
           const p = reg.move[ents.kind[o]!];
           if (!p) continue;
-          crowd.add(ents.x[o]!, ents.y[o]!, ents.z[o]!, ents.vx[o]!, ents.vy[o]!, ents.vz[o]!, p.radius, p.height);
+          crowd.near(d2, ents.x[o]!, ents.y[o]!, ents.z[o]!, ents.vx[o]!, ents.vy[o]!, ents.vz[o]!, p.radius, p.height);
         }
       }
     }
@@ -226,6 +236,9 @@ export class HeliFlight {
   /** Closes the last tick's count of time. */
   private close(): void {
     if (this.tick < 0) return;
+    this.lastSteps = this.budget.steps - this.tickSteps;
+    if (this.lastSteps > this.mostSteps) this.mostSteps = this.lastSteps;
+    this.tickSteps = this.budget.steps;
     this.lastMicros = this.tickMicros;
     if (this.tickMicros > this.mostMicros) this.mostMicros = this.tickMicros;
     this.micros += this.tickMicros;
@@ -239,7 +252,7 @@ export class HeliFlight {
       const p = f.pilot, c = p.counts;
       list.push({ e: f.e, gate: p.gate, gates: p.course.n, hand: p.hand >= 0 ? p.craft.manoeuvres[p.hand]!.name : "", hits: c.hits, decisions: c.decisions, switches: c.switches, fuel: Math.round(p.now.body.fuel * 100) / 100 });
     }
-    return { flyers: this.flown.size, decisions: b.decisions, steps: b.steps, cutCap: b.cutCap, cutLane: b.cutLane, lastMicros: Math.round(this.lastMicros), mostMicros: Math.round(this.mostMicros), micros: Math.round(this.micros + this.tickMicros), ticks: this.ticks, list };
+    return { flyers: this.flown.size, decisions: b.decisions, steps: b.steps, cutCap: b.cutCap, cutLane: b.cutLane, lastSteps: this.lastSteps, mostSteps: this.mostSteps, grids: HeliNear.builds, lastMicros: Math.round(this.lastMicros), mostMicros: Math.round(this.mostMicros), micros: Math.round(this.micros + this.tickMicros), ticks: this.ticks, list };
   }
 }
 

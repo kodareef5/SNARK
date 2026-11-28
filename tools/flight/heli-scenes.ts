@@ -7,7 +7,7 @@ import { CHUNK_SIZE, TICK_RATE } from "../../shared/coords.ts";
 import { Course, GATE_LAND, GATE_PASS, GATE_STOP } from "../../shared/flight/course.ts";
 import { HELICOPTER_VEHICLE } from "../../content/vehicles/helicopter.ts";
 import { HURT_IMPACT, HURT_LANDING } from "../../server/urban.ts";
-import { heliEnvelope } from "../../shared/flight/heli.ts";
+import { heliEnvelope, slalomCourse } from "../../shared/flight/heli.ts";
 import { Rng } from "../../shared/rng.ts";
 import { capsuleFree, type CollisionWorld } from "../../shared/world/collide.ts";
 import { castWorld, rayHit } from "../../shared/world/ray.ts";
@@ -33,7 +33,7 @@ export interface HeliScene {
   way: number;
 }
 
-export const HELI_FAMILIES = ["slalom", "pad", "orbit", "street"] as const;
+export const HELI_FAMILIES = ["slalom", "pad", "orbit", "street", "points", "pen"] as const;
 export type HeliFamily = (typeof HELI_FAMILIES)[number];
 
 /** Seeds of each family start here, apart from the suit's. */
@@ -172,6 +172,30 @@ const MAKERS: Record<HeliFamily, (rng: Rng, seed: number) => HeliScene> = {
       s.gates.push({ kind: GATE_PASS, x: cx + Math.sin(a) * R, y, z: cz + Math.cos(a) * R, hw: 6, hh: 5, radius: 0 });
     }
     return finish(s);
+  },
+
+  // The cheat's slalom (helislalom): points in the open, 15 to 21 m up and 15 m to either side in turn, then a hover;
+  // from cold on the ground, at the cheat's counts and spacings.
+  points(rng, seed) {
+    const { fr, s } = base("points", seed, rng, 12);
+    s.start.aloft = false;
+    s.start.y = 0;
+    const n = 3 + rng.int(6), spacing = [40, 60, 60, 80, 100][rng.int(5)]!, c = slalomCourse(new Course(), () => 0, s.start.x, s.start.z, fr.yaw, n, spacing);
+    for (let i = 0; i < c.n; i++) s.gates.push({ kind: c.kind[i]!, x: round(c.gx[i]!), y: round(c.gy[i]!), z: round(c.gz[i]!), hw: c.hw[i]!, hh: c.hh[i]!, radius: c.radius[i]! });
+    return finish(s);
+  },
+
+  // A hover inside a pen of walls open only above, the straight way in blocked at every height under their top: the
+  // stuck hover, every way at it struck, unless it goes up and over.
+  pen(rng, seed) {
+    const { fr, s } = base("pen", seed, rng, 12);
+    s.start.aloft = true;
+    s.start.y = rng.range(5, 9);
+    const f = rng.range(70, 110), l = rng.range(-20, 20), x = fr.x(f, l), z = fr.z(f, l), top = 2 * (4 + rng.int(4)), half = 7 + rng.int(3);
+    for (let y = 1; y < top; y += 2) for (let k = -half; k <= half; k++) for (const [dx, dz] of [[k * 2, -2 * half - 2], [k * 2, 2 * half + 2], [-2 * half - 2, k * 2], [2 * half + 2, k * 2]]) s.pieces.push({ id: "core:block", x: x + dx!, y, z: z + dz!, yaw: 0 });
+    s.gates = [{ kind: GATE_STOP, x: round(x), y: round(rng.range(5, top - 2)), z: round(z), hw: 2, hh: 2, radius: 4 }];
+    // The way is up and over, not the straight line the bound is: a minute to find it.
+    return { ...finish(s), limit: 60 * TICK_RATE };
   },
 
   // Along a street of the Miami slice low, through gates across it, to a hover at its end.

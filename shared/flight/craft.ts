@@ -82,6 +82,14 @@ export interface Craft<S extends CraftState, K> {
   readonly looks?: Partial<Prices>;
   /** A floor ahead (a face turned up) is somewhere it comes down on, not a wall it strikes: a glider sinks onto one. */
   readonly floorsAhead?: boolean;
+  /**
+   * Whether `s`, now, is held from the course while its seconds to go do not fall, though it moves: a craft that hovers
+   * and sidles short of a place to stop at that it cannot reach straight (a helicopter at a wall) counts as held still
+   * for the way round or over.
+   */
+  stallsUnmoving?(s: S): boolean;
+  /** Metres under its feet the way across a detour up and over must clear as well: a craft whose tail and rotor dip. */
+  readonly overClearance?: number;
   /** A scratch state and a scratch set of keys, made once and reused. */
   state(): S;
   keys(): K;
