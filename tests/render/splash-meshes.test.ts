@@ -338,6 +338,44 @@ function frame(tier: string, now: number): { f: never; p: FramePacket } {
   return { f: { packet: p, cam, tier: p.tier, now, viewHeight: 720, remote: null, world: { hf: null } } as never, p };
 }
 
+test("a pitched car lifts water at the low end before the far end", () => {
+  const { meshes, draws, ring } = pass();
+  const hit = ring.push("plunge", 0, 20, 0, 1000, 30, 1, 10.5, 0, 0, 12, 1);
+  hit.contactYaw = Math.PI / 2;
+  hit.contactAspect = 2.4;
+  hit.contactLead = 1;
+  const rim = (ms: number, turn: number, height: number): number[] => {
+    draws.length = 0;
+    const { f, p } = frame("high", 1000 + ms);
+    meshes.draw(f);
+    expect(draws).toHaveLength(1);
+    const a = turn * 2 * Math.PI;
+    splashVertex(out, SPLASH_CROWN, Math.cos(a), Math.sin(a), height, turn, p.transient, 0);
+    return [out[0]!, out[1]! + 1.7, out[2]! - 20];
+  };
+  expect(rim(50, 0.25, 1)[1]).toBeGreaterThan(0.15);
+  expect(rim(50, 0.75, 1)[1]).toBeCloseTo(0, 5);
+  expect(rim(450, 0.75, 1)[1]).toBeGreaterThan(0.12);
+  const nose = rim(450, 0.25, 0), tail = rim(450, 0.75, 0);
+  const left = rim(450, 0, 0), right = rim(450, 0.5, 0);
+  expect(nose[0]! - tail[0]!).toBeGreaterThan(1.7 * (right[2]! - left[2]!));
+  expect((nose[0]! + tail[0]!) / 2).toBeCloseTo(-2.4, 0);
+});
+
+test("a hard car landing throws scattered crests higher than its main sheet", () => {
+  putSplash(bytes, 0, 0, 0, 0, 0.37, 1, 10.5, 0.37, 0, 0, 1, false, 0, 2.4, 0);
+  const heights: number[] = [];
+  for (let j = 0; j < 96; j++) {
+    const angle = j * 2 * Math.PI / 96;
+    splashVertex(out, SPLASH_CROWN, Math.cos(angle), Math.sin(angle), 1, j / 96, bytes, 0);
+    heights.push(out[1]!);
+  }
+  heights.sort((a, b) => a - b);
+  expect(heights[95]!).toBeGreaterThan(2.0);
+  expect(heights[48]!).toBeLessThan(0.65 * heights[95]!);
+  expect(heights[95]!).toBeLessThan(10.5 ** 2 / (2 * G));
+});
+
 test("each tier reserves its nearest new hits and keeps those slots until expiry", () => {
   for (const [tier, limit] of [["medium", 2], ["high", 6], ["ultra", 12], ["lowpoly", 0]] as const) {
     const { meshes, draws, ring } = pass();

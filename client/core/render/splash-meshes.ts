@@ -16,6 +16,7 @@ import type { CreatureAnim } from "../../../shared/anim/creature.ts";
 import { boneToModel, solve } from "../../../shared/anim/skeleton.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
+import { contactTime, wetFraction } from "./splash-contact.ts";
 import { INSTANCE_BYTES } from "../../../shared/pack/pack.ts";
 import { vehiclePoint, vehicleRotation } from "../../../shared/sim/vehicle-frame.ts";
 import { quatRotate } from "../../../shared/math/quat.ts";
@@ -50,6 +51,8 @@ export const SIZE_STEPS = 64;
 export const SPEED_STEPS = 8;
 /** The most a plunge's sheet leans along the way the body went in, as metres across for each metre up. */
 export const LEAN_MOST = 0.35;
+// Road impacts last under four seconds. Their clock leaves six bits for travel tilt.
+const ROAD_CLOCK = 32768, ROAD_AGE = 128;
 /** A hull's speed is told in these to a metre a second. */
 export const HULL_STEPS = 4;
 /** A bow sheet's noise flows with the water on a clock that comes round in this many seconds, at this many cells a second. */
@@ -126,19 +129,25 @@ export function splashLife(size: number, speed: number, squat = false): number {
  * seconds since the hit, its size and speed in, its seed from 0 to 1, the way (leanX, leanZ) it leans, -1 to 1 of
  * LEAN_MOST, how much of it shows, and whether it is a slap's, low and wide.
  */
-export function putSplash(bytes: Uint8Array, i: number, x: number, y: number, z: number, age: number, size: number, speed: number, seed: number, leanX: number, leanZ: number, shows: number, squat: boolean): void {
+export function putSplash(bytes: Uint8Array, i: number, x: number, y: number, z: number, age: number, size: number, speed: number, seed: number, leanX: number, leanZ: number, shows: number, squat: boolean, yaw = 0, aspect = 1, lead = 0): void {
   const at = i * INSTANCE_BYTES;
   const view = new DataView(bytes.buffer, bytes.byteOffset + at, INSTANCE_BYTES);
   view.setFloat32(0, x, true);
   view.setFloat32(4, y, true);
   view.setFloat32(8, z, true);
-  view.setUint16(12, Math.min(65535, Math.max(0, Math.round(age * AGE_STEPS))), true);
+  view.setUint16(12, Math.min(ROAD_CLOCK - 1, Math.max(0, Math.round(age * AGE_STEPS))), true);
   bytes[at + 14] = Math.max(1, Math.min(255, Math.round(size * SIZE_STEPS)));
   bytes[at + 15] = Math.max(1, Math.min(255, Math.round(speed * SPEED_STEPS)));
   bytes[at + 16] = Math.round(clamp(seed) * 255);
   bytes[at + 17] = Math.round(clamp(leanX, -1, 1) * 127) + 128;
   bytes[at + 18] = Math.round(clamp(leanZ, -1, 1) * 127) + 128;
   bytes[at + 19] = Math.round(clamp(shows) * 127) | (squat ? 128 : 0);
+  if (aspect > 1 || lead > 0) {
+    const tiltX = Math.round(3 * clamp(leanX, -1, 1)) + 3, tiltZ = Math.round(3 * clamp(leanZ, -1, 1)) + 3;
+    view.setUint16(12, ROAD_CLOCK | (tiltX << 12) | (tiltZ << 9) | clamp(Math.round(age * ROAD_AGE), 0, 511), true);
+    bytes[at + 17] = Math.round(256 * fract(yaw / TAU)) & 255;
+    bytes[at + 18] = (Math.round(7.5 * clamp(aspect - 1, 0, 2)) << 4) | Math.round(15 * clamp(lead));
+  }
 }
 
 /**
@@ -184,7 +193,7 @@ function ribbonAt(s: number, q: number, speed: number, outside: number, fx: numb
 function jetRadius(v: number, sigma: number, size: number): number {
   const taper = 1 - v;
   const skirt = 0.21 * taper * taper * taper * taper;
-  const stem = 0.13 * taper * (1.22 - 0.24 * smoothstep(0.5, 1.55, sigma));
+  const stem = 0.085 * taper * (1.22 - 0.24 * smoothstep(0.5, 1.55, sigma));
   return size * (skirt + stem);
 }
 
@@ -233,34 +242,52 @@ export function splashVertex(out: Float64Array, kind: number, ca: number, sa: nu
     splashFlat[3] = 0.5;
     return;
   }
-  const age = clock / AGE_STEPS, size = bytes[at + 14]! / SIZE_STEPS, speed = bytes[at + 15]! / SPEED_STEPS;
-  const leanX = ((bytes[at + 17]! - 128) / 127) * LEAN_MOST, leanZ = ((bytes[at + 18]! - 128) / 127) * LEAN_MOST;
+  const road = clock >= ROAD_CLOCK;
+  const age = road ? (clock & 511) / ROAD_AGE : clock / AGE_STEPS;
+  const size = bytes[at + 14]! / SIZE_STEPS, speed = bytes[at + 15]! / SPEED_STEPS;
+  const leanX = LEAN_MOST * (road ? (((clock >> 12) & 7) - 3) / 3 : (bytes[at + 17]! - 128) / 127);
+  const leanZ = LEAN_MOST * (road ? (((clock >> 9) & 7) - 3) / 3 : (bytes[at + 18]! - 128) / 127);
+  const aspect = road ? 1 + (bytes[at + 18]! >> 4) / 7.5 : 1;
+  const lead = road ? (bytes[at + 18]! & 15) / 15 : 0;
+  const yaw = road ? bytes[at + 17]! * (TAU / 256) : 0;
+  const axisX = Math.sin(yaw), axisZ = Math.cos(yaw);
+  const duration = contactTime(size, aspect, lead, speed), wet = wetFraction(age, duration);
+  const center = size * aspect * lead * wet;
   const shows = (bytes[at + 19]! & 127) / 127, squat = bytes[at + 19]! >= 128;
   const s = TAU * seed;
   let x = 0, y = 0, z = 0, nx = 0, ny = 1, nz = 0, life = 0, crest = 0;
   if (kind === SPLASH_CROWN) {
     const high = crownHigh(size, speed, squat);
-    const tau = Math.min(age / risesIn(high), 2);
+    const tau = clamp((age - 0.5 * duration * (1 - sa)) / risesIn(high), 0, 2);
     const a = TAU * turn;
     const phase = a + 0.21 * Math.sin(2 * a + s) + 0.13 * Math.sin(3 * a - s);
     const lobe = 0.54 + 0.21 * Math.sin(3 * phase + s) + 0.15 * Math.sin(5 * phase - 2 * s) + 0.1 * Math.sin(8 * phase + s);
     // Neighbouring arcs leave the surface at different speeds and fall back at different times.
     const ridge = 0.5 + 0.5 * Math.sin(15 * phase + s + 1.2 * Math.sin(4 * a - s));
     const lift = 0.45 + 0.38 * lobe + 0.17 * ridge * ridge * ridge;
-    const h = high * Math.max(0, tau * (2 * lift - tau));
-    const foot = size * (0.46 + 0.52 * Math.sqrt(tau)) * (squat ? SQUAT_WIDE : 1);
+    let h = high * Math.max(0, tau * (2 * lift - tau));
+    let foot = size * (0.46 + 0.52 * Math.sqrt(tau)) * (squat ? SQUAT_WIDE : 1);
+    if (road) {
+      h *= 1 + smoothstep(4, 10, speed) * (0.32 + 1.85 * ridge ** 6);
+      h = Math.min(h, CROWN_CAP * speed * speed / (2 * G));
+      foot = size * (0.93 + 0.36 * Math.sqrt(tau));
+    }
     const spread = high * (0.82 + 0.64 * tau) * Math.min(1, tau * 2.8) * (squat ? SQUAT_LEAN : 1);
     const footprint = 1 + 0.13 * Math.sin(2 * a + s) + 0.08 * Math.sin(3 * a - s);
     const flare = spread * (0.36 + 0.52 * lobe);
     const r = foot * footprint + flare * v * (0.2 + 0.8 * v);
     y = h * v;
     const twist = v * v * (0.06 + 0.09 * Math.sin(2 * a + s)) * Math.min(1, tau);
-    x = r * (ca - twist * sa) + leanX * y;
-    z = r * (sa + twist * ca) + leanZ * y;
+    const wetLength = aspect - (aspect - 0.3) * lead * (1 - wet);
+    const length = r + foot * footprint * (wetLength - 1);
+    const side = r * (ca - twist * sa), along = length * (sa + twist * ca) - center;
+    x = axisZ * side + axisX * along + leanX * y;
+    z = axisZ * along - axisX * side + leanZ * y;
     const fold = v * (0.21 * Math.cos(3 * phase + s) + 0.18 * Math.cos(5 * phase - 2 * s));
-    nx = h * (ca + sa * fold);
+    const sideNormal = h * (ca + sa * fold), alongNormal = h * (sa - ca * fold) * (r / length);
+    nx = axisZ * sideNormal + axisX * alongNormal;
     ny = 1e-6 - flare * (0.2 + 1.6 * v);
-    nz = h * (sa - ca * fold);
+    nz = axisZ * alongNormal - axisX * sideNormal;
     crest = h / high;
     life = tau;
   } else {
@@ -282,8 +309,8 @@ export function splashVertex(out: Float64Array, kind: number, ca: number, sa: nu
       const up = Math.min(1, v + 0.02), down = Math.max(0, v - 0.02);
       const dr = (jetRadius(up, flow, size) - jetRadius(down, flow, size)) / (up - down);
       y = h * v;
-      x = r * ca + 0.65 * leanX * y + offset * cx;
-      z = r * sa + 0.65 * leanZ * y + offset * cz;
+      x = r * ca + 0.65 * leanX * y + offset * cx - center * axisX;
+      z = r * sa + 0.65 * leanZ * y + offset * cz - center * axisZ;
       nx = h * ca;
       ny = 1e-6 - dr - 2 * bend * v * (cx * ca + cz * sa);
       nz = h * sa;
@@ -347,14 +374,16 @@ export function crownCover(turn: number, v: number, tau: number, seed: number, s
  */
 export function columnCover(turn: number, v: number, sigma: number, seed: number, facing: number, pixel: number, out: Float64Array | number[]): void {
   const vein = grain(turn * 11 + 1.9 * v, 2.3 * v - 0.65 * sigma + 3 * seed, 11, 16, seed + 0.5);
-  const tip = smoothstep(0.56, 0.98, v);
-  const open = -0.4 + 0.82 * smoothstep(0.93, 1.87, sigma) + tip * (0.38 + 0.56 * smoothstep(0.24, 1.25, sigma));
+  const tip = smoothstep(0.18, 0.84, v);
+  const beads = 0.5 + 0.5 * Math.sin(38 * v - 4 * sigma + 4 * vein + 9 * seed);
+  const open = -0.34 + 0.85 * smoothstep(0.82, 1.72, sigma) + tip * (0.47 + 0.34 * smoothstep(0.21, 0.86, sigma) + 0.32 * beads);
   const keep = smoothstep(open - 0.09, open + 0.09, vein);
   const life = smoothstep(0, 0.1, sigma) * (1 - smoothstep(1.52, 2, sigma));
   const lip = 1 - smoothstep(0.025, 0.18, vein - open);
   const foot = 1 - smoothstep(0, 0.29, v);
   const white = Math.max(0.14 + 0.35 * vein + 0.2 * foot, 0.75 * lip);
-  out[0] = keep * life * (0.22 + 0.29 * white + 0.14 * (1 - facing));
+  const breaks = 1 - tip * smoothstep(0.2, 0.72, sigma) * smoothstep(0.46, 0.8, beads);
+  out[0] = breaks * keep * life * (0.22 + 0.29 * white + 0.14 * (1 - facing));
   out[1] = Math.max(white, smoothstep(0.02, 0.08, pixel));
 }
 
@@ -442,14 +471,16 @@ vec2 crownCover(float turn, float v, float tau, float seed, float size, float fa
 }
 vec2 columnCover(float turn, float v, float sigma, float seed, float facing, float pixel) {
   float vein = splashGrain(turn * 11.0 + 1.9 * v, 2.3 * v - 0.65 * sigma + 3.0 * seed, 11, 16, seed + 0.5);
-  float tip = smoothstep(0.56, 0.98, v);
-  float open = -0.4 + 0.82 * smoothstep(0.93, 1.87, sigma) + tip * (0.38 + 0.56 * smoothstep(0.24, 1.25, sigma));
+  float tip = smoothstep(0.18, 0.84, v);
+  float beads = 0.5 + 0.5 * sin(38.0 * v - 4.0 * sigma + 4.0 * vein + 9.0 * seed);
+  float open = -0.34 + 0.85 * smoothstep(0.82, 1.72, sigma) + tip * (0.47 + 0.34 * smoothstep(0.21, 0.86, sigma) + 0.32 * beads);
   float keep = smoothstep(open - 0.09, open + 0.09, vein);
   float life = smoothstep(0.0, 0.1, sigma) * (1.0 - smoothstep(1.52, 2.0, sigma));
   float lip = 1.0 - smoothstep(0.025, 0.18, vein - open);
   float foot = 1.0 - smoothstep(0.0, 0.29, v);
   float white = max(0.14 + 0.35 * vein + 0.2 * foot, 0.75 * lip);
-  return vec2(keep * life * (0.22 + 0.29 * white + 0.14 * (1.0 - facing)), max(white, smoothstep(0.02, 0.08, pixel)));
+  float breaks = 1.0 - tip * smoothstep(0.2, 0.72, sigma) * smoothstep(0.46, 0.8, beads);
+  return vec2(breaks * keep * life * (0.22 + 0.29 * white + 0.14 * (1.0 - facing)), max(white, smoothstep(0.02, 0.08, pixel)));
 }
 vec2 ribbonCover(float q, float s, float t, float phase, float seed, float facing, float pixel) {
   float n = splashGrain(q * 5.0 + 7.0 * fract(seed * 3.7), (phase - t) * ${f(RIBBON_RATE)}, 16, ${RIBBON_TURN * RIBBON_RATE}, seed);
@@ -510,7 +541,7 @@ float ribbonTime(float s, float q, float speed) {
 float jetRadius(float v, float sigma, float size) {
   float taper = 1.0 - v;
   float skirt = 0.21 * taper * taper * taper * taper;
-  float stem = 0.13 * taper * (1.22 - 0.24 * smoothstep(0.5, 1.55, sigma));
+  float stem = 0.085 * taper * (1.22 - 0.24 * smoothstep(0.5, 1.55, sigma));
   return size * (skirt + stem);
 }
 float crownHigh(float size, float speed, bool squat) {
@@ -534,13 +565,28 @@ void main() {
     vUv = vec3(l.y, l.x, ribbonTime(l.x, l.y, speed));
     vA = vec4(iYaw * ${f(RIBBON_TURN)}, seed, float(iRegA.y) / 255.0, 0.5);
   } else {
-    float age = iYaw * ${f(65535 / AGE_STEPS)}, size = float(iRegA.x) / ${f(SIZE_STEPS)}, speed = float(iRegA.y) / ${f(SPEED_STEPS)};
+    uint clock = uint(iYaw * 65535.0 + 0.5);
+    bool road = clock >= 32768u;
+    float age = road ? float(clock & 511u) / ${f(ROAD_AGE)} : float(clock) / ${f(AGE_STEPS)};
+    float size = float(iRegA.x) / ${f(SIZE_STEPS)}, speed = float(iRegA.y) / ${f(SPEED_STEPS)};
     vec2 lean = (vec2(iRegA.w, iRegB.x) - 128.0) / 127.0 * ${f(LEAN_MOST)};
+    float aspect = 1.0, lead = 0.0, duration = 0.0, wet = 1.0;
+    vec2 axis = vec2(0.0, 1.0);
+    if (road) {
+      lean = (vec2((clock >> 12u) & 7u, (clock >> 9u) & 7u) - 3.0) * ${f(LEAN_MOST / 3)};
+      aspect = 1.0 + float(iRegB.x >> 4u) / 7.5;
+      lead = float(iRegB.x & 15u) / 15.0;
+      float yaw = float(iRegA.w) * ${f(TAU / 256)};
+      axis = vec2(sin(yaw), cos(yaw));
+      duration = min(0.36, 2.0 * size * aspect * lead / max(speed, 1.0));
+      wet = duration > 0.0 ? smoothstep(0.0, duration, age) : 1.0;
+    }
+    vec2 contactOffset = size * aspect * lead * wet * axis;
     bool squat = iRegB.y >= 128u;
     float turn = float(aColor) / ${f(SPLASH_TURN)}, v = l.z, s = ${f(TAU)} * seed, life, crest = 0.0;
     if (uEffect.x < 0.5) {
       float high = crownHigh(size, speed, squat);
-      float tau = min(age / risesIn(high), 2.0);
+      float tau = clamp((age - 0.5 * duration * (1.0 - l.y)) / risesIn(high), 0.0, 2.0);
       float a = ${f(TAU)} * turn;
       float phase = a + 0.21 * sin(2.0 * a + s) + 0.13 * sin(3.0 * a - s);
       float lobe = 0.54 + 0.21 * sin(3.0 * phase + s) + 0.15 * sin(5.0 * phase - 2.0 * s) + 0.1 * sin(8.0 * phase + s);
@@ -548,15 +594,26 @@ void main() {
       float lift = 0.45 + 0.38 * lobe + 0.17 * ridge * ridge * ridge;
       float h = high * max(0.0, tau * (2.0 * lift - tau));
       float foot = size * (0.46 + 0.52 * sqrt(tau)) * (squat ? ${f(SQUAT_WIDE)} : 1.0);
+      if (road) {
+        h *= 1.0 + smoothstep(4.0, 10.0, speed) * (0.32 + 1.85 * pow(ridge, 6.0));
+        h = min(h, ${f(CROWN_CAP)} * speed * speed / (2.0 * G));
+        foot = size * (0.93 + 0.36 * sqrt(tau));
+      }
       float spread = high * (0.82 + 0.64 * tau) * min(1.0, tau * 2.8) * (squat ? ${f(SQUAT_LEAN)} : 1.0);
       float footprint = 1.0 + 0.13 * sin(2.0 * a + s) + 0.08 * sin(3.0 * a - s);
       float flare = spread * (0.36 + 0.52 * lobe);
       float r = foot * footprint + flare * v * (0.2 + 0.8 * v);
       float y = h * v;
       float twist = v * v * (0.06 + 0.09 * sin(2.0 * a + s)) * min(1.0, tau);
-      p = vec3(r * (l.x - twist * l.y) + lean.x * y, y, r * (l.y + twist * l.x) + lean.y * y);
+      float wetLength = aspect - (aspect - 0.3) * lead * (1.0 - wet);
+      float along = r + foot * footprint * (wetLength - 1.0);
+      vec2 side = vec2(axis.y, -axis.x);
+      p.y = y;
+      p.xz = r * (l.x - twist * l.y) * side + along * (l.y + twist * l.x) * axis - contactOffset + lean * y;
       float fold = v * (0.21 * cos(3.0 * phase + s) + 0.18 * cos(5.0 * phase - 2.0 * s));
-      n = normalize(vec3(h * (l.x + l.y * fold), 1.0e-6 - flare * (0.2 + 1.6 * v), h * (l.y - l.x * fold)));
+      n.xz = h * ((l.x + l.y * fold) * side + (l.y - l.x * fold) * (r / along) * axis);
+      n.y = 1.0e-6 - flare * (0.2 + 1.6 * v);
+      n = normalize(n);
       crest = h / high;
       life = tau;
     } else {
@@ -579,6 +636,7 @@ void main() {
         float dr = (jetRadius(up, flow, size) - jetRadius(down, flow, size)) / (up - down);
         float y = h * v;
         p = vec3(r * l.x + 0.65 * lean.x * y + offset * outward.x, y, r * l.y + 0.65 * lean.y * y + offset * outward.y);
+        p.xz -= contactOffset;
         n = normalize(vec3(h * l.x, 1.0e-6 - dr - 2.0 * bend * v * dot(outward, l.xy), h * l.y));
         crest = h / high;
       }
@@ -660,6 +718,12 @@ export class SplashMeshes implements Pass {
   private readonly speed = new Float32Array(MAX_LIVE);
   private readonly seed = new Float32Array(MAX_LIVE);
   private readonly lean = new Float32Array(MAX_LIVE * 2);
+  private readonly contactYaw = new Float32Array(MAX_LIVE);
+  private readonly contactAspect = new Float32Array(MAX_LIVE);
+  private readonly contactLead = new Float32Array(MAX_LIVE);
+  private readonly crownEnds = new Float64Array(MAX_LIVE);
+  private readonly height = new Float32Array(MAX_LIVE);
+  private readonly reach = new Float32Array(MAX_LIVE);
   private readonly squat = new Uint8Array(MAX_LIVE);
   private readonly live = new Uint8Array(MAX_LIVE);
   private readonly serial = new Float64Array(MAX_LIVE);
@@ -715,7 +779,16 @@ export class SplashMeshes implements Pass {
     const size = Math.min(3.9, h.size), speed = Math.min(31, h.speed);
     this.live[slot] = 1;
     this.born[slot] = h.at;
-    this.ends[slot] = h.at + 1000 * splashLife(size, speed, squat);
+    const aspect = h.contactAspect, lead = h.contactLead;
+    this.contactYaw[slot] = h.contactYaw;
+    this.contactAspect[slot] = aspect;
+    this.contactLead[slot] = lead;
+    const high = crownHigh(size, speed, squat);
+    this.crownEnds[slot] = h.at + 1000 * (2 * risesIn(high) + contactTime(size, aspect, lead, speed));
+    this.ends[slot] = Math.max(this.crownEnds[slot]!, h.at + 1000 * splashLife(size, speed, squat));
+    const top = aspect > 1 ? Math.min(high * (1 + 2.17 * smoothstep(4, 10, speed)), CROWN_CAP * speed * speed / (2 * G)) : high;
+    this.height[slot] = Math.max(top, jetHigh(size, speed));
+    this.reach[slot] = (squat ? 3.5 : 2.5) * size + 2.1 * high + size * (2 * (aspect - 1) + aspect * lead);
     this.at[slot * 3] = h.x;
     this.at[slot * 3 + 1] = h.level;
     this.at[slot * 3 + 2] = h.z;
@@ -785,7 +858,7 @@ export class SplashMeshes implements Pass {
     let chosen = 0;
     for (let k = 0; k < MAX_LIVE; k++) {
       if (this.live[k] === 0 || this.born[k]! > nowMs) continue;
-      const size = this.size[k]!, high = Math.max(crownHigh(size, this.speed[k]!), jetHigh(size, this.speed[k]!)), reach = 2.5 * size + 1.5 * high;
+      const size = this.size[k]!, high = this.height[k]!, reach = this.reach[k]!;
       const x = this.at[k * 3]! - cam.x, y = this.at[k * 3 + 1]! - cam.y, z = this.at[k * 3 + 2]! - cam.z;
       const d = Math.hypot(x, y + 0.5 * high, z);
       if (d > REACH || (size / Math.max(d, 0.1)) * pixels < LEAST_PIXELS || !cam.boxVisible(x - reach, y, z - reach, x + reach, y + high * 1.2, z + reach)) continue;
@@ -805,12 +878,12 @@ export class SplashMeshes implements Pass {
         const k = order[i]!, size = this.size[k]!, speed = this.speed[k]!, squat = this.squat[k] === 1;
         const age = (nowMs - this.born[k]!) / 1000;
         if (kind === SPLASH_COLUMN && (squat || age <= jetFrom(size) || age >= jetFrom(size) + 2 * risesIn(jetHigh(size, speed)))) continue;
-        if (kind === SPLASH_CROWN && age >= 2 * risesIn(crownHigh(size, speed, squat))) continue;
+        if (kind === SPLASH_CROWN && nowMs >= this.crownEnds[k]!) continue;
         if (first + n >= ids.length) break;
         const x = this.at[k * 3]! - cam.x, y = this.at[k * 3 + 1]! - cam.y, z = this.at[k * 3 + 2]! - cam.z;
-        const high = kind === SPLASH_CROWN ? crownHigh(size, speed, squat) : jetHigh(size, speed), reach = (squat ? 3.5 : 2.5) * size + 1.5 * high;
+        const high = this.height[k]!, reach = this.reach[k]!;
         const d = away[k]!, shows = this.weight[k]!;
-        putSplash(bytes, first + n, x, y, z, age, size, speed, this.seed[k]!, this.lean[k * 2]!, this.lean[k * 2 + 1]!, shows, squat);
+        putSplash(bytes, first + n, x, y, z, age, size, speed, this.seed[k]!, this.lean[k * 2]!, this.lean[k * 2 + 1]!, shows, squat, this.contactYaw[k]!, this.contactAspect[k]!, this.contactLead[k]!);
         ids[first + n] = 0;
         n++;
         nearest = Math.min(nearest, Math.max(1, d - reach));
