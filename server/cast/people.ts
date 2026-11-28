@@ -238,7 +238,7 @@ export class People {
    * its haunts by its seed and the hour (a pure function, so nothing is simulated off stage). Null with neither.
    */
   whereAt(c: Character, hour: number, tick: number, rate: number): { x: number; z: number } | null {
-    if (c.away && tick - c.away.t < AWAY_S * rate) return c.away;
+    if (c.away && tick >= c.away.t && tick - c.away.t < AWAY_S * rate) return c.away;
     const hs = c.haunts;
     if (!hs?.length) return c.away ?? null;
     return hs[((c.seed >>> 0) + Math.floor(hour / ROUTINE_H)) % hs.length]!;

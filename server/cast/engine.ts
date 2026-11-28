@@ -698,7 +698,7 @@ export class Cast {
   /** Whether a new story of a scene may be made for one walking on: castable, no situation, condition or hostility, a
    * role it may play, and few others at its least (a crowd is joined, never begun so). */
   private walkable(sc: Scene | undefined, archetype: string): sc is Scene {
-    if (!sc || sc.placeholder || !sc.needs.every((n) => this.can.has(n)) || !everyday(sc)) return false;
+    if (!sc || sc.placeholder || !sc.needs.every((n) => this.can.has(n)) || !everyday(sc) || this.rated(sc) === 0 || this.toneOff(sc)) return false;
     return !!this.roleFor(sc, archetype) && least(sc) <= 1 + WALK_ON_LEAST;
   }
 
@@ -709,7 +709,7 @@ export class Cast {
     for (const s of this.stories.values()) {
       if (s.phase !== "active" || s.asked?.now || s.id === c.story) continue;
       const sc = this.scenes.get(s.scene);
-      if (!sc?.idle || (e.scene !== undefined && e.scene !== sc.id) || (e.tags && !sc.place.tags.some((t) => e.tags!.includes(t)))) continue;
+      if (!sc?.idle || this.rated(sc) === 0 || (e.scene !== undefined && e.scene !== sc.id) || (e.tags && !sc.place.tags.some((t) => e.tags!.includes(t)))) continue;
       const d = Math.hypot(s.x - x, s.z - z);
       if (d >= bestD) continue;
       const role = this.roleFor(sc, archetype);
@@ -782,7 +782,7 @@ export class Cast {
    */
   clash(scene: string, x: number, z: number, tick: number, players: readonly CastPlayer[]): Story | null {
     const sc = this.scenes.get(scene);
-    if (!sc || sc.placeholder || !sc.needs.every((n) => this.can.has(n)) || (sc.hostile && this.settings.hostility === 0)) return null;
+    if (!sc || sc.placeholder || !sc.needs.every((n) => this.can.has(n)) || (sc.hostile && this.settings.hostility === 0) || this.rated(sc) === 0 || this.toneOff(sc)) return null;
     const region = this.spots.regionAt(x, z);
     if ((this.regions.get(region, tick).cooldowns[sc.id] ?? 0) > tick || this.alarmed(x, z)) return null;
     if (sc.hostile && players.some((p) => Math.hypot(p.x - x, p.z - z) < AWAY_M && !this.hostileFor(p.name, tick))) return null;

@@ -836,7 +836,7 @@ export class CastStage implements Stage {
     return null;
   }
 
-  /** The body has nothing more to do here: it leaves toward where no one is. */
+  /** Its story is over: it walks on to its next scene, or leaves toward where no one is. */
   private release(b: Body): void {
     b.story = null;
     b.part = null;
