@@ -23,7 +23,8 @@ import type { Blasts } from "./render/blasts.ts";
 import type { Camera } from "./render/camera.ts";
 import type { Characters } from "./render/characters.ts";
 import type { FramePacket } from "./render/packet.ts";
-import { PLASMA_LEAVE, plasmaSegment, type PlasmaBore } from "./plasma-flight.ts";
+import { SOURCE_BODY, type Emitter, type ShotSource } from "./emitters.ts";
+import { PLASMA_CATCH_MS, PLASMA_FAR, boreFrom, plasmaSegment, type PlasmaBore } from "./plasma-flight.ts";
 import type { ShotEnd } from "./occasions.ts";
 import type { ClientSession, RemoteSample } from "./session.ts";
 import { MAX_VIEW } from "../../shared/net/view.ts";
@@ -44,6 +45,10 @@ export const BOLT_BURST_MS = 160;
 const BOLT_FLASH = 0.24;
 const BOLT_BURST = 0.7;
 const BOLT_TAIL = 2.2;
+/** A bolt's tail reaches back to where its head was this many milliseconds ago, so its first frames join it to the muzzle. */
+export const BOLT_TRAIL_MS = 50;
+/** A bolt is drawn this many times its modelled width: at 7 cm it is a hairline a few metres off. */
+export const BOLT_WIDE = 2.5;
 /** Metres off that the materials of a shot's meshes are kept as if at, while no shot is drawn. */
 const PRELOAD = 30;
 /** Bursts drawn at once. */
@@ -189,8 +194,10 @@ export class Shots {
   reg: Registry;
   /** Where what flies and goes off is drawn alight, which the scene gives. */
   fire: Blasts | null = null;
-  /** The bodies as last drawn, for where a gun's muzzle is. `draw` keeps the one it is given. */
-  private drawn: Characters | null = null;
+  /** Who says where the gun of each kind of source is drawn (emitters.ts). `draw` puts the bodies it is given at SOURCE_BODY. */
+  private readonly emitters: (Emitter | undefined)[] = [];
+  /** The kind of source that fires an ammunition, by content index. None for a body's gun. */
+  private readonly sourceOfAmmo: number[] = [];
   private readonly dir = [0, 0, 0];
   private readonly muzzle: [number, number, number] = [0, 0, 0];
   private readonly boreAxis: [number, number, number] = [0, 0, 0];
@@ -447,12 +454,14 @@ export class Shots {
     const size = reg.ammoBoltSize[ammo]!;
     const lit = this.flashOfAmmo[ammo]!;
     const speed = Math.sqrt(vx * vx + vy * vy + vz * vz);
+    const source: ShotSource = { kind: this.sourceOfAmmo[ammo] ?? SOURCE_BODY, id: shooter ?? -1, own: mine, ammo, x, y, z };
+    // Until its gun is found a body's round leaves from ahead of the eye and a little below. Any other starts at its barrel.
+    const ahead = source.kind === SOURCE_BODY ? AHEAD : 0, below = source.kind === SOURCE_BODY ? BELOW : 0;
     let bore: PlasmaBore | null = null;
     if (size > 0 && speed > 0) {
       const dx = vx / speed, dy = vy / speed, dz = vz / speed;
-      bore = { x, y, z, dx, dy, dz, mx: x + dx * AHEAD, my: y + dy * AHEAD - BELOW, mz: z + dz * AHEAD,
-        bx: dx, by: dy, bz: dz, speed, born: nowMs, ammo, mine, shooter, posed: false, row: -1, end: PLASMA_LEAVE };
-      if (this.drawn) this.poseLaunch(this.drawn, bore);
+      bore = boreFrom(source, dx, dy, dz, x + dx * ahead, y + dy * ahead - below, z + dz * ahead, speed, nowMs);
+      this.poseLaunch(bore);
     }
     if (lit >= 0 && !silenced && bore) {
       this.flash(bore.mx, bore.my, bore.mz, nowMs, lit, BOLT_FLASH * size, BOLT_FLASH_MS, bore.bx, bore.by, bore.bz, bore);
@@ -468,13 +477,13 @@ export class Shots {
       if (back < LEFT_NOW) {
         // Seen to leave: from its gun's muzzle where that is drawn, else from ahead of the eye as every shot was.
         const dx = vx / speed, dy = vy / speed, dz = vz / speed, m = this.muzzle, v = this.vent;
-        const drawn = this.drawn !== null && this.drawn.heldNear(x, y, z, HELD_MUZZLE, m, ammo);
+        const drawn = this.placeOnGun(source, HELD_MUZZLE, m);
         if (!drawn) {
-          m[0] = x + dx * AHEAD;
-          m[1] = y + dy * AHEAD - BELOW;
-          m[2] = z + dz * AHEAD;
+          m[0] = x + dx * ahead;
+          m[1] = y + dy * ahead - below;
+          m[2] = z + dz * ahead;
         }
-        if (!drawn || !this.drawn!.heldNear(x, y, z, HELD_VENT, v, ammo)) {
+        if (!drawn || !this.placeOnGun(source, HELD_VENT, v)) {
           v[0] = x - dx * VENT_BEHIND;
           v[1] = y - dy * VENT_BEHIND - BELOW;
           v[2] = z - dz * VENT_BEHIND;
@@ -527,7 +536,8 @@ export class Shots {
     if (this.bursts.length >= MAX_BURSTS) this.bursts.shift();
     if (f.bore?.posed) {
       const distance = f.flown + length;
-      const until = f.bore.born + Math.min(distance, PLASMA_LEAVE) * 1000 / f.bore.speed;
+      // Its burst waits for its picture, which is still on its way to an end this near.
+      const until = f.bore.born + Math.min((distance * 1000) / f.bore.speed, PLASMA_CATCH_MS);
       if (until > nowMs) {
         if (this.closing.length >= MAX_BURSTS) this.closing.shift();
         this.closing.push({ flight: f, distance, until });
@@ -789,39 +799,59 @@ export class Shots {
     this.ends.push({ x, y, z, dx, dy, dz, at });
   }
 
-  private socket(ch: Characters, b: PlasmaBore): boolean {
-    return ch.plasmaBore?.(b.x, b.y, b.z, b.ammo, b.mine, this.muzzle, this.boreAxis, b.shooter) ?? false;
+  /**
+   * Rounds of each `ammo` are fired by sources of `kind`, whose guns `emitter` places. A turret's drawing calls this
+   * with its own kind and the rounds its heads fire.
+   */
+  emitFrom(kind: number, emitter: Emitter, ammo: readonly number[] = []): void {
+    this.emitters[kind] = emitter;
+    for (const a of ammo) this.sourceOfAmmo[a] = kind;
   }
 
-  private poseLaunch(ch: Characters, b: PlasmaBore): void {
-    if (!this.socket(ch, b)) return;
+  /** Place `which` of the gun that fired `source` as it is drawn, into `out`, and its barrel's way into `axis`. */
+  private placeOnGun(source: ShotSource, which: number, out: number[], axis?: number[]): boolean {
+    return this.emitters[source.kind]?.firedFrom?.(source, which, out, axis) ?? false;
+  }
+
+  private poseLaunch(b: PlasmaBore): void {
+    if (!this.placeOnGun(b.source, HELD_MUZZLE, this.muzzle, this.boreAxis)) return;
     [b.mx, b.my, b.mz] = this.muzzle;
     [b.bx, b.by, b.bz] = this.boreAxis;
     b.posed = true;
   }
 
+  /** Metres along its true line that the picture of `f` is aimed at: its end once that is found, else its reach. */
+  private aimOf(f: Flying): number {
+    return f.met || f.gone ? f.flown + f.clear : f.reach > 0 ? f.reach : PLASMA_FAR;
+  }
+
+  /** Metres of tail a bolt of light is drawn with. */
+  private tailOf(f: Flying): number {
+    return Math.max(BOLT_TAIL * this.reg.ammoBoltSize[f.ammo]!, (f.bore?.speed ?? 0) * BOLT_TRAIL_MS * 0.001);
+  }
+
   private drawPlasma(ch: Characters, p: FramePacket, cam: Camera, f: Flying, travelled: number, end: number, row = -1): boolean {
     const size = this.reg.ammoBoltSize[f.ammo]!, head = this.boltHead, tail = this.boltTail;
-    plasmaSegment(f.bore!, travelled, end, BOLT_TAIL * size, this.now, head, tail);
+    plasmaSegment(f.bore!, travelled, end, this.tailOf(f), this.now, head, tail);
     const x = head[0]! - cam.x, y = head[1]! - cam.y, z = head[2]! - cam.z;
-    if (!cam.boxVisible(x - 1, y - 1, z - 1, x + 1, y + 1, z + 1)) return true;
     const dx = head[0]! - tail[0]!, dy = head[1]! - tail[1]!, dz = head[2]! - tail[2]!;
+    // In view if any of it is: its tail is long, and may be all of it that is.
+    if (!cam.boxVisible(Math.min(x, x - dx) - 1, Math.min(y, y - dy) - 1, Math.min(z, z - dz) - 1, Math.max(x, x - dx) + 1, Math.max(y, y - dy) + 1, Math.max(z, z - dz) + 1)) return true;
     const length = Math.hypot(dx, dy, dz);
     if (length < 0.001) return true;
     if (row >= 0) {
-      ch.poseLoose(p, row, x, y, z, dx / length, dy / length, dz / length, length, size);
+      ch.poseLoose(p, row, x, y, z, dx / length, dy / length, dz / length, length, size * BOLT_WIDE);
       return true;
     }
     const first = p.boneCount;
-    if (!ch.loose(p, f.mesh, x, y, z, dx / length, dy / length, dz / length, length, size)) return false;
-    this.keepLaunch(f, first, end);
+    if (!ch.loose(p, f.mesh, x, y, z, dx / length, dy / length, dz / length, length, size * BOLT_WIDE)) return false;
+    this.keepLaunch(f, first);
     return true;
   }
 
-  private keepLaunch(f: Flying, row: number, end: number): void {
+  private keepLaunch(f: Flying, row: number): void {
     if (!f.bore || f.bore.born !== this.now) return;
     f.bore.row = row;
-    f.bore.end = end;
     this.launchesToPose.push(f);
   }
 
@@ -829,11 +859,11 @@ export class Shots {
   posePlasma(ch: Characters, p: FramePacket, cam: Camera): void {
     for (const f of this.launchesToPose) {
       const b = f.bore!;
-      this.poseLaunch(ch, b);
-      if (b.posed) this.drawPlasma(ch, p, cam, f, 0, b.end, b.row);
+      this.poseLaunch(b);
+      if (b.posed) this.drawPlasma(ch, p, cam, f, 0, b.aim > 0 ? b.aim : this.aimOf(f), b.row);
     }
     for (const f of this.flashesToPose) {
-      if (!this.socket(ch, f.bore!)) continue;
+      if (!this.placeOnGun(f.bore!.source, HELD_MUZZLE, this.muzzle, this.boreAxis)) continue;
       [f.x, f.y, f.z] = this.muzzle;
       [f.dx, f.dy, f.dz] = this.boreAxis;
       ch.poseLoose(p, f.row, f.x - cam.x, f.y - cam.y, f.z - cam.z, f.dx, f.dy, f.dz, f.size, f.size);
@@ -842,7 +872,7 @@ export class Shots {
 
   /** `tick` may be fractional. A flight is drawn that far along its next piece. */
   draw(ch: Characters, p: FramePacket, cam: Camera, tick: number): void {
-    this.drawn = ch;
+    this.emitters[SOURCE_BODY] = ch;
     this.launchesToPose.length = 0;
     this.flashesToPose.length = 0;
     ch.ownRounds = this.ownRounds;
@@ -868,9 +898,9 @@ export class Shots {
       // Between ticks it is drawn along its next piece, and no further than that was found free: not past a wall, the
       // water or its reach, which the next tick ends it at.
       const along = Math.min(speed * ahead, f.lead) / speed;
-      if (f.bore && f.bore.born === this.now) this.poseLaunch(ch, f.bore);
+      if (f.bore && f.bore.born === this.now) this.poseLaunch(f.bore);
       if (f.bore?.posed) {
-        if (room) room = this.drawPlasma(ch, p, cam, f, f.flown + speed * along, f.met || f.gone ? f.flown + f.clear : PLASMA_LEAVE);
+        if (room) room = this.drawPlasma(ch, p, cam, f, f.flown + speed * along, this.aimOf(f));
         continue;
       }
       let x = f.x + f.vx * along;
@@ -898,15 +928,15 @@ export class Shots {
       if (!room || !cam.boxVisible(x - 1, y - 1, z - 1, x + 1, y + 1, z + 1)) continue;
       // A bolt of light is its head with a tail behind it, no longer than it has flown.
       const size = this.reg.ammoBoltSize[f.ammo]!;
-      const tail = size > 0 ? Math.max(0.2 * size, Math.min(BOLT_TAIL * size, f.flown + speed * along)) : 1;
+      const tail = size > 0 ? Math.max(0.2 * size, Math.min(this.tailOf(f), f.flown + speed * along)) : 1;
       const first = p.boneCount;
-      room = ch.loose(p, f.mesh, x, y, z, f.vx / speed, f.vy / speed, f.vz / speed, tail, size > 0 ? size : 1, 0, roll);
-      if (room && f.bore) this.keepLaunch(f, first, f.met || f.gone ? f.flown + f.clear : PLASMA_LEAVE);
+      room = ch.loose(p, f.mesh, x, y, z, f.vx / speed, f.vy / speed, f.vz / speed, tail, size > 0 ? size * BOLT_WIDE : 1, 0, roll);
+      if (room && f.bore) this.keepLaunch(f, first);
     }
     if (!room) return;
     for (const b of this.closing) {
       const bore = b.flight.bore!;
-      if (bore.born === this.now) this.poseLaunch(ch, bore);
+      if (bore.born === this.now) this.poseLaunch(bore);
       if (!this.drawPlasma(ch, p, cam, b.flight, b.distance, b.distance)) return;
     }
     // A blast is a flash that swells from a quarter of its reach to most of it.
@@ -923,7 +953,7 @@ export class Shots {
       if (this.ballMesh >= 0 && size > 0.01 && !ch.loose(p, this.ballMesh, b.x - cam.x, b.y - cam.y, b.z - cam.z, Math.sin(a), 0, Math.cos(a), size, size)) return;
     }
     for (const f of this.flashes) {
-      if (f.bore && this.socket(ch, f.bore)) {
+      if (f.bore && this.placeOnGun(f.bore.source, HELD_MUZZLE, this.muzzle, this.boreAxis)) {
         [f.x, f.y, f.z] = this.muzzle;
         [f.dx, f.dy, f.dz] = this.boreAxis;
       }

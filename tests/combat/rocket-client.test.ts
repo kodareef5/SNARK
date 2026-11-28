@@ -9,6 +9,8 @@ import type { Characters } from "../../client/core/render/characters.ts";
 import type { FramePacket } from "../../client/core/render/packet.ts";
 import { ClientSession, RemoteSample } from "../../client/core/session.ts";
 import { AWAIT_MS, Shots } from "../../client/core/shots.ts";
+import { SOURCE_BODY, type ShotSource } from "../../client/core/emitters.ts";
+import { HELD_MUZZLE, HELD_VENT } from "../../shared/content/kinds/weapons.ts";
 import { ZONE_NONE } from "../../shared/anim/human.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { BOLTS_MOST, packBolt, writeBolt } from "../../shared/net/bolts.ts";
@@ -169,6 +171,31 @@ test("a rocket told as it leaves flashes its launcher, ahead of the eye", () => 
   expect([dy, dz]).toEqual([expect.closeTo(0, 3), expect.closeTo(1, 6)]);
   expect([mx, mz! > 100.5, my! < 20, vz! < 100]).toEqual([100, true, true, true]);
   expect(seed).toBe(blastSeed(0, 100, 20, 100));
+});
+
+test("a rocket told as it leaves flashes at the muzzle and vent of the launcher that is drawn", () => {
+  const c = client();
+  const muzzle = [100.2, 19.8, 100.9], vent = [100.2, 19.8, 100.1], asked: ShotSource[] = [];
+  const bodies = {
+    loose: () => true,
+    ownRounds: -1,
+    firedFrom: (source: ShotSource, which: number, out: number[]) => {
+      asked.push(source);
+      out.splice(0, 3, ...(which === HELD_MUZZLE ? muzzle : vent));
+      return which === HELD_MUZZLE || which === HELD_VENT;
+    },
+  } as unknown as Characters;
+  // A frame drawn tells the shots who places the guns.
+  c.shots.draw(bodies, {} as FramePacket, { x: 0, y: 0, z: 0, boxVisible: () => true } as unknown as Camera, 1000);
+  c.send(rocket(3, 1));
+  c.shots.absorb(c.session, c.world, 100);
+  expect(asked[0]).toEqual({ kind: SOURCE_BODY, id: -1, own: false, ammo: ROCKET, x: 100, y: 20, z: 100 });
+  const [mx, my, mz, vx, vy, vz] = c.fire.of("launch")[0]!;
+  expect([mx, my, mz]).toEqual(muzzle);
+  expect([vx, vy, vz]).toEqual(vent);
+  // It is drawn from that muzzle, and comes onto its path from there.
+  const f = c.shots.flying[0]!;
+  expect([f.ox, f.oy, f.oz]).toEqual([expect.closeTo(0.2, 9), expect.closeTo(-0.2, 9), expect.closeTo(0.9, 9)]);
 });
 
 test("a duplicate tell of a rocket already flying is ignored", () => {
