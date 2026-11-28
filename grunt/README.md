@@ -16,6 +16,8 @@ cent a minute. `--server` also takes the world's page (`https://name.example/`).
   this way, include the founder among the second Grunt's owners (`--owner YourName,Mako`).
 - Talk to it in the game, or type in the terminal. Unasked, it stays near you, gathers what a base wants and puts it
   at your feet, works your resource pins, and scouts and pins what it finds.
+- To collect a delivery, find the bag ID in `game_look`. For a bag shown as `e3`, call
+  `game_do {"skill":"loot","args":{"target":"e3","items":["fiber"]}}`. The result lists what reached the receiver.
 - Ctrl-C, or `/quit`, sends it home.
 
 A world whose `SignIn` is Discord turns it away: a program cannot sign in there.

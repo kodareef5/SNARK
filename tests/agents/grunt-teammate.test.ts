@@ -241,3 +241,25 @@ test("an overloaded courier keeps the requested part of a stack for its owner", 
   expect(task.result).toMatchObject({ status: "done", data: { given: { stone: 16 }, left: { stone: 244 } } });
   expect(t.rt.belief.count("pick")).toBe(1);
 });
+
+test("one grunt gives 500 fiber and its teammate collects the delivered stack", async () => {
+  const t = await team(["ItemStackSizeMultiplier=10"]);
+  const receiver = await t.lead();
+  t.h.say(t.s, "give fiber 500");
+  expect(await t.until(() => t.rt.belief.count("fiber") === 500, 5000)).toBe(true);
+  const gave = t.rt.start("give", { items: { fiber: 500 } });
+  expect(await t.until(() => gave.status !== "running", 25_000)).toBe(true);
+  expect(gave.result).toMatchObject({ status: "done", data: { given: { fiber: 500 } } });
+  const near = () => receiver.belief.find((e) => e.kind === "container" && e.type === "bag");
+  expect(await t.until(() => near().length > 0, 5000)).toBe(true);
+  const target = near()[0]!.id;
+  const wrong = receiver.start("loot", { target, items: ["stone"] });
+  expect(await t.until(() => wrong.status !== "running", 30_000)).toBe(true);
+  expect(wrong.result).toMatchObject({ status: "blocked", data: { got: {}, reason: "empty" } });
+  const got = receiver.start("loot", { target, items: ["fiber"] });
+  expect(await t.until(() => got.status !== "running", 30_000)).toBe(true);
+  expect(got.result).toMatchObject({ status: "done", data: { got: { fiber: 500 } } });
+  const fiber = t.h.reg.index.get("core:fiber")!;
+  expect(t.s.inventory!.total(fiber)).toBe(0);
+  expect(t.mako.session.inventory!.total(fiber)).toBe(500);
+});
