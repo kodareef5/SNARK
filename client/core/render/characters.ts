@@ -79,6 +79,7 @@ import { PatrolLights } from "./patrol-lights.ts";
 import { solidOf } from "../../../shared/sim/vehicle-movers.ts";
 import { sortU32 } from "../../../shared/sort.ts";
 import { shimmerSwell } from "./shimmer-glsl.ts";
+import { DIGIT_HALF, digitFront } from "./digitize.ts";
 
 /** A body is culled when its origin is farther than this outside the view. No pose reaches farther from its origin. */
 /** The places of a held item that has none. */
@@ -400,8 +401,11 @@ const FORGET_GAIT = 600;
 const HELD_FIELDS = 10;
 /** Draws a frame may have of bodies whose layer shows or that stand in a pose, each a mesh, level, layer and pose of its own. */
 const EXTRA_KEYS = 1024;
-/** Per extra key: its mesh level, layer, standing bone, hidden zones, shimmering body and made head. */
+/** Per extra key: its mesh level, layer, standing bone, hidden zones, shimmering or digitizing body and made head. */
 const EXTRA_FIELDS = 6;
+/** Bodies digitizing at once at the most (Characters.digits), and where their numbers begin in a key's shimmer field, past the shimmers'. */
+const DIGITS = 8;
+const DIGIT_KEY = 16;
 const ONES = new Float32Array(HUMAN_BONES * 3).fill(1);
 /**
  * A body is posed every frame while a metre of it covers FULL_RATE_PIXELS, then every 2nd, 4th or 8th frame as that halves,
@@ -552,6 +556,21 @@ export class Characters {
   /** Per shimmering body, its origin's height from the eye and how far it reaches from there, set as it is queued. */
   private readonly glowFoot = new Float32Array(8);
   private readonly glowTall = new Float32Array(8);
+  /**
+   * The bodies drawn into a soul ball or out of it this frame (digitize.ts), by id, each with how far it has gone, 0 to
+   * 1, and the ball's place in the world, three numbers a body. A body going runs its amount from 0 to 1, and one forming
+   * from 1 to 0. Each is drawn apart from its mesh's others, with its saddle, and never shimmers then. A body with no
+   * id, as a still copy is, is listed with id 0 and named by setting `digitNext` just before it is queued. Null for none.
+   */
+  digits: { readonly count: number; readonly ids: Int32Array; readonly amount: Float32Array; readonly ball: Float64Array } | null = null;
+  /** One more than the place in `digits` of the body the next queued creature is, whatever its id; 0 for none. Each queue takes it. */
+  digitNext = 0;
+  /** While `group` gives a draw: the digitizing body it is of, counting from 1, or 0. */
+  digitNow = 0;
+  /** Per digitizing body as it was queued: its middle from the eye and its amount, then the ball from its middle and the front's distance from the ball (packet.ts drawDigit). */
+  private readonly digitRows = new Float32Array(DIGITS * 8);
+  /** The key field (`keyOf` glow) of the creature queued last, which its saddle takes. */
+  private lastDigit = 0;
   private extraKeys = 0;
   /** An open hash of those keys: one more than each one's place in `extra`, and 0 where there is none. */
   private readonly extraAt = new Int32Array(EXTRA_KEYS * 4);
@@ -1455,7 +1474,7 @@ export class Characters {
     if (carrier !== undefined) this.inArms.push(first, rigid ? 1 : rig.bones, x, y, z, yaw, size, carrier, kind, id);
     const layer = unseen || !this.assets.tier.lit ? 0 : this.layers.level(id, layerWanted(st), tick, this.last.has(id));
     const body = this.count;
-    const lod = saddled ? this.queueCreature(c, c.saddled, c.saddledError, first, x, y, z, colors, colorAt, id, size, stand, unseen, layer) : this.queueCreature(c, c.mesh, c.error, first, x, y, z, colors, colorAt, id, size, stand, unseen, layer);
+    const lod = saddled ? this.queueCreature(c, c.saddled, c.saddledError, first, x, y, z, colors, colorAt, id, size, stand, unseen, layer, yaw) : this.queueCreature(c, c.mesh, c.error, first, x, y, z, colors, colorAt, id, size, stand, unseen, layer, yaw);
     if (worn >= 0) this.queueWorn(c, worn, lod, x, y, z, size, stand, colors, colorAt);
     if (st.rivalry && !st.out) {
       const region = c.anim.combat?.rivalry?.signalRegion;
@@ -1524,9 +1543,10 @@ export class Characters {
    * Queues a creature's `mesh`, whose levels lie `error` from its finest, on the bones from `first`, at the level its
    * distance and size call for, and with its layer at `layer` where that level is drawn with materials, worn as its
    * colours say where it is a road vehicle. One `unseen`
-   * only casts, and asks for nothing. `stand` is the first bone of the pose it stands in on one bone, or -1. Returns the level.
+   * only casts, and asks for nothing. `stand` is the first bone of the pose it stands in on one bone, or -1. `yaw` turns
+   * its box where it digitizes. Returns the level.
    */
-  private queueCreature(c: Creature, mesh: number, error: readonly number[], first: number, x: number, y: number, z: number, colors: Uint8Array, colorAt: number, id: number, size: number, stand: number, unseen: boolean, layer = 0): number {
+  private queueCreature(c: Creature, mesh: number, error: readonly number[], first: number, x: number, y: number, z: number, colors: Uint8Array, colorAt: number, id: number, size: number, stand: number, unseen: boolean, layer = 0, yaw = 0): number {
     const n = this.count++;
     if (c.heat !== HEAT_WARM) this.meshHeat.set(mesh, c.heat);
     // A young one is the same mesh drawn smaller, and so are its errors.
@@ -1535,7 +1555,9 @@ export class Characters {
     if (!unseen) this.assets.wantTextured(mesh, lod, far);
     if (!unseen && c.clips >= 0) this.assets.wantClips(c.clips);
     const shown = layer > 0 && this.assets.wantLayers(mesh, lod, far) ? layer + (c.wear ? wearOf(colors, colorAt, c.wear) * WEAR_KEY : 0) : 0;
-    const key = this.keyOf(mesh * this.levels + lod, shown, stand, 0, unseen ? 0 : this.glowing(id, y, c.anim.rig.reach * size));
+    const digit = this.digitizing(mesh, id, x, y, z, yaw, size, unseen);
+    this.lastDigit = digit > 0 ? DIGIT_KEY + digit - 1 : 0;
+    const key = this.keyOf(mesh * this.levels + lod, shown, stand, 0, digit > 0 ? this.lastDigit : unseen ? 0 : this.glowing(id, y, c.anim.rig.reach * size));
     this.key[n] = key < 0 ? 0 : key;
     this.firstBone[n] = first;
     this.region0[n] = c.flatColors?.[0] ? 0 : c.color;
@@ -1570,6 +1592,46 @@ export class Characters {
     out[3] = this.glowTall[which - 1]!;
   }
 
+  /**
+   * Which of the digitizing bodies the creature queued now is, counting from 1, or 0: the one `digitNext` names, else
+   * the one listed by `id`; 0 for one `unseen`. Its middle, the ball from it and the front, from the box of `mesh` at
+   * (x, y, z) from the eye turned by `yaw`, are kept for its draw.
+   */
+  private digitizing(mesh: number, id: number, x: number, y: number, z: number, yaw: number, size: number, unseen: boolean): number {
+    const g = this.digits, next = this.digitNext;
+    this.digitNext = 0;
+    if (g === null || unseen) return 0;
+    let k = next - 1;
+    if (k < 0 && id !== 0) for (let i = 0; i < g.count && i < DIGITS; i++) if (g.ids[i] === id) k = i;
+    if (k < 0 || k >= g.count || k >= DIGITS || !(g.amount[k]! > 0)) return 0;
+    const { center, half } = this.assets.manifest.meshes[mesh]!, p = this.packet!, o = k * 8;
+    const co = Math.cos(yaw), s = Math.sin(yaw), amount = Math.min(g.amount[k]!, 1);
+    const mx = x + (co * center[0] + s * center[2]) * size, my = y + center[1] * size, mz = z + (co * center[2] - s * center[0]) * size;
+    const bx = g.ball[k * 3]! - p.camX - mx, by = g.ball[k * 3 + 1]! - p.camY - my, bz = g.ball[k * 3 + 2]! - p.camZ - mz;
+    // The ball in the box's own frame, and the nearest and farthest the box lies from it.
+    const ax = Math.abs(co * bx - s * bz), ay = Math.abs(by), az = Math.abs(s * bx + co * bz);
+    const hx = half[0] * size, hy = half[1] * size, hz = half[2] * size;
+    const near = Math.hypot(Math.max(ax - hx, 0), Math.max(ay - hy, 0), Math.max(az - hz, 0)), far = Math.hypot(ax + hx, ay + hy, az + hz);
+    this.digitRows[o] = mx;
+    this.digitRows[o + 1] = my;
+    this.digitRows[o + 2] = mz;
+    this.digitRows[o + 3] = amount;
+    this.digitRows[o + 4] = bx;
+    this.digitRows[o + 5] = by;
+    this.digitRows[o + 6] = bz;
+    this.digitRows[o + 7] = digitFront(amount, Math.max(near - DIGIT_HALF, 0), far + DIGIT_HALF);
+    return k + 1;
+  }
+
+  /** The digitizing of the body `digitNow` names, to `at` and `ball` as a draw carries it (packet.ts drawDigit, drawDigitBall). */
+  digitOf(which: number, at: Float32Array, ball: Float32Array): void {
+    const o = (which - 1) * 8;
+    for (let k = 0; k < 4; k++) {
+      at[k] = this.digitRows[o + k]!;
+      ball[k] = this.digitRows[o + 4 + k]!;
+    }
+  }
+
   /** Zero is undyed in the surface shader. A flat region vertex needs a real palette index for the same gene. */
   private bodyColors(n: number, c: Creature, mesh: number, lod: number, genome: Uint8Array, at: number, visible: boolean): void {
     const defaults = c.flatColors;
@@ -1594,7 +1656,8 @@ export class Characters {
     const n = this.count++;
     const level = Math.min(lod, this.assets.table.error[mesh]!.length - 1);
     if (this.near[body] !== CASTS) this.assets.wantTextured(mesh, level, Math.sqrt(x * x + y * y + z * z) / size);
-    const key = this.keyOf(mesh * this.levels + level, 0, stand);
+    // It digitizes with its creature, on the same cells.
+    const key = this.keyOf(mesh * this.levels + level, 0, stand, 0, this.lastDigit);
     this.key[n] = key < 0 ? 0 : key;
     this.firstBone[n] = this.firstBone[body]!;
     this.region0[n] = this.region0[body]!;
@@ -1665,12 +1728,13 @@ export class Characters {
       orientSolved(d.solved, this.rotation, c.oriented);
       writeBones(p.bones, first * BONE_FLOATS, c.oriented, c.anim.rig.rest, null, x, y, z, 0, d.size);
     } else writeBones(p.bones, first * BONE_FLOATS, d.solved, c.anim.rig.rest, null, x, y, z, d.yaw, d.size);
-    this.queueCreature(c, c.wreck >= 0 ? c.wreck : c.mesh, c.wreck >= 0 ? c.wreckError : c.error, first, x, y, z, d.colors, 0, d.id, d.size, -1, unseen, layer);
+    this.queueCreature(c, c.wreck >= 0 ? c.wreck : c.mesh, c.wreck >= 0 ? c.wreckError : c.error, first, x, y, z, d.colors, 0, d.id, d.size, -1, unseen, layer, d.yaw);
   }
 
   /**
    * The key of `key`'s bodies whose layer is at `layer`, with its wear story, that stand in the pose at bone `stand` (-1
-   * for none), leave the skin zones `hide` undrawn and shimmer as body `glow` (0 for none). With no key left those with a
+   * for none), leave the skin zones `hide` undrawn and shimmer as body `glow` (0 for none), or digitize as body `glow`
+   * less DIGIT_KEY, counting from 0, where it is that or more. With no key left those with a
    * layer, a mask or a shimmer are drawn as `key`'s,
    * without them, and those standing in a pose not at all: -1, counted dropped.
    */
@@ -2606,9 +2670,11 @@ export class Characters {
       // Bodies standing in a pose on one bone are a draw of their own. Each shows as hot as its kind in a heat view.
       const f = (stand >= 0 ? flags | DRAW_ONE_BONE : flags) | (this.heatView ? (this.meshHeat.get(mesh) ?? HEAT_WARM) << DRAW_HEAT_SHIFT : 0) | (printed[k] === 1 ? DRAW_PRINTED : 0);
       printed[k] = 0;
-      this.glowNow = x < 0 ? 0 : this.extra[x + 4]!;
+      const glow = x < 0 ? 0 : this.extra[x + 4]!;
+      this.glowNow = glow < DIGIT_KEY ? glow : 0;
+      this.digitNow = glow < DIGIT_KEY ? 0 : glow - DIGIT_KEY + 1;
       draw?.(mesh, lod, total, counts[k]!, f, x < 0 ? 0 : this.extra[x + 1]!, stand < 0 ? 0 : stand, x < 0 ? 0 : this.extra[x + 3]!, x < 0 ? 0 : this.extra[x + 5]!);
-      this.glowNow = 0;
+      this.glowNow = this.digitNow = 0;
       if (byMask) {
         for (let m = 0, at = total; m < MASKS; m++) {
           const n = byMask[k * MASKS + m]!;

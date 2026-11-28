@@ -171,7 +171,8 @@ export class Draws {
    * begins, the draw and range each place in the order takes, and the keys an opaque place is sorted by (`stateKey`).
    */
   readonly columns: Bits[];
-  readonly copy = new Float64Array(MAX_DRAWS * 3);
+  // Room for every row of the widest column, four numbers a draw.
+  readonly copy = new Float64Array(MAX_DRAWS * 4);
   readonly steps = new Int8Array(MAX_DRAWS * 2);
   readonly starts = new Int32Array(STEP_BODY + 4);
   readonly source = new Uint16Array(MAX_DRAWS);
@@ -190,6 +191,9 @@ export class Draws {
   readonly effect = new Float32Array(4);
   /** The shimmer `draw` gives its draws (packet.ts drawGlow): all 0 but while a body that shimmers is drawn. */
   readonly glow = new Float32Array(4);
+  /** The digitizing `draw` gives its draws (packet.ts drawDigit, drawDigitBall): all 0 but while a body going into a soul ball or out of it is drawn. */
+  readonly digit = new Float32Array(4);
+  readonly digitBall = new Float32Array(4);
   /** The tint and the fade `draw` gives its draws (packet.ts drawTint): 0 but while a piece about to be built is drawn. */
   tint = 0;
   fade = 0;
@@ -303,6 +307,8 @@ export class Draws {
       p.drawGlow[d * 4 + 1] = this.glow[1]!;
       p.drawGlow[d * 4 + 2] = this.glow[2]!;
       p.drawGlow[d * 4 + 3] = this.glow[3]!;
+      p.drawDigit.set(this.digit, d * 4);
+      p.drawDigitBall.set(this.digitBall, d * 4);
       p.drawTint[d * 2] = this.tint;
       p.drawTint[d * 2 + 1] = this.fade;
       p.drawLayer[d] = layer > 0 && material >= 0 && this.assets.layered(material) ? layer % WEAR_KEY : 0;

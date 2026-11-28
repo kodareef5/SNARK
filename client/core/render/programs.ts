@@ -7,6 +7,7 @@ import type { TextureFormat } from "../../../shared/pack/texture.ts";
 import type { Tier } from "../assets/tiers.ts";
 import { AIR, SKY_FRAGMENT, SKY_VERTEX } from "./atmosphere.ts";
 import { tekPhaseFragment, tekPhaseVertex } from "./tek-phase.ts";
+import { digitFragment } from "./digitize.ts";
 import { DETAIL_FLAT_FRAGMENT, DETAIL_LIT_FRAGMENT, DETAIL_LIT_VERTEX, DETAIL_VERTEX, smokeBillows } from "./detailtext.ts";
 import { FACADE_GLSL, FACADE_TIERS, facadeFarVertex, facadeVertex } from "./facade.ts";
 import { FIRE_FRAGMENT, FIRE_VERTEX } from "./fire-light.ts";
@@ -98,7 +99,9 @@ function surface(tier: Tier, format: TextureFormat, hard: boolean, light: boolea
   if (variant.printed) samplers.uPrints = UNIT.prints;
   // A bent piece's wear (bend.ts), and a built piece's loss to its core past worn (surface.ts PIECE_SPALL), where the tier reads the finishes in full.
   const full = tier.lit && tier.finish === "full";
-  const fragment = surfaceFragment(format, AIR, variant).replace(`${PIECE_SPALL_TEXT}\n`, full ? SPALL_GLSL : "").replace(PIECE_SPALL_RIM, String(SPALL_RIM));
+  const made = surfaceFragment(format, AIR, variant).replace(`${PIECE_SPALL_TEXT}\n`, full ? SPALL_GLSL : "").replace(PIECE_SPALL_RIM, String(SPALL_RIM));
+  // A body digitizing (digitize.ts) is drawn by the variants that may drop fragments; hair and prints are survivors' alone.
+  const fragment = variant.drops && !variant.printed && !variant.hair ? digitFragment(made) : made;
   return { vertex: surfaceVertex(variant), fragment: streetText(fragment, tier.lit), defines: (tier.lit ? "#define STREET\n" : "") + (full ? "#define BENT_WEAR\n#define PIECE_SPALL\n" : "") + (variant.printed ? `#define PRINT_LAYERS ${Math.min(MAX_PRINT_LAYERS, Math.max(1, tier.prints.layers))}\n` : "") + shadowDefines(tier.shadows, hard) + lights(tier, light), samplers };
 }
 
@@ -115,6 +118,9 @@ function phaseMesh(tier: Tier, text: ProgramText): ProgramText {
   const made = mesh(tier, text);
   return { ...made, vertex: tekPhaseVertex(made.vertex), fragment: tekPhaseFragment(made.fragment), defines: made.defines + (tier.lit ? "#define TEK_CELLS\n" : "") };
 }
+
+/** The same where a body may be drawn digitizing (digitize.ts). */
+const digitMesh = (text: ProgramText): ProgramText => ({ ...text, fragment: digitFragment(text.fragment) });
 
 function water(tier: Tier, hard: boolean, light: boolean, wakes: boolean): ProgramText {
   return {
@@ -135,7 +141,7 @@ function water(tier: Tier, hard: boolean, light: boolean, wakes: boolean): Progr
 export const LATE: { orb: string | null; prints: boolean; splash: { vertex: string; fragment: string } | null; flipbook: { vertex: string; fragment: string } | null } = { orb: null, prints: false, splash: null, flipbook: null };
 
 const MAKE = {
-  flat: (tier, format, hard = false, light = false) => phaseMesh(tier, flatOr(tier, format, hard, light, FLAT_MESH_VERTEX, FLAT_BODY_FRAGMENT, LIT_MESH_FRAGMENT, MESH, undefined, true)),
+  flat: (tier, format, hard = false, light = false) => digitMesh(phaseMesh(tier, flatOr(tier, format, hard, light, FLAT_MESH_VERTEX, FLAT_BODY_FRAGMENT, LIT_MESH_FRAGMENT, MESH, undefined, true))),
   // Where the tier reads the finishes in full, asphalt, sand and walks wear (world-surfaces.ts `roadWorn`, `walkWorn`).
   terrain: (tier, format, hard = false, light = false) => {
     const t = flatOr(tier, format, hard, light, FLAT_TERRAIN_VERTEX, FLAT_FRAGMENT, LIT_TERRAIN_FRAGMENT, tier.lit ? { ...GROUND, uRoad: UNIT.road, uStreets: UNIT.streets, uStreetKinds: UNIT.streetKinds } : GROUND, LIT_TERRAIN_VERTEX);
@@ -378,7 +384,7 @@ export function tierPrograms(tier: Tier): number[] {
 /**
  * What picks a draw's program besides its DRAW_ flags, as bits over them (the flags stay under bit 24): it has a layer
  * (packet.ts drawLayer); its material is dyed, having a mask, or it has no material; it is in a node's hand-over; its
- * cell of trees is changing level (hand.ts swapKeeps); it fades out with distance; the frame has wakes on the water; the
+ * cell of trees is changing level (hand.ts swapKeeps), or it is a body digitizing (packet.ts drawDigit); it fades out with distance; the frame has wakes on the water; the
  * frame's tier splits the view in two depth ranges; it is hair (street-finishes.ts HAIR).
  */
 export const IS_LAYERED = 1 << 24, IS_DYED = 1 << 25, IS_HANDED = 1 << 26, IS_SWAPPING = 1 << 27, IS_FADED = 1 << 28, HAS_WAKES = 1 << 29, HAS_SPLIT = 1 << 30, IS_HAIR = 1 << 31;
@@ -391,7 +397,7 @@ export interface Choice {
   readonly none: number;
 }
 const pick = (program: number, all = 0, any = 0, none = 0): Choice => ({ program, all, any, none });
-/** A textured draw may drop fragments where it is cut out, in a hand-over, or of a cell changing level. */
+/** A textured draw may drop fragments where it is cut out, in a hand-over, of a cell changing level or of a body digitizing. */
 const DROPS = DRAW_CUTOUT | IS_HANDED | IS_SWAPPING;
 
 /**
@@ -434,7 +440,7 @@ export function drawProgram(p: FramePacket, d: number, material: PackMaterial | 
     | (p.drawLayer[d]! > 0 ? IS_LAYERED : 0)
     | (!material || material.mask >= 0 || material.mask2 >= 0 ? IS_DYED : 0)
     | (p.drawHand[d] !== 0 ? IS_HANDED : 0)
-    | (p.drawSwap[d] !== 0 ? IS_SWAPPING : 0)
+    | (p.drawSwap[d] !== 0 || p.drawDigit[d * 4 + 3]! > 0 ? IS_SWAPPING : 0)
     | (p.drawFade[d] !== 0 ? IS_FADED : 0)
     | (p.frame[WATER_MARK_COUNT]! > 0 || p.frame[WATER_HIT_COUNT]! > 0 ? HAS_WAKES : 0)
     | (p.split > 0 ? HAS_SPLIT : 0)

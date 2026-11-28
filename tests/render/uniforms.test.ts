@@ -66,6 +66,10 @@ test("a draw's rows read its columns of the packet, its flags, its mesh and its 
   p.drawEffect.set(Float32Array.of(1, 2, 3, 4), 20);
   expect(["uFade", "uHeat", "uFixture", "uSolid", "uAlpha"].map((n) => rowOf("far", n).value!(c))).toEqual([120, HEAT_WARM, -1, 2 + 3, 1]);
   expect(floats(rowOf("far", "uEffect"), c)).toEqual([1, 2, 3, 4]);
+  // A body digitizing: its middle from the eye and how far it has gone, then the ball from its middle and its reach.
+  p.drawDigit.set(Float32Array.of(5, 6, 7, 0.5), 20);
+  p.drawDigitBall.set(Float32Array.of(-1, 2, 0.25, 3), 20);
+  expect([floats(rowOf("flat", "uDigit"), c), floats(rowOf("surface", "uDigitBall"), c)]).toEqual([[5, 6, 7, 0.5], [-1, 2, 0.25, 3]]);
   // Chequered unless plain, or on a lit frame sized or pulled; see-through only where its mesh has no finishes.
   c.flags = DRAW_PULLED | DRAW_BLEND;
   expect([rowOf("flat", "uSolid").value!(c), rowOf("flat", "uAlpha").value!(c)]).toEqual([1, 1]);

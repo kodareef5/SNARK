@@ -522,11 +522,16 @@ export class Scene {
   private readonly state = new AnimState();
   /** The characters' draws, given their depth ranges once their instances are written (bodyPasses). A one-bone draw's offset holds its stand-in's first bone. */
   private readonly drawBody = (mesh: number, lod: number, first: number, count: number, flags: number, layer: number, standIn: number, hide: number, made: number): void => {
-    // A body that shimmers carries it on its own draw, and no other does.
-    const glow = this.characters.glowNow;
+    // A body that shimmers or digitizes carries it on its own draw, and no other does.
+    const glow = this.characters.glowNow, digit = this.characters.digitNow;
     if (glow > 0) this.characters.glowOf(glow, this.put.glow);
+    if (digit > 0) this.characters.digitOf(digit, this.put.digit, this.put.digitBall);
     this.put.draw(mesh, lod, TRANSIENT_BUFFER, first, count, standIn, 0, 0, flags, NEAR, 0, layer, lod, 1, hide, made);
     if (glow > 0) this.put.glow.fill(0);
+    if (digit > 0) {
+      this.put.digit.fill(0);
+      this.put.digitBall.fill(0);
+    }
   };
   /** Per content index, 1 for a kind a landmark brings, which the far city leaves to the landmark's far mesh. */
   private readonly landmarkKinds: Uint8Array;

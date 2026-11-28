@@ -72,6 +72,7 @@ import { SIZE_UNITS } from "../../shared/world/nodes.ts";
 import { decodeSkin, decodeSurface } from "../pack/surface.ts";
 import { bendVertex, unpackBend, type Bend } from "../../shared/world/bends.ts";
 import { STRIP_METRES, bentWear } from "../../client/core/render/bend.ts";
+import { digitAt, digitShown } from "../../client/core/render/digitize.ts";
 
 export const PICK_SKY = 0;
 export const PICK_TERRAIN = 1;
@@ -793,6 +794,11 @@ export class Rasterizer {
   private tekMask = 0;
   private tekAmount = 0;
   private readonly deferredTek: Uint16Array;
+  /** The draw's digitizing (packet.ts drawDigit, drawDigitBall), whether it is on, and per pixel of a lit flat draw how it shows (digitize.ts digitAt). */
+  private readonly digit = new Float64Array(8);
+  private digitOn = false;
+  private readonly digitLook = new Float64Array(3);
+  private readonly deferredDigit: Float32Array;
   /** The instance being drawn, where the flat program weathers it: its yaw's cosine and sine, its origin from the eye, and whether it is weathered. */
   private ownC = 1;
   private ownS = 0;
@@ -840,6 +846,7 @@ export class Rasterizer {
     this.deferredSurface = new Uint8Array(width * height);
     this.deferredMade = new Uint8Array(width * height);
     this.deferredTek = new Uint16Array(width * height);
+    this.deferredDigit = new Float32Array(width * height * 3);
     this.deferredAt = new Float64Array(width * height * 6);
     this.deferredNormal = new Float64Array(width * height * 3);
     this.deferredOther = new Int16Array(width * height);
@@ -972,12 +979,27 @@ export class Rasterizer {
       // In a visor's heat view a body shows as hot as its kind (D1081); the ground and the rest by their light.
       heatOfShown((packet.drawFlags[d]! >>> DRAW_HEAT_SHIFT) & 3);
       this.draw(packet, d);
-      // A piece's material and wear are its own draw's.
+      // A piece's material and wear are its own draw's, and so is a body's digitizing.
       this.made = 0;
+      this.digitOn = false;
       heatOfShown(0);
     }
     while (step < STEP_FAR_SEE) this.step(packet, ++step);
     if (packet.lit) this.resolve();
+  }
+
+  /**
+   * How a digitizing draw shows at the pixel whose corner weights are (e0, e1, e2) and eye place (x, y, z), into
+   * `digitLook` (digitize.ts digitAt): -1 where its cell has gone. The corners are at v0, v1 and v2 of `poly`, each its
+   * place first and its 1/w at `w`; the weights move by e0x, e1x a pixel right and e0y, e1y a pixel down.
+   */
+  private digitHere(poly: Float64Array, w: number, v0: number, v1: number, v2: number, e0: number, e1: number, e2: number, e0x: number, e1x: number, e0y: number, e1y: number, x: number, y: number, z: number): number {
+    const r0 = (e0 + e0x) * poly[v0 + w]!, r1 = (e1 + e1x) * poly[v1 + w]!, r2 = (e2 - e0x - e1x) * poly[v2 + w]!, rs = 1 / (r0 + r1 + r2);
+    const d0 = (e0 + e0y) * poly[v0 + w]!, d1 = (e1 + e1y) * poly[v1 + w]!, d2 = (e2 - e0y - e1y) * poly[v2 + w]!, ds = 1 / (d0 + d1 + d2);
+    // As the card's fwidth: how far each axis of the place moves to the next pixel right, and to the next down.
+    const wide = (k: number, here: number): number => Math.abs((r0 * poly[v0 + k]! + r1 * poly[v1 + k]! + r2 * poly[v2 + k]!) * rs - here) + Math.abs((d0 * poly[v0 + k]! + d1 * poly[v1 + k]! + d2 * poly[v2 + k]!) * ds - here);
+    const g = this.digit;
+    return digitAt(x - g[0]!, y - g[1]!, z - g[2]!, g[4]!, g[5]!, g[6]!, g[7]!, g[3]!, wide(0, x), wide(1, y), wide(2, z), this.digitLook);
   }
 
   /** Shades the pixels of flat draws on a lit frame that ended in front, as `litFlat` does. */
@@ -998,7 +1020,11 @@ export class Rasterizer {
       litFlat(p, this.pack.palette, (this.deferred[at]! & 511) - 1, 1, s[g6]!, s[g6 + 1]!, s[g6 + 2]!, s[g6 + 3]!, s[g6 + 4]!, s[g6 + 5]!, (this.deferred[at]! & 1024) === 0 && (this.worldMaps || this.finishesMeant) ? this.worldSample : null, (this.deferred[at]! & 512) === 0, this.deferredShade[at]!, this.look, ground ? smoothed : null, this.finish, this.deferred[at]! >> DEFERRED_FINISH, open, ground ? this.deferredOther[at]! : -1, this.deferredShare[at]!, own, over, edge, ground ? null : this.deferredFacade.subarray(at * FACADE_FLOATS, at * FACADE_FLOATS + FACADE_FLOATS), this.facadeSample, this.roomOpen, this.deferredSurface[at]! >>> 1, this.deferredMade[at]!, this.deferredPiece.subarray(at * 6, at * 6 + 6), this.deferredTek[at]! & 15);
       bounce.fill(1);
       const rim = (this.deferredTek[at]! >>> 4) / 255;
-      for (let c = 0; c < 3; c++) this.color[at * 4 + c] = (rim ? tekPhaseColour(rim, rgb[c]!, c) : rgb[c]!) * 255;
+      const look = this.deferredDigit[at * 3]! > 0 || this.deferredDigit[at * 3 + 1]! > 0 ? this.deferredDigit.subarray(at * 3, at * 3 + 3) : null;
+      for (let c = 0; c < 3; c++) {
+        const value = rim ? tekPhaseColour(rim, rgb[c]!, c) : rgb[c]!;
+        this.color[at * 4 + c] = (look ? digitShown(look, value, c) : value) * 255;
+      }
       this.deferred[at] = 0;
     }
     heatOfShown(0);
@@ -1324,6 +1350,11 @@ export class Rasterizer {
     this.farProgram = p.drawFade[d] !== 0 || p.drawHand[d] !== 0;
     [this.hand, this.handFrom, this.handTo] = [p.drawHand[d]!, p.frame[FRAME.handFrom]!, p.frame[FRAME.handTo]!];
     this.swap = p.drawSwap[d]!;
+    for (let k = 0; k < 4; k++) {
+      this.digit[k] = p.drawDigit[d * 4 + k]!;
+      this.digit[4 + k] = p.drawDigitBall[d * 4 + k]!;
+    }
+    this.digitOn = this.digit[3]! > 0;
     if ((p.drawFlags[d]! & DRAW_DETAILS) !== 0) return this.details(p, d);
     // Screens on props are left out: their light's twin is render/screen-shade.ts faceLight.
     if ((p.drawFlags[d]! & DRAW_SCREENS) !== 0) return;
@@ -2141,6 +2172,7 @@ export class Rasterizer {
           const rz = (q0 * poly[v0 + 2]! + q1 * poly[v1 + 2]! + q2 * poly[v2 + 2]!) * qs;
           const rim = this.tekAmount ? tekPhaseRim(rx + p.camX, ry + p.camY, rz + p.camZ, this.tekAmount) : 0;
           if (rim < 0) continue;
+          if (this.digitOn && this.digitHere(poly, 5, v0, v1, v2, e0, e1, e2, e0x, e1x, e0y, e1y, rx, ry, rz) < 0) continue;
           const dist = Math.sqrt(rx * rx + ry * ry + rz * rz);
           // A far draw drops its fragment as FAR_FADE does, before anything is kept of it. The pattern counts rows from the bottom.
           if (this.fade !== 0 && !fadeKeeps(dist, this.fade, this.fadeShare, px, H - 1 - py)) continue;
@@ -2235,6 +2267,7 @@ export class Rasterizer {
             this.deferredSurface[at] = (fixture << 1) | (this.bone > 0 ? 1 : 0);
             this.deferredMade[at] = this.made;
             this.deferredTek[at] = (Math.round(rim * 255) << 4) | this.tekMask;
+            for (let k = 0; k < 3; k++) this.deferredDigit[at * 3 + k] = this.digitOn ? this.digitLook[k]! : 0;
             this.pieced(rx, ry, rz, pieceNow);
             this.deferredPiece.set(pieceNow, at * 6);
             this.deferredShade[at] = footprint;
@@ -2279,6 +2312,11 @@ export class Rasterizer {
             cr = 255 * tekPhaseColour(rim, cr / 255, 0);
             cg = 255 * tekPhaseColour(rim, cg / 255, 1);
             cb = 255 * tekPhaseColour(rim, cb / 255, 2);
+          }
+          if (this.digitOn) {
+            cr = 255 * digitShown(this.digitLook, cr / 255, 0);
+            cg = 255 * digitShown(this.digitLook, cg / 255, 1);
+            cb = 255 * digitShown(this.digitLook, cb / 255, 2);
           }
           if (blend) {
             // A landmark's see-through draw shows its finish's share (shared/pack/finish.ts), as LIT_MESH_FRAGMENT has it.
@@ -2384,6 +2422,7 @@ export class Rasterizer {
           const q0 = e0 * i0, q1 = e1 * i1, q2 = e2 * i2;
           const qs = 1 / (q0 + q1 + q2);
           for (let i = 0; i < CARRIED; i++) carried[i] = (q0 * poly[v0 + i]! + q1 * poly[v1 + i]! + q2 * poly[v2 + i]!) * qs;
+          if (this.digitOn && this.digitHere(poly, CARRIED + 2, v0, v1, v2, e0, e1, e2, e0x, e1x, e0y, e1y, carried[0]!, carried[1]!, carried[2]!) < 0) continue;
           const u = carried[3]!, v = carried[4]!;
           if (s.label === EXHAUST) {
             const dist = Math.hypot(carried[0]!, carried[1]!, carried[2]!);
@@ -2683,7 +2722,7 @@ export class Rasterizer {
           if (glow) for (let c = 0; c < 3; c++) light[c]! += albedo[c]! * glow;
           shown(rgb, light, dist, p);
           for (let c = 0; c < 3; c++) {
-            const channel = at * 4 + c, value = rgb[c]! * 255;
+            const channel = at * 4 + c, value = (this.digitOn ? digitShown(this.digitLook, rgb[c]!, c) : rgb[c]!) * 255;
             this.color[channel] = alpha === 1 ? value : this.color[channel]! * (1-alpha) + value*alpha;
           }
         }
