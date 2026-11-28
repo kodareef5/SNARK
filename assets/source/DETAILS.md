@@ -45,7 +45,7 @@ or seconds. `count` changes the effect's count for this entry, and `on` lists th
 **`effects`**: the creature's own. An effect named in `cues` is looked for here first, then in the shared library,
 [`core/details/effects.json`](core/details/effects.json): `dust_ring`, `scuff`, `sand_kick`, `grit`,
 `splash_drops`, `splash_ring`. Use those for dust and water; make your own for what comes off your creature. The game build adds the
-[blast recipes](core/details/blasts.json) to the installed atlas. Fire and smoke use the existing dust and grit pictures.
+[blast recipes](core/details/blasts.json), which also hold the soul ball's pop, to the installed atlas. Fire and smoke use the existing dust and grit pictures.
 
 | Field | Meaning |
 | --- | --- |
