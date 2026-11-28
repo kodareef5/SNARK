@@ -180,22 +180,29 @@ test("the field cuts traveller pixels while a bystander stays whole", () => {
   expect(pixels(16)[0]!).toBeGreaterThan(emerging);
 });
 
-test("the same plane cuts the bodies and their shadows", () => {
+test("a mount, its rider and their shadows meet one plane", () => {
   const { view, shows, pass } = setUp(1, "high");
+  const r = view.remote;
+  r.kind[0] = view.reg.index.get("core:rex")!;
+  r.x[1] = r.x[0]!;
+  r.y[1] = r.y[0]!;
+  r.z[1] = r.z[0]!;
+  r.seat[1] = r.id[0]! + 1;
   draws(view, pass, AT - 9);
   const p = view.scene.packet, plane = shows.list[0]!.from.y + sweepHeight(1 - 9 / DEPARTURE_TICKS) - view.cam.y;
-  let drawsCut = 0, shadowsCut = 0;
+  const travellers = new Set<number>();
+  let shadowsCut = 0;
   for (let d = 0; d < p.drawCount; d++) {
     if ((p.drawFlags[d]! & DRAW_SKINNED) === 0 || p.drawOffset[d * 3 + 1] !== 1) continue;
     expect(p.drawOffset[d * 3 + 2]!).toBeCloseTo(plane, 4);
-    drawsCut++;
+    for (let i = p.drawFirst[d]!; i < p.drawFirst[d]! + p.drawInstances[d]!; i++) travellers.add(p.transientIds[i]!);
   }
   for (let e = 0; e < p.casterCount; e++) {
     if ((p.casterFlags[e]! & DRAW_SKINNED) === 0 || p.casterOffset[e * 3 + 1] !== 1) continue;
     expect(p.casterOffset[e * 3 + 2]!).toBeCloseTo(plane, 4);
     shadowsCut++;
   }
-  expect(drawsCut).toBeGreaterThan(0);
+  expect([...travellers].sort()).toEqual([1000, 1001]);
   expect(shadowsCut).toBeGreaterThan(0);
 });
 
