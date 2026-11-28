@@ -39,7 +39,8 @@ export const TELEPORTER: readonly Def[] = [
   shape("core:shape_teleporter_large_on", 14),
   ...pads(),
   { type: "item", class: "structure", id: "core:piece_teleporter_large", stack: 1, weight: 50, label: "large teleporter", color: 9, places: ["core:teleporter_large"] },
-  ...making("piece_teleporter_large", "Large teleporter", 90, 40, 1, 10, [["element", 150], ["silica_pearls", 100], ["crystal", 800], ["ingot", 1500], ["polymer", 500]], 1300, "fabricator").map((d) =>
+  // A tekgram, as in ARK: no engram points.
+  ...making("piece_teleporter_large", "Large teleporter", 90, 0, 1, 10, [["element", 150], ["silica_pearls", 100], ["crystal", 800], ["ingot", 1500], ["polymer", 500]], 1300, "fabricator").map((d) =>
     d.type === "engram" ? { ...d, requires: ["core:engram-piece_fabricator", "core:engram-piece_tek_generator"] } : d,
   ),
 ];

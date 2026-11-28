@@ -183,7 +183,7 @@ test("the fabricator makes the shock dart, the flashlight and laser, the poison 
   // The rocket launcher and its rocket are ARK's, with numbers held by tests/combat/rockets.test.ts.
   // Element and the Tek Generator are ours (tests/items/tek-power.test.ts).
   const expected = [...Object.keys(FABRICATOR), "electronics", "polymer", "helicopter_assembly", "boat_assembly", "soul_ball", "piece_soul_vault", "freight_order", ...tekBuildings,
-    "plasma_cell", "plasma_charge", "rocket_launcher", "rocket", "piece_workstation", "element", "element_shard", "piece_tek_generator",
+    "plasma_cell", "plasma_charge", "rocket_launcher", "rocket", "piece_workstation", "element", "element_shard", "piece_tek_generator", "piece_teleporter_large",
     ...["hat", "shirt", "gloves", "pants", "boots"].map(piece => `meridian_${piece}`)].sort();
   expect([makes("fabricator"), makes("fabricator_lit")]).toEqual([expected, expected]);
   // The vault weighs 20 and stacks to 1 (Vault).

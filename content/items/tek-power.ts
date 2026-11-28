@@ -5,6 +5,7 @@ import { making } from "../craft.ts";
 // shards at the Tek Replicator; here it is made at the fabricator of the rarest things the game has, as the plasma cells
 // are (content/items/plasma.ts). A lit generator powers its tribe's devices within its reach (server/tekpower.ts).
 
+// Tekgrams, as in ARK: a level and what comes before, and no engram points.
 const engram = (name: string): string => `core:engram-${name}`;
 type Needs = readonly (readonly [item: string, count: number])[];
 /** `making` at the fabricator, with the engrams it comes after. */
@@ -32,11 +33,11 @@ function generators(): StructureDef[] {
 export const TEK_POWER: readonly Def[] = [
   { type: "item", class: "resource", id: "core:element", label: "element", stack: 100, weight: 0.5, color: 14, travels: false },
   { type: "item", class: "resource", id: "core:element_shard", label: "element shard", stack: 1000, weight: 0.01, color: 14, travels: false },
-  ...made("element", "Element", 90, 20, 1, 20, [["crystal", 20], ["electronics", 10], ["silica_pearls", 10], ["polymer", 5]], ["piece_fabricator"]),
+  ...made("element", "Element", 90, 0, 1, 20, [["crystal", 20], ["electronics", 10], ["silica_pearls", 10], ["polymer", 5]], ["piece_fabricator"]),
   // One element breaks into a hundred shards. Only one recipe makes an item, so shards are not joined back.
-  ...made("element_shard", "Element shards", 90, 5, 100, 5, [["element", 1]], ["element"], 1),
+  ...made("element_shard", "Element shards", 90, 0, 100, 5, [["element", 1]], ["element"], 1),
   SHAPE,
   ...generators(),
   { type: "item", class: "structure", id: "core:piece_tek_generator", stack: 1, weight: 15, label: "tek generator", color: 9, places: ["core:tek_generator"] },
-  ...made("piece_tek_generator", "Tek generator", 90, 30, 1, 10, [["ingot", 500], ["polymer", 100], ["crystal", 50], ["electronics", 25], ["silica_pearls", 35], ["element", 10]], ["piece_fabricator", "element"]),
+  ...made("piece_tek_generator", "Tek generator", 90, 0, 1, 10, [["ingot", 500], ["polymer", 100], ["crystal", 50], ["electronics", 25], ["silica_pearls", 35], ["element", 10]], ["piece_fabricator", "element"]),
 ];
