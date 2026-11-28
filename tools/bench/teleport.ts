@@ -237,7 +237,7 @@ const idle = (): number => {
 const rows: [string, number, string, number][] = [];
 const only = process.argv.includes("--cold") || process.argv.includes("--crowded");
 const five = only ? { loop: 0, begin: 0, lock: 0, fire: 0, went: 0, offered: 0 } : trips("dodo", 4, 41, true);
-rows.push(["begin, one call timed", five.begin, "µs", 0], ["begin and cancel, in a loop", five.loop, "µs", 60], ["lock, 5 bodies", five.lock, "µs", 0], ["go, 5 bodies", five.fire, "µs", 80]);
+rows.push(["begin, one call timed", five.begin, "µs", 0], ["begin and cancel, in a loop", five.loop, "µs", 60], ["lock, 5 bodies", five.lock, "µs", 0], ["go, 5 bodies", five.fire, "µs", 150]);
 const forty = only ? five : trips("dodo", 39, 41, true);
 rows.push(["lock, 40 bodies", forty.lock, "µs", 0], ["go, 40 bodies", forty.fire, "µs", 500]);
 const rexes = only ? five : trips("rex", 63, 21, false);

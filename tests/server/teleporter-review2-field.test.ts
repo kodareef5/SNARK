@@ -21,7 +21,8 @@ test("an arrival just past a wall field's shell does not end inside it", () => {
   h.run(5000);
   expect(h.host.teleports.moved).toBe(1);
   const there = pos(h, ada);
-  expect(Math.hypot(there.x - land.x, there.z - land.z)).toBeLessThan(0.1);
+  // Set back to the shell's near side, as a step would be: within the band a body counts as inside.
+  expect(Math.hypot(there.x - land.x, there.z - land.z)).toBeLessThan(0.3);
   // Walking at its middle, she is kept out at its shell.
   walk(h, ada, { x: mid.x, z: mid.z }, 4);
   const now = pos(h, ada);
