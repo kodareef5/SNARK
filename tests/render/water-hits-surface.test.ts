@@ -2,7 +2,7 @@
 // the frame block gives them.
 import { expect, test } from "bun:test";
 import { FRAME_FLOATS, MAX_WATER_HITS, WATER_HIT_COUNT, WATER_HITS_AT, WATER_HIT_LANES } from "../../client/core/render/packet.ts";
-import { BOOT, GRAVITY, KMAX, WaterRings, foamLeft, foamLife, foamLobes, foamPatch, foamRadius, rainLife, rainSlope, rainSpan, ringLife, ringSlope, ringWave, waterHitsAt } from "../../client/core/render/water-rings.ts";
+import { BOOT, GRAVITY, KMAX, WaterRings, cavitySlope, foamLeft, foamLife, foamLobes, foamPatch, foamRadius, rainLife, rainSlope, rainSpan, ringLife, ringSlope, ringWave, waterHitsAt } from "../../client/core/render/water-rings.ts";
 import { WaterHitRing } from "../../client/core/water-hits.ts";
 
 /** The radius where the packet's share is most at age `t`, over water `depth` deep, seen finely. */
@@ -88,6 +88,17 @@ test("a foam patch is an uneven blotch: its outline wanders, its core is off the
   expect(Math.max(...Array.from({ length: 200 }, (_, i) => foamPatch(0.85 * late * Math.cos(i / 31.8), 0.85 * late * Math.sin(i / 31.8), late, 0.8, lobes)))).toBeGreaterThan(0.05);
   // Another seed, another outline.
   expect(foamLobes(78)).not.toEqual(lobes);
+});
+
+test("the impact depression closes and lifts the returning sheet", () => {
+  for (const size of [0.4, 1.7]) {
+    const t = Math.sqrt(size / GRAVITY), r = 0.45 * size;
+    expect(cavitySlope(r, 0, size, 1)).toBe(0);
+    expect(cavitySlope(r, 0.6 * t, size, 1)).toBeGreaterThan(0.2);
+    expect(cavitySlope(r, 2.1 * t, size, 1)).toBeLessThan(-0.1);
+    expect(cavitySlope(r, 3.1 * t, size, 1)).toBe(0);
+    expect(cavitySlope(2 * size, t, size, 1)).toBe(0);
+  }
 });
 
 test("drops land round a plunge for a second or so, inside 3 sizes, and stop after their time", () => {

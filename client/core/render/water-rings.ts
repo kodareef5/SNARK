@@ -157,6 +157,17 @@ export function foamPatch(dx: number, dz: number, radius: number, s: number, lob
   return Math.max(0.62 * body, core);
 }
 
+/** The rising side of the depression under the sheet, then the slope of its rebound. */
+export function cavitySlope(r: number, age: number, size: number, strength: number): number {
+  const phase = age * Math.sqrt(GRAVITY / Math.max(0.02, size));
+  const u = r / (size * (0.65 + 0.38 * Math.min(phase, 1.5)));
+  if (u >= 1 || phase >= 3) return 0;
+  const bowl = smooth(0, 0.45, phase) * (1 - smooth(0.7, 2, phase));
+  const rebound = smooth(1.2, 2.1, phase) * (1 - smooth(2.1, 3, phase));
+  const edge = 1 - u * u;
+  return strength * u * edge * edge * (1.7 * bowl - 0.9 * rebound);
+}
+
 /** The twin of rainHash: a hash of a drop's cell and the hit's seed. */
 function rainHash(x: number, y: number, seed: number): number {
   let h = (Math.imul(x, 1597334677) ^ Math.imul(y, 3812015801) ^ seed) >>> 0;
@@ -232,7 +243,10 @@ export function waterHitsAt(frame: Float32Array, rx: number, ry: number, rz: num
       out.slopeZ -= uz * ring;
     }
     const radius = frame[at + 7]!;
-    if (r < FOAM_EDGE * radius) {
+    if (i < FOAM_HITS && r < FOAM_EDGE * radius) {
+      const cavity = cavitySlope(r, t, size, frame[at + 6]!);
+      out.slopeX += ux * cavity;
+      out.slopeZ += uz * cavity;
       const froth = frame[at + 6]! * foamPatch(dx, dz, radius, frame[at + 10]!, frame.subarray(at + 12, at + 16));
       out.foam = Math.max(out.foam, froth);
       out.churn = Math.max(out.churn, Math.min(1, froth));
@@ -289,6 +303,14 @@ void waterHits(vec3 rel, float depth, float wide, inout vec2 slope, inout float 
     if (abs(rel.y - a.z) > 0.12 || r2 >= edge * edge || s >= 1.0) continue;
     float ir = inversesqrt(max(r2, 1e-6)), r = r2 * ir;
     vec2 dir = p * ir;
+    float phase = a.w * inversesqrt(max(0.02,b.x) / ${g(GRAVITY)});
+    float u = r / (b.x*(0.65+0.38*min(phase,1.5)));
+    if (u < 1.0 && phase < 3.0) {
+      float bowl = smoothstep(0.0,0.45,phase)*(1.0-smoothstep(0.7,2.0,phase));
+      float rebound = smoothstep(1.2,2.1,phase)*(1.0-smoothstep(2.1,3.0,phase));
+      float edge = 1.0-u*u;
+      slope += dir*(b.z*u*edge*edge*(1.7*bowl-0.9*rebound));
+    }
     {
       vec4 lobes = fWaterHits[${WATER_HIT_LANES}*i+3];
       float grown = b.w / (${g(FOAM_WIDE)} + ${g(FOAM_SPREAD)} * sqrt(s)) * ${g(FOAM_RAG)};
