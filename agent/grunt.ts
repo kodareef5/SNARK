@@ -298,9 +298,12 @@ export class SnarkWorld implements GameWorld {
         if (a.kind === "attack") return this.call(command, index, "attack", { id: a.target, until: "dead", wait_s: 50 }, undefined, true);
         if (a.kind === "harvest") {
           // The right tool for what it is, if carried: a pick for stone (flint comes only so), a hatchet for wood.
-          const want = this.material(a.target) === "rock" ? ["metal_pick", "pick", "metal_hatchet", "hatchet"] : ["metal_hatchet", "hatchet", "metal_pick", "pick"];
+          const kind = this.material(a.target);
+          const want = kind === "rock" ? ["metal_pick", "pick", "metal_hatchet", "hatchet"] : ["metal_hatchet", "hatchet", "metal_pick", "pick"];
           const tool = want.find((t) => (this.s.inventory?.total(this.s.registry.index.get(`core:${t}`) ?? -1) ?? 0) > 0);
-          return this.call(command, index, "harvest", { id: a.target, ...(tool ? { tool } : {}), wait_s: 50 }, undefined, true);
+          const item = a.until?.item ?? (kind === "rock" ? "stone" : kind === "tree" ? "wood" : "fiber");
+          const until = a.until?.count ? { item, count: Math.min(a.until.count, 10000) } : undefined;
+          return this.call(command, index, "harvest", { id: a.target, ...(tool ? { tool } : {}), ...(until ? { until } : {}), wait_s: 50 }, undefined, true);
         }
         if (a.kind === "follow") return this.follow(command, index, a);
         if (a.kind === "repair") return this.repairBase(command, index, a.target);
@@ -348,7 +351,7 @@ export class SnarkWorld implements GameWorld {
         type: "outcome", command, index, status: state === "done" ? "completed" : "failed",
         ...(state === "done" ? {} : { code: state === "refused" ? "not_permitted" : "blocked" }),
         // The agent says "gathered"; the protocol, "gained".
-        detail: { ...rest, ...(rest.gathered ? { gained: rest.gathered } : {}), ...(task ? { result: resultOf(tool, state, rest) } : {}) },
+        detail: { ...rest, ...(tool === "use_item" && rest.held ? { item: rest.held } : {}), ...(rest.gathered ? { gained: rest.gathered } : {}), ...(task ? { result: resultOf(tool, state, rest) } : {}) },
       });
     })();
     return null;
@@ -919,8 +922,10 @@ function kindOf(def: ItemDef | null): string {
 
 /** What an assist's end was, from the tool's answer. */
 function resultOf(tool: string, state: string, a: Record<string, unknown>): string {
+  if (state === "done" && tool === "harvest" && a.node === "standing") return "count";
   if (state === "done") return tool === "attack" ? (a.target === "gone" ? "gone" : "killed") : "gone";
   const why = String(a.reason ?? "");
+  if (/too much to move/.test(why)) return "weight";
   if (/sight|gone/.test(why)) return "lost";
   if (/ammo|arrow/.test(why)) return "ammo";
   if (/health|hurt|danger/.test(why)) return "health";

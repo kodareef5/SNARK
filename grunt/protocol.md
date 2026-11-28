@@ -402,7 +402,8 @@ until it is done, at limits it sets and advertises:
 - `attack`: close in and strike at the weapon's own pace; with a bow, keep `range` [near, far] metres (turning to run
   when the target comes inside `near`), lead, and loose. Until the target is dead (`result: "killed"`), or
   `until.health_below` / `until.stamina_below` (the client's own line to break off at).
-- `harvest`: swing (or pick) at the tool's pace until the thing is used up (`gone`) or `until.count` of its yield.
+- `harvest`: swing (or pick) at the tool's pace until the thing is used up (`gone`) or the next swing brings the total gained to `until.count` (`count`).
+  Set `until.item` to count a particular material. The default is the primary yield.
 - `follow`: keep near the target (`range` [near, far] metres), walking or running as the gap asks. With `natural`
   (the default) it moves as a person does: the spot it keeps changes now and then (behind, to one side), its line
   wanders a little, and waiting it glances about (at the one it follows most) and shifts its feet.
