@@ -1,21 +1,24 @@
-// The debug bar's pictures: when one is taken, and the last few minutes of them kept. One comes every `every` ms, and one
-// a lag event asks for once `gap` ms have passed since the last; past `most` the oldest is freed. The port takes and
-// frees them (port.ts); a test hands the ring a fake.
+// The debug bar's pictures. A regular picture is taken every `every` ms and the last `most` of them are kept, so they
+// cover a whole capture. A lag event can ask for an extra picture between two regular ones, at least `gap` ms after the
+// last picture; only the last `asked` extras are kept, so extras never push a regular picture out. The port takes and
+// frees pictures (port.ts); a test hands the ring a fake.
 
 import type { DebugPort, Picture } from "./port.ts";
 
 export interface ShotLimits {
-  /** The regular picture's interval and the least gap before one asked for, in ms, and the pictures kept. */
+  /** Ms between regular pictures, the least ms between an extra picture and the picture before it, and regular pictures kept. */
   readonly every: number;
   readonly gap: number;
   readonly most: number;
+  /** Extra pictures kept. */
+  readonly asked: number;
   /** The most pixels across a picture has, and its JPEG quality. */
   readonly wide: number;
   readonly quality: number;
 }
 
-/** Ninety pictures, one every 2 s: three minutes. */
-export const SHOT_LIMITS: ShotLimits = { every: 2000, gap: 1000, most: 90, wide: 640, quality: 0.8 };
+/** 90 regular pictures, one every 2 s, cover 180 s. With 9 extras and the save's full picture a report holds 100 (SHOTS_MOST). */
+export const SHOT_LIMITS: ShotLimits = { every: 2000, gap: 1000, most: 90, asked: 9, wide: 640, quality: 0.8 };
 
 /** Where the picture was taken from, as a capture keeps it beside the picture (shared/report.ts ReportShot). */
 export interface ShotPose {
@@ -35,6 +38,8 @@ export interface Shot {
   frame: number;
   /** What asked for it, or "" for the regular one. */
   why: string;
+  /** True for a picture taken between two regular ones because an event asked. */
+  extra: boolean;
   picture: Picture;
   /** Where it was taken from, where the bar said. */
   pose: ShotPose | null;
@@ -53,6 +58,9 @@ export class ShotRing {
   /** When the last picture was taken, and what asked for the next, "" for nothing. */
   private last = -Infinity;
   private asked = "";
+  /** When the last regular picture was taken, and how many extras are kept. */
+  private regular = -Infinity;
+  private extras = 0;
   /** Raised by `clear`: a picture that comes after it is freed, not kept. */
   private round = 0;
 
@@ -66,7 +74,7 @@ export class ShotRing {
     return this.kept;
   }
 
-  /** Asks for a picture once the gap allows. The first reason asked stands until a picture is taken. */
+  /** Asks for a picture: the next regular one if it is due first, else an extra once `gap` ms have passed. The first reason stands. */
   ask(why: string): void {
     if (!this.paused && this.asked === "") this.asked = why || "asked";
   }
@@ -74,8 +82,7 @@ export class ShotRing {
   /** Whether a picture is due at `now`, on the page's clock in ms. */
   due(now: number): boolean {
     if (this.paused) return false;
-    const since = now - this.last;
-    return since >= this.limits.every || (this.asked !== "" && since >= this.limits.gap);
+    return now - this.regular >= this.limits.every || (this.asked !== "" && now - this.last >= this.limits.gap);
   }
 
   /**
@@ -83,15 +90,16 @@ export class ShotRing {
    * this thread.
    */
   take(now: number, frame: number, pose: ShotPose | null = null): number {
-    const why = this.asked, round = this.round;
+    const why = this.asked, round = this.round, extra = now - this.regular < this.limits.every;
     this.asked = "";
     this.last = now;
+    if (!extra) this.regular = now;
     const { ms, picture } = this.port.shot(this.limits.wide, this.limits.quality);
     this.making++;
     void picture.then(
       (p) => {
         this.making--;
-        if (round === this.round) this.keep({ at: now, frame, why, picture: p, pose });
+        if (round === this.round) this.keep({ at: now, frame, why, extra, picture: p, pose });
         else this.port.drop(p);
       },
       () => {
@@ -121,21 +129,30 @@ export class ShotRing {
     this.kept.length = 0;
     this.bytes = 0;
     this.asked = "";
-    this.last = -Infinity;
+    this.last = this.regular = -Infinity;
+    this.extras = 0;
     this.round++;
   }
 
-  /** Keeps a picture in the order taken, though it came out of order, and frees the oldest past `most`. */
+  /** Keeps a picture in time order, then frees the oldest regular picture past `most` and the oldest extra past `asked`. */
   private keep(shot: Shot): void {
     const k = this.kept;
     let i = k.length;
     while (i > 0 && k[i - 1]!.at > shot.at) i--;
     k.splice(i, 0, shot);
     this.bytes += shot.picture.bytes;
-    while (k.length > this.limits.most) {
-      const old = k.shift()!;
-      this.bytes -= old.picture.bytes;
-      this.port.drop(old.picture);
-    }
+    if (shot.extra) this.extras++;
+    while (this.extras > this.limits.asked) this.free(true);
+    while (k.length - this.extras > this.limits.most) this.free(false);
+  }
+
+  /** Frees the oldest extra picture, or the oldest regular one. */
+  private free(extra: boolean): void {
+    const k = this.kept, i = k.findIndex((s) => s.extra === extra);
+    if (i < 0) return;
+    const old = k.splice(i, 1)[0]!;
+    if (extra) this.extras--;
+    this.bytes -= old.picture.bytes;
+    this.port.drop(old.picture);
   }
 }

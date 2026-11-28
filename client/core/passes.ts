@@ -16,10 +16,11 @@ import { withoutGlass } from "./render/vehicle-glass.ts";
 
 /**
  * A frame's passes in the order the shell draws them: first the textures the card makes (texgen), the dome at the start
- * of the far see-through step, and the finish (render/post.ts) last, where a frame has one.
+ * of the far see-through step, and the finish (render/post.ts) last, where a frame has one. "memory check" draws
+ * nothing: it is the out-of-memory check (memory-check.ts), timed apart because it can block.
  */
-export const PASSES = ["making", "uploads", "casters", "near", "far", "dome", "far see-through", "near see-through", "body", "finish"] as const;
-export const [PASS_MAKING, PASS_UPLOADS, PASS_CASTERS, PASS_NEAR, PASS_FAR, PASS_DOME, PASS_FAR_SEE, PASS_NEAR_SEE, PASS_BODY, PASS_FINISH] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+export const PASSES = ["making", "memory check", "uploads", "casters", "near", "far", "dome", "far see-through", "near see-through", "body", "finish"] as const;
+export const [PASS_MAKING, PASS_CHECK, PASS_UPLOADS, PASS_CASTERS, PASS_NEAR, PASS_FAR, PASS_DOME, PASS_FAR_SEE, PASS_NEAR_SEE, PASS_BODY, PASS_FINISH] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 /** The pass each of the frame's steps (packet.ts STEP_) begins. */
 export const PASS_OF_STEP: readonly number[] = [PASS_NEAR, PASS_FAR, PASS_FAR_SEE, PASS_NEAR_SEE, PASS_BODY];
 
@@ -174,7 +175,7 @@ export const BENCH_TURN_MS = 15000;
  * light, the ground's too, and "orbshade" without the shadow the ball casts (render/orb-light.ts `orbMirror`, `orbSees`,
  * `orbShade`).
  */
-export const EFFECTS = ["shadows", "haze", "clouds", "water", "farblocks", "farnodes", "farcity", "band", "layers", "light", "bloom", "contact", "facades", "hide", "order", "edges", "lamps", "wires", "road", "walks", "nearmesh", "reflections", "roofs", "bounce", "moon", "lamp", "glass", "pools", "streets", "kerbs", "weather", "bursts", "fires", "firelight", "mirage", "orbglow", "orbmirror", "orblight", "orbshade"] as const;
+export const EFFECTS = ["shadows", "haze", "clouds", "water", "farblocks", "farnodes", "farcity", "band", "layers", "light", "bloom", "contact", "facades", "hide", "order", "edges", "lamps", "wires", "road", "walks", "nearmesh", "reflections", "roofs", "bounce", "moon", "lamp", "glass", "pools", "streets", "kerbs", "weather", "bursts", "fires", "firelight", "mirage", "orbglow", "orbmirror", "orblight", "orbshade", "taps"] as const;
 export type Effect = (typeof EFFECTS)[number];
 
 export function effectsOff(text: string | null): ReadonlySet<Effect> {
@@ -202,6 +203,8 @@ export function tierWithout(tier: Tier, off: ReadonlySet<Effect>): Tier {
     if (off.has("mirage") && copy.post) copy = { ...copy, post: { ...copy.post, mirage: false } };
     if (off.has("orblight")) copy = { ...copy, orb: { ...copy.orb, light: false, ground: false } };
     if (off.has("orbshade")) copy = { ...copy, shadows: { ...copy.shadows, orb: false } };
+    // Not an effect off: the sun's shadows read with 4 taps, as medium reads them, to measure what 9 cost.
+    if (off.has("taps")) copy = { ...copy, shadows: { ...copy.shadows, taps: 4 } };
     mine.set(key, copy);
   }
   return copy;

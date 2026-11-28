@@ -1,0 +1,111 @@
+// Times frames on a world that is already running, in a real Chrome window on this machine's display.
+//
+//   bun tools/bench/live.ts <world url> --at x,y,z --look yaw,pitch [--hour 15] [--canvas 1800x962@2] [--tier high]
+//       [--runs 1] [--out file.json] <row> [<row> ...]
+//
+// A row is `name` or `name:key=value&key=value`: the page parameters added for that run (`off=clouds`, `level=20`).
+// Each run opens the world's bench page (`?bench=1&sync=1&still=1`), puts the survivor at `--at` as a ghost looking
+// `--look`, waits for the bench to settle and measure, and prints the frame time on the page's clock. `sync=1` makes
+// each frame wait for the GPU, so the time is the frame's whole cost, not the display's pace.
+//
+// The world must be a `--dev` one (cheats without a password, and it takes the bench's result). The survivor is
+// `--name` (perfbench). Chrome's profile is kept under the machine's cache, so the same survivor is used every time:
+// a survivor's name belongs to the browser that made it.
+
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { findChrome } from "../chrome.ts";
+import { devtools } from "../map/trip.ts";
+
+interface Result {
+  frames: number;
+  settledMs: number;
+  waited: { gaveUp: boolean };
+  frameMs: { median: number; p95: number; p99: number; worst: number };
+  buildAndSubmitMs: { median: number };
+  /** With `sync=1`: the frame from its first GL call until the GPU has finished it, on the page's clock. */
+  gpuMs: { frame?: { median: number; p95: number } } | null;
+  turn: { triangles: number; draws: number; castTriangles: number; castDraws: number };
+  canvas: [number, number];
+  renderer: string;
+  tier: string;
+  share: number;
+}
+
+const args = process.argv.slice(2);
+const flag = (name: string, fallback: string): string => {
+  const at = args.indexOf(`--${name}`);
+  return at < 0 ? fallback : args.splice(at, 2)[1]!;
+};
+const at = flag("at", "").split(",").map(Number), look = flag("look", "0,0").split(",").map(Number);
+const hour = flag("hour", "15"), tier = flag("tier", "high"), runs = Number(flag("runs", "1")), out = flag("out", ""), name = flag("name", "perfbench");
+const canvas = /^(\d+)x(\d+)@([\d.]+)$/.exec(flag("canvas", "1800x962@2"));
+const [url, ...rows] = args;
+if (!url || at.length !== 3 || at.some(Number.isNaN) || !canvas || rows.length === 0) {
+  console.error("usage: bun tools/bench/live.ts <world url> --at x,y,z --look yaw,pitch [--hour h] [--canvas WxH@S] [--tier t] [--runs n] [--out file] <row>...");
+  process.exit(2);
+}
+
+const chrome = findChrome();
+if (!chrome) throw new Error("Set CHROME to an installed Chrome.");
+const profile = join(process.env.SNARK_CACHE || join(homedir(), ".cache/snark"), "live-bench-profile");
+mkdirSync(profile, { recursive: true });
+// A kept profile still holds the last run's port file, which would be read before Chrome writes this run's.
+rmSync(join(profile, "DevToolsActivePort"), { force: true });
+// A real window: no --headless. The window only has to stay in front; the page's size is set below.
+// Frames are not held to the display's rate, or every time would be a whole number of its intervals.
+const browser = Bun.spawn([chrome, "--no-first-run", "--no-default-browser-check", "--mute-audio", "--disable-gpu-vsync", "--disable-frame-rate-limit", "--window-size=1500,900", "--window-position=40,40", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdout: "ignore", stderr: "ignore" });
+const done: { row: string; run: number; result: Result }[] = [];
+try {
+  const tab = await devtools(profile);
+  await tab.send("Page.enable");
+  await tab.send("Runtime.enable");
+  await tab.send("Emulation.setDeviceMetricsOverride", { width: Number(canvas[1]), height: Number(canvas[2]), deviceScaleFactor: Number(canvas[3]), mobile: false });
+  // The bench posts its result to the server. Keep a copy on the page to read from here.
+  await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: "{ const f = fetch; globalThis.liveBench = ''; globalThis.fetch = (u, o) => { if (String(u).includes('__bench') && o && typeof o.body === 'string') globalThis.liveBench = o.body; return f(u, o); }; }" });
+  const until = async (what: string, read: string, ms: number): Promise<void> => {
+    for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(100)) if (await tab.value<boolean>(read).catch(() => false)) return;
+    throw new Error(`${what}: timed out after ${ms / 1000} s`);
+  };
+  // "frame" is the whole frame's cost with the GPU waited for. "shown" is the time between frames on the display, which
+  // only moves in steps of the display's interval.
+  console.log(`row${" ".repeat(28)}frame    p95  shown   ours  draws  triangles  share  canvas`);
+  for (const row of rows) {
+    const [label, extra = ""] = row.split(":");
+    for (let run = 0; run < runs; run++) {
+      const query = new URLSearchParams(extra);
+      for (const [k, v] of [["bench", "1"], ["sync", "1"], ["still", "1"], ["trip", "1"], ["quick", "1"], ["name", name], ["tier", tier]] as const) if (!query.has(k)) query.set(k, v);
+      await tab.send("Page.navigate", { url: `${url.replace(/\/?$/, "/")}?${query}` });
+      await tab.send("Page.bringToFront");
+      await until("joining", "!!(globalThis.snarkTrip && snarkTrip.app && snarkTrip.app.session && snarkTrip.app.session.state === 'active' && snarkTrip.app.session.ownHandle)", 120_000);
+      // Cheats, then the place and the view: one console line at a time, each waited for. Several in one tick do not all take.
+      const say = async (line: string, took: string): Promise<void> => {
+        for (let k = 0; k < 8; k++) {
+          await tab.value(`snarkTrip.app.session.text(${JSON.stringify(line)})`);
+          await Bun.sleep(500);
+          if (await tab.value<boolean>(`(() => { const s = snarkTrip.app.session, o = s.own; return ${took}; })()`)) return;
+        }
+        throw new Error(`"${line}" did not take`);
+      };
+      await say("enablecheats", "s.admin");
+      await say("ghost", "o.mode === 3");
+      await say(`settime ${hour}`, "true");
+      await say(`tp ${at[0]} ${at[1]} ${at[2]}`, `Math.hypot(o.x - ${at[0]}, o.z - ${at[2]}) < 5`);
+      await tab.value(`(() => { const c = snarkTrip.app.controls; c.yaw = ${look[0]}; c.pitch = ${look[1]}; return true; })()`);
+      await until("measuring", "typeof liveBench === 'string' && liveBench.length > 0", 400_000);
+      const result = JSON.parse(await tab.value<string>("liveBench")) as Result;
+      const where = await tab.value<number[]>("(() => { const o = snarkTrip.app.session.own, c = snarkTrip.app.controls; return [o.x, o.y, o.z, c.yaw, c.pitch]; })()");
+      const off = Math.hypot(where[0]! - at[0]!, where[2]! - at[2]!);
+      done.push({ row: label!, run, result });
+      const f = result.frameMs, t = result.turn, g = result.gpuMs?.frame ?? { median: NaN, p95: NaN };
+      console.log(`${label!.padEnd(28)} ${g.median.toFixed(2).padStart(7)} ${g.p95.toFixed(2).padStart(6)} ${f.median.toFixed(2).padStart(6)} ${result.buildAndSubmitMs.median.toFixed(2).padStart(6)} ${String(Math.round(t.draws)).padStart(6)} ${String(Math.round(t.triangles)).padStart(10)} ${result.share.toFixed(3).padStart(6)}  ${result.canvas.join("x")}${result.waited.gaveUp ? "  (never settled)" : ""}${off > 5 ? `  (NOT at the place: ${off.toFixed(0)} m off)` : ""}`);
+    }
+  }
+  if (done[0]) console.log(`\n${done[0].result.renderer}`);
+  if (out) writeFileSync(out, JSON.stringify(done, null, 1));
+  tab.close();
+} finally {
+  browser.kill();
+  await browser.exited;
+}

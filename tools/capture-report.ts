@@ -2,13 +2,32 @@
 
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { captureText, checkoutBuild, type CaptureFiles } from "../server/reports.ts";
-import { EVENTS_SHAPE, LOG_SHAPE, NET_SHAPE, REPORT_BYTES_MOST, cleanPerf, cleanRecord, cleanReport, shotFile, type PerfSummary } from "../shared/report.ts";
+import { captureText, checkoutBuild, governorLines, gpuTimedText, type CaptureFiles } from "../server/reports.ts";
+import { ASSETS_SHAPE, EVENTS_SHAPE, LOG_SHAPE, NET_SHAPE, REPORT_BYTES_MOST, SERVER_SHAPE, cleanPerf, cleanRecord, cleanReport, clockText, shotFile, type PerfSummary } from "../shared/report.ts";
 
 function sourceState(clean: boolean | undefined): string {
   if (clean === true) return "clean";
   if (clean === false) return "with local changes";
   return "cleanliness unknown";
+}
+
+/** The server's state from an admin's ZIP (server.json) in lines: its ticks, long ticks, bodies and memory. */
+function serverLines(text: string | undefined): string[] {
+  if (text === undefined) return [];
+  const read = cleanRecord(text, SERVER_SHAPE, "server.json");
+  if ("fault" in read) throw new Error(read.fault);
+  const s = read.record as { got?: number; world?: { name?: string; tick?: number; online?: number }; ticks?: { rate?: number; dropped?: number; seconds?: { p50?: number[]; worst?: number[] } }; long?: { tick?: number; ms?: number; whose?: string; text?: string }[]; bodies?: { count?: number; max?: number }; memory?: { rss?: number; heapUsed?: number } };
+  const p50 = [...(s.ticks?.seconds?.p50 ?? [])].sort((a, b) => a - b), worst = s.ticks?.seconds?.worst ?? [], long = s.long ?? [], mb = (v?: number): string => (v === undefined ? "?" : `${Math.round(v / 1048576)} MB`);
+  const out = [
+    "",
+    "## The server, as the admin's debug bar last got it (server.json)",
+    `- Got at ${clockText(s.got ?? 0)} of the capture: world ${JSON.stringify(s.world?.name ?? "?")} at tick ${s.world?.tick ?? "?"}, ${s.world?.online ?? "?"} online.`,
+    `- Ticks: ${p50.length > 0 ? `over the last ${p50.length} s the median tick took ${p50[p50.length >> 1]!.toFixed(1)} ms and the worst ${Math.max(0, ...worst).toFixed(1)} ms` : "no seconds held"}; ${s.ticks?.dropped ?? 0} dropped since the server started; ${long.length} long ticks held.`,
+  ];
+  // Long ticks' words come from the server's log: quoted as data.
+  for (const t of [...long].sort((a, b) => (b.ms ?? 0) - (a.ms ?? 0)).slice(0, 5)) out.push(`  - tick ${t.tick ?? "?"}: ${(t.ms ?? 0).toFixed(1)} ms, ${t.whose ?? "?"}: ${JSON.stringify(t.text ?? "")}`);
+  out.push(`- Bodies ${s.bodies?.count ?? "?"} of ${s.bodies?.max ?? "?"}; memory ${mb(s.memory?.rss)} resident, ${mb(s.memory?.heapUsed)} heap in use.`);
+  return out;
 }
 
 export function captureReport(path: string, root: string): string[] {
@@ -29,6 +48,12 @@ export function captureReport(path: string, root: string): string[] {
     const value = cleanRecord(zip[name], shape, name);
     if ("fault" in value) throw new Error(value.fault);
     files.records[name] = value.record;
+  }
+  // A capture from before asset requests were saved has no assets.json.
+  if (zip["assets.json"] !== undefined) {
+    const value = cleanRecord(zip["assets.json"], ASSETS_SHAPE, "assets.json");
+    if ("fault" in value) throw new Error(value.fault);
+    files.records["assets.json"] = value.record;
   }
   // Span parents are registered before their children. Invalid links cannot name timing paths.
   const spans = performance.perf.spans as { parents?: number[] } | undefined;
@@ -57,7 +82,10 @@ export function captureReport(path: string, root: string): string[] {
     comparison,
     `Map ${JSON.stringify(report.map?.id ?? "unknown")}. Capture ${(report.ms ?? 0) / 1000} s.`,
     `${summary.frames ?? 0} timed frames. Median ${ms(summary.middle)}, 95th percentile ${ms(summary.p95)}, worst ${ms(summary.worst)}.`,
+    ...(summary.gpu?.frames ? [`GPU time over ${summary.gpu.frames} frames: median ${ms(summary.gpu.middle)}, worst ${ms(summary.gpu.worst)}${gpuTimedText(summary.gpu) ? `, timed by ${gpuTimedText(summary.gpu)}` : ""}.`] : []),
+    ...governorLines(report.governor),
     `Pictures (${pictures.length}): ${pictures.join(", ") || "none"}.`,
     ...captureText(".", files),
+    ...serverLines(zip["server.json"]),
   ];
 }

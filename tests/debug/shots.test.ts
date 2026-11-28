@@ -3,7 +3,9 @@
 
 import { expect, test } from "bun:test";
 import type { Picture } from "../../client/core/debug/port.ts";
+import { CAPTURE_MS } from "../../client/core/debug/ring.ts";
 import { SHOT_LIMITS, ShotRing } from "../../client/core/debug/shots.ts";
+import { SHOTS_MOST } from "../../shared/report.ts";
 
 /** A port whose pictures come or fail when the test says, and which notes what it was asked and what it freed. */
 class FakePort {
@@ -42,33 +44,54 @@ test("a picture comes every two seconds, at most 640 across", () => {
   expect(ring.making).toBe(5);
 });
 
-test("a picture asked for waits until a second has passed since the last", async () => {
+test("an extra picture waits 1 s after the last picture and does not delay the regular one", async () => {
   const port = new FakePort(), ring = new ShotRing(port);
   ring.take(0, 0);
   ring.ask("stall");
   ring.ask("late frame");
-  expect(run(ring, 100, 3100)).toEqual([1000, 3000]);
-  // Asked long after the last, it is taken at once.
+  expect(run(ring, 100, 3100)).toEqual([1000, 2000]);
+  // Asked when a regular picture is due, the regular picture carries the reason.
   ring.ask("snapshot gap");
   expect(run(ring, 4500, 4600)).toEqual([4500]);
   for (let n = 0; n < 4; n++) port.answer(n);
   await settle();
-  expect(ring.shots.map((s) => [s.at, s.why])).toEqual([[0, ""], [1000, "stall"], [3000, ""], [4500, "snapshot gap"]]);
-  expect(ring.shots.map((s) => s.frame)).toEqual([0, 10, 30, 45]);
+  expect(ring.shots.map((s) => [s.at, s.why, s.extra])).toEqual([[0, "", false], [1000, "stall", true], [2000, "", false], [4500, "snapshot gap", false]]);
+  expect(ring.shots.map((s) => s.frame)).toEqual([0, 10, 20, 45]);
 });
 
-test("ninety are kept, and the oldest is freed through the port", async () => {
-  const port = new FakePort(), ring = new ShotRing(port);
-  for (let n = 0; n < 95; n++) {
+test("the last regular pictures are kept, and the oldest is freed through the port", async () => {
+  const port = new FakePort(), ring = new ShotRing(port), most = SHOT_LIMITS.most;
+  for (let n = 0; n < most + 5; n++) {
     ring.take(n * 2000, n);
     port.answer(n, 1000 + n);
   }
   await settle();
-  expect(ring.shots.length).toBe(90);
+  expect(ring.shots.length).toBe(most);
   expect(port.dropped).toEqual(["blob:0", "blob:1", "blob:2", "blob:3", "blob:4"]);
   expect(ring.shots[0]!.picture.url).toBe("blob:5");
   expect(ring.bytes).toBe(ring.shots.reduce((sum, s) => sum + s.picture.bytes, 0));
   expect(ring.making).toBe(0);
+});
+
+test("with a lag event every 100 ms for 4 minutes, regular pictures still cover the last 180 s", async () => {
+  const port = new FakePort(), ring = new ShotRing(port), end = 240_000;
+  for (let t = 0; t < end; t += 100) {
+    ring.ask("event");
+    if (!ring.due(t)) continue;
+    ring.take(t, t / 100);
+    port.answer(port.asked.length - 1);
+  }
+  await settle();
+  const regular = ring.shots.filter((s) => !s.extra), extra = ring.shots.filter((s) => s.extra);
+  // Regular pictures reach back the whole capture with no hole longer than their interval.
+  expect(regular[0]!.at).toBeLessThanOrEqual(end - CAPTURE_MS + SHOT_LIMITS.every);
+  for (let i = 1; i < regular.length; i++) expect(regular[i]!.at - regular[i - 1]!.at).toBeLessThanOrEqual(SHOT_LIMITS.every);
+  // Extras are the newest ones only, and a capture's pictures with its full one fit in a report.
+  expect(extra.length).toBe(SHOT_LIMITS.asked);
+  expect(extra[0]!.at).toBeGreaterThan(end - 2 * SHOT_LIMITS.every * (SHOT_LIMITS.asked + 1));
+  expect(ring.shots.length + 1).toBeLessThanOrEqual(SHOTS_MOST);
+  expect(ring.bytes).toBe(ring.shots.reduce((sum, s) => sum + s.picture.bytes, 0));
+  expect(port.dropped.length).toBe(port.asked.length - ring.shots.length);
 });
 
 test("a picture that fails is forgotten", async () => {

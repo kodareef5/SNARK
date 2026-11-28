@@ -8,7 +8,7 @@ import type { Heightfield } from "../../../shared/world/heightfield.ts";
 import { MARK_MATE, MARK_OTHER, MARK_SPOT, MARK_TAME, MAX_MARKS, PLAYERS_OFF, type Marks } from "../../../shared/world/tactical.ts";
 import { PIN_TINT } from "../pins.ts";
 import type { ClientSession, RemoteSample } from "../session.ts";
-import type { Chart } from "../tactical.ts";
+import { RELIEF_ROWS, type Chart } from "../tactical.ts";
 import type { Settings } from "../settings.ts";
 import { IMAGE_ARROW, arrowSheet, placeArrow } from "../ui/arrow.ts";
 import { K_BUTTON, K_IMAGE, K_PANEL, fitText } from "../ui/nodes.ts";
@@ -207,7 +207,7 @@ export const MINIMAP: HudWidget<MinimapModel> = {
     fillMarkers(model, session, c.remote);
     const chart = model.chart;
     if (chart) {
-      chart.tiles.step();
+      chart.tiles.step(RELIEF_ROWS);
       if (model.minimapVisible) chart.drawMini(session.tactical, session.tribe.team, mapU(world.hf, b.x), mapV(world.hf, b.z), Math.max(64, Math.min(512, Math.round(model.miniPixels * scale))), session.mapLocation);
       // The server sends structure cells at the size that suits the finest zoom on show. Its marks say which zoom it holds, so a
       // request that was lost or refused is made again.

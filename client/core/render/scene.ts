@@ -788,6 +788,7 @@ export class Scene {
     this.probe = probe;
     if (probe) ["begin", "update", "draw", "order", "close"].forEach((name, k) => (this.spans[k] = probe.slot(name, parent)));
     this.hooks = probe ? probe.walk(this.passes, this.spans[1]!, this.spans[2]!) : walk(this.passes.map((r) => r[1]));
+    this.waters.time(probe, probe ? probe.slot("waters", this.spans[2]!) : -1);
   }
 
   /** While the build is timed: its span `k` ran from `from` until now. Returns now, or 0 untimed. */
@@ -885,6 +886,7 @@ export class Scene {
     // The frame's count, from which the next frame's crowns near take their squeeze.
     this.budget.end(this.now, p.triangles, p.drawCount);
     this.assets.end(p, loadTime);
+    p.gpuBytes = this.assets.residency.ledger + this.assets.residency.reserved;
     this.lap(4, at);
     return p;
   }

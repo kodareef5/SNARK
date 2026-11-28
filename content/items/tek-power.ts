@@ -15,7 +15,7 @@ const made = (name: string, label: string, level: number, cost: number, count: n
 export const ELEMENT_HOURS = 18;
 
 /** A plinth too tall to step onto, a core and a cap, under 1.5 m a side. */
-const SHAPE = { type: "shape", id: "core:shape_tek_generator", role: "thing", boxes: [{ at: [0, -0.4, 0], half: [0.75, 0.35, 0.75] }, { at: [0, 0.2, 0], half: [0.45, 0.35, 0.45] }, { at: [0, 0.65, 0], half: [0.6, 0.1, 0.6] }] } as const;
+const SHAPE = { type: "shape", id: "core:shape_tek_generator", role: "thing", boxes: [{ at: [0, -0.3, 0], half: [0.75, 0.45, 0.75] }, { at: [0, 0.35, 0], half: [0.45, 0.2, 0.45] }, { at: [0, 0.65, 0], half: [0.6, 0.1, 0.6] }] } as const;
 
 /** The generator out and lit: alike but for the colour, as the fabricator's pair. */
 function generators(): StructureDef[] {
@@ -30,8 +30,8 @@ function generators(): StructureDef[] {
 }
 
 export const TEK_POWER: readonly Def[] = [
-  { type: "item", class: "resource", id: "core:element", label: "element", stack: 100, weight: 0.5, color: 14 },
-  { type: "item", class: "resource", id: "core:element_shard", label: "element shard", stack: 1000, weight: 0.01, color: 14 },
+  { type: "item", class: "resource", id: "core:element", label: "element", stack: 100, weight: 0.5, color: 14, travels: false },
+  { type: "item", class: "resource", id: "core:element_shard", label: "element shard", stack: 1000, weight: 0.01, color: 14, travels: false },
   ...made("element", "Element", 90, 20, 1, 20, [["crystal", 20], ["electronics", 10], ["silica_pearls", 10], ["polymer", 5]], ["piece_fabricator"]),
   // One element breaks into a hundred shards. Only one recipe makes an item, so shards are not joined back.
   ...made("element_shard", "Element shards", 90, 5, 100, 5, [["element", 1]], ["element"], 1),

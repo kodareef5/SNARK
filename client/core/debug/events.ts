@@ -1,6 +1,7 @@
 // Lag events: the moments the debug bar marks on its timeline and keeps for three minutes. A frame is a hitch when it
 // stands out from the frames around it, so a game that runs steadily at half the display's rate is not one long event.
-// Events that follow each other within MERGE_MS join into one, which keeps its worst frame.
+// Events that follow each other within MERGE_MS join into one, which keeps its worst frame. A merged frame event also
+// counts its frames by cause, so 160 frames merged over 17 s do not read as one cause.
 
 import { LATE } from "./ring.ts";
 import { ms } from "./words.ts";
@@ -35,6 +36,14 @@ export const GAP_MS = 250;
 export const EVENTS_KEPT = 400;
 /** The frames round a frame that say what is usual. */
 const USUAL = 31;
+/** A frame's cause is a span slot (0 or more) or one of these: no span row, most of the interval spent outside the page's code, or the row for all further causes. */
+export const CAUSE_NONE = -1, CAUSE_OUTSIDE = -2, CAUSE_OTHER = -3;
+/** A frame event counts this many causes one by one, and all further causes together. */
+export const CAUSES = 6;
+/** Numbers in one row of `LagEvent.causes`: the cause, its frames, the most ms it took by itself in one frame, and the longest of its frames in ms. */
+const CAUSE_ROW = 4;
+/** Fills `out` with the cause of the frame just drawn: the slot (or a CAUSE_) and the ms it took by itself. */
+export type CauseSlot = (out: Float64Array) => void;
 
 export interface LagEvent {
   /** When it began and its last part, on the page's clock in ms. */
@@ -51,6 +60,31 @@ export interface LagEvent {
   cause: string;
   /** That frame's spans, copied so they outlive the ring, or null. */
   spans: Float32Array | null;
+  /** A frame event's frames counted by cause, CAUSE_ROW numbers a row, CAUSES rows and one for the rest; null for other kinds. */
+  causes: Float64Array | null;
+}
+
+/** One cause of a merged frame event, as `causesOf` returns it. */
+export interface EventCause {
+  /** A span slot, or a CAUSE_. */
+  cause: number;
+  /** Frames with this cause, the most ms the cause took by itself in one of them, and the longest of them in ms. */
+  count: number;
+  ms: number;
+  frame: number;
+}
+
+/** A frame event's causes, most frames first. It builds a list, so call it from a save or a layout, not every frame. */
+export function causesOf(e: LagEvent): EventCause[] {
+  const c = e.causes, out: EventCause[] = [];
+  if (!c) return out;
+  for (let r = 0; r < c.length; r += CAUSE_ROW) if (c[r + 1]! > 0) out.push({ cause: c[r]!, count: c[r + 1]!, ms: c[r + 2]!, frame: c[r + 3]! });
+  return out.sort((a, b) => b.count - a.count || b.frame - a.frame);
+}
+
+/** A merged frame event's causes in one line, as "120× app › build 12.3 ms, 30× outside the page's code 22.0 ms". */
+export function causeWords(e: LagEvent, name: (cause: number) => string): string {
+  return causesOf(e).map((c) => `${c.count}× ${name(c.cause)}${c.cause === CAUSE_OTHER || c.cause === CAUSE_NONE ? "" : ` ${ms(c.ms)}`}`).join(", ");
 }
 
 /** What the bar knows of a frame just drawn. Times are the page's clock, in ms. */
@@ -72,6 +106,8 @@ export class LagEvents {
   private readonly usual = new Float64Array(USUAL);
   private readonly sorted = new Float64Array(USUAL);
   private seen = 0;
+  /** Where a CauseSlot writes: the cause and its ms. */
+  private readonly cause = new Float64Array(2);
   /** Events since the list was last looked at, for the bar's count. */
   fresh = 0;
 
@@ -91,9 +127,10 @@ export class LagEvents {
 
   /**
    * A frame just drawn. Returns the event it made or made worse, so the caller can copy its spans and ask for a picture,
-   * or null. `cause` names what took longest in it, asked only for an event.
+   * or null. `cause` names what took longest in it, asked only for an event. `slot` gives the same cause as a number and
+   * is called for every frame that joins an event; without it the event keeps no count by cause.
    */
-  frame(f: FrameFacts, cause: () => string): LagEvent | null {
+  frame(f: FrameFacts, cause: () => string, slot: CauseSlot | null = null): LagEvent | null {
     // The first frame's interval runs from before anything began.
     if (f.interval <= 0) return null;
     // Until the usual frame is known, only a stall stands out.
@@ -102,7 +139,7 @@ export class LagEvents {
     let made: LagEvent | null = null;
     if (!f.shot && f.interval > limit) {
       const kind = f.interval > STALL_MS ? EV_STALL : f.interval > LONG_MS ? EV_LONG : EV_HITCH;
-      made = this.frameEvent(f, kind, cause);
+      made = this.frameEvent(f, kind, cause, slot);
     }
     if (f.upload > UPLOAD_MS) {
       const e = this.note(f.at, EV_UPLOAD, f.upload, "");
@@ -111,11 +148,12 @@ export class LagEvents {
     return made;
   }
 
-  private frameEvent(f: FrameFacts, kind: number, cause: () => string): LagEvent | null {
+  private frameEvent(f: FrameFacts, kind: number, cause: () => string, slot: CauseSlot | null): LagEvent | null {
     const last = this.lastOf(ANY_FRAME, f.at);
     if (last) {
       last.end = f.at;
       last.count++;
+      if (slot) this.count(last, slot, f.interval);
       if (kind > last.kind) last.kind = kind;
       if (f.interval <= last.size) return null;
       last.size = f.interval;
@@ -123,7 +161,23 @@ export class LagEvents {
       last.cause = cause();
       return last;
     }
-    return this.push({ at: f.at, end: f.at, kind, size: f.interval, count: 1, frame: f.frame, cause: cause(), spans: null });
+    const made = this.push({ at: f.at, end: f.at, kind, size: f.interval, count: 1, frame: f.frame, cause: cause(), spans: null, causes: slot ? new Float64Array((CAUSES + 1) * CAUSE_ROW) : null });
+    if (slot) this.count(made, slot, f.interval);
+    return made;
+  }
+
+  /** Adds a frame of `interval` ms to `e`'s count for its cause. It writes into the event's own rows and makes nothing. */
+  private count(e: LagEvent, slot: CauseSlot, interval: number): void {
+    const c = e.causes, out = this.cause;
+    if (!c) return;
+    slot(out);
+    // The cause's own row, the first free row, or the last row, which counts every further cause.
+    let r = 0;
+    while (r < CAUSES * CAUSE_ROW && c[r + 1]! > 0 && c[r] !== out[0]) r += CAUSE_ROW;
+    c[r] = r < CAUSES * CAUSE_ROW ? out[0]! : CAUSE_OTHER;
+    c[r + 1]!++;
+    if (out[1]! > c[r + 2]!) c[r + 2] = out[1]!;
+    if (interval > c[r + 3]!) c[r + 3] = interval;
   }
 
   /**
@@ -141,7 +195,7 @@ export class LagEvents {
       }
       return last;
     }
-    return this.push({ at, end: at, kind, size, count: 1, frame: -1, cause, spans: null });
+    return this.push({ at, end: at, kind, size, count: 1, frame: -1, cause, spans: null, causes: null });
   }
 
   /** The newest event of `kind` (or of any frame kind, for ANY_FRAME) that ended within MERGE_MS of `at`. */

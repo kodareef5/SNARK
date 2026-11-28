@@ -3,13 +3,16 @@ import type { Heightfield } from "./heightfield.ts";
 /** The colour outside the map and where no tile has come yet. */
 export const MAP_VOID = 0xff30241a;
 
-/** Paints one tile of the pyramid from the heightfield: each sample's colour, shaded by its slope with the light from the north-west, and water over what lies under the sea or a lake. */
-export function paintRelief(hf: Heightfield, palette: Uint8Array, zoom: number, col: number, row: number, size: number, out: Uint32Array): void {
+/**
+ * Paints one tile of the pyramid from the heightfield: each sample's colour, shaded by its slope with the light from the
+ * north-west, and water over what lies under the sea or a lake. Only rows `from` up to `to` are painted, all of them by default.
+ */
+export function paintRelief(hf: Heightfield, palette: Uint8Array, zoom: number, col: number, row: number, size: number, out: Uint32Array, from = 0, to = size): void {
   const whole = Math.max(hf.sizeX, hf.sizeZ);
   const side = whole / (1 << zoom);
   // The slope is taken over about a pixel, so a far zoom shows the broad shape of the land.
   const reach = Math.max(1, Math.round(side / size / hf.cell));
-  for (let py = 0; py < size; py++) {
+  for (let py = from; py < to; py++) {
     const z = (hf.sizeZ + whole) / 2 - (row + (py + 0.5) / size) * side;
     const j = Math.max(0, Math.min(hf.nz - 1 - reach, Math.floor(z / hf.cell)));
     for (let px = 0; px < size; px++) {

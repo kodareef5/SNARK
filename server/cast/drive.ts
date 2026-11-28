@@ -21,71 +21,65 @@ export interface Route {
   z: number[];
 }
 
-/** A route from (x0, z0) to (x1, z1), waypoints about every 8 m; null if none is found within the search. */
-export function route(w: CastWorld, x0: number, z0: number, x1: number, z1: number): Route | null {
+/**
+ * A route search that runs in slices. `run(looks)` goes on until it has looked at that many new cells (worked out their
+ * cost, the slow part) and returns true once the search is over; `route()` then gives the route, or null if there is
+ * none. `cells` is how many cells it has expanded so far, `looks` how many it has looked at.
+ */
+export interface RouteSearch {
+  readonly cells: number;
+  readonly looks: number;
+  run(looks: number): boolean;
+  route(): Route | null;
+}
+
+/** Starts a road route search from (x0, z0) to (x1, z1). Null if the area between them is too big to search. */
+export function routeSearch(w: CastWorld, x0: number, z0: number, x1: number, z1: number): RouteSearch | null {
   const pad = 96;
   const minX = Math.max(0, Math.min(x0, x1) - pad), minZ = Math.max(0, Math.min(z0, z1) - pad);
   const cols = Math.ceil((Math.min(w.sizeX, Math.max(x0, x1) + pad) - minX) / CELL), rows = Math.ceil((Math.min(w.sizeZ, Math.max(z0, z1) + pad) - minZ) / CELL);
   if (cols * rows > MOST_CELLS * 4) return null;
   const at = (c: number, r: number) => ({ x: minX + (c + 0.5) * CELL, z: minZ + (r + 0.5) * CELL });
-  const costs = new Float32Array(cols * rows).fill(-1);
   const cost = (i: number): number => {
-    if (costs[i] !== -1) return costs[i]!;
     const p = at(i % cols, Math.floor(i / cols));
     const g = w.ground(p.x, p.z);
     let k = g < 0 || w.water(p.x, p.z) > 0.3 || w.blocked(p.x, p.z, CAR_R) ? Infinity : COST[g] ?? COST[GROUND_CLASS.GROUND]!;
     // A road's edge costs more than its middle, so a route keeps off the kerb.
     if (k === 1 && [[CELL, 0], [-CELL, 0], [0, CELL], [0, -CELL]].some(([dx, dz]) => w.ground(p.x + dx!, p.z + dz!) !== GROUND_CLASS.ASPHALT)) k = 1.6;
-    costs[i] = k;
     return k;
   };
   const cell = (x: number, z: number) => Math.min(rows - 1, Math.max(0, Math.floor((z - minZ) / CELL))) * cols + Math.min(cols - 1, Math.max(0, Math.floor((x - minX) / CELL)));
-  const start = cell(x0, z0), goal = cell(x1, z1);
-  const g = new Float32Array(cols * rows).fill(Infinity), from = new Int32Array(cols * rows).fill(-1);
-  const open: number[] = [start];
-  const f = new Float32Array(cols * rows).fill(Infinity);
-  const gc = goal % cols, gr = Math.floor(goal / cols);
-  const h = (i: number) => Math.hypot((i % cols) - gc, Math.floor(i / cols) - gr);
-  g[start] = 0;
-  f[start] = h(start);
-  let expanded = 0;
-  while (open.length && expanded < MOST_CELLS) {
-    // The open cell of least f; a plain scan is enough for a few hundred metres.
-    let bi = 0;
-    for (let k = 1; k < open.length; k++) if (f[open[k]!]! < f[open[bi]!]!) bi = k;
-    const cur = open[bi]!;
-    open[bi] = open[open.length - 1]!;
-    open.pop();
-    if (cur === goal) break;
-    expanded++;
-    const c = cur % cols, r = Math.floor(cur / cols);
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-      if (!dx && !dz) continue;
-      const nc = c + dx, nr = r + dz;
-      if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
-      const n = nr * cols + nc, k = cost(n);
-      if (k === Infinity) continue;
-      const step = (dx && dz ? Math.SQRT2 : 1) * k;
-      if (g[cur]! + step >= g[n]!) continue;
-      if (g[n] === Infinity) open.push(n);
-      g[n] = g[cur]! + step;
-      f[n] = g[n]! + h(n);
-      from[n] = cur;
-    }
-  }
-  if (from[goal] === -1 && goal !== start) return null;
-  const cells: number[] = [];
-  for (let i = goal; i !== -1; i = from[i]!) cells.push(i);
-  cells.reverse();
-  const out: Route = { x: [], z: [] };
-  for (let k = 0; k < cells.length; k += 2) {
-    const p = at(cells[k]! % cols, Math.floor(cells[k]! / cols));
-    out.x.push(p.x);
-    out.z.push(p.z);
-  }
-  out.x.push(x1);
-  out.z.push(z1);
-  return out;
+  const search = new GridSearch(cols, rows, cell(x0, z0), cell(x1, z1), cost, false);
+  return {
+    get cells() {
+      return search.expanded;
+    },
+    get looks() {
+      return search.looked;
+    },
+    run: (looks) => search.run(looks),
+    route: () => {
+      const cells = search.path();
+      if (!cells) return null;
+      const out: Route = { x: [], z: [] };
+      for (let k = 0; k < cells.length; k += 2) {
+        const p = at(cells[k]! % cols, Math.floor(cells[k]! / cols));
+        out.x.push(p.x);
+        out.z.push(p.z);
+      }
+      out.x.push(x1);
+      out.z.push(z1);
+      return out;
+    },
+  };
+}
+
+/** A route from (x0, z0) to (x1, z1), waypoints about every 8 m; null if none is found within the search. */
+export function route(w: CastWorld, x0: number, z0: number, x1: number, z1: number): Route | null {
+  const s = routeSearch(w, x0, z0, x1, z1);
+  if (!s) return null;
+  s.run(Infinity);
+  return s.route();
 }
 
 /** A car as the driver sees it: where it is, its heading (radians, along (sin, cos)), its speed in metres a second. */
@@ -171,6 +165,14 @@ export function waterNear(w: CastWorld, x: number, z: number, most = DOCK_M): { 
  * quay). Null where no water reaches, or none within the search.
  */
 export function seaRoute(w: CastWorld, x0: number, z0: number, x1: number, z1: number): Route | null {
+  const s = seaSearch(w, x0, z0, x1, z1);
+  if (!s) return null;
+  s.run(Infinity);
+  return s.route();
+}
+
+/** Starts a boat route search (see seaRoute). Null if no water is near the target or the area is too big to search. */
+export function seaSearch(w: CastWorld, x0: number, z0: number, x1: number, z1: number): RouteSearch | null {
   const last = waterNear(w, x1, z1);
   if (!last) return null;
   // Bound for land (a quay), it comes in along the shore, its side to it, from a point down the shore on its own side.
@@ -188,11 +190,9 @@ export function seaRoute(w: CastWorld, x0: number, z0: number, x1: number, z1: n
   const cols = Math.ceil((Math.min(w.sizeX, Math.max(x0, end.x) + SEA_PAD) - minX) / SEA_CELL), rows = Math.ceil((Math.min(w.sizeZ, Math.max(z0, end.z) + SEA_PAD) - minZ) / SEA_CELL);
   if (cols * rows > MOST_CELLS * 4) return null;
   const at = (i: number) => ({ x: minX + ((i % cols) + 0.5) * SEA_CELL, z: minZ + (Math.floor(i / cols) + 0.5) * SEA_CELL });
-  const costs = new Float32Array(cols * rows).fill(-1);
   const cell = (x: number, z: number) => Math.min(rows - 1, Math.max(0, Math.floor((z - minZ) / SEA_CELL))) * cols + Math.min(cols - 1, Math.max(0, Math.floor((x - minX) / SEA_CELL)));
   const start = cell(x0, z0), goal = cell(end.x, end.z);
   const cost = (i: number): number => {
-    if (costs[i] !== -1) return costs[i]!;
     const p = at(i);
     // About its own cell, shallower water will do: it may lie alongside a quay.
     const near = Math.max(Math.abs((i % cols) - (start % cols)), Math.abs(Math.floor(i / cols) - Math.floor(start / cols))) <= 2;
@@ -201,62 +201,187 @@ export function seaRoute(w: CastWorld, x0: number, z0: number, x1: number, z1: n
     if (k === 1) {
       for (const d of [SHORE_M, SHORE_M / 2]) if ([[d, 0], [-d, 0], [0, d], [0, -d]].some(([dx, dz]) => w.water(p.x + dx!, p.z + dz!) < DRAFT * 0.5)) k += 1.5;
     }
-    costs[i] = k;
     return k;
   };
-  const cells = search(cols, rows, start, goal, cost);
-  if (!cells) return null;
-  const out: Route = { x: [], z: [] };
-  for (let k = 1; k < cells.length; k++) {
-    const p = at(cells[k]!);
-    out.x.push(p.x);
-    out.z.push(p.z);
-  }
-  for (const p of via ? [via, last] : [last]) {
-    out.x.push(p.x);
-    out.z.push(p.z);
-  }
-  return out;
+  // A diagonal may not cut a corner of land.
+  const search = new GridSearch(cols, rows, start, goal, cost, true);
+  return {
+    get cells() {
+      return search.expanded;
+    },
+    get looks() {
+      return search.looked;
+    },
+    run: (looks) => search.run(looks),
+    route: () => {
+      const cells = search.path();
+      if (!cells) return null;
+      const out: Route = { x: [], z: [] };
+      for (let k = 1; k < cells.length; k++) {
+        const p = at(cells[k]!);
+        out.x.push(p.x);
+        out.z.push(p.z);
+      }
+      for (const p of via ? [via, last] : [last]) {
+        out.x.push(p.x);
+        out.z.push(p.z);
+      }
+      return out;
+    },
+  };
 }
 
-/** A* over a grid of cells by a cost a cell (Infinity where it cannot go), eight ways; the cells from start to goal. */
-function search(cols: number, rows: number, start: number, goal: number, cost: (i: number) => number): number[] | null {
-  const g = new Float32Array(cols * rows).fill(Infinity), f = new Float32Array(cols * rows).fill(Infinity), from = new Int32Array(cols * rows).fill(-1);
-  const gc = goal % cols, gr = Math.floor(goal / cols);
-  const h = (i: number) => Math.hypot((i % cols) - gc, Math.floor(i / cols) - gr);
-  const open: number[] = [start];
-  g[start] = 0;
-  f[start] = h(start);
-  let expanded = 0;
-  while (open.length && expanded < MOST_CELLS) {
-    let bi = 0;
-    for (let k = 1; k < open.length; k++) if (f[open[k]!]! < f[open[bi]!]!) bi = k;
-    const cur = open[bi]!;
-    open[bi] = open[open.length - 1]!;
-    open.pop();
-    if (cur === goal) break;
-    expanded++;
-    const c = cur % cols, r = Math.floor(cur / cols);
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-      if (!dx && !dz) continue;
-      const nc = c + dx, nr = r + dz;
-      if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
-      const n = nr * cols + nc, k = cost(n);
-      if (k === Infinity) continue;
-      // A diagonal may not cut a corner of land.
-      if (dx && dz && (cost(r * cols + nc) === Infinity || cost(nr * cols + c) === Infinity)) continue;
-      const step = (dx && dz ? Math.SQRT2 : 1) * k;
-      if (g[cur]! + step >= g[n]!) continue;
-      if (g[n] === Infinity) open.push(n);
-      g[n] = g[cur]! + step;
-      f[n] = g[n]! + h(n);
-      from[n] = cur;
-    }
+/**
+ * A* over a grid, eight ways, by a cost per cell (Infinity where nothing can go), worked out once per cell and kept. The
+ * open list is a binary heap ordered by f, then by the cell further along (larger g), so equal cells come out in the same
+ * order on every run. It stops after MOST_CELLS cells. `corners` forbids a diagonal step past a blocked cell.
+ */
+class GridSearch {
+  /** Cells expanded, and cells whose cost was worked out. */
+  expanded = 0;
+  looked = 0;
+  private readonly costs: Float32Array;
+  private readonly g: Float32Array;
+  private readonly f: Float32Array;
+  private readonly from: Int32Array;
+  /** The heap of open cells, and each cell's place in it: -1 not yet open, -2 already expanded. */
+  private readonly heap: Int32Array;
+  private readonly pos: Int32Array;
+  private size = 0;
+  private over = false;
+  private readonly gc: number;
+  private readonly gr: number;
+  private readonly cols: number;
+  private readonly rows: number;
+  private readonly start: number;
+  private readonly goal: number;
+  private readonly price: (i: number) => number;
+  private readonly corners: boolean;
+
+  constructor(cols: number, rows: number, start: number, goal: number, price: (i: number) => number, corners: boolean) {
+    this.cols = cols;
+    this.rows = rows;
+    this.start = start;
+    this.goal = goal;
+    this.price = price;
+    this.corners = corners;
+    const n = cols * rows;
+    this.costs = new Float32Array(n).fill(-1);
+    this.g = new Float32Array(n).fill(Infinity);
+    this.f = new Float32Array(n).fill(Infinity);
+    this.from = new Int32Array(n).fill(-1);
+    this.heap = new Int32Array(n);
+    this.pos = new Int32Array(n).fill(-1);
+    this.gc = goal % cols;
+    this.gr = Math.floor(goal / cols);
+    this.g[start] = 0;
+    this.f[start] = this.h(start);
+    this.push(start);
   }
-  if (from[goal] === -1 && goal !== start) return null;
-  const cells: number[] = [];
-  for (let i = goal; i !== -1; i = from[i]!) cells.push(i);
-  return cells.reverse();
+
+  private h(i: number): number {
+    return Math.hypot((i % this.cols) - this.gc, Math.floor(i / this.cols) - this.gr);
+  }
+
+  private cost(i: number): number {
+    const kept = this.costs[i]!;
+    if (kept !== -1) return kept;
+    this.looked++;
+    return (this.costs[i] = this.price(i));
+  }
+
+  /** Whether heap cell a comes out before b. */
+  private before(a: number, b: number): boolean {
+    const fa = this.f[a]!, fb = this.f[b]!;
+    return fa < fb || (fa === fb && (this.g[a]! > this.g[b]! || (this.g[a] === this.g[b] && a < b)));
+  }
+
+  private push(i: number): void {
+    this.heap[this.size] = i;
+    this.pos[i] = this.size;
+    this.up(this.size++);
+  }
+
+  private up(k: number): void {
+    const heap = this.heap, pos = this.pos, i = heap[k]!;
+    while (k > 0) {
+      const parent = (k - 1) >> 1, p = heap[parent]!;
+      if (!this.before(i, p)) break;
+      heap[k] = p;
+      pos[p] = k;
+      k = parent;
+    }
+    heap[k] = i;
+    pos[i] = k;
+  }
+
+  private pop(): number {
+    const heap = this.heap, pos = this.pos, top = heap[0]!, last = heap[--this.size]!;
+    pos[top] = -2;
+    if (this.size === 0) return top;
+    let k = 0;
+    for (;;) {
+      let child = 2 * k + 1;
+      if (child >= this.size) break;
+      if (child + 1 < this.size && this.before(heap[child + 1]!, heap[child]!)) child++;
+      const c = heap[child]!;
+      if (!this.before(c, last)) break;
+      heap[k] = c;
+      pos[c] = k;
+      k = child;
+    }
+    heap[k] = last;
+    pos[last] = k;
+    return top;
+  }
+
+  /**
+   * Goes on until it has looked at `looks` more cells, or expanded eight times that many. True once the search is over:
+   * the goal reached, nothing left to expand, or MOST_CELLS expanded.
+   */
+  run(looks: number): boolean {
+    const { cols, rows, g, f, from, pos } = this;
+    const lookEnd = this.looked + looks, expandEnd = this.expanded + looks * 8;
+    while (!this.over && this.looked < lookEnd && this.expanded < expandEnd) {
+      if (this.size === 0 || this.expanded >= MOST_CELLS) {
+        this.over = true;
+        break;
+      }
+      const cur = this.pop();
+      if (cur === this.goal) {
+        this.over = true;
+        break;
+      }
+      this.expanded++;
+      const c = cur % cols, r = Math.floor(cur / cols);
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz) continue;
+        const nc = c + dx, nr = r + dz;
+        if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
+        const n = nr * cols + nc;
+        if (pos[n] === -2) continue;
+        const k = this.cost(n);
+        if (k === Infinity) continue;
+        if (this.corners && dx && dz && (this.cost(r * cols + nc) === Infinity || this.cost(nr * cols + c) === Infinity)) continue;
+        const step = (dx && dz ? Math.SQRT2 : 1) * k;
+        if (g[cur]! + step >= g[n]!) continue;
+        g[n] = g[cur]! + step;
+        f[n] = g[n]! + this.h(n);
+        from[n] = cur;
+        if (pos[n]! >= 0) this.up(pos[n]!);
+        else this.push(n);
+      }
+    }
+    return this.over;
+  }
+
+  /** The cells from start to goal, once the search is over; null if the goal was not reached. */
+  path(): number[] | null {
+    if (!this.over || (this.from[this.goal] === -1 && this.goal !== this.start)) return null;
+    const cells: number[] = [];
+    for (let i = this.goal; i !== -1; i = this.from[i]!) cells.push(i);
+    return cells.reverse();
+  }
 }
 
 /** Metres a second a boat keeps to, slows to in a turn, and comes in at. */

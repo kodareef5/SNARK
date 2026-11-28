@@ -1,8 +1,8 @@
-// A tribe's log: lines a module or the engine writes, as many as MaxTribeLogs keeps, kept with the tribes in the save,
-// and heard as `tribe.log`.
+// A tribe's log: lines a module or the engine writes, as many as MaxTribeLogs keeps, kept in the save,
+// and heard as `tribe.log`. Each tribe's log is a blob of its own in the save.
 
 import { expect, test } from "bun:test";
-import { TRIBE_LINE_MOST } from "../../server/tribes.ts";
+import { TAG_TRIBE_LOG, TRIBE_LINE_MOST } from "../../server/tribes.ts";
 import { camp, restart, survivor, record } from "../kit/kit.ts";
 import { listener } from "../fixtures/module.ts";
 
@@ -48,4 +48,23 @@ test("the log is kept over a restart, and goes with the tribe when its last memb
   expect(next.host.tribes.leave(record(next, ada))).toBe("");
   expect(next.host.tribes.logOf(team)).toEqual([]);
   next.host.shutdown();
+});
+
+test("a line saves only its own tribe's log, and a gone tribe's log leaves the save", () => {
+  const { h, ada, me } = camp({ save: true });
+  expect(h.host.tribes.create(me, "Owls")).toBe("");
+  h.run(600);
+  const store = h.host.persistence!.store;
+  const saved = () => store.loadBlobs(TAG_TRIBE_LOG).map((row) => row.chunk);
+  expect(saved()).toEqual([me.team]);
+  h.host.tribes.writeLog(me.team, "built a pad");
+  expect([...h.host.tribes.logs.dirty]).toEqual([me.team]);
+  expect(store.meta("tribes")).not.toContain("built a pad");
+  h.run(600);
+  expect(h.host.tribes.logs.dirty.size).toBe(0);
+  const team = me.team;
+  expect(h.host.tribes.leave(record(h, ada))).toBe("");
+  h.run(600);
+  expect(saved()).not.toContain(team);
+  h.host.shutdown();
 });
