@@ -91,6 +91,8 @@ test("code a page needs only after its first frame is not in the script the firs
     "client/core/render/jet-parts.ts",
     "client/core/hud/fighter.ts",
     "client/core/missile-trail.ts",
+    "client/core/mounts-late.ts",
+    "client/core/render/passes/mounts.ts",
     ...SOUND_FILES,
     ...DEBUG_FILES,
   ];
