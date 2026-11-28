@@ -170,11 +170,11 @@ export function readLakes(base: Base, rules: LakeRules | false | undefined, sea:
       for (const i of at) [value[i], weight[i]] = [lidar(i), 1];
       const v = blur(value, nx, nz, 10, 2);
       const w = blur(weight, nx, nz, 10, 2);
-      const step = new Map<number, number>();
-      for (const i of at) if (lidar(i) <= v[i]! / w[i]! + r.bank) step.set(i, Math.round(v[i]! / w[i]! / r.reach));
-      settleSteps(step, nx);
-      for (const [i, k] of step) {
-        body[i] = level(snap(k * r.reach));
+      // A reach more than a step over the one beside it meets it at a bank (raiseShores), not a wall of water.
+      for (const i of at) {
+        const here = v[i]! / w[i]!;
+        if (lidar(i) > here + r.bank) continue;
+        body[i] = level(snap(Math.round(here / r.reach) * r.reach));
         water++;
         inside++;
       }
@@ -182,25 +182,6 @@ export function readLakes(base: Base, rules: LakeRules | false | undefined, sea:
     made.push({ id: f.properties.id, name, water, bank: at.length - (left ? 0 : inside), surfaces: [...levels.keys()].sort((a, b) => b - a), ...(left ? { left } : {}) });
   }
   return bodies.length > 0 ? { body, bodies, made } : null;
-}
-
-/** Lowers the steps of samples on a grid `nx` wide until none stands more than one over a sample beside it, by a side or a corner. */
-function settleSteps(step: Map<number, number>, nx: number): void {
-  const by = new Map<number, number[]>();
-  for (const [i, k] of step) (by.get(k) ?? by.set(k, []).get(k)!).push(i);
-  const [lo, hi] = [Math.min(...by.keys()), Math.max(...by.keys())];
-  for (let k = lo; k <= hi; k++) for (const i of by.get(k) ?? []) {
-    if (step.get(i) !== k) continue;
-    const col = i % nx;
-    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
-      if ((dr === 0 && dc === 0) || (dc < 0 && col === 0) || (dc > 0 && col === nx - 1)) continue;
-      const j = i + dr * nx + dc, kj = step.get(j);
-      if (kj !== undefined && kj > k + 1) {
-        step.set(j, k + 1);
-        (by.get(k + 1) ?? by.set(k + 1, []).get(k + 1)!).push(j);
-      }
-    }
-  }
 }
 
 /**

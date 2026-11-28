@@ -43,8 +43,9 @@ test("a pool takes the squares at its own samples; a pond's reach a square past 
 });
 
 /**
- * The metres of the squares' water that end in a wall, as the map's audit counts them: an outer edge of a square some
- * corner of which is under its surface, where the surface stands more than 0.25 m over the edge's ground and any water past it.
+ * The metres of the squares' water that end in a wall, as the map's audit counts them: an outer edge, not the map's, of a
+ * square some corner of which is under its surface, where the surface stands more than 0.25 m over the edge's ground and
+ * any water past it.
  */
 function wallMetres(lakes: Lakes, grid: Grid, height: Float32Array, squares: Uint16Array): number {
   const { nx, nz } = grid, across = nx - 1, H = (i: number, j: number): number => height[(nz - 1 - j) * nx + (nx - 1 - i)]!;
@@ -55,7 +56,9 @@ function wallMetres(lakes: Lakes, grid: Grid, height: Float32Array, squares: Uin
     const S = lakes.bodies[b - 1]!.surface;
     if (!(Math.min(H(i, j), H(i + 1, j), H(i, j + 1), H(i + 1, j + 1)) < S)) continue;
     for (const [di, dj, edge] of [[1, 0, (H(i + 1, j) + H(i + 1, j + 1)) / 2], [-1, 0, (H(i, j) + H(i, j + 1)) / 2], [0, 1, (H(i, j + 1) + H(i + 1, j + 1)) / 2], [0, -1, (H(i, j) + H(i + 1, j)) / 2]] as const) {
-      const [a, c] = [i + di, j + dj], o = a >= 0 && c >= 0 && a < across && c < nz - 1 ? squares[c * across + a]! : 0;
+      const [a, c] = [i + di, j + dj];
+      if (a < 0 || c < 0 || a >= across || c >= nz - 1) continue;
+      const o = squares[c * across + a]!;
       if (o === b || !(edge < S)) continue;
       if (S - Math.max(edge, o === 0 ? -Infinity : lakes.bodies[o - 1]!.surface) > 0.25) metres += 2;
     }
@@ -106,26 +109,44 @@ test("ponds whose water meets 0.4 m apart are parted by a bank, a stream's steps
   expect(reaches.lakes.body.filter((b) => b !== 0).length).toBe(60);
 });
 
-test("a stream on a 3% fall with a weir steps at most 0.25 m", () => {
-  // A channel six samples wide west to east down a grid of 160 by 20, falling 3% with a drop of 6 m halfway.
-  const dir = join(folder, "stream");
+/** A channel six samples wide from `to` metres east to `from`, on a grid `nx` samples west to east, its lidar `at` metres east, as flowing water (H3). */
+function channel(name: string, nx: number, from: number, to: number, at: (e: number) => number): { lakes: Lakes; grid: Grid; dem: Float32Array } {
+  const dir = join(folder, name), nz = 20, ring = [[from, 26], [to, 26], [to, 14], [from, 14], [from, 26]];
   mkdirSync(join(dir, "base"), { recursive: true });
-  const nx = 160, nz = 20, ring = [[0, 26], [320, 26], [320, 14], [0, 14], [0, 26]];
-  writeFileSync(join(dir, "base/perched_water.geojson"), JSON.stringify({ features: [{ geometry: { type: "Polygon", coordinates: [ring] }, properties: { id: "creek", name: "Weir Creek", mtfcc: "H3010", kind: "stream", above_sea_m: 10 } }] }));
+  writeFileSync(join(dir, "base/perched_water.geojson"), JSON.stringify({ features: [{ geometry: { type: "Polygon", coordinates: [ring] }, properties: { id: name, name, mtfcc: "H3010", kind: "stream", above_sea_m: 10 } }] }));
   const base = { folder: dir, grid: { nx, nz, cell: 2, west: 0, north: 40 } } as unknown as Base;
-  const dem = Float32Array.from({ length: nx * nz }, (_, i) => 20 - 0.06 * (i % nx) - (i % nx > 80 ? 6 : 0));
-  const lakes = readLakes(base, {}, 0, -32, 1 / 256, dem, () => false)!;
-  let most = 0, wet = 0;
-  for (let i = 0; i < nx * nz; i++) {
-    const b = lakes.body[i]!;
-    if (b === 0) continue;
-    wet++;
-    for (const j of [i % nx < nx - 1 ? i + 1 : -1, i + nx, i % nx < nx - 1 ? i + nx + 1 : -1, i % nx > 0 ? i + nx - 1 : -1]) {
-      if (j >= 0 && j < nx * nz && lakes.body[j]) most = Math.max(most, Math.abs(lakes.bodies[b - 1]!.surface - lakes.bodies[lakes.body[j]! - 1]!.surface));
+  const dem = Float32Array.from({ length: nx * nz }, (_, i) => at((i % nx) * 2));
+  return { lakes: readLakes(base, {}, 0, -32, 1 / 256, dem, () => false)!, grid: { nx, nz, cell: 2, sizeX: nx * 2 - 2, sizeZ: 38 } as Grid, dem };
+}
+
+test("a stream's water 448 m up from where its channel is cut is as the whole has it", () => {
+  // A channel 1.2 km long falling a fifth to the east, whole and with its lowest 300 m cut away.
+  const fall = (e: number): number => 300 - 0.2 * e;
+  const whole = channel("whole-creek", 600, 0, 1200, fall), cut = channel("cut-creek", 600, 0, 900, fall);
+  const level = (c: ReturnType<typeof channel>, i: number): number => c.lakes.bodies[c.lakes.body[i]! - 1]!.surface;
+  const far = [...whole.lakes.body.keys()].filter((i) => whole.lakes.body[i] !== 0 && (i % 600) * 2 <= 900 - 448);
+  expect(far.length).toBeGreaterThan(400);
+  expect(far.filter((i) => level(whole, i) !== level(cut, i)).length).toBe(0);
+});
+
+test("a stream over a weir steps down at a bank, never 0.25 m over water beside it", () => {
+  // A channel falling 3% with a drop of 6 m halfway, carved as the ground carves it.
+  const c = channel("weir-creek", 160, 0, 320, (e) => 20 - 0.03 * e - (e > 160 ? 6 : 0));
+  const height = Float32Array.from(c.dem);
+  carveLakes(c.lakes, {}, height, c.grid);
+  const { body, bodies } = c.lakes, nx = 160;
+  const most = (): number => {
+    let top = 0;
+    for (let i = 0; i < body.length; i++) for (const j of [i % nx < nx - 1 ? i + 1 : -1, i + nx, i % nx < nx - 1 ? i + nx + 1 : -1, i % nx > 0 ? i + nx - 1 : -1]) {
+      if (body[i] && j >= 0 && j < body.length && body[j]) top = Math.max(top, Math.abs(bodies[body[i]! - 1]!.surface - bodies[body[j]! - 1]!.surface));
     }
-  }
-  expect(wet).toBeGreaterThan(800);
-  expect(most).toBeLessThanOrEqual(0.25 + 1e-9);
+    return top;
+  };
+  expect(most()).toBeGreaterThan(0.25);
+  raiseShores(c.lakes, height, c.grid, () => false);
+  expect(most()).toBeLessThanOrEqual(0.25 + 1e-9);
+  expect(body.filter((b) => b !== 0).length).toBeGreaterThan(800);
+  expect(wallMetres(c.lakes, c.grid, height, lakeSquares(c.lakes, c.grid, 2, height))).toBe(0);
 });
 
 test("the ground beside a pool rises to its surface, but for footprints and roads", () => {
