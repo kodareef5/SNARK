@@ -28,6 +28,9 @@ export interface Played {
   /** Smoothness: the view's mean change of turn rate, degrees a second squared, and of level acceleration, m/s³. */
   jerk?: number;
   paceJerk?: number;
+  /** A glider's: pulses of pace a second in the air (its level speed falling and rising again), and seconds aloft barely moving with somewhere to go. */
+  pulses?: number;
+  still?: number;
   /** Mean level speed in flight as a share of the best the craft holds. */
   kept?: number;
   /** Of the time in flight, the share at the craft's best level speed or over it. */
