@@ -50,6 +50,8 @@ export interface DecideJson {
   /** The world's size in metres, for the map of answers. */
   size: { x: number; z: number };
   points: { name: string; policy: string; counts: Record<CountName, number> }[];
+  /** What a point's candidates are called, where they are always the same ones (the actions of `nav.do`), by point. */
+  names?: Record<string, readonly string[]>;
   caps: number[];
   overflow: number;
   most: number;

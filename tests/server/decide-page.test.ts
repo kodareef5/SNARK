@@ -84,6 +84,12 @@ test("recent answers are drawn as rings for a ring and as a table for the rest",
   expect(html).toContain("stuck</span> at 12, 30");
   expect(mapSvg(s).match(/<circle /g)!.length).toBe(1);
   expect(recentHtml({ ...s, recent: [] })).toContain("No answers in the last ten seconds");
+  // A point whose candidates have names is read by them, in its line and in its first table only.
+  const act: AnsweredJson = { id: 0, t: 42, point: "nav.do", rung: 2, policy: "rule", pick: 1, other: 2, tables: [{ ...table([0, 2, 1]), profile: "do" }, { ...table([1, 0]), profile: "sure2" }] };
+  const named = recentHtml({ ...s, recent: [act], names: { "nav.do": ["none", "wait", "sprint"] } });
+  expect(named).toContain("rule took wait, the other would take sprint</p>");
+  expect([named.includes("<td>wait ◂</td>"), named.includes("<td>sprint</td>"), named.includes("<td>1 ◂</td>")]).toEqual([true, true, true]);
+  expect(recentHtml({ ...s, recent: [act] })).toContain("rule took 1, the other would take 2</p>");
 });
 
 const score = (o: Partial<Score> = {}): Score => ({

@@ -200,6 +200,7 @@ export class Actions {
     });
     this.point = {
       name: "nav.do", cost: COST_PROBE, horizon: 0, tables: [{ profile: DO, table: this.table }, { profile: SURE, table: this.sure }],
+      names: this.list.map((a) => a.name),
       still: (e) => held.rungOf(e) >= 2 && held.trying(e) >= 0,
       answer: (e, tick, rung, ask) => me.ask(e, tick, rung, ask),
       apply: (e, tick, _rung, pick) => me.take(e, tick, pick),

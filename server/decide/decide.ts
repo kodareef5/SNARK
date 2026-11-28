@@ -72,6 +72,8 @@ export interface Point {
   readonly tables: readonly { profile: Profile; table: Table; weight?: number }[];
   /** The table whose probabilities are the answer, where it is made of the others (shared/decide/combine.ts). */
   readonly final?: Table;
+  /** What its candidates are called, where they are the same ones in every answer; a page names them so. */
+  readonly names?: readonly string[];
   /** Whether mover `e` is still in the state that put the question. */
   still(e: number, rung: number): boolean;
   /**
@@ -290,6 +292,13 @@ export class Decide {
     for (const m of RULES) this.rules.set(m.profile, m);
     this.weightsDir = ctx.weights === undefined ? join(import.meta.dir, "weights") : ctx.weights;
     this.reload();
+  }
+
+  /** The names of each point's candidates, for those that have them. */
+  names(): Record<string, readonly string[]> {
+    const out: Record<string, readonly string[]> = {};
+    for (const p of this.points) if (p.names) out[p.name] = p.names;
+    return out;
   }
 
   /** Adds a point and returns the number `put` names it by. */

@@ -145,7 +145,7 @@ export class DecideAdmin {
     });
     const json: DecideJson = {
       tick, rate: TICK_RATE, size: { x: host.world.hf.sizeX, z: host.world.hf.sizeZ },
-      points: r.points, caps: [...r.caps], overflow: r.overflow, most: r.most, backMost: r.backMost, refused: r.refused, log: r.log,
+      points: r.points, names: d.names(), caps: [...r.caps], overflow: r.overflow, most: r.most, backMost: r.backMost, refused: r.refused, log: r.log,
       settings: { DecidePolicy: rules.text("DecidePolicy"), DecideSample: rules.num("DecideSample"), DecideLogMegabytes: rules.num("DecideLogMegabytes") },
       profiles,
       part: { all: Math.round(parts.all[PART.decide]! * 1000) / 1000, ticks: parts.ticks, worst: Math.round(parts.worst[PART.decide]! * 1000) / 1000 },
