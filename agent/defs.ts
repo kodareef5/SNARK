@@ -155,6 +155,7 @@ export const DEFS: ToolDef[] = [
       count: { type: "integer", minimum: 1, maximum: 100, description: "Default 1." },
       at: thing("The station to make it at"),
       learn: { type: "boolean", description: "Spend engram points to learn it first if you do not know it." },
+      blueprint: { type: "boolean", description: "Make it from a blueprint of it, which needs no engram: one you carry, for a thing made in the hands, or one lying in the station you have open. It is of the blueprint's quality, and the blueprint is kept." },
       wait_s: wait(20),
     },
     ["recipe"],
@@ -224,6 +225,18 @@ export const DEFS: ToolDef[] = [
     [],
     ACT,
     { said: { type: "string" }, tribe: { type: "object" } },
+  ),
+  tool(
+    "throw",
+    "Throw",
+    "Throw one of what is in your hand: at a thing or a place within about 20 m it is lobbed there, or else it goes along your look. It strikes the first body it meets while fast, and lies where it comes to rest as a bag, which anyone may take up.",
+    {
+      id: thing("What to throw at"),
+      ...place,
+    },
+    [],
+    ACT,
+    { thrown: { type: "string" }, at_m: { type: "number" } },
   ),
   tool(
     "vehicle",

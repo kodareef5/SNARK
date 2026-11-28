@@ -97,12 +97,13 @@ left, ten a sector); a storey is chosen with `y`.
 | `attack` | Melee or bare hands, or from range with a bow, crossbow, slingshot, gun or bola: it loads `ammo`, keeps its distance and leads the target. `until` out, dead or an item count. Riding, the mount bites |
 | `open` | A box, bag, station or door; a knocked-out creature, or one of your tribe's, opens its inventory |
 | `move_item` | A stack by slot or item between `self`, `box` (the open one) and `ground` |
-| `craft` | In the hands, or at a station (`at`, else the nearest of yours), learning the engram with `learn` |
+| `craft` | In the hands, or at a station (`at`, else the nearest of yours), learning the engram with `learn`, or from a `blueprint` carried or lying in the station |
 | `use_item` | Eats; drinks from a skin, or `water` where you stand or swim; wears armour; takes a weapon or tool in hand; loads ammunition; fits an attachment. With `on`, food or a narcotic into a knocked-out creature, a saddle onto a tame |
 | `mount` | Gets on a saddled tame or into a car at its door; `off` gets off or out |
 | `carry` | Picks up a small creature or an egg; `put` down or throw |
 | `order` | follow, stay, wander, the stances, attack_my_target, attack, land, mate, no_mating, unsaddle, name, level; move to a `pin` or a place (a private pin is dropped there), patrol 2 to 8 `pins` (`back` for back and forth) |
 | `tribe` | Shows your tribe, founds one, invites a survivor within 8 m, accepts or declines an invitation, leaves, puts a member out, renames it: the console's `tribe` command, which any player may type |
+| `throw` | One of what is in hand: lobbed at a thing or a place within about 20 m, or along the look; it lies as a bag where it stops |
 | `vehicle` | Standing by a stopped car, boat or aircraft: `inspect` (health, hull, fuel, engine; its hold opens), `refuel` with gasoline carried, `repair` with ingots, polymer and electronics |
 | `pin` | Drops a pin for the team (go, danger, enemy, resource, meet) at a place or where you stand, with a `label`, shared unless `shared` is false; `remove` takes one away |
 | `place` | A foundation or a thing on the ground or a floor; a wall, doorframe (`as`), ceiling, pillar or stairs on a `side` of a piece; a door in its frame |
@@ -197,7 +198,7 @@ hunter comes, it ends like any task.
 ## Not here yet
 
 - Breeding beyond carrying an egg: claiming a baby and feeding it.
-- Grenades thrown at a target, and the pteranodon's grab.
+- A grenade's fuse: `throw` lobs one as it lobs anything. The pteranodon's grab.
 - Setting down a vehicle kit from the bag (`VEHICLE_DEPLOY`): the browser's placement search is not yet run headless.
 
 ## The grunt gateway

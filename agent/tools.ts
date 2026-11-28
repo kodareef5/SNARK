@@ -9,12 +9,12 @@ import { WAYPOINT_KINDS } from "../shared/world/course.ts";
 import type { EngramDef, ItemDef, PropDef, SpeciesDef } from "../shared/content/defs.ts";
 import { find } from "../shared/content/find.ts";
 import { STRUCT_UNITS, TICK_RATE, YAW_UNITS } from "../shared/coords.ts";
-import { BOX_OPEN, BOX_SELF, CARRY_DROP, CARRY_PICK_UP, CARRY_THROW, CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_ATTACH, CMD_CARRY, CMD_CRAFT, CMD_CRAFT_AT, CMD_DROP, CMD_FEED, CMD_LEARN, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_TAKE, CMD_USE, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_TAMED, MAX_CHAT_CHARS, MAX_NAME_BYTES, MAX_TRIBE_NAME, CMD_VEHICLE, VEHICLE_INSPECT, VEHICLE_REFUEL, VEHICLE_REPAIR, RESULT_SHORT, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, PIN_LABEL_BYTES, REJECT_CONTENT, REJECT_DENIED, REJECT_FULL, REJECT_KICKED, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_VERSION, RESULT_BUSY, RESULT_OK, SESSION_ALIVE, SESSION_DEAD, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../shared/net/protocol.ts";
+import { BOX_OPEN, BOX_SELF, CARRY_DROP, CARRY_PICK_UP, CARRY_THROW, CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_ATTACH, CMD_CARRY, CMD_CRAFT, CMD_CRAFT_AT, CMD_DROP, CMD_FEED, CMD_LEARN, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_TAKE, CMD_USE, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_TAMED, MAX_CHAT_CHARS, MAX_NAME_BYTES, MAX_TRIBE_NAME, CMD_CRAFT_BLUEPRINT, CMD_THROW, CMD_VEHICLE, VEHICLE_INSPECT, VEHICLE_REFUEL, VEHICLE_REPAIR, RESULT_SHORT, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, PIN_LABEL_BYTES, REJECT_CONTENT, REJECT_DENIED, REJECT_FULL, REJECT_KICKED, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_VERSION, RESULT_BUSY, RESULT_OK, SESSION_ALIVE, SESSION_DEAD, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../shared/net/protocol.ts";
 import { CUE_DEAD } from "../shared/anim/pose.ts";
 import { makeHandle } from "../shared/ids.ts";
 import { STAMINA_UNITS } from "../shared/sim/character.ts";
 import { STAT_NAMES } from "../shared/sim/genome.ts";
-import type { Inventory } from "../shared/sim/items.ts";
+import { FLAG_BLUEPRINT, QUALITY_NAMES, blueprintCost, type Inventory } from "../shared/sim/items.ts";
 import { V_FOOD, V_HEALTH, V_OXYGEN, V_TORPOR, V_WATER } from "../shared/sim/vitals.ts";
 import { vehiclePoint } from "../shared/sim/vehicle-frame.ts";
 import { W_MELEE } from "../shared/sim/weapon.ts";
@@ -50,6 +50,9 @@ const PLACE_REACH = 10.5;
 /** Why a survivor without a body chooses, in words. */
 const CHOOSE_WORDS: Record<number, string> = { [CHOOSE_DIED]: "died", [CHOOSE_ARRIVED]: "arrived", [CHOOSE_TRAVEL]: "travelling from a bed" };
 const WORN = ["head", "torso", "hands", "legs", "feet"];
+/** A throw leaves the hand at this many metres a second (server/loose.ts THROW_SPEED), and falls at this gravity. */
+const THROW_V = 14;
+const THROW_G = 9.81;
 /** The tribe tool's words for the console's tribe command. */
 const TRIBE_DOES: Record<string, string> = { show: "", create: "create", invite: "invite", accept: "accept", decline: "decline", leave: "leave", kick: "kick", rename: "name" };
 /** Why a session closed. -1 and -2 are ClientSession's own: the link dropped, and the map is not one this client has. */
@@ -175,6 +178,7 @@ export class Agent implements ToolHost {
       pin: (a) => this.pin(a),
       tribe: (a) => this.tribe(a),
       vehicle: (a) => this.vehicle(a),
+      throw: (a) => this.throw(a),
       place: (a, ctx) => this.put(a, ctx),
       structure: (a, ctx) => this.structure(a, ctx),
       rise: (a) => this.rise(a),
@@ -1341,6 +1345,7 @@ export class Agent implements ToolHost {
     const def = reg.defs[item] as ItemDef;
     if (def.craft?.fired) return refused(`${this.nameOf(item)} is not crafted: a lit ${this.nameOf(at)} makes it by itself from ${Object.keys(recipe).join(" and ")} lying in it. Open the ${this.nameOf(at)}, move them in, and light it with structure`);
     if (at === 0 && a.at !== undefined) return refused(`${this.nameOf(item)} is made in the hands, not at a station`);
+    if (a.blueprint === true) return this.fromBlueprint(item, count, at, waitMs);
     const engram = reg.defs.findIndex((d) => d?.type === "engram" && (d as EngramDef).item === reg.ids[item]);
     if (engram >= 0 && !s.progress.engrams.includes(engram)) {
       const e = reg.defs[engram] as EngramDef;
@@ -1365,6 +1370,65 @@ export class Agent implements ToolHost {
     const answer: Answer = { state: made() >= want ? "done" : state, item: this.nameOf(item), made: made() };
     if (answer.state === "blocked") return { ...answer, reason: "the ingredients ran out", needs: recipe };
     return answer.state === "running" ? { ...answer, making: s.progress.jobs.map((j) => [this.nameOf(j.item), j.left]) } : answer;
+  }
+
+  /** Made from a blueprint of `item`: in the hands from one carried, or at the open station from one lying in it. */
+  private async fromBlueprint(item: number, count: number, at: number, waitMs: number): Promise<Answer> {
+    const s = this.session;
+    const reg = s.registry;
+    const station = at !== 0 && s.station && (s.station.kind === at || reg.stationBase[s.station.kind] === at);
+    if (at !== 0 && !station) return refused(`${this.nameOf(item)} is made at a ${this.nameOf(at)}: open one, and move the blueprint into it`);
+    const inv = at === 0 ? s.inventory : (s.open?.inventory ?? null);
+    const slot = inv ? inv.item.findIndex((k, i) => k === item && (inv.flags[i]! & FLAG_BLUEPRINT) !== 0) : -1;
+    if (!inv || slot < 0) return refused(at === 0 ? `you carry no blueprint of ${this.nameOf(item)}` : `no blueprint of ${this.nameOf(item)} lies in the ${this.nameOf(at)}: move_item it in from yours`);
+    const made = (): number => {
+      let n = 0;
+      const box = at === 0 ? s.inventory : (s.open?.inventory ?? null);
+      for (let i = 0; box && i < box.cap; i++) if (box.item[i] === item && (box.flags[i]! & FLAG_BLUEPRINT) === 0) n += box.count[i]!;
+      return n;
+    };
+    const had = made();
+    const queued = await this.send(CMD_CRAFT_BLUEPRINT, (w) => (w.bits(at === 0 ? BOX_SELF : BOX_OPEN, 1), w.varint(slot), w.u8(count)));
+    if (queued.state !== "done") return queued.reason === resultWords(RESULT_SHORT) ? { ...queued, reason: "the ingredients are short: the blueprint's quality takes more than the recipe", needs: this.blueprintNeeds(item, inv.quality[slot]!) } : queued;
+    const by = this.now + waitMs;
+    const want = count * (reg.recipeMakes[item]! || 1);
+    const state = await this.until((now) => (made() - had >= want ? "done" : now >= by ? "running" : null));
+    return { state, item: this.nameOf(item), made: made() - had, from: `${QUALITY_NAMES[inv.quality[slot]!] ?? "a"} blueprint` };
+  }
+
+  /** What a blueprint of `item` at quality `q` takes, in words. */
+  private blueprintNeeds(item: number, q: number): string[] {
+    const needs = this.session.registry.recipeOf[item] ?? [];
+    const out: string[] = [];
+    for (let k = 0; k + 1 < needs.length; k += 2) out.push(`${blueprintCost(needs[k + 1]!, q)} ${this.nameOf(needs[k]!)}`);
+    return out;
+  }
+
+  /** Throws one of what is held: lobbed at a thing or a place within reach of a throw, or along the look. */
+  private async throw(a: Record<string, unknown>): Promise<Answer> {
+    const s = this.session;
+    const c = this.controller;
+    const inv = s.inventory;
+    const slot = inv && inv.hotbar >= 0 && s.held >= 0 ? inv.hotbar + s.held : -1;
+    if (!inv || slot < 0 || inv.item[slot] === 0) return refused("you hold nothing: use_item takes a thing in hand");
+    if (s.driving >= 0 || s.own.seat !== 0) return refused("nothing is thrown from a seat: mount with off first");
+    if (c.busy) return refused(`${c.busy} is running: cancel it first`);
+    const thing = this.nameOf(inv.item[slot]!);
+    const to = a.id !== undefined ? this.target(a) : null;
+    const at = to ? [to.x, to.z] as [number, number] : this.where(a);
+    let far = 0;
+    if (at) {
+      const b = s.own;
+      far = Math.hypot(at[0] - b.x, at[1] - b.z);
+      // The low arc that carries a throw this far, from the hand, or the farthest one.
+      const lob = Math.min(1, (THROW_G * far) / (THROW_V * THROW_V));
+      c.yaw = Math.atan2(at[0] - b.x, at[1] - b.z);
+      c.pitch = Math.asin(lob) / 2;
+      await this.pause(4000 / TICK_RATE);
+    }
+    const thrown = await this.send(CMD_THROW, () => {}, { thrown: thing });
+    if (thrown.state !== "done" || !at) return thrown;
+    return { ...thrown, at_m: Math.round(far), ...(far > (THROW_V * THROW_V) / THROW_G ? { note: "too far for a throw: it falls short" } : {}) };
   }
 
   /** The nearest station of `kind` (lit or out) of the tribe's in sight, as an id, or null. */
