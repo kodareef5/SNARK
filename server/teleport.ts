@@ -16,6 +16,7 @@ import { EMOTE_NUMBER } from "../shared/anim/emotes.ts";
 import { CUE_LAND, CUE_STARTLE } from "../shared/anim/pose.ts";
 import { BitWriter } from "../shared/net/codec.ts";
 import { S_TELEPORT } from "../shared/net/protocol.ts";
+import { CH_RELIABLE } from "../shared/net/transport.ts";
 import {
   TP_LOCK_TICKS,
   TP_LOOK_ARRIVE,
@@ -186,6 +187,8 @@ export class Teleports {
   private readonly w = new BitWriter(2048);
   /** Bodies on the far pad at the go that do not go, as x, y, z, radius, top. */
   private readonly there: number[] = [];
+  /** The chunks ahead of each pad, by its device: a pad does not move. */
+  private readonly aheadKept = new Map<number, Int32Array>();
 
   constructor(ctx: TeleportContext) {
     this.ctx = ctx;
@@ -326,7 +329,7 @@ export class Teleports {
       w.u8(S_TELEPORT);
       writeTeleportCancel(w, l.id, TP_WHY_BLOCKED);
       const bytes = w.bytes();
-      for (const c of this.ctx.game.clients) if (c?.active && !c.closed && this.near(c, l.from, l.from)) c.conn.send(1, bytes);
+      for (const c of this.ctx.game.clients) if (c?.active && !c.closed && this.near(c, l.from, l.from)) c.conn.send(CH_RELIABLE, bytes);
     }
   }
 
@@ -427,7 +430,9 @@ export class Teleports {
     for (const u of t.units) if (!u.went) for (const pid of u.pids) this.travellers.delete(pid);
     this.leftBehind(t);
     this.land(t);
-    const went = t.listed.map((e) => t.units.some((u) => u.went && (u.root === e || u.members.includes(e))));
+    const gone = new Set<number>();
+    for (const u of t.units) if (u.went) for (const e of [u.root, ...u.members]) gone.add(e);
+    const went = t.listed.map((e) => gone.has(e));
     this.send(t, (w) => writeTeleportGo(w, t.id, went));
     this.finish(t);
     this.moved++;
@@ -513,6 +518,8 @@ export class Teleports {
 
   /** The chunks round a pad within AHEAD_RANGE, nearest first. */
   private aheadOf(p: Pad): Int32Array {
+    const kept = this.aheadKept.get(p.device);
+    if (kept) return kept;
     const dims = this.ctx.world.dims;
     const out: [number, number][] = [];
     const reach = Math.ceil(AHEAD_RANGE / CHUNK_SIZE);
@@ -524,7 +531,10 @@ export class Teleports {
       }
     }
     out.sort((a, b) => a[1] - b[1]);
-    return Int32Array.from(out.map((o) => o[0]));
+    const list = Int32Array.from(out.map((o) => o[0]));
+    if (this.aheadKept.size > 256) this.aheadKept.clear();
+    this.aheadKept.set(p.device, list);
+    return list;
   }
 
   /** The body at the root of what `e` rides or is held by. */
@@ -727,17 +737,20 @@ export class Teleports {
     const r = mp ? mp.radius : reg.bodyRadius[kind]!;
     const h = mp ? stanceHeight(mp, ents.stance[e]!) : reg.bodyHeight[kind]!;
     if (!this.within(kind, x, z, yaw, p)) return false;
-    if (!placeFree(world, x, y, z, r, h) || this.ctx.barred(e, x, y, z)) return false;
-    if (mp && mp.headRadius !== undefined && !headClear(world, mp, x, y, z, yaw)) return false;
-    if (mp && mp.endRadius !== undefined && (endDepth(world, mp, x, y, z, yaw, true) > 0 || endDepth(world, mp, x, y, z, yaw, false) > 0)) return false;
+    // Bodies first, the cheapest: those there, then those placed before it in this go.
     const there = this.there;
     for (let i = 0; i < there.length; i += 5) {
       if (y + h <= there[i + 1]! || there[i + 4]! <= y) continue;
-      if (Math.hypot(there[i]! - x, there[i + 2]! - z) < there[i + 3]! + reach) return false;
+      const dx = there[i]! - x, dz = there[i + 2]! - z, d = there[i + 3]! + reach;
+      if (dx * dx + dz * dz < d * d) return false;
     }
-    // Those placed before it in this go.
-    for (let i = 0; i < spots.length; i += 5) if (Math.hypot(spots[i]! - x, spots[i + 2]! - z) < reach + spots[i + 4]!) return false;
-    return true;
+    for (let i = 0; i < spots.length; i += 5) {
+      const dx = spots[i]! - x, dz = spots[i + 2]! - z, d = reach + spots[i + 4]!;
+      if (dx * dx + dz * dz < d * d) return false;
+    }
+    if (!placeFree(world, x, y, z, r, h) || this.ctx.barred(e, x, y, z)) return false;
+    if (mp && mp.headRadius !== undefined && !headClear(world, mp, x, y, z, yaw)) return false;
+    return !(mp && mp.endRadius !== undefined && (endDepth(world, mp, x, y, z, yaw, true) > 0 || endDepth(world, mp, x, y, z, yaw, false) > 0));
   }
 
   /** Moves a unit to its place. The bodies moved. */
@@ -776,7 +789,8 @@ export class Teleports {
     const gone = new Set<number>();
     for (const u of t.units) if (u.went) for (const pid of u.pids) gone.add(pid);
     if (gone.size === 0) return;
-    const reach = p.r + 64;
+    // Followers keep close: those within a chunk's half of the pad.
+    const reach = p.r + 32;
     for (let cz = Math.max(0, Math.floor((p.z - reach) / CHUNK_SIZE)); cz <= Math.min(dims.chunksZ - 1, Math.floor((p.z + reach) / CHUNK_SIZE)); cz++) {
       for (let cx = Math.max(0, Math.floor((p.x - reach) / CHUNK_SIZE)); cx <= Math.min(dims.chunksX - 1, Math.floor((p.x + reach) / CHUNK_SIZE)); cx++) {
         for (let e = ents.chunkHead[cz * dims.chunksX + cx]!; e >= 0; e = ents.next[e]!) {
@@ -840,22 +854,25 @@ export class Teleports {
 
   /** Tells the sessions near either pad that have not been told: the begin, and the lock once there is one. */
   private tellNear(t: Charge): void {
+    let begin: Uint8Array | null = null, lock: Uint8Array | null = null;
     for (const c of this.ctx.game.clients) {
       if (!c?.active || c.closed || t.told.has(c) || !this.near(c, t.from, t.to)) continue;
       t.told.add(c);
-      this.beginTo(c, t);
-      if (t.state === LOCKED) {
-        writeTeleportLock(this.ctx.game.begin(S_TELEPORT), t.id, t.listed);
-        this.ctx.game.endOwn(c);
-      }
+      begin ??= this.bytes((w) => writeTeleportBegin(w, t.id, t.look, t.at, t.charge, t.count, t.look === TP_LOOK_PAD ? t.from.r : BODY_LOOK_RADIUS, t.from, t.to, t.name));
+      c.conn.send(CH_RELIABLE, begin);
+      if (t.state !== LOCKED) continue;
+      lock ??= this.bytes((w) => writeTeleportLock(w, t.id, t.listed));
+      c.conn.send(CH_RELIABLE, lock);
     }
   }
 
-  private beginTo(c: Client, t: Charge): void {
-    const w = this.ctx.game.begin(S_TELEPORT);
-    const radius = t.look === TP_LOOK_PAD ? t.from.r : BODY_LOOK_RADIUS;
-    writeTeleportBegin(w, t.id, t.look, t.at, t.charge, t.count, radius, t.from, t.to, t.name);
-    this.ctx.game.endOwn(c);
+  /** One message's bytes, kind first, kept for sending to many. */
+  private bytes(write: (w: BitWriter) => void): Uint8Array {
+    const w = this.w;
+    w.reset();
+    w.u8(S_TELEPORT);
+    write(w);
+    return w.bytes().slice();
   }
 
   /** Sends a message to every session told of a teleport, and to those come near since. */
@@ -866,7 +883,7 @@ export class Teleports {
     w.u8(S_TELEPORT);
     write(w);
     const bytes = w.bytes();
-    for (const c of t.told) if (c.active && !c.closed) c.conn.send(1, bytes);
+    for (const c of t.told) if (c.active && !c.closed) c.conn.send(CH_RELIABLE, bytes);
   }
 
   private near(c: Client, a: TeleportEnd, b: TeleportEnd): boolean {
@@ -888,12 +905,12 @@ export class Teleports {
       w.reset();
       w.u8(S_TELEPORT);
       writeTeleportLock(w, id, [e]);
-      c.conn.send(1, w.bytes());
+      c.conn.send(CH_RELIABLE, w.bytes());
       if (look === TP_LOOK_LEAVE) continue;
       w.reset();
       w.u8(S_TELEPORT);
       writeTeleportGo(w, id, [true]);
-      c.conn.send(1, w.bytes());
+      c.conn.send(CH_RELIABLE, w.bytes());
     }
     return id;
   }

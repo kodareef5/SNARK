@@ -20,9 +20,11 @@ interface Told {
 const told = new WeakMap<ClientSession, Told>();
 
 /** What `s` was told since it was last asked, oldest first, which is then the taker's; empty where nothing came. */
+const NONE: TeleportMessage[] = [];
+
 export function takeTeleports(s: ClientSession): TeleportMessage[] {
   const t = told.get(s);
-  if (!t || t.queue.length === 0) return [];
+  if (!t || t.queue.length === 0) return NONE;
   const out = t.queue.slice();
   t.queue.length = 0;
   return out;
