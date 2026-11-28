@@ -119,7 +119,7 @@ export default function grunt(pi: PiExtensionAPI): void {
           // dropped meanwhile
         }
       }
-      if (r.data.skill === "build" && r.data.status === "done") mind.agenda.remember(r.text.replace(/^build \S+ done: /, ""), ["base", "built"], Date.now());
+      if (r.data.skill === "build" && r.data.completedBase === true) mind.agenda.remember(r.text.replace(/^build \S+ done: /, ""), ["base", "built"], Date.now());
       forTodo.delete(r.data.task);
       save();
     }

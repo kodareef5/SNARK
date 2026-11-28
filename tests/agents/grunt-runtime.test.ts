@@ -183,6 +183,7 @@ test("build puts up a library layout from the pieces in the bag through the help
   const task = h.rt.start("build", { blueprint: "hut_2x2", section: 10 });
   h.run(120_000, () => task.status !== "running");
   expect(task.result?.summary).toBe("built the hut_2x2 (wood) at 0, -6, front facing south: 17 pieces (4 foundation, 7 wall, 1 doorframe, 1 door, 4 ceiling), base b:1");
+  expect(task.result?.data?.completedBase).toBe(true);
   expect(stands(h.world, "hut_2x2")).toBe(true);
   const acts = h.rt.trace.of("act").flatMap((r) => r.actions as { control: string; op?: string }[]);
   expect(acts.filter((x) => x.control === "plan").map((x) => x.op)).toEqual(["check", "build", "build"]);
@@ -207,6 +208,7 @@ test("build crafts the pieces it lacks from materials first, and says what is sh
   const look = poor.rt.start("build", { blueprint: "house_3x3", tier: "stone", check: true });
   poor.run(5_000, () => look.status !== "running");
   expect(look.result!.summary).toMatch(/^the house_3x3 \(stone\) fits at .*: 31 pieces \(9 foundation, 9 ceiling, 10 wall, 1 doorframe, 2 windowframe, 1 door\)|^the house_3x3 \(stone\) fits at/);
+  expect(look.result?.data?.completedBase).toBeUndefined();
   expect(poor.world.structures.bases.size).toBe(0);
 });
 
