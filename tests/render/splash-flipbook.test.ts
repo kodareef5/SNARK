@@ -8,7 +8,7 @@ import { effectsOff, packetWithout, tierWithout } from "../../client/core/passes
 import { Camera } from "../../client/core/render/camera.ts";
 import { DRAW_BLEND, DRAW_FLIPBOOK, DRAW_PLAIN, DRAW_SPLASH, DRAW_WATER, FramePacket } from "../../client/core/render/packet.ts";
 import { PROGRAM, PROGRAMS, UNIT, drawProgram, tierPrograms, withDefines } from "../../client/core/render/programs.ts";
-import { ACROSS, BOOKS, CAP, CARD_MESH, FRAMES, FRAME_STEPS, MAX_CARDS, METRE_STEPS, MOTION, STEEP_TAKE, SplashFlipbook, TAKE_REACH, bandOf, bookOf, cardNormal, cardPixel, cardShows, cardWhite, cardsOf, cellPoint, frameAt, played, putCard, takes, type Book } from "../../client/core/render/splash-flipbook.ts";
+import { ACROSS, BOOKS, CAP, CARD_MESH, FRAMES, FRAME_STEPS, METRE_STEPS, MOTION, STEEP_TAKE, SplashFlipbook, TAKE_REACH, bandOf, bookOf, cardNormal, cardPixel, cardShows, cardWhite, cardsOf, cellPoint, frameAt, played, putCard, takes, type Book } from "../../client/core/render/splash-flipbook.ts";
 import { meshWeight } from "../../client/core/render/splash-meshes.ts";
 import { Splashes } from "../../client/core/render/splashes.ts";
 import { WaterHit, WaterHitRing } from "../../client/core/water-hits.ts";
@@ -203,14 +203,15 @@ test("the pass draws the nearest cards the tier allows, one draw a book with its
   ring.push("step", 0, 8, 0, 1000, 30, 0.5, 2, 0, 0, 201, 1);
   const high = frame("high", 1500, p);
   book.draw(high.f);
-  expect(book.count).toBe(Math.min(12, MAX_CARDS));
+  // No more are taken than the tier draws at once: the rest keep their particles.
+  expect(book.count).toBe(tierOf("high").splashCards);
   expect(draws.reduce((n, d) => n + d.count, 0)).toBe(tierOf("high").splashCards);
   for (const d of draws) expect([d.mesh, (d.flags & DRAW_FLIPBOOK) === DRAW_FLIPBOOK, (d.flags & DRAW_BLEND) !== 0]).toEqual([7, true, true]);
   // Each draw names its book's material.
   expect(Array.from(p.drawMaterial.subarray(0, draws.length)).every((m) => m === 0 || m === 1)).toBe(true);
   expect(asked.length).toBeGreaterThan(0);
-  // Medium draws two, low poly none; off, none and none taken.
-  for (const [tier, n] of [["medium", 2], ["ultra", 6], ["lowpoly", 0]] as const) {
+  // Medium draws two, ultra the four taken, low poly none.
+  for (const [tier, n] of [["medium", 2], ["ultra", 4], ["lowpoly", 0]] as const) {
     draws.length = 0;
     p.drawCount = 0;
     p.transientCount = 0;
@@ -220,6 +221,40 @@ test("the pass draws the nearest cards the tier allows, one draw a book with its
   // Played out, a card is let go.
   book.draw(frame("high", 1000 + 10000, p).f);
   expect(book.count).toBe(0);
+});
+
+test("the books are not asked for until water is first near, then for a while after", () => {
+  const { book, asked, p } = pass();
+  const dry = (now: number): never => {
+    const { f } = frame("high", now, p);
+    (f as { world: unknown }).world = { hf: { waterAt: () => NaN, heightAt: () => 0 } };
+    return f;
+  };
+  for (let k = 0; k < 700; k++) book.draw(dry(1000 + 16 * k));
+  expect(asked.length).toBe(0);
+  book.draw(frame("high", 20000, p).f);
+  expect(asked.length).toBeGreaterThan(0);
+  asked.length = 0;
+  book.draw(dry(20016));
+  expect(asked.length).toBeGreaterThan(0);
+});
+
+test("hits at once past the tier's cards keep their particles, and each hit is answered once", () => {
+  const { book, draws, ring, p } = pass();
+  book.draw(frame("medium", 900, p).f);
+  const hits = [0, 1, 2].map((k) => ring.push("plunge", 0.5 * k, 7, 0, 1000, 30, 1.7, 10.8, 0, 0, 300 + k, 1));
+  // The particles ask first, as splashes.ts does, then the pass reads the same hits.
+  const first = hits.map((h) => book.claim(h));
+  expect(first).toEqual([true, true, false]);
+  p.drawCount = 0;
+  p.transientCount = 0;
+  book.draw(frame("medium", 1100, p).f);
+  expect(draws.reduce((n, d) => n + d.count, 0)).toBe(2);
+  expect(hits.map((h) => book.claim(h))).toEqual(first);
+  // Once the cards have played out, a new hit is taken again.
+  const later = ring.push("plunge", 0, 7, 0, 9000, 300, 1.7, 10.8, 0, 0, 400, 1);
+  book.draw(frame("medium", 9000, p).f);
+  expect(book.claim(later)).toBe(true);
 });
 
 test("the tiers that draw cards are medium and up, not a phone, and a card's draw takes the flipbook program on the sea's units", () => {

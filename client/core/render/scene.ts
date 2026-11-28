@@ -755,7 +755,7 @@ export class Scene {
     this.splashMeshes = new SplashMeshes(reg, this.assets, this.put, (kind) => this.characters.creature(kind));
     this.splashFlipbook = new SplashFlipbook(this.assets, this.put);
     // A hit drawn from a book near is not drawn again as a crown and column of particles; its meshes come in past it.
-    this.splashes.flipbook = (h) => this.splashFlipbook.takes(h);
+    this.splashes.flipbook = (h) => this.splashFlipbook.claim(h);
     this.blasts.hf = this.world.hf;
     this.fires = new Fires(reg, this.assets, this.put);
     this.screens = new Screens(reg.screenFace);

@@ -18,7 +18,7 @@
 import { INSTANCE_BYTES } from "../../../shared/pack/pack.ts";
 import type { Assets } from "../assets/assets.ts";
 import type { Tier } from "../assets/tiers.ts";
-import type { WaterHit, WaterHitReader, WaterHitRing } from "../water-hits.ts";
+import { WATER_HITS, type WaterHit, type WaterHitReader, type WaterHitRing } from "../water-hits.ts";
 import { AIR } from "./atmosphere.ts";
 import type { Camera } from "./camera.ts";
 import type { Draws } from "./draws.ts";
@@ -359,8 +359,11 @@ export class SplashFlipbook implements Pass {
   private readonly away = new Float32Array(MAX_CARDS);
   private eye = { x: 0, y: -1e9, z: 0 };
   private tier: Tier | null = null;
-  /** Frames since a hit or water was last near, so the books are asked for only where water is. */
-  private wanted = 0;
+  /** Frames since a hit or water was last near, so the books are asked for only where water is: none until it first is. */
+  private wanted = ASK_LINGER + 1;
+  // What was answered for each hit, by its serial, so the particles and the cards agree whichever reads it first.
+  private readonly asked = new Float64Array(WATER_HITS).fill(-1);
+  private readonly answer = new Uint8Array(WATER_HITS);
 
   constructor(assets: Assets | null, put: Draws | null) {
     this.assets = assets;
@@ -384,9 +387,24 @@ export class SplashFlipbook implements Pass {
     return SplashFlipbook.sent || this.assets.residency.mapsSide(m) >= LEAST_SIDE;
   }
 
-  /** Whether hit `h` is drawn here, for the eye of the last frame: what the particles ask before they throw it up. */
-  takes(h: WaterHit): boolean {
-    return this.on && this.tier !== null && takes(h, this.eye.x, this.eye.y, this.eye.z, this.tier, (k) => this.ready(k));
+  /**
+   * Whether hit `h` is drawn here, for the eye of the last frame, which the particles ask before they throw it up. It is
+   * answered once a hit: a hit drawn here is given its card then, so no more are taken than the tier draws at once.
+   */
+  claim(h: WaterHit): boolean {
+    const i = h.serial % WATER_HITS;
+    if (this.asked[i] === h.serial) return this.answer[i] === 1;
+    const yes = this.on && this.tier !== null && this.playing(h.at) < cardsOf(this.tier) && takes(h, this.eye.x, this.eye.y, this.eye.z, this.tier, (k) => this.ready(k)) && this.take(h);
+    this.asked[i] = h.serial;
+    this.answer[i] = yes ? 1 : 0;
+    return yes;
+  }
+
+  /** Cards still playing at `ms`. */
+  private playing(ms: number): number {
+    let n = 0;
+    for (let k = 0; k < MAX_CARDS; k++) if (this.live[k] === 1 && ms - this.born[k]! < 1000 * this.how[k]!.seconds) n++;
+    return n;
   }
 
   /** Cards followed now. */
@@ -396,13 +414,12 @@ export class SplashFlipbook implements Pass {
     return n;
   }
 
-  /** Takes hit `h` if it is drawn here. */
-  take(h: WaterHit): void {
-    if (!this.takes(h)) return;
+  /** Gives hit `h` a card, the slot of one played out or else the oldest. Whether it could be played. */
+  private take(h: WaterHit): boolean {
     const book = bookOf(h.kind, h.size, h.seed);
     let slot = -1, oldest = Infinity;
     for (let k = 0; k < MAX_CARDS; k++) {
-      if (this.live[k] === 0) {
+      if (this.live[k] === 0 || h.at - this.born[k]! >= 1000 * this.how[k]!.seconds) {
         slot = k;
         break;
       }
@@ -411,7 +428,7 @@ export class SplashFlipbook implements Pass {
         slot = k;
       }
     }
-    if (!played(BOOKS[book]!, h.size, h.speed, h.seed, this.how[slot]!)) return;
+    if (!played(BOOKS[book]!, h.size, h.speed, h.seed, this.how[slot]!)) return false;
     this.live[slot] = 1;
     this.book[slot] = book;
     this.born[slot] = h.at;
@@ -419,6 +436,7 @@ export class SplashFlipbook implements Pass {
     this.at[slot * 3] = h.x;
     this.at[slot * 3 + 1] = h.level;
     this.at[slot * 3 + 2] = h.z;
+    return true;
   }
 
   /** Reads the hits for the eye of frame `f`, every frame whether it draws or not, and lets go of the cards played out. */
@@ -426,7 +444,7 @@ export class SplashFlipbook implements Pass {
     this.eye = f.cam;
     this.tier = f.tier;
     const reader = this.reader;
-    if (reader) for (let h = reader.next(); h; h = reader.next()) this.take(h);
+    if (reader) for (let h = reader.next(); h; h = reader.next()) this.claim(h);
     for (let k = 0; k < MAX_CARDS; k++) if (this.live[k] === 1 && f.now - this.born[k]! >= 1000 * this.how[k]!.seconds) this.live[k] = 0;
   }
 
