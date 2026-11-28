@@ -56,6 +56,9 @@ export interface Played {
   wrecked?: boolean;
   /** The most level speed reached, as a share of the best the craft holds. */
   fastest?: number;
+  /** A suit with a kite: seconds the kite was open, and times it came down to fill up. */
+  glided?: number;
+  rests?: number;
   /** The pilot's own counts of its looks (PilotCounts): probes, runs given up and twins, and the shadow's tallies. */
   looks?: Record<string, number>;
   /** What was wrong with the scene itself, which a pilot cannot be blamed for. */

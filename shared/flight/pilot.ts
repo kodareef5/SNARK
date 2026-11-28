@@ -351,7 +351,14 @@ export class Pilot<S extends CraftState, K> {
       this.detour = false;
       this.counts.rests++;
       this.down.clear();
-      this.down.add(GATE_LAND, b.x + b.vx * 0.6, groundUnder(w.hf, b.x + b.vx * 0.6, b.z + b.vz * 0.6, this.r), b.z + b.vz * 0.6, 0, 1, 2, 2, 4);
+      let x = b.x + b.vx * 0.6, z = b.z + b.vz * 0.6;
+      // A craft that says where along the way to come down (a kite's glide) comes down there; the lab's baseline, under it.
+      const along = this.craft.restAt && this.only < 0 ? this.craft.restAt(w, this.now, this.course.aim(this.gate, b, 0, this.aim)) : NaN;
+      if (along === along) {
+        x = b.x + ((this.aim.tx - b.x) / this.aim.dist) * along;
+        z = b.z + ((this.aim.tz - b.z) / this.aim.dist) * along;
+      }
+      this.down.add(GATE_LAND, x, groundUnder(w.hf, x, z, this.r), z, 0, 1, 2, 2, 4);
       this.downGate = 0;
       this.urgent = true;
     } else if (this.resting && this.craft.rested?.(this.now, need)) {
@@ -373,7 +380,7 @@ export class Pilot<S extends CraftState, K> {
     // A manoeuvre come open (a burst ready) is a change worth a look.
     let open = 0;
     const list = this.craft.manoeuvres;
-    for (let i = 0; i < list.length && i < 31; i++) if ((this.prices.off & (1 << i)) === 0 && this.craft.open(list[i]!, this.now)) open |= 1 << i;
+    for (let i = 0; i < list.length && i < 31; i++) if ((this.prices.off & (1 << i)) === 0 && this.craft.open(list[i]!, this.now, w)) open |= 1 << i;
     if ((open & ~this.wasOpen) !== 0) this.urgent = true;
     this.wasOpen = open;
     if (this.only >= 0) {

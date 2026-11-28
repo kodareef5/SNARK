@@ -12,7 +12,7 @@ import { LABS } from "./crafts.ts";
 import type { Mode, Played } from "./played.ts";
 import { PRICES } from "../../shared/flight/pilot.ts";
 import { BURST, VIEW } from "../../shared/flight/suit.ts";
-import { LAB_PRICES, LAB_RULES, LAB_TRAITS, LAB_TUNE } from "./lab.ts";
+import { LAB_KITE, LAB_PRICES, LAB_RULES, LAB_TRAITS, LAB_TUNE } from "./lab.ts";
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(name);
@@ -42,7 +42,7 @@ export function line(all: readonly Played[]): string {
   const timed = arrived.filter((p) => p.seconds === p.seconds && p.bound > 0);
   const contacts = list.reduce((a, p) => a + p.contacts, 0), worst = Math.max(0, ...list.map((p) => p.worst));
   const faults = list.filter((p) => p.faults.some((f) => !f.endsWith("moved") && f !== "no way")).length;
-  return `arrived ${arrived.length}/${n}, gates ${gates}/${of}, seconds ${f1(mean(timed.map((p) => p.seconds)))} (bound ${f1(mean(timed.map((p) => p.bound)))}), contacts ${contacts} (in ${list.filter((p) => p.contacts > 0).length} scenes, worst ${f1(worst)} m/s), health ${f1(list.reduce((a, p) => a + p.health, 0))}, kept ${f2(mean(list.filter((p) => p.kept !== undefined).map((p) => p.kept!)))}, jerk ${Math.round(mean(list.filter((p) => p.jerk !== undefined).map((p) => p.jerk!)))} deg/s² ${f1(mean(list.filter((p) => p.paceJerk !== undefined).map((p) => p.paceJerk!)))} m/s³, reserve ${Math.round(mean(list.map((p) => p.reserve)))}, switches/s ${f2(mean(list.map((p) => p.switches)))}, turn ${Math.round(mean(list.map((p) => p.turn)))} deg/s, stopped ${f1(mean(list.map((p) => p.stopped)) / TICK_RATE)} s${faults ? `, ${faults} with faults` : ""}${none ? `, ${none} with no way left out` : ""}`;
+  return `arrived ${arrived.length}/${n}, gates ${gates}/${of}, seconds ${f1(mean(timed.map((p) => p.seconds)))} (bound ${f1(mean(timed.map((p) => p.bound)))}), contacts ${contacts} (in ${list.filter((p) => p.contacts > 0).length} scenes, worst ${f1(worst)} m/s), health ${f1(list.reduce((a, p) => a + p.health, 0))}, kept ${f2(mean(list.filter((p) => p.kept !== undefined).map((p) => p.kept!)))}, jerk ${Math.round(mean(list.filter((p) => p.jerk !== undefined).map((p) => p.jerk!)))} deg/s² ${f1(mean(list.filter((p) => p.paceJerk !== undefined).map((p) => p.paceJerk!)))} m/s³, reserve ${Math.round(mean(list.map((p) => p.reserve)))}, switches/s ${f2(mean(list.map((p) => p.switches)))}, turn ${Math.round(mean(list.map((p) => p.turn)))} deg/s, stopped ${f1(mean(list.map((p) => p.stopped)) / TICK_RATE)} s${list.some((p) => p.glided !== undefined) ? `, glided ${f1(mean(list.map((p) => p.glided ?? 0)))} s, rests ${f2(mean(list.map((p) => p.rests ?? 0)))}` : ""}${list.some((p) => p.miss !== undefined) ? `, short ${f1(mean(list.map((p) => p.miss ?? 0)))} m` : ""}${faults ? `, ${faults} with faults` : ""}${none ? `, ${none} with no way left out` : ""}`;
 }
 
 function key(p: Played): string {
@@ -88,6 +88,7 @@ function tune(): void {
   }
   if (arg("--steps")) LAB_RULES.FlightStepsPerTick = arg("--steps")!;
   if (arg("--traits")) LAB_TRAITS.name = arg("--traits") as typeof LAB_TRAITS.name;
+  if (arg("--kite")) LAB_KITE.mode = arg("--kite") as typeof LAB_KITE.mode;
   for (const pair of arg("--tune")?.split(",") ?? []) LAB_TUNE[pair.split("=")[0]!] = Number(pair.split("=")[1]);
   if (arg("--heliSteps")) LAB_RULES.FlightHeliStepsPerTick = arg("--heliSteps")!;
   if (arg("--burst")) BURST.price = Number(arg("--burst"));

@@ -48,6 +48,8 @@ export interface Scene {
   /** JET_ bits worn, and ticks of the reserve already spent. */
   gear: number;
   spent: number;
+  /** The body carries a kite in its bag. */
+  kite?: boolean;
   gates: GateSpec[];
   other?: Other;
   /** Ticks the scene is played for at most, and seconds of its way at the suit's cruise (the bound). */
@@ -57,7 +59,7 @@ export interface Scene {
   way: number;
 }
 
-export const FAMILIES = ["slalom", "window", "bridge", "canyon", "wood", "streets", "wall", "chase", "flee", "roof", "spent", "duel", "getaway", "sky", "mixed"] as const;
+export const FAMILIES = ["slalom", "window", "bridge", "canyon", "wood", "streets", "wall", "chase", "flee", "roof", "spent", "duel", "getaway", "sky", "mixed", "long", "laps", "kitespent"] as const;
 export type Family = (typeof FAMILIES)[number];
 
 /** Seeds of each family start here, so two families never share a scene's seed. */
@@ -420,6 +422,49 @@ const MAKERS: Record<Family, (rng: Rng, seed: number) => Scene> = {
     });
     s.gates = specs;
     return finish(s);
+  },
+
+  // Open sky as `sky` is, but longer than three reserves: the flyer carries a kite.
+  long(rng, seed) {
+    const { fr, s } = base("long", seed, rng);
+    let f = 0, way = 0, pf = 0, pl = 0, py = 0;
+    for (let i = 0; i < 12; i++) {
+      f += rng.range(22, 34);
+      const l = rng.range(-14, 14), y = rng.range(6, 22);
+      way += Math.hypot(f - pf, l - pl, y - py);
+      if (way > 280) break;
+      pf = f;
+      pl = l;
+      py = y;
+      s.gates.push({ kind: GATE_PASS, x: fr.x(f, l), y, z: fr.z(f, l), hw: 3, hh: 3, radius: 0 });
+    }
+    s.start.aloft = rng.int(2) === 0;
+    if (s.start.aloft) s.start.y = rng.range(3, 10);
+    s.kite = true;
+    return finish(s);
+  },
+
+  // Three laps of an oval slalom as the flyer cheat lays one: open gates 3 to 6 m up, the flyer starting low beside the
+  // admin. The flyer carries a kite.
+  laps(rng, seed) {
+    const { fr, s } = base("laps", seed, rng);
+    const n = 3 + rng.int(3), along = 8 + 6 * n, across = 4 + 2.5 * n, cf = along + 6, laps = 3;
+    for (let lap = 0; lap < laps; lap++) {
+      for (let i = 0; i < 2 * n; i++) {
+        const t = Math.PI + (i / (2 * n)) * 2 * Math.PI, out = i % 2 === 0 ? 1 : 0.7;
+        const f = cf + Math.cos(t) * along * out, l = -Math.sin(t) * across * out;
+        s.gates.push({ kind: GATE_PASS, x: fr.x(f, l), y: 3 + (i % 3) * 1.5, z: fr.z(f, l), hw: 2.5, hh: 2, radius: 0 });
+      }
+    }
+    s.start = { x: fr.x(3, 0), y: 2, z: fr.z(3, 0), yaw: fr.yaw, aloft: true };
+    s.kite = true;
+    return finish(s);
+  },
+
+  // The spent family's scene with a kite in the bag: it should glide down along the way, not fall.
+  kitespent(_rng, seed) {
+    const sc = MAKERS.spent(new Rng(FAMILY_SEED * (FAMILIES.indexOf("spent") + 1) + seed), seed);
+    return { ...sc, family: "kitespent", kite: true };
   },
 
   // A landing on a small roof at low speed.

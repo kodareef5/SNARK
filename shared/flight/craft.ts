@@ -86,8 +86,8 @@ export interface Craft<S extends CraftState, K> {
   state(): S;
   keys(): K;
   copy(into: S, from: S): void;
-  /** Whether manoeuvre `m` may begin now (its burst is ready, its gear worn). */
-  open(m: Manoeuvre, s: S): boolean;
+  /** Whether manoeuvre `m` may begin now (its burst is ready, its gear worn), in `w` where the pilot gives it. */
+  open(m: Manoeuvre, s: S, w?: CollisionWorld): boolean;
   /**
    * The manoeuvre that, begun now from `s`, flies exactly as `m` does from its tick `t` on (`passing`: a pass gate is
    * ahead), or -1: the look then flies one of them.
@@ -107,6 +107,11 @@ export interface Craft<S extends CraftState, K> {
   short?(w: CollisionWorld, s: S, need: number): boolean;
   /** Seconds of the course its price should count as needed from `s` given `need` of it left: more where it must keep some to come down. */
   needs?(w: CollisionWorld, s: S, need: number): number;
+  /**
+   * Down to fill up: the level metres along toward `aim` (the course's) it should come down at, or NaN for where it is
+   * going now, as it comes down by default.
+   */
+  restAt?(w: CollisionWorld, s: S, aim: Aim): number;
   /** Down, whether it has filled up enough to go on. */
   rested?(s: S, need: number): boolean;
   /**
