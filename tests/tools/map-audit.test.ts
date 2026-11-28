@@ -335,10 +335,18 @@ test("a shell on a beam over an open storey stands near and floats far", () => {
   expect((lidsFloatingFar(w).first as string[])[0]).toContain("office 1000 at 96, 96, 7 storeys");
 });
 
-test("a storey open all round under a shell is a band near and far; one closed is not", () => {
-  const w = sketched([lookout(false), lookout(true, 160, 160)]);
-  for (const c of [bandsOpenNear(w), bandsOpenFar(w)]) expect(c).toMatchObject({ gate: false, count: 1, storeysOpen: 1, ofBuildings: 2, byRecipe: { tower: 1 } });
-  expect((bandsOpenNear(w).first as string[])[0]).toBe("office 1000 at 96, 96, 7 storeys, tower shear: storey 2 open on 4 of 4 edges");
+test("a storey open all round under a covered one is a band near and far; one closed is not", () => {
+  // Two towers open over their walked storeys, one closed, and a bay on piers under a walled storey.
+  const piers = new Sketch(1, 1, 8, 200, 60);
+  [piers.storeys, piers.playable] = [2, 2];
+  for (const storey of [0, 1]) for (const [du, dv] of CORNERS) piers.put("pier4", "concrete", 0, 0, storey * 4, du, dv);
+  for (const side of SIDES) piers.edge("wall8", "concrete", 0, 0, side, 1);
+  piers.slab(0, 0, 1);
+  piers.slab(0, 0, 2);
+  const w = sketched([lookout(false), lookout(true, 160, 160), lookout(false, 96, 200), piers]);
+  for (const c of [bandsOpenNear(w), bandsOpenFar(w)]) expect(c).toMatchObject({ gate: false, count: 3, storeysOpen: { overWalked: 2, ground: 1 }, ofBuildings: 4, byRecipe: { tower: 3 } });
+  // One example for each place a storey is open in.
+  expect(bandsOpenNear(w).first).toEqual(["office 1000 at 96, 96, 7 storeys, tower shear, 2 walked: storey 2 open on 4 of 4 edges", "office 1003 at 200, 60, 2 storeys, tower shear, 2 walked: storey 0 open on 4 of 4 edges"]);
 });
 
 test("a building whose ground walls the map placed opened loses its storey", () => {

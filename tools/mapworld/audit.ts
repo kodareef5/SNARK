@@ -394,7 +394,8 @@ export function streetsThatStep(w: Audited, lines?: readonly StreetLine[]): Chec
   const { hf, sizeX, sizeZ } = w, check = "streets that step";
   const gx = Math.ceil(sizeX / 2), seen = new Int32Array(gx * Math.ceil(sizeZ / 2));
   const on = (x: number, z: number): boolean => x >= 0 && z >= 0 && x < sizeX && z < sizeZ;
-  const byType: number[] = [], biggest: { jump: number; text: string }[] = [];
+  // The biggest jump of each street type: the examples are of different types.
+  const byType: number[] = [], biggest = new Map<number, { jump: number; text: string }>();
   let count = 0, jumps = 0, overAMetre = 0, stretches = 0, samples = 0, metres = 0;
   // Each walked line's last sample: x, z and the ground's height there.
   const last = new Float64Array(9);
@@ -443,12 +444,12 @@ export function streetsThatStep(w: Audited, lines?: readonly StreetLine[]): Chec
     count += steps;
     stretches++;
     byType[st.type] = (byType[st.type] ?? 0) + steps;
-    if (biggest.length === 3 && most <= biggest[2]!.jump) return;
-    biggest.push({ jump: most, text: where });
-    biggest.sort((a, b) => b.jump - a.jump);
-    if (biggest.length > 3) biggest.pop();
+    if (most > (biggest.get(st.type)?.jump ?? 0)) biggest.set(st.type, { jump: most, text: where });
   });
-  return { check, gate: false, count, jumps, jumpsOverAMetre: overAMetre, stretches, of: all.length, samples, metres: Math.round(metres), byStreetType: Array.from(byType, (v) => v ?? 0), biggest: biggest.map((b) => b.text) };
+  return {
+    check, gate: false, count, jumps, jumpsOverAMetre: overAMetre, stretches, of: all.length, samples, metres: Math.round(metres), byStreetType: Array.from(byType, (v) => v ?? 0),
+    biggest: [...biggest.values()].sort((a, b) => b.jump - a.jump).slice(0, 3).map((b) => b.text),
+  };
 }
 
 /**
@@ -788,26 +789,33 @@ class Tally {
   count = 0;
   buildings = 0;
   named = 0;
-  storeys = 0;
   seconds = 0;
   readonly byRecipe: Record<string, number> = {};
   readonly byCollapse: Record<string, number> = {};
-  /** The three buildings it ranked highest, the highest first. */
-  readonly most: { rank: number; text: string }[] = [];
+  /** Open storeys by where they stand (bandAt). */
+  readonly byStorey: Record<string, number> = {};
+  /** The building each group ranks highest. */
+  private readonly best = new Map<string, { rank: number; text: string }>();
 
-  /** `n` found in a building, which `rank` places among the rest. */
-  add(n: number, rank: number, named: boolean, recipe: string, collapse: string, text: () => string): void {
+  /** `n` found in a building, which `rank` places among the rest of `group`. */
+  add(n: number, rank: number, group: string, named: boolean, recipe: string, collapse: string, text: () => string): void {
     this.count += n;
     this.buildings++;
     if (named) this.named += n;
     this.byRecipe[recipe] = (this.byRecipe[recipe] ?? 0) + n;
     this.byCollapse[collapse] = (this.byCollapse[collapse] ?? 0) + n;
-    if (this.most.length === 3 && rank <= this.most[2]!.rank) return;
-    this.most.push({ rank, text: text() });
-    this.most.sort((a, b) => b.rank - a.rank);
-    if (this.most.length > 3) this.most.pop();
+    const had = this.best.get(group);
+    if (!had || rank > had.rank) this.best.set(group, { rank, text: text() });
+  }
+
+  /** The highest of the three groups that rank highest, the highest first: no two examples of one group. */
+  first(): string[] {
+    return [...this.best.values()].sort((a, b) => b.rank - a.rank).slice(0, 3).map((m) => m.text);
   }
 }
+
+/** Where an open storey stands in its building: the ground storey, the one over the storeys walked (a tower's lookout), or another. */
+const bandAt = (level: number, walked: number, storeys: number): string => (level === 0 ? "ground" : level === walked && storeys > walked ? "overWalked" : "other");
 
 interface Afloat {
   buildings: number;
@@ -856,22 +864,26 @@ function afloat(w: Audited): Afloat {
     out.buildings++;
     out.pieces += list.length;
     out.gatherSeconds += (performance.now() - t0) / 1000;
-    const named = (b.flags(h) & BUILDING_NAMED) !== 0, recipe = b.recipe(h), collapse = b.collapse(h);
-    const what = (): string => `${b.kind(h)} ${b.id(h)} at ${fr.x.toFixed(0)}, ${fr.z.toFixed(0)}, ${b.storeys(h)} storeys, ${recipe} ${collapse}`;
+    const named = (b.flags(h) & BUILDING_NAMED) !== 0, recipe = b.recipe(h), collapse = b.collapse(h), storeys = b.storeys(h), walked = b.playable(h);
+    const what = (): string => `${b.kind(h)} ${b.id(h)} at ${fr.x.toFixed(0)}, ${fr.z.toFixed(0)}, ${storeys} storeys, ${recipe} ${collapse}`;
+    // The examples are of different recipes.
     const lids = (tally: Tally, far: boolean): void => {
       const t = performance.now(), found = unreached(reg, list, fr.base, far);
       tally.seconds += (performance.now() - t) / 1000;
       if (found.length === 0) return;
       const low = found.reduce((a, i) => (list[i]!.y < list[a]!.y ? i : a), found[0]!);
-      tally.add(found.length, found.length, named, recipe, collapse, () => `${what()}: ${found.length} floating, the lowest a ${shape(list[low]!.kind)} at ${(list[low]!.y - fr.base).toFixed(1)} m over its base`);
+      tally.add(found.length, found.length, recipe, named, recipe, collapse, () => `${what()}: ${found.length} floating, the lowest a ${shape(list[low]!.kind)} at ${(list[low]!.y - fr.base).toFixed(1)} m over its base`);
     };
+    // The examples are of open storeys in different places, a building's by its band over its walked storeys first.
     const bands = (tally: Tally, far: boolean): void => {
       const t = performance.now(), found = openBands(reg, list, fr, far);
       tally.seconds += (performance.now() - t) / 1000;
       if (found.length === 0) return;
-      tally.storeys += found.length;
+      const where = found.map((band) => bandAt(band.level, walked, storeys));
+      for (const at of where) tally.byStorey[at] = (tally.byStorey[at] ?? 0) + 1;
+      const group = where.includes("overWalked") ? "overWalked" : where.includes("other") ? "other" : "ground";
       const shown = found.slice(0, 3).map((band) => `storey ${band.level} open on ${band.open} of ${band.outer} edges`).join(", ");
-      tally.add(1, found.reduce((n, band) => n + band.open, 0), named, recipe, collapse, () => `${what()}: ${shown}${found.length > 3 ? ` and ${found.length - 3} more` : ""}`);
+      tally.add(1, found.reduce((n, band) => n + band.open, 0), group, named, recipe, collapse, () => `${what()}, ${walked} walked: ${shown}${found.length > 3 ? ` and ${found.length - 3} more` : ""}`);
     };
     lids(out.lidsNear, false);
     lids(out.lidsFar, true);
@@ -887,8 +899,8 @@ const ranked = (by: Record<string, number>): Record<string, number> => Object.fr
 function floating(check: string, w: Audited, tally: (a: Afloat) => Tally, bands: boolean): Check {
   const a = afloat(w), t = tally(a);
   return {
-    check, gate: false, count: t.count, ...(bands ? { storeysOpen: t.storeys } : { buildings: t.buildings }), inNamedBuildings: t.named, ofBuildings: a.buildings,
-    byRecipe: ranked(t.byRecipe), byCollapse: ranked(t.byCollapse), ownSeconds: Number(t.seconds.toFixed(1)), first: t.most.map((m) => m.text),
+    check, gate: false, count: t.count, ...(bands ? { storeysOpen: ranked(t.byStorey) } : { buildings: t.buildings }), inNamedBuildings: t.named, ofBuildings: a.buildings,
+    byRecipe: ranked(t.byRecipe), byCollapse: ranked(t.byCollapse), ownSeconds: Number(t.seconds.toFixed(1)), first: t.first(),
   };
 }
 
@@ -907,7 +919,10 @@ export function lidsFloatingFar(w: Audited): Check {
   return floating("floating lids, far", w, (f) => f.lidsFar, false);
 }
 
-/** Buildings with a storey open along most of their outside under one that is covered, as the lookout over a tower's walked storeys is. */
+/**
+ * Buildings with a storey open along most of their outside under one that is covered, as the lookout over a tower's walked
+ * storeys is. `storeysOpen` says where: the ground storey, the one over those walked, or another.
+ */
 export function bandsOpenNear(w: Audited): Check {
   return floating("buildings with an open band, near", w, (f) => f.bandsNear, true);
 }

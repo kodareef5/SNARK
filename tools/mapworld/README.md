@@ -350,12 +350,23 @@ After admission, circulation removes conflicting overhangs from neighbouring
 buildings. Street grading reserves enough width for its slopes and rejects
 crossings with incompatible levels. Bridge decks constrain the final ground.
 `verify.ts` runs all ten proofs in sequence and exits; it opens no server socket.
-`audit.ts` is one of them: it scans the whole map and prints a JSON line a check. Six are
+`audit.ts` is one of them: it scans the whole map and prints a JSON line a check. Seven are
 gates and must count 0 (pieces off the map, pieces placed twice, a lake wrapping a map edge,
 a hull inside another piece, water a survivor swims in and cannot get out of, buildings with no
-support of their own); seven are numbers to watch (water ending in a wall, water standing in a
-pit, sunk pools, streets through buildings, doors off the ground, building pieces under the
-ground, overhead pieces with no support within 6 m).
+support of their own, buildings that lose a storey as placed); thirteen are numbers to watch
+(water ending in a wall, water standing in a pit, sunk pools, streets through buildings, streets
+that step, doors off the ground, building pieces under the ground, overhead pieces with no
+support within 6 m, pieces pinned to stand always, floating lids near and far, buildings with an
+open band near and far).
+
+The storey gate and the pins come from the support rule (`tools/bearing.ts`) run on the audit's
+own pieces. The floating checks gather each building whole and flood it from its pieces on the
+ground (`floating.ts`): a floor or roof over the ground storey the flood never reaches floats.
+Far, only what the far city's bare level draws counts. A band is a storey open along most of a
+building's outside under a covered one, as the lookout over a tower's walked storeys is. The
+street checks walk each street's centre line and both lane edges, 0.6 m inside its kerbs.
+"Streets that step" samples them every metre on the built ground and counts places where the
+ground between two samples rises or falls more than 0.35 m.
 
 The swim gate walks each part of each body with the game's stepper and every piece standing
 (`way-out.ts`): straight walks, then a search of the stepper's moves, never a jump. Out is
