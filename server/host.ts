@@ -789,6 +789,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   creatures.onStrike = (e) => combat.bite(e);
   const tribes = new Tribes(world, records);
   const fought = new Fought(() => world.tick);
+  combat.onFought = (pidA, teamA, pidB, teamB) => fought.mark(pidA, teamA, pidB, teamB, world.tick);
   tribes.rules = rules;
   tribes.bus = bus;
   if (persistence && !loaded!.fresh) tribes.restore(persistence.store.meta("tribes"));

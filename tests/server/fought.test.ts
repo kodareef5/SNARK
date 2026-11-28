@@ -33,5 +33,8 @@ test("a module reads ticks since a survivor fought from the host's clock", () =>
   h.run(120);
   expect(h.world.tick).toBeGreaterThan(at);
   expect([m.world.foughtAgo(me.pid), m.world.foughtAgo(bo.pid)]).toEqual([h.world.tick - at, h.world.tick - at]);
+  // Combat tells the clock through its onFought, as a blow between two teams lands.
+  h.host.combat.onFought!(bo.pid, bo.team, me.pid, me.team);
+  expect(m.world.foughtAgo(bo.pid)).toBe(0);
   h.host.shutdown();
 });

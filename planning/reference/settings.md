@@ -5,8 +5,8 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 652 of them: 290 take effect,
-172 wait for a feature that is not built yet, and 190 have no meaning in this
+is listed here, 652 of them: 292 take effect,
+170 wait for a feature that is not built yet, and 190 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
 
@@ -43,6 +43,7 @@ the admin's settings page may change a setting without a restart.
 | `TamedDinoDamageMultiplier` | 1 | Damage tamed creatures deal. Higher is more. | yes |
 | `TamedDinoResistanceMultiplier` | 1 | Damage tamed creatures take. Higher takes more. | yes |
 | `StructureResistanceMultiplier` | 1 | Damage things built take. Higher takes more. | yes |
+| `StructureDamageMultiplier` | 1 | Damage dealt by things built, such as turrets. Higher is more. | yes |
 | `ShowFloatingDamageText` | False | The damage of a hit is shown as a number where it landed. | yes; clients are told |
 | `AllowHitMarkers` | True | A mark is shown at the crosshair when a hit lands. | yes; clients are told |
 | `PlayerCharacterFoodDrainMultiplier` | 1 | How fast survivors hunger. Higher is faster. | yes |
@@ -298,6 +299,7 @@ the admin's settings page may change a setting without a restart.
 | `PreventDinoTameClassNames` | none | Species that cannot be tamed. | yes |
 | `bDisableDinoTaming` | False | Nothing can be tamed. | yes |
 | `bDisableDinoRiding` | False | Nothing can be ridden. | yes |
+| `DinoTurretDamageMultiplier` | 1 | Damage turrets do to creatures. | yes |
 | `DinoSpawnWeightMultipliers` | none | How often a species is drawn where it spawns, by its tag: `(DinoNameTag=dodo,SpawnWeightMultiplier=2,OverrideSpawnLimitPercentage=True,SpawnLimitPercentage=0.3)`. The limit is a share of each region's number. | yes |
 | `NPCReplacements` | none | One species spawned in place of another: `(FromClassName="core:dodo",ToClassName="core:parasaur")`. An empty ToClassName spawns none of it. *What is already in the world stays.* | yes |
 | `ConfigAddNPCSpawnEntriesContainer` | none | Groups added to a spawns table: `(NPCSpawnEntriesContainerClassString="core:spawns_beach",NPCSpawnEntries=((AnEntryName="Raptors",EntryWeight=0.1,NPCsToSpawnStrings=("core:raptor","core:raptor"))),NPCSpawnLimits=((NPCClassString="core:raptor",MaxPercentageOfDesiredNumToAllow=0.1)))`. NPCsToSpawnPercentageChance and NPCsSpawnOffsets are read too. | yes |
@@ -375,9 +377,7 @@ what is built next.
 
 | Setting | Default | What it does | Where |
 | --- | --- | --- | --- |
-| `StructureDamageMultiplier` | 1 | Damage dealt by things built, such as spike walls. Higher is more. | GameUserSettings.ini |
 | `AllowMultipleAttachedC4` | False | More than one charge may be stuck to a creature. | GameUserSettings.ini |
-| `DinoTurretDamageMultiplier` | 1 | Damage turrets do to creatures. | Game.ini |
 | `bPassiveDefensesDamageRiderlessDinos` | False | Spike walls harm wild creatures and tames with nobody on them. | Game.ini |
 | `bLimitTurretsInRange` | True | Turrets near each other are limited. | Game.ini |
 | `LimitTurretsNum` | 100 | The most turrets within the distance below. | Game.ini |

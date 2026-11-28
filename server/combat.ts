@@ -59,6 +59,9 @@ import type { EventData } from "./api/module.ts";
 import { event, type Bus } from "./events/bus.ts";
 import { Signal } from "./signal.ts";
 import { Sky, type SkyTaken } from "./sky.ts";
+import { ServerFields } from "./fields.ts";
+import { FieldSet, shields } from "../shared/sim/fields.ts";
+import { FIELD_STOP_IN } from "../shared/sim/field-flags.ts";
 
 const CHUNK_METRES = 64;
 /** Metres a structure may stand above or below a blast before the storeys between shield it. */
@@ -67,6 +70,10 @@ const STOREY_CLEAR = 2;
 const SWING_WIDTH = 0.14;
 /** At most this many bodies near a ray are posed. */
 const MAX_NEAR = 256;
+/** How many times a mount's round harms a creature, ARK's turrets' 2.2, before DinoTurretDamageMultiplier. */
+export const MOUNT_CREATURE_FACTOR = 2.2;
+/** Metres past a blast's radius that a field's shell may stand and still shield what the blast would reach. */
+const BLAST_FIELD_PAD = 2;
 /**
  * A barrel roll hits what it passes for ROLL_TICKS from its start, out to ROLL_REACH metres from the roller's middle: its
  * wings, turning about it, sweep half its span. ARK gives neither (FUNCTIONS §19). A second, and half the pteranodon's 7 m
@@ -161,6 +168,8 @@ export interface Source {
   vehicle?: boolean;
   /** The share of armor the round goes through, 0 to 1 (weapons-plan.md, M12). Omitted, none. */
   pierce?: number;
+  /** A mount's round: no hit marker, no impact told, creatures take the mount's factor. */
+  mount?: boolean;
 }
 
 /** One resolved blow, for tests, the console and measurement. */
@@ -181,6 +190,22 @@ export class Combat {
   hits = 0;
   /** Craft in the sky that are met analytically, not in the chunk lists (server/sky.ts): a map event's craft. */
   readonly sky = new Sky();
+  /** The fields that stop shots at their shells (server/fields.ts). */
+  readonly fields: ServerFields;
+  /** The pass a blow of `rec` carries through fields: its team, and later a permission's bit. */
+  passOf: (rec: EntityRecord | null) => number = (rec) => (rec ? rec.team : 0);
+  /** A blow the rules let land between two teams: both bodies have fought. */
+  onFought: ((pidA: number, teamA: number, pidB: number, teamB: number) => void) | null = null;
+  /** Something built killed a body: no XP and no kill line, only this. */
+  readonly onMountKill = new Signal<[killer: EntityRecord, victim: EntityRecord]>();
+  /** The killer's name on a death line when something built killed: "<tribe>'s Auto Turret". Unset, the record's name. */
+  nameOf: ((by: EntityRecord) => string) | null = null;
+  /** The factor a mount's round harms a creature by, before DinoTurretDamageMultiplier. */
+  mountCreature: (by: EntityRecord) => number = () => MOUNT_CREATURE_FACTOR;
+  /** Every mount's round is times this. */
+  mountScale = 1;
+  /** Whether a mount's rounds harm what is built. */
+  mountsHarmStructures = false;
   readonly last: Blow = { by: 0, victim: 0, zone: 0, damage: 0, blocked: 0, wear: 0, killed: false };
 
   private readonly ctx: CombatContext;
@@ -190,6 +215,8 @@ export class Combat {
   private readonly dodo: number;
   /** A second entity the cast in progress skips: the rider of the creature that is biting. -1 for none. */
   private spare = -1;
+  /** Per content kind: a creature, which a mount's round harms the more. */
+  private readonly creature: Uint8Array;
   private biting = false;
   private contactPadding = 0;
   /** After a successful creature contact, for its slow, impulse and temporary attachment. */
@@ -266,6 +293,7 @@ export class Combat {
   /** What harm does to a city piece, which this hands every hit on one. */
   readonly city: CityBreaks;
   private readonly inBlast = new Found(256);
+  private readonly blastWalls = new FieldSet();
   private readonly found: number[] = [];
   private readonly share: number[] = [];
   /** While a blast lands on what is built, its attacker's hit reports are held to go as one: how many, their damage, and whether any piece is gone. */
@@ -300,6 +328,8 @@ export class Combat {
     this.city = new CityBreaks({ world: ctx.world, rules: ctx.rules, items: ctx.items, progression: ctx.progression, survivor: this.survivor,
       spared: (by, team, type) => this.spared(by, team, type, false), rider: (by) => this.riderOf?.(by) ?? null });
     this.human = Uint8Array.from(reg.defs, (d) => (d?.type === "species" && d.skeleton === HUMAN.id ? 1 : 0));
+    this.creature = Uint8Array.from(reg.defs, (d, k) => (d?.type === "species" && d.skeleton !== HUMAN.id && !reg.vehicle[k] ? 1 : 0));
+    this.fields = new ServerFields(ctx.world.dims.chunksX, ctx.world.dims.chunksZ);
     this.vehicleReach = Float32Array.from(reg.vehicle, (vehicle, kind) => {
       if (!vehicle) return 0;
       const spec = vehicle.spec, h = reg.bodyHeight[kind]!;
@@ -339,6 +369,23 @@ export class Combat {
     // Nothing built was struck.
     w.u16(0);
     this.ctx.game.endOwn(ac);
+  }
+
+  /** `src` met the shell of field `id` at (x, y, z) at `share` of its strength: its pool takes what it takes, and a shooter whose blow it took is told. */
+  strikeField(id: number, src: Source, share: number, heavy: boolean, x: number, y: number, z: number): SkyTaken {
+    const got = this.fields.strike(id, src, share, heavy, x, y, z);
+    if (got.taken > 0 && !src.mount) this.skyHit(src.by, x, y, z, got);
+    return got;
+  }
+
+  /** Whether a shell that `by` does not pass stands between (ax, ay, az) and (bx, by, bz) now: a blow across it is refused. */
+  private walled(by: EntityRecord | null, ax: number, ay: number, az: number, bx: number, bY: number, bz: number): boolean {
+    const table = this.fields.table;
+    if (table.rows === 0) return false;
+    const dx = bx - ax, dy = bY - ay, dz = bz - az;
+    const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (!(l > 1e-6)) return false;
+    return table.ray(this.passOf(by), ax, ay, az, dx / l, dy / l, dz / l, l, this.ctx.world.tick) <= l;
   }
 
   /** Call once a tick, after every body has stepped. */
@@ -429,6 +476,7 @@ export class Combat {
             const far = Math.sqrt(dx * dx + dy * dy + dz * dz);
             if (far > ROLL_REACH + reg.bodyRadius[bk]!) continue;
             if (far > 1e-6 && castWorld(world, px, py, pz, dx / far, dy / far, dz / far, far) !== HIT_NONE) continue;
+            if (this.walled(rec, px, py, pz, bx, qy, bz)) continue;
             r.hit.push(ents.pid[i]!);
             this.rolled(rec, kind, i, px, pz, bx, qy, bz, far);
           }
@@ -491,6 +539,8 @@ export class Combat {
     const e = this.ctx.records.entOf.get(by.pid);
     if (e === undefined) return;
     src.x = ents.x[e]!; src.z = ents.z[e]!;
+    // A bite across a shell its biter does not pass is refused.
+    if (this.fields.table.rows > 0 && this.walled(by, ents.x[e]!, ents.y[e]! + world.reg.bodyHeight[ents.kind[e]!]! * 0.5, ents.z[e]!, point[0], point[1], point[2])) return;
     const hits = this.hits;
     this.land(src, target, zone, point[0], point[1], point[2], 0, undefined, !ongoing);
     if (!ongoing && this.hits > hits && this.last.damage > 0 && !this.last.killed) this.onCreatureHit.emit(by, target, attack, mode);
@@ -499,6 +549,8 @@ export class Combat {
   creatureStructure(by: EntityRecord, ref: number, attack: CreatureAttackDef, mode: CreatureModeDef | undefined, point: readonly [number, number, number], power: number): void {
     const world = this.ctx.world, e = this.ctx.records.entOf.get(by.pid);
     if (e === undefined) return;
+    const ents = world.ents;
+    if (this.fields.table.rows > 0 && this.walled(by, ents.x[e]!, ents.y[e]! + world.reg.bodyHeight[ents.kind[e]!]! * 0.5, ents.z[e]!, point[0], point[1], point[2])) return;
     this.hitStructure({ by, x: world.ents.x[e]!, z: world.ents.z[e]!, item: 0, base: attack.damage * power,
       type: DAMAGE_TYPES.indexOf(attack.type), quality: 1, draw: 1,
       attack: statOf(world.reg.defs[by.kind] as SpeciesDef, by.genome, STAT_MELEE, 1),
@@ -539,20 +591,24 @@ export class Combat {
     // A young creature's eye height scales with its size.
     if (!this.eye(e, this.eyeAt) && size !== 1) this.eyeAt[1] = ents.y[e]! + stanceEye(reg.move[kind]!, ents.stance[e]!) * size;
     const ox = this.eyeAt[0]!, oy = this.eyeAt[1]!, oz = this.eyeAt[2]!;
-    const what = castWorld(world, ox, oy, oz, d[0]!, d[1]!, d[2]!, reach);
+    // A shell the striker does not pass stops the blow there.
+    const table = this.fields.table;
+    const shell = table.rows > 0 ? table.ray(this.passOf(rec), ox, oy, oz, d[0]!, d[1]!, d[2]!, reach, world.tick) : Infinity;
+    const field = shell < reach ? table.hit : -1;
+    const what = castWorld(world, ox, oy, oz, d[0]!, d[1]!, d[2]!, field >= 0 ? shell : reach);
     const ref = rayHit.ref;
-    const worldT = rayHit.t;
+    const worldT = what === HIT_NONE && field >= 0 ? shell : rayHit.t;
     // A mount does not bite its rider, who sits where its jaws begin.
     const rider = c === null ? (this.riderOf?.(rec) ?? null) : null;
     this.spare = rider ? (this.ctx.records.entOf.get(rider.pid) ?? -1) : -1;
     this.biting = c === null;
-    const target = this.castBodies(e, ox, oy, oz, d[0]!, d[1]!, d[2]!, what === HIT_NONE ? reach : worldT, SWING_WIDTH * size);
+    const target = this.castBodies(e, ox, oy, oz, d[0]!, d[1]!, d[2]!, what === HIT_NONE && field < 0 ? reach : worldT, SWING_WIDTH * size);
     this.biting = false;
     this.spare = -1;
     // Only the nearest unobstructed body can receive the blow. Mounts gather into their own inventories.
     const gathers = rider ? (reg.defs[kind] as SpeciesDef).bite?.harvest : undefined;
     const corpses = this.corpses;
-    const body = corpses && (c || gathers === "carrion") ? corpses.cast(ox, oy, oz, d[0]!, d[1]!, d[2]!, target >= 0 ? this.t : what === HIT_NONE ? reach : worldT) : -1;
+    const body = corpses && (c || gathers === "carrion") ? corpses.cast(ox, oy, oz, d[0]!, d[1]!, d[2]!, target >= 0 ? this.t : what === HIT_NONE && field < 0 ? reach : worldT) : -1;
     const src = this.src;
     src.by = rec;
     src.x = ox;
@@ -589,7 +645,7 @@ export class Combat {
       landed = true;
       const damage = this.hitStructure(src, ref, ox + d[0]! * worldT, oy + d[1]! * worldT, oz + d[2]! * worldT);
       if (damage > 0 && wears) items.wear(rec, slot, 1);
-    }
+    } else if (what === HIT_NONE && field >= 0) this.strikeField(field, src, 1, false, ox + d[0]! * shell, oy + d[1]! * shell, oz + d[2]! * shell);
     if (c && landed) {
       const game = this.ctx.game, w = game.begin(S_EVENT);
       w.u8(EVENT_STRIKE);
@@ -753,7 +809,8 @@ export class Combat {
    * The nearest body a ray hits within `maxT`, other than `self`, as an entity index, or -1. `this.zone` and `this.t`
    * say where. With a `width`, rays that far off the middle one are tried when it misses. `at` is the tick to test
    * bodies at, now or one the history remembers. `sweep` is the ticks the ray took to cover `maxT`, for a segment of
-   * a flight, and each body is then met where it was along the way.
+   * a flight, and each body is then met where it was along the way. A `spareTeam` other than 0 is a team whose bodies it
+   * passes, as a mount's round passes its friends.
    */
   /** `castBodies`, passing through entity `spare` as well as `self`: a drone leaving its own rack. */
   castBodiesBesides(spare: number, self: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number): number {
@@ -762,7 +819,7 @@ export class Combat {
     try { return this.castBodies(self, ox, oy, oz, dx, dy, dz, maxT); } finally { this.spare = was; }
   }
 
-  castBodies(self: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, width = 0, at = this.ctx.world.tick, sweep = 0): number {
+  castBodies(self: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, width = 0, at = this.ctx.world.tick, sweep = 0, spareTeam = 0): number {
     const world = this.ctx.world;
     const ents = world.ents;
     const reg = world.reg;
@@ -804,6 +861,7 @@ export class Combat {
         if (fx * fx + fz * fz > (CHUNK_REACH + pad) * (CHUNK_REACH + pad)) continue;
         for (let i = ents.chunkHead[cz * dims.chunksX + cx]!; i >= 0; i = ents.next[i]!) {
           if (i === self || i === this.spare || (i === carrier && !reg.vehicle[ents.kind[i]!]?.breakablePanels) || (ents.flags[i]! & (F_ALIVE | F_PROP | F_HELD)) !== F_ALIVE) continue;
+          if (spareTeam !== 0 && ents.team[i] === spareTeam) continue;
           const kind = ents.kind[i]!;
           const h = reg.bodyHeight[kind]!;
           const rig = this.anims[kind]?.rig;
@@ -1115,6 +1173,8 @@ export class Combat {
   private dealt(by: EntityRecord | null): number {
     if (!by) return 1;
     const { rules, lists } = this.ctx;
+    // Something built: a mount, through its structure's record.
+    if (by.at >= 0) return rules.num("StructureDamageMultiplier");
     if (by.kind === this.survivor) return rules.num("PlayerDamageMultiplier");
     const tamed = by.team !== 0;
     return rules.num(tamed ? "TamedDinoDamageMultiplier" : "DinoDamageMultiplier") * (lists.multipliers(tamed ? "TamedDinoClassDamageMultipliers" : "DinoClassDamageMultipliers").get(by.kind) ?? 1);
@@ -1151,6 +1211,8 @@ export class Combat {
     const rules = this.ctx.rules;
     const pve = rules.on("serverPVE");
     if (by.team !== team) return pve;
+    // What a tribe built never harms the tribe, its blasts neither.
+    if (by.at >= 0) return true;
     if (rules.on(pve ? "bPvEDisableFriendlyFire" : "bDisableFriendlyFire")) return true;
     return type !== DMG_EXPLOSIVE && !rules.on("FullFriendlyFire");
   }
@@ -1202,6 +1264,9 @@ export class Combat {
     hit.zone = rules.on("HeadMultipliers") ? (reg.zoneMul[vkind]?.[zone] ?? 1) : 1;
     const self = by === victim;
     hit.rule = this.spared(by, victim.team, hit.type, self) ? 0 : this.dealt(by) * this.taken(victim) * (self ? rules.num("SelfDamageMultiplier") : 1);
+    if (src.mount && by) hit.rule *= this.mountScale * (this.creature[vkind] ? this.mountCreature(by) * rules.num("DinoTurretDamageMultiplier") : 1);
+    // Nothing inside a safe field is harmed.
+    if (this.fields.table.safe > 0 && this.fields.table.safeAt(ents.x[target]!, ents.y[target]! + reg.bodyHeight[vkind]! * 0.5, ents.z[target]!, world.tick)) hit.rule = 0;
     const bus = this.ctx.bus;
     if (bus.n[DAMAGE] !== 0 && hit.rule !== 0) hit.rule *= this.asked("body", victim.pid, reg.ids[vkind]!, victim.team, by, item, hit.type, zone);
     this.blow.victim = victim.pid;
@@ -1232,7 +1297,7 @@ export class Combat {
       else for (let k = 0; k < ARMOR_SLOTS; k++) if (vinv!.item[vinv!.armor + k] !== 0 && vinv!.dur[vinv!.armor + k]! > 0) items.wear(victim, vinv!.armor + k, Math.ceil(harm.wear / worn));
     }
 
-    const vc = this.clientOf(victim.pid);
+    const vc = src.mount && victim.kind !== this.survivor ? null : this.clientOf(victim.pid);
     const ax = src.x;
     const az = src.z;
     const vx = ents.x[target]!;
@@ -1249,6 +1314,7 @@ export class Combat {
       this.onHarm.emit(victim, taken);
     }
     this.hits++;
+    if (this.onFought && by && !self && hit.rule !== 0 && by.team !== victim.team) this.onFought(by.pid, by.team, victim.pid, victim.team);
     const last = this.last;
     last.by = by ? by.pid : 0;
     last.victim = victim.pid;
@@ -1274,7 +1340,8 @@ export class Combat {
     if (!present && !killed) return;
     const game = this.ctx.game;
     const shown = Math.min(65535, Math.max(taken > 0 ? 1 : 0, Math.round(taken)));
-    const ac = by ? this.clientOf(by.pid) ?? this.controllingRider(by) : null;
+    // A mount's owner is told nothing of its hits.
+    const ac = by && !src.mount ? this.clientOf(by.pid) ?? this.controllingRider(by) : null;
     if (ac) {
       const w = game.begin(S_EVENT);
       w.u8(EVENT_HIT);
@@ -1300,7 +1367,7 @@ export class Combat {
       w.bits(zone, 4);
       w.bool(side);
       if (killed) {
-        w.string(!by ? "someone" : by.name !== "" ? by.name.slice(0, 24) : speciesLabel(reg.ids[by.kind]!));
+        w.string(!by ? "someone" : (by.at >= 0 && this.nameOf ? this.nameOf(by) : by.name !== "" ? by.name : speciesLabel(reg.ids[by.kind]!)).slice(0, 24));
         w.u16(item);
         w.u16(Math.min(65535, Math.round(far * 10)));
       }
@@ -1339,6 +1406,8 @@ export class Combat {
     // A car's own contact sorts its blow (server/vehicle-contacts.ts struck); every other may stagger or fell the body.
     const flat = Math.sqrt(dx * dx + dz * dz);
     if (kind !== IMPACT_VEHICLE && flat > 1e-6) this.onBlow(target, kind, taken, dx / flat, dz / flat, y - ents.y[target]!, src.by);
+    // Watchers draw a mount's hits from its feed.
+    if (src.mount) return;
     // How hard, 0 to 255: a blow of IMPACT_FULL damage or more is the hardest. How far that moves a body is its client's to say by its weight.
     const strength = Math.min(255, Math.max(1, Math.round((taken / IMPACT_FULL) * 255)));
     const bone = aimed ? this.aimedBone : -1;
@@ -1370,6 +1439,8 @@ export class Combat {
     const t = structs.chunks[Math.floor(ref / 65536)];
     const slot = ref & 0xffff;
     if (!t || slot >= t.high || t.kind[slot] === 0) return 0;
+    if (src.mount && !this.mountsHarmStructures) return 0;
+    if (this.fields.table.safe > 0 && this.fields.table.safeAt(t.x[slot]!, t.y[slot]!, t.z[slot]!, world.tick)) return 0;
     // A city piece is of the kind the map placed, whatever form it has taken, and the city's own rules judge the hit.
     const city = this.city;
     const placed = city.kindOf(ref);
@@ -1475,6 +1546,10 @@ export class Combat {
     const dims = world.dims;
     const fade = (far: number): number => (far <= 1 ? 1 : far >= radius ? 0 : 1 - (far - 1) / (radius - 1));
     const base = src.base;
+    // The shells near that its attacker does not pass, kept apart from the table's own set while blows land.
+    const table = this.fields.table;
+    const near = table.rows > 0 ? table.gather(x, y, z, radius + BLAST_FIELD_PAD, world.tick, this.passOf(src.by)) : null;
+    const walls = near ? this.blastWalls.copy(near) : null;
     // Gather the bodies first, because a kill changes the chunk lists being walked.
     const found = this.found;
     const share = this.share;
@@ -1497,8 +1572,9 @@ export class Combat {
           if (i !== direct && distance2 >= reach * reach) continue;
           const mid = Math.sqrt(distance2);
           const far = i === direct ? 0 : Math.max(0, mid - reg.bodyRadius[kind]!);
-          // World geometry between the two shields the body.
+          // World geometry between the two shields the body, and so does a shell.
           if (i !== direct && mid > 0.5 && castWorld(world, x, y + 0.1, z, mx / mid, (my - 0.1) / mid, mz / mid, mid - 0.3) !== HIT_NONE) continue;
+          if (walls && i !== direct && shields(walls, x, y, z, x + mx, y + my, z + mz) >= 0) continue;
           found.push(i);
           share.push(fade(far));
         }
@@ -1513,6 +1589,16 @@ export class Combat {
       this.land(src, i, ZONE_NONE, ents.x[i]!, by, ents.z[i]!, Math.sqrt((ents.x[i]! - x) * (ents.x[i]! - x) + (by - y) * (by - y) + (ents.z[i]! - z) * (ents.z[i]! - z)));
     }
     src.base = base;
+    // A shell the blast went off outside takes it once, by the distance to it, where it stops blasts from outside.
+    if (walls) {
+      for (let k = 0; k < walls.n; k++) {
+        const gap = walls.gap[k]!;
+        if (gap < 0 || gap >= radius || (walls.flags[k]! & FIELD_STOP_IN) === 0) continue;
+        const r = walls.r[k]!, cx = walls.x[k]!, cy = walls.y[k]!, cz = walls.z[k]!;
+        const k2 = r / (r + gap);
+        this.strikeField(walls.id[k]!, src, fade(gap), true, cx + (x - cx) * k2, cy + (y - cy) * k2, cz + (z - cz) * k2);
+      }
+    }
     // A craft in the sky within reach takes it too (server/sky.ts).
     this.sky.blast(src, x, y, z, radius, world.tick);
     // Structures take the blast by the distance to their nearest point, so none wholly above or below its reach can.
@@ -1549,6 +1635,7 @@ export class Combat {
       const up = Math.abs(ly) - structs.halfYOf(kind) - STOREY_CLEAR;
       if (up > 0) far += up;
       if (far >= radius) continue;
+      if (walls && shields(walls, x, y, z, t.x[slot]!, t.y[slot]!, t.z[slot]!) >= 0) continue;
       found.push(ref);
       share.push(fade(far));
     }
@@ -1610,6 +1697,11 @@ export class Combat {
     const { world, records, progression, game } = this.ctx;
     const killer = by !== 0 ? records.byPid.get(by) : undefined;
     if (!killer || killer === rec || killer.dead) return;
+    // Something built earns nothing for a kill.
+    if (killer.at >= 0) {
+      this.onMountKill.emit(killer, rec);
+      return;
+    }
     const reg = world.reg;
     const def = reg.defs[rec.kind] as SpeciesDef;
     const level = rec.kind === this.survivor ? progression.levelOf(rec.xp) : (rec.genome?.level ?? 1);

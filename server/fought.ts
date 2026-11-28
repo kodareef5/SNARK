@@ -1,8 +1,7 @@
 // When each body last harmed or was harmed by another team: what a combat cooldown reads. Nothing steps it and nothing
 // saves it, so a restart forgets who was fighting.
 //
-// How Combat calls this: `Combat.land` calls `fought.mark(by.pid, by.team, victim.pid, victim.team, world.tick)` once a
-// hit has landed, with the host's `fought` (Host.fought) handed to Combat where it is made in server/host.ts.
+// Combat tells it through `Combat.onFought`, which the host binds to `mark`, once a blow between two teams has landed.
 
 import { friendly } from "./tribes.ts";
 
