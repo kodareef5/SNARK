@@ -4,6 +4,7 @@
 //       [--runs 1] [--out file.json] [--shots folder] <row> [<row> ...]
 //
 // A row is `name` or `name:key=value&key=value`: the page parameters added for that run (`off=clouds`, `level=20`).
+// The parameters come after the row's last colon, so a name may hold colons.
 // Each run opens the world's bench page (`?bench=1&sync=1&still=1`), puts the survivor at `--at` as a ghost looking
 // `--look`, waits for the bench to settle and measure, and prints the frame time on the page's clock. `sync=1` makes
 // each frame wait for the GPU, so the time is the frame's whole cost, not the display's pace.
@@ -73,7 +74,8 @@ try {
   // only moves in steps of the display's interval.
   console.log(`row${" ".repeat(28)}frame    p95  shown   ours  draws  triangles  share  canvas`);
   for (const row of rows) {
-    const [label, extra = ""] = row.split(":");
+    const cut = row.lastIndexOf(":"), named = cut >= 0 && row.slice(cut + 1).includes("=");
+    const label = named ? row.slice(0, cut) : row, extra = named ? row.slice(cut + 1) : "";
     for (let run = 0; run < runs; run++) try {
       const query = new URLSearchParams(extra);
       for (const [k, v] of [["bench", "1"], ["sync", "1"], ["still", "1"], ["trip", "1"], ["quick", "1"], ["name", name], ["tier", tier]] as const) if (!query.has(k)) query.set(k, v);
@@ -90,6 +92,15 @@ try {
         throw new Error(`"${line}" did not take`);
       };
       await say("enablecheats", "s.admin");
+      // No harm, or a bench survivor dies of thirst in a long run. The line turns it on or off, so it is said until it is on.
+      for (let k = 0; k < 6; k++) {
+        const lines = await tab.value<number>("snarkTrip.app.session.log.length");
+        await tab.value(`snarkTrip.app.session.text("god")`);
+        await Bun.sleep(600);
+        const said = await tab.value<string[]>(`snarkTrip.app.session.log.slice(${lines}).map((l) => l.text)`);
+        if (said.includes("god on")) break;
+        if (k === 5) throw new Error(`"god" did not take: ${said.join(" / ")}`);
+      }
       await say("ghost", "o.mode === 3");
       await say(`settime ${hour}`, "true");
       await say(`tp ${at[0]} ${at[1]} ${at[2]}`, `Math.hypot(o.x - ${at[0]}, o.z - ${at[2]}) < 5`);
@@ -98,13 +109,13 @@ try {
       const result = JSON.parse(await tab.value<string>("liveBench")) as Result;
       const where = await tab.value<number[]>("(() => { const o = snarkTrip.app.session.own, c = snarkTrip.app.controls; return [o.x, o.y, o.z, c.yaw, c.pitch]; })()");
       const off = Math.hypot(where[0]! - at[0]!, where[2]! - at[2]!);
-      if (shots && run === 0) await tab.shot(join(shots, `${label!.replace(/[^a-z0-9]+/gi, "-")}.png`));
-      done.push({ row: label!, run, result });
+      if (shots && run === 0) await tab.shot(join(shots, `${label.replace(/[^a-z0-9]+/gi, "-")}.png`));
+      done.push({ row: label, run, result });
       const f = result.frameMs, t = result.turn, g = result.gpuMs?.frame ?? { median: NaN, p95: NaN };
-      console.log(`${label!.padEnd(28)} ${g.median.toFixed(2).padStart(7)} ${g.p95.toFixed(2).padStart(6)} ${f.median.toFixed(2).padStart(6)} ${result.buildAndSubmitMs.median.toFixed(2).padStart(6)} ${String(Math.round(t.draws)).padStart(6)} ${String(Math.round(t.triangles)).padStart(10)} ${result.share.toFixed(3).padStart(6)}  ${result.canvas.join("x")}${result.waited.gaveUp ? "  (never settled)" : ""}${off > 5 ? `  (NOT at the place: ${off.toFixed(0)} m off)` : ""}`);
+      console.log(`${label.padEnd(28)} ${g.median.toFixed(2).padStart(7)} ${g.p95.toFixed(2).padStart(6)} ${f.median.toFixed(2).padStart(6)} ${result.buildAndSubmitMs.median.toFixed(2).padStart(6)} ${String(Math.round(t.draws)).padStart(6)} ${String(Math.round(t.triangles)).padStart(10)} ${result.share.toFixed(3).padStart(6)}  ${result.canvas.join("x")}${result.waited.gaveUp ? "  (never settled)" : ""}${off > 5 ? `  (NOT at the place: ${off.toFixed(0)} m off)` : ""}`);
     } catch (error) {
       // A row whose page breaks (a bench switch that does not compile) is said and passed over.
-      console.log(`${label!.padEnd(28)} failed: ${error instanceof Error ? error.message : String(error)}`);
+      console.log(`${label.padEnd(28)} failed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
   if (done[0]) console.log(`\n${done[0].result.renderer}`);
