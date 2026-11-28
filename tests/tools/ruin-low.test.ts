@@ -101,10 +101,12 @@ test("settling takes only what floats anew and keeps each building's run of piec
   const bay = (x: number): StaticPiece[] => [at("wall8", x, 1.4, -4), at("wall8", x, 1.4, 4), at("wall8", x - 4, 1.4, 0, 90), at("wall8", x + 4, 1.4, 0, 90), at("floor8", x, 2.8 - 0.2, 0)];
   const first = [...bay(0), at("floor8", 0, 10, 0)], second = bay(40), crate: StaticPiece = { kind: "core:crate", x: 20, y: 0, z: 0, yaw: 0 };
   const pieces = [...first, crate, ...second];
-  const records = [{ firstPiece: 0, blocks: first.length, y: 0 }, { firstPiece: first.length + 1, blocks: second.length, y: 0 }] as RuinRecord[];
-  // A plate laid floating by its layout stays; the same plate left floating by a later pass goes.
+  // A room on each roof, and one on the plate.
+  const room = (x: number, y: number): RuinRecord["rooms"][number] => ({ kind: "rooms", points: [{ x: x - 2, y, z: 0 }, { x: x + 2, y, z: 0 }] });
+  const records = [{ firstPiece: 0, blocks: first.length, y: 0, rooms: [room(0, 2.8), room(0, 10.2)], escapes: [], routes: [] }, { firstPiece: first.length + 1, blocks: second.length, y: 0, rooms: [room(40, 2.8)], escapes: [], routes: [] }] as unknown as RuinRecord[];
+  // A plate laid floating by its layout stays; the same plate left floating by a later pass goes, and the room on it.
   expect(settle(reg, pieces.slice(), records.map((r) => ({ ...r })), new Set([first[5]!]))).toEqual({});
   expect(settle(reg, pieces, records, new Set())).toEqual({ "core:zruin_floor8_concrete": 1 });
   expect(pieces).toEqual([...first.slice(0, 5), crate, ...second]);
-  expect(records.map((r) => [r.firstPiece, r.blocks])).toEqual([[0, 5], [6, 5]]);
+  expect(records.map((r) => [r.firstPiece, r.blocks, r.rooms.map((q) => q.points[0]!.y)])).toEqual([[0, 5, [2.8]], [6, 5, [2.8]]]);
 });
