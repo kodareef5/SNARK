@@ -6,9 +6,12 @@ import { KEY_MENU_BACK } from "../../client/core/ui/menu.ts";
 import { KEY_CONSOLE_INPUT } from "../../client/core/ui/console.ts";
 import { TAB_MAKE, type CharacterScreen } from "../../client/core/ui/character.ts";
 import * as touch from "../../client/core/ui/touch.ts";
+import { KEY_HOTBAR_RAIL } from "../../client/core/hud/hotbar.ts";
 import { K_IMAGE } from "../../client/core/ui/nodes.ts";
 import { IMAGE_TOUCH, I_CROUCH, I_JUMP, I_MELEE, I_PRONE, I_RELOAD, I_VIEW } from "../../client/core/ui/touch-art.ts";
 import { KEY_ZONE_LOOK, KEY_ZONE_MOVE } from "../../client/core/touch.ts";
+import { EMOTE_NUMBER } from "../../shared/anim/emotes.ts";
+import type { EmoteMenu } from "../../client/core/ui/emotes.ts";
 import { V_FOOD } from "../../shared/sim/vitals.ts";
 import { Harness } from "../fixtures/net.ts";
 import { CMD_SELECT } from "../../shared/net/protocol.ts";
@@ -231,6 +234,26 @@ test("A press on the world shuts the dock, by mouse and by finger", () => {
   expect(phone.dock.isOpen()).toBe(false);
 });
 
+test("An empty shelf follows a drag and its reversal on the next frame", () => {
+  const { app, run, pointer, point } = survivor(true);
+  const f = app.ui.frame, key = KEY_DOCK_SLOT, at = point(key);
+  const belt = app.hud.dockBelt!;
+  const rail = f.images[f.find(KEY_HOTBAR_RAIL)!.image]!;
+  const version = rail.version;
+  pointer(0, key, at);
+  for (const dx of [60, -30]) {
+    pointer(2, key, { x: at.x + dx / f.unit, y: at.y });
+    expect(belt.focus).not.toBeNull();
+    const phase = belt.phase;
+    run(34);
+    const moved = (point(key).x - at.x) * f.unit;
+    expect(Math.abs(moved - dx)).toBeLessThan(11);
+    expect(belt.phase).toBe(phase);
+    expect(rail.version).toBe(version);
+  }
+  pointer(1, key, at);
+});
+
 test("The phone shelf wraps the ten slots under a thumb and cancels upward swipes", () => {
   const { app, run, pointer, point, dock } = survivor(true);
   const f = app.ui.frame;
@@ -325,6 +348,26 @@ test("A family's leaves fan out beside it and a swipe along them changes the one
   expect(dock.page).toBe("gestures");
   expect(pressed).toEqual([]);
   expect(names()).toContain("Point");
+});
+
+test("The action fan plays a gesture and reports a refused repeat", () => {
+  const { app, h, run, tap, pull } = survivor(true);
+  const emotes = app.ui.screen<EmoteMenu>("emotes");
+  let requests = 0;
+  const chars = app.scene!.characters, want = chars.wantEmotes.bind(chars);
+  chars.wantEmotes = () => { requests++; want(); };
+  pull();
+  tap(KEY_FIELD_HUB + 3);
+  run(400);
+  tap(KEY_FIELD_LEAF + 3);
+  run(400);
+  expect(requests).toBeGreaterThan(0);
+  tap(KEY_FIELD_LEAF);
+  run(80);
+  expect(h.host.emotes.playingOf(h.ent(app.session))).toBe(EMOTE_NUMBER.get("wave")!);
+  tap(KEY_FIELD_HUB + 3);
+  run(100);
+  expect(emotes.notice).toBe("Wait a moment before another emote");
 });
 
 test("The corner help opens touch controls and Back returns to the field", () => {

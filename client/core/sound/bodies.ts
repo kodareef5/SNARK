@@ -95,11 +95,7 @@ export class BodySounds {
     const st = this.st;
     for (let i = 0; i < remote.count; i++) {
       const id = remote.id[i]!;
-      if (id === ownId && isSurvivor(remote.kind[i]!)) {
-        // The player's own emote is said at the ear.
-        if (remote.emote[i] !== this.own.emote) this.said(remote.emote[i]!, this.own, survivor, -1, 0, 0, 0, selfFemale ? 1 : 0, true, hear);
-        continue;
-      }
+      if (id === ownId) continue;
       if (!isSurvivor(remote.kind[i]!) || (remote.flags[i]! & 8) !== 0) continue;
       const x = remote.x[i]!;
       const y = remote.y[i]!;
@@ -132,10 +128,12 @@ export class BodySounds {
     for (const [id, w] of this.walkers) if (w.seen !== frame) this.walkers.delete(id);
     if (!self) {
       this.ownKnown = false;
+      this.own.emote = 0;
       return;
     }
     const w = this.own;
     const sex = selfFemale ? 1 : 0;
+    if (remote.ownEmote !== w.emote) this.said(remote.ownEmote, w, survivor, -1, 0, 0, 0, sex, true, hear);
     if (!this.ownKnown) {
       this.ownKnown = true;
       w.x = self.x;

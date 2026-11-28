@@ -93,7 +93,6 @@ export class UiView {
       const key = Number((e.target as HTMLElement).dataset?.k ?? 0);
       if (e.detail === 0 && key) events.pointer(0, key, 0, 0, 0, 0);
     });
-    root.addEventListener("contextmenu", (e) => e.preventDefault());
   }
 
   /** Scales so the canvas is `heightPx` tall. Writes only what changed. */
