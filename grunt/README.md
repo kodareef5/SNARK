@@ -29,7 +29,8 @@ the [grunt protocol](protocol.md). Everything that decides is here, as [the plan
 lays out. The Director (Pi's conversation) starts skills and hears reports. The runtime runs
 skills as tasks on its own tick, with monitors that raise signals, an arbiter that interrupts
 and resumes, and policies that answer decision points. The body is the only part that sends
-controls. One Pi instance is one character.
+controls. One Pi instance is one character. The Director can inspect the character's
+level, experience and unspent points in `game_look` and train an attribute with `game_do level_up`.
 
 | Files | What they are |
 | --- | --- |

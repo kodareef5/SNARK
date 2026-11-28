@@ -494,6 +494,17 @@ export function* gather(ctx: SkillContext, args: Record<string, unknown>): Run<S
 
 // --- Building: grunt/build.ts -------------------------------------------------------------------------------
 
+function* levelUp(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
+  const stat = String(args.stat ?? "");
+  const stats = ctx.belief.levelStats;
+  if (!stats.length) return { status: "blocked", summary: "This survivor has no trainable attributes." };
+  if (!stats.includes(stat)) return { status: "blocked", summary: `Choose a stat from ${stats.join(", ")}.` };
+  const [outcome] = yield* ctx.body.settle(ctx.body.act([{ control: "level_up", stat }], `raise ${stat}`));
+  if (outcome?.status === "completed") return { status: "done", summary: `Spent one stat point on ${stat}.`, data: { raised: stat } };
+  const reason = outcome?.detail?.reason ?? outcome?.code ?? "no confirmation from the game";
+  return { status: "blocked", summary: `Could not raise ${stat}: ${reason}.`, data: { reason } };
+}
+
 export function* craft(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
   const item = String(args.item ?? ""), count = Math.max(1, Number(args.count ?? 1));
   const recipe = ctx.belief.inventory?.craftable.find((r) => r.item === item);
@@ -598,6 +609,7 @@ export const SKILLS: Record<string, Skill> = {
     name: "build", describe: "Build a base from the library (blueprint) or a layout you write (game_blueprints shows both): it checks the whole plan with the game, finds ground where it fits, crafts the pieces and places them section by section through the game's build helper. check: true only checks (fit, what is built, the bill). Stopped on a piece, it says which and why; take it up again with resume.",
     params: { blueprint: "a library name (or one captured)", layout: "a layout object, in place of blueprint", tier: "thatch | wood | stone (default wood)", x: "number: where its middle goes (default: in front of you)", z: "number", facing: "n | e | s | w: the side its front faces (default: toward you)", base: "extend this base (its id, or any piece of it: a door you see): the layout on its grid", side: "n | e | s | w: with base, the layout goes flush against the base's side", at_cell: "[i, j]: with base, where on its grid the layout's 0, 0 goes", replace: "boolean: swap pieces of another form for the layout's", strict: "boolean: fail rather than substitute what the game or tier lacks", check: "boolean: only check", section: "pieces a step (default 30)" }, body: true, run: build,
   },
+  level_up: { name: "level_up", describe: "Spend one available survivor stat point.", params: { stat: "an attribute from game_look's progression.level_stats" }, body: false, run: levelUp },
   craft: { name: "craft", describe: "Craft items from the inventory, by the recipes the inventory screen shows.", params: { item: "item name", count: "number" }, body: false, run: craft },
   say: { name: "say", describe: "Say a line in chat.", params: { text: "string", channel: "local | global | group" }, body: false, run: say },
   give: {

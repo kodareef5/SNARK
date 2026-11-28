@@ -147,3 +147,40 @@ test("give puts what it gathered at its owner's feet, and it goes to a pin and t
   expect(back.status).toBe("done");
   expect(Math.hypot(t.s.own.x - (t.g.x + 25), t.s.own.z - (t.g.z + 15))).toBeLessThan(8);
 });
+
+test("a grunt sees its earned points and can spend one to carry a heavier load", async () => {
+  const t = await team();
+  const spend = async (stat: string) => {
+    const task = t.rt.start("level_up", { stat });
+    expect(await t.until(() => task.status !== "running", 3000)).toBe(true);
+    return task.result!;
+  };
+  expect(t.rt.summary().progression).toMatchObject({ level: 1, stat_points: 0 });
+  expect(t.rt.belief.levelStats).toContain("weight");
+  expect(t.rt.belief.levelStats).not.toContain("torpidity");
+  expect((await spend("weight")).summary).toMatch(/no level points/);
+
+  t.h.say(t.s, "addxp 5");
+  t.run(300);
+  const { level, xp, statPoints, engramPoints } = t.s.progress;
+  expect(statPoints).toBe(1);
+  expect(t.rt.summary().progression).toMatchObject({ level, xp, stat_points: statPoints, engram_points: engramPoints });
+  expect((await spend("torpidity")).status).toBe("blocked");
+  expect(t.s.progress.statPoints).toBe(statPoints);
+
+  const [empty, before] = t.rt.belief.self!.vitals.weight!;
+  const stone = t.s.registry.index.get("core:stone")!;
+  t.h.say(t.s, `give stone ${Math.ceil((before + 1 - empty) / t.s.registry.weight[stone]!)}`);
+  expect(await t.until(() => t.rt.belief.self!.status.includes("overloaded"), 3000)).toBe(true);
+  const loaded = t.rt.belief.self!.vitals.weight![0];
+  expect(await spend("weight")).toMatchObject({ status: "done", data: { raised: "weight" } });
+  expect(await t.until(() => t.rt.belief.self?.stat_points === 0, 3000)).toBe(true);
+  const weight = t.rt.belief.self!.vitals.weight!;
+  expect(weight[0]).toBe(loaded);
+  expect(weight[1]).toBeGreaterThan(loaded);
+  expect(t.rt.belief.self!.status).not.toContain("overloaded");
+  t.run(1200);
+  expect(t.rt.belief.inventory?.weight).toEqual(weight);
+  expect(t.rt.summary().progression).toMatchObject({ stat_points: 0, engram_points: engramPoints });
+  expect((await spend("health")).summary).toMatch(/no level points/);
+});

@@ -81,6 +81,7 @@ import {
   OWN_STATION,
   OWN_PROGRESSION,
   OWN_XP,
+  OWN_WEIGHT,
   OWN_STRUCTURES,
   OWN_RESPAWN,
   CHOOSE_ARRIVED,
@@ -816,6 +817,7 @@ export class ClientSession {
   private rows: RowCoder | null = null;
   /** The frames the server has defined to this session, for one this store let go with its last row and a row names again. */
   private readonly framesTold = new FramesTold();
+  carryWeight: [number, number] | null = null;
   readonly progress = { xp: 0, level: 1, statPoints: 0, engramPoints: 0, engrams: [] as number[], jobs: [] as { item: number; left: number; doneAt: number }[], version: 0 };
   /** Resource nodes around the body, filled from the map minus those the server reports used up. */
   nodeField: NodeField | null = null;
@@ -2331,6 +2333,13 @@ export class ClientSession {
         if (r.overflow) return;
         s.structuresNear = have;
         s.structuresCap = cap;
+      },
+    });
+    ownKinds.add({
+      kind: OWN_WEIGHT,
+      read(s, r) {
+        const load = r.f32(), capacity = r.f32();
+        if (!r.overflow) s.carryWeight = [load, capacity];
       },
     });
     ownKinds.add({
