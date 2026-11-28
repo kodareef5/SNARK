@@ -66,6 +66,28 @@ export function partsInFrame(parts: readonly RulePart[], frame: Frame, toLattice
   }) }));
 }
 
+/**
+ * A building's facts with only the parts that hold an 8 m tile of its frame, the tiles its layouts stand: a sliver or a
+ * spire thinner than a tile lays nothing, so it neither makes the building a tower nor sets its height.
+ */
+export function layableFacts(facts: Facts, frame: Frame, toLattice: (e: number, n: number) => [number, number]): Facts {
+  const parts = facts.label.parts;
+  if (!parts?.length) return facts;
+  const tiles = tilesOf(frame, 8);
+  const framed = partsInFrame(parts.map((p) => ({ ring: p.ring as [number, number][], height: p.height_m })), frame, toLattice);
+  const kept = parts.filter((_, k) => tiles.some((t) => inRing(t.u, t.v, framed[k]!.ring)));
+  if (kept.length === parts.length) return facts;
+  const rest = facts.label.rest_m ?? null;
+  const height = Math.max(rest ?? 0, ...kept.map((p) => p.height_m)) || facts.height;
+  return { ...facts, height, label: { ...facts.label, height_m: height, parts: kept.length ? kept : undefined, rest_m: kept.length ? rest : undefined } };
+}
+
+/** The floor a group of buildings stands on: the median of the ground under all their 4 m tiles, at least 0.5 m. */
+export function floorOf(frames: readonly Frame[], groundAt: (x: number, z: number) => number): number {
+  const samples = frames.flatMap((fr) => tilesOf(fr, 4).map((t) => { const [x, z] = worldPoint(fr, t.u, t.v); return groundAt(x, z); })).sort((a, b) => a - b);
+  return Math.max(.5, Math.round((samples[Math.floor(samples.length / 2)] ?? groundAt(frames[0]!.x, frames[0]!.z)) * 16) / 16);
+}
+
 export function makeRuins(site: Site): StaticPiece[] {
   if (site.world.heaps !== false) return [];
   const v = vocabulary(site.source);
@@ -84,7 +106,8 @@ export function makeRuins(site: Site): StaticPiece[] {
   const unplaced = named.filter((p) => !primary.has(p.footprint));
   if (unplaced.length > 0) throw new Error(`named places on no footprint of this map (ruins/places.json): ${unplaced.map((p) => p.name).join(", ")}`);
   const facts = resolveLabels(primary, data, v);
-  const factsOf = (f: Footprint): Facts => polygonFacts(facts.get(f.building.row)!, f.building.polygon);
+  const factsMade = new Map<number, Facts>();
+  const factsOf = (f: Footprint): Facts => factsMade.get(f.building.id) ?? factsMade.set(f.building.id, layableFacts(polygonFacts(facts.get(f.building.row)!, f.building.polygon), frames.get(f.building.id)!, site.toLattice)).get(f.building.id)!;
   // A tower drawn standing in another building (labels' host) stands on its floor: the buildings so joined share one base.
   const rootOf = (row: number): number => hostRoot(data.labels, row);
   const joined = new Map<number, Footprint[]>();
@@ -182,14 +205,10 @@ export function makeRuins(site: Site): StaticPiece[] {
       continue;
     }
     const original = p.frame;
-    const ground = (fr: Frame): number[] => tilesOf(fr, 4).map((t) => { const [x, z] = worldPoint(fr, t.u, t.v); return site.groundAt(x, z); });
-    const samples = ground(original).sort((a, b) => a - b);
+    const samples = tilesOf(original, 4);
     const root = rootOf(f.building.row); const group = joined.get(root);
-    if (group && !groupBase.has(root)) {
-      const all = group.flatMap((g) => ground(frames.get(g.building.id)!)).sort((a, b) => a - b);
-      groupBase.set(root, Math.max(.5, Math.round((all[Math.floor(all.length / 2)] ?? site.groundAt(original.x, original.z)) * 16) / 16));
-    }
-    const base = group ? groupBase.get(root)! : Math.max(.5, Math.round((samples[Math.floor(samples.length / 2)] ?? site.groundAt(original.x, original.z)) * 16) / 16);
+    if (group && !groupBase.has(root)) groupBase.set(root, floorOf(group.map((g) => frames.get(g.building.id)!), site.groundAt));
+    const base = group ? groupBase.get(root)! : floorOf([original], site.groundAt);
     const frame = bridgeHoles(original, corridors(original), base, rule.height);
     let built: Mason | null = null; let detail = 0; let approaches: Approach[] = [];
     const target = rule.recipe === "tower" && rule.height >= v.circulation.tallAbove ? v.circulation.tall : rule.recipe === "tower" && rule.height >= v.circulation.towerAbove ? v.circulation.tower : v.circulation.ordinary;

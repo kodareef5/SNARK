@@ -288,42 +288,50 @@ crs = '+proj=tmerc +lat_0=0 +lon_0=0 +k=1 +x_0=0 +y_0=0 +ellps=WGS84 +units=m +n
 back = Transformer.from_crs(crs, 4326, always_xy=True)
 for d in ('base', 'blocks', 'raw/osm'): (root / d).mkdir(parents=True)
 (root / 'map.json').write_text(json.dumps({'crs_wkt': crs, 'crs_proj': crs, 'bounds': [-1000, -1000, 1000, 1000], 'grid_samples': [1001, 1001], 'spacing_m': 2, 'frame': [2048, 2048]}))
-(root / 'city.json').write_text(json.dumps({'height_units': 'metres', 'footprints': {}}))
 box = lambda x0, y0, x1, y1: [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]
 ell = [[100, 0], [160, 0], [160, 20], [120, 20], [120, 60], [100, 60], [100, 0]]
 feet = {1: [box(0, 0, 60, 60)], 2: [ell], 3: [box(125, 25, 160, 60)], 6: [box(300, 0, 400, 100), box(410, 0, 414, 4)], 7: [box(416, 0, 440, 4)], 8: [box(500, 0, 520, 20), box(530, 0, 550, 20)],
         501: [box(600, 0, 620, 20)], 502: [box(620, 0, 660, 20)], 511: [box(700, 0, 720, 20)], 512: [box(720, 0, 800, 40)], 513: [box(760, 10, 780, 30)],
-        9: [box(900, 0, 960, 40)], 10: [box(-200, 0, -180, 20)]}
+        9: [box(900, 0, 960, 40)], 10: [box(-200, 0, -180, 20)], 11: [box(-300, 0, -260, 40)], 12: [box(-400, 0, -340, 40)], 13: [box(-500, 0, -460, 40)]}
 # Pieces of split footprints, their survey their parent's: a tower the survey measured beside a podium, and a tower the
 # survey missed on its podium, with another standing in it.
 pieces = {501: (50, 91), 502: (50, 92), 511: (51, 93), 512: (51, 94), 513: (51, 95)}
 props = lambda k: {'id': k, **({'parent': pieces[k][0], 'osm_way': pieces[k][1]} if k in pieces else {}), **({'host': 94} if k == 513 else {})}
 geo = lambda rings: {'type': 'Polygon', 'coordinates': [rings[0]]} if len(rings) == 1 else {'type': 'MultiPolygon', 'coordinates': [[r] for r in rings]}
 (root / 'base/buildings.geojson').write_text(json.dumps({'type': 'FeatureCollection', 'features': [{'type': 'Feature', 'geometry': geo(r), 'properties': props(k)} for k, r in feet.items()]}))
-survey = {501: 100, 502: 100, 511: 26, 512: 26, 513: 26}
+survey = {501: 100, 502: 100, 511: 26, 512: 26, 513: 26, 12: 8, 13: 30}
 (root / 'base/buildings_attributes.json').write_text(json.dumps({'fields': ['OBJECTID', 'HEIGHT', 'OCC_CLS', 'PRIM_OCC'], 'rows': [[k, survey.get(k, 20), None, None] for k in feet]}))
 lonlat = lambda ring: [dict(zip(('lon', 'lat'), back.transform(x, y))) for x, y in ring]
 ways = {11: (box(0, 0, 60, 60), {'height': '20'}), 12: (box(10, 10, 30, 30), {'height': '120'}), 21: (ell, {'height': '30'}), 31: (box(125, 25, 160, 60), {'height': '8'}),
         81: (box(500, 0, 520, 20), {'height': '10'}), 82: (box(530, 0, 550, 20), {'height': '40'}),
-        91: (box(600, 0, 620, 20), {'height': '110'}), 92: (box(620, 0, 660, 20), {}), 93: (box(700, 0, 720, 20), {'height': '350'}), 94: (box(720, 0, 800, 40), {}), 95: (box(760, 10, 780, 30), {'height': '120'})}
+        91: (box(600, 0, 620, 20), {'height': '110'}), 92: (box(620, 0, 660, 20), {}), 93: (box(700, 0, 720, 20), {'height': '350'}), 94: (box(720, 0, 800, 40), {}), 95: (box(760, 10, 780, 30), {'height': '120'}),
+        111: (box(-262, 0, -200, 40), {'height': '90', 'name': 'Sliver Hall'})}
 outlines = [{'type': 'way', 'id': w, 'tags': {'building': 'yes', **t}, 'geometry': lonlat(r)} for w, (r, t) in ways.items()]
 (root / 'raw/osm/buildings.json').write_text(json.dumps({'elements': outlines}))
 centre = lambda g: {'lat': (min(p['lat'] for p in g) + max(p['lat'] for p in g)) / 2, 'lon': (min(p['lon'] for p in g) + max(p['lon'] for p in g)) / 2}
 (root / 'raw/osm/all.json').write_text(json.dumps({'elements': [{'type': 'way', 'id': o['id'], 'tags': o['tags'], 'center': centre(o['geometry'])} for o in outlines]}))
 # A podium drawn as a part, a tower standing on it from 20 m, and a canopy part, which is no volume.
-parts = [(box(900, 0, 960, 40), {'height': '20'}), (box(910, 10, 930, 30), {'min_height': '20', 'height': '80'}), (box(940, 0, 960, 10), {'building:part': 'roof', 'height': '6'})]
+# A raised part over a lower building (a skybridge over its court) is left out; two parts under a reviewed storeys count.
+parts = [(box(900, 0, 960, 40), {'height': '20'}), (box(910, 10, 930, 30), {'min_height': '20', 'height': '80'}), (box(940, 0, 960, 10), {'building:part': 'roof', 'height': '6'}),
+         (box(-390, 10, -370, 30), {'min_height': '20', 'height': '30'}), (box(-500, 0, -480, 40), {'height': '10'}), (box(-480, 0, -460, 40), {'height': '30'})]
 (root / 'raw/osm/features.json').write_text(json.dumps({'elements': [{'type': 'way', 'id': 900 + k, 'tags': {'building:part': 'yes', **t}, 'geometry': lonlat(r)} for k, (r, t) in enumerate(parts)]}))
 where = lambda x, y: list(back.transform(x, y))
 (root / 'blocks/heights.authored.json').write_text(json.dumps([{'name': 'Kiosk', 'at': where(412, 2), 'set': {'height_m': 9, 'height_from': 'reviewed_source'}},
-                                                               {'name': 'Hall', 'at': where(-190, 10), 'set': {'levels': 12}}]))
-run = subprocess.run([sys.executable, '-I', 'tools/mapdata/labels.py', str(root)], capture_output=True, text=True)
-assert run.returncode == 0, run.stderr
-L = json.loads((root / 'blocks/labels.json').read_text())
+                                                               {'name': 'Hall', 'at': where(-190, 10), 'set': {'levels': 12}}, {'name': 'Shed', 'at': where(-490, 20), 'set': {'levels': 2}}]))
+def labels(unit):
+    (root / 'city.json').write_text(json.dumps({'height_units': unit, 'footprints': {}}))
+    run = subprocess.run([sys.executable, '-I', 'tools/mapdata/labels.py', str(root)], capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    return json.loads((root / 'blocks/labels.json').read_text())
+# A feet city reads a polygon's bare height by the survey's word too.
+print(labels('feet')['8']['polygons'])
+L = labels('metres')
 print(L['1']['height_m'], L['1']['rest_m'], [p['height_m'] for p in L['1']['parts']], L['1']['kind'])
 print(L['2']['height_m'], L['3']['height_m'], L['6']['height_m'], L['7']['height_m'], L['8']['polygons'])
 print(L['502']['height_m'], L['512']['height_m'], L['501'].get('outline'), L['513'].get('host'), L['513']['height_m'])
 print(L['9']['height_m'], L['9']['rest_m'], sorted(p['height_m'] for p in L['9']['parts']), L['10']['height_m'], L['10']['height_from'])
-`).trim()).toBe("120.0 20.0 [120.0] tower\n30.0 8.0 9 20.0 [{'height_m': 10.0, 'rest_m': 10.0}, {'height_m': 40.0, 'rest_m': 40.0}]\nNone 26.0 True 512 120.0\n80.0 20.0 [20.0, 80.0] 48.0 reviewed_levels");
+print([L['11'][k] for k in ('name', 'height_m')], 'parts' in L['11'], L['12']['height_m'], 'parts' in L['12'], [L['13'][k] for k in ('height_m', 'height_from')], 'parts' in L['13'])
+`).trim()).toBe("[{'height_m': 10.0, 'rest_m': 10.0}, {'height_m': 40.0, 'rest_m': 40.0}]\n120.0 20.0 [120.0] tower\n30.0 8.0 9 20.0 [{'height_m': 10.0, 'rest_m': 10.0}, {'height_m': 40.0, 'rest_m': 40.0}]\nNone 26.0 True 512 120.0\n80.0 20.0 [20.0, 80.0] 48.0 reviewed_levels\n[None, 20.0] False 8.0 False [8.0, 'reviewed_levels'] False");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

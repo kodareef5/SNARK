@@ -22,7 +22,7 @@ from shapely.strtree import STRtree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import Map, relation_polygon  # noqa: E402
-from units import STOREY_M, is_bare, metres, reading, storeys  # noqa: E402
+from units import STOREY_M, is_bare, metres, raised, reading, storeys  # noqa: E402
 
 # In a city whose bare heights are feet, a bare height stays metres where the survey measured the building this tall or
 # taller and the number is under FEET_RATIO[0] times the survey's (towers mapped by hand), or where it is near the
@@ -32,8 +32,11 @@ FEET_RATIO = (2.6, 4.2)
 NEAR_SURVEY = (0.7, 1.4)
 # An outline is a footprint's own where it covers this share of the footprint; one covering less stands in it as a part.
 OWN_SHARE = 0.2
-# A part stands apart from the rest of its footprint where their heights differ by this much.
+# Another outline or a part is a footprint's where this share of it stands in the footprint, and no less.
+HOME_SHARE = 0.25
+# A part stands apart from the rest of its footprint where their heights differ by this much, and no smaller than this.
 PART_STEP_M = 2.0
+PART_LEAST_M2 = 32
 SLIVER_M2 = 8
 # A piece's survey height is its parent's: it does not take it where it matches, within this share, a sibling's own
 # height that is a tower's, since the survey then measured that tower.
@@ -132,9 +135,14 @@ def overlaps(foot_geoms, others):
     return out
 
 
-def homes(overlap):
-    """Each of the others' footprint: the one it overlaps most."""
-    return {o: max(hits, key=lambda h: (h[1], -h[0]))[0] for o, hits in overlap.items() if hits}
+def homes(overlap, areas, least=HOME_SHARE):
+    """Each of the others' footprint: the one it overlaps most, where that holds `least` of its area."""
+    out = {}
+    for o, hits in overlap.items():
+        f, a = max(hits, key=lambda h: (h[1], -h[0]))
+        if a >= least * areas[o]:
+            out[o] = f
+    return out
 
 
 def holder(foot_geoms, tree, x, y):
@@ -211,7 +219,7 @@ def main():
     outline_at = {key: k for k, (key, _, _) in enumerate(outlines)}
     roofs = {k for k, (_, _, t) in enumerate(outlines) if t.get("building") == "roof"}
     hit = overlaps(geoms, [g for _, g, _ in outlines])
-    home = homes(hit)
+    home = homes(hit, [g.area for _, g, _ in outlines])
     on_foot = collections.defaultdict(list)
     for o, hits in hit.items():
         for f, a in hits:
@@ -221,7 +229,7 @@ def main():
         homed[f].append(o)
     feature_path = m.raw / "osm/features.json"
     parts = shapes_of(json.loads(feature_path.read_text())["elements"], to_map, lambda t: "building:part" in t and t.get("building:part") != "roof") if feature_path.exists() else []
-    part_home = homes(overlaps(geoms, [g for _, g, _ in parts]))
+    part_home = homes(overlaps(geoms, [g for _, g, _ in parts]), [g.area for _, g, _ in parts])
     parts_on = collections.defaultdict(list)
     for p, f in part_home.items():
         parts_on[f].append(p)
@@ -243,7 +251,7 @@ def main():
     tagged = collections.defaultdict(list)
     for i in range(len(feats)):
         if inherited[i] and own[i] is not None:
-            h = own_height(outlines[own[i]][2], None, True, unit)[0]
+            h = own_height(outlines[own[i]][2], survey_of(i), True, unit)[0]
             if h:
                 tagged[props[i]["parent"]].append(h)
 
@@ -270,17 +278,28 @@ def main():
         stood = []
         foot = geoms[i]
         sources = [(parts[p][1], parts[p][2]) for p in parts_on.get(i, [])]
+        # An outline raised over the ground (a skybridge) is no volume of this building's, as the split has it.
         if i not in linked:
-            sources += [(outlines[o][1], outlines[o][2]) for o in homed.get(i, []) if o != own[i] and o not in roofs]
+            sources += [(outlines[o][1], outlines[o][2]) for o in homed.get(i, []) if o != own[i] and o not in roofs and not raised(outlines[o][2], unit)]
+        held = []
         for g, t in sources:
             got = bare_reading(t.get("height"), unit, survey)
             ph = got[0] if got and got[0] else (round(storeys(t.get("building:levels")) * STOREY_M, 1) if storeys(t.get("building:levels")) else None)
             if not ph or ph < 2:
                 continue
             clipped = make_valid(g.intersection(foot))
-            ring = ring_of(clipped) if clipped.area >= SLIVER_M2 else None
+            ring = ring_of(clipped) if clipped.area >= PART_LEAST_M2 else None
             if ring:
-                stood.append({"ring": ring, "height_m": ph, **({"name": t["name"]} if t.get("name") else {})})
+                held.append((clipped, ph, t))
+        # A part raised over the ground stands from it where the building or a part on the ground reaches its foot: a
+        # setback over its podium; one over less (a skybridge over a court) would stand as a column, and is left out.
+        for clipped, ph, t in held:
+            if raised(t, unit):
+                foot_m = metres(t.get("min_height"), unit) or (storeys(t.get("building:min_level")) or 0) * STOREY_M
+                under = max([h or 0] + [q for c, q, u in held if not raised(u, unit) and c.intersection(clipped).area > .5 * clipped.area])
+                if under < foot_m - 1:
+                    continue
+            stood.append({"ring": ring_of(clipped), "height_m": ph, **({"name": t["name"]} if t.get("name") else {})})
         # Parts that all stand at the building's own height stand apart from nothing.
         if all(abs(p["height_m"] - (h or 0)) < PART_STEP_M for p in stood):
             stood = []
@@ -373,7 +392,7 @@ def main():
             row["polygons"] = []
             for g in polys:
                 best = max(((shapely.area(shapely.intersection(outlines[o][1], g)) / (g.area or 1), o) for o, _ in on_foot.get(i, []) if o not in roofs), default=(0, None))
-                ph = own_height(outlines[best[1]][2], None, inherited[i], unit)[0] if best[0] >= OWN_SHARE else None
+                ph = own_height(outlines[best[1]][2], survey_of(i), inherited[i], unit)[0] if best[0] >= OWN_SHARE else None
                 inside = [p["height_m"] for p in stood if g.covers(Polygon(p["ring"]).representative_point())]
                 row["polygons"].append({"height_m": max([ph or h or 0] + inside) or None, "rest_m": ph or h})
         out[str(fid)] = row
@@ -392,14 +411,15 @@ def main():
             i = holder(geoms, tree, e, n)
             if i is None: raise ValueError(f"heights.json: no footprint holds {correction['name']} {correction['at']}")
             row = out[str(ids[i])]
+            was = row["height_m"]
             row.update(correction["set"])
-            # A reviewed height is the building's: its parts' own heights give way to it.
-            if "height_m" in correction["set"]:
-                row.pop("parts", None); row.pop("rest_m", None); row.pop("polygons", None)
             # Reviewed storeys stand where the height kept disagrees with them by more than half.
             lv = correction["set"].get("levels")
             if lv and "height_m" not in correction["set"] and (not row["height_m"] or min(row["height_m"], lv * STOREY_M) < .5 * max(row["height_m"], lv * STOREY_M)):
                 row["height_m"], row["height_from"] = round(lv * STOREY_M, 1), "reviewed_levels"
+            # A reviewed height is the building's: its parts' own heights give way to it.
+            if "height_m" in correction["set"] or row["height_m"] != was:
+                row.pop("parts", None); row.pop("rest_m", None); row.pop("polygons", None)
             kept += 1
         print(f"heights: {kept} reviewed corrections set, of {len(corrections)}")
     (here / "labels.json").write_text(json.dumps(out, indent=0, ensure_ascii=False))
