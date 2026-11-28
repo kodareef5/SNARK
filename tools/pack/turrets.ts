@@ -96,8 +96,8 @@ interface Head {
   mark: number;
 }
 
-const AUTO: Head = { id: "core:turret_auto_head", ring: 0.3, up: 0.1, ahead: 0.55, body: colour(92, 98, 104), dark: colour(38, 40, 44), mark: colour(214, 132, 38) };
-const HEAVY: Head = { id: "core:turret_heavy_head", ring: 0.4, up: 0.15, ahead: 0.8, body: colour(86, 90, 66), dark: colour(34, 36, 30), mark: colour(196, 52, 40) };
+const AUTO: Head = { id: "core:turret_auto_head", ring: 0.3, up: 0.1, ahead: 0.55, body: colour(150, 156, 162), dark: colour(52, 56, 62), mark: colour(226, 140, 40) };
+const HEAVY: Head = { id: "core:turret_heavy_head", ring: 0.4, up: 0.15, ahead: 0.8, body: colour(124, 130, 98), dark: colour(46, 50, 42), mark: colour(206, 60, 44) };
 const TEK: Head = { id: "core:turret_tek_head", ring: 0.32, up: 0.1, ahead: 0.6, body: colour(222, 226, 232), dark: colour(30, 32, 38), mark: colour(90, 220, 255) };
 
 /** The ring and its yoke, whose arms hold the gun's trunnion. */

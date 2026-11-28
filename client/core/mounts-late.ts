@@ -125,6 +125,8 @@ export class MountsLate implements FramePart, MountsHeard {
   private readonly t3 = [0, 0, 0];
   private readonly d3 = [0, 0, 0];
   private target = -1;
+  /** The squared metres from the eye of the shot last given a place in the ring. */
+  private far = 0;
 
   constructor(app: MountsApp) {
     this.app = app;
@@ -349,39 +351,45 @@ export class MountsLate implements FramePart, MountsHeard {
       d[0] = Math.sin(yaw) * cp;
       d[1] = Math.sin(pitch);
       d[2] = Math.cos(yaw) * cp;
-      this.line(f, mx, my, mz, d, 0, now);
+      const at = this.slot(f, mx, my, mz);
+      if (at >= 0) this.line(f, at, mx, my, mz, d, 0, now);
       return;
     }
     d[0] = d[0]! / length;
     d[1] = d[1]! / length;
     d[2] = d[2]! / length;
-    const reach = Math.min(length, shots.castTracer(f.world as CollisionWorld, mx, my, mz, d, false, null, now));
-    this.line(f, mx, my, mz, d, reach, now);
-    if (reach < length - 0.5) return;
+    // A shot whose tracer is not kept is not cast: its blow is drawn as if it reached.
+    const at = this.slot(f, mx, my, mz);
+    if (at >= 0) {
+      const reach = Math.min(length, shots.castTracer(f.world as CollisionWorld, mx, my, mz, d, false, null, now));
+      this.line(f, at, mx, my, mz, d, reach, now);
+      if (reach < length - 0.5) return;
+    }
     const ch = f.scene.characters, target = this.target, remote = f.remote;
     if (target === -2) ch.impact(f.session.bodyKind, handleIndex(f.session.ownHandle), f.body.yaw, -1, d[0]!, d[1]!, d[2]!, fires.strength);
     else if (target >= 0) ch.impact(remote.kind[target]!, remote.id[target]!, remote.yaw[target]!, -1, d[0]!, d[1]!, d[2]!, fires.strength);
   }
 
-  /** A shot's flash at (x, y, z) and its tracer `length` metres along `d`, in the mounts' ring: the nearest the eye are kept. */
-  private line(f: AppFrame, x: number, y: number, z: number, d: readonly number[], length: number, now: number): void {
+  /** The place in the mounts' ring for a shot from (x, y, z), the nearest the eye being kept; -1 where it is not kept. */
+  private slot(f: AppFrame, x: number, y: number, z: number): number {
     const shots = f.scene.shots!, ring = shots.mountTracers, cam = f.cam;
-    const most = MOUNT_LINES[f.scene.assets.tier.name];
     const far = (x - cam.x) ** 2 + (y - cam.y) ** 2 + (z - cam.z) ** 2;
-    let at = shots.mountCount;
-    if (at >= most) {
-      at = -1;
-      let worst = far;
-      for (let i = 0; i < shots.mountCount; i++) if (ring[i]!.far > worst) {
-        worst = ring[i]!.far;
-        at = i;
-      }
-      if (at < 0) return;
-    } else {
-      if (at === ring.length) ring.push({ x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, length: 0, until: 0, born: 0, far: 0 });
-      shots.mountCount++;
+    this.far = far;
+    if (shots.mountCount < MOUNT_LINES[f.scene.assets.tier.name]) {
+      if (shots.mountCount === ring.length) ring.push({ x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, length: 0, until: 0, born: 0, far: 0 });
+      return shots.mountCount++;
     }
-    const t = ring[at]!;
+    let at = -1, worst = far;
+    for (let i = 0; i < shots.mountCount; i++) if (ring[i]!.far > worst) {
+      worst = ring[i]!.far;
+      at = i;
+    }
+    return at;
+  }
+
+  /** A shot's flash at (x, y, z) and its tracer `length` metres along `d`, at place `at` of the mounts' ring. */
+  private line(f: AppFrame, at: number, x: number, y: number, z: number, d: readonly number[], length: number, now: number): void {
+    const t = f.scene.shots!.mountTracers[at]!;
     t.x = x;
     t.y = y;
     t.z = z;
@@ -391,7 +399,7 @@ export class MountsLate implements FramePart, MountsHeard {
     t.length = length;
     t.born = now;
     t.until = length > 0 ? now + TRACER_MS : now;
-    t.far = far;
+    t.far = this.far;
   }
 
   /** The mounts' tracers and flashes that are over leave the ring. */
