@@ -518,9 +518,10 @@ export class Details {
     let i = remote.count - 1;
     while (i >= 0 && remote.id[i] !== hit.id) i--;
     const corpse = i < 0 ? (corpses.find((c) => c.id === hit.id) ?? null) : null;
+    if (i >= 0) this.st.unpack(remote.anim[i]!, remote.cue[i]!);
     return {
       occasion: "splash", id: hit.id, kind: hit.body, tick: Math.min(hit.tick, remote.tick), x: hit.x, y: hit.level, z: hit.z, yaw: i >= 0 ? remote.yaw[i]! : (corpse?.yaw ?? 0),
-      size: corpse?.size ?? 1, anim: i >= 0 ? remote.anim[i]! : 0, cue: i >= 0 ? remote.cue[i]! : 0, grounded: false, colours: i >= 0 ? remote.colors.slice(i * 6, i * 6 + 6) : (corpse?.colors.slice() ?? new Uint8Array(6)),
+      size: corpse?.size ?? 1, anim: i >= 0 ? remote.anim[i]! : 0, cue: i >= 0 ? remote.cue[i]! : 0, grounded: i >= 0 && this.st.grounded, colours: i >= 0 ? remote.colors.slice(i * 6, i * 6 + 6) : (corpse?.colors.slice() ?? new Uint8Array(6)),
       fromX: NaN, fromY: NaN, fromZ: NaN, foot: -1, corpse,
     };
   }
