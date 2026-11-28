@@ -195,6 +195,14 @@ the character has explored. It shows what a player's map shows: water, roads, sl
 named places its map shows: `[{ "name": "red obelisk", "kind": "obelisk", "x": 1200, "z": -400, "about": "..." }]`,
 those within the radius and any seen from anywhere.
 
+Where the game has teams, `map` also carries the team's `marks` (`[{ "id", "kind": "go" | "danger" | "enemy" |
+"resource" | "meet", "x", "z", "label", "by", "mine", "shared" }]`), its `mates` (`[[x, z], ...]`, where the team's
+members are anywhere on the map, not who is which), and a `reference`: how the game's players name a place on its map
+(`{ "about", "unit", "origin": [x, z], "axes": ["south", "east"] }`: two numbers, the first times `unit` along the
+first axis from `origin`, the second along the second). `self` then has `team` (`{ "name", "members": [{ "name",
+"online", "leader" }], "invite": { "team", "by" } }`, `name` null for none) and `map_ref`, where it stands in those
+two numbers.
+
 **`inventory`**: `{ "slots": [{ "slot": 0, "item": "wood", "count": 40, "uses": null }], "capacity": 30,
 "weight": [31.5, 120], "hotbar": [1, 4, null, ...], "open": null, "craftable": [...], "crafting": [...] }`. While a
 container is open, `open` is `{ "id": "e:…", "slots": [...] }`.
@@ -246,6 +254,7 @@ character has no voice of its own: it answers in chat.
 | `crafted` | `item`, `count`, from the `crafting` queue |
 | `emoted` | another body began an emote it can see: `who`, `name`; `target` where it is part of a pair with the character |
 | `invited` | someone asks the character to play a pair's emote with them: `from`, `name` (theirs), `with` (the side to answer with) |
+| `team_invite` | someone invites the character into their team: `team`, `by`, `by_id` where they are in sight |
 
 A game may send kinds it lists in `welcome` beyond these; a client ignores kinds it does not know.
 
@@ -308,6 +317,8 @@ the connection is about to close.
 | `rotate` | `steps` | Turns the held structure's preview, a step being the game's own (90° for most pieces) |
 | `chat` | `channel` (`local`, `global`, `group`), `text` | As a player types it |
 | `plan` | `op` (`check`, `build`), `plan`, `from`, `to` | The build helper, below |
+| `team` | `op` (`accept`, `decline`, `leave`) | Answers the invitation waiting, or leaves the team |
+| `mark` | `op: "add"`, `kind`, `at` (`[x, z]`), `label`, `shared`; or `op: "remove"`, `id` | A mark on the map for the team, or one taken away |
 | `assist` | `kind` (`aim`, `attack`, `harvest`), `target`, `range`, `until` | The hands done for the client, below |
 
 `duration_ms` and `hold_ms` are at most `limits.max_duration_ms`. To keep moving, a client sends again before the

@@ -29,10 +29,18 @@ export interface Note {
 /** What every character does when nobody needs anything of it, in order: a loadout to work with, the base kept up, a
  * little progress, the land about known. Staying available (near an owner, answering) is above all of them, always. */
 export const STANDING: Omit<Todo, "id" | "status" | "at" | "from">[] = [
-  { key: "loadout", text: "keep a basic loadout: a pick, a hatchet, a bow and 20 arrows (game_do kit makes what is missing)", priority: 2, every_s: 900 },
+  { key: "loadout", text: "keep a basic loadout: a pick, a hatchet, a bow and 20 arrows (game_do kit makes what is missing; the bow waits for level 10, so make the rest)", priority: 2, every_s: 900 },
   { key: "upkeep", text: "look after the base (game_do upkeep: repairs damage, empties the harvesters into the stores, stashes a heavy bag)", priority: 2, every_s: 600 },
   { key: "progress", text: "make progress: gather toward the next thing worth building or crafting, and build it", priority: 3, every_s: 1200 },
   { key: "scout", text: "scout the land about the base and note what is where (game_agenda note)", priority: 4, every_s: 1800 },
+];
+
+/** What a companion does for its owner when not asked anything: be near, bring them what they need, find more. */
+export const COMPANION: Omit<Todo, "id" | "status" | "at" | "from">[] = [
+  { key: "near", text: "stay where your owner can call you: within about 40 m of them (game_look's owner says where; game_do walk_to {\"to\": \"owner\"} goes there)", priority: 1, every_s: 120 },
+  { key: "help", text: "help your owner unasked: gather near them what a base always wants (wood, thatch, stone, fiber) with game_do gather, and when you carry a good load put it at their feet (game_do give) or in the tribe's box (game_do stash)", priority: 2, every_s: 300 },
+  { key: "pins", text: "a resource pin of your team's (game_look's pins) is a place to gather: go there (game_do travel {\"pin\": id}), gather what is there, and bring the load back (game_do give)", priority: 2, every_s: 600 },
+  { key: "find", text: "scout the land near your owner you have not seen (game_do explore) and pin what is worth gathering for the team (game_do pin {\"kind\": \"resource\"})", priority: 3, every_s: 900 },
 ];
 
 const STOP = new Set(["the", "and", "for", "where", "what", "who", "which", "with", "that", "this", "there", "are", "was", "about", "from", "have", "has", "our", "its"]);
@@ -55,9 +63,9 @@ export class Agenda {
     return { todos: this.todos, notes: this.notes, n: this.n };
   }
 
-  /** The standing orders, if the agenda has none yet. */
-  standing(now: number): void {
-    for (const s of STANDING) {
+  /** The standing orders, if the agenda has none yet, and a companion's for a character with owners. */
+  standing(now: number, owned = false): void {
+    for (const s of owned ? [...COMPANION, ...STANDING] : STANDING) {
       const had = this.todos.find((t) => t.key === s.key);
       // Kept from an earlier session: its wording and timing as the standing orders say now, its history as it was.
       if (had) Object.assign(had, { text: s.text, every_s: s.every_s });

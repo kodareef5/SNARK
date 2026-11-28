@@ -31,7 +31,8 @@ and V8. `tools/check.ts` rejects `Math.sin`, `**`, `Date.now` and the like there
 | `loadout/`, `supply/`, `mapevent/`, `permissions/` | Documents an admin edits while a world runs: loadouts, the drop book, the event book, chat and command permissions |
 
 The files at the top level are small shared pieces: ids, coordinates, seeded randomness,
-hashing, and the shapes of admin and console messages.
+hashing, and the shapes of admin and console messages. The helicopter autopilot in `autopilot.ts`
+turns a flight goal into rotor controls for the server's pilots and the agent.
 
 The protocol version is a hash of the `.ts` files here, in `server/` and in `client/core/`.
 After a change, rebuild the client and restart the server.

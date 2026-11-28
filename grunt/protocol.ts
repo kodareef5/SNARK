@@ -245,6 +245,17 @@ export interface SelfChannel {
   mount: EntityId | null;
   status: string[];
   level?: number;
+  /** The character's team (a tribe, a party) where the game has them, and an invitation to one waiting. */
+  team?: Team;
+  /** Where it is as the game's players name a place on its map (map.reference), such as "126.0 157.1". */
+  map_ref?: string;
+}
+
+export interface Team {
+  /** null for none. */
+  name: string | null;
+  members: { name: string; online: boolean; leader: boolean }[];
+  invite?: { team: string; by: string };
 }
 
 export type EntityKind =
@@ -297,6 +308,33 @@ export interface MapChannel {
   known: "full" | "explored";
   /** Named places the map shows (landmarks, the obelisks, a town's name), within the radius or seen from anywhere. */
   places?: MapPlace[];
+  /** The places the character's team has marked on the map, which its members see. */
+  marks?: MapMark[];
+  /** Where its team mates are, anywhere on the map, as the game's map shows them: `[x, z]` each, not who is which. */
+  mates?: [number, number][];
+  /** How the game's players name a place on its map, so that one said in chat can be found. */
+  reference?: MapReference;
+}
+
+/** A mark a team put on the map: where to go, to keep away from, where an enemy or a resource is, where to meet. */
+export interface MapMark {
+  id: string;
+  kind: "go" | "danger" | "enemy" | "resource" | "meet" | (string & {});
+  x: number;
+  z: number;
+  label?: string;
+  /** Who placed it, where the game says. */
+  by?: string;
+  mine: boolean;
+  shared: boolean;
+}
+
+/** Two numbers name a place: `origin` plus the first times `unit` along `axes[0]`, plus the second along `axes[1]`. */
+export interface MapReference {
+  about: string;
+  unit: number;
+  origin: [number, number];
+  axes: ["south" | "north" | "east" | "west", "south" | "north" | "east" | "west"];
 }
 
 export interface MapPlace {
@@ -406,7 +444,7 @@ export interface GameEvent extends Envelope<"event">, Sequenced {
 // --- Acting -------------------------------------------------------------------------------------------------------
 
 export type ControlName =
-  | "move" | "look" | "jump" | "crouch" | "stop" | "interact" | "use" | "select" | "items" | "craft" | "rotate" | "chat" | "plan" | "assist" | "emote";
+  | "move" | "look" | "jump" | "crouch" | "stop" | "interact" | "use" | "select" | "items" | "craft" | "rotate" | "chat" | "plan" | "assist" | "emote" | "team" | "mark";
 
 export type Action =
   | { control: "move"; forward: number; strafe: number; sprint?: boolean; duration_ms: number }
@@ -438,7 +476,12 @@ export type Action =
   /** An emote (capabilities.emotes): played, or a pair's at `target` (an invite, or the answer to one), or `join`ing
    * another's in step, or `stop`ping the one playing. A one-shot completes as it ends; a loop completes at once and
    * plays until stopped, moved out of, or `seconds` pass. */
-  | { control: "emote"; name?: string; target?: EntityId; join?: EntityId; stop?: boolean; seconds?: number };
+  | { control: "emote"; name?: string; target?: EntityId; join?: EntityId; stop?: boolean; seconds?: number }
+  /** The team: take up or turn down the invitation waiting (self.team.invite), or leave the team. */
+  | { control: "team"; op: "accept" | "decline" | "leave" }
+  /** A mark on the map for the team (map.marks): put at `[x, z]`, or taken away by its id. */
+  | { control: "mark"; op: "add"; kind: string; at: [number, number]; label?: string; shared?: boolean }
+  | { control: "mark"; op: "remove"; id: string };
 
 export interface Act extends Envelope<"act"> {
   /** Unique within the session: what makes the act happen once. */
