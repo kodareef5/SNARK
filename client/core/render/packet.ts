@@ -350,6 +350,9 @@ export const GROUND_PARTS = 8;
 /** Bodies the frame block holds for contact (contact.ts). */
 export const MAX_CONTACTS = 12;
 export const MAX_WATER_MARKS = 12;
+/** Things meeting water the frame block holds, each its own slots apart from the marks (water-rings.ts), and its vec4 lanes. */
+export const MAX_WATER_HITS = 8;
+export const WATER_HIT_LANES = 3;
 export const MAX_TIRE_CONTACTS = 8;
 
 /** The supply drops' streaks in the sky a frame holds, and the vec4 lanes of their section (`drops`). */
@@ -396,6 +399,7 @@ export const FRAME_SECTIONS = [
   { name: "window", first: "fWindow", floats: 4 },
   { name: "fires", first: "fFires", floats: FIRE_LIGHTS * 8 },
   { name: "mirage", first: "fMirage", floats: 4 },
+  { name: "waterHits", first: "fHits", floats: 4 + MAX_WATER_HITS * WATER_HIT_LANES * 4 },
 ] as const satisfies readonly FrameSection[];
 
 /** Where each section of `rows` begins, in floats, by its name, and where the last ends, `end`. */
@@ -622,6 +626,14 @@ export const FIRES_AT = SECTION.fires;
  * phase of their waves, radians.
  */
 export const MIRAGE_AT = SECTION.mirage;
+/**
+ * fHits and fWaterHits: how many things meeting water the frame holds (water-rings.ts) and how many of the first of them
+ * rain drops, then three lanes each: its
+ * place from the eye, x and z, its level from the eye and its age in seconds; its size, its ring's slope now, its foam
+ * now and the foam's radius; its drops' slope, its seed, the seconds its drops land over and the metres it reaches.
+ */
+export const WATER_HIT_COUNT = SECTION.waterHits;
+export const WATER_HITS_AT = SECTION.waterHits + 4;
 export const OPTIC_NONE = 0;
 export const OPTIC_NIGHT = 1;
 export const OPTIC_HEAT = 2;
@@ -650,6 +662,7 @@ export const FRAME_BLOCK = `layout(std140) uniform Frame {
   highp vec4 fWindow;
   highp vec4 fFires[${FIRE_LIGHTS * 2}];
   highp vec4 fMirage;
+  highp vec4 fHits, fWaterHits[${MAX_WATER_HITS * WATER_HIT_LANES}];
 };
 #define fSkyScale fSkyAbove.w
 #define fTrueSun (-fMoon.xyz)
@@ -1053,6 +1066,7 @@ export class FramePacket {
     this.street = this.previousStreet = null;
     this.frame.fill(0, FRAME.tireContacts, FRAME.exhaustPhase);
     this.frame[WATER_MARK_COUNT] = 0;
+    this.frame[WATER_HIT_COUNT] = 0;
     this.frame[FRAME.previousReflection + 3] = 0;
     this.frame[FRAME.reflection + 3] = 0;
     this.uploads.length = 0;

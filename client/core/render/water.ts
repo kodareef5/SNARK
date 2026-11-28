@@ -16,6 +16,7 @@
 import { type Bank, BANK_FAR, MURK, MURK_CLEAR, bankFade, bankGlsl, bankMurk, bankShade, shoreBank } from "./bank.ts";
 import { SWASH_GLSL, swashFrame } from "./swash.ts";
 import { WATER_TRAILS_GLSL } from "./water-trails.ts";
+import { WATER_HITS_GLSL } from "./water-rings.ts";
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
 import { AIR, hazed } from "./atmosphere.ts";
 import { SEE_THROUGH_SPLIT } from "./glsl.ts";
@@ -269,6 +270,22 @@ export function seaFoam(frame: Float32Array, rx: number, rz: number, depth: numb
   return FOAM_MOST * t * t * (3 - 2 * t) * unit(depth / Math.max(FOAM_EDGE, deep)) * unit((FOAM / Math.max(deep, 1e-6) - 1) * 0.5) * fine;
 }
 
+/**
+ * The twin of the wake's lace in the WATER program: how much of the water the foam of the wakes and the hits covers, of
+ * strength `wake` at the point `rx`, `rz` from the camera, where the short waves' height is `height` (0.5 calm) and a
+ * pixel spans `wide` metres.
+ */
+export function wakeLace(frame: Float32Array, rx: number, rz: number, wake: number, height: number, wide: number): number {
+  if (wake <= 0.006) return 0;
+  const c = Math.cos(SHORT.turn) / SHORT.span, s = Math.sin(SHORT.turn) / SHORT.span;
+  const u = c * rx + s * rz + frame[FRAME.waves + 2]!, v = c * rz - s * rx + frame[FRAME.waves + 3]!;
+  const t = unit((0.77 * foamNoise(u * 32, v * 32, 32) + 0.23 * height - 0.33) / 0.31);
+  const flecks = t * t * (3 - 2 * t);
+  const w = unit((wide - 0.12) / 0.2), coarse = w * w * (3 - 2 * w);
+  const coverage = 0.09 + 1.48 * flecks + (0.8 - (0.09 + 1.48 * flecks)) * coarse;
+  return Math.min(0.87, wake * coverage);
+}
+
 /** What the WATER program makes of a pixel before it is shown: the light it adds over what is under it, and how much of that it covers. */
 export interface SeaPixel {
   light: number[];
@@ -490,6 +507,7 @@ ${SWASH_GLSL}
 ${bankGlsl(FOAM)}
 #ifdef LOCAL_WAKES
 ${WATER_TRAILS_GLSL}
+${WATER_HITS_GLSL}
 #endif
 void main() {
   dropNearer();
@@ -516,6 +534,7 @@ void main() {
 #ifdef LOCAL_WAKES
   float churn, wakeFoam=0., foamHeight=.5;
   waterTrails(vRel,depth,wide,localSlope,wakeFoam,churn);
+  waterHits(vRel,depth,wide,localSlope,wakeFoam,churn);
 #endif
   vec3 v = -vRel / dist;
   // The waves: each picture's slopes, and how much of their mean square its coarser pictures have lost to distance.

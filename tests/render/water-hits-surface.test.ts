@@ -1,0 +1,129 @@
+// The water's answer to a hit (water-rings.ts): the ring packet's twin, the foam patch and the drop rain, and the slots
+// the frame block gives them.
+import { expect, test } from "bun:test";
+import { FRAME_FLOATS, MAX_WATER_HITS, WATER_HIT_COUNT, WATER_HITS_AT, WATER_HIT_LANES } from "../../client/core/render/packet.ts";
+import { BOOT, GRAVITY, KMAX, WaterRings, foamLife, foamPatch, rainLife, rainSlope, rainSpan, ringLife, ringSlope, ringWave, waterHitsAt } from "../../client/core/render/water-rings.ts";
+import { WaterHitRing } from "../../client/core/water-hits.ts";
+
+/** The radius where the packet's share is most at age `t`, over water `depth` deep, seen finely. */
+function peak(t: number, size: number, depth: number): number {
+  let best = 0, at = 0;
+  for (let r = 0.01; r < 60; r += 0.005) {
+    const w = ringWave(r, t, size, depth, 1e6).weight;
+    if (w > best) [best, at] = [w, r];
+  }
+  return at;
+}
+
+test("in deep water a ring's strongest waves travel at half the root of g L, so a larger hit's ring runs ahead", () => {
+  for (const size of [0.4, 1.7]) {
+    const t = 3, ideal = (t * Math.sqrt(GRAVITY * size)) / 2;
+    // The spread L / (L + r) pulls the peak in a little.
+    expect(peak(t, size, 200) / ideal).toBeGreaterThan(0.75);
+    expect(peak(t, size, 200) / ideal).toBeLessThan(1.05);
+  }
+  expect(peak(3, 1.7, 200) / peak(3, 0.4, 200)).toBeCloseTo(Math.sqrt(1.7 / 0.4), 0);
+  // Long waves lead: the wavenumber grows inward behind the front.
+  expect(ringWave(4, 3, 0.4, 200, 1e6).k).toBeLessThan(ringWave(2, 3, 0.4, 200, 1e6).k);
+});
+
+test("in shallow water no wave outruns the root of g times the depth, and the waves crowd behind that front", () => {
+  const t = 2, depth = 0.2, front = t * Math.sqrt(GRAVITY * depth);
+  expect(ringWave(front * 1.01, t, 1.7, depth, 1e6).weight).toBe(0);
+  expect(ringWave(front * 0.98, t, 1.7, depth, 1e6).weight).toBeGreaterThan(0.05);
+  // In deep water the same hit's waves are well past that radius.
+  expect(peak(t, 1.7, 200)).toBeGreaterThan(front);
+  // At the same radius, shallow waves are shorter than deep ones: the packet crowds.
+  expect(ringWave(front * 0.6, t, 0.4, depth, 1e6).k).toBeGreaterThan(ringWave(front * 0.6, t, 0.4, 200, 1e6).k);
+});
+
+test("waves shorter than a pixel can show are cut, so a coarse pixel sees none of a boot's ring", () => {
+  const near = ringWave(0.5, 1, BOOT, 50, KMAX / 0.01).weight, far = ringWave(0.5, 1, BOOT, 50, KMAX / 0.8).weight;
+  expect(near).toBeGreaterThan(0.05);
+  expect(far / near).toBeLessThan(1e-3);
+});
+
+test("a ring is as strong as the body is large and fast: a rex plunge far stronger than a boot step", () => {
+  const rex = ringSlope("plunge", 1.7, 8), boot = ringSlope("step", BOOT, 0.7), man = ringSlope("plunge", 0.4, 5);
+  expect(rex).toBeGreaterThan(4 * boot);
+  expect(man).toBeGreaterThan(boot);
+  expect(rex).toBeGreaterThan(man);
+  expect([ringLife(BOOT), ringLife(1.7) > 8]).toEqual([2.6, true]);
+});
+
+test("foam lasts about 4 s for a boot and 9 s for a rex, starts 1.5 sizes wide and spreads", () => {
+  expect(foamLife(BOOT)).toBeCloseTo(4, 1);
+  expect(foamLife(1.7)).toBeCloseTo(9, 1);
+  const life = foamLife(1.7);
+  expect(foamPatch(0, 0.01, 1.7, life)).toBeGreaterThan(0.99);
+  expect(foamPatch(0.75 * 1.7 * 1.02, 0.01, 1.7, life)).toBeLessThan(0.05);
+  expect(foamPatch(1.7, life * 0.5, 1.7, life)).toBeGreaterThan(0.1);
+  expect([foamPatch(0, life, 1.7, life), foamPatch(0, life + 1, 1.7, life)]).toEqual([0, 0]);
+});
+
+test("drops land round a plunge for a second or so, inside 3 sizes, and stop after their time", () => {
+  const size = 1.7, out = [0, 0];
+  const count = (t: number, from = 0, to = 3.2): number => {
+    let n = 0;
+    for (let x = -6; x <= 6; x += 0.02) for (let z = -6; z <= 6; z += 0.05) {
+      const r = Math.hypot(x, z);
+      if (r < from * size || r > to * size) continue;
+      rainSlope(x, z, t, size, 12345, rainSpan(size), 0.005, out);
+      if (out[0] !== 0 || out[1] !== 0) n++;
+    }
+    return n;
+  };
+  expect(count(0.5)).toBeGreaterThan(200);
+  expect(count(0.5, 3.01, 9)).toBe(0);
+  expect(count(0.5, 0, 0.59)).toBe(0);
+  expect(count(rainLife(size) + 0.01)).toBe(0);
+  // Another seed, other drops.
+  let differ = 0;
+  for (let x = -5; x <= 5; x += 0.05) {
+    rainSlope(x, 2, 0.5, size, 12345, rainSpan(size), 0.005, out);
+    const a = out[0];
+    rainSlope(x, 2, 0.5, size, 999, rainSpan(size), 0.005, out);
+    if (a !== out[0]) differ++;
+  }
+  expect(differ).toBeGreaterThan(20);
+});
+
+test("the hits written are the nearest that matter, each in its own lanes, and the twin reads them where they are", () => {
+  const ring = new WaterHitRing(), rings = new WaterRings(), f = new Float32Array(FRAME_FLOATS);
+  rings.take(ring, 0, 8);
+  const eye = { x: 100, y: 5, z: 100 };
+  for (let i = 0; i < 12; i++) ring.push("step", 100 + i * 3, 100, 2, 0, 0, BOOT, 0.7, 0, 0, i, 1);
+  ring.push("plunge", 160, 100, 2, 0, 0, 1.7, 8, 0, 0, 40, 1);
+  rings.take(ring, 500, 8);
+  expect(rings.write(f, eye, 500, 4)).toBe(4);
+  expect(f[WATER_HIT_COUNT]).toBe(4);
+  // The rex 60 m off counts as nearer than a boot 9 m off, for its size.
+  const xs = Array.from({ length: 4 }, (_, s) => f[WATER_HITS_AT + s * WATER_HIT_LANES * 4]!);
+  expect(xs).toContain(60);
+  expect(xs.filter((x) => x < 12).length).toBe(3);
+  const at = WATER_HITS_AT + xs.indexOf(60) * WATER_HIT_LANES * 4;
+  expect([f[at + 2], f[at + 3], f[at + 4]]).toEqual([-3, 0.5, Math.fround(1.7)]);
+  // Its ring, foam and rain where the twin reads them.
+  const out = { slopeX: 0, slopeZ: 0, foam: 0, churn: 0 };
+  waterHitsAt(f, 60, -3, 0.3, 50, 0.01, out);
+  expect(out.foam).toBeGreaterThan(1);
+  const other = { slopeX: 0, slopeZ: 0, foam: 0, churn: 0 };
+  waterHitsAt(f, 60, 0, 0.3, 50, 0.01, other);
+  expect(other).toEqual({ slopeX: 0, slopeZ: 0, foam: 0, churn: 0 });
+  // At most MAX_WATER_HITS, and none past their life.
+  expect(rings.write(f, eye, 500, 99)).toBe(MAX_WATER_HITS);
+  rings.take(ring, 60000, 8);
+  expect([rings.kept, rings.write(f, eye, 60000, 8)]).toEqual([0, 0]);
+});
+
+test("with no slots no hit is kept, and a hit read while none drew still shows when the water draws again", () => {
+  const ring = new WaterHitRing(), rings = new WaterRings(), f = new Float32Array(FRAME_FLOATS);
+  rings.take(ring, 0, 0);
+  ring.push("plunge", 0, 0, 0, 0, 0, 0.4, 5, 0, 0, 1, 1);
+  rings.take(ring, 100, 0);
+  expect(rings.kept).toBe(0);
+  rings.take(ring, 200, 4);
+  ring.push("plunge", 0, 0, 0, 200, 0, 0.4, 5, 0, 0, 1, 1);
+  for (let now = 216; now < 3000; now += 16) rings.take(ring, now, 4);
+  expect(rings.write(f, { x: 0, y: 2, z: 0 }, 3000, 4)).toBe(1);
+});

@@ -1,6 +1,8 @@
 // Local, cosmetic disturbances. Segment endpoints are left in world space: an old wake follows the path the hull took.
+// Things meeting water (rings, foam) are water-rings.ts's, in slots of their own.
 import type { Registry } from "../../../shared/content/registry.ts";
 import { AnimState, CUE_DEAD, SPEED_MAX } from "../../../shared/anim/pose.ts";
+import { youngScale } from "../../../shared/sim/breeding.ts";
 import { MODE_FLYER, MODE_SWIM } from "../../../shared/sim/character.ts";
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
 import type { RemoteSample } from "../session.ts";
@@ -100,16 +102,15 @@ export class WaterTrails {
     this.survivor = reg.index.get("core:survivor") ?? -1;
   }
 
-  frame(
-    f: Float32Array,
-    hf: Heightfield,
-    eye: Position,
-    own: OwnBody | null,
-    r: RemoteSample | null,
-    time: number,
-    capacity: number,
-  ): void {
-    f[WATER_MARK_COUNT] = 0;
+  /** One frame: `step`, then `write`. */
+  frame(f: Float32Array, hf: Heightfield, eye: Position, own: OwnBody | null, r: RemoteSample | null, time: number, capacity: number): void {
+    this.step(hf, eye, own, r, time, capacity);
+    this.write(f, eye, own, r, time, capacity);
+  }
+
+  /** Follows the bodies that leave wakes and keeps their marks. It runs each frame whether or not water draws. */
+  step(hf: Heightfield, eye: Position, own: OwnBody | null, r: RemoteSample | null, time: number, capacity: number): void {
+    // Only a real jump in time forgets the wakes: this runs every frame.
     if (!capacity || time < this.last || time - this.last > 0.55) {
       this.tracks.length = this.markCount = this.nextMark = 0;
       this.sampled = -Infinity;
@@ -142,7 +143,7 @@ export class WaterTrails {
         own &&
         !own.attachment &&
         !own.state.dead &&
-        (own.kind === this.survivor || this.reg.vehicle[own.kind]?.movement === "boat" || own.state.mode === MODE_FLYER)
+        (own.kind === this.survivor || this.reg.vehicle[own.kind]?.movement === "boat" || own.state.mode === MODE_FLYER || (own.state.mode === MODE_SWIM && !this.reg.vehicle[own.kind]))
       )
         consider(-1, own.kind, own.state.speed, own.x, own.y, own.z);
       if (r)
@@ -150,9 +151,9 @@ export class WaterTrails {
           if (r.id[i] === own?.id || r.seat[i] || r.cue[i]! & CUE_DEAD) continue;
           const kind = r.kind[i]!;
           if (kind !== this.survivor && this.reg.vehicle[kind]?.movement !== "boat") {
-            if (!this.reg.flies[kind]) continue;
+            if (this.reg.vehicle[kind]) continue;
             this.motion.unpack(r.anim[i]!, r.cue[i]!);
-            if (this.motion.mode !== MODE_FLYER) continue;
+            if (this.motion.mode !== MODE_SWIM && !(this.reg.flies[kind] && this.motion.mode === MODE_FLYER)) continue;
           }
           consider(i, kind, r.anim[i]! & SPEED_MAX, r.x[i]!, r.y[i]!, r.z[i]!);
         }
@@ -173,11 +174,19 @@ export class WaterTrails {
             r.vehicleQw[i] || r.vehicleQx[i] || r.vehicleQz[i]
               ? 1 - 2 * (r.vehicleQx[i]! ** 2 + r.vehicleQz[i]! ** 2)
               : Math.cos(r.vehiclePitch[i]!) * Math.cos(r.vehicleRoll[i]!);
-          this.observe(hf, r.id[i]!, r.gen[i]!, r.kind[i]!, r.x[i]!, r.y[i]!, r.z[i]!, this.motion, up, r.yaw[i]!, i, time);
+          const kind = r.kind[i]!;
+          const scale = r.grown[i] !== 0 ? youngScale(this.reg.birthScale[kind]!, r.span[i]!, r.grown[i]!, r.tick) : 1;
+          this.observe(hf, r.id[i]!, r.gen[i]!, kind, r.x[i]!, r.y[i]!, r.z[i]!, this.motion, up, r.yaw[i]!, i, time, scale);
         }
       }
       for (let i = this.tracks.length - 1; i >= 0; i--) if (this.tracks[i]!.t !== time) this.tracks.splice(i, 1);
     }
+  }
+
+  /** Puts the marks that show from `eye` into `f`, up to `capacity`. */
+  write(f: Float32Array, eye: Position, own: OwnBody | null, r: RemoteSample | null, time: number, capacity: number): void {
+    f[WATER_MARK_COUNT] = 0;
+    if (!capacity) return;
 
     // Extend the newest unsealed section to the rendered body every frame. Historical sections stay in world space.
     const visible = this.visible;
@@ -264,6 +273,7 @@ export class WaterTrails {
     yaw: number,
     index: number,
     t: number,
+    scale = 1,
   ): void {
     const surface = hf.waterAt(x, z),
       bed = hf.heightAt(x, z),
@@ -271,14 +281,16 @@ export class WaterTrails {
       height = y - surface;
     const vehicle = this.reg.vehicle[kind],
       hull = vehicle?.movement === "boat" ? vehicle.spec : null;
-    const swimmer = kind === this.survivor,
+    // A creature leaves a wake only swimming, as wide as it is.
+    const creature = kind !== this.survivor && !vehicle,
+      swimmer = kind === this.survivor || (creature && state.mode === MODE_SWIM),
       flight = state.jet || state.mode === MODE_FLYER;
     const wet =
       Number.isFinite(surface) &&
       depth > 0.07 &&
       (hull
         ? up > 0.5 && height < 0.08 && height > -hull.draft - 0.6
-        : swimmer && height <= 0.04 && height > -this.reg.bodyHeight[kind]! - 0.15);
+        : swimmer && height <= 0.04 && height > -this.reg.bodyHeight[kind]! * scale - 0.15);
     const stern = hull ? hull.halfLength * 0.9 : 0;
     const ax = x - stern * Math.sin(yaw),
       az = z - stern * Math.cos(yaw);
@@ -318,8 +330,7 @@ export class WaterTrails {
     const m = s.head;
     const moving = continuous && (wet || skim) && speed > (hull ? 0.65 : 0.25);
     const family = hull ? HULL : skim ? SKIM : state.mode === MODE_SWIM ? SWIM : 0;
-    const entry = continuous && swimmer && wet && !s.wet && vy < -0.8;
-    if (moving && family && !entry) {
+    if (moving && family) {
       const d = Math.hypot(ax - s.anchorX, az - s.anchorZ);
       if (d > 0.01) {
         s.endX = (ax - s.anchorX) / d;
@@ -334,12 +345,15 @@ export class WaterTrails {
       }
       m.family = family;
       m.y = surface;
-      m.width = hull ? limit(hull.halfWidth * 0.77, 0.45, 2.2) : skim ? 0.32 : 0.22;
+      const radius = creature ? this.reg.bodyRadius[kind]! * scale : 0;
+      m.width = hull ? limit(hull.halfWidth * 0.77, 0.45, 2.2) : skim ? 0.32 : creature ? limit(radius * 0.55, 0.22, 1.6) : 0.22;
       m.strength = hull
         ? limit(speed * 0.075, 0.12, 1)
         : skim
           ? 0.92 * (1 - height / 1.65) * limit(speed / 6, 0, 1)
-          : limit(speed * 0.23, 0.16, 0.68);
+          : creature
+            ? limit(speed * 0.18 + radius * 0.2, 0.2, 0.9)
+            : limit(speed * 0.23, 0.16, 0.68);
       path(m, s, ax, az, t);
       if (Math.hypot(m.dx, m.dz) * 2 > (hull ? 4 : 1.8) || t - s.emitted >= 0.48) {
         this.keep(m);
@@ -350,27 +364,10 @@ export class WaterTrails {
         s.startZ = s.endZ;
       }
     } else {
+      // An entry or a wading step is a hit now (water-rings.ts), not a mark.
       if (m.strength > 0 && m.dx * m.dx + m.dz * m.dz > 0.01 && continuous) this.keep(m);
       m.strength = 0;
-      if (entry || (moving && !family && t - s.emitted >= 0.32)) {
-        Object.assign(m, {
-          x,
-          y: surface,
-          z,
-          dx: 0,
-          dz: 0,
-          t,
-          width: entry ? 0.18 : 0.13,
-          strength: -limit(entry ? -vy * 0.15 : speed * 0.14, 0.16, entry ? 1 : 0.5),
-          duration: 0,
-          family: 0,
-          incoming: 0,
-          outgoing: 0,
-        });
-        this.keep(m);
-        m.strength = 0;
-        s.emitted = t;
-      } else if (!moving) s.emitted = t;
+      if (!moving) s.emitted = t;
       s.fromX = ax;
       s.fromZ = az;
     }
@@ -392,7 +389,7 @@ export class WaterTrails {
   }
 }
 
-/** Two compact crests on each side of a track. A negative strength denotes a circular entry or footfall. */
+/** Two compact crests on each side of a track. */
 export const WATER_TRAILS_GLSL = `
 float wakeRidge(float u) {
   float bell=max(0.,1.-u*u);
@@ -411,12 +408,9 @@ void waterTrails(vec3 rel, float depth, float footprint, inout vec2 slope, inout
     vec4 section=fWaterPaths[i];
     float extent=width+2.+2.2*(age+section.x)+.5*(abs(path.z)+abs(path.w));
     if (abs(rel.y-wave.x)>.12 || any(greaterThan(abs(d),abs(path.zw)+extent))) continue;
-    float gain=abs(wave.w)*smoothstep(.015,.24,depth);
+    float gain=wave.w*smoothstep(.015,.24,depth);
     vec2 dir; float dist, radius, band, crest=.78, foamCap=.24;
-    if (wave.w<0.) {
-      dist=length(d); dir=d/max(.001,dist);
-      radius=width+age*1.5; band=.13+.07*age;
-    } else {
+    {
       float halfLen=length(path.zw);
       if (halfLen<.01) continue;
       vec2 along=path.zw/halfLen, side=vec2(-along.y,along.x);
@@ -442,7 +436,8 @@ void waterTrails(vec3 rel, float depth, float footprint, inout vec2 slope, inout
       radius+=(boat?.16:.065)*ripple;
       float fresh=1.-smoothstep(0.,boat?2.:1.05,age);
       dir=sign(lateral)*normal; dist=crossDist;
-      band=boat ? .22+.12*width+.10*age : .13+.055*age+.08*fresh;
+      // A wide swimmer's crests are as much wider; a survivor's and a skim's are as they were.
+      band=boat ? .22+.12*width+.10*age : (.13+.055*age+.08*fresh)*max(1.,width/.4);
       if (boat) {
         // Broad broken prop wash, with a taller outside shoulder and a weaker inside shoulder.
         float core=1.-smoothstep(0.,.62*width+.30*age,dist);

@@ -14,7 +14,7 @@ import { FAR_MESH_VERTEX, FLAT_BODY_FRAGMENT, FLAT_FAR_FRAGMENT, FLAT_FRAGMENT, 
 import { EYE_DOME_FRAGMENT, EYE_DOME_VERTEX, EYE_ENERGY_GLSL, EYE_STRIKE_GLSL } from "./tide-eye.ts";
 import { DROP_GLSL } from "./supply-light.ts";
 import { FACE_FRAGMENT, FACE_VERTEX } from "./screen-shade.ts";
-import { DRAW_BLEND, DRAW_EMISSIVE, DRAW_FIRE, DRAW_ORB, DRAW_PRINTED, DRAW_SCREENS, DRAW_SKYLINE, FRAME_BLOCK, SKYLINE_MAX_FOG, DRAW_CUTOUT, DRAW_PULLED, DRAW_TEXTURED, DRAW_WATER, SOURCE_MAP, SOURCE_WINDOW, WATER_MARK_COUNT, type FramePacket } from "./packet.ts";
+import { DRAW_BLEND, DRAW_EMISSIVE, DRAW_FIRE, DRAW_ORB, DRAW_PRINTED, DRAW_SCREENS, DRAW_SKYLINE, FRAME_BLOCK, SKYLINE_MAX_FOG, DRAW_CUTOUT, DRAW_PULLED, DRAW_TEXTURED, DRAW_WATER, SOURCE_MAP, SOURCE_WINDOW, WATER_HIT_COUNT, WATER_MARK_COUNT, type FramePacket } from "./packet.ts";
 import { BLOOM_DOWN, BLOOM_UP, FINISH, POST_VERTEX, drawsLight } from "./post.ts";
 import { MIRAGE_FRAGMENT, MIRAGE_VERTEX } from "./mirage.ts";
 import { DEPTH_CUTOUT_FRAGMENT, DEPTH_FRAGMENT, DEPTH_VERTEX, clampDepth, shadowDefines } from "./shadowtext.ts";
@@ -420,7 +420,7 @@ export function drawProgram(p: FramePacket, d: number, material: PackMaterial | 
     | (p.drawHand[d] !== 0 ? IS_HANDED : 0)
     | (p.drawSwap[d] !== 0 ? IS_SWAPPING : 0)
     | (p.drawFade[d] !== 0 ? IS_FADED : 0)
-    | (p.frame[WATER_MARK_COUNT]! > 0 ? HAS_WAKES : 0)
+    | (p.frame[WATER_MARK_COUNT]! > 0 || p.frame[WATER_HIT_COUNT]! > 0 ? HAS_WAKES : 0)
     | (p.split > 0 ? HAS_SPLIT : 0)
     | (p.drawStreetMaterial[d] === HAIR ? IS_HAIR : 0);
   for (let k = 0; k < PICKS.length; k += 4) {
