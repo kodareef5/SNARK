@@ -853,6 +853,7 @@ function lattice(m: Mason, op: Op, rule: Rule): void {
   const [cu, cv] = op.at ?? [0, 0]; const [hu, hv] = op.half ?? [m.frame.width / 2, m.frame.depth / 2];
   const top = op.height ?? rule.height; const tip = op.tip ?? 1.5; const p = op.profile ?? 1; const every = op.every ?? 8;
   const half = (y: number): [number, number] => { const f = (1 - Math.min(1, y / top)) ** p; return [tip + (hu - tip) * f, tip + (hv - tip) * f]; };
+  let legs = 0;
   for (let y = 0; y < top - every / 2; y += every) {
     const [wu, wv] = half(y + every); const [lu, lv] = half(y + every / 2);
     if (y + every < top) for (const side of [-1, 1]) {
@@ -862,12 +863,26 @@ function lattice(m: Mason, op: Op, rule: Rule): void {
     }
     const leg: RuinShape = every >= 16 ? "fin16" : every >= 8 ? "fin8" : "fin4";
     for (const su of [-1, 1]) for (const sv of [-1, 1]) m.put(leg, cu + su * lu, y + every / 2, cv + sv * lv, finish);
+    legs = y + every;
+    // Each leg steps in at a ring: a knee there runs from its foot to the top of the one under it, and meets the ring.
+    if (y > 0) {
+      const [bu, bv] = half(y - every / 2);
+      for (const su of [-1, 1]) for (const sv of [-1, 1]) {
+        const du = su * (lu - bu), dv = sv * (lv - bv);
+        m.put("trim4", cu + su * (lu + bu) / 2, y, cv + sv * (lv + bv) / 2, finish, (Math.atan2(-dv, du) * 180) / Math.PI);
+      }
+    }
   }
+  // A deck lies on the ring of beams at or under its height, in whole plates over the ring.
+  const rings = Math.max(1, Math.ceil((top - every / 2) / every) - 1);
   for (const d of op.decks ?? []) {
-    const [wu, wv] = half(d);
-    for (let u = -wu + 4; u <= wu - 3.99; u += 8) for (let v = -wv + 4; v <= wv - 3.99; v += 8) m.put("floor8", cu + u, d, cv + v, finish);
+    const ring = Math.min(rings, Math.max(1, Math.floor(d / every))) * every;
+    const [wu, wv] = half(ring); const nu = Math.max(1, Math.ceil((2 * wu) / 8)); const nv = Math.max(1, Math.ceil((2 * wv) / 8));
+    const y = ring + RUIN_SHAPES[beam][1] / 2 + RUIN_SHAPES.floor8[1] / 2;
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) m.put("floor8", cu + (i - (nu - 1) / 2) * 8, y, cv + (j - (nv - 1) / 2) * 8, finish);
   }
-  m.put("fin16", cu, top + 8, cv, "steel");
+  // The spire stands on the legs' tops, which may stop short of the tower's height.
+  m.put("fin16", cu, Math.min(top, legs) + 8, cv, "steel");
 }
 
 /** A roof of plates springing at `spring` over the chosen part of the footprint, each raised to where a shallow dome over it stands. */
