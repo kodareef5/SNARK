@@ -92,6 +92,8 @@ export interface MountsApi {
    * metres that fire it, the emptiest first, up to `most` items. Answers how many moved.
    */
   refill(box: number, r: number, most: number): number;
+  /** Whether a mount of `kind` set down at (x, y, z) would see out: false where six short rays from its pivot all meet something. */
+  sees(kind: string, x: number, y: number, z: number): boolean;
 }
 
 /** The events mounts raise, after the fact, from the mounts' own row of the tick. */

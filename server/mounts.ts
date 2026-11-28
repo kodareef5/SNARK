@@ -59,6 +59,8 @@ const OWN_TICKS = 8;
 const EMPTY_RETRY = 30;
 /** Ticks between the times a firing mount's record is marked to be saved. */
 const SAVE_TICKS = 30;
+/** Metres a placement's rays look out for a field of fire. */
+const SEE_OUT = 4;
 /** Ranges as ARK's low, medium and high, in metres. */
 export const MOUNT_RANGES = [20, 53, 81] as const;
 const MODE_NAMES = Object.keys(TARGET_MODES) as TargetMode[];
@@ -308,6 +310,7 @@ export class Mounts {
       count: (x, z, r) => this.countNear(x, z, r),
       tune: (values) => this.tune(values),
       refill: (box, r, most) => this.refill(box, r, most),
+      sees: (kind, x, y, z) => this.sees(kind, x, y, z),
     };
   }
 
@@ -482,7 +485,20 @@ export class Mounts {
     return moved;
   }
 
-  /** Once every module is set up: arms nothing by itself; each def's resume arms its own. */
+  /** Whether a mount of `kind` set down at (x, y, z) sees out: one of six rays of SEE_OUT metres from its pivot is clear. */
+  sees(kind: string, x: number, y: number, z: number): boolean {
+    const reg = this.ctx.world.reg, k = reg.index.get(kind);
+    const f = k === undefined ? undefined : (reg.defs[k] as StructureDef).mount;
+    if (!f) return true;
+    const oy = y + f.pivot[1] + (f.muzzle[1] - f.pivot[1]);
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      if (castWorld(this.ctx.world, x + Math.sin(a) * 0.9, oy, z + Math.cos(a) * 0.9, Math.sin(a), 0, Math.cos(a), SEE_OUT) === HIT_NONE) return true;
+    }
+    return false;
+  }
+
+  /** Runs the offers, picks and shots of one tick. */
   step(tick: number): void {
     this.castsLeft = Math.max(0, Math.floor(this.tuning.castsPerTick));
     this.offersLeft = OFFERS_MOST;
