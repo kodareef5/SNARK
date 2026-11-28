@@ -230,8 +230,23 @@ export interface CastAir {
   /** The height of the highest thing at (x, z): the ground, a roof, a deck. */
   top(x: number, z: number): number;
 }
-// Abilities to come, each filled by the piece that brings it.
-export interface CastMount {}
+/**
+ * Riding an animal of a creature role (server/riding.ts). While a body sits on one, its goTo, place, face, arrived,
+ * awake, attack, calm and fighting are the animal's: what walks it walks the animal under it, which carries it on its seat.
+ */
+export interface CastMount {
+  /** Whether it stands near enough to an animal to get on it. */
+  reaches(pid: number, mount: number): boolean;
+  /** Begins getting on an animal (one of the stage's, by pid) that stands within reach, saddling it first from what the
+   * rider or the animal carries if it wears none; false if it cannot. */
+  seat(pid: number, mount: number): boolean;
+  /** The pid of the animal it sits on now, not getting on or off; -1 for none. */
+  on(pid: number): number;
+  /** Whether its getting on or off an animal is under way. */
+  boarding(pid: number): boolean;
+  /** Begins getting off; false if it cannot. */
+  alight(pid: number): boolean;
+}
 
 /** What a body carries, through the items' ledger: what it hands over or drops is moved, never made. */
 export interface CastBag {
@@ -378,6 +393,15 @@ export class CastStage implements Stage {
         const foe = t !== undefined && pets[0] ? this.foe(pets[0], api.tick, api.players, t) : null;
         return this.command(b, pets, what, foe, seconds, api.tick);
       },
+      mounting: (b, animal) => {
+        b.mount = animal.pid;
+        b.saddled = false;
+        b.alighting = false;
+        animal.rider = b.pid;
+        animal.thrown = false;
+        animal.order = null;
+      },
+      unmount: (b, calm) => this.unmount(b, calm, api.tick),
     });
   }
 
@@ -467,7 +491,7 @@ export class CastStage implements Stage {
   /** Whether a body is free of trouble and of what it was asked: no reaction, fight, gun, car or tense scene. */
   private easy(b: Body, tick: number): boolean {
     if (!b.story || !b.part || b.part.gone || b.part.out || b.fleeing || b.fleeAfter || b.watching || b.down || b.gun || b.shaken || b.home) return false;
-    if (b.aside > tick || b.car >= 0 || b.passenger || this.bodies.fighting(b.pid)) return false;
+    if (b.aside > tick || b.car >= 0 || b.passenger || b.mount !== undefined || b.rider !== undefined || this.bodies.fighting(b.pid)) return false;
     const sc = this.cast.scenes.get(b.story.scene);
     return !!sc && everyday(sc) && !sc.tags.includes("tense");
   }
@@ -581,7 +605,7 @@ export class CastStage implements Stage {
    * Whether it did; a body sent home is so for good.
    */
   private walkOn(b: Body, tick: number, players: readonly StagePlayer[]): boolean {
-    if (b.home || b.shaken || b.fleeing || b.screamed || b.car >= 0 || b.passenger || b.down || b.watching) return false;
+    if (b.home || b.shaken || b.fleeing || b.screamed || b.car >= 0 || b.passenger || b.down || b.watching || b.mount !== undefined || b.rider !== undefined) return false;
     const at = this.bodies.at(b.pid);
     if (!at) return false;
     const got = b.played < b.most && tick < b.dayEnd && this.cast.crowded(at.x, at.z) === false ? this.cast.walkOn(b.c, at.x, at.z, tick, players) : null;
@@ -848,6 +872,16 @@ export class CastStage implements Stage {
       if (!this.bodies.alive(b.pid)) {
         this.died(b, tick);
         continue;
+      }
+      if (b.mount !== undefined) this.stillOn(b, tick);
+      // A ridden animal's rider answers for it; its own steps wait.
+      if (b.rider !== undefined) {
+        const r = this.byPid.get(b.rider);
+        if (r?.mount === b.pid && this.bodies.alive(r.pid)) continue;
+        // Its rider fell dead before the rider's own turn came.
+        if (r?.mount === b.pid) this.unmount(r, false, tick);
+        b.rider = undefined;
+        b.begun = false;
       }
       if (b.story && b.part) this.react(b, tick, players);
       this.witness(b, tick);
@@ -1118,6 +1152,13 @@ export class CastStage implements Stage {
       for (const o of [...this.byPid.values()]) if (o.passenger && o.car === b.car) this.gone(o, tick);
       this.bodies.removeCar(b.car);
     }
+    // A rider's animal goes with it.
+    const animal = b.mount !== undefined ? this.byPid.get(b.mount) : undefined;
+    b.mount = undefined;
+    if (animal?.rider === b.pid) {
+      animal.rider = undefined;
+      this.gone(animal, tick);
+    }
     if (b.c.story === b.storyId) delete b.c.story;
     for (const q of this.queues.values()) q.leave(b.c.id);
     if (b.part) {
@@ -1187,6 +1228,10 @@ export class CastStage implements Stage {
     const where = this.fell.get(b.pid) ?? this.bodies.at(b.pid) ?? (b.story ? { x: b.story.x, z: b.story.z } : null);
     this.fell.delete(b.pid);
     if (b.killer && where && !this.defending(b, b.killer)) this.killed(b, b.killer, where.x, where.z, tick);
+    // A rider shot off leaves its animal to its temper; an animal shot from under its rider leaves it on foot.
+    if (b.mount !== undefined) this.unmount(b, false, tick);
+    const rider = b.rider !== undefined ? this.byPid.get(b.rider) : undefined;
+    if (rider?.mount === b.pid) this.unmount(rider, false, tick);
     this.byPid.delete(b.pid);
     this.byChar.delete(b.c.id);
     if (b.c.story === b.storyId) delete b.c.story;
@@ -1781,10 +1826,16 @@ export class CastStage implements Stage {
     const spared = "player" in foe && this.cast.spared(foe.player, tick);
     const held = this.cast.settings.hostility >= 1 && !spared && !b.beast ? this.bodies.gun?.held(b.pid) : null;
     const at = this.bodies.at(b.pid), m = held && this.bodies.gun!.mark(foe);
-    if (held && m && at && held.loaded + held.carried > 0 && Math.hypot(m.x - at.x, m.z - at.z) > FIST_M) {
+    // From the saddle it shoots however near: its fists do not reach.
+    if (held && m && at && held.loaded + held.carried > 0 && (b.saddled || Math.hypot(m.x - at.x, m.z - at.z) > FIST_M)) {
       if (this.bodies.fighting(b.pid)) this.bodies.calm(b.pid);
       b.gun = gunfire(foe, tick, this.rng, this.world.rate);
       return true;
+    }
+    // A rider's blow is its animal's, where the animal may go for the foe.
+    if (b.saddled) {
+      const a = this.byPid.get(b.mount!);
+      if (!a || ("player" in foe && !this.bites(a, foe.player, tick))) return false;
     }
     return this.bodies.attack(b.pid, foe);
   }
@@ -1813,9 +1864,12 @@ export class CastStage implements Stage {
     }
     // One already in a gunfight fights on; a blow that did no harm is harassment.
     const who = p ?? { name: "", x: at?.x ?? 0, z: at?.z ?? 0, ...(from >= 0 ? { pid: from } : {}) };
-    if (at && !b.gun) {
-      if (harm || !p) this.respond(b, harm ? "attacked" : "harassed", who, tick, at, true);
-      else this.pestered(b, p, tick, at);
+    // A ridden animal struck: its rider answers for both.
+    const rider = b.rider !== undefined && !killed ? this.byPid.get(b.rider) : undefined;
+    const answers = rider?.story && rider.part ? rider : b, here = answers === b ? at : this.bodies.at(answers.pid);
+    if (here && !answers.gun) {
+      if (harm || !p) this.respond(answers, harm ? "attacked" : "harassed", who, tick, here, true);
+      else this.pestered(answers, p, tick, here);
     }
     // An owner struck: its animals go for whoever did it, as their scene allows, else come to its side.
     const pets = harm && !b.beast ? this.petsOf(b) : [];
@@ -1924,6 +1978,51 @@ export class CastStage implements Stage {
     const at = w >= 0 ? this.bodies.at(w) : null;
     if (at && !this.byPid.has(w)) best = { foe: { pid: w }, x: at.x, z: at.z, bite: true, body: null };
     return best;
+  }
+
+  // --- Riders ------------------------------------------------------------------------------------------------------
+
+  /** A rider off its animal that did not get off of its own wish (knocked out, put off, its animal gone) is thrown. */
+  private stillOn(b: Body, tick: number): void {
+    const seat = this.bodies.mount;
+    if (!seat || !this.bodies.alive(b.mount!)) return this.unmount(b, false, tick);
+    const on = seat.on(b.pid) === b.mount;
+    if (on) b.saddled = true;
+    if (on || seat.boarding(b.pid)) return;
+    // Refused while getting on: the mount verb tries again. Off by its own dismount: the verb sees to it.
+    if (!b.saddled || b.alighting) return;
+    this.unmount(b, false, tick);
+  }
+
+  /**
+   * A rider is off its animal. Of its own wish (`calm`) the animal goes on with its own steps. Thrown, the animal keeps to
+   * its owner role's side, the thrown rider's if it lives, or with nobody of it about, runs: never a free tame for anyone.
+   * The rider's step begins again, on foot.
+   */
+  private unmount(b: Body, calm: boolean, tick: number): void {
+    const a = b.mount !== undefined ? this.byPid.get(b.mount) : undefined;
+    b.mount = undefined;
+    b.saddled = false;
+    b.alighting = false;
+    b.boarding = false;
+    if (!calm) b.begun = false;
+    if (!a || a.rider !== b.pid) return;
+    a.rider = undefined;
+    a.begun = false;
+    if (calm || !a.story || !a.part) return;
+    a.thrown = true;
+    let owner: Body | undefined;
+    for (const p of a.story.parts) {
+      const o = p.role === a.beast?.owner && p.pid !== undefined && !p.gone ? this.byPid.get(p.pid) : undefined;
+      if (o && this.bodies.alive(o.pid)) {
+        owner = o;
+        break;
+      }
+    }
+    const at = this.bodies.at(a.pid);
+    if (owner) {
+      a.order = { what: "follow", by: owner.pid, foe: null, until: tick + Math.round(HEEL_S * this.world.rate), begun: false };
+    } else if (at) this.run(a, tick, { name: "", x: at.x, z: at.z }, undefined, false);
   }
 
   /** One of the stage's people takes fright at an animal coming at it, by its table. */
@@ -2313,7 +2412,8 @@ export class CastStage implements Stage {
   /** A sleeping body is walked by the stage, straight, at its pace: nobody is there to see it. */
   private carry(b: Body, pace: number): void {
     if (this.bodies.awake(b.pid) || (b.car >= 0 && this.bodies.seated(b.pid))) return;
-    const at = this.bodies.at(b.pid);
+    // A rider is carried on its animal: the animal is what is walked.
+    const at = this.bodies.at(b.saddled ? b.mount! : b.pid);
     if (!at) return;
     const dx = b.tx - at.x, dz = b.tz - at.z, d = Math.hypot(dx, dz);
     if (d < 0.5) return;
@@ -2323,7 +2423,8 @@ export class CastStage implements Stage {
   }
 
   private there(b: Body, r: number): boolean {
-    const at = this.bodies.at(b.pid);
+    // A rider sits a little off its animal's middle, which is what walks to the goal.
+    const at = this.bodies.at(b.saddled ? b.mount! : b.pid);
     return !!at && Math.hypot(at.x - b.tx, at.z - b.tz) <= r;
   }
 
@@ -2565,7 +2666,7 @@ export class CastStage implements Stage {
       case "heel": {
         // An animal runs to its owner's side and keeps by it a while; one with no owner about runs, or looks.
         const owner = this.ownerOf(b);
-        if (!owner) return this.act(b, b.beast?.tame === false ? "flee" : "glance", line, p, tick, at, inc, on);
+        if (!owner) return this.act(b, b.beast?.tame === false || b.thrown ? "flee" : "glance", line, p, tick, at, inc, on);
         this.bodies.calm(b.pid);
         b.order = { what: "follow", by: owner.pid, foe: null, until: tick + Math.round(HEEL_S * this.world.rate), begun: false };
         break;

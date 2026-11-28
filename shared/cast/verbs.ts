@@ -250,6 +250,25 @@ export const VERB_SPECS: { readonly [K in StepKind]: VerbSpec<StepOf<K>> } = {
       ...(st.s === undefined ? [] : seconds(st.s)),
     ],
   },
+  mount: {
+    do: "mount",
+    needs: "mount",
+    check: (st, sc, r, _i, w) => {
+      const on = sc.roles.find((x) => x.role === st.on);
+      if (!on?.creature) return [`gets on ${st.on}, which is not a creature role of the scene`];
+      // The saddle comes with the rider: the scene's props for its role, or what each of its archetypes carries.
+      const saddled = (items: Readonly<Record<string, number>> | undefined) => Object.keys(items ?? {}).some((i) => i.includes("saddle"));
+      const every = r.archetypes.length > 0 && r.archetypes.every((a) => saddled(w.archetypes.get(a)?.items));
+      return saddled(sc.props?.[r.role]) || every ? [] : [`nothing gives role ${r.role} a saddle for ${st.on}: a prop or its archetypes' items`];
+    },
+    seconds: () => 8,
+  },
+  dismount: {
+    do: "dismount",
+    needs: "mount",
+    check: (_st, sc, r) => (scriptsOf(sc).some((s) => s[r.role]?.some((x) => x.do === "mount")) ? [] : [`role ${r.role} never mounts`]),
+    seconds: () => 2,
+  },
 };
 
 /** Swings or blows a worker gives at most. */

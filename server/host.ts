@@ -1115,7 +1115,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     ...(typeof opts.cast === "object" ? { settings: { enabled: true, ...opts.cast } } : opts.cast === true ? { settings: { enabled: true } } : {}),
     // A folder of the save's own, as its backups have, so no two worlds write one file.
     logDir: opts.dbPath ? `${resolve(opts.dbPath)}.cast` : null,
-    people, harvest, corpses, death,
+    people, harvest, corpses, death, riding,
     spill: (x, y, z, name) => death.spill(x, y, z, name),
   });
   containers.onTalk = (c, e) => castHost.use(c, e);

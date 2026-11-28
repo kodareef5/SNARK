@@ -30,6 +30,8 @@ function setup(cast: object = {}) {
 
 test("a fight at the edge of a beach crowd scatters it: those near run or freeze or watch, and panic spreads past the fight's reach", () => {
   const t = setup({ activity: 2, crowdMax: 40 });
+  // The director's own scenes about, not the situations library's, which grows and changes its rolls.
+  t.ch.cast.library([]);
   const region = t.ch.cast.spots.regionAt(t.c.body.x + 30, t.c.body.z + 30);
   t.ch.cast.regions.get(region, t.h.world.tick).heat = 4;
   const crowd = t.play("cast:beach_crowd", { vibe: "lazy" }, 30, 30, ["beach"]);

@@ -111,6 +111,15 @@ export interface Body {
   beast?: { tame: boolean; owner: string | null };
   /** What its owner told it, over its own steps, till the tick `until`: follow the body `by`, stay, or go for `foe`. */
   order?: { what: Order; by: number; foe: Foe | null; until: number; begun: boolean } | null;
+  /** The animal it rides, by pid, from when it begins getting on till it is off; it sat on it (`saddled`), and is getting
+   * off of its own wish (`alighting`). */
+  mount?: number | undefined;
+  saddled?: boolean;
+  alighting?: boolean;
+  /** On an animal: who rides it, over the same time. Its own steps wait while it is ridden. */
+  rider?: number | undefined;
+  /** On an animal: its rider fell or was put off. It keeps to its owner's side, or with none about, runs. */
+  thrown?: boolean;
 }
 
 /** Whom a guard drives off: a foe it may go for (`bite`), or one it only warns and charges at. */
@@ -172,6 +181,10 @@ export interface StageApi {
   engage(b: Body, foe: Foe): boolean;
   /** Tells a creature role's animals in the body's story what to do for `seconds`; how many took it. */
   command(b: Body, role: string, what: Order, t: Target | undefined, seconds: number): number;
+  /** It is getting on an animal: the two are rider and ridden from now. */
+  mounting(b: Body, animal: Body): void;
+  /** It is off its animal, of its own wish (`calm`) or not: an animal whose rider fell keeps to its owner or runs. */
+  unmount(b: Body, calm: boolean): void;
 }
 
 /** One kind of step as the stage runs it. */

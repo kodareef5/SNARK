@@ -36,10 +36,11 @@ export const MIXES: Mix[] = [
     ],
   },
   {
-    id: "cast:market", name: "Market", about: "A cart's square in the day: lines at the carts, people browsing, errands, friends meeting.", for: ["cart"], hours: [[8, 20]],
+    id: "cast:market", name: "Market", about: "A cart's square in the day: lines at the carts, people browsing, errands, friends meeting, a courier riding in.", for: ["cart"], hours: [[8, 20]],
     scenes: [
       { scene: "cast:cart_queue", w: 5 }, { scene: "cast:street_crowd", w: 3, choices: { vibe: "shopping" } }, { scene: "cast:errand_walk", w: 2 },
       { scene: "cast:meet_friend", w: 1 }, { scene: "cast:search_spot", w: 1 }, { scene: "cast:guard_dodo", w: 0.6 },
+      { scene: "riders:raptor_courier", w: 0.5, library: true },
     ],
   },
   {
@@ -51,18 +52,20 @@ export const MIXES: Mix[] = [
     ],
   },
   {
-    id: "cast:street", name: "Street", about: "Streets by day: people about, errands, friends meeting, a stroll, a jogger, a patrol.", for: ["storefront", "corner", "sidewalk", "plaza", "landmark"], hours: [[5, 19]],
+    id: "cast:street", name: "Street", about: "Streets by day: people about, errands, friends meeting, a stroll, a jogger, a patrol on foot or on a trike, a courier on a raptor.", for: ["storefront", "corner", "sidewalk", "plaza", "landmark"], hours: [[5, 19]],
     scenes: [
       { scene: "cast:street_crowd", w: 3, choices: { vibe: "day" } }, { scene: "cast:errand_walk", w: 4 }, { scene: "cast:meet_friend", w: 2 },
       { scene: "cast:couple_stroll", w: 1 }, { scene: "cast:jog_by", w: 1 }, { scene: "cast:cop_beat", w: 1 }, { scene: "cast:cart_queue", w: 1 },
       { scene: "cast:gang_standoff", w: 0.3 }, { scene: "cast:raptor_walk", w: 0.6 }, { scene: "cast:guard_dodo", w: 0.3 },
+      { scene: "riders:mounted_patrol", w: 0.5, library: true }, { scene: "riders:raptor_courier", w: 0.4, library: true },
     ],
   },
   {
-    id: "cast:edge", name: "Edge of town", about: "Open ground by day: a lumberjack felling, a miner at the rocks, a hunter on his round, and the park's own strollers and joggers.", for: ["park"], hours: [[6, 19]],
+    id: "cast:edge", name: "Edge of town", about: "Open ground by day: a lumberjack felling, a miner at the rocks, a hunter on his round, a rancher after a stray, a jockey warming up, and the park's own strollers and joggers.", for: ["park"], hours: [[6, 19]],
     scenes: [
       { scene: "cast:felling", w: 2 }, { scene: "cast:wood_order", w: 0.7 }, { scene: "cast:quarry", w: 1.5 }, { scene: "cast:hunting", w: 1.5 },
       { scene: "cast:couple_stroll", w: 2 }, { scene: "cast:jog_by", w: 2 }, { scene: "cast:group_hangout", w: 1 }, { scene: "cast:search_spot", w: 0.5 },
+      { scene: "riders:rancher_roundup", w: 0.8, library: true }, { scene: "riders:race_jockey", w: 0.4, library: true },
     ],
   },
   {

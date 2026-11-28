@@ -1,0 +1,126 @@
+{
+  "id": "riders:rancher_roundup",
+  "name": "The roundup",
+  "about": "A rancher's dodo, Clementine, has got out and is pecking about the edge of town. The rancher rides up on his raptor, climbs down and tries to coax her home; she will not come. Lead her back to him for an ingot, or win her over with food from your hand and she trots home behind you for an ingot and a tip on where the good grazing is. Ignore it and he gives up, rides off and comes back for her later. She is his, never a free dodo: struck, she runs to him; killed, there is a claim.",
+  "roles": [
+    { "role": "rancher", "archetypes": ["cast:worker", "cast:hunter"], "count": [1, 1] },
+    { "role": "raptor", "archetypes": [], "creature": { "species": ["core:raptor"], "level": [14, 22], "owner": "rancher", "name": "Rusty" }, "count": [1, 1] },
+    { "role": "stray", "archetypes": [], "creature": { "species": ["core:dodo"], "level": [3, 8], "owner": "rancher", "name": "Clementine" }, "count": [1, 1] }
+  ],
+  "place": { "tags": ["park", "quiet"] },
+  "tags": ["comic", "calm", "social"],
+  "tone": ["wholesome", "comic"],
+  "needs": ["walk", "speech", "follow", "carry", "creature", "mount"],
+  "weight": 1,
+  "cooldown": 1500,
+  "most": 360,
+  "repeat": "sometimes",
+  "hours": [6, 19],
+  "props": { "rancher": { "core:saddle_raptor": 1, "core:ingot": 1, "core:berry": 6 } },
+  "lines": {
+    "ride_out": ["Where's she got to now.", "Come on, Rusty. She can't have gone far."],
+    "coax": ["Clementine! Here, girl! Clem-en-tine!", "Come on, you daft bird. Home."],
+    "rancher_hello": ["She's got out again. Won't come for me, will she come for you?", "You any good with dodos? She thinks I'm the enemy."],
+    "lead": ["Go on, she's taken to you. Bring her round.", "Walk slow, she follows slow."],
+    "home": ["There she is. You're a lifesaver.", "Back in one piece. Here, for your trouble."],
+    "tip": ["Best grazing's out that way, if you've got animals.", "Mind the far field, something big beds down there."],
+    "give_up": ["I'll fetch the trailer. Stay there, Clementine.", "She'll come home when she's hungry."],
+    "claim": ["You killed her? She was a show bird!", "Right. That's coming out of your hide."]
+  },
+  "exchanges": {
+    "rancher": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "rancher_hello",
+          "options": [
+            { "label": "I'll lead her back to you.", "signal": "help" },
+            { "label": "Not my bird." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "search",
+  "beats": {
+    "search": {
+      "script": {
+        "rancher": [
+          { "do": "mount", "on": "raptor" },
+          { "do": "say", "line": "ride_out" },
+          { "do": "goto", "to": { "role": "stray" }, "pace": "run" },
+          { "do": "dismount" },
+          { "do": "say", "line": "coax" },
+          { "do": "wait", "s": [20, 30] },
+          { "do": "say", "line": "coax" },
+          { "do": "wait", "s": [30, 45] }
+        ],
+        "raptor": [{ "do": "follow", "whom": { "role": "rancher" }, "keep": 2, "until": [240, 240] }],
+        "stray": [{ "do": "goto", "to": "place", "pace": "walk" }, { "do": "wait", "s": [30, 50] }, { "do": "goto", "to": "slot" }, { "do": "wait", "s": [40, 60] }]
+      },
+      "talk": { "rancher": "rancher" },
+      "most": 180,
+      "on": {
+        "picked:help": "lead", "fed:stray": "won_over", "attacked:stray": "scatter", "killed:stray": "claim",
+        "killed:rancher": "scatter", "killed:raptor": "scatter", "done": "give_up", "timeout": "give_up"
+      }
+    },
+    "lead": {
+      "script": {
+        "rancher": [{ "do": "say", "line": "lead" }, { "do": "wait", "s": [40, 60] }],
+        "stray": [{ "do": "follow", "whom": "player", "keep": 2, "until": [30, 40] }, { "do": "goto", "to": { "role": "rancher" } }]
+      },
+      "most": 90,
+      "on": { "attacked:stray": "scatter", "killed:stray": "claim", "killed:rancher": "scatter", "done": "home", "timeout": "home" }
+    },
+    "won_over": {
+      "script": {
+        "rancher": [{ "do": "say", "line": "lead" }, { "do": "wait", "s": [30, 45] }],
+        "stray": [{ "do": "sound" }, { "do": "follow", "whom": "player", "keep": 2, "until": [25, 35] }, { "do": "goto", "to": { "role": "rancher" } }]
+      },
+      "then": [{ "do": "set", "name": "clementine", "to": "friend" }],
+      "most": 90,
+      "on": { "attacked:stray": "scatter", "killed:stray": "claim", "killed:rancher": "scatter", "done": "home", "timeout": "home" }
+    },
+    "home": {
+      "script": {
+        "rancher": [
+          { "do": "say", "line": "home" },
+          { "do": "carry", "item": "core:ingot", "to": "player", "hand": "player" },
+          { "do": "say", "line": "tip" },
+          { "do": "mount", "on": "raptor" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "stray": [{ "do": "follow", "whom": { "role": "rancher" }, "keep": 2, "until": [60, 60] }, { "do": "leave", "pace": "walk" }],
+        "raptor": [{ "do": "follow", "whom": { "role": "rancher" }, "keep": 2, "until": [60, 60] }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [{ "do": "pin", "label": "The rancher's grazing: {where}", "at": "wild" }, { "do": "set", "name": "rancher", "to": "helped" }],
+      "most": 150
+    },
+    "give_up": {
+      "script": {
+        "rancher": [{ "do": "say", "line": "give_up" }, { "do": "mount", "on": "raptor" }, { "do": "leave", "pace": "walk" }],
+        "stray": [{ "do": "wait", "s": [20, 30] }, { "do": "leave", "pace": "walk" }],
+        "raptor": [{ "do": "follow", "whom": { "role": "rancher" }, "keep": 2, "until": [60, 60] }, { "do": "leave", "pace": "walk" }]
+      },
+      "most": 120
+    },
+    "scatter": {
+      "script": {
+        "rancher": [{ "do": "mount", "on": "raptor" }, { "do": "leave", "pace": "run" }],
+        "stray": [{ "do": "leave", "pace": "run" }],
+        "raptor": [{ "do": "follow", "whom": { "role": "rancher" }, "keep": 2, "until": [30, 30] }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [{ "do": "menace", "by": 0.5 }],
+      "most": 120
+    },
+    "claim": {
+      "script": {
+        "rancher": [{ "do": "say", "line": "claim" }, { "do": "mount", "on": "raptor" }, { "do": "leave", "pace": "run" }],
+        "raptor": [{ "do": "follow", "whom": { "role": "rancher" }, "keep": 2, "until": [30, 30] }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [{ "do": "menace", "by": 2 }, { "do": "notice", "text": "The rancher files a claim for a show dodo, and gives them your description." }],
+      "most": 120
+    }
+  }
+}

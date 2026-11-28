@@ -7,7 +7,7 @@
 // crowd: what a crowd costs as it grows. Walkers on loops (50 to 400), standing crowds (200 to 800), a survivor carried
 // into 200 people at 30 m/s, 20 of Cast's cars, three boats and two helicopters (`vessels` runs those by the cars), eight
 // officers firing near a crowd, forty people felling, mining and hunting by a crowd, twenty animals among 150 people
-// (`animals` runs it alone), and a beach day Cast fills itself at
+// (`animals` runs it alone), six people riding raptors (`riders` runs them by the cars), and a beach day Cast fills itself at
 // each level (`levels` runs those alone, `work` the people at work). Each row gives the tick and its creatures, cast and snapshot parts
 // (median and 99th), the share of due updates left out for want of bytes, and the mean ticks between two updates of one
 // moving body as survivor a is sent them. Record results with the machine and its load in planning/quality/performance.md.
@@ -17,6 +17,7 @@ import type { LoopbackEnd } from "../../shared/net/loopback.ts";
 import type { Scene, Step } from "../../shared/cast/catalogue.ts";
 import { DEFAULT_SETTINGS, type CastSettings, type Story } from "../../shared/cast/state.ts";
 import { LEVELS } from "../../server/cast/density.ts";
+import type { CastBodies } from "../../server/cast/stage.ts";
 import { PART } from "../../server/admin/parts.ts";
 import { deferred, quantX, type SentView } from "../../shared/net/view.ts";
 import { F_ALIVE } from "../../shared/sim/entities.ts";
@@ -406,6 +407,34 @@ function animals(): CrowdRow {
   return row;
 }
 
+/** Six of Cast's people riding raptors between points about survivor a, over and over. */
+function riders(): CrowdRow | null {
+  const { h, at } = world(1);
+  const cast = h.host.cast.cast, base = cast.scenes.get("cast:beach_crowd")!;
+  if (!cast.can.has("mount")) {
+    h.host.shutdown();
+    return null;
+  }
+  cast.scenes.set("bench:riders", {
+    ...base, id: "bench:riders", name: "bench:riders", choices: undefined, each: undefined, hours: undefined, weight: 0, cooldown: 0, most: 3600, needs: ["walk", "follow", "creature", "mount"],
+    roles: [{ role: "riders", archetypes: ["cast:pedestrian"], count: [6, 6] }, { role: "mounts", archetypes: [], creature: { species: ["core:raptor"], owner: "riders" }, count: [6, 6] }],
+    props: { riders: { "core:saddle_raptor": 1 } },
+    script: {
+      riders: [{ do: "mount", on: "mounts" }, { do: "goto", to: { spot: LOOP }, pace: "run" }, { do: "again", from: 1, times: [999, 999] }, { do: "leave" }],
+      mounts: [{ do: "follow", whom: { role: "riders" }, until: [3000, 3000] }, { do: "leave" }],
+    },
+  });
+  const x = at.x + 10, z = at.z + 10;
+  loopSpots(h, x, z, 60, 30);
+  cast.play("bench:riders", { x, z }, { now: true });
+  h.run(CROWD_WARM_S * 1000);
+  const row = measure(h, "6 riders on raptors", CROWD_MEASURE_S);
+  const stage = h.host.cast.stage, mount = (stage as unknown as { bodies: CastBodies }).bodies.mount!;
+  row.extra = `${[...stage.pids()].filter((p) => mount.on(p) >= 0).length} riding, ${stage.count} bodies in all`;
+  h.host.shutdown();
+  return row;
+}
+
 /**
  * A beach day filled by Cast itself at one level: every region about survivor a set to the level, all their places a
  * beach at noon (or a street's sidewalk), the filler bringing people in from out of sight with the walker gate and
@@ -433,8 +462,8 @@ function beachDay(level: number, tag: "beach" | "sidewalk" = "beach"): CrowdRow 
 }
 
 /** `levels` alone runs the beach day rows, `work` the people at work, `vessels` the boats and helicopters by the cars,
- * `animals` the animals among people. */
-function crowds(levels = false, work = false, sea = false, pets = false): void {
+ * `animals` the animals among people, `riders` the riders by the cars. */
+function crowds(levels = false, work = false, sea = false, pets = false, ride = false): void {
   console.log(`crowd: ${CROWD_MEASURE_S} s measured after ${CROWD_WARM_S} s (a beach day after ${BEACH_WARM_S} s). Parts median / 99th ms; late: due updates left out; gap: ticks between two fresh updates of a moving body sent to a; near and walk: Cast's people within ${NEAR_M} m of a`);
   const ms = (v: number[]) => `${quantile(v, 0.5).toFixed(2)} / ${quantile(v, 0.99).toFixed(2)}`;
   console.log(`${"Row".padEnd(24)} ${"tick".padStart(13)} ${"creatures".padStart(13)} ${"cast".padStart(13)} ${"snapshot".padStart(13)} ${"late".padStart(6)} ${"gap".padStart(5)} ${"near".padStart(5)} ${"walk".padStart(5)} ${"KB/s".padStart(6)}`);
@@ -456,9 +485,18 @@ function crowds(levels = false, work = false, sea = false, pets = false): void {
     if (c) print(c);
     else console.log(`${"20 cars driving".padEnd(24)} skipped: Cast cannot drive in this world`);
   };
+  const mounted = () => {
+    const r = riders();
+    if (r) print(r);
+    else console.log(`${"6 riders on raptors".padEnd(24)} skipped: Cast cannot ride in this world`);
+  };
   if (sea) {
     drive();
     return sail();
+  }
+  if (ride) {
+    drive();
+    return mounted();
   }
   for (const n of [50, 100, 200, 400]) print(walkers(n));
   for (const n of [200, 400, 800]) print(standing(n));
@@ -468,11 +506,12 @@ function crowds(levels = false, work = false, sea = false, pets = false): void {
   print(gunfight());
   print(workers());
   print(animals());
+  mounted();
   for (const level of [1, 2, 3, 4]) print(beachDay(level));
 }
 
 const only = process.argv[2];
 console.log(`Cast bench on ${cpus()[0]?.model ?? "?"} x${cpus().length}, ${TICK_RATE} Hz; load ${loadavg().map((n) => n.toFixed(2)).join(" ")}`);
-if (only !== "crowd" && only !== "levels" && only !== "work" && only !== "vessels" && only !== "animals") beach();
-if (only !== "beach") crowds(only === "levels", only === "work", only === "vessels", only === "animals");
+if (only !== "crowd" && only !== "levels" && only !== "work" && only !== "vessels" && only !== "animals" && only !== "riders") beach();
+if (only !== "beach") crowds(only === "levels", only === "work", only === "vessels", only === "animals", only === "riders");
 console.log(`load after: ${loadavg().map((n) => n.toFixed(2)).join(" ")}`);

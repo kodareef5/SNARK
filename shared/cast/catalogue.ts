@@ -16,8 +16,8 @@ export type Tier = "featured" | "extra";
  * items; `harvest` gathers from trees, rocks and bushes; `hunt` hunts wild creatures and butchers them; `sail` takes a
  * boat over the water; `fly` flies a helicopter. */
 /** `creature` casts animals as roles (Role.creature). */
-export type Capability = "walk" | "drive" | "weapon" | "queue" | "emote" | "speech" | "shoot" | "follow" | "carry" | "harvest" | "hunt" | "sail" | "fly" | "creature";
-export const CAPABILITIES: readonly Capability[] = ["walk", "drive", "weapon", "queue", "emote", "speech", "shoot", "follow", "carry", "harvest", "hunt", "sail", "fly", "creature"];
+export type Capability = "walk" | "drive" | "weapon" | "queue" | "emote" | "speech" | "shoot" | "follow" | "carry" | "harvest" | "hunt" | "sail" | "fly" | "creature" | "mount";
+export const CAPABILITIES: readonly Capability[] = ["walk", "drive", "weapon", "queue", "emote", "speech", "shoot", "follow", "carry", "harvest", "hunt", "sail", "fly", "creature", "mount"];
 
 /** Whom a follower walks after: the story's player, whoever holds an item in hand, or another role's first body. */
 export type Leader = "player" | "holder" | { role: string };
@@ -293,6 +293,11 @@ export type Step = (
   | { do: "fetch"; item?: string; r?: number; to: string }
   /** An owner tells a creature role's animals what to do over their own steps, for `s` seconds (30 unless given). */
   | { do: "command"; whom: string; order: Order; target?: Target; s?: [number, number] }
+  /** Gets on an animal of a creature role of the scene (`on`), saddling it from what the rider carries if it wears no
+   * saddle; walking, following and leaving then take the animal with the rider on it. */
+  | { do: "mount"; on: string }
+  /** Gets off its animal and stands beside it; the animal goes on with its own steps. */
+  | { do: "dismount" }
   /** The story's player's menace up (or down, below 0), as the city sees it. */
   | { do: "menace"; by: number }
   /** What is said of the story's player here and in the regions about, up or down (a story printed, a lie put right). */

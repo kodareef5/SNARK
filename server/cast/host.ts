@@ -14,7 +14,7 @@ import { Planner } from "./planner.ts";
 import { castBody, rollBag, type CastStore } from "./people.ts";
 import { Rng } from "../../shared/rng.ts";
 import { HOTBAR_SLOTS, Inventory } from "../../shared/sim/items.ts";
-import { CastStage, type CastAir, type CastBag, type CastBeasts, type CastBoat, type CastBodies, type CastCarry, type CastGun, type CastNode, type CastWild, type IncidentKind, type Someone, type StagePlayer } from "./stage.ts";
+import { CastStage, type CastAir, type CastBag, type CastBeasts, type CastBoat, type CastBodies, type CastCarry, type CastGun, type CastMount, type CastNode, type CastWild, type IncidentKind, type Someone, type StagePlayer } from "./stage.ts";
 import type { Corpses } from "../corpses.ts";
 import type { Death } from "../death.ts";
 import type { Harvest } from "../harvest.ts";
@@ -34,6 +34,7 @@ import { placeFree } from "../place.ts";
 import type { Records } from "../records.ts";
 import type { Rules } from "../settings/rules.ts";
 import type { Urban } from "../urban.ts";
+import type { Riding } from "../riding.ts";
 import type { Bus } from "../events/bus.ts";
 import type { PeopleStore } from "../people/store.ts";
 import type { EntityRecord } from "../records.ts";
@@ -63,7 +64,7 @@ import { HIT_NONE, castWorld, rayHit } from "../../shared/world/ray.ts";
 export { COMP_CAST };
 /** What the engine can do in this build: a scene needing more waits. Harvesting and hunting need the world's nodes and
  * carcasses as well (CastHostContext). */
-export const CAST_CAN: readonly Capability[] = ["walk", "emote", "speech", "queue", "drive", "weapon", "shoot", "follow", "carry", "harvest", "hunt", "sail", "fly", "creature"];
+export const CAST_CAN: readonly Capability[] = ["walk", "emote", "speech", "queue", "drive", "weapon", "shoot", "follow", "carry", "harvest", "hunt", "sail", "fly", "creature", "mount"];
 /** The species Cast's people are. */
 const CIVILIAN = "core:civilian";
 /** Seconds a survivor's local line is kept for the planner. */
@@ -107,6 +108,8 @@ export interface CastHostContext {
   harvest?: Pick<Harvest, "nearest" | "strikeAs" | "field"> | null;
   corpses?: Pick<Corpses, "bodies" | "struck"> | null;
   death?: Pick<Death, "drop" | "remove"> | null;
+  /** Creatures' seats, for Cast's riders; without it scenes that mount wait. */
+  riding?: Pick<Riding, "seatNpc" | "alightNpc" | "mountOf" | "boardingNpc" | "reaches" | "standDown"> | null;
 }
 
 /** Of a killed person's bag, the share of each stack kept, the rounds kept at most, and the chance its weapon is damaged and
@@ -148,7 +151,7 @@ export class CastHost {
     const kind = ctx.world.reg.index.get(CIVILIAN);
     if (kind === undefined) throw new Error("cast: the content has no core:civilian");
     this.kind = kind;
-    const can = CAST_CAN.filter((k) => (k !== "harvest" || !!ctx.harvest) && (k !== "hunt" || !!ctx.corpses) && (k !== "carry" || !!ctx.death));
+    const can = CAST_CAN.filter((k) => (k !== "harvest" || !!ctx.harvest) && (k !== "hunt" || !!ctx.corpses) && (k !== "carry" || !!ctx.death) && (k !== "mount" || !!ctx.riding));
     this.cast = new Cast(this.worldView(), CAST_CATALOGUE, ctx.seed, can, this.settingsNow());
     this.stage = new CastStage(this.cast, this.bodyView(), ctx.seed ^ 0x2545f491);
     this.cast.stage = this.stage;
@@ -237,7 +240,10 @@ export class CastHost {
    */
   fell(rec: EntityRecord, by: number): void {
     const tag = rec.extra.get(COMP_CAST);
-    if (!tag || !this.cast.settings.enabled) return;
+    if (!tag) return;
+    // A ridden animal's saddle was its rider's prop, and burns with it as props do.
+    if (castBeast(rec)) rec.saddle = 0;
+    if (!this.cast.settings.enabled) return;
     const { records, world, items } = this.ctx, reg = world.reg, ents = world.ents;
     const killer = by !== 0 ? records.byPid.get(by) : undefined;
     const name = killer && killer.keyHash !== null ? killer.name : null;
@@ -864,6 +870,14 @@ export class CastHost {
   private bodyView(): CastBodies {
     const { world, records, creatures, emotes, chat, items } = this.ctx, ents = world.ents, reg = world.reg, mind = creatures.mind;
     const ent = (pid: number): number => records.entOf.get(pid) ?? -1;
+    const riding = this.ctx.riding ?? null;
+    /** What walks for a body: the animal it sits on, else itself. */
+    const legs = (pid: number): number => {
+      const e = ent(pid);
+      if (e < 0 || !riding || ents.seat[e] === 0) return e;
+      const m = riding.mountOf(e);
+      return m >= 0 ? m : e;
+    };
     /** Where a vehicle entity stands and how it is turned. */
     const vehicleFrame = (v: number): VehicleFrame => {
       const r = ents.vrow[v]!;
@@ -1017,12 +1031,52 @@ export class CastHost {
         return best >= 0 ? ents.pid[best]! : -1;
       },
     };
+    /** The slot of a saddle that fits creature kind `kind` in what `rec` carries, or -1. */
+    const saddleIn = (rec: EntityRecord, kind: number): number => {
+      if (!rec.inv) return -1;
+      const inv = items.inv(rec);
+      for (let s = 0; s < carriedSlots(inv); s++) if (inv.item[s] !== 0 && reg.saddleFits[inv.item[s]!] === kind) return s;
+      return -1;
+    };
+    const mount: CastMount | undefined = riding ? {
+      reaches: (pid, animal) => {
+        const e = ent(pid), m = ent(animal);
+        return e >= 0 && m >= 0 && riding.reaches(e, m);
+      },
+      seat: (pid, animal) => {
+        const e = ent(pid), m = ent(animal), me = records.byPid.get(pid), rec = records.byPid.get(animal);
+        if (e < 0 || m < 0 || !me || !rec || !castBeast(rec)) return false;
+        // Saddled from the rider's bag first, then the animal's: worn, it leaves the bag, as a survivor's does.
+        for (const from of rec.saddle === 0 ? [me, rec] : []) {
+          const s = saddleIn(from, rec.kind), item = s >= 0 ? items.inv(from).item[s]! : 0;
+          if (s < 0 || !items.burn(from, s, 1)) continue;
+          rec.saddle = item;
+          records.dirty.add(rec.pid);
+          this.ctx.refresh(rec);
+          break;
+        }
+        return riding.seatNpc(e, m) === RESULT_OK;
+      },
+      on: (pid) => {
+        const e = ent(pid), m = e >= 0 ? riding.mountOf(e) : -1;
+        return m >= 0 ? ents.pid[m]! : -1;
+      },
+      boarding: (pid) => {
+        const e = ent(pid);
+        return e >= 0 && riding.boardingNpc(e);
+      },
+      alight: (pid) => {
+        const e = ent(pid);
+        return e >= 0 && riding.alightNpc(e) === RESULT_OK;
+      },
+    } : undefined;
     return {
       gun,
       bag,
       boat,
       air,
       beast,
+      ...(mount ? { mount } : {}),
       ...this.workView(),
       spawn: (c: Character, a: Archetype, x: number, z: number, yaw: number, level = 1): number => {
         // An animal of a creature role: a creature of its species that its story minds, not its own temper.
@@ -1106,6 +1160,8 @@ export class CastHost {
       },
       remove: (pid) => {
         const rec = records.byPid.get(pid);
+        // Off its animal first, as any seated body is before it leaves the world.
+        riding?.standDown(pid);
         if (rec?.inv) items.burnAll(rec);
         const e = ent(pid);
         if (e >= 0) {
@@ -1124,25 +1180,25 @@ export class CastHost {
         return e < 0 ? null : { x: ents.x[e]!, y: ents.y[e]!, z: ents.z[e]! };
       },
       awake: (pid) => {
-        const e = ent(pid);
+        const e = legs(pid);
         return e >= 0 && (ents.flags[e]! & F_AWAKE) !== 0;
       },
       place: (pid, x, z) => {
-        const e = ent(pid);
+        const e = legs(pid);
         if (e < 0) return;
         ents.setPosition(e, x, groundUnder(world.hf, x, z, 0.3), z);
         creatures.settle(e);
       },
       goTo: (pid, x, z, pace) => {
-        const e = ent(pid);
+        const e = legs(pid);
         if (e >= 0) mind.goTo(e, x, z, pace);
       },
       arrived: (pid, r) => {
-        const e = ent(pid);
+        const e = legs(pid);
         return e >= 0 && mind.goalPace[e] !== GOAL_NONE ? mind.arrived(e, r) : false;
       },
       face: (pid, x, z) => {
-        const e = ent(pid);
+        const e = legs(pid);
         if (e >= 0) mind.face(e, x, z);
       },
       emote: (pid, id) => {
@@ -1232,7 +1288,7 @@ export class CastHost {
         this.ctx.refresh(rec);
       },
       attack: (pid, target) => {
-        const e = ent(pid);
+        const e = legs(pid);
         let prey = -1;
         if ("pid" in target) prey = ent(target.pid);
         else for (const c of this.ctx.game.clients) if (c?.active && c.name === target.player && c.ent >= 0) prey = c.ent;
@@ -1241,11 +1297,11 @@ export class CastHost {
         return mind.targetOf(e) === prey;
       },
       calm: (pid) => {
-        const e = ent(pid);
+        const e = legs(pid);
         if (e >= 0 && mind.targetOf(e) >= 0) mind.stay(e, 0);
       },
       fighting: (pid) => {
-        const e = ent(pid);
+        const e = legs(pid);
         return e >= 0 && mind.targetOf(e) >= 0;
       },
     };

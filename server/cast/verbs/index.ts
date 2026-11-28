@@ -42,6 +42,8 @@ import { guard } from "./guard.ts";
 import { sound } from "./sound.ts";
 import { fetch } from "./fetch.ts";
 import { command } from "./command.ts";
+import { mount } from "./mount.ts";
+import { dismount } from "./dismount.ts";
 
 export const VERBS: { readonly [K in StepKind]: Verb<StepOf<K>> } = {
   goto,
@@ -83,6 +85,8 @@ export const VERBS: { readonly [K in StepKind]: Verb<StepOf<K>> } = {
   sound,
   fetch,
   command,
+  mount,
+  dismount,
 };
 
 /** The verb that runs a step; undefined for a kind there is none of. */
