@@ -225,7 +225,9 @@ export class SuitCraft implements BodyCraft {
     const b = s.body, p = this.p;
     // At a run with the greaves' stride, easing off for a stop; the line through a pass gate, on the ground under it.
     const run = p.walkSpeed * (b.speedQ / 1000) * p.sprintMul * ((b.jetGear & JET_GREAVES) !== 0 ? JET_STRIDE : 1);
-    const dx = aim.tx - b.x, dz = aim.tz - b.z, d = Math.sqrt(dx * dx + dz * dz);
+    // Under a pass gate in the air it cannot pass on foot, it runs on toward the next rather than stand there.
+    const on = aim.kind === GATE_PASS && (aim.tx - b.x) * (aim.tx - b.x) + (aim.tz - b.z) * (aim.tz - b.z) < UNDER * UNDER;
+    const dx = (on ? aim.ax : aim.tx) - b.x, dz = (on ? aim.az : aim.tz) - b.z, d = Math.sqrt(dx * dx + dz * dz);
     const stop = aim.kind === GATE_STOP || aim.kind === GATE_LAND;
     let pace = d < 0.5 ? 0 : stop ? Math.min(run, Math.sqrt(2 * p.accelGround * 0.5 * d)) : run;
     // Something built across the way at waist height within its stopping: it goes round it, the nearest way off the
@@ -375,6 +377,8 @@ function kite(s: BodyState, aim: Aim, p: MoveParams, k: KiteEnvelope, dive: bool
 
 /** Radians off the way to a place that a run on foot tries, nearest first, when something stands across it. */
 const SIDESTEPS = [0, 0.5, -0.5, 1, -1, 1.5, -1.5];
+/** Metres from under a pass gate within which a run on foot makes for the gate after it. */
+const UNDER = 3;
 /** Metres between the checks along a run's way. */
 const WALK_CHECK = 0.5;
 /** Seconds a burst's jolt is priced at beside its reserve, where it chases or flees nothing: it must win more to be worth watching. */
