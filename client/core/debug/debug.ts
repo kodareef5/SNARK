@@ -16,7 +16,10 @@ import { CAUSE_NONE, CAUSE_OTHER, CAUSE_OUTSIDE, EV_ASSET, EV_CORRECTION, EV_ERR
 import { LogRing, SOURCE_GAME, SOURCE_PAGE, SOURCE_SERVER } from "./log.ts";
 import { NetLog, bodyClass } from "./net.ts";
 import type { DebugPort, LongFrame, PageLine } from "./port.ts";
-import { C, CAPTURE_MS, CELLS, FLAG_AFTER_SHOT, FLAG_SHOT, PerfRing } from "./ring.ts";
+import { C, CAPTURE_MS, CELLS, FLAG_AFTER_SHOT, FLAG_SHOT, LATE, PerfRing } from "./ring.ts";
+
+/** The share of late frames past which the page counts as missing its frames, and pictures come less often. */
+const BUSY_SHARE = 0.1;
 import { FrameSampler, type FrameExtra } from "./sample.ts";
 import { FULL_QUALITY, FULL_WIDE, captureHead, saveCapture } from "./save.ts";
 import { ShotRing, type ShotPose } from "./shots.ts";
@@ -90,6 +93,8 @@ export class DebugBar {
   private hooked = false;
   private hookedOnce = false;
   private readonly sampler = new FrameSampler();
+  /** The share of late frames lately, and the share past which the page counts as missing its frames. */
+  private lateShare = 0;
   private readonly extra: FrameExtra = { build: 0, scene: 0, gpu: -1, glDraws: 0, longMs: 0, longTasks: 0, shotMs: 0, flags: 0, heap: 0 };
   private readonly rises = new Rises();
   private readonly passMs = new Float64Array(PASSES.length);
@@ -215,7 +220,7 @@ export class DebugBar {
     this.afterShot = false;
     e.shotMs = 0;
     const shots = this.shots;
-    if (shots && shots.due(nowMs)) {
+    if (shots && shots.due(nowMs, this.lateShare > BUSY_SHARE)) {
       e.shotMs = shots.take(nowMs, this.spans.rows, this.pose(p));
       e.flags |= FLAG_SHOT;
       this.afterShot = true;
@@ -292,6 +297,8 @@ export class DebugBar {
     facts.upload = k >= 0 ? perf.cells[k * CELLS + C.upload]! : 0;
     facts.frame = this.spans.rows - 2;
     facts.shot = (this.extra.flags & (FLAG_SHOT | FLAG_AFTER_SHOT)) !== 0;
+    // The share of late frames among the last sixty or so, which says whether a picture would cost a frame (shots.ts).
+    if (interval > 0) this.lateShare += ((interval > LATE * perf.target ? 1 : 0) - this.lateShare) / 60;
     const made = ev.frame(facts, this.cause, this.causeSlot);
     if (made) {
       // The frame the long interval followed is the one before this.

@@ -1,9 +1,8 @@
 // The debug bar's port in a browser (client/core/debug/port.ts says what each part is for). The shell hands it the
 // canvas, the renderer, the pass clock and the page's early log (client/shell/early-log.ts) when the bar is first on,
-// and it is made once; none of it is in the script the first frame waits for. A picture is the canvas scaled down on
-// the GPU straight after the draw, while the drawing buffer still holds the frame, and read back once the GPU has done
-// it, with no wait (GlRenderer.snapshot). A worker (shot-worker.ts) encodes it as JPEG, and it is kept as an object URL
-// until the bar drops it.
+// and it is made once; none of it is in the script the first frame waits for. A picture is the canvas copied as a
+// bitmap straight after the draw, while the drawing buffer still holds the frame, encoded as JPEG in a worker
+// (shot-worker.ts), and kept as an object URL until the bar drops it.
 
 import { shotFile } from "../../shared/report.ts";
 import { storedZip } from "../core/debug/zip.ts";
@@ -21,12 +20,7 @@ export interface DebugRenderer {
   readonly errors: number;
   readonly rendererName: string;
   readonly format: string;
-  /** A copy of the canvas as it is now, scaled to `w` by `h`, read back when the GPU has made it (GlRenderer.snapshot). */
-  snapshot(w: number, h: number): { read(out: Uint8Array): boolean; drop(): void };
 }
-
-/** Frames a picture's copy is waited for before it is given up: the GPU makes one in a frame or two. */
-const COPY_FRAMES = 600;
 
 /** Lines and long animation frames kept between the bar's reads; past these the oldest go. */
 const LINES_MOST = 300, FRAMES_MOST = 120;
@@ -115,31 +109,13 @@ export function debugPort(canvas: HTMLCanvasElement, renderer: DebugRenderer, Cl
       const t0 = performance.now();
       const scale = Math.min(1, wide / canvas.width), w = Math.max(1, Math.round(canvas.width * scale)), h = Math.max(1, Math.round(canvas.height * scale));
       const n = ++id;
-      // The GPU halves the canvas at most in one go without dropping pixels, so a small picture is read at twice its
-      // size where the canvas has that, and the worker halves it.
-      const over = canvas.width >= w * 2 && canvas.height >= h * 2 ? 2 : 1, pw = w * over, ph = h * over;
-      const copy = renderer.snapshot(pw, ph);
-      const picture = new Promise<Picture>((done, fail) => {
-        const pixels = new Uint8Array(pw * ph * 4);
-        let frames = 0;
-        // Looked at once a frame: the copy is ready when the GPU has finished the frame it was taken of.
-        const look = (): void => {
-          try {
-            if (!copy.read(pixels)) {
-              if (++frames < COPY_FRAMES) return void requestAnimationFrame(look);
-              copy.drop();
-              return fail(new Error("the picture's copy never came back from the GPU"));
-            }
-          } catch (err) {
-            copy.drop();
-            return fail(err instanceof Error ? err : new Error(String(err)));
-          }
-          const to = encoder();
-          waiting.set(n, (e) => (e.jpeg ? done({ url: URL.createObjectURL(e.jpeg), blob: e.jpeg, w, h, bytes: e.jpeg.size }) : fail(new Error(e.why))));
-          to.postMessage({ id: n, pixels: pixels.buffer, pw, ph, w, h, quality }, [pixels.buffer]);
-        };
-        requestAnimationFrame(look);
-      });
+      // The bitmap is the canvas as it is now, made at the picture's size; the worker encodes it.
+      const bitmap = scale < 1 ? createImageBitmap(canvas, { resizeWidth: w, resizeHeight: h, resizeQuality: "medium" }) : createImageBitmap(canvas);
+      const picture = bitmap.then((b) => new Promise<Picture>((done, fail) => {
+        const to = encoder();
+        waiting.set(n, (e) => (e.jpeg ? done({ url: URL.createObjectURL(e.jpeg), blob: e.jpeg, w, h, bytes: e.jpeg.size }) : fail(new Error(e.why))));
+        to.postMessage({ id: n, bitmap: b, w, h, quality }, [b]);
+      }));
       return { ms: performance.now() - t0, picture };
     },
     drop: (picture) => URL.revokeObjectURL(picture.url),

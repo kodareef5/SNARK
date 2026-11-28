@@ -1,7 +1,7 @@
 // Times frames on a world that is already running, in a real Chrome window on this machine's display.
 //
 //   bun tools/bench/live.ts <world url> --at x,y,z --look yaw,pitch [--hour 15] [--canvas 1800x962@2] [--tier high]
-//       [--runs 1] [--out file.json] [--shots folder] [--calls] <row> [<row> ...]
+//       [--runs 1] [--out file.json] [--shots folder] [--calls] [--eval file.js] [--no-sync] <row> [<row> ...]
 //
 // A row is `name` or `name:key=value&key=value`: the page parameters added for that run (`off=clouds`, `level=20`).
 // The parameters come after the row's last colon, so a name may hold colons.
@@ -11,12 +11,14 @@
 //
 // With `--calls`, each row also prints what a frame asks of the GPU: its WebGL calls by name, counted over 30 frames,
 // and the bytes of buffers it hands over. The GPU process works through every one of them.
+// With `--eval`, the file's text is run on the page after each row is measured, as the body of an async function, and
+// what it returns is printed: a way to try one thing on a loaded world with the GPU as busy as the row leaves it.
 //
 // The world must be a `--dev` one (cheats without a password, and it takes the bench's result). The survivor is
 // `--name` (perfbench). Chrome's profile is kept under the machine's cache, so the same survivor is used every time:
 // a survivor's name belongs to the browser that made it.
 
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { PASS_FAR } from "../../client/core/passes.ts";
@@ -47,6 +49,10 @@ const at = flag("at", "").split(",").map(Number), look = flag("look", "0,0").spl
 const hour = flag("hour", "15"), tier = flag("tier", "high"), runs = Number(flag("runs", "1")), out = flag("out", ""), name = flag("name", "perfbench"), shots = flag("shots", "");
 if (shots) mkdirSync(shots, { recursive: true });
 const canvas = /^(\d+)x(\d+)@([\d.]+)$/.exec(flag("canvas", "1800x962@2"));
+const evalFile = flag("eval", "");
+// Without `sync=1` frames queue on the GPU as they do in play, and "frame" is not measured.
+const paced = args.includes("--no-sync");
+if (paced) args.splice(args.indexOf("--no-sync"), 1);
 const calls = args.includes("--calls");
 if (calls) args.splice(args.indexOf("--calls"), 1);
 const [url, ...rows] = args;
@@ -88,7 +94,7 @@ try {
     const label = named ? row.slice(0, cut) : row, extra = named ? row.slice(cut + 1) : "";
     for (let run = 0; run < runs; run++) try {
       const query = new URLSearchParams(extra);
-      for (const [k, v] of [["bench", "1"], ["sync", "1"], ["still", "1"], ["trip", "1"], ["quick", "1"], ["name", name], ["tier", tier]] as const) if (!query.has(k)) query.set(k, v);
+      for (const [k, v] of [["bench", "1"], ["sync", "1"], ["still", "1"], ["trip", "1"], ["quick", "1"], ["name", name], ["tier", tier]] as const) if (!query.has(k) && !(paced && k === "sync")) query.set(k, v);
       await tab.send("Page.navigate", { url: `${url.replace(/\/?$/, "/")}?${query}` });
       await tab.send("Page.bringToFront");
       await until("joining", "!!(globalThis.snarkTrip && snarkTrip.app && snarkTrip.app.session && snarkTrip.app.session.state === 'active' && snarkTrip.app.session.ownHandle)", 120_000);
@@ -123,6 +129,27 @@ try {
       done.push({ row: label, run, result });
       const f = result.frameMs, t = result.turn, g = result.gpuMs?.frame ?? { median: NaN, p95: NaN };
       console.log(`${label.padEnd(28)} ${g.median.toFixed(2).padStart(7)} ${g.p95.toFixed(2).padStart(6)} ${f.median.toFixed(2).padStart(6)} ${result.buildAndSubmitMs.median.toFixed(2).padStart(6)} ${String(Math.round(t.draws)).padStart(6)} ${String(Math.round(t.triangles)).padStart(10)} ${result.share.toFixed(3).padStart(6)}  ${result.canvas.join("x")}${result.waited.gaveUp ? "  (never settled)" : ""}${off > 5 ? `  (NOT at the place: ${off.toFixed(0)} m off)` : ""}`);
+      if (evalFile && run === 0) {
+        // What the browser writes to the page's console while the script runs (a WebGL warning is written there), heard
+        // on a second socket to the page.
+        const said: string[] = [];
+        const port = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]);
+        const pages = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as { type: string; webSocketDebuggerUrl: string }[];
+        const ear = new WebSocket(pages.find((t) => t.type === "page")!.webSocketDebuggerUrl);
+        await new Promise((go) => (ear.onopen = go));
+        ear.onmessage = (e) => {
+          const m = JSON.parse(String(e.data)) as { method?: string; params?: { entry?: { text: string }; args?: { value?: unknown }[] } };
+          if (m.method === "Log.entryAdded") said.push(m.params!.entry!.text);
+          if (m.method === "Runtime.consoleAPICalled") said.push(m.params!.args!.map((a) => String(a.value)).join(" "));
+        };
+        ear.send(JSON.stringify({ id: 1, method: "Log.enable" }));
+        ear.send(JSON.stringify({ id: 2, method: "Runtime.enable" }));
+        await tab.value(`(() => { globalThis.liveEval = null; (async () => { ${readFileSync(evalFile, "utf8")} })().then((v) => (globalThis.liveEval = { v }), (e) => (globalThis.liveEval = { e: String(e && e.stack || e) })); return true; })()`);
+        await until("the --eval script", "!!globalThis.liveEval", 120_000);
+        console.log(`    --eval: ${JSON.stringify(await tab.value<unknown>("liveEval"), null, 1)}`);
+        ear.close();
+        for (const line of [...new Set(said)].slice(0, 12)) console.log(`    console: ${line.slice(0, 300)}`);
+      }
       if (calls && run === 0) {
         // Every WebGL call counted by name for 30 frames, then the context is as it was.
         await tab.value(`(() => {
