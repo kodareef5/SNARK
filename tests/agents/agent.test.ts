@@ -246,7 +246,7 @@ test("a call left waiting when the server goes is answered, and so is every call
   p.h.ends[0]!.peer.close();
   expect(await walking).toEqual({ state: "refused", reason: "not connected: the connection closed" });
   expect(await p.call("status")).toEqual({ state: "refused", reason: "not connected: the connection closed" });
-  expect((await p.ask("tools/list"))!.result.tools.length).toBe(19);
+  expect((await p.ask("tools/list"))!.result.tools.length).toBe(p.agent.list().length);
 });
 
 test("a server that lets in only signed-in browsers refuses the agent, and its tools say why in words", async () => {

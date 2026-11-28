@@ -90,8 +90,8 @@ left, ten a sector); a storey is chosen with `y`.
 
 | Tool | Does |
 | --- | --- |
-| `observe` | The floor about you in letters and the nearest things of each kind by id: nodes, terminals, stations (lit or out), boxes, beds, doors, stairs with the heights they join, creatures (saddled, named), cars (who drives), bodies, eggs, players. `list` is how many of a kind (10) |
-| `status` | You (where, lat and lon, height above the ground, vitals, level and points, what is in hand, what you ride), inventory with uses left and rounds loaded, what is worn, buffs, the open box, station (fire, firing lanes, queue) or creature (taming, effectiveness, torpor, saddled), hand jobs, news (hits, kills, wounds, tames), chat heard; `choosing` with no body |
+| `observe` | The floor about you in letters and the nearest things of each kind by id: nodes, terminals, stations (lit or out), boxes, beds, doors, stairs with the heights they join, creatures (saddled, named), cars (who drives), bodies, eggs, players, and the team's pins in range. `list` is how many of a kind (10) |
+| `status` | You (where, lat and lon, height above the ground, vitals, level and points, what is in hand, what you ride), inventory with uses left and rounds loaded, what is worn, buffs, the open box, station (fire, firing lanes, queue) or creature (taming, effectiveness, torpor, saddled), hand jobs, news (hits, kills, wounds, tames), the team's pins, chat heard; `choosing` with no body |
 | `go_to` | Walks, climbs, swims; riding it rides, on a flyer it flies and lands (`land` false hovers), in a car it drives. `run` sprints (a ridden creature runs unless `run` is false), `swim` false keeps out of water |
 | `harvest` | A tree, rock, bush or dead body, until used up or `until` an item count, with a `tool` |
 | `attack` | Melee or bare hands, or from range with a bow, crossbow, slingshot, gun or bola: it loads `ammo`, keeps its distance and leads the target. `until` out, dead or an item count. Riding, the mount bites |
@@ -101,7 +101,8 @@ left, ten a sector); a storey is chosen with `y`.
 | `use_item` | Eats; drinks from a skin, or `water` where you stand or swim; wears armour; takes a weapon or tool in hand; loads ammunition; fits an attachment. With `on`, food or a narcotic into a knocked-out creature, a saddle onto a tame |
 | `mount` | Gets on a saddled tame or into a car at its door; `off` gets off or out |
 | `carry` | Picks up a small creature or an egg; `put` down or throw |
-| `order` | follow, stay, wander, the stances, attack_my_target, attack, land, mate, no_mating, unsaddle, name, level |
+| `order` | follow, stay, wander, the stances, attack_my_target, attack, land, mate, no_mating, unsaddle, name, level; move to a `pin` or a place (a private pin is dropped there), patrol 2 to 8 `pins` (`back` for back and forth) |
+| `pin` | Drops a pin for the team (go, danger, enemy, resource, meet) at a place or where you stand, with a `label`, shared unless `shared` is false; `remove` takes one away |
 | `place` | A foundation or a thing on the ground or a floor; a wall, doorframe (`as`), ceiling, pillar or stairs on a `side` of a piece; a door in its frame |
 | `structure` | light, put_out, lock, unlock, pin, pick_up, demolish, repair; name a bed, travel from one |
 | `rise` | With no body: rises at a place `status` lists under `choosing` |

@@ -1,6 +1,7 @@
 // The tools as a client lists them: what each takes, what it answers and how it behaves. agent/tools.ts carries them out.
 
-import { MAX_CHAT_CHARS, MAX_NAME_BYTES } from "../shared/net/protocol.ts";
+import { PATROL_MOST } from "../client/core/courses.ts";
+import { MAX_CHAT_CHARS, MAX_NAME_BYTES, PIN_LABEL_BYTES } from "../shared/net/protocol.ts";
 import type { ToolAnnotations, ToolDef } from "./mcp.ts";
 
 export const INSTRUCTIONS =
@@ -53,7 +54,7 @@ export const DEFS: ToolDef[] = [
   tool(
     "observe",
     "Look around",
-    "A map of the floor you stand on in letters, north up, and the nearest things by kind with their ids: trees, rocks and bushes, boxes, stations, doors, beds, stairs, creatures, cars, bodies, eggs, players. At the usual size the answer is about 2 to 3 KB. In a building it shows your storey, and stairs that lead up or down.",
+    "A map of the floor you stand on in letters, north up, and the nearest things by kind with their ids: trees, rocks and bushes, boxes, stations, doors, beds, stairs, creatures, cars, bodies, eggs, players, and your team's pins. At the usual size the answer is about 2 to 3 KB. In a building it shows your storey, and stairs that lead up or down.",
     {
       radius: { type: "number", minimum: 8, maximum: 96, description: "Metres each way. Default 32." },
       cell: { type: "integer", enum: [1, 2, 4], description: "Metres a letter covers. Default 2. A letter shows the most solid thing in its square, so a doorway may only show at 1. At 1 m it shows at most 32 m each way, and at 2 m at most 64." },
@@ -66,11 +67,11 @@ export const DEFS: ToolDef[] = [
   tool(
     "status",
     "How you are",
-    "How you are and how the running task is doing: where you are, vitals, level and engram points, what you carry and wear, what you ride, the box, station or creature you have open (a station's fire and queue, a creature's taming and torpor), what you are making, and chat heard since you last asked. With no body, `choosing` lists where you may rise.",
+    "How you are and how the running task is doing: where you are, vitals, level and engram points, what you carry and wear, what you ride, the box, station or creature you have open (a station's fire and queue, a creature's taming and torpor), what you are making, your team's pins, and chat heard since you last asked. With no body, `choosing` lists where you may rise.",
     { wait_s: { ...wait(0), description: "Seconds to wait for the running task to end before answering. Default 0." } },
     [],
     LOOK,
-    { self, inventory: { type: "array", description: "[slot, item, count, and uses left or rounds loaded]" }, worn: { type: "object" }, box: { type: "object" }, heard: { type: "array", items: { type: "string" } } },
+    { self, inventory: { type: "array", description: "[slot, item, count, and uses left or rounds loaded]" }, worn: { type: "object" }, box: { type: "object" }, pins: { type: "array", description: "[id, kind, x, z, metres away, direction, then its label, who placed it, shared or private]" }, heard: { type: "array", items: { type: "string" } } },
   ),
   tool(
     "go_to",
@@ -195,17 +196,36 @@ export const DEFS: ToolDef[] = [
   tool(
     "order",
     "Order a tame",
-    "Order a tamed creature of your tribe, or with no id every one within earshot, as a whistle does. Also: name it, land a flyer, take its saddle off, or spend one of its levels.",
+    "Order a tamed creature of your tribe, or with no id every one within earshot, as a whistle does. Also: name it, land a flyer, take its saddle off, or spend one of its levels. move sends it to a pin or a place, where it stays; patrol walks it round your team's pins until another order. A flyer takes neither.",
     {
       id: thing("A creature of your tribe. Left out, or all: every one in earshot"),
-      order: { type: "string", enum: ["follow", "stay", "wander", "passive", "neutral", "aggressive", "attack_my_target", "attack", "land", "mate", "no_mating", "unsaddle", "name", "level"], description: "attack needs a target; name a name; level a stat. wander, mate, no_mating, unsaddle, name and level need an id." },
+      order: { type: "string", enum: ["follow", "stay", "wander", "passive", "neutral", "aggressive", "attack_my_target", "attack", "land", "mate", "no_mating", "unsaddle", "name", "level", "move", "patrol"], description: "attack needs a target; name a name; level a stat; move a pin or a place; patrol pins. wander, mate, no_mating, unsaddle, name and level need an id." },
       target: thing("For attack: the creature or player to go for"),
       name: { type: "string", maxLength: MAX_NAME_BYTES, description: `For name: at most ${MAX_NAME_BYTES} letters.` },
       stat: { type: "string", enum: ["health", "stamina", "oxygen", "food", "weight", "melee", "speed"], description: "For level." },
+      pin: { type: "string", description: "For move: a pin's id from status (p and a number). Or give a place instead, and a private pin is dropped there for it." },
+      ...place,
+      pins: { type: "array", items: { type: "string" }, minItems: 2, maxItems: PATROL_MOST, description: `For patrol: 2 to ${PATROL_MOST} pin ids, walked in this order.` },
+      back: { type: "boolean", description: "For patrol: walk back the way it came at the end, instead of round to the first. Default false." },
     },
     ["order"],
     ACT,
-    { ordered: { type: "string" }, who: { type: "string" } },
+    { ordered: { type: "string" }, who: { type: "string" }, pins: { type: "array", items: { type: "string" } } },
+  ),
+  tool(
+    "pin",
+    "Pin",
+    "Drop a pin on the map for your team, or take one away. Your team sees shared pins on its map and compass, and tames can be sent to them (order move, patrol). Kinds: go, danger, enemy, resource, meet. A danger pin goes after 30 minutes, an enemy pin after 5. status lists the pins.",
+    {
+      kind: { type: "string", enum: ["go", "danger", "enemy", "resource", "meet"], description: "What the place is for. Default go." },
+      ...place,
+      label: { type: "string", maxLength: PIN_LABEL_BYTES, description: `A word or two, at most ${PIN_LABEL_BYTES} letters.` },
+      shared: { type: "boolean", description: "Seen by your whole tribe. Default true; false keeps it yours." },
+      remove: { type: "string", description: "A pin's id from status: it is taken away. Yours, or any as your tribe's owner." },
+    },
+    [],
+    ACT,
+    { pin: { type: "array" }, removed: { type: "string" } },
   ),
   tool(
     "place",
