@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { sample, type Texture } from "../../client/core/render/cpu-texture.ts";
 import { FRAME, type FramePacket } from "../../client/core/render/packet.ts";
-import { BOOKS, FLIPBOOK_PREFIX, FRAME_STEPS, METRE_STEPS, PULL, SplashFlipbook, cardNormal, cardPixel, cardWhite } from "../../client/core/render/splash-flipbook.ts";
+import { ACROSS, BOOKS, FLIPBOOK_PREFIX, FRAME_STEPS, METRE_STEPS, PULL, SplashFlipbook, cardNormal, cardPixel, cardWhite } from "../../client/core/render/splash-flipbook.ts";
 import { splashLight } from "../../client/core/render/splash-meshes.ts";
 import { shown, skyFrom, skyOn } from "../../client/core/render/surface.ts";
 import type { PackMaterial } from "../../shared/pack/pack.ts";
@@ -72,8 +72,8 @@ export function drawCard(t: FireTarget, maps: readonly Texture[], bytes: Uint8Ar
   const cellPx = Math.max(1, Math.hypot(screen[1]![0] - screen[0]![0], screen[1]![1] - screen[0]![1]));
   const read = (role: number, u: number, v: number, out: Float64Array): void => {
     const tex = maps[role]!;
-    const side = 1 << (tex.pictures.length - 1);
-    sample(tex, u, v, Math.log2(side / 8 / cellPx), texel);
+    // The share of the texture's width a screen pixel crosses: a cell is an eighth of it.
+    sample(tex, u, v, Math.log2(1 / (ACROSS * cellPx)), texel);
     for (let c = 0; c < 4; c++) out[c] = tex.channels > c ? texel[c]! : 0;
   };
   let pixels = 0;
