@@ -66,7 +66,10 @@ function trips(species: string, others: number, runs: number, back: boolean): { 
     // To and fro where all fit; else always from the first pad, the starter stood back, what went staying on the far one.
     if (i > 0 && !back) {
       console.log = () => {};
-      stand(h, ada, a);
+      // A trip the far pad had no room for leaves its notice first: the stand's own line is not checked.
+      const p = onPad(h, a);
+      h.say(ada, `tp ${p.x.toFixed(3)} ${p.y.toFixed(3)} ${p.z.toFixed(3)}`);
+      h.run(300);
       console.log = quiet;
     }
     const [from, to] = back && i % 2 === 1 ? [pads[1]!, pads[0]!] : pads;
