@@ -1705,6 +1705,118 @@ export function goneByRows(city: CityStatics, chunk: number, rows: HeldRows, gon
   return marked;
 }
 
+/** Pieces as the bare level's rule reads them: kinds, centres, and each one's turn, its +x along (cos, -sin) on the plan. */
+export interface TurnedPieces {
+  readonly kind: ArrayLike<number>;
+  readonly x: ArrayLike<number>;
+  readonly y: ArrayLike<number>;
+  readonly z: ArrayLike<number>;
+  readonly cos: ArrayLike<number>;
+  readonly sin: ArrayLike<number>;
+}
+
+/** Half extents by content index, as the registry and a city's kinds hold them. */
+export interface HalfExtents {
+  readonly halfX: Float32Array;
+  readonly halfY: Float32Array;
+  readonly halfZ: Float32Array;
+}
+
+/**
+ * Metres a thin upright's top may stand into what rests on it, as a pier's top stands 0.4 m into the slab over it, and
+ * short of it, as a lattice tower's legs stop under the ring a deck lies on.
+ */
+const SINK = 0.5, LIFT = 0.3;
+/** Metres a side of the cells what may rest on an upright is found in. */
+const REST_CELL = 4;
+const thinOf = new WeakMap<Float32Array, Map<number, Uint8Array>>();
+
+/**
+ * Per kind of `k`: 0 for one `thin` metres across or more, 1 for one thinner (a beam, a sill, a step), and 2 for a thinner
+ * one standing taller than it is across (a post, a pier, a fin). Across is a box's middle extent, what a pixel sees of it.
+ */
+export function thinKinds(k: HalfExtents, thin: number): Uint8Array {
+  let by = thinOf.get(k.halfX);
+  if (!by) thinOf.set(k.halfX, (by = new Map()));
+  let kinds = by.get(thin);
+  if (!kinds) {
+    kinds = Uint8Array.from(k.halfX, (hx, i) => {
+      const hy = k.halfY[i]!, hz = k.halfZ[i]!;
+      return 2 * (hx + hy + hz - Math.max(hx, hy, hz) - Math.min(hx, hy, hz)) >= thin ? 0 : hy >= hx && hy >= hz ? 2 : 1;
+    });
+    by.set(thin, kinds);
+  }
+  return kinds;
+}
+
+/**
+ * Marks in `out` (a byte a piece, 1 for left out) which of the first `n` pieces of `p` a far level that leaves out what is
+ * under `thin` across leaves out, `gone` marking those gone already: each thin piece but an upright that holds up what the
+ * level draws, so that a slab or a wall over posts, piers or fins does not stand on air. An upright holds up a piece drawn,
+ * or an upright drawn, whose box's foot is within SINK under its top or LIFT over it and whose plan overlaps its own. A
+ * beam, a sill or a step is left out whatever it carries. Uprights are judged highest first, so a stack of piers under a
+ * roof is drawn whole. The far city's bare level and the audit's far flood both judge by this.
+ */
+export function bareOut(k: HalfExtents, p: TurnedPieces, n: number, thin: number, gone: Uint8Array | null, out = new Uint8Array(n)): Uint8Array {
+  const kinds = thinKinds(k, thin), { halfX, halfY, halfZ } = k;
+  // The pieces drawn, by the cells of REST_CELL their plans reach.
+  const cells = new Map<number, number[]>();
+  const put = (i: number): void => {
+    const kd = p.kind[i]!, c = Math.abs(p.cos[i]!), s = Math.abs(p.sin[i]!);
+    const ex = c * halfX[kd]! + s * halfZ[kd]!, ez = s * halfX[kd]! + c * halfZ[kd]!;
+    for (let cz = Math.floor((p.z[i]! - ez) / REST_CELL); cz <= Math.floor((p.z[i]! + ez) / REST_CELL); cz++) {
+      for (let cx = Math.floor((p.x[i]! - ex) / REST_CELL); cx <= Math.floor((p.x[i]! + ex) / REST_CELL); cx++) {
+        const key = cz * 1048576 + cx, list = cells.get(key);
+        if (list) list.push(i);
+        else cells.set(key, [i]);
+      }
+    }
+  };
+  const ups: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const was = gone?.[i] === 1, t = kinds[p.kind[i]!]!;
+    out[i] = was || t !== 0 ? 1 : 0;
+    if (was) continue;
+    if (t === 0) put(i);
+    else if (t === 2) ups.push(i);
+  }
+  const top = (i: number): number => p.y[i]! + halfY[p.kind[i]!]!;
+  ups.sort((a, b) => top(b) - top(a));
+  for (const u of ups) {
+    const ku = p.kind[u]!, tu = top(u), cu = p.cos[u]!, su = p.sin[u]!;
+    const ex = Math.abs(cu) * halfX[ku]! + Math.abs(su) * halfZ[ku]!, ez = Math.abs(su) * halfX[ku]! + Math.abs(cu) * halfZ[ku]!;
+    let holds = false;
+    for (let cz = Math.floor((p.z[u]! - ez) / REST_CELL); !holds && cz <= Math.floor((p.z[u]! + ez) / REST_CELL); cz++) {
+      for (let cx = Math.floor((p.x[u]! - ex) / REST_CELL); !holds && cx <= Math.floor((p.x[u]! + ex) / REST_CELL); cx++) {
+        for (const r of cells.get(cz * 1048576 + cx) ?? []) {
+          const foot = p.y[r]! - halfY[p.kind[r]!]!;
+          if (foot < tu - SINK || foot > tu + LIFT || !overlaps(k, p, u, r)) continue;
+          holds = true;
+          break;
+        }
+      }
+    }
+    if (!holds) continue;
+    out[u] = 0;
+    put(u);
+  }
+  return out;
+}
+
+/** Whether pieces `a` and `b` of `p` overlap on the plan, each the box of its half extents turned as it is. */
+function overlaps(k: HalfExtents, p: TurnedPieces, a: number, b: number): boolean {
+  return !apart(k, p, a, b) && !apart(k, p, b, a);
+}
+
+/** Whether one of piece `o`'s two axes on the plan parts it from piece `q`: their halves along it reach less than their middles lie apart. */
+function apart(k: HalfExtents, p: TurnedPieces, o: number, q: number): boolean {
+  const dx = p.x[q]! - p.x[o]!, dz = p.z[q]! - p.z[o]!;
+  const c = p.cos[o]!, s = p.sin[o]!, qc = p.cos[q]!, qs = p.sin[q]!, hx = k.halfX[p.kind[q]!]!, hz = k.halfZ[p.kind[q]!]!;
+  // o's +x lies along (c, -s) and its +z along (s, c); so do q's by its own turn.
+  if (Math.abs(dx * c - dz * s) >= k.halfX[p.kind[o]!]! + Math.abs(c * qc + s * qs) * hx + Math.abs(c * qs - s * qc) * hz) return true;
+  return Math.abs(dx * s + dz * c) >= k.halfZ[p.kind[o]!]! + Math.abs(s * qc - c * qs) * hx + Math.abs(s * qs + c * qc) * hz;
+}
+
 // Scratch for cells: whether each is filled, and for each of its six faces (+x, -x, +y, -y, +z, -z) how far out a box
 // reaches that way, the area the box it is coloured by shows that way, and its colour; which empty cells the air outside
 // reaches, with a stack for flooding it and a mask for a slice of faces.
