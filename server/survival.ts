@@ -72,11 +72,12 @@ const HEAVY_SPEED = 0.6;
 
 /**
  * Recomputes entity `e`'s movement modifiers from its stat points and load. Swim speed comes from oxygen, as in ARK.
- * Call it after anything that changes the points or the load. `swimGain` scales the swim speed each oxygen level gives.
+ * Returns the full-grown carrying capacity used for movement. `swimGain` scales the swim speed each oxygen level gives.
  */
-export function refreshMods(reg: Registry, ents: EntityStore, e: number, g: Genome | null, carriedKg = 0, speedMul = 1, rooted = false, out = false, swimGain = 1): void {
+export function refreshMods(reg: Registry, ents: EntityStore, e: number, g: Genome | null, carriedKg = 0, speedMul = 1, rooted = false, out = false, swimGain = 1): number {
   const def = reg.defs[ents.kind[e]!] as SpeciesDef;
-  const load = carriedKg / statOf(def, g, STAT_WEIGHT, Infinity);
+  const capacity = statOf(def, g, STAT_WEIGHT, Infinity);
+  const load = carriedKg / capacity;
   let flags = (rooted ? MF_ROOTED | MF_NO_SPRINT : 0) | (out ? MF_OUT : 0);
   // Buffs (an injury, a stun) slow it through speedMul.
   let speed = Math.max(1, Math.min(4095, Math.round(ratioQ(def, g, STAT_SPEED) * speedMul)));
@@ -95,6 +96,7 @@ export function refreshMods(reg: Registry, ents: EntityStore, e: number, g: Geno
   if (ents.stamina[e]! > ents.staminaMax[e]! * STAMINA_UNITS) ents.stamina[e] = ents.staminaMax[e]! * STAMINA_UNITS;
   // The server's flags are recomputed here. MF_WINDED belongs to the step and MF_DOWN to a fall (server/falls.ts): both are kept.
   ents.mflags[e] = (ents.mflags[e]! & (MF_WINDED | MF_DOWN)) | flags;
+  return capacity;
 }
 
 export const CAUSE_STARVED = 1;
