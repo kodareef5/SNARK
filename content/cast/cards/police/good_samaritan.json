@@ -1,0 +1,34 @@
+{
+  "id": "police:good_samaritan",
+  "name": "Forty-two engines",
+  "pitch": "A man finds the car the player stole left running in the road and leans in to turn it off. A rookie sees a man in a stolen car, and he is far too proud of his good deed to say anything sensible.",
+  "roles": [
+    { "role": "samaritan", "who": "a retired crossing guard, cast:pedestrian, who has turned off forty-one strangers' engines and counted each one" },
+    { "role": "rookie", "who": "cast:cop, a rookie on her first stolen-car call, very loud about procedure" }
+  ],
+  "place": ["road", "parking", "corner"],
+  "player": [
+    "Walk up and confess it was you",
+    "Tell the rookie he has done this forty-one times before",
+    "Ask him to turn off your other stolen car too",
+    "Take the patrol car while they argue"
+  ],
+  "escalates": "If the player takes the patrol car, the rookie radios that the suspect's accomplice has her car. The samaritan offers to go and turn that one off too, and both chase the player on foot, arguing.",
+  "beats": [
+    "The stolen car idles in the road, door open",
+    "The samaritan reaches in, turns it off and counts to himself",
+    "The rookie arrives and draws on him",
+    "He explains, badly; she arrests him, firmly",
+    "He goes free, goes in the back, or is left holding her keys"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "drive", "emote", "speech", "weapon", "talk"],
+  "lines": [
+    "Forty-two. Engine off. You're welcome, city.",
+    "Sir, step away from the vehicle. Further. Further than that.",
+    "I don't want a reward. I would take a small reward.",
+    "Then whose car is it? Not mine! I'm just very good with keys!"
+  ]
+}

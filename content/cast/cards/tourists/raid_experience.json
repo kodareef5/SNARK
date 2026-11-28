@@ -1,0 +1,97 @@
+{
+  "format": 2,
+  "id": "tourists:raid_experience",
+  "name": "The authentic raid experience",
+  "pitch": "A cut-price operator sells a dozen tourists an Authentic Raid Experience at a base he calls a film set, and hires the player as the raider. It is a Cast tribe's real base, picked because they sleep on Stake & Satin and almost never wake.",
+  "roles": [
+    { "role": "operator", "who": "a fast-talking man with a megaphone and a laminated waiver, cast:worker, who has done this nine times" },
+    { "role": "tourists", "who": "a dozen tourists in rented flak helmets, cast:tourist, who want it to feel real and to be safe" },
+    { "role": "owners", "who": "a Cast tribe of three, never real players, asleep in the base in their pants, very good with rifles" },
+    { "role": "neighbour", "who": "the woman next door in a dressing gown, who raided for a living once and can tell a bad raid by ear" }
+  ],
+  "place": ["quiet", "road", "parking"],
+  "player": [
+    "Do the raid gently, with a club, for the show",
+    "Wake the owners first and split the ticket money with them as the defence",
+    "Raid it for real while the tourists clap",
+    "Ask the neighbour how she would do it",
+    "Get the tourists to sign the waiver over to you"
+  ],
+  "could_go": "The first blow wakes the tribe's leader. She reads the waiver, sees her own base on it, and instead of shooting charges the operator double to put on a defence. The neighbour, unable to sleep, comes over and shows the player the weak wall.",
+  "beats": [
+    "The operator briefs the tourists with a waiver and a whistle",
+    "He hands the player a club and points at the wall",
+    "The neighbour's light goes on",
+    "The first hit, and something stirs inside",
+    "A real defence, a paid show, or a quiet walk back to the bus"
+  ],
+  "tone": ["comic", "obnoxious", "dark"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "economic-exploitation", "conflicting-objectives", "competent-npc"],
+  "npc_objectives": [
+    { "role": "operator", "wants": "the ticket money, and a raid that stops before anyone wakes" },
+    { "role": "tourists", "wants": "a raid that feels real, and to be back on the bus in one piece" },
+    { "role": "owners", "wants": "to keep their things, and if woken, to be paid for the trouble" },
+    { "role": "neighbour", "wants": "to sleep, and if she cannot, to see it done properly" }
+  ],
+  "without_player": "The operator does the raid himself, badly, with a rubber mallet. The neighbour shouts the right way through her window, the tourists clap for her, and the owners sleep on.",
+  "interruptions": [
+    "A real raid crew drives past, sees a dozen people in helmets, and stops to ask who is in charge",
+    "The tour bus driver leans on the horn because his shift is over"
+  ],
+  "transferable_roles": [
+    "any sleeping Cast base can be the set",
+    "a haunted house tour in place of a raid",
+    "a retired cop in place of the neighbour"
+  ],
+  "persistent_effects": [
+    "the base's wall keeps the dent or hole the player left",
+    "the operator's waiver names the player as the raider, for good or ill",
+    "a tribe that was paid hires the player as the raider for the next tour"
+  ],
+  "natural_variations": [
+    "the base is the operator's own, and he never told the tourists",
+    "the owners are awake and in on it",
+    "two operators bring two tours to one base",
+    "the tourists are raiders from out of town doing research"
+  ],
+  "failure_conditions": [
+    "the owners wake angry before the first hit",
+    "the tourists get bored and leave on the bus"
+  ],
+  "reusable_mechanics": [
+    "a heavy sleeper who might wake",
+    "a waiver that moves the blame",
+    "a retired expert who cannot stay out of it"
+  ],
+  "if_hostile": {
+    "harassed": "The tourists think the player is part of the show and tip; the operator adds the player to the brochure",
+    "attacked": "Hit a tourist and the operator files a claim against the player on the waiver; hit the operator and the tourists hold the player for the owners",
+    "killed": "Dead tourists respawn at the bus and queue for refunds the operator forwards to the player; kill a sleeping owner and the tribe wakes for real, rifles first",
+    "after": "The tribe puts a bounty on the player among Cast raiders, and the neighbour, who saw everything, describes the player to anyone who asks"
+  },
+  "worth": [
+    "the operator's fee for playing the raider",
+    "the tribe's cut for staging a defence, and a standing job",
+    "loot if the player raids it for real, with a bounty to match",
+    "the neighbour's lesson: where to find any base's weak wall",
+    "a signed waiver that stops one NPC claiming against the player"
+  ],
+  "needs": ["walk", "emote", "speech", "weapon", "talk", "give", "trade", "shoot", "memory", "follow_up"],
+  "items": ["core:club", "core:flak_hat", "core:grenade_smoke"],
+  "new_items": [
+    { "name": "liability waiver", "kind": "document", "why": "the operator's waiver; signed by an NPC it stops them claiming against the player, and other cards can forge, steal or wave one" },
+    { "name": "tour ticket", "kind": "document", "why": "what the tourists paid for; shows who brought them, so owners know whom to bill" },
+    { "name": "rubber mallet", "kind": "weapon", "why": "the operator's stage weapon; knocks without damage, for shows, training tames, and waking sleepers" }
+  ],
+  "lines": [
+    "Twenty-nine ninety-nine and you get to touch a real wall.",
+    "It's a set. The film is about people sleeping.",
+    "Sign here. This one says you can't sue the dinosaurs.",
+    "Not like that. Low on the left, where the seam is.",
+    "Why are there people in helmets in my base?",
+    "Double, and we fire over their heads."
+  ],
+  "hours": [22, 4]
+}

@@ -1,0 +1,40 @@
+{
+  "id": "medics:give_for_the_spino",
+  "name": "Give for the spino",
+  "pitch": "A councilman gives blood for the cameras at a drive for the city's sick spino and faints at the needle. His aide asks the player to sit in his chair, in his sash, and keep smiling, and whatever the player says into the microphone becomes his policy.",
+  "roles": [
+    { "role": "councilman", "who": "a councilman of the Steady Hand Party in a sash, with very good teeth and no blood to spare" },
+    { "role": "aide", "who": "his aide, cast:worker, with two phones and a spare sash in a folder" },
+    { "role": "nurse", "who": "a blood drive nurse who has done four hundred donors today and will not do a fake one" },
+    { "role": "press", "who": "a cameraman and a reporter from the evening news, cast:pedestrian" }
+  ],
+  "place": ["plaza", "park", "queue"],
+  "player": [
+    "Put on the sash, give blood, and promise the crowd something huge",
+    "Promise something petty, like a fine for every dodo",
+    "Swap his bag for a jar of narcoberry juice",
+    "Wake him by waving the full bag over his face",
+    "Tell the camera he fainted"
+  ],
+  "escalates": "The player's promise runs on the news as his. He wakes to find it is now his platform and has to keep it, and next week it is on a billboard. The spino gets the player's blood, likes the smell, and turns up at the player's base asking for more.",
+  "beats": [
+    "Donors queue; the councilman rolls up a sleeve for the camera",
+    "The needle; he goes white and slides off the chair",
+    "The aide begs the player to sit in, sash on, just for the shot",
+    "The player speaks into the microphone, or ruins the shot",
+    "The bag goes to the spino; the promise goes on the news"
+  ],
+  "tone": ["political", "comic", "absurd"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "queue", "emote", "speech", "talk", "give", "crowd", "memory", "follow_up"],
+  "items": ["core:narcoberry", "core:water_jar", "core:meat_prime"],
+  "lines": [
+    "I give because the spino gives. Mostly it gives bites.",
+    "He's fine. He's resting. He's very pro-blood.",
+    "You're about his height. Smile with your eyes. Don't vote.",
+    "That's a jar of berries. I can tell. I can always tell.",
+    "I said what? On the news? Is it popular?"
+  ],
+  "hours": [9, 17]
+}

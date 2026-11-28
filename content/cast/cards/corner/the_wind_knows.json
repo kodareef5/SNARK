@@ -1,0 +1,100 @@
+{
+  "format": 2,
+  "id": "corner:the_wind_knows",
+  "name": "The wind knows",
+  "pitch": "A drop forecaster has called a red supply drop for the corner of Fifth and Palm at ten past three, and the corner fills with people who paid for his forecast. An old sailor who has lived there forty years carries his deckchair two streets downwind.",
+  "roles": [
+    { "role": "forecaster", "who": "a drop forecaster with a van full of instruments, cast:worker, who sells landing spots by subscription and is right about half the time" },
+    { "role": "crew", "who": "a raid crew, cast:gang_red, who bought the premium forecast and have fenced off the crossing" },
+    { "role": "owner", "who": "the corner diner's owner, a sharp businesswoman, cast:vendor, renting her roof by the square yard" },
+    { "role": "sailor", "who": "a retired sailor with a deckchair and sandwiches, cast:pedestrian, who has watched every drop on this street land in the church car park" },
+    { "role": "courier", "who": "a Plumbfall Parcel courier with a clipboard, cast:worker, who is paid only once whoever's roof it hits signs for it" }
+  ],
+  "place": ["corner", "rooftop", "parking", "landmark", "busy"],
+  "player": [
+    "Follow the sailor to the church car park",
+    "Buy a square of the diner roof",
+    "Sell the crew a better forecast",
+    "Shoot the parachute to drop the crate where you want it",
+    "Sign the courier's clipboard as the owner of whatever it lands on"
+  ],
+  "could_go": "At three the wind turns off the water. The crew watches the forecaster, the forecaster watches his screen, and the sailor folds his chair. The player follows him, and they are eating sandwiches in the church car park when the crate drifts down beside them.",
+  "beats": [
+    "The forecaster paints an X on the crossing",
+    "The crew fences the corner; the diner sells roof squares",
+    "The sailor walks off with his deckchair",
+    "A red flare hangs high over the city",
+    "The wind turns; everyone looks at the sky, then for the sailor",
+    "The crate lands, and the courier asks who signs"
+  ],
+  "tone": ["comic"],
+  "size": "spectacle",
+  "repeat": "once",
+  "mechanisms": ["hidden-information", "competent-npc", "competing-services", "timing-dependency", "luck"],
+  "npc_objectives": [
+    { "role": "forecaster", "wants": "a hit he can sell next month's subscriptions on" },
+    { "role": "crew", "wants": "the crate, with nobody else near it" },
+    { "role": "owner", "wants": "the most money per square yard, wherever it lands" },
+    { "role": "sailor", "wants": "one thing from the crate, as every year, without a fight" },
+    { "role": "courier", "wants": "a signature from whoever owns the roof it hits, so he is paid" }
+  ],
+  "without_player": "The crate lands in the church car park as it always does. The sailor takes one thing and leaves the rest; the crew arrives running, then queues at the forecaster's van for a refund, and the diner sells them lunch.",
+  "interruptions": [
+    "A pteranodon snags the parachute and drags the crate two blocks further",
+    "A coach parks in the church car park at three, and the sailor asks the driver, nicely, to move",
+    "A second, smaller drop lands on the diner roof, and the roof-renters argue over who stood on which square"
+  ],
+  "transferable_roles": [
+    "the forecaster can be a fortune teller, a radio host or a tribe's scout",
+    "the sailor can be a pigeon fancier, a kite seller or a sailor's widow",
+    "the crew can be any tribe with a fence and a radio"
+  ],
+  "persistent_effects": [
+    "the forecaster's next forecast is right where the player told him, or badly wrong where they fed him lies",
+    "the sailor keeps a second deckchair for the player at every drop, or never goes to the car park with them watching",
+    "the crew remembers who sent them to the wrong corner"
+  ],
+  "natural_variations": [
+    "a meteor shower, and a forecaster who sells craters",
+    "where a migrating brachio herd will cross the motorway",
+    "where a dead whale will wash up",
+    "where the wind takes a hot-air balloon race",
+    "where the next wild alpha will turn up, called by a man with a chart"
+  ],
+  "failure_conditions": [
+    "the drop never comes",
+    "the crew takes the crate by force before anyone else is close"
+  ],
+  "reusable_mechanics": [
+    "a forecast event, and rival forecasts the player can buy, fake or beat",
+    "a local NPC whose knowledge beats the paid service",
+    "a landing spot moved by wind the player can learn to read"
+  ],
+  "if_hostile": {
+    "harassed": "The sailor offers the player a sandwich and the spare chair; when the flare goes up he takes both back and walks off alone",
+    "attacked": "The sailor hits like a sailor, and the crew, who want nobody fighting near their crate, come to his side",
+    "killed": "The crate lands by his body anyway. The courier refuses to hand it to anyone who is not the owner, and it sits there sealed until the sailor respawns and walks back to sign",
+    "after": "The sailor stops going to the car park. At the next drop the player has no one to follow, and the crate lands somewhere only he knows"
+  },
+  "worth": [
+    "the drop's loot: weapons, armour, rare resources",
+    "the sailor's knowledge: where drops on this street really land, for good",
+    "a roof square, which might be the winning one",
+    "the forecaster's subscription free if the player fixes his model",
+    "luck: a crate opened without the courier's signature brings a day of bad luck to whoever opens it"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "crowd", "carry", "trade", "shoot", "memory", "follow_up"],
+  "items": ["core:flare_gun", "core:rifle"],
+  "new_items": [
+    { "name": "drop forecast", "kind": "document", "why": "a map pin with a time and a chance; the player can buy, sell or fake one, and any predicted event can use it" },
+    { "name": "delivery slip", "kind": "document", "why": "the courier's signature form; signing claims a parcel or a drop, and a forged one works once" },
+    { "name": "wind sock", "kind": "tool", "why": "shows the wind; reads where drops, gliders and smoke will go, for this card and any flying or sailing" }
+  ],
+  "lines": [
+    "Ten past three. X marks it. Ninety-one percent.",
+    "Ninety-one. Last year he said ninety-four.",
+    "Square nine is the lucky square. Fifty dollars.",
+    "Who's the homeowner? Somebody sign. Anybody with a roof.",
+    "Wind's off the water. Church."
+  ]
+}

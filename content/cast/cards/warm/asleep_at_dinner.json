@@ -1,0 +1,93 @@
+{
+  "format": 2,
+  "id": "warm:asleep_at_dinner",
+  "name": "Asleep at dinner",
+  "pitch": "On a first date her date goes away mid-sentence, and his body sleeps on at the table with his fork in the air. She cannot tell if she has been stood up, and the waiter needs the table for eight and will not move a sleeper himself, because whoever moves one gets blamed for what goes missing.",
+  "roles": [
+    { "role": "date", "who": "a trauma surgeon on her one night off this month, cast:pedestrian, who decides quickly and does not like waste" },
+    { "role": "waiter", "who": "a career waiter, cast:worker, who has seen forty sleepers at dinner and has a procedure for each" },
+    { "role": "sleeper", "who": "her date, asleep upright, a nice man who wrote her a poem and then went away" }
+  ],
+  "place": ["diner", "storefront", "sidewalk"],
+  "player": [
+    "Carry the sleeper across the road to a motor court room, and pay for it",
+    "Sit in his chair and finish the date",
+    "Pay the bill for both of them",
+    "Guard the sleeper for a fee until he wakes",
+    "Go through his pockets while she watches"
+  ],
+  "could_go": "She orders his dessert as well and eats both. The waiter pays the player to carry the sleeper out, and the player takes him to the motor court. He wakes two days later beside a note in her handwriting: you owe me a dessert. He comes to find out what happened.",
+  "beats": [
+    "Mid-sentence, he stops, and stays stopped",
+    "She waves a hand in front of his face, then checks his pulse",
+    "The waiter arrives with the bill and a sympathetic face",
+    "He explains, quietly, why he will not be the one to move him",
+    "She looks at the player and at the empty chair"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["social-obligation", "conflicting-objectives", "competent-npc", "persistent-investigation"],
+  "npc_objectives": [
+    { "role": "date", "wants": "to know if she was stood up, not to pay for two, and not to waste the night off" },
+    { "role": "waiter", "wants": "the table turned by eight and the bill paid, and nobody blaming him for a missing wallet" },
+    { "role": "sleeper", "wants": "to wake somewhere safe and find out he still has a second date" }
+  ],
+  "without_player": "She pays her half, writes her number on his napkin, and tucks it in his hand. The waiter seats the eight o'clock round him. He wakes during their soup and is very polite about it.",
+  "interruptions": [
+    "A pteranodon lands on the patio rail and eyes the sleeper's steak",
+    "The eight o'clock party arrives early and offer to share the table with the sleeper",
+    "A man at the bar recognises the sleeper and says he does this, every first date"
+  ],
+  "transferable_roles": [
+    "any public seat can hold a sleeper: a barber's chair, a cinema seat, a bus",
+    "the waiter can be a barman, a ticket collector, a hotel night porter",
+    "the date can be anyone left alone at a table: a business partner, an old friend"
+  ],
+  "persistent_effects": [
+    "the sleeper, once awake, finds the player and asks what happened, then owes them",
+    "the surgeon is on shift the next time the player needs patching up, and remembers them",
+    "the restaurant keeps a table for the player, or a note at the door"
+  ],
+  "natural_variations": [
+    "a groom goes away during his own wedding toast",
+    "a tribe chief goes away halfway through signing a treaty",
+    "the date was a con artist whose partner is about to come for the sleeper's wallet",
+    "both of them go away at once and the waiter has two"
+  ],
+  "failure_conditions": [
+    "he wakes up on his own",
+    "she leaves before the player speaks to her"
+  ],
+  "reusable_mechanics": [
+    "a sleeping NPC in a public place that someone must deal with",
+    "a rented room where a sleeper can be left safely",
+    "an NPC who wakes later and looks for whoever moved them"
+  ],
+  "if_hostile": {
+    "harassed": "She stands, puts on her coat and leaves the bill and the sleeper to the player; the waiter hands the player both",
+    "attacked": "She takes the steak knife and knows exactly where to put it; the waiter calmly adds a breakage charge to the bill",
+    "killed": "If the sleeper is killed asleep, he wakes across town sure she did it and warns people about her for a week; if she dies, the waiter hangs her coat on her chair and charges the player for her meal",
+    "after": "The restaurant will not seat the player; at the hospital the surgeon treats the player last and stitches them without anaesthetic, very well"
+  },
+  "worth": [
+    "the waiter's fee for moving the sleeper",
+    "a free dinner, and the food buff that comes with it",
+    "the surgeon's card: one free treatment, any hour",
+    "the sleeper's favour once he wakes, and his gratitude, which is considerable"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "carry", "trade", "memory", "follow_up"],
+  "items": ["core:meat_prime_cooked"],
+  "new_items": [
+    { "name": "motor court room key", "kind": "document", "why": "a night in a rented room across the road, where a sleeper can be left safe; players could rent one too" },
+    { "name": "surgeon's card", "kind": "document", "why": "her thanks; one free treatment at the hospital, whenever it is shown" }
+  ],
+  "lines": [
+    "Is he dead or is he rude? I need to know which.",
+    "I don't move sleepers, madam. I'd be blamed for the wallet.",
+    "Pulse is fine. He's just gone.",
+    "The eight o'clock is a party of six. And they're early.",
+    "You owe me a dessert. And an explanation."
+  ],
+  "hours": [18, 23]
+}

@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "bittersweet:three_oclock_bread",
+  "name": "Three o'clock bread",
+  "pitch": "For eleven years Ines has fed the plaza's pteranodons at three, and they come to her bag, not to anyone's lunch. She moves to her daughter's on Friday and is choosing who gets the bag; the hot dog vendor wants it badly, and she has seen what he would feed them.",
+  "roles": [
+    { "role": "feeder", "who": "Ines, a small woman in a sun hat who knows forty pteranodons by their scars, cast:pedestrian, and a very good judge of people" },
+    { "role": "vendor", "who": "the hot dog vendor beside her bench, cast:vendor, whose takings depend on the flock eating somewhere other than his cart" }
+  ],
+  "place": ["plaza", "bench", "cart", "busy"],
+  "player": [
+    "Ask Ines for the bag",
+    "Feed the flock yourself at three and see which of them trusts you",
+    "Back the vendor's claim, for a share of his takings",
+    "Take the bag and keep it, and find out what a flock that expects you does",
+    "Be late at three on purpose, to see where they go instead"
+  ],
+  "could_go": "Ines makes the player and the vendor feed the flock side by side. The old grey one with the torn wing takes bread from the player and will not go near the vendor's hot dogs. She hands the player the bag and the vendor offers to buy it from them by dusk.",
+  "beats": [
+    "At five to three the railings fill with pteranodons, all facing her bench",
+    "Ines scatters the bread by hand, names each one, and counts",
+    "The vendor leans in with a hot dog and a business plan",
+    "She asks the player to hold the bag for a minute, and watches the flock",
+    "At ten past three the bag has a new holder, or the flock goes looking"
+  ],
+  "tone": ["wholesome", "comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "hours": [14, 16],
+  "mechanisms": ["learned-behavior", "transferable-authority", "conflicting-objectives", "competent-npc"],
+  "npc_objectives": [
+    { "role": "feeder", "wants": "someone who will turn up at three every day, so the flock does not starve or turn on the plaza" },
+    { "role": "vendor", "wants": "the bag, so the flock eats away from his cart and he can sell bread to tourists who want to feed them" }
+  ],
+  "without_player": "Ines gives the bag to the vendor with a list of rules. On Monday he is twenty minutes late, the flock eats his whole cart, and he is there at five to three from then on.",
+  "interruptions": [
+    "A tourist throws a whole sandwich and the flock lifts at once; Ines does not look up, but the vendor covers his cart",
+    "A wild raptor crosses the plaza, and forty pteranodons drop off the railing onto it; Ines says they look after their own",
+    "Her daughter phones about Friday, and Ines lets it ring"
+  ],
+  "transferable_roles": [
+    "a fisherman who feeds the marina's carbonemys can be the feeder",
+    "a café owner, a bus driver or a gang lookout can want the bag",
+    "dodos, parasaurs or compys can be the flock"
+  ],
+  "persistent_effects": [
+    "the flock follows whoever holds the bag, and expects them at three wherever they are, the player's base included",
+    "if nobody comes at three the flock eats the plaza's lunches for days",
+    "Ines sends a postcard from Tampa asking after the grey one by name"
+  ],
+  "natural_variations": [
+    "a widower who walks a dead neighbour's trikes every morning and is choosing a successor",
+    "a night porter who leaves fish for the harbour spinos, and the harbour master who wants to stop it",
+    "a woman who feeds the compys behind the cinema, which keep the rats down",
+    "a bus driver who feeds a dodo at every stop on his route and is retiring"
+  ],
+  "failure_conditions": [
+    "the bag is destroyed or the flock is killed",
+    "Ines leaves early, for her daughter's, without choosing"
+  ],
+  "reusable_mechanics": [
+    "creatures that depend on one person's daily routine and follow whoever takes it over",
+    "a routine handed on like a job, with the old holder testing candidates",
+    "creatures that come to a place at a set hour and look elsewhere if fed late"
+  ],
+  "if_hostile": {
+    "harassed": "Ines whistles once and forty pteranodons land on the railing behind the player, all looking at them; she goes on feeding",
+    "attacked": "The flock comes off the railing at the player; the vendor calls out a price to throw his hot dogs the other way and draw them off",
+    "killed": "The flock circles the plaza and does not land. At three the next day nobody comes, and they take every lunch in the square; the vendors chip in for a price on the player's head",
+    "after": "Ines respawns and asks for the bag back, politely, with her daughter beside her. For a week pteranodons dive at the player whenever they cross that plaza"
+  },
+  "worth": [
+    "the feeding bag: a flock of forty that turns up at three and mobs anyone who attacks its feeder",
+    "Ines's gift to her successor: the old grey pteranodon, half tame already, which takes a saddle in minutes",
+    "the vendor's offer: a share of his bread sales to tourists if the player lets him hold the bag on weekends",
+    "Ines's recipe for day-old bread soaked in fish oil, which tames flyers faster"
+  ],
+  "needs": ["walk", "emote", "speech", "give", "trade", "follow", "fly", "memory", "follow_up"],
+  "items": ["core:berry", "core:meat"],
+  "new_items": [
+    { "name": "feeding bag", "kind": "tool", "why": "the authority the card turns on; a flock follows its holder and expects them at a set hour, and any feeding routine in the game can use it" },
+    { "name": "fish-oil bread", "kind": "consumable", "why": "Ines's recipe, her test and her gift; a cheap food that tames flying creatures faster" }
+  ],
+  "lines": [
+    "That one's Doris. She bites. That one's Doris too. Both bite.",
+    "You can have the bag when you've been on time for a week.",
+    "Three o'clock, love. Not five past. They know five past.",
+    "A flock that eats here is a flock that isn't eating my cart."
+  ]
+}

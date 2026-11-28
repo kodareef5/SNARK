@@ -1,0 +1,38 @@
+{
+  "id": "tribes:night_shift",
+  "name": "The night shift",
+  "pitch": "Sick of offline raids, a tribe hires a night shift at the all-night diner to sit in its base from two to six: a nurse, a baker, a guard and a new father. By the third night the night shift has a union, a new door code, and plans for the day shift's hours.",
+  "roles": [
+    { "role": "alpha", "who": "the day-shift alpha, who hires them on a diner napkin" },
+    { "role": "night_shift", "who": "a nurse, a baker and a new father who mostly wants to sleep, all cast:worker" },
+    { "role": "steward", "who": "the night security guard, who reads the napkin out loud like a contract" },
+    { "role": "raiders", "who": "a raid crew who turn up at three and find the lights on" }
+  ],
+  "place": ["diner", "quiet", "storefront"],
+  "player": [
+    "Apply for the night shift and stir up the union",
+    "Raid the base at three and see who defends it",
+    "Sell the day shift the new door code",
+    "Tell the raiders the night shift naps at four, which is true"
+  ],
+  "escalates": "On the fourth night the night shift votes itself the base. The day shift comes home at nine to a new code, and at noon, while the night shift sleeps, the day shift raids them. The player is offered a job as night shift for the night shift.",
+  "beats": [
+    "The alpha hires four strangers at the diner on a napkin",
+    "Night one: they sit up, eat the jerky, scare off a raid",
+    "Night two: they want the good chair and a cut of the loot",
+    "Night three: a union, a vote, a new door code",
+    "Later, at noon, the day shift raids its own base"
+  ],
+  "tone": ["political", "comic"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "shoot", "crowd", "memory", "follow_up"],
+  "items": ["core:jerky", "core:c4"],
+  "lines": [
+    "Two till six. You sit, you stay up, you shout if anything has C4.",
+    "Point of order. The napkin says nothing about the good chair.",
+    "He's been asleep since four. New father. He's on strike from life.",
+    "All in favour of owning the house? Motion carries."
+  ],
+  "hours": [22, 10]
+}

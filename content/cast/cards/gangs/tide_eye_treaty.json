@@ -1,0 +1,41 @@
+{
+  "id": "gangs:tide_eye_treaty",
+  "name": "Which way the Eye looks",
+  "pitch": "Southside and Bayfront meet under the Tide Eyes to settle one question: which crew the third Eye is looking at. A notary sells them the Peace Treaty De Luxe with a blank for the answer, and halfway through the signing the Eye seems to look at the player.",
+  "roles": [
+    { "role": "notary", "who": "a portly notary in seersucker with a fold-out desk, a ribbon and a brass seal" },
+    { "role": "southside", "who": "five cast:gang_red in their best shirts" },
+    { "role": "bayfront", "who": "five cast:gang_teal in their best shirts" },
+    { "role": "crowd", "who": "cast:tourist and cast:pedestrian with phones, treating it like a parade" },
+    { "role": "cop", "who": "cast:cop, here to keep the peace, mostly eating" }
+  ],
+  "place": ["landmark", "plaza", "busy"],
+  "player": [
+    "Stand where the Eye seems to look and claim it",
+    "Sign the treaty as a third crew",
+    "Hand each side a spyglass and let them check",
+    "Fire a flare gun at the Eye"
+  ],
+  "escalates": "If the player claims the Eye, both crews sign at last, against the player, and chase them through the plaza on every phone; a week later the treaty hangs framed in a storefront with the player's face crossed out.",
+  "beats": [
+    "Both crews gather under the Eyes in their best shirts",
+    "The notary unfolds his desk and pitches the De Luxe edition",
+    "Each crew's lookout swears the Eye is on them",
+    "The Eye seems to turn toward someone new",
+    "The treaty is signed, torn up, or turned on the player",
+    "Later the treaty turns up framed, or the war is back on"
+  ],
+  "tone": ["absurd", "wholesome", "comic"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "crowd", "memory", "follow_up"],
+  "items": ["core:spyglass", "core:flare_gun"],
+  "lines": [
+    "The De Luxe edition, gentlemen. Gold seal. Wipe-clean. Raptor-resistant ribbon.",
+    "It's looking at us. It has always looked at us.",
+    "Please write the Eye's direction in block capitals.",
+    "It moved. Did it move? It's looking at the tourist now.",
+    "The truce holds as long as nobody looks up. Nobody look up."
+  ],
+  "hours": [19, 2]
+}

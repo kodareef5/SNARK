@@ -1,0 +1,86 @@
+{
+  "format": 2,
+  "id": "commerce:two_stalls_ahead",
+  "name": "Two stalls ahead",
+  "pitch": "A woman in a sun visor follows shoppers through the market, buys whatever they linger over two stalls before they reach it, and offers it back at a third more. She reads people very well, and today she is reading a tamer who badly needs the market's only raptor saddle.",
+  "roles": [
+    { "role": "frontrunner", "who": "a brisk woman in a sun visor with a folding trolley and a roll of cash, cast:vendor, who reads shoppers' eyes for a living" },
+    { "role": "tamer", "who": "a tamer, cast:pedestrian, with a raptor on a lead and exactly enough money for one saddle at the stall price" }
+  ],
+  "place": ["market", "sidewalk", "storefront", "busy"],
+  "player": [
+    "Linger over junk at a stall and watch her buy it",
+    "Tell the tamer he is being followed",
+    "Go into business with her: you point, she buys, you split the markup",
+    "Buy the saddle before she does and sell it to whichever of them pays more",
+    "Stare at the dearest thing in the market until she runs out of cash"
+  ],
+  "could_go": "The player stops at a stall and admires a box of broken compasses for a long time. She buys the box. The tamer, unshadowed for a minute, gets his saddle, and she offers the player work: she pays well for anyone who can look interested on purpose.",
+  "beats": [
+    "The tamer walks slowly along the stalls, looking",
+    "He slows near the saddler; she is already paying for the saddle",
+    "She offers it to him for a third more, very pleasantly",
+    "He haggles, walks off, or starts looking at things on purpose",
+    "She picks her next shopper"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["competent-npc", "economic-exploitation", "hidden-information"],
+  "npc_objectives": [
+    { "role": "frontrunner", "wants": "to buy what someone wants a minute before they know they want it, and sell it to them at a third more" },
+    { "role": "tamer", "wants": "a saddle today at the stall price, so he can ride to work tomorrow" }
+  ],
+  "without_player": "The tamer pays her markup, grumbling. Next market day he walks the stalls in dark glasses, and she follows his raptor's nose instead, which works just as well.",
+  "interruptions": [
+    "Someone's raptor lunges at a meat stall; every shopper looks at the meat at once, and for a minute she cannot tell what anyone wants",
+    "The saddler, tired of her, chalks up a rule: no sale to anyone who has not touched the goods first"
+  ],
+  "transferable_roles": [
+    "any shopper can be the mark, the player first among them",
+    "a gang's quartermaster can do her job, buying rounds ahead of a rival crew",
+    "a pawnbroker's runner can do it at a salvage auction"
+  ],
+  "persistent_effects": [
+    "she follows the player on later market days, so what the player lingers over gets dearer",
+    "a stallholder who sold her junk because of the player gives the player a cut next time",
+    "the tamer remembers who warned him and offers a ride when he passes"
+  ],
+  "natural_variations": [
+    "at a pet market, she buys the egg a breeder candled twice",
+    "at a car lot, she buys the car the player looked under",
+    "at a feed store before a taming, she buys the narcoberries a tribe was pricing",
+    "a man who does it to raid crews, buying C4 ahead of whoever asked about it"
+  ],
+  "failure_conditions": ["she runs out of cash", "the shopper leaves the market"],
+  "reusable_mechanics": [
+    "an NPC who watches what the player looks at and acts on it",
+    "the player's attention as something with a price",
+    "a stallholder rule that beats a middleman"
+  ],
+  "if_hostile": {
+    "harassed": "She stays two stalls ahead and buys the player's next three purchases, so the player must deal with her for anything",
+    "attacked": "She rams the trolley into the player's shins and is gone down the market's back passages, which she knows better than anyone",
+    "killed": "Her trolley spills a stall's worth of things people were about to want; shoppers help themselves and the tamer takes the saddle",
+    "after": "She tells every stallholder what the player tends to buy, and for a week those prices go up when the player walks up"
+  },
+  "worth": [
+    "a job: look interested on purpose and she pays a cut of every resale",
+    "the saddle itself, bought first and sold to her or to the tamer",
+    "her notebook: who on the market wants what this week, a list of buyers for whatever the player has to sell",
+    "the tamer's thanks: a lift on his raptor, or a spare lead for the player's own"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "follow", "memory"],
+  "items": ["core:compass", "core:hide"],
+  "new_items": [
+    { "name": "buyer's notebook", "kind": "document", "why": "her list of who wants what; read as map pins to NPC buyers, it tells a player where to sell anything" },
+    { "name": "raptor saddle", "kind": "tame_gear", "why": "the thing she buys ahead of the tamer; if the game has its own saddle, use that" }
+  ],
+  "lines": [
+    "Lovely, isn't it? It's mine now. It could be yours.",
+    "You looked at it for four seconds. That's a sale.",
+    "I don't sell things. I sell the minute after you want them.",
+    "Dark glasses. Clever. Your raptor's still drooling at it."
+  ],
+  "hours": [7, 13]
+}

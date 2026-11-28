@@ -1,0 +1,36 @@
+{
+  "id": "fitness:pace_raptor",
+  "name": "The pace raptor",
+  "pitch": "A run club pays a tamer to have his raptor jog at the back as a pacer. A new member was never told, runs the fastest mile of her life screaming, and the captain thinks he has found a star.",
+  "roles": [
+    { "role": "jogger", "who": "a first-week jogger in brand new trainers, cast:jogger, who was not told about the raptor" },
+    { "role": "captain", "who": "the run club captain with a lanyard and a stopwatch, cast:jogger, who thinks everyone knows about Biscuit" }
+  ],
+  "place": ["park", "sidewalk", "road", "beach"],
+  "player": [
+    "Tell her the raptor is friendly",
+    "Tell the captain she is a pro on loan from another club",
+    "Feed the raptor so it stops to eat",
+    "Swap the PACER vest onto a wild raptor"
+  ],
+  "escalates": "Put the vest on a wild raptor and the whole club sets a record nobody can repeat. The captain wants that pacer every week, and it comes, every week, at the same time, for the captain.",
+  "beats": [
+    "The club sets off; a raptor in a hi-vis vest trots at the back",
+    "She looks back, screams and sprints",
+    "The captain clocks her split and is overjoyed",
+    "She learns the truth, wins a medal, or never stops running"
+  ],
+  "tone": ["comic", "wholesome", "absurd"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "follow", "prey", "give", "talk"],
+  "items": ["core:meat"],
+  "lines": [
+    "Personal best! Personal best! Who ARE you?",
+    "IT'S BEHIND ME! IT'S BEHIND ME!",
+    "That's Biscuit. Biscuit's our pacer. He's very gentle.",
+    "Why is Biscuit wearing a different face today?",
+    "I'm not joining. I'm escaping. Weekly."
+  ],
+  "hours": [6, 9]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "office:headcount_eleven",
+  "name": "Headcount: eleven",
+  "pitch": "The fire warden at Seamsure Mutual runs the quarterly drill in the car park and counts eleven of twelve. The twelfth answers 'here' from under the sidewalk, and he will not mark absent anyone he can hear.",
+  "roles": [
+    { "role": "warden", "who": "the fire warden, cast:worker, in a hi-vis tabard two sizes up, with clipboard and whistle" },
+    { "role": "staff", "who": "eleven insurance clerks, cast:worker, in a straight line, holding their mugs" },
+    { "role": "lost", "who": "Deborah from claims, unseen, somewhere below the world, very polite" }
+  ],
+  "place": ["parking", "office", "storefront"],
+  "player": [
+    "Stand in the line and be counted as twelve",
+    "Dig at the spot with a pick",
+    "Blow his whistle and start a stampede",
+    "Lead a raptor to the drill so it stops being a drill"
+  ],
+  "escalates": "If a raptor turns up, the warden evacuates the evacuation into traffic and the clerks scatter across the road. Deborah, safe below the world, is the only one who passes. If the player was counted, they are on the payroll.",
+  "beats": [
+    "The alarm; the clerks shuffle out and line up",
+    "He counts eleven, then again, eyes shut",
+    "A voice from under the sidewalk says here",
+    "The player fills the gap, digs, or makes the drill real",
+    "Signed off, still short, or a real evacuation into the road"
+  ],
+  "tone": ["absurd", "dark", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "queue", "crowd", "mine", "prey"],
+  "items": ["core:pick"],
+  "lines": [
+    "Eleven. Eleven. I'll count with my eyes shut. Eleven.",
+    "Still here! It's quite cold!",
+    "Deborah, I can't mark you present without a forwarding depth.",
+    "We're covered on every floor. That isn't a floor.",
+    "This is not a drill! Is it? Is this a drill?"
+  ],
+  "hours": [10, 16]
+}

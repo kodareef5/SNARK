@@ -1,0 +1,39 @@
+{
+  "id": "fitness:wrong_queue",
+  "name": "Boot camp, all inclusive",
+  "pitch": "A retired tourist joins the line for a dawn boot camp, sure it is the Rim Fare coach tour to the edge of the world. The drill instructor thinks she is the keenest recruit he has ever had, and she thinks the burpees are part of the tour.",
+  "roles": [
+    { "role": "instructor", "who": "a shouting boot camp coach with a whistle and a buzz cut, cast:worker" },
+    { "role": "tourist", "who": "a retired woman in a sun hat with a coach ticket and a camera, cast:tourist, delighted by everything" },
+    { "role": "recruits", "who": "four sweating joggers, cast:jogger, who start to resent her" },
+    { "role": "driver", "who": "the coach driver at the curb, honking for one missing passenger" }
+  ],
+  "place": ["park", "queue", "parking", "beach"],
+  "player": [
+    "Walk her to the real coach at the curb",
+    "Tell the instructor she is a famous coach, secretly testing him",
+    "Tell her the burpees cost extra and take her money",
+    "Lead the whole boot camp onto the coach"
+  ],
+  "escalates": "Led onto the coach, the boot camp rides to the edge of the map and does push-ups on the last solid tile. The instructor will not leave until somebody does a burpee over the edge. Somebody does.",
+  "beats": [
+    "Recruits line up; she joins the back, waving her ticket",
+    "The instructor barks; she films him, thrilled",
+    "She out-burpees the recruits, who get angry",
+    "The driver honks for his missing passenger",
+    "She catches the coach, the camp boards it, or she signs up for life"
+  ],
+  "tone": ["wholesome", "comic", "absurd"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "queue", "emote", "speech", "drive", "talk", "trade", "follow", "crowd"],
+  "items": ["core:waterskin"],
+  "lines": [
+    "Drop and give me twenty!",
+    "Is this the part where we see the edge?",
+    "Ma'am, that's forty burpees. Who sent you?",
+    "Lady in the hat! Coach leaves in two minutes! The end won't wait!",
+    "Best tour I've ever been on, and we haven't moved."
+  ],
+  "hours": [6, 10]
+}

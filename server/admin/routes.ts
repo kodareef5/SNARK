@@ -41,7 +41,7 @@ import { paintRelief } from "../../shared/world/relief.ts";
 import type { Host } from "../host.ts";
 import { boardAsked } from "../sound-board.ts";
 import { basesOf, basesVersion } from "./bases.ts";
-import { castAct, castState } from "./cast.ts";
+import { castAct, castLine, castState } from "./cast.ts";
 import { DecideAdmin } from "./decide.ts";
 import { settingsAnswer } from "./settings.ts";
 import { stopAnswer } from "./stop.ts";
@@ -261,6 +261,12 @@ export class AdminPages {
       return req.json().then((body: unknown) => {
         const lost = stillHolds(req, this.o.host);
         if (lost) return lost;
+        // A console line runs as the game's console runs it, and the page is told what it said.
+        if ((body as { op?: unknown } | null)?.op === "console") {
+          const r = castLine(this.o.host, (body as { line?: unknown }).line, by);
+          if (!this.o.host.acts.wroteFor(by)) onlyRead(req);
+          return new Response(JSON.stringify({ ok: r.why === "", why: r.why, said: r.said }), { status: r.why === "" ? 200 : 400, headers: JSON_HEADERS });
+        }
         const why = castAct(this.o.host, body, by);
         // Every change writes its act, so a request that wrote none changed nothing.
         if (!this.o.host.acts.wroteFor(by)) onlyRead(req);

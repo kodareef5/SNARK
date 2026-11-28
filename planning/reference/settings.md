@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 650 of them: 287 take effect,
+is listed here, 654 of them: 291 take effect,
 173 wait for a feature that is not built yet, and 190 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -154,8 +154,12 @@ the admin's settings page may change a setting without a restart.
 | `CastSize` | 300 | Stories Cast keeps planned and running about the map at most. *Ours.* | yes |
 | `CastActivity` | 1 | How lively the city is: 0 is nobody, 1 the middle, 2 busy. *Ours.* | yes |
 | `CastSpikiness` | 0.6 | 0 keeps the city's liveliness even; toward 1 the quiet runs longer and the busy moments are sharper. *Ours.* | yes |
-| `CastMaxBodies` | 120 | People of Cast's in the world at once, at most. *Ours.* | yes |
-| `CastMaxPerPlayer` | 14 | People of Cast's about one survivor at once, at most (a crowd scene may hold more, within CastCrowdMax). *Ours.* | yes |
+| `CastMaxBodies` | 400 | People of Cast's in the world at once, at most: the server's hard cap, whatever the places ask. *Ours.* | yes |
+| `CastTonesOff` | none | Kinds of humour Cast never plays in this world, by a scene's tone, comma between: wholesome, comic, crude, racy, political, dark, absurd, obnoxious. cast tone sets it from the game. *Ours. All on unless set.* | yes |
+| `CastLevelHeads` | `0,8,25,70,200` | People of Cast's in a survivor's view (150 m about it) at each level a place may have: none, rare, slow, medium and busy, five whole numbers, rising. CastActivity scales them. *Ours. Guessed for the look; busy is held up by CastWalkersMost. Anything else reads as the default.* | yes |
+| `CastWalkersMost` | 100 | People of Cast's walking in one survivor's view at most: past it, a new walk waits and the person stands, or goes on with what it is doing. Running from trouble never waits. *Ours. Measured: 100 walking left no update late, 200 left 8.7% late (planning/quality/performance.md).* | yes |
+| `CastTickBudgetMs` | 1.5 | Cast's milliseconds a tick (median, with its share of the creature systems) above which it asks fewer people everywhere, a tenth at a time every 10 s. *Ours. Guessed: 200 walkers measured 0.26 ms on flat ground.* | yes |
+| `CastLateBudget` | 0.05 | The share of a survivor's updates sent late for want of bytes above which Cast asks fewer people everywhere; under 70% of both budgets for 30 s, it asks more again. *Ours. Smoothed over about a second; an entry burst passes 70% for under a second.* | yes |
 | `CastCrowdMax` | 200 | People in one crowd scene (a beach, a flash mob) at most. *Ours.* | yes |
 | `CastHostility` | 2 | 0: Cast's people never fight. 1: they fight back. 2: some scenes may start a fight with a survivor (a gang standoff), never within ten minutes of its rise nor near its own buildings. *Ours.* | yes |
 | `CastPrey` | True | Wild hunters may go for Cast's people near survivors, as they go for survivors; people near scream and run, and an officer shoots. Never one nobody is near. *Ours.* | yes |

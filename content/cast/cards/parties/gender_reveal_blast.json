@@ -1,0 +1,94 @@
+{
+  "format": 2,
+  "id": "parties:gender_reveal_blast",
+  "name": "It's a breach",
+  "pitch": "At a gender reveal the expert's box holds a shaped charge, not smoke, and it opens the neighbours' wall on a garage full of stolen cars. The mother booked him knowing that: the pink or blue powder was in the trunk of her car when the neighbours took it.",
+  "roles": [
+    { "role": "expert", "who": "a demolitions man in a scorched vest, cast:worker, one eyebrow, who cuts a wall like a cake" },
+    { "role": "mother", "who": "the mother-to-be, cast:pedestrian, calm, who planned this down to the minute" },
+    { "role": "father", "who": "the father-to-be, cast:pedestrian, in a PINK OR BLUE tee, who thought this was a party" },
+    { "role": "guests", "who": "a few guests round a folding table, holding paper plates" },
+    { "role": "neighbours", "who": "the tribe next door, cast:gang_teal, at a barbecue, whose leader would rather deal than fight" }
+  ],
+  "place": ["park", "parking", "quiet"],
+  "player": [
+    "Swap the charge for a smoke grenade, and ruin the plan without knowing it",
+    "Warn the neighbours before the countdown, for a price",
+    "Find the couple's car in the garage first and open the trunk",
+    "Loot the neighbours' garage while everyone is in the dust",
+    "Broker the deal between the mother and the neighbours' leader"
+  ],
+  "could_go": "The wall drops in one clean piece. The neighbours' leader walks over, looks at the cut, and offers the expert a job before anyone mentions the cars; the mother opens her trunk and it is blue.",
+  "beats": [
+    "Guests gather round a box on a folding table; the mother checks her watch",
+    "The expert counts down and nudges the box a foot to the left",
+    "A neat bang; the neighbours' wall falls inward on a garage of cars",
+    "The mother walks in, opens her own trunk, and holds up the powder",
+    "The neighbours' leader weighs a fight against a deal"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "conflicting-objectives", "competent-npc", "ownership-dispute"],
+  "npc_objectives": [
+    { "role": "expert", "wants": "a clean cut he can show a raid tribe, and to be paid in cash" },
+    { "role": "mother", "wants": "her car back, the powder in its trunk, and a reveal with the whole family there" },
+    { "role": "father", "wants": "a nice afternoon and a colour, and to understand what is happening" },
+    { "role": "guests", "wants": "cake, a colour to cheer, and to not be near the wall" },
+    { "role": "neighbours", "wants": "to keep the rest of the cars and their wall, without a war on their own street" }
+  ],
+  "without_player": "The leader lets the mother take her car if she says nothing about the others; the reveal happens in the garage, and the neighbours clap.",
+  "interruptions": [
+    "A delivery van pulls up with the smoke the father ordered, an hour late",
+    "A trike from the next street walks into the hole to see what the noise was"
+  ],
+  "transferable_roles": [
+    "a retirement party, an engagement or a christening can be the event",
+    "a vault, a shipping container or a rival's tame pen can be behind the wall",
+    "the expert can be the bride's grandmother, who did this in the war"
+  ],
+  "persistent_effects": [
+    "the neighbours' garage has a car-sized hole for days, and a tarp, and a guard",
+    "the expert joins the neighbours' tribe as their breacher, and turns up in later raids",
+    "the couple invite whoever helped to the birth, months later, as a godparent"
+  ],
+  "natural_variations": [
+    "the charge is too big and opens the wall on the wrong side, into a third house",
+    "the powder in the trunk is pink, and the father faints",
+    "the neighbours stole the car of the expert, who agreed to help for that alone",
+    "the box holds a raptor, because the expert misheard the brief"
+  ],
+  "failure_conditions": ["the charge is swapped or taken before the countdown", "the neighbours move the cars first", "the couple call it off"],
+  "reusable_mechanics": [
+    "a party used as cover for a heist",
+    "a craftsman whose skill wins him a job from his victim",
+    "a stolen thing that holds something its thief never looked for"
+  ],
+  "if_hostile": {
+    "harassed": "The guests close round the mother; the expert offers the player a second charge to leave, and the player can take it",
+    "attacked": "The expert drops a smoke grenade, the couple take the car through the hole, and the neighbours shoot only at the player",
+    "killed": "The mother finishes the plan anyway, and the guests eat the cake over the player's body",
+    "after": "The neighbours remember who looted their garage and put the face on their door; the expert sells the player's base layout to them"
+  },
+  "worth": [
+    "the couple's car or a different stolen car, if the player is fast",
+    "a breaching charge recipe from the expert, for a favour",
+    "a colour-smoke grenade, blue or pink, from the trunk",
+    "a map pin from the neighbours' leader to a chop shop on another street, as a thank-you for keeping the peace"
+  ],
+  "needs": ["walk", "drive", "weapon", "emote", "speech", "shoot", "give", "trade", "talk", "memory", "follow_up"],
+  "items": ["core:c4", "core:grenade_smoke"],
+  "new_items": [
+    { "name": "colour-smoke grenade", "kind": "consumable", "why": "the reveal itself; a pink or blue smoke cloud that also marks a spot for a tribe in a raid" },
+    { "name": "shaped charge", "kind": "weapon", "why": "the expert's craft: a charge that cuts one wall cleanly without touching what is behind it" },
+    { "name": "breaching charge blueprint", "kind": "document", "why": "what the expert teaches a player who helps; lets them craft the shaped charge" }
+  ],
+  "lines": [
+    "Ten years of reveals. Lost the one eyebrow. Worth it.",
+    "That's not pink. Why is it a wall?",
+    "It's in the trunk, love. It's always been in the trunk.",
+    "Nice cut. Who taught you that? Want a job?",
+    "Take your car. The rest of these, you never saw."
+  ],
+  "hours": [11, 18]
+}

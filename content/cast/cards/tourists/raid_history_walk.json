@@ -1,0 +1,37 @@
+{
+  "id": "tourists:raid_history_walk",
+  "name": "The founders' last stand",
+  "pitch": "A walking-tour guide tells his group that a burnt-out base was the last stand of the city's founding tribe, three hundred years ago. It was raided on Tuesday, and the tribe that did it is standing at the back of the tour.",
+  "roles": [
+    { "role": "guide", "who": "a guide in a tricorn hat and a lanyard who has never checked a fact, cast:worker" },
+    { "role": "group", "who": "a dozen tourists taking notes, cast:tourist" },
+    { "role": "raiders", "who": "two members of the tribe that did it, in flak armour, angrier each time the credit goes to the dead" }
+  ],
+  "place": ["landmark", "quiet", "plaza"],
+  "player": [
+    "Back the guide up and add a battle, a hero and a horse",
+    "Correct him: say who really raided it, and how badly it went",
+    "Claim your tribe were the founders and ask for a tip",
+    "Raid what's left of it in front of the tour"
+  ],
+  "escalates": "Corrected, the raiders make the guide tell it again with their names in. The tourists cheer, the base's real owners hear about it on the radio and log in, and the walking tour becomes the audience for the second raid.",
+  "beats": [
+    "The guide stops at the ruin and begins, solemn",
+    "He invents a date, a hero and a treaty",
+    "The real raiders object from the back",
+    "The tour ends with a new legend, a fight or a second raid"
+  ],
+  "tone": ["political", "absurd", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "weapon", "shoot", "crowd", "memory"],
+  "items": ["core:c4"],
+  "lines": [
+    "Here, in seventeen-forty, the Founders held out against the Taxmen.",
+    "That was Tuesday. That was us. We used a rex.",
+    "Historians disagree, sir. I am a historian. I disagree.",
+    "And this is the Founders' own saddle. Still warm.",
+    "Please don't blow up the heritage site during the gift shop."
+  ],
+  "hours": [9, 18]
+}

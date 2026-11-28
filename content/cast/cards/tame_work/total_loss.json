@@ -1,0 +1,83 @@
+{
+  "format": 2,
+  "id": "tame_work:total_loss",
+  "name": "Total loss",
+  "pitch": "A man claims his trike died in a car park, and the insurer's vet comes to certify the body, which lies very still with its tongue out. She has seen this trick forty times this year, and she wants the trike more than she wants the fraud report.",
+  "roles": [
+    { "role": "vet", "who": "a livestock vet with a bag and a clipboard, cast:worker, contracted to an insurer, who trained tames for films before this" },
+    { "role": "owner", "who": "a tow driver in a company jacket, cast:worker, whose trike can't pull since its knee went, and who taught it this in a week" }
+  ],
+  "place": ["parking", "quiet", "road"],
+  "player": [
+    "Drop a berry by the trike's nose",
+    "Swear you saw it die",
+    "Point out the bad knee, which the policy does cover",
+    "Pay the vet to teach your own tame to play dead",
+    "Offer the owner more for the trike than the payout"
+  ],
+  "could_go": "The player points out the knee. The vet reads the policy, finds knees are covered, and writes it up as an injury. The owner gets half the payout, and the trike gets up at once.",
+  "beats": [
+    "The trike lies on its side across two parking bays",
+    "The vet kneels and listens; the trike holds its breath",
+    "She snaps her fingers; its tail twitches",
+    "The owner talks louder about how much he loved it",
+    "She takes a berry from her bag and looks at him",
+    "The trike stays dead, gets up, or changes hands"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["competent-npc", "learned-behavior", "institutional-conflict", "hidden-information"],
+  "npc_objectives": [
+    { "role": "vet", "wants": "to close the claim honestly by noon, and to find a tame that can act" },
+    { "role": "owner", "wants": "to be paid for a trike that can no longer earn" }
+  ],
+  "without_player": "She lays a berry on the tarmac and waits. The trike lasts four minutes. She offers the owner a fair price for it as a film animal, and he takes it, relieved.",
+  "interruptions": [
+    "A tow trike from the owner's old firm comes to haul the body away, and the dead trike gets up to greet its workmate",
+    "A driver wants the parking bays and leans on his horn; the trike flinches, then goes very still again"
+  ],
+  "transferable_roles": [
+    "a raptor or a parasaur as the dead tame",
+    "a loss adjuster with no vet training, who believes it",
+    "an NPC tribe claiming on a dead rex to get a new one from its insurer"
+  ],
+  "persistent_effects": [
+    "a trike that learned to play dead does it whenever anyone shouts at it, for good",
+    "the vet remembers who lied for the owner and who helped her, and will not sign the player's papers if they lied",
+    "the insurer adds a berry test to every tame claim in the city"
+  ],
+  "natural_variations": [
+    "a racing dodo that plays dead at the start gate to void a bet",
+    "a raptor that plays dead whenever the pound van passes",
+    "two owners claiming on the same dead trike"
+  ],
+  "failure_conditions": ["the trike gets up on its own", "the vet signs and leaves"],
+  "reusable_mechanics": [
+    "a tame taught a trick that fools a rule",
+    "an inspector who tests with a berry",
+    "an insurance claim the player can witness, for or against"
+  ],
+  "if_hostile": {
+    "harassed": "The vet writes the player into the claim as a witness who interfered, which flags any claim they make with this insurer",
+    "attacked": "The dead trike gets up, charges the player, then lies back down and plays dead again when the owner shouts",
+    "killed": "The owner drops beside her and plays dead, perfectly, having watched his trike do it all week; the insurer sends two vets next time",
+    "after": "Any tame the player sells or claims on is berry-tested first by this insurer; if she was helped, she sends the player a buyer instead"
+  },
+  "worth": [
+    "a trick: a tame taught to play dead makes wild creatures lose interest in it",
+    "the vet's favour: she certifies one of the player's tames as sound for a sale, raising its price",
+    "half the payout from the owner, if the player swore for him and it held",
+    "a trike bought cheap from a man who cannot work it, with a knee a good vet can fix"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "trade", "memory"],
+  "new_items": [
+    { "name": "vet's certificate", "kind": "document", "why": "proof a tame is sound or dead; sellers, buyers and insurers ask for one, and it can be forged" }
+  ],
+  "lines": [
+    "He's not dead. He's breathing through his nose.",
+    "Forty of these this year. Yours is the best one.",
+    "The policy covers knees. Did you read it?"
+  ],
+  "hours": [8, 18]
+}

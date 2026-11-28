@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "bounty:salvage_hour",
+  "name": "The salvage hour",
+  "pitch": "A cabin cruiser sank overnight, and by harbour law whoever raises a wreck still down at noon owns half of it. The owner pumps it loudly for his insurer, which pays for a total loss after reasonable effort, and the diver on the next pier has worked that out.",
+  "roles": [
+    { "role": "owner", "who": "a dentist in boat shoes with a garden pump and his insurer on speakerphone, cast:pedestrian" },
+    { "role": "diver", "who": "the best salvage diver on the harbour, cast:worker, in a wetsuit with a stopwatch, a sandwich and four lift bags" }
+  ],
+  "place": ["marina", "beach", "quiet"],
+  "player": [
+    "Help the owner's show: hold the hose where the adjuster can hear it splash",
+    "Raise the boat with the diver at one minute past noon and take a share",
+    "Raise it at five to noon, meaning well, and ruin the claim",
+    "Swim down first and empty the cabin before anyone owns it",
+    "Tell the adjuster on the phone what the owner is doing"
+  ],
+  "could_go": "The player hauls the cruiser up at five to noon, trying to help. The claim is gone, so the owner sells them the dripping boat for less than the winch cost. The diver buys its engine off them before it dries out.",
+  "beats": [
+    "The owner pumps loudly and describes every stroke to his phone",
+    "The diver checks her stopwatch, then the tide table",
+    "The owner lowers his voice and pumps a little slower",
+    "At noon the diver stands up and pulls on her mask",
+    "The cruiser comes up for the diver, the player, or nobody"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["timing-dependency", "conflicting-objectives", "competent-npc", "hidden-information", "institutional-conflict"],
+  "npc_objectives": [
+    { "role": "owner", "wants": "the insurance payout, which needs the boat still sunk and his effort on record" },
+    { "role": "diver", "wants": "half a cabin cruiser, legally, at one minute past noon" }
+  ],
+  "without_player": "At noon the diver goes down with her lift bags. The owner, still on speaker, calls it theft, and the insurer pays him for the half he lost. They both do well and nod to each other at the bait shop.",
+  "interruptions": [
+    "A spino surfaces by the mast, and the diver adds twenty minutes and a surcharge to her plan",
+    "The tide turns early, the hull rolls, and the owner's effort suddenly has to be real",
+    "A fisherman moors over the wreck, has no idea, and refuses to move for either of them"
+  ],
+  "transferable_roles": [
+    "any owner with an insurer can stand on the dock",
+    "a tow-truck driver can wait beside a car in a canal instead of the diver",
+    "a tribe's raft crew can be the salvors"
+  ],
+  "persistent_effects": [
+    "the diver offers the player salvage jobs, with map pins to fresh wrecks",
+    "the insurer calls the player as a witness on later harbour claims, and pays for statements",
+    "a raised cruiser stays moored where it came up, with the player's name on the claim tag"
+  ],
+  "natural_variations": [
+    "a car in a canal and a tow driver waiting by a parking meter",
+    "a tame stego stuck in a mud flat, salvage of a live animal",
+    "a sunk tribe raft with its chests still lashed on",
+    "a supply drop that fell short into the harbour",
+    "an owner who really does want it up, and a diver who would rather he failed"
+  ],
+  "failure_conditions": [
+    "the boat is blown up or burns",
+    "the owner raises it himself and drops the claim"
+  ],
+  "reusable_mechanics": [
+    "a claim that changes hands at a set time of day",
+    "an NPC insurer who pays on what the world shows",
+    "wreck salvage as a paid job with map pins"
+  ],
+  "if_hostile": {
+    "harassed": "The diver gets in the water and waits ten feet down, where nobody can bother her; the owner adds the player to his claim as a hostile crowd",
+    "attacked": "The diver fights better in the water than anyone on the pier and pulls attackers in by the ankle; the owner asks to be hit again, for the adjuster",
+    "killed": "A dead owner's claim still stands and pays his estate; a dead diver drops her lift bags and knife on the pier, and is at the next wreck before the player",
+    "after": "When the player's own boat or car next sinks, the diver is on the nearest pier with a stopwatch, and no other salvor on the harbour will touch it"
+  },
+  "worth": [
+    "half a cabin cruiser as a salvage share, or the whole one cheap",
+    "the owner's cash for helping his show sound convincing",
+    "the cabin: a flare gun, a tackle box and a scuba set, for whoever gets there first",
+    "the diver's spare lift bag, and steady wreck work after"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "sail", "memory"],
+  "items": ["core:flare_gun"],
+  "new_items": [
+    { "name": "lift bag", "kind": "tool", "why": "the diver's tool; raises a sunk boat, car or chest so it can be claimed or towed" },
+    { "name": "salvage claim tag", "kind": "document", "why": "marks a wreck as yours under harbour law, so NPC salvors leave it alone" }
+  ],
+  "lines": [
+    "That is reasonable effort, Gail. Write down reasonable.",
+    "Eleven fifty-two. I'm not a monster. I'm a professional.",
+    "Please don't help. Please. Don't help."
+  ],
+  "hours": [9, 13]
+}

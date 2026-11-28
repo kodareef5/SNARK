@@ -17,8 +17,24 @@ export const PLACES: readonly CardPlace[] = [...SPOT_TAGS, ...CARD_PLACES];
 export const TONES = ["wholesome", "comic", "crude", "racy", "political", "dark", "absurd", "obnoxious"] as const;
 export type Tone = (typeof TONES)[number];
 
+/** Round one's sizes, then format 2's: a micro-interaction (two people, seconds), a local encounter (a few people, a few
+ * minutes), a group event, a spectacle. */
 export const SIZES = ["simple", "medium", "big"] as const;
-export type CardSize = (typeof SIZES)[number];
+export const SIZES_2 = ["micro", "local", "group", "spectacle"] as const;
+export type CardSize = (typeof SIZES)[number] | (typeof SIZES_2)[number];
+
+/** What makes a card work, beyond its tone: the mechanism a family of encounters shares. */
+export const MECHANISMS = [
+  "transferable-authority", "conflicting-objectives", "literal-rule", "hidden-information", "mistaken-identity",
+  "economic-exploitation", "learned-behavior", "social-obligation", "ownership-dispute", "institutional-conflict",
+  "physical-chain-reaction", "persistent-investigation", "competing-services", "role-substitution", "engine-parody",
+  "relationship-development", "timing-dependency", "activity-interruption", "competent-npc", "luck",
+] as const;
+export type Mechanism = (typeof MECHANISMS)[number];
+
+/** Kinds of item a card may wish for that the game does not have yet. */
+export const ITEM_KINDS = ["prop", "tool", "consumable", "wearable", "weapon", "document", "trophy", "charm", "tame_gear", "vehicle_part", "structure", "pet"] as const;
+export type ItemKind = (typeof ITEM_KINDS)[number];
 
 export const REPEATS = ["often", "sometimes", "once"] as const;
 export type CardRepeat = (typeof REPEATS)[number];
@@ -48,8 +64,8 @@ export interface Card {
   place: CardPlace[];
   /** What the player can do that changes how it ends: two at least. */
   player: string[];
-  /** How it goes wrong, or absurd. */
-  escalates: string;
+  /** How it goes wrong, or absurd (round one; format 2 has could_go). */
+  escalates?: string;
   /** Its shape, two to six short lines. */
   beats: string[];
   tone: Tone[];
@@ -62,6 +78,34 @@ export interface Card {
   lines?: string[];
   /** Hours of the game day, [from, to); from above to wraps past midnight ([22, 4]). */
   hours?: [number, number];
+
+  // Format 2: a situation people live in, not a sketch with a set ending.
+  format?: 2;
+  /** Where it could go: one illustration, not a required ending (format 2's in place of `escalates`). */
+  could_go?: string;
+  mechanisms?: Mechanism[];
+  /** What each role wants for itself, apart from the player. */
+  npc_objectives?: { role: string; wants: string }[];
+  /** How it resolves when no player touches it. */
+  without_player?: string;
+  /** What an unrelated event nearby does to it. */
+  interruptions?: string[];
+  /** Roles other people could play, and who. */
+  transferable_roles?: string[];
+  /** What changes in the world afterwards. */
+  persistent_effects?: string[];
+  /** Other ways the same premise turns up. */
+  natural_variations?: string[];
+  /** When it ends without its own ending. */
+  failure_conditions?: string[];
+  /** Other encounters that gain from building this one. */
+  reusable_mechanics?: string[];
+  /** What its people do when the player is a menace, and what follows later. */
+  if_hostile?: { harassed: string; attacked: string; killed: string; after?: string };
+  /** What taking part can be worth: an item, money, a favour, information, access, a recurring ally, good or bad luck. */
+  worth?: string[];
+  /** Items it needs that the game does not have, each with what it is for. */
+  new_items?: { name: string; kind: ItemKind; why: string }[];
 }
 
 /** What the world has, to check a card against; a check is skipped where a set is missing. */
@@ -71,7 +115,11 @@ export interface CardKnown {
   denied?: readonly string[];
 }
 
-const KEYS = new Set(["id", "name", "pitch", "roles", "place", "player", "escalates", "beats", "tone", "size", "repeat", "needs", "items", "lines", "hours"]);
+const KEYS = new Set([
+  "id", "name", "pitch", "roles", "place", "player", "escalates", "beats", "tone", "size", "repeat", "needs", "items", "lines", "hours",
+  "format", "could_go", "mechanisms", "npc_objectives", "without_player", "interruptions", "transferable_roles", "persistent_effects",
+  "natural_variations", "failure_conditions", "reusable_mechanics", "if_hostile", "worth", "new_items",
+]);
 const ID = /^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$/;
 const LINE_MOST = 120;
 const BEAT_MOST = 140;
@@ -96,7 +144,9 @@ const has = (text: string, phrase: string): boolean => text.includes(` ${phrase}
 
 /** Every sentence a card says, for the word checks. */
 function textOf(c: Partial<Card>): string {
-  const parts: unknown[] = [c.name, c.pitch, c.escalates, ...(c.beats ?? []), ...(c.player ?? []), ...(c.lines ?? [])];
+  const parts: unknown[] = [c.name, c.pitch, c.escalates, c.could_go, c.without_player, ...(c.beats ?? []), ...(c.player ?? []), ...(c.lines ?? []), ...(c.worth ?? [])];
+  for (const o of Array.isArray(c.npc_objectives) ? c.npc_objectives : []) parts.push(o?.wants);
+  if (c.if_hostile && typeof c.if_hostile === "object") parts.push(...Object.values(c.if_hostile));
   for (const r of Array.isArray(c.roles) ? c.roles : []) parts.push(r?.role, r?.who);
   return parts.filter((p): p is string => typeof p === "string").join(" \n ");
 }
@@ -104,12 +154,16 @@ function textOf(c: Partial<Card>): string {
 /** Sentences in a pitch: a stop, a question or a bang followed by a capital or the end, not after Mr or Dr. */
 const sentences = (s: string): number => (s.trim().match(/(?<!\b(?:Mr|Mrs|Ms|Dr|St|vs))[.!?]+["')]?(?=\s+["'(]?[A-Z]|\s*$)/g) ?? []).length || 1;
 
-/** Every fault of a card, in plain words; none when it is sound. `file` is its path under the cards folder, when known. */
-export function checkCard(card: unknown, known: CardKnown = {}, file?: string): string[] {
+/** Every fault of a card, in plain words; none when it is sound. `file` is its path under the cards folder, when known;
+ * `strict` holds it to format 2. */
+export function checkCard(card: unknown, known: CardKnown = {}, file?: string, strict = false): string[] {
   const out: string[] = [];
   if (typeof card !== "object" || card === null || Array.isArray(card)) return ["a card is a JSON object"];
   const c = card as Partial<Card> & Record<string, unknown>;
   for (const k of Object.keys(c)) if (!KEYS.has(k)) out.push(`${k} is not a card field`);
+  const two = c.format === 2;
+  if (c.format !== undefined && !two) out.push("format is 2, or left out for a round-one card");
+  if (strict && !two) out.push("format 2 is wanted: set format to 2 and fill its fields");
 
   if (!str(c.id) || !ID.test(c.id)) out.push("id is <pack>:<name> in lower snake case");
   else if (file !== undefined) {
@@ -144,7 +198,11 @@ export function checkCard(card: unknown, known: CardKnown = {}, file?: string): 
   if (!strs(c.player) || c.player.length < 2) out.push("player needs two things at least the player can do that change the outcome");
   else if (new Set(c.player.map((p) => p.trim().toLowerCase())).size !== c.player.length) out.push("player lists the same thing twice");
 
-  if (!str(c.escalates)) out.push("escalates is missing: how it goes wrong or absurd");
+  if (two) {
+    if (c.escalates !== undefined) out.push("a format 2 card has could_go, not escalates");
+    if (!str(c.could_go)) out.push("could_go is missing: where it could go, one illustration and not a set ending");
+    checkTwo(c, out);
+  } else if (!str(c.escalates)) out.push("escalates is missing: how it goes wrong or absurd");
 
   if (!strs(c.beats) || c.beats.length < 2 || c.beats.length > 6) out.push("beats are two to six lines");
   else for (const b of c.beats) if (b.length > BEAT_MOST) out.push(`a beat is ${b.length} characters; ${BEAT_MOST} at most`);
@@ -154,7 +212,8 @@ export function checkCard(card: unknown, known: CardKnown = {}, file?: string): 
     for (const t of c.tone) if (!(TONES as readonly string[]).includes(t)) out.push(`tone ${t} is not one of ${TONES.join(", ")}`);
     if (new Set(c.tone).size !== c.tone.length) out.push("tone lists one twice");
   }
-  if (!(SIZES as readonly unknown[]).includes(c.size)) out.push(`size is one of ${SIZES.join(", ")}`);
+  const sizes: readonly string[] = two ? SIZES_2 : SIZES;
+  if (!sizes.includes(c.size as string)) out.push(`size is one of ${sizes.join(", ")}`);
   if (!(REPEATS as readonly unknown[]).includes(c.repeat)) out.push(`repeat is one of ${REPEATS.join(", ")}`);
 
   if (!strs(c.needs) || !c.needs.length) out.push("needs lists one ability at least");
@@ -185,6 +244,44 @@ export function checkCard(card: unknown, known: CardKnown = {}, file?: string): 
   return out;
 }
 
+/** Format 2's own fields. */
+function checkTwo(c: Partial<Card>, out: string[]): void {
+  const roles = new Set(Array.isArray(c.roles) ? c.roles.map((r) => r?.role) : []);
+  if (!strs(c.mechanisms) || !c.mechanisms.length) out.push("mechanisms needs one at least");
+  else for (const m of c.mechanisms) if (!(MECHANISMS as readonly string[]).includes(m)) out.push(`mechanism ${m} is not one of ${MECHANISMS.join(", ")}`);
+  if (!Array.isArray(c.npc_objectives) || !c.npc_objectives.every((o) => o && str(o.role) && str(o.wants))) out.push("npc_objectives is a list of { role, wants }");
+  else for (const r of roles) if (r && !c.npc_objectives.some((o) => o.role === r)) out.push(`npc_objectives says nothing of what ${r} wants`);
+  if (!str(c.without_player)) out.push("without_player is missing: how it resolves when no player touches it");
+  const list = (k: keyof Card, least: number, what: string) => {
+    const v = c[k];
+    if (!strs(v) || v.length < least) out.push(`${k} needs ${least} at least: ${what}`);
+  };
+  list("interruptions", 1, "what an unrelated event does to it");
+  list("persistent_effects", 1, "what changes in the world afterwards");
+  list("natural_variations", 2, "other ways the premise turns up");
+  list("failure_conditions", 1, "when it ends without its own ending");
+  list("reusable_mechanics", 1, "what else gains from building this");
+  list("worth", 1, "what taking part can gain, cost or bring by luck");
+  if (c.transferable_roles !== undefined && !strs(c.transferable_roles)) out.push("transferable_roles is a list of plain lines");
+  const h = c.if_hostile;
+  if (!h || typeof h !== "object" || !str(h.harassed) || !str(h.attacked) || !str(h.killed) || (h.after !== undefined && !str(h.after))) out.push("if_hostile is { harassed, attacked, killed, after? }: what its people do when the player is a menace");
+  if (c.new_items !== undefined && (!Array.isArray(c.new_items) || !c.new_items.every((i) => i && str(i.name) && str(i.why) && (ITEM_KINDS as readonly string[]).includes(i.kind)))) {
+    out.push(`new_items is a list of { name, kind, why }, kind one of ${ITEM_KINDS.join(", ")}`);
+  }
+}
+
+/** Items the cards wish for, by name: the kinds given, why each card wants it, and which cards; most wanted first. */
+export function wishedItems(cards: readonly Card[]): { name: string; kinds: string[]; uses: { card: string; why: string }[] }[] {
+  const by = new Map<string, { name: string; kinds: Set<string>; uses: { card: string; why: string }[] }>();
+  for (const c of cards) for (const i of c.new_items ?? []) {
+    const key = i.name.trim().toLowerCase();
+    const e = by.get(key) ?? by.set(key, { name: i.name.trim(), kinds: new Set(), uses: [] }).get(key)!;
+    e.kinds.add(i.kind);
+    e.uses.push({ card: c.id, why: i.why });
+  }
+  return [...by.values()].map((e) => ({ name: e.name, kinds: [...e.kinds], uses: e.uses })).sort((a, b) => b.uses.length - a.uses.length || a.name.localeCompare(b.name));
+}
+
 /** A text's word 3-grams. */
 export function shingles(s: string): Set<string> {
   const w = s.toLowerCase().replace(/[^a-z0-9']+/g, " ").trim().split(" ").filter(Boolean);
@@ -202,7 +299,7 @@ export function jaccard(a: ReadonlySet<string>, b: ReadonlySet<string>): number 
 
 /** Pairs of cards whose pitch, escalation and beats overlap at least `threshold`, most alike first. */
 export function cardDupes(cards: readonly Card[], threshold = 0.35): { a: string; b: string; score: number }[] {
-  const sh = cards.map((c) => shingles([c.pitch, c.escalates, ...c.beats].join(" ")));
+  const sh = cards.map((c) => shingles([c.pitch, c.escalates ?? c.could_go ?? "", ...c.beats].join(" ")));
   const out: { a: string; b: string; score: number }[] = [];
   for (let i = 0; i < cards.length; i++) for (let j = i + 1; j < cards.length; j++) {
     const score = jaccard(sh[i]!, sh[j]!);
@@ -217,6 +314,7 @@ export interface CardTally {
   tones: Map<string, number>;
   sizes: Map<string, number>;
   places: Map<string, number>;
+  mechanisms: Map<string, number>;
 }
 
 /** How often each need, tone, size and place comes up, most first. */
@@ -226,5 +324,5 @@ export function tallyCards(cards: readonly Card[]): CardTally {
     for (const c of cards) for (const v of new Set(pick(c))) m.set(v, (m.get(v) ?? 0) + 1);
     return new Map([...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])));
   };
-  return { cards: cards.length, needs: count((c) => c.needs), tones: count((c) => c.tone), sizes: count((c) => [c.size]), places: count((c) => c.place) };
+  return { cards: cards.length, needs: count((c) => c.needs), tones: count((c) => c.tone), sizes: count((c) => [c.size]), places: count((c) => c.place), mechanisms: count((c) => c.mechanisms ?? []) };
 }

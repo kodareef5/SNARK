@@ -1,0 +1,37 @@
+{
+  "id": "server:going_once",
+  "name": "Going once, going offline",
+  "pitch": "An auctioneer sells off the belongings of a man who logged out mid-nap on his Stake & Satin mattress on the sidewalk. At going twice the man logs back in, and starts bidding on his own trousers.",
+  "roles": [
+    { "role": "auctioneer", "who": "a fast-talking auctioneer with a gavel, standing on a milk crate, cast:vendor" },
+    { "role": "sleeper", "who": "a logged-off man in a sleep mask on a mattress on the pavement, cast:pedestrian" },
+    { "role": "bidders", "who": "three passers-by with cash and opinions, cast:pedestrian" }
+  ],
+  "place": ["sidewalk", "storefront", "busy"],
+  "player": [
+    "Bid on the mattress with the man still on it",
+    "Outbid him on his own trousers once he wakes",
+    "Drag the sleeper into the road and call it delivery",
+    "Buy his boots and hand them straight back to him"
+  ],
+  "escalates": "Buy the mattress with him on it and he is the player's: he logs in, reads the receipt, and follows the player all day as a sold item, asking where he sleeps tonight. The bidders start a second auction for him.",
+  "beats": [
+    "The auctioneer stands on his crate and opens lot one, a left boot",
+    "A small crowd bids on things the sleeper is still wearing",
+    "The sleeper logs in at going twice and sits up",
+    "He bids, begs, or follows whoever bought him"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "queue", "trade", "give", "carry", "follow", "crowd"],
+  "items": ["core:jeans", "core:trainers"],
+  "lines": [
+    "Lot nine: one pair of trousers, still warm, slightly occupied.",
+    "He's offline. Offline is abandonment, legally speaking.",
+    "Sleep through the auction, the ad said. I did. Thank you.",
+    "Forty! Who'll go forty for the man's left boot?",
+    "Fifty. Fifty on my own trousers."
+  ],
+  "hours": [8, 18]
+}

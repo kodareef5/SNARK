@@ -1,0 +1,35 @@
+{
+  "id": "gangs:dodo_initiation",
+  "name": "Last place is a place",
+  "pitch": "A Southside recruit's initiation is to ride a dodo the length of the block in under a minute. He spent his savings on Gravelark racing tack, and the dodo has sat down on the saddle.",
+  "roles": [
+    { "role": "recruit", "who": "cast:gang_red, in a jockey cap over his bandana and racing silks two sizes too big" },
+    { "role": "cousin", "who": "cast:gang_red, holding the stopwatch and eating chips, already bored" }
+  ],
+  "place": ["sidewalk", "road", "park"],
+  "player": [
+    "Race him on your own mount and win by a mile",
+    "Feed the dodo a stimberry",
+    "Pick the dodo up and carry it down the block",
+    "Ride past on a rex so the dodo bolts the right way"
+  ],
+  "escalates": "A stimberried dodo runs the block in nine seconds and keeps going; the recruit is last seen on the causeway at speed, still shouting the slogan, and is made a lieutenant in his absence.",
+  "beats": [
+    "He mounts, the cousin starts the stopwatch",
+    "The dodo sits; he reads the tack's instructions aloud",
+    "The player helps, races or ruins it",
+    "He finishes first, last, or somewhere else entirely"
+  ],
+  "tone": ["absurd", "wholesome"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "ride", "give", "carry"],
+  "items": ["core:stimberry"],
+  "lines": [
+    "Gravelark Saddlery. Last place is a place!",
+    "Forty-one seconds and he hasn't stood up.",
+    "The manual says apply heel gently. I've applied every part of me.",
+    "Does a carried dodo count? Ask Big Tito. No. Don't ask Big Tito."
+  ],
+  "hours": [9, 20]
+}

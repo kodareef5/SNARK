@@ -1,0 +1,41 @@
+{
+  "id": "fitness:still_running",
+  "name": "The last marathoner",
+  "pitch": "The Raptor Country Marathon ended three days ago. One runner missed the turn into the wilds and is still out there, sure he is in the lead, while his family waits at a finish line the volunteers have mostly packed away.",
+  "roles": [
+    { "role": "runner", "who": "a gaunt man in bib 4096, cast:jogger, sunburnt, chased by nothing he has noticed, sure he is winning" },
+    { "role": "volunteer", "who": "the last race volunteer, stacking cones, keeping one gold medal back in a shoebox, cast:worker" },
+    { "role": "family", "who": "his wife and grown son under a sagging GO DAD banner, with a sandwich going stale" },
+    { "role": "raptors", "who": "wild raptors in the wilds who have been trying to catch him for three days" }
+  ],
+  "place": ["wilds", "road", "landmark", "park"],
+  "player": [
+    "Search the wilds for bib 4096 and bring him water",
+    "Tell him the race is over",
+    "Point him the wrong way for another lap",
+    "Fly him to the finish by helicopter and take the medal yourself",
+    "Hand him the volunteer's last medal out in the wilds"
+  ],
+  "escalates": "Point him the wrong way and he becomes a rumour: players report a man in bib 4096 crossing their bases, outrunning raptors, asking which way to mile twenty. When he finally crosses the line weeks later, the volunteer is still there with the shoebox, and a crowd has come to see him.",
+  "beats": [
+    "His family waits at the finish under the banner",
+    "The volunteer asks the player to look for bib 4096",
+    "The player finds him in the wilds, running, raptors behind",
+    "He is told, misled, fed, or carried to the line",
+    "He crosses to a crowd, an empty street, or not yet",
+    "Days later he comes back, still in the bib, asking for a rematch"
+  ],
+  "tone": ["wholesome", "absurd", "comic"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "drive", "emote", "speech", "talk", "give", "follow", "fly", "prey", "memory", "follow_up", "crowd"],
+  "items": ["core:waterskin", "core:jerky", "core:compass"],
+  "lines": [
+    "Which way to mile twenty? I've been at mile twenty a while.",
+    "Nobody can catch me! Is anyone even chasing me?",
+    "Over? It can't be over. I'm winning.",
+    "I kept one medal back. I knew someone would need it.",
+    "Dad, it's been three days. We brought a sandwich."
+  ],
+  "hours": [6, 20]
+}

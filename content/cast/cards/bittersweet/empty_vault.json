@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "bittersweet:empty_vault",
+  "name": "The empty vault",
+  "pitch": "A guard still stands at a bank vault that was raided bare six years ago, paid from a contract the bank prepaid before it folded. A crew boss has worked out that the one place nobody in the city will ever raid is a vault everyone knows is empty, and she wants to rent it.",
+  "roles": [
+    { "role": "guard", "who": "Mr Petrakis, a guard in a pressed uniform who still polishes the brass and logs every hour, cast:worker" },
+    { "role": "boss", "who": "a crew boss in a good coat, cast:gang_teal, cleverer than her crew and most of the city" }
+  ],
+  "place": ["storefront", "quiet", "landmark"],
+  "player": [
+    "Read the guard's logbook while he talks",
+    "Offer the boss a better price to carry her loot in",
+    "Tell another crew the empty vault is not empty any more",
+    "Rent a drawer in the vault yourself",
+    "Ask the guard what the vault held, six years ago"
+  ],
+  "could_go": "The guard takes her rent, and logs every deposit by the hour, as he has logged nothing for six years. The boss hires the player to carry the bags in at night. The player, carrying, sees which drawer she uses most.",
+  "beats": [
+    "The guard logs the hour and the weather in a big ledger",
+    "The boss walks in, admires the brass, and puts an envelope on his desk",
+    "He reads her his contract aloud: nobody enters the vault",
+    "She points out the contract does not say what may",
+    "The envelope goes back to her, or into his drawer"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "micro",
+  "repeat": "once",
+  "hours": [20, 4],
+  "mechanisms": ["literal-rule", "economic-exploitation", "hidden-information", "competent-npc"],
+  "npc_objectives": [
+    { "role": "guard", "wants": "to keep a job he is proud of, and a second wage would mean his granddaughter's tuition" },
+    { "role": "boss", "wants": "the safest stash in town, at a price, with nobody else knowing" }
+  ],
+  "without_player": "He takes the envelope after a long night. The vault fills over a week; the logbook fills with it, and nobody but the guard ever reads it.",
+  "interruptions": [
+    "A man comes in to ask whether his grandfather's safe deposit box was taken in the raid; the guard looks it up and it was",
+    "A rival crew walks past the window without looking in, which is the whole point",
+    "The contract's relief guard arrives at midnight, as he has every night for six years, and wants to know what the envelope is"
+  ],
+  "transferable_roles": [
+    "a caretaker of a raided tribe fortress can be the guard",
+    "a fence, a smuggler or a tribe that just lost its base can be the boss",
+    "a museum night watchman guarding an empty display case"
+  ],
+  "persistent_effects": [
+    "the vault becomes a real stash, with a real logbook of who put what where",
+    "if word gets out, crews start raiding the empty vault, and the guard logs each one",
+    "the guard greets the player by the hour they came, as written in the book"
+  ],
+  "natural_variations": [
+    "a gun shop with no guns, run by a man who sells the shelf space",
+    "a raided tribe's old turret tower, now let as a safe room",
+    "an armoured car that has no route and is rented out as a moving safe",
+    "a church collection box nobody would rob, rented out by the verger"
+  ],
+  "failure_conditions": [
+    "another crew raids the vault first",
+    "the guard refuses and the boss finds somewhere else"
+  ],
+  "reusable_mechanics": [
+    "a place that is safe because everyone believes it is empty",
+    "a dutiful NPC whose logbook is the best information in the city",
+    "a contract written for one world, read literally in another"
+  ],
+  "if_hostile": {
+    "harassed": "He writes the player down in the logbook, with the time, the weather and a description, and reads it back to check the spelling",
+    "attacked": "He presses the old alarm button, which the boss rewired as part of the deal: it rings on her phone, and her crew is there in four minutes",
+    "killed": "The logbook falls open on the desk. The crew clears the vault within the hour, and the last entry, in his hand, names the player",
+    "after": "The boss passes the player's face to every fence in the district: for three days nobody will buy from them, and the relief guard keeps a shotgun under the desk"
+  },
+  "worth": [
+    "a drawer in the vault for the player's own valuables, at rent: the safest stash in the city while nobody talks",
+    "night work carrying the boss's bags in, for pay and a look at what is in them",
+    "the logbook, read or copied: who put what in which drawer, and when",
+    "a reward from the boss for the name of anyone else who comes asking",
+    "luck: one of the old deposit boxes was missed in the raid, and its key is still on the guard's ring"
+  ],
+  "needs": ["walk", "speech", "emote", "talk", "trade", "give", "carry", "memory", "follow_up"],
+  "new_items": [
+    { "name": "vault logbook", "kind": "document", "why": "the guard's hour-by-hour record; read as a list of who stored what and when, worth more than the vault to anyone who can read it" },
+    { "name": "deposit box key", "kind": "tool", "why": "rents or opens one drawer; a stash the player can use anywhere a bank, a motel or a station has boxes" }
+  ],
+  "lines": [
+    "Twenty-two hundred hours. Clear. Nothing to report. As per.",
+    "The contract says nobody enters. It is silent on bags.",
+    "Six years I've guarded nothing. You learn to do it properly.",
+    "Nobody robs an empty vault, Mr Petrakis. That's what makes it full."
+  ]
+}

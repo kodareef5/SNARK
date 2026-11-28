@@ -1,0 +1,96 @@
+{
+  "format": 2,
+  "id": "faith:rapture_lift",
+  "name": "The noon rapture",
+  "pitch": "Brother Lux promises his richest follower she will rise at noon, and he has a helicopter coming. He changed the pickup address on a rancher's Apronwing Freight booking, so the pilot expects a mammoth, and the rancher who paid for one is tracking it to the plaza.",
+  "roles": [
+    { "role": "leader", "who": "Brother Lux, a smiling man in a gold tracksuit who holds the widow's house keys" },
+    { "role": "chosen", "who": "a wealthy widow in a white gown, sincere, who signed her house over and wants to go" },
+    { "role": "pilot", "who": "an Apronwing Freight pilot on a tight route, who lifts whatever is on the hook and wants a signature" },
+    { "role": "rancher", "who": "a rancher with a tracking slip, owner of a mammoth called Passive, who paid for a pickup that never came" },
+    { "role": "flock", "who": "a dozen faithful in white, cast:pedestrian, holding hands in a circle and hoping to see a miracle" }
+  ],
+  "place": ["park", "plaza", "rooftop"],
+  "player": [
+    "Show the widow the waybill with a mammoth on it",
+    "Help the rancher find where her mammoth really went",
+    "Grab the hook yourself and get a free flight to the depot",
+    "Clip the hook to Brother Lux's tracksuit",
+    "Sign for the delivery and own whatever comes down"
+  ],
+  "could_go": "The rancher reads the waybill, sees the widow's home address on it, and realises Passive was delivered there last week; the widow takes her off the hook and the two of them go to her house together.",
+  "beats": [
+    "The flock sings in a circle as noon comes",
+    "The rancher arrives with a tracking slip, looking for a mammoth",
+    "The helicopter lowers a cargo hook and the pilot asks who's signing",
+    "Someone goes up on the hook, or nobody does",
+    "Each of them leaves after what they came for"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "group",
+  "repeat": "once",
+  "mechanisms": ["conflicting-objectives", "mistaken-identity", "hidden-information", "institutional-conflict", "persistent-investigation"],
+  "npc_objectives": [
+    { "role": "leader", "wants": "the widow out of town, gratefully, so he can keep the house" },
+    { "role": "chosen", "wants": "to rise, and failing that the truth" },
+    { "role": "pilot", "wants": "a signature and to be at the next pickup by quarter past" },
+    { "role": "rancher", "wants": "her mammoth, or her money and someone to blame" },
+    { "role": "flock", "wants": "a miracle, whichever one turns up" }
+  ],
+  "without_player": "The widow goes up on the hook and lands at the depot, the rancher follows the helicopter and finds her there, and the two of them trace the booking back to Brother Lux.",
+  "interruptions": [
+    "A pteranodon crosses the hook line and the pilot waits it out, and the flock takes that as a sign",
+    "A real mammoth trundles past on another errand and the pilot tries to sign it out"
+  ],
+  "transferable_roles": [
+    "any freight customer whose parcel went missing can be the rancher",
+    "a balloon tour operator can be the pilot",
+    "a self-help guru can be Brother Lux, with a crane for the ascension"
+  ],
+  "persistent_effects": [
+    "the mammoth ends up wherever the waybill says, and the rancher keeps looking until it's found",
+    "if exposed, the flock follows the widow, and Brother Lux preaches from a new corner",
+    "the freight depot recognises the player as the one who rode in on a hook"
+  ],
+  "natural_variations": [
+    "the pilot is sharp, reads the weight on her gauge, and refuses to lift a person",
+    "the mammoth arrives at the plaza on schedule, and the widow believes she has been sent a sign",
+    "a rival preacher books a bigger helicopter for the same noon",
+    "the delivery is a supply drop the whole plaza fights over"
+  ],
+  "failure_conditions": [
+    "noon passes with no lift",
+    "the pilot leaves without a signature",
+    "the rancher finds her mammoth elsewhere"
+  ],
+  "reusable_mechanics": [
+    "a freight service that delivers to whatever address and lifts whatever is on the hook",
+    "a lost shipment that its owner tracks across town",
+    "a signature that hands over ownership of whatever arrives"
+  ],
+  "if_hostile": {
+    "harassed": "The flock closes round the player, holding hands and singing louder, and Brother Lux blesses them by name",
+    "attacked": "Brother Lux's two deacons, former bouncers, step in and are very good at it; the pilot lifts away with the hook swinging",
+    "killed": "If Lux dies, the flock decides he was raptured and builds a shrine where he fell; if the widow dies, she respawns sure she was sent back, and the rancher is the only one who knows better",
+    "after": "The flock names the player the Adversary and keeps a vigil with signs outside their base gate"
+  },
+  "worth": [
+    "the rancher's reward for finding Passive: a mammoth ride and a standing discount at her ranch",
+    "a free flight across town on the hook",
+    "whatever the player signs for is theirs: sometimes a crate, sometimes a confused mammoth",
+    "the widow's thanks: a key to a room in her house, once it's hers again"
+  ],
+  "needs": ["walk", "emote", "speech", "fly", "carry", "crowd", "follow", "memory", "follow_up"],
+  "new_items": [
+    { "name": "freight waybill", "kind": "document", "why": "shows what was booked, where to and for whom; how the scheme is exposed, and how any lost delivery can be traced" },
+    { "name": "cargo harness", "kind": "tame_gear", "why": "lets a helicopter or a flyer lift a creature or a person; Apronwing's whole business, and a great way to move tames" }
+  ],
+  "lines": [
+    "At noon the sky will take you. Wear something you can be winched in.",
+    "Manifest says one mammoth, Passive. Are you Passive?",
+    "If it fits, it flies. Sign here.",
+    "That's my booking. That's my reference number. Where is my mammoth?",
+    "I'm rising! Why are we going to the depot?"
+  ],
+  "hours": [11, 13]
+}

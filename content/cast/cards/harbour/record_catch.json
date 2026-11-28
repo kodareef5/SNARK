@@ -1,0 +1,34 @@
+{
+  "id": "harbour:record_catch",
+  "name": "Three hours on the line",
+  "pitch": "A sport fisherman has fought the marlin of his life for three hours, stopping between turns of the reel to pose for photos. The line goes to a carbonemys, and the carbonemys is slowly towing his boat out of the harbour stern first.",
+  "roles": [
+    { "role": "angler", "who": "a sunburnt man in a fighting chair and a cap that says REEL LEGEND, cast:tourist, rod bent double" }
+  ],
+  "place": ["marina", "beach"],
+  "player": [
+    "Cut his line and tell him it was the biggest marlin you ever saw",
+    "Tie his line to your own boat and pull the other way",
+    "Tranq the carbonemys and tame it while he keeps reeling",
+    "Shout that it is a turtle every time he poses"
+  ],
+  "escalates": "Tamed under him, the turtle surfaces beside his boat wearing the player's name. He insists the record still counts, the harbour board refuses, and for a week he sails behind the player asking to weigh it.",
+  "beats": [
+    "He reels, grunts and poses with the rod bent double",
+    "His boat drifts toward the open sea, stern first",
+    "The line comes up: a shell the size of a car",
+    "He weeps, lies, or begs to be towed home"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["emote", "speech", "sail", "shoot", "follow", "memory"],
+  "items": ["core:dart_tranq"],
+  "lines": [
+    "Three hours! She's a monster! She's beautiful!",
+    "Get my left side. My left side's the fisherman side.",
+    "Marlins don't have... is that a shell?",
+    "It still counts. It's a fish. It's a fish in a house."
+  ],
+  "hours": [6, 14]
+}

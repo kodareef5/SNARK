@@ -1,0 +1,96 @@
+{
+  "format": 2,
+  "id": "parties:the_wrong_tin",
+  "name": "The wrong tin",
+  "pitch": "A son scatters his mother's ashes into the sea at sunset, and the dodos come running: he grabbed the feed tin she shook for them every evening for twenty years. His aunt has the urn in her handbag and is letting him find out.",
+  "roles": [
+    { "role": "son", "who": "a son in his only suit, cast:pedestrian, reading a eulogy off his phone" },
+    { "role": "aunt", "who": "his aunt, cast:pedestrian, sharp and practical, with a big handbag and a small smile" },
+    { "role": "dodos", "who": "the beach's dodos, who know the rattle of that tin" }
+  ],
+  "place": ["beach", "quiet"],
+  "player": [
+    "Tell him gently what the label says",
+    "Read the label out loud, in front of his aunt",
+    "Take a handful of feed and lead the dodos down the beach so he can finish",
+    "Ask the aunt why she said nothing",
+    "Kick the tin into the sea"
+  ],
+  "could_go": "The player reads the label, and the son goes red. The aunt says the dodos were her sister's real family and they came to say goodbye. They scatter the real ashes together while the dodos eat from his hand, and he gives the player the tin.",
+  "beats": [
+    "He reads a eulogy at the water's edge",
+    "He shakes the tin out over the waves",
+    "Dodos arrive: one, then six, then thirty-seven",
+    "The aunt opens her handbag",
+    "Two people stand at the water, with or without the birds"
+  ],
+  "tone": ["dark", "comic", "wholesome"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["mistaken-identity", "hidden-information", "relationship-development", "learned-behavior"],
+  "npc_objectives": [
+    { "role": "son", "wants": "to do this one thing right for his mother, and not cry in front of his aunt" },
+    { "role": "aunt", "wants": "him to see how loved his mother was, and to keep a pinch of her sister for her own garden" },
+    { "role": "dodos", "wants": "the evening feed they have had at this spot for twenty years" }
+  ],
+  "without_player": "The dodos eat the feed and wait for more. The aunt hands him the urn without a word, and they scatter the ashes with the flock around their feet. He laughs for the first time that week.",
+  "interruptions": [
+    "A fisherman nearby recognises the tin, takes his cap off and says she fed his birds too",
+    "A pteranodon dives for the feed and the dodos scatter, leaving the son alone with the tin",
+    "The tide comes in fast and wets the suit and the eulogy"
+  ],
+  "transferable_roles": [
+    "a widow, a brother or a best friend can be the son",
+    "pigeons on a plaza, ducks on a river or a grazing trike on a golf course can be the dodos"
+  ],
+  "persistent_effects": [
+    "one dodo follows the son home; he names it after his mother",
+    "the aunt waves to the player at the beach and asks after them",
+    "the beach dodos come to whoever rattles that tin at sunset"
+  ],
+  "natural_variations": [
+    "a man reads his late father's letter in a park and a brachio eats it off the bench",
+    "a widow pours her husband's ashes into his favourite fishing spot, where pteranodons dive at the cloud",
+    "a woman buries her husband's watch in the garden and a trike digs it back up every morning",
+    "two sisters cannot agree whose idea of their mother's last wish is true",
+    "a man scatters his best friend's ashes at the race track and the dodo racers run through them",
+    "a retired couple renew their vows on the beach where they met, and both bring the wrong ring"
+  ],
+  "failure_conditions": [
+    "the son leaves before the dodos arrive",
+    "the dodos are scared off by a predator"
+  ],
+  "reusable_mechanics": [
+    "animals that learned a person's habits and turn up for her after she is gone",
+    "a small family ritual with something swapped by mistake",
+    "a relative who knows more than she says and waits for the right moment",
+    "a gift that keeps a dead person's habit alive in the player's hands"
+  ],
+  "if_hostile": {
+    "harassed": "The son is too tired to fight and asks the player for five minutes. The aunt holds out some money and tells the player to come back in ten.",
+    "attacked": "The aunt swings the handbag, urn and all, and it hurts. The son shields the urn, not himself.",
+    "killed": "The survivor finishes the scattering alone, and the dodos stay with them. Nobody runs.",
+    "after": "For a day the player is followed by angry dodos who saw it. They peck at ankles and squawk at every corner, so predators find the player more easily. The aunt tells the fisherman, and the dock's bait shop will not sell to the player."
+  },
+  "worth": [
+    "the mother's feed tin: rattle it to call nearby dodos, and feed tames with it",
+    "a pin to the mother's beach hut, with her fishing rod and radio, from the aunt: she would want them used",
+    "a dodo that imprints on whoever leads the flock",
+    "a favour from the aunt, who knows everyone at the dock"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "follow", "memory"],
+  "items": ["core:berry", "core:dodo_egg"],
+  "new_items": [
+    { "name": "dodo feed tin", "kind": "tool", "why": "a Peck & Portion tin the son gives away; rattled, it calls nearby dodos, useful for taming, decoys and dodo racing" },
+    { "name": "memorial urn", "kind": "prop", "why": "the real ashes in the aunt's bag; other grief cards need something to scatter or bury" },
+    { "name": "beach hut key", "kind": "document", "why": "the aunt's thanks; opens the mother's hut, a small private stash spot the player can keep" }
+  ],
+  "lines": [
+    "Mum, you loved the sea. And, it seems, birds.",
+    "Why are they so happy? Why do they want more of her?",
+    "Gerald, that's the feed tin. She's in my bag.",
+    "Twenty years she fed them. Did you think they'd miss this?",
+    "I'm calling this one Margaret. Margaret, stop eating out of my pocket."
+  ],
+  "hours": [17, 20]
+}

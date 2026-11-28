@@ -1,0 +1,35 @@
+{
+  "id": "tourists:man_in_a_suit",
+  "name": "It's a man in a suit",
+  "pitch": "A tourist is sure every dinosaur in the city is an actor in a costume, and asks the player to get the wild rex to take its head off for a photo. He is right about exactly one of them: the raptor he is hiding from.",
+  "roles": [
+    { "role": "tourist", "who": "a sunburnt man in a souvenir tee with a Proofpocket Color camera, cast:tourist" },
+    { "role": "performer", "who": "a street performer in a sweaty raptor suit with a tip jar, wants five dollars and a sit-down" }
+  ],
+  "place": ["landmark", "plaza", "beach"],
+  "player": [
+    "Play along and walk up to the rex to ask it, politely, to take its head off",
+    "Bring your own tame over and tell him to feel for the zip",
+    "Take his camera and run, leaving him alone with the rex",
+    "Pull the performer's head off in front of him"
+  ],
+  "escalates": "Unmasked, the performer flips the tourist's whole view: now the rex is real and so is every costume. He hugs the rex to apologise, and the performer has to save him in the raptor suit, filmed on the camera's last sixty seconds.",
+  "beats": [
+    "He photographs a wild dinosaur from far too close and applauds it",
+    "He waves the player over to take the picture and to have a word with the actor",
+    "He cowers from the raptor performer, sure that one is real",
+    "The rex comes closer, the performer sweats, and someone loses a head"
+  ],
+  "tone": ["comic", "obnoxious", "absurd"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "talk", "give", "prey"],
+  "lines": [
+    "Great work, buddy! Very lifelike! Do the roar again!",
+    "Could you ask him to take the head off? It's for my wife.",
+    "That one's real. Look at the eyes. Dead eyes. Real.",
+    "Tip jar's for the suit, man. Not for the screaming.",
+    "Wow. It even smells like a union job."
+  ],
+  "hours": [9, 19]
+}

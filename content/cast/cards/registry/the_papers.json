@@ -1,0 +1,93 @@
+{
+  "format": 2,
+  "id": "registry:the_papers",
+  "name": "The papers, not the rex",
+  "pitch": "An old champion rex's pedigree papers are worth more than the rex, so a breeder offers to buy the papers alone for a young rex of hers. The owner needs the money for his rex's surgery, and the vet treats registered tames only.",
+  "roles": [
+    { "role": "owner", "who": "a widower in a cardigan, cast:pedestrian, who has had the rex for twenty years and is not a fool about it" },
+    { "role": "breeder", "who": "a successful breeder in a linen suit, who has thought of everything and brought a pen" },
+    { "role": "rex", "who": "the old champion rex, stiff in one hip, who lies down whenever the owner sits" }
+  ],
+  "place": ["bench", "park", "quiet"],
+  "player": [
+    "Buy the papers yourself and lease them back to him for the surgery day",
+    "Find him the money another way, so he keeps the papers",
+    "Point out the census warden's jeep coming up the road",
+    "Copy the papers and sell the copy to the breeder",
+    "Offer the breeder a different papered tame you know about"
+  ],
+  "could_go": "The breeder offers to lease the papers back to him for the surgery day, for a fee. He asks the player to read the contract. The player finds the clause that gives her the rex's next egg, and he signs with that line crossed out.",
+  "beats": [
+    "She lays the papers on the bench and a cheque on top",
+    "He reads them, slowly, while the rex sleeps at his feet",
+    "He asks who his rex is without them; she says, honestly, wild",
+    "A jeep with a census sticker drives past, slowly",
+    "He signs, keeps them, or finds a third way"
+  ],
+  "tone": ["dark", "wholesome"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["transferable-authority", "ownership-dispute", "conflicting-objectives", "competent-npc", "literal-rule"],
+  "npc_objectives": [
+    { "role": "owner", "wants": "his rex's hip mended and his rex still his" },
+    { "role": "breeder", "wants": "a champion bloodline on paper for a young rex worth ten times as much with it" },
+    { "role": "rex", "wants": "to lie in the sun next to him" }
+  ],
+  "without_player": "He sells. She leases the papers back to him for the surgery day at a fair price, the hip is mended, and the rex is wild on paper for the rest of its life. The census warden's jeep slows down by his gate every week after that.",
+  "interruptions": [
+    "The census warden stops her jeep, looks at the rex, and asks whose it is",
+    "The breeder's young rex, waiting in her trailer, roars, and the old rex stands up for the first time in a week",
+    "A dodo racer offers to buy the bench, the papers and the view"
+  ],
+  "transferable_roles": [
+    "any old papered tame can be the rex: a show trike, a racing dodo",
+    "a tribe's charter, sold without the tribe, can stand for the papers",
+    "the census warden from the wardens' card can turn up as herself"
+  ],
+  "persistent_effects": [
+    "a young rex with the old champion's papers wins shows across the city under its name",
+    "the old rex, papered or not, sits by that bench every afternoon",
+    "the census warden remembers which tames have lost their papers, and who helped them"
+  ],
+  "natural_variations": [
+    "a retired gang member selling his colours to a young man who never earned them",
+    "a liquor licence sold from a closed bar to a new one, with the old bar's regulars attached",
+    "a tame's taming certificate sold, leaving the tame legally wild",
+    "a famous racing dodo's name and silks sold to a faster bird"
+  ],
+  "failure_conditions": [
+    "the rex dies of old age before anything is signed",
+    "the breeder finds another set of papers first"
+  ],
+  "reusable_mechanics": [
+    "papers that carry a tame's status and can be sold apart from it",
+    "a tame that becomes wild on paper while still tame in fact",
+    "a careful contract with one clause worth reading"
+  ],
+  "if_hostile": {
+    "harassed": "The breeder tells the owner the player is a census spotter, and he stands between the player and the rex and will not hear a word from them",
+    "attacked": "The old rex gets up, slowly, hip and all, and that is enough; the breeder is already in her car with a photocopy",
+    "killed": "The rex lies down beside the body and will not let anyone close. The breeder lifts the papers off the bench and offers the player half the cheque to stay quiet",
+    "after": "He respawns and tells the vet, who will not treat the player's tames for a week. If the player took the breeder's money, she offers them more work, which is worse"
+  },
+  "worth": [
+    "the pedigree papers, which double what NPC buyers pay for a matching tame",
+    "a lease fee on the papers, if the player buys them",
+    "the old rex's champion saddle, from the owner, if the player keeps his rex his",
+    "the breeder's list of unpapered young tames for sale cheap, as map pins"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "memory", "follow_up"],
+  "items": ["core:rex_egg"],
+  "new_items": [
+    { "name": "pedigree papers", "kind": "document", "why": "a tame's bloodline and status on paper; tradable apart from the animal, and judges, vets and buyers check them" },
+    { "name": "lease contract", "kind": "document", "why": "lends a document, tame or building for a set time; the card's way out, and handy for any rental between player and NPC" }
+  ],
+  "lines": [
+    "Without these he's a wild animal who happens to love you. Legally.",
+    "Twenty years. He was champion three of them. I was champion of nothing.",
+    "Read it, would you? My glasses are in my other cardigan.",
+    "I'm not a monster. I'll lease them back for the day. At a fair rate.",
+    "The vet doesn't do wild animals, Arthur. That's not me, that's the vet."
+  ],
+  "hours": [11, 18]
+}

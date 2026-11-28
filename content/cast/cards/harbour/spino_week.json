@@ -1,0 +1,39 @@
+{
+  "id": "harbour:spino_week",
+  "name": "Wrestling the river king",
+  "pitch": "A wildlife TV host films himself wrestling a spino off a hired boat; the spino is rubber and tied on a rope. A real one surfaces under the hull, and the camerawoman keeps rolling while he hides behind her.",
+  "roles": [
+    { "role": "host", "who": "a sun-bleached TV adventurer in khaki shorts with a knife he never draws, speaking in a hushed brave voice" },
+    { "role": "camera", "who": "a deadpan camerawoman, cast:worker, who has filmed him hiding before" },
+    { "role": "skipper", "who": "the hired skipper, cast:pedestrian, paid by the hour and counting" }
+  ],
+  "place": ["marina", "beach"],
+  "player": [
+    "Swim under and tug the rubber spino so it looks alive",
+    "Lead your tamed spino past and let him think it is wild",
+    "Chum the water with spoiled meat",
+    "Get in frame and wrestle the real one for him",
+    "Pay the skipper to leave without them"
+  ],
+  "escalates": "Wrestle the spino in his place and the camerawoman cuts him out of the show. The episode airs with the player as host, and next day a queue of fans with rubber spinos waits at the marina for the player to sign them.",
+  "beats": [
+    "He whispers brave things at the rubber spino",
+    "Something big bumps the hull",
+    "A real spino surfaces and he gets behind the camera",
+    "Someone wrestles it, feeds it, or rows away",
+    "The episode is ruined, saved, or recast"
+  ],
+  "tone": ["comic", "obnoxious"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "sail", "hunt", "prey", "queue", "crowd", "memory", "follow_up"],
+  "items": ["core:spoiled_meat", "core:dart_tranq"],
+  "lines": [
+    "The river king. Twenty tons of fury. And me.",
+    "Keep rolling. Don't get my face. Get my arms.",
+    "That one's rubber. That one... that one is not rubber.",
+    "I'm not hiding. I'm giving it the shot.",
+    "Three hours of you, plus fuel. I take cash."
+  ],
+  "hours": [7, 17]
+}

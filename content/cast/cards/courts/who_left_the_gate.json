@@ -1,0 +1,43 @@
+{
+  "id": "courts:who_left_the_gate",
+  "name": "Who left the gate open",
+  "pitch": "Southside holds court in a parking lot for the member who left the tribe's gate open during last night's Bayfront raid, and every witness blames someone one rung higher. By the last witness the boss is on trial, and Bayfront is watching from across the road.",
+  "roles": [
+    { "role": "accused", "who": "a skinny cast:gang_red holding the gate's broken latch like a dead bird" },
+    { "role": "boss", "who": "the Southside boss in a folding chair, judging with a claw hammer on a car bonnet" },
+    { "role": "witnesses", "who": "three cast:gang_red, each with a story and a grudge" },
+    { "role": "watchers", "who": "two cast:gang_teal in a muscle car across the road, eating jerky and laughing" }
+  ],
+  "place": ["parking", "corner", "busy"],
+  "player": [
+    "Volunteer as defence and blame whoever made the latch",
+    "Swear you saw the boss leave it open",
+    "Slip the latch into the boss's pocket",
+    "Lean on the Bayfront car's horn so Southside thinks it's a second raid",
+    "Hand the accused a smoke grenade and wish him luck",
+    "Sell the Bayfront pair a better seat"
+  ],
+  "escalates": "Each rung is fair to the man on it: the gate was open because he was peeing in the moat, because the latch broke, because the boss bought it cheap to pay for his car. The boss tries himself to look fair, his crew finds him guilty, and in the shouting Bayfront drives in and raids the lot. Days later the accused, now boss, asks the player to be the tribe's lawyer.",
+  "beats": [
+    "The boss bangs the hammer on the bonnet",
+    "The accused shows the latch; it falls apart",
+    "Witnesses blame each other, then blame upward",
+    "Bayfront laughs from the car across the road",
+    "A verdict, a coup, or a second raid",
+    "Later, the winner comes looking for the player"
+  ],
+  "tone": ["crude", "dark", "comic"],
+  "size": "big",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "weapon", "drive", "crowd", "memory", "follow_up"],
+  "items": ["core:grenade_smoke"],
+  "lines": [
+    "Who. Left. The. Gate.",
+    "He left it open 'cause he was peeing in the moat, boss.",
+    "I closed it! On the latch you bought off a dodo!",
+    "The latch cost four flint, boss. Four.",
+    "Y'all want to borrow a judge? We got a spare.",
+    "Fine. Guilty. Me. Somebody else hold the hammer."
+  ],
+  "hours": [17, 2]
+}

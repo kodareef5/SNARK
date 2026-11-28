@@ -1,0 +1,38 @@
+{
+  "id": "media:tier_list",
+  "name": "Mid",
+  "pitch": "An influencer walks the park ranking every dinosaur he passes on a magnetic tier board, out loud, to its face. The dodo goes in S tier for engagement, and he is working up to the trike, which does not like being called mid.",
+  "roles": [
+    { "role": "influencer", "who": "an influencer in white trainers, cast:tourist, holding a magnetic tier board with little dinosaur pictures on it" },
+    { "role": "camera", "who": "his younger brother, cast:worker, filming, paid in exposure" },
+    { "role": "trike", "who": "a wild trike grazing by the fountain" }
+  ],
+  "place": ["park", "landmark", "busy"],
+  "player": [
+    "Feed the trike before he gets there, so it is in a good mood",
+    "Ride a tame past and get ranked yourself",
+    "Grab the board and put him in F tier, live",
+    "Throw a stone at the trike just as he says mid"
+  ],
+  "escalates": "Each ranking is ruder and closer for the shot. The trike charges, and mid-sprint he moves his own magnet to F. The clip gets ranked S by everyone. If the player rode a rex in, he puts the rex in S, the player in F, and asks the rex for a collab.",
+  "beats": [
+    "He ranks a dodo S tier and kisses the magnet",
+    "He ranks a parasaur, then a raptor, closer each time",
+    "He reads his sponsor out over the trike",
+    "Mid. The trike looks up",
+    "He runs, re-ranks, or is ranked himself"
+  ],
+  "tone": ["obnoxious", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "talk", "give", "ride", "prey"],
+  "items": ["core:berry", "core:stone"],
+  "lines": [
+    "Dodo. S tier. It has never had a thought. Iconic.",
+    "Trike? Mid. Sorry, buddy. Three horns, zero personality.",
+    "Brought to you by Gravelark Saddlery. Last place is a place.",
+    "Okay, he heard that. Does he know what mid means?",
+    "Me. I'm F. I'm F tier! Keep rolling!"
+  ],
+  "hours": [9, 18]
+}

@@ -1,0 +1,37 @@
+{
+  "id": "quarry:walk_dont_run",
+  "name": "Walk. Do not run.",
+  "pitch": "A blasting crew lights a fuse, and the new hire strolls away from it because the site sign says WALK, DO NOT RUN, in capitals. Then a wild trike wanders between him and the gate, and the sign has nothing to say about horns.",
+  "roles": [
+    { "role": "hire", "who": "a nervous new hire in a hard hat two sizes too big, cast:worker, who has read every sign on site twice" },
+    { "role": "foreman", "who": "the blasting foreman, cast:worker, hoarse, holding a stopwatch at forty seconds" },
+    { "role": "trike", "who": "a wild trike, grazing, then not" }
+  ],
+  "place": ["construction", "wilds", "quiet"],
+  "player": [
+    "Turn the sign round: the back says RUN, in smaller letters",
+    "Shout RUN and watch him check the sign before he answers",
+    "Scoop him up on a tame and carry him clear",
+    "Pull the sign up and walk off with it at exactly his pace"
+  ],
+  "escalates": "The trike charges, the hire keeps walking, and the foreman sprints for cover and is written up by the hire for running. The blast buries the trike in gravel to its horns, and it climbs out tame to whoever was walking.",
+  "beats": [
+    "The foreman lights the fuse and starts a forty-second count",
+    "The hire walks away, very correctly, at a stroll",
+    "A trike wanders in between him and the gate",
+    "He keeps walking at it, because the sign said so",
+    "A blast, a gravel cloud, and whoever is left standing: the hire, the trike or the sign"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "prey", "carry", "ride"],
+  "items": ["core:c4"],
+  "lines": [
+    "Site rules. Walk. Do not run. Walk. Do not run.",
+    "Thirty seconds! Why are you strolling?",
+    "Sir, you are running. That's a written warning.",
+    "The sign doesn't mention horns."
+  ],
+  "hours": [7, 17]
+}

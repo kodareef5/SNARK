@@ -1,0 +1,36 @@
+{
+  "id": "tourists:nothing_to_see",
+  "name": "Nothing to see here",
+  "pitch": "A man from the Visitors' Bureau walks a famous travel critic round the city and throws a tarp over every dinosaur before she can see it. At the rex he runs out of tarps, and begs the player to stand in front of it, very wide.",
+  "roles": [
+    { "role": "handler", "who": "a sweating man from the Visitors' Bureau with a rolled tarp under each arm, cast:worker" },
+    { "role": "critic", "who": "a stern travel critic with a notebook, who gives her star ratings out loud, cast:tourist" },
+    { "role": "driver", "who": "the bureau's driver, cast:worker, who keeps the van's engine running" }
+  ],
+  "place": ["landmark", "plaza", "road"],
+  "player": [
+    "Stand in front of the rex and smile as wide as you can",
+    "Pull a tarp off at the worst moment",
+    "Tell the critic it's an art installation and charge her to look",
+    "Ride your own tame past her, waving"
+  ],
+  "escalates": "With the tarp off, the rex is eating the bureau's van. The critic loves it and gives five stars. The next day the bureau runs dinosaur safaris, and hires the player to stand in front of the tarps that now hide the potholes.",
+  "beats": [
+    "He jogs ahead of her and throws a tarp over a stego",
+    "She asks what's under it; he says civic improvements",
+    "He runs out of tarps and begs the player to help",
+    "She writes one star, five stars, or a front-page story"
+  ],
+  "tone": ["political", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "emote", "speech", "talk", "ride", "trade", "memory", "follow_up"],
+  "lines": [
+    "Nothing to see here. Wonderful nothing. Award-winning nothing.",
+    "That? Civic improvements, madam. Ongoing.",
+    "Please. Stand there. Wider. Think big thoughts.",
+    "Two stars. One of them is for the tarp.",
+    "Why is the civic improvement eating your van?"
+  ],
+  "hours": [10, 18]
+}

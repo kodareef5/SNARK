@@ -1,0 +1,88 @@
+{
+  "format": 2,
+  "id": "reporters:room_nine",
+  "name": "Room nine",
+  "pitch": "A private detective has turned Room 9 of the Dozehaven Motor Court into a wall of string and pins about one raid crew, and the night manager sells peeks at it by the minute. The detective knows, because one pin on the wall is false, and whoever turns up there has been peeking.",
+  "roles": [
+    { "role": "detective", "who": "a patient man in shirtsleeves who sleeps in the chair facing the door, hired by a raided family, and very good at this" },
+    { "role": "manager", "who": "the motor court's night manager, cast:worker, owed three weeks' rent by Room 9 and making it up one peek at a time" }
+  ],
+  "place": ["parking", "quiet", "motel"],
+  "player": [
+    "Pay for a peek and go to the pin that looks most like loot",
+    "Wait at the false pin to see who else arrives",
+    "Tell the detective what the manager is selling",
+    "Pay the detective's rent, so the peeks stop",
+    "Pin something of your own to the wall while you're in there"
+  ],
+  "could_go": "The player pays for a peek and drives to a pin at the old water tower. Two of the crew are already there, and so is the detective's camera on a tripod in a bush. He pays the player to stay in the photo: a witness is worth more to him than another suspect.",
+  "beats": [
+    "The manager taps the key to Room 9 and names a price",
+    "The wall: string, photos, a map, and one pin a little too neat",
+    "Someone leaves with a pin in their head",
+    "A camera clicks at the water tower, or does not"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "persistent-investigation", "competent-npc", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "detective", "wants": "a photograph of the crew somewhere only the wall could have sent them" },
+    { "role": "manager", "wants": "his three weeks' rent, from whoever pays it" }
+  ],
+  "without_player": "The crew's scout pays the manager for a peek, drives to the false pin, and is photographed. The detective pays his rent from his fee, and the manager has a new customer the next night: the scout's boss, who wants to know who sold the peek.",
+  "interruptions": [
+    "A guest in Room 8 complains about the string through the wall",
+    "A wake-up call goes to the wrong room and the detective answers it, in character",
+    "A trike in the car park leans on the detective's car and he moves his camera to cover it"
+  ],
+  "transferable_roles": [
+    "an insurance investigator or a tribe's own spymaster can keep the wall",
+    "any landlord, cleaner or doorman can sell the peeks"
+  ],
+  "persistent_effects": [
+    "the wall adds pins from what players really did: if the player raids in the district, a card with their tame and their hour goes up",
+    "the false pin moves every few days, and anyone caught at one is photographed",
+    "the detective returns in other cards with his photographs of who was where"
+  ],
+  "natural_variations": [
+    "a tribe's war room on a whiteboard that the cleaner photographs",
+    "a journalist's notebook left at a diner booth, open, with one fake address",
+    "a rancher's map of where wild alphas sleep, one of them a trap",
+    "a ledger of a vault's codes, one a code that sets off an alarm",
+    "a gossip columnist's corkboard of who is seeing whom, with one invented affair"
+  ],
+  "failure_conditions": [
+    "the crew is caught by someone else, and the detective takes his wall down",
+    "the detective is paid off by the crew and checks out"
+  ],
+  "reusable_mechanics": [
+    "a board of real world events that anyone can read for a price",
+    "a deliberate false clue that catches whoever acted on a leak",
+    "a recurring investigator who keeps photographs"
+  ],
+  "if_hostile": {
+    "harassed": "He pins a card to the wall with the player's face and a question mark, calmly, while they watch",
+    "attacked": "He has slept facing the door for a month. The chair goes between them, the string comes down around the player's feet, and he is out of the bathroom window with the photographs",
+    "killed": "The wall is unguarded: every pin a stash or a trap, and nobody knows which. The manager rents Room 9 by the hour to anyone who wants to read it",
+    "after": "The crew sends the player a crate of thanks. The raided family hires a new detective, who starts a fresh wall with a pin on the player's base"
+  },
+  "worth": [
+    "a peek: real map pins to the crew's stashes, and one trap, unmarked",
+    "the detective's fee for any photo of a crew member at a pin",
+    "his photographs, sold back to the crew they show",
+    "the manager's thanks for paying the rent: a room at the motor court, a bed to respawn in"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "memory", "follow_up"],
+  "new_items": [
+    { "name": "case wall", "kind": "structure", "why": "a wall of pins built from real world events, readable as map pins, some deliberately false; a tribe could build one in its own base" },
+    { "name": "case photograph", "kind": "document", "why": "proof of who stood where and when; sold, burned or shown to the person in it, and any investigator can take one" }
+  ],
+  "lines": [
+    "Five minutes, no photos, don't touch the red string.",
+    "Somebody's been in. The pin at the water tower says so.",
+    "Wake-up calls go to the new owners. Says so on the sign.",
+    "You're not a suspect. You're a witness. Witnesses get paid."
+  ],
+  "hours": [21, 5]
+}

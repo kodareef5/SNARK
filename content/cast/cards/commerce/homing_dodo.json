@@ -1,0 +1,88 @@
+{
+  "format": 2,
+  "id": "commerce:homing_dodo",
+  "name": "The homing dodo",
+  "pitch": "A pet stall has sold the same dodo thirty-nine times: it walks home to the stall every night, and he sells it again at breakfast. Buyer forty is a racing-pen trainer who knows all this and pays full price, because a bird that always comes home is a fortune once home is her yard.",
+  "roles": [
+    { "role": "seller", "who": "a cheerful pet seller with one crate, cast:vendor, who has not bought stock in a year" },
+    { "role": "trainer", "who": "a trainer from the dodo racing pens, cast:worker, who can make any bird stay anywhere and wants homing couriers" },
+    { "role": "dodo", "who": "the dodo, who loves the stall and the morning feed there" }
+  ],
+  "place": ["market", "sidewalk", "quiet"],
+  "player": [
+    "Warn the trainer, and watch her thank you and buy it anyway",
+    "Follow the dodo home at night and see where it stops",
+    "Buy it yourself and shut it in for a night",
+    "Feed it along its route so it learns a new home: yours",
+    "Hire the trainer to teach your own tames to come home"
+  ],
+  "could_go": "The player follows the dodo home one night and finds it already stops at the trainer's yard for the mealworms she leaves out. By the third night it lives there. The seller asks the player to find him another bird that loves him that much.",
+  "beats": [
+    "The seller lifts the dodo out: hand-reared, very loving",
+    "The trainer pays without haggling and walks it home on a ribbon",
+    "At night the dodo slips out and waddles back across town",
+    "It stops on the way, or it does not",
+    "At breakfast it sits in one crate or the other"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["learned-behavior", "economic-exploitation", "competent-npc"],
+  "npc_objectives": [
+    { "role": "seller", "wants": "to sell the bird every morning and never buy another" },
+    { "role": "trainer", "wants": "a bird that comes home to her, so she can start a homing courier service" },
+    { "role": "dodo", "wants": "the morning feed and a scratch behind the head, from whoever gives it" }
+  ],
+  "without_player": "Three nights the dodo walks back to the stall past her yard. On the fourth it stops for her mealworms and stays. The seller, birdless, sells the crate.",
+  "interruptions": [
+    "A raptor on the dodo's night route makes it take another way for good, past someone else's door",
+    "A retired couple buy the dodo before the trainer arrives, and she offers them double the next morning",
+    "Rain: the dodo shelters in a bus stop and a commuter carries it home"
+  ],
+  "transferable_roles": [
+    "a pteranodon, a pack parasaur or a garage's trike can be the animal",
+    "a used-car dealer with a spare key can be the seller"
+  ],
+  "persistent_effects": [
+    "if she wins, homing dodos carry parcels between shops on her route, and the player can hire one",
+    "if he wins, the dodo is for sale again every morning",
+    "the dodo knows the player if the player fed it on its night walk"
+  ],
+  "natural_variations": [
+    "a used-car dealer who sells a car with a spare key and takes it back at night",
+    "a tame shop whose raptor escapes home to the shop after every sale",
+    "a pteranodon that flies back to its first owner's roof with whatever it is carrying",
+    "a landlord's flat let every week, because the tenants' trike keeps walking back to the old one"
+  ],
+  "failure_conditions": ["the dodo is eaten on the way home", "the trainer refuses the bird"],
+  "reusable_mechanics": [
+    "a tame with a learned home, moved by feeding it along its route",
+    "a sale that undoes itself overnight",
+    "a homing courier animal the player can use for deliveries"
+  ],
+  "if_hostile": {
+    "harassed": "The seller sells the player the dodo cheap to be rid of them; it is home by midnight",
+    "attacked": "The trainer blocks with the crate and puts the player down with a feed bucket; she has handled raptors",
+    "killed": "The dodo walks to whichever of them is left, sits on the crate and will not move; whoever it is feeds it",
+    "after": "Her homing dodos learn the player's address, and her couriers refuse it: parcels for the player go back to sender for a week"
+  },
+  "worth": [
+    "the dodo itself, if the player can make it stay: a pet that always finds its way back",
+    "a homing courier: send one item to any shop on the trainer's route",
+    "the trainer's lesson: how to make a tame come home to your base",
+    "luck: a dodo that chooses you as home is good luck for a week, they say"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "follow", "carry", "memory"],
+  "items": ["core:dodo_egg", "core:berry"],
+  "new_items": [
+    { "name": "homing ribbon", "kind": "tame_gear", "why": "tied on a tame, it walks home to where it was fed most often; a courier any card can use" },
+    { "name": "dried mealworms", "kind": "consumable", "why": "the trainer's lure; laid along a route, it moves where a tame thinks home is" }
+  ],
+  "lines": [
+    "Hand-reared. Very loyal. Very loving.",
+    "He'll settle in. Give him a night.",
+    "I know he comes back. I'm counting on it.",
+    "Thirty-nine sales. One bird. Business is very good."
+  ],
+  "hours": [6, 11]
+}

@@ -1,0 +1,35 @@
+{
+  "id": "hustles:now_serving",
+  "name": "Now serving forty-one",
+  "pitch": "A man sells numbered tickets for a queue that ends at a lamppost, and the queue grows because it is a queue. Then a supply drop lands on the lamppost, and the front of the line is suddenly worth killing for.",
+  "roles": [
+    { "role": "broker", "who": "a man in a sandwich board that says PLEASE WAIT, with a ticket roll and a brass desk bell" },
+    { "role": "queuers", "who": "a line of pedestrians and workers, cast:pedestrian, who joined because it was there" }
+  ],
+  "place": ["queue", "sidewalk", "storefront", "busy"],
+  "player": [
+    "Buy ticket one and sell it back to him for double",
+    "Cut in at the front and say you're with management",
+    "Ring his bell and call numbers that don't exist",
+    "Ride a tame up the line and park it on the crate"
+  ],
+  "escalates": "When the drop lands, the line breaks into a brawl over the crate, and the broker calmly calls the next number. Whoever holds it is waved through the fight, as if the fight were the counter, and the line reforms behind the player.",
+  "beats": [
+    "He rings the bell and calls a number; nobody moves, the line grows",
+    "Newcomers ask what it is for; nobody knows, nobody leaves",
+    "A flare goes up and a crate falls on the lamppost",
+    "The line fights for the crate, or keeps to the numbers, by what the player did"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "queue", "emote", "speech", "trade", "ride", "crowd"],
+  "items": ["core:hide"],
+  "lines": [
+    "Now serving forty-one. Forty-one? Your loss.",
+    "What's it for? Sir, it's a queue. It's for queueing.",
+    "Ticket's two hides. The waiting is complimentary.",
+    "Crate goes to ticket forty-two. Numbers are numbers."
+  ],
+  "hours": [8, 20]
+}

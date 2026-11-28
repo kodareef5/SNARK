@@ -1,0 +1,93 @@
+{
+  "format": 2,
+  "id": "institutions_b:right_of_way",
+  "name": "Right of way",
+  "pitch": "A developer built show flats on the old public spawn point, and since a spawn is a right of way, every few minutes someone appears in the lobby in their underwear and must be let through. The saleswoman is excellent, and she is selling it as the friendliest building in town.",
+  "roles": [
+    { "role": "saleswoman", "who": "Coral, the agent, cast:worker, who once sold a flat over a raptor nest and will sell this one by four" },
+    { "role": "buyers", "who": "a rich couple, cast:pedestrian, who want somewhere safe to sleep and are wary of being had" },
+    { "role": "respawned", "who": "a stream of people in their underwear, cast:pedestrian, who want trousers and the way out" },
+    { "role": "clerk", "who": "the Lost Property clerk from across the street, in his cardigan, who wants the lobby for his new desk" }
+  ],
+  "place": ["spawn", "storefront", "busy", "apartment"],
+  "player": [
+    "Bring in buyers for the saleswoman's commission",
+    "Sell clothes to the respawned at the lobby door",
+    "Back the clerk's bid for the lobby",
+    "Tell the couple why the clerk wants the ground floor",
+    "Die on purpose, again and again, and walk through the viewing"
+  ],
+  "could_go": "The couple are about to sign when the clerk bids for the lobby. Coral lets them bid against each other while a man in his underwear walks between them and asks for the bus. The couple buy the penthouse, reasoning that nobody dies in a building where everybody arrives alive, and the clerk gets the lobby.",
+  "beats": [
+    "A woman in a suit opens the show flat doors to a nervous couple",
+    "A man in his underwear appears beside the reception desk",
+    "She walks the couple past him as if he were a fountain",
+    "The Lost Property clerk crosses the street with an offer",
+    "Someone signs, the couple leave, or the clerk takes the lobby"
+  ],
+  "tone": ["comic", "political"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["institutional-conflict", "competent-npc", "conflicting-objectives", "economic-exploitation", "competing-services"],
+  "npc_objectives": [
+    { "role": "saleswoman", "wants": "a sale today, at the full price" },
+    { "role": "buyers", "wants": "a flat raiders will never bother, and not to be the fools who bought the spawn point" },
+    { "role": "respawned", "wants": "trousers and the shortest way to the street" },
+    { "role": "clerk", "wants": "the ground floor, so every customer he has arrives at his counter" }
+  ],
+  "without_player": "The couple leave unsure. The clerk takes the lobby on a long lease, and by evening the respawned walk out in borrowed trousers with claim tickets in hand. Coral sells the first floor to a tailor.",
+  "interruptions": [
+    "A raid two streets over: twenty respawns in five minutes, and the couple find it oddly reassuring that everyone here is alive",
+    "A respawned man recognises the couple from a rival tribe and stands very still beside the brochures",
+    "A raptor follows a respawned woman up to the glass doors, and Coral uses it to show off the doors"
+  ],
+  "transferable_roles": [
+    "any agent can be the saleswoman",
+    "a hotel, a café or a church can be built on a spawn instead",
+    "the scavenger from across the street can bid in the clerk's place"
+  ],
+  "persistent_effects": [
+    "the building lets respawns through for good, and whoever won the lobby runs it",
+    "respawning there puts the player in a lobby with a coat rack, a tailor or a desk, as the deal went",
+    "the couple, if they bought, are neighbours who know what the player did"
+  ],
+  "natural_variations": [
+    "a church built on a spawn, where every fresh arrival walks through the service",
+    "a café on a spawn that charges for the chair you appear on",
+    "a bank vault built over a spawn, and the bank's very confused guards",
+    "an NPC tribe that bought the land round a spawn and sells the respawned a map out"
+  ],
+  "failure_conditions": ["the couple leave and the clerk does not bid", "the city moves the spawn point"],
+  "reusable_mechanics": [
+    "a building that must let respawns through",
+    "NPC businesses competing for respawn foot traffic",
+    "a sale that turns on how a buyer reads one oddity"
+  ],
+  "if_hostile": {
+    "harassed": "Coral sells straight through it: the building, she tells the couple, comes with its own entertainment",
+    "attacked": "The respawned, who have nothing to lose and will reappear a few feet away, pile onto the player in their underwear",
+    "killed": "They come back in the lobby a second later, angrier, and Coral turns to the couple: see, nobody stays dead in this building",
+    "after": "The residents lock the coat rack whenever the player appears in the lobby, and the clerk bills the player for the trouble at his new desk"
+  },
+  "worth": [
+    "Coral's commission for a buyer the player brings",
+    "trade selling clothes to the respawned at the lobby door",
+    "a job at the clerk's lobby desk, with first look at what comes in",
+    "a flat rented by the night, where nobody raids because everybody arrives alive",
+    "information: Coral knows which flats in the city NPC raider tribes bought, and says for a fee"
+  ],
+  "needs": ["walk", "emote", "speech", "trade", "give", "talk", "memory", "crowd"],
+  "items": ["core:jeans", "core:tee", "core:loose_tee"],
+  "new_items": [
+    { "name": "respawn coat rack", "kind": "structure", "why": "leaves a set of clothes for each fresh respawn nearby; a tribe base or a lobby can dress its own" },
+    { "name": "show flat key", "kind": "document", "why": "a night's rent in the building, a safe place to log off among the living" }
+  ],
+  "lines": [
+    "And here is the lobby. Morning, sir. The bus stop is to your left.",
+    "Is he staying?",
+    "Nobody has ever died in this building. Everybody arrives.",
+    "I'll take the ground floor. Every customer I have walks in here.",
+    "Trousers? Anyone? Small, medium, raptor-chewed?"
+  ],
+  "hours": [10, 18]
+}

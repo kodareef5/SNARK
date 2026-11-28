@@ -1,0 +1,94 @@
+{
+  "format": 2,
+  "id": "trades:warm_hands",
+  "name": "Warm hands",
+  "pitch": "A hatchery's heater dies at midnight with forty eggs a day from hatching. The owner pays passers-by twenty an hour to hold eggs inside their coats, which works, until the eggs start hatching early in strangers' arms and imprint on them.",
+  "roles": [
+    { "role": "breeder", "who": "the hatchery's owner, a breeder who knows every egg by its weight, with a ledger and a cold heat lamp" },
+    { "role": "holders", "who": "a dozen passers-by, cast:pedestrian, each with an egg inside their coat and a twenty in their pocket" },
+    { "role": "clients", "who": "three clients who paid for eggs and come at dawn: a rancher, a tribe's quartermaster and a man who wants a pet" },
+    { "role": "electrician", "who": "an electrician, cast:worker, who can fix the heater and charges the night rate" }
+  ],
+  "place": ["storefront", "sidewalk", "busy"],
+  "player": [
+    "Hold an egg and see what hatches",
+    "Fix the heater, or fetch a generator",
+    "Bargain with the electrician for the breeder",
+    "Find the holder who walked off with the heaviest egg",
+    "Hire more holders yourself and take a cut"
+  ],
+  "could_go": "The player brings a generator and the lamp lights at four. Most eggs go back warm; three hatch in coats. The breeder sells those holders their babies at cost and gives the clients credit, and asks the player to find egg nineteen.",
+  "beats": [
+    "The lamp dies; she counts eggs and checks the clock",
+    "She stops strangers on the pavement with eggs and twenties",
+    "Holders shuffle in their coats; one walks off with his",
+    "The first egg cracks in a stranger's arms",
+    "The clients arrive to find their eggs have new mothers"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "group",
+  "repeat": "once",
+  "mechanisms": ["timing-dependency", "ownership-dispute", "learned-behavior", "competent-npc"],
+  "npc_objectives": [
+    { "role": "breeder", "wants": "every egg alive, then each sold to the right person" },
+    { "role": "holders", "wants": "twenty an hour, and then the baby they have grown fond of" },
+    { "role": "clients", "wants": "the eggs they paid for, imprinted on them" },
+    { "role": "electrician", "wants": "the night rate, and to be home before the clients arrive" }
+  ],
+  "without_player": "The electrician fixes the heater at four for triple. Most eggs go back warm; three hatch in coats, and the breeder sells those holders their babies and refunds the clients. Egg nineteen's holder is never seen again.",
+  "interruptions": [
+    "A raptor smells the eggs, and the holders pack into the doorway",
+    "A night bus stops and its passengers queue to be holders"
+  ],
+  "transferable_roles": [
+    "a pteranodon breeder on a roof in a storm",
+    "a tribe's egg room after a raid, with the raiders as holders",
+    "a fishmonger's freezer failing, with fish handed out on ice"
+  ],
+  "persistent_effects": [
+    "holders with hatchlings walk them in the street for weeks, and the hatchlings grow",
+    "the breeder calls the player first when the power fails again",
+    "the client who lost egg nineteen pays the player to find it"
+  ],
+  "natural_variations": [
+    "a hatchery of rex eggs, and the holders get nervous",
+    "a blackout across the block, and every shop asked to take one egg",
+    "a holder who comes back for a second egg",
+    "an egg that hatches into something nobody ordered",
+    "a holder who is a rival breeder, there for the heavy one"
+  ],
+  "failure_conditions": ["the heater comes back in ten minutes", "the eggs go cold before anyone takes one"],
+  "reusable_mechanics": [
+    "an egg that must be kept warm, which a person can do",
+    "a hatchling that imprints on whoever holds it",
+    "a business that hires passers-by for one night"
+  ],
+  "if_hostile": {
+    "harassed": "She hands the player an egg and a twenty before they can finish a sentence: a pest is a warm coat",
+    "attacked": "The holders close ranks between the player and the eggs, coats buttoned, because twenty an hour is twenty an hour; the electrician swings his torch",
+    "killed": "Her ledger drops. The holders keep their eggs, and by dawn a dozen people in the street each believe they own a dinosaur",
+    "after": "No hatchery sells the player eggs for a week, and one hatchling raised by a holder grows up remembering the player's face"
+  },
+  "worth": [
+    "a hatchling imprinted on the player, if they held an egg",
+    "pay as a holder, or the electrician's rate",
+    "the breeder's credit: an egg of the player's choice next season",
+    "a map pin to egg nineteen, which a client will pay for",
+    "luck: any egg the player holds could be anything, and one in forty is rare"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "carry", "trade", "follow", "crowd", "memory", "follow_up"],
+  "items": ["core:raptor_egg", "core:parasaur_egg", "core:trike_egg", "core:dodo_egg"],
+  "new_items": [
+    { "name": "egg sling", "kind": "tame_gear", "why": "keeps an egg warm against the body while walking; any breeder or egg card needs one" },
+    { "name": "heat lamp", "kind": "structure", "why": "incubates eggs in a base and fails without power, which is the card" },
+    { "name": "hatchery ledger", "kind": "document", "why": "lists every egg and who paid for it; NPC clients claim hatchlings by it" }
+  ],
+  "lines": [
+    "Twenty an hour. Inside the coat, please, not the pocket.",
+    "It's moving. Is it meant to be moving?",
+    "That's not your baby. That's Mr Okoro's baby. It just thinks you're Mr Okoro.",
+    "Who took nineteen? Nineteen was the heavy one.",
+    "Night rate. It's night. I don't make the rates."
+  ],
+  "hours": [0, 6]
+}

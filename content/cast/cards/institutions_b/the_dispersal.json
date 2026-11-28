@@ -1,0 +1,98 @@
+{
+  "format": 2,
+  "id": "institutions_b:the_dispersal",
+  "name": "The dispersal",
+  "pitch": "The Ironjaw tribe broke up owing everyone, and the court rules its forty tames go to whoever each animal walks to at noon. The kibble supplier brought a truck of feed, the old riders brought whistles, and the court's behaviourist brought a bucket for the narcoberries she takes off them.",
+  "roles": [
+    { "role": "behaviourist", "who": "Dr Sunniva Hale, the court's animal behaviourist, cast:worker, the best tamer in the state, paid for every animal placed without a stampede" },
+    { "role": "riders", "who": "four former Ironjaw riders, cast:gang_red, who know each tame's whistle and want their own mounts back" },
+    { "role": "creditor", "who": "the Peck & Portion rep, owed nine months of kibble, with a truck of it and a buyer waiting for the rex" },
+    { "role": "pensioner", "who": "a retired Ironjaw rider, cast:pedestrian, who has come for the old dodo with one berry in her hand" },
+    { "role": "herd", "who": "forty tames in pens: dodos, trikes, raptors, a stego and an old rex" }
+  ],
+  "place": ["parking", "landmark", "busy", "stage"],
+  "player": [
+    "Learn a tame's whistle from a rider, for a price",
+    "Help the pensioner get her dodo past the kibble truck",
+    "Show the behaviourist where a rider hid his narcoberries",
+    "Work for the creditor, steering trikes to his truck for a cut",
+    "Stand in the open with good meat and see what walks to you",
+    "Open a pen early"
+  ],
+  "could_go": "The rex walks past every bucket and whistle to the pensioner, because her berry is the kind it ate as a hatchling. She does not want a rex. The creditor offers her his truck for it, a rider offers his bike, and the player can outbid them both, or carry her dodo home and let her keep the rex.",
+  "beats": [
+    "Forty pens, a stage, and a woman with a clipboard and a bucket",
+    "The gates open one at a time; each animal stops, sniffs, and chooses",
+    "A rider whistles; the behaviourist takes the whistle and the narcoberries in his pocket",
+    "The kibble truck pulls trikes toward it like a magnet",
+    "The rex comes out last, and the car park goes quiet"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "spectacle",
+  "repeat": "once",
+  "mechanisms": ["ownership-dispute", "competent-npc", "conflicting-objectives", "learned-behavior", "institutional-conflict"],
+  "npc_objectives": [
+    { "role": "behaviourist", "wants": "a clean dispersal, every animal placed by its own choice and nobody trampled" },
+    { "role": "riders", "wants": "their own mounts back, by any whistle she does not catch" },
+    { "role": "creditor", "wants": "the rex to sell, and enough trikes to cover the rest of the debt" },
+    { "role": "pensioner", "wants": "the old dodo she rode when she was young, and nothing else" },
+    { "role": "herd", "wants": "food, a sound they know, and an end to the pens" }
+  ],
+  "without_player": "The trikes go to the kibble truck, the raptors to the riders' whistles, and the dodo walks straight to the pensioner. The rex lies down in the middle of the car park and will not choose; the behaviourist rules it the court's, and the court has nowhere to put a rex.",
+  "interruptions": [
+    "A wild pteranodon lands on the stage and three pens of dodos walk to it",
+    "An ice cream van passes on the road; the rex turns its head, and so does every rider",
+    "Rain: the kibble goes soggy and the trikes lose interest in the truck"
+  ],
+  "transferable_roles": [
+    "any broken outfit's animals can be dispersed: a ranch, a circus, a failed safari company",
+    "a vet or a zoo keeper can referee",
+    "the creditor can be a bank, a landlord or a feed store"
+  ],
+  "persistent_effects": [
+    "tames placed that day live across the city with their new owners and greet their old riders in the street",
+    "a tame the player won is theirs, and its old rider remembers whose it was",
+    "whoever got the rex is the talk of the district, and NPC raider tribes start asking where it sleeps"
+  ],
+  "natural_variations": [
+    "a circus gone bust, its animals choosing between clowns and creditors",
+    "a safari outfit's raptors dispersed to the hunters who used to pay to shoot at them",
+    "a divorce with eleven tames, each choosing a parent",
+    "the city pound's yearly clearance, open to anyone with meat"
+  ],
+  "failure_conditions": ["a stampede ends the dispersal", "the behaviourist finds the cheating so bad she seals the pens"],
+  "reusable_mechanics": [
+    "tames that choose an owner by food, sound and memory",
+    "a referee who catches cheating with lures and drugs",
+    "an estate shared out by the animals' own choice"
+  ],
+  "if_hostile": {
+    "harassed": "Dr Hale has the player walked out of the car park by two of the riders, who are glad of the job",
+    "attacked": "One note on her whistle turns the whole herd, and it moves away from her, straight over the attacker",
+    "killed": "Without a referee the ruling lapses on the spot and forty hungry tames choose for themselves; most choose the kibble truck and empty it, with the rep still on the tailgate",
+    "after": "The court lists the player as an interfering party: for a week no NPC will sell the player a tame, an egg or a saddle, and the old Ironjaw riders, now spread across three tribes, all know the face"
+  },
+  "worth": [
+    "a tame of the player's own, if one walks to them",
+    "an Ironjaw saddle from the tack sold off afterwards",
+    "the creditor's commission for each trike steered to his truck",
+    "the pensioner's thanks: where the old Ironjaw base stands, empty, with a vault nobody opened",
+    "a rider's recall whistle, bought or won",
+    "luck: the rex chose someone today, and anyone it brushes past is lucky till dark"
+  ],
+  "needs": ["walk", "emote", "speech", "crowd", "give", "trade", "follow", "ride", "memory"],
+  "items": ["core:narcoberry", "core:berry", "core:meat_prime"],
+  "new_items": [
+    { "name": "recall whistle", "kind": "tool", "why": "the riders' way to call a tame trained to it; any tame card can let the player learn, buy or steal a tame's whistle" },
+    { "name": "dispersal tag", "kind": "document", "why": "the court's tag that makes a placed tame lawfully its new owner's, and proves it to any NPC who asks" },
+    { "name": "Ironjaw saddle", "kind": "tame_gear", "why": "a war tribe's saddle sold off after the dispersal; good gear with a name people recognise" }
+  ],
+  "lines": [
+    "Whistles in the bucket, gentlemen. Narcoberries too. I can smell them.",
+    "Come on, girl. You remember me. You remember the berry.",
+    "Nine months of kibble. I'll take the big one.",
+    "Gate twelve. Let her choose.",
+    "Well. She wants the lady with the berry."
+  ],
+  "hours": [11, 14]
+}

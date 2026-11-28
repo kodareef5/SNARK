@@ -1,0 +1,39 @@
+{
+  "id": "ranch:parasaur_custody",
+  "name": "Who gets Doris",
+  "pitch": "A divorcing couple have agreed the parasaur goes to whoever she walks to, and they need the player to stand in the middle as the neutral party. Both have berries in every pocket, and Doris walks to the player.",
+  "roles": [
+    { "role": "husband", "who": "a man in a hide jacket, cast:pedestrian, pockets bulging and stained purple" },
+    { "role": "wife", "who": "a woman in a fleece, cast:worker, with berries in her hair as a backup" },
+    { "role": "mediator", "who": "a lawyer on a folding chair with a stopwatch, billing by the minute" },
+    { "role": "doris", "who": "a parasaur who honks at anything that crinkles" }
+  ],
+  "place": ["park", "plaza", "parking"],
+  "player": [
+    "Stand perfectly still and say nothing",
+    "Honk like a parasaur",
+    "Hold up a berry of your own",
+    "Tell each of them quietly that the other one cheats at breeding",
+    "Climb on Doris and ride her home"
+  ],
+  "escalates": "When Doris picks the player, the couple unite for the first time in years and sue the player for custody. The mediator bills all three. If the player rides off, both of them follow by car, together, still arguing about the route.",
+  "beats": [
+    "The couple take their marks; the mediator starts the watch",
+    "Doris sniffs both of them and wanders",
+    "Pockets get emptied; the berries come out",
+    "Doris chooses someone",
+    "The loser objects, and the mediator invoices"
+  ],
+  "tone": ["comic", "crude"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "ride", "follow", "drive", "memory"],
+  "items": ["core:berry", "core:narcoberry"],
+  "lines": [
+    "She walks to who she loves. No bribes. I mean it, Carl.",
+    "Is that a berry in your sleeve? Mediator, he has a sleeve berry!",
+    "That's eleven minutes. Both of you owe me eleven minutes.",
+    "She chose a stranger. Twelve years, and she chose a stranger."
+  ],
+  "hours": [9, 18]
+}

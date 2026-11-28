@@ -1,0 +1,94 @@
+{
+  "format": 2,
+  "id": "wilds:thousand_trees",
+  "name": "One thousand trees",
+  "pitch": "A grove keeps its protected status only while its registered plot holds a thousand standing trees, and the Parks Board assessor counts them today. The developer next door hasn't cut one: he's been digging them up at night and planting them on a car dealer's forecourt.",
+  "roles": [
+    { "role": "assessor", "who": "a careful Parks Board assessor in a hard hat with spray paint and a clipboard, cast:worker, who counts exactly" },
+    { "role": "developer", "who": "a developer in a pale suit on a folding chair, cast:pedestrian, who has read every rule and broken none" },
+    { "role": "birder", "who": "an old birdwatcher who has named most of the trees and knows which ones are missing" },
+    { "role": "dealer", "who": "the used-car dealer next door, who woke up with three protected trees in the middle of his forecourt" }
+  ],
+  "place": ["park", "wilds", "parking", "quiet"],
+  "player": [
+    "Dig a moved tree back up and carry it home to the plot",
+    "Take the developer's money to move more trees tonight",
+    "Plant saplings and argue with the assessor about what counts as standing",
+    "Help the dealer prove the trees on his lot came from the grove"
+  ],
+  "could_go": "The birder recognises Margaret on the dealer's forecourt, the dealer pays the player to dig her up, and the grove is counted at a thousand with a minute to spare.",
+  "beats": [
+    "The assessor sprays a number and ticks; the developer checks his watch",
+    "The birder walks the rows and says the count is short by her reckoning",
+    "Next door, the dealer is trying to sell a car parked round a tree",
+    "Someone works out where the trees went",
+    "Sundown: a protected grove, a permit, or a land dispute"
+  ],
+  "tone": ["political", "comic", "wholesome"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["literal-rule", "ownership-dispute", "institutional-conflict", "competent-npc", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "assessor", "wants": "an exact count before sundown and no part in anybody's fight" },
+    { "role": "developer", "wants": "the count short by one, legally, so his permit goes through" },
+    { "role": "birder", "wants": "every tree back where she knew it" },
+    { "role": "dealer", "wants": "the trees off his lot so he can park cars there, or a payout to keep them" }
+  ],
+  "without_player": "The count comes in at 997, the grove loses its status, and the dealer and the developer spend the evening threatening each other's lawyers over the three trees.",
+  "interruptions": [
+    "A brachio wanders into the grove and eats the top off tree 412, and the assessor has to decide whether it still stands",
+    "A storm blows a palm over and both sides run to stand it back up"
+  ],
+  "transferable_roles": [
+    "a beach can lose its turtle-nesting status one nest at a time",
+    "a historic street can lose its status one listed lamppost at a time"
+  ],
+  "persistent_effects": [
+    "a protected tree outside the plot stays a sore point; Parks Board inspectors visit it and nobody may cut it",
+    "a grove that loses its status becomes a building site, then a car park",
+    "the birder names a tree after the player if they helped"
+  ],
+  "natural_variations": [
+    "the developer moves the trees onto the player's own lot by mistake, and the assessor turns up to measure them",
+    "two developers on opposite sides, each moving trees into the other's grove",
+    "the birder is the one moving trees, into the grove from elsewhere, to keep it over a thousand",
+    "a cactus garden in Las Vegas, where the counting rule is about spines"
+  ],
+  "failure_conditions": [
+    "sundown comes",
+    "the assessor finishes the count",
+    "the developer withdraws his permit"
+  ],
+  "reusable_mechanics": [
+    "a rule tied to a count on a registered plot, which people change by moving things across a line",
+    "objects that carry their status with them when moved",
+    "an inspector who visits a place and judges it by the letter of a form"
+  ],
+  "if_hostile": {
+    "harassed": "The assessor writes the player up and keeps counting; the birder chains herself to the nearest tree and lectures them",
+    "attacked": "The developer's night crew come out of the truck with tree spades, and they know how to swing them",
+    "killed": "If the assessor dies on duty, the Parks Board extends the deadline by a week, which ruins the developer's plan, so he puts a bounty on the player; if the birder dies, she is buried in the grove under a sapling the assessor counts",
+    "after": "Parks Board inspectors note the player's face and turn up to measure anything they plant or cut for a few days"
+  },
+  "worth": [
+    "cash from the developer for each tree moved, or from the dealer for each tree removed",
+    "wood from trees felled legally once the grove loses its status, sold cheap",
+    "the birder's field glasses, a better spyglass for spotting creatures",
+    "a protected tree outside your base that NPC crews and gangs will not touch"
+  ],
+  "needs": ["walk", "emote", "speech", "harvest", "carry", "drive", "talk", "trade", "memory"],
+  "items": ["core:hatchet", "core:wood", "core:spyglass"],
+  "new_items": [
+    { "name": "tree spade", "kind": "tool", "why": "digs up a small tree whole so it can be carried and replanted; the developer's trick, and a way for players to landscape" },
+    { "name": "protected tree tag", "kind": "document", "why": "the Parks Board tag that travels with a tree; NPCs won't cut a tagged tree, which makes moving one a weapon" },
+    { "name": "sapling", "kind": "consumable", "why": "a plantable young tree that grows into a standing one; the birder's answer to the count, and useful for any base" }
+  ],
+  "lines": [
+    "Nine hundred and ninety-seven. Standing means standing. Over head height.",
+    "Are you a tree? Then please stop standing like one.",
+    "I didn't cut a single tree. Read the form. It says cut.",
+    "That's Margaret. Why is Margaret at a car lot?",
+    "I can't sell a convertible with a protected oak through it."
+  ],
+  "hours": [14, 20]
+}

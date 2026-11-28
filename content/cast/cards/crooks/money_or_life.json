@@ -1,0 +1,35 @@
+{
+  "id": "crooks:money_or_life",
+  "name": "Your money or your life",
+  "pitch": "A first-time mugger offers a tired office worker the classic choice. The worker picks the life, and moves into it: the mugger's car, the mugger's tamed raptor, the mugger's mother's Sunday lunch.",
+  "roles": [
+    { "role": "mugger", "who": "a skinny first-time mugger with a slingshot, cast:pedestrian, mostly bluff" },
+    { "role": "worker", "who": "a sagging office worker, cast:worker, eleven years at the same desk, delighted to be robbed" }
+  ],
+  "place": ["sidewalk", "parking", "quiet"],
+  "player": [
+    "Offer the mugger a better deal: my money, and he keeps his life",
+    "Tell the worker the mugger's life is worse than his, with examples",
+    "Mug them both at once and ask for both lives",
+    "Steal the mugger's raptor while they argue over it"
+  ],
+  "escalates": "Mugged by the player, both men hand their lives over. Two strangers follow the player for the rest of the night, one with a briefcase and one with a slingshot, asking what we are doing tonight.",
+  "beats": [
+    "The mugger steps out and recites his line, badly",
+    "The worker thinks hard and chooses the life",
+    "The worker drives off in the mugger's car, the mugger running behind",
+    "They swap back, swap for good, or both follow the player"
+  ],
+  "tone": ["absurd", "wholesome"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "speech", "emote", "weapon", "drive", "talk", "follow"],
+  "items": ["core:slingshot"],
+  "lines": [
+    "Your money or your life!",
+    "Life, please. Mine's been on hold since March.",
+    "That's not how this works! Give me back my raptor!",
+    "Does your mother do the gravy, or do you?",
+    "Your boss called. I told him you quit. You're welcome."
+  ]
+}

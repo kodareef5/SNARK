@@ -1,0 +1,36 @@
+{
+  "id": "roads:exiled_hitchhiker",
+  "name": "Last night he owned the bay",
+  "pitch": "A tribe leader who ruled the bay until last night's raid thumbs for a ride in one boot, offering a vault key as his fare. The vault went with the last wipe, and the raider who took his base is driving his old car up the road.",
+  "roles": [
+    { "role": "warlord", "who": "a fallen tribe leader in a fur coat and one fur boot, holding a Morrowmoth Storage key" },
+    { "role": "raider", "who": "a cheerful raider in his fur hat, driving his muscle car, his song on the radio" }
+  ],
+  "place": ["road", "quiet", "parking"],
+  "player": [
+    "Give him a ride and listen to his comeback plan",
+    "Take the key as fare and go looking for the vault",
+    "Pull up, wait until he reaches the door, and drive off",
+    "Wave the raider down and introduce them"
+  ],
+  "escalates": "Given a ride, he names the player his second-in-command and gives orders from the passenger seat. If the raider stops, he offers the warlord a job as his driver, and he takes it, and salutes.",
+  "beats": [
+    "He thumbs at every car and calls each one soldier",
+    "He names his terms: a ride to the bay, a key for the fare",
+    "His old car comes up the road with someone else at the wheel",
+    "He leaves with the player, as the raider's driver, or on foot"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "emote", "speech", "talk", "give", "follow"],
+  "items": ["core:fur_boots", "core:fur_shirt"],
+  "lines": [
+    "Soldier! Your tribe needs you. I am your tribe.",
+    "This key opens forty slots of metal. Somewhere.",
+    "Tomorrow I'll own this key, it says. It's been tomorrow since the wipe.",
+    "That's my car. That's my hat. That's my song.",
+    "I'll drive, sir. I always wanted to see the front seat."
+  ],
+  "hours": [5, 11]
+}

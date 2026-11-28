@@ -1,0 +1,95 @@
+{
+  "format": 2,
+  "id": "jurisdiction:border_pack",
+  "name": "The border pack",
+  "pitch": "Southside and Bayfront have not fought in a year, because a raptor pack walks the block between them at dawn and dusk, trained to the line by a woman who bills both gangs. Bayfront has offered her double to move the line one street south, onto a gas station.",
+  "roles": [
+    { "role": "trainer", "who": "a raptor trainer with a clicker and a meat pouch, cast:pedestrian, the best in the city, who knows one gang alone would own her" },
+    { "role": "red", "who": "a Southside lieutenant, cast:gang_red, come to renew the contract and pay in cash" },
+    { "role": "teal", "who": "a Bayfront lieutenant, cast:gang_teal, with a bigger envelope and a map with the line drawn further south" },
+    { "role": "pack", "who": "four raptors who walk wherever the clicker clicks and eat whoever crosses at the wrong hour" }
+  ],
+  "place": ["sidewalk", "corner", "bench"],
+  "player": [
+    "Learn the clicks by following her round",
+    "Feed the pack in a new place, so they learn a new line",
+    "Tell each lieutenant about the other's envelope",
+    "Hire the pack to walk the edge of your own base",
+    "Walk across the line at the wrong hour"
+  ],
+  "could_go": "She takes both meetings on the same bench, five minutes apart, and agrees to both. Then she moves the line half a street, down the middle of the gas station forecourt, and both gangs sell gas from opposite pumps.",
+  "beats": [
+    "The pack walks the line at dusk, nose down, in single file",
+    "Southside sits on her bench and slides over the envelope",
+    "She walks the pack on, and Bayfront is waiting at the next bench",
+    "She clicks twice; the pack sits and looks south",
+    "The line stays, moves, or splits the forecourt"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["learned-behavior", "competent-npc", "competing-services", "institutional-conflict", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "trainer", "wants": "both contracts, forever, because a peace that pays both ways is the safest job in the city" },
+    { "role": "red", "wants": "the line where it is" },
+    { "role": "teal", "wants": "one more street, with the gas station on it" },
+    { "role": "pack", "wants": "the walk, the clicks and the meat at the end" }
+  ],
+  "without_player": "She moves the line half a street onto the gas station forecourt. Each gang gets one pump, the station owner pays her a third fee for the quiet, and the pack sleeps by the air machine.",
+  "interruptions": [
+    "A wild raptor wanders onto the line and the pack sees it off without a single click",
+    "The gas station owner comes out and asks what all three of them are doing on his forecourt",
+    "A jogger runs the line at dusk, and she clicks once to let him through"
+  ],
+  "transferable_roles": [
+    "a dodo herder whose flock marks a market boundary",
+    "a pteranodon handler whose bird patrols a roof line between two tribes",
+    "any two gangs or tribes can be the clients"
+  ],
+  "persistent_effects": [
+    "the line moves where she leaves it, and gang members on both sides respect it",
+    "the gas station has two prices, one for each gang",
+    "the pack remembers the player's smell, as a friend or as a crosser"
+  ],
+  "natural_variations": [
+    "a pack of trained compys that patrols a market and bites shoplifters",
+    "a brachio that grazes a park so slowly that two gangs use it as a moving border",
+    "a tame trike that guards a vendor's spot from both gangs at once",
+    "a trainer hired by an HOA to keep a raptor pack round the outside of a gated street",
+    "a pteranodon trained to drop dung on anyone in the wrong colours"
+  ],
+  "failure_conditions": [
+    "the trainer is hired away by one gang alone",
+    "the pack is killed or scattered"
+  ],
+  "reusable_mechanics": [
+    "trained animals as a border that both sides pay for",
+    "a learned route that moves when someone teaches it a new one",
+    "a contractor whose safety depends on serving both rivals"
+  ],
+  "if_hostile": {
+    "harassed": "She clicks twice and the pack sits in a ring round the player and watches them, until the player leaves the block",
+    "attacked": "One click and the pack hunts the attacker. Both lieutenants draw on the player, not on each other: the line matters more than the envelope",
+    "killed": "The pack walks the line for three days from habit, then drifts. Without it, the gangs start testing the block, and the gas station boards up",
+    "after": "Both gangs put a price on the player for breaking the peace. Any raptor of that pack hisses at the player on sight, and a new trainer, her apprentice, turns up a week later and will not sell to them"
+  },
+  "worth": [
+    "a raptor clicker: call, sit and send trained raptors, if you know the clicks",
+    "a map of the line, where neither gang shoots: a safe route through two territories",
+    "a job walking the pack when she is busy, paid by both gangs",
+    "cheap gas from whichever pump the player is on good terms with"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "follow", "prey", "memory"],
+  "items": ["core:meat", "core:meat_prime"],
+  "new_items": [
+    { "name": "raptor clicker", "kind": "tame_gear", "why": "the trainer's tool; commands trained raptors by sound, and any tamer could use one on their own pack" }
+  ],
+  "lines": [
+    "Same time, same line, same price.",
+    "Double. One street south.",
+    "They don't know what a gang is. They know what a click is.",
+    "You're on the line at dusk. Step back, love.",
+    "Both of you are paying for the same peace."
+  ],
+  "hours": [17, 21]
+}

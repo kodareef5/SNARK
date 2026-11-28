@@ -1,0 +1,34 @@
+{
+  "id": "wilds:trail_blazes",
+  "name": "Follow the blue blaze",
+  "pitch": "A trail volunteer repaints the blue blazes on Trail 6, and a stego keeps rubbing them off its favourite trees. Out of patience, she paints the blazes on the stego, and now the trail goes wherever the stego wants to eat.",
+  "roles": [
+    { "role": "steward", "who": "a volunteer trail steward in an orange vest with a paint can and a brush, cast:worker" },
+    { "role": "hiker", "who": "a hiker with a trail guide who follows blue blazes and nothing else, cast:tourist" }
+  ],
+  "place": ["wilds", "park", "road", "quiet"],
+  "player": [
+    "Steal the paint and blaze a trail straight into the sea",
+    "Ride or lead the stego somewhere and take the trail with it",
+    "Scrub the blaze off the stego while the hiker is watching",
+    "Paint blazes up to your own base and charge a toll"
+  ],
+  "escalates": "The stego wanders downtown and a growing line of hikers follows it in single file through traffic, onto a bus and off again. By evening the trail guide has a new edition, and Trail 6 has a stop at a car wash.",
+  "beats": [
+    "She repaints a tree; the stego rubs it off; she repaints it",
+    "She paints the stego, with two blazes on its tail for a left turn",
+    "The stego moves, and the hiker moves with it, trusting the paint",
+    "The trail ends in the city, the sea, or somebody's base"
+  ],
+  "tone": ["absurd", "wholesome"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "follow", "ride", "crowd", "trade"],
+  "lines": [
+    "Blue blaze means trail. That's the law of the trail.",
+    "It's not vandalism. It's waymarking.",
+    "Two blazes on the tail means the trail turns left. It's turning left.",
+    "Trail's grazing. We wait for the trail."
+  ],
+  "hours": [7, 18]
+}

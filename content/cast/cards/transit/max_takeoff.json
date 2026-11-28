@@ -1,0 +1,101 @@
+{
+  "format": 2,
+  "id": "transit:max_takeoff",
+  "name": "Maximum takeoff weight",
+  "pitch": "A charter pilot flies one small helicopter to the island where today's supply drop lands at noon, and she weighs every passenger on a cattle scale, because it will not lift a pound more. Four people want three seats, and each starts working out what the others are carrying.",
+  "roles": [
+    { "role": "pilot", "who": "a charter pilot in a flight jacket, cast:worker, who has never crashed and reads a supply beacon's colour from forty miles" },
+    { "role": "broker", "who": "a salvage broker in linen, cast:pedestrian, who buys drops unopened and pays well for a seat" },
+    { "role": "scout", "who": "a tribe scout in full flak, cast:gang_red, heavy and proud of it" },
+    { "role": "thin_man", "who": "a thin man in a long coat, cast:pedestrian, with ingots sewn into the lining to buy the crate from whoever wins it" },
+    { "role": "keeper", "who": "the island's lighthouse keeper, cast:pedestrian, a big calm woman going home with her shopping, who weighs exactly what she says" }
+  ],
+  "place": ["rooftop", "parking", "quiet"],
+  "player": [
+    "Buy the gear people shed on the tarmac to make weight",
+    "Tell the pilot what is sewn into the thin man's coat",
+    "Pay to bump someone, or be paid to give up a seat",
+    "Ask the pilot what the beacon's colour means",
+    "Go ahead by boat and hold the landing spot till they arrive"
+  ],
+  "could_go": "The scout strips to his shirt to make weight, and the broker buys his armour off the tarmac and sells it to the player before the rotor starts. The thin man fails the scale and flies anyway, as freight, at freight rates.",
+  "beats": [
+    "The pilot reads the beacon colour and calls the weight limit",
+    "One by one they step on the cattle scale",
+    "The scout takes off his armour, plate by plate, and leaves it on the tarmac",
+    "The thin man steps on, and the needle swings hard",
+    "The broker offers someone money to wait for the second trip",
+    "The helicopter lifts with whoever made the weight"
+  ],
+  "tone": ["comic"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["conflicting-objectives", "hidden-information", "competent-npc", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "pilot", "wants": "a full payload, not a pound more, and fares both ways" },
+    { "role": "broker", "wants": "to be first at the crate and bid before it is opened" },
+    { "role": "scout", "wants": "the crate for his tribe, and to arrive looking dangerous" },
+    { "role": "thin_man", "wants": "to reach the island with his ingots and buy the crate from whoever wins it" },
+    { "role": "keeper", "wants": "the seat she paid for, and nobody's luggage on her lap" }
+  ],
+  "without_player": "The pilot flies two trips: the keeper and the broker first, the scout second in his shirt, his armour sold to the broker on the tarmac. The thin man, turned away at the scale, buys a share of the crate from the broker before she lifts off.",
+  "interruptions": [
+    "A pteranodon lands on the helipad, and the pilot will not start the rotor until it leaves",
+    "The beacon changes colour during the weigh-in, and half the passengers lose interest",
+    "The wind picks up and the pilot takes ten pounds off the limit, out loud"
+  ],
+  "transferable_roles": [
+    "a boat captain with a draft limit and a bathroom scale",
+    "a pteranodon air taxi that carries one rider by weight",
+    "a lift attendant in a tower who enforces the weight sign"
+  ],
+  "persistent_effects": [
+    "gear shed on the tarmac stays there until someone takes it",
+    "the pilot keeps the player's weight on file and quotes by it",
+    "whoever won the crate is remembered by the others, and the scout's tribe holds a grudge"
+  ],
+  "natural_variations": [
+    "a car ferry with one space left and four cars",
+    "a raft across a spino river that carries two hundred pounds",
+    "a tame brachio that carries tourists until it sits down",
+    "a penthouse lift that beeps at the ninth guest of a party"
+  ],
+  "failure_conditions": [
+    "the drop lands and is opened before anyone takes off",
+    "the pilot cancels for wind"
+  ],
+  "reusable_mechanics": [
+    "a hard weight limit that makes NPCs shed and trade gear",
+    "an honest instrument that shows what people carry",
+    "a race to a supply drop by charter"
+  ],
+  "if_hostile": {
+    "harassed": "She writes the player's weight on the manifest twice and says the flight is full, and the passengers, who all made weight, agree",
+    "attacked": "She lifts off at once with whoever is aboard, and the rotor wash knocks the attacker flat on the tarmac among everyone's armour",
+    "killed": "The helicopter sits on the pad with the keys in it. The scout says he can fly, the others decide whether to believe him, and the drop lands without any of them",
+    "after": "She files a claim for a lost charter and names the player. An adjuster finds them two days later with the bill, and no charter pad in the city will weigh them until it is paid"
+  },
+  "worth": [
+    "the scout's flak armour, cheap, off the tarmac",
+    "a seat, bought or sold",
+    "the pilot's beacon chart: what each supply drop colour holds",
+    "a share of the crate from the broker, for help at the scale",
+    "the thin man's ingots, for whoever finds him another way onto the island",
+    "luck: the pilot keeps a coin from her first flight on the dash, and will toss it for a free seat"
+  ],
+  "needs": ["walk", "fly", "emote", "speech", "talk", "trade", "give", "carry", "queue", "memory"],
+  "items": ["core:flak_shirt", "core:flak_pants", "core:ingot"],
+  "new_items": [
+    { "name": "beacon colour chart", "kind": "document", "why": "what each supply drop's light means; lets the holder choose which drops are worth racing for" },
+    { "name": "charter voucher", "kind": "document", "why": "a seat on an NPC charter flight to a chosen landing spot; a fast way across the map" },
+    { "name": "cattle scale", "kind": "structure", "why": "weighs a person or a tame; for charters, taming, dodo racing, and proving what someone is carrying" }
+  ],
+  "lines": [
+    "Three seats. Four hundred and ten pounds. The aircraft does not negotiate.",
+    "Green light. That's food. You can all relax.",
+    "I'm eleven stone. Wet. In winter.",
+    "The needle says otherwise, sir. The needle never lies.",
+    "I'll pay for my seat and for the weight of whoever doesn't sit in it."
+  ],
+  "hours": [9, 12]
+}

@@ -1,0 +1,72 @@
+{
+ "format": 2,
+ "id": "ordinary:emergency_contact",
+ "name": "Emergency contact",
+ "pitch": "A paramedic keeps an injured florist alive on the pavement and dials his emergency contact: the Southside boss, his brother, who he has not spoken to in years. The florist begs her not to, because his respawn bed is still registered at his brother's house.",
+ "roles": [
+  {"role": "paramedic", "who": "a calm, very good paramedic who has done this a thousand times"},
+  {"role": "florist", "who": "a former gang member who now runs a flower stall, injured, cast:vendor"},
+  {"role": "brother", "who": "the Southside boss, with two of his crew, cast:gang_red"}
+ ],
+ "place": ["sidewalk", "storefront", "road"],
+ "player": [
+  "Drive the brother there before his crew can follow",
+  "Pose as the emergency contact and sign for the florist",
+  "Pay the ambulance fee so nobody has to call anyone",
+  "Tell the brother's crew what is happening"
+ ],
+ "could_go": "The brother arrives alone, signs the form under a false name to save face, pays in cash and drives off without a word. The next morning a crate of flowers is delivered to the Southside clubhouse.",
+ "beats": [
+  "The paramedic kneels over the florist and asks for a name to call",
+  "He refuses; she reads the card in his wallet and dials anyway",
+  "He tries to get up and walk off before his brother arrives",
+  "The brother's car pulls up, with or without the crew"
+ ],
+ "tone": ["wholesome", "dark", "comic"],
+ "size": "local",
+ "repeat": "sometimes",
+ "mechanisms": ["conflicting-objectives", "social-obligation", "competent-npc", "relationship-development"],
+ "npc_objectives": [
+  {"role": "paramedic", "wants": "a next of kin to sign and pay before she can take him in"},
+  {"role": "florist", "wants": "to stay alive, so he does not wake up in his brother's spare room"},
+  {"role": "brother", "wants": "his brother safe, without his crew seeing him care"}
+ ],
+ "without_player": "The paramedic stabilises him, the brother turns up alone, and the two men do not speak; the brother pays and leaves, and the florist pretends to be asleep.",
+ "interruptions": [
+  "A raptor wanders up the street: the paramedic does not look up, and both brothers stand between it and her at once"
+ ],
+ "transferable_roles": ["a Bayfront boss can be the brother", "any shop owner with a past can be the injured man"],
+ "persistent_effects": [
+  "the brothers speak again, a little, and the flower stall is never robbed after this",
+  "the paramedic remembers the player and turns up first when the player is hurt in that district"
+ ],
+ "natural_variations": [
+  "the contact is an ex-wife who runs a rival tribe",
+  "the contact is his old tame trainer, who arrives on the tame",
+  "the florist dies anyway and wakes at his brother's house, and they have breakfast"
+ ],
+ "failure_conditions": ["the florist is taken away", "the brother refuses to come"],
+ "reusable_mechanics": ["a respawn bed that still points at an old life", "an emergency call that drags in a stranger"],
+ "if_hostile": {
+  "harassed": "The paramedic ignores the player completely and keeps working; the florist apologises for them",
+  "attacked": "The paramedic shocks the player with her defibrillator paddles and goes back to her patient",
+  "killed": "If the florist dies, he wakes in his brother's house, and the brother wants the name of whoever did it",
+  "after": "The Southside crew has the player's description by evening and a price on them by the next day"
+ },
+ "worth": [
+  "a favour from the Southside boss: his corners let the player pass for a week",
+  "the paramedic's spare field dressings",
+  "a crate of flowers that calms a nervous tame"
+ ],
+ "needs": ["walk", "drive", "speech", "emote", "talk", "give", "memory", "follow_up"],
+ "items": ["core:prod"],
+ "new_items": [
+  {"name": "field dressing", "kind": "consumable", "why": "the paramedic's gift; a slow heal over time that any medic can sell or hand out"},
+  {"name": "next of kin form", "kind": "document", "why": "what someone has to sign; signing it for a stranger ties the player to that person in later cards"}
+ ],
+ "lines": [
+  "Sir, you are on my list as Danny. Is Danny coming?",
+  "Don't call him. If I die I wake up in his house.",
+  "Tell nobody I was here. Is he going to be okay?"
+ ]
+}

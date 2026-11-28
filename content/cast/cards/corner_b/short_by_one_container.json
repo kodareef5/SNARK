@@ -1,0 +1,94 @@
+{
+  "format": 2,
+  "id": "corner_b:short_by_one_container",
+  "name": "Short by one container",
+  "pitch": "At the night docks the Bayfront crew pays a crane operator to set container fourteen down by the fence, and the shipping agent pays her to put it on his truck. She does neither: she drops it in the harbour, and at dawn her brother sells the salvage rights to both of them.",
+  "roles": [
+    { "role": "operator", "who": "a crane operator, cast:worker, twenty years on the crane and has never dropped anything she did not mean to" },
+    { "role": "crew", "who": "three Bayfront men at the fence with a van, cast:gang_teal, paid in advance and in a hurry" },
+    { "role": "agent", "who": "the shipping agent with a manifest and a leashed raptor, cast:worker, whose job ends if fourteen goes missing" },
+    { "role": "brother", "who": "her brother, a diver with a jon boat, cast:pedestrian, who knows the harbour floor like his own kitchen" }
+  ],
+  "place": ["marina", "parking", "road", "quiet"],
+  "player": [
+    "Dive for the container before the brother",
+    "Tell the crew where fourteen really went",
+    "Buy the salvage rights cheap from the brother before the auction",
+    "Bid against the crew and the agent at dawn",
+    "Ride the crane hook up and watch the dock from above"
+  ],
+  "could_go": "The player sees the drop from the wharf and swims for it. The brother already has a buoy on it and, rather than race, offers the player a share to help with the lift. At dawn the crew and the agent stand on the same jetty bidding for the same box, each pretending never to have met the other.",
+  "beats": [
+    "The crane lifts fourteen and swings it over the fence, then over the truck",
+    "It keeps swinging, out over the water",
+    "A splash, and a small boat with no lights starts its engine",
+    "The crew and the agent both look up at the cab",
+    "At first light a man on a jetty holds up a piece of paper"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["conflicting-objectives", "economic-exploitation", "competent-npc", "hidden-information", "ownership-dispute"],
+  "npc_objectives": [
+    { "role": "operator", "wants": "to be paid by both sides and blamed by neither" },
+    { "role": "crew", "wants": "what is in fourteen, which they have already sold on" },
+    { "role": "agent", "wants": "fourteen on his truck, or a story his company will believe" },
+    { "role": "brother", "wants": "the highest bid by dawn, and no one diving before him" }
+  ],
+  "without_player": "At dawn on the jetty the crew and the agent bid against each other until the agent wins; he then sells the crew the contents at a profit. The operator is back on the crane by six.",
+  "interruptions": [
+    "A spino has settled on the sunk container, and the lift becomes a fight with a creature",
+    "A supply drop lands on the wharf and, for ten minutes, everyone forgets about the container",
+    "A cruise ship comes in to dock and blocks the brother's boat"
+  ],
+  "transferable_roles": [
+    "a Southside crew can be the buyers instead, or as well",
+    "a tow truck driver who drops cars into the canal can be the operator",
+    "a tribe with a pteranodon can be the divers' rivals from the air"
+  ],
+  "persistent_effects": [
+    "the brother's buoys mark other containers on the harbour floor, and he sells their pins",
+    "the operator does the player one favour: one lift of anything on the dock to wherever they say",
+    "whoever lost the auction remembers who bid against them"
+  ],
+  "natural_variations": [
+    "a forklift driver at a warehouse who drops pallets off a loading bay into a ravine",
+    "a ferry deckhand who loses one car a crossing overboard",
+    "an airport baggage handler who sends one suitcase a night onto the wrong carousel",
+    "an operator who drops two containers, and the brother cannot tell which is which"
+  ],
+  "failure_conditions": [
+    "someone lifts fourteen before dawn",
+    "the crew and the agent decide to talk to each other"
+  ],
+  "reusable_mechanics": [
+    "salvage rights to things lying on the sea floor",
+    "an NPC paid by two sides who serves neither",
+    "an auction where the bidders pretend not to know each other"
+  ],
+  "if_hostile": {
+    "harassed": "The operator swings the empty hook past the player's head twice, at walking pace, and smiles down from the cab",
+    "attacked": "She stops the crane with a container hanging over the player's car, and asks over the loudspeaker whether they would like to talk",
+    "killed": "If it is the operator, the next container hangs in the air until dawn while the crew and the agent stand under it arguing about who climbs; if the brother, his buoy floats free and whoever grabs it owns the box",
+    "after": "A week later the player's car, parked near the wharf, goes missing in the night and turns up in the harbour with a buoy on it, and the brother is selling the salvage rights"
+  },
+  "worth": [
+    "what is in fourteen: a raid crate of electronics, C4 and rifles",
+    "the salvage claim, sold or kept",
+    "the operator's favour: one lift of anything on the dock",
+    "map pins from the brother to three other containers on the harbour floor",
+    "luck: a sealed crate might belong to the crew or the agent, and both will hunt whoever opens it"
+  ],
+  "needs": ["drive", "sail", "walk", "speech", "trade", "carry", "memory", "follow_up"],
+  "items": ["core:electronics", "core:c4", "core:rifle"],
+  "new_items": [
+    { "name": "salvage claim", "kind": "document", "why": "the right to what lies on the sea floor at one spot; its holder can lift the wreck, and any sunk car or boat can use one" },
+    { "name": "marker buoy", "kind": "tool", "why": "dropped on water it marks a spot on the holder's map and tells others it is claimed" }
+  ],
+  "lines": [
+    "Fourteen? Fourteen's very heavy. Things slip.",
+    "Salvage rights, gentlemen. Bidding starts at what you owe her.",
+    "I don't know him. I've never met him. Bid."
+  ],
+  "hours": [0, 6]
+}

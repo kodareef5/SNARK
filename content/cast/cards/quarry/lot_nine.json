@@ -1,0 +1,101 @@
+{
+  "format": 2,
+  "id": "quarry:lot_nine",
+  "name": "Lot nine",
+  "pitch": "A demolition crew will blast the condemned shed on lot nine once three checks agree: the post says 9, a red notice is on the shed, and the door is blue. The old man who lives in the shed has moved the post twice, and a kiosk owner across the road has just painted his door blue.",
+  "roles": [
+    { "role": "blaster", "who": "a careful demolition man with C4 in a picnic cooler, cast:worker, who reads the checklist aloud and sounds a horn three times" },
+    { "role": "spotter", "who": "his cousin with a clipboard, cast:worker, who wants to finish by three for his second job" },
+    { "role": "tenant", "who": "an old man, cast:pedestrian, who has lived in the condemned shed for nine years" },
+    { "role": "kiosk_owner", "who": "a kiosk owner, cast:vendor, whose kiosk loses money and is insured with Seamsure Mutual" }
+  ],
+  "place": ["construction", "parking", "road", "storefront"],
+  "player": [
+    "Move the post, the red notice, or both",
+    "Paint the shed's door any colour but blue",
+    "Help the kiosk owner get his kiosk on the list, for a cut of the claim",
+    "Stand in the blast zone so the blaster cannot fire",
+    "Hire the crew to blast something of your own"
+  ],
+  "could_go": "The player moves the post and the notice to the kiosk for the owner's cut. The spotter ticks all three boxes, the blaster frowns at a shed with a man in it, sounds the horn and blasts the kiosk. Three days later a Seamsure adjuster asks the player where they were that morning.",
+  "beats": [
+    "The crew reads the order and walks the lot",
+    "The spotter checks post, notice and door, in that order",
+    "The blaster checks for people inside and sounds the horn three times",
+    "A blast, or a long argument over the paperwork",
+    "They leave paid, short-handed or still arguing"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["literal-rule", "competent-npc", "conflicting-objectives", "economic-exploitation", "ownership-dispute"],
+  "npc_objectives": [
+    { "role": "blaster", "wants": "to be paid for a clean job and never sued, so he trusts the checklist and his own eyes" },
+    { "role": "spotter", "wants": "three ticks on the form by three o'clock" },
+    { "role": "tenant", "wants": "to keep the only roof he has" },
+    { "role": "kiosk_owner", "wants": "his kiosk blasted by someone else so the insurance pays" }
+  ],
+  "without_player": "The tenant has moved the post again, the checks disagree, and the crew spends the day on the phone to the city. They leave at three with nothing blasted and an order for tomorrow.",
+  "interruptions": [
+    "A trike starts eating the shed's thatch, and the blaster will not fire with an animal in the zone",
+    "A bus stops by the post and a passenger takes it for a bus stop sign",
+    "The city's inspector phones the spotter to say the order is for lot six"
+  ],
+  "transferable_roles": [
+    "a tow truck crew can replace the demolition crew, towing whatever has the ticket",
+    "a tree surgeon can be the blaster, felling whichever tree has the ribbon",
+    "a squatter tribe of dodos can be the tenant"
+  ],
+  "persistent_effects": [
+    "whatever was blasted is rubble the next day, and its owner remembers who stood nearby",
+    "the tenant moves wherever he ends up, and is friendly or bitter to the player",
+    "a Seamsure adjuster follows up on any claim the player helped with"
+  ],
+  "natural_variations": [
+    "a tow crew that tows whichever car has the orange ticket on it",
+    "a city crew that paints over any wall with a red X on it",
+    "a pest crew that gasses whichever building has the tent pegs beside it",
+    "a sign crew that takes down whichever billboard has a number on its back",
+    "a tree crew that fells whichever palm has a ribbon on it",
+    "a moving crew that empties whichever flat has the right number on the door"
+  ],
+  "failure_conditions": [
+    "the C4 is stolen or set off early",
+    "the crew finds nothing that passes all three checks"
+  ],
+  "reusable_mechanics": [
+    "a work crew whose checklist can be fooled one item at a time",
+    "a marker, ticket or notice the player can move to redirect a city service",
+    "an insurance claim that comes back to the player days later",
+    "NPC crews that only touch city and NPC property, never a tribe's"
+  ],
+  "if_hostile": {
+    "harassed": "The blaster will not fire with a stranger in the zone, so he pays the player to leave. The spotter offers more to stay, so the day is wasted and he can go early.",
+    "attacked": "The blaster lifts the detonator and says he has wired the cooler. He has not, and the spotter lets that slip.",
+    "killed": "The cooler holds a little C4 and a detonator. The spotter phones the depot, and the crew's company will not send anyone to that lot for days.",
+    "after": "The depot puts the player's face in every crew's van. Work crews down tools and walk away when the player comes near, leaving their sites unguarded but their trucks locked."
+  },
+  "worth": [
+    "a hired blast: the crew will clear the player's own structures or a city shed for a fee",
+    "a cut of the kiosk owner's claim, and an adjuster's visit with it",
+    "the contents of a city storage shed blasted open by mistake",
+    "a bed in the tenant's shed if it survives: a quiet place to respawn",
+    "a remote detonator, bought from the spotter or taken"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "carry", "memory", "follow_up", "trade"],
+  "items": ["core:c4"],
+  "new_items": [
+    { "name": "lot post", "kind": "prop", "why": "the number post the player carries; any card about a misplaced address can use it" },
+    { "name": "condemned notice", "kind": "document", "why": "the red sticker the crew checks; moving it redirects city crews to NPC and city property, never a tribe's" },
+    { "name": "work order", "kind": "document", "why": "the crew's paper; read it, forge it, or hand it to another crew to send them elsewhere" },
+    { "name": "remote detonator", "kind": "tool", "why": "the blaster's tool; sets off C4 from a distance, useful well beyond this card" }
+  ],
+  "lines": [
+    "Post says nine. Notice is on. Door is blue. Is anyone inside?",
+    "Three ticks and I'm home by three.",
+    "Doesn't matter what it is. Matters what the form says it is.",
+    "Was that door blue this morning?",
+    "Tribe plate on it. Not on our order, not in our lifetime."
+  ],
+  "hours": [8, 16]
+}

@@ -1,0 +1,36 @@
+{
+  "id": "builders:sincerest_form",
+  "name": "The sincerest form",
+  "pitch": "A man with a template hammer admires a house so much he stamps an exact copy of it next door. The owner thinks it's a siege, he thinks being yelled at is shyness, and every insult earns the street another copy.",
+  "roles": [
+    { "role": "admirer", "who": "a sweet retiree in a cardigan with a template hammer, cast:pedestrian, who copies what he loves" },
+    { "role": "owner", "who": "the house's owner, a tribe builder in a tool belt, already shouting" }
+  ],
+  "place": ["quiet", "sidewalk"],
+  "player": [
+    "Tell him the owner loves it and wants more",
+    "Point him at the police station",
+    "Break a window first so every copy has a broken window",
+    "Stand in his way so the next copy has you stuck in the wall"
+  ],
+  "escalates": "Told the owner loves it, he copies down the whole cul-de-sac until it is nine identical houses. The owner comes home at dusk and cannot find his own front door, and neither can the raiders that night.",
+  "beats": [
+    "He stands on the sidewalk admiring the eaves",
+    "One tap of the hammer and a second house is next door",
+    "The owner shouts; he hears encouragement and taps again",
+    "It stops at two, at nine, or at the police station"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "memory", "follow_up"],
+  "items": ["core:template_hammer"],
+  "lines": [
+    "Gorgeous eaves. I'll take one.",
+    "Get off my lawn!",
+    "Your lawn too? Oh, you're spoiling me.",
+    "Eight. I always stop at eight. Nine.",
+    "Which one is mine? WHICH ONE IS MINE?"
+  ],
+  "hours": [9, 19]
+}

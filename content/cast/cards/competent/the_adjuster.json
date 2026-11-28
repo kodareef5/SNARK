@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "competent:the_adjuster",
+  "name": "The adjuster",
+  "pitch": "A man claims raid cover on a house blown open last night. The adjuster from Seamsure Mutual walks the rubble for ten minutes and knows the charge was set from inside, but his honest neighbour needs the claim to pay, because he owes her money.",
+  "roles": [
+    { "role": "adjuster", "who": "a claims adjuster in a short-sleeved shirt with a tape measure and a camera, cast:worker, who has paid nine claims in fifty" },
+    { "role": "claimant", "who": "a homeowner in a bathrobe with a sad story and a new boat in the drive, cast:pedestrian" },
+    { "role": "neighbour", "who": "the woman next door, cast:pedestrian, who heard everything and is owed three months' rent money" }
+  ],
+  "place": ["sidewalk", "quiet", "parking"],
+  "player": [
+    "Confess to the raid for a cut of the claim",
+    "Sell the adjuster what you saw last night",
+    "Warn the claimant that she has worked it out, for a fee",
+    "Ask the adjuster to look at a raid you really did",
+    "Buy what was in the safe, which is in the claimant's garage"
+  ],
+  "could_go": "The claimant pays the player to say they raided him. The adjuster asks three questions a raider would know and the player gets the second wrong. She pays them for the name of the man who hired them, and the claim is refused.",
+  "beats": [
+    "She photographs the hole from outside, then from inside",
+    "She asks where the safe stood; the claimant points; she nods",
+    "The neighbour hovers with a list of what she is owed",
+    "The claimant looks round for anyone who will say they did it",
+    "She writes a figure on her pad, or the word REFUSED"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["competent-npc", "persistent-investigation", "conflicting-objectives", "institutional-conflict"],
+  "npc_objectives": [
+    { "role": "adjuster", "wants": "to refuse the fraud and keep her record" },
+    { "role": "claimant", "wants": "the payout, to cover the boat" },
+    { "role": "neighbour", "wants": "her money back, which comes only if the claim pays" }
+  ],
+  "without_player": "The neighbour tells the adjuster she saw four raiders. The adjuster asks the colour of the van and which way it turned, writes down both answers, and refuses the claim anyway.",
+  "interruptions": [
+    "A real raid crew drives past slowly, looking at the hole and then at the rest of the street",
+    "The boat dealer rings the claimant about a missed payment, on speaker"
+  ],
+  "transferable_roles": [
+    "any NPC whose house the player really raided can be the claimant, and then the claim is honest",
+    "a gang can be the raiders the claimant hired"
+  ],
+  "persistent_effects": [
+    "after the player really raids an NPC's house, an adjuster can turn up days later and work out who did it from tyre tracks, tames and the charge",
+    "an insurer that paid out on the player's raid sends a recovery bill, then a recovery crew",
+    "a refused claimant hires someone to do it properly, and asks the player first"
+  ],
+  "natural_variations": [
+    "a supply drop claimed stolen that the claimant sold",
+    "a tame claimed killed by raiders that is grazing two streets away",
+    "a car claimed crushed by a rex, with no tooth marks on it",
+    "an honest claim after the player's own raid, which she pays and then chases"
+  ],
+  "failure_conditions": [
+    "the adjuster finishes and drives off",
+    "the claimant withdraws the claim"
+  ],
+  "reusable_mechanics": [
+    "an insurer who reconstructs what really happened in the world",
+    "insurance as a reason for NPCs to want a raid to have happened",
+    "a bill or a bounty that arrives after a real raid"
+  ],
+  "if_hostile": {
+    "harassed": "She photographs the player and adds them to the file as a person of interest",
+    "attacked": "She drops behind the claimant's new boat, which is insured, and lets the player hit that instead",
+    "killed": "Seamsure sends two more adjusters by lunch, who pay the claim in full on the grounds that the street is plainly dangerous",
+    "after": "Seamsure claims against the player for the adjuster; days later a recovery agent arrives at the player's base with an itemised bill"
+  },
+  "worth": [
+    "a cut of the claim for a false confession, if she does not catch it",
+    "her fee for the name of whoever hired the player",
+    "the safe's contents, bought cheap from the claimant's garage",
+    "a raid policy of the player's own, sold by an adjuster who likes them",
+    "information: her file lists which houses on the street are insured, and for what"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "memory", "follow_up"],
+  "new_items": [
+    { "name": "raid insurance policy", "kind": "document", "why": "pays out after a real raid on the holder's base; an adjuster reads the scene, so a faked raid is refused" },
+    { "name": "claim file", "kind": "document", "why": "an adjuster's file on one street; shows which houses are insured and for what, which is a raider's shopping list" }
+  ],
+  "lines": [
+    "You don't keep a safe behind a wall you blew from the inside.",
+    "Which way did the van turn? Take your time.",
+    "Nine claims in fifty. This is not the tenth.",
+    "Covered on every floor. Not this one."
+  ],
+  "hours": [9, 18]
+}

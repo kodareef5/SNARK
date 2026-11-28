@@ -1,0 +1,86 @@
+{
+  "format": 2,
+  "id": "tame_work:chalk",
+  "name": "Chalk",
+  "pitch": "A parking warden chalks tyres to time the cars, and the tow firm's trike that follows her round has learned to tow every chalked car, whether its hour is up or not. Its handler never taught it that, but he bills the city for every tow, and a driver has just worked out who to blame.",
+  "roles": [
+    { "role": "warden", "who": "a parking warden with a stick of chalk and a perfect memory for plates, cast:worker" },
+    { "role": "handler", "who": "the tow trike's handler, cast:worker, who rides it and bills the city by the tow" },
+    { "role": "driver", "who": "a delivery driver whose van was towed at thirty-eight minutes with the engine still warm, cast:worker" }
+  ],
+  "place": ["road", "parking", "storefront"],
+  "player": [
+    "Chalk a car yourself and watch the trike come for it",
+    "Wipe the chalk off cars ahead of the trike",
+    "Show the warden what the trike is doing",
+    "Buy the van back at the lot for the driver, and take a cut",
+    "Chalk the handler's own truck"
+  ],
+  "could_go": "The player chalks the warden's own scooter. The trike tows it, she works the trick out in one look, and from then on she makes the handler carry her chalk so she can count every tow.",
+  "beats": [
+    "The warden chalks a tyre and writes down the time",
+    "The trike follows forty yards behind, sniffing the chalk",
+    "It hooks a van with its horns and walks off with it",
+    "The driver runs out with a parcel and shouts at the warden",
+    "She checks her book: thirty-eight minutes",
+    "Someone takes the chalk, or the trike learns something new"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "often",
+  "mechanisms": ["learned-behavior", "economic-exploitation", "competent-npc", "institutional-conflict"],
+  "npc_objectives": [
+    { "role": "warden", "wants": "a book with no errors in it, because the city audits her" },
+    { "role": "handler", "wants": "as many tows as the trike will do, billed to the city" },
+    { "role": "driver", "wants": "his van back before his next drop, without paying the lot" }
+  ],
+  "without_player": "The warden walks the driver to the lot with her book and proves thirty-eight minutes. The handler gives the van back free and buys her a coffee to keep it quiet.",
+  "interruptions": [
+    "Rain washes the chalk away and the trike walks up and down the street, confused, towing nothing",
+    "A wild trike wanders in and the tow trike forgets its job to lock horns with it"
+  ],
+  "transferable_roles": [
+    "any towing tame: a stego, a brachio hauling skips",
+    "an NPC raid tribe that marks targets with paint, and a tame that learned the paint",
+    "a street sweeper whose dodo eats every chalk line"
+  ],
+  "persistent_effects": [
+    "chalk on a car in this district means the tow trike comes for it within the hour",
+    "the warden's book clears one towed car for free at the lot",
+    "the driver avoids the street, or pays the handler a monthly fee to skip his van"
+  ],
+  "natural_variations": [
+    "a warden who uses blue chalk for her friends",
+    "two tow firms with two trikes, each following a different warden",
+    "the trike has also learned her lunch hour, and tows from the cafe car park"
+  ],
+  "failure_conditions": ["the warden's round ends", "the trike is retrained or sold"],
+  "reusable_mechanics": [
+    "a mark anyone can make that sends a tame to fetch something",
+    "a tow lot where towed cars wait to be bought back",
+    "an official's book that proves times"
+  ],
+  "if_hostile": {
+    "harassed": "The warden reads the player's plate aloud and writes it down; every car they own gets chalked on her round, and the trike follows",
+    "attacked": "The handler turns the trike on the player, and it treats them like a car: it hooks them on its horns and carries them to the lot",
+    "killed": "The trike stands over the warden and lets nobody near; the handler, out of a living, files a claim against the player that follows their plate",
+    "after": "For a week someone chalks the player's car wherever they park in the district"
+  },
+  "worth": [
+    "chalk: mark any car and the trike tows it to the lot, where what is inside can be bought",
+    "the van back for the driver, and a favour from his delivery firm",
+    "a page from the warden's book, which clears one tow for free",
+    "a share of the handler's billing to keep quiet"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "follow", "carry", "give", "memory"],
+  "new_items": [
+    { "name": "tyre chalk", "kind": "tool", "why": "marks a car; trained tow tames fetch marked cars, and wardens time them" },
+    { "name": "tow lot ticket", "kind": "document", "why": "the slip that buys a towed car back; it can be lost, sold or forged, and other cards about towed things can use it" }
+  ],
+  "lines": [
+    "Thirty-eight minutes. It's in the book.",
+    "She chalks, he tows. I just ride.",
+    "My van was warm! The engine was warm!"
+  ],
+  "hours": [8, 18]
+}

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { cardDupes, checkCard, tallyCards, type Card } from "../../shared/cast/card.ts";
-import { cardFiles, digest, kit, loadCards, worldKnown } from "../../tools/cast/cards.ts";
+import { cardDupes, checkCard, tallyCards, wishedItems, type Card } from "../../shared/cast/card.ts";
+import { EXAMPLE_2, cardFiles, digest, itemsList, kit, loadCards, worldKnown } from "../../tools/cast/cards.ts";
 
 const known = worldKnown();
 
@@ -116,6 +116,32 @@ test("the digest puts the best ranked first and marks needs not built", () => {
 
 test("the kit names the vocabulary a writer needs", () => {
   const k = kit();
-  for (const s of ["marina", "follow_up", "cast:vendor", "throat_slash", "core:<name>", "pistol", "guard rails"]) expect(k).toContain(s);
+  for (const s of ["marina", "follow_up", "cast:vendor", "throat_slash", "core:<name>", "pistol", "guard rails", "if_hostile", "new_items", "competent-npc"]) expect(k).toContain(s);
   expect(k.length).toBeLessThan(12000);
+});
+
+test("the kit's format 2 example is sound when held to format 2", () => {
+  expect(checkCard(EXAMPLE_2, known, "street/sign_spinner.json", true)).toEqual([]);
+});
+
+test("format 2 wants what its people do to a menace, what it is worth, and a want for every role", () => {
+  const two = (patch: Record<string, unknown>) => checkCard({ ...EXAMPLE_2, ...patch }, known, undefined, true).join("\n");
+  expect(two({ if_hostile: { harassed: "glares", attacked: "runs" } })).toContain("if_hostile is { harassed, attacked, killed");
+  expect(two({ worth: [] })).toContain("worth needs 1 at least");
+  expect(two({ npc_objectives: [{ role: "spinner", wants: "his job" }] })).toContain("says nothing of what owner wants");
+  expect(two({ size: "big" })).toContain("size is one of micro, local, group, spectacle");
+  expect(two({ escalates: "it goes wrong" })).toContain("could_go, not escalates");
+  expect(two({ mechanisms: ["vibes"] })).toContain("mechanism vibes is not one of");
+  expect(two({ new_items: [{ name: "a hat", kind: "hat", why: "x" }] })).toContain("new_items is a list of { name, kind, why }");
+  expect(checkCard(sound(), known, undefined, true).join("\n")).toContain("format 2 is wanted");
+});
+
+test("the items list joins every card's wish for one item under its name", () => {
+  const a = { ...EXAMPLE_2, id: "test:a" } as Card;
+  const b = { ...EXAMPLE_2, id: "test:b", new_items: [{ name: "Spinner sign", kind: "prop", why: "a prop to fight over" }, { name: "tour umbrella", kind: "tool", why: "the group follows it" }] } as Card;
+  const items = wishedItems([a, b]);
+  expect(items[0]!.name).toBe("spinner sign");
+  expect(items[0]!.uses.map((u) => u.card)).toEqual(["test:a", "test:b"]);
+  expect(items[0]!.kinds.sort()).toEqual(["prop", "weapon"]);
+  expect(itemsList([a, b])).toContain("## tour umbrella (tool) · 1 card");
 });

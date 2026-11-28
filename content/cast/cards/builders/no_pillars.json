@@ -1,0 +1,36 @@
+{
+  "id": "builders:no_pillars",
+  "name": "It stands on its own",
+  "pitch": "An inspector condemns a house that hangs eleven inches off the ground with no pillars. To prove it's safe, the owner takes out the porch steps, then a wall, and the house keeps floating out of what looks like spite.",
+  "roles": [
+    { "role": "inspector", "who": "a retired engineer with a plumb bob, a pocket of chalk and a ruler he keeps re-measuring" },
+    { "role": "owner", "who": "a homeowner with a hatchet, cast:pedestrian, who read that gravity is a guest setting" }
+  ],
+  "place": ["sidewalk", "quiet"],
+  "player": [
+    "Knock out the last wall yourself",
+    "Crawl under the house and lie there",
+    "Tell the inspector it's a hover home and sell him one",
+    "Park a stego on the roof"
+  ],
+  "escalates": "Whatever the player removes, the house drops all at once onto the inspector's car, and both men say they called it. The insurer arrives and asks which of them to pay.",
+  "beats": [
+    "The inspector chalks a line under the house and measures the gap",
+    "The owner takes out the steps; the house stays up",
+    "He takes out more; it stays up, and the inspector sweats",
+    "The house stays, falls, or falls on something"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "harvest", "ride"],
+  "items": ["core:hatchet"],
+  "lines": [
+    "Sir, your house is not touching the earth.",
+    "It doesn't need to. Gravity is a guest setting.",
+    "Eleven inches. I'm writing down eleven inches.",
+    "Watch. No stairs. Still up.",
+    "My plumb bob is pointing at your house. That's not how plumb bobs work."
+  ],
+  "hours": [8, 18]
+}

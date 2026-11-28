@@ -1,0 +1,85 @@
+{
+  "format": 2,
+  "id": "transit:long_vehicle",
+  "name": "One meter, eleven bays",
+  "pitch": "A brachio sleeps across eleven parking bays with one paid. The inspector wants a lawful fix, the only tow driver in town wants a brachio-sized fee, and the motorists boxed in under its neck want out before lunch ends.",
+  "roles": [
+    { "role": "inspector", "who": "a parking inspector, cast:worker, who knows every line of the bylaw and enjoys none of it" },
+    { "role": "tower", "who": "a heavy-tow driver with a semi, the only rig big enough, cast:worker" },
+    { "role": "motorist", "who": "a nurse whose car is parked under the brachio's chin, on a thirty-minute break" },
+    { "role": "brachio", "who": "a tame brachio, asleep; its owner is at a three-hour wedding across the road" }
+  ],
+  "place": ["parking", "storefront", "road"],
+  "player": [
+    "Feed the other ten meters and ask the owner for a favour",
+    "Wake the brachio with food and lead it off the bays",
+    "Charge drivers to park in the shade under its belly",
+    "Fetch the owner out of the wedding",
+    "Hire the tow driver yourself, then sell the tow to the inspector"
+  ],
+  "could_go": "The nurse, out of time, climbs onto the brachio's neck and rides it two bays left, then drives off; the inspector writes her a ticket for operating an unlicensed tame and lets it go.",
+  "beats": [
+    "The inspector counts the bays out loud",
+    "The tower quotes a price, then doubles it when he sees the tail",
+    "The nurse checks her watch and offers to pay the meters herself",
+    "The brachio rolls over and takes a twelfth bay"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["literal-rule", "conflicting-objectives", "competing-services", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "inspector", "wants": "the bays cleared or paid for, in a way that stands up if the owner appeals" },
+    { "role": "tower", "wants": "the job at the brachio rate, or to make money off the jam another way" },
+    { "role": "motorist", "wants": "her car out within twenty minutes, for as little as possible" },
+    { "role": "brachio", "wants": "to keep sleeping in the warm tarmac" }
+  ],
+  "without_player": "The tower sees he cannot lift it and starts selling shade parking under the brachio at five dollars a car. The inspector tickets his car park. The owner comes out of the wedding, pays for one bay, and leaves.",
+  "interruptions": [
+    "A rain shower: every motorist pays the tower to park under the brachio",
+    "The wedding lets out and forty guests want their cars"
+  ],
+  "transferable_roles": [
+    "a stego or a mammoth can lie across the bays",
+    "a vendor can sell the shade instead of the tower"
+  ],
+  "persistent_effects": [
+    "the lot gets a painted long-tame bay, and the city sells permits for it",
+    "the tower keeps a shade-parking sign in his cab and uses it under any big tame"
+  ],
+  "natural_variations": [
+    "a semi with a trailer of eggs across eleven bays",
+    "a hospital car park, where the inspector is under a lot more pressure",
+    "a brachio that wakes, eats the meter, and is now carrying the evidence"
+  ],
+  "failure_conditions": [
+    "the brachio wakes and walks off on its own",
+    "the inspector's shift ends"
+  ],
+  "reusable_mechanics": [
+    "a big tame that blocks space and becomes a business",
+    "fines counted by the bay, the hour or the tail"
+  ],
+  "if_hostile": {
+    "harassed": "The inspector tickets the player's car, then the player",
+    "attacked": "The tower swings a tow chain well and the nurse knows exactly where it hurts",
+    "killed": "The brachio wakes to the noise, stands, and steps where the player's car was parked",
+    "after": "The inspector remembers the plate: the player's cars collect a ticket every time they park in her district for a day"
+  },
+  "worth": [
+    "shade-parking takings, if the player runs the car park",
+    "a favour from the brachio's owner: one heavy thing moved anywhere in the city",
+    "a long-vehicle permit from the inspector, if the player helps clear the bays lawfully"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "give", "ride", "memory"],
+  "new_items": [
+    { "name": "long-vehicle permit", "kind": "document", "why": "the lawful fix; lets one big tame or vehicle use several bays without tickets, handy for any player with a brachio or a semi" }
+  ],
+  "lines": [
+    "Bay four. Bay five. The tail is bay eleven.",
+    "Five bucks. Best shade on the block.",
+    "I have twenty minutes and a patient on a drip.",
+    "You can't tow a building, lady."
+  ],
+  "hours": [9, 18]
+}

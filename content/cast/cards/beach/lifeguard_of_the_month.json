@@ -1,0 +1,38 @@
+{
+  "id": "beach:lifeguard_of_the_month",
+  "name": "Lifeguard of the month",
+  "pitch": "Two lifeguards one rescue short of the monthly plaque both save the same calm swimmer from opposite sides and tow him back and forth across the swim zone. Out past the buoys a man is really drowning, and only the player has noticed.",
+  "roles": [
+    { "role": "board", "who": "a lifeguard on a rescue board with a tan line in the shape of the tower, cast:worker" },
+    { "role": "jet_ski", "who": "a lifeguard on a rescue jet ski who reads the rules out loud, cast:worker" },
+    { "role": "swimmer", "who": "a man doing a slow, happy backstroke, cast:beachgoer, who does not need saving" },
+    { "role": "drowning", "who": "a man past the buoys clinging to a cooler, who does" }
+  ],
+  "place": ["beach", "busy"],
+  "player": [
+    "Fake drowning right next to the shore and see who comes",
+    "Bring the cooler man in yourself and take the plaque",
+    "Tell each lifeguard the other has been padding the numbers",
+    "Drive a boat straight through the middle of the tug of war"
+  ],
+  "escalates": "The jet-ski guard blows a Second Bell recall whistle to clear the water, and every raptor on the beach comes running into the shallows. Both lifeguards finally have plenty of people to rescue, and the plaque goes to the man with the cooler.",
+  "beats": [
+    "The swimmer backstrokes past the flags",
+    "The board guard paddles out; the jet-ski guard sees and races him",
+    "Both grab the swimmer and tow, arguing, in opposite directions",
+    "Somebody notices the man with the cooler, or nobody does",
+    "A real rescue, a stolen plaque, or raptors in the surf"
+  ],
+  "tone": ["comic", "obnoxious"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "drive", "sail", "carry", "prey", "crowd"],
+  "lines": [
+    "Sir, you are drowning. Stop arguing, it makes it worse.",
+    "He's mine. I saw him first. I saw him in March.",
+    "I'm doing the backstroke! This is what it looks like!",
+    "The box said call your raptor. It didn't say only mine.",
+    "Hello? Cooler guy? Still here! Still drowning!"
+  ],
+  "hours": [9, 18]
+}

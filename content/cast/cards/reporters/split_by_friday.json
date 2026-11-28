@@ -1,0 +1,97 @@
+{
+  "format": 2,
+  "id": "reporters:split_by_friday",
+  "name": "Split by Friday",
+  "pitch": "A society columnist prints that the Gilded Fin tribe will split by Friday. It was a guess, but both founders read it, and whoever leaves second leaves without the tames, so by Thursday night both are loading pens in the dark.",
+  "roles": [
+    { "role": "columnist", "who": "a society columnist with a long lens and good sources, who prints a guess only when it is likely to come true" },
+    { "role": "keyholder", "who": "the founder who holds the vault key, a careful woman who reads the paper every morning" },
+    { "role": "whistler", "who": "the founder who holds the tame whistle, a big friendly man who has never read a paper before this week" },
+    { "role": "members", "who": "four tribe members in matching fin jackets, each working out which side will win" },
+    { "role": "tames", "who": "the tribe's tames: two trikes, a rex and three raptors, who follow the whistle" }
+  ],
+  "place": ["quiet", "parking", "road"],
+  "player": [
+    "Carry a note from one founder to the other before either moves",
+    "Buy tames cheap from whoever loads first",
+    "Help one side leave first, for a share of what they take",
+    "Get the columnist to print a correction, and see if it helps",
+    "Join the tribe as the member who tips the count"
+  ],
+  "could_go": "The player carries a note between the founders: did you read it? Both say they never meant to leave. Both mean it, and both are loading by midnight. While they argue at the vault, the quietest member walks off with the rex, which liked him best all along.",
+  "beats": [
+    "Both founders read the column over breakfast, apart",
+    "One quietly moves the vault key to an inside pocket",
+    "The other practises a new whistle in the car park",
+    "Members start asking each other which side they are on",
+    "Thursday night: two trucks, one pen, and the lights off"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "group",
+  "repeat": "once",
+  "mechanisms": ["conflicting-objectives", "hidden-information", "ownership-dispute", "persistent-investigation", "social-obligation"],
+  "npc_objectives": [
+    { "role": "columnist", "wants": "to be right by Friday, because her guesses are her reputation" },
+    { "role": "keyholder", "wants": "the vault, if the tribe is going to split anyway" },
+    { "role": "whistler", "wants": "the tames, if the tribe is going to split anyway" },
+    { "role": "members", "wants": "to end up on the winning side, with their own saddles" },
+    { "role": "tames", "wants": "to be fed by whoever whistles" }
+  ],
+  "without_player": "The keyholder moves the vault at midnight; the whistler moves the tames at one. They meet at the same storage yard, which the columnist recommended to both of them. Friday's column has a photo.",
+  "interruptions": [
+    "A wild rex wanders past the pen, and the tribe's rex follows it, whistle or no whistle",
+    "A raid crew that also reads the paper parks across the road to wait for the split",
+    "The columnist's car has a flat outside the pen and she has to ask both founders for a jack"
+  ],
+  "transferable_roles": [
+    "any NPC tribe, gang or family business can be the one that splits",
+    "a fortune teller or a radio host can make the guess instead of the columnist"
+  ],
+  "persistent_effects": [
+    "the tribe becomes two, holding the same streets, with a feud the player can feed or end",
+    "the columnist's next guess about another tribe is read as an instruction",
+    "members remember who helped them leave with their saddles"
+  ],
+  "natural_variations": [
+    "a column that predicts a shop will close, so its suppliers stop delivering",
+    "a guess that a ranch will sell, and the hands start taking the best tames home",
+    "a report that a band will break up, read by both singers",
+    "a prediction that two gangs will merge, and both leaders race to be the one in charge",
+    "a forecast that a tribe will raid a neighbour, so the neighbour raids first"
+  ],
+  "failure_conditions": [
+    "the founders talk to each other before Thursday and laugh about it",
+    "the tames are killed or tamed away"
+  ],
+  "reusable_mechanics": [
+    "a published guess that comes true because people act on it",
+    "a split where being second costs everything",
+    "a tribe that can divide into two persistent tribes"
+  ],
+  "if_hostile": {
+    "harassed": "She photographs the player and prints them as the tribe's new hire, so each founder now thinks the player works for the other",
+    "attacked": "Both founders stop loading and come at the attacker together, because the only thing that still unites them is a stranger in their yard",
+    "killed": "Her last column runs anyway: the split is printed with the player as its cause. Both new tribes blame the player, and agree on nothing else for a week",
+    "after": "Within days each new tribe sends someone: one to hire the player as muscle, one to see them off. The columnist's colleague takes her desk and starts with a guess about the player's tribe"
+  },
+  "worth": [
+    "tames bought cheap from whoever is in a hurry",
+    "a share of the vault for helping the keyholder move it",
+    "a seat in whichever new tribe the player helped, with its shop prices and its friends",
+    "the columnist's tip: next week's guess, a day early",
+    "luck: a tame bought in a hurry may be the rex that only answers the other founder's whistle"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "give", "follow", "carry", "memory", "follow_up"],
+  "new_items": [
+    { "name": "tame whistle", "kind": "tool", "why": "commands a group of tames whoever holds it; the thing the split is fought over, and useful for any player herding their own" },
+    { "name": "vault key", "kind": "tool", "why": "opens one tribe vault; it can be carried off, copied or stolen, and the tribe follows whoever has it" }
+  ],
+  "lines": [
+    "I don't make news. I make it early.",
+    "I'm not leaving. I'm just taking the key for a walk.",
+    "Have you seen the paper? No? Good. Don't.",
+    "Whoever goes second gets the trikes' feed bill.",
+    "Sorry, which one of you hired him?"
+  ],
+  "hours": [20, 4]
+}

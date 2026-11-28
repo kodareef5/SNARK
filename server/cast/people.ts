@@ -18,8 +18,23 @@ import { WORN_FIELDS, type Born } from "../../shared/sim/entities.ts";
 export const MOST_FACTS = 12;
 /** Notes kept of what passed with one player. */
 export const MOST_NOTES = 6;
+/** Haunts a featured person keeps, and metres about one that count as there. */
+export const HAUNTS = 2, HAUNT_M = 80;
+/** Seconds after it left that a person is still where it left, and the hours of its day each haunt holds it. */
+const AWAY_S = 3600, ROUTINE_H = 3;
 
 const pick = <T>(rng: Rng, xs: readonly T[]): T => xs[rng.int(xs.length)]!;
+
+/** The small bag one of an archetype carries this time: each line's count in its range, by its chance. */
+export function rollBag(a: Archetype, rng: Rng): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const l of a.bag ?? []) {
+    if (l.chance !== undefined && rng.float() >= l.chance) continue;
+    const n = l.n[0] + rng.int(l.n[1] - l.n[0] + 1);
+    if (n > 0) out[l.item] = (out[l.item] ?? 0) + n;
+  }
+  return out;
+}
 
 /** The population a look names where it names none. */
 export const CAST_POPULATION = "core:people_city";
@@ -188,19 +203,45 @@ export class People {
     c.touched = tick;
   }
 
-  /** A featured person of one of the archetypes, free (in no story, alive, not in `not`), from the region or near it: one
-   * who knows any of `players` first, then the oldest untouched, so the city's regulars come round again. */
-  free(archetypes: readonly string[], region: number, near: (home: number) => boolean, not: ReadonlySet<string> = new Set(), players: readonly string[] = []): Character | null {
-    let best: Character | null = null, bestKnows = false;
+  /**
+   * A featured person of one of the archetypes, free (in no story, alive, not in `not`), from the region or near it, or
+   * whose routine has it near `at` this hour: one who knows any of `players` first, then one about its haunts, then the
+   * oldest untouched, so the city's regulars come round again to the same blocks.
+   */
+  free(archetypes: readonly string[], region: number, near: (home: number) => boolean, not: ReadonlySet<string> = new Set(), players: readonly string[] = [], at?: { x: number; z: number; hour: number; tick: number; rate: number }): Character | null {
+    let best: Character | null = null, bestScore = -1;
     for (const c of this.byId.values()) {
       // A named person plays only the roles it is cast in.
       if (c.tier !== "featured" || c.story || c.dead || c.person !== undefined || not.has(c.id) || !archetypes.includes(c.archetype)) continue;
-      if (c.home !== region && !near(c.home)) continue;
+      const w = at ? this.whereAt(c, at.hour, at.tick, at.rate) : null;
+      const about = !!w && Math.hypot(w.x - at!.x, w.z - at!.z) < HAUNT_M;
+      if (c.home !== region && !near(c.home) && !about) continue;
       // One who knows a player near comes first: the jogger you waved at, the gang member who drew on you.
-      const knows = players.some((n) => c.relations[n]);
-      if (!best || (knows && !bestKnows) || (knows === bestKnows && c.touched < best.touched)) (best = c), (bestKnows = knows);
+      const score = (players.some((n) => c.relations[n]) ? 2 : 0) + (about ? 1 : 0);
+      if (score > bestScore || (score === bestScore && c.touched < best!.touched)) (best = c), (bestScore = score);
     }
     return best;
+  }
+
+  /** A favourite place of a featured person's: kept if near one it has, else it takes the second's place. */
+  haunt(c: Character, x: number, z: number): void {
+    if (c.tier !== "featured") return;
+    const hs = (c.haunts ??= []);
+    if (hs.some((h) => Math.hypot(h.x - x, h.z - z) < HAUNT_M)) return;
+    const h = { x: Math.round(x), z: Math.round(z) };
+    if (hs.length < HAUNTS) hs.push(h);
+    else hs[HAUNTS - 1] = h;
+  }
+
+  /**
+   * Where a featured person is at an hour while it has no body: where it left the world if that was lately, else one of
+   * its haunts by its seed and the hour (a pure function, so nothing is simulated off stage). Null with neither.
+   */
+  whereAt(c: Character, hour: number, tick: number, rate: number): { x: number; z: number } | null {
+    if (c.away && tick >= c.away.t && tick - c.away.t < AWAY_S * rate) return c.away;
+    const hs = c.haunts;
+    if (!hs?.length) return c.away ?? null;
+    return hs[((c.seed >>> 0) + Math.floor(hour / ROUTINE_H)) % hs.length]!;
   }
 
   remember(c: Character, text: string, tick: number, locked = false): void {

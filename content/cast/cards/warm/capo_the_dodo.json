@@ -1,0 +1,94 @@
+{
+  "format": 2,
+  "id": "warm:capo_the_dodo",
+  "name": "Capo the dodo",
+  "pitch": "A retired seamstress finds her lost dodo on a gang's corner, wearing their colours and answering to Capo. The lookout who found it has fed it, wormed it and taught it to squawk when a patrol car turns in, and it is the best lookout he has ever had.",
+  "roles": [
+    { "role": "seamstress", "who": "a retired seamstress with a photo of the dodo in her purse, cast:pedestrian, who misses it badly" },
+    { "role": "lookout", "who": "a young gang lookout, cast:gang_red, a natural animal trainer who would be a vet in another life" },
+    { "role": "dodo", "who": "the dodo, fat, happy, and wearing a tiny red bandana" }
+  ],
+  "place": ["corner", "sidewalk", "storefront"],
+  "player": [
+    "Read the old name tag under the bandana and settle who owns it",
+    "Bring the lookout a dodo egg so he can train another",
+    "Buy the dodo off the lookout for her",
+    "Call it by its old name and see which way it walks",
+    "Take the dodo for yourself while they argue"
+  ],
+  "could_go": "She offers to sew the gang new jackets in exchange. He wants the dodo and the jackets. The player brings a dodo egg and he takes the deal; the corner gets jackets and, a week later, a second lookout.",
+  "beats": [
+    "She stops dead and says a name that is not Capo",
+    "The dodo looks at her, then at the lookout's pocket of berries",
+    "He shows her what it can do: a squawk at every patrol car",
+    "She looks at the crew's jackets and says they are badly made",
+    "Someone makes an offer, and the dodo chooses or is chosen"
+  ],
+  "tone": ["wholesome", "comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["ownership-dispute", "learned-behavior", "competent-npc", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "seamstress", "wants": "her dodo home, or at least to know it is loved" },
+    { "role": "lookout", "wants": "to keep the lookout that keeps his corner safe and his boss pleased" },
+    { "role": "dodo", "wants": "berries, from whoever has them" }
+  ],
+  "without_player": "He lets her visit it every Sunday. She brings berries; he brings it to the corner by her bus stop. By winter she has sewn the whole crew new jackets and nobody mentions whose dodo it is.",
+  "interruptions": [
+    "A patrol car turns the corner and the dodo squawks; the crew scatter and leave her holding it",
+    "Rain: the lookout puts his hoodie over the dodo and she notices",
+    "A rival crew's lookout watches from across the street and makes the lookout an offer for it"
+  ],
+  "transferable_roles": [
+    "any working animal can be the pet: a raptor that guards a bodega, a parasaur that honks at tow trucks",
+    "a shopkeeper or a fisherman can be the finder who trained it",
+    "the owner can be a lonely old man, a tribe that lost its mascot"
+  ],
+  "persistent_effects": [
+    "the gang's jackets are better made, and anyone wearing one of hers walks the corner unbothered",
+    "the dodo squawks at the player whenever they pass, which the crew read as a warning or a greeting",
+    "she remembers who helped and sews for them at cost"
+  ],
+  "natural_variations": [
+    "a trike lost from a farm now pulls a food cart and loves it",
+    "a racing dodo, retired, has become a church's bell-ringer",
+    "a stego has been working as a gang's battering ram and the owner wants it back for her garden",
+    "the lookout has trained it too well: it squawks at its old owner too"
+  ],
+  "failure_conditions": [
+    "the dodo is taken by someone else first",
+    "the crew move the corner and take the dodo with them"
+  ],
+  "reusable_mechanics": [
+    "a lost pet trained to a new job by its finder",
+    "a creature that warns of police, owned by whoever holds it",
+    "a tailor whose work changes how a gang treats the wearer"
+  ],
+  "if_hostile": {
+    "harassed": "The lookout whistles; the dodo squawks the patrol warning and the corner's crew come out to see what the trouble is",
+    "attacked": "The lookout grabs the dodo and runs; the seamstress swings her handbag, heavy with a sewing tin, and does not miss",
+    "killed": "If she dies, the lookout carries the dodo to her door next morning; if he dies, the dodo follows the player and squawks at every patrol car, so the player looks guilty all day",
+    "after": "She sews a patch on every jacket on the corner: the player's face with a cross through it, and the crew know whom to stop"
+  },
+  "worth": [
+    "a trained lookout dodo that squawks when police come near",
+    "one of her jackets in the gang's colours, which lets the wearer cross that corner",
+    "a dodo egg traded for the lookout's goodwill and a favour on the corner",
+    "her mending: armour repaired at cost for as long as she remembers the player kindly"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "follow", "memory"],
+  "items": ["core:dodo_egg", "core:berry"],
+  "new_items": [
+    { "name": "pet name tag", "kind": "prop", "why": "proof of first ownership under the bandana; any lost-pet encounter can turn on one" },
+    { "name": "corner jacket", "kind": "wearable", "why": "her sewing in a gang's colours; that gang lets the wearer pass its corner" },
+    { "name": "lookout dodo", "kind": "pet", "why": "the trained dodo; a small companion that squawks when a police unit comes near" }
+  ],
+  "lines": [
+    "That's Biscuit. That's my Biscuit.",
+    "He's Capo now. He has a job.",
+    "Who sewed these? Did you sew these?",
+    "Squawk means cops. Two squawks means my cousin.",
+    "He's put on weight. You've been good to him."
+  ],
+  "hours": [10, 20]
+}

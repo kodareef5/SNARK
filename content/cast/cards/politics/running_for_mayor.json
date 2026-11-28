@@ -1,0 +1,37 @@
+{
+  "id": "politics:running_for_mayor",
+  "name": "He's running",
+  "pitch": "A candidate announces he is running for mayor, and his manager, a former track coach, makes him do it on foot through every street. A raptor pack sees a man running and joins in, and the manager reads it as momentum.",
+  "roles": [
+    { "role": "candidate", "who": "a candidate in a suit and running trainers, cast:jogger, already out of breath" },
+    { "role": "manager", "who": "his campaign manager in a tracksuit, driving a compact beside him and shouting splits" }
+  ],
+  "place": ["road", "sidewalk", "beat"],
+  "player": [
+    "Drive beside him as the press and ask questions he must answer while running",
+    "Run with him and lead the pack off down a side street",
+    "Throw raw meat at his back",
+    "Trip him"
+  ],
+  "escalates": "Tripped, he goes down in front of the pack, and the manager announces he has stopped running; the raptors stop too and turn to the player. Led clear, he finishes every street, wins by a mile, and keeps jogging through his victory speech because nobody told him to stop.",
+  "beats": [
+    "He declares to nobody and sets off",
+    "The manager drives alongside, calling his splits",
+    "Raptors fall in behind him, matching his pace",
+    "The player helps, harries, baits or trips him",
+    "He wins the race, both races, or neither"
+  ],
+  "tone": ["comic", "absurd", "political"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "emote", "speech", "talk", "give", "prey", "follow"],
+  "items": ["core:meat"],
+  "lines": [
+    "I am running for mayor!",
+    "Knees up! Voters can smell a slow candidate!",
+    "Sir, there are raptors in your peloton.",
+    "Twelve up! Points or raptors, I can't tell from here.",
+    "Nobody told me to stop. So I haven't."
+  ],
+  "hours": [7, 19]
+}

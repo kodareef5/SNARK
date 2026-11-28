@@ -1,0 +1,38 @@
+{
+  "id": "nightlife:midnight_proposal",
+  "name": "Ten seconds of white",
+  "pitch": "A man has planned to propose on a Las Vegas rooftop at the stroke of midnight, facing the amber ball. At midnight the ball runs its brightness test, the whole roof goes blind for ten seconds, and the ring goes over the rail.",
+  "roles": [
+    { "role": "suitor", "who": "a nervous man in a rented tux, a ring box in one hand and cue cards in the other" },
+    { "role": "partner", "who": "his girlfriend in a cocktail dress, who has guessed and is pretending not to" },
+    { "role": "photographer", "who": "a hired photographer told to stand in exactly the wrong place" }
+  ],
+  "place": ["rooftop", "landmark", "bar"],
+  "player": [
+    "Glide off the roof after the ring",
+    "Kneel in the blackout and propose to her yourself",
+    "Tell her at a quarter to twelve what he is about to do",
+    "Buy the photographer's picture and post it before he gets up"
+  ],
+  "escalates": "If the player proposes in the white and she says yes before her eyes clear, three people spend the next ten seconds working out who is engaged to whom, and the photographer sells the picture of it to both of them.",
+  "beats": [
+    "He mouths his cue cards; she studies the view, smiling",
+    "Midnight: he kneels as the ball flares white",
+    "Ten seconds blind; the ring box drops over the rail",
+    "Someone dives after it, someone kneels, someone sells the photo",
+    "She says yes, no, or yes to the wrong person"
+  ],
+  "tone": ["comic", "racy"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "fly", "carry", "trade"],
+  "items": ["core:frond_glider", "core:silica_pearls"],
+  "lines": [
+    "At midnight the whole Strip lights up for us. I checked.",
+    "It's the brightness test. Every night. It's on the room card!",
+    "Did somebody say yes? Who said yes? Who's kneeling?",
+    "I farmed that pearl myself! Forty dives!",
+    "Whoever's hand this is, it's a very nice hand."
+  ],
+  "hours": [23, 1]
+}

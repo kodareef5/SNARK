@@ -1,0 +1,95 @@
+{
+  "format": 2,
+  "id": "registry:written_off",
+  "name": "Written off",
+  "pitch": "Seamsure Mutual wrote off a trike hit by a bus and paid its owner in full. The trike lived, so as salvage it now belongs to the insurer's scrapyard, whose manager will sell it back for more than the payout, which the owner has spent on a parasaur that cannot plough.",
+  "roles": [
+    { "role": "owner", "who": "a market gardener, cast:worker, with a payout spent and a parasaur that eats the crops" },
+    { "role": "adjuster", "who": "Seamsure Mutual's loss adjuster, sharp and tidy, who wants the file closed and her error never found" },
+    { "role": "salvage", "who": "the scrapyard manager, who has the trike lifting cars and does not want to sell it at all" },
+    { "role": "trike", "who": "the written-off trike, healed, which walks to the yard fence whenever its old owner comes by" }
+  ],
+  "place": ["parking", "storefront", "quiet"],
+  "player": [
+    "Find the bus driver whose company's insurer should have paid",
+    "Swap the useless parasaur for the trike",
+    "Prove the write-off wrong and get the owner a second payout",
+    "Buy the trike as parts and hand it over assembled",
+    "Help the trike break out and walk home"
+  ],
+  "could_go": "The player notices the parasaur is a fine tow and a poor plough. The manager swaps the trike for it, the adjuster closes the file as parts exchanged, and each animal ends up in the job it is good at.",
+  "beats": [
+    "The owner leans on the yard fence; the trike leans on it from the other side",
+    "The manager quotes a price higher than the payout",
+    "The adjuster arrives with a clipboard and the word deceased",
+    "The parasaur eats the manager's potted fern",
+    "The trike goes home, stays, or is sold as parts"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["ownership-dispute", "institutional-conflict", "literal-rule", "conflicting-objectives", "competent-npc"],
+  "npc_objectives": [
+    { "role": "owner", "wants": "his trike back for less than he has" },
+    { "role": "adjuster", "wants": "the trike to stay dead on paper, so her write-off stands" },
+    { "role": "salvage", "wants": "a working trike for nothing, or a great price for it" },
+    { "role": "trike", "wants": "its old field and its old owner" }
+  ],
+  "without_player": "The owner comes every day with berries. The trike starts dragging the yard gate open. After a week the manager sells it back as parts at the payout price, and the adjuster files it as scrap returned.",
+  "interruptions": [
+    "The bus that hit the trike drives past, and the trike charges the fence",
+    "A Forkhorn Recovery trike pulls in with a wreck and the two trikes stare at each other",
+    "A second written-off animal, a stego, arrives at the yard, very much alive"
+  ],
+  "transferable_roles": [
+    "any insured tame or car can be the trike",
+    "a tribe's quartermaster can be the salvage man, holding raided tames",
+    "a claims investigator from another insurer can stand in for the adjuster"
+  ],
+  "persistent_effects": [
+    "the scrapyard sells written-off tames from then on, and the player can buy there",
+    "the adjuster remembers the player, as a fraud spotter or as a fraud",
+    "the parasaur, if swapped, lifts cars at the yard and waves its crest at the player"
+  ],
+  "natural_variations": [
+    "a boat declared sunk that is still afloat in the marina, rented out by the salvager",
+    "a man declared dead by his insurer, still alive and unable to buy anything",
+    "a house written off after a raid, rebuilt overnight by the people who raided it",
+    "a stolen car recovered after the payout, which now belongs to the insurer"
+  ],
+  "failure_conditions": [
+    "the trike is sold to someone else as a working tame",
+    "the owner gives up and learns to plough with the parasaur"
+  ],
+  "reusable_mechanics": [
+    "an insurer's write-off that turns a living tame into property of the insurer",
+    "a salvage yard that sells written-off tames and vehicles",
+    "an NPC who files insurance claims against the player"
+  ],
+  "if_hostile": {
+    "harassed": "The adjuster opens a file on the player there and then, writes down their face, and hands them a claim number for when they hurt themselves on the premises",
+    "attacked": "She files a claim against the player for injury, and for a week every Seamsure-insured shop adds a surcharge to the player's purchases",
+    "killed": "If the manager dies the trike walks home by itself, and the owner offers the player a thank-you that makes them both a little guilty. If the adjuster dies, her file goes to her sister, who has a grudge",
+    "after": "The sister is the adjuster on the player's next claim of any kind, and she reads every word of it"
+  },
+  "worth": [
+    "the trike as a tame, bought as parts below its value",
+    "a salvage voucher: first pick of written-off tames at the yard",
+    "a fraud spotter's fee from the adjuster for each wrong write-off the player finds",
+    "a cut of the second payout, from the bus company's insurer"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "follow", "memory", "follow_up"],
+  "items": ["core:berry"],
+  "new_items": [
+    { "name": "salvage tag", "kind": "document", "why": "marks a tame or vehicle as written off; it sells cheap at the yard and can be cleared by proving the write-off wrong" },
+    { "name": "insurance claim form", "kind": "document", "why": "lets a player or NPC claim against someone for damage; how NPCs answer violence with paperwork, and how players get paid for raids" }
+  ],
+  "lines": [
+    "He's deceased, sir. It says so in the file. In capitals.",
+    "He lifts a sedan in eleven seconds. I'm not selling for eleven hundred.",
+    "Then what's that eating berries out of my hand?",
+    "Parts. Four legs, three horns, one frill. Assembled, as a courtesy.",
+    "Your parasaur has eaten my fern. That's a separate claim."
+  ],
+  "hours": [9, 17]
+}

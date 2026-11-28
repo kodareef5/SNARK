@@ -1,0 +1,89 @@
+{
+  "format": 2,
+  "id": "transit:valet_tames",
+  "name": "Twelve tames, no tickets",
+  "pitch": "A hotel valet parked twelve expensive tames and his parasaur ate the claim tickets. Three owners arrive at once, and one of them has no tame here at all, just a week of feeding the best one through the fence.",
+  "roles": [
+    { "role": "valet", "who": "a quick, unflappable hotel valet, cast:worker, genuinely good with animals" },
+    { "role": "dentist", "who": "a retired dentist in golf clothes who owns a nervous raptor and swears it is the calm one" },
+    { "role": "chief", "who": "a tribe chief in a pressed shirt, late for a meeting, owner of a trike" },
+    { "role": "claimant", "who": "a smooth woman in sunglasses who says the big stego is hers; it is not, and she has done this before" },
+    { "role": "lot", "who": "twelve tames in the hotel's paddock: raptors, trikes, a parasaur, a stego" }
+  ],
+  "place": ["hotel", "parking", "storefront"],
+  "player": [
+    "Watch which tame goes to which owner's treat and point out the odd one",
+    "Tell the valet the stego came to her because she has been feeding it berries",
+    "Claim a tame yourself with a confident story",
+    "Blow a whistle and see half the lot come to you",
+    "Dig through the parasaur's dung for what is left of the tickets"
+  ],
+  "could_go": "The player spots the berry stains on the claimant's glove; the valet quietly gives her the parasaur instead, and she rides off on it before she notices.",
+  "beats": [
+    "The valet admits nothing and asks each owner to describe their tame",
+    "The dentist describes a raptor that does not exist",
+    "The claimant calls the stego by a name, and it comes",
+    "The real stego owner is an hour away, at the spa"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["ownership-dispute", "hidden-information", "competent-npc", "mistaken-identity"],
+  "npc_objectives": [
+    { "role": "valet", "wants": "every tame out to someone who will not sue, before the manager hears about the tickets" },
+    { "role": "dentist", "wants": "his raptor back, and to be told it was the best behaved" },
+    { "role": "chief", "wants": "any trike now; he will sort out whose it was later" },
+    { "role": "claimant", "wants": "the most valuable animal in the lot, on the strength of a week of berries" },
+    { "role": "lot", "wants": "whoever has the food" }
+  ],
+  "without_player": "The valet makes each owner call their tame. The stego trots to the claimant, the valet shrugs and hands it over, and the real owner arrives from the spa to an empty bay.",
+  "interruptions": [
+    "A wild raptor passes the paddock: every tame faces the fence and the owners stop arguing",
+    "A tour bus pulls in with twenty more guests who want their tames parked"
+  ],
+  "transferable_roles": [
+    "a nightclub coat check can hold the tames",
+    "any shopkeeper with a paddock can be the valet"
+  ],
+  "persistent_effects": [
+    "the claimant turns up at other valet stands across the city, always beside the most valuable tame",
+    "the hotel's valet stand gives out paper tickets from then on, and the parasaur wears a muzzle"
+  ],
+  "natural_variations": [
+    "a casino valet with pteranodons on the roof",
+    "a wedding venue where the tames are all wearing ribbons and look identical",
+    "Dozehaven Motor Court, whose valet has a sign: wake-up calls go to the new owners"
+  ],
+  "failure_conditions": [
+    "all three owners leave with a tame each, right or wrong",
+    "the paddock gate is opened and the lot scatters"
+  ],
+  "reusable_mechanics": [
+    "tames that follow food rather than their owner",
+    "a grifter who appears across unrelated cards beside valuable things"
+  ],
+  "if_hostile": {
+    "harassed": "The valet hands the player a ticket for the parasaur, which has strong opinions about strangers",
+    "attacked": "He whistles once and the protective half of the lot comes to his side",
+    "killed": "The hotel files a claim against the player for twelve tames and a valet, and the owners each add their own",
+    "after": "Valets and doormen across the city refuse to park the player's tames or cars for a day, and the claimant thanks the player warmly for the cover"
+  },
+  "worth": [
+    "a tip from each owner who leaves with the right tame",
+    "a valet claim ticket that lets the player park one tame at this hotel for free, guarded",
+    "information: where the claimant sells what she takes",
+    "bad luck: claim the wrong tame and it bolts for home in the middle of the night, with your saddle"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "follow", "ride", "memory"],
+  "new_items": [
+    { "name": "valet claim ticket", "kind": "document", "why": "the lost tickets, and the reward: a token that parks one tame or car under guard at a hotel" },
+    { "name": "tame whistle", "kind": "tool", "why": "the call that brings half the lot; useful anywhere for calling a group of tames to the player" }
+  ],
+  "lines": [
+    "Describe your animal for me, sir. In your own words.",
+    "He's grey. He's got a tail. He loves me.",
+    "Pebble! Come to mummy!",
+    "That stego has never been called Pebble in its life."
+  ],
+  "hours": [10, 23]
+}

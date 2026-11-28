@@ -1,0 +1,35 @@
+{
+  "id": "quarry:man_in_the_rock",
+  "name": "The man in the rock",
+  "pitch": "A miner leaned on a boulder and slipped halfway inside it, and he is still in there, talking, fine, a little bored. The rescue manual says to free a trapped man by removing the rock, so the rescuer starts harvesting him out one stone at a time.",
+  "roles": [
+    { "role": "trapped", "who": "a miner clipped waist-deep into a boulder, cast:worker, eating his lunch inside it" },
+    { "role": "rescuer", "who": "a rescue tech with a metal pick and a binder, cast:worker, reading step one aloud" }
+  ],
+  "place": ["construction", "wilds", "road"],
+  "player": [
+    "Mine the boulder yourself, faster and worse",
+    "Sell the boulder, with him in it, to a passing vendor",
+    "Push the boulder into the river and call it a rescue",
+    "Climb into the rock beside him"
+  ],
+  "escalates": "Every swing drops stone and one of his things. Mined flat, the rock gives forty stone, a hard hat and a lunch pail, and no miner. Then he waves from a different rock across the quarry and asks them to please start over.",
+  "beats": [
+    "He waves from inside the boulder; his legs are somewhere else",
+    "The tech reads the manual aloud and starts swinging",
+    "Stone drops, then his boot, then his wallet",
+    "The rock is gone, and so is he",
+    "He calls out from another rock, or pops out on the road"
+  ],
+  "tone": ["dark", "absurd", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "mine", "harvest", "trade", "carry", "follow_up"],
+  "items": ["core:pick_metal", "core:stone"],
+  "lines": [
+    "I'm fine. It's roomy. There's a draft from somewhere below.",
+    "Step one. Remove the rock from the man.",
+    "That was my boot. Keep going.",
+    "Over here! No, the other rock!"
+  ]
+}

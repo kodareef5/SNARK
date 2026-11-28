@@ -1,0 +1,69 @@
+{
+ "format": 2,
+ "id": "ordinary:spare_key",
+ "name": "The spare key",
+ "pitch": "A woman holding her away neighbour's spare key smells smoke from his house just as a man at the door says he is the neighbour's cousin and needs to get in. He is the cousin, and he has come for an egg he says he was promised.",
+ "roles": [
+  {"role": "neighbour", "who": "a careful retired schoolteacher with the spare key, cast:pedestrian"},
+  {"role": "cousin", "who": "a smooth, plausible man with a family photo on his phone, cast:pedestrian"}
+ ],
+ "place": ["sidewalk", "quiet", "apartment"],
+ "player": [
+  "Hold the key and go in with her",
+  "Radio the away neighbour and ask about the cousin",
+  "Kick the door in before either decides",
+  "Back the cousin's story, or doubt it out loud"
+ ],
+ "could_go": "Inside, the smoke is a jerky drier left on beside an incubator. The cousin carries the egg out in a towel; the neighbour writes down his plate, just in case.",
+ "beats": [
+  "She sniffs at the neighbour's window and frowns",
+  "The cousin walks up, says the neighbour's name and asks for the key",
+  "She keeps the key in her fist and asks him questions only family would know",
+  "They go in together, or she calls someone, or he leaves"
+ ],
+ "tone": ["comic", "wholesome"],
+ "size": "micro",
+ "repeat": "sometimes",
+ "mechanisms": ["hidden-information", "transferable-authority", "social-obligation", "timing-dependency"],
+ "npc_objectives": [
+  {"role": "neighbour", "wants": "to save the house without being the one who let a thief in"},
+  {"role": "cousin", "wants": "the rex egg before it cooks, and before his cousin changes his mind"}
+ ],
+ "without_player": "She lets him in only as far as the kitchen, they switch off the drier together, and he leaves with the egg and a list of her questions he got right.",
+ "interruptions": [
+  "A neighbourhood watch member radios in a suspicious man at number 12, and both of them have to explain to her too"
+ ],
+ "transferable_roles": ["any two neighbours", "a landlord can be the one with the key"],
+ "persistent_effects": [
+  "the away neighbour comes home and thanks or blames whoever was there, by name",
+  "the cousin turns up in later scenes, sometimes honest, sometimes not"
+ ],
+ "natural_variations": [
+  "the cousin is a burglar who memorised the family from social media",
+  "the smoke is a real fire and there is no time to check",
+  "the egg hatches in the cousin's arms on the doorstep"
+ ],
+ "failure_conditions": ["the smoke stops by itself", "the cousin gives up and drives off"],
+ "reusable_mechanics": ["a key that grants entry and blame together", "a claim that is true and still suspicious"],
+ "if_hostile": {
+  "harassed": "She locks herself in her own house and talks to the player through the letterbox",
+  "attacked": "The cousin runs; she hits the panic button on her watch radio and the whole street hears",
+  "killed": "The key falls on the step; the cousin picks it up, which looks bad for him later",
+  "after": "The street's watch has the player's description, and the away neighbour's house stays locked to them for good"
+ },
+ "worth": [
+  "the neighbour gives the player a spare key to her own shed, with tools in it",
+  "a bag of the away neighbour's jerky as thanks",
+  "the rex egg, if the player takes the cousin's side, and the cousin's grudge if they do not"
+ ],
+ "needs": ["walk", "speech", "emote", "talk", "give", "memory", "follow_up"],
+ "items": ["core:rex_egg", "core:jerky"],
+ "new_items": [
+  {"name": "spare key", "kind": "document", "why": "opens one NPC door or shed; handing one over is a sign of trust, and it can be lost or copied"}
+ ],
+ "lines": [
+  "What is his mother's name? His middle name? His dog?",
+  "Lorraine, Albert, and he doesn't have a dog, he has a stego.",
+  "Do you smell that? That's breakfast or a fire."
+ ]
+}

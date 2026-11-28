@@ -1,0 +1,34 @@
+{
+  "id": "crooks:no_questions",
+  "name": "No questions asked",
+  "pitch": "A fence's sign promises NO QUESTIONS ASKED, so he asks none and answers none, not even the price. Every deal is done by pointing, and a detective has just walked up with a great many questions.",
+  "roles": [
+    { "role": "fence", "who": "a fence in a cardigan behind a folding table of stolen radios and spyglasses, cast:vendor, silent as a lizard" },
+    { "role": "detective", "who": "a plain-clothes detective, cast:cop, who thinks he is being clever" }
+  ],
+  "place": ["storefront", "cart", "parking"],
+  "player": [
+    "Sell him something stolen, by pointing",
+    "Lift the detective's radio and sell it to the fence in front of him",
+    "Ask him how much twenty times in a row",
+    "Answer every one of the detective's questions for him, wrongly"
+  ],
+  "escalates": "Sold his own radio, the detective buys it back from the fence by pointing, gets so good at it that he quits the force, and sets up a silent stall next door. The two of them stare at each other all afternoon.",
+  "beats": [
+    "He sits behind the table and points at his sign",
+    "A buyer tries to haggle and gets a shrug",
+    "The detective arrives and asks, and asks",
+    "A deal by mime, an arrest, or a second silent stall"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "trade", "give"],
+  "items": ["core:radio", "core:spyglass", "core:gps", "core:ingot"],
+  "lines": [
+    "Where did this come from? Nod if it came from a tribe.",
+    "How much? Is that a three, or a raptor?",
+    "That's my radio. I'm offering four ingots. For my radio.",
+    "He's not answering, Sarge. On principle."
+  ]
+}

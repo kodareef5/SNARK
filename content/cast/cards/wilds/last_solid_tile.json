@@ -1,0 +1,38 @@
+{
+  "id": "wilds:last_solid_tile",
+  "name": "Survey to the edge",
+  "pitch": "A county cartographer is surveying the city limits and needs someone to hold the striped staff on the last solid tile. His last three assistants are on the map as small crosses, and his fourth has just stepped off the Rim Fare coach to the edge.",
+  "roles": [
+    { "role": "cartographer", "who": "an old county surveyor with a tripod level and a waterproof notebook, cast:worker" },
+    { "role": "assistant", "who": "his fourth assistant, a nervous intern with a striped staff, cast:pedestrian" },
+    { "role": "driver", "who": "a Rim Fare Coaches driver who waits at the edge exactly four minutes, then leaves" }
+  ],
+  "place": ["wilds", "road", "quiet", "spawn"],
+  "player": [
+    "Take the staff yourself and see how far you get",
+    "Nudge the intern one step further, for accuracy",
+    "Hold the staff on a path that draws something rude on the county map",
+    "Lay a foundation past the edge so the city limit has to move",
+    "Fly the survey drone over the edge and report what is down there"
+  ],
+  "escalates": "A foundation past the edge moves the city limit, so the coach extends its route to the new last tile and drives out onto it. The map is printed with the player's foundation as the end of the world, and a rude shape on it if the player drew one, and it goes up on every bus stop the next morning.",
+  "beats": [
+    "The coach drops the intern at the edge and starts its four minutes",
+    "The cartographer sights the staff and waves the intern back a step, then another",
+    "The edge is found, by the staff or by the intern",
+    "The coach leaves with everyone, with fewer, or onto the player's foundation",
+    "Next day the new county map is up at bus stops, as the player left it"
+  ],
+  "tone": ["absurd", "comic", "dark"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "drive", "fly", "follow", "memory", "follow_up"],
+  "lines": [
+    "Hold it plumb. Plumb! The world doesn't end crooked.",
+    "Step back. Bit more. Bit more. And that's a little cross.",
+    "Mark it: solid, solid, solid, regrettably not.",
+    "The end is a scheduled stop. Four minutes, then I'm gone.",
+    "Is this tile solid? Asking officially. Please answer officially."
+  ],
+  "hours": [7, 17]
+}

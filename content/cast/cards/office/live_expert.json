@@ -1,0 +1,38 @@
+{
+  "id": "office:live_expert",
+  "name": "Our expert on the scene",
+  "pitch": "A news crew goes live by the landmark with the city's leading dinosaur behaviourist, a grazing trike herd behind him. He has written four books on them and has never been this close to one, and the camera keeps rolling while he finds out.",
+  "roles": [
+    { "role": "expert", "who": "a behaviourist in tweed, cast:pedestrian, holding a book with his own face on it" },
+    { "role": "reporter", "who": "a reporter who smiles through anything" },
+    { "role": "camera", "who": "a camera operator, cast:worker, who will not stop filming for any reason" }
+  ],
+  "place": ["landmark", "park", "plaza"],
+  "player": [
+    "Walk into shot and wave behind him",
+    "Hand him raw meat and say trikes love it",
+    "Ride a tamed trike through the shot",
+    "Throw a stone at the biggest trike, live"
+  ],
+  "escalates": "Startled, the herd charges. The expert sprints, the reporter keeps talking while running, and the operator follows the trikes instead of the people. The clip plays on the city's screens that night, slowed down, between ads.",
+  "beats": [
+    "The crew sets up; the reporter checks her teeth in the lens",
+    "Live: he explains why the herd is no threat",
+    "The player walks in, feeds, rides or provokes",
+    "The herd reacts, and so does his career",
+    "The clip runs on the screens that night"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "give", "ride", "crowd", "memory"],
+  "items": ["core:meat", "core:stone"],
+  "lines": [
+    "They sense fear. Which is why I bring none.",
+    "Ignore the horns. The horns are mostly decorative.",
+    "Doctor, it's behind you. Doctor? We're live, Doctor.",
+    "Keep rolling! Forget the doctor, get the trike!",
+    "I wrote the book! It was about a different animal!"
+  ],
+  "hours": [8, 18]
+}

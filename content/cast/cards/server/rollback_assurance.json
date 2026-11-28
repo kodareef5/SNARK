@@ -1,0 +1,38 @@
+{
+  "id": "server:rollback_assurance",
+  "name": "Nothing counts today",
+  "pitch": "A meek accountant has bought a certificate swearing the server rolls back at three, so nothing he does before then counts. He kisses the barista, quits his job and keys a tribe leader's helicopter, and at three the clock just ticks on.",
+  "roles": [
+    { "role": "accountant", "who": "a meek accountant with a framed certificate under his arm, cast:worker" },
+    { "role": "salesman", "who": "a salesman in a two-tone suit selling Yesterday Again certificates from a briefcase, cast:vendor" },
+    { "role": "barista", "who": "the barista from the cart on the plaza, who did not see it coming, cast:vendor" },
+    { "role": "leader", "who": "a tribe leader whose helicopter is parked on the plaza, cast:gang_teal" }
+  ],
+  "place": ["plaza", "cart", "parking"],
+  "player": [
+    "Tell him the rollback has moved to four, so he keeps going",
+    "Join in, on the grounds that none of it counts",
+    "Sell him a second certificate for tomorrow",
+    "Point the tribe leader at him at one minute to three"
+  ],
+  "escalates": "At three nothing rolls back. The tribe leader comes for him, the barista comes back for a second kiss, and the salesman is caught selling him a certificate for four. The accountant chases the salesman across the plaza with the frame.",
+  "beats": [
+    "The salesman hands over a certificate and taps his watch",
+    "The accountant does one bold thing, then a bolder one",
+    "The player pushes him further, warns someone, or joins in",
+    "Three o'clock comes and nothing happens",
+    "Everyone he wronged arrives at once"
+  ],
+  "tone": ["comic", "racy"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "follow", "memory", "crowd"],
+  "lines": [
+    "It's two-forty. None of this is happening.",
+    "I've loved you since the first wipe. Don't worry, you won't remember.",
+    "Do anything. Undo everything. Ten dollars, frame extra.",
+    "Three o'clock. Any second. Any second now.",
+    "It says server time. I can't tell you which server."
+  ],
+  "hours": [12, 16]
+}

@@ -82,12 +82,19 @@ test("every Cast setting takes hold live within seconds (CastModelKey is read wi
   h.run(1000);
   const set: [string, string, keyof typeof h.host.cast.cast.settings, string | number | boolean][] = [
     ["CastEnabled", "true", "enabled", true], ["CastSize", "77", "size", 77], ["CastActivity", "0.5", "activity", 0.5], ["CastSpikiness", "0.2", "spikiness", 0.2],
-    ["CastMaxBodies", "33", "maxBodies", 33], ["CastMaxPerPlayer", "5", "maxPerPlayer", 5], ["CastCrowdMax", "44", "crowdMax", 44], ["CastHostility", "1", "hostility", 1],
+    ["CastMaxBodies", "33", "maxBodies", 33], ["CastWalkersMost", "55", "walkersMost", 55], ["CastCrowdMax", "44", "crowdMax", 44], ["CastHostility", "1", "hostility", 1],
     ["CastHostileCooldown", "600", "hostileCooldown", 600], ["CastModel", "", "model", ""], ["CastCallsPerHour", "12", "callsPerHour", 12], ["CastHourlyBatch", "9", "hourlyBatch", 9],
+    ["CastTickBudgetMs", "2.5", "tickBudgetMs", 2.5], ["CastLateBudget", "0.1", "lateBudget", 0.1],
   ];
   for (const [name, value] of set) expect([name, h.host.setSetting(name, value)]).toEqual([name, ""]);
+  expect(h.host.setSetting("CastLevelHeads", "0,5,10,20,40")).toBe("");
   h.run(6000);
   for (const [name, , field, want] of set) expect([name, h.host.cast.cast.settings[field]]).toEqual([name, want]);
+  expect(h.host.cast.cast.settings.levelHeads).toEqual([0, 5, 10, 20, 40]);
+  // Heads that are not five rising numbers read as the default.
+  expect(h.host.setSetting("CastLevelHeads", "lots")).toBe("");
+  h.run(6000);
+  expect(h.host.cast.cast.settings.levelHeads).toEqual([0, 8, 25, 70, 200]);
   // No model and no CastModelKey: the planner is off and Cast runs on its rules.
   expect(h.host.rules.text("CastModelKey")).toBe("");
   expect(h.host.cast.gate.ask).toBeNull();

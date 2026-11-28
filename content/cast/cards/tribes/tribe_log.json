@@ -1,0 +1,37 @@
+{
+  "id": "tribes:tribe_log",
+  "name": "Reading the tribe log",
+  "pitch": "At the monthly tribe meeting in a parking lot, the eldest member reads last month's tribe log aloud, entry by entry. It starts with who left a door open and works down to who demolished the toilet with someone still in it, and then to the player.",
+  "roles": [
+    { "role": "elder", "who": "the tribe's eldest, reading glasses on a chain, the log on a phone held at arm's length" },
+    { "role": "members", "who": "six members on folding chairs, each of whom wrote some of it" },
+    { "role": "darren", "who": "Darren, who demolished the toilet, sitting very still" }
+  ],
+  "place": ["parking", "plaza", "quiet"],
+  "player": [
+    "Sit in and heckle each entry",
+    "Be in the log yourself, as the stranger who killed their dodo",
+    "Confess loudly to an entry you did not do",
+    "Leave a fresh dung on the elder's chair while he stands to read"
+  ],
+  "escalates": "When the log reaches the night the player killed their dodo, the whole meeting turns round. Confess to something worse and they vote the player in on the spot; deny it and Darren, grateful the blame has moved, leads the chase.",
+  "beats": [
+    "The elder opens the log and clears his throat",
+    "Small entries: a door, a missing berry, a raptor in the pool",
+    "Big entries: the toilet, a tame killed by its own tribe",
+    "The player's name comes up, and the meeting turns",
+    "It ends in a vote, a chase or a group hug"
+  ],
+  "tone": ["crude", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "memory", "crowd"],
+  "items": ["core:feces_medium"],
+  "lines": [
+    "Day four hundred and twelve. Three fourteen a.m. Darren demolished Toilet.",
+    "There was a sign on the door, Darren. The sign said OCCUPIED.",
+    "Your Dodo, Mr Feathers, was killed by a stranger. Who here knows a stranger?",
+    "Next. Somebody tamed a compy and named it Tax Return."
+  ],
+  "hours": [17, 22]
+}

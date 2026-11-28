@@ -1,0 +1,79 @@
+{
+ "format": 2,
+ "id": "institutions:neighbourhood_association",
+ "name": "The neighbourhood association",
+ "pitch": "A residents' association meets to make a local tribe take down its spike wall, which clashes with the street. The polite man at the back who writes down exactly what the tribe may build, at every meeting, is a raider.",
+ "roles": [
+  {"role": "chair", "who": "the association chair, a shrewd estate agent who can end any argument in a vote, cast:pedestrian"},
+  {"role": "tribesman", "who": "the tribe's spokesman, raided twice this year, with drawings of the new wall, cast:pedestrian"},
+  {"role": "raider", "who": "a grey-haired man who brings biscuits and asks very precise questions, cast:pedestrian"}
+ ],
+ "place": ["office", "quiet", "park"],
+ "player": [
+  "Ask the polite man why he wants the wall's height in metres",
+  "Buy his notes, or sell the tribe what is in them",
+  "Propose disguising the turrets as birdbaths, so both sides win",
+  "Join the raider's crew for the night the plans come true",
+  "Vote, since the player lives on the street too"
+ ],
+ "could_go": "The association approves a wall in heritage brick, prints the plans in the newsletter, and the polite man thanks everyone. A week later the tribe's wall is breached at the one soft spot the plans showed.",
+ "beats": [
+  "The chair calls the meeting to order and reads a complaint about the spikes",
+  "The tribesman unrolls the wall drawings and explains the two raids",
+  "The polite man asks how thick the gate will be, for the minutes",
+  "The chair finds a compromise and takes a vote",
+  "The polite man folds his notes and offers the last biscuit"
+ ],
+ "tone": ["comic", "political"],
+ "size": "group",
+ "repeat": "sometimes",
+ "mechanisms": ["hidden-information", "institutional-conflict", "competent-npc", "conflicting-objectives", "persistent-investigation"],
+ "npc_objectives": [
+  {"role": "chair", "wants": "house prices up, the meeting short, and nobody suing the association"},
+  {"role": "tribesman", "wants": "a wall high enough to stop the third raid"},
+  {"role": "raider", "wants": "the tribe's building plans in writing, approved, and public"}
+ ],
+ "without_player": "The wall is approved in brick and printed in the newsletter. The polite man raids it eight days later and comes to the next meeting with biscuits, to hear what they rebuild.",
+ "interruptions": [
+  "The tribe's turret fires at a dodo on the lawn outside, mid-vote, which settles the noise item on the agenda"
+ ],
+ "transferable_roles": ["any NPC tribe can be the one with the wall", "a city planning office can hold the meeting", "a gang can send the spy"],
+ "persistent_effects": [
+  "the tribe's compound changes by what was approved, and may be raided days later",
+  "the newsletter prints the minutes, and the player's name, if they spoke",
+  "the polite man turns up at other meetings across the city, always taking notes"
+ ],
+ "natural_variations": [
+  "the chair knows who he is and lets him stay, because raids lower prices and she is buying",
+  "two raiders from rival crews sit at opposite ends and both take notes",
+  "the tribe sends a fake set of drawings on purpose"
+ ],
+ "failure_conditions": ["the meeting is not quorate", "the tribe moves away"],
+ "reusable_mechanics": ["public rules that leak private plans", "minutes that record who said what", "a spy who keeps coming back"],
+ "if_hostile": {
+  "harassed": "The chair rules the player out of order, and the minutes record their name, address and exact words",
+  "attacked": "The tribesman's turrets cover the hall door; the polite man is under the table and out the back first",
+  "killed": "The polite man picks up the dead person's copy of the plans on his way out",
+  "after": "The association sends letters to the player's base about its look; they have no force, but the neighbours believe they do and are cold to the player"
+ },
+ "worth": [
+  "the raider's notes, a map pin to a weak point in an NPC compound",
+  "the tribe's thanks for unmasking him, a turret at cost",
+  "a cut of the raid, if the player joins the polite man's crew",
+  "a seat on the association, which hears every building plan on the street"
+ ],
+ "needs": ["walk", "speech", "emote", "talk", "trade", "crowd", "memory", "follow_up"],
+ "items": ["core:spyglass", "core:c4"],
+ "new_items": [
+  {"name": "meeting minutes", "kind": "document", "why": "a record of who said and planned what; spies buy them, and a player's own name in them can follow them"},
+  {"name": "birdbath turret cover", "kind": "structure", "why": "a cosmetic shell that makes a turret look like a garden ornament; useful for any base that wants to look harmless"}
+ ],
+ "lines": [
+  "Item four. The spikes. Again.",
+  "Could I ask, for the minutes, how thick the gate will be?",
+  "Two raids since March. I'd like spikes, please.",
+  "Heritage brick. All in favour.",
+  "Lovely meeting. Same time next month? I'll bring biscuits."
+ ],
+ "hours": [18, 22]
+}

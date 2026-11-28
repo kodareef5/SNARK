@@ -1,0 +1,85 @@
+{
+  "format": 2,
+  "id": "business:proof_of_delivery",
+  "name": "Proof of delivery",
+  "pitch": "A courier must get a signature inside a Cast tribe's compound. The owner is out, the turrets are live, and the neighbour offers to sign, a little too keenly, for a parcel the owner says she must not touch.",
+  "roles": [
+    { "role": "courier", "who": "a courier from Plumbfall Parcel, cast:worker, paid only for signed deliveries" },
+    { "role": "neighbour", "who": "the woman next door, very helpful, who has been signing for his parcels for months" },
+    { "role": "owner", "who": "the compound's tribe leader, on the phone from the dentist, mouth full of cotton" },
+    { "role": "turrets", "who": "two auto-turrets on the Cast compound wall, which do not take parcels" }
+  ],
+  "place": ["quiet", "sidewalk", "storefront"],
+  "player": [
+    "Carry the parcel in under turret fire",
+    "Sign as the neighbour, or as the owner",
+    "Call the owner and translate what he is saying",
+    "Open the parcel and see why she wants it"
+  ],
+  "could_go": "The courier reads her company's fine print: a roof counts as a door. She lobs the parcel over the wall, a turret shoots it, and she photographs the hole as proof of delivery.",
+  "beats": [
+    "The courier rings, steps toward the gate, and a turret turns",
+    "The neighbour appears with her pen already out",
+    "The owner phones, saying something nobody understands",
+    "The parcel goes over the wall, to the neighbour, or into the player's hands"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["literal-rule", "conflicting-objectives", "hidden-information", "competent-npc"],
+  "npc_objectives": [
+    { "role": "courier", "wants": "a signature or a proof she can be paid for, without being shot" },
+    { "role": "neighbour", "wants": "the parcel, because she knows what is in it" },
+    { "role": "owner", "wants": "his parcel kept from the neighbour until he gets home in two hours" },
+    { "role": "turrets", "wants": "nothing alive inside the wall" }
+  ],
+  "without_player": "The courier lets the neighbour sign but keeps the parcel, and leaves a card. The owner comes home, finds the card in the neighbour's hand, and the two of them stand at the fence until dark.",
+  "interruptions": [
+    "A raptor walks past the wall and both turrets swing to it; the gate is unwatched for six seconds",
+    "A second courier, from a rival firm, arrives with a parcel for the neighbour"
+  ],
+  "transferable_roles": [
+    "a process server delivering papers",
+    "a pizza driver to a gang hideout"
+  ],
+  "persistent_effects": [
+    "a player who delivered gets courier jobs from Plumbfall, with a delivery slip each",
+    "a player who opened the parcel is known to both the owner and the neighbour, as a friend or a thief"
+  ],
+  "natural_variations": [
+    "the parcel is an egg, and it is starting to hatch",
+    "the neighbour is the owner's ex, and the parcel is his new ring",
+    "the compound has a guard rex instead of turrets"
+  ],
+  "failure_conditions": [
+    "the owner comes home",
+    "the courier's route time runs out"
+  ],
+  "reusable_mechanics": [
+    "a delivery that has to get inside defences",
+    "a Cast compound with turrets, never a real player's base"
+  ],
+  "if_hostile": {
+    "harassed": "The courier hands the player the parcel and a pen and says it is their problem now",
+    "attacked": "She uses the parcel as a shield and runs behind the turret's line of fire",
+    "killed": "The neighbour signs for the courier's whole van",
+    "after": "Plumbfall marks the player's address: their parcels arrive through the roof"
+  },
+  "worth": [
+    "a delivery tip and a courier job card",
+    "the parcel itself, by luck: an egg, a blueprint, or the neighbour's love letters",
+    "the tribe's favour: a player who protected the parcel can trade at the compound gate"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "carry", "shoot", "memory"],
+  "new_items": [
+    { "name": "delivery slip", "kind": "document", "why": "the courier's proof; a signed slip pays out, and a stolen one lets you collect someone's parcel" },
+    { "name": "sealed parcel", "kind": "prop", "why": "the thing everyone wants; opens to a random item, so carrying or stealing one is a gamble" }
+  ],
+  "lines": [
+    "Plumbfall Parcel. I need a signature. Please don't shoot.",
+    "I'll sign! I always sign for him.",
+    "Mmf nnf gnn her mmf!",
+    "The roof counts as a door. It's in the terms."
+  ],
+  "hours": [9, 17]
+}

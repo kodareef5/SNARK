@@ -1,0 +1,39 @@
+{
+  "id": "neighbours:dung_fertilizer",
+  "name": "Forty a bag",
+  "pitch": "Every night a neighbour's brachio leaves a heap on one man's lawn, and every morning the HOA fines him for it. Today he has bagged it and called it fertilizer, and the HOA president is third in the queue for his prize roses.",
+  "roles": [
+    { "role": "seller", "who": "a man in rubber boots behind a folding table, cast:pedestrian, sign reads ORGANIC LOCAL LARGE" },
+    { "role": "president", "who": "the HOA president, holding the fine he wrote yesterday and a twenty" },
+    { "role": "walker", "who": "the brachio's owner, cast:pedestrian, who walks it at dawn and never looks back" }
+  ],
+  "place": ["sidewalk", "queue", "quiet"],
+  "player": [
+    "Buy the last bag right in front of the president",
+    "Tell the president where the bags come from, loudly",
+    "Feed the brachio berries so it makes more stock",
+    "Tip a bag onto the president's cream car",
+    "Set up next door and sell your own tame's droppings cheaper"
+  ],
+  "escalates": "A bag tipped on the president's car makes him the joke of the street, and the seller is made president by a show of hands. His first act is to fine the brachio's owner, who pays in more stock.",
+  "beats": [
+    "The brachio strolls by and leaves the morning's stock",
+    "He shovels it, bags it and prices it",
+    "A queue forms, and the president is in it",
+    "The president learns what is in the bag, or buys three anyway",
+    "The seller is fined, paid, or elected"
+  ],
+  "tone": ["crude", "obnoxious"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "queue", "trade", "give", "harvest", "crowd"],
+  "items": ["core:feces_massive", "core:berry"],
+  "lines": [
+    "Forty a bag. Sixty if you watched it happen.",
+    "This is a violation. Is there a bulk price?",
+    "Organic. Local. Still warm.",
+    "Yesterday you fined me for this. Today you're in line for it.",
+    "That's not smell, sir. That's provenance."
+  ],
+  "hours": [6, 12]
+}

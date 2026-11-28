@@ -1,0 +1,88 @@
+{
+  "format": 2,
+  "id": "wild_work:sold_twice",
+  "name": "Sold twice",
+  "pitch": "A fire lookout sells radio calls when she spots something worth hunting. This morning she saw an alpha trike and sold it to two hunting parties a minute apart, on two channels, and from her tower she can watch both of them coming.",
+  "roles": [
+    { "role": "lookout", "who": "a fire lookout in a tower above the woods, cast:worker, with Fen & Frill field glasses, two radios and a thermos" },
+    { "role": "jeep", "who": "two hunters in a patrol jeep, cast:worker, quick, loud and heavily armed" },
+    { "role": "trapper", "who": "an old trapper with a crossbow of tranq darts, cast:worker, slow and careful, who wants the trike alive" }
+  ],
+  "place": ["wilds", "road", "quiet"],
+  "player": [
+    "Climb the tower and buy the next call",
+    "Tell one party about the other",
+    "Get to the trike before both of them",
+    "Buy both channels off the lookout for the day",
+    "Sit with the lookout and watch it play out"
+  ],
+  "could_go": "The player buys a third call and arrives first. The lookout radios both parties, kindly, that someone is already there, and sells each of them the player's position.",
+  "beats": [
+    "A woman on a tower talks into two radios, one in each hand",
+    "A jeep turns off the road at speed",
+    "An old man on foot turns off a different track and goes toward the water",
+    "The jeep reaches the trike first and the trike bolts",
+    "The trike runs to the water, where someone is waiting"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "often",
+  "mechanisms": ["hidden-information", "competing-services", "competent-npc", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "lookout", "wants": "every sighting sold as many times as it will bear" },
+    { "role": "jeep", "wants": "the alpha's trophy and its saddle-ready hide, today" },
+    { "role": "trapper", "wants": "the alpha alive and tamed, without a scratch on it" }
+  ],
+  "without_player": "The jeep gets there first and wounds the trike, which runs to the river, where the trapper has waited since dawn because he knows trikes. He tames it. The lookout sells the jeep a call on a rex as an apology, and it really is a rex.",
+  "interruptions": [
+    "A supply drop comes down between the parties, and both forget the trike for a minute",
+    "Smoke on the ridge: the lookout drops both radios for the fire phone, and the hunts go on blind"
+  ],
+  "transferable_roles": [
+    "a harbour master selling shoal sightings to fishing boats",
+    "a rooftop window cleaner selling raid sightings to two tribes",
+    "any gang member with a view and a phone"
+  ],
+  "persistent_effects": [
+    "a player who bought calls gets offered them by radio for a week",
+    "the two parties stop buying from her and start paying the player to watch for them",
+    "the trapper's tamed alpha turns up later hauling wood, and remembers who helped"
+  ],
+  "natural_variations": [
+    "a dock worker selling the hour of a cargo ship to two smuggling crews",
+    "a pteranodon rider selling supply drop landings from the air",
+    "a hotel bellhop selling a guest's room number to both her ex-husbands",
+    "a lifeguard selling the spot where a rich swimmer dropped her necklace"
+  ],
+  "failure_conditions": ["the trike wanders out of her sight", "a party works out she sold it twice and comes for her radios"],
+  "reusable_mechanics": [
+    "an NPC who sees far and sells what she sees as map pins",
+    "one piece of information sold to rivals who then race",
+    "a creature sighting worth more because it is fresh"
+  ],
+  "if_hostile": {
+    "harassed": "She calls the player in on both channels as a creature worth hunting, with level",
+    "attacked": "She is up sixty feet on the only ladder, and she pulls the ladder up",
+    "killed": "Both radios go quiet; both parties stop the hunt and drive back to find out why, and they find the player",
+    "after": "Every lookout on the ridge knows the player's coat; for a week every call that gives the player's position goes out free, to anyone listening"
+  },
+  "worth": [
+    "a call: a map pin to a high-level creature, good for ten minutes",
+    "a share in the alpha trike, from the trapper, for keeping the jeep away",
+    "her old field glasses, which read a creature's level at range",
+    "a standing deal: a free call each day while the player keeps her tower stocked with water"
+  ],
+  "needs": ["walk", "drive", "speech", "talk", "trade", "hunt", "shoot", "follow", "memory"],
+  "items": ["core:spyglass", "core:radio", "core:dart_tranq", "core:crossbow"],
+  "new_items": [
+    { "name": "hunt call", "kind": "document", "why": "a sold sighting, a map pin to a creature that goes stale in ten minutes; lookouts, trackers and gossips can all sell them" },
+    { "name": "level glasses", "kind": "tool", "why": "field glasses that show a wild creature's kind and level at range; a hunter's reason to visit the lookout" }
+  ],
+  "lines": [
+    "Big one. Alpha trike, north creek. Go now.",
+    "Big one. Alpha trike, north creek. Go now.",
+    "You two should really meet.",
+    "That's a fresh call, sir. Freshness is extra."
+  ],
+  "hours": [6, 14]
+}

@@ -1,0 +1,44 @@
+{
+  "id": "server:till_wipe",
+  "name": "Till wipe do us part",
+  "pitch": "A Strip chapel sells weddings that last until the next wipe, and one couple has married there every wipe for seven wipes. Tonight, an hour before the wipe, the bride finds the groom's booking for the slot after midnight, with her maid of honour.",
+  "roles": [
+    { "role": "minister", "who": "a minister in a white dinner jacket with a countdown clock on the altar, cast:vendor" },
+    { "role": "bride", "who": "a bride on her seventh wedding to the same man, veil pinned with a raptor tooth, cast:pedestrian" },
+    { "role": "groom", "who": "a raptor tamer in a powder-blue tux, sweating, cast:pedestrian" },
+    { "role": "maid", "who": "the maid of honour, holding the booking slip for 12:01, cast:pedestrian" },
+    { "role": "guests", "who": "two tribes of guests, the bride's side and the groom's, both armed and both drinking" },
+    { "role": "bearer", "who": "the groom's raptor, ring bearer, with the ring tied to its collar" }
+  ],
+  "place": ["landmark", "storefront", "busy", "parking"],
+  "player": [
+    "Object when the minister asks, and give a reason, true or not",
+    "Swap the booking slips, so the minister marries the wrong pair",
+    "Feed the raptor until it swallows the ring",
+    "Take the 12:01 slot yourself with whoever is free",
+    "Drive the getaway car for whoever bolts"
+  ],
+  "escalates": "An objection splits the guests into their two tribes. They brawl out of the chapel and under the amber ball, the raptor runs off down the Strip with the ring, and the police arrive to arrest the minister for a permit he lost in the last wipe. At midnight the wipe lands, and next wipe they are all at the chapel again, booked for the same slot.",
+  "beats": [
+    "The minister checks the clock and starts the vows",
+    "The bride finds the slip; the room goes quiet",
+    "The player objects, swaps, feeds, or takes a slot",
+    "The two tribes fight out into the street",
+    "The wipe comes, or the couple says I do once more",
+    "Next wipe the same chapel, the same couple, a new slip"
+  ],
+  "tone": ["racy", "comic"],
+  "size": "big",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "emote", "speech", "talk", "give", "follow", "prey", "crowd", "weapon", "memory", "follow_up"],
+  "items": ["core:meat", "core:raptor_egg"],
+  "lines": [
+    "Do you take this woman, until the server do you part?",
+    "Seven weddings, Duane. Seven. And you book her for midnight?",
+    "It's after the wipe. Technically I'm single after the wipe.",
+    "Speak now, or hold your peace until next season.",
+    "The ring is in the raptor. The raptor is in the parking lot.",
+    "Honeymoon suite faces the ball. They all do."
+  ],
+  "hours": [20, 1]
+}

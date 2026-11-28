@@ -1,0 +1,93 @@
+{
+  "format": 2,
+  "id": "competent:moving_night",
+  "name": "Moving night",
+  "pitch": "A tribe hears a rival will raid it at dawn and hires the best movers in the city to empty the base first. At four the raiders arrive early with C4 and a better offer for the foreman: the same job, a different address.",
+  "roles": [
+    { "role": "foreman", "who": "a moving foreman with a clipboard and a deposit slip, cast:worker, who has never broken a plate or a contract" },
+    { "role": "crew", "who": "four movers paid by the hour, cast:worker, and a brachio that carries sofas in its mouth" },
+    { "role": "tribe", "who": "an NPC tribe's leader in a dressing gown, cast:pedestrian, signing everything put in front of him" },
+    { "role": "raiders", "who": "a five-man raid crew with C4, a pen and an early start, cast:gang_teal" }
+  ],
+  "place": ["parking", "road", "quiet"],
+  "player": [
+    "Hire on as a mover for the night, and pocket something",
+    "Forge the tribe leader's signature for the raiders",
+    "Help the raiders blow the wall before the truck is full",
+    "Hold the door for the tribe until the truck leaves",
+    "Buy whatever will not fit in the truck"
+  ],
+  "could_go": "The player hires on and is handed the mattress. The raiders try to sign for the load; the foreman checks the signature against his deposit slip and refuses. They blow the wall at five on an empty house, then book him for next week.",
+  "beats": [
+    "The truck backs up at three; the foreman reads the inventory aloud",
+    "The brachio lifts the sofa out over the wall",
+    "The raiders arrive early with C4 and a pen",
+    "The foreman holds a signature up beside his deposit slip",
+    "Dawn: the wall goes, or the truck goes, or both"
+  ],
+  "tone": ["comic"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["competent-npc", "conflicting-objectives", "literal-rule", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "foreman", "wants": "the job done by dawn, to contract, and his record clean" },
+    { "role": "crew", "wants": "paid by the hour, so not too quick" },
+    { "role": "tribe", "wants": "everything out before the wall goes" },
+    { "role": "raiders", "wants": "the loot, ideally without spending the C4" }
+  ],
+  "without_player": "The truck leaves at ten to five with everything but the Stake & Satin mattress, which takes eight men. The raiders blow the wall, find the mattress, and spend an hour failing to lift it.",
+  "interruptions": [
+    "A raptor pack crosses the drive and the brachio will not move until it has gone",
+    "A neighbour comes out in his robe about the reversing beeps; the raiders hand him a coffee and ask him to sign"
+  ],
+  "transferable_roles": [
+    "any NPC tribe or household can be moving out",
+    "a tow crew, a pteranodon freight firm or a scrap gang can be the movers"
+  ],
+  "persistent_effects": [
+    "the movers rehire the player or blacklist them, and on a later move will carry the player's own things",
+    "the tribe's new address is known to whoever followed the truck",
+    "the raiders and the foreman book each other for future jobs"
+  ],
+  "natural_variations": [
+    "an eviction where the bailiff and the movers work for different people",
+    "a tribe moving a sleeping tame too heavy for any truck",
+    "movers hired by both halves of a divorcing couple, each with a list",
+    "movers who turn up at the player's base booked by a stranger and need the player's signature, which the player can refuse"
+  ],
+  "failure_conditions": [
+    "dawn comes and the job is done",
+    "the truck is blown up"
+  ],
+  "reusable_mechanics": [
+    "a contractor who obeys a signed paper and checks the signature",
+    "a night job the player can hire on for, with a chance to steal",
+    "NPC raids treated as a scheduled business"
+  ],
+  "if_hostile": {
+    "harassed": "The foreman adds a line to the inventory, one nuisance, and two movers carry the player off the property",
+    "attacked": "The crew drop the sofa in the doorway, the brachio lies across the drive, and raiders and tribe both turn on the attacker",
+    "killed": "The clipboard drops; whoever picks it up can sign for anything, and the crew carry it where they are told until dawn",
+    "after": "The company's trucks never stop at the player's base, and the foreman tells every tribe in town whose name to keep off the paperwork"
+  },
+  "worth": [
+    "a night's pay as a mover, plus whatever falls out of a box",
+    "the raidproof mattress, if the player can find eight people to carry it",
+    "the tribe's leftovers sold cheap at dawn",
+    "a share of the loot, or spare C4, from grateful raiders",
+    "the foreman as an ally who will move the player's goods on a raid night"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "carry", "give", "trade", "memory", "follow_up"],
+  "items": ["core:c4"],
+  "new_items": [
+    { "name": "raidproof mattress", "kind": "structure", "why": "a heavy bed that shields a sleeping body from one blast; takes several people to move" },
+    { "name": "moving inventory", "kind": "document", "why": "the foreman's signed list; a contract NPCs obey, which can be forged, stolen or signed" }
+  ],
+  "lines": [
+    "Sofa, one. Lamp, two. Rex skull, mounted, one. Sign here.",
+    "That's a lovely signature. It isn't this one.",
+    "Mattress last. It takes eight of us.",
+    "We're paid by the hour, gentlemen. No rush."
+  ],
+  "hours": [2, 6]
+}

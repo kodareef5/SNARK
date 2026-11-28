@@ -1,0 +1,39 @@
+{
+  "id": "medics:practical_exam",
+  "name": "The practical",
+  "pitch": "A trainee paramedic's final exam needs a casualty, the hired one has gone home, and the examiner asks the player to fake a raptor bite. The player owns a raptor.",
+  "roles": [
+    { "role": "trainee", "who": "a nervous trainee paramedic, cast:worker, with a brand-new kit bag still in its plastic" },
+    { "role": "examiner", "who": "a stern examiner with a clipboard, a stopwatch and thirty years of being unimpressed" },
+    { "role": "classmate", "who": "a second trainee, smug, who passed this morning and is filming for the group chat" }
+  ],
+  "place": ["park", "plaza", "parking"],
+  "player": [
+    "Fake a raptor bite, badly and loudly",
+    "Have your tame raptor bite you for real",
+    "Fake an injury that isn't on the syllabus, like being stuck in a wall",
+    "Play dead and refuse to stop, whatever she tries",
+    "Have the raptor bite the smug classmate"
+  ],
+  "escalates": "A real raptor and a real bite: the raptor lunges past the player at the examiner's clipboard and takes her hand with it. The trainee treats the examiner, grades herself on the examiner's clipboard, and passes. The smug classmate's video goes round and he is made to re-sit.",
+  "beats": [
+    "The examiner starts the stopwatch; nobody is lying down",
+    "The trainee asks the player, very politely, to be hurt",
+    "The player is hurt, fakes it, or brings in a raptor",
+    "The trainee treats what she is given, by the book or off it",
+    "Pass, fail, or a new examiner"
+  ],
+  "tone": ["absurd", "comic", "dark"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "prey", "memory"],
+  "items": ["core:waterskin", "core:hide_gloves"],
+  "lines": [
+    "Could you be bitten? Just a bit. On the arm is fine.",
+    "Casualty, describe your pain. In your own words. Not those.",
+    "Stuck in a wall is not on the syllabus. Treat it anyway.",
+    "Is that... a real raptor? Is this a real bite? Do I get extra?",
+    "Patient bit examiner. Examiner stable. Trainee: pass."
+  ],
+  "hours": [8, 18]
+}

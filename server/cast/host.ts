@@ -3,14 +3,22 @@
 // the emotes and the chat). The host makes one, steps it each tick and hears every line survivors say.
 
 import { DecisionLog } from "./decide.ts";
+import { GOVERN_S, parseHeads } from "./density.ts";
+import { PART } from "../admin/parts.ts";
 import { Cast } from "./engine.ts";
 import type { PlayerView } from "./intent.ts";
 import { knownOf, readLibrary, SITUATIONS_DIR } from "./library.ts";
 import { RecordSurvivors } from "./survivors.ts";
 import { ModelGate, openRouter, type Ask } from "./model.ts";
 import { Planner } from "./planner.ts";
-import { castBody, type CastStore } from "./people.ts";
-import { CastStage, type CastBodies, type CastGun, type IncidentKind, type StagePlayer } from "./stage.ts";
+import { castBody, rollBag, type CastStore } from "./people.ts";
+import { Rng } from "../../shared/rng.ts";
+import { Inventory } from "../../shared/sim/items.ts";
+import { CastStage, type CastBag, type CastBodies, type CastCarry, type CastGun, type CastNode, type CastWild, type IncidentKind, type Someone, type StagePlayer } from "./stage.ts";
+import type { Corpses } from "../corpses.ts";
+import type { Death } from "../death.ts";
+import type { Harvest } from "../harvest.ts";
+import type { ItemDef, SpeciesDef } from "../../shared/content/defs.ts";
 import type { CarState } from "./drive.ts";
 import { CastTalk } from "./talk.ts";
 import type { CastPlace, CastWorld, Mover } from "./world.ts";
@@ -50,8 +58,9 @@ import { HIT_NONE, castWorld, rayHit } from "../../shared/world/ray.ts";
 
 /** The rec.extra component a Cast body carries: the id of the person it is (server/persist/codec.ts lists it). */
 export const COMP_CAST = 90;
-/** What the engine can do in this build: a scene needing more waits (driving and weapons come in their phases). */
-export const CAST_CAN: readonly Capability[] = ["walk", "emote", "speech", "queue", "drive", "weapon", "shoot"];
+/** What the engine can do in this build: a scene needing more waits. Harvesting and hunting need the world's nodes and
+ * carcasses as well (CastHostContext). */
+export const CAST_CAN: readonly Capability[] = ["walk", "emote", "speech", "queue", "drive", "weapon", "shoot", "follow", "carry", "harvest", "hunt"];
 /** Seconds a survivor's local line is kept for the planner. */
 const SAID_KEPT_S = 120;
 /** Metres from a survivor's own building it counts as home, where no scene starts a fight with it. */
@@ -87,7 +96,17 @@ export interface CastHostContext {
   logDir?: string | null;
   /** The cluster's people store: admin populations, outfits and named people. None draws everyone from the content. */
   people?: PeopleStore | null;
+  /** An empty bag on the ground at (x, y, z) for things a person drops (server/death.ts spill). None drops nothing. */
+  spill?: (x: number, y: number, z: number, name: string) => EntityRecord;
+  /** The world's nodes, carcasses and lying bags, for Cast's workers and hunters; without them those scenes wait. */
+  harvest?: Pick<Harvest, "nearest" | "strikeAs" | "field"> | null;
+  corpses?: Pick<Corpses, "bodies" | "struck"> | null;
+  death?: Pick<Death, "drop" | "remove"> | null;
 }
+
+/** Of a killed person's bag, the share of each stack kept, the rounds kept at most, and the chance its weapon is damaged and
+ * by how much of its wear. Clothes and armour go with the body. */
+const DEAD_KEEP = 0.5, DEAD_ROUNDS = 4, DEAD_DAMAGED = 0.5, DEAD_WEAR = 0.6;
 
 export class CastHost {
   readonly cast: Cast;
@@ -116,9 +135,12 @@ export class CastHost {
   /** The situations library loaded now, and the folder it is read from. */
   situations: readonly Scene[] = [];
   situationsDir = SITUATIONS_DIR;
+  /** Rolls each body's bag and a killed one's leavings. */
+  private readonly rng: Rng;
 
   constructor(ctx: CastHostContext) {
     this.ctx = ctx;
+    this.rng = new Rng(ctx.seed ^ 0xba9);
     const people = ctx.people ?? null;
     this.store = people ? {
       latest: <K extends RevisedKind>(kind: K, id: number) => (people.held().records[kind] as ReadonlyMap<number, Revision<Bodies[K]>>).get(id),
@@ -127,7 +149,8 @@ export class CastHost {
     const kind = ctx.world.reg.index.get("core:civilian");
     if (kind === undefined) throw new Error("cast: the content has no core:civilian");
     this.kind = kind;
-    this.cast = new Cast(this.worldView(), CAST_CATALOGUE, ctx.seed, CAST_CAN, this.settingsNow());
+    const can = CAST_CAN.filter((k) => (k !== "harvest" || !!ctx.harvest) && (k !== "hunt" || !!ctx.corpses) && (k !== "carry" || !!ctx.death));
+    this.cast = new Cast(this.worldView(), CAST_CATALOGUE, ctx.seed, can, this.settingsNow());
     this.stage = new CastStage(this.cast, this.bodyView(), ctx.seed ^ 0x2545f491);
     this.cast.stage = this.stage;
     this.talk = new CastTalk(this.cast, this.stage, ctx.seed ^ 0x7a1c);
@@ -135,6 +158,7 @@ export class CastHost {
       const def = ctx.world.reg.defs[ctx.world.reg.index.get(item) ?? -1] as { label?: string } | undefined;
       return def?.label ?? item.slice(item.indexOf(":") + 1).replace(/_/g, " ");
     };
+    this.stage.itemName = this.talk.itemName;
     ctx.game.handle(CMD_TALK, (c, r) => {
       const serial = r.varint(), index = r.u8();
       if (r.overflow) return RESULT_INVALID;
@@ -202,6 +226,46 @@ export class CastHost {
       if (this.cast.settings.enabled) this.stage.incident(ents.x[prey]!, ents.z[prey]!, "beast", null, null, { n: 0 }, ents.pid[hunter]!);
     };
     this.sweep();
+  }
+
+  /**
+   * A record is dying, struck last by `by` (a pid, or 0), its body still in the world: called before what it carried is
+   * left in a cache. One of Cast's people leaves a small bag, never a fortune: its clothes and armour go with it, half of
+   * each stack it carried, a few rounds, and its weapon, damaged half the time. Its killer is told the stage. A car of
+   * Cast's a survivor wrecked is a claim against that survivor. Everything burned goes through the ledger.
+   */
+  fell(rec: EntityRecord, by: number): void {
+    const tag = rec.extra.get(COMP_CAST);
+    if (!tag || !this.cast.settings.enabled) return;
+    const { records, world, items } = this.ctx, reg = world.reg, ents = world.ents;
+    const killer = by !== 0 ? records.byPid.get(by) : undefined;
+    const name = killer && killer.keyHash !== null ? killer.name : null;
+    const e = records.entOf.get(rec.pid);
+    const x = e !== undefined ? ents.x[e]! : rec.x, z = e !== undefined ? ents.z[e]! : rec.z;
+    if (new TextDecoder().decode(tag) === "car") {
+      if (name) this.stage.wrecked(name, x, z);
+      return;
+    }
+    this.stage.fallen(rec.pid, name, x, z);
+    if (!rec.inv) return;
+    const inv = items.inv(rec);
+    let rounds = DEAD_ROUNDS;
+    for (let s = 0; s < inv.cap; s++) {
+      const item = inv.item[s]!, n = inv.count[s]!;
+      if (item === 0) continue;
+      if (inv.armor >= 0 && s >= inv.armor) {
+        items.burn(rec, s, n, true);
+        continue;
+      }
+      if (reg.weapon[item]) {
+        if (reg.uses[item]! > 0 && this.rng.float() < DEAD_DAMAGED) items.wear(rec, s, Math.ceil(inv.dur[s]! * DEAD_WEAR));
+        continue;
+      }
+      const isRound = reg.ids[item]!.startsWith("core:round");
+      const keep = isRound ? Math.min(n, rounds) : Math.floor(n * DEAD_KEEP + this.rng.float());
+      if (isRound) rounds -= keep;
+      if (keep < n) items.burn(rec, s, n - keep, true);
+    }
   }
 
   /** Fires a round from a body no client runs (Projectiles.fireFrom): wired by the server once its projectiles exist. */
@@ -312,9 +376,10 @@ export class CastHost {
     const r = this.ctx.rules;
     const fromRules: Partial<CastSettings> = r ? {
       enabled: r.on("CastEnabled"), size: r.num("CastSize"), activity: r.num("CastActivity"), spikiness: r.num("CastSpikiness"),
-      maxBodies: r.num("CastMaxBodies"), maxPerPlayer: r.num("CastMaxPerPlayer"), crowdMax: r.num("CastCrowdMax"), hostility: r.num("CastHostility"),
+      maxBodies: r.num("CastMaxBodies"), levelHeads: parseHeads(r.text("CastLevelHeads")) ?? DEFAULT_SETTINGS.levelHeads, walkersMost: r.num("CastWalkersMost"),
+      tickBudgetMs: r.num("CastTickBudgetMs"), lateBudget: r.num("CastLateBudget"), crowdMax: r.num("CastCrowdMax"), hostility: r.num("CastHostility"),
       hostileCooldown: r.num("CastHostileCooldown"), model: r.text("CastModel"), callsPerHour: r.num("CastCallsPerHour"), hourlyBatch: r.num("CastHourlyBatch"),
-      prey: r.on("CastPrey"),
+      prey: r.on("CastPrey"), tonesOff: r.text("CastTonesOff").split(/[\s,]+/).filter(Boolean),
     } : {};
     return { ...DEFAULT_SETTINGS, ...fromRules, ...this.ctx.settings };
   }
@@ -345,7 +410,7 @@ export class CastHost {
     this.log.cap = (this.ctx.rules?.num("CastLogMegabytes") ?? 256) * 2 ** 20;
     if (was && !s.enabled) {
       this.talk.closeAll();
-      for (const st of [...this.cast.stories.values()]) if (st.phase !== "planned") this.cast.finish(st, this.ctx.world.tick);
+      for (const st of [...this.cast.stories.values()]) if (st.phase !== "planned") this.cast.finish(st, this.ctx.world.tick, true);
     }
   }
 
@@ -354,11 +419,41 @@ export class CastHost {
 
   /** Milliseconds Cast's own step took, smoothed over a few seconds: the director and the stage, not the bodies' walking. */
   ms = 0;
+  /** Each tick's milliseconds since the governor last looked, and the creatures part's total then. */
+  private readonly times: number[] = [];
+  private creaturesWas = -1;
 
   step(): void {
     const t0 = performance.now();
     this.run();
-    this.ms += (performance.now() - t0 - this.ms) * 0.02;
+    const ms = performance.now() - t0;
+    this.ms += (ms - this.ms) * 0.02;
+    this.times.push(ms);
+    if (this.ctx.world.tick % (GOVERN_S * TICK_RATE) === 0) this.govern();
+  }
+
+  /**
+   * The governor's look, every GOVERN_S: Cast's median tick, with the creature systems' time a tick in the share of
+   * their awake bodies that are Cast's, against CastTickBudgetMs; and the worst survivor's late share against
+   * CastLateBudget.
+   */
+  private govern(): void {
+    const { game, world } = this.ctx, ents = world.ents;
+    const sorted = this.times.splice(0).sort((a, b) => a - b), median = sorted.length ? sorted[sorted.length >> 1]! : 0;
+    const total = game.parts.all[PART.creatures] ?? 0, ticks = GOVERN_S * TICK_RATE;
+    const creatures = this.creaturesWas < 0 ? 0 : (total - this.creaturesWas) / ticks;
+    this.creaturesWas = total;
+    let ours = 0, awake = 0;
+    for (const pid of this.stage.pids()) {
+      const e = this.ctx.records.entOf.get(pid);
+      if (e !== undefined && (ents.flags[e]! & F_AWAKE) !== 0) ours++;
+    }
+    if (ours > 0) for (let e = 0; e < ents.cap; e++) if ((ents.flags[e]! & (F_ALIVE | F_AWAKE)) === (F_ALIVE | F_AWAKE)) awake++;
+    const ms = median + (awake > 0 ? (creatures * ours) / awake : 0);
+    let late = 0;
+    for (const c of game.clients) if (c?.active && !c.closed) late = Math.max(late, c.deferredShare);
+    const s = this.cast.settings;
+    this.cast.governor.step(ms, late, GOVERN_S, s.tickBudgetMs, s.lateBudget);
   }
 
   private run(): void {
@@ -550,6 +645,223 @@ export class CastHost {
     return best;
   }
 
+  /**
+   * What Cast's workers reach in the world: the nodes they work (server/harvest.ts), what they carry and hand over
+   * (server/items.ts, the ledger's own moves), and the game they hunt and butcher (server/behavior.ts, server/corpses.ts).
+   * A group whose part of the world the host was not given is left out.
+   */
+  private workView(): Pick<CastBodies, "node" | "carry" | "wild"> {
+    const { world, records, items, creatures, game } = this.ctx, ents = world.ents, reg = world.reg, mind = creatures.mind;
+    const harvest = this.ctx.harvest ?? null, corpses = this.ctx.corpses ?? null, death = this.ctx.death ?? null;
+    const ent = (pid: number): number => records.entOf.get(pid) ?? -1;
+    const index = (item: string): number => reg.index.get(item) ?? 0;
+    const client = (name: string) => game.clients.find((c) => c?.active && !c.closed && c.name === name && c.ent >= 0) ?? null;
+    const recOf = (who: Someone) => ("pid" in who ? records.byPid.get(who.pid) : records.byPid.get(client(who.player)?.pid ?? -1)) ?? null;
+    /** The item in its hand, or 0. */
+    const inHand = (pid: number): number => {
+      const rec = records.byPid.get(pid), inv = rec?.inv;
+      return inv && inv.hotbar >= 0 && rec!.held >= 0 ? inv.item[inv.hotbar + rec!.held]! : 0;
+    };
+    /** Moves a carried item onto the belt if it is not there; its belt slot, or -1. */
+    const belt = (pid: number, item: number): number => {
+      const rec = records.byPid.get(pid);
+      if (!rec || item === 0) return -1;
+      const inv = items.inv(rec);
+      if (inv.hotbar < 0) return -1;
+      for (let s = inv.hotbar; s < inv.armor; s++) if (inv.item[s] === item) return s;
+      let from = -1, to = -1;
+      for (let s = 0; s < inv.hotbar && from < 0; s++) if (inv.item[s] === item) from = s;
+      for (let s = inv.hotbar; s < inv.armor && to < 0; s++) if (inv.item[s] === 0) to = s;
+      return from >= 0 && to >= 0 && items.move(rec, from, rec, to, inv.count[from]!) > 0 ? to : -1;
+    };
+    const hold = (pid: number, item: number) => {
+      const rec = records.byPid.get(pid), slot = belt(pid, item);
+      if (!rec || slot < 0) return false;
+      rec.held = slot - items.inv(rec).hotbar;
+      records.dirty.add(pid);
+      this.ctx.refresh(rec);
+      return true;
+    };
+    const carry: CastCarry | undefined = death ? {
+      count: (pid, item) => {
+        const rec = records.byPid.get(pid), k = index(item);
+        return rec?.inv && k ? rec.inv.total(k) : 0;
+      },
+      ready: (pid, item) => belt(pid, index(item)) >= 0,
+      give: (pid, to, item, n) => {
+        const from = records.byPid.get(pid), into = recOf(to), k = index(item);
+        if (!from || !into || !k || !items.give(from, into, k, n)) return false;
+        if (inHand(pid) === 0 && from.held >= 0) this.ctx.refresh(from);
+        return true;
+      },
+      drop: (pid, item, n) => {
+        const rec = records.byPid.get(pid), k = index(item);
+        if (!rec?.inv || !k) return false;
+        const inv = rec.inv;
+        let left = n;
+        for (let s = inv.cap - 1; s >= 0 && left > 0; s--) {
+          if (inv.item[s] !== k) continue;
+          const take = Math.min(left, inv.count[s]!);
+          if (death.drop(rec, s, take)) left -= take;
+        }
+        return left < n;
+      },
+      lying: (x, z, r, item) => {
+        const k = item ? index(item) : 0, kind = reg.index.get("core:bag") ?? -1;
+        let best: { pid: number; x: number; z: number } | null = null, bestD = r;
+        this.near(x, z, r, (e) => {
+          if (ents.kind[e] !== kind) return;
+          const rec = records.byPid.get(ents.pid[e]!), d = Math.hypot(ents.x[e]! - x, ents.z[e]! - z);
+          if (rec?.inv && d < bestD && (k === 0 ? rec.inv.used() > 0 : rec.inv.total(k) > 0)) (best = { pid: rec.pid, x: ents.x[e]!, z: ents.z[e]! }), (bestD = d);
+        });
+        return best;
+      },
+      pickUp: (pid, bagPid, item) => {
+        const rec = records.byPid.get(pid), box = records.byPid.get(bagPid), e = ent(pid), b = ent(bagPid);
+        if (!rec || !box?.inv || e < 0 || b < 0 || box.kind !== reg.index.get("core:bag") || Math.hypot(ents.x[e]! - ents.x[b]!, ents.z[e]! - ents.z[b]!) > 3) return 0;
+        const want = item ? index(item) : 0, kinds = new Set<number>();
+        for (let s = 0; s < box.inv.cap; s++) if (box.inv.item[s] !== 0 && (want === 0 || box.inv.item[s] === want)) kinds.add(box.inv.item[s]!);
+        let took = 0;
+        for (const k of kinds) {
+          const n = box.inv.total(k);
+          if (items.give(box, rec, k, n)) took += n;
+        }
+        if (box.inv.used() === 0) death.remove(box);
+        return took;
+      },
+      holder: (item, x, z, r) => {
+        const k = index(item);
+        let best: Someone | null = null, bestD = r;
+        if (!k) return null;
+        for (const c of game.clients) {
+          if (!c?.active || c.closed || c.ent < 0 || inHand(c.pid) !== k) continue;
+          const d = Math.hypot(ents.x[c.ent]! - x, ents.z[c.ent]! - z);
+          if (d <= bestD) (best = { player: c.name }), (bestD = d);
+        }
+        for (const pid of this.stage.pids()) {
+          const e = ent(pid);
+          if (e < 0 || inHand(pid) !== k) continue;
+          const d = Math.hypot(ents.x[e]! - x, ents.z[e]! - z);
+          if (d <= bestD) (best = { pid }), (bestD = d);
+        }
+        return best;
+      },
+      where: (who) => {
+        const e = "pid" in who ? ent(who.pid) : (client(who.player)?.ent ?? -1);
+        return e >= 0 && (ents.flags[e]! & F_ALIVE) !== 0 ? { x: ents.x[e]!, z: ents.z[e]! } : null;
+      },
+      trade: (pid, player, cost, gives) => {
+        const body = records.byPid.get(pid), c = client(player), rec = c ? records.byPid.get(c.pid) : undefined;
+        if (!body || !rec) return "full";
+        for (const [item, n] of Object.entries(cost)) if (items.inv(rec).total(index(item)) < n) return `short:${item}`;
+        for (const [item, n] of Object.entries(gives)) if (items.inv(body).total(index(item)) < n) return `stock:${item}`;
+        // Paid, then given; anything that will not fit is taken back, so the trade is whole or not at all.
+        const done: [EntityRecord, EntityRecord, number, number][] = [];
+        const move = (a: EntityRecord, b: EntityRecord, item: string, n: number) => items.give(a, b, index(item), n) && done.push([a, b, index(item), n]) > 0;
+        const ok = Object.entries(cost).every(([item, n]) => move(rec, body, item, n)) && Object.entries(gives).every(([item, n]) => move(body, rec, item, n));
+        if (ok) return "";
+        for (const [a, b, k, n] of done.reverse()) items.give(b, a, k, n);
+        return "full";
+      },
+    } : undefined;
+    return { ...(carry ? { carry } : {}), ...(harvest ? { node: this.nodeView(harvest, hold) } : {}), ...(corpses ? { wild: this.wildView(corpses, mind) } : {}) };
+  }
+
+  private nodeView(harvest: Pick<Harvest, "nearest" | "strikeAs" | "field">, hold: (pid: number, item: number) => boolean): CastNode {
+    const { world, records } = this.ctx, ents = world.ents, reg = world.reg, field = harvest.field, forms = field.forms;
+    const slotOf = (key: number) => field.store.chunks[key >> 8] ?? null;
+    return {
+      nearest: (x, z, r, material, skip) => {
+        const key = harvest.nearest(x, z, r, material, skip);
+        const t = key >= 0 ? slotOf(key) : null;
+        if (!t) return null;
+        const k = key & 255, form = t.kind[k]!;
+        return { key, x: t.x[k]!, z: t.z[k]!, r: Math.max(forms.halfX[form]!, forms.halfZ[form]!) };
+      },
+      grip: (pid, material) => {
+        const rec = records.byPid.get(pid);
+        if (!rec?.inv || material === "fiber") return false;
+        const on = material === "wood" ? "wood" : "stone", inv = rec.inv;
+        let best = 0, power = 0;
+        for (let s = 0; s < inv.armor && s < inv.cap; s++) {
+          const tool = (reg.defs[inv.item[s]!] as ItemDef | undefined)?.tool;
+          if (tool?.on === on && inv.dur[s]! > 0 && tool.power > power) (best = inv.item[s]!), (power = tool.power);
+        }
+        return best !== 0 && hold(pid, best);
+      },
+      strike: (pid, key) => {
+        const rec = records.byPid.get(pid), e = records.entOf.get(pid), t = slotOf(key), k = key & 255;
+        if (!rec || e === undefined || !t || field.standing(key >> 8, k) === 0) return false;
+        const form = t.kind[k]!, reach = Math.max(forms.halfX[form]!, forms.halfZ[form]!) + 2.5;
+        if (Math.hypot(ents.x[e]! - t.x[k]!, ents.z[e]! - t.z[k]!) > reach) return false;
+        return harvest.strikeAs(rec, key >> 8, k);
+      },
+      standing: (key) => field.standing(key >> 8, key & 255) !== 0,
+    };
+  }
+
+  /** Which kinds are game: wild creatures with meat on them, by content index. */
+  private game: Uint8Array | null = null;
+
+  private wildView(corpses: Pick<Corpses, "bodies" | "struck">, mind: Creatures["mind"]): CastWild {
+    const { world, records } = this.ctx, ents = world.ents, reg = world.reg;
+    const ent = (pid: number): number => records.entOf.get(pid) ?? -1;
+    const survivor = reg.index.get("core:survivor") ?? -1;
+    if (!this.game) {
+      this.game = new Uint8Array(reg.defs.length);
+      for (let k = 0; k < reg.defs.length; k++) {
+        const def = reg.defs[k] as SpeciesDef | undefined;
+        if (def?.type === "species" && k !== this.kind && !reg.vehicle[k] && (def.drops ?? []).some((d) => d.item === "core:meat")) this.game[k] = 1;
+      }
+    }
+    const game = this.game;
+    return {
+      near: (x, z, r, kinds) => {
+        const want = kinds?.map((id) => reg.index.get(id) ?? -1);
+        const e = mind.nearWild(x, z, r, (o) => {
+          const k = ents.kind[o]!;
+          return k !== this.kind && (want ? want.includes(k) : game[k] === 1) && !records.byPid.get(ents.pid[o]!)?.dead;
+        });
+        return e < 0 ? -1 : ents.pid[e]!;
+      },
+      where: (pid) => {
+        const e = ent(pid);
+        return e >= 0 && (ents.flags[e]! & F_ALIVE) !== 0 && !records.byPid.get(pid)?.dead ? { x: ents.x[e]!, z: ents.z[e]! } : null;
+      },
+      targetOf: (pid) => {
+        const e = ent(pid), t = e >= 0 ? mind.targetOf(e) : -1;
+        return t >= 0 ? ents.pid[t]! : -1;
+      },
+      carcass: (x, z, r) => {
+        let best: { pid: number; x: number; z: number } | null = null, bestD = r;
+        for (const b of corpses.bodies.values()) {
+          if (b.e < 0 || b.left <= 0 || b.kind === this.kind || b.kind === survivor || b.rec.team !== 0) continue;
+          const d = Math.hypot(b.x - x, b.z - z);
+          if (d < bestD) (best = { pid: b.rec.pid, x: b.x, z: b.z }), (bestD = d);
+        }
+        return best;
+      },
+      butcher: (pid, carcass) => {
+        const rec = records.byPid.get(pid), e = ent(pid), b = corpses.bodies.get(carcass);
+        if (!rec || e < 0 || !b || b.e < 0 || b.left <= 0 || Math.hypot(ents.x[e]! - b.x, ents.z[e]! - b.z) > 3.5) return false;
+        const inv = rec.inv, tool = inv && inv.hotbar >= 0 && rec.held >= 0 ? inv.item[inv.hotbar + rec.held]! : 0;
+        const w = (reg.defs[tool] as ItemDef | undefined)?.weapon;
+        return corpses.struck(rec, b.e, w?.kind === "melee" ? (w.damage ?? 10) : 10, tool);
+      },
+    };
+  }
+
+  /** Calls `each` with every entity in the chunks within r metres of (x, z). */
+  private near(x: number, z: number, r: number, each: (e: number) => void): void {
+    const { world } = this.ctx, ents = world.ents, dims = world.dims;
+    const span = Math.ceil(r / CHUNK_SIZE), ccx = Math.floor(x / CHUNK_SIZE), ccz = Math.floor(z / CHUNK_SIZE);
+    for (let cz = Math.max(0, ccz - span); cz <= Math.min(dims.chunksZ - 1, ccz + span); cz++) {
+      for (let cx = Math.max(0, ccx - span); cx <= Math.min(dims.chunksX - 1, ccx + span); cx++) {
+        for (let i = ents.chunkHead[cz * dims.chunksX + cx]!; i >= 0; i = ents.next[i]!) each(i);
+      }
+    }
+  }
+
   private bodyView(): CastBodies {
     const { world, records, creatures, emotes, chat, items } = this.ctx, ents = world.ents, reg = world.reg, mind = creatures.mind;
     const ent = (pid: number): number => records.entOf.get(pid) ?? -1;
@@ -609,8 +921,40 @@ export class CastHost {
         return mark(e);
       },
     };
+    /** The slots of what it carries: all but what it wears. */
+    const carriedSlots = (inv: Inventory) => (inv.armor >= 0 ? inv.armor : inv.cap);
+    const bag: CastBag = {
+      carried: (pid) => {
+        const rec = records.byPid.get(pid), items: Record<string, number> = {};
+        if (!rec?.inv) return { items, held: null };
+        const inv = this.ctx.items.inv(rec);
+        for (let s = 0; s < carriedSlots(inv); s++) if (inv.item[s] !== 0) items[reg.ids[inv.item[s]!]!] = (items[reg.ids[inv.item[s]!]!] ?? 0) + inv.count[s]!;
+        const h = inv.hotbar >= 0 && rec.held >= 0 ? inv.item[inv.hotbar + rec.held]! : 0;
+        return { items, held: h ? reg.ids[h]! : null };
+      },
+      hand: (pid, player, item, n) => {
+        const rec = records.byPid.get(pid), to = this.survivors.rec(player), id = reg.index.get(item);
+        if (!rec?.inv || !to || id === undefined || !(n > 0)) return 0;
+        return this.ctx.items.give(rec, to, id, n) ? n : 0;
+      },
+      drop: (pid, list) => {
+        const rec = records.byPid.get(pid), e = ent(pid), spill = this.ctx.spill;
+        if (!rec?.inv || e < 0 || !spill) return 0;
+        const inv = this.ctx.items.inv(rec), want = new Set(list.map((i) => reg.index.get(i) ?? -1));
+        const slots: number[] = [];
+        for (let s = 0; s < carriedSlots(inv); s++) if (inv.item[s] !== 0 && want.has(inv.item[s]!)) slots.push(s);
+        if (!slots.length) return 0;
+        const cache = spill(ents.x[e]!, ents.y[e]!, ents.z[e]!, `${rec.name}'s things`);
+        cache.inv = new Inventory(slots.length);
+        let n = 0;
+        for (const [k, s] of slots.entries()) n += this.ctx.items.move(rec, s, cache, k, 0);
+        return n;
+      },
+    };
     return {
       gun,
+      bag,
+      ...this.workView(),
       spawn: (c: Character, a: Archetype, x: number, z: number, yaw: number): number => {
         // Not inside a parked car or another body.
         if (!this.ctx.urban.roomFor(this.kind, x, z)) return -1;
@@ -647,11 +991,15 @@ export class CastHost {
           const item = reg.index.get(w), slot = item === undefined ? -1 : slotOf(item);
           if (item !== undefined && slot >= 0 && inv.item[slot] === 0) put(item, 1, slot);
         }
-        // A weapon goes on its hotbar, ready to be drawn; the rest in its bag.
+        // A weapon goes on its hotbar, ready to be drawn; the rest in its bag, with the small bag rolled for this one.
         let bar = 0;
         for (const [id, n] of Object.entries(a.items ?? {})) {
           const item = reg.index.get(id);
           if (item !== undefined) put(item, n, reg.weapon[item] && inv.hotbar >= 0 && n === 1 ? inv.hotbar + bar++ : -1);
+        }
+        for (const [id, n] of Object.entries(rollBag(a, this.rng))) {
+          const item = reg.index.get(id);
+          if (item !== undefined) put(item, n, -1);
         }
         this.ctx.refresh(rec);
         ents.setLook(e, rec.genome ? rec.genome.level : 1, rec.genome ? rec.genome.colors : null, rec.name);

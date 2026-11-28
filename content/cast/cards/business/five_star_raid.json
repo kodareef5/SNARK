@@ -1,0 +1,86 @@
+{
+  "format": 2,
+  "id": "business:five_star_raid",
+  "name": "Five-star raid",
+  "pitch": "A base-security salesman claims a perfect record. A former customer stands outside with photos of his raided house, so the salesman recruits the player to raid the company's own show house, live, in front of the buyers.",
+  "roles": [
+    { "role": "salesman", "who": "an excellent salesman for Fivefold Fortification, who believes every word and is mostly right" },
+    { "role": "ex_customer", "who": "a man with a folder of photos of his raided house, who wants his money back" },
+    { "role": "buyers", "who": "a rich couple with a new tame rex, about to sign" },
+    { "role": "show_house", "who": "the company's own show house, walls, door and turret, owned by nobody but the company" }
+  ],
+  "place": ["storefront", "quiet", "parking"],
+  "player": [
+    "Take the demo job and try to breach the show house",
+    "Look closely at the photos and find the open door",
+    "Buy the photos and sell them to a gang",
+    "Sign up for a contract yourself"
+  ],
+  "could_go": "The player fails the breach; the couple signs. The ex-customer shows the player one photo: the door was left open, which the salesman knew. He offers a refund for the photo, quietly.",
+  "beats": [
+    "The salesman shows the couple the brochure",
+    "The ex-customer holds his photos up to the window",
+    "The salesman picks the player out of the street for a live demo",
+    "The demo goes well, or very well, for somebody"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["competent-npc", "hidden-information", "conflicting-objectives", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "salesman", "wants": "the couple's signature, and the photos off the street before they see them" },
+    { "role": "ex_customer", "wants": "a refund, and he will scare away every buyer until he gets it" },
+    { "role": "buyers", "wants": "a base safe enough for their rex, without being made fools of" },
+    { "role": "show_house", "wants": "nothing; it stands there" }
+  ],
+  "without_player": "The salesman hires a passing gang member for the demo, who fails and is paid. The ex-customer shows him the photos on his way out. Two nights later the couple's house is raided through the same door.",
+  "interruptions": [
+    "A supply drop lands on the show house roof; the salesman claims it as a feature",
+    "The couple's rex gets bored and tests the wall itself"
+  ],
+  "transferable_roles": [
+    "a lock seller, an alarm company, a guard-dino agency",
+    "a gang lookout can be the ex-customer"
+  ],
+  "persistent_effects": [
+    "the couple's house is raided days later if the photos reached a gang",
+    "the company's billboards change: a perfect record, or a record of one"
+  ],
+  "natural_variations": [
+    "the show house is on a rooftop and the demo uses a helicopter",
+    "the ex-customer is wrong and his own tribe raided him",
+    "the salesman's mother is in the show house, making tea"
+  ],
+  "failure_conditions": [
+    "the couple signs or walks away",
+    "the ex-customer is paid off"
+  ],
+  "reusable_mechanics": [
+    "a company's reputation that moves with what happens in the world",
+    "a hired raid on property owned only by Cast"
+  ],
+  "if_hostile": {
+    "harassed": "The salesman offers the player a free trial lock to go away",
+    "attacked": "He steps inside the show house, shuts the door, and the turret does the rest",
+    "killed": "The ex-customer photographs the body, adds it to his folder, and goes on picketing",
+    "after": "Fivefold puts the player's face on a poster in every client's front window: this person is not welcome"
+  },
+  "worth": [
+    "a demo fee, paid win or lose, and a bonus if the walls hold",
+    "a breach report, if the player gets in, that sells to gangs or back to the company",
+    "a door alarm from the salesman's sample bag",
+    "information: the weak spot in every Fivefold house"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "shoot", "memory", "follow_up"],
+  "new_items": [
+    { "name": "breach report", "kind": "document", "why": "what a successful demo raid produces; a weak spot on a Cast building, sold to gangs or the owner" },
+    { "name": "door alarm", "kind": "structure", "why": "the salesman's sample; a cheap alarm on any door, useful to any player base" }
+  ],
+  "lines": [
+    "Five stars, no breaches. Look at that wall.",
+    "Ask him about my house! Ask him!",
+    "You, sir. You look like a raider. Want fifty dollars?",
+    "The door was open. That is not a breach."
+  ],
+  "hours": [10, 18]
+}

@@ -1,0 +1,36 @@
+{
+  "id": "tribes:wake_him_first",
+  "name": "Wake him first",
+  "pitch": "Two raiders with a code of honour won't raid a man in his sleep, so they try to wake the owner's body lying offline in its bed. Each way of waking him is louder than the last, and the last one wakes the whole street.",
+  "roles": [
+    { "role": "honourable", "who": "a raider in riot gear reading his code of conduct off an index card" },
+    { "role": "partner", "who": "his partner, holding the C4, who just wants to go home" },
+    { "role": "sleeper", "who": "the base's owner, offline, asleep in his bed, who cannot be woken by anything" }
+  ],
+  "place": ["quiet", "sidewalk", "parking"],
+  "player": [
+    "Suggest a louder way to wake him",
+    "Pour a whole tin of compy kibble over the sleeper",
+    "Drag the sleeping owner out and lay him in the road",
+    "Raid the base yourself while they argue about honour"
+  ],
+  "escalates": "The open kibble tin brings thirty-seven compies through the window. They chase the raiders onto the roof, the neighbours wake and call the police, and at dawn the owner logs in to an untouched base with two raiders asleep on top of it, offline.",
+  "beats": [
+    "They knock and whisper his name",
+    "They tap him, shake him, honk a raptor horn in his ear",
+    "The partner opens a tin of compy kibble",
+    "Compies, neighbours or police arrive; the owner sleeps on"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "carry", "crowd"],
+  "items": ["core:c4"],
+  "lines": [
+    "Rule four. We don't raid a man in his pyjamas.",
+    "Sir? Sir. We're here to take your things. Sir.",
+    "He's offline, Dale. He's not asleep, he's not here.",
+    "One handful, it says. I used the tin."
+  ],
+  "hours": [1, 6]
+}

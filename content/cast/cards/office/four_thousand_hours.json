@@ -1,0 +1,34 @@
+{
+  "id": "office:four_thousand_hours",
+  "name": "Four thousand hours",
+  "pitch": "A company pilot walks his chief executive to the helicopter, boasting four thousand flying hours. Every hour was on a simulator in his mother's den, and he is looking for the pause button.",
+  "roles": [
+    { "role": "pilot", "who": "a pilot in mirrored glasses and a borrowed jacket, cast:worker" },
+    { "role": "boss", "who": "a chief executive late for a board meeting, cast:pedestrian, on two phones" }
+  ],
+  "place": ["parking", "rooftop", "landmark"],
+  "player": [
+    "Get in the back for the ride",
+    "Tell the boss about the simulator",
+    "Offer to fly them yourself",
+    "Steal the helicopter during his walk-round"
+  ],
+  "escalates": "With the player aboard he lifts off, sees his first pteranodon and passes the controls back. Land it and the boss fires him mid-air and hires the player; crash it and both blame the player in one breath.",
+  "beats": [
+    "He does a long, showy walk-round",
+    "He flips every switch and looks for pause",
+    "The player boards, warns, or steals it",
+    "A landing, a crash, or a new pilot"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "drive", "fly", "talk"],
+  "lines": [
+    "Four thousand hours. Never lost a passenger. Restarted a few.",
+    "Where's the pause? There's always a pause.",
+    "You fly. I've just remembered I'm a passenger.",
+    "You're hired. You're fired. Not you. Him."
+  ],
+  "hours": [7, 20]
+}

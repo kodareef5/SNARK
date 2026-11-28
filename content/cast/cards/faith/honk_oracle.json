@@ -1,0 +1,36 @@
+{
+  "id": "faith:honk_oracle",
+  "name": "The honk oracle",
+  "pitch": "A man in a bedsheet charges ten fiber a question to the Oracle, a parasaur in a paper crown that honks once for yes and twice for no, and he prods it behind his back to get the answer you paid for. Feed it spoiled meat and it answers everyone at once, from the other end.",
+  "roles": [
+    { "role": "keeper", "who": "a man in a bedsheet robe with a cattle prod up his sleeve, cast:vendor" },
+    { "role": "oracle", "who": "a tired tame parasaur in a paper crown, set to Passive" },
+    { "role": "asker", "who": "cast:pedestrian, a woman who wants to know if her husband is cheating, and has a list" }
+  ],
+  "place": ["plaza", "park", "queue"],
+  "player": [
+    "Pay and ask the Oracle something nobody should ask a parasaur",
+    "Point at the prod up his sleeve so the queue sees it",
+    "Feed the Oracle spoiled meat",
+    "Take the prod and run the oracle yourself at half price"
+  ],
+  "escalates": "Spoiled meat sets the Oracle answering from the wrong end. The queue runs, the keeper calls it a revelation and charges double for the smell, and if the player has the prod the parasaur follows the player home with the keeper behind it, begging.",
+  "beats": [
+    "The keeper takes fiber and asks the question aloud",
+    "He prods; the Oracle honks; the asker gasps",
+    "The player pays, exposes, feeds or steals",
+    "The queue breaks up laughing, angry, or holding its nose"
+  ],
+  "tone": ["crude", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "queue", "trade", "give", "follow"],
+  "items": ["core:spoiled_meat", "core:prod", "core:fiber"],
+  "lines": [
+    "One honk, yes. Two honks, no. Three honks, a further fee.",
+    "The Oracle says your husband is... honk, honk... faithful.",
+    "That wasn't a honk. That was a smell.",
+    "Revelations cost double. Everybody knows that."
+  ],
+  "hours": [10, 20]
+}

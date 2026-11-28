@@ -24,14 +24,17 @@ function folder(files: Record<string, string>): { dir: string; done: () => void 
 test("the library loads clean, each id its path, and a server has its situations", () => {
   const w = dryWorld();
   expect(w.faults).toEqual([]);
-  expect(w.library.map((s) => s.id).sort()).toEqual(["parties:the_wrong_tin", "tourists:follow_the_umbrella"]);
-  for (const sc of w.library) {
-    // Each proves the format: beats, a roll, a give, a var and a follow-up.
+  expect(w.library.map((s) => s.id).sort()).toEqual([
+    "consequences:bounty_jar", "consequences:insurance_adjuster", "consequences:relative_revenge", "consequences:the_reporter",
+    "parties:the_wrong_tin", "tourists:follow_the_umbrella",
+  ]);
+  for (const sc of w.library.filter((s) => !s.id.startsWith("consequences:"))) {
+    // The first two prove the format: beats, a roll, a give, a var and a follow-up.
     const all = JSON.stringify(sc);
     for (const word of ['"roll"', '"do":"give"', '"do":"set"', '"do":"follow_up"']) expect([sc.id, all.includes(word)]).toEqual([sc.id, true]);
   }
   const { h } = camp();
-  expect(h.host.cast.situations.length).toBe(2);
+  expect(h.host.cast.situations.length).toBe(6);
   expect(h.host.cast.cast.scenes.has("parties:the_wrong_tin")).toBe(true);
 });
 

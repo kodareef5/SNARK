@@ -1,0 +1,88 @@
+{
+  "format": 2,
+  "id": "trades:ten_minute_break",
+  "name": "Ten-minute break",
+  "pitch": "A sleep-sitter guards a rich man's sleeping body in a motel car park for twenty an hour. A raider offers her two hundred to take a ten-minute break, and she takes it at once: the man in the sleeping bag is a shop dummy in her client's pyjamas.",
+  "roles": [
+    { "role": "sitter", "who": "a sleep-sitter in a folding chair with a thermos and a crossbow, ex-army, who has never lost a client" },
+    { "role": "raider", "who": "a tidy, patient raider, cast:gang_teal, who has watched this car park for three nights and done the sums" }
+  ],
+  "place": ["parking", "quiet", "motel"],
+  "player": [
+    "Tell the raider it is a dummy, for a cut of his two hundred",
+    "Offer the sitter more to stay in her chair",
+    "Follow her on her break, to where the real client sleeps",
+    "Sit in her chair while she is gone and take the next bribe yourself",
+    "Hire her to guard your own camp tonight"
+  ],
+  "could_go": "The raider unzips the bag and finds a painted face and a note: ROOM 14 IS ALSO A DUMMY. He laughs, sits in her chair, and waits for her to come back so he can hire her himself.",
+  "beats": [
+    "She sits by the sleeping bag with her thermos",
+    "He sits down beside her and counts out bills",
+    "She pockets them and strolls off, stretching",
+    "He kneels by the bag and reaches for the zip",
+    "She comes back at ten minutes exactly"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "competent-npc", "economic-exploitation", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "sitter", "wants": "her client's money and the raider's, and her client's real bed never found" },
+    { "role": "raider", "wants": "a rich man's pockets, cheaply and without a fight" }
+  ],
+  "without_player": "He unzips a dummy and admires the work. When she comes back he asks her rates, and by morning she is guarding his sleep too, three bays down.",
+  "interruptions": [
+    "A raptor sniffs the sleeping bag, finds nothing alive and walks on, which tells the raider before he unzips it",
+    "A motel guest comes out to smoke and asks the dummy for a light"
+  ],
+  "transferable_roles": [
+    "a night watchman on a building site in place of the sitter",
+    "a bodyguard outside an NPC tribe's sleeping hall",
+    "a pickpocket or a rival sitter in place of the raider"
+  ],
+  "persistent_effects": [
+    "the raider becomes her client, and her rate goes up",
+    "she can be hired to guard the player's camp at night against NPC thieves",
+    "the real client's room number becomes something the raider will sell"
+  ],
+  "natural_variations": [
+    "a sitter guarding a real sleeper, and the raider is her client testing her",
+    "two sitters guarding one sleeper, each sure the other is a plant",
+    "a guard tame by a sleeper, bribed with meat",
+    "a sitter paid by the hour by a man who has not woken in a week",
+    "a sitter who rents out the sleeper's car while he sleeps"
+  ],
+  "failure_conditions": ["the raider will not pay up front", "dawn comes and the client wakes"],
+  "reusable_mechanics": [
+    "a decoy sleeping body that NPC thieves waste time on",
+    "a guard who can be bribed and has planned for it",
+    "a creature that shows whether a body is alive"
+  ],
+  "if_hostile": {
+    "harassed": "She pours the player a cup from the thermos and says she charges by the hour for being stood over",
+    "attacked": "The crossbow is already loaded under the blanket, and she shoots from the chair without spilling the thermos",
+    "killed": "The dummy lies there untouched. By night her agency sends two sitters, and one of them asks every NPC in the car park about the player",
+    "after": "Sleep-sitters in town will not work for the player, and for a week they steer NPC thieves away from their clients and toward the player's tents"
+  },
+  "worth": [
+    "a hired sitter who guards the player's camp at night",
+    "half the raider's two hundred, for the tip-off",
+    "the real client's room number, which another raider will buy",
+    "her spare dummy, a decoy body to leave where NPC thieves will waste their time"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "weapon", "follow", "memory", "follow_up"],
+  "items": ["core:crossbow"],
+  "new_items": [
+    { "name": "sleeping dummy", "kind": "prop", "why": "a decoy sleeper in pyjamas that NPC thieves and raiders treat as a body until they unzip it" },
+    { "name": "folding chair", "kind": "structure", "why": "marks a guard's post; a person in it is treated by passing NPCs as on duty" }
+  ],
+  "lines": [
+    "Twenty an hour, client asleep, no visitors.",
+    "Two hundred for ten minutes? I could use a stretch.",
+    "Ten minutes. I'm very punctual.",
+    "He sleeps like the dead. Always has.",
+    "You didn't check the pulse? Nobody checks the pulse."
+  ],
+  "hours": [22, 5]
+}

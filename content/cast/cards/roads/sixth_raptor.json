@@ -1,0 +1,36 @@
+{
+  "id": "roads:sixth_raptor",
+  "name": "After the sixth raptor",
+  "pitch": "A man in a sovereign leans on his horn at a green light behind a retired driving instructor who won't move until the sixth raptor crosses. But his horn is a canary horn, every honk calls another pack, and she starts the count again.",
+  "roles": [
+    { "role": "instructor", "who": "a retired driving instructor in a beige compact, hands at ten and two" },
+    { "role": "honker", "who": "a man in a sovereign, late for a board meeting, with a brass canary-bell horn" },
+    { "role": "raptors", "who": "a pack of wild raptors who love that horn" }
+  ],
+  "place": ["road", "corner", "busy"],
+  "player": [
+    "Herd a sixth raptor across so the count ends",
+    "Honk too, as long and loud as you can",
+    "Stand on the crossing and count raptors aloud with her",
+    "Rip the horn off his car and throw it to the pack"
+  ],
+  "escalates": "Every honk brings more raptors. The honker ends up in her passenger seat, begging for a lesson in waiting, while the pack takes his car apart. If the player honks too, the crossing becomes a nest and the light stays green all day for nobody.",
+  "beats": [
+    "The light goes green; the compact waits; raptors cross",
+    "The honker honks; a new pack arrives; she starts again at one",
+    "He gets out to shout and the raptors notice him",
+    "The count ends, never ends, or the horn is gone"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["drive", "walk", "emote", "speech", "prey"],
+  "lines": [
+    "Light's green. Sixth raptor isn't. That's the rule, dear.",
+    "Four. Five. Oh, he's honked. One.",
+    "I paid extra for the canary!",
+    "Let the pack pass, it says. On my own horn.",
+    "Teach me. Teach me how you wait."
+  ],
+  "hours": [7, 20]
+}

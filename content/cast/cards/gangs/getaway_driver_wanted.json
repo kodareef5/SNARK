@@ -1,0 +1,37 @@
+{
+  "id": "gangs:getaway_driver_wanted",
+  "name": "Getaway driver wanted",
+  "pitch": "Bayfront holds open interviews for a getaway driver at a folding table by a bench, and each candidate sells himself like a new sedan. The best references belong to a retired Rim Fare coach driver who has never once missed a scheduled stop.",
+  "roles": [
+    { "role": "interviewer", "who": "cast:gang_teal with a clipboard, a coffee and a HELP WANTED sign taped to the table" },
+    { "role": "candidates", "who": "a woman with a jon boat on a trailer, a man on a lawn tractor, a nervous valet in his uniform" },
+    { "role": "coach_driver", "who": "a sixty-eight-year-old retired coach driver in a Rim Fare cap with laminated references" }
+  ],
+  "place": ["bench", "parking", "plaza"],
+  "player": [
+    "Apply yourself and land a helicopter on the table",
+    "Let the air out of a candidate's tyres",
+    "Steal the clipboard and do the hiring yourself",
+    "Ride along on the test drive and grab the wheel"
+  ],
+  "escalates": "On the test drive the coach driver stops at every stop, signals through the police chase, and takes the crew to his favourite stop of all: the edge of the map, where he lets them off on the last solid tile and waves.",
+  "beats": [
+    "Candidates queue at the folding table",
+    "Each one pitches himself with a firm handshake",
+    "The coach driver presents forty years of laminated references",
+    "A test drive with the crew aboard, chased or not",
+    "He is hired, fired, or the crew is somewhere very far away"
+  ],
+  "tone": ["absurd", "comic", "wholesome"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "queue", "emote", "speech", "talk", "fly", "crowd"],
+  "lines": [
+    "Next! Tell me about a time you drove away from something.",
+    "Forty years, son. Never late, never early, never once off route.",
+    "Ma'am, the boat is on a trailer. We rob a bank. On land.",
+    "Next stop, the edge. Please mind the gap. The gap is everything.",
+    "Return trip? Oh, there's no return trip on this line."
+  ],
+  "hours": [9, 17]
+}

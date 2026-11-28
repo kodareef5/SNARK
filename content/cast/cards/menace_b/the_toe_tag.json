@@ -1,0 +1,92 @@
+{
+  "format": 2,
+  "id": "menace_b:the_toe_tag",
+  "name": "The toe tag",
+  "pitch": "A scene cleaner rolls up a minute after the player kills someone and offers a service: before the victim walks back from the spawn point, she will move the body to the Bayfront corner and tie a teal bandana on it, for forty dollars. She picked that corner for a reason of her own: her ex runs it.",
+  "roles": [
+    { "role": "cleaner", "who": "a fast, discreet scene cleaner with a mop trolley and a body cart, cast:worker" },
+    { "role": "victim", "who": "the person the player just killed, cast:pedestrian, jogging back from the spawn point in his underwear, who will believe what he finds" },
+    { "role": "ex", "who": "her ex-husband, cast:gang_teal, who runs the Bayfront corner, never paid her back, and has been framed by her before" }
+  ],
+  "place": ["sidewalk", "corner", "quiet"],
+  "player": [
+    "Pay her, and follow the victim to see where he goes",
+    "Refuse, and be standing over the body when he arrives",
+    "Pay her more to dump it somewhere else entirely",
+    "Warn the ex before the victim reaches him",
+    "Give the victim his things back and tell him the truth"
+  ],
+  "could_go": "The player pays. The victim finds his body by the Bayfront corner with a teal bandana on it and takes his grudge to the ex. The ex looks at the knot, says she has done this before, and walks the victim back to her trolley, where the player's forty dollars is still in the change tin.",
+  "beats": [
+    "Her trolley rolls up before the body is cold",
+    "She names a price and points at a corner",
+    "The cart squeaks off with the body under a sheet",
+    "The victim jogs back from the spawn point in his underwear",
+    "He reads the scene, and walks to the corner, or to the player"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "economic-exploitation", "conflicting-objectives", "competent-npc"],
+  "npc_objectives": [
+    { "role": "cleaner", "wants": "her fee, and her ex to pay for something, finally" },
+    { "role": "victim", "wants": "his gear back and to get even with whoever did it" },
+    { "role": "ex", "wants": "to keep out of trouble he did not start, and to stop her doing this" }
+  ],
+  "without_player": "She cleans up after a Southside scuffle for the winners. The losers come back to a spotless street, and she sells them the winners' names at a second price.",
+  "interruptions": [
+    "A pteranodon lands on the body cart and will not get off",
+    "A freelance paramedic reaches the body first and wants it for billing",
+    "Rain washes out the drag marks, which she charges extra for"
+  ],
+  "transferable_roles": [
+    "any cleaner, tow driver or rubbish crew can do the moving",
+    "any gang member with a grudge-holder can be the ex",
+    "the victim is whoever the player really killed"
+  ],
+  "persistent_effects": [
+    "bodies the player leaves on her block are moved before their owners come back, unless the player has crossed her",
+    "the ex keeps a list of every time she framed him and knows the player's face from it",
+    "a victim sent the wrong way finds out a few days later and comes looking for both of them"
+  ],
+  "natural_variations": [
+    "a tow driver who drops a stolen car on a rival's street",
+    "a cleaner who moves a dead tame so its owner blames wild raptors",
+    "a glazier who sweeps the broken glass from one shop door to the next",
+    "a raid crew paying to have its spent charges left at another tribe's door",
+    "a cleaner working for victims, who leaves the body under the killer's window"
+  ],
+  "failure_conditions": [
+    "the victim respawns faster than she can drag",
+    "the player loots the body bare and there is nothing worth moving"
+  ],
+  "reusable_mechanics": [
+    "a body moved before its owner returns, which changes who they blame",
+    "an NPC who reads a scene to choose whom to hunt",
+    "a service that sells misdirected revenge"
+  ],
+  "if_hostile": {
+    "harassed": "She keeps mopping and tells the player the meter is running",
+    "attacked": "She throws the mop bucket in the player's face and drives the body cart into their shins; she moves heavier things than them all day",
+    "killed": "Now there are two bodies and nobody to move them; her ex finds her, and knows exactly who would have needed a cleaner",
+    "after": "The ex never liked her but puts the word out anyway: for a week the Bayfront corner charges the player double, and her replacement leaves the player's next victim beside the player's favourite parked car"
+  },
+  "worth": [
+    "the victim's gear stays with the player instead of going back to him",
+    "a favour from the ex if warned: a corner where the player is never robbed",
+    "her body cart, bought or taken: hauls a sleeping tame, a crate or a heavy load",
+    "information: every death on her block today and what each was carrying",
+    "a teal bandana, which changes how Bayfront and Southside treat its wearer"
+  ],
+  "needs": ["walk", "speech", "emote", "carry", "trade", "memory", "follow_up"],
+  "new_items": [
+    { "name": "body cart", "kind": "tool", "why": "how she moves the body; useful to anyone hauling a sleeping tame, a crate or a heavy load" },
+    { "name": "gang bandana", "kind": "wearable", "why": "the false clue she leaves; worn, it makes gangs treat the wearer as one of theirs, or as a rival" }
+  ],
+  "lines": [
+    "Forty to move him. Sixty if you want him tidy.",
+    "Bayfront corner. Don't ask why. I know why.",
+    "She's done this before. She always ties it like that.",
+    "Meter's running, love."
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "id": "roads:last_tanker",
+  "name": "The last tanker",
+  "pitch": "Gasoline has run out across town, and one tanker driver parks at the pumps and declares himself king. By noon the queue runs round the block, and the councilman who closed the fuel depot drives to the front and asks to be served first.",
+  "roles": [
+    { "role": "king", "who": "a tanker driver, cast:worker, with a crown drawn on his cap in marker" },
+    { "role": "councilman", "who": "a councilman in a needle, who voted to close the depot" },
+    { "role": "queue", "who": "a long line of drivers, cast:pedestrian, honking in turn" },
+    { "role": "crew", "who": "two southside lads, cast:gang_red, who want the tanker for the corner" }
+  ],
+  "place": ["gas_station", "queue", "road", "busy"],
+  "player": [
+    "Wait your turn in the queue like anyone",
+    "Bring gasoline of your own and open a rival pump",
+    "Tell the whole queue who the councilman is",
+    "Let him cut in ahead of you, then charge him for the place",
+    "Siphon the tanker while the king is making a speech"
+  ],
+  "escalates": "The queue votes the councilman to the back, then off the forecourt, and he ends up pumping for the king to earn a turn. A rival pump splits the queue into two parties with slogans, and the southside lads drive off in the tanker while everyone is voting.",
+  "beats": [
+    "The tanker pulls in; the driver raises the nozzle like a sceptre",
+    "A queue forms and wraps round the block",
+    "The councilman drives to the front and asks to be served",
+    "The king puts it to the queue, loudly",
+    "The councilman pumps, waits, or walks home"
+  ],
+  "tone": ["political", "obnoxious"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["queue", "drive", "walk", "emote", "speech", "talk", "trade", "crowd"],
+  "items": ["core:gasoline"],
+  "lines": [
+    "This pump is a monarchy. The queue is my parliament.",
+    "I'm a public servant. I need to be served.",
+    "You closed the depot, sir. Back of the line. The very back.",
+    "Unleaded is for people who say please.",
+    "All in favour of the councilman pumping, honk."
+  ],
+  "hours": [7, 15]
+}

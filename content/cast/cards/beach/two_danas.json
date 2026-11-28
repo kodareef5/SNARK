@@ -1,0 +1,40 @@
+{
+  "id": "beach:two_danas",
+  "name": "Marry me, Dana",
+  "pitch": "Two men on the same beach propose to two women named Dana under one helicopter towing one banner, MARRY ME DANA. The pilot was paid by only one of them, has forgotten which, and hovers over whoever waves money.",
+  "roles": [
+    { "role": "suitor", "who": "a man in a white linen suit full of sand, cast:pedestrian, the ring in a dodo egg carton" },
+    { "role": "rival", "who": "a lifeguard in red shorts, cast:worker, with the ring tied to his whistle" },
+    { "role": "dana", "who": "a woman who has seen the banner and is already crying, cast:beachgoer" },
+    { "role": "other_dana", "who": "a woman who has seen the banner and the other man's suit, and is thinking, cast:beachgoer" },
+    { "role": "pilot", "who": "a pilot in a small helicopter who answers to cash and to nothing else" }
+  ],
+  "place": ["beach", "busy"],
+  "player": [
+    "Wave money at the pilot and send the banner off over the city",
+    "Get down on one knee in front of either Dana",
+    "Tell each Dana the other one's ring is bigger",
+    "Shoot the banner down with a flare gun mid-lap"
+  ],
+  "escalates": "Wave enough cash and the banner leaves to circle a third Dana downtown; a crowd follows it across town and pushes a third man, who was not ready, down onto one knee in a car park.",
+  "beats": [
+    "Both men set up fifty metres apart, glancing at each other",
+    "The banner comes in low; both Danas look up",
+    "Both men kneel at once",
+    "The helicopter hovers over whoever waves",
+    "Yes, no, a swap, or a third Dana"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "fly", "give", "trade", "follow", "crowd"],
+  "items": ["core:flare_gun"],
+  "lines": [
+    "Dana, look up. No, my Dana. Over here.",
+    "I paid for one lap! That's three laps! Who paid for three laps?",
+    "Is the ring on his whistle? Has he been blowing it all day?",
+    "Yes! Wait. Which one of you?",
+    "I don't know which Dana. I was told a Dana."
+  ],
+  "hours": [16, 20]
+}

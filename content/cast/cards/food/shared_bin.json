@@ -1,0 +1,36 @@
+{
+  "id": "food:shared_bin",
+  "name": "We share a bin",
+  "pitch": "A man who eats from the bins behind a steakhouse has, by sharing them, passively tamed the rex that eats there too. The rex now waits at the front door every dinner, and the owner who once called the police on him has to seat him to make it leave.",
+  "roles": [
+    { "role": "diver", "who": "cast:pedestrian, a bearded man in a ghillie hat who knows every bin by its night" },
+    { "role": "owner", "who": "the steakhouse owner, in a tie, who keeps a padlock key on a chain" },
+    { "role": "diners", "who": "couples in good clothes who will not walk past a rex" }
+  ],
+  "place": ["storefront", "parking", "alley"],
+  "player": [
+    "Sit at his table as his plus-one and order the menu",
+    "Ride the rex away for the owner, for a fee",
+    "Out-feed him with prime meat and steal the rex",
+    "Whistle the rex into the dining room"
+  ],
+  "escalates": "Whistled inside, the rex clears the room and lies down by table one. The owner offers the man half the steakhouse to keep it there as the nightly floor show.",
+  "beats": [
+    "The rex waits at the front door; nobody goes in",
+    "The owner tries meat, shouting and the police, in that order",
+    "The man is brought round from the bins and seated",
+    "He orders for both of them, and the rex stays, leaves or changes hands"
+  ],
+  "tone": ["wholesome", "political", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "ride", "follow", "memory"],
+  "items": ["core:meat_prime", "core:ghillie_hat"],
+  "lines": [
+    "He's not mine. We share a bin. Tuesdays, mostly.",
+    "Table for two. He's the other one.",
+    "Sir, there is a dress code. He is wearing a hat made of grass.",
+    "The rib-eye. For him. Raw. Leave the plate, he likes the plate."
+  ],
+  "hours": [19, 24]
+}

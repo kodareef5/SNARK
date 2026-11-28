@@ -1,0 +1,95 @@
+{
+  "format": 2,
+  "id": "registry:whose_egg",
+  "name": "Whose egg",
+  "pitch": "A nurse's raptor laid an egg on her neighbour's lawn, the neighbour's raptor is the father, and the landlord who owns the lawn says everything on it is his. The egg hatches within the hour, and the chick will imprint on whoever is holding it.",
+  "roles": [
+    { "role": "nurse", "who": "a nurse just off a night shift, cast:worker, still in scrubs, who owns the mother" },
+    { "role": "breeder", "who": "a retired raptor breeder next door, cast:pedestrian, who can time a hatch to the minute with a hairdryer and a thermometer" },
+    { "role": "landlord", "who": "the landlord of both houses, in a good car, who came for the rent and knows what a raptor chick sells for" },
+    { "role": "mother", "who": "the nurse's raptor, pacing the fence and watching the egg" }
+  ],
+  "place": ["quiet", "sidewalk", "park"],
+  "player": [
+    "Hold the egg yourself and let it hatch in your hands",
+    "Settle it: a coin, a contract, or a split of the next clutch",
+    "Buy all three claims, one at a time",
+    "Chill the egg so it hatches after the landlord has gone",
+    "Let the mother over the fence and see who argues with her"
+  ],
+  "could_go": "The nurse falls asleep sitting on her step. The breeder warms the egg to the minute and slips it into her hands as it cracks, so the chick imprints on her. He only ever wanted a share of its first clutch, and the landlord comes back to find nothing left to claim.",
+  "beats": [
+    "Three people stand round an egg on a lawn",
+    "The landlord quotes the lease; the nurse quotes the mother",
+    "The breeder kneels with a thermometer and says forty minutes",
+    "The egg twitches, and everyone moves closer",
+    "It hatches in somebody's hands"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["ownership-dispute", "timing-dependency", "competent-npc", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "nurse", "wants": "the chick, and then to sleep for eleven hours" },
+    { "role": "breeder", "wants": "a share in his raptor's bloodline, and the chick raised well" },
+    { "role": "landlord", "wants": "a chick to sell, or a rent rise if he cannot have one" },
+    { "role": "mother", "wants": "her egg back on her side of the fence" }
+  ],
+  "without_player": "The landlord leaves for another tenant. The egg hatches in the breeder's warm hands and the chick imprints on him; he and the nurse agree to swap weekends. The landlord comes back and raises both rents for the extra tenant.",
+  "interruptions": [
+    "The lawn sprinklers come on and the breeder throws himself over the egg",
+    "A wild compy slips under the fence and noses the egg",
+    "The nurse's pager goes off: she is needed back at the hospital, now"
+  ],
+  "transferable_roles": [
+    "any two neighbours with tames can be the nurse and the breeder",
+    "a park ranger can be the landlord, on public land",
+    "a stego, a parasaur or a pteranodon can lay in the wrong place"
+  ],
+  "persistent_effects": [
+    "the young raptor grows up on that street and greets whoever held it",
+    "the breeder offers to time the player's own eggs, for a fee or a favour",
+    "the landlord adds a clause about eggs to every lease he writes"
+  ],
+  "natural_variations": [
+    "a supply drop lands in one garden after falling through the next one's tree",
+    "a tribe's tame dies on a neighbour's roof and both want the saddle",
+    "a tourist's rental trike gives birth in the hotel car park",
+    "a dodo lost for six weeks comes home with twelve eggs laid in a stranger's shed"
+  ],
+  "failure_conditions": [
+    "the egg is broken or eaten",
+    "it hatches with nobody holding it and the chick runs off into the hedges"
+  ],
+  "reusable_mechanics": [
+    "a hatch timer that decides who wins a dispute",
+    "imprinting on whoever is holding the egg when it hatches",
+    "an NPC who can speed up or slow down a hatch"
+  ],
+  "if_hostile": {
+    "harassed": "The three stop arguing and stand shoulder to shoulder over the egg. The nurse has dealt with worse at four in the morning and says so",
+    "attacked": "The nurse opens the gate and calls the mother by name, and the mother clears the lawn; the breeder scoops the egg into his cardigan",
+    "killed": "The egg rolls into the grass. The mother takes it in her mouth and leaves for the canal, and nobody owns it now",
+    "after": "Days later a wild raptor family nests by the canal and hunts the player's route there. The nurse tells every medic she knows, and for a week medics charge the player double"
+  },
+  "worth": [
+    "a raptor chick that imprints on the player if they hold the egg",
+    "a share of the next clutch, written into whatever deal is made",
+    "the breeder's egg warmer and a lesson in timing hatches",
+    "luck: one egg in five on that lawn is a twin"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "carry", "give", "trade", "memory", "follow_up"],
+  "items": ["core:raptor_egg"],
+  "new_items": [
+    { "name": "egg warmer", "kind": "tool", "why": "a pocket heater with a dial that speeds or slows an egg's hatch; for breeding, and for being the one holding the egg" },
+    { "name": "clutch share", "kind": "document", "why": "a written claim on a tame's next clutch of eggs; tradable, and a fair way to end a breeding dispute" }
+  ],
+  "lines": [
+    "Section eleven. Fixtures and fittings. That egg is a fitting.",
+    "She laid it. She's mine. Do the maths, Gordon.",
+    "Forty minutes. Thirty-eight if somebody stops breathing on it.",
+    "I have been awake for nineteen hours. Do not test me over an egg.",
+    "Hand it here, love. Warm hands. That's all it wants."
+  ],
+  "hours": [8, 13]
+}

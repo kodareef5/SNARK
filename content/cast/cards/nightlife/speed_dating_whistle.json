@@ -1,0 +1,39 @@
+{
+  "id": "nightlife:speed_dating_whistle",
+  "name": "Three minutes, then rotate",
+  "pitch": "A speed-dating night on a rooftop bar moves the tables along with a whistle every three minutes. It is a raptor recall whistle, and by round three every raptor in the district has climbed the fire escape for its date.",
+  "roles": [
+    { "role": "host", "who": "a brisk woman with a stopwatch and a clipboard, who runs this night every week and has never been on a date" },
+    { "role": "daters", "who": "a dozen adults in their best clothes, flirting hard against the clock" },
+    { "role": "tamer", "who": "a man at table six who brought his own raptor as his plus-one" },
+    { "role": "raptors", "who": "every raptor within earshot of a silver Second Bell whistle" }
+  ],
+  "place": ["rooftop", "bar", "plaza"],
+  "player": [
+    "Sit down and flirt with a dater, by the clock",
+    "Steal the whistle and blow it in the street below",
+    "Swap the whistle for a kitchen timer before round two",
+    "Take a raptor's seat and ask it what it is looking for",
+    "Get a number and leave before the next whistle"
+  ],
+  "escalates": "The raptors take the empty chairs, and the host rules that anyone seated is a dater, so everyone rotates. The man at table six is matched with a raptor that will not stop staring, and a whistle blown in the street brings the rest of the city's raptors up the stairs.",
+  "beats": [
+    "Daters at little tables; the host holds up the stopwatch",
+    "Round one ends; she blows; far off, something shrieks",
+    "Round two: the first raptors come over the rail",
+    "The host seats the raptors and keeps the clock running",
+    "Matches are read out, and some of them are raptors"
+  ],
+  "tone": ["racy", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "crowd", "follow", "memory"],
+  "lines": [
+    "Three minutes. Impress me. Two fifty-nine.",
+    "I'm a level ninety tamer. I'm very patient with wild things.",
+    "Gentlemen move left. Raptors, you stay where you are.",
+    "It said call your raptor. It never said whose.",
+    "Table six has a match! Table six, please stop backing away."
+  ],
+  "hours": [20, 1]
+}

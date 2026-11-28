@@ -1,0 +1,36 @@
+{
+  "id": "builders:fourteen_or_forty_one",
+  "name": "Fourteen or forty-one",
+  "pitch": "A demolition man arrives at number 41 with three charges and a work order for number 14. The owner thinks he's a raider in hi-vis, he thinks she's the squatter the order warned him about, and each calls the police on the other.",
+  "roles": [
+    { "role": "demolisher", "who": "a demolition man in a hi-vis vest, cast:worker, with a lunchbox and a work order he trusts completely" },
+    { "role": "owner", "who": "a woman in curlers on her porch with a shotgun and a cordless phone, on hold to the police" }
+  ],
+  "place": ["quiet", "sidewalk"],
+  "player": [
+    "Walk him across the street to the real number 14",
+    "Turn the brass 41 on her mailbox upside down",
+    "Help him wire the charges",
+    "Call it in as a raid, so the police come in force"
+  ],
+  "escalates": "With the number flipped, the police arrive, read 14, and help him wire the house. The real number 14, across the road, belongs to the officer in charge, who goes home that night to an empty lot.",
+  "beats": [
+    "He checks his order, checks the door, and unpacks the charges",
+    "She comes out with the shotgun and the phone",
+    "They read the order to each other louder and louder",
+    "A house comes down, the wrong one or the right one, or nobody's"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "emote", "speech", "weapon", "talk", "follow_up"],
+  "items": ["core:c4", "core:shotgun"],
+  "lines": [
+    "Says fourteen right here, ma'am. In pen.",
+    "This is forty-one! I've lived in forty-one for nine years!",
+    "That's what they said you'd say.",
+    "Get off my porch or I'll get you off it.",
+    "Sorry about the noise. Not sorry about the house. It's on the form."
+  ],
+  "hours": [8, 17]
+}

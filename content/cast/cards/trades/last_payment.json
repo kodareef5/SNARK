@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "trades:last_payment",
+  "name": "The last payment",
+  "pitch": "A repo man from Gravelark Saddlery has papers for the saddle on a delivery raptor, nine payments behind, and the rider says it rubs, which is why he stopped paying. The repo man looks at the raw patch, agrees with him, and starts talking to the raptor.",
+  "roles": [
+    { "role": "repo", "who": "a repo man in a leather apron with a buckle hook, a former saddler who can unbuckle a saddle from a walking animal" },
+    { "role": "rider", "who": "a delivery rider, cast:worker, with a bag of hot orders and nine missed payments" },
+    { "role": "raptor", "who": "the rider's raptor, with a raw patch under the girth strap" }
+  ],
+  "place": ["parking", "road", "storefront"],
+  "player": [
+    "Pay the nine payments and take the rider's thanks",
+    "Help the repo man calm the raptor",
+    "Help the rider ride off before the buckle comes loose",
+    "Buy the saddle off the repo man on the spot",
+    "Take the rider's orders while they sort it out"
+  ],
+  "could_go": "The repo man scratches the raptor's raw patch and the buckle comes free in his hand. The rider, stranded with six orders, sells the player the round for half the tips and walks his raptor to a saddler who measures.",
+  "beats": [
+    "The repo man steps in front of the raptor with papers",
+    "The rider points at the raw patch and refuses",
+    "The repo man looks, nods, and says it is a trike saddle",
+    "He talks to the raptor and not the rider",
+    "The buckle comes loose, or the rider rides off on a sore animal"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["competent-npc", "ownership-dispute", "conflicting-objectives", "hidden-information"],
+  "npc_objectives": [
+    { "role": "repo", "wants": "the saddle back for his commission, without the rider taking the shop to the saddlers' guild" },
+    { "role": "rider", "wants": "his orders delivered hot, and not one more payment on a saddle that hurts her" },
+    { "role": "raptor", "wants": "the strap off" }
+  ],
+  "without_player": "The repo man writes RETURNED FAULTY on the papers, which clears the debt and keeps the guild out of it. He takes the saddle; the rider walks home with cold orders and a happier raptor.",
+  "interruptions": [
+    "A customer in her dressing gown comes to the kerb and wants her noodles before anything else",
+    "A wild raptor smells the raw patch and circles the pair"
+  ],
+  "transferable_roles": [
+    "any tame on payments: a trike, a parasaur, a pteranodon",
+    "a bank's repo man for a car",
+    "a farrier in place of the repo man"
+  ],
+  "persistent_effects": [
+    "the rider tells the delivery riders' stand about the player, and they pay for escorts",
+    "the repo man offers the player work unbuckling saddles, a share per saddle",
+    "the rider's raptor gets a proper saddle and wins a race a week later"
+  ],
+  "natural_variations": [
+    "a saddle repossessed from a pteranodon in flight",
+    "a tribe's war rex with a saddle on hire purchase, mid-raid",
+    "a wedding parasaur whose harness is three payments behind",
+    "a raptor that loves its saddle and will not give it up",
+    "a repo man with papers for the wrong raptor, the one that is paid up"
+  ],
+  "failure_conditions": ["the rider outruns him", "the raptor eats the papers"],
+  "reusable_mechanics": [
+    "tame gear on payments that NPCs can repossess",
+    "a gear fault NPCs can see on a tame, and fix",
+    "a repo worker who unbuckles gear from a moving creature"
+  ],
+  "if_hostile": {
+    "harassed": "He reads the player the papers too, slowly, and asks whether any of their tames are on payments",
+    "attacked": "He hooks the player's belt with the buckle hook, and the raptor, its strap now loose, takes his side",
+    "killed": "The raptor stands over him until the rider leads it off. Gravelark sends two repo men next time, and they ask every NPC on the street about the player",
+    "after": "For a week every saddle the player buys in town comes with a credit check, and a Gravelark man watches the player's tames whenever they pass the shop"
+  },
+  "worth": [
+    "the faulty saddle, cheap, cut for a trike",
+    "the rider's round and its tips",
+    "work with the repo man, paid per saddle recovered",
+    "the buckle hook, which takes a saddle off a tame from the ground"
+  ],
+  "needs": ["walk", "ride", "emote", "speech", "talk", "trade", "give", "carry", "memory"],
+  "items": ["core:hide"],
+  "new_items": [
+    { "name": "buckle hook", "kind": "tool", "why": "unbuckles a saddle or harness from a standing or slow tame, for repo men, thieves and quick saddle swaps" },
+    { "name": "repossession papers", "kind": "document", "why": "proof an NPC may take gear back; players can hold, forge or contest them" }
+  ],
+  "lines": [
+    "Gravelark Saddlery. Nine payments. Lovely day for it.",
+    "It rubs! Look at her side! You'd stop paying too!",
+    "That's a trike saddle. Somebody measured the wrong animal.",
+    "Hello, girl. Let's get that off you, shall we?",
+    "I'll write returned faulty. You sign, it's done, we all go home."
+  ],
+  "hours": [11, 23]
+}

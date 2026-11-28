@@ -1,0 +1,96 @@
+{
+  "format": 2,
+  "id": "romance:five_corals",
+  "name": "Coral",
+  "pitch": "A bank clerk crosses town in his best shirt to meet Coral, the woman from the fish tribe's chat, by the fountain. Coral is the shared sales account of five fishermen who type in shifts, and he has already worked that out from the typing and come to find the poet.",
+  "roles": [
+    { "role": "suitor", "who": "a shy bank clerk, cast:pedestrian, very good with patterns, holding lilies and a tin of angler gel because Coral said she loved the smell" },
+    { "role": "dale", "who": "Dale, the fisherman who wrote the late-night messages, just as shy" },
+    { "role": "skipper", "who": "the tribe's skipper, who runs Coral as a sales account and sells the clerk a great deal of fish" },
+    { "role": "corals", "who": "three more sunburnt fishermen, cast:beachgoer, who each wrote a shift" }
+  ],
+  "place": ["plaza", "landmark", "bench", "marina"],
+  "player": [
+    "Walk up first and say you are Coral",
+    "Point him at Dale",
+    "Tell the skipper what losing this customer would cost him",
+    "Take the lilies and hand them to Dale yourself",
+    "Offer the clerk a ride to the marina"
+  ],
+  "could_go": "He reads each of them a line from the chat and watches who blushes. The skipper tries to sell him a fish subscription, Dale says nothing, and the player nudges Dale forward: the two sit on the fountain wall talking about nets till dark.",
+  "beats": [
+    "He waits by the fountain, checking his hair in the water",
+    "One fisherman walks up, then a second, then three more",
+    "He takes out his phone and reads a line from the chat",
+    "Each of them claims it, except Dale",
+    "He leaves alone, with Dale, or on the jon boat with all five"
+  ],
+  "tone": ["wholesome", "comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "relationship-development", "competent-npc", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "suitor", "wants": "to meet whoever wrote the night messages" },
+    { "role": "dale", "wants": "to be the one, without the others laughing at him" },
+    { "role": "skipper", "wants": "to keep his best customer, and Coral a mystery, because Coral sells fish" },
+    { "role": "corals", "wants": "each to be thought the charming one, and to talk the clerk into buying the boat a new net" }
+  ],
+  "without_player": "He reads the lines one by one until only Dale is left looking at his shoes. They agree to go fishing on Thursday, and the skipper sells him a rod for it.",
+  "interruptions": [
+    "A pteranodon takes the lilies off the bench, and all six men chase it, which helps",
+    "Rain: everyone shelters under one awning, much too close"
+  ],
+  "transferable_roles": [
+    "any shared tribe account: a raid crew's recruiting persona, a gang's lonely hearts page",
+    "a woman clerk and five fishwives",
+    "a raid insurance office's chat persona in place of the fish tribe"
+  ],
+  "persistent_effects": [
+    "if it went well, the clerk and Dale sit on the fountain wall most evenings and wave the player over",
+    "the Coral account sends the player a thank-you and a discount",
+    "if the player spoiled it, the fish tribe will not sell to them for a while"
+  ],
+  "natural_variations": [
+    "the suitor is a woman, and Coral is five retired lifeguards",
+    "two suitors turn up for Coral at once",
+    "Dale stays home and sends the skipper",
+    "the clerk has not worked it out, and the player can tell him or not"
+  ],
+  "failure_conditions": [
+    "he leaves before the second fisherman arrives",
+    "Dale goes back to the boat"
+  ],
+  "reusable_mechanics": [
+    "a shared account with several people behind it",
+    "a quiet NPC who solves the puzzle himself",
+    "a romance that grows across later encounters"
+  ],
+  "if_hostile": {
+    "harassed": "The five close ranks round the clerk without a word; fishermen stand very still and very wide",
+    "attacked": "They throw a net over the player, walk them into the fountain, and go back to the date",
+    "killed": "Kill the clerk and he respawns and walks back with fresh lilies, because he is punctual; kill Dale and the others write his next message for him, badly",
+    "after": "Coral posts that the player spoiled a date: fish stalls charge the player more for a few days, and the clerk at the bank takes his time with their money"
+  },
+  "worth": [
+    "a seat on the jon boat for a night's fishing and a share of the catch",
+    "the Coral discount at the fish tribe's stall",
+    "a favour from the clerk: a cheaper loan, a faster counter",
+    "the lilies, if nobody wants them"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "trade", "sail", "memory", "follow_up"],
+  "items": ["core:angler_gel"],
+  "new_items": [
+    { "name": "lily bouquet", "kind": "prop", "why": "the clerk's flowers; a gift that changes how an NPC greets the giver, for any romance or apology card" },
+    { "name": "fishing rod", "kind": "tool", "why": "what the fish tribe sells and Dale talks about; the city has fishermen but nobody can fish" },
+    { "name": "chat printout", "kind": "document", "why": "the lines he reads aloud; a page of a Cast tribe's chat, usable as evidence or a love letter in other cards" }
+  ],
+  "lines": [
+    "I'm Coral.",
+    "No, I'm Coral.",
+    "Which of you wrote that the sea at night sounds like a fridge?",
+    "We all write Coral. Coral's very popular.",
+    "That was Dale. Dale's the poet.",
+    "It does sound like a fridge."
+  ],
+  "hours": [17, 22]
+}

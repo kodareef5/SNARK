@@ -1,0 +1,93 @@
+{
+  "format": 2,
+  "id": "warm:imprinted_on_the_courier",
+  "name": "Imprinted on the courier",
+  "pitch": "A Plumbfall Parcel courier was signing for an incubator when the egg hatched, and the baby raptor imprinted on him: it rides his route in the parcel cage and eats only from his hand. The breeder who paid for the egg wants her raptor, and she can see he is a born handler.",
+  "roles": [
+    { "role": "courier", "who": "a Plumbfall Parcel courier, cast:worker, forty parcels behind and fond of the raptor against his will" },
+    { "role": "breeder", "who": "the city's best raptor breeder, in a truck with three grown raptors in the back, who knows imprinting can be moved with patience" },
+    { "role": "raptor", "who": "a baby raptor the size of a cat, which screams when the courier leaves its sight" }
+  ],
+  "place": ["sidewalk", "road", "storefront", "parking"],
+  "player": [
+    "Run half his route so he can spend an hour moving the imprint to her",
+    "Feed the baby yourself, a little at a time, and take the imprint",
+    "Buy the raptor from whichever of them will sell",
+    "Tell the breeder he is the handler she has been looking for",
+    "Take the van while he is busy with the baby"
+  ],
+  "could_go": "The breeder does the sums: the courier is a better handler than anyone she has hired. She buys out his contract, and the player gets his van and his route for a week at his old rate.",
+  "beats": [
+    "The courier jogs a parcel to a door with a raptor on his shoulder",
+    "The breeder's truck pulls in behind his van",
+    "She shows him the receipt; he shows her the raptor won't eat for her",
+    "His radio says he is forty parcels behind",
+    "She offers him something, and he looks at the van"
+  ],
+  "tone": ["wholesome", "comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["ownership-dispute", "learned-behavior", "competent-npc", "role-substitution", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "courier", "wants": "to finish his route and keep his job, and not to hand over something that cries for him" },
+    { "role": "breeder", "wants": "the raptor she paid for, imprinted on someone useful, ideally herself" },
+    { "role": "raptor", "wants": "its person in sight and food from his hand" }
+  ],
+  "without_player": "He finishes the route at a run with the raptor in the cage, and she follows in her truck. At the last drop she offers him a job; he says no, then yes, then asks if he can keep the van.",
+  "interruptions": [
+    "A dog barks at the van and the baby raptor barks back, badly, and the whole street laughs",
+    "A customer refuses a parcel delivered by a raptor and wants a different courier",
+    "Rain: the baby will not leave the van, and the courier works the rest of the route with it under his coat"
+  ],
+  "transferable_roles": [
+    "any worker on a route can be imprinted on: a bin man, a bus driver, a postwoman",
+    "the creature can be a baby trike, a pteranodon chick, a dodo",
+    "the owner can be a tribe's breeder, a zoo, a rich man who wanted a pet"
+  ],
+  "persistent_effects": [
+    "weeks later a grown raptor on that route recognises whoever fed it as a baby",
+    "the courier delivers to the player's base first, or not at all",
+    "the breeder hires the player again when her eggs imprint on the wrong person"
+  ],
+  "natural_variations": [
+    "a pteranodon chick hatched in a post office and imprinted on the stamp machine",
+    "a baby rex imprinted on a tow-truck driver and rides in the cab",
+    "two couriers from rival firms each claim the hatchling looked at them first",
+    "the breeder imprints it on the player by mistake, and now everyone wants the player"
+  ],
+  "failure_conditions": [
+    "the raptor is taken or killed",
+    "the courier is fired and walks off with it"
+  ],
+  "reusable_mechanics": [
+    "a baby creature imprinted on whoever was there at hatching",
+    "imprinting moved from one person to another over time",
+    "a worker's route that the player can take over for pay"
+  ],
+  "if_hostile": {
+    "harassed": "The baby raptor screams and bites the player's ankle, small and very brave; the courier backs into the van and locks it",
+    "attacked": "The breeder opens her truck's tailgate, and her three grown raptors stand behind her and wait for a word",
+    "killed": "If the courier dies, the baby sits by the van and will not eat, then walks after him to the spawn; the breeder bills the player for a ruined imprint",
+    "after": "A stolen baby pines and ignores the player's commands until the courier feeds it; months later, the grown raptor on that street knows exactly who hurt its person"
+  },
+  "worth": [
+    "a week of the courier's route and van, paid by the parcel",
+    "the breeder's discount on raptor eggs, and a lesson in moving an imprint",
+    "a baby raptor imprinted on the player, if they put in the hours",
+    "an ally courier who delivers to the player's door first"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "give", "follow", "carry", "memory", "follow_up"],
+  "items": ["core:raptor_egg", "core:meat", "core:freight_order"],
+  "new_items": [
+    { "name": "feeding bottle", "kind": "tame_gear", "why": "how the imprint moves; feeding a baby with it builds its bond with the feeder" },
+    { "name": "parcel cage", "kind": "vehicle_part", "why": "where the baby rides; a van fitting that carries a small tame on a route" }
+  ],
+  "lines": [
+    "It's not mine. It just thinks I'm its mother.",
+    "Signature here. Mind the raptor. He's fine.",
+    "That egg cost more than your van.",
+    "Imprinting moves. It takes an hour and a lot of meat.",
+    "You hold it like a handler. Who taught you?"
+  ],
+  "hours": [8, 17]
+}

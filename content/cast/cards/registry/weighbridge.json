@@ -1,0 +1,93 @@
+{
+  "format": 2,
+  "id": "registry:weighbridge",
+  "name": "Two hundred over",
+  "pitch": "The old harbour bridge takes four tonnes, and a hauler's stego comes in two hundred kilos over. The long way round is through raptor scrub, and the weighmaster's niece is waiting with a wheelbarrow at a dollar a trip.",
+  "roles": [
+    { "role": "weighmaster", "who": "a retired bridge engineer in a booth, who did the sums herself and keeps three hundred kilos of margin she tells nobody about" },
+    { "role": "hauler", "who": "a hauler with a stego loaded with crates of fruit, cast:worker, who is due across the river in twenty minutes" },
+    { "role": "niece", "who": "the weighmaster's niece, with a wheelbarrow and a price list" }
+  ],
+  "place": ["bridge", "road", "quiet"],
+  "player": [
+    "Carry his crates across for a fee",
+    "Bargain with the niece on his behalf",
+    "Ask the weighmaster what the bridge can really take",
+    "Lead the stego round through the raptor scrub",
+    "Buy his fruit at a discount right here and sell it on the far side"
+  ],
+  "could_go": "The player carries six crates over at a crate a trip. On the last trip the weighmaster reweighs the stego, still forty over, and waves it through: she always had the margin, and she wanted to see who would do the carrying.",
+  "beats": [
+    "The stego steps on the scale and the needle swings past the red",
+    "The hauler asks her to weigh it again, and she does",
+    "The niece wheels her barrow up and smiles",
+    "He starts unloading crates and looks round for help",
+    "The stego crosses, light or loaded, or turns for the scrub"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["literal-rule", "competent-npc", "conflicting-objectives", "hidden-information"],
+  "npc_objectives": [
+    { "role": "weighmaster", "wants": "the bridge standing in twenty years, and her niece earning" },
+    { "role": "hauler", "wants": "his fruit across before the market buyer leaves" },
+    { "role": "niece", "wants": "as many barrow trips as she can sell" }
+  ],
+  "without_player": "He hires the barrow for twelve trips and pays with a crate of mangoes. The stego crosses empty, the fruit crosses in a barrow, and the weighmaster has mango for lunch.",
+  "interruptions": [
+    "A brachio walks up behind the stego and the weighmaster closes the bridge for an hour while she thinks",
+    "The stego eats a crate of its own cargo and comes in under the limit",
+    "A raptor scream from the scrub ends the hauler's argument for the long way"
+  ],
+  "transferable_roles": [
+    "any loaded tame can be the stego: a brachio with a house, a trike with a car",
+    "a lift attendant in a tower can be the weighmaster",
+    "a ferryman below the bridge can compete with the niece"
+  ],
+  "persistent_effects": [
+    "the weighmaster gives a player who helped a weight ticket, good for a week of free crossings",
+    "haulers learn the player carries cargo and wave them over at bridges",
+    "if the bridge is ever overloaded, it closes for repairs and every delivery in the district goes round through the scrub"
+  ],
+  "natural_variations": [
+    "a hotel lift with a limit and a guest with a domestic mammoth for the penthouse",
+    "a ferry that weighs passengers and charges by the kilo, after a big lunch",
+    "an aeroplane's luggage limit and a tourist with a rex egg",
+    "a rope bridge in the wilds where the toll keeper weighs players in their armour"
+  ],
+  "failure_conditions": [
+    "the market buyer gives up and the hauler sells the fruit on the spot",
+    "the stego refuses the scale and wanders off"
+  ],
+  "reusable_mechanics": [
+    "a limit with a secret margin that only its keeper knows",
+    "a porter job: the player carries cargo across a checkpoint for pay",
+    "a weigh station that knows what every hauler carries"
+  ],
+  "if_hostile": {
+    "harassed": "She weighs the player, armour and all, writes the number on the board, and charges them toll by weight from then on",
+    "attacked": "She drops the steel boom between them and the hauler, who needs her more than he needs the player, swings the stego's tail round to block",
+    "killed": "With nobody at the booth the hauler leads the full stego over and the bridge holds, as she knew it would. The next load, a brachio, does not stop",
+    "after": "The bridge cracks under the brachio and closes for two days; every hauler who loses a day's work knows who killed the weighmaster, and they put a small bounty on the player"
+  },
+  "worth": [
+    "a hauler's fee per crate carried, in cash or fruit",
+    "a weight ticket: a week of free crossings at her bridge",
+    "information: her log of what every hauler carried and where it went, as map pins to cargo",
+    "a porter's yoke from the niece, once the player has carried enough to earn it"
+  ],
+  "needs": ["walk", "emote", "speech", "carry", "trade", "give", "follow", "memory"],
+  "items": ["core:berry"],
+  "new_items": [
+    { "name": "weight ticket", "kind": "document", "why": "proves a load's weight at a bridge, lift or ferry; gets the holder through weigh checks for a while" },
+    { "name": "porter's yoke", "kind": "tool", "why": "lets a player on foot carry more weight at a slower walk; for porter jobs, looting runs and moving a base" }
+  ],
+  "lines": [
+    "Four tonnes two hundred. Shall I weigh it a third time? Same answer.",
+    "It's a bridge, not a negotiation.",
+    "A dollar a trip, mister. Twelve trips. I'll do you a deal at thirteen.",
+    "She ate breakfast. That's a living animal, she's allowed breakfast.",
+    "I built this bridge's sums myself. I know what it'll hold. You don't."
+  ],
+  "hours": [6, 18]
+}

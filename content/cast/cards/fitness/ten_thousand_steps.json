@@ -1,0 +1,34 @@
+{
+  "id": "fitness:ten_thousand_steps",
+  "name": "Ten thousand steps",
+  "pitch": "A personal trainer told her client to get his ten thousand steps any way he can. He strapped the step counter to his trike's leg, and now she thinks he is the fittest man in Tampa and wants to see him jog.",
+  "roles": [
+    { "role": "trainer", "who": "a relentless personal trainer with a whistle and a tablet of his stats, cast:worker" },
+    { "role": "client", "who": "a round, happy man riding a tamed trike, the step counter buckled to its front left leg, cast:pedestrian" }
+  ],
+  "place": ["park", "sidewalk", "road"],
+  "player": [
+    "Tell the trainer where the counter really is",
+    "Move the counter onto a raptor and give him a hundred thousand steps",
+    "Challenge him to a race on foot, in front of her",
+    "Spook the trike so it bolts across the city with him clinging on"
+  ],
+  "escalates": "With the counter on a raptor his numbers go wild. The trainer films his transformation for her other clients and enters him in the city marathon. He has to start it on foot, until the trike turns up at the line in a headband and the trainer finally understands.",
+  "beats": [
+    "He rides past; she checks the tablet and cheers",
+    "She asks him to jog a little for her; he dismounts with a groan",
+    "The truth comes out, or the numbers get bigger",
+    "She fires him, signs him up for a race, or drops the tablet"
+  ],
+  "tone": ["comic", "absurd", "wholesome"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "ride", "talk", "give", "follow_up"],
+  "lines": [
+    "Fourteen thousand steps before breakfast? Who ARE you?",
+    "Walking is all about the legs. And I have the legs. Nearby.",
+    "Why is your resting heart rate the same as a trike's?",
+    "Don't tell her. Please. She cries when she's proud."
+  ],
+  "hours": [7, 12]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "politics:mudslinging",
+  "name": "Time to sling mud",
+  "pitch": "Two points behind, a strategist tells her candidate it is time to sling some mud. Her intern takes it as an order, comes back from the stego pen with a full bucket, and has a very good throwing arm.",
+  "roles": [
+    { "role": "strategist", "who": "a campaign strategist in a headset who only speaks in phrases" },
+    { "role": "intern", "who": "an eager intern in a campaign tee, cast:worker, holding the bucket with both hands" },
+    { "role": "rival", "who": "the rival candidate across the plaza, mid-speech, in a white suit" }
+  ],
+  "place": ["plaza", "landmark", "busy"],
+  "player": [
+    "Hand the intern a bigger load from your own dinosaur",
+    "Step between the intern and the rival and take it yourself",
+    "Tell the intern that going negative means throwing it at his own boss",
+    "Film the throw and sell it to the rival's campaign"
+  ],
+  "escalates": "A miss lands on a tamed trike, which charges the rally. The rival, dripping, climbs onto a bench and rises in the polls as the clean candidate. Next week the strategist says take the high ground, and the intern climbs the landmark with the bucket.",
+  "beats": [
+    "The strategist says the phrase",
+    "The intern fills up and winds up",
+    "The player tops him up, takes the hit or turns him round",
+    "Somebody wears it, and the polls move",
+    "A week later the intern is back with the next phrase"
+  ],
+  "tone": ["crude", "comic", "political"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "carry", "memory", "follow_up"],
+  "items": ["core:feces_large", "core:feces_massive"],
+  "lines": [
+    "We're down two. It's time to sling some mud.",
+    "Ready when you are, ma'am. It's still warm.",
+    "That is not mud.",
+    "The stego was out of mud. It had this.",
+    "High ground. Got it. Can I bring the bucket?"
+  ],
+  "hours": [10, 19]
+}

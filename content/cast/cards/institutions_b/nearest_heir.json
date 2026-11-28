@@ -1,0 +1,92 @@
+{
+  "format": 2,
+  "id": "institutions_b:nearest_heir",
+  "name": "Nearest heir",
+  "pitch": "Old Marv's will leaves his rex to whoever stands nearest when he dies, and since he respawns, it executes every time. His three grown children walk him to the shops in a tight ring, elbowing for the inside, with his lawyer behind holding a tape measure, and Marv has never been so happy.",
+  "roles": [
+    { "role": "marv", "who": "Marv, an old rancher, cast:pedestrian, who wrote the will so his children would visit, and it worked" },
+    { "role": "children", "who": "his three grown children, each sure the others will cheat; the eldest won last time, and the middle one keeps suggesting the short way past the raptor scrub" },
+    { "role": "lawyer", "who": "the family lawyer, a precise man with a tape measure and a fee for each execution, who wrote in that a killer cannot inherit" },
+    { "role": "rex", "who": "Duchess, a rex who has had six owners in two months and follows whoever holds her lead" }
+  ],
+  "place": ["sidewalk", "storefront", "road", "busy"],
+  "player": [
+    "Walk close to Marv and become a contender",
+    "Take one child's money to body-block the other two",
+    "Tell Marv why his middle child likes the short way",
+    "Give Marv a lift, so nobody is near him at all",
+    "Win the rex, then keep Marv alive as long as you can"
+  ],
+  "could_go": "The player walks beside Marv for a block, and all three children pay the player to step back, each a little more. At the crossing a stego clips Marv, the lawyer runs his tape, and the player was nearest. He hands over Duchess's lead. Marv, back from the spawn, is delighted to have somebody new to visit him.",
+  "beats": [
+    "An old man shuffles to the shops inside a ring of three adults",
+    "They elbow each other for the spot nearest him",
+    "A lawyer walks behind, tape measure out, saying nothing",
+    "The middle child suggests the short way, past the scrub",
+    "Something kills Marv, or he gets his shopping home"
+  ],
+  "tone": ["comic", "dark", "wholesome"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["literal-rule", "conflicting-objectives", "transferable-authority", "social-obligation", "competent-npc"],
+  "npc_objectives": [
+    { "role": "marv", "wants": "his children round him every day, which the will has bought" },
+    { "role": "children", "wants": "the rex, which goes only to whoever is nearest at a death they did not cause" },
+    { "role": "lawyer", "wants": "a clean measurement and his fee, every time" },
+    { "role": "rex", "wants": "one steady owner, any owner" }
+  ],
+  "without_player": "They get Marv and his shopping home. On the doorstep a pteranodon lifts him and drops him in the park, and the lawyer must rule whether nearest means where he was taken or where he landed. He rules, and charges for it.",
+  "interruptions": [
+    "A raptor crosses ahead: all three children step in front of Marv at once, the only thing they agree on",
+    "Marv stops to chat with a neighbour, who is suddenly nearest, and each child slips her money to move along",
+    "Duchess, following the eldest, steps on the lawyer's tape"
+  ],
+  "transferable_roles": [
+    "any rich NPC with a strange will can be Marv",
+    "the prize can be a house, a boat or the key to an NPC tribe's vault",
+    "the lawyer can be a notary or a priest"
+  ],
+  "persistent_effects": [
+    "the rex lives with whoever won last, and changes hands at each of Marv's deaths",
+    "if the player holds the rex, the player now wants Marv alive, and his children want him dead in a way they did not cause",
+    "Marv remembers whoever was kind, and asks for them by name on his walks"
+  ],
+  "natural_variations": [
+    "a will that leaves a boat to whoever is holding the dead man's hand",
+    "a tribe leader whose seat goes to whoever is in the room when he dies",
+    "a widow whose house goes to whichever lodger finds her first",
+    "a will that leaves everything to whoever last made him laugh"
+  ],
+  "failure_conditions": ["Marv tears up the will", "the children agree to share, which none of them will"],
+  "reusable_mechanics": [
+    "a will that executes at every death, so property moves with each respawn",
+    "a position that is worth money at the moment an NPC dies",
+    "a prize that turns its winner into the dead man's bodyguard"
+  ],
+  "if_hostile": {
+    "harassed": "The three close ranks round their father, guarding him the way they guard the inheritance",
+    "attacked": "Duchess, at the end of whoever's lead, turns on the player, and the children stop arguing long enough to point",
+    "killed": "The lawyer runs his tape: the killer cannot inherit, so the rex goes to whoever the player stood beside. From then on the children bid for where the player stands",
+    "after": "Marv adds a codicil barring whoever killed him from his will and from his Sunday lunch, the best in the district, and the children put the player's face on the fridge"
+  },
+  "worth": [
+    "the rex, for as long as Marv lives",
+    "money from each child to step back, or to stand somewhere useful",
+    "the lawyer's fee for a second witness",
+    "a seat at Marv's Sunday lunch, which leaves the player well fed for the day",
+    "luck: Marv's lucky spur, which he says has never once kept him alive"
+  ],
+  "needs": ["walk", "emote", "speech", "follow", "give", "trade", "memory", "follow_up"],
+  "new_items": [
+    { "name": "tame deed", "kind": "document", "why": "title to a tame, so tames can be willed, sold, pawned and inherited; this card moves one with every death" },
+    { "name": "lawyer's tape measure", "kind": "tool", "why": "measures who was nearest; settles claims, queues and supply-drop disputes between NPCs" }
+  ],
+  "lines": [
+    "Nobody visited for years. Now look at them.",
+    "Inside lane's mine, Darren. I had it at the butcher's.",
+    "Two feet, four inches. Congratulations. Fee's due Friday.",
+    "Short way, Dad? Past the scrub? It's quicker.",
+    "Hold her lead loosely. She's had a lot of owners."
+  ],
+  "hours": [10, 17]
+}

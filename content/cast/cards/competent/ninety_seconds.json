@@ -1,0 +1,88 @@
+{
+  "format": 2,
+  "id": "competent:ninety_seconds",
+  "name": "Ninety seconds",
+  "pitch": "A tame dentist pulls rex teeth without a sedative: a rex yawns ninety seconds after it eats, and she works inside the yawn. The owner fed it an hour early to save on meat, and now it will not yawn.",
+  "roles": [
+    { "role": "dentist", "who": "a dentist in a hard hat and elbow-length gloves, cast:worker, who has done this four hundred times with ten fingers left" },
+    { "role": "owner", "who": "a tribe's quartermaster who counts every chunk of meat, cast:pedestrian, with a rex chained in a lot" }
+  ],
+  "place": ["parking", "quiet"],
+  "player": [
+    "Sell them fresh meat so the rex can be fed again",
+    "Count the seconds aloud for her",
+    "Hold the jaw",
+    "Bring a tranq dart and charge for it",
+    "Ask to keep the tooth"
+  ],
+  "could_go": "The player sells the owner meat at a markup. The rex eats, the player counts to ninety aloud, the jaw opens, and the tooth is out in four seconds. She gives the player the tooth for counting.",
+  "beats": [
+    "The rex lies chained in a lot with a swollen cheek",
+    "She asks when it ate; the owner says an hour ago, proudly",
+    "She explains the yawn and asks for fresh meat",
+    "The owner haggles while the rex watches them both",
+    "The yawn comes, or she packs her bag"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["competent-npc", "timing-dependency", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "dentist", "wants": "to work inside the yawn, safely, and be paid in full" },
+    { "role": "owner", "wants": "a working rex for his tribe at the lowest possible cost" }
+  ],
+  "without_player": "The owner buys the cheapest meat on the street. The rex yawns at ninety anyway; she pulls the tooth and bills him for the wait.",
+  "interruptions": [
+    "A car alarm goes off at eighty seconds and the rex shuts its mouth to look",
+    "A wild rex roars across the park, the chained one yawns early, and she is not ready"
+  ],
+  "transferable_roles": [
+    "any big tame can be the patient: a spino's claw, a trike's horn, a stego's plate",
+    "a vet or a farrier can work the same trick on another animal's habit"
+  ],
+  "persistent_effects": [
+    "the owner's tribe sends the player meat orders when it needs cheap feed",
+    "the dentist calls the player when she needs someone to count",
+    "the rex remembers who held its jaw and is calmer near them"
+  ],
+  "natural_variations": [
+    "a spino with a hook in its lip, worked during the pause before it fishes",
+    "a pteranodon that only holds still in the middle of a glide",
+    "a trike that lowers its frill only to the dentist's humming",
+    "the player's own rex, whose toothache has been weakening its bite"
+  ],
+  "failure_conditions": [
+    "the rex breaks its chain",
+    "the owner will not pay for meat and she leaves"
+  ],
+  "reusable_mechanics": [
+    "a tame habit on a timer that a skilled NPC can work inside",
+    "tame ailments that a specialist can cure",
+    "a trophy taken from a creature that is still alive"
+  ],
+  "if_hostile": {
+    "harassed": "She hands the player the forceps and says they have ninety seconds",
+    "attacked": "She steps back and lets the rex see who did it; the chain is long enough",
+    "killed": "The owner unchains the rex to get away, and it walks off with a toothache and a temper",
+    "after": "The rex, sold cheap and set loose, turns up wild in the park with a bad tooth and the player's face in its memory"
+  },
+  "worth": [
+    "a rex tooth for helping, a trophy and a charm",
+    "the meat sale at a markup",
+    "her services for the player's own tames: one ailment cured",
+    "the owner's tribe as a regular feed customer",
+    "luck: an old rex tooth is said to bring luck to anyone carrying one through a raid"
+  ],
+  "needs": ["walk", "emote", "speech", "trade", "give", "carry", "memory"],
+  "items": ["core:meat", "core:meat_prime", "core:dart_tranq"],
+  "new_items": [
+    { "name": "rex tooth", "kind": "trophy", "why": "the pulled tooth; a trade good and a luck charm for raids, and any big tame can yield one" },
+    { "name": "dental forceps", "kind": "tool", "why": "her tool; cures a tame ailment, or takes a trophy from a sleeping creature without killing it" }
+  ],
+  "lines": [
+    "An hour ago? Then we wait an hour, or you buy lunch.",
+    "Eighty-eight. Eighty-nine. Open.",
+    "Four hundred rexes. Ten fingers. Do the maths."
+  ],
+  "hours": [7, 18]
+}

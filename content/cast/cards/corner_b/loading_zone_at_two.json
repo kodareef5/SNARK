@@ -1,0 +1,91 @@
+{
+  "format": 2,
+  "id": "corner_b:loading_zone_at_two",
+  "name": "Loading zone at two",
+  "pitch": "Outside a club the loading zone turns tow-away at two, so the valet parks the worst tippers' cars there at quarter to, and a Forkhorn Recovery trike crew splits the release fee with him. Tonight a bad tipper comes out at one fifty-eight with his own spare key, and he has been towed here before.",
+  "roles": [
+    { "role": "valet", "who": "a smooth valet, cast:worker, who knows every car outside and what its owner tips" },
+    { "role": "tower", "who": "a Forkhorn Recovery handler with a clipboard and a harnessed trike, cast:worker, fast and fair to whoever pays" },
+    { "role": "customer", "who": "a man who tipped one coin, cast:pedestrian, sober enough to read a sign and sure he was set up last time" }
+  ],
+  "place": ["storefront", "parking", "road", "nightclub"],
+  "player": [
+    "Move the car out of the zone before two",
+    "Tell the customer which car the valet drove here himself",
+    "Pay the valet to put a rival's car in the zone",
+    "Unhook the car from the trike's chain and drive off in it",
+    "Ask the tower for the valet's job of spotting cars"
+  ],
+  "could_go": "The customer reaches his car at one fifty-nine with the chain already on. He offers the tower double to hook the valet's own car instead, parked round the corner. She does the sum, reads her watch, and asks the player, standing by, where exactly round the corner.",
+  "beats": [
+    "The valet parks a car in the zone and checks his watch",
+    "A trike in harness turns into the street, its handler reading plates",
+    "The club door opens, and the customer walks out quickly",
+    "The chain goes on at two exactly",
+    "The customer and the tower talk money while the valet watches"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "often",
+  "mechanisms": ["timing-dependency", "economic-exploitation", "hidden-information", "competent-npc", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "valet", "wants": "his cut of every release fee, and no customer working it out" },
+    { "role": "tower", "wants": "a car on the chain at two, any car, legally" },
+    { "role": "customer", "wants": "his car home, and the valet to pay for last time" }
+  ],
+  "without_player": "The chain goes on at two. The customer pays the release fee in full, tips the valet nothing, and writes the valet's plate down for a night when the valet parks somewhere he shouldn't.",
+  "interruptions": [
+    "A brachio wanders into the street and stands across the whole zone, and nothing can be towed or moved",
+    "A wedding party comes out of the club and wants photos with the trike",
+    "The club's power goes and the valet's key box is suddenly in the dark"
+  ],
+  "transferable_roles": [
+    "any tow crew can be the tower: a tribe with a rope and a stego",
+    "a hotel doorman or a hospital car park attendant can be the valet",
+    "a gang member can be the customer, and the argument goes differently"
+  ],
+  "persistent_effects": [
+    "a player who worked out the scam gets their own car parked well at that club from then on",
+    "Forkhorn Recovery marks the player's plate as a friend or a problem",
+    "if the valet lost his cut, a new valet works that door the next week"
+  ],
+  "natural_variations": [
+    "a meter that runs out at midnight, a warden who knows, and a vendor who sells coins",
+    "a beach car park that floods at high tide, and a tow crew that waits for the water",
+    "a tame stable that charges overnight rates at one minute past twelve",
+    "a dock where unpaid boats are towed by a carbonemys at dawn"
+  ],
+  "failure_conditions": [
+    "the car leaves the zone before two",
+    "the tower has a better job on the radio"
+  ],
+  "reusable_mechanics": [
+    "a rule that changes at an hour, and NPCs who time each other by it",
+    "a creature-run tow service that can move any vehicle",
+    "a key box that holds every car outside a venue"
+  ],
+  "if_hostile": {
+    "harassed": "The valet smiles, takes the player's keys to move their car, and parks it in the zone at five to two",
+    "attacked": "The trike lowers its frill and the handler steps behind it; the valet throws the key box into the coat check and leans on the door",
+    "killed": "The trike, with nobody holding the reins, keeps towing whatever is on the chain, slowly down the street, until it hits something or someone takes the reins",
+    "after": "Forkhorn Recovery has the player's plate: any car they leave parked in the city for long is towed at the first minute it legally can be, with a note on the bill"
+  },
+  "worth": [
+    "a share of the release fee, if the player spots cars for the crew",
+    "one free tow from Forkhorn Recovery, of the player's own car back from anywhere",
+    "the valet's key box: every car outside the club, for a moment",
+    "the customer's favour: he runs the club's door list, and the player is on it",
+    "luck: the car on the chain may have something good in the boot"
+  ],
+  "needs": ["drive", "walk", "speech", "trade", "give", "ride", "memory", "follow_up"],
+  "new_items": [
+    { "name": "valet key box", "kind": "prop", "why": "holds the keys of every car outside a venue; a prize to steal and a business for any valet" },
+    { "name": "tow chain", "kind": "tool", "why": "hooks a vehicle to a creature or another vehicle and drags it; the tow crew's whole trade, and handy for moving wrecks or loot" }
+  ],
+  "lines": [
+    "Two o'clock. I don't write the signs, I read them.",
+    "He tipped a button. An actual button.",
+    "Double, and I hook whatever you point at."
+  ],
+  "hours": [1, 3]
+}

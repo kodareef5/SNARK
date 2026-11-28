@@ -1,0 +1,99 @@
+{
+  "format": 2,
+  "id": "habits:the_clocks_go_back",
+  "name": "The clocks go back",
+  "pitch": "The clocks go back an hour tonight, and the animals do not. For one day every routine in the city is an hour off: raptors at the bus stops before the buses, lunch whistles nobody comes to, a megalodon past a full beach, and a few people have waited all year for it.",
+  "roles": [
+    { "role": "timekeeper", "who": "the city's timekeeper, cast:worker, who winds back the town hall clock at midnight and insists every timetable follow it" },
+    { "role": "warden", "who": "the park warden, an excellent animal handler, cast:worker, who keeps her watch on sun time and plans her year around this day" },
+    { "role": "hunter", "who": "a trophy hunter, cast:tourist, who has booked this day for a year because the herds will be where nobody guards them" },
+    { "role": "commuters", "who": "the city's early commuters, cast:pedestrian, with changed watches and unchanged raptors" }
+  ],
+  "place": ["landmark", "plaza", "park", "beach", "beat", "busy"],
+  "player": [
+    "Work as the warden's runner and reach each place an hour before the animals",
+    "Buy the warden's sun-time list and use it for yourself",
+    "Guide the hunter, who has the same list and a better rifle",
+    "Climb the town hall and put the clock forward again",
+    "Warn one bus stop and let the others learn"
+  ],
+  "could_go": "The warden is an hour ahead of every animal all day and hires the player to be there first: a bus stop to clear, a beach to empty, a stego herd to guard. The hunter is also an hour ahead and has worked out the same list, so they meet at the herd.",
+  "beats": [
+    "Midnight: the timekeeper climbs the tower and turns the hands back",
+    "Dawn: raptors at the bus stops an hour before the first bus",
+    "Mid-morning: the lunch whistles blow to empty sites",
+    "Afternoon: the megalodon passes a beach still full of swimmers",
+    "Dusk: the warden's watch is the only one in town that is right",
+    "Next week: the animals start to learn the new hour"
+  ],
+  "tone": ["comic", "absurd", "political"],
+  "size": "spectacle",
+  "repeat": "once",
+  "mechanisms": ["learned-behavior", "timing-dependency", "competent-npc", "institutional-conflict", "hidden-information"],
+  "npc_objectives": [
+    { "role": "timekeeper", "wants": "one time for the whole city, the one on his clock, because a city on two clocks cannot run a bus" },
+    { "role": "warden", "wants": "a day with nobody eaten, which she can only have by being an hour early everywhere" },
+    { "role": "hunter", "wants": "a trophy from a herd an hour off guard" },
+    { "role": "commuters", "wants": "to get to work alive and on time, which today are different things" }
+  ],
+  "without_player": "The warden and her two assistants clear three bus stops and the beach and miss the fourth stop. The hunter gets a trike. Within the week half the animals have moved to the new hour, because the people who feed them have.",
+  "interruptions": [
+    "A raid timed by the clock arrives while the defenders' tame raptor is still awake on its old guard hours",
+    "Cloud all day: the warden cannot read the sun and has to guess like everyone else",
+    "A wedding booked for sunset is held at the right hour by the bride's grandmother, who never changes her watch"
+  ],
+  "transferable_roles": [
+    "any council clerk can be the timekeeper",
+    "the hunter can be a gang, a poacher, or a breeder after eggs",
+    "the warden can be any handler who knows the animals' day"
+  ],
+  "persistent_effects": [
+    "over a week the animals relearn the clock, fastest where people feed them",
+    "whoever helped the warden gets her sun-time list every year",
+    "if the warden wins, every timetable in the city gets a small sun-time column"
+  ],
+  "natural_variations": [
+    "a public holiday when the lunch whistles do not blow, and the raptors come anyway",
+    "a power cut that stops every factory siren at once",
+    "a heat wave that moves every creature's nap into the noon shade",
+    "a new bus timetable that starts the same week as the brachio migration",
+    "a festival that moves the night market to the morning"
+  ],
+  "failure_conditions": [
+    "the timekeeper refuses to change the clock this year",
+    "a storm keeps everyone indoors, people and animals"
+  ],
+  "reusable_mechanics": [
+    "a city-wide event that shifts every learned routine at once",
+    "creatures that keep their own time and relearn slowly",
+    "a list of where everything will be, valuable for one day"
+  ],
+  "if_hostile": {
+    "harassed": "The warden does not stop; she has eleven places to be an hour early, and tells the player they are standing where the raptors will be in four minutes",
+    "attacked": "She steps into a hedge and is gone; she knows where everything in the park will be in the next hour, and she leads the player into it",
+    "killed": "Her sun-time list drops, and whoever picks it up is an hour ahead of everything in the city today; the hunter is closest",
+    "after": "Next year the warden gives her list to every tribe in town but the player's, and quietly routes the park's raptors past the player's door at what the player's clock calls breakfast"
+  },
+  "worth": [
+    "the warden's sun-time list: map pins of where every creature will be and when, for a day",
+    "a day's pay as her runner, and her favour all year",
+    "the hunter's share of a trophy, or his fee for guiding",
+    "unguarded herds, unwatched nests and empty beaches, for whoever knows the real hour",
+    "luck: the spare hour, a charm the timekeeper's office hands out that lucky people swear by"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "hunt", "prey", "crowd", "talk", "give", "memory", "follow_up"],
+  "items": ["core:rifle", "core:dart_tranq", "core:spyglass", "core:compass"],
+  "new_items": [
+    { "name": "sun-time watch", "kind": "tool", "why": "the warden's watch; shows when creatures with routines will arrive near the player, useful every day, vital on this one" },
+    { "name": "sun-time list", "kind": "document", "why": "one day's map of every creature routine an hour out, the thing everyone in the card wants" },
+    { "name": "spare hour token", "kind": "charm", "why": "a souvenir of the clock change; a small luck charm that slows one bad roll a day" }
+  ],
+  "lines": [
+    "The city runs on one clock. Mine.",
+    "The raptors don't read the paper, Mr. Pell.",
+    "Seven o'clock. Six, to them. Run.",
+    "I booked this a year ago. Nobody guards anything today.",
+    "Lunch was at eleven. The raptor ate at eleven. We ate at twelve."
+  ],
+  "hours": [0, 24]
+}

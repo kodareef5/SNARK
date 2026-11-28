@@ -1,0 +1,97 @@
+{
+  "format": 2,
+  "id": "ranch:prize_show",
+  "name": "Best in Show",
+  "pitch": "Every Saturday the plaza holds a tame show: Best Raptor, Working Trike, Novice Handler, Best Temperament. The head judge can't be bought, her junior can, and the champion three years running is a trilobite called Duchess who never moves.",
+  "roles": [
+    { "role": "judge", "who": "a head judge in a sash and a pith helmet, bitten seventeen times, fair and impossible to bribe" },
+    { "role": "junior", "who": "her junior judge, cast:worker, who scores the working classes and has rent due" },
+    { "role": "raptor_owner", "who": "a woman with a raptor powdered white in a bow, cast:pedestrian, who has lost to Duchess twice" },
+    { "role": "trike_owner", "who": "a big man who whispers to his trike, cast:worker, the best handler in the show" },
+    { "role": "champion", "who": "an old lady with a trilobite named Duchess on a velvet cushion, an excellent trainer of anything small" }
+  ],
+  "place": ["plaza", "park", "landmark", "busy"],
+  "player": [
+    "Enter your own tame in the right class and show it well",
+    "Enter the novice handler class with something absurd",
+    "Pay the junior judge for a better working score",
+    "Ask Duchess's owner to train your tame to hold still",
+    "Help one rival against another"
+  ],
+  "could_go": "The player's raptor places third in Best Raptor; the trike owner, impressed, asks to borrow it for the working class next week, and the raptor owner never forgives either of them.",
+  "beats": [
+    "Owners groom their entrants; stewards call the classes",
+    "The head judge walks the line and scores without a word",
+    "Rivals talk quietly to the player between classes",
+    "Ribbons go out; Duchess wins Best Temperament again",
+    "The standings go up on the board for next Saturday"
+  ],
+  "tone": ["comic", "wholesome", "absurd"],
+  "size": "group",
+  "repeat": "often",
+  "mechanisms": ["competent-npc", "relationship-development", "conflicting-objectives", "institutional-conflict", "persistent-investigation"],
+  "npc_objectives": [
+    { "role": "judge", "wants": "a fair show that runs to time and no new bites" },
+    { "role": "junior", "wants": "his rent this month, and nobody to notice how" },
+    { "role": "raptor_owner", "wants": "to beat Duchess, once" },
+    { "role": "trike_owner", "wants": "Working Trike again, and a second tame good enough to show" },
+    { "role": "champion", "wants": "a fourth year, and a student worth teaching" }
+  ],
+  "without_player": "The trike wins its class, the raptor comes second to Duchess, the junior judge marks a friend's dodo up, and the standings change by one place.",
+  "interruptions": [
+    "A wild raptor wanders into the ring and the head judge scores it before anyone can stop her",
+    "Rain: the show moves under the bus shelter and the classes shrink to whoever fits"
+  ],
+  "transferable_roles": [
+    "any tamer in the city can be an entrant",
+    "a car show with judges, classes and a bribable junior",
+    "a dodo-racing meet in Las Vegas, with Gravelark tack on every bird"
+  ],
+  "persistent_effects": [
+    "the standings board in the plaza keeps a season, the player's tames on it",
+    "rivals remember the player and greet, scheme or snub them at the next show",
+    "a bribed junior judge can be caught by the head judge weeks later, and so can the briber"
+  ],
+  "natural_variations": [
+    "a final for the season, with a Cinder Cradle incubator for Best in Show",
+    "a visiting judge from San Francisco who scores only on manners",
+    "Duchess falls ill and her owner asks the player to show her",
+    "a show for working tames: the fastest trike to clear a car off the road"
+  ],
+  "failure_conditions": [
+    "the head judge calls the show off",
+    "too few entrants turn up for a class"
+  ],
+  "reusable_mechanics": [
+    "a weekly competition with classes, standings and rivals who remember",
+    "judging on a tame's real stats and how still it holds",
+    "an incorruptible official and a corruptible deputy side by side"
+  ],
+  "if_hostile": {
+    "harassed": "Stewards walk the player to the edge of the ring; the owners close ranks and the head judge lowers their score",
+    "attacked": "A plaza full of trained tames goes for the attacker at once; it is the worst place in the city to start a fight",
+    "killed": "If the head judge dies, the show is called off and every owner blames the player by name; if Duchess's owner dies, Duchess wins next week on sympathy",
+    "after": "The player's name goes on a banned list at the ring gate, and rivals put up a small bounty in prize money"
+  },
+  "worth": [
+    "prize money and rosettes that raise what NPCs pay for a tame",
+    "a season prize: a Cinder Cradle incubator for the champion",
+    "Duchess's owner's lessons, which make a tame hold still on command",
+    "the trike owner as a regular ally, lending his trike for jobs"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "ride", "crowd", "memory", "follow_up"],
+  "items": ["core:jerky_prime", "core:narcoberry", "core:bola"],
+  "new_items": [
+    { "name": "show rosette", "kind": "trophy", "why": "a ribbon a tame wears after placing; NPC buyers pay more and owners show respect, and it marks a season's winners" },
+    { "name": "show halter", "kind": "tame_gear", "why": "makes a tame stand still on command; wins Best Temperament and helps with any delicate job" },
+    { "name": "incubator", "kind": "structure", "why": "the season prize, sold as Cinder Cradle; keeps eggs at the right warmth at a base" }
+  ],
+  "lines": [
+    "Temperament! I am looking for temperament!",
+    "Seventeen bites. I judge from experience.",
+    "Duchess doesn't do tricks. Duchess IS the trick.",
+    "Two hundred and your dodo is a working dodo.",
+    "Next Saturday. Same time. Bring something that sits."
+  ],
+  "hours": [10, 17]
+}
