@@ -5,8 +5,8 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 650 of them: 287 take effect,
-173 wait for a feature that is not built yet, and 190 have no meaning in this
+is listed here, 652 of them: 290 take effect,
+172 wait for a feature that is not built yet, and 190 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
 
@@ -245,6 +245,8 @@ the admin's settings page may change a setting without a restart.
 | `CityBreaksPerMinute` | 600 | The most pieces of the map one survivor may break in a minute: each change of form, fall or emptied slot counts one, a mount's against its rider. Past it, that survivor's hits on the map do nothing until it refills, evenly through the minute. *Ours.* | yes |
 | `RubbleYieldMultiplier` | 1 | What a heap gives when mined. Higher is more. HarvestAmountMultiplier does not apply to a heap. *Ours.* | yes |
 | `WreckYieldMultiplier` | 1 | What a street's wreck gives when salvaged. Higher is more. HarvestAmountMultiplier does not apply to a wreck. *Ours.* | yes |
+| `TekGeneratorRange` | 60 | Metres a lit Tek Generator powers its tribe's devices within, measured along the ground from its middle. *Ours, after ARK's generator. A device is told at once when a change brings it in or out of reach.* | yes |
+| `TekGeneratorElementHours` | 18 | Hours one Element burns in a Tek Generator. FuelConsumptionIntervalMultiplier multiplies it. *Ours, after ARK's 18 hours. The Element burning when it changes keeps the time it had left; the next takes the new time.* | yes |
 
 ### Game.ini `[/script/shootergame.shootergamemode]`
 
@@ -316,6 +318,7 @@ the admin's settings page may change a setting without a restart.
 | `IncreasePvPRespawnIntervalBaseAmount` | 60 | Seconds it grows from. | yes |
 | `IncreasePvPRespawnIntervalCheckPeriod` | 300 | Seconds within which a death counts as again. | yes |
 | `IncreasePvPRespawnIntervalMultiplier` | 2 | What it is multiplied by each time. | yes |
+| `MaxTribeLogs` | 400 | Lines a tribe's log keeps. *Lowered, the oldest lines go at the next line written or read (server/tribes.ts).* | yes |
 | `bUseSingleplayerSettings` | False | ARK's single-player factors are put on top of what the files and the command line give: taming x2.5, hatching x9, growing up x35, the wait to mate x0.15, a tame's health per level x2.125 and its melee x2.3529; and what the dead leave lies six times as long. A value set afterwards, at the console or from the live file, is that value outright. | no |
 | `bShowCreativeMode` | True | The game's menu has a Creative entry: the admin's tools, the first a sundial that turns the time of day for everyone. One without the admin role is asked there for the admin password, as enablecheats asks it. *On unless set, where ARK's default is off: with CreativeForAll, also on unless set, every survivor has cheats from the start (D956). ARK's creative mode also makes crafting free and lifts the weight a survivor carries; neither is here yet. The tools are admin actions the server checks, so a session with the role but no menu entry may still use the console.* | yes; clients are told |
 
@@ -446,7 +449,6 @@ what is built next.
 | `-pveallowtribewar` | not given | Tribe wars in PvE. | Command line |
 | `bPvEAllowTribeWar` | True | Tribes may agree to a war in PvE. | Game.ini |
 | `bPvEAllowTribeWarCancel` | False | A war agreed may be called off before it begins. | Game.ini |
-| `MaxTribeLogs` | 400 | Lines a tribe's log keeps. | Game.ini |
 | `MaxAlliancesPerTribe` | 0 | Alliances a tribe may be in. *No default given.* | Game.ini |
 | `MaxTribesPerAlliance` | 0 | Tribes an alliance may hold. *No default given.* | Game.ini |
 | `TribeSlotReuseCooldown` | 0 | Seconds a place in a tribe stays shut after someone leaves it. | Game.ini |

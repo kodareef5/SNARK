@@ -69,6 +69,7 @@ import type { CorpseImpact } from "../shared/anim/corpse.ts";
 import type { PackRig } from "../shared/pack/pack.ts";
 import { Stations, tellStation } from "./stations.ts";
 import { wirePower } from "./power.ts";
+import { TekPower } from "./tekpower.ts";
 import { wirePreserve } from "./preserve.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import { Chat, plainRuns } from "./chat.ts";
@@ -299,6 +300,8 @@ export interface Host {
   readonly fixtures: Fixtures;
   readonly motion: Motion;
   readonly stations: Stations;
+  /** What lit Tek Generators power (server/tekpower.ts). */
+  readonly tekPower: TekPower;
   readonly taming: Taming;
   readonly riding: Riding;
   readonly urban: Urban;
@@ -1133,6 +1136,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const stations = new Stations(world, records, items, fixtures, deadlines);
   // A powered station (the fabricator) makes things only while it burns; why it refuses is told as a notice.
   wirePower(world, stations, progression);
+  // Lit Tek Generators power their tribe's devices; the saved world's lit ones are found here.
+  const tekPower = new TekPower(world, rules, stations, fixtures, bus);
   progression.onNotice = (pid, text) => notice(pid, text);
   // A preserving bin keeps food longer only while lit: its clocks are rescaled at the tick it swaps.
   wirePreserve(stations, items);
@@ -2670,6 +2675,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     fixtures,
     motion,
     stations,
+    tekPower,
     taming,
     riding,
     urban,
