@@ -757,7 +757,7 @@ export class FieldEngine {
     const team = e >= 0 ? ents.team[e]! : own;
     const perms = this.permRows > 0 ? this.ctx.permsVersion() : 0;
     // Whether its session may build in a safe field, which its ghost is told.
-    const safeBuild = c.passwordCheats || c.rank >= RANK_ADMIN;
+    const safeBuild = t.rows > 0 ? c.passwordCheats || c.rank >= RANK_ADMIN : told.standing.safeBuild;
     const ghost = e >= 0 && ents.mode[e] === MODE_GHOST;
     // A body come into the world (a login, a ghost ending) inside a shell it does not pass is set outside, where asked.
     if (t.rows > 0 && e >= 0 && !ghost && (told.body !== e || told.ghost) && c.drive < 0) this.eject(e, own);
