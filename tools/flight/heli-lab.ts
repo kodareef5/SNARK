@@ -14,7 +14,7 @@ import { F_ALIVE, F_GROUNDED } from "../../shared/sim/entities.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { helicopterAirspace } from "../../shared/world/helicopter.ts";
 import { lab, stateHash, type Lab } from "../decide/world.ts";
-import { freeAt, LAB_RULES, LAB_TRAITS, mapOf } from "./lab.ts";
+import { freeAt, LAB_PRICES, LAB_RULES, LAB_TRAITS, mapOf } from "./lab.ts";
 import { BOLD, EVEN, TIMID, traitsOf, type Traits } from "../../shared/flight/traits.ts";
 import type { Mode, Played } from "./played.ts";
 import type { ServerWorld as World } from "../../server/world.ts";
@@ -105,6 +105,8 @@ export function buildHeli(s0: HeliScene, mode: Mode): BuiltHeli {
   // content's envelope however the definition was changed, as a pilot of numbers copied from today's defaults would.
   if (process.env.HELI_COPIED && DEF !== HELICOPTER_VEHICLE) copied(flyer);
   if (mode === "base") flyer.pilot.only = CENTRE;
+  // The command line's prices over the helicopter's own, as the suit's lab lays them.
+  flyer.pilot.prices = { ...flyer.pilot.prices, ...LAB_PRICES };
   heliFlight(l.host).character(flyer, traitsFor(s.seed));
   for (const g of s.gates) flyer.course.add(g.kind, g.x, g.y, g.z, 0, 1, g.hw, g.hh, g.radius);
   flyer.course.faceAlong(s.start.x, s.start.z);
