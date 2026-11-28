@@ -20,17 +20,21 @@ export function inRing(u: number, v: number, ring: readonly Point[]): boolean {
 export const inside = (f: Frame, u: number, v: number): boolean => inRing(u, v, f.rings[0]!) && !f.rings.slice(1).some((r) => inRing(u, v, r));
 
 export function frameOf(f: Footprint, site: Site): Frame {
-  const rings = f.building.rings.map((r) => r.map(([e, n]) => site.toLattice(e!, n!)));
+  return frameOfRings(f.building.rings.map((r) => r.map(([e, n]) => site.toLattice(e!, n!))));
+}
+
+/** The frame of a footprint's rings, its outer ring first: their mirror, as the lattice's x is, has as many tiles. */
+export function frameOfRings(rings: readonly (readonly (readonly number[])[])[]): Frame {
   const ring = rings[0]!;
   let yaw = 0; let longest = 0;
   for (let i = 1; i < ring.length; i++) {
-    const dx = ring[i]![0] - ring[i - 1]![0]; const dz = ring[i]![1] - ring[i - 1]![1];
+    const dx = ring[i]![0]! - ring[i - 1]![0]!; const dz = ring[i]![1]! - ring[i - 1]![1]!;
     if (dx * dx + dz * dz > longest) { longest = dx * dx + dz * dz; yaw = Math.atan2(-dz, dx); }
   }
   // Canonical half-turn keeps neighbouring rectangles' fronts consistent.
   yaw = ((yaw % Math.PI) + Math.PI) % Math.PI;
   const c = Math.cos(yaw); const s = Math.sin(yaw);
-  const raw = rings.map((r) => r.map(([x, z]) => [x * c - z * s, x * s + z * c] as Point));
+  const raw = rings.map((r) => r.map(([x, z]) => [x! * c - z! * s, x! * s + z! * c] as Point));
   const us = raw[0]!.map((p) => p[0]); const vs = raw[0]!.map((p) => p[1]);
   const loU = Math.min(...us); const hiU = Math.max(...us); const loV = Math.min(...vs); const hiV = Math.max(...vs);
   const u = (loU + hiU) / 2; const v = (loV + hiV) / 2;
@@ -50,6 +54,14 @@ export function tilesOf(f: Frame, bay: number): Tile[] {
     if (f.rings.slice(1).some((r) => r.some(([x, z]) => Math.abs(x - u) < h && Math.abs(z - v) < h))) continue;
     out.push({ u, v, i, j });
   }
+  return out;
+}
+/** What a frame no tile fits keeps: 4 m walls down its middle, by their u, else one heap of rubble at its middle, else none. */
+export function remains(f: Frame): { shape: "wall4" | "rubble"; u: number }[] {
+  const out: { shape: "wall4" | "rubble"; u: number }[] = [];
+  if (f.width >= 4 && f.depth >= 1) {
+    for (let u = -f.width / 2 + 2; u <= f.width / 2 - 2; u += 4) if ([-1.99, 0, 1.99].every((dx) => [-.24, .24].every((dz) => inside(f, u + dx, dz)))) out.push({ shape: "wall4", u });
+  } else if (f.width >= 2 && f.depth >= 1.5 && [-.99, .99].every((u) => [-.74, .74].every((v) => inside(f, u, v)))) out.push({ shape: "rubble", u: 0 });
   return out;
 }
 export const tileKey = (i: number, j: number): string => `${i},${j}`;

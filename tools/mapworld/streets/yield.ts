@@ -12,7 +12,9 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { area } from "../heaps.ts";
 import { binKey } from "../raster.ts";
+import { frameOfRings, remains, tilesOf } from "../ruin-geometry.ts";
 
 export interface RoadFeature { geometry: { type: string; coordinates: number[][] | number[][][] }; properties: Record<string, unknown> }
 
@@ -533,17 +535,29 @@ export function yieldRoads(features: readonly RoadFeature[], footprints: readonl
   return { changed, count, gone: bands };
 }
 
-/** The footprints of a work folder, each marked where its label says it is a parking structure. */
+/**
+ * The footprints of a work folder the ruins build on, each marked where its label says it is a parking structure. Left
+ * out: one no 4 m tile, wall or heap of rubble fits (ruin-geometry.ts), and a named place the ruins keep as ground.
+ */
 export function readFootprints(source: string): Footprint[] {
   const file = join(source, "base/buildings.geojson");
   if (!existsSync(file)) return [];
-  const labelFile = join(source, "blocks/labels.json");
+  const labelFile = join(source, "blocks/labels.json"), placeFile = join(source, "ruins/places.json");
   const labels = existsSync(labelFile) ? (JSON.parse(readFileSync(labelFile, "utf8")) as Record<string, { kind?: string | null; primary_use?: string | null } | undefined>) : {};
+  const places = existsSync(placeFile) ? (JSON.parse(readFileSync(placeFile, "utf8")) as { footprint?: number; layout?: string }[]) : [];
+  const ground = new Set(places.filter((p) => p.layout === "ground").map((p) => p.footprint));
   const doc = JSON.parse(readFileSync(file, "utf8")) as { features: { geometry: { type: string; coordinates: unknown }; properties: { id?: number } }[] };
   return doc.features.flatMap((f) => {
     const label = labels[String(f.properties.id)];
     const parking = label?.kind === "parking_garage" || label?.primary_use === "Parking";
-    return ((f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates) as number[][][][]).map((rings) => ({ rings, parking }));
+    const polygons = (f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates) as number[][][][];
+    // A named place stands on its row's largest polygon, as the ruins pick it.
+    const sizes = ground.has(f.properties.id) ? polygons.map((rings) => rings.reduce((a, ring, k) => a + (k === 0 ? 1 : -1) * Math.abs(area(ring)), 0)) : [];
+    const place = sizes.indexOf(Math.max(...sizes));
+    return polygons.flatMap((rings, k) => {
+      const frame = frameOfRings(rings);
+      return k !== place && (tilesOf(frame, 4).length > 0 || remains(frame).length > 0) ? [{ rings, parking }] : [];
+    });
   });
 }
 
@@ -607,7 +621,7 @@ const kept = new Map<string, { stamp: string; yielded: Yielded; seconds: number;
 
 /** What yields in a work folder, worked out once for the files as they stand. */
 export function yieldOf(source: string, features: readonly RoadFeature[]): Yielded {
-  const stamp = ["base/roads.geojson", "base/buildings.geojson", "blocks/labels.json", "base/stalls.json"].map((name) => {
+  const stamp = ["base/roads.geojson", "base/buildings.geojson", "blocks/labels.json", "base/stalls.json", "ruins/places.json"].map((name) => {
     const file = join(source, name);
     if (!existsSync(file)) return "-";
     const s = statSync(file);

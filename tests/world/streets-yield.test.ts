@@ -290,6 +290,23 @@ test("a small way that serves a lot's stalls is not cut", () => {
   expect(yieldRoads([road("osm:1:0", STREET, aisle)], readFootprints(source), []).count).toMatchObject({ stalls: 0, cut: 1 });
 });
 
+test("a small way runs on through a footprint the ruins lay nothing on", () => {
+  // 3 m by 1.2 m: no 4 m tile, no wall and no heap of rubble fits.
+  const [f] = readRoads(folder([road("osm:1:0", STREET)], [[45, -0.6, 48, 0.6]]));
+  expect(runsOf(f!)).toEqual([STREET]);
+  expect(f!.properties.yielded).toBeUndefined();
+  // 12 m by 3 m keeps a row of walls down its middle: the way still yields to it.
+  const [walled] = readRoads(folder([road("osm:1:0", STREET)], [[40, -1.5, 52, 1.5]]));
+  expect(walled!.properties.yielded).toBeDefined();
+});
+
+test("a small way runs on through a named place the ruins keep as ground", () => {
+  const source = folder([road("osm:1:0", STREET)], [ACROSS]);
+  mkdirSync(join(source, "ruins"));
+  writeFileSync(join(source, "ruins/places.json"), JSON.stringify([{ id: "seats", name: "Seats", footprint: 1, layout: "ground" }]));
+  expect(runsOf(readRoads(source)[0]!)).toEqual([STREET]);
+});
+
 /** An avenue along n = 0 and an alley north from it to n = 64, a block across the alley from n = 30 to 60. */
 const ALLEY = [[0, 0], [0, 64]], OVER: Rect = [-20, 30, 20, 60];
 const corner = (more: Record<string, unknown> = {}): string => folder([road("osm:1:0", [[-90, 0], [0, 0], [90, 0]], THROUGH), road("osm:2:0", ALLEY)], [OVER], undefined, more);

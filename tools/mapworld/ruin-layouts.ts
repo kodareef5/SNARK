@@ -1,7 +1,7 @@
 import { hash3 } from "./raster.ts";
 import { BREAK_AT, FACADE_AT, MONITOR_ROOF, RUIN_SHAPES, flatRoof, pitchFinish, type FacadeModule, type RuinFinish, type RuinShape } from "../../content/ruins.ts";
 import { crownOf } from "./ruin-crowns.ts";
-import { inside, Mason, SIDES, tileKey, tilesOf, type Tile } from "./ruin-geometry.ts";
+import { Mason, remains, SIDES, tileKey, tilesOf, type Tile } from "./ruin-geometry.ts";
 import type { Composition, Round, Rule, Vocabulary } from "./ruin-vocabulary.ts";
 
 export interface LayoutOptions { seed: number; playable: number; detail: number; coreU?: number; }
@@ -645,9 +645,7 @@ export function layout(m: Mason, rule: Rule, opts: LayoutOptions, special?: stri
   if (bay === 4 && tiles.length * 16 > 6000 && m.frame.width > 64 && m.frame.depth > 48) { bay = 8; tiles = tilesOf(m.frame, bay); }
   if (bay === 8 && tiles.length < 3) { bay = 4; tiles = tilesOf(m.frame, bay); }
   if (tiles.length === 0) {
-    if (m.frame.width >= 4 && m.frame.depth >= 1) {
-      for (let u = -m.frame.width / 2 + 2; u <= m.frame.width / 2 - 2; u += 4) if ([-1.99, 0, 1.99].every((dx) => [-.24, .24].every((dz) => inside(m.frame, u + dx, dz)))) m.put("wall4", u, 1.4, 0, rule.finish);
-    } else if (m.frame.width >= 2 && m.frame.depth >= 1.5 && [-.99, .99].every((u) => [-.74, .74].every((v) => inside(m.frame, u, v)))) m.put("rubble", 0, .35, 0);
+    for (const r of remains(m.frame)) if (r.shape === "wall4") m.put("wall4", r.u, 1.4, 0, rule.finish); else m.put("rubble", r.u, .35, 0);
     return;
   }
   if (special && rule.compositions?.[special]) { compose(m, tilesOf(m.frame, 8), rule, opts, rule.compositions[special]!); return; }
