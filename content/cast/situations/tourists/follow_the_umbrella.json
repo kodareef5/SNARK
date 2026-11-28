@@ -1,7 +1,7 @@
 {
   "id": "tourists:follow_the_umbrella",
   "name": "Follow the umbrella",
-  "about": "A tour guide talks over everything under a raised umbrella, and the group follows it anywhere. Speak to them and the group follows you instead; the guide thanks you, or they wander off and are lost.",
+  "about": "A tour guide talks over everything under a raised umbrella, and the group follows it anywhere. Speak to them and they ask you to lead them; say yes and the group follows you instead, and the guide thanks you, or they wander off and are lost.",
   "roles": [
     { "role": "guide", "archetypes": ["cast:worker"], "count": [1, 1] },
     { "role": "group", "archetypes": ["cast:tourist"], "count": [3, 6] }
@@ -18,7 +18,23 @@
     "tour": ["Stay with the umbrella! The umbrella is your mother now!", "On your left, a dinosaur. Don't look at it. Look at the umbrella."],
     "follow": ["Is this part of it? It must be part of it.", "Excuse me, young man. That's our umbrella. We're your group now."],
     "thanks": ["You found them! Here, for your trouble.", "All of them, every one. Bless you."],
-    "lost": ["We had six. Who has the umbrella now?", "Where did they all go?"]
+    "lost": ["We had six. Who has the umbrella now?", "Where did they all go?"],
+    "ask": ["Are you with the tour? Could you lead us?", "Excuse me. Are you our new guide?"]
+  },
+  "exchanges": {
+    "lead_us": {
+      "start": "ask",
+      "nodes": {
+        "ask": {
+          "line": "ask",
+          "options": [
+            { "label": "Follow me, everyone!", "signal": "lead" },
+            { "label": "Your guide's right there.", "signal": "stay" },
+            { "label": "Sorry, I can't." }
+          ]
+        }
+      }
+    }
   },
   "start": "tour",
   "beats": {
@@ -37,8 +53,24 @@
           { "do": "wait", "s": [30, 50] }
         ]
       },
-      "on": { "talked": "follow", "waved": "follow", "done": "end" },
+      "on": { "talked": "asked", "waved": "follow", "done": "end" },
       "most": 150
+    },
+    "asked": {
+      "script": {
+        "group": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "ask" },
+          { "do": "wait", "s": [20, 30] }
+        ],
+        "guide": [
+          { "do": "emote", "emote": "point", "s": [2, 4] },
+          { "do": "wait", "s": [20, 30] }
+        ]
+      },
+      "talk": { "group": "lead_us", "guide": "lead_us" },
+      "on": { "picked:lead": "follow", "picked:stay": "tour", "left": "tour", "done": "tour" },
+      "most": 40
     },
     "follow": {
       "script": {

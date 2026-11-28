@@ -1117,6 +1117,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     logDir: opts.dbPath ? `${resolve(opts.dbPath)}.cast` : null,
     people,
   });
+  containers.onTalk = (c, e) => castHost.use(c, e);
   const fixtures = new Fixtures(world, records, items);
   fixtures.rules = rules;
   fixtures.index();

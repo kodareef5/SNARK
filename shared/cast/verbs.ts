@@ -2,7 +2,7 @@
 // sound, and how long one takes. The stage runs each in server/cast/verbs/<verb>.ts. A new verb is a member of `Step`
 // (catalogue.ts), a spec here, and a file there with its line in server/cast/verbs/index.ts.
 
-import { SPOT_TAGS, scriptsOf, type Archetype, type Capability, type Known, type Role, type Scene, type SpotTag, type Step } from "./catalogue.ts";
+import { PIN_ATS, SPOT_TAGS, scriptsOf, type Archetype, type Capability, type Known, type Role, type Scene, type SpotTag, type Step } from "./catalogue.ts";
 
 export type StepKind = Step["do"];
 export type StepOf<K extends StepKind> = Extract<Step, { do: K }>;
@@ -124,7 +124,7 @@ export const VERB_SPECS: { readonly [K in StepKind]: VerbSpec<StepOf<K>> } = {
       return out;
     },
   },
-  pin: { do: "pin", check: (st) => text(st.label, 40, "label") },
+  pin: { do: "pin", check: (st) => [...text(st.label, 40, "label"), ...(st.at === undefined || PIN_ATS.includes(st.at) ? [] : [`at is ${PIN_ATS.join(", ")}`])] },
   notice: { do: "notice", check: (st) => text(st.text, 200, "text") },
   luck: {
     do: "luck",

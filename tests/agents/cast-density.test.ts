@@ -6,9 +6,9 @@ import { Governor, VIEW_M, dayShare, levelOf, parseHeads } from "../../server/ca
 import { Cast } from "../../server/cast/engine.ts";
 import { CastStage, type StagePlayer } from "../../server/cast/stage.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import type { Capability, Story } from "../../shared/cast/catalogue.ts";
+import type { Capability } from "../../shared/cast/catalogue.ts";
 import { mixFor, validateMixes } from "../../shared/cast/mixes.ts";
-import { DEFAULT_SETTINGS, type CastSettings } from "../../shared/cast/state.ts";
+import { DEFAULT_SETTINGS, type CastSettings, type Story } from "../../shared/cast/state.ts";
 import { FakeBodies } from "../fixtures/castbodies.ts";
 import { BLOCK, CastCity } from "../fixtures/castworld.ts";
 import { camp, survivor } from "../kit/kit.ts";

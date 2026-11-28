@@ -119,6 +119,18 @@ export class RecordSurvivors implements CastSurvivors {
     return !!rec && id !== undefined && this.ctx.items.burnItem(rec, id, n);
   }
 
+  trade(name: string, cost: Readonly<Record<string, number>>, gives: Readonly<Record<string, number>>): string {
+    const rec = this.rec(name), { items, world } = this.ctx;
+    if (!rec || rec.dead) return "gone";
+    const inv = items.inv(rec), id = (item: string) => world.reg.index.get(item) ?? -1;
+    for (const [item, n] of Object.entries(cost)) if (id(item) < 0 || inv.total(id(item)) < n) return `short:${item}`;
+    // Room is judged before anything is paid, so a stack paid away does not count as room.
+    for (const [item, n] of Object.entries(gives)) if (id(item) < 0 || inv.room(id(item), 0, items.table) < n) return "full";
+    for (const [item, n] of Object.entries(cost)) items.burnItem(rec, id(item), n);
+    for (const [item, n] of Object.entries(gives)) items.mint(rec, id(item), n, 0, 0, -1, "cast");
+    return "";
+  }
+
   pin(name: string, x: number, z: number, label: string): void {
     const rec = this.rec(name);
     if (!rec) return;

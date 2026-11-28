@@ -88,6 +88,8 @@ export interface Archetype {
   lines: Record<LineKey, string[]>;
   /** The reaction table it uses. */
   reactions: string;
+  /** The exchange of the catalogue's (`exchanges`) it offers when no beat it is in offers one. */
+  talk?: string;
   /** Seeds of a life: tags the planner's backstory grows from. */
   wants: string[];
   struggles: string[];
@@ -142,13 +144,18 @@ export type Step = (
   | { do: "add"; name: string; by: number }
   /** A scene played for the story's player later, `after` seconds on, its `same` role played by the same person. */
   | { do: "follow_up"; scene: string; after: [number, number]; same?: string }
-  /** A pin on the story's player's map, for its team, where the step runs. */
-  | { do: "pin"; label: string }
+  /** A pin on the story's player's map, for its team: where the step runs, or at the nearest landmark, wild creature or
+   * loot about it (`{where}` in the label is its name). */
+  | { do: "pin"; label: string; at?: PinAt }
   /** A line to the story's player alone. */
   | { do: "notice"; text: string }
   /** Good (above 0) or bad luck, -3 to 3, for `s` seconds: a roll leans its way. */
   | { do: "luck"; by: number; s: number }
 ) & { when?: Record<string, string> };
+
+/** Where a pin goes: here, or the nearest of a kind about the person (none found, the player is told so). */
+export type PinAt = "here" | "landmark" | "wild" | "loot";
+export const PIN_ATS: readonly PinAt[] = ["here", "landmark", "wild", "loot"];
 
 /** The steps that change the game for the story's player: a beat's `then` holds only these. */
 export type OutcomeKind = "give" | "take" | "set" | "add" | "follow_up" | "pin" | "notice" | "luck";
@@ -180,7 +187,36 @@ export interface Beat {
   /** Seconds before it raises `timeout`. */
   most?: number;
   then?: Outcome[];
+  /** The exchange of the scene's (`exchanges`) each role offers a player who talks to one of it in this beat. */
+  talk?: Record<string, string>;
 }
+
+/** One answer a player may pick in a talk: shown only if its `if` holds, paid with `cost` for `gives` (never the
+ * model's), then its outcomes, a `picked:<signal>` on the story, and on to node `to` (none: the talk ends). */
+export interface TalkOption {
+  label: string;
+  if?: SceneIf;
+  cost?: Record<string, number>;
+  gives?: Record<string, number>;
+  then?: Outcome[];
+  signal?: string;
+  to?: string;
+}
+/** What the person says (a line key, so the planner and the pools vary it), and the answers offered. */
+export interface TalkNode {
+  line: LineKey;
+  options: TalkOption[];
+}
+/** A conversation: its nodes by name, the one it opens at, and lines of its own beside the speaker's. */
+export interface Exchange {
+  start: string;
+  nodes: Record<string, TalkNode>;
+  lines?: Record<LineKey, string[]>;
+}
+/** Answers a node offers at most, one for each of the keys 1 to 4. */
+export const TALK_OPTIONS_MOST = 4;
+/** Characters of an answer's label at most. */
+export const TALK_LABEL_MOST = 48;
 
 /** How often a scene comes back to a player who saw it, by how deeply it took part (see `repeatFactor`). */
 export type Repeat = "often" | "sometimes" | "once";
@@ -274,6 +310,8 @@ export interface Scene {
   each?: Record<string, EachOption[]>;
   /** Lines of its own, for the roles that play it, beside their archetypes'. */
   lines?: Record<LineKey, string[]>;
+  /** Its conversations by name, which its beats' `talk` offer. */
+  exchanges?: Record<string, Exchange>;
   /** It may start a fight with a player (CastHostility 2). */
   hostile?: boolean;
   /** The vehicles a role that drives may come in (a species each); a compact unless given. */
@@ -316,8 +354,19 @@ export interface Catalogue {
   names: Record<string, string[]>;
   /** First names that are a man's (0) or a woman's (1): a person of one is drawn of that sex. */
   sexes?: Record<string, number>;
+  /** Conversations any person may offer, by id; an archetype's `talk` names one. */
+  exchanges?: Record<string, Exchange>;
   /** Which scenes each kind of place plays at each hour (shared/cast/mixes.ts). */
   mixes?: Mix[];
+}
+
+/** The exchange a person offers: its beat's for its role, else its archetype's; with its id and its scene where it is one's. */
+export function exchangeFor(c: Catalogue, sc: Scene | undefined, beat: string | undefined, role: string, a: Archetype): { id: string; ex: Exchange; scene: Scene | null } | null {
+  const own = sc ? beatOf(sc, beat)?.talk?.[role] : undefined;
+  const ex = own !== undefined ? sc!.exchanges?.[own] : undefined;
+  if (ex) return { id: own!, ex, scene: sc! };
+  const def = a.talk !== undefined ? c.exchanges?.[a.talk] : undefined;
+  return def ? { id: a.talk!, ex: def, scene: null } : null;
 }
 
 /** What the world offers, to check a catalogue against: the emotes, items and species it has. */
@@ -357,10 +406,16 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
     for (const i of Object.keys(a.items ?? {})) if (!known.items.has(i)) out.push(`archetype ${a.id}: carries ${i}, which is no item`);
     if (!c.names[a.names]?.length) out.push(`archetype ${a.id}: name pool ${a.names} is missing or empty`);
     if (!tables.has(a.reactions)) out.push(`archetype ${a.id}: reaction table ${a.reactions} is not in the catalogue`);
+    if (a.talk !== undefined && !c.exchanges?.[a.talk]) out.push(`archetype ${a.id}: talk ${a.talk} is not one of the catalogue's exchanges`);
     if (a.aim !== undefined && !(a.aim >= 0 && a.aim <= 1)) out.push(`archetype ${a.id}: aim is within 0 to 1`);
     for (const [k, r] of Object.entries(a.traits ?? {})) if (!TRAIT_NAMES.includes(k as keyof Traits) || !range(r) || r![1] > 1) out.push(`archetype ${a.id}: trait ${k} wants a range within 0 to 1`);
   }
   const w: CheckWith = { known, archetypes, scenes: new Map(c.scenes.map((s) => [s.id, s])), steps: [] };
+  for (const [id, ex] of Object.entries(c.exchanges ?? {})) {
+    unique("exchange", id);
+    const speakers = c.archetypes.filter((a) => a.talk === id);
+    out.push(...checkExchange(ex, `exchange ${id}`, NO_SCENE, speakers.map((a) => [a, null]), w));
+  }
   for (const s of c.scenes) {
     unique("scene", s.id);
     const roles = new Set(s.roles.map((r) => r.role));
@@ -396,6 +451,7 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
     }
     if (s.beats) out.push(...checkBeats(s, w));
     else if (!s.script) out.push(`scene ${s.id}: needs a script or beats`);
+    out.push(...checkSceneTalk(s, w));
     if (s.beats && s.script) out.push(`scene ${s.id}: has a script or beats, not both`);
     if (s.repeat !== undefined && !REPEATS.includes(s.repeat)) out.push(`scene ${s.id}: repeat is often, sometimes or once`);
     if (s.if) out.push(...checkIf(s.if, known).map((f) => `scene ${s.id}: if: ${f}`));
@@ -502,6 +558,85 @@ function nextFaults(next: unknown, beats: Record<string, Beat>): string[] {
   }
   for (const n of [...(r.good ?? []), ...(r.bad ?? [])]) if (!Object.hasOwn(r.roll, n)) out.push(`${n} is marked good or bad but is no branch of the roll`);
   for (const n of r.good ?? []) if (r.bad?.includes(n)) out.push(`${n} is both good and bad`);
+  return out;
+}
+
+/** A scene no outcome of a catalogue's exchange can name a role of. */
+const NO_SCENE: Scene = { id: "", name: "", about: "", roles: [], place: { tags: [] }, tags: [], needs: [], weight: 0, cooldown: 0, most: 1 };
+
+/** Every problem with a scene's exchanges and its beats' talk. */
+function checkSceneTalk(s: Scene, w: CheckWith): string[] {
+  const out: string[] = [];
+  const offered = new Map<string, Role[]>();
+  for (const [name, b] of Object.entries(s.beats ?? {})) {
+    for (const [role, id] of Object.entries(b?.talk ?? {})) {
+      const r = s.roles.find((x) => x.role === role);
+      if (!r) out.push(`scene ${s.id}: beat ${name}: talk: role ${role} is not in the scene`);
+      else if (!s.exchanges?.[id]) out.push(`scene ${s.id}: beat ${name}: talk: ${id} is not one of the scene's exchanges`);
+      else offered.set(id, [...(offered.get(id) ?? []), r]);
+    }
+  }
+  for (const [id, ex] of Object.entries(s.exchanges ?? {})) {
+    const roles = offered.get(id);
+    if (!roles) {
+      out.push(`scene ${s.id}: exchange ${id} is offered in no beat`);
+      continue;
+    }
+    const speakers: [Archetype, Scene][] = [];
+    for (const r of roles) for (const a of r.archetypes) if (w.archetypes.has(a)) speakers.push([w.archetypes.get(a)!, s]);
+    out.push(...checkExchange(ex, `scene ${s.id}: exchange ${id}`, s, speakers, w));
+  }
+  return out;
+}
+
+/** The signal a picked answer of a scene's exchange raises is one a beat of the scene listens for. */
+function listened(s: Scene, signal: string): boolean {
+  return Object.values(s.beats ?? {}).some((b) => b?.on?.[`picked:${signal}` as Signal] !== undefined);
+}
+
+/** Every problem with one exchange: its nodes and answers, what they cost and give, their outcomes and signals, and a
+ * line for each node from every speaker's pools. */
+function checkExchange(ex: Exchange, at: string, s: Scene, speakers: [Archetype, Scene | null][], w: CheckWith): string[] {
+  const out: string[] = [];
+  if (!ex || typeof ex.nodes !== "object" || ex.nodes === null) return [`${at}: needs nodes`];
+  if (!Object.hasOwn(ex.nodes, ex.start)) out.push(`${at}: start names one of its nodes`);
+  const items = (what: string, m: unknown): string[] => {
+    if (m === undefined) return [];
+    if (!m || typeof m !== "object") return [`${what} is items and counts`];
+    return Object.entries(m).flatMap(([item, n]) => [
+      ...(w.known.items.has(item) ? [] : [`${what} ${item}, which is no item`]),
+      ...(Number.isInteger(n) && (n as number) >= 1 ? [] : [`${what} ${item} wants a whole number of at least 1`]),
+    ]);
+  };
+  for (const [name, node] of Object.entries(ex.nodes)) {
+    const where = `${at}: node ${name}`;
+    if (!node || !Array.isArray(node.options)) {
+      out.push(`${where}: needs options`);
+      continue;
+    }
+    if (typeof node.line !== "string") out.push(`${where}: line is a line key`);
+    else for (const [a, sc] of speakers) if (!(a.lines[node.line]?.length || sc?.lines?.[node.line]?.length || ex.lines?.[node.line]?.length)) out.push(`${where}: ${a.id} has no lines for ${node.line}`);
+    if (node.options.length < 1 || node.options.length > TALK_OPTIONS_MOST) out.push(`${where}: has 1 to ${TALK_OPTIONS_MOST} options`);
+    for (const [i, o] of node.options.entries()) {
+      const opt = `${where}: option ${i + 1}`;
+      if (typeof o?.label !== "string" || !o.label.trim() || o.label.length > TALK_LABEL_MOST) out.push(`${opt}: label is words, ${TALK_LABEL_MOST} characters at most`);
+      if (!o || typeof o !== "object") continue;
+      out.push(...items("costs", o.cost).map((f) => `${opt}: ${f}`), ...items("gives", o.gives).map((f) => `${opt}: ${f}`));
+      if (o.if) out.push(...checkIf(o.if, w.known).map((f) => `${opt}: if: ${f}`));
+      if (o.to !== undefined && !Object.hasOwn(ex.nodes, o.to)) out.push(`${opt}: to ${o.to} is not one of its nodes`);
+      if (o.signal !== undefined) {
+        if (typeof o.signal !== "string" || !/^[a-z][a-z0-9_]*$/.test(o.signal)) out.push(`${opt}: signal is a word in lower case`);
+        else if (s !== NO_SCENE && !listened(s, o.signal)) out.push(`${opt}: no beat listens for picked:${o.signal}`);
+      }
+      for (const t of o.then ?? []) {
+        if (!OUTCOMES.includes(t?.do)) {
+          out.push(`${opt}: then: ${t?.do} is not an outcome (${OUTCOMES.join(", ")})`);
+          continue;
+        }
+        for (const f of specOf(t)!.check(t, s, s.roles[0] ?? { role: "", archetypes: [], count: [1, 1] }, 0, { ...w, steps: [] })) out.push(`${opt}: then: ${t.do}: ${f}`);
+      }
+    }
+  }
   return out;
 }
 
