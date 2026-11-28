@@ -23,9 +23,9 @@ export function sendFlipbooks(p: FramePacket, materials: readonly PackMaterial[]
   let any = false;
   for (const b of BOOKS) {
     const material = materials.find((m) => m.id === `${FLIPBOOK_PREFIX}${b.name}`);
-    if (!material || !existsSync(join(BOOK_DIR, b.name, "base.png"))) continue;
+    if (!material || !existsSync(join(BOOK_DIR, `${b.name}.base.png`))) continue;
     for (const [role, file] of [["base", "base.png"], ["mask", "mask.png"], ["mask2", "motion.png"]] as const) {
-      const picture = readPicture(join(BOOK_DIR, b.name, file));
+      const picture = readPicture(join(BOOK_DIR, `${b.name}.${file}`));
       const mips = role === "base" ? baseMips(picture) : packedMips(picture);
       const top = 1 << (mips.length - 1);
       mips.forEach((data, k) => p.texUploads.push({ slot: material[role], role, format: "rgba", top, size: 1 << k, row: 0, rows: 1 << k, data, last: k === mips.length - 1 }));

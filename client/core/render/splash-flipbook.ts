@@ -310,7 +310,8 @@ void main() {
   vec2 mb = (textureLod(uMotion, cellPoint(k1, q), max(0.0, lod - 1.0)).rg - 0.5) / ${f(MOTION)};
   vec2 qa = cellPoint(k0, q - ma * w), qb = cellPoint(k1, q + mb * (1.0 - w));
   vec4 a = mix(textureLod(uBase, qa, lod), textureLod(uBase, qb, lod), w);
-  vec3 m = mix(textureLod(uMask, qa, lod).rgb, textureLod(uMask, qb, lod).rgb, w);
+  // The masks are stored at half the base colour's side.
+  vec3 m = mix(textureLod(uMask, qa, max(0.0, lod - 1.0)).rgb, textureLod(uMask, qb, max(0.0, lod - 1.0)).rgb, w);
   float cover = a.a * vA.z;
   if (cover < 0.004) discard;
   vec2 nb = (m.rg * 2.0 - 1.0) * vec2(mirror ? -1.0 : 1.0, 1.0);

@@ -1,10 +1,12 @@
 # The splash flipbook's atlases from bake.py's frames (BRIEF.md beside this file). Run in Blender, for its EXR reader:
 #
-#   blender -b --python assemble.py -- --bake DIR --out DIR [--frames 64] [--first 0] [--step 1] [--preview-only]
+#   blender -b --python assemble.py -- --bake DIR --out DIR [--name NAME] [--half] [--frames 64] [--preview-only]
 #
-# Writes into --out, each 8 by 8 frames, frame k at column k % 8 and row k // 8 from the top left:
+# Writes into --out, as NAME.base.png and so on with --name, each 8 by 8 frames, frame k at column k % 8 and row k // 8
+# from the top left:
 #   base.png     sRGB grey: how white (aerated) the water is; alpha: how much of the cell it covers
-#   mask.png     red, green: the camera-space normal's x (right) and y (up), 0.5 for 0; blue: metres of water / THICK
+#   mask.png     at half the side: red, green: the camera-space normal's x (right) and y (up), 0.5 for 0; blue: metres
+#                of water / THICK
 #   motion.png   at half the side: red, green: how far the water moves to the next frame, in cells, × MOTION + 0.5,
 #                found by matching each frame's blocks in the next (its cover and whiteness)
 #   preview.png  every frame lit by a low sun over a dark ground, to judge the bake by eye
@@ -26,6 +28,8 @@ ap.add_argument("--frames", type=int, default=64)
 ap.add_argument("--first", type=int, default=0)
 ap.add_argument("--step", type=int, default=1)
 ap.add_argument("--across", type=int, default=8)
+ap.add_argument("--name", default="", help="written as NAME.base.png and so on, beside the other books")
+ap.add_argument("--half", action="store_true", help="frames at half the side they were rendered at, for a smaller splash")
 ap.add_argument("--preview-only", action="store_true")
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 
@@ -124,6 +128,12 @@ def main():
     cells = []
     for k in ks:
         a, w, n, d = frame(k)
+        if args.half:
+            # Cover-weighed means of four, so what covers keeps its values.
+            q = lambda x: x.reshape(x.shape[0] // 2, 2, x.shape[1] // 2, 2, *x.shape[2:]).sum((1, 3))
+            aa = q(a)
+            w, n, d = q(w * a) / np.maximum(aa, 1e-6), q(n * a[..., None]) / np.maximum(aa, 1e-6)[..., None], q(d * a) / np.maximum(aa, 1e-6)
+            a = aa / 4
         side = a.shape[0]
         cells.append([a, w, n, d, None])
     # The motion to the next frame at half the side, in cells (right, up); the last frame's is none.
@@ -177,11 +187,12 @@ def main():
         xs = np.where(a.max(0) > 0.05)[0]
         lines.append(f"cell {i:2d} (frame {ks[i]:3d}) cover {a.mean():.3f} top {(side - ys.min()) / side * VIEW - 0.15 if len(ys) else 0:.2f} m wide {(xs.max() - xs.min()) / side * VIEW if len(xs) else 0:.2f} m white {float((w * a).sum() / max(a.sum(), 1e-6)):.2f} thick {float((d * a).sum() / max(a.sum(), 1e-6)):.2f} m")
     os.makedirs(args.out, exist_ok=True)
-    write(os.path.join(args.out, "preview.png"), preview)
+    at = lambda what: os.path.join(args.out, f"{args.name}.{what}.png" if args.name else f"{what}.png")
+    write(at("preview"), preview)
     if not args.preview_only:
-        write(os.path.join(args.out, "base.png"), base)
-        write(os.path.join(args.out, "mask.png"), mask)
-        write(os.path.join(args.out, "motion.png"), motion)
+        write(at("base"), base)
+        write(at("mask"), mask.reshape(big // 2, 2, big // 2, 2, 4).mean((1, 3)))
+        write(at("motion"), motion)
     print("\n".join(lines))
     print(f"assemble: {len(cells)} frames of {side} px, atlas {big} px, into {args.out}")
 
