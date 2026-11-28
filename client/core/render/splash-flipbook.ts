@@ -3,8 +3,9 @@
 // water and turns about the vertical to the eye, its frame chosen by its age and blended toward the next along the
 // water's motion, its pixels lit by the sun and sky from the baked normal, white where the water is thick with air.
 // The particles' crown, entry sheet, column and curtain of the hit step aside (splashes.ts); its drops, mist and rings on
-// the water stay. A side view is wrong from above, so the card goes as the eye rises over it and the particles and
-// meshes carry that view; it goes too as the eye comes into it, and past FAR.
+// the water stay. The card is the near band of the splash meshes (splash-meshes.ts meshWeight): it goes as they come in.
+// A side view is wrong from above, so the card goes as the eye rises over it and the meshes and particles carry that
+// view; it goes too as the eye comes into it, and past FAR.
 //
 // Each book is a material of the pack (core:splash/<name>): its base colour holds how white and in alpha how much
 // covers, its first mask the camera-space normal and the metres of water, its second the motion to the next frame.
@@ -24,7 +25,7 @@ import type { Draws } from "./draws.ts";
 import { DRAW_BLEND, DRAW_FLIPBOOK, DRAW_PLAIN, PASS_FAR, PASS_NEAR, TRANSIENT_BUFFER, type FramePacket } from "./packet.ts";
 import type { Frame, Pass } from "./pass.ts";
 import { SHADOW_GLSL } from "./shadowtext.ts";
-import { LIGHT_GLSL } from "./splash-meshes.ts";
+import { LIGHT_GLSL, meshWeight } from "./splash-meshes.ts";
 import { LIGHT } from "./surface.ts";
 
 /** A baked book: what was dropped, how, and how its square is laid over the water. */
@@ -167,8 +168,9 @@ export function takes(h: WaterHit, ex: number, ey: number, ez: number, tier: Tie
   const across = Math.hypot(h.x - ex, h.z - ez), up = ey - h.level;
   if (Math.hypot(across, up) > TAKE_REACH || up > STEEP_TAKE * across) return false;
   const how = played(BOOKS[book]!, h.size, h.speed, h.seed);
-  // An eye inside the splash, or over it, is left to the particles.
-  return how !== null && cardShows(h.x - ex, h.level - ey, h.z - ez, how.wide) >= TAKE_SHOWS;
+  // An eye inside the splash, or over it, is left to the particles, and one far enough for the meshes to them.
+  const x = h.x - ex, y = h.level - ey, z = h.z - ez;
+  return how !== null && cardShows(x, y, z, how.wide) * (1 - meshWeight(tier, h.size, x, y, z)) >= TAKE_SHOWS;
 }
 
 /** An instance's frame is told in these to a frame, its sizes in these to a metre. */
@@ -344,6 +346,7 @@ export class SplashFlipbook implements Pass {
   private readonly at = new Float64Array(MAX_CARDS * 3);
   private readonly how: Played[] = Array.from({ length: MAX_CARDS }, () => ({ wide: 0, high: 0, seconds: 0, mirror: false }));
   private readonly live = new Uint8Array(MAX_CARDS);
+  private readonly size = new Float32Array(MAX_CARDS);
   private readonly order = new Uint8Array(MAX_CARDS);
   private readonly away = new Float32Array(MAX_CARDS);
   private eye = { x: 0, y: -1e9, z: 0 };
@@ -404,6 +407,7 @@ export class SplashFlipbook implements Pass {
     this.live[slot] = 1;
     this.book[slot] = book;
     this.born[slot] = h.at;
+    this.size[slot] = h.size;
     this.at[slot * 3] = h.x;
     this.at[slot * 3 + 1] = h.level;
     this.at[slot * 3 + 2] = h.z;
@@ -470,7 +474,7 @@ export class SplashFlipbook implements Pass {
         const how = this.how[k]!, frame = frameAt((nowMs - this.born[k]!) / 1000, how.seconds);
         if (Number.isNaN(frame)) continue;
         const x = this.at[k * 3]! - cam.x, y = this.at[k * 3 + 1]! - cam.y, z = this.at[k * 3 + 2]! - cam.z;
-        const shows = cardShows(x, y, z, how.wide);
+        const shows = cardShows(x, y, z, how.wide) * (1 - meshWeight(tier, this.size[k]!, x, y, z));
         if (shows <= 0.02) continue;
         putCard(bytes, first + n, x, y, z, frame, how.wide, how.high, how.mirror, shows, BOOKS[b]!.under / BOOKS[b]!.view);
         ids[first + n] = 0;

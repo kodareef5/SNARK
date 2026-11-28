@@ -14,7 +14,7 @@ import type { Tier } from "../assets/tiers.ts";
 import { BURST_SHARE, type Details } from "../details/details.ts";
 import { SPLASH_SIZE, type SplashPart } from "../details/water.ts";
 import type { WaterHit, WaterHitReader, WaterHitRing } from "../water-hits.ts";
-import { MESH_LEAST, MESH_STEP, meshesDraw } from "./splash-meshes.ts";
+import { meshParticles, meshWeight } from "./splash-meshes.ts";
 
 const G = 9.81;
 /** Bursts waiting for their moment at once; past this a delayed part is left out. */
@@ -70,6 +70,10 @@ export class Splashes {
   private reader: WaterHitReader | null = null;
   /** Whether a hit is drawn from a baked book (splash-flipbook.ts): then its crown, entry, column and curtain step aside. */
   flipbook: ((h: WaterHit) => boolean) | null = null;
+  /** Where the eye is, for how much of a plunge its meshes draw. */
+  private eyeX = 0;
+  private eyeY = 0;
+  private eyeZ = 0;
   // The bursts waiting for their moment: when, what, where, which way, and their numbers.
   private readonly dLive = new Uint8Array(MAX_DUE);
   private readonly dAt = new Float64Array(MAX_DUE);
@@ -105,10 +109,13 @@ export class Splashes {
     return n;
   }
 
-  /** Once a frame, before the details' own: each new hit's recipe, and the parts whose moment has come. */
-  frame(nowMs: number, tier: Tier): void {
+  /** Once a frame, before the details' own: each new hit's recipe, and the parts whose moment has come, seen from (ex, ey, ez). */
+  frame(nowMs: number, tier: Tier, ex = Infinity, ey = 0, ez = 0): void {
     this.made = 0;
     this.tier = tier;
+    this.eyeX = ex;
+    this.eyeY = ey;
+    this.eyeZ = ez;
     const reader = this.reader;
     // Read every frame, drawn or not, so a hit is never thrown up late.
     if (reader) for (let h = reader.next(); h; h = reader.next()) if (this.on) this.hit(h, tier, nowMs);
@@ -140,8 +147,8 @@ export class Splashes {
         if (rings) this.part("ring", at, h, x, h.level + 0.01, z, 0, 1, 0, k, 2, 1, k);
         return;
       }
-      // The crown first, so a screen near full keeps it before the low sheet. Where meshes draw them, the crown and column step back.
-      const step = meshesDraw(tier) && L >= MESH_LEAST ? MESH_STEP : 1;
+      // The crown first, so a screen near full keeps it before the low sheet. As far as meshes draw them, the crown and column step back.
+      const step = meshParticles(meshWeight(tier, L, x - this.eyeX, h.level - this.eyeY, z - this.eyeZ));
       const book = this.flipbook?.(h) ? 0 : 1;
       this.part("crown", at, h, x, y, z, ux, uy, uz, k, book * Math.max(1, Math.round(n("crown") * step)), this.rise("crown", s, v), big);
       this.part("entry", at, h, x, y, z, ux, uy, uz, k, book * n("entry"), this.rise("entry", s, v), big);

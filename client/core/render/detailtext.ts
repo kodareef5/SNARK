@@ -213,7 +213,7 @@ const SPRAY_HAZE = 0.35, SPRAY_WHITE = 0.4;
  * Water in the air (DETAIL_SHEET, DETAIL_SPRAY), worked out with no picture: a hash of whole numbers, a torn sheet, a
  * spray of specks, and the light either takes. Twins of waterSheet, waterSpray and waterScatter below.
  */
-const WATER_GLSL = `uint waterHash(uint x) {
+export const WATER_GLSL = `uint waterHash(uint x) {
   x ^= x >> 16u;
   x *= 2146121005u;
   x ^= x >> 15u;
@@ -223,21 +223,37 @@ const WATER_GLSL = `uint waterHash(uint x) {
 }
 vec3 sheetOf(vec2 c, float seed, float age, float pixel, float white) {
   float s = 6.2831853 * seed;
-  float y2 = c.y * c.y;
-  float w = sqrt(max(0.0, 1.0 - y2 * y2)) * (0.8 + 0.12 * sin(4.7 * c.y + s) + 0.08 * sin(11.3 * c.y - 2.0 * s));
-  float x = c.x + 0.14 * sin(2.9 * c.y + 1.3 * s);
+  float low = min(c.y, 0.0);
+  low *= low;
+  float w = sqrt(max(0.0, 1.0 - low * low)) * (0.88 - 0.16 * c.y) * (0.86 + 0.09 * sin(4.7 * c.y + s) + 0.05 * sin(11.3 * c.y - 2.0 * s));
+  float x = c.x + 0.14 * sin(2.9 * c.y + 1.3 * s) + 0.12 * (c.y + 1.0) * sin(3.0 * s);
   float edge = abs(x) / max(w, 0.001);
-  float crest = 0.55 + 0.45 * pow(1.0 - abs(sin(3.3 * c.x + 1.7 * s)), 1.5);
-  float body = (1.0 - smoothstep(0.72, 1.0, edge)) * (1.0 - smoothstep(crest - 0.15, crest, c.y));
+  float rim = 0.3 + 0.2 * fract(seed * 5.3) + 0.3 * (fract(seed * 3.7) - 0.5) * x + 0.1 * sin(3.4 * x + s) + 0.05 * sin(8.9 * x - 2.0 * s);
+  float body = (1.0 - smoothstep(0.72, 1.0, edge)) * (1.0 - smoothstep(rim - 0.08, rim + 0.04, c.y)), jets = 0.0;
+  for (int k = 0; k < 2; k++) {
+    float fk = float(k);
+    float at = (fract(seed * (11.3 + 6.1 * fk)) - 0.5) * 1.1, wide = 0.05 + 0.06 * fract(seed * (17.9 + 4.3 * fk) + 0.3);
+    float top = min(0.94, rim + 0.05 + (0.5 - 0.25 * fk) * fract(seed * (23.1 + 5.7 * fk) + 0.6));
+    float t = clamp((c.y - rim + 0.1) / max(0.05, top - rim + 0.1), 0.0, 1.0);
+    float off = abs(x - at - 0.1 * t * t * sin(s + 2.3 * fk));
+    float jet = (1.0 - smoothstep(0.7, 1.0, off / (wide * (1.1 - 0.4 * t)))) * (1.0 - smoothstep(top - 0.1, top - 0.04, c.y)) * smoothstep(rim - 0.14, rim - 0.04, c.y);
+    float drop = 1.0 - smoothstep(0.7, 1.0, length(vec2(off, c.y - top + 0.1)) / (1.4 * wide));
+    jets = max(jets, max(jet, drop));
+  }
+  body = max(body, jets);
   float field = 0.5 + 0.25 * sin(9.0 * x + 2.2 * sin(3.1 * c.y + s)) + 0.25 * sin(5.3 * c.y - 3.7 * x + 1.3 * sin(7.0 * x - s) + 2.0 * s);
   float open = ${f(SHEET_TEAR[0])} * age - ${f(SHEET_TEAR[1])} - ${f(SHEET_TEAR[2])} * white;
   float torn = smoothstep(open - 0.08, open + 0.08, field);
   float bead = mix(1.0, smoothstep(-0.2, 0.6, sin(17.0 * c.y + 5.0 * field + s)), smoothstep(0.55, 0.9, age));
   float foam = max(smoothstep(0.45, 0.85, edge), 1.0 - smoothstep(0.0, 0.2, field - open));
   foam = max(foam, smoothstep(0.03, 0.12, pixel));
-  float thick = white * (1.0 - smoothstep(0.5, 1.0, edge)) * (0.8 + 0.2 * smoothstep(0.7, -0.7, c.y)) * (1.0 - smoothstep(0.4, 0.95, age));
-  foam = max(foam, thick);
-  return vec3(body * torn * bead * mix(0.4 + 0.6 * foam, 1.0, thick), 0.0, 0.5 + 0.5 * foam);
+  float near = 1.0 - smoothstep(0.005, 0.04, pixel);
+  float thick = white * (1.0 - smoothstep(0.5, 1.0, edge)) * (0.8 + 0.2 * smoothstep(0.7, -0.7, c.y)) * (1.0 - smoothstep(0.4, 0.95, age)) * (1.0 - 0.6 * near);
+  float fine = smoothstep(0.55, 0.85, 0.5 + 0.3 * sin(43.0 * x + 2.1 * sin(3.7 * c.y + 2.0 * s) + 2.0 * s) + 0.2 * sin(97.0 * x - 5.3 * c.y + s)) * smoothstep(0.3, 0.9, 0.5 + 0.5 * sin(6.1 * c.y - 9.0 * x + 3.0 * s));
+  foam = max(max(foam, thick), max(max(1.0 - smoothstep(0.0, 0.14, rim - c.y), jets), 0.85 * near * fine));
+  float grain = 0.5 + 0.3 * sin(17.3 * x + 1.7 * sin(2.3 * c.y + s) + s) + 0.2 * sin(41.0 * x - 2.9 * c.y + 3.0 * s);
+  float flow = 1.0 - 0.4 * thick * (1.0 - smoothstep(0.03, 0.08, pixel)) * (1.0 - smoothstep(0.1, 0.4, grain));
+  return vec3(body * torn * bead * flow * mix(0.4 + 0.6 * foam, 1.0, thick), 0.0, 0.5 + 0.5 * foam);
 }
 vec3 sprayOf(vec2 c, float seed, float age, float cells, float pixel, float white) {
   vec2 p = clamp(c * 0.5 + 0.5, 0.0, 0.9999) * cells;
@@ -510,6 +526,8 @@ const smoothstep = (a: number, b: number, v: number): number => {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+const fract = (v: number): number => v - Math.floor(v);
 
 /**
  * A torn sheet of water at corner (x, y) of its card, `y` along the way it flies: a thin film, white with air at its
@@ -519,13 +537,25 @@ const smoothstep = (a: number, b: number, v: number): number => {
  */
 export function waterSheet(x: number, y: number, seed: number, age: number, out: Float64Array | number[], pixel = 0, white = 0): void {
   const s = 6.2831853 * seed;
-  const y2 = y * y;
-  const w = Math.sqrt(Math.max(0, 1 - y2 * y2)) * (0.8 + 0.12 * Math.sin(4.7 * y + s) + 0.08 * Math.sin(11.3 * y - 2 * s));
-  const across = x + 0.14 * Math.sin(2.9 * y + 1.3 * s);
+  // Rounded and widest at its root, a little narrower up, its sides ragged and not alike.
+  const low = Math.min(y, 0) ** 4;
+  const w = Math.sqrt(Math.max(0, 1 - low)) * (0.88 - 0.16 * y) * (0.86 + 0.09 * Math.sin(4.7 * y + s) + 0.05 * Math.sin(11.3 * y - 2 * s));
+  // It leans as it rises, each its own way.
+  const across = x + 0.14 * Math.sin(2.9 * y + 1.3 * s) + 0.12 * (y + 1) * Math.sin(3 * s);
   const edge = Math.abs(across) / Math.max(w, 0.001);
-  // Its head breaks into points, as a crown's rim does.
-  const crest = 0.55 + 0.45 * (1 - Math.abs(Math.sin(3.3 * x + 1.7 * s))) ** 1.5;
-  const body = (1 - smoothstep(0.72, 1, edge)) * (1 - smoothstep(crest - 0.15, crest, y));
+  // Its head is an uneven rim, sloping one way or the other, from which a jet or two rises with a bead at its end.
+  const rim = 0.3 + 0.2 * fract(seed * 5.3) + 0.3 * (fract(seed * 3.7) - 0.5) * across + 0.1 * Math.sin(3.4 * across + s) + 0.05 * Math.sin(8.9 * across - 2 * s);
+  let body = (1 - smoothstep(0.72, 1, edge)) * (1 - smoothstep(rim - 0.08, rim + 0.04, y)), jets = 0;
+  for (let k = 0; k < 2; k++) {
+    const at = (fract(seed * (11.3 + 6.1 * k)) - 0.5) * 1.1, wide = 0.05 + 0.06 * fract(seed * (17.9 + 4.3 * k) + 0.3);
+    const top = Math.min(0.94, rim + 0.05 + (0.5 - 0.25 * k) * fract(seed * (23.1 + 5.7 * k) + 0.6));
+    const t = clamp01((y - rim + 0.1) / Math.max(0.05, top - rim + 0.1));
+    const off = Math.abs(across - at - 0.1 * t * t * Math.sin(s + 2.3 * k));
+    const jet = (1 - smoothstep(0.7, 1, off / (wide * (1.1 - 0.4 * t)))) * (1 - smoothstep(top - 0.1, top - 0.04, y)) * smoothstep(rim - 0.14, rim - 0.04, y);
+    const drop = 1 - smoothstep(0.7, 1, Math.hypot(off, y - top + 0.1) / (1.4 * wide));
+    jets = Math.max(jets, jet, drop);
+  }
+  body = Math.max(body, jets);
   const field = 0.5 + 0.25 * Math.sin(9 * across + 2.2 * Math.sin(3.1 * y + s)) + 0.25 * Math.sin(5.3 * y - 3.7 * across + 1.3 * Math.sin(7 * across - s) + 2 * s);
   const open = SHEET_TEAR[0] * age - SHEET_TEAR[1] - SHEET_TEAR[2] * white;
   const torn = smoothstep(open - 0.08, open + 0.08, field);
@@ -533,9 +563,16 @@ export function waterSheet(x: number, y: number, seed: number, age: number, out:
   // White with air at its rim and beside each tear, a thin film of water between.
   // A sheet a few pixels across is all white water: its film and rim are finer than the eye can tell apart.
   // A thick one (`white`) is white and hides what is behind through its middle and root while young.
-  const thick = white * (1 - smoothstep(0.5, 1, edge)) * (0.8 + 0.2 * smoothstep(0.7, -0.7, y)) * (1 - smoothstep(0.4, 0.95, age));
-  const foam = Math.max(smoothstep(0.45, 0.85, edge), 1 - smoothstep(0, 0.2, field - open), smoothstep(0.03, 0.12, pixel), thick);
-  out[0] = body * torn * bead * (0.4 + 0.6 * foam + (0.6 - 0.6 * foam) * thick);
+  // Up close the eye sees through it: less of it thick, and fine white streaks of air along the way it flies.
+  const near = 1 - smoothstep(0.005, 0.04, pixel);
+  const thick = white * (1 - smoothstep(0.5, 1, edge)) * (0.8 + 0.2 * smoothstep(0.7, -0.7, y)) * (1 - smoothstep(0.4, 0.95, age)) * (1 - 0.6 * near);
+  const fine = smoothstep(0.55, 0.85, 0.5 + 0.3 * Math.sin(43 * across + 2.1 * Math.sin(3.7 * y + 2 * s) + 2 * s) + 0.2 * Math.sin(97 * across - 5.3 * y + s)) * smoothstep(0.3, 0.9, 0.5 + 0.5 * Math.sin(6.1 * y - 9 * across + 3 * s));
+  // Its rim and its jets are white with air.
+  const foam = Math.max(smoothstep(0.45, 0.85, edge), 1 - smoothstep(0, 0.2, field - open), smoothstep(0.03, 0.12, pixel), thick, 1 - smoothstep(0, 0.14, rim - y), jets, 0.85 * near * fine);
+  // Darker gaps between the streaks where it is thick, near enough to tell them apart.
+  const grain = 0.5 + 0.3 * Math.sin(17.3 * across + 1.7 * Math.sin(2.3 * y + s) + s) + 0.2 * Math.sin(41 * across - 2.9 * y + 3 * s);
+  const flow = 1 - 0.4 * thick * (1 - smoothstep(0.03, 0.08, pixel)) * (1 - smoothstep(0.1, 0.4, grain));
+  out[0] = body * torn * bead * flow * (0.4 + 0.6 * foam + (0.6 - 0.6 * foam) * thick);
   out[1] = 0;
   out[2] = 0.5 + 0.5 * foam;
 }

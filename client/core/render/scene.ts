@@ -753,8 +753,8 @@ export class Scene {
     this.splashes = new Splashes(this.details);
     this.splashMeshes = new SplashMeshes(reg, this.assets, this.put, (kind) => this.characters.creature(kind));
     this.splashFlipbook = new SplashFlipbook(this.assets, this.put);
-    // A hit drawn from a book is not drawn again as a crown and column, of particles or of meshes.
-    this.splashes.flipbook = this.splashMeshes.flipbook = (h) => this.splashFlipbook.takes(h);
+    // A hit drawn from a book near is not drawn again as a crown and column of particles; its meshes come in past it.
+    this.splashes.flipbook = (h) => this.splashFlipbook.takes(h);
     this.blasts.hf = this.world.hf;
     this.fires = new Fires(reg, this.assets, this.put);
     this.screens = new Screens(reg.screenFace);
@@ -1151,7 +1151,7 @@ export class Scene {
     if (p.tier.post?.mirage) this.blasts.waver(mirage, cam, this.now);
     fireLights.write(p.frame, p.tier.lit ? p.tier.fires.lights : 0, this.now, lampsOn(p.frame));
     const beacons = this.supplyDrops.beacons;
-    this.splashes.frame(this.now, this.assets.tier);
+    this.splashes.frame(this.now, this.assets.tier, cam.x, cam.y, cam.z);
     const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + windscreens.count + rotorBlur.count + patrolLights.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0));
     const particles = p.detailCount;
     // An orb's halo first of the cards, so what is nearer is drawn over it.

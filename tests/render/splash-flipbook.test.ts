@@ -9,7 +9,7 @@ import { Camera } from "../../client/core/render/camera.ts";
 import { DRAW_BLEND, DRAW_FLIPBOOK, DRAW_PLAIN, DRAW_SPLASH, DRAW_WATER, FramePacket } from "../../client/core/render/packet.ts";
 import { PROGRAM, PROGRAMS, UNIT, drawProgram, tierPrograms, withDefines } from "../../client/core/render/programs.ts";
 import { ACROSS, BOOKS, CAP, CARD_MESH, FRAMES, FRAME_STEPS, MAX_CARDS, METRE_STEPS, MOTION, STEEP_TAKE, SplashFlipbook, TAKE_REACH, bandOf, bookOf, cardNormal, cardPixel, cardShows, cardWhite, cardsOf, cellPoint, frameAt, played, putCard, takes, type Book } from "../../client/core/render/splash-flipbook.ts";
-import { MESH_LEAST, SplashMeshes } from "../../client/core/render/splash-meshes.ts";
+import { meshWeight } from "../../client/core/render/splash-meshes.ts";
 import { Splashes } from "../../client/core/render/splashes.ts";
 import { WaterHit, WaterHitRing } from "../../client/core/water-hits.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
@@ -103,16 +103,16 @@ test("a card goes as the eye rises over it, comes into it, or goes far off, and 
   for (let k = 1; k < rising.length; k++) expect(rising[k]!).toBeLessThanOrEqual(rising[k - 1]!);
   // A hit is taken only near, from the side, on a tier with cards, by a band with a book.
   const high = tierOf("high");
-  const h = hit("plunge", 1.7, 10.8, 5);
+  const h = hit("plunge", 1.7, 10.8, 5, 0, 7);
   expect(takes(h, 0, 2, 0, high)).toBe(true);
   // An eye 3 m from a rex is inside its splash.
-  expect(takes(h, 0, 2, 17, high)).toBe(false);
+  expect(takes(h, 0, 2, 4, high)).toBe(false);
   expect(takes(h, 0, 2, 0, tierOf("lowpoly"))).toBe(false);
   expect(takes(h, 0, 2, 0, forTouch(high, true))).toBe(false);
   expect(takes(h, 0, 2, 0, tierWithout(high, effectsOff("flipbook")))).toBe(false);
   expect(takes(h, 0, 2, 0, high, () => false)).toBe(false);
   expect(takes(h, 0, 2, -TAKE_REACH, high)).toBe(false);
-  expect(takes(h, 0, STEEP_TAKE * 20 + 1, 0, high)).toBe(false);
+  expect(takes(h, 0, STEEP_TAKE * 7 + 1, 0, high)).toBe(false);
   expect(takes(h, 0, -1, 0, high)).toBe(false);
   expect(takes(hit("plunge", 0.2, 10.8, 5), 0, 2, 0, high)).toBe(false);
   expect(takes(hit("step", 1.7, 3, 5), 0, 2, 0, high)).toBe(false);
@@ -196,9 +196,9 @@ function pass(books = 2): { book: SplashFlipbook; draws: { mesh: number; first: 
 
 test("the pass draws the nearest cards the tier allows, one draw a book with its material, and asks for its books near water", () => {
   const { book, draws, asked, ring, p } = pass();
-  // Read once so the eye is known, then twelve rex plunges ahead, 10 to 32 m off, a dodo and a step.
+  // Read once so the eye is known, then twelve rex plunges ahead, 6 to 8.2 m off, inside the meshes' near band, a dodo and a step.
   book.draw(frame("high", 900, p).f);
-  for (let k = 0; k < 12; k++) ring.push("plunge", 0, 10 + 2 * k, 0, 1000, 30, 1.7, 10.8, 0, 0, 100 + k, 1);
+  for (let k = 0; k < 12; k++) ring.push("plunge", 0, 6 + 0.2 * k, 0, 1000, 30, 1.7, 10.8, 0, 0, 100 + k, 1);
   ring.push("plunge", 0, 8, 0, 1000, 30, 0.2, 9, 0, 0, 200, 1);
   ring.push("step", 0, 8, 0, 1000, 30, 0.5, 2, 0, 0, 201, 1);
   const high = frame("high", 1500, p);
@@ -283,13 +283,13 @@ test("where a book draws a hit, the particles' crown, entry, column and curtain 
   expect([whole.crown! > 0, whole.column! > 0, whole.curtain! > 0, whole.entry! > 0]).toEqual([true, true, true, true]);
   expect([taken.crown, taken.entry, taken.column, taken.curtain]).toEqual([0, 0, 0, 0]);
   expect([taken.drops, taken.mist]).toEqual([whole.drops, whole.mist]);
-  // The meshes take no crown of a hit a book draws.
-  const meshes = new SplashMeshes(reg, null, null, () => null);
-  const ring = new WaterHitRing();
-  meshes.hits = ring;
-  meshes.flipbook = (h) => h.size > 1;
-  ring.push("plunge", 0, 10, 0, 1000, 30, 1.7, 10.8, 0, 0, 7, 1);
-  ring.push("plunge", 0, 10, 0, 1000, 30, MESH_LEAST + 0.2, 10.8, 0, 0, 8, 1);
-  meshes.read(1000);
-  expect(meshes.count).toBe(1);
+  // A book is the meshes' near band: on high it is taken while they are out, and not past where they are whole.
+  const high = tierOf("high"), h = hit("plunge", 1.7, 10.8, 5);
+  const shown = (z: number): number => (takes(h, 0, 2, 20 - z, high) ? cardShows(0, -2, z, 13.6) * (1 - meshWeight(high, 1.7, 0, -2, z)) : 0);
+  expect(meshWeight(high, 1.7, 0, -2, 7)).toBe(0);
+  expect(shown(7)).toBeGreaterThan(0.5);
+  expect(meshWeight(high, 1.7, 0, -2, 16)).toBe(1);
+  expect(shown(16)).toBe(0);
+  // Medium has no meshes, so the book is taken to TAKE_REACH.
+  expect(takes(h, 0, 2, 20 - 40, tierOf("medium"))).toBe(true);
 });

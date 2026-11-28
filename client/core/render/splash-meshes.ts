@@ -98,6 +98,28 @@ const f = (v: number): string => (Number.isInteger(v) ? `${v}.0` : String(v));
 /** Whether a tier draws splashes as meshes: then its particles' crown and column step back (splashes.ts). */
 export const meshesDraw = (tier: Tier): boolean => tier.lit && tier.splashMeshes > 0;
 
+/**
+ * How far from the eye, in sizes of the hit, a plunge is drawn by its particles alone, and past which its meshes are
+ * whole: large on the screen a mesh's cup reads as made by a computer, and the particles read as water. A rex's are 8.5
+ * and 14.5 m. Looked down on, a crown reads well nearer, so a steep look brings both in by as much as ABOVE.
+ */
+export const MESH_NEAR = 5, MESH_FAR = 8.5, ABOVE = 0.5;
+
+/**
+ * How much of a hit's crown and column the meshes draw on `tier`, 0 to 1, for a hit `size` across at (dx, dy, dz) from
+ * the eye. The pass fades its meshes by it and the particles' crown and column step back by it (`meshParticles`).
+ */
+export function meshWeight(tier: Tier, size: number, dx: number, dy: number, dz: number): number {
+  if (!meshesDraw(tier) || size < MESH_LEAST) return 0;
+  const d = Math.hypot(dx, dy, dz);
+  if (!(d < Infinity)) return 1;
+  const near = size * (1 - ABOVE * smoothstep(0.3, 0.75, -dy / Math.max(d, 1e-3)));
+  return smoothstep(MESH_NEAR * near, MESH_FAR * near, d);
+}
+
+/** The share of a plunge's particle crown and column kept where its meshes draw `weight` of it. */
+export const meshParticles = (weight: number): number => 1 - (1 - MESH_STEP) * weight;
+
 /** How high a crown's rim rises for a hit `size` across going in at `speed`, in metres; a slap's is squat. */
 export function crownHigh(size: number, speed: number, squat = false): number {
   const h = Math.min(CROWN_HIGH * size * clamp(speed / CROWN_FULL, 0.4, 1.6), (CROWN_CAP * speed * speed) / (2 * G));
@@ -249,12 +271,12 @@ export function splashVertex(out: Float64Array, kind: number, ca: number, sa: nu
     const h = high * Math.max(0, 2 * tau - tau * tau);
     const foot = size * (0.85 + 0.45 * Math.sqrt(tau)) * (squat ? SQUAT_WIDE : 1);
     const lean = (0.35 + 0.45 * smoothstep(0.6, 2, tau)) * (squat ? SQUAT_LEAN : 1);
-    const wave = 1 + CROWN_WAVE * v * v * (0.6 * Math.sin(TAU * 5 * turn + s) + 0.4 * Math.sin(TAU * 9 * turn - 2 * s));
+    const wave = 1 + CROWN_WAVE * v * v * (0.5 * Math.sin(TAU * 5 * turn + s) + 0.3 * Math.sin(TAU * 9 * turn - 2 * s) + 0.35 * Math.sin(TAU * 13 * turn + 3 * s));
     y = h * v * wave;
     // Its rim keeps going out as it falls back.
     const out = tau < 1 ? h : high;
-    // Never quite round.
-    const r = (foot + out * lean * v * Math.sqrt(v)) * (1 + 0.08 * Math.sin(TAU * 3 * turn + s) + 0.05 * Math.sin(TAU * 7 * turn - 1.3 * s));
+    // Never quite round, and its wall wanders as it rises.
+    const r = (foot + out * lean * v * Math.sqrt(v)) * (1 + 0.08 * Math.sin(TAU * 3 * turn + s) + 0.05 * Math.sin(TAU * 7 * turn - 1.3 * s) + 0.07 * v * Math.sin(TAU * 2 * turn + 5 * v + 2 * s));
     x = r * ca + leanX * y;
     z = r * sa + leanZ * y;
     nx = h * ca;
@@ -310,14 +332,16 @@ export function crownCover(turn: number, v: number, tau: number, seed: number, s
   const n = grain(turn * 24, v * 6 + 3 * fract(seed * 7.3), 24, 16, seed);
   // Fingers stand a few tens of centimetres apart, so a large crown has more of them.
   const fingers = Math.floor((14 + 10 * seed) * (1 + size));
-  const at = fingers * turn + 0.12 * Math.sin(TAU * 3 * turn + TAU * seed) + 0.3 * Math.sin(TAU * 2 * turn - 2 * TAU * seed);
+  const at = fingers * turn + 0.12 * Math.sin(TAU * 3 * turn + TAU * seed) + 0.3 * Math.sin(TAU * 2 * turn - 2 * TAU * seed) + 0.25 * Math.sin(TAU * 7 * turn + 3 * TAU * seed);
   const q = fract(at);
   const d = Math.abs(q - 0.5) * 2;
-  // Each finger its own: where it parts from the sheet, and how thin it gets.
-  const own = fract(Math.sin(fract(Math.floor(at) / fingers) * 12.9898 + seed * 78.233) * 43758.5453);
-  const band = smoothstep(0.8 - 0.2 * own, 0.98, v) * (0.3 + 0.7 * smoothstep(0.25, 0.85, tau));
-  const w = 1.15 - band * (0.75 + 0.3 * own) + 0.35 * band * (n - 0.5);
-  const finger = 1 - smoothstep(w - 0.1, w + 0.1, d);
+  // Each finger its own: where it parts from the sheet, how wide it stays, and where it ends in a drop.
+  const own = fract(Math.sin(fract(Math.floor(at) / fingers) * 12.9898 + seed * 78.233) * 43758.5453), own2 = fract(own * 7.13 + 0.3);
+  const rise = smoothstep(0.25, 0.85, tau), start = 0.74 - 0.2 * own, top = 0.86 + 0.14 * own2;
+  const band = smoothstep(start, start + 0.08, v) * (0.3 + 0.7 * rise);
+  const w = 1.15 - band * (0.85 - 0.3 * own2) + 0.3 * band * (n - 0.5);
+  const drop = (1 - smoothstep(0.7, 1, Math.hypot(d / Math.max(1.5 * w, 0.05), (v - top + 0.04) / 0.05))) * rise;
+  const finger = Math.max((1 - smoothstep(w - 0.1, w + 0.1, d)) * (1 - smoothstep(top - 0.06, top - 0.02, v) * rise), drop);
   const open = -0.3 + smoothstep(0.45, 1.8, tau) + 0.5 * v * smoothstep(0.2, 1.2, tau);
   const keep = smoothstep(open - 0.06, open + 0.06, n);
   const life = 1 - smoothstep(1.6, 2, tau);
@@ -410,13 +434,18 @@ float splashGrain(float x, float y, int px, int py, float seed) {
 vec2 crownCover(float turn, float v, float tau, float seed, float size, float facing, float pixel) {
   float n = splashGrain(turn * 24.0, v * 6.0 + 3.0 * fract(seed * 7.3), 24, 16, seed);
   float fingers = floor((14.0 + 10.0 * seed) * (1.0 + size));
-  float at = fingers * turn + 0.12 * sin(${f(TAU)} * 3.0 * turn + ${f(TAU)} * seed) + 0.3 * sin(${f(TAU)} * 2.0 * turn - ${f(2 * TAU)} * seed);
+  float at = fingers * turn + 0.12 * sin(${f(TAU)} * 3.0 * turn + ${f(TAU)} * seed) + 0.3 * sin(${f(TAU)} * 2.0 * turn - ${f(2 * TAU)} * seed) + 0.25 * sin(${f(TAU)} * 7.0 * turn + ${f(3 * TAU)} * seed);
   float q = fract(at);
   float d = abs(q - 0.5) * 2.0;
   float own = fract(sin(fract(floor(at) / fingers) * 12.9898 + seed * 78.233) * 43758.5453);
-  float band = smoothstep(0.8 - 0.2 * own, 0.98, v) * (0.3 + 0.7 * smoothstep(0.25, 0.85, tau));
-  float w = 1.15 - band * (0.75 + 0.3 * own) + 0.35 * band * (n - 0.5);
-  float finger = 1.0 - smoothstep(w - 0.1, w + 0.1, d);
+  float own2 = fract(own * 7.13 + 0.3);
+  float rise = smoothstep(0.25, 0.85, tau);
+  float start = 0.74 - 0.2 * own;
+  float top = 0.86 + 0.14 * own2;
+  float band = smoothstep(start, start + 0.08, v) * (0.3 + 0.7 * rise);
+  float w = 1.15 - band * (0.85 - 0.3 * own2) + 0.3 * band * (n - 0.5);
+  float drop = (1.0 - smoothstep(0.7, 1.0, length(vec2(d / max(1.5 * w, 0.05), (v - top + 0.04) / 0.05)))) * rise;
+  float finger = max((1.0 - smoothstep(w - 0.1, w + 0.1, d)) * (1.0 - smoothstep(top - 0.06, top - 0.02, v) * rise), drop);
   float open = -0.3 + smoothstep(0.45, 1.8, tau) + 0.5 * v * smoothstep(0.2, 1.2, tau);
   float keep = smoothstep(open - 0.06, open + 0.06, n);
   float life = 1.0 - smoothstep(1.6, 2.0, tau);
@@ -530,10 +559,10 @@ void main() {
       float h = high * max(0.0, 2.0 * tau - tau * tau);
       float foot = size * (0.85 + 0.45 * sqrt(tau)) * (squat ? ${f(SQUAT_WIDE)} : 1.0);
       float bend = (0.35 + 0.45 * smoothstep(0.6, 2.0, tau)) * (squat ? ${f(SQUAT_LEAN)} : 1.0);
-      float wave = 1.0 + ${f(CROWN_WAVE)} * v * v * (0.6 * sin(${f(TAU)} * 5.0 * turn + s) + 0.4 * sin(${f(TAU)} * 9.0 * turn - 2.0 * s));
+      float wave = 1.0 + ${f(CROWN_WAVE)} * v * v * (0.5 * sin(${f(TAU)} * 5.0 * turn + s) + 0.3 * sin(${f(TAU)} * 9.0 * turn - 2.0 * s) + 0.35 * sin(${f(TAU)} * 13.0 * turn + 3.0 * s));
       float y = h * v * wave;
       float reach = tau < 1.0 ? h : high;
-      float r = (foot + reach * bend * v * sqrt(v)) * (1.0 + 0.08 * sin(${f(TAU)} * 3.0 * turn + s) + 0.05 * sin(${f(TAU)} * 7.0 * turn - 1.3 * s));
+      float r = (foot + reach * bend * v * sqrt(v)) * (1.0 + 0.08 * sin(${f(TAU)} * 3.0 * turn + s) + 0.05 * sin(${f(TAU)} * 7.0 * turn - 1.3 * s) + 0.07 * v * sin(${f(TAU)} * 2.0 * turn + 5.0 * v + 2.0 * s));
       p = vec3(r * l.x + lean.x * y, y, r * l.y + lean.y * y);
       n = normalize(vec3(h * l.x, 1.0e-6 - 1.5 * reach * bend * sqrt(v), h * l.y));
       life = tau;
@@ -596,7 +625,10 @@ interface Hull {
   tick: number;
   x: number;
   z: number;
+  yaw: number;
   speed: number;
+  /** Radians a second it turns, smoothed, positive to its left as yaw goes. */
+  turn: number;
   seen: number;
 }
 
@@ -628,6 +660,7 @@ export class SplashMeshes implements Pass {
   // This frame's chosen hits, farthest first, and how far each is.
   private readonly order = new Uint8Array(MAX_LIVE);
   private readonly away = new Float32Array(MAX_LIVE);
+  private readonly weight = new Float32Array(MAX_LIVE);
   private readonly hulls = new Map<number, Hull>();
   private frameNo = 0;
   /** Each kind's spray sockets in its model, as its rig rests: six numbers, NaN for none, by kind. */
@@ -661,12 +694,9 @@ export class SplashMeshes implements Pass {
     return n;
   }
 
-  /** Whether a hit is drawn from a baked book instead (splash-flipbook.ts). */
-  flipbook: ((h: WaterHit) => boolean) | null = null;
-
   /** Takes hit `h` if it throws up a crown: a plunge or a slap of MESH_LEAST or more. */
   take(h: WaterHit): void {
-    if ((h.kind !== "plunge" && h.kind !== "slap") || h.size < MESH_LEAST || this.flipbook?.(h)) return;
+    if ((h.kind !== "plunge" && h.kind !== "slap") || h.size < MESH_LEAST) return;
     let slot = -1, oldest = Infinity;
     for (let k = 0; k < MAX_LIVE; k++) {
       if (this.live[k] === 0) {
@@ -723,7 +753,10 @@ export class SplashMeshes implements Pass {
       const size = this.size[k]!, high = Math.max(crownHigh(size, this.speed[k]!), jetHigh(size, this.speed[k]!)), reach = 2.5 * size + high;
       const x = this.at[k * 3]! - cam.x, y = this.at[k * 3 + 1]! - cam.y, z = this.at[k * 3 + 2]! - cam.z;
       const d = Math.hypot(x, y + 0.5 * high, z);
-      if (d > REACH || (size / Math.max(d, 0.1)) * pixels < LEAST_PIXELS || !cam.boxVisible(x - reach, y, z - reach, x + reach, y + high * 1.2, z + reach)) continue;
+      // Near the eye the particles draw it whole and the mesh none.
+      const weight = meshWeight(tier, size, x, y, z);
+      this.weight[k] = weight;
+      if (weight <= 0.02 || d > REACH || (size / Math.max(d, 0.1)) * pixels < LEAST_PIXELS || !cam.boxVisible(x - reach, y, z - reach, x + reach, y + high * 1.2, z + reach)) continue;
       // The nearest are kept, as many as the tier draws.
       let at = chosen;
       if (chosen === tier.splashMeshes) {
@@ -751,7 +784,7 @@ export class SplashMeshes implements Pass {
         const high = kind === SPLASH_CROWN ? crownHigh(size, speed, squat) : jetHigh(size, speed), reach = (squat ? 3.5 : 2.5) * size + high;
         // A sheet round the eye is not a screen of water: it goes as its rim comes to the eye, and over the eye it stays.
         const d = away[k]!, rim = kind === SPLASH_CROWN ? crownReach(size, speed, squat, age) : size, over = y + 1.2 * high < 0;
-        const shows = over ? 1 : clamp((Math.hypot(x, z) - rim + 1) / 2);
+        const shows = (over ? 1 : clamp((Math.hypot(x, z) - rim + 1) / 2)) * this.weight[k]!;
         if (shows <= 0.02) continue;
         putSplash(bytes, first + n, x, y, z, age, size, speed, this.seed[k]!, this.lean[k * 2]!, this.lean[k * 2 + 1]!, shows, squat);
         ids[first + n] = 0;
@@ -795,7 +828,7 @@ export class SplashMeshes implements Pass {
       const kind = r.kind[i]!, vehicle = this.reg.vehicle[kind];
       if (vehicle?.movement !== "boat" || (r.cue[i]! & CUE_DEAD) !== 0) continue;
       const id = r.id[i]! + r.gen[i]! * 1048576;
-      const speed = this.hullSpeed(id, r.tick, r.x[i]!, r.z[i]!);
+      const speed = this.hullSpeed(id, r.tick, r.x[i]!, r.z[i]!, r.yaw[i]!), turn = this.hulls.get(id)!.turn;
       const past = speed / vehicle.spec.planingSpeed;
       if (past < BOW_FROM || Math.hypot(r.x[i]! - cam.x, r.y[i]! - cam.y, r.z[i]! - cam.z) > HULL_REACH) continue;
       const sockets = this.socketsOf(kind);
@@ -817,7 +850,8 @@ export class SplashMeshes implements Pass {
         if (!cam.boxVisible(cx - reach, cy, cz - reach, cx + reach, cy + 1.5, cz + reach)) continue;
         const shows = smoothstep(BOW_FROM, BOW_WHOLE, past) * clamp((Math.hypot(cx, cy, cz) - 1) / 2);
         if (shows <= 0.02) continue;
-        putRibbon(bytes, first + n, cx, cy, cz, phase, speed, shows, fract(((r.id[i]! * 2654435761) >>> 8) / 16777216 + 0.37 * s), fx, fz, side, 0);
+        // Harder on the outside of a turn, as the particles' bow sheet is (details.ts bow).
+        putRibbon(bytes, first + n, cx, cy, cz, phase, speed, shows, fract(((r.id[i]! * 2654435761) >>> 8) / 16777216 + 0.37 * s), fx, fz, side, -side * speed * turn / 5);
         ids[first + n] = 0;
         n++;
         nearest = Math.min(nearest, Math.max(1, Math.hypot(cx, cy, cz) - reach));
@@ -829,16 +863,20 @@ export class SplashMeshes implements Pass {
   }
 
   /** A hull's speed across the water from the ticks it was sampled at, as the details find a boat's (details.ts machinery). */
-  private hullSpeed(id: number, tick: number, x: number, z: number): number {
+  private hullSpeed(id: number, tick: number, x: number, z: number, yaw: number): number {
     let hull = this.hulls.get(id);
-    if (!hull) this.hulls.set(id, (hull = { tick, x, z, speed: 0, seen: this.frameNo }));
+    // A clock that runs backwards (a tool replaying a scene) starts the hull afresh.
+    if (!hull || tick < hull.tick) this.hulls.set(id, (hull = { tick, x, z, yaw, speed: 0, turn: 0, seen: this.frameNo }));
     hull.seen = this.frameNo;
     if (tick > hull.tick) {
-      const elapsed = (tick - hull.tick) / TICK_RATE, moved = Math.hypot(x - hull.x, z - hull.z);
-      hull.speed = elapsed < HULL_GAP && moved / elapsed < 60 ? moved / elapsed : 0;
+      const elapsed = (tick - hull.tick) / TICK_RATE, moved = Math.hypot(x - hull.x, z - hull.z), angle = yaw - hull.yaw;
+      const steady = elapsed < HULL_GAP && moved / elapsed < 60;
+      hull.speed = steady ? moved / elapsed : 0;
+      hull.turn = steady ? hull.turn + (Math.atan2(Math.sin(angle), Math.cos(angle)) / elapsed - hull.turn) * Math.min(1, elapsed * 6) : 0;
       hull.tick = tick;
       hull.x = x;
       hull.z = z;
+      hull.yaw = yaw;
     }
     return hull.speed;
   }

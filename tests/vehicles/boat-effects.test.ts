@@ -127,15 +127,15 @@ test("a planing hull throws a low bow sheet out to each side and a rooster tail 
     const { details, remote, frame } = fixture(); frame(0);
     remote.z[0] = 64 + step; frame(4);
     const bow = details.effectOf("splash/bow"), fan = details.effectOf("splash/tail"), pool = details.pool;
-    // The bow's sheets at the spray sockets to each side; the tail's from the drive on the middle line, with its own sheet.
+    // The bow's sheets at the spray sockets to each side; the tail's from the drive on the middle line.
     const sheets = [...Array(pool.count).keys()].filter((i) => pool.effect[i] === bow && Math.abs(pool.x[i]! - 64) > 0.5);
     const tail = [...Array(pool.count).keys()].filter((i) => pool.effect[i] === fan || (pool.effect[i] === bow && Math.abs(pool.x[i]! - 64) <= 0.5));
     return { pool, sheets, tail };
   };
   // 2.5 m in four ticks is near 19 m/s, past twice the boat's planing speed of 8.
   const fast = run(2.5);
-  // Past 1.3 times its planing speed, three a side each beat.
-  expect(fast.sheets.length).toBe(6);
+  // Past 1.3 times its planing speed, two a side each beat.
+  expect(fast.sheets.length).toBe(4);
   for (const i of fast.sheets) {
     const out = Math.sign(fast.pool.x[i]! - 64), vx = fast.pool.vx[i]!, vy = fast.pool.vy[i]!, vz = fast.pool.vz[i]!;
     // Out to its own side, forward, and lower than it goes across.
@@ -159,4 +159,27 @@ test("a hull played again from an earlier tick throws its bow sheet again, as a 
   expect(sheets()).toBe(0);
   remote.z[0] = 64; frame(100); remote.z[0] = 66.5; frame(104);
   expect(sheets()).toBeGreaterThan(0);
+});
+
+test("through a turn a planing hull throws more and larger bow sheets on its outside than its inside", () => {
+  const { details, remote, frame } = fixture(); frame(0);
+  const bow = details.effectOf("splash/bow"), pool = details.pool;
+  const sides = { outside: { n: 0, size: 0 }, inside: { n: 0, size: 0 } };
+  // A turn to its right, 20 m across, near 20 m/s: its outside is to its left.
+  for (let i = 1; i <= 8; i++) {
+    const a = i * 0.13;
+    remote.x[0] = 64 + 20 * (1 - Math.cos(a)); remote.z[0] = 64 + 20 * Math.sin(a);
+    remote.yaw[0] = a; remote.vehicleQy[0] = Math.sin(a / 2); remote.vehicleQw[0] = Math.cos(a / 2);
+    frame(i * 4);
+    for (let k = 0; k < pool.count; k++) {
+      if (pool.effect[k] !== bow || pool.age[k]! > 0.15) continue;
+      const right = (pool.x[k]! - remote.x[0]!) * Math.cos(a) - (pool.z[k]! - remote.z[0]!) * Math.sin(a);
+      const side = right > 0 ? sides.inside : sides.outside;
+      side.n++;
+      side.size += pool.size[k]!;
+    }
+  }
+  expect(sides.inside.n).toBeGreaterThan(0);
+  expect(sides.outside.n).toBeGreaterThan(sides.inside.n);
+  expect(sides.outside.size / sides.outside.n).toBeGreaterThan(1.3 * (sides.inside.size / sides.inside.n));
 });
