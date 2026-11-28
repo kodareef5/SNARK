@@ -42,6 +42,8 @@ const BROKEN: Record<StepKind, { steps: Step[]; needs?: Scene["needs"] }> = {
   serve: { steps: [bad({ do: "serve", s: [3] })] },
   drive: { steps: [bad({ do: "drive", to: 7 })] },
   ride: { steps: [{ do: "ride", with: "ghost" }] },
+  sail: { steps: [bad({ do: "sail", to: "sea" })], needs: ["walk", "drive", "sail"] },
+  fly: { steps: [{ do: "fly", to: "place", land: true, hover: [5, 10] }], needs: ["walk", "drive", "fly"] },
   attack: { steps: [bad({ do: "attack", target: "nobody" })] },
   shoot: { steps: [{ do: "shoot", target: "out" }], needs: ["walk", "shoot"] },
   sync: { steps: [{ do: "sync", name: "alone" }] },

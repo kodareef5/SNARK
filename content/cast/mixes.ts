@@ -7,6 +7,13 @@ const NIGHT: [number, number][] = [[19, 24], [0, 5]];
 
 export const MIXES: Mix[] = [
   {
+    id: "cast:marina", name: "Marina", about: "A quay by deep water: a fisherman selling his catch off the boat, a jet ski pulled over, people strolling the waterfront.", for: ["marina"], hours: [[5, 21]],
+    scenes: [
+      { scene: "vessels:fisherman_catch", w: 3, library: true }, { scene: "vessels:jet_ski_check", w: 1, library: true },
+      { scene: "cast:couple_stroll", w: 2 }, { scene: "cast:errand_walk", w: 1 }, { scene: "cast:meet_friend", w: 1 }, { scene: "cast:loiter", w: 1 },
+    ],
+  },
+  {
     id: "cast:beach_party", name: "Beach party", about: "The beach after dark: a dancing crowd, friends grooving, now and then a flash mob.", for: ["beach"], hours: [[19, 24], [0, 3]],
     scenes: [
       { scene: "cast:beach_crowd", w: 5, choices: { vibe: "party" } }, { scene: "cast:group_hangout", w: 3, choices: { vibe: "dancing" } },
@@ -18,6 +25,14 @@ export const MIXES: Mix[] = [
     scenes: [
       { scene: "cast:beach_crowd", w: 6, choices: { vibe: "lazy" } }, { scene: "cast:couple_stroll", w: 2 }, { scene: "cast:jog_by", w: 2 },
       { scene: "cast:group_hangout", w: 1 }, { scene: "cast:search_spot", w: 1 }, { scene: "cast:cart_queue", w: 1 },
+      { scene: "vessels:sightseeing_flight", w: 0.4, library: true }, { scene: "vessels:jet_ski_check", w: 0.3, library: true },
+    ],
+  },
+  {
+    id: "cast:waterfront", name: "Waterfront", about: "Along the water by day: strollers and joggers, a jet ski pulled over, a fisherman in, now and then a sightseeing helicopter.", for: ["shore"], hours: [[6, 20]],
+    scenes: [
+      { scene: "cast:couple_stroll", w: 3 }, { scene: "cast:jog_by", w: 2 }, { scene: "cast:street_crowd", w: 1, choices: { vibe: "day" } },
+      { scene: "vessels:jet_ski_check", w: 1, library: true }, { scene: "vessels:fisherman_catch", w: 0.7, library: true }, { scene: "vessels:sightseeing_flight", w: 0.4, library: true },
     ],
   },
   {

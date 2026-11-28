@@ -69,8 +69,21 @@ export const VERB_SPECS: { readonly [K in StepKind]: VerbSpec<StepOf<K>> } = {
     needs: "drive",
     check: (st, sc, r) =>
       !sc.roles.some((x) => x.role === st.with) || st.with === r.role ? [`rides with role ${st.with}, which is not another role of the scene`]
-      : !scriptsOf(sc).some((s) => s[st.with]?.some((x) => x.do === "drive")) ? [`role ${st.with} never drives`]
+      : !scriptsOf(sc).some((s) => s[st.with]?.some((x) => x.do === "drive" || x.do === "sail" || x.do === "fly")) ? [`role ${st.with} never drives, sails or flies`]
       : [],
+  },
+  sail: { do: "sail", needs: "sail", check: (st, sc) => target(st.to, sc), seconds: () => 60 },
+  fly: {
+    do: "fly",
+    needs: "fly",
+    check: (st, sc) => [
+      ...target(st.to, sc),
+      ...(st.hover !== undefined ? seconds(st.hover) : []),
+      ...(st.land !== undefined && typeof st.land !== "boolean" ? ["land is true or false"] : []),
+      ...(st.land && st.hover ? ["lands or hovers, not both"] : []),
+      ...(st.round === undefined || (typeof st.round === "number" && st.round >= 30 && st.round <= 600) ? [] : ["round is metres from 30 to 600"]),
+    ],
+    seconds: (st) => 45 + (st.hover ? mid(st.hover) : 0) + (st.round ? (st.round * Math.PI * 2) / 20 : 0),
   },
   attack: { do: "attack", check: (st, sc) => target(st.target, sc) },
   shoot: {

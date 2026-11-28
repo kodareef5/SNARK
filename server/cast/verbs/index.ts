@@ -36,6 +36,8 @@ import { harvest } from "./harvest.ts";
 import { mine } from "./mine.ts";
 import { hunt } from "./hunt.ts";
 import { butcher } from "./butcher.ts";
+import { sail } from "./sail.ts";
+import { fly } from "./fly.ts";
 
 export const VERBS: { readonly [K in StepKind]: Verb<StepOf<K>> } = {
   goto,
@@ -48,6 +50,8 @@ export const VERBS: { readonly [K in StepKind]: Verb<StepOf<K>> } = {
   serve,
   drive,
   ride,
+  sail,
+  fly,
   attack,
   shoot,
   sync,

@@ -7,6 +7,7 @@
 | `map-page.ts`, `map-page-checks.ts`, `map-page-fuzz.ts` | A page of a map it takes in parts: a map of 36 sectors off the lattice, a link the test answers, fails and damages on its own clock, the loader on it, and that with a session on a server; what it holds against the map read whole; seeded random runs of both |
 | `net.ts` | `Harness`: a host, a lossy virtual-time network, and client sessions with scripted pilots |
 | `arena.ts` | Level, dry, empty ground of a given size near the spawn point |
+| `coast.ts` | Land with a beach and a quay wall, the sea beside it, and a headland a boat must go round: Cast's boats and helicopters |
 | `city.ts` | A flat map whose statics are city pieces of the ruin kit, a server on it, and a rocket, a grenade and a rifle round from nobody |
 | `sketch.ts` | A building set down by hand on its frame's tiles, with the map's buildings made for it: in a bare store for the support rule, or under a server for a collapse |
 | `slots.ts` | Bases built by slot on the store's own path: a first piece by its pose, pieces joined to pieces by a place and a turn, pieces by their place on the base's squares or by frame and key; what the server would say of one; a store's rows mirrored into another |

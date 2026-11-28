@@ -160,6 +160,9 @@ export class Urban {
   external: ((e: number) => boolean) | null = null;
   /** Commands for an aircraft nobody sits in that flies itself (server/air-carrier.ts), or null to leave it unflown. */
   autopilot: ((e: number, b: Body) => HelicopterInput | null) | null = null;
+  /** Rotorcraft the world's people fly (Cast's pilots), by vehicle entity: the commands for this tick, read before
+   * `autopilot` and only while one who is not a survivor holds its controls. Many fly at once. */
+  private readonly pilots = new Map<number, (b: Body) => HelicopterInput | null>();
   /** Drive intents of the world's people (Cast's drivers, server/cast/drive.ts): a vehicle's steer, throttle and buttons
    * as a driver's keys would give them, and the tick they were given; a stale one stops the car on its handbrake. */
   private readonly npcDrive = new Map<number, { x: number; z: number; buttons: number; t: number }>();
@@ -216,7 +219,7 @@ export class Urban {
     // Before History's own listener, so a sleeping vehicle that is moved is tracked from where it stood.
     ents.onPosition.unshift((e, fromX, fromY, fromZ) => this.moved(e, fromX, fromY, fromZ));
     ctx.creatures.onChunkWake.on((chunk) => { if (this.nearAsleep[chunk] !== 0) this.stir(chunk); });
-    ctx.creatures.onRemove.on((e) => { if (this.dozing[e] !== 0) this.touchBody(e); });
+    ctx.creatures.onRemove.on((e) => { if (this.dozing[e] !== 0) this.touchBody(e); this.pilots.delete(e); });
     // A body set down among sleepers is met by them as anything newly placed is.
     ctx.creatures.onAdopt.on((e) => { if (this.asleepCount > 0 && this.nearAsleep[ents.chunk[e]!] !== 0) this.stir(ents.chunk[e]!); });
     const shaped = (chunk: number): void => { if (this.nearAsleep[chunk] !== 0) this.stir(chunk); };
@@ -1015,6 +1018,25 @@ export class Urban {
     this.npcDrive.set(vehicle, { x: moveX, z: moveZ, buttons, t: this.ctx.world.tick });
   }
 
+  /**
+   * A rotorcraft flown by the person at its controls who is not a survivor: `pilot` gives its commands each tick, or null
+   * takes the pilot's hands off (it comes down unpowered). Kept awake while flown.
+   */
+  fly(vehicle: number, pilot: ((b: Body) => HelicopterInput | null) | null): void {
+    if (!pilot) return void this.pilots.delete(vehicle);
+    if (this.dozing[vehicle] !== 0) this.touchBody(vehicle);
+    this.pilots.set(vehicle, pilot);
+  }
+
+  /** The commands of the pilot flying `e` this tick: none unless one of the world's people holds its controls. */
+  private flownBy(pid: number, e: number): ((b: Body) => HelicopterInput | null) | null {
+    const pilot = this.pilots.get(e);
+    if (!pilot) return null;
+    const control = this.occupancy.control(pid), driver = control ? this.entity(control.actor) : -1;
+    if (driver < 0 || (this.ctx.world.ents.flags[driver]! & F_PLAYER) !== 0) return null;
+    return pilot;
+  }
+
   private npcIntent(pid: number, e: number): { x: number; z: number; buttons: number } | null {
     const i = this.npcDrive.get(e);
     if (!i) return null;
@@ -1156,20 +1178,21 @@ export class Urban {
       const resting = this.resting(e);
       // One of the world's people at the wheel drives it with keys as a player's (Cast); otherwise it rests on its brake.
       const npc = driven ? null : this.npcIntent(pid, e);
+      const pilot = driven || !isRotorVehicle(host.definition) ? null : this.flownBy(pid, e);
       // Whether it has nothing to do this tick: at rest on its brake, and below with its doors shut and nobody in it.
-      let idle = !driven && !npc && resting && !pushed;
+      let idle = !driven && !npc && !pilot && resting && !pushed;
       if (driven) host.movedAt = world.tick;
       // A trailer on a fifth wheel is stepped with its tractor.
       const towed = (this.towedBy?.(e) ?? -1) >= 0 || (this.external?.(e) ?? false);
-      if (!driven && !towed && (npc || !resting || (world.tick + e) % REST_TICKS === 0)) {
+      if (!driven && !towed && (npc || pilot || !resting || (world.tick + e) % REST_TICKS === 0)) {
         ents.loadBody(e, this.body);
         const b = this.body, x = b.x, y = b.y, z = b.z, qx = b.vehicleQx, qy = b.vehicleQy, qz = b.vehicleQz, qw = b.vehicleQw, steering = b.steering;
         this.stepped++;
-        const beat = resting && !pushed && !npc ? (host.beat ??= new RestingBeat()) : null;
+        const beat = resting && !pushed && !npc && !pilot ? (host.beat ??= new RestingBeat()) : null;
         if (beat?.holds(world, this.body)) this.restingKept++;
         else {
           beat?.begin(this.body);
-          const flown = isRotorVehicle(host.definition) ? this.autopilot?.(e, this.body) ?? null : null;
+          const flown = isRotorVehicle(host.definition) ? pilot?.(this.body) ?? this.autopilot?.(e, this.body) ?? null : null;
           if (flown) stepRotorBody(world, this.body, flown, host.definition as RotorVehicleDefinition);
           else if (npc) {
             if (!this.pairStep?.(e, this.body, npc.x, npc.z, npc.buttons, host.definition, true)) (this.ctx.vehicleStep ?? stepVehicleBody)(world, this.body, npc.x, npc.z, npc.buttons, host.definition, TICK_DT, this.body.yaw, true);

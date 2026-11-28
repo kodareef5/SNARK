@@ -13,9 +13,10 @@ export type Tier = "featured" | "extra";
 
 /** What a scene needs of the engine and the world. A scene whose needs are not all met is never cast. */
 /** `weapon` draws one; `shoot` fires it. `follow` walks after someone; `carry` takes, hands over, drops and picks up
- * items; `harvest` gathers from trees, rocks and bushes; `hunt` hunts wild creatures and butchers them. */
-export type Capability = "walk" | "drive" | "weapon" | "queue" | "emote" | "speech" | "shoot" | "follow" | "carry" | "harvest" | "hunt";
-export const CAPABILITIES: readonly Capability[] = ["walk", "drive", "weapon", "queue", "emote", "speech", "shoot", "follow", "carry", "harvest", "hunt"];
+ * items; `harvest` gathers from trees, rocks and bushes; `hunt` hunts wild creatures and butchers them; `sail` takes a
+ * boat over the water; `fly` flies a helicopter. */
+export type Capability = "walk" | "drive" | "weapon" | "queue" | "emote" | "speech" | "shoot" | "follow" | "carry" | "harvest" | "hunt" | "sail" | "fly";
+export const CAPABILITIES: readonly Capability[] = ["walk", "drive", "weapon", "queue", "emote", "speech", "shoot", "follow", "carry", "harvest", "hunt", "sail", "fly"];
 
 /** Whom a follower walks after: the story's player, whoever holds an item in hand, or another role's first body. */
 export type Leader = "player" | "holder" | { role: string };
@@ -23,11 +24,12 @@ export type Leader = "player" | "holder" | { role: string };
 export type Material = "wood" | "stone" | "fiber" | "metal";
 export const MATERIALS: readonly Material[] = ["wood", "stone", "fiber", "metal"];
 
-/** What a spot is: where a scene may take place, or a person stand. */
+/** What a spot is: where a scene may take place, or a person stand. `shore` is dry ground by deep water, `marina` a hard
+ * edge there (a quay, a dock's foot) a boat comes alongside, `helipad` a map's own place for a helicopter. */
 export type SpotTag =
   | "sidewalk" | "corner" | "plaza" | "beach" | "park" | "storefront" | "bench" | "parking" | "road" | "landmark" | "spawn"
-  | "beat" | "queue" | "cart" | "quiet" | "busy";
-export const SPOT_TAGS: readonly SpotTag[] = ["sidewalk", "corner", "plaza", "beach", "park", "storefront", "bench", "parking", "road", "landmark", "spawn", "beat", "queue", "cart", "quiet", "busy"];
+  | "beat" | "queue" | "cart" | "quiet" | "busy" | "shore" | "marina" | "helipad";
+export const SPOT_TAGS: readonly SpotTag[] = ["sidewalk", "corner", "plaza", "beach", "park", "storefront", "bench", "parking", "road", "landmark", "spawn", "beat", "queue", "cart", "quiet", "busy", "shore", "marina", "helipad"];
 
 /** What a scene is like, for pacing and for the planner: calm and social fill the relax, tense and hostile the peaks. */
 export type SceneTag = "calm" | "social" | "tense" | "hostile" | "crowd" | "comic" | "sad" | "busy" | "vehicle";
@@ -172,6 +174,8 @@ export interface Role {
   person?: number;
   /** What one of the people about must be and carry to be taken into it (minted people are not asked). */
   wants?: { traits?: Partial<Record<keyof Traits, number>>; carries?: Record<string, number> };
+  /** The vehicles this role comes in, over the scene's (a jet ski beside a police launch). */
+  vehicles?: string[];
 }
 
 /** Where a step goes or looks: the scene's place, a free slot about it, another role (its first, or all of them), the
@@ -192,8 +196,15 @@ export type Step = (
   | { do: "serve"; s: [number, number] }
   /** Drive there; out of the car at the end, unless it stays at the wheel (a pick-up); `fast` as police to a call. */
   | { do: "drive"; to: Target; stay?: boolean; fast?: boolean }
-  /** Get into another role's car beside its driver, and go where it goes. */
+  /** Get into another role's car, boat or helicopter beside its driver, and go where it goes. */
   | { do: "ride"; with: string }
+  /** At the helm of a boat: over the water to as near a target as it comes, ashore at the end where land is beside it,
+   * unless it stays at the helm; `fast` as police to a call. */
+  | { do: "sail"; to: Target; stay?: boolean; fast?: boolean }
+  /** At the controls of a helicopter: up over everything on the way, across, and over the target; with `land` down on
+   * it (or the clear ground nearest it) and out, unless it stays at the controls; with `hover` held over it so many
+   * seconds; with `round` once round it so many metres out first. */
+  | { do: "fly"; to: Target; land?: boolean; stay?: boolean; hover?: [number, number]; round?: number }
   | { do: "attack"; target: Target }
   /** Shoots at a target with the gun in hand, in bursts, `s` seconds once it fires (unless given, till the target is
    * down or the rounds are gone); `wide` aims to miss. */
@@ -254,8 +265,9 @@ export type Outcome = Extract<Step, { do: OutcomeKind }>;
 
 /** What the stage raises on a story for its beat to answer. `watched` is a stare; `harassed` is near, stare or bump again
  * and again within a short time, or a blow that did no harm; `left` is the story's players all gone off; `done` every
- * part through its beat's script; `timeout` the beat's `most`. The rest name a role, an option or an item after a colon. */
-export const SIGNALS = ["talked", "waved", "watched", "near", "attacked", "harassed", "left", "done", "timeout"] as const;
+ * part through its beat's script; `timeout` the beat's `most`; `boarded` a survivor sat down in one of its vehicles. The
+ * rest name a role, an option or an item after a colon. */
+export const SIGNALS = ["talked", "waved", "watched", "near", "attacked", "harassed", "left", "done", "timeout", "boarded"] as const;
 export const NAMED_SIGNALS = ["died", "killed", "picked", "lacks"] as const;
 export type Signal = (typeof SIGNALS)[number] | `${(typeof NAMED_SIGNALS)[number]}:${string}`;
 
@@ -408,7 +420,8 @@ export interface Scene {
   exchanges?: Record<string, Exchange>;
   /** It may start a fight with a player (CastHostility 2). */
   hostile?: boolean;
-  /** The vehicles a role that drives may come in (a species each); a compact unless given. */
+  /** The vehicles a role that drives, sails or flies may come in (a species each); a compact, a launch or a helicopter
+   * unless given. */
   vehicles?: string[];
   /** People passing time (idling, a crowd about): one may be taken from it for another scene at any step, and one
    * whose part ended may join a story of it near. */
@@ -597,8 +610,8 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
     if (s.if) out.push(...checkIf(s.if, known).map((f) => `scene ${s.id}: if: ${f}`));
     for (const spec of Object.values(VERB_SPECS) as VerbSpec[]) if (spec.scene) out.push(...spec.scene(s));
     if (s.hostile && !s.tags.includes("hostile")) out.push(`scene ${s.id}: a hostile scene is tagged hostile`);
-    if (s.needs.includes("drive") && !s.tags.includes("vehicle")) out.push(`scene ${s.id}: a scene that drives is tagged vehicle`);
-    for (const v of s.vehicles ?? []) if (!known.species.has(v)) out.push(`scene ${s.id}: vehicle ${v} is not in the content`);
+    if (s.needs.some((n) => n === "drive" || n === "sail" || n === "fly") && !s.tags.includes("vehicle")) out.push(`scene ${s.id}: a scene that drives, sails or flies is tagged vehicle`);
+    for (const v of [...(s.vehicles ?? []), ...s.roles.flatMap((r) => r.vehicles ?? [])]) if (!known.species.has(v)) out.push(`scene ${s.id}: vehicle ${v} is not in the content`);
   }
   for (const t of c.reactions) {
     unique("reactions", t.id);

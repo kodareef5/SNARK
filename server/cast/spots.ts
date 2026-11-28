@@ -15,6 +15,9 @@ export const REGION_SIZE = 256;
 const STEP = 12;
 /** Spots kept of each tag in a region, at most: enough for variety, few enough to keep. */
 const PER_TAG = 24;
+/** Metres of water a boat comes in on, and where about a spot it is looked for, to call the spot the waterfront. */
+const DEEP = 2;
+const SHORE: readonly (readonly [number, number])[] = [[8, 0], [-8, 0], [0, 8], [0, -8]];
 
 export class Spots {
   readonly all: Spot[] = [];
@@ -98,6 +101,11 @@ export class Spots {
           if (n % 7 === 0) tags.push("cart", "queue");
         } else if (g === GROUND_CLASS.GRAVEL) tags.push("parking");
         else if (g === GROUND_CLASS.GROUND && !w.blocked(x - 15, z) && !w.blocked(x + 15, z) && !w.blocked(x, z - 15) && !w.blocked(x, z + 15)) tags.push("park");
+        // By deep water: the waterfront; a hard edge there (no beach, no road) is a quay a boat comes alongside.
+        if (SHORE.some(([dx, dz]) => w.water(x + dx, z + dz) >= DEEP)) {
+          tags.push("shore");
+          if (g !== GROUND_CLASS.SAND && g !== GROUND_CLASS.ASPHALT) tags.push("marina");
+        }
         if (!tags.length) continue;
         // Keep a spread: no more than PER_TAG of a spot's first tag in the region.
         const k = kept.get(tags[0]!) ?? 0;
@@ -110,7 +118,7 @@ export class Spots {
     }
     for (const p of w.places()) {
       if (this.regionAt(p.x, p.z) !== region) continue;
-      const tags: SpotTag[] = [p.kind === "spawn" ? "spawn" : "landmark", "plaza"];
+      const tags: SpotTag[] = p.kind === "helipad" ? ["helipad"] : [p.kind === "spawn" ? "spawn" : "landmark", "plaza"];
       into.push(this.all.push({ x: p.x, z: p.z, tags, cap: 40, name: p.name }) - 1);
     }
   }

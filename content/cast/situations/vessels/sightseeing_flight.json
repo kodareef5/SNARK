@@ -1,0 +1,109 @@
+{
+  "id": "vessels:sightseeing_flight",
+  "name": "Sightseeing flight",
+  "about": "A sightseeing helicopter comes in over the beach and sets down on the sand where nobody stands, and its pilot climbs out calling for passengers. A player who pays two ingots climbs into the seat beside the pilot, goes once round the bay, sees from the air where loot lies (a pin), and is set down where it began. Not boarding in a minute and a half gets the fare handed back. Nobody pays, and the pilot packs up and flies off. Shoved or struck, the pilot leaves at once; killed, the helicopter stands there for anyone who can fly it.",
+  "roles": [
+    { "role": "pilot", "archetypes": ["cast:pilot"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["beach"] },
+  "tags": ["calm", "vehicle", "social"],
+  "needs": ["fly", "speech", "emote"],
+  "vehicles": ["core:helicopter"],
+  "weight": 0.6,
+  "cooldown": 1500,
+  "most": 720,
+  "repeat": "sometimes",
+  "hours": [[9, 18]],
+  "exchanges": {
+    "fare": {
+      "start": "ask",
+      "nodes": {
+        "ask": {
+          "line": "fare",
+          "options": [
+            { "label": "Take me up (2 ingots)", "cost": { "core:ingot": 2 }, "signal": "paid" },
+            { "label": "What will I see?", "to": "see" },
+            { "label": "Not today." }
+          ]
+        },
+        "see": {
+          "line": "view",
+          "options": [
+            { "label": "Take me up (2 ingots)", "cost": { "core:ingot": 2 }, "signal": "paid" },
+            { "label": "Not today." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "touchdown",
+  "beats": {
+    "touchdown": {
+      "script": {
+        "pilot": [
+          { "do": "fly", "to": "place", "land": true },
+          { "do": "say", "line": "pitch" },
+          { "do": "emote", "emote": "beckon", "s": [2, 3] },
+          { "do": "wait", "s": [50, 70] },
+          { "do": "say", "line": "pitch" },
+          { "do": "wait", "s": [40, 60] }
+        ]
+      },
+      "talk": { "pilot": "fare" },
+      "on": { "picked:paid": "boarding", "attacked": "scram", "harassed": "scram", "done": "packing" },
+      "most": 360
+    },
+    "boarding": {
+      "then": [{ "do": "notice", "text": "Climb into the seat beside the pilot: E at the right front door." }],
+      "script": {
+        "pilot": [
+          { "do": "say", "line": "hop_in" },
+          { "do": "fly", "to": "place", "land": true, "stay": true },
+          { "do": "wait", "s": [80, 90] }
+        ]
+      },
+      "on": { "boarded": "loop", "attacked": "scram", "done": "refund" },
+      "most": 100
+    },
+    "loop": {
+      "script": {
+        "pilot": [
+          { "do": "say", "line": "takeoff" },
+          { "do": "fly", "to": "place", "round": 140 },
+          { "do": "say", "line": "view" },
+          { "do": "pin", "label": "Seen from the air: {where}", "at": "loot" },
+          { "do": "fly", "to": "place", "land": true, "stay": true },
+          { "do": "say", "line": "thanks" },
+          { "do": "wait", "s": [20, 30] }
+        ]
+      },
+      "on": { "done": "end" },
+      "most": 300
+    },
+    "refund": {
+      "script": {
+        "pilot": [
+          { "do": "say", "line": "no_show" },
+          { "do": "give", "item": "core:ingot", "n": 2 },
+          { "do": "leave", "pace": "drive" }
+        ]
+      }
+    },
+    "scram": {
+      "script": {
+        "pilot": [
+          { "do": "say", "line": "scram" },
+          { "do": "leave", "pace": "drive" }
+        ]
+      }
+    },
+    "packing": {
+      "script": {
+        "pilot": [
+          { "do": "say", "line": "bye" },
+          { "do": "leave", "pace": "drive" }
+        ]
+      }
+    }
+  }
+}

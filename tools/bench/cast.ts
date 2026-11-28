@@ -5,8 +5,8 @@
 // crowd walks in from out of sight first).
 //
 // crowd: what a crowd costs as it grows. Walkers on loops (50 to 400), standing crowds (200 to 800), a survivor carried
-// into 200 people at 30 m/s, 20 of Cast's cars, eight officers firing near a crowd, forty people felling, mining and
-// hunting by a crowd, and a beach day Cast fills itself at
+// into 200 people at 30 m/s, 20 of Cast's cars, three boats and two helicopters (`vessels` runs those by the cars), eight
+// officers firing near a crowd, forty people felling, mining and hunting by a crowd, and a beach day Cast fills itself at
 // each level (`levels` runs those alone, `work` the people at work). Each row gives the tick and its creatures, cast and snapshot parts
 // (median and 99th), the share of due updates left out for want of bytes, and the mean ticks between two updates of one
 // moving body as survivor a is sent them. Record results with the machine and its load in planning/quality/performance.md.
@@ -21,6 +21,7 @@ import { deferred, quantX, type SentView } from "../../shared/net/view.ts";
 import { F_ALIVE } from "../../shared/sim/entities.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { writeMap, type MapData, type NodeScatter } from "../../shared/world/mapfile.ts";
+import { COAST, coastMap } from "../../tests/fixtures/coast.ts";
 import { flatMap } from "../../tests/fixtures/map.ts";
 import { Harness } from "../../tests/fixtures/net.ts";
 
@@ -283,6 +284,40 @@ function cars(): CrowdRow | null {
   return row;
 }
 
+/**
+ * Three boats sailing between points of the sea by the quay and two helicopters flying between points of the land, all
+ * in survivor a's view on the coast (tests/fixtures/coast.ts), each over and over.
+ */
+function vessels(): CrowdRow | null {
+  // A one-chunk ring, so the vehicles have the sea and land out of sight to come in from on a map of 512 m.
+  const h = new Harness({ entityRadius: 1 }, 3, 30, { cast: { activity: 0, model: "", hostility: 0, vehiclesMost: 20 }, wakeRadius: 1, map: writeMap(coastMap()) });
+  h.join("a");
+  h.run(2000);
+  const cast = h.host.cast.cast;
+  if (!cast.can.has("sail") || !cast.can.has("fly")) {
+    h.host.shutdown();
+    return null;
+  }
+  const spots = cast.spots, at = COAST.spawn;
+  for (const [x, z] of [[212, 290], [235, 310], [212, 340], [235, 365]]) spots.add({ x, z, tags: ["quiet"], cap: 4 });
+  for (const [x, z] of [[60, 270], [150, 290], [90, 350], [150, 360]]) spots.add({ x, z, tags: ["busy"], cap: 4 });
+  const base = cast.scenes.get("cast:beach_crowd")!;
+  const own = (id: string, archetype: string, steps: Step[], needs: Scene["needs"], vehicles: string[]) => cast.scenes.set(id, {
+    ...base, id, name: id, roles: [{ role: "c", archetypes: [archetype], count: [1, 10] }], choices: undefined, each: undefined, hours: undefined, tags: ["calm", "vehicle"],
+    script: { c: [...steps, { do: "again", from: 0, times: [999, 999] }, { do: "leave", pace: "drive" }] }, needs, weight: 0, cooldown: 0, most: 3600, vehicles,
+  });
+  own("bench:boats", "cast:fisherman", [{ do: "sail", to: { spot: "quiet" }, stay: true }], ["sail"], ["core:boat"]);
+  own("bench:air", "cast:pilot", [{ do: "fly", to: { spot: "busy" } }], ["fly"], ["core:helicopter"]);
+  cast.play("bench:boats", { x: 230, z: 330 }, { count: 3 });
+  cast.play("bench:air", { x: 110, z: 340 }, { count: 2 });
+  h.run(CARS_WARM_S * 1000);
+  const row = measure(h, "3 boats, 2 helicopters", CROWD_MEASURE_S);
+  const counts = h.host.cast.stage.counts;
+  row.extra = `${counts.boats} boats and ${counts.flights} helicopters brought in, ${h.host.cast.stage.vehiclesNear(at.x, at.z, NEAR_M)} near a`;
+  h.host.shutdown();
+  return row;
+}
+
 /** Eight officers firing at a mark 40 m off a standing crowd of 200, with rounds for the whole measure. */
 function gunfight(): CrowdRow {
   const { h, at } = world(4, 1);
@@ -370,8 +405,8 @@ function beachDay(level: number, tag: "beach" | "sidewalk" = "beach"): CrowdRow 
   return row;
 }
 
-/** `levels` alone runs the beach day rows. */
-function crowds(levels = false, work = false): void {
+/** `levels` alone runs the beach day rows, `work` the people at work, `vessels` the boats and helicopters by the cars. */
+function crowds(levels = false, work = false, sea = false): void {
   console.log(`crowd: ${CROWD_MEASURE_S} s measured after ${CROWD_WARM_S} s (a beach day after ${BEACH_WARM_S} s). Parts median / 99th ms; late: due updates left out; gap: ticks between two fresh updates of a moving body sent to a; near and walk: Cast's people within ${NEAR_M} m of a`);
   const ms = (v: number[]) => `${quantile(v, 0.5).toFixed(2)} / ${quantile(v, 0.99).toFixed(2)}`;
   console.log(`${"Row".padEnd(24)} ${"tick".padStart(13)} ${"creatures".padStart(13)} ${"cast".padStart(13)} ${"snapshot".padStart(13)} ${"late".padStart(6)} ${"gap".padStart(5)} ${"near".padStart(5)} ${"walk".padStart(5)} ${"KB/s".padStart(6)}`);
@@ -382,12 +417,25 @@ function crowds(levels = false, work = false): void {
     return;
   }
   if (work) return print(workers());
+  const sail = () => {
+    const v = vessels();
+    if (v) print(v);
+    else console.log(`${"3 boats, 2 helicopters".padEnd(24)} skipped: Cast cannot sail or fly in this world`);
+  };
+  const drive = () => {
+    const c = cars();
+    if (c) print(c);
+    else console.log(`${"20 cars driving".padEnd(24)} skipped: Cast cannot drive in this world`);
+  };
+  if (sea) {
+    drive();
+    return sail();
+  }
   for (const n of [50, 100, 200, 400]) print(walkers(n));
   for (const n of [200, 400, 800]) print(standing(n));
   print(entry());
-  const c = cars();
-  if (c) print(c);
-  else console.log(`${"20 cars driving".padEnd(24)} skipped: Cast cannot drive in this world`);
+  drive();
+  sail();
   print(gunfight());
   print(workers());
   for (const level of [1, 2, 3, 4]) print(beachDay(level));
@@ -395,6 +443,6 @@ function crowds(levels = false, work = false): void {
 
 const only = process.argv[2];
 console.log(`Cast bench on ${cpus()[0]?.model ?? "?"} x${cpus().length}, ${TICK_RATE} Hz; load ${loadavg().map((n) => n.toFixed(2)).join(" ")}`);
-if (only !== "crowd" && only !== "levels" && only !== "work") beach();
-if (only !== "beach") crowds(only === "levels", only === "work");
+if (only !== "crowd" && only !== "levels" && only !== "work" && only !== "vessels") beach();
+if (only !== "beach") crowds(only === "levels", only === "work", only === "vessels");
 console.log(`load after: ${loadavg().map((n) => n.toFixed(2)).join(" ")}`);

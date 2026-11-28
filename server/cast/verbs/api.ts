@@ -7,6 +7,7 @@ import type { Character, Part, Story } from "../../../shared/cast/state.ts";
 import type { VerbSpec } from "../../../shared/cast/verbs.ts";
 import type { Rng } from "../../../shared/rng.ts";
 import type { Route } from "../drive.ts";
+import type { Craft, Flight, FlyHow } from "../fly.ts";
 import type { Cast } from "../engine.ts";
 import type { Foe, Gunfire } from "../gunfire.ts";
 import type { CastBodies, IncidentKind, StagePlayer } from "../stage.ts";
@@ -56,6 +57,14 @@ export interface Body {
   backUntil: number;
   /** It rides in another's car, beside the driver. */
   passenger: boolean;
+  /** What its car is: a car on the roads, a boat on the water, a helicopter in the air. */
+  craft?: Craft;
+  /** A helicopter's flight under way: made as a fly step (or the way out) begins. */
+  air?: Flight | null;
+  /** Tick it began to wait on its way out for a survivor sitting in its vehicle to get out. */
+  held?: number | undefined;
+  /** Getting off a boat: the quay it steps onto once out of its seat. */
+  landAt?: { x: number; z: number } | null;
   /** Incidents it has taken in, and when it last made one (a fight it is in). */
   noticed: Set<number>;
   lastIncident: number;
@@ -128,7 +137,10 @@ export interface StageApi {
   fight(b: Body, t: Target): void;
   /** Whom a target means to fight or shoot at, as `fight` chooses; null for none it may. */
   foe(b: Body, t: Target): Foe | null;
+  /** Drives its car, or sails its boat, to a point. */
   driveTo(b: Body, t: { x: number; z: number }, then: "alight" | "stay" | "none", fast?: boolean): void;
+  /** Flies its helicopter to a point: over it, down on it, or held over it. */
+  flyTo(b: Body, t: { x: number; z: number }, how: FlyHow): void;
   leave(b: Body, pace?: string): void;
   /** A role's steps in the story's beat now. */
   steps(s: Story, role: string): readonly Step[];

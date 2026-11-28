@@ -9,6 +9,8 @@ export interface MixScene {
   w: number;
   /** Choices held for the whole story when the mix plays it (vibe=party). */
   choices?: Record<string, string>;
+  /** A situation of the library (content/cast/situations): checked once the library is in, passed over while it is not. */
+  library?: boolean;
 }
 
 export interface Mix {
@@ -45,7 +47,7 @@ export function validateMixes(c: Catalogue): string[] {
     for (const e of m.scenes) {
       const sc = scenes.get(e.scene);
       if (!sc) {
-        out.push(`${at}: ${e.scene} is not a scene of the catalogue`);
+        if (!e.library) out.push(`${at}: ${e.scene} is not a scene of the catalogue`);
         continue;
       }
       if (!(e.w >= 0)) out.push(`${at}: ${e.scene} wants a weight of at least 0`);

@@ -30,6 +30,8 @@ const PLANNED_S = 3 * 3600;
 /** Metres about trouble where no new everyday scene starts, and seconds it stays so; the scene police come in. */
 const ALARM_M = 120, ALARM_S = 90;
 export const POLICE = "cast:police_response";
+/** The scene a beast on a beach calls: a rescue helicopter (a situation of the library). */
+export const RESCUE = "vessels:rescue_call";
 /** Seconds police take to come, least and most, and metres and seconds within which one response covers new trouble. */
 const POLICE_DELAY: [number, number] = [8, 15], POLICE_M = 300, POLICE_S = 180;
 /** Seconds over which a crowd's groups come in at most. */
@@ -102,6 +104,8 @@ export interface PlayerState {
 export interface Stage {
   /** Its bodies in the world now, walking off from stories already over among them. */
   readonly count: number;
+  /** Its cars, boats and helicopters in the world now: each is as heavy as a body, and counts as one. */
+  readonly vehicles?: number;
   /** Its bodies within `r` metres of a point. */
   near(x: number, z: number, r: number): number;
   /** Its bodies within `r` metres: all, awake, and walking. */
@@ -435,7 +439,7 @@ export class Cast {
   /** Bodies in the world (the stage's, those walking off from stories already over among them) and those stories are
    * still to bring in. */
   bodies(): number {
-    let n = this.stage ? this.stage.count : 0;
+    let n = this.stage ? this.stage.count + (this.stage.vehicles ?? 0) : 0;
     for (const s of this.stories.values()) {
       if (s.phase !== "entering" && s.phase !== "active" && s.phase !== "leaving") continue;
       for (const p of s.parts) if (!p.gone && (!this.stage || p.pid === undefined)) n++;
@@ -1042,15 +1046,15 @@ export class Cast {
    * or came near lately. It goes after whoever started it when there is a survivor to go for and the server allows
    * fighting back; otherwise it secures the place. Returns the story, or null.
    */
-  respond(x: number, z: number, culprit: string | null, tick: number): Story | null {
-    const sc = this.scenes.get(POLICE);
-    if (!sc || !sc.needs.every((n) => this.can.has(n))) return null;
-    for (const s of this.stories.values()) if (s.scene === POLICE && Math.hypot(s.x - x, s.z - z) < POLICE_M && tick - s.made < POLICE_S * this.world.rate) return null;
+  respond(x: number, z: number, culprit: string | null, tick: number, scene = POLICE): Story | null {
+    const sc = this.scenes.get(scene);
+    if (!sc || !sc.needs.every((n) => this.can.has(n)) || this.rated(sc) === 0) return null;
+    for (const s of this.stories.values()) if (s.scene === scene && Math.hypot(s.x - x, s.z - z) < POLICE_M && tick - s.made < POLICE_S * this.world.rate) return null;
     const spot = this.spots.add({ x, z, tags: ["plaza"], cap: 12 });
     const pursue = !!culprit && this.settings.hostility >= 1;
     const story: Story = {
-      id: `s${this.nextStory++}`, scene: POLICE, spot, x, z, region: this.spots.regionAt(x, z), phase: "planned", parts: [],
-      choices: { mood: pursue ? "pursue" : "secure" }, slots: culprit ? { culprit } : {}, for: [], engaged: [], importance: 0.8,
+      id: `s${this.nextStory++}`, scene, spot, x, z, region: this.spots.regionAt(x, z), phase: "planned", parts: [],
+      choices: sc.choices?.mood ? { mood: pursue ? "pursue" : "secure" } : this.choose(sc), slots: culprit ? { culprit } : {}, for: [], engaged: [], importance: 0.8,
       made: tick, since: tick, planned: -Infinity, history: [`called to trouble${culprit ? ` ${culprit} started` : ""}`],
       due: tick + Math.round(this.rng.range(POLICE_DELAY[0], POLICE_DELAY[1]) * this.world.rate),
     };

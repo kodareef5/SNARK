@@ -14,7 +14,7 @@ import { Planner } from "./planner.ts";
 import { castBody, rollBag, type CastStore } from "./people.ts";
 import { Rng } from "../../shared/rng.ts";
 import { Inventory } from "../../shared/sim/items.ts";
-import { CastStage, type CastBag, type CastBodies, type CastCarry, type CastGun, type CastNode, type CastWild, type IncidentKind, type Someone, type StagePlayer } from "./stage.ts";
+import { CastStage, type CastAir, type CastBag, type CastBoat, type CastBodies, type CastCarry, type CastGun, type CastNode, type CastWild, type IncidentKind, type Someone, type StagePlayer } from "./stage.ts";
 import type { Corpses } from "../corpses.ts";
 import type { Death } from "../death.ts";
 import type { Harvest } from "../harvest.ts";
@@ -47,8 +47,12 @@ import { CHUNK_SIZE, TICK_RATE } from "../../shared/coords.ts";
 import { CMD_TALK, OWN_TALK, RESULT_INVALID, RESULT_OK, TALK_BYE, TALK_LABEL_BYTES, TALK_LINE_BYTES, TEXT_LOCAL, TEXT_NOTICE, MAX_NAME_BYTES } from "../../shared/net/protocol.ts";
 import { fitBytes, type BitWriter } from "../../shared/net/codec.ts";
 import { holdWord } from "../../shared/sim/loot.ts";
-import { BTN_JUMP } from "../../shared/sim/character.ts";
-import { F_ALIVE, F_AWAKE, F_PROP, GEAR_HELD } from "../../shared/sim/entities.ts";
+import { BTN_JUMP, type Body as SimBody } from "../../shared/sim/character.ts";
+import { F_ALIVE, F_AWAKE, F_GROUNDED, F_PROP, GEAR_HELD } from "../../shared/sim/entities.ts";
+import type { HelicopterInput } from "../../shared/sim/helicopter.ts";
+import { isBoatVehicle, isRotorVehicle, type BoatVehicleDefinition } from "../../shared/sim/vehicle.ts";
+import { vehiclePoint, type VehicleFrame } from "../../shared/sim/vehicle-frame.ts";
+import { autopilot, type CarrierGoal } from "../air-carrier.ts";
 import type { Bodies, Revision, RevisedKind } from "../../shared/people/doc.ts";
 import { W_GUN } from "../../shared/sim/weapon.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
@@ -58,7 +62,7 @@ import { HIT_NONE, castWorld, rayHit } from "../../shared/world/ray.ts";
 export const COMP_CAST = 90;
 /** What the engine can do in this build: a scene needing more waits. Harvesting and hunting need the world's nodes and
  * carcasses as well (CastHostContext). */
-export const CAST_CAN: readonly Capability[] = ["walk", "emote", "speech", "queue", "drive", "weapon", "shoot", "follow", "carry", "harvest", "hunt"];
+export const CAST_CAN: readonly Capability[] = ["walk", "emote", "speech", "queue", "drive", "weapon", "shoot", "follow", "carry", "harvest", "hunt", "sail", "fly"];
 /** Seconds a survivor's local line is kept for the planner. */
 const SAID_KEPT_S = 120;
 /** Metres from a survivor's own building it counts as home, where no scene starts a fight with it. */
@@ -368,7 +372,7 @@ export class CastHost {
     const r = this.ctx.rules;
     const fromRules: Partial<CastSettings> = r ? {
       enabled: r.on("CastEnabled"), size: r.num("CastSize"), activity: r.num("CastActivity"), spikiness: r.num("CastSpikiness"),
-      maxBodies: r.num("CastMaxBodies"), levelHeads: parseHeads(r.text("CastLevelHeads")) ?? DEFAULT_SETTINGS.levelHeads, walkersMost: r.num("CastWalkersMost"),
+      maxBodies: r.num("CastMaxBodies"), levelHeads: parseHeads(r.text("CastLevelHeads")) ?? DEFAULT_SETTINGS.levelHeads, walkersMost: r.num("CastWalkersMost"), vehiclesMost: r.num("CastVehiclesMost"),
       tickBudgetMs: r.num("CastTickBudgetMs"), lateBudget: r.num("CastLateBudget"), crowdMax: r.num("CastCrowdMax"), hostility: r.num("CastHostility"),
       hostileCooldown: r.num("CastHostileCooldown"), model: r.text("CastModel"), callsPerHour: r.num("CastCallsPerHour"), hourlyBatch: r.num("CastHourlyBatch"),
       prey: r.on("CastPrey"), tonesOff: r.text("CastTonesOff").split(/[\s,]+/).filter(Boolean),
@@ -831,6 +835,11 @@ export class CastHost {
   private bodyView(): CastBodies {
     const { world, records, creatures, emotes, chat, items } = this.ctx, ents = world.ents, reg = world.reg, mind = creatures.mind;
     const ent = (pid: number): number => records.entOf.get(pid) ?? -1;
+    /** Where a vehicle entity stands and how it is turned. */
+    const vehicleFrame = (v: number): VehicleFrame => {
+      const r = ents.vrow[v]!;
+      return { x: ents.x[v]!, y: ents.y[v]!, z: ents.z[v]!, yaw: ents.vehicleYaw[r]!, pitch: ents.vehiclePitch[r]!, roll: ents.vehicleRoll[r]!, qx: ents.vehicleQx[r]!, qy: ents.vehicleQy[r]!, qz: ents.vehicleQz[r]!, qw: ents.vehicleQw[r]! };
+    };
     const combat = this.ctx.combat, eye = new Float64Array(3);
     /** The slot of the gun in its hand, or -1. */
     const gunSlot = (rec: EntityRecord): number => {
@@ -917,9 +926,54 @@ export class CastHost {
         return n;
       },
     };
+    const hf = world.hf, side = [0, 0, 0], radius = reg.move[this.kind]!.radius;
+    const boat: CastBoat = {
+      ashore: (car) => {
+        const v = ent(car), def = v >= 0 ? reg.vehicle[ents.kind[v]!] : undefined;
+        if (!def || !isBoatVehicle(def)) return null;
+        const frame = vehicleFrame(v);
+        // Out from either side amidships, a step at a time: the first dry ground no higher than a climb from the deck.
+        for (let out = def.spec.halfWidth + radius; out <= def.spec.halfWidth + 4; out += 0.5) {
+          for (const s of [1, -1]) {
+            vehiclePoint(frame, [s * out, 0, 0], side);
+            const ground = groundUnder(hf, side[0]!, side[2]!, radius);
+            if (hf.heightAt(side[0]!, side[2]!) >= hf.waterAt(side[0]!, side[2]!) + 0.3 && ground - ents.y[v]! < 2.5 && placeFree(world, side[0]!, ground + 0.3, side[2]!, radius, 1.5)) return { x: side[0]!, z: side[2]! };
+          }
+        }
+        return null;
+      },
+    };
+    const flown = new Map<number, { goal: CarrierGoal; input: HelicopterInput; pilot: (b: SimBody) => HelicopterInput }>();
+    const air: CastAir = {
+      state: (car) => {
+        const v = ent(car);
+        if (v < 0 || ents.vrow[v]! < 0) return null;
+        return { x: ents.x[v]!, y: ents.y[v]!, z: ents.z[v]!, vx: ents.vx[v]!, vy: ents.vy[v]!, vz: ents.vz[v]!, yaw: ents.vehicleYaw[ents.vrow[v]!]!, grounded: (ents.flags[v]! & F_GROUNDED) !== 0 };
+      },
+      steer: (car, goal) => {
+        const v = ent(car), def = v >= 0 ? reg.vehicle[ents.kind[v]!] : undefined;
+        if (v < 0 || !def || !isRotorVehicle(def)) return;
+        if (!goal) {
+          flown.delete(car);
+          return this.ctx.urban.fly(v, null);
+        }
+        let f = flown.get(car);
+        if (!f || f.goal !== goal) {
+          const input = {} as HelicopterInput, spec = def.spec;
+          flown.set(car, (f = { goal, input, pilot: (b) => autopilot(b, spec, goal, input) }));
+        }
+        this.ctx.urban.fly(v, f.pilot);
+      },
+      top: (x, z) => {
+        const ground = hf.heightAt(x, z);
+        return castWorld(world, x, ground + 400, z, 0, -1, 0, 400, true) !== HIT_NONE ? ground + 400 - rayHit.t : ground;
+      },
+    };
     return {
       gun,
       bag,
+      boat,
+      air,
       ...this.workView(),
       spawn: (c: Character, a: Archetype, x: number, z: number, yaw: number): number => {
         // Not inside a parked car or another body.
@@ -1035,6 +1089,7 @@ export class CastHost {
         return rec.pid;
       },
       removeCar: (car) => {
+        flown.delete(car);
         const rec = records.byPid.get(car);
         if (rec?.inv) items.burnAll(rec);
         const e = ent(car);
@@ -1052,7 +1107,20 @@ export class CastHost {
       board: (pid, car, which = "driver") => {
         const e = ent(pid), v = ent(car), def = v >= 0 ? reg.vehicle[ents.kind[v]!] : undefined;
         const seat = def?.seats.find((s) => (which === "driver" ? s.driver : !s.driver));
-        return e >= 0 && !!seat && this.ctx.urban.seatNpc(e, v, seat.id) === RESULT_OK;
+        if (e < 0 || !seat || !def) return false;
+        // A boat is boarded from its deck: the body steps aboard by its seat first, as one standing on the hull.
+        if (isBoatVehicle(def)) {
+          const at = onDeck(def, seat.anchor, vehicleFrame(v));
+          ents.setPosition(e, at[0]!, at[1]!, at[2]!);
+          ents.vx[e] = ents.vy[e] = ents.vz[e] = 0;
+        }
+        return this.ctx.urban.seatNpc(e, v, seat.id) === RESULT_OK;
+      },
+      aboard: (car) => {
+        const v = ent(car), out: string[] = [];
+        if (v < 0) return out;
+        for (const c of this.ctx.game.clients) if (c?.active && c.ent >= 0 && ents.seat[c.ent] === v + 1) out.push(c.name);
+        return out;
       },
       seated: (pid) => {
         const e = ent(pid);
@@ -1106,4 +1174,18 @@ export class CastHost {
       },
     };
   }
+}
+
+/** Where a body stands on a boat's deck by a seat at `anchor`: on top of the hull part under it (the nearest, at the height
+ * nearest the seat's floor), in the world. */
+function onDeck(def: BoatVehicleDefinition, anchor: readonly number[], frame: VehicleFrame): number[] {
+  let top = 0, best = Infinity;
+  for (const b of def.spec.hullBoxes) {
+    const dx = Math.max(0, Math.abs(anchor[0]! - b.at[0]) - b.half[0]), dz = Math.max(0, Math.abs(anchor[2]! - b.at[2]) - b.half[2]);
+    const high = b.at[1] + b.half[1], d = Math.hypot(dx, dz) * 10 + Math.abs(high - (anchor[1]! - 0.55));
+    if (d < best) (best = d), (top = high);
+  }
+  const out = [0, 0, 0];
+  vehiclePoint(frame, [anchor[0]!, top, anchor[2]!], out);
+  return out;
 }
