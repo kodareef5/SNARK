@@ -7,13 +7,13 @@ import { ownArms } from "../../client/core/render/own-arms.ts";
 import { castAt, castAway, castFraction } from "../../shared/anim/ball-cast.ts";
 import { Pose, sampleClip, type Clip } from "../../shared/anim/clip.ts";
 import { Gait } from "../../shared/anim/gait.ts";
-import { B_HAND_R, B_PROP_R, B_UPPER_ARM_R, B_UPPER_LEG_L, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
+import { B_FINGERS_L, B_HAND_L, B_HAND_R, B_PROP_R, B_UPPER_ARM_R, B_UPPER_LEG_L, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { AnimState, HumanAnim, advanceHuman, humanPose } from "../../shared/anim/pose.ts";
 import { Solved, solve } from "../../shared/anim/skeleton.ts";
 import { BALL_CARRY_MOVE, BALL_CAST_MOVE, SAMPLE, S_AT, S_CURL, S_EYE, S_RIGHT, sampleMove } from "../../shared/anim/strikes.ts";
 import { wield } from "../../shared/anim/wield.ts";
 import { BODY_REACH, BODY_REACH_Y, humanHitPose } from "../../shared/anim/zones.ts";
-import { BALL_CATCH, BALL_OPEN, BALL_RELEASE, BALL_SHUT, BALL_TICKS } from "../../shared/sim/balls.ts";
+import { BALL_CATCH, BALL_OPEN, BALL_OPENED, BALL_RELEASE, BALL_SHUT, BALL_TICKS } from "../../shared/sim/balls.ts";
 import { STANCE_CROUCH, STANCE_STAND } from "../../shared/sim/character.ts";
 import { ACT_NONE, ACT_SWING, HOLD_HANDS, HOLD_THROW, POSE_BALL, POSE_PLAIN, SWING_TICKS } from "../../shared/sim/weapon.ts";
 import { frozenPack } from "../fixtures/pack.ts";
@@ -97,6 +97,54 @@ test("its own eye sees the ball's hand ahead at the release and through the hold
         }
       }
     }
+  }
+});
+
+const EYES = [[STANCE_STAND, 1.62], [STANCE_CROUCH, 1.05]] as const;
+const PITCHES = [-0.8, 0, 0.5];
+
+/** How far apart two bones of the solved pose are, in metres. */
+const apart = (a: number, b: number): number =>
+  Math.hypot(solved.pos[a * 3]! - solved.pos[b * 3]!, solved.pos[a * 3 + 1]! - solved.pos[b * 3 + 1]!, solved.pos[a * 3 + 2]! - solved.pos[b * 3 + 2]!);
+
+test("its own eye sees neither wrist in the middle third of the view while it holds", () => {
+  for (const [stance, y] of EYES) {
+    for (const pitch of PITCHES) {
+      const eye = { y, ahead: 0.12, pitch };
+      for (let t = BALL_OPENED + 4; t <= BALL_SHUT; t += 0.5) {
+        solve(HUMAN, posed(state(true, 0, stance), START + t, eye), solved);
+        for (const bone of [B_HAND_R, B_HAND_L]) {
+          const s = seen(solved.pos, bone * 3, eye);
+          const middle = s.off > 0 && Math.abs(s.across) < 1 / 3 && Math.abs(s.up) < 1 / 3;
+          expect(middle, `eye at ${y} m, pitch ${pitch}, tick ${t}, bone ${bone}`).toBe(false);
+        }
+      }
+    }
+  }
+});
+
+test("the other hand braces the ball's wrist as it opens, then drops away", () => {
+  for (const [stance, y] of EYES) {
+    for (const pitch of PITCHES) {
+      const eye = { y, ahead: 0.12, pitch };
+      const where = `eye at ${y} m, pitch ${pitch}`;
+      solve(HUMAN, posed(state(true, 0, stance), START + BALL_OPENED, eye), solved);
+      expect(apart(B_FINGERS_L, B_HAND_R), where).toBeLessThan(0.15);
+      solve(HUMAN, posed(state(true, 0, stance), START + BALL_OPENED + 4, eye), solved);
+      expect(apart(B_FINGERS_L, B_HAND_R), where).toBeGreaterThan(0.3);
+    }
+  }
+});
+
+test("the wrist gives a little as the ball is caught and comes back", () => {
+  for (const eye of [null, { y: 1.62, ahead: 0.12, pitch: 0 }]) {
+    const height = (t: number): number => (solve(HUMAN, posed(state(true), START + t, eye), solved), solved.pos[B_HAND_R * 3 + 1]!);
+    const caught = height(BALL_CATCH);
+    let low = caught;
+    for (let t = BALL_CATCH + 0.5; t <= BALL_CATCH + 1.5; t += 0.25) low = Math.min(low, height(t));
+    const where = eye ? "from its eye" : "from outside";
+    expect(low, where).toBeLessThan(caught - 0.03);
+    expect(height(BALL_CATCH + 2.5), where).toBeGreaterThan(low + 0.02);
   }
 });
 
