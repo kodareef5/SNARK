@@ -186,8 +186,9 @@ record("structures placed", world.structs.count, "");
 const dbPath = join(dir, "world.db");
 // More seats than ARK's 70, because the sizing target is 100 players.
 // The survivor log has its thread, as on a running server, so the ticks below hold only what it costs the tick thread.
-// The fight is at a base of 100 turrets, which fire on it.
-const host: Host = createHost(reg, { dbPath, world, config: benchRules, commitEvery: 6, game: { maxClients: 128 }, survivorLog: { mode: "worker" }, ...(fightTarget ? { modules: [turretsModule().def] } : {}) });
+// The fight is at a base of 100 turrets, which fire on it; BENCH_TURRETS=0 leaves them out for a before and after.
+const withTurrets = fightTarget && process.env.BENCH_TURRETS !== "0";
+const host: Host = createHost(reg, { dbPath, world, config: benchRules, commitEvery: 6, game: { maxClients: 128 }, survivorLog: { mode: "worker" }, ...(withTurrets ? { modules: [turretsModule().def] } : {}) });
 const persistence = host.persistence!;
 t0 = performance.now();
 persistence.commit();
@@ -273,9 +274,9 @@ if (fightTarget) {
   try {
     if (host.game.playerCount !== PLAYERS) throw new Error(`Only ${host.game.playerCount} of ${PLAYERS} players joined`);
     world.anim = new HumanAnim(parsePack(buildCorePack()).clips);
-    record("turrets at the fight's base", turretBase(host, centers[0]!, 100), "");
+    if (withTurrets) record("turrets at the fight's base", turretBase(host, centers[0]!, 100), "");
     benchFirefight(section, record, host, centers[0]!, run, [ASSAULT_RIFLE]);
-    record("turret shots during the fight", host.mounts.shots, "");
+    if (withTurrets) record("turret shots during the fight", host.mounts.shots, "");
   } finally {
     host.shutdown();
     rmSync(dir, { recursive: true, force: true });
