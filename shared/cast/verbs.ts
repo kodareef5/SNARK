@@ -2,7 +2,7 @@
 // sound, and how long one takes. The stage runs each in server/cast/verbs/<verb>.ts. A new verb is a member of `Step`
 // (catalogue.ts), a spec here, and a file there with its line in server/cast/verbs/index.ts.
 
-import { PIN_ATS, SPOT_TAGS, scriptsOf, type Archetype, type Capability, type Known, type Role, type Scene, type SpotTag, type Step } from "./catalogue.ts";
+import { MATERIALS, PIN_ATS, SPOT_TAGS, scriptsOf, type Archetype, type Capability, type Known, type Role, type Scene, type SpotTag, type Step } from "./catalogue.ts";
 
 export type StepKind = Step["do"];
 export type StepOf<K extends StepKind> = Extract<Step, { do: K }>;
@@ -130,9 +130,74 @@ export const VERB_SPECS: { readonly [K in StepKind]: VerbSpec<StepOf<K>> } = {
     do: "luck",
     check: (st) => [...(Number.isInteger(st.by) && st.by !== 0 && Math.abs(st.by) <= 3 ? [] : ["by is a whole number from -3 to 3, not 0"]), ...(typeof st.s === "number" && st.s > 0 ? [] : ["s is seconds above 0"])],
   },
+  follow: {
+    do: "follow",
+    needs: "follow",
+    check: (st, sc, r, _i, w) => {
+      const out: string[] = [];
+      const whom = st.whom as unknown;
+      if (whom === "holder") {
+        if (typeof st.item !== "string") out.push("a holder is whoever holds an item: name the item");
+        else if (!w.known.items.has(st.item)) out.push(`${st.item} is no item`);
+      } else if (whom && typeof whom === "object" && typeof (whom as { role?: unknown }).role === "string") {
+        const role = (whom as { role: string }).role;
+        if (!sc.roles.some((x) => x.role === role) || role === r.role) out.push(`follows role ${role}, which is not another role of the scene`);
+      } else if (whom !== "player") out.push("whom is player, holder or a role");
+      if (st.until !== undefined && !range(st.until, 1)) out.push("until wants a range of seconds");
+      if (st.keep !== undefined && !(typeof st.keep === "number" && st.keep >= 1 && st.keep <= 20)) out.push("keep is metres from 1 to 20");
+      return out;
+    },
+    seconds: (st) => (st.until ? mid(st.until) : 90),
+  },
+  carry: {
+    do: "carry",
+    needs: "carry",
+    check: (st, sc, r, _i, w) => [
+      ...items(st.item, st.n, w),
+      ...target(st.to, sc),
+      ...(st.hand === undefined || st.hand === "player" || (sc.roles.some((x) => x.role === st.hand) && st.hand !== r.role) ? [] : [`hands it to ${st.hand}, which is the player or another role of the scene`]),
+    ],
+    seconds: () => 30,
+  },
+  pick_up: {
+    do: "pick_up",
+    needs: "carry",
+    check: (st, _sc, _r, _i, w) => [
+      ...(st.item === undefined || w.known.items.has(st.item) ? [] : [`${st.item} is no item`]),
+      ...(st.r === undefined || (typeof st.r === "number" && st.r >= 1 && st.r <= 30) ? [] : ["r is metres from 1 to 30"]),
+    ],
+    seconds: () => 10,
+  },
+  drop: { do: "drop", needs: "carry", check: (st, _sc, _r, _i, w) => items(st.item, st.n, w) },
+  harvest: {
+    do: "harvest",
+    needs: "harvest",
+    check: (st) => [...(MATERIALS.includes(st.material) ? [] : [`material is ${MATERIALS.join(", ")}`]), ...swings(st.n)],
+    seconds: (st) => 15 + (st.n ?? 12),
+  },
+  mine: {
+    do: "mine",
+    needs: "harvest",
+    check: (st) => [...(st.material === undefined || st.material === "stone" || st.material === "metal" ? [] : ["material is stone or metal"]), ...swings(st.n)],
+    seconds: (st) => 15 + (st.n ?? 12),
+  },
+  hunt: {
+    do: "hunt",
+    needs: "hunt",
+    check: (st, _sc, _r, _i, w) => [
+      ...(st.kinds === undefined || (Array.isArray(st.kinds) && st.kinds.length > 0) ? [] : ["kinds is a list of species"]),
+      ...(st.kinds ?? []).filter((k) => !w.known.species.has(k)).map((k) => `${k} is not in the content`),
+      ...(st.r === undefined || (typeof st.r === "number" && st.r >= 10 && st.r <= 150) ? [] : ["r is metres from 10 to 150"]),
+    ],
+    seconds: () => 60,
+  },
+  butcher: { do: "butcher", needs: "hunt", check: (st) => swings(st.n), seconds: (st) => 10 + (st.n ?? 12) },
   menace: { do: "menace", check: (st) => (typeof st.by === "number" && st.by !== 0 && Math.abs(st.by) <= 10 ? [] : ["by is a number from -10 to 10, not 0"]) },
   rumour: { do: "rumour", check: (st) => (typeof st.by === "number" && st.by !== 0 && Math.abs(st.by) <= 10 ? [] : ["by is a number from -10 to 10, not 0"]) },
 };
+
+/** Swings or blows a worker gives at most. */
+const swings = (n: unknown): string[] => (n === undefined || (Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 60) ? [] : ["n is a whole number from 1 to 60"]);
 
 const VAR = /^[a-z][a-z0-9_]*$/;
 /** A player's var: a word in lower case, and not luck or menace, which are their own. */

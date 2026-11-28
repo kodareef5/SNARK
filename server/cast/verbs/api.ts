@@ -9,7 +9,7 @@ import type { Rng } from "../../../shared/rng.ts";
 import type { Route } from "../drive.ts";
 import type { Cast } from "../engine.ts";
 import type { Foe, Gunfire } from "../gunfire.ts";
-import type { CastBodies, StagePlayer } from "../stage.ts";
+import type { CastBodies, IncidentKind, StagePlayer } from "../stage.ts";
 import type { CastWorld } from "../world.ts";
 
 /** Paces, as the body systems take them (server/behavior.ts GOAL_), and metres a second a sleeping body is walked at. */
@@ -94,6 +94,8 @@ export interface Body {
   /** Where its story is, kept once the story is over (a featured person's haunt). */
   px: number;
   pz: number;
+  /** What a working verb (follow, carry, harvest, hunt and their like) keeps between turns; made anew as it begins. */
+  work?: object | null;
 }
 
 /** The stage as a verb sees it: one object, made once, its tick and players set each tick. */
@@ -132,6 +134,8 @@ export interface StageApi {
   steps(s: Story, role: string): readonly Step[];
   /** Gives an outcome to the body's story's player, then on to the next step unless the story moved on because of it. */
   outcome(b: Body, o: Outcome): void;
+  /** Trouble at a place that everyone near takes in; `from` is the record pid of what caused it. */
+  incident(x: number, z: number, kind: IncidentKind, from: number): void;
 }
 
 /** One kind of step as the stage runs it. */

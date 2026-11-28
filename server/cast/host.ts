@@ -14,7 +14,11 @@ import { Planner } from "./planner.ts";
 import { castBody, rollBag, type CastStore } from "./people.ts";
 import { Rng } from "../../shared/rng.ts";
 import { Inventory } from "../../shared/sim/items.ts";
-import { CastStage, type CastBag, type CastBodies, type CastGun, type IncidentKind, type StagePlayer } from "./stage.ts";
+import { CastStage, type CastBag, type CastBodies, type CastCarry, type CastGun, type CastNode, type CastWild, type IncidentKind, type Someone, type StagePlayer } from "./stage.ts";
+import type { Corpses } from "../corpses.ts";
+import type { Death } from "../death.ts";
+import type { Harvest } from "../harvest.ts";
+import type { ItemDef, SpeciesDef } from "../../shared/content/defs.ts";
 import { CastTalk } from "./talk.ts";
 import type { CastPlace, CastWorld } from "./world.ts";
 import type { Chat } from "../chat.ts";
@@ -52,8 +56,9 @@ import { HIT_NONE, castWorld, rayHit } from "../../shared/world/ray.ts";
 
 /** The rec.extra component a Cast body carries: the id of the person it is (server/persist/codec.ts lists it). */
 export const COMP_CAST = 90;
-/** What the engine can do in this build: a scene needing more waits (driving and weapons come in their phases). */
-export const CAST_CAN: readonly Capability[] = ["walk", "emote", "speech", "queue", "drive", "weapon", "shoot"];
+/** What the engine can do in this build: a scene needing more waits. Harvesting and hunting need the world's nodes and
+ * carcasses as well (CastHostContext). */
+export const CAST_CAN: readonly Capability[] = ["walk", "emote", "speech", "queue", "drive", "weapon", "shoot", "follow", "carry", "harvest", "hunt"];
 /** Seconds a survivor's local line is kept for the planner. */
 const SAID_KEPT_S = 120;
 /** Metres from a survivor's own building it counts as home, where no scene starts a fight with it. */
@@ -91,6 +96,10 @@ export interface CastHostContext {
   people?: PeopleStore | null;
   /** An empty bag on the ground at (x, y, z) for things a person drops (server/death.ts spill). None drops nothing. */
   spill?: (x: number, y: number, z: number, name: string) => EntityRecord;
+  /** The world's nodes, carcasses and lying bags, for Cast's workers and hunters; without them those scenes wait. */
+  harvest?: Pick<Harvest, "nearest" | "strikeAs" | "field"> | null;
+  corpses?: Pick<Corpses, "bodies" | "struck"> | null;
+  death?: Pick<Death, "drop" | "remove"> | null;
 }
 
 /** Of a killed person's bag, the share of each stack kept, the rounds kept at most, and the chance its weapon is damaged and
@@ -132,7 +141,8 @@ export class CastHost {
     const kind = ctx.world.reg.index.get("core:civilian");
     if (kind === undefined) throw new Error("cast: the content has no core:civilian");
     this.kind = kind;
-    this.cast = new Cast(this.worldView(), CAST_CATALOGUE, ctx.seed, CAST_CAN, this.settingsNow());
+    const can = CAST_CAN.filter((k) => (k !== "harvest" || !!ctx.harvest) && (k !== "hunt" || !!ctx.corpses) && (k !== "carry" || !!ctx.death));
+    this.cast = new Cast(this.worldView(), CAST_CATALOGUE, ctx.seed, can, this.settingsNow());
     this.stage = new CastStage(this.cast, this.bodyView(), ctx.seed ^ 0x2545f491);
     this.cast.stage = this.stage;
     this.talk = new CastTalk(this.cast, this.stage, ctx.seed ^ 0x7a1c);
@@ -601,6 +611,223 @@ export class CastHost {
     return best;
   }
 
+  /**
+   * What Cast's workers reach in the world: the nodes they work (server/harvest.ts), what they carry and hand over
+   * (server/items.ts, the ledger's own moves), and the game they hunt and butcher (server/behavior.ts, server/corpses.ts).
+   * A group whose part of the world the host was not given is left out.
+   */
+  private workView(): Pick<CastBodies, "node" | "carry" | "wild"> {
+    const { world, records, items, creatures, game } = this.ctx, ents = world.ents, reg = world.reg, mind = creatures.mind;
+    const harvest = this.ctx.harvest ?? null, corpses = this.ctx.corpses ?? null, death = this.ctx.death ?? null;
+    const ent = (pid: number): number => records.entOf.get(pid) ?? -1;
+    const index = (item: string): number => reg.index.get(item) ?? 0;
+    const client = (name: string) => game.clients.find((c) => c?.active && !c.closed && c.name === name && c.ent >= 0) ?? null;
+    const recOf = (who: Someone) => ("pid" in who ? records.byPid.get(who.pid) : records.byPid.get(client(who.player)?.pid ?? -1)) ?? null;
+    /** The item in its hand, or 0. */
+    const inHand = (pid: number): number => {
+      const rec = records.byPid.get(pid), inv = rec?.inv;
+      return inv && inv.hotbar >= 0 && rec!.held >= 0 ? inv.item[inv.hotbar + rec!.held]! : 0;
+    };
+    /** Moves a carried item onto the belt if it is not there; its belt slot, or -1. */
+    const belt = (pid: number, item: number): number => {
+      const rec = records.byPid.get(pid);
+      if (!rec || item === 0) return -1;
+      const inv = items.inv(rec);
+      if (inv.hotbar < 0) return -1;
+      for (let s = inv.hotbar; s < inv.armor; s++) if (inv.item[s] === item) return s;
+      let from = -1, to = -1;
+      for (let s = 0; s < inv.hotbar && from < 0; s++) if (inv.item[s] === item) from = s;
+      for (let s = inv.hotbar; s < inv.armor && to < 0; s++) if (inv.item[s] === 0) to = s;
+      return from >= 0 && to >= 0 && items.move(rec, from, rec, to, inv.count[from]!) > 0 ? to : -1;
+    };
+    const hold = (pid: number, item: number) => {
+      const rec = records.byPid.get(pid), slot = belt(pid, item);
+      if (!rec || slot < 0) return false;
+      rec.held = slot - items.inv(rec).hotbar;
+      records.dirty.add(pid);
+      this.ctx.refresh(rec);
+      return true;
+    };
+    const carry: CastCarry | undefined = death ? {
+      count: (pid, item) => {
+        const rec = records.byPid.get(pid), k = index(item);
+        return rec?.inv && k ? rec.inv.total(k) : 0;
+      },
+      ready: (pid, item) => belt(pid, index(item)) >= 0,
+      give: (pid, to, item, n) => {
+        const from = records.byPid.get(pid), into = recOf(to), k = index(item);
+        if (!from || !into || !k || !items.give(from, into, k, n)) return false;
+        if (inHand(pid) === 0 && from.held >= 0) this.ctx.refresh(from);
+        return true;
+      },
+      drop: (pid, item, n) => {
+        const rec = records.byPid.get(pid), k = index(item);
+        if (!rec?.inv || !k) return false;
+        const inv = rec.inv;
+        let left = n;
+        for (let s = inv.cap - 1; s >= 0 && left > 0; s--) {
+          if (inv.item[s] !== k) continue;
+          const take = Math.min(left, inv.count[s]!);
+          if (death.drop(rec, s, take)) left -= take;
+        }
+        return left < n;
+      },
+      lying: (x, z, r, item) => {
+        const k = item ? index(item) : 0, kind = reg.index.get("core:bag") ?? -1;
+        let best: { pid: number; x: number; z: number } | null = null, bestD = r;
+        this.near(x, z, r, (e) => {
+          if (ents.kind[e] !== kind) return;
+          const rec = records.byPid.get(ents.pid[e]!), d = Math.hypot(ents.x[e]! - x, ents.z[e]! - z);
+          if (rec?.inv && d < bestD && (k === 0 ? rec.inv.used() > 0 : rec.inv.total(k) > 0)) (best = { pid: rec.pid, x: ents.x[e]!, z: ents.z[e]! }), (bestD = d);
+        });
+        return best;
+      },
+      pickUp: (pid, bagPid, item) => {
+        const rec = records.byPid.get(pid), box = records.byPid.get(bagPid), e = ent(pid), b = ent(bagPid);
+        if (!rec || !box?.inv || e < 0 || b < 0 || box.kind !== reg.index.get("core:bag") || Math.hypot(ents.x[e]! - ents.x[b]!, ents.z[e]! - ents.z[b]!) > 3) return 0;
+        const want = item ? index(item) : 0, kinds = new Set<number>();
+        for (let s = 0; s < box.inv.cap; s++) if (box.inv.item[s] !== 0 && (want === 0 || box.inv.item[s] === want)) kinds.add(box.inv.item[s]!);
+        let took = 0;
+        for (const k of kinds) {
+          const n = box.inv.total(k);
+          if (items.give(box, rec, k, n)) took += n;
+        }
+        if (box.inv.used() === 0) death.remove(box);
+        return took;
+      },
+      holder: (item, x, z, r) => {
+        const k = index(item);
+        let best: Someone | null = null, bestD = r;
+        if (!k) return null;
+        for (const c of game.clients) {
+          if (!c?.active || c.closed || c.ent < 0 || inHand(c.pid) !== k) continue;
+          const d = Math.hypot(ents.x[c.ent]! - x, ents.z[c.ent]! - z);
+          if (d <= bestD) (best = { player: c.name }), (bestD = d);
+        }
+        for (const pid of this.stage.pids()) {
+          const e = ent(pid);
+          if (e < 0 || inHand(pid) !== k) continue;
+          const d = Math.hypot(ents.x[e]! - x, ents.z[e]! - z);
+          if (d <= bestD) (best = { pid }), (bestD = d);
+        }
+        return best;
+      },
+      where: (who) => {
+        const e = "pid" in who ? ent(who.pid) : (client(who.player)?.ent ?? -1);
+        return e >= 0 && (ents.flags[e]! & F_ALIVE) !== 0 ? { x: ents.x[e]!, z: ents.z[e]! } : null;
+      },
+      trade: (pid, player, cost, gives) => {
+        const body = records.byPid.get(pid), c = client(player), rec = c ? records.byPid.get(c.pid) : undefined;
+        if (!body || !rec) return "full";
+        for (const [item, n] of Object.entries(cost)) if (items.inv(rec).total(index(item)) < n) return `short:${item}`;
+        for (const [item, n] of Object.entries(gives)) if (items.inv(body).total(index(item)) < n) return `stock:${item}`;
+        // Paid, then given; anything that will not fit is taken back, so the trade is whole or not at all.
+        const done: [EntityRecord, EntityRecord, number, number][] = [];
+        const move = (a: EntityRecord, b: EntityRecord, item: string, n: number) => items.give(a, b, index(item), n) && done.push([a, b, index(item), n]) > 0;
+        const ok = Object.entries(cost).every(([item, n]) => move(rec, body, item, n)) && Object.entries(gives).every(([item, n]) => move(body, rec, item, n));
+        if (ok) return "";
+        for (const [a, b, k, n] of done.reverse()) items.give(b, a, k, n);
+        return "full";
+      },
+    } : undefined;
+    return { ...(carry ? { carry } : {}), ...(harvest ? { node: this.nodeView(harvest, hold) } : {}), ...(corpses ? { wild: this.wildView(corpses, mind) } : {}) };
+  }
+
+  private nodeView(harvest: Pick<Harvest, "nearest" | "strikeAs" | "field">, hold: (pid: number, item: number) => boolean): CastNode {
+    const { world, records } = this.ctx, ents = world.ents, reg = world.reg, field = harvest.field, forms = field.forms;
+    const slotOf = (key: number) => field.store.chunks[key >> 8] ?? null;
+    return {
+      nearest: (x, z, r, material, skip) => {
+        const key = harvest.nearest(x, z, r, material, skip);
+        const t = key >= 0 ? slotOf(key) : null;
+        if (!t) return null;
+        const k = key & 255, form = t.kind[k]!;
+        return { key, x: t.x[k]!, z: t.z[k]!, r: Math.max(forms.halfX[form]!, forms.halfZ[form]!) };
+      },
+      grip: (pid, material) => {
+        const rec = records.byPid.get(pid);
+        if (!rec?.inv || material === "fiber") return false;
+        const on = material === "wood" ? "wood" : "stone", inv = rec.inv;
+        let best = 0, power = 0;
+        for (let s = 0; s < inv.armor && s < inv.cap; s++) {
+          const tool = (reg.defs[inv.item[s]!] as ItemDef | undefined)?.tool;
+          if (tool?.on === on && inv.dur[s]! > 0 && tool.power > power) (best = inv.item[s]!), (power = tool.power);
+        }
+        return best !== 0 && hold(pid, best);
+      },
+      strike: (pid, key) => {
+        const rec = records.byPid.get(pid), e = records.entOf.get(pid), t = slotOf(key), k = key & 255;
+        if (!rec || e === undefined || !t || field.standing(key >> 8, k) === 0) return false;
+        const form = t.kind[k]!, reach = Math.max(forms.halfX[form]!, forms.halfZ[form]!) + 2.5;
+        if (Math.hypot(ents.x[e]! - t.x[k]!, ents.z[e]! - t.z[k]!) > reach) return false;
+        return harvest.strikeAs(rec, key >> 8, k);
+      },
+      standing: (key) => field.standing(key >> 8, key & 255) !== 0,
+    };
+  }
+
+  /** Which kinds are game: wild creatures with meat on them, by content index. */
+  private game: Uint8Array | null = null;
+
+  private wildView(corpses: Pick<Corpses, "bodies" | "struck">, mind: Creatures["mind"]): CastWild {
+    const { world, records } = this.ctx, ents = world.ents, reg = world.reg;
+    const ent = (pid: number): number => records.entOf.get(pid) ?? -1;
+    const survivor = reg.index.get("core:survivor") ?? -1;
+    if (!this.game) {
+      this.game = new Uint8Array(reg.defs.length);
+      for (let k = 0; k < reg.defs.length; k++) {
+        const def = reg.defs[k] as SpeciesDef | undefined;
+        if (def?.type === "species" && k !== this.kind && !reg.vehicle[k] && (def.drops ?? []).some((d) => d.item === "core:meat")) this.game[k] = 1;
+      }
+    }
+    const game = this.game;
+    return {
+      near: (x, z, r, kinds) => {
+        const want = kinds?.map((id) => reg.index.get(id) ?? -1);
+        const e = mind.nearWild(x, z, r, (o) => {
+          const k = ents.kind[o]!;
+          return k !== this.kind && (want ? want.includes(k) : game[k] === 1) && !records.byPid.get(ents.pid[o]!)?.dead;
+        });
+        return e < 0 ? -1 : ents.pid[e]!;
+      },
+      where: (pid) => {
+        const e = ent(pid);
+        return e >= 0 && (ents.flags[e]! & F_ALIVE) !== 0 && !records.byPid.get(pid)?.dead ? { x: ents.x[e]!, z: ents.z[e]! } : null;
+      },
+      targetOf: (pid) => {
+        const e = ent(pid), t = e >= 0 ? mind.targetOf(e) : -1;
+        return t >= 0 ? ents.pid[t]! : -1;
+      },
+      carcass: (x, z, r) => {
+        let best: { pid: number; x: number; z: number } | null = null, bestD = r;
+        for (const b of corpses.bodies.values()) {
+          if (b.e < 0 || b.left <= 0 || b.kind === this.kind || b.kind === survivor || b.rec.team !== 0) continue;
+          const d = Math.hypot(b.x - x, b.z - z);
+          if (d < bestD) (best = { pid: b.rec.pid, x: b.x, z: b.z }), (bestD = d);
+        }
+        return best;
+      },
+      butcher: (pid, carcass) => {
+        const rec = records.byPid.get(pid), e = ent(pid), b = corpses.bodies.get(carcass);
+        if (!rec || e < 0 || !b || b.e < 0 || b.left <= 0 || Math.hypot(ents.x[e]! - b.x, ents.z[e]! - b.z) > 3.5) return false;
+        const inv = rec.inv, tool = inv && inv.hotbar >= 0 && rec.held >= 0 ? inv.item[inv.hotbar + rec.held]! : 0;
+        const w = (reg.defs[tool] as ItemDef | undefined)?.weapon;
+        return corpses.struck(rec, b.e, w?.kind === "melee" ? (w.damage ?? 10) : 10, tool);
+      },
+    };
+  }
+
+  /** Calls `each` with every entity in the chunks within r metres of (x, z). */
+  private near(x: number, z: number, r: number, each: (e: number) => void): void {
+    const { world } = this.ctx, ents = world.ents, dims = world.dims;
+    const span = Math.ceil(r / CHUNK_SIZE), ccx = Math.floor(x / CHUNK_SIZE), ccz = Math.floor(z / CHUNK_SIZE);
+    for (let cz = Math.max(0, ccz - span); cz <= Math.min(dims.chunksZ - 1, ccz + span); cz++) {
+      for (let cx = Math.max(0, ccx - span); cx <= Math.min(dims.chunksX - 1, ccx + span); cx++) {
+        for (let i = ents.chunkHead[cz * dims.chunksX + cx]!; i >= 0; i = ents.next[i]!) each(i);
+      }
+    }
+  }
+
   private bodyView(): CastBodies {
     const { world, records, creatures, emotes, chat, items } = this.ctx, ents = world.ents, reg = world.reg, mind = creatures.mind;
     const ent = (pid: number): number => records.entOf.get(pid) ?? -1;
@@ -693,6 +920,7 @@ export class CastHost {
     return {
       gun,
       bag,
+      ...this.workView(),
       spawn: (c: Character, a: Archetype, x: number, z: number, yaw: number): number => {
         // Not inside a parked car or another body.
         if (!this.ctx.urban.roomFor(this.kind, x, z)) return -1;

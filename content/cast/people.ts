@@ -48,6 +48,8 @@ const FOLK = {
   friend: ["Hey! Leave them alone!", "Is this one bothering you?", "Back off. Now."],
 };
 
+export const FOLK_LINES: Archetype["lines"] = FOLK;
+
 /** Small bags of what everyday people carry: what a robbed one hands over, and part of what a killed one leaves. */
 const POCKETS: BagLine[] = [{ item: "core:berry", n: [2, 6] }, { item: "core:fiber", n: [1, 4], chance: 0.5 }, { item: "core:jerky", n: [1, 1], chance: 0.3 }];
 const GANG_BAG: BagLine[] = [{ item: "core:narcotic", n: [1, 2], chance: 0.5 }, { item: "core:ingot", n: [1, 2], chance: 0.3 }, { item: "core:gunpowder", n: [2, 5], chance: 0.3 }];

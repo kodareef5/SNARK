@@ -881,6 +881,7 @@ drive. The machine was shared and busy, so read the times as upper bounds.
 | Carried at 30 m/s into 200 standing | 0.07 / 0.11 | 0.01 / 0.01 | 0.01 / 0.02 | 0.03 / 0.04 | 75.3% | | 132; 0 | 2.6 |
 | 20 of Cast's cars on loops | 0.54 / 1.25 | 0.00 / 0.00 | 0.01 / 0.74 | 0.01 / 0.03 | 0% | 1.00 | 21; 21 | 5.7 |
 | 8 officers firing 40 m from 200 standing (2026-11-27, load 100) | 0.51 / 0.71 | 0.11 / 0.15 | 0.04 / 0.14 | 0.27 / 0.33 | 10.4% | 1.14 | 197; 189 | 32.3 |
+| 40 at work (24 felling, 8 mining, 8 hunting dodos) by 200 standing, on ground with trees and rocks (2026-11-27, load 9; 457 swings, 25 rounds) | 0.54 / 2.28 | 0.06 / 0.51 | 0.04 / 1.70 | 0.18 / 0.27 | 0% | 1.00 | 240; 24 | 11.3 |
 | Beach day Cast fills itself, rare: 7 asked (2026-11-27, load 4) | 0.01 / 0.04 | 0.00 / 0.00 | 0.00 / 0.02 | 0.00 / 0.00 | 0% | 1.00 | 5; 5 | 2.5 |
 | Beach day, slow: 22 asked | 0.03 / 0.06 | 0.01 / 0.01 | 0.00 / 0.02 | 0.01 / 0.01 | 0% | 1.00 | 14; 12 | 4.6 |
 | Beach day, medium: 64 asked | 0.06 / 0.10 | 0.02 / 0.03 | 0.01 / 0.03 | 0.01 / 0.02 | 0% | 1.00 | 40; 21 | 8.2 |

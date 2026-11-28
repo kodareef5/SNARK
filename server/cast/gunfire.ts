@@ -23,6 +23,8 @@ export interface Gunfire {
   seconds: number;
   /** It aims to miss (shots flying wide). */
   wide: boolean;
+  /** It hunts game: no hostility setting holds it, and it holds fire past any of the stage's people as past survivors. */
+  game?: boolean;
   /** The tick it may next set off after its foe, when it cannot shoot from here. */
   chaseAt: number;
   standing: boolean;
@@ -40,10 +42,10 @@ const BURST: [number, number] = [2, 4], PAUSE: [number, number] = [0.9, 2.2], DR
 const WIDE: [number, number] = [5, 9];
 
 /** A new gunfight with a foe: the first shot after a moment to aim. */
-export function gunfire(foe: Foe, tick: number, rng: Rng, rate: number, opts: { seconds?: number; wide?: boolean } = {}): Gunfire {
+export function gunfire(foe: Foe, tick: number, rng: Rng, rate: number, opts: { seconds?: number; wide?: boolean; game?: boolean } = {}): Gunfire {
   return {
     foe, burst: burst(rng), next: tick + Math.round(rng.range(DRAW[0], DRAW[1]) * rate), reloaded: 0, fired: 0, until: Infinity,
-    seconds: opts.seconds ?? 0, wide: !!opts.wide, chaseAt: 0, standing: false,
+    seconds: opts.seconds ?? 0, wide: !!opts.wide, chaseAt: 0, standing: false, ...(opts.game ? { game: true } : {}),
   };
 }
 
@@ -72,7 +74,7 @@ export function gunfight(b: Body, api: StageApi, g: Gunfire): "on" | "done" | "e
   const held = gun?.held(b.pid);
   if (!gun || !held) return "empty";
   const tick = api.tick, rate = api.world.rate, cast = api.cast;
-  if (cast.settings.hostility < 1 || tick > g.until) return "done";
+  if ((cast.settings.hostility < 1 && !g.game) || tick > g.until) return "done";
   if ("player" in g.foe && cast.spared(g.foe.player, tick)) return "done";
   const at = api.bodies.at(b.pid);
   const m = gun.mark(g.foe);
@@ -107,10 +109,11 @@ export function gunfight(b: Body, api: StageApi, g: Gunfire): "on" | "done" | "e
   }
   api.bodies.face(b.pid, m.x, m.z);
   // Nobody fires where no survivor is near: nothing is shot down out of sight.
-  if (tick < g.next || !api.world.seen(at.x, at.z) || !clear(api, b, g.foe, at, m)) return "on";
+  if (tick < g.next || !api.world.seen(at.x, at.z) || !clear(api, b, g.foe, at, m) || (g.game && !clearOfPeople(api, b, at, m))) return "on";
   const own = gun.mark({ pid: b.pid });
   const skill = cast.people.archetype(b.c.archetype)?.aim ?? 0.2;
-  const err = aimError(skill, d, m.speed, own?.speed ?? 0);
+  // Game standing still takes a hunter's slow, rested shot.
+  const err = aimError(skill, d, m.speed, own?.speed ?? 0) * (g.game && m.speed < 0.5 ? 0.5 : 1);
   const wide = g.wide ? (api.rng.float() < 0.5 ? -1 : 1) * api.rng.range(WIDE[0], WIDE[1]) : 0;
   if (!gun.fire(b.pid, m.x, m.y, m.z, wide + gauss(api.rng) * err, gauss(api.rng) * err * 0.6)) return "on";
   if (g.fired++ === 0 && g.seconds > 0) g.until = tick + Math.round(g.seconds * rate);
@@ -135,6 +138,19 @@ function clear(api: StageApi, b: Body, foe: Foe, at: { x: number; z: number }, m
     if (part.role !== b.part?.role && !(b.car >= 0 && api.byPid.get(part.pid)?.car === b.car)) continue;
     const o = api.bodies.at(part.pid);
     if (o && inLine(o.x, o.z, 2, SIDE_M)) return false;
+  }
+  return true;
+}
+
+/** None of the stage's people but the shooter stands near the line of fire, out to PAST_M past the mark. */
+function clearOfPeople(api: StageApi, b: Body, at: { x: number; z: number }, m: { x: number; z: number }): boolean {
+  const dx = m.x - at.x, dz = m.z - at.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
+  for (const o of api.byPid.values()) {
+    if (o === b) continue;
+    const p = api.bodies.at(o.pid);
+    if (!p) continue;
+    const px = p.x - at.x, pz = p.z - at.z, along = px * ux + pz * uz;
+    if (along > -0.5 && along < d + PAST_M && Math.abs(px * uz - pz * ux) < CLEAR_M) return false;
   }
   return true;
 }

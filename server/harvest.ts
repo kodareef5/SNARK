@@ -10,7 +10,7 @@ import { Rng } from "../shared/rng.ts";
 import { GAME_HOUR_TICKS } from "../shared/sim/lazy.ts";
 import { leftAtPeriod } from "../shared/sim/breeding.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
-import { chunkCount, chunkCx, chunkCz, TICK_RATE } from "../shared/coords.ts";
+import { CHUNK_SIZE, chunkCount, chunkCx, chunkCz, TICK_RATE } from "../shared/coords.ts";
 import type { NodeField, NodeSpot, NodeSource } from "../shared/world/nodes.ts";
 import { HIT_NODE, castWorld, lookDirection, rayHit } from "../shared/world/ray.ts";
 import { ROLE_FOUNDATION, ROLE_PILLAR } from "../shared/world/snap.ts";
@@ -55,6 +55,10 @@ interface Touched {
 }
 
 const HARVEST = event("harvest");
+
+/** What a node gives a worker who looks for one (Harvest.nearest): a tree's wood, a rock's stone, a bush's fiber, ore. */
+export type Gathered = "wood" | "stone" | "fiber" | "metal";
+const GIVES: Record<Gathered, number> = { wood: 1, stone: 2, fiber: 4, metal: 8 };
 
 export class Harvest {
   readonly field: NodeField;
@@ -194,6 +198,47 @@ export class Harvest {
   /** A mounted browser shares the same node, loot and regrowth state as a survivor picking the bush. */
   browse(mount: EntityRecord, chunk: number, index: number): boolean {
     return this.hit(mount, chunk, index, true);
+  }
+
+  /** A body no client runs (one of Cast's people) works a node: picks it if it is a bush, else strikes it with what it holds. */
+  strikeAs(rec: EntityRecord, chunk: number, index: number): boolean {
+    const kind = this.field.standing(chunk, index);
+    return kind !== 0 && this.hit(rec, chunk, index, (this.world.reg.defs[kind] as NodeDef).material === undefined);
+  }
+
+  /** Per content index, what a node of it gives: GIVES_ bits. */
+  private gives: Uint8Array | null = null;
+
+  /**
+   * The nearest standing node within r metres of (x, z) that gives `what` and that `skip` does not pass over, as
+   * chunk * 256 + slot, or -1. Only chunks a survivor holds have standing nodes. Looks at 2r / 64 + 2 chunks a side at most.
+   */
+  nearest(x: number, z: number, r: number, what: Gathered, skip?: (key: number) => boolean): number {
+    const reg = this.world.reg, dims = this.world.dims, forms = this.field.forms, bit = GIVES[what];
+    if (!this.gives) {
+      this.gives = new Uint8Array(reg.defs.length);
+      for (let k = 0; k < reg.defs.length; k++) {
+        const def = reg.defs[k];
+        if (def?.type !== "node") continue;
+        const ore = def.yields.some((y) => y.item === "core:ore" && y.min >= 1);
+        this.gives[k] = def.material === "wood" ? GIVES.wood : def.material === "stone" ? GIVES.stone | (ore ? GIVES.metal : 0) : def.material === undefined ? GIVES.fiber : 0;
+      }
+    }
+    let best = -1, bestD = r * r;
+    const lo = (v: number) => Math.max(0, Math.floor((v - r) / CHUNK_SIZE)), hi = (v: number, n: number) => Math.min(n - 1, Math.floor((v + r) / CHUNK_SIZE));
+    for (let cz = lo(z); cz <= hi(z, dims.chunksZ); cz++) {
+      for (let cx = lo(x); cx <= hi(x, dims.chunksX); cx++) {
+        const chunk = cz * dims.chunksX + cx, t = this.field.store.chunks[chunk];
+        if (!t) continue;
+        for (let k = 0; k < t.high; k++) {
+          const form = t.kind[k]!;
+          if (form === 0 || forms.depleted[form] === 1 || (this.gives[forms.kind[form]!]! & bit) === 0) continue;
+          const d = (t.x[k]! - x) ** 2 + (t.z[k]! - z) ** 2;
+          if (d < bestD && !skip?.(chunk * 256 + k)) (best = chunk * 256 + k), (bestD = d);
+        }
+      }
+    }
+    return best;
   }
 
   private hit(rec: EntityRecord | undefined, chunk: number, index: number, byHand: boolean): boolean {
