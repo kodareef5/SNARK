@@ -8,6 +8,7 @@ import { DRAW_SKINNED } from "../../client/core/render/packet.ts";
 import { Scene } from "../../client/core/render/scene.ts";
 import "../../client/core/render/city-late.ts";
 import { RemoteSample } from "../../client/core/session.ts";
+import { SOURCE_BODY, type ShotSource } from "../../client/core/emitters.ts";
 import { Pose, sampleClip, type Clip } from "../../shared/anim/clip.ts";
 import { B_HAND_L, B_HAND_R, B_LOWER_ARM_L, B_PROP_L, B_PROP_R, B_SHOULDER_R, B_UPPER_ARM_L, B_UPPER_ARM_R, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { AnimState, LAUNCHER_AT_MUZZLE, LAUNCHER_FETCHED, LAUNCHER_HOME, humanPose } from "../../shared/anim/pose.ts";
@@ -144,9 +145,10 @@ test("a held launcher's muzzle and vent follow the prop bone it hangs on", () =>
     const ok = d.scene.characters.heldPoint(77, HELD_MUZZLE, m) && d.scene.characters.heldPoint(77, HELD_VENT, v);
     // The body its shot would leave is found by where its eye is.
     const near = [0, 0, 0];
-    expect(d.scene.characters.heldNear(100, 1.62, 100, HELD_MUZZLE, near)).toBe(true);
+    const from = (x: number): ShotSource => ({ kind: SOURCE_BODY, id: -1, own: false, ammo: 0, x, y: 1.62, z: 100 });
+    expect(d.scene.characters.firedFrom(from(100), HELD_MUZZLE, near)).toBe(true);
     expect(near).toEqual(m);
-    expect(d.scene.characters.heldNear(110, 1.62, 100, HELD_MUZZLE, near)).toBe(false);
+    expect(d.scene.characters.firedFrom(from(110), HELD_MUZZLE, near)).toBe(false);
     expect(d.scene.characters.heldPoint(78, HELD_MUZZLE, near)).toBe(false);
     return { m, v, ok };
   };
