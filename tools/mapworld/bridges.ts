@@ -1,5 +1,5 @@
 import { frame as packedFrame, frameOf as packedFrameOf } from "../../shared/world/frame.ts";
-import { RUIN_SHAPES, type RuinShape } from "../../content/ruins.ts";
+import { pieceMiddle, RUIN_SHAPES, type RuinShape } from "../../content/ruins.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { binKey } from "./raster.ts";
@@ -21,7 +21,8 @@ export interface BridgeRecord {
   approaches: number;
   entrances: RoadEntrance[];
 }
-export interface Corridor { a: Point; b: Point; width: number; low: number; high: number; }
+/** A way kept clear through what is built after the bridges; `deck` for a deck's own, which a building is opened round (deckCut). */
+export interface Corridor { a: Point; b: Point; width: number; low: number; high: number; deck?: boolean }
 export const worldFrame = (grid: Pick<Grid, "sizeX" | "sizeZ">): Frame => ({ x: 0, z: 0, yaw: 0, c: 1, s: 0, width: grid.sizeX, depth: grid.sizeZ, rings: [] });
 /** Of a way's deck points, so many to one place it can be swum under: 94.5 m. */
 const SWIM_EVERY = 27;
@@ -434,7 +435,7 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
     else {
       for (let k = 1; k < deck.length; k++) {
         const a = deck[k - 1]!; const b = deck[k]!; if (a.gap || b.gap) continue;
-        corridors.push({ a: [a.x, a.z], b: [b.x, b.z], width: p.width + 2, low: Math.min(a.y, b.y) - .5, high: Math.max(a.y, b.y) + 3.5 });
+        corridors.push({ a: [a.x, a.z], b: [b.x, b.z], width: p.width + 2, low: Math.min(a.y, b.y) - .5, high: Math.max(a.y, b.y) + 3.5, deck: true });
       }
       if (p.way.kind === "road_bridge" && !/^(footway|cycleway|pedestrian|path|steps|bridleway)$/.test(p.way.class ?? "")) {
         record.entrances = roadEntrances(site, deck, rows, p.width);
@@ -465,10 +466,13 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
   return { records, corridors, outlines };
 }
 
+/** Whether a deck's corridor passes through a building of `height` on `base`, which deckCut opens rather than a hole. */
+export const throughDeck = (r: Corridor, base: number, height: number): boolean => r.deck === true && r.high >= base && r.low < base + height;
+
 export function bridgeHoles(frame: Frame, corridors: readonly Corridor[], base: number, height: number): Frame {
   const rings = [...frame.rings];
   for (const r of corridors) {
-    if (r.high < base || r.low > base + height + 2.5) continue;
+    if (r.high < base || r.low > base + height + 2.5 || throughDeck(r, base, height)) continue;
     const local = ([x, z]: Point): Point => [(x - frame.x) * frame.c - (z - frame.z) * frame.s, (x - frame.x) * frame.s + (z - frame.z) * frame.c];
     const a = local(r.a); const b = local(r.b); const margin = r.width / 2 + 1;
     if (Math.min(a[0], b[0]) > frame.width / 2 + margin || Math.max(a[0], b[0]) < -frame.width / 2 - margin || Math.min(a[1], b[1]) > frame.depth / 2 + margin || Math.max(a[1], b[1]) < -frame.depth / 2 - margin) continue;
@@ -477,6 +481,97 @@ export function bridgeHoles(frame: Frame, corridors: readonly Corridor[], base: 
     rings.push([[a[0] - dx - dz * margin, a[1] - dz + dx * margin], [b[0] + dx - dz * margin, b[1] + dz + dx * margin], [b[0] + dx + dz * margin, b[1] + dz - dx * margin], [a[0] - dx + dz * margin, a[1] - dz - dx * margin]]);
   }
   return { ...frame, rings };
+}
+
+/** Metres under a deck's underside a floor needs for a body to stand on it: nearer, it is in the deck's way. */
+const BODY = 2.5;
+/** Metres on the plan from an upright beside a deck within which what is over the deck stays: a bay. */
+const HOLD = 8;
+const STAIR_SHAPES = new Set(["flight", "step", "landing"]);
+
+export interface DeckCut { pieces: number; over: number; kept: number; stairs: number; rooms: number; doors: number }
+
+/** What deckCut took from the buildings the city kept, summed, and its line for the build's log. */
+export function deckTally(): { add: (cut: DeckCut) => void; line: () => string } {
+  const sum = { buildings: 0, pieces: 0, over: 0, kept: 0, stairs: 0, rooms: 0, doors: 0 };
+  return {
+    add: (cut) => { if (cut.pieces === 0) return; sum.buildings++; for (const k of Object.keys(cut) as (keyof DeckCut)[]) sum[k] += cut[k]; },
+    line: () => `ruins: ${sum.buildings} buildings opened round a deck through them: ${sum.pieces} pieces in its way taken out, ${sum.kept} kept over it and ${sum.over} with no upright beside it; ${sum.stairs} stairs, ${sum.rooms} rooms or ways out and ${sum.doors} doors gone with them`,
+  };
+}
+
+/**
+ * Opens a laid building where a deck passes through it. What stands in the deck's corridor from a body's height under its
+ * underside to its headroom is taken out. What is over that stays where an upright of the building's own stands beside the
+ * deck at its height within HOLD, as storeys stay over a street through a building; else it goes too. A stair that lost a
+ * flight goes whole with its route; a room or a way out that lost its floor, and a door in the deck's way, go too.
+ */
+export function deckCut(m: Mason, corridors: readonly Corridor[], height: number): DeckCut {
+  const tally: DeckCut = { pieces: 0, over: 0, kept: 0, stairs: 0, rooms: 0, doors: 0 };
+  const rects = corridors.filter((c) => throughDeck(c, m.base, height)).map((c) => {
+    const dx = c.b[0] - c.a[0], dz = c.b[1] - c.a[1], l = Math.hypot(dx, dz) || 1;
+    return { x: (c.a[0] + c.b[0]) / 2, z: (c.a[1] + c.b[1]) / 2, ux: dx / l, uz: dz / l, long: l / 2 + 1, half: c.width / 2, low: c.low - BODY, high: c.high };
+  });
+  if (!rects.length) return tally;
+  type Rect = (typeof rects)[number];
+  const boxes = m.pieces.map((p) => {
+    const shape = p.kind.split("_")[1] as RuinShape, dims = RUIN_SHAPES[shape] ?? [2, 1.5, 2], a = p.yaw * Math.PI / 180;
+    const middle = RUIN_SHAPES[shape] ? pieceMiddle(shape, p.y) : p.y + dims[1] / 2;
+    return { x: p.x, z: p.z, c: Math.cos(a), s: Math.sin(a), w: dims[0] / 2, d: dims[2] / 2, foot: middle - dims[1] / 2, top: middle + dims[1] / 2, shape: shape as string, tall: dims[1] };
+  });
+  type Box = (typeof boxes)[number];
+  // Separating axes of a piece's turned box and a corridor's on the plan: its own two and the corridor's two.
+  const crosses = (b: Box, r: Rect): boolean => {
+    const dx = b.x - r.x, dz = b.z - r.z;
+    for (const [nx, nz] of [[b.c, -b.s], [b.s, b.c], [r.ux, r.uz], [-r.uz, r.ux]] as const) {
+      const box = b.w * Math.abs(b.c * nx - b.s * nz) + b.d * Math.abs(b.s * nx + b.c * nz);
+      const corridor = r.long * Math.abs(r.ux * nx + r.uz * nz) + r.half * Math.abs(r.ux * nz - r.uz * nx);
+      if (Math.abs(dx * nx + dz * nz) >= box + corridor - .01) return false;
+    }
+    return true;
+  };
+  const inside = (r: Rect, x: number, z: number): boolean => Math.abs((x - r.x) * r.ux + (z - r.z) * r.uz) <= r.long && Math.abs((z - r.z) * r.ux - (x - r.x) * r.uz) <= r.half;
+  const gone = new Uint8Array(m.pieces.length), over = new Int32Array(m.pieces.length).fill(-1);
+  boxes.forEach((b, i) => { if (rects.some((r) => b.top > r.low + .01 && b.foot < r.high - .01 && crosses(b, r))) gone[i] = 1; });
+  tally.pieces = gone.reduce((n, g) => n + g, 0);
+  boxes.forEach((b, i) => { if (!gone[i]) over[i] = rects.findIndex((r) => b.foot >= r.high - .01 && crosses(b, r)); });
+  // The building's own uprights beside the deck at its height: walls, piers, fins and panels, out of every corridor.
+  const upright = (b: Box): boolean => b.tall >= 2 && !b.shape.startsWith("floor") && !STAIR_SHAPES.has(b.shape) && !/^z(roof|pitch)/.test(b.shape);
+  const beside = boxes.filter((b, i) => !gone[i] && over[i] < 0 && upright(b) && !rects.some((r) => crosses(b, r)));
+  boxes.forEach((b, i) => {
+    const r = rects[over[i]!];
+    if (!r) return;
+    const held = beside.some((u) => u.foot < r.high && u.top > r.low && Math.hypot(u.x - b.x, u.z - b.z) - Math.hypot(u.w, u.d) - Math.hypot(b.w, b.d) <= HOLD);
+    if (held) tally.kept++; else { gone[i] = 1; tally.over++; }
+  });
+  const index = new Map(m.pieces.map((p, i) => [p, i]));
+  for (const group of m.assemblies) if (group.some((p) => gone[index.get(p) ?? -1])) for (const p of group) { const i = index.get(p); if (i !== undefined) gone[i] = 1; }
+  // A stair that lost a piece goes whole, with its route: its flights, steps and landings in its tile.
+  const tiles: { x: number; z: number; c: number; s: number }[] = [];
+  for (let k = m.routes.length - 1; k >= 0; k--) {
+    const route = m.routes[k]!, a = route.yaw * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    const own = m.pieces.map((p, i) => (STAIR_SHAPES.has(boxes[i]!.shape) && Math.abs((p.x - route.x) * c - (p.z - route.z) * s) <= 4.2 && Math.abs((p.x - route.x) * s + (p.z - route.z) * c) <= 4.2 ? i : -1)).filter((i) => i >= 0);
+    if (!own.some((i) => gone[i])) continue;
+    for (const i of own) gone[i] = 1;
+    m.routes.splice(k, 1); m.stairsAt.splice(k, 1); tiles.push({ x: route.x, z: route.z, c, s }); tally.stairs++;
+  }
+  if (tally.stairs && !m.routes.length) m.roof = false;
+  const inStair = (p: { x: number; z: number }): boolean => tiles.some((t) => Math.abs((p.x - t.x) * t.c - (p.z - t.z) * t.s) <= 4.2 && Math.abs((p.x - t.x) * t.s + (p.z - t.z) * t.c) <= 4.2);
+  const inWay = (p: { x: number; y: number; z: number }): boolean => rects.some((r) => p.y >= r.low && p.y <= r.high && inside(r, p.x, p.z));
+  const floors = boxes.map((b, i) => ({ b, i })).filter(({ b }) => b.shape.startsWith("floor") || b.shape === "landing");
+  const onFloor = (b: Box, p: { x: number; y: number; z: number }): boolean => {
+    const dx = p.x - b.x, dz = p.z - b.z;
+    return Math.abs(b.top - p.y) <= .35 && Math.abs(dx * b.c - dz * b.s) <= b.w + .2 && Math.abs(dx * b.s + dz * b.c) <= b.d + .2;
+  };
+  // A point over the ground storey whose floor went and no other is under it has lost its floor.
+  const floored = (p: { x: number; y: number; z: number }): boolean => p.y <= m.base + 1 || !floors.some(({ b, i }) => gone[i] && onFloor(b, p)) || floors.some(({ b, i }) => !gone[i] && onFloor(b, p));
+  const keeps = (points: readonly { x: number; y: number; z: number }[]): boolean => points.every((p) => !inWay(p) && !inStair(p) && floored(p));
+  for (const list of [m.rooms, m.escapes] as { points: { x: number; y: number; z: number }[] }[][]) for (let k = list.length - 1; k >= 0; k--) if (!keeps(list[k]!.points)) { list.splice(k, 1); tally.rooms++; }
+  for (let k = m.entries.length - 1; k >= 0; k--) if (inWay(m.entries[k]!)) { m.entries.splice(k, 1); tally.doors++; }
+  for (let k = m.alternatives.length - 1; k >= 0; k--) if (inWay(m.alternatives[k]!.entry) || !keeps(m.alternatives[k]!.path)) m.alternatives.splice(k, 1);
+  const kept = m.pieces.filter((_, i) => !gone[i]);
+  m.pieces.length = 0; m.pieces.push(...kept);
+  return tally;
 }
 
 export function corridorIndex(corridors: readonly Corridor[]): ((frame: Frame) => Corridor[]) & { add: (c: Corridor) => void; some: (frame: Frame, test: (c: Corridor) => boolean) => boolean } {
