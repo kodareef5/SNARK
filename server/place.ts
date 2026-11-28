@@ -1,6 +1,7 @@
 // Where a body may be put, and where one found inside something is set. Nodes join the collision world only round players, so a
 // place is also tested against the nodes the map puts in chunks nobody has loaded, as they stand.
 
+import { fieldAcross } from "../shared/sim/field-set.ts";
 import { CHUNK_SIZE, chunkCount, chunkCx, chunkCz, type MapDims } from "../shared/coords.ts";
 import { TAU, detCos, detSin } from "../shared/math/scalar.ts";
 import { MODE_GHOST, stanceHeight } from "../shared/sim/character.ts";
@@ -112,6 +113,19 @@ export function placeFree(world: ServerWorld, x: number, y: number, z: number, r
   return capsuleFree(world, x, y, z, r, h) && !(world.unloaded?.meets(x, y, z, r, h) ?? false);
 }
 
+/**
+ * Whether setting a body of team `team` from (x0, y0, z0) to (x1, y1, z1), outside its own step (a dismount, a drop, a
+ * seat's exit), takes it across a shell it does not pass: such a place is not free for it.
+ */
+export function shellBetween(world: ServerWorld, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, h: number, team: number): boolean {
+  const t = world.shells;
+  if (!t || t.rows === 0) return false;
+  const mx = (x0 + x1) * 0.5, my = (y0 + y1) * 0.5 + h * 0.5, mz = (z0 + z1) * 0.5;
+  const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+  const set = t.gather(mx, my, mz, Math.sqrt(dx * dx + dy * dy + dz * dz) * 0.5 + h + r + 1, world.tick, team);
+  return set !== null && fieldAcross(set, x0, y0, z0, x1, y1, z1, r, h);
+}
+
 /** Metres from a body that freePlace tries places at, finely at first. */
 const RINGS = [0, 0.05, 0.1, 0.15, 0.25, 0.35, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 10, 12, 14, 16];
 /** Places tried on each ring. */
@@ -131,7 +145,7 @@ const found = new Found();
  * one, is not set through it. Places are tried on rings out to 16 m, on the ground for a body on the ground and else at
  * its own height or on the ground above it, first on the side the deepest box it is in would push it out, and the nearest
  * by straight distance is taken, but a place on ground too steep for `slopeCos`, where it would slide, only if there is no
- * other. Fills `freeAt` and returns true, or false if there is none.
+ * other. Nor is it set across a shell `team` does not pass. Fills `freeAt` and returns true, or false if there is none.
  */
 export function freePlace(world: ServerWorld, x: number, y: number, z: number, r: number, h: number, team: number, climb: number, slopeCos: number): boolean {
   const hf = world.hf;
@@ -150,7 +164,7 @@ export function freePlace(world: ServerWorld, x: number, y: number, z: number, r
       const ground = groundUnder(hf, px, pz, r);
       const py = onGround || ground > y ? ground : y;
       const d = Math.hypot(ring, py - y) + (py === ground && !groundStands(slopeCos) ? SLIDES : 0);
-      if (d >= best || !placeFree(world, px, py, pz, r, h) || !clearWay(world, x, y, z, px, py, pz, r, h, team, climb)) continue;
+      if (d >= best || !placeFree(world, px, py, pz, r, h) || !clearWay(world, x, y, z, px, py, pz, r, h, team, climb) || shellBetween(world, x, y, z, px, py, pz, r, h, team)) continue;
       best = d;
       freeAt.x = px;
       freeAt.y = py;

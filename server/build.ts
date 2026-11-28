@@ -1,6 +1,7 @@
 // Judges every build request. The client names a frame and a slot's key, and the server works out the pose and every check from its own rows (shared/world/lattice/place.ts).
 // A door opens by becoming another kind in the same place. Locks, PINs and box contents are a record beside the row (server/fixtures.ts).
 
+import { shellBetween } from "./place.ts";
 import type { Holders } from "./holders.ts";
 import { STRUCT_UNITS } from "../shared/coords.ts";
 import type { StructureDef } from "../shared/content/defs.ts";
@@ -205,6 +206,7 @@ export class Build {
       heightAt,
       body: (kind, x, y, z, yaw, tw) => this.bodyIn(kind, x, y, z, yaw, tw),
       enemy: (x, z, out) => this.enemyNear(this.team, x, z) && (this.enemyGap(this.team, x, z, out), true),
+      shell: (x, y, z, reach) => world.shells?.holds(x, y, z, reach, world.tick, this.team) ?? false,
       full: (x, z, out) => {
         const cap = ctx.rules.num("TheMaxStructuresInRange");
         const have = cap > 0 ? world.claims.near(x, z) : 0;
@@ -414,13 +416,13 @@ export class Build {
           const pz = bz + dz * step * n;
           const py = Math.max(groundUnder(world.hf, px, pz, r), by);
           // The piece is not built yet, so this asks only about what stands there already.
-          if (!capsuleFree(world, px, py, pz, r, h)) break;
+          if (!capsuleFree(world, px, py, pz, r, h) || shellBetween(world, bx, by, bz, px, py, pz, r, h, ents.team[i]!)) break;
           if (capsuleKind(reg.parts, kind, x, y, z, yaw, tw, px, py, pz, r, h, SKIN)) continue;
           ents.setPosition(i, px, py, pz);
           moved = true;
         }
       }
-      if (!moved && capsuleFree(world, bx, top, bz, r, h)) {
+      if (!moved && capsuleFree(world, bx, top, bz, r, h) && !shellBetween(world, bx, by, bz, bx, top, bz, r, h, ents.team[i]!)) {
         ents.setPosition(i, bx, top, bz);
         moved = true;
       }
@@ -549,7 +551,7 @@ export class Build {
       for (let n = 1; n <= most; n++) {
         const px = bx + dx * step * n, pz = bz + dz * step * n;
         const py = Math.max(groundUnder(world.hf, px, pz, r), by);
-        if (!capsuleFree(world, px, py, pz, r, h)) break;
+        if (!capsuleFree(world, px, py, pz, r, h) || shellBetween(world, bx, by, bz, px, py, pz, r, h, ents.team[i]!)) break;
         if (capsuleKind(parts, kind, x, y, z, yaw, tw, px, py, pz, r, h, slack)) continue;
         ents.setPosition(i, px, py, pz);
         ents.vx[i] = ents.vy[i] = ents.vz[i] = 0;

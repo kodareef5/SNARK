@@ -19,6 +19,9 @@ import type { Client, GameServer } from "./game.ts";
 import type { EntityRecord, Records } from "./records.ts";
 import type { ServerWorld } from "./world.ts";
 import type { Items } from "./items.ts";
+import { placeFree } from "./place.ts";
+import { MODE_GHOST } from "../shared/sim/character.ts";
+import { groundUnder } from "../shared/world/collide.ts";
 
 /** What a field's pool took of a blow on row `id` at `share` of its strength; `heavy` is a blast or a missile. */
 export type FieldStrike = (id: number, src: Source, share: number, heavy: boolean, x: number, y: number, z: number) => SkyTaken;
@@ -94,6 +97,8 @@ interface Told {
   readonly standing: FieldStanding;
   /** What the standing was worked out from: the body, its team, the survivor's team, the permissions. */
   body: number;
+  /** Whether that body was a ghost, so its coming back into the world is seen. */
+  ghost: boolean;
   team: number;
   own: number;
   perms: number;
@@ -615,7 +620,7 @@ export class FieldEngine {
   private toldOf(c: Client): Told {
     let told = this.told.get(c.conn);
     if (!told) {
-      told = { version: -1, rev: new Uint32Array(FIELD_MOST), standing: new FieldStanding(), body: -2, team: -1, own: -1, perms: -1, standingSent: true, rangeAt: 0, bytes: 0 };
+      told = { version: -1, rev: new Uint32Array(FIELD_MOST), standing: new FieldStanding(), body: -2, ghost: false, team: -1, own: -1, perms: -1, standingSent: true, rangeAt: 0, bytes: 0 };
       this.told.set(c.conn, told);
     }
     return told;
@@ -677,6 +682,10 @@ export class FieldEngine {
     const own = c.ent >= 0 ? ents.team[c.ent]! : this.ctx.records.byPid.get(c.pid)?.team ?? 0;
     const team = e >= 0 ? ents.team[e]! : own;
     const perms = this.permRows > 0 ? this.ctx.permsVersion() : 0;
+    const ghost = e >= 0 && ents.mode[e] === MODE_GHOST;
+    // A body come into the world (a login, a ghost ending) inside a shell it does not pass is set outside, where asked.
+    if (t.rows > 0 && e >= 0 && !ghost && (told.body !== e || told.ghost) && c.drive < 0) this.eject(e, own);
+    told.ghost = ghost;
     if (told.version === t.version && told.body === e && told.team === team && told.own === own && told.perms === perms) return;
     [told.body, told.team, told.own, told.perms] = [e, team, own, perms];
     const want = this.want;
@@ -695,6 +704,38 @@ export class FieldEngine {
     if (told.standing.same(want)) return;
     told.standing.set(want, now);
     told.standingSent = false;
+  }
+
+  /** Sets body `e` of team `team` outside each standing shell that ejects, holds it, and that it does not pass. */
+  private eject(e: number, team: number): void {
+    const t = this.table;
+    const world = this.ctx.world;
+    const ents = world.ents;
+    const reg = world.reg;
+    const kind = ents.kind[e]!;
+    const r = reg.bodyRadius[kind]!, h = reg.bodyHeight[kind]!;
+    const ids: number[] = [];
+    t.at(ents.x[e]!, ents.y[e]! + h * 0.5, ents.z[e]!, this.now, ids);
+    for (const i of ids) {
+      const life = this.life[i];
+      if (!life?.spec.eject || !t.solid(i, this.now) || t.passes(i, team, this.now)) continue;
+      const cx = t.x[i]!, cz = t.z[i]!;
+      const R = t.radiusAt(i, this.now) + r + 0.5;
+      const bx = ents.x[e]!, bz = ents.z[e]!;
+      const base = Math.atan2(bx - cx, bz - cz);
+      // Straight out from the middle first, then round it either way.
+      for (let k = 0; k < 16; k++) {
+        const a = base + (k % 2 === 0 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 8);
+        const x = cx + Math.sin(a) * R, z = cz + Math.cos(a) * R;
+        if (x < r || z < r || x > world.hf.sizeX - r || z > world.hf.sizeZ - r) continue;
+        const y = groundUnder(world.hf, x, z, r);
+        if (!placeFree(world, x, y, z, r, h) || t.holds(x, y + h * 0.5, z, 0, this.now, team)) continue;
+        ents.setPosition(e, x, y, z);
+        ents.vx[e] = ents.vy[e] = ents.vz[e] = 0;
+        world.history.discontinuity(e);
+        break;
+      }
+    }
   }
 
   // ---- The save: every row, at the same place in the table.

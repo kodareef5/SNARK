@@ -40,6 +40,11 @@ export class ClientFields implements SessionFields {
     return bodyFields(t, b.x, b.y, b.z, reg.bodyHeight[b.kind]!, reg.bodyRadius[b.kind]!, b.vx, b.vy, b.vz, tick, 0, this.standing);
   }
 
+  holds(x: number, y: number, z: number, reach: number): boolean {
+    const t = this.table;
+    return t !== null && t.rows > 0 && t.holds(x, y, z, reach, this.s.simTick, 0, this.standing);
+  }
+
   /** The table, made for the map the session is on, as the server's is: a cell a chunk. */
   private tableFor(): Fields | null {
     const dims = this.s.world?.dims;

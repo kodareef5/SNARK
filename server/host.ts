@@ -918,7 +918,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   persistence?.sidecar("cityRegrow", cityRegrow.saved);
   const trees = harvest ? new VehicleTrees(world, harvest, combat.city, () => records.byPid.get(game.players.driving) ?? null) : null;
   if (trees) game.players.vehicleStep = trees.step;
-  const urban = new Urban({ world, game, records, items, creatures, vehicleStep: game.players.vehicleStep, rigs: opts.rigs ?? [], refresh: (rec) => refreshBody(rec), may: urbanMay, tangled: rec => entangle.tangled(rec), damage: (rec, points, by) => survival.hurt(rec, points, by), collisionDamage: (rec, points, by) => combat.vehicleHurt(rec, points, by),
+  // Nothing inside a safe field is harmed, a vehicle's blow neither.
+  const safeIn = (rec: EntityRecord): boolean => {
+    const t = combat.fields.table, e = records.entOf.get(rec.pid);
+    return t.safe > 0 && e !== undefined && t.safeAt(world.ents.x[e]!, world.ents.y[e]! + world.reg.bodyHeight[world.ents.kind[e]!]! * 0.5, world.ents.z[e]!, world.tick);
+  };
+  const urban = new Urban({ world, game, records, items, creatures, vehicleStep: game.players.vehicleStep, rigs: opts.rigs ?? [], refresh: (rec) => refreshBody(rec), may: urbanMay, tangled: rec => entangle.tangled(rec), damage: (rec, points, by) => survival.hurt(rec, points, by), collisionDamage: (rec, points, by) => (safeIn(rec) ? 0 : combat.vehicleHurt(rec, points, by)),
     mayDisplaceRider: (by, vehicle, rider) => combat.vehicleDisplaces(by, vehicle, rider),
   });
   combat.onPanelHit.on((target, panel, damage) => urban.hitPanel(target, panel, damage));
@@ -1206,7 +1211,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     const cut = t.hp[slot]! - Math.floor(world.reg.maxHp[t.kind[slot]!]! * keep);
     if (cut > 0 && world.structs.damage(ref, cut, world.tick) > 0) combat.onStructureHurt.emit(ref);
   } });
-  game.players.fieldTable = creatures.fieldTable = combat.fields.table;
+  game.players.fieldTable = creatures.fieldTable = world.shells = combat.fields.table;
   game.players.standingOf = (c) => fieldEngine.standingOf(c);
   containers.onUseBuilt = (c, ref) => build.use(c, ref);
   containers.keepsBuilt = (c, ref) => build.keeps(c, ref);

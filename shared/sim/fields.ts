@@ -6,7 +6,7 @@
 // (the `was` columns), so a shot judged at its shooter's view tick meets the field its shooter saw, with no history kept.
 
 import { TICK_RATE } from "../coords.ts";
-import { FIELD_SAFE, FIELD_STOP_IN, FIELD_STOP_OUT, OWNER_WORLD } from "./field-flags.ts";
+import { FIELD_BAR_IN, FIELD_SAFE, FIELD_STOP_IN, FIELD_STOP_OUT, OWNER_WORLD } from "./field-flags.ts";
 import { FieldSet } from "./field-set.ts";
 
 export { FieldSet } from "./field-set.ts";
@@ -554,6 +554,24 @@ export class Fields {
     set.rWas[at] = rWas;
     set.flags[at] = flags;
     set.gap[at] = gap;
+  }
+
+  /**
+   * Whether a thing reaching `reach` metres from (x, y, z), a piece to build, would stand inside or across a solid shell
+   * that bars bodies of `pass` (or of `standing` where given) at `tick`.
+   */
+  holds(x: number, y: number, z: number, reach: number, tick: number, pass: number, standing: FieldStanding | null = null): boolean {
+    if (this.rows === 0) return false;
+    const c = this.cellOf(x, z);
+    for (let k = this.head[c]!, end = this.head[c + 1]!; k < end; k++) {
+      const i = this.runs[k]!;
+      if (this.stateAt(i, tick) !== FIELD_UP || (this.flagsAt(i, tick) & FIELD_BAR_IN) === 0) continue;
+      if (standing ? standing.passes(i, tick) : this.passes(i, pass, tick)) continue;
+      const r = this.radiusAt(i, tick) + reach;
+      const mx = x - this.x[i]!, my = y - this.y[i]!, mz = z - this.z[i]!;
+      if (mx * mx + my * my + mz * mz < r * r) return true;
+    }
+    return false;
   }
 
   /** Every row whose shell holds (x, y, z) at `tick`, solid or not, any pass, into `out`; returns how many. */

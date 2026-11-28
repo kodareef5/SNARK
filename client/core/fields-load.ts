@@ -15,6 +15,8 @@ export interface SessionFields {
   read(bytes: Uint8Array): void;
   /** The shells the own body steps tick `t` against, as the server steps it; null for none. */
   near(t: number): FieldSet | null;
+  /** Whether a piece reaching `reach` metres from a point would stand in or across a shell that bars the own body. */
+  holds(x: number, y: number, z: number, reach: number): boolean;
 }
 
 /** The fields' code, once it has come: makes a session's part. */
