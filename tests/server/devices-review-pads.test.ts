@@ -17,8 +17,8 @@ function covered() {
   const away = pad(h, ada, { x: at.x + 60, z: at.z });
   const mid = onPad(h, away);
   const bob = survivor(h, "bob", { at: { x: mid.x, z: mid.z + 30 }, tribe: "Blues", items: { piece_tek_shield: 1 } });
-  put(h, bob, { x: mid.x, z: mid.z + 13 });
-  const gen = setDown(h, bob, "core:piece_tek_shield", 0, 3);
+  put(h, bob, { x: mid.x, z: mid.z + 14.5 });
+  const gen = setDown(h, bob, "core:piece_tek_shield", 0, 1.5);
   h.host.items.mint(h.host.fixtures.ensure(gen), id("core:element"), 5);
   h.run(11000);
   expect(useDevice(h, bob, gen, 2, 300)).toBe(RESULT_OK);
