@@ -586,12 +586,17 @@ async function timeWater(chrome: string): Promise<Record<string, number | string
   const vertex = `#version 300 es\nout vec3 vRel;\nflat out vec3 vColor;\nflat out int vSurface;\nflat out vec4 vFinish; flat out float vShare;\nvoid main() {\n  vec2 at = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0;\n  vRel = vec3(at.x * 200.0, -10.0, at.y * 200.0 + 220.0);\n  gl_Position = vec4(at, 0.5, 1.0);\n  vColor = vec3(0.24, 0.43, 0.67);\n  vSurface = 0; vFinish = vec4(0); vShare = 0.0;\n}`;
   const water = PROGRAMS.water!(tierOf("medium"), "rgba");
   const lit = PROGRAMS.flat!(tierOf("medium"), "rgba");
+  // Every input LIT reads past vRel and vColor, written as zero.
+  const extra = [...lit.fragment.matchAll(/^\s*(flat |smooth )?in (?:highp )?(\w+) (\w+);/gm)].filter((m) => m[3] !== "vRel" && m[3] !== "vColor");
+  const litVertex = vertex
+    .replace(/flat out int vSurface;\nflat out vec4 vFinish; flat out float vShare;\n/, extra.map((m) => `${m[1] ?? ""}out ${m[2]} ${m[3]};\n`).join(""))
+    .replace("  vSurface = 0; vFinish = vec4(0); vShare = 0.0;\n", extra.map((m) => `  ${m[3]} = ${m[2]}(0);\n`).join(""));
   const runs = [
     { name: "WATER, calm", vertex, fragment: water.fragment, samplers: water.samplers, frame: frame(true), waves: false },
     { name: "WATER, waves", vertex, fragment: water.fragment, samplers: water.samplers, frame: frame(true), waves: true },
     { name: "WATER, waves, open sea", vertex, fragment: water.fragment, samplers: water.samplers, frame: frame(false), waves: true },
     { name: "WATER, waves, 15 cm deep, foam", vertex, fragment: water.fragment, samplers: water.samplers, frame: frame(true, 0.15), waves: true },
-    { name: "LIT, hazed, same place", vertex, fragment: lit.fragment, samplers: lit.samplers, frame: frame(true), waves: false },
+    { name: "LIT, hazed, same place", vertex: litVertex, fragment: lit.fragment, samplers: lit.samplers, frame: frame(true), waves: false },
   ];
   // A nearby hull covers the view. Measure empty, touch and desktop budgets with identical pixels and wave maps.
   const close = vertex.replace("at.x * 200.0", "at.x * 7.0").replace("at.y * 200.0 + 220.0", "at.y * 6.0 + 8.0");
