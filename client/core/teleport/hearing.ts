@@ -2,7 +2,7 @@
 // lock sounds at both; at the move the near pad whooshes and the far one thumps; a cancel for a blocked far pad is heard
 // refused at the near one. At most three voices an end: the hum, and one of the others over it.
 
-import { TP_LOCK_TICKS, TP_LOOK_PLAIN, TP_WHY_BLOCKED, type TeleportEnd } from "../../../shared/net/teleport.ts";
+import { TP_LOCK_TICKS, TP_LOOK_PLAIN, TP_WHY_BLOCKED, TP_WHY_REFUSED, type TeleportEnd } from "../../../shared/net/teleport.ts";
 import { cueKey } from "../../../shared/sound/cues.ts";
 import type { Hear } from "../sound/bodies.ts";
 import type { Ear } from "../sound/mixer.ts";
@@ -56,7 +56,7 @@ export class TeleportHearing implements SoundProducer {
       if (s.cancelAt >= 0) {
         if (!(s.heard & HEARD_CANCEL)) {
           s.heard |= HEARD_CANCEL;
-          if (s.why === TP_WHY_BLOCKED && s.leaves) at(hear, who, K.refused, s.from);
+          if ((s.why === TP_WHY_BLOCKED || s.why === TP_WHY_REFUSED) && s.leaves) at(hear, who, K.refused, s.from);
         }
         continue;
       }

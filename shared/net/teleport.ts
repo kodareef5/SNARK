@@ -28,12 +28,14 @@ export const TP_LOCK_TICKS = 18;
 export const TP_MOST = 255;
 export const TP_NAME_BYTES = 32;
 
-/** Why a teleport stopped: asked, a pad gone or unpowered, its starter gone, off or hurt, the far side blocked. */
+/** Why a teleport stopped: asked, a pad gone or unpowered, its starter gone, off or hurt, the far side blocked, refused. */
 export const TP_WHY_ASKED = 0;
 export const TP_WHY_PAD = 1;
 export const TP_WHY_LEFT = 2;
 export const TP_WHY_HURT = 3;
 export const TP_WHY_BLOCKED = 4;
+/** The module would no longer let its starter go: a pad made private, a tribe left, a permission taken. */
+export const TP_WHY_REFUSED = 5;
 
 /** One end of a teleport: the middle of a pad's top, and its facing in radians. */
 export interface TeleportEnd {
