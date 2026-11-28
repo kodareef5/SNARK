@@ -142,6 +142,21 @@ test("sectors of the splash land separately and the rebound tapers to its tip", 
   expect(previous).toBe(0);
 });
 
+test("a broad cavity rebounds in three short streams around its edge", () => {
+  const size = 1.25, speed = 9, high = jetHigh(size, speed);
+  putSplash(bytes, 0, 0, 0, 0, jetFrom(size) + 0.8 * risesIn(high), size, speed, 0.34, 0, 0, 1, false);
+  const tips: number[][] = [];
+  for (let b = 0; b < 3; b++) {
+    splashVertex(out, SPLASH_COLUMN, 1, 0, 1 + 2 * b, 0, bytes, 0);
+    const x = out[0]!, y = out[1]!, z = out[2]!;
+    expect(Math.hypot(x, z)).toBeGreaterThan(size);
+    expect(y).toBeGreaterThan(0.15 * high);
+    expect(y).toBeLessThan(0.8 * high);
+    for (const tip of tips) expect(Math.hypot(x - tip[0]!, z - tip[1]!)).toBeGreaterThan(size);
+    tips.push([x, z]);
+  }
+});
+
 test("a bow sheet is thrown low, out on its side and back along the hull, and longer and higher the faster the hull", () => {
   const sheet = (speed: number, side: number, outside = 0): { top: number; back: number; out: number } => {
     // Ahead is +z; the hull's right is +x.
@@ -273,7 +288,7 @@ test("a thin entry sheet tears from the rim and its foam drains away", () => {
 
 test("the near rim has smooth folds and distant meshes shed triangles", () => {
   expect(splashMeshes().map((m) => m.id)).toEqual([...SPLASH_MESHES]);
-  expect(splashMeshes().map((m) => m.lods.map((l) => l.indices.length / 3))).toEqual([[1536, 480, 96], [252, 88, 30], [78, 28, 8]]);
+  expect(splashMeshes().map((m) => m.lods.map((l) => l.indices.length / 3))).toEqual([[1536, 480, 96], [540, 216, 90], [78, 28, 8]]);
   for (const mesh of splashMeshes()) {
     for (const level of mesh.lods) {
       expect(level.error!).toBeLessThan(0.1);
