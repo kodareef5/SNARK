@@ -136,6 +136,11 @@ export class DebugBar {
     return new NetLog({ now: () => app.nowMs }, bodyClass(app.session.registry));
   }
 
+  /** How the GPU is timed: "passes" for a timer query per pass, "frame" for one query over the whole frame, "" while it is not timed. */
+  get gpuTimed(): "" | "frame" | "passes" {
+    return this.gpuMode === 1 ? "frame" : this.gpuMode === 2 ? "passes" : "";
+  }
+
   /** Hands the frame's code the bar's hooks, or takes them back. */
   private hook(on: boolean): void {
     const app = this.app;

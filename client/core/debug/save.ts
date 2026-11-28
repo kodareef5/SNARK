@@ -7,7 +7,7 @@ import { census } from "./census.ts";
 import type { DebugBar } from "./debug.ts";
 import { EVENT_NAMES, EVENTS_KEPT, EV_TICK, causesOf, eventWords, type LagEvent } from "./events.ts";
 import { SOURCE_NAMES, ALL_SOURCES, SOURCE_SERVER, type LogLine } from "./log.ts";
-import { aimOf, pageOf, placeOf, settingsOf, skyOf, survivorOf, viewOf } from "./place.ts";
+import { aimOf, governorOf, pageOf, placeOf, settingsOf, skyOf, survivorOf, viewOf } from "./place.ts";
 import type { Picture } from "./port.ts";
 import type { ShotPose } from "./shots.ts";
 import { CAPTURE_MS, FRAME_FIELDS, SECOND_FIELDS } from "./ring.ts";
@@ -17,6 +17,8 @@ import { LANE_FRAME, MOST_SLOTS, SpanFrame } from "./spans.ts";
 export const FULL_WIDE = 2560, FULL_QUALITY = 0.85;
 /** The slowest frames whose times by slot a capture keeps. */
 const SLOWEST = 8;
+/** What a capture says of GPU ms from one timer query over the whole frame (client/core/passes.ts). */
+const GPU_FRAME_NOTE = "GPU time is from one timer query over the whole frame, as on an Apple GPU. It also counts other work on the GPU and reads 1.5 to 2 times long when frames overlap, so it is not the frame's cost. This applies to gpu in frames and gpuMs in seconds too.";
 
 /** What a capture takes of the frame the save was asked in, read straight after its draw. */
 export interface CaptureHead {
@@ -82,10 +84,12 @@ export async function saveCapture(d: DebugBar, words: string, local: boolean, fu
   // capture it holds, in ms from its start, since a ring may let go of what is older before the capture's start.
   const app = d.app, port = d.port!, from = Math.max(head.at - CAPTURE_MS, d.recordingFrom), span = Math.round(head.at - from), perf = d.perf;
   const wallFrom = head.wall - (head.at - from), since = (oldest: number, start: number): number => Math.max(0, Math.min(span, Math.round(oldest - start)));
-  const frames = perf.frames(from, head.at, from);
+  const frames = perf.frames(from, head.at, from), summary = perf.summary(from, head.at);
+  // How the GPU was timed, so a reader does not take a whole-frame query's ms on an Apple GPU as the frame's cost.
+  if (summary.gpu && d.gpuTimed !== "") Object.assign(summary.gpu, d.gpuTimed === "frame" ? { timed: d.gpuTimed, overReads: true, note: GPU_FRAME_NOTE } : { timed: d.gpuTimed });
   const perfRecord = {
     version: REPORT_VERSION, start: Math.round(from), window: { from: frames.length > 0 ? since(frames[0]![0]!, 0) : span, to: span }, fields: FRAME_FIELDS, frames,
-    secondFields: SECOND_FIELDS, seconds: perf.secondRows(from, from, head.at), summary: { ...perf.summary(from, head.at), ringMs: Math.round(d.costMs * 10000) / 10000 },
+    secondFields: SECOND_FIELDS, seconds: perf.secondRows(from, from, head.at), summary: { ...summary, ringMs: Math.round(d.costMs * 10000) / 10000 },
     worst: perf.worst(from, head.at, 20), census: [{ ...head.census, shot: -1 }], spans: spansRecord(d, from, head.at), sound: {},
   };
   const lines: LogLine[] = [];
@@ -118,7 +122,7 @@ export async function saveCapture(d: DebugBar, words: string, local: boolean, fu
   if (big) perfRecord.census[0]!.shot = pictures.length - 1;
   const s = app.session;
   const report: Report = {
-    version: REPORT_VERSION, kind: "capture", began: Math.round(wallFrom), ms: span, ...head.head, map: { id: s.world?.mapId ?? "" }, build: port.build, shots,
+    version: REPORT_VERSION, kind: "capture", began: Math.round(wallFrom), ms: span, ...head.head, governor: governorOf(app, from), map: { id: s.world?.mapId ?? "" }, build: port.build, shots,
     ...(chosenAt >= from && chosenAt <= head.at && shots.length > 0 ? { chosen: chosenOf(chosenAt - from, chosenEvent, shots) } : {}),
     text: words ? [{ at: span, line: words }] : [], voice: { segments: [] },
   };

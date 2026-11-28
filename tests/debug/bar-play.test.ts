@@ -226,6 +226,26 @@ test("a player can download the debug capture on a narrow screen without reporti
   const report = JSON.parse(capture.fields.get("report")!);
   expect(report.build).toEqual(build);
   expect(report.shots).toHaveLength(capture.pictures.length);
+  // The fake GPU is not Apple's, so the bar times it with a query per pass.
+  expect(JSON.parse(capture.fields.get("perf")!).summary.gpu.timed).toBe("passes");
+});
+
+test("a capture holds the governor's steps and says an Apple GPU was timed by one whole-frame query", async () => {
+  const h = new Harness({}, 1, 60), port = fakePort(), { app, run } = client(h, port);
+  port.page = () => ({ browser: "test", card: "ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)", format: "rgba", display: 1 });
+  app.ui.settings.debug = true;
+  const bar = await barOf(app, run);
+  await play(run, 1000);
+  const stepAt = app.nowMs - 400;
+  app.governor.steps.push({ at: stepAt, level: 1, name: "levels", why: "21 ms a frame" });
+  bar.save("", true);
+  await play(run, 200);
+  const capture = port.downloads[0]!, report = JSON.parse(capture.fields.get("report")!), perf = JSON.parse(capture.fields.get("perf")!);
+  expect(report.governor).toMatchObject({ level: app.governor.level, display: expect.any(Number), paced: 0, moved: 0, clock: expect.stringContaining("frame clock") });
+  // A step's time counts from the capture's start, like the events' times.
+  expect(report.governor.steps).toEqual([{ at: Math.round(stepAt - bar.recordingFrom), level: 1, name: "levels", why: "21 ms a frame" }]);
+  expect(report.governor.steps[0].at).toBeGreaterThan(0);
+  expect(perf.summary.gpu).toMatchObject({ timed: "frame", overReads: true, note: expect.stringContaining("not the frame's cost") });
 });
 
 test("a source-only client leaves its build unknown when the server has a sidecar", async () => {

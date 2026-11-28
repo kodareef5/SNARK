@@ -73,6 +73,17 @@ const SKY: Shape = { fields: { hour: N, sun: POINT, light: N, fog: PAIR } };
 const PAGE: Shape = {
   fields: { browser: { text: 300 }, card: { text: 200 }, dpr: N, canvas: PAIR, css: PAIR, tier: WORD, governor: { fields: { level: I, name: WORD } }, share: N, format: WORD, fps: N },
 };
+/**
+ * The governor's own record (client/core/governor.ts): its level and that level's name, the level it is held at where a
+ * page holds it, the display interval it found and the interval it found the display pacing frames at (0 for none), both
+ * in ms, how many steps it has made, and its last 64 steps. `clock` says what a step's `at` counts from.
+ */
+const GOVERNOR: Shape = {
+  fields: {
+    level: I, name: WORD, held: I, display: N, paced: N, moved: I, clock: { text: 160 },
+    steps: { list: { fields: { at: N, level: I, name: WORD, why: { text: 200 } } }, most: 64 },
+  },
+};
 export const BUILD_SHAPE: Shape = { fields: { commit: { text: 40 }, clean: B, at: { text: 40 }, wire: I } };
 /** The part of a capture a record holds, in ms from the capture's start: a ring may hold less than the capture. */
 const WINDOW: Shape = { fields: { from: N, to: N } };
@@ -93,6 +104,7 @@ export const REPORT_SHAPE: Shape = {
     map: { fields: { id: { text: 64 }, hash: I } },
     build: BUILD_SHAPE,
     page: PAGE,
+    governor: GOVERNOR,
     settings: { fields: { fov: N, resolution: I, steady: B, finishGloss: N, roadFinish: I, thirdPerson: B, snapshotBytes: I } },
     survivor: { fields: { alive: B, kind: WORD, mode: I, held: WORD, driving: WORD } },
     shots: { list: SHOT, most: SHOTS_MOST },
@@ -135,7 +147,10 @@ export const PERF_SHAPE: Shape = {
     summary: {
       fields: {
         frames: I, left: I, target: N, mean: N, middle: N, p95: N, p99: N, worst: N, worstIntervals: N, late: N, over33: N, over50: N,
-        gpu: { fields: { frames: I, middle: N, p95: N, worst: N } }, heap: N, longTasks: I, longMs: N, ringMs: N,
+        // `timed` is "passes" for one timer query per pass, summed, or "frame" for one query over the whole frame. A
+        // whole-frame query is used on an Apple GPU and over-reads (`overReads`, and `note` says by how much): these ms,
+        // the frames' `gpu` and the seconds' `gpuMs` are then not what the frame cost.
+        gpu: { fields: { frames: I, middle: N, p95: N, worst: N, timed: { oneOf: ["frame", "passes"] }, overReads: B, note: { text: 300 } } }, heap: N, longTasks: I, longMs: N, ringMs: N,
       },
     },
     worst: { list: { list: N, most: 64 }, most: 20 },
@@ -269,6 +284,7 @@ export interface Report {
   map?: { id?: string; hash?: number };
   build?: ReportBuild;
   page?: { browser?: string; card?: string; dpr?: number; canvas?: [number, number]; css?: [number, number]; tier?: string; governor?: { level?: number; name?: string }; share?: number; format?: string; fps?: number };
+  governor?: ReportGovernor;
   settings?: Record<string, number | boolean>;
   survivor?: { alive?: boolean; kind?: string; mode?: number; held?: string; driving?: string };
   shots: ReportShot[];
@@ -278,6 +294,7 @@ export interface Report {
 }
 export interface ReportShot { at?: number; w?: number; h?: number; place?: Point; camera?: Point; yaw?: number; pitch?: number; hour?: number; frameMs?: number; draws?: number; triangles?: number; shotMs?: number }
 export interface ReportBuild { commit?: string; clean?: boolean; at?: string; wire?: number }
+export interface ReportGovernor { level?: number; name?: string; held?: number; display?: number; paced?: number; moved?: number; clock?: string; steps?: { at?: number; level?: number; name?: string; why?: string }[] }
 
 /**
  * The summary of a performance record (PERF_SHAPE's). Frame times are ms. `target` is the display's interval, the
@@ -299,7 +316,7 @@ export interface PerfSummary {
   late?: number;
   over33?: number;
   over50?: number;
-  gpu?: { frames?: number; middle?: number; p95?: number; worst?: number };
+  gpu?: { frames?: number; middle?: number; p95?: number; worst?: number; timed?: "frame" | "passes"; overReads?: boolean; note?: string };
   heap?: number;
   longTasks?: number;
   longMs?: number;

@@ -2,7 +2,7 @@
 
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { captureText, checkoutBuild, type CaptureFiles } from "../server/reports.ts";
+import { captureText, checkoutBuild, governorLines, gpuTimedText, type CaptureFiles } from "../server/reports.ts";
 import { EVENTS_SHAPE, LOG_SHAPE, NET_SHAPE, REPORT_BYTES_MOST, cleanPerf, cleanRecord, cleanReport, shotFile, type PerfSummary } from "../shared/report.ts";
 
 function sourceState(clean: boolean | undefined): string {
@@ -57,6 +57,8 @@ export function captureReport(path: string, root: string): string[] {
     comparison,
     `Map ${JSON.stringify(report.map?.id ?? "unknown")}. Capture ${(report.ms ?? 0) / 1000} s.`,
     `${summary.frames ?? 0} timed frames. Median ${ms(summary.middle)}, 95th percentile ${ms(summary.p95)}, worst ${ms(summary.worst)}.`,
+    ...(summary.gpu?.frames ? [`GPU time over ${summary.gpu.frames} frames: median ${ms(summary.gpu.middle)}, worst ${ms(summary.gpu.worst)}${gpuTimedText(summary.gpu) ? `, timed by ${gpuTimedText(summary.gpu)}` : ""}.`] : []),
+    ...governorLines(report.governor),
     `Pictures (${pictures.length}): ${pictures.join(", ") || "none"}.`,
     ...captureText(".", files),
   ];

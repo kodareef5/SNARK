@@ -68,3 +68,16 @@ test("the capture reader reports damaged records and missing pictures", () => {
   expect(result.exitCode).toBe(1);
   expect(result.stderr.toString()).toContain("Could not read capture");
 });
+
+test("the capture reader prints the governor's steps and how the GPU was timed", () => {
+  const governor = { level: 2, name: "levels looser", display: 8.33, paced: 0, moved: 3, steps: [{ at: -4000, level: 1, name: "levels", why: "21 ms a frame" }, { at: 65_000, level: 2, name: "levels looser", why: "19 ms a frame" }] };
+  const perf = { summary: { frames: 630, middle: 17, p95: 22, worst: 80, gpu: { frames: 600, middle: 25, p95: 30, worst: 41, timed: "frame", overReads: true } } };
+  const summary = captureReport(archive({ governor }, { "perf.json": JSON.stringify(perf) }), dir).join("\n");
+  expect(summary).toContain('- Governor: level 2 ("levels looser"); display interval 8.3 ms; 3 steps since the page loaded, the last 2:');
+  expect(summary).toContain('  - 0:04 before the capture: to level 1 "levels", because "21 ms a frame"');
+  expect(summary).toContain('  - 1:05: to level 2 "levels looser", because "19 ms a frame"');
+  expect(summary).toContain("GPU time over 600 frames: median 25.0 ms, worst 41.0 ms, timed by one query over the whole frame");
+  expect(summary).toContain("not the frame's cost");
+  // A capture from before these fields reads as it did.
+  expect(captureReport(archive({}), dir).join("\n")).not.toContain("Governor");
+});
