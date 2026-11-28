@@ -352,9 +352,9 @@ export class WaterHits implements FramePart {
     s.died = -1;
     const dt = t - s.t;
     // Its clock stood still: nothing new of it.
-    if (dt <= 0) return;
+    if (dt === 0) return;
     const moved = Math.hypot(x - s.x, y - s.y, z - s.z);
-    if (dt > GAP || moved > SNAP_SPEED * dt + SNAP_SLACK) {
+    if (dt < 0 || dt > GAP || moved > SNAP_SPEED * dt + SNAP_SLACK) {
       this.rebase(s, t, x, y, z, level);
       return;
     }

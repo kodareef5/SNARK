@@ -14,6 +14,7 @@ import { Characters } from "../../client/core/render/characters.ts";
 import { detailKeeps, shapeOf } from "../../client/core/render/detailtext.ts";
 import { DETAIL, DETAIL_FLOATS, DETAIL_PUFF, DRAW_BLEND, DRAW_CUTOUT, DRAW_DETAILS, FramePacket } from "../../client/core/render/packet.ts";
 import { RemoteSample } from "../../client/core/session.ts";
+import { WaterHitRing, WaterHits } from "../../client/core/water-hits.ts";
 import { AnimState, CUE_HELD, CUE_LAND, CUE_TAKEOFF, CUE_TORPOR, LAYER_FLINCH } from "../../shared/anim/pose.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -124,7 +125,7 @@ test("a client reads each occasion from what it already has of a body, once, and
   run(300, (s) => (s.held = true));
   run(301, (s) => ((s.grounded = false), (s.speed = 8)));
   run(320, (s) => ((s.cue = CUE_LAND), (s.cueStart = 320)));
-  // Into the water from the air.
+  // Into the water from the air: a splash is a plunge the water hits find, not an occasion read here.
   run(330, (s) => (s.grounded = false));
   run(331, (s) => (s.mode = MODE_SWIM));
   // Taking off; then knocked out in the air, it goes down only as it reaches the ground, once.
@@ -132,7 +133,7 @@ test("a client reads each occasion from what it already has of a body, once, and
   run(350, (s) => (s.grounded = false));
   run(351, (s) => ((s.grounded = false), (s.out = true), (s.cue = CUE_TORPOR), (s.cueStart = 351)));
   run(380, (s) => ((s.out = true), (s.cue = CUE_LAND), (s.cueStart = 380)));
-  expect(seen).toEqual(["struck@110 from the side", "down@119", "up@200", "thrown@301", "land@320", "splash@331", "take_off@340", "land@380"]);
+  expect(seen).toEqual(["struck@110 from the side", "down@119", "up@200", "thrown@301", "land@320", "take_off@340", "land@380"]);
 });
 
 /** A client's details, fed `frames` frames a sixtieth of a second apart from tick 1000, `set` saying each bird's state at each tick. */
@@ -257,6 +258,52 @@ artTest("the rasterizer draws a landing on low poly and on medium from the same 
   // They were 1909612026 and 3919961625 until clips were stored to 0.025 degrees and roots to 1/4096 m (pack version 5):
   // the dust starts at most 0.07 mm from where it did.
   expect(seen).toEqual(["lowpoly: 2 draws, 5 particles 1852344675", "medium: 2 draws, 10 particles 325987692"]);
+});
+
+artTest("a dodo dropped into the water splashes from its plunge as its sheet says", () => {
+  const run = (): { drops: number; rings: number; words: number } => {
+    const details = new Details(reg, pack.header.details, pack.palette, animOf);
+    const ring = new WaterHitRing(), hits = new WaterHits(ring);
+    details.hits = ring;
+    const drops = pack.header.details!.effects.findIndex((e) => e.id.endsWith("/splash_drops"));
+    const rings = pack.header.details!.effects.findIndex((e) => e.id.endsWith("/splash_ring"));
+    let [x, z] = [172, 250];
+    for (let zz = 256; zz < 300; zz++) for (let xx = 140; xx < 200; xx++) if (hf.heightAt(xx, zz) < hf.waterAt(xx, zz) - 0.6 && hf.heightAt(xx + 3, zz) > hf.waterAt(xx + 3, zz)) [x, z] = [xx, zz - 6];
+    const sea = hf.waterAt(x, z);
+    const p = new FramePacket();
+    const cam = new Camera();
+    [cam.x, cam.y, cam.z, cam.yaw, cam.pitch] = [x, sea + 1.7, z - 5, 0, -0.3];
+    cam.update();
+    p.tier = tierOf("medium");
+    const r = new RemoteSample(), st = new AnimState(), bird = { id: 40, x, z, st, y: sea + 2 };
+    let vy = 0, most = [0, 0];
+    for (let f = 0; f < 120; f++) {
+      const tick = 1000 + f * 0.5;
+      st.unpack(0, 0);
+      st.grounded = false;
+      if (bird.y < sea) st.mode = MODE_SWIM;
+      sample(r, tick, [bird]);
+      hits.frame(reg, hf, r, null, -1, [], cam.x, cam.y, cam.z, tick * (1000 / TICK_RATE));
+      p.beginFrame();
+      details.frame(p, cam, r, [], [], null, hf, p.tier, tick * (1000 / TICK_RATE));
+      let [d, g] = [0, 0];
+      for (let i = 0; i < details.pool.count; i++) {
+        if (details.pool.effect[i] === drops) d++;
+        if (details.pool.effect[i] === rings) g++;
+      }
+      most = [Math.max(most[0]!, d), Math.max(most[1]!, g)];
+      vy = bird.y > sea - 0.3 ? vy - 9.8 / 60 : 0;
+      bird.y = Math.max(sea - 0.3, bird.y + vy / 60);
+    }
+    return { drops: most[0]!, rings: most[1]!, words: hashBytes(new Uint8Array(details.pool.x.buffer, 0, details.pool.count * 4)) };
+  };
+  const a = run();
+  // The dodo's sheet: 10 to 16 drops and two rings, thinned by the tier's share.
+  expect(a.drops).toBeGreaterThan(3);
+  expect(a.drops).toBeLessThanOrEqual(16);
+  expect(a.rings).toBeGreaterThan(0);
+  expect(a.rings).toBeLessThanOrEqual(2);
+  expect(run()).toEqual(a);
 });
 
 test("the ground's kind and the dust it gives: sand at the shore, soil from grass, pale stone, none on water", () => {
