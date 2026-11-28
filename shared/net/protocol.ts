@@ -568,6 +568,11 @@ export const CMD_PIN = command();
 export const PIN_ADD = 0, PIN_LOOK = 1, PIN_REMOVE = 2;
 /** Bytes of a pin's label as kept and sent: the server cuts a longer one at a whole character. */
 export const PIN_LABEL_BYTES = 24;
+/** An answer in the talk the session has open (server/cast/talk.ts): the panel's serial varint, the answer's index u8 (TALK_BYE ends it). */
+export const CMD_TALK = command();
+export const TALK_BYE = 255;
+/** Bytes of a talk's line and of an answer's label as sent. */
+export const TALK_LINE_BYTES = 240, TALK_LABEL_BYTES = 96;
 /** Chunks from its own within which a client says what it kept: the server's structRadius and the one more it lets go at. */
 export const HAVE_REACH = 4;
 export const SPOT_TICKS = 1800;
@@ -784,6 +789,12 @@ export const OWN_PEOPLE = ownKind();
  * 8 bits signed (127ths), the tick placed u32, expires 1 bit and if set the tick it goes u32, label string.
  */
 export const OWN_PINS = ownKind();
+/**
+ * The talk with one of Cast's people the survivor has open, sent whole when it changes: serial varint (0 for none, and
+ * nothing follows), the person's handle u32, its name string, its line string, count u8 (at most 4), and per answer its
+ * label string and 1 bit for "cannot pay for it now".
+ */
+export const OWN_TALK = ownKind();
 
 export const MARKER_DEATH = 1;
 

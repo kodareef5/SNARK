@@ -10,12 +10,24 @@
 //                           {"op":"role","scene":"cast:food_cart","role":"vendor","person":7}
 //                                                           named person 7 plays the role when free; null lets it go
 //                           {"op":"feature","character":"c12"}               a person is featured: it keeps the body it has
+//                           {"op":"console","line":"cast region 900 640 busy"}
+//                                                           a cast console line, as the game's console runs it; said back
 
 import type { Host } from "../host.ts";
 import { PAGE_ACTOR, type Actor } from "../acts.ts";
 import { rowOf } from "../settings/catalog.ts";
 import { CAST_CATALOGUE } from "../../content/cast/index.ts";
-import { NEAR_M } from "../commands/cast.ts";
+import { REGION_SIZE } from "../cast/spots.ts";
+
+/** Letters a console line from the page may have at most. */
+const LINE_MOST = 200;
+
+/** A `cast` console line from the page, run as the admin who sent it, as the game's console runs it: what it said, or
+ * why it was not run. */
+export function castLine(host: Host, line: unknown, by: Actor = PAGE_ACTOR): { why: string; said: string } {
+  if (typeof line !== "string" || line.length > LINE_MOST || /[\r\n]/.test(line) || !/^cast(\s|$)/.test(line.trim())) return { why: "only a cast line, on one line", said: "" };
+  return { why: "", said: host.console.exec({ host, client: null, actor: by }, line.trim()) };
+}
 
 /** Stories and people the panel lists at most, the newest and the most recently met first. */
 const MOST_STORIES = 300, MOST_PEOPLE = 120;
@@ -47,15 +59,31 @@ export function castState(host: Host, now: number): string {
     outfits: latest(view.records.outfit).filter((o) => !view.retiredOf.outfit.has(o.id)).map((o) => ({ id: o.id, name: o.body.name })),
     people: latest(view.records.person).filter((p) => !view.retiredOf.person.has(p.id)).map((p) => ({ id: p.id, name: p.body.name })),
   };
-  // Each survivor's crowd: Cast's people within NEAR_M, those of them walking, and the share of its updates sent late.
+  // Each survivor's view: Cast's people within NEAR_M, those of them walking, the share of its updates sent late, and
+  // the level where it stands with the people that asks.
   const survivors = [];
   for (const c of host.game.clients) {
     if (!c?.active || c.closed || c.ent < 0) continue;
-    const seen = ch.stage.census(host.world.ents.x[c.ent]!, host.world.ents.z[c.ent]!, NEAR_M);
-    survivors.push({ name: c.name, near: seen.heads, walking: seen.movers, late: Math.round(c.deferredShare * 1000) / 1000 });
+    const x = host.world.ents.x[c.ent]!, z = host.world.ents.z[c.ent]!, v = cast.view(x, z);
+    survivors.push({
+      name: c.name, near: v.present, walking: v.walking, late: Math.round(c.deferredShare * 1000) / 1000,
+      level: v.level, auto: v.auto, kind: v.kind, asked: Math.round(v.asked), coming: v.coming,
+    });
   }
+  // Every region whose places have been read, with its level; an admin's levels where none has been read yet too.
+  const hour = w.hour(), cols = cast.spots.cols;
+  const levels = [...new Set([...cast.spots.regionsRead(),...cast.density.set.keys()])].sort((a, b) => a - b).map((i) => {
+    const lv = cast.density.level(i, hour);
+    return { i, col: i % cols, row: Math.floor(i / cols), level: lv.level, auto: lv.auto, kind: lv.kind };
+  });
+  const g = cast.governor;
+  const density = {
+    heads: cast.settings.levelHeads, walkersMost: cast.settings.walkersMost, hour: Math.round(hour * 10) / 10, region: REGION_SIZE, cols, rows: cast.spots.rows, levels,
+    governor: { factor: Math.round(g.factor * 1000) / 1000, why: g.why, ms: Math.round(g.ms * 1000) / 1000, late: Math.round(g.late * 1000) / 1000, budgetMs: cast.settings.tickBudgetMs, lateBudget: cast.settings.lateBudget },
+  };
   return JSON.stringify({
-    enabled: cast.settings.enabled, settings: cast.settings, size: { x: w.sizeX, z: w.sizeZ }, ms: Math.round(ch.ms * 1000) / 1000, survivors,
+    enabled: cast.settings.enabled, settings: cast.settings, size: { x: w.sizeX, z: w.sizeZ }, ms: Math.round(ch.ms * 1000) / 1000, survivors, density,
+    mixes: (cast.cat.mixes ?? []).map((m) => ({ id: m.id, name: m.name })),
     counts: { ...cast.counts, ...ch.stage.counts, bodies: ch.stage.count, people: cast.people.byId.size, stories: cast.stories.size },
     planner: { ...ch.planner.counts, ...ch.gate.counts, hour: ch.gate.thisHour(now), model: ch.gate.ask ? cast.settings.model : "" },
     players: w.players().map((p) => ({ name: p.name, x: Math.round(p.x), z: Math.round(p.z) })),

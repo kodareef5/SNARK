@@ -2,15 +2,18 @@
 // sound, and how long one takes. The stage runs each in server/cast/verbs/<verb>.ts. A new verb is a member of `Step`
 // (catalogue.ts), a spec here, and a file there with its line in server/cast/verbs/index.ts.
 
-import { SPOT_TAGS, type Archetype, type Capability, type Known, type Role, type Scene, type SpotTag, type Step } from "./catalogue.ts";
+import { PIN_ATS, SPOT_TAGS, scriptsOf, type Archetype, type Capability, type Known, type Role, type Scene, type SpotTag, type Step } from "./catalogue.ts";
 
 export type StepKind = Step["do"];
 export type StepOf<K extends StepKind> = Extract<Step, { do: K }>;
 
-/** What a verb's check may look up beside the step: the world's emotes, items and species, and the archetypes. */
+/** What a verb's check may look up beside the step: the world's emotes, items and species, the archetypes and scenes,
+ * and the steps of the role's script (in its beat) the step is one of. */
 export interface CheckWith {
   known: Known;
   archetypes: ReadonlyMap<string, Archetype>;
+  scenes: ReadonlyMap<string, Scene>;
+  steps: readonly Step[];
 }
 
 export interface VerbSpec<S extends Step = Step> {
@@ -66,33 +69,79 @@ export const VERB_SPECS: { readonly [K in StepKind]: VerbSpec<StepOf<K>> } = {
     needs: "drive",
     check: (st, sc, r) =>
       !sc.roles.some((x) => x.role === st.with) || st.with === r.role ? [`rides with role ${st.with}, which is not another role of the scene`]
-      : !sc.script[st.with]?.some((x) => x.do === "drive") ? [`role ${st.with} never drives`]
+      : !scriptsOf(sc).some((s) => s[st.with]?.some((x) => x.do === "drive")) ? [`role ${st.with} never drives`]
       : [],
   },
   attack: { do: "attack", check: (st, sc) => target(st.target, sc) },
+  shoot: {
+    do: "shoot",
+    needs: "shoot",
+    check: (st, sc) => [
+      ...target(st.target, sc),
+      ...(st.target === "out" || st.target === "slot" ? ["shoots at a role, a player, the culprit, the place or a spot"] : []),
+      ...(st.s ? seconds(st.s) : []),
+    ],
+    seconds: (st) => (st.s ? mid(st.s) : 10),
+  },
   sync: {
     do: "sync",
     check: () => [],
-    scene: (sc) => {
+    // Within each beat: a role with no script there would never come to it.
+    scene: (sc) => scriptsOf(sc).flatMap((script) => {
       const syncs = new Map<string, number>();
-      for (const r of sc.roles) for (const st of sc.script[r.role] ?? []) if (st.do === "sync") syncs.set(st.name, (syncs.get(st.name) ?? 0) + 1);
+      for (const r of sc.roles) for (const st of script[r.role] ?? []) if (st.do === "sync") syncs.set(st.name, (syncs.get(st.name) ?? 0) + 1);
       return [...syncs].filter(([, n]) => n !== sc.roles.length).map(([name, n]) => `scene ${sc.id}: sync ${name} must be in every role's script once (it is in ${n} of ${sc.roles.length})`);
-    },
+    }),
   },
   again: {
     do: "again",
-    check: (st, sc, r, i) => {
+    check: (st, _sc, _r, i, w) => {
       const out: string[] = [];
       if (!Number.isInteger(st.from) || st.from < 0 || st.from >= i) out.push("from wants a step before it");
       if (!range(st.times)) out.push("times wants a range of at least 0");
-      if (sc.script[r.role]!.slice(Math.max(0, st.from), i).some((x) => x.do === "sync")) out.push("a loop may not hold a sync");
+      if (w.steps.slice(Math.max(0, st.from), i).some((x) => x.do === "sync")) out.push("a loop may not hold a sync");
       return out;
     },
     // The steps it loops over, again as many times as it means on the whole.
     seconds: (st, own, i) => own.slice(st.from, i).reduce((a, b) => a + b, 0) * mid(st.times),
   },
   leave: { do: "leave", check: (st) => pace(st.pace, "drive") },
+  give: { do: "give", check: (st, _sc, _r, _i, w) => items(st.item, st.n, w) },
+  take: { do: "take", check: (st, _sc, _r, _i, w) => items(st.item, st.n, w) },
+  set: { do: "set", check: (st) => [...varName(st.name), ...(typeof st.to === "string" || (typeof st.to === "number" && Number.isFinite(st.to)) ? [] : ["to is a word or a number"])] },
+  add: { do: "add", check: (st) => [...varName(st.name), ...(typeof st.by === "number" && Number.isFinite(st.by) ? [] : ["by is a number"])] },
+  follow_up: {
+    do: "follow_up",
+    check: (st, sc, _r, _i, w) => {
+      const out: string[] = [];
+      const to = w.scenes.get(st.scene);
+      if (!to) out.push(`${st.scene} is not a scene of the catalogue`);
+      if (!range(st.after)) out.push("after wants a range of seconds");
+      if (st.same !== undefined) {
+        if (!sc.roles.some((r) => r.role === st.same)) out.push(`same names role ${st.same}, which is not in the scene`);
+        else if (to && !to.roles.some((r) => r.role === st.same)) out.push(`${st.scene} has no role ${st.same} for the same person to play`);
+      }
+      return out;
+    },
+  },
+  pin: { do: "pin", check: (st) => [...text(st.label, 40, "label"), ...(st.at === undefined || PIN_ATS.includes(st.at) ? [] : [`at is ${PIN_ATS.join(", ")}`])] },
+  notice: { do: "notice", check: (st) => text(st.text, 200, "text") },
+  luck: {
+    do: "luck",
+    check: (st) => [...(Number.isInteger(st.by) && st.by !== 0 && Math.abs(st.by) <= 3 ? [] : ["by is a whole number from -3 to 3, not 0"]), ...(typeof st.s === "number" && st.s > 0 ? [] : ["s is seconds above 0"])],
+  },
+  menace: { do: "menace", check: (st) => (typeof st.by === "number" && st.by !== 0 && Math.abs(st.by) <= 10 ? [] : ["by is a number from -10 to 10, not 0"]) },
+  rumour: { do: "rumour", check: (st) => (typeof st.by === "number" && st.by !== 0 && Math.abs(st.by) <= 10 ? [] : ["by is a number from -10 to 10, not 0"]) },
 };
+
+const VAR = /^[a-z][a-z0-9_]*$/;
+/** A player's var: a word in lower case, and not luck or menace, which are their own. */
+const varName = (n: unknown): string[] => (typeof n === "string" && VAR.test(n) && n !== "luck" && n !== "menace" ? [] : ["name is a word in lower case (and not luck or menace)"]);
+const items = (item: string, n: unknown, w: CheckWith): string[] => [
+  ...(w.known.items.has(item) ? [] : [`${item} is no item`]),
+  ...(n === undefined || (Number.isInteger(n) && (n as number) >= 1) ? [] : ["n is a whole number of at least 1"]),
+];
+const text = (t: unknown, most: number, what: string): string[] => (typeof t === "string" && t.trim().length > 0 && t.length <= most ? [] : [`${what} is words, ${most} characters at most`]);
 
 /** The spec of a step's verb; undefined for a kind there is none of. */
 export function specOf(st: Step): VerbSpec | undefined {

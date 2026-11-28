@@ -35,4 +35,6 @@ export interface CastWorld {
   /** Some player is sent the bodies there (within its ring of chunks, and one more): nothing appears or goes there. */
   seen(x: number, z: number): boolean;
   places(): readonly CastPlace[];
+  /** The nearest wild creature or thing holding loot within `r` metres, and what it is; null for none. */
+  find?(what: "wild" | "loot", x: number, z: number, r: number): CastPlace | null;
 }

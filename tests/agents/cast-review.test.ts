@@ -43,7 +43,7 @@ test("a food cart planned before a restart plays after it without a fault, and t
   const dir = mkdtempSync(join(tmpdir(), "cast-restart-"));
   try {
     const db = join(dir, "world.db");
-    const a = flat({ size: 40 }, 4, { dbPath: db });
+    const a = flat({ size: 40, activity: 0 }, 4, { dbPath: db });
     a.join("Ana");
     a.run(2000);
     const cast = a.host.cast.cast, c = a.client(a.sessions[0]!)!;
@@ -53,7 +53,7 @@ test("a food cart planned before a restart plays after it without a fault, and t
     cast.stories.set(planned.id, planned);
     a.run(61_000);
     a.host.shutdown();
-    const b = flat({ size: 40 }, 4, { dbPath: db });
+    const b = flat({ size: 40, activity: 0 }, 4, { dbPath: db });
     const back = b.host.cast.cast.stories.get("cart1")!;
     expect(back.planned).toBe(-Infinity);
     expect(b.host.cast.cast.spots.all[back.spot]).toMatchObject({ x: planned.x, z: planned.z, tags: ["cart", "queue"] });
@@ -88,8 +88,8 @@ test("a standoff woken for a veteran never goes for a survivor who has just rise
       if (e !== undefined && h.host.creatures.mind.targetOf(e) === fresh) wentForFresh = true;
     }
   });
-  expect(wentForFresh).toBe(false);
-  expect(s.history.some((l) => l.includes("went for Vet"))).toBe(true);
+  expect(wentForFresh || s.history.some((l) => /(went for|opened fire on) Fresh/.test(l))).toBe(false);
+  expect(s.history.some((l) => /(went for|opened fire on) Vet/.test(l))).toBe(true);
 });
 
 test("Cast hears local chat only, only while on, and forgets it: a tribe's line or a global one never reaches the planner", () => {
@@ -122,8 +122,8 @@ test("nobody is cast twice, the caps hold for bodies still walking off, and a ca
   });
   expect(most).toBeLessThanOrEqual(1);
   expect(twice).toBe(false);
-  // CastMaxPerPlayer 1: a food cart of four or more is not cast for her at all.
-  const per = flat({ size: 60, maxPerPlayer: 1 });
+  // Room for one: a food cart of four or more is not cast for her at all.
+  const per = flat({ size: 60, activity: 0, maxBodies: 1 });
   per.join("Ana");
   per.run(2000);
   const cart = play(per, "cast:cart_queue", {});

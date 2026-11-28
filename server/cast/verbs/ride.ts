@@ -21,6 +21,12 @@ export const ride: Verb<StepOf<"ride">> = {
     if (b.boarding) return;
     const door = api.bodies.door(b.car, "passenger"), at = api.bodies.at(b.pid);
     if (door && at && Math.hypot(door.x - at.x, door.z - at.z) < 2.5) b.boarding = api.bodies.board(b.pid, b.car, "passenger");
-    else if (door) api.bodies.goTo(b.pid, door.x, door.z, PACE.walk);
+    if (door && !b.boarding) {
+      // Not yet near enough: on to the door; out of everyone's sight it is walked there.
+      api.bodies.goTo(b.pid, door.x, door.z, PACE.walk);
+      b.tx = door.x;
+      b.tz = door.z;
+      api.carry(b, PACE.walk);
+    }
   },
 };

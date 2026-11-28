@@ -1,13 +1,14 @@
 // What a verb of the stage works with: the body it runs, and the stage's helpers handed to every verb (StageApi). One
 // file per verb sits beside this one; index.ts lists them.
 
-import type { Scene, Step, Target } from "../../../shared/cast/catalogue.ts";
+import type { Outcome, Scene, Step, Target } from "../../../shared/cast/catalogue.ts";
 import type { Queue } from "../../../shared/cast/queue.ts";
 import type { Character, Part, Story } from "../../../shared/cast/state.ts";
 import type { VerbSpec } from "../../../shared/cast/verbs.ts";
 import type { Rng } from "../../../shared/rng.ts";
 import type { Route } from "../drive.ts";
 import type { Cast } from "../engine.ts";
+import type { Foe, Gunfire } from "../gunfire.ts";
 import type { CastBodies, StagePlayer } from "../stage.ts";
 import type { CastWorld } from "../world.ts";
 
@@ -64,6 +65,24 @@ export interface Body {
   /** Cowering, then running from here; watching trouble from a way off, facing this. */
   fleeAfter: { x: number; z: number; cry: { n: number } } | null;
   watching: { x: number; z: number } | null;
+  /** The survivor whose blow killed it, told before its death is seen. */
+  killer: string | null;
+  /** A gunfight it is in (server/cast/gunfire.ts). */
+  gun?: Gunfire | null;
+  /** Survivors it went for first: one that fights back at it is defending itself. */
+  first: Set<string>;
+  /** Survivors whose menace hurting it raised already. */
+  hurtBy: Set<string>;
+  /** Playing dead before a survivor: since when, and since when that survivor last looked away (-1 while it looks). */
+  down: { player: string; since: number; away: number } | null;
+  /** It called a friend over already. */
+  called: boolean;
+  /** It was someone as it came in: featured, or a named person. What a player does to it weighs more. */
+  mattered: boolean;
+  /** Standing at the walker gate: its next walk waits while a survivor's view it is in holds CastWalkersMost walking. */
+  waiting?: boolean;
+  /** Walking a stroll it began out of every survivor's view, to be there sooner. */
+  hurry?: boolean;
 }
 
 /** The stage as a verb sees it: one object, made once, its tick and players set each tick. */
@@ -94,8 +113,14 @@ export interface StageApi {
   speak(b: Body, key: string): boolean;
   queueAt(s: Story): Queue;
   fight(b: Body, t: Target): void;
+  /** Whom a target means to fight or shoot at, as `fight` chooses; null for none it may. */
+  foe(b: Body, t: Target): Foe | null;
   driveTo(b: Body, t: { x: number; z: number }, then: "alight" | "stay" | "none", fast?: boolean): void;
   leave(b: Body, pace?: string): void;
+  /** A role's steps in the story's beat now. */
+  steps(s: Story, role: string): readonly Step[];
+  /** Gives an outcome to the body's story's player, then on to the next step unless the story moved on because of it. */
+  outcome(b: Body, o: Outcome): void;
 }
 
 /** One kind of step as the stage runs it. */

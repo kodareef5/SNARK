@@ -79,7 +79,7 @@ test("an extra is a seed until promoted; a featured person keeps a life, facts a
   expect(p.free(["cast:cop"], 4, () => false)).toBe(cop);
 });
 
-test("stories are planned about the map toward its size, most where players are, and wake for a player within its pace", () => {
+test("stories are planned about the map toward its size, most where players are, and wake for a player toward its view's heads", () => {
   const { city, c } = cast(1, { size: 120 });
   city.people = [{ name: "Ana", x: 3 * BLOCK + 64, z: 3 * BLOCK + 64 }];
   city.run(120, () => c.step());
@@ -87,7 +87,10 @@ test("stories are planned about the map toward its size, most where players are,
   expect(c.stories.size).toBeLessThanOrEqual(120);
   const mine = c.storiesFor(city.people[0]!);
   expect(mine.length).toBeGreaterThan(0);
-  expect(mine.length).toBeLessThanOrEqual(5);
+  // With no stage, a woken story's people are still to come: as many as the view asks, and a story's worth over at most.
+  const asked = c.views.get("Ana")!.asked;
+  expect(asked).toBeGreaterThan(0);
+  expect(mine.reduce((n, s) => n + s.parts.length, 0)).toBeLessThanOrEqual(asked + 6);
   for (const s of mine) expect(Math.hypot(s.x - city.people[0]!.x, s.z - city.people[0]!.z)).toBeLessThan(AWAY_M);
   let near = 0;
   for (const s of c.stories.values()) if (s.phase === "planned" && Math.hypot(s.x - city.people[0]!.x, s.z - city.people[0]!.z) < WAKE_M * 3) near++;
@@ -95,7 +98,7 @@ test("stories are planned about the map toward its size, most where players are,
 });
 
 test("bodies stay within the caps however busy, and a crowd's size follows its cap", () => {
-  const { city, c } = cast(2, { maxPerPlayer: 10, maxBodies: 24, crowdMax: 8, activity: 2 });
+  const { city, c } = cast(2, { maxBodies: 24, crowdMax: 8, activity: 2 });
   city.people = [{ name: "Ana", x: 1900, z: 600 }, { name: "Bo", x: 3 * BLOCK + 64, z: 3 * BLOCK + 64 }];
   for (let i = 0; i < 40; i++) {
     city.run(15, () => c.step());
@@ -136,8 +139,7 @@ test("hostile scenes spare a player just risen, wait out its cooldown, never com
   };
   const on = hostiles({});
   expect(on.early).toBe(0);
-  const all = [...on.c.players.values()][0]!;
-  expect(all.seen["cast:gang_standoff"]).toBeDefined();
+  expect(on.c.survivors.memory("Ana")!.seen["cast:gang_standoff"]).toBeDefined();
   expect(hostiles({ hostility: 0 }).c.counts.woken).toBeGreaterThan(0);
   const none = hostiles({ hostility: 0 });
   expect([...none.c.stories.values()].some((s) => s.scene === "cast:gang_standoff")).toBe(false);

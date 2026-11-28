@@ -156,6 +156,27 @@ export const SCENES: Scene[] = [
     tags: ["crowd", "calm"], needs: ["walk", "emote", "speech"], weight: 1, hours: [[9, 19]], cooldown: 1800, most: 900,
   },
   {
+    id: "cast:street_crowd", name: "People about", about: "Passers-by about a stretch of street: on a phone, chatting, waiting for someone, looking in a window; at night some dance and laugh. Each does a few things and moves on.",
+    roles: [{ role: "people", archetypes: FOLK, count: [4, 40] }], place: { tags: ["sidewalk", "storefront", "corner", "plaza"] },
+    script: {
+      people: [
+        { do: "goto", to: "slot", pace: "stroll" },
+        { do: "emote", emote: "phone", s: [15, 45], when: { doing: "phone" } },
+        { do: "emote", emote: "talk", s: [10, 30], when: { doing: "chat" } }, { do: "emote", emote: "laugh", when: { doing: "chat" } },
+        { do: "emote", emote: "check_wrist", when: { doing: "wait" } }, { do: "emote", emote: "cross_arms", s: [10, 25], when: { doing: "wait" } },
+        { do: "emote", emote: "point", when: { doing: "browse" } }, { do: "emote", emote: "think", when: { doing: "browse" } }, { do: "wait", s: [6, 14], when: { doing: "browse" } },
+        { do: "emote", emote: "point", when: { vibe: "shopping" } },
+        { do: "emote", emote: "groove", s: [15, 40], when: { vibe: "night" } }, { do: "emote", emote: "laugh", when: { vibe: "night" } },
+        { do: "wait", s: [4, 12] },
+        { do: "again", from: 1, times: [2, 5] },
+        { do: "leave", pace: "stroll" },
+      ],
+    },
+    choices: { vibe: ["day", "night", "shopping"], doing: ["phone", "chat", "wait", "browse"] },
+    each: { doing: [{ option: "phone", w: 3 }, { option: "chat", w: 3, if: { social: 0.45 } }, { option: "wait", w: 2 }, { option: "browse", w: 2 }] },
+    tags: ["crowd", "calm", "social"], needs: ["walk", "emote"], weight: 1, cooldown: 120, most: 600,
+  },
+  {
     id: "cast:flash_mob", name: "Flash mob", about: "Strangers drift into a plaza, then all at once break into the same dance, cheer, and scatter.",
     roles: [{ role: "dancers", archetypes: ["cast:pedestrian", "cast:tourist", "cast:beachgoer", "cast:worker"], count: [8, 24] }], place: { tags: ["plaza", "beach", "landmark"] },
     script: {
@@ -200,14 +221,18 @@ export const SCENES: Scene[] = [
     vehicles: ["core:patrol_sedan", "core:patrol_jeep"],
   },
   {
-    id: "cast:drive_by", name: "Drive-by", about: "A gang car slows past a rival corner or a player and its passenger opens fire. Waits on passengers that can aim from a seat.",
+    id: "cast:drive_by", name: "Drive-by", about: "A gang car picks up its shooter out of sight, rolls up on a rival corner or a player, and the passenger opens fire from the window; then they drive off.",
     roles: [{ role: "driver", archetypes: ["cast:gang_red", "cast:gang_teal"], count: [1, 1] }, { role: "shooter", archetypes: ["cast:gang_red", "cast:gang_teal"], count: [1, 1] }],
     place: { tags: ["road", "quiet"] },
     script: {
-      driver: [{ do: "drive", to: "place" }, { do: "sync", name: "pass" }, { do: "leave", pace: "drive" }],
-      shooter: [{ do: "hold", item: PISTOL }, { do: "sync", name: "pass" }, { do: "attack", target: "player", when: { target: "player" } }, { do: "leave", pace: "drive" }],
+      driver: [{ do: "drive", to: { role: "shooter" }, stay: true }, { do: "sync", name: "in" }, { do: "drive", to: "place", stay: true }, { do: "sync", name: "pass" }, { do: "leave", pace: "drive" }],
+      shooter: [
+        { do: "hold", item: PISTOL }, { do: "ride", with: "driver" }, { do: "sync", name: "in" },
+        { do: "shoot", target: "player", s: [3, 5], when: { target: "player" } }, { do: "shoot", target: "place", s: [3, 5], wide: true, when: { target: "rival" } },
+        { do: "sync", name: "pass" }, { do: "leave", pace: "drive" },
+      ],
     },
-    choices: { target: ["rival", "player"] }, tags: ["hostile", "vehicle", "tense"], needs: ["drive", "weapon"], weight: 0, cooldown: 2400, most: 120, hostile: true, placeholder: true, vehicles: ["core:muscle_car", "core:berlinetta"],
+    choices: { target: ["rival", "player"] }, tags: ["hostile", "vehicle", "tense"], needs: ["drive", "weapon", "shoot"], weight: 0.3, cooldown: 2400, most: 150, hostile: true, vehicles: ["core:muscle_car", "core:berlinetta"],
   },
   {
     id: "cast:lost_family", name: "Lost tourists", about: "Tourists on the wrong side of town, map in hand, asking anyone the way. Waits on children's bodies and a gang reaction.",
@@ -216,32 +241,85 @@ export const SCENES: Scene[] = [
     tags: ["sad", "social"], needs: ["walk", "speech"], weight: 1, cooldown: 900, most: 300, placeholder: true,
   },
   {
-    id: "cast:gang_chase", name: "Gang chase", about: "One gang member runs past with two rivals after him, shots flying wide. Waits on a chase step.",
+    id: "cast:gang_chase", name: "Gang chase", about: "One gang member runs past with two rivals after him; they stop to fire, shots flying wide, run on, and give up as he gets away.",
     roles: [{ role: "runner", archetypes: ["cast:gang_teal"], count: [1, 1] }, { role: "chasers", archetypes: ["cast:gang_red"], count: [2, 2] }],
     place: { tags: ["sidewalk", "road"] },
     script: {
       runner: [{ do: "goto", to: "place", pace: "run" }, { do: "leave", pace: "run" }],
-      chasers: [{ do: "hold", item: PISTOL }, { do: "goto", to: { role: "runner" }, pace: "run" }, { do: "leave", pace: "run" }],
+      chasers: [{ do: "hold", item: PISTOL }, { do: "shoot", target: { role: "runner" }, s: [5, 9], wide: true }, { do: "leave", pace: "run" }],
     },
-    tags: ["tense", "hostile"], needs: ["walk", "weapon"], weight: 0, cooldown: 1800, most: 120, hostile: true, placeholder: true,
+    tags: ["tense", "hostile"], needs: ["walk", "weapon", "shoot"], weight: 0.3, cooldown: 1800, most: 120, hostile: true,
   },
+  // Played when someone calls for help (the call_friend answer), never by chance: the player is its culprit.
+  {
+    id: "cast:friend_comes", name: "A friend comes", about: "Someone a player bothered calls a friend, who hurries over, stands between them and the player, has words, and walks off with them. Played by a call, never by chance.",
+    roles: [{ role: "friend", archetypes: FOLK, count: [1, 1] }], place: { tags: ["sidewalk", "corner", "plaza", "park", "beach"] },
+    script: {
+      friend: [
+        { do: "goto", to: "culprit", pace: "run" }, { do: "face", to: "culprit" }, { do: "say", line: "friend" }, { do: "emote", emote: "point" },
+        { do: "emote", emote: "cross_arms", s: [4, 8] }, { do: "leave", pace: "walk" },
+      ],
+    },
+    tags: ["tense", "social"], needs: ["walk", "emote", "speech"], weight: 0, cooldown: 0, most: 180,
+  },
+  backup("red", "cast:gang_red"),
+  backup("teal", "cast:gang_teal"),
 ];
+
+/** Two of a gang come when one of theirs calls: they square up to the player, warn it, and at hostility 2 may go for it. */
+function backup(name: string, gang: string): Scene {
+  return {
+    id: `cast:backup_${name}`, name: `Backup (${name})`, about: "A gang member a player bothered calls two of the crew, who walk up on the player with pistols out, warn it off, and go for it if it stays and the server allows. Played by a call, never by chance.",
+    roles: [{ role: "crew", archetypes: [gang], count: [2, 2] }], place: { tags: ["corner", "sidewalk", "parking", "road", "plaza"] },
+    script: {
+      crew: [
+        { do: "goto", to: "culprit", pace: "run" }, { do: "hold", item: PISTOL }, { do: "face", to: "culprit" }, { do: "say", line: "warn" }, { do: "wait", s: [4, 8] },
+        { do: "attack", target: "culprit", when: { ending: "fight" } }, { do: "emote", emote: "throat_slash", when: { ending: "warn" } }, { do: "leave", pace: "walk" },
+      ],
+    },
+    choices: { ending: ["warn", "fight"] }, tags: ["tense", "hostile"], needs: ["walk", "weapon", "speech"], weight: 0, cooldown: 0, most: 150, hostile: true,
+  };
+}
 
 export const REACTIONS: ReactionTable[] = [
   {
     id: "cast:folk",
     rows: [
+      // A player known here as a menace: people step aside sooner and keep their eyes down, and pay it off sooner.
+      { on: "near", menace: 2, do: "step_aside", line: "wary", chance: 0.5 },
+      { on: "near", menace: 2, do: "step_aside" },
+      { on: "stare", menace: 2, do: "step_aside", line: "wary" },
+      { on: "harassed", menace: 5, do: "bargain", line: "bargain", chance: 0.5 },
+      { on: "harassed", menace: 5, do: "beg", line: "beg" },
+      // Struck: most run; the timid give up what they carry or play dead, the boldest stand up to it, the sociable call a friend.
+      { on: "attacked", if: { bold: -0.3 }, do: "surrender", line: "surrender", chance: 0.4 },
+      { on: "attacked", if: { calm: -0.3 }, do: "play_dead", chance: 0.3 },
+      { on: "attacked", if: { bold: 0.8 }, do: "fight_well", line: "angry", chance: 0.4 },
+      { on: "attacked", if: { social: 0.75 }, do: "call_friend", line: "call", chance: 0.3 },
       { on: "attacked", do: "flee", line: "attacked" },
+      // Harassed: a crowd answers each by its leanings. The bold film it or square up, the sociable call someone, the
+      // steady run to an officer, the timid beg or pay it to go, the jumpy run.
+      { on: "harassed", if: { bold: 0.7, playful: 0.5 }, do: "film", line: "film", chance: 0.7 },
+      { on: "harassed", if: { bold: 0.8 }, do: "fight_well", line: "angry", chance: 0.5 },
+      { on: "harassed", if: { social: 0.65 }, do: "call_friend", line: "call", chance: 0.5 },
+      { on: "harassed", if: { calm: 0.6 }, do: "run_to_cop", line: "witness", chance: 0.5 },
+      { on: "harassed", if: { bold: -0.3 }, do: "beg", line: "beg", chance: 0.6 },
+      { on: "harassed", if: { bold: -0.45 }, do: "bargain", line: "bargain" },
+      { on: "harassed", if: { calm: -0.3 }, do: "flee", line: "flee", chance: 0.6 },
+      { on: "harassed", do: "say", line: "angry", chance: 0.4 },
+      { on: "harassed", do: "step_aside", line: "near" },
       // Shots: the bold and steady call it in, the timid freeze, everyone else runs.
       { on: "gunshot", if: { bold: 0.75, calm: 0.6 }, do: "call_cop", line: "witness" },
       { on: "gunshot", if: { bold: -0.25 }, do: "cower", line: "flee", chance: 0.6 },
       { on: "gunshot", do: "flee", line: "flee" },
-      // A fight: some stop to watch from a safe way off, some call it in, most get clear.
+      // A fight: some stop to watch or film from a safe way off, some call it in, most get clear.
+      { on: "fight", if: { bold: 0.65, playful: 0.7 }, do: "film", line: "film", chance: 0.5 },
       { on: "fight", if: { bold: 0.65 }, do: "watch", line: "witness" },
       { on: "fight", if: { bold: 0.45, calm: 0.5 }, do: "call_cop", line: "witness" },
       { on: "fight", do: "flee", line: "flee", chance: 0.7 },
       { on: "fight", do: "watch" },
-      // Others running and screaming, or a dinosaur on the hunt: run, or freeze.
+      // Others running and screaming, or a dinosaur on the hunt: run, or freeze; now and then the boldest stand and fight.
+      { on: "danger", if: { bold: 0.85 }, do: "fight", chance: 0.5 },
       { on: "danger", if: { bold: -0.2 }, do: "cower", chance: 0.3 },
       { on: "danger", do: "flee", line: "flee", chance: 0.4 },
       { on: "danger", do: "flee" },
@@ -259,12 +337,19 @@ export const REACTIONS: ReactionTable[] = [
   {
     id: "cast:vendor",
     rows: [
+      // A vendor has a cart to lose: it pays a menace off, gives up the till when struck, or gets an officer.
+      { on: "harassed", menace: 2, do: "bargain", line: "bargain" },
+      { on: "attacked", do: "surrender", line: "surrender", chance: 0.4 },
       { on: "attacked", do: "flee", line: "attacked" },
+      { on: "harassed", do: "bargain", line: "bargain", chance: 0.4 },
+      { on: "harassed", do: "run_to_cop", line: "witness", chance: 0.5 },
+      { on: "harassed", do: "say", line: "angry" },
       { on: "gunshot", do: "cower", line: "flee" },
       { on: "fight", do: "call_cop", line: "witness" },
       { on: "danger", do: "flee", line: "flee" },
       { on: "talk", do: "say", line: "talk" },
       { on: "wave", do: "wave" },
+      { on: "near", menace: 2, do: "say", line: "wary" },
       { on: "near", do: "say", line: "sell", chance: 0.4 },
       { on: "near", do: "glance" },
       { on: "stare", do: "say", line: "sell" },
@@ -274,11 +359,15 @@ export const REACTIONS: ReactionTable[] = [
   {
     id: "cast:cop",
     rows: [
-      { on: "attacked", do: "fight", line: "warn" },
+      { on: "attacked", do: "fight_well", line: "warn" },
       { on: "gunshot", do: "fight", line: "warn" },
       // A fight seen: an officer goes for whoever started it, or stands over it and clears the area.
       { on: "fight", do: "fight", line: "clear" },
       { on: "danger", do: "fight" },
+      // A known menace near, or one who will not let the officer be: it keeps an eye on it.
+      { on: "near", menace: 2, do: "watch", line: "eye" },
+      { on: "stare", menace: 2, do: "watch", line: "eye" },
+      { on: "harassed", do: "watch", line: "warn" },
       { on: "talk", do: "say", line: "talk" },
       { on: "wave", do: "glance" },
       { on: "stare", do: "say", line: "patrol", chance: 0.5 },
@@ -295,7 +384,15 @@ export const REACTIONS: ReactionTable[] = [
       { on: "gunshot", do: "flee" },
       { on: "fight", if: { bold: 0.6 }, do: "watch", line: "taunt" },
       { on: "fight", do: "flee" },
+      { on: "danger", if: { bold: 0.8 }, do: "fight" },
       { on: "danger", do: "flee" },
+      // A player with a name for trouble earns a nod; one who keeps on gets the crew called, or a fight from the boldest.
+      { on: "near", menace: 3, do: "say", line: "approve", chance: 0.5 },
+      { on: "stare", menace: 3, do: "say", line: "approve" },
+      { on: "harassed", menace: 3, do: "say", line: "approve", chance: 0.5 },
+      { on: "harassed", if: { bold: 0.85 }, do: "fight", line: "angry", chance: 0.5 },
+      { on: "harassed", do: "call_friend", line: "call", chance: 0.4 },
+      { on: "harassed", do: "say", line: "warn" },
       { on: "stare", if: { bold: 0.6 }, do: "say", line: "warn" },
       { on: "stare", do: "say", line: "talk" },
       { on: "talk", do: "say", line: "talk" },
@@ -303,6 +400,42 @@ export const REACTIONS: ReactionTable[] = [
       { on: "wave", do: "glance" },
       { on: "near", if: { bold: 0.8 }, do: "say", line: "warn", chance: 0.5 },
       { on: "near", do: "glance" },
+      { on: "bumped", do: "say", line: "angry" },
+    ],
+  },
+  {
+    // A professional who can fight and knows it.
+    id: "cast:tough",
+    rows: [
+      { on: "attacked", do: "fight_well", line: "warn" },
+      { on: "harassed", do: "fight_well", line: "warn", chance: 0.5 },
+      { on: "harassed", do: "say", line: "warn" },
+      { on: "gunshot", do: "fight_well" },
+      { on: "fight", do: "watch" },
+      { on: "danger", do: "fight_well" },
+      { on: "talk", do: "say", line: "talk" },
+      { on: "wave", do: "glance" },
+      { on: "stare", do: "say", line: "stare", chance: 0.5 },
+      { on: "stare", do: "glance" },
+      { on: "near", do: "glance" },
+      { on: "bumped", do: "say", line: "angry" },
+    ],
+  },
+  {
+    // Those whose work is the record: they film, and get an officer.
+    id: "cast:press",
+    rows: [
+      { on: "attacked", do: "run_to_cop", line: "attacked", chance: 0.6 },
+      { on: "attacked", do: "flee", line: "attacked" },
+      { on: "harassed", do: "film", line: "film" },
+      { on: "fight", do: "film", line: "film" },
+      { on: "gunshot", do: "cower", line: "flee" },
+      { on: "danger", do: "flee", line: "flee" },
+      { on: "talk", do: "say", line: "talk" },
+      { on: "wave", do: "wave" },
+      { on: "stare", do: "film", chance: 0.3 },
+      { on: "stare", do: "glance" },
+      { on: "near", do: "step_aside" },
       { on: "bumped", do: "say", line: "angry" },
     ],
   },

@@ -1108,7 +1108,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   }
   // Cast is always there, doing nothing while CastEnabled is off, so the admin page can turn it on live.
   const castHost = new CastHost({
-    world, game, records, creatures, emotes, chat, items, urban, bus, refresh: (rec) => refreshBody(rec), seed: (opts.seed ?? 1) + 907,
+    world, game, records, creatures, emotes, chat, items, urban, bus, combat, refresh: (rec) => refreshBody(rec), seed: (opts.seed ?? 1) + 907,
     park: (id, x, z, yaw) => parkVehicle(id, x, z, 0, yaw, "cast"),
     places: (parsed?.content?.landmarks ?? []).map((l) => ({ name: l.name, kind: "landmark", x: l.x, z: l.z })),
     rules,
@@ -1116,7 +1116,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     // A folder of the save's own, as its backups have, so no two worlds write one file.
     logDir: opts.dbPath ? `${resolve(opts.dbPath)}.cast` : null,
     people,
+    spill: (x, y, z, name) => death.spill(x, y, z, name),
   });
+  containers.onTalk = (c, e) => castHost.use(c, e);
   const fixtures = new Fixtures(world, records, items);
   fixtures.rules = rules;
   fixtures.index();
@@ -1184,6 +1186,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const pins = new Pins({ world, game, records, tribes, deadlines, reach: (c) => gaze.lookReach(c) });
   if (persistence && !loaded!.fresh) pins.restore(persistence.store.meta("pins"));
   persistence?.sidecar("pins", pins, PINS_SAVE_TICKS);
+  castHost.survivors.pins = pins;
   tribes.onMerged = (from, to) => {
     plans.moved(from, to);
     pins.merge(from, to);
@@ -1244,7 +1247,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // A sight's zero lifts its flying rounds (D1083).
   projectiles.zero = (c) => gaze.zeroOf(c);
   // Every shot and blast, hit or miss, is heard by Cast's people near it.
-  projectiles.heard.push((kind, x, z, by, silenced) => castHost.heard(kind, x, z, by, silenced));
+  projectiles.heard.push((kind, x, z, by, silenced, from) => castHost.heard(kind, x, z, by, silenced, from));
+  // Cast's people fire the guns in their hands through the same rounds.
+  castHost.shots = (e, rec, weapon, quality, ammo, yaw, pitch) => projectiles.fireFrom(e, rec, weapon, quality, ammo, yaw, pitch);
   combat.onFire.on((c, rec, weapon, quality, ammo, draw) => projectiles.launch(c, rec, weapon, quality, ammo, draw));
   // A thrown thing with an ammo facet of its own flies and hits (the bola); any other is lobbed and goes off on its fuse.
   combat.onThrow.on((c, rec, item, quality, draw) => (reg.ammoSpeed[item]! > 0 ? projectiles.fling(c, rec, item, quality, draw) : projectiles.lob(c, rec, item, quality)));
@@ -1286,6 +1291,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     buffs.died(rec);
     spawner?.left(rec);
     if (reg.vehicle[rec.kind]?.movement === "boat") urban.releaseHost(rec.pid);
+    castHost.fell(rec, by);
     corpses.fell(rec, cause, by, impact);
     if (rec.kind === survivor) beds.died(rec, by !== 0 ? (records.byPid.get(by)?.team ?? 0) : 0);
     death.die(rec, cause);
