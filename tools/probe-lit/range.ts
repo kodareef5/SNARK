@@ -7,7 +7,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tierOf } from "../../client/core/assets/tiers.ts";
-import { WATER_MARK_COUNT } from "../../client/core/render/packet.ts";
+import { WATER_HIT_COUNT, WATER_MARK_COUNT } from "../../client/core/render/packet.ts";
 import { corePackBytes } from "../../tests/fixtures/pack.ts";
 import { encodePng } from "../snap/png.ts";
 import { CAMERAS, RANGE, baySites, census, cutBay, playRange } from "../snap/range.ts";
@@ -71,11 +71,11 @@ export function rangeCheck(folder: string, only?: readonly string[]): LitCheck {
             if (!read) return;
             const label = `${name}-${CAMERAS[camera]!.name}-${c.moments[moment]!.toFixed(2)}s`;
             reads.push({ key: shot.key, frame: shot.frames.length - 1, name: label, counts: census(view, p) });
-            // The same frame without the sea's marks, as `?off=wakes` draws it.
-            const marks = p.frame[WATER_MARK_COUNT]!;
-            p.frame[WATER_MARK_COUNT] = 0;
+            // The same frame without the sea's marks and hits, as `?off=wakes` draws it.
+            const [marks, hits] = [p.frame[WATER_MARK_COUNT]!, p.frame[WATER_HIT_COUNT]!];
+            p.frame[WATER_MARK_COUNT] = p.frame[WATER_HIT_COUNT] = 0;
             shot.add(p, true);
-            p.frame[WATER_MARK_COUNT] = marks;
+            [p.frame[WATER_MARK_COUNT], p.frame[WATER_HIT_COUNT]] = [marks, hits];
           },
         });
         shots.push(shot);

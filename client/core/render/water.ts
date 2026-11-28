@@ -486,7 +486,8 @@ float foamHash(ivec2 p, int n) {
   uvec2 q = uvec2(p & ivec2(n - 1));
   uint h = q.x * 1597334677u ^ q.y * 3812015801u;
   h = (h ^ (h >> 16u)) * 2246822519u;
-  return float((h ^ (h >> 13u)) >> 8u) / 16777216.0;
+  // A product, not a quotient: NVIDIA's GL through ANGLE makes this quotient 0.
+  return float((h ^ (h >> 13u)) >> 8u) * ${g(1 / 16777216)};
 }
 float foamNoise(vec2 p, int n) {
   ivec2 i = ivec2(floor(p));

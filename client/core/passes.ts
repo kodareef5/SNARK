@@ -11,7 +11,7 @@ import type { Tier } from "./assets/tiers.ts";
 import { FIRE_BLAZE } from "./render/fire-light.ts";
 import { HAND_NEAR } from "./render/hand.ts";
 import { ORB_SEEN } from "./render/orb-light.ts";
-import { DETAIL, DETAIL_FLOATS, DRAW_DETAILS, DRAW_FIRE, DRAW_WATER, FIRES_AT, FIRE_LIGHTS, FRAME, ROOF_AT, WATER_MARK_COUNT, type FramePacket } from "./render/packet.ts";
+import { DETAIL, DETAIL_FLOATS, DRAW_DETAILS, DRAW_FIRE, DRAW_WATER, FIRES_AT, FIRE_LIGHTS, FRAME, ROOF_AT, WATER_HIT_COUNT, WATER_MARK_COUNT, type FramePacket } from "./render/packet.ts";
 import { withoutGlass } from "./render/vehicle-glass.ts";
 
 /**
@@ -225,8 +225,8 @@ export function packetWithout(p: FramePacket, off: ReadonlySet<Effect>): void {
   if (off.has("facades")) p.frame[FRAME.facade + 1] = 0;
   if (off.has("orbmirror")) p.frame.fill(0, ORB_SEEN, ORB_SEEN + 4);
   if (off.has("firelight")) p.frame.fill(0, FIRES_AT, FIRES_AT + 8 * FIRE_LIGHTS);
-  // With no marks the sea's draw takes the program without the wakes' loop; the trails go on, so the next frame has them.
-  if (off.has("wakes")) p.frame[WATER_MARK_COUNT] = 0;
+  // With no marks or hits the sea's draw takes the program without the wakes' loops; both go on, so the next frame has them.
+  if (off.has("wakes")) p.frame[WATER_MARK_COUNT] = p.frame[WATER_HIT_COUNT] = 0;
   p.frame[FRAME.edgesOff] = (off.has("edges") ? 1 : 0) + (off.has("weather") ? 2 : 0);
   p.frame[FRAME.roadOff] = (off.has("road") ? 1 : 0) + (off.has("walks") ? 2 : 0) + (off.has("streets") ? 4 : 0) + (off.has("kerbs") ? 8 : 0);
   const bursts = off.has("bursts"), fires = off.has("fires");

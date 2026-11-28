@@ -253,7 +253,7 @@ export const waterCheck: LitCheck = {
       [flat.cam.x, flat.cam.z, flat.cam.y, flat.cam.yaw, flat.cam.pitch] = [256, 200, 12, 0.3, -0.9];
       prove(p1, flat, `plate 2 m down, ${name}`, "plate");
     }
-    // The same pixels with a localized splash, then with the splash on a different lake level.
+    // The same pixels with a swimmer's mark, then with the mark on a different lake level.
     flat.cam.yaw = 0;
     flat.cam.pitch = -Math.atan2(12, 9);
     for (let i = 0; i < 5; i++) {
@@ -261,7 +261,8 @@ export const waterCheck: LitCheck = {
       if (i >= 3) {
         p.frame[WATER_MARK_COUNT] = 1;
         p.frame.set([-4, 5, 4, 13], WATER_BOUNDS);
-        p.frame.set([0, 9, 0, 0, i === 3 ? -12 : -9, 0.8, 0.22, -0.8], WATER_MARKS);
+        p.frame.set([0, 9, 0.8, 0, i === 3 ? -12 : -9, 0.8, 0.22, 0.8], WATER_MARKS);
+        p.frame.set([0.3, 0, 0, 1], WATER_PATHS);
       }
       p1.add(p, i >= 2);
       if (i === 2) rippleFrame = p1.frames.length - 1;
