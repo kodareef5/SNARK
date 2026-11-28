@@ -34,8 +34,8 @@ export function pad(h: Harness, s: ClientSession, at: Spot): number {
 
 /** Where a pad's top is, `dx` and `dz` metres from its middle. */
 export function onPad(h: Harness, ref: number, dx = 0, dz = 0): { x: number; y: number; z: number } {
-  const d = device(h, ref);
-  return { x: d.x + dx, y: d.y + h.world.structs.top[h.world.structs.chunks[ref >>> 16]!.kind[ref & 65535]!]!, z: d.z + dz };
+  const t = h.world.structs.chunks[ref >>> 16]!, s = ref & 65535;
+  return { x: t.x[s]! + dx, y: t.y[s]! + h.world.structs.top[t.kind[s]!]!, z: t.z[s]! + dz };
 }
 
 /** Stands a survivor on a pad, `dx` and `dz` metres from its middle. */
