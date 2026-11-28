@@ -8,12 +8,13 @@ import { TIERS, tierOf } from "../../client/core/assets/tiers.ts";
 import { ladder } from "../../client/core/governor.ts";
 import { FAR_BUFFER, fadeKeeps } from "../../client/core/render/far.ts";
 import { ThreadedCityMaker, cityJob, cityKinds, cityThreads, makeLevel, type CityJob, type CityKinds, type CityMade, type CityMaker, type CityThread } from "../../client/core/render/citymake.ts";
-import { CITY_BUFFER } from "../../client/core/render/farcity.ts";
+import { CITY_BUFFER, CITY_SLOTS } from "../../client/core/render/farcity.ts";
 import { zoomed } from "../../client/core/optics.ts";
 import { doSweep, type SweepJob, type SweepMade } from "../../client/core/render/farshadow.ts";
 import { FRAME, type FramePacket } from "../../client/core/render/packet.ts";
 import { NODE_BUFFERS, Scene } from "../../client/core/render/scene.ts";
 import { PICK_STRUCTURE } from "../../tools/snap/raster.ts";
+import { FORM_BREACH_A, FORM_BREACH_B, FORM_HEAP, FORM_HUNG, FORM_OPEN, formKind } from "../../shared/content/breaks.ts";
 import type { ShapeBox, ShapeDef } from "../../shared/content/defs.ts";
 import { compileContent, type Registry } from "../../shared/content/registry.ts";
 import { slopeShape, staticOf } from "../../shared/content/slopes.ts";
@@ -21,7 +22,9 @@ import { CHUNK_SIZE, YAW_UNITS, chunkAt, chunkCx, chunkCz } from "../../shared/c
 import { TAU, detCos, detSin } from "../../shared/math/scalar.ts";
 import { VERTEX_BYTES } from "../../shared/pack/pack.ts";
 import { Rng } from "../../shared/rng.ts";
+import { variantAt } from "../../shared/world/breaking.ts";
 import { CityPieces, CityStatics, cellPart, cityTops, goneByCells, goneByRows, landmarkKinds, mergedPart, type CityPart } from "../../shared/world/city.ts";
+import { fallen } from "../../shared/world/gone.ts";
 import { hullOf, hullPoint, type HullDef } from "../../shared/world/convex.ts";
 import { HeightWindow } from "../../shared/world/heightfield.ts";
 import { MapStatics, mapHeightfield, parseMap, placeStatics, writeMap, type MapStatic } from "../../shared/world/mapfile.ts";
@@ -218,6 +221,90 @@ test("pieces gone are left out of every level: as last seen near, and where the 
   expect(goneByRows(w.statics, chunk, w.structs.chunks[chunk]!, g)).toBe(doomed.length);
 });
 
+/**
+ * A four-storey frame in chunk (6, 6) whose server has broken six pieces: floors breached either way and hung, a pier
+ * opened, a wall fallen to its heap and a beam taken. Returns the slots that stand broken and those that fell.
+ */
+function broken(w: ReturnType<typeof cityWorld>, chunk: number): { standing: number[]; fell: number[] } {
+  const t = w.server.chunks[chunk]!, reg = w.reg;
+  const of = (id: string): number[] => [...Array(t.high).keys()].filter((s) => reg.defs[t.kind[s]!]!.id === id);
+  const [floors, piers, walls, beams] = [of(FLOOR), of(PIER), of(WALL), of(BEAM)];
+  const forms: [number, number][] = [[floors[0]!, FORM_BREACH_A], [floors[5]!, FORM_BREACH_B], [floors[9]!, FORM_HUNG], [piers[4]!, FORM_OPEN], [walls[2]!, FORM_HEAP]];
+  for (const [s, form] of forms) expect(w.server.swap(chunk * 65536 + s, formKind(reg, t.kind[s]!, form, variantAt(t.x[s]!, t.y[s]!, t.z[s]!)))).toBe(true);
+  w.server.remove(chunk * 65536 + beams[3]!);
+  return { standing: [floors[0]!, floors[5]!, floors[9]!, piers[4]!].sort((a, b) => a - b), fell: [walls[2]!, beams[3]!].sort((a, b) => a - b) };
+}
+
+test("breached, opened and hung pieces stand from afar; heaps and empty slots go", () => {
+  const [x, z] = mid(6, 6);
+  const w = cityWorld({ chunks: 16, statics: building(x, z, 0, 4, 2, 5000) });
+  const chunk = w.chunkOf(x, z);
+  const { standing, fell } = broken(w, chunk);
+  w.rows(chunk);
+  const marked = (g: Uint8Array): number[] => [...g.keys()].filter((i) => g[i] === 1);
+  const g = new Uint8Array(w.statics.in(chunk));
+  // By kind alone every piece not as the map set it is gone; by its break set, the heap and the empty slot alone.
+  expect(goneByRows(w.statics, chunk, w.structs.chunks[chunk]!, g)).toBe(standing.length + fell.length);
+  expect(goneByRows(w.statics, chunk, w.structs.chunks[chunk]!, g, w.reg)).toBe(fell.length);
+  expect(marked(g)).toEqual(fell);
+  // Held near and let go, the far city takes them so: the server's list names the same slots.
+  w.look(x, 10, z, 600, 0.4, 2);
+  w.frame();
+  w.drop(chunk);
+  w.frame();
+  expect(marked(w.scene.city!.goneOf(chunk)!)).toEqual(fell);
+  const t = w.server.chunks[chunk]!;
+  expect([...Array(t.high).keys()].filter((s) => fallen(w.reg, t.kind[s]!))).toEqual(fell);
+});
+
+test("a chunk's far view after a near visit is the one its gone list gives", () => {
+  const [x, z] = mid(6, 6);
+  const view = (near: boolean) => {
+    const w = cityWorld({ chunks: 16, statics: building(x, z, 0, 4, 2, 5000), width: 320, height: 180 });
+    const chunk = w.chunkOf(x, z);
+    const { fell } = broken(w, chunk);
+    w.look(x, 8, z, 70, 0.4, 2);
+    if (near) {
+      w.rows(chunk);
+      w.frame();
+      w.drop(chunk);
+    } else w.list(chunk, fell);
+    w.frame();
+    w.frame();
+    const gone = w.scene.city!.goneOf(chunk)!;
+    return { gone: [...gone.keys()].filter((i) => gone[i] === 1), far: sum(w.covered().far), colours: w.raster.color.slice() };
+  };
+  const visited = view(true), told = view(false);
+  expect(visited.far).toBeGreaterThan(500);
+  expect([visited.gone, visited.far]).toEqual([told.gone, told.far]);
+  expect(Buffer.from(visited.colours.buffer).equals(Buffer.from(told.colours.buffer))).toBe(true);
+});
+
+test("far cells show pieces gone on the map's own ground alone, and when it comes", () => {
+  const [x, z] = mid(6, 6);
+  const w = cityWorld({ chunks: 16, statics: building(x, z, 0, 10, 2, 5000), width: 320, height: 180 });
+  const chunk = w.chunkOf(x, z), table = w.server.chunks[chunk]!;
+  // The top three storeys blown off, and the feed's cells baked of the rest on the map's own ground.
+  const doomed = [...Array(table.high).keys()].filter((s) => table.y[s]! > 28);
+  for (const s of doomed) w.server.remove(chunk * 65536 + s);
+  w.send(chunk);
+  // The page's ground stands in for the map's, a metre low, until its sector comes: a piece there seems to stand taller.
+  const ground = (y: number): void => {
+    for (let j = 0; j < w.hf.nz; j++) for (let i = 0; i < w.hf.nx; i++) w.hf.setSample(i, j, y);
+  };
+  w.hf.holdNone();
+  ground(-1);
+  w.look(x, 20, z, 600, 0.4, 2);
+  w.frame();
+  expect(w.scene.city!.goneOf(chunk)).toBe(null);
+  // The sector's ground comes: the cells are set against it, and just the storeys blown off are gone.
+  ground(0);
+  w.hf.hold(0, 0, 16, 16);
+  w.frame();
+  const gone = w.scene.city!.goneOf(chunk)!;
+  expect([...gone.keys()].filter((i) => gone[i] === 1)).toEqual(doomed);
+});
+
 test("far blocks draw only what players built above the city: none for a chunk of statics, a block above a roof", () => {
   const [x, z] = mid(6, 6);
   const statics = building(x, z, 0, 3);
@@ -354,11 +441,13 @@ test("the bare level fades out over the end of its reach exactly where the mass 
 
 test("across a fade between levels a chunk wholly past the one's end draws none of it and one wholly short of the fade none of the other, for the picture both drawn whole give", () => {
   // Rows of towers in three rows of tiles, one in every chunk across the fade: the bare level into the mass on medium
-  // from 1,350 to 1,500 m, and the mass in 4 m cells into that in 8 m cells on high from 2,070 to 2,300 m.
+  // from 1,350 to 1,500 m, and the mass in 4 m cells into that in 8 m cells on high from 2,070 to 2,300 m. High's reach
+  // is set past the fade's chunks, which would else fade out at it as the city's blocks fade in.
   for (const { tier, end, from, off } of [{ tier: "medium", end: 1500, from: 10, off: 1420 }, { tier: "high", end: 2300, from: 26, off: 2200 }]) {
     const statics: MapStatic[] = [];
     for (let k = 0; k < 18; k++) for (const cz of [27, 31, 35]) statics.push(...building(...mid(from + k, cz), 0, 4 + ((k * 5) % 7), 2, (k * 2300 + cz * 700) % 16384));
-    const w = cityWorld({ chunks: 64, statics, width: 480, height: 270, tier: tierOf(tier) });
+    const t = tierOf(tier);
+    const w = cityWorld({ chunks: 64, statics, width: 480, height: 270, tier: tier === "high" ? { ...t, reach: { ...t.reach, city: 4000 } } : t });
     w.look((from + 6) * CHUNK_SIZE, 10, 31 * CHUNK_SIZE, off, Math.PI / 2, 30);
     // Each level's indices on the card, by its slot.
     const whole = new Map<number, number>();
@@ -396,6 +485,60 @@ test("across a fade between levels a chunk wholly past the one's end draws none 
     for (let i = 0; i < picture.length; i++) if (picture[i] !== w.raster.color[i]) differ++;
     expect({ tier, differ }).toEqual({ tier, differ: 0 });
   }
+});
+
+test("across the reach's fade no city block stands in front of the far city", () => {
+  // Towers 2,240 to 2,320 m off on high, each chunk in the fade from the mass in 4 m cells to that in 8 m cells, which
+  // ends at 2,300 m, and reaching the fade at the reach, from 2,250 m to 3,000 m, where the city's blocks fade in.
+  const [cx, cz] = [300, 2048];
+  const statics: MapStatic[] = [];
+  [2220, 2250, 2280, 2300].forEach((d, i) => statics.push(...building(cx + d, cz + (i * 2 - 3) * 100, 0, 30, 3, 3000 * i)));
+  const w = cityWorld({ chunks: 64, statics, width: 960, height: 540, tier: tierOf("high"), tops: true });
+  w.cam.fovY = 0.2;
+  w.look(cx + 2000, 60, cz, 2000, Math.PI / 2, 10);
+  let p = w.frame();
+  for (let f = 0; f < 4; f++) p = w.frame();
+  // The far city's draws alone and the blocks' alone: the pixels each keeps, and how deep.
+  const draws = cityDraws(p);
+  const only = (city: boolean): { at: Uint8Array; depth: Float32Array } => {
+    const counts = draws.map((d) => p.drawIndexCount[d]!);
+    for (const d of draws) if (p.drawSlot[d]! >= CITY_SLOTS !== city) p.drawIndexCount[d] = 0;
+    p.tileCount = 0;
+    w.raster.render(p);
+    draws.forEach((d, k) => (p.drawIndexCount[d] = counts[k]!));
+    return { at: w.covered().far, depth: w.raster.depth.slice() };
+  };
+  const city = only(true), blocks = only(false);
+  const ghosts = sum(city.at.map((v, i) => (v & blocks.at[i]! && blocks.depth[i]! < city.depth[i]! ? 1 : 0)));
+  expect(sum(blocks.at)).toBeGreaterThan(200);
+  expect(ghosts).toBe(0);
+});
+
+test("a tile whose pieces stand over 1,024 m tall is stored in its own bounds and drawn", () => {
+  // Frames in two tiles, the second with a plate 1,400 m over its frame: a stray piece of a map, or a mast's top.
+  const [x, z] = mid(2, 2), [x2, z2] = mid(6, 2);
+  const w = cityWorld({ chunks: 16, statics: [...building(x, z, 0, 3), ...building(x2, z2, 0, 3), { kind: FLOOR, x: x2, y: 1400, z: z2, yaw: 0 }] });
+  w.look(x2, 1400, z2, 150, 0, 1480);
+  const uploads: FramePacket["assetUploads"] = [];
+  for (let f = 0; f < 3; f++) uploads.push(...w.frame().assetUploads);
+  // The plate is drawn where it stands, alone in view.
+  expect(sum(w.covered().far)).toBeGreaterThan(10);
+  // Each tile's level on the card: the tall one's heights reach from the frame's feet to the plate's top.
+  const spans = uploads.map((u) => {
+    const v = new DataView(u.data.buffer, u.data.byteOffset, u.data.byteLength);
+    let [lo, hi] = [Infinity, -Infinity];
+    for (let o = 2; o < u.data.length; o += VERTEX_BYTES) {
+      const y = u.bounds!.center[1]! + (v.getInt16(o, true) / 32767) * u.bounds!.half[1]!;
+      [lo, hi] = [Math.min(lo, y), Math.max(hi, y)];
+    }
+    return hi - lo;
+  });
+  const half = (kind: string): number => w.reg.halfY[w.reg.index.get(kind)!]!;
+  const foot = Math.min(...building(x2, z2, 0, 3).map((s) => s.y - half(s.kind)));
+  const tall = spans.filter((s) => s > 1000);
+  expect(tall.length).toBeGreaterThan(0);
+  for (const s of tall) expect(Math.abs(s - (1400 + half(FLOOR) - foot))).toBeLessThan(0.05);
+  expect(spans.filter((s) => s < 1000).every((s) => s > 10 && s < 20)).toBe(true);
 });
 
 test("a tile wholly short of the last tenth of its reach draws with no fade, and one reaching into it fades there", () => {

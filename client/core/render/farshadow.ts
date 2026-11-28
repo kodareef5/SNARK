@@ -742,7 +742,9 @@ export class FarShadow {
 
   /**
    * `chunk`'s tops: its statics' where they are held and it has a piece that floats or a landmark's, the far city's
-   * where a piece of it is gone, else the map's own as they have come, else its statics' where held.
+   * where they are held and a piece of it is gone, else the map's own as they have come, else its statics' where held.
+   * Past the statics held, the far city keeps a chunk's pieces gone but has no tops to give, so the fix's are taken, as
+   * the city's blocks take them.
    */
   private topsOf(chunk: number): ChunkTops {
     const s = this.statics;
@@ -751,7 +753,7 @@ export class FarShadow {
       const solid = cityTops(s, chunk, this.hf, gone);
       return { solid, bare: this.marks.has(chunk) ? cityTops(s, chunk, this.hf, this.leftOut(chunk, gone, this.own!)) : solid };
     }
-    if (this.standing && this.standing.goneOf(chunk) !== null) {
+    if (this.standing && s && s.in(chunk) > 0 && this.standing.goneOf(chunk) !== null) {
       this.fromStanding.add(chunk);
       const solid = this.standing.topsOf(chunk);
       return { solid, bare: solid };

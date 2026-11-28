@@ -20,6 +20,7 @@ import type { Registry } from "../content/registry.ts";
 import { CHUNK_SIZE, YAW_UNITS, chunkCount, chunkCx, chunkCz, type MapDims } from "../coords.ts";
 import { TAU, detCos, detSin, len3 } from "../math/scalar.ts";
 import { MAX_CORNERS, hullPoint, hullSteps, type HullDef, type HullTable } from "./convex.ts";
+import { fallen } from "./gone.ts";
 import type { Heightfield } from "./heightfield.ts";
 import { MapStatics, type ChunkBends, type MapStatic } from "./mapfile.ts";
 import { TACTICAL_CELL, farTopByte } from "./tactical.ts";
@@ -503,7 +504,7 @@ const floatingOf = new WeakMap<Registry, Uint8Array>();
  * Per content index, 1 for a kind that stands in the air with nothing under it: a tide eye's collider, 270 m and more
  * over its deck, or a piece of an orb's hollow shell. What is made of the city as columns from the ground up, the far
  * shadow's solid heights and the tops the map of what stands overhead lights its ground by, takes such a piece as not
- * there, as the far feed does (tactical.ts pieceShapes): as a column it would be a tower 318 m tall where there is open air.
+ * there, as the far feed does (tactical.ts pieceShapes): as a column it would be a tower hundreds of metres tall where there is open air.
  */
 export function floatingKinds(reg: Registry): Uint8Array {
   let kinds = floatingOf.get(reg);
@@ -1657,19 +1658,47 @@ export function goneByCells(city: CityStatics, chunk: number, hf: Heightfield, t
   return marked;
 }
 
+/** Each kind's break set and form, as the registry has them: what tells a piece's broken form that still stands (goneByRows). */
+export type BreakKinds = Pick<Registry, "breakSet" | "breakForm">;
+
+/** A near store's table of a chunk as goneByRows reads it (structures.ts ChunkTable). */
+export interface HeldRows {
+  readonly high: number;
+  readonly kind: Uint16Array;
+  readonly x: Float32Array;
+  readonly y: Float32Array;
+  readonly z: Float32Array;
+  readonly yaw: Uint16Array;
+  readonly owner: Uint32Array;
+}
+
 /**
  * Marks in `gone` (a byte a piece of `chunk`) each piece of the map the near store's table of that chunk does not hold
- * as it was set down: same kind, centre and turn. Returns how many it marked.
+ * where it was set down: a row at its centre and turn that holds its kind, or, given `breaks`, a broken form of its break
+ * set owned by nobody that has not fallen (gone.ts fallen), as the near drawing takes one (nearcity.ts find). A heap and
+ * an empty slot are gone. Returns how many it marked.
  */
-export function goneByRows(city: CityStatics, chunk: number, rows: { readonly high: number; readonly kind: Uint16Array; readonly x: Float32Array; readonly y: Float32Array; readonly z: Float32Array; readonly yaw: Uint16Array }, gone: Uint8Array): number {
-  const held = new Set<string>();
-  for (let s = 0; s < rows.high; s++) if (rows.kind[s] !== 0) held.add(`${rows.kind[s]},${rows.x[s]},${rows.y[s]},${rows.z[s]},${rows.yaw[s]}`);
+export function goneByRows(city: CityStatics, chunk: number, rows: HeldRows, gone: Uint8Array, breaks: BreakKinds | null = null): number {
+  // The rows held at each centre and turn: the last of them, and before each the one before it there.
+  const last = new Map<string, number>();
+  const before = new Int32Array(rows.high);
+  for (let s = 0; s < rows.high; s++) {
+    if (rows.kind[s] === 0) continue;
+    const at = `${rows.x[s]},${rows.y[s]},${rows.z[s]},${rows.yaw[s]}`;
+    before[s] = last.get(at) ?? -1;
+    last.set(at, s);
+  }
   const t = city.rows(chunk);
   if (!t) return 0;
   const from = t.from(chunk);
   let marked = 0;
   for (let i = from; i < t.to(chunk); i++) {
-    const there = held.has(`${t.kind[i]},${t.x[i]},${t.y[i]},${t.z[i]},${t.yaw[i]}`);
+    const k = t.kind[i]!;
+    let there = false;
+    for (let s = last.get(`${t.x[i]},${t.y[i]},${t.z[i]},${t.yaw[i]}`) ?? -1; s >= 0 && !there; s = before[s]!) {
+      const now = rows.kind[s]!;
+      there = now === k || (breaks !== null && rows.owner[s] === 0 && breaks.breakForm[now] !== 0 && breaks.breakSet[now] === breaks.breakSet[k] && !fallen(breaks, now));
+    }
     gone[i - from] = there ? 0 : 1;
     if (!there) marked++;
   }

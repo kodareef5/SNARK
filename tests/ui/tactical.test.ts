@@ -221,13 +221,16 @@ test("far cells keep each cell's tallest piece, defence or static to a quarter m
   w.structs.reown(9, 11);
   expect([bake(w).same(boxed), bake(w).far.same(s.far)]).toEqual([false, true]);
 
-  // The top's byte: half metres to 64 m, then 2 m steps to 318 m, and never 0 for a filled cell.
-  for (let m = -1; m <= 330; m += 0.37) {
-    const b = farTopByte(m);
+  // The top's byte: half metres to 64 m and 2 m steps to 128 m, each to the nearest, then 4 m steps to 256 m and 6 m to
+  // 634 m, rounded down, past the tallest towers of the cities (350 m): never more than a metre over, never 0 when filled.
+  for (let m = -1; m <= 650; m += 0.37) {
+    const b = farTopByte(m), over = farTopMetres(b) - Math.max(0.5, Math.min(634, m));
     expect(b).toBeGreaterThanOrEqual(1);
-    expect(Math.abs(farTopMetres(b) - Math.max(0.5, Math.min(318, m)))).toBeLessThanOrEqual(m <= 64 ? 0.25 : 1);
+    expect(over).toBeLessThanOrEqual(m <= 64 ? 0.25 : 1);
+    expect(-over).toBeLessThanOrEqual(m <= 64 ? 0.25 : m <= 128 ? 1 : m < 256 ? 4 : 6);
+    expect(farTopByte(farTopMetres(b))).toBe(b);
   }
-  expect([farTopByte(64), farTopByte(64.9), farTopByte(65.1), farTopByte(318), farTopByte(1000)]).toEqual([128, 128, 129, 255, 255]);
+  expect([64, 64.9, 65.1, 128, 131.9, 132, 318, 335, 350, 634, 1000].map(farTopByte)).toEqual([128, 128, 129, 160, 160, 161, 202, 205, 207, 255, 255]);
 });
 
 test("a chunk's far cells travel whole in at most 803 bytes with no owner, an empty one in 4, and bad bytes are refused", () => {

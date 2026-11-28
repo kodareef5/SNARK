@@ -25,7 +25,7 @@
 
 import { CHUNK_SIZE, chunkCount, type MapDims } from "../../../shared/coords.ts";
 import { INSTANCE_BYTES } from "../../../shared/pack/pack.ts";
-import { cityTops, goneByCells, goneByRows, type ChunkSquare, type CityStatics, type Gone } from "../../../shared/world/city.ts";
+import { cityTops, goneByCells, goneByRows, type BreakKinds, type ChunkSquare, type CityStatics, type Gone } from "../../../shared/world/city.ts";
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
 import type { StructureStore } from "../../../shared/world/structures.ts";
 import type { FarStore } from "../farcells.ts";
@@ -42,7 +42,8 @@ export const CITY_TILE = 4;
 const TILE_METRES = CITY_TILE * CHUNK_SIZE;
 /**
  * A tile's vertices are stored from its corner less this across, within bounds of the city's own: a square this much
- * wider than the tile each way, so faces reaching past its edges stay within it, and FAR_MESH's heights.
+ * wider than the tile each way, so faces reaching past its edges stay within it, and FAR_MESH's heights, or the tile's
+ * own where its pieces stand taller.
  */
 const LOCAL = 32;
 /**
@@ -135,6 +136,8 @@ interface Tile {
   /** The box its pieces stand in, in the world, and where its stored heights begin. */
   readonly box: Float64Array;
   readonly base: number;
+  /** How far up from its base its heights are stored where FAR_MESH's bounds hold too few, as a tile of the city's blocks is; else 0. */
+  readonly height: number;
   /** The level its nearest point asks for, kept a little past where it ends; -1 before it is first asked. */
   primary: number;
   /** Its levels on the card, by their form. */
@@ -216,6 +219,8 @@ export class FarCity {
   goneChanges = 0;
   /** Per kind, a wreck's break set and 0 for any other, where who made the city says: a wreck's lesser look still stands in its slot. */
   wreckSets: Uint16Array | null = null;
+  /** Each kind's break set and form, where who made the city says: a piece breached, opened or hung still stands in its slot. */
+  breaks: BreakKinds | null = null;
   /** Chunks matched against the near store's rows and still held whole, and the far feed's count of messages when last looked at. */
   private readonly whole = new Set<number>();
   private cellsSeen = 0;
@@ -226,6 +231,8 @@ export class FarCity {
   private listsSeen = 0;
   /** Chunks whose statics came since what stands was last brought up to date, to be matched against what is known of them. */
   private readonly heldAgain = new Set<number>();
+  /** The ground's changes taken in (Heightfield.changes): the map's own ground come under a chunk judges its far cells again. */
+  private seenGround: number;
   /** The tiles whose levels wait to be made again for a change to what stands, and this update's time in milliseconds. */
   private readonly pending = new Set<number>();
   private now = 0;
@@ -260,12 +267,14 @@ export class FarCity {
   private readonly aroundAt = Float64Array.of(Infinity, Infinity, -1);
   /**
    * Per chunk of the tile being drawn, 1 where it is drawn far, its box from the camera, and at the level being drawn, the
-   * depth ranges its faces are in or 0 for none, and 1 where it is in that level's fade.
+   * depth ranges its faces are in or 0 for none, 1 where it is in that level's fade, and 1 where that level fades in
+   * there and the chunk reaches the fade at the reach.
    */
   private readonly far = new Uint8Array(CITY_TILE * CITY_TILE);
   private readonly from = new Float64Array(CITY_TILE * CITY_TILE * 6);
   private readonly kept = new Uint8Array(CITY_TILE * CITY_TILE);
   private readonly band = new Uint8Array(CITY_TILE * CITY_TILE);
+  private readonly late = new Uint8Array(CITY_TILE * CITY_TILE);
   private readonly nearest = new Float64Array(CITY_TILE * CITY_TILE);
   /** Per tile, the `draw` that last looked at it and how it drew it: 0 not, 1 whole, 2 fading out at the reach (shows). */
   private readonly shownAt: Uint32Array;
@@ -295,6 +304,7 @@ export class FarCity {
     this.seenLists = new Uint32Array(chunks);
     this.rowsAt = new Uint32Array(chunks);
     this.goneVersion = new Uint32Array(chunks);
+    this.seenGround = hf.changes.length;
     this.landmark = landmark;
     const tiles = this.tilesX * Math.ceil(dims.chunksZ / CITY_TILE);
     this.tiles = Array.from({ length: tiles }, () => null);
@@ -384,9 +394,9 @@ export class FarCity {
       }
     }
     const base = Math.floor(box[1]!);
-    if (box[4]! - base > FAR_HEIGHT) throw new Error(`far city: the pieces of tile ${t} stand ${Math.round(box[4]! - base)} m tall, and a tile holds ${FAR_HEIGHT}`);
+    const height = box[4]! - base > FAR_HEIGHT ? Math.ceil(box[4]! - base) : 0;
     for (const c of list) this.tileOfChunk[c] = t;
-    this.tiles[t] = { t, chunks: list, boxes: Float64Array.from(boxes), box, base, primary: -1, held: [], unseen: 0, wants: 0, making: 0, epoch: (was?.epoch ?? 0) + 1, version: 0, changedAt: 0, changedFrom: -1, letGoAt: -1, entered: -1, rank: 0, zoomed: 0, zoomedUntil: 0, farReach: 0, farUntil: 0, shownReach: 0 };
+    this.tiles[t] = { t, chunks: list, boxes: Float64Array.from(boxes), box, base, height, primary: -1, held: [], unseen: 0, wants: 0, making: 0, epoch: (was?.epoch ?? 0) + 1, version: 0, changedAt: 0, changedFrom: -1, letGoAt: -1, entered: -1, rank: 0, zoomed: 0, zoomedUntil: 0, farReach: 0, farUntil: 0, shownReach: 0 };
   }
 
   /** Scratch: one chunk's reach. */
@@ -547,7 +557,7 @@ export class FarCity {
     stats.unseenAt = Infinity;
     stats.unseenFrames = 0;
     stats.coarse = 0;
-    const { far, from, kept, band, nearest: nears } = this;
+    const { far, from, kept, band, late, nearest: nears } = this;
     this.drawCount++;
     for (const n of this.around) {
       const tile = this.tiles[n];
@@ -608,11 +618,14 @@ export class FarCity {
         // The lattice fades out as the mass fades in where both are drawn, over the last share of the lattice's end, and
         // finer cells as coarser ones; else each is gone at the reach. Across a fade a chunk wholly past the end draws
         // none of the one and one wholly short of the fade none of the other, and a run of chunks none of which is in the
-        // fade draws as if there were none.
+        // fade draws as if there were none. The reach's fade is the city's blocks' fading in, so the one fading out is
+        // gone by the nearer of its end and the reach, and a chunk of the one fading in that reaches that fade is gone at
+        // the reach instead, drawn whole short of it over the other.
         const out = l >= 0 && this.blends(l + 1) && (drawn & (1 << (l + 1))) !== 0;
         const into = l >= 0 && this.blends(l) && (drawn & (1 << (l - 1))) !== 0;
         const end = (out ? levels[l]!.to : into ? levels[l - 1]!.to : 0) * cam.zoom;
         const start = end * (1 - this.share);
+        const blended = out && plain > 0 ? Math.min(end, plain) : out ? end : -end;
         // Each chunk in view and the depth ranges its faces are in, a run being chunks alike in those: a box's faces stay
         // within it, and a cell's may lie a cell past it.
         const { cell, tall } = this.forms[f]!;
@@ -628,12 +641,13 @@ export class FarCity {
           kept[r] = left ? 0 : cam.passes(x0, y0, z0, x1, y1, z1);
           nears[r] = nearest;
           band[r] = (out || into) && farthest >= start && nearest < end ? 1 : 0;
+          late[r] = into && plain > 0 && farthest >= whole ? 1 : 0;
         }
         const size = tile.chunks.length;
         let run = 0;
         let fading = band[0]!, near = nears[0]!;
         for (let r = 1; r <= size; r++) {
-          if (r < size && kept[r] === kept[run]) {
+          if (r < size && kept[r] === kept[run] && late[r] === late[run]) {
             fading |= band[r]!;
             near = Math.min(near, nears[r]!);
             continue;
@@ -641,7 +655,7 @@ export class FarCity {
           const first = h.first[run]!;
           const count = h.first[r - 1]! + h.count[r - 1]! - first;
           if (kept[run] !== 0 && count > 0) {
-            put(h.slot, first, count, ox, oy, oz, kept[run]!, fading === 0 ? plain : out ? end : -end, near);
+            put(h.slot, first, count, ox, oy, oz, kept[run]!, fading === 0 || late[run] === 1 ? plain : blended, near);
             if (l >= 0) this.drawn[l]! += count / 3;
           }
           run = r;
@@ -862,7 +876,7 @@ export class FarCity {
     this.asked.set(id, { tile: n, form, epoch: tile.epoch, version: tile.version });
     tile.making |= 1 << form;
     this.out++;
-    this.maker.make(cityJob(id, this.source.statics, this.hf, (c) => this.leftOut(c), tile.chunks, this.forms[form]!, this.cornerX(tile.t) - LOCAL, tile.base, this.cornerZ(tile.t) - LOCAL));
+    this.maker.make(cityJob(id, this.source.statics, this.hf, (c) => this.leftOut(c), tile.chunks, this.forms[form]!, this.cornerX(tile.t) - LOCAL, tile.base, this.cornerZ(tile.t) - LOCAL, tile.height));
   }
 
   /** The number of `form` among the forms levels are drawn in, given one if it has none. */
@@ -925,7 +939,8 @@ export class FarCity {
       if (made.data.length > 0) {
         slot = CITY_SLOTS + this.next;
         this.next = (this.next + 1) % CITY_SLOT_SPAN;
-        p.assetUploads.push({ slot, mesh: this.mesh, level: 0, data: made.data, indexCount: made.first.at(-1)! + made.count.at(-1)!, indexBytes: made.indexBytes, quads: true, bounds: this.bounds });
+        const bounds = tile.height > 0 ? { center: [this.bounds.center[0]!, tile.height / 2, this.bounds.center[2]!], half: [this.bounds.half[0]!, tile.height / 2, this.bounds.half[2]!] } : this.bounds;
+        p.assetUploads.push({ slot, mesh: this.mesh, level: 0, data: made.data, indexCount: made.first.at(-1)! + made.count.at(-1)!, indexBytes: made.indexBytes, quads: true, bounds });
         budget.spend(made.data.length);
       }
       // One asked for before a change the tile still waits on is drawn until the wait ends, and is made again then.
@@ -960,7 +975,7 @@ export class FarCity {
       this.seenShape[c] = table.shape;
       this.whole.add(c);
       const g = new Uint8Array(city.in(c));
-      goneByRows(city, c, table, g);
+      goneByRows(city, c, table, g, this.breaks);
       this.salvaged(c, table, g);
       this.seenNear.set(c, g);
       this.rowsAt[c] = lists?.changed[c] ?? 0;
@@ -974,6 +989,16 @@ export class FarCity {
       changed.add(c);
     }
     this.heldAgain.clear();
+    // The map's own ground come under a chunk whose far cells count its pieces: they are set against it now.
+    const ch = this.hf.changes, d = this.dims;
+    for (; this.seenGround < ch.length; this.seenGround += 4) {
+      for (let cz = Math.max(0, ch[this.seenGround + 1]!); cz < Math.min(d.chunksZ, ch[this.seenGround + 3]!); cz++) {
+        for (let cx = Math.max(0, ch[this.seenGround]!); cx < Math.min(d.chunksX, ch[this.seenGround + 2]!); cx++) {
+          const c = cz * d.chunksX + cx;
+          if (cells?.full[c] === 1 && this.hf.exact[c] === 1 && city.in(c) > 0) changed.add(c);
+        }
+      }
+    }
     if (cells && cells.version !== this.cellsSeen) {
       this.cellsSeen = cells.version;
       for (let c = 0; c < cells.changed.length; c++) {
@@ -1022,8 +1047,11 @@ export class FarCity {
       for (let i = 0; i < list.length && list[i]! < g.length; i++) g[list[i]!] = 1;
       return g;
     }
-    // Cells told since the chunk was last held whole say more; a chunk sent empty has none of its pieces left.
-    if (!held && cells && cells.full[chunk] === 1) goneByCells(city, chunk, this.hf, cells.chunks.get(chunk)?.top ?? new Uint8Array(256), g);
+    // Cells told since the chunk was last held whole say more; a chunk sent empty has none of its pieces left. A piece's
+    // top is set against them only on the map's own ground, which the server baked them on: ground standing in for it
+    // until its sector comes lies otherwise, and would show a standing piece as gone.
+    const sent = cells?.chunks.get(chunk);
+    if (!held && cells && cells.full[chunk] === 1 && (!sent || this.hf.exact[chunk] === 1)) goneByCells(city, chunk, this.hf, sent?.top ?? new Uint8Array(256), g);
     return g;
   }
 

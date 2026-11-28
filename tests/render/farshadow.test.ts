@@ -19,9 +19,9 @@ import { shadowLayer, shadowLayers } from "../../client/core/render/shadowtext.t
 import { OPEN_BYTES, openMeasure } from "../../client/core/render/skyopen.ts";
 import { CHUNK_SIZE, chunkAt, chunkCount, chunkCx, chunkCz, type MapDims } from "../../shared/coords.ts";
 import type { Registry } from "../../shared/content/registry.ts";
-import { CityStatics, cityTops, floatingKinds, landmarkKinds, type Gone } from "../../shared/world/city.ts";
+import { CitySquare, CityStatics, cityTops, floatingKinds, landmarkKinds, type ChunkSquare, type Gone } from "../../shared/world/city.ts";
 import { Heightfield, TERRAIN_CELL } from "../../shared/world/heightfield.ts";
-import type { MapStatic } from "../../shared/world/mapfile.ts";
+import { MapStatics, type MapStatic } from "../../shared/world/mapfile.ts";
 import { StructureStore } from "../../shared/world/structures.ts";
 import { Summary, bakeChunk, pieceShapes } from "../../shared/world/tactical.ts";
 import { asWritten, building } from "../fixtures/cityworld.ts";
@@ -339,6 +339,50 @@ test("a piece gone changes its chunk alike from the map's tops and from its stat
     changed++;
   }
   expect(changed).toBeGreaterThan(16);
+});
+
+/** The square `sq` of the map's statics `table`, as a page sets a sector's in (map-statics.ts). */
+function squareOf(dims: MapDims, table: MapStatics, sq: ChunkSquare, city: CityStatics): CitySquare {
+  const w = sq.cx1 - sq.cx0, rows: number[] = [], first = [0];
+  for (let k = 0; k < w * (sq.cz1 - sq.cz0); k++) {
+    const c = (sq.cz0 + Math.floor(k / w)) * dims.chunksX + sq.cx0 + (k % w);
+    for (let r = table.first[c]!; r < table.first[c + 1]!; r++) rows.push(r);
+    first.push(rows.length);
+  }
+  const map = { first: Uint32Array.from(first), kind: Uint16Array.from(rows, (r) => table.kind[r]!), yaw: Uint16Array.from(rows, (r) => table.yaw[r]!), x: Float32Array.from(rows, (r) => table.x[r]!), y: Float32Array.from(rows, (r) => table.y[r]!), z: Float32Array.from(rows, (r) => table.z[r]!), bends: new Map() };
+  const steps = CitySquare.steps(dims, sq, map, city.bentKind);
+  for (let s = steps.next(); ; s = steps.next()) if (s.done) return s.value;
+}
+
+test("a chunk with pieces gone casts its shadow once its sector's statics are let go", () => {
+  const { reg, dims, hf, statics, chunkA } = twoTowers();
+  const baked = bakedTops(reg, dims, hf, statics);
+  // The statics held a half of the map at a time, as a page holds its sectors': both halves at first.
+  const table = MapStatics.of(dims, statics);
+  const city = CityStatics.held(dims, 2, table.kinds, reg);
+  [{ cx0: 0, cz0: 0, cx1: 4, cz1: 8 }, { cx0: 4, cz0: 0, cx1: 8, cz1: 8 }].forEach((sq, n) => city.set(n, squareOf(dims, table, sq, city)));
+  // Tower A's top storeys gone, as the far city follows them: it keeps them once their half is let go.
+  const gone = new Map<number, Uint8Array>();
+  const standing = standingOf(city, hf, gone);
+  const t = city.rows(chunkA)!;
+  gone.set(chunkA, Uint8Array.from(t.y.subarray(t.from(chunkA), t.to(chunkA)), (y) => (y > 36 ? 1 : 0)));
+  standing.goneVersion[chunkA]!++;
+  const { maker, jobs } = capture();
+  const shadow = new FarShadow(dims, hf, held(dims, baked), maker, () => false);
+  shadow.hand(city, standing);
+  const p = litPacket(128), at = { now: 0 };
+  const cells = (job: SweepJob): number[] => [...job.solid.keys()].filter((c) => Math.floor((c % 128) / 16) === chunkCx(dims, chunkA) && Math.floor(c / 2048) === chunkCz(dims, chunkA));
+  const tallest = (job: SweepJob): number => Math.max(...cells(job).map((c) => job.solid[c]! - job.ground[c]!)) * UNIT;
+  const asHeld = nextJob(shadow, jobs, p, at);
+  // A's half is let go, and the ground under it changes, as a sector's does when its page goes: its chunks are made again.
+  city.drop(0);
+  hf.hold(0, 0, 4, 8);
+  const letGo = nextJob(shadow, jobs, p, at);
+  // From the map's own tops, the chunk stands whole again: no list has said its pieces are gone.
+  const fromTops = capture();
+  const mapOnly = nextJob(new FarShadow(dims, hf, held(dims, baked), fromTops.maker, () => false), fromTops.jobs, litPacket(128));
+  expect([Math.round(tallest(asHeld)), Math.round(tallest(letGo)), Math.round(tallest(mapOnly))]).toEqual([37, 49, 49]);
+  expect(cells(letGo).map((c) => letGo.solid[c])).toEqual(cells(mapOnly).map((c) => mapOnly.solid[c]));
 });
 
 test("tops and ground that come later make their chunks again", () => {
