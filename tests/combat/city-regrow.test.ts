@@ -183,6 +183,19 @@ test("a broken piece of no building returns by the same clock, and a healed chun
   expect(saved()).toBe(0);
 });
 
+test("a street bin of no building, which breaks in no forms, returns by its chunk's clock", () => {
+  const c = city([{ kind: "core:zzstreet_bin", x: 100, z: 100 }]);
+  const { h } = c;
+  const bin = c.refs[0]!;
+  expect(h.reg.breakFamily[h.world.structs.mapKind(Math.floor(bin / 65536), bin & 0xffff)]).toBe(0);
+  expect(h.host.rules.assign("CityRegrowDays", "0", "console")).toBe("");
+  strike(c, bin);
+  expect([c.id(bin), h.host.cityRegrow.kept]).toEqual(["", 1]);
+  period(h, 30);
+  ticks(c, 60);
+  expect([c.id(bin), whole(c, [bin]), h.host.cityRegrow.kept, h.host.cityRegrow.chunks]).toEqual(["core:zzstreet_bin", true, 0, 1]);
+});
+
 test("a salvaged wreck returns whole as the map placed it, by its chunk's clock", () => {
   const kind = "core:compact_abandoned_white";
   const c = city([{ kind, x: 40, z: 40 }, { kind, x: 50, z: 40 }]);
