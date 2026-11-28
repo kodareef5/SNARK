@@ -99,6 +99,20 @@ test("a way to a door graded across a highway's bank leaves the highway's ground
   expect(Math.min(...[158, 160, 162].map((z) => height[at(120, z)]!))).toBeLessThan(Math.min(...bank));
 });
 
+test("a crossing painted over a highway is spared with it: a way's grade leaves no ridge", () => {
+  // A road along z = 160 with a crosswalk across it at x 120 and 122, under a way rising 4 m to building 0's door.
+  const crossing = (road: number): number[] => {
+    const site = hillside(), { height, surface } = site.ground;
+    for (let x = 80; x <= 160; x += 2) for (const z of [158, 160, 162]) surface[at(x, z)] = x === 120 || x === 122 ? S.CROSSWALK : road;
+    const street = { x: 121, y: height[at(120, 170)]!, z: 170 }, before = [120, 122].map((x) => height[at(x, 160)]!);
+    gradeApproaches(site, [{ street, door: { x: 121, y: street.y + 4, z: 144 }, core: { x: 121, y: street.y + 4, z: 136 }, ramp: 1 }], 0, new Set(), true);
+    return [120, 122].map((x, k) => Math.round((height[at(x, 160)]! - before[k]!) * 100) / 100);
+  };
+  expect(crossing(S.HIGHWAY)).toEqual([0, 0]);
+  // Over a street, which a way grades as it meets it, the crossing is graded with the rest.
+  expect(Math.min(...crossing(S.STREET))).toBeGreaterThan(1);
+});
+
 test("a passage's stretch a ground storey is walked across stays at its floor", () => {
   const passage = along(150);
   // A room of the ground storey crossing the street's band, a way from a door to its core along it, and a room upstairs.

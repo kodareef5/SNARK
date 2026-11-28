@@ -239,7 +239,7 @@ export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[]
           if ((dug.get(i) ?? Infinity) < level - .4) return false;
           // A highway's ground and a bridge's road ground are never graded to a way (gradeApproaches): a way they would bury
           // is none, and one with no ramps laid is walked on them as they lie, a step from the rest and past what stands there.
-          if (ROAD_GROUND.has(surface[i]!) || kept.has(i)) {
+          if (onHighway(surface, nx, i) || kept.has(i)) {
             const ground = groundAt(x, z);
             if (ground - level > ROAD_STEP || (!sloped && (level - ground > ROAD_STEP || obstructed(x, z, ground)))) return false;
           }
@@ -322,6 +322,10 @@ function clashes(a: Approach, x: number, z: number, level: number): boolean {
 export const STREET_GROUND = new Set<number>([S.STREET, S.HIGHWAY, S.CROSSWALK, S.SIDEWALK]);
 /** A highway's ground, which a way to a door is graded to but never through: a street's it grades as it meets it. */
 const ROAD_GROUND = new Set<number>([S.HIGHWAY]);
+/** Whether sample `i` is a highway's ground: its own, or a crossing painted over it, which a graded way would leave a ridge of. */
+function onHighway(surface: Uint8Array, nx: number, i: number): boolean {
+  return ROAD_GROUND.has(surface[i]!) || (surface[i] === S.CROSSWALK && [i - 1, i + 1, i - nx, i + nx].some((j) => ROAD_GROUND.has(surface[j]!)));
+}
 /** How far under a highway's ground it crosses a way may run: a step a survivor climbs (species stepUp). */
 const ROAD_STEP = 0.5;
 
@@ -330,7 +334,7 @@ export function gradeApproaches(site: Site, approaches: readonly Approach[], own
   for (const a of approaches) {
     const dx = a.door.x - a.street.x; const dz = a.door.z - a.street.z; const length = Math.hypot(dx, dz);
     for (let row = Math.max(0, Math.floor((z1 - Math.max(a.street.z, a.door.z) - 5) / 2)); row <= Math.min(nz - 1, Math.ceil((z1 - Math.min(a.street.z, a.door.z) + 5) / 2)); row++) for (let col = Math.max(0, Math.floor((x1 - Math.max(a.street.x, a.door.x) - 5) / 2)); col <= Math.min(nx - 1, Math.ceil((x1 - Math.min(a.street.x, a.door.x) + 5) / 2)); col++) {
-      const i = row * nx + col; if (water[i] || protectedGround?.has(i) || (spareStreets && ROAD_GROUND.has(surface[i]!)) || (owner >= 0 && heaps.owner[i]! >= 0 && heaps.owner[i] !== owner)) continue;
+      const i = row * nx + col; if (water[i] || protectedGround?.has(i) || (spareStreets && onHighway(surface, nx, i)) || (owner >= 0 && heaps.owner[i]! >= 0 && heaps.owner[i] !== owner)) continue;
       const x = x1 - col * 2; const z = z1 - row * 2;
       const t = Math.max(0, Math.min(1, ((x - a.street.x) * dx + (z - a.street.z) * dz) / (length * length)));
       const distance = Math.hypot(x - a.street.x - dx * t, z - a.street.z - dz * t); if (distance >= 5) continue;
