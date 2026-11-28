@@ -622,9 +622,12 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
     if (!m.pieces.length) record.status = "no pieces";
     else if (!accept(m)) record.status = "budget rejected";
     else {
+      // A pier's deck is the ground the buildings on it stand on, which it cuts as it always has; a bridge's deck opens
+      // a building it passes through.
+      const through = p.way.kind !== "pier" && p.way.kind !== "breakwater";
       for (let k = 1; k < deck.length; k++) {
         const a = deck[k - 1]!; const b = deck[k]!; if (a.gap || b.gap) continue;
-        corridors.push({ a: [a.x, a.z], b: [b.x, b.z], width: p.width + 2, low: Math.min(a.y, b.y) - .5, high: Math.max(a.y, b.y) + 3.5, deck: true });
+        corridors.push({ a: [a.x, a.z], b: [b.x, b.z], width: p.width + 2, low: Math.min(a.y, b.y) - .5, high: Math.max(a.y, b.y) + 3.5, deck: through });
       }
       if (p.way.kind === "road_bridge" && !/^(footway|cycleway|pedestrian|path|steps|bridleway)$/.test(p.way.class ?? "")) {
         record.entrances = roadEntrances(site, deck, rows, p.width);

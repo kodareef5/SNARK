@@ -624,6 +624,17 @@ test("a walk of a lower layer leaving a higher sidewalk starts on the sidewalk",
   } finally { done(); }
 });
 
+test("a pier cuts the buildings standing on it, where a bridge's deck opens one it passes through", () => {
+  const { site, done } = waySite([road(1, 1, "footway", [[-100, 0], [0, 0], [100, 0]]), road(2, 1, "pier", [[-100, 60], [100, 60]], "pier")]);
+  try {
+    const { corridors } = makeBridges(site, () => true), along = (z: number) => corridors.filter((c) => Math.abs(c.a[1] - z) < 1);
+    expect(along(256).length).toBeGreaterThan(10);
+    expect(along(256).every((c) => c.deck === true)).toBe(true);
+    expect(along(316).length).toBeGreaterThan(10);
+    expect(along(316).some((c) => c.deck)).toBe(false);
+  } finally { done(); }
+});
+
 test("a wide deck beside another way's authored broken span leaves its lanes there open", () => {
   // A broken span on a footway 10 m from a road 16 m wide, its gap reaching under the road's outer lane.
   const { site, done } = waySite([{ ...road(1, 1, "secondary", [[-100, 0], [100, 0]]), lanes: 4 }, road(2, 1, "footway", [[-100, 10], [100, 10]])]);
