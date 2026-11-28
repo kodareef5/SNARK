@@ -116,7 +116,7 @@ export class Splashes {
       // It leans the way the body went in.
       const lean = Math.min(0.35, h.across / Math.max(v, 0.1)) * 0.5;
       const nx = h.dx * lean, nz = h.dz * lean, nl = Math.hypot(nx, 1, nz);
-      const [ux, uy, uz] = [nx / nl, 1 / nl, nz / nl];
+      const ux = nx / nl, uy = 1 / nl, uz = nz / nl;
       if (!tier.lit) {
         this.part("drops", at, h, x, y, z, ux, uy, uz, k, Math.floor(0.6 * cap * full) || 1, this.rise("drops", s, v), 1);
         if (rings) this.part("ring", at, h, x, h.level + 0.01, z, 0, 1, 0, k, 2, 1, k);
@@ -161,7 +161,7 @@ export class Splashes {
       // A skim: a fan of spray thrown on along its way, and a few drops.
       const full = Math.min(1, Math.max(0.3, h.across / SKIM_FULL)), fast = Math.min(1.6, Math.max(0.5, h.across / SKIM_FULL));
       const moving = h.dx !== 0 || h.dz !== 0, wl = Math.hypot(h.dx, 0.45, h.dz);
-      const [wx, wy, wz] = moving ? [h.dx / wl, 0.45 / wl, h.dz / wl] : [0, 1, 0];
+      const wx = moving ? h.dx / wl : 0, wy = moving ? 0.45 / wl : 1, wz = moving ? h.dz / wl : 0;
       if (tier.lit) this.part("fan", at, h, x, y, z, wx, wy, wz, Math.min(k, 1.5), Math.max(1, Math.floor(0.25 * cap * full)), fast, Math.min(k, 1.5));
       this.part("drops", at, h, x, y, z, wx, wy, wz, Math.min(k, 1.5), Math.max(1, Math.floor(0.12 * cap * full)), fast, 1);
       if (rings) this.part("ring", at, h, x, h.level + 0.01, z, 0, 1, 0, Math.min(k, 1.5), 1, 1, Math.min(k, 1.5));
