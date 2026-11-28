@@ -227,6 +227,14 @@ test("FlightHeliStepsPerTick caps a helicopter's look-ahead steps a tick after i
   expect(f.pilot.counts.decisions).toBeGreaterThan(2);
   expect(most).toBeGreaterThan(0);
   expect(most).toBeLessThanOrEqual(60);
+  // The report an admin reads: steps, looks, cuts, the last tick's steps and the most in one.
+  const r = hf.report();
+  expect(r.steps).toBe(hf.budget.steps);
+  expect(r.decisions).toBe(f.pilot.counts.decisions);
+  expect(r.mostSteps).toBeGreaterThan(0);
+  expect(r.mostSteps).toBeLessThanOrEqual(60);
+  expect(r.lastSteps).toBeLessThanOrEqual(r.mostSteps);
+  expect(r.cutCap + r.cutLane).toBeGreaterThanOrEqual(0);
   l.host.shutdown();
 });
 
