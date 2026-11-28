@@ -38,6 +38,10 @@ import type { Issued, PermissionStore } from "./store.ts";
 
 /** How often `poll` looks at the file. */
 export const POLL_MS = 5000;
+/** Why a change was not made when the store could not be written. */
+export const UNWRITTEN = "The permissions could not be written.";
+/** The document that remembers each permission a module gave the Default group, one `module permission` a line. */
+export const MODULE_DEFAULTS = "ModuleDefaults";
 /** The longest a running world waits for another process's lock on the file: every wait is inside its tick. */
 export const BUSY_MS = 250;
 /** How long a survivor waits to replace a password they claimed: each claim is a write every map reads and a row of history. */
@@ -438,16 +442,33 @@ export class Permissions {
    * Makes each change of a list in one write, as an import's are: each is judged and worded as `make` would, by the store
    * as the changes before it left it, and a refusal stops nothing. A write that fails makes none of them.
    */
-  makeAll(actor: Acting, ops: readonly PermissionOp[]): Made[] {
+  makeAll(actor: Acting, ops: readonly PermissionOp[] | (() => readonly PermissionOp[])): Made[] {
     return this.makeIf(actor, ops, [])!;
+  }
+
+  /**
+   * Gives the Default group each of `names` that module `module` never gave it on any map of this store, and remembers
+   * each in the same write. So an admin who later takes one away keeps it away, through restarts and on every map.
+   */
+  seedDefaults(actor: Acting, module: string, names: readonly string[]): Made[] {
+    return this.makeAll(actor, () => {
+      const was = this.document(MODULE_DEFAULTS);
+      const given = new Set(was.split("\n").filter((l) => l !== "").map((l) => l.toLowerCase()));
+      const fresh = names.filter((n) => !given.has(`${module} ${n}`.toLowerCase()));
+      if (fresh.length === 0) return [];
+      const text = [...(was === "" ? [] : was.split("\n").filter((l) => l !== "")), ...fresh.map((n) => `${module} ${n}`)].join("\n");
+      return [...fresh.map((permission): PermissionOp => ({ op: "grant", group: DEFAULT_GROUP, permission })), { op: "setDocument", name: MODULE_DEFAULTS, text, was }];
+    });
   }
 
   /**
    * As `makeAll`, while each group of `seen` still has the rank it was seen with, judged inside the write. Where one does
    * not, nothing is made and the answer is null.
    */
-  makeIf(actor: Acting, ops: readonly PermissionOp[], seen: readonly GroupSeen[]): Made[] | null {
+  makeIf(actor: Acting, asked: readonly PermissionOp[] | (() => readonly PermissionOp[]), seen: readonly GroupSeen[]): Made[] | null {
     const out: Made[] = [];
+    // A function is asked inside the write, by the store as it stands then.
+    let ops: readonly PermissionOp[] = typeof asked === "function" ? [] : asked;
     /** What follows each change made, once the write is in the file. */
     const after: (() => void)[] = [];
     let began = false;
@@ -460,6 +481,7 @@ export class Permissions {
         moved = seen.some((s) => (this.group(s.group)?.rank ?? null) !== s.rank);
         if (moved) return;
         held = this.snapshot();
+        if (typeof asked === "function") ops = asked();
         for (const op of ops) out.push(this.one(actor, op, after));
         if (after.length > 0) this.tidy();
       });
@@ -467,7 +489,7 @@ export class Permissions {
       // A write that never began, as one a lock kept out, changed nothing here.
       if (began) this.reread(held);
       const rank = out[0]?.rank ?? this.actingRank(actor);
-      return ops.map(() => ({ why: "The permissions could not be written.", words: "", rank }));
+      return ops.map(() => ({ why: UNWRITTEN, words: "", rank }));
     }
     if (moved) return null;
     if (after.length === 0) return out;

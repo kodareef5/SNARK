@@ -1,7 +1,7 @@
 // Loads modules and gives each what the contract promises (server/api/module.ts). A module that fails its setup stops
 // the server from starting: half a module is worse than none.
 
-import type { PermissionOp } from "../../shared/permissions/model.ts";
+import { isPermission, type PermissionOp } from "../../shared/permissions/model.ts";
 import { RANK_ADMIN } from "../../shared/ranks.ts";
 import type { Actor } from "../acts.ts";
 import type { Actions, Caller, ModuleCommand, ModuleContext, ModuleDef, PermissionsView, RulesView, WorldView } from "../api/module.ts";
@@ -24,9 +24,9 @@ interface Timer {
 /** What the loader needs of the host. */
 export interface ModuleHost {
   readonly bus: Bus;
-  readonly world: Pick<WorldView, "tick" | "online">;
+  readonly world: WorldView;
   readonly perms: PermissionsView;
-  readonly act: Pick<Actions, "tell" | "broadcast">;
+  readonly act: Pick<Actions, "tell" | "broadcast" | "tribeLog">;
   readonly rules: RulesView;
   /** The world a module's memberships are for. */
   readonly permissionWorld: number;
@@ -71,6 +71,13 @@ export class Modules {
       if (this.names.includes(def.name)) throw new Error(`module ${def.name} is loaded twice`);
       if (def.api !== 1) throw new Error(`module ${def.name} was written for version ${String(def.api)} of the contract, and this server speaks 1`);
       for (const need of def.needs ?? []) if (!this.names.includes(need)) throw new Error(`module ${def.name} needs ${need}, which is not loaded before it`);
+      const named = new Set<string>();
+      for (const p of def.permissions ?? []) {
+        // A module's permission never holds a cheat: Default may be given it with no admin's word.
+        if (!isPermission(p.name) || p.name.includes("*") || p.name.toLowerCase().startsWith("cheat.")) throw new Error(`module ${def.name}: "${p.name}" is not a permission a module may name`);
+        if (named.has(p.name.toLowerCase())) throw new Error(`module ${def.name} names ${p.name} twice`);
+        named.add(p.name.toLowerCase());
+      }
       this.settingUp = true;
       try {
         def.setup(this.context(def.name));
@@ -133,21 +140,10 @@ export class Modules {
         const at = this.timers.findIndex((t) => t.id === id && t.module === module);
         if (at >= 0) this.timers.splice(at, 1);
       },
-      world: {
-        get tick() {
-          return host.world.tick;
-        },
-        online: () => host.world.online(),
-        survivor: unbuilt("world.survivor"),
-        tribe: unbuilt("world.tribe"),
-        friendly: unbuilt("world.friendly"),
-        foughtAgo: unbuilt("world.foughtAgo"),
-        enemyNear: unbuilt("world.enemyNear"),
-      },
+      world: host.world,
       perms: host.perms,
       act: {
         ...host.act,
-        tribeLog: unbuilt("act.tribeLog"),
         addToGroup: (pid, group, hours) =>
           member(pid, (key) => ({ op: "addMember", kind: "survivor", key, group, world: host.permissionWorld, ...(hours === undefined ? {} : { hours }) })),
         removeFromGroup: (pid, group) => member(pid, (key) => ({ op: "removeMember", kind: "survivor", key, group })),

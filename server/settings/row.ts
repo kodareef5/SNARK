@@ -15,7 +15,9 @@ export type Kind =
   /** `Key=8`, one line for each in order (engram points for each level) */
   | "lines"
   /** `-Key` on the command line, or `-Key=value` */
-  | "flag";
+  | "flag"
+  /** `Key=a,b,c`, words with commas between on one line, kept as one string */
+  | "words";
 
 /** Where ARK reads a setting from. */
 export type Place =
@@ -33,7 +35,22 @@ export type Place =
   /** The command line only. */
   | "cli"
   /** ARK's live file only. */
-  | "dynamic";
+  | "dynamic"
+  /** GameUserSettings.ini, a module's own section (Row.section). */
+  | "module";
+
+/** The sections of ARK's files that the server reads, keyed in lower case. */
+export const ARK_SECTIONS: Readonly<Record<string, Place>> = {
+  serversettings: "server",
+  sessionsettings: "session",
+  messageoftheday: "motd",
+  "/script/engine.gamesession": "gamesession",
+  snarksettings: "snark",
+  ragnarok: "map",
+  "/script/shootergame.shootergamemode": "mode",
+};
+/** Sections that ARK's files hold and the server does not read. They are skipped without a report. */
+export const NOT_OURS: ReadonlySet<string> = new Set(["/script/shootergame.shootergameusersettings", "/script/engine.gameusersettings", "scalabilitygroups", "multihome", "modinstaller", "shootergamemode_tempoverrides"]);
 
 export { FEATURES, type Feature } from "../../shared/features.ts";
 import type { Feature } from "../../shared/features.ts";
@@ -54,6 +71,8 @@ export interface Row {
   /** ARK's key, as ARK writes it. Matched without regard to case. */
   readonly name: string;
   readonly at: Place;
+  /** A module row's section heading without brackets, such as "Teleporters". "" for every other row. */
+  readonly section: string;
   readonly kind: Kind;
   /** For an indexed setting, one number for each index. Null for lists, which start empty. */
   readonly def: number | boolean | string | readonly number[] | null;
@@ -134,7 +153,7 @@ export class Sheet {
   }
 
   private add(name: string, kind: Kind, def: Row["def"], doc: string, s: Standing, min: number, max: number): void {
-    this.rows.push({ name, at: this.at, kind, def, min: s.min ?? min, max: s.max ?? max, status: s.status, waits: s.waits, live: s.live ?? false, client: s.client ?? false, retime: s.retime ?? "", group: this.group, doc, game: s.game ?? "", note: s.note ?? "", public: s.public ?? false, secret: s.secret ?? false });
+    this.rows.push({ name, at: this.at, section: "", kind, def, min: s.min ?? min, max: s.max ?? max, status: s.status, waits: s.waits, live: s.live ?? false, client: s.client ?? false, retime: s.retime ?? "", group: this.group, doc, game: s.game ?? "", note: s.note ?? "", public: s.public ?? false, secret: s.secret ?? false });
   }
 
   f(name: string, def: number, doc: string, s: Standing): this {

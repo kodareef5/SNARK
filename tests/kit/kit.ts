@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import type { HostOptions } from "../../server/host.ts";
 import type { EntityRecord } from "../../server/records.ts";
-import { rowOf } from "../../server/settings/catalog.ts";
-import { FILE_OF, GAME_FILE, SECTION_OF, loadConfig } from "../../server/settings/config.ts";
+import { extendModules, rowOf } from "../../server/settings/catalog.ts";
+import { FILE_OF, GAME_FILE, loadConfig, sectionOf } from "../../server/settings/config.ts";
 import type { Rules } from "../../server/settings/rules.ts";
 import type { LevelsDef } from "../../shared/content/defs.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -106,7 +106,7 @@ export function rules(settings: Readonly<Record<string, string | number | boolea
   for (const [name, value] of Object.entries(settings)) {
     const row = rowOf(name);
     if (!row) throw new Error(`there is no setting called ${name}`);
-    (text[FILE_OF[row.at]] ??= []).push(SECTION_OF[row.at], `${name}=${typeof value === "boolean" ? (value ? "True" : "False") : value}`);
+    (text[FILE_OF[row.at]] ??= []).push(sectionOf(row), `${name}=${typeof value === "boolean" ? (value ? "True" : "False") : value}`);
   }
   const { [GAME_FILE]: game, ...rest } = text;
   const gus = Object.values(rest).flat();
@@ -120,6 +120,8 @@ export function rules(settings: Readonly<Record<string, string | number | boolea
 export function camp(o: CampOptions = {}): Camp {
   const place = o.place ?? field();
   const db = o.save === true ? saveFile() : o.save || undefined;
+  // A module's rows are known before its settings are read.
+  extendModules(o.host?.modules ?? []);
   const host: HostOptions = { dev: true, ...(place.map ? { map: place.map } : {}), ...(db ? { dbPath: db } : {}), ...(o.rules ? { config: rules(o.rules) } : {}), ...o.host };
   const started = { host, seed: o.seed ?? 1, fps: o.fps ?? 60 };
   const h = new ScreenHarness({}, started.seed, started.fps, host);
