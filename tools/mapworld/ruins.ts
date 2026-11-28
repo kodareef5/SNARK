@@ -103,6 +103,8 @@ export function makeRuins(site: Site): StaticPiece[] {
   const records: RuinRecord[] = [];
   const orbRecords = new Map<SiteOrb, number>();
   const made: SiteBuilding[] = [];
+  // Each record's stairs as the layout made them: its route, its row in the buildings section and the storeys it reached.
+  const stairsOf: LaidStair[][] = [];
   const assemblies: StaticPiece[][] = [];
   const rejected: { id: number; reason: string }[] = [];
   const usedKinds: Record<string, number> = {};
@@ -198,6 +200,7 @@ export function makeRuins(site: Site): StaticPiece[] {
     made.push({ id: f.building.id, kind: p.facts.kind, recipe: rule.recipe, form: rule.formName ?? rule.recipe, district: f.district?.name ?? "Unzoned", collapse: rule.collapse ?? "shear",
       storeys: built.floors, playable: built.walked, roof: built.roof, named: !!p.named, name: (p.named?.name ?? p.facts.label.name) || null, address: p.facts.label.address || null,
       x: frame.x, z: frame.z, yaw: frame.yaw, bay, cols: built.bay ? built.cols : Math.floor(frame.width / bay), rows: built.bay ? built.rows : Math.floor(frame.depth / bay), width: frame.width, depth: frame.depth, base, stairs: built.stairsAt });
+    stairsOf.push(built.routes.map((route, n) => ({ route, stair: built.stairsAt[n]!, floors: route.floors })));
     records.push({ id: f.building.id, firstPiece: pieces.length - built.pieces.length, footprint: f.building.row, polygon: f.building.polygon, name: p.named?.name ?? p.facts.label.name ?? null,
       district: f.district?.name ?? "Unzoned", square: p.square, recipe: rule.recipe, special: p.named?.layout ?? null,
       x: frame.x, y: base, z: frame.z, yaw: frame.yaw, width: frame.width, depth: frame.depth,
@@ -371,6 +374,7 @@ export function makeRuins(site: Site): StaticPiece[] {
   records.forEach((r, k) => {
     for (let i = r.firstPiece; i < r.firstPiece + r.blocks; i++) own(pieces[i]!, site.buildings.length + k);
     if (made[k]!.storeys === 0) made[k] = { ...made[k]!, storeys: Math.max(1, Math.ceil(r.height / 4)) };
+    made[k] = stairsLeft(made[k]!, stairsOf[k]!, r);
   });
   for (const [orb, k] of orbRecords) orb.building = site.buildings.length + k;
   for (const b of made) site.buildings.push(b);
@@ -438,6 +442,22 @@ const onLattice = (edge: number, from: number, step: number): number => Math.cei
 const tally = (xs: string[]): Record<string, number> => {
   const out: Record<string, number> = {}; for (const x of xs) out[x] = (out[x] ?? 0) + 1; return out;
 };
+
+/** A stair as its building's layout made it: its route, its row in the buildings section and the storeys it reached. */
+export interface LaidStair { readonly route: Mason["routes"][number]; readonly stair: SiteBuilding["stairs"][number]; readonly floors: number }
+
+/**
+ * A building's row in the buildings section with its stairs as the clearance left its record (ruin-openings.ts): the
+ * stairs kept and the storeys they reach, the storeys walked no more than the highest of them reaches, and its roof
+ * reached only while a stair that reached it is whole. An emptied building has none.
+ */
+export function stairsLeft(was: SiteBuilding, stairs: readonly LaidStair[], r: Pick<RuinRecord, "blocks" | "routes">): SiteBuilding {
+  if (r.blocks === 0) return { ...was, stairs: [], playable: 0, roof: false };
+  if (stairs.every(({ route, floors }) => r.routes.includes(route) && route.floors === floors)) return was;
+  const kept = stairs.filter(({ route }) => r.routes.includes(route));
+  const walked = kept.length > 0 ? Math.max(...kept.map(({ route }) => route.floors)) : 1;
+  return { ...was, stairs: kept.map(({ route, stair }) => ({ ...stair, floors: route.floors })), playable: Math.min(was.playable, walked), roof: was.roof && kept.some(({ route, floors }) => route.floors === floors) };
+}
 
 function makeInfrastructure(site: Site, accept: (m: Mason) => boolean): Record<string, number> {
   const { ground } = site; const { nx, nz, x0, z0, x1, z1 } = ground.grid;
