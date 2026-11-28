@@ -154,6 +154,14 @@ export interface Region {
   extras: number;
   /** Scene id → world tick it may run here again. */
   cooldowns: Record<string, number>;
+  /** Player name → the menace people here know of it, and the world tick that was last worked out (server/cast/menace.ts). */
+  rumours?: Record<string, Rumour>;
+}
+
+/** What a region says of one player: a menace of `v`, as of world tick `t`. */
+export interface Rumour {
+  v: number;
+  t: number;
 }
 
 /** The knobs (server settings, the admin page). */

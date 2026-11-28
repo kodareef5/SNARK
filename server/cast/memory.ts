@@ -4,12 +4,15 @@
 // of a player (people's relations and facts) stays in Cast's own save.
 
 import type { SceneIf } from "../../shared/cast/catalogue.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
 
 /** A scene to play for a survivor later: when, and the person who comes back in it (`same` role → character id). */
 export interface FollowUp {
   scene: string;
   at: number;
   same?: Record<string, string>;
+  /** Slots its story begins with: who was killed, where, what was lost. */
+  slots?: Record<string, string>;
 }
 
 export interface CastMemory {
@@ -19,13 +22,17 @@ export interface CastMemory {
   due: FollowUp[];
   /** Luck from -3 to 3, until a world tick; none at 0. */
   luck: { by: number; until: number };
+  /** How much of a menace to Cast's people it has been: `v` as of world tick `t`, halving every few hours after. */
+  menace: { v: number; t: number };
 }
 
 /** Kept at most: the oldest seen scene goes first, and a follow-up past this many is not made. */
 export const SEEN_MOST = 200, VARS_MOST = 100, DUE_MOST = 20;
+/** Seconds a survivor's menace takes to halve, and the most it goes to. */
+export const MENACE_HALF_S = 3 * 3600, MENACE_MOST = 20;
 
 export function freshMemory(): CastMemory {
-  return { vars: {}, seen: {}, due: [], luck: { by: 0, until: 0 } };
+  return { vars: {}, seen: {}, due: [], luck: { by: 0, until: 0 }, menace: { v: 0, t: 0 } };
 }
 
 /** Its luck now, 0 once it has run out. */
@@ -33,9 +40,21 @@ export function luckNow(m: CastMemory, tick: number): number {
   return m.luck.by !== 0 && tick < m.luck.until ? m.luck.by : 0;
 }
 
-/** A var as a condition reads it: luck is the timed one; the rest as set. */
+/** Its menace at world tick `tick`, ticks `rate` a second. */
+export function menaceNow(m: CastMemory, tick: number, rate: number): number {
+  const s = Math.max(0, tick - m.menace.t) / rate;
+  return m.menace.v * 0.5 ** (s / MENACE_HALF_S);
+}
+
+/** Adds to its menace (less below 0), within 0 and MENACE_MOST; what it is now. */
+export function addMenace(m: CastMemory, by: number, tick: number, rate: number): number {
+  m.menace = { v: Math.min(MENACE_MOST, Math.max(0, menaceNow(m, tick, rate) + by)), t: tick };
+  return m.menace.v;
+}
+
+/** A var as a condition reads it: luck and menace are their own; the rest as set. */
 export function varOf(m: CastMemory, name: string, tick: number): string | number | undefined {
-  return name === "luck" ? luckNow(m, tick) : m.vars[name];
+  return name === "luck" ? luckNow(m, tick) : name === "menace" ? menaceNow(m, tick, TICK_RATE) : m.vars[name];
 }
 
 /** Whether a scene's condition holds for a survivor: `count` tells what it carries, `chance` is a roll from 0 to 1. */

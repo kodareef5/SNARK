@@ -55,6 +55,8 @@ const BROKEN: Record<StepKind, { steps: Step[]; needs?: Scene["needs"] }> = {
   pin: { steps: [{ do: "pin", label: "" }] },
   notice: { steps: [{ do: "notice", text: "x".repeat(300) }] },
   luck: { steps: [{ do: "luck", by: 9, s: 60 }] },
+  menace: { steps: [{ do: "menace", by: 0 }] },
+  rumour: { steps: [{ do: "rumour", by: 40 }] },
 };
 
 test("every step the content's scenes use has a verb and a spec", () => {

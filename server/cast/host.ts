@@ -9,8 +9,10 @@ import { knownOf, readLibrary, SITUATIONS_DIR } from "./library.ts";
 import { RecordSurvivors } from "./survivors.ts";
 import { ModelGate, openRouter, type Ask } from "./model.ts";
 import { Planner } from "./planner.ts";
-import { castBody, type CastStore } from "./people.ts";
-import { CastStage, type CastBodies, type CastGun, type IncidentKind, type StagePlayer } from "./stage.ts";
+import { castBody, rollBag, type CastStore } from "./people.ts";
+import { Rng } from "../../shared/rng.ts";
+import { Inventory } from "../../shared/sim/items.ts";
+import { CastStage, type CastBag, type CastBodies, type CastGun, type IncidentKind, type StagePlayer } from "./stage.ts";
 import { CastTalk } from "./talk.ts";
 import type { CastPlace, CastWorld } from "./world.ts";
 import type { Chat } from "../chat.ts";
@@ -85,7 +87,13 @@ export interface CastHostContext {
   logDir?: string | null;
   /** The cluster's people store: admin populations, outfits and named people. None draws everyone from the content. */
   people?: PeopleStore | null;
+  /** An empty bag on the ground at (x, y, z) for things a person drops (server/death.ts spill). None drops nothing. */
+  spill?: (x: number, y: number, z: number, name: string) => EntityRecord;
 }
+
+/** Of a killed person's bag, the share of each stack kept, the rounds kept at most, and the chance its weapon is damaged and
+ * by how much of its wear. Clothes and armour go with the body. */
+const DEAD_KEEP = 0.5, DEAD_ROUNDS = 4, DEAD_DAMAGED = 0.5, DEAD_WEAR = 0.6;
 
 export class CastHost {
   readonly cast: Cast;
@@ -108,9 +116,12 @@ export class CastHost {
   /** The situations library loaded now, and the folder it is read from. */
   situations: readonly Scene[] = [];
   situationsDir = SITUATIONS_DIR;
+  /** Rolls each body's bag and a killed one's leavings. */
+  private readonly rng: Rng;
 
   constructor(ctx: CastHostContext) {
     this.ctx = ctx;
+    this.rng = new Rng(ctx.seed ^ 0xba9);
     const people = ctx.people ?? null;
     this.store = people ? {
       latest: <K extends RevisedKind>(kind: K, id: number) => (people.held().records[kind] as ReadonlyMap<number, Revision<Bodies[K]>>).get(id),
@@ -127,6 +138,7 @@ export class CastHost {
       const def = ctx.world.reg.defs[ctx.world.reg.index.get(item) ?? -1] as { label?: string } | undefined;
       return def?.label ?? item.slice(item.indexOf(":") + 1).replace(/_/g, " ");
     };
+    this.stage.itemName = this.talk.itemName;
     ctx.game.handle(CMD_TALK, (c, r) => {
       const serial = r.varint(), index = r.u8();
       if (r.overflow) return RESULT_INVALID;
@@ -194,6 +206,46 @@ export class CastHost {
       if (this.cast.settings.enabled) this.stage.incident(ents.x[prey]!, ents.z[prey]!, "beast", null, null, { n: 0 }, ents.pid[hunter]!);
     };
     this.sweep();
+  }
+
+  /**
+   * A record is dying, struck last by `by` (a pid, or 0), its body still in the world: called before what it carried is
+   * left in a cache. One of Cast's people leaves a small bag, never a fortune: its clothes and armour go with it, half of
+   * each stack it carried, a few rounds, and its weapon, damaged half the time. Its killer is told the stage. A car of
+   * Cast's a survivor wrecked is a claim against that survivor. Everything burned goes through the ledger.
+   */
+  fell(rec: EntityRecord, by: number): void {
+    const tag = rec.extra.get(COMP_CAST);
+    if (!tag || !this.cast.settings.enabled) return;
+    const { records, world, items } = this.ctx, reg = world.reg, ents = world.ents;
+    const killer = by !== 0 ? records.byPid.get(by) : undefined;
+    const name = killer && killer.keyHash !== null ? killer.name : null;
+    const e = records.entOf.get(rec.pid);
+    const x = e !== undefined ? ents.x[e]! : rec.x, z = e !== undefined ? ents.z[e]! : rec.z;
+    if (new TextDecoder().decode(tag) === "car") {
+      if (name) this.stage.wrecked(name, x, z);
+      return;
+    }
+    this.stage.fallen(rec.pid, name, x, z);
+    if (!rec.inv) return;
+    const inv = items.inv(rec);
+    let rounds = DEAD_ROUNDS;
+    for (let s = 0; s < inv.cap; s++) {
+      const item = inv.item[s]!, n = inv.count[s]!;
+      if (item === 0) continue;
+      if (inv.armor >= 0 && s >= inv.armor) {
+        items.burn(rec, s, n, true);
+        continue;
+      }
+      if (reg.weapon[item]) {
+        if (reg.uses[item]! > 0 && this.rng.float() < DEAD_DAMAGED) items.wear(rec, s, Math.ceil(inv.dur[s]! * DEAD_WEAR));
+        continue;
+      }
+      const isRound = reg.ids[item]!.startsWith("core:round");
+      const keep = isRound ? Math.min(n, rounds) : Math.floor(n * DEAD_KEEP + this.rng.float());
+      if (isRound) rounds -= keep;
+      if (keep < n) items.burn(rec, s, n - keep, true);
+    }
   }
 
   /** Fires a round from a body no client runs (Projectiles.fireFrom): wired by the server once its projectiles exist. */
@@ -575,8 +627,39 @@ export class CastHost {
         return mark(e);
       },
     };
+    /** The slots of what it carries: all but what it wears. */
+    const carriedSlots = (inv: Inventory) => (inv.armor >= 0 ? inv.armor : inv.cap);
+    const bag: CastBag = {
+      carried: (pid) => {
+        const rec = records.byPid.get(pid), items: Record<string, number> = {};
+        if (!rec?.inv) return { items, held: null };
+        const inv = this.ctx.items.inv(rec);
+        for (let s = 0; s < carriedSlots(inv); s++) if (inv.item[s] !== 0) items[reg.ids[inv.item[s]!]!] = (items[reg.ids[inv.item[s]!]!] ?? 0) + inv.count[s]!;
+        const h = inv.hotbar >= 0 && rec.held >= 0 ? inv.item[inv.hotbar + rec.held]! : 0;
+        return { items, held: h ? reg.ids[h]! : null };
+      },
+      hand: (pid, player, item, n) => {
+        const rec = records.byPid.get(pid), to = this.survivors.rec(player), id = reg.index.get(item);
+        if (!rec?.inv || !to || id === undefined || !(n > 0)) return 0;
+        return this.ctx.items.give(rec, to, id, n) ? n : 0;
+      },
+      drop: (pid, list) => {
+        const rec = records.byPid.get(pid), e = ent(pid), spill = this.ctx.spill;
+        if (!rec?.inv || e < 0 || !spill) return 0;
+        const inv = this.ctx.items.inv(rec), want = new Set(list.map((i) => reg.index.get(i) ?? -1));
+        const slots: number[] = [];
+        for (let s = 0; s < carriedSlots(inv); s++) if (inv.item[s] !== 0 && want.has(inv.item[s]!)) slots.push(s);
+        if (!slots.length) return 0;
+        const cache = spill(ents.x[e]!, ents.y[e]!, ents.z[e]!, `${rec.name}'s things`);
+        cache.inv = new Inventory(slots.length);
+        let n = 0;
+        for (const [k, s] of slots.entries()) n += this.ctx.items.move(rec, s, cache, k, 0);
+        return n;
+      },
+    };
     return {
       gun,
+      bag,
       spawn: (c: Character, a: Archetype, x: number, z: number, yaw: number): number => {
         // Not inside a parked car or another body.
         if (!this.ctx.urban.roomFor(this.kind, x, z)) return -1;
@@ -613,11 +696,15 @@ export class CastHost {
           const item = reg.index.get(w), slot = item === undefined ? -1 : slotOf(item);
           if (item !== undefined && slot >= 0 && inv.item[slot] === 0) put(item, 1, slot);
         }
-        // A weapon goes on its hotbar, ready to be drawn; the rest in its bag.
+        // A weapon goes on its hotbar, ready to be drawn; the rest in its bag, with the small bag rolled for this one.
         let bar = 0;
         for (const [id, n] of Object.entries(a.items ?? {})) {
           const item = reg.index.get(id);
           if (item !== undefined) put(item, n, reg.weapon[item] && inv.hotbar >= 0 && n === 1 ? inv.hotbar + bar++ : -1);
+        }
+        for (const [id, n] of Object.entries(rollBag(a, this.rng))) {
+          const item = reg.index.get(id);
+          if (item !== undefined) put(item, n, -1);
         }
         this.ctx.refresh(rec);
         ents.setLook(e, rec.genome ? rec.genome.level : 1, rec.genome ? rec.genome.colors : null, rec.name);

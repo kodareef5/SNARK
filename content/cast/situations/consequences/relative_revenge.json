@@ -1,0 +1,140 @@
+{
+  "id": "consequences:relative_revenge",
+  "name": "A relative's revenge",
+  "about": "Hours after a player kills someone who mattered, the dead one's sister, brother or partner finds the player, with a friend holding them back, and a grudge and a plan. Pay to make it right, explain, or threaten; left alone, they come at the player, or curse it to the whole street. Made by a kill, never by chance.",
+  "roles": [
+    { "role": "relative", "archetypes": ["cast:pedestrian", "cast:worker"], "count": [1, 1] },
+    { "role": "friend", "archetypes": ["cast:pedestrian"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["sidewalk", "corner", "plaza", "park", "beach", "parking"] },
+  "tags": ["tense", "sad"],
+  "needs": ["walk", "emote", "speech"],
+  "weight": 0,
+  "cooldown": 7200,
+  "most": 300,
+  "lines": {
+    "grudge": ["You killed {victim}. My {relative}.", "Remember {victim}? I do. Every day."],
+    "hold_back": ["Easy. Easy.", "Not here. Not like this."],
+    "sorry_back": ["You're sorry. You're sorry."],
+    "settle": ["It won't bring {victim} back. But fine. We're done.", "Take it and go. Here. {victim} would want this gone."],
+    "doubt": ["Them or you. That's what they all say. ...Maybe.", "I'll think about it. Don't be here when I'm done."],
+    "unmoved": ["No. You don't get to explain."],
+    "curse": ["Everyone on this street will know what you did.", "I hope it follows you everywhere you go."],
+    "ambush": ["Now!", "For {victim}!"],
+    "mourn": ["No. No, no, no.", "This is how it ends? Over you?"]
+  },
+  "exchanges": {
+    "relative": {
+      "start": "grudge",
+      "nodes": {
+        "grudge": {
+          "line": "grudge",
+          "options": [
+            { "label": "Let me make it right. (4 ingots)", "cost": { "core:ingot": 4 }, "signal": "settle" },
+            { "label": "It was them or me.", "signal": "explain" },
+            { "label": "I'm sorry.", "to": "sorry" },
+            { "label": "And you'll be next.", "signal": "threat" }
+          ]
+        },
+        "sorry": {
+          "line": "sorry_back",
+          "options": [
+            { "label": "Let me make it right. (4 ingots)", "cost": { "core:ingot": 4 }, "signal": "settle" },
+            { "label": "Goodbye." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "arrive",
+  "beats": {
+    "arrive": {
+      "script": {
+        "relative": [
+          { "do": "goto", "to": "player" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "grudge" },
+          { "do": "wait", "s": [25, 35] }
+        ],
+        "friend": [
+          { "do": "goto", "to": { "role": "relative" } },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "hold_back" },
+          { "do": "wait", "s": [25, 35] }
+        ]
+      },
+      "talk": { "relative": "relative" },
+      "most": 90,
+      "on": {
+        "picked:settle": "settled",
+        "picked:explain": { "roll": { "doubt": 1, "unmoved": 1 }, "good": ["doubt"], "bad": ["unmoved"] },
+        "picked:threat": "ambush",
+        "attacked": "ambush",
+        "done": { "roll": { "ambush": 1, "curse": 2 }, "bad": ["ambush"] },
+        "timeout": "curse"
+      }
+    },
+    "unmoved": {
+      "script": {
+        "relative": [{ "do": "say", "line": "unmoved" }, { "do": "wait", "s": [4, 6] }]
+      },
+      "talk": { "relative": "relative" },
+      "on": {
+        "picked:settle": "settled",
+        "picked:threat": "ambush",
+        "done": { "roll": { "ambush": 1, "curse": 2 }, "bad": ["ambush"] }
+      }
+    },
+    "ambush": {
+      "script": {
+        "relative": [{ "do": "say", "line": "ambush" }, { "do": "attack", "target": "player" }, { "do": "leave", "pace": "run" }],
+        "friend": [{ "do": "attack", "target": "player" }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [{ "do": "set", "name": "revenge", "to": "ambush" }],
+      "on": { "killed:relative": "mourned" }
+    },
+    "curse": {
+      "script": {
+        "relative": [{ "do": "say", "line": "curse" }, { "do": "emote", "emote": "point" }, { "do": "leave", "pace": "walk" }],
+        "friend": [{ "do": "emote", "emote": "head_shake" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "revenge", "to": "cursed" },
+        { "do": "rumour", "by": 2 },
+        { "do": "luck", "by": -2, "s": 3600 },
+        { "do": "notice", "text": "Word of {victim} goes round. Your luck turns." }
+      ]
+    },
+    "settled": {
+      "script": {
+        "relative": [{ "do": "say", "line": "settle" }, { "do": "leave", "pace": "walk" }],
+        "friend": [{ "do": "emote", "emote": "nod" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "revenge", "to": "settled" },
+        { "do": "give", "item": "core:spyglass", "n": 1 },
+        { "do": "menace", "by": -2 },
+        { "do": "rumour", "by": -1 }
+      ]
+    },
+    "doubt": {
+      "script": {
+        "relative": [{ "do": "say", "line": "doubt" }, { "do": "leave", "pace": "walk" }],
+        "friend": [{ "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "revenge", "to": "doubt" },
+        { "do": "menace", "by": -1 }
+      ]
+    },
+    "mourned": {
+      "script": {
+        "friend": [{ "do": "emote", "emote": "kneel", "s": [3, 5] }, { "do": "say", "line": "mourn" }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "set", "name": "revenge", "to": "mourned" },
+        { "do": "rumour", "by": 2 }
+      ]
+    }
+  }
+}

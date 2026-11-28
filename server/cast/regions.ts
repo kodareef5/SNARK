@@ -41,7 +41,7 @@ export class Regions {
       r.players = n;
       const half = n > r.heat ? RISE_S : FADE_S;
       r.heat += (n - r.heat) * (1 - Math.pow(0.5, dt / half));
-      if (r.heat < 0.001 && n === 0 && !Object.keys(r.cooldowns).length) this.byIndex.delete(i);
+      if (r.heat < 0.001 && n === 0 && !Object.keys(r.cooldowns).length && !r.rumours) this.byIndex.delete(i);
     }
   }
 

@@ -1,0 +1,195 @@
+{
+  "id": "consequences:bounty_jar",
+  "name": "The bounty jar",
+  "about": "After a player kills someone among friends: a jar on a porch with the player's face drawn on it, neighbours dropping in what they can, and a bounty hunter watching it fill. Buy the jar out, own up, steal it, or face the hunter: pay him, talk him down, or fight. Made by a kill, never by chance.",
+  "roles": [
+    { "role": "owner", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
+    { "role": "neighbours", "archetypes": ["cast:pedestrian", "cast:worker"], "count": [2, 3] },
+    { "role": "hunter", "archetypes": ["cast:bounty_hunter"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["sidewalk", "corner", "storefront", "plaza", "park"] },
+  "tags": ["tense", "social"],
+  "needs": ["walk", "emote", "speech", "weapon"],
+  "weight": 0,
+  "cooldown": 3600,
+  "most": 420,
+  "lines": {
+    "jar": ["A jar for {victim}. For whoever brings that one in.", "Every coin's a vote, dear."],
+    "coin": ["For {victim}.", "Here. It's not much.", "Get them, whoever you are."],
+    "counting": ["Not enough yet.", "Getting there."],
+    "owner_hello": ["You've got a nerve, coming here.", "That's you on the jar. The nose is kind."],
+    "bought_out": ["...Fine. It's bought out. Go.", "That'll do. {victim} would have hated all this anyway."],
+    "sorry": ["Sorry doesn't bring {victim} back. But it's a start."],
+    "forgiven": ["...Here. Something to eat. Don't make me regret it."],
+    "thief": ["Thief! That was for {victim}!"],
+    "hunter_hello": ["Jar says you're worth my afternoon.", "Nothing personal. The jar's full."],
+    "paid_off": ["Pleasure. I was never here.", "Smart. Cheaper than me."],
+    "walked": ["Fine. Not worth the bullets. Today."],
+    "have_it": ["Have it your way."],
+    "sold_on": ["He's sold your name on. Someone better is coming."]
+  },
+  "exchanges": {
+    "owner": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "owner_hello",
+          "options": [
+            { "label": "Buy out the jar. (3 ingots)", "cost": { "core:ingot": 3 }, "signal": "paid" },
+            { "label": "I'm sorry for what I did.", "signal": "sorry" },
+            { "label": "I'll take that jar.", "signal": "stole" },
+            { "label": "Not my problem." }
+          ]
+        }
+      }
+    },
+    "hunter": {
+      "start": "offer",
+      "nodes": {
+        "offer": {
+          "line": "hunter_hello",
+          "options": [
+            { "label": "Here. Walk away. (5 ingots)", "cost": { "core:ingot": 5 }, "signal": "bought" },
+            { "label": "You don't want this. Trust me.", "signal": "talk" },
+            { "label": "Come and get it.", "signal": "fight" }
+          ]
+        }
+      }
+    }
+  },
+  "start": "jar",
+  "beats": {
+    "jar": {
+      "script": {
+        "owner": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "sit", "s": [4, 6] },
+          { "do": "say", "line": "jar" },
+          { "do": "wait", "s": [20, 30] }
+        ],
+        "neighbours": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": { "role": "owner" } },
+          { "do": "say", "line": "coin" },
+          { "do": "add", "name": "bounty", "by": 1 },
+          { "do": "wait", "s": [4, 8] },
+          { "do": "leave", "pace": "stroll" }
+        ],
+        "hunter": [
+          { "do": "goto", "to": "slot" },
+          { "do": "emote", "emote": "watching_you", "s": [8, 14] },
+          { "do": "say", "line": "counting" },
+          { "do": "wait", "s": [10, 20] }
+        ]
+      },
+      "talk": { "owner": "owner" },
+      "most": 150,
+      "on": {
+        "picked:paid": "bought_out",
+        "picked:sorry": { "roll": { "forgiven": 1, "hunter": 2 }, "good": ["forgiven"], "bad": ["hunter"] },
+        "picked:stole": "stolen",
+        "attacked": "hunter",
+        "killed:owner": "hunter",
+        "done": "hunter",
+        "timeout": "hunter"
+      }
+    },
+    "hunter": {
+      "script": {
+        "hunter": [
+          { "do": "goto", "to": "player" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "hunter_hello" },
+          { "do": "wait", "s": [20, 30] },
+          { "do": "hold", "item": "core:pistol" },
+          { "do": "attack", "target": "player" }
+        ],
+        "owner": [
+          { "do": "face", "to": { "role": "hunter" } },
+          { "do": "wait", "s": [10, 20] }
+        ]
+      },
+      "talk": { "hunter": "hunter", "owner": "owner" },
+      "most": 120,
+      "on": {
+        "picked:bought": "paid_off",
+        "picked:talk": { "roll": { "walked": 1, "fight": 2 }, "good": ["walked"], "bad": ["fight"] },
+        "picked:fight": "fight",
+        "picked:paid": "bought_out",
+        "killed:hunter": "sold_on"
+      }
+    },
+    "fight": {
+      "script": {
+        "hunter": [
+          { "do": "say", "line": "have_it" },
+          { "do": "hold", "item": "core:pistol" },
+          { "do": "attack", "target": "player" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "owner": [{ "do": "leave", "pace": "run" }]
+      },
+      "on": { "killed:hunter": "sold_on" }
+    },
+    "bought_out": {
+      "script": {
+        "owner": [{ "do": "say", "line": "bought_out" }, { "do": "emote", "emote": "nod" }, { "do": "leave", "pace": "stroll" }],
+        "hunter": [{ "do": "emote", "emote": "shrug" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "bounty_jar", "to": "bought_out" },
+        { "do": "menace", "by": -2 },
+        { "do": "rumour", "by": -1 }
+      ]
+    },
+    "forgiven": {
+      "script": {
+        "owner": [{ "do": "say", "line": "forgiven" }, { "do": "leave", "pace": "stroll" }],
+        "hunter": [{ "do": "emote", "emote": "facepalm" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "bounty_jar", "to": "forgiven" },
+        { "do": "give", "item": "core:meat_cooked", "n": 2 },
+        { "do": "menace", "by": -1 }
+      ]
+    },
+    "stolen": {
+      "script": {
+        "owner": [{ "do": "say", "line": "thief" }, { "do": "emote", "emote": "point" }, { "do": "wait", "s": [3, 5] }]
+      },
+      "then": [
+        { "do": "give", "item": "core:ingot", "n": 2 },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 2 }
+      ],
+      "on": { "done": "hunter" }
+    },
+    "paid_off": {
+      "script": {
+        "hunter": [{ "do": "say", "line": "paid_off" }, { "do": "leave", "pace": "walk" }],
+        "owner": [{ "do": "emote", "emote": "head_shake" }, { "do": "leave", "pace": "stroll" }]
+      },
+      "then": [
+        { "do": "set", "name": "bounty_jar", "to": "paid_off" },
+        { "do": "menace", "by": -1 }
+      ]
+    },
+    "walked": {
+      "script": {
+        "hunter": [{ "do": "say", "line": "walked" }, { "do": "leave", "pace": "walk" }],
+        "owner": [{ "do": "leave", "pace": "stroll" }]
+      },
+      "then": [{ "do": "set", "name": "bounty_jar", "to": "walked" }]
+    },
+    "sold_on": {
+      "script": {
+        "owner": [{ "do": "say", "line": "sold_on" }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "set", "name": "bounty_jar", "to": "sold_on" },
+        { "do": "rumour", "by": 2 },
+        { "do": "follow_up", "scene": "consequences:bounty_jar", "after": [3600, 7200] }
+      ]
+    }
+  }
+}

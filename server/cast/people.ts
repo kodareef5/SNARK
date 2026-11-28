@@ -21,6 +21,17 @@ export const MOST_NOTES = 6;
 
 const pick = <T>(rng: Rng, xs: readonly T[]): T => xs[rng.int(xs.length)]!;
 
+/** The small bag one of an archetype carries this time: each line's count in its range, by its chance. */
+export function rollBag(a: Archetype, rng: Rng): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const l of a.bag ?? []) {
+    if (l.chance !== undefined && rng.float() >= l.chance) continue;
+    const n = l.n[0] + rng.int(l.n[1] - l.n[0] + 1);
+    if (n > 0) out[l.item] = (out[l.item] ?? 0) + n;
+  }
+  return out;
+}
+
 /** The population a look names where it names none. */
 export const CAST_POPULATION = "core:people_city";
 /** Mixed with a named person's store id for its character's seed. */
