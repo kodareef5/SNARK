@@ -1,11 +1,11 @@
 // The tools an agent plays through, each a thing a player can do. An Agent drives one session: `tick` it at the frame rate,
 // and `call` a tool by name. A call resolves from inside a later tick, so the clock that ticks it is the only clock.
 
-import { RemoteSample, type ClientSession, type TextLine } from "../client/core/session.ts";
+import { CLOSED_BAD_CONTENT, RemoteSample, type ClientSession, type TextLine } from "../client/core/session.ts";
 import type { EngramDef, ItemDef, PropDef, SpeciesDef } from "../shared/content/defs.ts";
 import { find } from "../shared/content/find.ts";
 import { STRUCT_UNITS, TICK_RATE, YAW_UNITS } from "../shared/coords.ts";
-import { BOX_OPEN, BOX_SELF, CARRY_DROP, CARRY_PICK_UP, CARRY_THROW, CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_ATTACH, CMD_CARRY, CMD_CRAFT, CMD_CRAFT_AT, CMD_DROP, CMD_FEED, CMD_LEARN, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_TAKE, CMD_USE, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_TAMED, MAX_CHAT_CHARS, MAX_NAME_BYTES, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, RESULT_BUSY, RESULT_OK, SESSION_ALIVE, SESSION_DEAD, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../shared/net/protocol.ts";
+import { BOX_OPEN, BOX_SELF, CARRY_DROP, CARRY_PICK_UP, CARRY_THROW, CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_ATTACH, CMD_CARRY, CMD_CRAFT, CMD_CRAFT_AT, CMD_DROP, CMD_FEED, CMD_LEARN, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_TAKE, CMD_USE, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_TAMED, MAX_CHAT_CHARS, MAX_NAME_BYTES, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, REJECT_CONTENT, REJECT_DENIED, REJECT_FULL, REJECT_KICKED, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_VERSION, RESULT_BUSY, RESULT_OK, SESSION_ALIVE, SESSION_DEAD, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../shared/net/protocol.ts";
 import { CUE_DEAD } from "../shared/anim/pose.ts";
 import { makeHandle } from "../shared/ids.ts";
 import { STAMINA_UNITS } from "../shared/sim/character.ts";
@@ -46,6 +46,26 @@ const PLACE_REACH = 10.5;
 /** Why a survivor without a body chooses, in words. */
 const CHOOSE_WORDS: Record<number, string> = { [CHOOSE_DIED]: "died", [CHOOSE_ARRIVED]: "arrived", [CHOOSE_TRAVEL]: "travelling from a bed" };
 const WORN = ["head", "torso", "hands", "legs", "feet"];
+/** Why a session closed. -1 and -2 are ClientSession's own: the link dropped, and the map is not one this client has. */
+const CLOSED: Record<number, string> = {
+  [-1]: "the connection closed",
+  [-2]: "the server runs a map or a protocol this build does not have",
+  [CLOSED_BAD_CONTENT]: "this build's content is not the server's",
+  [REJECT_VERSION]: "the server speaks another protocol version",
+  [REJECT_CONTENT]: "this build's content or clips are not the server's",
+  [REJECT_FULL]: "the server is full",
+  [REJECT_NAME]: "the name is in use or not allowed",
+  [REJECT_DENIED]: "the server refused the login: the name belongs to another key, or it lets nobody in now",
+  [REJECT_KICKED]: "kicked",
+  [REJECT_PASSWORD]: "the server asks a password, and SNARK_PASSWORD was not it",
+  [REJECT_SIGNIN]: "the server lets in only survivors signed in on its sign-in page in a browser, which a program cannot do",
+};
+
+/** Why a session closed, in words, with what the server said. */
+export function closedWords(reason: number, text = ""): string {
+  const words = CLOSED[reason] ?? `reason ${reason}`;
+  return text && !words.includes(text) ? `${words} (${text})` : words;
+}
 /** The structure actions by name. Lighting and putting out are one action, which changes a fire to the other. */
 const ACTIONS: Record<string, number> = { light: STRUCT_LIGHT, put_out: STRUCT_LIGHT, lock: STRUCT_LOCK, unlock: STRUCT_UNLOCK, pin: STRUCT_PIN, pick_up: STRUCT_PICKUP, demolish: STRUCT_DEMOLISH, repair: STRUCT_REPAIR, name: STRUCT_NAME, travel: STRUCT_TRAVEL };
 /** Combat news kept for status, newest last. */
@@ -243,7 +263,7 @@ export class Agent implements ToolHost {
   }
 
   private down(): Answer {
-    return refused(this.session.state === "closed" ? `not connected (reason ${this.session.closeReason})` : "still connecting");
+    return refused(this.session.state === "closed" ? `not connected: ${closedWords(this.session.closeReason, this.session.closeText)}` : "still connecting");
   }
 
   /** Resolves with the first value `poll` gives that is not null. It is asked once a tick. */
@@ -447,7 +467,8 @@ export class Agent implements ToolHost {
       target.y = top;
     }
     if (a.y !== undefined) target.y = amount(a, "y", -1000, 5000, 0);
-    c.sprint = a.run === true;
+    // A ridden creature runs unless told not to: at a walk a ride is slower than going on foot.
+    c.sprint = typeof a.run === "boolean" ? a.run : this.session.driving >= 0 && !reg.vehicle[this.session.bodyKind];
     c.swim = a.swim !== false;
     const vehicle = this.session.driving >= 0 && this.session.own.vehicle;
     c.walkTo(this.now, target, a.within === undefined && (vehicle || this.flying()) ? 4 : near, a.fly !== false, a.land !== false);

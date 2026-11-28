@@ -63,6 +63,24 @@ test("a raptor knocked out with a club, fed raw meat, named, saddled and ridden,
   expect(await p.call("mount", { off: true })).toMatchObject({ state: "refused", reason: "you ride nothing" });
 });
 
+test("a ridden raptor runs unless go_to says run false, and the survivor on foot walks", async () => {
+  const p = play();
+  const g = flatGround(p.h, 40, 80);
+  await p.typed("enablecheats");
+  await p.typed(`tp ${g.x + 20} ${g.z + 6}`);
+  expect((await p.call("go_to", { x: g.x + 20, z: g.z + 10, wait_s: 50 })).state).toBe("done");
+  expect(p.agent.controller.sprint).toBe(false);
+  const e = tame(p, "raptor", g.x + 20, g.z + 13);
+  p.run(500);
+  expect((await p.call("mount", { id: `e${e}` })).state).toBe("done");
+  const ran = p.call("go_to", { x: g.x + 20, z: g.z + 60, wait_s: 50 });
+  p.run(300);
+  expect(p.agent.controller.sprint).toBe(true);
+  expect((await ran).state).toBe("done");
+  expect((await p.call("go_to", { x: g.x + 20, z: g.z + 40, run: false, wait_s: 50 })).state).toBe("done");
+  expect(p.agent.controller.sprint).toBe(false);
+});
+
 /** A saddled tame of the survivor's tribe beside it, made as the server would once it was tamed and saddled. */
 function tame(p: Play, species: string, x: number, z: number): number {
   const e = p.h.host.spawnCreature(`core:${species}`, x, z, 1);

@@ -14,7 +14,7 @@ import { SESSION_ALIVE } from "../shared/net/protocol.ts";
 import { SnarkWorld } from "./grunt.ts";
 import { joinServer } from "./join.ts";
 import { loadKey } from "./main.ts";
-import { Agent } from "./tools.ts";
+import { Agent, closedWords } from "./tools.ts";
 
 export const SNARK_LIMITS: Limits = { max_duration_ms: 2000, leash_ms: 3000, max_rate_hz: 20, act_per_s: 20, command_memory_s: 600 };
 export const SNARK_CAPABILITIES: Capabilities = {
@@ -86,7 +86,7 @@ async function survivor(url: string, name: string): Promise<SnarkWorld> {
   await new Promise<void>((done, fail) => {
     const timer = setInterval(() => {
       world.step(performance.now());
-      if (session.state === "closed") return clearInterval(timer), fail(new Error(`the server closed the session (${session.closeReason}${session.closeText ? `: ${session.closeText}` : ""})`));
+      if (session.state === "closed") return clearInterval(timer), fail(new Error(`the server closed the session: ${closedWords(session.closeReason, session.closeText)}`));
       if (session.state === "active" && session.world) {
         if (session.sessionState === SESSION_ALIVE) return clearInterval(timer), done();
         // No body yet (new, or dead): rise at the first place offered, as a new player picks one.

@@ -81,7 +81,7 @@ export const DEFS: ToolDef[] = [
       id: thing("A thing to go up to"),
       y: { type: "number", description: "Metres up, to choose a storey of a building at x and z. Left out: the ground, or the thing's own floor." },
       within: { type: "number", minimum: 0.3, maximum: 50, description: "How near to come, in metres: to the place, or to the thing's side. Default 0.6, or 4 flying or driving." },
-      run: { type: "boolean", description: "Sprint, which spends stamina. Default false." },
+      run: { type: "boolean", description: "Sprint, which spends stamina. Default false on foot, true riding a creature." },
       swim: { type: "boolean", description: "Swim across water on the way where that is shorter. Default true." },
       fly: { type: "boolean", description: "On a flyer: false to walk it on the ground. Default true." },
       land: { type: "boolean", description: "Flying: false to stay in the air at the end. Default true." },

@@ -92,7 +92,7 @@ left, ten a sector); a storey is chosen with `y`.
 | --- | --- |
 | `observe` | The floor about you in letters and the nearest things of each kind by id: nodes, terminals, stations (lit or out), boxes, beds, doors, stairs with the heights they join, creatures (saddled, named), cars (who drives), bodies, eggs, players. `list` is how many of a kind (10) |
 | `status` | You (where, lat and lon, height above the ground, vitals, level and points, what is in hand, what you ride), inventory with uses left and rounds loaded, what is worn, buffs, the open box, station (fire, firing lanes, queue) or creature (taming, effectiveness, torpor, saddled), hand jobs, news (hits, kills, wounds, tames), chat heard; `choosing` with no body |
-| `go_to` | Walks, climbs, swims; riding it rides, on a flyer it flies and lands (`land` false hovers), in a car it drives. `run` sprints, `swim` false keeps out of water |
+| `go_to` | Walks, climbs, swims; riding it rides, on a flyer it flies and lands (`land` false hovers), in a car it drives. `run` sprints (a ridden creature runs unless `run` is false), `swim` false keeps out of water |
 | `harvest` | A tree, rock, bush or dead body, until used up or `until` an item count, with a `tool` |
 | `attack` | Melee or bare hands, or from range with a bow, crossbow, slingshot, gun or bola: it loads `ammo`, keeps its distance and leads the target. `until` out, dead or an item count. Riding, the mount bites |
 | `open` | A box, bag, station or door; a knocked-out creature, or one of your tribe's, opens its inventory |
