@@ -209,6 +209,12 @@ export const DRAW_SCREENS = 1 << 22;
  * layer and 0 for none, which dyes nothing: its program draws the print (print-term.ts).
  */
 export const DRAW_PRINTED = 1 << 23;
+/**
+ * Water thrown up as meshes (render/splash-meshes.ts): a draw of `core:splash_crown`, `core:splash_column` or
+ * `core:splash_ribbon` whose instances say where each is and how old. No bit is left under the program's facts, so it is
+ * fire's bit with both faces shown, which no fire draw sets: its colour is weighed as fire's is, and both faces show.
+ */
+export const DRAW_SPLASH = DRAW_FIRE | DRAW_TWO_SIDED;
 /** Screens a frame may draw, and the floats of each, as `faces` lays them out (FACE). */
 export const MAX_FACES = 32;
 export const FACE_FLOATS = 24;
