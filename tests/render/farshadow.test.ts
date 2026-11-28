@@ -13,7 +13,7 @@ import { HeldTops } from "../../client/core/render/blocks.ts";
 import { ThreadedCityMaker, type CityMaker, type CityThread } from "../../client/core/render/citymake.ts";
 import { FAR_SPAN, FarShadow, SOLID_CHUNKS, SWEEP_QUIET, SWEEP_WAIT, TOP_CELL, chunkSolid, doSweep, farBeyondLookup, farCell, farLookup, makeSolid, nearLead, sweep, sweepBuffers, tipMoves, type Standing, type SweepJob, type SweepMade } from "../../client/core/render/farshadow.ts";
 import { ladder } from "../../client/core/governor.ts";
-import { CAST_AT, FAR_LAYER_AT, FRAME, FramePacket, MAX_CASCADES } from "../../client/core/render/packet.ts";
+import { CAST_AT, FAR_LAYER_AT, FAR_OLD_AT, FRAME, FramePacket, MAX_CASCADES } from "../../client/core/render/packet.ts";
 import { MAX_REACH } from "../../client/core/render/shadow.ts";
 import { shadowLayer, shadowLayers } from "../../client/core/render/shadowtext.ts";
 import { OPEN_BYTES, openMeasure } from "../../client/core/render/skyopen.ts";
@@ -513,13 +513,14 @@ function replacing() {
   const shadow = new FarShadow(dims, hf, null, null, () => false);
   shadow.hand(city, standingOf(city, hf));
   const p = litPacket(256), card = new Card(256);
-  const look = { sun: sunAt(30, 120) };
+  // The scene's clock, 16 ms on a frame; a test moves it on to pass a fade.
+  const look = { sun: sunAt(30, 120), now: 0 };
   // A frame once a map is shown: its rows go to the other layer, the shown one is untouched and still looked up, and
   // the frame its last row goes up looks the new one up.
   const frame = (): boolean => {
     const before = card.shown, held = card.layer(before).slice();
     p.beginFrame();
-    shadow.update(p, allowance(100 * 256 * 2), 300, 20, 300, look.sun, 0);
+    shadow.update(p, allowance(100 * 256 * 2), 300, 20, 300, look.sun, (look.now += 16));
     const done = card.take(p);
     if (p.farRows > 0) expect(p.farLayer).not.toBe(before);
     expect(card.layer(before)).toEqual(held);
@@ -528,7 +529,7 @@ function replacing() {
   };
   for (let f = 0; f < 3; f++) {
     p.beginFrame();
-    shadow.update(p, allowance(100 * 256 * 2), 300, 20, 300, look.sun, 0);
+    shadow.update(p, allowance(100 * 256 * 2), 300, 20, 300, look.sun, (look.now += 16));
     card.take(p);
   }
   expect(p.frame[FRAME.farScale]).toBe(1 / TOP_CELL);
@@ -556,10 +557,39 @@ test("a new map goes up in the layer not shown, and is looked up once it is all 
   expect([frames, p.farRow + p.farRows]).toEqual([3, 256]);
   expect(card.shown).not.toBe(first);
   expect(card.layer(card.shown)).toEqual(want(look.sun));
-  // A sweep after that goes back into the first layer.
+  // A sweep after that waits while the map before still shows beside the new one, then goes back into the first layer.
   look.sun = sunAt(30 + 2 * step * 0.05, 120 + 2 * step * 0.05);
   frame();
-  expect([shadow.stats.sweeps, p.farLayer]).toEqual([3, first]);
+  expect([shadow.stats.sweeps, p.farRows, p.frame[FAR_OLD_AT] !== 0]).toEqual([3, 0, true]);
+  look.now += 2000;
+  frame();
+  expect([p.farRows > 0, p.farLayer, p.frame[FAR_OLD_AT]]).toEqual([true, first, 0]);
+});
+
+test("a new map comes in over the one before it: the frame says how much of the old one shows, and in which layer", () => {
+  const { shadow, p, card, look, frame } = replacing();
+  const first = card.shown;
+  // The first map had none before it.
+  expect(p.frame[FAR_OLD_AT]).toBe(0);
+  look.now = 1000;
+  for (let step = 1; shadow.stats.sweeps === 1; step++) {
+    look.sun = sunAt(30 + step * 0.05, 120 + step * 0.05);
+    frame();
+  }
+  while (!frame());
+  // The frame the new map is looked up, the old one still shows whole: nothing steps. It is in the other layer.
+  const whole = p.frame[FAR_OLD_AT]!, swapped = look.now;
+  expect([Math.abs(whole), card.shown + Math.sign(whole)]).toEqual([1, first]);
+  // It goes over as long as it showed alone (a little over a second here), evenly, and then is gone.
+  const shares: number[] = [];
+  for (const ms of [300, 600, 900, 1500]) {
+    look.now = swapped + ms - 16;
+    frame();
+    shares.push(Math.round(Math.abs(p.frame[FAR_OLD_AT]!) * 100) / 100);
+  }
+  expect(shares[0]!).toBeGreaterThan(shares[1]!);
+  expect(shares[1]!).toBeGreaterThan(shares[2]!);
+  expect([shares[0]! < 1, shares[2]! > 0, shares[3]]).toEqual([true, true, 0]);
 });
 
 test("a map swept while another is half up starts again in the layer not shown", () => {

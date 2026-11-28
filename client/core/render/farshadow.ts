@@ -32,7 +32,7 @@ import type { Heightfield } from "../../../shared/world/heightfield.ts";
 import { TACTICAL_CELL, farTopMetres } from "../../../shared/world/tactical.ts";
 import type { HeldTops } from "./blocks.ts";
 import type { CityMaker } from "./citymake.ts";
-import { CAST_AT, FAR_LAYER_AT, FRAME, ROOF_AT, type FramePacket } from "./packet.ts";
+import { CAST_AT, FAR_LAYER_AT, FAR_OLD_AT, FRAME, ROOF_AT, type FramePacket } from "./packet.ts";
 import { MAX_REACH } from "./shadow.ts";
 import { SkyOpen, openMeasure, type OpenMap } from "./skyopen.ts";
 import { FAR_SPAN, FAR_OUT, FAR_LEAD, FAR_RISE, FLAT_LEAST, farLayer, type SweepJob, type SweepMade } from "./shadow-map.ts";
@@ -50,6 +50,12 @@ const UNIT = FAR_SPAN / 65535;
  */
 export const REMAKE = 0.5;
 export const STALE = 2;
+/**
+ * A new map comes in over the one before it for as long as that one showed alone, within these milliseconds: with a low
+ * sun the map is made again about once a second, and a map that took the other's place in one frame moved every far
+ * shadow half a cell at once, a step a second. The next map waits for its layer until the one before has gone.
+ */
+export const FADE = [150, 2000] as const;
 /**
  * Chunks of solid heights made a frame, the same whatever the machine: about 2 ms on the Linux box under load, so
  * Miami's 65,025 are made in about 500 frames.
@@ -349,6 +355,9 @@ export class FarShadow {
   private shown = 0;
   private row = 0;
   private onCard = false;
+  /** When the map looked up took its layer, and how long the one before it takes to go (FADE), 0 for none going. */
+  private shownAt = 0;
+  private fadeMs = 0;
   private readonly cardSun = new Float64Array(3);
   private cardCell = 0;
   private cardRise = 0;
@@ -479,6 +488,7 @@ export class FarShadow {
       this.layerAt = first;
       this.row = 0;
       this.onCard = false;
+      this.fadeMs = 0;
     }
     const casts = cascades > 0 && sun !== null;
     this.take();
@@ -492,7 +502,7 @@ export class FarShadow {
     const open = this.open.due(cell, now);
     if (!this.away && this.made && this.pending === 0 && this.k === cell / TOP_CELL && (swept || open)) this.ask(cell, size, swept ? sun : null, open, now);
     this.take();
-    if (cascades > 0) this.upload(p, budget);
+    if (cascades > 0) this.upload(p, budget, now);
     this.open.upload(p, budget, cell);
     const looked = casts && this.onCard && tipMoves(this.cardSun, sun, this.cardRise) <= STALE * this.cardCell;
     const at = looked ? this.cardCell : cell;
@@ -501,6 +511,9 @@ export class FarShadow {
     f[FRAME.farScale] = (looked ? 1 : -1) / at;
     f[FRAME.farDepth] = (this.hf.minY + FAR_SPAN - cy) / FAR_SPAN;
     f[FAR_LAYER_AT] = looked ? this.layerAt + this.shown : -1;
+    // The map before, in the other of the two layers, while it goes.
+    const old = looked ? this.older(now) : 0;
+    f[FAR_OLD_AT] = old === 0 ? 0 : this.shown === 0 ? old : -old;
     if (looked) this.near(f, cx, cz);
   }
 
@@ -813,13 +826,24 @@ export class FarShadow {
     this.stats.sweeps++;
   }
 
+  /** How much of the map before the one looked up still shows at `now`, 1 to 0 over its fade, 0 once gone. */
+  private older(now: number): number {
+    if (this.fadeMs <= 0) return 0;
+    const t = (now - this.shownAt) / this.fadeMs;
+    // A clock set back, as a tool's replay sets it, ends the fade.
+    if (!(t >= 0 && t < 1)) return (this.fadeMs = 0);
+    return 1 - t;
+  }
+
   /**
    * Rows of the latest map onto the layer not looked up, as many as the frame's allowance has room for, from its first
    * row again where a newer one has come; looked up and let go once all are.
    */
-  private upload(p: FramePacket, budget: { readonly left: number; spend(bytes: number): void }): void {
+  private upload(p: FramePacket, budget: { readonly left: number; spend(bytes: number): void }, now: number): void {
     const map = this.map, size = this.mapSize;
     if (!map || size !== this.layerSize || this.row >= size) return;
+    // The layer it goes into still shows the map before the one looked up.
+    if (this.older(now) > 0) return;
     const rows = Math.min(size - this.row, Math.floor(budget.left / (size * 2)));
     if (rows <= 0) return;
     p.farMap = map.subarray(this.row * size, (this.row + rows) * size);
@@ -829,6 +853,9 @@ export class FarShadow {
     budget.spend(rows * size * 2);
     this.row += rows;
     if (this.row < size) return;
+    // It comes in over the map it follows for as long as that one showed alone; the first map has none to follow.
+    this.fadeMs = this.onCard ? Math.min(FADE[1], Math.max(FADE[0], now - this.shownAt)) : 0;
+    this.shownAt = now;
     this.onCard = true;
     this.shown = 1 - this.shown;
     this.map = null;
