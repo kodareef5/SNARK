@@ -153,12 +153,7 @@
     {
       "id": "ordinary masonry",
       "when": {},
-      "form": "fabric",
-      "collapse": [
-        "shear",
-        "hanging",
-        "burnt"
-      ]
+      "form": "fabric"
     },
     {
       "id": "domestic rooms",
@@ -360,62 +355,6 @@
         ]
       },
       "form": "firehouse"
-    },
-    {
-      "id": "coastal failures",
-      "when": {
-        "waterBelow": 90
-      },
-      "collapse": [
-        "pancake",
-        "shear",
-        "facade",
-        "hanging"
-      ]
-    },
-    {
-      "id": "older fabric failed first",
-      "when": {
-        "builtBefore": 1950
-      },
-      "collapse": [
-        "facade",
-        "pancake",
-        "shear"
-      ]
-    },
-    {
-      "id": "inland sheltered fabric",
-      "when": {
-        "waterAbove": 450
-      },
-      "collapse": [
-        "burnt",
-        "hanging",
-        "shear"
-      ]
-    },
-    {
-      "id": "tower fracture",
-      "when": {
-        "heightAbove": 60
-      },
-      "collapse": [
-        "lost-top",
-        "shear",
-        "hanging"
-      ]
-    },
-    {
-      "id": "dense street fire",
-      "when": {
-        "neighboursAbove": 12,
-        "heightBelow": 24
-      },
-      "collapse": [
-        "burnt",
-        "facade"
-      ]
     },
     {
       "id": "trade counters",
@@ -1803,7 +1742,12 @@
         ]
       }
     ],
-    "meaning": "A surge arrives from upstream, erodes seaward corners, and loses force inland and behind higher buildings."
+    "tall": {
+      "above": 60,
+      "lostTopOver": 0.48,
+      "meaning": "A building over 60 m fails as one: it hangs where it fails, and loses its top where its exposure is over 0.48."
+    },
+    "meaning": "A surge arrives from upstream, erodes seaward corners, and loses force inland and behind higher buildings. A building's fall is its band's, by the field of cells it stands in."
   },
   "growth": {
     "zones": {
