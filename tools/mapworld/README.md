@@ -124,6 +124,13 @@ carriageway is. What happens over the street is settled every 4 m along it:
   remnant: it loses every piece, and its record its doors, ways and rooms. It is
   in no map.
 
+Under a building a passage's ground, across its width and 0.46 m either side,
+runs straight along its line from the street's ground just outside one wall to
+the street's just outside the other (`passages.ts` `gradePassages`); the floor
+beside it stays at the building's base. The cuts a building makes round its
+rooms, its ways in and its stairs leave the ground of streets, crossings,
+sidewalks and passages as it lies.
+
 A passage is kept clear as a way is (`growthRoutes`): no prop, parked car or
 tree stands in it.
 
