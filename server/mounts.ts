@@ -425,7 +425,7 @@ export class Mounts {
     return {
       id, kind: this.ctx.world.reg.ids[this.kind[s]!]!, team: this.team[s]!, x: this.px[s]!, y: this.py[s]!, z: this.pz[s]!,
       settings: this.settingsOf(rec.own(MOUNT)), state: STATES[this.state[s]!]!, ammo: this.ammo[s]!, powered: (this.flags[s]! & F_POWERED) !== 0,
-      target: this.target[s]!,
+      limited: (this.flags[s]! & F_LIMITED) !== 0, target: this.target[s]!,
     };
   }
 

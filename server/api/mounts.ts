@@ -49,6 +49,8 @@ export interface MountView {
   /** Rounds in its magazine. */
   readonly ammo: number;
   readonly powered: boolean;
+  /** Held from firing by the hard limit. */
+  readonly limited: boolean;
   /** The entity it holds, -1 for none. */
   readonly target: number;
 }
