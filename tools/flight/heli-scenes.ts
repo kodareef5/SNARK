@@ -33,7 +33,7 @@ export interface HeliScene {
   way: number;
 }
 
-export const HELI_FAMILIES = ["slalom", "pad", "orbit", "street", "points"] as const;
+export const HELI_FAMILIES = ["slalom", "pad", "orbit", "street", "points", "pen"] as const;
 export type HeliFamily = (typeof HELI_FAMILIES)[number];
 
 /** Seeds of each family start here, apart from the suit's. */
@@ -183,6 +183,19 @@ const MAKERS: Record<HeliFamily, (rng: Rng, seed: number) => HeliScene> = {
     const n = 3 + rng.int(6), spacing = [40, 60, 60, 80, 100][rng.int(5)]!, c = slalomCourse(new Course(), () => 0, s.start.x, s.start.z, fr.yaw, n, spacing);
     for (let i = 0; i < c.n; i++) s.gates.push({ kind: c.kind[i]!, x: round(c.gx[i]!), y: round(c.gy[i]!), z: round(c.gz[i]!), hw: c.hw[i]!, hh: c.hh[i]!, radius: c.radius[i]! });
     return finish(s);
+  },
+
+  // A hover inside a pen of walls open only above, the straight way in blocked at every height under their top: the
+  // stuck hover, every way at it struck, unless it goes up and over.
+  pen(rng, seed) {
+    const { fr, s } = base("pen", seed, rng, 12);
+    s.start.aloft = true;
+    s.start.y = rng.range(5, 9);
+    const f = rng.range(70, 110), l = rng.range(-20, 20), x = fr.x(f, l), z = fr.z(f, l), top = 2 * (4 + rng.int(4)), half = 7 + rng.int(3);
+    for (let y = 1; y < top; y += 2) for (let k = -half; k <= half; k++) for (const [dx, dz] of [[k * 2, -2 * half - 2], [k * 2, 2 * half + 2], [-2 * half - 2, k * 2], [2 * half + 2, k * 2]]) s.pieces.push({ id: "core:block", x: x + dx!, y, z: z + dz!, yaw: 0 });
+    s.gates = [{ kind: GATE_STOP, x: round(x), y: round(rng.range(5, top - 2)), z: round(z), hw: 2, hh: 2, radius: 4 }];
+    // The way is up and over, not the straight line the bound is: a minute to find it.
+    return { ...finish(s), limit: 60 * TICK_RATE };
   },
 
   // Along a street of the Miami slice low, through gates across it, to a hover at its end.

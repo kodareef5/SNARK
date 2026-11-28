@@ -15,7 +15,7 @@ import { helicopterWorld } from "../world/helicopter.ts";
 import { castWorld, rayHit } from "../world/ray.ts";
 import { copyModel, HeliBody, heliModel, loadModel, stepModel, type HeliModelParams, type ModelStep } from "./heli-model.ts";
 import { HeliNear, heliShapes, type HeliShapes } from "./heli-near.ts";
-import { Course, GATE_CATCH, GATE_LAND, GATE_PASS, GATE_STOP, type Aim } from "./course.ts";
+import { Course, GATE_CATCH, GATE_LAND, GATE_NEAR, GATE_PASS, GATE_STOP, type Aim } from "./course.ts";
 import type { Craft, CraftState, Fair, Manoeuvre, Ref } from "./craft.ts";
 import { PRECISE_GAIN, rotorClimb, rotorCyclic, rotorNose } from "./heli-autopilot.ts";
 import { PRICES } from "./pilot.ts";
@@ -255,10 +255,17 @@ export abstract class HeliCraftBase implements Craft<HeliState, HelicopterInput>
   readonly climb: number;
   readonly def: RotorVehicleDefinition;
   readonly env: HeliEnvelope;
+  /** A detour up and over keeps the skids this far over what it crosses: the tail dips and the rotor tilts as it goes. */
+  readonly overClearance: number;
+  /** The rotor's speed at full, from the definition the physics spools it toward. */
+  private readonly fullRpm: number;
 
   constructor(def: RotorVehicleDefinition, hurt: HeliHurt) {
     this.def = def;
     this.env = heliEnvelope(def, hurt);
+    this.fullRpm = def.spec.rotorRpm;
+    // As far as the tail reaches behind the mast, tilted to the cyclic's full pitch.
+    this.overClearance = Math.abs(def.spec.tail.to[2]) * Math.sin(def.spec.pitchAngle) + 1;
     this.cruise = this.env.top;
     this.accel = this.env.accel;
     this.climb = this.env.climb;
@@ -281,6 +288,11 @@ export abstract class HeliCraftBase implements Craft<HeliState, HelicopterInput>
 
   open(_m: Manoeuvre, _s: HeliState): boolean {
     return true;
+  }
+
+  /** In the air with its rotor at speed: a hover then that gets no nearer is held, however it sidles. */
+  stallsUnmoving(s: HeliState): boolean {
+    return !s.body.grounded && s.body.rotorRpm >= this.fullRpm * 0.95;
   }
 
   /** Past its own part a manoeuvre flies as the plain seek does: its programs remember nothing and read only their tick. */
@@ -454,6 +466,9 @@ function seek(e: HeliEnvelope, tr: Traits, b: HeliBody, aim: Aim, cap: number, l
     const turn = turnSlow + (e.topCruise - turnSlow) * clamp(cos, 0, 1) ** 2;
     pace = Math.min(cap, Math.sqrt(turn * turn + 2 * planBrake * dist));
   }
+  // A way point (a detour's) more above or below than off to the side is come at no faster than its level distance a
+  // second: climbed or sunk to, not circled.
+  if (kind === GATE_NEAR && Math.abs(ty - b.y - e.height * 0.5) > dist) pace = Math.min(pace, Math.max(2, dist));
   // Slow enough to swing the velocity it has onto the way in the room left: the swing is 2v sin(a/2) at its acceleration.
   const speed = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
   if (!stop && speed > 3 && dist > 1e-6) {
