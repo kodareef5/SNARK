@@ -167,3 +167,18 @@ test("with no slots no hit is kept, and a hit read while none drew still shows w
   for (let now = 216; now < 3000; now += 16) rings.take(ring, now, 4);
   expect(rings.write(f, { x: 0, y: 2, z: 0 }, 3000, 4)).toBe(1);
 });
+
+
+test("foam moves from the first end of a car to the centre as it settles", () => {
+  const ring = new WaterHitRing(), rings = new WaterRings();
+  const f = new Float32Array(FRAME_FLOATS), eye = {x: 0, y: 2, z: 0};
+  rings.take(ring, 1000, 4);
+  const hit = ring.push("plunge", 0, 12, 0, 1000, 30, 1, 10, 0, 0, 7, 1);
+  hit.contactAspect = 2;
+  hit.contactLead = 1;
+  rings.take(ring, 1000, 4);
+  for (const [ms, z] of [[1000, 12], [1180, 11], [1400, 10]] as const) {
+    expect(rings.write(f, eye, ms, 4)).toBe(1);
+    expect(f[WATER_HITS_AT + 1]).toBeCloseTo(z);
+  }
+});

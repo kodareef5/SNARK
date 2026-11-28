@@ -9,7 +9,7 @@ import { Camera } from "../../client/core/render/camera.ts";
 import { waterScatter } from "../../client/core/render/detailtext.ts";
 import { DRAW_BLEND, DRAW_FIRE, DRAW_PLAIN, DRAW_SPLASH, FramePacket } from "../../client/core/render/packet.ts";
 import { PROGRAM, PROGRAMS, drawProgram, tierPrograms, withDefines } from "../../client/core/render/programs.ts";
-import { AGE_STEPS, CROWN_CAP, JET_AFTER, JET_CAP, MAX_LIVE, MESH_LEAST, SPLASH_COLUMN, SPLASH_CROWN, SPLASH_GLSL, SPLASH_MESHES, SPLASH_RIBBON, SPLASH_TURN, SPLASH_VERTEX_FLOATS, SplashMeshes, columnCover, crownCover, crownHigh, jetFrom, jetHigh, meshParticles, meshWeight, meshesDraw, putRibbon, putSplash, ribbonCover, risesIn, splashFlat, splashLife, splashScatter, splashVertex } from "../../client/core/render/splash-meshes.ts";
+import { AGE_STEPS, CROWN_CAP, JET_AFTER, JET_CAP, MESH_LEAST, SPLASH_COLUMN, SPLASH_CROWN, SPLASH_GLSL, SPLASH_MESHES, SPLASH_RIBBON, SPLASH_TURN, SPLASH_VERTEX_FLOATS, SplashMeshes, columnCover, crownCover, crownHigh, jetFrom, jetHigh, meshWeight, meshesDraw, putRibbon, putSplash, ribbonCover, risesIn, splashFlat, splashLife, splashScatter, splashVertex } from "../../client/core/render/splash-meshes.ts";
 import { COLUMN_AFTER, Splashes } from "../../client/core/render/splashes.ts";
 import { tiled } from "../../client/core/tiled-noise.ts";
 import { WaterHitRing } from "../../client/core/water-hits.ts";
@@ -315,7 +315,7 @@ const drawing = { p: new FramePacket() };
 function pass(): { meshes: SplashMeshes; draws: { mesh: number; first: number; count: number; flags: number; kind: number }[]; ring: WaterHitRing } {
   const draws: { mesh: number; first: number; count: number; flags: number; kind: number }[] = [];
   const effect = new Float32Array(4);
-  const assets = { table: { find: (id: string) => SPLASH_MESHES.indexOf(id as (typeof SPLASH_MESHES)[number]), error: [[0, 0.03, 0.08], [0, 0.03, 0.08], [0, 0.03, 0.08]] }, choose: () => 0, want: () => {} };
+  const assets = { table: { find: (id: string) => SPLASH_MESHES.indexOf(id as (typeof SPLASH_MESHES)[number]), error: [[0, 0.03, 0.08], [0, 0.03, 0.08], [0, 0.03, 0.08]] }, choose: () => 0, level: () => 0, want: () => {} };
   const put = { effect, draw: (mesh: number, _level: number, _buffer: number, first: number, count: number, _ox: number, _oy: number, _oz: number, flags: number) => {
     draws.push({ mesh, first, count, flags, kind: effect[0]! });
     drawing.p.drawCount++;
@@ -338,37 +338,36 @@ function frame(tier: string, now: number): { f: never; p: FramePacket } {
   return { f: { packet: p, cam, tier: p.tier, now, viewHeight: 720, remote: null, world: { hf: null } } as never, p };
 }
 
-test("the pass draws the nearest hits within each tier budget", () => {
-  const { meshes, draws, ring } = pass();
-  // Twenty rex plunges ahead, 22 to 60 m off, and a dodo and a step that throw up no crown.
-  for (let k = 0; k < 20; k++) ring.push("plunge", 0, 22 + 2 * k, 0, 1000, 30, 1.7, 9, 0, 0, 100 + k, 1);
-  ring.push("plunge", 0, 8, 0, 1000, 30, MESH_LEAST - 0.1, 9, 0, 0, 200, 1);
-  ring.push("step", 0, 8, 0, 1000, 30, 0.5, 2, 0, 0, 201, 1);
-  // Its column has begun, its crown not yet ended.
-  const now = 1000 + 1000 * (jetFrom(1.7) + 0.2);
-  const high = frame("high", now);
-  meshes.draw(high.f);
-  expect(meshes.count).toBe(20);
-  expect(draws.map((d) => [d.mesh, d.kind, d.count, (d.flags & DRAW_SPLASH) === DRAW_SPLASH])).toEqual([[0, SPLASH_CROWN, 6, true], [1, SPLASH_COLUMN, 6, true]]);
-  expect([meshes.drawn, meshes.draws]).toEqual([12, 2]);
-  // The farthest first, and none past the nearest six.
-  const zs = Array.from({ length: 6 }, (_, k) => new DataView(high.p.transient.buffer, high.p.transient.byteOffset + (draws[0]!.first + k) * INSTANCE_BYTES, 12).getFloat32(8, true));
-  expect(zs).toEqual([32, 30, 28, 26, 24, 22]);
-  for (const [tier, limit] of [["ultra", 12], ["medium", 2], ["lowpoly", 0]] as const) {
-    draws.length = 0;
-    meshes.draw(frame(tier, now).f);
-    expect(draws.map((d) => d.count)).toEqual(limit ? [limit, limit] : []);
+test("each tier reserves its nearest new hits and keeps those slots until expiry", () => {
+  for (const [tier, limit] of [["medium", 2], ["high", 6], ["ultra", 12], ["lowpoly", 0]] as const) {
+    const { meshes, draws, ring } = pass();
+    const hits = Array.from({length: 20}, (_, i) =>
+      ring.push("plunge", 0, 60 - 2 * i, 0, 1000, 30, 1.7, 9, 0, 0, i, 1));
+    meshes.draw(frame(tier, 1020).f);
+    expect(meshes.count).toBe(limit);
+    expect(hits.filter(h => meshes.claimed(h) > 0).map(h => h.z)).toEqual(hits.map(h => h.z).slice(20 - limit));
+    if (limit) expect(draws.map(d => d.count)).toEqual([limit]);
+    const late = ring.push("plunge", 0, 8, 0, 1040, 31, 1.7, 9, 0, 0, 99, 1);
+    meshes.draw(frame(tier, 1040).f);
+    expect(meshes.claimed(late)).toBe(0);
+    meshes.draw(frame(tier, 4000).f);
+    expect(meshes.count).toBe(0);
+    const fresh = ring.push("plunge", 0, 8, 0, 4100, 124, 1.7, 9, 0, 0, 7, 1);
+    meshes.draw(frame(tier, 4110).f);
+    expect(meshes.claimed(fresh) > 0).toBe(limit > 0);
   }
-  // Off, it draws nothing and keeps its hits.
-  meshes.on = false;
-  meshes.draw(frame("high", now).f);
-  expect([draws.length, meshes.count]).toEqual([0, 20]);
-  // Once its life is over a hit is let go; more hits than it keeps let go of the oldest.
-  meshes.draw(frame("high", 1000 + 1000 * splashLife(1.7, 9) + 1).f);
-  expect(meshes.count).toBe(0);
-  for (let k = 0; k < MAX_LIVE + 5; k++) ring.push("slap", 0, 10, 0, 5000 + k, 30, 1, 5, 0, 0, 300 + k, 1);
-  meshes.draw(frame("high", 5000).f);
-  expect(meshes.count).toBe(MAX_LIVE);
+});
+
+test("an unseen hit, a distant hit and a hit around the eye retain their spray", () => {
+  const { meshes, ring } = pass();
+  const hits = [-14, 300, 2.4, 16].map((z,i) => ring.push("plunge", 0, z, 0, 1000, 30, 1.7, 9, 0, 0, i, 1));
+  meshes.draw(frame("high", 1000).f);
+  expect(hits.map(h => meshes.claimed(h))).toEqual([0, 0, 0, 1]);
+  const turn = frame("high", 1180).f as import("../../client/core/render/pass.ts").Frame;
+  turn.cam.yaw = Math.PI;
+  turn.cam.update();
+  meshes.draw(turn);
+  expect(hits.map(h => meshes.claimed(h))).toEqual([0, 0, 0, 1]);
 });
 
 test("desktop lit tiers use the splash shader and phones use spray", () => {
@@ -410,16 +409,19 @@ test("where meshes draw a large plunge, its particles' crown steps back, and a s
   const asked = (tier: Tier, size: number, ready = true): number => {
     const details = new Details(reg, pack.header.details, pack.palette, () => null);
     const splashes = new Splashes(details);
-    splashes.meshReady = ready;
+    const { meshes, ring } = pass();
+    if (ready) splashes.meshShare = h => meshes.claimed(h);
     const crown = details.effectOf("splash/crown"), burst = details.burst.bind(details);
     let n = 0;
     details.burst = ((effect: number, ...rest: number[]) => {
       if (effect === crown) n += rest[8]!;
       return (burst as (...a: number[]) => number)(effect, ...rest);
     }) as typeof details.burst;
-    const ring = new WaterHitRing();
     splashes.hits = ring;
     ring.push("plunge", 0, 10, 0, 1000, 30, size, 9, 0, 0, 7, 1);
+    const f = frame(tier.name, 1000).f as import("../../client/core/render/pass.ts").Frame;
+    f.tier = tier;
+    meshes.draw(f);
     splashes.frame(1000, tier);
     return n;
   };
@@ -436,7 +438,6 @@ test("small impacts blend from the spray to the moving sheet by size", () => {
   expect(meshWeight(high, 0.425)).toBeCloseTo(0.5);
   expect(meshWeight(high, 0.5)).toBe(1);
   expect(meshWeight(tierOf("lowpoly"), 2)).toBe(0);
-  expect(meshParticles(meshWeight(high, 0.5))).toBe(0);
 });
 
 test("the sheet stays visible as the player approaches a large impact", () => {

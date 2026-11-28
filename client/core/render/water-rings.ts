@@ -10,7 +10,8 @@
 // sqrt(g × depth): k comes from the finite-depth group velocity, by a fit (FIT), so rings in a pool or on a beach slow
 // and crowd behind their front.
 
-import type { WaterHitKind, WaterHitReader, WaterHitRing } from "../water-hits.ts";
+import { contactTime, wetFraction } from "./splash-contact.ts";
+import type { WaterHit, WaterHitKind, WaterHitReader, WaterHitRing } from "../water-hits.ts";
 import { MAX_WATER_HITS, WATER_HIT_COUNT, WATER_HIT_LANES, WATER_HITS_AT } from "./packet.ts";
 
 export const GRAVITY = 9.81;
@@ -351,6 +352,9 @@ void waterHits(vec3 rel, float depth, float wide, inout vec2 slope, inout float 
 
 /** A hit kept while it shows, in the world. */
 class Live {
+  backX = 0;
+  backZ = 0;
+  wetTime = 0;
   x = 0;
   z = 0;
   level = 0;
@@ -393,7 +397,7 @@ export class WaterRings {
       this.count = 0;
     }
     const reader = this.reader;
-    if (reader) for (let h = reader.next(); h; h = reader.next()) if (capacity > 0) this.keep(h.kind, h.x, h.z, h.level, h.at, h.size, h.speed, h.seed);
+    if (reader) for (let h = reader.next(); h; h = reader.next()) if (capacity > 0) this.keep(h.kind, h.x, h.z, h.level, h.at, h.size, h.speed, h.seed, h);
     if (capacity <= 0) this.count = 0;
     for (let i = this.count - 1; i >= 0; i--) {
       const l = this.live[i]!, age = (now - l.at) / 1000;
@@ -402,13 +406,20 @@ export class WaterRings {
   }
 
   /** Keeps a hit: when all are kept, in place of the one with the least time left. */
-  keep(kind: WaterHitKind, x: number, z: number, level: number, at: number, size: number, speed: number, seed: number): void {
+  keep(kind: WaterHitKind, x: number, z: number, level: number, at: number, size: number, speed: number, seed: number, contact?: WaterHit): void {
     let i = this.count;
     if (i === LIVE) {
       i = 0;
       for (let k = 1; k < LIVE; k++) if (this.live[k]!.at + this.live[k]!.life * 1000 < this.live[i]!.at + this.live[i]!.life * 1000) i = k;
     } else this.count++;
     const l = this.live[i]!, how = KINDS[kind];
+    l.wetTime = l.backX = l.backZ = 0;
+    if (contact && contact.contactLead > 0) {
+      const offset = size * contact.contactAspect * contact.contactLead;
+      l.backX = offset * Math.sin(contact.contactYaw);
+      l.backZ = offset * Math.cos(contact.contactYaw);
+      l.wetTime = contactTime(size, contact.contactAspect, contact.contactLead, speed);
+    }
     l.x = x;
     l.z = z;
     l.level = level;
@@ -469,8 +480,9 @@ export class WaterRings {
       const fade = unit((REACH - Math.hypot(l.x - eye.x, l.z - eye.z)) / FADE);
       const ringOn = age < l.ringLife, rainOn = age < l.rainLife;
       const a = WATER_HITS_AT + s * WATER_HIT_LANES * 4;
-      f[a] = l.x - eye.x;
-      f[a + 1] = l.z - eye.z;
+      const wet = wetFraction(age, l.wetTime);
+      f[a] = l.x - eye.x - l.backX * wet;
+      f[a + 1] = l.z - eye.z - l.backZ * wet;
       f[a + 2] = l.level - eye.y;
       f[a + 3] = age;
       f[a + 4] = l.size;

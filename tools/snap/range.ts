@@ -20,7 +20,6 @@ import { WaterHitRing, WaterHits } from "../../client/core/water-hits.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { WATER_MARK_COUNT, WATER_MARKS, type FramePacket } from "../../client/core/render/packet.ts";
 import type { ProvingView } from "../snap.ts";
-import { sendFlipbooks } from "./flipbook.ts";
 import "../../client/core/render/splash-late.ts";
 
 /** Where a case happens, by the water's depth there. */
@@ -344,7 +343,6 @@ export function playRange(view: ProvingView, c: RangeCase, sites: Record<Spot, S
   const frames: Uint8ClampedArray[][] = cameras.map(() => []);
   const counts: string[][] = cameras.map(() => []);
   const aim = [site.x, site.sea + (c.aimUp ?? 0.5), site.z];
-  let booksSent = false;
   cameras.forEach((v, row) => {
     cam.fovY = 70 * (Math.PI / 180);
     cam.aspect = raster.width / raster.height;
@@ -390,11 +388,6 @@ export function playRange(view: ProvingView, c: RangeCase, sites: Record<Spot, S
       }
       hits.frame(reg, hf, r, null, -1, scene.characters.fallen, cam.x, cam.y, cam.z, scene.now);
       const p = scene.build(cam, r);
-      // The baked splashes' books, sent once as the sea's waves are where a tool draws without streaming.
-      if (!booksSent && scene.assets.tier.splashCards > 0) {
-        sendFlipbooks(p, scene.assets.table.materials);
-        booksSent = true;
-      }
       const moment = t >= c.moments[next]! - 1e-9;
       const moved = p.uploads.length + p.drops.length + p.assetUploads.length + p.assetDrops.length + p.texUploads.length + p.texDrops.length > 0;
       if (!noRaster && (moment || moved)) raster.render(p);

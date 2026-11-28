@@ -21,7 +21,6 @@ import { vehiclePoint, vehicleRotation } from "../../../shared/sim/vehicle-frame
 import { quatRotate } from "../../../shared/math/quat.ts";
 import { CUE_DEAD } from "../../../shared/anim/pose.ts";
 import type { Assets } from "../assets/assets.ts";
-import type { Tier } from "../assets/tiers.ts";
 import { TILED_GLSL, tiled } from "../tiled-noise.ts";
 import type { WaterHit, WaterHitReader, WaterHitRing } from "../water-hits.ts";
 import { AIR } from "./atmosphere.ts";
@@ -34,7 +33,7 @@ import { LIGHT } from "./surface.ts";
 import { MESH_LEAST, meshWeight, meshesDraw } from "./splash-weight.ts";
 
 // How a plunge is shared with its particles is in a file of its own, which the first frame's script holds.
-export { MESH_LEAST, meshParticles, meshWeight, meshesDraw } from "./splash-weight.ts";
+export { MESH_LEAST, meshWeight, meshesDraw } from "./splash-weight.ts";
 
 /** What a draw of splash meshes is, in its effect's x. */
 export const SPLASH_CROWN = 0;
@@ -663,7 +662,9 @@ export class SplashMeshes implements Pass {
   private readonly lean = new Float32Array(MAX_LIVE * 2);
   private readonly squat = new Uint8Array(MAX_LIVE);
   private readonly live = new Uint8Array(MAX_LIVE);
-  // This frame's chosen hits, farthest first, and how far each is.
+  private readonly serial = new Float64Array(MAX_LIVE);
+  private readonly pending: WaterHit[] = [];
+  // Visible claims in draw order and their distance from the camera.
   private readonly order = new Uint8Array(MAX_LIVE);
   private readonly away = new Float32Array(MAX_LIVE);
   private readonly weight = new Float32Array(MAX_LIVE);
@@ -690,6 +691,7 @@ export class SplashMeshes implements Pass {
   set hits(ring: WaterHitRing | null) {
     if (ring === this.ring) return;
     this.ring = ring;
+    this.live.fill(0);
     this.reader = ring ? ring.reader() : null;
   }
 
@@ -700,20 +702,15 @@ export class SplashMeshes implements Pass {
     return n;
   }
 
-  /** Takes hit `h` if it throws up a crown: a plunge or a slap of MESH_LEAST or more. */
-  take(h: WaterHit): void {
-    if ((h.kind !== "plunge" && h.kind !== "slap") || h.size < MESH_LEAST) return;
-    let slot = -1, oldest = Infinity;
-    for (let k = 0; k < MAX_LIVE; k++) {
-      if (this.live[k] === 0) {
-        slot = k;
-        break;
-      }
-      if (this.born[k]! < oldest) {
-        oldest = this.born[k]!;
-        slot = k;
-      }
-    }
+  /** Particle sheets yield only to a mesh reserved for this exact hit. */
+  claimed(h: WaterHit): number {
+    for (let k = 0; k < MAX_LIVE; k++) if (this.live[k] && this.serial[k] === h.serial) return this.weight[k]!;
+    return 0;
+  }
+
+  private take(h: WaterHit, slot: number, weight: number): void {
+    this.serial[slot] = h.serial;
+    this.weight[slot] = weight;
     const squat = h.kind === "slap";
     const size = Math.min(3.9, h.size), speed = Math.min(31, h.speed);
     this.live[slot] = 1;
@@ -732,24 +729,56 @@ export class SplashMeshes implements Pass {
     this.squat[slot] = squat ? 1 : 0;
   }
 
-  /** Reads the hits, every frame whether it draws or not, and lets go of those whose time is up. */
-  read(nowMs: number): void {
+  /** Reserve once at entry. A rejected hit keeps its particles for its lifetime. */
+  private read(f: Frame): void {
+    for (let k = 0; k < MAX_LIVE; k++) if (this.live[k] && this.ends[k]! <= f.now) this.live[k] = 0;
     const reader = this.reader;
-    if (reader) for (let h = reader.next(); h; h = reader.next()) this.take(h);
-    for (let k = 0; k < MAX_LIVE; k++) if (this.live[k] === 1 && this.ends[k]! <= nowMs) this.live[k] = 0;
+    if (!reader) return;
+    const pending = this.pending, cam = f.cam;
+    for (let h = reader.next(); h; h = reader.next()) {
+      if (this.on && meshesDraw(f.tier) && h.size > MESH_LEAST && (h.kind === "plunge" || h.kind === "slap")) pending.push(h);
+    }
+    if (pending.length === 0) return;
+    const distance = (h: WaterHit): number => (h.x - cam.x) ** 2 + (h.level - cam.y) ** 2 + (h.z - cam.z) ** 2;
+    if (pending.length > 1) pending.sort((a, b) => distance(a) - distance(b));
+    let free = Math.min(MAX_LIVE, f.tier.splashMeshes) - this.count;
+    for (const h of pending) {
+      if (free <= 0) break;
+      const squat = h.kind === "slap", high = crownHigh(h.size, h.speed, squat);
+      if (h.at + 1000 * splashLife(h.size, h.speed, squat) <= f.now) continue;
+      const x = h.x - cam.x, y = h.level - cam.y, z = h.z - cam.z, d = Math.sqrt(distance(h));
+      const reach = (squat ? 3.5 : 2.5) * h.size + 1.5 * high + h.size * (h.contactAspect - 1);
+      if (d > REACH || h.size * f.viewHeight < LEAST_PIXELS * d * 2 * Math.tan(cam.fovY / 2) ||
+          !cam.boxVisible(x - reach, y, z - reach, x + reach, y + high * 1.2, z + reach)) continue;
+      // An eye within reach of the rising rim sees the individual drops and sheets around it.
+      const clear = Math.hypot(x, z) - h.size * 1.2 - high * 0.8 - h.size * (h.contactAspect - 1) * 0.5;
+      const weight = meshWeight(f.tier, h.size) * (y + high * 1.2 < 0 ? 1 : clamp((clear - 0.65) / 0.8));
+      if (weight <= 0.02 || !this.ready(SPLASH_CROWN, d) || (!squat && !this.ready(SPLASH_COLUMN, d))) continue;
+      this.take(h, this.live.indexOf(0), weight);
+      free--;
+    }
+    pending.length = 0;
+  }
+
+  private ready(kind: number, distance: number): boolean {
+    const mesh = this.mesh[kind]!;
+    if (mesh < 0 || !this.assets || !this.put) return false;
+    if (this.assets.level(mesh, 0) >= 0) return true;
+    this.assets.want(mesh, 0, distance);
+    return false;
   }
 
   draw(f: Frame): void {
-    this.read(f.now);
+    this.read(f);
     this.drawn = this.draws = this.fill = 0;
     this.frameNo++;
     if (!this.on || !meshesDraw(f.tier) || !this.assets || !this.put) return;
-    this.crowns(f.packet, f.cam, f.tier, f.now, f.viewHeight);
+    this.crowns(f.packet, f.cam, f.now, f.viewHeight);
     if (f.remote) this.ribbons(f, f.cam, f.now);
   }
 
-  /** The crowns and columns of the nearest live hits in view, as many as the tier draws, each kind in one draw, the farthest first. */
-  private crowns(p: FramePacket, cam: Camera, tier: Tier, nowMs: number, viewHeight: number): void {
+  /** Draw visible claims from back to front. */
+  private crowns(p: FramePacket, cam: Camera, nowMs: number, viewHeight: number): void {
     const order = this.order, away = this.away;
     const pixels = viewHeight / (2 * Math.tan(cam.fovY / 2));
     const screen = 4 * Math.tan(cam.fovY / 2) ** 2 * cam.aspect;
@@ -759,16 +788,8 @@ export class SplashMeshes implements Pass {
       const size = this.size[k]!, high = Math.max(crownHigh(size, this.speed[k]!), jetHigh(size, this.speed[k]!)), reach = 2.5 * size + 1.5 * high;
       const x = this.at[k * 3]! - cam.x, y = this.at[k * 3 + 1]! - cam.y, z = this.at[k * 3 + 2]! - cam.z;
       const d = Math.hypot(x, y + 0.5 * high, z);
-      // Small hits use spray alone.
-      const weight = meshWeight(tier, size);
-      this.weight[k] = weight;
-      if (weight <= 0.02 || d > REACH || (size / Math.max(d, 0.1)) * pixels < LEAST_PIXELS || !cam.boxVisible(x - reach, y, z - reach, x + reach, y + high * 1.2, z + reach)) continue;
-      // The nearest are kept, as many as the tier draws.
-      let at = chosen;
-      if (chosen === tier.splashMeshes) {
-        if (d >= away[order[chosen - 1]!]!) continue;
-        at = chosen - 1;
-      } else chosen++;
+      if (d > REACH || (size / Math.max(d, 0.1)) * pixels < LEAST_PIXELS || !cam.boxVisible(x - reach, y, z - reach, x + reach, y + high * 1.2, z + reach)) continue;
+      let at = chosen++;
       for (; at > 0 && away[order[at - 1]!]! > d; at--) order[at] = order[at - 1]!;
       order[at] = k;
       away[k] = d;
@@ -788,10 +809,7 @@ export class SplashMeshes implements Pass {
         if (first + n >= ids.length) break;
         const x = this.at[k * 3]! - cam.x, y = this.at[k * 3 + 1]! - cam.y, z = this.at[k * 3 + 2]! - cam.z;
         const high = kind === SPLASH_CROWN ? crownHigh(size, speed, squat) : jetHigh(size, speed), reach = (squat ? 3.5 : 2.5) * size + 1.5 * high;
-        // A sheet round the eye is not a screen of water: it goes as its rim comes to the eye, and over the eye it stays.
-        const d = away[k]!, rim = kind === SPLASH_CROWN ? crownReach(size, speed, squat, age) : size, over = y + 1.2 * high < 0;
-        const shows = (over ? 1 : clamp((Math.hypot(x, z) - rim + 1) / 2)) * this.weight[k]!;
-        if (shows <= 0.02) continue;
+        const d = away[k]!, shows = this.weight[k]!;
         putSplash(bytes, first + n, x, y, z, age, size, speed, this.seed[k]!, this.lean[k * 2]!, this.lean[k * 2 + 1]!, shows, squat);
         ids[first + n] = 0;
         n++;

@@ -13,6 +13,3 @@ export function meshWeight(tier: Tier, size: number): number {
   const t = Math.max(0, Math.min(1, (size - MESH_LEAST) / (MESH_FULL - MESH_LEAST)));
   return t * t * (3 - 2 * t);
 }
-
-/** Smaller hits keep more of the particle sheet as the mesh fades. */
-export const meshParticles = (weight: number): number => 1 - weight;

@@ -6,6 +6,7 @@ import { tierOf } from "../../client/core/assets/tiers.ts";
 import { Details } from "../../client/core/details/details.ts";
 import { SPLASH_PARTS } from "../../client/core/details/water.ts";
 import { effectsOff, tierWithout } from "../../client/core/passes.ts";
+import { meshWeight } from "../../client/core/render/splash-weight.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { DETAIL_FLAT_FRAGMENT, DETAIL_LIT_FRAGMENT, WATER_GLSL, waterScatter, waterSheet, waterSpray } from "../../client/core/render/detailtext.ts";
 import { DETAIL, DETAIL_FLOATS, DETAIL_SHEET, DETAIL_SPRAY, FramePacket } from "../../client/core/render/packet.ts";
@@ -51,6 +52,7 @@ function splash(kind: WaterHitKind, size: number, speed: number, opts: { tier?: 
   const tier = opts.particlesOnly ? tierWithout(tierOf(name), effectsOff("splashmesh")) : tierOf(name);
   const details = new Details(reg, pack.header.details, pack.palette, () => null);
   const splashes = new Splashes(details);
+  splashes.meshShare = h => meshWeight(tier, h.size);
   const ring = new WaterHitRing();
   splashes.hits = ring;
   const cam = new Camera();
@@ -176,6 +178,13 @@ test("each kind of hit has its own recipe: a step's few drops, a round's small j
   for (let i = 0; i < fresh.pool.count; i++) if (fresh.pool.effect[i] === fan) along += fresh.pool.vx[i]!;
   expect(along).toBeGreaterThan(0);
   void d;
+});
+
+test("a running step throws more drops and kicks them higher than a walking step", () => {
+  const walk = splash("step", 0.12, 0.825, {across: 1.65});
+  const run = splash("step", 0.12, 2.425, {across: 4.85});
+  expect(run.most.get("drops")!).toBeGreaterThan(walk.most.get("drops")!);
+  expect(run.high.get("drops")!).toBeGreaterThan(walk.high.get("drops")!);
 });
 
 test("a splash is the same from the same hit, and another from another", () => {

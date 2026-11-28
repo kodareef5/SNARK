@@ -54,7 +54,6 @@ import { exhaustPhase } from "./suit-finish.ts";
 import { Blasts } from "./blasts.ts";
 import { Splashes } from "./splashes.ts";
 import type { SplashMeshes } from "./splash-meshes.ts";
-import type { SplashFlipbook } from "./splash-flipbook.ts";
 import { Fires } from "./fires.ts";
 import { FireLights } from "./fire-lights.ts";
 import { Mirage } from "./mirage.ts";
@@ -378,7 +377,6 @@ export class Scene {
     this.details.hits = ring;
     this.splashes.hits = ring;
     if (this.splashMeshes) this.splashMeshes.hits = ring;
-    if (this.splashFlipbook) this.splashFlipbook.hits = ring;
   }
   private hitsRing: WaterHitRing | null = null;
   shotTick = 0;
@@ -387,20 +385,17 @@ export class Scene {
   /** The water each hit throws into the air, among the details. */
   readonly splashes: Splashes;
   /**
-   * The passes of water thrown up as meshes and of baked splashes (splash-late.ts), which come after the first frame.
+   * The water mesh pass loads after the first frame.
    * Until then a hit is drawn by its particles alone, whole.
    */
-  static splash: { SplashMeshes: typeof SplashMeshes; SplashFlipbook: typeof SplashFlipbook } | null = null;
+  static splash: { SplashMeshes: typeof SplashMeshes } | null = null;
   /** The water each hit throws up as meshes, on the tiers that draw them, once its code has come. */
   splashMeshes: SplashMeshes | null = null;
-  /** The largest hits seen near, drawn from baked books on the tiers that draw them, once its code has come. */
-  splashFlipbook: SplashFlipbook | null = null;
   /** Whether hits throw water up, which a page turns off for a before and after (passes.ts "splash"). */
   get splashing(): boolean { return this.splashes.on; }
   set splashing(on: boolean) {
     this.splashes.on = on;
     if (this.splashMeshes) this.splashMeshes.on = on;
-    if (this.splashFlipbook) this.splashFlipbook.on = on;
   }
   /** The screens on props (passes/screens.ts), which the app tells each frame what each type shows. */
   readonly screens: Screens;
@@ -1074,8 +1069,6 @@ export class Scene {
       ["ghost", this.placing],
       ["things", this.loose],
       // Before the details, so a plunge's drops and mist are drawn over its sheets.
-      // First of the water in the air, so the hits it takes are known to the meshes and particles in the same frame.
-      ["splash flipbook", { draw: (f) => { if (f.tier.splashCards > 0) this.splashFlipbook?.draw(f); } }],
       ["splash meshes", { draw: (f) => this.splashMeshes?.draw(f) }],
       ["details", { draw: (f) => this.showDetails(f.cam, f.remote) }],
       // After the details, so a fire's flames are drawn over its own smoke and what lies round it.
@@ -1134,13 +1127,9 @@ export class Scene {
       this.splashMeshes = new late.SplashMeshes(this.splashReg, this.assets, this.put, (kind) => this.characters.creature(kind));
       this.splashMeshes.hits = this.hitsRing;
       this.splashMeshes.on = this.splashes.on;
+      this.splashes.meshShare = (hit) => this.splashMeshes!.claimed(hit);
     }
-    if (this.assets.tier.splashCards > 0 && !this.splashFlipbook) {
-      const cards = (this.splashFlipbook = new late.SplashFlipbook(this.assets, this.put));
-      this.splashes.flipbook = (h) => cards.claim(h);
-      cards.hits = this.hitsRing;
-      cards.on = this.splashes.on;
-    }
+
   }
   private splashReg!: Registry;
 
@@ -1176,7 +1165,6 @@ export class Scene {
     if (p.tier.post?.mirage) this.blasts.waver(mirage, cam, this.now);
     fireLights.write(p.frame, p.tier.lit ? p.tier.fires.lights : 0, this.now, lampsOn(p.frame));
     const beacons = this.supplyDrops.beacons;
-    this.splashes.meshReady = !!this.splashMeshes;
     this.splashes.frame(this.now, this.assets.tier);
     this.splashPasses();
     const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + windscreens.count + rotorBlur.count + patrolLights.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0));
