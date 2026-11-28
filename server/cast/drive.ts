@@ -234,7 +234,7 @@ const HOLDS_REF = holds(COMPACT, ASPHALT);
  * The keys toward the route's point `look` ahead, at most `cruise` and what the route's plan lets it go, braking ahead
  * of each waypoint's pace; with the world, slowing for what its look along the way finds (`sight`).
  */
-export function keys(car: CarState, r: Route, next: number, blocked: boolean, cruise = CRUISE, w?: CastWorld, signedSpeed = false, style: Style = BASE.cruise): Keys {
+export function keys(car: CarState, r: Route, next: number, blocked: boolean, cruise = CRUISE, w?: CastWorld, signedSpeed = false, style: Style = BASE.cruise, behind = w): Keys {
   const last = r.x.length - 1;
   // Coming to a turn its plan slows it for, it looks only as far as that pace would, so it rounds the turn, not cuts it.
   const turnPace = r.every && r.pace ? Math.min(r.pace[Math.min(next, last)]!, r.pace[Math.min(next + 1, last)]!) : Infinity;
@@ -283,8 +283,10 @@ export function keys(car: CarState, r: Route, next: number, blocked: boolean, cr
   }
   if (next >= last) want = Math.min(want, Math.max(0, toEnd - 1) * 0.6, Math.sqrt(2 * brake * Math.max(0, toEnd - 1)));
   if (blocked) want = 0;
-  // Behind it, it backs round rather than circling.
-  const reverse = Math.abs(err) > 2.2 && toEnd < 25;
+  // Behind it, it backs round rather than circling, where there is room behind to back; else it pulls forward first, a
+  // turn in the road in as many moves as it takes.
+  const backing = Math.abs(err) > 2.2 && toEnd < 25, roomBehind = backing && behind ? backPace(behind, car, -steer, style, brake) : Math.min(style.back, 1);
+  const reverse = backing && roomBehind >= BACK_STILL;
   sight.what = NOTHING;
   if (w && !reverse) {
     let clear = lookAhead(w, car, steer, 0, brake, style.follow);
@@ -308,8 +310,12 @@ export function keys(car: CarState, r: Route, next: number, blocked: boolean, cr
     }
     want = Math.min(want, clear);
   }
-  // With its speed's sign, a roll backward is braked by pressing forward; the plain driver presses back, which backs it on.
-  const throttle = reverse ? -0.5 : Math.max(-1, Math.min(1, (want - (signedSpeed ? car.along ?? car.speed : car.speed)) * 0.35));
+  // Backing round, it backs no faster than it can see behind to stop; going forward it never presses back on a roll
+  // backward, which would back it on blind.
+  const along = car.along ?? car.speed;
+  let throttle = Math.max(-1, Math.min(1, (want - (signedSpeed ? along : car.speed)) * 0.35));
+  if (!reverse && along < -0.5) throttle = Math.max(throttle, Math.min(1, -along * 0.35));
+  if (reverse) throttle = backThrottle(roomBehind, along);
   return made(Math.round(STEER_SIGN * (reverse ? -steer : steer) * 127), Math.round(throttle * 127), want === 0 && car.speed < 0.5, next, false, want);
 }
 
@@ -336,6 +342,8 @@ export interface Quarry {
   z: number;
   vx: number;
   vz: number;
+  /** Metres from its middle to its front or back: a car's half length, a body's radius; a car's where not known. */
+  reach?: number;
 }
 
 /** A place to park: where the car's middle stops, the way it faces there (radians), and whether it backs in. */
@@ -363,6 +371,8 @@ export class Driver {
   lastZ = 0;
   lastT = 0;
   backUntil = 0;
+  /** The last tick its backing had room to go on: from it, how long it has waited for someone behind. */
+  backWait = 0;
   /** The arc the decider chose last: its steer and pace, and the tick it holds to; since when what it saw has held it up; its question, made once. */
   arcSteer = 0;
   arcPace = 0;
@@ -414,6 +424,8 @@ export class Driver {
   quarry: Quarry | null = null;
   /** Where it parks (intent park). */
   spot: Spot | null = null;
+  /** The most it goes this turn whatever its style wishes: a chaser's, closing on its quarry. */
+  cap = Infinity;
   /** Metres it has driven, and where it was last turn, for its pace's wander. */
   metres = 0;
   private odoX = NaN;
@@ -426,12 +438,14 @@ export class Driver {
     this.retryAt = 0;
     this.wait = RETRY_S;
     this.arcUntil = -1;
+    this.cap = Infinity;
   }
 
   /** One turn toward (tx, tz) at `tick`; `ahead` says whether something is in front of the car. The keys are left in `moveX`, `moveZ` and `handbrake`. */
   turn(w: CastWorld, tick: number, car: CarState, tx: number, tz: number, ahead: (car: CarState) => boolean, cruise?: number): Turn {
     // Parking near its spot, it drives itself in (park.ts); chasing or getting away, its quarry sets its goal (pursue.ts).
     const intent = this.style.intent;
+    if (!((intent === "chase" || intent === "getaway") && this.quarry)) this.cap = Infinity;
     if (intent === "park" && this.spot) {
       const parked = parkTurn(this, w, tick, car);
       if (parked !== null) return parked;
@@ -473,8 +487,14 @@ export class Driver {
     const arcs = w.arc?.on() ?? false;
     if (arcs && tick < this.arcUntil && w.arc!.acts()) return this.onArc(w, tick, car, ahead(car));
     if (tick < this.backUntil) {
-      // It stops backing once there is no room behind, or it has backed far enough.
-      if (arcClear(w, car, this.backSteer, -1, 0.5, 0.25) >= 0.25 && Math.hypot(car.x - this.stuckX, car.z - this.stuckZ) < BACK_M) return this.press(Math.round(STEER_SIGN * this.backSteer * 127), -70, false, "back");
+      // It stops backing once there is no room behind, or it has backed far enough; it backs no faster than it sees
+      // behind to stop, and where someone is there it waits, then gives the backing up and finds another way.
+      if (arcClear(w, car, this.backSteer, -1, 0.5, 0.25) >= 0.25 && Math.hypot(car.x - this.stuckX, car.z - this.stuckZ) < BACK_M) {
+        const pace = backPace(w, car, this.backSteer, this.style, this.brakeNow(car)), along = car.along ?? -car.speed;
+        if (pace >= BACK_STILL) this.backWait = tick;
+        else if (tick - this.backWait >= BACK_WAIT_S * w.rate) this.backUntil = tick;
+        if (tick < this.backUntil) return this.press(Math.round(STEER_SIGN * this.backSteer * 127), Math.round(backThrottle(pace, along) * 127), pace < BACK_STILL && Math.abs(along) < 0.5, "back");
+      }
       this.backUntil = tick;
     }
     // Its pace wanders along the road as a person's does, about what its style wishes, unless it is told one.
@@ -482,7 +502,7 @@ export class Driver {
     this.odoX = car.x;
     this.odoZ = car.z;
     const sees = this.sees || this.style.sees;
-    const k = keys(car, this.route, this.next, ahead(car), this.wish(cruise), sees ? w : undefined, false, this.style);
+    const k = keys(car, this.route, this.next, ahead(car), Math.min(this.wish(cruise), this.cap), sees ? w : undefined, false, this.style, w);
     this.next = k.next;
     if (k.done) return this.press(0, 0, true, "done");
     if (arcs) {
@@ -592,17 +612,25 @@ export class Driver {
         this.arcUntil = tick;
       }
     }
-    const throttle = Math.max(-1, Math.min(1, (pace - along) * 0.35));
-    return this.press(Math.round(STEER_SIGN * steer * 127), Math.round(throttle * 127), pace === 0 && car.speed < 0.5, pace < 0 ? "back" : "drive");
+    // A backing arc backs no faster than it sees behind to stop.
+    if (pace < 0) pace = -Math.min(-pace, backPace(w, car, steer, this.style, this.brakeNow(car)));
+    const throttle = pace < 0 ? backThrottle(-pace, along) : Math.max(-1, Math.min(1, (pace - along) * 0.35));
+    return this.press(Math.round(STEER_SIGN * steer * 127), Math.round(throttle * 127), (pace === 0 || (pace < 0 && -pace < BACK_STILL)) && car.speed < 0.5, pace < 0 ? "back" : "drive");
   }
 
   /** Stuck: it backs off with a steer chosen for the room, and its next route keeps out of (x, z), `r` about. */
   private stuck(w: CastWorld, tick: number, car: CarState, next: number, x: number, z: number, r: number, yaw = 0, half = 0): void {
     const rt = this.route!;
     this.backUntil = tick + Math.round(BACK_S * w.rate);
+    this.backWait = tick;
     this.backSteer = backSteer(w, car, rt.x[next]!, rt.z[next]!);
-    if (this.avoid.length >= AVOID_MOST) this.avoid.shift();
-    this.avoid.push({ x, z, r, yaw, half });
+    // Stopped again where it was stopped before: what stops it there is wider than it was taken for.
+    const again = half ? undefined : this.avoid.find((a) => !a.half && Math.hypot(a.x - x, a.z - z) < a.r + 1);
+    if (again) again.r = Math.min(AVOID_MOST_R, again.r + AVOID_GROW);
+    else {
+      if (this.avoid.length >= AVOID_MOST) this.avoid.shift();
+      this.avoid.push({ x, z, r, yaw, half });
+    }
     this.stuckX = car.x;
     this.stuckZ = car.z;
     this.route = null;
@@ -630,6 +658,8 @@ export const NOTHING = 0, BUILT = 1, MOVER = 2;
 export const sight = { what: NOTHING, x: 0, z: 0, r: 0, yaw: 0, half: 0, moving: false, toward: false, along: 0, speed: Infinity };
 /** Metres along in which a driver moves over to pass something. */
 const SHIFT_M = 6;
+/** Metres a look behind reaches at most. */
+const BACK_LOOK_M = 20;
 /** Metres a look along the way reaches at most, whatever the ground: a server may tune grip near nothing. */
 const LOOK_MOST_M = 120;
 /** Metres a second squared a driver brakes at for what is ahead, and the metres it stops short of it. */
@@ -714,8 +744,10 @@ const PROBE = 0.15;
 const HELD_S = 2, HELD_MOVING_S = 10;
 /** The places a driver keeps out of: the last few it was stopped at, and how far about each. */
 const AVOID_MOST = 4, AVOID_R = 2;
+/** Metres a place stopped at again is kept out of more, up to the most. */
+const AVOID_GROW = 1.5, AVOID_MOST_R = 6;
 /** Seconds a stuck car backs off at most, and metres. */
-const BACK_S = 2, BACK_M = 3.5;
+const BACK_S = 3, BACK_M = 5;
 /** Where an arc of `arcClear` ended, and the car's heading there. */
 export const arcEnd = { x: 0, z: 0, yaw: 0 };
 
@@ -737,6 +769,55 @@ export function arcClear(w: CastWorld, car: CarState, s: number, dir: 1 | -1, mo
   arcEnd.z = z;
   arcEnd.yaw = yaw;
   return went;
+}
+
+/** m/s below which a car backing has stopped for what is behind; seconds it waits so before it takes another way;
+ * metres it stops short of something behind that moves, and of something built; how hard it presses to keep its backing pace. */
+const BACK_STILL = 0.2, BACK_WAIT_S = 3, BACK_GAP = 0.8, BUILT_GAP = 0.25, BACK_GAIN = 0.5;
+/** Metres a second it inches back at toward a wall it has a little room from. */
+const BACK_INCH = 0.5;
+
+/**
+ * Metres a second a car may back at along steer `s`: no faster than its style backs, nor than it stops, at `brake`, short
+ * of what its look behind finds: something built along the arc, or a body or a car where it will be when the car gets
+ * there. It looks as far as its stopping distance at its pace and a little more.
+ */
+export function backPace(w: CastWorld, car: CarState, s: number, style: Style, brake: number): number {
+  const most = style.back, v = Math.max(most, -(car.along ?? 0)), reach = Math.min(BACK_LOOK_M, 1.5 + (v * v) / (2 * Math.max(0.5, brake)) + BACK_GAP);
+  const { halfWidth: hw, halfLength: hl, wheelbase, maxSteer } = car.size ?? COMPACT_SIZE;
+  // Something built stops it a little short; something that moves, by a gap it could step into.
+  const built = arcClear(w, car, s, -1, reach, 0.25);
+  let free = built + BACK_GAP - BUILT_GAP, mover = false;
+  const all = w.movers?.(car.x, car.z, reach + hl + 6, car.self ?? -1) ?? NO_MOVERS;
+  if (all.length) {
+    const bend = Math.tan(s * maxSteer) / wheelbase;
+    let x = car.x, z = car.z, yaw = car.yaw;
+    for (let d = 0.5; d <= built + 1e-6; d += 0.5) {
+      yaw -= 0.5 * bend;
+      x -= Math.sin(yaw) * 0.5;
+      z -= Math.cos(yaw) * 0.5;
+      const bx = x - Math.sin(yaw) * hl, bz = z - Math.cos(yaw) * hl, t = Math.min(2, d / Math.max(1, v));
+      let hit = false;
+      for (const m of all) {
+        const mx = m.x + m.vx * t, mz = m.z + m.vz * t;
+        const gap = m.car ? axisDistance(bx, bz, mx, mz, m.yaw, Math.max(0, m.halfLength - m.r)) : Math.hypot(bx - mx, bz - mz);
+        if (gap < hw + m.r + 0.3) hit = true;
+      }
+      if (hit) {
+        free = Math.min(free, d - 0.5);
+        mover = true;
+        break;
+      }
+    }
+  }
+  const pace = Math.min(most, Math.sqrt(2 * Math.max(0.5, brake) * Math.max(0, free - BACK_GAP)));
+  // Only a wall near: it inches back while there is a little room; for one who might step in, it waits.
+  return !mover && built >= BUILT_GAP ? Math.max(pace, Math.min(most, BACK_INCH)) : pace;
+}
+
+/** The throttle that holds a backing pace: back while slower than it, forward (a brake) while faster. */
+function backThrottle(pace: number, along: number): number {
+  return Math.max(-0.55, Math.min(1, (-pace - along) * BACK_GAIN));
 }
 
 /** The steer a stuck car backs off with: of five, one with room for most of BACK_M behind that leaves it facing (tx, tz) best. */

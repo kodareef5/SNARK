@@ -185,11 +185,11 @@ function chase(d: Driver, s: Pursuit, w: CastWorld, tick: number, car: CarState,
   const r = d.route;
   // Near, it goes no faster than lets it lose what it closes at by the follow gap: the quarry's pace along the line
   // between them and what CLOSE_BRAKE sheds over the gap left; nearer, less.
-  if (r) {
-    const gap = dist - (car.size?.halfLength ?? HALF_LENGTH) - QUARRY_HALF - BUMPER_M, along = Math.max(0, (vx * dx + vz * dz) / Math.max(dist, 1e-6));
-    const most = dist >= NEAR_M ? Infinity : Math.max(0, along + (gap >= 0 ? Math.sqrt(2 * CLOSE_BRAKE * gap) : BACK_OFF * gap));
-    cap(s, r, d, car, most);
-  }
+  const gap = dist - (car.size?.halfLength ?? HALF_LENGTH) - (d.quarry?.reach ?? QUARRY_HALF) - BUMPER_M, along = Math.max(0, (vx * dx + vz * dz) / Math.max(dist, 1e-6));
+  const most = dist >= NEAR_M ? Infinity : Math.max(0, along + (gap >= 0 ? Math.sqrt(2 * CLOSE_BRAKE * gap) : BACK_OFF * gap));
+  // The cap holds on a route made this turn as on the one before: the driver reads it whatever its plan says.
+  d.cap = most;
+  if (r) cap(s, r, d, car, most);
   if (!r || tick < d.backUntil || tick < d.arcUntil) return;
   // Asked again once the goal has left the line the route ends on, or the quarry is near the route's end.
   const last = r.x.length - 1, ex = r.x[last]!, ez = r.z[last]!;
@@ -255,6 +255,7 @@ const RUN_M = 60, RUN_STEP = 4, SIGHT_STEP = 4;
 const BAD_MOST = 4, BAD_M = 40;
 
 function getaway(d: Driver, s: Pursuit, w: CastWorld, tick: number, car: CarState, px: number, pz: number): void {
+  d.cap = Infinity;
   // No route found to its goal: once a wait, it is kept out of by later picks and another is picked.
   const lost = !d.route && d.retryAt > tick && d.retryAt !== s.lostTill;
   if (lost) s.lostTill = d.retryAt;
