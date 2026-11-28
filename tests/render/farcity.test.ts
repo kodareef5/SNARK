@@ -14,6 +14,7 @@ import { doSweep, type SweepJob, type SweepMade } from "../../client/core/render
 import { FRAME, type FramePacket } from "../../client/core/render/packet.ts";
 import { NODE_BUFFERS, Scene } from "../../client/core/render/scene.ts";
 import { PICK_STRUCTURE } from "../../tools/snap/raster.ts";
+import { FORM_BREACH_A, FORM_BREACH_B, FORM_HEAP, FORM_HUNG, FORM_OPEN, formKind } from "../../shared/content/breaks.ts";
 import type { ShapeBox, ShapeDef } from "../../shared/content/defs.ts";
 import { compileContent, type Registry } from "../../shared/content/registry.ts";
 import { slopeShape, staticOf } from "../../shared/content/slopes.ts";
@@ -21,7 +22,9 @@ import { CHUNK_SIZE, YAW_UNITS, chunkAt, chunkCx, chunkCz } from "../../shared/c
 import { TAU, detCos, detSin } from "../../shared/math/scalar.ts";
 import { VERTEX_BYTES } from "../../shared/pack/pack.ts";
 import { Rng } from "../../shared/rng.ts";
+import { variantAt } from "../../shared/world/breaking.ts";
 import { CityPieces, CityStatics, cellPart, cityTops, goneByCells, goneByRows, landmarkKinds, mergedPart, type CityPart } from "../../shared/world/city.ts";
+import { fallen } from "../../shared/world/gone.ts";
 import { hullOf, hullPoint, type HullDef } from "../../shared/world/convex.ts";
 import { HeightWindow } from "../../shared/world/heightfield.ts";
 import { MapStatics, mapHeightfield, parseMap, placeStatics, writeMap, type MapStatic } from "../../shared/world/mapfile.ts";
@@ -216,6 +219,65 @@ test("pieces gone are left out of every level: as last seen near, and where the 
   const g = new Uint8Array(w.statics.in(chunk));
   w.rows(chunk);
   expect(goneByRows(w.statics, chunk, w.structs.chunks[chunk]!, g)).toBe(doomed.length);
+});
+
+/**
+ * A four-storey frame in chunk (6, 6) whose server has broken six pieces: floors breached either way and hung, a pier
+ * opened, a wall fallen to its heap and a beam taken. Returns the slots that stand broken and those that fell.
+ */
+function broken(w: ReturnType<typeof cityWorld>, chunk: number): { standing: number[]; fell: number[] } {
+  const t = w.server.chunks[chunk]!, reg = w.reg;
+  const of = (id: string): number[] => [...Array(t.high).keys()].filter((s) => reg.defs[t.kind[s]!]!.id === id);
+  const [floors, piers, walls, beams] = [of(FLOOR), of(PIER), of(WALL), of(BEAM)];
+  const forms: [number, number][] = [[floors[0]!, FORM_BREACH_A], [floors[5]!, FORM_BREACH_B], [floors[9]!, FORM_HUNG], [piers[4]!, FORM_OPEN], [walls[2]!, FORM_HEAP]];
+  for (const [s, form] of forms) expect(w.server.swap(chunk * 65536 + s, formKind(reg, t.kind[s]!, form, variantAt(t.x[s]!, t.y[s]!, t.z[s]!)))).toBe(true);
+  w.server.remove(chunk * 65536 + beams[3]!);
+  return { standing: [floors[0]!, floors[5]!, floors[9]!, piers[4]!].sort((a, b) => a - b), fell: [walls[2]!, beams[3]!].sort((a, b) => a - b) };
+}
+
+test("a piece breached, opened or hung stands from afar where the map set it; a heap or an empty slot is gone", () => {
+  const [x, z] = mid(6, 6);
+  const w = cityWorld({ chunks: 16, statics: building(x, z, 0, 4, 2, 5000) });
+  const chunk = w.chunkOf(x, z);
+  const { standing, fell } = broken(w, chunk);
+  w.rows(chunk);
+  const marked = (g: Uint8Array): number[] => [...g.keys()].filter((i) => g[i] === 1);
+  const g = new Uint8Array(w.statics.in(chunk));
+  // By kind alone every piece not as the map set it is gone; by its break set, the heap and the empty slot alone.
+  expect(goneByRows(w.statics, chunk, w.structs.chunks[chunk]!, g)).toBe(standing.length + fell.length);
+  expect(goneByRows(w.statics, chunk, w.structs.chunks[chunk]!, g, w.reg)).toBe(fell.length);
+  expect(marked(g)).toEqual(fell);
+  // Held near and let go, the far city takes them so: the server's list names the same slots.
+  w.look(x, 10, z, 600, 0.4, 2);
+  w.frame();
+  w.drop(chunk);
+  w.frame();
+  expect(marked(w.scene.city!.goneOf(chunk)!)).toEqual(fell);
+  const t = w.server.chunks[chunk]!;
+  expect([...Array(t.high).keys()].filter((s) => fallen(w.reg, t.kind[s]!))).toEqual(fell);
+});
+
+test("the far view of a chunk after a near visit is the one its list of pieces gone gives", () => {
+  const [x, z] = mid(6, 6);
+  const view = (near: boolean) => {
+    const w = cityWorld({ chunks: 16, statics: building(x, z, 0, 4, 2, 5000), width: 320, height: 180 });
+    const chunk = w.chunkOf(x, z);
+    const { fell } = broken(w, chunk);
+    w.look(x, 8, z, 70, 0.4, 2);
+    if (near) {
+      w.rows(chunk);
+      w.frame();
+      w.drop(chunk);
+    } else w.list(chunk, fell);
+    w.frame();
+    w.frame();
+    const gone = w.scene.city!.goneOf(chunk)!;
+    return { gone: [...gone.keys()].filter((i) => gone[i] === 1), far: sum(w.covered().far), colours: w.raster.color.slice() };
+  };
+  const visited = view(true), told = view(false);
+  expect(visited.far).toBeGreaterThan(500);
+  expect([visited.gone, visited.far]).toEqual([told.gone, told.far]);
+  expect(Buffer.from(visited.colours.buffer).equals(Buffer.from(told.colours.buffer))).toBe(true);
 });
 
 test("far blocks draw only what players built above the city: none for a chunk of statics, a block above a roof", () => {

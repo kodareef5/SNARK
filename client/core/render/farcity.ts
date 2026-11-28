@@ -25,7 +25,7 @@
 
 import { CHUNK_SIZE, chunkCount, type MapDims } from "../../../shared/coords.ts";
 import { INSTANCE_BYTES } from "../../../shared/pack/pack.ts";
-import { cityTops, goneByCells, goneByRows, type ChunkSquare, type CityStatics, type Gone } from "../../../shared/world/city.ts";
+import { cityTops, goneByCells, goneByRows, type BreakKinds, type ChunkSquare, type CityStatics, type Gone } from "../../../shared/world/city.ts";
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
 import type { StructureStore } from "../../../shared/world/structures.ts";
 import type { FarStore } from "../farcells.ts";
@@ -216,6 +216,8 @@ export class FarCity {
   goneChanges = 0;
   /** Per kind, a wreck's break set and 0 for any other, where who made the city says: a wreck's lesser look still stands in its slot. */
   wreckSets: Uint16Array | null = null;
+  /** Each kind's break set and form, where who made the city says: a piece breached, opened or hung still stands in its slot. */
+  breaks: BreakKinds | null = null;
   /** Chunks matched against the near store's rows and still held whole, and the far feed's count of messages when last looked at. */
   private readonly whole = new Set<number>();
   private cellsSeen = 0;
@@ -960,7 +962,7 @@ export class FarCity {
       this.seenShape[c] = table.shape;
       this.whole.add(c);
       const g = new Uint8Array(city.in(c));
-      goneByRows(city, c, table, g);
+      goneByRows(city, c, table, g, this.breaks);
       this.salvaged(c, table, g);
       this.seenNear.set(c, g);
       this.rowsAt[c] = lists?.changed[c] ?? 0;

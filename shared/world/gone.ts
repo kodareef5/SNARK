@@ -18,7 +18,7 @@ export const NONE_GONE = new Uint16Array(0);
  * the server that makes the lists and for a client that reads rows. An empty slot has fallen, and so has a fallen piece's
  * heap, which lies low.
  */
-export function fallen(reg: Registry, kind: number): boolean {
+export function fallen(reg: Pick<Registry, "breakForm">, kind: number): boolean {
   return kind === 0 || reg.breakForm[kind] === FORM_HEAP;
 }
 
