@@ -1,7 +1,8 @@
 // Water standing on its own surfaces, apart from the sea (shared/world/water.ts): lakes, ponds and a river's reaches,
 // drawn as the sea is, see-through, with the lit tiers' WATER program seen from above and the flat plane from under
 // water, in both depth ranges and to the end of the view. Water does not change, so the tiles of LAKE_TILE that hold
-// some are made with the map, 256 m at a time, and again where its ground comes after: each body's squares merged into
+// some are made with the map, 256 m at a time. When ground arrives later, only the 256 m parts it touches are rebuilt,
+// a few a frame (MAKE_MS), and the tile is put together again once they are done. Each body's squares are merged into
 // rectangles at its surface, but for squares whose ground is all above it, since the flat plane is hidden only by the
 // ground's depth; and a sheet of water down each step from a body to lower water beside it, a river's reach to the next
 // or to the sea.
@@ -38,6 +39,11 @@ const SEA = 65536;
 /** A tile is made in parts of a far tile's side, PARTS a side. */
 const PARTS = LAKE_TILE / FAR_TILE_METRES;
 const WAYS: readonly (readonly [number, number])[] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+/** Most ms a frame spends rebuilding parts after ground arrives. At least one part is rebuilt a frame. */
+export const MAKE_MS = 2;
+/** Numbers a face takes in a part's list: four corners of x, y, z. */
+const FACE = 12;
+const clock = (): number => (globalThis as { performance?: { now(): number } }).performance?.now() ?? Date.now();
 
 interface Tile {
   /** Its corner in the world. */
@@ -74,8 +80,23 @@ export class Lakes {
   /** Each tile that holds a body's squares, by its number among the map's tiles row by row, and what it draws, or null for nothing. */
   private readonly keys: number[] = [];
   private readonly tiles: (Tile | null)[] = [];
-  /** By `keys`, 1 where the ground under it changed and it is to be made again. */
-  private readonly dirty: Uint8Array;
+  /** By `keys`: each of the tile's parts' faces (FACE numbers each, x and z from the tile's corner), or null for none. */
+  private readonly faces: (Float64Array | null)[][] = [];
+  /** By `keys`: 1 for each part to rebuild, how many of them, and whether a rebuilt part came out different. */
+  private readonly stale: Uint8Array[] = [];
+  private readonly staleCount: Int32Array;
+  private readonly changed: Uint8Array;
+  /** Scratch for building one part: its grid of squares, which are merged already, and its faces. */
+  private readonly grid: Int32Array;
+  private readonly used: Uint8Array;
+  private readonly pos: number[] = [];
+  /** Scratch copy of `holes` from before a change. */
+  private readonly holesWas: Uint8Array;
+  /** Ms a frame may spend rebuilding parts. Infinity rebuilds everything in the frame the ground arrives. */
+  makeMs = MAKE_MS;
+  /** Ms the last update spent measuring changed ground, and rebuilding parts. */
+  measuredMs = 0;
+  rebuiltMs = 0;
   /** By the sea's tile over the map, row by row, 1 where the tiles here draw the sea. */
   private readonly holes: Uint8Array;
   private readonly seaX: number;
@@ -110,9 +131,20 @@ export class Lakes {
       const t = Math.floor(z0 / LAKE_TILE) * this.tilesX + Math.floor(x0 / LAKE_TILE);
       if (!this.keys.includes(t)) this.keys.push(t);
     }
-    this.dirty = new Uint8Array(this.keys.length);
+    this.staleCount = new Int32Array(this.keys.length);
+    this.changed = new Uint8Array(this.keys.length);
+    const n = FAR_TILE_METRES / water.cell;
+    this.grid = new Int32Array(n * n);
+    this.used = new Uint8Array(n * n);
+    this.holesWas = new Uint8Array(this.holes.length);
     this.measure(0, 0, dims.chunksX, dims.chunksZ);
-    for (const t of this.keys) this.tiles.push(this.make(t));
+    // With the map, every part of every tile is built at once.
+    for (let k = 0; k < this.keys.length; k++) {
+      this.faces.push(new Array<Float64Array | null>(PARTS * PARTS).fill(null));
+      this.stale.push(new Uint8Array(PARTS * PARTS));
+      for (let part = 0; part < PARTS * PARTS; part++) this.buildPart(k, part);
+      this.tiles.push(this.assemble(k));
+    }
     this.seen = hf.changes.length;
   }
 
@@ -145,46 +177,84 @@ export class Lakes {
     }
   }
 
-  /** Tile `t`, made a part at a time: those that hold a body's squares, and every part of a sea's tile it draws the sea of. */
-  private make(t: number): Tile | null {
-    const hf = this.hf;
+  /**
+   * Builds the faces of part `part` of tile `k` from the ground as it is now. A part has faces if it holds a body's
+   * squares, or lies in a sea tile this class draws the sea of. Returns whether the faces differ from the last build.
+   */
+  private buildPart(k: number, part: number): boolean {
+    const hf = this.hf, t = this.keys[k]!, pos = this.pos, list = this.faces[k]!;
     const tx = (t % this.tilesX) * LAKE_TILE, tz = Math.floor(t / this.tilesX) * LAKE_TILE;
-    const pos: number[] = [];
-    for (let k = 0; k < PARTS * PARTS; k++) {
-      const x = tx + (k % PARTS) * FAR_TILE_METRES, z = tz + Math.floor(k / PARTS) * FAR_TILE_METRES;
-      if (this.holed(Math.floor(x / WATER_TILE), Math.floor(z / WATER_TILE)) || (x < hf.sizeX && z < hf.sizeZ && this.parts.has((z / FAR_TILE_METRES) * this.partsX + x / FAR_TILE_METRES))) this.part(hf, this.water, this.wet, x, z, x - tx, z - tz, pos);
+    const x = tx + (part % PARTS) * FAR_TILE_METRES, z = tz + Math.floor(part / PARTS) * FAR_TILE_METRES;
+    pos.length = 0;
+    if (this.holed(Math.floor(x / WATER_TILE), Math.floor(z / WATER_TILE)) || (x < hf.sizeX && z < hf.sizeZ && this.parts.has((z / FAR_TILE_METRES) * this.partsX + x / FAR_TILE_METRES))) this.part(hf, this.water, this.wet, x, z, x - tx, z - tz, pos);
+    const was = list[part] ?? null;
+    let same = (was ? was.length : 0) === pos.length;
+    for (let i = 0; same && i < pos.length; i++) same = was![i] === pos[i];
+    if (!same) list[part] = pos.length > 0 ? Float64Array.from(pos) : null;
+    return !same;
+  }
+
+  /** Marks every part that overlaps the rectangle (x0, z0) to (x1, z1), in metres, to be rebuilt. */
+  private markStale(x0: number, z0: number, x1: number, z1: number): void {
+    for (let k = 0; k < this.keys.length; k++) {
+      const t = this.keys[k]!, tx = (t % this.tilesX) * LAKE_TILE, tz = Math.floor(t / this.tilesX) * LAKE_TILE;
+      if (!(tx < x1 && tx + LAKE_TILE > x0 && tz < z1 && tz + LAKE_TILE > z0)) continue;
+      const i0 = Math.max(0, Math.floor((x0 - tx) / FAR_TILE_METRES)), i1 = Math.min(PARTS - 1, Math.ceil((x1 - tx) / FAR_TILE_METRES) - 1);
+      const j0 = Math.max(0, Math.floor((z0 - tz) / FAR_TILE_METRES)), j1 = Math.min(PARTS - 1, Math.ceil((z1 - tz) / FAR_TILE_METRES) - 1);
+      const stale = this.stale[k]!;
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          if (stale[j * PARTS + i] === 1) continue;
+          stale[j * PARTS + i] = 1;
+          this.staleCount[k] = this.staleCount[k]! + 1;
+        }
+      }
     }
-    return this.tile(pos, tx, tz);
   }
 
   /**
-   * Takes in the ground that changed: its squares are measured again, and the tiles whose faces read it, a square past
-   * where it changed, and that of a sea's tile whose hole it changed, are made again, one a frame.
+   * Takes in ground that changed. Its squares are measured again at once. Then the parts that read it are rebuilt, at
+   * least one a frame and for `makeMs` at most: those within a square of the change, and those of a sea tile whose hole
+   * it changed. A tile is put together again when its last stale part is rebuilt; until then its old mesh is drawn.
    */
   private take(p: FramePacket): void {
-    const c = this.hf.changes;
+    const c = this.hf.changes, start = clock();
     for (; this.seen < c.length; this.seen += 4) {
       const cx0 = c[this.seen]!, cz0 = c[this.seen + 1]!, cx1 = c[this.seen + 2]!, cz1 = c[this.seen + 3]!;
-      const was = Uint8Array.from(this.holes);
+      this.holesWas.set(this.holes);
       this.measure(cx0, cz0, cx1, cz1);
       const reach = this.water.cell;
-      const x0 = cx0 * CHUNK_SIZE - reach, z0 = cz0 * CHUNK_SIZE - reach, x1 = cx1 * CHUNK_SIZE + reach, z1 = cz1 * CHUNK_SIZE + reach;
-      this.keys.forEach((t, k) => {
-        const tx = (t % this.tilesX) * LAKE_TILE, tz = Math.floor(t / this.tilesX) * LAKE_TILE;
-        if (tx < x1 && tx + LAKE_TILE > x0 && tz < z1 && tz + LAKE_TILE > z0) this.dirty[k] = 1;
-      });
-      for (let s = 0; s < was.length; s++) {
-        if (was[s] === this.holes[s]) continue;
-        const k = this.keys.indexOf(Math.floor(((Math.floor(s / this.seaX) * WATER_TILE) / LAKE_TILE)) * this.tilesX + Math.floor(((s % this.seaX) * WATER_TILE) / LAKE_TILE));
-        if (k >= 0) this.dirty[k] = 1;
+      this.markStale(cx0 * CHUNK_SIZE - reach, cz0 * CHUNK_SIZE - reach, cx1 * CHUNK_SIZE + reach, cz1 * CHUNK_SIZE + reach);
+      for (let s = 0; s < this.holes.length; s++) {
+        if (this.holesWas[s] === this.holes[s]) continue;
+        const sx = (s % this.seaX) * WATER_TILE, sz = Math.floor(s / this.seaX) * WATER_TILE;
+        this.markStale(sx, sz, sx + WATER_TILE, sz + WATER_TILE);
       }
     }
-    const k = this.dirty.indexOf(1);
-    if (k < 0) return;
-    this.dirty[k] = 0;
-    const old = this.tiles[k];
-    if (old && old.slot >= 0) p.assetDrops.push(old.slot);
-    this.tiles[k] = this.make(this.keys[k]!);
+    const measured = clock();
+    this.measuredMs = measured - start;
+    for (let once = true; once || clock() - measured < this.makeMs; once = false) {
+      let k = 0;
+      while (k < this.keys.length && this.staleCount[k] === 0) k++;
+      if (k === this.keys.length) break;
+      const stale = this.stale[k]!, part = stale.indexOf(1);
+      stale[part] = 0;
+      if (this.buildPart(k, part)) this.changed[k] = 1;
+      this.staleCount[k] = this.staleCount[k]! - 1;
+      if (this.staleCount[k]! > 0 || this.changed[k] === 0) continue;
+      this.changed[k] = 0;
+      const old = this.tiles[k];
+      if (old && old.slot >= 0) p.assetDrops.push(old.slot);
+      this.tiles[k] = this.assemble(k);
+    }
+    this.rebuiltMs = clock() - measured;
+  }
+
+  /** Parts still waiting to be rebuilt. */
+  get pending(): number {
+    let n = 0;
+    for (let k = 0; k < this.staleCount.length; k++) n += this.staleCount[k]!;
+    return n;
   }
 
   /** Whether the sea's tile (tx, tz), its corner at WATER_TILE times them, is drawn here and not as the sea's mesh. */
@@ -251,8 +321,8 @@ export class Lakes {
     const sea = hf.seaLevel;
     const n = FAR_TILE_METRES / cell;
     // Each square's water: a body's number where it holds some, SEA where the tile draws the sea, else 0.
-    const grid = new Int32Array(n * n);
-    if (this.holed(Math.floor(ox / WATER_TILE), Math.floor(oz / WATER_TILE))) grid.fill(SEA);
+    const grid = this.grid;
+    grid.fill(this.holed(Math.floor(ox / WATER_TILE), Math.floor(oz / WATER_TILE)) ? SEA : 0);
     for (let cz = oz / CHUNK_SIZE; cz < Math.min(oz / CHUNK_SIZE + FAR_TILE, dims.chunksZ); cz++) {
       for (let cx = ox / CHUNK_SIZE; cx < Math.min(ox / CHUNK_SIZE + FAR_TILE, dims.chunksX); cx++) {
         const at = water.block[cz * dims.chunksX + cx]!;
@@ -279,7 +349,8 @@ export class Lakes {
       pos.push(x, y, z, x + ux, y + uy, z + uz, x + ux + vx, y + uy + vy, z + uz + vz, x + vx, y + vy, z + vz);
     };
     // The squares of one water merged into rectangles, facing up.
-    const used = new Uint8Array(n * n);
+    const used = this.used;
+    used.fill(0);
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
         const c = j * n + i;
@@ -334,14 +405,21 @@ export class Lakes {
     }
   }
 
-  /** The tile whose corner is (ox, oz) with the faces `pos`, or null where it has none. */
-  private tile(pos: readonly number[], ox: number, oz: number): Tile | null {
-    const faces = pos.length / 12;
+  /** Tile `k` put together from its parts' faces, in the parts' order, or null where it has none. */
+  private assemble(k: number): Tile | null {
+    const parts = this.faces[k]!, t = this.keys[k]!;
+    const ox = (t % this.tilesX) * LAKE_TILE, oz = Math.floor(t / this.tilesX) * LAKE_TILE;
+    let numbers = 0;
+    for (const f of parts) if (f) numbers += f.length;
+    const faces = numbers / FACE;
     if (faces === 0) return null;
     const box = Float64Array.of(Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity);
-    for (let k = 0; k < pos.length; k++) {
-      box[k % 3] = Math.min(box[k % 3]!, pos[k]!);
-      box[(k % 3) + 3] = Math.max(box[(k % 3) + 3]!, pos[k]!);
+    for (const f of parts) {
+      if (!f) continue;
+      for (let i = 0; i < f.length; i++) {
+        box[i % 3] = Math.min(box[i % 3]!, f[i]!);
+        box[(i % 3) + 3] = Math.max(box[(i % 3) + 3]!, f[i]!);
+      }
     }
     const base = box[1]!;
     const up = Math.max(1, box[4]! - base) / 2;
@@ -353,12 +431,16 @@ export class Lakes {
     const data = new Uint8Array(faces * 4 * VERTEX_BYTES);
     const view = new DataView(data.buffer);
     const q = (v: number, a: number): number => Math.max(-32767, Math.min(32767, Math.round(((v - bounds.center[a]!) / bounds.half[a]!) * 32767)));
-    for (let v = 0; v < faces * 4; v++) {
-      const o = v * VERTEX_BYTES;
-      view.setInt16(o, q(pos[v * 3]!, 0), true);
-      view.setInt16(o + 2, q(pos[v * 3 + 1]! - base, 1), true);
-      view.setInt16(o + 4, q(pos[v * 3 + 2]!, 2), true);
-      data[o + 6] = WATER_COLOR;
+    let v = 0;
+    for (const f of parts) {
+      if (!f) continue;
+      for (let i = 0; i < f.length; i += 3, v++) {
+        const o = v * VERTEX_BYTES;
+        view.setInt16(o, q(f[i]!, 0), true);
+        view.setInt16(o + 2, q(f[i + 1]! - base, 1), true);
+        view.setInt16(o + 4, q(f[i + 2]!, 2), true);
+        data[o + 6] = WATER_COLOR;
+      }
     }
     return { x: ox, z: oz, data, indexCount: faces * 6, indexBytes: quadBytes(faces), base, box, bounds, slot: -1 };
   }
