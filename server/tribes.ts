@@ -179,6 +179,7 @@ export class Tribes {
     this.invites.delete(rec.pid);
     this.changed(rec);
     this.bus.after(TRIBE_CREATED, { pid: rec.pid, team: rec.team, name: named });
+    this.writeLog(rec.team, `${rec.name} founded ${named}.`);
     return "";
   }
 
@@ -226,6 +227,7 @@ export class Tribes {
     tribe.members.push(rec.pid);
     this.changed(rec);
     this.bus.after(TRIBE_JOINED, { pid: rec.pid, team: tribe.id });
+    this.writeLog(tribe.id, `${rec.name} joined.`);
     return "";
   }
 
@@ -272,6 +274,7 @@ export class Tribes {
     this.version++;
     this.onSave?.();
     this.bus.after(TRIBE_RENAMED, { team: tribe.id, name: clean });
+    this.writeLog(tribe.id, `${by.name} named the tribe ${clean}.`);
     return "";
   }
 
@@ -351,6 +354,7 @@ export class Tribes {
     }
     this.changed(rec);
     this.bus.after(TRIBE_LEAVE, { team: tribe.id, pid: rec.pid, why, heir: wasOwner && tribe.members.length > 0 ? tribe.owner : 0, disbanded: tribe.members.length === 0 });
+    this.writeLog(tribe.id, `${rec.name} ${why === "left" ? "left" : "was put out"}.${wasOwner && tribe.members.length > 0 ? ` ${this.records.byPid.get(tribe.owner)?.name ?? "The longest member"} owns the tribe now.` : ""}`);
   }
 
   private changed(rec: EntityRecord): void {

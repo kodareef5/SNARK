@@ -13,11 +13,12 @@ test("a module's line goes in its tribe's log, is heard, and the oldest go past 
   m.act.tribeLog(me.team, "before the tribe");
   expect(h.host.tribes.logOf(me.team)).toEqual([]);
   expect(h.host.tribes.create(me, "Wolves")).toBe("");
+  h.run(60);
   for (let i = 1; i <= 5; i++) m.act.tribeLog(me.team, `line ${i}`);
   expect(h.host.tribes.logOf(me.team).map((l) => l.text)).toEqual(["line 3", "line 4", "line 5"]);
   expect(h.host.tribes.logOf(me.team).every((l) => l.tick === h.world.tick)).toBe(true);
   h.run(60);
-  expect(ears.heard.lines).toEqual([1, 2, 3, 4, 5].map((i) => `tribe.log: {"team":${me.team},"text":"line ${i}"}`));
+  expect(ears.heard.lines).toEqual([`tribe.log: {"team":${me.team},"text":"ada founded Wolves."}`, ...[1, 2, 3, 4, 5].map((i) => `tribe.log: {"team":${me.team},"text":"line ${i}"}`)]);
   m.act.tribeLog(me.team, "a\nbroken\tline  ");
   m.act.tribeLog(me.team, "x".repeat(400));
   m.act.tribeLog(me.team, " \n ");
@@ -26,20 +27,23 @@ test("a module's line goes in its tribe's log, is heard, and the oldest go past 
   expect(h.host.tribes.logOf(me.team).map((l) => l.text)).toEqual(["x".repeat(TRIBE_LINE_MOST)]);
   m.act.tribeLog(0, "nobody's");
   h.run(60);
-  expect(ears.heard.lines.length).toBe(7);
+  expect(ears.heard.lines.length).toBe(8);
   h.host.shutdown();
 });
 
 test("the log is kept over a restart, and goes with the tribe when its last member leaves", () => {
   const ears = listener("ears", []);
-  const { h, me } = camp({ save: true, host: { modules: [ears.def] } });
+  const { h, ada: ada0, me } = camp({ save: true, host: { modules: [ears.def] } });
+  expect(h.say(ada0, "tribe log")).toEqual(["You are in no tribe, so there is no log."]);
   expect(h.host.tribes.create(me, "Owls")).toBe("");
+  expect(h.say(ada0, "tribe log")).toEqual(["0 min ago  ada founded Owls."]);
   ears.heard.context!.act.tribeLog(me.team, "built a pad");
   h.host.tribes.writeLog(me.team, "lost a pad");
   const team = me.team;
   h.run(30);
+  expect(h.say(ada0, "tribe log")).toEqual(["0 min ago  ada founded Owls.", "0 min ago  built a pad", "0 min ago  lost a pad"]);
   const next = restart(h);
-  expect(next.host.tribes.logOf(team).map((l) => l.text)).toEqual(["built a pad", "lost a pad"]);
+  expect(next.host.tribes.logOf(team).map((l) => l.text)).toEqual(["ada founded Owls.", "built a pad", "lost a pad"]);
   const ada = survivor(next, "ada");
   expect(next.host.tribes.leave(record(next, ada))).toBe("");
   expect(next.host.tribes.logOf(team)).toEqual([]);

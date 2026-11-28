@@ -107,8 +107,11 @@ export interface SettingDecl {
   /** "number" may be fractional; "whole" may not; "list" is words joined by commas on one line. */
   readonly kind: "number" | "whole" | "bool" | "text" | "list";
   readonly default: number | boolean | string | readonly string[];
+  /** For a number: 0 where not given. */
   readonly min?: number;
+  /** For a number: 100000, or 2147483647 for a whole one, where not given. */
   readonly max?: number;
+  /** A sentence, ending with a full stop. */
   readonly doc: string;
   /** A player may know its value. */
   readonly public?: boolean;
@@ -119,7 +122,10 @@ export interface SettingDecl {
 /** A permission a module names. */
 export interface PermissionDecl {
   readonly name: string;
-  /** The Default group is given it once, the first time the module loads, so an admin's removal stays. */
+  /**
+   * The Default group is given it once, the first time the module loads with it in the cluster's store, so an admin's
+   * removal stays. A module's permission never holds a cheat: no `*` and nothing under `Cheat.`.
+   */
   readonly default: boolean;
   readonly about: string;
 }
@@ -153,7 +159,7 @@ export interface Actions {
   addToGroup(pid: number, group: string, hours?: number): string;
   /** Takes a survivor out of a group, whether it was in it for good or for a time. Answers "" or why not. */
   removeFromGroup(pid: number, group: string): string;
-  /** Writes a line in a tribe's log. */
+  /** Writes a line in a tribe's log, of 160 characters at most. A team that is no tribe has no log. */
   tribeLog(team: number, text: string): void;
 }
 
