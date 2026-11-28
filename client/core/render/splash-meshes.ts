@@ -68,7 +68,7 @@ export const CROWN_HIGH = 1.05, CROWN_FULL = 6, CROWN_CAP = 0.8;
 /** A flat slap's crown: lower, wider and leaning out more. */
 export const SQUAT_HIGH = 0.45, SQUAT_WIDE = 1.5, SQUAT_LEAN = 1.6;
 /** The column rises JET_AFTER × sqrt(L / g) after the hit, as splashes.ts COLUMN_AFTER does, to JET_HIGH × L by the same share, but never past JET_CAP of v² / 2g. */
-export const JET_AFTER = 2.2, JET_HIGH = 1.12, JET_CAP = 0.6;
+export const JET_AFTER = 2.2, JET_HIGH = 1.44, JET_CAP = 0.6;
 /** A bow sheet's water as shares of the hull's speed: back along it, out and fanned across, up and risen across, and a little up whatever it goes. */
 const RIB_BACK = 0.6, RIB_OUT = 0.24, RIB_FAN = 0.14, RIB_UP = 0.06, RIB_RISE = 0.18, RIB_LIFT = 0.7;
 /** Past this many metres a second a bow sheet rises no higher. */
@@ -185,7 +185,7 @@ function ribbonAt(s: number, q: number, speed: number, outside: number, fx: numb
 function jetRadius(v: number, sigma: number, size: number): number {
   const taper = 1 - v;
   const skirt = 0.49 * taper * taper * taper * taper;
-  const stem = 0.12 * taper * (1.18 - 0.45 * smoothstep(0.3, 1.4, sigma));
+  const stem = 0.235 * taper * (1.22 - 0.24 * smoothstep(0.5, 1.55, sigma));
   return size * (skirt + stem);
 }
 
@@ -246,7 +246,8 @@ export function splashVertex(out: Float64Array, kind: number, ca: number, sa: nu
     const phase = a + 0.21 * Math.sin(2 * a + s) + 0.13 * Math.sin(3 * a - s);
     const lobe = 0.54 + 0.21 * Math.sin(3 * phase + s) + 0.15 * Math.sin(5 * phase - 2 * s) + 0.1 * Math.sin(8 * phase + s);
     // Neighbouring arcs leave the surface at different speeds and fall back at different times.
-    const lift = 0.46 + 0.54 * lobe;
+    const ridge = 0.5 + 0.5 * Math.sin(15 * phase + s + 1.2 * Math.sin(4 * a - s));
+    const lift = 0.45 + 0.38 * lobe + 0.17 * ridge * ridge * ridge;
     const h = high * Math.max(0, tau * (2 * lift - tau));
     const foot = size * (0.46 + 0.52 * Math.sqrt(tau)) * (squat ? SQUAT_WIDE : 1);
     const spread = high * (0.82 + 0.64 * tau) * Math.min(1, tau * 2.8) * (squat ? SQUAT_LEAN : 1);
@@ -254,8 +255,9 @@ export function splashVertex(out: Float64Array, kind: number, ca: number, sa: nu
     const flare = spread * (0.36 + 0.52 * lobe);
     const r = foot * footprint + flare * v * (0.2 + 0.8 * v);
     y = h * v;
-    x = r * ca + leanX * y;
-    z = r * sa + leanZ * y;
+    const twist = v * v * (0.06 + 0.09 * Math.sin(2 * a + s)) * Math.min(1, tau);
+    x = r * (ca - twist * sa) + leanX * y;
+    z = r * (sa + twist * ca) + leanZ * y;
     const fold = v * (0.21 * Math.cos(3 * phase + s) + 0.18 * Math.cos(5 * phase - 2 * s));
     nx = h * (ca + sa * fold);
     ny = 1e-6 - flare * (0.2 + 1.6 * v);
@@ -307,24 +309,27 @@ function grain(x: number, y: number, px: number, py: number, seed: number): numb
  * How much of a crown shows at `turn` round it and `v` up it, `tau` through its rim's rise (0 to 2), and how white it is,
  * into out[0] and out[1]. `size` is the hit's, `facing` how squarely the sheet faces the eye, and `pixel` a pixel's width
  * over the size: a crown a few pixels across is white water. Its rim fingers out as it rises, holes open from the rim
- * down, the threads between them go as it falls back, and its outline is torn where it is seen edge on. A large one is
- * white with air through.
+ * down, the threads between them go as it falls back, and its outline is torn where it is seen edge on. The torn edges
+ * catch the light.
  */
 export function crownCover(turn: number, v: number, tau: number, seed: number, size: number, facing: number, pixel: number, out: Float64Array | number[]): void {
   const drift = 0.65 * tau;
-  const lobe = grain(turn * 7, 1.7 * v - drift, 7, 16, seed);
-  const vein = grain(turn * 31 + 2 * lobe, 2.8 * v - drift, 31, 16, seed + 0.25);
-  const tear = 0.69 * lobe + 0.31 * vein;
-  const open = -0.25 + 0.93 * smoothstep(0.28, 1.65, tau) + 0.3 * v;
-  const keep = smoothstep(open - 0.07, open + 0.09, tear);
-  const rim = smoothstep(0.68, 0.96, v);
-  const lip = (1 - smoothstep(0.025, 0.19, tear - open)) * smoothstep(0.22, 0.72, tau);
+  const lobe = grain(turn * 9, 1.6 * v - drift, 9, 16, seed);
+  const curve = turn * 43 + 2.4 * v * v + 1.7 * lobe;
+  const vein = grain(curve, 1.9 * v - drift, 43, 16, seed + 0.25);
+  const upper = smoothstep(0.1, 0.78, v);
+  const open = -0.14 + upper * (0.19 + 0.5 * smoothstep(0.025, 0.48, tau)) + 0.71 * smoothstep(0.5, 1.72, tau);
+  const tear = 0.26 * lobe + 0.74 * vein;
+  const keep = smoothstep(open - 0.035, open + 0.1, tear);
+  const end = 0.57 + 0.43 * smoothstep(0.22, 0.8, vein) + 0.07 * (lobe - 0.5);
+  const rim = 1 - smoothstep(end - 0.07, end + 0.01, v);
+  const glint = (1 - smoothstep(0.025, 0.125, tear - open)) * smoothstep(0.08, 0.42, tau);
   const foot = 1 - smoothstep(0.025, 0.17, v);
-  const white = Math.max(foot * (0.73 + 0.27 * vein), Math.max(0.56 * lip, rim * (0.3 + 0.38 * vein)));
-  const life = 1 - smoothstep(1.42, 1.98, tau);
-  const body = 0.17 + 0.27 * vein + 0.14 * smoothstep(0.3, 1.8, size);
-  const reflection = 0.18 * (1 - facing);
-  out[0] = life * keep * Math.min(1, body + reflection + 0.46 * white);
+  const white = Math.max(foot * (0.73 + 0.27 * vein), 0.83 * glint);
+  const life = 1 - smoothstep(1.48, 1.99, tau);
+  const body = 0.12 + 0.23 * vein + 0.08 * smoothstep(0.3, 1.8, size);
+  const reflection = 0.14 * (1 - facing);
+  out[0] = life * rim * keep * Math.min(1, body + reflection + 0.68 * white);
   out[1] = Math.max(white, smoothstep(0.02, 0.08, pixel));
 }
 
@@ -333,15 +338,15 @@ export function crownCover(turn: number, v: number, tau: number, seed: number, s
  * it is. It is white with air at its foot and its head, which breaks into drops past the top of its rise.
  */
 export function columnCover(turn: number, v: number, sigma: number, seed: number, facing: number, pixel: number, out: Float64Array | number[]): void {
-  const vein = grain(turn * 9, 2.7 * v - 0.85 * sigma + 3 * seed, 9, 16, seed + 0.5);
-  const tip = smoothstep(0.52, 0.98, v);
-  const open = -0.25 + 0.75 * smoothstep(0.65, 1.7, sigma) + tip * (0.18 + 0.5 * smoothstep(0.42, 1.12, sigma));
+  const vein = grain(turn * 11 + 1.9 * v, 2.3 * v - 0.65 * sigma + 3 * seed, 11, 16, seed + 0.5);
+  const tip = smoothstep(0.56, 0.98, v);
+  const open = -0.4 + 0.82 * smoothstep(0.93, 1.87, sigma) + tip * (0.22 + 0.49 * smoothstep(0.68, 1.36, sigma));
   const keep = smoothstep(open - 0.09, open + 0.09, vein);
-  const life = smoothstep(0, 0.1, sigma) * (1 - smoothstep(1.38, 2, sigma));
-  const lip = 1 - smoothstep(0.025, 0.2, vein - open);
+  const life = smoothstep(0, 0.1, sigma) * (1 - smoothstep(1.52, 2, sigma));
+  const lip = 1 - smoothstep(0.025, 0.18, vein - open);
   const foot = 1 - smoothstep(0, 0.29, v);
-  const white = Math.max(0.22 + 0.36 * vein + 0.2 * foot, 0.7 * lip);
-  out[0] = keep * life * (0.38 + 0.27 * white + 0.23 * (1 - facing));
+  const white = Math.max(0.24 + 0.5 * vein + 0.16 * foot, 0.75 * lip);
+  out[0] = keep * life * (0.52 + 0.33 * white + 0.15 * (1 - facing));
   out[1] = Math.max(white, smoothstep(0.02, 0.08, pixel));
 }
 
@@ -410,30 +415,33 @@ float splashGrain(float x, float y, int px, int py, float seed) {
 }
 vec2 crownCover(float turn, float v, float tau, float seed, float size, float facing, float pixel) {
   float drift = 0.65 * tau;
-  float lobe = splashGrain(turn * 7.0, 1.7 * v - drift, 7, 16, seed);
-  float vein = splashGrain(turn * 31.0 + 2.0 * lobe, 2.8 * v - drift, 31, 16, seed + 0.25);
-  float tear = 0.69 * lobe + 0.31 * vein;
-  float open = -0.25 + 0.93 * smoothstep(0.28, 1.65, tau) + 0.3 * v;
-  float keep = smoothstep(open - 0.07, open + 0.09, tear);
-  float rim = smoothstep(0.68, 0.96, v);
-  float lip = (1.0 - smoothstep(0.025, 0.19, tear - open)) * smoothstep(0.22, 0.72, tau);
+  float lobe = splashGrain(turn * 9.0, 1.6 * v - drift, 9, 16, seed);
+  float curve = turn * 43.0 + 2.4 * v * v + 1.7 * lobe;
+  float vein = splashGrain(curve, 1.9 * v - drift, 43, 16, seed + 0.25);
+  float upper = smoothstep(0.1, 0.78, v);
+  float open = -0.14 + upper * (0.19 + 0.5 * smoothstep(0.025, 0.48, tau)) + 0.71 * smoothstep(0.5, 1.72, tau);
+  float tear = 0.26 * lobe + 0.74 * vein;
+  float keep = smoothstep(open - 0.035, open + 0.1, tear);
+  float end = 0.57 + 0.43 * smoothstep(0.22, 0.8, vein) + 0.07 * (lobe - 0.5);
+  float rim = 1.0 - smoothstep(end - 0.07, end + 0.01, v);
+  float glint = (1.0 - smoothstep(0.025, 0.125, tear - open)) * smoothstep(0.08, 0.42, tau);
   float foot = 1.0 - smoothstep(0.025, 0.17, v);
-  float white = max(foot * (0.73 + 0.27 * vein), max(0.56 * lip, rim * (0.3 + 0.38 * vein)));
-  float life = 1.0 - smoothstep(1.42, 1.98, tau);
-  float body = 0.17 + 0.27 * vein + 0.14 * smoothstep(0.3, 1.8, size);
-  float reflection = 0.18 * (1.0 - facing);
-  return vec2(life * keep * min(1.0, body + reflection + 0.46 * white), max(white, smoothstep(0.02, 0.08, pixel)));
+  float white = max(foot * (0.73 + 0.27 * vein), 0.83 * glint);
+  float life = 1.0 - smoothstep(1.48, 1.99, tau);
+  float body = 0.12 + 0.23 * vein + 0.08 * smoothstep(0.3, 1.8, size);
+  float reflection = 0.14 * (1.0 - facing);
+  return vec2(life * rim * keep * min(1.0, body + reflection + 0.68 * white), max(white, smoothstep(0.02, 0.08, pixel)));
 }
 vec2 columnCover(float turn, float v, float sigma, float seed, float facing, float pixel) {
-  float vein = splashGrain(turn * 9.0, 2.7 * v - 0.85 * sigma + 3.0 * seed, 9, 16, seed + 0.5);
-  float tip = smoothstep(0.52, 0.98, v);
-  float open = -0.25 + 0.75 * smoothstep(0.65, 1.7, sigma) + tip * (0.18 + 0.5 * smoothstep(0.42, 1.12, sigma));
+  float vein = splashGrain(turn * 11.0 + 1.9 * v, 2.3 * v - 0.65 * sigma + 3.0 * seed, 11, 16, seed + 0.5);
+  float tip = smoothstep(0.56, 0.98, v);
+  float open = -0.4 + 0.82 * smoothstep(0.93, 1.87, sigma) + tip * (0.22 + 0.49 * smoothstep(0.68, 1.36, sigma));
   float keep = smoothstep(open - 0.09, open + 0.09, vein);
-  float life = smoothstep(0.0, 0.1, sigma) * (1.0 - smoothstep(1.38, 2.0, sigma));
-  float lip = 1.0 - smoothstep(0.025, 0.2, vein - open);
+  float life = smoothstep(0.0, 0.1, sigma) * (1.0 - smoothstep(1.52, 2.0, sigma));
+  float lip = 1.0 - smoothstep(0.025, 0.18, vein - open);
   float foot = 1.0 - smoothstep(0.0, 0.29, v);
-  float white = max(0.22 + 0.36 * vein + 0.2 * foot, 0.7 * lip);
-  return vec2(keep * life * (0.38 + 0.27 * white + 0.23 * (1.0 - facing)), max(white, smoothstep(0.02, 0.08, pixel)));
+  float white = max(0.24 + 0.5 * vein + 0.16 * foot, 0.75 * lip);
+  return vec2(keep * life * (0.52 + 0.33 * white + 0.15 * (1.0 - facing)), max(white, smoothstep(0.02, 0.08, pixel)));
 }
 vec2 ribbonCover(float q, float s, float t, float phase, float seed, float facing, float pixel) {
   float n = splashGrain(q * 5.0 + 7.0 * fract(seed * 3.7), (phase - t) * ${f(RIBBON_RATE)}, 16, ${RIBBON_TURN * RIBBON_RATE}, seed);
@@ -494,7 +502,7 @@ float ribbonTime(float s, float q, float speed) {
 float jetRadius(float v, float sigma, float size) {
   float taper = 1.0 - v;
   float skirt = 0.49 * taper * taper * taper * taper;
-  float stem = 0.12 * taper * (1.18 - 0.45 * smoothstep(0.3, 1.4, sigma));
+  float stem = 0.235 * taper * (1.22 - 0.24 * smoothstep(0.5, 1.55, sigma));
   return size * (skirt + stem);
 }
 float crownHigh(float size, float speed, bool squat) {
@@ -528,7 +536,8 @@ void main() {
       float a = ${f(TAU)} * turn;
       float phase = a + 0.21 * sin(2.0 * a + s) + 0.13 * sin(3.0 * a - s);
       float lobe = 0.54 + 0.21 * sin(3.0 * phase + s) + 0.15 * sin(5.0 * phase - 2.0 * s) + 0.1 * sin(8.0 * phase + s);
-      float lift = 0.46 + 0.54 * lobe;
+      float ridge = 0.5 + 0.5 * sin(15.0 * phase + s + 1.2 * sin(4.0 * a - s));
+      float lift = 0.45 + 0.38 * lobe + 0.17 * ridge * ridge * ridge;
       float h = high * max(0.0, tau * (2.0 * lift - tau));
       float foot = size * (0.46 + 0.52 * sqrt(tau)) * (squat ? ${f(SQUAT_WIDE)} : 1.0);
       float spread = high * (0.82 + 0.64 * tau) * min(1.0, tau * 2.8) * (squat ? ${f(SQUAT_LEAN)} : 1.0);
@@ -536,7 +545,8 @@ void main() {
       float flare = spread * (0.36 + 0.52 * lobe);
       float r = foot * footprint + flare * v * (0.2 + 0.8 * v);
       float y = h * v;
-      p = vec3(r * l.x + lean.x * y, y, r * l.y + lean.y * y);
+      float twist = v * v * (0.06 + 0.09 * sin(2.0 * a + s)) * min(1.0, tau);
+      p = vec3(r * (l.x - twist * l.y) + lean.x * y, y, r * (l.y + twist * l.x) + lean.y * y);
       float fold = v * (0.21 * cos(3.0 * phase + s) + 0.18 * cos(5.0 * phase - 2.0 * s));
       n = normalize(vec3(h * (l.x + l.y * fold), 1.0e-6 - flare * (0.2 + 1.6 * v), h * (l.y - l.x * fold)));
       crest = h / high;
@@ -727,7 +737,7 @@ export class SplashMeshes implements Pass {
     let chosen = 0;
     for (let k = 0; k < MAX_LIVE; k++) {
       if (this.live[k] === 0 || this.born[k]! > nowMs) continue;
-      const size = this.size[k]!, high = Math.max(crownHigh(size, this.speed[k]!), jetHigh(size, this.speed[k]!)), reach = 2.5 * size + high;
+      const size = this.size[k]!, high = Math.max(crownHigh(size, this.speed[k]!), jetHigh(size, this.speed[k]!)), reach = 2.5 * size + 1.5 * high;
       const x = this.at[k * 3]! - cam.x, y = this.at[k * 3 + 1]! - cam.y, z = this.at[k * 3 + 2]! - cam.z;
       const d = Math.hypot(x, y + 0.5 * high, z);
       // Near the eye the particles draw it whole and the mesh none.
@@ -758,7 +768,7 @@ export class SplashMeshes implements Pass {
         if (kind === SPLASH_CROWN && age >= 2 * risesIn(crownHigh(size, speed, squat))) continue;
         if (first + n >= ids.length) break;
         const x = this.at[k * 3]! - cam.x, y = this.at[k * 3 + 1]! - cam.y, z = this.at[k * 3 + 2]! - cam.z;
-        const high = kind === SPLASH_CROWN ? crownHigh(size, speed, squat) : jetHigh(size, speed), reach = (squat ? 3.5 : 2.5) * size + high;
+        const high = kind === SPLASH_CROWN ? crownHigh(size, speed, squat) : jetHigh(size, speed), reach = (squat ? 3.5 : 2.5) * size + 1.5 * high;
         // A sheet round the eye is not a screen of water: it goes as its rim comes to the eye, and over the eye it stays.
         const d = away[k]!, rim = kind === SPLASH_CROWN ? crownReach(size, speed, squat, age) : size, over = y + 1.2 * high < 0;
         const shows = (over ? 1 : clamp((Math.hypot(x, z) - rim + 1) / 2)) * this.weight[k]!;

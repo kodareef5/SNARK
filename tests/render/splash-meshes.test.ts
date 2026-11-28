@@ -221,10 +221,19 @@ test("a thin entry sheet tears from the rim and its foam drains away", () => {
     return sum / n;
   };
   const rising = face(0.2, 0.1, 1);
-  expect(rising).toBeGreaterThan(0.3);
-  expect(rising).toBeLessThan(0.6);
+  expect(rising).toBeGreaterThan(0.15);
+  expect(rising).toBeLessThan(0.4);
+  const early = [0, 0];
+  let gaps = 0, threads = 0;
+  for (let i = 0; i < 192; i++) {
+    crownCover(i / 192, 0.75, 0.32, 0.4, 1, 1, 0, early);
+    if (early[0]! < 0.04) gaps++;
+    if (early[0]! > 0.22) threads++;
+  }
+  expect(gaps).toBeGreaterThan(48);
+  expect(threads).toBeGreaterThan(48);
   expect(face(1.25, 0.9, 1)).toBeLessThan(0.35 * face(1.25, 0.1, 0.3));
-  expect(face(1.5)).toBeLessThan(0.1 * face(0.8));
+  expect(face(1.5)).toBeLessThan(0.4 * face(0.8));
   expect(face(2)).toBe(0);
   // It is white at its foot, and a small one a clear film over it while whole; one a few pixels across is white water.
   const c = [0, 0];
@@ -262,9 +271,9 @@ test("a thin entry sheet tears from the rim and its foam drains away", () => {
   expect(broken[0]!).toBeCloseTo(whole[0]!, 6);
 });
 
-test("the meshes are a tube, a closed tube and a strip of a few hundred triangles at most, each with coarser levels", () => {
+test("the near rim has smooth folds and distant meshes shed triangles", () => {
   expect(splashMeshes().map((m) => m.id)).toEqual([...SPLASH_MESHES]);
-  expect(splashMeshes().map((m) => m.lods.map((l) => l.indices.length / 3))).toEqual([[336, 128, 48], [252, 88, 30], [78, 28, 8]]);
+  expect(splashMeshes().map((m) => m.lods.map((l) => l.indices.length / 3))).toEqual([[1536, 480, 96], [252, 88, 30], [78, 28, 8]]);
   for (const mesh of splashMeshes()) {
     for (const level of mesh.lods) {
       expect(level.error!).toBeLessThan(0.1);

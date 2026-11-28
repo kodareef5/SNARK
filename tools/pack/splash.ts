@@ -48,8 +48,8 @@ function strip(along: number, across: number, error: number): SourceLod {
 export function splashMeshes(): SourceMesh[] {
   const [crown, column, ribbon] = SPLASH_MESHES;
   return [
-    // 336, 128 and 48 triangles.
-    { id: crown, lods: [tube(24, 8, false, 0), tube(16, 5, false, 0.03), tube(12, 3, false, 0.08)] },
+    // Added angular samples resolve the small folds at the near rim.
+    { id: crown, lods: [tube(96, 9, false, 0), tube(48, 6, false, 0.035), tube(16, 4, false, 0.09)] },
     // 252, 88 and 30 triangles.
     { id: column, lods: [tube(12, 12, true, 0), tube(8, 7, true, 0.03), tube(6, 4, true, 0.08)] },
     // 78, 28 and 8 triangles.
