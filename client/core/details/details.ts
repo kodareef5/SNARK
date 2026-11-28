@@ -5,7 +5,7 @@
 
 import { poseCreatureOn, type CreatureAnim } from "../../../shared/anim/creature.ts";
 import { bodyDown, bodyUp } from "../../../shared/anim/moments.ts";
-import { AnimState, CUE_DEAD, bodySeed } from "../../../shared/anim/pose.ts";
+import { AnimState, CUE_DEAD, SPEED_STEP, bodySeed } from "../../../shared/anim/pose.ts";
 import { boneToModel, solve, type Solved } from "../../../shared/anim/skeleton.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
@@ -16,7 +16,7 @@ import { youngScale } from "../../../shared/sim/breeding.ts";
 import { MODE_WALK } from "../../../shared/sim/character.ts";
 import { sortU32 } from "../../../shared/sort.ts";
 import { rayVehicle, vehiclePoint, vehicleRotation } from "../../../shared/sim/vehicle-frame.ts";
-import type { VehicleDefinition } from "../../../shared/sim/vehicle.ts";
+import { boatDrives, type VehicleDefinition } from "../../../shared/sim/vehicle.ts";
 import { quatAxis, quatRotate } from "../../../shared/math/quat.ts";
 import type { CollisionWorld } from "../../../shared/world/collide.ts";
 import { castWorld, HIT_NONE, rayHit } from "../../../shared/world/ray.ts";
@@ -27,11 +27,13 @@ import { Occasions, type DrawnGait, type Happening, type ShotEnd, type Viewer } 
 import { corpseDownAt, type Corpse } from "../ragdoll.ts";
 import { LOW } from "../render/atmosphere.ts";
 import type { Camera } from "../render/camera.ts";
-import { DETAIL, DETAIL_FLOATS, DETAIL_GLOW, DETAIL_LIT, DETAIL_PUFF, DETAIL_SCORCH, DETAIL_SMOKE, DETAIL_WAKE, GLOW_STEPS, MAX_DETAILS, SMOKE_STEPS, type FramePacket } from "../render/packet.ts";
+import { DETAIL, DETAIL_FLOATS, DETAIL_GLOW, DETAIL_LIT, DETAIL_PUFF, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, DETAIL_WAKE, GLOW_STEPS, MAX_DETAILS, SMOKE_STEPS, SPECKS_LEAST, SPECKS_MOST, type FramePacket } from "../render/packet.ts";
 import type { RemoteSample } from "../session.ts";
+import { footInWater, type WaterHit, type WaterHitReader, type WaterHitRing } from "../water-hits.ts";
 import { BREAK_CHIPS, BREAK_NEAR, BREAK_SHARE, breakEffects } from "./breaks.ts";
 import { GROUND_WATER, dustColour, groundAt } from "./ground.ts";
 import { Pool } from "./pool.ts";
+import { splashEffects } from "./water.ts";
 
 /** A burst keeps its whole count within this many metres of the eye, and this many over the distance beyond. */
 const NEAR = 10;
@@ -66,6 +68,17 @@ const MOST_WAITING = 512;
 const MOST_BURSTS = 24;
 /** A see-through particle within this many metres of the eye fades out, so one through the camera does not fill the screen. */
 const EYE_FADE = 1;
+/** How far a sheet of water is stood up from the way it flies: its way's rise, made positive, gains this much. */
+const SHEET_STAND = 0.5;
+const SPRAY_STAND = 0.15;
+/** A hull throws a bow sheet past this share of its planing speed, and a rooster tail behind its drive past its planing speed. */
+const BOW_FROM = 0.5;
+const TAIL_FROM = 1;
+/** Bursts a second of a rooster tail, from each drive, and of a bow sheet, from each side. */
+const TAIL_BEATS = 24;
+const BOW_BEATS = 12;
+/** The share of what bodiless bursts may fill of the screen each of a hull's sheets and tails may take. */
+const HULL_SHARE = 0.06;
 /** A boat's wake and its spray: the sockets each comes from, and the speed it starts at. */
 const WAKES = [{ occasion: "boat_wake", sockets: ["wake_left", "wake_right"], speed: .6 }, { occasion: "boat_spray", sockets: ["spray_left", "spray_right"], speed: 5 }] as const;
 
@@ -141,7 +154,7 @@ export class Details {
   private readonly birth: Float32Array;
   private readonly rotorKinds: Uint8Array;
   private readonly boatKinds: Uint8Array;
-  private readonly emissions = new Map<number, { wash: number; smoke: number; seen: number; tick: number; x: number; z: number; speed: number; yaw: number; turn: number; travel: number }>();
+  private readonly emissions = new Map<number, { wash: number; tail: number; bow: number; smoke: number; seen: number; tick: number; x: number; z: number; speed: number; yaw: number; turn: number; travel: number }>();
   private emissionFrame = 0;
   private readonly rotation = new Float64Array(4);
   private readonly up = new Float64Array(3);
@@ -153,8 +166,29 @@ export class Details {
   /** The first of the break effects (breaks.ts), which follow the pack's, and how many of their particles are alive. */
   private readonly breakFirst: number;
   breaking = 0;
-  /** 1 for each effect left undrawn while `muting`: a page's before and after of one feature's particles (passes.ts). */
+  /**
+   * By effect, the feature a page's before and after leaves it undrawn with (passes.ts): 1 for what burns, while
+   * `muting`, and 2 for the water a hit throws up (render/splashes.ts).
+   */
   readonly muted: Uint8Array;
+  /**
+   * Whether render/splashes.ts throws up the water of every hit: then a sheet's answer to `splash` that is the shared
+   * library's water is left to it, and only what is a body's own is made here.
+   */
+  waterFromHits = false;
+  /** Per effect, 1 for the shared library's splash drops and ring. */
+  private readonly libraryWater: Uint8Array;
+  /**
+   * The speed of what throws the water of the next bursts, as a hull's: its streaks are drawn along the way the water
+   * flies from it, which is the line a jet thrown from a moving hull is seen as. Still for the rest.
+   */
+  private readonly carried = new Float32Array(3);
+  /** The effects a hull throws, by effect: 1 where its water holds the speed of what threw it. */
+  private readonly thrown: Uint8Array;
+  /** A hull's bow sheet and the fan of its rooster tail (details/water.ts), -1 where there are none. */
+  private readonly bowSheet: number;
+  private readonly tailFan: number;
+  private readonly bowSpray: number;
   muting = false;
   /** The last frame's eye, tier, ground and view, which a burst with no body is thinned by (`burst`). */
   private eyeX = 0;
@@ -169,6 +203,14 @@ export class Details {
   private own = 0;
   /** The screen's fill the bodiless bursts of the last seconds were made for, falling away as they do. */
   private promised = 0;
+  /** Things meeting water (water-hits.ts): a plunge is the occasion `splash`, and a creature's step in water is one more hit. */
+  private hitRing: WaterHitRing | null = null;
+  private hitReader: WaterHitReader | null = null;
+  get hits(): WaterHitRing | null { return this.hitRing; }
+  set hits(ring: WaterHitRing | null) {
+    this.hitRing = ring;
+    this.hitReader = ring ? ring.reader() : null;
+  }
 
   /** `animOf` gives what a species of a kind plays, or null for one not drawn on a rig of its own. */
   constructor(reg: Registry, details: PackDetails | undefined, palette: Uint8Array, animOf: (kind: number) => CreatureAnim | null, drawnGait: DrawnGait | null = null, drawnPose: ((id: number, kind: number, tick: number) => Solved | null) | null = null) {
@@ -181,8 +223,15 @@ export class Details {
     this.pictures = details?.pictures ?? [];
     this.treeDust = effects.findIndex(e => e.id.includes("dust") && e.colour !== "body" && e.pass === "blend");
     this.breakFirst = effects.length;
-    this.effects = this.treeDust < 0 ? effects : effects.concat(breakEffects(this.pictures, effects[this.treeDust]!.pictures));
-    this.muted = new Uint8Array(this.effects.length);
+    const withBreaks = this.treeDust < 0 ? effects : effects.concat(breakEffects(this.pictures, effects[this.treeDust]!.pictures));
+    this.effects = withBreaks.concat(splashEffects(this.pictures));
+    this.muted = Uint8Array.from(this.effects, (e) => (e.id.startsWith("splash/") && !e.id.startsWith("splash/blast_") ? 2 : 0));
+    this.libraryWater = Uint8Array.from(this.effects, (e) => (e.id === "core:details/splash_drops" || e.id === "core:details/splash_ring" ? 1 : 0));
+    this.bowSheet = this.effectOf("splash/bow");
+    this.tailFan = this.effectOf("splash/tail");
+    this.bowSpray = this.effectOf("splash/fan");
+    this.thrown = new Uint8Array(this.effects.length);
+    for (const k of [this.bowSheet, this.tailFan, this.bowSpray]) if (k >= 0) this.thrown[k] = 1;
     this.pool = new Pool(MAX_DETAILS);
     this.reg = reg;
     this.animOf = animOf;
@@ -251,6 +300,11 @@ export class Details {
     this.waiting.push({ h, answer: { effect, delay: 0, entry: { effect: index, from: "ground", at: "now", count: [count, count] } }, due, index: part, origin: { x, y, z, floor }, broke: rgb });
   }
 
+  /** Effect `i` (`effectOf`), or null for none. */
+  effectAt(i: number): DetailEffect | null {
+    return this.effects[i] ?? null;
+  }
+
   /** The effect "<owner>/<name>" as `burst` takes it, or -1 where the pack has none. */
   effectOf(id: string): number {
     return this.effects.findIndex((e) => e.id === id);
@@ -272,8 +326,10 @@ export class Details {
    * any burst's. `tint` is a colour word in place of the effect's own or the ground's, or -1, and `floor` the height
    * they land on, NaN for the ground. `most` is the most of the screen's fill it may take, in screens, so that one part
    * of a blast leaves room for the next. Every random number is from `seed`. Returns how many it made, and makes no object.
+   * `speed`, `life` and `size` scale how fast its particles go, how long they last and how large they are, apart from
+   * `scale`: water thrown up goes as fast as the root of its size, so it rises as high as its size.
    */
-  burst(effect: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, seed: number, scale: number, count = -1, tint = -1, floor = Number.NaN, most = Infinity): number {
+  burst(effect: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, seed: number, scale: number, count = -1, tint = -1, floor = Number.NaN, most = Infinity, speed = scale, life = 1, size = scale): number {
     const e = this.effects[effect], tier = this.tier;
     if (!e || !tier) return 0;
     const d = Math.hypot(x - this.eyeX, y - this.eyeY, z - this.eyeZ);
@@ -300,7 +356,9 @@ export class Details {
     const near = Math.min(1, BURST_NEAR / Math.max(d, 0.01));
     n = n * tier.details.share * (e.thick ? Math.sqrt(near) : near);
     n = n > 0 ? Math.max(1, Math.round(n)) : 0;
-    const sized = e.thick ? scale * (1.35 - 0.35 * near) : scale;
+    const sized = e.thick ? size * (1.35 - 0.35 * near) : size;
+    // Water thrown up large is white with air: its second colour's third byte.
+    const white = e.water && e.white ? Math.round(255 * Math.min(1, Math.max(0, (size - 1) / (e.white - 1)))) << 16 : 0;
     // A flash is gone in a few frames, and is not held against the screen's fill. The rest is, each particle for what
     // it will cover where it goes: against what is seen now and what the bursts just made will grow to, whichever is more.
     const held = e.pass === "blend" && e.life[1] >= FLASH_SECONDS;
@@ -310,7 +368,8 @@ export class Details {
     const big = e.size[1] * (1 + (e.grow - 1) * ease(1 - e.fade / e.life[1])) * sized;
     // A low wave of the ground's dust is half under the ground it rolls over.
     const area = ((e.thick && e.colour === "ground" && tint < 0 && e.up < 0.2 ? 0.5 : 1) * TOGETHER * big * big * e.aspect * e.opacity) / this.screen;
-    const lies = e.face === "flat" || e.settle > 0;
+    // Water that lands is gone into the water, and never lies.
+    const lies = e.face === "flat" || (e.settle > 0 && !e.water);
     // Seconds it goes before the air has stopped it.
     const goes = Math.min(e.life[1], 1 / Math.max(e.drag, 0.25));
     // Two ways across the way out.
@@ -349,11 +408,11 @@ export class Details {
           sz = (az * c * ring + nz * Math.abs(u) + bz * w * ring) * r;
         }
       }
-      const speed = (e.speed[0] + this.next() * (e.speed[1] - e.speed[0])) * scale, across = (1 - e.up) * speed, out = e.up * speed;
+      const fast = (e.speed[0] + this.next() * (e.speed[1] - e.speed[0])) * speed, across = (1 - e.up) * fast, out = e.up * fast;
       const vx = (ax * c + bx * w) * across + nx * out, vy = (ay * c + by * w) * across + ny * out, vz = (az * c + bz * w) * across + nz * out;
       // Every number of it is drawn whether it is made or not, so one left out changes none of the others.
-      const ends = e.life[0] + this.next() * (e.life[1] - e.life[0]);
-      const size = (e.size[0] + this.next() * (e.size[1] - e.size[0])) * sized;
+      const ends = (e.life[0] + this.next() * (e.life[1] - e.life[0])) * life;
+      const wide = (e.size[0] + this.next() * (e.size[1] - e.size[0])) * sized;
       const heading = this.next() * Math.PI * 2, pitch = (this.next() - 0.5) * 0.8, phase = this.next() * Math.PI * 2, swayTo = this.next() * Math.PI * 2;
       const picture = this.pictures[e.pictures[Math.floor(this.next() * e.pictures.length)]!]!;
       const shade = 1 + e.vary * (this.next() * 2 - 1);
@@ -386,17 +445,19 @@ export class Details {
       pool.end[i] = ends;
       pool.landed[i] = -1;
       pool.plane[i] = floor;
-      pool.size[i] = size;
+      pool.size[i] = wide;
       pool.heading[i] = heading;
       pool.pitch[i] = pitch;
       pool.phase[i] = phase;
       pool.swayTo[i] = swayTo;
       pool.widthScale[i] = 1;
       pool.effect[i] = effect;
+      // Water in flight never lies, so a hull's lying way holds the speed of what threw it, which its streak is drawn against.
+      if (this.thrown[effect] === 1) pool.lying.set(this.carried, i * 6);
       this.looks(i, e, picture);
       pool.colourA[i] = pool.colourB[i] = (shaded(colour[0]!, shade) | (shaded(colour[1]!, shade) << 8) | (shaded(colour[2]!, shade) << 16) | (255 << 24)) >>> 0;
-      // A thick puff's second colour is its seed, and a stain's.
-      if (e.thick || e.stain) pool.colourB[i] = puff;
+      // A thick puff's second colour is its seed, and a stain's and water's.
+      if (e.thick || e.stain || e.water) pool.colourB[i] = (puff | white) >>> 0;
     }
     this.fill += spent;
     this.promised += spent;
@@ -407,8 +468,9 @@ export class Details {
   private looks(i: number, e: DetailEffect, picture: DetailPicture): void {
     const pool = this.pool;
     pool.cell[i] = picture.cell;
-    pool.flags[i] = e.glow > 0 ? DETAIL_GLOW : e.thick ? DETAIL_SMOKE : e.stain ? DETAIL_SCORCH : picture.flat | (e.lit ? DETAIL_LIT : 0) | (e.face === "camera" ? DETAIL_PUFF : 0);
-    pool.grey[i] = e.thick ? SMOKE_STEPS : e.stain ? 255 : Math.max(1, Math.min(255, Math.round(e.glow > 0 ? e.glow * GLOW_STEPS : picture.grey * 255)));
+    pool.flags[i] = e.glow > 0 ? DETAIL_GLOW : e.thick ? DETAIL_SMOKE : e.stain ? DETAIL_SCORCH : e.water === "sheet" ? DETAIL_SHEET : e.water === "spray" ? DETAIL_SPRAY : picture.flat | (e.lit ? DETAIL_LIT : 0) | (e.face === "camera" ? DETAIL_PUFF : 0);
+    // A spray is as many specks across as fit its size, so a large one has more of them and none larger.
+    pool.grey[i] = e.water === "spray" ? Math.max(SPECKS_LEAST, Math.min(SPECKS_MOST, Math.round(pool.size[i]! / e.specks!))) : e.thick ? SMOKE_STEPS : e.stain ? 255 : Math.max(1, Math.min(255, Math.round(e.glow > 0 ? e.glow * GLOW_STEPS : picture.grey * 255)));
   }
 
   /** What a species of `kind` answers, as it plays `anim`. */
@@ -451,11 +513,11 @@ export class Details {
       this.occasions.update(remote, corpses, shots, viewer, ex, ey, ez, nowMs, world);
       this.sustained(remote, hf, world, cam);
       for (const h of this.occasions.happened) {
-        const book = this.books[h.kind];
-        book?.answers[h.occasion]?.forEach((answer, k) => {
-          if (this.waiting.length < MOST_WAITING) this.waiting.push({ h, answer, due: h.tick + answer.delay * TICK_RATE, index: k });
-        });
+        this.queue(h);
+        if (h.occasion === "step" && this.hitRing) this.footStep(this.hitRing, h, remote, hf, nowMs);
       }
+      const reader = this.hitReader;
+      if (reader) for (let hit = reader.next(); hit; hit = reader.next()) if (hit.kind === "plunge" && this.books[hit.body]?.answers.splash) this.queue(this.splashOf(hit, remote, corpses));
       // Kept from frame to frame, as clearing it would make it grow again each frame; a stale place is checked where it is read.
       if (this.index.size > 2 * MAX_VIEW) this.index.clear();
       for (let i = 0; i < remote.count; i++) this.index.set(remote.id[i]!, i);
@@ -497,6 +559,41 @@ export class Details {
     return this.write(p, cam, hf, reserve);
   }
 
+  /** Each answer of its body's kind to happening `h` waits for its moment. */
+  private queue(h: Happening): void {
+    const water = h.occasion === "splash" && this.waterFromHits;
+    this.books[h.kind]?.answers[h.occasion]?.forEach((answer, k) => {
+      if (water && this.libraryWater[answer.entry.effect] === 1) return;
+      if (this.waiting.length < MOST_WAITING) this.waiting.push({ h, answer, due: h.tick + answer.delay * TICK_RATE, index: k });
+    });
+  }
+
+  /** The occasion `splash` of a plunge: of the body sampled, else of its corpse, at the moment the remote bodies are shown. */
+  private splashOf(hit: WaterHit, remote: RemoteSample, corpses: readonly Corpse[]): Happening {
+    let i = remote.count - 1;
+    while (i >= 0 && remote.id[i] !== hit.id) i--;
+    const corpse = i < 0 ? (corpses.find((c) => c.id === hit.id) ?? null) : null;
+    if (i >= 0) this.st.unpack(remote.anim[i]!, remote.cue[i]!);
+    return {
+      occasion: "splash", id: hit.id, kind: hit.body, tick: Math.min(hit.tick, remote.tick), x: hit.x, y: hit.level, z: hit.z, yaw: i >= 0 ? remote.yaw[i]! : (corpse?.yaw ?? 0),
+      size: corpse?.size ?? 1, anim: i >= 0 ? remote.anim[i]! : 0, cue: i >= 0 ? remote.cue[i]! : 0, grounded: i >= 0 && this.st.grounded, colours: i >= 0 ? remote.colors.slice(i * 6, i * 6 + 6) : (corpse?.colors.slice() ?? new Uint8Array(6)),
+      fromX: NaN, fromY: NaN, fromZ: NaN, foot: -1, corpse,
+    };
+  }
+
+  /** A step whose foot came down in water is a water hit: the foot where it is drawn, else the body's middle. */
+  private footStep(ring: WaterHitRing, h: Happening, remote: RemoteSample, hf: Heightfield, nowMs: number): void {
+    let x = h.x, z = h.z;
+    const solved = h.foot >= 0 ? this.drawnPose?.(h.id, h.kind, remote.tick) : null;
+    if (solved) {
+      const s = Math.sin(h.yaw), c = Math.cos(h.yaw), mx = solved.pos[h.foot * 3]!, mz = solved.pos[h.foot * 3 + 2]!;
+      x += (c * mx + s * mz) * h.size;
+      z += (c * mz - s * mx) * h.size;
+    }
+    this.st.unpack(h.anim, h.cue);
+    footInWater(ring, hf, this.reg, h.id, h.kind, x, z, h.y, h.size, this.st.speed * SPEED_STEP, h.yaw, h.tick, nowMs, Math.hypot(x - this.eyeX, h.y - this.eyeY, z - this.eyeZ));
+  }
+
   /** Continuous machinery uses the same art cues and bounded burst/particle/fill budgets as creature details. */
   private sustained(r: RemoteSample, hf: Heightfield, world: CollisionWorld | undefined, cam: Camera): void {
     const frameNumber = ++this.emissionFrame;
@@ -513,7 +610,9 @@ export class Details {
     const kind = r.kind[i]!;
     const key = r.id[i]! + r.gen[i]! * 1048576;
     let seen = this.emissions.get(key);
-    if (!seen) this.emissions.set(key, seen = { wash: -1, smoke: -1, seen: frameNumber, tick: r.tick, x: r.x[i]!, z: r.z[i]!, speed: 0, yaw: r.yaw[i]!, turn: 0, travel: 0 });
+    // A clock that runs backwards (a tool replaying a scene) starts the machine afresh, as a new one.
+    if (seen && r.tick < seen.tick) seen = undefined;
+    if (!seen) this.emissions.set(key, seen = { wash: -1, tail: -1, bow: -1, smoke: -1, seen: frameNumber, tick: r.tick, x: r.x[i]!, z: r.z[i]!, speed: 0, yaw: r.yaw[i]!, turn: 0, travel: 0 });
     seen.seen = frameNumber;
     if (r.tick > seen.tick) {
       const elapsed = (r.tick - seen.tick) / TICK_RATE;
@@ -535,7 +634,25 @@ export class Details {
       const beat = Math.floor(r.tick / (TICK_RATE / 8));
       vehicleRotation(frame, this.rotation); quatRotate(this.rotation, 0, 0, 1, 0, this.up, 0);
       const water = hf.waterAt(frame.x, frame.z), draft = water - frame.y;
-      if (beat !== seen.wash && seen.travel >= .75 && seen.speed > .6 && seen.speed < 60 && this.up[1]! > .5 && draft > -.08 && draft < (book.vehicle?.movement === "boat" ? book.vehicle.spec.draft + .6 : .95) && water > hf.heightAt(frame.x, frame.z) + .15) {
+      const afloat = this.up[1]! > .5 && draft > -.08 && draft < (book.vehicle?.movement === "boat" ? book.vehicle.spec.draft + .6 : .95) && water > hf.heightAt(frame.x, frame.z) + .15;
+      // The rooster tail is thrown more often than the wake is laid, so it reads as one plume.
+      const tail = Math.floor(r.tick / (TICK_RATE / TAIL_BEATS));
+      if (tail !== seen.tail && afloat && seen.speed < 60) {
+        seen.tail = tail;
+        this.tail(r, i, book, hf, seen.speed, tail);
+      }
+      // The bow sheets on a beat of their own, more often than the wake is laid, so they read as one fan from each side.
+      const bow = Math.floor(r.tick / (TICK_RATE / BOW_BEATS));
+      if (bow !== seen.bow && afloat && seen.speed < 60) {
+        seen.bow = bow;
+        for (const socket of WAKES[1].sockets) if (this.socketAt(r, i, book, socket)) {
+          const x = this.emitter[0]!, z = this.emitter[2]!, surface = hf.waterAt(x, z);
+          if (!Number.isFinite(surface) || Math.abs(surface - water) >= .05 || surface <= hf.heightAt(x, z) + .1 || Math.abs(this.emitter[1]! - surface) >= .9) continue;
+          const side = Math.sign((x - frame.x) * Math.cos(frame.yaw) - (z - frame.z) * Math.sin(frame.yaw));
+          this.bow(r, i, book, x, surface, z, side, Math.max(-1, Math.min(1, -side * seen.speed * seen.turn / 5)), seen.speed, bow);
+        }
+      }
+      if (beat !== seen.wash && seen.travel >= .75 && seen.speed > .6 && seen.speed < 60 && afloat) {
         seen.wash = beat; seen.travel = 0;
         for (const wake of WAKES) {
           if (seen.speed < wake.speed) continue;
@@ -589,6 +706,60 @@ export class Details {
         this.emit(r, i, book, "engine_smoke", this.emitter[0]!, this.emitter[1]!, this.emitter[2]!, NaN);
       }
     }
+  }
+
+  /**
+   * A planing hull's bow sheet at a spray socket at (x, surface, z) on its `side`: thrown low, outward and a little
+   * forward, larger and faster the further past its planing speed it goes, and harder on the outside of a turn.
+   */
+  private bow(r: RemoteSample, i: number, book: Book, x: number, surface: number, z: number, side: number, outside: number, speed: number, beat: number): void {
+    const v = book.vehicle;
+    // Low poly keeps a hull's drops alone.
+    if (this.bowSheet < 0 || v?.movement !== "boat" || !this.tier?.lit) return;
+    const past = speed / v.spec.planingSpeed;
+    // Under its planing speed a hull throws half as often.
+    if (past < BOW_FROM || (past < 1 && beat % 2 === 1)) return;
+    const yaw = this.machine.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    let nx = rx * side + fx * 0.55, ny = 0.9, nz = rz * side + fz * 0.55;
+    const l = Math.hypot(nx, ny, nz);
+    nx /= l; ny /= l; nz /= l;
+    // Harder and larger on the outside of a turn, softer on the inside.
+    const size = Math.min(2, Math.max(0.6, 0.5 + 0.6 * past)) * (1 + 0.3 * outside), fast = Math.min(1.7, Math.max(0.5, 0.35 + 0.5 * past)) * (1 + 0.42 * outside);
+    const seed = (Math.imul(r.id[i]!, 2654435761) ^ Math.imul(beat, 0x9e3779b1) ^ (side > 0 ? 0x51 : 0xa3)) >>> 0;
+    const most = HULL_SHARE * BURST_SHARE * this.tier.details.fill;
+    const more = outside > 0.3 ? 1 : 0;
+    this.carried[0] = fx * speed;
+    this.carried[2] = fz * speed;
+    this.burst(this.bowSheet, x, surface + 0.12, z, nx, ny, nz, seed, size, (past > 1.3 ? 2 : 1) + more, -1, Number.NaN, most, fast, 1, size);
+    // Spray off the sheet, which shows from every side where a sheet seen edge on does not.
+    if (this.bowSpray >= 0) this.burst(this.bowSpray, x, surface + 0.12, z, nx, ny, nz, seed ^ 0x5a, size, 1 + more, -1, Number.NaN, most, 0.7 * fast, 1, size);
+    this.carried.fill(0);
+  }
+
+  /** The rooster tail a jet ski or an outboard throws up behind it at speed, from each of its drives. */
+  private tail(r: RemoteSample, i: number, book: Book, hf: Heightfield, speed: number, beat: number): void {
+    const v = book.vehicle;
+    if (this.tailFan < 0 || v?.movement !== "boat" || !this.tier?.lit || !(v.family === "pwc" || v.outboard || v.spec.outboard)) return;
+    const past = speed / v.spec.planingSpeed;
+    if (past < TAIL_FROM || speed >= 60) return;
+    const yaw = this.machine.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    let nx = -fx * 0.55, ny = 0.85, nz = -fz * 0.55;
+    const l = Math.hypot(nx, ny, nz);
+    nx /= l; ny /= l; nz /= l;
+    const fast = Math.min(1.8, Math.max(0.8, speed / 9)), wide = Math.min(2.4, 1.1 * fast);
+    this.carried[0] = fx * speed;
+    this.carried[2] = fz * speed;
+    boatDrives(v.spec).forEach((drive, k) => {
+      const at = drive.propeller.at;
+      this.emitter[0] = at[0]; this.emitter[1] = at[1]; this.emitter[2] = at[2];
+      vehiclePoint(this.machine, this.emitter, this.emitter);
+      const x = this.emitter[0]!, z = this.emitter[2]!, surface = hf.waterAt(x, z);
+      if (!Number.isFinite(surface) || surface <= hf.heightAt(x, z) + 0.1 || Math.abs(this.emitter[1]! - surface) > 0.8) return;
+      const seed = (Math.imul(r.id[i]!, 2654435761) ^ Math.imul(beat, 0x85ebca6b) ^ (k + 1)) >>> 0;
+      const most = HULL_SHARE * BURST_SHARE * this.tier!.details.fill;
+      this.burst(this.tailFan, x, surface + 0.05, z, nx, ny, nz, seed, Math.min(1.6, fast), past > 1.8 ? 2 : 1, -1, Number.NaN, most, fast, 1, wide);
+    });
+    this.carried.fill(0);
   }
 
   /** Queues the answers of the machine `i` (machinery) to `occasion` at a place, those from `socket` alone where it is given. */
@@ -865,7 +1036,7 @@ export class Details {
       }
       const shade = 1 + e.vary * (rng.float() * 2 - 1);
       pool.colourA[i] = this.paint(e, picture.regions[0]!, h, book, colour, shade, tinted);
-      pool.colourB[i] = this.paint(e, picture.regions[1]!, h, book, colour, shade, tinted);
+      pool.colourB[i] = e.water ? Math.floor(rng.float() * 256) : this.paint(e, picture.regions[1]!, h, book, colour, shade, tinted);
     }
     return e.pass === "blend" ? n * share : 0;
   }
@@ -908,6 +1079,8 @@ export class Details {
       for (let i = 0; i < pool.count; i++) {
         const e = this.effects[pool.effect[i]!]!;
         if ((e.pass === "blend") !== (pass === 1) || (this.muting && this.muted[pool.effect[i]!] === 1)) continue;
+        // Water that falls back into water is gone into it.
+        if (e.water && pool.landed[i]! >= 0) continue;
         const half = pool.size[i]! * (e.grow === 1 ? 1 : 1 + (e.grow - 1) * ease(pool.age[i]! / pool.end[i]!)) * 0.5;
         const x = pool.x[i]! - cx;
         const y = pool.y[i]! - cy;
@@ -941,8 +1114,14 @@ export class Details {
         out[o + DETAIL.middle + 2] = z;
         const width = half * e.aspect * pool.widthScale[i]!;
         if (e.face === "streak" && !lying) {
-          // Along the way it flies, and across that as the eye sees it.
+          // Along the way it flies, and across that as the eye sees it; water along the way it flies from what threw it.
           let ax = pool.vx[i]!, ay = pool.vy[i]!, az = pool.vz[i]!;
+          if (this.thrown[pool.effect[i]!] === 1) {
+            const l = i * 6;
+            ax -= pool.lying[l]!;
+            ay -= pool.lying[l + 1]!;
+            az -= pool.lying[l + 2]!;
+          }
           const al = Math.hypot(ax, ay, az);
           if (al < 1e-3) {
             ax = 0;
@@ -952,6 +1131,14 @@ export class Details {
             ax /= al;
             ay /= al;
             az /= al;
+          }
+          if (e.water) {
+            // Water stands as a wall does, rising or falling, and turns over at the top without a jump; a streak of spray less so.
+            ay = Math.abs(ay) + (e.water === "sheet" ? SHEET_STAND : SPRAY_STAND);
+            const l = Math.hypot(ax, ay, az);
+            ax /= l;
+            ay /= l;
+            az /= l;
           }
           let bx = y * az - z * ay, by = z * ax - x * az, bz = x * ay - y * ax;
           const bl = Math.hypot(bx, by, bz);
@@ -999,7 +1186,9 @@ export class Details {
         out[o + DETAIL.floor] = lying && e.thick ? -1e6 : floor - cy;
         words[o + DETAIL.colourA] = pool.colourA[i]!;
         // A thick puff tears as it ages: its second colour's second byte, over its seed.
-        words[o + DETAIL.colourB] = e.thick && !lying ? (pool.colourB[i]! & 255) | (Math.round(255 * TEAR_MOST * Math.min(1, Math.max(0, (pool.age[i]! / pool.end[i]! - TEAR_FROM) / (1 - TEAR_FROM)))) << 8) : pool.colourB[i]!;
+        words[o + DETAIL.colourB] = e.thick && !lying ? (pool.colourB[i]! & 255) | (Math.round(255 * TEAR_MOST * Math.min(1, Math.max(0, (pool.age[i]! / pool.end[i]! - TEAR_FROM) / (1 - TEAR_FROM)))) << 8)
+          // Water's second byte is how far through its life it is, which tears a sheet and thins a spray.
+          : e.water ? ((pool.colourB[i]! & 0xff00ff) | (Math.round(255 * Math.min(1, pool.age[i]! / pool.end[i]!)) << 8)) >>> 0 : pool.colourB[i]!;
         words[o + DETAIL.misc] = (pool.cell[i]! | (pool.flags[i]! << 8) | (Math.round(shows * 255) << 16) | (pool.grey[i]! << 24)) >>> 0;
         tags[n] = this.muted[pool.effect[i]!]!;
         if (pass === 0) cut++;

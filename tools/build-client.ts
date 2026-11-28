@@ -17,6 +17,8 @@ import { SKY_MATERIAL } from "../client/core/render/atmosphere.ts";
 import { FAR_MESH, farColours } from "../client/core/render/far.ts";
 import { SLOT_EDGE_MESH, SLOT_SQUARE_MESH, SLOT_TRIANGLE_MESH, SLOT_VERTEX_MESH } from "../client/core/render/passes/ghost.ts";
 import { skyFile, theSky } from "../client/core/render/sky.ts";
+import { SPLASH_MESHES } from "../client/core/render/splash-meshes.ts";
+import { BOOKS, CARD_MESH, FLIPBOOK_PREFIX } from "../client/core/render/splash-flipbook.ts";
 import { WATER_MATERIAL } from "../client/core/render/water.ts";
 import { WORLD_GENERATED_CONTENT } from "../content/client-generated.ts";
 import { CORE_CONTENT } from "../content/core.ts";
@@ -79,7 +81,7 @@ export { withoutNotes };
  */
 export function paging(reg: Registry, pack: Pack): { bootSurfaces: ReadonlySet<string>; boot: (id: string) => boolean; place: (id: string) => readonly [number, number] } {
   const has = (asset: string, id: string): boolean => asset === "mesh" && pack.meshIndex.has(id);
-  const boot = new Set([MISSING_MESH, WATER_MESH, BEAM_MESH, FAR_MESH, "core:fire_cone", "core:fire_lobe", SLOT_EDGE_MESH, SLOT_SQUARE_MESH, SLOT_VERTEX_MESH, SLOT_TRIANGLE_MESH]);
+  const boot = new Set([MISSING_MESH, WATER_MESH, BEAM_MESH, FAR_MESH, "core:fire_cone", "core:fire_lobe", ...SPLASH_MESHES, CARD_MESH, SLOT_EDGE_MESH, SLOT_SQUARE_MESH, SLOT_VERTEX_MESH, SLOT_TRIANGLE_MESH]);
   const bootSurfaces = new Set<string>();
   const places = new Map<string, readonly [number, number]>();
   const kinds = new Map<string, number>();
@@ -122,7 +124,7 @@ export function paging(reg: Registry, pack: Pack): { bootSurfaces: ReadonlySet<s
 }
 
 /** The materials the client finds by name, whose rows what it reads first holds: the world's finishes, the sky's, the water's and the facades' atlases. */
-export const NAMED_MATERIALS: ReadonlySet<string> = new Set([...SURFACE_NAMES.map(surfaceMaterial), ...MASK_MATERIALS, SKY_MATERIAL, WATER_MATERIAL, ...FACADE_MATERIALS]);
+export const NAMED_MATERIALS: ReadonlySet<string> = new Set([...SURFACE_NAMES.map(surfaceMaterial), ...MASK_MATERIALS, SKY_MATERIAL, WATER_MATERIAL, ...BOOKS.map((b) => `${FLIPBOOK_PREFIX}${b.name}`), ...FACADE_MATERIALS]);
 
 /** The colour far blocks draw each palette colour in, from every piece's coarsest level in the whole pack, bound as a scene binds it. */
 function wholeFarColours(reg: Registry, pack: Pack): number[] {

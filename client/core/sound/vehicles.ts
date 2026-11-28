@@ -29,6 +29,7 @@ const K_WASH_WATER = cueKey("vehicle/wash/water");
 const K_CABIN = cueKey("vehicle/cabin");
 const K_HULL_SLOW = cueKey("vehicle/hull/slow");
 const K_HULL_FAST = cueKey("vehicle/hull/fast");
+const K_SLAM = cueKey("vehicle/slam");
 const K_BOOST = cueKey("vehicle/thruster/boost");
 const K_BURST = cueKey("vehicle/thruster/burst");
 /** Downwash is heard from this height over what is under the rotor down to it, from this share of rotor speed. */
@@ -175,6 +176,8 @@ export class VehicleSounds {
         this.burst.set(id, burst);
       } else if (!car) {
         const afloat = wet && Math.abs(y - water) < AFLOAT, fast = share >= HULL_FAST;
+        // A hull's slam off a wave (water hits, splashes.ts) is held while it runs near.
+        if (d < NEAR && on) want(owner, K_SLAM, d);
         place(base + 5, owner, K_HULL_SLOW, x, water, z, 1, afloat && !fast, false);
         place(base + 6, owner, K_HULL_FAST, x, water, z, Math.min(1, share), afloat && fast, false);
       }

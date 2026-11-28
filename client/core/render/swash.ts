@@ -1,4 +1,6 @@
 // A shore wave follows the depth contours. The nominal surface is high water; the drained strip still has a thin wet film.
+import type { Heightfield } from "../../../shared/world/heightfield.ts";
+import { bankWash, shoreBank, type Bank } from "./bank.ts";
 import { WATER_PHASE } from "./packet.ts";
 
 const smooth = (lo: number, hi: number, v: number) => {
@@ -71,3 +73,27 @@ void beachWash(vec2 p, vec2 grad, float fine, float dist, inout float depth, out
   lace = 1.-gain*(.52-.39*crest-.06*scallop);
   depth = d;
 }`;
+
+const phases = new Float32Array(WATER_PHASE + 2);
+const bank: Bank = { soft: 0, built: 0, still: 0, muddy: 0, grade: 0 };
+const corners = [0, 0, 0, 0], tints = [0, 0, 0, 0];
+
+/**
+ * The water's depth over the ground at (x, z) as the beach's wash leaves it at `seconds` of the scene's clock (as the
+ * water pass draws it), under a surface at `level`, `dist` metres from the eye: less than the depth to the level while a
+ * wave draws back. Read from the heightfield where the shader reads its pictures of it, with the window's whole share.
+ */
+export function washDepth(hf: Heightfield, x: number, z: number, level: number, seconds: number, dist: number): number {
+  const depth = level - hf.heightAt(x, z);
+  if (depth <= 0 || depth >= 1.1 || dist >= 110) return depth;
+  const cell = hf.cell, i = Math.min(hf.nx - 2, Math.max(0, Math.floor(x / cell))), j = Math.min(hf.nz - 2, Math.max(0, Math.floor(z / cell)));
+  for (let k = 0; k < 4; k++) {
+    corners[k] = hf.sample(i + (k & 1), j + (k >> 1));
+    tints[k] = hf.tintOf(i + (k & 1), j + (k >> 1));
+  }
+  shoreBank(corners, tints, x / cell - i, z / cell - j, level, cell, 1, 1, bank);
+  // The bed's fall in depth a metre, as the shader takes it from its neighbours.
+  const d = 0.5, gx = (hf.heightAt(x - d, z) - hf.heightAt(x + d, z)) / (2 * d), gz = (hf.heightAt(x, z - d) - hf.heightAt(x, z + d)) / (2 * d);
+  swashFrame(phases, 0, 0, seconds);
+  return beachWash(phases, x, z, depth, bankWash(bank), gx, gz, dist).depth;
+}

@@ -2,7 +2,7 @@
 // the place of a branch for each program, which is written out here to hold them to it.
 import { expect, test } from "bun:test";
 import { HAND_FAR, HAND_NEAR } from "../../client/core/render/hand.ts";
-import { DRAW_BENT, DRAW_BLEND, DRAW_CUTOUT, DRAW_EMISSIVE, DRAW_FIRE, DRAW_GROUND, DRAW_HEAT_SHIFT, DRAW_NEAR, DRAW_ONE_BONE, DRAW_ORB, DRAW_PLAIN, DRAW_PRINTED, DRAW_SCREENS, DRAW_PULLED, DRAW_RANGED, DRAW_SIZED, DRAW_SKINNED, DRAW_SKYLINE, DRAW_TEXTURED, DRAW_TWO_SIDED, DRAW_WATER, FramePacket, WATER_MARK_COUNT } from "../../client/core/render/packet.ts";
+import { DRAW_BENT, DRAW_BLEND, DRAW_CUTOUT, DRAW_EMISSIVE, DRAW_FIRE, DRAW_GROUND, DRAW_HEAT_SHIFT, DRAW_NEAR, DRAW_ONE_BONE, DRAW_ORB, DRAW_PLAIN, DRAW_PRINTED, DRAW_SCREENS, DRAW_PULLED, DRAW_RANGED, DRAW_SIZED, DRAW_SKINNED, DRAW_SKYLINE, DRAW_FLIPBOOK, DRAW_SPLASH, DRAW_TEXTURED, DRAW_TWO_SIDED, DRAW_WATER, FramePacket, WATER_MARK_COUNT } from "../../client/core/render/packet.ts";
 import { CHOICE, HAS_SPLIT, IS_LAYERED, PROGRAM, PROGRAMS, drawProgram } from "../../client/core/render/programs.ts";
 import type { PackMaterial } from "../../shared/pack/pack.ts";
 import { HAIR } from "../../content/street-finishes.ts";
@@ -12,6 +12,9 @@ function branches(p: FramePacket, d: number, material: PackMaterial | undefined)
   const flags = p.drawFlags[d]!;
   // A screen on a prop names no mesh: its quads are its program's alone.
   if ((flags & DRAW_SCREENS) !== 0) return PROGRAM.screens;
+  // Water thrown up is fire's bit with both faces shown, and its own program's.
+  if ((flags & DRAW_FLIPBOOK) === DRAW_FLIPBOOK) return PROGRAM.flipbook;
+  if ((flags & DRAW_SPLASH) === DRAW_SPLASH) return PROGRAM.splash;
   // Fire is its own, whatever else its draw says.
   if ((flags & DRAW_FIRE) !== 0) return PROGRAM.fire;
   // An orb's screen is its own program's, whatever its shell's mesh would be drawn with.

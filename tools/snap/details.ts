@@ -10,6 +10,7 @@ import { ACT_SWING, HOLD_TOOL } from "../../shared/sim/weapon.ts";
 import { GROUNDS } from "../../shared/pack/details.ts";
 import { groundAt } from "../../client/core/details/ground.ts";
 import type { FramePacket } from "../../client/core/render/packet.ts";
+import { WaterHitRing, WaterHits } from "../../client/core/water-hits.ts";
 import type { ProvingView } from "../snap.ts";
 
 export const DETAIL_SEQUENCES = ["land", "thrown", "struck", "down", "death", "up", "splash", "flock", "fight"] as const;
@@ -57,6 +58,8 @@ export interface Playing {
 export function playDetails(view: ProvingView, which: string, w: number, h: number, opts: Playing = {}): Sequence {
   const { settle = () => {}, zoom = 1, moments = MOMENTS, rows = 2, each } = opts;
   const { reg, hf, remote: r, scene, cam, raster } = view;
+  // A splash is a plunge the water hits find, as the app's frame finds them.
+  const hits = new WaterHits(scene.waterHits ?? (scene.waterHits = new WaterHitRing()));
   const kind = reg.index.get("core:dodo")!;
   const survivor = reg.index.get("core:survivor")!;
   // A grassy spot beyond the plaza, or for a splash the water's edge.
@@ -176,6 +179,7 @@ export function playDetails(view: ProvingView, which: string, w: number, h: numb
           for (let n = 0; n < r.count; n++) r.id[n] = r.id[n]! + 1;
         }
       }
+      hits.frame(reg, hf, r, null, -1, scene.characters.fallen, cam.x, cam.y, cam.z, scene.now);
       const p = scene.build(cam, r);
       const moment = t >= moments[next]!;
       if (moment || p.uploads.length + p.drops.length + p.assetUploads.length + p.assetDrops.length + p.texUploads.length + p.texDrops.length > 0) raster.render(p);

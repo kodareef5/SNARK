@@ -14,6 +14,7 @@ import { STANCE_STAND, stanceHeight } from "../../shared/sim/character.ts";
 import { FLIGHT_TICKS, HITSCAN_RANGE, WATER_SPEED, flyEnd, flyStep, launchSpeed, piece, type Flight } from "../../shared/sim/projectiles.ts";
 import { TICK_DT, TICK_RATE } from "../../shared/coords.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
+import type { Heightfield } from "../../shared/world/heightfield.ts";
 import { HIT_NONE, HIT_STRUCTURE, castWorld, lookDirection, rayBox, rayHit } from "../../shared/world/ray.ts";
 import { bodyAlong, seaHere } from "../../shared/world/water.ts";
 import { shotDir } from "../../shared/sim/aim.ts";
@@ -61,6 +62,8 @@ const AHEAD = 0.7;
 const BELOW = 0.1;
 /** Longest tracer drawn, in metres. */
 const TRACER_REACH = 300;
+/** Metres a second a tracer is told crossing the water at: a rifle round's, about. */
+const HITSCAN_SPEED = 400;
 /** Milliseconds a round that goes off is kept, once it has met something here, for the blast that ends it. */
 export const AWAIT_MS = 500;
 /** Metres over which a round drawn from its gun's muzzle comes onto its true path, which starts at its shooter's eye. */
@@ -106,6 +109,8 @@ interface Flying extends Flight {
   met: boolean;
   gone: boolean;
   splash: boolean;
+  /** The free part of its next piece ends at the water's surface. */
+  water: boolean;
   /** It has just left, and its first piece has not been tested against the bodies drawn. */
   fresh: boolean;
   fieldRef: number;
@@ -189,6 +194,9 @@ export class Shots {
   reg: Registry;
   /** Where what flies and goes off is drawn alight, which the scene gives. */
   fire: Blasts | null = null;
+  /** Told where a round that is not a rocket crosses the water's surface, going at (vx, vy, vz) (water-hits.ts). */
+  onWater: ((x: number, y: number, z: number, vx: number, vy: number, vz: number, ammo: number) => void) | null = null;
+  private hf: Heightfield | null = null;
   /** The bodies as last drawn, for where a gun's muzzle is. `draw` keeps the one it is given. */
   private drawn: Characters | null = null;
   private readonly dir = [0, 0, 0];
@@ -241,6 +249,7 @@ export class Shots {
 
   absorb(session: ClientSession, world: CollisionWorld, nowMs: number, remote: RemoteSample | null = null): void {
     this.bodiesSorted = false;
+    this.hf = world.hf;
     const reg = this.reg;
     const d = this.dir;
     // Its own gun's silencer is on its own books.
@@ -274,7 +283,7 @@ export class Shots {
       if (full <= 0) {
         const reach = this.castTracer(world, s.x, s.y, s.z, d, true, remote, nowMs);
         if (!silenced) this.flash(s.x + d[0]! * AHEAD, s.y - BELOW + d[1]! * AHEAD, s.z + d[2]! * AHEAD, nowMs);
-        this.line(s.x + d[0]! * AHEAD, s.y - BELOW + d[1]! * AHEAD, s.z + d[2]! * AHEAD, s.x + d[0]! * reach, s.y + d[1]! * reach, s.z + d[2]! * reach, nowMs);
+        this.line(s.x + d[0]! * AHEAD, s.y - BELOW + d[1]! * AHEAD, s.z + d[2]! * AHEAD, s.x + d[0]! * reach, s.y + d[1]! * reach, s.z + d[2]! * reach, nowMs, s.ammo);
       } else {
         const speed = launchSpeed(full, s.draw);
         const wet = reg.weapon[s.weapon]?.wet ?? false;
@@ -331,7 +340,7 @@ export class Shots {
           this.flash(ev.x + dx * k, ev.y - BELOW + dy * k, ev.z + dz * k, nowMs);
         }
         this.terminalContact(world, ev.x, ev.y, ev.z, ev.vx, ev.vy, ev.vz, nowMs);
-        this.line(ev.x, ev.y, ev.z, ev.vx, ev.vy, ev.vz, nowMs);
+        this.line(ev.x, ev.y, ev.z, ev.vx, ev.vy, ev.vz, nowMs, ev.item);
       }
     }
     events.length = kept;
@@ -459,7 +468,7 @@ export class Shots {
     }
     const f: Flying = {
       x, y, z, vx, vy, vz, bore, gravity: reg.ammoGravity[ammo]!, mesh, ammo, left: FLIGHT_TICKS, age: 0, flown: 0, reach: reg.ammoReach[ammo]!, sx: x, sz: z,
-      own: mine, wet, under: y < world.hf.waterAt(x, z), clear: 0, lead: 0, met: false, gone: false, splash: false, fresh: !rocket,
+      own: mine, wet, under: y < world.hf.waterAt(x, z), clear: 0, lead: 0, met: false, gone: false, splash: false, water: false, fresh: !rocket,
       fieldRef: -1, fieldNx: 0, fieldNz: 0, rocket, id, key: id, lit: false, ox: 0, oy: 0, oz: 0, waits: 0,
     };
     const flame = reg.ammoFlame[ammo]!;
@@ -579,7 +588,7 @@ export class Shots {
     let length = piece.length;
     const { x, y, z, dx, dy, dz } = piece;
     f.fieldRef = -1;
-    f.met = f.splash = false;
+    f.met = f.splash = f.water = false;
     // The piece that reaches its reach is cut there, as the server cuts it.
     f.gone = !(length > 0) || (f.reach > 0 && f.flown + length >= f.reach);
     if (f.gone) length = length > 0 ? Math.max(0, f.reach - f.flown) : 0;
@@ -600,6 +609,7 @@ export class Shots {
     if (wet) {
       f.met = !f.wet;
       f.splash = f.wet;
+      f.water = true;
     }
     if (whole && length > 0 && castWorld(world, x, y, z, dx, dy, dz, length) !== HIT_NONE) {
       length = rayHit.t;
@@ -609,7 +619,7 @@ export class Shots {
         f.fieldNz = rayHit.nz;
       }
       f.met = true;
-      f.splash = false;
+      f.splash = f.water = false;
     }
     f.clear = length;
     // One that goes on into the water flies its whole piece, as the server moves it.
@@ -632,7 +642,7 @@ export class Shots {
     f.clear = length;
     if (length < f.lead) f.lead = length;
     f.met = true;
-    f.splash = false;
+    f.splash = f.water = false;
   }
 
   private bodyReach(own: boolean, near: boolean, sx: number, sz: number, x: number, y: number, z: number, dx: number, dy: number, dz: number, length: number, remote: RemoteSample | null): number {
@@ -697,6 +707,7 @@ export class Shots {
       const ex = x + dx * f.clear, ey = y + dy * f.clear, ez = z + dz * f.clear;
       if (this.nearImpact(ex, ey, ez)) this.tekImpacts.hit(world.structs, f.fieldRef, ex, ey, ez, f.fieldNx, f.fieldNz, dx, dy, dz, nowMs);
     }
+    if (f.water && !f.rocket) this.onWater?.(piece.x + piece.dx * f.clear, piece.y + piece.dy * f.clear, piece.z + piece.dz * f.clear, f.vx, f.vy, f.vz, f.ammo);
     if (f.rocket && (f.met || f.gone)) {
       if (f.met) this.ended(piece.x, piece.y, piece.z, piece.dx, piece.dy, piece.dz, nowMs);
       f.x = piece.x + piece.dx * f.clear;
@@ -732,12 +743,14 @@ export class Shots {
     return true;
   }
 
-  private line(x: number, y: number, z: number, ex: number, ey: number, ez: number, nowMs: number): void {
+  private line(x: number, y: number, z: number, ex: number, ey: number, ez: number, nowMs: number, ammo = -1): void {
     const dx = ex - x;
     const dy = ey - y;
     const dz = ez - z;
     const length = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (!(length > 0.01)) return;
+    const wet = this.onWater && this.hf ? surfaceAlong(this.hf, x, y, z, dx / length, dy / length, dz / length, length) : Infinity;
+    if (wet < Infinity) this.onWater!(x + (dx * wet) / length, y + (dy * wet) / length, z + (dz * wet) / length, (dx / length) * HITSCAN_SPEED, (dy / length) * HITSCAN_SPEED, (dz / length) * HITSCAN_SPEED, ammo);
     if (this.tracers.length >= MAX_TRACERS) this.tracers.shift();
     this.ended(x, y, z, dx / length, dy / length, dz / length, nowMs);
     this.tracers.push({ x, y, z, dx: dx / length, dy: dy / length, dz: dz / length, length: length > TRACER_REACH ? TRACER_REACH : length, until: nowMs + TRACER_MS });
@@ -943,4 +956,12 @@ export class Shots {
     if (this.tracerMesh < 0) return;
     for (const t of this.tracers) if (!ch.loose(p, this.tracerMesh, t.x - cam.x, t.y - cam.y, t.z - cam.z, t.dx, t.dy, t.dz, t.length)) return;
   }
+}
+
+/** Metres along (dx, dy, dz) from (x, y, z), within `length`, to the first water surface it goes down through, or Infinity. */
+function surfaceAlong(hf: Heightfield, x: number, y: number, z: number, dx: number, dy: number, dz: number, length: number): number {
+  const sea = hf.seaLevel;
+  const t = y > sea && y + dy * length <= sea && seaHere(hf.water, x + (dx * (sea - y)) / dy, z + (dz * (sea - y)) / dy) ? (sea - y) / dy : Infinity;
+  const lake = bodyAlong(hf.water, x, y, z, dx, dy, dz, length);
+  return lake <= length && lake < t ? lake : t;
 }
