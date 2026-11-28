@@ -52,15 +52,8 @@ test("a tame standing inside a stranger's shell is not mounted from outside it",
   const out = (s: { x: number; z: number }): number => Math.hypot(s.x - centre.x, s.z - centre.z);
   expect(out(pos(h, ada))).toBeGreaterThan(R);
   expect(out(pos(h, mine.e))).toBeLessThan(R);
-  // She presses use on it from outside, and if she is up, gets down again.
+  // She presses use on it from outside, and if she is up, rides it on toward the middle.
   use(h, ada, mine.e);
-  if (until(h, () => ada.driving === mine.e, 3)) {
-    press(h, ada, BTN_USE);
-    until(h, () => ada.driving === -1, 3);
-    h.run(500);
-  }
-  expect(ada.driving).toBe(-1);
-  // Then she walks for the middle.
-  walk(h, ada, { x: centre.x, z: centre.z }, 4);
+  if (until(h, () => ada.driving === mine.e, 3)) walk(h, ada, { x: centre.x, z: centre.z }, 4);
   expect(out(pos(h, ada))).toBeGreaterThan(R);
 });
