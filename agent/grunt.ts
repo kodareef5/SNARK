@@ -10,17 +10,20 @@
 import type { GameWorld, WorldEvent } from "../grunt/endpoint.ts";
 import type {
   Action, Building, Capabilities, ChatLine, Craftable, EmoteSpec, FormSpec, Plan, EntitiesChannel, Entity, FocusChannel, Interruption, InventoryChannel, MapChannel,
-  RejectCode, SelfChannel, Slot, TerrainChannel,
+  MapMark, MapReference, RejectCode, SelfChannel, Slot, Team, TerrainChannel,
 } from "../grunt/protocol.ts";
 import { ownIndex } from "../client/core/session.ts";
-import type { ItemDef } from "../shared/content/defs.ts";
+import type { ItemDef, SpeciesDef } from "../shared/content/defs.ts";
 import { TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE, SESSION_ALIVE } from "../shared/net/protocol.ts";
-import { BTN_CROUCH, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, STAMINA_UNITS } from "../shared/sim/character.ts";
+import { BTN_CROUCH, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, MF_ROOTED, STAMINA_UNITS } from "../shared/sim/character.ts";
 import { V_FOOD, V_HEALTH, V_WATER } from "../shared/sim/vitals.ts";
 import type { Answer } from "./mcp.ts";
 import { observe, shortName } from "./observe.ts";
 import { focusOf } from "./focus.ts";
 import { MapRaster } from "./map.ts";
+import { WAYPOINT_KINDS } from "../shared/world/course.ts";
+import { latOf, lonOf, xOfLon, zOfLat } from "../shared/world/coords.ts";
+import { MARK_MATE } from "../shared/world/tactical.ts";
 import { EMOTES, EMOTE_NUMBER, emoteOf } from "../shared/anim/emotes.ts";
 import { emoteClips } from "../shared/anim/emote-clips.ts";
 import { AnimState } from "../shared/anim/pose.ts";
@@ -195,6 +198,9 @@ export class SnarkWorld implements GameWorld {
           const name = EMOTES.find((e) => e.name.toLowerCase() === inv[2])?.id ?? inv[3]!;
           this.event("invited", { from: this.idOfName(inv[1]!) ?? inv[1]!, name, with: inv[3]! });
         }
+        // A tribe's invitation, as server/tribes.ts says it.
+        const team = /^(.+?) invites you to join (.+?)\. Type "tribe accept"/.exec(l.text);
+        if (team) this.event("team_invite", { team: team[2]!, by: team[1]!, ...(this.idOfName(team[1]!) ? { by_id: this.idOfName(team[1]!) } : {}) });
         this.event("notice", { text: l.text, level: "info" });
         continue;
       }
@@ -302,6 +308,13 @@ export class SnarkWorld implements GameWorld {
       }
       case "plan":
         return this.plan(command, index, a, instant);
+      case "team":
+        return this.call(command, index, "tribe", { do: a.op });
+      case "mark": {
+        if (a.op === "remove") return this.call(command, index, "pin", { remove: a.id });
+        const [x, z] = toG(a.at[0], a.at[1]);
+        return this.call(command, index, "pin", { kind: a.kind, x, z, ...(a.label ? { label: a.label } : {}), shared: a.shared !== false });
+      }
       default:
         return "unknown_control";
     }
@@ -382,6 +395,13 @@ export class SnarkWorld implements GameWorld {
   }
 
   /** Following: go_to the target, again and again, as long as asked; a little variation in how near it keeps. */
+  /** Metres to a body in view, by its id; Infinity when it is not in view. */
+  private away(id: string): number {
+    const r = this.agent.remote, b = this.s.own, n = Number(id.slice(1));
+    for (let i = 0; i < r.count; i++) if (r.id[i] === n) return Math.hypot(r.x[i]! - b.x, r.z[i]! - b.z);
+    return Infinity;
+  }
+
   private follow(command: string, index: number, a: Extract<Action, { control: "assist" }>): RejectCode | null {
     this.endTask("replaced");
     const id = ++this.tasks;
@@ -397,8 +417,8 @@ export class SnarkWorld implements GameWorld {
           result = "lost";
           break;
         }
-        // Waiting: a moment before following on.
-        await this.sleep(600 + Math.random() * 1200);
+        // Waiting a moment before following on, unless the one followed is already off again.
+        if (this.away(a.target) <= far) await this.sleep(600 + Math.random() * 1200);
       }
       if (this.task?.id !== id) return;
       this.task = null;
@@ -710,9 +730,34 @@ export class SnarkWorld implements GameWorld {
       id: this.me.id, name: this.me.name, alive: this.me.alive, pos: [x, b.y, z], yaw: wrap(-s.ownYaw), pitch: 0, vel: [0, 0, 0],
       on: ride >= 0 ? "mount" : b.y - (s.world?.hf.heightAt(b.x, b.z) ?? b.y) > 1.5 ? "air" : "ground",
       held: heldItem ? { item: shortName(s.registry.ids[heldItem]), slot: s.held } : null,
-      mount: ride >= 0 ? `e${ride}` : null, status: [],
-      vitals: { health: v(V_HEALTH), stamina: [b.stamina / STAMINA_UNITS, b.staminaMax], food: v(V_FOOD), water: v(V_WATER) },
+      mount: ride >= 0 ? `e${ride}` : null, status: s.driving < 0 && (b.mflags & MF_ROOTED) !== 0 ? ["overloaded"] : [],
+      vitals: { health: v(V_HEALTH), stamina: [b.stamina / STAMINA_UNITS, b.staminaMax], food: v(V_FOOD), water: v(V_WATER), weight: this.load() },
+      ...(s.world ? { map_ref: `${latOf(s.world.hf.dims, b.z).toFixed(1)} ${lonOf(s.world.hf.dims, b.x).toFixed(1)}` } : {}),
+      team: this.team(),
     } as unknown as SelfChannel;
+  }
+
+  /**
+   * Kilograms carried, and the most it carries before it cannot move: its species' base, since a client is not told the
+   * levels put into weight; what it carries, when the server holds it rooted short of that.
+   */
+  private load(): [number, number] {
+    const s = this.s, reg = s.registry, inv = s.inventory;
+    let kg = 0;
+    for (let k = 0; inv && k < inv.cap; k++) if (inv.item[k]) kg += (reg.weight[inv.item[k]!] ?? 0) * inv.count[k]!;
+    const base = (reg.defs[s.ownKind] as SpeciesDef | undefined)?.stats?.weight?.[0] ?? 100;
+    const rooted = s.driving < 0 && (s.own.mflags & MF_ROOTED) !== 0;
+    return [Math.round(kg * 10) / 10, Math.round((rooted ? Math.min(base, kg) : kg > base ? kg / 0.9 : base) * 10) / 10];
+  }
+
+  /** The survivor's tribe, as the protocol's team. */
+  private team(): Team {
+    const t = this.s.tribe;
+    return {
+      name: t.name || null,
+      members: t.members.map((m) => ({ name: m.name, online: m.online, leader: m.owner })),
+      ...(t.invite ? { invite: { team: t.invite, by: t.inviteBy } } : {}),
+    };
   }
 
   /** The things about, from the agent's own view of them (agent/observe.ts), as protocol entities. */
@@ -780,7 +825,21 @@ export class SnarkWorld implements GameWorld {
   }
 
   mapChannel(cell?: number, radius?: number): MapChannel | null {
-    return (this.map ??= new MapRaster(this.s)).channel(cell, radius);
+    const ch = (this.map ??= new MapRaster(this.s)).channel(cell, radius);
+    const s = this.s;
+    if (!ch || !s.world) return ch;
+    const d = s.world.hf.dims;
+    const marks: MapMark[] = s.pins.map((p) => {
+      const [x, z] = toG(p.x, p.z);
+      return { id: `p${p.id}`, kind: WAYPOINT_KINDS[p.kind] ?? "go", x, z, ...(p.label ? { label: p.label } : {}), ...(p.author ? { by: p.author } : {}), mine: p.mine, shared: p.shared };
+    });
+    const m = s.tactical.marks;
+    const mates: [number, number][] = [];
+    for (let i = 0; i < m.count; i++) if (m.kind[i] === MARK_MATE && i !== m.self) mates.push(toG(m.x[i]!, m.z[i]!).map((v) => Math.round(v)) as [number, number]);
+    // The map screen's two numbers: the first counts south, the second east, from its top left.
+    const [ox, oz] = toG(xOfLon(d, 0), zOfLat(d, 0));
+    const reference: MapReference = { about: "two numbers, as the map screen gives them and players say them: the first counts south, the second east, from the map's top left", unit: zOfLat(d, 0) - zOfLat(d, 1), origin: [ox, oz], axes: ["south", "east"] };
+    return { ...ch, marks, mates, reference };
   }
   private map: MapRaster | null = null;
 
@@ -817,7 +876,7 @@ export class SnarkWorld implements GameWorld {
     let weight = 0;
     for (const sl of slots) weight += (reg.weight[reg.index.get(`core:${sl.item}`) ?? 0] ?? 0) * sl.count;
     return {
-      slots, capacity: inv?.cap ?? 0, weight: [Math.round(weight * 10) / 10, 1e9],
+      slots, capacity: inv?.cap ?? 0, weight: [Math.round(weight * 10) / 10, this.load()[1]],
       hotbar: Array.from({ length: 10 }, (_, i) => (inv && inv.hotbar >= 0 ? inv.hotbar + i : null)),
       open: s.open ? { id: this.openedId ?? "open", slots: slotsOf(s.open.inventory), capacity: s.open.inventory.cap, name: s.open.name } : null,
       craftable, crafting: s.progress.jobs.map((j) => ({ item: shortName(reg.ids[j.item]), left: j.left, ready_in_s: 0 })),

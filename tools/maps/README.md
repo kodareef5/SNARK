@@ -1,6 +1,20 @@
-# Maps v2
+# City maps
 
-A city's map from a small folder of what people wrote. The plan and its reasons: [maps v2](../../planning/workstreams/maps-v2.md).
+A city's map is built from a small folder of what people wrote, in `assets/source/maps/<city>/`,
+and public data. Five cities ship: Miami, Tampa, Las Vegas, Los Angeles and San Francisco.
+
+## Build a shipped city
+
+```sh
+bun run media kit miami        # the city's prepared data, from the map-kits release
+bun tools/maps/city.ts miami   # makes var/maps/miami.snmap
+bun server/main.ts --dev --map var/maps/miami.snmap
+```
+
+The kit holds every stage's output but the last, so this needs only Bun. A stage whose code
+changed since the kit was packed runs again, and may need the Python environment below.
+
+## Make a new city
 
 ```sh
 bun tools/maps/new-city.ts chicago "Chicago" -87.6298,41.8781   # a city.json round its centre
@@ -12,7 +26,8 @@ bun tools/maps/city.ts chicago --only build      # one stage, whether or not its
 bun tools/maps/city.ts chicago --bounds w,s,e,n  # another cut, up to the vocabulary, to compare with diff-layers.ts
 ```
 
-The Python steps need `tools/mapdata/.venv` (Python 3.12 with OpenSSL; on Ubuntu `apt install python3.12-venv`):
+The Python stages need `tools/mapdata/.venv`: Python 3.12 with OpenSSL (on Ubuntu,
+`apt install python3.12-venv`).
 
 ```sh
 python3.12 -m venv tools/mapdata/.venv
@@ -25,14 +40,14 @@ tools/mapdata/.venv/bin/pip install -r tools/maps/requirements.txt
 
 | File | Holds |
 | --- | --- |
-| `city.json` | `"v": 2`, `name`, `label`, `centre` (the city's projection, fixed for its life) and `bounds` (the cut: west, south, east and north in metres from the centre, on chunk edges, which fall 32 m off a multiple of 64; up to 255 chunks a side). Then only what differs from [defaults.json](defaults.json) and [sources.json](sources.json): the elevation project (`dem`), the coastal model (`bathymetry`), how footprints are split (`footprints.split_*`), `succession`, `canopy`, `future` (broken spans and wrecks), `world` (spawn places, obelisks, landmarks, the port), `ruins` (budgets) and `height_zero_m`. Two facts a city records so a wider cut cannot turn them: `height_units` ("metres" or "feet", what OpenStreetMap's bare heights are) and `ruins.budgets.maxHeight` (its tallest building). The stages propose both and stop when the evidence disagrees |
+| `city.json` | `"v": 2`, `name`, `label`, `centre` (the city's projection, fixed for its life) and `bounds` (the cut: west, south, east and north in metres from the centre, on chunk edges, which fall 32 m off a multiple of 64; up to 255 chunks a side). Then only what differs from [defaults.json](defaults.json) and [sources.json](sources.json). It also records two facts a wider cut must not change: `height_units` (whether OpenStreetMap's bare heights are metres or feet) and `ruins.budgets.maxHeight` (the tallest building). The stages propose both and stop when the evidence disagrees |
 | `rules.json` | The city's rule tables over [rules/tables.json](rules/tables.json), key by key: its own recipes, categories, surge (`event`), sight corridors, choices. The rest of the rule library is [tools/mapworld/rules](../mapworld/rules/README.md) |
 | `places.json`, `compositions.json` | Named places and the shapes built on them. A place names its building by OpenStreetMap way (`osm_way`, a relation's id negative) or by a point in it (`at`, longitude and latitude), which the build finds again whatever the download or split does; one it cannot find stops the vocabulary stage |
 | `heights.json` | Reviewed building heights where the sources are wrong (Aria on the Bay is 163 m, not 8.4): each a `name`, a point in the building (`at`), what to `set` (`height_m`, `levels`, `height_from`), and its `reason` and `sources`. The labels stage sets them; one on no building stops it |
 | `world.json` | The districts as drawn (name, style, how tall, a ring of longitudes and latitudes) and the spawn points as placed. The world stage keeps them and proposes districts and spawn points only for the ground they leave, so a bigger cut grows round them |
-| `streets/*.jsonl` | The street overlay: one entry a line, a street's type or any field of its section for an OpenStreetMap way, a point, a line or an area in longitude and latitude, with its reason, over what the rules (`tools/mapworld/rules/streets.json`, and this city's `rules.json` `streets`) make of it. The build reads them alone, whatever the order of the files and their lines, and stops on one that matches no street and on two as particular that set one field differently with no `priority` between them. How to write one, and the loop to check it: [streets](../../planning/workstreams/streets.md) |
+| `streets/*.jsonl` | The street overlay: one entry a line, a street's type or any field of its section for an OpenStreetMap way, a point, a line or an area in longitude and latitude, with its reason, over what the rules (`tools/mapworld/rules/streets.json`, and this city's `rules.json` `streets`) make of it. The build reads them alone, whatever the order of the files and their lines, and stops on one that matches no street and on two as particular that set one field differently with no `priority` between them. |
 | `look/` | Cameras and routes for judging the city by eye |
-| `art/map.png` | The map screen's picture, once artist has painted it (below) |
+| `art/map.png` | The map screen's picture, once it is painted (below). No city has one yet |
 
 Nothing a person writes is kept in a map's own metres or by a source's row number, so a new cut, a re-download or a
 new split leaves it where it was: points and areas are longitude and latitude, buildings are OpenStreetMap ways, and
@@ -66,38 +81,39 @@ An authored file or a file of `look/` taken out of the city's folder is taken ou
 The downloads are a build's: keep them on a machine that does map work and fetch them again elsewhere. A 16 km cut
 holds several gigabytes of them; `du -sh var/mapdata/*` says what each city keeps, and an old cut's folder can go.
 
-## Building a city without its downloads: kits
+## Kits: sharing a city without its downloads
 
-For the pinned GitHub release, run `bun run media kit <city>` and then `bun tools/maps/city.ts <city>`. The installer fetches only the selected kit and verifies its checksum. Prepared stages whose code has not changed are reused, and the final build needs only Bun. Install the Python environment above when changing a Python stage or starting a new cut.
+A kit is a cut's work folder without `raw/` and `reports/`, but with `raw/osm/all.json` (the
+world stage reads it) and the stages' keys. Keys are inputs and code, never paths, so at the
+kit's commit every stage but the build is done.
 
-A newer kit for the same cut replaces its prepared layers together. The installer keeps the entire previous cut,
-including local edits and reports, under `var/mapdata/<city>/previous-kits/` and prints its path. A cut created
-from source stays in place. City builds and kit installs share the city's lock.
+- An edit to the build's code (`tools/mapworld`, `tools/map`, the shared world code) builds
+  again from the kit alone.
+- An edit to a stage that reads the downloads (its `reads` in `STAGES`) makes `city.ts` fetch
+  them first.
+- The kit keeps `downloads.json`. A source fetched with other bytes runs again from the first
+  stage that reads it, or stops a `--from` or `--only` run that starts after it.
+- A kit made at another commit still unpacks; the stages whose code differs run again. Make
+  kits again after a change to a stage before the build.
 
-A machine that works on what the build makes of a city (buildings, furniture, the look) needs the prepared layers, not
-the downloads. The machine that holds the downloads packs the cities' kits into its `var/kits` and gives them over
-http; another machine downloads them and builds. Kits stay out of git: on a branch they would come with every clone
-and fetch of the repository, 1.4 GB again each time they are made.
+A newer kit for the same cut replaces its prepared layers together. The installer keeps the
+whole previous cut, local edits and reports included, under
+`var/mapdata/<city>/previous-kits/`, and prints its path. A cut built from source stays in
+place. City builds and kit installs share the city's lock.
+
+Kits stay out of Git, since they would come with every clone. Besides the release, a machine
+with the downloads can hand kits to others over HTTP:
 
 ```sh
-bun tools/maps/kit.ts pack all     # on the machine with the downloads: var/kits/<city>-<cut>.tar.gz (0.2 to 0.4 GB) and index.json
-bun tools/maps/kit.ts fetch <url>  # elsewhere: every kit the url lists, held to its hash, unpacked into var/mapdata
-bun tools/maps/city.ts miami       # every stage but the build unchanged; the build makes var/maps/miami.snmap
+bun tools/maps/kit.ts pack all     # var/kits/<city>-<cut>.tar.gz (0.2 to 0.4 GB) and index.json
+bun tools/maps/kit.ts serve        # var/kits, read-only, on 127.0.0.1:8455
+bun tools/maps/kit.ts fetch <url>  # elsewhere: every kit the URL lists, checked against its hash, into var/mapdata
+bun tools/maps/kit.ts unpack <file>
 ```
 
-`kit.ts serve` gives var/kits read-only on 127.0.0.1:8455 (pm2 `snark-kits` on the map server), and a free Cloudflare
-quick tunnel shows it (pm2 `snark-kits-tunnel`: `cloudflared tunnel --url http://127.0.0.1:8455`); its
-`https://….trycloudflare.com` address is in that process's log and changes when it restarts. A kit already downloaded
-and whole is not downloaded again.
-`unpack <file>` takes one kit by hand.
-
-A kit is the cut's work folder less `raw/` and `reports/`, with `raw/osm/all.json` kept for the world stage, and the
-stages' keys. Keys are inputs and code, never paths, so at the kit's commit every stage but the build is done; an edit
-to the build's code (`tools/mapworld`, `tools/map`, the shared world code) builds again from the kit alone. An edit that
-reaches a stage reading the downloads (a stage's `reads` in `STAGES`) makes `city.ts` fetch them first. The kit keeps
-`downloads.json`, each download's size and SHA-256: a source fetched with other bytes (a newer extract at the same URL)
-runs again from the first stage that reads it, or stops a `--from` or `--only` run that starts after it. A kit made at another commit
-still unpacks: the stages whose code differs run again. Make kits again after a change to a stage before the build.
+A quick Cloudflare tunnel (`cloudflared tunnel --url http://127.0.0.1:8455`) makes `serve`
+reachable from outside; its address is in the tunnel's log and changes when it restarts. A
+kit already downloaded and whole is not downloaded again.
 
 ## The cities' transfer terminals
 
@@ -119,27 +135,30 @@ The shared parking rules in `tools/mapworld/rules/default.json` mix district bus
 
 ## Before a city is published: its picture
 
-A map has one painted picture, from the top, as wide and deep as the map and north up, for the map screen (Miami's
-85 painted tiles at four zooms retired with v2: the game never loaded them). `bun tools/maps/art.ts <city>` draws the
-reference it is painted over, the built map's ground as the game colours it, and a brief for artist into
-`var/mapdata/<city>/current/art/`. artist's picture, checked against the reference for coasts and roads, is the one
-art file the city keeps: `assets/source/maps/<city>/art/map.png`.
+A map has one painted picture for the map screen: from the top, north up, as wide and deep as
+the map. `bun tools/maps/art.ts <city>` writes the reference it is painted over (the built
+map's ground as the game colours it) and a brief for the art agent into
+`var/mapdata/<city>/current/art/`. The painted picture, checked against the reference for
+coasts and roads, is the one art file the city keeps: `assets/source/maps/<city>/art/map.png`.
 
 ## Comparing two builds
 
 `bun tools/maps/diff.ts a.snmap b.snmap --near x,z --list` compares two built maps part by part on the lattice, and
 `bun tools/maps/diff-layers.ts <work folder> <work folder>` two cuts' 2 m layers away from the smaller's edge. A place
 holds the same layers and pieces whatever cut is made round it; an edit changes its own sector's parts, its overview's
-tops and the head ([maps v3](../../planning/workstreams/maps-v3.md)).
+tops and the head.
 
-`bun tools/maps/local-gate.ts <city>` holds the generator to that. At each of three places (the city's middle, one at
-the shore, one inland; `--places N` for more of its spread of nine, `--only` by name) it cuts two nested rectangles,
-takes one footprint and one pool out of the outer, and builds the three, one at a time, each once 15 GB of memory is
-free: about ten minutes. It exits 1 if anything differs 600 m or more inside the inner's edge, or from both edits: a
-part, and below the parts a static piece, a sample of the ground's height, a vehicle, spawn point, region or landmark of the head, or a street stretch as
-the build reported it (`unlike.ts`). A footprint goes from the list, the 2 m mask and the labels, as the stages would
-have left it out. Found aircraft are told and not failed: they are still picked over the whole map. Run it after any change under `tools/mapworld`: a list compacted under kept places, a count over the
-whole map or a distance with no bound passes every test and still moves pieces kilometres from an edit.
+`bun tools/maps/local-gate.ts <city>` holds the generator to that. Run it after any change
+under `tools/mapworld`. A list compacted under kept places, a count over the whole map or a
+distance with no bound passes every test and still moves pieces kilometres from an edit.
+
+At three places (the middle, the shore, inland) it cuts two nested rectangles, takes one
+footprint and one pool out of the outer, and builds the three, one at a time, each once 15 GB of
+memory is free. That takes about ten minutes. It exits 1 if anything differs 600 m or more
+inside the inner's edge, or from both edits: a part, a static piece, a ground height, a
+vehicle, a spawn point, a region, a landmark, or a street stretch as the build reported it
+(`unlike.ts`). Found aircraft are reported but not failed, since they are picked over the whole
+map. `--places N` tries more of its nine places, and `--only` names one.
 
 ## Adding to it
 

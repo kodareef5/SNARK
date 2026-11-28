@@ -1,23 +1,19 @@
 # Gameplay content
 
-Immutable definitions for species, items, and structures, as TypeScript data.
-`core.ts` holds the core pack: the survivor, a placeholder grazer, the graybox
-structures of the proving ground, and two items.
+Definitions of everything in the world, as TypeScript data: species, items, structures,
+vehicles, foods, spawns, maps. `core.ts` gathers them into the core pack, `CORE_PACK`.
 
-Every definition is of a class. The classes, what each must and may declare,
-and the core pack by class are in the generated
-[catalogue](../planning/reference/catalogue.md).
+Each definition has an id of the form `namespace:name` and belongs to a class. The
+[catalogue](../planning/reference/catalogue.md) lists the classes, what each must and may
+declare, and every core definition. `bun run catalogue` writes it.
 
-A definition has a stable id of the form `namespace:name`. Systems read numbers
-from the compiled registry; none branches on an id.
+Packs stack. A later pack may extend a definition, define templates, or override fields of
+an earlier pack's definition. It may define new ids only in its own namespace. Stacking is
+resolved once, into a flat list (`shared/content/packs.ts`).
 
-Packs stack. A later pack may extend a definition, define templates, or override
-a field of an earlier pack's definition, and may define ids only in its own
-namespace. See `shared/content/packs.ts` and the
-[gameplay data model](../planning/architecture/gameplay-model.md).
+Code reads a definition's numbers from the compiled registry. Prefer that to comparing ids.
 
-A definition's `mesh` is `box` (a graybox generated from its collider) or the id
-of a mesh in an asset pack. Colors are palette indices
-(`shared/pack/palette.ts`).
+A definition's `mesh` is `box` (a graybox made from its collider) or the id of a mesh in an
+asset pack. Colours are palette indices (`shared/pack/palette.ts`).
 
-Content imports only types from `shared`. No scripts, no packages.
+Content imports only from `shared`. No packages.

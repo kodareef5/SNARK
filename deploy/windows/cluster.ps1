@@ -15,7 +15,7 @@ another file. Commands:
   uninstall  Stops it and removes the task.
 
 Logs are in var\logs\<ClusterId>: cluster.log says what was started, what exited and what was started again; each world,
-the front and the tunnel write <name>.out.log and <name>.err.log, and the logs of their last ten runs are kept in old\.
+the front and the tunnel write <name>.out.log and <name>.err.log, and the logs of their last five runs are kept in old\.
 
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\cluster.ps1 run
@@ -247,7 +247,7 @@ function Invoke-Run {
     }
     $items = @($all | Where-Object {
       if ($_.Kind -ne 'world' -or (Test-Path $_.Map)) { return $true }
-      Write-Log "$($_.Name) left out: $($_.Map) does not exist (bun tools/mapworld/build.ts $($_.Name))"
+      Write-Log "$($_.Name) left out: $($_.Map) does not exist (build it on a Mac or Linux machine with bun tools/maps/city.ts $($_.Name), and copy it here)"
       $false
     })
     if (-not (Test-Path (Join-Path $Root 'client\dist\wiki\index.html'))) { Write-Log '/wiki/ is not found until bun run wiki builds it' }
@@ -258,7 +258,7 @@ function Invoke-Run {
       foreach ($item in $items) {
         if ($item.Process -and $item.Process.HasExited) {
           $ran = (Get-Date) - $item.Started
-          # Started again at once after a long run; after a short one, twice as long as last time, up to 5 minutes.
+          # Started again after 5 s following a long run; after a short one, twice as long as last time, up to 5 minutes.
           $item.Delay = if ($ran.TotalMinutes -ge 10) { 5 } else { [Math]::Min([Math]::Max($item.Delay * 2, 5), 300) }
           Write-Log ('{0} exited with code {1} after {2}; starting it again in {3} s' -f $item.Name, $item.Process.ExitCode, (Format-Span $ran), $item.Delay)
           $item.Process = $null

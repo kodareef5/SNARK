@@ -16,8 +16,8 @@ export function startupBudget(hint?: ConnectionHint): number {
   return constrainedConnection(hint) ? 0 : (hint?.downlink ?? 0) >= 4 ? 4 * MIB : 3 * MIB;
 }
 
-export function survivorPreview(hint: ConnectionHint | undefined, hidden: boolean, requested: boolean): boolean {
-  return !hidden && (requested || !constrainedConnection(hint));
+export function survivorPreview(hint: ConnectionHint | undefined, hidden: boolean, requested: boolean, creating = false): boolean {
+  return !hidden && (requested || (!creating && !constrainedConnection(hint)));
 }
 
 interface FileJob {

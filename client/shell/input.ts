@@ -73,6 +73,4 @@ export function bindInput(canvas: HTMLCanvasElement, app: App): void {
     if (locked() && app.ui.wantsPointerLock) { mouse.add(e.button); app.mouseButton(e.button, true); }
   });
   addEventListener("mouseup", e => { if (mouse.delete(e.button)) app.mouseButton(e.button, false); });
-  // The right button is the secondary action, not a menu.
-  canvas.addEventListener("contextmenu", e => e.preventDefault());
 }

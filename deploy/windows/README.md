@@ -3,8 +3,8 @@
 `cluster.ps1` runs a cluster on one Windows machine with every world at a path of
 one address, and keeps it running. It starts again whatever exits. It stops
 every world the way that lets it save. With `install`, Windows starts it all at
-boot. It needs Windows PowerShell 5.1, which every Windows Server since 2016
-has, and Bun; nothing else is installed.
+boot. It needs Windows PowerShell 5.1 and Bun. Installing the art needs Python 3, and a
+tunnel needs `cloudflared`.
 
 ## The address
 
@@ -29,23 +29,27 @@ browser -> tunnel or proxy -> front, 127.0.0.1:8787 -> /miami/...              -
                                                     -> /, /wiki/, /source/     -> any world
 ```
 
-[Every world at one address](../../planning/reference/operators.md#every-world-at-one-address)
-in the operator's guide says how the paths are answered.
 
 ## Set it up
 
 From the repository's root, in PowerShell:
 
-1. Build the client, each map the cluster runs, and the wiki:
+1. Install the art and build the client and the wiki:
 
    ```powershell
+   bun install --frozen-lockfile
+   bun run media art
    bun run build
-   bun tools/mapworld/build.ts miami --release      # and each other map in the cluster's file
    bun run wiki
    ```
 
-2. Copy the example and change what differs: the cluster's id, the config
-   folder, the worlds and their ports, the tunnel. `var` is not in git.
+   The map pipeline does not run on Windows yet. Build each city on a Mac or Linux machine
+   (`bun run media kit miami`, then `bun tools/maps/city.ts miami`) and copy
+   `var/maps/<city>.snmap` here.
+
+2. Copy the example and change what differs: the cluster's id, the settings folder, the
+   worlds and their ports, the tunnel. `var` is not in git. Keep `ServerConfig` set: left
+   empty, everyone who joins has cheats. `RepositoryUrl` goes in that settings folder.
 
    ```powershell
    Copy-Item deploy\windows\cluster.example.psd1 var\cluster.psd1
@@ -103,8 +107,8 @@ is none. `-Config` names another, and `install` keeps the name it is given.
   `TUNNEL_TOKEN`. Neither appears on a command line.
 - **Logs.** All are in `var\logs\<cluster id>`. `cluster.log` records what
   started, what exited and when, and what was started again. Each program
-  writes `<name>.out.log` and `<name>.err.log`, and `old\` keeps the logs of
-  its last ten runs.
+  writes `<name>.out.log` and `<name>.err.log`, and `old\` keeps those of its
+  last five runs. `cluster.log` is never rotated.
 
 ## Things worth knowing
 
@@ -133,5 +137,6 @@ is none. `-Config` names another, and `install` keeps the name it is given.
   the firewall must allow `FrontPort`.
 - **Updating.** `cluster.ps1 stop`, then `git pull`, `bun run build`, the maps
   that changed and `bun run wiki`, then `cluster.ps1 start`. Players' pages wait
-  the update out and come back by themselves. A change to the
-  client alone needs no restart: the worlds read `client/dist` on every request.
+  out the update and come back by themselves. The worlds serve a rebuilt client at
+  once, but a world refuses pages built from different `shared/`, `server/` or
+  `client/core/` code than it started with. After any such change, restart.

@@ -20,12 +20,11 @@ const S_RIM_PARENT = S_RIM_NAME + 1;
 
 /** What the shelf draws from, which the rims set each frame (HotbarModel.dockBelt). */
 export interface BeltView {
-  /** The slot at the shelf's middle, and how far the shelf has slid with the thumb. */
+  /** The fractional slot at the middle of the shelf. */
   phase: number;
-  shift: number;
   /** 0 at rest, 1 raised under a thumb. */
   lift: number;
-  /** Where the thumb is along the shelf, or null. */
+  /** The position where the drag began, or null while the shelf rests. */
   focus: number | null;
   preview: number;
   /** Another rim is in use. */
@@ -57,7 +56,7 @@ function beltShape(f: UiFrame) {
   const u = f.unit, W = f.width * u, H = f.height * u;
   const w = W < H ? Math.min(W * .82, 528) : H <= 540 ? Math.min(W * .63, 560) : Math.min(W * .71, 800);
   const pitch = clamp(w * .066, 44, 50);
-  return { w, pitch, travel: clamp(w / 9.3, 49, 80), left: W / 2 - w / 2, foot: H - f.bottom * u, reach: (w < 390 ? 2.55 : 3.55) * pitch };
+  return { w, pitch, left: W / 2 - w / 2, foot: H - f.bottom * u, reach: (w < 390 ? 2.55 : 3.55) * pitch };
 }
 
 /** The shelf and what stands on it. Each picture's box (KEY_HOTBAR + 3i) is what a thumb presses. */
@@ -65,10 +64,10 @@ export function drawBelt(f: UiFrame, m: HotbarModel): void {
   const u = f.unit, { w, pitch, left, foot, reach } = beltShape(f), n = m.hotbar.length;
   const view = m.dockBelt, lift = view?.lift ?? 0, dim = view?.dim ? .38 : 1;
   const half = Math.min(w / 2 - 2, reach + 12 * lift);
-  const phase = (view?.phase ?? Math.max(0, m.held)) - (view?.shift ?? 0) / pitch;
+  const phase = view?.phase ?? Math.max(0, m.held);
   const focus = view?.focus ?? w / 2 + turn(phase, view?.preview ?? Math.max(0, m.held), n) * pitch;
   const high = 8 + 10 * lift;
-  repaint(shelf, 2 * half, high, `${half.toFixed(1)}/${high.toFixed(1)}`, (c) => paintShelf(c, 2 * half, high));
+  repaint(shelf, 384, 18, "shelf", (c) => paintShelf(c, 384, 18));
   painted(f, KEY_HOTBAR_RAIL, IMAGE_SHELF, shelf, left + w / 2 - half, foot - 3 - high, 2 * half, high, (.67 + .33 * lift) * dim);
   let nameX = focus, nameFoot = 0;
   for (let i = 0; i < n; i++) {
@@ -159,7 +158,7 @@ interface Contact {
   scrub: boolean; out: boolean; centre: boolean; dy: number;
   // The fan and the shelf.
   axis: "" | "x" | "y"; depth: number; group: number; leaf: number; family: number; child: number; isHub: boolean;
-  origin: number; local: number; offset: number;
+  offset: number;
 }
 
 /** How long a thumb rests on the rim before its key goes down, in milliseconds. A quicker tap is a press and release. */
@@ -170,7 +169,7 @@ export class TouchRims {
   /** The rim in use, if any. */
   mode: Side | null = null;
   /** The slot under a thumb on the shelf, or -1. */
-  preview = -1;
+  get preview(): number { return this.view.preview; }
   private contact: Contact | null = null;
   private clock = -1;
   private now = 0;
@@ -189,8 +188,8 @@ export class TouchRims {
   private pressed = 0;
   private openness = 0; private level = 0; private fanDrop = 0; private placed = false; private ease = 1;
   // The shelf.
-  private belt = 0; private beltTo = 0; private lift = 0; private shift = 0; private kept = 0; private heldSeen = -2;
-  private readonly view: BeltView = { phase: 0, shift: 0, lift: 0, focus: null, preview: -1, dim: false };
+  private lift = 0; private kept = 0; private heldSeen = -2;
+  private readonly view: BeltView = { phase: 0, lift: 0, focus: null, preview: -1, dim: false };
   private readonly wheelGlass = glass();
   private readonly fanGlass = glass();
 
@@ -205,7 +204,7 @@ export class TouchRims {
   reset(): void {
     this.shut();
     this.pressed = 0;
-    this.reveal = this.revealV = this.openness = this.level = this.lift = this.shift = 0;
+    this.reveal = this.revealV = this.openness = this.level = this.lift = 0;
     this.phase = this.phaseTo; this.phaseV = 0;
     this.rootPhase = this.rootTo; this.leafPhase = this.leafTo;
     this.clock = -1; this.placed = false;
@@ -213,7 +212,8 @@ export class TouchRims {
 
   /** Lets go and shuts what is open; the rims settle back on their springs. */
   shut(h?: RimHost): void {
-    this.contact = null; this.mode = null; this.preview = -1;
+    this.contact = null; this.mode = null;
+    this.view.focus = null; this.view.preview = -1;
     this.letKey();
     this.target = 0; this.releaseAt = 0;
     const stations = h?.menu().length ?? 0;
@@ -256,16 +256,14 @@ export class TouchRims {
     if (slots && this.mode !== "bottom") {
       // The shelf rests on what is in hand, and where the hand is empty, on what it last held.
       if (held !== this.heldSeen) { this.heldSeen = held; if (held >= 0) this.kept = held; }
-      this.beltTo = this.belt + turn(this.belt, this.kept, slots);
+      this.view.phase = near(this.view.phase, this.view.phase + turn(this.view.phase, this.kept, slots));
     }
-    this.belt = near(this.belt, this.beltTo);
     this.rootPhase = near(this.rootPhase, this.rootTo);
     this.leafPhase = near(this.leafPhase, this.leafTo);
     this.openness = near(this.openness, this.depth >= 0 ? 1 : 0);
     this.level = near(this.level, this.depth === 1 ? 1 : 0);
     this.lift = near(this.lift, this.mode === "bottom" ? 1 : 0);
     this.pressed = near(this.pressed, d?.host === "action" && d.depth < 0 && this.depth < 0 ? 1 : 0);
-    this.shift = near(this.shift, d?.host === "bottom" ? d.local - d.origin : 0);
   }
 
   private side(key: number, h: RimHost): Side | null {
@@ -295,7 +293,7 @@ export class TouchRims {
       wasOpen: this.mode === "left", phase: this.phase, station: -1, hub: false, first: Math.atan2(py - this.cy, px - this.cx), last: null, travel: 0,
       scrub: false, out: false, centre: false, dy: 0,
       axis: "", depth: this.depth, group: this.group, leaf: this.leaf, family: -1, child: -1, isHub: key === h.hubs + 3,
-      origin: 0, local: 0, offset: 0,
+      offset: 0,
     };
     const station = key - h.leaves, inRing = station >= 0 && station < 40;
     if (side === "left") {
@@ -307,11 +305,11 @@ export class TouchRims {
       else if (inRing) c.family = station;
     } else {
       const b = beltShape(f), slots = HOTBAR_SLOTS, slot = key - h.slots;
-      c.local = c.origin = px - b.left;
-      c.phase = this.beltTo;
-      c.offset = turn(this.beltTo, slot, slots);
+      c.phase = this.view.phase;
+      this.view.focus = px - b.left;
+      c.offset = turn(c.phase, slot, slots);
       this.mode = "bottom";
-      this.preview = slot;
+      this.view.preview = slot;
     }
     this.contact = c;
     // A keyboard's click on a node comes with no place and no release.
@@ -350,10 +348,8 @@ export class TouchRims {
     d.moved = true;
     if (d.host === "bottom") {
       if (d.axis !== "x") return;
-      const b = beltShape(f), reach = Math.min(b.w / 2, b.reach) - 26;
-      d.local = clamp(d.origin + dx, b.w / 2 - reach, b.w / 2 + reach);
-      this.beltTo = d.phase - dx / b.travel;
-      this.preview = wrap(Math.round(this.beltTo + d.offset), HOTBAR_SLOTS);
+      this.view.phase = d.phase - dx / beltShape(f).pitch;
+      this.view.preview = wrap(Math.round(this.view.phase + d.offset), HOTBAR_SLOTS);
       return;
     }
     const families = h.families().length;
@@ -394,7 +390,7 @@ export class TouchRims {
       return;
     }
     if (d.host === "bottom") {
-      const slots = HOTBAR_SLOTS, chosen = wrap(Math.round(this.beltTo + d.offset), slots);
+      const chosen = this.preview;
       // A thumb that leaves the shelf's row puts nothing in hand.
       if (d.axis === "y" || Math.abs(dy) > 38) return this.shut(h);
       this.kept = chosen;
@@ -476,9 +472,7 @@ export class TouchRims {
   play(f: UiFrame, now: number, h: RimHost, m: HotbarModel): void {
     this.step(now, m.held, m.hotbar.length, h);
     const d = this.contact, v = this.view;
-    v.phase = this.belt; v.shift = this.shift; v.lift = this.lift;
-    v.focus = d?.host === "bottom" ? d.local : null;
-    v.preview = this.mode === "bottom" ? this.preview : -1;
+    v.lift = this.lift;
     v.dim = this.mode !== null && this.mode !== "bottom";
     m.dockBelt = v;
     m.dockPreview = v.preview;

@@ -6,16 +6,15 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { CLOSED_BAD_CONTENT } from "../client/core/session.ts";
 import { CORE_CONTENT } from "../content/core.ts";
 import { compileContent } from "../shared/content/registry.ts";
 import type { ClusterList } from "../client/core/travel.ts";
-import { CMD_RESPAWN, CMD_TRAVEL, KEY_BYTES, SESSION_ALIVE, REJECT_CONTENT, REJECT_DENIED, REJECT_FULL, REJECT_KICKED, REJECT_NAME, REJECT_PASSWORD, REJECT_TRAVEL, REJECT_VERSION } from "../shared/net/protocol.ts";
+import { CMD_RESPAWN, CMD_TRAVEL, KEY_BYTES, SESSION_ALIVE, REJECT_FULL, REJECT_TRAVEL } from "../shared/net/protocol.ts";
 import { Mcp, type Answer, type ToolHost } from "./mcp.ts";
 import { GUIDE } from "./guide.ts";
 import { RESOURCES } from "./lookup.ts";
 import { joinServer } from "./join.ts";
-import { Agent, INSTRUCTIONS, toolDefs } from "./tools.ts";
+import { Agent, INSTRUCTIONS, closedWords, toolDefs } from "./tools.ts";
 import { TRAVEL_DEFS, nearestTerminal, riseAt, serverNamed, socketOf } from "./travel.ts";
 
 export interface Args {
@@ -65,20 +64,6 @@ export function fileUrl(url: string, file: string): string {
 }
 
 const RETRY_MS = 5000;
-/** Why a session closed. -1 and -2 are ClientSession's own: the link dropped, and the map is not one this client has. */
-const CLOSED: Record<number, string> = {
-  [-1]: "the connection closed",
-  [-2]: "the server runs a map or a protocol this build does not have",
-  [CLOSED_BAD_CONTENT]: "this build's content is not the server's",
-  [REJECT_VERSION]: "the server speaks another protocol version",
-  [REJECT_CONTENT]: "this build's content or clips are not the server's",
-  [REJECT_FULL]: "the server is full",
-  [REJECT_NAME]: "the name is in use or not allowed",
-  [REJECT_DENIED]: "the server refused the login: the name belongs to another key, or it lets nobody in now",
-  [REJECT_KICKED]: "kicked",
-  [REJECT_PASSWORD]: "the server asks a password, and SNARK_PASSWORD was not it",
-};
-
 async function main(): Promise<void> {
   // Standard output carries the protocol and nothing else.
   console.log = console.error;
@@ -145,7 +130,7 @@ async function main(): Promise<void> {
       retryAt = 0;
       return;
     }
-    down = reason === REJECT_TRAVEL ? `turned away: ${agent.session.closeText}` : `not connected: ${CLOSED[reason] ?? `reason ${reason}`}`;
+    down = reason === REJECT_TRAVEL ? `turned away: ${agent.session.closeText}` : `not connected: ${closedWords(reason, agent.session.closeText)}`;
     console.error(down);
     agent = null;
     // A dropped link or a full server may mend. The other reasons will be the same next time.
