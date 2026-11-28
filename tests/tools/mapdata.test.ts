@@ -264,20 +264,20 @@ print(own_height({'building:levels': '24'}, 26.0, True, 'metres'), own_height({}
 `).trim()).toBe("(12.0, 'levels', 3.0, True)\n(3.8, 'usa_structures', 4.0, True)\n(96.0, 'levels', 24.0, False) (26.0, 'usa_structures', None, False) (None, None, None, False)");
 });
 
-test("a canopy's ground is cut out of its footprint and a tower in its podium is cut first", () => {
+test("a canopy's ground is cut out of its footprint, a tower in its podium is cut first", () => {
   expect(python(`
 from shapely.geometry import box
 from split import cut
 rule = {'split_cover': 0.6}
 tags = {1: {'building': 'retail', 'height': '4'}, 2: {'building': 'roof'}, 3: {'building': 'yes', 'height': '20'}, 4: {'building': 'yes', 'height': '120'}, 5: {'building': 'yes', 'building:min_level': '2'}}
-g, pieces = cut(box(0, 0, 40, 20), [(1, box(0, 0, 20, 20)), (2, box(20, 0, 40, 20)), (5, box(0, 10, 40, 14))], tags, rule)
-print(round(g.area), g.bounds, pieces, cut(box(0, 0, 20, 10), [(2, box(0, 0, 20, 10))], tags, rule))
+g, pieces, whole = cut(box(0, 0, 40, 20), [(1, box(0, 0, 20, 20)), (2, box(20, 0, 40, 20)), (5, box(0, 10, 40, 14))], tags, rule)
+print(round(g.area), g.bounds, pieces, whole, cut(box(0, 0, 20, 10), [(2, box(0, 0, 20, 10))], tags, rule))
 podium = [(3, box(0, 0, 60, 60)), (4, box(20, 20, 40, 40))]
-print([(w, round(p.area), h) for w, p, h in cut(box(0, 0, 60, 60), podium, tags, rule)[1]], cut(box(0, 0, 60, 60), podium, tags, {**rule, 'split_taller_first': False})[1])
-`).trim()).toBe("400 (0.0, 0.0, 20.0, 20.0) [] (None, [])\n[(3, 3200, None), (4, 400, 3)] []");
+print([(w, round(p.area), h) for w, p, h in cut(box(0, 0, 60, 60), podium, tags, rule)[1]], cut(box(0, 0, 60, 60), podium, tags, {**rule, 'split_taller_first': False})[1:])
+`).trim()).toBe("400 (0.0, 0.0, 20.0, 20.0) [] 1 (None, [], None)\n[(3, 3200, None), (4, 400, 3)] ([], 3)");
 });
 
-test("labels join outlines by overlap: a podium's tower is its part, a corner's bay its own", () => {
+test("labels join outlines by overlap; a piece takes its parent's survey unless a tower's", () => {
   const root = mkdtempSync(join(tmpdir(), "snark-labels-"));
   try {
     expect(python(`
@@ -291,13 +291,20 @@ for d in ('base', 'blocks', 'raw/osm'): (root / d).mkdir(parents=True)
 (root / 'city.json').write_text(json.dumps({'height_units': 'metres', 'footprints': {}}))
 box = lambda x0, y0, x1, y1: [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]
 ell = [[100, 0], [160, 0], [160, 20], [120, 20], [120, 60], [100, 60], [100, 0]]
-feet = {1: [box(0, 0, 60, 60)], 2: [ell], 3: [box(125, 25, 160, 60)], 6: [box(300, 0, 400, 100), box(410, 0, 414, 4)], 7: [box(416, 0, 440, 4)], 8: [box(500, 0, 520, 20), box(530, 0, 550, 20)]}
+feet = {1: [box(0, 0, 60, 60)], 2: [ell], 3: [box(125, 25, 160, 60)], 6: [box(300, 0, 400, 100), box(410, 0, 414, 4)], 7: [box(416, 0, 440, 4)], 8: [box(500, 0, 520, 20), box(530, 0, 550, 20)],
+        501: [box(600, 0, 620, 20)], 502: [box(620, 0, 660, 20)], 511: [box(700, 0, 720, 20)], 512: [box(720, 0, 800, 40)], 513: [box(760, 10, 780, 30)]}
+# Pieces of split footprints, their survey their parent's: a tower the survey measured beside a podium, and a tower the
+# survey missed on its podium, with another standing in it.
+pieces = {501: (50, 91), 502: (50, 92), 511: (51, 93), 512: (51, 94), 513: (51, 95)}
+props = lambda k: {'id': k, **({'parent': pieces[k][0], 'osm_way': pieces[k][1]} if k in pieces else {}), **({'host': 94} if k == 513 else {})}
 geo = lambda rings: {'type': 'Polygon', 'coordinates': [rings[0]]} if len(rings) == 1 else {'type': 'MultiPolygon', 'coordinates': [[r] for r in rings]}
-(root / 'base/buildings.geojson').write_text(json.dumps({'type': 'FeatureCollection', 'features': [{'type': 'Feature', 'geometry': geo(r), 'properties': {'id': k}} for k, r in feet.items()]}))
-(root / 'base/buildings_attributes.json').write_text(json.dumps({'fields': ['OBJECTID', 'HEIGHT', 'OCC_CLS', 'PRIM_OCC'], 'rows': [[k, 20, None, None] for k in feet]}))
+(root / 'base/buildings.geojson').write_text(json.dumps({'type': 'FeatureCollection', 'features': [{'type': 'Feature', 'geometry': geo(r), 'properties': props(k)} for k, r in feet.items()]}))
+survey = {501: 100, 502: 100, 511: 26, 512: 26, 513: 26}
+(root / 'base/buildings_attributes.json').write_text(json.dumps({'fields': ['OBJECTID', 'HEIGHT', 'OCC_CLS', 'PRIM_OCC'], 'rows': [[k, survey.get(k, 20), None, None] for k in feet]}))
 lonlat = lambda ring: [dict(zip(('lon', 'lat'), back.transform(x, y))) for x, y in ring]
 ways = {11: (box(0, 0, 60, 60), {'height': '20'}), 12: (box(10, 10, 30, 30), {'height': '120'}), 21: (ell, {'height': '30'}), 31: (box(125, 25, 160, 60), {'height': '8'}),
-        81: (box(500, 0, 520, 20), {'height': '10'}), 82: (box(530, 0, 550, 20), {'height': '40'})}
+        81: (box(500, 0, 520, 20), {'height': '10'}), 82: (box(530, 0, 550, 20), {'height': '40'}),
+        91: (box(600, 0, 620, 20), {'height': '110'}), 92: (box(620, 0, 660, 20), {}), 93: (box(700, 0, 720, 20), {'height': '350'}), 94: (box(720, 0, 800, 40), {}), 95: (box(760, 10, 780, 30), {'height': '120'})}
 outlines = [{'type': 'way', 'id': w, 'tags': {'building': 'yes', **t}, 'geometry': lonlat(r)} for w, (r, t) in ways.items()]
 (root / 'raw/osm/buildings.json').write_text(json.dumps({'elements': outlines}))
 centre = lambda g: {'lat': (min(p['lat'] for p in g) + max(p['lat'] for p in g)) / 2, 'lon': (min(p['lon'] for p in g) + max(p['lon'] for p in g)) / 2}
@@ -310,7 +317,8 @@ assert run.returncode == 0, run.stderr
 L = json.loads((root / 'blocks/labels.json').read_text())
 print(L['1']['height_m'], L['1']['rest_m'], [p['height_m'] for p in L['1']['parts']], L['1']['kind'])
 print(L['2']['height_m'], L['3']['height_m'], L['6']['height_m'], L['7']['height_m'], L['8']['polygons'])
-`).trim()).toBe("120.0 20.0 [120.0] tower\n30.0 8.0 9 20.0 [{'height_m': 10.0, 'rest_m': 10.0}, {'height_m': 40.0, 'rest_m': 40.0}]");
+print(L['502']['height_m'], L['512']['height_m'], L['501'].get('outline'), L['513'].get('host'), L['513']['height_m'])
+`).trim()).toBe("120.0 20.0 [120.0] tower\n30.0 8.0 9 20.0 [{'height_m': 10.0, 'rest_m': 10.0}, {'height_m': 40.0, 'rest_m': 40.0}]\nNone 26.0 True 512 120.0");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

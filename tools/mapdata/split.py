@@ -78,10 +78,10 @@ def standing(t, unit='metres'):
 
 def cut(g, inside, tags, rule, unit='metres'):
     """A survey footprint `g` and the OpenStreetMap buildings whose middles it holds, [(way, polygon)]: what is left of
-    it once the ground under a roof or a raised building over no building is cut out (None where none is), and the
-    pieces it is cut into, [(way or None, polygon, host way or None)], none where it stays whole. Where buildings
-    overlap the taller is cut first, so a tower standing through the casino drawn round it is not swallowed; with
-    split_taller_first false, the larger."""
+    it once the ground under a roof or a raised building over no building is cut out (None where none is), the pieces
+    it is cut into, [(way or None, polygon, host way or None)], none where it stays whole, and the way of the one
+    building that covers most of it where it stays whole, else None. Where buildings overlap the taller is cut first, so
+    a tower standing through the casino drawn round it is not swallowed; with split_taller_first false, the larger."""
     over = [(w, p) for w, p in inside if not standing(tags[w], unit)]
     inside = [(w, p) for w, p in inside if standing(tags[w], unit)]
     if over:
@@ -91,7 +91,7 @@ def cut(g, inside, tags, rule, unit='metres'):
         rest = make_valid(g.difference(bare))
         left = [h for h in getattr(rest, 'geoms', [rest]) if h.geom_type == 'Polygon' and h.area >= SLIVER_M2]
         if not left:
-            return None, []
+            return None, [], None
         g = left[0] if len(left) == 1 else MultiPolygon(left)
     if rule.get('split_taller_first', True):
         inside = sorted(inside, key=lambda wp: (-(tagged_height(tags[wp[0]], unit) or 0), -wp[1].area, wp[0]))
@@ -116,7 +116,7 @@ def cut(g, inside, tags, rule, unit='metres'):
         left = g.difference(unary_union([p for _, p in pieces])).buffer(-1.5).buffer(1.5, join_style=2)
         rest = [h for h in getattr(left, 'geoms', [left]) if h.geom_type == 'Polygon' and h.area >= 60]
     if not rest and (len(pieces) < 2 or covered < cover_min * g.area):
-        return g, []
+        return g, [], pieces[0][0] if len(pieces) == 1 and covered >= cover_min * g.area else None
     # A building standing within a larger one (a hotel tower in its resort) names that host: a tower OpenStreetMap leaves
     # unnamed is labelled by the resort it belongs to, and stands on its floor.
     shapes, hosts = dict(inside), {}
@@ -125,7 +125,7 @@ def cut(g, inside, tags, rule, unit='metres'):
         best = max(((q.intersection(p).area, w) for w, q in inside if w != way and q.area > p.area), default=(0, None))
         if best[0] > .25 * p.area:
             hosts[way] = best[1]
-    return g, [(way, piece, hosts.get(way)) for way, piece in sorted(pieces, key=lambda wp: wp[0])] + [(None, h, None) for h in sorted(rest, key=lambda h: (h.centroid.x, h.centroid.y))]
+    return g, [(way, piece, hosts.get(way)) for way, piece in sorted(pieces, key=lambda wp: wp[0])] + [(None, h, None) for h in sorted(rest, key=lambda h: (h.centroid.x, h.centroid.y))], None
 
 
 def main():
@@ -155,19 +155,21 @@ def main():
             osm.append((key, p))
             tags[key] = el.get('tags', {})
     tree = STRtree([p for _, p in osm])
-    out, split, pieces_total, rows, remainders, cleared, gone = [], 0, 0, [], 0, 0, 0
+    out, split, pieces_total, rows, remainders, cleared, gone, linked = [], 0, 0, [], 0, 0, 0, 0
     ids = Ids()
     used = set()
     for g, props in sorted(usa, key=lambda gp: gp[1]['id']):
         inside = sorted((osm[i] for i in tree.query(g) if g.contains(osm[i][1].representative_point())), key=lambda wp: wp[0])
         used.update(way for way, _ in inside)
-        kept, pieces = cut(g, inside, tags, rule, unit)
+        kept, pieces, whole = cut(g, inside, tags, rule, unit)
         if kept is None:
             gone += 1
             continue
         cleared += kept is not g
         if not pieces:
-            out.append((kept, props))
+            # A footprint one building covers most of is that building's: a place named by its way finds it.
+            out.append((kept, {**props, 'osm_way': whole} if whole is not None else props))
+            linked += whole is not None
             continue
         split += 1
         for way, piece, host in pieces:
@@ -225,7 +227,8 @@ def main():
     attrs['fields'], attrs['rows'] = fields, own + derived
     path.write_text(json.dumps(attrs) + '\n')
     print(f'split: {split} of {len(usa)} USA Structures footprints into {pieces_total - remainders} OpenStreetMap buildings and {remainders} remainders; '
-          f'{cleared} cut back from the ground under a roof or a raised building and {gone} gone under one; {added} OpenStreetMap buildings added; {len(out)} footprints')
+          f'{cleared} cut back from the ground under a roof or a raised building and {gone} gone under one; {linked} kept whole as the one building covering most of them; '
+          f'{added} OpenStreetMap buildings added; {len(out)} footprints')
 
 
 if __name__ == '__main__':
