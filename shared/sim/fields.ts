@@ -123,6 +123,8 @@ export class Fields {
 
   /** Cell c's rows are runs[head[c]] up to runs[head[c + 1]]. */
   private head: Uint32Array;
+  /** Summed over the cells from the corner, how many hold a row: so a box of cells with none is one sum. */
+  private readonly filled: Int32Array;
   private runs = new Uint8Array(0);
   /** The metres the rows' cells cover, for clipping a ray first. */
   private minX = 0;
@@ -138,6 +140,7 @@ export class Fields {
     this.cellsX = cellsX;
     this.cellsZ = cellsZ;
     this.head = new Uint32Array(cellsX * cellsZ + 1);
+    this.filled = new Int32Array((cellsX + 1) * (cellsZ + 1));
   }
 
   // ---- The look of a row at a tick.
@@ -327,6 +330,14 @@ export class Fields {
         }
       }
     }
+    const w = this.cellsX + 1;
+    const filled = this.filled;
+    for (let cz = 0; cz < this.cellsZ; cz++) {
+      for (let cx = 0; cx < this.cellsX; cx++) {
+        const c = cz * this.cellsX + cx;
+        filled[(cz + 1) * w + cx + 1] = (head[c + 1]! > head[c]! ? 1 : 0) + filled[cz * w + cx + 1]! + filled[(cz + 1) * w + cx]! - filled[cz * w + cx]!;
+      }
+    }
     // The edge cells hold everything past the map's edge too.
     this.minX = minCX <= 0 ? -Infinity : minCX * FIELD_CELL;
     this.maxX = maxCX >= this.cellsX - 1 ? Infinity : (maxCX + 1) * FIELD_CELL;
@@ -391,6 +402,14 @@ export class Fields {
       if (b < hi) hi = b;
     } else if (oz < this.minZ || oz >= this.maxZ) return Infinity;
     if (lo > hi) return Infinity;
+    // No row in any cell of the box the ray's way covers: nothing to walk.
+    {
+      const ax = ox + dx * lo, bx = ox + dx * hi, az = oz + dz * lo, bz = oz + dz * hi;
+      const x0 = clampCell(Math.floor((ax < bx ? ax : bx) / FIELD_CELL), this.cellsX), x1 = clampCell(Math.floor((ax < bx ? bx : ax) / FIELD_CELL), this.cellsX);
+      const z0 = clampCell(Math.floor((az < bz ? az : bz) / FIELD_CELL), this.cellsZ), z1 = clampCell(Math.floor((az < bz ? bz : az) / FIELD_CELL), this.cellsZ);
+      const w = this.cellsX + 1, f = this.filled;
+      if (f[(z1 + 1) * w + x1 + 1]! - f[z0 * w + x1 + 1]! - f[(z1 + 1) * w + x0]! + f[z0 * w + x0]! === 0) return Infinity;
+    }
     const q = this.nextQuery();
     const sx = ox + dx * lo;
     const sz = oz + dz * lo;
