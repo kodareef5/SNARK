@@ -584,8 +584,9 @@ test("low poly asks for no surface and no texture, draws nothing with a material
   // forms (content/street.ts BOARDS) numbered the meshes after them on.
   // It was 763957391 until the tall and the grand billboard and their bare forms did the same.
   // Boat wreck kinds renumber the meshes. Distant loose items now use their coarser levels.
-  // It was 2041450253 until the Tek Generator's shape and the large teleporter's two grey boxes took mesh numbers.
-  expect(hash).toBe(1486620557);
+  // It was 2041450253 until the Tek Generator's shape (content/items/tek-power.ts) took a mesh number.
+  // And 1507557102 until the tek shield's shape (content/items/tek-shield.ts) and the large teleporter's took theirs.
+  expect(hash).toBe(332072293);
 
   // The same scene with a saddle on the nearest and the farthest tube (FL5). Each is drawn on its tube's bones, rigid with
   // it when the frame has no bones to pose it, at its tube's level or, where the tube is drawn coarser, at the coarsest of
@@ -637,8 +638,8 @@ test("low poly asks for no surface and no texture, draws nothing with a material
   // And 3617411346 until the laid fallen front and the billboards' other sizes, as above.
   // And 3606419820 until the tall and the grand billboard, as above.
   // The saddled scene uses the same wreck kinds and distance-based loose item levels.
-  // And 3741717295 until the large teleporter's grey boxes, as above.
-  expect(saddled.hash).toBe(3398142643);
+  // And 3741717295 until the Tek Generator's shape, and 520635858 until the tek shield's and the teleporter's, as above.
+  expect(saddled.hash).toBe(3812897965);
 });
 
 test("a sized draw at the size a mesh was made draws as it always did, flat and with materials; at another size it is that much larger", () => {

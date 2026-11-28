@@ -13,10 +13,10 @@ test("the simulation is repeatable within one engine", () => {
   expect(fieldHash()).toBe(fieldHash());
 });
 
-test.skipIf(nodeMajor < 24)("JavaScriptCore and V8 produce identical simulation state, identical poses, identical places for what is built, identical creatures, identical content of the same tuning, identical sloped pieces met by bodies and rays, identical forests, and identical swimming, vehicle collisions/water, continued corpse motion, identical people from seeds and identical fields mid-resize", () => {
+test.skipIf(nodeMajor < 24)("JavaScriptCore and V8 produce identical simulation state, identical poses, identical places for what is built, identical creatures, identical content of the same tuning, identical sloped pieces met by bodies and rays, identical forests, and identical swimming, vehicle collisions/water, continued corpse motion, identical people from seeds, identical fields mid-resize and bodies pressing them", () => {
   const run = Bun.spawnSync([node!, "--no-warnings", "tools/simhash.ts"], { cwd: import.meta.dir + "/../.." });
   const v8 = run.stdout.toString().trim();
   expect(run.exitCode).toBe(0);
-  expect(v8).toMatch(/^[0-9a-f]{16} [0-9a-f]{16} [0-9a-f]{16} [0-9a-f]{16} [0-9a-f]{24} [0-9a-f]{16} [0-9a-f]{16} [0-9a-f]{16} [0-9a-f]{64} [0-9a-f]{64} [0-9a-f]{64} [0-9a-f]{64} [0-9a-f]{64} [0-9a-f]{64} [0-9a-f]{64} [0-9a-f]{64} [0-9a-f]{16} [0-9a-f]{16} [0-9a-f]{16}$/);
+  expect(v8).toMatch(/^[0-9a-f]{16} [0-9a-f]{16} [0-9a-f]{16} [0-9a-f]{16} [0-9a-f]{24} [0-9a-f]{16} [0-9a-f]{16} [0-9a-f]{16} [0-9a-f]{64} [0-9a-f]{64} [0-9a-f]{64} [0-9a-f]{64} [0-9a-f]{64} [0-9a-f]{64} [0-9a-f]{64} [0-9a-f]{64} [0-9a-f]{16} [0-9a-f]{16} [0-9a-f]{16} [0-9a-f]{8}$/);
   expect(v8).toBe(simHash() + " " + poseHash() + " " + snapHash() + " " + creatureHash() + " " + tunedHash() + " " + hullHash() + " " + nodeHash() + " " + waterHash() + " " + collisionHashes() + " " + latticeHash() + " " + personHash() + " " + fieldHash());
 });

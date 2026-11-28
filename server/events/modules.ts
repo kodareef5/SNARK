@@ -8,6 +8,7 @@ import type { Actions, Caller, ModuleCommand, ModuleContext, ModuleDef, Permissi
 import type { EventKindDef, EventsApi } from "../api/event.ts";
 import type { DeviceDef, DeviceIndex, Panel } from "../api/device.ts";
 import type { TeleportsApi } from "../api/teleport.ts";
+import type { FieldDef, FieldsApi } from "../api/fields.ts";
 import type { Fields } from "../../shared/mapevent/fields.ts";
 import type { Bus } from "./bus.ts";
 import { eventIndex } from "./catalog.ts";
@@ -45,6 +46,9 @@ export interface ModuleHost {
   panel(module: string, pid: number, device: number, panel: Panel | null): void;
   /** Group moves between pads, for a module (server/teleport.ts). */
   teleports(module: string): TeleportsApi;
+  /** What a module may do with fields (server/fields.ts), and hears of those of its tags. */
+  fields(module: string): FieldsApi;
+  field(module: string, def: FieldDef): void;
 }
 
 /** A part of the contract that is declared and not built: any call to it throws. */
@@ -58,11 +62,6 @@ function notBuilt<T extends object>(name: string): T {
           },
   });
 }
-
-/** A function of the contract that is declared and not built. */
-const unbuilt = (name: string) => (): never => {
-  throw new Error(`${name}: not built yet`);
-};
 
 export class Modules {
   readonly names: string[] = [];
@@ -168,8 +167,11 @@ export class Modules {
       },
       panel: (pid, device, panel) => host.panel(module, pid, device, panel),
       teleports: host.teleports(module),
-      fields: notBuilt("fields"),
-      field: unbuilt("field"),
+      fields: host.fields(module),
+      field: (def) => {
+        late("field handlers");
+        host.field(module, def);
+      },
       mounts: notBuilt("mounts"),
     };
   }

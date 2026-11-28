@@ -200,6 +200,11 @@ export const DRAW_SCREENS = 1 << 22;
  * layer and 0 for none, which dyes nothing: its program draws the print (print-term.ts).
  */
 export const DRAW_PRINTED = 1 << 23;
+/**
+ * A field's shell (render/passes/fields.ts): a flat draw of `core:field_shell`, its instance the field. Every bit under
+ * 24 is taken, so it is fire's bit with one no flat draw has: drawn as fire is, light weighed by what shows, front faces alone.
+ */
+export const DRAW_FIELD = DRAW_FIRE | DRAW_PRINTED;
 /** Screens a frame may draw, and the floats of each, as `faces` lays them out (FACE). */
 export const MAX_FACES = 32;
 export const FACE_FLOATS = 24;
@@ -359,6 +364,8 @@ export const DROP_LANES = DROP_STREAKS * 2 + 3;
 export const ORB_LANES = 19;
 /** Lights from fire a frame carries at the most (fire-lights.ts), two lanes each. */
 export const FIRE_LIGHTS = 4;
+/** Lanes of fFields (FIELDS_AT): two fields, a lane of both, and four strikes of each. */
+export const FIELD_LANES = 11;
 
 /** A section of the frame block: its name, the first of FRAME_BLOCK's members it holds, and its floats, whole vec4s. */
 export interface FrameSection {
@@ -396,6 +403,7 @@ export const FRAME_SECTIONS = [
   { name: "window", first: "fWindow", floats: 4 },
   { name: "fires", first: "fFires", floats: FIRE_LIGHTS * 8 },
   { name: "mirage", first: "fMirage", floats: 4 },
+  { name: "fields", first: "fFields", floats: FIELD_LANES * 4 },
 ] as const satisfies readonly FrameSection[];
 
 /** Where each section of `rows` begins, in floats, by its name, and where the last ends, `end`. */
@@ -622,6 +630,12 @@ export const FIRES_AT = SECTION.fires;
  * phase of their waves, radians.
  */
 export const MIRAGE_AT = SECTION.mirage;
+/**
+ * fFields: the two shells nearest the eye (passes/fields.ts), each its centre from the eye and its radius (0 for none);
+ * how strongly each meets the ground and walls (field-line.ts) and the fields' clock in seconds; then each one's four
+ * strikes, the unit way to the strike from its centre, and its strength and age (field-shell.ts STRIKE_STEP).
+ */
+export const FIELDS_AT = SECTION.fields;
 export const OPTIC_NONE = 0;
 export const OPTIC_NIGHT = 1;
 export const OPTIC_HEAT = 2;
@@ -650,6 +664,7 @@ export const FRAME_BLOCK = `layout(std140) uniform Frame {
   highp vec4 fWindow;
   highp vec4 fFires[${FIRE_LIGHTS * 2}];
   highp vec4 fMirage;
+  highp vec4 fFields[${FIELD_LANES}];
 };
 #define fSkyScale fSkyAbove.w
 #define fTrueSun (-fMoon.xyz)

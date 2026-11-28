@@ -50,6 +50,7 @@ artTest("the reference page is what the catalogue would write; and every setting
       } else if (p.endsWith(".ts") && !/settings\/(rows-|catalog)/.test(p)) files.push(p);
     }
   };
+  // A module reads its own rows.
   for (const zone of ["server", "shared", "client/core", "modules"]) walk(join(root, zone));
   const all = files.map((f) => readFileSync(f, "utf8")).join("\n");
   const unread = CATALOG.filter((r) => r.status === "live" && !all.includes(`"${r.name}"`)).map((r) => r.name);

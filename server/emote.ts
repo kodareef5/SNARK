@@ -17,7 +17,7 @@ import { F_ALIVE, F_GROUNDED, F_PLAYER } from "../shared/sim/entities.ts";
 import { ACT_NONE, HOLD_CARRY } from "../shared/sim/weapon.ts";
 import { groundUnder } from "../shared/world/collide.ts";
 import type { Client, GameServer } from "./game.ts";
-import { placeFree } from "./place.ts";
+import { placeFree, shellBetween } from "./place.ts";
 import type { ServerWorld } from "./world.ts";
 
 /** CMD_EMOTE's ops: play an emote (an invite, with a target and a pair), stop the one playing, join another's. */
@@ -215,7 +215,8 @@ export class Emotes {
     const spots: [number, number, number][] = [[a, mx - dx * half, mz - dz * half], [b, mx + dx * half, mz + dz * half]];
     for (const [e, x, z] of spots) {
       const p = world.reg.move[ents.kind[e]!]!;
-      if (!placeFree(world, x, groundUnder(world.hf, x, z, p.radius), z, p.radius, p.height)) return false;
+      const y = groundUnder(world.hf, x, z, p.radius);
+      if (!placeFree(world, x, y, z, p.radius, p.height) || shellBetween(world, ents.x[e]!, ents.y[e]!, ents.z[e]!, x, y, z, p.radius, p.height, ents.team[e]!)) return false;
     }
     for (const [e, x, z] of spots) {
       const p = world.reg.move[ents.kind[e]!]!;

@@ -95,7 +95,7 @@ export function waterHash(ticks = 3000): string {
 }
 
 export function fieldHash(): string {
-  return scenarios.fieldHash();
+  return `${scenarios.fieldHash()} ${scenarios.fieldWalkHash(core())}`;
 }
 
 export function collisionHashes(): string {

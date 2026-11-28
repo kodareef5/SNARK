@@ -22,6 +22,7 @@ import { Build } from "./build.ts";
 import { Devices } from "./devices.ts";
 import { TRAVEL_SHOW_TICKS, Teleports } from "./teleport.ts";
 import { FIELD_BAR_IN } from "../shared/sim/field-flags.ts";
+import { FIELD_SAVE_EVERY, FieldEngine } from "./fields.ts";
 import { Plans } from "./plans.ts";
 import { PINS_SAVE_TICKS, Pins } from "./pins.ts";
 import { Courses, TameOrders } from "./courses.ts";
@@ -299,6 +300,8 @@ export interface Host {
   readonly devices: Devices;
   /** Group moves from pad to pad (server/teleport.ts). */
   readonly teleports: Teleports;
+  /** Fields' pools, lives, fuel and feed (server/fields.ts); the table is `combat.fields.table`. */
+  readonly fieldEngine: FieldEngine;
   readonly plans: Plans;
   readonly pins: Pins;
   /** Movers sent through places in an order, and the tame orders that send them (server/courses.ts). */
@@ -923,7 +926,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   persistence?.sidecar("cityRegrow", cityRegrow.saved);
   const trees = harvest ? new VehicleTrees(world, harvest, combat.city, () => records.byPid.get(game.players.driving) ?? null) : null;
   if (trees) game.players.vehicleStep = trees.step;
-  const urban = new Urban({ world, game, records, items, creatures, vehicleStep: game.players.vehicleStep, rigs: opts.rigs ?? [], refresh: (rec) => refreshBody(rec), may: urbanMay, tangled: rec => entangle.tangled(rec), damage: (rec, points, by) => survival.hurt(rec, points, by), collisionDamage: (rec, points, by) => combat.vehicleHurt(rec, points, by),
+  // Nothing inside a safe field is harmed, a vehicle's blow neither.
+  const safeIn = (rec: EntityRecord): boolean => {
+    const t = combat.fields.table, e = records.entOf.get(rec.pid);
+    return t.safe > 0 && e !== undefined && t.safeAt(world.ents.x[e]!, world.ents.y[e]! + world.reg.bodyHeight[world.ents.kind[e]!]! * 0.5, world.ents.z[e]!, world.tick);
+  };
+  const urban = new Urban({ world, game, records, items, creatures, vehicleStep: game.players.vehicleStep, rigs: opts.rigs ?? [], refresh: (rec) => refreshBody(rec), may: urbanMay, tangled: rec => entangle.tangled(rec), damage: (rec, points, by) => survival.hurt(rec, points, by), collisionDamage: (rec, points, by) => (safeIn(rec) ? 0 : combat.vehicleHurt(rec, points, by)),
     mayDisplaceRider: (by, vehicle, rider) => combat.vehicleDisplaces(by, vehicle, rider),
   });
   combat.onPanelHit.on((target, panel, damage) => urban.hitPanel(target, panel, damage));
@@ -1204,6 +1212,19 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     const d = devices.byId.get(id);
     if (d && d.ref >= 0) devices.setPower(d.ref, on);
   });
+  const fieldEngine = new FieldEngine({ world, game, records, items, deadlines, fields: combat.fields, has: (pid, perm) => {
+    const s = subjectOfPid(pid);
+    return s !== null && permissions.has(s, perm);
+  }, permsVersion: () => permissions.version, log: say, orbs: world.orbs, rules, deviceRec: (id) => devices.byId.get(id)?.rec ?? null, wound: (id, keep) => {
+    const ref = devices.byId.get(id)?.ref ?? -1;
+    const t = ref >= 0 ? world.structs.chunks[ref >>> 16] : undefined;
+    if (!t) return;
+    const slot = ref & 65535;
+    const cut = t.hp[slot]! - Math.floor(world.reg.maxHp[t.kind[slot]!]! * keep);
+    if (cut > 0 && world.structs.damage(ref, cut, world.tick) > 0) combat.onStructureHurt.emit(ref);
+  } });
+  game.players.fieldTable = creatures.fieldTable = world.shells = combat.fields.table;
+  game.players.standingOf = (c) => fieldEngine.standingOf(c);
   containers.onUseBuilt = (c, ref) => build.use(c, ref);
   containers.keepsBuilt = (c, ref) => build.keeps(c, ref);
   if (persistence && !loaded!.fresh) build.decay.restore(persistence.store.meta("decay"));
@@ -2590,6 +2611,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       device: (module, def) => devices.define(module, def),
       panel: (module, pid, id, panel) => devices.panel(module, pid, id, panel),
       teleports: (module) => teleports.api(module),
+      fields: (module) => fieldEngine.api(module),
+      field: (module, def) => fieldEngine.define(module, def),
       events: (module) => mapEvents.api(module),
       addCommand: (module, c) => {
         if (con.commands.has(c.name.toLowerCase())) throw new Error(`module ${module}: there is already a command "${c.name}"`);
@@ -2614,6 +2637,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   settleStanding();
   // The modules have bound their kinds: the devices the world holds are found, and each def resumes its own.
   devices.begin();
+  // The fields the save held, once the devices they stand for are known.
+  fieldEngine.load(persistence && !loaded!.fresh ? (persistence.store.meta("fields") as string | null) : null, (id) => devices.byId.has(id));
+  persistence?.sidecar("fields", fieldEngine.saved, FIELD_SAVE_EVERY);
+  fieldEngine.layOrbs();
   // The event book is a file beside the save, as the drop book is, checked against the kinds the modules defined. The
   // events that are live are the save's, written in the commit that writes their crates.
   const eventBook = new Store<EventBook>(mapEvents.bookKind(), opts.dbPath ? `${opts.dbPath}.events.json` : null, world.mapId, () => mapEvents.starterBook(), say);
@@ -2688,6 +2715,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     // After building, so what a module's devices hear of this tick's pieces runs in this tick.
     devices,
     { step: () => teleports.step() },
+    fieldEngine,
     mark(PART.build),
     taming,
     breeding,
@@ -2717,6 +2745,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     { replicate: (c) => supply.sync(c) },
     { replicate: (c) => airSupport.sync(c) },
     { replicate: (c) => mapEvents.sync(c) },
+    { replicate: (c) => fieldEngine.sync(c) },
     { snapshot: (c, view) => corpseReplication.sync(c, view) },
   ];
   const tick = walk(systems);
@@ -2745,6 +2774,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     build,
     devices,
     teleports,
+    fieldEngine,
     plans,
     pins,
     courses,

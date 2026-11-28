@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 667 of them: 307 take effect,
+is listed here, 689 of them: 329 take effect,
 170 wait for a feature that is not built yet, and 190 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -248,6 +248,10 @@ the admin's settings page may change a setting without a restart.
 | `WreckYieldMultiplier` | 1 | What a street's wreck gives when salvaged. Higher is more. HarvestAmountMultiplier does not apply to a wreck. *Ours.* | yes |
 | `TekGeneratorRange` | 60 | Metres a lit Tek Generator powers its tribe's devices within, measured along the ground from its middle. *Ours, after ARK's generator. A device is told at once when a change brings it in or out of reach.* | yes |
 | `TekGeneratorElementHours` | 18 | Hours one Element burns in a Tek Generator. FuelConsumptionIntervalMultiplier multiplies it. *Ours, after ARK's 18 hours. The Element burning when it changes keeps the time it had left; the next takes the new time.* | yes |
+| `OrbShield` | True | Each orb on the map holds a field the world owns, a few metres outside its ball, with no pool to break. *Ours. Its mode is OrbShieldMode.* | yes |
+| `OrbShieldMode` | `shots` | What an orb's field does. shots stops shots and blasts from outside and lets bodies through; sealed also bars bodies but those holding Fields.Orb.Enter; safe harms nothing inside and stops shots from outside; off is no field. | yes |
+| `OrbShieldGap` | 6 | Metres from an orb's ball out to its field. | yes |
+| `OrbShieldVisible` | `rim` | How an orb's field is drawn: rim is a faint rim and ripples where it is struck; shell a full shell; hidden nothing. | yes |
 
 ### Game.ini `[/script/shootergame.shootergamemode]`
 
@@ -342,6 +346,29 @@ the admin's settings page may change a setting without a restart.
 | `-NoDinosExceptWaterSpawn` | not given | No wild creatures are put in the world but those of one kind: forced, streamed, put by hand, or in water. *Undocumented by ARK's makers. No spawn region here is of those kinds, so each acts as -NoDinos; an admin's spawn still works under all of them.* | yes |
 | `-clusterid=` | none | The cluster the server is part of: servers with one cluster id and one folder list each other, and survivors travel between them. *Each needs a save of its own (--db); a new save takes the lowest world id the cluster has not given out.* | no |
 | `-ClusterDirOverride=` | none | The folder the cluster's servers share, on a local disk of this machine. The cluster's files go in a folder of the cluster id inside it. Without it, a folder named clusters beside the save. | no |
+
+### GameUserSettings.ini `[TekShields]`, module tekshield
+
+| Setting | Default | What it does | While running |
+| --- | --- | --- | --- |
+| `TekShieldHealth` | 250000 | Points a shield's pool soaks before it breaks. | yes |
+| `TekShieldTakes` | `0,0,0,1,1,1` | The share of each damage type its pool takes: melee, pierce, bullet, fire, explosive, energy. The others stop at the shell and take nothing. | yes |
+| `ShieldRegenDelayInSeconds` | 300 | Seconds after a blow before a shield's pool regrows. | yes |
+| `TekShieldRegenPerSecond` | 0 | Points a shield's pool regrows a second. 0 is none, as ARK has it. | yes |
+| `ShieldRespawnDelayInSeconds` | 3600 | Seconds after it broke before a shield rises again, if its generator is still powered. | yes |
+| `TekShieldBreaksGenerator` | False | A broken shield destroys its generator, as ARK does. Off, the generator keeps a tenth of its health and loses its element. | yes |
+| `ShieldPowerUpTimeInSeconds` | 300 | Seconds a shield charges before it stands. | yes |
+| `TekShieldMinRadius` | 6 | The smallest radius a shield is set to, in metres. | yes |
+| `TekShieldMaxRadius` | 37.5 | The largest radius a shield is set to, in metres. | yes |
+| `TekShieldResizeMetresPerSecond` | 1 | How fast a shield grows or shrinks to a new radius. 0 is at once. | yes |
+| `TekShieldElementPerHourMin` | 1 | Element an hour a shield of the smallest radius burns. | yes |
+| `TekShieldElementPerHourMax` | 10 | Element an hour a shield of the largest radius burns. | yes |
+| `TekShieldRequiresPower` | True | A shield stands only while a lit Tek Generator of its tribe reaches it. | yes |
+| `MinShieldPlacementDistanceInFoundations` | 8 | Foundations between two shield generators. | yes |
+| `TekShieldsPerTribe` | 3 | Shield generators a tribe may have. 0 is none. | yes |
+| `MaxTekShields` | 64 | Shield generators the map may have. | yes |
+| `TekShieldTrapsEnemies` | False | A stranger inside a shield as it rises may not walk out either. | yes |
+| `TekShieldEjectsOnLogin` | True | A stranger who logs in, or stops being a ghost, inside a shield is set outside it. | yes |
 
 ### GameUserSettings.ini `[Teleporters]`, module teleporter
 
