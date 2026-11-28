@@ -770,14 +770,11 @@ export function storeysGivingWay(w: Audited): Check {
   return { check, gate: true, count: r.failing, buildings: r.buildings, judgedSeconds: Number((r.ms / 1000).toFixed(1)), first: r.failed };
 }
 
-/** A table's names by how many pieces of each are pinned always, the most first, none left out but those with none. */
+/** A table's names with pieces pinned always, by how many, the most first: at most `most` of them. */
 const byAlways = (table: Record<string, BearingCount>, most = Infinity): Record<string, number> =>
   Object.fromEntries(Object.entries(table).filter(([, c]) => c.always > 0).sort((a, b) => b[1].always - a[1].always).slice(0, most).map(([name, c]) => [name, c.always]));
 
-/**
- * Pieces the support rule pins to stand always: as placed they had nothing under or beside them, so they stand whatever
- * falls. Every floating lid is one.
- */
+/** Pieces the support rule pins to stand always: as placed they had nothing under or beside them, so they stand whatever falls. */
 export function piecesPinnedAlways(w: Audited): Check {
   const r = bearing(w), check = "pieces pinned to stand always";
   if (!r) return { check, gate: false, count: 0, pieces: 0 };
@@ -808,7 +805,7 @@ class Tally {
     if (!had || rank > had.rank) this.best.set(group, { rank, text: text() });
   }
 
-  /** The highest of the three groups that rank highest, the highest first: no two examples of one group. */
+  /** One example a group, the best of each of the three groups whose best rank highest, the highest first. */
   first(): string[] {
     return [...this.best.values()].sort((a, b) => b.rank - a.rank).slice(0, 3).map((m) => m.text);
   }
