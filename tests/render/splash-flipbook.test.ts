@@ -105,6 +105,8 @@ test("a card goes as the eye rises over it, comes into it, or goes far off, and 
   const high = tierOf("high");
   const h = hit("plunge", 1.7, 10.8, 5);
   expect(takes(h, 0, 2, 0, high)).toBe(true);
+  // An eye 3 m from a rex is inside its splash.
+  expect(takes(h, 0, 2, 17, high)).toBe(false);
   expect(takes(h, 0, 2, 0, tierOf("lowpoly"))).toBe(false);
   expect(takes(h, 0, 2, 0, forTouch(high, true))).toBe(false);
   expect(takes(h, 0, 2, 0, tierWithout(high, effectsOff("flipbook")))).toBe(false);
@@ -155,8 +157,9 @@ test("a pixel blends its frame and the next along the water's motion, and a mirr
   cardPixel(10, 0.75, 0.5, true, fakeRead(0), out);
   expect([out[0], out[2]].map((x) => Math.round(x! * 1e6) / 1e6)).toEqual([Math.round((10 / 63) * 1e6) / 1e6, -0.6]);
   // Thick water is whiter; the normal faces the eye where the book's is flat, and right is the card's right.
-  expect(cardWhite(0.2, 0)).toBe(0.2);
-  expect(cardWhite(0.2, 2)).toBeCloseTo(0.5, 6);
+  expect(cardWhite(0.2, 0)).toBeCloseTo(0.52, 6);
+  expect(cardWhite(0.2, 2)).toBeCloseTo(0.82, 6);
+  expect(cardWhite(1, 2)).toBe(1);
   const n = [0, 0, 0];
   cardNormal(0, 0, 0, 10, n);
   expect(n.map((x) => Math.round(x * 1e6) / 1e6 + 0)).toEqual([0, 0, -1]);

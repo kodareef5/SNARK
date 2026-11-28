@@ -1,7 +1,7 @@
 // The drop range (tools/snap/range.ts) on a GPU: some of its cases drawn by the shell on the lit sea, waves and sky sent,
 // so the wakes and rings only the GPU draws can be seen. Each moment is drawn twice, with the sea's marks and without
 // them, and the pixels the marks changed are counted. It judges nothing; it writes pictures and counts.
-// `bun tools/probe-lit/range.ts DIR [--cases survivor-2m,boat-planing] [--graphics high] [--off splashmesh] [--time]` writes DIR/<case>-<camera>-<moment>.png and
+// `bun tools/probe-lit/range.ts DIR [--cases survivor-2m,boat-planing] [--graphics high] [--off splashmesh] [--time] [--moments 1,3,5]` writes DIR/<case>-<camera>-<moment>.png and
 // DIR/index.txt. It is not among the probe's checks.
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -46,7 +46,7 @@ const reads: Read[] = [];
 const ROUNDS = 120, TOGETHER = 4;
 
 /** With `time`, each frame read is drawn again and again and timed, with its splash meshes and without (Readback rounds). */
-export function rangeCheck(folder: string, only?: readonly string[], tier = "medium", off = "", time = false): LitCheck {
+export function rangeCheck(folder: string, only?: readonly string[], tier = "medium", off = "", time = false, moments?: readonly number[]): LitCheck {
   return {
     name: "the drop range",
 
@@ -54,7 +54,8 @@ export function rangeCheck(folder: string, only?: readonly string[], tier = "med
       reads.length = 0;
       const pack = corePackBytes();
       const shots: Shot[] = [];
-      for (const [name, chosen] of Object.entries(GPU_CASES)) {
+      for (const [name, cased] of Object.entries(GPU_CASES)) {
+        const chosen = moments ?? cased;
         if (only && !only.includes(name)) continue;
         const c = RANGE.find((r) => r.name === name);
         if (!c) throw new Error(`no case ${name}`);
@@ -138,5 +139,5 @@ if (import.meta.main) {
     return at > 0 ? process.argv[at + 1] : undefined;
   };
   const { litProbe } = await import("../probe-lit.ts");
-  process.exit((await litProbe(chrome, [rangeCheck(folder, arg("cases")?.split(","), arg("graphics"), arg("off"), process.argv.includes("--time"))])) ? 0 : 1);
+  process.exit((await litProbe(chrome, [rangeCheck(folder, arg("cases")?.split(","), arg("graphics"), arg("off"), process.argv.includes("--time"), arg("moments")?.split(",").map(Number))])) ? 0 : 1);
 }

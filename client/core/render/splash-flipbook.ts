@@ -54,7 +54,7 @@ export const MOTION = 4;
 
 /** The books of the set, as bake.py and assemble.py made them (assets/source/core/splash/asset.ts). */
 export const BOOKS: readonly Book[] = [
-  { name: "plunge-big-1", kind: "plunge", band: "big", size: 1, speed: 10.8, view: 8, under: 0.15, fps: 24, top: 4.4 },
+  { name: "plunge-big-1", kind: "plunge", band: "big", size: 1, speed: 10.8, view: 8, under: 0.15, fps: 20, top: 5.2 },
 ];
 
 /** Least L a plunge is drawn from a book of each band, and a slap. */
@@ -71,6 +71,12 @@ export const SQUASH_LEAST = 0.45;
 export const RATE_JITTER = 0.06, SIZE_JITTER = 0.05;
 /** The card stands this share of its width nearer the eye than the hit, so the near half of the crown is over the body. */
 export const PULL = 0.12;
+/** A card goes as the eye comes within this share of its width of the hit, the crown's rim, whole this share further out. */
+export const NEAR_FROM = 0.3, NEAR_OVER = 0.08;
+/** The least white the water is lit as. */
+export const WHITE_LEAST = 0.4;
+/** A hit is taken only where its card would show at least this much from the eye at the time. */
+export const TAKE_SHOWS = 0.5;
 /** Hits followed at once. */
 export const MAX_CARDS = 16;
 
@@ -145,7 +151,7 @@ export function frameAt(age: number, seconds: number): number {
 export function cardShows(x: number, y: number, z: number, wide: number): number {
   const across = Math.hypot(x, z), up = -y;
   const steep = up / Math.max(across, 0.01);
-  const near = clamp((across - 0.35 * wide) / (0.15 * wide + 0.5));
+  const near = clamp((across - NEAR_FROM * wide) / (NEAR_OVER * wide + 0.5));
   return (1 - smoothstep(STEEP_FROM, STEEP_GONE, steep)) * near * (1 - smoothstep(TAKE_REACH, FAR, Math.hypot(x, y, z)));
 }
 
@@ -160,7 +166,9 @@ export function takes(h: WaterHit, ex: number, ey: number, ez: number, tier: Tie
   if (book < 0 || !ready(book)) return false;
   const across = Math.hypot(h.x - ex, h.z - ez), up = ey - h.level;
   if (Math.hypot(across, up) > TAKE_REACH || up > STEEP_TAKE * across) return false;
-  return played(BOOKS[book]!, h.size, h.speed, h.seed) !== null;
+  const how = played(BOOKS[book]!, h.size, h.speed, h.seed);
+  // An eye inside the splash, or over it, is left to the particles.
+  return how !== null && cardShows(h.x - ex, h.level - ey, h.z - ez, how.wide) >= TAKE_SHOWS;
 }
 
 /** An instance's frame is told in these to a frame, its sizes in these to a metre. */
@@ -223,9 +231,9 @@ export function cardPixel(frame: number, s: number, t: number, mirror: boolean, 
   out[4] = mix(c[2]!, d[2]!) * THICK;
 }
 
-/** How white a pixel is lit as: its own, and thick water more. */
+/** How white a pixel is lit as: a body of water thrown up is full of air, more where it is white in the book and where it is thick. */
 export function cardWhite(white: number, thick: number): number {
-  return Math.min(1, white + 0.3 * smoothstep(0.4, 1.6, thick));
+  return Math.min(1, WHITE_LEAST + (1 - WHITE_LEAST) * white + 0.3 * smoothstep(0.4, 1.6, thick));
 }
 
 /**
@@ -309,7 +317,7 @@ void main() {
   float nz = sqrt(max(0.0, 1.0 - dot(nb, nb)));
   vec3 n = normalize(vec3(-vFace.y, 0.0, vFace.x) * nb.x + vec3(0.0, nb.y, 0.0) - vec3(vFace.x, 0.0, vFace.y) * nz);
   float thick = m.b * ${f(THICK)};
-  float white = min(1.0, a.r + 0.3 * smoothstep(0.4, 1.6, thick));
+  float white = min(1.0, ${f(WHITE_LEAST)} + ${f(1 - WHITE_LEAST)} * a.r + 0.3 * smoothstep(0.4, 1.6, thick));
   o = splashLight(cover, white, n);
 }`;
 

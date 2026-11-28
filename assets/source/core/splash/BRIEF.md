@@ -20,7 +20,7 @@ Each book is a folder `<name>/` of three pictures, square, frame k at column k %
 | `preview.png` | Every frame lit plainly over a dark ground, to judge by eye. Not shipped to the game. |
 
 Each cell's square is 8 L across, its bottom edge 0.15 L under the water; L is the body's size (a ball's radius, a
-hull's half width). The water drawn is what is over 0.04 to 0.2 L above the surface and within 3.2 to 3.8 L of the
+hull's half width). The water drawn is what is over 0.08 to 0.3 L above the surface and within 3.2 to 3.8 L of the
 middle; the rest is clear. Where nothing covers, each picture holds its neighbours' values.
 
 ## Making one

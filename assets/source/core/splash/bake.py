@@ -63,7 +63,7 @@ TOP = 6.5 * L
 # The frame the body meets the water. One frame before, its foot is one frame's travel above.
 HIT = 3
 # What is drawn: water over SHOW_LOW above the surface and within SHOW_OUT of the middle, metres.
-SHOW_LOW = (0.04 * L, 0.2 * L)
+SHOW_LOW = (0.08 * L, 0.3 * L)
 SHOW_OUT = (3.2 * L, 3.8 * L)
 SPRAY_SIZE = 0.012
 WHITE_DROPS, WHITE_BODY = 0.85, 0.15
