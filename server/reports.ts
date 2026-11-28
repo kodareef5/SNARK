@@ -12,12 +12,13 @@
 //   NNNN/events.json   a capture's lag events
 //   NNNN/log.json      a capture's log: the page's, the game's and the server's lines
 //   NNNN/net.json      a capture's socket, by category and by message
+//   NNNN/assets.json   a capture's last asset requests
 //   NNNN/server.json   the server as the report came: its ticks, bodies, memory and this connection
 //   NNNN/state.json    open or done, the one file changed later
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { BUILD_SHAPE, EVENTS_SHAPE, FOLDER_BYTES_MOST, LOG_SHAPE, NET_SHAPE, spanRoots, REPORT_BYTES_MOST, REPORT_VERSION, SHOTS_MOST, SHOT_WIDE_MOST, THUMB_WIDE, clean, cleanPerf, cleanRecord, cleanReport, clockText, jpegSize, readableJson, reportFolder, shotFile, type PerfSummary, type Report, type ReportBuild, type Shape } from "../shared/report.ts";
+import { ASSETS_SHAPE, BUILD_SHAPE, EVENTS_SHAPE, FOLDER_BYTES_MOST, LOG_SHAPE, NET_SHAPE, spanRoots, REPORT_BYTES_MOST, REPORT_VERSION, SHOTS_MOST, SHOT_WIDE_MOST, THUMB_WIDE, clean, cleanPerf, cleanRecord, cleanReport, clockText, jpegSize, readableJson, reportFolder, shotFile, type PerfSummary, type Report, type ReportBuild, type ReportGovernor, type Shape } from "../shared/report.ts";
 import { TOKEN_BYTES } from "../shared/voice/packet.ts";
 
 /** Who sent a report, as the session its token names. */
@@ -44,7 +45,7 @@ export interface ReportState {
 
 const NUMBERED = /^\d{4,}$/;
 /** A capture's records: the form's field, kept as `<field>.json`, and its shape. */
-const RECORDS: readonly (readonly [string, Shape])[] = [["events", EVENTS_SHAPE], ["log", LOG_SHAPE], ["net", NET_SHAPE]];
+const RECORDS: readonly (readonly [string, Shape])[] = [["events", EVENTS_SHAPE], ["log", LOG_SHAPE], ["net", NET_SHAPE], ["assets", ASSETS_SHAPE]];
 /** A multipart form as a request reads it. */
 type Form = Awaited<ReturnType<Request["formData"]>>;
 
@@ -363,11 +364,13 @@ export function reportText(r: KeptReport, summary: PerfSummary | null, facts: Re
     // A report from before the display's interval was kept apart judged its frames against their own middle.
     if (summary.target === undefined) say(`- Frames: ${timed}; middle ${fixed(summary.middle, 1)} ms, 95th ${fixed(summary.p95, 1)}, 99th ${fixed(summary.p99, 1)}, worst ${fixed(summary.worst, 1)}; late frames (past 1.25 of the middle, the display's interval) ${share(summary.late)}, the worst ${summary.worstIntervals ?? "?"} intervals; over 33 ms ${share(summary.over33)}, over 50 ${share(summary.over50)}.`);
     else say(`- Frames: ${timed}. The display shows a frame every ${fixed(summary.target, 1)} ms (${rateOf(summary.target)} Hz, the fastest the page kept up) and the game drew ${rateOf(summary.mean ?? summary.middle)} a second of them${summary.mean === undefined ? "" : " on average"}: middle ${fixed(summary.middle, 1)} ms, 95th ${fixed(summary.p95, 1)}, 99th ${fixed(summary.p99, 1)}, worst ${fixed(summary.worst, 1)}. Late, past 1.25 display intervals: ${share(summary.late)}; the worst took ${summary.worstIntervals ?? "?"} display intervals. Over 33 ms ${share(summary.over33)}, over 50 ${share(summary.over50)}.`);
-    const gpu = summary.gpu, apple = /apple/i.test(g?.card ?? "");
+    // A capture says how the GPU was timed; an older report is judged by the card's name.
+    const gpu = summary.gpu, apple = gpu?.overReads ?? /apple/i.test(g?.card ?? ""), how = gpuTimedText(gpu);
     const caution = apple ? "; on an Apple GPU through ANGLE a timer query reads long and counts the work beside the frame's too (client/core/passes.ts), so the frame times above, on the page's clock, are the ones to trust" : "; the frame times above, on the page's clock, are the ones to trust";
-    say(`- GPU: ${gpu && (gpu.frames ?? 0) > 0 ? `timer queries over ${gpu.frames} frames, middle ${fixed(gpu.middle, 1)} ms, 95th ${fixed(gpu.p95, 1)}, worst ${fixed(gpu.worst, 1)}${caution}` : "not timed (this browser has no timer queries)"}.`);
+    say(`- GPU: ${gpu && (gpu.frames ?? 0) > 0 ? `timer queries over ${gpu.frames} frames${how ? ` (${how})` : ""}, middle ${fixed(gpu.middle, 1)} ms, 95th ${fixed(gpu.p95, 1)}, worst ${fixed(gpu.worst, 1)}${caution}` : "not timed (this browser has no timer queries)"}.`);
     say(`- Heap ${fixed(summary.heap, 0)} MB; ${summary.longTasks ?? 0} long tasks, ${fixed(summary.longMs, 0)} ms.`);
   }
+  for (const line of governorLines(r.governor)) say(line);
   const ticks = facts.ticks as { seconds?: { p50?: number[]; worst?: number[] } } | undefined;
   const p50 = ticks?.seconds?.p50 ?? [], worst = ticks?.seconds?.worst ?? [];
   if (p50.length > 0) say(`- Server: ticks over the last ${p50.length} s, middle ${fixed(p50.slice().sort((x, y) => x - y)[p50.length >> 1], 1)} ms, worst ${fixed(Math.max(...worst), 1)} ms (server.json).`);
@@ -404,13 +407,28 @@ export function reportText(r: KeptReport, summary: PerfSummary | null, facts: Re
   return lines.join("\n") + "\n";
 }
 
+/** How a capture's GPU ms were timed, in words; "" where the record does not say. */
+export function gpuTimedText(gpu: PerfSummary["gpu"]): string {
+  if (gpu?.timed === "frame") return "one query over the whole frame, which reads 1.5 to 2 times long on an Apple GPU when frames overlap, so it is not the frame's cost";
+  return gpu?.timed === "passes" ? "one query per pass, summed" : "";
+}
+
+/** The governor's record in lines: its level, the display interval it found, and its last steps. Names and reasons are quoted as data. */
+export function governorLines(g: ReportGovernor | undefined): string[] {
+  if (!g) return [];
+  const steps = g.steps ?? [], when = (at: number): string => (at < 0 ? `${clockText(-at)} before the capture` : clockText(at));
+  const out = [`- Governor: level ${g.level ?? "?"}${g.name ? ` (${quoted(g.name)})` : ""}${g.held === undefined ? "" : `, held at level ${g.held}`}; display interval ${fixed(g.display, 1)} ms${g.paced ? `, frames paced by the display at ${fixed(g.paced, 1)} ms` : ""}; ${g.moved ?? steps.length} steps since the page loaded${steps.length > 0 ? `, the last ${Math.min(8, steps.length)}:` : "."}`];
+  for (const s of steps.slice(-8)) out.push(`  - ${when(s.at ?? 0)}: to level ${s.level ?? "?"} ${quoted(s.name)}, because ${quoted(s.why)}`);
+  return out;
+}
+
 /** A capture's records as the store kept them, for its summary. */
 export interface CaptureFiles {
   perf: Record<string, unknown> | null;
   records: Record<string, Record<string, unknown>>;
 }
 
-interface CapturedEvent { at?: number; kind?: string; size?: number; count?: number; cause?: string }
+interface CapturedEvent { at?: number; kind?: string; size?: number; count?: number; cause?: string; causes?: { slot?: string; count?: number }[] }
 interface CapturedLine { at?: number; source?: string; level?: string; text?: string; count?: number }
 interface CapturedSpans { names?: string[]; parents?: number[]; mean?: { frames?: number; ms?: number[]; start?: number[] } }
 
@@ -435,7 +453,9 @@ export function captureText(folder: string, c: CaptureFiles): string[] {
   for (const e of events) kinds.set(e.kind ?? "?", (kinds.get(e.kind ?? "?") ?? 0) + (e.count ?? 1));
   out.push(`- Lag events: ${events.length === 0 ? "none" : [...kinds].map(([k, n]) => `${n} ${k}`).join(", ")} (${folder}/events.json).`);
   const timed = (k?: string): boolean => k === "hitch" || k === "long frame" || k === "stall";
-  for (const e of events.filter((e) => timed(e.kind)).sort((a, b) => (b.size ?? 0) - (a.size ?? 0)).slice(0, 5)) out.push(`  - ${clockText(e.at ?? 0)} ${e.kind} ${fixed(e.size, 1)} ms${(e.count ?? 1) > 1 ? ` (${e.count} frames)` : ""}: ${e.cause || "?"}`);
+  // A merged event also lists its frames by cause, since its one cause is only its worst frame's.
+  const byCause = (e: CapturedEvent): string => (e.causes?.length ? `; frames by cause: ${e.causes.slice(0, 4).map((c) => `${c.count ?? "?"}× ${c.slot ?? "?"}`).join(", ")}` : "");
+  for (const e of events.filter((e) => timed(e.kind)).sort((a, b) => (b.size ?? 0) - (a.size ?? 0)).slice(0, 5)) out.push(`  - ${clockText(e.at ?? 0)} ${e.kind} ${fixed(e.size, 1)} ms${(e.count ?? 1) > 1 ? ` (${e.count} frames)` : ""}: ${e.cause || "?"}${byCause(e)}`);
   const spans = c.perf?.spans as CapturedSpans | undefined, names = spans?.names ?? [], parents = spans?.parents ?? [], ms = spans?.mean?.ms ?? [], start = spans?.mean?.start ?? [];
   if (names.length > 0) {
     const own = ms.map((v, s) => (start[s]! < 0 ? 0 : v));
@@ -453,6 +473,11 @@ export function captureText(folder: string, c: CaptureFiles): string[] {
   if (net?.categories?.length) {
     const seconds = Math.max(1, net.seconds ?? 1), byCat = net.categories.map((k) => [k.name ?? "?", (k.bytes ?? []).reduce((a, b) => a + b, 0) / seconds] as const).filter(([, b]) => b > 0).sort((a, b) => b[1] - a[1]);
     out.push(`- Socket, bytes a second over ${seconds} s: ${byCat.map(([n, b]) => `${n} ${Math.round(b)}`).join(", ")} (${folder}/net.json).`);
+  }
+  const assets = c.records["assets.json"] as { total?: number; failed?: number; dead?: number; lastStatus?: number; requests?: { status?: string; from?: string; ms?: number }[] } | undefined;
+  if (assets?.requests) {
+    const list = assets.requests, network = list.filter((q) => (q.from ?? "").includes("network")), failed = list.filter((q) => q.status === "failed").length, slowest = Math.max(0, ...list.map((q) => q.ms ?? 0));
+    out.push(`- Asset requests: the last ${list.length} listed, ${network.length} over the network, ${failed} failed, the slowest ${fixed(slowest, 0)} ms to arrive; since the world loaded ${assets.total ?? "?"} requests, ${assets.failed ?? 0} failed, ${assets.dead ?? 0} given up${assets.lastStatus ? `, last HTTP status ${assets.lastStatus}` : ""} (${folder}/assets.json).`);
   }
   return out;
 }

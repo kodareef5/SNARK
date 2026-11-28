@@ -30,8 +30,8 @@ function generators(): StructureDef[] {
 }
 
 export const TEK_POWER: readonly Def[] = [
-  { type: "item", class: "resource", id: "core:element", label: "element", stack: 100, weight: 0.5, color: 14 },
-  { type: "item", class: "resource", id: "core:element_shard", label: "element shard", stack: 1000, weight: 0.01, color: 14 },
+  { type: "item", class: "resource", id: "core:element", label: "element", stack: 100, weight: 0.5, color: 14, travels: false },
+  { type: "item", class: "resource", id: "core:element_shard", label: "element shard", stack: 1000, weight: 0.01, color: 14, travels: false },
   ...made("element", "Element", 90, 20, 1, 20, [["crystal", 20], ["electronics", 10], ["silica_pearls", 10], ["polymer", 5]], ["piece_fabricator"]),
   // One element breaks into a hundred shards. Only one recipe makes an item, so shards are not joined back.
   ...made("element_shard", "Element shards", 90, 5, 100, 5, [["element", 1]], ["element"], 1),

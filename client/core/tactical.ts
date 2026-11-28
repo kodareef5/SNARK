@@ -95,12 +95,14 @@ export interface TileSource {
   readonly version: number;
   /** The tile, or null while it is not here. Asking is how a source learns that a tile is wanted. */
   tile(zoom: number, col: number, row: number): Tile | null;
-  /** Called once a frame. A source makes or takes in at most one tile in it. */
-  step(): void;
+  /** Called once a frame. A source makes or takes in at most one tile in it, `rows` rows of it where it paints its own. */
+  step(rows?: number): void;
 }
 
 const RELIEF_SIZE = 256;
 const RELIEF_KEPT = 24;
+/** Rows of a tile the minimap paints a frame. A whole tile in one frame took 4 to 9 ms. */
+export const RELIEF_ROWS = 32;
 
 /** Plain tiles made here from the heightfield, one a frame, the least lately used forgotten past RELIEF_KEPT. */
 export class ReliefTiles implements TileSource {
@@ -116,6 +118,10 @@ export class ReliefTiles implements TileSource {
   /** The heightfield's changes taken in, and the tiles kept that show ground changed since they were painted. */
   private seen: number;
   private readonly stale = new Set<number>();
+  /** The tile being painted and its next row, or -1 for none; its pixels until every row is painted. */
+  private painting = -1;
+  private nextRow = 0;
+  private readonly unfinished = new Uint32Array(RELIEF_SIZE * RELIEF_SIZE);
 
   private readonly field: boolean;
 
@@ -126,17 +132,21 @@ export class ReliefTiles implements TileSource {
     this.seen = hf.changes.length;
   }
 
-  /** A tile's slopes also read samples a pixel beyond its edges. */
-  private invalidate(cx0: number, cz0: number, cx1: number, cz1: number): void {
+  /** Whether tile `key` shows ground in chunks cx0, cz0 up to cx1, cz1. A tile's slopes also read samples a pixel beyond its edges. */
+  private shows(key: number, cx0: number, cz0: number, cx1: number, cz1: number): boolean {
     const hf = this.hf, whole = Math.max(hf.sizeX, hf.sizeZ);
-    for (const key of this.kept.keys()) {
-      const side = whole / (1 << (key >> 16));
-      const east = (hf.sizeX + whole) / 2 - (key & 255) * side;
-      const north = (hf.sizeZ + whole) / 2 - ((key >> 8) & 255) * side;
-      const margin = (2 * side) / RELIEF_SIZE + hf.cell;
-      if (east - side - margin < cx1 * CHUNK_SIZE && east + margin > cx0 * CHUNK_SIZE &&
-          north - side - margin < cz1 * CHUNK_SIZE && north + margin > cz0 * CHUNK_SIZE) this.stale.add(key);
-    }
+    const side = whole / (1 << (key >> 16));
+    const east = (hf.sizeX + whole) / 2 - (key & 255) * side;
+    const north = (hf.sizeZ + whole) / 2 - ((key >> 8) & 255) * side;
+    const margin = (2 * side) / RELIEF_SIZE + hf.cell;
+    return east - side - margin < cx1 * CHUNK_SIZE && east + margin > cx0 * CHUNK_SIZE &&
+      north - side - margin < cz1 * CHUNK_SIZE && north + margin > cz0 * CHUNK_SIZE;
+  }
+
+  /** Ground changed in those chunks: kept tiles that show it are painted again, and a tile half painted starts over. */
+  private invalidate(cx0: number, cz0: number, cx1: number, cz1: number): void {
+    for (const key of this.kept.keys()) if (this.shows(key, cx0, cz0, cx1, cz1)) this.stale.add(key);
+    if (this.painting >= 0 && this.shows(this.painting, cx0, cz0, cx1, cz1)) this.nextRow = 0;
   }
 
   private take(): void {
@@ -166,18 +176,26 @@ export class ReliefTiles implements TileSource {
     return null;
   }
 
-  /** Paints the tile last asked for that it lacks, or else one kept that shows ground changed since, in its place. */
-  step(): void {
+  /**
+   * Paints `rows` rows of one tile: the tile last asked for that it lacks, or else a kept one whose ground changed.
+   * The tile shows once its last row is painted. By default a whole tile is painted in one call.
+   */
+  step(rows = RELIEF_SIZE): void {
     this.take();
-    let key = this.wanted;
-    let rgba: Uint32Array | null = null;
-    if (key < 0) {
-      key = this.stale.values().next().value ?? -1;
-      if (key < 0) return;
-      rgba = this.kept.get(key)!.tile.rgba;
+    if (this.painting < 0) {
+      const next = this.wanted >= 0 ? this.wanted : (this.stale.values().next().value ?? -1);
+      if (next < 0) return;
+      this.wanted = -1;
+      this.stale.delete(next);
+      this.painting = next;
+      this.nextRow = 0;
     }
-    this.wanted = -1;
-    this.stale.delete(key);
+    const key = this.painting, to = Math.min(RELIEF_SIZE, this.nextRow + rows);
+    paintRelief(this.hf, this.palette, key >> 16, key & 255, (key >> 8) & 255, RELIEF_SIZE, this.unfinished, this.nextRow, to);
+    this.nextRow = to;
+    if (to < RELIEF_SIZE) return;
+    this.painting = -1;
+    let rgba = this.kept.get(key)?.tile.rgba ?? null;
     if (!rgba && this.kept.size >= RELIEF_KEPT) {
       let oldest = -1;
       for (const [k, e] of this.kept) if (oldest < 0 || e.used < this.kept.get(oldest)!.used) oldest = k;
@@ -186,7 +204,7 @@ export class ReliefTiles implements TileSource {
       this.stale.delete(oldest);
     }
     rgba ??= new Uint32Array(RELIEF_SIZE * RELIEF_SIZE);
-    paintRelief(this.hf, this.palette, key >> 16, key & 255, (key >> 8) & 255, RELIEF_SIZE, rgba);
+    rgba.set(this.unfinished);
     if (this.field) tintChartRelief(rgba);
     this.roads.paint(this.hf, key >> 16, key & 255, (key >> 8) & 255, RELIEF_SIZE, rgba);
     this.kept.set(key, { tile: { size: RELIEF_SIZE, rgba }, used: this.kept.get(key)?.used ?? ++this.uses });

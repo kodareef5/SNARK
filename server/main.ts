@@ -314,11 +314,12 @@ export const CATCH_UP_MS = 2000;
 /**
  * Runs `loop.tick` TICK_RATE times a second of `now`'s clock, given when each was due and how many more were due by the
  * time it began, and `loop.idle` after each call: one tick a call, each call made by `later` after the given milliseconds,
- * so that requests and sockets are served between ticks that run late and never wait behind a run of them. A loop behind
+ * so that requests and sockets are served between ticks that run late and never wait behind a run of them. `loop.idle`
+ * is given the milliseconds until the next tick is due (negative when the loop is behind). A loop behind
  * catches up so; past CATCH_UP_MS behind it gives up the ticks beyond that, and tells `loop.drop` how many. Returns what
  * stops it.
  */
-export function tickLoop(loop: { tick(due: number, behind: number): void; idle(): void; drop(ticks: number, at: number): void }, now = (): number => performance.now(), later = (go: () => void, ms: number): (() => void) => {
+export function tickLoop(loop: { tick(due: number, behind: number): void; idle(spareMs: number): void; drop(ticks: number, at: number): void }, now = (): number => performance.now(), later = (go: () => void, ms: number): (() => void) => {
   const timer = setTimeout(go, ms);
   return () => clearTimeout(timer);
 }): () => void {
@@ -330,7 +331,7 @@ export function tickLoop(loop: { tick(due: number, behind: number): void; idle()
       loop.tick(next, Math.floor((at - next) / tickMs));
       next += tickMs;
     }
-    loop.idle();
+    loop.idle(next - now());
     if (at - next > CATCH_UP_MS) {
       const ticks = Math.ceil((at - next - CATCH_UP_MS) / tickMs);
       loop.drop(ticks, at);
@@ -754,9 +755,9 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
       meter.tick(due, began, ended);
       play?.ticked(due, began, ended, behind);
     },
-    idle: () => {
+    idle: (spareMs) => {
       const began = performance.now();
-      host.idle();
+      host.idle(spareMs);
       parts.between(PART.idle, performance.now() - began);
     },
     drop: (ticks, at) => {
