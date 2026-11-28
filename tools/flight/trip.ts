@@ -17,11 +17,14 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { join, resolve } from "node:path";
 import type { Client } from "../../server/game.ts";
 import { startServer } from "../../server/main.ts";
+import { placeFree } from "../../server/place.ts";
 import { rowOf } from "../../server/settings/catalog.ts";
 import { Rules } from "../../server/settings/rules.ts";
 import { CHUNK_SIZE } from "../../shared/coords.ts";
+import { MODE_GHOST, MODE_WALK } from "../../shared/sim/character.ts";
 import { F_ALIVE } from "../../shared/sim/entities.ts";
 import { GROUND_CLASS } from "../../shared/world/vehicle-surface.ts";
+import { groundUnder } from "../../shared/world/collide.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { wallX, wallZ } from "../../tests/fixtures/decide-scenes.ts";
 import { flatMap } from "../../tests/fixtures/map.ts";
@@ -44,7 +47,18 @@ if (!chromePath) throw new Error("no Chrome found: set CHROME or pass --chrome")
 mkdirSync(out, { recursive: true });
 
 /** An act: the cheat that starts it, how long it is watched, and the cheat that ends it. */
-interface Act { say: string[]; seconds: number; end: string[]; pitch: number }
+interface Act {
+  say: string[];
+  seconds: number;
+  end: string[];
+  pitch: number;
+  /** The watcher goes along behind what it watches, as a ghost. */
+  follow?: boolean;
+  /** Where the watcher looks on the ground as the cheat is said: metres ahead and to its right. */
+  aim?: { ahead: number; right: number };
+  /** The watcher goes off down the street at this many metres a second, looking back: something to chase. */
+  flee?: number;
+}
 const ACTS: Record<string, Act> = {
   slalom: { say: ["flyer slalom 4"], seconds: 45, end: ["flyer clear"], pitch: -0.05 },
   bare: { say: ["flyer slalom 4 bare"], seconds: 35, end: [], pitch: -0.05 },
@@ -54,19 +68,21 @@ const ACTS: Record<string, Act> = {
   skate: { say: ["skate show"], seconds: 45, end: ["skate stop"], pitch: -0.05 },
   heli: { say: ["helislalom 4 40"], seconds: 30, end: ["helistop"], pitch: -0.03 },
   flyto: { say: ["flyto 60"], seconds: 20, end: ["flyto stop"], pitch: -0.03 },
-  hurry: { say: ["castdrive hurry"], seconds: 30, end: ["caststop all"], pitch: -0.05 },
-  highway: { say: ["castdrive highway 300"], seconds: 35, end: ["caststop all"], pitch: -0.05 },
-  creep: { say: ["castdrive creep"], seconds: 30, end: ["caststop all"], pitch: -0.05 },
-  park: { say: ["castpark"], seconds: 45, end: ["caststop all"], pitch: -0.1 },
-  parkback: { say: ["castpark back"], seconds: 50, end: ["caststop all"], pitch: -0.1 },
+  hurry: { say: ["castdrive hurry {run}"], seconds: 30, end: ["caststop all"], pitch: -0.05, follow: true },
+  highway: { say: ["castdrive highway {run}"], seconds: 35, end: ["caststop all"], pitch: -0.05, follow: true },
+  creep: { say: ["castdrive creep"], seconds: 30, end: ["caststop all"], pitch: -0.05, follow: true },
+  park: { say: ["castpark"], seconds: 45, end: ["caststop all"], pitch: -0.1, aim: { ahead: 18, right: 3.5 } },
+  parkback: { say: ["castpark back"], seconds: 50, end: ["caststop all"], pitch: -0.1, aim: { ahead: 18, right: 3.5 } },
   chase: { say: ["castchase"], seconds: 25, end: ["caststop all"], pitch: -0.05 },
   getaway: { say: ["castgetaway"], seconds: 25, end: ["caststop all"], pitch: -0.05 },
+  tail: { say: ["castgetaway"], seconds: 30, end: ["caststop all"], pitch: -0.05, follow: true },
+  quarry: { say: ["castchase"], seconds: 30, end: ["caststop all"], pitch: -0.05, flee: 9 },
 };
 /** The slalom the cheat lays for four gates a side, looking north from the world's middle: its middle and half its length and width. */
 const OVAL = { x: 256, z: 256 + 8 + 6 * 4 + 6, along: 8 + 6 * 4, across: 4 + 2.5 * 4 };
 const city = value("--map", "flat") === "miami";
 /** The cars' acts are for the city; the pilots' for open ground. */
-const CARS = ["hurry", "highway", "creep", "park", "parkback", "chase", "getaway"];
+const CARS = ["hurry", "highway", "creep", "park", "parkback", "chase", "getaway", "tail", "quarry"];
 const wanted = value("--acts", Object.keys(ACTS).filter((a) => CARS.includes(a) === city).join(",")).split(",").filter((a) => a in ACTS);
 
 const results: [string, boolean][] = [];
@@ -83,28 +99,39 @@ if (refused !== "") throw new Error(refused);
 const scratch = mkdtempSync(join(ROOT, "var/flight/trip-"));
 const server = startServer({ dev: true, hostname: "127.0.0.1", port: 0, clientDir: dist, config, map, dbPath: join(scratch, "world.db"), noBackups: true });
 const host = server.host, ents = host.world.ents;
-/** In the city the watcher stands on its longest straight street, a little way in, looking along it. */
-const street = { x: 0, z: 0, yaw: 0, run: 0 };
-if (city) {
-  const w = host.cast.cast.world, side = host.world.dims.chunksX * CHUNK_SIZE;
+/** In the city the watcher stands on its longest straight street with room to stand, a little way in, looking along it. */
+const street = { x: 0, y: 0, z: 0, yaw: 0, run: 0 };
+function chooseStreet(man: { radius: number; height: number }): void {
+  const world = host.world, w = host.cast.cast.world, side = world.dims.chunksX * CHUNK_SIZE;
   const road = (x: number, z: number): boolean => x > 8 && z > 8 && x < side - 8 && z < side - 8 && w.ground(x, z) === GROUND_CLASS.ASPHALT && !w.blocked(x, z, 1.4);
+  const runs: { x: number; z: number; yaw: number; run: number }[] = [];
   for (let z = 40; z < side - 40; z += 6) for (let x = 40; x < side - 40; x += 6) {
     if (!road(x, z)) continue;
     for (let k = 0; k < 16; k++) {
       const a = (k / 16) * 2 * Math.PI, dx = Math.sin(a), dz = Math.cos(a);
       let d = 0;
       while (d < 600 && road(x + dx * (d + 3), z + dz * (d + 3))) d += 3;
-      if (d > street.run) Object.assign(street, { x: x + dx * 12, z: z + dz * 12, yaw: a, run: d });
+      if (d >= 120) runs.push({ x, z, yaw: a, run: d });
     }
   }
-  // To the middle of the street's width there.
-  const nx = Math.cos(street.yaw), nz = -Math.sin(street.yaw);
-  let right = 0, left = 0;
-  while (right < 20 && road(street.x + nx * (right + 0.5), street.z + nz * (right + 0.5))) right += 0.5;
-  while (left < 20 && road(street.x - nx * (left + 0.5), street.z - nz * (left + 0.5))) left += 0.5;
-  street.x += (nx * (right - left)) / 2;
-  street.z += (nz * (right - left)) / 2;
-  console.log(`the street: ${street.run} m straight from ${street.x.toFixed(0)}, ${street.z.toFixed(0)}, heading ${((street.yaw * 180) / Math.PI).toFixed(0)}, ${(right + left).toFixed(1)} m wide`);
+  runs.sort((p, q) => q.run - p.run);
+  pick: for (const r of runs) {
+    const dx = Math.sin(r.yaw), dz = Math.cos(r.yaw), nx = dz, nz = -dx;
+    for (const along of [15, 40, 80]) {
+      // To the middle of the street's width there.
+      let x = r.x + dx * along, z = r.z + dz * along, right = 0, left = 0;
+      while (right < 20 && road(x + nx * (right + 0.5), z + nz * (right + 0.5))) right += 0.5;
+      while (left < 20 && road(x - nx * (left + 0.5), z - nz * (left + 0.5))) left += 0.5;
+      x += (nx * (right - left)) / 2;
+      z += (nz * (right - left)) / 2;
+      const y = groundUnder(world.hf, x, z, man.radius);
+      if (right + left < 7 || !placeFree(world, x, y, z, man.radius, man.height)) continue;
+      Object.assign(street, { x, y, z, yaw: r.yaw, run: r.run - along });
+      console.log(`the street: ${street.run} m straight on from ${x.toFixed(0)}, ${z.toFixed(0)}, heading ${((r.yaw * 180) / Math.PI).toFixed(0)}, ${(right + left).toFixed(1)} m wide`);
+      break pick;
+    }
+  }
+  if (street.run === 0) throw new Error("no street to stand on");
 }
 // A pylon between each pair of the slalom's gates, across the way from one to the next, so the weaving has something to weave round.
 if (!city) {
@@ -157,21 +184,33 @@ try {
   };
 
   if (city) {
-    await say(`tp ${street.x.toFixed(1)} ${street.z.toFixed(1)}`);
-    for (let i = 0; i < 50 && Math.hypot(ents.x[body]! - street.x, ents.z[body]! - street.z) > 3; i++) await Bun.sleep(200);
+    chooseStreet(host.world.reg.move[ents.kind[body]!]!);
+    // As the tp cheat moves a body, done here so the place is known to be free.
+    ents.setPosition(body, street.x, street.y, street.z);
+    host.world.history.discontinuity(body);
+    ents.vx[body] = ents.vy[body] = ents.vz[body] = 0;
+    await Bun.sleep(2500);
     hold("the watcher stands on the street", Math.hypot(ents.x[body]! - street.x, ents.z[body]! - street.z) <= 3, `${ents.x[body]!.toFixed(0)}, ${ents.z[body]!.toFixed(0)}`);
-    await Bun.sleep(1500);
   }
   let watched = -1;
   for (const name of wanted) {
     const act = ACTS[name]!;
+    if (city) {
+      // Each act begins from the street: the cheats put their cars ahead of where the watcher stands and looks.
+      ents.mode[body] = MODE_WALK;
+      ents.setPosition(body, street.x, street.y, street.z);
+      host.world.history.discontinuity(body);
+      await Bun.sleep(700);
+    }
     const before = alive();
-    await look(street.yaw, act.pitch);
+    if (act.aim) await look(street.yaw + Math.atan2(act.aim.right, act.aim.ahead), -Math.atan2(1.6, Math.hypot(act.aim.right, act.aim.ahead)));
+    else await look(street.yaw, act.pitch);
     await Bun.sleep(500);
-    for (const line of act.say) {
+    for (const said of act.say) {
+      const line = said.replace("{run}", String(Math.min(300, Math.max(60, Math.floor(street.run - 15)))));
       await say(line);
       await Bun.sleep(900);
-      console.log(`  ${line}: ${(await p.value<string>(`${app}.ui.chat.lines.at(-1)?.text ?? ""`)) ?? ""}`);
+      console.log(`  ${line}`);
     }
     // What the cheat made is watched, the new body that moves most in the first second; a cheat that made none acts on the one before.
     const made = [...alive()].filter((e) => !before.has(e));
@@ -188,15 +227,34 @@ try {
     const path: number[][] = [];
     const frames: string[] = [];
     const t0 = performance.now();
-    let shot = 0;
+    let shot = 0, heading = street.yaw;
+    if (act.follow || act.flee) ents.mode[body] = MODE_GHOST;
     while (performance.now() - t0 < act.seconds * 1000) {
       const t = (performance.now() - t0) / 1000;
+      if (act.flee) {
+        // Down the street at its pace, as long as the street runs; its speed is what a pursuer leads.
+        const d = Math.min(street.run - 10, act.flee * t), going = act.flee * t < street.run - 10 ? act.flee : 0;
+        const fx = street.x + Math.sin(street.yaw) * d, fz = street.z + Math.cos(street.yaw) * d;
+        ents.setPosition(body, fx, host.world.hf.heightAt(fx, fz) + 0.1, fz);
+        ents.vx[body] = Math.sin(street.yaw) * going;
+        ents.vy[body] = 0;
+        ents.vz[body] = Math.cos(street.yaw) * going;
+      }
       const x = ents.x[watched]!, y = ents.y[watched]!, z = ents.z[watched]!;
       const speed = Math.hypot(ents.vx[watched]!, ents.vy[watched]!, ents.vz[watched]!);
       path.push([Math.round(t * 100) / 100, x, y, z, speed]);
       // A frame every half second, the view turned to what flies.
       if (t >= shot * 0.5) {
-        const dx = x - ents.x[body]!, dz = z - ents.z[body]!, dy = y + 1 - (ents.y[body]! + 1.7);
+        if (act.follow) {
+          // Behind and above it, the way it goes; where it will be a moment on, since the page hears of the move a little late.
+          const vx = ents.vx[watched]!, vz = ents.vz[watched]!;
+          if (Math.hypot(vx, vz) > 1) heading = Math.atan2(vx, vz);
+          ents.setPosition(body, x + vx * 0.15 - Math.sin(heading) * 11, y + 4.5, z + vz * 0.15 - Math.cos(heading) * 11);
+          host.world.history.discontinuity(body);
+          ents.vx[body] = ents.vy[body] = ents.vz[body] = 0;
+          await Bun.sleep(130);
+        }
+        const dx = ents.x[watched]! - ents.x[body]!, dz = ents.z[watched]! - ents.z[body]!, dy = ents.y[watched]! + 1 - (ents.y[body]! + 1.7);
         await look(Math.atan2(dx, dz), Math.atan2(dy, Math.hypot(dx, dz)));
         await Bun.sleep(90);
         const file = join(out, `${name}-${String(shot).padStart(2, "0")}.png`);
@@ -210,7 +268,7 @@ try {
     const length = path.reduce((s, q, i) => (i === 0 ? 0 : s + Math.hypot(q[1]! - path[i - 1]![1]!, q[2]! - path[i - 1]![2]!, q[3]! - path[i - 1]![3]!)), 0);
     const top = Math.max(...path.map((q) => q[4]!));
     hold(`${name}: it moved`, length > 5, `${length.toFixed(0)} m flown, ${moved.toFixed(0)} m from its start, top ${top.toFixed(1)} m/s, ${frames.length} frames`);
-    writeFileSync(join(out, `${name}-path.json`), JSON.stringify({ act: name, me: [ents.x[body]!, ents.z[body]!], path }));
+    writeFileSync(join(out, `${name}-path.json`), JSON.stringify({ act: name, me: city ? [street.x, street.z] : [ents.x[body]!, ents.z[body]!], path }));
     // The film and the path's picture are made by Pillow, which this machine's tools already use.
     const made2 = Bun.spawnSync(["python3", join(import.meta.dir, "trip-draw.py"), out, name, ...frames], { stdout: "pipe", stderr: "pipe" });
     if (made2.exitCode !== 0) console.log(`  no film for ${name}: ${made2.stderr.toString().trim().split("\n").at(-1)}`);
