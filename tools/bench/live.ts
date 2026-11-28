@@ -74,7 +74,7 @@ try {
   console.log(`row${" ".repeat(28)}frame    p95  shown   ours  draws  triangles  share  canvas`);
   for (const row of rows) {
     const [label, extra = ""] = row.split(":");
-    for (let run = 0; run < runs; run++) {
+    for (let run = 0; run < runs; run++) try {
       const query = new URLSearchParams(extra);
       for (const [k, v] of [["bench", "1"], ["sync", "1"], ["still", "1"], ["trip", "1"], ["quick", "1"], ["name", name], ["tier", tier]] as const) if (!query.has(k)) query.set(k, v);
       await tab.send("Page.navigate", { url: `${url.replace(/\/?$/, "/")}?${query}` });
@@ -102,6 +102,9 @@ try {
       done.push({ row: label!, run, result });
       const f = result.frameMs, t = result.turn, g = result.gpuMs?.frame ?? { median: NaN, p95: NaN };
       console.log(`${label!.padEnd(28)} ${g.median.toFixed(2).padStart(7)} ${g.p95.toFixed(2).padStart(6)} ${f.median.toFixed(2).padStart(6)} ${result.buildAndSubmitMs.median.toFixed(2).padStart(6)} ${String(Math.round(t.draws)).padStart(6)} ${String(Math.round(t.triangles)).padStart(10)} ${result.share.toFixed(3).padStart(6)}  ${result.canvas.join("x")}${result.waited.gaveUp ? "  (never settled)" : ""}${off > 5 ? `  (NOT at the place: ${off.toFixed(0)} m off)` : ""}`);
+    } catch (error) {
+      // A row whose page breaks (a bench switch that does not compile) is said and passed over.
+      console.log(`${label!.padEnd(28)} failed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
   if (done[0]) console.log(`\n${done[0].result.renderer}`);
