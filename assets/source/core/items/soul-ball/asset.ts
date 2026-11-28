@@ -26,8 +26,8 @@ export default {
   ],
   materials: {
     shell: FINISH,
-    // The lamp's blue, lit: as bright as the suit's own indicators by day, and seen across a camp at night.
-    lamp: { ...FINISH, emissive: 1.6, flat: [119, 229, 255] },
+    // The lamp's blue, lit: as bright as the suit's own indicators by day, and held down by night as they are.
+    lamp: { ...FINISH, emissive: 1.6, indicator: true, flat: [119, 229, 255] },
   },
   // The held item's budget (D416): levels 0 and 1 keep their materials, 2 and on are flat.
   flat: 2,
