@@ -21,7 +21,7 @@ import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { COURSE_ONCE, course } from "../../shared/world/course.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { coreRegistry, flatWorld } from "../fixtures/world.ts";
-import { camp } from "../kit/kit.ts";
+import { camp, pond, restart } from "../kit/kit.ts";
 
 const reg = coreRegistry();
 const PTERA = reg.index.get("core:pteranodon")!;
@@ -221,4 +221,44 @@ test("a look allocates nothing", () => {
   // block of about 150 kB now and then for the engine's own.
   expect(pilot.counts.steps - stepped).toBeGreaterThan(4000);
   expect(heapStats().heapSize - before).toBeLessThan(320 * 1024);
+});
+
+test("a flyer's go-there order is flown again after a restart", () => {
+  let { h, ada, me, at } = camp({ god: true, save: true });
+  try {
+    const t = tameAt(h, me, at.x + 3, at.z);
+    const p = h.host.pins.place(me.team, me.pid, at.x + 3, at.z + 100, 0, true, "");
+    orderMove(ada, t.e, p.id);
+    h.run(1500);
+    expect(h.host.flight.get(t.e)).toBeDefined();
+    const pid = t.rec.pid;
+    h = restart(h);
+    const e = h.host.records.entOf.get(pid)!;
+    expect(h.host.records.byPid.get(pid)!.part(ORDERED)).toBeDefined();
+    expect(h.host.courses.has(e)).toBe(true);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("a flyer sent over water holds over it when its leg ends, not down in it", () => {
+  const place = pond();
+  const { h, ada, me, at } = camp({ god: true, place });
+  try {
+    const t = tameAt(h, me, at.x + 3, at.z);
+    const water = (place as unknown as { water: { x?: number; z: number } }).water;
+    const p = h.host.pins.place(me.team, me.pid, water.x ?? at.x, water.z, 0, true, "");
+    p.radius = 2;
+    orderMove(ada, t.e, p.id);
+    let ended = false;
+    for (let ms = 0; ms < 20000; ms += 250) {
+      h.run(250);
+      if (!h.host.courses.has(t.e)) ended = true;
+    }
+    expect(ended).toBe(true);
+    expect(h.world.ents.mode[t.e]).toBe(MODE_FLYER);
+    expect(h.world.ents.y[t.e]!).toBeGreaterThan(h.world.hf.waterAt(h.world.ents.x[t.e]!, h.world.ents.z[t.e]!));
+  } finally {
+    h.host.shutdown();
+  }
 });

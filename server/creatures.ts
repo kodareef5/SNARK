@@ -330,13 +330,13 @@ export class Creatures {
     }
   }
 
-  /** `e` was set somewhere else. It wakes or sleeps as the chunk it is now in does. */
   /** The moves `e` is stepped by when nobody rides it: a tame's own, a flyer's with its flight free, a young one's scaled. */
   movesOf(e: number): MoveParams {
     const world = this.world, ents = world.ents, kind = ents.kind[e]!;
     return youngMove(world, e, (ents.team[e] !== 0 ? (this.tameFlight[kind] ?? world.reg.tamedMove[kind]) : (this.wildFlight[kind] ?? world.reg.move[kind]))!);
   }
 
+  /** `e` was set somewhere else. It wakes or sleeps as the chunk it is now in does. */
   relocated(e: number): void {
     const awake = this.chunkRefs[this.world.ents.chunk[e]!]! > 0;
     if (awake && this.awakeSlot[e]! < 0) this.wake(e);
