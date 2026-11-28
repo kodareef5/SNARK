@@ -264,6 +264,65 @@ test("a narrow local street shifts up to 2 m clear of the wall, and is not narro
   expect(deeper[0]!.properties.yielded).toBe("opens");
 });
 
+/** A street bending at (100, 0) toward (180, 40), and a block whose corner its line runs a metre inside for 12 m. */
+const BEND = [[0, 0], [100, 0], [180, 40]], CORNER: Rect = [85, -20, 97, 1];
+/** The furthest a line strays from another, looked at every quarter metre. */
+function strays(line: number[][], from: number[][]): number {
+  let most = 0;
+  for (let i = 1; i < line.length; i++) {
+    const [ax, az] = line[i - 1] as [number, number], [bx, bz] = line[i] as [number, number], steps = Math.ceil(Math.hypot(bx - ax, bz - az) * 4);
+    for (let k = 0; k <= steps; k++) {
+      const x = ax + ((bx - ax) * k) / steps, z = az + ((bz - az) * k) / steps;
+      let near = Infinity;
+      for (let j = 1; j < from.length; j++) {
+        const [cx, cz] = from[j - 1] as [number, number], ex = from[j]![0]! - cx, ez = from[j]![1]! - cz;
+        const t = Math.max(0, Math.min(1, ((x - cx) * ex + (z - cz) * ez) / (ex * ex + ez * ez)));
+        near = Math.min(near, Math.hypot(x - cx - ex * t, z - cz - ez * t));
+      }
+      most = Math.max(most, near);
+    }
+  }
+  return most;
+}
+
+test("a street clipping a building's corner on a bend shifts clear, its ends kept", () => {
+  for (const kind of [LOCAL, THROUGH]) {
+    const source = folder([road("osm:1:0", BEND, kind)], [CORNER]);
+    const [f] = readRoads(source);
+    const line = runsOf(f!)[0]!;
+    expect([line[0], line.at(-1)]).toEqual([[0, 0], [180, 40]]);
+    // Its line half a metre off the wall, by no more than 2.5 m; its width as it was and nothing opened.
+    expect(gap(line, CORNER)).toBeGreaterThanOrEqual(0.5 - 0.02);
+    expect(strays(line, BEND)).toBeLessThanOrEqual(2.5 + 0.01);
+    expect([f!.properties.yielded, f!.properties.width_m, f!.properties.passage_runs]).toEqual(["shifted clip", 8.6, undefined]);
+    expect(yieldRoads([road("osm:1:0", BEND, kind)], readFootprints(source)).count).toMatchObject({ shifted: 1, clips: 1, opened: 0 });
+  }
+  // The same line whatever else the data holds.
+  const street = road("osm:5:0", BEND, THROUGH), corner = { rings: [[[85, -20], [97, -20], [97, 1], [85, 1], [85, -20]]], parking: false };
+  const far = { rings: [[[1000, 1000], [1040, 1000], [1040, 1040], [1000, 1040], [1000, 1000]]], parking: false };
+  const wider = yieldRoads([road("osm:9:0", [[0, 500], [100, 500]]), street], [far, corner]).changed.get(1);
+  expect(JSON.stringify(wider)).toBe(JSON.stringify(yieldRoads([street], [corner]).changed.get(0)));
+});
+
+test("a deep, long or straight run keeps its line and opens the building", () => {
+  // 3 m inside; 1 m inside for 57 m; and the clip on a street that runs straight past it.
+  for (const [line, block] of [[BEND, [85, -20, 97, 3]], [BEND, [40, -20, 97, 1]], [[[0, 0], [200, 0]], CORNER]] as [number[][], Rect][]) {
+    const [f] = readRoads(folder([road("osm:1:0", line, THROUGH)], [block]));
+    expect(runsOf(f!)).toEqual([line]);
+    expect(f!.properties.yielded).toBe("opens");
+  }
+});
+
+test("a clip with no room to shift keeps its line and opens the building", () => {
+  // A building over the street's far side, and a side street joining 3 m past the clip.
+  const over = readRoads(folder([road("osm:1:0", BEND, THROUGH)], [CORNER, [80, 2.5, 105, 20]]));
+  const joined = readRoads(folder([road("osm:1:0", BEND, THROUGH), road("osm:2:0", [[100, 0], [100, -60]], THROUGH)], [CORNER]));
+  for (const [f] of [over, joined]) {
+    expect(runsOf(f!)).toEqual([BEND]);
+    expect(f!.properties.yielded).toBe("opens");
+  }
+});
+
 test("a local street of one lane yields as a small way does", () => {
   const [f] = readRoads(folder([road("osm:1:0", STREET, { ...LOCAL, lanes: 1 })], [ACROSS]));
   expect(f!.properties.yielded).toBe("cut");
@@ -288,6 +347,23 @@ test("a small way that serves a lot's stalls is not cut", () => {
   expect(runsOf(readRoads(source)[0]!)).toEqual([STREET]);
   expect(yieldRoads([road("osm:1:0", STREET, aisle)], readFootprints(source), [[50, 3]]).count).toMatchObject({ stalls: 1, cut: 0, dropped: 0 });
   expect(yieldRoads([road("osm:1:0", STREET, aisle)], readFootprints(source), []).count).toMatchObject({ stalls: 0, cut: 1 });
+});
+
+test("a small way runs on through a footprint the ruins lay nothing on", () => {
+  // 3 m by 1.2 m: no 4 m tile, no wall and no heap of rubble fits.
+  const [f] = readRoads(folder([road("osm:1:0", STREET)], [[45, -0.6, 48, 0.6]]));
+  expect(runsOf(f!)).toEqual([STREET]);
+  expect(f!.properties.yielded).toBeUndefined();
+  // 12 m by 3 m keeps a row of walls down its middle: the way still yields to it.
+  const [walled] = readRoads(folder([road("osm:1:0", STREET)], [[40, -1.5, 52, 1.5]]));
+  expect(walled!.properties.yielded).toBeDefined();
+});
+
+test("a small way runs on through a named place the ruins keep as ground", () => {
+  const source = folder([road("osm:1:0", STREET)], [ACROSS]);
+  mkdirSync(join(source, "ruins"));
+  writeFileSync(join(source, "ruins/places.json"), JSON.stringify([{ id: "seats", name: "Seats", footprint: 1, layout: "ground" }]));
+  expect(runsOf(readRoads(source)[0]!)).toEqual([STREET]);
 });
 
 /** An avenue along n = 0 and an alley north from it to n = 64, a block across the alley from n = 30 to 60. */

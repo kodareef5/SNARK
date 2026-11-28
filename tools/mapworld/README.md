@@ -85,7 +85,10 @@ these modules.
 
 Where a street's line runs through a footprint, or within half a metre of one,
 its class settles which of the two yields (`streets/yield.ts`). Every reader of
-the roads takes them through `readRoads`, so all follow one line.
+the roads takes them through `readRoads`, so all follow one line. Only the
+footprints the ruins build on count: not one where no 4 m tile, no wall and no
+heap of rubble fits (`ruin-geometry.ts` `tilesOf`, `remains`), nor a named place
+the ruins keep as ground (`ruins/places.json`, layout `ground`).
 
 - A small way yields: a service way, an alley, a track, or a residential or
   unclassified street of one lane. A junction of small ways in the wall moves
@@ -97,6 +100,15 @@ the roads takes them through `readRoads`, so all follow one line.
 - A residential, unclassified or living street shifts up to 2 m where that
   clears its whole width. It is never narrowed or cut.
 - A tertiary street, anything above it and every link keeps its line.
+- A clip is the exception: a local or through street whose line runs no more
+  than 2 m into a building for no more than 16 m, away from a junction, where
+  the street bends (its line strays over a metre from straight within 40 m
+  either side). Kept, it would cut the building through every storey, as no
+  pier stands on its outer side. It shifts up to 2.5 m: by the least that
+  clears its whole width, else the least that takes its line half a metre off
+  every wall. Its tapers run six times the shift and end before a junction; it
+  keeps off other streets and takes its edge no further into another building.
+  It is never narrowed. A clip that cannot shift keeps its line.
 - Where a street keeps its line through a footprint, the building yields: the
   piece carries the runs inside as `passage_runs`, with `passage_why`, and the
   ruins open their ground storey along them across the street's width

@@ -67,7 +67,8 @@ export interface Heaps {
   readonly ruins: readonly Ruin[];
 }
 
-const area = (ring: readonly (readonly number[])[]): number => {
+/** A ring's area by the shoelace, positive where it runs anticlockwise. */
+export const area = (ring: readonly (readonly number[])[]): number => {
   let a = 0;
   for (let k = 0; k + 1 < ring.length; k++) a += ring[k]![0]! * ring[k + 1]![1]! - ring[k + 1]![0]! * ring[k]![1]!;
   return a / 2;

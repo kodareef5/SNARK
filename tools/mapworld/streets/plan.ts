@@ -232,7 +232,7 @@ export function planStreets(source: string, base: Base, world: World, vocab: { s
   });
   const runs = kept.map((k) => all[k]!);
   const yielding = yieldCount(source), yielded = yielding?.count;
-  if (yielded) log(`streets: where streets meet buildings, ${yielded.shifted} pieces shifted (${yielded.junctions} junctions moved), ${yielded.narrowed} narrowed, ${yielded.cut} ended at a wall and ${yielded.dropped} dropped; ${yielded.opened} keep their line and open a building; left, ${yielded.parking} at parking structures, ${yielded.stalls} for a lot's stalls and ${yielded.marked} marked bridge, tunnel or passage, in ${yielding.seconds.toFixed(1)} s`);
+  if (yielded) log(`streets: where streets meet buildings, ${yielded.shifted} pieces shifted (${yielded.junctions} junctions moved, ${yielded.clips} past a building they clipped), ${yielded.narrowed} narrowed, ${yielded.cut} ended at a wall and ${yielded.dropped} dropped; ${yielded.opened} keep their line and open a building; left, ${yielded.parking} at parking structures, ${yielded.stalls} for a lot's stalls and ${yielded.marked} marked bridge, tunnel or passage, in ${yielding.seconds.toFixed(1)} s`);
   // What the data painted for the small ways that are gone is taken up before any look across a street, or the ground, reads it.
   const gone = goneOf(source);
   if (gone && gone.bands.length > 0) {
