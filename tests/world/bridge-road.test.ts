@@ -436,14 +436,19 @@ test("footways of three layers along one line stand a level apart", () => {
 test("a dry rail end comes down onto its embankment and one on flat ground stays up", () => {
   // Embankments 5 m high hold the first line's ends; the second crosses flat ground, as at an elevated station.
   const ground = (x: number, z: number) => z < 200 && Math.abs(x - 256) >= 90 ? 6 : 1;
-  const rail = (id: number, n: number): Way => ({ ...road(id, 1, "rail", [[-100, n], [0, n], [100, n]], "rail_bridge"), lanes: null });
+  // Each line has a point 10 m in from each end, whose height the end would otherwise be raised to.
+  const rail = (id: number, n: number): Way => ({ ...road(id, 1, "rail", [[-100, n], [-90, n], [90, n], [100, n]], "rail_bridge"), lanes: null });
   const { site, done } = waySite([rail(1, -100), rail(2, 60)], ground);
+  // Buildings stand past both ends, so no approach can be laid onto the embankment beyond them.
+  const { grid, heaps } = site.ground;
+  for (let row = 0; row < grid.nz; row++) for (let col = 0; col < grid.nx; col++) if (Math.abs(grid.x1 - col * 2 - 256) > 106) heaps.owner[row * grid.nx + col] = 0;
   try {
     const made = makeBridges(site, () => true);
     const embanked = made.records.find((r) => r.id === 1)!, flat = made.records.find((r) => r.id === 2)!;
+    expect(embanked.approaches).toBe(0);
     for (const d of [embanked.deck[0]!, embanked.deck.at(-1)!]) expect(d.y - ground(d.x, d.z)).toBeLessThan(1);
-    // Its deck still spans the low ground at a clearance, rising to the line's height.
-    expect(Math.max(...embanked.deck.map((d) => d.y))).toBeGreaterThan(12);
+    // Its deck still spans the low ground between at a clearance.
+    for (const d of embanked.deck.filter((d) => Math.abs(d.x - 256) < 80)) expect(d.y - 1).toBeGreaterThan(5);
     for (const d of [flat.deck[0]!, flat.deck.at(-1)!]) expect(d.y - 1).toBeGreaterThan(5);
   } finally { done(); }
 });

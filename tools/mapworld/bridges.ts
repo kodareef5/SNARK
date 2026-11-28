@@ -124,7 +124,7 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
     }
     return here - under >= EMBANKMENT || beyond - here >= EMBANKMENT;
   };
-  interface Node { p: Point; visits: { p: Path; i: number }[]; degree: number; level: number; height: number; terminal: boolean }
+  interface Node { p: Point; visits: { p: Path; i: number }[]; degree: number; level: number; height: number; terminal: boolean; rail: boolean }
   const nodes = new Map<string, Node>();
   const roots = new Map<Path, string[]>();
   for (const p of paths) roots.set(p, []);
@@ -132,7 +132,7 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
     const k = find(nodeKey(v)), node = nodes.get(k);
     roots.get(v.p)![v.i] = k;
     if (node) { node.visits.push(v); node.degree += end(v) ? 1 : 2; }
-    else nodes.set(k, { p: v.p.points[v.i]!, visits: [v], degree: end(v) ? 1 : 2, level: 0, height: 0, terminal: false });
+    else nodes.set(k, { p: v.p.points[v.i]!, visits: [v], degree: end(v) ? 1 : 2, level: 0, height: 0, terminal: false, rail: v.p.way.kind === "rail_bridge" });
   }
   for (const n of nodes.values()) {
     // A node stands at the lowest level that runs through it, or that ends there where none does.
@@ -149,24 +149,27 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
     // A deck hung from cables keeps the height it left the land at; others may fall at a tenth toward their class.
     edges.push({ a: roots.get(p)![i - 1]!, b: roots.get(p)![i]!, length: Math.hypot(b[0] - a[0], b[1] - a[1]), grade: SUSPENDED.has(p.way.structure ?? "") ? .005 : .10, level: levelOf(p) });
   }
+  // A rail line's end on its embankment is not raised: the line comes down to it instead, having no approach to count on.
+  const held = (n: Node): boolean => n.terminal && n.rail;
   // A shared graph gives adjoining ways the same deck elevation. Raise low nodes only enough to keep steps walkable.
   // A way of a higher level does not raise the node where it meets a lower one, but rises from it at the same grade.
   for (let pass = 0; pass < 40; pass++) {
     let changed = false;
     for (const edge of edges) {
       const a = nodes.get(edge.a)!; const b = nodes.get(edge.b)!; const delta = edge.length * edge.grade;
-      if (edge.level <= a.level && a.height < b.height - delta) { a.height = b.height - delta; changed = true; }
-      if (edge.level <= b.level && b.height < a.height - delta) { b.height = a.height - delta; changed = true; }
+      if (edge.level <= a.level && !held(a) && a.height < b.height - delta) { a.height = b.height - delta; changed = true; }
+      if (edge.level <= b.level && !held(b) && b.height < a.height - delta) { b.height = a.height - delta; changed = true; }
     }
     if (!changed) break;
   }
-  for (let level = 1; level < 4; level++) for (let pass = 0; pass < 40; pass++) {
+  for (let level = 0; level < 4; level++) for (let pass = 0; pass < 40; pass++) {
     let changed = false;
     for (const edge of edges) {
-      if (edge.level <= level) continue;
       const a = nodes.get(edge.a)!; const b = nodes.get(edge.b)!; const delta = edge.length * edge.grade;
-      if (a.level >= level && b.level > level && b.height > a.height + delta) { b.height = a.height + delta; changed = true; }
-      if (b.level >= level && a.level > level && a.height > b.height + delta) { a.height = b.height + delta; changed = true; }
+      // Level 0 is the rail lines' ends on their embankments, which their decks come down to.
+      if (level === 0 ? !(a.rail && b.rail) : edge.level <= level) continue;
+      if ((level === 0 || (a.level >= level && b.level > level)) && b.height > a.height + delta) { b.height = a.height + delta; changed = true; }
+      if ((level === 0 || (b.level >= level && a.level > level)) && a.height > b.height + delta) { a.height = b.height + delta; changed = true; }
     }
     if (!changed) break;
   }
@@ -227,11 +230,11 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
   // one continues the other, and near where either meets another level. A deck joining a lower one keeps up with it there,
   // and never lifts it. Elsewhere a deck that crosses or runs over one of a lower level stands a level over it;
   // carriageways side by side do not.
-  const beside: DeckPoint[][][] = [], same: DeckPoint[][][] = [], follows: DeckPoint[][][] = [], under: DeckPoint[][][] = [];
+  const beside: DeckPoint[][][] = [], joined: DeckPoint[][][] = [], same: DeckPoint[][][] = [], follows: DeckPoint[][][] = [], under: DeckPoint[][][] = [];
   for (const { p, deck } of planned) {
-    beside.push([]); same.push([]); follows.push([]); under.push([]);
+    beside.push([]); joined.push([]); same.push([]); follows.push([]); under.push([]);
     for (const d of deck) {
-      const near: DeckPoint[] = [], level: DeckPoint[] = [], lower: DeckPoint[] = [], below: DeckPoint[] = [];
+      const near: DeckPoint[] = [], one: DeckPoint[] = [], level: DeckPoint[] = [], lower: DeckPoint[] = [], below: DeckPoint[] = [];
       const bx = Math.floor(d.x / 16); const bz = Math.floor(d.z / 16);
       for (let x = bx - 2; x <= bx + 2; x++) for (let z = bz - 2; z <= bz + 2; z++) for (const other of deckBins.get(`${x},${z}`) ?? []) {
         if (other.path === p) continue;
@@ -240,12 +243,12 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
         const over = plan < (Math.abs(Math.cos((other.d.yaw - d.yaw) * Math.PI / 180)) >= .9 ? Math.max(p.width, other.width) / 2 : (p.width + other.width) / 2 + 1);
         const junction = !met && (zoned(p, d) || zoned(other.path, other.d));
         if (levelOf(other.path) === levelOf(p)) { if (close) { near.push(other.d); level.push(other.d); } }
-        else if (met === "continues") { if (close) near.push(other.d); }
+        else if (met === "continues") { if (close) one.push(other.d); }
         else if (levelOf(other.path) > levelOf(p)) { if (junction && over) near.push(other.d); }
         else if (met === "joins") { if (close) lower.push(other.d); }
         else if (over) (junction ? near : below).push(other.d);
       }
-      beside.at(-1)!.push(near); same.at(-1)!.push(level); follows.at(-1)!.push(lower); under.at(-1)!.push(below);
+      beside.at(-1)!.push(near); joined.at(-1)!.push(one); same.at(-1)!.push(level); follows.at(-1)!.push(lower); under.at(-1)!.push(below);
     }
   }
   const fade = (): void => {
@@ -256,11 +259,13 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
       }
     }
   };
-  // Junctions settle first. Levels then stand apart, a level only ever lifted by one under it, so it cannot run away.
+  // Junctions settle first: a deck and the one it continues are one road, and a joining deck is never under the one it
+  // joins. Levels then stand apart, a level only ever lifted by one under it, so it cannot run away.
   for (let pass = 0; pass < 16; pass++) {
     planned.forEach(({ deck }, k) => deck.forEach((d, n) => {
       for (const o of beside[k]![n]!) if (Math.abs(o.y - d.y) < 3.2) d.y = o.y = Math.max(d.y, o.y);
-      for (const o of follows[k]![n]!) if (o.y > d.y && o.y - d.y < 3.2) d.y = o.y;
+      for (const o of joined[k]![n]!) d.y = o.y = Math.max(d.y, o.y);
+      for (const o of follows[k]![n]!) d.y = Math.max(d.y, o.y);
     }));
     fade();
   }
