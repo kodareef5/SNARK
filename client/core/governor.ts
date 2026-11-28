@@ -192,6 +192,7 @@ function governed(base: Tier, knobs: Knobs, dpr: number): Tier {
     waterHits: knobs.details ? 0 : base.waterHits,
     // Two at most, not none, so the step compiles no program anew.
     splashMeshes: knobs.details ? Math.min(2, base.splashMeshes) : base.splashMeshes,
+    splashCards: knobs.details ? Math.min(1, base.splashCards) : base.splashCards,
     reflectionHz: Math.min(base.reflectionHz, knobs.details ? 0 : knobs.bodies ? 1 : knobs.levels ? 2 : base.reflectionHz),
     bodyError: base.bodyError * (knobs.bodies ?? 1),
     post,

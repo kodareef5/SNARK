@@ -449,7 +449,7 @@ vec2 ribbonCover(float q, float s, float t, float phase, float seed, float facin
 `;
 
 /** The light of a sheet's pixel, after LIGHT, SHADOW_GLSL and AIR: as `splashLight`, in its sun's shadow, then the air and the display, weighed by what it hides. */
-const LIGHT_GLSL = `vec4 splashLight(float cover, float white, vec3 n) {
+export const LIGHT_GLSL = `vec4 splashLight(float cover, float white, vec3 n) {
   vec3 d = normalize(vRel);
   if (dot(n, d) > 0.0) n = -n;
   float fres = 0.02 + 0.98 * pow(1.0 - min(1.0, -dot(n, d)), 5.0);
@@ -661,9 +661,12 @@ export class SplashMeshes implements Pass {
     return n;
   }
 
+  /** Whether a hit is drawn from a baked book instead (splash-flipbook.ts). */
+  flipbook: ((h: WaterHit) => boolean) | null = null;
+
   /** Takes hit `h` if it throws up a crown: a plunge or a slap of MESH_LEAST or more. */
   take(h: WaterHit): void {
-    if ((h.kind !== "plunge" && h.kind !== "slap") || h.size < MESH_LEAST) return;
+    if ((h.kind !== "plunge" && h.kind !== "slap") || h.size < MESH_LEAST || this.flipbook?.(h)) return;
     let slot = -1, oldest = Infinity;
     for (let k = 0; k < MAX_LIVE; k++) {
       if (this.live[k] === 0) {

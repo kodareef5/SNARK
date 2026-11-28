@@ -53,6 +53,7 @@ import { exhaustPhase } from "./suit-finish.ts";
 import { Blasts } from "./blasts.ts";
 import { Splashes } from "./splashes.ts";
 import { SplashMeshes } from "./splash-meshes.ts";
+import { SplashFlipbook } from "./splash-flipbook.ts";
 import { Fires } from "./fires.ts";
 import { FireLights } from "./fire-lights.ts";
 import { Mirage } from "./mirage.ts";
@@ -376,6 +377,7 @@ export class Scene {
     this.details.hits = ring;
     this.splashes.hits = ring;
     this.splashMeshes.hits = ring;
+    this.splashFlipbook.hits = ring;
   }
   private hitsRing: WaterHitRing | null = null;
   shotTick = 0;
@@ -385,11 +387,14 @@ export class Scene {
   readonly splashes: Splashes;
   /** The water each hit throws up as meshes, on the tiers that draw them. */
   readonly splashMeshes: SplashMeshes;
+  /** The largest hits seen near, drawn from baked books on the tiers that draw them. */
+  readonly splashFlipbook: SplashFlipbook;
   /** Whether hits throw water up, which a page turns off for a before and after (passes.ts "splash"). */
   get splashing(): boolean { return this.splashes.on; }
   set splashing(on: boolean) {
     this.splashes.on = on;
     this.splashMeshes.on = on;
+    this.splashFlipbook.on = on;
   }
   /** The screens on props (passes/screens.ts), which the app tells each frame what each type shows. */
   readonly screens: Screens;
@@ -747,6 +752,9 @@ export class Scene {
     this.blasts = new Blasts(reg, this.assets, this.put, this.details);
     this.splashes = new Splashes(this.details);
     this.splashMeshes = new SplashMeshes(reg, this.assets, this.put, (kind) => this.characters.creature(kind));
+    this.splashFlipbook = new SplashFlipbook(this.assets, this.put);
+    // A hit drawn from a book is not drawn again as a crown and column, of particles or of meshes.
+    this.splashes.flipbook = this.splashMeshes.flipbook = (h) => this.splashFlipbook.takes(h);
     this.blasts.hf = this.world.hf;
     this.fires = new Fires(reg, this.assets, this.put);
     this.screens = new Screens(reg.screenFace);
@@ -1059,6 +1067,8 @@ export class Scene {
       ["ghost", this.placing],
       ["things", this.loose],
       // Before the details, so a plunge's drops and mist are drawn over its sheets.
+      // First of the water in the air, so the hits it takes are known to the meshes and particles in the same frame.
+      ["splash flipbook", this.splashFlipbook],
       ["splash meshes", this.splashMeshes],
       ["details", { draw: (f) => this.showDetails(f.cam, f.remote) }],
       // After the details, so a fire's flames are drawn over its own smoke and what lies round it.

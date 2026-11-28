@@ -11,7 +11,7 @@ import type { Tier } from "./assets/tiers.ts";
 import { FIRE_BLAZE } from "./render/fire-light.ts";
 import { HAND_NEAR } from "./render/hand.ts";
 import { ORB_SEEN } from "./render/orb-light.ts";
-import { DETAIL, DETAIL_FLOATS, DRAW_DETAILS, DRAW_FIRE, DRAW_SPLASH, DRAW_WATER, FIRES_AT, FIRE_LIGHTS, FRAME, ROOF_AT, WATER_HIT_COUNT, WATER_MARK_COUNT, type FramePacket } from "./render/packet.ts";
+import { DETAIL, DETAIL_FLOATS, DRAW_DETAILS, DRAW_FIRE, DRAW_FLIPBOOK, DRAW_SPLASH, DRAW_WATER, FIRES_AT, FIRE_LIGHTS, FRAME, ROOF_AT, WATER_HIT_COUNT, WATER_MARK_COUNT, type FramePacket } from "./render/packet.ts";
 import { withoutGlass } from "./render/vehicle-glass.ts";
 
 /**
@@ -175,9 +175,10 @@ export const BENCH_TURN_MS = 15000;
  * `orbShade`). "wakes" draws the sea with none of its local marks (render/water-trails.ts), which are still kept.
  * "splash" throws up no water from what meets it (render/splashes.ts): no sheet, spray, drop or mist of a hit, a hull's
  * bow or a rooster tail. "splashmesh" draws no hit's crown, column or bow sheet as a mesh (render/splash-meshes.ts),
- * and its particles' crown and column are thrown up whole in their place.
+ * and its particles' crown and column are thrown up whole in their place. "flipbook" draws no baked splash near
+ * (render/splash-flipbook.ts), and the particles and meshes draw those hits whole.
  */
-export const EFFECTS = ["shadows", "haze", "clouds", "water", "farblocks", "farnodes", "farcity", "band", "layers", "light", "bloom", "contact", "facades", "hide", "order", "edges", "lamps", "wires", "road", "walks", "nearmesh", "reflections", "roofs", "bounce", "moon", "lamp", "glass", "pools", "streets", "kerbs", "weather", "bursts", "fires", "firelight", "mirage", "orbglow", "orbmirror", "orblight", "orbshade", "wakes", "splash", "splashmesh"] as const;
+export const EFFECTS = ["shadows", "haze", "clouds", "water", "farblocks", "farnodes", "farcity", "band", "layers", "light", "bloom", "contact", "facades", "hide", "order", "edges", "lamps", "wires", "road", "walks", "nearmesh", "reflections", "roofs", "bounce", "moon", "lamp", "glass", "pools", "streets", "kerbs", "weather", "bursts", "fires", "firelight", "mirage", "orbglow", "orbmirror", "orblight", "orbshade", "wakes", "splash", "splashmesh", "flipbook"] as const;
 export type Effect = (typeof EFFECTS)[number];
 
 export function effectsOff(text: string | null): ReadonlySet<Effect> {
@@ -206,6 +207,7 @@ export function tierWithout(tier: Tier, off: ReadonlySet<Effect>): Tier {
     if (off.has("orblight")) copy = { ...copy, orb: { ...copy.orb, light: false, ground: false } };
     if (off.has("orbshade")) copy = { ...copy, shadows: { ...copy.shadows, orb: false } };
     if (off.has("splashmesh")) copy = { ...copy, splashMeshes: 0 };
+    if (off.has("flipbook")) copy = { ...copy, splashCards: 0 };
     mine.set(key, copy);
   }
   return copy;
@@ -244,7 +246,8 @@ export function packetWithout(p: FramePacket, off: ReadonlySet<Effect>): void {
     if (bursts && ((fire && !standing) || ((p.drawFlags[d]! & DRAW_DETAILS) !== 0 && p.burstCount > 0 && p.drawFirst[d] === p.burstFirst))) p.drawInstances[d] = 0;
     if (fires && standing) p.drawInstances[d] = 0;
     if (splash && thrown) p.drawInstances[d] = 0;
-    if (off.has("water")) p.drawFlags[d] = p.drawFlags[d]! & ~DRAW_WATER;
+    // A baked splash keeps its bit of the sea's, which binds its book.
+    if (off.has("water") && (p.drawFlags[d]! & DRAW_FLIPBOOK) !== DRAW_FLIPBOOK) p.drawFlags[d] = p.drawFlags[d]! & ~DRAW_WATER;
     if (off.has("band") && p.drawHand[d] === HAND_NEAR) p.drawHand[d] = 0;
     if (off.has("layers")) p.drawLayer[d] = 0;
     if (off.has("glass")) withoutGlass(p, d);
