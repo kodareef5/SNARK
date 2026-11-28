@@ -31,6 +31,10 @@ import { DRAW_BLEND, DRAW_PLAIN, DRAW_SPLASH, PASS_FAR, PASS_NEAR, TRANSIENT_BUF
 import type { Frame, Pass } from "./pass.ts";
 import { SHADOW_GLSL } from "./shadowtext.ts";
 import { LIGHT } from "./surface.ts";
+import { MESH_LEAST, meshWeight, meshesDraw } from "./splash-weight.ts";
+
+// How a plunge is shared with its particles is in a file of its own, which the first frame's script holds.
+export { ABOVE, MESH_FAR, MESH_LEAST, MESH_NEAR, MESH_STEP, meshParticles, meshWeight, meshesDraw } from "./splash-weight.ts";
 
 /** What a draw of splash meshes is, in its effect's x. */
 export const SPLASH_CROWN = 0;
@@ -53,9 +57,6 @@ export const HULL_STEPS = 4;
 export const RIBBON_TURN = 4;
 export const RIBBON_RATE = 6;
 
-/** The least size of a plunge or slap that throws up a crown, in metres; and the share of the particles' crown and column kept where meshes draw. */
-export const MESH_LEAST = 0.35;
-export const MESH_STEP = 0.35;
 /** A hull throws a bow sheet past this share of its planing speed, whole past the second. */
 export const BOW_FROM = 0.5;
 export const BOW_WHOLE = 1;
@@ -95,30 +96,6 @@ const smoothstep = (a: number, b: number, v: number): number => {
 };
 const f = (v: number): string => (Number.isInteger(v) ? `${v}.0` : String(v));
 
-/** Whether a tier draws splashes as meshes: then its particles' crown and column step back (splashes.ts). */
-export const meshesDraw = (tier: Tier): boolean => tier.lit && tier.splashMeshes > 0;
-
-/**
- * How far from the eye, in sizes of the hit, a plunge is drawn by its particles alone, and past which its meshes are
- * whole: large on the screen a mesh's cup reads as made by a computer, and the particles read as water. A rex's are 8.5
- * and 14.5 m. Looked down on, a crown reads well nearer, so a steep look brings both in by as much as ABOVE.
- */
-export const MESH_NEAR = 5, MESH_FAR = 8.5, ABOVE = 0.5;
-
-/**
- * How much of a hit's crown and column the meshes draw on `tier`, 0 to 1, for a hit `size` across at (dx, dy, dz) from
- * the eye. The pass fades its meshes by it and the particles' crown and column step back by it (`meshParticles`).
- */
-export function meshWeight(tier: Tier, size: number, dx: number, dy: number, dz: number): number {
-  if (!meshesDraw(tier) || size < MESH_LEAST) return 0;
-  const d = Math.hypot(dx, dy, dz);
-  if (!(d < Infinity)) return 1;
-  const near = size * (1 - ABOVE * smoothstep(0.3, 0.75, -dy / Math.max(d, 1e-3)));
-  return smoothstep(MESH_NEAR * near, MESH_FAR * near, d);
-}
-
-/** The share of a plunge's particle crown and column kept where its meshes draw `weight` of it. */
-export const meshParticles = (weight: number): number => 1 - (1 - MESH_STEP) * weight;
 
 /** How high a crown's rim rises for a hit `size` across going in at `speed`, in metres; a slap's is squat. */
 export function crownHigh(size: number, speed: number, squat = false): number {

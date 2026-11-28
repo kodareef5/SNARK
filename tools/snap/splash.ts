@@ -6,6 +6,7 @@ import { FRAME, type FramePacket } from "../../client/core/render/packet.ts";
 import { SPLASH_TURN, SPLASH_VERTEX_FLOATS, splashCover, splashFlat, splashLight, splashVertex } from "../../client/core/render/splash-meshes.ts";
 import { shown, skyFrom, skyOn } from "../../client/core/render/surface.ts";
 import type { FireTarget } from "./fire.ts";
+import "../../client/core/render/splash-late.ts";
 
 const N = SPLASH_VERTEX_FLOATS;
 let made = new Float64Array(0);

@@ -21,6 +21,7 @@ import type { ClientSession } from "../../client/core/session.ts";
 import { WATER_MARK_COUNT, WATER_MARKS, type FramePacket } from "../../client/core/render/packet.ts";
 import type { ProvingView } from "../snap.ts";
 import { sendFlipbooks } from "./flipbook.ts";
+import "../../client/core/render/splash-late.ts";
 
 /** Where a case happens, by the water's depth there. */
 export type Spot = "deep" | "metre" | "knee" | "ankle" | "edge";
@@ -296,7 +297,7 @@ export function census(view: ProvingView, p: FramePacket): string {
   const marks = p.frame[WATER_MARK_COUNT]!;
   const widths = Array.from({ length: marks }, (_, k) => p.frame[WATER_MARKS + 8 * k + 6]!.toFixed(1)).join(" ");
   const meshes = view.scene.splashMeshes;
-  const thrown = meshes.draws > 0 ? `; ${meshes.drawn} meshes in ${meshes.draws} draws` : "";
+  const thrown = meshes && meshes.draws > 0 ? `; ${meshes.drawn} meshes in ${meshes.draws} draws` : "";
   return `${pool.count} particles${sizes}, ${p.detailCount} drawn, fill ${p.detailFill.toFixed(3)}; ${marks} marks${marks ? ` ${widths} m` : ""}${thrown}`;
 }
 

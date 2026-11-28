@@ -13,6 +13,7 @@ import { shown, skyFrom, skyOn } from "../../client/core/render/surface.ts";
 import type { PackMaterial } from "../../shared/pack/pack.ts";
 import { baseMips, packedMips, readPicture } from "../pack/image.ts";
 import type { FireTarget } from "./fire.ts";
+import "../../client/core/render/splash-late.ts";
 
 const ROOT = join(import.meta.dir, "../..");
 /** Where the books' pictures are, as the asset names them. */

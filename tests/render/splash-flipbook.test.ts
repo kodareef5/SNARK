@@ -18,6 +18,7 @@ import { INSTANCE_BYTES } from "../../shared/pack/pack.ts";
 import { cardMeshes } from "../../tools/pack/splash.ts";
 import { compileErrors, linkErrors } from "../fixtures/glsl.ts";
 import { corePack } from "../fixtures/pack.ts";
+import "../../client/core/render/splash-late.ts";
 
 const G = 9.81;
 const BOOK: Book = { name: "test", kind: "plunge", band: "big", size: 1, speed: 10.8, view: 8, under: 0.15, fps: 24, top: 4 };

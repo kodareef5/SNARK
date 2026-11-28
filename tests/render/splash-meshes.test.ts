@@ -19,6 +19,7 @@ import { INSTANCE_BYTES } from "../../shared/pack/pack.ts";
 import { splashMeshes } from "../../tools/pack/splash.ts";
 import { compileErrors, linkErrors } from "../fixtures/glsl.ts";
 import { corePack } from "../fixtures/pack.ts";
+import "../../client/core/render/splash-late.ts";
 
 const G = 9.81;
 const bytes = new Uint8Array(INSTANCE_BYTES);

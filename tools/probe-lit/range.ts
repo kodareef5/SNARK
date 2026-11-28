@@ -16,6 +16,7 @@ import { provingView } from "../snap.ts";
 import { Shot, type LitCheck, type Readback } from "./shot.ts";
 import { sendPictures } from "./sky.ts";
 import { sendWaves } from "./water.ts";
+import "../../client/core/render/splash-late.ts";
 
 const [W, H] = [640, 360];
 /** The cases drawn, and which of each one's moments are read. */

@@ -12,6 +12,7 @@ import { LATE, PROGRAMS, UNIT, drawProgram, tierPrograms, type ProgramText } fro
 import "../../client/core/render/orb-late.ts";
 import type { PackMaterial } from "../../shared/pack/pack.ts";
 import { TEXTURE_FORMATS } from "../../shared/pack/texture.ts";
+import "../../client/core/render/splash-late.ts";
 
 /** A program's name, from its number. */
 const named = (n: number): string => Object.keys(PROGRAMS)[n]!;

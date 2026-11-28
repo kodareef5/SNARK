@@ -10,8 +10,6 @@ import { tekPhaseFragment, tekPhaseVertex } from "./tek-phase.ts";
 import { DETAIL_FLAT_FRAGMENT, DETAIL_LIT_FRAGMENT, DETAIL_LIT_VERTEX, DETAIL_VERTEX, smokeBillows } from "./detailtext.ts";
 import { FACADE_GLSL, FACADE_TIERS, facadeFarVertex, facadeVertex } from "./facade.ts";
 import { FIRE_FRAGMENT, FIRE_VERTEX } from "./fire-light.ts";
-import { SPLASH_FRAGMENT, SPLASH_VERTEX } from "./splash-meshes.ts";
-import { FLIPBOOK_FRAGMENT, FLIPBOOK_VERTEX } from "./splash-flipbook.ts";
 import { FAR_MESH_VERTEX, FLAT_BODY_FRAGMENT, FLAT_FAR_FRAGMENT, FLAT_FRAGMENT, FLAT_MESH_VERTEX, FLAT_SPLIT_FRAGMENT, FLAT_TERRAIN_VERTEX, LIT_FAR_FRAGMENT, LIT_MESH_FRAGMENT, LIT_SPLIT_FRAGMENT, LIT_TERRAIN_FRAGMENT, LIT_TERRAIN_VERTEX, PULLED_VERTEX, finishVertex } from "./glsl.ts";
 import { EYE_DOME_FRAGMENT, EYE_DOME_VERTEX, EYE_ENERGY_GLSL, EYE_STRIKE_GLSL } from "./tide-eye.ts";
 import { DROP_GLSL } from "./supply-light.ts";
@@ -129,11 +127,12 @@ function water(tier: Tier, hard: boolean, light: boolean, wakes: boolean): Progr
 }
 
 /**
- * Fragment texts that come after the first frame, each set by the late file that holds it: the orb's (orb-late.ts).
+ * Texts that come after the first frame, each set by the late file that holds it: the orb's (orb-late.ts), and those of
+ * water thrown up as meshes and of a baked splash's card (splash-late.ts), 80 KB of source no first frame draws with.
  * Until one has come its program is not among a tier's, and nothing is drawn with it. The programs that draw prints are
  * a tier's once the first print's array is made (prints.ts), so a world with none links none of them.
  */
-export const LATE: { orb: string | null; prints: boolean } = { orb: null, prints: false };
+export const LATE: { orb: string | null; prints: boolean; splash: { vertex: string; fragment: string } | null; flipbook: { vertex: string; fragment: string } | null } = { orb: null, prints: false, splash: null, flipbook: null };
 
 const MAKE = {
   flat: (tier, format, hard = false, light = false) => phaseMesh(tier, flatOr(tier, format, hard, light, FLAT_MESH_VERTEX, FLAT_BODY_FRAGMENT, LIT_MESH_FRAGMENT, MESH, undefined, true)),
@@ -227,9 +226,9 @@ void main() {
   // The air's waver over what is hot (mirage.ts): its cards' shifts, into the scene's second attachment.
   mirage: () => ({ vertex: MIRAGE_VERTEX, fragment: MIRAGE_FRAGMENT, defines: "", samplers: {} }),
   // Water thrown up as meshes (packet.ts DRAW_SPLASH, splash-meshes.ts): shaped from its age, lit as water, in the sun's shadow.
-  splash: (tier, _, hard = false, light = false): ProgramText => ({ vertex: SPLASH_VERTEX, fragment: SPLASH_FRAGMENT, defines: shadowDefines(tier.shadows, hard) + (drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : ""), samplers: { uSkyTable: UNIT.sky, uShadow: UNIT.shadow } }),
+  splash: (tier, format, hard = false, light = false): ProgramText => LATE.splash === null ? MAKE.signal(tier, format, hard, light) : ({ vertex: LATE.splash.vertex, fragment: LATE.splash.fragment, defines: shadowDefines(tier.shadows, hard) + (drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : ""), samplers: { uSkyTable: UNIT.sky, uShadow: UNIT.shadow } }),
   // A baked splash seen near (packet.ts DRAW_FLIPBOOK, splash-flipbook.ts): its book's frames on the sea's units, lit as the meshes' water.
-  flipbook: (tier, _, hard = false, light = false): ProgramText => ({ vertex: FLIPBOOK_VERTEX, fragment: FLIPBOOK_FRAGMENT, defines: shadowDefines(tier.shadows, hard) + (drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : ""), samplers: { uSkyTable: UNIT.sky, uShadow: UNIT.shadow, uBase: UNIT.maps, uMask: UNIT.maps + 3, uMotion: UNIT.maps + 4 } }),
+  flipbook: (tier, format, hard = false, light = false): ProgramText => LATE.flipbook === null ? MAKE.signal(tier, format, hard, light) : ({ vertex: LATE.flipbook.vertex, fragment: LATE.flipbook.fragment, defines: shadowDefines(tier.shadows, hard) + (drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : ""), samplers: { uSkyTable: UNIT.sky, uShadow: UNIT.shadow, uBase: UNIT.maps, uMask: UNIT.maps + 3, uMotion: UNIT.maps + 4 } }),
 } satisfies Record<string, Make>;
 
 /**
@@ -373,7 +372,7 @@ const PRINTED = ["surfacePrinted", "surfacePrintedCut", "surfacePrintedLayer"];
 
 /** The programs a frame of `tier` may ask for, by number, which a shell may begin making before one does. */
 export function tierPrograms(tier: Tier): number[] {
-  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" || tier.split > 0) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (tier.lit && tier.splashMeshes > 0)) && (name !== "flipbook" || (tier.lit && tier.splashCards > 0)) && (name !== "orb" || LATE.orb !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
+  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" || tier.split > 0) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "flipbook" || (LATE.flipbook !== null && tier.lit && tier.splashCards > 0)) && (name !== "orb" || LATE.orb !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
 }
 
 /**

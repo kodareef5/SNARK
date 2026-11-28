@@ -53,8 +53,8 @@ import { Characters, riderFitScratch, seatScratch, type RiderFit, type VehicleRe
 import { exhaustPhase } from "./suit-finish.ts";
 import { Blasts } from "./blasts.ts";
 import { Splashes } from "./splashes.ts";
-import { SplashMeshes } from "./splash-meshes.ts";
-import { SplashFlipbook } from "./splash-flipbook.ts";
+import type { SplashMeshes } from "./splash-meshes.ts";
+import type { SplashFlipbook } from "./splash-flipbook.ts";
 import { Fires } from "./fires.ts";
 import { FireLights } from "./fire-lights.ts";
 import { Mirage } from "./mirage.ts";
@@ -377,8 +377,8 @@ export class Scene {
     this.hitsRing = ring;
     this.details.hits = ring;
     this.splashes.hits = ring;
-    this.splashMeshes.hits = ring;
-    this.splashFlipbook.hits = ring;
+    if (this.splashMeshes) this.splashMeshes.hits = ring;
+    if (this.splashFlipbook) this.splashFlipbook.hits = ring;
   }
   private hitsRing: WaterHitRing | null = null;
   shotTick = 0;
@@ -386,16 +386,21 @@ export class Scene {
   readonly blasts: Blasts;
   /** The water each hit throws into the air, among the details. */
   readonly splashes: Splashes;
-  /** The water each hit throws up as meshes, on the tiers that draw them. */
-  readonly splashMeshes: SplashMeshes;
-  /** The largest hits seen near, drawn from baked books on the tiers that draw them. */
-  readonly splashFlipbook: SplashFlipbook;
+  /**
+   * The passes of water thrown up as meshes and of baked splashes (splash-late.ts), which come after the first frame.
+   * Until then a hit is drawn by its particles alone, whole.
+   */
+  static splash: { SplashMeshes: typeof SplashMeshes; SplashFlipbook: typeof SplashFlipbook } | null = null;
+  /** The water each hit throws up as meshes, on the tiers that draw them, once its code has come. */
+  splashMeshes: SplashMeshes | null = null;
+  /** The largest hits seen near, drawn from baked books on the tiers that draw them, once its code has come. */
+  splashFlipbook: SplashFlipbook | null = null;
   /** Whether hits throw water up, which a page turns off for a before and after (passes.ts "splash"). */
   get splashing(): boolean { return this.splashes.on; }
   set splashing(on: boolean) {
     this.splashes.on = on;
-    this.splashMeshes.on = on;
-    this.splashFlipbook.on = on;
+    if (this.splashMeshes) this.splashMeshes.on = on;
+    if (this.splashFlipbook) this.splashFlipbook.on = on;
   }
   /** The screens on props (passes/screens.ts), which the app tells each frame what each type shows. */
   readonly screens: Screens;
@@ -752,10 +757,7 @@ export class Scene {
     this.palette = pack.palette;
     this.blasts = new Blasts(reg, this.assets, this.put, this.details);
     this.splashes = new Splashes(this.details);
-    this.splashMeshes = new SplashMeshes(reg, this.assets, this.put, (kind) => this.characters.creature(kind));
-    this.splashFlipbook = new SplashFlipbook(this.assets, this.put);
-    // A hit drawn from a book near is not drawn again as a crown and column of particles; its meshes come in past it.
-    this.splashes.flipbook = (h) => this.splashFlipbook.claim(h);
+    this.splashReg = reg;
     this.blasts.hf = this.world.hf;
     this.fires = new Fires(reg, this.assets, this.put);
     this.screens = new Screens(reg.screenFace);
@@ -1073,8 +1075,8 @@ export class Scene {
       ["things", this.loose],
       // Before the details, so a plunge's drops and mist are drawn over its sheets.
       // First of the water in the air, so the hits it takes are known to the meshes and particles in the same frame.
-      ["splash flipbook", this.splashFlipbook],
-      ["splash meshes", this.splashMeshes],
+      ["splash flipbook", { draw: (f) => this.splashPasses()?.splashFlipbook!.draw(f) }],
+      ["splash meshes", { draw: (f) => this.splashMeshes?.draw(f) }],
       ["details", { draw: (f) => this.showDetails(f.cam, f.remote) }],
       // After the details, so a fire's flames are drawn over its own smoke and what lies round it.
       ["fires", { draw: (f) => this.fires.draw(p, f.cam, f.now) }],
@@ -1123,6 +1125,21 @@ export class Scene {
     pass.shown = shown;
     return pass;
   }
+
+  /** The splash meshes' pass and the baked splashes', made once their code has come (splash-late.ts), or null until then. */
+  private splashPasses(): this | null {
+    if (this.splashMeshes) return this;
+    const late = Scene.splash;
+    if (!late) return null;
+    this.splashMeshes = new late.SplashMeshes(this.splashReg, this.assets, this.put, (kind) => this.characters.creature(kind));
+    const cards = (this.splashFlipbook = new late.SplashFlipbook(this.assets, this.put));
+    // A hit drawn from a book near is not drawn again as a crown and column of particles; its meshes come in past it.
+    this.splashes.flipbook = (h) => cards.claim(h);
+    this.splashMeshes.hits = cards.hits = this.hitsRing;
+    this.splashMeshes.on = cards.on = this.splashes.on;
+    return this;
+  }
+  private splashReg!: Registry;
 
   /** The orbs' pass, made once its code has come (orb-late.ts), where the map has an orb. */
   private orbPass(f: Frame): Orbs | null {

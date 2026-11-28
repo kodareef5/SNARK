@@ -4,6 +4,7 @@
 import { expect, test } from "bun:test";
 import { DRAW_BLEND, DRAW_CUTOUT, DRAW_EMISSIVE, DRAW_FIRE, DRAW_ORB, DRAW_PRINTED, DRAW_PULLED, DRAW_SKYLINE, DRAW_TEXTURED, DRAW_WATER } from "../../client/core/render/packet.ts";
 import { CHOICE, HAS_SPLIT, HAS_WAKES, IS_DYED, IS_FADED, IS_HAIR, IS_HANDED, IS_LAYERED, IS_SWAPPING, PROGRAM, PROGRAMS, WARM_AIM, WARM_DRAWS, WARM_FORM, WARM_STATE } from "../../client/core/render/programs.ts";
+import "../../client/core/render/splash-late.ts";
 
 const named = (n: number): string => Object.keys(PROGRAMS)[n]!;
 

@@ -52,6 +52,7 @@ import { CAMERAS, RANGE, baySites, cutBay, playRange } from "../snap/range.ts";
 import { Shot, type LitCheck, type Readback } from "./shot.ts";
 import { hazedShown, sendPictures } from "./sky.ts";
 import { CHROME_FLAGS, findChrome } from "../chrome.ts";
+import "../../client/core/render/splash-late.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
 const [W, H] = [640, 360];

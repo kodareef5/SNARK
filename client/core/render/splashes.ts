@@ -14,7 +14,7 @@ import type { Tier } from "../assets/tiers.ts";
 import { BURST_SHARE, type Details } from "../details/details.ts";
 import { SPLASH_SIZE, type SplashPart } from "../details/water.ts";
 import type { WaterHit, WaterHitReader, WaterHitRing } from "../water-hits.ts";
-import { meshParticles, meshWeight } from "./splash-meshes.ts";
+import { meshParticles, meshWeight } from "./splash-weight.ts";
 
 const G = 9.81;
 /** Bursts waiting for their moment at once; past this a delayed part is left out. */

@@ -17,6 +17,7 @@ import { TICK_RATE } from "../../shared/coords.ts";
 import { hashBytes } from "../../shared/hash.ts";
 import { buildProvingHeightfield } from "../../shared/world/proving.ts";
 import { corePack } from "../fixtures/pack.ts";
+import "../../client/core/render/splash-late.ts";
 
 const reg = compileContent(CORE_CONTENT).registry!;
 const pack = corePack();
