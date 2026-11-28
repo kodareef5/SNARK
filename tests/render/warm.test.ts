@@ -4,6 +4,7 @@
 import { expect, test } from "bun:test";
 import { DRAW_BLEND, DRAW_CUTOUT, DRAW_EMISSIVE, DRAW_FIRE, DRAW_ORB, DRAW_PRINTED, DRAW_PULLED, DRAW_SKYLINE, DRAW_TEXTURED, DRAW_WATER } from "../../client/core/render/packet.ts";
 import { CHOICE, HAS_SPLIT, HAS_WAKES, IS_DYED, IS_FADED, IS_HAIR, IS_HANDED, IS_LAYERED, IS_SWAPPING, PROGRAM, PROGRAMS, WARM_AIM, WARM_DRAWS, WARM_FORM, WARM_STATE } from "../../client/core/render/programs.ts";
+import "../../client/core/render/splash-late.ts";
 
 const named = (n: number): string => Object.keys(PROGRAMS)[n]!;
 
@@ -33,6 +34,9 @@ test("the passes of their own are warmed as the shell draws them: casters into a
   expect([of("terrain").form, of("depthTerrain").form, of("sky").form, of("details").form, of("screens").form]).toEqual([WARM_FORM.tile, WARM_FORM.tile, WARM_FORM.none, WARM_FORM.detail, WARM_FORM.face]);
   // A detail is cut out where opaque and weighed light where blended (gl.ts details).
   expect(of("details").states).toBe(WARM_STATE.covered | WARM_STATE.blended);
+  // Its blended warm draw, and fire's, blend with those factors: the factors are part of what a driver compiles for.
+  // So do water thrown up as meshes and a baked splash's card: their draws carry fire's bit (packet.ts DRAW_SPLASH).
+  expect(Object.keys(PROGRAM).filter((name) => of(name as keyof typeof PROGRAM).weighed).sort()).toEqual(["details", "fire", "flipbook", "splash"]);
   expect([of("bloomDown"), of("bloomUp"), of("finish")].map((w) => [w.states, w.aim])).toEqual([[WARM_STATE.opaque, WARM_AIM.bloom], [WARM_STATE.blended, WARM_AIM.bloom], [WARM_STATE.opaque, WARM_AIM.canvas]]);
 });
 

@@ -21,6 +21,7 @@ import { BOX_SELF, CMD_MOVE, CMD_SELECT, EVENT_BLAST, EVENT_SHOT } from "../../s
 import { AnimState } from "../../shared/anim/pose.ts";
 import { BTN_PRIMARY, BTN_SECONDARY, STANCE_PRONE, STANCE_STAND } from "../../shared/sim/character.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
+import { HELD_MUZZLE } from "../../shared/content/kinds/weapons.ts";
 import { DMG_ENERGY } from "../../shared/sim/damage.ts";
 import { ACT_NONE } from "../../shared/sim/weapon.ts";
 import { parseManifest, type Manifest } from "../../shared/pack/manifest.ts";
@@ -234,7 +235,7 @@ for (const latencyMs of [40, 150]) {
     eve.controls.yaw = Math.atan2(-8, -10);
     run(300);
     const shots = h.host.projectiles;
-    const speed = reg.ammoSpeed[id("plasma_cell")]!;
+    const speed = reg.ammoSpeed[id("plasma_cell")]!, reach = reg.ammoReach[id("plasma_cell")]!;
     let apart = -1;
     let flashed = false;
     let drawn = false;
@@ -247,17 +248,21 @@ for (const latencyMs of [40, 150]) {
         expect(b.dz).toBeGreaterThan(0.9);
         if (b.posed) {
           const muzzle: number[] = [], axis: number[] = [];
-          expect(viewer.scene!.characters.plasmaBore(b.x, b.y, b.z, b.ammo, b.mine, muzzle, axis, b.shooter)).toBe(true);
+          expect(viewer.scene!.characters.firedFrom(b.source, HELD_MUZZLE, muzzle, axis)).toBe(true);
           expect([f.x, f.y, f.z]).toEqual(muzzle);
           expect([f.dx, f.dy, f.dz]).toEqual(axis);
           const p = viewer.scene!.packet, origin = [p.camX, p.camY, p.camZ];
           const bolt = b.row * BONE_FLOATS, flash = f.row * BONE_FLOATS;
+          // The shooter's own round names no body; another's names the one that holds the gun.
+          expect([b.source.own, b.source.id]).toEqual(viewer === app ? [true, -1] : [false, h.ent(app.session)]);
+          const far = [b.source.x + b.dx * reach, b.source.y + b.dy * reach, b.source.z + b.dz * reach];
           for (let k = 0; k < 3; k++) {
             const row = k * 4;
             expect(p.bones[flash + row + 3]! + origin[k]!).toBeCloseTo(muzzle[k]!, 4);
             if (!checked.has(b)) {
+              // Its first frame: a short tongue with its tail on the muzzle, pointed at the far point of its shot.
               const shaft = p.bones[bolt + row + 2]!;
-              expect(shaft).toBeCloseTo(0.08 * axis[k]!, 5);
+              expect(shaft).toBeCloseTo((0.08 / reach) * (far[k]! - muzzle[k]!), 5);
               expect(p.bones[bolt + row + 3]! - shaft + origin[k]!).toBeCloseTo(muzzle[k]!, 4);
             }
           }

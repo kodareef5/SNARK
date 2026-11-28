@@ -29,6 +29,7 @@ import type { Viewpoint } from "./viewpoint.ts";
 import type { ClientSession, RemoteSample } from "./session.ts";
 import type { Settings } from "./settings.ts";
 import type { Ui } from "./ui/ui.ts";
+import { WaterHitRing } from "./water-hits.ts";
 
 export interface FramePart {
   /** Its turn in the frame. It must not allocate. */
@@ -122,6 +123,8 @@ export class AppFrame implements HudFrame {
   /** The own body as the scene draws it, and whether it is a mount or a vehicle the body steers. */
   body!: OwnBody;
   riding = false;
+  /** Things meeting water, for anything that draws or plays them to read with its own reader (water-hits.ts). */
+  readonly waterHits = new WaterHitRing();
   /** What the scene built. */
   packet!: FramePacket;
   /** The words under the crosshair, and whether a piece is in hand to build with. */

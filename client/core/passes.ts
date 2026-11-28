@@ -11,7 +11,7 @@ import type { Tier } from "./assets/tiers.ts";
 import { FIRE_BLAZE } from "./render/fire-light.ts";
 import { HAND_NEAR } from "./render/hand.ts";
 import { ORB_SEEN } from "./render/orb-light.ts";
-import { DETAIL, DETAIL_FLOATS, DRAW_DETAILS, DRAW_FIELD, DRAW_FIRE, DRAW_WATER, FIRES_AT, FIRE_LIGHTS, FRAME, ROOF_AT, type FramePacket } from "./render/packet.ts";
+import { DETAIL, DETAIL_FLOATS, DRAW_DETAILS, DRAW_FIELD, DRAW_FIRE, DRAW_FLIPBOOK, DRAW_SPLASH, DRAW_WATER, FIRES_AT, FIRE_LIGHTS, FRAME, ROOF_AT, WATER_HIT_COUNT, WATER_MARK_COUNT, type FramePacket } from "./render/packet.ts";
 import { withoutGlass } from "./render/vehicle-glass.ts";
 
 /**
@@ -175,9 +175,13 @@ export const BENCH_TURN_MS = 15000;
  * hearth's flames, smoke or embers; "firelight" lights nothing by fire (render/fire-lights.ts), and "mirage" leaves the air over it still (render/mirage.ts). An orb's light comes off in its parts: "orbglow" draws no halo
  * (render/passes/orb.ts), "orbmirror" shows no ball in what mirrors, "orblight" draws the lit programs without its
  * light, the ground's too, and "orbshade" without the shadow the ball casts (render/orb-light.ts `orbMirror`, `orbSees`,
- * `orbShade`).
+ * `orbShade`). "wakes" draws the sea with none of its local marks (render/water-trails.ts), which are still kept.
+ * "splash" throws up no water from what meets it (render/splashes.ts): no sheet, spray, drop or mist of a hit, a hull's
+ * bow or a rooster tail. "splashmesh" draws no hit's crown, column or bow sheet as a mesh (render/splash-meshes.ts),
+ * and its particles' crown and column are thrown up whole in their place. "flipbook" draws no baked splash near
+ * (render/splash-flipbook.ts), and the particles and meshes draw those hits whole.
  */
-export const EFFECTS = ["shadows", "haze", "clouds", "water", "farblocks", "farnodes", "farcity", "band", "layers", "light", "bloom", "contact", "facades", "hide", "order", "edges", "lamps", "wires", "road", "walks", "nearmesh", "reflections", "roofs", "bounce", "moon", "lamp", "glass", "pools", "streets", "kerbs", "weather", "bursts", "fires", "firelight", "mirage", "orbglow", "orbmirror", "orblight", "orbshade", "taps", "cascades"] as const;
+export const EFFECTS = ["shadows", "haze", "clouds", "water", "farblocks", "farnodes", "farcity", "band", "layers", "light", "bloom", "contact", "facades", "hide", "order", "edges", "lamps", "wires", "road", "walks", "nearmesh", "reflections", "roofs", "bounce", "moon", "lamp", "glass", "pools", "streets", "kerbs", "weather", "bursts", "fires", "firelight", "mirage", "orbglow", "orbmirror", "orblight", "orbshade", "taps", "cascades", "wakes", "splash", "splashmesh", "flipbook"] as const;
 export type Effect = (typeof EFFECTS)[number];
 
 export function effectsOff(text: string | null): ReadonlySet<Effect> {
@@ -209,18 +213,21 @@ export function tierWithout(tier: Tier, off: ReadonlySet<Effect>): Tier {
     if (off.has("taps")) copy = { ...copy, shadows: { ...copy.shadows, taps: 4 } };
     // The sun's shadows from the top-down far map alone: the cascades reach half a metre, so nothing is drawn into them.
     if (off.has("cascades")) copy = { ...copy, shadows: { ...copy.shadows, distance: 0.6, lamp: false } };
+    if (off.has("splashmesh")) copy = { ...copy, splashMeshes: 0 };
+    if (off.has("flipbook")) copy = { ...copy, splashCards: 0 };
     mine.set(key, copy);
   }
   return copy;
 }
 
 /** The effects that live in how the scene builds a frame: what is hidden left out, the opaque draws nearest first, and the near city's meshes. */
-export function sceneWithout(scene: { hide: boolean; nearFirst: boolean; nearMesh: boolean; bursts?: boolean; burning?: boolean }, off: ReadonlySet<Effect>): void {
+export function sceneWithout(scene: { hide: boolean; nearFirst: boolean; nearMesh: boolean; bursts?: boolean; burning?: boolean; splashing?: boolean }, off: ReadonlySet<Effect>): void {
   scene.hide = !off.has("hide");
   scene.nearFirst = !off.has("order");
   scene.nearMesh = !off.has("nearmesh");
   if (scene.bursts !== undefined) scene.bursts = !off.has("bursts");
   if (scene.burning !== undefined) scene.burning = !off.has("fires");
+  if (scene.splashing !== undefined) scene.splashing = !off.has("splash");
 }
 
 /** The effects that live in a built frame: the haze, the ball in what mirrors, bodies' contact, what stands overhead, the facades, the edges and the road's wear in its block, the sea's detail, the hand-over's discard, bodies' layers and vehicles' glass in its draws. */
@@ -232,19 +239,24 @@ export function packetWithout(p: FramePacket, off: ReadonlySet<Effect>): void {
   if (off.has("facades")) p.frame[FRAME.facade + 1] = 0;
   if (off.has("orbmirror")) p.frame.fill(0, ORB_SEEN, ORB_SEEN + 4);
   if (off.has("firelight")) p.frame.fill(0, FIRES_AT, FIRES_AT + 8 * FIRE_LIGHTS);
+  // With no marks or hits the sea's draw takes the program without the wakes' loops; both go on, so the next frame has them.
+  if (off.has("wakes")) p.frame[WATER_MARK_COUNT] = p.frame[WATER_HIT_COUNT] = 0;
   p.frame[FRAME.edgesOff] = (off.has("edges") ? 1 : 0) + (off.has("weather") ? 2 : 0);
   p.frame[FRAME.roadOff] = (off.has("road") ? 1 : 0) + (off.has("walks") ? 2 : 0) + (off.has("streets") ? 4 : 0) + (off.has("kerbs") ? 8 : 0);
-  const bursts = off.has("bursts"), fires = off.has("fires");
-  // A blast's particles are drawn as nothing: cards of no size, in the draws they are in.
-  for (let n = 0; bursts && n < p.detailOwn; n++) if (p.detailTag[n] === 1) p.details.fill(0, n * DETAIL_FLOATS + DETAIL.along, n * DETAIL_FLOATS + DETAIL.floor);
+  const bursts = off.has("bursts"), fires = off.has("fires"), splash = off.has("splash");
+  // A blast's particles, and a hit's water, are drawn as nothing: cards of no size, in the draws they are in.
+  for (let n = 0; (bursts || splash) && n < p.detailOwn; n++) if ((bursts && p.detailTag[n] === 1) || (splash && p.detailTag[n] === 2)) p.details.fill(0, n * DETAIL_FLOATS + DETAIL.along, n * DETAIL_FLOATS + DETAIL.floor);
   for (let d = 0; d < p.drawCount; d++) {
-    // Fire's draws and the draw of the rockets' smoke are of none; a fire that stands is the fires'.
+    // Fire's draws and the draw of the rockets' smoke are of none; a fire that stands is the fires', water thrown up the splashes'.
     // A field's shell has fire's bit and is neither (packet.ts DRAW_FIELD).
-    const shell = (p.drawFlags[d]! & DRAW_FIELD) === DRAW_FIELD;
-    const standing = (p.drawFlags[d]! & DRAW_FIRE) !== 0 && !shell && p.drawEffect[d * 4] === FIRE_BLAZE;
-    if (bursts && (((p.drawFlags[d]! & DRAW_FIRE) !== 0 && !standing && !shell) || ((p.drawFlags[d]! & DRAW_DETAILS) !== 0 && p.burstCount > 0 && p.drawFirst[d] === p.burstFirst))) p.drawInstances[d] = 0;
+    const thrown = (p.drawFlags[d]! & DRAW_SPLASH) === DRAW_SPLASH, shell = (p.drawFlags[d]! & DRAW_FIELD) === DRAW_FIELD;
+    const fire = (p.drawFlags[d]! & DRAW_FIRE) !== 0 && !thrown && !shell;
+    const standing = fire && p.drawEffect[d * 4] === FIRE_BLAZE;
+    if (bursts && ((fire && !standing) || ((p.drawFlags[d]! & DRAW_DETAILS) !== 0 && p.burstCount > 0 && p.drawFirst[d] === p.burstFirst))) p.drawInstances[d] = 0;
     if (fires && standing) p.drawInstances[d] = 0;
-    if (off.has("water")) p.drawFlags[d] = p.drawFlags[d]! & ~DRAW_WATER;
+    if (splash && thrown) p.drawInstances[d] = 0;
+    // A baked splash keeps its bit of the sea's, which binds its book.
+    if (off.has("water") && (p.drawFlags[d]! & DRAW_FLIPBOOK) !== DRAW_FLIPBOOK) p.drawFlags[d] = p.drawFlags[d]! & ~DRAW_WATER;
     if (off.has("band") && p.drawHand[d] === HAND_NEAR) p.drawHand[d] = 0;
     if (off.has("layers")) p.drawLayer[d] = 0;
     if (off.has("glass")) withoutGlass(p, d);

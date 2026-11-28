@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { Camera } from "../../client/core/render/camera.ts";
+import type { Characters } from "../../client/core/render/characters.ts";
 import { DRAW_NEAR, DRAW_SKINNED } from "../../client/core/render/packet.ts";
 import { Scene, type OwnBody } from "../../client/core/render/scene.ts";
 import { RemoteSample } from "../../client/core/session.ts";
+import { SOURCE_BODY } from "../../client/core/emitters.ts";
 import { AnimState, PITCH_STEPS } from "../../shared/anim/pose.ts";
 import { HELD_MUZZLE } from "../../shared/content/kinds/weapons.ts";
 import { GEAR_COUNT, GEAR_HELD } from "../../shared/sim/entities.ts";
@@ -13,6 +15,9 @@ import { coreRegistry, flatWorld } from "../fixtures/world.ts";
 const reg = coreRegistry();
 const item = (s: string) => reg.index.get("core:" + s)!;
 const guns = [["rifle_plasma", "plasma_cell", HOLD_RIFLE], ["pistol_plasma", "plasma_charge", HOLD_PISTOL]] as const;
+/** The muzzle and barrel of the gun that fired a round of `ammo` from the eye at (x, 1.62, z): the viewer's (`own`), body `id`'s, or the nearest. */
+const bore = (ch: Characters, x: number, z: number, ammo: number, own: boolean, tip: number[], axis: number[], id = -1): boolean =>
+  ch.firedFrom({ kind: SOURCE_BODY, id, own, ammo, x, y: 1.62, z }, HELD_MUZZLE, tip, axis);
 
 function cast(firstPerson: boolean, yaw: number, pitch: number, gun: string, hold: number, act = ACT_NONE, elapsed = 2) {
   const w = flatWorld(4);
@@ -50,7 +55,7 @@ for (const [gun, ammo, hold] of guns) {
       for (const [yaw, pitch] of [[-1.1, -.65], [.3, 0], [1.7, .65]] as const) {
         const { ch, packet } = cast(first, yaw, pitch, gun, hold);
         const tip = [0, 0, 0], axis = [0, 0, 0], held = [0, 0, 0];
-        expect(ch.plasmaBore(100, 1.62, 100, item(ammo), true, tip, axis)).toBe(true);
+        expect(bore(ch, 100, 100, item(ammo), true, tip, axis)).toBe(true);
         expect(ch.heldPoint(8, HELD_MUZZLE, held)).toBe(true);
         expect(tip).toEqual(held);
         const mesh = corePack().header.meshes.findIndex(m => m.id === "core:" + gun);
@@ -69,7 +74,7 @@ for (const [gun, ammo, hold] of guns) {
     for (const [act, elapsed] of [[ACT_EQUIP, 0], [ACT_RELOAD, 18]] as const) {
       const { ch } = cast(false, 0, 0, gun, hold, act, elapsed);
       const axis = [0, 0, 0];
-      expect(ch.plasmaBore(100, 1.62, 100, item(ammo), true, [0, 0, 0], axis)).toBe(true);
+      expect(bore(ch, 100, 100, item(ammo), true, [0, 0, 0], axis)).toBe(true);
       expect(Math.abs(axis[1]!)).toBeGreaterThan(.1);
     }
   });
@@ -78,16 +83,16 @@ for (const [gun, ammo, hold] of guns) {
 test("a passing player's plasma round selects the correct nearby gun and body", () => {
   const { ch } = cast(false, 0, 0, guns[0][0], HOLD_RIFLE);
   const tip = [0, 0, 0], dir = [0, 0, 0], other = [0, 0, 0];
-  expect(ch.plasmaBore(100, 1.62, 100, item("plasma_cell"), false, tip, dir)).toBe(true);
+  expect(bore(ch, 100, 100, item("plasma_cell"), false, tip, dir)).toBe(true);
   expect(ch.heldPoint(9, HELD_MUZZLE, other)).toBe(true);
   expect(tip).toEqual(other);
-  expect(ch.plasmaBore(100, 1.62, 100, item("plasma_cell"), false, tip, dir, 0)).toBe(true);
+  expect(bore(ch, 100, 100, item("plasma_cell"), false, tip, dir, 0)).toBe(true);
   expect(ch.heldPoint(0, HELD_MUZZLE, other)).toBe(true);
   expect(tip).toEqual(other);
-  expect(ch.plasmaBore(100, 1.62, 100, item("plasma_cell"), false, tip, dir, 37)).toBe(false);
-  expect(ch.plasmaBore(100, 1.62, 100, item("plasma_charge"), false, tip, dir)).toBe(false);
-  expect(ch.heldNear(100, 1.62, 100, HELD_MUZZLE, tip, item("rocket"))).toBe(false);
-  expect(ch.plasmaBore(114, 1.62, 100, item("plasma_cell"), false, tip, dir)).toBe(false);
+  expect(bore(ch, 100, 100, item("plasma_cell"), false, tip, dir, 37)).toBe(false);
+  expect(bore(ch, 100, 100, item("plasma_charge"), false, tip, dir)).toBe(false);
+  expect(bore(ch, 100, 100, item("rocket"), false, tip, dir)).toBe(false);
+  expect(bore(ch, 114, 100, item("plasma_cell"), false, tip, dir)).toBe(false);
 });
 
 test("a delayed shot follows its named moving shooter past another rifle", () => {
@@ -97,10 +102,10 @@ test("a delayed shot follows its named moving shooter past another rifle", () =>
   rem.tick += 6;
   scene.build(cam, rem);
   const tip = [0, 0, 0], dir = [0, 0, 0], held = [0, 0, 0];
-  expect(ch.plasmaBore(oldX, 1.62, oldZ, ammo, false, tip, dir, rem.id[1])).toBe(true);
+  expect(bore(ch, oldX, oldZ, ammo, false, tip, dir, rem.id[1])).toBe(true);
   expect(ch.heldPoint(rem.id[1]!, HELD_MUZZLE, held)).toBe(true);
   expect(tip).toEqual(held);
-  expect(ch.plasmaBore(oldX, 1.62, oldZ, ammo, false, tip, dir)).toBe(true);
+  expect(bore(ch, oldX, oldZ, ammo, false, tip, dir)).toBe(true);
   expect(ch.heldPoint(rem.id[0]!, HELD_MUZZLE, held)).toBe(true);
   expect(tip).toEqual(held);
 });

@@ -9,7 +9,7 @@
 // --orbit ROUND,DOWN,NOTCHES with --ride or --fight draws the scene from the orbit camera, swung round by degrees (tools/snap/orbit.ts).
 // --flight draws the pteranodon ridden through a flight, a picture at each moment (tools/snap/flight.ts), with --each DIR each on its own too.
 // --hud MODE draws the HUD or one of its screens in the whole client (tools/snap/hud.ts).
-// --blast LOOK (--surface WHAT, --at MS,MS) draws a blast at moments after it went off, and --rocket a rocket in flight (tools/snap/blast.ts).
+// --blast LOOK (--surface WHAT, --at MS,MS) draws a blast at moments after it went off, --rocket a rocket in flight and --bolt a plasma bolt leaving its gun (tools/snap/blast.ts).
 // --fire draws a lit campfire and burning hulls from near, farther, far off and over them (tools/snap/fires.ts).
 // --fields draws fields' shells from outside and within, struck, spent, rising and falling (tools/snap/fields.ts).
 // --strikes fists|hatchet|pick draws a blow as a sheet of its moments (tools/snap/strikes.ts).
@@ -310,11 +310,13 @@ export interface ProvingView {
  * With `files` as well (tools/snap/files.ts) those are fetched instead, textures among them. `game` is content and a pack
  * of its own in place of the core's. With `city`, a map's statics are the world's city as well, as a client's are, all
  * of them held whole by the near store: the far shadow, the sky's openness and what stands overhead come with it.
+ * `shape` changes the ground before anything is made on it (tools/snap/range.ts).
  */
-export function provingView(width = 640, height = 360, net?: NetOptions, files?: GameFiles, map?: MapFile, game?: { reg: Registry; pack: Uint8Array }, moved = 0, city = false): ProvingView {
+export function provingView(width = 640, height = 360, net?: NetOptions, files?: GameFiles, map?: MapFile, game?: { reg: Registry; pack: Uint8Array }, moved = 0, city = false, shape?: (hf: Heightfield) => void): ProvingView {
   const reg = game?.reg ?? withContent(compileContent(CORE_CONTENT).registry!, map?.content?.defs ?? []);
   const dims = map?.dims ?? PROVING_DIMS;
   const hf = map ? mapHeightfield(map) : buildProvingHeightfield();
+  shape?.(hf);
   const structs = new StructureStore(dims, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts);
   if (map) placeStatics(map, structs, reg);
   else populateProving(structs, hf, reg);
@@ -1165,7 +1167,7 @@ if (import.meta.main) {
     const i = args.indexOf("--" + name);
     return i >= 0 ? args[i + 1] : undefined;
   };
-  if (args.includes("--blast") || args.includes("--rocket")) {
+  if (args.includes("--blast") || args.includes("--rocket") || args.includes("--bolt")) {
     blastSnap(args, arg, provingView);
     process.exit(0);
   }

@@ -105,6 +105,7 @@ import { KEY_ZONE_LOOK, KEY_ZONE_MOVE, TouchPlay, type TouchTarget } from "./tou
 import type { GameUi } from "./ui/game-ui.ts";
 import { TRAVEL_REFRESH_MS, type TravelScreen } from "./ui/travel.ts";
 import { arrivalAddress, joinAddress, serverAddress, siteLinks, type ClusterList, type Page } from "./travel.ts";
+import { WaterHits } from "./water-hits.ts";
 
 /** What hands round a creature cannot do, so a body holding one neither sends nor predicts them (server/carry.ts). */
 const HANDS_FULL = BTN_PRIMARY | BTN_MELEE | BTN_RELOAD | BTN_PRONE;
@@ -148,6 +149,8 @@ export class GameApp {
   private readonly missileTrails: FramePart = { step: (f) => (this.missileTrail ??= JET_CODE.code?.trail() ?? null)?.step(f) };
   /** Tells the voice port where each speaker is (voice/heard.ts). */
   private readonly heard = new Heard();
+  /** Finds what meets water each frame, into the frame's ring (water-hits.ts). */
+  private readonly waterHits: WaterHits;
   get vehicleTelemetry(): VehicleTelemetry { return this.dash.telemetry; }
   readonly feedback = new Feedback();
   /** Laser dots this frame (client/core/render/laser.ts). */
@@ -286,6 +289,7 @@ export class GameApp {
     this.pack = pack;
     this.f = new AppFrame(session, this.controls, this.ui, this.hud, this.cam, this.remote, pack, this.sky, this.director.view, this.lasers, new SeatedAim(reg, pack));
     this.f.feed = this.feed.shown;
+    this.waterHits = new WaterHits(this.f.waterHits);
     this.prompts = new Prompts(reg, this.builder, this.vehiclePlacement);
     this.shimmer.aimed = () => this.prompts.target;
     this.shine.aimed = () => this.prompts.searchAimed;
@@ -331,6 +335,7 @@ export class GameApp {
     // The Storage tab's page comes as its own file, which the first frame does not wait for, and draws with these (D906).
     void import("./ui/storage.ts").then((m) => (this.ui.screen<MenuScreen>("menu").storage = new m.StoragePage({ textWidth, wrapText, glass })), () => {});
     this.shots = new Shots(reg);
+    this.shots.onWater = this.waterHits.shot;
     this.supply = new SupplyView(reg, pack);
     this.breaks = new BreakEffects(reg, pack.palette);
     // Whoever else follows structure rows adds itself the same way; each is told in the order it was added.
@@ -900,6 +905,8 @@ export class GameApp {
       ["shine", this.shine],
       // What the session brought is handed to what draws it, and the frame is built at the tier chosen.
       ["absorb", { step: (f) => this.absorb(f) }],
+      // What met the water this frame, for the water, the details and the sound to read.
+      ["water hits", this.waterHits],
       // A guided missile's smoke, from the missile drawn.
       ["missile trails", this.missileTrails],
       ...(tools ? [["tool stage", tools.stage] as const] : []),
@@ -1027,6 +1034,7 @@ export class GameApp {
       this.split = this.sound && this.stream ? new SplitPort(this.stream.port) : null;
       this.scene = new Scene(world, this.reg, this.pack, this.split ? { manifest: this.stream!.manifest, port: this.split.assets } : this.stream, { farPalms: this.tools?.farPalms ?? false });
       this.scene.shots = this.shots;
+      this.scene.waterHits = this.f.waterHits;
       this.scene.supply = this.supply;
       this.scene.characters.edition = session.peopleBook.editionColours;
       this.scene.characters.voice = this.mouthOf;
@@ -1058,6 +1066,7 @@ export class GameApp {
     if (this.split && code && !this.sounds && this.stream!.manifest.sounds) {
       this.sounds = new code.Sounds(this.stream!.manifest, this.split.sounds, this.reg, (kind) => this.scene!.characters.creature(kind), this.soundDecoder ?? undefined, this.pack.header.details?.sheets ?? []);
       code.hearSession(session, this.sounds);
+      this.sounds.waterHits = this.f.waterHits;
       this.ui.hear = (key) => this.sounds?.hearUi(code.cueKey(key));
     }
     const strike = session.strike;

@@ -44,6 +44,7 @@ import type { Falling } from "../rubble.ts";
 import type { ShotEnd } from "../occasions.ts";
 import type { Shots } from "../shots.ts";
 import type { FieldsSeen } from "../fields-seen.ts";
+import type { WaterHitRing } from "../water-hits.ts";
 import type { SupplyView } from "../supply.ts";
 import { writeDropSky } from "./supply-sky.ts";
 import type { RemoteSample } from "../session.ts";
@@ -52,6 +53,9 @@ import { farPlane, type Camera } from "./camera.ts";
 import { Characters, riderFitScratch, seatScratch, type RiderFit, type VehicleRenderPose, type VehicleSeatPose } from "./characters.ts";
 import { exhaustPhase } from "./suit-finish.ts";
 import { Blasts } from "./blasts.ts";
+import { Splashes } from "./splashes.ts";
+import type { SplashMeshes } from "./splash-meshes.ts";
+import type { SplashFlipbook } from "./splash-flipbook.ts";
 import { Fires } from "./fires.ts";
 import { FireLights } from "./fire-lights.ts";
 import { Mirage } from "./mirage.ts";
@@ -375,9 +379,37 @@ export class Scene {
     }
   }
   private shotsDrawn: Shots | null = null;
+  /** Things meeting water, which the app finds (water-hits.ts): the passes read them from the frame, the details here. */
+  get waterHits(): WaterHitRing | null { return this.hitsRing; }
+  set waterHits(ring: WaterHitRing | null) {
+    this.hitsRing = ring;
+    this.details.hits = ring;
+    this.splashes.hits = ring;
+    if (this.splashMeshes) this.splashMeshes.hits = ring;
+    if (this.splashFlipbook) this.splashFlipbook.hits = ring;
+  }
+  private hitsRing: WaterHitRing | null = null;
   shotTick = 0;
   /** The scene draws rocket flames, smoke and blasts. */
   readonly blasts: Blasts;
+  /** The water each hit throws into the air, among the details. */
+  readonly splashes: Splashes;
+  /**
+   * The passes of water thrown up as meshes and of baked splashes (splash-late.ts), which come after the first frame.
+   * Until then a hit is drawn by its particles alone, whole.
+   */
+  static splash: { SplashMeshes: typeof SplashMeshes; SplashFlipbook: typeof SplashFlipbook } | null = null;
+  /** The water each hit throws up as meshes, on the tiers that draw them, once its code has come. */
+  splashMeshes: SplashMeshes | null = null;
+  /** The largest hits seen near, drawn from baked books on the tiers that draw them, once its code has come. */
+  splashFlipbook: SplashFlipbook | null = null;
+  /** Whether hits throw water up, which a page turns off for a before and after (passes.ts "splash"). */
+  get splashing(): boolean { return this.splashes.on; }
+  set splashing(on: boolean) {
+    this.splashes.on = on;
+    if (this.splashMeshes) this.splashMeshes.on = on;
+    if (this.splashFlipbook) this.splashFlipbook.on = on;
+  }
   /** The screens on props (passes/screens.ts), which the app tells each frame what each type shows. */
   readonly screens: Screens;
   /** The prints on garments (prints.ts): their pictures on the card, and the layer each wearer's instance names. */
@@ -743,6 +775,8 @@ export class Scene {
     this.supplyDrops = new SupplyDrops(reg, this.assets, pack.palette, this.details);
     this.palette = pack.palette;
     this.blasts = new Blasts(reg, this.assets, this.put, this.details);
+    this.splashes = new Splashes(this.details);
+    this.splashReg = reg;
     this.blasts.hf = this.world.hf;
     this.fires = new Fires(reg, this.assets, this.put);
     this.screens = new Screens(reg.screenFace);
@@ -1023,6 +1057,7 @@ export class Scene {
     f.tick = this.shotTick;
     f.view = this.viewDistance;
     f.under = under;
+    f.waterHits = this.hitsRing;
     f.hider = undefined;
     return f;
   }
@@ -1059,6 +1094,10 @@ export class Scene {
       ["tree falls", { draw: () => { if (this.treeFalls.count > 0) this.treeFalls.frame(this.now, this.fallTree); } }],
       ["ghost", this.placing],
       ["things", this.loose],
+      // Before the details, so a plunge's drops and mist are drawn over its sheets.
+      // First of the water in the air, so the hits it takes are known to the meshes and particles in the same frame.
+      ["splash flipbook", { draw: (f) => this.splashPasses()?.splashFlipbook!.draw(f) }],
+      ["splash meshes", { draw: (f) => this.splashMeshes?.draw(f) }],
       ["details", { draw: (f) => this.showDetails(f.cam, f.remote) }],
       // After the details, so a fire's flames are drawn over its own smoke and what lies round it.
       ["fires", { draw: (f) => this.fires.draw(p, f.cam, f.now) }],
@@ -1120,6 +1159,21 @@ export class Scene {
     return pass;
   }
 
+  /** The splash meshes' pass and the baked splashes', made once their code has come (splash-late.ts), or null until then. */
+  private splashPasses(): this | null {
+    if (this.splashMeshes) return this;
+    const late = Scene.splash;
+    if (!late) return null;
+    this.splashMeshes = new late.SplashMeshes(this.splashReg, this.assets, this.put, (kind) => this.characters.creature(kind));
+    const cards = (this.splashFlipbook = new late.SplashFlipbook(this.assets, this.put));
+    // A hit drawn from a book near is not drawn again as a crown and column of particles; its meshes come in past it.
+    this.splashes.flipbook = (h) => cards.claim(h);
+    this.splashMeshes.hits = cards.hits = this.hitsRing;
+    this.splashMeshes.on = cards.on = this.splashes.on;
+    return this;
+  }
+  private splashReg!: Registry;
+
   /** The orbs' pass, made once its code has come (orb-late.ts), where the map has an orb. */
   private orbPass(f: Frame): Orbs | null {
     if (!f.world.orbs || !Scene.orb) return null;
@@ -1152,6 +1206,7 @@ export class Scene {
     if (p.tier.post?.mirage) this.blasts.waver(mirage, cam, this.now);
     fireLights.write(p.frame, p.tier.lit ? p.tier.fires.lights : 0, this.now, lampsOn(p.frame));
     const beacons = this.supplyDrops.beacons, teleports = this.teleportPass?.cards;
+    this.splashes.frame(this.now, this.assets.tier, cam.x, cam.y, cam.z);
     const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + windscreens.count + rotorBlur.count + patrolLights.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0));
     const particles = p.detailCount;
     // An orb's halo first of the cards, so what is nearer is drawn over it.

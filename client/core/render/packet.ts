@@ -147,6 +147,15 @@ export const DETAIL_SMOKE = DETAIL_POOL | DETAIL_LIT | DETAIL_PUFF;
 export const SMOKE_STEPS = 16;
 /** A scorch (shared/pack/details.ts `stain`): an uneven patch of soot with rays, which takes light and gives none. Its second colour's first byte is its seed. */
 export const DETAIL_SCORCH = DETAIL_POOL | DETAIL_LIT | 3;
+/**
+ * Water in the air, worked out with no picture and lit as water (shared/pack/details.ts `water`): a torn sheet drawn out
+ * along its way, and a spray of hard specks that fades near the water under it. Each one's second colour's first byte
+ * is its seed and its second how far through its life it is; a spray's grey byte is how many specks it is across.
+ */
+export const DETAIL_SHEET = DETAIL_POOL | DETAIL_LIT | 1;
+export const DETAIL_SPRAY = DETAIL_POOL | DETAIL_LIT | DETAIL_PUFF | 1;
+/** How many specks a spray's grey byte may say it is across, at the least and the most. */
+export const SPECKS_LEAST = 2, SPECKS_MOST = 48;
 /** The sixteenths of a DETAIL_GLOW particle's grey byte. */
 export const GLOW_STEPS = 16;
 /**
@@ -205,6 +214,17 @@ export const DRAW_PRINTED = 1 << 23;
  * 24 is taken, so it is fire's bit with one no flat draw has: drawn as fire is, light weighed by what shows, front faces alone.
  */
 export const DRAW_FIELD = DRAW_FIRE | DRAW_PRINTED;
+/**
+ * Water thrown up as meshes (render/splash-meshes.ts): a draw of `core:splash_crown`, `core:splash_column` or
+ * `core:splash_ribbon` whose instances say where each is and how old. No bit is left under the program's facts, so it is
+ * fire's bit with both faces shown, which no fire draw sets: its colour is weighed as fire's is, and both faces show.
+ */
+export const DRAW_SPLASH = DRAW_FIRE | DRAW_TWO_SIDED;
+/**
+ * A baked splash seen near (render/splash-flipbook.ts): a draw of `core:splash_card` whose instances stand on the water,
+ * with a book's material. It is the splash bit with the sea's, so its material's maps are bound as the sea's waves are.
+ */
+export const DRAW_FLIPBOOK = DRAW_SPLASH | DRAW_WATER;
 /** Screens a frame may draw, and the floats of each, as `faces` lays them out (FACE). */
 export const MAX_FACES = 32;
 export const FACE_FLOATS = 24;
@@ -355,6 +375,9 @@ export const GROUND_PARTS = 8;
 /** Bodies the frame block holds for contact (contact.ts). */
 export const MAX_CONTACTS = 12;
 export const MAX_WATER_MARKS = 12;
+/** Things meeting water the frame block holds, each its own slots apart from the marks (water-rings.ts), and its vec4 lanes. */
+export const MAX_WATER_HITS = 8;
+export const WATER_HIT_LANES = 4;
 export const MAX_TIRE_CONTACTS = 8;
 
 /** The supply drops' streaks in the sky a frame holds, and the vec4 lanes of their section (`drops`). */
@@ -404,6 +427,7 @@ export const FRAME_SECTIONS = [
   { name: "fires", first: "fFires", floats: FIRE_LIGHTS * 8 },
   { name: "mirage", first: "fMirage", floats: 4 },
   { name: "fields", first: "fFields", floats: FIELD_LANES * 4 },
+  { name: "waterHits", first: "fHits", floats: 4 + MAX_WATER_HITS * WATER_HIT_LANES * 4 },
 ] as const satisfies readonly FrameSection[];
 
 /** Where each section of `rows` begins, in floats, by its name, and where the last ends, `end`. */
@@ -636,6 +660,15 @@ export const MIRAGE_AT = SECTION.mirage;
  * strikes, the unit way to the strike from its centre, and its strength and age (field-shell.ts STRIKE_STEP).
  */
 export const FIELDS_AT = SECTION.fields;
+/**
+ * fHits and fWaterHits: how many things meeting water the frame holds (water-rings.ts) and how many of the first of them
+ * rain drops, then four lanes each: its
+ * place from the eye, x and z, its level from the eye and its age in seconds; its size, its ring's slope now, its foam
+ * now and the foam's radius; its drops' slope, its seed, the share of its foam's life gone and the metres it reaches;
+ * its foam's outline (water-rings.ts foamLobes).
+ */
+export const WATER_HIT_COUNT = SECTION.waterHits;
+export const WATER_HITS_AT = SECTION.waterHits + 4;
 export const OPTIC_NONE = 0;
 export const OPTIC_NIGHT = 1;
 export const OPTIC_HEAT = 2;
@@ -665,6 +698,7 @@ export const FRAME_BLOCK = `layout(std140) uniform Frame {
   highp vec4 fFires[${FIRE_LIGHTS * 2}];
   highp vec4 fMirage;
   highp vec4 fFields[${FIELD_LANES}];
+  highp vec4 fHits, fWaterHits[${MAX_WATER_HITS * WATER_HIT_LANES}];
 };
 #define fSkyScale fSkyAbove.w
 #define fTrueSun (-fMoon.xyz)
@@ -1072,6 +1106,7 @@ export class FramePacket {
     this.street = this.previousStreet = null;
     this.frame.fill(0, FRAME.tireContacts, FRAME.exhaustPhase);
     this.frame[WATER_MARK_COUNT] = 0;
+    this.frame[WATER_HIT_COUNT] = 0;
     this.frame[FRAME.previousReflection + 3] = 0;
     this.frame[FRAME.reflection + 3] = 0;
     this.uploads.length = 0;

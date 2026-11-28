@@ -1013,6 +1013,17 @@ export class Residency {
     return this.cap >= 0 && this.can[slot] !== 0 && (this.state[s] === RESIDENT || this.inBoot[s] === 1);
   }
 
+  /** The least side of material `m`'s maps the card draws with, 0 where one is not there yet or it has none. */
+  mapsSide(m: number): number {
+    if (this.cap < 0) return 0;
+    let least = Infinity;
+    for (let r = 0; r < MAPS; r++) {
+      const t = this.matTex[m * MAPS + r]!;
+      if (t >= 0) least = Math.min(least, this.has[t]! < 0 ? 0 : STEP0_SIZE << this.has[t]!);
+    }
+    return least === Infinity ? 0 : least;
+  }
+
   /** Whether material `m`'s base colour is on the card, or it has none. */
   heldBase(m: number): boolean {
     const t = this.matTex[m * MAPS]!;

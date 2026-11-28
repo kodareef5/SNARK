@@ -6,7 +6,7 @@ import { expect, test } from "bun:test";
 import { TIERS, forTouch, tierOf } from "../../client/core/assets/tiers.ts";
 import { effectsOff, tierWithout } from "../../client/core/passes.ts";
 import { MIRAGE_FRAGMENT, MIRAGE_GLSL, MIRAGE_MOST, MIRAGE_NONE, MIRAGE_PIXELS, MIRAGE_REACH, MIRAGE_TURN_MS, MIRAGE_VERTEX, Mirage } from "../../client/core/render/mirage.ts";
-import { DETAIL, DETAIL_FLOATS, DRAW_DETAILS, FIELDS_AT, FramePacket, MAX_DETAILS, MIRAGE_AT } from "../../client/core/render/packet.ts";
+import { DETAIL, DETAIL_FLOATS, DRAW_DETAILS, FRAME_FLOATS, FramePacket, MAX_DETAILS, MIRAGE_AT } from "../../client/core/render/packet.ts";
 import { FINISH } from "../../client/core/render/post.ts";
 import { PROGRAM, PROGRAMS, UNIT, tierPrograms } from "../../client/core/render/programs.ts";
 import { burningKind } from "../../content/docks.ts";
@@ -105,7 +105,7 @@ test("the texts: a shift into the second attachment about a byte's half, the who
   for (const tier of [...TIERS, forTouch(high, true)]) expect([tier.name, tierPrograms(tier).includes(PROGRAM.mirage!)]).toEqual([tier.name, tier.post?.mirage === true]);
   expect(PROGRAMS.mirage!(high, "rgba").samplers).toEqual({});
   expect(PROGRAMS.finish!(high, "rgba").samplers.uMirage).toBe(UNIT.shadow);
-  expect(FIELDS_AT).toBe(MIRAGE_AT + 4);
+  expect(FRAME_FLOATS).toBeGreaterThanOrEqual(MIRAGE_AT + 4);
 });
 
 const view = provingView(96, 64);

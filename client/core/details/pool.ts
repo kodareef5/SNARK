@@ -145,7 +145,8 @@ export class Pool {
       let y = (this.y[i]! += vy * dt);
       const floor = this.floor(i, x, z, hf);
       this.ground[i] = floor;
-      if (e.settle > 0 && y <= floor + LIFT && vy <= 0) {
+      // Water goes on into the water it falls into until it is under it, so none of it is seen to stop.
+      if (e.settle > 0 && y <= floor + (e.water ? -0.5 * e.grow * this.size[i]! : LIFT) && vy <= 0) {
         this.y[i] = floor + LIFT;
         this.landed[i] = age;
         this.end[i] = age + e.settle * rest + e.fade;

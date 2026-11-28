@@ -148,6 +148,8 @@ try {
         await until("the --eval script", "!!globalThis.liveEval", 120_000);
         console.log(`    --eval: ${JSON.stringify(await tab.value<unknown>("liveEval"), null, 1)}`);
         ear.close();
+        // What the script left on the screen.
+        if (shots) await tab.shot(join(shots, `${label.replace(/[^a-z0-9]+/gi, "-")}-after-eval.png`));
         for (const line of [...new Set(said)].slice(0, 12)) console.log(`    console: ${line.slice(0, 300)}`);
       }
       if (calls && run === 0) {

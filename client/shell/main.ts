@@ -237,6 +237,8 @@ async function boot(): Promise<void> {
   if (!app.ui.settings.touchFirst) void import("../core/texgen/late.ts").then((m) => renderer.makeWith((app.texgen = m.texgen(renderer.gl))), () => {});
   // A map with an orb fetches its screens as a file of their own: their program is begun when it lands.
   if (head.orbs?.length) void import("../core/render/orb-late.ts").then(() => renderer.late(), () => {});
+  // Water thrown up as meshes and the baked splashes come as a file of their own: until it lands a hit is its particles alone.
+  void import("../core/render/splash-late.ts").then(() => renderer.late(), () => {});
   // What the screen's own edges take (a notch, a home bar), which the page's padding measures: the interface keeps clear of them.
   const edges = (): void => { const s = getComputedStyle(document.body); [s.paddingLeft, s.paddingTop, s.paddingRight, s.paddingBottom].forEach((side, i) => (app.insets[i] = parseFloat(side) || 0)); };
   edges();

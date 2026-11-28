@@ -86,8 +86,9 @@ const LOOKS = [
 ] as const;
 
 /** A blast's parts among the details, in the order of PARTS. */
-const FLASH = 0, GLOW = 1, SOOT = 2, SMOKE = 3, DUST = 4, DEBRIS = 5, SPARKS = 6, SCORCH = 7, SPRAY = 8, DROPS = 9, RING = 10, LAUNCH_FLASH = 11, BACKBLAST = 12, BACK_DUST = 13, WISPS = 14, MIST = 15;
-const PARTS = ["blast_flash", "blast_glow", "blast_soot", "blast_smoke", "blast_dust", "blast_debris", "blast_sparks", "scorch", "blast_spray", "splash_drops", "splash_ring", "launch_flash", "backblast", "backblast_dust", "blast_wisps", "blast_mist"] as const;
+const FLASH = 0, GLOW = 1, SOOT = 2, SMOKE = 3, DUST = 4, DEBRIS = 5, SPARKS = 6, SCORCH = 7, SPRAY = 8, DROPS = 9, RING = 10, LAUNCH_FLASH = 11, BACKBLAST = 12, BACK_DUST = 13, WISPS = 14, MIST = 15, COLUMN = 16, CURTAIN = 17;
+/** The pack's effects by their names among its details', and the column and curtain of water (details/water.ts) by their own. */
+const PARTS = ["blast_flash", "blast_glow", "blast_soot", "blast_smoke", "blast_dust", "blast_debris", "blast_sparks", "scorch", "blast_spray", "splash_drops", "splash_ring", "launch_flash", "backblast", "backblast_dust", "blast_wisps", "blast_mist", "splash/blast_column", "splash/blast_curtain"] as const;
 /** How many of each part a rocket's blast asks for at the most, of the fifty-four a tier's sixty leave after its three single ones and its wisps. */
 const SOOT_MOST = 6, SMOKE_MOST = 11, DUST_MOST = 15, DEBRIS_MOST = 7, SPARKS_MOST = 12, PARTS_MOST = 51, WISPS_MOST = 3;
 /** By what was hit (shared/net/rockets.ts SURFACE_): the share of its soot, smoke, dust, debris and sparks a blast has. */
@@ -221,7 +222,7 @@ export class Blasts {
     this.cone = assets ? assets.table.find("core:fire_cone") : -1;
     this.lobe = assets ? assets.table.find("core:fire_lobe") : -1;
     PARTS.forEach((name, k) => {
-      const effect = details ? details.effectOf(`core:details/${name}`) : -1;
+      const effect = details ? details.effectOf(name.includes("/") ? name : `core:details/${name}`) : -1;
       this.parts[k] = effect;
       // The splashes are a body's too, and are drawn when this is off.
       if (effect >= 0 && k !== DROPS && k !== RING) details!.muted[effect] = 1;
@@ -311,10 +312,10 @@ export class Blasts {
    * Asks the details for `count` of a part at a place, along the unit way out (nx, ny, nz): how many they made. `share`
    * is the most the part may take of what bursts may fill of the screen, so that each part of a blast leaves room for the next.
    */
-  private ask(part: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, seed: number, scale: number, count: number, tint = -1, share = 1): number {
+  private ask(part: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, seed: number, scale: number, count: number, tint = -1, share = 1, speed = scale, life = 1): number {
     const effect = this.parts[part]!;
     if (effect < 0 || count <= 0) return 0;
-    return this.details!.burst(effect, x, y, z, nx, ny, nz, (seed + part * 0x9e3779b1) >>> 0, scale, count, tint, Number.NaN, share * BURST_SHARE * (this.tier?.details.fill ?? 1));
+    return this.details!.burst(effect, x, y, z, nx, ny, nz, (seed + part * 0x9e3779b1) >>> 0, scale, count, tint, Number.NaN, share * BURST_SHARE * (this.tier?.details.fill ?? 1), speed, life);
   }
 
   /**
@@ -432,9 +433,13 @@ export class Blasts {
     }
     const built = surface === SURFACE_BUILT;
     if (surface === SURFACE_WATER) {
-      // A column of spray and a wave of mist on the water, which are most of it; no dust and no scorch, and little smoke.
-      this.ask(SPRAY, x, y + 0.1, z, 0, 1, 0, seed, scale, this.part(13, 9, unit), -1, 0.4);
-      this.ask(MIST, x, y + 0.1, z, 0, 1, 0, seed, scale, this.part(11, 8, unit), -1, 0.25);
+      // A column of water and the curtain it falls as, and a thin wave of mist on the water, which are most of it; no
+      // dust and no scorch, and little smoke. A pack without the water's sheets throws up its spray of smoke instead.
+      if (this.parts[COLUMN]! >= 0) {
+        this.ask(COLUMN, x, y + 0.1, z, 0, 1, 0, seed, scale, this.part(7, 5, unit), -1, 0.25, Math.sqrt(scale), Math.sqrt(scale));
+        this.ask(CURTAIN, x, y + 0.1, z, 0, 1, 0, seed, scale, this.part(7, 5, unit), -1, 0.2, Math.sqrt(scale), Math.sqrt(scale));
+      } else this.ask(SPRAY, x, y + 0.1, z, 0, 1, 0, seed, scale, this.part(13, 9, unit), -1, 0.4);
+      this.ask(MIST, x, y + 0.1, z, 0, 1, 0, seed, 0.85 * scale, this.part(6, 4, unit), -1, 0.15);
       this.ask(DROPS, x, y + 0.05, z, 0, 1, 0, seed, 6 * scale, this.part(14, 10, unit));
       this.ask(RING, x, y + 0.03, z, 0, 1, 0, seed, 6.5 * scale, 2);
     } else this.ask(DUST, px, py, pz, nx, ny, nz, seed, scale, this.part(DUST_MOST, 12, unit * shares[2]!), built ? MADE_TINT[made] ?? MADE_TINT[0]! : -1, 0.3);

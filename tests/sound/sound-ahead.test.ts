@@ -19,7 +19,8 @@ const one = (range: number, loop = false) => ({ range, level: -20, ...(loop ? { 
 const SHEETS: Record<string, Record<string, unknown>> = {
   "sfx/ui": { click: one(1) },
   "sfx/weapon": { "fire/pistol": one(180), "reload/pistol": one(20) },
-  "sfx/surface": { "impact/flesh": one(40) },
+  "sfx/surface": { "impact/flesh": one(40), "impact/water": one(40) },
+  "sfx/body": { "splash/in/small": one(60), "splash/in/large": one(80) },
   "sfx/helicopter": { "engine/idle": one(120, true), "engine/start": one(120) },
 };
 
@@ -73,6 +74,13 @@ test("the start set and the music wait while the first view streams in, and five
   let waited = 0;
   while (!b.frame(view(0)).music) waited++;
   expect((waited * 1000) / 30).toBeCloseTo(5000, -2);
+});
+
+test("the shared splashes are held with the start set, before any body meets water", () => {
+  const a = world();
+  a.sounds.assetsIdle = true;
+  for (let k = 0; k < 10; k++) a.frame(view(0));
+  for (const name of ["core:body/sound/splash/in/small", "core:body/sound/splash/in/large", "core:surface/sound/impact/water"]) expect(a.sounds.library.ready(a.id(name))).toBe(true);
 });
 
 test("music that would not be heard is not asked of the device: muted, or its own volume at nothing", () => {

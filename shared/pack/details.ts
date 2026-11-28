@@ -90,6 +90,14 @@ export interface DetailEffect {
   stain: boolean;
   /** Seconds a see-through one takes to come in: smoke that shows only as the fire over it cools. */
   appear: number;
+  /**
+   * Water worked out with no picture, lit as water is: a torn sheet drawn out along the way it flies, or a spray of
+   * hard specks `specks` metres apart. Its picture is not read.
+   */
+  water?: "sheet" | "spray";
+  specks?: number;
+  /** Water thrown up this many times its written size or larger is white with air through; smaller, clearer. None: clear. */
+  white?: number;
 }
 
 /** The most an effect may glow, which a particle's byte holds in sixteenths. */
@@ -203,6 +211,15 @@ export function effectOf(id: string, raw: Record<string, unknown>, pictureOf: (n
     } else if (key === "pass") {
       if (value !== "cutout" && value !== "blend") return fail("pass is cutout or blend");
       out.pass = value;
+    } else if (key === "water") {
+      if (value !== "sheet" && value !== "spray") return fail("water is sheet or spray");
+      out.water = value;
+    } else if (key === "specks") {
+      if (typeof value !== "number" || !(value > 0)) return fail("specks is metres between them, more than 0");
+      out.specks = value;
+    } else if (key === "white") {
+      if (typeof value !== "number" || !(value > 1)) return fail("white is a size over 1");
+      out.white = value;
     } else if (key === "lit" || key === "thick" || key === "stain") {
       if (typeof value !== "boolean") return fail(`${key} is true or false`);
       out[key] = value;
@@ -227,7 +244,11 @@ export function effectOf(id: string, raw: Record<string, unknown>, pictureOf: (n
   if (!(out.appear > 0)) fail("it appears in more than 0 seconds");
   if (out.thick && (out.pass !== "blend" || out.face !== "camera" || out.glow > 0)) fail("a thick puff is see-through, faces the eye and does not glow");
   if (out.stain && (out.pass !== "blend" || out.face !== "flat" || out.glow > 0 || out.thick)) fail("a stain is see-through, lies flat, and neither glows nor is thick");
-  return out;
+  if (out.water && (out.pass !== "blend" || out.glow > 0 || out.thick || out.stain)) fail("water is see-through, and neither glows, is thick nor stains");
+  if (out.water === "spray" && !out.specks) fail("a spray names the metres between its specks");
+  // Every effect has one shape, its fields in one order, so the loops that read them stay fast.
+  const { water, specks, white, ...rest } = out;
+  return { ...rest, water, specks, white } as DetailEffect;
 }
 
 /** Whether `from` names a place a cue may start an effect at, given the sockets of nothing in particular. */

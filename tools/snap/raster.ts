@@ -45,13 +45,15 @@ import { roofBounce, roofOpen } from "../../client/core/render/roof.ts";
 import { lampSees, lensOfWord, poolShade } from "../../client/core/render/lamp.ts";
 import { orbMirror, orbSees, orbShade } from "../../client/core/render/orb-light.ts";
 import { SMOKE_FIRE, fireCast, fireSees } from "../../client/core/render/fire-lights.ts";
-import { MOST_LOD, beaconLight, detailKeeps, lampOf, poolOf, rotorOf, scorchOf, shapeOf, smokeBillows, smokeOf, wakeFoam, wireOf } from "../../client/core/render/detailtext.ts";
+import { MOST_LOD, SHEET_SINK, WATER_THIN, beaconLight, detailKeeps, lampOf, poolOf, rotorOf, scorchOf, shapeOf, smokeBillows, smokeOf, wakeFoam, waterScatter, waterSheet, waterSpray, wireOf } from "../../client/core/render/detailtext.ts";
 import { drawFire, type FireLook, type FireTarget } from "./fire.ts";
 import { drawField } from "./field.ts";
 import { fieldSees } from "../../client/core/render/field-line.ts";
+import { drawSplash } from "./splash.ts";
+import { drawCard } from "./flipbook.ts";
 import { FACE_PLAIN, FACE_WEARS, PIECE_MADE_AT, PIECE_MADE_BITS, PIECE_STAGE, PIECE_STATE_AT, PieceFit } from "../../client/core/render/piece-fit.ts";
 import { WEAR_OVER_MADE, WEAR_STAGE, pieceMade, pieceShown, pieceWear, wearShade } from "../../client/core/render/pieces.ts";
-import { MADE_AT, DROPS_AT, DROP_STREAKS, ATLAS_REGION, ATLAS_WIDTH, BEND_BUFFERS, BONE_FLOATS, DRAW_BENT, DRAW_HEAT_SHIFT, GLASS_AT, DETAIL, DETAIL_FLOATS, DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SMOKE, GLOW_STEPS, SMOKE_STEPS, DRAW_FIELD, DRAW_FIRE, DETAIL_GLASS, DETAIL_TIRE, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_WAKE, DETAIL_WIRE, DRAW_ORB, DRAW_SCREENS, DRAW_BLEND, DRAW_CUTOUT, DRAW_DETAILS, DRAW_EMISSIVE, DRAW_SKYLINE, SKYLINE_MAX_FOG, DRAW_ONE_BONE, DRAW_PIECE, DRAW_PLAIN, DRAW_PRINTED, DRAW_PULLED, DRAW_RANGED, DRAW_SIZED, DRAW_SKINNED, DRAW_TEXTURED, DRAW_TWO_SIDED, FRAME, FramePacket, SIZE_REGION, SOURCE_WINDOW, STEP_BODY, STEP_FAR, STEP_FAR_SEE, TILE_CASTS, TILE_QUADS, TRANSIENT_BUFFER, WORLD_LAYERS, quadIndices, stepOf, type TextureUpload, SHORE_AT, DETAIL_SHADED_POOL, MAX_CONTACTS } from "../../client/core/render/packet.ts";
+import { MADE_AT, DROPS_AT, DROP_STREAKS, ATLAS_REGION, ATLAS_WIDTH, BEND_BUFFERS, BONE_FLOATS, DRAW_BENT, DRAW_HEAT_SHIFT, GLASS_AT, DETAIL, DETAIL_FLOATS, DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, GLOW_STEPS, SMOKE_STEPS, DRAW_FIELD, DRAW_FIRE, DRAW_FLIPBOOK, DRAW_SPLASH, DETAIL_GLASS, DETAIL_TIRE, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_WAKE, DETAIL_WIRE, DRAW_ORB, DRAW_SCREENS, DRAW_BLEND, DRAW_CUTOUT, DRAW_DETAILS, DRAW_EMISSIVE, DRAW_SKYLINE, SKYLINE_MAX_FOG, DRAW_ONE_BONE, DRAW_PIECE, DRAW_PLAIN, DRAW_PRINTED, DRAW_PULLED, DRAW_RANGED, DRAW_SIZED, DRAW_SKINNED, DRAW_TEXTURED, DRAW_TWO_SIDED, FRAME, FramePacket, SIZE_REGION, SOURCE_WINDOW, STEP_BODY, STEP_FAR, STEP_FAR_SEE, TILE_CASTS, TILE_QUADS, TRANSIENT_BUFFER, WORLD_LAYERS, quadIndices, stepOf, type TextureUpload, SHORE_AT, DETAIL_SHADED_POOL, MAX_CONTACTS } from "../../client/core/render/packet.ts";
 import { HALF_HEIGHT, OUTLINE_RGB, digitsOf, halfWidth } from "../../client/core/render/digits.ts";
 import { WET_DARK, WET_ROUGH, shoreWet } from "../../client/core/render/bank.ts";
 import { AMBIENT, CHECK_COARSE, CHECK_COARSE_FADE, CHECK_COARSE_SIZE, CHECK_FINE, CHECK_FINE_FADE, CHECK_INSET, DIFFUSE, WATER_ALPHA } from "../../client/core/render/shading.ts";
@@ -1329,6 +1331,8 @@ export class Rasterizer {
     // Screens on props are left out: their light's twin is render/screen-shade.ts faceLight.
     if ((p.drawFlags[d]! & DRAW_SCREENS) !== 0) return;
     if ((p.drawFlags[d]! & DRAW_FIELD) === DRAW_FIELD) return this.field(p, d);
+    if ((p.drawFlags[d]! & DRAW_FLIPBOOK) === DRAW_FLIPBOOK) return this.flipbook(p, d);
+    if ((p.drawFlags[d]! & DRAW_SPLASH) === DRAW_SPLASH) return this.splash(p, d);
     if ((p.drawFlags[d]! & DRAW_FIRE) !== 0) return this.fire(p, d);
     if ((p.drawFlags[d]! & DRAW_PULLED) !== 0) return this.pulled(p, d);
     if ((p.drawFlags[d]! & DRAW_TEXTURED) !== 0) return this.textured(p, d);
@@ -1471,6 +1475,24 @@ export class Rasterizer {
     const look: FireLook = { noise: p.tier.bursts.noise, target: false, env: { lit: p.lit, frame: p.frame, sun: p.sun, light: p.light } };
     const fx = p.drawEffect, o = d * 4;
     for (let k = 0; k < p.drawInstances[d]!; k++) this.fragments += drawFire(target, lod.positions, lod.colors, lod.indices, fx[o]!, p.transient, (p.drawFirst[d]! + k) * INSTANCE_BYTES, fx[o + 1]!, look, fx[o + 2]!, fx[o + 3]!);
+  }
+
+  /** A DRAW_FLIPBOOK draw: each card as the flipbook program draws it, from its book's maps (client/core/render/splash-flipbook.ts). */
+  private flipbook(p: FramePacket, d: number): void {
+    const material = (this.manifest ?? this.pack.header).materials?.[p.drawMaterial[d]!];
+    const maps = material ? [material.base, material.mask, material.mask2].map((t) => this.textures.get(t)) : [];
+    if (!material || maps.some((t) => !t)) throw new Error(`draw ${d} is a baked splash, and its book's maps are not on the graphics card`);
+    const target: FireTarget = { width: this.width, height: this.height, color: this.color, depth: this.depth, matrix: this.matrix, near: this.nearClip, far: this.farClip, from: this.from, stored: (z) => this.stored(z) };
+    for (let k = 0; k < p.drawInstances[d]!; k++) this.fragments += drawCard(target, maps as Texture[], p.transient, (p.drawFirst[d]! + k) * INSTANCE_BYTES, p, this.look);
+  }
+
+  /** A DRAW_SPLASH draw: each instance as the splash program draws it (client/core/render/splash-meshes.ts). */
+  private splash(p: FramePacket, d: number): void {
+    const lod = this.decode(p.drawMesh[d]!, p.drawLod[d]!, p.drawSlot[d]!);
+    const target: FireTarget = { width: this.width, height: this.height, color: this.color, depth: this.depth, matrix: this.matrix, near: this.nearClip, far: this.farClip, from: this.from, stored: (z) => this.stored(z) };
+    // A pixel's width in radians: the projection's row for y is a unit vector over the tangent of half the view.
+    const m = this.matrix, pixelAngle = 2 / (this.height * Math.hypot(m[1]!, m[5]!, m[9]!));
+    for (let k = 0; k < p.drawInstances[d]!; k++) this.fragments += drawSplash(target, lod.positions, lod.colors, lod.indices, p.drawEffect[d * 4]!, p.transient, (p.drawFirst[d]! + k) * INSTANCE_BYTES, p, this.look, pixelAngle);
   }
 
   /**
@@ -1637,6 +1659,27 @@ export class Rasterizer {
               for (let c = 0; c < 3; c++) this.color[at * 4 + c] = this.color[at * 4 + c]! + (rgb[c]! * 255 - this.color[at * 4 + c]!) * alpha;
               continue;
             }
+            if ((flags === DETAIL_SHEET || flags === DETAIL_SPRAY) && p.lit) {
+              // Water in the air, lit as water (detailtext.ts): no shadow is looked up here.
+              const pixel = Math.max(Math.hypot(right[0]! - cx, right[1]! - cy), Math.hypot(below[0]! - cx, below[1]! - cy));
+              if (flags === DETAIL_SHEET) waterSheet(cx, cy, (b & 255) / 255, ((b >>> 8) & 255) / 255, shape, pixel, ((b >>> 16) & 255) / 255);
+              else waterSpray(cx, cy, (b & 255) / 255, ((b >>> 8) & 255) / 255, grey * 255, pixel, shape, ((b >>> 16) & 255) / 255);
+              const alpha = shape[0]! * shows * Math.min(1, Math.max(0, (ry - f[o + DETAIL.floor]!) / ((flags === DETAIL_SPRAY ? 0.5 : SHEET_SINK) * half)));
+              if (alpha < 0.004) continue;
+              const dist = Math.hypot(rx, ry, rz), fr = p.frame;
+              const [dx, dy, dz] = [rx / dist, ry / dist, rz / dist];
+              const sun = waterScatter(dx, dy, dz, fr[FRAME.sun]!, fr[FRAME.sun + 1]!, fr[FRAME.sun + 2]!, shape[2]!);
+              const moon = waterScatter(dx, dy, dz, fr[FRAME.moon]!, fr[FRAME.moon + 1]!, fr[FRAME.moon + 2]!, shape[2]!);
+              skyOn(light, fr, 0.4);
+              const white = Math.min(1, Math.max(0, shape[2]!));
+              for (let c = 0; c < 3; c++) {
+                const tint = ((a >>> (c * 8)) & 255) / 255;
+                light[c] = tint * tint * (WATER_THIN[c]! + (1 - WATER_THIN[c]!) * white) * (fr[FRAME.sunColor + c]! * sun + fr[FRAME.moonColor + c]! * moon + light[c]!);
+              }
+              shown(rgb, light, dist, p);
+              for (let c = 0; c < 3; c++) this.color[at * 4 + c] = this.color[at * 4 + c]! + (rgb[c]! * 255 - this.color[at * 4 + c]!) * alpha;
+              continue;
+            }
             if (flags === DETAIL_TIRE) {
               const transmission = 1 - tireShadow(cx,cy)*shows;
               for (let c=0; c<3; c++) this.color[at*4+c]! *= transmission;
@@ -1659,6 +1702,8 @@ export class Rasterizer {
             }
             if ((flags & (DETAIL_ROTOR | DETAIL_LAMP | DETAIL_POOL)) !== 0) {
               if (flags === DETAIL_WAKE) wakeFoam(cx, cy, grey, shape);
+              else if (flags === DETAIL_SHEET) waterSheet(cx, cy, (b & 255) / 255, ((b >>> 8) & 255) / 255, shape, Math.max(Math.hypot(right[0]! - cx, right[1]! - cy), Math.hypot(below[0]! - cx, below[1]! - cy)), ((b >>> 16) & 255) / 255);
+              else if (flags === DETAIL_SPRAY) waterSpray(cx, cy, (b & 255) / 255, ((b >>> 8) & 255) / 255, grey * 255, Math.max(Math.hypot(right[0]! - cx, right[1]! - cy), Math.hypot(below[0]! - cx, below[1]! - cy)), shape, ((b >>> 16) & 255) / 255);
               else if (flags === DETAIL_SMOKE) smokeOf(cx, cy, (b & 255) / 255, shape, (grey * 255) / SMOKE_STEPS, ((b >>> 8) & 255) / 255);
               else if (flags === DETAIL_SCORCH) [shape[0], shape[1], shape[2]] = [scorchOf(cx, cy, (b & 255) / 255), 0, 1];
               else if ((flags & DETAIL_POOL) !== 0) (flags & 7) === (DETAIL_WIRE & 7) ? wireOf(cy, shape) : poolOf(cx, cy, shape);

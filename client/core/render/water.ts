@@ -16,6 +16,8 @@
 import { type Bank, BANK_FAR, MURK, MURK_CLEAR, bankFade, bankGlsl, bankMurk, bankShade, shoreBank } from "./bank.ts";
 import { SWASH_GLSL, swashFrame } from "./swash.ts";
 import { WATER_TRAILS_GLSL } from "./water-trails.ts";
+import { WATER_HITS_GLSL } from "./water-rings.ts";
+import { foamNoise } from "./foam-noise.ts";
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
 import { AIR, hazed } from "./atmosphere.ts";
 import { SEE_THROUGH_SPLIT } from "./glsl.ts";
@@ -229,22 +231,6 @@ export function seaBank(frame: Float32Array, hf: Heightfield, size: GroundSize, 
   return shoreBank(corners, cornerTints, cu - i, cv - j, level, size.cell[SOURCE_WINDOW]!, hf.stepY, fine, out);
 }
 
-/** A hash of the cell `x`, `y` of a noise of `n` cells a side that tiles, `n` a power of two, 0 to 1. */
-function foamHash(x: number, y: number, n: number): number {
-  let h = (Math.imul(x & (n - 1), 1597334677) ^ Math.imul(y & (n - 1), 3812015801)) >>> 0;
-  h = Math.imul(h ^ (h >>> 16), 2246822519) >>> 0;
-  return ((h ^ (h >>> 13)) >>> 8) / 16777216;
-}
-
-/** That noise at `x`, `y` in its cells, eased between its cells' corners. */
-function foamNoise(x: number, y: number, n: number): number {
-  const i = Math.floor(x), j = Math.floor(y);
-  const fx = (x - i) * (x - i) * (3 - 2 * (x - i)), fy = (y - j) * (y - j) * (3 - 2 * (y - j));
-  const a = foamHash(i, j, n) * (1 - fx) + foamHash(i + 1, j, n) * fx;
-  const b = foamHash(i, j + 1, n) * (1 - fx) + foamHash(i + 1, j + 1, n) * fx;
-  return a * (1 - fy) + b * fy;
-}
-
 const unit = (x: number): number => Math.max(0, Math.min(1, x));
 
 /** A layer's noise of `n` cells a tile at the point `rx`, `rz` from the camera, the layer placed at `frame[at]`, its half-spread about the mean, times `k`. */
@@ -267,6 +253,22 @@ export function seaFoam(frame: Float32Array, rx: number, rz: number, depth: numb
   const soft = FOAM_SOFT + FOAM_SPREAD * (1 - 0.5 * (kl + ks));
   const t = unit((mean - bar + soft) / (2 * soft));
   return FOAM_MOST * t * t * (3 - 2 * t) * unit(depth / Math.max(FOAM_EDGE, deep)) * unit((FOAM / Math.max(deep, 1e-6) - 1) * 0.5) * fine;
+}
+
+/**
+ * The twin of the wake's lace in the WATER program: how much of the water the foam of the wakes and the hits covers, of
+ * strength `wake` at the point `rx`, `rz` from the camera, where the short waves' height is `height` (0.5 calm) and a
+ * pixel spans `wide` metres.
+ */
+export function wakeLace(frame: Float32Array, rx: number, rz: number, wake: number, height: number, wide: number): number {
+  if (wake <= 0.006) return 0;
+  const c = Math.cos(SHORT.turn) / SHORT.span, s = Math.sin(SHORT.turn) / SHORT.span;
+  const u = c * rx + s * rz + frame[FRAME.waves + 2]!, v = c * rz - s * rx + frame[FRAME.waves + 3]!;
+  const t = unit((0.77 * foamNoise(u * 32, v * 32, 32) + 0.23 * height - 0.33) / 0.31);
+  const flecks = t * t * (3 - 2 * t);
+  const w = unit((wide - 0.12) / 0.2), coarse = w * w * (3 - 2 * w);
+  const coverage = 0.09 + 1.48 * flecks + (0.8 - (0.09 + 1.48 * flecks)) * coarse;
+  return Math.min(0.87, wake * coverage);
 }
 
 /** What the WATER program makes of a pixel before it is shown: the light it adds over what is under it, and how much of that it covers. */
@@ -469,7 +471,8 @@ float foamHash(ivec2 p, int n) {
   uvec2 q = uvec2(p & ivec2(n - 1));
   uint h = q.x * 1597334677u ^ q.y * 3812015801u;
   h = (h ^ (h >> 16u)) * 2246822519u;
-  return float((h ^ (h >> 13u)) >> 8u) / 16777216.0;
+  // A product, not a quotient: NVIDIA's GL through ANGLE makes this quotient 0.
+  return float((h ^ (h >> 13u)) >> 8u) * ${g(1 / 16777216)};
 }
 float foamNoise(vec2 p, int n) {
   ivec2 i = ivec2(floor(p));
@@ -490,6 +493,7 @@ ${SWASH_GLSL}
 ${bankGlsl(FOAM)}
 #ifdef LOCAL_WAKES
 ${WATER_TRAILS_GLSL}
+${WATER_HITS_GLSL}
 #endif
 void main() {
   dropNearer();
@@ -516,6 +520,7 @@ void main() {
 #ifdef LOCAL_WAKES
   float churn, wakeFoam=0., foamHeight=.5;
   waterTrails(vRel,depth,wide,localSlope,wakeFoam,churn);
+  waterHits(vRel,depth,wide,localSlope,wakeFoam,churn);
 #endif
   vec3 v = -vRel / dist;
   // The waves: each picture's slopes, and how much of their mean square its coarser pictures have lost to distance.

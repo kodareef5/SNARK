@@ -38,7 +38,7 @@ import { EMOTES, EMOTE_GROUP, emoteClipId, emoteOf } from "../../../shared/anim/
 import { AnimState, CUE_TORPOR, DIR_STEPS, HumanAnim, LAUNCHER_AT_MUZZLE, LAUNCHER_FETCHED, LAUNCHER_HOME, advanceHuman, humanPose, launcherReloadShare } from "../../../shared/anim/pose.ts";
 import { ROUND_HELD, ROUND_SLIDE } from "../../../shared/anim/launcher-pose.ts";
 import { wield } from "../../../shared/anim/wield.ts";
-import { HELD_MUZZLE, HELD_ROUND } from "../../../shared/content/kinds/weapons.ts";
+import { HELD_ROUND } from "../../../shared/content/kinds/weapons.ts";
 import { handsAt } from "../../../shared/anim/hold.ts";
 import { ACT_COOL, ACT_NONE, ACT_RELOAD, HOLD_CARRY } from "../../../shared/sim/weapon.ts";
 import { MODE_FLYER, MODE_SWIM, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../../../shared/sim/character.ts";
@@ -60,6 +60,7 @@ import { HAIR_STAGES, NO_CLOCK, lengthAt, stageMesh, stageOf, underHat } from ".
 import { Corpses, type Corpse, type HumanFall } from "../ragdoll.ts";
 import type { CorpseMotion } from "../../../shared/net/corpse.ts";
 import type { RemoteSample } from "../session.ts";
+import type { ShotSource } from "../emitters.ts";
 import type { Camera } from "./camera.ts";
 import { nearestColour, REGION_BASE } from "../../../shared/pack/palette.ts";
 import { RIDER_TARGET_FLOATS, RIDER_SOLES, RIDER_GRIPS, RIDER_GRIP_RADIUS, RIDER_GRIP_LOW, RIDER_GRIP_HIGH, RIDER_FOREARM_ALIGNMENT, fitRiderControls } from "../../../shared/anim/rider-controls.ts";
@@ -2328,16 +2329,14 @@ export class Characters {
     return false;
   }
 
-  /** The same for whichever such body stood nearest under (x, y, z), a place its shot left from: its eye. */
-  heldNear(x: number, y: number, z: number, which: number, out: Float64Array | number[], ammo = 0): boolean {
-    const n = this.nearestGun(x, y, z, which, ammo);
-    return n >= 0 && this.noted(n, which, out);
-  }
-
-  /** World-space barrel tip and unit forward axis from the same hand transform as the visible plasma gun. */
-  plasmaBore(x: number, y: number, z: number, ammo: number, mine: boolean, muzzle: number[] | Float64Array, axis: number[] | Float64Array, shooter?: number): boolean {
-    const n = this.nearestGun(x, y, z, HELD_MUZZLE, ammo, mine, shooter);
-    if (n < 0 || !this.noted(n, HELD_MUZZLE, muzzle)) return false;
+  /**
+   * The same for the held gun that fired `source`, with `axis` the unit way its barrel points (emitters.ts): the
+   * viewer's own, the body the round names, else the nearest under where its line starts, a body's eye.
+   */
+  firedFrom(source: ShotSource, which: number, out: Float64Array | number[], axis?: Float64Array | number[]): boolean {
+    const n = this.nearestGun(source, which);
+    if (n < 0 || !this.noted(n, which, out)) return false;
+    if (!axis) return true;
     const o = n * NOTE_FLOATS + NOTE_AXIS, at = this.noteAt;
     const length = Math.hypot(at[o]!, at[o + 1]!, at[o + 2]!);
     if (length < 1e-6) return false;
@@ -2345,15 +2344,15 @@ export class Characters {
     return true;
   }
 
-  private nearestGun(x: number, y: number, z: number, which: number, ammo: number, mine?: boolean, shooter?: number): number {
+  private nearestGun(source: ShotSource, which: number): number {
     let best = -1, near = SHOOTER_NEAR * SHOOTER_NEAR;
-    const at = this.noteAt;
+    const at = this.noteAt, { x, y, z, ammo, own, id } = source;
     for (let k = 0; k < this.notes; k++) {
       if (this.noteFrame[k]! < this.frame - 1 || (this.noteHas[k]! & (1 << which)) === 0) continue;
       if (ammo && this.noteAmmo[k] !== ammo) continue;
-      if (mine !== undefined && (this.noteId[k] === this.ownBodyId) !== mine) continue;
-      if (shooter !== undefined && this.noteId[k] !== shooter) continue;
-      if (mine || shooter !== undefined) return k;
+      if ((this.noteId[k] === this.ownBodyId) !== own) continue;
+      if (id >= 0 && this.noteId[k] !== id) continue;
+      if (own || id >= 0) return k;
       const o = k * NOTE_FLOATS, dx = at[o]! - x, dy = y - at[o + 1]!, dz = at[o + 2]! - z, d = dx * dx + dz * dz;
       if (d < near && dy > -0.5 && dy < SHOOTER_TALL) { near = d; best = k; }
     }

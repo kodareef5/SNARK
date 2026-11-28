@@ -2,7 +2,7 @@
 // snapshots carry (shared/anim/pose.ts), the deaths it saw (ragdoll.ts), the shots it flew (shots.ts) and the gait each
 // is drawn with. Nothing is sent for it and nothing here touches the simulation. Small details answer these
 // (client/core/details/); sound may answer them too. A body is followed from when it is first seen, and what it was
-// doing then is no occasion.
+// doing then is no occasion. A splash is not read here: it is a plunge found by water-hits.ts, which details.ts answers.
 
 import { CreatureAnim, advanceCreature, creatureFootfalls, creatureFootfallDomain, FOOTFALL_NONE, type FootfallGait, idleOf } from "../../shared/anim/creature.ts";
 import { Gait } from "../../shared/anim/gait.ts";
@@ -173,7 +173,6 @@ export class Occasions {
           if (h) this.striker(h, remote, i, shots, viewer, nowMs);
         }
         if (was.held && !st.held && !st.grounded && st.speed * SPEED_STEP >= THROWN_SPEED) this.happen("thrown", tick, remote, i);
-        if (was.mode !== MODE_SWIM && st.mode === MODE_SWIM && !was.grounded) this.happen("splash", tick, remote, i);
       }
       b.anim = remote.anim[i]!;
       b.cue = remote.cue[i]!;

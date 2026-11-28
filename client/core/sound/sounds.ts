@@ -32,6 +32,8 @@ import { WorldSounds } from "./world.ts";
 import type { AirSupportView } from "../../../shared/sim/air-support.ts";
 import { AirSounds } from "./air-support.ts";
 import { SupplySounds } from "./supply.ts";
+import { SplashSounds } from "./splashes.ts";
+import type { WaterHitRing } from "../water-hits.ts";
 import { OrbSounds } from "./orb.ts";
 import { FieldSounds } from "./fields.ts";
 import type { FieldsSeen } from "../fields-seen.ts";
@@ -129,6 +131,8 @@ const CROWD_STEP_STARTS = 6;
 const CROWD_MS = 250;
 /** Milliseconds a looping sound takes to fade in or out. */
 const FADE_MS = 1500;
+/** The shared sounds of things meeting water (splashes.ts), held from the start as the steps are, so the first is not late. */
+const SPLASH_SOUNDS = ["core:body/sound/splash/", "core:surface/sound/land/water", "core:surface/sound/impact/water", "core:ballistic/sound/impact/water", "core:movement/sound/wade", "core:vehicle/sound/splash"];
 /** What is wanted ahead of time (the start set, the music, what the hand and a near vehicle may make) waits until the asset library has nothing coming, or this long after the first frame. */
 const AHEAD_MS = 5000;
 
@@ -160,6 +164,8 @@ export class Sounds {
   readonly build: BuildSounds;
   readonly world = new WorldSounds();
   readonly vehicles: VehicleSounds;
+  /** What meets water (splashes.ts), from the water hits the app hands it (`waterHits`). */
+  readonly splashes: SplashSounds;
   /** The music director, once the build's music.json has come (setMusic); null for none. */
   music: MusicDirector | null = null;
   private readonly musicState: MusicState = { alive: false, place: "grass", night: false, hunters: 0, chasers: 0, apex: false, sinceHurt: Infinity, sinceFight: Infinity, health: 1, home: false };
@@ -199,7 +205,7 @@ export class Sounds {
   /** Whether the asset library has nothing coming, as the app sets it each frame; without one, nothing is. */
   assetsIdle = true;
   private early = true;
-  /** The start set: the interface, the player's own body but its voice, and the shared steps. */
+  /** The start set: the interface, the player's own body but its voice, the shared steps and the shared splashes. */
   private readonly startSet: number[] = [];
   private pinnedSex = "";
   private yaw = NaN;
@@ -250,6 +256,7 @@ export class Sounds {
     this.actions = new ActionSounds(reg, (id) => this.resolver.owner(id));
     this.build = new BuildSounds(reg, (id) => this.resolver.owner(id));
     this.vehicles = new VehicleSounds(reg, (id) => this.resolver.owner(id));
+    this.splashes = new SplashSounds(reg, (id) => this.resolver.owner(id));
     this.ui = this.resolver.owner("core:ui");
     this.helicopter = this.resolver.owner("core:helicopter");
     this.capsule = this.resolver.owner("core:supply_capsule");
@@ -262,9 +269,13 @@ export class Sounds {
     const own = `${this.resolver.owners[this.survivor]}/sound/`;
     for (let s = 0; s < this.library.sounds.length; s++) {
       const id = this.library.sounds[s]!.id;
-      if (!id.startsWith(`${own}voice/`) && (id.startsWith("core:ui/") || id.startsWith(own) || id.startsWith("core:surface/sound/step/"))) this.startSet.push(s);
+      if (!id.startsWith(`${own}voice/`) && (id.startsWith("core:ui/") || id.startsWith(own) || id.startsWith("core:surface/sound/step/") || SPLASH_SOUNDS.some((w) => id.startsWith(w)))) this.startSet.push(s);
     }
   }
+
+  /** The water hits to hear (client/core/water-hits.ts), read from the first frame after they are handed over. */
+  get waterHits(): WaterHitRing | null { return this.splashes.hits; }
+  set waterHits(ring: WaterHitRing | null) { this.splashes.hits = ring; }
 
   /** Holds the voice of the player's own sex once it is known. */
   private pinVoice(female: boolean): void {
@@ -321,6 +332,7 @@ export class Sounds {
       this.actions.update(remote, ear.x, ear.y, ear.z, view.own, view.ownId, this.ui, this.survivor, this.isSurvivor, this.hear, (id, owner, key, level, on) => this.loop(id, owner, key, 0, 0, 0, level, on, true), this.airLoop);
       this.world.update(nowMs, hf, ear.x, ear.y, ear.z, view.hour, view.trees, (id, key, level, on) => this.loop(id, this.resolver.owner("core:world"), key, 0, 0, 0, level, on, true), (key) => this.hear(this.resolver.owner("core:world"), key, -1, 0, 0, 0, 0, 1, true), view.turned ?? false, view.body && view.body.glide !== 0 ? Math.hypot(view.body.vx, view.body.vy, view.body.vz) : 0);
     }
+    this.splashes.update(ear.x, ear.y, ear.z, this.hear);
     if (view?.airSupport) this.airSounds.update(view.airSupport, this.helicopter, this.capsule, this.hear, this.airLoop, ear);
     if (view?.supply) this.supply.update(view.supply.list, view.supply.tick, TICK_RATE, ear.x, ear.y, ear.z, this.capsule, this.hear, (id, key, x, y, z, level, on) => this.loop(id, this.capsule, key, x, y, z, level, on, false));
     this.orbs.update(view?.orbs, ear.x, ear.y, ear.z, (id, key, x, y, z, level, on) => this.loop(id, this.orb, key, x, y, z, level, on, false));
