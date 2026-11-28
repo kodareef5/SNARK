@@ -5,7 +5,7 @@
 import { expect, test } from "bun:test";
 import { heapStats } from "bun:jsc";
 import { tierOf } from "../../client/core/assets/tiers.ts";
-import { BONE_FLOATS, DETAIL, DETAIL_FLOATS, DETAIL_GLOW } from "../../client/core/render/packet.ts";
+import { BONE_FLOATS, DETAIL, DETAIL_FLOATS, DETAIL_GLOW, DRAW_DETAILS } from "../../client/core/render/packet.ts";
 import type { Frame } from "../../client/core/render/pass.ts";
 import { PARTICLES, SHOWS_DRAWN, TeleportPass } from "../../client/core/render/passes/teleports.ts";
 import { STREAK, Shows, stretchAt } from "../../client/core/teleport/show.ts";
@@ -13,6 +13,7 @@ import "../../client/core/teleport-late.ts";
 import { TELEPORT_CODE } from "../../client/core/teleport/part.ts";
 import { TP_BEGIN, TP_GO, TP_LOCK, TP_LOOK_PAD, teleportMessage } from "../../shared/net/teleport.ts";
 import { provingView, type ProvingView } from "../../tools/snap.ts";
+import { fillFirst } from "../fixtures/full-packet.ts";
 
 const AT = 10_000;
 const R = 6;
@@ -90,7 +91,7 @@ test("each end takes at most 4 draws and its tier's particles, one teleport and 
         const d = draws(view, pass, AT + u);
         most = Math.max(most, d.with - d.without);
         expect(pass.particles).toBeLessThanOrEqual(PARTICLES[tierOf(tier).name] * 2 * pads);
-        lines.push(`${tier} ${pads} at ${u}: ${d.with - d.without} draws, ${pass.particles} particles, ${pass.cards.count} cards, ${pass.gems} flashes`);
+        lines.push(`${tier} ${pads} at ${u}: ${d.with - d.without} draws, ${pass.particles} particles, ${pass.cards.count} cards, ${pass.flashing} flashes`);
       }
       expect(most).toBeLessThanOrEqual(4 * 2 * pads);
       expect(most).toBeLessThanOrEqual(32);
@@ -119,13 +120,13 @@ test("low poly draws the rings and the flashes alone: no particles, no column, o
     expect(pass.cards.count).toBeLessThanOrEqual(2 * (32 + 32));
   }
   draws(view, pass, AT - 2);
-  expect(pass.gems).toBe(2);
+  expect(pass.flashing).toBe(2);
 });
 
 test("the pass makes nothing frame to frame", () => {
   const { view, pass, shows } = setUp(4, "ultra");
   for (let k = 1; k <= 4; k++) go(shows, k, [true, false]);
-  const frame = { cam: view.cam, remote: view.remote, own: null, skip: -1, tier: tierOf("ultra"), packet: view.scene.packet, viewHeight: 270 } as unknown as Frame;
+  const frame = { cam: view.cam, remote: view.remote, own: null, skip: -1, tier: tierOf("ultra"), packet: view.scene.packet, viewHeight: 270, put: { hold: () => {} } } as unknown as Frame;
   const s = new Float32Array(2);
   let cards = 0;
   // Over the whole show, from the begin to past its end, a half tick a frame.
@@ -197,4 +198,20 @@ test("a listed body's rows stand taller in its streak, and a stayer's do not com
   expect(pass.stretchOf(1001, out)).toBe(false);
   expect(pass.stretchOf(1000, out)).toBe(true);
   expect(out[0]!).toBeLessThan(1);
+});
+
+test("a frame full to its last draw still draws the teleport's light, which held room for it", () => {
+  const { view, pass } = setUp(1, "high");
+  const stop = fillFirst(view.scene);
+  const { scene, cam, remote } = view;
+  pass.tick = pass.ownTick = remote.tick = AT - 1;
+  scene.now += 1000 / 30;
+  const p = scene.build(cam, remote);
+  stop();
+  expect(p.dropped).toBeGreaterThan(0);
+  expect(pass.cards.count).toBeGreaterThan(0);
+  // Every other card's draw was left out, and the filler's are of one card: the draw of many is the teleport's.
+  let cards = 0;
+  for (let d = 0; d < p.drawCount; d++) if ((p.drawFlags[d]! & DRAW_DETAILS) !== 0) cards = Math.max(cards, p.drawInstances[d]!);
+  expect(cards).toBeGreaterThanOrEqual(pass.cards.count);
 });

@@ -27,7 +27,7 @@ import type { Hiding } from "../hide.ts";
 import { LAMP_BIT } from "../lamp.ts";
 import type { NearCity, NearMesh } from "../nearcity.ts";
 import { MESH_SLOT } from "../near-slots.ts";
-import { BEND_BUFFERS, DRAW_PIECE, DRAW_RANGED, DRAW_SIZED, InstanceWriter, MAX_CASCADES, MAX_DRAWS, PASS_FAR, PASS_NEAR, type FramePacket } from "../packet.ts";
+import { BEND_BUFFERS, DRAW_PIECE, DRAW_RANGED, DRAW_SIZED, InstanceWriter, MAX_CASCADES, PASS_FAR, PASS_NEAR, type FramePacket } from "../packet.ts";
 import type { Frame, Pass } from "../pass.ts";
 import type { Probe } from "../../probe.ts";
 import { FIT_YIELD, FrameTable, PIECE_FIT_AT, PIECE_FRAMED, PIECE_FRAMES, PIECE_STATE_AT, pieceWord, plainYaw, writePiece } from "../piece-fit.ts";
@@ -1067,7 +1067,7 @@ export class NearStore implements Pass {
     const p = this.packet;
     const d = p.drawCount;
     const copies = passes === (NEAR | FAR) ? 2 : 1;
-    if (d + this.put.doubled + copies > MAX_DRAWS) {
+    if (d + this.put.doubled + copies > this.put.limit) {
       p.dropped++;
       return;
     }

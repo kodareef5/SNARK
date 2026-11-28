@@ -4,7 +4,7 @@
 import { CROWN_ORIGIN, DECK_RADIUS, EYE_DYE, KEEL, LANTERN_BANKS, LENS_HEIGHT, SEXTANT_PIVOT } from "../../../../shared/world/tide-eye.ts";
 import { SIZE_UNITS } from "../../../../shared/world/nodes.ts";
 import type { Assets } from "../../assets/assets.ts";
-import { BONE_FLOATS, DRAW_EMISSIVE, DRAW_PLAIN, DRAW_SIZED, DRAW_SKINNED, DRAW_SKYLINE, MAX_BONES, MAX_DRAWS, TRANSIENT_BUFFER } from "../packet.ts";
+import { BONE_FLOATS, DRAW_EMISSIVE, DRAW_PLAIN, DRAW_SIZED, DRAW_SKINNED, DRAW_SKYLINE, MAX_BONES, TRANSIENT_BUFFER } from "../packet.ts";
 import type { Frame, Pass } from "../pass.ts";
 import { aperture, eyePhase, eyePower, shutterOpening } from "../tide-eye.ts";
 
@@ -120,7 +120,7 @@ export class TideEyes implements Pass {
     const cy = y + h + (hinge < 0 ? 0 : 33 * Math.sin(hinge));
     const cz = z - radial * sn + depth * cs;
     if (!cam.boxVisible(cx - r, cy - r, cz - r, cx + r, cy + r, cz + r)) return;
-    if (p.transientCount >= p.transientIds.length || p.drawCount + f.put.doubled >= MAX_DRAWS) return;
+    if (p.transientCount >= p.transientIds.length || p.drawCount + f.put.doubled >= f.put.limit) return;
     const articulated = hinge >= 0 || roll !== 0 || shutter !== undefined || scale > 255 / SIZE_UNITS;
     if (articulated && p.boneCount >= Math.min(p.tier.bones, MAX_BONES)) return;
     const first = p.transientCount++;

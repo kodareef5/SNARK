@@ -30,6 +30,10 @@ export const FRIEND = [0.02, 0.46, 0.6] as const;
 export const FRIEND_CREST = [0.5, 0.88, 0.96] as const;
 export const FOE = [0.42, 0.05, 0.36] as const;
 export const FOE_CREST = [0.95, 0.5, 0.82] as const;
+/** Within a shell: the even light of its body, its net's light and how much of the world it hides at the least. */
+export const INSIDE_TINT = 0.22;
+export const INSIDE_LINES = 1.1;
+export const INSIDE_VEIL = 0.05;
 /** The net's planes are this far apart, and its lines this wide, in metres. */
 const NET = 3.2;
 const NET_LINE = 0.08;
@@ -158,7 +162,13 @@ export function shellLight(out: number[], frame: ArrayLike<number>, nx: number, 
   }
   const px = nx * r, py = ny * r, pz = nz * r;
   let a: number, b: number, k: number, alpha: number;
-  if (flat) {
+  if (flat && inside) {
+    // Within, an even tint and the net's lines say the eye is inside, and hide little of the world.
+    const lines = net(px, py, pz, pixel);
+    a = INSIDE_TINT + 0.8 * rim * rim + INSIDE_LINES * lines;
+    b = 0;
+    alpha = INSIDE_VEIL + 0.2 * rim * rim + 0.1 * lines;
+  } else if (flat) {
     a = 0.03 + 0.8 * rim * rim;
     b = 0;
     alpha = 0.04 + 0.2 * rim * rim;
@@ -174,12 +184,11 @@ export function shellLight(out: number[], frame: ArrayLike<number>, nx: number, 
     const t = frame[FIELDS_AT + 10]!;
     const wave = Math.sin(0.9 * py + 1.1 * Math.sin(0.29 * px + 0.21 * pz) - 1.7 * t);
     const crest = smooth(0.7, 1, wave);
-    // Within, all is fainter: the shell is all round the eye, which looks through it at what it guards.
+    // Within, the shell is all round the eye, which looks through it at what it guards: an even tint and brighter lines, little veil.
     const lines = net(px, py, pz, pixel);
-    const inner = inside ? 0.6 : 1;
-    a = (0.12 + 0.9 * rim3 + 0.6 * lines * (1 - rim) + 0.25 * crest) * inner;
+    a = inside ? INSIDE_TINT + 0.9 * rim3 + INSIDE_LINES * lines + 0.15 * crest : 0.12 + 0.9 * rim3 + 0.6 * lines * (1 - rim) + 0.25 * crest;
     b = 0.3 * rim3 * rim3 + 0.15 * crest * lines;
-    alpha = (0.14 + 0.25 * rim3 + 0.15 * lines) * inner;
+    alpha = inside ? INSIDE_VEIL + 0.15 * rim3 + 0.1 * lines : 0.14 + 0.25 * rim3 + 0.15 * lines;
   }
   k = 0;
   if (!flat && s.strikes > 0) {
@@ -278,9 +287,15 @@ void main() {
   vec3 p = n * r;
   float a, b, k = 0.0, alpha;
 #ifdef FIELD_FLAT
-  a = 0.03 + 0.8 * rim * rim;
+  if (inside) {
+    float lines = shellNet(p, px);
+    a = ${f(INSIDE_TINT)} + 0.8 * rim * rim + ${f(INSIDE_LINES)} * lines;
+    alpha = ${f(INSIDE_VEIL)} + 0.2 * rim * rim + 0.1 * lines;
+  } else {
+    a = 0.03 + 0.8 * rim * rim;
+    alpha = 0.04 + 0.2 * rim * rim;
+  }
   b = 0.0;
-  alpha = 0.04 + 0.2 * rim * rim;
   float lip = 0.0;
 #else
   if (look == ${LOOK_RIM}) {
@@ -295,10 +310,9 @@ void main() {
     float t = fFields[2].z;
     float crest = smoothstep(0.7, 1.0, sin(0.9 * p.y + 1.1 * sin(0.29 * p.x + 0.21 * p.z) - 1.7 * t));
     float lines = shellNet(p, px);
-    float inner = inside ? 0.6 : 1.0;
-    a = (0.12 + 0.9 * rim3 + 0.6 * lines * (1.0 - rim) + 0.25 * crest) * inner;
+    a = inside ? ${f(INSIDE_TINT)} + 0.9 * rim3 + ${f(INSIDE_LINES)} * lines + 0.15 * crest : 0.12 + 0.9 * rim3 + 0.6 * lines * (1.0 - rim) + 0.25 * crest;
     b = 0.3 * rim3 * rim3 + 0.15 * crest * lines;
-    alpha = (0.14 + 0.25 * rim3 + 0.15 * lines) * inner;
+    alpha = inside ? ${f(INSIDE_VEIL)} + 0.15 * rim3 + 0.1 * lines : 0.14 + 0.25 * rim3 + 0.15 * lines;
   }
   if (strikeSet > 0) {
     vec2 s = shellStrikes(n, r, px, strikeSet == 1 ? 3 : 7);

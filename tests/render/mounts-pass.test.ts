@@ -6,14 +6,14 @@ import { expect, test } from "bun:test";
 import { heapStats } from "bun:jsc";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { Camera } from "../../client/core/render/camera.ts";
-import { BONE_FLOATS, DRAW_BLEND, DRAW_SKINNED, type FramePacket } from "../../client/core/render/packet.ts";
+import { BONE_FLOATS, DRAW_BLEND, DRAW_EMISSIVE, DRAW_SKINNED, type FramePacket } from "../../client/core/render/packet.ts";
 import { MOUNT_RANGE_MESH as PASS_RANGE, MountPass, type HeadAim } from "../../client/core/render/passes/mounts.ts";
 import { Scene } from "../../client/core/render/scene.ts";
 import type { StructureDef } from "../../shared/content/kinds/structures.ts";
 import { Heightfield, TERRAIN_CELL } from "../../shared/world/heightfield.ts";
 import { StructureStore } from "../../shared/world/structures.ts";
 import { INSTANCE_BYTES } from "../../shared/pack/pack.ts";
-import { MOUNT_RANGE_MESH, headTriangles } from "../../tools/pack/turrets.ts";
+import { MOUNT_RANGE_MESH, headTriangles, turretMeshes } from "../../tools/pack/turrets.ts";
 import { corePack } from "../fixtures/pack.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
@@ -102,13 +102,25 @@ test("a head's gun points where its aim says, its barrel ending at the muzzle", 
   expect(m[(first) * BONE_FLOATS + 5]).toBeCloseTo(1, 6);
 });
 
-test("the reach shown is one see-through draw of the sphere, sized by its bone", () => {
+test("the reach shown is one draw of light on a wire sphere, sized by its bone", () => {
   const { scene, pass, cam } = line(1);
   scene.assets.tier = tierOf("high");
   [pass.range.x, pass.range.y, pass.range.z, pass.range.r] = [512, 33, 510, 53];
   const p = scene.build(cam, null), h = heads(p, sphere);
   expect([h.draws, h.instances]).toEqual([1, 1]);
-  for (let d = 0; d < p.drawCount; d++) if (p.drawMesh[d] === sphere) expect(p.drawFlags[d]! & DRAW_BLEND).toBe(DRAW_BLEND);
+  for (let d = 0; d < p.drawCount; d++) if (p.drawMesh[d] === sphere) expect(p.drawFlags[d]! & (DRAW_BLEND | DRAW_EMISSIVE)).toBe(DRAW_BLEND | DRAW_EMISSIVE);
+  // Lines, not a skin: the wire covers a few hundredths of its sphere.
+  const lod = turretMeshes().find((m) => m.id === MOUNT_RANGE_MESH)!.lods[0]!, at = lod.positions, ix = lod.indices;
+  let area = 0;
+  for (let k = 0; k < ix.length; k += 3) {
+    const [a, b, c] = [ix[k]! * 3, ix[k + 1]! * 3, ix[k + 2]! * 3];
+    const u = [at[b]! - at[a]!, at[b + 1]! - at[a + 1]!, at[b + 2]! - at[a + 2]!], v = [at[c]! - at[a]!, at[c + 1]! - at[a + 1]!, at[c + 2]! - at[a + 2]!];
+    area += Math.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) / 2;
+  }
+  // Each face is there both ways round.
+  const wire = area / 2 / (4 * Math.PI);
+  expect(wire).toBeGreaterThan(0.01);
+  expect(wire).toBeLessThan(0.06);
   pass.range.r = 0;
   expect(heads(scene.build(cam, null), sphere).draws).toBe(0);
 });

@@ -10,7 +10,7 @@ import { LOOK_RIM, SHELL_FRIENDLY, SHELL_INSIDE, SHELL_WHOLE, readShell, shellPo
 import { fieldCast, fieldSees } from "../../client/core/render/field-line.ts";
 import { BLAST_STRENGTH, FieldSight } from "../../client/core/render/field-sight.ts";
 import { MOST_DRAWN, blinkOf, phaseOf } from "../../client/core/render/passes/fields.ts";
-import { DRAW_FIELD, DRAW_FIRE, FIELDS_AT, type FramePacket } from "../../client/core/render/packet.ts";
+import { DRAW_FIELD, DRAW_FIRE, FIELDS_AT, MAX_DRAWS, type FramePacket } from "../../client/core/render/packet.ts";
 import { CHOICE, PROGRAM, drawProgram } from "../../client/core/render/programs.ts";
 import { FIELD_BAR_IN, FIELD_HIDDEN, FIELD_STOP_IN } from "../../shared/sim/field-flags.ts";
 import { FIELD_CHARGING, FIELD_DOWN, FIELD_LEAD, FIELD_UP, FieldStanding, Fields, RULE_TEAM } from "../../shared/sim/fields.ts";
@@ -22,6 +22,7 @@ import { FIELDS_SEEN } from "../../client/core/fields-seen.ts";
 import { takeInHand } from "../fixtures/gather.ts";
 import { camp, id, look, press, screen, until } from "../kit/kit.ts";
 import { fieldsModule, strangerShell } from "../fixtures/fields.ts";
+import { fillFirst } from "../fixtures/full-packet.ts";
 
 const [X, Z, R] = [256, 300, 14];
 const TICK = 3000;
@@ -275,4 +276,19 @@ test("a shell the server raises is one draw on a client's frame, and an own shot
   const o = (struck % (sight.strikes.length / 6)) * 6;
   expect(Math.hypot(sight.strikes[o]! - at.x, sight.strikes[o + 1]! - at.y, sight.strikes[o + 2]! - at.z - 30)).toBeCloseTo(10, 1);
   expect(sight.strikes[o + 2]).toBeLessThan(at.z + 30);
+});
+
+test("a frame full to its last draw still draws the shells, which held room for them", () => {
+  const t = table();
+  stranger(t);
+  stranger(t, X + 30, Z, 8);
+  const { view } = scene(t);
+  frames(view, 2);
+  const stop = fillFirst(view.scene);
+  const p = frames(view, 2);
+  stop();
+  expect(p.dropped).toBeGreaterThan(0);
+  expect(p.drawCount).toBeGreaterThanOrEqual(MAX_DRAWS - 2 * MOST_DRAWN);
+  expect(shells(p).length).toBe(2);
+  view.scene.fieldsSeen = null;
 });

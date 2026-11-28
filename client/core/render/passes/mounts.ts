@@ -1,17 +1,17 @@
 // The turrets' heads (tools/pack/turrets.ts): every structure with a mount facet in the near store gets its head, a ring
 // on bone 0 and a gun on bone 1, aimed as the mounts' code turns it (mounts-late.ts) or at rest along its piece. The heads
 // of a mesh at a level are one skinned draw of many instances, each on its own two bones; low poly draws the coarsest
-// rigid, turned only. And one see-through sphere for the reach of the turret looked at or held.
+// rigid, turned only. And one wire sphere of light for the reach of the turret looked at or held.
 
 import type { Registry } from "../../../../shared/content/registry.ts";
 import type { MountFacet, StructureDef } from "../../../../shared/content/kinds/structures.ts";
 import { CHUNK_SIZE } from "../../../../shared/coords.ts";
 import type { ChunkTable } from "../../../../shared/world/structures.ts";
 import type { Assets } from "../../assets/assets.ts";
-import { BONE_FLOATS, DRAW_BLEND, DRAW_PLAIN, DRAW_SKINNED, MAX_BONES, MAX_DRAWS, TRANSIENT_BUFFER } from "../packet.ts";
+import { BONE_FLOATS, DRAW_BLEND, DRAW_EMISSIVE, DRAW_PLAIN, DRAW_SKINNED, MAX_BONES, TRANSIENT_BUFFER } from "../packet.ts";
 import type { Frame, Pass } from "../pass.ts";
 
-/** The reach's sphere, of radius 1 (tools/pack/turrets.ts). */
+/** The reach's wire sphere, of radius 1 (tools/pack/turrets.ts). */
 export const MOUNT_RANGE_MESH = "core:turret_range";
 /** Metres past which no head is drawn: a head is a few pixels there. */
 export const HEAD_REACH = 300;
@@ -156,7 +156,7 @@ export class MountPass implements Pass {
       sum += counts[b]!;
     }
     for (let k = 0; k < n; k++) order[starts[seen[k * SEEN]!]!++] = k;
-    const bones = Math.min(p.tier.bones, MAX_BONES), draws = Math.min(MAX_DRAWS, p.tier.budget.draws), room = p.transientIds.length;
+    const bones = Math.min(p.tier.bones, MAX_BONES), draws = Math.min(f.put.limit, p.tier.budget.draws), room = p.transientIds.length;
     const each = rigid ? 0 : 2;
     let from = 0;
     for (let b = 0; b < counts.length; b++) {
@@ -222,11 +222,11 @@ export class MountPass implements Pass {
     m[b + 8] = -s; m[b + 9] = -c * sp; m[b + 10] = c * cp; m[b + 11] = z + up * c * sp;
   }
 
-  /** The see-through sphere of the reach shown, one bone that sizes it. */
+  /** The reach shown as lines of light on its sphere, one bone that sizes it: never a filled tint over the sky. */
   private reach(f: Frame): void {
     const g = this.range, p = f.packet, cam = f.cam;
     if (!(g.r > 0) || this.sphere < 0) return;
-    if (p.transientCount >= p.transientIds.length || p.boneCount >= Math.min(p.tier.bones, MAX_BONES) || p.drawCount + f.put.doubled >= Math.min(MAX_DRAWS, p.tier.budget.draws)) {
+    if (p.transientCount >= p.transientIds.length || p.boneCount >= Math.min(p.tier.bones, MAX_BONES) || p.drawCount + f.put.doubled >= Math.min(f.put.limit, p.tier.budget.draws)) {
       p.dropped++;
       return;
     }
@@ -242,7 +242,7 @@ export class MountPass implements Pass {
     f.transient.setSkinned(first, bone, 0);
     p.transientIds[first] = 0;
     f.assets.wantTextured(this.sphere, 0, 0);
-    f.put.draw(this.sphere, 0, TRANSIENT_BUFFER, first, 1, 0, 0, 0, DRAW_BLEND | DRAW_PLAIN | DRAW_SKINNED, cam.passes(x - r, y - r, z - r, x + r, y + r, z + r));
+    f.put.draw(this.sphere, 0, TRANSIENT_BUFFER, first, 1, 0, 0, 0, DRAW_BLEND | DRAW_EMISSIVE | DRAW_PLAIN | DRAW_SKINNED, cam.passes(x - r, y - r, z - r, x + r, y + r, z + r));
     this.draws++;
   }
 }

@@ -14,8 +14,8 @@ export const STREAK_AT = 0;
 export const SETTLED = 16;
 export const OPEN_SPREAD = 2;
 export const OPEN_TICKS = 3;
-/** How much taller than at rest a body's streak is at its top. */
-export const STREAK = 1.7;
+/** How much taller than at rest a body's streak is at its top: twice its height, which still reads as a spring. */
+export const STREAK = 1;
 
 export class Show {
   live = false;

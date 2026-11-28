@@ -12,7 +12,7 @@ import type { Assets } from "../../assets/assets.ts";
 import { HAZE_DENSITY, HAZE_HEIGHT, hazeAmount } from "../atmosphere.ts";
 import { linearToSrgb } from "../color-space.ts";
 import { ORB_FAR, ORB_SHELL, OrbCast, nearestOrb } from "../orb.ts";
-import { BONE_FLOATS, DETAIL, DETAIL_GLOW, DRAW_ORB, DRAW_PLAIN, DRAW_SIZED, DRAW_SKINNED, FRAME, GLOW_STEPS, MAX_BONES, MAX_DRAWS, ORB_AT, TRANSIENT_BUFFER } from "../packet.ts";
+import { BONE_FLOATS, DETAIL, DETAIL_GLOW, DRAW_ORB, DRAW_PLAIN, DRAW_SIZED, DRAW_SKINNED, FRAME, GLOW_STEPS, MAX_BONES, ORB_AT, TRANSIENT_BUFFER } from "../packet.ts";
 import type { Frame, Pass } from "../pass.ts";
 import { VehicleCards } from "../vehicle-cards.ts";
 
@@ -95,7 +95,7 @@ export class Orbs implements Pass {
     if (mesh < 0) return false;
     const p = f.packet, cam = f.cam;
     if (!cam.boxVisible(x - r, y - r, z - r, x + r, y + r, z + r)) return false;
-    if (p.transientCount >= p.transientIds.length || p.drawCount + f.put.doubled >= MAX_DRAWS) return false;
+    if (p.transientCount >= p.transientIds.length || p.drawCount + f.put.doubled >= f.put.limit) return false;
     // A size is a byte of SIZE_UNITS: a ball too big for one is sized by a bone.
     const boned = scale > 255 / SIZE_UNITS;
     if (boned && p.boneCount >= Math.min(p.tier.bones, MAX_BONES)) return false;
