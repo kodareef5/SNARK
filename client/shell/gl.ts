@@ -20,7 +20,8 @@ import {
 } from "../core/render/uniforms.ts";
 import { made, type Made } from "./texgen.ts";
 import type { Orders, Texgen } from "../core/texgen/engine.ts";
-import { PASSES, PASS_CASTERS, PASS_DOME, PASS_FAR_SEE, PASS_FINISH, PASS_MAKING, PASS_OF_STEP, PASS_UPLOADS, type PassClock, type PassCpu } from "../core/passes.ts";
+import { memoryCheckDue } from "../core/memory-check.ts";
+import { PASSES, PASS_CASTERS, PASS_CHECK, PASS_DOME, PASS_FAR_SEE, PASS_FINISH, PASS_MAKING, PASS_OF_STEP, PASS_UPLOADS, type PassClock, type PassCpu } from "../core/passes.ts";
 import { comparedLookup } from "../core/render/shadowfilter.ts";
 import {
   BLOOM_FORMAT, LIGHT_FORMATS, LIGHT_SAMPLES, bloomLevels, drawsLight, levelShift, passExtent, sceneSize, tapShift,
@@ -142,8 +143,6 @@ const FORMATS: Readonly<Record<string | number, readonly number[]>> = {
 };
 /** What the hot air's attachment is cleared to (render/mirage.ts): no shift, a byte's half each way. */
 const MIRAGE_CLEAR = new Float32Array([MIRAGE_NONE, MIRAGE_NONE, 0, 0]);
-/** The most ms a want of memory goes unknown on a card that never catches up with the page between two frames. */
-const ASK_MOST_MS = 5000;
 const RUNS = Math.max(MAX_DRAWS, MAX_CASTERS);
 /** KHR_parallel_shader_compile's query of whether a program has linked, which does not wait. */
 const COMPLETION_STATUS = 0x91b1;
@@ -308,6 +307,9 @@ export class GlRenderer {
   private asking: WebGLSync | null = null;
   private askFrame = 0;
   private unaskedSince = -1;
+  /** GPU memory in use after the previous frame, and the highest use that passed an out-of-memory check. */
+  private usedBytes = 0;
+  private checkedBytes = 0;
   private readonly buffers = new Map<number, WebGLBuffer>();
   /** The indices levels of quads share (packet.ts quadIndices), by the bytes of one, and the bytes each holds: asking the card waits for it. */
   private readonly quads: WebGLBuffer[] = [];
@@ -419,6 +421,9 @@ export class GlRenderer {
     this.buffers.clear();
     this.quads.length = this.quadBytes.length = 0;
     this.asking = null;
+    this.unaskedSlots.length = this.unaskedTextures.length = 0;
+    this.unaskedSince = -1;
+    this.usedBytes = this.checkedBytes = 0;
     this.textures.clear();
     this.making.clear();
     this.surfaces.clear();
@@ -1414,14 +1419,12 @@ export class GlRenderer {
       this.worldSide[r] = p.worldSide[r]!;
       this.worldBase[r] = -2;
     }
-    this.mark(PASS_UPLOADS);
-    // Running out of memory shows as an error after the fact, and asking makes the page wait for the card to have done all
-    // it was given, which on a busy card is frames of work. So it is asked before this frame's uploads, where the card
-    // had finished the last frame by the time this one began, or after ASK_MOST_MS; a want of memory fails everything
-    // uploaded since the last ask.
+    this.mark(PASS_CHECK);
+    // The out-of-memory check. getError blocks until the GPU has finished its queue, so it runs only when the GPU is
+    // idle or the timer in memory-check.ts says so. An out-of-memory fails every upload since the last check.
     const now = performance.now();
     const caught = this.asking !== null && gl.getSyncParameter(this.asking, gl.SYNC_STATUS) === gl.SIGNALED;
-    const asked = (caught && this.askFrame === this.serial - 1) || (this.unaskedSince >= 0 && now - this.unaskedSince >= ASK_MOST_MS);
+    const asked = memoryCheckDue(caught && this.askFrame === this.serial - 1, this.unaskedSince >= 0 ? now - this.unaskedSince : -1, this.usedBytes, this.checkedBytes);
     if ((caught || asked) && this.asking) {
       gl.deleteSync(this.asking);
       this.asking = null;
@@ -1436,11 +1439,15 @@ export class GlRenderer {
         this.forget(t);
         this.failedTextures.push(t);
       }
+      this.checkedBytes = 0;
     } else if (error !== gl.NO_ERROR) this.errors++;
     if (asked) {
+      if (error !== gl.OUT_OF_MEMORY) this.checkedBytes = Math.max(this.checkedBytes, this.usedBytes);
       this.unaskedSlots.length = this.unaskedTextures.length = 0;
       this.unaskedSince = -1;
     }
+    this.usedBytes = p.gpuBytes;
+    this.mark(PASS_UPLOADS);
     const uploading = performance.now();
     for (const slot of p.assetDrops) this.drop(slot);
     for (const u of p.assetUploads) {
