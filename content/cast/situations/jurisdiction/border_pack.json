@@ -1,16 +1,17 @@
 {
   "id": "jurisdiction:border_pack",
   "name": "The border pack",
-  "about": "At dusk a raptor trainer walks the line between Southside and Bayfront and bills both gangs for the peace her pack keeps. Southside renews on her bench; Bayfront waits at the corner with double to move the line onto the gas station. Left alone she splits the forecourt between them, and whoever is about gets a can of gas from the new pumps. Tell either lieutenant about the other's envelope and they pay you for it, and the peace holds or breaks; feed the pack for her and both sides pay you, and you learn the line. Break the peace and both draw on you. Cast cannot lead raptors, so the pack is told in her lines and clicks, not walked; the trainer is the hunter, the nearest person who knows animals, and the fees are ingots, as the game has no cash yet.",
+  "about": "At dusk a raptor trainer walks the line between Southside and Bayfront and bills both gangs for the peace her pack keeps. Southside renews on her bench; Bayfront waits at the corner with double to move the line onto the gas station. Left alone she splits the forecourt between them, and whoever is about gets a can of gas from the new pumps. Tell either lieutenant about the other's envelope and they pay you for it, and the peace holds or breaks; feed the pack for her and both sides pay you, and you learn the line. Feed a raptor from your hand and the pack lets you past its guard. Break the peace and both draw on you, and the pack calls at you as it goes. The pack walks at her heel and guards her bench; the trainer is the hunter, the nearest person who knows animals, and the fees are ingots, as the game has no cash yet.",
   "roles": [
     { "role": "trainer", "archetypes": ["cast:hunter"], "count": [1, 1] },
     { "role": "red", "archetypes": ["cast:gang_red"], "count": [1, 1] },
-    { "role": "teal", "archetypes": ["cast:gang_teal"], "count": [1, 1] }
+    { "role": "teal", "archetypes": ["cast:gang_teal"], "count": [1, 1] },
+    { "role": "pack", "archetypes": [], "creature": { "species": ["core:raptor"], "level": [8, 14], "owner": "trainer" }, "count": [2, 3] }
   ],
   "place": { "tags": ["bench", "sidewalk", "corner"] },
   "tags": ["tense", "social"],
   "tone": ["comic", "dark"],
-  "needs": ["walk", "emote", "speech", "weapon"],
+  "needs": ["walk", "emote", "speech", "weapon", "follow", "creature"],
   "weight": 1,
   "cooldown": 2400,
   "most": 300,
@@ -34,7 +35,8 @@
     "teal_hello": ["Not now. Negotiating.", "Bayfront business. Unless you know something."],
     "paid_tip": ["Is that right. Here. Keep it to yourself.", "Good to know. You didn't tell me."],
     "job": ["Feed them on the line and they'll know you. Both sides pay me; now they pay you.", "Meat in hand, walk the line. You're hired."],
-    "line_where": ["From here to the next corner. Neither side shoots on it.", "Right along here. Dusk and dawn, it's the raptors' ground."]
+    "line_where": ["From here to the next corner. Neither side shoots on it.", "Right along here. Dusk and dawn, it's the raptors' ground."],
+    "fed": ["Look at that. They like you.", "Good girls. Now they know your smell. Walk on any time."]
   },
   "exchanges": {
     "trainer": {
@@ -99,17 +101,51 @@
           { "do": "goto", "to": "slot" },
           { "do": "emote", "emote": "watching_you", "s": [15, 20] },
           { "do": "wait", "s": [5, 10] }
+        ],
+        "pack": [
+          { "do": "follow", "whom": { "role": "trainer" }, "keep": 2, "until": [10, 14] },
+          { "do": "guard", "at": { "role": "trainer" }, "r": 6, "s": [30, 40] }
         ]
       },
       "talk": { "trainer": "trainer", "red": "red", "teal": "teal" },
       "most": 70,
       "on": {
         "picked:tip": { "roll": { "split": 2, "broken": 1 }, "good": ["split"], "bad": ["broken"] },
+        "fed:pack": "fed",
         "harassed": "ringed",
         "attacked": "breaker",
         "killed:trainer": "breaker",
         "killed:red": "breaker",
         "killed:teal": "breaker",
+        "killed:pack": "breaker",
+        "done": "teal_meeting",
+        "timeout": "teal_meeting"
+      }
+    },
+    "fed": {
+      "script": {
+        "trainer": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "fed" },
+          { "do": "emote", "emote": "nod" },
+          { "do": "wait", "s": [6, 10] }
+        ],
+        "pack": [
+          { "do": "sound" },
+          { "do": "guard", "at": { "role": "trainer" }, "r": 6, "s": [10, 14] }
+        ]
+      },
+      "then": [
+        { "do": "set", "name": "border_pack", "to": "walker" },
+        { "do": "luck", "by": 1, "s": 1800 },
+        { "do": "notice", "text": "The pack knows your smell now. It lets you walk the line." }
+      ],
+      "talk": { "trainer": "trainer", "red": "red", "teal": "teal" },
+      "most": 30,
+      "on": {
+        "attacked": "breaker",
+        "killed:trainer": "breaker",
+        "killed:pack": "breaker",
         "done": "teal_meeting",
         "timeout": "teal_meeting"
       }
@@ -132,7 +168,8 @@
           { "do": "emote", "emote": "think", "s": [4, 6] },
           { "do": "say", "line": "think" },
           { "do": "wait", "s": [10, 15] }
-        ]
+        ],
+        "pack": [{ "do": "guard", "at": { "role": "trainer" }, "r": 6, "s": [25, 35] }]
       },
       "talk": { "trainer": "trainer", "red": "red", "teal": "teal" },
       "most": 80,
@@ -143,6 +180,7 @@
         "killed:trainer": "breaker",
         "killed:red": "breaker",
         "killed:teal": "breaker",
+        "killed:pack": "breaker",
         "done": "split",
         "timeout": "split"
       }
@@ -156,7 +194,8 @@
           { "do": "leave", "pace": "walk" }
         ],
         "red": [{ "do": "say", "line": "grumble" }, { "do": "emote", "emote": "shrug" }, { "do": "leave", "pace": "walk" }],
-        "teal": [{ "do": "emote", "emote": "nod" }, { "do": "leave", "pace": "walk" }]
+        "teal": [{ "do": "emote", "emote": "nod" }, { "do": "leave", "pace": "walk" }],
+        "pack": [{ "do": "sound" }, { "do": "follow", "whom": { "role": "trainer" }, "keep": 2, "until": [6, 9] }, { "do": "leave", "pace": "walk" }]
       },
       "then": [
         { "do": "set", "name": "border_line", "to": "split" },
@@ -169,7 +208,8 @@
       "script": {
         "red": [{ "do": "say", "line": "broken" }, { "do": "emote", "emote": "throat_slash" }, { "do": "leave", "pace": "walk" }],
         "teal": [{ "do": "emote", "emote": "watching_you", "s": [2, 3] }, { "do": "leave", "pace": "walk" }],
-        "trainer": [{ "do": "say", "line": "gone_trainer" }, { "do": "emote", "emote": "head_shake" }, { "do": "leave", "pace": "walk" }]
+        "trainer": [{ "do": "say", "line": "gone_trainer" }, { "do": "emote", "emote": "head_shake" }, { "do": "leave", "pace": "walk" }],
+        "pack": [{ "do": "follow", "whom": { "role": "trainer" }, "keep": 2, "until": [4, 6] }, { "do": "leave", "pace": "walk" }]
       },
       "then": [
         { "do": "set", "name": "border_line", "to": "broken" },
@@ -186,7 +226,8 @@
           { "do": "emote", "emote": "watching_you", "s": [8, 12] }
         ],
         "red": [{ "do": "face", "to": "player" }, { "do": "emote", "emote": "cross_arms", "s": [8, 12] }],
-        "teal": [{ "do": "face", "to": "player" }, { "do": "emote", "emote": "watching_you", "s": [8, 12] }]
+        "teal": [{ "do": "face", "to": "player" }, { "do": "emote", "emote": "watching_you", "s": [8, 12] }],
+        "pack": [{ "do": "face", "to": "player" }, { "do": "sound" }, { "do": "guard", "at": { "role": "trainer" }, "r": 5, "s": [8, 12] }]
       },
       "then": [
         { "do": "set", "name": "border_pack", "to": "crosser" },
@@ -198,6 +239,7 @@
         "killed:trainer": "breaker",
         "killed:red": "breaker",
         "killed:teal": "breaker",
+        "killed:pack": "breaker",
         "done": "teal_meeting",
         "timeout": "teal_meeting"
       }
@@ -206,7 +248,8 @@
       "script": {
         "red": [{ "do": "say", "line": "breaker" }, { "do": "hold", "item": "core:pistol" }, { "do": "attack", "target": "player" }, { "do": "leave", "pace": "run" }],
         "teal": [{ "do": "hold", "item": "core:pistol" }, { "do": "attack", "target": "player" }, { "do": "leave", "pace": "run" }],
-        "trainer": [{ "do": "say", "line": "hunt" }, { "do": "leave", "pace": "run" }]
+        "trainer": [{ "do": "say", "line": "hunt" }, { "do": "leave", "pace": "run" }],
+        "pack": [{ "do": "sound" }, { "do": "attack", "target": "player" }, { "do": "leave", "pace": "run" }]
       },
       "then": [
         { "do": "set", "name": "border_pack", "to": "breaker" },

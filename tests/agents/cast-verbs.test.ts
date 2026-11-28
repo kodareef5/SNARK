@@ -67,6 +67,10 @@ const BROKEN: Record<StepKind, { steps: Step[]; needs?: Scene["needs"] }> = {
   butcher: { steps: [{ do: "butcher", n: 0 }], needs: ["walk", "hunt"] },
   menace: { steps: [{ do: "menace", by: 0 }] },
   rumour: { steps: [{ do: "rumour", by: 40 }] },
+  guard: { steps: [{ do: "guard", r: 99 }], needs: ["walk", "drive", "creature"] },
+  sound: { steps: [{ do: "sound" }], needs: ["walk", "drive", "creature"] },
+  fetch: { steps: [{ do: "fetch", to: "ghost" }], needs: ["walk", "drive", "carry"] },
+  command: { steps: [bad({ do: "command", whom: "b", order: "sit" })], needs: ["walk", "drive", "creature"] },
 };
 
 test("every step the content's scenes use has a verb and a spec", () => {

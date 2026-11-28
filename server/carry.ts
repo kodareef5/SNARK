@@ -24,6 +24,7 @@ import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
 import { HIT_NONE, castWorld, lookDirection } from "../shared/world/ray.ts";
 import { STANCE_AGGRESSIVE, STANCE_PASSIVE } from "./behavior.ts";
 import type { Creatures } from "./creatures.ts";
+import { castBeast } from "./cast/mark.ts";
 import { REACH } from "./containers.ts";
 import type { Client, GameServer } from "./game.ts";
 import type { Items } from "./items.ts";
@@ -163,7 +164,7 @@ export class Carry {
     if (!(e >= 0 && e < ents.cap) || (ents.flags[e]! & (F_ALIVE | F_PROP | F_PLAYER)) !== F_ALIVE) return RESULT_INVALID;
     const rec = records.byPid.get(ents.pid[e]!);
     if (!rec || rec.dead || rec.keyHash !== null || reg.defs[rec.kind]?.type !== "species" || reg.carriable[rec.kind] !== 1) return RESULT_INVALID;
-    if (rec.team !== 0 && !tribes.may(me, rec.team)) return RESULT_NOT_YOURS;
+    if ((rec.team !== 0 && !tribes.may(me, rec.team)) || castBeast(rec)) return RESULT_NOT_YOURS;
     if (rec.out || (ents.mflags[e]! & MF_DOWN) !== 0) return RESULT_DENIED;
     if (this.holds.has(e) || ents.driven[e] !== 0 || ents.seat[e] !== 0) return RESULT_BUSY;
     // Within reach of the eye, and in sight of it, as the use key's ray would find it.

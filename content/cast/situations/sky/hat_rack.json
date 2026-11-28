@@ -1,16 +1,17 @@
 {
   "id": "sky:hat_rack",
   "name": "Forty-one hats",
-  "about": "A tourist's hat has just gone up with a pteranodon, and the man at the Hat Recovery stand under the palms will get it back for a price. The bird is his. Pay for her hat and watch the bird fly home to its roost (a map pin), tell her the stand owns the bird, out-feed him with prime meat, or buy a hat off the rack, one of them lucky. Left alone, she pays, laughs and buys a spare next door. Cast has no fliers or tames in a role yet, so the bird stays off stage; a hat is core:cloth_hat and cash is core:ingot until both exist.",
+  "about": "A tourist's hat has just gone up with a pteranodon, and the man at the Hat Recovery stand under the palms will get it back for a price. The bird is his. Pay for her hat and watch the bird fly home to its roost (a map pin), tell her the stand owns the bird, out-feed him with prime meat, or buy a hat off the rack, one of them lucky. Left alone, she pays, laughs and buys a spare next door. The bird, Captain, comes down by the stand and keeps at the man's side; feed it from your hand and it is yours to blame, and strike it and the man draws. A hat is core:cloth_hat and cash is core:ingot until both exist.",
   "roles": [
     { "role": "recoverer", "archetypes": ["cast:vendor"], "count": [1, 1] },
     { "role": "mark", "archetypes": ["cast:tourist"], "count": [1, 1] },
-    { "role": "hatter", "archetypes": ["cast:vendor"], "count": [1, 1] }
+    { "role": "hatter", "archetypes": ["cast:vendor"], "count": [1, 1] },
+    { "role": "bird", "archetypes": [], "creature": { "species": ["core:pteranodon"], "level": [5, 12], "owner": "recoverer", "name": "Captain" }, "count": [1, 1] }
   ],
   "place": { "tags": ["plaza", "park", "cart", "busy"] },
   "tags": ["comic", "social"],
   "tone": ["comic", "absurd"],
-  "needs": ["walk", "emote", "speech", "weapon"],
+  "needs": ["walk", "emote", "speech", "weapon", "follow", "creature"],
   "weight": 1.5,
   "cooldown": 900,
   "most": 300,
@@ -121,6 +122,11 @@
           { "do": "face", "to": { "role": "mark" } },
           { "do": "say", "line": "spare" },
           { "do": "wait", "s": [25, 35] }
+        ],
+        "bird": [
+          { "do": "goto", "to": "slot" },
+          { "do": "sound" },
+          { "do": "follow", "whom": { "role": "recoverer" }, "keep": 2.5, "until": [25, 35] }
         ]
       },
       "talk": { "recoverer": "stand", "mark": "mark", "hatter": "hatter" },
@@ -128,6 +134,8 @@
       "on": {
         "picked:pay": "returned",
         "picked:fed": "outfed",
+        "fed:bird": "outfed",
+        "killed:bird": "whistle",
         "picked:expose": { "roll": { "returned": 1, "paid_off": 1 }, "good": ["returned"], "bad": ["paid_off"] },
         "harassed": "whistle",
         "attacked": "whistle",
@@ -142,7 +150,8 @@
       "script": {
         "recoverer": [{ "do": "say", "line": "returned" }, { "do": "emote", "emote": "bow" }, { "do": "wait", "s": [15, 25] }, { "do": "leave", "pace": "stroll" }],
         "mark": [{ "do": "face", "to": "player" }, { "do": "say", "line": "thanks" }, { "do": "emote", "emote": "point_up", "s": [2, 3] }, { "do": "leave", "pace": "walk" }],
-        "hatter": [{ "do": "emote", "emote": "shrug" }, { "do": "wait", "s": [10, 20] }, { "do": "leave", "pace": "stroll" }]
+        "hatter": [{ "do": "emote", "emote": "shrug" }, { "do": "wait", "s": [10, 20] }, { "do": "leave", "pace": "stroll" }],
+        "bird": [{ "do": "goto", "to": { "role": "mark" } }, { "do": "sound" }, { "do": "leave", "pace": "walk" }]
       },
       "talk": { "recoverer": "rack", "hatter": "hatter" },
       "then": [
@@ -158,7 +167,8 @@
       "script": {
         "recoverer": [{ "do": "face", "to": "player" }, { "do": "say", "line": "outfed" }, { "do": "emote", "emote": "facepalm" }, { "do": "leave", "pace": "walk" }],
         "mark": [{ "do": "say", "line": "pays" }, { "do": "leave", "pace": "walk" }],
-        "hatter": [{ "do": "say", "line": "spare" }, { "do": "wait", "s": [8, 14] }, { "do": "leave", "pace": "stroll" }]
+        "hatter": [{ "do": "say", "line": "spare" }, { "do": "wait", "s": [8, 14] }, { "do": "leave", "pace": "stroll" }],
+        "bird": [{ "do": "face", "to": "player" }, { "do": "sound" }, { "do": "wait", "s": [3, 5] }, { "do": "leave", "pace": "walk" }]
       },
       "talk": { "hatter": "hatter" },
       "then": [{ "do": "follow_up", "scene": "sky:hat_rack", "after": [1800, 3600], "same": "recoverer" }],
@@ -168,7 +178,8 @@
       "script": {
         "mark": [{ "do": "say", "line": "pays" }, { "do": "emote", "emote": "laugh" }, { "do": "goto", "to": { "role": "hatter" } }, { "do": "wait", "s": [6, 10] }, { "do": "leave", "pace": "walk" }],
         "recoverer": [{ "do": "say", "line": "returned" }, { "do": "say", "line": "caught" }, { "do": "wait", "s": [15, 25] }, { "do": "leave", "pace": "stroll" }],
-        "hatter": [{ "do": "say", "line": "spare" }, { "do": "emote", "emote": "thumbs_up" }, { "do": "wait", "s": [10, 20] }, { "do": "leave", "pace": "stroll" }]
+        "hatter": [{ "do": "say", "line": "spare" }, { "do": "emote", "emote": "thumbs_up" }, { "do": "wait", "s": [10, 20] }, { "do": "leave", "pace": "stroll" }],
+        "bird": [{ "do": "follow", "whom": { "role": "recoverer" }, "keep": 2.5, "until": [10, 15] }, { "do": "leave", "pace": "walk" }]
       },
       "talk": { "recoverer": "rack", "hatter": "hatter" },
       "on": { "harassed": "whistle", "attacked": "whistle", "killed:recoverer": "nobody" }
@@ -184,7 +195,8 @@
           { "do": "leave", "pace": "walk" }
         ],
         "mark": [{ "do": "leave", "pace": "run" }],
-        "hatter": [{ "do": "emote", "emote": "cower", "s": [2, 4] }, { "do": "leave", "pace": "run" }]
+        "hatter": [{ "do": "emote", "emote": "cower", "s": [2, 4] }, { "do": "leave", "pace": "run" }],
+        "bird": [{ "do": "goto", "to": "player", "pace": "run" }, { "do": "sound" }, { "do": "leave", "pace": "run" }]
       },
       "talk": { "recoverer": "rack" },
       "then": [
@@ -198,7 +210,8 @@
     "nobody": {
       "script": {
         "hatter": [{ "do": "say", "line": "nobody" }, { "do": "emote", "emote": "point_up", "s": [2, 3] }, { "do": "leave", "pace": "run" }],
-        "mark": [{ "do": "emote", "emote": "cower", "s": [2, 3] }, { "do": "leave", "pace": "run" }]
+        "mark": [{ "do": "emote", "emote": "cower", "s": [2, 3] }, { "do": "leave", "pace": "run" }],
+        "bird": [{ "do": "sound" }, { "do": "leave", "pace": "run" }]
       },
       "then": [
         { "do": "give", "item": "core:cloth_hat", "n": 3 },

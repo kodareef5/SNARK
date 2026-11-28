@@ -27,6 +27,7 @@ import type { Survival } from "./survival.ts";
 import type { Tribes } from "./tribes.ts";
 import type { ServerWorld } from "./world.ts";
 import { event } from "./events/bus.ts";
+import { castBeast } from "./cast/mark.ts";
 import { HIT_NONE, castWorld } from "../shared/world/ray.ts";
 
 const TAME_ALLOW = event("tame.allow");
@@ -171,7 +172,7 @@ export class Taming {
 
   private wild(rec: EntityRecord): boolean {
     // A young creature is claimed, not tamed.
-    if (this.ctx.rules.on("bDisableDinoTaming") || this.ctx.lists.kinds("PreventDinoTameClassNames").has(rec.kind)) return false;
+    if (this.ctx.rules.on("bDisableDinoTaming") || this.ctx.lists.kinds("PreventDinoTameClassNames").has(rec.kind) || castBeast(rec)) return false;
     return rec.team === 0 && rec.keyHash === null && rec.grown === 0 && this.ctx.world.reg.taming[rec.kind] !== null && this.ctx.world.reg.taming[rec.kind] !== undefined;
   }
 
@@ -396,7 +397,8 @@ export class Taming {
     const { world, records, survival, game } = this.ctx;
     const g = rec.genome;
     const told = { pid: rec.pid, kind: world.reg.ids[rec.kind]!, level: g ? g.level : 1, byPid: owner.pid, team: owner.team, how };
-    const refused = game.bus.before(TAME_ALLOW, { ...told });
+    // An animal of a Cast story is someone's already, whoever asks.
+    const refused = castBeast(rec) ? "That one belongs to someone." : game.bus.before(TAME_ALLOW, { ...told });
     if (refused !== "") {
       rec.tame = null;
       records.dirty.add(rec.pid);

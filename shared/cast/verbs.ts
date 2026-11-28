@@ -2,7 +2,7 @@
 // sound, and how long one takes. The stage runs each in server/cast/verbs/<verb>.ts. A new verb is a member of `Step`
 // (catalogue.ts), a spec here, and a file there with its line in server/cast/verbs/index.ts.
 
-import { MATERIALS, PIN_ATS, SPOT_TAGS, scriptsOf, type Archetype, type Capability, type Known, type Role, type Scene, type SpotTag, type Step } from "./catalogue.ts";
+import { MATERIALS, ORDERS, PIN_ATS, SPOT_TAGS, scriptsOf, type Archetype, type Capability, type Known, type Role, type Scene, type SpotTag, type Step } from "./catalogue.ts";
 
 export type StepKind = Step["do"];
 export type StepOf<K extends StepKind> = Extract<Step, { do: K }>;
@@ -20,6 +20,8 @@ export interface VerbSpec<S extends Step = Step> {
   do: S["do"];
   /** The capability a scene that uses it must list in its needs. */
   needs?: Capability;
+  /** Whether a creature role's animal may use it ("yes"), only an animal may ("only"), or none may (unset). */
+  beast?: "yes" | "only";
   /** Every problem with one step, as words after "scene s: role r: verb: ". */
   check(st: S, scene: Scene, role: Role, index: number, w: CheckWith): string[];
   /** Problems across a whole scene, as whole lines. */
@@ -29,7 +31,7 @@ export interface VerbSpec<S extends Step = Step> {
 }
 
 export const isTarget = (t: unknown): boolean =>
-  t === "place" || t === "slot" || t === "player" || t === "culprit" || t === "out" ||
+  t === "place" || t === "slot" || t === "player" || t === "culprit" || t === "out" || t === "wild" ||
   (typeof t === "object" && t !== null && (typeof (t as { role?: unknown }).role === "string" || SPOT_TAGS.includes((t as { spot?: SpotTag }).spot!)));
 
 export const range = (r: unknown, lo = 0): boolean => Array.isArray(r) && r.length === 2 && r.every((n) => typeof n === "number" && n >= lo) && r[0] <= r[1];
@@ -48,9 +50,9 @@ const pace = (p: unknown, also?: string) => (p === undefined || p === "stroll" |
 const seconds = (s: unknown) => (range(s) ? [] : ["s wants a range of seconds"]);
 
 export const VERB_SPECS: { readonly [K in StepKind]: VerbSpec<StepOf<K>> } = {
-  goto: { do: "goto", check: (st, sc) => [...target(st.to, sc), ...pace(st.pace)] },
-  wait: { do: "wait", check: (st) => seconds(st.s), seconds: (st) => mid(st.s) },
-  face: { do: "face", check: (st, sc) => target(st.to, sc) },
+  goto: { do: "goto", beast: "yes", check: (st, sc) => [...target(st.to, sc), ...pace(st.pace)] },
+  wait: { do: "wait", beast: "yes", check: (st) => seconds(st.s), seconds: (st) => mid(st.s) },
+  face: { do: "face", beast: "yes", check: (st, sc) => target(st.to, sc) },
   emote: {
     do: "emote",
     check: (st, _sc, _r, _i, w) => [...(w.known.emotes.has(st.emote) ? [] : [`${st.emote} is no emote`]), ...(st.s ? seconds(st.s) : [])],
@@ -85,7 +87,7 @@ export const VERB_SPECS: { readonly [K in StepKind]: VerbSpec<StepOf<K>> } = {
     ],
     seconds: (st) => 45 + (st.hover ? mid(st.hover) : 0) + (st.round ? (st.round * Math.PI * 2) / 20 : 0),
   },
-  attack: { do: "attack", check: (st, sc) => target(st.target, sc) },
+  attack: { do: "attack", beast: "yes", check: (st, sc) => target(st.target, sc) },
   shoot: {
     do: "shoot",
     needs: "shoot",
@@ -98,6 +100,7 @@ export const VERB_SPECS: { readonly [K in StepKind]: VerbSpec<StepOf<K>> } = {
   },
   sync: {
     do: "sync",
+    beast: "yes",
     check: () => [],
     // Within each beat: a role with no script there would never come to it.
     scene: (sc) => scriptsOf(sc).flatMap((script) => {
@@ -108,6 +111,7 @@ export const VERB_SPECS: { readonly [K in StepKind]: VerbSpec<StepOf<K>> } = {
   },
   again: {
     do: "again",
+    beast: "yes",
     check: (st, _sc, _r, i, w) => {
       const out: string[] = [];
       if (!Number.isInteger(st.from) || st.from < 0 || st.from >= i) out.push("from wants a step before it");
@@ -118,13 +122,14 @@ export const VERB_SPECS: { readonly [K in StepKind]: VerbSpec<StepOf<K>> } = {
     // The steps it loops over, again as many times as it means on the whole.
     seconds: (st, own, i) => own.slice(st.from, i).reduce((a, b) => a + b, 0) * mid(st.times),
   },
-  leave: { do: "leave", check: (st) => pace(st.pace, "drive") },
-  give: { do: "give", check: (st, _sc, _r, _i, w) => items(st.item, st.n, w) },
-  take: { do: "take", check: (st, _sc, _r, _i, w) => items(st.item, st.n, w) },
-  set: { do: "set", check: (st) => [...varName(st.name), ...scope(st.scope), ...(typeof st.to === "string" || (typeof st.to === "number" && Number.isFinite(st.to)) ? [] : ["to is a word or a number"])] },
-  add: { do: "add", check: (st) => [...varName(st.name), ...scope(st.scope), ...(typeof st.by === "number" && Number.isFinite(st.by) ? [] : ["by is a number"])] },
+  leave: { do: "leave", beast: "yes", check: (st, _sc, r) => [...pace(st.pace, "drive"), ...(r.creature && st.pace === "drive" ? ["an animal does not drive off"] : [])] },
+  give: { do: "give", beast: "yes", check: (st, _sc, _r, _i, w) => items(st.item, st.n, w) },
+  take: { do: "take", beast: "yes", check: (st, _sc, _r, _i, w) => items(st.item, st.n, w) },
+  set: { do: "set", beast: "yes", check: (st) => [...varName(st.name), ...scope(st.scope), ...(typeof st.to === "string" || (typeof st.to === "number" && Number.isFinite(st.to)) ? [] : ["to is a word or a number"])] },
+  add: { do: "add", beast: "yes", check: (st) => [...varName(st.name), ...scope(st.scope), ...(typeof st.by === "number" && Number.isFinite(st.by) ? [] : ["by is a number"])] },
   follow_up: {
     do: "follow_up",
+    beast: "yes",
     check: (st, sc, _r, _i, w) => {
       const out: string[] = [];
       const to = w.scenes.get(st.scene);
@@ -137,15 +142,17 @@ export const VERB_SPECS: { readonly [K in StepKind]: VerbSpec<StepOf<K>> } = {
       return out;
     },
   },
-  pin: { do: "pin", check: (st) => [...text(st.label, 40, "label"), ...(st.at === undefined || PIN_ATS.includes(st.at) ? [] : [`at is ${PIN_ATS.join(", ")}`])] },
-  notice: { do: "notice", check: (st) => text(st.text, 200, "text") },
+  pin: { do: "pin", beast: "yes", check: (st) => [...text(st.label, 40, "label"), ...(st.at === undefined || PIN_ATS.includes(st.at) ? [] : [`at is ${PIN_ATS.join(", ")}`])] },
+  notice: { do: "notice", beast: "yes", check: (st) => text(st.text, 200, "text") },
   luck: {
     do: "luck",
+    beast: "yes",
     check: (st) => [...(Number.isInteger(st.by) && st.by !== 0 && Math.abs(st.by) <= 3 ? [] : ["by is a whole number from -3 to 3, not 0"]), ...(typeof st.s === "number" && st.s > 0 ? [] : ["s is seconds above 0"])],
   },
   follow: {
     do: "follow",
     needs: "follow",
+    beast: "yes",
     check: (st, sc, r, _i, w) => {
       const out: string[] = [];
       const whom = st.whom as unknown;
@@ -205,8 +212,44 @@ export const VERB_SPECS: { readonly [K in StepKind]: VerbSpec<StepOf<K>> } = {
     seconds: () => 60,
   },
   butcher: { do: "butcher", needs: "hunt", check: (st) => swings(st.n), seconds: (st) => 10 + (st.n ?? 12) },
-  menace: { do: "menace", check: (st) => (typeof st.by === "number" && st.by !== 0 && Math.abs(st.by) <= 10 ? [] : ["by is a number from -10 to 10, not 0"]) },
-  rumour: { do: "rumour", check: (st) => (typeof st.by === "number" && st.by !== 0 && Math.abs(st.by) <= 10 ? [] : ["by is a number from -10 to 10, not 0"]) },
+  menace: { do: "menace", beast: "yes", check: (st) => (typeof st.by === "number" && st.by !== 0 && Math.abs(st.by) <= 10 ? [] : ["by is a number from -10 to 10, not 0"]) },
+  rumour: { do: "rumour", beast: "yes", check: (st) => (typeof st.by === "number" && st.by !== 0 && Math.abs(st.by) <= 10 ? [] : ["by is a number from -10 to 10, not 0"]) },
+  guard: {
+    do: "guard",
+    needs: "creature",
+    beast: "only",
+    check: (st, sc) => [
+      ...(st.at === undefined ? [] : target(st.at, sc)),
+      ...(st.at === "out" || st.at === "wild" ? ["guards the place, a slot, a role, the player or a spot"] : []),
+      ...(st.r === undefined || (typeof st.r === "number" && st.r >= 2 && st.r <= 30) ? [] : ["r is metres from 2 to 30"]),
+      ...(st.s === undefined ? [] : seconds(st.s)),
+      ...(st.tames === undefined || typeof st.tames === "boolean" ? [] : ["tames is true or false"]),
+    ],
+    seconds: (st) => (st.s ? mid(st.s) : 60),
+  },
+  sound: { do: "sound", needs: "creature", beast: "only", check: () => [], seconds: () => 2 },
+  fetch: {
+    do: "fetch",
+    needs: "carry",
+    beast: "only",
+    check: (st, sc, r, _i, w) => [
+      ...(st.item === undefined || w.known.items.has(st.item) ? [] : [`${st.item} is no item`]),
+      ...(st.r === undefined || (typeof st.r === "number" && st.r >= 1 && st.r <= 30) ? [] : ["r is metres from 1 to 30"]),
+      ...(sc.roles.some((x) => x.role === st.to && x.role !== r.role && !x.creature) ? [] : [`brings it to ${st.to}, which is another role of the scene, of people`]),
+    ],
+    seconds: () => 30,
+  },
+  command: {
+    do: "command",
+    needs: "creature",
+    check: (st, sc) => [
+      ...(sc.roles.some((x) => x.role === st.whom && x.creature) ? [] : [`commands ${st.whom}, which is not a creature role of the scene`]),
+      ...(ORDERS.includes(st.order) ? [] : [`order is ${ORDERS.join(", ")}`]),
+      ...(st.order === "attack" && st.target === undefined ? ["an attack names its target"] : []),
+      ...(st.target === undefined ? [] : target(st.target, sc)),
+      ...(st.s === undefined ? [] : seconds(st.s)),
+    ],
+  },
 };
 
 /** Swings or blows a worker gives at most. */

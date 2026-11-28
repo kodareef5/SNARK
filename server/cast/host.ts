@@ -14,12 +14,13 @@ import { Planner } from "./planner.ts";
 import { castBody, rollBag, type CastStore } from "./people.ts";
 import { Rng } from "../../shared/rng.ts";
 import { HOTBAR_SLOTS, Inventory } from "../../shared/sim/items.ts";
-import { CastStage, type CastAir, type CastBag, type CastBoat, type CastBodies, type CastCarry, type CastGun, type CastNode, type CastWild, type IncidentKind, type Someone, type StagePlayer } from "./stage.ts";
+import { CastStage, type CastAir, type CastBag, type CastBeasts, type CastBoat, type CastBodies, type CastCarry, type CastGun, type CastNode, type CastWild, type IncidentKind, type Someone, type StagePlayer } from "./stage.ts";
 import type { Corpses } from "../corpses.ts";
 import type { Death } from "../death.ts";
 import type { Harvest } from "../harvest.ts";
 import type { ItemDef, SpeciesDef } from "../../shared/content/defs.ts";
 import { CastTalk } from "./talk.ts";
+import { castBeast, castTag, COMP_CAST } from "./mark.ts";
 import type { CastPlace, CastWorld } from "./world.ts";
 import type { Chat } from "../chat.ts";
 import type { Combat } from "../combat.ts";
@@ -37,7 +38,8 @@ import type { Bus } from "../events/bus.ts";
 import type { PeopleStore } from "../people/store.ts";
 import type { EntityRecord } from "../records.ts";
 import { worldHour, type ServerWorld } from "../world.ts";
-import { GOAL_NONE, TEMPER_DEFENDS } from "../behavior.ts";
+import { GOAL_NONE, TEMPER_DEFENDS, TEMPER_FLEES } from "../behavior.ts";
+import { CUE_ROAR } from "../../shared/anim/pose.ts";
 import { CAST_CATALOGUE } from "../../content/cast/index.ts";
 import type { Archetype, Capability, Scene, Signal } from "../../shared/cast/catalogue.ts";
 import type { CastSettings, Character } from "../../shared/cast/state.ts";
@@ -48,7 +50,7 @@ import { CMD_TALK, OWN_TALK, RESULT_INVALID, RESULT_OK, TALK_BYE, TALK_LABEL_BYT
 import { fitBytes, type BitWriter } from "../../shared/net/codec.ts";
 import { holdWord } from "../../shared/sim/loot.ts";
 import { BTN_JUMP, type Body as SimBody } from "../../shared/sim/character.ts";
-import { F_ALIVE, F_AWAKE, F_GROUNDED, F_PROP, GEAR_HELD } from "../../shared/sim/entities.ts";
+import { F_ALIVE, F_AWAKE, F_GROUNDED, F_PLAYER, F_PROP, GEAR_HELD } from "../../shared/sim/entities.ts";
 import type { HelicopterInput } from "../../shared/sim/helicopter.ts";
 import { isBoatVehicle, isRotorVehicle, type BoatVehicleDefinition } from "../../shared/sim/vehicle.ts";
 import { vehiclePoint, type VehicleFrame } from "../../shared/sim/vehicle-frame.ts";
@@ -58,11 +60,12 @@ import { W_GUN } from "../../shared/sim/weapon.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
 import { HIT_NONE, castWorld, rayHit } from "../../shared/world/ray.ts";
 
-/** The rec.extra component a Cast body carries: the id of the person it is (server/persist/codec.ts lists it). */
-export const COMP_CAST = 90;
+export { COMP_CAST };
 /** What the engine can do in this build: a scene needing more waits. Harvesting and hunting need the world's nodes and
  * carcasses as well (CastHostContext). */
-export const CAST_CAN: readonly Capability[] = ["walk", "emote", "speech", "queue", "drive", "weapon", "shoot", "follow", "carry", "harvest", "hunt", "sail", "fly"];
+export const CAST_CAN: readonly Capability[] = ["walk", "emote", "speech", "queue", "drive", "weapon", "shoot", "follow", "carry", "harvest", "hunt", "sail", "fly", "creature"];
+/** The species Cast's people are. */
+const CIVILIAN = "core:civilian";
 /** Seconds a survivor's local line is kept for the planner. */
 const SAID_KEPT_S = 120;
 /** Metres from a survivor's own building it counts as home, where no scene starts a fight with it. */
@@ -142,7 +145,7 @@ export class CastHost {
       latest: <K extends RevisedKind>(kind: K, id: number) => (people.held().records[kind] as ReadonlyMap<number, Revision<Bodies[K]>>).get(id),
       population: (id, rev) => people.population(id, rev),
     } : null;
-    const kind = ctx.world.reg.index.get("core:civilian");
+    const kind = ctx.world.reg.index.get(CIVILIAN);
     if (kind === undefined) throw new Error("cast: the content has no core:civilian");
     this.kind = kind;
     const can = CAST_CAN.filter((k) => (k !== "harvest" || !!ctx.harvest) && (k !== "hunt" || !!ctx.corpses) && (k !== "carry" || !!ctx.death));
@@ -285,7 +288,7 @@ export class CastHost {
     if (!this.cast.settings.prey || !this.cast.settings.enabled) return;
     for (const pid of this.stage.pids()) {
       const e = records.entOf.get(pid);
-      if (e === undefined || (ents.flags[e]! & (F_ALIVE | F_AWAKE)) !== (F_ALIVE | F_AWAKE) || ents.seat[e] !== 0) continue;
+      if (e === undefined || (ents.flags[e]! & (F_ALIVE | F_AWAKE)) !== (F_ALIVE | F_AWAKE) || ents.seat[e] !== 0 || this.stage.isBeast(pid)) continue;
       q.add(e);
       if (q.size >= QUARRY_MOST) return;
     }
@@ -344,6 +347,8 @@ export class CastHost {
     const { world, records } = this.ctx;
     const rec = e >= 0 && (world.ents.flags[e]! & F_PROP) === 0 ? records.byPid.get(world.ents.pid[e]!) : undefined;
     const ours = !!rec?.extra.has(COMP_CAST) && this.cast.settings.enabled;
+    // An animal of a story is nobody's to take, ride or open: the press feeds it what the player holds, or nothing.
+    if (castBeast(rec)) return this.feed(c, rec!);
     if (!ours) {
       if (!this.talk.panel(c.name)) return -1;
       this.talk.close(c.name);
@@ -352,6 +357,19 @@ export class CastHost {
     const why = this.talk.use({ name: c.name, x: c.body.x, z: c.body.z }, rec!.pid);
     if (why === null) return -1;
     if (why) this.ctx.game.sendText(c, TEXT_NOTICE, why);
+    return RESULT_OK;
+  }
+
+  /** The use key on an animal of a story: food in hand feeds it one (its story hears `fed:<role>`); anything else is told no. */
+  private feed(c: Client, rec: EntityRecord): number {
+    const { records, items, world, game } = this.ctx, reg = world.reg;
+    const me = records.byPid.get(c.pid), inv = me?.inv;
+    const item = me && inv && inv.hotbar >= 0 && me.held >= 0 ? inv.item[inv.hotbar + me.held]! : 0;
+    if (!me || !item || !(reg.defs[item] as ItemDef | undefined)?.eat || !this.cast.settings.enabled || !items.give(me, rec, item, 1)) {
+      game.sendText(c, TEXT_NOTICE, `${rec.name || "That one"} belongs to someone.`);
+      return RESULT_OK;
+    }
+    this.stage.fed(rec.pid, c.name);
     return RESULT_OK;
   }
 
@@ -597,7 +615,7 @@ export class CastHost {
       for (let cx = Math.max(0, ccx - span); cx <= Math.min(dims.chunksX - 1, ccx + span); cx++) {
         for (let i = ents.chunkHead[cz * dims.chunksX + cx]!; i >= 0; i = ents.next[i]!) {
           const kind = ents.kind[i]!, def = reg.defs[kind] as { type?: string; name?: string } | undefined;
-          if (def?.type !== "species" || kind === this.kind || reg.vehicle[kind] || ents.team[i] !== 0 || (ents.flags[i]! & (F_ALIVE | F_PROP)) !== F_ALIVE || this.ctx.records.byPid.get(ents.pid[i]!)?.keyHash != null) continue;
+          if (def?.type !== "species" || kind === this.kind || reg.vehicle[kind] || ents.team[i] !== 0 || (ents.flags[i]! & (F_ALIVE | F_PROP)) !== F_ALIVE || this.ctx.records.byPid.get(ents.pid[i]!)?.keyHash != null || this.stage.isBeast(ents.pid[i]!)) continue;
           const d = Math.hypot(ents.x[i]! - x, ents.z[i]! - z);
           if (d > 12 && d < bestD) (best = { name: def.name ?? "a creature", kind: "wild", x: ents.x[i]!, z: ents.z[i]! }), (bestD = d);
         }
@@ -801,7 +819,7 @@ export class CastHost {
         const want = kinds?.map((id) => reg.index.get(id) ?? -1);
         const e = mind.nearWild(x, z, r, (o) => {
           const k = ents.kind[o]!;
-          return k !== this.kind && (want ? want.includes(k) : game[k] === 1) && !records.byPid.get(ents.pid[o]!)?.dead;
+          return k !== this.kind && (want ? want.includes(k) : game[k] === 1) && !records.byPid.get(ents.pid[o]!)?.dead && !this.stage.isBeast(ents.pid[o]!);
         });
         return e < 0 ? -1 : ents.pid[e]!;
       },
@@ -980,20 +998,50 @@ export class CastHost {
         return castWorld(world, x, ground + 400, z, 0, -1, 0, 400, true) !== HIT_NONE ? ground + 400 - rayHit.t : ground;
       },
     };
+    const beast: CastBeasts = {
+      sound: (pid) => {
+        const e = ent(pid);
+        if (e >= 0) creatures.cue(e, CUE_ROAR, false);
+      },
+      near: (x, z, r, tames) => {
+        let best = -1, bestD = r;
+        this.near(x, z, r, (o) => {
+          const k = ents.kind[o]!;
+          if (reg.defs[k]?.type !== "species" || k === this.kind || reg.vehicle[k] || (ents.flags[o]! & (F_ALIVE | F_AWAKE | F_PROP | F_PLAYER)) !== (F_ALIVE | F_AWAKE)) return;
+          if (ents.team[o] !== 0 && !tames) return;
+          const rec = records.byPid.get(ents.pid[o]!);
+          if (!rec || rec.keyHash !== null || rec.dead || rec.extra.has(COMP_CAST)) return;
+          const d = Math.hypot(ents.x[o]! - x, ents.z[o]! - z);
+          if (d < bestD) (best = o), (bestD = d);
+        });
+        return best >= 0 ? ents.pid[best]! : -1;
+      },
+    };
     return {
       gun,
       bag,
       boat,
       air,
+      beast,
       ...this.workView(),
-      spawn: (c: Character, a: Archetype, x: number, z: number, yaw: number): number => {
+      spawn: (c: Character, a: Archetype, x: number, z: number, yaw: number, level = 1): number => {
+        // An animal of a creature role: a creature of its species that its story minds, not its own temper.
+        const kind = a.species === CIVILIAN ? this.kind : reg.index.get(a.species);
+        if (kind === undefined) return -1;
         // Not inside a parked car or another body.
-        if (!this.ctx.urban.roomFor(this.kind, x, z)) return -1;
-        const e = creatures.spawn(this.kind, x, z, 1, "cast");
+        if (!this.ctx.urban.roomFor(kind, x, z)) return -1;
+        const e = creatures.spawn(kind, x, z, kind === this.kind ? 1 : level, "cast");
         if (e < 0) return -1;
         const rec = records.byPid.get(ents.pid[e]!)!;
         rec.name = c.name;
-        rec.extra.set(COMP_CAST, new TextEncoder().encode(c.id));
+        rec.extra.set(COMP_CAST, castTag(c.id, kind !== this.kind));
+        if (kind !== this.kind) {
+          ents.setLook(e, rec.genome ? rec.genome.level : level, rec.genome ? rec.genome.colors : null, rec.name);
+          ents.yaw[e] = Math.round((yaw / (Math.PI * 2)) * 65536) & 0xffff;
+          mind.temperOf[e] = TEMPER_FLEES;
+          mind.minded.add(e);
+          return rec.pid;
+        }
         const look = CAST_CATALOGUE.looks.find((l) => l.id === c.look);
         // Its body is a named person's record, or a person of its look's population sent as the seed it was drawn from.
         const body = castBody(c, look, CAST_CATALOGUE, reg, this.store, this.cast.casting.looks[c.look]);

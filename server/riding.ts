@@ -22,6 +22,7 @@ import type { Client, GameServer } from "./game.ts";
 import { Occupancy, type OccupancyAction, type OccupancyApproval, type OccupancyEffect } from "./occupancy.ts";
 import type { EntityRecord, Records } from "./records.ts";
 import { Seating, type Point } from "./seating.ts";
+import { castBeast } from "./cast/mark.ts";
 import type { Tribes } from "./tribes.ts";
 import type { ServerWorld } from "./world.ts";
 
@@ -159,7 +160,7 @@ export class Riding {
     if (!me || c.state !== SESSION_ALIVE || c.ent < 0 || me.out || c.drive >= 0 || ents.seat[c.ent] !== 0 || this.occupancy.seatOf(c.pid)) return RESULT_DENIED;
     const rec = e >= 0 && (ents.flags[e]! & F_ALIVE) !== 0 ? records.byPid.get(ents.pid[e]!) : undefined;
     if (!rec || rec.keyHash !== null || world.reg.defs[rec.kind]?.type !== "species" || world.reg.vehicle[rec.kind]) return RESULT_INVALID;
-    if (rec.team === 0 || !tribes.may(me, rec.team)) return RESULT_NOT_YOURS;
+    if (rec.team === 0 || !tribes.may(me, rec.team) || castBeast(rec)) return RESULT_NOT_YOURS;
     if (rec.saddle === 0) return RESULT_SHORT;
     if (rec.out || this.ctx.tangled?.(rec) || this.ctx.tangled?.(me)) return RESULT_DENIED;
     if (this.occupancy.pending(c.pid)) return RESULT_BUSY;

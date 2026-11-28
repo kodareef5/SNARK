@@ -1,16 +1,17 @@
 {
   "id": "roads:forkhorn_tow",
   "name": "Three horns, no jack",
-  "about": "The police chief's patrol car dies and a Forkhorn Recovery mechanic has it hooked up for the garage's trike, chief still at the wheel. The mechanic holds eleven tickets from this chief and lowers the car only when they are voided. Pay the tow and the chief owes you; talk him into voiding them and the pleased mechanic fills your tank; tell the rookie what he offered and she owes you while the chief knows your face. Left alone, the chief climbs out and the car goes to the yard. The trike stays round the corner in the lines, as Cast has no creature roles; fuel stands in for a free repair and ingots for cash.",
+  "about": "The police chief's patrol car dies and a Forkhorn Recovery mechanic has it hooked up for the garage's trike, chief still at the wheel. The mechanic holds eleven tickets from this chief and lowers the car only when they are voided. Pay the tow and the chief owes you; talk him into voiding them and the pleased mechanic fills your tank; tell the rookie what he offered and she owes you while the chief knows your face. Left alone, the chief climbs out and the car goes to the yard. The garage's trike, Daisy, stands at the car the whole time and keeps strangers off it; a snack from your hand may get her to step back and set it down, or put the price up. Fuel stands in for a free repair and ingots for cash.",
   "roles": [
     { "role": "chief", "archetypes": ["cast:cop"], "count": [1, 1] },
     { "role": "mechanic", "archetypes": ["cast:worker"], "count": [1, 1] },
-    { "role": "rookie", "archetypes": ["cast:cop"], "count": [1, 1] }
+    { "role": "rookie", "archetypes": ["cast:cop"], "count": [1, 1] },
+    { "role": "trike", "archetypes": [], "creature": { "species": ["core:trike"], "level": [15, 25], "owner": "mechanic", "name": "Daisy" }, "count": [1, 1] }
   ],
   "place": { "tags": ["road", "parking", "storefront"] },
   "tags": ["comic", "social", "vehicle"],
   "tone": ["political", "comic"],
-  "needs": ["walk", "drive", "emote", "speech"],
+  "needs": ["walk", "drive", "emote", "speech", "follow", "creature"],
   "vehicles": ["core:patrol_sedan"],
   "weight": 1,
   "cooldown": 1800,
@@ -102,12 +103,20 @@
           { "do": "emote", "emote": "phone", "s": [10, 14] },
           { "do": "say", "line": "noting" },
           { "do": "wait", "s": [15, 25] }
+        ],
+        "trike": [
+          { "do": "goto", "to": { "role": "chief" }, "pace": "walk" },
+          { "do": "face", "to": { "role": "chief" } },
+          { "do": "sound" },
+          { "do": "guard", "at": { "role": "chief" }, "r": 5, "s": [45, 60] }
         ]
       },
       "talk": { "chief": "chief", "mechanic": "mechanic", "rookie": "rookie" },
       "most": 150,
       "on": {
         "picked:down": "down",
+        "fed:trike": { "roll": { "down": 1, "price": 1 }, "good": ["down"], "bad": ["price"] },
+        "killed:trike": "shot",
         "picked:void": { "roll": { "down": 2, "price": 1 }, "good": ["down"], "bad": ["price"] },
         "picked:caught": "caught",
         "picked:climb": "climbs_out",
@@ -124,7 +133,8 @@
       "script": {
         "mechanic": [{ "do": "say", "line": "gasket" }, { "do": "emote", "emote": "thumbs_up" }, { "do": "leave", "pace": "walk" }],
         "chief": [{ "do": "say", "line": "thanks" }, { "do": "leave", "pace": "drive" }],
-        "rookie": [{ "do": "emote", "emote": "nod" }, { "do": "leave", "pace": "walk" }]
+        "rookie": [{ "do": "emote", "emote": "nod" }, { "do": "leave", "pace": "walk" }],
+        "trike": [{ "do": "sound" }, { "do": "follow", "whom": { "role": "mechanic" }, "keep": 3, "until": [6, 9] }, { "do": "leave", "pace": "walk" }]
       },
       "then": [
         { "do": "set", "name": "forkhorn", "to": "regular" },
@@ -136,7 +146,8 @@
       "script": {
         "mechanic": [{ "do": "say", "line": "price_up" }, { "do": "emote", "emote": "hands_on_hips", "s": [3, 5] }, { "do": "say", "line": "full_rate" }, { "do": "leave", "pace": "walk" }],
         "chief": [{ "do": "say", "line": "window" }, { "do": "leave", "pace": "walk" }],
-        "rookie": [{ "do": "emote", "emote": "shrug" }, { "do": "leave", "pace": "walk" }]
+        "rookie": [{ "do": "emote", "emote": "shrug" }, { "do": "leave", "pace": "walk" }],
+        "trike": [{ "do": "follow", "whom": { "role": "mechanic" }, "keep": 3, "until": [6, 9] }, { "do": "leave", "pace": "walk" }]
       },
       "then": [
         { "do": "set", "name": "forkhorn", "to": "priced_out" },
@@ -148,7 +159,8 @@
       "script": {
         "rookie": [{ "do": "say", "line": "caught" }, { "do": "emote", "emote": "phone", "s": [3, 5] }, { "do": "leave", "pace": "walk" }],
         "chief": [{ "do": "emote", "emote": "facepalm", "s": [2, 4] }, { "do": "say", "line": "saw_nothing" }, { "do": "leave", "pace": "walk" }],
-        "mechanic": [{ "do": "emote", "emote": "laugh" }, { "do": "say", "line": "full_rate" }, { "do": "leave", "pace": "walk" }]
+        "mechanic": [{ "do": "emote", "emote": "laugh" }, { "do": "say", "line": "full_rate" }, { "do": "leave", "pace": "walk" }],
+        "trike": [{ "do": "sound" }, { "do": "leave", "pace": "walk" }]
       },
       "then": [
         { "do": "set", "name": "forkhorn_rookie", "to": "owes" },
@@ -162,20 +174,22 @@
       "script": {
         "mechanic": [{ "do": "say", "line": "wrench" }, { "do": "attack", "target": "player" }, { "do": "leave", "pace": "walk" }],
         "chief": [{ "do": "say", "line": "description" }, { "do": "wait", "s": [3, 5] }, { "do": "leave", "pace": "walk" }],
-        "rookie": [{ "do": "emote", "emote": "stop" }, { "do": "wait", "s": [3, 5] }, { "do": "leave", "pace": "walk" }]
+        "rookie": [{ "do": "emote", "emote": "stop" }, { "do": "wait", "s": [3, 5] }, { "do": "leave", "pace": "walk" }],
+        "trike": [{ "do": "sound" }, { "do": "attack", "target": "player" }, { "do": "leave", "pace": "walk" }]
       },
       "then": [
         { "do": "set", "name": "forkhorn", "to": "banned" },
         { "do": "menace", "by": 1 },
         { "do": "notice", "text": "Forkhorn Recovery won't touch your cars now." }
       ],
-      "on": { "killed:mechanic": "shot", "killed:chief": "shot", "killed:rookie": "shot" }
+      "on": { "killed:mechanic": "shot", "killed:chief": "shot", "killed:rookie": "shot", "killed:trike": "shot" }
     },
     "shot": {
       "script": {
         "chief": [{ "do": "say", "line": "description" }, { "do": "leave", "pace": "run" }],
         "rookie": [{ "do": "emote", "emote": "phone", "s": [2, 4] }, { "do": "leave", "pace": "run" }],
-        "mechanic": [{ "do": "leave", "pace": "run" }]
+        "mechanic": [{ "do": "leave", "pace": "run" }],
+        "trike": [{ "do": "leave", "pace": "run" }]
       },
       "then": [
         { "do": "set", "name": "forkhorn", "to": "banned" },
@@ -189,7 +203,8 @@
       "script": {
         "chief": [{ "do": "say", "line": "window" }, { "do": "emote", "emote": "facepalm" }, { "do": "leave", "pace": "walk" }],
         "mechanic": [{ "do": "say", "line": "full_rate" }, { "do": "leave", "pace": "walk" }],
-        "rookie": [{ "do": "emote", "emote": "phone", "s": [2, 3] }, { "do": "leave", "pace": "walk" }]
+        "rookie": [{ "do": "emote", "emote": "phone", "s": [2, 3] }, { "do": "leave", "pace": "walk" }],
+        "trike": [{ "do": "follow", "whom": { "role": "mechanic" }, "keep": 3, "until": [6, 9] }, { "do": "leave", "pace": "walk" }]
       }
     }
   }

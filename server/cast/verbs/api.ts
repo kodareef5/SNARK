@@ -1,7 +1,7 @@
 // What a verb of the stage works with: the body it runs, and the stage's helpers handed to every verb (StageApi). One
 // file per verb sits beside this one; index.ts lists them.
 
-import type { Outcome, Scene, Step, Target } from "../../../shared/cast/catalogue.ts";
+import type { Order, Outcome, Scene, Step, Target } from "../../../shared/cast/catalogue.ts";
 import type { Queue } from "../../../shared/cast/queue.ts";
 import type { Character, Part, Story } from "../../../shared/cast/state.ts";
 import type { VerbSpec } from "../../../shared/cast/verbs.ts";
@@ -107,6 +107,20 @@ export interface Body {
   pz: number;
   /** What a working verb (follow, carry, harvest, hunt and their like) keeps between turns; made anew as it begins. */
   work?: object | null;
+  /** An animal of a creature role: tame or wild in manner, and the role it belongs to. */
+  beast?: { tame: boolean; owner: string | null };
+  /** What its owner told it, over its own steps, till the tick `until`: follow the body `by`, stay, or go for `foe`. */
+  order?: { what: Order; by: number; foe: Foe | null; until: number; begun: boolean } | null;
+}
+
+/** Whom a guard drives off: a foe it may go for (`bite`), or one it only warns and charges at. */
+export interface Intruder {
+  foe: Foe;
+  x: number;
+  z: number;
+  bite: boolean;
+  /** One of the stage's own people, who takes fright at it. */
+  body: Body | null;
 }
 
 /** The stage as a verb sees it: one object, made once, its tick and players set each tick. */
@@ -150,6 +164,14 @@ export interface StageApi {
   outcome(b: Body, o: Outcome): void;
   /** Trouble at a place that everyone near takes in; `from` is the record pid of what caused it. */
   incident(x: number, z: number, kind: IncidentKind, from: number): void;
+  /** The nearest within `r` metres of (x, z) an animal guarding there should drive off; null for none. */
+  intruder(b: Body, x: number, z: number, r: number, tames: boolean): Intruder | null;
+  /** One of the stage's people takes fright at an animal coming at it. */
+  scare(o: Body, by: Body): void;
+  /** Goes for a foe, with its gun or its fists (or its teeth); whether it did. */
+  engage(b: Body, foe: Foe): boolean;
+  /** Tells a creature role's animals in the body's story what to do for `seconds`; how many took it. */
+  command(b: Body, role: string, what: Order, t: Target | undefined, seconds: number): number;
 }
 
 /** One kind of step as the stage runs it. */

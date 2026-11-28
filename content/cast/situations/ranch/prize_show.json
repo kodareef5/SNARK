@@ -1,17 +1,19 @@
 {
   "id": "ranch:prize_show",
   "name": "Best in Show",
-  "about": "The plaza's Saturday tame show: a head judge who cannot be bought, a junior who can, an owner who has lost to a trilobite twice, and Duchess's owner, champion three years running. Enter a tame, pay the junior, take lessons from the champion, or back her rival; luck from the bribe and the lessons leans the judging. Placing pays ingots (prize money until cash exists) and prime jerky (for a rosette); a bribe can be caught, and trouble gets the player's name on the gate. The tames are words only: Cast cannot show or judge a creature yet. Four roles: the trike owner is left out.",
+  "about": "The plaza's Saturday tame show: a head judge who cannot be bought, a junior who can, an owner who has lost to a trilobite twice, and Duchess's owner, champion three years running. Enter a tame, pay the junior, take lessons from the champion, or back her rival; luck from the bribe and the lessons leans the judging. Placing pays ingots (prize money until cash exists) and prime jerky (for a rosette); a bribe can be caught, and trouble gets the player's name on the gate. Duchess is a trilobite on a lead at the champion's feet and the rival's dodo trails him round the ring; feed someone's show animal from your hand and your name goes on the gate. The player's own tame is still words only, and the trike owner is left out.",
   "roles": [
     { "role": "judge", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
     { "role": "junior", "archetypes": ["cast:worker"], "count": [1, 1] },
     { "role": "rival", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
-    { "role": "champion", "archetypes": ["cast:pedestrian"], "count": [1, 1] }
+    { "role": "champion", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
+    { "role": "duchess", "archetypes": [], "creature": { "species": ["core:trilobite"], "level": [20, 30], "owner": "champion", "name": "Duchess" }, "count": [1, 1] },
+    { "role": "entry", "archetypes": [], "creature": { "species": ["core:dodo"], "level": [5, 12], "owner": "rival", "name": "Pudding" }, "count": [1, 1] }
   ],
   "place": { "tags": ["plaza", "park", "landmark"] },
   "tags": ["social", "comic", "calm"],
   "tone": ["comic", "wholesome", "absurd"],
-  "needs": ["walk", "emote", "speech"],
+  "needs": ["walk", "emote", "speech", "follow", "creature"],
   "weight": 1,
   "cooldown": 1800,
   "most": 360,
@@ -115,12 +117,22 @@
           { "do": "emote", "emote": "sit", "s": [20, 30] },
           { "do": "say", "line": "duchess" },
           { "do": "wait", "s": [10, 15] }
+        ],
+        "duchess": [{ "do": "follow", "whom": { "role": "champion" }, "keep": 1.2, "until": [40, 60] }],
+        "entry": [
+          { "do": "follow", "whom": { "role": "rival" }, "keep": 1.5, "until": [15, 20] },
+          { "do": "sound" },
+          { "do": "follow", "whom": { "role": "rival" }, "keep": 1.5, "until": [30, 40] }
         ]
       },
       "talk": { "judge": "entry", "junior": "bribe", "champion": "lessons", "rival": "rival" },
       "most": 150,
       "on": {
         "picked:entered": "judging",
+        "fed:duchess": "banned",
+        "fed:entry": "banned",
+        "killed:duchess": "banned",
+        "killed:entry": "banned",
         "picked:bribed": { "roll": { "judging": 3, "banned": 1 }, "good": ["judging"], "bad": ["banned"] },
         "done": "ribbons",
         "timeout": "ribbons",
@@ -146,7 +158,8 @@
           { "do": "face", "to": "player" },
           { "do": "emote", "emote": "cross_arms", "s": [4, 6] }
         ],
-        "champion": [{ "do": "emote", "emote": "sit", "s": [8, 12] }]
+        "champion": [{ "do": "emote", "emote": "sit", "s": [8, 12] }],
+        "entry": [{ "do": "face", "to": "player" }, { "do": "sound" }]
       },
       "talk": { "champion": "lessons", "rival": "rival" },
       "most": 60,
@@ -155,6 +168,10 @@
         "timeout": "ribbons",
         "harassed": "banned",
         "attacked": "banned",
+        "fed:duchess": "banned",
+        "fed:entry": "banned",
+        "killed:duchess": "banned",
+        "killed:entry": "banned",
         "killed:judge": "banned",
         "killed:champion": "banned",
         "killed:rival": "banned"
@@ -165,7 +182,8 @@
         "judge": [{ "do": "face", "to": "player" }, { "do": "say", "line": "placed" }, { "do": "emote", "emote": "clap" }],
         "rival": [{ "do": "say", "line": "robbed" }, { "do": "emote", "emote": "head_shake" }, { "do": "leave", "pace": "walk" }],
         "champion": [{ "do": "emote", "emote": "slow_clap" }, { "do": "say", "line": "duchess" }],
-        "junior": [{ "do": "emote", "emote": "thumbs_up" }]
+        "junior": [{ "do": "emote", "emote": "thumbs_up" }],
+        "entry": [{ "do": "sound" }, { "do": "follow", "whom": { "role": "rival" }, "keep": 1.5, "until": [5, 8] }, { "do": "leave", "pace": "walk" }]
       },
       "then": [
         { "do": "give", "item": "core:ingot", "n": 2 },
@@ -181,7 +199,9 @@
         "judge": [{ "do": "goto", "to": "place" }, { "do": "say", "line": "standings" }, { "do": "emote", "emote": "clap" }, { "do": "wait", "s": [3, 5] }],
         "champion": [{ "do": "emote", "emote": "bow" }, { "do": "say", "line": "duchess" }],
         "rival": [{ "do": "say", "line": "robbed" }, { "do": "emote", "emote": "cry", "s": [3, 5] }],
-        "junior": [{ "do": "emote", "emote": "shrug" }]
+        "junior": [{ "do": "emote", "emote": "shrug" }],
+        "duchess": [{ "do": "goto", "to": "place", "pace": "stroll" }, { "do": "wait", "s": [4, 6] }],
+        "entry": [{ "do": "follow", "whom": { "role": "rival" }, "keep": 1.5, "until": [5, 8] }]
       },
       "then": [{ "do": "set", "name": "show_standings", "to": "duchess" }]
     },
@@ -190,7 +210,9 @@
         "judge": [{ "do": "face", "to": "player" }, { "do": "say", "line": "out" }, { "do": "emote", "emote": "point" }, { "do": "wait", "s": [3, 5] }, { "do": "leave", "pace": "walk" }],
         "junior": [{ "do": "emote", "emote": "facepalm" }, { "do": "leave", "pace": "walk" }],
         "rival": [{ "do": "emote", "emote": "cross_arms" }, { "do": "leave", "pace": "walk" }],
-        "champion": [{ "do": "say", "line": "leaving" }, { "do": "leave", "pace": "stroll" }]
+        "champion": [{ "do": "say", "line": "leaving" }, { "do": "leave", "pace": "stroll" }],
+        "duchess": [{ "do": "follow", "whom": { "role": "champion" }, "keep": 1.2, "until": [4, 6] }, { "do": "leave", "pace": "walk" }],
+        "entry": [{ "do": "sound" }, { "do": "leave", "pace": "walk" }]
       },
       "then": [
         { "do": "set", "name": "show_banned", "to": "yes" },

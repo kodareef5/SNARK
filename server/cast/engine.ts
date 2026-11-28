@@ -4,7 +4,7 @@
 // stories players can see. Everything here is rules and seeded chance; the planner (server/cast/planner.ts) may change a
 // story's choices and fill its slots before it begins, and nothing waits on it.
 
-import { repeatFactor, scriptsOf, stanceOf, startOf, stepsOf, traitsFit, type Capability, type Catalogue, type Role, type RoutineEntry, type Scene, type SceneTag, type Step } from "../../shared/cast/catalogue.ts";
+import { kindsOf, repeatFactor, scriptsOf, stanceOf, startOf, stepsOf, traitsFit, type Capability, type Catalogue, type Role, type RoutineEntry, type Scene, type SceneTag, type Step } from "../../shared/cast/catalogue.ts";
 import { inHours, mixFor, type Mix } from "../../shared/cast/mixes.ts";
 import { specOf } from "../../shared/cast/verbs.ts";
 import { DEFAULT_SETTINGS, type CastSettings, type Casting, type Character, type Pace, type Part, type Region, type Spot, type Story } from "../../shared/cast/state.ts";
@@ -855,7 +855,9 @@ export class Cast {
       // People about first: those who come in by car or ride, an admin's people there at once and those stood in place
       // ahead of a survivor are not taken from what they do.
       const first = stepsOf(sc, startOf(sc), role.role)[0]?.do;
-      const about = this.stage?.takers && !s.asked?.now && !s.asked?.ahead && first !== "drive" && first !== "ride" ? this.stage.takers(sc, s, role, n - (mine ? 1 : 0), mine ? new Set([...chosen, mine.id]) : chosen) : [];
+      // An animal is always a new one of its role's species, by the role's name for it.
+      const beast = role.creature;
+      const about = !beast && this.stage?.takers && !s.asked?.now && !s.asked?.ahead && first !== "drive" && first !== "ride" ? this.stage.takers(sc, s, role, n - (mine ? 1 : 0), mine ? new Set([...chosen, mine.id]) : chosen) : [];
       n = Math.min(n, (mine ? 1 : 0) + about.length + Math.max(0, room - made));
       if (n < lo) return undo();
       let k = 0;
@@ -867,7 +869,7 @@ export class Cast {
         if (!idling) made++;
         take(back, role);
         k++;
-      } else if (k === 0 && named !== undefined) {
+      } else if (k === 0 && named !== undefined && !beast) {
         const person = this.named(named, role.archetypes[0]!, s.region, busy, tick, minted);
         if (person) {
           made++;
@@ -881,14 +883,17 @@ export class Cast {
         take(c, role);
         k++;
       }
+      const kinds = kindsOf(role);
       for (; k < n; k++) {
-        const kind = role.archetypes[this.rng.int(role.archetypes.length)]!;
-        const a = this.people.archetype(kind)!;
+        const kind = kinds[this.rng.int(kinds.length)]!;
+        const a = this.people.archetype(kind);
+        if (!a) return undo();
         // A featured kind always looks for its regulars; an everyday kind's featured ones (met by a player) half the time.
-        const look = a.tier === "featured" || this.rng.float() < 0.5;
+        const look = !beast && (a.tier === "featured" || this.rng.float() < 0.5);
         let c = look ? this.people.free(role.archetypes, s.region, near, busy, players, here) : null;
         if (!c) {
           c = this.people.mint(kind, s.region, this.rng.u32(), tick);
+          if (beast?.name) c.name = beast.name;
           minted.push(c.id);
         }
         made++;

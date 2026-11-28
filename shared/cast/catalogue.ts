@@ -15,8 +15,9 @@ export type Tier = "featured" | "extra";
 /** `weapon` draws one; `shoot` fires it. `follow` walks after someone; `carry` takes, hands over, drops and picks up
  * items; `harvest` gathers from trees, rocks and bushes; `hunt` hunts wild creatures and butchers them; `sail` takes a
  * boat over the water; `fly` flies a helicopter. */
-export type Capability = "walk" | "drive" | "weapon" | "queue" | "emote" | "speech" | "shoot" | "follow" | "carry" | "harvest" | "hunt" | "sail" | "fly";
-export const CAPABILITIES: readonly Capability[] = ["walk", "drive", "weapon", "queue", "emote", "speech", "shoot", "follow", "carry", "harvest", "hunt", "sail", "fly"];
+/** `creature` casts animals as roles (Role.creature). */
+export type Capability = "walk" | "drive" | "weapon" | "queue" | "emote" | "speech" | "shoot" | "follow" | "carry" | "harvest" | "hunt" | "sail" | "fly" | "creature";
+export const CAPABILITIES: readonly Capability[] = ["walk", "drive", "weapon", "queue", "emote", "speech", "shoot", "follow", "carry", "harvest", "hunt", "sail", "fly", "creature"];
 
 /** Whom a follower walks after: the story's player, whoever holds an item in hand, or another role's first body. */
 export type Leader = "player" | "holder" | { role: string };
@@ -165,10 +166,38 @@ export interface Archetype {
   placeholder?: boolean;
 }
 
+/** An animal a role is played by: one of the species, Cast's own and tame unless `tame` is false (then wild in manner:
+ * it flees), of a level in the range, by a name of its own (a named pet) or one of the pets' names. */
+export interface CreatureRole {
+  species: string[];
+  tame?: boolean;
+  level?: [number, number];
+  /** The role whose people it belongs to: it goes to their side, and their reactions command it. */
+  owner?: string;
+  name?: string;
+}
+
+/** The archetype id that stands for an animal of a species in a creature role: `beast:<namespace>_<name>`. */
+export function beastId(species: string): string {
+  return `beast:${species.replace(":", "_")}`;
+}
+export const isBeast = (archetype: string): boolean => archetype.startsWith("beast:");
+/** The archetype of the content's every animal of a role is made from, with the role's species. */
+export const BEAST_TEMPLATE = "cast:beast";
+/** The reaction tables a tame animal and a wild one answer by. */
+export const PET_REACTIONS = "cast:pet", WILD_REACTIONS = "cast:beast";
+/** The archetypes a role is played by: its own, or for a creature role, one for each of its species. */
+export function kindsOf(r: Role): readonly string[] {
+  return r.creature ? r.creature.species.map(beastId) : r.archetypes;
+}
+
 /** A role in a scene: who may play it, and how many of them (a range: a crowd of 20 to 60). */
 export interface Role {
   role: string;
+  /** Empty for a creature role. */
   archetypes: string[];
+  /** Played by an animal, not a person. */
+  creature?: CreatureRole;
   count: [number, number];
   /** A named person of the people store, by id, who plays the first of it when free. */
   person?: number;
@@ -179,8 +208,12 @@ export interface Role {
 }
 
 /** Where a step goes or looks: the scene's place, a free slot about it, another role (its first, or all of them), the
- * player the scene is for, or the way out (where no player is). */
-export type Target = "place" | "slot" | "player" | "culprit" | "out" | { role: string } | { spot: SpotTag };
+ * player the scene is for, the way out (where no player is), or the nearest wild creature (nobody's, none of Cast's). */
+export type Target = "place" | "slot" | "player" | "culprit" | "out" | "wild" | { role: string } | { spot: SpotTag };
+
+/** What an owner tells its animal: to follow it, stay where it is, or go for a target. */
+export type Order = "follow" | "stay" | "attack";
+export const ORDERS: readonly Order[] = ["follow", "stay", "attack"];
 
 /** One step of a role's script. `when` makes it happen only for a planner's choice (`{ ending: "argue" }`). */
 export type Step = (
@@ -249,6 +282,17 @@ export type Step = (
   | { do: "hunt"; kinds?: string[]; r?: number }
   /** Butchers the nearest carcass into its bag, `n` blows at most. */
   | { do: "butcher"; n?: number }
+  /** An animal stands by a place or a role (`at`, the place unless given) for a time, and drives off whoever comes within
+   * `r` metres (8 unless given) and is not of its story: a wild creature, one of Cast's people, a survivor (warned off, and
+   * bitten only in a hostile scene), a survivor's tame only with `tames`. */
+  | { do: "guard"; at?: Target; r?: number; s?: [number, number]; tames?: boolean }
+  /** An animal's own call: a roar, a bark, a squawk. */
+  | { do: "sound" }
+  /** An animal takes a bag lying within `r` metres (12 unless given), only `item` from it if named, and brings it to a
+   * role's first body, into its bag. */
+  | { do: "fetch"; item?: string; r?: number; to: string }
+  /** An owner tells a creature role's animals what to do over their own steps, for `s` seconds (30 unless given). */
+  | { do: "command"; whom: string; order: Order; target?: Target; s?: [number, number] }
   /** The story's player's menace up (or down, below 0), as the city sees it. */
   | { do: "menace"; by: number }
   /** What is said of the story's player here and in the regions about, up or down (a story printed, a lie put right). */
@@ -268,9 +312,9 @@ export type Outcome = Extract<Step, { do: OutcomeKind }>;
  * and again within a short time, or a blow that did no harm; `left` is the story's players all gone off; `done` every
  * part through its beat's script; `timeout` the beat's `most`; `player_killed` one of its people killed a player;
  * `boarded` a survivor sat down in one of its vehicles. The rest name a role, an option or an item after a colon;
- * `attacked:<role>` and `harassed:<role>` are tried before the plain ones. */
+ * `attacked:<role>` and `harassed:<role>` are tried before the plain ones; `fed:<role>` is a survivor feeding its animal. */
 export const SIGNALS = ["talked", "waved", "watched", "near", "attacked", "harassed", "left", "done", "timeout", "player_killed", "boarded"] as const;
-export const NAMED_SIGNALS = ["died", "killed", "picked", "lacks", "attacked", "harassed"] as const;
+export const NAMED_SIGNALS = ["died", "killed", "picked", "lacks", "attacked", "harassed", "fed"] as const;
 export type Signal = (typeof SIGNALS)[number] | `${(typeof NAMED_SIGNALS)[number]}:${string}`;
 
 /** A var a roll leans on as it leans on luck: its good branches by 1.5 to the power of the var times `per` (1 unless
@@ -482,11 +526,12 @@ export const STIMULI: readonly Stimulus[] = ["near", "stare", "wave", "talk", "a
  * it holds and carries. `play_dead`: falls and lies still, and slips away once the player looks away or goes. `call_friend`:
  * a friend (two more, for a gang member) comes to its side. `film`: films it, which the city hears of. `fight_well`:
  * squares up if it can fight (its skill, or its aim with a gun in hand), else backs off. `run_to_cop`: runs to the nearest
- * officer, who comes for the player. */
+ * officer, who comes for the player. `heel`: an animal runs to its owner's side and stays by it a while. `sound`: an
+ * animal gives its call at the player. */
 export type Response = "ignore" | "glance" | "wave" | "step_aside" | "say" | "flee" | "cower" | "watch" | "fight" | "call_cop"
-  | "beg" | "bargain" | "surrender" | "play_dead" | "call_friend" | "film" | "fight_well" | "run_to_cop";
+  | "beg" | "bargain" | "surrender" | "play_dead" | "call_friend" | "film" | "fight_well" | "run_to_cop" | "heel" | "sound";
 export const RESPONSES: readonly Response[] = ["ignore", "glance", "wave", "step_aside", "say", "flee", "cower", "watch", "fight", "call_cop",
-  "beg", "bargain", "surrender", "play_dead", "call_friend", "film", "fight_well", "run_to_cop"];
+  "beg", "bargain", "surrender", "play_dead", "call_friend", "film", "fight_well", "run_to_cop", "heel", "sound"];
 
 /** One row: a stimulus, optionally only for a trait over a threshold, a response and maybe a line. The first row that
  * matches (and passes its chance) answers. */
@@ -634,7 +679,8 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
     }
     for (const r of s.roles) {
       if (!range(r.count) || r.count[1] < 1) out.push(`scene ${s.id}: role ${r.role} wants a count range of at least 1`);
-      if (!r.archetypes.length) out.push(`scene ${s.id}: role ${r.role} needs an archetype`);
+      if (r.creature !== undefined) out.push(...creatureFaults(c, s, r, known));
+      else if (!r.archetypes.length) out.push(`scene ${s.id}: role ${r.role} needs an archetype`);
       if (r.person !== undefined && !(Number.isSafeInteger(r.person) && r.person >= 1)) out.push(`scene ${s.id}: role ${r.role} names a person by store id`);
       for (const a of r.archetypes) if (!archetypes.has(a)) out.push(`scene ${s.id}: role ${r.role}: archetype ${a} is not in the catalogue`);
       for (const [k, v] of Object.entries(r.wants?.traits ?? {})) if (!TRAIT_NAMES.includes(k as keyof Traits) || !(Math.abs(v!) <= 1)) out.push(`scene ${s.id}: role ${r.role} wants traits within -1 to 1`);
@@ -676,6 +722,31 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
   return out;
 }
 
+/** Animals of one creature role at most: a pack, not a herd. */
+export const CREATURES_MOST = 6;
+
+/** Every problem with a creature role: its species, level, owner and name, and what a creature role may not have. */
+function creatureFaults(c: Catalogue, s: Scene, r: Role, known: Known): string[] {
+  const at = `scene ${s.id}: role ${r.role}`, cr = r.creature!, out: string[] = [];
+  if (!cr || typeof cr !== "object") return [`${at}: creature is { species, tame?, level?, owner?, name? }`];
+  if (!s.needs.includes("creature")) out.push(`${at}: a scene with a creature role needs creature`);
+  if (r.archetypes?.length) out.push(`${at}: a creature role names no archetypes, only species`);
+  if (!Array.isArray(cr.species) || !cr.species.length) out.push(`${at}: a creature role names its species`);
+  for (const sp of Array.isArray(cr.species) ? cr.species : []) if (!known.species.has(sp)) out.push(`${at}: species ${sp} is not in the content`);
+  if (cr.tame !== undefined && typeof cr.tame !== "boolean") out.push(`${at}: tame is true or false`);
+  if (cr.level !== undefined && !(range(cr.level, 1) && Number.isInteger(cr.level[0]) && Number.isInteger(cr.level[1]) && cr.level[1] <= 300)) out.push(`${at}: level is a range of whole numbers from 1 to 300`);
+  if (cr.owner !== undefined) {
+    const o = s.roles.find((x) => x.role === cr.owner);
+    if (!o || o === r || o.creature) out.push(`${at}: its owner ${cr.owner} is another role of the scene, of people`);
+  }
+  if (cr.name !== undefined && !(typeof cr.name === "string" && cr.name.trim() && cr.name.length <= 24)) out.push(`${at}: name is words, 24 characters at most`);
+  if (r.person !== undefined || r.wants !== undefined || r.vehicles !== undefined || s.props?.[r.role]) out.push(`${at}: a creature role has no person, wants, vehicles or props`);
+  if (Array.isArray(r.count) && r.count[1] > CREATURES_MOST) out.push(`${at}: ${CREATURES_MOST} animals of a role at most`);
+  if (!c.archetypes.some((a) => a.id === BEAST_TEMPLATE)) out.push(`${at}: creature roles need the archetype ${BEAST_TEMPLATE} to be made from`);
+  for (const t of [PET_REACTIONS, WILD_REACTIONS]) if (!c.reactions.some((x) => x.id === t)) out.push(`${at}: creature roles need the reaction table ${t}`);
+  return out;
+}
+
 /** Every problem with one role's steps, each after `at` ("scene s: role r"). */
 function checkSteps(steps: readonly Step[], at: string, s: Scene, r: Role, w: CheckWith): string[] {
   const out: string[] = [];
@@ -694,6 +765,8 @@ function checkSteps(steps: readonly Step[], at: string, s: Scene, r: Role, w: Ch
     }
     for (const f of spec.check(st, s, r, i, own)) out.push(`${where}: ${f}`);
     if (spec.needs && !s.needs.includes(spec.needs)) out.push(`${where}: the scene needs ${spec.needs}`);
+    if (r.creature && !spec.beast) out.push(`${where}: an animal does not ${st.do}`);
+    if (!r.creature && spec.beast === "only") out.push(`${where}: only a creature role may ${st.do}`);
   }
   return out;
 }
@@ -749,6 +822,7 @@ function signalFault(sig: string, s: Scene, known: Known): string | null {
   const colon = sig.indexOf(":"), kind = sig.slice(0, colon), arg = sig.slice(colon + 1);
   if (colon < 0 || !(NAMED_SIGNALS as readonly string[]).includes(kind)) return `no such signal (${[...SIGNALS, ...NAMED_SIGNALS.map((k) => `${k}:…`)].join(", ")})`;
   if (kind !== "picked" && kind !== "lacks" && !s.roles.some((r) => r.role === arg)) return `role ${arg} is not in the scene`;
+  if (kind === "fed" && !s.roles.some((r) => r.role === arg && r.creature)) return `role ${arg} is not a creature role`;
   if (kind === "picked" && !/^[a-z][a-z0-9_]*$/.test(arg)) return "an option is a word in lower case";
   if (kind === "lacks" && !known.items.has(arg)) return `${arg} is no item`;
   return null;
@@ -813,6 +887,7 @@ function checkSceneTalk(s: Scene, w: CheckWith): string[] {
     for (const [role, id] of Object.entries(b?.talk ?? {})) {
       const r = s.roles.find((x) => x.role === role);
       if (!r) out.push(`scene ${s.id}: beat ${name}: talk: role ${role} is not in the scene`);
+      else if (r.creature) out.push(`scene ${s.id}: beat ${name}: talk: role ${role} is an animal, which does not talk`);
       else if (!s.exchanges?.[id]) out.push(`scene ${s.id}: beat ${name}: talk: ${id} is not one of the scene's exchanges`);
       else offered.set(id, [...(offered.get(id) ?? []), r]);
     }

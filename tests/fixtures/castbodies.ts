@@ -100,7 +100,7 @@ export class FakeBodies implements CastBodies {
     if (item && this.bags.get(pid)?.get(item)) this.held.set(pid, item);
     else this.held.delete(pid);
   }
-  attack() {
+  attack(_pid: number, _target: { pid: number } | { player: string }) {
     return false;
   }
   calm() {}

@@ -9,6 +9,7 @@ import { F_PROP } from "../shared/sim/entities.ts";
 import { chunkCx, chunkCz } from "../shared/coords.ts";
 import { castWorld, lookDirection, rayBox, rayHit, HIT_NONE, HIT_STRUCTURE } from "../shared/world/ray.ts";
 import type { Corpses } from "./corpses.ts";
+import { castBeast } from "./cast/mark.ts";
 import type { Client, GameServer } from "./game.ts";
 import type { Items } from "./items.ts";
 import type { EntityRecord, Records } from "./records.ts";
@@ -92,8 +93,8 @@ export class Containers {
 
   /** A built container asks keepsBuilt. A creature that is awake asks canOpen. Anything else lying open is anyone's. */
   private allowed(c: Client, box: EntityRecord): boolean {
-    // A tame kept in a soul ball has no body, and is not a thing lying open.
-    if (box.stored !== 0) return false;
+    // A tame kept in a soul ball has no body, and is not a thing lying open; nor is an animal of a Cast story.
+    if (box.stored !== 0 || castBeast(box)) return false;
     if (box.at >= 0) return this.keepsBuilt?.(c, box.at) ?? true;
     const e = this.ctx.records.entOf.get(box.pid);
     if (e !== undefined && this.isBoat(e)) return this.keepsBoatCargo?.(c, e) ?? false;
@@ -219,7 +220,7 @@ export class Containers {
     }
     // A prop (a cache or a bag), an unconscious creature, or one that canOpen allows. Never an egg or a survivor.
     const there = hit >= 0 ? this.ctx.records.byPid.get(ents.pid[hit]!) : undefined;
-    const pid = hit >= 0 && there?.egg == null && ((ents.flags[hit]! & F_PROP) !== 0 || (there !== undefined && there.keyHash === null && (there.out || this.opens(c, there)))) ? ents.pid[hit]! : 0;
+    const pid = hit >= 0 && there?.egg == null && ((ents.flags[hit]! & F_PROP) !== 0 || (there !== undefined && there.keyHash === null && !castBeast(there) && (there.out || this.opens(c, there)))) ? ents.pid[hit]! : 0;
     const box = pid !== 0 ? there : undefined;
     if (box && c.open !== pid) {
       const why = (ents.flags[hit]! & F_PROP) !== 0 ? this.gate.ask(c, box) : "";

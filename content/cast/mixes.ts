@@ -39,7 +39,7 @@ export const MIXES: Mix[] = [
     id: "cast:market", name: "Market", about: "A cart's square in the day: lines at the carts, people browsing, errands, friends meeting.", for: ["cart"], hours: [[8, 20]],
     scenes: [
       { scene: "cast:cart_queue", w: 5 }, { scene: "cast:street_crowd", w: 3, choices: { vibe: "shopping" } }, { scene: "cast:errand_walk", w: 2 },
-      { scene: "cast:meet_friend", w: 1 }, { scene: "cast:search_spot", w: 1 },
+      { scene: "cast:meet_friend", w: 1 }, { scene: "cast:search_spot", w: 1 }, { scene: "cast:guard_dodo", w: 0.6 },
     ],
   },
   {
@@ -47,6 +47,7 @@ export const MIXES: Mix[] = [
     scenes: [
       { scene: "cast:street_crowd", w: 4, choices: { vibe: "night" } }, { scene: "cast:group_hangout", w: 2, choices: { vibe: "dancing" } }, { scene: "cast:meet_friend", w: 2 },
       { scene: "cast:errand_walk", w: 1 }, { scene: "cast:cop_beat", w: 1 }, { scene: "cast:gang_standoff", w: 0.5 }, { scene: "cast:gang_chase", w: 0.2 },
+      { scene: "cast:crew_raptors", w: 0.4 }, { scene: "cast:raptor_walk", w: 0.5 },
     ],
   },
   {
@@ -54,7 +55,7 @@ export const MIXES: Mix[] = [
     scenes: [
       { scene: "cast:street_crowd", w: 3, choices: { vibe: "day" } }, { scene: "cast:errand_walk", w: 4 }, { scene: "cast:meet_friend", w: 2 },
       { scene: "cast:couple_stroll", w: 1 }, { scene: "cast:jog_by", w: 1 }, { scene: "cast:cop_beat", w: 1 }, { scene: "cast:cart_queue", w: 1 },
-      { scene: "cast:gang_standoff", w: 0.3 },
+      { scene: "cast:gang_standoff", w: 0.3 }, { scene: "cast:raptor_walk", w: 0.6 }, { scene: "cast:guard_dodo", w: 0.3 },
     ],
   },
   {
@@ -68,6 +69,7 @@ export const MIXES: Mix[] = [
     id: "cast:park", name: "Park", about: "A park: couples, joggers, friends on the grass, someone looking for what they lost.", for: ["park"],
     scenes: [
       { scene: "cast:couple_stroll", w: 3 }, { scene: "cast:jog_by", w: 3 }, { scene: "cast:group_hangout", w: 2 }, { scene: "cast:search_spot", w: 1 }, { scene: "cast:meet_friend", w: 1 },
+      { scene: "cast:raptor_walk", w: 1 },
     ],
   },
   {

@@ -177,7 +177,7 @@ function walk(sc: Scene, cat: Catalogue, path: Edge[], seed: number): { result: 
     if (e.signal.startsWith(ANSWER)) stage.move(story, e.to, PLAYER);
     else {
       if (e.rolled) stage.forceRoll = e.to;
-      stage.signal(story, e.signal as Signal, BY_PLAYER.has(e.signal) || /^(killed|picked|attacked|harassed):/.test(e.signal) ? PLAYER : null);
+      stage.signal(story, e.signal as Signal, BY_PLAYER.has(e.signal) || /^(killed|picked|attacked|harassed|fed):/.test(e.signal) ? PLAYER : null);
       stage.forceRoll = null;
     }
     const now = over(story) ? END : story.beat!;

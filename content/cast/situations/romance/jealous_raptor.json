@@ -1,0 +1,187 @@
+{
+  "id": "romance:jealous_raptor",
+  "name": "Alpha moves",
+  "about": "Doreen the raptor has seen off three of her owner's boyfriends. She sits between them on the bench, and today's date has a method from a paperback. Coach him (meat, ignoring her, or a roar), offer to walk Doreen during the date for a fee, or feed her from your hand and win her over first. Left alone, his method fails, Doreen trots home at her owner's heel, and another date is booked. Strike her and her owner whistles her on you (she bites only where the scene is hostile); kill either and there is a claim and a grudge. The fee is ingots until cash exists.",
+  "roles": [
+    { "role": "owner", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
+    { "role": "suitor", "archetypes": ["cast:worker", "cast:pedestrian"], "count": [1, 1] },
+    { "role": "doreen", "archetypes": [], "creature": { "species": ["core:raptor"], "level": [10, 16], "owner": "owner", "name": "Doreen" }, "count": [1, 1] }
+  ],
+  "place": { "tags": ["park", "bench", "quiet"] },
+  "tags": ["comic", "social", "calm"],
+  "tone": ["comic", "wholesome", "absurd"],
+  "needs": ["walk", "emote", "speech", "follow", "creature"],
+  "weight": 1,
+  "cooldown": 1800,
+  "most": 300,
+  "repeat": "often",
+  "hours": [9, 19],
+  "lines": {
+    "bench": ["She's friendly. Mostly. Sit at the end.", "Doreen, budge up. No? Fine."],
+    "method": ["Raptors respect dominance. Chapter four.", "I've read up. Watch this."],
+    "owner_hello": ["She's lovely once she knows you. It takes a while.", "Are you good with raptors? Asking for a friend. The friend is me."],
+    "suitor_hello": ["Any tips? The book says to roar.", "She's looking at me. Is that good?"],
+    "walked": ["Would you? Round the park and back. She likes the fountain.", "Bless you. Keep her off the ducks."],
+    "back": ["There's my girl. Thank you.", "Was she good? Don't tell me."],
+    "won": ["She let him sit down. She let him SIT DOWN.", "Same time next week? She seems to have decided."],
+    "ow": ["She nipped me!", "That's my good arm!"],
+    "sulk": ["Next week, then. Someone else.", "Come on, Doreen. Home."],
+    "unfair": ["Oh, so she likes YOU.", "That's not in the book."],
+    "likes_you": ["She never does that. Do you want to come on Thursday?", "Well. She's decided about you."],
+    "back_off": ["Easy. She doesn't like that.", "I'd step back if I were you."],
+    "whistle": ["Doreen! Legs!", "Go on, girl."],
+    "claim": ["Somebody call the insurer. And the police.", "You'll pay for her. You'll pay."]
+  },
+  "exchanges": {
+    "owner": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "owner_hello",
+          "options": [
+            { "label": "I'll walk Doreen during your date.", "gives": { "core:ingot": 1 }, "signal": "walk" },
+            { "label": "She seems lovely." },
+            { "label": "Good luck." }
+          ]
+        }
+      }
+    },
+    "suitor": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "suitor_hello",
+          "options": [
+            { "label": "Bring her meat, not a roar.", "signal": "meat" },
+            { "label": "Ignore her. Completely.", "signal": "ignore" },
+            { "label": "Roar at her. Show her who's boss.", "signal": "roar" },
+            { "label": "You're on your own." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "bench",
+  "beats": {
+    "bench": {
+      "script": {
+        "owner": [
+          { "do": "goto", "to": "place" },
+          { "do": "say", "line": "bench" },
+          { "do": "emote", "emote": "sit", "s": [50, 70] }
+        ],
+        "doreen": [
+          { "do": "follow", "whom": { "role": "owner" }, "keep": 1.2, "until": [8, 12] },
+          { "do": "guard", "at": { "role": "owner" }, "r": 3, "s": [45, 60] }
+        ],
+        "suitor": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": { "role": "owner" } },
+          { "do": "say", "line": "method" },
+          { "do": "emote", "emote": "think", "s": [4, 6] },
+          { "do": "wait", "s": [30, 45] }
+        ]
+      },
+      "talk": { "owner": "owner", "suitor": "suitor" },
+      "most": 90,
+      "on": {
+        "picked:meat": { "roll": { "won": 1, "sulk": 1 }, "good": ["won"], "bad": ["sulk"] },
+        "picked:ignore": { "roll": { "won": 2, "nip": 1 }, "good": ["won"], "bad": ["nip"] },
+        "picked:roar": "nip",
+        "picked:walk": "walk",
+        "fed:doreen": "won_over",
+        "harassed": "hiss",
+        "attacked": "fight",
+        "killed:doreen": "claim",
+        "killed:owner": "claim",
+        "killed:suitor": "claim",
+        "done": "sulk",
+        "timeout": "sulk"
+      }
+    },
+    "won": {
+      "script": {
+        "suitor": [{ "do": "goto", "to": { "role": "owner" } }, { "do": "emote", "emote": "sit", "s": [15, 25] }, { "do": "leave", "pace": "stroll" }],
+        "owner": [{ "do": "say", "line": "won" }, { "do": "emote", "emote": "laugh" }, { "do": "wait", "s": [15, 25] }, { "do": "leave", "pace": "stroll" }],
+        "doreen": [{ "do": "sound" }, { "do": "follow", "whom": { "role": "owner" }, "keep": 1.5, "until": [20, 30] }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "give", "item": "core:ingot", "n": 1 },
+        { "do": "set", "name": "doreen", "to": "matched" },
+        { "do": "follow_up", "scene": "romance:jealous_raptor", "after": [3600, 7200], "same": "owner" }
+      ],
+      "on": { "attacked": "fight", "killed:doreen": "claim", "killed:owner": "claim" }
+    },
+    "nip": {
+      "script": {
+        "doreen": [{ "do": "goto", "to": { "role": "suitor" }, "pace": "run" }, { "do": "sound" }, { "do": "follow", "whom": { "role": "owner" }, "keep": 1.5, "until": [10, 15] }, { "do": "leave", "pace": "walk" }],
+        "suitor": [{ "do": "emote", "emote": "startle", "s": [1, 2] }, { "do": "say", "line": "ow" }, { "do": "leave", "pace": "run" }],
+        "owner": [{ "do": "emote", "emote": "facepalm", "s": [2, 3] }, { "do": "say", "line": "sulk" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [{ "do": "set", "name": "doreen", "to": "four_down" }],
+      "on": { "attacked": "fight", "killed:doreen": "claim", "killed:owner": "claim" }
+    },
+    "sulk": {
+      "script": {
+        "suitor": [{ "do": "emote", "emote": "shrug" }, { "do": "leave", "pace": "walk" }],
+        "owner": [{ "do": "say", "line": "sulk" }, { "do": "leave", "pace": "stroll" }],
+        "doreen": [{ "do": "follow", "whom": { "role": "owner" }, "keep": 1.5, "until": [8, 12] }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [{ "do": "follow_up", "scene": "romance:jealous_raptor", "after": [3600, 7200], "same": "owner" }]
+    },
+    "walk": {
+      "script": {
+        "doreen": [
+          { "do": "follow", "whom": "player", "keep": 2, "until": [40, 55] },
+          { "do": "goto", "to": { "role": "owner" } },
+          { "do": "sound" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "owner": [{ "do": "say", "line": "walked" }, { "do": "emote", "emote": "sit", "s": [40, 55] }, { "do": "say", "line": "back" }, { "do": "leave", "pace": "stroll" }],
+        "suitor": [{ "do": "goto", "to": { "role": "owner" } }, { "do": "emote", "emote": "sit", "s": [40, 55] }, { "do": "leave", "pace": "stroll" }]
+      },
+      "then": [{ "do": "set", "name": "doreen", "to": "walker" }, { "do": "luck", "by": 1, "s": 900 }],
+      "on": { "attacked": "fight", "killed:doreen": "claim", "killed:owner": "claim" }
+    },
+    "won_over": {
+      "script": {
+        "doreen": [{ "do": "sound" }, { "do": "follow", "whom": "player", "keep": 2, "until": [20, 30] }, { "do": "goto", "to": { "role": "owner" } }, { "do": "leave", "pace": "walk" }],
+        "owner": [{ "do": "face", "to": "player" }, { "do": "say", "line": "likes_you" }, { "do": "wait", "s": [20, 30] }, { "do": "leave", "pace": "stroll" }],
+        "suitor": [{ "do": "say", "line": "unfair" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [{ "do": "set", "name": "doreen", "to": "friend" }, { "do": "luck", "by": 1, "s": 900 }],
+      "on": { "attacked": "fight", "killed:doreen": "claim", "killed:owner": "claim" }
+    },
+    "hiss": {
+      "script": {
+        "doreen": [{ "do": "face", "to": "player" }, { "do": "sound" }, { "do": "guard", "at": { "role": "owner" }, "r": 4, "s": [10, 15] }],
+        "owner": [{ "do": "face", "to": "player" }, { "do": "say", "line": "back_off" }, { "do": "wait", "s": [10, 15] }],
+        "suitor": [{ "do": "emote", "emote": "cower", "s": [3, 5] }, { "do": "wait", "s": [6, 10] }]
+      },
+      "most": 30,
+      "on": { "attacked": "fight", "killed:doreen": "claim", "killed:owner": "claim", "done": "sulk", "timeout": "sulk" }
+    },
+    "fight": {
+      "script": {
+        "owner": [{ "do": "say", "line": "whistle" }, { "do": "command", "whom": "doreen", "order": "attack", "target": "player", "s": [10, 15] }, { "do": "wait", "s": [8, 12] }, { "do": "leave", "pace": "run" }],
+        "doreen": [{ "do": "sound" }, { "do": "attack", "target": "player" }, { "do": "follow", "whom": { "role": "owner" }, "keep": 1.5, "until": [6, 9] }, { "do": "leave", "pace": "run" }],
+        "suitor": [{ "do": "leave", "pace": "run" }]
+      },
+      "then": [{ "do": "set", "name": "doreen", "to": "enemy" }, { "do": "menace", "by": 1 }],
+      "on": { "killed:doreen": "claim", "killed:owner": "claim" }
+    },
+    "claim": {
+      "script": {
+        "owner": [{ "do": "say", "line": "claim" }, { "do": "leave", "pace": "run" }],
+        "suitor": [{ "do": "leave", "pace": "run" }],
+        "doreen": [{ "do": "sound" }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "set", "name": "doreen", "to": "enemy" },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 1 },
+        { "do": "notice", "text": "Somebody at the park files a claim with a tame insurer, and gives them your description." }
+      ]
+    }
+  }
+}

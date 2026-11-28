@@ -6,7 +6,8 @@
 //
 // crowd: what a crowd costs as it grows. Walkers on loops (50 to 400), standing crowds (200 to 800), a survivor carried
 // into 200 people at 30 m/s, 20 of Cast's cars, three boats and two helicopters (`vessels` runs those by the cars), eight
-// officers firing near a crowd, forty people felling, mining and hunting by a crowd, and a beach day Cast fills itself at
+// officers firing near a crowd, forty people felling, mining and hunting by a crowd, twenty animals among 150 people
+// (`animals` runs it alone), and a beach day Cast fills itself at
 // each level (`levels` runs those alone, `work` the people at work). Each row gives the tick and its creatures, cast and snapshot parts
 // (median and 99th), the share of due updates left out for want of bytes, and the mean ticks between two updates of one
 // moving body as survivor a is sent them. Record results with the machine and its load in planning/quality/performance.md.
@@ -379,6 +380,32 @@ function workers(): CrowdRow {
   return row;
 }
 
+/** Twenty animals of a creature role among 150 people: 130 standing, 20 walking loops, a raptor or a dodo at the heels
+ * of the walkers. */
+function animals(): CrowdRow {
+  const { h, at } = world(4);
+  const cast = h.host.cast.cast, base = cast.scenes.get("cast:beach_crowd")!;
+  benchScene(h, "bench:standing", STANDING);
+  cast.scenes.set("bench:pets", {
+    ...base, id: "bench:pets", name: "bench:pets", choices: undefined, each: undefined, hours: undefined, weight: 0, cooldown: 0, most: 3600, needs: ["walk", "follow", "creature"],
+    roles: [{ role: "walkers", archetypes: ["cast:pedestrian"], count: [20, 20] }, { role: "pets", archetypes: [], creature: { species: ["core:raptor", "core:dodo"], owner: "walkers" }, count: [20, 20] }],
+    script: {
+      walkers: [{ do: "goto", to: { spot: LOOP }, pace: "walk" }, { do: "again", from: 0, times: [999, 999] }, { do: "leave" }],
+      pets: [{ do: "follow", whom: { role: "walkers" }, until: [3000, 3000] }, { do: "goto", to: { role: "walkers" } }, { do: "again", from: 0, times: [999, 999] }, { do: "leave" }],
+    },
+  });
+  const x = at.x + 10, z = at.z + 10;
+  loopSpots(h, x, z, 30, 10);
+  cast.play("bench:standing", { x: at.x + 50, z: at.z + 50 }, { count: 130, now: true });
+  cast.play("bench:pets", { x, z }, { now: true });
+  h.run(CROWD_WARM_S * 1000);
+  const row = measure(h, "20 animals among 150", CROWD_MEASURE_S);
+  const stage = h.host.cast.stage;
+  row.extra = `${[...stage.pids()].filter((p) => stage.isBeast(p)).length} animals, ${stage.count} bodies in all`;
+  h.host.shutdown();
+  return row;
+}
+
 /**
  * A beach day filled by Cast itself at one level: every region about survivor a set to the level, all their places a
  * beach at noon (or a street's sidewalk), the filler bringing people in from out of sight with the walker gate and
@@ -405,8 +432,9 @@ function beachDay(level: number, tag: "beach" | "sidewalk" = "beach"): CrowdRow 
   return row;
 }
 
-/** `levels` alone runs the beach day rows, `work` the people at work, `vessels` the boats and helicopters by the cars. */
-function crowds(levels = false, work = false, sea = false): void {
+/** `levels` alone runs the beach day rows, `work` the people at work, `vessels` the boats and helicopters by the cars,
+ * `animals` the animals among people. */
+function crowds(levels = false, work = false, sea = false, pets = false): void {
   console.log(`crowd: ${CROWD_MEASURE_S} s measured after ${CROWD_WARM_S} s (a beach day after ${BEACH_WARM_S} s). Parts median / 99th ms; late: due updates left out; gap: ticks between two fresh updates of a moving body sent to a; near and walk: Cast's people within ${NEAR_M} m of a`);
   const ms = (v: number[]) => `${quantile(v, 0.5).toFixed(2)} / ${quantile(v, 0.99).toFixed(2)}`;
   console.log(`${"Row".padEnd(24)} ${"tick".padStart(13)} ${"creatures".padStart(13)} ${"cast".padStart(13)} ${"snapshot".padStart(13)} ${"late".padStart(6)} ${"gap".padStart(5)} ${"near".padStart(5)} ${"walk".padStart(5)} ${"KB/s".padStart(6)}`);
@@ -417,6 +445,7 @@ function crowds(levels = false, work = false, sea = false): void {
     return;
   }
   if (work) return print(workers());
+  if (pets) return print(animals());
   const sail = () => {
     const v = vessels();
     if (v) print(v);
@@ -438,11 +467,12 @@ function crowds(levels = false, work = false, sea = false): void {
   sail();
   print(gunfight());
   print(workers());
+  print(animals());
   for (const level of [1, 2, 3, 4]) print(beachDay(level));
 }
 
 const only = process.argv[2];
 console.log(`Cast bench on ${cpus()[0]?.model ?? "?"} x${cpus().length}, ${TICK_RATE} Hz; load ${loadavg().map((n) => n.toFixed(2)).join(" ")}`);
-if (only !== "crowd" && only !== "levels" && only !== "work" && only !== "vessels") beach();
-if (only !== "beach") crowds(only === "levels", only === "work", only === "vessels");
+if (only !== "crowd" && only !== "levels" && only !== "work" && only !== "vessels" && only !== "animals") beach();
+if (only !== "beach") crowds(only === "levels", only === "work", only === "vessels", only === "animals");
 console.log(`load after: ${loadavg().map((n) => n.toFixed(2)).join(" ")}`);

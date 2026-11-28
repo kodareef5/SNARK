@@ -38,6 +38,10 @@ import { hunt } from "./hunt.ts";
 import { butcher } from "./butcher.ts";
 import { sail } from "./sail.ts";
 import { fly } from "./fly.ts";
+import { guard } from "./guard.ts";
+import { sound } from "./sound.ts";
+import { fetch } from "./fetch.ts";
+import { command } from "./command.ts";
 
 export const VERBS: { readonly [K in StepKind]: Verb<StepOf<K>> } = {
   goto,
@@ -75,6 +79,10 @@ export const VERBS: { readonly [K in StepKind]: Verb<StepOf<K>> } = {
   butcher,
   menace,
   rumour,
+  guard,
+  sound,
+  fetch,
+  command,
 };
 
 /** The verb that runs a step; undefined for a kind there is none of. */

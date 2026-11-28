@@ -5,7 +5,7 @@
 // no player is near sleeps in the creature systems; the stage walks it itself then, in a straight line at its pace,
 // since nobody is there to see it. Rules only, a few bodies a tick: never a model call here.
 
-import { beatOf, END, JOINED, leavesOf, type Material, type PinAt, PASSED, stanceOf, stepsOf, traitsFit, WATCHED, type Archetype, type Catalogue, type Next, type Outcome, type Response, type Role, type Roll, type Scene, type SceneIf, type Signal, type Stance, type Step, type Stimulus, type Target, type Way } from "../../shared/cast/catalogue.ts";
+import { beatOf, END, JOINED, leavesOf, PET_REACTIONS, WILD_REACTIONS, type Material, type Order, type PinAt, PASSED, stanceOf, stepsOf, traitsFit, WATCHED, type Archetype, type Catalogue, type Next, type Outcome, type Response, type Role, type Roll, type Scene, type SceneIf, type Signal, type Stance, type Step, type Stimulus, type Target, type Way } from "../../shared/cast/catalogue.ts";
 import { Queue } from "../../shared/cast/queue.ts";
 import type { Character, Part, Story } from "../../shared/cast/state.ts";
 import { Rng } from "../../shared/rng.ts";
@@ -18,7 +18,7 @@ import { gunfight, gunfire, type Foe } from "./gunfire.ts";
 import { ADJUSTER, BOUNTY, CastMenace, FEATURED, FEARED, FILMED, HARASS, HURT, KILL, NAMED, REPORTER, REVENGE, ROB, TALKED, WARY } from "./menace.ts";
 import { VIEW_M } from "./density.ts";
 import { deepen, freshMemory, luckNow, meets, readVar, saw, VARS_MOST } from "./memory.ts";
-import { PACE, SPEED, STEP_MOST, TURN, type Body, type StageApi } from "./verbs/api.ts";
+import { PACE, SPEED, STEP_MOST, TURN, type Body, type Intruder, type StageApi } from "./verbs/api.ts";
 import { verbOf } from "./verbs/index.ts";
 import type { CastPlayer, CastWorld } from "./world.ts";
 
@@ -77,6 +77,15 @@ const DAY_STORIES: [number, number] = [3, 8], DAY_S: [number, number] = [1800, 3
 /** Metres within which people of two sides take each other in, seconds before the same two do again, and the chance two
  * hostile ones meeting play their clash. */
 const SIDE_M = 14, SIDE_AGAIN_S = 90, CLASH_CHANCE = 0.25;
+/** The level an animal of a creature role comes in at, unless its role says. */
+const BEAST_LEVEL: [number, number] = [5, 15];
+/** Seconds an animal heels by its owner, and an owner's command holds unless it says; metres it keeps from whom it heels
+ * or follows by order. */
+const HEEL_S = 12, HEEL_M = 2.5;
+/** Metres a step aimed at the nearest wild creature looks within. */
+const WILD_M = 40;
+/** How much a feeding warms an animal to the one who fed it, and how warm it must be to let that one past its guard. */
+const FED_STANCE = 0.35, FRIEND_STANCE = 0.3;
 /** The scene a call for a friend plays: a friend for anyone, two of its gang for a gang member. */
 export const FRIEND = "cast:friend_comes";
 const BACKUP: Record<string, string> = { "cast:gang_red": "cast:backup_red", "cast:gang_teal": "cast:backup_teal" };
@@ -108,8 +117,9 @@ interface Incident {
 
 /** What the stage asks of the bodies in the world. The server's is server/cast/host.ts; a body is known by its pid. */
 export interface CastBodies {
-  /** A new body for a person at (x, z) facing yaw; its pid, or -1 if there is no room there. */
-  spawn(c: Character, a: Archetype, x: number, z: number, yaw: number): number;
+  /** A new body for a person at (x, z) facing yaw, or for an animal (an archetype of another species) of a level; its
+   * pid, or -1 if there is no room there. */
+  spawn(c: Character, a: Archetype, x: number, z: number, yaw: number, level?: number): number;
   remove(pid: number): void;
   alive(pid: number): boolean;
   at(pid: number): { x: number; y: number; z: number } | null;
@@ -163,6 +173,17 @@ export interface CastBodies {
   carry?: CastCarry;
   /** Hunting wild creatures and butchering them. */
   wild?: CastWild;
+  /** What an animal of a creature role does that a person does not. */
+  beast?: CastBeasts;
+}
+
+/** An animal of a creature role as the stage meets it (server/behavior.ts minds it, server/creatures.ts cues it). */
+export interface CastBeasts {
+  /** Its own call: the client plays its species' roar, or its sound where it has no such move. */
+  sound(pid: number): void;
+  /** The nearest awake creature within r metres of (x, z) that is none of the stage's: a wild one, or with `tames` a
+   * survivor's; its pid, or -1. */
+  near(x: number, z: number, r: number, tames: boolean): number;
 }
 
 /** The gun in a body's hand (server/cast/gunfire.ts runs a gunfight with it). */
@@ -345,6 +366,18 @@ export class CastStage implements Stage {
         if (!this.outcome(b.story!, o, b)) this.advance(b, api.tick);
       },
       incident: (x, z, kind, from) => this.incident(x, z, kind, null, null, { n: 0 }, from),
+      intruder: (b, x, z, r, tames) => this.intruder(b, x, z, r, tames, api.tick, api.players),
+      scare: (o, by) => this.scare(o, by, api.tick),
+      engage: (b, foe) => !("x" in foe) && this.engage(b, foe, api.tick),
+      command: (b, role, what, t, seconds) => {
+        const pets: Body[] = [];
+        for (const p of b.story?.parts ?? []) {
+          const o = p.role === role && p.pid !== undefined && !p.gone ? this.byPid.get(p.pid) : undefined;
+          if (o?.beast) pets.push(o);
+        }
+        const foe = t !== undefined && pets[0] ? this.foe(pets[0], api.tick, api.players, t) : null;
+        return this.command(b, pets, what, foe, seconds, api.tick);
+      },
     });
   }
 
@@ -845,6 +878,10 @@ export class CastStage implements Stage {
         continue;
       }
       const k = s.parts.indexOf(part);
+      const role = sc.roles.find((r) => r.role === part.role);
+      // An animal of a creature role comes in at a level in its range, rolled for this one.
+      const lv = role?.creature?.level ?? BEAST_LEVEL;
+      const level = role?.creature ? lv[0] + new Rng(c.seed).int(lv[1] - lv[0] + 1) : undefined;
       const first = this.steps(s, part.role)[this.next(sc, s, part, -1)] ?? { do: "wait", s: [0, 0] };
       const craft: Craft | null = first.do === "drive" ? "car" : first.do === "sail" ? "boat" : first.do === "fly" ? "air" : null;
       // A few of a role come in together, from one place; a crowd's groups from about the compass.
@@ -853,7 +890,7 @@ export class CastStage implements Stage {
       let at = placed ?? this.entries.get(`${s.id}:${group}`);
       if (!at) {
         const found = (now && !craft ? this.about(s, k) : null) ??
-          (craft === "boat" ? this.hiddenSea(s.x, s.z, players, this.bearing(group)) : craft === "air" ? this.hiddenPad(s.x, s.z, players, this.bearing(group)) : this.hidden(s.x, s.z, players, craft ? 3 : 0.35, this.bearing(group)));
+          (craft === "boat" ? this.hiddenSea(s.x, s.z, players, this.bearing(group)) : craft === "air" ? this.hiddenPad(s.x, s.z, players, this.bearing(group)) : this.hidden(s.x, s.z, players, craft ? 3 : role?.creature ? 1.2 : 0.35, this.bearing(group)));
         if (!found) return;
         this.entries.set(`${s.id}:${group}`, (at = found));
       }
@@ -891,14 +928,14 @@ export class CastStage implements Stage {
       // Never where a player can see (but for an admin's `now`): that place, else a few metres about.
       const hide = !now || car >= 0;
       if (now && car < 0) ({ x, z } = this.about(s, k) ?? { x, z });
-      let pid = hide && this.world.seen(x, z) ? -1 : this.bodies.spawn(c, a, x, z, Math.atan2(s.x - x, s.z - z));
+      let pid = hide && this.world.seen(x, z) ? -1 : this.bodies.spawn(c, a, x, z, Math.atan2(s.x - x, s.z - z), level);
       // No room just there (a bin, a parked car): a few metres about, still out of sight.
       for (let tries = 0; pid < 0 && car < 0 && tries < 4; tries++) {
         const jx = at.x + this.rng.range(-6, 6), jz = at.z + this.rng.range(-6, 6);
         if (hide && this.world.seen(jx, jz)) continue;
         x = jx;
         z = jz;
-        pid = this.bodies.spawn(c, a, x, z, Math.atan2(s.x - x, s.z - z));
+        pid = this.bodies.spawn(c, a, x, z, Math.atan2(s.x - x, s.z - z), level);
       }
       if (pid < 0) {
         if (car >= 0) this.bodies.removeCar(car);
@@ -914,6 +951,7 @@ export class CastStage implements Stage {
       if (car >= 0) this.bodies.board(pid, car);
       const b = body(pid, c, car, x, z, tick, this.world.rate);
       if (craft) b.craft = craft;
+      if (role?.creature) b.beast = { tame: role.creature.tame !== false, owner: role.creature.owner ?? null };
       fresh(b, s, part);
       this.equip(b, s, part.role);
       this.byPid.set(pid, b);
@@ -1057,6 +1095,7 @@ export class CastStage implements Stage {
   private release(b: Body): void {
     b.story = null;
     b.part = null;
+    b.order = null;
     b.begun = false;
     b.out = false;
   }
@@ -1586,6 +1625,14 @@ export class CastStage implements Stage {
         this.quit(b);
       }
     }
+    // What its owner told it comes before its own steps, which begin again after.
+    if (b.order) {
+      if (tick < b.order.until && this.obey(b, b.order, tick)) return;
+      if (b.order.what === "attack") this.bodies.calm(b.pid);
+      b.order = null;
+      b.begun = false;
+      this.stand(b);
+    }
     const st = this.stepOf(b);
     if (!st) {
       // Through its beat's script: it stands and waits for the story's next beat.
@@ -1691,7 +1738,21 @@ export class CastStage implements Stage {
    * been cast for it, and never one spared), the culprit (at hostility 1), or for the place or a spot, that point.
    */
   private foe(b: Body, tick: number, players: readonly StagePlayer[], t: Target): Foe | null {
+    const f = this.foeFor(b, tick, players, t);
+    // An animal goes for a survivor only in a hostile scene, never for one spared.
+    if (b.beast && f && "player" in f && !this.bites(b, f.player, tick)) {
+      b.first.delete(f.player);
+      return null;
+    }
+    return f;
+  }
+
+  private foeFor(b: Body, tick: number, players: readonly StagePlayer[], t: Target): Foe | null {
     const s = b.story!;
+    if (t === "wild") {
+      const at = this.bodies.at(b.pid), w = at ? (this.bodies.beast?.near(at.x, at.z, WILD_M, false) ?? -1) : -1;
+      return w >= 0 ? { pid: w } : null;
+    }
     if (t === "player") {
       if (this.cast.settings.hostility < 2) return null;
       const at = this.bodies.at(b.pid);
@@ -1718,7 +1779,7 @@ export class CastStage implements Stage {
   /** Goes for a foe: with the gun in its hand when it has rounds and the foe is past its fists' reach, else with fists. */
   private engage(b: Body, foe: { pid: number } | { player: string }, tick: number): boolean {
     const spared = "player" in foe && this.cast.spared(foe.player, tick);
-    const held = this.cast.settings.hostility >= 1 && !spared ? this.bodies.gun?.held(b.pid) : null;
+    const held = this.cast.settings.hostility >= 1 && !spared && !b.beast ? this.bodies.gun?.held(b.pid) : null;
     const at = this.bodies.at(b.pid), m = held && this.bodies.gun!.mark(foe);
     if (held && m && at && held.loaded + held.carried > 0 && Math.hypot(m.x - at.x, m.z - at.z) > FIST_M) {
       if (this.bodies.fighting(b.pid)) this.bodies.calm(b.pid);
@@ -1756,7 +1817,146 @@ export class CastStage implements Stage {
       if (harm || !p) this.respond(b, harm ? "attacked" : "harassed", who, tick, at, true);
       else this.pestered(b, p, tick, at);
     }
+    // An owner struck: its animals go for whoever did it, as their scene allows, else come to its side.
+    const pets = harm && !b.beast ? this.petsOf(b) : [];
+    const foe: Foe | null = p ? { player: p.name } : from >= 0 ? { pid: from } : null;
+    if (pets.length && !this.command(b, pets, "attack", foe, FIGHT_MOST, tick)) this.command(b, pets, "follow", null, HEEL_S, tick);
     this.signal(s, `${harm ? "attacked" : "harassed"}:${b.part.role}`, p?.name ?? null);
+  }
+
+  // --- Animals of creature roles -----------------------------------------------------------------------------------
+
+  /** Whether a body is an animal of a creature role. */
+  isBeast(pid: number): boolean {
+    return !!this.byPid.get(pid)?.beast;
+  }
+
+  /** Whether an animal may go for a survivor: only in a hostile scene, at hostility 2, and never one spared. */
+  private bites(b: Body, player: string, tick: number): boolean {
+    const sc = b.story ? this.cast.scenes.get(b.story.scene) : undefined;
+    return !!sc?.hostile && this.cast.settings.hostility >= 2 && !this.cast.spared(player, tick);
+  }
+
+  /** The first body of the role an animal belongs to, in its story; null for none. */
+  private ownerOf(b: Body): Body | null {
+    const s = b.story, role = b.beast?.owner;
+    if (!s || !role) return null;
+    for (const p of s.parts) if (p.role === role && p.pid !== undefined && !p.gone) return this.byPid.get(p.pid) ?? null;
+    return null;
+  }
+
+  /** The animals in a body's story that belong to its role. */
+  private petsOf(b: Body): Body[] {
+    const s = b.story, role = b.part?.role, out: Body[] = [];
+    if (!s || !role) return out;
+    for (const p of s.parts) {
+      const o = p.pid !== undefined && !p.gone ? this.byPid.get(p.pid) : undefined;
+      if (o?.beast?.owner === role) out.push(o);
+    }
+    return out;
+  }
+
+  /** An owner tells its animals what to do for `seconds`: follow it, stay, or go for a foe (as its scene allows). */
+  private command(b: Body, pets: readonly Body[], what: Order, foe: Foe | null, seconds: number, tick: number): number {
+    let n = 0;
+    for (const o of pets) {
+      if (what === "attack" && (!foe || "x" in foe || ("player" in foe && !this.bites(o, foe.player, tick)))) continue;
+      o.aside = 0;
+      o.order = { what, by: b.pid, foe, until: tick + Math.round(seconds * this.world.rate), begun: false };
+      n++;
+    }
+    return n;
+  }
+
+  /** Does what its owner told it this turn; false once there is nothing more to do (its foe down, its leader gone). */
+  private obey(b: Body, o: NonNullable<Body["order"]>, tick: number): boolean {
+    const at = this.bodies.at(b.pid);
+    if (!at) return false;
+    if (o.what === "stay") {
+      if (!o.begun) this.stand(b);
+      o.begun = true;
+      return true;
+    }
+    if (o.what === "attack") {
+      if (!o.foe || "x" in o.foe) return false;
+      if (!o.begun) {
+        o.begun = true;
+        return this.engage(b, o.foe, tick);
+      }
+      return this.bodies.fighting(b.pid);
+    }
+    const lead = this.bodies.alive(o.by) ? this.bodies.at(o.by) : null;
+    if (!lead) return false;
+    const d = Math.hypot(lead.x - at.x, lead.z - at.z);
+    if (d <= HEEL_M + 0.5) {
+      if (!o.begun) this.stand(b);
+      o.begun = true;
+      this.bodies.face(b.pid, lead.x, lead.z);
+      return true;
+    }
+    o.begun = false;
+    b.tx = lead.x + ((at.x - lead.x) / d) * HEEL_M;
+    b.tz = lead.z + ((at.z - lead.z) / d) * HEEL_M;
+    this.walk(b, d > 8 ? PACE.run : PACE.walk);
+    this.carry(b, PACE.run);
+    return true;
+  }
+
+  /**
+   * Whom an animal guarding (x, z) should drive off within r metres: a survivor (bitten only as its scene allows, and not
+   * one it knows as a friend), one of the stage's people of another story, a wild creature, or with `tames` a survivor's.
+   */
+  private intruder(b: Body, x: number, z: number, r: number, tames: boolean, tick: number, players: readonly StagePlayer[]): Intruder | null {
+    let best: Intruder | null = null, bestD = r;
+    for (const p of players) {
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d >= bestD || (b.c.relations[p.name]?.stance ?? 0) >= FRIEND_STANCE) continue;
+      best = { foe: { player: p.name }, x: p.x, z: p.z, bite: this.bites(b, p.name, tick), body: null };
+      bestD = d;
+    }
+    for (const o of this.byPid.values()) {
+      if (o === b || o.storyId === b.storyId || o.beast || o.car >= 0 || o.passenger) continue;
+      const at = this.bodies.at(o.pid);
+      const d = at ? Math.hypot(at.x - x, at.z - z) : Infinity;
+      if (d < bestD) (best = { foe: { pid: o.pid }, x: at!.x, z: at!.z, bite: false, body: o }), (bestD = d);
+    }
+    const w = this.bodies.beast?.near(x, z, bestD, tames) ?? -1;
+    const at = w >= 0 ? this.bodies.at(w) : null;
+    if (at && !this.byPid.has(w)) best = { foe: { pid: w }, x: at.x, z: at.z, bite: true, body: null };
+    return best;
+  }
+
+  /** One of the stage's people takes fright at an animal coming at it, by its table. */
+  private scare(o: Body, by: Body, tick: number): void {
+    const at = this.bodies.at(o.pid), from = this.bodies.at(by.pid);
+    if (!at || !from || !o.story || !o.part || o.fleeing || o.aside > tick) return;
+    this.respond(o, "danger", { name: "", x: from.x, z: from.z, pid: by.pid }, tick, at, true);
+  }
+
+  /**
+   * A survivor fed one of the stage's animals from its hand: it takes to the player, turns to it and calls, and its story
+   * hears `fed:<role>`. False for a body that is no animal of the stage's.
+   */
+  fed(pid: number, player: string): boolean {
+    const b = this.byPid.get(pid);
+    if (!b?.beast) return false;
+    const tick = this.world.tick();
+    this.cast.people.met(b.c, player, FED_STANCE, `${player} fed me`, tick);
+    const at = this.bodies.at(pid), p = this.world.players().find((q) => q.name === player);
+    if (at && p && b.aside <= tick && !b.order) {
+      this.stand(b);
+      this.bodies.face(pid, p.x, p.z);
+      this.bodies.beast?.sound(pid);
+      b.aside = tick + 2 * this.world.rate;
+    }
+    const s = b.story;
+    if (s && b.part) {
+      if (!s.engaged.includes(player)) s.engaged.push(player);
+      s.importance = Math.min(1, s.importance + 0.1);
+      this.cast.engaged(s);
+      this.signal(s, `fed:${b.part.role}`, player);
+    }
+    return true;
   }
 
   /** One of the stage's people killed a survivor: its story hears of it. */
@@ -1795,6 +1995,8 @@ export class CastStage implements Stage {
       if (b.noticed.has(inc.id)) continue;
       b.noticed.add(inc.id);
       if (inc.story !== null && inc.story === b.storyId) continue;
+      // People running past are no trouble to an animal: it answers shots, fights and beasts.
+      if (b.beast && inc.kind === "panic") continue;
       if (Math.hypot(at.x - inc.x, at.z - inc.z) > REACH[inc.kind]) continue;
       if (!b.story || !b.part || b.fleeing || b.fleeAfter) {
         // Already on its way out: it hurries.
@@ -2166,6 +2368,10 @@ export class CastStage implements Stage {
       return { x: best.x + ((at.x - best.x) / d) * 2.5, z: best.z + ((at.z - best.z) / d) * 2.5 };
     }
     if (t === "out") return this.hidden(at.x, at.z, players) ?? at;
+    if (t === "wild") {
+      const w = this.bodies.beast?.near(at.x, at.z, WILD_M, false) ?? -1;
+      return (w >= 0 ? this.bodies.at(w) : null) ?? { x: s.x, z: s.z };
+    }
     if ("role" in t) {
       for (const p of s.parts) {
         if (p.role !== t.role || p.pid === undefined) continue;
@@ -2237,7 +2443,8 @@ export class CastStage implements Stage {
   private respond(b: Body, on: Stimulus, p: StagePlayer, tick: number, at: { x: number; z: number }, urgent = false, inc?: Incident): void {
     if (urgent) b.lastReact = -Infinity;
     const a = this.cast.people.archetype(b.c.archetype)!;
-    const table = this.cat.reactions.find((t) => t.id === a.reactions);
+    const tableId = b.beast ? (b.beast.tame ? PET_REACTIONS : WILD_REACTIONS) : a.reactions;
+    const table = this.cat.reactions.find((t) => t.id === tableId);
     // Rows for a known menace are read only for a player people here know of; rows for a standing, for one of a side.
     const known = p.name && table?.rows.some((r) => r.menace !== undefined && r.on === on) ? this.menace.known(p.name, at.x, at.z, b.c.relations[p.name]?.stance) : 0;
     const standing = p.name && a.faction && table?.rows.some((r) => r.standing !== undefined && r.on === on) ? this.menace.standing(p.name, a.faction) : 0;
@@ -2355,10 +2562,26 @@ export class CastStage implements Stage {
         }
         this.watch(b, tick, at, inc ? { x: inc.x, z: inc.z } : p, WATCH_M);
         break;
+      case "heel": {
+        // An animal runs to its owner's side and keeps by it a while; one with no owner about runs, or looks.
+        const owner = this.ownerOf(b);
+        if (!owner) return this.act(b, b.beast?.tame === false ? "flee" : "glance", line, p, tick, at, inc, on);
+        this.bodies.calm(b.pid);
+        b.order = { what: "follow", by: owner.pid, foe: null, until: tick + Math.round(HEEL_S * this.world.rate), begun: false };
+        break;
+      }
+      case "sound":
+        this.stand(b);
+        this.bodies.face(b.pid, p.x, p.z);
+        this.bodies.beast?.sound(b.pid);
+        aside(2);
+        break;
       case "fight": {
         // Goes for the survivor who did it, or the beast or person that did, unless the server wants no fights at all; a
         // fight breaks off as a scene's does. An officer never turns on another.
         const foe = p.name ? { player: p.name } : p.pid !== undefined && !(b.c.archetype === "cast:cop" && this.copPid(p.pid)) ? { pid: p.pid } : null;
+        // An animal goes for a survivor only as its scene allows: else it runs to its owner, or away.
+        if (b.beast && p.name && !this.bites(b, p.name, tick)) return this.act(b, b.beast.tame && this.ownerOf(b) ? "heel" : "flee", undefined, p, tick, at, inc, on);
         if (this.cast.settings.hostility >= 1 && foe && this.engage(b, foe, tick)) {
           aside(FIGHT_MOST);
           break;
@@ -2602,6 +2825,7 @@ function fresh(b: Body, s: Story, part: Part): void {
   b.waiting = false;
   b.hurry = false;
   b.gun = null;
+  b.order = null;
   b.stareSince.clear();
   b.px = s.x;
   b.pz = s.z;
@@ -2620,7 +2844,7 @@ function describe(r: Response): string {
   return {
     ignore: "ignored them", watch: "watched from a way off", glance: "looked over", wave: "waved back", step_aside: "stepped aside", say: "answered", flee: "ran", cower: "cowered",
     fight: "squared up", call_cop: "called the police", beg: "begged", bargain: "paid them off", surrender: "gave up what I had", play_dead: "played dead", call_friend: "called a friend",
-    film: "filmed them", fight_well: "stood up to them", run_to_cop: "ran to the police",
+    film: "filmed them", fight_well: "stood up to them", run_to_cop: "ran to the police", heel: "ran to my owner", sound: "called out",
   }[r];
 }
 
