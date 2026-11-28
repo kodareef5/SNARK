@@ -158,7 +158,7 @@ export const HELI_PRICES = { ...PRICES, every: 9, horizon: 0 };
 
 /** The pace a course of a helicopter of envelope `e` is planned through its gates at, as the pilot of traits `tr` wishes. */
 export function gatePace(e: HeliEnvelope, tr: Traits = EVEN): number {
-  return e.top * scaled(GATE_SHARE, tr.pace, 0.75, 1.3);
+  return e.top * scaled(GATE_SHARE, tr.pace, 0.75, 1.15);
 }
 
 /**
