@@ -9,7 +9,7 @@
 // --orbit ROUND,DOWN,NOTCHES with --ride or --fight draws the scene from the orbit camera, swung round by degrees (tools/snap/orbit.ts).
 // --flight draws the pteranodon ridden through a flight, a picture at each moment (tools/snap/flight.ts), with --each DIR each on its own too.
 // --hud MODE draws the HUD or one of its screens in the whole client (tools/snap/hud.ts).
-// --blast LOOK (--surface WHAT, --at MS,MS) draws a blast at moments after it went off, and --rocket a rocket in flight (tools/snap/blast.ts).
+// --blast LOOK (--surface WHAT, --at MS,MS) draws a blast at moments after it went off, --rocket a rocket in flight and --bolt a plasma bolt leaving its gun (tools/snap/blast.ts).
 // --fire draws a lit campfire and burning hulls from near, farther, far off and over them (tools/snap/fires.ts).
 // --strikes fists|hatchet|pick draws a blow as a sheet of its moments (tools/snap/strikes.ts).
 
@@ -1161,7 +1161,7 @@ if (import.meta.main) {
     const i = args.indexOf("--" + name);
     return i >= 0 ? args[i + 1] : undefined;
   };
-  if (args.includes("--blast") || args.includes("--rocket")) {
+  if (args.includes("--blast") || args.includes("--rocket") || args.includes("--bolt")) {
     blastSnap(args, arg, provingView);
     process.exit(0);
   }
