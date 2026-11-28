@@ -1,5 +1,4 @@
-// A tower as the ruins lay it (tools/mapworld/ruin-layouts.ts): nothing of its top floats near or far, no storey of it
-// stands open all round, and a failed bay's roof is held by a bay beside it.
+// Towers as the ruins lay them (tools/mapworld/ruin-layouts.ts): what holds their tops up, near and far.
 
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";

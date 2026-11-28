@@ -168,7 +168,8 @@ export function stack(m: Mason, tiles: Tile[], bay: number, height: number, rule
       };
       // Beside a failure, on the storeys the gap is: the bay next to it stripped to its columns, its balcony and its wall
       // fallen and its slab's edge sagging into the gap, and the bay beyond bare of its balcony, so the band ends there.
-      const flats = grammar?.floor === "zbalc" && !end;
+      // A wall onto a hanging or burnt bay is the gap's own side, and stands whole.
+      const flats = grammar?.floor === "zbalc" && !end && !hollow;
       const stripped = (level: number): boolean => flats && level > 0 && (goneAt(1, level) || goneAt(-1, level));
       const bandEnds = (level: number): boolean => flats && (stripped(level) || goneAt(2, level) || goneAt(-2, level));
       const chipped = notched || !damaged.has(t) && mode !== "lost-top" && bay === 8 && opts.detail < 2 && crown?.kind !== "screen" && (besideFall || hash3(opts.seed + 113, t.i * 4 + side, t.j) % (deck ? 3 : 4) === 0);
@@ -270,7 +271,7 @@ export function stack(m: Mason, tiles: Tile[], bay: number, height: number, rule
         // A lobby's door has its frame, step and canopy. A lane's other outer sides are open bays too, and ways to its
         // doors cross them, but they are no doors: no approach is laid to one, so none is marked as one.
         if (grammar?.ground === "zlobby" && level === 0 && (doorBay(t, dx, dz) || fronted) && !broken && !party) facade(m, "zentry", u, h, v, side, rule.finish);
-        // Over the walked storeys only the outlook's bays open: windows besides would open most of that storey.
+        // On the storey over the walked ones only the outlook's bays open: windows as well would open most of it.
         const opening = !party && (outlook || form.shell === "open" || !lookout && (t.i + t.j + side + level) % form.windowEvery === 0);
         if (burnt) {
           m.put(bay === 8 ? "beam8" : "beam4", u, h + 3.7, v, "concrete", turn);
@@ -889,16 +890,15 @@ function vault(m: Mason, tiles: Tile[], op: Op, rule: Rule, spring: number): voi
 
 function compose(m: Mason, tiles: Tile[], rule: Rule, opts: LayoutOptions, composition: Composition): void {
   const inRect = (t: Tile, rect: number[]): boolean => t.u >= rect[0]! && t.v >= rect[1]! && t.u <= rect[2]! && t.v <= rect[3]!;
-  const storeys = (op: Op): number => Math.max(4, (op.height ?? rule.height) + (op.offset ?? 0));
-  // A lost top cuts each stack (cutHeight). What stood over the tallest comes down onto it by what that lost, and what
-  // stood on the storeys it lost goes with them.
-  const tallest = Math.max(0, ...composition.operations.map((op) => (op.op === "tower" ? rule.height : op.op === "stack" ? storeys(op) : 0)));
+  const heightOf = (op: Op): number => Math.max(4, (op.height ?? rule.height) + (op.offset ?? 0));
+  // What stood over the tallest stack comes down by what its lost top took; what stood on the lost storeys goes.
+  const tallest = Math.max(0, ...composition.operations.map((op) => (op.op === "tower" ? rule.height : op.op === "stack" ? heightOf(op) : 0)));
   const cut = cutHeight(rule, tallest), drop = tallest - cut;
   /** The height of what stood at `y` once the top is lost; on the lost storeys, null if it `goes`, else the cut. */
   const after = (y: number, goes = false): number | null => (y >= tallest ? y - drop : y <= cut ? y : goes ? null : cut);
   for (const op of composition.operations) {
     const selected = tiles.filter((t) => (!op.rect || inRect(t, op.rect)) && (!op.exclude || !inRect(t, op.exclude)));
-    if (op.op === "stack") stack(m, selected, 8, storeys(op), { ...rule, form: op.form ?? rule.form, feature: op.feature ?? rule.feature }, { ...opts, playable: op.playable ?? opts.playable, coreU: op.coreU }, 0, op.hall);
+    if (op.op === "stack") stack(m, selected, 8, heightOf(op), { ...rule, form: op.form ?? rule.form, feature: op.feature ?? rule.feature }, { ...opts, playable: op.playable ?? opts.playable, coreU: op.coreU }, 0, op.hall);
     if (op.op === "tower") tower(m, tiles, rule, opts);
     if (op.op === "arena") arena(m, tiles, rule, opts);
     if (op.op === "parts" || op.op === "front") {
