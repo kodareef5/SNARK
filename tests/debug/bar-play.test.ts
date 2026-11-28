@@ -367,10 +367,10 @@ test("one hitch tells one story: on the timeline, in the Frame tab, in its pictu
     const names = perf.spans.names as string[], slowest = perf.spans.slowest[0];
     expect(slowest.ms[names.indexOf("dash")]).toBeGreaterThan(55);
     expect(Math.abs(slowest.at - report.chosen.at)).toBeLessThan(100);
-    // Each record says what part of the capture it holds; the slots' ring holds less than the capture.
+    // Each record says what part of the capture it holds; the frame ring and the span ring both hold all 36 s of this one.
     expect(perf.window).toEqual({ from: expect.any(Number), to: report.ms });
     expect(perf.window.from).toBeLessThan(100);
-    expect(perf.spans.from).toBeGreaterThan(0);
+    expect(perf.spans.from).toBeLessThan(100);
     expect(events.window).toEqual({ from: 0, to: report.ms });
     // The socket's whole seconds lie inside the capture, and its rates are over them.
     expect(net.window.to - net.window.from).toBe(net.seconds * 1000);

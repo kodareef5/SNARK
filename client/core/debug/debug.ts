@@ -14,9 +14,9 @@ import { EV_ASSET, EV_CORRECTION, EV_ERROR, EV_GAP, EV_GOVERNOR, EV_JUMP, EV_TAS
 import { LogRing, SOURCE_GAME, SOURCE_PAGE, SOURCE_SERVER } from "./log.ts";
 import { NetLog, bodyClass } from "./net.ts";
 import type { DebugPort, LongFrame, PageLine } from "./port.ts";
-import { C, CELLS, FLAG_AFTER_SHOT, FLAG_SHOT, PerfRing } from "./ring.ts";
+import { C, CAPTURE_MS, CELLS, FLAG_AFTER_SHOT, FLAG_SHOT, PerfRing } from "./ring.ts";
 import { FrameSampler, type FrameExtra } from "./sample.ts";
-import { CAPTURE_MS, FULL_QUALITY, FULL_WIDE, captureHead, saveCapture } from "./save.ts";
+import { FULL_QUALITY, FULL_WIDE, captureHead, saveCapture } from "./save.ts";
 import { ShotRing, type ShotPose } from "./shots.ts";
 import { LANE_FRAME, MOST_SLOTS, SpanFrame, SpanRing } from "./spans.ts";
 import { D_BAR, D_BADGE, D_BAD, D_DRAWER, D_FAINT, D_GOOD, D_NUM, D_NUM_DIM, D_TAB, D_TAB_ON, D_WARN, FILL_RULE } from "./styles.ts";

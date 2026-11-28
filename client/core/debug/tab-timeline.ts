@@ -7,7 +7,7 @@ import type { DebugBar } from "./debug.ts";
 import type { Draw } from "./draw.ts";
 import { EVENT_COLOURS, EVENT_NAMES, EV_ERROR, EV_STALL, eventSize, type LagEvent } from "./events.ts";
 import { Paint } from "./paint.ts";
-import { C, CELLS, FLAG_AFTER_SHOT, FLAG_SHOT, FRAME_SLOTS, LATE, S_FRAMES, S_LATE, S_SUM, S_WORST } from "./ring.ts";
+import { C, CELLS, FLAG_AFTER_SHOT, FLAG_SHOT, LATE, S_FRAMES, S_LATE, S_SUM, S_WORST } from "./ring.ts";
 import { ACCENT, BAD, D_BUTTON, D_DIM, D_FAINT, D_MONO, D_MONO_BAD, D_MONO_DIM, D_TEXT, D_WELL, FILL_RULE, INK_FAINT, WARN, opaque, WELL } from "./styles.ts";
 import { TAB_ACT, type Press, type Tab } from "./tab.ts";
 import { ago, ms, share } from "./words.ts";
@@ -151,19 +151,13 @@ export class TimelineTab implements Tab {
     p.size(w, h);
     p.clear(WELL);
     const from = t * 1000, to = from + 1000;
-    // Every frame the record still holds, back to the second chosen.
-    let n = 0;
-    for (let back = 0; back < FRAME_SLOTS; back++) {
-      const k = perf.row(back);
-      if (k < 0 || perf.at[k]! < from) break;
-      if (perf.at[k]! < to) n++;
-    }
+    // The frames of the second, where the ring still holds them: `after` frames are newer than it.
+    const after = perf.since(to), n = perf.since(from) - after;
     const colW = n > 0 ? Math.min(12, w / n) : 1, room = h - 4;
     let c = n - 1;
-    for (let back = 0; back < FRAME_SLOTS && c >= 0; back++) {
+    for (let back = after; c >= 0; back++) {
       const k = perf.row(back);
-      if (k < 0 || perf.at[k]! < from) break;
-      if (perf.at[k]! >= to) continue;
+      if (k < 0) break;
       const v = perf.cells[k * CELLS + C.interval]!, flags = perf.cells[k * CELLS + C.flags]!;
       const bh = Math.min(room, (v / top) * room), colour = v > 50 ? BAD : v > LATE * target ? WARN : ACCENT;
       p.rect(c * colW + 0.5, h - bh, Math.max(1, colW - 1), bh, opaque(colour, (flags & (FLAG_SHOT | FLAG_AFTER_SHOT)) !== 0 ? 120 : 255));

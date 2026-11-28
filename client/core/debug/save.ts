@@ -10,11 +10,9 @@ import { SOURCE_NAMES, ALL_SOURCES, SOURCE_SERVER, type LogLine } from "./log.ts
 import { aimOf, pageOf, placeOf, settingsOf, skyOf, survivorOf, viewOf } from "./place.ts";
 import type { Picture } from "./port.ts";
 import type { ShotPose } from "./shots.ts";
-import { FRAME_FIELDS, SECOND_FIELDS } from "./ring.ts";
+import { CAPTURE_MS, FRAME_FIELDS, SECOND_FIELDS } from "./ring.ts";
 import { LANE_FRAME, MOST_SLOTS, SpanFrame } from "./spans.ts";
 
-/** How far back a capture reaches, in ms; frames are kept one by one for the last FRAMES_MS of it. */
-export const CAPTURE_MS = 180_000;
 /** The full picture's widest and its JPEG quality. */
 export const FULL_WIDE = 2560, FULL_QUALITY = 0.85;
 /** The slowest frames whose times by slot a capture keeps. */

@@ -30,8 +30,8 @@ export const BEFORE_MS = 30_000;
 /** Lines the owner may type into a note, and characters a line. */
 export const TEXT_LINES_MOST = 100;
 export const TEXT_CHARS_MOST = 500;
-/** Rows of a performance record by the frame and by the second, at most, and the slots of a frame's times. */
-export const FRAME_ROWS_MOST = 8192;
+/** The most frame rows a performance record holds (a 180 s capture at 144 fps is 25,920), second rows, and slots in a frame. */
+export const FRAME_ROWS_MOST = 32_768;
 export const SECOND_ROWS_MOST = 900;
 const SLOTS_MOST = 256;
 

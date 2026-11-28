@@ -234,3 +234,13 @@ test("a frame keeps its time on the frame clock, and the frames since a time are
   ring.close(new Float64Array(5), null);
   expect(ring.when[ring.row(0)]).toBe(77);
 });
+
+test("the span ring holds a minute at 120 fps", () => {
+  const ring = new SpanRing(clock()), step = 1000 / 120, frames = 120 * 100;
+  for (let k = 0; k < frames; k++) {
+    ring.begin(k);
+    ring.close(new Float64Array(5), null, k * step);
+  }
+  const latest = (frames - 1) * step;
+  expect(ring.since(latest - 60_000)).toBeGreaterThanOrEqual(60 * 120);
+});
