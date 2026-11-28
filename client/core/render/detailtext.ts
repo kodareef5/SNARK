@@ -468,6 +468,8 @@ void main() {
     return;
   }
   if (vFlags == ${DETAIL_GLASS}u) {
+    float line = dot(vA.rg, vec2(255.0, 65280.0));
+    if (line > 0.5 && -1000.0 * vRel.y > line - 1.0) discard;
     vec3 eye = -normalize(vRel);
     float nv = dot(vNormal,eye), edge = pow(1.0-min(1.0,abs(nv)),3.0);
     float reflected = min(0.86,(nv < 0.0 ? 0.014+0.09*edge : 0.07+0.74*edge)*(1.0+0.45*fStreetLook.x));

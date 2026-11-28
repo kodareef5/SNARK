@@ -1664,6 +1664,7 @@ export class Rasterizer {
               continue;
             }
             if (flags === DETAIL_GLASS) {
+              if (a > 0 && -ry * 1000 > a - 1) continue;
               const dist = Math.hypot(rx,ry,rz), vx = -rx/dist, vy = -ry/dist, vz = -rz/dist;
               const nv = nx*vx + ny*vy + nz*vz;
               paneOptics(nv, cy, grey, p.frame[FRAME.streetLook]!, optics);
