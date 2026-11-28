@@ -121,6 +121,12 @@ th { color: var(--dim); font-weight: 650; font-size: .78rem }
 .cast-page .knobs { display: grid; grid-template-columns: auto minmax(44px,1fr) auto; gap: 6px }
 .cast-page canvas { display: block; width: 100%; max-height: 360px; object-fit: contain; background: #18314a }
 .cast-page .person { border-bottom: 1px solid var(--edge); padding-block: 8px }
+.cast-page .readout p { margin-block: 4px }
+.cast-page .cast-map { display: grid; grid-template-columns: minmax(0,3fr) minmax(0,2fr); gap: 16px; align-items: start }
+.cast-page #map { aspect-ratio: 1; max-height: none; height: auto; cursor: crosshair }
+.cast-page .levels { display: flex; flex-wrap: wrap; gap: 6px }
+.cast-page .key { display: grid; gap: 4px; margin-top: 10px; font-size: .85rem }
+.cast-page .key i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px }
 .first-frame-page .glass,.board-page .card { overflow-x: auto }
 .first-frame-page .bar { position: relative; display: flex; gap: 0; flex-wrap: nowrap; height: 18px; background: #e1e9f0; overflow: hidden; border-radius: 3px }
 .first-frame-page .bar i { display: block; height: 100% }
@@ -155,7 +161,7 @@ th { color: var(--dim); font-weight: 650; font-size: .78rem }
 .board-page code { color: var(--dim); font-size: .8em }
 .board-page .cue-group > h2 { margin-top: 22px }
 @media(max-width:900px) {
-  .loadout-editor,.cast-page { grid-template-columns: 1fr }
+  .loadout-editor,.cast-page,.cast-page .cast-map { grid-template-columns: 1fr }
 }
 @media(max-width:540px) {
   .settings-page .group .row,.board-page .occ { grid-template-columns: 1fr }

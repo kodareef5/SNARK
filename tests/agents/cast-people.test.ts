@@ -92,7 +92,6 @@ test("a role's named person wears its admin outfit with its edition and dye", ()
     const { marisol, edition, person } = stock(h);
     expect(castAct(h.host, { op: "role", scene: "cast:cart_queue", role: "vendor", person: marisol })).toBe("");
     expect(castAct(h.host, { op: "role", scene: "cast:cart_queue", role: "vendor", person: 404 })).toContain("no person 404");
-    h.host.cast.cast.settings.maxPerPlayer = 30;
     expect(castAct(h.host, { op: "spawn", scene: "cast:cart_queue" })).toBe("");
     const story = [...h.host.cast.cast.stories.values()].find((s) => s.scene === "cast:cart_queue")!;
     const part = story.parts.find((p) => p.role === "vendor")!;

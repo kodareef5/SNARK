@@ -62,6 +62,11 @@ export class Spots {
     return got;
   }
 
+  /** The regions whose spots have been read, by index. */
+  regionsRead(): number[] {
+    return [...this.byRegion.keys()];
+  }
+
   /** Spots in the region with any of the tags, as indices. */
   tagged(region: number, tags: readonly string[]): number[] {
     return this.in(region).filter((i) => this.all[i]!.tags.some((t) => tags.includes(t)));

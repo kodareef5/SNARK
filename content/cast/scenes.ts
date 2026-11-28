@@ -156,6 +156,27 @@ export const SCENES: Scene[] = [
     tags: ["crowd", "calm"], needs: ["walk", "emote", "speech"], weight: 1, hours: [[9, 19]], cooldown: 1800, most: 900,
   },
   {
+    id: "cast:street_crowd", name: "People about", about: "Passers-by about a stretch of street: on a phone, chatting, waiting for someone, looking in a window; at night some dance and laugh. Each does a few things and moves on.",
+    roles: [{ role: "people", archetypes: FOLK, count: [4, 40] }], place: { tags: ["sidewalk", "storefront", "corner", "plaza"] },
+    script: {
+      people: [
+        { do: "goto", to: "slot", pace: "stroll" },
+        { do: "emote", emote: "phone", s: [15, 45], when: { doing: "phone" } },
+        { do: "emote", emote: "talk", s: [10, 30], when: { doing: "chat" } }, { do: "emote", emote: "laugh", when: { doing: "chat" } },
+        { do: "emote", emote: "check_wrist", when: { doing: "wait" } }, { do: "emote", emote: "cross_arms", s: [10, 25], when: { doing: "wait" } },
+        { do: "emote", emote: "point", when: { doing: "browse" } }, { do: "emote", emote: "think", when: { doing: "browse" } }, { do: "wait", s: [6, 14], when: { doing: "browse" } },
+        { do: "emote", emote: "point", when: { vibe: "shopping" } },
+        { do: "emote", emote: "groove", s: [15, 40], when: { vibe: "night" } }, { do: "emote", emote: "laugh", when: { vibe: "night" } },
+        { do: "wait", s: [4, 12] },
+        { do: "again", from: 1, times: [2, 5] },
+        { do: "leave", pace: "stroll" },
+      ],
+    },
+    choices: { vibe: ["day", "night", "shopping"], doing: ["phone", "chat", "wait", "browse"] },
+    each: { doing: [{ option: "phone", w: 3 }, { option: "chat", w: 3, if: { social: 0.45 } }, { option: "wait", w: 2 }, { option: "browse", w: 2 }] },
+    tags: ["crowd", "calm", "social"], needs: ["walk", "emote"], weight: 1, cooldown: 120, most: 600,
+  },
+  {
     id: "cast:flash_mob", name: "Flash mob", about: "Strangers drift into a plaza, then all at once break into the same dance, cheer, and scatter.",
     roles: [{ role: "dancers", archetypes: ["cast:pedestrian", "cast:tourist", "cast:beachgoer", "cast:worker"], count: [8, 24] }], place: { tags: ["plaza", "beach", "landmark"] },
     script: {

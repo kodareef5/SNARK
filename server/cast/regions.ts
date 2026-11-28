@@ -12,8 +12,8 @@ const RISE_S = 600, FADE_S = 6 * 3600;
 /** Seconds each pace lasts, as [least, most] at spikiness 0; spikiness lengthens relax and shortens the rest. */
 const PACE_S: Record<Pace, [number, number]> = { relax: [240, 480], build: [90, 180], peak: [90, 240], fade: [60, 150] };
 const NEXT: Record<Pace, Pace> = { relax: "build", build: "peak", peak: "fade", fade: "relax" };
-/** How many stories a player sees at once in each pace, before activity scales it. */
-export const PACE_STORIES: Record<Pace, number> = { relax: 2, build: 3, peak: 5, fade: 2 };
+/** How the pace scales a level's heads: a little under it while quiet, a little over at a peak. */
+export const PACE_SHARE: Record<Pace, number> = { relax: 0.8, build: 1, peak: 1.2, fade: 0.9 };
 
 export class Regions {
   readonly byIndex = new Map<number, Region>();

@@ -5,14 +5,16 @@
 // crowd walks in from out of sight first).
 //
 // crowd: what a crowd costs as it grows. Walkers on loops (50 to 400), standing crowds (200 to 800), a survivor carried
-// into 200 people at 30 m/s, 20 of Cast's cars, and eight officers firing near a crowd. Each row gives the tick and its creatures, cast and snapshot parts
+// into 200 people at 30 m/s, 20 of Cast's cars, eight officers firing near a crowd, and a beach day Cast fills itself at
+// each level (`levels` runs those alone). Each row gives the tick and its creatures, cast and snapshot parts
 // (median and 99th), the share of due updates left out for want of bytes, and the mean ticks between two updates of one
 // moving body as survivor a is sent them. Record results with the machine and its load in planning/quality/performance.md.
 
 import { cpus, loadavg } from "node:os";
 import type { LoopbackEnd } from "../../shared/net/loopback.ts";
 import type { Step } from "../../shared/cast/catalogue.ts";
-import type { Story } from "../../shared/cast/state.ts";
+import { DEFAULT_SETTINGS, type CastSettings, type Story } from "../../shared/cast/state.ts";
+import { LEVELS } from "../../server/cast/density.ts";
 import { PART } from "../../server/admin/parts.ts";
 import { deferred, quantX, type SentView } from "../../shared/net/view.ts";
 import { F_ALIVE } from "../../shared/sim/entities.ts";
@@ -26,7 +28,7 @@ const quantile = (v: number[], q: number) => v.slice().sort((a, b) => a - b)[Mat
 
 function run(withCast: boolean): { median: number; p99: number; down: number; bodies: number; entered: number; emoting: number; moving: number; stampede: { median: number; p99: number; down: number } | null } {
   const h = new Harness({}, 3, 30, {
-    cast: withCast ? { activity: 3, crowdMax: CROWD, maxBodies: CROWD + 60, maxPerPlayer: CROWD + 60, hostility: 0, model: "" } : { enabled: false },
+    cast: withCast ? { activity: 3, crowdMax: CROWD, maxBodies: CROWD + 60, hostility: 0, model: "" } : { enabled: false },
     map: writeMap(flatMap(16)),
   });
   const sessions = ["a", "b", "c", "d"].map((n) => h.join(n));
@@ -106,7 +108,7 @@ function beach(): void {
 
 // --- crowd ---------------------------------------------------------------------------------------------------------
 
-const CROWD_WARM_S = 15, CROWD_MEASURE_S = 30, ENTRY_FROM_M = 420, ENTRY_MPS = 30, ENTRY_S = 25, CARS_WARM_S = 150;
+const CROWD_WARM_S = 15, CROWD_MEASURE_S = 30, ENTRY_FROM_M = 420, ENTRY_MPS = 30, ENTRY_S = 25, CARS_WARM_S = 150, BEACH_WARM_S = 300;
 /** Metres about survivor a within which a row counts Cast's people, as the `cast` command does. */
 const NEAR_M = 150;
 
@@ -128,9 +130,9 @@ function loopSpots(h: Harness, x: number, z: number, half: number, step: number)
 }
 const LOOP = "plaza" as const;
 
-function world(survivors: number, hostility = 0): { h: Harness; at: { x: number; z: number } } {
+function world(survivors: number, hostility = 0, cast: Partial<CastSettings> = {}): { h: Harness; at: { x: number; z: number } } {
   const most = 1000;
-  const h = new Harness({}, 3, 30, { cast: { activity: 0, crowdMax: most, maxBodies: most, maxPerPlayer: most, hostility, model: "" }, map: writeMap(flatMap(16)) });
+  const h = new Harness({}, 3, 30, { cast: { activity: 0, crowdMax: most, maxBodies: most, walkersMost: most, hostility, model: "", ...cast }, map: writeMap(flatMap(16)) });
   for (const n of ["a", "b", "c", "d"].slice(0, survivors)) h.join(n);
   h.run(2000);
   const a = h.server.clients.find((k) => k?.name === "a")!;
@@ -305,11 +307,37 @@ function gunfight(): CrowdRow {
   return row;
 }
 
-function crowds(): void {
-  console.log(`crowd: ${CROWD_MEASURE_S} s measured after ${CROWD_WARM_S} s. Parts median / 99th ms; late: due updates left out; gap: ticks between two fresh updates of a moving body sent to a; near and walk: Cast's people within ${NEAR_M} m of a`);
+/**
+ * A beach day filled by Cast itself at one level: every region about survivor a set to the level, all their places a
+ * beach at noon, the filler bringing people in from out of sight with the walker gate and governor at their defaults.
+ */
+function beachDay(level: number): CrowdRow {
+  const { h, at } = world(1, 0, { activity: 1, walkersMost: DEFAULT_SETTINGS.walkersMost, crowdMax: DEFAULT_SETTINGS.crowdMax });
+  const cast = h.host.cast.cast, spots = cast.spots;
+  (cast.world as { hour: () => number }).hour = () => 12;
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+    const r = spots.regionAt(at.x + dx * 256, at.z + dz * 256);
+    cast.density.set.set(r, level);
+    for (const i of spots.in(r)) spots.all[i]!.tags = ["beach"];
+  }
+  h.run(BEACH_WARM_S * 1000);
+  const row = measure(h, `Beach day, ${LEVELS[level]}`, CROWD_MEASURE_S);
+  const v = cast.views.get("a");
+  row.extra = `${Math.round(v?.asked ?? 0)} asked, ${v?.coming ?? 0} on their way; governor ${Math.round(cast.governor.factor * 100)}%`;
+  h.host.shutdown();
+  return row;
+}
+
+/** `levels` alone runs the beach day rows. */
+function crowds(levels = false): void {
+  console.log(`crowd: ${CROWD_MEASURE_S} s measured after ${CROWD_WARM_S} s (a beach day after ${BEACH_WARM_S} s). Parts median / 99th ms; late: due updates left out; gap: ticks between two fresh updates of a moving body sent to a; near and walk: Cast's people within ${NEAR_M} m of a`);
   const ms = (v: number[]) => `${quantile(v, 0.5).toFixed(2)} / ${quantile(v, 0.99).toFixed(2)}`;
   console.log(`${"Row".padEnd(24)} ${"tick".padStart(13)} ${"creatures".padStart(13)} ${"cast".padStart(13)} ${"snapshot".padStart(13)} ${"late".padStart(6)} ${"gap".padStart(5)} ${"near".padStart(5)} ${"walk".padStart(5)} ${"KB/s".padStart(6)}`);
   const print = (r: CrowdRow) => console.log(`${r.name.padEnd(24)} ${ms(r.tick).padStart(13)} ${ms(r.creatures).padStart(13)} ${ms(r.cast).padStart(13)} ${ms(r.snapshot).padStart(13)} ${`${(r.late * 100).toFixed(1)}%`.padStart(6)} ${(Number.isNaN(r.gap) ? "-" : r.gap.toFixed(2)).padStart(5)} ${r.heads.toFixed(0).padStart(5)} ${r.movers.toFixed(0).padStart(5)} ${r.kbs.toFixed(1).padStart(6)}${r.extra ? `  ${r.extra}` : ""}`);
+  if (levels) {
+    for (const level of [1, 2, 3, 4]) print(beachDay(level));
+    return;
+  }
   for (const n of [50, 100, 200, 400]) print(walkers(n));
   for (const n of [200, 400, 800]) print(standing(n));
   print(entry());
@@ -317,10 +345,11 @@ function crowds(): void {
   if (c) print(c);
   else console.log(`${"20 cars driving".padEnd(24)} skipped: Cast cannot drive in this world`);
   print(gunfight());
+  for (const level of [1, 2, 3, 4]) print(beachDay(level));
 }
 
 const only = process.argv[2];
 console.log(`Cast bench on ${cpus()[0]?.model ?? "?"} x${cpus().length}, ${TICK_RATE} Hz; load ${loadavg().map((n) => n.toFixed(2)).join(" ")}`);
-if (only !== "crowd") beach();
-if (only !== "beach") crowds();
+if (only !== "crowd" && only !== "levels") beach();
+if (only !== "beach") crowds(only === "levels");
 console.log(`load after: ${loadavg().map((n) => n.toFixed(2)).join(" ")}`);

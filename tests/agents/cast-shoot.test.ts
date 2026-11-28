@@ -20,7 +20,7 @@ function firing(target: Target): Scene {
 }
 
 function setup(cast: object = {}) {
-  const h = new Harness({ entityRadius: 1 }, 9, 30, { cast: { hostility: 2, model: "", activity: 0, maxPerPlayer: 60, ...cast }, wakeRadius: 1, map: writeMap(flatMap(8)) });
+  const h = new Harness({ entityRadius: 1 }, 9, 30, { cast: { hostility: 2, model: "", activity: 0, ...cast }, wakeRadius: 1, map: writeMap(flatMap(8)) });
   const ana = h.join("Ana");
   h.run(2000);
   const ch = h.host.cast, c = h.client(ana)!;

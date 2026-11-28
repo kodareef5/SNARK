@@ -43,7 +43,7 @@ function setup(scenes: Scene[] = [], kinds: { a: Archetype; t: ReactionTable }[]
   const city = new CastCity();
   const cat = { ...CAST_CATALOGUE, archetypes: [...CAST_CATALOGUE.archetypes, ...kinds.map((k) => k.a)], reactions: [...CAST_CATALOGUE.reactions, ...kinds.map((k) => k.t)], scenes: [...CAST_CATALOGUE.scenes, ...scenes] };
   expect(validateCatalogue(cat, known)).toEqual([]);
-  const cast = new Cast(city, cat, 11, ["walk", "emote", "speech", "queue", "weapon"], { ...DEFAULT_SETTINGS, enabled: false, maxPerPlayer: 80 });
+  const cast = new Cast(city, cat, 11, ["walk", "emote", "speech", "queue", "weapon"], { ...DEFAULT_SETTINGS, enabled: false });
   const survivors = new KeptSurvivors();
   cast.survivors = survivors;
   const bodies = new FakeBodies(city);
@@ -279,5 +279,5 @@ test("a dead officer leaves a small bag: no armour, its pistol, a few rounds; th
   expect(items.audit()).toEqual([]);
   // Her menace rose: she killed an officer who never went for her.
   expect(host.stage.menace.of("ada")).toBeGreaterThan(KILL * 2 - 0.1);
-  expect(h.say(ada, "cast")[0]).toMatch(/; your menace 6\.0, known here 6\.0\.$/);
+  expect(h.say(ada, "cast")[0]).toMatch(/ Your menace 6\.0, known here 6\.0\.$/);
 });

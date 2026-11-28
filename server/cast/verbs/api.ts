@@ -79,6 +79,10 @@ export interface Body {
   called: boolean;
   /** It was someone as it came in: featured, or a named person. What a player does to it weighs more. */
   mattered: boolean;
+  /** Standing at the walker gate: its next walk waits while a survivor's view it is in holds CastWalkersMost walking. */
+  waiting?: boolean;
+  /** Walking a stroll it began out of every survivor's view, to be there sooner. */
+  hurry?: boolean;
 }
 
 /** The stage as a verb sees it: one object, made once, its tick and players set each tick. */
