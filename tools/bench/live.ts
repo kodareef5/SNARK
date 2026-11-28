@@ -63,6 +63,10 @@ try {
   const tab = await devtools(profile);
   await tab.send("Page.enable");
   await tab.send("Runtime.enable");
+  // The bench survivor's identity is made from its name, so it is the same from any browser profile: a profile's own
+  // key is lost when Chrome is ended before it writes it down, and the world then denies the name.
+  const key = new Bun.CryptoHasher("sha256").update(`snark bench survivor ${name}`).digest("hex").slice(0, 32);
+  await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.setItem("snark.key", "${key}"); } catch {}` });
   await tab.send("Emulation.setDeviceMetricsOverride", { width: Number(canvas[1]), height: Number(canvas[2]), deviceScaleFactor: Number(canvas[3]), mobile: false });
   // The bench posts its result to the server. Keep a copy on the page to read from here.
   await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: "{ const f = fetch; globalThis.liveBench = ''; globalThis.fetch = (u, o) => { if (String(u).includes('__bench') && o && typeof o.body === 'string') globalThis.liveBench = o.body; return f(u, o); }; }" });

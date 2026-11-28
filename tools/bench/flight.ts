@@ -4,6 +4,11 @@
 //
 //   bun tools/bench/flight.ts <world url> --route x,y,z:x,y,z[:...] --out <folder>
 //       [--speed 300] [--settle 15] [--hover 10] [--hour 15] [--tier high] [--canvas 1800x962@2] [--name perfbench]
+//       [--profile <client dist folder>]
+//
+// With `--profile` the page's main thread is sampled from the first move to the end, kept as flight.cpuprofile (Chrome's
+// DevTools opens it), and the time is printed by the source's own files and lines, read through the build's source maps
+// in that folder: over the whole flight, and for each stretch of 30 ms or more with no idle time in it.
 //
 // The survivor is put at the route's first point as a ghost, waits `--settle` seconds, is moved along the route at
 // `--speed` metres a second (ten moves a second, looking the way it goes), and stays `--hover` seconds at the end. The
@@ -15,6 +20,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { findChrome } from "../chrome.ts";
 import { devtools } from "../map/trip.ts";
+import { SourceNames, summarize, type CpuProfile } from "./profile-names.ts";
 
 const args = process.argv.slice(2);
 const flag = (name: string, fallback: string): string => {
@@ -23,7 +29,7 @@ const flag = (name: string, fallback: string): string => {
 };
 const route = flag("route", "").split(":").map((p) => p.split(",").map(Number));
 const out = flag("out", ""), speed = Number(flag("speed", "300")), settle = Number(flag("settle", "15")), hover = Number(flag("hover", "10"));
-const hour = flag("hour", "15"), tier = flag("tier", "high"), name = flag("name", "perfbench");
+const hour = flag("hour", "15"), tier = flag("tier", "high"), name = flag("name", "perfbench"), dist = flag("profile", "");
 const canvas = /^(\d+)x(\d+)@([\d.]+)$/.exec(flag("canvas", "1800x962@2"));
 const [url] = args;
 if (!url || !out || !canvas || route.length < 2 || route.some((p) => p.length !== 3 || p.some(Number.isNaN))) {
@@ -43,6 +49,10 @@ try {
   const tab = await devtools(profile);
   await tab.send("Page.enable");
   await tab.send("Runtime.enable");
+  // The bench survivor's identity is made from its name, so it is the same from any browser profile: a profile's own
+  // key is lost when Chrome is ended before it writes it down, and the world then denies the name.
+  const key = new Bun.CryptoHasher("sha256").update(`snark bench survivor ${name}`).digest("hex").slice(0, 32);
+  await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.setItem("snark.key", "${key}"); } catch {}` });
   await tab.send("Emulation.setDeviceMetricsOverride", { width: Number(canvas[1]), height: Number(canvas[2]), deviceScaleFactor: Number(canvas[3]), mobile: false });
   const until = async (what: string, read: string, ms: number): Promise<void> => {
     for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(100)) if (await tab.value<boolean>(read).catch(() => false)) return;
@@ -79,8 +89,31 @@ try {
   await tab.value("(() => { snarkTrip.app.ui.settings.debug = true; return true; })()");
   await until("the debug bar", "!!(snarkTrip.app.ui.debug && snarkTrip.app.ui.debug.port)", 30_000);
   await tab.value("(() => { snarkTrip.app.ui.debug.port.download = async (name, fields) => { globalThis.flightCapture = fields; }; return true; })()");
+  // Each frame that hands the GPU a quarter megabyte or more: when, mesh bytes and the largest mesh's slot, instance
+  // buffer bytes, texture bytes. A slot says whose mesh it is (render/*.ts *_SLOTS).
+  await tab.value(`(() => {
+    globalThis.flightBig = [];
+    const look = () => {
+      const p = snarkTrip.app.scene && snarkTrip.app.scene.packet;
+      if (p) {
+        let mesh = 0, most = 0, slot = 0, buffers = 0, textures = 0;
+        for (const u of p.assetUploads) { mesh += u.data.length; if (u.data.length > most) { most = u.data.length; slot = u.slot; } }
+        for (const u of p.uploads) buffers += u.bytes === undefined ? u.data.length : u.bytes;
+        for (const u of p.texUploads) textures += u.data.length;
+        if (mesh + buffers + textures >= 262144) flightBig.push([Math.round(performance.now()), mesh, most, slot, buffers, textures]);
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+    return true;
+  })()`);
   console.log(`settling ${settle} s at ${route[0]!.join(", ")}`);
   await Bun.sleep(settle * 1000);
+  if (dist) {
+    await tab.send("Profiler.enable");
+    await tab.send("Profiler.setSamplingInterval", { interval: 200 });
+    await tab.send("Profiler.start");
+  }
   const began = Date.now();
   for (let leg = 1; leg < route.length; leg++) {
     const [ax, ay, az] = route[leg - 1]!, [bx, by, bz] = route[leg]!;
@@ -94,6 +127,7 @@ try {
   }
   console.log(`flew ${((Date.now() - began) / 1000).toFixed(1)} s, hovering ${hover} s at ${route.at(-1)!.join(", ")}`);
   await Bun.sleep(hover * 1000);
+  const cpu = dist ? ((await tab.send("Profiler.stop")).profile as CpuProfile) : null;
   await tab.value(`(() => { snarkTrip.app.ui.debug.save("flight", true); return true; })()`);
   await until("the capture", "Array.isArray(globalThis.flightCapture)", 30_000);
   const fields = await tab.value<[string, string][]>("globalThis.flightCapture");
@@ -118,6 +152,24 @@ try {
   }
   console.log("late frames by what took the time (frames, worst frame ms):");
   for (const [slot, row] of [...byCause].sort((a, b) => b[1].worst - a[1].worst)) console.log(`  ${slot.padEnd(52)} ${String(row.frames).padStart(5)} ${row.worst.toFixed(1).padStart(7)}`);
+  const big = await tab.value<number[][]>("globalThis.flightBig");
+  writeFileSync(join(out, "uploads.json"), JSON.stringify(big));
+  const owner = (slot: number): string => (slot < 2 ** 30 ? "pack asset" : slot < 2 ** 30 + 2 ** 29 ? "far tile or made mesh" : slot < 2 ** 31 ? "city blocks" : slot < 3 * 2 ** 30 ? "far city" : slot < 3.5 * 2 ** 30 ? "lake" : "near city mesh");
+  console.log(`\nframes that handed the GPU 256 KB or more: ${big.length}. The largest (KB of meshes, largest mesh and whose, KB of instance buffers, KB of textures):`);
+  for (const [at, mesh, most, slot, buffers, textures] of [...big].sort((a, b) => b[1]! + b[4]! + b[5]! - (a[1]! + a[4]! + a[5]!)).slice(0, 12)) {
+    console.log(`  at ${(at! / 1000).toFixed(1)} s: meshes ${Math.round(mesh! / 1024)} (largest ${Math.round(most! / 1024)}, ${owner(slot!)}), buffers ${Math.round(buffers! / 1024)}, textures ${Math.round(textures! / 1024)}`);
+  }
+  if (cpu) {
+    writeFileSync(join(out, "flight.cpuprofile"), JSON.stringify(cpu));
+    const sum = summarize(cpu, new SourceNames(dist));
+    console.log(`\nmain thread: ${(sum.busy / 1000).toFixed(1)} s busy of ${(sum.total / 1000).toFixed(1)} s. Self time by function, ms:`);
+    for (const [where, ms] of sum.whole.slice(0, 30)) console.log(`  ${ms.toFixed(0).padStart(6)}  ${where}`);
+    console.log(`\nstretches of 30 ms or more without idle time: ${sum.stretches.length}. The longest:`);
+    for (const st of [...sum.stretches].sort((a, b) => b.ms - a.ms).slice(0, 14)) {
+      console.log(`  at ${(st.at / 1000).toFixed(1)} s, ${st.ms.toFixed(0)} ms:`);
+      for (const [where, ms] of st.top) console.log(`    ${ms.toFixed(0).padStart(5)}  ${where}`);
+    }
+  }
   tab.close();
 } finally {
   browser.kill();

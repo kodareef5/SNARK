@@ -182,10 +182,12 @@ export class GroundPages extends Heightfield {
       h01 = hts[k + w]!;
       h11 = hts[k + w + 1]!;
     } else {
+      // A stand-in sample is worked out, not read, so only those the point's triangle weighs are asked for: one where
+      // the point is a sample's own, as each of the far shadow's cells is. The sums are the same to the last bit.
       h00 = this.stepsAt(i, j);
-      h10 = this.stepsAt(i + 1, j);
-      h01 = this.stepsAt(i, j + 1);
-      h11 = this.stepsAt(i + 1, j + 1);
+      h10 = u >= v && u > 0 ? this.stepsAt(i + 1, j) : h00;
+      h01 = u < v ? this.stepsAt(i, j + 1) : h00;
+      h11 = (u >= v ? v > 0 : u > 0) ? this.stepsAt(i + 1, j + 1) : u >= v ? h10 : h01;
     }
     const q = u >= v ? h00 + (h10 - h00) * u + (h11 - h10) * v : h00 + (h11 - h01) * u + (h01 - h00) * v;
     return this.minY + q * this.stepY;
