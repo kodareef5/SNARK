@@ -75,6 +75,8 @@ export interface MountTuning {
   readonly limitRange: number;
   /** The limit holds those already built: the newest over it do not fire. */
   readonly hardLimit: boolean;
+  /** Player against environment: mounts fire on wild creatures alone, and shoot down no tribe's rounds. */
+  readonly pve: boolean;
 }
 
 /** Every mount on the map. A mount is a device with the `mount` facet, armed by its module. */

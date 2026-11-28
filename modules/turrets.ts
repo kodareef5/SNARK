@@ -74,7 +74,7 @@ function setup(m: ModuleContext, heard: TurretsHeard): void {
       ammoPerShot: rules.num("TurretAmmoPerShotMultiplier"), castsPerTick: rules.num("TurretCastsPerTick"), perTarget: rules.num("TurretsPerTarget"),
       intercepts: rules.on("TurretInterceptsRockets"), harmsStructures: rules.on("TurretsHarmStructures"), requirePower: rules.on("TurretsRequirePower"),
       classes, limit: rules.on("bLimitTurretsInRange") ? rules.num("LimitTurretsNum") : 0, limitRange: rules.num("LimitTurretsRange") / ARK_UNITS,
-      hardLimit: rules.on("bHardLimitTurretsInRange"),
+      hardLimit: rules.on("bHardLimitTurretsInRange"), pve: rules.on("serverPVE"),
     });
   };
   m.on("server.settings", () => tune());
