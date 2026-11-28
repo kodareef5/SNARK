@@ -1,10 +1,10 @@
 // The Assets tab: what comes in for the world's models, textures and sounds, what waits, what the card holds, the latest
 // requests, and what the crosshair is on. It reads the residency's counters as they stand and the frame ring's seconds.
+// The request log is the bar's (DebugBar.requests), attached while the bar records.
 
 import { emptyPick, pickLook, plainName } from "../assets/look.ts";
 import { inspectMesh, inspectTexture } from "../assets/inspect.ts";
-import { RequestLog, requestFrom, requestName, requestTime } from "../assets/requests.ts";
-import type { Residency } from "../assets/residency.ts";
+import { requestFrom, requestName, requestTime } from "../assets/requests.ts";
 import { heldTotal, mapLedger } from "../mapheld.ts";
 import type { DebugBar } from "./debug.ts";
 import type { Draw } from "./draw.ts";
@@ -27,27 +27,14 @@ const SERIES = [PALETTE[0]!, PALETTE[2]!, PALETTE[3]!];
 export class AssetsTab implements Tab {
   readonly name = "Assets";
   private readonly chart = new Paint();
-  /** The request log and the residency it was made for: a new scene's residency gets a new log. */
-  private log: RequestLog | null = null;
-  private logOf: Residency | null = null;
   private readonly pick = emptyPick();
   private readonly sums = new Float64Array(4);
   /** What the page holds of its map, counted again each MAP_EVERY ms while the tab is open. */
   private heldLine = "";
   private heldAt = -Infinity;
 
-  /** Hands the residency a log of its requests while the tab is wanted, and takes it back when not. */
-  watch(r: Residency | null): void {
-    if (r === this.logOf) return;
-    if (this.logOf) this.logOf.log = null;
-    this.logOf = r;
-    this.log = r ? new RequestLog(r["state"].length) : null;
-    if (r) r.log = this.log;
-  }
-
   lay(d: DebugBar, draw: Draw, x: number, y: number, w: number, h: number, nowMs: number): void {
     const app = d.app, r = app.scene?.assets.residency ?? null, frames = app.frames;
-    this.watch(r);
     if (!r || !frames) {
       draw.text(x, y, w, D_DIM, "No world yet: nothing has been asked for.");
       return;
@@ -103,9 +90,9 @@ export class AssetsTab implements Tab {
     draw.text(x + w - 160, top + 2, 154, D_FAINT, `top ${rate(this.chartTop)}`);
 
     // The latest requests, newest first, and what the crosshair is on.
-    const listTop = top + chartH + 10, half = Math.floor((w - 12) / 2), log = this.log!;
+    const listTop = top + chartH + 10, half = Math.floor((w - 12) / 2), log = d.requestLog(r);
     at = listTop + draw.heading(x, listTop, half, `LATEST REQUESTS (${count(st.requests)} since the world came)`);
-    for (let back = 0; back < LISTED && at + line <= y + h; back++) {
+    for (let back = 0; log && back < LISTED && at + line <= y + h; back++) {
       const k = log.row(back);
       if (k < 0) break;
       const got = log.fetched[k]! + log.disk[k]! + log.memory[k]!;
@@ -115,7 +102,7 @@ export class AssetsTab implements Tab {
       draw.text(x + half - 34, at, 34, D_MONO_DIM, requestTime(log, k, nowMs));
       at += line;
     }
-    if (log.rows === 0) draw.text(x, at, half, D_FAINT, "None since the tab was opened.");
+    if (!log || log.rows === 0) draw.text(x, at, half, D_FAINT, "None since the bar was turned on.");
     this.crosshair(d, draw, x + half + 12, listTop, half, y + h - listTop);
   }
 
