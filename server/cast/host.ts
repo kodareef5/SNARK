@@ -371,7 +371,7 @@ export class CastHost {
       maxBodies: r.num("CastMaxBodies"), levelHeads: parseHeads(r.text("CastLevelHeads")) ?? DEFAULT_SETTINGS.levelHeads, walkersMost: r.num("CastWalkersMost"),
       tickBudgetMs: r.num("CastTickBudgetMs"), lateBudget: r.num("CastLateBudget"), crowdMax: r.num("CastCrowdMax"), hostility: r.num("CastHostility"),
       hostileCooldown: r.num("CastHostileCooldown"), model: r.text("CastModel"), callsPerHour: r.num("CastCallsPerHour"), hourlyBatch: r.num("CastHourlyBatch"),
-      prey: r.on("CastPrey"),
+      prey: r.on("CastPrey"), tonesOff: r.text("CastTonesOff").split(/[\s,]+/).filter(Boolean),
     } : {};
     return { ...DEFAULT_SETTINGS, ...fromRules, ...this.ctx.settings };
   }

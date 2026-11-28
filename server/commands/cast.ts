@@ -2,7 +2,8 @@
 // you look (its people walking in from out of sight, or there at once), who a person is and what they are doing, and
 // ending or clearing scenes. The admin page's Cast panel does the same through server/admin/cast.ts.
 
-import type { Scene } from "../../shared/cast/catalogue.ts";
+import { TONES, type Scene } from "../../shared/cast/catalogue.ts";
+import { POLICE } from "../cast/engine.ts";
 import { inHours, type Mix } from "../../shared/cast/mixes.ts";
 import { parseNumber } from "../../shared/console.ts";
 import { LEVELS, levelOf, VIEW_M } from "../cast/density.ts";
@@ -20,7 +21,7 @@ const AHEAD_M = 20, LOOK_M = 200;
 /** People an admin may ask for in one scene or mix. */
 const MOST = 400;
 
-const USAGE = "[on | off | here <none|rare|slow|medium|busy|auto> | region <x> <z> <level> | play <scene> [count] [choice=option ...] [now] [at <x> <z>] | crowd <mix> <count> [now] [at <x> <z>] | who | end | clear [metres] | list [word] | mixes | reload]";
+const USAGE = "[on | off | here <none|rare|slow|medium|busy|auto> | region <x> <z> <level> | play <scene> [count] [choice=option ...] [now] [at <x> <z>] | crowd <mix> <count> [now] [at <x> <z>] | who | end | clear [metres] | list [word] | mixes | reload | next [word] | again | rate <keep|funny|cut> [note] | ratings [word] | tone [<tone> <on|off>]]";
 const HELP = [
   "The city's people. Alone, one line: on or off, how many are out and allowed, the level where you stand, the people it asks in your view and those there and walking, what Cast costs a tick, the share of your updates sent late, and how far the governor holds everything back and why.",
   "on and off turn it on or off.",
@@ -30,6 +31,8 @@ const HELP = [
   "who tells of the person you look at. end ends that person's scene, or the last one you played. clear ends every scene within metres of you (80).",
   "list names the scenes, or those with a word in them.",
   "reload reads the situations in content/cast/situations again; one with a fault is told and the old ones stay.",
+  "next plays a scene nobody has judged yet where you look, its people there at once (situations first; a word narrows it), and again plays the last one again. rate judges the last one played: keep as it is, funny to play it three times as often, or cut to never play it unasked; a note may follow. ratings lists the verdicts.",
+  "tone alone lists the kinds of humour and which are off in this world; tone racy off switches one off, so its scenes never play.",
 ].join(" ");
 
 export function castCommands(): ConsoleCommand[] {
@@ -53,13 +56,19 @@ export function castCommands(): ConsoleCommand[] {
       if (verb === "clear") return clear(ctx, args[1]);
       if (verb === "list") return list(ctx.host, args[1]);
       if (verb === "reload") return reload(ctx.host);
+      if (verb === "next") return next(ctx, args[1]);
+      if (verb === "again") return again(ctx);
+      if (verb === "rate") return rate(ctx, args.slice(1));
+      if (verb === "ratings") return ratings(ctx.host, args[1]);
+      if (verb === "tone") return tone(ctx, args[1], args[2]);
       return `cast ${USAGE}`;
     },
   }];
 }
 
-/** The last story each survivor played, by name, for `cast end` with nobody looked at. */
+/** The last story each survivor played, by name, for `cast end` with nobody looked at; and the last scene, for `rate`. */
 const lastPlayed = new WeakMap<Host, Map<string, string>>();
+const lastScene = new WeakMap<Host, Map<string, string>>();
 
 function status(ctx: CommandContext): string {
   const ch = ctx.host.cast, cast = ch.cast, c = ctx.client, ents = ctx.host.world.ents;
@@ -214,6 +223,7 @@ function play(ctx: CommandContext, args: string[]): string {
   let mine = lastPlayed.get(host);
   if (!mine) lastPlayed.set(host, (mine = new Map()));
   if (c) mine.set(c.name, story.id);
+  if (c) (lastScene.get(host) ?? lastScene.set(host, new Map()).get(host)!).set(c.name, sc.id);
   if (story.phase === "planned") return `${sc.name} waits for room: Cast is at its ${cast.settings.maxBodies} people (setting CastMaxBodies)`;
   const held = Object.entries(story.choices).map(([k, v]) => `${k}=${v}`).join(" ");
   const where = c && c.ent >= 0 ? `${Math.round(Math.hypot(at.x - ents.x[c.ent]!, at.z - ents.z[c.ent]!))} m away` : `at ${Math.round(at.x)}, ${Math.round(at.z)}`;
@@ -294,4 +304,63 @@ function list(host: Host, word: string | undefined): string {
     const choices = s.choices ? `, ${Object.entries(s.choices).map(([k, v]) => `${k} ${v.join("/")}`).join(", ")}` : "";
     return `${s.id.slice(s.id.indexOf(":") + 1)}: ${s.name}, ${lo === hi ? lo : `${lo} to ${hi}`} people${choices}${off}`;
   }).join("\n");
+}
+
+/** Scenes an admin may audition: playable now, and not yet judged; situations (those with beats) first. */
+export function unjudged(host: Host, word?: string): Scene[] {
+  const cast = host.cast.cast, w = word?.toLowerCase();
+  return [...cast.scenes.values()]
+    .filter((s) => !cast.ratings[s.id] && !s.placeholder && s.id !== POLICE && s.needs.every((n) => cast.can.has(n)))
+    .filter((s) => !w || s.id.includes(w) || s.name.toLowerCase().includes(w) || s.tags.some((t) => t === w) || !!s.tone?.some((t) => t === w))
+    .sort((a, b) => Number(!!b.beats) - Number(!!a.beats) || a.id.localeCompare(b.id));
+}
+
+function next(ctx: CommandContext, word: string | undefined): string {
+  const left = unjudged(ctx.host, word);
+  if (!left.length) return word ? `every scene with "${word}" in it is judged` : "every scene Cast can play is judged";
+  const said = play(ctx, [left[0]!.id, "now"]);
+  return `${said}\n${left.length - 1} more to judge${word ? ` with "${word}"` : ""}. cast rate keep, funny or cut`;
+}
+
+function again(ctx: CommandContext): string {
+  const id = ctx.client ? lastScene.get(ctx.host)?.get(ctx.client.name) : undefined;
+  if (!id) return "you have played no scene yet: cast next or cast play";
+  return play(ctx, [id, "now"]);
+}
+
+function rate(ctx: CommandContext, args: string[]): string {
+  const c = ctx.client, cast = ctx.host.cast.cast;
+  const verdict = (args[0] ?? "").toLowerCase();
+  if (verdict !== "keep" && verdict !== "funny" && verdict !== "cut") return "cast rate <keep|funny|cut> [note]";
+  const id = c ? lastScene.get(ctx.host)?.get(c.name) : undefined;
+  const sc = id ? cast.scenes.get(id) : undefined;
+  if (!c || !sc) return "you have played no scene to judge: cast next first";
+  const note = args.slice(1).join(" ").trim();
+  cast.ratings[sc.id] = { verdict, by: c.name, t: Date.now(), ...(note ? { note } : {}) };
+  ctx.host.cast.saved.dirty = true;
+  const effect = verdict === "cut" ? "it never plays unasked now" : verdict === "funny" ? "it plays three times as often now" : "it plays as written";
+  return `${sc.name} judged ${verdict}: ${effect}. ${unjudged(ctx.host).length} left to judge`;
+}
+
+function ratings(host: Host, word: string | undefined): string {
+  const cast = host.cast.cast, w = word?.toLowerCase();
+  const rows = Object.entries(cast.ratings).filter(([id, r]) => !w || id.includes(w) || r.verdict === w).sort((a, b) => a[0].localeCompare(b[0]));
+  if (!rows.length) return w ? `no verdict with "${word}"` : "nothing judged yet: cast next plays one to judge";
+  return rows.map(([id, r]) => `${id}: ${r.verdict}${r.note ? ` (${r.note})` : ""}, by ${r.by}`).join("\n");
+}
+
+function tone(ctx: CommandContext, which: string | undefined, onOff: string | undefined): string {
+  const cast = ctx.host.cast.cast, off = new Set(cast.settings.tonesOff);
+  if (!which) return `tones: ${TONES.map((t) => `${t} ${off.has(t) ? "off" : "on"}`).join(", ")}`;
+  const t = which.toLowerCase();
+  if (!(TONES as readonly string[]).includes(t)) return `a tone is one of ${TONES.join(", ")}`;
+  const o = (onOff ?? "").toLowerCase();
+  if (o !== "on" && o !== "off") return `cast tone ${t} <on|off>`;
+  if (o === "off") off.add(t);
+  else off.delete(t);
+  const why = ctx.host.setSetting("CastTonesOff", [...off].join(","));
+  if (why !== "") return why;
+  ctx.host.cast.retune();
+  const n = [...cast.scenes.values()].filter((s) => s.tone?.includes(t as (typeof TONES)[number])).length;
+  return `${t} is ${o} in this world: ${n} scene${n === 1 ? "" : "s"} ${o === "off" ? "will not play" : "may play again"}`;
 }

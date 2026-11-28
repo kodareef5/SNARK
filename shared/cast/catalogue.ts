@@ -33,6 +33,10 @@ export const SPOT_TAGS: readonly SpotTag[] = ["sidewalk", "corner", "plaza", "be
 export type SceneTag = "calm" | "social" | "tense" | "hostile" | "crowd" | "comic" | "sad" | "busy" | "vehicle";
 export const SCENE_TAGS: readonly SceneTag[] = ["calm", "social", "tense", "hostile", "crowd", "comic", "sad", "busy", "vehicle"];
 
+/** Kinds of humour a scene may have, each of which a world can switch off (CastTonesOff). */
+export const TONES = ["wholesome", "comic", "crude", "racy", "political", "dark", "absurd", "obnoxious"] as const;
+export type Tone = (typeof TONES)[number];
+
 /** A person's leanings, 0 to 1: few on purpose, so a scene's rules can weigh them. */
 export interface Traits {
   /** Keeps its head; low panics. */
@@ -337,6 +341,8 @@ export interface Scene {
   if?: SceneIf;
   /** How often it comes back to the same player: by its cooldown alone (often) unless given. */
   repeat?: Repeat;
+  /** Its kinds of humour: a world that switches one off never plays it. */
+  tone?: Tone[];
   tags: SceneTag[];
   needs: Capability[];
   /** Relative weight when the caster picks among scenes that fit. */
@@ -483,6 +489,7 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
     if (s.tags.some((t) => !SCENE_TAGS.includes(t))) out.push(`scene ${s.id}: an unknown scene tag`);
     if (s.needs.some((n) => !CAPABILITIES.includes(n))) out.push(`scene ${s.id}: an unknown capability`);
     if (!(s.weight >= 0) || !(s.cooldown >= 0) || !(s.most > 0)) out.push(`scene ${s.id}: weight and cooldown at least 0, most above 0`);
+    for (const t of s.tone ?? []) if (!(TONES as readonly string[]).includes(t)) out.push(`scene ${s.id}: tone ${t} is not one of ${TONES.join(", ")}`);
     for (const h of s.hours ?? []) if (!range(h) || h[1] > 24) out.push(`scene ${s.id}: hours are [from, to) within 0 to 24`);
     for (const [name, opts] of Object.entries(s.each ?? {})) {
       if (!s.choices?.[name]) out.push(`scene ${s.id}: each ${name} is not one of the scene's choices`);
