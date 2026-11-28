@@ -4,7 +4,10 @@
 // the act began and the thing moved: the lab counts; this is for looking.
 //
 //   bun tools/flight/trip.ts --dist <built client> [--out var/flight/trip] [--acts slalom,flee,land,glider,skate,heli]
-//                            [--canvas 1280x720@1] [--tier high]
+//                            [--map flat|miami] [--canvas 1280x720@1] [--tier high]
+//
+// `--map miami` plays on the Miami slice, where the cars' acts belong (hurry, highway, creep, park, chase, getaway):
+// Cast's drivers as an admin's cheats put them on the street, filmed and traced the same way.
 //
 // For each act it writes `<act>-NN.png` frames, `<act>-film.png` (the frames on one sheet), `<act>-path.json` and
 // `<act>-path.png` (the path from above and its height and speed against time). The client must be built:
@@ -19,6 +22,7 @@ import { Rules } from "../../server/settings/rules.ts";
 import { F_ALIVE } from "../../shared/sim/entities.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { wallX, wallZ } from "../../tests/fixtures/decide-scenes.ts";
+import { miamiSlice } from "../../tests/fixtures/cityslice.ts";
 import { flatMap } from "../../tests/fixtures/map.ts";
 import { CHROME_FLAGS, findChrome } from "../chrome.ts";
 import { devtools } from "../map/trip.ts";
@@ -48,10 +52,20 @@ const ACTS: Record<string, Act> = {
   skate: { say: ["skate show"], seconds: 45, end: ["skate stop"], pitch: -0.05 },
   heli: { say: ["helislalom 4 40"], seconds: 30, end: ["helistop"], pitch: -0.03 },
   flyto: { say: ["flyto 60"], seconds: 20, end: ["flyto stop"], pitch: -0.03 },
+  hurry: { say: ["castdrive hurry"], seconds: 30, end: ["caststop all"], pitch: -0.05 },
+  highway: { say: ["castdrive highway 300"], seconds: 35, end: ["caststop all"], pitch: -0.05 },
+  creep: { say: ["castdrive creep"], seconds: 30, end: ["caststop all"], pitch: -0.05 },
+  park: { say: ["castpark"], seconds: 45, end: ["caststop all"], pitch: -0.1 },
+  parkback: { say: ["castpark back"], seconds: 50, end: ["caststop all"], pitch: -0.1 },
+  chase: { say: ["castchase"], seconds: 25, end: ["caststop all"], pitch: -0.05 },
+  getaway: { say: ["castgetaway"], seconds: 25, end: ["caststop all"], pitch: -0.05 },
 };
 /** The slalom the cheat lays for four gates a side, looking north from the world's middle: its middle and half its length and width. */
 const OVAL = { x: 256, z: 256 + 8 + 6 * 4 + 6, along: 8 + 6 * 4, across: 4 + 2.5 * 4 };
-const wanted = value("--acts", Object.keys(ACTS).join(",")).split(",").filter((a) => a in ACTS);
+const city = value("--map", "flat") === "miami";
+/** The cars' acts are for the city; the pilots' for open ground. */
+const CARS = ["hurry", "highway", "creep", "park", "parkback", "chase", "getaway"];
+const wanted = value("--acts", Object.keys(ACTS).filter((a) => CARS.includes(a) === city).join(",")).split(",").filter((a) => a in ACTS);
 
 const results: [string, boolean][] = [];
 const hold = (what: string, ok: boolean, detail = ""): void => {
@@ -59,8 +73,8 @@ const hold = (what: string, ok: boolean, detail = ""): void => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${what}${detail ? `: ${detail}` : ""}`);
 };
 
-const map = join(out, "flat.snmap");
-writeFileSync(map, writeMap(flatMap(8)));
+const map = join(out, city ? "miami.snmap" : "flat.snmap");
+writeFileSync(map, writeMap(city ? miamiSlice().map : flatMap(8)));
 const config = new Rules();
 const refused = config.set(rowOf("NoDinos", true)!, "True", "command line");
 if (refused !== "") throw new Error(refused);
@@ -68,7 +82,7 @@ const scratch = mkdtempSync(join(ROOT, "var/flight/trip-"));
 const server = startServer({ dev: true, hostname: "127.0.0.1", port: 0, clientDir: dist, config, map, dbPath: join(scratch, "world.db"), noBackups: true });
 const host = server.host, ents = host.world.ents;
 // A pylon between each pair of the slalom's gates, across the way from one to the next, so the weaving has something to weave round.
-{
+if (!city) {
   const w = { host, world: host.world, tick: () => {} };
   for (let i = 0; i < 8; i++) {
     const t = Math.PI + ((i + 0.5) / 8) * 2 * Math.PI, u = Math.cos(t) * OVAL.along * 0.85, v = Math.sin(t) * OVAL.across * 0.85;
