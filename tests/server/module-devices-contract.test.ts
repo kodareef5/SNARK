@@ -2,7 +2,6 @@
 import { expect, test } from "bun:test";
 import { Harness } from "../fixtures/net.ts";
 import { listener } from "../fixtures/module.ts";
-import { OWNER_WORLD } from "../../server/api/fields.ts";
 import type { ModuleDef } from "../../server/api/module.ts";
 
 test("a module reads the server's settings and every part not built throws", () => {
@@ -22,8 +21,6 @@ test("a module reads the server's settings and every part not built throws", () 
   expect(m.world.tick).toBe(h.host.world.tick);
   const calls: [string, () => unknown][] = [
     ["teleports.begin", () => m.teleports.begin({ from: 1, to: 2, by: 1, chargeTicks: 0, rules: { friendlyOnly: true, wild: false, vehicles: false, combatTicks: 0, deny: [], most: 64 }, look: "plain" })],
-    ["fields.raise", () => m.fields.raise({ x: 0, y: 0, z: 0, radius: 6, owner: OWNER_WORLD, rule: "all", flags: 0, pool: Infinity, takes: [0, 0, 0, 0, 0, 0], regen: 0, tag: "probe" })],
-    ["field", () => m.field({ tag: "probe", on: {} })],
     ["mounts.get", () => m.mounts.get(1)],
   ];
   for (const [name, call] of calls) expect([name, (() => { try { call(); return "ran"; } catch (err) { return (err as Error).message; } })()]).toEqual([name, `${name}: not built yet`]);

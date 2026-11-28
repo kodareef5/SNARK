@@ -7,6 +7,7 @@ import { loadModules } from "../../server/events/load.ts";
 import type { FieldView } from "../../server/api/fields.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
+import { FIELD_BAR_OUT } from "../../shared/sim/field-flags.ts";
 import { setDown, useDevice } from "../fixtures/device-kinds.ts";
 import { camp, count, put, restart, survivor, type CampOptions } from "../kit/kit.ts";
 import type { Harness } from "../fixtures/net.ts";
@@ -134,4 +135,58 @@ test("ModulesOff leaves the tek shield module out", async () => {
   const off = (await loadModules([], "", "tekshield")).map((d) => d.name);
   expect(on).toContain("tekshield");
   expect(off).not.toContain("tekshield");
+});
+
+test("the [TekShields] rows reach the field a shield raises", () => {
+  const { h, ada } = shieldCamp({
+    rules: { TekShieldHealth: 5000, TekShieldTakes: "0,0,1,1,1,1", ShieldRegenDelayInSeconds: 20, TekShieldRegenPerSecond: 7, TekShieldMinRadius: 9, TekShieldMaxRadius: 30, TekShieldTrapsEnemies: true, TekShieldEjectsOnLogin: false, TekShieldResizeMetresPerSecond: 3 },
+  });
+  const ref = setDown(h, ada, "core:piece_tek_shield", 0, 4);
+  feed(h, ref, 3);
+  h.run(11000);
+  const f = fieldAt(h, ref)!;
+  expect([f.pool, f.takes, f.regenDelay, f.regen, f.radius, f.eject]).toEqual([5000, [0, 0, 1, 1, 1, 1], 20, 7, 9, false]);
+  expect(f.flags & FIELD_BAR_OUT).toBe(FIELD_BAR_OUT);
+  // Grown to the largest at 3 m a second.
+  expect(useDevice(h, ada, ref, 2, 300)).toBe(RESULT_OK);
+  h.run(3000);
+  const t = h.host.combat.fields.table;
+  expect(t.radiusAt(f.id, h.world.tick)).toBeGreaterThan(14);
+  expect(t.radiusAt(f.id, h.world.tick)).toBeLessThan(20);
+});
+
+test("a broken shield rises after ShieldRespawnDelayInSeconds, its generator wounded", () => {
+  const { h, ada } = shieldCamp({ rules: { ShieldRespawnDelayInSeconds: 5 } });
+  const ref = setDown(h, ada, "core:piece_tek_shield", 0, 4);
+  feed(h, ref, 3);
+  h.run(11000);
+  const f = fieldAt(h, ref)!;
+  h.host.fieldEngine.breakRow(f.id, 0);
+  h.run(500);
+  expect(fieldAt(h, ref)!.state).toBe("down");
+  const t = h.world.structs.chunks[ref >>> 16]!;
+  expect(t.hp[ref & 65535]).toBe(Math.floor(h.reg.maxHp[t.kind[ref & 65535]!]! * 0.1));
+  // Its element went with the break: it rises again once fed.
+  expect(held(h, ref)).toBe(0);
+  feed(h, ref, 2);
+  h.run(16000);
+  expect(fieldAt(h, ref)!.state).toBe("up");
+});
+
+test("TekShieldBreaksGenerator takes the generator with the shield", () => {
+  const { h, ada } = shieldCamp({ rules: { TekShieldBreaksGenerator: true } });
+  const ref = setDown(h, ada, "core:piece_tek_shield", 0, 4);
+  feed(h, ref, 3);
+  h.run(11000);
+  h.host.fieldEngine.breakRow(fieldAt(h, ref)!.id, 0);
+  h.run(500);
+  expect(h.host.devices.at(ref)).toBeNull();
+  expect(h.host.fieldEngine.rows()).toEqual([]);
+});
+
+test("MaxTekShields holds the map's count, MinShieldPlacementDistanceInFoundations the spacing", () => {
+  const { h, ada, at } = shieldCamp({ rules: { MaxTekShields: 1, MinShieldPlacementDistanceInFoundations: 2 } });
+  setDown(h, ada, "core:piece_tek_shield", 0, 4);
+  put(h, ada, { x: at.x + 12, z: at.z });
+  expect(() => setDown(h, ada, "core:piece_tek_shield", 0, 4)).toThrow();
 });
