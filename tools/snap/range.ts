@@ -1,7 +1,7 @@
 // The drop range: bodies dropped, driven, sailed, walked and shot into water on a bay cut into the proving ground's
 // west side, drawn as a client draws them from what the server would send, at moments after each hit and from three
 // cameras. Each case is one line of RANGE. The splash work is judged by these pictures (.cache/splashes/plan.md).
-// `bun tools/snap/range.ts [--cases rex-6m,boat-planing] [--graphics medium] [--off splashmesh] [--size 640x360] [--out DIR]` writes a
+// `bun tools/snap/range.ts [--cases rex-6m,boat-planing] [--graphics medium] [--off splashmesh] [--cameras eye-5m,eye-15m] [--size 640x360] [--out DIR]` writes a
 // sheet per case and camera into DIR (artifacts/range by default) and DIR/index.txt, which lists them.
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -217,6 +217,25 @@ export const CAMERAS = [
   { name: "eye-40m", back: 40, up: 1.7 },
 ] as const;
 
+/** Cameras drawn only when asked for by name (`--cameras`): eyes between 5 m and 25 m off, and a look down from 12 m up. */
+export const MORE_CAMERAS: readonly { name: string; back: number; up: number }[] = [
+  ...CAMERAS,
+  { name: "eye-10m", back: 10, up: 1.7 },
+  { name: "eye-15m", back: 15, up: 1.7 },
+  { name: "eye-20m", back: 20, up: 1.7 },
+  { name: "high-12m", back: 10, up: 12 },
+];
+
+/** The cameras named in `names` (comma separated), or the usual four. */
+export function camerasNamed(names: string | undefined): readonly { name: string; back: number; up: number }[] {
+  if (!names) return CAMERAS;
+  return names.split(",").map((n) => {
+    const c = MORE_CAMERAS.find((m) => m.name === n);
+    if (!c) throw new Error(`--cameras takes ${MORE_CAMERAS.map((m) => m.name).join(", ")}`);
+    return c;
+  });
+}
+
 /** Cuts the bay into the proving ground and sands its beach: provingView's `shape`, so the scene is made on it. */
 export function cutBay(hf: Heightfield): void {
   const sea = hf.seaLevel;
@@ -258,7 +277,7 @@ export interface Played {
 }
 
 export interface RangeOptions {
-  cameras?: readonly (typeof CAMERAS)[number][];
+  cameras?: readonly { name: string; back: number; up: number }[];
   /** Runs frames until the view's card holds what it wants, before the run. */
   settle?: (v: ProvingView) => void;
   /** Told of every frame built, after the rasterizer drew it where it is one of the moments. */
@@ -398,6 +417,7 @@ if (import.meta.main) {
   const cases = wanted ? RANGE.filter((c) => wanted.includes(c.name)) : RANGE;
   if (wanted && cases.length !== wanted.length) throw new Error(`--cases takes ${RANGE.map((c) => c.name).join(", ")}`);
   const tier = arg("graphics") ?? "medium";
+  const cameras = camerasNamed(arg("cameras"));
   const [fw, fh] = (arg("size") ?? "640x360").split("x").map(Number) as [number, number];
   const out = resolve(arg("out") ?? "artifacts/range");
   const t0 = performance.now();
@@ -409,7 +429,7 @@ if (import.meta.main) {
     view.scene.assets.tier = tierWithout(tierOf(tier), effectsOff(arg("off") ?? ""));
     view.scene.viewHeight = fh;
     const sites = baySites(view);
-    const played = playRange(view, c, sites, { settle: (v) => void settle(v) });
+    const played = playRange(view, c, sites, { cameras, settle: (v) => void settle(v) });
     const cols = 4;
     const [W, H] = [cols * fw, Math.ceil(c.moments.length / cols) * fh];
     played.frames.forEach((frames, row) => {
@@ -420,7 +440,7 @@ if (import.meta.main) {
         const m = c.moments[i]!;
         label(pixels, W, `${m.toFixed(2)} s`, ox + 6, oy + 6);
       });
-      const camera = CAMERAS[row]!.name;
+      const camera = cameras[row]!.name;
       label(pixels, W, `${c.label}, ${camera}, ${tier}`, 6, H - 22);
       const file = resolve(out, `${c.name}-${camera}.png`);
       mkdirSync(dirname(file), { recursive: true });
