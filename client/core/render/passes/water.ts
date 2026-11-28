@@ -7,7 +7,7 @@ import type { Assets } from "../../assets/assets.ts";
 import type { Draws } from "../draws.ts";
 import { FAR_MESH } from "../far.ts";
 import { LAKE_BUFFER, Lakes } from "../lakes.ts";
-import { DRAW_BLEND, DRAW_WATER, MAX_DRAWS, MAX_WATER_TILES, PASS_FAR, PASS_NEAR, TRANSIENT_BUFFER, type FramePacket } from "../packet.ts";
+import { DRAW_BLEND, DRAW_WATER, MAX_WATER_TILES, PASS_FAR, PASS_NEAR, TRANSIENT_BUFFER, type FramePacket } from "../packet.ts";
 import type { Frame, Pass } from "../pass.ts";
 import type { Probe } from "../../probe.ts";
 import type { RenderWorld } from "../scene.ts";
@@ -155,7 +155,7 @@ export class Water implements Pass {
     const p = this.packet;
     const d = p.drawCount;
     const copies = passes === (NEAR | FAR) ? 2 : 1;
-    if (d + this.put.doubled + copies > MAX_DRAWS) {
+    if (d + this.put.doubled + copies > this.put.limit) {
       p.dropped++;
       return;
     }

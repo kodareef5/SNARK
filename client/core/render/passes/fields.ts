@@ -10,7 +10,7 @@ import { FIELD_LEAD, FIELD_MOST, FIELD_UP, type Fields } from "../../../../share
 import type { Assets } from "../../assets/assets.ts";
 import { STRIKE_FLOATS, type FieldsSeen } from "../../fields-seen.ts";
 import { LOOK_RIM, LOOK_SHELL, PHASE_SECONDS, STRIKE_STEP, SHELL_FRIENDLY, SHELL_INSIDE, SHELL_WHOLE, putShell, strikeLife } from "../field-shell.ts";
-import { DRAW_BLEND, DRAW_FIELD, DRAW_PLAIN, FIELD_LANES, FIELDS_AT, MAX_DRAWS, TRANSIENT_BUFFER } from "../packet.ts";
+import { DRAW_BLEND, DRAW_FIELD, DRAW_PLAIN, FIELD_LANES, FIELDS_AT, TRANSIENT_BUFFER } from "../packet.ts";
 import type { Frame } from "../pass.ts";
 import type { FieldPass } from "../scene.ts";
 
@@ -58,6 +58,8 @@ export class FieldShells implements FieldPass {
   /** Of those, the places of the ones drawn, nearest first. */
   private readonly chosen = new Int32Array(MOST_DRAWN);
   private readonly tint = new Float64Array(3);
+  /** Draws kept for this frame's shells (Draws.hold). */
+  private held = 0;
 
   constructor(assets: Assets) {
     this.mesh = assets.table.find("core:field_shell");
@@ -67,6 +69,7 @@ export class FieldShells implements FieldPass {
     const frame = f.packet.frame;
     frame.fill(0, FIELDS_AT, FIELDS_AT + FIELD_LANES * 4);
     this.n = 0;
+    this.held = 0;
     const seen = this.seen, t = seen?.table;
     if (!seen || !t || t.rows === 0) return;
     const tick = seen.tick, cam = f.cam;
@@ -90,10 +93,15 @@ export class FieldShells implements FieldPass {
     }
     frame[FIELDS_AT + 10] = (f.now / 1000) % CLOCK_TURN;
     for (let k = 0; k < 2 && k < this.n; k++) this.lanes(frame, t, seen, k, tick, f.now, cam.x, cam.y, cam.z);
+    // A full frame keeps room for the shells, each of which may be drawn near and far: a dome left out lets a raider walk into it unseen.
+    this.held = 2 * Math.min(MOST_DRAWN, this.n);
+    f.put.hold(this.held);
   }
 
   draw(f: Frame): void {
     this.whole = this.rims = this.draws = 0;
+    f.put.release(this.held);
+    this.held = 0;
     const seen = this.seen, t = seen?.table;
     if (!seen || !t || this.n === 0 || this.mesh < 0) return;
     const p = f.packet, cam = f.cam, put = f.put, tick = seen.tick, mesh = this.mesh;
@@ -110,7 +118,7 @@ export class FieldShells implements FieldPass {
     const whole = f.tier.fields.whole;
     for (let c = chosen - 1; c >= 0; c--) {
       const k = this.chosen[c]!, i = this.rows[k]!;
-      if (p.transientCount >= p.transientIds.length || p.drawCount + put.doubled + 2 > MAX_DRAWS) break;
+      if (p.transientCount >= p.transientIds.length || p.drawCount + put.doubled + 2 > put.limit) break;
       const r = t.radiusAt(i, tick), look = t.look[i]!;
       const x = t.x[i]! - cam.x, y = t.y[i]! - cam.y, z = t.z[i]! - cam.z;
       const inside = Math.hypot(x, y, z) < r;

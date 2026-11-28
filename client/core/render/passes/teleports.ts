@@ -1,24 +1,26 @@
 // A teleport as it is seen at both pads (client/core/teleport/show.ts holds what was told). Everything is worked out each
 // frame from the tick: the rim lights chase and the ring shrinks to the middle as the clock, motes rise from each body
 // wholly on the pad, the far pad's shaft stands as a tell and thickens at the lock, the column whitens, each body goes
-// in a squash and a streak under the soul ball's flash and comes down the same at the far end, and those left behind
-// flicker violet. The bodies' squash and stretch scales the rows each body writes (Characters.stretch). Cards are one range of the
-// scene's details (Scene.showDetails); the flashes are drawn with the bodies (Scene.bodies).
+// in a squash and a streak of light and comes down the same at the far end, and those left behind flicker violet. The
+// flash is light alone: a streak where the body stretches, a halo, a white core for bloom and sparks, fading where it
+// would fill the eye's view. The bodies' squash and stretch scales the rows each body writes (Characters.stretch). Cards are
+// one range of the scene's details (Scene.showDetails), which hold room for them in a full frame (Draws.hold).
 
 import type { Registry } from "../../../../shared/content/registry.ts";
-import { TP_LOCK_TICKS, TP_LOOK_PLAIN } from "../../../../shared/net/teleport.ts";
+import { TP_LOCK_TICKS, TP_LOOK_PLAIN, TP_MOST } from "../../../../shared/net/teleport.ts";
 import type { Assets } from "../../assets/assets.ts";
 import type { Tier } from "../../assets/tiers.ts";
 import type { Camera } from "../camera.ts";
-import type { Characters } from "../characters.ts";
 import { BONE_FLOATS, DETAIL, DETAIL_BEACON, DETAIL_FLOATS, DETAIL_GLOW, DETAIL_SMOKE, MAX_DETAILS, SMOKE_STEPS, type FramePacket } from "../packet.ts";
 import type { Frame, Pass } from "../pass.ts";
 import { shaftKeeps, shaftRadius } from "../supply.ts";
-import { OPEN_SPREAD, OPEN_TICKS, SETTLED, Shows, bodyJitter, ease, easeOut, stretchAt, type Show } from "../../teleport/show.ts";
+import { OPEN_SPREAD, SETTLED, SHOWS_KEPT, Shows, bodyJitter, ease, easeOut, stretchAt, type Show } from "../../teleport/show.ts";
 
 /** Teleports drawn at once, the nearest first. */
 export const SHOWS_DRAWN = 4;
-/** Particles an end may take, by graphics tier; low poly takes none, and draws only the rings and the flashes. */
+/** Draws a full frame keeps room for while cards show (Scene.showDetails takes it back). */
+export const HELD_DRAWS = 2;
+/** Particles an end may take, by graphics tier; low poly takes none, and draws only the rings and the flashes' light. */
 export const PARTICLES: Readonly<Record<Tier["name"], number>> = { lowpoly: 0, medium: 96, high: 384, ultra: 768 };
 /** The cards of an end that are not particles: rim lights, the clock's ring, the ring that runs out, the column, and those left behind. */
 const RIM = 16;
@@ -29,12 +31,25 @@ const FIXED = RIM + CLOCK + RING + 3 + STAYERS;
 /** Motes a body takes at most, and dust puffs an end. */
 const MOTES_BODY = 40;
 const DUST_MOST = 40;
-/** Bodies an end's motes rise from, and flashes a frame draws. */
+/** Bodies an end's motes rise from, and bodies a frame's flashes are drawn on, each of FLASH_CARDS cards. */
 const ON_MOST = 64;
-const GEMS_MOST = 64;
+const FLASHES_MOST = 64;
+const FLASH_CARDS = 3;
+/** Sparks a body's flash throws at most; an end's sparks take a quarter of its particles at most. */
+const SPARKS_BODY = 24;
+/** Ticks a departing flash builds for, its beam goes up for after the move, and an arriving one lasts. */
+const LEAVE_TICKS = 6;
+const GONE_TICKS = 5;
+const LAND_TICKS = 6;
+/** Metres a beam reaches up from a body as it goes or comes. */
+const BEAM_TALL = 36;
+/** A small light's most half size over its distance from the eye: about four degrees across. */
+const GLOW_MOST = 0.035;
+const SMALL_GLOW = 0.5;
+/** The fewest pixels a flash's core is across, so it reads far off. */
+const CORE_PIXELS = 5;
 /** Metres the far pad's shaft stands, and the near column over the pad's radius. */
 const SHAFT_TALL = 48;
-const FLASH_MESH = "core:soul_flash";
 
 const CYAN = 0x62e6ff;
 const WHITE = 0xf2fbff;
@@ -52,6 +67,10 @@ function mixRgb(a: number, b: number, t: number): number {
   const g = ((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * k;
   const bl = (a & 255) + ((b & 255) - (a & 255)) * k;
   return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(bl);
+}
+/** How much of a card `size` metres across at (x, y, z) from the eye shows: none where it would fill the view. */
+function nearKeeps(x: number, y: number, z: number, size: number): number {
+  return ease((Math.hypot(x, y, z) / size - 1) / 2);
 }
 const byte = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 255 : Math.round(v * 255));
 
@@ -100,22 +119,26 @@ export class TeleportPass implements Pass {
   tick = 0;
   ownTick = 0;
   ownId = -1;
-  readonly cards = new TeleportCards(SHOWS_DRAWN * 2 * (FIXED + PARTICLES.ultra));
-  /** The flashes of this frame, camera-relative: where, how big, how turned. */
-  gems = 0;
-  private readonly gem = new Float32Array(GEMS_MOST * 5);
+  readonly cards = new TeleportCards(SHOWS_DRAWN * 2 * (FIXED + PARTICLES.ultra) + FLASHES_MOST * FLASH_CARDS);
+  /** Bodies a flash is drawn on this frame, and the draws kept for the cards (Draws.hold). */
+  flashing = 0;
+  held = 0;
   /** The teleports drawn this frame, by their place in `shows`. */
   readonly drawn = new Int8Array(SHOWS_DRAWN);
   drawnCount = 0;
+  private drawing = 0;
   /** Particles written this frame, and the most an end may take on this tier. */
   particles = 0;
   private budget = 0;
   private low = false;
   private readonly reg: Registry;
-  private readonly flashMesh: number;
   private readonly on = new Int16Array(ON_MOST);
   private readonly near = new Float32Array(SHOWS_DRAWN);
   private cam!: Camera;
+  private viewHeight = 1;
+  /** Where each listed body last stood on the pad it left, by show and place in its list: x, y, z, height; and its move's tick. */
+  private readonly left = new Float32Array(SHOWS_KEPT * TP_MOST * 4);
+  private readonly leftAt = new Float64Array(SHOWS_KEPT * TP_MOST).fill(NaN);
   private floor = 0;
 
   /** The root scale of body `id` this frame, for Characters.stretch: its height's and its width's. */
@@ -151,31 +174,24 @@ export class TeleportPass implements Pass {
     }
   };
 
-  constructor(assets: Assets, reg: Registry, shows: Shows) {
+  constructor(_assets: Assets, reg: Registry, shows: Shows) {
     this.reg = reg;
     this.shows = shows;
-    this.flashMesh = assets.table.find(FLASH_MESH);
   }
 
   update(f: Frame): void {
     this.cards.count = 0;
-    this.gems = 0;
+    this.flashing = 0;
     this.particles = 0;
     this.cam = f.cam;
+    this.viewHeight = f.viewHeight;
     this.budget = PARTICLES[f.tier.name] ?? 0;
     this.low = f.tier.name === "lowpoly";
     this.pick(f.cam);
-    for (let d = 0; d < this.drawnCount; d++) this.show(f, this.shows.list[this.drawn[d]!]!);
-  }
-
-  /** The flashes, put with the bodies so they are drawn with them. */
-  flashes(ch: Characters, p: FramePacket, _cam: Camera): void {
-    if (this.flashMesh < 0) return;
-    const g = this.gem;
-    for (let n = 0; n < this.gems; n++) {
-      const o = n * 5, a = g[o + 4]!;
-      if (!ch.loose(p, this.flashMesh, g[o]!, g[o + 1]!, g[o + 2]!, Math.sin(a), 0, Math.cos(a), g[o + 3]!, g[o + 3]!)) return;
-    }
+    for (let d = 0; d < this.drawnCount; d++) this.show(f, this.shows.list[this.drawn[(this.drawing = d)]!]!);
+    // The draw that holds these cards is kept room for in a full frame: near and far.
+    this.held = this.cards.count > 0 ? HELD_DRAWS : 0;
+    f.put.hold(this.held);
   }
 
   /** The nearest SHOWS_DRAWN teleports by their nearer end. */
@@ -211,7 +227,7 @@ export class TeleportPass implements Pass {
       if (s.leaves) this.end(f, s, true, u, q, fade);
       if (s.arrives) this.end(f, s, false, u, q, fade);
     }
-    this.flashesOf(f, s, fade);
+    this.flashesOf(f, s, this.drawn[this.drawing]!, fade);
   }
 
   /** One pad's cards: `near` is the pad left, else the pad come to. */
@@ -360,49 +376,147 @@ export class TeleportPass implements Pass {
     }
   }
 
-  /** The soul ball's flash: over each body going as it streaks away, and opening over each come, from the middle out. */
-  private flashesOf(f: Frame, s: Show, fade: number): void {
+  /** The flash on each body going, as it streaks away and where it stood after, and on each come, from the middle of the pad out. */
+  private flashesOf(f: Frame, s: Show, i: number, fade: number): void {
     if (s.listed === 0 || fade <= 0) return;
     const r = f.remote, cam = f.cam, reg = this.reg;
-    for (let i = 0, count = r ? r.count : 0; i < count; i++) {
-      const id = r!.id[i]!;
+    const sparks = this.low ? 0 : Math.min(SPARKS_BODY, Math.floor(this.budget / 4 / s.listed));
+    for (let n = 0, count = r ? r.count : 0; n < count; n++) {
+      const id = r!.id[n]!;
       if (id === f.skip) continue;
-      const k = s.find(id);
-      if (k >= 0) this.flashOf(s, k, r!.x[i]!, r!.y[i]!, r!.z[i]!, reg.bodyHeight[r!.kind[i]!]!, this.tick - s.at, cam);
+      const k = s.find(id), kind = r!.kind[n]!;
+      if (k >= 0) this.flashOf(s, i, k, id, r!.x[n]!, r!.y[n]!, r!.z[n]!, reg.bodyHeight[kind]!, reg.bodyRadius[kind]!, this.tick - s.at, cam, fade, sparks);
     }
     const own = f.own;
     if (own) {
       const k = s.find(own.id);
-      if (k >= 0) this.flashOf(s, k, own.x, own.y, own.z, reg.bodyHeight[own.kind]!, this.ownTick - s.at, cam);
+      if (k >= 0) this.flashOf(s, i, k, own.id, own.x, own.y, own.z, reg.bodyHeight[own.kind]!, reg.bodyRadius[own.kind]!, this.ownTick - s.at, cam, fade, sparks);
+    }
+    // Where each that went stood: its light goes up as a beam once the body is gone.
+    const u = this.tick - s.at;
+    if (!s.leaves || u < 0 || u > GONE_TICKS) return;
+    for (let k = 0; k < s.listed; k++) {
+      const o = i * TP_MOST + k;
+      if (this.leftAt[o] !== s.at || !s.goes(k)) continue;
+      const l = this.left, at = o * 4;
+      this.gone(s.ids[k]!, l[at]! - cam.x, l[at + 1]! - cam.y, l[at + 2]! - cam.z, l[at + 3]!, u, fade, sparks);
     }
   }
 
-  private flashOf(s: Show, k: number, x: number, y: number, z: number, H: number, u: number, cam: Camera): void {
-    if (this.gems >= GEMS_MOST) return;
-    const size = Math.max(0.9, H * 1.15);
-    let shown = 0, turn = 0;
-    if (u < 0 && s.leaves && u >= -4 && Math.hypot(x - s.from.x, z - s.from.z) <= s.radius + 2) {
-      // Open at once at its size, then closed to nothing by the move.
-      const close = u > -2.4 ? 1 - ease((u + 2.4) / 2.4) : 1;
-      shown = Math.min(1, u + 4) * close;
-      turn = (1 - close) * (Math.PI / 2);
-    } else if (u >= 0 && s.arrives && s.goes(k) && Math.hypot(x - s.to.x, z - s.to.z) <= s.radius + 2) {
-      const v = (u - OPEN_SPREAD * Math.min(1, Math.hypot(x - s.to.x, z - s.to.z) / s.radius)) / OPEN_TICKS;
-      if (v < 0 || v > 1) return;
-      shown = 1.1 * (v < 0.45 ? easeOut(v / 0.45) : 1 - ease((v - 0.45) / 0.55));
-      turn = v * (Math.PI / 2);
+  /**
+   * One body's flash, `u` ticks from the move. Leaving, light gathers into a streak as tall as the body stretches, its
+   * core whitening to a point at the move; arriving, a beam falls into the body as it lands, the core bursts and sparks
+   * fly out low. A wide halo carries it far off.
+   */
+  private flashOf(s: Show, i: number, k: number, id: number, x: number, y: number, z: number, H: number, radius: number, u: number, cam: Camera, fade: number, sparks: number): void {
+    if (this.flashing >= FLASHES_MOST) return;
+    let rise: number, burst: number, land: number;
+    const there = Math.hypot(x - s.to.x, z - s.to.z) <= s.radius + 2;
+    // A body not yet moved where it is drawn, as one's own is until the cut comes, holds the flash at its peak.
+    if (u >= 0 && u < GONE_TICKS && !there && s.goes(k) && s.leaves && Math.hypot(x - s.from.x, z - s.from.z) <= s.radius + 2) u = -0.01;
+    if (u < 0 && s.leaves && u >= -LEAVE_TICKS && Math.hypot(x - s.from.x, z - s.from.z) <= s.radius + 2) {
+      rise = ease((u + LEAVE_TICKS) / LEAVE_TICKS);
+      burst = ease((u + 2.5) / 2.5);
+      land = -1;
+      const o = i * TP_MOST + k, at = o * 4;
+      const l = this.left;
+      l[at] = x;
+      l[at + 1] = y;
+      l[at + 2] = z;
+      l[at + 3] = H;
+      this.leftAt[o] = s.at;
+    } else if (u >= 0 && s.arrives && s.goes(k) && there) {
+      land = (u - OPEN_SPREAD * Math.min(1, Math.hypot(x - s.to.x, z - s.to.z) / s.radius)) / LAND_TICKS;
+      if (land < 0 || land > 1) return;
+      rise = 1 - easeOut(land);
+      burst = land < 0.15 ? easeOut(land / 0.15) : Math.exp(-(land - 0.15) * 4);
+    } else return;
+    this.flashing++;
+    const ex = x - cam.x, ey = y - cam.y, ez = z - cam.z;
+    const out = this.stretched, h = stretchAt(u, bodyJitter(id), s.leaves, s.arrives && s.goes(k), out) ? out[0]! : 1;
+    const tall = H * Math.max(1, h), pixel = this.pixel(ex, ey + tall * 0.5, ez);
+    // The streak: a narrow upright light over the body's stretched height; arriving, a beam falling into it from above.
+    const top = land >= 0 ? tall + BEAM_TALL * (1 - easeOut(land / 0.25)) : tall;
+    const wide = Math.max(radius * (0.7 - 0.35 * burst), 1.5 * pixel);
+    this.flare(ex, ey + top * 0.5, ez, wide, Math.max(top * 0.55, 6 * pixel), word(mixRgb(CYAN, WHITE, 0.3 + 0.7 * burst)), (0.45 + 0.55 * rise) * fade, 10 + 30 * burst);
+    this.lights(ex, ey + H * 0.55 * h, ez, H, burst, rise, pixel, fade);
+    if (sparks > 0) this.sparks(ex, ey, ez, H * h, radius, id, u, land, sparks, fade);
+  }
+
+  /** Where a body stood, `u` ticks after it went: its core flares and fades and its light goes up as a thinning beam. */
+  private gone(id: number, x: number, y: number, z: number, H: number, u: number, fade: number, sparks: number): void {
+    if (this.flashing >= FLASHES_MOST) return;
+    this.flashing++;
+    const t = u / GONE_TICKS, burst = Math.exp(-u / 1.4), pixel = this.pixel(x, y + H, z);
+    const bottom = H * 1.6 * easeOut(t), top = H * 2 + BEAM_TALL * easeOut(u / 2.5);
+    const wide = Math.max(0.16 * (1 - t) * H, 1.5 * pixel);
+    this.flare(x, y + (top + bottom) * 0.5, z, wide, Math.max((top - bottom) * 0.5, 6 * pixel), word(mixRgb(CYAN, WHITE, 0.5 + 0.5 * burst)), (1 - t) * (1 - t) * fade, 12 + 40 * burst);
+    this.lights(x, y + H * 1.1, z, H, burst, 1 - t, pixel, fade);
+    if (sparks > 0) this.sparks(x, y, z, H, 0.3, id, u, -2, sparks, fade);
+  }
+
+  /** A flash's halo, wide and faint, which reads from afar, and its core: small, white and many times bright for the bloom. */
+  private lights(x: number, y: number, z: number, H: number, burst: number, rise: number, pixel: number, fade: number): void {
+    const halo = H * (0.5 + 0.6 * burst);
+    this.flare(x, y, z, halo, halo, word(CYAN), (0.2 + 0.4 * burst) * rise * fade, 8 + 8 * burst);
+    const core = Math.max(H * (0.1 + 0.22 * burst), CORE_PIXELS * pixel * (0.4 + 0.6 * burst));
+    this.flare(x, y, z, core, core, word(WHITE), Math.min(1, 0.3 + 1.2 * burst) * fade, 24 + 231 * burst);
+  }
+
+  /** Metres a pixel spans at (x, y, z) from the eye. */
+  private pixel(x: number, y: number, z: number): number {
+    return (Math.hypot(x, y, z) * this.cam.fovY) / this.viewHeight;
+  }
+
+  /** A body's sparks: drawn up its streak as it goes, thrown out low round its feet as it lands. */
+  private sparks(x: number, y: number, z: number, H: number, radius: number, id: number, u: number, land: number, n: number, fade: number): void {
+    const leaving = land === -1, after = land === -2;
+    const t = leaving ? (u + 2) / 2 : after ? u / GONE_TICKS : land;
+    if (t < 0 || t > 1) return;
+    for (let k = 0; k < n; k++) {
+      const j1 = bodyJitter(id * 977 + k * 3 + 1), j2 = bodyJitter(id * 977 + k * 3 + 2), j3 = bodyJitter(id * 977 + k * 3 + 3);
+      const a = TAU * j1 + (leaving ? 3 * t : 0);
+      let r: number, up: number, alpha: number;
+      if (leaving) {
+        // Each spark's own start along the way, spiralling in and up the streak.
+        const p = Math.min(1, Math.max(0, (t - 0.5 * j2) / 0.5));
+        r = radius * (1.4 - 1.2 * p);
+        up = H * (0.1 + 1.1 * p * (0.6 + 0.4 * j3));
+        alpha = Math.sin(Math.PI * p);
+      } else if (after) {
+        // Thrown up the beam, slowing.
+        r = radius + 0.6 * j2 * t;
+        up = H * (0.8 + 0.6 * j3) + (6 + 10 * j2) * easeOut(t);
+        alpha = (1 - t) * (1 - t);
+      } else {
+        const go = easeOut(t), far = radius + (1.5 + 2.5 * j2) * go;
+        r = far;
+        up = 0.2 + (0.5 + 1.2 * j3) * go - 1.6 * t * t;
+        alpha = (1 - t) * (1 - t);
+      }
+      if (up < 0.03) continue;
+      if (this.glow(x + Math.sin(a) * r, y + up, z + Math.cos(a) * r, 0.05 + 0.04 * j3, word(mixRgb(CYAN, WHITE, j2)), alpha * fade, 24)) this.particles++;
     }
-    if (shown < 0.02) return;
-    const o = this.gems++ * 5, g = this.gem;
-    g[o] = x - cam.x;
-    g[o + 1] = y + H * 0.5 - cam.y;
-    g[o + 2] = z - cam.z;
-    g[o + 3] = size * shown;
-    g[o + 4] = turn;
+  }
+
+  /** A card of light `wide` by `tall`, dimmed where it would fill the eye's view: no flash is ever a shape over the camera. */
+  private flare(x: number, y: number, z: number, wide: number, tall: number, tint: number, alpha: number, bright: number): void {
+    const keep = nearKeeps(x, y, z, Math.max(wide, tall));
+    if (alpha * keep < 0.004) return;
+    const o = this.card(x, y, z, wide, tall);
+    if (o < 0) return;
+    const w = this.cards.w;
+    w[o + DETAIL.colourA] = tint;
+    w[o + DETAIL.colourB] = 0;
+    w[o + DETAIL.misc] = ((Math.min(255, Math.round(bright)) << 24) | (byte(alpha * keep) << 16) | (DETAIL_GLOW << 8)) >>> 0;
   }
 
   /** A soft disc of light facing the eye, camera-relative, `bright` times as bright in sixteenths. False once the cards are full or it shows nothing. */
   private glow(x: number, y: number, z: number, size: number, tint: number, alpha: number, bright: number): boolean {
+    // A small light close by would be a blot, so it is never more than a few degrees across; a large one fades instead.
+    const far = Math.hypot(x, y, z);
+    if (size < SMALL_GLOW) size = Math.min(size, GLOW_MOST * far);
+    else alpha *= nearKeeps(x, y, z, size);
     if (alpha < 0.004) return false;
     const o = this.card(x, y, z, size, size);
     if (o < 0) return false;
@@ -426,6 +540,8 @@ export class TeleportPass implements Pass {
 
   /** A soft column of light standing `tall` metres from (x, y, z), camera-relative, `wide` across, its core `core` of 255 of that. */
   private beacon(x: number, y: number, z: number, tall: number, wide: number, tint: number, alpha: number, core = 255): void {
+    // An eye within or beside a column sees it fade, not stand as a wall of light.
+    alpha *= nearKeeps(x, 0, z, 1.5 * wide);
     if (tall <= 0.01 || alpha < 0.004) return;
     const o = this.cards.next();
     if (o < 0) return;

@@ -74,7 +74,7 @@ import { MADE_AT, OPTIC_AT, OPTIC_HEAT } from "./packet.ts";
 import { SLOT_HEAD } from "../../../shared/anim/human.ts";
 import { FACE_ROWS } from "../../../shared/people/faces.ts";
 import { HAIR_ROWS } from "./hair-motion.ts";
-import { BONE_FLOATS, GLASS_AT, DRAW_BENT, DRAW_BLEND, DRAW_CUTOUT, DRAW_GROUND, DRAW_ONE_BONE, DRAW_PLAIN, DRAW_SKINNED, FRAME, FramePacket, InstanceWriter, MAX_BONES, MAX_DRAWS, MAX_TILES, PASS_FAR, PASS_NEAR, TRANSIENT_BUFFER, markJoins, texturedFlags, quadIndexCount, SHORE_AT } from "./packet.ts";
+import { BONE_FLOATS, GLASS_AT, DRAW_BENT, DRAW_BLEND, DRAW_CUTOUT, DRAW_GROUND, DRAW_ONE_BONE, DRAW_PLAIN, DRAW_SKINNED, FRAME, FramePacket, InstanceWriter, MAX_BONES, MAX_TILES, PASS_FAR, PASS_NEAR, TRANSIENT_BUFFER, markJoins, texturedFlags, quadIndexCount, SHORE_AT } from "./packet.ts";
 import { MADE_MARK, WorldFinishes, citySurface, finishTaps, surfaceCity } from "./world-surfaces.ts";
 import { FIELD_PHASE, fieldPhase } from "./tek-field.ts";
 import { madePhase, materialIndex, noMade, texgenBytes } from "../texgen/layers.ts";
@@ -1264,6 +1264,8 @@ export class Scene {
     if (fires.count > 0) this.put.drawDetails(burning, dust - burning, DRAW_BLEND, fires.passes(cam));
     this.put.drawDetails(dust, smoke - dust, DRAW_BLEND, this.dust.passes(cam));
     this.put.drawDetails(smoke, wheelsAndGlass - smoke, DRAW_BLEND, this.blasts.passes(cam));
+    // The room kept for the teleports' light is theirs now, in this draw (TeleportPass.update).
+    this.put.release(this.teleportPass?.held ?? 0);
     this.put.drawDetails(wheelsAndGlass, numbers - wheelsAndGlass, DRAW_BLEND, tireContacts.passes(cam) | windscreens.passes(cam) | (fields?.count ? fields.passes(cam) : 0) | (teleports?.count ? teleports.passes(cam) : 0));
     this.put.drawDetails(seen, solid, DRAW_CUTOUT, far);
     this.put.drawDetails(seen + solid, p.detailCount - seen - solid, DRAW_BLEND, far);
@@ -1328,7 +1330,6 @@ export class Scene {
     // Then the shots in the air, and the supply drops' shafts and capsules.
     this.shots?.draw(ch, p, cam, this.shotTick);
     this.supply?.draw(ch, p, cam);
-    this.teleportPass?.flashes(ch, p, cam);
     if (remote) {
       this.vehicleSeats.fill(undefined, 0, remote.count);
       this.seated.fill(0, 0, remote.count);
@@ -1640,7 +1641,7 @@ export class Scene {
       if (passes === (NEAR | FAR)) {
         let sections = 1;
         while (d + sections < p.drawCount && p.drawFirst[d + sections] === first && p.drawMesh[d + sections] === p.drawMesh[d]) sections++;
-        if (p.drawCount + this.put.doubled + sections > MAX_DRAWS) {
+        if (p.drawCount + this.put.doubled + sections > this.put.limit) {
           p.dropped++;
           passes = NEAR;
         } else {

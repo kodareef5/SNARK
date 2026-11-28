@@ -125,7 +125,7 @@ export function teleportSheet(view: ProvingView, w: number, h: number, moments: 
       raster.render(scene.packet);
       for (let py = 0; py < h; py++) pixels.set(raster.color.subarray(py * w * 4, (py + 1) * w * 4), ((r * h + py) * W + col * w) * 4);
       label(pixels, W, u === 0 ? "T" : u < 0 ? `T${u}` : `T+${u}`, col * w + 6, r * h + 6);
-      lines.push(`${row.name} T${u >= 0 ? "+" : ""}${u}: ${pass.cards.count} cards, ${pass.particles} particles, ${pass.gems} flashes`);
+      lines.push(`${row.name} T${u >= 0 ? "+" : ""}${u}: ${pass.cards.count} cards, ${pass.particles} particles, ${pass.flashing} flashes`);
     });
     label(pixels, W, `${row.name}, ${scene.assets.tier.name}`, 6, (r + 1) * h - 22);
   });
@@ -236,7 +236,7 @@ export function teleportReal(arg: (name: string) => string | undefined): void {
       for (let py = 0; py < h; py++) pixels.set(raster.color.subarray(py * w * 4, (py + 1) * w * 4), ((k * h + py) * W + col * w) * 4);
       label(pixels, W, u === 0 ? "T" : u < 0 ? `T${u}` : `T+${u}`, col * w + 6, k * h + 6);
       const pass = view.app.scene?.teleportPass;
-      lines.push(`${r.name} T${u >= 0 ? "+" : ""}${u} (shown ${shown.toFixed(1)}): ${pass?.cards.count ?? 0} cards, ${pass?.particles ?? 0} particles, ${pass?.gems ?? 0} flashes, ${view.packet.drawCount} draws`);
+      lines.push(`${r.name} T${u >= 0 ? "+" : ""}${u} (shown ${shown.toFixed(1)}): ${pass?.cards.count ?? 0} cards, ${pass?.particles ?? 0} particles, ${pass?.flashing ?? 0} flashes, ${view.packet.drawCount} draws`);
     });
   }
   rows.forEach((r, k) => label(pixels, W, `${r.name}, ${tier}`, 6, (k + 1) * h - 22));

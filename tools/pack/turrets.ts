@@ -1,4 +1,4 @@
-// The turrets' heads as code makes them (content/items/turrets.ts), and the see-through sphere a turret's reach is shown
+// The turrets' heads as code makes them (content/items/turrets.ts), and the wire sphere a turret's reach is shown
 // by. A head is one mesh on two bones: bone 0 the ring that turns on the base, bone 1 the gun that pitches in it. Its
 // origin is the mount's pivot, +Z the way it faces at rest, and the gun turns about the trunnion, as high over the pivot
 // as the muzzle is, so its barrel ends at the muzzle (client/core/render/passes/mounts.ts poses both bones).
@@ -171,36 +171,52 @@ function head(h: Head, gun: (l: Lod, h: Head, sides: number) => void): SourceMes
   return { id: h.id, lods };
 }
 
-/** A sphere of radius 1 from an icosahedron cut twice, for a turret's reach. */
-function sphere(color: number): SourceLod {
-  const g = (1 + Math.sqrt(5)) / 2;
-  let points = [[-1, g, 0], [1, g, 0], [-1, -g, 0], [1, -g, 0], [0, -1, g], [0, 1, g], [0, -1, -g], [0, 1, -g], [g, 0, -1], [g, 0, 1], [-g, 0, -1], [-g, 0, 1]].map((p) => p.map((v) => v / Math.hypot(1, g)));
-  let faces = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
-  for (let cut = 0; cut < 2; cut++) {
-    const mid = new Map<string, number>();
-    const half = (a: number, b: number): number => {
-      const key = a < b ? `${a},${b}` : `${b},${a}`;
-      let m = mid.get(key);
-      if (m === undefined) {
-        const p = points[a]!.map((v, k) => v + points[b]![k]!), l = Math.hypot(p[0]!, p[1]!, p[2]!);
-        points = [...points, p.map((v) => v / l)];
-        mid.set(key, (m = points.length - 1));
-      }
-      return m;
-    };
-    faces = faces.flatMap(([a, b, c]) => {
-      const ab = half(a!, b!), bc = half(b!, c!), ca = half(c!, a!);
-      return [[a!, ab, ca], [b!, bc, ab], [c!, ca, bc], [ab, bc, ca]];
-    });
+/** The reach's wire: latitudes' sines, meridians, the half width of a line in radians, and a line's pieces round. */
+const WIRE_LATITUDES = [-0.4, 0, 0.42, 0.77, 0.95];
+const WIRE_MERIDIANS = 12;
+const WIRE_HALF = 0.0045;
+const WIRE_STEPS = 96;
+
+/**
+ * A turret's reach as a wire on a sphere of radius 1: rings of latitude, the one at the pivot's height twice as wide,
+ * and meridians that stop short of the top. Each line is a narrow band on the sphere, both ways round, so it is light
+ * drawn from within and without and never a filled tint.
+ */
+function wireSphere(color: number): SourceLod {
+  const positions: number[] = [], indices: number[] = [];
+  const at = (lat: number, lon: number): number => {
+    positions.push(Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon));
+    return positions.length / 3 - 1;
+  };
+  const band = (a0: number, a1: number, b0: number, b1: number): void => {
+    indices.push(a0, b0, a1, a1, b0, b1, a0, a1, b0, a1, b1, b0);
+  };
+  for (const sine of WIRE_LATITUDES) {
+    const lat = Math.asin(sine), half = sine === 0 ? 2 * WIRE_HALF : WIRE_HALF;
+    let lo = -1, hi = -1;
+    for (let k = 0; k <= WIRE_STEPS; k++) {
+      const lon = (2 * Math.PI * k) / WIRE_STEPS, l = at(lat - half, lon), h = at(lat + half, lon);
+      if (k > 0) band(lo, l, hi, h);
+      [lo, hi] = [l, h];
+    }
   }
-  // Each face both ways: the survivor inside its reach sees it from within.
-  const indices = [...faces.flat(), ...faces.flatMap(([a, b, c]) => [a!, c!, b!])];
-  return { positions: Float32Array.from(points.flat()), colors: new Uint8Array(points.length).fill(color), indices: Uint32Array.from(indices), bones: new Uint8Array(points.length) };
+  const from = Math.asin(WIRE_LATITUDES[0]!), to = Math.asin(0.97), steps = WIRE_STEPS / 4;
+  for (let m = 0; m < WIRE_MERIDIANS; m++) {
+    const lon = (2 * Math.PI * m) / WIRE_MERIDIANS;
+    let left = -1, right = -1;
+    for (let k = 0; k <= steps; k++) {
+      const lat = from + ((to - from) * k) / steps, half = WIRE_HALF / Math.cos(lat), l = at(lat, lon - half), r = at(lat, lon + half);
+      if (k > 0) band(left, l, right, r);
+      [left, right] = [l, r];
+    }
+  }
+  const count = positions.length / 3;
+  return { positions: Float32Array.from(positions), colors: new Uint8Array(count).fill(color), indices: Uint32Array.from(indices), bones: new Uint8Array(count) };
 }
 
 /** The three heads the turrets' mount facets name, and the reach's sphere. */
 export function turretMeshes(): SourceMesh[] {
-  return [head(AUTO, autoGun), head(HEAVY, heavyGun), head(TEK, tekGun), { id: MOUNT_RANGE_MESH, lods: [sphere(colour(120, 210, 255))] }];
+  return [head(AUTO, autoGun), head(HEAVY, heavyGun), head(TEK, tekGun), { id: MOUNT_RANGE_MESH, lods: [wireSphere(colour(190, 245, 255))] }];
 }
 
 /** Triangles in each level of each head, for the tests. */
