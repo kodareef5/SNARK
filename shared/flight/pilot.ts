@@ -381,7 +381,7 @@ export class Pilot<S extends CraftState, K> {
     let open = 0;
     const list = this.craft.manoeuvres;
     for (let i = 0; i < list.length && i < 31; i++) if ((this.prices.off & (1 << i)) === 0 && this.craft.open(list[i]!, this.now, w)) open |= 1 << i;
-    if ((open & ~this.wasOpen) !== 0) this.urgent = true;
+    if ((open & ~this.wasOpen & ~(this.craft.calm ?? 0)) !== 0) this.urgent = true;
     this.wasOpen = open;
     if (this.only >= 0) {
       if (this.hand !== this.only) {

@@ -444,16 +444,17 @@ const MAKERS: Record<Family, (rng: Rng, seed: number) => Scene> = {
     return finish(s);
   },
 
-  // Three laps of an oval slalom as the flyer cheat lays one: open gates 3 to 6 m up, the flyer starting low beside the
-  // admin. The flyer carries a kite.
+  // Three laps of an oval slalom as the flyer cheat lays one (open gates 3 to 6 m up, the flyer starting low beside the
+  // admin), the oval stretched and the gates raised a little by the seed. The flyer carries a kite.
   laps(rng, seed) {
     const { fr, s } = base("laps", seed, rng);
-    const n = 3 + rng.int(3), along = 8 + 6 * n, across = 4 + 2.5 * n, cf = along + 6, laps = 3;
+    const n = 3 + rng.int(3), k = rng.range(0.8, 1.3), along = (8 + 6 * n) * k, across = (4 + 2.5 * n) * rng.range(0.8, 1.3), cf = along + 6, laps = 3;
+    const up = rng.range(0, 3);
     for (let lap = 0; lap < laps; lap++) {
       for (let i = 0; i < 2 * n; i++) {
         const t = Math.PI + (i / (2 * n)) * 2 * Math.PI, out = i % 2 === 0 ? 1 : 0.7;
         const f = cf + Math.cos(t) * along * out, l = -Math.sin(t) * across * out;
-        s.gates.push({ kind: GATE_PASS, x: fr.x(f, l), y: 3 + (i % 3) * 1.5, z: fr.z(f, l), hw: 2.5, hh: 2, radius: 0 });
+        s.gates.push({ kind: GATE_PASS, x: fr.x(f, l), y: 3 + up + (i % 3) * 1.5, z: fr.z(f, l), hw: 2.5, hh: 2, radius: 0 });
       }
     }
     s.start = { x: fr.x(3, 0), y: 2, z: fr.z(3, 0), yaw: fr.yaw, aloft: true };

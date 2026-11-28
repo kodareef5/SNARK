@@ -92,6 +92,8 @@ export class SuitCraft implements BodyCraft {
   /** A look due by the clock ends at the one in hand while it goes as the last full look foresaw; a gate that stands still asks more of a change. */
   readonly looks = { probe: 3, probeSlack: 0.4, marginStill: 0.2 };
   readonly manoeuvres = SUIT_MANOEUVRES;
+  /** A kite coming open as there is room under it waits for the next look. */
+  readonly calm = (1 << KITE) | (1 << KITE_DIVE);
   readonly cruise: number;
   readonly accel: number;
   readonly climb: number;

@@ -80,6 +80,8 @@ export interface Craft<S extends CraftState, K> {
   readonly climb: number;
   /** Its own of the pilot's prices (PRICES): how often it looks and how far (a horizon of 0 is each manoeuvre's), and any other. */
   readonly looks?: Partial<Prices>;
+  /** Manoeuvres, as bits by id, whose coming open is no change worth a look of its own (a kite with room under it). */
+  readonly calm?: number;
   /** A floor ahead (a face turned up) is somewhere it comes down on, not a wall it strikes: a glider sinks onto one. */
   readonly floorsAhead?: boolean;
   /** A scratch state and a scratch set of keys, made once and reused. */
