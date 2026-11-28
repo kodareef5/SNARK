@@ -93,6 +93,8 @@ import { benchUi } from "./bench/ui.ts";
 import { Bot } from "./bench/bot.ts";
 import { ASSAULT_RIFLE, FIREFIGHT_GUNS, SHOT_ROUNDS, benchFirefight, benchShots } from "./bench/firefight.ts";
 import { CreatureLoad } from "./bench/load.ts";
+import { turretBase } from "./bench/turrets.ts";
+import { turretsModule } from "../modules/turrets.ts";
 
 const PLAYERS = 100;
 const STRUCTURES = 500000;
@@ -184,7 +186,8 @@ record("structures placed", world.structs.count, "");
 const dbPath = join(dir, "world.db");
 // More seats than ARK's 70, because the sizing target is 100 players.
 // The survivor log has its thread, as on a running server, so the ticks below hold only what it costs the tick thread.
-const host: Host = createHost(reg, { dbPath, world, config: benchRules, commitEvery: 6, game: { maxClients: 128 }, survivorLog: { mode: "worker" } });
+// The fight is at a base of 100 turrets, which fire on it.
+const host: Host = createHost(reg, { dbPath, world, config: benchRules, commitEvery: 6, game: { maxClients: 128 }, survivorLog: { mode: "worker" }, ...(fightTarget ? { modules: [turretsModule().def] } : {}) });
 const persistence = host.persistence!;
 t0 = performance.now();
 persistence.commit();
@@ -270,6 +273,7 @@ if (fightTarget) {
   try {
     if (host.game.playerCount !== PLAYERS) throw new Error(`Only ${host.game.playerCount} of ${PLAYERS} players joined`);
     world.anim = new HumanAnim(parsePack(buildCorePack()).clips);
+    record("turrets at the fight's base", turretBase(host, centers[0]!, 100), "");
     benchFirefight(section, record, host, centers[0]!, run, [ASSAULT_RIFLE]);
   } finally {
     host.shutdown();
