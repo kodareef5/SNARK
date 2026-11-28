@@ -130,7 +130,7 @@ test("a bow sheet is thrown low, out on its side and back along the hull, and lo
   const [slow, fast, left] = [sheet(8, 1), sheet(18, 1), sheet(18, -1)];
   expect([fast.top > slow.top, -fast.back > -slow.back, fast.out > slow.out, left.out]).toEqual([true, true, true, expect.closeTo(fast.out, 6) as unknown as number]);
   // Low and long: far longer than it is high, and never a plume.
-  expect([fast.top < 1, -fast.back > 5 * fast.top, fast.out > 2 * fast.top]).toEqual([true, true, true]);
+  expect([fast.top < 1.2, -fast.back > 5 * fast.top, fast.out > 2 * fast.top]).toEqual([true, true, true]);
   // Its water leaves the socket and comes down to the water at its end.
   putRibbon(bytes, 0, 0, 0, 0, 0.3, 18, 1, 0.5, 0, 1, 1, 0);
   splashVertex(out, SPLASH_RIBBON, 0, 0.5, 0, 0, bytes, 0);
@@ -161,14 +161,14 @@ const spread = (k: number, by: number): number => (k * by + 0.137) % 1;
 test("the card's covers and their twins agree: a crown, a column and a bow sheet", () => {
   const glsl = compiled(), twin = [0, 0];
   for (let k = 0; k < 600; k++) {
-    const [u, v, life, seed, pixel] = [spread(k, 0.618), spread(k, 0.377), 2.2 * spread(k, 0.233) - 0.1, spread(k, 0.91), 0.12 * spread(k, 0.53)];
-    crownCover(u, v, life, seed, pixel, twin);
-    glsl.crownCover!(u, v, life, seed, pixel).forEach((x, c) => expect(x).toBeCloseTo(twin[c]!, 9));
-    columnCover(u, v, life, seed, pixel, twin);
-    glsl.columnCover!(u, v, life, seed, pixel).forEach((x, c) => expect(x).toBeCloseTo(twin[c]!, 9));
+    const [u, v, life, seed, pixel, facing, size] = [spread(k, 0.618), spread(k, 0.377), 2.2 * spread(k, 0.233) - 0.1, spread(k, 0.91), 0.12 * spread(k, 0.53), spread(k, 0.43), 3 * spread(k, 0.17)];
+    crownCover(u, v, life, seed, size, facing, pixel, twin);
+    glsl.crownCover!(u, v, life, seed, size, facing, pixel).forEach((x, c) => expect(x).toBeCloseTo(twin[c]!, 9));
+    columnCover(u, v, life, seed, facing, pixel, twin);
+    glsl.columnCover!(u, v, life, seed, facing, pixel).forEach((x, c) => expect(x).toBeCloseTo(twin[c]!, 9));
     const [t, phase] = [0.7 * spread(k, 0.71), 4 * spread(k, 0.29)];
-    ribbonCover(u, v, t, phase, seed, pixel, twin);
-    glsl.ribbonCover!(u, v, t, phase, seed, pixel).forEach((x, c) => expect(x).toBeCloseTo(twin[c]!, 9));
+    ribbonCover(u, v, t, phase, seed, facing, pixel, twin);
+    glsl.ribbonCover!(u, v, t, phase, seed, facing, pixel).forEach((x, c) => expect(x).toBeCloseTo(twin[c]!, 9));
   }
   // The sheets scatter the sun's light as the details' water does.
   for (let k = 0; k < 50; k++) {
@@ -182,50 +182,50 @@ test("a crown is whole as it rises, fingers out at its rim, opens into holes fro
     const c = [0, 0];
     let [sum, n] = [0, 0];
     for (let u = 0; u < 1; u += 0.007) for (let v = from; v <= to; v += 0.02) {
-      crownCover(u, v, tau, 0.4, 0, c);
+      crownCover(u, v, tau, 0.4, 1, 1, 0, c);
       sum += c[0]!;
       n++;
     }
     return sum / n;
   };
-  expect(face(0.2)).toBeGreaterThan(0.97);
-  // Its rim is fingers by the top of its rise: much of the band between them is open.
-  expect([face(1, 0.9, 1) < 0.6, face(1, 0, 0.3) > 0.8]).toEqual([true, true]);
+  // Whole as it rises but for its streaks; its rim is fingers by the top of its rise, much of the band between them open.
+  expect(face(0.2, 0.1, 1)).toBeGreaterThan(0.8);
+  expect([face(1, 0.9, 1) < 0.5 * face(0.2, 0.9, 1), face(1, 0.1, 0.3) > 0.7]).toEqual([true, true]);
   expect(face(1.5)).toBeLessThan(0.6 * face(0.8));
   expect(face(2)).toBe(0);
-  // It is white at its foot, and a clear film over it while whole; a crown a few pixels across is white water.
+  // It is white at its foot, and a small one a clear film over it while whole; one a few pixels across is white water.
   const c = [0, 0];
-  crownCover(0.3, 0, 0.3, 0.4, 0, c);
-  expect(c[1]!).toBe(1);
+  crownCover(0.3, 0, 0.3, 0.4, 1, 1, 0, c);
+  expect(c[1]!).toBeGreaterThan(0.8);
   let clear = 0;
   for (let u = 0; u < 1; u += 0.01) {
-    crownCover(u, 0.55, 0.3, 0.4, 0, c);
+    crownCover(u, 0.55, 0.3, 0.4, 0.4, 1, 0, c);
     if (c[1]! < 0.3) clear++;
   }
   expect(clear).toBeGreaterThan(50);
-  crownCover(0.3, 0.55, 0.3, 0.4, 0.1, c);
+  crownCover(0.3, 0.55, 0.3, 0.4, 1, 1, 0.1, c);
   expect(c[1]!).toBe(1);
   // A column's head breaks first; a bow sheet's water breaks as it flies and is gone at its end, its holes flowing with it.
   const [whole, broken] = [[0, 0], [0, 0]];
   let [head, stem] = [0, 0];
   for (let u = 0; u < 1; u += 0.01) {
-    columnCover(u, 0.9, 1.3, 0.4, 0, whole);
-    columnCover(u, 0.3, 1.3, 0.4, 0, broken);
+    columnCover(u, 0.9, 1.3, 0.4, 1, 0, whole);
+    columnCover(u, 0.3, 1.3, 0.4, 1, 0, broken);
     head += whole[0]!;
     stem += broken[0]!;
   }
   expect(head).toBeLessThan(0.7 * stem);
   let [near, far] = [0, 0];
   for (let q = 0; q < 1; q += 0.01) {
-    ribbonCover(q, 0.15, 0.05, 1, 0.4, 0, c);
+    ribbonCover(q, 0.15, 0.05, 1, 0.4, 1, 0, c);
     near += c[0]!;
-    ribbonCover(q, 0.98, 0.5, 1, 0.4, 0, c);
+    ribbonCover(q, 0.98, 0.5, 1, 0.4, 1, 0, c);
     far += c[0]!;
   }
   expect([near > 50, far < 0.3 * near]).toEqual([true, true]);
   // The same water a moment later is the same pattern a moment further out.
-  ribbonCover(0.4, 0.3, 0.2, 1.1, 0.4, 0, whole);
-  ribbonCover(0.4, 0.3, 0.3, 1.2, 0.4, 0, broken);
+  ribbonCover(0.4, 0.3, 0.2, 1.1, 0.4, 1, 0, whole);
+  ribbonCover(0.4, 0.3, 0.3, 1.2, 0.4, 1, 0, broken);
   expect(broken[0]!).toBeCloseTo(whole[0]!, 6);
 });
 

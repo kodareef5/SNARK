@@ -71,13 +71,17 @@ export const SQUAT_HIGH = 0.45, SQUAT_WIDE = 1.5, SQUAT_LEAN = 1.6;
 /** The column rises JET_AFTER × sqrt(L / g) after the hit (splashes.ts COLUMN_AFTER), to JET_HIGH × L by the same share, but never past JET_CAP of v² / 2g. */
 export const JET_AFTER = 1.6, JET_HIGH = 1.6, JET_CAP = 0.6;
 /** A column's stem, its skirt and its head, as shares of L; the head's share of its height. */
-const JET_WIDE = 0.16, JET_SKIRT = 0.45, HEAD = 0.24, HEAD_WIDE = 0.26;
+const JET_WIDE = 0.11, JET_SKIRT = 0.45, HEAD = 0.24, HEAD_WIDE = 0.15;
 /** A bow sheet's water as shares of the hull's speed: back along it, out and fanned across, up and risen across, and a little up whatever it goes. */
-const RIB_BACK = 0.6, RIB_OUT = 0.18, RIB_FAN = 0.12, RIB_UP = 0.05, RIB_RISE = 0.12, RIB_LIFT = 0.5;
+const RIB_BACK = 0.6, RIB_OUT = 0.24, RIB_FAN = 0.14, RIB_UP = 0.06, RIB_RISE = 0.18, RIB_LIFT = 0.7;
+/** Past this many metres a second a bow sheet rises no higher. */
+const RIB_MOST = 12;
 /** How much of what is behind it a sheet hides where it is a clear film, and where it is white or mirrors whole. */
-export const SHEET_HIDES = 0.4;
+export const SHEET_HIDES = 0.5;
 /** Water in the air scatters the sun's light most on the way it goes (detailtext.ts waterScatter's numbers). */
 const SCATTER_BASE = 0.5, SCATTER_FORWARD = 1.6, SCATTER_POWER = 6;
+/** How a sheet takes the sun by the way it faces: a share whatever, more on the lit side, and some through it. */
+const SIDE_BASE = 0.35, SIDE_LIT = 0.75, SIDE_THROUGH = 0.3;
 /** The sun's glint off a clear sheet. */
 const GLINT = 3, GLINT_POWER = 80;
 /** The colour thin water takes before the light (detailtext.ts WATER_THIN). */
@@ -107,6 +111,13 @@ export function jetHigh(size: number, speed: number): number {
 
 /** Seconds a crown's rim takes to rise to its height, and a column's head. */
 export const risesIn = (high: number): number => Math.max(0.05, Math.sqrt((2 * high) / G));
+/** How far from its middle a crown's rim is `age` seconds after the hit, as the vertex text places it, but for its wave and lean. */
+export function crownReach(size: number, speed: number, squat: boolean, age: number): number {
+  const high = crownHigh(size, speed, squat), tau = Math.min(age / risesIn(high), 2);
+  const h = high * Math.max(0, 2 * tau - tau * tau);
+  return size * (0.85 + 0.45 * Math.sqrt(tau)) * (squat ? SQUAT_WIDE : 1) + (tau < 1 ? h : high) * (0.35 + 0.45 * smoothstep(0.6, 2, tau)) * (squat ? SQUAT_LEAN : 1);
+}
+
 /** Seconds after the hit its column starts. */
 export const jetFrom = (size: number): number => JET_AFTER * Math.sqrt(size / G);
 /** Seconds a hit's crown and column last. */
@@ -166,7 +177,7 @@ const ribbonPoint = new Float64Array(3);
  * and out), for a hull at `speed` ahead along (fx, fz) and out along (ox, oz), into `ribbonPoint`; seconds along in the fourth.
  */
 function ribbonAt(s: number, q: number, speed: number, outside: number, fx: number, fz: number, ox: number, oz: number): number {
-  const back = RIB_BACK * speed, out = speed * (RIB_OUT + RIB_FAN * q) * (1 + 0.4 * outside), up = RIB_LIFT + speed * (RIB_UP + RIB_RISE * q);
+  const back = RIB_BACK * speed, out = speed * (RIB_OUT + RIB_FAN * q) * (1 + 0.4 * outside), up = RIB_LIFT + Math.min(speed, RIB_MOST) * (RIB_UP + RIB_RISE * q);
   const t = s * 1.9 * up / G;
   ribbonPoint[0] = (-back * fx + out * ox) * t;
   ribbonPoint[1] = up * t - 0.5 * G * t * t;
@@ -176,7 +187,7 @@ function ribbonAt(s: number, q: number, speed: number, outside: number, fx: numb
 
 /** A column's radius at `v` up it, `sigma` through its head's rise, for a hit `size` across. */
 function jetRadius(v: number, sigma: number, size: number): number {
-  const stem = size * JET_WIDE * (1 + 0.9 * (1 - v) * (1 - v)) * (1 - smoothstep(0.82, 1, v)) + size * JET_SKIRT * (1 - smoothstep(0, 0.12, v)) * (1 - 0.5 * smoothstep(0, 1.2, sigma));
+  const stem = size * JET_WIDE * (1 + 1.6 * (1 - v) * (1 - v)) * (1 - smoothstep(0.82, 1, v)) + size * JET_SKIRT * (1 - smoothstep(0, 0.12, v)) * (1 - 0.5 * smoothstep(0, 1.2, sigma));
   const k = (v - (1 - 0.5 * HEAD)) / (0.5 * HEAD);
   const head = size * HEAD_WIDE * (0.8 + 0.6 * smoothstep(0.3, 1.1, sigma)) * Math.sqrt(Math.max(0, 1 - k * k));
   return Math.sqrt(stem * stem + head * head);
@@ -242,7 +253,8 @@ export function splashVertex(out: Float64Array, kind: number, ca: number, sa: nu
     y = h * v * wave;
     // Its rim keeps going out as it falls back.
     const out = tau < 1 ? h : high;
-    const r = foot + out * lean * v * Math.sqrt(v);
+    // Never quite round.
+    const r = (foot + out * lean * v * Math.sqrt(v)) * (1 + 0.08 * Math.sin(TAU * 3 * turn + s) + 0.05 * Math.sin(TAU * 7 * turn - 1.3 * s));
     x = r * ca + leanX * y;
     z = r * sa + leanZ * y;
     nx = h * ca;
@@ -289,38 +301,50 @@ function grain(x: number, y: number, px: number, py: number, seed: number): numb
 
 /**
  * How much of a crown shows at `turn` round it and `v` up it, `tau` through its rim's rise (0 to 2), and how white it is,
- * into out[0] and out[1]. `pixel` is a pixel's width over the hit's size: a crown a few pixels across is white water. Its
- * rim fingers out as it rises, holes open from the rim down, and the threads between them go as it falls back.
+ * into out[0] and out[1]. `size` is the hit's, `facing` how squarely the sheet faces the eye, and `pixel` a pixel's width
+ * over the size: a crown a few pixels across is white water. Its rim fingers out as it rises, holes open from the rim
+ * down, the threads between them go as it falls back, and its outline is torn where it is seen edge on. A large one is
+ * white with air through.
  */
-export function crownCover(turn: number, v: number, tau: number, seed: number, pixel: number, out: Float64Array | number[]): void {
-  const n = grain(turn * 12, v * 4 + 3 * fract(seed * 7.3), 12, 16, seed);
-  const fingers = 10 + Math.floor(seed * 9);
-  const q = fract(fingers * turn + 0.12 * Math.sin(TAU * 3 * turn + TAU * seed));
+export function crownCover(turn: number, v: number, tau: number, seed: number, size: number, facing: number, pixel: number, out: Float64Array | number[]): void {
+  const n = grain(turn * 24, v * 6 + 3 * fract(seed * 7.3), 24, 16, seed);
+  // Fingers stand a few tens of centimetres apart, so a large crown has more of them.
+  const fingers = Math.floor((14 + 10 * seed) * (1 + size));
+  const at = fingers * turn + 0.12 * Math.sin(TAU * 3 * turn + TAU * seed) + 0.3 * Math.sin(TAU * 2 * turn - 2 * TAU * seed);
+  const q = fract(at);
   const d = Math.abs(q - 0.5) * 2;
-  const band = smoothstep(0.6, 0.95, v) * smoothstep(0.25, 0.85, tau);
-  const w = 1.15 - 0.95 * band;
+  // Each finger its own: where it parts from the sheet, and how thin it gets.
+  const own = fract(Math.sin(fract(Math.floor(at) / fingers) * 12.9898 + seed * 78.233) * 43758.5453);
+  const band = smoothstep(0.8 - 0.2 * own, 0.98, v) * (0.3 + 0.7 * smoothstep(0.25, 0.85, tau));
+  const w = 1.15 - band * (0.75 + 0.3 * own) + 0.35 * band * (n - 0.5);
   const finger = 1 - smoothstep(w - 0.1, w + 0.1, d);
-  const open = -0.35 + smoothstep(0.55, 1.9, tau) + 0.45 * v * smoothstep(0.25, 1.3, tau);
+  const open = -0.3 + smoothstep(0.45, 1.8, tau) + 0.5 * v * smoothstep(0.2, 1.2, tau);
   const keep = smoothstep(open - 0.06, open + 0.06, n);
   const life = 1 - smoothstep(1.6, 2, tau);
+  const torn = smoothstep(0, 0.3, facing + 0.5 * (n - 0.5));
+  const foot = 0.55 + 0.45 * smoothstep(0, 0.08, v + 0.1 * (n - 0.5));
   const lip = 1 - smoothstep(0, 0.14, n - open);
-  out[0] = keep * finger * life;
-  out[1] = Math.max(Math.max(1 - smoothstep(0, 0.3, v), lip), Math.max(0.6 * band, smoothstep(0.02, 0.08, pixel)));
+  const airy = 0.8 * smoothstep(0.3, 1.5, size) * (0.6 + 0.8 * n);
+  // Streaks up the sheet where it thins, a few centimetres to a few tens across.
+  const streak = 0.75 + 0.25 * smoothstep(0.3, 0.7, grain(turn * 64, v * 2 + n, 64, 16, seed + 0.25));
+  out[0] = keep * finger * life * torn * foot * streak;
+  out[1] = Math.min(1, Math.max(Math.max(1 - smoothstep(0, 0.25, v + 0.2 * (n - 0.5)), lip), Math.max(Math.max(0.6 * band, airy), smoothstep(0.02, 0.08, pixel))));
 }
 
 /**
  * How much of a column shows at `turn` round it and `v` up it, `sigma` through its head's rise (0 to 2), and how white
  * it is. It is white with air at its foot and its head, which breaks into drops past the top of its rise.
  */
-export function columnCover(turn: number, v: number, sigma: number, seed: number, pixel: number, out: Float64Array | number[]): void {
-  const n = grain(turn * 12, v * 5 + 5 * fract(seed * 3.1), 12, 16, seed + 0.5);
+export function columnCover(turn: number, v: number, sigma: number, seed: number, facing: number, pixel: number, out: Float64Array | number[]): void {
+  const n = grain(turn * 16, v * 8 + 5 * fract(seed * 3.1), 16, 16, seed + 0.5);
   const head = smoothstep(0.71, 0.81, v);
-  const open = -0.35 + 1.05 * smoothstep(0.8, 2, sigma) * (0.5 + 0.5 * v) + 0.7 * head * smoothstep(0.8, 1.4, sigma);
+  const open = -0.3 + 1.05 * smoothstep(0.7, 2, sigma) * (0.5 + 0.5 * v) + 0.7 * head * smoothstep(0.7, 1.3, sigma);
   const keep = smoothstep(open - 0.07, open + 0.07, n);
   const life = smoothstep(0, 0.08, sigma) * (1 - smoothstep(1.7, 2, sigma));
+  const torn = smoothstep(0, 0.5, facing + 0.8 * (n - 0.5));
   const lip = 1 - smoothstep(0, 0.15, n - open);
-  out[0] = keep * life;
-  out[1] = Math.min(1, Math.max(0.45 + 0.4 * head + 0.3 * (1 - smoothstep(0, 0.25, v)), Math.max(lip, smoothstep(0.02, 0.08, pixel))));
+  out[0] = keep * life * torn;
+  out[1] = Math.min(1, Math.max(0.5 + 0.4 * head + 0.3 * (1 - smoothstep(0, 0.25, v)) + 0.2 * (n - 0.5), Math.max(lip, smoothstep(0.02, 0.08, pixel))));
 }
 
 /**
@@ -328,21 +352,22 @@ export function columnCover(turn: number, v: number, sigma: number, seed: number
  * clock's `phase` in seconds, and how white it is. Its holes go with the water, so they flow out along it, open as it
  * flies, and leave nothing by its end.
  */
-export function ribbonCover(q: number, s: number, t: number, phase: number, seed: number, pixel: number, out: Float64Array | number[]): void {
+export function ribbonCover(q: number, s: number, t: number, phase: number, seed: number, facing: number, pixel: number, out: Float64Array | number[]): void {
   const n = grain(q * 5 + 7 * fract(seed * 3.7), (phase - t) * RIBBON_RATE, 16, RIBBON_TURN * RIBBON_RATE, seed);
   const edge = Math.abs(2 * q - 1);
   const open = -0.3 + 1.05 * smoothstep(0.1, 1, s) + 0.3 * smoothstep(0.5, 1, edge);
   const keep = smoothstep(open - 0.07, open + 0.07, n);
+  const torn = smoothstep(0, 0.25, facing + 0.5 * (n - 0.5));
   const lip = 1 - smoothstep(0, 0.15, n - open);
-  out[0] = keep * smoothstep(0, 0.05, s);
-  out[1] = Math.max(Math.max(lip, 1 - smoothstep(0, 0.2, s)), Math.max(0.5 * smoothstep(0.4, 1, s), smoothstep(0.02, 0.08, pixel)));
+  out[0] = keep * smoothstep(0, 0.05, s) * torn;
+  out[1] = Math.max(Math.max(lip, 1 - smoothstep(0, 0.2, s)), Math.max(0.6 + 0.4 * smoothstep(0.4, 1, s), smoothstep(0.02, 0.08, pixel)));
 }
 
 /** The cover of a draw's kind at a point, into `out`, as the fragment text picks it. */
-export function splashCover(kind: number, u: number, v: number, t: number, life: number, seed: number, pixel: number, out: Float64Array | number[]): void {
-  if (kind === SPLASH_RIBBON) ribbonCover(u, v, t, life, seed, pixel, out);
-  else if (kind === SPLASH_COLUMN) columnCover(u, v, life, seed, pixel, out);
-  else crownCover(u, v, life, seed, pixel, out);
+export function splashCover(kind: number, u: number, v: number, t: number, life: number, seed: number, size: number, facing: number, pixel: number, out: Float64Array | number[]): void {
+  if (kind === SPLASH_RIBBON) ribbonCover(u, v, t, life, seed, facing, pixel, out);
+  else if (kind === SPLASH_COLUMN) columnCover(u, v, life, seed, facing, pixel, out);
+  else crownCover(u, v, life, seed, size, facing, pixel, out);
 }
 
 /** How much of the sun's light the sheet sends to an eye looking along unit (dx, dy, dz): most on the way the light goes. */
@@ -354,7 +379,7 @@ export function splashScatter(dx: number, dy: number, dz: number, lx: number, ly
  * The light of a sheet's pixel before the air and the display, into `out`, and how much of what is behind it it hides,
  * returned: `cover` and `white` as the covers give them, the unit way (dx, dy, dz) from the eye, its unit normal turned
  * to the eye, what the sky gives along the mirrored way (`mirror`), the sun's and the moon's light on it as keyed by its
- * shade, and the sky's light from a little over level. Twin of the fragment text's `splashLight`.
+ * shade, and the sky's light from the way the normal turned to the eye faces. Twin of the fragment text's `splashLight`.
  */
 export function splashLight(out: Float64Array | number[], cover: number, white: number, dx: number, dy: number, dz: number, nx: number, ny: number, nz: number, mirror: ArrayLike<number>, frame: ArrayLike<number>, sunAt: number, sunColorAt: number, moonAt: number, moonColorAt: number, sky: ArrayLike<number>, keySun: number, keyMoon: number): number {
   const nv = Math.min(1, Math.abs(nx * dx + ny * dy + nz * dz));
@@ -366,8 +391,11 @@ export function splashLight(out: Float64Array | number[], cover: number, white: 
   const rx = dx - 2 * dn * ex, ry = dy - 2 * dn * ey, rz = dz - 2 * dn * ez;
   const glint = GLINT * keySun * Math.max(0, rx * frame[sunAt]! + ry * frame[sunAt + 1]! + rz * frame[sunAt + 2]!) ** GLINT_POWER;
   const m = fres * (1 - white);
+  // Lit on the side the sun is, and through on the other a little: a sheet of water lets light by.
+  const ns = ex * frame[sunAt]! + ey * frame[sunAt + 1]! + ez * frame[sunAt + 2]!, nm = ex * frame[moonAt]! + ey * frame[moonAt + 1]! + ez * frame[moonAt + 2]!;
+  const facesSun = SIDE_BASE + SIDE_LIT * Math.max(0, ns) + SIDE_THROUGH * Math.max(0, -ns), facesMoon = SIDE_BASE + SIDE_LIT * Math.max(0, nm) + SIDE_THROUGH * Math.max(0, -nm);
   for (let c = 0; c < 3; c++) {
-    const body = (THIN[c]! + (1 - THIN[c]!) * white) * (frame[sunColorAt + c]! * sun * keySun + frame[moonColorAt + c]! * moon * keyMoon + sky[c]!);
+    const body = (THIN[c]! + (1 - THIN[c]!) * white) * (frame[sunColorAt + c]! * sun * keySun * facesSun + frame[moonColorAt + c]! * moon * keyMoon * facesMoon + sky[c]!);
     out[c] = body + (mirror[c]! + glint * frame[sunColorAt + c]! - body) * m;
   }
   return cover * (SHEET_HIDES + (1 - SHEET_HIDES) * Math.max(white, fres));
@@ -379,36 +407,44 @@ float splashGrain(float x, float y, int px, int py, float seed) {
   int k = int(floor(seed * 255.0)) + 13;
   return 0.65 * tiled(x, y, px, py, k) + 0.35 * tiled(2.0 * x + 0.5, 2.0 * y + 0.5, 2 * px, 2 * py, k + 31);
 }
-vec2 crownCover(float turn, float v, float tau, float seed, float pixel) {
-  float n = splashGrain(turn * 12.0, v * 4.0 + 3.0 * fract(seed * 7.3), 12, 16, seed);
-  float fingers = 10.0 + floor(seed * 9.0);
-  float q = fract(fingers * turn + 0.12 * sin(${f(TAU)} * 3.0 * turn + ${f(TAU)} * seed));
+vec2 crownCover(float turn, float v, float tau, float seed, float size, float facing, float pixel) {
+  float n = splashGrain(turn * 24.0, v * 6.0 + 3.0 * fract(seed * 7.3), 24, 16, seed);
+  float fingers = floor((14.0 + 10.0 * seed) * (1.0 + size));
+  float at = fingers * turn + 0.12 * sin(${f(TAU)} * 3.0 * turn + ${f(TAU)} * seed) + 0.3 * sin(${f(TAU)} * 2.0 * turn - ${f(2 * TAU)} * seed);
+  float q = fract(at);
   float d = abs(q - 0.5) * 2.0;
-  float band = smoothstep(0.6, 0.95, v) * smoothstep(0.25, 0.85, tau);
-  float w = 1.15 - 0.95 * band;
+  float own = fract(sin(fract(floor(at) / fingers) * 12.9898 + seed * 78.233) * 43758.5453);
+  float band = smoothstep(0.8 - 0.2 * own, 0.98, v) * (0.3 + 0.7 * smoothstep(0.25, 0.85, tau));
+  float w = 1.15 - band * (0.75 + 0.3 * own) + 0.35 * band * (n - 0.5);
   float finger = 1.0 - smoothstep(w - 0.1, w + 0.1, d);
-  float open = -0.35 + smoothstep(0.55, 1.9, tau) + 0.45 * v * smoothstep(0.25, 1.3, tau);
+  float open = -0.3 + smoothstep(0.45, 1.8, tau) + 0.5 * v * smoothstep(0.2, 1.2, tau);
   float keep = smoothstep(open - 0.06, open + 0.06, n);
   float life = 1.0 - smoothstep(1.6, 2.0, tau);
+  float torn = smoothstep(0.0, 0.3, facing + 0.5 * (n - 0.5));
+  float foot = 0.55 + 0.45 * smoothstep(0.0, 0.08, v + 0.1 * (n - 0.5));
   float lip = 1.0 - smoothstep(0.0, 0.14, n - open);
-  return vec2(keep * finger * life, max(max(1.0 - smoothstep(0.0, 0.3, v), lip), max(0.6 * band, smoothstep(0.02, 0.08, pixel))));
+  float airy = 0.8 * smoothstep(0.3, 1.5, size) * (0.6 + 0.8 * n);
+  float streak = 0.75 + 0.25 * smoothstep(0.3, 0.7, splashGrain(turn * 64.0, v * 2.0 + n, 64, 16, seed + 0.25));
+  return vec2(keep * finger * life * torn * foot * streak, min(1.0, max(max(1.0 - smoothstep(0.0, 0.25, v + 0.2 * (n - 0.5)), lip), max(max(0.6 * band, airy), smoothstep(0.02, 0.08, pixel)))));
 }
-vec2 columnCover(float turn, float v, float sigma, float seed, float pixel) {
-  float n = splashGrain(turn * 12.0, v * 5.0 + 5.0 * fract(seed * 3.1), 12, 16, seed + 0.5);
+vec2 columnCover(float turn, float v, float sigma, float seed, float facing, float pixel) {
+  float n = splashGrain(turn * 16.0, v * 8.0 + 5.0 * fract(seed * 3.1), 16, 16, seed + 0.5);
   float head = smoothstep(0.71, 0.81, v);
-  float open = -0.35 + 1.05 * smoothstep(0.8, 2.0, sigma) * (0.5 + 0.5 * v) + 0.7 * head * smoothstep(0.8, 1.4, sigma);
+  float open = -0.3 + 1.05 * smoothstep(0.7, 2.0, sigma) * (0.5 + 0.5 * v) + 0.7 * head * smoothstep(0.7, 1.3, sigma);
   float keep = smoothstep(open - 0.07, open + 0.07, n);
   float life = smoothstep(0.0, 0.08, sigma) * (1.0 - smoothstep(1.7, 2.0, sigma));
+  float torn = smoothstep(0.0, 0.5, facing + 0.8 * (n - 0.5));
   float lip = 1.0 - smoothstep(0.0, 0.15, n - open);
-  return vec2(keep * life, min(1.0, max(0.45 + 0.4 * head + 0.3 * (1.0 - smoothstep(0.0, 0.25, v)), max(lip, smoothstep(0.02, 0.08, pixel)))));
+  return vec2(keep * life * torn, min(1.0, max(0.5 + 0.4 * head + 0.3 * (1.0 - smoothstep(0.0, 0.25, v)) + 0.2 * (n - 0.5), max(lip, smoothstep(0.02, 0.08, pixel)))));
 }
-vec2 ribbonCover(float q, float s, float t, float phase, float seed, float pixel) {
+vec2 ribbonCover(float q, float s, float t, float phase, float seed, float facing, float pixel) {
   float n = splashGrain(q * 5.0 + 7.0 * fract(seed * 3.7), (phase - t) * ${f(RIBBON_RATE)}, 16, ${RIBBON_TURN * RIBBON_RATE}, seed);
   float edge = abs(2.0 * q - 1.0);
   float open = -0.3 + 1.05 * smoothstep(0.1, 1.0, s) + 0.3 * smoothstep(0.5, 1.0, edge);
   float keep = smoothstep(open - 0.07, open + 0.07, n);
+  float torn = smoothstep(0.0, 0.25, facing + 0.5 * (n - 0.5));
   float lip = 1.0 - smoothstep(0.0, 0.15, n - open);
-  return vec2(keep * smoothstep(0.0, 0.05, s), max(max(lip, 1.0 - smoothstep(0.0, 0.2, s)), max(0.5 * smoothstep(0.4, 1.0, s), smoothstep(0.02, 0.08, pixel))));
+  return vec2(keep * smoothstep(0.0, 0.05, s) * torn, max(max(lip, 1.0 - smoothstep(0.0, 0.2, s)), max(0.6 + 0.4 * smoothstep(0.4, 1.0, s), smoothstep(0.02, 0.08, pixel))));
 }
 `;
 
@@ -421,7 +457,9 @@ const LIGHT_GLSL = `vec4 splashLight(float cover, float white, vec3 n) {
   vec2 key = keyShade(sunShadow(vRel, dot(n, fCast.xyz) < 0.0 ? -n : n));
   float sun = ${f(SCATTER_BASE)} + ${f(SCATTER_FORWARD)} * pow(max(0.0, dot(d, fSun.xyz)), ${f(SCATTER_POWER)});
   float moon = ${f(SCATTER_BASE)} + ${f(SCATTER_FORWARD)} * pow(max(0.0, dot(d, fMoon.xyz)), ${f(SCATTER_POWER)});
-  vec3 body = mix(vec3(${THIN.map(f).join(", ")}), vec3(1.0), white) * (fSunColor.rgb * (sun * key.x) + fMoonColor.rgb * (moon * key.y) + skyOn(0.4));
+  float ns = dot(n, fSun.xyz), nm = dot(n, fMoon.xyz);
+  float facesSun = ${f(SIDE_BASE)} + ${f(SIDE_LIT)} * max(0.0, ns) + ${f(SIDE_THROUGH)} * max(0.0, -ns), facesMoon = ${f(SIDE_BASE)} + ${f(SIDE_LIT)} * max(0.0, nm) + ${f(SIDE_THROUGH)} * max(0.0, -nm);
+  vec3 body = mix(vec3(${THIN.map(f).join(", ")}), vec3(1.0), white) * (fSunColor.rgb * (sun * key.x * facesSun) + fMoonColor.rgb * (moon * key.y * facesMoon) + skyOn(n.y));
   vec3 glint = fSunColor.rgb * (${f(GLINT)} * key.x * pow(max(0.0, dot(ray, fSun.xyz)), ${f(GLINT_POWER)}));
   vec3 c = mix(body, skyFrom(ray) + glint, fres * (1.0 - white));
   float a = cover * (${f(SHEET_HIDES)} + ${f(1 - SHEET_HIDES)} * max(white, fres));
@@ -447,16 +485,16 @@ out vec3 vRel, vN, vUv;
 flat out vec4 vA;
 const float G = ${f(G)};
 vec3 ribbonAt(float s, float q, float speed, float outside, vec2 ahead, vec2 side) {
-  float back = ${f(RIB_BACK)} * speed, wide = speed * (${f(RIB_OUT)} + ${f(RIB_FAN)} * q) * (1.0 + 0.4 * outside), up = ${f(RIB_LIFT)} + speed * (${f(RIB_UP)} + ${f(RIB_RISE)} * q);
+  float back = ${f(RIB_BACK)} * speed, wide = speed * (${f(RIB_OUT)} + ${f(RIB_FAN)} * q) * (1.0 + 0.4 * outside), up = ${f(RIB_LIFT)} + min(speed, ${f(RIB_MOST)}) * (${f(RIB_UP)} + ${f(RIB_RISE)} * q);
   float t = s * 1.9 * up / G;
   vec2 flat2 = (-back * ahead + wide * side) * t;
   return vec3(flat2.x, up * t - 0.5 * G * t * t, flat2.y);
 }
 float ribbonTime(float s, float q, float speed) {
-  return s * 1.9 * (${f(RIB_LIFT)} + speed * (${f(RIB_UP)} + ${f(RIB_RISE)} * q)) / G;
+  return s * 1.9 * (${f(RIB_LIFT)} + min(speed, ${f(RIB_MOST)}) * (${f(RIB_UP)} + ${f(RIB_RISE)} * q)) / G;
 }
 float jetRadius(float v, float sigma, float size) {
-  float stem = size * ${f(JET_WIDE)} * (1.0 + 0.9 * (1.0 - v) * (1.0 - v)) * (1.0 - smoothstep(0.82, 1.0, v)) + size * ${f(JET_SKIRT)} * (1.0 - smoothstep(0.0, 0.12, v)) * (1.0 - 0.5 * smoothstep(0.0, 1.2, sigma));
+  float stem = size * ${f(JET_WIDE)} * (1.0 + 1.6 * (1.0 - v) * (1.0 - v)) * (1.0 - smoothstep(0.82, 1.0, v)) + size * ${f(JET_SKIRT)} * (1.0 - smoothstep(0.0, 0.12, v)) * (1.0 - 0.5 * smoothstep(0.0, 1.2, sigma));
   float k = (v - ${f(1 - 0.5 * HEAD)}) / ${f(0.5 * HEAD)};
   float head = size * ${f(HEAD_WIDE)} * (0.8 + 0.6 * smoothstep(0.3, 1.1, sigma)) * sqrt(max(0.0, 1.0 - k * k));
   return sqrt(stem * stem + head * head);
@@ -495,7 +533,7 @@ void main() {
       float wave = 1.0 + ${f(CROWN_WAVE)} * v * v * (0.6 * sin(${f(TAU)} * 5.0 * turn + s) + 0.4 * sin(${f(TAU)} * 9.0 * turn - 2.0 * s));
       float y = h * v * wave;
       float reach = tau < 1.0 ? h : high;
-      float r = foot + reach * bend * v * sqrt(v);
+      float r = (foot + reach * bend * v * sqrt(v)) * (1.0 + 0.08 * sin(${f(TAU)} * 3.0 * turn + s) + 0.05 * sin(${f(TAU)} * 7.0 * turn - 1.3 * s));
       p = vec3(r * l.x + lean.x * y, y, r * l.y + lean.y * y);
       n = normalize(vec3(h * l.x, 1.0e-6 - 1.5 * reach * bend * sqrt(v), h * l.y));
       life = tau;
@@ -534,7 +572,8 @@ ${LIGHT}${SHADOW_GLSL}${AIR}${TILED_GLSL}${SPLASH_GLSL}${LIGHT_GLSL}void main() 
   float z = 1.0 / gl_FragCoord.w;
   if (z + 0.5 * fwidth(z) < uFrom) discard;
   float pixel = length(fwidth(vRel)) * 0.7071 / vA.w;
-  vec2 s = uEffect.x > 1.5 ? ribbonCover(vUv.x, vUv.y, vUv.z, vA.x, vA.y, pixel) : uEffect.x > 0.5 ? columnCover(vUv.x, vUv.y, vA.x, vA.y, pixel) : crownCover(vUv.x, vUv.y, vA.x, vA.y, pixel);
+  float facing = abs(dot(normalize(vN), normalize(vRel)));
+  vec2 s = uEffect.x > 1.5 ? ribbonCover(vUv.x, vUv.y, vUv.z, vA.x, vA.y, facing, pixel) : uEffect.x > 0.5 ? columnCover(vUv.x, vUv.y, vA.x, vA.y, facing, pixel) : crownCover(vUv.x, vUv.y, vA.x, vA.y, vA.w, facing, pixel);
   float cover = s.x * vA.z;
   if (cover < 0.004) discard;
   o = splashLight(cover, s.y, normalize(vN));
@@ -707,8 +746,9 @@ export class SplashMeshes implements Pass {
         if (first + n >= ids.length) break;
         const x = this.at[k * 3]! - cam.x, y = this.at[k * 3 + 1]! - cam.y, z = this.at[k * 3 + 2]! - cam.z;
         const high = kind === SPLASH_CROWN ? crownHigh(size, speed, squat) : jetHigh(size, speed), reach = (squat ? 3.5 : 2.5) * size + high;
-        // A sheet round the eye is not a screen of water: it goes as the eye comes into it.
-        const d = away[k]!, shows = clamp((d - 1.2 * reach) / (0.6 * reach));
+        // A sheet round the eye is not a screen of water: it goes as its rim comes to the eye, and over the eye it stays.
+        const d = away[k]!, rim = kind === SPLASH_CROWN ? crownReach(size, speed, squat, age) : size, over = y + 1.2 * high < 0;
+        const shows = over ? 1 : clamp((Math.hypot(x, z) - rim + 1) / 2);
         if (shows <= 0.02) continue;
         putSplash(bytes, first + n, x, y, z, age, size, speed, this.seed[k]!, this.lean[k * 2]!, this.lean[k * 2 + 1]!, shows, squat);
         ids[first + n] = 0;

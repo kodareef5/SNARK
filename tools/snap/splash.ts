@@ -41,7 +41,6 @@ export function drawSplash(t: FireTarget, positions: Float32Array, colors: Uint8
   }
   const [life, seed, shows, size] = [splashFlat[0]!, splashFlat[1]!, splashFlat[2]!, splashFlat[3]!];
   if (shows <= 0) return 0;
-  skyOn(sky, fr, 0.4);
   let pixels = 0;
   for (let k = 0; k < indices.length; k += 3) {
     const [a, b, c] = [indices[k]!, indices[k + 1]!, indices[k + 2]!];
@@ -69,19 +68,20 @@ export function drawSplash(t: FireTarget, positions: Float32Array, colors: Uint8
         const carry = (j: number): number => (q0 * made[a * N + j]! + q1 * made[b * N + j]! + q2 * made[c * N + j]!) * qs;
         const [rx, ry, rz] = [carry(0), carry(1), carry(2)];
         const dist = Math.hypot(rx, ry, rz) || 1;
-        splashCover(kind, carry(6), carry(7), carry(8), life, seed, (dist * pixelAngle) / size, cover);
-        const shown1 = cover[0]! * shows;
-        if (shown1 < 0.004) continue;
         let [nx, ny, nz] = [carry(3), carry(4), carry(5)];
         const nl = Math.hypot(nx, ny, nz) || 1;
         [nx, ny, nz] = [nx / nl, ny / nl, nz / nl];
         const [dx, dy, dz] = [rx / dist, ry / dist, rz / dist];
+        splashCover(kind, carry(6), carry(7), carry(8), life, seed, size, Math.abs(nx * dx + ny * dy + nz * dz), (dist * pixelAngle) / size, cover);
+        const shown1 = cover[0]! * shows;
+        if (shown1 < 0.004) continue;
         // The mirrored way, from the normal turned to the eye, for the sky it shows.
         const sn = nx * dx + ny * dy + nz * dz > 0 ? -1 : 1, dn = sn * (nx * dx + ny * dy + nz * dz);
         ray[0] = dx - 2 * dn * sn * nx;
         ray[1] = dy - 2 * dn * sn * ny;
         ray[2] = dz - 2 * dn * sn * nz;
         skyFrom(mirror, fr, ray, look);
+        skyOn(sky, fr, sn * ny);
         const alpha = splashLight(light, shown1, cover[1]!, dx, dy, dz, nx, ny, nz, mirror, fr, FRAME.sun, FRAME.sunColor, FRAME.moon, FRAME.moonColor, sky, 1, 1);
         shown(rgb, light, dist, p);
         pixels++;
