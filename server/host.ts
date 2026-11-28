@@ -2480,6 +2480,14 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       },
       permissionWorld: permissions.world,
       changePermissions,
+      rules: {
+        num: (k) => rules.num(k),
+        on: (k) => rules.on(k),
+        text: (k) => rules.text(k),
+        list: () => {
+          throw new Error("rules.list: not built yet");
+        },
+      },
       act: {
         tell: (pid, text) => notice(pid, text),
         broadcast: (text) => {

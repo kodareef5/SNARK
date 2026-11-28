@@ -5,7 +5,11 @@
 // which the server runs, saves and sends (event.ts).
 
 import type { Fields } from "../../shared/mapevent/fields.ts";
+import type { DeviceDef, DeviceIndex, Panel } from "./device.ts";
 import type { EventKindDef, EventsApi } from "./event.ts";
+import type { FieldDef, FieldsApi } from "./fields.ts";
+import type { MountsApi } from "./mounts.ts";
+import type { TeleportsApi } from "./teleport.ts";
 
 export type EventData = Record<string, number | string | boolean>;
 
@@ -51,6 +55,73 @@ export interface WorldView {
   readonly tick: number;
   /** Survivors with a live connection. */
   online(): { pid: number; id: string; name: string }[];
+  /** A survivor, connected or not, or null for a pid that is none. */
+  survivor(pid: number): SurvivorView | null;
+  /** A tribe, or null for team 0 and a team that is none. */
+  tribe(team: number): TribeView | null;
+  /** Whether two teams are friends: the same tribe now. Team 0 is nobody's friend. */
+  friendly(a: number, b: number): boolean;
+  /** Ticks since the survivor last harmed or was harmed by another tribe; Infinity for never. */
+  foughtAgo(pid: number): number;
+  /** Whether another team's foundation has its middle within `metres` of (x, z). */
+  enemyNear(team: number, x: number, z: number, metres: number): boolean;
+}
+
+/** A survivor as it is now. Its place is its body's, or where it last stood without one. */
+export interface SurvivorView {
+  readonly pid: number;
+  /** Its 17-digit ID, or "" for none. */
+  readonly id: string;
+  readonly name: string;
+  readonly team: number;
+  readonly online: boolean;
+  /** It has a body in the world, awake or asleep. */
+  readonly alive: boolean;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+/** A tribe as it is now. */
+export interface TribeView {
+  readonly team: number;
+  readonly name: string;
+  readonly owner: number;
+  /** Members' pids in the order they joined, the owner among them. */
+  readonly members: readonly number[];
+}
+
+/** The server's settings, the module's own rows among them. Read where used: a value may change while the server runs. */
+export interface RulesView {
+  num(key: string): number;
+  on(key: string): boolean;
+  text(key: string): string;
+  /** A list row's words, in order. */
+  list(key: string): readonly string[];
+}
+
+/** One setting a module declares, in its own section of GameUserSettings.ini. */
+export interface SettingDecl {
+  /** The key as written, such as "TeleportCooldown". One owner in the whole server. */
+  readonly name: string;
+  /** "number" may be fractional; "whole" may not; "list" is words joined by commas on one line. */
+  readonly kind: "number" | "whole" | "bool" | "text" | "list";
+  readonly default: number | boolean | string | readonly string[];
+  readonly min?: number;
+  readonly max?: number;
+  readonly doc: string;
+  /** A player may know its value. */
+  readonly public?: boolean;
+  /** It may change while the server runs. */
+  readonly live?: boolean;
+}
+
+/** A permission a module names. */
+export interface PermissionDecl {
+  readonly name: string;
+  /** The Default group is given it once, the first time the module loads, so an admin's removal stays. */
+  readonly default: boolean;
+  readonly about: string;
 }
 
 /**
@@ -82,6 +153,8 @@ export interface Actions {
   addToGroup(pid: number, group: string, hours?: number): string;
   /** Takes a survivor out of a group, whether it was in it for good or for a time. Answers "" or why not. */
   removeFromGroup(pid: number, group: string): string;
+  /** Writes a line in a tribe's log. */
+  tribeLog(team: number, text: string): void;
 }
 
 export interface ModuleContext {
@@ -102,6 +175,20 @@ export interface ModuleContext {
   mapEvent<F extends Fields>(def: EventKindDef<F>): void;
   /** Every kind of map event and every event: calls and ends any. Not in setup. */
   readonly mapEvents: EventsApi;
+  /** The server's settings. */
+  readonly rules: RulesView;
+  /** Binds behaviour to kinds of structure (device.ts). In setup only. */
+  device(def: DeviceDef): DeviceIndex;
+  /** Opens a device's panel to a survivor, or sends it again while open; null closes it. */
+  panel(pid: number, device: number, panel: Panel | null): void;
+  /** Group moves between pads (teleport.ts). */
+  readonly teleports: TeleportsApi;
+  /** Every field on the map (fields.ts). */
+  readonly fields: FieldsApi;
+  /** Hears the fields of one tag. In setup only. */
+  field(def: FieldDef): void;
+  /** Every mount on the map (mounts.ts). */
+  readonly mounts: MountsApi;
 }
 
 export interface ModuleDef {
@@ -111,6 +198,10 @@ export interface ModuleDef {
   readonly api: 1;
   /** Modules that must be loaded before this one. */
   readonly needs?: readonly string[];
+  /** Its settings: static data, read before any module's setup runs. `section` is its heading, such as "Teleporters". */
+  readonly settings?: { readonly section: string; readonly rows: readonly SettingDecl[] };
+  /** The permissions it names. */
+  readonly permissions?: readonly PermissionDecl[];
   /** Called once, as the server starts. Everything is registered here: nothing may be added later. */
   setup(m: ModuleContext): void;
 }

@@ -1,0 +1,103 @@
+// What a module writes a device against: behaviour bound to kinds of structure that a tribe builds. The engine owns the
+// piece, its saved record, its lock and PIN, its power and its panel; a module gives the rules.
+//
+// A device is its fixture record, so its id survives a restart and a fall. Handlers run on the tick thread, never
+// inside a shot or a blast. What a device keeps goes in `bag`, which is saved with it.
+
+import type { Plain } from "./event.ts";
+
+/** Who used a device: the survivor's pid, its 17-digit ID, its name and its tribe. */
+export interface DeviceUser {
+  readonly pid: number;
+  readonly id: string;
+  readonly name: string;
+  readonly team: number;
+}
+
+/** How a device left the world. */
+export type DeviceGone = "destroyed" | "demolished" | "picked" | "decayed" | "admin";
+
+/** Who may use a device by its fixture's lock and PIN: anyone, its tribe, or its tribe and whoever knows the PIN. */
+export type DeviceLock = "open" | "tribe" | "pin";
+
+/** One device as it is now. A view is for the call it is given to: read it again rather than keep it. */
+export interface DeviceView {
+  /** Its fixture record's pid. */
+  readonly id: number;
+  /** Its structure kind's content id, such as "core:teleporter_large". */
+  readonly kind: string;
+  readonly team: number;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly yaw: number;
+  /** The name its owners gave it, "" for none. */
+  readonly name: string;
+  readonly hp: number;
+  /** What the module keeps of it: saved with it, plain values only, 2 KB at most as JSON. */
+  readonly bag: Record<string, Plain>;
+  /** Whether a lit generator of its tribe reaches it. */
+  readonly powered: boolean;
+  readonly lock: DeviceLock;
+  /** The tick it may be used from, 0 for now. */
+  readonly readyAt: number;
+  /** Says its bag changed: it is saved, and an open panel of it is sent again. */
+  touch(): void;
+  /** Turns it into another kind in the same place, keeping its record. False where that kind is no device of this module. */
+  swap(kind: string): boolean;
+  setReady(tick: number): void;
+}
+
+export interface DeviceHandlers {
+  /** A survivor set one down; `byPid` 0 for the engine's own hand. */
+  placed?(d: DeviceView, byPid: number): void;
+  /** It is gone, and `cause` says how; `byPid` 0 where nobody did it. */
+  removed?(d: DeviceView, cause: DeviceGone, byPid: number): void;
+  /**
+   * A survivor in reach and in sight sent STRUCT_DEVICE: an action of the def's, a whole number and up to 72 bytes of text.
+   * Answers "" or a line to tell the survivor.
+   */
+  used?(d: DeviceView, by: DeviceUser, action: string, arg: number, text: string): string;
+  /** It turned from one kind to another of this module's, by `swap` or by power. */
+  swapped?(d: DeviceView, from: string, to: string): void;
+  /** Its power came or went. */
+  power?(d: DeviceView, on: boolean): void;
+  /** After a restart, for each device saved: put back what lives outside the bag. */
+  resume?(d: DeviceView): void;
+}
+
+/** Binds behaviour to kinds of structure. Each kind has the `device` facet and belongs to one module. */
+export interface DeviceDef {
+  /** Structure kinds by content id. */
+  readonly kinds: readonly string[];
+  /** The actions STRUCT_DEVICE may name, by their place in this list. At most 255. */
+  readonly actions?: readonly string[];
+  readonly on: DeviceHandlers;
+}
+
+/** A module's devices, kept by kind and by tribe as they are placed and removed. */
+export interface DeviceIndex {
+  get(id: number): DeviceView | null;
+  /** A tribe's devices of this def, or of one of its kinds. */
+  of(team: number, kind?: string): readonly DeviceView[];
+  count(team: number, kind?: string): number;
+  /** This def's devices within `r` metres of (x, z). */
+  near(x: number, z: number, r: number): readonly DeviceView[];
+}
+
+/** One row of a device's panel. A row that acts names an action of the device's def. */
+export type PanelRow =
+  | { readonly type: "text"; readonly text: string }
+  | { readonly type: "button"; readonly action: string; readonly label: string; readonly arg?: number; readonly off?: boolean }
+  | { readonly type: "switch"; readonly action: string; readonly label: string; readonly on: boolean }
+  | { readonly type: "choice"; readonly action: string; readonly label: string; readonly options: readonly string[]; readonly at: number }
+  | { readonly type: "number"; readonly action: string; readonly label: string; readonly value: number; readonly min: number; readonly max: number; readonly step: number }
+  | { readonly type: "input"; readonly action: string; readonly label: string; readonly value: string; readonly most: number }
+  /** Pick one of many: each item's `arg` is sent with the action. */
+  | { readonly type: "list"; readonly action: string; readonly label: string; readonly items: readonly { readonly arg: number; readonly text: string; readonly note?: string }[] };
+
+/** A device's panel, as one survivor sees it: 1 KB at most on the wire. */
+export interface Panel {
+  readonly title: string;
+  readonly rows: readonly PanelRow[];
+}

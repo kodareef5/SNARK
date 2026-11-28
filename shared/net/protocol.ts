@@ -311,6 +311,12 @@ export const S_SECRET = serverKind();
  * writeMapEvents). Sent when one is called, changes or ends, and to a session that joins; never per tick. Reliable.
  */
 export const S_MAPEVENT = serverKind();
+/** A teleport's begin, lock, go or cancel, to sessions that see either pad (server/api/teleport.ts). Reliable. */
+export const S_TELEPORT = serverKind();
+/** Field rows changed since the session was told, and its pass bits when they change (server/api/fields.ts). Reliable. */
+export const S_FIELDS = serverKind();
+/** Mount rows changed since the session was told: ref, state, target and the tick it began (server/api/mounts.ts). Reliable. */
+export const S_MOUNTS = serverKind();
 
 export const REJECT_VERSION = 1;
 export const REJECT_CONTENT = 2;
@@ -400,7 +406,8 @@ export const CMD_CHAT = command();
 export const CMD_PLACE = command();
 /**
  * Structure ref u32, then a STRUCT_ action u8 (shared/world/upkeep.ts). STRUCT_PIN and STRUCT_USE add a PIN u16: 0 to 9999, or
- * 0xffff for none. STRUCT_NAME adds a name string.
+ * 0xffff for none. STRUCT_NAME adds a name string. STRUCT_DEVICE adds an action u8, an argument varint and a string of
+ * DEVICE_TEXT_BYTES at most.
  */
 export const CMD_STRUCT = command();
 /**
@@ -795,6 +802,10 @@ export const OWN_PINS = ownKind();
  * label string and 1 bit for "cannot pay for it now".
  */
 export const OWN_TALK = ownKind();
+/** The device panel the survivor has open, sent whole on open and on each change: device id, title and rows; 1 KB at most. */
+export const OWN_PANEL = ownKind();
+/** The open mount's magazine, state and settings, at most four times a second while its panel is open. */
+export const OWN_MOUNT = ownKind();
 
 export const MARKER_DEATH = 1;
 

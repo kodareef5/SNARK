@@ -4,7 +4,7 @@
 import type { PermissionOp } from "../../shared/permissions/model.ts";
 import { RANK_ADMIN } from "../../shared/ranks.ts";
 import type { Actor } from "../acts.ts";
-import type { Actions, Caller, ModuleCommand, ModuleContext, ModuleDef, PermissionsView, WorldView } from "../api/module.ts";
+import type { Actions, Caller, ModuleCommand, ModuleContext, ModuleDef, PermissionsView, RulesView, WorldView } from "../api/module.ts";
 import type { EventKindDef, EventsApi } from "../api/event.ts";
 import type { Fields } from "../../shared/mapevent/fields.ts";
 import type { Bus } from "./bus.ts";
@@ -24,9 +24,10 @@ interface Timer {
 /** What the loader needs of the host. */
 export interface ModuleHost {
   readonly bus: Bus;
-  readonly world: WorldView;
+  readonly world: Pick<WorldView, "tick" | "online">;
   readonly perms: PermissionsView;
   readonly act: Pick<Actions, "tell" | "broadcast">;
+  readonly rules: RulesView;
   /** The world a module's memberships are for. */
   readonly permissionWorld: number;
   /** Makes one permission change as `by`, as the host does for commands and pages. Answers "" or why not. */
@@ -38,6 +39,23 @@ export interface ModuleHost {
   defineEvent(module: string, def: EventKindDef<Fields>): void;
   events(module: string): EventsApi;
 }
+
+/** A part of the contract that is declared and not built: any call to it throws. */
+function notBuilt<T extends object>(name: string): T {
+  return new Proxy({} as T, {
+    get: (_, key) =>
+      typeof key === "symbol"
+        ? undefined
+        : () => {
+            throw new Error(`${name}.${key}: not built yet`);
+          },
+  });
+}
+
+/** A function of the contract that is declared and not built. */
+const unbuilt = (name: string) => (): never => {
+  throw new Error(`${name}: not built yet`);
+};
 
 export class Modules {
   readonly names: string[] = [];
@@ -115,10 +133,21 @@ export class Modules {
         const at = this.timers.findIndex((t) => t.id === id && t.module === module);
         if (at >= 0) this.timers.splice(at, 1);
       },
-      world: host.world,
+      world: {
+        get tick() {
+          return host.world.tick;
+        },
+        online: () => host.world.online(),
+        survivor: unbuilt("world.survivor"),
+        tribe: unbuilt("world.tribe"),
+        friendly: unbuilt("world.friendly"),
+        foughtAgo: unbuilt("world.foughtAgo"),
+        enemyNear: unbuilt("world.enemyNear"),
+      },
       perms: host.perms,
       act: {
         ...host.act,
+        tribeLog: unbuilt("act.tribeLog"),
         addToGroup: (pid, group, hours) =>
           member(pid, (key) => ({ op: "addMember", kind: "survivor", key, group, world: host.permissionWorld, ...(hours === undefined ? {} : { hours }) })),
         removeFromGroup: (pid, group) => member(pid, (key) => ({ op: "removeMember", kind: "survivor", key, group })),
@@ -129,6 +158,13 @@ export class Modules {
         host.defineEvent(module, def as unknown as EventKindDef<Fields>);
       },
       mapEvents: host.events(module),
+      rules: host.rules,
+      device: unbuilt("device"),
+      panel: unbuilt("panel"),
+      teleports: notBuilt("teleports"),
+      fields: notBuilt("fields"),
+      field: unbuilt("field"),
+      mounts: notBuilt("mounts"),
     };
   }
 }
