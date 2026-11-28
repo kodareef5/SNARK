@@ -241,7 +241,10 @@ export const PROGRAM = Object.fromEntries(Object.keys(MAKE).map((name, n) => [na
  * bits of WARM_STATE, and its target, null for the scene's: the light target where its copy draws light, else the
  * canvas. A driver may make a program again the first time a draw meets a target's samples, a cut-out's coverage or a
  * set of vertex streams; a warm draw meets them first. A textured level's streams are warmed as a near body's (surface,
- * skin, entity), an attachment's (surface, entity) and a static's (surface).
+ * skin, entity), an attachment's (surface, entity) and a static's (surface), and a level's as a static's bent along a
+ * street too. `weighed` says the program's blended draws blend light already weighed by how much shows (fire and the
+ * small details): the blend's factors are part of what a driver makes a program for, and a warm draw with the other
+ * factors warms nothing. An iPhone froze 0.5 to 2 s four times at the first dust underfoot (frame.md, frame-14).
  */
 export const WARM_FORM = { mesh: 0, tile: 1, detail: 2, face: 3, none: 4, surface: 5 } as const;
 export const WARM_STATE = { opaque: 1, covered: 2, blended: 4, blendedCovered: 8 } as const;
@@ -250,10 +253,12 @@ export interface WarmDraw {
   readonly form: number;
   readonly states: number;
   readonly aim: number | null;
+  /** Whether its blended draws blend weighed light (gl.ts `set`). */
+  readonly weighed: boolean;
   /** Whether the first frame waits for it: what a first meeting or a fight draws first, people, their shadows, blood and fire. */
   readonly early: boolean;
 }
-const warm = (form: number, states: number, aim: number | null = null): WarmDraw => ({ form, states, aim, early: false });
+const warm = (form: number, states: number, aim: number | null = null, weighed = false): WarmDraw => ({ form, states, aim, weighed, early: false });
 const SOLID = WARM_STATE.opaque | WARM_STATE.blended, CUT = SOLID | WARM_STATE.covered | WARM_STATE.blendedCovered, { mesh: MESH_FORM, tile: TILE_FORM, surface: TEXTURED } = WARM_FORM;
 const WARM: Readonly<Record<keyof typeof MAKE, WarmDraw>> = {
   flat: warm(MESH_FORM, CUT),
@@ -270,14 +275,14 @@ const WARM: Readonly<Record<keyof typeof MAKE, WarmDraw>> = {
   sky: warm(WARM_FORM.none, WARM_STATE.opaque),
   water: warm(MESH_FORM, CUT),
   waterWake: warm(MESH_FORM, CUT),
-  details: warm(WARM_FORM.detail, WARM_STATE.covered | WARM_STATE.blended),
+  details: warm(WARM_FORM.detail, WARM_STATE.covered | WARM_STATE.blended, null, true),
   depth: warm(TEXTURED, WARM_STATE.opaque, WARM_AIM.shadow),
   depthCutout: warm(TEXTURED, WARM_STATE.opaque, WARM_AIM.shadow),
   depthTerrain: warm(TILE_FORM, WARM_STATE.opaque, WARM_AIM.shadow),
   skyline: warm(MESH_FORM, CUT),
   signal: warm(MESH_FORM, CUT),
   depthTerrainWindow: warm(TILE_FORM, WARM_STATE.opaque, WARM_AIM.shadow),
-  fire: warm(MESH_FORM, CUT),
+  fire: warm(MESH_FORM, CUT, null, true),
   orb: warm(MESH_FORM, CUT),
   screens: warm(WARM_FORM.face, WARM_STATE.opaque),
   bloomDown: warm(WARM_FORM.none, WARM_STATE.opaque, WARM_AIM.bloom),
