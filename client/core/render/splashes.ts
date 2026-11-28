@@ -144,7 +144,7 @@ export class Splashes {
       const booked = this.flipbook?.(h);
       const sheets = booked ? 0 : meshParticles(this.meshReady ? meshWeight(tier, L) : 0);
       const spraySize = Math.min(1.7, s);
-      const mesh = booked ? 0 : 1 - sheets;
+      const mesh = 1 - uncovered;
       this.part("crown", at, h, x, y, z, ux, uy, uz, k, Math.round(n("crown") * sheets), this.rise("crown", s, v), Math.min(big, 1.8));
       this.part("entry", at, h, x, y, z, ux, uy, uz, k, Math.round(n("entry") * sheets), this.rise("entry", s, v), Math.min(big, 1.8));
       const lip = Math.min(0.52 * L, 0.12 * v * v / G);
