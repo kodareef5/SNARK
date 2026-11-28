@@ -177,8 +177,7 @@ test("a median keeps distinct collision boxes and its neighbours keep their slot
   expect(rows.slice(0, 2).map((r) => r.split(" ")[0])).toEqual([median.kind, rock.kind]);
   expect(new Set(rows).size).toBe(rows.length);
   const part = head.parts.find((p) => p.kind === "statics")!;
-  const old = readPart({ ...head, version: 15 }, part, file.subarray(part.at, part.at + part.length)) as StaticsPiece;
-  expect(old.id.length).toBe(rows.length + 1);
+  expect((readPart(head, part, file.subarray(part.at, part.at + part.length)) as StaticsPiece).id.length).toBe(rows.length);
 });
 
 test("a map holds its bent pieces' bends, by chunk and slot, read whole and read in parts", () => {
