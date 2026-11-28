@@ -77,9 +77,10 @@ export function clearCirculation(pieces: StaticPiece[], records: RuinRecord[], i
   const inWay = new Set<number>();
   /**
    * Whether a way crosses `p`, a piece of the record at `of` (-1, no record's). With `only` 1, a passage; with 2, nothing is
-   * cleared: each other record's way to its door that crosses it is noted in `inWay`.
+   * cleared: each other record's way to its door that crosses it is noted in `inWay`. `laid` says `p` is a slab laid for a
+   * way to one of the record's doors.
    */
-  const blocked = (p: StaticPiece, of = -1, only = 0): boolean => {
+  const blocked = (p: StaticPiece, of = -1, only = 0, laid = false): boolean => {
     const shape = p.kind.split("_")[1] as RuinShape; const [w, h, d] = RUIN_SHAPES[shape];
     const a = p.yaw * Math.PI / 180; const c = Math.cos(a); const s = Math.sin(a);
     // The box widened .46 m a side lies within half its two sides and .92 m of its middle: a line past that misses it.
@@ -88,6 +89,8 @@ export function clearCirculation(pieces: StaticPiece[], records: RuinRecord[], i
     return cells.some(p.x, p.z, far, (k) => {
       const route = segments[k]!;
       if ((only === 1 && !route.passage) || (only === 2 && (route.owner < 0 || route.owner === of))) return false;
+      // A building's ways to its doors leave each other's slabs: one taken for another leaves a hole in its own way.
+      if (laid && route.owner === of && route.way >= 0) return false;
       if ((route.a.x < p.x - far && route.b.x < p.x - far) || (route.a.x > p.x + far && route.b.x > p.x + far) || (route.a.z < p.z - far && route.b.z < p.z - far) || (route.a.z > p.z + far && route.b.z > p.z + far)) return false;
       if (!route.street && route.a.y === route.b.y && shape.startsWith("floor") && Math.abs(p.y + h / 2 - route.a.y) < .12) return false;
       const point = (q: Point): number[] => { const dx = q.x - p.x; const dz = q.z - p.z; return [dx * c - dz * s, q.y - p.y, dx * s + dz * c]; };
@@ -136,6 +139,9 @@ export function clearCirculation(pieces: StaticPiece[], records: RuinRecord[], i
     console.log(`ruins: ${inWay.size} ways to a door given up, of ${given.size} buildings: a neighbour's upright stood in each`);
     return clearCirculation(pieces, records, infrastructure, assemblies, decks, passages, laid);
   }
+  // The slabs laid for the records' ways to their doors.
+  const forWay = new Uint8Array(pieces.length);
+  for (const r of records) for (const a of r.approaches) for (const i of laidFor(pieces, r.firstPiece, r.firstPiece + r.blocks, a)) if (pieces[i]!.kind.includes("_floor")) forWay[i] = 1;
   // Which pieces a passage took, and how many uprights another building's way to its door took.
   const byPassage = new Uint8Array(pieces.length);
   let sliced = 0, at = 0; const slicedOf = new Set<number>();
@@ -148,7 +154,7 @@ export function clearCirculation(pieces: StaticPiece[], records: RuinRecord[], i
     const stair = shape === "flight" || shape === "step" || shape === "landing";
     if (shape.startsWith("ramp") || (stair && of < 0)) continue;
     if (i < infrastructure && shape.startsWith("floor")) continue;
-    if (!blocked(p, of, stair ? 1 : 0)) continue;
+    if (!blocked(p, of, stair ? 1 : 0, forWay[i] === 1)) continue;
     removed[i] = 1; tally[p.kind] = (tally[p.kind] ?? 0) + 1;
     if (passed) byPassage[i] = 1;
     else if (neighbour >= 0 && of >= 0 && standing(p, shape, of)) { sliced++; slicedOf.add(of); }

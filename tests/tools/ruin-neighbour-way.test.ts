@@ -196,3 +196,20 @@ test("a door's way under a road's entrance the ruins will raise is not planned",
     expect(s.ground.height[i]).toBeCloseTo(t ? 10 + (t.top - 0.02 - 10) * t.fade : 10, 4);
   }
 });
+
+test("a building's ways leave each other's slabs where one runs under the other", () => {
+  // Way 0 rises from 0 to 0.5 m north along x = 100; way 1 runs east at 0.5 m on a slab over way 0's foot.
+  const ways = [
+    { street: { x: 100, y: 0, z: 100 }, door: { x: 100, y: 0.5, z: 116 }, core: { x: 100, y: 0.5, z: 120 }, ramp: 0.5 },
+    { street: { x: 92, y: 0.5, z: 102 }, door: { x: 108, y: 0.5, z: 102 }, core: { x: 108, y: 0.5, z: 110 }, ramp: 1 },
+  ];
+  const left = (tiled: boolean): number => {
+    const pieces = [piece("floor4", 100, 0.3, 102)];
+    if (tiled) know(pieces[0]!, 0, 0, 0);
+    clearCirculation(pieces, [{ id: 1, firstPiece: 0, blocks: 1, x: 104, y: 0.5, z: 112, yaw: 0, width: 8, depth: 8, approaches: ways, entries: [], rooms: [], escapes: [], routes: [] }] as unknown as RuinRecord[], 0);
+    return pieces.length;
+  };
+  expect(left(false)).toBe(1);
+  // A slab of the building's own tiles there stands in the low way and is taken.
+  expect(left(true)).toBe(0);
+});
