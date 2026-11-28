@@ -94,8 +94,12 @@ export function waterHash(ticks = 3000): string {
   return scenarios.waterHash(core(), ticks);
 }
 
+export function fieldHash(): string {
+  return scenarios.fieldHash();
+}
+
 export function collisionHashes(): string {
   return [carChassisTrace().hash, cityDriveTrace().hash, boatContactTrace().hash, corpseMotionTrace(), humanFallTrace(false), humanFallTrace(true), reactionTrace(), vehicleTracesHash()].join(" ");
 }
 
-if (import.meta.main) console.log(simHash() + " " + poseHash() + " " + snapHash() + " " + creatureHash() + " " + tunedHash() + " " + hullHash() + " " + nodeHash() + " " + waterHash() + " " + collisionHashes() + " " + latticeHash() + " " + personHash());
+if (import.meta.main) console.log(simHash() + " " + poseHash() + " " + snapHash() + " " + creatureHash() + " " + tunedHash() + " " + hullHash() + " " + nodeHash() + " " + waterHash() + " " + collisionHashes() + " " + latticeHash() + " " + personHash() + " " + fieldHash());
