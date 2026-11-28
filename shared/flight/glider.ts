@@ -28,7 +28,7 @@ const BRAKE_SHARE = 0.8, APPROACH = 3;
 export const MODE_GLIDE = 0, MODE_DIVE = 1, MODE_FLARE = 2, MODE_LET_GO = 3, MODE_FOLD = 4;
 
 /** Manoeuvre ids, in the order of GLIDER_MANOEUVRES. */
-export const SEEK = 0, WIDE_L = 1, WIDE_R = 2, CIRCLE_L = 3, CIRCLE_R = 4, DIVE = 5, DIVE_LINE = 6, FLARE = 7, LET_GO = 8, DROP = 9, DIVE_LATE = 10, ORBIT = 11;
+export const SEEK = 0, WIDE_L = 1, WIDE_R = 2, CIRCLE_L = 3, CIRCLE_R = 4, DIVE = 5, DIVE_LINE = 6, FLARE = 7, LET_GO = 8, DROP = 9, DIVE_LATE = 10;
 
 export const GLIDER_MANOEUVRES: readonly Manoeuvre[] = [
   { id: SEEK, name: "glide", horizon: 45 },
@@ -42,7 +42,6 @@ export const GLIDER_MANOEUVRES: readonly Manoeuvre[] = [
   { id: LET_GO, name: "let go", horizon: 45 },
   { id: DROP, name: "drops", horizon: 45 },
   { id: DIVE_LATE, name: "dive in late", horizon: 45 },
-  { id: ORBIT, name: "spiral down", horizon: 45 },
 ];
 
 /** Ticks a manoeuvre's own part lasts before it glides on as the plain glide does. */
@@ -109,6 +108,8 @@ export class GliderState extends BodyState {
   roomTx = NaN;
   roomTz = NaN;
   room = false;
+  /** Spiralling down to its landing. */
+  spiral = false;
 }
 
 export class GliderCraft implements BodyCraft {
@@ -158,6 +159,7 @@ export class GliderCraft implements BodyCraft {
     a.ax = f.ax;
     a.ay = f.ay;
     a.az = f.az;
+    a.spiral = f.spiral;
     a.level = f.level;
     a.rate = f.rate;
     a.view = f.view;
@@ -169,12 +171,9 @@ export class GliderCraft implements BodyCraft {
   open(m: Manoeuvre, s: BodyState): boolean {
     const b = s.body;
     if (b.grounded || b.glideGear === 0) return m.id === SEEK;
-    const g = s as GliderState, k = GLIDER_KNOBS, landing = g.kind === GATE_LAND || g.kind === GATE_STOP;
-    // Far over a landing near by, with the room and the stamina for it, it spirals down, as a pilot does.
-    const spiral = k.orbit !== 0 && landing && b.glide !== 0 && steep(g, this) && !dropsNeeded(this, s, b.y - g.ty) && orbitRoom(this, g);
-    if (m.id === ORBIT) return spiral;
-    if (spiral && k.steep !== 0) return false;
-    if (m.id === SEEK) return true;
+    const g = s as GliderState;
+    // Spiralling down, every manoeuvre flies the spiral: there is nothing to choose.
+    if (m.id === SEEK || g.spiral) return m.id === SEEK;
     if (m.id === DROP) return b.glide !== 0 && dropsSafe(s, this) && b.stamina > 3 * STAMINA_UNITS && b.y - g.ty > DROP_HEIGHT * this.env.dropMetres;
     return true;
   }
@@ -206,6 +205,11 @@ export class GliderCraft implements BodyCraft {
     const landing = aim.kind === GATE_LAND || aim.kind === GATE_STOP;
     const env = this.env;
     s.landing = (landing && dist < LAND_NEAR * env.flareStop) || shortOf(g, this) > 1;
+    // Far over a landing near by, with the room round it and the stamina, it spirals down at trim and then glides in, as a
+    // pilot does, rather than stopping and dropping; once begun it keeps to it till it is down.
+    const k = GLIDER_KNOBS;
+    if (!landing || b.grounded || k.orbit === 0) g.spiral = false;
+    else if (!g.spiral && b.glide !== 0 && steep(g, this) && !dropsNeeded(this, s, b.y - g.ty) && orbitRoom(this, g)) g.spiral = true;
     if (b.grounded) {
       // Down: it walks the last metres to a landing, and otherwise stays where it came down.
       if (aim.kind === GATE_LAND && dist < WALK_NEAR * env.flareStop && Math.abs(b.y - aim.ty) < 0.5) toward(b, aim.tx, aim.tz, Math.min(this.p.walkSpeed, 1.5 * dist), ref);
@@ -217,6 +221,10 @@ export class GliderCraft implements BodyCraft {
     const near = dist < APPROACH * env.flareStop ? approach : env.trimSpeed;
     const pace = landing ? Math.min(near, Math.sqrt(2 * env.flareDecel * brake * Math.max(0, dist - 0.3))) : env.trimSpeed;
     toward(b, aim.tx, aim.tz, pace, ref);
+    if (g.spiral) {
+      if (shortOf(g, this) < -k.orbitSpare) orbit(b, aim.tx, aim.tz, (k.orbitTurns * env.trimSpeed) / GLIDE_TURN, env.trimSpeed, ref);
+      return;
+    }
     const id = m.id;
     if ((id === WIDE_L || id === WIDE_R) && t < WIDE_TICKS) turnRef(ref, id === WIDE_L ? WIDE_ANGLE : -WIDE_ANGLE);
     else if (id === CIRCLE_L || id === CIRCLE_R) {
@@ -231,8 +239,6 @@ export class GliderCraft implements BodyCraft {
         ref.vx *= GLIDE_DIVE / l;
         ref.vz *= GLIDE_DIVE / l;
       }
-    } else if (id === ORBIT && landing && shortOf(g, this) < -GLIDER_KNOBS.orbitSpare) {
-      orbit(b, aim.tx, aim.tz, GLIDER_KNOBS.orbitTurns * env.trimSpeed / GLIDE_TURN, env.trimSpeed, ref);
     } else if (id === DIVE_LATE && aim.kind === GATE_PASS && GLIDER_KNOBS.late !== 0 && lateDive(s, aim, this)) {
       ref.burst = MODE_DIVE;
       const l = Math.hypot(ref.vx, ref.vz);
@@ -335,10 +341,11 @@ function orbit(b: Body, x: number, z: number, r: number, pace: number, ref: Ref)
   ref.vz = (tz * c - uz * s) * pace;
 }
 
-/** Whether its landing is far below for how near it is: more over it than `steepShare` times a glide there needs, and some. */
+/** Whether its landing is far below for how near it is: more over it than steepShare times a glide there needs, and some. */
 function steep(g: GliderState, c: GliderCraft): boolean {
-  const b = g.body, need = Math.hypot(g.tx - b.x, g.tz - b.z) / planRatio(g, c);
-  return -shortOf(g, c) > (GLIDER_KNOBS.steepShare - 1) * need + GLIDER_KNOBS.steepSpare;
+  // Never less than a glide in from round the spiral needs, so it has the height to fly one.
+  const b = g.body, k = GLIDER_KNOBS, need = Math.max(Math.hypot(g.tx - b.x, g.tz - b.z), (k.orbitTurns * c.env.trimSpeed) / GLIDE_TURN) / planRatio(g, c);
+  return -shortOf(g, c) > (k.steepShare - 1) * need + k.steepSpare;
 }
 
 /** Whether a spiral down round its landing has room at its height: nothing built within its radius and a body more. */
@@ -500,11 +507,11 @@ const BEHIND = 2.5;
  * slow), on 0 for the view snapped to the way wished; the seconds a look prices each metre a second squared of change in
  * the level speed's rate (pace) and each radian a second of change in the view's turn (view); drops with the stick let
  * go (dropLet 2, 1 open only); the dive in late (late), down to the gate's top lateLead dive-ins before it; and the
- * spiral down (orbit), flown alone (steep) over a landing it has more than steepShare times the height a glide there needs
+ * spiral down (orbit), flown by every manoeuvre once begun, over a landing it has more than steepShare times the height a glide there needs
  * and steepSpare metres over, round it at orbitTurns times the tightest circle at trim till orbitSpare metres are left,
  * the way there counted as flown while shedding (overlap 2: only then, 1: over every landing).
  */
-export const GLIDER_KNOBS = { lead: 1.15, under: 1.5, slow: 1.5, on: 1, fast: 0, pace: 0.05, view: 0.15, dropLet: 2, late: 1, lateLead: 0.6, lateTop: 0.15, orbit: 1, orbitSpare: 1, steepSpare: 3, steepShare: 3, steep: 1, orbitTurns: 2.5, overlap: 2 };
+export const GLIDER_KNOBS = { lead: 1.15, under: 1.5, slow: 1.5, on: 1, fast: 0, pace: 0.05, view: 0.15, dropLet: 2, late: 1, lateLead: 0.6, lateTop: 0.15, orbit: 1, orbitSpare: 1, steepSpare: 3, steepShare: 3, orbitTurns: 2.5, overlap: 2 };
 
 /** The keys toward `ref` this tick. */
 export function gliderReflex(s: BodyState, ref: Ref, fair: Fair, c: GliderCraft, keys: BodyKeys): void {
