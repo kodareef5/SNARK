@@ -16,6 +16,7 @@ import type { Registry } from "../../shared/content/registry.ts";
 import type { Heightfield } from "../../shared/world/heightfield.ts";
 import { Found } from "../../shared/world/structures.ts";
 import { Shots } from "../../client/core/shots.ts";
+import { WaterHitRing, WaterHits } from "../../client/core/water-hits.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { WATER_MARK_COUNT, WATER_MARKS, type FramePacket } from "../../client/core/render/packet.ts";
 import type { ProvingView } from "../snap.ts";
@@ -331,8 +332,10 @@ export function playRange(view: ProvingView, c: RangeCase, sites: Record<Spot, S
     let tick = t0 + start * TICK_RATE;
     fill(tick, start);
     settle(view);
+    const hits = new WaterHits(scene.waterHits ?? (scene.waterHits = new WaterHitRing()));
     // A round, its shots' own view of the world, and a stand-in for the session that tells of it.
     const shots = c.shot ? new Shots(reg, view.pack) : null;
+    if (shots) shots.onWater = hits.shot;
     scene.shots = shots;
     const events: unknown[] = [];
     const own = { x: cam.x, y: cam.y - 1.6, z: cam.z, kind: reg.index.get("core:survivor")!, stance: 0, seat: 0, rounds: -1 };
@@ -360,6 +363,7 @@ export function playRange(view: ProvingView, c: RangeCase, sites: Record<Spot, S
         shots.absorb(session, { hf, structs: view.structs }, scene.now, r);
         shots.step({ hf, structs: view.structs }, r, tick, scene.now);
       }
+      hits.frame(reg, hf, r, null, -1, scene.characters.fallen, cam.x, cam.y, cam.z, scene.now);
       const p = scene.build(cam, r);
       const moment = t >= c.moments[next]! - 1e-9;
       const moved = p.uploads.length + p.drops.length + p.assetUploads.length + p.assetDrops.length + p.texUploads.length + p.texDrops.length > 0;
