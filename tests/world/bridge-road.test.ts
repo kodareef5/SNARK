@@ -11,10 +11,10 @@ import { compileContent } from "../../shared/content/registry.ts";
 import { castWorld, HIT_NONE, rayHit } from "../../shared/world/ray.ts";
 import { flatWorld } from "../fixtures/world.ts";
 import { gridAt } from "../../tools/mapworld/base.ts";
-import { bridgeHoles, makeBridges, roadDeckSlab, worldFrame, type DeckPoint } from "../../tools/mapworld/bridges.ts";
+import { bridgeHoles, LEVEL, makeBridges, roadDeckSlab, worldFrame, type DeckPoint } from "../../tools/mapworld/bridges.ts";
 import { inRing, Mason } from "../../tools/mapworld/ruin-geometry.ts";
 import type { Site } from "../../tools/mapworld/statics.ts";
-import type { Way } from "../../tools/mapworld/ways.ts";
+import { cutBridgeWater, type Way } from "../../tools/mapworld/ways.ts";
 import { gradeRoadEntrances, roadGroundSamples, roadRunout, surveyRoadShoulder, type RoadEntrance } from "../../tools/mapworld/bridge-earthwork.ts";
 import { gradeApproaches } from "../../tools/mapworld/ruin-access.ts";
 import { S } from "../../tools/mapworld/ground.ts";
@@ -362,4 +362,167 @@ test("a road bridge a cut holds only a sliver of is left out, not laid from one 
     expect(made.records.map((r) => r.deck.length >= 2)).toEqual(made.records.map(() => true));
     expect(made.records.some((r) => r.id === 1)).toBe(true);
   } finally { rmSync(source, { recursive: true, force: true }); }
+});
+
+/** A site of a 512 m lattice square with these ways, its ground from `groundAt`, no water and no stations. */
+function waySite(ways: Way[], groundAt: (x: number, z: number) => number = () => 1): { site: Site; done: () => void } {
+  const source = mkdtempSync(join(tmpdir(), "snark-layers-"));
+  mkdirSync(join(source, "blocks")); writeFileSync(join(source, "blocks/places.json"), "[]");
+  writeFileSync(join(source, "blocks/ways.json"), JSON.stringify(ways));
+  const grid = gridAt([-256, -256, 256, 256]), n = grid.nx * grid.nz;
+  const site = { source, ground: { grid, gaps: new Uint8Array(n), water: new Uint8Array(n), height: new Float32Array(n), heaps: { owner: new Int32Array(n).fill(-1) } },
+    groundAt, waterAt: () => 0, toLattice: (e: number, no: number) => [256 - e, 256 + no] } as unknown as Site;
+  return { site, done: () => rmSync(source, { recursive: true, force: true }) };
+}
+const road = (id: number, layer: number, cls: string, points: [number, number][], kind: Way["kind"] = "road_bridge"): Way =>
+  ({ id, kind, name: null, class: cls, lanes: 2, layer, width_m: null, closed: false, length_m: 0, points });
+/** The heights of two decks where they pass nearest each other on the plan. */
+function crossing(a: DeckPoint[], b: DeckPoint[]): { a: number; b: number; plan: number } {
+  let best = { a: NaN, b: NaN, plan: Infinity };
+  for (const p of a) for (const q of b) { const plan = Math.hypot(p.x - q.x, p.z - q.z); if (plan < best.plan) best = { a: p.y, b: q.y, plan }; }
+  return best;
+}
+
+test("layers 1 and 3 stand at least 5 m apart where they cross", () => {
+  // Two short freeway bridges, each ending on the ground at both ends, as at the Four Level Interchange.
+  const { site, done } = waySite([road(1, 1, "motorway", [[-100, 0], [100, 0]]), road(2, 3, "motorway", [[0, -100], [0, 100]])]);
+  try {
+    const made = makeBridges(site, () => true);
+    const [low, high] = [made.records.find((r) => r.id === 1)!, made.records.find((r) => r.id === 2)!];
+    const at = crossing(low.deck, high.deck);
+    expect(at.plan).toBeLessThan(2);
+    expect(at.b - at.a).toBeGreaterThanOrEqual(5);
+    // Both still come down to the ground at their ends.
+    for (const r of [low, high]) for (const d of [r.deck[0]!, r.deck.at(-1)!]) expect(d.y - 1).toBeLessThan(.5);
+  } finally { done(); }
+});
+
+test("a ramp leaves the freeway's height unchanged at their shared node", () => {
+  const freeway = road(1, 1, "motorway", [[-150, 0], [0, 0], [150, 0]]);
+  const ramp = road(2, 2, "motorway_link", [[0, 0], [60, 40], [140, 100]]);
+  const heights = (ways: Way[]) => {
+    const { site, done } = waySite(ways);
+    try {
+      const made = makeBridges(site, () => true);
+      const deck = (id: number) => made.records.find((r) => r.id === id)?.deck ?? [];
+      const node = (d: DeckPoint[]) => d.reduce((a, b) => Math.hypot(b.x - 256, b.z - 256) < Math.hypot(a.x - 256, a.z - 256) ? b : a);
+      return { freeway: node(deck(1)).y, ramp: deck(2).length ? node(deck(2)).y : NaN, rampDeck: deck(2) };
+    } finally { done(); }
+  };
+  const alone = heights([freeway]), joined = heights([freeway, ramp]);
+  expect(joined.freeway).toBe(alone.freeway);
+  expect(joined.ramp).toBe(alone.freeway);
+  // The ramp rises from the freeway to its own level at no more than the grade.
+  expect(Math.max(...joined.rampDeck.map((d) => d.y))).toBeGreaterThan(alone.freeway + 4);
+  for (let i = 1; i < joined.rampDeck.length; i++) {
+    const a = joined.rampDeck[i - 1]!, b = joined.rampDeck[i]!;
+    expect(Math.abs(b.y - a.y)).toBeLessThanOrEqual(Math.max(.3125, Math.hypot(b.x - a.x, b.z - a.z) * .1 + .07));
+  }
+});
+
+test("footways of three layers along one line stand a level apart", () => {
+  // Three walkways mapped over each other on the same points, as at a stair tower on the Las Vegas Strip.
+  const line: [number, number][] = [[-8, 6], [-4, 0], [0, -6], [4, -12]];
+  const { site, done } = waySite([1, 2, 3].map((layer) => road(layer, layer, "footway", line)), () => 700);
+  try {
+    const decks = makeBridges(site, () => true).records.sort((a, b) => a.id - b.id).map((r) => r.deck);
+    for (const [low, high] of [[0, 1], [1, 2], [0, 2]] as const) {
+      const at = crossing(decks[low]!, decks[high]!);
+      expect(at.b - at.a).toBeGreaterThanOrEqual(5);
+    }
+  } finally { done(); }
+});
+
+test("a dry rail end comes down onto its embankment and one on flat ground stays up", () => {
+  // Embankments 5 m high hold the first line's ends; the second crosses flat ground, as at an elevated station.
+  const ground = (x: number, z: number) => z < 200 && Math.abs(x - 256) >= 90 ? 6 : 1;
+  // Each line has a point 10 m in from each end, whose height the end would otherwise be raised to.
+  const rail = (id: number, n: number): Way => ({ ...road(id, 1, "rail", [[-100, n], [-90, n], [90, n], [100, n]], "rail_bridge"), lanes: null });
+  const { site, done } = waySite([rail(1, -100), rail(2, 60)], ground);
+  // Buildings stand past both ends, so no approach can be laid onto the embankment beyond them.
+  const { grid, heaps } = site.ground;
+  for (let row = 0; row < grid.nz; row++) for (let col = 0; col < grid.nx; col++) if (Math.abs(grid.x1 - col * 2 - 256) > 106) heaps.owner[row * grid.nx + col] = 0;
+  try {
+    const made = makeBridges(site, () => true);
+    const embanked = made.records.find((r) => r.id === 1)!, flat = made.records.find((r) => r.id === 2)!;
+    expect(embanked.approaches).toBe(0);
+    for (const d of [embanked.deck[0]!, embanked.deck.at(-1)!]) expect(d.y - ground(d.x, d.z)).toBeLessThan(1);
+    // Its deck still spans the low ground between at a clearance.
+    for (const d of embanked.deck.filter((d) => Math.abs(d.x - 256) < 80)) expect(d.y - 1).toBeGreaterThan(5);
+    for (const d of [flat.deck[0]!, flat.deck.at(-1)!]) expect(d.y - 1).toBeGreaterThan(5);
+  } finally { done(); }
+});
+
+test("a bridge digs its water only through its shadow and low banks, not real land", () => {
+  const grid = gridAt([-100, -100, 100, 100]), n = grid.nx;
+  const way = road(1, 1, "primary", []);
+  /** The ground left at the bridge's middle, and whether it is water, with land of `top` m in a band `across` samples wide. */
+  const dug = (top: number, across: number): { height: number; water: number } => {
+    const height = new Float32Array(n * n).fill(top), water = new Uint8Array(n * n);
+    for (let row = 0; row < n; row++) for (let col = 0; col < n; col++) if (Math.abs(row - 50) > across / 2) water[row * n + col] = 1;
+    // The bridge runs along the band, as a causeway's does beside it.
+    cutBridgeWater([{ way, points: [[60, 100], [140, 100]], width: 12, outline: false }], height, water, grid);
+    return { height: height[50 * n + 50]!, water: water[50 * n + 50]! };
+  };
+  // A causeway 3 m over the bay with the water 30 m off: real land.
+  expect(dug(3, 30)).toEqual({ height: 3, water: 0 });
+  // A bank at the water's level there: the bed the two waters share.
+  expect(dug(.5, 30)).toEqual({ height: -3, water: 1 });
+  // Dry ground no wider than the deck's shadow is dug however high it stands.
+  expect(dug(3, 8)).toEqual({ height: -3, water: 1 });
+});
+
+test("a viaduct keeps one height where it changes layer beside its other carriageway", () => {
+  // Three lanes each way, 12 m decks with their centre lines 11 m apart.
+  const three = (way: Way): Way => ({ ...way, lanes: 3 });
+  const ahead = [three(road(1, 1, "motorway", [[-150, 0], [0, 0]])), three(road(2, 2, "motorway", [[0, 0], [150, 0]]))];
+  const other = three(road(3, 1, "motorway", [[-150, 11], [150, 11]]));
+  const decks = (ways: Way[]) => {
+    const { site, done } = waySite(ways);
+    try { const made = makeBridges(site, () => true); return (id: number) => made.records.find((r) => r.id === id)!.deck; } finally { done(); }
+  };
+  const alone = decks(ahead), beside = decks([...ahead, other]);
+  // No step where the layer changes.
+  expect(beside(1).at(-1)!.y).toBe(beside(2)[0]!.y);
+  // The carriageway beside it does not lift the higher layer's stretch a level.
+  expect(beside(2).map((d) => d.y)).toEqual(alone(2).map((d) => d.y));
+});
+
+test("decks meeting at a layer change with a third over them do not lift each other away", () => {
+  // A viaduct changing layer where another freeway runs over its joint at a slant, as in a stacked interchange.
+  const three = (way: Way): Way => ({ ...way, lanes: 3 });
+  const { site, done } = waySite([three(road(1, 1, "motorway", [[-150, 0], [0, 0]])), three(road(2, 2, "motorway", [[0, 0], [150, 0]])),
+    three(road(3, 1, "motorway", [[-150, -20], [150, 20]]))]);
+  try {
+    const made = makeBridges(site, () => true);
+    const top = Math.max(...made.records.flatMap((r) => r.deck.map((d) => d.y)));
+    // The freeway's own clearance and a level over it at most: no climb pass after pass.
+    expect(top).toBeLessThan(1 + 5 + LEVEL + 3);
+    expect(made.records.find((r) => r.id === 1)!.deck.at(-1)!.y).toBe(made.records.find((r) => r.id === 2)!.deck[0]!.y);
+  } finally { done(); }
+});
+
+test("a stair of the top storey's layer ending among stacked walkways keeps them apart", () => {
+  // Walkways of three layers on the same points, and a stair of the third ending at one of the points they share.
+  const line: [number, number][] = [[-8, 6], [-4, 0], [0, -6], [4, -12]];
+  const stair = road(9, 3, "steps", [[-4, 0], [6, 4], [12, 2]]);
+  const { site, done } = waySite([...[1, 2, 3].map((layer) => road(layer, layer, "footway", line)), stair], () => 700);
+  try {
+    const decks = makeBridges(site, () => true).records.filter((r) => r.id <= 3).sort((a, b) => a.id - b.id).map((r) => r.deck);
+    for (const [low, high] of [[0, 1], [1, 2]] as const) {
+      const at = crossing(decks[low]!, decks[high]!);
+      expect(at.b - at.a).toBeGreaterThanOrEqual(5);
+    }
+  } finally { done(); }
+});
+
+test("a viaduct lifted over a stack past its layer change keeps the joint level", () => {
+  // Layers 1 to 3 cross 90 m past the joint, so the fourth stands 16.5 m up there and comes down toward the joint.
+  const crossings = [3, 2, 1].map((layer, i) => road(10 + layer, layer, "primary", [[90 + i, -100], [90 + i, 100]]));
+  const { site, done } = waySite([road(1, 1, "motorway", [[-150, 0], [0, 0]]), road(2, 4, "motorway", [[0, 0], [200, 0]]), ...crossings]);
+  try {
+    const made = makeBridges(site, () => true), deck = (id: number) => made.records.find((r) => r.id === id)!.deck;
+    expect(Math.max(...deck(2).map((d) => d.y))).toBeGreaterThan(15);
+    expect(deck(1).at(-1)!.y).toBe(deck(2)[0]!.y);
+  } finally { done(); }
 });

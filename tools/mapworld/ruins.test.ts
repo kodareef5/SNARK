@@ -244,21 +244,21 @@ test("a compound has separate heights, cores and exits while staying in its foot
   expect(m.escapes.length).toBeGreaterThan(4);
 });
 
-test("mapped water on both sides removes a wide earth bridge bank but keeps its approaches", async () => {
+test("mapped water on both sides removes a wide low bank under a bridge but keeps its approaches", async () => {
   const { cutBridgeWater } = await import("./ways.ts");
-  const n = 101; const height = new Float32Array(n * n).fill(2); const water = new Uint8Array(n * n);
+  const n = 101; const height = new Float32Array(n * n).fill(.6); const water = new Uint8Array(n * n);
   for (let row = 5; row < 96; row++) for (let col = 0; col < n; col++) if (row < 35 || row > 65) water[row * n + col] = 1;
   const way: import("./ways.ts").Way = { id: 1, kind: "road_bridge", name: null, class: "primary", lanes: 2, layer: 1, width_m: null, closed: false, length_m: 80, points: [] };
   const grid = gridAt([-100, -100, 100, 100]);
   expect(cutBridgeWater([{ way, points: [[60, 100], [140, 100]], width: 12, outline: false }], height, water, grid)).toBeGreaterThan(100);
   expect(height[50 * n + 50]).toBe(-3);
   expect(water[50 * n + 50]).toBe(1);
-  expect(height[50 * n + 10]).toBe(2);
+  expect(height[50 * n + 10]).toBeCloseTo(.6);
 });
 
 test("a slanting bridge's cut channel leaves no spike of land standing in it", async () => {
   const { cutBridgeWater } = await import("./ways.ts");
-  const n = 101; const height = new Float32Array(n * n).fill(2.5); const water = new Uint8Array(n * n);
+  const n = 101; const height = new Float32Array(n * n).fill(.5); const water = new Uint8Array(n * n);
   for (let row = 0; row < n; row++) for (let col = 0; col < n; col++) if (row < 30 || row > 70) water[row * n + col] = 1;
   const way: import("./ways.ts").Way = { id: 1, kind: "road_bridge", name: null, class: "primary", lanes: 2, layer: 1, width_m: null, closed: false, length_m: 110, points: [] };
   cutBridgeWater([{ way, points: [[55, 55], [145, 145]], width: 12, outline: false }], height, water, gridAt([-100, -100, 100, 100]));

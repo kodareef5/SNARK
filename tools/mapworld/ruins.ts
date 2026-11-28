@@ -2,7 +2,7 @@ import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync 
 import { join } from "node:path";
 import { BREAK_AT, pieceMiddle, RUIN_SHAPES, type RuinFinish, type RuinShape } from "../../content/ruins.ts";
 import { readLabels, resolveLabels, type Facts, type PublicPlace } from "./labels.ts";
-import { bridgeHoles, corridorIndex, makeBridges } from "./bridges.ts";
+import { bridgeHoles, corridorIndex, deckCut, deckTally, makeBridges } from "./bridges.ts";
 import { gradeRoadEntrances, roadGroundSamples } from "./bridge-earthwork.ts";
 import { settledLine, settleRims } from "./lakes.ts";
 import { gradePassages, onGround, passageBand, readPassages } from "./passages.ts";
@@ -125,6 +125,7 @@ export function makeRuins(site: Site): StaticPiece[] {
   const bridges = makeBridges(site, accept);
   const infrastructureCount = pieces.length;
   const corridors = corridorIndex(bridges.corridors);
+  const decks = deckTally();
   const entrances = bridges.records.flatMap(r => r.entrances);
   const roadGround = roadGroundSamples(site, entrances);
   const planAccess = accessPlanner(site, pieces, bridges.records, roadGround);
@@ -172,6 +173,7 @@ export function makeRuins(site: Site): StaticPiece[] {
       const playable = attempt.playable;
       const r = detail === 3 ? { ...rule, height: Math.min(rule.height, 8), holes: .4, wall: 0 } : rule;
       layout(m, r, { seed: seedOf(f.building.id) ^ v.seed, playable, detail }, detail === 3 ? undefined : p.named?.layout);
+      const opened = deckCut(m, corridors(original), rule.height);
       reserveRoutes(m); compactWalls(m);
       approaches = planAccess(m, ownerIndex.get(f.building.id)!);
       if (!approaches.length && m.alternatives.length) {
@@ -190,7 +192,7 @@ export function makeRuins(site: Site): StaticPiece[] {
       // An orb is no piece of the kit: its shell is laid after the ruins (statics.ts ORB_SHELLS), and where it does not
       // fit as composed its footprint stays bare, never built as its recipe's plain form.
       const laid = m.pieces.length > 0 || m.orbs.length > 0;
-      if (laid && accept(m)) { built = m; break; }
+      if (laid && accept(m)) { built = m; decks.add(opened); break; }
       if (!laid || m.orbs.length > 0) break;
     }
     if (!built) { rejected.push({ id: f.building.id, reason: samples.length === 0 ? "no 4 m tile fits" : "budget or bounds" }); continue; }
@@ -213,6 +215,7 @@ export function makeRuins(site: Site): StaticPiece[] {
       form: rule.formName ?? rule.recipe, collapse: rule.collapse ?? "shear", rooms: built.rooms, falls: built.falls, exposure: rule.event?.exposure, shelter: rule.event?.shelter, party: rule.party,
       blocks: built.pieces.length, detail, approaches, entries: built.entries, escapes: built.escapes, wings: built.wings, routes: built.routes, provisional: rule.provisional, modifiers: rule.matched, lore: p.facts.research?.lore ?? null, kind: p.facts.kind, sourceHeight: p.facts.height, heightFrom: p.facts.heightFrom, kindFrom: p.facts.kindFrom, researchFrom: p.facts.researchFrom ?? null });
   }
+  console.log(decks.line());
   // Each pass leaves garbage the next would lay its own peak on: the buildings' tries here, the walks' and the cars' below.
   Bun.gc(true);
   // The streets through buildings, graded between the streets at their walls now that every floor is levelled.

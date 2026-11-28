@@ -68,6 +68,8 @@ export function pathsOf(ways: Way[], grid: Grid): { paths: Path[]; outlines: { i
   return { paths, outlines };
 }
 
+/** Metres over the sea a dry bank between a bridge's waters may stand and still be dug out as the bed they share. */
+export const BANK_TOP = 1;
 export function cutBridgeWater(paths: Omit<Path, "spans">[], height: Float32Array, water: Uint8Array, grid: Grid): number {
   const { nx, x0, z0, x1, z1 } = grid; let cut = 0;
   const shore = water.slice();
@@ -89,9 +91,11 @@ export function cutBridgeWater(paths: Omit<Path, "spans">[], height: Float32Arra
           return 0;
         };
         const left = reach(-1); const right = reach(1); const across = left > 0 && right > 0;
+        // Water a step past the deck's width each side leaves it only its shadow on dry ground; farther, the land is real.
+        const shadow = across && Math.max(left, right) <= radius + 8;
         for (let offset = across ? -left : -radius; offset <= (across ? right : radius); offset += 2) {
           const i = at(x - dz * offset, z + dx * offset);
-          if (i < 0 || i >= height.length || (!water[i] && !across)) continue;
+          if (i < 0 || i >= height.length || (!water[i] && !across) || (!water[i] && !shadow && height[i]! > BANK_TOP)) continue;
           if (height[i]! > -3) { height[i] = -3; cut++; }
           water[i] = 1;
           made[i] = 1;

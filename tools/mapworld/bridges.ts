@@ -1,5 +1,5 @@
 import { frame as packedFrame, frameOf as packedFrameOf } from "../../shared/world/frame.ts";
-import { RUIN_SHAPES, type RuinShape } from "../../content/ruins.ts";
+import { pieceMiddle, RUIN_SHAPES, type RuinShape } from "../../content/ruins.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { binKey } from "./raster.ts";
@@ -21,10 +21,19 @@ export interface BridgeRecord {
   approaches: number;
   entrances: RoadEntrance[];
 }
-export interface Corridor { a: Point; b: Point; width: number; low: number; high: number; }
+/** A way kept clear through what is built after the bridges; `deck` for a deck's own, which a building is opened round (deckCut). */
+export interface Corridor { a: Point; b: Point; width: number; low: number; high: number; deck?: boolean }
 export const worldFrame = (grid: Pick<Grid, "sizeX" | "sizeZ">): Frame => ({ x: 0, z: 0, yaw: 0, c: 1, s: 0, width: grid.sizeX, depth: grid.sizeZ, rings: [] });
 /** Of a way's deck points, so many to one place it can be swum under: 94.5 m. */
 const SWIM_EVERY = 27;
+/** Metres a level of a way's layer stands over the level under it: a deck and a lorry's headroom. */
+export const LEVEL = 5.5;
+/** Metres the ground at a rail line's end stands over the ground under its deck, or the ground ahead over it, on an embankment. */
+const EMBANKMENT = 1.5;
+/** Metres along the plan from where a deck meets another level within which it joins decks as a junction: a level's rise. */
+const JOINT = 80;
+/** A path's level: its way's layer, kept to 1 to 4. */
+const levelOf = (p: Path): number => Math.max(1, Math.min(4, p.way.layer ?? 1));
 const key = (p: Point, kind: string): string => `${kind === "rail_bridge" ? "rail" : "road"}:${Math.round(p[0] * 5)},${Math.round(p[1] * 5)}`;
 
 /** A road's square deck keeps its footprint; its top follows adjacent grades, including the turn onto level road. */
@@ -66,46 +75,122 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
   // The sea's water or a lake's, which an approach or a ramp does not go down into.
   const wetAt = (i: number): boolean => site.ground.water[i] !== 0 || (site.ground.lakes?.body[i] ?? 0) !== 0;
   const wet = (p: Point): boolean => site.ground.water[at(p[0], p[1])] === 1 || (site.ground.lakes?.body[at(p[0], p[1])] ?? 0) !== 0;
-  const nodes = new Map<string, { height: number; degree: number; p: Point; terminal: boolean }>();
-  const edges: { a: string; b: string; length: number; grade: number }[] = [];
-  const nominal = (p: Path, point: Point): number => {
+  const nominal = (p: Path, point: Point, level: number): number => {
     const ground = site.groundAt(...point);
     // Over the sea's water or a lake's surface.
     const water = site.waterAt(...point);
     if (p.way.kind === "breakwater") return Math.max(water + 1.2, ground + .2);
     if (p.way.kind === "pier") return Math.max(water + 2, ground + .2);
     const rail = p.way.kind === "rail_bridge";
-    const level = Math.max(1, Math.min(4, p.way.layer ?? 1));
     const base = rail ? p.way.class === "monorail" ? 12 : 16 : /motorway|trunk/.test(p.way.class ?? "") ? 8 : 5;
-    return Math.max(base + (level - 1) * 5, ground + (rail ? 7 : 5));
+    return Math.max(base, ground + (rail ? 7 : 5)) + (level - 1) * LEVEL;
   };
-  for (const p of paths) for (let i = 0; i < p.points.length; i++) {
-    const point = p.points[i]!; const k = key(point, p.way.kind); const node = nodes.get(k);
-    const degree = i === 0 || i === p.points.length - 1 ? 1 : 2;
-    if (node) { node.height = Math.max(node.height, nominal(p, point)); node.degree += degree; }
-    else nodes.set(k, { height: nominal(p, point), degree, p: point, terminal: p.way.kind !== "rail_bridge" && p.way.kind !== "breakwater" });
-    // A deck hung from cables keeps the height it left the land at; others may fall at a tenth toward their class.
-    if (i > 0) edges.push({ a: key(p.points[i - 1]!, p.way.kind), b: k, length: Math.hypot(point[0] - p.points[i - 1]![0], point[1] - p.points[i - 1]![1]), grade: SUSPENDED.has(p.way.structure ?? "") ? .005 : .10 });
+  // Every way's points by place. Ways of different levels sharing two places or more are a stack's storeys, not a junction.
+  const visits = new Map<string, { p: Path; i: number }[]>();
+  for (const p of paths) p.points.forEach((point, i) => {
+    const k = key(point, p.way.kind), list = visits.get(k);
+    if (list) list.push({ p, i }); else visits.set(k, [{ p, i }]);
+  });
+  const pairKey = (a: Path, b: Path): string => a.way.id < b.way.id ? `${a.way.id},${b.way.id}` : `${b.way.id},${a.way.id}`;
+  const shared = new Map<string, number>();
+  for (const list of visits.values()) {
+    const seen = new Set<string>();
+    for (const a of list) for (const b of list) {
+      const k = pairKey(a.p, b.p);
+      if (a.p.way.id >= b.p.way.id || levelOf(a.p) === levelOf(b.p) || seen.has(k)) continue;
+      seen.add(k); shared.set(k, (shared.get(k) ?? 0) + 1);
+    }
   }
-  for (const n of nodes.values()) if (n.degree === 1 && n.terminal && !wet(n.p)) n.height = Math.max(.25, site.groundAt(...n.p) + .1);
+  const end = (v: { p: Path; i: number }): boolean => v.i === 0 || v.i === v.p.points.length - 1;
+  // A node is a place and a level. Levels join only where a way ends on another and no way of its own level is there to
+  // take it, as a ramp ends on its freeway; not where ways only pass, run along each other, or a stair meets its storey.
+  const parent = new Map<string, string>();
+  const find = (k: string): string => { let r = k; for (let up = parent.get(r); up !== undefined && up !== r; up = parent.get(r)) r = up; if (r !== k) parent.set(k, r); return r; };
+  const nodeKey = (v: { p: Path; i: number }): string => `${key(v.p.points[v.i]!, v.p.way.kind)}:${levelOf(v.p)}`;
+  for (const list of visits.values()) for (const a of list) for (const b of list) {
+    const alone = (v: { p: Path; i: number }): boolean => end(v) && !list.some((o) => o.p.way.id !== v.p.way.id && levelOf(o.p) === levelOf(v.p));
+    if (levelOf(a.p) === levelOf(b.p) || !(alone(a) || alone(b)) || (shared.get(pairKey(a.p, b.p)) ?? 0) >= 2) continue;
+    const ra = find(nodeKey(a)), rb = find(nodeKey(b));
+    if (ra !== rb) parent.set(rb < ra ? ra : rb, rb < ra ? rb : ra);
+  }
+  // A clipped end is where the map's edge cuts the way, not where it ends.
+  const clipped = (v: { p: Path; i: number }): boolean => (v.i === 0 && v.p.spans[0]!.lo > 0) || (v.i === v.p.points.length - 1 && v.p.spans.at(-1)!.hi < 1);
+  // On flat ground a rail line's end goes on as a viaduct the map has not drawn, as through an elevated station.
+  const embanked = (v: { p: Path; i: number }): boolean => {
+    const at = v.p.points[v.i]!, next = v.p.points[v.i === 0 ? 1 : v.i - 1]!, length = Math.hypot(next[0] - at[0], next[1] - at[1]) || 1;
+    const dx = (next[0] - at[0]) / length, dz = (next[1] - at[1]) / length, here = site.groundAt(...at);
+    let under = Infinity, beyond = -Infinity;
+    for (const s of [10, 20, 30]) {
+      under = Math.min(under, site.groundAt(at[0] + dx * s, at[1] + dz * s));
+      beyond = Math.max(beyond, site.groundAt(at[0] - dx * s, at[1] - dz * s));
+    }
+    return here - under >= EMBANKMENT || beyond - here >= EMBANKMENT;
+  };
+  interface Node { p: Point; visits: { p: Path; i: number }[]; degree: number; level: number; height: number; terminal: boolean; rail: boolean }
+  const nodes = new Map<string, Node>();
+  const roots = new Map<Path, string[]>();
+  for (const p of paths) roots.set(p, []);
+  for (const list of visits.values()) for (const v of list) {
+    const k = find(nodeKey(v)), node = nodes.get(k);
+    roots.get(v.p)![v.i] = k;
+    if (node) { node.visits.push(v); node.degree += end(v) ? 1 : 2; }
+    else nodes.set(k, { p: v.p.points[v.i]!, visits: [v], degree: end(v) ? 1 : 2, level: 0, height: 0, terminal: false, rail: v.p.way.kind === "rail_bridge" });
+  }
+  for (const n of nodes.values()) {
+    // A node stands at the lowest level that runs through it, or that ends there where none does.
+    const passing = n.visits.filter((v) => !end(v));
+    n.level = Math.min(...(passing.length ? passing : n.visits).map((v) => levelOf(v.p)));
+    n.height = Math.max(...n.visits.filter((v) => levelOf(v.p) === n.level).map((v) => nominal(v.p, n.p, n.level)));
+    const only = n.visits[0]!;
+    n.terminal = n.degree === 1 && !clipped(only) && !wet(n.p) && only.p.way.kind !== "breakwater" && (only.p.way.kind !== "rail_bridge" || embanked(only));
+    if (n.terminal) n.height = Math.max(.25, site.groundAt(...n.p) + .1);
+  }
+  const edges: { a: string; b: string; length: number; grade: number; level: number }[] = [];
+  for (const p of paths) for (let i = 1; i < p.points.length; i++) {
+    const a = p.points[i - 1]!, b = p.points[i]!;
+    // A deck hung from cables keeps the height it left the land at; others may fall at a tenth toward their class.
+    edges.push({ a: roots.get(p)![i - 1]!, b: roots.get(p)![i]!, length: Math.hypot(b[0] - a[0], b[1] - a[1]), grade: SUSPENDED.has(p.way.structure ?? "") ? .005 : .10, level: levelOf(p) });
+  }
+  // A rail line's end on its embankment is not raised: the line comes down to it instead, having no approach to count on.
+  const held = (n: Node): boolean => n.terminal && n.rail;
   // A shared graph gives adjoining ways the same deck elevation. Raise low nodes only enough to keep steps walkable.
+  // A way of a higher level does not raise the node where it meets a lower one, but rises from it at the same grade.
   for (let pass = 0; pass < 40; pass++) {
     let changed = false;
     for (const edge of edges) {
       const a = nodes.get(edge.a)!; const b = nodes.get(edge.b)!; const delta = edge.length * edge.grade;
-      if (a.height < b.height - delta) { a.height = b.height - delta; changed = true; }
-      if (b.height < a.height - delta) { b.height = a.height - delta; changed = true; }
+      if (edge.level <= a.level && !held(a) && a.height < b.height - delta) { a.height = b.height - delta; changed = true; }
+      if (edge.level <= b.level && !held(b) && b.height < a.height - delta) { b.height = a.height - delta; changed = true; }
     }
     if (!changed) break;
   }
+  for (let level = 0; level < 4; level++) for (let pass = 0; pass < 40; pass++) {
+    let changed = false;
+    for (const edge of edges) {
+      const a = nodes.get(edge.a)!; const b = nodes.get(edge.b)!; const delta = edge.length * edge.grade;
+      // Level 0 is the rail lines' ends on their embankments, which their decks come down to.
+      if (level === 0 ? !(a.rail && b.rail) : edge.level <= level) continue;
+      if ((level === 0 || (a.level >= level && b.level > level)) && b.height > a.height + delta) { b.height = a.height + delta; changed = true; }
+      if ((level === 0 || (b.level >= level && a.level > level)) && a.height > b.height + delta) { a.height = b.height + delta; changed = true; }
+    }
+    if (!changed) break;
+  }
+  // Paths that share a node meet there: one continues the other where both end at it, else one joins the other there.
+  const meets = new Map<string, "continues" | "joins">();
+  for (const n of nodes.values()) for (const a of n.visits) for (const b of n.visits) {
+    if (a.p.way.id === b.p.way.id) continue;
+    const k = pairKey(a.p, b.p);
+    if (n.visits.every(end)) meets.set(k, "continues"); else if (!meets.has(k)) meets.set(k, "joins");
+  }
   const records: BridgeRecord[] = []; const corridors: Corridor[] = [];
-  // `numbers` are each deck point's number along its way from the way's own start (ways.ts Span), -1 where a cut clips the way.
+  // `numbers` are each deck point's number along its way from the way's own start (ways.ts Span), NaN where a cut clips the
+  // way; an approach's points go on counting from the end it leaves.
   const planned: { p: Path; deck: DeckPoint[]; length: number; numbers: number[] }[] = [];
   for (const p of paths.sort((a, b) => Number(b.way.kind === "rail_bridge") - Number(a.way.kind === "rail_bridge") || a.way.id - b.way.id)) {
     const deck: DeckPoint[] = []; const numbers: number[] = []; let length = 0;
     for (let k = 1; k < p.points.length; k++) {
       const a = p.points[k - 1]!; const b = p.points[k]!; const len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < .01) continue;
-      const y0 = nodes.get(key(a, p.way.kind))!.height; const y1 = nodes.get(key(b, p.way.kind))!.height;
+      const y0 = nodes.get(roots.get(p)![k - 1]!)!.height; const y1 = nodes.get(roots.get(p)![k]!)!.height;
       const dx = (b[0] - a[0]) / len; const dz = (b[1] - a[1]) / len;
       // The points stand where the way's whole segment has them, so a cut that clips it moves none but its own end.
       const { first, steps: byLength, lo, hi } = p.spans[k - 1]!; const kept = hi - lo;
@@ -116,7 +201,7 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
         const gap = [-4, 0, 4].some((s) => site.ground.gaps[at(x + dx * s, z + dz * s)] === 1);
         deck.push({ x, y, z, yaw: Math.atan2(-dz, dx) * 180 / Math.PI, gap }); numbers.push(number);
       };
-      if (lo > 0) put(0, -1);
+      if (lo > 0) put(0, NaN);
       for (let j = 0; j <= steps; j++) {
         if (k > 1 && j === 0) continue;
         const u = j / steps;
@@ -124,44 +209,89 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
         if (hi < 1 ? u > hi - clear : u > 1) continue;
         put((u - lo) / kept, first + Math.floor(j * byLength / steps));
       }
-      if (hi < 1) put(1, -1);
+      if (hi < 1) put(1, NaN);
       length += len;
     }
     // Under half a metre of a way inside the map's edge leaves it one point: no bridge.
     if (deck.length >= 2) planned.push({ p, deck, length, numbers });
   }
   /** Whether point `i` of a deck is the first with a number that is `phase` past a multiple of `every`: every third, every ninth. */
-  const marked = (numbers: readonly number[], i: number, every: number, phase = 0): boolean => numbers[i]! >= 0 && numbers[i]! % every === phase && numbers[i] !== numbers[i - 1];
-  // Nearby decks less than one body-height apart are a junction, not two usable levels.
+  const marked = (numbers: readonly number[], i: number, every: number, phase = 0): boolean => Number.isFinite(numbers[i]) && ((numbers[i]! % every) + every) % every === phase && numbers[i] !== numbers[i - 1];
   const deckBins = new Map<string, { d: DeckPoint; width: number; path: Path }[]>();
   for (const { p, deck } of planned) for (const d of deck) {
     const k = `${Math.floor(d.x / 16)},${Math.floor(d.z / 16)}`;
     if (!deckBins.has(k)) deckBins.set(k, []); deckBins.get(k)!.push({ d, width: p.width, path: p });
   }
-  // Which other ways' deck points stand near enough beside each, in the order the bins list them: only heights change.
-  const beside = planned.map(({ p, deck }) => deck.map((d) => {
-    const near: DeckPoint[] = [];
-    const bx = Math.floor(d.x / 16); const bz = Math.floor(d.z / 16);
-    for (let x = bx - 2; x <= bx + 2; x++) for (let z = bz - 2; z <= bz + 2; z++) for (const other of deckBins.get(`${x},${z}`) ?? []) {
-      if (other.path !== p && Math.hypot(other.d.x - d.x, other.d.z - d.z) < (p.width + other.width) / 2 + 2) near.push(other.d);
+  // Where each path meets a path of another level: near there decks join as at a junction, not as levels apart.
+  const joints = new Map<Path, Point[]>();
+  for (const n of nodes.values()) if (new Set(n.visits.map((v) => levelOf(v.p))).size > 1) for (const v of n.visits) {
+    const list = joints.get(v.p); if (list) list.push(n.p); else joints.set(v.p, [n.p]);
+  }
+  const zoned = (p: Path, d: DeckPoint): boolean => (joints.get(p) ?? []).some(([x, z]) => Math.hypot(x - d.x, z - d.z) < JOINT);
+  // Nearby decks less than one body-height apart are a junction, not two usable levels, where they are of one level, where
+  // one continues the other, and near where either meets another level. A deck joining a lower one keeps up with it there,
+  // and never lifts it. Elsewhere a deck that crosses or runs over one of a lower level stands a level over it;
+  // carriageways side by side do not.
+  const beside: DeckPoint[][][] = [], joined: DeckPoint[][][] = [], same: DeckPoint[][][] = [], follows: DeckPoint[][][] = [], under: DeckPoint[][][] = [];
+  for (const { p, deck } of planned) {
+    beside.push([]); joined.push([]); same.push([]); follows.push([]); under.push([]);
+    for (const d of deck) {
+      const near: DeckPoint[] = [], one: DeckPoint[] = [], level: DeckPoint[] = [], lower: DeckPoint[] = [], below: DeckPoint[] = [];
+      const bx = Math.floor(d.x / 16); const bz = Math.floor(d.z / 16);
+      for (let x = bx - 2; x <= bx + 2; x++) for (let z = bz - 2; z <= bz + 2; z++) for (const other of deckBins.get(`${x},${z}`) ?? []) {
+        if (other.path === p) continue;
+        const plan = Math.hypot(other.d.x - d.x, other.d.z - d.z), met = meets.get(pairKey(p, other.path)), close = plan < (p.width + other.width) / 2 + 2;
+        // Over each other: crossing, or one's centre line on the other's deck; not side by side.
+        const over = plan < (Math.abs(Math.cos((other.d.yaw - d.yaw) * Math.PI / 180)) >= .9 ? Math.max(p.width, other.width) / 2 : (p.width + other.width) / 2 + 1);
+        const junction = !met && (zoned(p, d) || zoned(other.path, other.d));
+        if (levelOf(other.path) === levelOf(p)) { if (close) { near.push(other.d); level.push(other.d); } }
+        else if (met === "continues") { if (close) one.push(other.d); }
+        else if (levelOf(other.path) > levelOf(p)) { if (junction && over) near.push(other.d); }
+        else if (met === "joins") { if (close) lower.push(other.d); }
+        else if (over) (junction ? near : below).push(other.d);
+      }
+      beside.at(-1)!.push(near); joined.at(-1)!.push(one); same.at(-1)!.push(level); follows.at(-1)!.push(lower); under.at(-1)!.push(below);
     }
-    return near;
-  }));
-  for (let pass = 0; pass < 16; pass++) {
-    planned.forEach(({ deck }, k) => deck.forEach((d, n) => {
-      for (const o of beside[k]![n]!) if (Math.abs(o.y - d.y) < 3.2) d.y = o.y = Math.max(d.y, o.y);
-    }));
+  }
+  const fade = (): void => {
     for (const { deck } of planned) for (const direction of [1, -1]) {
       for (let i = direction > 0 ? 1 : deck.length - 2; i >= 0 && i < deck.length; i += direction) {
         const a = deck[i - direction]!; const b = deck[i]!;
         b.y = Math.max(b.y, a.y - Math.min(.25, Math.hypot(a.x - b.x, a.z - b.z) * .1));
       }
     }
+  };
+  // Junctions settle first: a deck and the one it continues are one road, and a joining deck is never under the one it
+  // joins. Levels then stand apart, a level only ever lifted by one under it, so it cannot run away.
+  for (let pass = 0; pass < 16; pass++) {
+    planned.forEach(({ deck }, k) => deck.forEach((d, n) => {
+      for (const o of beside[k]![n]!) if (Math.abs(o.y - d.y) < 3.2) d.y = o.y = Math.max(d.y, o.y);
+      for (const o of joined[k]![n]!) d.y = o.y = Math.max(d.y, o.y);
+      for (const o of follows[k]![n]!) d.y = Math.max(d.y, o.y);
+    }));
+    fade();
+  }
+  for (let pass = 0; pass < 16; pass++) {
+    planned.forEach(({ deck }, k) => deck.forEach((d, n) => {
+      for (const o of same[k]![n]!) if (Math.abs(o.y - d.y) < 3.2) d.y = o.y = Math.max(d.y, o.y);
+      for (const o of under[k]![n]!) if (d.y < o.y + LEVEL) d.y = o.y + LEVEL;
+    }));
+    fade();
+  }
+  // A level lifted far from its joint can still reach it: close the joint again, lifting the other side's foot.
+  for (let pass = 0; pass < 4; pass++) {
+    planned.forEach(({ deck }, k) => deck.forEach((d, n) => {
+      for (const o of joined[k]![n]!) d.y = o.y = Math.max(d.y, o.y);
+      for (const o of follows[k]![n]!) d.y = Math.max(d.y, o.y);
+    }));
+    fade();
   }
   for (const { deck } of planned) for (const d of deck) d.y = Math.round(d.y * 16) / 16;
   const approaches = new Map<Path, number>();
-  for (const { p, deck } of planned.filter(({ p }) => p.way.kind === "road_bridge")) {
+  // A rail line's approach comes down onto its embankment, where its end is one.
+  for (const { p, deck, numbers } of planned.filter(({ p }) => p.way.kind === "road_bridge" || p.way.kind === "rail_bridge")) {
     for (const end of [0, 1]) {
+      if (p.way.kind === "rail_bridge" && !nodes.get((end ? roots.get(p)!.at(-1) : roots.get(p)![0])!)!.terminal) continue;
       const d = (end ? deck.at(-1) : deck[0])!; const next = (end ? deck.at(-2) : deck[1])!;
       const length = Math.hypot(d.x - next.x, d.z - next.z); if (length < .01 || d.gap) continue;
       const dx = (d.x - next.x) / length; const dz = (d.z - next.z) / length;
@@ -190,7 +320,8 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
           ramp.push({ x: px, y: top, z: pz, yaw: d.yaw, gap: false });
         }
         if (ramp.length !== count) continue;
-        if (end) deck.push(...ramp); else deck.unshift(...ramp.reverse());
+        if (end) { const last = numbers.at(-1)!; deck.push(...ramp); numbers.push(...ramp.map((_, i) => last + i + 1)); }
+        else { const first = numbers[0]!; deck.unshift(...ramp.reverse()); numbers.unshift(...ramp.map((_, i) => first - ramp.length + i)); }
         for (const d of ramp) {
           const k = `${Math.floor(d.x / 16)},${Math.floor(d.z / 16)}`;
           if (!deckBins.has(k)) deckBins.set(k, []); deckBins.get(k)!.push({ d, width: p.width, path: p });
@@ -343,14 +474,14 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
       if (blocked || swimmer) m.pieces.splice(i, 1);
     }
     const record: BridgeRecord = { id: p.way.id, name: p.way.name, kind: p.way.kind, class: p.way.class, layer: p.way.layer, width: p.width,
-      length: Number(length.toFixed(1)), blocks: m.pieces.length, status: "built", heightRule: "class clearance, layer +5 m; shared vertices; dry terminal at ground; target grade 10% before 1/16 m quantization; deck steps <=0.3125 m; close overlapping levels joined",
+      length: Number(length.toFixed(1)), blocks: m.pieces.length, status: "built", heightRule: "class clearance, layer +5.5 m; shared vertices at their lowest through level, higher ways rising from them; dry terminal at ground, a rail one on its embankment; target grade 10% before 1/16 m quantization; deck steps <=0.3125 m; close decks of one level joined, a higher level 5.5 m over a lower",
       low: Math.min(...deck.map((d) => d.y)), high: Math.max(...deck.map((d) => d.y)), deck, swim: [], access: [], approaches: approaches.get(p) ?? 0, entrances: [] };
     if (!m.pieces.length) record.status = "no pieces";
     else if (!accept(m)) record.status = "budget rejected";
     else {
       for (let k = 1; k < deck.length; k++) {
         const a = deck[k - 1]!; const b = deck[k]!; if (a.gap || b.gap) continue;
-        corridors.push({ a: [a.x, a.z], b: [b.x, b.z], width: p.width + 2, low: Math.min(a.y, b.y) - .5, high: Math.max(a.y, b.y) + 3.5 });
+        corridors.push({ a: [a.x, a.z], b: [b.x, b.z], width: p.width + 2, low: Math.min(a.y, b.y) - .5, high: Math.max(a.y, b.y) + 3.5, deck: true });
       }
       if (p.way.kind === "road_bridge" && !/^(footway|cycleway|pedestrian|path|steps|bridleway)$/.test(p.way.class ?? "")) {
         record.entrances = roadEntrances(site, deck, rows, p.width);
@@ -381,10 +512,13 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
   return { records, corridors, outlines };
 }
 
+/** Whether a deck's corridor passes through a building of `height` on `base`, which deckCut opens rather than a hole. */
+export const throughDeck = (r: Corridor, base: number, height: number): boolean => r.deck === true && r.high >= base && r.low < base + height;
+
 export function bridgeHoles(frame: Frame, corridors: readonly Corridor[], base: number, height: number): Frame {
   const rings = [...frame.rings];
   for (const r of corridors) {
-    if (r.high < base || r.low > base + height + 2.5) continue;
+    if (r.high < base || r.low > base + height + 2.5 || throughDeck(r, base, height)) continue;
     const local = ([x, z]: Point): Point => [(x - frame.x) * frame.c - (z - frame.z) * frame.s, (x - frame.x) * frame.s + (z - frame.z) * frame.c];
     const a = local(r.a); const b = local(r.b); const margin = r.width / 2 + 1;
     if (Math.min(a[0], b[0]) > frame.width / 2 + margin || Math.max(a[0], b[0]) < -frame.width / 2 - margin || Math.min(a[1], b[1]) > frame.depth / 2 + margin || Math.max(a[1], b[1]) < -frame.depth / 2 - margin) continue;
@@ -393,6 +527,97 @@ export function bridgeHoles(frame: Frame, corridors: readonly Corridor[], base: 
     rings.push([[a[0] - dx - dz * margin, a[1] - dz + dx * margin], [b[0] + dx - dz * margin, b[1] + dz + dx * margin], [b[0] + dx + dz * margin, b[1] + dz - dx * margin], [a[0] - dx + dz * margin, a[1] - dz - dx * margin]]);
   }
   return { ...frame, rings };
+}
+
+/** Metres under a deck's underside a floor needs for a body to stand on it: nearer, it is in the deck's way. */
+const BODY = 2.5;
+/** Metres on the plan from an upright beside a deck within which what is over the deck stays: a bay. */
+const HOLD = 8;
+const STAIR_SHAPES = new Set(["flight", "step", "landing"]);
+
+export interface DeckCut { pieces: number; over: number; kept: number; stairs: number; rooms: number; doors: number }
+
+/** What deckCut took from the buildings the city kept, summed, and its line for the build's log. */
+export function deckTally(): { add: (cut: DeckCut) => void; line: () => string } {
+  const sum = { buildings: 0, pieces: 0, over: 0, kept: 0, stairs: 0, rooms: 0, doors: 0 };
+  return {
+    add: (cut) => { if (cut.pieces === 0) return; sum.buildings++; for (const k of Object.keys(cut) as (keyof DeckCut)[]) sum[k] += cut[k]; },
+    line: () => `ruins: ${sum.buildings} buildings opened round a deck through them: ${sum.pieces} pieces in its way taken out, ${sum.kept} kept over it and ${sum.over} with no upright beside it; ${sum.stairs} stairs, ${sum.rooms} rooms or ways out and ${sum.doors} doors gone with them`,
+  };
+}
+
+/**
+ * Opens a laid building where a deck passes through it. What stands in the deck's corridor from a body's height under its
+ * underside to its headroom is taken out. What is over that stays where an upright of the building's own stands beside the
+ * deck at its height within HOLD, as storeys stay over a street through a building; else it goes too. A stair that lost a
+ * flight goes whole with its route; a room or a way out that lost its floor, and a door in the deck's way, go too.
+ */
+export function deckCut(m: Mason, corridors: readonly Corridor[], height: number): DeckCut {
+  const tally: DeckCut = { pieces: 0, over: 0, kept: 0, stairs: 0, rooms: 0, doors: 0 };
+  const rects = corridors.filter((c) => throughDeck(c, m.base, height)).map((c) => {
+    const dx = c.b[0] - c.a[0], dz = c.b[1] - c.a[1], l = Math.hypot(dx, dz) || 1;
+    return { x: (c.a[0] + c.b[0]) / 2, z: (c.a[1] + c.b[1]) / 2, ux: dx / l, uz: dz / l, long: l / 2 + 1, half: c.width / 2, low: c.low - BODY, high: c.high };
+  });
+  if (!rects.length) return tally;
+  type Rect = (typeof rects)[number];
+  const boxes = m.pieces.map((p) => {
+    const shape = p.kind.split("_")[1] as RuinShape, dims = RUIN_SHAPES[shape] ?? [2, 1.5, 2], a = p.yaw * Math.PI / 180;
+    const middle = RUIN_SHAPES[shape] ? pieceMiddle(shape, p.y) : p.y + dims[1] / 2;
+    return { x: p.x, z: p.z, c: Math.cos(a), s: Math.sin(a), w: dims[0] / 2, d: dims[2] / 2, foot: middle - dims[1] / 2, top: middle + dims[1] / 2, shape: shape as string, tall: dims[1] };
+  });
+  type Box = (typeof boxes)[number];
+  // Separating axes of a piece's turned box and a corridor's on the plan: its own two and the corridor's two.
+  const crosses = (b: Box, r: Rect): boolean => {
+    const dx = b.x - r.x, dz = b.z - r.z;
+    for (const [nx, nz] of [[b.c, -b.s], [b.s, b.c], [r.ux, r.uz], [-r.uz, r.ux]] as const) {
+      const box = b.w * Math.abs(b.c * nx - b.s * nz) + b.d * Math.abs(b.s * nx + b.c * nz);
+      const corridor = r.long * Math.abs(r.ux * nx + r.uz * nz) + r.half * Math.abs(r.ux * nz - r.uz * nx);
+      if (Math.abs(dx * nx + dz * nz) >= box + corridor - .01) return false;
+    }
+    return true;
+  };
+  const inside = (r: Rect, x: number, z: number): boolean => Math.abs((x - r.x) * r.ux + (z - r.z) * r.uz) <= r.long && Math.abs((z - r.z) * r.ux - (x - r.x) * r.uz) <= r.half;
+  const gone = new Uint8Array(m.pieces.length), over = new Int32Array(m.pieces.length).fill(-1);
+  boxes.forEach((b, i) => { if (rects.some((r) => b.top > r.low + .01 && b.foot < r.high - .01 && crosses(b, r))) gone[i] = 1; });
+  tally.pieces = gone.reduce((n, g) => n + g, 0);
+  boxes.forEach((b, i) => { if (!gone[i]) over[i] = rects.findIndex((r) => b.foot >= r.high - .01 && crosses(b, r)); });
+  // The building's own uprights beside the deck at its height: walls, piers, fins and panels, out of every corridor.
+  const upright = (b: Box): boolean => b.tall >= 2 && !b.shape.startsWith("floor") && !STAIR_SHAPES.has(b.shape) && !/^z(roof|pitch)/.test(b.shape);
+  const beside = boxes.filter((b, i) => !gone[i] && over[i] < 0 && upright(b) && !rects.some((r) => crosses(b, r)));
+  boxes.forEach((b, i) => {
+    const r = rects[over[i]!];
+    if (!r) return;
+    const held = beside.some((u) => u.foot < r.high && u.top > r.low && Math.hypot(u.x - b.x, u.z - b.z) - Math.hypot(u.w, u.d) - Math.hypot(b.w, b.d) <= HOLD);
+    if (held) tally.kept++; else { gone[i] = 1; tally.over++; }
+  });
+  const index = new Map(m.pieces.map((p, i) => [p, i]));
+  for (const group of m.assemblies) if (group.some((p) => gone[index.get(p) ?? -1])) for (const p of group) { const i = index.get(p); if (i !== undefined) gone[i] = 1; }
+  // A stair that lost a piece goes whole, with its route: its flights, steps and landings in its tile.
+  const tiles: { x: number; z: number; c: number; s: number }[] = [];
+  for (let k = m.routes.length - 1; k >= 0; k--) {
+    const route = m.routes[k]!, a = route.yaw * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    const own = m.pieces.map((p, i) => (STAIR_SHAPES.has(boxes[i]!.shape) && Math.abs((p.x - route.x) * c - (p.z - route.z) * s) <= 4.2 && Math.abs((p.x - route.x) * s + (p.z - route.z) * c) <= 4.2 ? i : -1)).filter((i) => i >= 0);
+    if (!own.some((i) => gone[i])) continue;
+    for (const i of own) gone[i] = 1;
+    m.routes.splice(k, 1); m.stairsAt.splice(k, 1); tiles.push({ x: route.x, z: route.z, c, s }); tally.stairs++;
+  }
+  if (tally.stairs && !m.routes.length) m.roof = false;
+  const inStair = (p: { x: number; z: number }): boolean => tiles.some((t) => Math.abs((p.x - t.x) * t.c - (p.z - t.z) * t.s) <= 4.2 && Math.abs((p.x - t.x) * t.s + (p.z - t.z) * t.c) <= 4.2);
+  const inWay = (p: { x: number; y: number; z: number }): boolean => rects.some((r) => p.y >= r.low && p.y <= r.high && inside(r, p.x, p.z));
+  const floors = boxes.map((b, i) => ({ b, i })).filter(({ b }) => b.shape.startsWith("floor") || b.shape === "landing");
+  const onFloor = (b: Box, p: { x: number; y: number; z: number }): boolean => {
+    const dx = p.x - b.x, dz = p.z - b.z;
+    return Math.abs(b.top - p.y) <= .35 && Math.abs(dx * b.c - dz * b.s) <= b.w + .2 && Math.abs(dx * b.s + dz * b.c) <= b.d + .2;
+  };
+  // A point over the ground storey whose floor went and no other is under it has lost its floor.
+  const floored = (p: { x: number; y: number; z: number }): boolean => p.y <= m.base + 1 || !floors.some(({ b, i }) => gone[i] && onFloor(b, p)) || floors.some(({ b, i }) => !gone[i] && onFloor(b, p));
+  const keeps = (points: readonly { x: number; y: number; z: number }[]): boolean => points.every((p) => !inWay(p) && !inStair(p) && floored(p));
+  for (const list of [m.rooms, m.escapes] as { points: { x: number; y: number; z: number }[] }[][]) for (let k = list.length - 1; k >= 0; k--) if (!keeps(list[k]!.points)) { list.splice(k, 1); tally.rooms++; }
+  for (let k = m.entries.length - 1; k >= 0; k--) if (inWay(m.entries[k]!)) { m.entries.splice(k, 1); tally.doors++; }
+  for (let k = m.alternatives.length - 1; k >= 0; k--) if (inWay(m.alternatives[k]!.entry) || !keeps(m.alternatives[k]!.path)) m.alternatives.splice(k, 1);
+  const kept = m.pieces.filter((_, i) => !gone[i]);
+  m.pieces.length = 0; m.pieces.push(...kept);
+  return tally;
 }
 
 export function corridorIndex(corridors: readonly Corridor[]): ((frame: Frame) => Corridor[]) & { add: (c: Corridor) => void; some: (frame: Frame, test: (c: Corridor) => boolean) => boolean } {
