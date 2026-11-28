@@ -1,0 +1,202 @@
+{
+  "id": "institutions_b:last_words",
+  "name": "Last words",
+  "about": "A courier mauled on the crossing shouts that his truck and load go to whoever kills the raptor, and a notary starts her stopwatch: a will spoken in the last minute binds if she hears it, but if he lives it was never a will. Save him (a stimberry or cooked meat) and he pays you, and she bills him anyway; let the minute run and the will stands, and she pays out the load to whoever brings the raptor's hide. Claim to be kin and she writes you down. Sign on as her second witness and she finds you at the next one. Left alone he pulls through or does not. Cast cannot stage a raptor on a person, so the raptor has fled and its pin is the bequest; the truck is paid as its freight order and ingots, as the game gives no vehicles and has no cash yet.",
+  "roles": [
+    { "role": "notary", "archetypes": ["cast:adjuster"], "count": [1, 1] },
+    { "role": "courier", "archetypes": ["cast:worker"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["road", "corner", "busy"] },
+  "tags": ["tense", "comic"],
+  "tone": ["dark", "comic"],
+  "needs": ["walk", "emote", "speech"],
+  "weight": 1,
+  "cooldown": 900,
+  "most": 240,
+  "repeat": "often",
+  "lines": {
+    "will": ["My truck and the load go to whoever kills that raptor!", "Witness this! Everything I've got, to whoever kills that thing!"],
+    "clock": ["Clock's running. Speak clearly, sir.", "Notary. Your last minute starts now."],
+    "read_back": ["Reading back: truck and load, to whoever kills the raptor. Correct?", "Thirty-one seconds. Anybody?"],
+    "explain": ["Noted. If you survive, it's a promise, and promises aren't my department.", "Should you live, sir, none of this counts."],
+    "plea": ["Is it bad? Don't tell me. Just witness it!", "You! Kill it or save me, I don't mind which!"],
+    "notary_hello": ["Witness or claimant? Clock's running.", "A claim, a bequest or a question? Quickly."],
+    "witness_terms": ["Two signatures make a will hold. You'd get a cut of every one. Interested?", "A second witness? I pay a cut of the estate."],
+    "signed": ["Good. I'll find you at the next one.", "Signed. Somebody always dies on this crossing."],
+    "claim_ask": ["The will stands. Have you a claim on the estate?", "Truck and load, to whoever killed the raptor. Is that you?"],
+    "saved": ["I live! It's void, isn't it.", "I'm alive. I'm alive, and I owe you."],
+    "bill": ["Void. My fee stands. I'll send the invoice.", "No will, sir. You'll still get my bill."],
+    "passed": ["Time. The will stands.", "Sixty seconds. It's a will now, word for word."],
+    "heir": ["Raptor hide, fresh. Sign here. The load's yours.", "Bequest paid. Sign here. Oh, he can't. A thumbprint, then."],
+    "noted": ["Noted. Every word, in case they're your last.", "Go on. I'm writing all of it down."],
+    "cause": ["Cause of death: you. Nothing passes to his killer.", "Recorded. The truck goes to the city."],
+    "notary_down": ["You killed the notary? Now nobody's writing anything down!", "Who's going to witness me now?"]
+  },
+  "exchanges": {
+    "plea": {
+      "start": "plea",
+      "nodes": {
+        "plea": {
+          "line": "plea",
+          "options": [
+            { "label": "Hold still. Eat this. (1 stimberry)", "cost": { "core:stimberry": 1 }, "gives": { "core:ingot": 2 }, "then": [{ "do": "set", "name": "saved_courier", "to": "yes" }, { "do": "luck", "by": 1, "s": 1200 }, { "do": "rumour", "by": -1 }], "signal": "save" },
+            { "label": "Hold still. Eat this. (2 cooked meat)", "cost": { "core:meat_cooked": 2 }, "gives": { "core:ingot": 2 }, "then": [{ "do": "set", "name": "saved_courier", "to": "yes" }, { "do": "luck", "by": 1, "s": 1200 }, { "do": "rumour", "by": -1 }], "signal": "save" },
+            { "label": "Hang on." }
+          ]
+        }
+      }
+    },
+    "notary": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "notary_hello",
+          "options": [
+            { "label": "I'm his next of kin.", "signal": "kin" },
+            { "label": "Need a second witness?", "to": "terms" },
+            { "label": "Goodbye." }
+          ]
+        },
+        "terms": {
+          "line": "witness_terms",
+          "options": [
+            { "label": "Sign me up.", "if": { "not": { "notary_witness": "yes" } }, "gives": { "core:ingot": 1 }, "then": [{ "do": "set", "name": "notary_witness", "to": "yes" }, { "do": "follow_up", "scene": "institutions_b:last_words", "after": [1800, 3600], "same": "notary" }], "to": "signed" },
+            { "label": "Not today." }
+          ]
+        },
+        "signed": { "line": "signed", "options": [{ "label": "Until the next one." }] }
+      }
+    },
+    "claim": {
+      "start": "ask",
+      "nodes": {
+        "ask": {
+          "line": "claim_ask",
+          "options": [
+            { "label": "It's dead. Here's its hide. (2 hides)", "cost": { "core:hide": 2 }, "gives": { "core:ingot": 3 }, "signal": "claimed" },
+            { "label": "I'm his next of kin.", "signal": "kin" },
+            { "label": "Where did the raptor go?", "then": [{ "do": "pin", "label": "The raptor in the will", "at": "wild" }] },
+            { "label": "Goodbye." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "down",
+  "beats": {
+    "down": {
+      "script": {
+        "courier": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "lie_back", "s": [4, 6] },
+          { "do": "say", "line": "will" },
+          { "do": "emote", "emote": "cry", "s": [4, 6] },
+          { "do": "emote", "emote": "lie_back", "s": [20, 26] }
+        ],
+        "notary": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": { "role": "courier" } },
+          { "do": "emote", "emote": "check_wrist" },
+          { "do": "say", "line": "clock" },
+          { "do": "wait", "s": [6, 8] },
+          { "do": "say", "line": "read_back" },
+          { "do": "wait", "s": [4, 6] },
+          { "do": "say", "line": "explain" },
+          { "do": "wait", "s": [10, 14] }
+        ]
+      },
+      "talk": { "courier": "plea", "notary": "notary" },
+      "most": 50,
+      "on": {
+        "picked:save": "saved",
+        "picked:kin": "on_record",
+        "harassed": "on_record",
+        "attacked": "on_record",
+        "killed:courier": "killed",
+        "killed:notary": "killed",
+        "done": { "roll": { "saved": 1, "passed": 1 } },
+        "timeout": { "roll": { "saved": 1, "passed": 1 } }
+      }
+    },
+    "saved": {
+      "script": {
+        "courier": [{ "do": "say", "line": "saved" }, { "do": "emote", "emote": "thumbs_up" }, { "do": "leave", "pace": "walk" }],
+        "notary": [{ "do": "say", "line": "bill" }, { "do": "emote", "emote": "shrug" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [{ "do": "set", "name": "last_words", "to": "lived" }]
+    },
+    "passed": {
+      "script": {
+        "courier": [{ "do": "emote", "emote": "play_dead", "s": [30, 40] }, { "do": "leave", "pace": "walk" }],
+        "notary": [
+          { "do": "say", "line": "passed" },
+          { "do": "emote", "emote": "check_wrist" },
+          { "do": "wait", "s": [60, 80] },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "talk": { "notary": "claim" },
+      "then": [
+        { "do": "set", "name": "last_words", "to": "will_stands" },
+        { "do": "pin", "label": "The raptor in the will", "at": "wild" },
+        { "do": "notice", "text": "The will stands: his load goes to whoever kills the raptor. The notary waits for a hide." }
+      ],
+      "most": 120,
+      "on": {
+        "picked:claimed": "paid",
+        "picked:kin": "on_record",
+        "attacked": "on_record",
+        "killed:notary": "killed"
+      }
+    },
+    "paid": {
+      "script": {
+        "notary": [{ "do": "say", "line": "heir" }, { "do": "emote", "emote": "handshake" }, { "do": "leave", "pace": "walk" }],
+        "courier": [{ "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "last_words", "to": "heir" },
+        { "do": "give", "item": "core:freight_order", "n": 1 },
+        { "do": "add", "name": "bequests", "by": 1 }
+      ]
+    },
+    "on_record": {
+      "script": {
+        "notary": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "noted" },
+          { "do": "emote", "emote": "phone", "s": [8, 12] }
+        ],
+        "courier": [{ "do": "emote", "emote": "cry", "s": [8, 12] }]
+      },
+      "talk": { "courier": "plea" },
+      "then": [
+        { "do": "set", "name": "notary_log", "to": "named" },
+        { "do": "luck", "by": -1, "s": 1800 },
+        { "do": "rumour", "by": 1 }
+      ],
+      "most": 30,
+      "on": {
+        "picked:save": "saved",
+        "killed:courier": "killed",
+        "killed:notary": "killed",
+        "done": "passed",
+        "timeout": "passed"
+      }
+    },
+    "killed": {
+      "script": {
+        "notary": [{ "do": "say", "line": "cause" }, { "do": "emote", "emote": "phone", "s": [3, 5] }, { "do": "leave", "pace": "walk" }],
+        "courier": [{ "do": "say", "line": "notary_down" }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "set", "name": "last_words", "to": "killing" },
+        { "do": "rumour", "by": 2 },
+        { "do": "luck", "by": -1, "s": 3600 },
+        { "do": "notice", "text": "Notaries across the city hear of it. The next one will be writing you down." },
+        { "do": "follow_up", "scene": "institutions_b:last_words", "after": [1200, 2400], "same": "notary" }
+      ]
+    }
+  }
+}

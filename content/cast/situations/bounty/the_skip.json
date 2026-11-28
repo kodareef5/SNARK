@@ -1,0 +1,217 @@
+{
+  "id": "bounty:the_skip",
+  "name": "The skip",
+  "about": "A cheerful man who owes the revival clinic six deaths wakes at his favourite spawn, and the recovery agent is already on the bench with his coffee. She would take instalments as gladly as him. Walk him off for his compass, sell him out to her, watch his other spawn for a share, or talk him into the napkin plan. Kill him and he only moves; hit her and she remembers you; kill her and her notebook marks a debtor's stash. The agent is a bounty hunter, his watch is a compass and her fee is ingots, until cash and a watch exist.",
+  "roles": [
+    { "role": "skip", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
+    { "role": "agent", "archetypes": ["cast:bounty_hunter"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["spawn", "plaza", "bench"] },
+  "tags": ["comic", "social"],
+  "tone": ["comic", "dark"],
+  "needs": ["walk", "emote", "speech", "follow"],
+  "weight": 1,
+  "cooldown": 1800,
+  "most": 300,
+  "repeat": "sometimes",
+  "lines": {
+    "free": ["Nobody. Relocated, with dignity.", "New spawn, new me."],
+    "fountain": ["You always pick the one by the fountain. You like the fountain.", "Morning. Sit down."],
+    "order": ["Medium, oat, no sugar. You told me in March.", "Your coffee. Six revivals. Let's talk."],
+    "weigh": ["That is a good coffee. That is a very good coffee.", "Or I could find a tall roof."],
+    "skip_hello": ["Psst. Walk me to the bus stop? You can have my compass.", "I'm not running. I'm relocating, with dignity."],
+    "quick": ["Would you? Not the face. I'm fond of the face.", "Somewhere soft. I like waking by the pier."],
+    "agent_hello": ["Recovery. He owes the clinic six revivals. Coffee?", "He pays the same in instalments as in handcuffs. To me, anyway."],
+    "napkin": ["Six revivals, twelve weeks. Sign the napkin.", "One a week. Die carefully."],
+    "instalments": ["Instalments. With dignity.", "Fine. But I keep the fountain."],
+    "relocating": ["Lead on. Not past the fountain.", "Quick, before she finishes her coffee."],
+    "twice": ["I'll give you twice his compass to walk him slowly.", "Take your time. I'll pay you for every minute."],
+    "bye": ["Relocating!", "See you at the pier!"],
+    "noted": ["You look left when you're bored. Noted.", "Fountain, then the pier. He'll be there by six."],
+    "sit_on": ["Do you also owe the clinic?", "Sit. I've got all afternoon."],
+    "free_now": ["She'll be back. They always come back. Bye!", "Her notebook! Don't read my page!"]
+  },
+  "exchanges": {
+    "skip": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "skip_hello",
+          "options": [
+            { "label": "I'll walk you to the bus.", "signal": "escort" },
+            { "label": "Take the coffee. She'll find you.", "then": [{ "do": "set", "name": "the_skip", "to": "talked_round" }], "signal": "settle" },
+            { "label": "Want a quicker way across town?", "to": "quick" },
+            { "label": "Good luck." }
+          ]
+        },
+        "quick": {
+          "line": "quick",
+          "options": [
+            { "label": "Hold still, then." },
+            { "label": "Never mind." }
+          ]
+        }
+      }
+    },
+    "agent": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "agent_hello",
+          "options": [
+            { "label": "Pay the bill for last time. (2 ingots)", "if": { "is": { "skip_agent": "attacked" } }, "cost": { "core:ingot": 2 }, "then": [{ "do": "set", "name": "skip_agent", "to": "square" }, { "do": "menace", "by": -1 }] },
+            { "label": "I'll watch his other spawn. A share?", "gives": { "core:ingot": 1 }, "then": [{ "do": "pin", "label": "The skip's other spawn", "at": "landmark" }, { "do": "set", "name": "skip_agent", "to": "lookout" }], "signal": "lookout" },
+            { "label": "Let me talk him into a plan.", "gives": { "core:canteen": 1 }, "signal": "settle" },
+            { "label": "Not my business." }
+          ]
+        }
+      }
+    },
+    "slow": {
+      "start": "twice",
+      "nodes": {
+        "twice": {
+          "line": "twice",
+          "options": [
+            { "label": "Deal. Slowly. (2 ingots)", "gives": { "core:ingot": 2 }, "then": [{ "do": "set", "name": "the_skip", "to": "sold_out" }, { "do": "set", "name": "skip_agent", "to": "helped" }], "signal": "slow" },
+            { "label": "No. He's with me." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "coffee",
+  "beats": {
+    "coffee": {
+      "script": {
+        "skip": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "stretch", "s": [2, 3] },
+          { "do": "say", "line": "free" },
+          { "do": "emote", "emote": "cheer", "s": [2, 3] },
+          { "do": "sync", "name": "met" },
+          { "do": "face", "to": { "role": "agent" } },
+          { "do": "emote", "emote": "think", "s": [4, 6] },
+          { "do": "say", "line": "weigh" },
+          { "do": "wait", "s": [10, 15] }
+        ],
+        "agent": [
+          { "do": "goto", "to": "slot" },
+          { "do": "emote", "emote": "sit", "s": [5, 8] },
+          { "do": "say", "line": "fountain" },
+          { "do": "sync", "name": "met" },
+          { "do": "goto", "to": { "role": "skip" } },
+          { "do": "face", "to": { "role": "skip" } },
+          { "do": "say", "line": "order" },
+          { "do": "wait", "s": [14, 20] }
+        ]
+      },
+      "talk": { "skip": "skip", "agent": "agent" },
+      "most": 100,
+      "on": {
+        "picked:escort": "escape",
+        "picked:settle": "plan",
+        "picked:lookout": "plan",
+        "harassed": "runs",
+        "attacked": "bola",
+        "killed:skip": "runs",
+        "killed:agent": "notebook",
+        "done": { "roll": { "plan": 3, "runs": 1 } },
+        "timeout": { "roll": { "plan": 3, "runs": 1 } }
+      }
+    },
+    "plan": {
+      "script": {
+        "agent": [
+          { "do": "say", "line": "napkin" },
+          { "do": "emote", "emote": "handshake", "s": [2, 3] },
+          { "do": "emote", "emote": "sit", "s": [6, 10] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "skip": [
+          { "do": "say", "line": "instalments" },
+          { "do": "emote", "emote": "sit", "s": [6, 10] },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "then": [{ "do": "set", "name": "the_skip", "to": "plan" }],
+      "on": { "attacked": "bola", "killed:agent": "notebook", "killed:skip": "runs" }
+    },
+    "escape": {
+      "script": {
+        "skip": [
+          { "do": "say", "line": "relocating" },
+          { "do": "follow", "whom": "player", "until": [30, 45] },
+          { "do": "leave", "pace": "run" }
+        ],
+        "agent": [
+          { "do": "say", "line": "twice" },
+          { "do": "follow", "whom": { "role": "skip" }, "until": [30, 45], "keep": 8 },
+          { "do": "emote", "emote": "check_wrist", "s": [2, 3] },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "talk": { "agent": "slow" },
+      "then": [
+        { "do": "give", "item": "core:compass" },
+        { "do": "set", "name": "the_skip", "to": "walked" },
+        { "do": "add", "name": "skip_favour", "by": 1 },
+        { "do": "follow_up", "scene": "bounty:the_skip", "after": [3600, 7200], "same": "agent" }
+      ],
+      "on": { "picked:slow": "plan", "attacked": "bola", "killed:agent": "notebook", "killed:skip": "runs" }
+    },
+    "runs": {
+      "script": {
+        "skip": [
+          { "do": "say", "line": "bye" },
+          { "do": "leave", "pace": "run" }
+        ],
+        "agent": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "noted" },
+          { "do": "emote", "emote": "check_wrist", "s": [2, 3] },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "then": [{ "do": "set", "name": "skip_agent", "to": "noted" }],
+      "on": { "attacked": "bola", "killed:agent": "notebook" }
+    },
+    "bola": {
+      "script": {
+        "agent": [
+          { "do": "say", "line": "sit_on" },
+          { "do": "attack", "target": "player" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "skip": [
+          { "do": "say", "line": "bye" },
+          { "do": "leave", "pace": "run" }
+        ]
+      },
+      "then": [
+        { "do": "set", "name": "skip_agent", "to": "attacked" },
+        { "do": "menace", "by": 1 },
+        { "do": "rumour", "by": 1 },
+        { "do": "follow_up", "scene": "bounty:the_skip", "after": [3600, 7200], "same": "agent" },
+        { "do": "notice", "text": "She takes your name for the clinic. Next time there will be a bill for the trouble." }
+      ],
+      "on": { "killed:agent": "notebook" }
+    },
+    "notebook": {
+      "script": {
+        "skip": [
+          { "do": "say", "line": "free_now" },
+          { "do": "leave", "pace": "run" }
+        ]
+      },
+      "then": [
+        { "do": "pin", "label": "A debtor's stash", "at": "loot" },
+        { "do": "set", "name": "skip_agent", "to": "killed" },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 2 },
+        { "do": "follow_up", "scene": "bounty:the_skip", "after": [3600, 7200] },
+        { "do": "notice", "text": "Her notebook falls open: where debtors keep their spare cash. The agency will send a colleague." }
+      ]
+    }
+  }
+}

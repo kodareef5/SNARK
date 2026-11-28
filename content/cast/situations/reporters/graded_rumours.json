@@ -1,0 +1,221 @@
+{
+  "id": "reporters:graded_rumours",
+  "name": "Graded rumours",
+  "about": "A woman sells rumours graded like eggs: A for seen it, B for heard it, C for made up. A Bayfront scout buys only A's and pays in rifle rounds; a tabloid hack buys only C's. Buy an A (a true pin), take a chance on a cheap C, sell her a sighting (she may grade you C, out loud), make one up for the hack, or ask what the street says of you. Left alone she sells to both and comes back another day. The laundromat is any storefront, and ingots stand in for cash.",
+  "roles": [
+    { "role": "dealer", "archetypes": ["cast:vendor"], "count": [1, 1] },
+    { "role": "scout", "archetypes": ["cast:gang_teal"], "count": [1, 1] },
+    { "role": "hack", "archetypes": ["cast:reporter"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["storefront", "bench", "quiet"] },
+  "tags": ["social", "comic", "calm"],
+  "tone": ["comic"],
+  "needs": ["walk", "emote", "speech"],
+  "weight": 1,
+  "cooldown": 900,
+  "most": 300,
+  "repeat": "often",
+  "hours": [[8, 22]],
+  "lines": {
+    "grades": ["A is seen it. B is heard it. C is fun.", "I don't sell lies. I sell lies labelled as lies."],
+    "want_a": ["Anything A. Rival bases, weak walls.", "Only A's. I don't pay for fairy tales."],
+    "want_c": ["Give me a C. Make it a rex. Make it wearing something.", "Anything at all. C's read better."],
+    "dealer_hello": ["Selling or buying, love? A, B or C.", "Grades are honest. My customers come back."],
+    "sell_ask": ["Seen it, or heard it? Careful now.", "Go on. I'll know which."],
+    "about_you": ["Straight? People say you're trouble. The Bayfront lot ask after you.", "They say you shoot first. That's a B."],
+    "sold_both": ["One A for you. One C for you. Pleasure.", "There. Come back when it's dry."],
+    "nod": ["Fair price.", "That'll do."],
+    "scribble": ["Lovely. Lovely.", "Page six."],
+    "pays": ["That's an A. Here, for your eyes.", "True? Then it's worth rounds."],
+    "graded_c": ["You? You're a C, love. Out loud.", "That's a C. Everyone hear that? C."],
+    "laugh_at": ["C!", "Ha. A C."],
+    "basket": ["Hot wash, coming through!", "Off my machine!"],
+    "back_off": ["She's my best source. Back off.", "Bayfront looks after its own."],
+    "writing": ["Oh, this is going in.", "Keep going. I'm writing."],
+    "a_pages": ["The A pages are mine.", "Nobody saw me take these."],
+    "c_pages": ["The C pages! Tomorrow's paper!", "This is a week of front pages."]
+  },
+  "exchanges": {
+    "dealer": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "dealer_hello",
+          "options": [
+            { "label": "An A grade, please. (2 ingots)", "cost": { "core:ingot": 2 }, "then": [{ "do": "pin", "label": "A grade: {where}", "at": "wild" }, { "do": "set", "name": "graded_rumours", "to": "bought_a" }], "signal": "bought" },
+            { "label": "A cheap C. (5 berries)", "cost": { "core:berry": 5 }, "then": [{ "do": "pin", "label": "C grade: {where}?", "at": "loot" }, { "do": "luck", "by": 1, "s": 600 }], "signal": "bought" },
+            { "label": "I've got one to sell.", "to": "sell" },
+            { "label": "What's the street say of me? (3 berries)", "cost": { "core:berry": 3 }, "then": [{ "do": "notice", "text": "She tells you straight what the district believes about you, and who has been asking." }], "to": "about_you" }
+          ]
+        },
+        "sell": {
+          "line": "sell_ask",
+          "options": [
+            { "label": "Seen it. With my own eyes.", "signal": "sold_a" },
+            { "label": "Made it up. Sell it to the hack.", "gives": { "core:ingot": 1 }, "then": [{ "do": "set", "name": "graded_rumours", "to": "planted_c" }, { "do": "rumour", "by": 2 }], "signal": "bought" },
+            { "label": "Never mind." }
+          ]
+        },
+        "about_you": {
+          "line": "about_you",
+          "options": [{ "label": "Thanks." }]
+        }
+      }
+    }
+  },
+  "start": "fold",
+  "beats": {
+    "fold": {
+      "script": {
+        "dealer": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "fix", "s": [4, 6] },
+          { "do": "say", "line": "grades" },
+          { "do": "wait", "s": [16, 22] }
+        ],
+        "scout": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": { "role": "dealer" } },
+          { "do": "say", "line": "want_a" },
+          { "do": "wait", "s": [14, 20] }
+        ],
+        "hack": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": { "role": "dealer" } },
+          { "do": "wait", "s": [3, 5] },
+          { "do": "say", "line": "want_c" },
+          { "do": "wait", "s": [10, 15] }
+        ]
+      },
+      "talk": { "dealer": "dealer" },
+      "most": 90,
+      "on": {
+        "picked:bought": "trade",
+        "picked:sold_a": { "roll": { "sold": 2, "graded_c": 1 }, "good": ["sold"], "bad": ["graded_c"] },
+        "harassed": "graded_c",
+        "attacked": "basket",
+        "killed:dealer": "book",
+        "killed:scout": "basket",
+        "killed:hack": "basket",
+        "done": "trade",
+        "timeout": "trade"
+      }
+    },
+    "trade": {
+      "script": {
+        "dealer": [
+          { "do": "say", "line": "sold_both" },
+          { "do": "emote", "emote": "fix", "s": [4, 6] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "scout": [
+          { "do": "say", "line": "nod" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "hack": [
+          { "do": "say", "line": "scribble" },
+          { "do": "emote", "emote": "phone", "s": [3, 5] },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "then": [{ "do": "follow_up", "scene": "reporters:graded_rumours", "after": [3600, 10800], "same": "dealer" }],
+      "on": { "harassed": "graded_c", "attacked": "basket", "killed:dealer": "book" }
+    },
+    "sold": {
+      "script": {
+        "scout": [
+          { "do": "goto", "to": "player" },
+          { "do": "say", "line": "pays" },
+          { "do": "emote", "emote": "nod" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "dealer": [
+          { "do": "emote", "emote": "thumbs_up" },
+          { "do": "wait", "s": [6, 10] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "hack": [
+          { "do": "emote", "emote": "shrug" },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "then": [
+        { "do": "give", "item": "core:round_rifle", "n": 10 },
+        { "do": "set", "name": "graded_rumours", "to": "sold_a" },
+        { "do": "add", "name": "true_rumours", "by": 1 }
+      ],
+      "on": { "attacked": "basket", "killed:dealer": "book" }
+    },
+    "graded_c": {
+      "script": {
+        "dealer": [
+          { "do": "face", "to": "player" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "say", "line": "graded_c" },
+          { "do": "wait", "s": [4, 6] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "scout": [
+          { "do": "emote", "emote": "laugh", "s": [2, 3] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "hack": [
+          { "do": "say", "line": "laugh_at" },
+          { "do": "emote", "emote": "phone", "s": [3, 5] },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "then": [
+        { "do": "set", "name": "graded_rumours", "to": "graded_c" },
+        { "do": "rumour", "by": 1 },
+        { "do": "luck", "by": -1, "s": 1800 },
+        { "do": "notice", "text": "Graded C, out loud. For a while what you tell people here is believed a little less." }
+      ],
+      "on": { "attacked": "basket", "killed:dealer": "book" }
+    },
+    "basket": {
+      "script": {
+        "dealer": [
+          { "do": "say", "line": "basket" },
+          { "do": "attack", "target": "player" },
+          { "do": "leave", "pace": "run" }
+        ],
+        "scout": [
+          { "do": "say", "line": "back_off" },
+          { "do": "attack", "target": "player" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "hack": [
+          { "do": "emote", "emote": "phone", "s": [4, 6] },
+          { "do": "say", "line": "writing" },
+          { "do": "leave", "pace": "run" }
+        ]
+      },
+      "then": [
+        { "do": "set", "name": "graded_rumours", "to": "attacked" },
+        { "do": "menace", "by": 1 },
+        { "do": "rumour", "by": 2 }
+      ],
+      "on": { "killed:dealer": "book" }
+    },
+    "book": {
+      "script": {
+        "scout": [
+          { "do": "say", "line": "a_pages" },
+          { "do": "leave", "pace": "run" }
+        ],
+        "hack": [
+          { "do": "say", "line": "c_pages" },
+          { "do": "leave", "pace": "run" }
+        ]
+      },
+      "then": [
+        { "do": "set", "name": "graded_rumours", "to": "killed_her" },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 3 },
+        { "do": "follow_up", "scene": "reporters:graded_rumours", "after": [3600, 7200], "same": "hack" },
+        { "do": "notice", "text": "Her grade book splits two ways. Tomorrow's paper says you keep a rex in your bathtub." }
+      ]
+    }
+  }
+}

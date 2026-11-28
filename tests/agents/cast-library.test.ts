@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CAST_CATALOGUE } from "../../content/cast/index.ts";
@@ -24,17 +24,17 @@ function folder(files: Record<string, string>): { dir: string; done: () => void 
 test("the library loads clean, each id its path, and a server has its situations", () => {
   const w = dryWorld();
   expect(w.faults).toEqual([]);
-  expect(w.library.map((s) => s.id).sort()).toEqual([
-    "consequences:bounty_jar", "consequences:insurance_adjuster", "consequences:relative_revenge", "consequences:the_reporter",
-    "parties:the_wrong_tin", "tourists:follow_the_umbrella",
-  ]);
-  for (const sc of w.library.filter((s) => !s.id.startsWith("consequences:"))) {
+  // Every file on disk is a situation, by its path.
+  const files = readdirSync(SITUATIONS_DIR, { withFileTypes: true }).filter((d) => d.isDirectory())
+    .flatMap((d) => readdirSync(join(SITUATIONS_DIR, d.name)).filter((f) => f.endsWith(".json")).map((f) => `${d.name}:${f.slice(0, -5)}`));
+  expect(w.library.map((s) => s.id).sort()).toEqual(files.sort());
+  for (const sc of w.library.filter((s) => s.id === "parties:the_wrong_tin" || s.id === "tourists:follow_the_umbrella")) {
     // The first two prove the format: beats, a roll, a give, a var and a follow-up.
     const all = JSON.stringify(sc);
     for (const word of ['"roll"', '"do":"give"', '"do":"set"', '"do":"follow_up"']) expect([sc.id, all.includes(word)]).toEqual([sc.id, true]);
   }
   const { h } = camp();
-  expect(h.host.cast.situations.length).toBe(6);
+  expect(h.host.cast.situations.length).toBe(w.library.length);
   expect(h.host.cast.cast.scenes.has("parties:the_wrong_tin")).toBe(true);
 });
 

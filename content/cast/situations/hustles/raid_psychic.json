@@ -1,0 +1,223 @@
+{
+  "id": "hustles:raid_psychic",
+  "name": "The raid psychic",
+  "about": "Madame Vesper stares into a snow globe and tells a nervous builder his roof will be raided at ten past two, from the east, by four men. She is always right, because she then sells his address and the hour to the Bayfront scout on the bench behind her. Buy a reading on somewhere else (a pin and an hour), help the builder get ready, or tell the scout what she tells his targets; she may talk her way out and sell you instead. Left alone, she sells the address and the builder brings a friend next time. Payment is hides and ingots until cash exists; Cast has no raids, so the raid is a pin and the hour; she is a street vendor, the nearest kind.",
+  "roles": [
+    { "role": "psychic", "archetypes": ["cast:vendor"], "count": [1, 1] },
+    { "role": "client", "archetypes": ["cast:worker"], "count": [1, 1] },
+    { "role": "scout", "archetypes": ["cast:gang_teal"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["bench", "sidewalk", "storefront"] },
+  "tags": ["social", "comic", "tense"],
+  "tone": ["dark", "comic"],
+  "needs": ["walk", "emote", "speech", "weapon"],
+  "weight": 1,
+  "cooldown": 1800,
+  "most": 360,
+  "repeat": "often",
+  "hours": [[18, 24], [0, 2]],
+  "lines": {
+    "gasp": ["Oh. Oh, my.", "The globe. Look at the globe."],
+    "prophecy": ["I see a wall. I see less of it. I see four men and a crowbar.", "Ten past two. East side. Sleep in your shoes."],
+    "refunds": ["The spirits don't do refunds. The spirits barely do receipts.", "Cross my palm, dear. Hides will do."],
+    "worried": ["Ten past two? Tonight? I need a wall.", "Four men. I've got a ladder and a roof."],
+    "usual": ["Same as usual, love. Laundromat roof. And the time.", "Who was that, then? Where's he live?"],
+    "newspaper": ["Lovely weather for it.", "Just reading the paper."],
+    "fingers": ["Every one of them was awake. Every single one.", "Three raids. Three roofs full of crossbows. Funny, that."],
+    "reading": ["Sit, dear. Give me your hand and two hides.", "The globe knows your street. Tell me which one."],
+    "builder_hello": ["She's never wrong, you know. Never.", "I've got to get home. I've got to build."],
+    "scout_hello": ["Move along. I'm reading.", "You want something, or you just like benches?"],
+    "told": ["She tells them first? She tells them first.", "So that's why they're always up."],
+    "own_future": ["Your future? Twelve hides, dear, and it's not a nice one.", "I saw you coming, love. I see everything."],
+    "turned": ["That one there? I've seen their base. Clear as day.", "Don't listen to them, love. Here. A free one: their place, tonight."],
+    "seen_it": ["I saw that coming in the reflection.", "The globe warned me about you."],
+    "protect": ["Hands off her. She's my source.", "Back up. She's with me."],
+    "grab": ["Her book! Get her book!", "That's every address in town!"],
+    "thanks": ["You'd do that? Here, take these. Shoot straight.", "Bless you. Arrows, for your bow."]
+  },
+  "exchanges": {
+    "reading": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "reading",
+          "options": [
+            { "label": "A reading on someone else's place. (2 hides)", "cost": { "core:hide": 2 }, "then": [{ "do": "pin", "label": "{where}: ten past two", "at": "loot" }, { "do": "add", "name": "raid_readings", "by": 1 }], "to": "paid" },
+            { "label": "Read my night. (1 hide)", "cost": { "core:hide": 1 }, "then": [{ "do": "luck", "by": 1, "s": 1800 }], "to": "paid" },
+            { "label": "Who do you sell these to?", "to": "paid" },
+            { "label": "Not tonight." }
+          ]
+        },
+        "paid": { "line": "refunds", "options": [{ "label": "Fair enough." }] }
+      }
+    },
+    "client": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "builder_hello",
+          "options": [
+            { "label": "She sells your address to that man.", "if": { "not": { "raid_psychic": "warned_builder" } }, "gives": { "core:arrow_stone": 8 }, "then": [{ "do": "set", "name": "raid_psychic", "to": "warned_builder" }, { "do": "pin", "label": "The builder's roof", "at": "here" }, { "do": "rumour", "by": -1 }], "to": "thanks" },
+            { "label": "Good luck tonight." }
+          ]
+        },
+        "thanks": { "line": "thanks", "options": [{ "label": "Ten past two. Be up." }] }
+      }
+    },
+    "scout": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "scout_hello",
+          "options": [
+            { "label": "She tells your targets first.", "signal": "told" },
+            { "label": "Nice paper. It's upside down." },
+            { "label": "Never mind." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "reading",
+  "beats": {
+    "reading": {
+      "script": {
+        "psychic": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "sit", "s": [3, 5] },
+          { "do": "emote", "emote": "magic", "s": [3, 5] },
+          { "do": "say", "line": "gasp" },
+          { "do": "wait", "s": [3, 5] },
+          { "do": "say", "line": "prophecy" },
+          { "do": "wait", "s": [6, 10] },
+          { "do": "say", "line": "refunds" }
+        ],
+        "client": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": { "role": "psychic" } },
+          { "do": "wait", "s": [14, 20] },
+          { "do": "say", "line": "worried" },
+          { "do": "emote", "emote": "facepalm", "s": [2, 3] }
+        ],
+        "scout": [
+          { "do": "goto", "to": "slot" },
+          { "do": "emote", "emote": "sit", "s": [6, 10] },
+          { "do": "say", "line": "newspaper" },
+          { "do": "emote", "emote": "watching_you", "s": [10, 16] }
+        ]
+      },
+      "talk": { "psychic": "reading", "client": "client", "scout": "scout" },
+      "most": 100,
+      "on": {
+        "picked:told": { "roll": { "exposed": 2, "turned": 1 }, "good": ["exposed"], "bad": ["turned"] },
+        "harassed": "turned",
+        "attacked": "turned",
+        "killed:psychic": "ledger",
+        "killed:client": "turned",
+        "killed:scout": "turned",
+        "done": "sold",
+        "timeout": "sold"
+      }
+    },
+    "sold": {
+      "script": {
+        "client": [{ "do": "say", "line": "worried" }, { "do": "leave", "pace": "run" }],
+        "scout": [
+          { "do": "goto", "to": { "role": "psychic" } },
+          { "do": "face", "to": { "role": "psychic" } },
+          { "do": "say", "line": "usual" },
+          { "do": "wait", "s": [4, 6] },
+          { "do": "emote", "emote": "think", "s": [3, 5] },
+          { "do": "say", "line": "fingers" },
+          { "do": "wait", "s": [10, 16] }
+        ],
+        "psychic": [
+          { "do": "face", "to": { "role": "scout" } },
+          { "do": "wait", "s": [8, 12] },
+          { "do": "emote", "emote": "shush" },
+          { "do": "wait", "s": [10, 16] }
+        ]
+      },
+      "talk": { "psychic": "reading", "scout": "scout" },
+      "most": 80,
+      "then": [
+        { "do": "set", "name": "raid_psychic", "to": "saw_sale" },
+        { "do": "follow_up", "scene": "hustles:raid_psychic", "after": [3600, 7200], "same": "psychic" }
+      ],
+      "on": {
+        "picked:told": { "roll": { "exposed": 2, "turned": 1 }, "good": ["exposed"], "bad": ["turned"] },
+        "harassed": "turned",
+        "attacked": "turned",
+        "killed:psychic": "ledger",
+        "killed:scout": "turned"
+      }
+    },
+    "exposed": {
+      "script": {
+        "scout": [
+          { "do": "face", "to": { "role": "psychic" } },
+          { "do": "say", "line": "told" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "wait", "s": [6, 10] },
+          { "do": "emote", "emote": "throat_slash" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "psychic": [
+          { "do": "wait", "s": [6, 10] },
+          { "do": "say", "line": "own_future" },
+          { "do": "emote", "emote": "shrug" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "client": [{ "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "give", "item": "core:ingot", "n": 2 },
+        { "do": "set", "name": "raid_psychic", "to": "exposed" },
+        { "do": "notice", "text": "The scout pays you two ingots for the truth. Madame Vesper will be reading in another district tomorrow." }
+      ]
+    },
+    "turned": {
+      "script": {
+        "psychic": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "seen_it" },
+          { "do": "emote", "emote": "magic", "s": [2, 4] },
+          { "do": "say", "line": "turned" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "scout": [
+          { "do": "goto", "to": { "role": "psychic" }, "pace": "run" },
+          { "do": "hold", "item": "core:pistol" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "protect" },
+          { "do": "wait", "s": [6, 10] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "client": [{ "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "set", "name": "raid_psychic", "to": "sold_you" },
+        { "do": "rumour", "by": 1 },
+        { "do": "luck", "by": -2, "s": 3600 },
+        { "do": "notice", "text": "She describes your base to the man with the newspaper, in detail, and he writes it all down." }
+      ]
+    },
+    "ledger": {
+      "script": {
+        "scout": [
+          { "do": "goto", "to": "place", "pace": "run" },
+          { "do": "say", "line": "grab" },
+          { "do": "leave", "pace": "run" }
+        ],
+        "client": [{ "do": "say", "line": "grab" }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "set", "name": "raid_psychic", "to": "killed_her" },
+        { "do": "pin", "label": "Her ledger: {where}, two o'clock", "at": "loot" },
+        { "do": "rumour", "by": 2 },
+        { "do": "luck", "by": -3, "s": 3600 },
+        { "do": "notice", "text": "Her second ledger spills: every address she sold, with the hours. Somewhere in it is the night she foresaw for you." }
+      ]
+    }
+  }
+}

@@ -1,0 +1,235 @@
+{
+  "id": "corner:settle_before_he_sleeps",
+  "name": "Settle before he sleeps",
+  "about": "A tamer missed her parasaur and darted a passing courier. He names a price and drops it every time he yawns; she checks her watch and waits. Keep him awake with a stimberry or pull the dart and his price holds, or slip him a narcoberry for her and take darts as your cut. Left alone, he signs cheap and sleeps on the bench. The tamer is a hunter, the closest archetype with a rifle; money is ingots until cash exists; the torpor is acted, not real.",
+  "roles": [
+    { "role": "tamer", "archetypes": ["cast:hunter"], "count": [1, 1] },
+    { "role": "courier", "archetypes": ["cast:worker"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["sidewalk", "corner", "park"] },
+  "tags": ["comic", "social"],
+  "tone": ["comic"],
+  "needs": ["walk", "emote", "speech", "weapon", "shoot"],
+  "weight": 1,
+  "cooldown": 1200,
+  "most": 300,
+  "repeat": "often",
+  "hours": [[8, 19]],
+  "lines": {
+    "darted": ["Ow. Is that a dart? That is a dart.", "Something bit me. Something with feathers on."],
+    "sorry": ["That one was for the parasaur. Let's be grown-ups about it.", "Sorry. You stepped into my shot."],
+    "price": ["Five hundred. Signed, before I sign off.", "Five hundred. I'm writing it on my hand."],
+    "wait": ["I'm not going to argue. I'm going to wait.", "Take your time. Really."],
+    "yawn": ["Four-fifty. Why is the pavement so soft?", "Three hundred. Is it bedtime? It feels like bedtime."],
+    "dazed": ["My parcel's due in ten minutes. And so am I.", "Whose parasaur is it now? Is it mine?"],
+    "held": ["Five hundred. And I feel fantastic.", "Wide awake. The price is the price."],
+    "pay_up": ["Fine. Five hundred. Next time, wear a hat.", "Fine. You win. Don't tell the co-op."],
+    "sign": ["Sign here, before you sign off.", "Lovely. Sweet dreams."],
+    "asleep": ["Two hundred... and a pillow...", "Mm. Deal. Deal."],
+    "buy_back": ["That's my dart, by the way. I'll buy it back.", "I'll pay for that dart. They don't grow on trees."],
+    "sit_with": ["Sit with him till he wakes? I'll pay you in darts.", "Mind him for me. I've a parasaur to catch."],
+    "plenty": ["Easy. I have plenty of these.", "That was the friendly one. I have plenty."],
+    "forget": ["She owed me five hundred. I'll forget what I saw for five hundred.", "I didn't see a thing. For a price."],
+    "no_claim": ["He was about to settle. Now nobody is.", "Well. That's a claim I'll never pay."]
+  },
+  "exchanges": {
+    "courier": {
+      "start": "dazed",
+      "nodes": {
+        "dazed": {
+          "line": "dazed",
+          "options": [
+            { "label": "Chew this. Stay awake. (1 stimberry)", "cost": { "core:stimberry": 1 }, "signal": "stim" },
+            { "label": "Hold still. I'll pull the dart out.", "gives": { "core:dart_tranq": 1 }, "signal": "pulled" },
+            { "label": "Take her offer. You're fading.", "signal": "settle" },
+            { "label": "Good luck with that." }
+          ]
+        }
+      }
+    },
+    "tamer": {
+      "start": "wait",
+      "nodes": {
+        "wait": {
+          "line": "wait",
+          "options": [
+            { "label": "Narcoberry for him, darts for me.", "cost": { "core:narcoberry": 1 }, "gives": { "core:dart_tranq": 3 }, "then": [{ "do": "set", "name": "tamer", "to": "bargain" }], "signal": "narco" },
+            { "label": "Pay him fair. He's working.", "signal": "fair" },
+            { "label": "Not my business." }
+          ]
+        }
+      }
+    },
+    "buy_back": {
+      "start": "buy_back",
+      "nodes": {
+        "buy_back": {
+          "line": "buy_back",
+          "options": [
+            { "label": "Sell her the dart back. (2 ingots)", "if": { "has": { "core:dart_tranq": 1 } }, "cost": { "core:dart_tranq": 1 }, "gives": { "core:ingot": 2 } },
+            { "label": "I'm keeping it." }
+          ]
+        }
+      }
+    },
+    "sit_with": {
+      "start": "sit_with",
+      "nodes": {
+        "sit_with": {
+          "line": "sit_with",
+          "options": [
+            { "label": "I'll mind him. Darts first.", "gives": { "core:dart_tranq": 2 }, "then": [{ "do": "set", "name": "tamer", "to": "friend" }] },
+            { "label": "Not my courier." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "haggle",
+  "beats": {
+    "haggle": {
+      "script": {
+        "courier": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "startle" },
+          { "do": "say", "line": "darted" },
+          { "do": "emote", "emote": "sit", "s": [3, 5] },
+          { "do": "say", "line": "price" },
+          { "do": "emote", "emote": "yawn", "s": [3, 5] },
+          { "do": "say", "line": "yawn" },
+          { "do": "emote", "emote": "yawn", "s": [3, 5] },
+          { "do": "say", "line": "yawn" },
+          { "do": "wait", "s": [6, 10] }
+        ],
+        "tamer": [
+          { "do": "hold", "item": "core:rifle" },
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": { "role": "courier" } },
+          { "do": "say", "line": "sorry" },
+          { "do": "emote", "emote": "check_wrist", "s": [4, 6] },
+          { "do": "say", "line": "wait" },
+          { "do": "emote", "emote": "cross_arms", "s": [10, 16] },
+          { "do": "emote", "emote": "check_wrist", "s": [4, 6] }
+        ]
+      },
+      "talk": { "courier": "courier", "tamer": "tamer" },
+      "most": 90,
+      "on": {
+        "picked:stim": "held",
+        "picked:pulled": "held",
+        "picked:fair": { "roll": { "held": 1, "signed": 1 }, "good": ["held"] },
+        "picked:settle": "signed",
+        "picked:narco": "signed",
+        "harassed": "plenty",
+        "attacked": "plenty",
+        "killed:tamer": "witness",
+        "killed:courier": "witness",
+        "done": "signed",
+        "timeout": "signed"
+      }
+    },
+    "held": {
+      "script": {
+        "courier": [
+          { "do": "emote", "emote": "stretch", "s": [2, 3] },
+          { "do": "say", "line": "held" },
+          { "do": "emote", "emote": "cross_arms", "s": [3, 5] },
+          { "do": "emote", "emote": "handshake" },
+          { "do": "leave", "pace": "run" }
+        ],
+        "tamer": [
+          { "do": "emote", "emote": "facepalm", "s": [2, 3] },
+          { "do": "say", "line": "pay_up" },
+          { "do": "emote", "emote": "handshake" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "buy_back" },
+          { "do": "wait", "s": [12, 18] },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "talk": { "tamer": "buy_back" },
+      "most": 70,
+      "then": [
+        { "do": "set", "name": "courier", "to": "owes_you" },
+        { "do": "give", "item": "core:ingot", "n": 1 },
+        { "do": "luck", "by": 1, "s": 900 },
+        { "do": "notice", "text": "The courier slips you an ingot of his fee and says he owes you a delivery." }
+      ],
+      "on": { "harassed": "plenty", "attacked": "plenty", "killed:tamer": "witness", "killed:courier": "witness" }
+    },
+    "signed": {
+      "script": {
+        "tamer": [
+          { "do": "face", "to": { "role": "courier" } },
+          { "do": "say", "line": "sign" },
+          { "do": "emote", "emote": "handshake" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "sit_with" },
+          { "do": "wait", "s": [12, 18] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "courier": [
+          { "do": "emote", "emote": "yawn", "s": [2, 3] },
+          { "do": "say", "line": "asleep" },
+          { "do": "emote", "emote": "lie_back", "s": [25, 35] },
+          { "do": "leave", "pace": "stroll" }
+        ]
+      },
+      "talk": { "tamer": "sit_with" },
+      "most": 80,
+      "then": [
+        { "do": "add", "name": "darts_settled", "by": 1 },
+        { "do": "follow_up", "scene": "corner:settle_before_he_sleeps", "after": [2400, 4800], "same": "tamer" }
+      ],
+      "on": { "harassed": "plenty", "attacked": "plenty", "killed:tamer": "witness", "killed:courier": "witness" }
+    },
+    "plenty": {
+      "script": {
+        "tamer": [
+          { "do": "hold", "item": "core:rifle" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "plenty" },
+          { "do": "shoot", "target": "player", "s": [1, 2], "wide": true },
+          { "do": "emote", "emote": "watching_you", "s": [3, 5] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "courier": [
+          { "do": "emote", "emote": "lie_back", "s": [6, 10] },
+          { "do": "leave", "pace": "stroll" }
+        ]
+      },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "tamer", "to": "warned_off" },
+        { "do": "menace", "by": 1 },
+        { "do": "rumour", "by": 1 },
+        { "do": "luck", "by": -1, "s": 1200 },
+        { "do": "notice", "text": "Word goes round the tamers' co-op. Nobody there will sell you darts for a while." }
+      ],
+      "on": { "killed:tamer": "witness", "killed:courier": "witness" }
+    },
+    "witness": {
+      "script": {
+        "courier": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "forget" },
+          { "do": "emote", "emote": "lie_back", "s": [6, 10] },
+          { "do": "leave", "pace": "run" }
+        ],
+        "tamer": [
+          { "do": "say", "line": "no_claim" },
+          { "do": "hold", "item": "core:rifle" },
+          { "do": "leave", "pace": "run" }
+        ]
+      },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "tamer", "to": "killed" },
+        { "do": "menace", "by": 3 },
+        { "do": "rumour", "by": 2 },
+        { "do": "luck", "by": -2, "s": 3600 },
+        { "do": "notice", "text": "The courier tells the story at every door he delivers to. Her parasaur waits by the bench." }
+      ]
+    }
+  }
+}

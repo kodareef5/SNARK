@@ -1,0 +1,236 @@
+{
+  "id": "nightlife:carded_raptor",
+  "name": "Carding the raptor",
+  "about": "A breeder with a midnight deal inside argues at a club's rope: the insurer covers bites only from tames of level 21 and up, and her raptor is 20 at 96 percent. The bouncer reads levels by eye and will not bend. Give the raptor something to finish (raw meat stands in for the park dodo) and it dings 21; vouch for it or read the rule's fine print and the bouncer may stamp the claw; set it on his dodo Deputy and you are thrown out. Left alone, she walks the kerb until the raptor catches a rat, and the stamp follows, because rules are rules both ways. Helped, she pays in ingots (the game has no cash yet) and next time sells you an egg from her clutch at cost. The raptor and Deputy are spoken of, not cast: Cast plays only people. The bouncer is a bounty hunter, the closest calm and tough professional; the buyer a worker.",
+  "roles": [
+    { "role": "guest", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
+    { "role": "bouncer", "archetypes": ["cast:bounty_hunter"], "count": [1, 1] },
+    { "role": "buyer", "archetypes": ["cast:worker"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["storefront", "queue"] },
+  "tags": ["social", "comic"],
+  "tone": ["comic", "racy"],
+  "needs": ["walk", "emote", "speech"],
+  "weight": 1,
+  "cooldown": 900,
+  "most": 300,
+  "repeat": "often",
+  "hours": [[21, 24], [0, 4]],
+  "lines": {
+    "argue": ["He's twenty. Practically twenty-one.", "Ninety-six percent of the way to twenty-one!"],
+    "mature": ["He's very mature. He's been mature all evening.", "Look at that bow tie. That's a grown-up raptor."],
+    "card": ["Twenty-one and over. The insurer wrote the sign. I just hold it.", "Level twenty. Ninety-six percent. Not tonight."],
+    "door": ["Twenty-one and over. I don't make the rule.", "Rope's for tames of twenty-one and up. Yours?"],
+    "ask_help": ["Anything small would do. He only needs one more.", "Could you find him something to finish? Midnight's soon."],
+    "egg_offer": ["You again. My clutch hatched. Want first pick, at cost?", "Ninety-six percent again, this one. But I owe you."],
+    "kerb": ["Anything small. A rat. A pigeon. Anything.", "Come on, boy. Look along the kerb."],
+    "rat": ["Got one! Good boy!", "A rat! He's had a rat!"],
+    "ding": ["Twenty-one. Rules are rules both ways.", "That's twenty-one. Paw out."],
+    "stamp_please": ["Twenty-one. Stamp the claw, please, and thank you."],
+    "waiting": ["It's ten to. She said midnight."],
+    "tip": ["Back bar. The man in the hat sells tames, cheap and honest.", "Two raptors for sale at the back, if you're buying."],
+    "fine_print": ["Says here: or an owner over level fifty.", "Small print. Owners over fifty may vouch."],
+    "stamped": ["Twenty-one on the kerb. I'll allow it.", "Claw out. There. Welcome in."],
+    "thanks": ["First pick of the next clutch. At cost, darling.", "You've saved my deal. Here, and come find me."],
+    "pavement": ["Here's fine. He can witness.", "We'll do it out here, then."],
+    "shrug": ["Pavement's not my rope."],
+    "out": ["Deputy, behind me. Deputy, further. You: out.", "That's my dodo. You're done here."],
+    "tell": ["And for the record, that one's tame is under level.", "Card that one at every rope in town."],
+    "bolt": ["Not tonight. Not like this."]
+  },
+  "exchanges": {
+    "breeder": {
+      "start": "ask",
+      "nodes": {
+        "ask": {
+          "line": "ask_help",
+          "options": [
+            { "label": "Your clutch, at cost? (4 ingots)", "if": { "is": { "carded_raptor": "stamped" } }, "cost": { "core:ingot": 4 }, "gives": { "core:raptor_egg": 1 } },
+            { "label": "Finish this dodo, boy. (3 raw meat)", "cost": { "core:meat": 3 }, "signal": "fed" },
+            { "label": "Let him off the leash by Deputy.", "signal": "deputy" },
+            { "label": "Good luck with that." }
+          ]
+        }
+      }
+    },
+    "door": {
+      "start": "rule",
+      "nodes": {
+        "rule": {
+          "line": "door",
+          "options": [
+            { "label": "I'll vouch for him. My name's the bond.", "signal": "vouch" },
+            { "label": "What does the rule say about owners?", "signal": "rule" },
+            { "label": "Any tames for sale inside?", "then": [{ "do": "pin", "label": "Tames for sale, back bar", "at": "here" }], "to": "tip" },
+            { "label": "Fair enough." }
+          ]
+        },
+        "tip": { "line": "tip", "options": [{ "label": "Thanks." }] }
+      }
+    }
+  },
+  "start": "rope",
+  "beats": {
+    "rope": {
+      "script": {
+        "guest": [
+          { "do": "goto", "to": "place" },
+          { "do": "face", "to": { "role": "bouncer" } },
+          { "do": "say", "line": "argue" },
+          { "do": "emote", "emote": "hands_on_hips", "s": [4, 6] },
+          { "do": "say", "line": "mature" },
+          { "do": "wait", "s": [25, 35] }
+        ],
+        "bouncer": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": { "role": "guest" } },
+          { "do": "say", "line": "card" },
+          { "do": "emote", "emote": "cross_arms", "s": [10, 14] },
+          { "do": "wait", "s": [25, 35] }
+        ],
+        "buyer": [
+          { "do": "goto", "to": "slot" },
+          { "do": "emote", "emote": "check_wrist", "s": [3, 5] },
+          { "do": "say", "line": "waiting" },
+          { "do": "wait", "s": [30, 40] }
+        ]
+      },
+      "talk": { "guest": "breeder", "bouncer": "door" },
+      "most": 100,
+      "on": {
+        "picked:fed": "stamped",
+        "picked:vouch": { "roll": { "stamped": 1, "pavement": 2 }, "good": ["stamped"], "bad": ["pavement"] },
+        "picked:rule": { "roll": { "stamped": 1, "pavement": 1 }, "good": ["stamped"], "bad": ["pavement"] },
+        "picked:deputy": "thrown_out",
+        "harassed": "thrown_out",
+        "attacked": "thrown_out",
+        "killed:guest": "thrown_out",
+        "killed:bouncer": "thrown_out",
+        "killed:buyer": "thrown_out",
+        "done": "kerb",
+        "timeout": "kerb"
+      }
+    },
+    "kerb": {
+      "script": {
+        "guest": [
+          { "do": "goto", "to": { "spot": "sidewalk" } },
+          { "do": "emote", "emote": "think", "s": [3, 5] },
+          { "do": "say", "line": "kerb" },
+          { "do": "wait", "s": [10, 16] },
+          { "do": "say", "line": "rat" },
+          { "do": "goto", "to": "place" },
+          { "do": "sync", "name": "back" },
+          { "do": "wait", "s": [2, 3] },
+          { "do": "say", "line": "stamp_please" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "bouncer": [
+          { "do": "face", "to": { "role": "guest" } },
+          { "do": "emote", "emote": "cross_arms", "s": [8, 12] },
+          { "do": "sync", "name": "back" },
+          { "do": "say", "line": "ding" },
+          { "do": "emote", "emote": "nod" },
+          { "do": "wait", "s": [5, 8] }
+        ],
+        "buyer": [
+          { "do": "emote", "emote": "check_wrist", "s": [3, 5] },
+          { "do": "sync", "name": "back" },
+          { "do": "leave", "pace": "stroll" }
+        ]
+      },
+      "talk": { "guest": "breeder", "bouncer": "door" },
+      "most": 90,
+      "on": {
+        "picked:fed": "stamped",
+        "picked:vouch": { "roll": { "stamped": 1, "pavement": 2 }, "good": ["stamped"], "bad": ["pavement"] },
+        "picked:rule": { "roll": { "stamped": 1, "pavement": 1 }, "good": ["stamped"], "bad": ["pavement"] },
+        "picked:deputy": "thrown_out",
+        "harassed": "pavement",
+        "attacked": "thrown_out",
+        "killed:guest": "thrown_out",
+        "killed:bouncer": "thrown_out",
+        "killed:buyer": "thrown_out",
+        "timeout": "end"
+      }
+    },
+    "stamped": {
+      "script": {
+        "bouncer": [
+          { "do": "say", "line": "stamped" },
+          { "do": "emote", "emote": "thumbs_up" },
+          { "do": "wait", "s": [6, 10] }
+        ],
+        "guest": [
+          { "do": "emote", "emote": "cheer" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "thanks" },
+          { "do": "emote", "emote": "bow" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "buyer": [
+          { "do": "emote", "emote": "nod" },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "then": [
+        { "do": "set", "name": "carded_raptor", "to": "stamped" },
+        { "do": "give", "item": "core:ingot", "n": 2 },
+        { "do": "rumour", "by": -1 },
+        { "do": "follow_up", "scene": "nightlife:carded_raptor", "after": [3600, 10800], "same": "guest" }
+      ]
+    },
+    "pavement": {
+      "script": {
+        "buyer": [
+          { "do": "goto", "to": { "role": "guest" } },
+          { "do": "say", "line": "pavement" },
+          { "do": "emote", "emote": "handshake" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "guest": [
+          { "do": "face", "to": { "role": "buyer" } },
+          { "do": "emote", "emote": "handshake" },
+          { "do": "wait", "s": [3, 5] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "bouncer": [
+          { "do": "say", "line": "shrug" },
+          { "do": "emote", "emote": "shrug" },
+          { "do": "wait", "s": [5, 8] }
+        ]
+      },
+      "then": [
+        { "do": "set", "name": "carded_raptor", "to": "pavement" },
+        { "do": "notice", "text": "She makes her deal on the pavement. The bouncer writes your name on his clipboard beside hers." }
+      ]
+    },
+    "thrown_out": {
+      "script": {
+        "bouncer": [
+          { "do": "goto", "to": "player" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "out" },
+          { "do": "emote", "emote": "stop", "s": [3, 5] },
+          { "do": "emote", "emote": "watching_you", "s": [6, 10] }
+        ],
+        "guest": [
+          { "do": "goto", "to": { "role": "buyer" } },
+          { "do": "say", "line": "tell" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "buyer": [
+          { "do": "say", "line": "bolt" },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "then": [
+        { "do": "set", "name": "carded_raptor", "to": "banned" },
+        { "do": "menace", "by": 1 },
+        { "do": "rumour", "by": 1 },
+        { "do": "luck", "by": -1, "s": 1800 },
+        { "do": "notice", "text": "The bouncer has your face, and the breeder's word goes round: her pens won't sell to you." }
+      ]
+    }
+  }
+}

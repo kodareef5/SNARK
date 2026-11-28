@@ -1,0 +1,170 @@
+{
+  "id": "safari:mount_with_a_pulse",
+  "name": "A mount with a pulse",
+  "about": "A taxidermist sells trophy heads that blink: live creatures drugged inside his shop wall, kept asleep by a trapper's narcoberries, and the trapper is late and short. A collector who has shot real ones leans in close. Feed the rex in front of him or tell him what you see and the shop turns into a sedation counter that sells you knockouts cheap; vouch for the mount and he buys it; pay the trapper to keep his berries, or make a fuss, and the wall wakes. The heads are words and a pin on the nearest wild creature (Cast cannot cast creatures or hand over a sleeping one). The taxidermist is a hunter, for his rifle and his aim; the collector is a tourist; prices are in ingots until cash exists.",
+  "roles": [
+    { "role": "taxidermist", "archetypes": ["cast:hunter"], "count": [1, 1] },
+    { "role": "collector", "archetypes": ["cast:tourist"], "count": [1, 1] },
+    { "role": "trapper", "archetypes": ["cast:worker"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["storefront", "quiet"] },
+  "tags": ["comic", "tense"],
+  "tone": ["dark", "comic", "absurd"],
+  "needs": ["walk", "emote", "speech"],
+  "weight": 1,
+  "cooldown": 1800,
+  "most": 360,
+  "repeat": "sometimes",
+  "hours": [[9, 18]],
+  "lines": {
+    "prices": ["Forty ingots. Glass eyes. Hand-stitched. Lifelike!", "Trophy heads! Rex, parasaur, dodo! Lifelike!"],
+    "glass_eyes": ["See how the eyes catch the light? Glass. Finest glass."],
+    "settling": ["That's not breathing, that's settling. All good mounts settle."],
+    "counter_hello": ["Looking for something for the wall?", "Every head hand-finished. What can I do you for?"],
+    "short": ["You said three sacks. That is one sack and a sandwich."],
+    "lobby": ["A rex for my lobby. Tell me honestly, is that a good mount?", "Hm. Warm, for a mount."],
+    "dead_eye": ["I've shot eleven of these. None of them ever followed me with its eyes."],
+    "trapper_hello": ["Narcoberries by the sack. Paid by the head, me.", "Got a sack spare, if you're paying."],
+    "late": ["Traffic. Raptors. Don't start."],
+    "sold": ["Sold! The parasaur, delivered warm.", "A fine choice. Don't hang it near a heater."],
+    "bought": ["It's warm because of the lighting. Obviously. Wrap it up."],
+    "exposed": ["Its pupils follow my hand. It's alive. Half price, as a live one.", "It's breathing on me. I'll take it, live, at half."],
+    "caught_out": ["Fine. Knockouts while you wait. Tell your friends, not the police."],
+    "wake": ["No, no, no. Sleep! SLEEP!", "Nobody touch the wall!"]
+  },
+  "exchanges": {
+    "counter": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "counter_hello",
+          "options": [
+            { "label": "Can I feed the rex? (1 prime meat)", "cost": { "core:meat_prime": 1 }, "signal": "fed" },
+            { "label": "Knockouts while you wait. (2 ingots)", "if": { "is": { "mount_shop": "exposed" } }, "cost": { "core:ingot": 2 }, "gives": { "core:dart_tranq": 10, "core:narcotic": 4 } },
+            { "label": "Tranq darts, five. (2 ingots)", "if": { "not": { "mount_shop": "exposed" } }, "cost": { "core:ingot": 2 }, "gives": { "core:dart_tranq": 5 } },
+            { "label": "Just looking." }
+          ]
+        }
+      }
+    },
+    "lobby": {
+      "start": "ask",
+      "nodes": {
+        "ask": {
+          "line": "lobby",
+          "options": [
+            { "label": "Look at its eyes. It's breathing.", "signal": "tell" },
+            { "label": "Best mount in town. Buy it.", "signal": "vouch", "then": [{ "do": "notice", "text": "The taxidermist slips you an ingot behind the collector's back." }, { "do": "give", "item": "core:ingot", "n": 1 }] },
+            { "label": "No idea, sorry." }
+          ]
+        }
+      }
+    },
+    "sacks": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "trapper_hello",
+          "options": [
+            { "label": "Sell me a sack. (1 ingot)", "cost": { "core:ingot": 1 }, "gives": { "core:narcoberry": 12 } },
+            { "label": "Keep the berries. (1 ingot)", "cost": { "core:ingot": 1 }, "signal": "drip" },
+            { "label": "Not today." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "shop",
+  "beats": {
+    "shop": {
+      "script": {
+        "taxidermist": [
+          { "do": "goto", "to": "place" },
+          { "do": "say", "line": "prices" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "wait", "s": [6, 10] },
+          { "do": "say", "line": "glass_eyes" },
+          { "do": "emote", "emote": "fix", "s": [4, 6] },
+          { "do": "say", "line": "settling" },
+          { "do": "wait", "s": [20, 30] },
+          { "do": "face", "to": { "role": "trapper" } },
+          { "do": "say", "line": "short" },
+          { "do": "emote", "emote": "facepalm", "s": [2, 3] }
+        ],
+        "collector": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": { "role": "taxidermist" } },
+          { "do": "emote", "emote": "think", "s": [4, 6] },
+          { "do": "say", "line": "lobby" },
+          { "do": "wait", "s": [10, 15] },
+          { "do": "emote", "emote": "stare", "s": [4, 6] },
+          { "do": "say", "line": "dead_eye" },
+          { "do": "wait", "s": [15, 25] }
+        ],
+        "trapper": [
+          { "do": "wait", "s": [35, 50] },
+          { "do": "goto", "to": "slot", "pace": "run" },
+          { "do": "say", "line": "late" },
+          { "do": "emote", "emote": "shrug" },
+          { "do": "wait", "s": [8, 12] }
+        ]
+      },
+      "talk": { "taxidermist": "counter", "collector": "lobby", "trapper": "sacks" },
+      "most": 150,
+      "on": {
+        "picked:fed": "exposed",
+        "picked:tell": { "roll": { "exposed": 2, "sold": 1 }, "good": ["exposed"], "bad": ["sold"] },
+        "picked:vouch": "sold",
+        "picked:drip": "woken",
+        "done": { "roll": { "sold": 3, "woken": 1 } },
+        "timeout": "sold",
+        "harassed": "woken",
+        "attacked": "woken",
+        "killed:taxidermist": "woken",
+        "killed:collector": "woken",
+        "killed:trapper": "woken"
+      }
+    },
+    "sold": {
+      "script": {
+        "collector": [{ "do": "say", "line": "bought" }, { "do": "emote", "emote": "thumbs_up" }, { "do": "leave", "pace": "walk" }],
+        "taxidermist": [{ "do": "say", "line": "sold" }, { "do": "emote", "emote": "bow" }, { "do": "wait", "s": [3, 5] }],
+        "trapper": [{ "do": "emote", "emote": "shrug" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [{ "do": "set", "name": "mount_shop", "to": "sold" }],
+      "on": { "attacked": "woken", "harassed": "woken", "killed:taxidermist": "woken" }
+    },
+    "exposed": {
+      "script": {
+        "collector": [{ "do": "emote", "emote": "startled", "s": [1, 2] }, { "do": "say", "line": "exposed" }, { "do": "emote", "emote": "point" }, { "do": "leave", "pace": "walk" }],
+        "taxidermist": [{ "do": "emote", "emote": "facepalm", "s": [2, 3] }, { "do": "face", "to": "player" }, { "do": "say", "line": "caught_out" }, { "do": "wait", "s": [15, 20] }],
+        "trapper": [{ "do": "emote", "emote": "shrug" }, { "do": "leave", "pace": "walk" }]
+      },
+      "talk": { "taxidermist": "counter" },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "mount_shop", "to": "exposed" },
+        { "do": "give", "item": "core:ingot", "n": 2 },
+        { "do": "luck", "by": 1, "s": 900 },
+        { "do": "notice", "text": "The collector tips you for the truth. The shop sells knockouts now, and you know the price." },
+        { "do": "follow_up", "scene": "safari:mount_with_a_pulse", "after": [2400, 4800], "same": "taxidermist" }
+      ],
+      "on": { "attacked": "woken", "killed:taxidermist": "woken" }
+    },
+    "woken": {
+      "script": {
+        "taxidermist": [{ "do": "say", "line": "wake" }, { "do": "emote", "emote": "stop", "s": [2, 3] }, { "do": "leave", "pace": "run" }],
+        "collector": [{ "do": "say", "line": "flee" }, { "do": "leave", "pace": "run" }],
+        "trapper": [{ "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "set", "name": "mount_shop", "to": "woken" },
+        { "do": "menace", "by": 1 },
+        { "do": "rumour", "by": 1 },
+        { "do": "luck", "by": -1, "s": 900 },
+        { "do": "notice", "text": "With nobody minding the drip, the heads in the wall wake one by one and push it over." },
+        { "do": "pin", "label": "Loose from the wall: {where}", "at": "wild" }
+      ]
+    }
+  }
+}

@@ -1,0 +1,234 @@
+{
+  "id": "server:full_house",
+  "name": "Packed every night",
+  "about": "A promoter pays hired sleepers to doze along his front, because a full club fills itself, and tonight a fire inspector is counting heads. Offer to clear some out the back and he pays a carrier's fee, though the inspector may catch them at the door; tell her which ones are paid and she rewards you; wake one kindly with a stimberry and she slips you a lucky dodo-race ticket. Left alone, the inspector fines him for every sleeper over the licence, he pays because the fine is less than a night's takings, and the sleepers wake at closing and ask where the afterparty is. Pester them and the sleepers sit up; hit one and they throw you out together, and the agency blacklists you. Players cannot carry people, so clearing them out is the sleepers walking round the corner. Fees and fines pay in ingots until the game has cash.",
+  "roles": [
+    { "role": "promoter", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
+    { "role": "sleepers", "archetypes": ["cast:pedestrian"], "count": [3, 5] },
+    { "role": "inspector", "archetypes": ["cast:worker"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["storefront", "sidewalk"] },
+  "tags": ["social", "comic"],
+  "tone": ["comic", "racy"],
+  "needs": ["walk", "emote", "speech"],
+  "weight": 1,
+  "cooldown": 1200,
+  "most": 300,
+  "repeat": "sometimes",
+  "hours": [[21, 24], [0, 4]],
+  "lines": {
+    "pitch": ["Two thousand inside tonight, king. Can't you hear them?", "Best crowd in town. Never once complained."],
+    "mysterious": ["She's not asleep. She's mysterious.", "They're resting their eyes. It's a vibe."],
+    "snore": ["Mm. Night rate.", "Five more minutes."],
+    "count": ["I count a hundred and forty. Eighty of them are snoring.", "Licence says ninety. I've clicked a hundred and forty."],
+    "night_rate": ["Don't move me. I'm on the night rate.", "Shh. I'm working."],
+    "licence": ["Ninety. Fire code. Snorers count.", "Ninety heads, awake or not."],
+    "ticket": ["You're kind. Here, take my dodo-race ticket. It never loses.", "For the berry. Number seven, tomorrow. Trust me."],
+    "deal": ["Out the back, a few at a time. Go, go.", "Walk them round the corner. You're on the clock."],
+    "pay": ["Full night's pay, or we walk back in the front.", "Nobody said anything about walking."],
+    "pass": ["Ninety, near enough. Goodnight.", "That's under. Don't let me catch it twice."],
+    "caught": ["Back door counts too. That's a fine.", "I can see the back door from here."],
+    "fine": ["A fine for every head over ninety.", "Here's your ticket. One line per snorer."],
+    "cost": ["Cheaper than an empty room.", "Put it on the tab. Next!"],
+    "afterparty": ["Is it closing? Where's the afterparty?", "What time is it? Who won?"],
+    "not_paid": ["I'm paid to sleep, not for this.", "Some of us are working here."],
+    "free_rate": ["Take a night rate, king. Lie down. Out of the way.", "You want in? Lie down at the end there."],
+    "thrown": ["Out! Everybody, out with this one!", "Nobody hits the night shift!"],
+    "bill": ["The agency bills me. I bill you.", "That one's going on your tab."],
+    "body_count": ["A hundred and forty-one, then.", "I'll need another line on this form."]
+  },
+  "exchanges": {
+    "promoter": {
+      "start": "pitch",
+      "nodes": {
+        "pitch": {
+          "line": "pitch",
+          "options": [
+            { "label": "I'll clear some out the back.", "signal": "clear" },
+            { "label": "Who are all these sleepers?", "to": "rate" },
+            { "label": "Not my problem." }
+          ]
+        },
+        "rate": { "line": "free_rate", "options": [{ "label": "I'll clear some out the back.", "signal": "clear" }, { "label": "No thanks." }] }
+      }
+    },
+    "sleeper": {
+      "start": "rate",
+      "nodes": {
+        "rate": {
+          "line": "night_rate",
+          "options": [
+            { "label": "Wake up. Have a stimberry. (1 stimberry)", "cost": { "core:stimberry": 1 }, "then": [{ "do": "luck", "by": 2, "s": 900 }], "to": "ticket" },
+            { "label": "Sleep tight." }
+          ]
+        },
+        "ticket": { "line": "ticket", "options": [{ "label": "Thanks. Sleep well." }] }
+      }
+    },
+    "inspector": {
+      "start": "count",
+      "nodes": {
+        "count": {
+          "line": "count",
+          "options": [
+            { "label": "The ones at the bar are paid to sleep.", "then": [{ "do": "give", "item": "core:ingot", "n": 1 }, { "do": "set", "name": "full_house", "to": "told" }], "signal": "told" },
+            { "label": "How many are you allowed?", "to": "licence" },
+            { "label": "Goodnight." }
+          ]
+        },
+        "licence": { "line": "licence", "options": [{ "label": "The ones at the bar are paid to sleep.", "then": [{ "do": "give", "item": "core:ingot", "n": 1 }, { "do": "set", "name": "full_house", "to": "told" }], "signal": "told" }, { "label": "Fair." }] }
+      }
+    }
+  },
+  "start": "packed",
+  "beats": {
+    "packed": {
+      "script": {
+        "promoter": [
+          { "do": "goto", "to": "place" },
+          { "do": "say", "line": "pitch" },
+          { "do": "emote", "emote": "raise_roof", "s": [3, 5] },
+          { "do": "wait", "s": [8, 12] },
+          { "do": "say", "line": "mysterious" },
+          { "do": "wait", "s": [20, 30] }
+        ],
+        "sleepers": [
+          { "do": "goto", "to": "slot" },
+          { "do": "emote", "emote": "lie_back", "s": [30, 45] },
+          { "do": "say", "line": "snore" },
+          { "do": "emote", "emote": "lie_back", "s": [15, 25] }
+        ],
+        "inspector": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": { "role": "sleepers" } },
+          { "do": "emote", "emote": "think", "s": [4, 6] },
+          { "do": "say", "line": "count" },
+          { "do": "emote", "emote": "cross_arms", "s": [10, 15] },
+          { "do": "wait", "s": [15, 25] }
+        ]
+      },
+      "talk": { "promoter": "promoter", "sleepers": "sleeper", "inspector": "inspector" },
+      "most": 110,
+      "on": {
+        "picked:clear": { "roll": { "cleared": 3, "fined": 1 }, "good": ["cleared"], "bad": ["fined"] },
+        "picked:told": "fined",
+        "harassed": "woken",
+        "attacked": "thrown",
+        "killed:promoter": "thrown",
+        "killed:sleepers": "thrown",
+        "killed:inspector": "thrown",
+        "done": "fined",
+        "timeout": "fined"
+      }
+    },
+    "cleared": {
+      "script": {
+        "promoter": [
+          { "do": "say", "line": "deal" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "wait", "s": [20, 30] }
+        ],
+        "sleepers": [
+          { "do": "goto", "to": { "spot": "sidewalk" }, "pace": "walk" },
+          { "do": "emote", "emote": "yawn", "s": [2, 4] },
+          { "do": "say", "line": "pay" },
+          { "do": "goto", "to": "place", "pace": "walk" },
+          { "do": "emote", "emote": "groove", "s": [6, 10] }
+        ],
+        "inspector": [
+          { "do": "wait", "s": [8, 12] },
+          { "do": "say", "line": "pass" },
+          { "do": "emote", "emote": "nod" },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "then": [
+        { "do": "set", "name": "full_house", "to": "cleared" },
+        { "do": "give", "item": "core:ingot", "n": 2 },
+        { "do": "follow_up", "scene": "server:full_house", "after": [3600, 10800], "same": "promoter" }
+      ]
+    },
+    "fined": {
+      "script": {
+        "inspector": [
+          { "do": "goto", "to": { "role": "promoter" } },
+          { "do": "say", "line": "fine" },
+          { "do": "emote", "emote": "phone", "s": [3, 5] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "promoter": [
+          { "do": "face", "to": { "role": "inspector" } },
+          { "do": "emote", "emote": "shrug" },
+          { "do": "say", "line": "cost" },
+          { "do": "wait", "s": [8, 12] }
+        ],
+        "sleepers": [
+          { "do": "emote", "emote": "lie_back", "s": [10, 16] },
+          { "do": "emote", "emote": "stretch", "s": [2, 4] },
+          { "do": "say", "line": "afterparty" }
+        ]
+      },
+      "then": [{ "do": "add", "name": "full_house_fines", "by": 1 }]
+    },
+    "woken": {
+      "script": {
+        "sleepers": [
+          { "do": "emote", "emote": "startled" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "not_paid" },
+          { "do": "emote", "emote": "cross_arms", "s": [6, 10] },
+          { "do": "emote", "emote": "lie_back", "s": [10, 16] }
+        ],
+        "promoter": [
+          { "do": "goto", "to": "player" },
+          { "do": "say", "line": "free_rate" },
+          { "do": "wait", "s": [15, 20] }
+        ],
+        "inspector": [
+          { "do": "emote", "emote": "think", "s": [3, 5] },
+          { "do": "wait", "s": [12, 18] }
+        ]
+      },
+      "talk": { "promoter": "promoter", "inspector": "inspector" },
+      "most": 60,
+      "on": {
+        "picked:clear": { "roll": { "cleared": 3, "fined": 1 }, "good": ["cleared"], "bad": ["fined"] },
+        "picked:told": "fined",
+        "harassed": "thrown",
+        "attacked": "thrown",
+        "killed:promoter": "thrown",
+        "killed:sleepers": "thrown",
+        "killed:inspector": "thrown",
+        "done": "fined",
+        "timeout": "fined"
+      }
+    },
+    "thrown": {
+      "script": {
+        "sleepers": [
+          { "do": "say", "line": "thrown" },
+          { "do": "goto", "to": "player", "pace": "run" },
+          { "do": "attack", "target": "player" },
+          { "do": "leave", "pace": "run" }
+        ],
+        "promoter": [
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "say", "line": "bill" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "inspector": [
+          { "do": "say", "line": "body_count" },
+          { "do": "emote", "emote": "phone", "s": [3, 5] },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "then": [
+        { "do": "set", "name": "full_house", "to": "blacklisted" },
+        { "do": "menace", "by": 1 },
+        { "do": "rumour", "by": 2 },
+        { "do": "luck", "by": -1, "s": 3600 },
+        { "do": "notice", "text": "The sleep agency blacklists you. Its sleepers will wake and point at you in any club in town." }
+      ]
+    }
+  }
+}

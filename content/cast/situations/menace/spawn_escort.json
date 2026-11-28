@@ -1,0 +1,242 @@
+{
+  "id": "menace:spawn_escort",
+  "name": "Spawn escort",
+  "about": "A calm bodyguard works a spawn point: the freshly respawned pay her a hide to be walked out, and a cheaper rival shouts half price. A player who kills her fares is her advert, and she comes over to agree how often. Make the deal and take a cut, hire her for your own respawn, walk the fares yourself, or stop. Kill her and the rival walks her out at half price; she comes back and tells everyone which roof you shoot from. She is a bounty hunter with her fists until a pike-carrying guard exists. Hides stand in for cash.",
+  "roles": [
+    { "role": "escort", "archetypes": ["cast:bounty_hunter"], "count": [1, 1] },
+    { "role": "fares", "archetypes": ["cast:pedestrian"], "count": [1, 2] },
+    { "role": "rival", "archetypes": ["cast:pedestrian"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["spawn", "plaza", "queue"] },
+  "tags": ["tense", "social", "comic"],
+  "tone": ["comic", "dark"],
+  "needs": ["walk", "emote", "speech", "follow"],
+  "weight": 1,
+  "cooldown": 1800,
+  "most": 300,
+  "repeat": "sometimes",
+  "lines": {
+    "fee": ["One hide, bus stop, nobody dies. Line up.", "Fresh out? One hide and I walk you to the bus."],
+    "pay": ["One hide. It's all I've got.", "Here. Get me out of here."],
+    "half": ["Half price! Half price to the bus!", "Why pay her? I'll do it for half!"],
+    "half_back": ["Half price gets you half the way.", "He's got a slingshot and a prayer."],
+    "move": ["Stay behind me. Eyes on the roofs.", "Walk. Don't run. Running makes them shoot."],
+    "shrug": ["Nobody bit. Next time.", "She'll slip one day."],
+    "offer": ["You're bad for them and good for me. Let's talk about how often.", "Never two in a row. It scares off the regulars."],
+    "why": ["Because someone keeps shooting naked people here. Steady work.", "Danger pays. A little danger. Not a massacre."],
+    "fare_hello": ["Walking out? One hide.", "You look like you respawn a lot."],
+    "deal_done": ["One an hour. Never my fares. Your cut's waiting.", "Pleasure. Same roof, same hour."],
+    "hired": ["Die here, ask for me. I'll walk you out.", "You're on my list. The good list."],
+    "stopped": ["Then I'm out of work. Fine. Good, even.", "Quiet's bad for business. Good for them."],
+    "poach": ["Undercutting me? Enjoy the roofs.", "Take them, then. You'll learn."],
+    "follow_you": ["You'll do it for less? Lead on.", "Anyone but the one with the gun."],
+    "keep_back": ["Run! I've got this one.", "Behind me. Go!"],
+    "stones": ["Stones! Everybody, together!", "Throw! All of us!"],
+    "closed": ["She's down! Half price, everyone. Half!", "Even she pays me now. Half price."]
+  },
+  "exchanges": {
+    "fare": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "fare_hello",
+          "options": [
+            { "label": "Walk me out too. (1 hide)", "cost": { "core:hide": 1 }, "then": [{ "do": "luck", "by": 1, "s": 900 }], "signal": "hired" },
+            { "label": "I'll walk them for less.", "signal": "undercut" },
+            { "label": "My cut, as agreed.", "if": { "is": { "spawn_escort": "deal" } }, "gives": { "core:hide": 2 }, "then": [{ "do": "add", "name": "escort_cuts", "by": 1 }] },
+            { "label": "Why do they need you?", "to": "why" }
+          ]
+        },
+        "why": {
+          "line": "why",
+          "options": [
+            { "label": "Let's talk about that someone.", "signal": "deal" },
+            { "label": "Fair enough." }
+          ]
+        }
+      }
+    },
+    "deal": {
+      "start": "offer",
+      "nodes": {
+        "offer": {
+          "line": "offer",
+          "options": [
+            { "label": "Deal. One an hour, never yours.", "then": [{ "do": "set", "name": "spawn_escort", "to": "deal" }, { "do": "follow_up", "scene": "menace:spawn_escort", "after": [3600, 7200], "same": "escort" }], "gives": { "core:hide": 2 }, "signal": "deal_done" },
+            { "label": "Walk me out when I die. (2 hides)", "cost": { "core:hide": 2 }, "then": [{ "do": "set", "name": "spawn_escort", "to": "client" }, { "do": "luck", "by": 1, "s": 3600 }], "signal": "hired" },
+            { "label": "I'm done camping here.", "then": [{ "do": "set", "name": "spawn_escort", "to": "stopped" }, { "do": "menace", "by": -1 }], "signal": "stopped" },
+            { "label": "I'll shoot whoever I like.", "then": [{ "do": "set", "name": "spawn_escort", "to": "greedy" }], "signal": "greedy" }
+          ]
+        }
+      }
+    }
+  },
+  "start": "fees",
+  "beats": {
+    "fees": {
+      "script": {
+        "escort": [
+          { "do": "goto", "to": "place" },
+          { "do": "say", "line": "fee" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "wait", "s": [8, 12] },
+          { "do": "say", "line": "half_back" }
+        ],
+        "fares": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": { "role": "escort" } },
+          { "do": "wait", "s": [3, 5] },
+          { "do": "say", "line": "pay" },
+          { "do": "wait", "s": [6, 10] }
+        ],
+        "rival": [
+          { "do": "goto", "to": "slot" },
+          { "do": "emote", "emote": "wave_big", "s": [2, 3] },
+          { "do": "say", "line": "half" },
+          { "do": "wait", "s": [8, 12] }
+        ]
+      },
+      "talk": { "escort": "fare" },
+      "most": 70,
+      "on": {
+        "picked:hired": "walk",
+        "picked:undercut": "yours",
+        "picked:deal": "offer",
+        "harassed": { "roll": { "offer": 2, "walk": 1 } },
+        "attacked": "fight",
+        "killed:fares": "offer",
+        "killed:rival": "offer",
+        "killed:escort": "closed",
+        "done": "walk",
+        "timeout": "walk"
+      }
+    },
+    "walk": {
+      "script": {
+        "escort": [
+          { "do": "say", "line": "move" },
+          { "do": "emote", "emote": "watching_you", "s": [2, 3] },
+          { "do": "goto", "to": { "spot": "sidewalk" }, "pace": "walk" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "fares": [
+          { "do": "follow", "whom": { "role": "escort" }, "until": [20, 30] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "rival": [
+          { "do": "say", "line": "shrug" },
+          { "do": "emote", "emote": "sit", "s": [6, 10] },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "on": {
+        "harassed": "offer",
+        "attacked": "fight",
+        "killed:fares": "offer",
+        "killed:escort": "closed"
+      }
+    },
+    "offer": {
+      "script": {
+        "escort": [
+          { "do": "goto", "to": "player" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "offer" },
+          { "do": "emote", "emote": "cross_arms", "s": [20, 30] }
+        ],
+        "fares": [
+          { "do": "goto", "to": { "role": "escort" }, "pace": "run" },
+          { "do": "wait", "s": [20, 30] }
+        ],
+        "rival": [
+          { "do": "emote", "emote": "watching_you", "s": [4, 6] },
+          { "do": "wait", "s": [16, 24] }
+        ]
+      },
+      "talk": { "escort": "deal" },
+      "most": 60,
+      "on": {
+        "picked:deal_done": "walk",
+        "picked:hired": "walk",
+        "picked:stopped": "walk",
+        "picked:greedy": { "roll": { "fight": 2, "walk": 1 }, "good": ["walk"], "bad": ["fight"] },
+        "attacked": "fight",
+        "killed:escort": "closed",
+        "done": "walk",
+        "timeout": "walk"
+      }
+    },
+    "yours": {
+      "script": {
+        "fares": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "follow_you" },
+          { "do": "follow", "whom": "player", "until": [25, 40] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "escort": [
+          { "do": "emote", "emote": "cross_arms", "s": [3, 5] },
+          { "do": "say", "line": "poach" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "rival": [
+          { "do": "emote", "emote": "facepalm" },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "then": [
+        { "do": "give", "item": "core:hide", "n": 1 },
+        { "do": "set", "name": "spawn_escort", "to": "rival_service" },
+        { "do": "rumour", "by": -1 }
+      ],
+      "on": {
+        "attacked": "fight",
+        "killed:fares": "fight",
+        "killed:escort": "closed"
+      }
+    },
+    "fight": {
+      "script": {
+        "escort": [
+          { "do": "say", "line": "keep_back" },
+          { "do": "attack", "target": "player" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "fares": [
+          { "do": "say", "line": "stones" },
+          { "do": "attack", "target": "player" },
+          { "do": "leave", "pace": "run" }
+        ],
+        "rival": [{ "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "add", "name": "spawn_trouble", "by": 1 },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 1 }
+      ],
+      "on": { "killed:escort": "closed" }
+    },
+    "closed": {
+      "script": {
+        "rival": [
+          { "do": "goto", "to": "place", "pace": "walk" },
+          { "do": "say", "line": "closed" },
+          { "do": "emote", "emote": "wave_big", "s": [2, 3] },
+          { "do": "goto", "to": "out", "pace": "walk" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "fares": [
+          { "do": "follow", "whom": { "role": "rival" }, "until": [20, 30] },
+          { "do": "leave", "pace": "run" }
+        ]
+      },
+      "then": [
+        { "do": "set", "name": "spawn_escort", "to": "killed_her" },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 2 },
+        { "do": "follow_up", "scene": "menace:spawn_escort", "after": [3600, 7200], "same": "escort" },
+        { "do": "notice", "text": "She respawns at the same spawn, and tells every fare which roof you shoot from." }
+      ]
+    }
+  }
+}
