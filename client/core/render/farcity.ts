@@ -231,6 +231,8 @@ export class FarCity {
   private listsSeen = 0;
   /** Chunks whose statics came since what stands was last brought up to date, to be matched against what is known of them. */
   private readonly heldAgain = new Set<number>();
+  /** The ground's changes taken in (Heightfield.changes): the map's own ground come under a chunk judges its far cells again. */
+  private seenGround: number;
   /** The tiles whose levels wait to be made again for a change to what stands, and this update's time in milliseconds. */
   private readonly pending = new Set<number>();
   private now = 0;
@@ -302,6 +304,7 @@ export class FarCity {
     this.seenLists = new Uint32Array(chunks);
     this.rowsAt = new Uint32Array(chunks);
     this.goneVersion = new Uint32Array(chunks);
+    this.seenGround = hf.changes.length;
     this.landmark = landmark;
     const tiles = this.tilesX * Math.ceil(dims.chunksZ / CITY_TILE);
     this.tiles = Array.from({ length: tiles }, () => null);
@@ -986,6 +989,16 @@ export class FarCity {
       changed.add(c);
     }
     this.heldAgain.clear();
+    // The map's own ground come under a chunk whose far cells count its pieces: they are set against it now.
+    const ch = this.hf.changes, d = this.dims;
+    for (; this.seenGround < ch.length; this.seenGround += 4) {
+      for (let cz = Math.max(0, ch[this.seenGround + 1]!); cz < Math.min(d.chunksZ, ch[this.seenGround + 3]!); cz++) {
+        for (let cx = Math.max(0, ch[this.seenGround]!); cx < Math.min(d.chunksX, ch[this.seenGround + 2]!); cx++) {
+          const c = cz * d.chunksX + cx;
+          if (cells?.full[c] === 1 && this.hf.exact[c] === 1 && city.in(c) > 0) changed.add(c);
+        }
+      }
+    }
     if (cells && cells.version !== this.cellsSeen) {
       this.cellsSeen = cells.version;
       for (let c = 0; c < cells.changed.length; c++) {
@@ -1034,8 +1047,11 @@ export class FarCity {
       for (let i = 0; i < list.length && list[i]! < g.length; i++) g[list[i]!] = 1;
       return g;
     }
-    // Cells told since the chunk was last held whole say more; a chunk sent empty has none of its pieces left.
-    if (!held && cells && cells.full[chunk] === 1) goneByCells(city, chunk, this.hf, cells.chunks.get(chunk)?.top ?? new Uint8Array(256), g);
+    // Cells told since the chunk was last held whole say more; a chunk sent empty has none of its pieces left. A piece's
+    // top is set against them on the map's own ground alone, as the server's is: one standing in for it until its sector
+    // comes may lie lower, and would show a standing piece as gone.
+    const sent = cells?.chunks.get(chunk);
+    if (!held && cells && cells.full[chunk] === 1 && (!sent || this.hf.exact[chunk] === 1)) goneByCells(city, chunk, this.hf, sent?.top ?? new Uint8Array(256), g);
     return g;
   }
 

@@ -280,6 +280,31 @@ test("a chunk's far view after a near visit is the one its gone list gives", () 
   expect(Buffer.from(visited.colours.buffer).equals(Buffer.from(told.colours.buffer))).toBe(true);
 });
 
+test("far cells show pieces gone on the map's own ground alone, and when it comes", () => {
+  const [x, z] = mid(6, 6);
+  const w = cityWorld({ chunks: 16, statics: building(x, z, 0, 10, 2, 5000), width: 320, height: 180 });
+  const chunk = w.chunkOf(x, z), table = w.server.chunks[chunk]!;
+  // The top three storeys blown off, and the feed's cells baked of the rest on the map's own ground.
+  const doomed = [...Array(table.high).keys()].filter((s) => table.y[s]! > 28);
+  for (const s of doomed) w.server.remove(chunk * 65536 + s);
+  w.send(chunk);
+  // The page's ground stands in for the map's, a metre low, until its sector comes: a piece there seems to stand taller.
+  const ground = (y: number): void => {
+    for (let j = 0; j < w.hf.nz; j++) for (let i = 0; i < w.hf.nx; i++) w.hf.setSample(i, j, y);
+  };
+  w.hf.holdNone();
+  ground(-1);
+  w.look(x, 20, z, 600, 0.4, 2);
+  w.frame();
+  expect(w.scene.city!.goneOf(chunk)).toBe(null);
+  // The sector's ground comes: the cells are set against it, and just the storeys blown off are gone.
+  ground(0);
+  w.hf.hold(0, 0, 16, 16);
+  w.frame();
+  const gone = w.scene.city!.goneOf(chunk)!;
+  expect([...gone.keys()].filter((i) => gone[i] === 1)).toEqual(doomed);
+});
+
 test("far blocks draw only what players built above the city: none for a chunk of statics, a block above a roof", () => {
   const [x, z] = mid(6, 6);
   const statics = building(x, z, 0, 3);
