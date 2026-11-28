@@ -1,17 +1,15 @@
-// A teleport as it is drawn (client/core/render/passes/teleports.ts), from messages made here and no server: the draws
-// and particles each end takes by tier, four teleports drawn and a fifth not, nothing made frame to frame, low poly's
-// rings and flashes alone, and the bodies' squash and stretch in the rows they write.
+// The transfer field on both pads, including the silhouettes and shadows it cuts.
 
 import { expect, test } from "bun:test";
 import { heapStats } from "bun:jsc";
 import { tierOf } from "../../client/core/assets/tiers.ts";
-import { BONE_FLOATS, DETAIL, DETAIL_FLOATS, DETAIL_GLOW, DRAW_DETAILS } from "../../client/core/render/packet.ts";
+import { DETAIL, DETAIL_FLOATS, DETAIL_GLOW, DETAIL_SWEEP, DRAW_DETAILS, DRAW_SKINNED } from "../../client/core/render/packet.ts";
 import type { Frame } from "../../client/core/render/pass.ts";
-import { PARTICLES, SHOWS_DRAWN, TeleportPass } from "../../client/core/render/passes/teleports.ts";
-import { STREAK, Shows, stretchAt } from "../../client/core/teleport/show.ts";
+import { SHOWS_DRAWN, TeleportPass } from "../../client/core/render/passes/teleports.ts";
+import { ARRIVAL_TICKS, DEPARTURE_TICKS, Shows, sweepHeight } from "../../client/core/teleport/show.ts";
 import "../../client/core/teleport-late.ts";
 import { TELEPORT_CODE } from "../../client/core/teleport/part.ts";
-import { TP_BEGIN, TP_GO, TP_LOCK, TP_LOOK_PAD, teleportMessage } from "../../shared/net/teleport.ts";
+import { TP_BEGIN, TP_CANCEL, TP_GO, TP_LOCK, TP_LOOK_PAD, teleportMessage } from "../../shared/net/teleport.ts";
 import { provingView, type ProvingView } from "../../tools/snap.ts";
 import { fillFirst } from "../fixtures/full-packet.ts";
 
@@ -57,9 +55,8 @@ function setUp(pads: number, tier: string): { view: ProvingView; pass: TeleportP
     stand(view, 1001 + k * 2, x + 1.5, z + 1);
     begin(shows, view, k + 1, ahead, side, [1000 + k * 2, 1001 + k * 2]);
   }
-  const pass = new TeleportPass(view.scene.assets, view.reg, shows);
+  const pass = new TeleportPass(shows);
   view.scene.teleportPass = pass;
-  view.scene.characters.stretch = pass.stretchRows;
   view.cam.yaw = 0;
   view.cam.pitch = -0.2;
   return { view, pass, shows };
@@ -68,7 +65,7 @@ function setUp(pads: number, tier: string): { view: ProvingView; pass: TeleportP
 /** The draws a frame at tick `t` takes, with the pass and without. */
 function draws(view: ProvingView, pass: TeleportPass, t: number): { with: number; without: number } {
   const { scene, cam, remote } = view;
-  pass.tick = pass.ownTick = remote.tick = t;
+  pass.tick = remote.tick = t;
   scene.teleportPass = null;
   scene.now += 1000 / 30;
   const without = scene.build(cam, remote).drawCount;
@@ -81,25 +78,26 @@ test("the show's code hands itself to the first frame's part", () => {
   expect(TELEPORT_CODE.make?.()).toBeDefined();
 });
 
-test("each end takes at most 4 draws and its tier's particles, one teleport and four", () => {
-  const lines: string[] = [];
-  for (const tier of ["medium", "high", "ultra"]) {
-    for (const pads of [1, 4]) {
-      const { view, pass } = setUp(pads, tier);
-      let most = 0;
-      for (const u of [-100, -18, -10, -5, -2, 0.5, 1, 3, 5, 18]) {
-        const d = draws(view, pass, AT + u);
-        most = Math.max(most, d.with - d.without);
-        expect(pass.particles).toBeLessThanOrEqual(PARTICLES[tierOf(tier).name] * 2 * pads);
-        lines.push(`${tier} ${pads} at ${u}: ${d.with - d.without} draws, ${pass.particles} particles, ${pass.cards.count} cards, ${pass.flashing} flashes`);
-      }
-      expect(most).toBeLessThanOrEqual(4 * 2 * pads);
-      expect(most).toBeLessThanOrEqual(32);
+test("four lenses light at each pad and a single sheet moves through each end", () => {
+  for (const tier of ["lowpoly", "medium", "high", "ultra"]) {
+    const { view, pass, shows } = setUp(1, tier);
+    go(shows, 1, [true, false]);
+    const flags = (): number[] => Array.from({ length: pass.cards.count }, (_, n) =>
+      (pass.cards.w[n * DETAIL_FLOATS + DETAIL.misc]! >>> 8) & 255);
+    draws(view, pass, AT - 60);
+    expect(flags()).toEqual(Array(8).fill(DETAIL_GLOW));
+    for (const u of [-11, -7, -2, 2, 7, 11]) {
+      draws(view, pass, AT + u);
+      const kinds = flags();
+      expect(kinds.filter((f) => f === DETAIL_SWEEP)).toHaveLength(1);
+      const o = kinds.indexOf(DETAIL_SWEEP) * DETAIL_FLOATS;
+      const end = u < 0 ? shows.list[0]!.from : shows.list[0]!.to;
+      const height = sweepHeight(u < 0 ? 1 + u / DEPARTURE_TICKS : 1 - u / ARRIVAL_TICKS);
+      expect(pass.cards.f[o + 1]! + view.cam.y - end.y).toBeCloseTo(height, 4);
     }
+    draws(view, pass, AT + ARRIVAL_TICKS + 1);
+    expect(pass.cards.count).toBe(0);
   }
-  // Motes rise on the higher tiers while it charges.
-  expect(lines.some((l) => l.startsWith("ultra 1 at -10") && !l.includes(" 0 particles"))).toBe(true);
-  if (process.env.TELEPORT_LINES) console.log(lines.join("\n"));
 });
 
 test("four teleports are drawn, the nearest, and a fifth is not", () => {
@@ -110,34 +108,20 @@ test("four teleports are drawn, the nearest, and a fifth is not", () => {
   expect([...pass.drawn.subarray(0, pass.drawnCount)].sort()).toEqual([0, 1, 2, 3]);
 });
 
-test("low poly draws the rings and the flashes alone: no particles, no column, only glow", () => {
-  const { view, pass } = setUp(1, "lowpoly");
-  for (const u of [-100, -10, -2, 1, 5]) {
-    draws(view, pass, AT + u);
-    expect(pass.particles).toBe(0);
-    const w = pass.cards.w;
-    for (let n = 0; n < pass.cards.count; n++) expect((w[n * DETAIL_FLOATS + DETAIL.misc]! >>> 8) & 255).toBe(DETAIL_GLOW);
-    expect(pass.cards.count).toBeLessThanOrEqual(2 * (32 + 32));
-  }
-  draws(view, pass, AT - 2);
-  expect(pass.flashing).toBe(2);
-});
-
 test("the pass makes nothing frame to frame", () => {
   const { view, pass, shows } = setUp(4, "ultra");
   for (let k = 1; k <= 4; k++) go(shows, k, [true, false]);
   const frame = { cam: view.cam, remote: view.remote, own: null, skip: -1, tier: tierOf("ultra"), packet: view.scene.packet, viewHeight: 270, put: { hold: () => {} } } as unknown as Frame;
-  const s = new Float32Array(2);
   let cards = 0;
   // Over the whole show, from the begin to past its end, a half tick a frame.
   const run = (): void => {
     for (let k = 0; k < 340; k++) {
-      pass.tick = pass.ownTick = AT - 130 + k * 0.5;
+      pass.tick = AT - 130 + k * 0.5;
       pass.update(frame);
       view.scene.packet.detailCount = 0;
       pass.cards.write(view.scene.packet);
       pass.cards.passes(view.cam);
-      pass.stretchOf(1000, s);
+      pass.group(1000, 0, 20);
       cards = Math.max(cards, pass.cards.count);
     }
   };
@@ -147,64 +131,95 @@ test("the pass makes nothing frame to frame", () => {
   run();
   Bun.gc(true);
   expect(heapStats().objectCount - before).toBeLessThan(40);
-  expect(cards).toBeGreaterThan(200);
+  expect(cards).toBeGreaterThan(32);
 });
 
-test("a body squashes, streaks up to the move, and comes down past rest at the far end", () => {
-  const out = new Float32Array(2);
-  expect(stretchAt(-7, 0.5, true, true, out)).toBe(false);
-  stretchAt(-4, 0.5, true, true, out);
-  expect(out[0]!).toBeLessThan(0.9);
-  expect(out[1]!).toBeGreaterThan(1);
-  stretchAt(-0.01, 0.5, true, true, out);
-  expect(out[0]!).toBeGreaterThan(1 + STREAK * 0.95);
-  expect(out[1]!).toBeLessThan(0.7);
-  // The far end starts where the near one stopped, and goes past rest into a squash.
-  stretchAt(0, 0.5, true, true, out);
-  expect(out[0]!).toBeCloseTo(1 + STREAK, 5);
-  stretchAt(1.6, 0.5, true, true, out);
-  expect(out[0]!).toBeLessThan(0.85);
-  stretchAt(15.9, 0.5, true, true, out);
-  expect(Math.abs(out[0]! - 1)).toBeLessThan(0.02);
-  // One that stays does not come down at the far end.
-  expect(stretchAt(1, 0.5, true, false, out)).toBe(false);
-  // Two bodies are not in step.
-  const a = new Float32Array(2);
-  stretchAt(-4.3, 0.1, true, true, out);
-  stretchAt(-4.3, 0.9, true, true, a);
-  expect(Math.abs(out[0]! - a[0]!)).toBeGreaterThan(0.01);
-});
-
-test("a listed body's rows stand taller in its streak, and a stayer's do not come down", () => {
-  const { view, pass, shows } = setUp(1, "high");
-  const head = (t: number): number => {
-    const { scene, cam, remote } = view;
-    pass.tick = pass.ownTick = remote.tick = t;
+test("the field cuts traveller pixels while a bystander stays whole", () => {
+  const { view, shows, pass } = setUp(1, "lowpoly");
+  const { scene, cam, remote, raster } = view;
+  const source = shows.list[0]!.from;
+  cam.x = source.x;
+  cam.y = source.y + 1.8;
+  cam.z = source.z - 8;
+  cam.pitch = -0.10;
+  remote.y[0] = remote.y[1] = source.y;
+  const lock = teleportMessage();
+  lock.op = TP_LOCK;
+  lock.id = 1;
+  lock.ids.push(1000);
+  shows.read(lock, AT - 18);
+  const pixels = (u: number): number[] => {
+    pass.tick = remote.tick = AT + u;
     scene.now += 1000 / 30;
     const p = scene.build(cam, remote);
-    // The highest bone row of the frame: the streaking body's head.
-    let top = -Infinity;
-    for (let b = 0; b < p.boneCount; b++) top = Math.max(top, p.bones[b * BONE_FLOATS + 7]!);
-    return top + cam.y;
+    raster.render(p);
+    return [1000, 1001].map((id) => raster.pickId.reduce((n, picked) => n + Number(picked === id), 0));
   };
-  const rest = head(AT - 30), streak = head(AT - 0.5);
-  expect(streak - rest).toBeGreaterThan(1);
-  // The second stays: past the move only the first, now at the far pad, is scaled, and it comes down below its rest.
-  go(shows, 1, [true, false]);
-  view.remote.z[0] = view.remote.z[0]! + 40;
-  view.remote.y[0] = view.hf.heightAt(view.remote.x[0]!, view.remote.z[0]!);
-  const out = new Float32Array(2);
-  head(AT + 1.6);
-  expect(pass.stretchOf(1001, out)).toBe(false);
-  expect(pass.stretchOf(1000, out)).toBe(true);
-  expect(out[0]!).toBeLessThan(1);
+  pixels(-60);
+  const rest = pixels(-40), part = pixels(-9), gone = pixels(-1);
+  expect(rest[0]!).toBeGreaterThan(20);
+  expect(part[0]!).toBeGreaterThan(0);
+  expect(part[0]!).toBeLessThan(rest[0]!);
+  expect(gone[0]).toBe(0);
+  expect(rest[1]!).toBeGreaterThan(20);
+  expect(gone[1]!).toBeGreaterThan(rest[1]! * 0.9);
+  go(shows, 1, [true]);
+  const far = shows.list[0]!.to;
+  far.x = source.x + 18;
+  far.z = source.z;
+  far.y = view.hf.heightAt(far.x, far.z);
+  cam.x = far.x;
+  remote.x[0] = far.x;
+  remote.y[0] = far.y;
+  remote.z[0] = far.z;
+  cam.y = far.y + 1.8;
+  cam.z = far.z - 8;
+  expect(pixels(0)[0]).toBe(0);
+  const emerging = pixels(9)[0]!;
+  expect(emerging).toBeGreaterThan(0);
+  expect(pixels(16)[0]!).toBeGreaterThan(emerging);
 });
 
-test("a frame full to its last draw still draws the teleport's light, which held room for it", () => {
+test("the same plane cuts the bodies and their shadows", () => {
+  const { view, shows, pass } = setUp(1, "high");
+  draws(view, pass, AT - 9);
+  const p = view.scene.packet, plane = shows.list[0]!.from.y + sweepHeight(1 - 9 / DEPARTURE_TICKS) - view.cam.y;
+  let drawsCut = 0, shadowsCut = 0;
+  for (let d = 0; d < p.drawCount; d++) {
+    if ((p.drawFlags[d]! & DRAW_SKINNED) === 0 || p.drawOffset[d * 3 + 1] !== 1) continue;
+    expect(p.drawOffset[d * 3 + 2]!).toBeCloseTo(plane, 4);
+    drawsCut++;
+  }
+  for (let e = 0; e < p.casterCount; e++) {
+    if ((p.casterFlags[e]! & DRAW_SKINNED) === 0 || p.casterOffset[e * 3 + 1] !== 1) continue;
+    expect(p.casterOffset[e * 3 + 2]!).toBeCloseTo(plane, 4);
+    shadowsCut++;
+  }
+  expect(drawsCut).toBeGreaterThan(0);
+  expect(shadowsCut).toBeGreaterThan(0);
+});
+
+test("a cancelled trip drops its cut immediately while its lenses dim", () => {
+  const { view, shows, pass } = setUp(1, "high");
+  const cancel = teleportMessage();
+  cancel.op = TP_CANCEL;
+  cancel.id = 1;
+  shows.read(cancel, AT - 10);
+  draws(view, pass, AT - 9);
+  expect(pass.sweeping).toBe(false);
+  expect(pass.cards.count).toBe(8);
+  const bright = pass.cards.w[DETAIL.misc]! >>> 16 & 255;
+  draws(view, pass, AT - 4);
+  expect(pass.cards.w[DETAIL.misc]! >>> 16 & 255).toBeLessThan(bright);
+  draws(view, pass, AT);
+  expect(pass.cards.count).toBe(0);
+});
+
+test("a full frame keeps room for the transfer field", () => {
   const { view, pass } = setUp(1, "high");
   const stop = fillFirst(view.scene);
   const { scene, cam, remote } = view;
-  pass.tick = pass.ownTick = remote.tick = AT - 1;
+  pass.tick = remote.tick = AT - 1;
   scene.now += 1000 / 30;
   const p = scene.build(cam, remote);
   stop();

@@ -57,14 +57,11 @@ export class TeleportView implements TeleportCode, TeleportShown {
     if (!this.pass || this.reg !== s.registry || this.scene !== f.scene) {
       this.reg = s.registry;
       this.scene = f.scene;
-      this.pass = new TeleportPass(f.scene.assets, s.registry, this.shows);
+      this.pass = new TeleportPass(this.shows);
       f.scene.teleportPass = this.pass;
-      f.scene.characters.stretch = this.pass.stretchRows;
     }
     const own = handleIndex(s.ownHandle);
     this.pass.tick = this.tick;
-    this.pass.ownTick = this.ownTick;
-    this.pass.ownId = own;
     this.own(f, own, s.predicting);
     if (sounds !== null && sounds !== this.heard) {
       this.heard = sounds;

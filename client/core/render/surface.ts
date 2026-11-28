@@ -8,6 +8,7 @@
 // Directions are in the world and of length 1. Colours are linear until `shown`.
 
 export { linearToSrgb, srgbToLinear } from "./color-space.ts";
+import { TRANSFER_VERTEX, TRANSFER_HEIGHT, TRANSFER_FRAGMENT, TRANSFER_CLIP, TRANSFER_RIM } from "./transfer-cut.ts";
 import { MATERIAL_INDICATOR, MATERIAL_NIGHT, type PackMaterial } from "../../../shared/pack/pack.ts";
 import { linearToSrgb, srgbToLinear } from "./color-space.ts";
 import { EXHAUST_GLSL, POLISHED_SKY } from "./suit-finish.ts";
@@ -578,7 +579,7 @@ uniform vec4 uUv;
 uniform float uSkin${dyed ? ", uGrey" : ""};
 uniform highp sampler2D ${dyed ? "uPalette, " : ""}uBones;
 uniform highp usampler2D uWindowHeight;
-out vec3 vRel, vNormal;
+${TRANSFER_VERTEX}out vec3 vRel, vNormal;
 out vec4 vTangent;
 out vec2 vUv;
 ${layered ? "out vec3 vBox;\n" : ""}${printed ? PRINT_VERTEX : ""}${dyed ? "flat out mat3 vDye, vDye2;\n" : ""}${drops ? "flat out float vAt;\n" : ""}${FRAME_BLOCK}${drops ? HAND_VERTEX : ""}mat3x4 bone(int i) {
@@ -648,7 +649,7 @@ ${PIECE_FIT_PLACE}    mat3 r = mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
   }
 ${printed ? PRINT_VERTEX_MAIN : ""}${dyed ? `  vDye = mat3(dye(iRegA.x), dye(iRegA.y), ${printed ? "vec3(1.0)" : "dye(iRegA.z)"});\n  vDye2 = uPiece > 0.5 ? mat3(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0) : mat3(dye(iRegA.w), dye(iRegB.x), dye(uSkin < -0.5 && uSkin > -1.5 ? 0u : iRegB.y));\n` : ""}  // A built piece's stage goes with the wheel's side, under 0, where a wheel's is over it: no varying is added for it.
   if (uPiece > 0.5) vWheel.w = -float(iRegB.x & ${PIECE_STAGE}u);
-  vRel = p;
+${TRANSFER_HEIGHT}  vRel = p;
 ${drops ? "  vAt = length(iPos + uOffset);\n" : ""}  vNormal = normalize(n);
   vTangent = vec4(normalize(t), aTangent.w);
   vUv = uUv.xy + aUv * uUv.zw;
@@ -1014,7 +1015,7 @@ export function surfaceFragment(format: TextureFormat, air: string, { dyed, drop
   return `#version 300 es
 precision highp float;
 precision highp sampler2D;
-in vec3 vRel, vNormal;
+${TRANSFER_FRAGMENT}in vec3 vRel, vNormal;
 in vec4 vTangent;
 in vec2 vUv;
 ${dyed ? "flat in mat3 vDye, vDye2;\n" : ""}uniform sampler2D uBase, uNormal, uMro${dyed ? ", uMask, uMask2" : ""};
@@ -1037,7 +1038,7 @@ vec3 bumped(vec2 b) {
   return gl_FrontFacing ? n : -n;
 }
 void main() {
-${drops ? "  if (handDrops() || swapDrops()) discard;\n" : ""}  if (int(uStreetMaterial) == ${CHANNEL}) {
+${TRANSFER_CLIP}${drops ? "  if (handDrops() || swapDrops()) discard;\n" : ""}  if (int(uStreetMaterial) == ${CHANNEL}) {
     // An instrument's own light (tide-eye.ts eyeEnergy). Its strip's row is the band that says how it is lit across, a
     // tube by how it faces the eye, a band across its width; along a tube it is metres along the run, in strips of 32.
     float row = 8.0*vUv.y, band = floor(row), v = clamp((row-band-0.04)/0.92,0.0,1.0);
@@ -1247,7 +1248,7 @@ ${hair ? `  radiance += fSunColor.rgb * (keyShade(shade).x * hairBand(n, v)) * (
   // A working lamp's lens gives up its glow far off (glowAt), where its glow card shows it.
   float glow = uEmissive >= 0.0 ? uEmissive : -uEmissive * (1.0 - smoothstep(${f(LENS_FROM)}, ${f(LENS_TO)}, length(vRel)));
   o = vec4(shown(shimmer(radiance + through(albedo, mro, n, uSheet, shade) + albedo * glow, n, v, vRel, max(fSunColor.w, 1e-6)), vRel), cover);
-}`;
+${TRANSFER_RIM}}`;
 }
 
 const DYED = `vec3 dyed(vec3 base, vec3 mask, vec3 mask2) {

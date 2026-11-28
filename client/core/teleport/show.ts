@@ -8,16 +8,15 @@ import { TP_BEGIN, TP_CANCEL, TP_END_FROM, TP_END_TO, TP_GO, TP_LOCK, TP_LOOK_AR
 export const SHOWS_KEPT = 8;
 export const KEPT_AFTER = 40;
 export const CANCEL_TICKS = 8;
-/** The arriving field reaches the deck this many ticks after the move. */
+/** Each sweep takes fourteen ticks to cross the boarding volume. */
+export const DEPARTURE_TICKS = 14;
 export const ARRIVAL_TICKS = 14;
-/** The ticks of the beats, from the move: the squash, the streak's top, the arrivals' spread and each one's flash. */
-export const SQUASH_FROM = -6;
-export const STREAK_AT = 0;
-export const SETTLED = 16;
-export const OPEN_SPREAD = 2;
-export const OPEN_TICKS = 3;
-/** How much taller than at rest a body's streak is at its top: twice its height, which still reads as a spring. */
-export const STREAK = 1;
+
+/** Metres over the deck. The field dwells near human height before crossing the full tame clearance. */
+export function sweepHeight(fraction: number): number {
+  const t = Math.max(0, Math.min(1, fraction));
+  return 0.035 + t * (2.4 + 11.6 * t * t * t);
+}
 
 export class Show {
   live = false;
@@ -158,45 +157,3 @@ function copyEnd(a: TeleportEnd, b: TeleportEnd): void {
 
 /** 0 to 1 eased both ways, and eased out. */
 export const ease = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
-export const easeOut = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - (1 - t) * (1 - t));
-
-/** A body's own number from 0 to 1, so a crowd does not move in step. */
-export function bodyJitter(id: number): number {
-  let h = Math.imul(id ^ 0x9e3779b9, 0x85ebca6b);
-  h ^= h >>> 13;
-  h = Math.imul(h, 0xc2b2ae35);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-/**
- * A body's height over its own `u` ticks from the move, `j` its jitter: down into a squash, up into a streak by the move,
- * then down from the streak at the far end, past rest into a squash, and rung out. Its width keeps about its volume.
- * Writes height then width into `out`; false where it is at rest.
- */
-export function stretchAt(u: number, j: number, leaving: boolean, arriving: boolean, out: Float32Array): boolean {
-  let a: number;
-  if (u < 0) {
-    if (!leaving || u < SQUASH_FROM) return false;
-    // The squash's depth and its deepest tick are the body's own; the streak always tops at the move.
-    const deep = 0.16 + 0.1 * j, low = -4 + 0.8 * (j - 0.5);
-    if (u < low) a = -deep * ease((u - SQUASH_FROM) / (low - SQUASH_FROM));
-    else {
-      const k = (u - low) / (STREAK_AT - low);
-      a = -deep + (deep + STREAK) * k * k * k;
-    }
-  } else {
-    if (!arriving || u > SETTLED) return false;
-    const over = 0.26 * (0.8 + 0.4 * j), down = 1.6;
-    if (u < down) {
-      const e = easeOut(u / down);
-      a = STREAK * (1 - e) - over * e;
-    } else {
-      const w = 0.75 * (0.9 + 0.2 * j), t = u - down;
-      a = -over * Math.exp(-t / 3.2) * Math.cos(w * t) * (1 - ease((u - SETTLED + 3) / 3));
-    }
-  }
-  const h = 1 + a;
-  out[0] = h;
-  out[1] = Math.pow(h, a > 0 ? -0.9 : -0.6);
-  return true;
-}

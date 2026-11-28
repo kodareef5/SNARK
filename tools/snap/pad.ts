@@ -72,9 +72,8 @@ export class PadStage {
   constructor(view: ProvingView) {
     this.view = view;
     this.floor = view.hf.heightAt(PAD_AT.x, PAD_AT.z) + PAD.deck;
-    this.pass = new TeleportPass(view.scene.assets, view.reg, this.shows);
+    this.pass = new TeleportPass(this.shows);
     view.scene.teleportPass = this.pass;
-    view.scene.characters.stretch = this.pass.stretchRows;
     const m = teleportMessage();
     m.op = TP_BEGIN; m.id = 1; m.look = TP_LOOK_PAD; m.at = SHOW_AT; m.charge = 120; m.count = 2; m.radius = PAD.radius; m.name = "North Ridge";
     Object.assign(m.from, { x: PAD_AT.x, y: this.floor, z: PAD_AT.z, yaw: 0 });
@@ -123,7 +122,7 @@ export class PadStage {
 
   /** Sets the show's clocks to `tick`, the frame's. */
   at(tick: number): void {
-    this.view.remote.tick = this.pass.tick = this.pass.ownTick = tick;
+    this.view.remote.tick = this.pass.tick = tick;
     this.view.scene.teleportPass = this.showing ? this.pass : null;
   }
 

@@ -16,7 +16,7 @@ import { SMOKE_FIRE } from "./fire-lights.ts";
 import { TILED_GLSL, tiled } from "../tiled-noise.ts";
 import { FIELD_COORDS_GLSL, RIPPLE_GLSL } from "./tek-ripple.ts";
 import { DIGITS_GLSL } from "./digits.ts";
-import { DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, FRAME_BLOCK, GLOW_STEPS, SMOKE_STEPS, DETAIL_TIRE, DETAIL_GLASS, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_SHADED_POOL, DETAIL_WAKE, DETAIL_WIRE, MAX_CONTACTS } from "./packet.ts";
+import { DETAIL_SWEEP, DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, FRAME_BLOCK, GLOW_STEPS, SMOKE_STEPS, DETAIL_TIRE, DETAIL_GLASS, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_SHADED_POOL, DETAIL_WAKE, DETAIL_WIRE, MAX_CONTACTS } from "./packet.ts";
 import { POOL_ACROSS, POOL_UP, poolShadeGlsl } from "./lamp.ts";
 import { AMBIENT, DIFFUSE } from "./shading.ts";
 import { DEPTH_SLACK, SHADOW_GLSL } from "./shadowtext.ts";
@@ -337,6 +337,19 @@ ${WATER_GLSL}vec3 pooled(vec2 c) {
 }
 `;
 
+/** Light from the four jaws catches the edge of the plane most strongly on their axes. */
+const SWEEP_LIGHT = `  if (vFlags == ${DETAIL_SWEEP}u) {
+    float r = length(vCorner), pixel = max(0.002, fwidth(r));
+    float axes = abs(vCorner.x * vCorner.x - vCorner.y * vCorner.y);
+    float jaw = smoothstep(0.65, 1.0, axes);
+    float rim = 1.0 - smoothstep(0.002, 0.007 + pixel, abs(r - 0.985));
+    float fill = (1.0 - smoothstep(0.96, 1.0, r)) * (0.025 + 0.055 * r * r);
+    float alpha = covers((fill + (0.06 + 0.38 * jaw) * rim) * smoothstep(0.4, 2.0, length(vRel)));
+    o = vec4(vA * alpha, 0.15 * alpha);
+    return;
+  }
+`;
+
 export const DETAIL_FLAT_FRAGMENT = `#version 300 es
 precision highp float;
 ${INS}uniform vec3 uSun, uSky;
@@ -354,7 +367,7 @@ ${SHAPES}${ROTOR_SHAPE}${LAMP_SHAPE}${POOL_SHAPE}${KEEPS}${RIPPLE_GLSL}${DIGITS_
     o = weighed(mix(DIGITS_OUTLINE, vA * g.z, g.y), g.x * vShows);
     return;
   }
-  if (vFlags == ${DETAIL_BEACON}u) { o = beaconLight(); return; }
+${SWEEP_LIGHT}  if (vFlags == ${DETAIL_BEACON}u) { o = beaconLight(); return; }
   if (vFlags == ${DETAIL_GLOW}u) {
     o = vec4((1.0 - exp(-vA * (vGrey * ${f(255 / GLOW_STEPS)}))) * covers(poolOf(vCorner).x), 0.0);
     return;
@@ -396,7 +409,7 @@ void main() {
     o = weighed(shown(mix(linear(DIGITS_OUTLINE), linear(vA) * g.z, g.y) / fSunColor.w, vRel), g.x * vShows);
     return;
   }
-  if (vFlags == ${DETAIL_BEACON}u) { o = beaconLight(); return; }
+${SWEEP_LIGHT}  if (vFlags == ${DETAIL_BEACON}u) { o = beaconLight(); return; }
   if (vFlags == ${DETAIL_GLOW}u) {
     // Light with no surface, as bright as its grey says, as the finish takes it or as a display shows it.
     vec3 e = linear(vA) * (vGrey * ${f(255 / GLOW_STEPS)});
