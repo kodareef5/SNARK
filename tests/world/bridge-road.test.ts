@@ -398,7 +398,8 @@ test("layers 1 and 3 stand at least 5 m apart where they cross", () => {
 });
 
 test("a ramp leaves the freeway's height unchanged at their shared node", () => {
-  const freeway = road(1, 1, "motorway", [[-150, 0], [0, 0], [150, 0]]);
+  // A motorway link onto a primary road: the link's class stands it higher than the road it leaves.
+  const freeway = road(1, 1, "primary", [[-150, 0], [0, 0], [150, 0]]);
   const ramp = road(2, 2, "motorway_link", [[0, 0], [60, 40], [140, 100]]);
   const heights = (ways: Way[]) => {
     const { site, done } = waySite(ways);
@@ -412,8 +413,8 @@ test("a ramp leaves the freeway's height unchanged at their shared node", () => 
   const alone = heights([freeway]), joined = heights([freeway, ramp]);
   expect(joined.freeway).toBe(alone.freeway);
   expect(joined.ramp).toBe(alone.freeway);
-  // The ramp rises from the freeway to its own level at no more than the grade.
-  expect(Math.max(...joined.rampDeck.map((d) => d.y))).toBeGreaterThan(alone.freeway + 4);
+  // The ramp rises from the road to its own class's height at no more than the grade.
+  expect(Math.max(...joined.rampDeck.map((d) => d.y))).toBeGreaterThan(alone.freeway + 1.5);
   for (let i = 1; i < joined.rampDeck.length; i++) {
     const a = joined.rampDeck[i - 1]!, b = joined.rampDeck[i]!;
     expect(Math.abs(b.y - a.y)).toBeLessThanOrEqual(Math.max(.3125, Math.hypot(b.x - a.x, b.z - a.z) * .1 + .07));
@@ -524,5 +525,71 @@ test("a viaduct lifted over a stack past its layer change keeps the joint level"
     const made = makeBridges(site, () => true), deck = (id: number) => made.records.find((r) => r.id === id)!.deck;
     expect(Math.max(...deck(2).map((d) => d.y))).toBeGreaterThan(15);
     expect(deck(1).at(-1)!.y).toBe(deck(2)[0]!.y);
+  } finally { done(); }
+});
+
+/** The worst height step from a deck's points to the other's nearest where that lies within `within` m on the plan: neither
+ * one surface nor a level apart. */
+function clash(a: DeckPoint[], b: DeckPoint[], within: number): number {
+  let worst = 0;
+  for (const p of a) {
+    const q = b.reduce((m, o) => Math.hypot(o.x - p.x, o.z - p.z) < Math.hypot(m.x - p.x, m.z - p.z) ? o : m), dy = Math.abs(p.y - q.y);
+    if (Math.hypot(p.x - q.x, p.z - q.z) < within && dy > .3 && dy < LEVEL - .5) worst = Math.max(worst, dy);
+  }
+  return worst;
+}
+
+test("a crossover of a higher layer between two tram tracks lies on the tracks it joins", () => {
+  const tram = (id: number, layer: number, points: [number, number][]): Way => ({ ...road(id, layer, "tram", points, "rail_bridge"), lanes: null });
+  const { site, done } = waySite([tram(1, 1, [[-150, 0], [-15, 0], [150, 0]]), tram(2, 1, [[-150, 6.9], [15, 6.9], [150, 6.9]]),
+    tram(3, 2, [[-15, 0], [-5, 2.3], [5, 4.6], [15, 6.9]])]);
+  try {
+    const decks = makeBridges(site, () => true).records.sort((a, b) => a.id - b.id).map((r) => r.deck);
+    for (const track of [decks[0]!, decks[1]!]) expect(clash(track, decks[2]!, 3.5)).toBe(0);
+  } finally { done(); }
+});
+
+test("a footway beside a road of a higher layer comes up to the road's deck", () => {
+  // The road rises to its layer's height mid-way; its sidewalk, mapped as a way of its own at the layer under it, beside it.
+  const { site, done } = waySite([{ ...road(1, 2, "secondary", [[-100, 0], [0, 0], [100, 0]]), lanes: 4 }, road(2, 1, "footway", [[-100, 8.2], [100, 8.2]])]);
+  try {
+    const made = makeBridges(site, () => true), deck = (id: number) => made.records.find((r) => r.id === id)!.deck;
+    expect(Math.max(...deck(1).map((d) => d.y))).toBeGreaterThan(5);
+    expect(clash(deck(1), deck(2), 9.5)).toBe(0);
+  } finally { done(); }
+});
+
+test("three layers crossing at shallow angles stand a level apart and no higher", () => {
+  // Freeways of layers 1, 2 and 3 through one place 12 degrees apart, as stacked connectors cross at an interchange.
+  const at = (angle: number, r: number): [number, number] => [Math.cos(angle * Math.PI / 180) * r, Math.sin(angle * Math.PI / 180) * r];
+  const ways = [[1, 0], [2, 12], [3, -12]].map(([layer, angle]) => ({ ...road(layer!, layer!, "motorway", [at(angle!, -150), at(angle!, 150)]), lanes: 3 }));
+  const { site, done } = waySite(ways);
+  try {
+    const decks = makeBridges(site, () => true).records.sort((a, b) => a.id - b.id).map((r) => r.deck);
+    for (const [low, high] of [[0, 1], [1, 2], [0, 2]] as const) {
+      const c = crossing(decks[low]!, decks[high]!);
+      expect(c.b - c.a).toBeGreaterThanOrEqual(5);
+    }
+    expect(Math.max(...decks.flat().map((d) => d.y))).toBeLessThan(1 + 5 + 2 * LEVEL + 3);
+  } finally { done(); }
+});
+
+test("the Four Level Interchange's decks stand a level apart where they cross and climb no further", () => {
+  // Los Angeles's stack as mapped, about its middle: the Hollywood and Santa Ana Freeways at layer 3, two connectors at 2,
+  // the Harbor Freeway's two carriageways at 1, every one a bridge way of its own ending on the ground.
+  const way = (id: number, layer: number, cls: string, lanes: number, points: [number, number][]): Way => ({ ...road(id, layer, cls, points), lanes });
+  const { site, done } = waySite([
+    way(1, 3, "motorway", 3, [[-50.6, 70.9], [51.7, -71.5]]), way(2, 3, "motorway", 3, [[57.1, -42.6], [-24.9, 71.1], [-36.2, 86.5], [-45.2, 99.0]]),
+    way(3, 2, "motorway_link", 1, [[-46.5, 39.6], [-34.8, 32.5], [-24.3, 27.6], [-11.7, 23.3], [0, 21.3], [11.8, 20.6], [23.5, 21.9], [34.6, 24.1], [45.9, 27.9], [56.6, 32.6]]),
+    way(4, 2, "motorway_link", 2, [[53.6, -11.2], [51.8, -9.8], [41.7, -3.7], [31.8, 1.1], [20.6, 5.2], [9.3, 7.0], [-2.2, 7.9], [-14.0, 7.2], [-26.6, 4.9], [-37.8, 1.2], [-49.6, -4.2]]),
+    way(5, 1, "motorway", 3, [[-34.4, -37.2], [52.2, 55.3]]), way(6, 1, "motorway", 3, [[42.5, 64.6], [-44.3, -27.9]]),
+  ]);
+  try {
+    const records = makeBridges(site, () => true).records, deck = (id: number) => records.find((r) => r.id === id)!.deck;
+    for (const [low, high] of [[5, 1], [6, 1], [5, 2], [5, 3], [6, 4], [3, 1]] as const) {
+      const c = crossing(deck(low), deck(high));
+      if (c.plan < 4) expect(c.b - c.a).toBeGreaterThanOrEqual(5);
+    }
+    expect(Math.max(...records.flatMap((r) => r.deck.map((d) => d.y)))).toBeLessThan(1 + 5 + 3 * LEVEL + 3);
   } finally { done(); }
 });
