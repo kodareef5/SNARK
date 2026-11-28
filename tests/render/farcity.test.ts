@@ -8,7 +8,7 @@ import { TIERS, tierOf } from "../../client/core/assets/tiers.ts";
 import { ladder } from "../../client/core/governor.ts";
 import { FAR_BUFFER, fadeKeeps } from "../../client/core/render/far.ts";
 import { ThreadedCityMaker, cityJob, cityKinds, cityThreads, makeLevel, type CityJob, type CityKinds, type CityMade, type CityMaker, type CityThread } from "../../client/core/render/citymake.ts";
-import { CITY_BUFFER } from "../../client/core/render/farcity.ts";
+import { CITY_BUFFER, CITY_SLOTS } from "../../client/core/render/farcity.ts";
 import { zoomed } from "../../client/core/optics.ts";
 import { doSweep, type SweepJob, type SweepMade } from "../../client/core/render/farshadow.ts";
 import { FRAME, type FramePacket } from "../../client/core/render/packet.ts";
@@ -235,7 +235,7 @@ function broken(w: ReturnType<typeof cityWorld>, chunk: number): { standing: num
   return { standing: [floors[0]!, floors[5]!, floors[9]!, piers[4]!].sort((a, b) => a - b), fell: [walls[2]!, beams[3]!].sort((a, b) => a - b) };
 }
 
-test("a piece breached, opened or hung stands from afar where the map set it; a heap or an empty slot is gone", () => {
+test("breached, opened and hung pieces stand from afar; heaps and empty slots go", () => {
   const [x, z] = mid(6, 6);
   const w = cityWorld({ chunks: 16, statics: building(x, z, 0, 4, 2, 5000) });
   const chunk = w.chunkOf(x, z);
@@ -257,7 +257,7 @@ test("a piece breached, opened or hung stands from afar where the map set it; a 
   expect([...Array(t.high).keys()].filter((s) => fallen(w.reg, t.kind[s]!))).toEqual(fell);
 });
 
-test("the far view of a chunk after a near visit is the one its list of pieces gone gives", () => {
+test("a chunk's far view after a near visit is the one its gone list gives", () => {
   const [x, z] = mid(6, 6);
   const view = (near: boolean) => {
     const w = cityWorld({ chunks: 16, statics: building(x, z, 0, 4, 2, 5000), width: 320, height: 180 });
@@ -416,11 +416,13 @@ test("the bare level fades out over the end of its reach exactly where the mass 
 
 test("across a fade between levels a chunk wholly past the one's end draws none of it and one wholly short of the fade none of the other, for the picture both drawn whole give", () => {
   // Rows of towers in three rows of tiles, one in every chunk across the fade: the bare level into the mass on medium
-  // from 1,350 to 1,500 m, and the mass in 4 m cells into that in 8 m cells on high from 2,070 to 2,300 m.
+  // from 1,350 to 1,500 m, and the mass in 4 m cells into that in 8 m cells on high from 2,070 to 2,300 m. High's reach
+  // is set past the fade's chunks, which would else fade out at it as the city's blocks fade in.
   for (const { tier, end, from, off } of [{ tier: "medium", end: 1500, from: 10, off: 1420 }, { tier: "high", end: 2300, from: 26, off: 2200 }]) {
     const statics: MapStatic[] = [];
     for (let k = 0; k < 18; k++) for (const cz of [27, 31, 35]) statics.push(...building(...mid(from + k, cz), 0, 4 + ((k * 5) % 7), 2, (k * 2300 + cz * 700) % 16384));
-    const w = cityWorld({ chunks: 64, statics, width: 480, height: 270, tier: tierOf(tier) });
+    const t = tierOf(tier);
+    const w = cityWorld({ chunks: 64, statics, width: 480, height: 270, tier: tier === "high" ? { ...t, reach: { ...t.reach, city: 4000 } } : t });
     w.look((from + 6) * CHUNK_SIZE, 10, 31 * CHUNK_SIZE, off, Math.PI / 2, 30);
     // Each level's indices on the card, by its slot.
     const whole = new Map<number, number>();
@@ -458,6 +460,33 @@ test("across a fade between levels a chunk wholly past the one's end draws none 
     for (let i = 0; i < picture.length; i++) if (picture[i] !== w.raster.color[i]) differ++;
     expect({ tier, differ }).toEqual({ tier, differ: 0 });
   }
+});
+
+test("across the reach's fade no city block stands in front of the far city", () => {
+  // Towers 2,240 to 2,320 m off on high, each chunk in the fade from the mass in 4 m cells to that in 8 m cells, which
+  // ends at 2,300 m, and reaching the fade at the reach, from 2,250 m to 3,000 m, where the city's blocks fade in.
+  const [cx, cz] = [300, 2048];
+  const statics: MapStatic[] = [];
+  [2220, 2250, 2280, 2300].forEach((d, i) => statics.push(...building(cx + d, cz + (i * 2 - 3) * 100, 0, 30, 3, 3000 * i)));
+  const w = cityWorld({ chunks: 64, statics, width: 960, height: 540, tier: tierOf("high"), tops: true });
+  w.cam.fovY = 0.2;
+  w.look(cx + 2000, 60, cz, 2000, Math.PI / 2, 10);
+  let p = w.frame();
+  for (let f = 0; f < 4; f++) p = w.frame();
+  // The far city's draws alone and the blocks' alone: the pixels each keeps, and how deep.
+  const draws = cityDraws(p);
+  const only = (city: boolean): { at: Uint8Array; depth: Float32Array } => {
+    const counts = draws.map((d) => p.drawIndexCount[d]!);
+    for (const d of draws) if (p.drawSlot[d]! >= CITY_SLOTS !== city) p.drawIndexCount[d] = 0;
+    p.tileCount = 0;
+    w.raster.render(p);
+    draws.forEach((d, k) => (p.drawIndexCount[d] = counts[k]!));
+    return { at: w.covered().far, depth: w.raster.depth.slice() };
+  };
+  const city = only(true), blocks = only(false);
+  const ghosts = sum(city.at.map((v, i) => (v & blocks.at[i]! && blocks.depth[i]! < city.depth[i]! ? 1 : 0)));
+  expect(sum(blocks.at)).toBeGreaterThan(200);
+  expect(ghosts).toBe(0);
 });
 
 test("a tile wholly short of the last tenth of its reach draws with no fade, and one reaching into it fades there", () => {

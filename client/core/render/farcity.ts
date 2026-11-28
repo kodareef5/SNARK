@@ -262,12 +262,14 @@ export class FarCity {
   private readonly aroundAt = Float64Array.of(Infinity, Infinity, -1);
   /**
    * Per chunk of the tile being drawn, 1 where it is drawn far, its box from the camera, and at the level being drawn, the
-   * depth ranges its faces are in or 0 for none, and 1 where it is in that level's fade.
+   * depth ranges its faces are in or 0 for none, 1 where it is in that level's fade, and 1 where that level fades in
+   * there and the chunk reaches the fade at the reach.
    */
   private readonly far = new Uint8Array(CITY_TILE * CITY_TILE);
   private readonly from = new Float64Array(CITY_TILE * CITY_TILE * 6);
   private readonly kept = new Uint8Array(CITY_TILE * CITY_TILE);
   private readonly band = new Uint8Array(CITY_TILE * CITY_TILE);
+  private readonly late = new Uint8Array(CITY_TILE * CITY_TILE);
   private readonly nearest = new Float64Array(CITY_TILE * CITY_TILE);
   /** Per tile, the `draw` that last looked at it and how it drew it: 0 not, 1 whole, 2 fading out at the reach (shows). */
   private readonly shownAt: Uint32Array;
@@ -549,7 +551,7 @@ export class FarCity {
     stats.unseenAt = Infinity;
     stats.unseenFrames = 0;
     stats.coarse = 0;
-    const { far, from, kept, band, nearest: nears } = this;
+    const { far, from, kept, band, late, nearest: nears } = this;
     this.drawCount++;
     for (const n of this.around) {
       const tile = this.tiles[n];
@@ -610,11 +612,14 @@ export class FarCity {
         // The lattice fades out as the mass fades in where both are drawn, over the last share of the lattice's end, and
         // finer cells as coarser ones; else each is gone at the reach. Across a fade a chunk wholly past the end draws
         // none of the one and one wholly short of the fade none of the other, and a run of chunks none of which is in the
-        // fade draws as if there were none.
+        // fade draws as if there were none. The reach's fade is the city's blocks' fading in, so the one fading out is
+        // gone by the nearer of its end and the reach, and a chunk of the one fading in that reaches that fade is gone at
+        // the reach instead, drawn whole short of it over the other.
         const out = l >= 0 && this.blends(l + 1) && (drawn & (1 << (l + 1))) !== 0;
         const into = l >= 0 && this.blends(l) && (drawn & (1 << (l - 1))) !== 0;
         const end = (out ? levels[l]!.to : into ? levels[l - 1]!.to : 0) * cam.zoom;
         const start = end * (1 - this.share);
+        const gone = out && plain > 0 ? Math.min(end, plain) : out ? end : -end;
         // Each chunk in view and the depth ranges its faces are in, a run being chunks alike in those: a box's faces stay
         // within it, and a cell's may lie a cell past it.
         const { cell, tall } = this.forms[f]!;
@@ -630,12 +635,13 @@ export class FarCity {
           kept[r] = left ? 0 : cam.passes(x0, y0, z0, x1, y1, z1);
           nears[r] = nearest;
           band[r] = (out || into) && farthest >= start && nearest < end ? 1 : 0;
+          late[r] = into && plain > 0 && farthest >= whole ? 1 : 0;
         }
         const size = tile.chunks.length;
         let run = 0;
         let fading = band[0]!, near = nears[0]!;
         for (let r = 1; r <= size; r++) {
-          if (r < size && kept[r] === kept[run]) {
+          if (r < size && kept[r] === kept[run] && late[r] === late[run]) {
             fading |= band[r]!;
             near = Math.min(near, nears[r]!);
             continue;
@@ -643,7 +649,7 @@ export class FarCity {
           const first = h.first[run]!;
           const count = h.first[r - 1]! + h.count[r - 1]! - first;
           if (kept[run] !== 0 && count > 0) {
-            put(h.slot, first, count, ox, oy, oz, kept[run]!, fading === 0 ? plain : out ? end : -end, near);
+            put(h.slot, first, count, ox, oy, oz, kept[run]!, fading === 0 || late[run] === 1 ? plain : gone, near);
             if (l >= 0) this.drawn[l]! += count / 3;
           }
           run = r;
