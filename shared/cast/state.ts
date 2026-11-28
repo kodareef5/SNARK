@@ -198,9 +198,11 @@ export interface CastSettings {
   hourlyBatch: number;
   /** Wild hunters may take Cast's awake people as prey. */
   prey: boolean;
+  /** Kinds of humour this world never plays (a scene's tone). */
+  tonesOff: string[];
 }
 
 export const DEFAULT_SETTINGS: CastSettings = {
   enabled: true, size: 300, activity: 1, spikiness: 0.6, maxBodies: 400, levelHeads: [0, 8, 25, 70, 200], walkersMost: 100, tickBudgetMs: 1.5, lateBudget: 0.05, crowdMax: 200,
-  hostility: 2, hostileCooldown: 1200, model: "anthropic/claude-haiku-5.5", callsPerHour: 90, hourlyBatch: 50, prey: true,
+  hostility: 2, hostileCooldown: 1200, model: "anthropic/claude-haiku-5.5", callsPerHour: 90, hourlyBatch: 50, prey: true, tonesOff: [],
 };
