@@ -1,15 +1,17 @@
 // What of a building nothing joins to the ground. A flood starts from the building's pieces that stand on the ground and
 // spreads through boxes that touch; a floor or roof over the ground storey that it never reaches floats. The near check
 // counts every piece as the near store draws it. The far check counts only what the far city's bare level keeps
-// (client/core/assets/tiers.ts): no piece under 1.3 m across and no box 2.1 m long or less, so it finds what floats seen
-// from a kilometre or more.
+// (client/core/assets/tiers.ts): no piece under 1.3 m across but an upright that holds up what it keeps, by the rule the
+// level is drawn by (shared/world/city.ts bareOut), and no box 2.1 m long or less, so it finds what floats seen from a
+// kilometre or more.
 
 import type { Registry } from "../../shared/content/registry.ts";
+import { bareOut } from "../../shared/world/city.ts";
 
 /** Metres two boxes may stand apart and still touch, near and far. A wall 0.8 m under the slab it carries joins it far. */
 export const NEAR_GAP = 0.1;
 export const FAR_GAP = 1.3;
-/** As the bare level: a piece thinner across than this, or a box no longer, is left out of the far check. */
+/** As the bare level: a piece thinner across than this, but an upright that holds up what is kept, or a box no longer, is left out of the far check. */
 export const THIN = 1.3;
 export const SHORT = 2.1;
 /** A piece stands on the ground where its foot is within this of it. */
@@ -45,6 +47,16 @@ export function across(reg: Registry, k: number): number {
   return 2 * (hx + hy + hz - Math.max(hx, hy, hz) - Math.min(hx, hy, hz));
 }
 
+/** What the bare level leaves out of one building's `pieces`, a byte a piece: its rule judged over them alone. */
+export function farLeft(reg: Registry, pieces: readonly FloodPiece[]): Uint8Array {
+  const n = pieces.length;
+  const cols = { kind: new Uint16Array(n), x: new Float64Array(n), y: new Float64Array(n), z: new Float64Array(n), cos: new Float64Array(n), sin: new Float64Array(n) };
+  pieces.forEach((p, i) => {
+    [cols.kind[i], cols.x[i], cols.y[i], cols.z[i], cols.cos[i], cols.sin[i]] = [p.kind, p.x, p.y, p.z, p.cos, p.sin];
+  });
+  return bareOut(reg, cols, n, THIN, null);
+}
+
 /** Whether a piece of kind `k` is a floor plate or a pitched roof of the ruins. */
 export function lid(reg: Registry, k: number): boolean {
   let of = lids.get(reg);
@@ -65,9 +77,10 @@ export function unreached(reg: Registry, pieces: readonly FloodPiece[], base: nu
   let boxes = 0, tail = 0;
   // 1 where a piece takes part, 2 where it also stands on the ground.
   const foot = new Float64Array(n).fill(Infinity);
+  const left = far ? farLeft(reg, pieces) : null;
   for (let i = 0; i < n; i++) {
     const p = pieces[i]!, k = p.kind;
-    if (far && across(reg, k) < THIN) continue;
+    if (left?.[i] === 1) continue;
     const from = parts ? parts.start[k]! : 0, to = parts ? parts.start[k + 1]! : 0;
     const add = (bx: number, by: number, bz: number, hx: number, hy: number, hz: number): void => {
       if (far && 2 * Math.max(hx, hy, hz) <= SHORT) return;
@@ -176,10 +189,10 @@ export function openBands(reg: Registry, pieces: readonly FloodPiece[], frame: S
     }
   };
   const mid = (i: number, n: number): number => (i - (n - 1) / 2) * bay;
-  const parts = reg.parts;
-  for (const p of pieces) {
-    const k = p.kind, plate = lid(reg, k);
-    if (far && across(reg, k) < THIN) continue;
+  const parts = reg.parts, left = far ? farLeft(reg, pieces) : null;
+  for (let at = 0; at < pieces.length; at++) {
+    const p = pieces[at]!, k = p.kind, plate = lid(reg, k);
+    if (left?.[at] === 1) continue;
     const from = parts ? parts.start[k]! : 0, to = parts ? parts.start[k + 1]! : 0;
     const each = (bx: number, by: number, bz: number, hx: number, hy: number, hz: number): void => {
       if (far && 2 * Math.max(hx, hy, hz) <= SHORT) return;

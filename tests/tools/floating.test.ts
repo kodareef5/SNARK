@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { flatWorld } from "../fixtures/world.ts";
-import { across, openBands, unreached, type FloodPiece } from "../../tools/mapworld/floating.ts";
+import { across, farLeft, openBands, unreached, type FloodPiece } from "../../tools/mapworld/floating.ts";
 
 const reg = flatWorld().reg;
 const kind = (shape: string): number => {
@@ -35,7 +35,7 @@ test("a roof left over a bay with no walls under it floats near and far", () => 
   expect(unreached(reg, pieces, 0, true)).toEqual([pieces.length - 1]);
 });
 
-test("a shell on a beam over an open storey stands near and floats far", () => {
+test("a shell on fins over an open storey stands far; its beams and sills go", () => {
   // Two storeys walked, then a storey open but for a sill, a beam and fins, then a 16 m shell and its roof.
   const pieces = bay(2);
   const h = 8;
@@ -44,17 +44,23 @@ test("a shell on a beam over an open storey stands near and floats far", () => {
     pieces.push(at("zshaft8", x, h + 4 + 8, z, deg));
   }
   pieces.push(at("floor8", 0, h + 4 + 16 - 0.2, 0));
-  const roof = pieces.length - 1;
-  expect(across(reg, kind("beam8"))).toBeLessThan(1.3);
+  for (const thin of ["beam8", "sill8", "fin4"]) expect(across(reg, kind(thin))).toBeLessThan(1.3);
   expect(unreached(reg, pieces, 0, false)).toEqual([]);
-  expect(unreached(reg, pieces, 0, true)).toEqual([roof]);
+  expect(unreached(reg, pieces, 0, true)).toEqual([]);
+  // Far, the fins the shell stands on are kept, and every beam and sill is left out.
+  const left = farLeft(reg, pieces);
+  const of = (shape: string): number[] => pieces.flatMap((p, i) => (p.kind === kind(shape) ? [left[i]!] : []));
+  expect([of("fin4"), of("beam8"), of("sill8")]).toEqual([[0, 0, 0, 0], [1, 1, 1, 1], [1, 1, 1, 1]]);
 });
 
 test("pieces standing on the ground seed the flood however low the base", () => {
-  // A floor at 6 m on piers from the ground, its base given as 0: held near; the piers are too thin to hold it far.
+  // A floor at 8 m on piers from the ground, its base given as 0: held near, and far, where the piers hold it up.
   const pieces = [at("pier8", -4, 4, -4), at("pier8", 4, 4, -4), at("pier8", -4, 4, 4), at("pier8", 4, 4, 4), at("floor8", 0, 8 - 0.2, 0)];
   expect(unreached(reg, pieces, 0, false)).toEqual([]);
-  expect(unreached(reg, pieces, 0, true)).toEqual([4]);
+  expect(unreached(reg, pieces, 0, true)).toEqual([]);
+  // Lifted a metre off them, it stands on nothing far, though near its box comes within the 1.3 m a far box may span.
+  const lifted = [...pieces.slice(0, 4), at("floor8", 0, 9 - 0.2, 0)];
+  expect(unreached(reg, lifted, 0, true)).toEqual([4]);
 });
 
 const square = { x: 0, z: 0, c: 1, s: 0, cols: 1, rows: 1, bay: 8, base: 0 };

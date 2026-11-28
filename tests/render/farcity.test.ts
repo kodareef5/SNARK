@@ -23,7 +23,7 @@ import { TAU, detCos, detSin } from "../../shared/math/scalar.ts";
 import { VERTEX_BYTES } from "../../shared/pack/pack.ts";
 import { Rng } from "../../shared/rng.ts";
 import { variantAt } from "../../shared/world/breaking.ts";
-import { CityPieces, CityStatics, cellPart, cityTops, goneByCells, goneByRows, landmarkKinds, mergedPart, type CityPart } from "../../shared/world/city.ts";
+import { CityPieces, CityStatics, bareOut, cellPart, cityTops, goneByCells, goneByRows, landmarkKinds, mergedPart, thinKinds, type CityPart } from "../../shared/world/city.ts";
 import { fallen } from "../../shared/world/gone.ts";
 import { hullOf, hullPoint, type HullDef } from "../../shared/world/convex.ts";
 import { HeightWindow } from "../../shared/world/heightfield.ts";
@@ -33,6 +33,7 @@ import { Summary, bakeChunk, pieceShapes } from "../../shared/world/tactical.ts"
 import { BEAM, FLOOR, PIER, SLOPE_SLAB30, STEP, WALL, asWritten, building, cityWorld, slopes } from "../fixtures/cityworld.ts";
 import { farPack, farRegistry } from "../fixtures/farworld.ts";
 import { flatMap } from "../fixtures/map.ts";
+import { farLeft, type FloodPiece } from "../../tools/mapworld/floating.ts";
 
 const sum = (a: Uint8Array): number => a.reduce((n, v) => n + v, 0);
 const cityDraws = (p: FramePacket): number[] => [...p.drawBuffer.subarray(0, p.drawCount).keys()].filter((d) => p.drawBuffer[d] === CITY_BUFFER);
@@ -419,6 +420,51 @@ test("a city made a step at a time is the one made at once, the reach of its chu
   expect(stepped.draws).toBeGreaterThan(0);
   expect([stepped.draws, sum(Uint8Array.from(stepped.far))]).toEqual([once.draws, sum(Uint8Array.from(once.far))]);
   expect(stepped.far).toEqual(once.far);
+});
+
+/** `statics` as the bare level's rule reads them (shared/world/city.ts bareOut), and as the audit's far flood does. */
+function turned(reg: Registry, statics: readonly MapStatic[]) {
+  const a = statics.map((p) => (p.yaw * TAU) / YAW_UNITS);
+  const cols = { kind: Uint16Array.from(statics, (p) => reg.index.get(p.kind)!), x: Float64Array.from(statics, (p) => p.x), y: Float64Array.from(statics, (p) => p.y), z: Float64Array.from(statics, (p) => p.z), cos: Float64Array.from(a, detCos), sin: Float64Array.from(a, detSin) };
+  return { cols, flood: statics.map((p, i): FloodPiece => ({ kind: cols.kind[i]!, x: p.x, y: p.y, z: p.z, cos: cols.cos[i]!, sin: cols.sin[i]!, ground: 0 })) };
+}
+
+test("the bare level keeps posts that hold up what it draws, and no beam or step", () => {
+  // Three storeys of frame: the piers of the lower two hold up the plates over them; the top storey's hold up nothing.
+  const reg = farRegistry();
+  const statics = asWritten(building(...mid(1, 1), 0, 3));
+  const { cols, flood } = turned(reg, statics);
+  const left = bareOut(reg, cols, statics.length, 1.3, null);
+  const kept = (kind: string): number => statics.filter((p, i) => p.kind === kind && left[i] === 0).length;
+  expect([kept(PIER), kept(BEAM), kept(STEP), kept(FLOOR), kept(WALL)]).toEqual([18, 0, 0, 12, 6]);
+  // The audit's far flood leaves out the same pieces.
+  expect(farLeft(reg, flood)).toEqual(left);
+  // The far city's bare level draws those piers: a face each at the least more than it draws leaving out every thin piece.
+  const w = cityWorld({ chunks: 4, statics });
+  const chunk = w.chunkOf(...mid(1, 1)), bare = tierOf("high").city.levels.find((l) => (l.thin ?? 0) > 0)!;
+  const kinds = cityKinds(w.statics, w.hf, { center: [0, 512, 0], half: [1, 512, 1] });
+  const faces = (thin: number, gone: (c: number) => Uint8Array | null): number => makeLevel(kinds, cityJob(0, w.statics, w.hf, gone, [chunk], { ...bare, thin }, 32, -8, 32)).data.length / (4 * VERTEX_BYTES);
+  const all = Uint8Array.from(statics, (p) => (thinKinds(reg, 1.3)[reg.index.get(p.kind)!] !== 0 ? 1 : 0));
+  expect(faces(1.3, () => null)).toBeGreaterThan(faces(0, () => all) + 18);
+});
+
+test("a stack of piers under a roof stands whole; an upright beside or short of it goes", () => {
+  const reg = farRegistry();
+  const [x, z] = mid(1, 1);
+  const kind = (shape: string): string => `core:zruin_${shape}_concrete`;
+  // A plate's top 12 m up; under it a pier of 8 m and one of 4 m on it, a fin a metre short of it and a beam; a pier beside it.
+  const statics: MapStatic[] = [
+    { kind: kind("floor8"), x, y: 11.8, z, yaw: 0 },
+    { kind: kind("pier8"), x: x + 3, y: 4, z: z + 3, yaw: 0 },
+    { kind: kind("pier4"), x: x + 3, y: 10, z: z + 3, yaw: 0 },
+    { kind: kind("fin4"), x: x - 3, y: 8.5, z, yaw: 0 },
+    { kind: kind("beam8"), x, y: 11.7, z: z - 3, yaw: 0 },
+    { kind: kind("pier4"), x: x + 6, y: 10, z, yaw: 0 },
+  ];
+  const { cols } = turned(reg, statics);
+  expect([...bareOut(reg, cols, statics.length, 1.3, null)]).toEqual([0, 0, 0, 1, 1, 1]);
+  // A plate gone holds up nothing.
+  expect([...bareOut(reg, cols, statics.length, 1.3, Uint8Array.of(1, 0, 0, 0, 0, 0))]).toEqual([1, 1, 1, 1, 1, 1]);
 });
 
 test("the bare level fades out over the end of its reach exactly where the mass fades in", () => {
