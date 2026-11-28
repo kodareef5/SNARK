@@ -3,7 +3,7 @@
 
 import { expect, test } from "bun:test";
 import "../../client/core/device-panel-late.ts";
-import { mountsTold } from "../../client/core/mounts-load.ts";
+import { openMount } from "../../client/core/mounts-told.ts";
 import { DevicePanel, KEY_DEVICE_MOUNT, mountLine } from "../../client/core/ui/device-panel.ts";
 import { UiFrame } from "../../client/core/ui/nodes.ts";
 import type { ScreenCtx } from "../../client/core/ui/screen.ts";
@@ -13,10 +13,10 @@ import { turret, turretCamp } from "../fixtures/turrets.ts";
 test("an open turret's panel shows its state, its rounds loaded and stored, and its power", () => {
   const { h, ada } = turretCamp({ tribe: "Reds" });
   const t = turret(h, ada, 0, 3, 150);
-  expect(mountsTold(ada).own).toBeNull();
+  expect(openMount(ada)).toBeNull();
   expect(useDevice(h, ada, t.ref, 0)).toBe(0);
   h.run(500);
-  const own = mountsTold(ada).own!;
+  const own = openMount(ada)!;
   expect([own.ref, own.state, own.magazine + own.stored, own.powered]).toEqual([t.ref, 0, 150, true]);
   const panel = new DevicePanel(), ctx = { session: ada, inputDevice: 0, focus: 0 } as unknown as ScreenCtx;
   expect(panel.absorb(ctx)).toBe(true);

@@ -7,7 +7,7 @@
 // topples the body by its reaction instead (server/reactions.ts). A fall among structures costs more units than one in
 // the open, as its ragdoll meets more of them each substep.
 
-import { fieldOut, fieldSetOut } from "../shared/sim/field-set.ts";
+import { fieldOut } from "../shared/sim/field-set.ts";
 import { placeFree, shellsFor } from "./place.ts";
 import { CHUNK_SIZE, TICK_RATE } from "../shared/coords.ts";
 import { Fall, corpseSize, layCorpse, sizeSpan, wireX, wireY, yawOf16, type FallenState } from "../shared/anim/corpse.ts";
@@ -392,7 +392,7 @@ export class Falls {
     // Up against a shell that bars it, it stands wholly outside, so it counts as outside, if there is room.
     const kind = ents.kind[d.e]!, rad = this.world.reg.bodyRadius[kind]!, tall = this.world.reg.bodyHeight[kind]!;
     const shells = shellsFor(this.world, d.e, x, y + tall * 0.5, z, tall + rad + 1);
-    if (shells && fieldSetOut(shells, x, y, z, rad, tall) && placeFree(this.world, fieldOut.x, fieldOut.y, fieldOut.z, rad, tall)) [x, y, z] = [fieldOut.x, fieldOut.y, fieldOut.z];
+    if (shells && shells.setOut(x, y, z, rad, tall) && placeFree(this.world, fieldOut.x, fieldOut.y, fieldOut.z, rad, tall)) [x, y, z] = [fieldOut.x, fieldOut.y, fieldOut.z];
     ents.setPosition(d.e, x, y, z);
     ents.vx[d.e] = ents.vy[d.e] = ents.vz[d.e] = 0;
     if (d.creature) {

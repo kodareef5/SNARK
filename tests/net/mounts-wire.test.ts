@@ -3,7 +3,8 @@
 // shot ticks from then on as one who was there all along.
 
 import { expect, test } from "bun:test";
-import { mountsTold, ROW_NUMBERS } from "../../client/core/mounts-load.ts";
+import { mountsTold } from "../../client/core/mounts-load.ts";
+import { ROW_NUMBERS, takeRows } from "../../client/core/mounts-told.ts";
 import { messages } from "../../client/core/readers.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
@@ -38,10 +39,12 @@ test("a session keeps every row a message holds, and nothing of one cut short", 
   const s = {} as ClientSession;
   told(s, 900, [[65537, MOUNT_FIRING, 7, 32], [65538, MOUNT_HOLDING, 9, 0], [65539, MOUNT_IDLE, 0, 0]]);
   const t = mountsTold(s);
-  expect(t.rows).toEqual([900, 256, 65537, MOUNT_FIRING, 7, 32, 900, 256, 65538, MOUNT_HOLDING, 9, 0, 900, 256, 65539, MOUNT_IDLE, 0, 0]);
   expect(t.live).toBe(true);
   told(s, 901, [[65540, MOUNT_FIRING, 7, 0]], 1);
-  expect(t.rows.length).toBe(3 * ROW_NUMBERS);
+  const rows = takeRows(s, []);
+  expect(rows).toEqual([900, 256, 65537, MOUNT_FIRING, 7, 32, 900, 256, 65538, MOUNT_HOLDING, 9, 0, 900, 256, 65539, MOUNT_IDLE, 0, 0]);
+  expect(rows.length).toBe(3 * ROW_NUMBERS);
+  expect(t.told.length).toBe(0);
 });
 
 test("a survivor who comes while a turret fires draws its shots at the ticks the server fires them", () => {

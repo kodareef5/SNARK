@@ -2,7 +2,7 @@
 // the code under review.
 
 import { expect, test } from "bun:test";
-import { takeTeleports } from "../../client/core/teleport-load.ts";
+import { takeTeleports } from "../../client/core/teleport/told.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
 import { TP_BEGIN } from "../../shared/net/teleport.ts";
 import { goTo, onPad, pad, padCamp, stand } from "../fixtures/teleport.ts";

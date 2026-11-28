@@ -38,7 +38,7 @@ export const BALL_MS = 320;
  * Attachment). The flash is the blast's cube at this many metres across, for FLASH_MS (ours).
  */
 export const FLASH_MS = 50;
-const FLASH_SIZE = 0.14;
+export const FLASH_SIZE = 0.14;
 /** A bolt of light (ammo.bolt): its flash and its burst, in milliseconds and in metres across at a size of 1, and its tail's length. */
 export const BOLT_FLASH_MS = 80;
 export const BOLT_BURST_MS = 160;
@@ -131,7 +131,12 @@ interface Flying extends Flight {
   waits: number;
 }
 
-interface Tracer {
+/** Lines of shots drawn after the players' tracers, with the tracer's and the blast's meshes (-1 for none). */
+export interface ShotLines {
+  draw(ch: Characters, p: FramePacket, cam: Camera, tracer: number, blast: number, now: number): void;
+}
+
+export interface Tracer {
   x: number;
   y: number;
   z: number;
@@ -215,9 +220,8 @@ export class Shots {
   readonly tekImpacts: TekImpacts;
   /** The session's fields as this frame sees them, or null while it has none (fields-seen.ts). */
   fieldsSeen: FieldsSeen | null = null;
-  /** Mounts' tracers, kept by mounts-late.ts apart from the players' MAX_TRACERS: the first `mountCount`, each flashing at its start. */
-  readonly mountTracers: (Tracer & { born: number; far: number })[] = [];
-  mountCount = 0;
+  /** Mounts' tracers and flashes, which mounts-late.ts keeps apart from the players' MAX_TRACERS; null until it has come. */
+  mountLines: ShotLines | null = null;
 
   constructor(reg: Registry, pack?: Pack) {
     this.reg = reg;
@@ -972,10 +976,6 @@ export class Shots {
     }
     if (this.tracerMesh < 0) return;
     for (const t of this.tracers) if (!ch.loose(p, this.tracerMesh, t.x - cam.x, t.y - cam.y, t.z - cam.z, t.dx, t.dy, t.dz, t.length)) return;
-    for (let i = 0; i < this.mountCount; i++) {
-      const t = this.mountTracers[i]!, x = t.x - cam.x, y = t.y - cam.y, z = t.z - cam.z;
-      if (this.now - t.born < FLASH_MS && this.blastMesh >= 0 && !ch.loose(p, this.blastMesh, x, y, z, 0, 0, 1, FLASH_SIZE, FLASH_SIZE)) return;
-      if (this.now < t.until && !ch.loose(p, this.tracerMesh, x, y, z, t.dx, t.dy, t.dz, t.length)) return;
-    }
+    this.mountLines?.draw(ch, p, cam, this.tracerMesh, this.blastMesh, this.now);
   }
 }

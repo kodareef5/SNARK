@@ -2,7 +2,7 @@
 // one with a box open as she goes. Every count is taken before and after.
 
 import { expect, test } from "bun:test";
-import { takeTeleports } from "../../client/core/teleport-load.ts";
+import { takeTeleports } from "../../client/core/teleport/told.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { BOX_OPEN, BOX_SELF, CMD_MOVE, CMD_STRUCT, RESULT_OK } from "../../shared/net/protocol.ts";
 import { TP_BEGIN } from "../../shared/net/teleport.ts";

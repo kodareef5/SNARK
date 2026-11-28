@@ -4,7 +4,7 @@ import { copySkate, sameSkate, type SkateState } from "./skate-state.ts";
 
 import { flags } from "../codes.ts";
 import { BLOCK_SOFT_SPEED, blockOut, pushOut, turnFree } from "./blockers.ts";
-import { fieldBars, fieldOut, fieldPush, fieldRests, fieldSlide, type FieldSet } from "./field-set.ts";
+import type { FieldSet } from "./field-set.ts";
 import { TICK_RATE, WORLD_MAX_Y, WORLD_MIN_Y, YAW_UNITS } from "../coords.ts";
 import { PI, TAU, detAtan2, detCos, detSin } from "../math/scalar.ts";
 import { sortU32 } from "../sort.ts";
@@ -862,7 +862,8 @@ const LEVEL = 0.05;
  * else where the step began.
  */
 function fieldHeld(w: CollisionWorld, fs: FieldSet, b: Body, x: number, y: number, z: number, r: number, h: number): [number, number, number] {
-  if (fieldPush(fs, b.x, b.y, b.z, x, y, z, r, h) && !fieldBars(fs, b.x, b.y, b.z, fieldOut.x, fieldOut.y, fieldOut.z, r, h) && capsuleFree(w, fieldOut.x, fieldOut.y, fieldOut.z, r, h)) return [fieldOut.x, fieldOut.y, fieldOut.z];
+  const o = fs.out;
+  if (fs.push(b.x, b.y, b.z, x, y, z, r, h) && !fs.bars(b.x, b.y, b.z, o.x, o.y, o.z, r, h) && capsuleFree(w, o.x, o.y, o.z, r, h)) return [o.x, o.y, o.z];
   return [b.x, b.y, b.z];
 }
 
@@ -1186,12 +1187,13 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
       nz = blockOut.z < r ? r : blockOut.z > maxZ ? maxZ : blockOut.z;
     }
     // Shells it may not cross: set back on the shell, losing what of its speed went into it.
-    if (fs && fieldPush(fs, x, y, z, nx, ny, nz, r, height, walking ? slope : 0)) {
-      nx = fieldOut.x < r ? r : fieldOut.x > maxX ? maxX : fieldOut.x;
-      ny = fieldOut.y;
-      nz = fieldOut.z < r ? r : fieldOut.z > maxZ ? maxZ : fieldOut.z;
-      fieldSlide(vx, vy, vz);
-      [vx, vy, vz] = [fieldOut.vx, fieldOut.vy, fieldOut.vz];
+    if (fs && fs.push(x, y, z, nx, ny, nz, r, height, walking ? slope : 0)) {
+      const o = fs.out;
+      nx = o.x < r ? r : o.x > maxX ? maxX : o.x;
+      ny = o.y;
+      nz = o.z < r ? r : o.z > maxZ ? maxZ : o.z;
+      fs.slide(vx, vy, vz);
+      [vx, vy, vz] = [o.vx, o.vy, o.vz];
     }
     // Where the shells left it: if nothing moves it after, the step's own test of them is asked already.
     const fx = nx, fy = ny, fz = nz;
@@ -1401,7 +1403,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     const ddx = nx - x;
     const ddz = nz - z;
     const ddy = ny - y;
-    if (ddx * ddx + ddz * ddz > maxSide2 || ddy > maxRise || ddy < -maxRise || (clear ? nx < 0 || nz < 0 || nx > hf.sizeX || nz > hf.sizeZ || ny < h - SKIN : !capsuleFree(w, Math.fround(nx), Math.fround(ny), Math.fround(nz), r, height)) || (fs && (nx !== fx || ny !== fy || nz !== fz) && fieldBars(fs, x, y, z, Math.fround(nx), Math.fround(ny), Math.fround(nz), r, height))) {
+    if (ddx * ddx + ddz * ddz > maxSide2 || ddy > maxRise || ddy < -maxRise || (clear ? nx < 0 || nz < 0 || nx > hf.sizeX || nz > hf.sizeZ || ny < h - SKIN : !capsuleFree(w, Math.fround(nx), Math.fround(ny), Math.fround(nz), r, height)) || (fs && (nx !== fx || ny !== fy || nz !== fz) && fs.bars(x, y, z, Math.fround(nx), Math.fround(ny), Math.fround(nz), r, height))) {
       vx = 0;
       vz = 0;
       if (vy > 0) vy = 0;
@@ -1433,7 +1435,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
       if (fallsTo < low) lowest = fallsTo;
     }
     // A shell's cap it may not cross is ground to stand on.
-    const cap = fs ? fieldRests(fs, x, y, z, r, height, walking ? lowest : y - GROUND_PROBE, slope) : NaN;
+    const cap = fs ? fs.rests(x, y, z, r, height, walking ? lowest : y - GROUND_PROBE, slope) : NaN;
     if (cap >= under) {
       y = cap;
       grounded = true;
@@ -1463,7 +1465,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   }
   if (grounded && !wasGrounded) stepOut.landSpeed = fall;
   // Whatever moved it after its substeps (following the ground down, settling) never takes it across a shell.
-  if (fs && fieldBars(fs, b.x, b.y, b.z, x, y, z, r, height)) {
+  if (fs && fs.bars(b.x, b.y, b.z, x, y, z, r, height)) {
     [x, y, z] = fieldHeld(w, fs, b, x, y, z, r, height);
     if (x === b.x && y === b.y && z === b.z) vx = vy = vz = 0;
   }
@@ -1642,10 +1644,11 @@ function stepSwim(w: CollisionWorld, b: Body, moveX: number, moveZ: number, yaw:
       }
     }
 
-    if (fs && fieldPush(fs, x, y, z, nx, ny, nz, r, p.height)) {
-      [nx, ny, nz] = [fieldOut.x, fieldOut.y, fieldOut.z];
-      fieldSlide(vx, vy, vz);
-      [vx, vy, vz] = [fieldOut.vx, fieldOut.vy, fieldOut.vz];
+    if (fs && fs.push(x, y, z, nx, ny, nz, r, p.height)) {
+      const o = fs.out;
+      [nx, ny, nz] = [o.x, o.y, o.z];
+      fs.slide(vx, vy, vz);
+      [vx, vy, vz] = [o.vx, o.vy, o.vz];
     }
     for (let iter = 0; iter < RESOLVE_ITERATIONS; iter++) {
       let moved = false;
@@ -1674,7 +1677,7 @@ function stepSwim(w: CollisionWorld, b: Body, moveX: number, moveZ: number, yaw:
     const ddx = nx - x;
     const ddz = nz - z;
     const ddy = ny - y;
-    if (ddx * ddx + ddz * ddz > maxSide2 || ddy > maxRise || ddy < -maxRise || !capsuleFree(w, nx, ny, nz, r, p.height) || (fs && fieldBars(fs, x, y, z, nx, ny, nz, r, p.height))) {
+    if (ddx * ddx + ddz * ddz > maxSide2 || ddy > maxRise || ddy < -maxRise || !capsuleFree(w, nx, ny, nz, r, p.height) || (fs && fs.bars(x, y, z, nx, ny, nz, r, p.height))) {
       vx = 0;
       vy = 0;
       vz = 0;
@@ -1939,10 +1942,11 @@ function flyThrough(w: CollisionWorld, b: Body, vx: number, vy: number, vz: numb
       ny = y < floor ? y : floor;
       if (vy < 0) vy = 0;
     }
-    if (fs && fieldPush(fs, x, y, z, nx, ny, nz, r, height)) {
-      [nx, ny, nz] = [fieldOut.x, fieldOut.y, fieldOut.z];
-      fieldSlide(vx, vy, vz);
-      [vx, vy, vz] = [fieldOut.vx, fieldOut.vy, fieldOut.vz];
+    if (fs && fs.push(x, y, z, nx, ny, nz, r, height)) {
+      const o = fs.out;
+      [nx, ny, nz] = [o.x, o.y, o.z];
+      fs.slide(vx, vy, vz);
+      [vx, vy, vz] = [o.vx, o.vy, o.vz];
     }
     for (let iter = 0; iter < RESOLVE_ITERATIONS; iter++) {
       let moved = false;
@@ -1967,7 +1971,7 @@ function flyThrough(w: CollisionWorld, b: Body, vx: number, vy: number, vz: numb
     const ddx = nx - x;
     const ddz = nz - z;
     const ddy = ny - y;
-    if (ddx * ddx + ddz * ddz > maxSide2 || ddy > maxRise || ddy < -maxRise || !capsuleFree(w, nx, ny, nz, r, height) || (fs && fieldBars(fs, x, y, z, nx, ny, nz, r, height))) {
+    if (ddx * ddx + ddz * ddz > maxSide2 || ddy > maxRise || ddy < -maxRise || !capsuleFree(w, nx, ny, nz, r, height) || (fs && fs.bars(x, y, z, nx, ny, nz, r, height))) {
       vx = 0;
       vy = 0;
       vz = 0;

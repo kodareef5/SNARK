@@ -19,7 +19,7 @@ import { encodePng } from "./png.ts";
 import { Rasterizer } from "./raster.ts";
 import { drawUi } from "./ui.ts";
 import type { FramePacket } from "../../client/core/render/packet.ts";
-import { takeTeleports } from "../../client/core/teleport-load.ts";
+import { takeTeleports } from "../../client/core/teleport/told.ts";
 import { corePack } from "../../tests/fixtures/pack.ts";
 import "../../client/core/teleport-late.ts";
 import { goTo, onPad, pad, padCamp, stand } from "../../tests/fixtures/teleport.ts";

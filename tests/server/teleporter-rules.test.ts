@@ -8,7 +8,7 @@ import { CMD_STRUCT, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol
 import { STRUCT_LIGHT } from "../../shared/world/upkeep.ts";
 import { setDown, useDevice } from "../fixtures/device-kinds.ts";
 import { ACT_PUBLIC, PIECE, destinations, goTo, onPad, pad, padCamp, panelOf, stand } from "../fixtures/teleport.ts";
-import { takeTeleports } from "../../client/core/teleport-load.ts";
+import { takeTeleports } from "../../client/core/teleport/told.ts";
 import { TP_BEGIN } from "../../shared/net/teleport.ts";
 import { OPERATOR } from "../../server/acts.ts";
 import type { Harness } from "../fixtures/net.ts";

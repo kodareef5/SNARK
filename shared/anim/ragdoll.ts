@@ -15,7 +15,7 @@ import { chunkAt, mapSizeX, mapSizeZ } from "../coords.ts";
 import { detAtan2, detCos, detSin, len3 } from "../math/scalar.ts";
 import { quatMul, quatNormalize, quatRotate, quatUnrotate } from "../math/quat.ts";
 import type { CollisionWorld } from "../world/collide.ts";
-import { fieldOut, fieldPush, type FieldSet } from "../sim/field-set.ts";
+import type { FieldSet } from "../sim/field-set.ts";
 import { capsuleHull, hullPush } from "../world/convex.ts";
 import { frame, frameOf } from "../world/frame.ts";
 import type { Heightfield } from "../world/heightfield.ts";
@@ -1550,9 +1550,9 @@ export class Ragdoll {
   /** Holds body `i` to the shells it may not cross (shared/sim/field-set.ts), as a ball about its middle. */
   private shells(fs: FieldSet, i: number): void {
     const r = this.rad[i]!, x = this.x, px = this.px, o = i * 3;
-    if (!fieldPush(fs, px[o]!, px[o + 1]! - r, px[o + 2]!, x[o]!, x[o + 1]! - r, x[o + 2]!, r, r + r)) return;
+    if (!fs.push(px[o]!, px[o + 1]! - r, px[o + 2]!, x[o]!, x[o + 1]! - r, x[o + 2]!, r, r + r)) return;
     this.touched = true;
-    this.push(i, 0, 0, 0, fieldOut.x - x[o]!, fieldOut.y + r - x[o + 1]!, fieldOut.z - x[o + 2]!);
+    this.push(i, 0, 0, 0, fs.out.x - x[o]!, fs.out.y + r - x[o + 1]!, fs.out.z - x[o + 2]!);
   }
 
   /** Pushes body `i` out of the ground at points along its own or an attached capsule. */

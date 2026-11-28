@@ -4,7 +4,8 @@
 import { expect, test } from "bun:test";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { fired, turret, turretCamp } from "../fixtures/turrets.ts";
-import { mountsTold, ROW_NUMBERS } from "../../client/core/mounts-load.ts";
+import { mountsTold } from "../../client/core/mounts-load.ts";
+import { ROW_NUMBERS, takeRows } from "../../client/core/mounts-told.ts";
 import tekshield from "../../modules/tekshield.ts";
 import { setDown } from "../fixtures/device-kinds.ts";
 import { id, put, record, survivor } from "../kit/kit.ts";
@@ -91,9 +92,9 @@ function rate(mode: "safe" | "none"): { rounds: number; casts: number; rows: num
   const m = h.host.mounts, f0 = fired(h, t), c0 = m.casts;
   let rows = 0;
   for (let k = 0; k < 20; k++) {
-    mountsTold(ada).rows.length = 0;
+    mountsTold(ada).told.length = 0;
     h.run(1000);
-    rows += mountsTold(ada).rows.length / ROW_NUMBERS;
+    rows += takeRows(ada, []).length / ROW_NUMBERS;
   }
   return { rounds: (fired(h, t) - f0) / 20, casts: (m.casts - c0) / 20, rows: rows / 20 };
 }

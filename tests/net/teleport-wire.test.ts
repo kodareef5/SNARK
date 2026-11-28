@@ -2,7 +2,7 @@
 // draws a traveller between the two pads.
 
 import { expect, test } from "bun:test";
-import { takeTeleports } from "../../client/core/teleport-load.ts";
+import { takeTeleports } from "../../client/core/teleport/told.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
 import {

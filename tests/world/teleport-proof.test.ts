@@ -2,7 +2,7 @@
 // are named, and nothing is lost on a raised pad nobody is near or across a restart.
 
 import { expect, test } from "bun:test";
-import { takeTeleports } from "../../client/core/teleport-load.ts";
+import { takeTeleports } from "../../client/core/teleport/told.ts";
 import { CARRY_PICK_UP, CMD_CARRY, RESULT_OK } from "../../shared/net/protocol.ts";
 import { TP_BEGIN, TP_CANCEL } from "../../shared/net/teleport.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";

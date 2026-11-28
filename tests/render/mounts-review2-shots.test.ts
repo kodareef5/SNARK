@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { BTN_PRONE, STANCE_PRONE, stanceEye } from "../../shared/sim/character.ts";
 import { pilot, pos, survivor } from "../kit/kit.ts";
 import { MountView } from "../fixtures/mount-view.ts";
+import { linesOf } from "../../client/core/mounts-late.ts";
 import { turret, turretCamp } from "../fixtures/turrets.ts";
 
 test("a watcher draws the shots of a turret that begins firing while it watches", () => {
@@ -40,8 +41,8 @@ test("a watcher's turret tracers run to the height the server aims at a prone su
   const ends: number[] = [];
   h.run(3000, (now) => {
     view.step(now);
-    const ring = view.shots.mountTracers;
-    for (let i = 0; i < view.shots.mountCount; i++) {
+    const lines = linesOf(view.shots), ring = lines.ring;
+    for (let i = 0; i < lines.count; i++) {
       const t = ring[i]!;
       if (t.born !== now || !(t.length > 0)) continue;
       const b = pos(h, bob), flat = t.dx * t.dx + t.dz * t.dz;

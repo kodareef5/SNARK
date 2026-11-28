@@ -5,7 +5,7 @@ import { expect, test } from "bun:test";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
 import { useDevice } from "../fixtures/device-kinds.ts";
 import { ACT_PUBLIC, PIECE, goTo, name, onPad, pad, padCamp, stand } from "../fixtures/teleport.ts";
-import { takeTeleports } from "../../client/core/teleport-load.ts";
+import { takeTeleports } from "../../client/core/teleport/told.ts";
 import { TP_BEGIN } from "../../shared/net/teleport.ts";
 import { pos, put, record, ride, survivor, tame, until } from "../kit/kit.ts";
 

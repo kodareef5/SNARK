@@ -7,7 +7,7 @@ import { DEVICE_CLOSE, ROW_BUTTON, ROW_CHOICE, ROW_INPUT, ROW_LIST, ROW_NUMBER, 
 import { CMD_STRUCT, RESULT_OK } from "../../../shared/net/protocol.ts";
 import { DEVICE_TEXT_BYTES } from "../../../shared/world/upkeep.ts";
 import { PANEL_BANDS, takePanel } from "../device-panel-load.ts";
-import { mountsTold } from "../mounts-load.ts";
+import { openMount } from "../mounts-told.ts";
 import type { ClientSession } from "../session.ts";
 import { K_BUTTON, K_INPUT, K_PANEL, fitText, lineHeight, wrapText, type UiFrame, type UiNode } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
@@ -211,7 +211,7 @@ export class DevicePanel implements Screen {
   }
 
   build(f: UiFrame, c: ScreenCtx): void {
-    const own = c.session ? mountsTold(c.session).own : null;
+    const own = c.session ? openMount(c.session) : null;
     this.mount = this.panel && own && own.ref === this.panel.ref ? mountLine(own) : "";
     if (this.panel) this.draw(f, this.panel, c.inputDevice === 2, c.focus);
   }

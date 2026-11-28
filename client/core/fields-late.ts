@@ -2,10 +2,9 @@
 // it up front. A session's table is the server's to the bit, so its own body is moved against the shells as the server
 // moves it.
 
-import { fieldRadiusOf } from "../../shared/sim/vehicle-body.ts";
 import { BitReader } from "../../shared/net/codec.ts";
 import { readFields } from "../../shared/net/fields.ts";
-import type { FieldSet } from "../../shared/sim/field-set.ts";
+import { fieldRadiusOf, type FieldSet } from "../../shared/sim/field-set.ts";
 import { FieldStanding, Fields, bodyFields } from "../../shared/sim/fields.ts";
 import { FIELDS_CODE, type SessionFields } from "./fields-load.ts";
 import type { ClientSession } from "./session.ts";

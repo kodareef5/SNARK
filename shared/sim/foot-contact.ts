@@ -3,7 +3,6 @@
 // the body's step and the page predicting the body after its own, so both meet the same solid to the bit and a vehicle
 // that stands costs no correction. What a vehicle does in its own step is the server's sweep (server/vehicle-contacts.ts),
 // which the page learns of from the next snapshot.
-import { fieldBars } from "./field-set.ts";
 import { len3 } from "../math/scalar.ts";
 import type { Registry } from "../content/registry.ts";
 import { CAPSULE_EXTENT, VehiclePairQueries } from "../world/vehicle-pair.ts";
@@ -124,7 +123,7 @@ export class FootContacts {
     if (!met) return false;
     // A vehicle never sets a body across a shell it may not cross: it keeps where its own step left it.
     const fs = this.world.fields;
-    if (fs && fieldBars(fs, before.x, before.y, before.z, to.x, to.y, to.z, r, h)) return false;
+    if (fs && fs.bars(before.x, before.y, before.z, to.x, to.y, to.z, r, h)) return false;
     b.x = Math.fround(to.x); b.y = Math.fround(to.y); b.z = Math.fround(to.z);
     b.vx = Math.fround(to.vx); b.vy = Math.fround(to.vy); b.vz = Math.fround(to.vz);
     if (b.vy > .01) b.grounded = false;

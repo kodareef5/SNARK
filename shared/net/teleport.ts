@@ -9,11 +9,9 @@
 // - cancel: why u8 (TP_WHY_*).
 
 import { utf8Length, fitBytes, type BitReader, type BitWriter } from "./codec.ts";
+import { TP_BEGIN, TP_CANCEL, TP_GO, TP_LOCK, TP_MOST, readTeleportHead, type TeleportHead } from "./teleport-head.ts";
 
-export const TP_BEGIN = 0;
-export const TP_LOCK = 1;
-export const TP_GO = 2;
-export const TP_CANCEL = 3;
+export { TP_BEGIN, TP_CANCEL, TP_GO, TP_LOCK, TP_MOST, readTeleportHead } from "./teleport-head.ts";
 
 /** A begin's look: the whole show; only the cut (an admin's move); the leaving half alone (cluster travel, whose far end
  * is on another server); the arriving half alone (one come from another server, its `from` unused). */
@@ -24,8 +22,6 @@ export const TP_LOOK_ARRIVE = 3;
 
 /** Ticks before the move that the bodies are locked. */
 export const TP_LOCK_TICKS = 18;
-/** The most bodies a lock lists. */
-export const TP_MOST = 255;
 export const TP_NAME_BYTES = 32;
 
 /** Why a teleport stopped: asked, a pad gone or unpowered, its starter gone, off or hurt, the far side blocked, refused. */
@@ -46,12 +42,7 @@ export interface TeleportEnd {
 }
 
 /** A message as read. Only the fields of its op are meaningful. */
-export interface TeleportMessage {
-  op: number;
-  id: number;
-  look: number;
-  /** The tick of the move. */
-  at: number;
+export interface TeleportMessage extends TeleportHead {
   charge: number;
   /** Bodies on the pad at begin, for the HUD. */
   count: number;
@@ -59,10 +50,6 @@ export interface TeleportMessage {
   readonly from: TeleportEnd;
   readonly to: TeleportEnd;
   name: string;
-  /** Entity indexes, ascending (lock), and whether each went (go). */
-  readonly ids: number[];
-  readonly went: boolean[];
-  why: number;
 }
 
 export function teleportMessage(): TeleportMessage {
@@ -127,28 +114,14 @@ export function writeTeleportCancel(w: BitWriter, id: number, why: number): void
 
 /** Reads one message into `m`. False for one that ran short or broke a cap. */
 export function readTeleport(r: BitReader, m: TeleportMessage): boolean {
-  m.op = r.bits(2);
-  m.id = r.varint();
-  m.ids.length = 0;
-  m.went.length = 0;
+  if (!readTeleportHead(r, m)) return false;
   if (m.op === TP_BEGIN) {
-    m.look = r.bits(2);
-    m.at = r.u32();
     m.charge = r.varint();
     m.count = r.u8();
     m.radius = r.u8();
     readEnd(r, m.from);
     readEnd(r, m.to);
     m.name = r.string(TP_NAME_BYTES);
-  } else if (m.op === TP_LOCK) {
-    const n = r.varint();
-    if (n > TP_MOST) return false;
-    let at = 0;
-    for (let i = 0; i < n && !r.overflow; i++) m.ids.push((at += r.varint()));
-  } else if (m.op === TP_GO) {
-    const n = r.varint();
-    if (n > TP_MOST) return false;
-    for (let i = 0; i < n && !r.overflow; i++) m.went.push(r.bool());
-  } else m.why = r.u8();
+  }
   return !r.overflow;
 }

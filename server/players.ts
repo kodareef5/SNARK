@@ -2,7 +2,7 @@
 // tick the input for that tick steps the session's body, or the creature or vehicle it drives, then its action and its aim;
 // and its commands run, a few a tick, through the table the systems fill with `handle`.
 
-import { fieldRadiusOf } from "../shared/sim/vehicle-body.ts";
+import { fieldRadiusOf } from "../shared/sim/field-set.ts";
 import { TICK_DT, TICK_RATE, chunkAt } from "../shared/coords.ts";
 import type { BitReader } from "../shared/net/codec.ts";
 import { IMPALE_SLOT } from "../shared/sim/seats.ts";

@@ -18,13 +18,37 @@ import { MOUNT_EMPTY, MOUNT_FIRING, MOUNT_HOLDING, MOUNT_IDLE, SHOT_UNITS, perio
 import { MAX_VIEW } from "../../shared/net/view.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
 import type { AppFrame, FramePart } from "./frame.ts";
-import { MOUNTS_CODE, MOUNTS_NEAR, ROW_NUMBERS, mountsTold, type MountsApp } from "./mounts-load.ts";
+import { MOUNTS_CODE, MOUNTS_NEAR, type MountsApp } from "./mounts-load.ts";
+import { ROW_NUMBERS, takeRows } from "./mounts-told.ts";
 import { MountPass, pivotOf } from "./render/passes/mounts.ts";
 import type { Scene } from "./render/scene.ts";
-import { FLASH_MS, TRACER_MS } from "./shots.ts";
+import { FLASH_MS, FLASH_SIZE, TRACER_MS, type ShotLines, type Tracer } from "./shots.ts";
+import type { Camera } from "./render/camera.ts";
+import type { Characters } from "./render/characters.ts";
+import type { FramePacket } from "./render/packet.ts";
+import type { Shots } from "./shots.ts";
 import type { ClientSession, RemoteSample } from "./session.ts";
 import { MountSounds, type MountsHeard } from "./sound/mounts.ts";
 import type { Sounds } from "./sound/sounds.ts";
+
+/** Mounts' tracers, kept apart from the players' MAX_TRACERS: the first `count`, each flashing at its start. */
+export class MountLines implements ShotLines {
+  readonly ring: (Tracer & { born: number; far: number })[] = [];
+  count = 0;
+
+  draw(ch: Characters, p: FramePacket, cam: Camera, tracer: number, blast: number, now: number): void {
+    for (let i = 0; i < this.count; i++) {
+      const t = this.ring[i]!, x = t.x - cam.x, y = t.y - cam.y, z = t.z - cam.z;
+      if (now - t.born < FLASH_MS && blast >= 0 && !ch.loose(p, blast, x, y, z, 0, 0, 1, FLASH_SIZE, FLASH_SIZE)) return;
+      if (now < t.until && !ch.loose(p, tracer, x, y, z, t.dx, t.dy, t.dz, t.length)) return;
+    }
+  }
+}
+
+/** The mounts' lines a scene's shots draw, made the first time they are asked for. */
+export function linesOf(shots: Shots): MountLines {
+  return (shots.mountLines ??= new MountLines()) as MountLines;
+}
 
 /** Tracers of mounts' shots kept at once, by tier: low poly, medium, high, ultra. */
 export const MOUNT_LINES = { lowpoly: 8, medium: 16, high: 24, ultra: 32 } as const;
@@ -119,6 +143,8 @@ export class MountsLate implements FramePart, MountsHeard {
   private facets: (MountFacet | null)[] = [];
   private fires: (Fires | null)[] = [];
   private readonly passes = new WeakMap<Scene, MountPass>();
+  /** The rows read this frame, ROW_NUMBERS each (mounts-told.ts). */
+  private readonly rowsTold: number[] = [];
   private heard: Sounds | null = null;
   private lastMs = -1;
   /** The remote bodies by entity index: an open table of keys and their places in the sample. */
@@ -191,7 +217,7 @@ export class MountsLate implements FramePart, MountsHeard {
 
   /** The rows told since the last frame, each to its mount. */
   take(s: ClientSession, shown: number, now: number): void {
-    const t = mountsTold(s), rows = t.rows;
+    const rows = takeRows(s, this.rowsTold);
     for (let i = 0; i < rows.length; i += ROW_NUMBERS) {
       const tick = rows[i]!, rate = rows[i + 1]!, ref = rows[i + 2]!, state = rows[i + 3]!, target = rows[i + 4]!, since = rows[i + 5]!;
       let m = this.mounts.get(ref);
@@ -381,15 +407,15 @@ export class MountsLate implements FramePart, MountsHeard {
 
   /** The place in the mounts' ring for a shot from (x, y, z), the nearest the eye being kept; -1 where it is not kept. */
   private slot(f: AppFrame, x: number, y: number, z: number): number {
-    const shots = f.scene.shots!, ring = shots.mountTracers, cam = f.cam;
+    const shots = linesOf(f.scene.shots!), ring = shots.ring, cam = f.cam;
     const far = (x - cam.x) ** 2 + (y - cam.y) ** 2 + (z - cam.z) ** 2;
     this.far = far;
-    if (shots.mountCount < MOUNT_LINES[f.scene.assets.tier.name]) {
-      if (shots.mountCount === ring.length) ring.push({ x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, length: 0, until: 0, born: 0, far: 0 });
-      return shots.mountCount++;
+    if (shots.count < MOUNT_LINES[f.scene.assets.tier.name]) {
+      if (shots.count === ring.length) ring.push({ x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, length: 0, until: 0, born: 0, far: 0 });
+      return shots.count++;
     }
     let at = -1, worst = far;
-    for (let i = 0; i < shots.mountCount; i++) if (ring[i]!.far > worst) {
+    for (let i = 0; i < shots.count; i++) if (ring[i]!.far > worst) {
       worst = ring[i]!.far;
       at = i;
     }
@@ -398,7 +424,7 @@ export class MountsLate implements FramePart, MountsHeard {
 
   /** A shot's flash at (x, y, z) and its tracer `length` metres along `d`, at place `at` of the mounts' ring. */
   private line(f: AppFrame, at: number, x: number, y: number, z: number, d: readonly number[], length: number, now: number): void {
-    const t = f.scene.shots!.mountTracers[at]!;
+    const t = linesOf(f.scene.shots!).ring[at]!;
     t.x = x;
     t.y = y;
     t.z = z;
@@ -415,11 +441,11 @@ export class MountsLate implements FramePart, MountsHeard {
   private lines(f: AppFrame, now: number): void {
     const shots = f.scene.shots;
     if (!shots) return;
-    const ring = shots.mountTracers;
-    for (let i = shots.mountCount - 1; i >= 0; i--) {
+    const lines = linesOf(shots), ring = lines.ring;
+    for (let i = lines.count - 1; i >= 0; i--) {
       const t = ring[i]!;
       if (now < t.until || now - t.born < FLASH_MS) continue;
-      const last = --shots.mountCount;
+      const last = --lines.count;
       ring[i] = ring[last]!;
       ring[last] = t;
     }

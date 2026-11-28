@@ -10,7 +10,7 @@ import type { HudModel } from "../hud.ts";
 import { TeleportPass } from "../render/passes/teleports.ts";
 import type { Scene } from "../render/scene.ts";
 import type { Sounds } from "../sound/sounds.ts";
-import { takeTeleports } from "../teleport-load.ts";
+import { takeTeleports } from "./told.ts";
 import { K_BAR, K_PANEL, textWidth, type UiFrame } from "../ui/nodes.ts";
 import { S_DARK, S_HUD_CAPTION, S_HUD_HIT, S_OXYGEN, S_VIGNETTE } from "../ui/style.ts";
 import { TeleportHearing } from "./hearing.ts";

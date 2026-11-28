@@ -1,8 +1,7 @@
 // Where a body may be put, and where one found inside something is set. Nodes join the collision world only round players, so a
 // place is also tested against the nodes the map puts in chunks nobody has loaded, as they stand.
 
-import { fieldAcross, fieldHullBars, type FieldSet } from "../shared/sim/field-set.ts";
-import { fieldRadiusOf, hullShape } from "../shared/sim/vehicle-body.ts";
+import { fieldRadiusOf, hullShape, type FieldSet } from "../shared/sim/field-set.ts";
 import type { FieldStanding } from "../shared/sim/fields.ts";
 import { FIELD_BAR_IN, FIELD_BAR_OUT, FIELD_STOP_IN, FIELD_STOP_OUT } from "../shared/sim/field-flags.ts";
 import { CHUNK_SIZE, chunkCount, chunkCx, chunkCz, type MapDims } from "../shared/coords.ts";
@@ -126,7 +125,7 @@ export function shellBetween(world: ServerWorld, x0: number, y0: number, z0: num
   const mx = (x0 + x1) * 0.5, my = (y0 + y1) * 0.5 + h * 0.5, mz = (z0 + z1) * 0.5;
   const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
   const set = t.gather(mx, my, mz, Math.sqrt(dx * dx + dy * dy + dz * dz) * 0.5 + h + r + 1, world.tick, team, standing);
-  return set !== null && fieldAcross(set, x0, y0, z0, x1, y1, z1, r, h);
+  return set !== null && set.across(x0, y0, z0, x1, y1, z1, r, h);
 }
 
 /**
@@ -196,7 +195,7 @@ export function movedAcross(world: ServerWorld, e: number, x: number, y: number,
   const { r, half } = hullShape(def), v = ents.vrow[e]!;
   const qx = ents.vehicleQx[v]!, qy = ents.vehicleQy[v]!, qz = ents.vehicleQz[v]!, qw = ents.vehicleQw[v]!;
   const fx = 2 * (qx * qz + qw * qy) * half, fy = 2 * (qy * qz - qw * qx) * half, fz = (1 - 2 * (qx * qx + qy * qy)) * half;
-  return fieldHullBars(set, x0 - fx, y0 - fy, z0 - fz, x0 + fx, y0 + fy, z0 + fz, x - fx, y - fy, z - fz, x + fx, y + fy, z + fz, r);
+  return set.hullBars(x0 - fx, y0 - fy, z0 - fz, x0 + fx, y0 + fy, z0 + fz, x - fx, y - fy, z - fz, x + fx, y + fy, z + fz, r);
 }
 
 /** Metres from a body that freePlace tries places at, finely at first. */

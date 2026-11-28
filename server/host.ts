@@ -1,5 +1,4 @@
 import { SurvivorActivity } from "./survivor-activity.ts";
-import { fieldRadiusOf } from "../shared/sim/vehicle-body.ts";
 import { bodyFields } from "../shared/sim/fields.ts";
 import { SurvivorIds, idText } from "./survivor-ids.ts";
 // The jet's family code, which a browser fetches late (shared/sim/families.ts JET_FAMILY): the server has it from the start.
@@ -23,7 +22,7 @@ import { Genome } from "../shared/sim/genome.ts";
 import { Build } from "./build.ts";
 import { Devices } from "./devices.ts";
 import { TRAVEL_SHOW_TICKS, Teleports } from "./teleport.ts";
-import { FieldSet, fieldAcross, fieldOut, fieldPush } from "../shared/sim/field-set.ts";
+import { FieldSet, fieldOut, fieldRadiusOf } from "../shared/sim/field-set.ts";
 import { FIELD_SAVE_EVERY, FieldEngine } from "./fields.ts";
 import { Mounts } from "./mounts.ts";
 import { Plans } from "./plans.ts";
@@ -1477,9 +1476,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
         const near = table.gather(x, y + h * 0.5, z, h + r + 1, tick, pass, standing);
         if (near) for (let k = 0; k < near.n; k++) take(near.id[k]!);
       }
-      if (set.n === 0 || !fieldAcross(set, x0, y0, z0, x1, y1, z1, r, h)) return false;
+      if (set.n === 0 || !set.across(x0, y0, z0, x1, y1, z1, r, h)) return false;
       // Where it would cross, the nearest place on the shell's own side, as a step is set back.
-      if (!out || !fieldPush(set, x0, y0, z0, x1, y1, z1, r, h)) return true;
+      if (!out || !set.push(x0, y0, z0, x1, y1, z1, r, h)) return true;
       [out[0], out[1], out[2]] = [fieldOut.x, fieldOut.y, fieldOut.z];
       return true;
     },

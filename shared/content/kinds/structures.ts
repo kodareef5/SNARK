@@ -14,6 +14,7 @@ import { materialsById } from "./materials.ts";
 import { MAX_STRUCTURE_HALF, PIECE_ROLES, shapeHalf, shapesById, type ShapeDef } from "./shapes.ts";
 import { STATION_FIELDS, fuelFaults, type StationFields } from "./stations.ts";
 import { faceFault, type ScreenFace } from "../../video/face.ts";
+import { deviceFaults } from "./device-faults.ts";
 
 /** The types of screen a structure may carry: every type but the Vegas ball's. */
 const SCREEN_PROPS: readonly string[] = ["billboard", "tv", "laptop"];
@@ -279,27 +280,6 @@ function motionFaults(d: StructureDef): string[] {
   return out;
 }
 
-function deviceFaults(d: StructureDef): string[] {
-  const v = d.device!, out: string[] = [];
-  if (typeof v.use !== "string" || v.use.length < 1 || v.use.length > 24) out.push(`${d.id}: a device's use word is 1 to 24 characters`);
-  if (v.clear !== undefined && !(v.clear.radius > 0 && v.clear.radius <= 32 && v.clear.height > 0 && v.clear.height <= 32)) out.push(`${d.id}: a device keeps clear a cylinder more than 0 and at most 32 m across and high`);
-  return out;
-}
-
-function mountFaults(d: StructureDef): string[] {
-  const m = d.mount!, out: string[] = [];
-  const near = (v: unknown): boolean => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Math.abs(x) <= MAX_STRUCTURE_HALF);
-  if (typeof m.weapon !== "string" || typeof m.ammo !== "string") out.push(`${d.id}: a mount names its weapon and its ammunition`);
-  if (!(Number.isInteger(m.period * 16) && m.period >= 1 && m.period <= 3600)) out.push(`${d.id}: a mount fires every 1 to 3600 ticks, in sixteenths`);
-  if (!(Number.isInteger(m.rounds) && m.rounds >= 1 && m.rounds <= 1000)) out.push(`${d.id}: a mount spends 1 to 1000 items a shot`);
-  if (!near(m.pivot) || !near(m.muzzle)) out.push(`${d.id}: a mount's pivot and muzzle are within ${MAX_STRUCTURE_HALF} m of its middle`);
-  if (typeof m.head !== "string" || !ID.test(m.head)) out.push(`${d.id}: a mount's head is a mesh`);
-  if (!(m.turn > 0 && m.turn <= 100)) out.push(`${d.id}: a mount's head turns more than 0 and at most 100 radians a second`);
-  if (typeof m.intercepts !== "boolean") out.push(`${d.id}: a mount says whether it shoots rockets down`);
-  if (m.blast !== undefined && !(m.blast.radius > 0 && m.blast.radius <= 50 && m.blast.damage > 0)) out.push(`${d.id}: a mount's blast reaches more than 0 and at most 50 m, and harms`);
-  return out;
-}
-
 const columns = (n: number) => ({
   /** Per structure: the multiplier on each DMG_ type, from its material. Null for everything else, and for a structure nothing harms. */
   structTakes: list<Float32Array>(n),
@@ -435,9 +415,7 @@ export const structures: Kind<StructureDef, ReturnType<typeof columns>> = {
       else if (v.rungs.some((r) => !Array.isArray(r?.gives) || r.gives.some((y: { count?: number }) => !(Number.isInteger(y?.count) && y.count! > 0)))) errors.push(`${d.id}: a rung gives whole numbers of items, more than 0`);
     }
     if (d.keeps !== undefined) positive(d, "keeps", d.keeps, 1000);
-    if (d.device !== undefined) errors.push(...deviceFaults(d));
-    if (d.powers !== undefined && !(d.powers.radius > 0 && d.powers.radius <= 1000 && d.lights !== undefined)) errors.push(`${d.id}: powers is a station that lights, reaching more than 0 and at most 1000 m`);
-    if (d.mount !== undefined) errors.push(...mountFaults(d));
+    errors.push(...deviceFaults(d));
     drawnFaults(d, cx);
   },
   survey({ input, errors }) {

@@ -1,59 +1,50 @@
-// Turrets' code comes in a file of its own (mounts-late.ts), fetched the first time a session is told a mount is not
-// idle, a turret stands within MOUNTS_NEAR of its body, or one is held to be set down. Until then the rows each session
-// is told (S_MOUNTS) are kept here, and its open turret's numbers (OWN_MOUNT) for the device panel.
+// Turrets' code comes in a file of its own (mounts-late.ts), fetched the first time a session is told of a mount, a turret
+// stands within MOUNTS_NEAR of its body, or one is held to be set down. Until then the messages each session is told
+// (S_MOUNTS) are kept here as their bytes, and its open turret's (OWN_MOUNT) for the device panel; mounts-told.ts reads them.
 
 import { CHUNK_SIZE } from "../../shared/coords.ts";
-import { mountRow, mountsHead, ownMount, readMountRow, readMountsHead, readOwnMount } from "../../shared/net/mounts.ts";
 import { OWN_MOUNT, S_MOUNTS } from "../../shared/net/protocol.ts";
 import type { AppFrame, FramePart } from "./frame.ts";
 import { messages, ownKinds } from "./readers.ts";
 import type { ClientSession } from "./session.ts";
 import type { Sounds } from "./sound/sounds.ts";
 
-/** Numbers a row is kept by: the message's tick, the rate in 256ths, the ref, the state, the target, the sixteenths since. */
-export const ROW_NUMBERS = 6;
-/** Rows kept for the late code at most; past them the oldest go. */
-const ROWS_MOST = 1024 * ROW_NUMBERS;
+/** Messages kept for the late code at most, 64 rows each; past them the oldest go. */
+const KEPT = 16;
 /** Metres from the body within which a turret standing asks for the code: the server tells rows this far (MOUNT_TOLD). */
 export const MOUNTS_NEAR = 260;
 
-/** What a session was told of mounts: rows not yet taken, whether any was not idle, and its open turret, if one is. */
+/**
+ * What a session was told of mounts: the messages not yet read, whether any came (the server tells a session of a mount
+ * first when it is not idle), and the newest word of its open turret.
+ */
 export interface MountsTold {
-  rows: number[];
+  readonly told: Uint8Array[];
   live: boolean;
-  own: typeof ownMount | null;
+  own: Uint8Array | null;
 }
 
 const told = new WeakMap<ClientSession, MountsTold>();
 
 export function mountsTold(s: ClientSession): MountsTold {
   let t = told.get(s);
-  if (!t) told.set(s, (t = { rows: [], live: false, own: null }));
+  if (!t) told.set(s, (t = { told: [], live: false, own: null }));
   return t;
 }
 
 messages.add({
   kind: S_MOUNTS,
   read(s, r) {
-    readMountsHead(r);
-    const t = mountsTold(s), rows = t.rows, at = rows.length;
-    let live = false;
-    for (let k = 0; k < mountsHead.count; k++) {
-      readMountRow(r);
-      rows.push(mountsHead.tick, mountsHead.rate, mountRow.ref, mountRow.state, mountRow.target, mountRow.since);
-      live ||= mountRow.state !== 0;
-    }
-    if (r.overflow) return void (rows.length = at);
-    t.live ||= live;
-    if (rows.length > ROWS_MOST) rows.splice(0, rows.length - ROWS_MOST);
+    const t = mountsTold(s);
+    t.live = true;
+    if (t.told.push(r.rest()) > KEPT) t.told.shift();
   },
 });
 
 ownKinds.add({
   kind: OWN_MOUNT,
   read(s, r) {
-    readOwnMount(r);
-    if (!r.overflow) mountsTold(s).own = ownMount.open ? { ...ownMount } : null;
+    mountsTold(s).own = r.rest();
   },
 });
 
