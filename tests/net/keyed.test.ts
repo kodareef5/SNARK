@@ -318,11 +318,7 @@ test("clients hold the server's rows, keys and frames through building, breaking
   const crate = reg.index.get("core:crate")!;
   const pick = (): number => live[rng.int(live.length)] ?? -1;
   const drop = (ref: number): void => void live.splice(live.indexOf(ref), 1);
-  const told = structs.onRemove;
-  structs.onRemove = (ref, cause) => {
-    drop(ref);
-    told?.(ref, cause);
-  };
+  structs.onRemove.on((ref) => drop(ref));
   const laid = new Map<string, number>();
   const build = (b: number, n: number): void => {
     for (; n > 0 && next[b]! < plans[b]!.length; n--) {

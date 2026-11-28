@@ -57,7 +57,7 @@ export class Claims {
       if (t.differs === 0) continue;
       for (let s = 0; s < t.high; s++) if (t.kind[s] !== 0 && t.owner[s] !== 0) this.put(t.kind[s]!, t.x[s]!, t.z[s]!, t.owner[s]!, 1);
     }
-    structs.onOwned = (kind, x, z, owner, by) => this.put(kind, x, z, owner, by);
+    structs.onOwned.on((kind, x, z, owner, by) => this.put(kind, x, z, owner, by));
   }
 
   /** Bytes held, the room not yet used included. */

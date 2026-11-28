@@ -35,6 +35,7 @@ import type { Tribes } from "./tribes.ts";
 import type { ServerWorld } from "./world.ts";
 import { event, type Bus } from "./events/bus.ts";
 import { familyOf } from "../shared/sim/families.ts";
+import { Signal, Veto } from "./signal.ts";
 
 /** In a `build.place` event, the target of a piece that rests on nothing built. */
 export const NO_TARGET = 0xffffffff;
@@ -103,7 +104,7 @@ export class Build {
   placed = 0;
   refused = 0;
   /** Why nothing may be built at a place for a reason of the game's own, or "": a supply drop's site on a PvE server (server/supply.ts). */
-  keepClear: ((x: number, z: number) => string) | null = null;
+  readonly keepClear = new Veto<[x: number, z: number], string>("");
   fallen = 0;
   /** `returned` counts pieces that came down with a picked-up or demolished one and were given back. */
   pickedUp = 0;
@@ -239,14 +240,14 @@ export class Build {
       return structs.frames.get(node.fr)?.live === 1 || node.links.length === 0;
     };
     // Any removal may leave what the piece held unsupported. The collapse already knows about the pieces it fells itself.
-    structs.onRemove = (ref, cause) => {
+    structs.onRemove.on((ref, cause) => {
       this.tekDoors.removed(ref);
       this.phaseWalls.removed(ref);
       this.hurtAt.delete(ref);
       this.placedAt.delete(ref);
       this.leaving(ref, cause);
       if (cause !== GONE_FELL) this.collapse.gone(ref, this.claim);
-    };
+    });
     this.collapse.onClaim = (ref, claim) => {
       const of = this.claims[claim - 1];
       const t = structs.chunks[Math.floor(ref / 65536)]!;
@@ -976,7 +977,7 @@ export class Build {
       [answer.detail, answer.a, answer.b] = [verdict.detail, verdict.a, verdict.b];
       return code;
     }
-    const kept = this.keepClear?.(px, pz) ?? "";
+    const kept = this.keepClear.ask(px, pz);
     if (kept !== "") {
       this.ctx.game.sendText(c, TEXT_NOTICE, kept);
       return RESULT_DENIED;
@@ -1007,12 +1008,13 @@ export class Build {
       if (this.placedAt.size > 8192) this.forget(this.placedAt, 100 * TICK_RATE);
     }
     this.collapse.built();
-    this.onPlaced?.(rec, ref);
+    this.onPlaced.emit(rec, ref);
     this.ctx.bus.after(BUILD_PLACED, { byPid: rec.pid, ref, kind: reg.ids[kind]! });
     return RESULT_OK;
   }
 
-  onPlaced: ((by: EntityRecord, ref: number) => void) | null = null;
+  /** A survivor set a piece down, as `set` has just built it. */
+  readonly onPlaced = new Signal<[by: EntityRecord, ref: number]>();
 
   /** The entity index of something alive that stands where a piece of `kind` at this pose would be, or -1. */
   private bodyIn(kind: number, x: number, y: number, z: number, yaw: number, tw: number, parts = this.ctx.world.reg.parts, slack = BODY_SLACK): number {

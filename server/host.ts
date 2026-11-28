@@ -1158,7 +1158,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   if (persistence && !loaded!.fresh) beds.restore(persistence.store.meta("beds"));
   persistence?.sidecar("beds", beds.saved);
   const build = new Build({ world, game, records, items, tribes, rules, fixtures, bus, motion: (ref) => motion.throw(ref), light: (ref) => stations.toggle(ref), bed: (c, ref, action, name) => beds.act(c, ref, action, name), spill: (x, y, z, name, owner) => death.spill(x, y, z, name, owner) });
-  build.onPlaced = (by, ref) => beds.placed(by, ref);
+  build.onPlaced.on((by, ref) => beds.placed(by, ref));
   containers.onUseBuilt = (c, ref) => build.use(c, ref);
   containers.keepsBuilt = (c, ref) => build.keeps(c, ref);
   if (persistence && !loaded!.fresh) build.decay.restore(persistence.store.meta("decay"));
@@ -1697,7 +1697,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   urban.doorsHeld = () => airSupport.doors();
   airSupport.begin(persistence && !loaded!.fresh ? persistence.store.meta("air-support") as string | null : null);
   persistence?.sidecar("air-support", airSupport.saved);
-  build.keepClear = (x, z) => supply.buildFault(x, z);
+  build.keepClear.on((x, z) => supply.buildFault(x, z));
   // Cast's people and planned stories are kept a minute at a time; its bodies never are (a start sweeps them).
   castHost.cast.load(persistence && !loaded!.fresh ? (persistence.store.meta("cast") as string | null) : null);
   persistence?.sidecar("cast", castHost.saved, 60 * TICK_RATE);
