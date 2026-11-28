@@ -8,9 +8,11 @@ import { Governor } from "../../server/cast/density.ts";
 import { route, routeSearch, seaRoute, seaSearch } from "../../server/cast/drive.ts";
 import { Cast } from "../../server/cast/engine.ts";
 import { Spots } from "../../server/cast/spots.ts";
+import { CastStage, type CastBodies } from "../../server/cast/stage.ts";
 import type { Capability } from "../../shared/cast/catalogue.ts";
 import { DEFAULT_SETTINGS, type CastSettings } from "../../shared/cast/state.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
+import { FakeBodies } from "../fixtures/castbodies.ts";
 import { CastCity, SEA } from "../fixtures/castworld.ts";
 import { COAST, coastMap } from "../fixtures/coast.ts";
 import { flatMap } from "../fixtures/map.ts";
@@ -221,4 +223,32 @@ test("the host reads regions in idle time only when given time to spare, and the
   expect(state.density.governor.worst).toBe(state.cost.worst);
   expect(state.cost.jobs + state.cost.wanted).toBeGreaterThanOrEqual(0);
   h.host.shutdown();
+});
+
+test("a car whose driver cannot be placed at its door is tried again once a second, not on every tick", () => {
+  const city = new CastCity();
+  const cast = new Cast(city, CAST_CATALOGUE, 3, [...ON_FOOT, "drive"], { ...DEFAULT_SETTINGS, model: "", hostility: 0, activity: 0 });
+  const fake = new FakeBodies(city), bodies = fake as unknown as CastBodies;
+  // Every car can be placed, out of Ana's sight, but nothing fits at its door.
+  const door = { x: 1500, z: 1500 };
+  let cars = 0, removed = 0;
+  bodies.spawnCar = () => 1000 + cars++;
+  bodies.removeCar = () => void removed++;
+  bodies.door = () => door;
+  const spawn = bodies.spawn.bind(bodies);
+  bodies.spawn = (c, a, x, z, yaw) => (x === door.x && z === door.z ? -1 : spawn(c, a, x, z, yaw));
+  const stage = new CastStage(cast, bodies, 5);
+  cast.stage = stage;
+  const players = [{ name: "Ana", x: 900, z: 900 }];
+  city.people = players;
+  expect(cast.play("cast:drive_to_meet", { x: 960, z: 900 })).not.toBeNull();
+  city.run(10, () => {
+    cast.step();
+    stage.step(players);
+    fake.move();
+  });
+  // Ten seconds: about ten tries, where every tick would be three hundred.
+  expect(cars).toBeGreaterThanOrEqual(8);
+  expect(cars).toBeLessThanOrEqual(11);
+  expect(removed).toBe(cars);
 });

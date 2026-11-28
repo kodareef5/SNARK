@@ -37,9 +37,9 @@ const WAVES = new Set(["wave", "wave_big", "beckon", "salute", "thumbs_up"]);
 const FIGHT_MOST = 25, FIGHT_AWAY = 40;
 /** Metres a second police drive to a call at, against everyone's 9. */
 const FAST = CRUISE * 1.6;
-/** Route searches: new cells all of them may look at in one tick, seconds before a failed search is tried again, and
- * metres a target may move and still count as the same target. */
-const ROUTE_LOOKS = 4000, ROUTE_AGAIN_S = 10, ROUTE_SAME_M = 12;
+/** Route searches: new cells one slice looks at, new cells all searches may look at in one tick, seconds before a failed
+ * search is tried again, and metres a target may move and still count as the same target. */
+const ROUTE_SLICE = 500, ROUTE_LOOKS = 2000, ROUTE_AGAIN_S = 10, ROUTE_SAME_M = 12;
 /** Metres an officer of the stage's comes from when called. */
 const COP_M = 140;
 /** Trouble as people take it: how far off each kind is noticed, and as what. A runner's panic is trouble to those within
@@ -959,6 +959,8 @@ export class CastStage implements Stage {
         }
         if (car < 0) {
           if (tick - s.since > STEP_MOST * this.world.rate) part.gone = true;
+          // No vehicle could be placed: try again in a second, not on every tick.
+          part.enterAt = tick + this.world.rate;
           continue;
         }
         this.counts[craft === "car" ? "cars" : craft === "boat" ? "boats" : "flights"]++;
@@ -978,7 +980,11 @@ export class CastStage implements Stage {
         pid = this.bodies.spawn(c, a, x, z, Math.atan2(s.x - x, s.z - z), level);
       }
       if (pid < 0) {
-        if (car >= 0) this.bodies.removeCar(car);
+        // Its vehicle is removed again, so the next try waits a second instead of spawning one on every tick.
+        if (car >= 0) {
+          this.bodies.removeCar(car);
+          part.enterAt = tick + this.world.rate;
+        }
         if (tick - s.since > STEP_MOST * this.world.rate) part.gone = true;
         continue;
       }
@@ -1136,6 +1142,7 @@ export class CastStage implements Stage {
     b.story = null;
     b.part = null;
     b.order = null;
+    b.seek = null;
     b.begun = false;
     b.out = false;
   }
@@ -2275,11 +2282,14 @@ export class CastStage implements Stage {
       this.routeTick = tick;
       this.routeLooks = ROUTE_LOOKS;
     }
-    // The first search of a tick always runs; later ones only while the tick has time (server/lane.ts).
-    if (this.routeLooks <= 0 || (this.routeLooks < ROUTE_LOOKS && !this.cast.may())) return "searching";
-    const search = b.seek.search, looks = search.looks, cells = search.cells;
-    const over = search.run(this.routeLooks);
-    this.routeLooks -= Math.max(1, search.looks - looks);
+    const search = b.seek.search, cells = search.cells;
+    let over = false;
+    // The first slice of a tick always runs; more slices only while the tick has time to spare (server/lane.ts).
+    while (!over && this.routeLooks > 0 && (this.routeLooks === ROUTE_LOOKS || this.cast.may())) {
+      const looks = search.looks;
+      over = search.run(Math.min(ROUTE_SLICE, this.routeLooks));
+      this.routeLooks -= Math.max(1, search.looks - looks);
+    }
     this.counts.routeCells += search.cells - cells;
     if (!over) return "searching";
     b.seek = null;
