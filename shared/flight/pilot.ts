@@ -729,8 +729,9 @@ export class Pilot<S extends CraftState, K> {
     if (kind !== GATE_STOP && kind !== GATE_LAND && kind !== GATE_PASS) return false;
     const mid = b.y + this.h * 0.5, gx = c.gx[i]!, gz = c.gz[i]!, gy = kind === GATE_LAND ? c.gy[i]! + this.h * 0.5 : c.gy[i]!;
     if (this.bodyLine(w, b.x, mid, b.z, gx, gy, gz)) {
-      // Held still with a pass gate in sight: back to before its face at its height, to come at it square.
-      if (kind !== GATE_PASS) return false;
+      // Held still in the air with a pass gate in sight: back to before its face at its height, to come at it square. On
+      // the ground it is getting ready (a rotor spooling up), not stuck.
+      if (kind !== GATE_PASS || b.y - groundUnder(w.hf, b.x, b.z, this.r) < 1) return false;
       const fx = gx - c.nx[i]! * FRONT, fz = gz - c.nz[i]! * FRONT;
       if ((fx - b.x) * (fx - b.x) + (fz - b.z) * (fz - b.z) + (gy - mid) * (gy - mid) < 4 || !this.bodyLine(w, b.x, mid, b.z, fx, gy, fz)) return false;
       const d = this.down;

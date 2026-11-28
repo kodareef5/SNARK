@@ -22,6 +22,6 @@ for (const seed of [1, 2, 3, 4]) {
     if (Math.hypot(ents.vx[e]!, ents.vy[e]!, ents.vz[e]!) < 0.5) still++;
     if (ents.flags[e]! & F_GROUNDED) ground++;
   }
-  console.log("seed", seed, "gates", f.pilot.counts.gates, "still s", (still / 30).toFixed(1), "ground s", (ground / 30).toFixed(1), "hits", f.pilot.counts.hits, "rests", f.pilot.counts.rests);
+  console.log("seed", seed, "gates", f.pilot.counts.gates, "still s", (still / 30).toFixed(1), "ground s", (ground / 30).toFixed(1), "hits", f.pilot.counts.hits, "worst", f.pilot.counts.worst.toFixed(1), "rests", f.pilot.counts.rests);
   l.host.shutdown();
 }

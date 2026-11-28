@@ -12,7 +12,7 @@ import {
   BTN_JUMP, BTN_MELEE, BTN_SPRINT, type Body, JET_CAPACITY, JET_CUIRASS, JET_GLOVES, JET_GREAVES, JET_STRIDE, JET_UP, MF_NO_JUMP,
   MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, STANCE_STAND, stepBody, stepOut, type MoveParams,
 } from "../sim/character.ts";
-import { groundUnder, type CollisionWorld } from "../world/collide.ts";
+import { capsuleFree, groundUnder, type CollisionWorld } from "../world/collide.ts";
 import { castWorld } from "../world/ray.ts";
 import { BodyKeys, BodyState, type BodyCraft } from "./body.ts";
 import type { Fair, Manoeuvre, Ref } from "./craft.ts";
@@ -193,10 +193,26 @@ export class SuitCraft implements BodyCraft {
     const dx = aim.tx - b.x, dz = aim.tz - b.z, d = Math.sqrt(dx * dx + dz * dz);
     const stop = aim.kind === GATE_STOP || aim.kind === GATE_LAND;
     let pace = d < 0.5 ? 0 : stop ? Math.min(run, Math.sqrt(2 * p.accelGround * 0.5 * d)) : run;
-    // Something built across the way at waist height within its stopping: it stops short rather than run into it.
-    if (pace > 0 && castWorld(w, b.x, b.y + p.height * 0.5, b.z, dx / d, 0, dz / d, (pace * pace) / (2 * p.accelGround) + p.radius + 0.5, true) !== 0) pace = 0;
-    ref.vx = d > 1e-6 ? (dx / d) * pace : 0;
-    ref.vz = d > 1e-6 ? (dz / d) * pace : 0;
+    // Something built across the way at waist height within its stopping: it goes round it, the nearest way off the
+    // line that is clear, or stops short rather than run into it.
+    let ux = d > 1e-6 ? dx / d : 0, uz = d > 1e-6 ? dz / d : 0;
+    if (pace > 0) {
+      const reach = (pace * pace) / (2 * p.accelGround) + p.radius + 0.5, y = b.y + p.height * 0.5;
+      let found = false;
+      for (let k = 0; k < SIDESTEPS.length && !found; k++) {
+        const a = SIDESTEPS[k]!, c = Math.cos(a), sn = Math.sin(a), rx = ux * c + uz * sn, rz = -ux * sn + uz * c;
+        // The whole body fits all along that way, a little wider than it is.
+        let clear = castWorld(w, b.x, y, b.z, rx, 0, rz, reach, true) === 0;
+        for (let at = WALK_CHECK; clear && at <= reach; at += WALK_CHECK) clear = capsuleFree(w, b.x + rx * at, b.y + 0.05, b.z + rz * at, p.radius + 0.05, p.height - 0.1);
+        if (!clear) continue;
+        ux = rx;
+        uz = rz;
+        found = true;
+      }
+      if (!found) pace = 0;
+    }
+    ref.vx = ux * pace;
+    ref.vz = uz * pace;
     ref.ground = true;
     if (d > VIEW.ahead) ref.look = Math.atan2(dx, dz);
     s.landing = true;
@@ -233,7 +249,7 @@ export class SuitCraft implements BodyCraft {
 
   rested(s: BodyState, need: number): boolean {
     const b = s.body;
-    return b.grounded && (b.jetSpent === 0 || JET_CAPACITY - b.jetSpent >= need * TICK_RATE + DESCENT_SPARE * 2);
+    return b.grounded && (b.jetSpent === 0 || JET_CAPACITY - b.jetSpent >= REST.share * need * TICK_RATE + DESCENT_SPARE * 2);
   }
 
   price(from: BodyState, to: BodyState, need: number): number {
@@ -244,9 +260,15 @@ export class SuitCraft implements BodyCraft {
   }
 }
 
+/** Radians off the way to a place that a run on foot tries, nearest first, when something stands across it. */
+const SIDESTEPS = [0, 0.5, -0.5, 1, -1, 1.5, -1.5];
+/** Metres between the checks along a run's way. */
+const WALK_CHECK = 0.5;
 /** Seconds a burst's jolt is priced at beside its reserve, where it chases or flees nothing: it must win more to be worth watching. */
 export const BURST = { price: 0.15 };
 
+/** Of what is left to fly, the share it fills up for before it takes off again, so that the reserve is not tight at once. */
+export const REST = { share: 1.5 };
 /** Reserve ticks kept beyond what a descent takes before it comes down to fill up. */
 const DESCENT_SPARE = 20;
 
