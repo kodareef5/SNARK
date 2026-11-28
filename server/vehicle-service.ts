@@ -1,4 +1,5 @@
 // Maintenance and deployment share inventory transactions with every other item use. No client owns a vehicle by naming it.
+import { reachBarredTo } from "./place.ts";
 import type { BitReader } from "../shared/net/codec.ts";
 import { handleGen, handleIndex, makeHandle } from "../shared/ids.ts";
 import { CHUNK_SIZE, TICK_RATE, WORLD_MAX_Y, WORLD_MIN_Y } from "../shared/coords.ts";
@@ -174,6 +175,7 @@ export class VehicleService {
     const { world } = this.ctx, ents = world.ents, p = world.reg.move[ents.kind[c.ent]!]!;
     const ox = ents.x[c.ent]!, oy = ents.y[c.ent]! + stanceEye(p, ents.stance[c.ent]!), oz = ents.z[c.ent]!;
     const dx = x - ox, dy = y - oy, dz = z - oz, distance = Math.hypot(dx, dy, dz);
+    if (reachBarredTo(world, c.ent, ox, oy, oz, x, y, z)) return false;
     return distance < .001 || castWorld(world, ox, oy, oz, dx / distance, dy / distance, dz / distance, distance) === HIT_NONE || rayHit.t >= distance - .05;
   }
 

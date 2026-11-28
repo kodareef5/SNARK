@@ -598,6 +598,16 @@ export class Fields {
     return false;
   }
 
+  /** Whether any row's cells come within `reach` of (x, z): one read of the summed grid, for a cheap no. */
+  anyNear(x: number, z: number, reach: number): boolean {
+    if (this.rows === 0) return false;
+    const out = reach > FIELD_PAD ? reach - FIELD_PAD : 0;
+    const x0 = clampCell(Math.floor((x - out) / FIELD_CELL), this.cellsX), x1 = clampCell(Math.floor((x + out) / FIELD_CELL), this.cellsX);
+    const z0 = clampCell(Math.floor((z - out) / FIELD_CELL), this.cellsZ), z1 = clampCell(Math.floor((z + out) / FIELD_CELL), this.cellsZ);
+    const w = this.cellsX + 1, f = this.filled;
+    return f[(z1 + 1) * w + x1 + 1]! - f[z0 * w + x1 + 1]! - f[(z1 + 1) * w + x0]! + f[z0 * w + x0]! > 0;
+  }
+
   /** Every row whose shell holds (x, y, z) at `tick`, solid or not, any pass, into `out`; returns how many. */
   at(x: number, y: number, z: number, tick: number, out: number[]): number {
     out.length = 0;
@@ -665,6 +675,8 @@ export class FieldStanding {
   readonly bits = new Uint32Array(FieldStanding.WORDS);
   readonly was = new Uint32Array(FieldStanding.WORDS);
   since = 0;
+  /** Whether its session may build in a safe field, as an admin may: the ghost asks what the server asks. */
+  safeBuild = false;
 
   passes(i: number, tick: number): boolean {
     return ((tick >= this.since ? this.bits : this.was)[i >>> 5]! & (1 << (i & 31))) !== 0;

@@ -1,4 +1,5 @@
 import { SurvivorActivity } from "./survivor-activity.ts";
+import { fieldRadiusOf } from "../shared/sim/vehicle-body.ts";
 import { bodyFields } from "../shared/sim/fields.ts";
 import { SurvivorIds, idText } from "./survivor-ids.ts";
 // The jet's family code, which a browser fetches late (shared/sim/families.ts JET_FAMILY): the server has it from the start.
@@ -1236,9 +1237,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   } });
   game.players.fieldTable = creatures.fieldTable = world.shells = combat.fields.table;
   game.players.standingOf = (c) => fieldEngine.standingOf(c);
-  urban.fieldsFor = (e, b, riders) => {
+  urban.fieldsFor = (e, b) => {
     const t = combat.fields.table;
-    return t.rows === 0 ? null : bodyFields(t, b.x, b.y, b.z, world.reg.bodyHeight[b.kind]!, world.reg.bodyRadius[b.kind]!, b.vx, b.vy, b.vz, world.tick, 0, fieldEngine.riddenStanding(world.ents.team[e]!, riders));
+    // One compare with no field, one grid read with none near; only then its riders and what they pass.
+    const radius = fieldRadiusOf(world.reg, b.kind), h = world.reg.bodyHeight[b.kind]!;
+    if (t.rows === 0 || !t.anyNear(b.x, b.z, h * 0.5 + radius + 2 + Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) / 15)) return null;
+    return bodyFields(t, b.x, b.y, b.z, h, radius, b.vx, b.vy, b.vz, world.tick, 0, fieldEngine.riddenStanding(world.ents.team[e]!, urban.riders(e)));
   };
   world.standingOf = (e) => {
     for (const c of game.clients) if (c?.active && (c.ent === e || c.drive === e)) return fieldEngine.standingOf(c);

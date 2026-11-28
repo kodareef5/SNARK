@@ -111,17 +111,26 @@ function tekShield(m: ModuleContext): void {
     const bag = bagOf(d);
     const f = fieldOf(d, bag);
     const waiting = bag.downUntil > m.world.tick;
-    const want = bag.on && powered(d) && !(waiting && !f);
-    if (bag.on && powered(d) && waiting && !f) waitOut(d, bag.downUntil);
-    if (want && !f) {
+    // A broken dome stays down while it waits, and rises from sync once it is out.
+    const broken = f !== null && f.state === "down" && bag.downUntil > 0;
+    const want = bag.on && powered(d) && !(waiting && (!f || broken));
+    if (bag.on && powered(d) && waiting) waitOut(d, bag.downUntil);
+    // Every rise, first or again, is held to what a placing or a resize is held to.
+    const rising = want && (!f || broken);
+    const clash = rising ? (overlaps(d, bag.radius, f?.id ?? -1) ? "its field would overlap another" : coversPad(d.x, d.y, d.z, bag.radius, d.team) ? "its field would cover another tribe's teleporter pad" : "") : "";
+    if (clash !== "") log(d.team, `${where(d)} does not rise: ${clash}.`);
+    else if (want && f && broken) {
+      m.fields.respawn(f.id, 0);
+      bag.downUntil = 0;
+    } else if (want && !f) {
       const id = m.fields.raise(specOf(d, bag));
       if (typeof id === "string") m.log(`${where(d)}: ${id}`);
       else {
         bag.field = id;
         log(d.team, `${where(d)} is charging.`);
       }
-    } else if (want && f) settle(d, f, bag);
-    else if (!want && f) {
+    } else if (want && f && !broken) settle(d, f, bag);
+    else if (f && !(bag.on && powered(d))) {
       m.fields.remove(f.id);
       bag.field = -1;
       log(d.team, `${where(d)} went down: ${bag.on ? "it has no power" : "it was switched off"}.`);
@@ -234,8 +243,9 @@ function tekShield(m: ModuleContext): void {
         log(d.team, `${where(d)} was broken by ${who}.`);
         if (m.rules.on("TekShieldBreaksGenerator")) return;
         const delay = num("ShieldRespawnDelayInSeconds");
+        // It rises again through sync, held to the same rules as any rise, once the delay is out.
         keep(d, { ...bagOf(d), downUntil: m.world.tick + Math.round(delay * TICK_RATE) });
-        m.fields.respawn(f.id, delay);
+        sync(d);
       },
       respawned: (f) => {
         const d = devices.get(f.device ?? -1);

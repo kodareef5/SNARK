@@ -2,6 +2,7 @@
 // tick the input for that tick steps the session's body, or the creature or vehicle it drives, then its action and its aim;
 // and its commands run, a few a tick, through the table the systems fill with `handle`.
 
+import { fieldRadiusOf } from "../shared/sim/vehicle-body.ts";
 import { TICK_DT, TICK_RATE, chunkAt } from "../shared/coords.ts";
 import type { BitReader } from "../shared/net/codec.ts";
 import { IMPALE_SLOT } from "../shared/sim/seats.ts";
@@ -253,7 +254,7 @@ export class Players {
         // Who sits in a seat of a car or a saddle and does not steer it is held there; a carried body has no seat slot.
         const passenger = !driving && parent >= 0 && ents.seatSlot[e] !== 0 && ents.gen[parent] === ents.seatGen[e];
         const fields = this.fieldTable;
-        world.fields = fields !== null && fields.rows > 0 ? bodyFields(fields, b.x, b.y, b.z, world.reg.bodyHeight[b.kind]!, world.reg.bodyRadius[b.kind]!, b.vx, b.vy, b.vz, T, 0, this.standingOf!(c)) : null;
+        world.fields = fields !== null && fields.rows > 0 ? bodyFields(fields, b.x, b.y, b.z, world.reg.bodyHeight[b.kind]!, fieldRadiusOf(world.reg, b.kind), b.vx, b.vy, b.vz, T, 0, this.standingOf!(c)) : null;
         if (vehicle) {
           const quiet = remote || c.closed || T - c.inputAt > VEHICLE_HOLD_TICKS;
           const moveX = quiet ? 0 : c.heldX, moveZ = quiet ? 0 : c.heldZ, buttons = quiet ? letGoButtons(vehicle, c.heldButtons) : c.heldButtons;
