@@ -391,7 +391,10 @@ export function playRange(view: ProvingView, c: RangeCase, sites: Record<Spot, S
       hits.frame(reg, hf, r, null, -1, scene.characters.fallen, cam.x, cam.y, cam.z, scene.now);
       const p = scene.build(cam, r);
       // The baked splashes' books, sent once as the sea's waves are where a tool draws without streaming.
-      if (!booksSent) booksSent = sendFlipbooks(p, scene.assets.table.materials) || true;
+      if (!booksSent && scene.assets.tier.splashCards > 0) {
+        sendFlipbooks(p, scene.assets.table.materials);
+        booksSent = true;
+      }
       const moment = t >= c.moments[next]! - 1e-9;
       const moved = p.uploads.length + p.drops.length + p.assetUploads.length + p.assetDrops.length + p.texUploads.length + p.texDrops.length > 0;
       if (!noRaster && (moment || moved)) raster.render(p);

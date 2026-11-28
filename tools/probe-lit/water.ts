@@ -504,9 +504,9 @@ export const waterCheck: LitCheck = {
           hitShare.slopeZ = wash.slopeZ;
           hitShare.foam = hitShare.churn = 0;
           waterHitsAt(h.block, rel[0]!, rel[1]!, rel[2]!, wash.depth, wide, hitShare);
-          foam = Math.max(foam, wakeLace(h.block, rel[0]!, rel[2]!, hitShare.foam, 0.5, wide));
+          foam = Math.max(foam, wakeLace(h.block, rel[0]!, rel[2]!, hitShare.foam, 0.5, wide, hitShare.churn, hitShare.slopeX, hitShare.slopeZ));
           const n = Math.hypot(hitShare.slopeX, 1, hitShare.slopeZ);
-          const px = seaPixel(h.block, table, [-hitShare.slopeX / n, 1 / n, -hitShare.slopeZ / n], r.map((c) => -c), wash.depth, 0, 1, foam, bank);
+          const px = seaPixel(h.block, table, [-hitShare.slopeX / n, 1 / n, -hitShare.slopeZ / n], r.map((c) => -c), wash.depth, 0, 1, foam, bank, null, hitShare.churn);
           px.film = wash.film;
           foamed += foam;
           const shown = seaShown(px, rel, below, h.block, table);

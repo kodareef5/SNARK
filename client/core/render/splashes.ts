@@ -70,10 +70,8 @@ export class Splashes {
   private reader: WaterHitReader | null = null;
   /** Whether a hit is drawn from a baked book (splash-flipbook.ts): then its crown, entry, column and curtain step aside. */
   flipbook: ((h: WaterHit) => boolean) | null = null;
-  /** Where the eye is, for how much of a plunge its meshes draw. */
-  private eyeX = 0;
-  private eyeY = 0;
-  private eyeZ = 0;
+  /** A first frame can receive a hit before the mesh pass has loaded. */
+  meshReady = true;
   // The bursts waiting for their moment: when, what, where, which way, and their numbers.
   private readonly dLive = new Uint8Array(MAX_DUE);
   private readonly dAt = new Float64Array(MAX_DUE);
@@ -109,13 +107,10 @@ export class Splashes {
     return n;
   }
 
-  /** Once a frame, before the details' own: each new hit's recipe, and the parts whose moment has come, seen from (ex, ey, ez). */
-  frame(nowMs: number, tier: Tier, ex = Infinity, ey = 0, ez = 0): void {
+  /** Once a frame, before the details' own: each new hit's recipe, and the parts whose moment has come. */
+  frame(nowMs: number, tier: Tier): void {
     this.made = 0;
     this.tier = tier;
-    this.eyeX = ex;
-    this.eyeY = ey;
-    this.eyeZ = ez;
     const reader = this.reader;
     // Read every frame, drawn or not, so a hit is never thrown up late.
     if (reader) for (let h = reader.next(); h; h = reader.next()) if (this.on) this.hit(h, tier, nowMs);
@@ -148,7 +143,7 @@ export class Splashes {
         return;
       }
       // The crown first, so a screen near full keeps it before the low sheet. As far as meshes draw them, the crown and column step back.
-      const uncovered = meshParticles(meshWeight(tier, L, x - this.eyeX, h.level - this.eyeY, z - this.eyeZ));
+      const uncovered = meshParticles(this.meshReady ? meshWeight(tier, L) : 0);
       const sheets = uncovered > 0 && !this.flipbook?.(h) ? uncovered : 0;
       const spraySize = Math.min(1.7, s);
       this.part("crown", at, h, x, y, z, ux, uy, uz, k, Math.round(n("crown") * sheets), this.rise("crown", s, v), Math.min(big, 1.8));
@@ -184,7 +179,7 @@ export class Splashes {
       const full = Math.min(1, Math.max(0.3, v / 4));
       const n = (share: number): number => Math.max(1, Math.floor(share * cap * full));
       if (tier.lit) {
-        const uncovered = meshParticles(meshWeight(tier, L, x - this.eyeX, h.level - this.eyeY, z - this.eyeZ));
+        const uncovered = meshParticles(this.meshReady ? meshWeight(tier, L) : 0);
         const sheets = uncovered > 0 && !this.flipbook?.(h) ? uncovered : 0;
         this.part("entry", at, h, x, y, z, 0, 1, 0, 1.2 * k, Math.round(sheets * n(0.3)), this.rise("entry", s, v), Math.min(1.4, 0.8 * big));
         this.part("rim", at, h, x, y, z, 0, 1, 0, k, n(0.15), 0.6 * s, Math.min(1.4, 0.6 * big));

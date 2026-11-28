@@ -39,6 +39,7 @@ export const SHORE = 0.3;
 export const CLEAR = 0.35;
 /** What the water's own colour is lit as: turquoise in the shallows, the deep blue of open sea, turning over about TURN metres. */
 export const SHALLOW = [0.0, 0.5, 0.56] as const;
+const AERATED = [0.095, 0.30, 0.32] as const;
 export const DEEP = [0.003, 0.02, 0.07] as const;
 export const TURN = 4;
 /** How much more light water bends than air: the eye's ray goes steeper into it. */
@@ -232,6 +233,10 @@ export function seaBank(frame: Float32Array, hf: Heightfield, size: GroundSize, 
 }
 
 const unit = (x: number): number => Math.max(0, Math.min(1, x));
+function smooth(a: number, b: number, x: number): number {
+  const t = unit((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+}
 
 /** A layer's noise of `n` cells a tile at the point `rx`, `rz` from the camera, the layer placed at `frame[at]`, its half-spread about the mean, times `k`. */
 function foamLayer(frame: Float32Array, layer: WaveLayer, at: number, n: number, rx: number, rz: number, k: number): number {
@@ -260,15 +265,17 @@ export function seaFoam(frame: Float32Array, rx: number, rz: number, depth: numb
  * strength `wake` at the point `rx`, `rz` from the camera, where the short waves' height is `height` (0.5 calm) and a
  * pixel spans `wide` metres.
  */
-export function wakeLace(frame: Float32Array, rx: number, rz: number, wake: number, height: number, wide: number): number {
+export function wakeLace(frame: Float32Array, rx: number, rz: number, wake: number, height: number, wide: number, churn: number, slopeX: number, slopeZ: number): number {
   if (wake <= 0.006) return 0;
   const c = Math.cos(SHORT.turn) / SHORT.span, s = Math.sin(SHORT.turn) / SHORT.span;
   const u = c * rx + s * rz + frame[FRAME.waves + 2]!, v = c * rz - s * rx + frame[FRAME.waves + 3]!;
-  const t = unit((0.77 * foamNoise(u * 32, v * 32, 32) + 0.23 * height - 0.33) / 0.31);
-  const flecks = t * t * (3 - 2 * t);
-  const w = unit((wide - 0.12) / 0.2), coarse = w * w * (3 - 2 * w);
-  const coverage = 0.09 + 1.48 * flecks + (0.8 - (0.09 + 1.48 * flecks)) * coarse;
-  return Math.min(0.87, wake * coverage);
+  const grain = foamNoise(u * 32 + 1.8 * (height - 0.5 + 0.24 * slopeX), v * 32 + 1.8 * (0.5 - height + 0.24 * slopeZ), 32);
+  const edge = Math.abs(grain - (0.48 + 0.16 * (height - 0.5)));
+  const strand = 1 - smooth(0.02 + 0.04 * churn, 0.11 + 0.05 * churn, edge);
+  const dense = smooth(0.65, 1.3, wake) * (0.22 + 0.24 * height);
+  const close = 0.05 + 0.78 * strand + dense;
+  const coverage = close + (0.34 + dense - close) * smooth(0.09, 0.28, wide);
+  return Math.min(0.79, wake * coverage);
 }
 
 /** What the WATER program makes of a pixel before it is shown: the light it adds over what is under it, and how much of that it covers. */
@@ -331,7 +338,7 @@ const seen = [0, 0, 0];
  * distance, `shade` of the light the cascades are cast from reaching it (the sun's, or the moon's by night), `foam` of
  * it foam (seaFoam), at a bank `bank` (seaBank). `table` is the sky table.
  */
-export function seaPixel(frame: Float32Array, table: Uint8Array, n: Vec, v: Vec, depth: number, spread: number, shade = 1, foam = 0, bank: Bank = NO_BANK, rel: Vec | null = null): SeaPixel {
+export function seaPixel(frame: Float32Array, table: Uint8Array, n: Vec, v: Vec, depth: number, spread: number, shade = 1, foam = 0, bank: Bank = NO_BANK, rel: Vec | null = null, churn = 0): SeaPixel {
   const nv = Math.min(Math.max(n[0]! * v[0]! + n[1]! * v[1]! + n[2]! * v[2]!, 0.001), 1);
   const a2 = Math.pow(SEA_ROUGH, 4) + DISC * DISC + spread;
   facing(seen, n, v, spread);
@@ -374,7 +381,8 @@ export function seaPixel(frame: Float32Array, table: Uint8Array, n: Vec, v: Vec,
   for (let k = 0; k < 3; k++) {
     const lit = sky[k]! + frame[FRAME.sunColor + k]! * Math.max(frame[FRAME.sun + 1]!, 0) * sunShade + frame[FRAME.moonColor + k]! * Math.max(frame[FRAME.moon + 1]!, 0) * moonShade;
     const water = SHALLOW[k]! + (DEEP[k]! - SHALLOW[k]!) * deep;
-    const body = (water + (MURK[k]! - water) * murk) * lit;
+    const tinted = water + (MURK[k]! - water) * murk;
+    const body = (tinted + (AERATED[k]! - tinted) * 0.26 * churn) * lit;
     light[k] = mirror[k]! + shine[k]! + (1 - f) * (1 - through) * body;
     white[k] = FOAM_WHITE * lit;
     peak = Math.max(peak, (mirror[k]! + shine[k]!) * frame[FRAME.exposure]!);
@@ -556,8 +564,8 @@ void main() {
     float grain=foamNoise((${tiles(SHORT, "fWaves.zw")})*32.+1.8*distortion,32);
     float edge=abs(grain-(.48+.16*(foamHeight-.5)));
     float strand=1.-smoothstep(.02+.04*churn,.11+.05*churn,edge);
-    float packed=smoothstep(.65,1.3,wakeFoam)*(.22+.24*foamHeight);
-    float coverage=mix(.05+.78*strand+packed,.34+packed,smoothstep(.09,.28,wide));
+    float denseFoam=smoothstep(.65,1.3,wakeFoam)*(.22+.24*foamHeight);
+    float coverage=mix(.05+.78*strand+denseFoam,.34+denseFoam,smoothstep(.09,.28,wide));
     foam=max(foam,min(.79,wakeFoam*coverage));
   }
 #endif
@@ -594,7 +602,7 @@ void main() {
   vec3 lit = skyOn(1.0) + fSunColor.rgb * (max(fSun.y, 0.0) * key.x) + fMoonColor.rgb * (max(fMoon.y, 0.0) * key.y);
   vec3 body = mix(mix(${vec3([...SHALLOW])}, ${vec3([...DEEP])}, 1.0 - exp(-depth / ${g(TURN)})), ${vec3([...MURK])}, murk) * lit;
 #ifdef LOCAL_WAKES
-  body = mix(body,vec3(.095,.30,.32)*lit,.26*churn);
+  body = mix(body,${vec3([...AERATED])}*lit,.26*churn);
 #endif
   vec3 light = mirror + shine + (1.0 - f) * (1.0 - through) * body;
   vec3 top = (mirror + shine) * fSunColor.w;
