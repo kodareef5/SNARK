@@ -33,6 +33,8 @@ import type { AirSupportView } from "../../../shared/sim/air-support.ts";
 import { AirSounds } from "./air-support.ts";
 import { SupplySounds } from "./supply.ts";
 import { OrbSounds } from "./orb.ts";
+import { FieldSounds } from "./fields.ts";
+import type { FieldsSeen } from "../fields-seen.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { ZONE_NONE } from "../../../shared/anim/human.ts";
 import { EVENT_HIT } from "../../../shared/net/protocol.ts";
@@ -95,6 +97,8 @@ export interface SoundView {
   supply?: { list: SupplyList; tick: number };
   /** The map's orbs, for their hum (orb.ts). */
   orbs?: readonly OrbSite[];
+  /** The session's fields' shells, for their hum and strikes (fields.ts). */
+  fields?: FieldsSeen | null;
 }
 
 /** A looping sound kept playing while it is asked for each frame (Sounds.loop), by its owner's number. */
@@ -183,6 +187,9 @@ export class Sounds {
   private readonly capsule: number;
   private readonly orbs = new OrbSounds();
   private readonly orb: number;
+  private readonly fields = new FieldSounds();
+  private readonly shield: number;
+  private readonly shieldLoop = (id: number, key: number, x: number, y: number, z: number, level: number, on: boolean): void => this.loop(id, this.shield, key, x, y, z, level, on, false);
   /** What late files add to be heard each frame (SoundProducer). */
   readonly producers: SoundProducer[] = [];
   private readonly ownerOf = (id: string): number => this.resolver.owner(id);
@@ -247,6 +254,7 @@ export class Sounds {
     this.helicopter = this.resolver.owner("core:helicopter");
     this.capsule = this.resolver.owner("core:supply_capsule");
     this.orb = this.resolver.owner("core:orb");
+    this.shield = this.resolver.owner("core:tek_shield");
     const survivor = reg.defs.find((d) => d?.type === "species" && (d as { class?: string }).class === "survivor");
     this.survivor = this.resolver.owner(survivor?.id ?? "core:survivor");
     this.isSurvivor = (kind) => (reg.defs[kind] as { class?: string } | null)?.class === "survivor" && reg.defs[kind]?.type === "species";
@@ -316,6 +324,7 @@ export class Sounds {
     if (view?.airSupport) this.airSounds.update(view.airSupport, this.helicopter, this.capsule, this.hear, this.airLoop, ear);
     if (view?.supply) this.supply.update(view.supply.list, view.supply.tick, TICK_RATE, ear.x, ear.y, ear.z, this.capsule, this.hear, (id, key, x, y, z, level, on) => this.loop(id, this.capsule, key, x, y, z, level, on, false));
     this.orbs.update(view?.orbs, ear.x, ear.y, ear.z, (id, key, x, y, z, level, on) => this.loop(id, this.orb, key, x, y, z, level, on, false));
+    this.fields.update(view?.fields, ear.x, ear.y, ear.z, this.shield, this.hear, this.shieldLoop);
     for (let i = 0; i < this.producers.length; i++) this.producers[i]!.update(this.ear, this.ownerOf, this.hear, this.airLoop);
     this.actions.nowMs = nowMs;
     this.build.update(ear.x, ear.y, ear.z, this.hear, (id, owner, key, x, y, z, on) => this.loop(1000 + id, owner < 0 ? this.ui : owner, key, x, y, z, 1, on, false), view?.lit ?? null);

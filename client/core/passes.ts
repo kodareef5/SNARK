@@ -11,7 +11,7 @@ import type { Tier } from "./assets/tiers.ts";
 import { FIRE_BLAZE } from "./render/fire-light.ts";
 import { HAND_NEAR } from "./render/hand.ts";
 import { ORB_SEEN } from "./render/orb-light.ts";
-import { DETAIL, DETAIL_FLOATS, DRAW_DETAILS, DRAW_FIRE, DRAW_WATER, FIRES_AT, FIRE_LIGHTS, FRAME, ROOF_AT, type FramePacket } from "./render/packet.ts";
+import { DETAIL, DETAIL_FLOATS, DRAW_DETAILS, DRAW_FIELD, DRAW_FIRE, DRAW_WATER, FIRES_AT, FIRE_LIGHTS, FRAME, ROOF_AT, type FramePacket } from "./render/packet.ts";
 import { withoutGlass } from "./render/vehicle-glass.ts";
 
 /**
@@ -232,8 +232,10 @@ export function packetWithout(p: FramePacket, off: ReadonlySet<Effect>): void {
   for (let n = 0; bursts && n < p.detailOwn; n++) if (p.detailTag[n] === 1) p.details.fill(0, n * DETAIL_FLOATS + DETAIL.along, n * DETAIL_FLOATS + DETAIL.floor);
   for (let d = 0; d < p.drawCount; d++) {
     // Fire's draws and the draw of the rockets' smoke are of none; a fire that stands is the fires'.
-    const standing = (p.drawFlags[d]! & DRAW_FIRE) !== 0 && p.drawEffect[d * 4] === FIRE_BLAZE;
-    if (bursts && (((p.drawFlags[d]! & DRAW_FIRE) !== 0 && !standing) || ((p.drawFlags[d]! & DRAW_DETAILS) !== 0 && p.burstCount > 0 && p.drawFirst[d] === p.burstFirst))) p.drawInstances[d] = 0;
+    // A field's shell has fire's bit and is neither (packet.ts DRAW_FIELD).
+    const shell = (p.drawFlags[d]! & DRAW_FIELD) === DRAW_FIELD;
+    const standing = (p.drawFlags[d]! & DRAW_FIRE) !== 0 && !shell && p.drawEffect[d * 4] === FIRE_BLAZE;
+    if (bursts && (((p.drawFlags[d]! & DRAW_FIRE) !== 0 && !standing && !shell) || ((p.drawFlags[d]! & DRAW_DETAILS) !== 0 && p.burstCount > 0 && p.drawFirst[d] === p.burstFirst))) p.drawInstances[d] = 0;
     if (fires && standing) p.drawInstances[d] = 0;
     if (off.has("water")) p.drawFlags[d] = p.drawFlags[d]! & ~DRAW_WATER;
     if (off.has("band") && p.drawHand[d] === HAND_NEAR) p.drawHand[d] = 0;

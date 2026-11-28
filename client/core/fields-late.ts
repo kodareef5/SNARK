@@ -8,6 +8,8 @@ import type { FieldSet } from "../../shared/sim/field-set.ts";
 import { FieldStanding, Fields, bodyFields } from "../../shared/sim/fields.ts";
 import { FIELDS_CODE, type SessionFields } from "./fields-load.ts";
 import type { ClientSession } from "./session.ts";
+// What the client sees of its fields comes with their code: the shots' stop, the scene's pass and the shell program.
+import "./render/field-sight.ts";
 
 /** A session's fields: the table and its own standing, as the feed told them. */
 export class ClientFields implements SessionFields {

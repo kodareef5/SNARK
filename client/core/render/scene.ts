@@ -42,6 +42,7 @@ import { StreetWires } from "./street-wires.ts";
 import type { Falling } from "../rubble.ts";
 import type { ShotEnd } from "../occasions.ts";
 import type { Shots } from "../shots.ts";
+import type { FieldsSeen } from "../fields-seen.ts";
 import type { SupplyView } from "../supply.ts";
 import { writeDropSky } from "./supply-sky.ts";
 import type { RemoteSample } from "../session.ts";
@@ -137,6 +138,12 @@ export interface RenderWorld {
   readonly motion?: MotionSource;
   /** The map's landmarks, drawn far from their far meshes with the far city (farlandmarks.ts). */
   readonly landmarks?: readonly MapLandmark[];
+}
+
+/** The fields' pass as a scene holds it (passes/fields.ts): what it draws, and the light the nearest orb casts (orb.ts OrbCast). */
+export interface FieldPass extends Required<Pass> {
+  seen: FieldsSeen | null;
+  orbLight: Float64Array | null;
 }
 
 /** The viewer's own body, which is not among the remote entities. */
@@ -591,6 +598,13 @@ export class Scene {
   /** The map events told and the tick to draw them at, which the app sets (mapevent/part.ts); null before any. */
   mapEventsShown: MapEventsShown | null = null;
   private eventPass: MapEventPass | null = null;
+  /** The fields' pass (field-sight.ts), which comes with their code. Until then a scene draws no shell. */
+  static fields: ((assets: Assets) => FieldPass) | null = null;
+  /** What the fields' pass draws where a tool sets it; else the shots' view of the session's (fields-seen.ts). */
+  fieldsSeen: FieldsSeen | null = null;
+  private fieldsPass: FieldPass | null = null;
+  /** The fields' pass once made, for what measures it. */
+  get fieldShells(): FieldPass | null { return this.fieldsPass; }
   private readonly palette: Uint8Array;
   get cascades(): Cascades {
     return this.casting.cascades;
@@ -1038,6 +1052,8 @@ export class Scene {
       ["fires", { draw: (f) => this.fires.draw(p, f.cam, f.now) }],
       // After the details, so fire is drawn over the dust and smoke round it.
       ["blasts", { draw: (f) => { this.blasts.draw(p, f.cam, f.now, this.veiled); this.veiled(0); } }],
+      // After what is see-through inside or behind a shell, which it veils.
+      ["fields", { update: (f) => this.fieldPass()?.update(f), draw: (f) => this.fieldPass()?.draw(f) }],
       // Last but the viewer's own body: screens are the least of a frame.
       ["screens", this.screens],
       [
@@ -1079,6 +1095,16 @@ export class Scene {
     if (!shown || !Scene.mapEvents) return null;
     const pass = (this.eventPass ??= new Scene.mapEvents.Pass(this.assets, this.palette));
     pass.shown = shown;
+    return pass;
+  }
+
+  /** The fields' pass, made once their code has come, with what it draws and the light the nearest orb casts. */
+  private fieldPass(): FieldPass | null {
+    const seen = this.fieldsSeen ?? this.shotsDrawn?.fieldsSeen ?? null;
+    if (!seen || !Scene.fields) return null;
+    const pass = (this.fieldsPass ??= Scene.fields(this.assets));
+    pass.seen = seen;
+    pass.orbLight = this.orbs?.cast.shown ?? pass.orbLight;
     return pass;
   }
 
