@@ -2,12 +2,17 @@
 // begun only when both ask, the two stood face to face and begun on one tick; a dance joined in step.
 
 import { expect, test } from "bun:test";
+import { App } from "../../client/core/app.ts";
+import { S_SNAPSHOT } from "../../shared/net/protocol.ts";
+import { writeMap } from "../../shared/world/mapfile.ts";
 import { EMOTE_NUMBER, emoteOf } from "../../shared/anim/emotes.ts";
 import { AnimState, EMOTE_LEAD, EMOTE_PARTNER } from "../../shared/anim/pose.ts";
 import { TAU } from "../../shared/math/scalar.ts";
 import { EMOTE_JOIN, EMOTE_PLAY } from "../../server/emote.ts";
 import { RemoteSample } from "../../client/core/session.ts";
-import type { Harness } from "../fixtures/net.ts";
+import { flatMap } from "../fixtures/map.ts";
+import { corePack } from "../fixtures/pack.ts";
+import { Harness } from "../fixtures/net.ts";
 import { camp, proving, survivor } from "../kit/kit.ts";
 
 const num = (id: string) => EMOTE_NUMBER.get(id)!;
@@ -120,4 +125,32 @@ test("the console plays emotes by name and lists them by tag", () => {
   h.say(a, "emote cheer");
   expect(emoteOfEnt(h, ea).emote).toBe(num("cheer"));
   expect(h.say(a, "emote moonwalk").join(" ")).toContain('no emote "moonwalk"');
+});
+
+test("the owner sees its gesture start and end after missed snapshots", () => {
+  const h = new Harness({}, 15, 30, { wild: false, map: writeMap(flatMap()) });
+  try {
+    const s = h.join("Ada", {}, { manual: true });
+    const app = new App(s, h.reg, corePack());
+    const run = (ms: number) => h.run(ms, now => app.frame(now, 780, 400));
+    run(900);
+    const client = h.client(s)!, e = client.ent;
+    const forward = client.conn.send.bind(client.conn);
+    let missedStart = false, missedEnd = false;
+    client.conn.send = (channel, data) => {
+      if (data[0] === S_SNAPSHOT) {
+        if (h.world.ents.emote[e] && !missedStart) { missedStart = true; return; }
+        if (!h.world.ents.emote[e] && missedStart && !missedEnd) { missedEnd = true; return; }
+      }
+      forward(channel, data);
+    };
+    s.emote(EMOTE_PLAY, num("wave"));
+    run(500);
+    expect(missedStart).toBe(true);
+    expect(app.scene?.own?.state.emote).toBe(num("wave"));
+    expect(app.scene?.own?.state.packEmote()).toBe(h.world.ents.emote[e]!);
+    run(2300);
+    expect(missedEnd).toBe(true);
+    expect(app.scene?.own?.state.emote).toBe(0);
+  } finally { h.host.shutdown(); }
 });

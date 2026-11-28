@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { dynamicLoads, madeArrays, stripComments } from "../../tools/policy.ts";
+import { dynamicLoads, madeArrays, privatePath, readmeLinkProblems, stripComments } from "../../tools/policy.ts";
 
 test("comments go and code stays where it was, whatever a string or a regular expression holds", () => {
   const src = ['const a = "/*";', 'import { x } from "../server/x.ts";', 'const b = "*/";', "// gone", "const c = 1; /* gone", "too */ const d = 2;"].join("\n");
@@ -44,4 +44,32 @@ test("an array made on every call is found by its line, and one only read, typed
     "for (const v of map.values()) use(v);",
   ];
   expect(madeArrays([...made, ...fine].join("\n")).map((m) => `${m.line} ${m.what}`)).toEqual(["1 destructured", "2 destructured", "3 destructured", "4 destructured", "5 set", "6 for", "7 destructured"]);
+});
+
+test("a README's link to a private page or a missing page is found, and pictures, sites and fences are passed by", () => {
+  const there = new Set(["server/README.md", "config", "planning/reference/settings.md"]);
+  const page = [
+    "[ok](../server/README.md) [folder](../config/) [public](../planning/reference/settings.md#rates)",
+    "[private](../planning/workstreams/maps-v3.md) [tooling](../tools/private/README.md)",
+    "[gone](../nowhere.md) [gone folder](../nowhere/) [picture](shot.png) [site](https://example.org/) [anchor](#run)",
+    "```",
+    "[in a fence](../planning/epics/README.md)",
+    "```",
+    "[out](../../elsewhere.md)",
+  ].join("\n");
+  expect(readmeLinkProblems("tools/README.md", page, (p) => there.has(p))).toEqual([
+    "tools/README.md:2: ../planning/workstreams/maps-v3.md is a private page, left out of the public copy",
+    "tools/README.md:2: ../tools/private/README.md is a private page, left out of the public copy",
+    "tools/README.md:3: ../nowhere.md is not there",
+    "tools/README.md:3: ../nowhere/ is not there",
+    "tools/README.md:7: ../../elsewhere.md leaves the repository",
+  ]);
+});
+
+test("the public copy keeps only its four planning pages and none of the private tooling", () => {
+  expect(privatePath("planning/quality/performance.md")).toBe(false);
+  expect(privatePath("planning/quality/testing.md")).toBe(true);
+  expect(privatePath("planning")).toBe(true);
+  expect(privatePath("tools/private/publish.py")).toBe(true);
+  expect(privatePath("tools/README.md")).toBe(false);
 });

@@ -21,7 +21,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { SLOW_TEST, TEST_WATCH, TEST_WORKERS, hungAfter } from "../tests/fixtures/load.ts";
 import { artInstalled, artState, unreleasedHere } from "./art/installed.ts";
 import { footprint } from "./memory.ts";
-import { dynamicLoads, IMPORT, madeArrays, stripComments } from "./policy.ts";
+import { dynamicLoads, IMPORT, madeArrays, privatePath, readmeLinkProblems, stripComments } from "./policy.ts";
 import { baselineFile, compare, history, machineKey, remember, RUNS_NEEDED } from "./check-baseline.ts";
 import { failuresOf, verdict, writeWhole } from "./check-report.ts";
 import { born, freeMemory, lockFile, release, take, workersFor } from "./check-lock.ts";
@@ -137,6 +137,14 @@ const OWN_TIMEOUT = /^\s*\}\s*,\s*(\d[\d_]*\s*\)|\{\s*timeout\b)|\b(setDefaultTi
 const MAY_LOAD_BY_NAME = new Set(["server/main.ts"]);
 
 
+/** The READMEs the public copy keeps, as paths from the repository's top. */
+function publicReadmes(): string[] {
+  const skip = new Set(["planning", "var", "artifacts", "node_modules"]);
+  const tops = readdirSync(ROOT).filter((n) => !n.startsWith(".") && !skip.has(n) && statSync(join(ROOT, n)).isDirectory());
+  const pages = tops.flatMap((d) => walk(join(ROOT, d))).map(repoPath).filter((p) => /(^|\/)README\.md$/.test(p));
+  return [...(existsSync(join(ROOT, "README.md")) ? ["README.md"] : []), ...pages].filter((p) => !privatePath(p));
+}
+
 function checkPolicy(): void {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   if (pkg.dependencies && Object.keys(pkg.dependencies).length > 0) {
@@ -155,6 +163,10 @@ function checkPolicy(): void {
 
   if (existsSync(join(ROOT, "tests/browser"))) {
     fail("tests/browser exists: there is no browser test suite; see planning/quality/testing.md");
+  }
+
+  for (const page of publicReadmes()) {
+    for (const problem of readmeLinkProblems(page, readFileSync(join(ROOT, page), "utf8"), (path) => existsSync(join(ROOT, path)))) fail(problem);
   }
 
   const files = ZONES.flatMap((z) => walk(join(ROOT, z.dir))).filter((f) => f.endsWith(".ts"));

@@ -1,8 +1,11 @@
 # Building a city map
 
-The builder reads `assets/source/maps/<name>/base/`, `map.json` and
-`world/world.json`. It writes generated layers below `var/maps/<name>/` and
-packs `var/maps/<name>.snmap`. Run one build or rasterizer batch at a time:
+The builder is the last stage of a city's map ([maps](../maps/README.md)). It reads the
+city's work folder, `var/mapdata/<name>/current`, or a folder named by its path: `map.json`,
+`base/`, `blocks/`, `world/world.json`, `ruins/` and the city's `streets/` overlay. It writes
+`var/maps/<name>.snmap` and its parts (`var/maps/<name>.parts/`), its layers, stats and stamp
+under `var/maps/<name>/`, and its reports into the work folder's `reports/`. Run one build or
+rasterizer batch at a time, from the repository's root:
 
 ```sh
 bun tools/mapworld/build.ts <name>
@@ -66,22 +69,21 @@ city where the two overlap, worked out with the same numbers; it turns places
 into the map's own metres as it writes the layers. Its reports stay in lattice
 metres, and the walks read them into the map's (`readReport`). A rectangle of a
 city's work folder can be cut out and built from its own folder, with `--out` so
-its map stays out of var/maps, the walks given `--source`:
+its map stays out of var/maps:
 
 ```sh
 bun tools/mapworld/cut.ts miami var/cuts/miami-west/miami 2080 2048 95 127   # its corner's column and row, chunks west and north
 bun tools/mapworld/build.ts var/cuts/miami-west/miami --out var/cuts/miami-west/out
-bun tools/mapworld/walk.ts var/cuts/miami-west/out/miami.snmap --source var/cuts/miami-west/miami
+bun tools/mapworld/walk.ts var/cuts/miami-west/out/miami.snmap
 ```
 
-`--no-streets` builds a map as before the streets' lines (planning/workstreams/streets.md), to compare.
+`--no-streets` builds a map as before the streets' lines, to compare.
 
 `world.ruins.report` chooses the report folder. `world.ruins.yardDistricts`
 chooses working container yards. `world.bridgeGapLayer` names the authored
 break mask, and `map.bathymetry` names the coastal raster relative to `base/`
-(left out, the one GeoTIFF in `base/bathymetry` is used).
-CLI tools require a map argument. No city names or named compositions live in
-these modules.
+(left out, the map has no sea bed of its own). `frame.py` writes it from `city.json`.
+CLI tools require a map argument.
 
 Where a street's line runs through a footprint, or within half a metre of one,
 its class settles which of the two yields (`streets/yield.ts`). Every reader of
@@ -140,34 +142,33 @@ joins, in the data's metres, so a place gets the same line whatever cut is made
 round it. The build's log and `streets.json` count each outcome, and
 `access-kept.ts` compares two builds for a building that lost its last approach.
 
-`statics.ts` is the seam. A `StaticLayer.make(site, placed)` returns kind, centre
-and yaw for each box, given the pieces the layers before it set down: the ruins,
-then the street furniture (`street-furniture.ts`, planning/reference/maps.md).
-Where two streets meet, `corners.ts` rounds the corner by `street.walks.returns`
-(rules/README.md): the walks set a curb return there and begin their runs at
-its ends, and the furniture stands behind it. Before the ground, the streets
-are fitted, typed by their rules (`rules/streets.json`) and the city's overlay,
-and carried in the map as lines (`streets/`, planning/workstreams/streets.md);
-the ground's street, verge and walk samples, round every corner's arc too, are
-painted from them before the surfaces are worked out. The
-site exposes footprints, district data, ground samples and plant clearing masks. The ground builder leaves the footprints bare when
-`world.heaps` is false. Resource nodes are placed after all static layers:
-whether each slot's node stands, and as what, is decided once on the finished
-ground (`resolveNodes`), then the growth takes out what would stand in a
-structure's, a route's or a canopy's way, and the file says both; `stats.json`
-counts the slots the ground took (`nodeSlotsTaken`). The far feed's cells of
-every chunk are baked from the statics into the overviews' tops (`mapTops`).
-Nothing at a place is seeded by a row of the data, a running count or the
-cut's size. A building is seeded by its id from its footprint's place and
-shape (`building-id.ts`): its heap, layout, vocabulary's choices, ground
-colour and roof plant. A street's pieces are seeded by its id in the data and
-the metres along it, and its rows are read in the order of their ids. Parked
-cars and trailers are counted by sector of the lattice, and the city's piece
-budget stops the build rather than skip a building. So a footprint added or
-taken away changes only the sectors near it. A map's head numbers the
-kinds and the buildings' names it holds, so two cuts' sectors of the same
-content may differ in their bytes: `bun tools/maps/diff.ts a b --names` tells
-those apart.
+`statics.ts` is the seam. A `StaticLayer.make(site, placed)` returns kind, centre and yaw for each
+box, given the pieces the layers before it set down, in the order of `STATIC_LAYERS`: the ruins, the
+orbs' shells, the street furniture (`street-furniture.ts`) and the roof plants. Where two streets
+meet, `corners.ts` rounds the corner by `street.walks.returns` (rules/README.md): the walks set a
+curb return there and begin their runs at its ends, and the furniture stands behind it.
+
+Before the ground, the streets are fitted, typed by their rules (`rules/streets.json`) and the
+city's overlay, and carried in the map as lines (`streets/`); the ground's street, verge and walk
+samples, round every corner's arc too, are painted from them before the surfaces are worked out. The
+site exposes footprints, district data, ground samples and plant clearing masks. The ground builder
+leaves the footprints bare when `world.heaps` is false.
+
+Resource nodes are placed after all static layers: whether each slot's node stands, and as what, is
+decided once on the finished ground (`resolveNodes`), then the growth takes out what would stand in
+a structure's, a route's or a canopy's way, and the file says both; `stats.json` counts the slots
+the ground took (`nodeSlotsTaken`). The far feed's cells of every chunk are baked from the statics
+into the overviews' tops (`mapTops`). Nothing at a place is seeded by a row of the data, a running
+count or the cut's size.
+
+A building is seeded by its id from its footprint's place and shape (`building-id.ts`): its heap,
+layout, vocabulary's choices, ground colour and roof plant. A street's pieces are seeded by its id
+in the data and the metres along it, and its rows are read in the order of their ids. Parked cars
+and trailers are counted by sector of the lattice, and the city's piece budget stops the build
+rather than skip a building. So a footprint added or taken away changes only the sectors near it.
+
+A map's head numbers the kinds and the buildings' names it holds, so two cuts' sectors of the same
+content may differ in their bytes: `bun tools/maps/diff.ts a b --names` tells those apart.
 
 ## Lakes above the sea
 
@@ -175,7 +176,7 @@ those apart.
 than 2 m over the city's sea out of the sea, in `base/perched_water.geojson`.
 The builder (`lakes.ts`) makes each one water standing on its own surface, a
 body of the map file's water layer (`water.json` and `water.png` among the
-layers; [maps](../../planning/reference/maps.md)), and carves its bed:
+layers), and carves its bed:
 
 - Its surface is the mode of its outline's lidar, to 10 cm, put on the heights'
   lattice. A sample of the outline more than `bank` (0.25 m) over it is bank and
@@ -193,8 +194,8 @@ layers; [maps](../../planning/reference/maps.md)), and carves its bed:
   marsh it was, and the build says why.
 
 `world.lakes` in `world.json` changes any of these numbers, and `false` leaves
-every lake marsh. A city whose base has no `perched_water.geojson` (Miami,
-Tampa) builds the same bytes as before. A mapped pier or breakwater over a lake
+every lake marsh. A city whose `perched_water.geojson` holds no lake builds the
+same bytes as before. A mapped pier or breakwater over a lake
 stands over its surface as one over the sea does over the sea. `stats.json`
 lists each lake made and each left, with its reason.
 
@@ -241,15 +242,17 @@ cannot reach.
 An obelisk with a `color` (and a `form`: `sextant`, `lantern`, or none for the
 Tide Eye) is one of the instruments, and stands over a transfer deck with its
 terminal at the deck's middle. The deck is the largest disc within 750 m of
-`at`, up to 70 m across or the `deck` the entry names (its most radius in
+`at`, up to 70 m in radius or the `deck` the entry names (its most radius in
 metres), and of the largest the nearest: open ground (no street, lot, path or
-water) with no piece within 6 m of its edge, whose ground rises no more than
-4 m over a square round it and those 6 m (`DECK_RELIEF`, `places.ts`). On a
-slope it is smaller, or found where the ground is more level. The build grades
-it flat at the height of its middle and blends its edge back into the ground
-over 4 m, or as wide as a bank of 1 in 1.5 needs, up to the 6 m, so a deck on a
-hillside is cut into it and built out from it by a bank a survivor walks up.
-On level ground, as Miami's three are, this places and grades them as before.
+water) with no piece within 6 m of its edge, whose ground rises no more than 4 m
+over a square round it and those 6 m (`DECK_RELIEF`, `places.ts`).
+
+On a slope it is smaller, or found where the ground is more level. The build
+grades it flat at the height of its middle and blends its edge back into the
+ground over 4 m, or as wide as a bank of 1 in 1.5 needs, up to the 6 m, so a
+deck on a hillside is cut into it and built out from it by a bank a survivor
+walks up. On level ground, as Miami's three are, this places and grades them as
+before.
 
 The first input for each footprint is `blocks/labels.json`. Supplied heights
 win over levels and research. Missing values use supplied neighbours, then the
@@ -269,10 +272,10 @@ The compatibility content module remains so the core pack needs no new import.
 
 Every city inherits [the shared rule library](rules/README.md). Its
 `ruins/vocabulary.json` extends shared objects by key and ordered choices by
-id. Districts, recipes, budgets and named compositions stay in the map folder.
-Do not copy the shared sections into a new city:
+id. Categories and recipes come from `tools/maps/rules/tables.json`; districts, budgets,
+sightlines and named compositions are the city's own. Do not copy the shared sections of
+`default.json` into a new city:
 
-- `categories` and `recipes` settle broad building use and retained height.
 - `forms` give plan, shell, interior, front, roof and window rhythm.
 - `interiors` give divider, back wall and furnishing parts. Hotels use full
   partitions and beds; offices use low dividers; storage halls stay open.
@@ -291,8 +294,12 @@ Do not copy the shared sections into a new city:
 - `growth` supplies resource densities, canopy bounds, roof planting chance
   and low-growth radii around public place kinds. Listed nodes are filtered
   against their actual collision forms and reserved routes after construction.
-- `sightlines` reserves view corridors towards named compositions, and
-  `frontage` sets the tolerance for detecting neighbouring party walls.
+- `frontage` sets the tolerance for detecting neighbouring party walls.
+
+A city's own sections:
+
+- `categories` and `recipes` settle broad building use and retained height.
+- `sightlines` reserves view corridors towards named compositions.
 - `compositions` combine regional stacks, towers, bowls, portals, ribs,
   rings and domes and explicit parts. `ruins/places.json` attaches a composition
   to a footprint. A `ring` sets pieces round a centre at listed heights, turned
@@ -339,12 +346,13 @@ takes the first that keeps within 2 m of the ground it crosses (`APPROACH_DEPTH`
 since deeper leaves a trench or a bank no survivor climbs; where none does, the
 one that keeps nearest it, so a door keeps its way in. A way keeps half a metre
 off every other building's outline where it can (`NEIGHBOUR_CLEAR`, the
-clearance's reach beside a way), and never crosses one. A way that a neighbour's
-wall, fin or pier still stands in is given up before the clearance, with the
-slabs laid for it: cleared, it would cut that building open. It is planned on the
-ground as the bridges' decks leave it, which dig the ground under them out once
-the buildings are planned: beside a deck it starts at the dug level, and it never
-runs over ground dug from under it.
+clearance's reach beside a way), and never crosses one.
+
+A way that a neighbour's wall, fin or pier still stands in is given up before the
+clearance, with the slabs laid for it: cleared, it would cut that building open.
+It is planned on the ground as the bridges' decks leave it, which dig the ground
+under them out once the buildings are planned: beside a deck it starts at the dug
+level, and it never runs over ground dug from under it.
 
 After admission, circulation removes conflicting overhangs from neighbouring
 buildings. Street grading reserves enough width for its slopes and rejects
@@ -363,10 +371,10 @@ standing on dry ground in no body's square, 12 m past the body's own. The build 
 walk of its pools once its pieces stand (`pool-pieces.ts`), and where pieces close every way
 out it cuts a ladder clear of them, else takes the street's small pieces from the way
 (furniture, fences, wrecks: never a building's piece), else takes the pool out. A pond's or a
-stream's part of up to 10,000 m2 gets the ladder or loses the pieces too; it is never taken
+stream's part of up to 5,000 walked corners (10,000 m2 for a body one square wide) gets the ladder or loses the pieces too; it is never taken
 out, and the build says which it left.
 
-"Water standing in a pit" counts any body of up to 10,000 m2, waded or swum, whose water lies
+"Water standing in a pit" counts any body of up to that size, waded or swum, whose water lies
 over 1 m under the ground two corners out from it. "Sunk pools" counts only bodies a survivor
 swims in, by the rim itself (the dry corners of their wet squares) over 1 m above the water at
 the median, and says how many stand over 3 m.
@@ -385,51 +393,53 @@ required city streets and interiors.
 
 ## Cars: wrecks and parked ones
 
-A street's cars are the road fleet's own meshes: statics of the kinds
-`content/vehicles/wrecks.ts` makes, one piece each, standing on the ground with
-their yaw. A kind is a body, a look and a paint. The looks are posed meshes, since
-a piece has only a yaw. The compact's: abandoned (dusty, faded, a few knocks, on
-soft tyres), stripped (no wheels, steering wheel or driver's door, down on its
+A street's cars are the road fleet's own meshes: statics of the kinds `content/vehicles/wrecks.ts`
+makes, one piece each, standing on the ground with their yaw. A kind is a body, a look and a paint.
+The looks are posed meshes, since a piece has only a yaw. The compact's: abandoned (dusty, faded, a
+few knocks, on soft tyres), stripped (no wheels, steering wheel or driver's door, down on its
 sills), on its roof, burnt out, and burnt out on its side
-(`assets/source/core/vehicles/compact_abandoned/` and `compact_wreck/`). Every
-other body of the fleet but the tanker is abandoned where it stopped, and the
-fastback, the caravan and the panel van stripped too, the fastback on its roof
-as well: each the live vehicle's own model posed at rest as one piece, its first
-knocks and rust showing (`assets/source/core/vehicles/<vehicle>_abandoned/`,
-`parked_common/`). The tanker stands as its salvage (`tanker-wrecks.ts`). A
-painted look comes in the paints of its body, the static's colour dyeing its
-paint as the species' colour dyes the drivable car's; the taxi, the patrol cars,
-the muscle car, the monster truck, the bus and the semi keep their liveries, a
-kind each. A kind's `shape` is its collider in the car's frame (origin on the
-ground under its middle, nose along +z), fitted to the mesh
-(`parked_common/bounds.ts`, `abandoned-bounds.json`), so the far city draws its
-boxes and the prop checks take its size from it (`ruin-obstacles.ts`). The kinds
-added after the compact's first 38 have ids that sort after every other core id
+(`assets/source/core/vehicles/compact_abandoned/` and `compact_wreck/`).
+
+Every other body of the fleet but the tanker and the Zephyr is abandoned where it stopped, and the
+fastback, the caravan and the panel van stripped too, the fastback on its roof as well, and the
+Concept 003 stripped: each the live vehicle's own model posed at rest as one piece, its first knocks
+and rust showing (`assets/source/core/vehicles/<vehicle>_abandoned/`, `parked_common/`). The tanker
+stands as its salvage (`tanker-wrecks.ts`).
+
+A painted look comes in the paints of its body, the static's colour dyeing its paint as the species'
+colour dyes the drivable car's; the taxi, the patrol cars, the muscle car, the monster truck, the
+bus and the semi keep their liveries, a kind each. A kind's `shape` is its collider in the car's
+frame (origin on the ground under its middle, nose along +z), fitted to the mesh
+(`parked_common/bounds.ts`, `abandoned-bounds.json`), so the far city draws its boxes and the prop
+checks take its size from it (`ruin-obstacles.ts`).
+
+The kinds added after the compact's first 38 have ids that sort after every other core id
 (`core:zzzzroad_...`), so no index moves.
 
-An assembly part `["car", u, 0, v, family, yaw]` is one car. Which kind it is
-comes from where it stands (`street-cars.ts`): a body by the weights of
-`street.cars.bodies[family]`, changed by its district's style in `styles` (vans
-and trucks among works, taxis and buses downtown, caravans and pickups among
-homes, sports cars few and most by the beaches) and near a public place a rule
-of `near` lists (patrol cars by a police station, buses by a school or a
-station); a look of that body by `street.cars.looks[family]`; and a paint by
-`paints`, or by the body's own in `bodyPaints`, each by a hash of where it
-stands. The families: `any` at a kerb, `upright` and `thrown` in a pile-up, and
-`big` in a bus's place, which may hold a van, a semi or the tanker's salvage
-too. In a cell where a fire went through, a share `burnt` of the cars of any
-family but `big` take the looks of `fire`. Two rules bound and spread the mix: a chunk holds the meshes
-of at most `perChunk` looks, a car that would be one more being one of the looks
-its chunk holds (each mesh in a chunk is a draw and a set of casters); and no car
-is the kind of one within `apart` metres where another paint, or another look
-its family may be, will do. The street pass (`makeStreetPieces` in `ruins.ts`)
-keeps its 8 m grid and its hashes. Along a street an assembly faces
-the way traffic on its side runs, by the nearest centreline of
-`base/roads.geojson`, and a car or a bus is set in from the kerb, a few cars
-slewed out of line. On a verge a car has run off the road; in a yard it is parked
-in a row or left at any angle. A pile-up turns along its street, its cars nosed
-into each other either side of the gap left through it. Every piece stands clear
-of the pieces already set down, and a car on its own ground, level enough under
+An assembly part `["car", u, 0, v, family, yaw]` is one car. Which kind it is comes from where it
+stands (`street-cars.ts`): a body by the weights of `street.cars.bodies[family]`, changed by its
+district's style in `styles` (vans and trucks among works, taxis and buses downtown, caravans and
+monster trucks among homes, sports cars few and most by the beaches) and near a public place a rule
+of `near` lists (patrol cars by a police station, buses by a school or a station); a look of that
+body by `street.cars.looks[family]`; and a paint by `paints`, or by the body's own in `bodyPaints`,
+each by a hash of where it stands.
+
+The families: `any` at a kerb, `upright` and `thrown` in a pile-up, and `big` in a bus's place,
+which may hold a van, a semi, a caravan, a monster truck or the tanker's salvage too. In a cell
+where a fire went through, a share `burnt` of the cars of any family but `big` take the looks of
+`fire`.
+
+Two rules bound and spread the mix: a chunk holds the meshes of at most `perChunk` looks, a car that
+would be one more being one of the looks its chunk holds (each mesh in a chunk is a draw and a set
+of casters); and no car is the kind of one within `apart` metres where another paint, or another
+look its family may be, will do. The street pass (`makeStreetPieces` in `ruins.ts`) keeps its 8 m
+grid and its hashes.
+
+Along a street an assembly faces the way traffic on its side runs, by the nearest centreline of
+`base/roads.geojson`, and a car or a bus is set in from the kerb, a few cars slewed out of line. On
+a verge a car has run off the road; in a yard it is parked in a row or left at any angle. A pile-up
+turns along its street, its cars nosed into each other either side of the gap left through it. Every
+piece stands clear of the pieces already set down, and a car on its own ground, level enough under
 every corner.
 
 Cars a survivor can drive away go in `vehicles.json`
@@ -460,7 +470,7 @@ by `street.cars.parked`:
 - On dry ground, the heights across all its axles giving a ground normal no steeper than
   the kind's `minGroundNormal` (0.85 for the road fleet), with margin enough to
   drive off.
-- A marked stall draws only from vehicles whose bumpers can fit within half a metre of its ends. The full body and door clearances still apply. Buses and freight tractors use long kerbs. Detached trailers may stand on level industrial lots and yards.
+- A marked stall draws only from vehicles whose bumpers can fit within half a metre of its ends. The full body and door clearances still apply. Buses and freight tractors are kept out of stalls. Detached trailers may stand on level industrial lots and yards.
 - Each sector of the lattice (1,024 m a side) takes its car parks first: up to
   `lots.perSector` of its car parks, in an order by a hash of each one's id,
   each holding `lots.least` to `lots.most` cars together along it, `lots.apart`
@@ -531,15 +541,18 @@ before the found vessels, which keep clear of them (`tools/boat/wrecks.ts`, by
 `harbours.wrecks`). `marina` and `pier` give for each the share of such sites with a
 wreck among their berths and the share with one in the water `out` metres off; a
 marina laid out with docks has its wrecks in its slips instead (below) and only the
-one off it from here.
-Its vessel is drawn from the site's own weights (of the ten, the launch's wreck
-being its corpse's), and it is sunk at the share `sunk` and otherwise damaged.
-A damaged one rides low, its keel 1.25 times its draught under the water, where
-the water is deeper than its draught by 0.2 m; a sunk one sits with its keel on
-the bottom where the water is deeper than its draught by 0.3 m and no deeper than
-0.7 of its height, so its upperworks show. Each is clear of every piece by a metre
-round its hull, `apart` metres from any other wreck, in a chunk with room. Its
-static is its form's, `core:hulk_<vessel>_damaged` or `_sunk`, which draws the
+one off it from here. Its vessel is drawn from the site's own weights (of the ten,
+the launch's wreck being its corpse's), and it is sunk at the share `sunk` and
+otherwise damaged.
+
+A damaged one rides low, its keel 1.25 times its draught under the water unless its
+form's art states its own waterline, where the water is deeper than its draught by
+0.2 m; a sunk one sits with its keel on the bottom where the water is deeper than
+its draught by 0.3 m and no deeper than 0.7 of its height, so its upperworks show.
+Each is clear of every piece by a metre round its hull, `apart` metres from any
+other wreck, in a chunk with room.
+
+Its static is its form's, `core:hulk_<vessel>_damaged` or `_sunk`, which draws the
 vessel's form `core:<vessel>_damaged` or `core:<vessel>_sunk`, where the art under
 `assets/source/core/vehicles` has that mesh; until then it is `core:hulk_<vessel>`,
 the intact hull. A destroyed vessel's corpse draws its `wreck`, its sunk form, and
@@ -549,8 +562,7 @@ its intact hull until the pack has that. `harbours.json` lists the wrecks too.
 
 A marina of `blocks/places.json` is laid out as a place (`tools/boat/marinas.ts`,
 by `harbours.docks` and `harbours.moored`), after the landmarks and before the
-harbours' wrecks, on the ground as it is: nothing moves the bank or the water
-(planning/workstreams/marinas.md).
+harbours' wrecks, on the ground as it is: nothing moves the bank or the water.
 
 - Its docks: each pier way OpenStreetMap maps whose middle is within `docks.reach`
   of the marina's point, nearer it than any other marina's, no longer than

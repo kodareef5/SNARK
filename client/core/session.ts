@@ -1,7 +1,7 @@
 import { PREDICTED_REACH } from "./map-first.ts";
 export { PREDICTED_REACH } from "./map-first.ts";
 import { Blockers, survivorKind } from "../../shared/sim/blockers.ts";
-import { CUE_DEAD, CUE_HELD, CUE_OUT, OWN_STRIDE_BITS, fallFrameChanged } from "../../shared/anim/pose.ts";
+import { CUE_DEAD, CUE_HELD, CUE_OUT, EMOTE_BITS, OWN_STRIDE_BITS, fallFrameChanged } from "../../shared/anim/pose.ts";
 import { IMPALE_SLOT } from "../../shared/sim/seats.ts";
 // One client's connection, with no DOM, clock or socket. The shell or a test supplies a Connection and calls update().
 // It runs ahead of the server so input T arrives before tick T, and steers its tick clock to keep the reported margin small and positive.
@@ -361,6 +361,8 @@ export class RemoteSample {
   readonly cue = new Uint32Array(MAX_VIEW);
   /** A survivor's emote, packed as `AnimState.packEmote` does; 0 for none. */
   readonly emote = new Uint32Array(MAX_VIEW);
+  /** The predicted survivor has no row in the view. Its snapshot carries this word separately. */
+  ownEmote = 0;
   /** A survivor's reaction to a blow, as shared/anim/reactions.ts packs it; 0 for none. */
   readonly react = new Uint32Array(MAX_VIEW);
   readonly stride = new Uint8Array(MAX_VIEW);
@@ -619,6 +621,7 @@ export class ClientSession {
   /** Handle of the local entity, or 0 while there is none (spectating, dead). */
   ownHandle = 0;
   ownStride = 0;
+  private ownEmote = 0;
   ownKind = 0;
   /** Index of the entity its inputs drive in place of its own body, or -1. */
   driving = -1;
@@ -1298,6 +1301,7 @@ export class ClientSession {
   sampleRemote(out: RemoteSample, delayTicks = this.remoteDelay): void {
     out.count = 0;
     out.died = this.died;
+    out.ownEmote = this.ownEmote;
     const renderAt = this.renderClock - delayTicks;
     const at = this.own.seat && this.driving < 0 ? Math.max(renderAt, this.latestSnapshot - PASSENGER_VIEW_DELAY) : renderAt;
     out.tick = at;
@@ -2033,6 +2037,7 @@ export class ClientSession {
         s.admin = admin;
         if (handle !== s.ownHandle) {
           s.ownStride = 0;
+          s.ownEmote = 0;
           s.strike = null;
         }
         s.ownHandle = handle;
@@ -2530,6 +2535,7 @@ export class ClientSession {
     const tick = r.u32();
     this.ownHandle = r.u32();
     this.ownStride = 0;
+    this.ownEmote = 0;
     this.ownKind = r.u16();
     this.sessionState = r.bits(2);
     this.admin = r.bool();
@@ -2676,6 +2682,7 @@ export class ClientSession {
     const state = r.bits(2);
     const driving = r.varint() - 1;
     const stride = r.bool() ? r.bits(OWN_STRIDE_BITS) : null;
+    const emote = r.bool() ? r.bits(EMOTE_BITS) : null;
     const sb = this.serverBody;
     this.mark(SNAP_HEAD);
     readBody(r, sb);
@@ -2708,6 +2715,7 @@ export class ClientSession {
     for (const [id, at] of this.died) if (tick - at > DIED_KEPT) this.died.delete(id);
     if (this.latestSnapshot > 0) this.noteGap(tick);
     this.ownStride = next.ownStride = stride ?? base?.ownStride ?? 0;
+    this.ownEmote = next.ownEmote = emote ?? base?.ownEmote ?? 0;
     this.previousSnapshot = this.latestSnapshot;
     this.latestSnapshot = tick;
     this.needFull = false;

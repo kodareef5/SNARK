@@ -2,7 +2,8 @@
 // run now and then: it is too slow for the check. It starts a throwaway dev server on the proving ground with no wild
 // creatures, speaks the 2026-07-28 protocol to the agent (server/discover, a version and capabilities in every request's
 // _meta, progress tokens and a cancellation), and plays: gathering, drinking and swimming, crafting at a fire, a mortar and a
-// forge, a hut, a tamed and saddled raptor ridden, a pteranodon flown and landed, a car driven, and a bow fought with. It
+// forge, a hut, a tamed and saddled raptor ridden, a pteranodon flown and landed, a car driven and refuelled, pins and a
+// patrol, a tribe joined, a helicopter flown, and a bow fought with. It
 // exits 1 if any of it fails. The client must be built (`bun run build`). With `--url ws://host:port/ws` it plays against a
 // running `--dev` server instead.
 
@@ -146,13 +147,13 @@ try {
   await Bun.sleep(1500);
   const woods = await a.tool("observe", { radius: 32 });
   hold("observe stays within its budget", JSON.stringify(woods).length < 3500, `${JSON.stringify(woods).length} bytes`);
-  const tree = (woods.tree ?? [])[0];
+  const tree = (woods.tree ?? (await a.tool("observe", { radius: 96, cell: 4 })).tree ?? [])[0];
   const cut = tree ? await a.tool("harvest", { id: tree[0], tool: "hatchet", until: { item: "wood", count: 5 }, wait_s: 50 }) : { state: "blocked", reason: "no tree in sight" };
   hold("harvest cuts wood with a hatchet", cut.state === "done" && (cut.gathered?.wood ?? 0) >= 5, brief(cut, 160));
   hold("a long call told its progress", [...a.progress.keys()].some((k) => k.startsWith("harvest")), brief([...a.progress.entries()]));
 
   // Water: a drink in the pool's shallows, then across it swimming.
-  const shallows = await a.tool("go_to", { x: 197, z: 256, wait_s: 50 });
+  const shallows = await a.tool("go_to", { x: 194, z: 256, wait_s: 50 });
   const drink = await a.tool("use_item", { item: "water" });
   hold("it walks to the pool and drinks standing in it", shallows.state === "done" && drink.state === "done", brief([shallows.state, drink], 200));
   const swim = await a.tool("go_to", { x: 148, z: 256, wait_s: 50 });
@@ -228,7 +229,7 @@ try {
   const ptero = ((await a.tool("observe", { radius: 24 })).creature ?? []).find((r: any[]) => r[1] === "pteranodon");
   const down = ptero ? await a.tool("attack", { id: ptero[0], with: "bow", ammo: "arrow_tranq", until: "out", wait_s: 50 }) : { state: "blocked", reason: "no pteranodon" };
   hold("tranquilizer arrows bring a pteranodon down", down.state === "done" && down.target === "knocked out", brief(down, 200));
-  await a.tool("use_item", { item: "meat", on: ptero?.[0], count: 2 });
+  const fedPtero = await a.tool("use_item", { item: "meat", on: ptero?.[0], count: 2 });
   tamed = false;
   for (let i = 0; i < 80 && !tamed; i++) {
     s = await a.tool("status", { wait_s: 0 });
@@ -242,7 +243,7 @@ try {
   const to = { x: s.self.x, z: s.self.z + 80 };
   const flown = await a.tool("go_to", { ...to, wait_s: 50 });
   s = await a.tool("status");
-  hold("the pteranodon is tamed, saddled, flown eighty metres and set down", tamed && wings.state === "done" && up.state === "done" && flown.landed === true && near(s, to.x, to.z, 6), brief([tamed, wings.state, up.state, flown], 240));
+  hold("the pteranodon is tamed, saddled, flown eighty metres and set down", tamed && wings.state === "done" && up.state === "done" && flown.landed === true && near(s, to.x, to.z, 6), brief([tamed, fedPtero.state, fedPtero.reason, wings.state, up.state, flown], 300));
   await a.tool("mount", { off: true });
 
   // A car: found, got into, driven and left.
@@ -254,6 +255,48 @@ try {
   const drive = await a.tool("go_to", { x: s.self.x, z: s.self.z - 40, wait_s: 50 });
   const out2 = await a.tool("mount", { off: true });
   hold("a car is got into, driven forty metres and left", inCar.state === "done" && drive.state === "done" && out2.state === "done", brief([inCar, drive, out2].map((r) => r.state + (r.reason ?? ""))));
+
+  // The car's tank topped up from gasoline carried, or full already.
+  await say("give gasoline 10");
+  const looked = car ? await a.tool("vehicle", { id: car[0] }) : { state: "blocked" };
+  const filled = car ? await a.tool("vehicle", { id: car[0], do: "refuel" }) : { state: "blocked" };
+  hold("vehicle inspects the car and fills its tank with gasoline", looked.state === "done" && (filled.state === "done" || /no room/.test(String(filled.reason))), brief([looked.said, filled], 240));
+
+  // Pins: two dropped, the raptor sent round them, one taken away. An order is heard within 40 m.
+  if (raptor) await a.tool("go_to", { id: raptor[0], within: 6, wait_s: 50 });
+  s = await a.tool("status");
+  const pinA = await a.tool("pin", { kind: "go", x: s.self.x + 12, z: s.self.z, label: "east post" });
+  const pinB = await a.tool("pin", { kind: "go", x: s.self.x, z: s.self.z + 12, label: "north post" });
+  const patrol = raptor ? await a.tool("order", { id: raptor[0], order: "patrol", pins: [pinA.pin?.[0], pinB.pin?.[0]] }) : { state: "blocked" };
+  const listed = (await a.tool("status")).pins ?? [];
+  hold("pins are dropped, listed in status, and the raptor patrols them", pinA.state === "done" && pinB.state === "done" && listed.length >= 2 && patrol.state === "done", brief([pinA.pin, patrol], 240));
+  const gone = await a.tool("pin", { remove: pinB.pin?.[0] });
+  hold("a pin is taken away", gone.state === "done", brief(gone));
+
+  // A second survivor invited into a tribe face to face, who accepts.
+  const b = await play(url, "Tripmate", started.length > 1 ? dir : (process.env.HOME ?? dir));
+  started.push(b);
+  for (let i = 0; i < 120 && !(await b.tool("status")).self; i++) await Bun.sleep(500);
+  s = await a.tool("status");
+  await b.tool("console", { line: "enablecheats" });
+  await b.tool("console", { line: `tp ${s.self.x + 2} ${s.self.z}` });
+  await Bun.sleep(1500);
+  const founded = await a.tool("tribe", { do: "create", name: "Trippers" });
+  const invited = await a.tool("tribe", { do: "invite", who: "Tripmate" });
+  const joined = await b.tool("tribe", { do: "accept" });
+  hold("a tribe is founded, a survivor invited face to face, and the invitation accepted", founded.state === "done" && invited.state === "done" && joined.tribe?.name === "Trippers", brief([founded.state, invited, joined], 240));
+
+  // A helicopter flown sixty metres and set down.
+  await say("spawn helicopter");
+  await Bun.sleep(1500);
+  const heli = ((await a.tool("observe", { radius: 24 })).car ?? []).find((r: any[]) => r[1] === "helicopter");
+  const boarded = heli ? await a.tool("mount", { id: heli[0] }) : { state: "blocked", reason: "no helicopter" };
+  s = await a.tool("status");
+  const sky = { x: s.self.x, z: s.self.z + 60 };
+  const flight = await a.tool("go_to", { ...sky, wait_s: 50 });
+  s = await a.tool("status");
+  hold("a helicopter is boarded, flown sixty metres and set down", boarded.state === "done" && flight.landed === true && near(s, sky.x, sky.z, 8), brief([boarded.state, flight], 240));
+  for (let i = 0; i < 5 && (await a.tool("mount", { off: true })).state !== "done"; i++) await Bun.sleep(1500);
 
   // A bow from range.
   await say("spawn dodo 1");

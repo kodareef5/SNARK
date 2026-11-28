@@ -1,9 +1,9 @@
 // How Cast's pilots fly: straight up to a height over everything on the way, across at a cruise, and at the end over the
 // target, held over it, or down on clear ground by it. Each tick's goal goes to the aircraft's own autopilot
-// (server/air-carrier.ts), which turns it into the cyclic, collective and pedals, so the rotor model carries it as it
+// (shared/autopilot.ts), which turns it into the cyclic, collective and pedals, so the rotor model carries it as it
 // carries a player's. Pure: the stage keeps the flight and hands the goal to its helicopter (CastAir).
 
-import type { CarrierGoal } from "../air-carrier.ts";
+import type { CarrierGoal } from "../../shared/autopilot.ts";
 
 /** What a body's vehicle is. */
 export type Craft = "car" | "boat" | "air";

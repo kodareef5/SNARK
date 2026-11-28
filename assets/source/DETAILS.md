@@ -91,6 +91,15 @@ bun run snap -- --details land --graphics medium                 a landing as fr
 bun run snap -- --details down --graphics lowpoly --zoom 3       closer, on low poly
 ```
 
+The drop range plays bodies dropped, driven, sailed, walked and shot into a bay cut into the proving ground, from 5 m,
+25 m and 30 m up, one sheet a case and camera with an index of particle and mark counts. Each case is a line of `RANGE`
+in `tools/snap/range.ts`; `bun tools/probe-lit/range.ts DIR` draws some of them on a GPU with the lit sea.
+
+```
+bun tools/snap/range.ts --out var/range                          every case
+bun tools/snap/range.ts --cases rex-6m,boat-planing              some
+```
+
 `--details` takes `land`, `thrown`, `struck`, `down`, `death`, `up`, `splash`, `flock` (forty landing) and `fight`
 (a hundred going down). A test fails while `details.snpk` is older than its sheets and pictures.
 

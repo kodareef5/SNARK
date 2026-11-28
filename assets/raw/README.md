@@ -1,22 +1,29 @@
 # Third-party source art
 
 Files here are copied unchanged from packs made by other people. Nothing in the
-game reads them directly. `bun run art` runs Blender over them and writes the
-converted models to [source](../source/README.md), which is what the pack build
-reads. Blender is needed only to run that conversion again.
+game reads them directly. The art tools read them: `bun run art` converts most of them in
+Blender into [source](../source/README.md), `tools/makehuman/` reads MakeHuman in TypeScript,
+and the UI build reads the font. Git keeps each pack's licence and listing; the files
+themselves come from the art release.
 
-Keep one folder per author and pack, the licence file that came with it, and a
-row in the table below. Copy only the files the conversion reads: no engine
-project files, no normal or roughness maps.
+Keep one folder per author and pack, the licence that came with it, and a section below.
+Copy only the files the tools read: no engine project files.
+
+Two folders are not third-party packs: `air-support/` holds the game's own pictures, made by
+its `finish.py`, and `fonts/barlow/` holds subsets that `tools/ui/font-subset.py` makes beside
+the original face.
+
+Third-party art must be CC0 or public domain. One pack here is not: the HUD font, Barlow Semi
+Condensed, is under the SIL Open Font License 1.1 (`fonts/barlow/OFL.txt`), and the build
+ships that licence beside it.
 
 ## Quaternius
 
 Downloaded on 2026-11-13 from the free "Standard" edition on itch.io. Each
 archive carries a licence file that reads "CC0 1.0 Universal (CC0 1.0) Public
 Domain Dedication"; the copies are in each folder. The project treats these
-packs as CC0 during development (see D49 in
-[decisions](../../planning/decisions.md)). Review this before a public release:
-the author's website has since published a separate asset licence.
+packs as CC0. Review this before a public release: the author's website has since
+published a separate asset licence.
 
 | Folder | Pack | Page | Archive SHA-256 |
 | --- | --- | --- | --- |
@@ -96,6 +103,8 @@ Hair 01 was downloaded and not kept: the new hair is made by script, and several
 name AGPL or CC BY despite the pack's listing.
 
 ## Grab3D
+
+Six loose GLBs with no licence file; each records CC0-1.0 in its root node's extras.
 
 | Source | License | Used for |
 | --- | --- | --- |

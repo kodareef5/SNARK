@@ -174,6 +174,14 @@ export class Idle {
     for (const e of fresh) {
       if (e.kind === "struck" && e.data.killed) this.wonAt = b.now;
       if (e.kind === "built") this.wonAt = b.now;
+      if (e.kind === "team_invite") {
+        // An owner's team is joined at once, with a word to them; anyone else's is turned down.
+        const by = String(e.data.by ?? ""), team = String(e.data.team ?? "");
+        const owner = c.owners.some((o) => o.toLowerCase() === by.toLowerCase());
+        c.trace("team", { by, team, yes: owner });
+        c.act(owner ? [{ control: "team", op: "accept" }, { control: "chat", channel: "local", text: `In, ${by}. I'm with ${team} now.` }] : [{ control: "team", op: "decline" }], owner ? `join ${team}` : `turn down ${team}`);
+        continue;
+      }
       if (e.kind === "invited") {
         const from = String(e.data.from ?? ""), name = String(e.data.with ?? e.data.name ?? "");
         const who = b.things.get(from);

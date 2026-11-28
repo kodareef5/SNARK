@@ -787,6 +787,10 @@ export class World {
         this.running.set("hands", { command, index, action: a, started: this.t, until, next: this.t, done: { swings: 0, hits: 0, damage: 0, shots: 0 } });
         return null;
       }
+      // The mock world has no teams and no map marks.
+      case "team":
+      case "mark":
+        return "not_permitted";
       case "plan": {
         if (!a.plan?.anchor || !Array.isArray(a.plan.pieces) || a.plan.pieces.length > BUILDING_MAX) return "bad_arguments";
         if (a.op === "upgrade") return "not_permitted";
