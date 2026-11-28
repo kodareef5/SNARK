@@ -9,7 +9,7 @@
 | `arena.ts` | Level, dry, empty ground of a given size near the spawn point |
 | `coast.ts` | Land with a beach and a quay wall, the sea beside it, and a headland a boat must go round: Cast's boats and helicopters |
 | `city.ts` | A flat map whose statics are city pieces of the ruin kit, a server on it, and a rocket, a grenade and a rifle round from nobody |
-| `sketch.ts` | A building set down by hand on its frame's tiles, with the map's buildings made for it: in a bare store for the support rule, or under a server for a collapse |
+| `sketch.ts` | A building set down by hand on its frame's tiles, with the map's buildings made for it: in a bare store for the support rule, or under a server for a collapse; and a tower on its podium |
 | `slots.ts` | Bases built by slot on the store's own path: a first piece by its pose, pieces joined to pieces by a place and a turn, pieces by their place on the base's squares or by frame and key; what the server would say of one; a store's rows mirrored into another |
 | `build.ts` | Survivors set up to build: cheats, strength, and sixty of every wooden piece in the hotbar |
 | `plans.ts` | Houses as blueprint pieces, a base raised from them straight into a server's rows, the template hammer in a survivor's hotbar, and a blueprint sent up in parts |

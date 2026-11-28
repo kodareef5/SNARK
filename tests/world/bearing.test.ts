@@ -3,7 +3,8 @@
 import { expect, test } from "bun:test";
 import { FORM_OPEN, formKind } from "../../shared/content/breaks.ts";
 import { FALLS, HANGS, PIN_ALWAYS, PIN_WHILE, RESTS, STANDS, VERDICT } from "../../shared/world/bearing.ts";
-import { SIDE_BACK, SIDE_FRONT, SIDE_LEFT, SIDE_RIGHT, Sketch, stood, type Stood } from "../fixtures/sketch.ts";
+import { STOREY } from "../../shared/world/buildings.ts";
+import { SIDE_BACK, SIDE_FRONT, SIDE_LEFT, SIDE_RIGHT, Sketch, podiumTower, stood, type Stood } from "../fixtures/sketch.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
 const reg = coreRegistry();
@@ -209,16 +210,49 @@ test("a fallen piece rests where something stands right under its foot", () => {
   expect(beam).toBe(3);
 });
 
-test("a piece outside the frame and a piece somebody owns never fall", () => {
+test("a piece somebody owns never falls", () => {
   const s = new Sketch(1, 1);
-  const porch = s.put("zroof8", "concrete", 0, 0, 12, 0, -9);
-  const wall = s.edge("zwin", "limestucco", 0, 0, SIDE_FRONT, 2);
+  const walls = [SIDE_FRONT, SIDE_RIGHT, SIDE_BACK, SIDE_LEFT].map((side) => s.edge("wall8", "concrete", 0, 0, side, 0));
+  s.slab(0, 0, 1);
+  const upper = s.edge("wall8", "concrete", 0, 0, SIDE_FRONT, 1);
   const b = stood(s);
-  expect(b.pins()).toEqual([0, PIN_ALWAYS]);
-  const t = b.structs.chunks[Math.floor(b.refs[wall]! / 65536)]!;
-  t.owner[b.refs[wall]! & 0xffff] = 7;
-  expect(verdicts(b)).toEqual([STANDS, STANDS]);
-  expect(porch).toBe(0);
+  for (const w of walls) open(b, b.refs[w]!);
+  expect(verdicts(b)[upper]).toBe(FALLS);
+  const t = b.structs.chunks[Math.floor(b.refs[upper]! / 65536)]!;
+  t.owner[b.refs[upper]! & 0xffff] = 7;
+  expect(verdicts(b)[upper]).toBe(STANDS);
+});
+
+test("a piece off the frame rides the rim tile nearest it, and falls with it", () => {
+  const s = new Sketch(2, 1);
+  const walls = [0, 1].flatMap((i) => [s.edge("wall8", "concrete", i, 0, SIDE_FRONT, 0), s.edge("wall8", "concrete", i, 0, SIDE_BACK, 0)]);
+  const slabs = [0, 1].map((i) => s.slab(i, 0, 1));
+  // A canopy 5 m out from the front of tile 1, level with the first floor.
+  const canopy = s.put("zroof8", "concrete", 1, 0, 3, 0, -9);
+  const b = stood(s);
+  expect([b.pins()[canopy], verdicts(b)[canopy]]).toEqual([0, STANDS]);
+  for (const w of walls) open(b, b.refs[w]!);
+  const v = verdicts(b);
+  expect([v[slabs[0]!], v[slabs[1]!], v[canopy]]).toEqual([FALLS, FALLS, FALLS]);
+});
+
+test("a porch off the frame stands on its own posts as the building falls, and falls without them", () => {
+  const s = new Sketch(1, 1);
+  const walls = [SIDE_FRONT, SIDE_RIGHT, SIDE_BACK, SIDE_LEFT].map((side) => s.edge("wall8", "concrete", 0, 0, side, 0));
+  const slab = s.slab(0, 0, 1);
+  // Two posts 5 m out from the front, and a roof on them level with the first floor.
+  const posts = [-3, 3].map((du) => s.put("pier4", "concrete", 0, 0, 0, du, -9));
+  const roof = s.put("zroof8", "concrete", 0, 0, 3, 0, -9);
+  const b = stood(s);
+  expect(b.pins().every((pin) => pin === 0)).toBe(true);
+  for (const w of walls) open(b, b.refs[w]!);
+  // The posts hold up no slab of the building, and the porch is not over the storey that gives way.
+  for (const share of [0, 0.25]) {
+    const v = b.judge(share).map((x) => x & VERDICT);
+    expect([v[slab], v[roof], ...posts.map((k) => v[k])]).toEqual([FALLS, STANDS, STANDS, STANDS]);
+  }
+  for (const k of posts) b.structs.remove(b.refs[k]!);
+  expect(verdicts(b)[roof]).toBe(FALLS);
 });
 
 /** Three bays walled front and back on two storeys, a stair in the middle one. Returns the ground walls by tile, and the pieces over them. */
@@ -250,6 +284,36 @@ test("a storey left a quarter of its uprights stands, and with less it gives way
   expect(at(0)).toEqual(over.map(() => STANDS));
   // A lower share asks for more to be broken.
   expect(at(0.1)).toEqual(over.map(() => STANDS));
+});
+
+test("a tower on a podium comes down when the uprights under it are opened, and the podium stands", () => {
+  const { s, tower, podium } = podiumTower(20);
+  const b = stood(s);
+  expect(b.pins().every((pin) => pin === 0)).toBe(true);
+  expect(b.judge(0.25).every((v) => (v & VERDICT) === STANDS)).toBe(true);
+  for (const k of tower.ground) open(b, b.refs[k]!);
+  // Without the storey rule its stair holds up every floor of it.
+  expect(b.judge(0).every((v) => (v & VERDICT) === STANDS)).toBe(true);
+  const v = b.judge(0.25).map((x) => x & VERDICT);
+  expect(podium.all.every((k) => v[k] === STANDS)).toBe(true);
+  // Over the podium's roof all of it falls. On the podium's floors its slabs hang from the podium, and its walls stand on their edge.
+  const up = (k: number): number => s.pieces[k]!.up ?? 0;
+  expect(tower.all.filter((k) => up(k) > 2 * STOREY).every((k) => v[k] === FALLS)).toBe(true);
+  const low = tower.all.filter((k) => up(k) > 0 && up(k) <= 2 * STOREY);
+  expect(low.filter((k) => s.pieces[k]!.shape === "floor8").map((k) => v[k])).toEqual(new Array(16).fill(HANGS));
+  expect(low.filter((k) => s.pieces[k]!.shape === "wall8").every((k) => v[k] === STANDS)).toBe(true);
+});
+
+test("a podium with its own uprights opened leaves the tower on it standing", () => {
+  const { s, tower, podium } = podiumTower(20);
+  const b = stood(s);
+  for (const k of podium.ground) open(b, b.refs[k]!);
+  const v = b.judge(0.25).map((x) => x & VERDICT);
+  expect(tower.all.every((k) => v[k] === STANDS)).toBe(true);
+  // What the podium had over its ground falls, but for the slabs beside the tower, which hang from it.
+  const over = podium.all.filter((k) => !podium.ground.includes(k));
+  expect(over.every((k) => v[k] === FALLS || (v[k] === HANGS && s.pieces[k]!.shape === "floor8"))).toBe(true);
+  expect(over.filter((k) => v[k] === HANGS).length).toBe(2 * 12);
 });
 
 test("a storey the map stood no upright on is not asked for its share", () => {

@@ -1,8 +1,8 @@
 // What a city building coming down costs (server/city-collapse.ts): the tick while a 1,120-piece tower falls and while
 // CityCollapseMostAtOnce of them fall together, what a client near one is sent for the whole fall, what a building in
-// doubt holds in memory, and how long every damaged building takes to judge after a restart. The towers are set down by
-// hand (tests/fixtures/sketch.ts); with var/maps/miami.snmap built with its buildings, the restart is also timed on
-// 1,000 of the real city's. `bun tools/bench/collapse.ts` runs these alone.
+// doubt holds in memory, a tower on a podium judged by its parts, and how long every damaged building takes to judge
+// after a restart. The towers are set down by hand (tests/fixtures/sketch.ts); with var/maps/miami.snmap built with its
+// buildings, the restart is also timed on 1,000 of the real city's. `bun tools/bench/collapse.ts` runs these alone.
 
 import { existsSync } from "node:fs";
 import type { Source } from "../../server/combat.ts";
@@ -12,7 +12,7 @@ import { S_CHUNK } from "../../shared/net/protocol.ts";
 import { Pieces, carrier, cost, gather, judge, pins } from "../../shared/world/bearing.ts";
 import { rocket, type City } from "../../tests/fixtures/city.ts";
 import { Harness } from "../../tests/fixtures/net.ts";
-import { SIDE_BACK, SIDE_FRONT, SIDE_LEFT, SIDE_RIGHT, Sketch, sketchCity, sketchId } from "../../tests/fixtures/sketch.ts";
+import { SIDE_BACK, SIDE_FRONT, SIDE_LEFT, SIDE_RIGHT, Sketch, podiumTower, sketchCity, sketchId } from "../../tests/fixtures/sketch.ts";
 import { eachBuilding } from "../bearing.ts";
 
 type Section = (title: string) => void;
@@ -90,6 +90,15 @@ export async function benchCollapse(section: Section, record: Row): Promise<void
     record(`its ${p.n} pieces gathered, median`, median(gathers), "ms");
     record("judged once, median", median(judges), "ms", 0.5);
     record("operations of one judgement", cost.ops, "operations");
+    const share = h.host.rules.num("CityCollapseStoreyShare");
+    const shared: number[] = [];
+    for (let k = 0; k < 200; k++) {
+      const t = performance.now();
+      judge(p, out, pin, share);
+      shared.push(performance.now() - t);
+    }
+    record("judged once with the storey rule, median", median(shared), "ms", 0.5);
+    record("operations of one judgement with it", cost.ops, "operations");
     const t0 = performance.now();
     pins(gather(h.world.buildings!, [handle], structs, h.reg, true, p), pin, out);
     record("its pins made from the map, once a building", performance.now() - t0, "ms");
@@ -138,6 +147,30 @@ export async function benchCollapse(section: Section, record: Row): Promise<void
       return true;
     });
     record("the client's rows are the server's", same ? 1 : 0, "of 1");
+  }
+
+  section("City collapse: a tower of 20 storeys on a podium of 2, its ground uprights opened, judged with the storey rule");
+  {
+    const { s, tower: own } = podiumTower(20);
+    const c = sketchCity(s);
+    const { h } = c;
+    const handle = h.world.buildings!.byId(sketchId(0));
+    const p = new Pieces();
+    const out = new Uint8Array(c.refs.length), pin = new Uint8Array(c.refs.length);
+    pins(gather(h.world.buildings!, [handle], h.world.structs, h.reg, true, p), pin, out);
+    open(c, own.ground.map((k) => c.refs[k]!));
+    gather(h.world.buildings!, [handle], h.world.structs, h.reg, false, p);
+    const share = h.host.rules.num("CityCollapseStoreyShare");
+    const times: number[] = [];
+    let down = 0;
+    for (let k = 0; k < 200; k++) {
+      const t = performance.now();
+      down = judge(p, out, pin, share);
+      times.push(performance.now() - t);
+    }
+    record(`its ${p.n} pieces judged once, median`, median(times), "ms", 0.5);
+    record("operations of one judgement", cost.ops, "operations");
+    record(`pieces that do not stand, of the tower's ${own.all.length}`, down, "pieces");
   }
 
   section("City collapse: 8 such towers falling at once (CityCollapseMostAtOnce), nobody near");
