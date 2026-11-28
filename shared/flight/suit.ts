@@ -13,6 +13,7 @@ import {
   MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, STANCE_STAND, stepBody, stepOut, type MoveParams,
 } from "../sim/character.ts";
 import { groundUnder, type CollisionWorld } from "../world/collide.ts";
+import { castWorld } from "../world/ray.ts";
 import { BodyKeys, BodyState, type BodyCraft } from "./body.ts";
 import type { Fair, Manoeuvre, Ref } from "./craft.ts";
 import { GATE_CATCH, GATE_FLEE, GATE_LAND, GATE_STOP, type Aim } from "./course.ts";
@@ -182,6 +183,23 @@ export class SuitCraft implements BodyCraft {
         ref.bz = uz;
       }
     }
+  }
+
+  walk(w: CollisionWorld, s: BodyState, aim: Aim, ref: Ref): void {
+    ref.clear();
+    const b = s.body, p = this.p;
+    // At a run with the greaves' stride, easing off for a stop; the line through a pass gate, on the ground under it.
+    const run = p.walkSpeed * (b.speedQ / 1000) * p.sprintMul * ((b.jetGear & JET_GREAVES) !== 0 ? JET_STRIDE : 1);
+    const dx = aim.tx - b.x, dz = aim.tz - b.z, d = Math.sqrt(dx * dx + dz * dz);
+    const stop = aim.kind === GATE_STOP || aim.kind === GATE_LAND;
+    let pace = d < 0.5 ? 0 : stop ? Math.min(run, Math.sqrt(2 * p.accelGround * 0.5 * d)) : run;
+    // Something built across the way at waist height within its stopping: it stops short rather than run into it.
+    if (pace > 0 && castWorld(w, b.x, b.y + p.height * 0.5, b.z, dx / d, 0, dz / d, (pace * pace) / (2 * p.accelGround) + p.radius + 0.5, true) !== 0) pace = 0;
+    ref.vx = d > 1e-6 ? (dx / d) * pace : 0;
+    ref.vz = d > 1e-6 ? (dz / d) * pace : 0;
+    ref.ground = true;
+    if (d > VIEW.ahead) ref.look = Math.atan2(dx, dz);
+    s.landing = true;
   }
 
   reflex(s: BodyState, ref: Ref, fair: Fair, keys: BodyKeys): void {
@@ -380,9 +398,10 @@ export function suitReflex(s: BodyState, ref: Ref, fair: Fair, p: MoveParams, en
   let mode = -1;
 
   if (b.grounded) {
-    // On the ground: up into the air for anything but staying down.
-    const stay = ref.land || (ref.vy <= 0.2 && level < 0.5);
+    // On the ground: up into the air for anything but staying down; on foot, at a run.
+    const stay = ref.land || ref.ground || (ref.vy <= 0.2 && level < 0.5);
     if (!stay && ready) buttons = BTN_JUMP;
+    else if (ref.ground && level > 0.5 && canRun) buttons = BTN_SPRINT;
     mode = FALL;
   } else if (ref.burst !== 0 && jet && recovered) {
     const r = burstKeys(s, ref, env, greaves, yaw);

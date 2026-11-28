@@ -312,6 +312,8 @@ export class Pilot<S extends CraftState, K> {
 
   /** Down to fill up again (Craft.short), on a landing course of its own, and the gate of it made for. */
   resting = false;
+  /** Whether, down to fill up, it goes on toward its place on foot (Craft.walk); off, it stands where it came down. */
+  walks = true;
   /** Gone up and over what stands between it and a place it makes for (a detour), and its own course for that. */
   detour = false;
   private readonly down: Course;
@@ -383,8 +385,14 @@ export class Pilot<S extends CraftState, K> {
     } else if ((this.pending !== 0 || this.urgent || tick >= this.next || this.hand < 0) && !course.done(gate)) this.look(w, tick, crowd, budget, open, course, gate);
     const m = this.hand >= 0 ? list[this.hand]! : list[0]!;
     this.counts.held[m.id]!++;
-    course.aim(gate, b, 0, this.aim);
-    this.craft.program(m, this.handT, this.now, this.aim, this.ref);
+    // Down to fill up and there: on toward the place made for on foot, where the craft goes on foot, while it fills.
+    if (this.resting && this.walks && this.craft.walk && course.done(gate) && !this.course.done(this.gate)) {
+      this.course.aim(this.gate, b, 0, this.aim);
+      this.craft.walk(w, this.now, this.aim, this.ref);
+    } else {
+      course.aim(gate, b, 0, this.aim);
+      this.craft.program(m, this.handT, this.now, this.aim, this.ref);
+    }
     this.craft.reflex(this.now, this.ref, this.fair, this.keys);
     this.handT++;
     this.lastVx = b.vx;

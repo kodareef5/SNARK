@@ -43,6 +43,8 @@ export class Ref {
   bz = 0;
   /** Coming down to stop on the ground here. */
   land = false;
+  /** Staying on the ground, going by foot. */
+  ground = false;
 
   clear(): void {
     this.vx = this.vy = this.vz = 0;
@@ -52,6 +54,7 @@ export class Ref {
     this.burst = 0;
     this.bx = this.bz = 0;
     this.land = false;
+    this.ground = false;
   }
 }
 
@@ -98,6 +101,8 @@ export interface Craft<S extends CraftState, K> {
   reflex(s: S, ref: Ref, fair: Fair, keys: K): void;
   /** Steps `s` one tick with `keys` against `w`, as the game does, and returns the speed of anything it struck (0 for nothing). */
   step(w: CollisionWorld, s: S, keys: K): number;
+  /** On the ground filling up: the reference toward `aim` on foot, as a player runs on while the reserve fills. */
+  walk?(w: CollisionWorld, s: S, aim: Aim, ref: Ref): void;
   /** Whether it should come down now, `need` seconds of the course left: it cannot fly them and has no more than it takes to land. */
   short?(w: CollisionWorld, s: S, need: number): boolean;
   /** Seconds of the course its price should count as needed from `s` given `need` of it left: more where it must keep some to come down. */
