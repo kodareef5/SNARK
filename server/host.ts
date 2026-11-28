@@ -1115,7 +1115,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     ...(typeof opts.cast === "object" ? { settings: { enabled: true, ...opts.cast } } : opts.cast === true ? { settings: { enabled: true } } : {}),
     // A folder of the save's own, as its backups have, so no two worlds write one file.
     logDir: opts.dbPath ? `${resolve(opts.dbPath)}.cast` : null,
-    people,
+    people, harvest, corpses, death,
   });
   containers.onTalk = (c, e) => castHost.use(c, e);
   const fixtures = new Fixtures(world, records, items);

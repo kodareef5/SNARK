@@ -123,7 +123,8 @@ export class CastTalk {
     const sv = this.cast.survivors;
     const cost = o.cost ?? {}, gives = o.gives ?? {};
     if (Object.keys(cost).length || Object.keys(gives).length) {
-      const why = sv.trade(player, cost, gives);
+      const why = (o.stock ? this.stage.stockTrade(t.pid, player, cost, gives) : null) ?? sv.trade(player, cost, gives);
+      if (why.startsWith("stock:")) return { code: RESULT_SHORT, why: `${t.name} has none of that left to trade.` };
       if (why.startsWith("short:")) {
         const item = why.slice(6), n = cost[item]!;
         return { code: RESULT_SHORT, why: `That takes ${n} ${counted(this.itemName(item), n)}, and you have ${sv.count(player, item)}.` };
@@ -183,7 +184,7 @@ export class CastTalk {
         continue;
       }
       this.stage.holdFor(t.pid, p.x, p.z, HOLD_S);
-      const short = this.shortOf(t.player, t.shown);
+      const short = this.shortOf(t.player, t.shown, t.pid);
       if (short.some((s, i) => s !== t.options[i]!.short)) {
         short.forEach((s, i) => (t.options[i]!.short = s));
         this.changed(t.player);
@@ -201,7 +202,7 @@ export class CastTalk {
     t.shown = n.options.filter((o) => !o.if || (m !== null && meets(o.if, m, tick, world.hour(), count, () => this.rng.float())));
     // An answer is always there to end it, if every other was not for this player.
     if (!t.shown.length) t.shown = [{ label: "Bye." }];
-    const short = this.shortOf(t.player, t.shown);
+    const short = this.shortOf(t.player, t.shown, t.pid);
     t.options = t.shown.map((o, i) => ({ label: o.label, short: short[i]! }));
     t.line = this.stage.lineFor(t.pid, n.line, t.exchange.lines?.[n.line]);
     t.serial = ++this.serial;
@@ -209,10 +210,10 @@ export class CastTalk {
     this.changed(t.player);
   }
 
-  /** For each answer, whether the player lacks what it costs. */
-  private shortOf(player: string, options: readonly TalkOption[]): boolean[] {
+  /** For each answer, whether the player lacks what it costs, or the person what it sells from its own stock. */
+  private shortOf(player: string, options: readonly TalkOption[], pid: number): boolean[] {
     const sv = this.cast.survivors;
-    return options.map((o) => Object.entries(o.cost ?? {}).some(([item, n]) => sv.count(player, item) < n));
+    return options.map((o) => Object.entries(o.cost ?? {}).some(([item, n]) => sv.count(player, item) < n) || (!!o.stock && Object.entries(o.gives ?? {}).some(([item, n]) => this.stage.stock(pid, item) < n)));
   }
 
   private changed(player: string): void {

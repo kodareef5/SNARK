@@ -12,9 +12,16 @@ import { range, specOf, VERB_SPECS, type CheckWith, type VerbSpec } from "./verb
 export type Tier = "featured" | "extra";
 
 /** What a scene needs of the engine and the world. A scene whose needs are not all met is never cast. */
-/** `weapon` draws one; `shoot` fires it. */
-export type Capability = "walk" | "drive" | "weapon" | "queue" | "emote" | "speech" | "shoot";
-export const CAPABILITIES: readonly Capability[] = ["walk", "drive", "weapon", "queue", "emote", "speech", "shoot"];
+/** `weapon` draws one; `shoot` fires it. `follow` walks after someone; `carry` takes, hands over, drops and picks up
+ * items; `harvest` gathers from trees, rocks and bushes; `hunt` hunts wild creatures and butchers them. */
+export type Capability = "walk" | "drive" | "weapon" | "queue" | "emote" | "speech" | "shoot" | "follow" | "carry" | "harvest" | "hunt";
+export const CAPABILITIES: readonly Capability[] = ["walk", "drive", "weapon", "queue", "emote", "speech", "shoot", "follow", "carry", "harvest", "hunt"];
+
+/** Whom a follower walks after: the story's player, whoever holds an item in hand, or another role's first body. */
+export type Leader = "player" | "holder" | { role: string };
+/** What a worker gathers: a tree's wood, a rock's stone, a bush's fiber, or a rock that bears ore. */
+export type Material = "wood" | "stone" | "fiber" | "metal";
+export const MATERIALS: readonly Material[] = ["wood", "stone", "fiber", "metal"];
 
 /** What a spot is: where a scene may take place, or a person stand. */
 export type SpotTag =
@@ -151,6 +158,24 @@ export type Step = (
   | { do: "notice"; text: string }
   /** Good (above 0) or bad luck, -3 to 3, for `s` seconds: a roll leans its way. */
   | { do: "luck"; by: number; s: number }
+  /** Walks after a leader `keep` metres off (3 unless given), looking again each second, for a time in `until`; stops
+   * when the leader is out of reach or stands idle. A `holder` is whoever holds `item` in hand, and may change. */
+  | { do: "follow"; whom: Leader; item?: string; until?: [number, number]; keep?: number }
+  /** Takes an item it carries into its hand and walks it to a target; with `hand`, gives it there to that role's body
+   * or to the player (`hand: "player"`), bag to bag. */
+  | { do: "carry"; item: string; n?: number; to: Target; hand?: string }
+  /** Picks up a bag lying within `r` metres (12 unless given), only `item` from it if one is named. */
+  | { do: "pick_up"; item?: string; r?: number }
+  /** Lets an item it carries fall at its feet (all of it unless `n`). */
+  | { do: "drop"; item: string; n?: number }
+  /** Walks to the nearest node of a material and works it, `n` swings at most or until it is used up. */
+  | { do: "harvest"; material: Material; n?: number }
+  /** Harvest with a pick in hand: stone, or the ore of a metal-bearing rock. Without a pick it gives up. */
+  | { do: "mine"; material?: "stone" | "metal"; n?: number }
+  /** Finds a wild creature (of `kinds` if given) within `r` metres, stalks it and brings it down with what it holds. */
+  | { do: "hunt"; kinds?: string[]; r?: number }
+  /** Butchers the nearest carcass into its bag, `n` blows at most. */
+  | { do: "butcher"; n?: number }
 ) & { when?: Record<string, string> };
 
 /** Where a pin goes: here, or the nearest of a kind about the person (none found, the player is told so). */
@@ -201,6 +226,8 @@ export interface TalkOption {
   then?: Outcome[];
   signal?: string;
   to?: string;
+  /** What it gives comes out of the speaker's own bag and what it costs goes into it: goods it gathered. */
+  stock?: boolean;
 }
 /** What the person says (a line key, so the planner and the pools vary it), and the answers offered. */
 export interface TalkNode {
@@ -624,6 +651,7 @@ function checkExchange(ex: Exchange, at: string, s: Scene, speakers: [Archetype,
       out.push(...items("costs", o.cost).map((f) => `${opt}: ${f}`), ...items("gives", o.gives).map((f) => `${opt}: ${f}`));
       if (o.if) out.push(...checkIf(o.if, w.known).map((f) => `${opt}: if: ${f}`));
       if (o.to !== undefined && !Object.hasOwn(ex.nodes, o.to)) out.push(`${opt}: to ${o.to} is not one of its nodes`);
+      if (o.stock !== undefined && (o.stock !== true || !o.gives)) out.push(`${opt}: stock is true, on an answer that gives`);
       if (o.signal !== undefined) {
         if (typeof o.signal !== "string" || !/^[a-z][a-z0-9_]*$/.test(o.signal)) out.push(`${opt}: signal is a word in lower case`);
         else if (s !== NO_SCENE && !listened(s, o.signal)) out.push(`${opt}: no beat listens for picked:${o.signal}`);

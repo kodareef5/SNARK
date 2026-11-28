@@ -43,6 +43,13 @@ export const MIXES: Mix[] = [
     ],
   },
   {
+    id: "cast:edge", name: "Edge of town", about: "Open ground by day: a lumberjack felling, a miner at the rocks, a hunter on his round, and the park's own strollers and joggers.", for: ["park"], hours: [[6, 19]],
+    scenes: [
+      { scene: "cast:felling", w: 2 }, { scene: "cast:wood_order", w: 0.7 }, { scene: "cast:quarry", w: 1.5 }, { scene: "cast:hunting", w: 1.5 },
+      { scene: "cast:couple_stroll", w: 2 }, { scene: "cast:jog_by", w: 2 }, { scene: "cast:group_hangout", w: 1 }, { scene: "cast:search_spot", w: 0.5 },
+    ],
+  },
+  {
     id: "cast:park", name: "Park", about: "A park: couples, joggers, friends on the grass, someone looking for what they lost.", for: ["park"],
     scenes: [
       { scene: "cast:couple_stroll", w: 3 }, { scene: "cast:jog_by", w: 3 }, { scene: "cast:group_hangout", w: 2 }, { scene: "cast:search_spot", w: 1 }, { scene: "cast:meet_friend", w: 1 },

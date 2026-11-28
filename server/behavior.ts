@@ -1251,6 +1251,20 @@ export class Behavior {
     return grid;
   }
 
+  /** The nearest awake wild creature within r metres of (x, z) that `ok` takes, or -1: game for one of Cast's hunters. */
+  nearWild(x: number, z: number, r: number, ok: (e: number) => boolean): number {
+    const ents = this.world.ents, grid = this.wildNow();
+    const n = grid.near(x, z, r + 1);
+    let best = -1, bestD = r * r;
+    for (let k = 0; k < n; k++) {
+      const e = grid.found[k]!;
+      if ((ents.flags[e]! & F_ALIVE) === 0 || ents.team[e] !== 0) continue;
+      const d = (ents.x[e]! - x) ** 2 + (ents.z[e]! - z) ** 2;
+      if (d < bestD && ok(e)) (best = e), (bestD = d);
+    }
+    return best;
+  }
+
   /** The awake wild creatures, likewise. Only an aggressive tame looks among them. */
   private wildNow(): BodyGrid {
     const grid = this.wild;

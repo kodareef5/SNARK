@@ -5,7 +5,7 @@
 // no player is near sleeps in the creature systems; the stage walks it itself then, in a straight line at its pace,
 // since nobody is there to see it. Rules only, a few bodies a tick: never a model call here.
 
-import { beatOf, END, JOINED, type PinAt, PASSED, stepsOf, traitsFit, WATCHED, type Archetype, type Catalogue, type Next, type Outcome, type Response, type Roll, type Scene, type Signal, type Step, type Stimulus, type Target } from "../../shared/cast/catalogue.ts";
+import { beatOf, END, JOINED, type Material, type PinAt, PASSED, stepsOf, traitsFit, WATCHED, type Archetype, type Catalogue, type Next, type Outcome, type Response, type Roll, type Scene, type Signal, type Step, type Stimulus, type Target } from "../../shared/cast/catalogue.ts";
 import { Queue } from "../../shared/cast/queue.ts";
 import type { Character, Part, Story } from "../../shared/cast/state.ts";
 import { Rng } from "../../shared/rng.ts";
@@ -130,6 +130,8 @@ export interface CastBodies {
   mount?: CastMount;
   /** Giving, taking and carrying items. */
   bag?: CastBag;
+  /** Hunting wild creatures and butchering them. */
+  wild?: CastWild;
 }
 
 /** The gun in a body's hand (server/cast/gunfire.ts runs a gunfight with it). */
@@ -146,12 +148,59 @@ export interface CastGun {
   mark(foe: Foe): { x: number; y: number; z: number; speed: number } | null;
 }
 
+/** Who a body gives to or follows: one of the stage's bodies (by pid) or a survivor (by name). */
+export type Someone = { pid: number } | { player: string };
+
+/** The world's trees, rocks and bushes as a worker meets them (server/harvest.ts). */
+export interface CastNode {
+  /** The nearest standing node of a material within r metres that `skip` passes over: its key, where it stands, and how
+   * far out its trunk is. */
+  nearest(x: number, z: number, r: number, material: Material, skip?: (key: number) => boolean): { key: number; x: number; z: number; r: number } | null;
+  /** Takes into its hand the best tool it carries for a material; whether it holds one now. */
+  grip(pid: number, material: Material): boolean;
+  /** One swing at a node it stands by, gathered into its bag; false when the node is used up, gone or out of reach. */
+  strike(pid: number, key: number): boolean;
+  standing(key: number): boolean;
+}
 // Abilities to come, each filled by the piece that brings it.
-export interface CastNode {}
 export interface CastBoat {}
 export interface CastAir {}
 export interface CastMount {}
-export interface CastBag {}
+
+/** What a body carries, and items going between it, other bodies, survivors and the ground (server/items.ts). */
+export interface CastBag {
+  count(pid: number, item: string): number;
+  /** Takes an item it carries into its hand, onto its belt first if it must; whether it holds it now. */
+  ready(pid: number, item: string): boolean;
+  /** Gives n of an item from its bag to another's, all or nothing. */
+  give(pid: number, to: Someone, item: string, n: number): boolean;
+  /** Lets n of an item fall at its feet in a bag. */
+  drop(pid: number, item: string, n: number): boolean;
+  /** The nearest bag lying within r metres, holding the item if one is named. */
+  lying(x: number, z: number, r: number, item?: string): { pid: number; x: number; z: number } | null;
+  /** Takes what a lying bag holds (only the item, if named) into its own; how many it took. */
+  pickUp(pid: number, bag: number, item?: string): number;
+  /** The nearest within r metres who holds an item in hand: a survivor or one of the stage's bodies. */
+  holder(item: string, x: number, z: number, r: number): Someone | null;
+  where(who: Someone): { x: number; z: number } | null;
+  /** A trade from its own stock: the player pays `cost` into its bag and gets `gives` out of it, all or nothing. "" when
+   * done, else `short:<item>` (the player lacks it), `stock:<item>` (the body does) or `full`. */
+  trade(pid: number, player: string, cost: Readonly<Record<string, number>>, gives: Readonly<Record<string, number>>): string;
+}
+
+/** Wild creatures as a hunter meets them (server/behavior.ts), and the carcasses it butchers (server/corpses.ts). */
+export interface CastWild {
+  /** The nearest awake wild creature within r metres, of the kinds if given (any game animal otherwise); -1 for none. */
+  near(x: number, z: number, r: number, kinds?: readonly string[]): number;
+  /** Where a creature is while it lives; null once it is dead or gone. */
+  where(pid: number): { x: number; z: number } | null;
+  /** The pid of the body it is hunting or fighting, or -1. */
+  targetOf(pid: number): number;
+  /** The nearest carcass of a creature within r metres that a body may butcher. */
+  carcass(x: number, z: number, r: number): { pid: number; x: number; z: number } | null;
+  /** One blow on a carcass, with what it holds, into its bag; false once nothing is left of it. */
+  butcher(pid: number, carcass: number): boolean;
+}
 
 /** A player as the stage sees it: where it is, where it looks (radians, along (sin, cos)), the emote it plays. */
 export interface StagePlayer extends CastPlayer {
@@ -228,6 +277,7 @@ export class CastStage implements Stage {
       outcome: (b, o) => {
         if (!this.outcome(b.story!, o, b)) this.advance(b, api.tick);
       },
+      incident: (x, z, kind, from) => this.incident(x, z, kind, null, null, { n: 0 }, from),
     });
   }
 
@@ -361,6 +411,18 @@ export class CastStage implements Stage {
   letGo(pid: number): void {
     const b = this.byPid.get(pid);
     if (b && b.aside > 0) b.aside = Math.min(b.aside, this.world.tick() + this.world.rate);
+  }
+
+  /** How many of an item a body has to sell; Infinity where bodies keep no bags (the tests' points). */
+  stock(pid: number, item: string): number {
+    const bag = this.bodies.bag;
+    return !bag ? Infinity : this.byPid.has(pid) ? bag.count(pid, item) : 0;
+  }
+
+  /** A trade from a body's own stock (CastBag.trade); null where bodies keep no bags. */
+  stockTrade(pid: number, player: string, cost: Readonly<Record<string, number>>, gives: Readonly<Record<string, number>>): string | null {
+    const bag = this.bodies.bag;
+    return !bag ? null : this.byPid.has(pid) ? bag.trade(pid, player, cost, gives) : "stock:";
   }
 
   bodyAt(pid: number): { x: number; z: number } | null {

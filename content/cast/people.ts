@@ -39,6 +39,8 @@ const FOLK = {
   buy: ["One, please.", "Smells amazing.", "Keep the change."],
 };
 
+export const FOLK_LINES: Archetype["lines"] = FOLK;
+
 export const ARCHETYPES: Archetype[] = [
   {
     id: "cast:pedestrian", name: "Pedestrian", tier: "extra", species: "core:civilian", looks: ["cast:street_plain", "cast:street_bright"],

@@ -5,5 +5,9 @@ import { MIXES } from "./mixes.ts";
 import { ARCHETYPES, LOOKS, NAMES, SEXES } from "./people.ts";
 import { REACTIONS, SCENES } from "./scenes.ts";
 import { EXCHANGES } from "./talk.ts";
+import { WORK_ARCHETYPES, WORK_EXCHANGES, WORK_LOOKS, WORK_REACTIONS, WORK_SCENES } from "./work.ts";
 
-export const CAST_CATALOGUE: Catalogue = { archetypes: ARCHETYPES, looks: LOOKS, scenes: SCENES, reactions: REACTIONS, names: NAMES, sexes: SEXES, exchanges: EXCHANGES, mixes: MIXES };
+export const CAST_CATALOGUE: Catalogue = {
+  archetypes: [...ARCHETYPES, ...WORK_ARCHETYPES], looks: [...LOOKS, ...WORK_LOOKS], scenes: [...SCENES, ...WORK_SCENES], reactions: [...REACTIONS, ...WORK_REACTIONS],
+  names: NAMES, sexes: SEXES, exchanges: { ...EXCHANGES, ...WORK_EXCHANGES }, mixes: MIXES,
+};
