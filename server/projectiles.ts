@@ -1033,7 +1033,7 @@ export class Projectiles {
     src.silenced = silenced;
     this.struck++;
     this.ended(x, y, z, target);
-    this.ctx.bus.after(PROJECTILE_HIT, { byPid: by ? by.pid : 0, ammo: this.ctx.world.reg.ids[ammo]!, target: this.ctx.world.ents.pid[target]! });
+    if (this.ctx.bus.n[PROJECTILE_HIT] !== 0) this.ctx.bus.after(PROJECTILE_HIT, { byPid: by ? by.pid : 0, ammo: this.ctx.world.reg.ids[ammo]!, target: this.ctx.world.ents.pid[target]! });
     this.ctx.combat.land(src, target, zone, x, y, z, far, undefined, true, panel);
   }
 

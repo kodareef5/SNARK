@@ -261,6 +261,8 @@ export class Mounts {
   private standList: (number[] | undefined)[] = [];
   private standCell = new Int32Array(0);
   private standAt = new Int32Array(0);
+  private filedTeam = new Uint32Array(0);
+  private filedMask = new Uint8Array(0);
   private castsLeft = 0;
   /** Sight checks picks may make this tick: a budget apart from the shots'. */
   private sightsLeft = 0;
@@ -827,7 +829,7 @@ export class Mounts {
       for (let k = 1; k < this.candN[s]!; k++) if (this.candScore[base + k]! > this.candScore[base + best]!) best = k;
       const e = this.cand[base + best]!, gen = this.candGen[base + best]!, score = this.candScore[base + best]!, cls = this.candClass[base + best]!;
       this.dropCandidate(s, best);
-      if (e === held) continue;
+      if (e === held || (this.mask[s]! & cls) === 0) continue;
       if (held >= 0 && !(score > this.targetScore[s]! * CHALLENGE)) break;
       if (!this.inReach(s, e, gen)) continue;
       const limit = this.tuning.perTarget;
@@ -1293,6 +1295,8 @@ export class Mounts {
     if (t.pve) mask &= TARGET_WILD;
     this.mask[s] = mask;
     if (this.target[s]! >= 0 && (mask & this.targetClass[s]!) === 0) this.idle(s);
+    // What was offered under other rules is offered again under these.
+    if (mask !== wasMask) this.candN[s] = 0;
     if (this.state[s] === MOUNT_FIRING && this.period[s] !== period) {
       // A new rate keeps the shot under way where it was.
       const tick = this.ctx.world.tick;
@@ -1326,6 +1330,9 @@ export class Mounts {
     cells.length = 0;
     at.length = 0;
     const r = this.reach[s]!, x = this.px[s]!, z = this.pz[s]!, team = this.team[s]!, mask = this.mask[s]!;
+    // What it was filed with is what it is taken out with, whatever has changed since.
+    this.filedTeam[s] = team;
+    this.filedMask[s] = mask;
     const x0 = Math.max(0, Math.floor((x - r) / MOUNT_CELL)), x1 = Math.min(this.cellsX - 1, Math.floor((x + r) / MOUNT_CELL));
     const z0 = Math.max(0, Math.floor((z - r) / MOUNT_CELL)), z1 = Math.min(this.cellsZ - 1, Math.floor((z + r) / MOUNT_CELL));
     for (let cz = z0; cz <= z1; cz++) {
@@ -1343,7 +1350,7 @@ export class Mounts {
   private unplace(s: number): void {
     if (this.placed[s] !== 1) return;
     this.placed[s] = 0;
-    const cells = this.slotCells[s]!, at = this.slotAt[s]!, team = this.team[s]!, mask = this.mask[s]!;
+    const cells = this.slotCells[s]!, at = this.slotAt[s]!, team = this.filedTeam[s]!, mask = this.filedMask[s]!;
     for (let i = 0; i < cells.length; i++) {
       const cell = cells[i]!, list = this.cellList[cell]!, last = list.pop()!;
       if (last !== s) {
@@ -1381,9 +1388,9 @@ export class Mounts {
 
   /** The counted team of a cell went: another of its mounts' teams is counted, from its list. */
   private relead(cell: number): void {
-    const list = this.cellList[cell]!, lead = this.team[list[0]!]!;
+    const list = this.cellList[cell]!, lead = this.filedTeam[list[0]!]!;
     let n = 0;
-    for (const s of list) if (this.team[s] === lead) n++;
+    for (const s of list) if (this.filedTeam[s] === lead) n++;
     this.cellLead[cell] = lead;
     this.cellLeadN[cell] = n;
     this.cellOther[cell] = list.length - n;
@@ -1592,6 +1599,8 @@ export class Mounts {
     this.standCell = wide(this.standCell);
     this.standCell.fill(-1, was);
     this.standAt = wide(this.standAt);
+    this.filedTeam = wide(this.filedTeam);
+    this.filedMask = wide(this.filedMask);
     this.cap = cap;
   }
 }
