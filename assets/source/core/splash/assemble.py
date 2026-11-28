@@ -185,7 +185,7 @@ def main():
         preview[y0:y0 + side, x0:x0 + side, 3] = 1
         ys = np.where(a.max(1) > 0.05)[0]
         xs = np.where(a.max(0) > 0.05)[0]
-        lines.append(f"cell {i:2d} (frame {ks[i]:3d}) cover {a.mean():.3f} top {(side - ys.min()) / side * VIEW - 0.15 if len(ys) else 0:.2f} m wide {(xs.max() - xs.min()) / side * VIEW if len(xs) else 0:.2f} m white {float((w * a).sum() / max(a.sum(), 1e-6)):.2f} thick {float((d * a).sum() / max(a.sum(), 1e-6)):.2f} m")
+        lines.append(f"cell {i:2d} (frame {ks[i]:3d}) cover {a.mean():.3f} top {(side - ys.min()) / side * VIEW - 0.15 * extent["size"] if len(ys) else 0:.2f} m wide {(xs.max() - xs.min()) / side * VIEW if len(xs) else 0:.2f} m white {float((w * a).sum() / max(a.sum(), 1e-6)):.2f} thick {float((d * a).sum() / max(a.sum(), 1e-6)):.2f} m")
     os.makedirs(args.out, exist_ok=True)
     at = lambda what: os.path.join(args.out, f"{args.name}.{what}.png" if args.name else f"{what}.png")
     write(at("preview"), preview)

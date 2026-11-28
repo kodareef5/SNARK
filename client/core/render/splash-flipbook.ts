@@ -74,6 +74,8 @@ export const RATE_JITTER = 0.06, SIZE_JITTER = 0.05;
 export const PULL = 0.12;
 /** A card goes as the eye comes within this share of its width of the hit, the crown's rim, whole this share further out. */
 export const NEAR_FROM = 0.3, NEAR_OVER = 0.08;
+/** Over this share of a cell's height its water fades, so a jet that rose out of the square has no edge. */
+export const TOP_FADE = 0.9;
 /** The least white the water is lit as. */
 export const WHITE_LEAST = 0.4;
 /** A hit is taken only where its card would show at least this much from the eye at the time. */
@@ -226,7 +228,8 @@ export function cardPixel(frame: number, s: number, t: number, mirror: boolean, 
   read(0, uv[0]!, uv[1]!, b);
   read(1, uv[0]!, uv[1]!, d);
   const mix = (x: number, y: number): number => x + (y - x) * w;
-  out[0] = mix(a[3]!, b[3]!);
+  // Water that rose out of the top of the square goes softly there.
+  out[0] = mix(a[3]!, b[3]!) * (1 - smoothstep(TOP_FADE, 1, t));
   out[1] = mix(a[0]!, b[0]!);
   out[2] = (mix(c[0]!, d[0]!) * 2 - 1) * (mirror ? -1 : 1);
   out[3] = mix(c[1]!, d[1]!) * 2 - 1;
@@ -314,7 +317,7 @@ void main() {
   vec4 a = mix(textureLod(uBase, qa, lod), textureLod(uBase, qb, lod), w);
   // The masks are stored at half the base colour's side.
   vec3 m = mix(textureLod(uMask, qa, max(0.0, lod - 1.0)).rgb, textureLod(uMask, qb, max(0.0, lod - 1.0)).rgb, w);
-  float cover = a.a * vA.z;
+  float cover = a.a * vA.z * (1.0 - smoothstep(${f(TOP_FADE)}, 1.0, vUv.y));
   if (cover < 0.004) discard;
   vec2 nb = (m.rg * 2.0 - 1.0) * vec2(mirror ? -1.0 : 1.0, 1.0);
   float nz = sqrt(max(0.0, 1.0 - dot(nb, nb)));
