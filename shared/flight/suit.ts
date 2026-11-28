@@ -283,7 +283,8 @@ export class SuitCraft implements BodyCraft {
     if (!k || b.grounded || !kiteOpen(b, this.env)) return NaN;
     const h = b.y - groundUnder(w.hf, b.x, b.z, this.p.radius);
     if (!kiteDown(b, h, k)) return NaN;
-    const reach = Math.min(aim.dist, Math.max(0, h - k.stillDrop) / k.sink * k.speed * KITE_REACH);
+    // Short of a pass gate's face, so that it walks on to it and takes off through it, not under it.
+    const reach = Math.min(aim.kind === GATE_PASS ? aim.dist - KITE_SHORT : aim.dist, Math.max(0, h - k.stillDrop) / k.sink * k.speed * KITE_REACH);
     if (reach < 1 || aim.dist < 1e-6) return NaN;
     // A glide along a way with something built across it comes down short of it, under the jet.
     const ux = (aim.tx - b.x) / aim.dist, uz = (aim.tz - b.z) / aim.dist, mid = b.y + this.p.height * 0.5, drop = h * 0.5;
@@ -293,14 +294,16 @@ export class SuitCraft implements BodyCraft {
   }
 }
 
-/** Of a kite's still-air reach, the share a landing along the way is put at. */
-const KITE_REACH = 0.8;
+/** Of a kite's still-air reach, the share a landing along the way is put at; and metres short of a pass gate it comes down at most. */
+const KITE_REACH = 0.8, KITE_SHORT = 6;
 /** Stamina points kept beyond a glide down before a kite is opened, and below which an open one is folded. */
 const KITE_SPARE = 6, KITE_LOW = 2;
 /** Of trim's speed, how far over a speed wanted under trim the reflex flares, and over how much it flares fully. */
 const FLARE_GAP = 0.1, FLARE_SPAN = 0.2;
 /** Of a full flare's deceleration, the share a kite's braking for a stop counts on; and in flares' stopping distances, within which a landing is asked for. */
 const KITE_BRAKE = 0.8, KITE_LAND_NEAR = 1.5;
+/** Metres over the height a flare to a stop loses, below which a landing's flare begins. */
+const KITE_FLARE_SPARE = 0.5;
 
 /** Whether a kite may be flown now: carried, aloft, and open already or able to open with stamina to spare. */
 function kiteOpen(b: Body, env: SuitEnvelope): boolean {
@@ -333,15 +336,17 @@ function staminaPrice(b: Body, need: number, k: KiteEnvelope): number {
 function kite(s: BodyState, aim: Aim, p: MoveParams, k: KiteEnvelope, dive: boolean, ref: Ref): void {
   const b = s.body;
   const dx = aim.tx - b.x, dz = aim.tz - b.z, dist = Math.sqrt(dx * dx + dz * dz);
-  const stop = aim.kind === GATE_STOP || aim.kind === GATE_LAND;
+  // Coming down to land it glides on at trim, circling where it is too high, and flares only for the last of its height.
+  const land = aim.kind === GATE_LAND, over = b.y - aim.gy, low = k.sink * (k.speed / k.flare) + KITE_FLARE_SPARE;
   let pace = dive ? k.dive : k.speed;
-  if (stop) pace = Math.min(pace, Math.sqrt(2 * k.flare * KITE_BRAKE * Math.max(0, dist - 0.3)));
+  if (aim.kind === GATE_STOP || (land && over < low)) pace = Math.min(pace, Math.sqrt(2 * k.flare * KITE_BRAKE * Math.max(0, dist - 0.3)));
   if (dist > 1e-6) {
     ref.vx = (dx / dist) * pace;
     ref.vz = (dz / dist) * pace;
   }
   ref.burst = dive ? KITE_DIVING : KITE_TRIM;
-  ref.land = aim.kind === GATE_LAND && dist < KITE_LAND_NEAR * k.flareStop;
+  // Touching down within what the glide carries it from here, on the way to a landing, is coming down, not a contact.
+  ref.land = land && dist < KITE_LAND_NEAR * k.flareStop + (Math.max(0, over) / k.sink) * k.speed;
   ref.pitch = clamp(Math.atan2(aim.ty - b.y - p.height * 0.5, Math.max(dist, 0.5)), -0.8, 0.8);
   s.landing = ref.land;
   s.chasing = aim.kind === GATE_CATCH || aim.kind === GATE_FLEE;
