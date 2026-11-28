@@ -6,8 +6,8 @@ import { making } from "../craft.ts";
 
 const engram = (name: string): string => `core:engram-${name}`;
 
-/** A wide foot, a column and a ring, under 1.5 m a side. */
-const SHAPE = { type: "shape", id: "core:shape_tek_shield", role: "thing", boxes: [{ at: [0, -0.6, 0], half: [0.7, 0.15, 0.7] }, { at: [0, 0.05, 0], half: [0.25, 0.5, 0.25] }, { at: [0, 0.6, 0], half: [0.55, 0.08, 0.55] }] } as const;
+/** A wide block too tall to step onto, a column and a ring, under 1.5 m a side. */
+const SHAPE = { type: "shape", id: "core:shape_tek_shield", role: "thing", boxes: [{ at: [0, -0.35, 0], half: [0.7, 0.4, 0.7] }, { at: [0, 0.3, 0], half: [0.25, 0.3, 0.25] }, { at: [0, 0.65, 0], half: [0.55, 0.1, 0.55] }] } as const;
 
 function generators(): StructureDef[] {
   const both = {
