@@ -559,6 +559,23 @@ test("a footway beside a road of a higher layer comes up to the road's deck", ()
   } finally { done(); }
 });
 
+test("a wide deck beside another way's authored broken span leaves its lanes there open", () => {
+  // A broken span on a footway 10 m from a road 16 m wide, its gap reaching under the road's outer lane.
+  const { site, done } = waySite([{ ...road(1, 1, "secondary", [[-100, 0], [100, 0]]), lanes: 4 }, road(2, 1, "footway", [[-100, 10], [100, 10]])]);
+  const { grid, gaps } = site.ground, inGap = (x: number, z: number) => gaps[Math.round((grid.z1 - z) / 2) * grid.nx + Math.round((grid.x1 - x) / 2)] === 1;
+  for (let row = 0; row < grid.nz; row++) for (let col = 0; col < grid.nx; col++) {
+    const x = grid.x1 - col * 2, z = grid.z1 - row * 2;
+    if (Math.abs(x - 256) <= 10 && z >= 260 && z <= 270) gaps[row * grid.nx + col] = 1;
+  }
+  try {
+    const built: Mason[] = [], made = makeBridges(site, (m) => { built.push(m); return true; });
+    expect(made.records.find((r) => r.id === 2)!.deck.some((d) => d.gap)).toBe(true);
+    const slabs = built.flatMap((m) => m.pieces).filter((p) => /_floor/.test(p.kind));
+    expect(slabs.length).toBeGreaterThan(100);
+    expect(slabs.filter((p) => inGap(p.x, p.z))).toEqual([]);
+  } finally { done(); }
+});
+
 test("three layers crossing at shallow angles stand a level apart and no higher", () => {
   // Freeways of layers 1, 2 and 3 through one place 12 degrees apart, as stacked connectors cross at an interchange.
   const at = (angle: number, r: number): [number, number] => [Math.cos(angle * Math.PI / 180) * r, Math.sin(angle * Math.PI / 180) * r];

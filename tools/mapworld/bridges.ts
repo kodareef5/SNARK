@@ -475,6 +475,8 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
       for (let side = -p.width / 2 + 2; side < p.width / 2; side += 4) {
         const overlap = p.way.kind === "road_bridge" ? .998 : 1;
         const x = d.x + lateralX * side * overlap, z = d.z + lateralZ * side * overlap;
+        // A lane over another way's authored broken span leaves it open.
+        if (site.ground.gaps[at(x, z)] === 1) continue;
         const slab = p.way.kind === "road_bridge" ? roadDeckSlab(deck, i, ground) : { shape: "floor4" as const, yaw: d.yaw, y: d.y - .2 };
         m.put(slab.shape, x, slab.y, z, "concrete", slab.yaw);
         rows[i]!.push(m.pieces.at(-1)!);
