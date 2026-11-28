@@ -1,10 +1,11 @@
 // What flying costs the server: `n` suited flyers going round slaloms in one lab world, timed tick by tick as the tick's
 // `flight` part (the pilots' looks and reflexes) and the creatures' part (their steps, which a player's body costs too).
 //
-//   taskset -c 2 bun tools/flight/bench.ts [--family slalom|sky|mixed] [--flyers 1,8,32] [--seconds 20] [--steps 300] [--every 12] [--base]
+//   taskset -c 2 bun tools/flight/bench.ts [--family slalom|sky|mixed|long|laps] [--flyers 1,8,32] [--seconds 20] [--steps 300] [--every 12] [--base] [--kite]
 //
 // prints for each count the mean, median, 99th percentile and worst of the flight part a tick, the looks and steps a tick,
-// and the cost of one look alone (ticks with exactly one look). `--base` flies the plain seek with no look, for the floor.
+// and the cost of one look alone (ticks with exactly one look). `--base` flies the plain seek with no look, for the floor;
+// `--kite` gives every flyer a kite.
 
 import { PART } from "../../server/admin/parts.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -39,6 +40,7 @@ for (const name of Object.keys(PRICES) as (keyof Prices)[]) if (arg(`--${name}`)
 
 /** The family each lane flies (`--family slalom|sky|mixed`). */
 const FAMILY = (arg("--family") ?? "slalom") as Family;
+const KITE = process.argv.includes("--kite");
 
 /** A world of `lanes` courses side by side, `n` flyers spread over them a second apart. */
 
@@ -57,7 +59,7 @@ function setup(n: number): { l: Lab; laps: Lap[] } {
   for (let i = 0; i < n; i++) {
     const k = i % lanes, s = scene(FAMILY, 100 + k);
     const dx = 60 + 50 * k - s.start.x, dz = 40 - s.start.z;
-    const e = suitUp(l, s.start.x + dx, 3, s.start.z + dz, true, s.start.yaw, 31, 0);
+    const e = suitUp(l, s.start.x + dx, 3, s.start.z + dz, true, s.start.yaw, 31, 0, KITE);
     if (e < 0) throw new Error("no room for a flyer");
     laps.push({ e, seed: 100 + k, dx, dz });
   }

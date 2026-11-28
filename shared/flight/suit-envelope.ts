@@ -5,7 +5,7 @@
 
 import { TICK_DT } from "../coords.ts";
 import {
-  BTN_JUMP, BTN_MELEE, BTN_SPRINT, Body, JET_FULL_SUIT, JET_GREAVES, JET_UP, stepBody, type MoveParams,
+  BTN_CROUCH, BTN_JUMP, BTN_MELEE, BTN_SPRINT, Body, JET_FULL_SUIT, JET_GREAVES, JET_UP, STAMINA_UNITS, stepBody, type MoveParams,
 } from "../sim/character.ts";
 import type { CollisionWorld } from "../world/collide.ts";
 import { Heightfield, TERRAIN_CELL } from "../world/heightfield.ts";
@@ -34,6 +34,31 @@ export interface SuitEnvelope {
   fistSpeed: number;
   /** The body's gravity, metres a second squared, as its moves give it. */
   gravity: number;
+  /** A kite carried with the suit on, opened from a hover at cruise; null where the step opens none. */
+  kite: KiteEnvelope | null;
+}
+
+/** What a kite does for a body in the suit, as the step gives it. */
+export interface KiteEnvelope {
+  /** Level and down metres a second at trim, and level metres a second slipping sideways with the stick full across. */
+  speed: number;
+  sink: number;
+  side: number;
+  /** A dive's level and down metres a second. */
+  dive: number;
+  diveSink: number;
+  /** Stamina points a second at trim. */
+  stamina: number;
+  /** Metres a second squared a full flare slows it from trim, and the metres it goes before it is still. */
+  flare: number;
+  flareStop: number;
+  /** Radians a second its velocity swings toward a view turned square to it. */
+  turn: number;
+  /** From still to trim: the metres it goes and the height it loses. */
+  stillMetres: number;
+  stillDrop: number;
+  /** Ticks from a press of jump at trim till the jet holds it level in a hover. */
+  fold: number;
 }
 
 const made = new WeakMap<MoveParams, SuitEnvelope>();
@@ -128,8 +153,64 @@ function measure(p: MoveParams): SuitEnvelope {
   spent = b.jetSpent;
   step(b, BTN_JUMP | BTN_SPRINT | BTN_MELEE);
   const costFist = b.jetSpent - spent, fistSpeed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
-  const env: SuitEnvelope = { hover, hoverBare, lift, climb, vertical, accel, tap, burstTicks, recovery, costUp, costDash, costFist, upSpeed, dashSpeed, fistSpeed, gravity: p.gravity };
+  const env: SuitEnvelope = { hover, hoverBare, lift, climb, vertical, accel, tap, burstTicks, recovery, costUp, costDash, costFist, upSpeed, dashSpeed, fistSpeed, gravity: p.gravity, kite: kiteOf(w, p) };
   // A suit that measured as no jet at all is a body whose moves the step will not fly.
   if (!(hover > 0 && climb > 0 && tap > 0)) throw new Error("the suit's step gave no flight to measure");
   return env;
+}
+
+/** The kite with the suit on: opened by a press of crouch from a hover, flown at trim, dived, flared, turned and folded. */
+function kiteOf(w: CollisionWorld, p: MoveParams): KiteEnvelope | null {
+  const kited = (): Body => {
+    const b = new Body();
+    b.x = b.z = w.hf.sizeX / 2;
+    b.y = 60;
+    b.jetGear = JET_FULL_SUIT;
+    b.glideGear = 1;
+    b.stamina = b.staminaMax * STAMINA_UNITS;
+    return b;
+  };
+  const step = (b: Body, buttons: number, mz = 0, mx = 0, yaw = 0): void => stepBody(w, b, mx, mz, yaw, 0, buttons, p, TICK_DT);
+  const level = (b: Body): number => Math.sqrt(b.vx * b.vx + b.vz * b.vz);
+  /** At trim from a hover at cruise, `ticks` after the press. */
+  const trimmed = (ticks: number, mz = 127): Body => {
+    const b = kited();
+    for (let t = 0; t < 90; t++) step(b, BTN_JUMP | BTN_SPRINT, 127);
+    step(b, BTN_CROUCH, mz);
+    for (let t = 0; t < ticks; t++) step(b, 0, mz);
+    return b;
+  };
+  let b = trimmed(45);
+  if (b.glide === 0) return null;
+  const speed = level(b), sink = -b.vy;
+  let s0 = b.stamina;
+  for (let t = 0; t < 30; t++) step(b, 0, 127);
+  const stamina = (s0 - b.stamina) / STAMINA_UNITS;
+  b = trimmed(45, 0);
+  for (let t = 0; t < 60; t++) step(b, 0, 0, 127);
+  const side = level(b);
+  b = trimmed(45);
+  for (let t = 0; t < 60; t++) step(b, BTN_SPRINT, 127);
+  const dive = level(b), diveSink = -b.vy;
+  b = trimmed(45);
+  let z0 = b.z, n = 0;
+  while (level(b) > 0.05 && n < 300) {
+    step(b, 0, -127);
+    n++;
+  }
+  const flare = speed / Math.max(TICK_DT, n * TICK_DT), flareStop = b.z - z0;
+  b = trimmed(45);
+  step(b, 0, 127, 0, 16384);
+  const turn = Math.atan2(b.vx, b.vz) / TICK_DT;
+  // From still: a hover at rest, then open with the stick forward.
+  b = kited();
+  for (let t = 0; t < 90; t++) step(b, BTN_JUMP | BTN_SPRINT);
+  step(b, BTN_CROUCH, 127);
+  z0 = b.z;
+  const y0 = b.y;
+  for (n = 0; level(b) < speed - 1e-3 && n < 300; n++) step(b, 0, 127);
+  const stillMetres = b.z - z0, stillDrop = y0 - b.y;
+  b = trimmed(45);
+  for (n = 1, step(b, BTN_JUMP | BTN_SPRINT, 127); b.vy < 0 && n < 60; n++) step(b, BTN_JUMP | BTN_SPRINT, 127);
+  return { speed, sink, side, dive, diveSink, stamina, flare, flareStop, turn, stillMetres, stillDrop, fold: n };
 }
