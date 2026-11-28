@@ -1,0 +1,230 @@
+{
+  "id": "builders:code_compliant",
+  "name": "Code compliant",
+  "about": "A city building inspector fails a gang's hideout because its way in is a maze no wheelchair could use, while the gang shouts down at him and a city crew waits for someone to sign for a ramp. He is right, and good at it: his report names the one weak wall they missed. Read it, buy a copy (a map pin), bargain a ramp that lifts out, sign for the crew (they leave the ramp: wooden stairs), get paid to fix the wall, or tell the gang he is a raider's scout. Left alone, they agree on a lift-out ramp and he tapes the report to the door, weak wall and all. Cast cannot read a real base, so the base is the gang's spot and the weak wall a pin there; the inspector is a cast:worker and the tribe a Bayfront crew (cast:gang_teal), the closest people there are; cash is core:ingot.",
+  "roles": [
+    { "role": "inspector", "archetypes": ["cast:worker"], "count": [1, 1] },
+    { "role": "tribe", "archetypes": ["cast:gang_teal"], "count": [2, 3] },
+    { "role": "crew", "archetypes": ["cast:worker"], "count": [1, 2] }
+  ],
+  "place": { "tags": ["quiet", "parking"] },
+  "tags": ["comic", "tense", "vehicle"],
+  "tone": ["absurd", "political", "comic"],
+  "needs": ["walk", "emote", "speech", "drive", "weapon", "shoot"],
+  "vehicles": ["core:panel_van"],
+  "weight": 1,
+  "cooldown": 1800,
+  "most": 360,
+  "repeat": "sometimes",
+  "hours": [[9, 17]],
+  "lines": {
+    "where_door": ["Where is your door, sir?", "City inspection. I'll need to see the entrance."],
+    "roof": ["That's exactly what a raider would ask.", "Who sent you? Who sent the clipboard?"],
+    "measure": ["Turn nine is thirty inches. Code is thirty-six.", "Fourteen turns to the front door. Fourteen."],
+    "sign": ["Somebody sign for the ramp. Anybody.", "We're off at five. Who's signing?"],
+    "inspector_hello": ["Turn nine is thirty inches. Code is thirty-six. I'm writing it all down."],
+    "report": ["Lovely turret. Fail. Your east wall is only two layers, by the way."],
+    "tribe_hello": ["You with the clipboard? Who are you working for?"],
+    "crew_hello": ["Somebody sign for the ramp. Anybody. You, sign."],
+    "passed": ["A section that lifts out. Fine. Pass. Mind that east wall.", "Pass, with notes. Copy's on the door."],
+    "taped": ["Report's on the door. All of it."],
+    "fix_offer": ["You read his report? Then you know about the wall. Fix it before anyone else reads it."],
+    "fooled": ["Raider? I knew it. Get off our lot!"],
+    "noted": ["Threatening a city employee. Noted. Height, build, attitude.", "That's going in the report too."],
+    "cover": ["Turn four, left, left.", "I know every turn of this maze. You don't."],
+    "rooftop": ["Who started that? Him? Light him up!"],
+    "dropped": ["He's down! The clipboard, get the clipboard!", "They'll send two of them now."]
+  },
+  "exchanges": {
+    "inspector": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "inspector_hello",
+          "options": [
+            { "label": "Let me see that report.", "to": "report", "then": [{ "do": "set", "name": "weak_wall", "to": "known" }] },
+            { "label": "Would a ramp that lifts out pass?", "signal": "bargain" },
+            { "label": "Good luck with them." }
+          ]
+        },
+        "report": {
+          "line": "report",
+          "options": [
+            { "label": "I'll take a copy. (1 ingot)", "cost": { "core:ingot": 1 }, "then": [
+              { "do": "pin", "label": "Weak east wall", "at": "here" },
+              { "do": "set", "name": "code_report", "to": "copy" }
+            ] },
+            { "label": "Would a ramp that lifts out pass?", "signal": "bargain" },
+            { "label": "Thanks." }
+          ]
+        }
+      }
+    },
+    "tribe": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "tribe_hello",
+          "options": [
+            { "label": "He's a raider's scout.", "signal": "scout" },
+            { "label": "I'll fix your east wall. (20 stone)", "if": { "is": { "weak_wall": "known" } }, "cost": { "core:stone": 20 }, "then": [
+              { "do": "give", "item": "core:ingot", "n": 3 },
+              { "do": "set", "name": "weak_wall", "to": "fixed" },
+              { "do": "rumour", "by": -1 }
+            ] },
+            { "label": "He's only an inspector." }
+          ]
+        }
+      }
+    },
+    "fixer": {
+      "start": "offer",
+      "nodes": {
+        "offer": {
+          "line": "fix_offer",
+          "options": [
+            { "label": "Done. (20 stone)", "if": { "is": { "weak_wall": "known" } }, "cost": { "core:stone": 20 }, "then": [
+              { "do": "give", "item": "core:ingot", "n": 3 },
+              { "do": "set", "name": "weak_wall", "to": "fixed" },
+              { "do": "rumour", "by": -1 }
+            ] },
+            { "label": "Not my wall." }
+          ]
+        }
+      }
+    },
+    "crew": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "crew_hello",
+          "options": [
+            { "label": "Give it here. I'll sign.", "if": { "not": { "building_permit": "signed" } }, "then": [
+              { "do": "give", "item": "core:piece_stairs_wood", "n": 1 },
+              { "do": "set", "name": "building_permit", "to": "signed" },
+              { "do": "luck", "by": 1, "s": 1200 },
+              { "do": "notice", "text": "You sign for a ramp that isn't yours. The crew leaves it with you and goes home." }
+            ] },
+            { "label": "Not my base." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "knock",
+  "beats": {
+    "knock": {
+      "script": {
+        "inspector": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "fix", "s": [2, 3] },
+          { "do": "say", "line": "where_door" },
+          { "do": "wait", "s": [4, 6] },
+          { "do": "goto", "to": "slot", "pace": "stroll" },
+          { "do": "say", "line": "measure" },
+          { "do": "emote", "emote": "think", "s": [3, 5] },
+          { "do": "goto", "to": "slot", "pace": "stroll" },
+          { "do": "say", "line": "measure" },
+          { "do": "wait", "s": [15, 25] }
+        ],
+        "tribe": [
+          { "do": "goto", "to": "slot" },
+          { "do": "hold", "item": "core:rifle" },
+          { "do": "face", "to": { "role": "inspector" } },
+          { "do": "say", "line": "roof" },
+          { "do": "emote", "emote": "watching_you", "s": [8, 14] },
+          { "do": "wait", "s": [20, 30] }
+        ],
+        "crew": [
+          { "do": "drive", "to": "slot" },
+          { "do": "emote", "emote": "check_wrist", "s": [2, 3] },
+          { "do": "say", "line": "sign" },
+          { "do": "wait", "s": [20, 30] },
+          { "do": "say", "line": "sign" },
+          { "do": "wait", "s": [10, 20] }
+        ]
+      },
+      "talk": { "inspector": "inspector", "tribe": "tribe", "crew": "crew" },
+      "most": 150,
+      "on": {
+        "picked:bargain": "passed",
+        "picked:scout": { "roll": { "fooled": 2, "noted": 1 }, "good": ["fooled"], "bad": ["noted"] },
+        "harassed": "noted",
+        "attacked": "cover",
+        "killed:inspector": "dropped",
+        "killed:crew": "cover",
+        "killed:tribe": "cover",
+        "done": "passed",
+        "timeout": "passed"
+      }
+    },
+    "passed": {
+      "script": {
+        "inspector": [{ "do": "face", "to": { "role": "tribe" } }, { "do": "say", "line": "passed" }, { "do": "emote", "emote": "nod" }, { "do": "say", "line": "taped" }, { "do": "wait", "s": [6, 10] }, { "do": "leave", "pace": "walk" }],
+        "tribe": [{ "do": "emote", "emote": "cross_arms", "s": [4, 6] }, { "do": "say", "line": "fix_offer" }, { "do": "wait", "s": [15, 25] }, { "do": "leave", "pace": "walk" }],
+        "crew": [{ "do": "emote", "emote": "thumbs_up" }, { "do": "leave", "pace": "drive" }]
+      },
+      "talk": { "tribe": "fixer" },
+      "then": [
+        { "do": "pin", "label": "Report on the door: weak wall", "at": "here" },
+        { "do": "set", "name": "code_compliant", "to": "passed" }
+      ],
+      "on": { "harassed": "noted", "attacked": "cover", "killed:inspector": "dropped" }
+    },
+    "fooled": {
+      "script": {
+        "tribe": [{ "do": "say", "line": "fooled" }, { "do": "hold", "item": "core:rifle" }, { "do": "goto", "to": { "role": "inspector" }, "pace": "walk" }, { "do": "emote", "emote": "point" }, { "do": "wait", "s": [6, 10] }, { "do": "leave", "pace": "walk" }],
+        "inspector": [{ "do": "say", "line": "noted" }, { "do": "leave", "pace": "run" }],
+        "crew": [{ "do": "emote", "emote": "facepalm" }, { "do": "leave", "pace": "drive" }]
+      },
+      "then": [
+        { "do": "give", "item": "core:jerky", "n": 3 },
+        { "do": "set", "name": "code_compliant", "to": "lied" },
+        { "do": "luck", "by": -1, "s": 3600 },
+        { "do": "follow_up", "scene": "builders:code_compliant", "after": [3600, 7200], "same": "inspector" },
+        { "do": "notice", "text": "The gang thanks you with jerky. The inspector will remember who lied to him." }
+      ]
+    },
+    "noted": {
+      "script": {
+        "inspector": [{ "do": "face", "to": "player" }, { "do": "say", "line": "noted" }, { "do": "emote", "emote": "fix", "s": [3, 5] }, { "do": "leave", "pace": "walk" }],
+        "tribe": [{ "do": "emote", "emote": "laugh" }, { "do": "wait", "s": [6, 10] }, { "do": "leave", "pace": "walk" }],
+        "crew": [{ "do": "emote", "emote": "shrug" }, { "do": "leave", "pace": "drive" }]
+      },
+      "then": [
+        { "do": "menace", "by": 1 },
+        { "do": "set", "name": "code_compliant", "to": "written_up" },
+        { "do": "luck", "by": -1, "s": 3600 },
+        { "do": "notice", "text": "Your description is on a city form now. Clerks will know you." },
+        { "do": "follow_up", "scene": "builders:code_compliant", "after": [3600, 10800], "same": "inspector" }
+      ]
+    },
+    "cover": {
+      "script": {
+        "inspector": [{ "do": "say", "line": "cover" }, { "do": "leave", "pace": "run" }],
+        "tribe": [{ "do": "say", "line": "rooftop" }, { "do": "hold", "item": "core:rifle" }, { "do": "shoot", "target": "culprit", "s": [4, 8] }, { "do": "leave", "pace": "walk" }],
+        "crew": [{ "do": "leave", "pace": "drive" }]
+      },
+      "then": [
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 1 },
+        { "do": "set", "name": "code_compliant", "to": "fought" }
+      ],
+      "on": { "killed:inspector": "dropped" }
+    },
+    "dropped": {
+      "script": {
+        "tribe": [{ "do": "say", "line": "dropped" }, { "do": "hold", "item": "core:rifle" }, { "do": "shoot", "target": "culprit", "s": [3, 6] }, { "do": "leave", "pace": "run" }],
+        "crew": [{ "do": "leave", "pace": "drive" }]
+      },
+      "then": [
+        { "do": "pin", "label": "Weak east wall", "at": "here" },
+        { "do": "notice", "text": "The clipboard falls open: a weak east wall, two layers. The city will send two inspectors next time." },
+        { "do": "menace", "by": 3 },
+        { "do": "rumour", "by": 2 },
+        { "do": "set", "name": "code_compliant", "to": "killed" },
+        { "do": "follow_up", "scene": "builders:code_compliant", "after": [7200, 14400] }
+      ]
+    }
+  }
+}

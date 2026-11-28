@@ -17,13 +17,28 @@ export interface Mix {
   id: string;
   name: string;
   about: string;
-  /** The spot tags it is the default mix of, and its hours as [from, to) pairs; all day when missing. */
+  /** The spot tags it is the default mix of, and its hours (as a scene's); all day when missing. */
   for: SpotTag[];
-  hours?: [number, number][];
+  hours?: Hours;
   scenes: MixScene[];
 }
 
-export const inHours = (hours: readonly (readonly [number, number])[] | undefined, hour: number): boolean => !hours || hours.some(([a, b]) => hour >= a && hour < b);
+/** Hours of the game day: [from, to), or a list of them; from above to wraps past midnight, so [21, 4] is the night. */
+export type Hours = [number, number] | [number, number][];
+
+/** The spans of hours, one or many, as a list. */
+export function spansOf(hours: Hours): [number, number][] {
+  return typeof hours[0] === "number" ? [hours as [number, number]] : (hours as [number, number][]);
+}
+
+export const inHours = (hours: Hours | undefined, hour: number): boolean => !hours || spansOf(hours).some(([a, b]) => (a <= b ? hour >= a && hour < b : hour >= a || hour < b));
+
+/** Every problem with hours, as lines. */
+export function hoursFaults(hours: unknown): string[] {
+  const span = (h: unknown) => Array.isArray(h) && h.length === 2 && h.every((x) => typeof x === "number" && x >= 0 && x <= 24) && h[0] !== h[1];
+  if (span(hours) || (Array.isArray(hours) && hours.length > 0 && hours.every(span))) return [];
+  return ["hours are [from, to) within 0 to 24 (from above to wraps past midnight), or a list of them"];
+}
 
 /** The mix of a spot at an hour: the first in the catalogue that is for one of its tags then. */
 export function mixFor(mixes: readonly Mix[], tags: readonly string[], hour: number): Mix | null {
@@ -42,7 +57,7 @@ export function validateMixes(c: Catalogue): string[] {
     if (ids.has(m.id)) out.push(`${at}: the id is used twice`);
     ids.add(m.id);
     if (!m.for.length || m.for.some((t) => !SPOT_TAGS.includes(t))) out.push(`${at}: for wants known spot tags`);
-    for (const h of m.hours ?? []) if (!(h[0] >= 0 && h[1] <= 24 && h[0] < h[1])) out.push(`${at}: hours are [from, to) within 0 to 24`);
+    if (m.hours !== undefined) out.push(...hoursFaults(m.hours).map((f) => `${at}: ${f}`));
     if (!m.scenes.some((s) => s.w > 0)) out.push(`${at}: needs a scene of weight above 0`);
     for (const e of m.scenes) {
       const sc = scenes.get(e.scene);

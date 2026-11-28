@@ -1,0 +1,176 @@
+{
+  "id": "habits:dinner_bell",
+  "name": "The dinner bell",
+  "about": "A careful robber asks a pawnbroker for her till; she smiles, fires past him, and he runs, because the alley pack learned long ago that a shot means a body. The till holds receipts. Tip the robber that it is a decoy, offer to hold the door, or buy before he steals: whoever stood with her pays regular's price after. The pack is words and a pin on the nearest wild creature (Cast cannot cast creatures or call them with a shot); she is played by a bounty hunter, the one calm, bold archetype that carries a pistol, and pays in ingots until cash exists.",
+  "roles": [
+    { "role": "pawnbroker", "archetypes": ["cast:bounty_hunter"], "count": [1, 1] },
+    { "role": "robber", "archetypes": ["cast:gang_teal"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["storefront", "quiet"] },
+  "tags": ["tense", "comic"],
+  "tone": ["dark", "comic"],
+  "needs": ["walk", "emote", "speech", "weapon", "shoot"],
+  "weight": 1,
+  "cooldown": 1800,
+  "most": 300,
+  "repeat": "sometimes",
+  "hours": [[10, 20]],
+  "lines": {
+    "till": ["The till, please. No fuss, no hurry.", "Open the till, love. Nice and slow."],
+    "two_minutes": ["Take the till, love. You've got about two minutes."],
+    "counted": ["Ninety seconds from the alley. I counted.", "Up the stairs, up the stairs!"],
+    "bell": ["That's a starter pistol. They don't know that."],
+    "receipts": ["Receipts. You robbed me of receipts.", "Mind the step. They're coming."],
+    "browse": ["Are you buying, or are you the next one?", "Pawn, buy or leave. Which?"],
+    "casing": ["Ninety seconds from the alley. I counted.", "Not your business. Unless you want a cut."],
+    "tipped_off": ["A decoy? Huh. Then I was never here.", "Thanks. Here, for the tip. My notes too, I'm done with this block."],
+    "regular": ["You stood with me. Regular's price, from now on.", "You didn't have to. You're a regular now."],
+    "safe": ["Shop's yours. For about two minutes.", "Enjoy the shop. I'll be in the safe."]
+  },
+  "exchanges": {
+    "counter": {
+      "start": "browse",
+      "nodes": {
+        "browse": {
+          "line": "browse",
+          "options": [
+            { "label": "Pistol and rounds, regular. (2 ingots)", "if": { "is": { "pawn_regular": "yes" } }, "cost": { "core:ingot": 2 }, "gives": { "core:pistol": 1, "core:round_pistol": 12 } },
+            { "label": "Pistol and rounds. (4 ingots)", "if": { "not": { "pawn_regular": "yes" } }, "cost": { "core:ingot": 4 }, "gives": { "core:pistol": 1, "core:round_pistol": 12 } },
+            { "label": "I'll hold the door when they come.", "signal": "door" },
+            { "label": "Just looking." }
+          ]
+        }
+      }
+    },
+    "casing": {
+      "start": "casing",
+      "nodes": {
+        "casing": {
+          "line": "casing",
+          "options": [
+            { "label": "Her till's a decoy. Don't bother.", "signal": "tipped" },
+            { "label": "Never mind." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "till",
+  "beats": {
+    "till": {
+      "script": {
+        "pawnbroker": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "fix", "s": [3, 5] },
+          { "do": "face", "to": { "role": "robber" } },
+          { "do": "say", "line": "two_minutes" },
+          { "do": "emote", "emote": "fix", "s": [2, 3] },
+          { "do": "wait", "s": [6, 10] }
+        ],
+        "robber": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": { "role": "pawnbroker" } },
+          { "do": "emote", "emote": "point", "s": [1, 2] },
+          { "do": "say", "line": "till" },
+          { "do": "wait", "s": [10, 16] }
+        ]
+      },
+      "talk": { "pawnbroker": "counter", "robber": "casing" },
+      "most": 60,
+      "on": {
+        "picked:tipped": { "roll": { "tipped": 2, "bell": 1 }, "good": ["tipped"], "bad": ["bell"] },
+        "picked:door": "regular",
+        "done": "bell",
+        "timeout": "bell",
+        "harassed": "bell",
+        "attacked": "shut",
+        "killed:pawnbroker": "shut",
+        "killed:robber": "regular"
+      }
+    },
+    "bell": {
+      "script": {
+        "pawnbroker": [
+          { "do": "hold", "item": "core:pistol" },
+          { "do": "shoot", "target": { "role": "robber" }, "s": [1, 2], "wide": true },
+          { "do": "say", "line": "bell" },
+          { "do": "emote", "emote": "check_wrist", "s": [4, 6] },
+          { "do": "say", "line": "receipts" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "browse" },
+          { "do": "wait", "s": [15, 20] }
+        ],
+        "robber": [{ "do": "say", "line": "counted" }, { "do": "leave", "pace": "run" }]
+      },
+      "talk": { "pawnbroker": "counter" },
+      "most": 90,
+      "then": [
+        { "do": "set", "name": "dinner_bell", "to": "rang" },
+        { "do": "notice", "text": "In the alley behind the shop, three heads come up at the shot." },
+        { "do": "pin", "label": "The alley pack: {where}", "at": "wild" }
+      ],
+      "on": {
+        "picked:door": "regular",
+        "attacked": "shut",
+        "killed:pawnbroker": "shut"
+      }
+    },
+    "regular": {
+      "script": {
+        "pawnbroker": [
+          { "do": "hold", "item": "core:pistol" },
+          { "do": "shoot", "target": { "role": "robber" }, "s": [1, 2], "wide": true },
+          { "do": "say", "line": "bell" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "regular" },
+          { "do": "emote", "emote": "nod" },
+          { "do": "wait", "s": [10, 15] }
+        ],
+        "robber": [{ "do": "say", "line": "counted" }, { "do": "leave", "pace": "run" }]
+      },
+      "talk": { "pawnbroker": "counter" },
+      "most": 90,
+      "then": [
+        { "do": "set", "name": "pawn_regular", "to": "yes" },
+        { "do": "give", "item": "core:round_pistol", "n": 12 },
+        { "do": "luck", "by": 1, "s": 900 },
+        { "do": "follow_up", "scene": "habits:dinner_bell", "after": [2400, 4800], "same": "pawnbroker" }
+      ],
+      "on": {
+        "attacked": "shut",
+        "killed:pawnbroker": "shut"
+      }
+    },
+    "tipped": {
+      "script": {
+        "robber": [{ "do": "face", "to": "player" }, { "do": "say", "line": "tipped_off" }, { "do": "emote", "emote": "nod" }, { "do": "leave", "pace": "walk" }],
+        "pawnbroker": [{ "do": "emote", "emote": "fix", "s": [4, 6] }, { "do": "face", "to": "player" }, { "do": "say", "line": "browse" }, { "do": "wait", "s": [10, 15] }]
+      },
+      "talk": { "pawnbroker": "counter" },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "dinner_bell", "to": "tipped" },
+        { "do": "give", "item": "core:ingot", "n": 1 },
+        { "do": "pin", "label": "Robber's notes: {where}", "at": "loot" }
+      ],
+      "on": {
+        "attacked": "shut",
+        "killed:pawnbroker": "shut"
+      }
+    },
+    "shut": {
+      "script": {
+        "pawnbroker": [{ "do": "say", "line": "safe" }, { "do": "leave", "pace": "run" }],
+        "robber": [{ "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "set", "name": "dinner_bell", "to": "shut" },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 1 },
+        { "do": "luck", "by": -1, "s": 1800 },
+        { "do": "notice", "text": "The alley pack has learned your gun. For a while, shots on this block bring them." },
+        { "do": "pin", "label": "The alley pack: {where}", "at": "wild" }
+      ]
+    }
+  }
+}

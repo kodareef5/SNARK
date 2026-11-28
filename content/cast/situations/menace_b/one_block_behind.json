@@ -1,0 +1,162 @@
+{
+  "id": "menace_b:one_block_behind",
+  "name": "One block behind",
+  "about": "A freelance paramedic tails a player known as a menace, paid per patient, her rate card held up for anyone they pick on. Threaten the man at the bus stop and he does the sum: her ninety against his sixty, and he pays you instead; hurt someone and she patches them and hands you the bill, which you pay, refuse, or top up for a patch of your own. Kill and the district's medics strike your name off. She follows on foot (no scooter), sells prime jerky as her field dressings, and bills in ingots until cash exists.",
+  "roles": [
+    { "role": "medic", "archetypes": ["cast:worker"], "count": [1, 1] },
+    { "role": "patient", "archetypes": ["cast:pedestrian"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["sidewalk", "corner", "beat"] },
+  "if": { "min": { "menace": 2 } },
+  "tags": ["comic", "tense"],
+  "tone": ["comic", "dark"],
+  "needs": ["walk", "emote", "speech", "follow"],
+  "weight": 1,
+  "cooldown": 1200,
+  "most": 300,
+  "repeat": "often",
+  "lines": {
+    "rate_card": ["Forty for a bruise. Ninety for a stab. Exact change helps."],
+    "after": ["I'm not with them. I'm after them."],
+    "paid_either": ["Take your time. I'm paid either way.", "You again. Same route as Tuesday?"],
+    "medic_hello": ["Patch? Dressing? I take berries and ingots.", "Need patching, or are you here to make work?"],
+    "bus": ["Bus is late. Again.", "Twenty minutes, this bus."],
+    "sum": ["Ninety for a stab, and I've got sixty. Here. Take it.", "Cheaper to pay you than her. Here."],
+    "noted": ["This corner. Noted.", "Same street as Tuesday. Noted."],
+    "invoice": ["Patched. That's on you, at the attacker's rate.", "Here's your invoice. Attacker pays."],
+    "struck": ["Can't patch that. No medic will touch you now.", "That's you off every medic's list."]
+  },
+  "exchanges": {
+    "kit": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "medic_hello",
+          "options": [
+            { "label": "A field dressing. (6 berries)", "cost": { "core:berry": 6 }, "gives": { "core:jerky_prime": 1 } },
+            { "label": "Why are you following me?", "to": "why" },
+            { "label": "Get lost.", "then": [{ "do": "set", "name": "medic_rate", "to": "doubled" }, { "do": "notice", "text": "She writes the time down and adds a line to her card: your rate, doubled." }] }
+          ]
+        },
+        "why": { "line": "after", "options": [{ "label": "Fair enough." }] }
+      }
+    },
+    "bus": {
+      "start": "wait",
+      "nodes": {
+        "wait": {
+          "line": "bus",
+          "options": [
+            { "label": "Hand over your bag.", "signal": "threat" },
+            { "label": "Hope it comes." }
+          ]
+        }
+      }
+    },
+    "invoice": {
+      "start": "bill",
+      "nodes": {
+        "bill": {
+          "line": "invoice",
+          "options": [
+            { "label": "Pay his bill. (2 ingots)", "cost": { "core:ingot": 2 }, "gives": { "core:jerky_prime": 1 }, "then": [{ "do": "set", "name": "medic_card", "to": "stamped" }, { "do": "menace", "by": -1 }, { "do": "luck", "by": 1, "s": 1800 }] },
+            { "label": "Patch me too, triple rate. (3 ingots)", "cost": { "core:ingot": 3 }, "gives": { "core:jerky_prime": 3 } },
+            { "label": "Not paying.", "then": [{ "do": "set", "name": "medic_card", "to": "refused" }, { "do": "luck", "by": -1, "s": 1800 }] }
+          ]
+        }
+      }
+    }
+  },
+  "start": "tailing",
+  "beats": {
+    "tailing": {
+      "script": {
+        "medic": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "rate_card" },
+          { "do": "follow", "whom": "player", "keep": 20, "until": [50, 70] },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "paid_either" },
+          { "do": "wait", "s": [5, 10] }
+        ],
+        "patient": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "check_wrist", "s": [3, 5] },
+          { "do": "say", "line": "bus" },
+          { "do": "emote", "emote": "phone", "s": [10, 15] },
+          { "do": "wait", "s": [30, 45] }
+        ]
+      },
+      "talk": { "medic": "kit", "patient": "bus" },
+      "most": 120,
+      "on": {
+        "picked:threat": "sum",
+        "harassed": "sum",
+        "attacked": "patched",
+        "killed:patient": "struck_off",
+        "killed:medic": "struck_off"
+      }
+    },
+    "sum": {
+      "script": {
+        "medic": [{ "do": "face", "to": { "role": "patient" } }, { "do": "emote", "emote": "point_up", "s": [2, 3] }, { "do": "say", "line": "rate_card" }],
+        "patient": [{ "do": "face", "to": { "role": "medic" } }, { "do": "wait", "s": [2, 3] }, { "do": "emote", "emote": "think", "s": [3, 4] }]
+      },
+      "most": 40,
+      "on": {
+        "done": { "roll": { "paid": 3, "patched": 1 }, "good": ["paid"], "bad": ["patched"] },
+        "timeout": "paid",
+        "attacked": "patched",
+        "killed:patient": "struck_off",
+        "killed:medic": "struck_off"
+      }
+    },
+    "paid": {
+      "script": {
+        "patient": [{ "do": "face", "to": "player" }, { "do": "say", "line": "sum" }, { "do": "emote", "emote": "shrug" }, { "do": "leave", "pace": "walk" }],
+        "medic": [{ "do": "emote", "emote": "phone", "s": [3, 4] }, { "do": "say", "line": "noted" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "give", "item": "core:berry", "n": 6 },
+        { "do": "menace", "by": 1 },
+        { "do": "rumour", "by": 0.5 },
+        { "do": "add", "name": "medic_notes", "by": 1 },
+        { "do": "set", "name": "medic_route", "to": "known" },
+        { "do": "follow_up", "scene": "menace_b:one_block_behind", "after": [1200, 2400], "same": "medic" }
+      ],
+      "on": { "attacked": "struck_off", "killed:medic": "struck_off", "killed:patient": "struck_off" }
+    },
+    "patched": {
+      "script": {
+        "patient": [{ "do": "emote", "emote": "flinch", "s": [1, 2] }, { "do": "say", "line": "attacked" }, { "do": "emote", "emote": "sit", "s": [6, 10] }, { "do": "leave", "pace": "walk" }],
+        "medic": [
+          { "do": "goto", "to": { "role": "patient" }, "pace": "run" },
+          { "do": "emote", "emote": "fix", "s": [5, 8] },
+          { "do": "goto", "to": "player" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "invoice" },
+          { "do": "wait", "s": [20, 30] }
+        ]
+      },
+      "talk": { "medic": "invoice" },
+      "most": 90,
+      "then": [{ "do": "add", "name": "medic_patients", "by": 1 }],
+      "on": { "killed:medic": "struck_off", "killed:patient": "struck_off" }
+    },
+    "struck_off": {
+      "script": {
+        "medic": [{ "do": "say", "line": "struck" }, { "do": "leave", "pace": "run" }],
+        "patient": [{ "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "set", "name": "medic_blacklist", "to": "yes" },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 1 },
+        { "do": "luck", "by": -1, "s": 3600 },
+        { "do": "notice", "text": "Word goes round the district's medics. Nobody will patch you for a while." },
+        { "do": "follow_up", "scene": "menace_b:one_block_behind", "after": [5400, 9000] }
+      ]
+    }
+  }
+}

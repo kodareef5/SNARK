@@ -129,6 +129,8 @@ export interface Story {
   same?: Record<string, string>;
   /** Woken by the filler to bring a view toward its heads: the one story it may end again when a view holds too many. */
   filled?: boolean;
+  /** Words and numbers kept for this story alone (`set` with `scope: "story"`), read as `story.<name>`. */
+  vars?: Record<string, string | number>;
 }
 
 /** A place: what it is, how many it holds at once, and, for a queue, its line. */

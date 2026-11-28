@@ -1,0 +1,279 @@
+{
+  "id": "reporters:stop_three",
+  "name": "Stop three",
+  "about": "A true-crime walking tour stops at a raided house. The homeowner rebuilt it the same way and sells his own tickets at the gate, telling the raid worse than the guide does, and one quiet tourist photographs the new roof, not the hole. Correct the guide (it was the roof) and he takes you on as a paid witness, tell the homeowner his roof is the old weakness, out the scout or keep quiet for a share, or buy a look at the guide's binder. Left alone, the guide pays the homeowner to hush and the tour moves on. Cast cannot check which raids were the player's, so stop three is any raid; the lantern is a torch, the melted lock a short luck, money ingots until cash exists.",
+  "roles": [
+    { "role": "guide", "archetypes": ["cast:guide"], "count": [1, 1] },
+    { "role": "homeowner", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
+    { "role": "scout", "archetypes": ["cast:tourist"], "count": [1, 1] },
+    { "role": "tourists", "archetypes": ["cast:tourist"], "count": [2, 4] }
+  ],
+  "place": { "tags": ["sidewalk", "quiet", "landmark"] },
+  "tags": ["social", "comic"],
+  "tone": ["comic", "dark"],
+  "needs": ["walk", "emote", "speech", "follow"],
+  "weight": 1,
+  "cooldown": 2400,
+  "most": 360,
+  "repeat": "sometimes",
+  "hours": [[20, 24]],
+  "lines": {
+    "stop_open": ["Stop three. And here, at four in the morning, the wall came in.", "Gather round. Stop three. Mind the scorch."],
+    "stop_wall": ["The wall, ladies and gentlemen. Charges at the base, there and there.", "They came through the wall at four. You can still see the line."],
+    "gate": ["Five dollars. It's my crater. I was in it.", "Gate's five. Each. I was in it, you weren't."],
+    "his_version": ["Please don't touch the scorch. It's load-bearing.", "Twelve of them. Rockets. A rex, I think. I was very brave."],
+    "roof_q": ["Excuse me, is the roof still the same roof?", "Lovely house. Same roof as before?"],
+    "hush": ["Here. Your cut. Now let me tell it.", "A share for the house, and a little quiet."],
+    "stop_four": ["Stop four, this way. Stay together.", "On to stop four. Lanterns up."],
+    "guide_hello": ["Stop three. Have you a ticket, or a correction?", "My reviews say I get it right. Do you disagree?"],
+    "binder": ["Every raid in the district, dated. What was left, and where.", "Photographs, all of them mine. Some of it's still lying there."],
+    "home_hello": ["Five dollars. It's my crater. I was in it.", "Tickets at the gate. The real story, not his."],
+    "scout_hello": ["Lovely house. Is the roof still the same roof?", "Just photographs. Architecture, mostly."],
+    "hired": ["A witness! Nine o'clock, every night. I pay.", "That's the truth, and the truth sells. Come back tomorrow, at nine."],
+    "roof_look": ["That's my old roof. That's exactly my old roof.", "The roof? Not the wall? Oh no."],
+    "act": ["And here, at stop three, the raider returns to the scene.", "Ladies and gentlemen: the scene, and someone who'd like to be in it."],
+    "stand_there": ["Would you stand where you stood that night? Lovely.", "A little to the left. That's it."],
+    "charge_more": ["Looking at him's five dollars too.", "He's on my lawn. That's extra."],
+    "lantern": ["I've walked this route at night for a year.", "This lamp is heavy, and so am I."],
+    "shelter": ["In, in! Shelter's five dollars. Each.", "Inside! Pay at the door!"],
+    "binder_fell": ["His binder. Every raid in the district.", "Look at it. All of it, dated."]
+  },
+  "exchanges": {
+    "witness": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "guide_hello",
+          "options": [
+            { "label": "It wasn't the wall. It was the roof.", "signal": "correct" },
+            { "label": "Show me your binder. (2 ingots)", "cost": { "core:ingot": 2 }, "then": [{ "do": "pin", "label": "Raid site in the binder: {where}", "at": "loot" }], "to": "binder" },
+            { "label": "Carry on." }
+          ]
+        },
+        "binder": { "line": "binder", "options": [{ "label": "Thank you." }] }
+      }
+    },
+    "gate": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "home_hello",
+          "options": [
+            { "label": "Pay the five. (1 ingot)", "cost": { "core:ingot": 1 }, "then": [{ "do": "luck", "by": 1, "s": 900 }, { "do": "notice", "text": "He lets you rub the melted lock from stop three. Tourists say it is lucky." }] },
+            { "label": "Your new roof is the old weakness. (+2 ingots)", "if": { "not": { "stop_three_roof": "told" } }, "gives": { "core:ingot": 2 }, "then": [{ "do": "set", "name": "stop_three_roof", "to": "told" }], "signal": "correct" },
+            { "label": "That tourist is casing your house.", "signal": "outed" },
+            { "label": "No thanks." }
+          ]
+        }
+      }
+    },
+    "camera": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "scout_hello",
+          "options": [
+            { "label": "I'll keep quiet. What's it worth?", "if": { "not": { "stop_three_scout": "quiet" } }, "gives": { "core:ingot": 1 }, "then": [{ "do": "set", "name": "stop_three_scout", "to": "quiet" }, { "do": "pin", "label": "Stop three's weak roof", "at": "here" }] },
+            { "label": "I know what you're doing.", "signal": "outed" },
+            { "label": "Nice camera." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "stop",
+  "beats": {
+    "stop": {
+      "script": {
+        "guide": [
+          { "do": "hold", "item": "core:torch" },
+          { "do": "goto", "to": "place" },
+          { "do": "say", "line": "stop_open" },
+          { "do": "emote", "emote": "point", "s": [3, 5] },
+          { "do": "say", "line": "stop_wall" },
+          { "do": "wait", "s": [20, 30] },
+          { "do": "say", "line": "hush" },
+          { "do": "emote", "emote": "handshake", "s": [2, 3] },
+          { "do": "say", "line": "stop_four" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "homeowner": [
+          { "do": "goto", "to": "place" },
+          { "do": "face", "to": { "role": "guide" } },
+          { "do": "say", "line": "gate" },
+          { "do": "emote", "emote": "hands_on_hips", "s": [6, 10] },
+          { "do": "say", "line": "his_version" },
+          { "do": "wait", "s": [15, 25] },
+          { "do": "emote", "emote": "handshake", "s": [2, 3] },
+          { "do": "emote", "emote": "cross_arms", "s": [8, 12] }
+        ],
+        "scout": [
+          { "do": "goto", "to": "slot", "pace": "stroll" },
+          { "do": "emote", "emote": "phone", "s": [10, 16] },
+          { "do": "say", "line": "roof_q" },
+          { "do": "emote", "emote": "phone", "s": [10, 16] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "tourists": [
+          { "do": "follow", "whom": { "role": "guide" }, "until": [20, 30], "keep": 4 },
+          { "do": "emote", "emote": "phone", "s": [5, 8] },
+          { "do": "emote", "emote": "clap", "s": [2, 3] },
+          { "do": "follow", "whom": { "role": "guide" }, "until": [20, 30], "keep": 4 }
+        ]
+      },
+      "talk": { "guide": "witness", "homeowner": "gate", "scout": "camera" },
+      "most": 180,
+      "on": {
+        "picked:correct": "told",
+        "picked:outed": { "roll": { "told": 2, "act": 1 }, "good": ["told"], "bad": ["act"] },
+        "harassed": "act",
+        "attacked": "shelter",
+        "killed:guide": "binder",
+        "killed:homeowner": "binder",
+        "killed:scout": "binder",
+        "killed:tourists": "binder",
+        "done": "end",
+        "timeout": "end"
+      }
+    },
+    "told": {
+      "script": {
+        "guide": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "hired" },
+          { "do": "emote", "emote": "bow" },
+          { "do": "say", "line": "stop_four" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "homeowner": [
+          { "do": "emote", "emote": "point_up", "s": [2, 3] },
+          { "do": "say", "line": "roof_look" },
+          { "do": "emote", "emote": "facepalm", "s": [2, 3] }
+        ],
+        "scout": [
+          { "do": "emote", "emote": "shrug" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "tourists": [
+          { "do": "emote", "emote": "clap", "s": [2, 3] },
+          { "do": "follow", "whom": { "role": "guide" }, "until": [20, 30], "keep": 4 }
+        ]
+      },
+      "most": 90,
+      "then": [
+        { "do": "give", "item": "core:ingot", "n": 1 },
+        { "do": "set", "name": "stop_three", "to": "witness" },
+        { "do": "rumour", "by": 1 },
+        { "do": "notice", "text": "The guide takes you on as a witness: a fee every night you turn up for stop three." },
+        { "do": "follow_up", "scene": "reporters:stop_three", "after": [2400, 4800], "same": "guide" }
+      ],
+      "on": {
+        "attacked": "shelter",
+        "killed:guide": "binder",
+        "killed:homeowner": "binder",
+        "killed:scout": "binder",
+        "killed:tourists": "binder"
+      }
+    },
+    "act": {
+      "script": {
+        "guide": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "act" },
+          { "do": "emote", "emote": "point", "s": [3, 5] },
+          { "do": "say", "line": "stand_there" },
+          { "do": "wait", "s": [10, 15] }
+        ],
+        "tourists": [
+          { "do": "face", "to": "player" },
+          { "do": "emote", "emote": "phone", "s": [6, 10] },
+          { "do": "emote", "emote": "clap", "s": [2, 3] }
+        ],
+        "homeowner": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "charge_more" }
+        ],
+        "scout": [{ "do": "emote", "emote": "phone", "s": [4, 6] }]
+      },
+      "talk": { "guide": "witness", "homeowner": "gate" },
+      "most": 90,
+      "then": [
+        { "do": "set", "name": "stop_three", "to": "exhibit" },
+        { "do": "rumour", "by": 2 },
+        { "do": "notice", "text": "You are part of the tour now. Tourists will point you out for a week." }
+      ],
+      "on": {
+        "picked:correct": "told",
+        "picked:outed": "told",
+        "attacked": "shelter",
+        "killed:guide": "binder",
+        "killed:homeowner": "binder",
+        "killed:scout": "binder",
+        "killed:tourists": "binder",
+        "done": "end",
+        "timeout": "end"
+      }
+    },
+    "shelter": {
+      "script": {
+        "guide": [
+          { "do": "hold", "item": "core:torch" },
+          { "do": "say", "line": "lantern" },
+          { "do": "attack", "target": "player" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "tourists": [
+          { "do": "goto", "to": { "role": "homeowner" }, "pace": "run" },
+          { "do": "emote", "emote": "cower", "s": [3, 5] },
+          { "do": "leave", "pace": "run" }
+        ],
+        "homeowner": [
+          { "do": "say", "line": "shelter" },
+          { "do": "emote", "emote": "beckon", "s": [2, 3] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "scout": [{ "do": "leave", "pace": "run" }]
+      },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "stop_three", "to": "attacked" },
+        { "do": "menace", "by": 1 },
+        { "do": "rumour", "by": 1 },
+        { "do": "notice", "text": "From tomorrow night this is a stop on the tour, told vividly and wrong." }
+      ],
+      "on": {
+        "killed:guide": "binder",
+        "killed:homeowner": "binder",
+        "killed:scout": "binder",
+        "killed:tourists": "binder"
+      }
+    },
+    "binder": {
+      "script": {
+        "homeowner": [
+          { "do": "say", "line": "binder_fell" },
+          { "do": "leave", "pace": "run" }
+        ],
+        "tourists": [
+          { "do": "emote", "emote": "cower", "s": [2, 4] },
+          { "do": "leave", "pace": "run" }
+        ],
+        "scout": [
+          { "do": "emote", "emote": "phone", "s": [2, 3] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "guide": [{ "do": "leave", "pace": "run" }]
+      },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "stop_three", "to": "killed" },
+        { "do": "pin", "label": "Raid site in the binder: {where}", "at": "loot" },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 2 },
+        { "do": "luck", "by": -1, "s": 1800 },
+        { "do": "notice", "text": "The guide's binder falls open: every raid site in the district, dated. Some of it is still lying there." },
+        { "do": "follow_up", "scene": "reporters:stop_three", "after": [3600, 7200], "same": "homeowner" }
+      ]
+    }
+  }
+}

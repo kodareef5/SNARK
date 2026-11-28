@@ -1,0 +1,221 @@
+{
+  "id": "safari:checkpoint_three",
+  "name": "Checkpoint three",
+  "about": "A safari guide walks paying hunters along a route his permit stamps, the same every week, and the park's raptors have learned it; the warden likes it so, since a pack that eats at checkpoint three does not eat at the cafe. Warn the retired vet with the rifle and she moves the photo to checkpoint two, for a fee from the hunters; ask the warden why and buy the den's pin; or take the photo very slowly and see what the luck brings. Left alone, the vet hunts the first raptor out of the bushes. The pack is the park's own wild raptors, not a role, since Cast casts only people; the vet is a hunter.",
+  "roles": [
+    { "role": "guide", "archetypes": ["cast:guide"], "count": [1, 1] },
+    { "role": "hunters", "archetypes": ["cast:tourist"], "count": [2, 3] },
+    { "role": "vet", "archetypes": ["cast:hunter"], "count": [1, 1] },
+    { "role": "warden", "archetypes": ["cast:worker"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["park", "quiet", "beat"] },
+  "tags": ["tense", "comic", "social"],
+  "tone": ["dark", "comic"],
+  "needs": ["walk", "emote", "speech", "follow", "weapon", "hunt"],
+  "weight": 1,
+  "cooldown": 2400,
+  "most": 420,
+  "repeat": "sometimes",
+  "hours": [[9, 13]],
+  "lines": {
+    "route": ["Checkpoint one! On your left, a bush. Keep up!", "Checkpoint two! Exactly as stamped. Onwards!"],
+    "photo": ["Checkpoint three, folks! Everyone squeeze in! Big smiles!", "Line up, line up! Same spot as always!"],
+    "permit": ["The permit says three. I don't write the permit.", "If I leave the route, I lose the permit."],
+    "rustle": ["Did that bush move?", "Is that part of the tour?"],
+    "hat": ["That bush has a hat in it. Everyone stand very still.", "Where did it get a hat? That's Dennis's hat."],
+    "early": ["They're five minutes early. They're never early.", "Right on time."],
+    "warden_hello": ["Lovely morning for it. Don't mind me.", "Just checking my watch."],
+    "warden_why": ["A pack that eats at three doesn't eat at the cafe. Or the playground.", "Everyone has a schedule. Even them."],
+    "den": ["North of the path, past the fallen tree. Mind the eggs.", "They sleep where the ground is warm. Here."],
+    "vet_hello": ["Quiet. I'm watching the bushes.", "I was a vet thirty years. I know what's in there."],
+    "moved": ["Photo here. Now. Checkpoint two.", "We take it here, or we don't take it."],
+    "photo_done": ["Lovely! Everyone alive! Tips welcome!", "That's a keeper, that is."],
+    "shot": ["Down. Sleeping. Get your photo.", "One out of the bushes. That's the lot running."],
+    "off_route": ["Off the route! Everyone off! Permit be damned!", "Tour's over! Walk, don't run! Run!"],
+    "warden_job": ["You've a knack for this. Help me keep them on schedule, and I pay.", "Next week, will you walk with them? Paid, of course."],
+    "slow": ["Take your time. No, really. Take your time.", "Hold still, everyone. A bit longer."]
+  },
+  "exchanges": {
+    "guide": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "permit",
+          "options": [
+            { "label": "Let me take the photo. Slowly.", "signal": "slow" },
+            { "label": "Move the stop. Raptors wait at three.", "to": "hello" },
+            { "label": "Enjoy the tour." }
+          ]
+        }
+      }
+    },
+    "vet": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "vet_hello",
+          "options": [
+            { "label": "There's a hat in that bush at three.", "signal": "warned" },
+            { "label": "Good hunting." }
+          ]
+        }
+      }
+    },
+    "warden": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "warden_hello",
+          "options": [
+            { "label": "Why have you never warned the guide?", "to": "why" },
+            { "label": "Nothing. Carry on." }
+          ]
+        },
+        "why": {
+          "line": "warden_why",
+          "options": [
+            { "label": "Where's their den? (3 meat)", "cost": { "core:meat": 3 }, "then": [{ "do": "pin", "label": "The pack's den: {where}", "at": "wild" }], "to": "den" },
+            { "label": "Fair enough." }
+          ]
+        },
+        "den": { "line": "den", "options": [{ "label": "Thanks." }] }
+      }
+    },
+    "job": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "warden_job",
+          "options": [
+            { "label": "Deal. (+1 spyglass)", "if": { "not": { "checkpoint_three": "warden_hand" } }, "gives": { "core:spyglass": 1 }, "then": [{ "do": "set", "name": "checkpoint_three", "to": "warden_hand" }, { "do": "follow_up", "scene": "safari:checkpoint_three", "after": [3600, 7200], "same": "warden" }] },
+            { "label": "Not my pack." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "route",
+  "beats": {
+    "route": {
+      "script": {
+        "guide": [
+          { "do": "hold", "item": "core:torch" },
+          { "do": "goto", "to": "place" },
+          { "do": "say", "line": "route" },
+          { "do": "emote", "emote": "point", "s": [2, 4] },
+          { "do": "goto", "to": { "spot": "park" } },
+          { "do": "say", "line": "route" },
+          { "do": "wait", "s": [6, 10] }
+        ],
+        "hunters": [
+          { "do": "follow", "whom": { "role": "guide" }, "until": [30, 50], "keep": 4 },
+          { "do": "say", "line": "rustle" }
+        ],
+        "vet": [
+          { "do": "follow", "whom": { "role": "guide" }, "until": [30, 50], "keep": 7 },
+          { "do": "hold", "item": "core:rifle" },
+          { "do": "emote", "emote": "watching_you", "s": [4, 6] }
+        ],
+        "warden": [
+          { "do": "goto", "to": "slot", "pace": "walk" },
+          { "do": "emote", "emote": "check_wrist", "s": [3, 5] },
+          { "do": "wait", "s": [20, 30] }
+        ]
+      },
+      "talk": { "guide": "guide", "vet": "vet", "warden": "warden" },
+      "most": 120,
+      "on": {
+        "picked:warned": "safe",
+        "picked:slow": { "roll": { "safe": 1, "hunt": 2 }, "good": ["safe"], "bad": ["hunt"] },
+        "harassed": "scatter",
+        "attacked": "scatter",
+        "killed:guide": "scatter",
+        "killed:hunters": "scatter",
+        "killed:vet": "scatter",
+        "killed:warden": "scatter",
+        "done": "photo",
+        "timeout": "photo"
+      }
+    },
+    "photo": {
+      "script": {
+        "guide": [
+          { "do": "say", "line": "photo" },
+          { "do": "emote", "emote": "beckon", "s": [2, 4] },
+          { "do": "wait", "s": [10, 16] }
+        ],
+        "hunters": [
+          { "do": "face", "to": { "role": "guide" } },
+          { "do": "emote", "emote": "cheer", "s": [2, 4] },
+          { "do": "wait", "s": [8, 12] }
+        ],
+        "vet": [
+          { "do": "emote", "emote": "stop", "s": [2, 3] },
+          { "do": "say", "line": "hat" },
+          { "do": "wait", "s": [6, 10] }
+        ],
+        "warden": [{ "do": "emote", "emote": "check_wrist", "s": [2, 4] }, { "do": "say", "line": "early" }, { "do": "wait", "s": [8, 12] }]
+      },
+      "talk": { "guide": "guide", "vet": "vet", "warden": "warden" },
+      "most": 60,
+      "on": {
+        "picked:warned": "safe",
+        "picked:slow": { "roll": { "safe": 1, "hunt": 2 }, "good": ["safe"], "bad": ["hunt"] },
+        "harassed": "scatter",
+        "attacked": "scatter",
+        "killed:guide": "scatter",
+        "killed:vet": "scatter",
+        "killed:hunters": "scatter",
+        "killed:warden": "scatter",
+        "done": { "roll": { "hunt": 3, "end": 1 } },
+        "timeout": "hunt"
+      }
+    },
+    "hunt": {
+      "script": {
+        "vet": [
+          { "do": "hold", "item": "core:rifle" },
+          { "do": "hunt", "kinds": ["core:raptor"], "r": 80 },
+          { "do": "say", "line": "shot" }
+        ],
+        "hunters": [{ "do": "emote", "emote": "cower", "s": [4, 8] }, { "do": "emote", "emote": "cheer", "s": [2, 3] }, { "do": "leave", "pace": "walk" }],
+        "guide": [{ "do": "say", "line": "permit" }, { "do": "wait", "s": [10, 16] }, { "do": "say", "line": "photo_done" }, { "do": "leave", "pace": "walk" }],
+        "warden": [{ "do": "emote", "emote": "check_wrist", "s": [2, 3] }, { "do": "emote", "emote": "fold_arms", "s": [6, 10] }, { "do": "leave", "pace": "walk" }]
+      },
+      "most": 100,
+      "then": [{ "do": "set", "name": "checkpoint_three", "to": "vet_shot" }],
+      "on": { "attacked": "scatter", "killed:vet": "scatter" }
+    },
+    "safe": {
+      "script": {
+        "vet": [{ "do": "say", "line": "moved" }, { "do": "emote", "emote": "point", "s": [2, 3] }, { "do": "wait", "s": [10, 14] }, { "do": "leave", "pace": "walk" }],
+        "guide": [{ "do": "emote", "emote": "facepalm", "s": [2, 3] }, { "do": "say", "line": "slow" }, { "do": "wait", "s": [6, 10] }, { "do": "say", "line": "photo_done" }, { "do": "leave", "pace": "walk" }],
+        "hunters": [{ "do": "emote", "emote": "cheer", "s": [3, 5] }, { "do": "leave", "pace": "walk" }],
+        "warden": [{ "do": "face", "to": "player" }, { "do": "say", "line": "warden_job" }, { "do": "wait", "s": [20, 30] }, { "do": "leave", "pace": "walk" }]
+      },
+      "talk": { "warden": "job" },
+      "most": 70,
+      "then": [
+        { "do": "give", "item": "core:silica_pearls", "n": 2 },
+        { "do": "set", "name": "checkpoint_three", "to": "safe" },
+        { "do": "rumour", "by": -1 },
+        { "do": "notice", "text": "The hunters tip you for a photo with everyone alive in it. Somewhere at checkpoint three, the pack gives up and heads for the cafe." }
+      ],
+      "on": { "attacked": "scatter", "harassed": "scatter" }
+    },
+    "scatter": {
+      "script": {
+        "guide": [{ "do": "say", "line": "off_route" }, { "do": "leave", "pace": "run" }],
+        "hunters": [{ "do": "leave", "pace": "run" }],
+        "vet": [{ "do": "hold", "item": "core:rifle" }, { "do": "face", "to": "player" }, { "do": "emote", "emote": "watching_you", "s": [3, 5] }, { "do": "leave", "pace": "walk" }],
+        "warden": [{ "do": "emote", "emote": "check_wrist", "s": [2, 3] }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "checkpoint_three", "to": "spooked" },
+        { "do": "rumour", "by": 1 },
+        { "do": "luck", "by": -1, "s": 1800 },
+        { "do": "notice", "text": "The tour leaves the route for the first time in a year. Whatever waited at checkpoint three now follows the most predictable thing in the park: you." }
+      ]
+    }
+  }
+}

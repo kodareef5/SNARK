@@ -1,0 +1,220 @@
+{
+  "id": "jurisdiction:border_pack",
+  "name": "The border pack",
+  "about": "At dusk a raptor trainer walks the line between Southside and Bayfront and bills both gangs for the peace her pack keeps. Southside renews on her bench; Bayfront waits at the corner with double to move the line onto the gas station. Left alone she splits the forecourt between them, and whoever is about gets a can of gas from the new pumps. Tell either lieutenant about the other's envelope and they pay you for it, and the peace holds or breaks; feed the pack for her and both sides pay you, and you learn the line. Break the peace and both draw on you. Cast cannot lead raptors, so the pack is told in her lines and clicks, not walked; the trainer is the hunter, the nearest person who knows animals, and the fees are ingots, as the game has no cash yet.",
+  "roles": [
+    { "role": "trainer", "archetypes": ["cast:hunter"], "count": [1, 1] },
+    { "role": "red", "archetypes": ["cast:gang_red"], "count": [1, 1] },
+    { "role": "teal", "archetypes": ["cast:gang_teal"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["bench", "sidewalk", "corner"] },
+  "tags": ["tense", "social"],
+  "tone": ["comic", "dark"],
+  "needs": ["walk", "emote", "speech", "weapon"],
+  "weight": 1,
+  "cooldown": 2400,
+  "most": 300,
+  "repeat": "sometimes",
+  "hours": [[17, 21]],
+  "lines": {
+    "walk_line": ["Same time, same line. Heel.", "Nose down, girls. Single file."],
+    "renew": ["Same time, same line, same price.", "Here. For the quiet."],
+    "nod": ["Same line. See you at dawn.", "Pleasure, as always."],
+    "offer": ["Double. One street south.", "The gas station. That's all we want. Double."],
+    "think": ["Double, is it.", "They don't know what a gang is. They know what a click is."],
+    "split": ["You're both paying for the same peace. The line runs down the middle of the forecourt.", "Half a street. One pump each. Nobody bleeds."],
+    "grumble": ["One pump. Fine.", "Middle of the forecourt. Whatever."],
+    "broken": ["You're paying her double? Then we're done.", "Keep your raptors. We'll keep the corner."],
+    "gone_trainer": ["One client. That's how you end up owned.", "There goes the safest job in the city."],
+    "ringed": ["You're on the line at dusk. Step back, love.", "Click, click. Sit. Now you: walk on."],
+    "breaker": ["You broke the peace.", "The line matters more than the envelope."],
+    "hunt": ["One click. Go on, girls.", "Should have stepped back, love."],
+    "trainer_hello": ["Evening. You're near the line. Mind the raptors; they mind me.", "Walking the line. Want something?"],
+    "red_hello": ["Business. Keep walking.", "We pay for quiet. You're not quiet."],
+    "teal_hello": ["Not now. Negotiating.", "Bayfront business. Unless you know something."],
+    "paid_tip": ["Is that right. Here. Keep it to yourself.", "Good to know. You didn't tell me."],
+    "job": ["Feed them on the line and they'll know you. Both sides pay me; now they pay you.", "Meat in hand, walk the line. You're hired."],
+    "line_where": ["From here to the next corner. Neither side shoots on it.", "Right along here. Dusk and dawn, it's the raptors' ground."]
+  },
+  "exchanges": {
+    "trainer": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "trainer_hello",
+          "options": [
+            { "label": "I'll feed the pack for you. (3 meat)", "cost": { "core:meat": 3 }, "gives": { "core:ingot": 2 }, "then": [{ "do": "set", "name": "border_pack", "to": "walker" }, { "do": "luck", "by": 1, "s": 1800 }, { "do": "notice", "text": "The pack knows your smell now, as a friend." }], "to": "job" },
+            { "label": "Where exactly is the line?", "then": [{ "do": "pin", "label": "The line: neither gang shoots", "at": "here" }], "to": "where" },
+            { "label": "Goodbye." }
+          ]
+        },
+        "job": { "line": "job", "options": [{ "label": "Good girls." }] },
+        "where": { "line": "line_where", "options": [{ "label": "Thanks." }] }
+      }
+    },
+    "red": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "red_hello",
+          "options": [
+            { "label": "Bayfront's offering her double.", "gives": { "core:ingot": 1 }, "then": [{ "do": "set", "name": "border_tip", "to": "red" }], "signal": "tip" },
+            { "label": "Goodbye." }
+          ]
+        }
+      }
+    },
+    "teal": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "teal_hello",
+          "options": [
+            { "label": "Southside's paying her the same line.", "gives": { "core:ingot": 1 }, "then": [{ "do": "set", "name": "border_tip", "to": "teal" }], "signal": "tip" },
+            { "label": "Goodbye." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "red_meeting",
+  "beats": {
+    "red_meeting": {
+      "script": {
+        "trainer": [
+          { "do": "goto", "to": "place" },
+          { "do": "say", "line": "walk_line" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "emote", "emote": "sit", "s": [20, 25] },
+          { "do": "say", "line": "nod" }
+        ],
+        "red": [
+          { "do": "goto", "to": { "role": "trainer" } },
+          { "do": "face", "to": { "role": "trainer" } },
+          { "do": "say", "line": "renew" },
+          { "do": "emote", "emote": "handshake" },
+          { "do": "wait", "s": [15, 20] }
+        ],
+        "teal": [
+          { "do": "goto", "to": "slot" },
+          { "do": "emote", "emote": "watching_you", "s": [15, 20] },
+          { "do": "wait", "s": [5, 10] }
+        ]
+      },
+      "talk": { "trainer": "trainer", "red": "red", "teal": "teal" },
+      "most": 70,
+      "on": {
+        "picked:tip": { "roll": { "split": 2, "broken": 1 }, "good": ["split"], "bad": ["broken"] },
+        "harassed": "ringed",
+        "attacked": "breaker",
+        "killed:trainer": "breaker",
+        "killed:red": "breaker",
+        "killed:teal": "breaker",
+        "done": "teal_meeting",
+        "timeout": "teal_meeting"
+      }
+    },
+    "teal_meeting": {
+      "script": {
+        "red": [
+          { "do": "goto", "to": "slot" },
+          { "do": "emote", "emote": "cross_arms", "s": [20, 30] },
+          { "do": "wait", "s": [5, 10] }
+        ],
+        "teal": [
+          { "do": "goto", "to": { "role": "trainer" } },
+          { "do": "face", "to": { "role": "trainer" } },
+          { "do": "say", "line": "offer" },
+          { "do": "emote", "emote": "point" },
+          { "do": "wait", "s": [10, 15] }
+        ],
+        "trainer": [
+          { "do": "emote", "emote": "think", "s": [4, 6] },
+          { "do": "say", "line": "think" },
+          { "do": "wait", "s": [10, 15] }
+        ]
+      },
+      "talk": { "trainer": "trainer", "red": "red", "teal": "teal" },
+      "most": 80,
+      "on": {
+        "picked:tip": { "roll": { "split": 2, "broken": 1 }, "good": ["split"], "bad": ["broken"] },
+        "harassed": "ringed",
+        "attacked": "breaker",
+        "killed:trainer": "breaker",
+        "killed:red": "breaker",
+        "killed:teal": "breaker",
+        "done": "split",
+        "timeout": "split"
+      }
+    },
+    "split": {
+      "script": {
+        "trainer": [
+          { "do": "emote", "emote": "stop" },
+          { "do": "say", "line": "split" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "red": [{ "do": "say", "line": "grumble" }, { "do": "emote", "emote": "shrug" }, { "do": "leave", "pace": "walk" }],
+        "teal": [{ "do": "emote", "emote": "nod" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "border_line", "to": "split" },
+        { "do": "give", "item": "core:gasoline", "n": 2 },
+        { "do": "follow_up", "scene": "jurisdiction:border_pack", "after": [3600, 7200], "same": "trainer" }
+      ],
+      "on": { "attacked": "breaker", "killed:trainer": "breaker" }
+    },
+    "broken": {
+      "script": {
+        "red": [{ "do": "say", "line": "broken" }, { "do": "emote", "emote": "throat_slash" }, { "do": "leave", "pace": "walk" }],
+        "teal": [{ "do": "emote", "emote": "watching_you", "s": [2, 3] }, { "do": "leave", "pace": "walk" }],
+        "trainer": [{ "do": "say", "line": "gone_trainer" }, { "do": "emote", "emote": "head_shake" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "border_line", "to": "broken" },
+        { "do": "rumour", "by": 1 },
+        { "do": "notice", "text": "One gang hires the pack alone. The block between Southside and Bayfront is open ground now." }
+      ]
+    },
+    "ringed": {
+      "script": {
+        "trainer": [
+          { "do": "face", "to": "player" },
+          { "do": "emote", "emote": "stop" },
+          { "do": "say", "line": "ringed" },
+          { "do": "emote", "emote": "watching_you", "s": [8, 12] }
+        ],
+        "red": [{ "do": "face", "to": "player" }, { "do": "emote", "emote": "cross_arms", "s": [8, 12] }],
+        "teal": [{ "do": "face", "to": "player" }, { "do": "emote", "emote": "watching_you", "s": [8, 12] }]
+      },
+      "then": [
+        { "do": "set", "name": "border_pack", "to": "crosser" },
+        { "do": "luck", "by": -1, "s": 900 }
+      ],
+      "most": 40,
+      "on": {
+        "attacked": "breaker",
+        "killed:trainer": "breaker",
+        "killed:red": "breaker",
+        "killed:teal": "breaker",
+        "done": "teal_meeting",
+        "timeout": "teal_meeting"
+      }
+    },
+    "breaker": {
+      "script": {
+        "red": [{ "do": "say", "line": "breaker" }, { "do": "hold", "item": "core:pistol" }, { "do": "attack", "target": "player" }, { "do": "leave", "pace": "run" }],
+        "teal": [{ "do": "hold", "item": "core:pistol" }, { "do": "attack", "target": "player" }, { "do": "leave", "pace": "run" }],
+        "trainer": [{ "do": "say", "line": "hunt" }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "set", "name": "border_pack", "to": "breaker" },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 2 },
+        { "do": "luck", "by": -2, "s": 3600 },
+        { "do": "notice", "text": "Both gangs put a price on you for breaking the peace." }
+      ]
+    }
+  }
+}

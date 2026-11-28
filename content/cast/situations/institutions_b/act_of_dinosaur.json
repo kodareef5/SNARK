@@ -1,0 +1,241 @@
+{
+  "id": "institutions_b:act_of_dinosaur",
+  "name": "Act of dinosaur",
+  "about": "A coroner kneels by a body while its owner, respawned in a paper gown, waits for her stamp: his policy pays for death by dinosaur and nothing for death by person. The teeth say raptor, but there is a bullet under them, and she asks the nearest stranger where they were at ten past two. Swear raptor, name the shooter, own up, or palm the bullet. Left alone she stamps it undetermined and he takes half. Harass her and you are in her file; hit her and she steps inside the swing; kill her and he begs you to forge the stamp. She is a worker until a coroner exists, and the payout is ingots until cash exists.",
+  "roles": [
+    { "role": "coroner", "archetypes": ["cast:worker"], "count": [1, 1] },
+    { "role": "claimant", "archetypes": ["cast:pedestrian"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["sidewalk", "park", "quiet"] },
+  "tags": ["sad", "comic", "tense"],
+  "tone": ["dark", "comic"],
+  "needs": ["walk", "emote", "speech"],
+  "weight": 1,
+  "cooldown": 1200,
+  "most": 300,
+  "repeat": "often",
+  "lines": {
+    "teeth": ["Teeth, yes. Teeth don't usually come with a calibre.", "Raptor bite. And a bullet. Under the bite."],
+    "policy": ["It says act of dinosaur, Doctor. Right there. In the policy.", "Twelve years I've paid. Twelve."],
+    "ten_past": ["Where were you at ten past two? Take your time.", "You. Did you see this happen? About ten past two."],
+    "plead": ["Please. Say raptor. That's all. Raptor.", "You saw a raptor, didn't you? Everyone sees raptors."],
+    "share": ["Half. A third! Something. Just say raptor.", "Say raptor and I'll split it with you."],
+    "raptor_stamp": ["Act of dinosaur. Lucky man.", "Raptor. Fine. Teeth win."],
+    "split": ["Here. You're my witness. Your share.", "Half for you. Don't tell Hollowbrook."],
+    "half": ["Undetermined. Half. Don't spend it all on trousers.", "When were you last shot, Wendell? Undetermined."],
+    "half_more": ["Half is more than I had.", "Half. I'll buy a better hat."],
+    "person_stamp": ["Person. Thank you for being straight. That raptor dens past there, with eggs.", "Person. Honest witnesses are rare. Its den is that way."],
+    "nothing": ["Twelve years. For nothing.", "I'll go and find some trousers."],
+    "name_twice": ["Name? ...Name. Thank you.", "Lovely boots. For the file."],
+    "inside": ["I've seen every way people die.", "Wrong person to swing at."],
+    "legs": ["Not before my stamp!", "Sit down! She's not done!"],
+    "beg": ["Stamp it raptor! Before her deputy comes!", "The stamp! Quick, say raptor!"]
+  },
+  "exchanges": {
+    "witness": {
+      "start": "ask",
+      "nodes": {
+        "ask": {
+          "line": "ten_past",
+          "options": [
+            { "label": "A raptor did it. I saw it.", "signal": "raptor" },
+            { "label": "A person. I saw who fired.", "signal": "person" },
+            { "label": "It was me. Sorry, Wendell.", "then": [{ "do": "menace", "by": 1 }, { "do": "set", "name": "coroner_file", "to": "confessed" }], "signal": "person" },
+            { "label": "I was nowhere near." }
+          ]
+        }
+      }
+    },
+    "claimant": {
+      "start": "plead",
+      "nodes": {
+        "plead": {
+          "line": "plead",
+          "options": [
+            { "label": "What's my share if it says raptor?", "to": "share" },
+            { "label": "(Palm the bullet while she looks away.)", "signal": "palm" },
+            { "label": "Sorry about your death." }
+          ]
+        },
+        "share": {
+          "line": "share",
+          "options": [
+            { "label": "Deal. I'll swear raptor.", "signal": "raptor" },
+            { "label": "No." }
+          ]
+        }
+      }
+    },
+    "forge": {
+      "start": "beg",
+      "nodes": {
+        "beg": {
+          "line": "beg",
+          "options": [
+            { "label": "Stamp it raptor. (forge it)", "gives": { "core:ingot": 2 }, "then": [{ "do": "set", "name": "act_of_dinosaur", "to": "forged" }, { "do": "luck", "by": -2, "s": 3600 }, { "do": "notice", "text": "Forged. Wendell pays you. Her deputy will trace it to your face." }], "signal": "forged" },
+            { "label": "No." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "inquest",
+  "beats": {
+    "inquest": {
+      "script": {
+        "coroner": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "kneel", "s": [6, 10] },
+          { "do": "say", "line": "teeth" },
+          { "do": "emote", "emote": "think", "s": [3, 5] },
+          { "do": "sync", "name": "bullet" },
+          { "do": "goto", "to": "player" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "ten_past" },
+          { "do": "wait", "s": [25, 35] }
+        ],
+        "claimant": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": { "role": "coroner" } },
+          { "do": "say", "line": "policy" },
+          { "do": "wait", "s": [3, 5] },
+          { "do": "sync", "name": "bullet" },
+          { "do": "goto", "to": { "role": "coroner" } },
+          { "do": "say", "line": "plead" },
+          { "do": "wait", "s": [20, 30] }
+        ]
+      },
+      "talk": { "coroner": "witness", "claimant": "claimant" },
+      "most": 120,
+      "on": {
+        "picked:raptor": { "roll": { "stamped_raptor": 1, "undetermined": 2 }, "good": ["stamped_raptor"], "bad": ["undetermined"] },
+        "picked:person": "stamped_person",
+        "picked:palm": { "roll": { "stamped_raptor": 2, "filed": 1 }, "good": ["stamped_raptor"], "bad": ["filed"] },
+        "harassed": "filed",
+        "attacked": "inside",
+        "killed:coroner": "stamp_dropped",
+        "killed:claimant": "inside",
+        "done": "undetermined",
+        "timeout": "undetermined"
+      }
+    },
+    "filed": {
+      "script": {
+        "coroner": [
+          { "do": "face", "to": "player" },
+          { "do": "emote", "emote": "phone", "s": [3, 5] },
+          { "do": "say", "line": "name_twice" },
+          { "do": "wait", "s": [3, 5] }
+        ],
+        "claimant": [
+          { "do": "emote", "emote": "facepalm", "s": [2, 3] },
+          { "do": "wait", "s": [4, 6] }
+        ]
+      },
+      "then": [
+        { "do": "set", "name": "coroner_file", "to": "open" },
+        { "do": "notice", "text": "She photographs your boots and writes your name down. Deaths near you will be stamped person." }
+      ],
+      "on": { "attacked": "inside", "killed:coroner": "stamp_dropped", "done": "undetermined" }
+    },
+    "stamped_raptor": {
+      "script": {
+        "coroner": [
+          { "do": "say", "line": "raptor_stamp" },
+          { "do": "emote", "emote": "nod" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "claimant": [
+          { "do": "emote", "emote": "cheer", "s": [2, 3] },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "split" },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "then": [
+        { "do": "give", "item": "core:ingot", "n": 2 },
+        { "do": "set", "name": "act_of_dinosaur", "to": "raptor" },
+        { "do": "luck", "by": 1, "s": 1800 },
+        { "do": "notice", "text": "Wendell splits his payout with you. An act-of-dinosaur certificate is said to be lucky." }
+      ]
+    },
+    "undetermined": {
+      "script": {
+        "coroner": [
+          { "do": "say", "line": "half" },
+          { "do": "emote", "emote": "shrug" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "claimant": [
+          { "do": "wait", "s": [2, 3] },
+          { "do": "say", "line": "half_more" },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "then": [{ "do": "set", "name": "act_of_dinosaur", "to": "undetermined" }]
+    },
+    "stamped_person": {
+      "script": {
+        "coroner": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "person_stamp" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "claimant": [
+          { "do": "emote", "emote": "head_shake", "s": [2, 3] },
+          { "do": "say", "line": "nothing" },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "then": [
+        { "do": "pin", "label": "Raptor den, with eggs", "at": "wild" },
+        { "do": "give", "item": "core:dart_tranq", "n": 3 },
+        { "do": "set", "name": "act_of_dinosaur", "to": "person" },
+        { "do": "rumour", "by": -1 },
+        { "do": "follow_up", "scene": "institutions_b:act_of_dinosaur", "after": [3600, 10800], "same": "coroner" }
+      ]
+    },
+    "inside": {
+      "script": {
+        "coroner": [
+          { "do": "say", "line": "inside" },
+          { "do": "attack", "target": "player" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "claimant": [
+          { "do": "say", "line": "legs" },
+          { "do": "attack", "target": "player" },
+          { "do": "leave", "pace": "run" }
+        ]
+      },
+      "then": [
+        { "do": "set", "name": "coroner_file", "to": "assault" },
+        { "do": "menace", "by": 1 },
+        { "do": "rumour", "by": 1 },
+        { "do": "follow_up", "scene": "institutions_b:act_of_dinosaur", "after": [3600, 7200], "same": "coroner" },
+        { "do": "notice", "text": "Your face goes in her file. No insurer will pay a claim you are named in." }
+      ],
+      "on": { "killed:coroner": "stamp_dropped" }
+    },
+    "stamp_dropped": {
+      "script": {
+        "claimant": [
+          { "do": "emote", "emote": "kneel", "s": [2, 3] },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "beg" },
+          { "do": "wait", "s": [20, 30] },
+          { "do": "leave", "pace": "run" }
+        ]
+      },
+      "talk": { "claimant": "forge" },
+      "then": [
+        { "do": "set", "name": "coroner_file", "to": "killed_her" },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 2 },
+        { "do": "follow_up", "scene": "institutions_b:act_of_dinosaur", "after": [3600, 7200] }
+      ],
+      "on": { "picked:forged": "end" }
+    }
+  }
+}

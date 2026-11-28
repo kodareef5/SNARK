@@ -62,11 +62,19 @@ export function varOf(m: CastMemory, name: string, tick: number): string | numbe
   return name === "luck" ? luckNow(m, tick) : name === "menace" ? menaceNow(m, tick, TICK_RATE) : m.vars[name];
 }
 
-/** Whether a scene's condition holds for a survivor: `count` tells what it carries, `chance` is a roll from 0 to 1. */
-export function meets(c: SceneIf, m: CastMemory, tick: number, hour: number, count: (item: string) => number, chance: () => number): boolean {
-  for (const [k, v] of Object.entries(c.is ?? {})) if (String(varOf(m, k, tick) ?? "") !== v) return false;
-  for (const [k, v] of Object.entries(c.not ?? {})) if (String(varOf(m, k, tick) ?? "") === v) return false;
-  for (const [k, v] of Object.entries(c.min ?? {})) if (!(Number(varOf(m, k, tick) ?? 0) >= v)) return false;
+/** A var as a condition reads it, `story.<name>` from the story's own vars. */
+export function readVar(m: CastMemory | null, name: string, tick: number, story?: Readonly<Record<string, string | number>>): string | number | undefined {
+  if (name.startsWith("story.")) return story?.[name.slice(6)];
+  return m ? varOf(m, name, tick) : undefined;
+}
+
+/** Whether a scene's condition holds for a survivor: `count` tells what it carries, `chance` is a roll from 0 to 1, and
+ * `story` holds the vars of the story it is read in. */
+export function meets(c: SceneIf, m: CastMemory, tick: number, hour: number, count: (item: string) => number, chance: () => number, story?: Readonly<Record<string, string | number>>): boolean {
+  const get = (k: string) => readVar(m, k, tick, story);
+  for (const [k, v] of Object.entries(c.is ?? {})) if (String(get(k) ?? "") !== v) return false;
+  for (const [k, v] of Object.entries(c.not ?? {})) if (String(get(k) ?? "") === v) return false;
+  for (const [k, v] of Object.entries(c.min ?? {})) if (!(Number(get(k) ?? 0) >= v)) return false;
   for (const [item, n] of Object.entries(c.has ?? {})) if (count(item) < n) return false;
   if (c.hours) {
     const [a, b] = c.hours;

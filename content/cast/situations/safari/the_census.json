@@ -1,0 +1,230 @@
+{
+  "id": "safari:the_census",
+  "name": "The wildlife count",
+  "about": "A state game warden counts the city's dinosaurs, and anything without a tag counts as wild: today that is Darryl, a trike whose owner never registered him and comes running. Her driver sells tags out of the jeep behind her back. Show her the tag box and she takes the box instead of Darryl, pays the player for the tip and lends a spyglass to count with; buy a tag (a var later scenes read), tag Darryl, prove he is tame, or follow the trailer to the impound yard (a map pin). Left alone, Darryl goes to the yard and the owner buys a tag at the gate from the same driver. Cast has no tames in a role yet, so Darryl stays off stage; the warden and driver are cast:worker, the closest people there are; the tame tag and clicker items do not exist, so the tag is a var and the clicker a spyglass; cash is core:ingot.",
+  "roles": [
+    { "role": "warden", "archetypes": ["cast:worker"], "count": [1, 1] },
+    { "role": "driver", "archetypes": ["cast:worker"], "count": [1, 1] },
+    { "role": "owner", "archetypes": ["cast:pedestrian"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["park", "road", "parking"] },
+  "tags": ["comic", "social", "vehicle"],
+  "tone": ["comic", "political"],
+  "needs": ["walk", "emote", "speech", "drive"],
+  "vehicles": ["core:patrol_jeep"],
+  "weight": 1,
+  "cooldown": 1800,
+  "most": 330,
+  "repeat": "sometimes",
+  "hours": [[8, 16]],
+  "lines": {
+    "untagged": ["Untagged. Untagged. Untagged. Is that a man? Untagged.", "Four legs, no tag. Wild. Next."],
+    "hips": ["Look at the hips. That trike has been ridden. Load it.", "A saddle is not a tag, sir. A saddle is a costume."],
+    "darryl": ["His name is Darryl and he hates the wild!", "That's Darryl! He sleeps in my garage!"],
+    "side": ["Fifty, cash, and she never looks under the seat."],
+    "warden_hello": ["Game warden. I count, I tag, I relocate. Are you tagged?"],
+    "driver_hello": ["Fifty, cash, and she never looks under the seat. Want one?"],
+    "owner_hello": ["Three years of licence fees, for a trike that sleeps in my garage!"],
+    "box": ["A box of tags. Under my seat. Under my seat!", "So that's where my quota's been going."],
+    "hired": ["You've got eyes. Count the park for me, I'll pay at four."],
+    "freed": ["Tagged. Fine. Off the trailer. Next.", "That's a tag. He's yours. Keep him off the road."],
+    "thanks": ["Darryl! You're free! I owe you. Darryl owes you.", "Anything you need pulled, Darryl pulls it."],
+    "loaded": ["One trike, untagged, relocated. That's my quota.", "On the trailer. He'll be fine at the yard."],
+    "gate": ["I'll get him at the gate. I know a guy with tags.", "Darryl, I'm coming!"],
+    "clicked": ["One. Untagged. Bipedal. Loud.", "Writing you down. Untagged nuisance."],
+    "dart": ["Hold still. This won't hurt me at all.", "I've darted rexes. Don't."],
+    "hides": ["I'm in the jeep! I'm in the jeep!"],
+    "openly": ["New management. Tags, fifty, no questions.", "She's not looking under the seat now."]
+  },
+  "exchanges": {
+    "warden": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "warden_hello",
+          "options": [
+            { "label": "Your driver sells tags from the jeep.", "signal": "expose" },
+            { "label": "That trike is tame. Look at him.", "signal": "prove" },
+            { "label": "I can count. Need a hand?", "if": { "not": { "census_counter": "hired" } }, "to": "hire" },
+            { "label": "Just passing." }
+          ]
+        },
+        "hire": {
+          "line": "hired",
+          "options": [
+            { "label": "Deal.", "if": { "not": { "census_counter": "hired" } }, "then": [
+              { "do": "give", "item": "core:spyglass", "n": 1 },
+              { "do": "give", "item": "core:ingot", "n": 1 },
+              { "do": "set", "name": "census_counter", "to": "hired" },
+              { "do": "notice", "text": "She lends you a spyglass and pays a day's count up front. Keep the glass." }
+            ] },
+            { "label": "Maybe later." }
+          ]
+        }
+      }
+    },
+    "driver": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "driver_hello",
+          "options": [
+            { "label": "A tag for my own tame. (1 ingot)", "cost": { "core:ingot": 1 }, "then": [
+              { "do": "set", "name": "tame_tag", "to": "bought" },
+              { "do": "notice", "text": "An ear tag, its number filed off. Officials will take it." }
+            ] },
+            { "label": "Tag his trike for him. (1 ingot)", "cost": { "core:ingot": 1 }, "signal": "tag_owner" },
+            { "label": "I'm telling her.", "signal": "expose" }
+          ]
+        }
+      }
+    },
+    "owner": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "owner_hello",
+          "options": [
+            { "label": "I'll help you prove he's tame.", "signal": "prove" },
+            { "label": "I'll follow the trailer to the yard.", "then": [{ "do": "pin", "label": "Impound yard by {where}", "at": "landmark" }] },
+            { "label": "Good luck." }
+          ]
+        }
+      }
+    },
+    "openly": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "openly",
+          "options": [
+            { "label": "A tag. (1 ingot)", "cost": { "core:ingot": 1 }, "then": [{ "do": "set", "name": "tame_tag", "to": "bought" }] },
+            { "label": "No." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "count",
+  "beats": {
+    "count": {
+      "script": {
+        "warden": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "say", "line": "untagged" },
+          { "do": "goto", "to": { "spot": "park" }, "pace": "walk" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "say", "line": "hips" },
+          { "do": "wait", "s": [20, 30] }
+        ],
+        "driver": [
+          { "do": "drive", "to": "slot" },
+          { "do": "emote", "emote": "check_wrist", "s": [2, 3] },
+          { "do": "wait", "s": [10, 15] },
+          { "do": "face", "to": { "role": "owner" } },
+          { "do": "say", "line": "side" },
+          { "do": "wait", "s": [15, 25] }
+        ],
+        "owner": [
+          { "do": "wait", "s": [10, 15] },
+          { "do": "goto", "to": { "role": "warden" }, "pace": "run" },
+          { "do": "say", "line": "darryl" },
+          { "do": "emote", "emote": "hands_on_hips", "s": [3, 5] },
+          { "do": "wait", "s": [20, 30] }
+        ]
+      },
+      "talk": { "warden": "warden", "driver": "driver", "owner": "owner" },
+      "most": 150,
+      "on": {
+        "picked:expose": "box",
+        "picked:prove": { "roll": { "freed": 1, "loaded": 2 }, "good": ["freed"], "bad": ["loaded"] },
+        "picked:tag_owner": "freed",
+        "harassed": "clicked",
+        "attacked": "dart",
+        "killed:warden": "openly",
+        "killed:driver": "dart",
+        "killed:owner": "dart",
+        "done": "loaded",
+        "timeout": "loaded"
+      }
+    },
+    "box": {
+      "script": {
+        "warden": [{ "do": "goto", "to": { "role": "driver" } }, { "do": "say", "line": "box" }, { "do": "emote", "emote": "point" }, { "do": "face", "to": "player" }, { "do": "say", "line": "hired" }, { "do": "wait", "s": [10, 15] }, { "do": "leave", "pace": "walk" }],
+        "driver": [{ "do": "emote", "emote": "facepalm", "s": [2, 3] }, { "do": "leave", "pace": "walk" }],
+        "owner": [{ "do": "say", "line": "thanks" }, { "do": "emote", "emote": "cheer" }, { "do": "leave", "pace": "walk" }]
+      },
+      "talk": { "warden": "warden" },
+      "then": [
+        { "do": "give", "item": "core:ingot", "n": 2 },
+        { "do": "set", "name": "census", "to": "box" },
+        { "do": "set", "name": "darryl", "to": "owes" },
+        { "do": "rumour", "by": -1 },
+        { "do": "luck", "by": 1, "s": 1800 }
+      ]
+    },
+    "freed": {
+      "script": {
+        "warden": [{ "do": "say", "line": "freed" }, { "do": "emote", "emote": "shrug" }, { "do": "leave", "pace": "walk" }],
+        "owner": [{ "do": "face", "to": "player" }, { "do": "say", "line": "thanks" }, { "do": "emote", "emote": "hug" }, { "do": "leave", "pace": "walk" }],
+        "driver": [{ "do": "emote", "emote": "thumbs_up" }, { "do": "leave", "pace": "drive" }]
+      },
+      "then": [
+        { "do": "set", "name": "darryl", "to": "owes" },
+        { "do": "give", "item": "core:meat_cooked", "n": 2 },
+        { "do": "luck", "by": 1, "s": 3600 }
+      ]
+    },
+    "loaded": {
+      "script": {
+        "warden": [{ "do": "say", "line": "loaded" }, { "do": "emote", "emote": "fix", "s": [2, 3] }, { "do": "leave", "pace": "walk" }],
+        "driver": [{ "do": "wait", "s": [3, 5] }, { "do": "leave", "pace": "drive" }],
+        "owner": [{ "do": "say", "line": "gate" }, { "do": "leave", "pace": "run" }]
+      },
+      "talk": { "owner": "owner" }
+    },
+    "clicked": {
+      "script": {
+        "warden": [{ "do": "face", "to": "player" }, { "do": "emote", "emote": "point", "s": [1, 2] }, { "do": "say", "line": "clicked" }, { "do": "emote", "emote": "fix", "s": [2, 3] }],
+        "driver": [{ "do": "emote", "emote": "laugh" }, { "do": "wait", "s": [3, 5] }],
+        "owner": [{ "do": "emote", "emote": "facepalm" }, { "do": "wait", "s": [3, 5] }]
+      },
+      "talk": { "driver": "driver" },
+      "then": [
+        { "do": "menace", "by": 1 },
+        { "do": "set", "name": "census", "to": "written_up" },
+        { "do": "notice", "text": "The warden has you in her book: one, untagged, bipedal, loud." }
+      ],
+      "on": { "attacked": "dart", "killed:warden": "openly", "done": "loaded" }
+    },
+    "dart": {
+      "script": {
+        "warden": [{ "do": "face", "to": "culprit" }, { "do": "say", "line": "dart" }, { "do": "attack", "target": "culprit" }, { "do": "leave", "pace": "walk" }],
+        "driver": [{ "do": "say", "line": "hides" }, { "do": "leave", "pace": "drive" }],
+        "owner": [{ "do": "emote", "emote": "cower", "s": [2, 3] }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 1 },
+        { "do": "set", "name": "census", "to": "fought" },
+        { "do": "follow_up", "scene": "safari:the_census", "after": [3600, 7200], "same": "warden" }
+      ],
+      "on": { "killed:warden": "openly" }
+    },
+    "openly": {
+      "script": {
+        "driver": [{ "do": "say", "line": "openly" }, { "do": "emote", "emote": "shrug" }, { "do": "wait", "s": [15, 25] }, { "do": "leave", "pace": "drive" }],
+        "owner": [{ "do": "emote", "emote": "cower", "s": [2, 3] }, { "do": "leave", "pace": "run" }]
+      },
+      "talk": { "driver": "openly" },
+      "then": [
+        { "do": "menace", "by": 3 },
+        { "do": "rumour", "by": 2 },
+        { "do": "set", "name": "census", "to": "warden_killed" },
+        { "do": "notice", "text": "The driver pockets her clipboard. The state will send two wardens next time." },
+        { "do": "follow_up", "scene": "safari:the_census", "after": [7200, 14400] }
+      ]
+    }
+  }
+}

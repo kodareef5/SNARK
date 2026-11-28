@@ -1,0 +1,232 @@
+{
+  "id": "warm:the_bedroll_at_hers",
+  "name": "The bedroll at hers",
+  "about": "A man killed across town wakes on his ex-wife's floor, because his bedroll is still at hers, and steps out holding a coffee. She wants it gone; her new husband, a tow driver, will race him to his body for a fare. Lead him there yourself and he splits what is left; haggle the fare down; carry the bedroll out for her, or take it yourself (a real sleeping bag). Kill him and he is back on her floor in two minutes. Left alone, the husband tows him off at full fare. The tow truck is a panel van, and the fare is not paid in the game, which has no cash yet.",
+  "roles": [
+    { "role": "ex", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
+    { "role": "man", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
+    { "role": "husband", "archetypes": ["cast:worker"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["sidewalk", "parking", "road", "quiet"] },
+  "tags": ["comic", "social", "vehicle"],
+  "tone": ["comic", "wholesome"],
+  "needs": ["walk", "emote", "speech", "drive", "follow"],
+  "vehicles": ["core:panel_van"],
+  "weight": 1,
+  "cooldown": 1800,
+  "most": 300,
+  "repeat": "sometimes",
+  "hours": [[6, 12]],
+  "lines": {
+    "morning": ["Morning. Coffee's good, at least.", "Woke up on her floor again. In these."],
+    "spawn": ["It's the only spawn north of the river. It's not about her.", "Raptor got me by the park. Again."],
+    "boots": ["Morning. Again. Your boots are by the door.", "Third time this month. I mean it this time."],
+    "fare": ["Twenty to the body. Thirty if it's in the park.", "Tow's warm. Family rate doesn't exist."],
+    "ask_ride": ["You got wheels? He charges. You look like you don't.", "My bag's across town and the looters are up. Fancy a race?"],
+    "where": ["Over that way. Follow the raptor tracks.", "Round there somewhere. My bag's the one with everything in it."],
+    "why": ["It's the only spawn north of the river. Where else would I keep it?", "She makes good coffee. Don't tell her I said."],
+    "ex_hello": ["Morning. Again. That bedroll goes today.", "He keeps it here on purpose, you know."],
+    "bow": ["Out with the bins. I'll put a bow on it. Thank you.", "There. Have some breakfast, you've earned it."],
+    "yours": ["Take it! He's your problem now. Here's breakfast too.", "Gladly. Give him my regards when he wakes up at yours."],
+    "keep_him": ["Here. His bedroll. Keep him, then.", "I'm done pouring coffees. Take it, take him."],
+    "fare_ask": ["Twenty to the body, cash. You want in?", "I like the guy. I still charge him."],
+    "credit": ["Any time. On credit. Don't make me regret it.", "Call me if your car ends up somewhere silly."],
+    "lets_go": ["Go! Go! I'm right behind you!", "Lead on. Mind the raptor."],
+    "your_loss": ["Your loss, mate.", "Fine. Walk then."],
+    "there": ["That's it, that's my bag!", "There it is. Mostly."],
+    "split": ["Half each. Fair's fair. I'll ask you first next time.", "Here. Your cut. You're my ride from now on."],
+    "picked": ["Same raptor? Picked clean. Thanks for trying.", "A pteranodon had the lot. Here, for your trouble."],
+    "tow_go": ["Twenty, cash. Get in.", "Come on, before the looters wake up."],
+    "tow_ride": ["Full fare. Again.", "Breakfast's on me, then."],
+    "chain": ["Wrong morning, friend.", "I've swung this chain at worse than you."],
+    "garage": ["Get the trike out!", "I'm calling it in. Inside, both of you!"],
+    "nothing_to_lose": ["I'm in my underwear. I've got nothing left to lose.", "Go on. What are you taking, my coffee?"],
+    "again": ["He'll be on my floor in two minutes. I'll pour another coffee.", "Again? On my step?"],
+    "not_a_tow": ["That's not how you book a tow.", "I'm remembering your car."],
+    "she_sighs": ["She's going to kill me. Well. You did.", "Two minutes and I'm back on her floor."]
+  },
+  "exchanges": {
+    "man": {
+      "start": "ask",
+      "nodes": {
+        "ask": {
+          "line": "ask_ride",
+          "options": [
+            { "label": "Come on. I'll get you there first.", "signal": "lead" },
+            { "label": "Where did you die?", "then": [{ "do": "pin", "label": "His bag, he says", "at": "loot" }], "to": "where" },
+            { "label": "Why keep the bedroll at hers?", "to": "why" },
+            { "label": "Good luck." }
+          ]
+        },
+        "where": { "line": "where", "options": [{ "label": "Come on, then.", "signal": "lead" }, { "label": "Good luck." }] },
+        "why": { "line": "why", "options": [{ "label": "Come on. I'll get you there.", "signal": "lead" }, { "label": "Right." }] }
+      }
+    },
+    "ex": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "ex_hello",
+          "options": [
+            { "label": "I'll carry the bedroll out for you.", "if": { "not": { "bedroll_gone": "yes" } }, "gives": { "core:meat_cooked": 1 }, "then": [{ "do": "set", "name": "bedroll", "to": "curb" }, { "do": "rumour", "by": -1 }], "to": "bow" },
+            { "label": "I'll take his bedroll off your hands.", "if": { "not": { "bedroll_gone": "yes" } }, "gives": { "core:piece_sleeping_bag": 1, "core:meat_cooked": 1 }, "then": [{ "do": "set", "name": "bedroll_gone", "to": "yes" }, { "do": "set", "name": "bedroll", "to": "yours" }, { "do": "notice", "text": "His bedroll is yours now: a place to wake. He may come looking for it." }], "to": "yours" },
+            { "label": "Is that him again?", "if": { "min": { "bedroll_kills": 2 }, "not": { "bedroll_gone": "yes" } }, "gives": { "core:piece_sleeping_bag": 1 }, "then": [{ "do": "set", "name": "bedroll_gone", "to": "yes" }, { "do": "set", "name": "bedroll", "to": "thrown" }], "to": "keep_him" },
+            { "label": "Morning." }
+          ]
+        },
+        "bow": { "line": "bow", "options": [{ "label": "Any time." }] },
+        "yours": { "line": "yours", "options": [{ "label": "Thanks." }] },
+        "keep_him": { "line": "keep_him", "options": [{ "label": "Fair enough." }] }
+      }
+    },
+    "husband": {
+      "start": "fare",
+      "nodes": {
+        "fare": {
+          "line": "fare_ask",
+          "options": [
+            { "label": "Ten's fair. He's family, sort of.", "signal": "haggle" },
+            { "label": "Take him, before the looters do.", "signal": "tow" },
+            { "label": "Could I get a tow some time?", "if": { "not": { "bedroll": "fought" } }, "then": [{ "do": "set", "name": "tow_credit", "to": "yes" }], "to": "credit" },
+            { "label": "Goodbye." }
+          ]
+        },
+        "credit": { "line": "credit", "options": [{ "label": "Thanks." }] }
+      }
+    }
+  },
+  "start": "doorstep",
+  "beats": {
+    "doorstep": {
+      "script": {
+        "man": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "yawn" },
+          { "do": "say", "line": "morning" },
+          { "do": "emote", "emote": "stretch", "s": [2, 3] },
+          { "do": "say", "line": "spawn" },
+          { "do": "wait", "s": [30, 40] }
+        ],
+        "ex": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": { "role": "man" } },
+          { "do": "say", "line": "boots" },
+          { "do": "emote", "emote": "cross_arms", "s": [3, 5] },
+          { "do": "wait", "s": [30, 40] }
+        ],
+        "husband": [
+          { "do": "drive", "to": "place" },
+          { "do": "face", "to": { "role": "man" } },
+          { "do": "say", "line": "fare" },
+          { "do": "emote", "emote": "check_wrist" },
+          { "do": "wait", "s": [25, 35] }
+        ]
+      },
+      "talk": { "man": "man", "ex": "ex", "husband": "husband" },
+      "most": 90,
+      "on": {
+        "picked:lead": "ride",
+        "picked:haggle": { "roll": { "tow_off": 1, "fair": 1 }, "good": ["fair"], "bad": ["tow_off"] },
+        "picked:tow": "tow_off",
+        "harassed": "tow_off",
+        "attacked": "chain",
+        "killed:man": "killed",
+        "killed:ex": "killed",
+        "killed:husband": "killed",
+        "done": "tow_off",
+        "timeout": "tow_off"
+      }
+    },
+    "fair": {
+      "script": {
+        "husband": [{ "do": "emote", "emote": "shrug" }, { "do": "say", "line": "tow_go" }, { "do": "sync", "name": "in" }, { "do": "leave", "pace": "drive" }],
+        "man": [{ "do": "emote", "emote": "thumbs_up" }, { "do": "ride", "with": "husband" }, { "do": "sync", "name": "in" }, { "do": "leave", "pace": "drive" }],
+        "ex": [{ "do": "emote", "emote": "laugh" }, { "do": "sync", "name": "in" }, { "do": "leave", "pace": "stroll" }]
+      },
+      "then": [
+        { "do": "set", "name": "bedroll", "to": "haggled" },
+        { "do": "set", "name": "tow_credit", "to": "yes" },
+        { "do": "give", "item": "core:jerky", "n": 2 },
+        { "do": "notice", "text": "Ten it is. The man throws you his jerky, and the husband says he owes you a tow." }
+      ]
+    },
+    "tow_off": {
+      "script": {
+        "husband": [{ "do": "say", "line": "tow_go" }, { "do": "sync", "name": "in" }, { "do": "leave", "pace": "drive" }],
+        "man": [{ "do": "say", "line": "tow_ride" }, { "do": "ride", "with": "husband" }, { "do": "sync", "name": "in" }, { "do": "leave", "pace": "drive" }],
+        "ex": [{ "do": "emote", "emote": "wave" }, { "do": "sync", "name": "in" }, { "do": "emote", "emote": "head_shake" }, { "do": "leave", "pace": "stroll" }]
+      },
+      "most": 90,
+      "on": { "attacked": "chain", "killed:man": "killed", "killed:ex": "killed", "killed:husband": "killed" }
+    },
+    "ride": {
+      "script": {
+        "man": [
+          { "do": "say", "line": "lets_go" },
+          { "do": "follow", "whom": "player", "until": [70, 100], "keep": 4 },
+          { "do": "say", "line": "there" },
+          { "do": "wait", "s": [3, 5] }
+        ],
+        "husband": [{ "do": "emote", "emote": "shrug" }, { "do": "say", "line": "your_loss" }, { "do": "leave", "pace": "drive" }],
+        "ex": [{ "do": "emote", "emote": "wave" }, { "do": "leave", "pace": "stroll" }]
+      },
+      "then": [{ "do": "pin", "label": "His bag, he says", "at": "loot" }],
+      "most": 150,
+      "on": {
+        "done": { "roll": { "split": 2, "picked_clean": 1 }, "good": ["split"], "bad": ["picked_clean"] },
+        "left": "picked_clean",
+        "attacked": "chain",
+        "killed:man": "killed"
+      }
+    },
+    "split": {
+      "script": {
+        "man": [{ "do": "face", "to": "player" }, { "do": "say", "line": "split" }, { "do": "emote", "emote": "high_five" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "bedroll", "to": "drove" },
+        { "do": "give", "item": "core:ingot", "n": 1 },
+        { "do": "give", "item": "core:round_pistol", "n": 6 },
+        { "do": "rumour", "by": -1 },
+        { "do": "follow_up", "scene": "warm:the_bedroll_at_hers", "after": [3600, 7200], "same": "man" }
+      ]
+    },
+    "picked_clean": {
+      "script": {
+        "man": [{ "do": "say", "line": "picked" }, { "do": "emote", "emote": "facepalm" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "bedroll", "to": "too_late" },
+        { "do": "give", "item": "core:berry", "n": 3 }
+      ]
+    },
+    "chain": {
+      "script": {
+        "husband": [{ "do": "say", "line": "chain" }, { "do": "attack", "target": "player" }, { "do": "leave", "pace": "walk" }],
+        "ex": [{ "do": "say", "line": "garage" }, { "do": "leave", "pace": "run" }],
+        "man": [{ "do": "say", "line": "nothing_to_lose" }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "set", "name": "bedroll", "to": "fought" },
+        { "do": "menace", "by": 1 },
+        { "do": "rumour", "by": 1 },
+        { "do": "luck", "by": -1, "s": 1800 },
+        { "do": "notice", "text": "The tow driver knows your car now. He tows legally, and often." }
+      ],
+      "on": { "killed:man": "killed", "killed:husband": "killed", "killed:ex": "killed" }
+    },
+    "killed": {
+      "script": {
+        "ex": [{ "do": "say", "line": "again" }, { "do": "emote", "emote": "facepalm" }, { "do": "leave", "pace": "walk" }],
+        "husband": [{ "do": "say", "line": "not_a_tow" }, { "do": "emote", "emote": "watching_you" }, { "do": "leave", "pace": "walk" }],
+        "man": [{ "do": "say", "line": "she_sighs" }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "add", "name": "bedroll_kills", "by": 1 },
+        { "do": "rumour", "by": 2 },
+        { "do": "notice", "text": "His bedroll is still at hers. He'll be back on her floor in a minute or two." },
+        { "do": "follow_up", "scene": "warm:the_bedroll_at_hers", "after": [120, 300], "same": "ex" }
+      ]
+    }
+  }
+}

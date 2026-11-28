@@ -13,7 +13,7 @@ import { ModelGate, openRouter, type Ask } from "./model.ts";
 import { Planner } from "./planner.ts";
 import { castBody, rollBag, type CastStore } from "./people.ts";
 import { Rng } from "../../shared/rng.ts";
-import { Inventory } from "../../shared/sim/items.ts";
+import { HOTBAR_SLOTS, Inventory } from "../../shared/sim/items.ts";
 import { CastStage, type CastAir, type CastBag, type CastBoat, type CastBodies, type CastCarry, type CastGun, type CastNode, type CastWild, type IncidentKind, type Someone, type StagePlayer } from "./stage.ts";
 import type { Corpses } from "../corpses.ts";
 import type { Death } from "../death.ts";
@@ -202,6 +202,8 @@ export class CastHost {
       const by = nameOf(d.byPid);
       const ours = (r: EntityRecord | undefined) => !!r && (r.extra.has(COMP_CAST) || r.keyHash !== null);
       if (victim?.extra.has(COMP_CAST)) this.stage.attacked(d.victim, attacker?.keyHash !== null ? by : null, this.livePlayers(), d.taken !== 0, d.killed, attacker && attacker.keyHash === null ? attacker.pid : -1);
+      // One of Cast's people killed a survivor: its story may answer it.
+      if (d.killed && victim && victim.keyHash !== null && attacker?.extra.has(COMP_CAST) && victim.name) this.stage.killedPlayer(d.byPid, victim.name);
       if (!ours(victim) && !ours(attacker)) return;
       const at = ctx.records.entOf.get(d.victim);
       if (at === undefined) return;
@@ -242,9 +244,18 @@ export class CastHost {
       if (name) this.stage.wrecked(name, x, z);
       return;
     }
+    const props = this.stage.propsOf(rec.pid);
     this.stage.fallen(rec.pid, name, x, z);
     if (!rec.inv) return;
     const inv = items.inv(rec);
+    // What its scenes gave it goes with it, as its clothes do: a medic's kit is no prize for killing her.
+    const left = new Map(Object.entries(props ?? {}).map(([id, n]) => [reg.index.get(id) ?? -1, n]));
+    for (let s = 0; left.size && s < inv.cap; s++) {
+      const n = Math.min(inv.count[s]!, left.get(inv.item[s]!) ?? 0);
+      if (n <= 0) continue;
+      left.set(inv.item[s]!, left.get(inv.item[s]!)! - n);
+      items.burn(rec, s, n, true);
+    }
     let rounds = DEAD_ROUNDS;
     for (let s = 0; s < inv.cap; s++) {
       const item = inv.item[s]!, n = inv.count[s]!;
@@ -1027,6 +1038,23 @@ export class CastHost {
         if (a.temper === "defends") mind.temperOf[e] = TEMPER_DEFENDS;
         emotes.people.add(e);
         return rec.pid;
+      },
+      equip: (pid, props) => {
+        const rec = records.byPid.get(pid);
+        if (!rec?.inv) return;
+        const inv = items.inv(rec);
+        for (const [id, n] of Object.entries(props)) {
+          const item = reg.index.get(id);
+          if (item === undefined || items.mint(rec, item, n, 0, 0, -1, "cast") === 0) continue;
+          // A weapon goes to a free place on its hotbar, ready to be drawn, as its archetype's do.
+          if (!reg.weapon[item] || n !== 1 || inv.hotbar < 0) continue;
+          const at = inv.item.findIndex((x, k) => x === item && k < inv.hotbar);
+          for (let k = inv.hotbar; at >= 0 && k < inv.hotbar + HOTBAR_SLOTS; k++) if (inv.item[k] === 0) {
+            items.move(rec, at, rec, k, n);
+            break;
+          }
+        }
+        this.ctx.refresh(rec);
       },
       remove: (pid) => {
         const rec = records.byPid.get(pid);

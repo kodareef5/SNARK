@@ -1,0 +1,203 @@
+{
+  "id": "police:egg_squad",
+  "name": "Suspicious package",
+  "about": "The bomb squad's robot shows the package in the plaza is a rex egg, and the sergeant keeps the tape up because its mother is walking up from the beach. A breakfast vendor knows a breeder who pays a fortune for one. Help the vendor smuggle it out for a cut; buy it off him, or swap in a dodo egg the squad will not look twice at, and the egg is yours with the thumping on your trail; help the sergeant keep the plaza clear for her commendation. Left alone, the squad bags it and everyone clears out as the ground shakes. The mother is heard, not staged, as Cast has no creature roles; ingots stand in for cash.",
+  "roles": [
+    { "role": "sergeant", "archetypes": ["cast:cop"], "count": [1, 1] },
+    { "role": "squad", "archetypes": ["cast:cop"], "count": [2, 2] },
+    { "role": "vendor", "archetypes": ["cast:vendor"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["plaza", "landmark", "cart", "busy"] },
+  "tags": ["tense", "comic", "social"],
+  "tone": ["comic", "absurd", "dark"],
+  "needs": ["walk", "emote", "speech"],
+  "weight": 1,
+  "cooldown": 2400,
+  "most": 360,
+  "repeat": "sometimes",
+  "hours": [[8, 18]],
+  "lines": {
+    "step_back": ["Step back! It could be anything! It's an egg! Step back anyway!", "Plaza's closed. Everyone out. Now."],
+    "radio": ["Robot is at the package. Package is an egg. Repeat, egg.", "It's an egg, sarge. Can we log it and go home?"],
+    "omelets": ["Thirty-six omelets, officer. I'm only asking to look.", "That's not a package. That's a pension."],
+    "pitch": ["Four thousand. Cash. In the pot. Help me get it out and you get a cut.", "I know a breeder. Help me with the tape?"],
+    "why": ["Because its mother is on her way, and I'd like the plaza empty when she gets here.", "Hear that thumping? That's why."],
+    "thump": ["Does anyone hear thumping? Steady thumping? Anyone?", "That's getting closer."],
+    "got_away": ["In the pot, under the lid. Here's your share.", "Breeder's van is round the back. Your cut."],
+    "package_you": ["You've got the egg? Then you're the package now.", "Walk. Slowly. Toward the beach, ideally."],
+    "suspect": ["Move the tape. Around that one.", "Sir, you are now a suspicious package."],
+    "commend": ["Good work. I'll remember your face, the nice way.", "That's how it's done. You'll get a word in the right ear."],
+    "shins": ["Robot, forward. Full speed.", "The suits can take it. Can you?"],
+    "rush": ["The cordon's down! Everyone's going for it!", "Nobody touch the eg- oh no."],
+    "bagged": ["Bagged it as evidence. Let her have the bag.", "Out of her way. Everyone. Now."]
+  },
+  "exchanges": {
+    "vendor": {
+      "start": "pitch",
+      "nodes": {
+        "pitch": {
+          "line": "pitch",
+          "options": [
+            { "label": "I'll help you get it out.", "signal": "smuggle" },
+            { "label": "Fetch it for me instead. (5 ingots)", "cost": { "core:ingot": 5 }, "gives": { "core:rex_egg": 1 }, "signal": "egg" },
+            { "label": "Leave it. Its mother's coming." }
+          ]
+        }
+      }
+    },
+    "sergeant": {
+      "start": "clear",
+      "nodes": {
+        "clear": {
+          "line": "step_back",
+          "options": [
+            { "label": "I'll help you keep the plaza clear.", "signal": "help" },
+            { "label": "Let the robot take this one. (dodo egg)", "cost": { "core:dodo_egg": 1 }, "gives": { "core:rex_egg": 1 }, "signal": "egg" },
+            { "label": "Why the tape?", "to": "why" }
+          ]
+        },
+        "why": {
+          "line": "why",
+          "options": [
+            { "label": "I'll help you keep the plaza clear.", "signal": "help" },
+            { "label": "Fair enough." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "cordon",
+  "beats": {
+    "cordon": {
+      "script": {
+        "sergeant": [
+          { "do": "goto", "to": "place", "pace": "walk" },
+          { "do": "emote", "emote": "stop", "s": [2, 3] },
+          { "do": "say", "line": "step_back" },
+          { "do": "wait", "s": [12, 18] },
+          { "do": "say", "line": "thump" },
+          { "do": "wait", "s": [15, 25] }
+        ],
+        "squad": [
+          { "do": "goto", "to": "slot", "pace": "walk" },
+          { "do": "face", "to": "place" },
+          { "do": "emote", "emote": "fix", "s": [8, 12] },
+          { "do": "say", "line": "radio" },
+          { "do": "emote", "emote": "check_wrist", "s": [10, 20] }
+        ],
+        "vendor": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": "place" },
+          { "do": "say", "line": "omelets" },
+          { "do": "emote", "emote": "think", "s": [10, 16] },
+          { "do": "say", "line": "pitch" },
+          { "do": "wait", "s": [10, 15] }
+        ]
+      },
+      "talk": { "vendor": "vendor", "sergeant": "sergeant" },
+      "most": 120,
+      "on": {
+        "picked:smuggle": { "roll": { "got_away": 2, "package": 1 }, "good": ["got_away"], "bad": ["package"] },
+        "picked:egg": "egg_out",
+        "picked:help": "cleared",
+        "harassed": "package",
+        "attacked": "shins",
+        "killed:sergeant": "rush",
+        "killed:squad": "rush",
+        "killed:vendor": "rush",
+        "done": "bagged",
+        "timeout": "bagged"
+      }
+    },
+    "got_away": {
+      "script": {
+        "vendor": [
+          { "do": "goto", "to": "place", "pace": "walk" },
+          { "do": "emote", "emote": "kneel", "s": [2, 4] },
+          { "do": "goto", "to": "player", "pace": "walk" },
+          { "do": "say", "line": "got_away" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "sergeant": [{ "do": "say", "line": "thump" }, { "do": "emote", "emote": "facepalm" }, { "do": "leave", "pace": "walk" }],
+        "squad": [{ "do": "emote", "emote": "shrug" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "egg_squad", "to": "smuggled" },
+        { "do": "give", "item": "core:ingot", "n": 2 },
+        { "do": "rumour", "by": 1 }
+      ]
+    },
+    "egg_out": {
+      "script": {
+        "sergeant": [{ "do": "face", "to": "player" }, { "do": "say", "line": "package_you" }, { "do": "emote", "emote": "point", "s": [2, 3] }, { "do": "leave", "pace": "walk" }],
+        "squad": [{ "do": "emote", "emote": "thumbs_up" }, { "do": "leave", "pace": "walk" }],
+        "vendor": [{ "do": "emote", "emote": "head_shake" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "rex_egg", "to": "carried" },
+        { "do": "luck", "by": -1, "s": 600 },
+        { "do": "pin", "label": "{where}: something big, coming", "at": "wild" },
+        { "do": "notice", "text": "The thumping turns to follow the smell of the egg. Whatever laid it wants it back." }
+      ]
+    },
+    "package": {
+      "script": {
+        "sergeant": [{ "do": "face", "to": "player" }, { "do": "say", "line": "suspect" }, { "do": "emote", "emote": "stop", "s": [2, 3] }, { "do": "wait", "s": [6, 10] }, { "do": "leave", "pace": "walk" }],
+        "squad": [{ "do": "face", "to": "player" }, { "do": "emote", "emote": "watching_you", "s": [4, 6] }, { "do": "leave", "pace": "walk" }],
+        "vendor": [{ "do": "emote", "emote": "facepalm" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "egg_squad", "to": "package" },
+        { "do": "menace", "by": 1 },
+        { "do": "luck", "by": -1, "s": 1200 },
+        { "do": "notice", "text": "For a while, cops in this district treat you as a suspicious package." }
+      ],
+      "on": { "attacked": "shins" }
+    },
+    "cleared": {
+      "script": {
+        "sergeant": [{ "do": "say", "line": "step_back" }, { "do": "wait", "s": [8, 12] }, { "do": "face", "to": "player" }, { "do": "say", "line": "commend" }, { "do": "emote", "emote": "salute" }, { "do": "leave", "pace": "walk" }],
+        "squad": [{ "do": "say", "line": "bagged" }, { "do": "leave", "pace": "walk" }],
+        "vendor": [{ "do": "emote", "emote": "cross_arms", "s": [3, 5] }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "egg_squad", "to": "commended" },
+        { "do": "menace", "by": -2 },
+        { "do": "luck", "by": 1, "s": 1800 },
+        { "do": "follow_up", "scene": "police:egg_squad", "after": [3600, 10800], "same": "sergeant" }
+      ]
+    },
+    "shins": {
+      "script": {
+        "squad": [{ "do": "say", "line": "shins" }, { "do": "attack", "target": "player" }, { "do": "leave", "pace": "walk" }],
+        "sergeant": [{ "do": "say", "line": "suspect" }, { "do": "wait", "s": [4, 6] }, { "do": "leave", "pace": "walk" }],
+        "vendor": [{ "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "set", "name": "egg_squad", "to": "package" },
+        { "do": "menace", "by": 2 }
+      ],
+      "on": { "killed:sergeant": "rush", "killed:squad": "rush", "killed:vendor": "rush" }
+    },
+    "rush": {
+      "script": {
+        "vendor": [{ "do": "say", "line": "rush" }, { "do": "goto", "to": "place", "pace": "run" }, { "do": "leave", "pace": "run" }],
+        "squad": [{ "do": "goto", "to": "place", "pace": "run" }, { "do": "leave", "pace": "run" }],
+        "sergeant": [{ "do": "say", "line": "thump" }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "set", "name": "egg_squad", "to": "killed" },
+        { "do": "menace", "by": 3 },
+        { "do": "rumour", "by": 2 },
+        { "do": "notice", "text": "The cordon breaks and everyone with a claim rushes the egg, just as the thumping reaches the plaza." }
+      ]
+    },
+    "bagged": {
+      "script": {
+        "squad": [{ "do": "goto", "to": "place", "pace": "walk" }, { "do": "emote", "emote": "kneel", "s": [2, 3] }, { "do": "say", "line": "bagged" }, { "do": "leave", "pace": "run" }],
+        "sergeant": [{ "do": "say", "line": "thump" }, { "do": "emote", "emote": "stop" }, { "do": "leave", "pace": "walk" }],
+        "vendor": [{ "do": "emote", "emote": "facepalm" }, { "do": "leave", "pace": "walk" }]
+      }
+    }
+  }
+}

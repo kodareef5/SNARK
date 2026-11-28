@@ -1,0 +1,278 @@
+{
+  "id": "institutions:neighbourhood_association",
+  "name": "The neighbourhood association",
+  "about": "A residents' association meets in the open to make a local tribe take down its spike wall. The tribe's spokesman, raided twice this year, wants it higher; the chair wants it short and in heritage brick; the polite man at the back with the biscuits asks exactly how thick the gate will be, for the minutes, and is a raider. Unmask him and the tribe pays you, buy his notes for the wall's soft spot, join his crew for a charge, vote, or take a seat on the association. Left alone, brick is approved and the polite man thanks everyone. Cast cannot check a building or a turret, so the wall is talk and the tribe's thanks is ingots; money is ingots until cash exists.",
+  "roles": [
+    { "role": "chair", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
+    { "role": "tribesman", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
+    { "role": "raider", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
+    { "role": "residents", "archetypes": ["cast:pedestrian", "cast:worker"], "count": [2, 4] }
+  ],
+  "place": { "tags": ["park", "quiet", "plaza"] },
+  "tags": ["social", "comic", "crowd"],
+  "tone": ["comic", "political"],
+  "needs": ["walk", "emote", "speech"],
+  "weight": 1,
+  "cooldown": 3000,
+  "most": 360,
+  "repeat": "sometimes",
+  "hours": [[18, 22]],
+  "lines": {
+    "order": ["Item four. The spikes. Again.", "Order, please. Item four: the spikes."],
+    "spikes": ["Two raids since March. I'd like spikes, please.", "Here are the drawings. Higher, and spikier."],
+    "gate_q": ["Could I ask, for the minutes, how thick the gate will be?", "And the turrets: how far apart, roughly? For the minutes."],
+    "compromise": ["Heritage brick. All in favour.", "Brick, same height, painted. All in favour."],
+    "biscuits": ["Lovely meeting. Same time next month? I'll bring biscuits.", "Thank you all. Very informative."],
+    "grumble": ["Brick. Lovely. They'll love brick.", "Fine. Brick."],
+    "raider_hello": ["Just here for the minutes. Biscuit?", "Accuracy matters, in a newsletter."],
+    "precise": ["Accuracy. A newsletter should be accurate.", "Metres are so much clearer than feet."],
+    "crew_yes": ["Eight days. Bring something loud.", "I'll find you. Have a biscuit."],
+    "tribe_hello": ["Two raids since March. I'd like spikes, please.", "They come at the gate every time. Every time."],
+    "birdbath": ["Birdbaths. She'd never know.", "Turrets as birdbaths? I'll draw it up."],
+    "chair_hello": ["Do you live on the street? Then you may vote.", "Residents only. Brief, please."],
+    "noted": ["Noted. Your name goes in the minutes.", "The minutes will show it."],
+    "caught": ["Two raids. Both after a meeting. Both.", "You. You were here in March."],
+    "polite_exit": ["Well. I'll leave the biscuits.", "Do keep the minutes. I have copies."],
+    "minutes_show": ["Let the minutes show... something.", "We'll call that any other business."],
+    "out_of_order": ["You are out of order. The minutes will show your name, and your words.", "Out of order. Write that down, someone."],
+    "written": ["Got that. Every word.", "Spelled with one L?"],
+    "turrets": ["Turrets cover that door, friend.", "Our turrets see this hall."],
+    "pocket": ["I'll take those plans. For the minutes.", "Nobody needs these now."]
+  },
+  "exchanges": {
+    "notes": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "raider_hello",
+          "options": [
+            { "label": "Why the gate's thickness in metres?", "to": "precise" },
+            { "label": "Room in your crew for the night?", "if": { "not": { "association_crew": "yes" } }, "gives": { "core:c4": 1 }, "then": [{ "do": "set", "name": "association_crew", "to": "yes" }, { "do": "rumour", "by": 1 }], "to": "crew" },
+            { "label": "Carry on." }
+          ]
+        },
+        "precise": {
+          "line": "precise",
+          "options": [
+            { "label": "Sell me your notes. (3 ingots)", "cost": { "core:ingot": 3 }, "then": [{ "do": "set", "name": "association_notes", "to": "bought" }, { "do": "pin", "label": "Soft spot in the tribe's wall", "at": "here" }] },
+            { "label": "I know what you are.", "signal": "unmask" },
+            { "label": "Fair enough." }
+          ]
+        },
+        "crew": { "line": "crew_yes", "options": [{ "label": "Eight days." }] }
+      }
+    },
+    "wall": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "tribe_hello",
+          "options": [
+            { "label": "That man's taking notes for a raid.", "signal": "unmask" },
+            { "label": "Disguise the turrets as birdbaths?", "if": { "not": { "association_birdbath": "yes" } }, "then": [{ "do": "set", "name": "association_birdbath", "to": "yes" }, { "do": "luck", "by": 1, "s": 900 }], "to": "birdbath" },
+            { "label": "Good luck with the vote." }
+          ]
+        },
+        "birdbath": { "line": "birdbath", "options": [{ "label": "Both sides win." }] }
+      }
+    },
+    "floor": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "chair_hello",
+          "options": [
+            { "label": "I vote for the spikes.", "then": [{ "do": "set", "name": "association_vote", "to": "spikes" }, { "do": "rumour", "by": 1 }], "to": "noted" },
+            { "label": "I vote for heritage brick.", "then": [{ "do": "set", "name": "association_vote", "to": "brick" }, { "do": "rumour", "by": 1 }], "to": "noted" },
+            { "label": "I'd like a seat on the association.", "if": { "not": { "association_seat": "yes" } }, "then": [{ "do": "set", "name": "association_seat", "to": "yes" }, { "do": "notice", "text": "You have a seat. Every building plan on the street comes past you now." }, { "do": "follow_up", "scene": "institutions:neighbourhood_association", "after": [3600, 7200], "same": "chair" }], "to": "noted" },
+            { "label": "Not tonight." }
+          ]
+        },
+        "noted": { "line": "noted", "options": [{ "label": "Thank you, Madam Chair." }] }
+      }
+    }
+  },
+  "start": "meeting",
+  "beats": {
+    "meeting": {
+      "script": {
+        "chair": [
+          { "do": "goto", "to": "place" },
+          { "do": "say", "line": "order" },
+          { "do": "emote", "emote": "check_wrist", "s": [2, 3] },
+          { "do": "wait", "s": [20, 30] },
+          { "do": "sync", "name": "vote" },
+          { "do": "say", "line": "compromise" },
+          { "do": "emote", "emote": "point_up", "s": [3, 5] },
+          { "do": "wait", "s": [8, 12] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "tribesman": [
+          { "do": "goto", "to": "slot" },
+          { "do": "wait", "s": [4, 6] },
+          { "do": "say", "line": "spikes" },
+          { "do": "emote", "emote": "point", "s": [3, 5] },
+          { "do": "sync", "name": "vote" },
+          { "do": "wait", "s": [3, 5] },
+          { "do": "say", "line": "grumble" },
+          { "do": "emote", "emote": "shrug" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "raider": [
+          { "do": "goto", "to": "slot", "pace": "stroll" },
+          { "do": "wait", "s": [10, 15] },
+          { "do": "say", "line": "gate_q" },
+          { "do": "emote", "emote": "phone", "s": [8, 12] },
+          { "do": "sync", "name": "vote" },
+          { "do": "emote", "emote": "point_up", "s": [3, 5] },
+          { "do": "wait", "s": [6, 10] },
+          { "do": "say", "line": "biscuits" },
+          { "do": "emote", "emote": "bow" },
+          { "do": "leave", "pace": "stroll" }
+        ],
+        "residents": [
+          { "do": "goto", "to": "slot", "pace": "stroll" },
+          { "do": "face", "to": { "role": "chair" } },
+          { "do": "emote", "emote": "cross_arms", "s": [15, 25] },
+          { "do": "sync", "name": "vote" },
+          { "do": "emote", "emote": "point_up", "s": [3, 5] },
+          { "do": "wait", "s": [6, 10] },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "talk": { "raider": "notes", "tribesman": "wall", "chair": "floor" },
+      "most": 200,
+      "on": {
+        "picked:unmask": { "roll": { "unmasked": 2, "order": 1 }, "good": ["unmasked"], "bad": ["order"] },
+        "harassed": "order",
+        "attacked": "scatter",
+        "killed:chair": "plans",
+        "killed:tribesman": "plans",
+        "killed:raider": "plans",
+        "killed:residents": "plans",
+        "done": "end",
+        "timeout": "end"
+      }
+    },
+    "unmasked": {
+      "script": {
+        "tribesman": [
+          { "do": "face", "to": { "role": "raider" } },
+          { "do": "say", "line": "caught" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "emote", "emote": "cross_arms", "s": [8, 12] }
+        ],
+        "raider": [
+          { "do": "say", "line": "polite_exit" },
+          { "do": "emote", "emote": "bow" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "chair": [
+          { "do": "say", "line": "minutes_show" },
+          { "do": "emote", "emote": "facepalm", "s": [2, 3] }
+        ],
+        "residents": [
+          { "do": "face", "to": { "role": "raider" } },
+          { "do": "emote", "emote": "watching_you", "s": [4, 6] }
+        ]
+      },
+      "most": 90,
+      "then": [
+        { "do": "set", "name": "association", "to": "unmasked" },
+        { "do": "give", "item": "core:ingot", "n": 3 },
+        { "do": "rumour", "by": 1 },
+        { "do": "notice", "text": "The tribe pays you for the polite man. He will turn up at another meeting, somewhere else, taking notes." },
+        { "do": "follow_up", "scene": "institutions:neighbourhood_association", "after": [7200, 14400], "same": "raider" }
+      ],
+      "on": {
+        "attacked": "scatter",
+        "killed:chair": "plans",
+        "killed:tribesman": "plans",
+        "killed:raider": "plans",
+        "killed:residents": "plans"
+      }
+    },
+    "order": {
+      "script": {
+        "chair": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "out_of_order" },
+          { "do": "emote", "emote": "point", "s": [2, 3] }
+        ],
+        "raider": [
+          { "do": "emote", "emote": "phone", "s": [4, 6] },
+          { "do": "say", "line": "written" }
+        ],
+        "residents": [
+          { "do": "face", "to": "player" },
+          { "do": "emote", "emote": "watching_you", "s": [4, 6] }
+        ],
+        "tribesman": [{ "do": "emote", "emote": "cross_arms", "s": [6, 10] }]
+      },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "association", "to": "out_of_order" },
+        { "do": "rumour", "by": 1 },
+        { "do": "notice", "text": "The minutes record your name and your exact words. The newsletter goes to every door on the street." }
+      ],
+      "on": {
+        "attacked": "scatter",
+        "killed:chair": "plans",
+        "killed:tribesman": "plans",
+        "killed:raider": "plans",
+        "killed:residents": "plans",
+        "done": "end",
+        "timeout": "end"
+      }
+    },
+    "scatter": {
+      "script": {
+        "raider": [{ "do": "leave", "pace": "run" }],
+        "tribesman": [
+          { "do": "say", "line": "turrets" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "chair": [
+          { "do": "emote", "emote": "cower", "s": [3, 5] },
+          { "do": "leave", "pace": "run" }
+        ],
+        "residents": [{ "do": "leave", "pace": "run" }]
+      },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "association", "to": "attacked" },
+        { "do": "menace", "by": 1 },
+        { "do": "rumour", "by": 1 },
+        { "do": "notice", "text": "The polite man is out the back first. The tribe's turrets watch the door you came in by." }
+      ],
+      "on": {
+        "killed:chair": "plans",
+        "killed:tribesman": "plans",
+        "killed:raider": "plans",
+        "killed:residents": "plans"
+      }
+    },
+    "plans": {
+      "script": {
+        "raider": [
+          { "do": "emote", "emote": "kneel", "s": [2, 3] },
+          { "do": "say", "line": "pocket" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "chair": [{ "do": "leave", "pace": "run" }],
+        "tribesman": [{ "do": "leave", "pace": "run" }],
+        "residents": [{ "do": "leave", "pace": "run" }]
+      },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "association", "to": "killed" },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 2 },
+        { "do": "luck", "by": -1, "s": 1800 },
+        { "do": "notice", "text": "The polite man picks up the dead one's copy of the plans on his way out. The association will be writing to you." },
+        { "do": "follow_up", "scene": "institutions:neighbourhood_association", "after": [3600, 7200], "same": "chair" }
+      ]
+    }
+  }
+}

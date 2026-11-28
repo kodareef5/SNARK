@@ -121,8 +121,8 @@ export const VERB_SPECS: { readonly [K in StepKind]: VerbSpec<StepOf<K>> } = {
   leave: { do: "leave", check: (st) => pace(st.pace, "drive") },
   give: { do: "give", check: (st, _sc, _r, _i, w) => items(st.item, st.n, w) },
   take: { do: "take", check: (st, _sc, _r, _i, w) => items(st.item, st.n, w) },
-  set: { do: "set", check: (st) => [...varName(st.name), ...(typeof st.to === "string" || (typeof st.to === "number" && Number.isFinite(st.to)) ? [] : ["to is a word or a number"])] },
-  add: { do: "add", check: (st) => [...varName(st.name), ...(typeof st.by === "number" && Number.isFinite(st.by) ? [] : ["by is a number"])] },
+  set: { do: "set", check: (st) => [...varName(st.name), ...scope(st.scope), ...(typeof st.to === "string" || (typeof st.to === "number" && Number.isFinite(st.to)) ? [] : ["to is a word or a number"])] },
+  add: { do: "add", check: (st) => [...varName(st.name), ...scope(st.scope), ...(typeof st.by === "number" && Number.isFinite(st.by) ? [] : ["by is a number"])] },
   follow_up: {
     do: "follow_up",
     check: (st, sc, _r, _i, w) => {
@@ -215,6 +215,7 @@ const swings = (n: unknown): string[] => (n === undefined || (Number.isInteger(n
 const VAR = /^[a-z][a-z0-9_]*$/;
 /** A player's var: a word in lower case, and not luck or menace, which are their own. */
 const varName = (n: unknown): string[] => (typeof n === "string" && VAR.test(n) && n !== "luck" && n !== "menace" ? [] : ["name is a word in lower case (and not luck or menace)"]);
+const scope = (s: unknown): string[] => (s === undefined || s === "story" ? [] : ["scope is story, or none for the player's"]);
 const items = (item: string, n: unknown, w: CheckWith): string[] => [
   ...(w.known.items.has(item) ? [] : [`${item} is no item`]),
   ...(n === undefined || (Number.isInteger(n) && (n as number) >= 1) ? [] : ["n is a whole number of at least 1"]),

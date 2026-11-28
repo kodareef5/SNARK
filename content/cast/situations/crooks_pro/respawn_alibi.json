@@ -1,0 +1,194 @@
+{
+  "id": "crooks_pro:respawn_alibi",
+  "name": "The respawn alibi",
+  "about": "A calm man walks out of the spawn, tells everyone the time, and says he drowned at the beach. The detective on the bench has seen the trick before: a hitman dies on purpose after a job to be seen across town, and his death bag, gun and all, lies where he fell. She asks a question he did not prepare for, then walks the bus route. Bring a silenced pistol to whichever pays: he pays double and writes nothing down; she pays less, forgets an offence of yours, and his cleaner learns your face. He also pays to have you swear he was with you. Kill him and he walks out again two minutes later, thanking you; she now has two deaths and one witness. Left alone, his cleaner gets there first and she is on the bench next time. Cast cannot lay a real bag, so the bag is the nearest loot pinned and what is in it is the pistol and silencer the player hands over; the hitman is a worker and the fees are ingots, as the game has no cash yet.",
+  "roles": [
+    { "role": "hitman", "archetypes": ["cast:worker"], "count": [1, 1] },
+    { "role": "detective", "archetypes": ["cast:cop"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["spawn", "bench", "quiet"] },
+  "tags": ["tense", "comic"],
+  "tone": ["dark", "comic"],
+  "needs": ["walk", "emote", "speech"],
+  "weight": 1,
+  "cooldown": 1800,
+  "most": 300,
+  "repeat": "sometimes",
+  "lines": {
+    "time": ["Good afternoon. Three-oh-two. Lovely day for it.", "Afternoon, all. Three-oh-two, if anyone's asking."],
+    "clocked": ["Nobody walks out of there by accident at three-oh-two.", "Three-oh-two. I'll write that down."],
+    "how": ["How did you die, sir?", "Rough afternoon? How did it happen?"],
+    "answer": ["Drowned. Terrible current.", "Drowned, at the beach. Terrible current."],
+    "sand": ["Then there'll be sand in your bag. Shall we go and look?", "A drowned man's bag is wet and sandy. Let's see yours."],
+    "hmm": ["Ah.", "Sand. Yes. Lots of it, I expect."],
+    "sets_off": ["I'll walk the bus route. Don't leave town.", "I'll take the avenue. You stay put."],
+    "hitman_ask": ["You look like someone who finds things. My bag's out there. I pay twice what she does.", "A small errand? Bring me what's in my bag, and nobody writes anything down."],
+    "where": ["Behind a bus stop, I'd guess. Don't open it.", "Somewhere along the avenue. It won't be sandy."],
+    "detective_ask": ["Detective. Did you see that man die?", "You're a witness or a help. Which?"],
+    "pays": ["Bring me the gun from his bag. There's a reward, and I forget a thing or two.", "His bag has a pistol in it. Bring it here and I'll make it worth your while."],
+    "clean": ["Pleasure. Three-oh-two, remember.", "Thank you. I was never anywhere."],
+    "cleaned": ["His cleaner got there first. I'll be on this bench next time.", "Nothing. Next time, then."],
+    "evidence": ["A silenced pistol in a bone-dry bag. Drowned, was he?", "That's my case. Thank you."],
+    "bolt": ["Ah. That is a shame.", "Excuse me. I have a bus to miss."],
+    "noted": ["Both of you, in the book.", "I'm writing you down. Him too."],
+    "go_away": ["What do you charge to go away? Here.", "Please. Take this, and the afternoon off."],
+    "witness_two": ["Two deaths, one witness. You.", "That's two times on him and one name: yours."],
+    "thanks_kill": ["Thank you. Truly. That's a much better time.", "Splendid. Now I died at a quarter past."]
+  },
+  "exchanges": {
+    "errand": {
+      "start": "ask",
+      "nodes": {
+        "ask": {
+          "line": "hitman_ask",
+          "options": [
+            { "label": "Here's your bag's gun. (pistol, silencer)", "cost": { "core:pistol": 1, "core:silencer": 1 }, "gives": { "core:ingot": 4 }, "then": [{ "do": "set", "name": "alibi", "to": "sold_to_him" }, { "do": "add", "name": "hitman_jobs", "by": 1 }], "signal": "sold" },
+            { "label": "Where did you leave it?", "then": [{ "do": "pin", "label": "His bag?", "at": "loot" }], "to": "where" },
+            { "label": "For 2 ingots, I'll be your alibi.", "gives": { "core:ingot": 2 }, "then": [{ "do": "set", "name": "alibi", "to": "swore" }], "signal": "swear" },
+            { "label": "No thanks." }
+          ]
+        },
+        "where": { "line": "where", "options": [{ "label": "I'll look." }] }
+      }
+    },
+    "statement": {
+      "start": "ask",
+      "nodes": {
+        "ask": {
+          "line": "detective_ask",
+          "options": [
+            { "label": "Here's his bag's gun. (pistol, silencer)", "cost": { "core:pistol": 1, "core:silencer": 1 }, "gives": { "core:ingot": 2 }, "then": [{ "do": "set", "name": "alibi", "to": "evidence" }, { "do": "menace", "by": -2 }], "signal": "evidence" },
+            { "label": "What does helping pay?", "then": [{ "do": "pin", "label": "His bag, maybe", "at": "loot" }], "to": "pays" },
+            { "label": "He was with me all afternoon.", "then": [{ "do": "set", "name": "alibi", "to": "swore" }], "signal": "swear" },
+            { "label": "Goodbye." }
+          ]
+        },
+        "pays": { "line": "pays", "options": [{ "label": "Deal." }] }
+      }
+    }
+  },
+  "start": "spawn",
+  "beats": {
+    "spawn": {
+      "script": {
+        "hitman": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "check_wrist" },
+          { "do": "say", "line": "time" },
+          { "do": "emote", "emote": "wave" },
+          { "do": "sync", "name": "asked" },
+          { "do": "say", "line": "answer" },
+          { "do": "sync", "name": "answered" },
+          { "do": "emote", "emote": "think", "s": [2, 3] },
+          { "do": "say", "line": "hmm" },
+          { "do": "wait", "s": [15, 20] }
+        ],
+        "detective": [
+          { "do": "goto", "to": "slot" },
+          { "do": "emote", "emote": "sit", "s": [5, 8] },
+          { "do": "say", "line": "clocked" },
+          { "do": "face", "to": { "role": "hitman" } },
+          { "do": "say", "line": "how" },
+          { "do": "sync", "name": "asked" },
+          { "do": "sync", "name": "answered" },
+          { "do": "say", "line": "sand" },
+          { "do": "wait", "s": [15, 20] }
+        ]
+      },
+      "talk": { "hitman": "errand", "detective": "statement" },
+      "most": 80,
+      "on": {
+        "picked:swear": { "roll": { "clean": 1, "on_record": 2 }, "good": ["clean"], "bad": ["on_record"] },
+        "picked:sold": "clean",
+        "picked:evidence": "evidence",
+        "harassed": "on_record",
+        "attacked": "on_record",
+        "killed:hitman": "killing",
+        "killed:detective": "killing",
+        "done": "race",
+        "timeout": "race"
+      }
+    },
+    "race": {
+      "script": {
+        "detective": [
+          { "do": "say", "line": "sets_off" },
+          { "do": "goto", "to": { "spot": "road" } },
+          { "do": "emote", "emote": "think", "s": [4, 6] },
+          { "do": "wait", "s": [50, 70] }
+        ],
+        "hitman": [{ "do": "emote", "emote": "sit", "s": [40, 60] }, { "do": "wait", "s": [10, 20] }]
+      },
+      "talk": { "hitman": "errand", "detective": "statement" },
+      "most": 150,
+      "on": {
+        "picked:swear": { "roll": { "clean": 1, "on_record": 2 }, "good": ["clean"], "bad": ["on_record"] },
+        "picked:sold": "clean",
+        "picked:evidence": "evidence",
+        "attacked": "on_record",
+        "killed:hitman": "killing",
+        "killed:detective": "killing",
+        "done": "clean",
+        "timeout": "clean"
+      }
+    },
+    "clean": {
+      "script": {
+        "hitman": [{ "do": "say", "line": "clean" }, { "do": "emote", "emote": "bow" }, { "do": "leave", "pace": "walk" }],
+        "detective": [{ "do": "say", "line": "cleaned" }, { "do": "emote", "emote": "phone", "s": [3, 5] }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "spawn_case", "to": "open" },
+        { "do": "follow_up", "scene": "crooks_pro:respawn_alibi", "after": [2400, 4800], "same": "detective" }
+      ]
+    },
+    "evidence": {
+      "script": {
+        "detective": [{ "do": "say", "line": "evidence" }, { "do": "emote", "emote": "thumbs_up" }, { "do": "leave", "pace": "walk" }],
+        "hitman": [{ "do": "say", "line": "bolt" }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "set", "name": "spawn_case", "to": "closed" },
+        { "do": "rumour", "by": -1 },
+        { "do": "luck", "by": -1, "s": 1800 },
+        { "do": "notice", "text": "The detective forgets one of your offences. The hitman's cleaner has seen your face." }
+      ]
+    },
+    "on_record": {
+      "script": {
+        "detective": [
+          { "do": "goto", "to": { "role": "hitman" } },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "noted" },
+          { "do": "emote", "emote": "phone", "s": [6, 10] }
+        ],
+        "hitman": [{ "do": "face", "to": "player" }, { "do": "say", "line": "go_away" }, { "do": "emote", "emote": "shrug" }, { "do": "wait", "s": [6, 10] }]
+      },
+      "then": [
+        { "do": "set", "name": "spawn_log", "to": "named" },
+        { "do": "give", "item": "core:ingot", "n": 1 },
+        { "do": "luck", "by": -1, "s": 900 },
+        { "do": "rumour", "by": 1 }
+      ],
+      "most": 40,
+      "on": {
+        "killed:hitman": "killing",
+        "killed:detective": "killing",
+        "done": "race",
+        "timeout": "race"
+      }
+    },
+    "killing": {
+      "script": {
+        "detective": [{ "do": "say", "line": "witness_two" }, { "do": "emote", "emote": "phone", "s": [3, 5] }, { "do": "leave", "pace": "walk" }],
+        "hitman": [{ "do": "say", "line": "thanks_kill" }, { "do": "emote", "emote": "bow" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "add", "name": "spawn_deaths", "by": 1 },
+        { "do": "rumour", "by": 1 },
+        { "do": "notice", "text": "He'll walk out of the spawn again in a minute or two. The detective has your name." },
+        { "do": "follow_up", "scene": "crooks_pro:respawn_alibi", "after": [90, 240], "same": "detective" }
+      ]
+    }
+  }
+}

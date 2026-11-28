@@ -1,0 +1,236 @@
+{
+  "id": "tribes:take_a_number",
+  "name": "Take a number",
+  "about": "Two raid crews meet at a landlady's door at four in the morning. Whoever goes first pays for the walls, so the small crew's leader hands out tickets and nobody takes number one, while a coffee hawker sells places in line and the landlady watches. Go first for the big crew's C4, buy number two and sell it on, sell fake twos, or tell the landlady who holds what for a metal door. Left alone, dawn comes and they book again for tomorrow. Money is ingots until cash exists; the house itself is the place, since Cast cannot check a building, and the small crew's leader is a Bayfront member.",
+  "roles": [
+    { "role": "stickler", "archetypes": ["cast:gang_teal"], "count": [1, 1] },
+    { "role": "rivals", "archetypes": ["cast:gang_red"], "count": [2, 3] },
+    { "role": "hawker", "archetypes": ["cast:vendor"], "count": [1, 1] },
+    { "role": "owner", "archetypes": ["cast:pedestrian"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["queue", "quiet", "parking"] },
+  "tags": ["tense", "comic", "social"],
+  "tone": ["comic", "absurd"],
+  "needs": ["walk", "emote", "speech", "follow"],
+  "weight": 1,
+  "cooldown": 2400,
+  "most": 420,
+  "repeat": "sometimes",
+  "hours": [[3, 7]],
+  "lines": {
+    "after_you": ["After you. No, I insist. Your crew, your walls.", "You were here first. I saw you. Everyone saw you."],
+    "tickets": ["Take a number. Number one is free. Number one has always been free.", "Orderly, gentlemen. Tickets. Nobody fights at the door."],
+    "cart": ["Coffee, or number two. Number two is three C4.", "Hot coffee! Places in line! Coffee's cheaper."],
+    "phone": ["She's been on the phone up there for an hour.", "Is that a light upstairs?"],
+    "kettle": ["Gentlemen, I've put the kettle on. I'm number forty.", "Do take your time. I certainly am."],
+    "want_two": ["That's our number. Name your price.", "Two's ours. We'll pay for it."],
+    "rivals_hello": ["We want two. Not one. Two.", "Somebody take one. Not us."],
+    "one_taken": ["Number one! Somebody's number one!", "Finally. After you, friend."],
+    "behind_you": ["We're right behind you.", "Take your time. Mind the walls."],
+    "dawn": ["Same time tomorrow?", "It's light. Nobody blows a door in daylight.", "Reservations for tomorrow! Two C4 a place!"],
+    "zero": ["You're number zero. That comes before one.", "Keen, are we? Then you're first. Everyone agrees."],
+    "fakes": ["These are all twos.", "Mine says two. So does his."],
+    "grateful": ["How very kind. Here, I'll not be needing this door after all. Take the spare.", "Well. That's worth a door to me."]
+  },
+  "exchanges": {
+    "tickets": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "tickets",
+          "options": [
+            { "label": "I'll take number one.", "signal": "first" },
+            { "label": "Sell me number two. (3 ingots)", "cost": { "core:ingot": 3 }, "signal": "two" },
+            { "label": "Just a ticket. Any number.", "then": [{ "do": "luck", "by": 1, "s": 900 }, { "do": "notice", "text": "Number 17. On the back, in small print: a prize draw." }] },
+            { "label": "Never mind." }
+          ]
+        }
+      }
+    },
+    "rivals": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "rivals_hello",
+          "options": [
+            { "label": "Pay me and I'll go first. (+2 C4)", "gives": { "core:c4": 2 }, "signal": "first" },
+            { "label": "I've got twos for sale. (+2 ingots)", "gives": { "core:ingot": 2 }, "signal": "fakes" },
+            { "label": "Not my door." }
+          ]
+        }
+      }
+    },
+    "cart": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "cart",
+          "options": [
+            { "label": "Coffee, then. (4 berries)", "cost": { "core:berry": 4 }, "gives": { "core:stimulant": 1 } },
+            { "label": "Number two, then. (3 C4)", "cost": { "core:c4": 3 }, "signal": "two" },
+            { "label": "Where did her safe go? (1 ingot)", "cost": { "core:ingot": 1 }, "then": [{ "do": "pin", "label": "The hawker's drop: {where}", "at": "loot" }] },
+            { "label": "No thanks." }
+          ]
+        }
+      }
+    },
+    "owner": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "kettle",
+          "options": [
+            {
+              "label": "I'll tell you who holds which number.",
+              "if": { "not": { "story.owner": "warned" } },
+              "gives": { "core:piece_door_metal": 1 },
+              "then": [{ "do": "set", "name": "owner", "to": "warned", "scope": "story" }, { "do": "rumour", "by": -1 }],
+              "to": "thanks"
+            },
+            { "label": "Shouldn't you leave?" }
+          ]
+        },
+        "thanks": { "line": "grateful", "options": [{ "label": "Mind the walls." }] }
+      }
+    },
+    "buy_two": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "want_two",
+          "options": [
+            { "label": "It's yours. (+2 C4, +2 ingots)", "gives": { "core:c4": 2, "core:ingot": 2 }, "signal": "sold" },
+            { "label": "Not for sale." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "door",
+  "beats": {
+    "door": {
+      "script": {
+        "stickler": [
+          { "do": "goto", "to": "place" },
+          { "do": "say", "line": "tickets" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "say", "line": "after_you" },
+          { "do": "emote", "emote": "cross_arms", "s": [15, 25] }
+        ],
+        "rivals": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": { "role": "stickler" } },
+          { "do": "say", "line": "after_you" },
+          { "do": "emote", "emote": "hands_on_hips", "s": [6, 10] },
+          { "do": "say", "line": "rivals_hello" },
+          { "do": "wait", "s": [15, 25] }
+        ],
+        "hawker": [
+          { "do": "goto", "to": "slot" },
+          { "do": "say", "line": "cart" },
+          { "do": "wait", "s": [8, 12] },
+          { "do": "say", "line": "phone" },
+          { "do": "emote", "emote": "point_up", "s": [2, 3] },
+          { "do": "wait", "s": [10, 15] }
+        ],
+        "owner": [
+          { "do": "goto", "to": "slot", "pace": "stroll" },
+          { "do": "emote", "emote": "phone", "s": [10, 16] },
+          { "do": "say", "line": "kettle" },
+          { "do": "emote", "emote": "watching_you", "s": [10, 16] }
+        ]
+      },
+      "talk": { "stickler": "tickets", "rivals": "rivals", "hawker": "cart", "owner": "owner" },
+      "most": 120,
+      "on": {
+        "picked:first": "first",
+        "picked:two": "two",
+        "picked:fakes": { "roll": { "dawn": 2, "zero": 1 }, "good": ["dawn"], "bad": ["zero"] },
+        "harassed": "zero",
+        "attacked": "zero",
+        "killed:stickler": "zero",
+        "killed:rivals": "zero",
+        "killed:hawker": "zero",
+        "killed:owner": "zero",
+        "done": "dawn",
+        "timeout": "dawn"
+      }
+    },
+    "first": {
+      "script": {
+        "stickler": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "one_taken" },
+          { "do": "emote", "emote": "bow" },
+          { "do": "follow", "whom": "player", "until": [30, 50], "keep": 5 }
+        ],
+        "rivals": [
+          { "do": "emote", "emote": "slow_clap", "s": [2, 3] },
+          { "do": "say", "line": "behind_you" },
+          { "do": "follow", "whom": "player", "until": [30, 50], "keep": 4 }
+        ],
+        "hawker": [{ "do": "say", "line": "cart" }, { "do": "wait", "s": [10, 20] }],
+        "owner": [{ "do": "emote", "emote": "phone", "s": [6, 10] }, { "do": "leave", "pace": "walk" }]
+      },
+      "talk": { "hawker": "cart" },
+      "most": 80,
+      "then": [
+        { "do": "set", "name": "take_a_number", "to": "number_one" },
+        { "do": "rumour", "by": 1 },
+        { "do": "notice", "text": "You are number one. The whole line falls in behind you, waiting for you to pay for the walls." }
+      ],
+      "on": { "attacked": "zero", "killed:stickler": "zero", "killed:rivals": "zero" }
+    },
+    "two": {
+      "script": {
+        "rivals": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "want_two" },
+          { "do": "wait", "s": [20, 30] }
+        ],
+        "stickler": [{ "do": "emote", "emote": "check_wrist", "s": [3, 5] }, { "do": "say", "line": "tickets" }, { "do": "wait", "s": [15, 25] }],
+        "owner": [{ "do": "emote", "emote": "phone", "s": [10, 16] }]
+      },
+      "talk": { "rivals": "buy_two", "hawker": "cart", "owner": "owner" },
+      "most": 70,
+      "then": [{ "do": "set", "name": "take_a_number", "to": "number_two" }],
+      "on": {
+        "picked:sold": "dawn",
+        "harassed": "zero",
+        "attacked": "zero",
+        "killed:stickler": "zero",
+        "killed:rivals": "zero",
+        "done": "dawn",
+        "timeout": "dawn"
+      }
+    },
+    "dawn": {
+      "script": {
+        "hawker": [{ "do": "say", "line": "dawn" }, { "do": "emote", "emote": "point", "s": [2, 3] }, { "do": "leave", "pace": "walk" }],
+        "stickler": [{ "do": "emote", "emote": "yawn", "s": [2, 4] }, { "do": "say", "line": "dawn" }, { "do": "leave", "pace": "walk" }],
+        "rivals": [{ "do": "emote", "emote": "shrug" }, { "do": "leave", "pace": "walk" }],
+        "owner": [{ "do": "emote", "emote": "wave" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "take_a_number", "to": "dawn" },
+        { "do": "give", "item": "core:stimulant", "n": 1 },
+        { "do": "follow_up", "scene": "tribes:take_a_number", "after": [3600, 7200], "same": "hawker" }
+      ]
+    },
+    "zero": {
+      "script": {
+        "stickler": [{ "do": "face", "to": "player" }, { "do": "say", "line": "zero" }, { "do": "emote", "emote": "point" }, { "do": "leave", "pace": "walk" }],
+        "rivals": [{ "do": "face", "to": "player" }, { "do": "emote", "emote": "slow_clap", "s": [2, 4] }, { "do": "say", "line": "behind_you" }, { "do": "leave", "pace": "walk" }],
+        "hawker": [{ "do": "emote", "emote": "head_shake" }, { "do": "leave", "pace": "walk" }],
+        "owner": [{ "do": "emote", "emote": "phone", "s": [3, 5] }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "set", "name": "take_a_number", "to": "marked" },
+        { "do": "rumour", "by": 2 },
+        { "do": "luck", "by": -1, "s": 1800 },
+        { "do": "notice", "text": "The line hands you number one with a smile and walks off. Every crew will know your face at the next door." }
+      ]
+    }
+  }
+}

@@ -1,0 +1,239 @@
+{
+  "id": "nightlife:last_call_raid",
+  "name": "Tabs before war",
+  "about": "At last call a rival crew comes for a gang's bar, and the bartender rings her bell: nobody fights until their tab is settled. Both sides queue, because she holds the only licence on the block and the newcomers want the bar open tomorrow. Buy her ledger and the regulars' debts are the player's; pay a regular's tab so his side can hold the bar; hire the bouncer for either side; or broker the handover. Left alone, the newcomers take the bar and she serves them. Cast cannot blow a wall or read who owns a building, so the raid is the card's gang turf change at a storefront: regulars are Southside (cast:gang_red), the raiders Bayfront (cast:gang_teal), the bartender a cast:vendor and the bouncer a cast:bounty_hunter, the closest people there are. Cash is core:ingot and the house bottle a core:stimulant until the ledger, bell and bottle exist.",
+  "roles": [
+    { "role": "bartender", "archetypes": ["cast:vendor"], "count": [1, 1] },
+    { "role": "regulars", "archetypes": ["cast:gang_red"], "count": [3, 5] },
+    { "role": "raiders", "archetypes": ["cast:gang_teal"], "count": [2, 4] },
+    { "role": "bouncer", "archetypes": ["cast:bounty_hunter"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["storefront", "busy"] },
+  "tags": ["tense", "comic", "social"],
+  "tone": ["comic", "dark"],
+  "needs": ["walk", "emote", "speech", "queue", "weapon"],
+  "weight": 0.8,
+  "cooldown": 3600,
+  "most": 420,
+  "repeat": "sometimes",
+  "hours": [[1, 4]],
+  "lines": {
+    "last_call": ["Last call! Tabs first, then you can kill each other.", "Bell's rung. Settle up, then do what you like."],
+    "door": ["Use the door, you're letting the heat out.", "One at a time. I've got one pair of hands."],
+    "counting": ["Hold on, I had a five somewhere.", "Put it on... no. Right. Paying."],
+    "waiting": ["We'll wait. We want the place in one piece.", "Pay up, old man. Then we talk."],
+    "boots": ["No boots like that in here. I don't care whose bar it is."],
+    "bar_hello": ["I've poured for nine tribes in this building. You're the second loudest."],
+    "bouncer_hello": ["I work for whoever pays. Tonight that's nobody yet."],
+    "regular_hello": ["I owe her twelve. Can't fight owing twelve."],
+    "ledger": ["Every debt in this bar, in one book. It's yours. They owe you now.", "Sold. Good luck collecting from this lot."],
+    "duck": ["We owe who? Him?", "Don't look at me, I'm paying."],
+    "takings": ["The real money was the tabs? The tabs?"],
+    "held": ["Tab's clear. Now. Who wants it?", "Southside drinks here. Always has."],
+    "lost": ["Fine. Keep your stools. Next time.", "Not worth breaking the bar for."],
+    "new_owners": ["New owners, new tab. Old owners, that's a twelve-dollar cover.", "Same bar, same bell. Different coats."],
+    "turned_away": ["Not in those boots.", "Cover's twelve. Or go home."],
+    "cut_off": ["You're cut off. Your name goes on the back page.", "Back page for you. Every bar I've poured in reads it."],
+    "out": ["Out! Both of you, get him out!", "Truce. Throw him out first."],
+    "gone": ["She'll be back at opening. She always is.", "Who's pouring now?"]
+  },
+  "exchanges": {
+    "bar": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "bar_hello",
+          "options": [
+            { "label": "Buy the ledger. (4 ingots)", "cost": { "core:ingot": 4 }, "signal": "ledger" },
+            { "label": "Settle a regular's tab. (1 ingot)", "cost": { "core:ingot": 1 }, "signal": "paid_tab" },
+            { "label": "The house bottle. (1 ingot)", "cost": { "core:ingot": 1 }, "gives": { "core:stimulant": 1 } },
+            { "label": "Settle my funeral tab. (3 ingots)", "if": { "is": { "funeral_tab": "owed" } }, "cost": { "core:ingot": 3 }, "then": [
+              { "do": "set", "name": "funeral_tab", "to": "paid" },
+              { "do": "menace", "by": -2 },
+              { "do": "rumour", "by": -1 },
+              { "do": "notice", "text": "She tears your page out of the back of the ledger." }
+            ] }
+          ]
+        }
+      }
+    },
+    "bouncer": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "bouncer_hello",
+          "options": [
+            { "label": "Work for the regulars. (2 ingots)", "cost": { "core:ingot": 2 }, "then": [{ "do": "set", "name": "bouncer", "to": "southside" }], "signal": "hire_regulars" },
+            { "label": "Work for the newcomers. (2 ingots)", "cost": { "core:ingot": 2 }, "then": [{ "do": "set", "name": "bouncer", "to": "bayfront" }], "signal": "hire_raiders" },
+            { "label": "Nice boots." }
+          ]
+        }
+      }
+    },
+    "regular": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "regular_hello",
+          "options": [
+            { "label": "Keep your stools, they keep the till.", "signal": "broker" },
+            { "label": "I'll pay your tab. (1 ingot)", "cost": { "core:ingot": 1 }, "signal": "paid_tab" },
+            { "label": "Not my fight." }
+          ]
+        }
+      }
+    },
+    "pour": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "new_owners",
+          "options": [
+            { "label": "The house bottle. (1 ingot)", "cost": { "core:ingot": 1 }, "gives": { "core:stimulant": 1 } },
+            { "label": "Settle my funeral tab. (3 ingots)", "if": { "is": { "funeral_tab": "owed" } }, "cost": { "core:ingot": 3 }, "then": [
+              { "do": "set", "name": "funeral_tab", "to": "paid" },
+              { "do": "menace", "by": -2 },
+              { "do": "rumour", "by": -1 }
+            ] },
+            { "label": "Goodnight." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "last_call",
+  "beats": {
+    "last_call": {
+      "script": {
+        "bartender": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "point_up", "s": [1, 2] },
+          { "do": "say", "line": "last_call" },
+          { "do": "serve", "s": [35, 50] },
+          { "do": "say", "line": "door" },
+          { "do": "wait", "s": [10, 15] }
+        ],
+        "regulars": [
+          { "do": "goto", "to": "slot" },
+          { "do": "say", "line": "counting" },
+          { "do": "queue" },
+          { "do": "emote", "emote": "cross_arms", "s": [6, 12] },
+          { "do": "wait", "s": [10, 20] }
+        ],
+        "raiders": [
+          { "do": "goto", "to": "slot", "pace": "walk" },
+          { "do": "hold", "item": "core:pistol" },
+          { "do": "say", "line": "waiting" },
+          { "do": "queue" },
+          { "do": "emote", "emote": "watching_you", "s": [6, 12] },
+          { "do": "wait", "s": [10, 20] }
+        ],
+        "bouncer": [
+          { "do": "goto", "to": "slot" },
+          { "do": "emote", "emote": "cross_arms", "s": [4, 6] },
+          { "do": "say", "line": "boots" },
+          { "do": "wait", "s": [30, 45] }
+        ]
+      },
+      "talk": { "bartender": "bar", "bouncer": "bouncer", "regulars": "regular", "raiders": "regular" },
+      "most": 150,
+      "on": {
+        "picked:ledger": "ledger",
+        "picked:paid_tab": { "roll": { "held": 1, "handover": 1 }, "good": ["held"], "bad": ["handover"] },
+        "picked:hire_regulars": "held",
+        "picked:hire_raiders": "handover",
+        "picked:broker": "handover",
+        "harassed": "cut_off",
+        "attacked": "thrown_out",
+        "killed:bartender": "closed",
+        "killed:bouncer": "thrown_out",
+        "killed:regulars": "thrown_out",
+        "killed:raiders": "thrown_out",
+        "done": "handover",
+        "timeout": "handover"
+      }
+    },
+    "ledger": {
+      "script": {
+        "bartender": [{ "do": "face", "to": "player" }, { "do": "say", "line": "ledger" }, { "do": "wait", "s": [10, 15] }, { "do": "leave", "pace": "stroll" }],
+        "regulars": [{ "do": "say", "line": "duck" }, { "do": "emote", "emote": "cower", "s": [2, 4] }, { "do": "leave", "pace": "walk" }],
+        "raiders": [{ "do": "say", "line": "takings" }, { "do": "emote", "emote": "facepalm" }, { "do": "leave", "pace": "walk" }],
+        "bouncer": [{ "do": "emote", "emote": "shrug" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "give", "item": "core:ingot", "n": 5 },
+        { "do": "set", "name": "tab_ledger", "to": "held" },
+        { "do": "add", "name": "debts_held", "by": 3 },
+        { "do": "notice", "text": "The regulars settle what they can with the ledger's new holder: you. Three still owe." }
+      ],
+      "on": { "harassed": "cut_off", "attacked": "thrown_out", "killed:bartender": "closed" }
+    },
+    "held": {
+      "script": {
+        "regulars": [{ "do": "say", "line": "held" }, { "do": "emote", "emote": "cheer" }, { "do": "wait", "s": [10, 15] }, { "do": "leave", "pace": "walk" }],
+        "raiders": [{ "do": "say", "line": "lost" }, { "do": "leave", "pace": "walk" }],
+        "bartender": [{ "do": "serve", "s": [15, 25] }, { "do": "leave", "pace": "stroll" }],
+        "bouncer": [{ "do": "emote", "emote": "nod" }, { "do": "wait", "s": [10, 15] }, { "do": "leave", "pace": "walk" }]
+      },
+      "talk": { "bartender": "pour" },
+      "then": [
+        { "do": "set", "name": "last_call", "to": "held" },
+        { "do": "give", "item": "core:stimulant", "n": 1 },
+        { "do": "luck", "by": 1, "s": 1800 },
+        { "do": "notice", "text": "Southside keeps its bar, and buys you the house bottle." }
+      ],
+      "on": { "harassed": "cut_off", "attacked": "thrown_out", "killed:bartender": "closed" }
+    },
+    "handover": {
+      "script": {
+        "bartender": [{ "do": "say", "line": "new_owners" }, { "do": "serve", "s": [15, 25] }, { "do": "leave", "pace": "stroll" }],
+        "raiders": [{ "do": "emote", "emote": "fist_pump" }, { "do": "wait", "s": [15, 25] }, { "do": "leave", "pace": "walk" }],
+        "regulars": [{ "do": "emote", "emote": "head_shake" }, { "do": "leave", "pace": "walk" }],
+        "bouncer": [{ "do": "face", "to": { "role": "regulars" } }, { "do": "say", "line": "turned_away" }, { "do": "wait", "s": [10, 15] }, { "do": "leave", "pace": "walk" }]
+      },
+      "talk": { "bartender": "pour" },
+      "on": { "harassed": "cut_off", "attacked": "thrown_out", "killed:bartender": "closed" }
+    },
+    "cut_off": {
+      "script": {
+        "bartender": [{ "do": "face", "to": "player" }, { "do": "say", "line": "cut_off" }, { "do": "emote", "emote": "fix", "s": [2, 3] }],
+        "bouncer": [{ "do": "face", "to": "player" }, { "do": "emote", "emote": "cross_arms", "s": [4, 6] }]
+      },
+      "then": [
+        { "do": "set", "name": "back_page", "to": "listed" },
+        { "do": "rumour", "by": 1 },
+        { "do": "luck", "by": -1, "s": 1800 },
+        { "do": "notice", "text": "Your name is on the back page of her ledger. She shares it with every bar she has poured in." }
+      ],
+      "on": { "attacked": "thrown_out", "killed:bartender": "closed", "done": "handover" }
+    },
+    "thrown_out": {
+      "script": {
+        "bouncer": [{ "do": "say", "line": "out" }, { "do": "attack", "target": "culprit" }, { "do": "leave", "pace": "walk" }],
+        "regulars": [{ "do": "attack", "target": "culprit" }, { "do": "leave", "pace": "walk" }],
+        "raiders": [{ "do": "attack", "target": "culprit" }, { "do": "leave", "pace": "walk" }],
+        "bartender": [{ "do": "emote", "emote": "head_shake" }, { "do": "leave", "pace": "stroll" }]
+      },
+      "then": [
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 2 },
+        { "do": "set", "name": "back_page", "to": "listed" }
+      ],
+      "on": { "killed:bartender": "closed" }
+    },
+    "closed": {
+      "script": {
+        "regulars": [{ "do": "say", "line": "gone" }, { "do": "attack", "target": "culprit" }, { "do": "leave", "pace": "run" }],
+        "raiders": [{ "do": "emote", "emote": "head_shake" }, { "do": "leave", "pace": "walk" }],
+        "bouncer": [{ "do": "emote", "emote": "shrug" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "menace", "by": 3 },
+        { "do": "rumour", "by": 2 },
+        { "do": "set", "name": "funeral_tab", "to": "owed" },
+        { "do": "notice", "text": "She will be back behind the bar at opening, ledger in hand. Your tab has a new line: funeral, hers." },
+        { "do": "follow_up", "scene": "nightlife:last_call_raid", "after": [72000, 86400], "same": "bartender" }
+      ]
+    }
+  }
+}

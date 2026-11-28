@@ -13,7 +13,7 @@ import { Cast } from "../../server/cast/engine.ts";
 import { knownOf, readLibrary, SITUATIONS_DIR } from "../../server/cast/library.ts";
 import { KeptSurvivors } from "../../server/cast/memory.ts";
 import { CastStage, type StagePlayer } from "../../server/cast/stage.ts";
-import { END, OUTCOMES, scriptsOf, type Catalogue, type Known, type Next, type Outcome, type Scene, type Signal } from "../../shared/cast/catalogue.ts";
+import { END, leavesOf, OUTCOMES, scriptsOf, type Catalogue, type Known, type Next, type Outcome, type Scene, type Signal, type Way } from "../../shared/cast/catalogue.ts";
 import { DEFAULT_SETTINGS } from "../../shared/cast/state.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { FakeBodies } from "../../tests/fixtures/castbodies.ts";
@@ -47,7 +47,7 @@ export interface DryReport {
 
 const PLAYER = "Dry";
 /** Signals a player raises: a dry run raises them as one. */
-const BY_PLAYER = new Set(["talked", "waved", "watched", "near", "attacked", "harassed"]);
+const BY_PLAYER = new Set(["talked", "waved", "watched", "near", "attacked", "harassed", "player_killed"]);
 /** Seconds a run waits for a story to come to a beat before it is a fault, and past `most` that its people may take
  * to be gone once their player has gone. */
 const COME_S = 30, GONE_S = 10;
@@ -56,16 +56,29 @@ const COME_S = 30, GONE_S = 10;
 export function edgesOf(sc: Scene): Edge[] {
   const out: Edge[] = [];
   for (const [from, b] of Object.entries(sc.beats ?? {})) {
-    const on = (b.on ?? {}) as Record<string, Next>;
+    const on = (b.on ?? {}) as Record<string, Next | Way>;
     for (const [signal, next] of Object.entries(on)) {
-      if (typeof next === "string") out.push({ from, signal, to: next, rolled: false });
-      else for (const to of Object.keys(next.roll)) out.push({ from, signal, to, rolled: true });
+      // A way with branches or a roll has an edge to each beat it may lead to, taken by force.
+      const leaves = [...new Set(leavesOf(next))];
+      const forced = leaves.length > 1 || typeof next !== "string";
+      for (const to of leaves) out.push({ from, signal, to, rolled: forced });
+    }
+    // A talk's answer that rolls to a beat moves the story there.
+    for (const [role, id] of Object.entries(b.talk ?? {})) {
+      for (const [node, n] of Object.entries(sc.exchanges?.[id]?.nodes ?? {})) {
+        for (const [i, o] of n.options.entries()) {
+          for (const to of Object.keys(o.roll ?? {})) if (!Object.hasOwn(sc.exchanges![id]!.nodes, to)) out.push({ from, signal: `${ANSWER}${role}/${id}/${node}/${i + 1}`, to, rolled: true });
+        }
+      }
     }
     if (on.done === undefined) out.push({ from, signal: "done", to: END, rolled: false });
     if (b.most !== undefined && on.timeout === undefined) out.push({ from, signal: "timeout", to: END, rolled: false });
   }
   return out;
 }
+
+/** An edge's signal for a talk's answer that rolled a beat: the role, exchange, node and answer after it. */
+const ANSWER = "answer ";
 
 /** The first path from the start to each beat, by edges. */
 function paths(sc: Scene, edges: readonly Edge[]): Map<string, Edge[]> {
@@ -85,8 +98,15 @@ function paths(sc: Scene, edges: readonly Edge[]): Map<string, Edge[]> {
 /** The outcomes anywhere in a scene: its steps' and its beats' `then`. */
 function outcomesOf(sc: Scene): Outcome[] {
   const steps = scriptsOf(sc).flatMap((s) => Object.values(s).flat());
-  const then = Object.values(sc.beats ?? {}).flatMap((b) => b.then ?? []);
+  const then = Object.values(sc.beats ?? {}).flatMap((b) => [...(b.then ?? []), ...Object.values(b.on ?? {}).flatMap((w) => waysThen(w!))]);
   return [...steps, ...then].filter((st): st is Outcome => (OUTCOMES as readonly string[]).includes(st.do));
+}
+
+/** The outcomes a signal's way gives on its way, through its branches. */
+function waysThen(w: Next | Way): Outcome[] {
+  if (typeof w === "string" || "roll" in w) return [];
+  if (Array.isArray(w)) return w.flatMap((b) => [...(b.then ?? []), ...waysThen(b.to)]);
+  return [...(w.then ?? []), ...waysThen(w.to)];
 }
 
 /** Walks every edge of one situation. `cat` holds the scenes it may follow up into. */
@@ -154,9 +174,12 @@ function walk(sc: Scene, cat: Catalogue, path: Edge[], seed: number): { result: 
       faults.push(`never came to ${e.from} (it is ${story.phase === "done" ? "over" : `in ${story.beat}`})`);
       return { result, beats: visited, faults };
     }
-    if (e.rolled) stage.forceRoll = e.to;
-    stage.signal(story, e.signal as Signal, BY_PLAYER.has(e.signal) || /^(killed|picked):/.test(e.signal) ? PLAYER : null);
-    stage.forceRoll = null;
+    if (e.signal.startsWith(ANSWER)) stage.move(story, e.to, PLAYER);
+    else {
+      if (e.rolled) stage.forceRoll = e.to;
+      stage.signal(story, e.signal as Signal, BY_PLAYER.has(e.signal) || /^(killed|picked|attacked|harassed):/.test(e.signal) ? PLAYER : null);
+      stage.forceRoll = null;
+    }
     const now = over(story) ? END : story.beat!;
     if (now !== e.to) {
       faults.push(`went to ${now}, not ${e.to}`);
@@ -166,9 +189,11 @@ function walk(sc: Scene, cat: Catalogue, path: Edge[], seed: number): { result: 
   }
   // On by itself: beats it moves through, until its people are all gone or its time is well past.
   const until = began + (sc.most + GONE_S) * city.rate;
+  let ended = over(story) ? city.t : -1;
   while (city.t < until) {
     city.run(1, tick);
     if (story.beat && !visited.includes(story.beat)) visited.push(story.beat);
+    if (ended < 0 && over(story)) ended = city.t;
     if (story.phase === "done" && players[0]!.x < 1500) players[0] = { name: PLAYER, x: 1900, z: 1900 };
     if (story.phase === "done" && stage.count === 0) {
       result.seconds = (city.t - began) / city.rate;
@@ -176,6 +201,8 @@ function walk(sc: Scene, cat: Catalogue, path: Edge[], seed: number): { result: 
     }
   }
   if (story.phase !== "done") faults.push(`still playing in ${story.beat} past its most of ${sc.most} s`);
+  // The engine ends a story at its scene's most: one that got there was held by something its beats never ended.
+  else if (ended >= 0 && (ended - began) / city.rate >= sc.most) faults.push(`ran to its most of ${sc.most} s in ${story.beat}; nothing in its beats ended it`);
   else if (stage.count > 0) faults.push(`${stage.count} of its people still about ${GONE_S} s past its most`);
   return { result, beats: visited, faults };
 }

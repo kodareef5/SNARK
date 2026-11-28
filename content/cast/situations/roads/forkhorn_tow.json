@@ -1,0 +1,196 @@
+{
+  "id": "roads:forkhorn_tow",
+  "name": "Three horns, no jack",
+  "about": "The police chief's patrol car dies and a Forkhorn Recovery mechanic has it hooked up for the garage's trike, chief still at the wheel. The mechanic holds eleven tickets from this chief and lowers the car only when they are voided. Pay the tow and the chief owes you; talk him into voiding them and the pleased mechanic fills your tank; tell the rookie what he offered and she owes you while the chief knows your face. Left alone, the chief climbs out and the car goes to the yard. The trike stays round the corner in the lines, as Cast has no creature roles; fuel stands in for a free repair and ingots for cash.",
+  "roles": [
+    { "role": "chief", "archetypes": ["cast:cop"], "count": [1, 1] },
+    { "role": "mechanic", "archetypes": ["cast:worker"], "count": [1, 1] },
+    { "role": "rookie", "archetypes": ["cast:cop"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["road", "parking", "storefront"] },
+  "tags": ["comic", "social", "vehicle"],
+  "tone": ["political", "comic"],
+  "needs": ["walk", "drive", "emote", "speech"],
+  "vehicles": ["core:patrol_sedan"],
+  "weight": 1,
+  "cooldown": 1800,
+  "most": 420,
+  "repeat": "sometimes",
+  "hours": [[8, 20]],
+  "lines": {
+    "radio": ["Dispatch? Dispatch. This radio's as dead as the car.", "Somebody get me down from here!"],
+    "ticket": ["Ticket one. Parked on a horn. Do you recall it, chief?", "Ticket four. Blocking a trike. Ring a bell?", "Ticket seven. Same horn, chief."],
+    "horns": ["Three horns. No jack. No hurry.", "One foot for every ticket. That's the rate."],
+    "help": ["Officer! Arrest the dinosaur!", "You there, citizen. Make yourself useful."],
+    "noting": ["Go on, sir. I'm writing it all down.", "Every word, sir. For the report."],
+    "gasket": ["Your gasket's gone too. I can hear it from here.", "Down she comes. Pleasure doing business, chief."],
+    "thanks": ["Not a word of this at the station.", "Fine. Fine. They're void. Drive on."],
+    "price_up": ["Now it's two tickets a foot.", "Keep that up and she goes higher."],
+    "window": ["That's it. I'm going out the window.", "Keep the car. I'm walking."],
+    "full_rate": ["Empty car to Forkhorn. Full city rate.", "Bill goes to City Hall."],
+    "caught": ["Sir, it's on Follow. I'd be arresting a setting. But that offer's in my notebook.", "Voiding tickets for a favour. Noted, sir."],
+    "saw_nothing": ["You saw nothing, rookie.", "That's not what I meant and you know it."],
+    "wrench": ["Wrong mechanic.", "You want to see what this wrench does?"],
+    "description": ["All units. I want that one found.", "I've got your face. Remember that."],
+    "fill_up": ["While you wait. Full tank, fair price.", "There. Runs better than his ever will."]
+  },
+  "exchanges": {
+    "chief": {
+      "start": "help",
+      "nodes": {
+        "help": {
+          "line": "help",
+          "options": [
+            { "label": "I'll pay your tow. (3 ingots)", "cost": { "core:ingot": 3 }, "then": [{ "do": "set", "name": "forkhorn_chief", "to": "owes" }, { "do": "luck", "by": 1, "s": 3600 }], "signal": "down" },
+            { "label": "Void his tickets, chief.", "signal": "void" },
+            { "label": "Climb out the window.", "signal": "climb" },
+            { "label": "Sit tight." }
+          ]
+        }
+      }
+    },
+    "mechanic": {
+      "start": "terms",
+      "nodes": {
+        "terms": {
+          "line": "horns",
+          "options": [
+            { "label": "Let me argue the next ticket.", "signal": "void" },
+            { "label": "Fill my tank while you wait. (1 ingot)", "cost": { "core:ingot": 1 }, "gives": { "core:gasoline": 5 }, "then": [{ "do": "set", "name": "forkhorn", "to": "regular" }], "to": "filled" },
+            { "label": "Not my business." }
+          ]
+        },
+        "filled": { "line": "fill_up", "options": [{ "label": "Thanks." }] }
+      }
+    },
+    "rookie": {
+      "start": "notebook",
+      "nodes": {
+        "notebook": {
+          "line": "noting",
+          "options": [
+            { "label": "Write down what he just offered.", "signal": "caught" },
+            { "label": "Suggest he void them, as thanks.", "signal": "void" },
+            { "label": "Carry on, officer." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "hoisted",
+  "beats": {
+    "hoisted": {
+      "script": {
+        "chief": [
+          { "do": "drive", "to": "place", "stay": true },
+          { "do": "say", "line": "radio" },
+          { "do": "emote", "emote": "phone", "s": [6, 10] },
+          { "do": "say", "line": "help" },
+          { "do": "wait", "s": [25, 35] }
+        ],
+        "mechanic": [
+          { "do": "goto", "to": "place", "pace": "walk" },
+          { "do": "face", "to": { "role": "chief" } },
+          { "do": "say", "line": "ticket" },
+          { "do": "emote", "emote": "cross_arms", "s": [4, 6] },
+          { "do": "say", "line": "horns" },
+          { "do": "wait", "s": [20, 30] }
+        ],
+        "rookie": [
+          { "do": "goto", "to": "slot", "pace": "walk" },
+          { "do": "face", "to": { "role": "chief" } },
+          { "do": "emote", "emote": "phone", "s": [10, 14] },
+          { "do": "say", "line": "noting" },
+          { "do": "wait", "s": [15, 25] }
+        ]
+      },
+      "talk": { "chief": "chief", "mechanic": "mechanic", "rookie": "rookie" },
+      "most": 150,
+      "on": {
+        "picked:down": "down",
+        "picked:void": { "roll": { "down": 2, "price": 1 }, "good": ["down"], "bad": ["price"] },
+        "picked:caught": "caught",
+        "picked:climb": "climbs_out",
+        "harassed": "price",
+        "attacked": "wrench",
+        "killed:chief": "shot",
+        "killed:rookie": "shot",
+        "killed:mechanic": "shot",
+        "done": "climbs_out",
+        "timeout": "climbs_out"
+      }
+    },
+    "down": {
+      "script": {
+        "mechanic": [{ "do": "say", "line": "gasket" }, { "do": "emote", "emote": "thumbs_up" }, { "do": "leave", "pace": "walk" }],
+        "chief": [{ "do": "say", "line": "thanks" }, { "do": "leave", "pace": "drive" }],
+        "rookie": [{ "do": "emote", "emote": "nod" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "forkhorn", "to": "regular" },
+        { "do": "give", "item": "core:gasoline", "n": 4 },
+        { "do": "follow_up", "scene": "roads:forkhorn_tow", "after": [5400, 10800], "same": "mechanic" }
+      ]
+    },
+    "price": {
+      "script": {
+        "mechanic": [{ "do": "say", "line": "price_up" }, { "do": "emote", "emote": "hands_on_hips", "s": [3, 5] }, { "do": "say", "line": "full_rate" }, { "do": "leave", "pace": "walk" }],
+        "chief": [{ "do": "say", "line": "window" }, { "do": "leave", "pace": "walk" }],
+        "rookie": [{ "do": "emote", "emote": "shrug" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "forkhorn", "to": "priced_out" },
+        { "do": "luck", "by": -1, "s": 900 }
+      ],
+      "on": { "attacked": "wrench" }
+    },
+    "caught": {
+      "script": {
+        "rookie": [{ "do": "say", "line": "caught" }, { "do": "emote", "emote": "phone", "s": [3, 5] }, { "do": "leave", "pace": "walk" }],
+        "chief": [{ "do": "emote", "emote": "facepalm", "s": [2, 4] }, { "do": "say", "line": "saw_nothing" }, { "do": "leave", "pace": "walk" }],
+        "mechanic": [{ "do": "emote", "emote": "laugh" }, { "do": "say", "line": "full_rate" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "forkhorn_rookie", "to": "owes" },
+        { "do": "rumour", "by": 1 },
+        { "do": "luck", "by": -1, "s": 1800 },
+        { "do": "notice", "text": "The rookie has the chief's offer in writing and owes you for it. The chief knows your face now." },
+        { "do": "follow_up", "scene": "roads:forkhorn_tow", "after": [7200, 14400], "same": "rookie" }
+      ]
+    },
+    "wrench": {
+      "script": {
+        "mechanic": [{ "do": "say", "line": "wrench" }, { "do": "attack", "target": "player" }, { "do": "leave", "pace": "walk" }],
+        "chief": [{ "do": "say", "line": "description" }, { "do": "wait", "s": [3, 5] }, { "do": "leave", "pace": "walk" }],
+        "rookie": [{ "do": "emote", "emote": "stop" }, { "do": "wait", "s": [3, 5] }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "forkhorn", "to": "banned" },
+        { "do": "menace", "by": 1 },
+        { "do": "notice", "text": "Forkhorn Recovery won't touch your cars now." }
+      ],
+      "on": { "killed:mechanic": "shot", "killed:chief": "shot", "killed:rookie": "shot" }
+    },
+    "shot": {
+      "script": {
+        "chief": [{ "do": "say", "line": "description" }, { "do": "leave", "pace": "run" }],
+        "rookie": [{ "do": "emote", "emote": "phone", "s": [2, 4] }, { "do": "leave", "pace": "run" }],
+        "mechanic": [{ "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "set", "name": "forkhorn", "to": "banned" },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 2 },
+        { "do": "luck", "by": -1, "s": 3600 },
+        { "do": "notice", "text": "Your description is on the police radio, and Forkhorn's garage is asking who did it." }
+      ]
+    },
+    "climbs_out": {
+      "script": {
+        "chief": [{ "do": "say", "line": "window" }, { "do": "emote", "emote": "facepalm" }, { "do": "leave", "pace": "walk" }],
+        "mechanic": [{ "do": "say", "line": "full_rate" }, { "do": "leave", "pace": "walk" }],
+        "rookie": [{ "do": "emote", "emote": "phone", "s": [2, 3] }, { "do": "leave", "pace": "walk" }]
+      }
+    }
+  }
+}

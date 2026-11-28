@@ -1,0 +1,244 @@
+{
+  "id": "trades:rubble_rights",
+  "name": "Rubble rights",
+  "about": "Two clean-up crews race to clear a wrecked lot, since the city pays by the ton and salvage goes to whoever clears it; the owner comes back for her safe, and a clerk weighs every skip. Work for Dana for a share of the salvage, carry the owner's safe out for her thanks, or sell the rival crew stone to pad a skip and hope the clerk misses it. Left alone, the owner goes with Dana and the clerk docks the padded skip. Cast cannot yet find a raided base, so it plays on any quiet lot as if one was blown there; Dana works without her stego, the rival crew are miners, the clerk is an adjuster, and money is ingots until cash exists.",
+  "roles": [
+    { "role": "foreman", "archetypes": ["cast:worker"], "count": [1, 1] },
+    { "role": "crew", "archetypes": ["cast:miner"], "count": [2, 3] },
+    { "role": "owner", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
+    { "role": "clerk", "archetypes": ["cast:adjuster"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["quiet", "parking", "road", "sidewalk"] },
+  "tags": ["busy", "comic", "social"],
+  "tone": ["comic"],
+  "needs": ["walk", "emote", "speech"],
+  "weight": 1,
+  "cooldown": 1200,
+  "most": 360,
+  "repeat": "often",
+  "hours": [[7, 18]],
+  "lines": {
+    "site": ["Ten minutes. Carry what you love. My crew does the rest.", "Sign with me and you keep the albums. Sign with them and you keep a receipt."],
+    "by_ton": ["City pays by the ton, love. Not by the photo album.", "Rubble's rubble. Weight's money."],
+    "shovelling": ["Faster! They're filling two skips to our one!", "Heavy stuff in first."],
+    "crew_offer": ["Got stone? Heavy's good. Clerk won't look.", "Bit of rock in the skip never hurt anyone. Selling?"],
+    "my_safe": ["My safe! That's my safe in your skip!", "My albums are in there. Please."],
+    "lunch": ["Every skip on the bridge. Every one.", "After my sandwich."],
+    "put_to_work": ["Anyone on my site is working or rubble. Here's a shovel.", "Bored? Good. Dig."],
+    "paid_share": ["Not bad. Your cut.", "You can shovel. Come back any time."],
+    "thanks_safe": ["You carried it all the way. Here, for your trouble.", "Thank you. I won't forget your face."],
+    "weigh": ["Who put a boulder in a skip of plaster? Every single week.", "That one's docked. The rest, by the ton."],
+    "docked": ["Stone! In a plaster skip! And who sold it to you?", "Docked. And I'll remember the seller."],
+    "grumble": ["Worth a try.", "Every single week, she says."],
+    "rubble": ["Wrong site, friend.", "Right. You're rubble."],
+    "closed": ["Site's closed. Nobody sells to that one.", "Word goes round the yards. Count on it."]
+  },
+  "exchanges": {
+    "site": {
+      "start": "open",
+      "nodes": {
+        "open": {
+          "line": "site",
+          "options": [
+            { "label": "Give me a shovel. I'll work for a share.", "signal": "join" },
+            { "label": "Who pays for all this?", "to": "pay" },
+            { "label": "Not my mess." }
+          ]
+        },
+        "pay": {
+          "line": "by_ton",
+          "options": [
+            { "label": "Then I'll work for a share.", "signal": "join" },
+            { "label": "Fair enough." }
+          ]
+        }
+      }
+    },
+    "crew": {
+      "start": "offer",
+      "nodes": {
+        "offer": {
+          "line": "crew_offer",
+          "options": [
+            { "label": "Ten stone for your skip. (2 ingots)", "cost": { "core:stone": 10 }, "gives": { "core:ingot": 2 }, "signal": "pad" },
+            { "label": "No thanks." }
+          ]
+        }
+      }
+    },
+    "owner": {
+      "start": "safe",
+      "nodes": {
+        "safe": {
+          "line": "my_safe",
+          "options": [
+            { "label": "I'll carry your safe out.", "signal": "safe" },
+            { "label": "Sign with Dana. She's fair.", "then": [{ "do": "set", "name": "rubble", "to": "advised" }] },
+            { "label": "Sorry about your house." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "race",
+  "beats": {
+    "race": {
+      "script": {
+        "foreman": [
+          { "do": "goto", "to": "place" },
+          { "do": "say", "line": "site" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "emote", "emote": "fix", "s": [15, 25] },
+          { "do": "say", "line": "shovelling" },
+          { "do": "emote", "emote": "fix", "s": [15, 25] }
+        ],
+        "crew": [
+          { "do": "goto", "to": "slot" },
+          { "do": "hold", "item": "core:pick" },
+          { "do": "emote", "emote": "fix", "s": [20, 30] },
+          { "do": "say", "line": "shovelling" },
+          { "do": "emote", "emote": "fix", "s": [15, 25] }
+        ],
+        "owner": [
+          { "do": "goto", "to": "place", "pace": "run" },
+          { "do": "say", "line": "my_safe" },
+          { "do": "emote", "emote": "cry", "s": [4, 6] },
+          { "do": "emote", "emote": "hands_on_hips", "s": [15, 25] }
+        ],
+        "clerk": [
+          { "do": "goto", "to": "slot" },
+          { "do": "emote", "emote": "eat", "s": [10, 15] },
+          { "do": "say", "line": "lunch" },
+          { "do": "emote", "emote": "check_wrist", "s": [15, 25] }
+        ]
+      },
+      "talk": { "foreman": "site", "crew": "crew", "owner": "owner" },
+      "most": 100,
+      "on": {
+        "picked:join": "share",
+        "picked:pad": { "roll": { "weigh": 2, "docked": 1 }, "good": ["weigh"], "bad": ["docked"] },
+        "picked:safe": "safe",
+        "harassed": "share",
+        "attacked": "rubble",
+        "killed:foreman": "closed",
+        "killed:crew": "closed",
+        "killed:owner": "closed",
+        "killed:clerk": "closed",
+        "done": "weigh",
+        "timeout": "weigh"
+      }
+    },
+    "share": {
+      "script": {
+        "foreman": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "put_to_work" },
+          { "do": "emote", "emote": "fix", "s": [15, 20] },
+          { "do": "say", "line": "paid_share" },
+          { "do": "emote", "emote": "thumbs_up" }
+        ],
+        "crew": [{ "do": "emote", "emote": "fix", "s": [20, 30] }]
+      },
+      "talk": { "owner": "owner" },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "rubble", "to": "worked" },
+        { "do": "give", "item": "core:stone", "n": 10 },
+        { "do": "give", "item": "core:wood", "n": 6 },
+        { "do": "give", "item": "core:ingot", "n": 1 }
+      ],
+      "on": {
+        "picked:safe": "safe",
+        "attacked": "rubble",
+        "killed:foreman": "closed",
+        "killed:crew": "closed",
+        "killed:owner": "closed",
+        "killed:clerk": "closed",
+        "done": "weigh",
+        "timeout": "weigh"
+      }
+    },
+    "safe": {
+      "script": {
+        "owner": [
+          { "do": "goto", "to": "player" },
+          { "do": "say", "line": "thanks_safe" },
+          { "do": "emote", "emote": "hug" },
+          { "do": "goto", "to": { "role": "foreman" } }
+        ],
+        "foreman": [{ "do": "emote", "emote": "nod" }, { "do": "emote", "emote": "fix", "s": [10, 15] }]
+      },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "rubble_owner", "to": "carried_safe" },
+        { "do": "give", "item": "core:ingot", "n": 3 },
+        { "do": "luck", "by": 1, "s": 1200 },
+        { "do": "rumour", "by": -1 },
+        { "do": "follow_up", "scene": "trades:rubble_rights", "after": [3600, 7200], "same": "foreman" }
+      ],
+      "on": {
+        "attacked": "rubble",
+        "killed:foreman": "closed",
+        "killed:crew": "closed",
+        "killed:owner": "closed",
+        "killed:clerk": "closed",
+        "done": "weigh",
+        "timeout": "weigh"
+      }
+    },
+    "docked": {
+      "script": {
+        "clerk": [{ "do": "goto", "to": { "role": "crew" } }, { "do": "say", "line": "docked" }, { "do": "emote", "emote": "point", "s": [2, 3] }],
+        "crew": [{ "do": "emote", "emote": "facepalm" }, { "do": "say", "line": "grumble" }]
+      },
+      "most": 50,
+      "then": [
+        { "do": "set", "name": "rubble", "to": "padded_caught" },
+        { "do": "luck", "by": -1, "s": 1800 },
+        { "do": "rumour", "by": 1 },
+        { "do": "notice", "text": "The clerk found your stone in a plaster skip. The yards will hear who sold it." }
+      ],
+      "on": { "attacked": "rubble", "killed:clerk": "closed", "killed:crew": "closed", "done": "weigh", "timeout": "weigh" }
+    },
+    "weigh": {
+      "script": {
+        "clerk": [{ "do": "goto", "to": "place" }, { "do": "say", "line": "weigh" }, { "do": "emote", "emote": "think", "s": [3, 5] }, { "do": "leave", "pace": "walk" }],
+        "crew": [{ "do": "say", "line": "grumble" }, { "do": "leave", "pace": "walk" }],
+        "foreman": [{ "do": "emote", "emote": "thumbs_up" }, { "do": "leave", "pace": "walk" }],
+        "owner": [{ "do": "emote", "emote": "wave" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [{ "do": "add", "name": "lots_cleared", "by": 1 }]
+    },
+    "rubble": {
+      "script": {
+        "foreman": [{ "do": "say", "line": "rubble" }, { "do": "attack", "target": "player" }, { "do": "leave", "pace": "walk" }],
+        "crew": [{ "do": "hold", "item": "core:pick" }, { "do": "attack", "target": "player" }, { "do": "leave", "pace": "walk" }],
+        "owner": [{ "do": "leave", "pace": "run" }],
+        "clerk": [{ "do": "leave", "pace": "run" }]
+      },
+      "most": 90,
+      "then": [
+        { "do": "set", "name": "rubble", "to": "attacked" },
+        { "do": "menace", "by": 1 }
+      ],
+      "on": { "killed:foreman": "closed", "killed:crew": "closed" }
+    },
+    "closed": {
+      "script": {
+        "clerk": [{ "do": "say", "line": "closed" }, { "do": "leave", "pace": "run" }],
+        "foreman": [{ "do": "say", "line": "closed" }, { "do": "leave", "pace": "walk" }],
+        "crew": [{ "do": "leave", "pace": "run" }],
+        "owner": [{ "do": "leave", "pace": "run" }]
+      },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "yards", "to": "closed" },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 2 },
+        { "do": "luck", "by": -2, "s": 3600 },
+        { "do": "notice", "text": "Clean-up crews talk. For a while their yards will not trade with you, and they turn up where you have been." },
+        { "do": "follow_up", "scene": "trades:rubble_rights", "after": [1800, 3600] }
+      ]
+    }
+  }
+}
