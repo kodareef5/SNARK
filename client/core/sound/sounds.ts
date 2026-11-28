@@ -127,6 +127,8 @@ const CROWD_STEP_STARTS = 6;
 const CROWD_MS = 250;
 /** Milliseconds a looping sound takes to fade in or out. */
 const FADE_MS = 1500;
+/** The shared sounds of things meeting water (splashes.ts), held from the start as the steps are, so the first is not late. */
+const SPLASH_SOUNDS = ["core:body/sound/splash/", "core:surface/sound/land/water", "core:surface/sound/impact/water", "core:ballistic/sound/impact/water", "core:movement/sound/wade", "core:vehicle/sound/splash"];
 /** What is wanted ahead of time (the start set, the music, what the hand and a near vehicle may make) waits until the asset library has nothing coming, or this long after the first frame. */
 const AHEAD_MS = 5000;
 
@@ -196,7 +198,7 @@ export class Sounds {
   /** Whether the asset library has nothing coming, as the app sets it each frame; without one, nothing is. */
   assetsIdle = true;
   private early = true;
-  /** The start set: the interface, the player's own body but its voice, and the shared steps. */
+  /** The start set: the interface, the player's own body but its voice, the shared steps and the shared splashes. */
   private readonly startSet: number[] = [];
   private pinnedSex = "";
   private yaw = NaN;
@@ -259,7 +261,7 @@ export class Sounds {
     const own = `${this.resolver.owners[this.survivor]}/sound/`;
     for (let s = 0; s < this.library.sounds.length; s++) {
       const id = this.library.sounds[s]!.id;
-      if (!id.startsWith(`${own}voice/`) && (id.startsWith("core:ui/") || id.startsWith(own) || id.startsWith("core:surface/sound/step/"))) this.startSet.push(s);
+      if (!id.startsWith(`${own}voice/`) && (id.startsWith("core:ui/") || id.startsWith(own) || id.startsWith("core:surface/sound/step/") || SPLASH_SOUNDS.some((w) => id.startsWith(w)))) this.startSet.push(s);
     }
   }
 

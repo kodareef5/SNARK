@@ -8,6 +8,8 @@ import type { CollisionWorld } from "../../shared/world/collide.ts";
 import type { OwnBody } from "../../client/core/render/scene.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { WATER_HITS, WaterHitRing, WaterHits, type WaterHit } from "../../client/core/water-hits.ts";
+import { BANK_OF, BANK_SAND } from "../../client/core/render/bank.ts";
+import { washDepth } from "../../client/core/render/swash.ts";
 import { AnimState, CUE_DEAD } from "../../shared/anim/pose.ts";
 import { makeHandle } from "../../shared/ids.ts";
 import { MODE_SWIM } from "../../shared/sim/character.ts";
@@ -236,6 +238,29 @@ test("a survivor wading makes a step hit each stride, and none on dry land", () 
       expect(h.dz).toBeCloseTo(1);
     }
   }
+});
+
+test("on a beach a survivor's step splashes only while the wash covers its feet", () => {
+  const { seen, step, hf } = bay(0.1);
+  // Sand rising 1 in 20 out of the sea, the waterline at x = 32.
+  const sand = BANK_OF.indexOf(BANK_SAND);
+  for (let j = 0; j < hf.nz; j++) for (let i = 0; i < hf.nx; i++) {
+    hf.setSample(i, j, (i * hf.cell - 30) / 20);
+    hf.tint[j * hf.nx + i] = sand;
+  }
+  const st = new AnimState();
+  st.grounded = true;
+  st.setMotion(0, 1.4, 0, 0);
+  // Eight centimetres of water at high water, where the wash draws back past the feet now and then.
+  const x = 30.4, walker = { id: 51, kind: "core:survivor", x, y: hf.heightAt(x, 10), z: 10, st };
+  // Thirty seconds at 1.4 m/s: thirty strides.
+  for (let n = 0; n <= 1800; n++) {
+    step(n, [walker]);
+    walker.z += 1.4 * FRAME;
+  }
+  expect(seen.length).toBeGreaterThan(3);
+  expect(seen.length).toBeLessThan(26);
+  for (const h of seen) expect(washDepth(hf, h.x, h.z, h.level, h.at / 1000, Math.hypot(h.x - 40, h.y - 8, h.z - 30))).toBeGreaterThanOrEqual(0.02 - 1e-3);
 });
 
 test("a round crossing the surface is a shot hit; over dry land or far off, none", () => {

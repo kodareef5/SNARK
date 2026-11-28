@@ -179,6 +179,7 @@ export class Details {
   /** A hull's bow sheet and the fan of its rooster tail (details/water.ts), -1 where there are none. */
   private readonly bowSheet: number;
   private readonly tailFan: number;
+  private readonly bowSpray: number;
   muting = false;
   /** The last frame's eye, tier, ground and view, which a burst with no body is thinned by (`burst`). */
   private eyeX = 0;
@@ -219,6 +220,7 @@ export class Details {
     this.libraryWater = Uint8Array.from(this.effects, (e) => (e.id === "core:details/splash_drops" || e.id === "core:details/splash_ring" ? 1 : 0));
     this.bowSheet = this.effectOf("splash/bow");
     this.tailFan = this.effectOf("splash/tail");
+    this.bowSpray = this.effectOf("splash/fan");
     this.pool = new Pool(MAX_DETAILS);
     this.reg = reg;
     this.animOf = animOf;
@@ -576,7 +578,7 @@ export class Details {
       z += (c * mz - s * mx) * h.size;
     }
     this.st.unpack(h.anim, h.cue);
-    footInWater(ring, hf, this.reg, h.id, h.kind, x, z, h.y, h.size, this.st.speed * SPEED_STEP, h.yaw, h.tick, nowMs);
+    footInWater(ring, hf, this.reg, h.id, h.kind, x, z, h.y, h.size, this.st.speed * SPEED_STEP, h.yaw, h.tick, nowMs, Math.hypot(x - this.eyeX, h.y - this.eyeY, z - this.eyeZ));
   }
 
   /** Continuous machinery uses the same art cues and bounded burst/particle/fill budgets as creature details. */
@@ -694,12 +696,15 @@ export class Details {
     const past = speed / v.spec.planingSpeed;
     if (past < BOW_FROM) return;
     const yaw = this.machine.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
-    let nx = rx * side + fx * 0.55, ny = 0.3, nz = rz * side + fz * 0.55;
+    let nx = rx * side + fx * 0.55, ny = 0.5, nz = rz * side + fz * 0.55;
     const l = Math.hypot(nx, ny, nz);
     nx /= l; ny /= l; nz /= l;
     const size = Math.min(2, Math.max(0.6, 0.5 + 0.6 * past)), fast = Math.min(1.7, Math.max(0.5, 0.35 + 0.5 * past)) * (1 + 0.42 * outside);
     const seed = (Math.imul(r.id[i]!, 2654435761) ^ Math.imul(beat, 0x9e3779b1) ^ (side > 0 ? 0x51 : 0xa3)) >>> 0;
-    this.burst(this.bowSheet, x, surface + 0.05, z, nx, ny, nz, seed, size, past > 1.3 ? 3 : past > 0.9 ? 2 : 1, -1, Number.NaN, HULL_SHARE * BURST_SHARE * this.tier.details.fill, fast, 1, size);
+    const most = HULL_SHARE * BURST_SHARE * this.tier.details.fill;
+    this.burst(this.bowSheet, x, surface + 0.12, z, nx, ny, nz, seed, size, past > 1.3 ? 3 : past > 0.9 ? 2 : 1, -1, Number.NaN, most, fast, 1, size);
+    // Spray off the sheet, which shows from every side where a sheet seen edge on does not.
+    if (this.bowSpray >= 0) this.burst(this.bowSpray, x, surface + 0.12, z, nx, ny, nz, seed ^ 0x5a, size, past > 1.3 ? 2 : 1, -1, Number.NaN, most, 0.7 * fast, 1, size);
   }
 
   /** The rooster tail a jet ski or an outboard throws up behind it at speed, from each of its drives. */

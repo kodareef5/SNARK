@@ -240,12 +240,12 @@ test("a torn sheet is a thin film white at its rim, never square, holed more as 
   const ages = [0.3, 0.5, 0.7, 0.9, 1].map((age) => mean(age));
   for (let k = 1; k < ages.length; k++) expect(ages[k]!).toBeLessThan(ages[k - 1]!);
   expect(ages[4]!).toBeLessThan(0.05);
-  // A large splash's sheet is white water: it hides more while young, and tears as a thin one does.
+  // A large splash's sheet is white water: it hides more while young, tears a little later, and is gone by its end too.
   expect(mean(0, 1)).toBeGreaterThan(1.4 * mean(0));
   waterSheet(0, -0.3, 0.3, 0.1, out, 0, 1);
   expect(out[0]!).toBeGreaterThan(0.9);
   expect(out[2]!).toBeGreaterThan(0.95);
-  expect(Math.abs(mean(1, 1) - mean(1))).toBeLessThan(0.01);
+  expect(mean(1, 1)).toBeLessThan(0.05);
   // Two seeds tear two ways.
   const a = [0, 0, 0], b = [0, 0, 0];
   waterSheet(0.2, 0.3, 0.1, 0.5, a);

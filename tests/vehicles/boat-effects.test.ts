@@ -75,7 +75,7 @@ test("damaged outboard smoke follows its steering joint, stops underwater, and b
   expect(details.pool.y[0]).toBeCloseTo(4.01, 4);
   remote.vehicleEngineOn[0] = 0;
   for (let tick = 1; tick <= 300; tick++) { remote.z[0] = 64 + tick / 5; frame(tick); }
-  expect(details.pool.count).toBeLessThanOrEqual(36);
+  expect(details.pool.count).toBeLessThanOrEqual(48);
   const before = details.pool.count; remote.z[0] = 127; frame(600); expect(details.pool.count).toBeLessThanOrEqual(before);
   for (let tick = 601; tick < 645; tick++) frame(tick); expect(details.pool.count).toBe(0);
   remote.y[0] = 0; remote.vehicleEngineOn[0] = 1; frame(650); expect(details.pool.count).toBe(0);

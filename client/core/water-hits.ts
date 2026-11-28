@@ -11,6 +11,7 @@ import { youngScale } from "../../shared/sim/breeding.ts";
 import { MODE_SWIM } from "../../shared/sim/character.ts";
 import type { Heightfield } from "../../shared/world/heightfield.ts";
 import type { AppFrame, FramePart } from "./frame.ts";
+import { washDepth } from "./render/swash.ts";
 import type { Corpse } from "./ragdoll.ts";
 import type { OwnBody } from "./render/scene.ts";
 import type { RemoteSample } from "./session.ts";
@@ -204,13 +205,20 @@ interface Gait {
 }
 const NO_GAIT: Gait = { walker: false, grounded: false, swimming: false, stance: 0 };
 
+/** Whether feet at height `feet` are under water at (x, z) as the beach's wash leaves it (render/swash.ts). */
+function washed(hf: Heightfield, x: number, z: number, level: number, feet: number, sceneMs: number, dist: number): boolean {
+  return hf.heightAt(x, z) + washDepth(hf, x, z, level, sceneMs / 1000, dist) - feet >= WADE_LEAST;
+}
+
 /**
  * A creature's foot came down at (x, z), its body's feet at height `feet` (details.ts, from the occasion `step`): a step
- * hit if the foot is in water no deeper than half its legs. `size` is the body's scale, `across` its speed and `yaw` its way.
+ * hit if the foot is in water no deeper than half its legs, and on a beach only while the wash covers it. `size` is the
+ * body's scale, `across` its speed and `yaw` its way; `dist` is metres from the eye, which the wash fades with.
  */
-export function footInWater(ring: WaterHitRing, hf: Heightfield, reg: Registry, id: number, kind: number, x: number, z: number, feet: number, size: number, across: number, yaw: number, tick: number, sceneMs: number): void {
+export function footInWater(ring: WaterHitRing, hf: Heightfield, reg: Registry, id: number, kind: number, x: number, z: number, feet: number, size: number, across: number, yaw: number, tick: number, sceneMs: number, dist = 0): void {
   const level = hf.waterAt(x, z), under = level - feet;
   if (!Number.isFinite(level) || under < WADE_LEAST || under > reg.bodyHeight[kind]! * size * 0.5 || level - hf.heightAt(x, z) <= MIN_DEPTH) return;
+  if (!washed(hf, x, z, level, feet, sceneMs, dist)) return;
   ring.push("step", x, z, level, sceneMs, tick, Math.max(FOOT, reg.bodyRadius[kind]! * size * CREATURE_FOOT), across * 0.5, across * Math.sin(yaw), across * Math.cos(yaw), id, kind);
 }
 
@@ -403,8 +411,10 @@ export class WaterHits implements FramePart {
     const stride = strideOf(g.stance);
     if (s.stride < stride) return;
     s.stride -= stride;
-    const under = level - y;
-    if (under < WADE_LEAST || under > WADE_MOST || level - this.hf!.heightAt(x, z) <= MIN_DEPTH) return;
+    const under = level - y, hf = this.hf!;
+    if (under < WADE_LEAST || under > WADE_MOST || level - hf.heightAt(x, z) <= MIN_DEPTH) return;
+    // On a beach, only while the wash covers the feet.
+    if (!washed(hf, x, z, level, y, this.sceneMs, Math.hypot(x - this.eyeX, y - this.eyeY, z - this.eyeZ))) return;
     this.ring.push("step", x, z, level, this.sceneMs, tick, FOOT, across * 0.5, vx, vz, s.id, kind);
   }
 

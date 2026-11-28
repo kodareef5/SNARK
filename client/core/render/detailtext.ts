@@ -199,8 +199,11 @@ const LAMP_SHAPE = `vec3 lampOf(vec2 c) {
 /** The colour thin water takes before the light, where it is not white with air, of 1; and the forward scatter's numbers. */
 export const WATER_THIN = [0.55, 0.68, 0.78] as const;
 const SCATTER_BASE = 0.5, SCATTER_WHITE = 0.85, SCATTER_FORWARD = 1.6, SCATTER_POWER = 6;
-/** How a sheet tears with age: holes open where its field is under `a × age - b`, so it holds whole for its first third. */
-const SHEET_TEAR = [1.45, 0.5] as const;
+/**
+ * How a sheet tears with age: holes open where its field is under `a × age - b - c × white`, so it holds whole for its
+ * first third, and white water a while longer.
+ */
+const SHEET_TEAR = [1.45, 0.5, 0.15] as const;
 /** The share of a sheet's half length over which it fades into the water it goes into. */
 export const SHEET_SINK = 0.25;
 /** White spray: the haze between its specks near, and what its mean gains far off, at all white. */
@@ -227,12 +230,12 @@ vec3 sheetOf(vec2 c, float seed, float age, float pixel, float white) {
   float crest = 0.55 + 0.45 * pow(1.0 - abs(sin(3.3 * c.x + 1.7 * s)), 1.5);
   float body = (1.0 - smoothstep(0.72, 1.0, edge)) * (1.0 - smoothstep(crest - 0.15, crest, c.y));
   float field = 0.5 + 0.25 * sin(9.0 * x + 2.2 * sin(3.1 * c.y + s)) + 0.25 * sin(5.3 * c.y - 3.7 * x + 1.3 * sin(7.0 * x - s) + 2.0 * s);
-  float open = ${f(SHEET_TEAR[0])} * age - ${f(SHEET_TEAR[1])};
+  float open = ${f(SHEET_TEAR[0])} * age - ${f(SHEET_TEAR[1])} - ${f(SHEET_TEAR[2])} * white;
   float torn = smoothstep(open - 0.08, open + 0.08, field);
   float bead = mix(1.0, smoothstep(-0.2, 0.6, sin(17.0 * c.y + 5.0 * field + s)), smoothstep(0.55, 0.9, age));
   float foam = max(smoothstep(0.45, 0.85, edge), 1.0 - smoothstep(0.0, 0.2, field - open));
   foam = max(foam, smoothstep(0.03, 0.12, pixel));
-  float thick = white * (1.0 - smoothstep(0.5, 1.0, edge)) * (0.6 + 0.4 * smoothstep(0.7, -0.7, c.y)) * (1.0 - smoothstep(0.35, 0.9, age));
+  float thick = white * (1.0 - smoothstep(0.5, 1.0, edge)) * (0.8 + 0.2 * smoothstep(0.7, -0.7, c.y)) * (1.0 - smoothstep(0.4, 0.95, age));
   foam = max(foam, thick);
   return vec3(body * torn * bead * mix(0.4 + 0.6 * foam, 1.0, thick), 0.0, 0.5 + 0.5 * foam);
 }
@@ -524,13 +527,13 @@ export function waterSheet(x: number, y: number, seed: number, age: number, out:
   const crest = 0.55 + 0.45 * (1 - Math.abs(Math.sin(3.3 * x + 1.7 * s))) ** 1.5;
   const body = (1 - smoothstep(0.72, 1, edge)) * (1 - smoothstep(crest - 0.15, crest, y));
   const field = 0.5 + 0.25 * Math.sin(9 * across + 2.2 * Math.sin(3.1 * y + s)) + 0.25 * Math.sin(5.3 * y - 3.7 * across + 1.3 * Math.sin(7 * across - s) + 2 * s);
-  const open = SHEET_TEAR[0] * age - SHEET_TEAR[1];
+  const open = SHEET_TEAR[0] * age - SHEET_TEAR[1] - SHEET_TEAR[2] * white;
   const torn = smoothstep(open - 0.08, open + 0.08, field);
   const bead = 1 + (smoothstep(-0.2, 0.6, Math.sin(17 * y + 5 * field + s)) - 1) * smoothstep(0.55, 0.9, age);
   // White with air at its rim and beside each tear, a thin film of water between.
   // A sheet a few pixels across is all white water: its film and rim are finer than the eye can tell apart.
   // A thick one (`white`) is white and hides what is behind through its middle and root while young.
-  const thick = white * (1 - smoothstep(0.5, 1, edge)) * (0.6 + 0.4 * smoothstep(0.7, -0.7, y)) * (1 - smoothstep(0.35, 0.9, age));
+  const thick = white * (1 - smoothstep(0.5, 1, edge)) * (0.8 + 0.2 * smoothstep(0.7, -0.7, y)) * (1 - smoothstep(0.4, 0.95, age));
   const foam = Math.max(smoothstep(0.45, 0.85, edge), 1 - smoothstep(0, 0.2, field - open), smoothstep(0.03, 0.12, pixel), thick);
   out[0] = body * torn * bead * (0.4 + 0.6 * foam + (0.6 - 0.6 * foam) * thick);
   out[1] = 0;
