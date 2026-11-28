@@ -89,7 +89,7 @@ import { RIDE_MOMENTS, rideGame, rideScene, type Game, type RideMoment } from ".
 import { orbitScene } from "./snap/orbit.ts";
 import { launcherScene } from "./snap/launcher.ts";
 import { blastSnap } from "./snap/blast.ts";
-import { teleportSnap } from "./snap/teleport.ts";
+import { teleportReal, teleportSnap } from "./snap/teleport.ts";
 import { fireSnap } from "./snap/fires.ts";
 import { HUD_MODES, hudScene, type HudMode } from "./snap/hud.ts";
 import { saddleAsset, saddleMeshes, type Ways } from "../tests/fixtures/saddles.ts";
@@ -1168,7 +1168,8 @@ if (import.meta.main) {
     process.exit(0);
   }
   if (args.includes("--teleport")) {
-    teleportSnap(arg, provingView);
+    if (args.includes("--real")) teleportReal(arg);
+    else teleportSnap(arg, provingView);
     process.exit(0);
   }
   if (args.includes("--fire")) {

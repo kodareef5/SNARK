@@ -3,6 +3,7 @@
 // second, and the beats are put side by side.
 //
 //   bun run snap -- --teleport [--graphics high] [--at -100,-18,-6,-2,0,5,18] [--size 400x300] [--out FILE]
+//   bun run snap -- --teleport --real [--graphics high]   a real trip on a real server (teleportReal)
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -15,6 +16,15 @@ import { TP_BEGIN, TP_GO, TP_LOCK, TP_LOCK_TICKS, TP_LOOK_PAD, teleportMessage }
 import type { ProvingView } from "../snap.ts";
 import { label } from "../snap.ts";
 import { encodePng } from "./png.ts";
+import { Rasterizer } from "./raster.ts";
+import { drawUi } from "./ui.ts";
+import type { FramePacket } from "../../client/core/render/packet.ts";
+import { takeTeleports } from "../../client/core/teleport-load.ts";
+import { corePack } from "../../tests/fixtures/pack.ts";
+import "../../client/core/teleport-late.ts";
+import { goTo, onPad, pad, padCamp, stand } from "../../tests/fixtures/teleport.ts";
+import { pos, put, screen, survivor, tame, type ScreenHarness } from "../../tests/kit/kit.ts";
+import type { ClientSession } from "../../client/core/session.ts";
 
 const AT = 20_000;
 const R = 6;
@@ -136,4 +146,113 @@ export function teleportSnap(arg: (name: string) => string | undefined, provingV
   writeFileSync(out, encodePng(sheet.width, sheet.height, sheet.pixels));
   console.log(out);
   for (const line of sheet.lines) console.log(line);
+}
+
+/**
+ * A real trip on a real server (`bun run snap -- --teleport --real`): ada of Ridge with a tame raptor and a dodo and eve
+ * on pad A, a stranger of another tribe standing on A who stays, pad B 60 m off. Each row is a client's own frame:
+ * a watcher beside A, one beside B, and eve, who goes. Each beat is taken when that client shows it.
+ */
+export function teleportReal(arg: (name: string) => string | undefined): void {
+  const [w, h] = (arg("size") ?? "400x300").split("x").map(Number) as [number, number];
+  const tier = (arg("graphics") ?? "high") as "high";
+  const moments = (arg("at") ?? "-100,-18,-6,-2,0,5,18").split(",").map(Number);
+  const c = padCamp({ tribe: "Ridge", god: true });
+  const H = c.h as ScreenHarness, ada = c.ada;
+  // Every frame of every client's screen hands its uploads to that client's rasterizer, from its first.
+  const rasters = new Map<ClientSession, Rasterizer>();
+  const run = H.run.bind(H);
+  H.run = (ms, eachFrame) => run(ms, (now) => {
+    for (const [s, view] of H.screens) {
+      if (!view.packet || !s.world) continue;
+      let r = rasters.get(s);
+      if (!r) rasters.set(s, (r = new Rasterizer(w, h, corePack(), s.world.hf)));
+      uploadOnly(r, view.packet);
+    }
+    eachFrame?.(now);
+  });
+  const a = pad(H, ada, c.at), b = pad(H, ada, { x: c.at.x + 60, z: c.at.z });
+  const A = onPad(H, a), B = onPad(H, b);
+  // Back by A, so eve joins her tribe there.
+  put(H, ada, { x: A.x, z: A.z - 14 });
+  const eve = survivor(H, "eve", { tribe: "Ridge", screen: true, god: true, at: { x: A.x, z: A.z - 15 } });
+  const bea = survivor(H, "bea", { tribe: "Other", god: true, at: { x: A.x + 30, z: A.z - 30 } });
+  tame(H, ada, "raptor", { at: onPad(H, a, 3.5, 2) });
+  tame(H, ada, "dodo", { at: onPad(H, a, -3, 3) });
+  stand(H, ada, a, 1, -1);
+  stand(H, eve, a, -1.5, 0.5);
+  stand(H, bea, a, 5, -4);
+  const watchA = survivor(H, "wat", { screen: true, god: true, at: { x: A.x - 8, z: A.z - 15 } });
+  const watchB = survivor(H, "wes", { screen: true, god: true, at: { x: B.x - 8, z: B.z - 15 } });
+  const rows = [
+    { name: "a watcher beside pad A", s: watchA, at: A, eye: true },
+    { name: "a watcher beside pad B", s: watchB, at: B, eye: true },
+    { name: "eve, who goes", s: eve, at: null, eye: false },
+  ];
+  for (const r of rows) {
+    const view = screen(H, r.s);
+    view.width = w;
+    view.height = h;
+    view.app.ui.settings.tier = tier;
+    view.app.ui.settings.steady = false;
+    // The watchers look from the eye; eve from behind, so her own body is seen go.
+    view.app.ui.settings.thirdPerson = !r.eye;
+    view.app.view.thirdPerson = !r.eye;
+  }
+  const aim = (): void => {
+    for (const r of rows) {
+      if (!r.at) continue;
+      const p = pos(H, r.s), ctl = screen(H, r.s).app.controls;
+      ctl.yaw = Math.atan2(r.at.x - p.x, r.at.z - p.z);
+      ctl.pitch = Math.atan2(r.at.y + 1.2 - (p.y + 1.6), Math.hypot(r.at.x - p.x, r.at.z - p.z));
+    }
+    // Eve looks across the pad toward where she will stand, and keeps her look as she goes.
+    const e = screen(H, eve).app.controls;
+    e.yaw = 0.35;
+    e.pitch = -0.12;
+  };
+  const each = (): void => aim();
+  H.run(1500, each);
+  takeTeleports(ada);
+  const code = goTo(H, ada, a);
+  const begin = takeTeleports(ada).find((m) => m.op === TP_BEGIN);
+  if (!begin) throw new Error(`no teleport began (${code})`);
+  const T = begin.at;
+  const [W, Hh] = [w * moments.length, h * rows.length];
+  const pixels = new Uint8ClampedArray(W * Hh * 4);
+  const lines: string[] = [];
+  const next = rows.map(() => 0);
+  for (let guard = 0; guard < 4000 && next.some((n) => n < moments.length); guard++) {
+    H.run(1000 / 60, each);
+    rows.forEach((r, k) => {
+      if (next[k]! >= moments.length) return;
+      const u = moments[next[k]!]!, s = r.s, view = screen(H, s);
+      const shown = r.eye ? s.shown : s.renderClock;
+      if (shown < T + u || !view.packet) return;
+      const raster = rasters.get(s)!;
+      raster.render(view.packet);
+      drawUi(raster.color, w, h, view.app.ui.frame);
+      const col = next[k]!++;
+      for (let py = 0; py < h; py++) pixels.set(raster.color.subarray(py * w * 4, (py + 1) * w * 4), ((k * h + py) * W + col * w) * 4);
+      label(pixels, W, u === 0 ? "T" : u < 0 ? `T${u}` : `T+${u}`, col * w + 6, k * h + 6);
+      const pass = view.app.scene?.teleportPass;
+      lines.push(`${r.name} T${u >= 0 ? "+" : ""}${u} (shown ${shown.toFixed(1)}): ${pass?.cards.count ?? 0} cards, ${pass?.particles ?? 0} particles, ${pass?.gems ?? 0} flashes, ${view.packet.drawCount} draws`);
+    });
+  }
+  rows.forEach((r, k) => label(pixels, W, `${r.name}, ${tier}`, 6, (k + 1) * h - 22));
+  const out = resolve(arg("out") ?? `var/teleport/real-${tier}.png`);
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, encodePng(W, Hh, pixels));
+  console.log(out);
+  console.log(`moved ${H.host.teleports.moved}, bodies ${H.host.teleports.bodies}, last ${JSON.stringify(H.host.teleports.last)}`);
+  for (const line of lines) console.log(line);
+}
+
+/** Takes a frame's uploads into the rasterizer without drawing it, as snap's settle does. */
+function uploadOnly(raster: Rasterizer, packet: FramePacket): void {
+  if (!(packet.uploads.length + packet.drops.length + packet.assetUploads.length + packet.assetDrops.length + packet.texUploads.length + packet.texDrops.length)) return;
+  const counts = [packet.drawCount, packet.tileCount, packet.casterCount, packet.cascadeCount] as const;
+  packet.drawCount = packet.tileCount = packet.casterCount = packet.cascadeCount = 0;
+  raster.render(packet);
+  [packet.drawCount, packet.tileCount, packet.casterCount, packet.cascadeCount] = counts;
 }

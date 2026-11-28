@@ -58,6 +58,8 @@ const CHARGE = eventIndex("teleport.charge");
 const GO = eventIndex("teleport.go");
 const CANCEL = eventIndex("teleport.cancel");
 
+/** Ticks the leaving half of the show plays before a survivor goes to another server. */
+export const TRAVEL_SHOW_TICKS = 45;
 /** Metres from either pad within which a session is told of a teleport. */
 export const TELL_RANGE = 600;
 /** Metres round the far pad whose chunks a traveller is sent ahead, nearest first. */

@@ -32,11 +32,19 @@ export interface TeleportCode {
   build(f: UiFrame, m: HudModel, at: HudLayout): void;
 }
 
-export const TELEPORT_CODE: { code: TeleportCode | null } = { code: null };
+/** Makes one app's show, once teleport-late.ts has come; each app keeps its own. */
+export const TELEPORT_CODE: { make: (() => TeleportCode) | null } = { make: null };
+
+/** The HUD's hold on this app's show, which the part sets. */
+export interface TeleportModel {
+  teleport: TeleportCode | null;
+}
 
 export class TeleportPart implements FramePart {
   /** Whether the code was asked for, which it is once the session is told of a teleport. */
   asked = false;
+  /** This app's show, made once its code has come. */
+  code: TeleportCode | null = null;
   private readonly sounds: () => Sounds | null;
 
   /** `sounds` gives the app's sounds, or null while it has none. */
@@ -50,14 +58,19 @@ export class TeleportPart implements FramePart {
       this.asked = true;
       askTeleports().catch(() => (this.asked = false));
     }
-    TELEPORT_CODE.code?.step(f, this.sounds());
+    const make = TELEPORT_CODE.make;
+    if (!make) return;
+    const code = (this.code ??= make());
+    (f.hud as HudModel & TeleportModel).teleport = code;
+    code.step(f, this.sounds());
   }
 }
 
-export const TELEPORT_WIDGET: HudWidget = {
+export const TELEPORT_WIDGET: HudWidget<TeleportModel> = {
   name: "teleport",
   bands: [band(KEY_TELEPORT, TELEPORT_KEYS)],
+  make: () => ({ teleport: null }),
   build(f, m, at) {
-    TELEPORT_CODE.code?.build(f, m, at);
+    m.teleport?.build(f, m, at);
   },
 };

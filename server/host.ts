@@ -20,9 +20,7 @@ import { Rng } from "../shared/rng.ts";
 import { Genome } from "../shared/sim/genome.ts";
 import { Build } from "./build.ts";
 import { Devices } from "./devices.ts";
-import { Teleports } from "./teleport.ts";
-/** Ticks the leaving half of the show plays before a survivor goes to another server. */
-const TRAVEL_SHOW_TICKS = 45;
+import { TRAVEL_SHOW_TICKS, Teleports } from "./teleport.ts";
 import { FIELD_BAR_IN } from "../shared/sim/field-flags.ts";
 import { Plans } from "./plans.ts";
 import { PINS_SAVE_TICKS, Pins } from "./pins.ts";

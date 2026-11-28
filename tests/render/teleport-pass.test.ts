@@ -77,7 +77,7 @@ function draws(view: ProvingView, pass: TeleportPass, t: number): { with: number
 }
 
 test("the show's code hands itself to the first frame's part", () => {
-  expect(TELEPORT_CODE.code).not.toBeNull();
+  expect(TELEPORT_CODE.make?.()).toBeDefined();
 });
 
 test("each end takes at most 4 draws and its tier's particles, one teleport and four", () => {

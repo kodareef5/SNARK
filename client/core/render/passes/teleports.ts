@@ -40,7 +40,7 @@ const CYAN = 0x62e6ff;
 const WHITE = 0xf2fbff;
 const COOL = 0x2a5cff;
 const VIOLET = 0xa86bff;
-const DUST = 0xa89f8c;
+const DUST = 0xcfc5b0;
 const TAU = Math.PI * 2;
 
 /** An sRGB colour as a card's word: red in the low byte. */

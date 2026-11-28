@@ -4,4 +4,4 @@
 import { TELEPORT_CODE } from "./teleport/part.ts";
 import { TeleportView } from "./teleport/view.ts";
 
-TELEPORT_CODE.code = new TeleportView();
+TELEPORT_CODE.make = () => new TeleportView();

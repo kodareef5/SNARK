@@ -102,7 +102,7 @@ export class TeleportView implements TeleportCode, TeleportShown {
     if (t.edge > 0.01) {
       const n = f.add(KEY_TELEPORT, K_PANEL, 0, 0, W, H, S_VIGNETTE);
       n.tint = EDGE_TINT;
-      n.alpha = 0.85 * t.edge;
+      n.alpha = 0.7 * t.edge;
     }
     if (t.field > 0.01) {
       const n = f.add(KEY_TELEPORT + 1, K_PANEL, 0, 0, W, H, S_DARK);

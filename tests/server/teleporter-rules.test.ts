@@ -7,7 +7,10 @@ import { BTN_PRIMARY } from "../../shared/sim/character.ts";
 import { CMD_STRUCT, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol.ts";
 import { STRUCT_LIGHT } from "../../shared/world/upkeep.ts";
 import { setDown, useDevice } from "../fixtures/device-kinds.ts";
-import { PIECE, goTo, onPad, pad, padCamp, stand } from "../fixtures/teleport.ts";
+import { ACT_PUBLIC, PIECE, destinations, goTo, onPad, pad, padCamp, panelOf, stand } from "../fixtures/teleport.ts";
+import { takeTeleports } from "../../client/core/teleport-load.ts";
+import { TP_BEGIN } from "../../shared/net/teleport.ts";
+import { OPERATOR } from "../../server/acts.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { camp, creature, look, pos, press, put, send, survivor, tame, until, vehicle } from "../kit/kit.ts";
 
@@ -144,4 +147,55 @@ test("with ModulesOff=teleporter a pad is a plain piece that keeps its cylinder 
   expect(useDevice(h, ada, a, 0)).toBe(RESULT_INVALID);
   put(h, ada, { x: at.x + 6.2, z: at.z + 9.6 + 3 });
   expect(() => setDown(h, ada, "core:piece_mortar", 0, -3)).toThrow("code 3");
+});
+
+test("BubbleDuration sets the charge; a vehicle stays even with AllowTeleportingVehicles", () => {
+  const { h, ada, at } = padCamp({ rules: { BubbleDuration: 2, AllowTeleportingVehicles: true } });
+  const a = pad(h, ada, at);
+  pad(h, ada, { x: at.x + 60, z: at.z });
+  stand(h, ada, a, 0, -8);
+  const car = vehicle(h, ada, "compact", { at: onPad(h, a, 4, 2), yaw: 0 });
+  takeTeleports(ada);
+  expect(goTo(h, ada, a)).toBe(RESULT_OK);
+  expect(takeTeleports(ada).find((m) => m.op === TP_BEGIN)!.charge).toBe(60);
+  h.run(2500);
+  expect(moved(h)).toBe(1);
+  expect(pos(h, car.e).x).toBeLessThan(at.x + 20);
+});
+
+test("a public pad takes strangers only with TeleportOthersOnPublicPads; AllowPublicTeleporters off makes none", () => {
+  for (const others of [false, true]) {
+    const { h, ada, at } = padCamp({ tribe: "Reds", rules: { TeleportOthersOnPublicPads: others } });
+    const a = pad(h, ada, at);
+    pad(h, ada, { x: at.x + 60, z: at.z });
+    stand(h, ada, a, 0, -6);
+    expect(useDevice(h, ada, a, ACT_PUBLIC, 1)).toBe(RESULT_OK);
+    const bob = survivor(h, "bob", { tribe: "Blues" });
+    stand(h, bob, a, 4, 4);
+    expect(goTo(h, ada, a)).toBe(RESULT_OK);
+    h.run(4500);
+    expect(pos(h, bob).x > at.x + 50, String(others)).toBe(others);
+  }
+  const { h, ada, at } = padCamp({ rules: { AllowPublicTeleporters: false } });
+  const a = pad(h, ada, at);
+  stand(h, ada, a);
+  useDevice(h, ada, a, ACT_PUBLIC, 1);
+  h.run(100);
+  expect(ada.log.at(-1)?.text).toBe("This server has no public pads.");
+});
+
+test("Teleporter.admin.seeall lists every pad only while AdminsSeeAllTeleporters is on", () => {
+  for (const all of [true, false]) {
+    const { h, ada, at } = padCamp({ tribe: "Reds", rules: { AdminsSeeAllTeleporters: all } });
+    const a = pad(h, ada, at);
+    stand(h, ada, a, 0, -6);
+    expect(useDevice(h, ada, a, ACT_PUBLIC, 1)).toBe(RESULT_OK);
+    pad(h, ada, { x: at.x + 60, z: at.z });
+    expect(h.host.changePermissions(OPERATOR, { op: "grant", group: "Default", permission: "Teleporter.admin.seeall" })).toBe("");
+    const bob = survivor(h, "bob", { tribe: "Blues" });
+    stand(h, bob, a);
+    useDevice(h, bob, a, 0);
+    h.run(200);
+    expect(destinations(panelOf(bob)).length, String(all)).toBe(all ? 1 : 0);
+  }
 });
