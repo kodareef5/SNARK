@@ -697,7 +697,7 @@ export class Details {
     let nx = -fx * 0.7, ny = 0.72, nz = -fz * 0.7;
     const l = Math.hypot(nx, ny, nz);
     nx /= l; ny /= l; nz /= l;
-    const fast = Math.min(2.2, Math.max(0.6, speed / 12));
+    const fast = Math.min(2.6, Math.max(0.8, speed / 7));
     boatDrives(v.spec).forEach((drive, k) => {
       const at = drive.propeller.at;
       this.emitter[0] = at[0]; this.emitter[1] = at[1]; this.emitter[2] = at[2];
@@ -705,7 +705,10 @@ export class Details {
       const x = this.emitter[0]!, z = this.emitter[2]!, surface = hf.waterAt(x, z);
       if (!Number.isFinite(surface) || surface <= hf.heightAt(x, z) + 0.1 || Math.abs(this.emitter[1]! - surface) > 0.8) return;
       const seed = (Math.imul(r.id[i]!, 2654435761) ^ Math.imul(beat, 0x85ebca6b) ^ (k + 1)) >>> 0;
-      this.burst(this.tailFan, x, surface + 0.05, z, nx, ny, nz, seed, Math.min(1.6, fast), past > 1.5 ? 3 : 2, -1, Number.NaN, HULL_SHARE * BURST_SHARE * this.tier!.details.fill, fast, 1, Math.min(1.6, fast));
+      const most = HULL_SHARE * BURST_SHARE * this.tier!.details.fill;
+      this.burst(this.tailFan, x, surface + 0.05, z, nx, ny, nz, seed, Math.min(1.6, fast), past > 1.5 ? 4 : 3, -1, Number.NaN, most, fast, 1, Math.min(1.6, fast));
+      // Its core: a sheet thrown up and back along it.
+      if (this.bowSheet >= 0) this.burst(this.bowSheet, x, surface + 0.05, z, nx, ny, nz, seed ^ 0x3c, 1, 1, -1, Number.NaN, most, 1.2 * fast, 1.2, Math.min(1.6, fast));
     });
   }
 

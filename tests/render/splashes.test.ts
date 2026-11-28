@@ -204,10 +204,15 @@ test("the water's sheets and sprays are written with their seed and age, and non
   }
 });
 
-test("a torn sheet is full in its middle, never square, holed more as it ages, and gone by its end", () => {
+test("a torn sheet is a thin film white at its rim, never square, holed more as it ages, and gone by its end", () => {
   const out = [0, 0, 0];
   waterSheet(0, 0, 0.3, 0, out);
-  expect(out[0]).toBeGreaterThan(0.8);
+  const middle = [...out];
+  expect(middle[0]).toBeGreaterThan(0.4);
+  waterSheet(0.72, 0, 0.3, 0, out);
+  // Near its rim it is whiter with air, and shows more.
+  expect(out[2]).toBeGreaterThan(middle[2]!);
+  expect(out[0]).toBeGreaterThan(middle[0]!);
   for (const [x, y] of [[0.95, 0.95], [-0.95, 0.95], [0.95, -0.95], [-0.95, -0.95], [0, 1], [1, 0]]) {
     waterSheet(x!, y!, 0.3, 0, out);
     expect(out[0]).toBeLessThan(0.05);

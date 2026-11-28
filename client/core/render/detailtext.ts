@@ -214,15 +214,17 @@ const WATER_GLSL = `uint waterHash(uint x) {
 }
 vec3 sheetOf(vec2 c, float seed, float age) {
   float s = 6.2831853 * seed;
-  float w = sqrt(max(0.0, 1.0 - c.y * c.y)) * (0.78 + 0.14 * sin(4.7 * c.y + s) + 0.08 * sin(11.3 * c.y - 2.0 * s));
-  float x = c.x + 0.16 * sin(2.9 * c.y + 1.3 * s);
+  float y2 = c.y * c.y;
+  float w = sqrt(max(0.0, 1.0 - y2 * y2)) * (0.8 + 0.12 * sin(4.7 * c.y + s) + 0.08 * sin(11.3 * c.y - 2.0 * s));
+  float x = c.x + 0.14 * sin(2.9 * c.y + 1.3 * s);
   float edge = abs(x) / max(w, 0.001);
-  float body = 1.0 - smoothstep(0.62, 1.0, edge);
-  float field = 0.5 + 0.5 * sin(9.0 * x + 2.2 * sin(3.1 * c.y + s)) * cos(4.3 * c.y - 1.9 * x + 2.0 * s);
-  float open = 1.25 * age - 0.2;
-  float torn = smoothstep(open - 0.1, open + 0.1, field);
+  float body = 1.0 - smoothstep(0.72, 1.0, edge);
+  float field = 0.5 + 0.25 * sin(9.0 * x + 2.2 * sin(3.1 * c.y + s)) + 0.25 * sin(5.3 * c.y - 3.7 * x + 1.3 * sin(7.0 * x - s) + 2.0 * s);
+  float open = 1.25 * age - 0.3;
+  float torn = smoothstep(open - 0.08, open + 0.08, field);
   float bead = mix(1.0, smoothstep(-0.2, 0.6, sin(17.0 * c.y + 5.0 * field + s)), smoothstep(0.55, 0.9, age));
-  return vec3(body * torn * bead, 0.0, 0.8 + 0.2 * (1.0 - min(edge, 1.0)) * (1.0 - age));
+  float foam = max(smoothstep(0.45, 0.85, edge), 1.0 - smoothstep(0.0, 0.2, field - open));
+  return vec3(body * torn * bead * (0.45 + 0.55 * foam), 0.0, 0.5 + 0.5 * foam);
 }
 vec3 sprayOf(vec2 c, float seed, float age, float cells, float pixel) {
   vec2 p = clamp(c * 0.5 + 0.5, 0.0, 0.9999) * cells;
@@ -494,23 +496,26 @@ const smoothstep = (a: number, b: number, v: number): number => {
 };
 
 /**
- * A torn sheet of water at corner (x, y) of its card, `y` along the way it flies: full in its middle and thinning to its
- * ragged ends, holed along its length as `age` (0 to 1) goes, the holes opening into threads and the threads beading
- * into drops, until little is left. Alpha, 0, and how white it is with air. Twin of sheetOf in the detail shaders.
+ * A torn sheet of water at corner (x, y) of its card, `y` along the way it flies: a thin film, white with air at its
+ * ragged rim, holed as `age` (0 to 1) goes, each hole's lip white, the holes opening into threads and the threads
+ * beading into drops, until little is left. Alpha, 0, and how white it is with air. Twin of sheetOf in the detail shaders.
  */
 export function waterSheet(x: number, y: number, seed: number, age: number, out: Float64Array | number[]): void {
   const s = 6.2831853 * seed;
-  const w = Math.sqrt(Math.max(0, 1 - y * y)) * (0.78 + 0.14 * Math.sin(4.7 * y + s) + 0.08 * Math.sin(11.3 * y - 2 * s));
-  const across = x + 0.16 * Math.sin(2.9 * y + 1.3 * s);
+  const y2 = y * y;
+  const w = Math.sqrt(Math.max(0, 1 - y2 * y2)) * (0.8 + 0.12 * Math.sin(4.7 * y + s) + 0.08 * Math.sin(11.3 * y - 2 * s));
+  const across = x + 0.14 * Math.sin(2.9 * y + 1.3 * s);
   const edge = Math.abs(across) / Math.max(w, 0.001);
-  const body = 1 - smoothstep(0.62, 1, edge);
-  const field = 0.5 + 0.5 * Math.sin(9 * across + 2.2 * Math.sin(3.1 * y + s)) * Math.cos(4.3 * y - 1.9 * across + 2 * s);
-  const open = 1.25 * age - 0.2;
-  const torn = smoothstep(open - 0.1, open + 0.1, field);
+  const body = 1 - smoothstep(0.72, 1, edge);
+  const field = 0.5 + 0.25 * Math.sin(9 * across + 2.2 * Math.sin(3.1 * y + s)) + 0.25 * Math.sin(5.3 * y - 3.7 * across + 1.3 * Math.sin(7 * across - s) + 2 * s);
+  const open = 1.25 * age - 0.3;
+  const torn = smoothstep(open - 0.08, open + 0.08, field);
   const bead = 1 + (smoothstep(-0.2, 0.6, Math.sin(17 * y + 5 * field + s)) - 1) * smoothstep(0.55, 0.9, age);
-  out[0] = body * torn * bead;
+  // White with air at its rim and beside each tear, a thin film of water between.
+  const foam = Math.max(smoothstep(0.45, 0.85, edge), 1 - smoothstep(0, 0.2, field - open));
+  out[0] = body * torn * bead * (0.45 + 0.55 * foam);
   out[1] = 0;
-  out[2] = 0.8 + 0.2 * (1 - Math.min(edge, 1)) * (1 - age);
+  out[2] = 0.5 + 0.5 * foam;
 }
 
 /**

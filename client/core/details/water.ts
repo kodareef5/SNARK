@@ -23,17 +23,17 @@ export function splashEffects(pictures: readonly DetailPicture[]): DetailEffect[
   const drop = Math.max(0, pictures.findIndex((p) => p.flat === FLAT_SHAPES.indexOf("drop")));
   const ripple = Math.max(0, pictures.findIndex((p) => p.flat === FLAT_SHAPES.indexOf("ring")));
   const of = (id: SplashPart, picture: number, raw: Record<string, unknown>): DetailEffect => effectOf(`splash/${id}`, { ...raw, pictures: [String(picture)] }, Number);
-  const sheet = { water: "sheet", face: "streak", pass: "blend", colour: WATER, vary: 0.04, gravity: 1, settle: 0.01, opacity: 0.88 };
+  const sheet = { water: "sheet", face: "streak", pass: "blend", colour: WATER, vary: 0.04, gravity: 1, settle: 0.01, opacity: 0.95 };
   const spray = { water: "spray", face: "camera", pass: "blend", colour: WATER, vary: 0.05, gravity: 1, settle: 0.01, opacity: 0.92, flutter: { turn: 0.8 } };
   return [
     // Thrown out low and fast at once, as the body goes in.
-    of("entry", drop, { ...sheet, shape: { ring: 0.4 }, speed: [3.2, 5], up: 0.3, size: [0.3, 0.5], aspect: 0.5, life: [0.32, 0.5], fade: 0.12, drag: 1.4, reach: 90 }),
+    of("entry", drop, { ...sheet, shape: { ring: 0.4 }, speed: [3.2, 5], up: 0.3, size: [0.35, 0.55], aspect: 0.75, life: [0.32, 0.5], fade: 0.12, drag: 1.4, reach: 90 }),
     // The crown: a ring of sheets standing up round the hole, and the drops its rim breaks into.
-    of("crown", drop, { ...sheet, shape: { ring: 0.45 }, speed: [2.6, 3.6], up: 0.84, size: [0.35, 0.55], aspect: 0.6, life: [0.55, 0.8], fade: 0.2, drag: 0.7, reach: 120 }),
+    of("crown", drop, { ...sheet, shape: { ring: 0.5 }, speed: [2.6, 3.6], up: 0.84, size: [0.45, 0.7], aspect: 0.9, life: [0.55, 0.8], fade: 0.2, drag: 0.7, reach: 120 }),
     of("rim", drop, { ...spray, shape: { ring: 0.5 }, speed: [2.8, 4.2], up: 0.78, size: [0.22, 0.34], grow: 1.3, life: [0.6, 0.9], fade: 0.2, drag: 0.6, specks: 0.05, reach: 90 }),
     // The jet that rises as the hole closes, narrow, and the curtain it falls back as.
-    of("column", drop, { ...sheet, shape: { disc: 0.06 }, speed: [5.2, 6.8], up: 0.97, size: [0.5, 0.8], aspect: 0.32, life: [0.9, 1.25], fade: 0.3, drag: 0.4, reach: 160 }),
-    of("curtain", drop, { ...spray, shape: { disc: 0.25 }, speed: [2.4, 4.6], up: 0.9, size: [0.35, 0.6], grow: 1.6, life: [1, 1.5], fade: 0.4, drag: 0.9, specks: 0.05, reach: 160 }),
+    of("column", drop, { ...sheet, shape: { disc: 0.08 }, speed: [5.6, 7.4], up: 0.97, size: [0.7, 1.1], aspect: 0.42, life: [0.95, 1.35], fade: 0.3, drag: 0.3, reach: 160 }),
+    of("curtain", drop, { ...spray, shape: { disc: 0.25 }, speed: [2.4, 4.6], up: 0.9, size: [0.45, 0.75], grow: 1.6, life: [1, 1.5], fade: 0.4, drag: 0.9, specks: 0.05, reach: 160 }),
     // Clear drops, a few millimetres across whatever threw them.
     of("drops", drop, { shape: { ring: 0.3 }, speed: [2, 4], up: 0.8, size: [0.02, 0.045], life: [0.6, 1.1], fade: 0.08, drag: 0.4, gravity: 1, settle: 0.02, colour: [214, 228, 236], vary: 0.04, face: "camera", pass: "blend", reach: 50 }),
     // Fine drops the wind takes, thin and soon gone, so they hide no one for long.

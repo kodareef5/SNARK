@@ -24,7 +24,7 @@ export const MAX_DUE = 128;
  */
 export const RIM_AFTER = 0.8, MIST_AFTER = 0.8, COLUMN_AFTER = 1.6, CURTAIN_AFTER = 1.8;
 /** A plunge's share of the tier's particles for a burst, by part. They sum under 1, with room for a ring. */
-const PLUNGE: Partial<Record<SplashPart, number>> = { entry: 0.12, crown: 0.14, rim: 0.12, column: 0.12, curtain: 0.14, drops: 0.22, mist: 0.06 };
+const PLUNGE: Partial<Record<SplashPart, number>> = { entry: 0.12, crown: 0.16, rim: 0.12, column: 0.14, curtain: 0.14, drops: 0.18, mist: 0.06 };
 /** Each part's share of what bursts may fill of the screen: the crown and the column most, so they are kept when it is full. */
 const FILL: Partial<Record<SplashPart, number>> = { entry: 0.12, crown: 0.22, rim: 0.1, column: 0.22, curtain: 0.14, drops: 0.05, mist: 0.1, ring: 0.05, fan: 0.15, jet: 0.05 };
 /** The least size and speed in for a plunge to leave mist, and the longest its mist may last over its own life. */

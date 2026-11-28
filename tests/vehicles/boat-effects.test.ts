@@ -127,7 +127,9 @@ test("a planing hull throws a low bow sheet out to each side and a rooster tail 
     const { details, remote, frame } = fixture(); frame(0);
     remote.z[0] = 64 + step; frame(4);
     const bow = details.effectOf("splash/bow"), fan = details.effectOf("splash/fan"), pool = details.pool;
-    const sheets = [...Array(pool.count).keys()].filter((i) => pool.effect[i] === bow), tail = [...Array(pool.count).keys()].filter((i) => pool.effect[i] === fan);
+    // The bow's sheets at the spray sockets to each side; the tail's from the drive on the middle line, with its own sheet.
+    const sheets = [...Array(pool.count).keys()].filter((i) => pool.effect[i] === bow && Math.abs(pool.x[i]! - 64) > 0.5);
+    const tail = [...Array(pool.count).keys()].filter((i) => pool.effect[i] === fan || (pool.effect[i] === bow && Math.abs(pool.x[i]! - 64) <= 0.5));
     return { pool, sheets, tail };
   };
   // 2.5 m in four ticks is near 19 m/s, past twice the boat's planing speed of 8.
