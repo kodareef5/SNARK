@@ -3,7 +3,7 @@
 import { expect, test } from "bun:test";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
 import { PIECE, goTo, onPad, pad, padCamp, stand } from "../fixtures/teleport.ts";
-import { pos, walk } from "../kit/kit.ts";
+import { pos, put, walk } from "../kit/kit.ts";
 
 test("an arrival just past a wall field's shell does not end inside it", () => {
   // Two pads only: six in the pack weigh her down too much to walk.
@@ -43,4 +43,22 @@ test("a survivor held in an arena does not teleport out of it", () => {
   expect(goTo(h, ada, a)).toBe(RESULT_OK);
   h.run(5000);
   expect(Math.hypot(pos(h, ada).x - mid.x, pos(h, ada).z - mid.z)).toBeLessThan(30);
+});
+
+test("a survivor who may walk into a sealed field may arrive on a pad inside it", () => {
+  const { h, ada, at } = padCamp({ items: { [PIECE]: 2 } });
+  const a = pad(h, ada, at);
+  const b = pad(h, ada, { x: at.x + 80, z: at.z });
+  const mid = onPad(h, b);
+  // A sealed field over the far pad: only those holding Fields.Enter cross it, and Ada is given it.
+  expect(h.say(ada, `field add ${mid.x} ${mid.y} ${mid.z} 20 sealed`)[0]).toContain("raised");
+  expect(["Permissions.AddGroup Wardens", "Permissions.Grant Wardens Fields.Enter", "Permissions.Add ada Wardens"].map((line) => String(h.host.exec(line)).split(" ")[0])).toEqual(["made", "Wardens", "ada"]);
+  h.run(1000);
+  put(h, ada, { x: mid.x, z: mid.z - 26 });
+  expect(walk(h, ada, { x: mid.x, z: mid.z - 6 }, 8)).toBe(true);
+  stand(h, ada, a);
+  expect(goTo(h, ada, a)).toBe(RESULT_OK);
+  h.run(5000);
+  expect(ada.log.map((l) => l.text)).not.toContain("The teleport stopped: the far pad has no room for you.");
+  expect(Math.hypot(pos(h, ada).x - mid.x, pos(h, ada).z - mid.z)).toBeLessThan(12);
 });
