@@ -2,7 +2,6 @@
 // across and a unit up for a crown, the same closed at its top for a column, and a strip for a hull's bow sheet. The
 // splash program shapes them from each instance's age, and reads a tube vertex's colour byte as where it is round it.
 
-import { CARD_MESH } from "../../client/core/render/splash-flipbook.ts";
 import { SPLASH_MESHES, SPLASH_TURN } from "../../client/core/render/splash-meshes.ts";
 import type { SourceLod, SourceMesh } from "./write.ts";
 
@@ -59,9 +58,4 @@ export function splashMeshes(): SourceMesh[] {
     // 78, 28 and 8 triangles.
     { id: ribbon, lods: [strip(14, 4, 0), strip(8, 3, 0.03), strip(5, 2, 0.08)] },
   ];
-}
-
-/** A baked splash's card (client/core/render/splash-flipbook.ts): the unit square, x across and y up. */
-export function cardMeshes(): SourceMesh[] {
-  return [{ id: CARD_MESH, lods: [strip(2, 2, 0)] }];
 }
