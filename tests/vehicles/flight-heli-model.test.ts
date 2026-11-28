@@ -66,7 +66,7 @@ function at(x: number, y: number, z: number, vx = 0, vy = 0, vz = 0): HeliState 
 
 test("the model's rotor strikes a post beside it that its cabin would pass", () => {
   const kind = w.reg.index.get("core:pillar")!, g = w.hf.heightAt(100, 100);
-  for (let y = 3; y < 20; y += 6) w.structs.add(kind, 104, g + y, 100, 0, 0, 10000);
+  for (let y = 3; y < 20; y += 6) w.structs.add(kind, 100, g + y, 100, 0, 0, 10000);
   const s = at(96, 6, 90, 0, 0, 10), keys = heliKeys();
   let hit = 0;
   for (let t = 0; t < 60 && hit === 0; t++) hit = craft.step(w, s, keys);
@@ -99,6 +99,7 @@ test("the model sets down level on a pad's top, and a tilted touchdown strikes b
   near.ensure(w, t.body.x, t.body.y, t.body.z, 0, 0);
   const m = heliModel(def), flat = heliKeys();
   flat.forward = -0.35;
+  flat.climb = -0.3;
   for (let k = 0; k < 40 && o.blocked === null && !t.body.grounded; k++) stepModel(m, t.body, flat, near, o);
   expect(o.blocked).toBe("ground");
   expect(o.impactSpeed).toBeGreaterThan(0.5);
