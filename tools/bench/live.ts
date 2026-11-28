@@ -115,7 +115,8 @@ try {
       console.log(`${label.padEnd(28)} ${g.median.toFixed(2).padStart(7)} ${g.p95.toFixed(2).padStart(6)} ${f.median.toFixed(2).padStart(6)} ${result.buildAndSubmitMs.median.toFixed(2).padStart(6)} ${String(Math.round(t.draws)).padStart(6)} ${String(Math.round(t.triangles)).padStart(10)} ${result.share.toFixed(3).padStart(6)}  ${result.canvas.join("x")}${result.waited.gaveUp ? "  (never settled)" : ""}${off > 5 ? `  (NOT at the place: ${off.toFixed(0)} m off)` : ""}`);
     } catch (error) {
       // A row whose page breaks (a bench switch that does not compile) is said and passed over.
-      console.log(`${label.padEnd(28)} failed: ${error instanceof Error ? error.message : String(error)}`);
+      const page = await tab.value<string>("document.body.innerText.slice(-200)").catch(() => "");
+      console.log(`${label.padEnd(28)} failed: ${error instanceof Error ? error.message : String(error)}${page ? ` | the page says: ${page.replace(/\s+/g, " ")}` : ""}`);
     }
   }
   if (done[0]) console.log(`\n${done[0].result.renderer}`);

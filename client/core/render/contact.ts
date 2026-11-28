@@ -210,10 +210,12 @@ const g = (v: number): string => (Number.isInteger(v) ? v.toFixed(1) : String(v)
  */
 export const CONTACT_GLSL = `float contact(vec3 rel, vec3 n, float on) {
 #ifdef CONTACT
+  // The loop's bound must be a plain constant (tests/render/shader-loops.test.ts says why), so \`on\` is tested here.
+  if (on <= 0.5) return 1.0;
   float keep = 1.0;
   float reach2 = fShore.y > 0.0 ? fShore.y * fShore.y : ${g(CONTACT_REACH * CONTACT_REACH)};
   float fade = 1.0 / (${g(1 - CONTACT_FADE * CONTACT_FADE)} * reach2);
-  for (int k = 0; k < ${MAX_CONTACTS} && on > 0.5; k++) {
+  for (int k = 0; k < ${MAX_CONTACTS}; k++) {
     vec4 a = fContact[k * 2], b = fContact[k * 2 + 1];
     if (b.x <= 0.0) break;
     vec3 d = rel - a.xyz;

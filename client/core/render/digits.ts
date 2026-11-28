@@ -124,6 +124,8 @@ export function digitsOf(word: number, cx: number, cy: number, pixel: number, ou
 
 const v = (n: number): string => n.toFixed(4);
 const segs = GLYPHS.flatMap((g) => g.segs), rings = GLYPHS.flatMap((g) => g.rings);
+/** The most segments and rings a glyph has: the shader's loops run to these, as plain bounds (tests/render/shader-loops.test.ts). */
+const MOST_SEGS = Math.max(...GLYPHS.map((g) => g.segs.length)), MOST_RINGS = Math.max(...GLYPHS.map((g) => g.rings.length));
 const ranges = (key: "segs" | "rings"): string => {
   let at = 0;
   return GLYPHS.map((g) => {
@@ -141,16 +143,18 @@ const ivec2 GRINGS[${GLYPHS.length}] = ivec2[${GLYPHS.length}](${ranges("rings")
 float glyphDistance(uint g, vec2 p) {
   float d = 1000.0;
   ivec2 s = GSEGS[int(g)];
-  for (int i = s.x; i < s.x + s.y; i++) {
-    vec4 q = GSEG[i];
+  for (int j = 0; j < ${MOST_SEGS}; j++) {
+    if (j >= s.y) break;
+    vec4 q = GSEG[s.x + j];
     vec2 e = q.zw - q.xy;
     float l = dot(e, e);
     float t = l > 0.0 ? clamp(dot(p - q.xy, e) / l, 0.0, 1.0) : 0.0;
     d = min(d, length(p - q.xy - t * e));
   }
   ivec2 r = GRINGS[int(g)];
-  for (int i = r.x; i < r.x + r.y; i++) {
-    vec4 q = GRING[i];
+  for (int j = 0; j < ${MOST_RINGS}; j++) {
+    if (j >= r.y) break;
+    vec4 q = GRING[r.x + j];
     float rr = min(q.z, q.w);
     vec2 k = abs(p - q.xy) - (q.zw - rr);
     d = min(d, abs(length(max(k, 0.0)) + min(max(k.x, k.y), 0.0) - rr));
@@ -165,7 +169,8 @@ vec3 digitsOf(vec2 c) {
   float u = p.x - ${v(SLANT)} * p.y + float(n) * ${v(ADVANCE / 2)};
   int at = int(floor(u / ${v(ADVANCE)}));
   float d = 1000.0;
-  for (int i = at - 1; i <= at + 1; i++) {
+  for (int j = 0; j < 3; j++) {
+    int i = at - 1 + j;
     if (i < 0 || i >= int(n)) continue;
     d = min(d, glyphDistance((word >> uint(3 + i * 4)) & 15u, vec2(u - (float(i) + 0.5) * ${v(ADVANCE)}, p.y)));
   }
