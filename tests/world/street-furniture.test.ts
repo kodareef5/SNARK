@@ -699,3 +699,13 @@ test("a tall billboard stands with its origin lifted over the ground, its pillar
     for (const p of stood) expect([name, Math.abs(p.y - GROUND - piece.lift!) < 1e-6, Math.abs(p.y + low - GROUND) < 1e-6]).toEqual([name, true, true]);
   }
 });
+
+test("no part of a street piece stands in the headroom over a bridge's deck, as a signal's arm", () => {
+  // A deck 14 m wide along the avenue at z = 500, 4.5 m over the ground: the signals' arms at its junction reach over it.
+  const y = GROUND + 4.5, deck = { points: [{ x: 60, y, z: 500 }, { x: 964, y, z: 500 }], width: 14 };
+  const across = (b: Box): number => { const a = b.yaw * Math.PI / 180; return Math.abs(Math.sin(a)) * b.size[0] / 2 + Math.abs(Math.cos(a)) * b.size[2] / 2; };
+  const overDeck = (p: StaticPiece): boolean => boxes(p).some((b) => b.y + b.size[1] / 2 > y - .5 && b.y - b.size[1] / 2 < y + 2.5 && Math.abs(b.z - 500) < 7 + across(b) - .05);
+  const open = placeFurniture(fixture(GRID), [], RULES, 2000).pieces, kept = placeFurniture(fixture(GRID), [], RULES, 2000, new Map(), [], [], [], [deck]).pieces;
+  expect(open.filter(overDeck).length).toBeGreaterThan(0);
+  expect(kept.filter(overDeck)).toEqual([]);
+});
