@@ -88,8 +88,8 @@ test("a standoff woken for a veteran never goes for a survivor who has just rise
       if (e !== undefined && h.host.creatures.mind.targetOf(e) === fresh) wentForFresh = true;
     }
   });
-  expect(wentForFresh).toBe(false);
-  expect(s.history.some((l) => l.includes("went for Vet"))).toBe(true);
+  expect(wentForFresh || s.history.some((l) => /(went for|opened fire on) Fresh/.test(l))).toBe(false);
+  expect(s.history.some((l) => /(went for|opened fire on) Vet/.test(l))).toBe(true);
 });
 
 test("Cast hears local chat only, only while on, and forgets it: a tribe's line or a global one never reaches the planner", () => {

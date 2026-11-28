@@ -5,7 +5,7 @@
 // crowd walks in from out of sight first).
 //
 // crowd: what a crowd costs as it grows. Walkers on loops (50 to 400), standing crowds (200 to 800), a survivor carried
-// into 200 people at 30 m/s, and 20 of Cast's cars. Each row gives the tick and its creatures, cast and snapshot parts
+// into 200 people at 30 m/s, 20 of Cast's cars, and eight officers firing near a crowd. Each row gives the tick and its creatures, cast and snapshot parts
 // (median and 99th), the share of due updates left out for want of bytes, and the mean ticks between two updates of one
 // moving body as survivor a is sent them. Record results with the machine and its load in planning/quality/performance.md.
 
@@ -128,9 +128,9 @@ function loopSpots(h: Harness, x: number, z: number, half: number, step: number)
 }
 const LOOP = "plaza" as const;
 
-function world(survivors: number): { h: Harness; at: { x: number; z: number } } {
+function world(survivors: number, hostility = 0): { h: Harness; at: { x: number; z: number } } {
   const most = 1000;
-  const h = new Harness({}, 3, 30, { cast: { activity: 0, crowdMax: most, maxBodies: most, maxPerPlayer: most, hostility: 0, model: "" }, map: writeMap(flatMap(16)) });
+  const h = new Harness({}, 3, 30, { cast: { activity: 0, crowdMax: most, maxBodies: most, maxPerPlayer: most, hostility, model: "" }, map: writeMap(flatMap(16)) });
   for (const n of ["a", "b", "c", "d"].slice(0, survivors)) h.join(n);
   h.run(2000);
   const a = h.server.clients.find((k) => k?.name === "a")!;
@@ -280,6 +280,31 @@ function cars(): CrowdRow | null {
   return row;
 }
 
+/** Eight officers firing at a mark 40 m off a standing crowd of 200, with rounds for the whole measure. */
+function gunfight(): CrowdRow {
+  const { h, at } = world(4, 1);
+  const cast = h.host.cast.cast, base = cast.scenes.get("cast:beach_crowd")!;
+  benchScene(h, "bench:standing", STANDING);
+  cast.scenes.set("bench:fire", {
+    ...base, id: "bench:fire", name: "bench:fire", roles: [{ role: "cops", archetypes: ["cast:cop"], count: [1, 100] }], choices: undefined, each: undefined, hours: undefined,
+    script: { cops: [{ do: "hold", item: "core:pistol" }, { do: "shoot", target: "place" }, { do: "leave" }] }, needs: ["walk", "weapon", "shoot"], weight: 0, cooldown: 0, most: 3600,
+  });
+  cast.play("bench:standing", { x: at.x + 10, z: at.z + 10 }, { count: 200, now: true });
+  const fire = cast.play("bench:fire", { x: at.x + 40, z: at.z + 40 }, { count: 8, now: true })!;
+  h.run(1000);
+  const round = h.reg.index.get("core:round_pistol")!;
+  for (const p of fire.parts) {
+    const rec = p.pid === undefined ? undefined : h.host.records.byPid.get(p.pid);
+    if (rec) h.host.items.mint(rec, round, 400);
+  }
+  const fired = h.host.projectiles.fired;
+  h.run(CROWD_WARM_S * 1000);
+  const row = measure(h, "8 firing by 200", CROWD_MEASURE_S);
+  row.extra = `${h.host.projectiles.fired - fired} rounds fired, ${h.host.cast.stage.counts.fled} fled`;
+  h.host.shutdown();
+  return row;
+}
+
 function crowds(): void {
   console.log(`crowd: ${CROWD_MEASURE_S} s measured after ${CROWD_WARM_S} s. Parts median / 99th ms; late: due updates left out; gap: ticks between two fresh updates of a moving body sent to a; near and walk: Cast's people within ${NEAR_M} m of a`);
   const ms = (v: number[]) => `${quantile(v, 0.5).toFixed(2)} / ${quantile(v, 0.99).toFixed(2)}`;
@@ -291,6 +316,7 @@ function crowds(): void {
   const c = cars();
   if (c) print(c);
   else console.log(`${"20 cars driving".padEnd(24)} skipped: Cast cannot drive in this world`);
+  print(gunfight());
 }
 
 const only = process.argv[2];

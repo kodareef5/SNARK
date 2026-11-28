@@ -29,7 +29,7 @@ test("the catalogue has a working example of every kind the foundation promises"
   expect(live.some((s) => s.roles.some((r) => r.count[1] >= 3 && r.count[1] < 20))).toBe(true);
   expect(live.some((s) => s.tags.includes("crowd") && s.roles.some((r) => r.count[1] >= 200))).toBe(true);
   expect(live.some((s) => s.needs.includes("queue"))).toBe(true);
-  expect(live.some((s) => Object.values(s.script).some((steps) => steps.some((st) => st.do === "sync")) && s.tags.includes("crowd"))).toBe(true);
+  expect(live.some((s) => Object.values(s.script!).some((steps) => steps.some((st) => st.do === "sync")) && s.tags.includes("crowd"))).toBe(true);
   expect(live.some((s) => s.roles.some((r) => r.archetypes.includes("cast:cop")))).toBe(true);
   expect(live.some((s) => s.hostile)).toBe(true);
   expect(live.some((s) => s.needs.includes("drive"))).toBe(true);
@@ -39,7 +39,7 @@ test("the catalogue has a working example of every kind the foundation promises"
   for (const on of ["fight", "gunshot", "danger"]) expect([on, c.reactions.every((t) => t.rows.some((x) => x.on === on))]).toEqual([on, true]);
   expect(c.scenes.find((s) => s.id === "cast:police_response")!.weight).toBe(0);
   // The pick-up's friend rides away in the car.
-  expect(c.scenes.find((s) => s.id === "cast:drive_to_meet")!.script.friend!.some((st) => st.do === "ride")).toBe(true);
+  expect(c.scenes.find((s) => s.id === "cast:drive_to_meet")!.script!.friend!.some((st) => st.do === "ride")).toBe(true);
   // Every look waits for its own art, and says what it should be.
   expect(c.looks.every((l) => l.placeholder && l.note)).toBe(true);
 });

@@ -47,7 +47,7 @@ test("Cast is there but idle unless set; its settings change live; the admin pag
   const state = JSON.parse(castState(h.host, Date.now()));
   expect(state.enabled).toBe(true);
   expect(state.stories.some((s: { sceneId: string; phase: string }) => s.sceneId === "cast:flash_mob" && s.phase !== "planned")).toBe(true);
-  expect(state.scenes.find((s: { id: string }) => s.id === "cast:drive_by").placeholder).toBe(true);
+  expect(state.scenes.find((s: { id: string }) => s.id === "cast:lost_family").placeholder).toBe(true);
   // Off again: nothing new starts, and its people walk off.
   expect(castAct(h.host, { op: "set", name: "CastEnabled", value: "false" })).toBe("");
   h.run(6000);

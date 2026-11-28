@@ -79,6 +79,8 @@ export interface Part {
   loops?: Record<number, number>;
   /** World tick it may come in from: a crowd arrives over a while, not all at once. */
   enterAt?: number;
+  /** Out of a situation's beats for good (it ran from trouble, or watched it): it only leaves now. */
+  out?: boolean;
 }
 
 export interface Story {
@@ -111,6 +113,15 @@ export interface Story {
   due?: number;
   /** What an admin asked for in playing it (Cast.play): choices held for everyone, a head count, people there at once. */
   asked?: { fixed?: string[]; count?: number; now?: boolean };
+  /** A situation's beat now (its start when not given), and the world tick it began. */
+  beat?: string;
+  beatAt?: number;
+  /** World tick it woke: a situation ends by its scene's `most` from then. */
+  began?: number;
+  /** The player its outcomes go to: the last to take part, or the one a follow-up was made for. */
+  lead?: string;
+  /** Roles whose first body is a person by character id (a follow-up's same person). */
+  same?: Record<string, string>;
 }
 
 /** A place: what it is, how many it holds at once, and, for a queue, its line. */
@@ -167,9 +178,11 @@ export interface CastSettings {
   callsPerHour: number;
   /** Stories and characters the hourly pass takes. */
   hourlyBatch: number;
+  /** Wild hunters may take Cast's awake people as prey. */
+  prey: boolean;
 }
 
 export const DEFAULT_SETTINGS: CastSettings = {
   enabled: true, size: 300, activity: 1, spikiness: 0.6, maxBodies: 120, maxPerPlayer: 14, crowdMax: 200,
-  hostility: 2, hostileCooldown: 1200, model: "anthropic/claude-haiku-5.5", callsPerHour: 90, hourlyBatch: 50,
+  hostility: 2, hostileCooldown: 1200, model: "anthropic/claude-haiku-5.5", callsPerHour: 90, hourlyBatch: 50, prey: true,
 };
