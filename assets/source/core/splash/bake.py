@@ -67,6 +67,8 @@ SHOW_LOW = (0.08 * L, 0.3 * L)
 SHOW_OUT = (3.2 * L, 3.8 * L)
 SPRAY_SIZE = 0.012
 WHITE_DROPS, WHITE_BODY = 0.85, 0.15
+# The spray's speed, in Mantaflow's own units for its particles, under which it is gone and over which it is whole.
+SPRAY_SLOW = (0.06, 0.12)
 # The seed's turn of the body, its tilt, its place off the middle and its speed, so two seeds differ.
 # Seed 0 is the body as asked, square and in the middle.
 rng = random.Random(args.seed)
@@ -251,6 +253,17 @@ def surface(mat, mode, spray):
     out = node(tree, "ShaderNodeOutputMaterial")
     geo = node(tree, "ShaderNodeNewGeometry")
     shown = shown_factor(tree, geo.outputs["Position"])
+    if spray:
+        # Mantaflow's spray slows to a hover like mist: what has slowed is not drawn.
+        speed = node(tree, "ShaderNodeVectorMath", operation="LENGTH")
+        tree.links.new(node(tree, "ShaderNodeParticleInfo").outputs["Velocity"], speed.inputs[0])
+        moving = node(tree, "ShaderNodeMapRange", interpolation_type="SMOOTHSTEP")
+        moving.inputs["From Min"].default_value, moving.inputs["From Max"].default_value = SPRAY_SLOW
+        tree.links.new(speed.outputs["Value"], moving.inputs["Value"])
+        both = node(tree, "ShaderNodeMath", operation="MULTIPLY")
+        tree.links.new(shown, both.inputs[0])
+        tree.links.new(moving.outputs["Result"], both.inputs[1])
+        shown = both.outputs[0]
     clear = node(tree, "ShaderNodeBsdfTransparent")
     if mode == "thick":
         tree.links.new(clear.outputs[0], out.inputs["Surface"])
