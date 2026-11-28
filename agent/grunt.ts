@@ -309,7 +309,10 @@ export class SnarkWorld implements GameWorld {
       case "plan":
         return this.plan(command, index, a, instant);
       case "team":
-        return this.call(command, index, "tribe", { do: a.op });
+        if (a.op === "create") return this.call(command, index, "tribe", { do: a.op, name: a.name });
+        if (a.op === "invite") return this.call(command, index, "tribe", { do: a.op, who: a.who });
+        if (a.op === "accept" || a.op === "decline" || a.op === "leave") return this.call(command, index, "tribe", { do: a.op });
+        return "bad_arguments";
       case "mark": {
         if (a.op === "remove") return this.call(command, index, "pin", { remove: a.id });
         const [x, z] = toG(a.at[0], a.at[1]);

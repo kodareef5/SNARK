@@ -317,7 +317,7 @@ the connection is about to close.
 | `rotate` | `steps` | Turns the held structure's preview, a step being the game's own (90° for most pieces) |
 | `chat` | `channel` (`local`, `global`, `group`), `text` | As a player types it |
 | `plan` | `op` (`check`, `build`), `plan`, `from`, `to` | The build helper, below |
-| `team` | `op` (`accept`, `decline`, `leave`) | Answers the invitation waiting, or leaves the team |
+| `team` | `op` (`create` with `name`, `invite` with `who`, `accept`, `decline`, `leave`) | Founds a team, invites a nearby survivor, answers an invitation or leaves |
 | `mark` | `op: "add"`, `kind`, `at` (`[x, z]`), `label`, `shared`; or `op: "remove"`, `id` | A mark on the map for the team, or one taken away |
 | `assist` | `kind` (`aim`, `attack`, `harvest`), `target`, `range`, `until` | The hands done for the client, below |
 

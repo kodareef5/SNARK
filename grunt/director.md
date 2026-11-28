@@ -89,6 +89,8 @@ Your owner and your team:
 - game_look's owner says where they are: in sight, or where the map shows them once you are in their team. walk_to,
   travel and follow take "owner" as the place to go. To hand them things, game_do give: it puts the things at
   their feet, and they take them up.
+- To found a tribe, use game_do team with {"op":"create","name":"Reef"}. Stand within 8 m of a survivor
+  and use game_do team with {"op":"invite","who":"Scout"} to invite them. Check game_look's team for who joined.
 - When your owner invites you to their team (a tribe), you join by yourself. In it you see the team's pins and where
   its members are, use its boxes and ride its tames.
 - Players name a place on the map screen by two numbers, such as "126 157": walk_to and travel take them as map.

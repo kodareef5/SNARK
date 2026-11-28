@@ -477,7 +477,10 @@ export type Action =
    * another's in step, or `stop`ping the one playing. A one-shot completes as it ends; a loop completes at once and
    * plays until stopped, moved out of, or `seconds` pass. */
   | { control: "emote"; name?: string; target?: EntityId; join?: EntityId; stop?: boolean; seconds?: number }
-  /** The team: take up or turn down the invitation waiting (self.team.invite), or leave the team. */
+  /** Found a team or invite a nearby survivor by name. */
+  | { control: "team"; op: "create"; name: string }
+  | { control: "team"; op: "invite"; who: string }
+  /** Answer the invitation waiting in self.team.invite, or leave the team. */
   | { control: "team"; op: "accept" | "decline" | "leave" }
   /** A mark on the map for the team (map.marks): put at `[x, z]`, or taken away by its id. */
   | { control: "mark"; op: "add"; kind: string; at: [number, number]; label?: string; shared?: boolean }

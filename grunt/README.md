@@ -12,6 +12,8 @@ cent a minute. `--server` also takes the world's page (`https://name.example/`).
 
 - Invite it to your tribe face to face (`tribe invite Scout` within 8 m). It joins by itself, and turns anyone else
   down. In the tribe it sees your pins and where you are on the map.
+- You can also ask a Grunt to found a tribe and invite a nearby survivor by name. To have a second Grunt join
+  this way, include the founder among the second Grunt's owners (`--owner YourName,Mako`).
 - Talk to it in the game, or type in the terminal. Unasked, it stays near you, gathers what a base wants and puts it
   at your feet, works your resource pins, and scouts and pins what it finds.
 - Ctrl-C, or `/quit`, sends it home.

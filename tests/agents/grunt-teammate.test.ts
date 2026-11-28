@@ -19,8 +19,11 @@ async function team() {
   const g = flatGround(h, 40, 80);
   const s = h.join("Scout", {}, { manual: true });
   const world = new SnarkWorld(new Agent(s), "Scout");
-  const ep = new Endpoint(world, { capabilities: () => world.capabilities(SNARK_CAPABILITIES), limits: SNARK_LIMITS, game: { name: "SNARK", version: "0" }, tickMs: 1000 / 60 });
+  const endpoint = (world: SnarkWorld) => new Endpoint(world, { capabilities: () => world.capabilities(SNARK_CAPABILITIES), limits: SNARK_LIMITS, game: { name: "SNARK", version: "0" }, tickMs: 1000 / 60 });
+  const ep = endpoint(world);
   const mako = new Agent(h.join("Mako", {}, { manual: true }), { console: true });
+  const makoWorld = new SnarkWorld(mako, "Mako");
+  const makoEndpoint = endpoint(makoWorld);
   const nico = new Agent(h.join("Nico", {}, { manual: true }), { console: true });
   const timers: { every: number; next: number; fn: () => void; on: boolean }[] = [];
   let now = 0;
@@ -34,7 +37,7 @@ async function team() {
   };
   const run = (ms: number) =>
     h.run(ms, (t) => {
-      world.step(t), ep.afterStep(), mako.tick(t), nico.tick(t);
+      world.step(t), ep.afterStep(), makoWorld.step(t), makoEndpoint.afterStep(), nico.tick(t);
       now = world.t;
       for (const tm of timers) {
         while (tm.on && now >= tm.next) {
@@ -65,15 +68,20 @@ async function team() {
   await typed(mako, `tp ${g.x + 22} ${g.z + 10}`);
   await typed(nico, `tp ${g.x + 18} ${g.z + 10}`);
   run(500);
-  const session = new Session(memoryLink((send) => ep.connect(send)), clock);
-  const rt = new Runtime({ session, clock, owners: ["Mako"], seed: 5 });
-  await rt.connect("Scout");
-  rt.run();
+  const connect = async (name: string, endpoint: Endpoint, owners: string[]) => {
+    const session = new Session(memoryLink((send) => endpoint.connect(send)), clock);
+    const rt = new Runtime({ session, clock, owners, seed: 5 });
+    await rt.connect(name);
+    rt.run();
+    return rt;
+  };
+  const rt = await connect("Scout", ep, ["Mako"]);
+  const lead = () => connect("Mako", makoEndpoint, []);
   run(600);
-  return { h, g, s, rt, mako, nico, run, until, call, typed };
+  return { h, g, s, rt, mako, nico, run, until, call, typed, lead };
 }
 
-test("it joins its owner's tribe by itself, turns a stranger's down, and finds its owner on the map out of sight", async () => {
+test("two Grunts form a tribe, decline a stranger and find each other on the map", async () => {
   const t = await team();
   await t.typed(t.nico, "tribe create Wolves");
   await t.typed(t.nico, "tribe invite Scout");
@@ -82,11 +90,23 @@ test("it joins its owner's tribe by itself, turns a stranger's down, and finds i
   await t.until(() => !t.s.tribe.invite, 5000);
   expect(t.s.tribe.name).toBe("");
 
-  await t.typed(t.mako, "tribe create Reef");
-  await t.typed(t.mako, "tribe invite Scout");
+  const lead = await t.lead();
+  const act = async (args: Record<string, unknown>, director = lead) => {
+    const job = director.start("team", args);
+    expect(await t.until(() => job.status !== "running", 10_000)).toBe(true);
+    return job.result;
+  };
+  expect(await act({ op: "create", name: "Reef" })).toMatchObject({ status: "done", summary: expect.stringContaining("Reef") });
+  expect(await act({ op: "invite", who: "Nobody" })).toMatchObject({ status: "blocked", summary: expect.stringContaining("Nobody") });
+  await t.typed(t.mako, `tp ${t.g.x + 20} ${t.g.z + 32}`);
+  expect(await act({ op: "invite", who: "Scout" })).toMatchObject({ status: "blocked", summary: expect.stringContaining("too far away") });
+  await t.typed(t.mako, `tp ${t.g.x + 22} ${t.g.z + 10}`);
+  expect(await act({ op: "invite", who: "Scout" })).toMatchObject({ status: "done", summary: expect.stringContaining("Scout") });
   expect(await t.until(() => t.rt.belief.self?.team?.name === "Reef", 10_000)).toBe(true);
   expect(t.rt.trace.of("team").at(-1)).toMatchObject({ by: "Mako", yes: true });
   expect(t.rt.summary()).toMatchObject({ team: { name: "Reef" }, owner: { name: "Mako", seen: "in sight" } });
+
+  expect(await act({ op: "invite", who: "Nico" }, t.rt)).toMatchObject({ status: "blocked", summary: expect.stringContaining("owner may invite") });
 
   // Mako goes 60 m off, out of the survivor's view of players (tp is instant): the map shows the mate, and walk_to owner goes there.
   await t.typed(t.mako, `tp ${t.g.x + 20} ${t.g.z + 72}`);

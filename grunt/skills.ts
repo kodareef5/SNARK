@@ -543,6 +543,20 @@ function* give(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResul
   return { status: "done", summary: `put ${words} at ${label}'s feet, for them to take up${behind}`, data: { given, ...(lightened ? { left } : {}) } };
 }
 
+function* team(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
+  const op = args.op;
+  if (op !== "create" && op !== "invite") return { status: "blocked", summary: "choose create or invite" };
+  const value = op === "create" ? args.name : args.who;
+  const name = typeof value === "string" ? value.trim() : "";
+  if (!name) return { status: "blocked", summary: op === "create" ? "give the tribe a name" : "name the survivor to invite" };
+  const action = op === "create" ? { control: "team", op, name } as const : { control: "team", op, who: name } as const;
+  const [outcome] = yield* ctx.body.settle(ctx.body.act([action], `team ${op} ${name}`));
+  if (outcome?.status === "completed") {
+    return { status: "done", summary: String(outcome.detail?.said ?? (op === "create" ? `founded ${name}` : `invited ${name}`)) };
+  }
+  return { status: "blocked", summary: String(outcome?.detail?.reason ?? outcome?.code ?? "no answer from the game") };
+}
+
 /** A mark on the map for the team: where it stands, or at x and z; or one taken away. */
 function* pin(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
   const b = ctx.belief;
@@ -603,6 +617,10 @@ export const SKILLS: Record<string, Skill> = {
   give: {
     name: "give", describe: "Hand things to someone: walk up to them and put the things at their feet, where they take them up. Default: to your owner, everything gathered (resources), never your gear.",
     params: { to: "a player's id, or owner (default)", items: "{item: count}, or a list of item names (default: every resource carried)" }, body: true, run: give,
+  },
+  team: {
+    name: "team", describe: "Found a tribe, or invite a nearby survivor to yours.",
+    params: { op: "create | invite", name: "tribe name for create", who: "survivor name for invite" }, body: false, run: team,
   },
   pin: {
     name: "pin", describe: "Put a mark on the map for your team (they see it on their map and compass): resource where things worth gathering are, danger, enemy, go, meet. Where you stand, or at x and z. remove takes one away.",
