@@ -485,8 +485,9 @@ test("a viaduct keeps one height where it changes layer beside its other carriag
   const alone = decks(ahead), beside = decks([...ahead, other]);
   // No step where the layer changes.
   expect(beside(1).at(-1)!.y).toBe(beside(2)[0]!.y);
-  // The carriageway beside it does not lift the higher layer's stretch a level.
-  expect(beside(2).map((d) => d.y)).toEqual(alone(2).map((d) => d.y));
+  // The carriageway beside it merges with it, as decks side by side do, but lifts the higher layer's stretch no level.
+  const top = (deck: DeckPoint[]) => Math.max(...deck.map((d) => d.y));
+  expect(top(beside(2))).toBeLessThan(top(alone(2)) + .5);
 });
 
 test("decks meeting at a layer change with a third over them do not lift each other away", () => {
@@ -556,6 +557,70 @@ test("a footway beside a road of a higher layer comes up to the road's deck", ()
     const made = makeBridges(site, () => true), deck = (id: number) => made.records.find((r) => r.id === id)!.deck;
     expect(Math.max(...deck(1).map((d) => d.y))).toBeGreaterThan(5);
     expect(clash(deck(1), deck(2), 9.5)).toBe(0);
+  } finally { done(); }
+});
+
+test("a road under a footbridge keeps its height where the bridge's walk comes down beside it", () => {
+  // A footbridge of the higher layer over the road ends on a walk beside the road, which falls back to the road's height.
+  const road1 = road(1, 1, "primary", [[-150, 0], [-75, 0], [10, 0], [75, 0], [150, 0]]);
+  const bridge = road(2, 2, "footway", [[0, -40], [0, -20], [0, 7]]), walk = road(3, 2, "footway", [[0, 7], [75, 7], [150, 7]]);
+  const decks = (ways: Way[]) => {
+    const { site, done } = waySite(ways);
+    try { const made = makeBridges(site, () => true); return (id: number) => made.records.find((r) => r.id === id)!.deck; } finally { done(); }
+  };
+  const alone = decks([road1]), all = decks([road1, bridge, walk]), deck = all(1);
+  // The road is lifted no level and has no step: the walk beside it does not carry it up toward the bridge.
+  expect(Math.max(...deck.map((d) => d.y))).toBeLessThan(Math.max(...alone(1).map((d) => d.y)) + .5);
+  for (let i = 1; i < deck.length; i++) expect(Math.abs(deck[i]!.y - deck[i - 1]!.y)).toBeLessThanOrEqual(.3125);
+  const at = crossing(deck, all(2));
+  expect(at.b - at.a).toBeGreaterThanOrEqual(5);
+});
+
+test("a ramp climbing off a lower deck carries it up where the two overlap", () => {
+  // The ramp runs along the road's edge, then the two part and the ramp stands over a street 40 m on.
+  const { site, done } = waySite([road(1, 1, "primary", [[-150, 0], [-75, 0], [0, 0], [75, -30], [150, -60]]),
+    road(2, 3, "primary", [[-150, 5], [-75, 5], [0, 5], [75, 33.5], [150, 62]]), road(3, 1, "primary", [[10, 40], [30, 25], [50, 10], [70, -5]])]);
+  try {
+    const decks = makeBridges(site, () => true).records.sort((a, b) => a.id - b.id).map((r) => r.deck);
+    expect(clash(decks[0]!, decks[1]!, 8)).toBe(0);
+    const over = crossing(decks[1]!, decks[2]!);
+    expect(over.a - over.b).toBeGreaterThanOrEqual(5);
+  } finally { done(); }
+});
+
+test("a level that comes back down to the deck under it nearby does not stand over it", () => {
+  // The higher viaduct changes layer 120 m past the crossing and its lower stretch comes round onto the road it crossed.
+  const { site, done } = waySite([road(1, 1, "primary", [[-230, -200], [-80, -200], [230, -200]]), road(2, 2, "primary", [[-200, -230], [-200, -80]]),
+    road(3, 1, "primary", [[-200, -80], [-80, -80], [-80, -200]])]);
+  try {
+    const made = makeBridges(site, () => true), deck = (id: number) => made.records.find((r) => r.id === id)!.deck;
+    const at = crossing(deck(1), deck(2));
+    expect(Math.abs(at.b - at.a)).toBeLessThan(.5);
+    expect(Math.max(...made.records.flatMap((r) => r.deck.map((d) => d.y)))).toBeLessThan(1 + 5 + 3);
+  } finally { done(); }
+});
+
+test("a level stands over a lower deck when its way back down to it lies far off", () => {
+  // As above, but the layer change and the way round lie some 400 m from the crossing.
+  const { site, done } = waySite([road(1, 1, "primary", [[-230, -200], [200, -200], [230, -200]]), road(2, 2, "primary", [[-200, -230], [-200, 200]]),
+    road(3, 1, "primary", [[-200, 200], [200, 200], [200, -200]])]);
+  try {
+    const made = makeBridges(site, () => true), deck = (id: number) => made.records.find((r) => r.id === id)!.deck;
+    const at = crossing(deck(1), deck(2));
+    expect(at.b - at.a).toBeGreaterThanOrEqual(5);
+  } finally { done(); }
+});
+
+test("a walk of a lower layer leaving a higher sidewalk starts on the sidewalk", () => {
+  // The sidewalk rises with the freeway beside it; the walk leaves it at a vertex of its own and runs under its edge a while.
+  const { site, done } = waySite([road(1, 3, "footway", [[-150, 0], [-50, 0], [0, 0], [50, 0], [150, 0]]),
+    { ...road(2, 3, "motorway", [[-150, 7], [-50, 7], [50, 7], [150, 7]]), lanes: 3 }, road(3, 2, "footway", [[0, 0], [-20, -3], [-60, -3], [-80, -40], [-100, -80]])]);
+  try {
+    const made = makeBridges(site, () => true), deck = (id: number) => made.records.find((r) => r.id === id)!.deck;
+    const sidewalk = deck(1), walk = deck(3), joint = sidewalk.reduce((a, b) => Math.hypot(b.x - 256, b.z - 256) < Math.hypot(a.x - 256, a.z - 256) ? b : a);
+    expect(joint.y).toBeGreaterThan(1 + 5 + 1);
+    expect(Math.abs(walk[0]!.y - joint.y)).toBeLessThan(.2);
+    expect(clash(walk, sidewalk, 4)).toBe(0);
   } finally { done(); }
 });
 
