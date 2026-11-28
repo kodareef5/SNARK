@@ -3,6 +3,7 @@
 // capsuleFree is the authority on legal space. Movement, spawning, mounting and teleporting must all end in a position it accepts.
 
 import type { Blockers } from "../sim/blockers.ts";
+import type { FieldSet } from "../sim/field-set.ts";
 import { sortU32 } from "../sort.ts";
 import { capsuleHull, hullPush } from "./convex.ts";
 import { frame, frameOf } from "./frame.ts";
@@ -22,6 +23,11 @@ export interface CollisionWorld {
    * Only a body walking meets them; the ragdolls and every other query pass through.
    */
   blockers?: Blockers | null;
+  /**
+   * The shells a body stepping now may not cross (shared/sim/field-set.ts), set by its caller around its step as
+   * `blockers` is. Walking, swimming and flying meet them; the ghost does not.
+   */
+  fields?: FieldSet | null;
 }
 
 /**

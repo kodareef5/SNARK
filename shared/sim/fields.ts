@@ -7,6 +7,9 @@
 
 import { TICK_RATE } from "../coords.ts";
 import { FIELD_SAFE, FIELD_STOP_IN, FIELD_STOP_OUT, OWNER_WORLD } from "./field-flags.ts";
+import { FieldSet } from "./field-set.ts";
+
+export { FieldSet } from "./field-set.ts";
 
 /** Rows the table holds. */
 export const FIELD_MOST = 128;
@@ -35,33 +38,6 @@ export const RULE_PERMISSION = 3;
 export const PASS_EXEMPT = 4294967296;
 /** The damage types a field's pool may take, by DMG_ number. */
 export const FIELD_TAKES = 6;
-
-/** The fields near a point that a pass does not pass, nearest shell first, each radius worked out for one tick. */
-export class FieldSet {
-  static readonly MOST = 8;
-  n = 0;
-  readonly id = new Int32Array(FieldSet.MOST);
-  readonly x = new Float64Array(FieldSet.MOST);
-  readonly y = new Float64Array(FieldSet.MOST);
-  readonly z = new Float64Array(FieldSet.MOST);
-  readonly r = new Float64Array(FieldSet.MOST);
-  readonly flags = new Uint8Array(FieldSet.MOST);
-  /** Metres from the point to the shell: below 0 inside. */
-  readonly gap = new Float64Array(FieldSet.MOST);
-
-  /** Makes this a copy of `from`, and returns it. */
-  copy(from: FieldSet): this {
-    this.n = from.n;
-    this.id.set(from.id);
-    this.x.set(from.x);
-    this.y.set(from.y);
-    this.z.set(from.z);
-    this.r.set(from.r);
-    this.flags.set(from.flags);
-    this.gap.set(from.gap);
-    return this;
-  }
-}
 
 const snap = (v: number): number => Math.round(v / FIELD_STEP) * FIELD_STEP;
 
@@ -176,11 +152,16 @@ export class Fields {
 
   // ---- Changes. Each takes effect FIELD_LEAD ticks after `now`.
 
-  /** A new row, standing (or `state`) from now + FIELD_LEAD; -1 when the table is full. */
-  add(x: number, y: number, z: number, radius: number, owner: number, rule: number, flags: number, now: number, state = FIELD_UP): number {
-    let i = 0;
-    while (i < FIELD_MOST && this.used[i] !== 0) i++;
-    if (i === FIELD_MOST) return -1;
+  /** A new row, standing (or `state`) from now + FIELD_LEAD, at row `at` or the first free; -1 when there is no room. */
+  add(x: number, y: number, z: number, radius: number, owner: number, rule: number, flags: number, now: number, state = FIELD_UP, at = -1): number {
+    let i = at;
+    if (i >= 0) {
+      if (i >= FIELD_MOST || this.used[i] !== 0) return -1;
+    } else {
+      i = 0;
+      while (i < FIELD_MOST && this.used[i] !== 0) i++;
+      if (i === FIELD_MOST) return -1;
+    }
     this.clear(i);
     this.used[i] = 1;
     this.rows++;
@@ -279,6 +260,12 @@ export class Fields {
     this.device[i] = -1;
     this.tag[i] = "";
     this.perm[i] = "";
+  }
+
+  /** Row `i`'s look changed in what no question reads (its stage or style): it is told again, and the grid stays. */
+  restyle(i: number): void {
+    this.rev[i]++;
+    this.version++;
   }
 
   /** After columns were written by hand (a client from the feed): the grid is laid again. */
@@ -496,9 +483,10 @@ export class Fields {
 
   /**
    * The solid fields `pass` does not pass whose shell is within `reach` metres of (x, y, z) at `tick`, the nearest
-   * FieldSet.MOST of them, or null for none. The set is the table's own, good until the next call.
+   * FieldSet.MOST of them, or null for none. The set is the table's own, good until the next call. With `standing`, who
+   * passes is its bits, not `pass`.
    */
-  gather(x: number, y: number, z: number, reach: number, tick: number, pass: number): FieldSet | null {
+  gather(x: number, y: number, z: number, reach: number, tick: number, pass: number, standing: FieldStanding | null = null): FieldSet | null {
     if (this.rows === 0) return null;
     const set = this.set;
     set.n = 0;
@@ -520,7 +508,7 @@ export class Fields {
           this.stamp[i] = q;
           const cur = tick >= this.since[i]!;
           if ((cur ? this.state[i]! : this.wasState[i]!) !== FIELD_UP) continue;
-          if (passRule(cur ? this.rule[i]! : this.wasRule[i]!, cur ? this.owner[i]! : this.wasOwner[i]!, pass)) continue;
+          if (standing ? standing.passes(i, tick) : passRule(cur ? this.rule[i]! : this.wasRule[i]!, cur ? this.owner[i]! : this.wasOwner[i]!, pass)) continue;
           const r = cur ? ease(this.r0[i]!, this.r1[i]!, this.t0[i]!, this.t1[i]!, tick) : ease(this.wasR0[i]!, this.wasR1[i]!, this.wasT0[i]!, this.wasT1[i]!, tick);
           if (!(r > 0)) continue;
           const mx = x - this.x[i]!;
@@ -529,7 +517,7 @@ export class Fields {
           const gap = Math.sqrt(mx * mx + my * my + mz * mz) - r;
           const away = gap < 0 ? -gap : gap;
           if (!(away < reach)) continue;
-          this.keep(set, i, r, cur ? this.flags[i]! : this.wasFlags[i]!, gap, away);
+          this.keep(set, i, r, this.radiusAt(i, tick - 1), cur ? this.flags[i]! : this.wasFlags[i]!, gap, away);
         }
       }
     }
@@ -537,7 +525,7 @@ export class Fields {
   }
 
   /** Puts row `i` in the set in order of its shell's distance, the farthest falling off a full set. */
-  private keep(set: FieldSet, i: number, r: number, flags: number, gap: number, away: number): void {
+  private keep(set: FieldSet, i: number, r: number, rWas: number, flags: number, gap: number, away: number): void {
     let at = set.n;
     if (at === FieldSet.MOST) {
       const last = set.gap[at - 1]!;
@@ -552,6 +540,7 @@ export class Fields {
       set.y[at] = set.y[at - 1]!;
       set.z[at] = set.z[at - 1]!;
       set.r[at] = set.r[at - 1]!;
+      set.rWas[at] = set.rWas[at - 1]!;
       set.flags[at] = set.flags[at - 1]!;
       set.gap[at] = g;
       at--;
@@ -561,6 +550,7 @@ export class Fields {
     set.y[at] = this.y[i]!;
     set.z[at] = this.z[i]!;
     set.r[at] = r;
+    set.rWas[at] = rWas;
     set.flags[at] = flags;
     set.gap[at] = gap;
   }
@@ -623,6 +613,34 @@ export function shields(set: FieldSet, ax: number, ay: number, az: number, bx: n
   return -1;
 }
 
+/**
+ * Which rows one body passes, a bit a row, as the server last told its session. A change takes effect at `since`; before
+ * it the bits in `was` hold, so server and client agree on every tick the news can reach the client in time.
+ */
+export class FieldStanding {
+  static readonly WORDS = FIELD_MOST / 32;
+  readonly bits = new Uint32Array(FieldStanding.WORDS);
+  readonly was = new Uint32Array(FieldStanding.WORDS);
+  since = 0;
+
+  passes(i: number, tick: number): boolean {
+    return ((tick >= this.since ? this.bits : this.was)[i >>> 5]! & (1 << (i & 31))) !== 0;
+  }
+
+  /** Whether `bits` are the ones standing from now on. */
+  same(bits: Uint32Array): boolean {
+    for (let w = 0; w < FieldStanding.WORDS; w++) if (this.bits[w] !== bits[w]) return false;
+    return true;
+  }
+
+  /** Takes `bits` from `now` + FIELD_LEAD; a change made while another waits replaces it, keeping the bits before both. */
+  set(bits: Uint32Array, now: number): void {
+    if (now >= this.since) this.was.set(this.bits);
+    this.bits.set(bits);
+    this.since = now + FIELD_LEAD;
+  }
+}
+
 /** Whether `pass` goes through a row of `rule` owned by `owner`. */
 export function passRule(rule: number, owner: number, pass: number): boolean {
   if (rule === RULE_TEAM) return owner !== OWNER_WORLD && owner !== 0 && (pass >= PASS_EXEMPT ? pass - PASS_EXEMPT : pass) === owner;
@@ -639,4 +657,14 @@ function ease(r0: number, r1: number, t0: number, t1: number, tick: number): num
 
 function clampCell(c: number, n: number): number {
   return c < 0 ? 0 : c >= n ? n - 1 : c;
+}
+
+/**
+ * The shells a body's step meets: those within its reach of its middle, for its size and the most it goes in a tick. The
+ * server and the client that predicts the body ask with the same numbers. Null for none.
+ */
+export function bodyFields(t: Fields, x: number, y: number, z: number, height: number, radius: number, vx: number, vy: number, vz: number, tick: number, pass: number, standing: FieldStanding | null): FieldSet | null {
+  if (t.rows === 0) return null;
+  const reach = height * 0.5 + radius + 2 + (Math.sqrt(vx * vx + vy * vy + vz * vz) * 2) / TICK_RATE;
+  return t.gather(x, y + height * 0.5, z, reach, tick, pass, standing);
 }

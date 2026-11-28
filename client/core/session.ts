@@ -1,6 +1,8 @@
 import { PREDICTED_REACH } from "./map-first.ts";
 export { PREDICTED_REACH } from "./map-first.ts";
 import { Blockers, survivorKind } from "../../shared/sim/blockers.ts";
+import "./fields-load.ts";
+import type { SessionFields } from "./fields-load.ts";
 import { CUE_DEAD, CUE_HELD, CUE_OUT, EMOTE_BITS, OWN_STRIDE_BITS, fallFrameChanged } from "../../shared/anim/pose.ts";
 import { IMPALE_SLOT } from "../../shared/sim/seats.ts";
 // One client's connection, with no DOM, clock or socket. The shell or a test supplies a Connection and calls update().
@@ -852,6 +854,10 @@ export class ClientSession {
   onNode: ((chunk: number, index: number, used: boolean, crushed: boolean, form?: number) => void) | null = null;
   /** Predicted local body after the latest simulated tick; while its ground is not held, the body the server last told. */
   readonly own = new Body();
+  /** The fields once their code has come (fields-load.ts), else null: nothing to meet. */
+  fields: SessionFields | null = null;
+  /** Field news reached ticks already stepped: the next snapshot replays from itself. */
+  private fieldsReplay = false;
   /** The ground within PREDICTED_REACH of the body is the map's own and its nodes held, so the body is predicted on it. */
   predicting = false;
   /** Settles once the welcome has come or the session has closed. */
@@ -1521,6 +1527,11 @@ export class ClientSession {
     this.impacts.push({ id: handleIndex(this.ownHandle), bone: B_CHEST, dx: stepOut.wallNx, dy: 0, dz: stepOut.wallNz, strength: Math.min(0.4, into / 8), kind: IMPACT_MELEE });
   }
 
+  /** The fields changed from tick `at`: a prediction already past it is stepped again at the next snapshot. */
+  fieldNews(at: number): void {
+    if (at <= this.simTick) this.fieldsReplay = true;
+  }
+
   private step(t: number, pilot = true): void {
     const i = t & this.inputs.mask;
     const inp = this.inputs;
@@ -1536,6 +1547,7 @@ export class ClientSession {
     const vehicle = this.registry.vehicle[this.own.kind];
     const combat = this.registry.combat[this.own.kind];
     const was = inp.has(t - 1) ? inp.buttons[(t - 1) & inp.mask]! : 0;
+    this.world!.fields = this.fields ? this.fields.near(t) : null;
     if (vehicle) {
       this.contactBefore.copy(this.own);
       this.vehicleTrees?.begin(t, this.treeDriver);
@@ -1558,6 +1570,7 @@ export class ClientSession {
       this.own.yaw = inp.yaw[i]!;
       this.own.jetThrust = this.own.jetKeys = this.own.jetJumpTap = this.own.jetSprintTap = 0;
     }
+    this.world!.fields = null;
     if (this.driving >= 0) {
       // A mount's bite is stepped here as the server steps it, so both agree on the body's action.
       const jaws = this.registry.weapon[this.own.kind];
@@ -2893,7 +2906,8 @@ export class ClientSession {
     const matches = predicted && compared.equals(sb);
     // Even an exact own-body baseline can have newer target facts that change the future replay.
     const replayContacts = this.registry.vehicle[sb.kind] && this.vehicleContacts?.needsReplay;
-    if (matches && !passenger && !replayContacts) return;
+    if (matches && !passenger && !replayContacts && !this.fieldsReplay) return;
+    this.fieldsReplay = false;
     const moved = !predicted || !compared.samePosition(sb);
     // The server changed which body this is or where it sits (a mount, a seat, getting out, being pulled out), or what the
     // vehicle it drives carries (someone getting in or out of it, its hold changed). Nothing

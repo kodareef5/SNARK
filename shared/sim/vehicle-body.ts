@@ -9,6 +9,7 @@ import type { RotorVehicleDefinition, VehicleDefinition, VehicleWorld, WheelVehi
 import { stepHitched } from "./vehicle-hitch.ts";
 import { loadState, state, staticWorld, storeState, trailerState, vehicleStep } from "./vehicle-state.ts";
 import { TICK_DT } from "../coords.ts";
+import { fieldBars, fieldOut, fieldPush, fieldSlide, type FieldSet } from "./field-set.ts";
 
 export { vehicleStep } from "./vehicle-state.ts";
 
@@ -30,7 +31,34 @@ export function stepVehicleBody(w: CollisionWorld, b: Body, moveX: number, moveZ
   if (b.mode === MODE_NONE) { b.vx = b.vy = b.vz = 0; return; }
   const family = familyOf(def);
   if (!family) throw new Error(`no vehicle family moves by ${String(def.movement)}`);
+  const x0 = b.x, y0 = b.y, z0 = b.z;
   family.step(w, b, moveX, moveZ, buttons, def, pilot, environment, yaw, pitch);
+  if (w.fields) fieldHull(w.fields, b, def, x0, y0, z0);
+}
+
+/** A vehicle meets a shell it may not cross as a sphere about it: set back on the shell, losing its speed into it. */
+function fieldHull(fs: FieldSet, b: Body, def: VehicleDefinition, x0: number, y0: number, z0: number): void {
+  const spec = def.spec as { halfWidth?: number; halfLength?: number };
+  const r = Math.max(spec.halfWidth ?? 1, spec.halfLength ?? 1);
+  // The sphere's middle is the body's place: its "feet" a radius below.
+  if (!fieldBars(fs, x0, y0 - r, z0, b.x, b.y - r, b.z, r, r + r)) return;
+  fieldPush(fs, x0, y0 - r, z0, b.x, b.y - r, b.z, r, r + r);
+  const speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
+  fieldSlide(b.vx, b.vy, b.vz);
+  if (fieldBars(fs, x0, y0 - r, z0, fieldOut.x, fieldOut.y, fieldOut.z, r, r + r)) {
+    [b.x, b.y, b.z] = [x0, y0, z0];
+    b.vx = b.vy = b.vz = 0;
+  } else {
+    b.x = Math.fround(fieldOut.x);
+    b.y = Math.fround(fieldOut.y + r);
+    b.z = Math.fround(fieldOut.z);
+    b.vx = Math.fround(fieldOut.vx);
+    b.vy = Math.fround(fieldOut.vy);
+    b.vz = Math.fround(fieldOut.vz);
+  }
+  const lost = speed - Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
+  vehicleStep.blocked = "field";
+  if (lost > vehicleStep.impactSpeed) vehicleStep.impactSpeed = lost;
 }
 
 /**
@@ -41,6 +69,7 @@ export const trailerStep: { impactSpeed: number; landSpeed: number; blocked: str
 export function stepHitchedBodies(w: CollisionWorld, b: Body, moveX: number, moveZ: number, buttons: number, def: WheelVehicleDefinition, trailer: Body, trailerDef: WheelVehicleDefinition, pilot = true, environment?: VehicleWorld): void {
   clearStep();
   const world = staticWorld(w);
+  const [x0, y0, z0, tx, ty, tz] = [b.x, b.y, b.z, trailer.x, trailer.y, trailer.z];
   loadState(state, b); loadState(trailerState, trailer);
   const [own, towed] = stepHitched(state, { throttle: moveZ / 127, steer: -moveX / 127, brake: 0, handbrake: (buttons & BTN_JUMP) !== 0, pilot,
     boost: (buttons & BTN_SPRINT) !== 0, burst: (buttons & BTN_BURST) !== 0 }, def.spec, trailerState, trailerDef.towed ?? trailerDef.spec, environment ?? world, world);
@@ -48,13 +77,19 @@ export function stepHitchedBodies(w: CollisionWorld, b: Body, moveX: number, mov
   trailerStep.impactSpeed = towed.impactSpeed; trailerStep.landSpeed = towed.landSpeed; trailerStep.blocked = towed.blocked;
   stepOut.landSpeed = vehicleStep.landSpeed;
   storeState(b, state); storeState(trailer, trailerState);
+  if (w.fields) {
+    fieldHull(w.fields, b, def, x0, y0, z0);
+    fieldHull(w.fields, trailer, trailerDef, tx, ty, tz);
+  }
 }
 
 /** A rotor vehicle flown by analog commands rather than keys: an autopilot (shared/autopilot.ts). */
 export function stepRotorBody(w: CollisionWorld, b: Body, input: HelicopterInput, def: RotorVehicleDefinition): void {
   clearStep();
   if (b.mode === MODE_NONE) { b.vx = b.vy = b.vz = 0; return; }
+  const x0 = b.x, y0 = b.y, z0 = b.z;
   ROTOR.fly(w, b, input, def);
+  if (w.fields) fieldHull(w.fields, b, def, x0, y0, z0);
   stepOut.landSpeed = vehicleStep.landSpeed;
 }
 

@@ -29,8 +29,16 @@ export interface FieldSpec {
   readonly regen: number;
   /** The tag its handlers go by (FieldDef.tag). */
   readonly tag: string;
-  /** The device it stands for, if any. */
+  /** The device it stands for, if any: its fixture's pid. */
   readonly device?: number;
+  /** Seconds it charges before it stands, each time it rises. 0 where not given. */
+  readonly charge?: number;
+  /** Seconds after a blow before its pool regrows. 0 where not given. */
+  readonly regenDelay?: number;
+  /** Fuel it burns from its device's slots while it charges or stands; out of it, it falls. */
+  readonly burn?: { readonly item: string; readonly perHour: number };
+  /** The style its shell is drawn in: 0 Tek, 1 the orb's rim. */
+  readonly look?: number;
 }
 
 /** "charging" while it rises; "down" while it falls or after it broke. */
@@ -44,16 +52,21 @@ export interface FieldView extends FieldSpec {
   readonly now: number;
   /** Points left in its pool. */
   readonly left: number;
+  /** Seconds of fuel left, the pieces in its device counted; Infinity for one that burns none. */
+  readonly fuel: number;
 }
 
 /** What `set` may change of a raised field. */
-export type FieldPatch = Partial<Pick<FieldSpec, "owner" | "rule" | "perm" | "flags" | "pool" | "takes" | "regen">>;
+export type FieldPatch = Partial<Pick<FieldSpec, "owner" | "rule" | "perm" | "flags" | "pool" | "takes" | "regen" | "charge" | "look">> & {
+  /** A new rate or item of fuel, null to burn none. */
+  readonly burn?: FieldSpec["burn"] | null;
+};
 
 /** Every field on the map. Ids are the table's rows. */
 export interface FieldsApi {
   /** Its id, or why it cannot be raised. */
   raise(spec: FieldSpec): number | string;
-  /** Takes it down over `seconds`. */
+  /** Takes it down; it stays, to be raised again by `respawn`. */
   lower(id: number, seconds: number): void;
   resize(id: number, radius: number, metresPerSecond: number): void;
   /** Takes `points` from its pool, as by survivor `by` (0 for none). */

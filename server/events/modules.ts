@@ -7,6 +7,7 @@ import type { Actor } from "../acts.ts";
 import type { Actions, Caller, ModuleCommand, ModuleContext, ModuleDef, PermissionsView, RulesView, WorldView } from "../api/module.ts";
 import type { EventKindDef, EventsApi } from "../api/event.ts";
 import type { DeviceDef, DeviceIndex, Panel } from "../api/device.ts";
+import type { FieldDef, FieldsApi } from "../api/fields.ts";
 import type { Fields } from "../../shared/mapevent/fields.ts";
 import type { Bus } from "./bus.ts";
 import { eventIndex } from "./catalog.ts";
@@ -42,6 +43,9 @@ export interface ModuleHost {
   /** Binds a module's device def (server/devices.ts), and opens, sends again or shuts one of its devices' panels. */
   device(module: string, def: DeviceDef): DeviceIndex;
   panel(module: string, pid: number, device: number, panel: Panel | null): void;
+  /** What a module may do with fields (server/fields.ts), and hears of those of its tags. */
+  fields(module: string): FieldsApi;
+  field(module: string, def: FieldDef): void;
 }
 
 /** A part of the contract that is declared and not built: any call to it throws. */
@@ -55,11 +59,6 @@ function notBuilt<T extends object>(name: string): T {
           },
   });
 }
-
-/** A function of the contract that is declared and not built. */
-const unbuilt = (name: string) => (): never => {
-  throw new Error(`${name}: not built yet`);
-};
 
 export class Modules {
   readonly names: string[] = [];
@@ -165,8 +164,11 @@ export class Modules {
       },
       panel: (pid, device, panel) => host.panel(module, pid, device, panel),
       teleports: notBuilt("teleports"),
-      fields: notBuilt("fields"),
-      field: unbuilt("field"),
+      fields: host.fields(module),
+      field: (def) => {
+        late("field handlers");
+        host.field(module, def);
+      },
       mounts: notBuilt("mounts"),
     };
   }

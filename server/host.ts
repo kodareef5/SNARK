@@ -20,6 +20,7 @@ import { Rng } from "../shared/rng.ts";
 import { Genome } from "../shared/sim/genome.ts";
 import { Build } from "./build.ts";
 import { Devices } from "./devices.ts";
+import { FIELD_SAVE_EVERY, FieldEngine } from "./fields.ts";
 import { Plans } from "./plans.ts";
 import { PINS_SAVE_TICKS, Pins } from "./pins.ts";
 import { Courses, TameOrders } from "./courses.ts";
@@ -295,6 +296,8 @@ export interface Host {
   readonly build: Build;
   /** Structures a module binds behaviour to (server/devices.ts). */
   readonly devices: Devices;
+  /** Fields' pools, lives, fuel and feed (server/fields.ts); the table is `combat.fields.table`. */
+  readonly fieldEngine: FieldEngine;
   readonly plans: Plans;
   readonly pins: Pins;
   /** Movers sent through places in an order, and the tame orders that send them (server/courses.ts). */
@@ -1192,6 +1195,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     const d = devices.byId.get(id);
     if (d && d.ref >= 0) devices.setPower(d.ref, on);
   });
+  const fieldEngine = new FieldEngine({ world, game, records, items, deadlines, fields: combat.fields, has: (pid, perm) => {
+    const s = subjectOfPid(pid);
+    return s !== null && permissions.has(s, perm);
+  }, permsVersion: () => permissions.version, log: say });
+  game.players.fieldTable = creatures.fieldTable = combat.fields.table;
+  game.players.standingOf = (c) => fieldEngine.standingOf(c);
   containers.onUseBuilt = (c, ref) => build.use(c, ref);
   containers.keepsBuilt = (c, ref) => build.keeps(c, ref);
   if (persistence && !loaded!.fresh) build.decay.restore(persistence.store.meta("decay"));
@@ -2545,6 +2554,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       defineEvent: (module, def) => mapEvents.define(module, def),
       device: (module, def) => devices.define(module, def),
       panel: (module, pid, id, panel) => devices.panel(module, pid, id, panel),
+      fields: (module) => fieldEngine.api(module),
+      field: (module, def) => fieldEngine.define(module, def),
       events: (module) => mapEvents.api(module),
       addCommand: (module, c) => {
         if (con.commands.has(c.name.toLowerCase())) throw new Error(`module ${module}: there is already a command "${c.name}"`);
@@ -2569,6 +2580,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   settleStanding();
   // The modules have bound their kinds: the devices the world holds are found, and each def resumes its own.
   devices.begin();
+  // The fields the save held, once the devices they stand for are known.
+  fieldEngine.load(persistence && !loaded!.fresh ? (persistence.store.meta("fields") as string | null) : null, (id) => devices.byId.has(id));
+  persistence?.sidecar("fields", fieldEngine.saved, FIELD_SAVE_EVERY);
   // The event book is a file beside the save, as the drop book is, checked against the kinds the modules defined. The
   // events that are live are the save's, written in the commit that writes their crates.
   const eventBook = new Store<EventBook>(mapEvents.bookKind(), opts.dbPath ? `${opts.dbPath}.events.json` : null, world.mapId, () => mapEvents.starterBook(), say);
@@ -2642,6 +2656,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     cityRegrow,
     // After building, so what a module's devices hear of this tick's pieces runs in this tick.
     devices,
+    fieldEngine,
     mark(PART.build),
     taming,
     breeding,
@@ -2671,6 +2686,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     { replicate: (c) => supply.sync(c) },
     { replicate: (c) => airSupport.sync(c) },
     { replicate: (c) => mapEvents.sync(c) },
+    { replicate: (c) => fieldEngine.sync(c) },
     { snapshot: (c, view) => corpseReplication.sync(c, view) },
   ];
   const tick = walk(systems);
@@ -2698,6 +2714,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     voice,
     build,
     devices,
+    fieldEngine,
     plans,
     pins,
     courses,
