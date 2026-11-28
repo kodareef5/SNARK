@@ -136,3 +136,34 @@ test("a door's way that a highway's ground would bury is not planned", () => {
   expect(plan(0.5)).toMatchObject({ x: 132, z: 172 });
   expect(plan(1)).toMatchObject({ x: 124, z: 172 });
 });
+
+test("a door's way over a bridge's road ground a step off its level is not planned", () => {
+  // As above, the strip across the straight way north now a bridge's road ground, kept from grading, under the way's level.
+  const grid = gridAt([0, 0, 256, 256]), n = grid.nx * grid.nz;
+  const at = (x: number, z: number): number => Math.round((grid.z1 - z) / 2) * grid.nx + Math.round((grid.x1 - x) / 2);
+  const frame: Frame = { x: 128, z: 128, yaw: 0, c: 1, s: 0, width: 40, depth: 40, rings: [[[-20, -20], [20, -20], [20, 20], [-20, 20], [-20, -20]]] };
+  const plan = (under: number): { x: number; z: number } | null => {
+    const surface = new Uint8Array(n), height = new Float32Array(n).fill(10), kept = new Set<number>();
+    for (const [x, z] of [[132, 172], [124, 172]] as const) surface[at(x, z)] = S.STREET;
+    for (let z = 158; z <= 162; z += 2) for (let x = 130; x <= 134; x += 2) { kept.add(at(x, z)); height[at(x, z)] = 10 - under; }
+    const site = { ground: { grid, surface, height, water: new Uint8Array(n), heaps: { owner: new Int32Array(n).fill(-1) } }, groundAt: (x: number, z: number) => height[at(x, z)]!, footprints: [], toLattice: (e: number, north: number) => [e, north] } as unknown as Site;
+    const m = new Mason(frame, 10);
+    m.entries.push({ x: 132, y: 10, z: 148, yaw: 0, coreX: 132, coreZ: 144 });
+    return accessPlanner(site, [], [], kept)(m, 0)[0]?.street ?? null;
+  };
+  expect(plan(0.3)).toMatchObject({ x: 132, z: 172 });
+  expect(plan(0.6)).toMatchObject({ x: 124, z: 172 });
+});
+
+test("a door laid twice is walked in by one way", () => {
+  const grid = gridAt([0, 0, 256, 256]), n = grid.nx * grid.nz;
+  const at = (x: number, z: number): number => Math.round((grid.z1 - z) / 2) * grid.nx + Math.round((grid.x1 - x) / 2);
+  const frame: Frame = { x: 128, z: 128, yaw: 0, c: 1, s: 0, width: 40, depth: 40, rings: [[[-20, -20], [20, -20], [20, 20], [-20, 20], [-20, -20]]] };
+  const surface = new Uint8Array(n);
+  for (const [x, z] of [[132, 172], [124, 172]] as const) surface[at(x, z)] = S.STREET;
+  const site = { ground: { grid, surface, height: new Float32Array(n).fill(10), water: new Uint8Array(n), heaps: { owner: new Int32Array(n).fill(-1) } }, groundAt: () => 10, footprints: [], toLattice: (e: number, north: number) => [e, north] } as unknown as Site;
+  const m = new Mason(frame, 10);
+  // Two stacks' lanes end at one door, each to its own core.
+  m.entries.push({ x: 132, y: 10, z: 148, yaw: 0, coreX: 132, coreZ: 144 }, { x: 132, y: 10, z: 148, yaw: 0, coreX: 124, coreZ: 140 });
+  expect(accessPlanner(site, [], [], new Set())(m, 0).map((a) => [a.door.x, a.door.z, a.core.z])).toEqual([[132, 148, 144]]);
+});

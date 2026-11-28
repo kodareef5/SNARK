@@ -178,6 +178,8 @@ export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[]
       return rings;
     };
     for (const entry of m.entries) {
+      // A door laid twice, where two stacks' lanes end at one place, is walked in by one way: a second's ramps would cross it.
+      if (out.some((a) => Math.hypot(a.door.x - entry.x, a.door.z - entry.z) < 0.5)) continue;
       const insideLength = Math.hypot(entry.x - entry.coreX, entry.z - entry.coreZ);
       if (Array.from({ length: Math.ceil(insideLength) + 1 }, (_, i) => i / Math.ceil(insideLength)).some((t) => obstructed(entry.x + (entry.coreX - entry.x) * t, entry.z + (entry.coreZ - entry.z) * t, m.base))) continue;
       let ramp = 1;
@@ -193,7 +195,7 @@ export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[]
       const besideClear = new Uint8Array(nearest.length);
       const tries = (p: { x: number; z: number }, len: number, margin: number, j: number, off = NEIGHBOUR_CLEAR): boolean => {
         if (margin === 0 && besideClear[j]) return false;
-        const groundY = groundAt(p.x, p.z); const y = streetLevel(groundY, m.base);
+        const groundY = groundAt(p.x, p.z); const y = streetLevel(groundY, m.base), sloped = Math.abs(y - m.base) > .4;
         if (len > 112 || len < 4 || y < .1 || Math.abs(y - m.base) / len > .12) return false;
         let boundary = len;
         // With no margin the squares beside are the square itself.
@@ -235,8 +237,12 @@ export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[]
           // A bridge's deck dug under it on its way would leave its ramp standing over the hole.
           const i = at(x, z);
           if ((dug.get(i) ?? Infinity) < level - .4) return false;
-          // A highway's ground is never graded to a way (gradeApproaches): a way it would bury is none.
-          if (ROAD_GROUND.has(surface[i]!) && groundAt(x, z) - level > ROAD_STEP) return false;
+          // A highway's ground and a bridge's road ground are never graded to a way (gradeApproaches): a way they would bury
+          // is none, and one with no ramps laid is walked on them as they lie, a step from the rest and past what stands there.
+          if (ROAD_GROUND.has(surface[i]!) || kept.has(i)) {
+            const ground = groundAt(x, z);
+            if (ground - level > ROAD_STEP || (!sloped && (level - ground > ROAD_STEP || obstructed(x, z, ground)))) return false;
+          }
           if (heaps.owner[i] !== owner) depth = Math.max(depth, Math.abs(groundAt(x, z) - level));
         }
         if (depth > APPROACH_DEPTH) {
