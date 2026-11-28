@@ -1,4 +1,7 @@
 import { pieceMiddle, RUIN_SHAPES, type RuinShape } from "../../content/ruins.ts";
+import { STRUCT_UNITS } from "../../shared/coords.ts";
+import { frame, frameOf } from "../../shared/world/frame.ts";
+import type { RoadEntrance } from "./bridge-earthwork.ts";
 import type { BridgeRecord, DeckPoint } from "./bridges.ts";
 import { S } from "./ground.ts";
 import { SLACK } from "./cell-lists.ts";
@@ -18,6 +21,62 @@ const streetLevel = (ground: number, base: number): number => Math.abs(ground - 
 export const APPROACH_DEPTH = 2;
 /** The height a bridge's deck point digs the ground down to, a sample round it, once every building is planned (ruins.ts). */
 export const deckCeiling = (bridge: Pick<BridgeRecord, "kind">, d: DeckPoint): number => d.y - (bridge.kind === "road_bridge" ? .02 : .4);
+
+/** A road's entrance over a sample it raises: the road's top there, the share of the rise taken, and whether it is the road's own ground, which a deeper rise reaches. */
+export interface EntranceTop { top: number; fade: number; road: boolean }
+/** A sample the roads' entrances raise once every building is planned: its ground before any building, and each entrance over it in order. */
+export interface Raised { ground: number; tops: EntranceTop[] }
+/**
+ * The samples each road's entrance raises under its first slabs, as gradeRoadEntrances (bridge-earthwork.ts) reaches them
+ * and finds the road's top over them, so a way to a door is planned on the ground it will meet.
+ */
+export function entranceTops(site: Pick<Site, "ground">, entrances: readonly RoadEntrance[]): Map<number, Raised> {
+  const g = site.ground.grid, { water, lakes, gaps, surface, height } = site.ground, out = new Map<number, Raised>();
+  for (const e of entrances) {
+    const slabs = e.slabs.map((p) => {
+      frameOf(Math.round(p.yaw * 65536 / 360) & 65535, 0);
+      return { x: Math.round(p.x * STRUCT_UNITS) / STRUCT_UNITS, y: Math.round(p.y * STRUCT_UNITS) / STRUCT_UNITS, z: Math.round(p.z * STRUCT_UNITS) / STRUCT_UNITS,
+        c: frame.cos, s: frame.sin, stretch: frame.stretch, grade: Number(p.kind.match(/floorroad([1-4])_/)?.[1] ?? 0) / 32 };
+    });
+    const radius = e.width / 2 + 20;
+    const col0 = Math.max(0, Math.floor((g.x1 - e.x - radius) / g.cell)), col1 = Math.min(g.nx - 1, Math.ceil((g.x1 - e.x + radius) / g.cell));
+    const row0 = Math.max(0, Math.floor((g.z1 - e.z - radius) / g.cell)), row1 = Math.min(g.nz - 1, Math.ceil((g.z1 - e.z + radius) / g.cell));
+    for (let row = row0; row <= row1; row++) for (let col = col0; col <= col1; col++) {
+      const x = g.x1 - col * g.cell, z = g.z1 - row * g.cell, index = row * g.nx + col;
+      if (water[index] || lakes?.body[index] || gaps[index]) continue;
+      const along = (x - e.x) * e.dx + (z - e.z) * e.dz, side = Math.abs((z - e.z) * e.dx - (x - e.x) * e.dz);
+      const fade = Math.min(1, (along + 8) / 4, (16 - along) / 4, (e.width / 2 + 6 - side) / 4);
+      if (fade <= 0) continue;
+      let nearest = Infinity, top = -Infinity, nearTop = -Infinity;
+      for (const p of slabs) {
+        const u = ((x - p.x) * p.c - (z - p.z) * p.s) / p.stretch, v = ((x - p.x) * p.s + (z - p.z) * p.c) / p.stretch;
+        const distance = Math.max(0, Math.abs(u) - 2) ** 2 + Math.max(0, Math.abs(v) - 2) ** 2, y = p.y + .2 + v * p.grade;
+        if (distance <= 2 * g.cell * g.cell) nearTop = Math.max(nearTop, y);
+        if (distance < nearest - 1e-6) { nearest = distance; top = y; } else if (distance <= nearest + 1e-6) top = Math.max(top, y);
+      }
+      top = Math.max(top, nearTop);
+      // The road's own ground as the shoulder survey (surveyRoadShoulder) reads it, which a rise past 1.25 m reaches.
+      const road = along >= -6 && along <= 14 && side <= e.width / 2 + g.cell && (surface[index] === S.HIGHWAY || surface[index] === S.STREET || surface[index] === S.DECK);
+      const was = out.get(index);
+      if (was) was.tops.push({ top, fade, road }); else out.set(index, { ground: height[index]!, tops: [{ top, fade, road }] });
+    }
+  }
+  return out;
+}
+/**
+ * Whether a sample the entrances raise would stand a step over a way at `level` once raised: from the ground the way's own
+ * grade leaves there, or from the ground as it lies (`now`) where the grade spares it.
+ */
+function buried(r: Raised, level: number, now: number): boolean {
+  return [level, now].some((start) => {
+    let old = start;
+    for (const t of r.tops) {
+      const rise = t.top - .02 - old;
+      if (rise > 0 && (rise <= 1.25 || (t.road && rise <= 3.25 && old >= r.ground - .05))) old += rise * t.fade;
+    }
+    return old - level > ROAD_STEP;
+  });
+}
 
 /**
  * How far a way to a door keeps from every other building's outline where it can: the clearance's reach beside a way,
@@ -68,9 +127,10 @@ export interface Approach { street: { x: number; y: number; z: number }; door: {
 /**
  * Plans each door's approach from the street. `bridges` are dug down under their decks after every building is planned,
  * except on the samples `kept` (the road's own ground at their ends), so an approach is planned on the ground as they will
- * leave it: one that starts beside a deck starts at the dug level, and no ramp is left standing over the hole.
+ * leave it: one that starts beside a deck starts at the dug level, and no ramp is left standing over the hole. `raised` are
+ * the samples the roads' entrances raise under their first slabs (entranceTops): no way is planned under the ground raised.
  */
-export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[], bridges: readonly Pick<BridgeRecord, "kind" | "deck">[] = [], kept: ReadonlySet<number> = new Set()): ((m: Mason, owner: number) => Approach[]) & { reserve: (routes: Approach[]) => void; stand: (m: Mason, owner: number) => void } {
+export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[], bridges: readonly Pick<BridgeRecord, "kind" | "deck">[] = [], kept: ReadonlySet<number> = new Set(), raised: ReadonlyMap<number, Raised> = new Map()): ((m: Mason, owner: number) => Approach[]) & { reserve: (routes: Approach[]) => void; stand: (m: Mason, owner: number) => void } {
   const { surface, heaps } = site.ground; const { nx, nz, x1, z1 } = site.ground.grid;
   const dug = new Map<number, number>();
   for (const r of bridges) for (const d of r.deck) if (!d.gap) for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
@@ -237,6 +297,9 @@ export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[]
           // A bridge's deck dug under it on its way would leave its ramp standing over the hole.
           const i = at(x, z);
           if ((dug.get(i) ?? Infinity) < level - .4) return false;
+          // A road's entrance raised under its first slabs after every building (gradeRoadEntrances) would bury it.
+          const lift = raised.get(i);
+          if (lift && buried(lift, level, groundAt(x, z))) return false;
           // A highway's ground and a bridge's road ground are never graded to a way (gradeApproaches): a way they would bury
           // is none, and one with no ramps laid is walked on them as they lie, a step from the rest and past what stands there.
           if (onHighway(surface, nx, i) || kept.has(i)) {

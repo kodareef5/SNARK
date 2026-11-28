@@ -6,7 +6,8 @@ import { ruinKind, type RuinShape } from "../../content/ruins.ts";
 import { gridAt } from "../../tools/mapworld/base.ts";
 import { S } from "../../tools/mapworld/ground.ts";
 import { know } from "../../tools/mapworld/known.ts";
-import { accessPlanner, hugs, NEIGHBOUR_CLEAR } from "../../tools/mapworld/ruin-access.ts";
+import { gradeRoadEntrances, type RoadEntrance } from "../../tools/mapworld/bridge-earthwork.ts";
+import { accessPlanner, entranceTops, hugs, NEIGHBOUR_CLEAR } from "../../tools/mapworld/ruin-access.ts";
 import { clearCirculation } from "../../tools/mapworld/ruin-clearance.ts";
 import { Mason, type Frame } from "../../tools/mapworld/ruin-geometry.ts";
 import type { RuinRecord } from "../../tools/mapworld/ruins.ts";
@@ -166,4 +167,32 @@ test("a door laid twice is walked in by one way", () => {
   // Two stacks' lanes end at one door, each to its own core.
   m.entries.push({ x: 132, y: 10, z: 148, yaw: 0, coreX: 132, coreZ: 144 }, { x: 132, y: 10, z: 148, yaw: 0, coreX: 124, coreZ: 140 });
   expect(accessPlanner(site, [], [], new Set())(m, 0).map((a) => [a.door.x, a.door.z, a.core.z])).toEqual([[132, 148, 144]]);
+});
+
+test("a door's way under a road's entrance the ruins will raise is not planned", () => {
+  // As above, with a road's entrance running east from 136, 166: the ground under its first slabs is raised to their top.
+  const grid = gridAt([0, 0, 256, 256]), n = grid.nx * grid.nz;
+  const at = (x: number, z: number): number => Math.round((grid.z1 - z) / 2) * grid.nx + Math.round((grid.x1 - x) / 2);
+  const frame: Frame = { x: 128, z: 128, yaw: 0, c: 1, s: 0, width: 40, depth: 40, rings: [[[-20, -20], [20, -20], [20, 20], [-20, 20], [-20, -20]]] };
+  const site = (): Site => {
+    const surface = new Uint8Array(n), height = new Float32Array(n).fill(10);
+    for (const [x, z] of [[132, 172], [124, 172]] as const) surface[at(x, z)] = S.STREET;
+    return { ground: { grid, surface, height, water: new Uint8Array(n), gaps: new Uint8Array(n), heaps: { owner: new Int32Array(n).fill(-1) } }, groundAt: (x: number, z: number) => height[at(x, z)]!, footprints: [], toLattice: (e: number, north: number) => [e, north] } as unknown as Site;
+  };
+  const entrance = (top: number): RoadEntrance => ({ x: 136, y: top, z: 166, dx: 1, dz: 0, width: 4, slabs: [138, 142, 146, 150].map((x) => piece("floor4", x, top - 0.2, 166)) });
+  const plan = (top: number): { x: number; z: number } | null => {
+    const m = new Mason(frame, 10), s = site();
+    m.entries.push({ x: 132, y: 10, z: 148, yaw: 0, coreX: 132, coreZ: 144 });
+    return accessPlanner(s, [], [], new Set(), entranceTops(s, [entrance(top)]))(m, 0)[0]?.street ?? null;
+  };
+  // Raised 0.3 m it is a step; 1 m buries the straight way.
+  expect(plan(10.3)).toMatchObject({ x: 132, z: 172 });
+  expect(plan(11)).toMatchObject({ x: 124, z: 172 });
+  // The raise foreseen is the one the entrance's earthwork makes.
+  const s = site(), tops = entranceTops(s, [entrance(11)]);
+  gradeRoadEntrances(s, [entrance(11)]);
+  for (let i = 0; i < n; i++) {
+    const t = tops.get(i)?.tops[0];
+    expect(s.ground.height[i]).toBeCloseTo(t ? 10 + (t.top - 0.02 - 10) * t.fade : 10, 4);
+  }
 });

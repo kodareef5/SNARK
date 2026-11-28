@@ -7,7 +7,7 @@ import { bridgeHoles, corridorIndex, deckCut, deckTally, makeBridges } from "./b
 import { gradeRoadEntrances, roadGroundSamples } from "./bridge-earthwork.ts";
 import { settledLine, settleRims } from "./lakes.ts";
 import { gradePassages, onGround, passageBand, readPassages } from "./passages.ts";
-import { accessPlanner, deckCeiling, gradeApproaches, STREET_GROUND, type Approach } from "./ruin-access.ts";
+import { accessPlanner, deckCeiling, entranceTops, gradeApproaches, STREET_GROUND, type Approach } from "./ruin-access.ts";
 import { clearCirculation, reconcileRubble } from "./ruin-clearance.ts";
 import { settleStairs } from "./ruin-openings.ts";
 import { contextualize, waterNear } from "./ruin-context.ts";
@@ -177,7 +177,7 @@ export function makeRuins(site: Site): StaticPiece[] {
   let deckShortened = 0;
   const entrances = bridges.records.flatMap(r => r.entrances);
   const roadGround = roadGroundSamples(site, entrances);
-  const planAccess = accessPlanner(site, pieces, bridges.records, roadGround);
+  const planAccess = accessPlanner(site, pieces, bridges.records, roadGround, entranceTops(site, entrances));
   // Reserve the real dry road, including its width, before choosing pedestrian door approaches. Unlike the
   // bridge deck this is solid earth: a route several metres below it must be replanned, not cut through it.
   for (const e of entrances) for (let k = 1; k < (e.runout?.length ?? 0); k++) {
