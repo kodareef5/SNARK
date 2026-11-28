@@ -4,7 +4,7 @@
 // rules: who may place one, how many, how far apart, its panel, and what its tribe's log says.
 
 import type { DeviceView, Panel } from "../server/api/device.ts";
-import type { FieldSpec, FieldView } from "../server/api/fields.ts";
+import type { FieldPatch, FieldSpec, FieldView } from "../server/api/fields.ts";
 import { FIELD_BAR_IN, FIELD_BAR_OUT, FIELD_STOP_IN } from "../server/api/fields.ts";
 import type { ModuleContext, ModuleDef, SettingDecl } from "../server/api/module.ts";
 import { TICK_RATE } from "../shared/coords.ts";
@@ -94,6 +94,18 @@ function tekShield(m: ModuleContext): void {
     });
   };
 
+  /** Brings a standing field to the settings as they are now, and to its device's tribe: for what a setting governs. */
+  const settle = (d: DeviceView, f: FieldView, bag: Bag): void => {
+    const patch: FieldPatch = {
+      ...(f.owner !== d.team ? { owner: d.team } : {}),
+      flags: flagsOf(bag), takes: takes(), pool: num("TekShieldHealth"), regen: num("TekShieldRegenPerSecond"),
+      charge: num("ShieldPowerUpTimeInSeconds"), burn: { item: ELEMENT, perHour: perHour(bag.radius) },
+    };
+    const same = f.owner === d.team && f.flags === patch.flags && f.pool === patch.pool && f.regen === patch.regen && f.charge === patch.charge &&
+      f.takes.every((v, k) => v === patch.takes![k]) && f.burn?.perHour === patch.burn!.perHour;
+    if (!same) m.fields.set(f.id, patch);
+  };
+
   /** Raises or takes down the device's dome as its switch and power say, and not while a break waits out its delay. */
   const sync = (d: DeviceView): void => {
     const bag = bagOf(d);
@@ -108,13 +120,24 @@ function tekShield(m: ModuleContext): void {
         bag.field = id;
         log(d.team, `${where(d)} is charging.`);
       }
-    } else if (!want && f) {
+    } else if (want && f) settle(d, f, bag);
+    else if (!want && f) {
       m.fields.remove(f.id);
       bag.field = -1;
       log(d.team, `${where(d)} went down: ${bag.on ? "it has no power" : "it was switched off"}.`);
     }
     keep(d, bag);
   };
+
+  /** Whether a shell of `radius` about (x, y, z) would hold the whole kept-clear cylinder of another tribe's pad. */
+  const coversPad = (x: number, y: number, z: number, radius: number, team: number): boolean =>
+    m.world.clearings(x, z, radius + 64).some((c) => {
+      if (m.world.friendly(c.team, team)) return false;
+      const across = Math.hypot(c.x - x, c.z - z) + c.radius;
+      const up = Math.max(Math.abs(c.y - y), Math.abs(c.y + c.height - y));
+      return across * across + up * up < radius * radius;
+    });
+  const COVERS = "Its field would cover another tribe's teleporter pad.";
 
   const overlaps = (d: DeviceView, radius: number, self: number): boolean =>
     m.fields.near(d.x, d.z, radius + 4096).some((f) => f.id !== self && Math.hypot(f.x - d.x, f.y - d.y, f.z - d.z) < radius + f.radius);
@@ -179,6 +202,7 @@ function tekShield(m: ModuleContext): void {
           if (!(r >= minR() && r <= maxR())) return "";
           const f = fieldOf(d, bag);
           if (overlaps(d, r, f?.id ?? -1)) return "At that size it would overlap another field.";
+          if (coversPad(d.x, d.y, d.z, r, d.team)) return COVERS;
           bag.radius = r;
           if (f) {
             m.fields.resize(f.id, r, num("TekShieldResizeMetresPerSecond"));
@@ -220,6 +244,14 @@ function tekShield(m: ModuleContext): void {
     },
   });
 
+  // Settings changed while running reach every standing shield.
+  m.on("server.settings", () => {
+    for (const d of devices.near(0, 0, Infinity)) {
+      const bag = bagOf(d), f = fieldOf(d, bag);
+      if (f) settle(d, f, bag);
+    }
+  });
+
   // A broken shield is not picked up to be set down again whole.
   m.on("structure.act", (e) => {
     if (e.data.action !== "pickup") return;
@@ -238,6 +270,7 @@ function tekShield(m: ModuleContext): void {
     const apart = num("MinShieldPlacementDistanceInFoundations") * FOUNDATION;
     if (devices.near(x, z, apart).length > 0) return e.refuse(`A tek shield must be ${apart} m from another.`);
     if (m.fields.at(x, Number(e.data.y) + 1, z).some((f) => f.owner !== team)) return e.refuse("Not inside another's field.");
+    if (coversPad(x, Number(e.data.y), z, minR(), team)) return e.refuse(COVERS);
     // Its dome at the smallest would overlap one standing near.
     if (m.fields.near(x, z, minR() + 4096).some((f) => Math.hypot(f.x - x, f.y - Number(e.data.y), f.z - z) < minR() + f.radius)) return e.refuse("Its field would overlap another.");
   });

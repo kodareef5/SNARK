@@ -22,7 +22,7 @@ import { Genome } from "../shared/sim/genome.ts";
 import { Build } from "./build.ts";
 import { Devices } from "./devices.ts";
 import { TRAVEL_SHOW_TICKS, Teleports } from "./teleport.ts";
-import { fieldAcross, fieldOut, fieldPush } from "../shared/sim/field-set.ts";
+import { FieldSet, fieldAcross, fieldOut, fieldPush } from "../shared/sim/field-set.ts";
 import { FIELD_SAVE_EVERY, FieldEngine } from "./fields.ts";
 import { Mounts } from "./mounts.ts";
 import { Plans } from "./plans.ts";
@@ -1278,6 +1278,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   castHost.survivors.pins = pins;
   tribes.onMerged = (from, to) => {
     devices.merged(from, to);
+    fieldEngine.merged(from, to);
     mounts.merged(from, to);
     plans.moved(from, to);
     pins.merge(from, to);
@@ -1433,6 +1434,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     woke.length = 0;
   };
   if (harvest) harvest.onGrown = (x, z, reach) => void (settled.bodies += settleNear(world, x, z, reach, relocated));
+  // The shells about a trip's two ends, and those holding either.
+  const crossing = new FieldSet();
+  const holding: number[] = [];
   const teleports = new Teleports({
     world, game, records, devices, deadlines, bus, riding, carry, creatures, emotes,
     tangled: (rec) => entangle.tangled(rec),
@@ -1452,10 +1456,24 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       // The pass and standing the body walks with: its session's for a survivor, its team for any other.
       const rec = records.byPid.get(ents.pid[e]!) ?? null, c = rec ? sessionOf(rec.pid) : null;
       const pass = combat.passOf(rec), standing = c ? fieldEngine.standingOf(c) : null, tick = world.tick;
-      // Every shell the straight way between meets, as shellBetween gathers them.
-      const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
-      const set = table.gather((x0 + x1) * 0.5, (y0 + y1) * 0.5 + h * 0.5, (z0 + z1) * 0.5, Math.sqrt(dx * dx + dy * dy + dz * dz) * 0.5 + h + r + 1, tick, pass, standing);
-      if (set === null || !fieldAcross(set, x0, y0, z0, x1, y1, z1, r, h)) return false;
+      // Only the two ends are compared, so only the shells about each end are asked: near it, or holding it.
+      const set = crossing;
+      set.n = 0;
+      const take = (i: number): void => {
+        for (let k = 0; k < set.n; k++) if (set.id[k] === i) return;
+        if (set.n === FieldSet.MOST || !table.solid(i, tick) || (standing ? standing.passes(i, tick) : table.passes(i, pass, tick))) return;
+        const k = set.n++;
+        [set.id[k], set.x[k], set.y[k], set.z[k]] = [i, table.x[i]!, table.y[i]!, table.z[i]!];
+        set.r[k] = set.rWas[k] = table.radiusAt(i, tick);
+        set.flags[k] = table.flagsAt(i, tick);
+      };
+      for (const [x, y, z] of [[x0, y0, z0], [x1, y1, z1]] as const) {
+        table.at(x, y + h * 0.5, z, tick, holding);
+        for (const i of holding) take(i);
+        const near = table.gather(x, y + h * 0.5, z, h + r + 1, tick, pass, standing);
+        if (near) for (let k = 0; k < near.n; k++) take(near.id[k]!);
+      }
+      if (set.n === 0 || !fieldAcross(set, x0, y0, z0, x1, y1, z1, r, h)) return false;
       // Where it would cross, the nearest place on the shell's own side, as a step is set back.
       if (!out || !fieldPush(set, x0, y0, z0, x1, y1, z1, r, h)) return true;
       [out[0], out[1], out[2]] = [fieldOut.x, fieldOut.y, fieldOut.z];
@@ -2613,6 +2631,14 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
         friendly,
         foughtAgo: (pid) => fought.ago(pid),
         enemyNear: (team, x, z, metres) => world.claims.enemyNear(team, x, z, metres, 0),
+        clearings: (x, z, metres) => {
+          const out: { x: number; y: number; z: number; radius: number; height: number; team: number }[] = [];
+          for (const d of devices.byId.values()) {
+            const clear = d.ref >= 0 ? world.reg.device[devices.kindAt(d.ref)]?.clear : undefined;
+            if (clear && Math.hypot(d.x - x, d.z - z) <= metres) out.push({ x: d.x, y: d.y, z: d.z, radius: clear.radius, height: clear.height, team: d.team });
+          }
+          return out;
+        },
       },
       perms: {
         has: (pid, permission) => {

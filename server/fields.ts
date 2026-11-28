@@ -344,8 +344,9 @@ export class FieldEngine {
       t.regen[id] = patch.regen;
     }
     if (patch.pool !== undefined && patch.pool > 0) {
-      const left = this.poolNow(id);
-      this.setPool(id, Math.min(left, patch.pool), patch.pool);
+      // A new most keeps the share of the pool left.
+      const left = this.poolNow(id), was = t.most[id]!;
+      this.setPool(id, Number.isFinite(was) && was > 0 && Number.isFinite(patch.pool) ? (left / was) * patch.pool : Math.min(left, patch.pool), patch.pool);
     }
     if (patch.burn !== undefined) {
       if (patch.burn === null) {
@@ -362,6 +363,12 @@ export class FieldEngine {
     }
     life.spec = { ...life.spec, ...withoutNulls(patch) };
     this.saved.dirty = true;
+  }
+
+  /** Everything of team `from` became `to`'s: each field it owned is now `to`'s, from FIELD_LEAD on. */
+  merged(from: number, to: number): void {
+    if (from === to || from <= 0) return;
+    for (let i = 0; i < FIELD_MOST; i++) if (this.life[i] && this.table.owner[i] === from) this.set(i, { owner: to });
   }
 
   remove(id: number): void {

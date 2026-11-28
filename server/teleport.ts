@@ -530,6 +530,8 @@ export class Teleports {
     if (world.nodes && this.inCylinder(world.nodes, to, -1)) return "something grows on the far pad";
     if (world.unloaded?.meets(to.x, to.y + 0.05, to.z, Math.min(to.r, to.h / 2), to.h - 0.05)) return "something grows on the far pad";
     if (this.walledIn(to, team)) return "the far pad is walled in";
+    // Its middle under a field the traveller may not enter: known now, not after the charge.
+    if (world.shells?.holds(to.x, to.y + 1, to.z, 0, world.tick, team)) return "the far pad is under a field you may not enter";
     return "";
   }
 
