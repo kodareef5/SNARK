@@ -30,6 +30,13 @@ export interface Style {
   readonly walks: number;
   readonly lawns: number;
   readonly rough: number;
+  /** Whether it looks along its way for what moves and follows or passes it, as the decider's steering point does. */
+  readonly sees: boolean;
+  /** Metres ahead it would stop within for what it cannot yet see: a street's, or a highway's. */
+  readonly sight: number;
+  /** Metres of a route's cells, and the room it keeps past half the car's width. */
+  readonly cell: number;
+  readonly room: number;
   /** How much its pace wanders along a road, as a share of its wish, and the seed it wanders by. */
   readonly wander: number;
   readonly seed: number;
@@ -37,13 +44,13 @@ export interface Style {
 
 /** Each intent's style for a driver of middling character. */
 export const BASE: Readonly<Record<Intent, Style>> = {
-  cruise: { intent: "cruise", wish: 9, limit: 0.5, brake: 0.4, follow: 1.5, pass: 0.5, smooth: 0.5, apex: 0, walks: 4, lawns: 5, rough: 1, wander: 0, seed: 0 },
-  hurry: { intent: "hurry", wish: 15, limit: 0.75, brake: 0.7, follow: 1, pass: 0.8, smooth: 0.4, apex: 0.6, walks: 4, lawns: 4, rough: 1, wander: 0, seed: 0 },
-  highway: { intent: "highway", wish: 27, limit: 0.6, brake: 0.6, follow: 1.8, pass: 0.7, smooth: 0.7, apex: 0.3, walks: 4, lawns: 5, rough: 1, wander: 0, seed: 0 },
-  chase: { intent: "chase", wish: 40, limit: 0.85, brake: 0.8, follow: 0.5, pass: 1, smooth: 0.3, apex: 0.8, walks: 1.5, lawns: 1.5, rough: 1, wander: 0, seed: 0 },
-  getaway: { intent: "getaway", wish: 40, limit: 0.85, brake: 0.8, follow: 0.5, pass: 1, smooth: 0.3, apex: 0.8, walks: 1.5, lawns: 1.5, rough: 1, wander: 0, seed: 0 },
-  park: { intent: "park", wish: 4, limit: 0.4, brake: 0.4, follow: 1.5, pass: 0, smooth: 0.8, apex: 0, walks: 4, lawns: 5, rough: 1, wander: 0, seed: 0 },
-  creep: { intent: "creep", wish: 1.5, limit: 0.3, brake: 0.3, follow: 2, pass: 0, smooth: 0.9, apex: 0, walks: 4, lawns: 5, rough: 1, wander: 0, seed: 0 },
+  cruise: { intent: "cruise", wish: 9, limit: 0.5, brake: 0.4, follow: 1.5, pass: 0.5, smooth: 0.5, apex: 0, walks: 4, lawns: 5, rough: 1, sees: false, sight: 25, cell: 4, room: 0.5, wander: 0, seed: 0 },
+  hurry: { intent: "hurry", wish: 15, limit: 0.75, brake: 0.7, follow: 1, pass: 0.8, smooth: 0.4, apex: 0.6, walks: 4, lawns: 4, rough: 1, sees: true, sight: 40, cell: 4, room: 0.5, wander: 0, seed: 0 },
+  highway: { intent: "highway", wish: 27, limit: 0.6, brake: 0.6, follow: 1.8, pass: 0.7, smooth: 0.7, apex: 0.3, walks: 4, lawns: 5, rough: 1, sees: true, sight: 90, cell: 4, room: 0.5, wander: 0, seed: 0 },
+  chase: { intent: "chase", wish: 40, limit: 0.85, brake: 0.8, follow: 0.5, pass: 1, smooth: 0.3, apex: 0.8, walks: 1.5, lawns: 1.5, rough: 1, sees: true, sight: 50, cell: 4, room: 0.5, wander: 0, seed: 0 },
+  getaway: { intent: "getaway", wish: 40, limit: 0.85, brake: 0.8, follow: 0.5, pass: 1, smooth: 0.3, apex: 0.8, walks: 1.5, lawns: 1.5, rough: 1, sees: true, sight: 50, cell: 4, room: 0.5, wander: 0, seed: 0 },
+  park: { intent: "park", wish: 4, limit: 0.4, brake: 0.4, follow: 1.5, pass: 0, smooth: 0.8, apex: 0, walks: 4, lawns: 5, rough: 1, sees: false, sight: 25, cell: 4, room: 0.5, wander: 0, seed: 0 },
+  creep: { intent: "creep", wish: 1.5, limit: 0.3, brake: 0.3, follow: 2, pass: 0, smooth: 0.9, apex: 0, walks: 4, lawns: 5, rough: 1, sees: true, sight: 25, cell: 2, room: 0.15, wander: 0, seed: 0 },
 };
 
 /** Cast's people's traits, 0 to 1 each (shared/cast/state.ts). */

@@ -10,12 +10,11 @@ import type { VehicleSpec, VehicleSurface } from "../../shared/sim/vehicle.ts";
 import { ASPHALT, GROUND_CLASS, OFFROAD, PAVING } from "../../shared/world/vehicle-surface.ts";
 import { holds } from "./pace.ts";
 import { parkTurn } from "./park.ts";
-import { legPace, planBrake, planRoute, surfaceAt } from "./plan.ts";
+import { legPace, planBrake, planRoute, streetHolds, surfaceAt } from "./plan.ts";
 import { pursueAim } from "./pursue.ts";
 import { BASE, wishAt, type Style } from "./style.ts";
 import type { ArcQuestion, CastWorld, Mover } from "./world.ts";
 
-const CELL = 4;
 /** What a cell beside one a car does not fit in costs more. */
 const NEAR_WALL = 2;
 /** What a cell of ground a car cannot pull away on costs: crossed only where there is no other way. */
@@ -28,6 +27,8 @@ export interface Route {
   /** What a wheel meets at each waypoint, and the most the car may go there (plan.ts); where planned. */
   surf?: VehicleSurface[];
   pace?: number[];
+  /** Whether every turn was planned (above town pace), not only those on soft ground. */
+  every?: boolean;
 }
 
 /** A car's full build where its kind gave one, else a compact's. */
@@ -51,7 +52,7 @@ export interface Avoid {
  * that on the surface it starts on, more off the road and on walks as its style says.
  */
 export function route(w: CastWorld, x0: number, z0: number, x1: number, z1: number, avoid: readonly Avoid[] = [], size: CarSize = COMPACT_SIZE, style: Style = BASE.cruise, cruise = style.wish): Route | null {
-  const carR = size.halfWidth + ROUTE_ROOM, spec = specOf(size);
+  const carR = size.halfWidth + style.room, spec = specOf(size), CELL = style.cell;
   const pad = 96;
   const minX = Math.max(0, Math.min(x0, x1) - pad), minZ = Math.max(0, Math.min(z0, z1) - pad);
   const cols = Math.ceil((Math.min(w.sizeX, Math.max(x0, x1) + pad) - minX) / CELL), rows = Math.ceil((Math.min(w.sizeZ, Math.max(z0, z1) + pad) - minZ) / CELL);
@@ -161,7 +162,8 @@ export function route(w: CastWorld, x0: number, z0: number, x1: number, z1: numb
   }
   out.surf = [];
   out.pace = [];
-  planRoute(w, out.x, out.z, spec, style, out.surf, out.pace, cruise > CRUISE);
+  out.every = cruise > CRUISE;
+  planRoute(w, out.x, out.z, spec, style, out.surf, out.pace, out.every);
   return out;
 }
 
@@ -223,7 +225,9 @@ const HOLDS_REF = holds(COMPACT, ASPHALT);
  */
 export function keys(car: CarState, r: Route, next: number, blocked: boolean, cruise = CRUISE, w?: CastWorld, signedSpeed = false, style: Style = BASE.cruise): Keys {
   const last = r.x.length - 1;
-  const look = Math.max(5, Math.min(14, car.speed + 5));
+  // Coming to a turn its plan slows it for, it looks only as far as that pace would, so it rounds the turn, not cuts it.
+  const turnPace = r.every && r.pace ? Math.min(r.pace[Math.min(next, last)]!, r.pace[Math.min(next + 1, last)]!) : Infinity;
+  const look = Math.max(5, Math.min(14, Math.min(car.speed, turnPace) + 5));
   while (next < last && Math.hypot(r.x[next]! - car.x, r.z[next]! - car.z) < look) next++;
   let tx = r.x[next]!, tz = r.z[next]!;
   // The point steered at is `look` along the route's leg to the next waypoint, not that waypoint, which cuts corners.
@@ -245,9 +249,10 @@ export function keys(car: CarState, r: Route, next: number, blocked: boolean, cr
   const spec = specOf(car.size), here = r.surf?.[Math.max(0, next - 1)] ?? ASPHALT, brake = planBrake(spec, here, style);
   let want = cruise * (1 - Math.min(0.75, Math.abs(err) * 0.9));
   // Turning, it keeps at least the pace a compact turns at on asphalt, as much less as the ground here holds less.
-  // The better of the waypoints either side: a route's first may stand on the walk beside its street.
+  // The better of the waypoints either side: a route's first may stand on the walk beside its street. Where the ground
+  // holds as a street does, it turns as it always has.
   const grip = Math.max(holds(spec, here), holds(spec, r.surf?.[next] ?? here));
-  want = Math.max(want, Math.min(TURNING * Math.sqrt(Math.min(1, grip / HOLDS_REF)), cruise));
+  want = Math.max(want, Math.min(TURNING * (grip >= streetHolds(spec) ? 1 : Math.sqrt(Math.min(1, grip / HOLDS_REF))), cruise));
   let planned = Infinity;
   if (r.pace) {
     // Braking ahead for each waypoint coming whose plan is slower: what is behind the car no longer counts.
@@ -265,7 +270,7 @@ export function keys(car: CarState, r: Route, next: number, blocked: boolean, cr
   const reverse = Math.abs(err) > 2.2 && toEnd < 25;
   sight.what = NOTHING;
   if (w && !reverse) {
-    let clear = lookAhead(w, car, steer, 0, brake);
+    let clear = lookAhead(w, car, steer, 0, brake, style.follow);
     // Something in the way that moves, or a car: it passes by as much as the two need, right of one coming this way and
     // of anything else on its left, left of what is on its right, or the other side where its look finds more room.
     if (sight.what === MOVER) {
@@ -277,12 +282,12 @@ export function keys(car: CarState, r: Route, next: number, blocked: boolean, cr
         const shift = way > 0 ? Math.max(0, side + need) + more : Math.min(0, side - need) - more;
         if (Math.abs(shift) > PASS_MOST) continue;
         const passing = Math.max(-1, Math.min(1, wrap(Math.atan2(tx + rx * shift - car.x, tz + rz * shift - car.z) - car.yaw) * 1.8));
-        const other = lookAhead(w, car, 0, shift, brake);
+        const other = lookAhead(w, car, 0, shift, brake, style.follow);
         if (other > most + 0.5) [best, most, moved] = [passing, other, shift];
         if (other === Infinity) break;
       }
       steer = best;
-      clear = lookAhead(w, car, moved === 0 ? steer : 0, moved, brake);
+      clear = lookAhead(w, car, moved === 0 ? steer : 0, moved, brake, style.follow);
     }
     want = Math.min(want, clear);
   }
@@ -392,6 +397,8 @@ export class Driver {
   quarry: Quarry | null = null;
   /** Where it parks (intent park). */
   spot: Spot | null = null;
+  /** The most it goes this turn whatever its style wishes, set by whoever gives it a quarry to close on. */
+  cap = Infinity;
   /** Metres it has driven, and where it was last turn, for its pace's wander. */
   metres = 0;
   private odoX = NaN;
@@ -453,7 +460,8 @@ export class Driver {
     if (!Number.isNaN(this.odoX)) this.metres += Math.hypot(car.x - this.odoX, car.z - this.odoZ);
     this.odoX = car.x;
     this.odoZ = car.z;
-    const k = keys(car, this.route, this.next, ahead(car), cruise ?? wishAt(this.style, this.metres), this.sees ? w : undefined, false, this.style);
+    const sees = this.sees || this.style.sees;
+    const k = keys(car, this.route, this.next, ahead(car), Math.min(cruise ?? wishAt(this.style, this.metres), this.cap), sees ? w : undefined, false, this.style);
     this.next = k.next;
     if (k.done) return this.press(0, 0, true, "done");
     if (arcs) {
@@ -472,7 +480,7 @@ export class Driver {
     }
     // Held up by what it saw: something built, or a body or a car that does not move, is a way shut, as being stuck is.
     // Only where what it sees is acted on: a point only watched leaves the plain driver as it is.
-    const held = (this.sees || (arcs && w.arc!.acts())) && sight.what !== NOTHING && sight.speed < 1 && car.speed < 0.5;
+    const held = (sees || (arcs && w.arc!.acts())) && sight.what !== NOTHING && sight.speed < 1 && car.speed < 0.5;
     if (!held) this.heldSince = tick;
     else if (tick - this.heldSince >= (sight.moving ? HELD_MOVING_S : HELD_S) * w.rate) {
       const sz = car.size ?? COMPACT_SIZE;
@@ -606,7 +614,7 @@ function axisDistance(px: number, pz: number, x: number, z: number, yaw: number,
  * (where it will be by then), or, within its stopping distance, something built. Its reach grows with speed; what it
  * found is left in `sight`.
  */
-export function lookAhead(w: CastWorld, car: CarState, steer: number, shift = 0, brake = BRAKING): number {
+export function lookAhead(w: CastWorld, car: CarState, steer: number, shift = 0, brake = BRAKING, follow = 1): number {
   const v = car.speed, reach = Math.max(8, 3 + v + (v * v) / (2 * brake)), built = 3 + (v * v) / (2 * brake);
   const { halfWidth: hw, halfLength: hl, wheelbase, maxSteer } = car.size ?? COMPACT_SIZE;
   const bend = Math.tan(steer * maxSteer) / wheelbase, all = w.movers?.(car.x, car.z, reach + hl + 6, car.self ?? -1) ?? NO_MOVERS;
@@ -635,7 +643,7 @@ export function lookAhead(w: CastWorld, car: CarState, steer: number, shift = 0,
       // Followed a second behind at its speed.
       sight.toward = m.vx * fx0 + m.vz * fz0 < -0.5;
       sight.along = m.vx * fx0 + m.vz * fz0;
-      return seen(MOVER, mx, mz, m.r, Math.hypot(m.vx, m.vz) > 0.5, along + Math.sqrt(2 * brake * Math.max(0, d - GAP - along)), m.yaw, Math.max(0, m.halfLength - m.r));
+      return seen(MOVER, mx, mz, m.r, Math.hypot(m.vx, m.vz) > 0.5, along + Math.sqrt(2 * brake * Math.max(0, d - GAP - along * follow)), m.yaw, Math.max(0, m.halfLength - m.r));
     }
     if (d % 2 === 0 && d <= built && w.blocked(nx, nz, hw)) return seen(BUILT, nx, nz, 0.5, false, Math.sqrt(2 * brake * Math.max(0, d - 1)), 0, 0);
   }

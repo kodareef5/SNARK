@@ -16,17 +16,17 @@ export function surfaceAt(w: CastWorld, x: number, z: number): VehicleSurface {
   return w.surface ? w.surface(x, z) : BY_CLASS[w.ground(x, z)] ?? OFFROAD;
 }
 
-/** Metres ahead a driver in town would stop within for what it cannot yet see. */
-export const SIGHT_M = 25;
 
 /**
  * Metres a second a car keeps to on a surface in a straight line: its wish, the most it holds there, and the most it
- * stops from within SIGHT_M at its style's share of its brakes.
+ * stops from within its style's sight at its style's share of its brakes.
  */
 export function straightPace(spec: VehicleSpec, s: VehicleSurface, style: Style, wish = style.wish): number {
-  return Math.min(wish, top(spec, s), Math.sqrt(2 * brakes(spec, s) * style.brake * SIGHT_M));
+  return Math.min(wish, top(spec, s), Math.sqrt(2 * brakes(spec, s) * style.brake * style.sight));
 }
 
+/** Metres of a route's last leg under which the waypoint before it is not planned as a turn. */
+const END_LEG_M = 6;
 /** The share of what paving holds below which ground counts as holding less than a street. */
 const STREET_SHARE = 0.98;
 /** Metres between turns, and the radius of a turn, in a town as a route prices it. */
@@ -65,18 +65,35 @@ export function radiusAt(a: number, b: number, turn: number, least: number): num
   return Math.max(least, Math.min(a, b) / 2 / Math.tan(Math.min(turn, 3) / 2));
 }
 
+/** m/s² below which ground holds less than a street does, for a car of this build. */
+export function streetHolds(spec: VehicleSpec): number {
+  return holds(spec, PAVING) * STREET_SHARE;
+}
+
+/** The radius of the circle through three points; Infinity where they lie on a line. */
+export function circleThrough(x0: number, z0: number, x1: number, z1: number, x2: number, z2: number): number {
+  const a = Math.hypot(x1 - x0, z1 - z0), b = Math.hypot(x2 - x1, z2 - z1), c = Math.hypot(x2 - x0, z2 - z0);
+  const cross = Math.abs((x1 - x0) * (z2 - z0) - (z1 - z0) * (x2 - x0));
+  return cross < 1e-6 ? Infinity : (a * b * c) / (2 * cross);
+}
+
 /** A route's surfaces and paces, filled for a car and its style. */
 export function planRoute(w: CastWorld, x: readonly number[], z: readonly number[], spec: VehicleSpec, style: Style, surf: VehicleSurface[], pace: number[], everyTurn = true): void {
-  const n = x.length, least = spec.wheelbase / Math.tan(spec.maxSteer), street = holds(spec, PAVING) * STREET_SHARE;
+  const n = x.length, least = spec.wheelbase / Math.tan(spec.maxSteer), street = streetHolds(spec);
   surf.length = pace.length = n;
   for (let i = 0; i < n; i++) surf[i] = surfaceAt(w, x[i]!, z[i]!);
   for (let i = 0; i < n; i++) {
     let v = straightPace(spec, surf[i]!, style, Infinity);
     // In town it plans only the turns on ground that holds less than a street does; in a hurry, every turn.
-    if (i > 0 && i < n - 1 && (everyTurn || holds(spec, surf[i]!) < street)) {
+    // A route's first waypoint is the middle of the car's cell, and its last leg may step back from a cell past the goal: neither is a turn.
+    const bend = i > 1 && i < n - 1 && !(i === n - 2 && Math.hypot(x[n - 1]! - x[i]!, z[n - 1]! - z[i]!) < END_LEG_M);
+    if (bend && (everyTurn || holds(spec, surf[i]!) < street)) {
       const ax = x[i]! - x[i - 1]!, az = z[i]! - z[i - 1]!, bx = x[i + 1]! - x[i]!, bz = z[i + 1]! - z[i]!;
       const turn = Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz));
-      v = Math.min(v, turnPace(spec, surf[i]!, radiusAt(Math.hypot(ax, az), Math.hypot(bx, bz), turn, least), style));
+      let r = radiusAt(Math.hypot(ax, az), Math.hypot(bx, bz), turn, least);
+      // A cell route's steps along a road that runs aslant turn at every waypoint: over two waypoints either side they are straight.
+      if (i > 1 && i < n - 2) r = Math.max(r, circleThrough(x[i - 2]!, z[i - 2]!, x[i]!, z[i]!, x[i + 2]!, z[i + 2]!));
+      v = Math.min(v, turnPace(spec, surf[i]!, r, style));
     }
     pace[i] = v;
   }

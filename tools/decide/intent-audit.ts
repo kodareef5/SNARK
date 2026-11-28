@@ -3,7 +3,7 @@
 // `--against` an earlier audit lists the scenes gained and lost, contacts, seconds and the own counts against it.
 //
 //   bun tools/decide/intent-audit.ts [--families cruise,hurry,...] [--scenes 24] [--first 1] [--workers 6] [--arc rule]
-//                                    [--no-regoal] [--out <file>] [--against <file>] [--held]
+//                                    [--regoal] [--out <file>] [--against <file>] [--held]
 //   bun tools/decide/intent-audit.ts --scene chase:3 [--trace] [--twice]
 //   bun tools/decide/intent-audit.ts --causes <file>
 //
@@ -20,7 +20,7 @@ function arg(name: string): string | undefined {
   const i = process.argv.indexOf(name);
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
-const ARC = arg("--arc") === "rule" ? "rule" : "off", HELD = flag("--held"), REGOAL = !flag("--no-regoal");
+const ARC = arg("--arc") === "rule" ? "rule" : "off", HELD = flag("--held"), REGOAL = flag("--regoal");
 
 const num = (v: unknown) => (typeof v === "number" ? v : NaN);
 const sum = (v: number[]) => v.reduce((a, b) => a + b, 0);
@@ -172,7 +172,7 @@ async function inWorkers(list: [Intent, number][], workers: number): Promise<Int
   const runs = Array.from({ length: workers }, (_, i) => {
     const file = `${DIR}/parts/intent-${process.pid}-${i}.json`;
     const mine = list.filter((_, k) => k % workers === i).map(([f, s]) => `${f}:${s}`).join(",");
-    const p = Bun.spawn(["bun", import.meta.path, "--list", mine, "--part-out", file, "--arc", ARC, ...(HELD ? ["--held"] : []), ...(REGOAL ? [] : ["--no-regoal"])], { stdout: "inherit", stderr: "inherit" });
+    const p = Bun.spawn(["bun", import.meta.path, "--list", mine, "--part-out", file, "--arc", ARC, ...(HELD ? ["--held"] : []), ...(REGOAL ? ["--regoal"] : [])], { stdout: "inherit", stderr: "inherit" });
     return p.exited.then((code) => {
       if (code !== 0) throw new Error(`a worker ended with ${code}`);
       const got = JSON.parse(readFileSync(file, "utf8")) as IntentDrive[];

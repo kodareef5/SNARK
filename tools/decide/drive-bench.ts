@@ -9,6 +9,7 @@
 
 import { Driver, route, type CarState } from "../../server/cast/drive.ts";
 import type { ArcQuestion } from "../../server/cast/world.ts";
+import { BASE } from "../../server/cast/style.ts";
 import { scoreTable } from "../../shared/decide/forward.ts";
 import type { Profile } from "../../shared/decide/profile.ts";
 import { RULE_ARC } from "../../shared/decide/rules.ts";
@@ -117,7 +118,7 @@ function answers(n: number): number[] {
   h.spawnCreature("core:trike", 25, 112, 1);
   w.tick();
   const point = h.decide.points.find((p) => p.name === "drive.arc")!, ask = (p: Profile, t: Table) => (scoreTable(RULE_ARC, p, t), 1);
-  const q: ArcQuestion = { car: { x: 25, z: 100, yaw: 0, speed: 6, self: ents.pid[car]!, along: 6 }, aimX: 25, aimZ: 140, want: 9, steer: 0, cruise: 9, stuck: false, held: 0, ahead: true, seen: { x: 25, z: 112, r: 1.2, yaw: 0, half: 0, along: 0 }, answer: () => {} };
+  const q: ArcQuestion = { car: { x: 25, z: 100, yaw: 0, speed: 6, self: ents.pid[car]!, along: 6 }, aimX: 25, aimZ: 140, want: 9, steer: 0, cruise: 9, style: BASE.cruise, brake: 5, stuck: false, held: 0, ahead: true, seen: { x: 25, z: 112, r: 1.2, yaw: 0, half: 0, along: 0 }, answer: () => {} };
   const times: number[] = [];
   for (let i = 0; i < n; i++) {
     cw.arc!.ask(q);

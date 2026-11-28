@@ -664,13 +664,14 @@ export interface IntentOptions {
   arc?: "off" | "rule";
   /**
    * A chase's or a getaway's goal moves: where it is more than REGOAL_M from the end of the driver's route, the route is
-   * dropped and asked for again, at most once a second. Today's driver needs it; one that reads its quarry may not.
+   * dropped and asked for again, at most once a second, and a getaway's goal is picked by the lab. A driver that reads its
+   * quarry (server/cast/pursue.ts) needs neither; the driver before it did.
    */
   regoal?: boolean;
 }
 
-/** A chaser catches within this for a second; within REACH it is near; a getaway is away beyond AWAY_M or unseen AWAY_S. */
-export const CATCH_M = 6, CATCH_S = 1, REACH_M = 15, AWAY_M = 90, AWAY_S = 5;
+/** A chaser catches with its box within CATCH_M of its quarry's for a second; within REACH (middles) it is near; a getaway is away beyond AWAY_M or unseen AWAY_S. */
+export const CATCH_M = 1.5, CATCH_S = 1, REACH_M = 15, AWAY_M = 90, AWAY_S = 5;
 /** A park is done stopped within these. */
 export const PARK_M = 0.5, PARK_DEG = 10;
 const REGOAL_M = 8, TOUCH = 0.1;
@@ -819,9 +820,10 @@ export function playIntent(s: IntentScene, opts: IntentOptions = {}): Played {
   if (!ready()) return done();
   drive.played = true;
   h.decide.set(`drive.arc=${opts.arc ?? "off"}`);
-  const regoal = opts.regoal ?? true;
+  const regoal = opts.regoal ?? false;
   const them: CarState = { x: 0, z: 0, yaw: 0, speed: 0 };
-  const ahead = (c: CarState) => people.some((p) => inCone(c, ents.x[p]!, ents.z[p]!));
+  // A person chased is the quarry, not someone to stop for.
+  const ahead = (c: CarState) => people.some((p) => p !== quarry && inCone(c, ents.x[p]!, ents.z[p]!));
   const t0 = w.world.tick;
   // The intent's own counts, kept as the play goes.
   let leftM = 0, twoM = 0, yieldGap = Infinity, yieldSpeed = NaN, passes = 0, passed = 0, near = 0, close = 0, catchAt = -1, rams = 0, least = Infinity;
@@ -857,7 +859,7 @@ export function playIntent(s: IntentScene, opts: IntentOptions = {}): Played {
         dr.quarry = { x: other.me.x, z: other.me.z, vx: (other.me.along ?? 0) * Math.sin(other.me.yaw), vz: (other.me.along ?? 0) * Math.cos(other.me.yaw) };
         if (d === test) {
           const mine = Math.hypot(d.goal.x - d.me.x, d.goal.z - d.me.z), theirs = Math.hypot(d.goal.x - other.me.x, d.goal.z - other.me.z);
-          if ((mine < 25 || theirs < mine) && tick - d.regoalAt >= 3 * TICK_RATE && tick >= dr.backUntil) {
+          if (regoal && (mine < 25 || theirs < mine) && tick - d.regoalAt >= 3 * TICK_RATE && tick >= dr.backUntil) {
             d.goal = awayGoal(cw, d.me.x, d.me.z, other.me.x, other.me.z);
             goals++;
             drop = true;
@@ -1005,15 +1007,17 @@ export function playIntent(s: IntentScene, opts: IntentOptions = {}): Played {
       }
       if (through < 0 && (me.x - s.start.x) * f.dx + (me.z - s.start.z) * f.dz >= f.length) through = w.world.tick - t0;
     } else if (fam === "chase") {
-      const d = Math.hypot(qx() - me.x, qz() - me.z);
+      const d = Math.hypot(qx() - me.x, qz() - me.z), qk = ents.kind[quarry]!, qcar = reg.vehicle[qk];
       least = Math.min(least, d);
       if (d < REACH_M) near++;
-      close = d < CATCH_M ? close + 1 : 0;
+      carState(w, quarry, them);
+      const gap = qcar && isWheelVehicle(qcar) ? quadGap(box(me.x, me.z, me.yaw, test.hw, test.hl, 0), box(them.x, them.z, them.yaw, qcar.spec.halfWidth, qcar.spec.halfLength, 0)) : circleGap(me, test.hw, test.hl, qx(), qz(), reg.move[qk]!.radius);
+      close = gap < CATCH_M ? close + 1 : 0;
       if (catchAt < 0 && close >= CATCH_S * TICK_RATE) catchAt = w.world.tick - t0;
     } else if (fam === "getaway") {
       const p = pursuer!.me, d = Math.hypot(p.x - me.x, p.z - me.z);
       least = Math.min(least, d);
-      close = d < CATCH_M ? close + 1 : 0;
+      close = quadGap(box(me.x, me.z, me.yaw, test.hw, test.hl, 0), box(p.x, p.z, p.yaw, pursuer!.hw, pursuer!.hl, 0)) < CATCH_M ? close + 1 : 0;
       if (caughtAt < 0 && close >= CATCH_S * TICK_RATE) caughtAt = w.world.tick - t0;
       if (t % TURN === 0) unseen = inSight(cw, p.x, p.z, me.x, me.z) ? 0 : unseen + TURN;
       if (awayAt < 0 && caughtAt < 0 && (d > AWAY_M || unseen >= AWAY_S * TICK_RATE)) [awayAt, awayBy] = [w.world.tick - t0, d > AWAY_M ? 1 : 2];
