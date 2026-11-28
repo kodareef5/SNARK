@@ -84,8 +84,9 @@ class Mover {
   picked = false;
   /** Flown by the server's pilot (a tame flyer): its leg is flown, not walked. */
   flies = false;
-  /** A flyer's way to its point is still to be found (a new leg, or taken up again). */
+  /** A flyer's way to its point is still to be found (a new leg, or taken up again); a manoeuvre it flies alone, or -1. */
   route = false;
+  only = -1;
   /** The leg: where, how near counts, the awake ticks spent on it and allowed, and the ticks `reach` has been low. */
   x = 0;
   z = 0;
@@ -275,12 +276,12 @@ export class Courses {
         if (m.flies) this.flight!.stop(e);
         continue;
       }
-      // A flyer's way is found a few a tick, so a whistle to many costs no one tick much.
+      // A flyer's way is found a few a tick, so a whistle to many costs no one tick much; one the flight row will not
+      // fly takes no turn.
       if (m.flies && (m.route || !this.flight!.get(e))) {
         if (routes >= ROUTES_PER_TICK) continue;
-        routes++;
         m.route = false;
-        this.fly(m);
+        if (this.fly(m)) routes++;
       }
       m.spent++;
       const r = this.reach !== null && !m.flies ? this.reach(e) : -1;
@@ -378,11 +379,22 @@ export class Courses {
   }
 
   /** Gives `m`'s flyer to the pilot for its leg: round or over what is in the way, down at its point or over it. */
-  private fly(m: Mover): void {
+  private fly(m: Mover): boolean {
     const world = this.ctx.world, ents = world.ents, e = m.e, f = this.flight!.fly(e, FLYER_CRAFT);
-    if (!f) return;
+    if (!f) return false;
     const p = world.reg.move[ents.kind[e]!]!;
     flyTo(f.course, world, ents.x[e]!, ents.y[e]!, ents.z[e]!, m.x, m.z, m.radius, p.radius, p.height);
+    if (m.only >= 0) f.pilot.only = m.only;
+    return true;
+  }
+
+  /** Flies `e`'s legs by manoeuvre `only` alone, with no look ahead (the lab's and the cheat's plain flight); -1 looks. */
+  flyOnly(e: number, only: number): void {
+    const m = this.byEnt.get(e);
+    if (!m) return;
+    m.only = only;
+    const f = this.flight?.get(e);
+    if (f) f.pilot.only = only;
   }
 
   /** Whether `m`'s flyer has flown its leg: come down at its point, or holding over it. */

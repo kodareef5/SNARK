@@ -74,8 +74,7 @@ export function addCreatureFlightCommands(con: Console): void {
         for (const e of near) {
           host.creatures.mind.follow(e, -1);
           if (host.courses.give(e, course([{ x, z, radius: NEAR, kind: 0, priority: 0, pull: 0 }], COURSE_ONCE), {}, GOAL_RUN) !== "") continue;
-          const f = host.flight.get(e);
-          if (f && mode === "plain") f.pilot.only = CENTRE;
+          if (mode === "plain") host.courses.flyOnly(e, CENTRE);
           sent++;
         }
         const far = Math.round(Math.hypot(x - c.body.x, z - c.body.z));

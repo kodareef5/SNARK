@@ -144,7 +144,8 @@ export class HeliNear implements ModelGround {
 
   private versions(w: CollisionWorld): number {
     let v = 0;
-    for (const store of [w.structs, w.nodes]) {
+    for (let k = 0; k < 2; k++) {
+      const store = k === 0 ? w.structs : w.nodes;
       if (!store) continue;
       const cx0 = Math.max(0, Math.floor(this.x0 / CHUNK_SIZE)), cx1 = Math.min(store.dims.chunksX - 1, Math.floor((this.x0 + 2 * HALF) / CHUNK_SIZE));
       const cz0 = Math.max(0, Math.floor(this.z0 / CHUNK_SIZE)), cz1 = Math.min(store.dims.chunksZ - 1, Math.floor((this.z0 + 2 * HALF) / CHUNK_SIZE));

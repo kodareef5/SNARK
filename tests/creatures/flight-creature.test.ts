@@ -13,7 +13,7 @@ import { Course, GATE_LAND, GATE_PASS } from "../../shared/flight/course.ts";
 import { Budget, Crowd, Pilot } from "../../shared/flight/pilot.ts";
 import { TICK_DT } from "../../shared/coords.ts";
 import { BodyKeys } from "../../shared/flight/body.ts";
-import { CreatureCraft, CreatureState, SEEK } from "../../shared/flight/creature.ts";
+import { CENTRE, CreatureCraft, CreatureState, SEEK } from "../../shared/flight/creature.ts";
 import { creatureEnvelope } from "../../shared/flight/creature-measure.ts";
 import { CMD_ORDER, ORDER_ALL, ORDER_STAY, RESULT_OK } from "../../shared/net/protocol.ts";
 import { BTN_BRAKE, BTN_JUMP, BTN_SPRINT, MODE_FLYER, MODE_WALK, stepBody } from "../../shared/sim/character.ts";
@@ -132,6 +132,10 @@ test("flyto tames a pteranodon to the admin beside her and sends it where she lo
   expect(h.say(ada, "flyto stop")[0]).toContain("stopped");
   // Told how far, it goes that far ahead whatever she looks at.
   expect(h.say(ada, "flyto 30")[0]).toContain("1 flyer sent ahead of you, 30 m off");
+  // Plain, it is flown straight at the point with no look ahead, once its way is found.
+  expect(h.say(ada, "flyto 30 plain")[0]).toContain("flown straight");
+  h.run(500);
+  expect(h.host.flight.get(e)!.pilot.only).toBe(CENTRE);
   h.host.shutdown();
 });
 
