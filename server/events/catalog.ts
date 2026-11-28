@@ -140,6 +140,9 @@ ev("tribe.log", "after", "team text", "the tribe log", "server/tribes.ts", "wire
 ev("teleport.charge", "before", "from to byPid team count charge module", "", "server/teleport.ts", "wired", "A teleport is about to begin charging from pad `from` to pad `to` (device ids), started by `byPid`, with `count` bodies on the pad and `charge` ticks to go. Refused, it does not begin.");
 ev("teleport.go", "after", "id from to byPid went stayed names", "", "server/teleport.ts", "wired", "A teleport moved `went` bodies. `stayed` units were left behind, named with why in `names`.");
 ev("teleport.cancel", "after", "id from to byPid why text", "", "server/teleport.ts", "wired", "A teleport stopped before it moved anyone: `why` is \"asked\", \"pad\" (a pad gone), \"left\" (its starter left the pad, died or was knocked out), \"hurt\" or \"blocked\" (no room at the far pad).");
+ev("mount.kill", "after", "mount kind team victim victimKind victimTeam", "the turret's kill", "server/mounts.ts", "wired", "A turret killed a body. `mount` is its device's id.");
+ev("mount.empty", "after", "mount kind team", "", "server/mounts.ts", "wired", "A turret ran out of ammunition with a target in its sight.");
+ev("mount.destroyed", "after", "mount kind team byPid", "the turret's death", "server/mounts.ts", "wired", "A turret was destroyed. `byPid` is who did it, 0 for nobody known.");
 ev("tribe.rank", "after", "team pid rank", "promote and demote", "server/tribes.ts", "tribes", "A member's rank changed.");
 ev("tribe.war", "after", "team other", "the tribe-war call", "server/tribes.ts", "tribes", "Two tribes are at war, or no longer.");
 ev("tribe.alliance", "after", "team other", "the alliance question", "server/tribes.ts", "tribes", "Two tribes are allied, or no longer.");

@@ -147,7 +147,8 @@ test("the smithy makes the guns, rounds, grenade, tranquilizer dart, scope and s
   // What it makes is these and the fabricator and the Rex, Spino and Brachio saddles.
   // The metal pieces past the first six are held by the building tests (tests/build).
   const later = (name: string): boolean => /^piece_.*_metal$/.test(name) && !(name in SMITHY);
-  expect(recipes("smithy").filter((name) => !later(name))).toEqual([...Object.keys(SMITHY), "piece_fabricator", "saddle_brachio", "saddle_rex", "saddle_spino"].sort());
+  // And the ammo box, ARK's at the smithy (Ammo Box), whose numbers content/items/turrets.ts holds.
+  expect(recipes("smithy").filter((name) => !later(name))).toEqual([...Object.keys(SMITHY), "piece_fabricator", "piece_ammo_box", "saddle_brachio", "saddle_rex", "saddle_spino"].sort());
   // Each armor piece weighs what its page says (Chitin Helmet to Flak Boots); the metal pieces 4 (Metal Foundation to Metal Stairs).
   const weight = (name: string): number => item(name).weight!;
   expect(["hat", "shirt", "gloves", "pants", "boots"].map((p) => [weight(`chitin_${p}`), weight(`flak_${p}`)])).toEqual([[4, 4], [6, 10], [3, 2], [6, 10], [3, 4]]);
@@ -181,9 +182,10 @@ test("the fabricator makes the shock dart, the flashlight and laser, the poison 
   // What the plasma guns fire is ours (tests/combat/plasma.test.ts); the guns are made at the tek workstation
   // (tests/world/screen-props.test.ts).
   // The rocket launcher and its rocket are ARK's, with numbers held by tests/combat/rockets.test.ts.
-  // Element and the Tek Generator are ours (tests/items/tek-power.test.ts).
+  // Element and the Tek Generator are ours (tests/items/tek-power.test.ts). The turrets' are content/items/turrets.ts's.
   const expected = [...Object.keys(FABRICATOR), "electronics", "polymer", "helicopter_assembly", "boat_assembly", "soul_ball", "piece_soul_vault", "freight_order", ...tekBuildings,
     "plasma_cell", "plasma_charge", "rocket_launcher", "rocket", "piece_workstation", "element", "element_shard", "piece_tek_generator", "piece_teleporter_large", "piece_tek_shield",
+    "piece_turret_auto", "piece_turret_heavy", "piece_turret_tek",
     ...["hat", "shirt", "gloves", "pants", "boots"].map(piece => `meridian_${piece}`)].sort();
   expect([makes("fabricator"), makes("fabricator_lit")]).toEqual([expected, expected]);
   // The vault weighs 20 and stacks to 1 (Vault).

@@ -9,6 +9,7 @@ import type { EventKindDef, EventsApi } from "../api/event.ts";
 import type { DeviceDef, DeviceIndex, Panel } from "../api/device.ts";
 import type { TeleportsApi } from "../api/teleport.ts";
 import type { FieldDef, FieldsApi } from "../api/fields.ts";
+import type { MountsApi } from "../api/mounts.ts";
 import type { Fields } from "../../shared/mapevent/fields.ts";
 import type { Bus } from "./bus.ts";
 import { eventIndex } from "./catalog.ts";
@@ -49,6 +50,8 @@ export interface ModuleHost {
   /** What a module may do with fields (server/fields.ts), and hears of those of its tags. */
   fields(module: string): FieldsApi;
   field(module: string, def: FieldDef): void;
+  /** Every mount on the map (server/mounts.ts). */
+  readonly mounts?: MountsApi;
 }
 
 /** A part of the contract that is declared and not built: any call to it throws. */
@@ -172,7 +175,7 @@ export class Modules {
         late("field handlers");
         host.field(module, def);
       },
-      mounts: notBuilt("mounts"),
+      mounts: host.mounts ?? notBuilt("mounts"),
     };
   }
 }

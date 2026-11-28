@@ -215,6 +215,9 @@ export class Shots {
   readonly tekImpacts: TekImpacts;
   /** The session's fields as this frame sees them, or null while it has none (fields-seen.ts). */
   fieldsSeen: FieldsSeen | null = null;
+  /** Mounts' tracers, kept by mounts-late.ts apart from the players' MAX_TRACERS: the first `mountCount`, each flashing at its start. */
+  readonly mountTracers: (Tracer & { born: number; far: number })[] = [];
+  mountCount = 0;
 
   constructor(reg: Registry, pack?: Pack) {
     this.reg = reg;
@@ -350,7 +353,7 @@ export class Shots {
     return (x - me.x) ** 2 + (y - me.y) ** 2 + (z - me.z) ** 2 <= (TEK_IMPACT_REACH + 3) ** 2;
   }
 
-  private castTracer(world: CollisionWorld, x: number, y: number, z: number, d: readonly number[], own: boolean, remote: RemoteSample | null, now: number): number {
+  castTracer(world: CollisionWorld, x: number, y: number, z: number, d: readonly number[], own: boolean, remote: RemoteSample | null, now: number): number {
     const dx = d[0]!, dy = d[1]!, dz = d[2]!;
     // A shell that stops the round ends it first, unless the world or a body is nearer.
     const fields = this.fieldsSeen, shell = fields ? fields.stop(x, y, z, dx, dy, dz, HITSCAN_RANGE, own) : Infinity;
@@ -969,5 +972,10 @@ export class Shots {
     }
     if (this.tracerMesh < 0) return;
     for (const t of this.tracers) if (!ch.loose(p, this.tracerMesh, t.x - cam.x, t.y - cam.y, t.z - cam.z, t.dx, t.dy, t.dz, t.length)) return;
+    for (let i = 0; i < this.mountCount; i++) {
+      const t = this.mountTracers[i]!, x = t.x - cam.x, y = t.y - cam.y, z = t.z - cam.z;
+      if (this.now - t.born < FLASH_MS && this.blastMesh >= 0 && !ch.loose(p, this.blastMesh, x, y, z, 0, 0, 1, FLASH_SIZE, FLASH_SIZE)) return;
+      if (this.now < t.until && !ch.loose(p, this.tracerMesh, x, y, z, t.dx, t.dy, t.dz, t.length)) return;
+    }
   }
 }

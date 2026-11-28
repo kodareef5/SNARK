@@ -1,10 +1,10 @@
-// The devices' contract as far as it is built: settings are read through, and every part not built throws when called.
+// The devices' contract: settings are read through, and every part answers.
 import { expect, test } from "bun:test";
 import { Harness } from "../fixtures/net.ts";
 import { listener } from "../fixtures/module.ts";
 import type { ModuleDef } from "../../server/api/module.ts";
 
-test("a module reads the server's settings and every part not built throws", () => {
+test("a module reads the server's settings and reaches every part of the contract", () => {
   const a = listener("probe", []);
   const def: ModuleDef = {
     ...a.def,
@@ -21,8 +21,8 @@ test("a module reads the server's settings and every part not built throws", () 
   expect(m.world.tick).toBe(h.host.world.tick);
   // Teleports are built: a begin between devices that are no pads is refused with a reason.
   expect(m.teleports.begin({ from: 1, to: 2, by: 1, chargeTicks: 0, rules: { friendlyOnly: true, wild: false, vehicles: false, combatTicks: 0, deny: [], most: 64 }, look: "plain" })).toBe("that pad is not standing");
-  const calls: [string, () => unknown][] = [
-    ["mounts.get", () => m.mounts.get(1)],
-  ];
-  for (const [name, call] of calls) expect([name, (() => { try { call(); return "ran"; } catch (err) { return (err as Error).message; } })()]).toEqual([name, `${name}: not built yet`]);
+  // Fields are built: an id that is none has no view.
+  expect(m.fields.view(1)).toBeNull();
+  // Mounts are built: a device that is none is no mount.
+  expect(m.mounts.get(1)).toBeNull();
 });

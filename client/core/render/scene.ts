@@ -596,6 +596,8 @@ export class Scene {
   set supply(view: SupplyView | null) { this.supplyDrops.view = view; }
   /** The map events' code (mapevent-late.ts), which comes once a session is told of one. Until then a scene draws none. */
   static mapEvents: MapEventsCode | null = null;
+  /** The turrets' heads, once their code has come (mounts-late.ts). */
+  mountPass: Pass | null = null;
   /** The map events told and the tick to draw them at, which the app sets (mapevent/part.ts); null before any. */
   mapEventsShown: MapEventsShown | null = null;
   private eventPass: MapEventPass | null = null;
@@ -1047,6 +1049,7 @@ export class Scene {
       ["teleports", { update: (f) => this.teleportPass?.update(f) }],
       ["bodies", { draw: (f) => this.bodies(f.cam, f.remote) }],
       ["air support", this.airSupport],
+      ["mounts", { draw: (f) => this.mountPass?.draw?.(f) }],
       ["map events", { update: (f) => this.mapEventPass?.update(f), draw: (f) => this.mapEventPass?.draw(f) }],
       ["beams", this.marks],
       ["rubble", this.looseEntities.rubble],

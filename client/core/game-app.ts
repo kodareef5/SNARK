@@ -75,6 +75,7 @@ import { FALL_FADE, FALL_NEAR, GHOST_BAD, GHOST_OK, GHOST_SLOT, OTHERS_FADE, bui
 import { askEditor, editorNow, editsWith, plansWaiting, readHeldPlans, type EditorCode } from "./editor-load.ts";
 import { MapEventPart } from "./mapevent/part.ts";
 import { TeleportPart } from "./teleport/part.ts";
+import { MountsPart } from "./mounts-load.ts";
 import type { Hammer } from "./hammer.ts";
 import { PredictBuild } from "./predict-build.ts";
 import { STRUCT_REASONS } from "./ui/structure.ts";
@@ -167,6 +168,8 @@ export class GameApp {
   readonly mapEvents = new MapEventPart(() => this.sounds);
   /** The teleports told, shown once their code has come (teleport/part.ts). */
   readonly teleports = new TeleportPart(() => this.sounds);
+  /** The turrets told, their heads, shots and sounds once their code has come (mounts-load.ts). */
+  readonly mounts = new MountsPart(this);
   get visor(): Visor { return this.sight.visor; }
   get glass(): Glass { return this.sight.glass; }
   get visorOptic(): OpticFacet | null { return this.sight.visorOptic; }
@@ -891,6 +894,7 @@ export class GameApp {
       ["feed", this.feed],
       // The map events told, read and handed to the scene at the tick the remote bodies are shown at.
       ["map events", this.mapEvents],
+      ["mounts", this.mounts],
       // The vehicles that would start, marked for a moment as they come near or are aimed at.
       ["shimmer", this.shimmer],
       ["shine", this.shine],

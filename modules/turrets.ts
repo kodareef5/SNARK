@@ -1,0 +1,244 @@
+// Turrets: ARK's Auto, Heavy and Tek turrets and the ammo box, a module like any other, written against the contract alone
+// (server/api). The engine (server/mounts.ts) wakes, aims and fires them; this module gives the rules: who may place one
+// and where, its panel and settings, the ammo box's top-ups, the tribe log, the console and the [Turrets] settings.
+
+import type { DeviceView, Panel, PanelRow } from "../server/api/device.ts";
+import type { ModuleContext, ModuleDef, SettingDecl } from "../server/api/module.ts";
+import { TARGET_MODES, TARGET_RIDDEN, TARGET_SURVIVOR, TARGET_TAME, TARGET_WILD, type MountSettings, type TargetMode } from "../server/api/mounts.ts";
+
+const KINDS = ["core:turret_auto", "core:turret_heavy", "core:turret_tek"] as const;
+const BOX = "core:ammo_box";
+const TEK = "core:turret_tek";
+const LABEL: Record<string, string> = { "core:turret_auto": "auto turret", "core:turret_heavy": "heavy auto turret", "core:turret_tek": "tek turret" };
+const MODES = Object.keys(TARGET_MODES) as TargetMode[];
+const MODE_WORDS: Record<TargetMode, string> = {
+  all: "Everything", survivors_tamed: "Survivors and tames", survivors_mounted: "Survivors and riders", survivors: "Survivors", tamed: "Tames", wild: "Wild creatures",
+};
+const RANGE_WORDS = ["Low (20 m)", "Medium (53 m)", "High (81 m)"];
+const CLASS_WORDS: Record<string, number> = { survivors: TARGET_SURVIVOR, ridden: TARGET_RIDDEN, tamed: TARGET_TAME, wild: TARGET_WILD };
+/** Metres within which copy-settings reaches, as ASA's. */
+const COPY_REACH = 100;
+/** Seconds between the ammo boxes' top-ups. */
+const BOX_SECONDS = 10;
+/** Items one box moves at one top-up. */
+const BOX_MOST = 2000;
+/** A turret's empty line in the tribe log comes at most once in this many seconds. */
+const EMPTY_QUIET = 300;
+/** ARK's limit range is in its units: a hundred to a metre. */
+const ARK_UNITS = 100;
+const TICKS = 30;
+
+const ROWS: readonly SettingDecl[] = [
+  { name: "TurretDamageMultiplier", kind: "number", default: 1, max: 100, doc: "Damage turrets do. Higher is more.", live: true },
+  { name: "TurretFireRateMultiplier", kind: "number", default: 1, min: 0.05, max: 20, doc: "How often turrets fire. Higher is faster.", public: true, live: true },
+  { name: "TurretRangeMultiplier", kind: "number", default: 1, min: 0.1, max: 4, doc: "How far turrets reach at each range setting. Higher is further.", public: true, live: true },
+  { name: "TurretAmmoPerShotMultiplier", kind: "number", default: 1, min: 0, max: 100, doc: "Ammunition a shot spends. 0 spends one.", live: true },
+  { name: "TurretTargetClasses", kind: "list", default: ["survivors", "ridden", "tamed", "wild"], doc: "What any turret may fire on: survivors, ridden, tamed and wild.", live: true },
+  { name: "TurretWarningSeconds", kind: "list", default: ["0", "2", "4"], doc: "The warnings a turret's owners may pick, in seconds.", live: true },
+  { name: "TurretsRequirePower", kind: "bool", default: true, doc: "Turrets fire only while a lit Tek Generator of their tribe reaches them.", public: true, live: true },
+  { name: "TurretCastsPerTick", kind: "whole", default: 16, min: 1, max: 1024, doc: "Shots and sight checks all turrets may make in a tick. One over waits a tick.", live: true },
+  { name: "TurretsPerTarget", kind: "whole", default: 0, max: 1000, doc: "The most turrets that pick the same target. 0 is any.", live: true },
+  { name: "TurretInterceptsRockets", kind: "bool", default: true, doc: "Bullet turrets shoot down rockets and grenades their heads can follow.", live: true },
+  { name: "TurretsHarmStructures", kind: "bool", default: false, doc: "Turret rounds harm what is built.", live: true },
+  { name: "TurretAmmoBoxRange", kind: "number", default: 30, min: 1, max: 200, doc: "Metres within which an ammo box tops up its tribe's turrets.", live: true },
+];
+
+/** The module's state, for a test to read. */
+export interface TurretsHeard {
+  readonly ids: Set<number>;
+  readonly boxes: Set<number>;
+}
+
+export function turretsModule(): { def: ModuleDef; heard: TurretsHeard } {
+  const heard: TurretsHeard = { ids: new Set(), boxes: new Set() };
+  const def: ModuleDef = {
+    name: "turrets",
+    api: 1,
+    settings: { section: "Turrets", rows: ROWS },
+    permissions: [{ name: "Turret.place", default: true, about: "May set down a turret." }],
+    setup: (m) => setup(m, heard),
+  };
+  return { def, heard };
+}
+
+function setup(m: ModuleContext, heard: TurretsHeard): void {
+  const { rules } = m;
+  const emptyAt = new Map<number, number>();
+  const warnings = (): number[] => rules.list("TurretWarningSeconds").map(Number).filter((n) => n === 0 || n === 2 || n === 4);
+  const defaults = (): MountSettings => ({ range: 1, mode: "all", warning: (warnings()[0] ?? 0) as 0 | 2 | 4 });
+  const tune = (): void => {
+    let classes = 0;
+    for (const w of rules.list("TurretTargetClasses")) classes |= CLASS_WORDS[w.toLowerCase()] ?? 0;
+    m.mounts.tune({
+      damage: rules.num("TurretDamageMultiplier"), rate: rules.num("TurretFireRateMultiplier"), range: rules.num("TurretRangeMultiplier"),
+      ammoPerShot: rules.num("TurretAmmoPerShotMultiplier"), castsPerTick: rules.num("TurretCastsPerTick"), perTarget: rules.num("TurretsPerTarget"),
+      intercepts: rules.on("TurretInterceptsRockets"), harmsStructures: rules.on("TurretsHarmStructures"), requirePower: rules.on("TurretsRequirePower"),
+      classes, limit: rules.on("bLimitTurretsInRange") ? rules.num("LimitTurretsNum") : 0, limitRange: rules.num("LimitTurretsRange") / ARK_UNITS,
+      hardLimit: rules.on("bHardLimitTurretsInRange"),
+    });
+  };
+  m.on("server.settings", () => tune());
+  m.on("server.start", () => tune());
+  tune();
+
+  const label = (kind: string): string => LABEL[kind] ?? "turret";
+  const ours = (d: DeviceView, team: number): boolean => team !== 0 && m.world.friendly(d.team, team);
+
+  const panel = (d: DeviceView): Panel => {
+    const v = m.mounts.get(d.id);
+    const s = v?.settings ?? defaults();
+    const w = warnings();
+    const state = !v ? "not armed" : v.state === "empty" ? "out of ammunition" : v.state;
+    const power = v && !v.powered && rules.on("TurretsRequirePower") ? ", no power" : "";
+    const rows: PanelRow[] = [
+      { type: "text", text: `${capital(label(d.kind))}: ${state}${power}. ${v?.ammo ?? 0} in its magazine.` },
+      { type: "choice", action: "range", label: "Range", options: RANGE_WORDS, at: s.range },
+      { type: "choice", action: "mode", label: "Fires on", options: MODES.map((k) => MODE_WORDS[k]), at: Math.max(0, MODES.indexOf(s.mode)) },
+      { type: "choice", action: "warning", label: "Warning", options: w.map((n) => (n === 0 ? "None" : `${n} s`)), at: Math.max(0, w.indexOf(s.warning)) },
+    ];
+    if (d.kind === TEK) {
+      rows.push({ type: "input", action: "include", label: "Only these species", value: (s.include ?? []).join(","), most: 72 });
+      rows.push({ type: "input", action: "exclude", label: "Never these species", value: (s.exclude ?? []).join(","), most: 72 });
+      rows.push({ type: "input", action: "levels", label: "Levels, as 1-150", value: s.levels ? `${s.levels[0]}-${s.levels[1]}` : "", most: 16 });
+    }
+    rows.push({ type: "button", action: "copy", label: `Copy to the tribe's ${label(d.kind)}s within ${COPY_REACH} m` });
+    return { title: d.name || capital(label(d.kind)), rows };
+  };
+
+  const species = (text: string): string[] =>
+    text.split(/[\s,]+/).filter((w) => w !== "").map((w) => (w.includes(":") ? w : `core:${w}`)).slice(0, 32);
+
+  m.device({
+    kinds: KINDS,
+    actions: ["open", "range", "mode", "warning", "include", "exclude", "levels", "copy"],
+    on: {
+      placed: (d) => {
+        heard.ids.add(d.id);
+        m.mounts.arm(d.id, defaults());
+      },
+      resume: (d) => {
+        heard.ids.add(d.id);
+        m.mounts.arm(d.id, defaults());
+      },
+      removed: (d, cause) => {
+        heard.ids.delete(d.id);
+        emptyAt.delete(d.id);
+        m.mounts.disarm(d.id);
+        if (cause === "destroyed") m.act.tribeLog(d.team, `Your ${label(d.kind)} was destroyed.`);
+      },
+      power: (d, on) => m.mounts.power(d.id, on),
+      panel: (d) => panel(d),
+      used: (d, by, action, arg, text) => {
+        if (!ours(d, by.team)) return "This is not your tribe's turret.";
+        const v = m.mounts.get(d.id);
+        if (!v) return "This turret is not armed.";
+        if (action === "open") {
+          m.panel(by.pid, d.id, panel(d));
+          return "";
+        }
+        const w = warnings();
+        if (action === "range" && arg >= 0 && arg <= 2) m.mounts.set(d.id, { range: arg as 0 | 1 | 2 });
+        else if (action === "mode" && MODES[arg]) m.mounts.set(d.id, { mode: MODES[arg]! });
+        else if (action === "warning" && w[arg] !== undefined) m.mounts.set(d.id, { warning: w[arg] as 0 | 2 | 4 });
+        else if (action === "include" && d.kind === TEK) m.mounts.set(d.id, { include: species(text) });
+        else if (action === "exclude" && d.kind === TEK) m.mounts.set(d.id, { exclude: species(text) });
+        else if (action === "levels" && d.kind === TEK) {
+          const [lo, hi] = text.split("-").map((n) => Math.round(Number(n)));
+          m.mounts.set(d.id, { levels: Number.isFinite(lo) && Number.isFinite(hi) && hi! >= lo! ? [lo!, hi!] : [0, 0] });
+        } else if (action === "copy") {
+          let n = 0;
+          for (const o of m.mounts.near(d.x, d.z, COPY_REACH)) {
+            if (o.id === d.id || o.kind !== d.kind || o.team !== d.team) continue;
+            m.mounts.set(o.id, v.settings);
+            n++;
+          }
+          return n === 1 ? "Copied to one turret." : `Copied to ${n} turrets.`;
+        } else return "";
+        d.touch();
+        return "";
+      },
+    },
+  });
+
+  m.device({
+    kinds: [BOX],
+    actions: ["feed"],
+    on: {
+      placed: (d) => void heard.boxes.add(d.id),
+      resume: (d) => void heard.boxes.add(d.id),
+      removed: (d) => void heard.boxes.delete(d.id),
+      used: (d, by) => {
+        if (!ours(d, by.team)) return "This is not your tribe's ammo box.";
+        const n = m.mounts.refill(d.id, rules.num("TurretAmmoBoxRange"), BOX_MOST);
+        return n === 0 ? "No turret near needs what it holds." : `Moved ${n} to the turrets near.`;
+      },
+    },
+  });
+  m.every(BOX_SECONDS * TICKS, () => {
+    const r = rules.num("TurretAmmoBoxRange");
+    for (const id of heard.boxes) m.mounts.refill(id, r, BOX_MOST);
+  });
+
+  m.on("build.place", (e) => {
+    const kind = String(e.data.kind);
+    if (!(KINDS as readonly string[]).includes(kind)) return;
+    const by = Number(e.data.byPid), x = Number(e.data.x), y = Number(e.data.y), z = Number(e.data.z);
+    if (!m.perms.has(by, "Turret.place")) return e.refuse("You may not set down turrets here.");
+    if (rules.on("bLimitTurretsInRange")) {
+      const most = rules.num("LimitTurretsNum"), reach = rules.num("LimitTurretsRange") / ARK_UNITS;
+      if (m.mounts.count(x, z, reach) >= most) return e.refuse(`Too many turrets near: ${most} within ${Math.round(reach)} m.`);
+    }
+    if (!m.mounts.sees(kind, x, y, z)) return e.refuse("A turret here would have no field of fire.");
+  });
+
+  m.on("mount.kill", (e) => {
+    const team = Number(e.data.team), victim = Number(e.data.victim);
+    const name = m.world.survivor(victim)?.name ?? speciesName(String(e.data.victimKind));
+    m.act.tribeLog(team, `Your ${label(String(e.data.kind))} killed ${name}.`);
+  });
+  m.on("mount.empty", (e) => {
+    const id = Number(e.data.mount), now = m.world.tick;
+    if (now - (emptyAt.get(id) ?? -Infinity) < EMPTY_QUIET * TICKS) return;
+    emptyAt.set(id, now);
+    m.act.tribeLog(Number(e.data.team), `Your ${label(String(e.data.kind))} is out of ammunition.`);
+  });
+
+  m.command({
+    name: "turrets",
+    usage: "list | info <id> | clear <id>",
+    help: "Lists the turrets, shows one, or puts one's settings back as they were when it was set down.",
+    admin: true,
+    run: (_by, args) => {
+      const [what, arg] = args;
+      if (what === "list") {
+        const lines = [...heard.ids].slice(0, 40).flatMap((id) => {
+          const v = m.mounts.get(id);
+          return v ? [`${id} ${v.kind} team ${v.team} ${v.state} ${v.ammo} at ${Math.round(v.x)} ${Math.round(v.z)}`] : [];
+        });
+        return `${heard.ids.size} turrets, ${heard.boxes.size} ammo boxes.${lines.length > 0 ? `\n${lines.join("\n")}` : ""}`;
+      }
+      const v = m.mounts.get(Number(arg));
+      if (!v) return "No turret has that id.";
+      if (what === "info") {
+        const s = v.settings;
+        return `${v.id} ${v.kind} team ${v.team}: ${v.state}, ${v.ammo} in its magazine, ${v.powered ? "powered" : "no power"}, range ${RANGE_WORDS[s.range]}, fires on ${MODE_WORDS[s.mode]}, warning ${s.warning} s, target ${v.target}.`;
+      }
+      if (what === "clear") {
+        m.mounts.set(v.id, { ...defaults(), include: [], exclude: [], levels: [0, 0] });
+        return `Turret ${v.id}'s settings are as they were.`;
+      }
+      return "turrets list | info <id> | clear <id>";
+    },
+  });
+}
+
+function capital(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function speciesName(id: string): string {
+  const name = id.includes(":") ? id.slice(id.indexOf(":") + 1) : id;
+  return `a ${name.replace(/_/g, " ")}`;
+}
+
+export default turretsModule().def;

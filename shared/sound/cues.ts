@@ -370,6 +370,10 @@ cue("music/combat/{time}", "music", "music", "ear", "waits:music", "hostile crea
 cue("music/death", "music", "music", "ear", "waits:music", "the player dies");
 cue("music/menu", "music", "music", "ear", "waits:music", "the title and creation screens");
 
+// A turret's shots (client/core/sound/mounts.ts): nothing is sent for them; each client finds them from the mounts' rows.
+cue("mount/fire", "structure", "weapon", "world", "fire", "a turret's shot, of the three firing nearest the ear", { falls: ["{owner}/fire", "core:weapon/fire/rifle"] });
+cue("mount/battery", "structure", "weapon", "world", "fire", "the turrets firing past the three nearest, as one sound where they stand", { loop: true, falls: ["{owner}/battery", "core:weapon/fire/rifle@1.15"] });
+
 export const CUES: readonly Cue[] = C;
 
 /** Every concrete name a cue stands for, its variables filled, with the values used. */

@@ -7,6 +7,7 @@ import { DEVICE_CLOSE, ROW_BUTTON, ROW_CHOICE, ROW_INPUT, ROW_LIST, ROW_NUMBER, 
 import { CMD_STRUCT, RESULT_OK } from "../../../shared/net/protocol.ts";
 import { DEVICE_TEXT_BYTES } from "../../../shared/world/upkeep.ts";
 import { PANEL_BANDS, takePanel } from "../device-panel-load.ts";
+import { mountsTold } from "../mounts-load.ts";
 import type { ClientSession } from "../session.ts";
 import { K_BUTTON, K_INPUT, K_PANEL, fitText, lineHeight, wrapText, type UiFrame, type UiNode } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
@@ -17,7 +18,14 @@ import { fitBytes } from "./tame.ts";
 
 const BASE = PANEL_BANDS[0].from;
 export const KEY_DEVICE_PANEL = BASE, KEY_DEVICE_TITLE = BASE + 1, KEY_DEVICE_NOTICE = BASE + 2;
-export const KEY_DEVICE_CLOSE = BASE + 3, KEY_DEVICE_BACK = BASE + 4, KEY_DEVICE_MORE = BASE + 5, KEY_DEVICE_PAGE = BASE + 6;
+export const KEY_DEVICE_CLOSE = BASE + 3, KEY_DEVICE_BACK = BASE + 4, KEY_DEVICE_MORE = BASE + 5, KEY_DEVICE_PAGE = BASE + 6, KEY_DEVICE_MOUNT = BASE + 7;
+const MOUNT_STATES = ["Idle", "Warning", "Firing", "Empty"];
+
+/** A turret's line under its panel's title: its state, magazine, ammunition stored and power. */
+export function mountLine(m: { state: number; magazine: number; stored: number; powered: boolean; limited: boolean }): string {
+  const power = m.limited ? "held by the turret limit" : m.powered ? "powered" : "no power";
+  return `${MOUNT_STATES[m.state] ?? "Idle"} · ${m.magazine} loaded · ${m.stored} stored · ${power}`;
+}
 /** The rows' nodes, one key after another in the order they are drawn. */
 export const KEY_DEVICE_ROWS = BASE + 10;
 const ROW_KEYS = PANEL_BANDS[0].count - 10;
@@ -42,6 +50,8 @@ export class DevicePanel implements Screen {
   editing = -1;
   /** The server's last refusal of a press. */
   notice = "";
+  /** The open turret's line (OWN_MOUNT), or "" for a device that is not one. */
+  mount = "";
   private session: ClientSession | null = null;
   private asked = 0;
   private readonly reader = new BitReader();
@@ -201,6 +211,8 @@ export class DevicePanel implements Screen {
   }
 
   build(f: UiFrame, c: ScreenCtx): void {
+    const own = c.session ? mountsTold(c.session).own : null;
+    this.mount = this.panel && own && own.ref === this.panel.ref ? mountLine(own) : "";
     if (this.panel) this.draw(f, this.panel, c.inputDevice === 2, c.focus);
   }
 
@@ -231,7 +243,7 @@ export class DevicePanel implements Screen {
     // The touch close control sits above the panel.
     const top = f.top + (touch ? 60 : pad), bottom = f.height - f.bottom - pad;
     const w = Math.min(460, right - left), inner = w - pad * 2;
-    const head = titleH + (this.notice ? labelH : 0) + gap;
+    const head = titleH + (this.notice ? labelH : 0) + (this.mount ? labelH : 0) + gap;
     const lines = this.layout(p, inner, rowH, labelH, gap);
     // Lines go to pages as they fit between the head and the foot, which holds the close button and the page buttons.
     const room = Math.max(rowH + gap, bottom - top - pad * 2 - head - rowH);
@@ -254,7 +266,8 @@ export class DevicePanel implements Screen {
     glass(f, KEY_DEVICE_PANEL, x0, y0, w, h);
     const x = x0 + pad;
     f.text(KEY_DEVICE_TITLE, x, y0 + pad, inner, S_TITLE, fitText(p.title, inner, S_TITLE));
-    if (this.notice) f.text(KEY_DEVICE_NOTICE, x, y0 + pad + titleH, inner, S_MENU_WARN, fitText(this.notice, inner, S_MENU_WARN));
+    if (this.mount) f.text(KEY_DEVICE_MOUNT, x, y0 + pad + titleH, inner, S_LABEL, fitText(this.mount, inner, S_LABEL));
+    if (this.notice) f.text(KEY_DEVICE_NOTICE, x, y0 + pad + titleH + (this.mount ? labelH : 0), inner, S_MENU_WARN, fitText(this.notice, inner, S_MENU_WARN));
     let n = 0;
     this.hits.length = 0;
     const button = (key: number, bx: number, by: number, bw: number, label: string, live = true): UiNode => {
