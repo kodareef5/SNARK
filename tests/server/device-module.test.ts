@@ -77,7 +77,7 @@ test("a bag over 2 KB is not kept, and a panel that breaks a cap throws", () => 
   const d = mod.heard.boxes!.get(h.host.fixtures.find(box)!.pid)!;
   d.bag.big = "x".repeat(DEVICE_BAG_BYTES);
   d.touch();
-  expect([d.bag.big, d.bag.presses]).toEqual([undefined, 0]);
+  expect([d.bag.big === undefined, d.bag.presses]).toEqual([true, 0]);
   expect(lines.some((l) => l.includes("over 2048"))).toBe(true);
   // A panel that breaks a cap or names no action of its def is thrown back to the module.
   expect(() => mod.heard.m!.panel(1, d.id, { title: "t".repeat(49), rows: [] })).toThrow("at most 48");

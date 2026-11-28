@@ -6,7 +6,7 @@ import type { ItemDef } from "../../../shared/content/defs.ts";
 import { CMD_STRUCT, MAX_NAME_BYTES, SESSION_CREATING, SESSION_DEAD, RESULT_DAMAGED, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_LOCKED, RESULT_NOT_EMPTY, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_PIN, RESULT_SEARCHED, RESULT_SHORT, RESULT_WAIT } from "../../../shared/net/protocol.ts";
 import type { StructureStore } from "../../../shared/world/structures.ts";
 import { FALL_MOST, Support } from "../../../shared/world/support.ts";
-import { NO_PIN, STRUCT_DEMOLISH, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_TRAVEL, STRUCT_TEK_DOOR, STRUCT_TEK_SOLID, STRUCT_UNLOCK, STRUCT_USE, cost, refundOf, repairCostOf } from "../../../shared/world/upkeep.ts";
+import { NO_PIN, STRUCT_DEMOLISH, STRUCT_DEVICE, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_TRAVEL, STRUCT_TEK_DOOR, STRUCT_TEK_SOLID, STRUCT_UNLOCK, STRUCT_USE, cost, refundOf, repairCostOf } from "../../../shared/world/upkeep.ts";
 import { fitBytes } from "./tame.ts";
 import type { ClientSession } from "../session.ts";
 import { K_BAR, K_BUTTON, K_INPUT, K_PANEL, fitText, lineHeight, textWidth, type UiFrame } from "./nodes.ts";
@@ -42,9 +42,13 @@ export function actionsOf(reg: Registry, kind: number): number[] {
   const id = reg.ids[kind];
   if (id === "core:wall_tek") out.unshift(STRUCT_TEK_DOOR);
   if (id === "core:phase_wall_tek" || id === "core:phase_wall_open_tek") out.unshift(STRUCT_TEK_SOLID);
-  if (reg.opens[kind] !== 0 || reg.structSlots[kind] !== 0) out.push(STRUCT_LOCK, STRUCT_UNLOCK, STRUCT_PIN);
+  // A device lists its use word first, which runs its def's first action.
+  const device = reg.device[kind] != null;
+  if (device) out.unshift(STRUCT_DEVICE);
+  if (reg.opens[kind] !== 0 || reg.structSlots[kind] !== 0 || device) out.push(STRUCT_LOCK, STRUCT_UNLOCK, STRUCT_PIN);
   if ((reg.opens[kind] !== 0 || reg.structSlots[kind] !== 0) && reg.lights[kind] !== 0) out.push(STRUCT_LIGHT);
   if (reg.isBed[kind] === 1) out.push(STRUCT_NAME, STRUCT_TRAVEL);
+  else if (device) out.push(STRUCT_NAME);
   return out;
 }
 
@@ -125,6 +129,7 @@ export class StructMenu implements Screen {
   private asked = 0;
   private askedRef = -1;
   private askedPin = NO_PIN;
+  private askedAction = -1;
   /** PINs that worked, by structure ref. */
   private readonly pins = new Map<number, number>();
 
@@ -194,9 +199,16 @@ export class StructMenu implements Screen {
   private send(session: ClientSession, ref: number, action: number, pin = NO_PIN): void {
     this.askedRef = ref;
     this.askedPin = action === STRUCT_USE ? pin : NO_PIN;
+    this.askedAction = action;
     this.asked = session.command(CMD_STRUCT, (w) => {
       w.u32(ref);
       w.u8(action);
+      // The def's first action, as shared/net/panel.ts writeDeviceAct writes it: that file stays out of the first frame.
+      if (action === STRUCT_DEVICE) {
+        w.u8(0);
+        w.svarint(0);
+        w.string("");
+      }
       if (action === STRUCT_PIN || action === STRUCT_USE) w.u16(pin);
       if (action === STRUCT_NAME) w.string(this.typed.trim());
     });
@@ -291,6 +303,7 @@ export class StructMenu implements Screen {
    * For a command this menu sent, a refusal shows its reason, a PIN that worked is remembered and one that failed is
    * forgotten. `seq` 0 is an unasked result about the piece at `aimed`. RESULT_PIN then sends a remembered PIN or asks for one.
    * Only a command that gave a PIN is refused for a wrong one: RESULT_DENIED to anything else is no word about a PIN.
+   * RESULT_PIN to a device's use asks for its PIN as a locked box does.
    */
   answer(seq: number, code: number, nowMs: number, session: ClientSession | null = null, aimed = -1): void {
     if (seq === 0) {
@@ -303,6 +316,12 @@ export class StructMenu implements Screen {
     }
     if (seq !== this.asked) return;
     this.asked = 0;
+    if (code === RESULT_PIN && this.askedAction === STRUCT_DEVICE && session) {
+      const known = this.pins.get(this.askedRef);
+      if (known !== undefined) this.send(session, this.askedRef, STRUCT_USE, known);
+      else this.ask(this.askedRef);
+      return;
+    }
     const gave = this.askedPin !== NO_PIN;
     if (gave) {
       if (code === RESULT_OK) this.pins.set(this.askedRef, this.askedPin);
@@ -425,6 +444,7 @@ export class StructMenu implements Screen {
       [STRUCT_NAME]: ["Name it", "as its tribe sees it on the map"],
       [STRUCT_TRAVEL]: ["Travel from it", "to another of your tribe's beds"],
       [STRUCT_UNDO]: ["Undo your last piece", ""],
+      [STRUCT_DEVICE]: [reg.device[kind]?.use ?? "Use it", ""],
     };
     this.actions.forEach((action, i) => {
       const [label, detail] = said[action]!;

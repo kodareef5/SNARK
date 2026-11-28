@@ -3,7 +3,7 @@ import { HudModel } from "../../client/core/hud.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import type { CharacterScreen } from "../../client/core/ui/character.ts";
 import { KEY_EMOTE_BUTTON, type EmoteMenu } from "../../client/core/ui/emotes.ts";
-import type { Screen, ScreenPart } from "../../client/core/ui/screen.ts";
+import type { Screen, ScreenCtx, ScreenPart } from "../../client/core/ui/screen.ts";
 import { S_BUTTON } from "../../client/core/ui/style.ts";
 import type { ChoosingScreen } from "../../client/core/ui/choosing.ts";
 import type { CreatorScreen } from "../../client/core/ui/creator.ts";
@@ -32,6 +32,12 @@ import type { HammerPanel } from "../../client/core/ui/hammer.ts";
 import type { FieldDock } from "../../client/core/ui/field-dock.ts";
 import { Hammer } from "../../client/core/hammer.ts";
 import type { TalkPanel } from "../../client/core/ui/talk.ts";
+import "../../client/core/device-panel-late.ts";
+import type { DevicePanel } from "../../client/core/ui/device-panel.ts";
+import { ownKinds } from "../../client/core/readers.ts";
+import { BitReader, BitWriter } from "../../shared/net/codec.ts";
+import { ROW_BUTTON, ROW_TEXT, writePanel } from "../../shared/net/panel.ts";
+import { OWN_PANEL } from "../../shared/net/protocol.ts";
 
 const reg = compileContent(CORE_CONTENT).registry!;
 const hf = buildProvingHeightfield();
@@ -137,6 +143,18 @@ const opens: Record<string, (ui: Ui, session: ClientSession) => { s: Screen; shu
   talk: (ui, session) => {
     Object.assign(session, { sessionState: SESSION_ALIVE, talk: { serial: 3, speaker: 9, name: "Rosa", line: "What'll it be?", options: [{ label: "Jerky", short: false }, { label: "Bye.", short: false }] } });
     return { s: ui.screen<TalkPanel>("talk"), shut: () => (session.talk = null) };
+  },
+  device: (ui, session) => {
+    const panel = new BitWriter(256), w = new BitWriter(300);
+    writePanel(panel, { device: 5, ref: 9, title: "Box", rows: [{ type: ROW_TEXT, text: "Ready" }, { type: ROW_BUTTON, action: 1, label: "Press", arg: 0, off: false }] });
+    w.blob(panel.bytes());
+    ownKinds.read(OWN_PANEL, session, new BitReader(w.bytes().slice()));
+    const ctx = { session, screens: ui.screens } as unknown as ScreenCtx;
+    // The stand-in gives its place to the panel, which reads what was sent at its own absorb.
+    ui.screen("device").absorb!(ctx);
+    const s = ui.screen<DevicePanel>("device");
+    s.absorb(ctx);
+    return { s, shut: () => s.shut() };
   },
   choosing: (ui, session) => {
     Object.assign(session, { sessionState: SESSION_DEAD, choosing: CHOOSE_DIED, placesList: 0, respawnPoints: [{ kind: 0, name: "Beach", x: 10, z: 10, readyAt: 0 }, { kind: 1, name: "Bed", x: 40, z: 30, readyAt: 0 }] });
