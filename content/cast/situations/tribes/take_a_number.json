@@ -82,9 +82,9 @@
           "options": [
             {
               "label": "I'll tell you who holds which number.",
-              "if": { "not": { "take_a_number_owner": "warned" } },
+              "if": { "not": { "story.owner": "warned" } },
               "gives": { "core:piece_door_metal": 1 },
-              "then": [{ "do": "set", "name": "take_a_number_owner", "to": "warned" }, { "do": "rumour", "by": -1 }],
+              "then": [{ "do": "set", "name": "owner", "to": "warned", "scope": "story" }, { "do": "rumour", "by": -1 }],
               "to": "thanks"
             },
             { "label": "Shouldn't you leave?" }

@@ -17,7 +17,7 @@
   "cooldown": 3600,
   "most": 420,
   "repeat": "sometimes",
-  "hours": [[20, 24], [0, 4]],
+  "hours": [20, 4],
   "lines": {
     "toast": ["To the one who shot me! Drink up, it's on them.", "I came back with nothing! No debts! Drinks for everyone!"],
     "drink": ["To Tito!", "Second wake this month. Same tab.", "Who's paying? Oh. Them."],

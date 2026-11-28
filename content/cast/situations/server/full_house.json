@@ -15,7 +15,7 @@
   "cooldown": 1200,
   "most": 300,
   "repeat": "sometimes",
-  "hours": [[21, 24], [0, 4]],
+  "hours": [21, 4],
   "lines": {
     "pitch": ["Two thousand inside tonight, king. Can't you hear them?", "Best crowd in town. Never once complained."],
     "mysterious": ["She's not asleep. She's mysterious.", "They're resting their eyes. It's a vibe."],

@@ -16,7 +16,7 @@
   "cooldown": 2400,
   "most": 420,
   "repeat": "sometimes",
-  "hours": [[20, 24], [0, 4]],
+  "hours": [20, 4],
   "lines": {
     "report": ["Two trucks on the west side. Same to you: two trucks, west side.", "Channel one: four at the gate. Channel two: four at the gate."],
     "pitch": ["Two channels, one truth. You want a third?", "I don't lie. I'm not cheap enough to lie."],

@@ -4,7 +4,7 @@
 
 import { TONES, type Scene } from "../../shared/cast/catalogue.ts";
 import { POLICE } from "../cast/engine.ts";
-import { inHours, type Mix } from "../../shared/cast/mixes.ts";
+import { inHours, spansOf, type Mix } from "../../shared/cast/mixes.ts";
 import { parseNumber } from "../../shared/console.ts";
 import { LEVELS, levelOf, VIEW_M } from "../cast/density.ts";
 import type { CommandContext, ConsoleCommand } from "../console.ts";
@@ -175,7 +175,7 @@ function crowd(ctx: CommandContext, args: string[]): string {
 function mixes(host: Host): string {
   const cast = host.cast.cast, hour = cast.world.hour();
   return (cast.cat.mixes ?? []).map((m) => {
-    const hours = m.hours ? m.hours.map(([a, b]) => `${a} to ${b}`).join(" and ") : "all day";
+    const hours = m.hours ? spansOf(m.hours).map(([a, b]) => `${a} to ${b}`).join(" and ") : "all day";
     return `${m.id.slice(m.id.indexOf(":") + 1)}: ${m.name}, for ${m.for.join(", ")}, ${hours}${inHours(m.hours, hour) ? " (now)" : ""}; ${m.scenes.map((e) => e.scene.slice(e.scene.indexOf(":") + 1)).join(", ")}`;
   }).join("\n");
 }

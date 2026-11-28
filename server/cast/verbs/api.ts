@@ -26,6 +26,8 @@ export interface Body {
   story: Story | null;
   /** The story it came in for, kept after it is let go, so its person is freed only once its body is gone. */
   storyId: string | null;
+  /** Items its scenes gave it as it came in (a scene's `props`), burned with it. */
+  props?: Record<string, number>;
   part: Part | null;
   /** The step's work was begun (its goal given, its emote asked for). */
   begun: boolean;

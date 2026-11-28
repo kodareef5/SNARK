@@ -5,7 +5,7 @@
 // no player is near sleeps in the creature systems; the stage walks it itself then, in a straight line at its pace,
 // since nobody is there to see it. Rules only, a few bodies a tick: never a model call here.
 
-import { beatOf, END, JOINED, type Material, type PinAt, PASSED, stanceOf, stepsOf, traitsFit, WATCHED, type Archetype, type Catalogue, type Next, type Outcome, type Response, type Role, type Roll, type Scene, type Signal, type Stance, type Step, type Stimulus, type Target } from "../../shared/cast/catalogue.ts";
+import { beatOf, END, JOINED, leavesOf, type Material, type PinAt, PASSED, stanceOf, stepsOf, traitsFit, WATCHED, type Archetype, type Catalogue, type Next, type Outcome, type Response, type Role, type Roll, type Scene, type SceneIf, type Signal, type Stance, type Step, type Stimulus, type Target, type Way } from "../../shared/cast/catalogue.ts";
 import { Queue } from "../../shared/cast/queue.ts";
 import type { Character, Part, Story } from "../../shared/cast/state.ts";
 import { Rng } from "../../shared/rng.ts";
@@ -14,7 +14,7 @@ import { everyday, type Cast, type Stage } from "./engine.ts";
 import { gunfight, gunfire, type Foe } from "./gunfire.ts";
 import { ADJUSTER, BOUNTY, CastMenace, FEATURED, FEARED, FILMED, HARASS, HURT, KILL, NAMED, REPORTER, REVENGE, ROB, TALKED, WARY } from "./menace.ts";
 import { VIEW_M } from "./density.ts";
-import { deepen, luckNow, saw, VARS_MOST } from "./memory.ts";
+import { deepen, freshMemory, luckNow, meets, readVar, saw, VARS_MOST } from "./memory.ts";
 import { PACE, SPEED, STEP_MOST, TURN, type Body, type StageApi } from "./verbs/api.ts";
 import { verbOf } from "./verbs/index.ts";
 import type { CastPlayer, CastWorld } from "./world.ts";
@@ -133,6 +133,8 @@ export interface CastBodies {
   drive(car: number, moveX: number, moveZ: number, handbrake: boolean): void;
   /** Takes an item it carries into its hand, or puts away what it holds (null). */
   hold(pid: number, item: string | null): void;
+  /** Makes items in its bag (a weapon ready on its hotbar): a scene's props. */
+  equip?(pid: number, items: Readonly<Record<string, number>>): void;
   /** Goes for a body (one of the stage's, by pid) or a survivor (by name), as a creature hunts. */
   attack(pid: number, target: { pid: number } | { player: string }): boolean;
   /** Stops a fight. */
@@ -459,12 +461,27 @@ export class CastStage implements Stage {
     if (b.part === part) return;
     this.closePart(b, tick);
     fresh(b, s, part);
+    this.equip(b, s, part.role);
     b.c.story = s.id;
     part.pid = b.pid;
     part.since = tick;
     part.step = this.next(this.cast.scenes.get(s.scene)!, s, part, -1);
     this.counts.taken++;
     this.cast.people.haunt(b.c, s.x, s.z);
+  }
+
+  /** A body comes into a role: the scene's props for it are made in its bag, and kept count of to burn with it. */
+  private equip(b: Body, s: Story, role: string): void {
+    const props = this.cast.scenes.get(s.scene)?.props?.[role];
+    if (!props || !this.bodies.equip) return;
+    this.bodies.equip(b.pid, props);
+    b.props ??= {};
+    for (const [item, n] of Object.entries(props)) b.props[item] = (b.props[item] ?? 0) + n;
+  }
+
+  /** What of a body's bag its scenes gave it, to burn as it dies. */
+  propsOf(pid: number): Readonly<Record<string, number>> | null {
+    return this.byPid.get(pid)?.props ?? null;
   }
 
   /** Its part is over as `gone` ends one, but the body stays in the world. */
@@ -842,6 +859,7 @@ export class CastStage implements Stage {
       if (car >= 0) this.bodies.board(pid, car);
       const b = body(pid, c, car, x, z, tick, this.world.rate);
       fresh(b, s, part);
+      this.equip(b, s, part.role);
       this.byPid.set(pid, b);
       this.byChar.set(c.id, b);
       this.cast.people.haunt(c, s.x, s.z);
@@ -1086,11 +1104,47 @@ export class CastStage implements Stage {
       }
     }
     if (!sc.beats) return false;
-    let next = beatOf(sc, s.beat)?.on?.[sig];
-    if (next === undefined && (sig === "done" || sig === "timeout")) next = END;
-    if (next === undefined) return false;
-    this.go(s, sc, next, this.world.tick());
+    const on = beatOf(sc, s.beat)?.on;
+    // The role's own signal first (attacked:guard), then the plain one.
+    const colon = sig.indexOf(":"), plain = sig.slice(0, colon);
+    const way = on?.[sig] ?? (colon > 0 && (plain === "attacked" || plain === "harassed") ? on?.[plain as Signal] : undefined);
+    const tick = this.world.tick();
+    const then: Outcome[] = [];
+    let to = way === undefined ? null : this.resolve(s, way, tick, then);
+    if (to === null && (sig === "done" || sig === "timeout")) to = END;
+    if (to === null) return false;
+    this.go(s, sc, to, tick, then);
     return true;
+  }
+
+  /** Moves a story to a beat (or end) from outside its signals: a talk's answer that rolled one. */
+  move(s: Story, to: string, player: string | null): void {
+    const sc = this.cast.scenes.get(s.scene);
+    if (!sc?.beats || s.phase === "done" || s.phase === "planned") return;
+    if (player) s.lead = player;
+    this.go(s, sc, to, this.world.tick(), []);
+  }
+
+  /** The beat a way leads to now, its outcomes along the way put in `then`; null where no branch fits. */
+  private resolve(s: Story, way: Next | Way, tick: number, then: Outcome[]): string | null {
+    if (typeof way === "string") return way;
+    if (Array.isArray(way)) {
+      const forced = this.forceRoll;
+      const br = forced !== null && way.some((b) => leavesOf(b.to).includes(forced)) ? way.find((b) => leavesOf(b.to).includes(forced)) : way.find((b) => !b.if || this.fits(s, b.if, tick));
+      if (!br) return null;
+      if (br.then) then.push(...br.then);
+      return this.resolve(s, br.to, tick, then);
+    }
+    if ("roll" in way) return this.roll(way, s.lead ?? null, s, tick);
+    if (way.then) then.push(...way.then);
+    return this.resolve(s, way.to, tick, then);
+  }
+
+  /** Whether a condition holds for a story's lead (or nearest player), read with the story's own vars. */
+  private fits(s: Story, c: SceneIf, tick: number): boolean {
+    const who = this.leadOf(s), sv = this.cast.survivors;
+    const m = who ? sv.memory(who) : null;
+    return meets(c, m ?? freshMemory(), tick, this.world.hour(), (item) => (who ? sv.count(who, item) : 0), () => this.rng.float(), s.vars);
   }
 
   /** Every part through its beat's script, gone, or out of it: the beat is done. */
@@ -1101,18 +1155,20 @@ export class CastStage implements Stage {
   }
 
   /**
-   * The story goes to its next beat (a roll picks one, leaning to the good for a lucky lead and to the bad for an
-   * unlucky one), or ends. Every part still in it begins the new beat's script afresh, as a body's loop does, and the
-   * beat's outcomes are given.
+   * The story goes to its next beat, or ends. The way's own outcomes are given first; then every part still in it
+   * begins the new beat's script afresh, as a body's loop does, and the beat's outcomes are given.
    */
-  private go(s: Story, sc: Scene, next: Next, tick: number): void {
+  private go(s: Story, sc: Scene, to: string, tick: number, then: readonly Outcome[]): void {
     if (this.depth >= MOVES_MOST) return;
     this.depth++;
     this.moves++;
     try {
-      const to = typeof next === "string" ? next : this.roll(s, next, tick);
       s.history.push(`${s.beat ?? sc.start} to ${to}`);
       if (s.history.length > 24) s.history.splice(1, 1);
+      const was = this.moves;
+      for (const o of then) this.outcome(s, o, null);
+      // An outcome of the way moved it already (a take it could not pay raised lacks:).
+      if (this.moves !== was) return;
       if (to === END) return this.cast.finish(s, tick);
       s.beat = to;
       s.beatAt = tick;
@@ -1144,14 +1200,19 @@ export class CastStage implements Stage {
     }
   }
 
-  private roll(s: Story, r: Roll, tick: number): string {
+  /**
+   * A branch of a roll, leaning to the good for a lucky player and to the bad for an unlucky one, and as much again by
+   * the var it leans on (the player's, or the story's for `story.<name>`).
+   */
+  roll(r: Roll, player: string | null, s: Story | null, tick = this.world.tick()): string {
     const forced = this.forceRoll;
     if (forced !== null && Object.hasOwn(r.roll, forced)) {
       this.forceRoll = null;
       return forced;
     }
-    const m = s.lead ? this.cast.survivors.memory(s.lead) : null;
-    const luck = m ? luckNow(m, tick) : 0;
+    const m = player ? this.cast.survivors.memory(player) : null;
+    let luck = m ? luckNow(m, tick) : 0;
+    if (r.lean) luck += (Number(readVar(m, r.lean.var, tick, s?.vars)) || 0) * (r.lean.per ?? 1);
     const names = Object.keys(r.roll);
     const ws = names.map((n) => Math.max(0, r.roll[n]!) * (r.good?.includes(n) ? LEAN ** luck : r.bad?.includes(n) ? LEAN ** -luck : 1));
     let total = 0;
@@ -1187,11 +1248,13 @@ export class CastStage implements Stage {
         if ((!who || !sv.take(who, o.item, o.n ?? 1)) && s) this.signal(s, `lacks:${o.item}`);
         break;
       case "set":
-        if (m && (Object.hasOwn(m.vars, o.name) || Object.keys(m.vars).length < VARS_MOST)) m.vars[o.name] = o.to;
+      case "add": {
+        // The story's own vars need no player; the player's are kept on its memory.
+        const vars = o.scope === "story" ? (s ? (s.vars ??= {}) : null) : m?.vars;
+        if (!vars || !(Object.hasOwn(vars, o.name) || Object.keys(vars).length < VARS_MOST)) break;
+        vars[o.name] = o.do === "set" ? o.to : (Number(vars[o.name]) || 0) + o.by;
         break;
-      case "add":
-        if (m && (Object.hasOwn(m.vars, o.name) || Object.keys(m.vars).length < VARS_MOST)) m.vars[o.name] = (Number(m.vars[o.name]) || 0) + o.by;
-        break;
+      }
       case "follow_up": {
         if (!who) break;
         const same: Record<string, string> = {};
@@ -1230,7 +1293,7 @@ export class CastStage implements Stage {
         break;
       }
     }
-    if (who && m && (o.do === "set" || o.do === "add" || o.do === "luck")) sv.changed(who);
+    if (who && m && (((o.do === "set" || o.do === "add") && o.scope !== "story") || o.do === "luck")) sv.changed(who);
     return this.moves !== was;
   }
 
@@ -1298,11 +1361,16 @@ export class CastStage implements Stage {
         pokes.delete(player);
         // Only one it kept at is harassed itself: walking through a crowd is not.
         const twice = new Set(seen.filter((k) => seen.filter((o) => o.pid === k.pid).length >= 2).map((k) => k.pid));
+        let role: string | null = null;
         for (const q of twice) {
           const b = this.byPid.get(q), at = b && this.bodies.at(q);
-          if (b && at && b.story === s && b.part && !b.part.out && !b.gun && !b.down && !b.fleeing) this.pestered(b, p, tick, at);
+          if (b && at && b.story === s && b.part && !b.part.out && !b.gun && !b.down && !b.fleeing) {
+            this.pestered(b, p, tick, at);
+            role ??= b.part.role;
+          }
         }
-        this.signal(s, "harassed", player);
+        // The role of the first it kept at, where it kept at one; else the story as a whole.
+        this.signal(s, role ? `harassed:${role}` : "harassed", player);
       } else pokes.set(player, seen);
     }
   }
@@ -1343,6 +1411,8 @@ export class CastStage implements Stage {
       b.aside = 0;
       b.begun = false;
       b.gun = null;
+      // A reaction stood it where it was: one on its way out on foot sets off again, or it would stand there for good.
+      if (b.out && !b.fleeing && b.car < 0 && !b.passenger) b.out = false;
       if (this.bodies.fighting(b.pid)) this.bodies.calm(b.pid);
       // After the fright: one that cowered runs now; one that watched goes on its way out.
       if (b.fleeAfter) {
@@ -1526,7 +1596,16 @@ export class CastStage implements Stage {
       if (harm || !p) this.respond(b, harm ? "attacked" : "harassed", who, tick, at, true);
       else this.pestered(b, p, tick, at);
     }
-    this.signal(s, harm ? "attacked" : "harassed", p?.name ?? null);
+    this.signal(s, `${harm ? "attacked" : "harassed"}:${b.part.role}`, p?.name ?? null);
+  }
+
+  /** One of the stage's people killed a survivor: its story hears of it. */
+  killedPlayer(pid: number, player: string): void {
+    const s = this.byPid.get(pid)?.story;
+    if (!s) return;
+    s.history.push(`${player} was killed`);
+    s.importance = 1;
+    this.signal(s, "player_killed", player);
   }
 
   /**

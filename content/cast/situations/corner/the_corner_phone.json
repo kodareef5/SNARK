@@ -14,7 +14,7 @@
   "cooldown": 1500,
   "most": 300,
   "repeat": "often",
-  "hours": [[16, 24], [0, 2]],
+  "hours": [16, 2],
   "lines": {
     "tone": ["Still a dial tone. Still nobody.", "Come on. Ring."],
     "hawk": ["Evening paper! And what isn't in it, for a little more.", "I don't sell news. I sell what I hear."],

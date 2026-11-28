@@ -15,7 +15,7 @@
   "cooldown": 1200,
   "most": 300,
   "repeat": "sometimes",
-  "hours": [[7, 24], [0, 2]],
+  "hours": [7, 2],
   "lines": {
     "know": ["I know exactly where I'm lying, thank you.", "Legs in Four, head in Five. Quote me."],
     "wince": ["Ow. Ow. Is that the best you can do?", "Ooh, it's getting worse. Lower, please."],

@@ -4,7 +4,7 @@
 // in content/cast without touching the engine. An entry marked `placeholder` stands in for art or behaviour still to
 // come: it has its id and works with what exists (planning/workstreams/cast.md).
 
-import { validateMixes, type Mix } from "./mixes.ts";
+import { hoursFaults, validateMixes, type Hours, type Mix } from "./mixes.ts";
 import { range, specOf, VERB_SPECS, type CheckWith, type VerbSpec } from "./verbs.ts";
 
 /** Persistent and named (a cop with a beat, the gang member who drew on you), or anonymous background, promoted to
@@ -207,9 +207,10 @@ export type Step = (
   | { do: "give"; item: string; n?: number }
   /** Items taken from the story's player, all or none; one who lacks them raises `lacks:<item>`. */
   | { do: "take"; item: string; n?: number }
-  /** A word or number kept on the story's player (its vars), for a later scene's `if`. */
-  | { do: "set"; name: string; to: string | number }
-  | { do: "add"; name: string; by: number }
+  /** A word or number kept on the story's player (its vars), for a later scene's `if`; with `scope: "story"`, kept on
+   * the story alone, and read as `story.<name>`. */
+  | { do: "set"; name: string; to: string | number; scope?: "story" }
+  | { do: "add"; name: string; by: number; scope?: "story" }
   /** A scene played for the story's player later, `after` seconds on, its `same` role played by the same person. */
   | { do: "follow_up"; scene: string; after: [number, number]; same?: string }
   /** A pin on the story's player's map, for its team: where the step runs, or at the nearest landmark, wild creature or
@@ -254,26 +255,56 @@ export type Outcome = Extract<Step, { do: OutcomeKind }>;
 
 /** What the stage raises on a story for its beat to answer. `watched` is a stare; `harassed` is near, stare or bump again
  * and again within a short time, or a blow that did no harm; `left` is the story's players all gone off; `done` every
- * part through its beat's script; `timeout` the beat's `most`. The rest name a role, an option or an item after a colon. */
-export const SIGNALS = ["talked", "waved", "watched", "near", "attacked", "harassed", "left", "done", "timeout"] as const;
-export const NAMED_SIGNALS = ["died", "killed", "picked", "lacks"] as const;
+ * part through its beat's script; `timeout` the beat's `most`; `player_killed` one of its people killed a player. The
+ * rest name a role, an option or an item after a colon; `attacked:<role>` and `harassed:<role>` are tried before the
+ * plain ones. */
+export const SIGNALS = ["talked", "waved", "watched", "near", "attacked", "harassed", "left", "done", "timeout", "player_killed"] as const;
+export const NAMED_SIGNALS = ["died", "killed", "picked", "lacks", "attacked", "harassed"] as const;
 export type Signal = (typeof SIGNALS)[number] | `${(typeof NAMED_SIGNALS)[number]}:${string}`;
 
-/** A beat to go to by chance: each branch's weight, and which are good or bad for the player, so luck leans the roll. */
+/** A var a roll leans on as it leans on luck: its good branches by 1.5 to the power of the var times `per` (1 unless
+ * given), its bad ones the other way. */
+export interface Lean {
+  var: string;
+  per?: number;
+}
+/** A beat to go to by chance: each branch's weight, and which are good or bad for the player, so luck (and a var) lean
+ * the roll. */
 export interface Roll {
   roll: Record<string, number>;
   good?: string[];
   bad?: string[];
+  lean?: Lean;
 }
-/** Where a signal takes a story: a beat by name, `end` (everyone leaves), or a roll among beats. */
-export type Next = string | Roll;
+/** One branch of a choice by what the lead player is and carries, and the hour: the first whose `if` holds is taken. */
+export interface Branch {
+  if?: SceneIf;
+  to: Next;
+  then?: Outcome[];
+}
+/** Where a signal takes a story: a beat by name, `end` (everyone leaves), a roll among beats, or the first branch that
+ * fits (none fits, and the signal goes unanswered). */
+export type Next = string | Roll | Branch[];
+/** A signal's way on with outcomes of its own, given before the beat's: one beat answers several signals each its way. */
+export interface Way {
+  to: Next;
+  then?: Outcome[];
+}
 export const END = "end";
+
+/** Every beat (or end) a way could lead to. */
+export function leavesOf(next: Next | Way): string[] {
+  if (typeof next === "string") return [next];
+  if (Array.isArray(next)) return next.flatMap((b) => leavesOf(b.to));
+  if ("roll" in next) return Object.keys(next.roll);
+  return leavesOf(next.to);
+}
 
 /** One part of a situation: a script for each role that has one, where each signal takes it, a time limit, and what it
  * gives as it begins. */
 export interface Beat {
   script: Record<string, Step[]>;
-  on?: Partial<Record<Signal, Next>>;
+  on?: Partial<Record<Signal, Next | Way>>;
   /** Seconds before it raises `timeout`. */
   most?: number;
   then?: Outcome[];
@@ -293,6 +324,12 @@ export interface TalkOption {
   to?: string;
   /** What it gives comes out of the speaker's own bag and what it costs goes into it: goods it gathered. */
   stock?: boolean;
+  /** Where it goes by chance, after its outcomes: a node of the exchange (the talk goes on there), or a beat of the
+   * scene or end (the story moves, and the talk goes on to `to` if given). Good and bad lean as a beat's roll does. */
+  roll?: Record<string, number>;
+  good?: string[];
+  bad?: string[];
+  lean?: Lean;
 }
 /** What the person says (a line key, so the planner and the pools vary it), and the answers offered. */
 export interface TalkNode {
@@ -314,7 +351,8 @@ export const TALK_LABEL_MOST = 48;
 export type Repeat = "often" | "sometimes" | "once";
 export const REPEATS: readonly Repeat[] = ["often", "sometimes", "once"];
 
-/** Whether a scene may start for a player: its vars (`is`, `not`, at least `min`), what it carries, the hour, a chance. */
+/** Whether a scene may start for a player: its vars (`is`, `not`, at least `min`), what it carries, the hour, a chance.
+ * A var named `story.<name>` is the story's own (set with `scope: "story"`). */
 export interface SceneIf {
   is?: Record<string, string>;
   not?: Record<string, string>;
@@ -392,8 +430,9 @@ export interface Scene {
   needs: Capability[];
   /** Relative weight when the caster picks among scenes that fit. */
   weight: number;
-  /** Hours of the game day it may start, as [from, to) pairs; all day when missing. */
-  hours?: [number, number][];
+  /** Hours of the game day it may start: [from, to), or a list of them; from above to wraps past midnight ([21, 4]).
+   * All day when missing. */
+  hours?: Hours;
   /** Seconds before the same scene may start again near the same players. */
   cooldown: number;
   /** Seconds it may run at most before everyone leaves. */
@@ -413,6 +452,9 @@ export interface Scene {
   /** People passing time (idling, a crowd about): one may be taken from it for another scene at any step, and one
    * whose part ended may join a story of it near. */
   idle?: boolean;
+  /** Items its people of a role are given as they come in (a medic's kit, a guide's flag), beside their archetype's;
+   * burned with the body as its clothes are. */
+  props?: Record<string, Record<string, number>>;
   placeholder?: boolean;
 }
 
@@ -563,7 +605,12 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
     if (s.needs.some((n) => !CAPABILITIES.includes(n))) out.push(`scene ${s.id}: an unknown capability`);
     if (!(s.weight >= 0) || !(s.cooldown >= 0) || !(s.most > 0)) out.push(`scene ${s.id}: weight and cooldown at least 0, most above 0`);
     for (const t of s.tone ?? []) if (!(TONES as readonly string[]).includes(t)) out.push(`scene ${s.id}: tone ${t} is not one of ${TONES.join(", ")}`);
-    for (const h of s.hours ?? []) if (!range(h) || h[1] > 24) out.push(`scene ${s.id}: hours are [from, to) within 0 to 24`);
+    if (s.hours !== undefined) out.push(...hoursFaults(s.hours).map((f) => `scene ${s.id}: ${f}`));
+    for (const [role, items] of Object.entries(s.props ?? {})) {
+      if (!roles.has(role)) out.push(`scene ${s.id}: props: role ${role} is not in the scene`);
+      if (!items || typeof items !== "object") out.push(`scene ${s.id}: props: ${role} is items and counts`);
+      else for (const [item, n] of Object.entries(items)) if (!known.items.has(item) || !(Number.isInteger(n) && n >= 1)) out.push(`scene ${s.id}: props: ${role} gets ${item}, a whole number of an item`);
+    }
     for (const [name, opts] of Object.entries(s.each ?? {})) {
       if (!s.choices?.[name]) out.push(`scene ${s.id}: each ${name} is not one of the scene's choices`);
       else for (const o of opts) {
@@ -662,16 +709,25 @@ function checkBeats(s: Scene, w: CheckWith): string[] {
     for (const [sig, next] of Object.entries(b.on ?? {})) {
       const bad = signalFault(sig, s, w.known);
       if (bad) out.push(`${at}: on ${sig}: ${bad}`);
-      out.push(...nextFaults(next, beats).map((f) => `${at}: on ${sig}: ${f}`));
+      out.push(...wayFaults(next, s, w).map((f) => `${at}: on ${sig}: ${f}`));
     }
     if (b.most !== undefined && !(b.most > 0)) out.push(`${at}: most is seconds above 0`);
-    for (const o of b.then ?? []) {
-      if (!OUTCOMES.includes(o?.do)) {
-        out.push(`${at}: then: ${o?.do} is not an outcome (${OUTCOMES.join(", ")})`);
-        continue;
-      }
-      for (const f of specOf(o)!.check(o, s, s.roles[0]!, 0, { ...w, steps: [] })) out.push(`${at}: then: ${o.do}: ${f}`);
+    out.push(...outcomeFaults(b.then, s, w).map((f) => `${at}: ${f}`));
+  }
+  return out;
+}
+
+/** Every problem with a list of outcomes, each after "then: ". */
+function outcomeFaults(then: unknown, s: Scene, w: CheckWith): string[] {
+  if (then === undefined) return [];
+  if (!Array.isArray(then)) return ["then is a list of outcomes"];
+  const out: string[] = [];
+  for (const o of then as Outcome[]) {
+    if (!OUTCOMES.includes(o?.do)) {
+      out.push(`then: ${o?.do} is not an outcome (${OUTCOMES.join(", ")})`);
+      continue;
     }
+    for (const f of specOf(o)!.check(o, s, s.roles[0] ?? { role: "", archetypes: [], count: [1, 1] }, 0, { ...w, steps: [] })) out.push(`then: ${o.do}: ${f}`);
   }
   return out;
 }
@@ -680,26 +736,57 @@ function signalFault(sig: string, s: Scene, known: Known): string | null {
   if ((SIGNALS as readonly string[]).includes(sig)) return null;
   const colon = sig.indexOf(":"), kind = sig.slice(0, colon), arg = sig.slice(colon + 1);
   if (colon < 0 || !(NAMED_SIGNALS as readonly string[]).includes(kind)) return `no such signal (${[...SIGNALS, ...NAMED_SIGNALS.map((k) => `${k}:…`)].join(", ")})`;
-  if ((kind === "died" || kind === "killed") && !s.roles.some((r) => r.role === arg)) return `role ${arg} is not in the scene`;
+  if (kind !== "picked" && kind !== "lacks" && !s.roles.some((r) => r.role === arg)) return `role ${arg} is not in the scene`;
   if (kind === "picked" && !/^[a-z][a-z0-9_]*$/.test(arg)) return "an option is a word in lower case";
   if (kind === "lacks" && !known.items.has(arg)) return `${arg} is no item`;
   return null;
 }
 
-function nextFaults(next: unknown, beats: Record<string, Beat>): string[] {
+/** Every problem with a signal's way: a next, or `{ to, then }`. */
+function wayFaults(way: unknown, s: Scene, w: CheckWith): string[] {
+  if (way && typeof way === "object" && !Array.isArray(way) && "to" in way) {
+    const v = way as Way;
+    return [...nextFaults(v.to, s, w), ...outcomeFaults(v.then, s, w)];
+  }
+  return nextFaults(way, s, w);
+}
+
+function nextFaults(next: unknown, s: Scene, w: CheckWith): string[] {
+  const beats = s.beats ?? {};
   const beat = (n: string) => (n === END || Object.hasOwn(beats, n) ? [] : [`${n} is not one of its beats or end`]);
   if (typeof next === "string") return beat(next);
+  if (Array.isArray(next)) {
+    if (!next.length) return ["a list of branches needs a branch"];
+    const out: string[] = [];
+    for (const [i, br] of (next as Branch[]).entries()) {
+      const at = `branch ${i + 1}`;
+      if (!br || typeof br !== "object" || !("to" in br)) {
+        out.push(`${at} is { if, to }`);
+        continue;
+      }
+      if (br.if !== undefined) out.push(...checkIf(br.if, w.known).map((f) => `${at}: if: ${f}`));
+      out.push(...nextFaults(br.to, s, w).map((f) => `${at}: ${f}`), ...outcomeFaults(br.then, s, w).map((f) => `${at}: ${f}`));
+    }
+    return out;
+  }
   const r = next as Roll;
-  if (!r || typeof r !== "object" || !r.roll || typeof r.roll !== "object") return ["goes to a beat, end, or a roll"];
+  if (!r || typeof r !== "object" || !r.roll || typeof r.roll !== "object") return ["goes to a beat, end, a roll, or a list of branches"];
+  return rollFaults(r, beat);
+}
+
+/** Every problem with a roll, each of its branches checked by `name`. */
+function rollFaults(r: Roll, name: (n: string) => string[]): string[] {
   const out: string[] = [];
   const branches = Object.entries(r.roll);
   if (!branches.length || !branches.some(([, wt]) => wt > 0)) out.push("a roll needs a branch of weight above 0");
   for (const [n, wt] of branches) {
-    out.push(...beat(n));
+    out.push(...name(n));
     if (!(typeof wt === "number" && wt >= 0)) out.push(`roll ${n} wants a weight of at least 0`);
   }
   for (const n of [...(r.good ?? []), ...(r.bad ?? [])]) if (!Object.hasOwn(r.roll, n)) out.push(`${n} is marked good or bad but is no branch of the roll`);
   for (const n of r.good ?? []) if (r.bad?.includes(n)) out.push(`${n} is both good and bad`);
+  const l = r.lean;
+  if (l !== undefined && (!l || typeof l.var !== "string" || !l.var || (l.per !== undefined && !Number.isFinite(l.per)))) out.push("lean is { var, per? }: a var's name and a number");
   return out;
 }
 
@@ -767,21 +854,25 @@ function checkExchange(ex: Exchange, at: string, s: Scene, speakers: [Archetype,
       if (o.if) out.push(...checkIf(o.if, w.known).map((f) => `${opt}: if: ${f}`));
       if (o.to !== undefined && !Object.hasOwn(ex.nodes, o.to)) out.push(`${opt}: to ${o.to} is not one of its nodes`);
       if (o.stock !== undefined && (o.stock !== true || !o.gives)) out.push(`${opt}: stock is true, on an answer that gives`);
+      if (o.roll !== undefined) {
+        // A node of the talk, else a beat of the scene: a name that is both would be read two ways.
+        const beats = s !== NO_SCENE ? s.beats : undefined;
+        const name = (n: string): string[] => Object.hasOwn(ex.nodes, n) ? (beats && Object.hasOwn(beats, n) ? [`${n} is both a node and a beat`] : [])
+          : beats && (n === END || Object.hasOwn(beats, n)) ? [] : [`${n} is not one of its nodes${beats ? ", beats or end" : ""}`];
+        if (!o.roll || typeof o.roll !== "object") out.push(`${opt}: roll is weights by node or beat`);
+        else out.push(...rollFaults(o as Roll, name).map((f) => `${opt}: ${f}`));
+      } else if (o.good !== undefined || o.bad !== undefined || o.lean !== undefined) out.push(`${opt}: good, bad and lean go with a roll`);
       if (o.signal !== undefined) {
         if (typeof o.signal !== "string" || !/^[a-z][a-z0-9_]*$/.test(o.signal)) out.push(`${opt}: signal is a word in lower case`);
         else if (s !== NO_SCENE && !listened(s, o.signal)) out.push(`${opt}: no beat listens for picked:${o.signal}`);
       }
-      for (const t of o.then ?? []) {
-        if (!OUTCOMES.includes(t?.do)) {
-          out.push(`${opt}: then: ${t?.do} is not an outcome (${OUTCOMES.join(", ")})`);
-          continue;
-        }
-        for (const f of specOf(t)!.check(t, s, s.roles[0] ?? { role: "", archetypes: [], count: [1, 1] }, 0, { ...w, steps: [] })) out.push(`${opt}: then: ${t.do}: ${f}`);
-      }
+      out.push(...outcomeFaults(o.then, s, w).map((f) => `${opt}: ${f}`));
     }
   }
   return out;
 }
+
+const VAR_WORD = /^[a-z][a-z0-9_]*$/;
 
 function checkIf(c: SceneIf, known: Known): string[] {
   const out: string[] = [];
@@ -793,6 +884,7 @@ function checkIf(c: SceneIf, known: Known): string[] {
   }
   const h = c.hours;
   if (h !== undefined && !(Array.isArray(h) && h.length === 2 && h.every((x) => typeof x === "number" && x >= 0 && x <= 24))) out.push("hours are [from, to) within 0 to 24");
+  for (const k of ["is", "not", "min"] as const) for (const v of Object.keys(c[k] ?? {})) if (v.startsWith("story.") && !VAR_WORD.test(v.slice(6))) out.push(`${k} ${v}: a story's var is story.<a word in lower case>`);
   if (c.chance !== undefined && !(c.chance > 0 && c.chance <= 1)) out.push("chance is above 0 and at most 1");
   return out;
 }

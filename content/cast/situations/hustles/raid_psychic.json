@@ -15,7 +15,7 @@
   "cooldown": 1800,
   "most": 360,
   "repeat": "often",
-  "hours": [[18, 24], [0, 2]],
+  "hours": [18, 2],
   "lines": {
     "gasp": ["Oh. Oh, my.", "The globe. Look at the globe."],
     "prophecy": ["I see a wall. I see less of it. I see four men and a crowbar.", "Ten past two. East side. Sleep in your shoes."],

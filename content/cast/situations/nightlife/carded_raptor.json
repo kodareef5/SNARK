@@ -15,7 +15,7 @@
   "cooldown": 900,
   "most": 300,
   "repeat": "often",
-  "hours": [[21, 24], [0, 4]],
+  "hours": [21, 4],
   "lines": {
     "argue": ["He's twenty. Practically twenty-one.", "Ninety-six percent of the way to twenty-one!"],
     "mature": ["He's very mature. He's been mature all evening.", "Look at that bow tie. That's a grown-up raptor."],

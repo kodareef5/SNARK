@@ -92,6 +92,10 @@ export class FakeBodies implements CastBodies {
     return null;
   }
   drive() {}
+  equip(pid: number, items: Readonly<Record<string, number>>) {
+    const bag = this.bags.get(pid);
+    for (const [item, n] of Object.entries(items)) bag?.set(item, (bag.get(item) ?? 0) + n);
+  }
   hold(pid: number, item: string | null) {
     if (item && this.bags.get(pid)?.get(item)) this.held.set(pid, item);
     else this.held.delete(pid);
