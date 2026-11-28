@@ -501,3 +501,17 @@ test("decks meeting at a layer change with a third over them do not lift each ot
     expect(made.records.find((r) => r.id === 1)!.deck.at(-1)!.y).toBe(made.records.find((r) => r.id === 2)!.deck[0]!.y);
   } finally { done(); }
 });
+
+test("a stair of the top storey's layer ending among stacked walkways keeps them apart", () => {
+  // Walkways of three layers on the same points, and a stair of the third ending at one of the points they share.
+  const line: [number, number][] = [[-8, 6], [-4, 0], [0, -6], [4, -12]];
+  const stair = road(9, 3, "steps", [[-4, 0], [6, 4], [12, 2]]);
+  const { site, done } = waySite([...[1, 2, 3].map((layer) => road(layer, layer, "footway", line)), stair], () => 700);
+  try {
+    const decks = makeBridges(site, () => true).records.filter((r) => r.id <= 3).sort((a, b) => a.id - b.id).map((r) => r.deck);
+    for (const [low, high] of [[0, 1], [1, 2]] as const) {
+      const at = crossing(decks[low]!, decks[high]!);
+      expect(at.b - at.a).toBeGreaterThanOrEqual(5);
+    }
+  } finally { done(); }
+});

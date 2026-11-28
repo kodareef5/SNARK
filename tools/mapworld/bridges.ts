@@ -102,12 +102,14 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
     }
   }
   const end = (v: { p: Path; i: number }): boolean => v.i === 0 || v.i === v.p.points.length - 1;
-  // A node is a place and a level; levels join only where one way ends on another, as a ramp on its freeway.
+  // A node is a place and a level. Levels join only where a way ends on another and no way of its own level is there to
+  // take it, as a ramp ends on its freeway; not where ways only pass, run along each other, or a stair meets its storey.
   const parent = new Map<string, string>();
   const find = (k: string): string => { let r = k; for (let up = parent.get(r); up !== undefined && up !== r; up = parent.get(r)) r = up; if (r !== k) parent.set(k, r); return r; };
   const nodeKey = (v: { p: Path; i: number }): string => `${key(v.p.points[v.i]!, v.p.way.kind)}:${levelOf(v.p)}`;
   for (const list of visits.values()) for (const a of list) for (const b of list) {
-    if (levelOf(a.p) === levelOf(b.p) || !(end(a) || end(b)) || (shared.get(pairKey(a.p, b.p)) ?? 0) >= 2) continue;
+    const alone = (v: { p: Path; i: number }): boolean => end(v) && !list.some((o) => o.p.way.id !== v.p.way.id && levelOf(o.p) === levelOf(v.p));
+    if (levelOf(a.p) === levelOf(b.p) || !(alone(a) || alone(b)) || (shared.get(pairKey(a.p, b.p)) ?? 0) >= 2) continue;
     const ra = find(nodeKey(a)), rb = find(nodeKey(b));
     if (ra !== rb) parent.set(rb < ra ? ra : rb, rb < ra ? rb : ra);
   }
