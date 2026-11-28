@@ -355,7 +355,7 @@ export function columnCover(turn: number, v: number, sigma: number, seed: number
 export function ribbonCover(q: number, s: number, t: number, phase: number, seed: number, facing: number, pixel: number, out: Float64Array | number[]): void {
   const n = grain(q * 5 + 7 * fract(seed * 3.7), (phase - t) * RIBBON_RATE, 16, RIBBON_TURN * RIBBON_RATE, seed);
   const edge = Math.abs(2 * q - 1);
-  const open = -0.3 + 1.05 * smoothstep(0.1, 1, s) + 0.3 * smoothstep(0.5, 1, edge);
+  const open = -0.15 + 1.1 * smoothstep(0.05, 0.9, s) + 0.35 * smoothstep(0.4, 1, edge);
   const keep = smoothstep(open - 0.07, open + 0.07, n);
   const torn = smoothstep(0, 0.25, facing + 0.5 * (n - 0.5));
   const lip = 1 - smoothstep(0, 0.15, n - open);
@@ -440,7 +440,7 @@ vec2 columnCover(float turn, float v, float sigma, float seed, float facing, flo
 vec2 ribbonCover(float q, float s, float t, float phase, float seed, float facing, float pixel) {
   float n = splashGrain(q * 5.0 + 7.0 * fract(seed * 3.7), (phase - t) * ${f(RIBBON_RATE)}, 16, ${RIBBON_TURN * RIBBON_RATE}, seed);
   float edge = abs(2.0 * q - 1.0);
-  float open = -0.3 + 1.05 * smoothstep(0.1, 1.0, s) + 0.3 * smoothstep(0.5, 1.0, edge);
+  float open = -0.15 + 1.1 * smoothstep(0.05, 0.9, s) + 0.35 * smoothstep(0.4, 1.0, edge);
   float keep = smoothstep(open - 0.07, open + 0.07, n);
   float torn = smoothstep(0.0, 0.25, facing + 0.5 * (n - 0.5));
   float lip = 1.0 - smoothstep(0.0, 0.15, n - open);
