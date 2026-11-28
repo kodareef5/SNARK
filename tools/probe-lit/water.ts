@@ -5,13 +5,16 @@
 // the open sea at a grazing angle, where it is the sky table mirrored; and the sea across the split between the depth
 // ranges, from 50 m up over deep water and over the shallows, and from the art director's camera over the proving
 // ground, where a band blended twice or a row left undrawn would show. Each within 5 steps at 99 points in 100.
+// Things meeting water (water-rings.ts) go through the water pass's own reader and are held to their twins the same
+// way: two plunges, a shot and a step on the plate, and two plunges and a step on the pond; the same hits on another
+// level must change no pixel, and what they change must lie within their reach.
 //
 // With PROBE_PICTURES naming a folder it also writes what the shell draws with the waves' and the sky's pictures sent:
 // each mood key's two views from the art director's cameras over the proving ground's rim, a beach of an island from
 // eye height toward the light and away from it at the keys' eight hours, the sea from 50 m up, and the shore from a
 // boat and from 100 m up.
 // Run by itself, with the folder: bun tools/probe-lit/water.ts [folder]; with WATER_TIME it instead measures WATER full
-// screen, calm and with its waves, and LIT beside it, in ms a megapixel.
+// screen, calm and with its waves, and LIT beside it, and a close view with marks and hits, in ms a megapixel.
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,12 +22,14 @@ import { join, resolve } from "node:path";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { Camera, FAR_FROM } from "../../client/core/render/camera.ts";
 import { airFrame } from "../../client/core/render/atmosphere.ts";
-import { WATER_PATHS, WATER_BOUNDS, WATER_MARKS, WATER_MARK_COUNT, MAX_WATER_MARKS, DRAW_WATER, FRAME, FRAME_FLOATS, type FramePacket } from "../../client/core/render/packet.ts";
+import { WATER_PATHS, WATER_BOUNDS, WATER_MARKS, WATER_MARK_COUNT, MAX_WATER_MARKS, DRAW_WATER, FRAME, FRAME_FLOATS, WATER_HIT_COUNT, WATER_HIT_LANES, WATER_HITS_AT, type FramePacket } from "../../client/core/render/packet.ts";
+import { WaterRings, waterHitsAt } from "../../client/core/render/water-rings.ts";
+import { WaterHitRing, type WaterHitKind } from "../../client/core/water-hits.ts";
 import { PROGRAMS, UNIT } from "../../client/core/render/programs.ts";
 import { SKY_SIZE, SKY_SLICES, hourOfSun, skyFrame, theSky, trueSun } from "../../client/core/render/sky.ts";
 import { groundSize } from "../../client/core/render/terrain.ts";
 import { beachWash } from "../../client/core/render/swash.ts";
-import { FOAM, SHORE, WATER_MATERIAL, seaBank, seaDepth, seaFoam, seaFrame, seaPixel, seaShown } from "../../client/core/render/water.ts";
+import { FOAM, SHORE, WATER_MATERIAL, seaBank, seaDepth, seaFoam, seaFrame, seaPixel, seaShown, wakeLace } from "../../client/core/render/water.ts";
 import { type Bank, bankFoamGain, bankFoamScale, bankNear, bankWash } from "../../client/core/render/bank.ts";
 import { describePack } from "../../shared/pack/manifest.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
@@ -51,6 +56,7 @@ const [W, H] = [640, 360];
 /** Steps of 255 a GPU's sea pixel may be from the twin's. */
 const NEAR = 5;
 const bank: Bank = { soft: 0, built: 0, still: 0, muddy: 0, grade: 0 };
+const hitShare = { slopeX: 0, slopeZ: 0, foam: 0, churn: 0 };
 
 /** The waves' pictures as the rgba variant sends them, in the frame given, as `fill` in the shell takes them. */
 function sendWaves(p: FramePacket, pack: Uint8Array): void {
@@ -165,6 +171,17 @@ function surfaceAt(cam: Camera, y0: number, sea: number, x: number, y: number): 
 
 const held: Held[] = [];
 let rippleFrame = -1;
+/** The plate's frames with no hit, with hits, and with the same hits on another level; and the block of the one with them. */
+const hitFrames = { plain: -1, hits: -1, other: -1 };
+let hitBlock: Float32Array | null = null;
+/** The scene time the hit frames are built at, and the hits on the plate: kind, place from (256, 200), size, speed in, age. */
+const HIT_NOW = 20000;
+const PLATE_HITS: [WaterHitKind, number, number, number, number, number][] = [
+  ["plunge", 0, 9.5, 1.7, 8, 1.2],
+  ["plunge", -2, 7, 0.4, 5, 0.35],
+  ["shot", 2, 7, 0.04, 400, 0.25],
+  ["step", 1.5, 11, 0.12, 0.7, 0.5],
+];
 const pictured: { key: string; frame: number; name: string }[] = [];
 
 /** Builds a frame of `w` and has the rasterizer draw it with the sea left out, so that it shows what is under it. */
@@ -179,6 +196,31 @@ function build(w: World, now: number): FramePacket {
   w.raster.render(p);
   kept.forEach((n, d) => (p.drawInstances[d] = n));
   return p;
+}
+
+/**
+ * Hits pushed into a fresh ring the scene reads, at `level`, each (kind, x, z from the world's (x0, z0), size, speed,
+ * age): a frame is built first so the water pass has its reader.
+ */
+function hitsInto(shot: Shot, w: World, x0: number, z0: number, level: number, hits: readonly (readonly [WaterHitKind, number, number, number, number, number])[]): void {
+  const ring = new WaterHitRing();
+  w.scene.waterHits = ring;
+  shot.add(build(w, HIT_NOW));
+  hits.forEach(([kind, x, z, size, speed, age], i) => ring.push(kind, x0 + x, z0 + z, level, HIT_NOW - age * 1000, 0, size, speed, 0, 0, 900 + i, 1));
+}
+
+/** Three frames of a view at HIT_NOW, the last read back; held to the twin with `kind`, or only pictured. The last frame's index. */
+function holdAt(shot: Shot, w: World, name: string, surface: number, kind: Held["kind"] | null): number {
+  for (let f = 0; f < 3; f++) {
+    const p = build(w, HIT_NOW);
+    shot.add(p, f === 2);
+    if (f < 2) continue;
+    const c = w.cam;
+    if (kind) held.push({ key: shot.key, frame: shot.frames.length - 1, name, kind, block: p.frame.slice(), color: Uint8Array.from(w.raster.color), pick: w.raster.pickKind.slice(), depth: w.raster.depth.slice(), window: p.groundWindow.slice(), cam: { x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch, fovY: c.fovY, near: c.near, far: c.far, split: p.split }, world: w, surface });
+    pictured.push({ key: shot.key, frame: shot.frames.length - 1, name: `proof ${name}` });
+    if (name.startsWith("hits on the sea")) hitBlock = p.frame.slice();
+  }
+  return shot.frames.length - 1;
 }
 
 /** Proof frames of a world in a shot: three frames a view, the last read back and kept, held at the water's surface `surface`. */
@@ -222,6 +264,14 @@ export const waterCheck: LitCheck = {
       p1.add(p, i >= 2);
       if (i === 2) rippleFrame = p1.frames.length - 1;
     }
+    // Hits through the water pass's own reader: none; a rex's and a man's plunge, a shot and a step; the same 3 m up.
+    hitsInto(p1, flat, 256, 200, 0, []);
+    hitFrames.plain = holdAt(p1, flat, "no hits on the sea", 0, null);
+    hitsInto(p1, flat, 256, 200, 0, PLATE_HITS);
+    hitFrames.hits = holdAt(p1, flat, "hits on the sea: two plunges, a shot, a step", 0, "plate");
+    hitsInto(p1, flat, 256, 200, 3, PLATE_HITS);
+    hitFrames.other = holdAt(p1, flat, "the same hits 3 m over the sea", 0, null);
+    flat.scene.waterHits = null;
     shots.push(p1);
     // The same, a pond's surface 20 m up on a map with no sea: its depth is its own surface's over the ground.
     const lake = pond(pack);
@@ -229,6 +279,11 @@ export const waterCheck: LitCheck = {
     lake.scene.hour = 12;
     [lake.cam.x, lake.cam.z, lake.cam.y, lake.cam.yaw, lake.cam.pitch] = [256, 200, POND + 12, 0.3, -0.9];
     prove(p0, lake, "a pond 20 m up, 2 m deep, no sea", "plate", POND);
+    // A rex's plunge 3 s old and a man's 0.6 s old, and a step, on the pond.
+    [lake.cam.yaw, lake.cam.pitch] = [0, -Math.atan2(12, 9)];
+    hitsInto(p0, lake, 256, 200, POND, [["plunge", 1, 10, 1.7, 8, 3], ["plunge", -1.5, 8, 0.4, 5, 0.6], ["step", 2, 7.5, 0.12, 0.7, 0.3]]);
+    holdAt(p0, lake, "hits on the pond 20 m up", POND, "plate");
+    lake.scene.waterHits = null;
     shots.push(p0);
     const isle = island(pack);
     const p2 = new Shot("water-calm", W, H, isle.hf, pack);
@@ -349,6 +404,33 @@ export const waterCheck: LitCheck = {
     }
     let ok = affected > 100 && outside === 0 && wrongLevel === 0;
     lines.push(`surface impact: ${affected} altered pixels, ${outside} outside its bounds, ${wrongLevel} on another water level: ${ok ? "ok" : "FAIL"}`);
+    // The hits: what they change lies within their reach, and the same hits on another level change nothing.
+    const [none, hit, other] = [hitFrames.plain, hitFrames.hits, hitFrames.other].map((k) => back.pixels("water-plate", k));
+    let [changed, astray, elsewhere] = [0, 0, 0];
+    if (none && hit && other && hitBlock) {
+      const cam = new Camera();
+      cam.aspect = W / H;
+      cam.pitch = -Math.atan2(12, 9);
+      const count = hitBlock[WATER_HIT_COUNT]!;
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const i = (y * W + x) * 4;
+          if ([0, 1, 2].some((k) => other[i + k] !== none[i + k])) elsewhere++;
+          if (Math.max(...[0, 1, 2].map((k) => Math.abs(hit[i + k]! - none[i + k]!))) <= 2) continue;
+          changed++;
+          const rel = surfaceAt(cam, 12, 0, x, y);
+          let inside = false;
+          for (let k = 0; k < count && !inside; k++) {
+            const a = WATER_HITS_AT + k * WATER_HIT_LANES * 4;
+            inside = Math.hypot(rel[0]! - hitBlock[a]!, rel[2]! - hitBlock[a + 1]!) <= hitBlock[a + 11]! + 0.05;
+          }
+          if (!inside) astray++;
+        }
+      }
+    }
+    const hitsOk = changed > 1000 && astray === 0 && elsewhere === 0;
+    ok &&= hitsOk;
+    lines.push(`water hits: ${changed} altered pixels, ${astray} past their reach, ${elsewhere} with the hits on another level: ${hitsOk ? "ok" : "FAIL"}`);
     const table = theSky().table;
     for (const h of held) {
       const gpu = back.pixels(h.key, h.frame);
@@ -412,9 +494,15 @@ export const waterCheck: LitCheck = {
           seaBank(h.block, hf, size, h.window, rel[0]!, rel[2]!, rel[1]!, depth < 1.1 ? share[0]! * bankNear(t) : 0, bank);
           const wash = t < 110 ? beachWash(h.block, rel[0]!, rel[2]!, depth, share[0]! * bankWash(bank), gx, gz, t) : { depth, film: 0, slopeX: 0, slopeZ: 0, lace: 1 };
           const lap = bankFoamScale(bank, FOAM);
-          const foam = wash.lace * bankFoamGain(bank) * seaFoam(h.block, rel[0]!, rel[2]!, wash.depth * lap, share[0]!, wide, (Math.abs(ddx) + Math.abs(ddy)) * lap);
-          const n = Math.hypot(wash.slopeX, 1, wash.slopeZ);
-          const px = seaPixel(h.block, table, [-wash.slopeX / n, 1 / n, -wash.slopeZ / n], r.map((c) => -c), wash.depth, 0, 1, foam, bank);
+          let foam = wash.lace * bankFoamGain(bank) * seaFoam(h.block, rel[0]!, rel[2]!, wash.depth * lap, share[0]!, wide, (Math.abs(ddx) + Math.abs(ddy)) * lap);
+          // The hits' rings, drops and foam, the foam laced as the wake's is, the sea calm (its waves' height a half).
+          hitShare.slopeX = wash.slopeX;
+          hitShare.slopeZ = wash.slopeZ;
+          hitShare.foam = hitShare.churn = 0;
+          waterHitsAt(h.block, rel[0]!, rel[1]!, rel[2]!, wash.depth, wide, hitShare);
+          foam = Math.max(foam, wakeLace(h.block, rel[0]!, rel[2]!, hitShare.foam, 0.5, wide));
+          const n = Math.hypot(hitShare.slopeX, 1, hitShare.slopeZ);
+          const px = seaPixel(h.block, table, [-hitShare.slopeX / n, 1 / n, -hitShare.slopeZ / n], r.map((c) => -c), wash.depth, 0, 1, foam, bank);
           px.film = wash.film;
           foamed += foam;
           const shown = seaShown(px, rel, below, h.block, table);
@@ -566,6 +654,18 @@ try {
 }
 </script>`;
 
+/** The hits the close view is timed with: kind, place, size, speed in and age. */
+const TIMED_HITS: [WaterHitKind, number, number, number, number, number][] = [
+  ["plunge", 0, 8, 1.7, 8, 0.5],
+  ["plunge", 1.5, 7, 1.7, 8, 2.5],
+  ["plunge", -1, 9, 0.4, 5, 0.3],
+  ["plunge", 0.5, 8.5, 0.4, 5, 1.2],
+  ["slap", -0.5, 7.5, 1.3, 3, 0.8],
+  ["shot", 0.2, 8.2, 0.04, 400, 0.2],
+  ["shot", -0.3, 7.8, 0.04, 400, 0.6],
+  ["step", 0.8, 8.8, 0.12, 0.7, 0.4],
+];
+
 /** WATER full screen, calm and with its waves, inside the window and past the map and shallow enough for foam, and LIT hazed for scale; noon's frame block, in ms a megapixel, blended. */
 async function timeWater(chrome: string): Promise<Record<string, number | string | boolean>> {
   const ground = 1025;
@@ -600,17 +700,27 @@ async function timeWater(chrome: string): Promise<Record<string, number | string
   ];
   // A nearby hull covers the view. Measure empty, touch and desktop budgets with identical pixels and wave maps.
   const close = vertex.replace("at.x * 200.0", "at.x * 7.0").replace("at.y * 200.0 + 220.0", "at.y * 6.0 + 8.0");
-  for (const count of [0, 4, MAX_WATER_MARKS]) {
-    const f = frame(true);
-    f[WATER_MARK_COUNT] = count;
-    f.splice(WATER_BOUNDS, 4, -8, 0, 8, 16);
-    for (let i = 0; i < count; i++) {
-      f.splice(WATER_MARKS + 8 * i, 8, (i % 3 - 1) * 3, 2 + Math.floor(i / 3) * 3.2, 0.3, 1.8, -10, i * 0.18, 1, 0.5);
-      f.splice(WATER_PATHS + 4 * i, 4, 0.43, -0.22, 0.18, 3);
+  // Hits round the middle of that view, of each kind, made by the water pass's own code; `worst` reaches every pixel with each.
+  const hitFrame = (marks: number, hits: number, worst: boolean): number[] => {
+    const f = new Float32Array(frame(true));
+    f[WATER_MARK_COUNT] = marks;
+    f.set([-8, 0, 8, 16], WATER_BOUNDS);
+    for (let i = 0; i < marks; i++) {
+      f.set([(i % 3 - 1) * 3, 2 + Math.floor(i / 3) * 3.2, 0.3, 1.8, -10, i * 0.18, 1, 0.5], WATER_MARKS + 8 * i);
+      f.set([0.43, -0.22, 0.18, 3], WATER_PATHS + 4 * i);
     }
-    const fragment = count ? water.fragment.replace("#version 300 es", "#version 300 es\n#define LOCAL_WAKES") : water.fragment;
-    runs.push({ name: `WATER, close hull, ${count} marks`, vertex: close, fragment, samplers: water.samplers, frame: f, waves: true });
-  }
+    const ring = new WaterHitRing(), rings = new WaterRings(), now = 10000;
+    rings.take(ring, now, hits);
+    TIMED_HITS.slice(0, hits).forEach(([kind, x, z, size, speed, age], i) => ring.push(kind, x, z, 0, now - age * 1000, 0, size, speed, 0, 0, i, 1));
+    rings.take(ring, now, hits);
+    rings.write(f, { x: 0, y: 10, z: 0 }, now, hits);
+    if (worst) for (let i = 0; i < hits; i++) f[WATER_HITS_AT + i * WATER_HIT_LANES * 4 + 11] = 100;
+    return [...f];
+  };
+  const wakes = water.fragment.replace("#version 300 es", "#version 300 es\n#define LOCAL_WAKES");
+  for (const count of [0, 4, MAX_WATER_MARKS]) runs.push({ name: `WATER, close hull, ${count} marks`, vertex: close, fragment: count ? wakes : water.fragment, samplers: water.samplers, frame: hitFrame(count, 0, false), waves: true });
+  for (const [marks, hits, worst] of [[6, 4, true], [0, 8, true], [MAX_WATER_MARKS, 8, false], [MAX_WATER_MARKS, 8, true]] as const)
+    runs.push({ name: `WATER, close hull, ${marks} marks, ${hits} hits${worst ? " over every pixel" : ""}`, vertex: close, fragment: wakes, samplers: water.samplers, frame: hitFrame(marks, hits, worst), waves: true });
   const mips = { long: packedMips(readPicture(join(ROOT, "assets/source/core/water/long.png"))), short: packedMips(readPicture(join(ROOT, "assets/source/core/water/short.png"))) };
   let finish: (r: Record<string, number | string | boolean>) => void = () => {};
   const finished = new Promise<Record<string, number | string | boolean>>((r) => (finish = r));
@@ -647,7 +757,7 @@ if (import.meta.main) {
   if (process.env.WATER_TIME) {
     const t = await timeWater(chrome);
     console.log(`full screen on ${t.renderer}, blended, ${t.timer ? "by timer query" : "by the clock"}, in ms a megapixel:`);
-    for (const [name, v] of Object.entries(t)) if (typeof v === "number") console.log(`  ${name.padEnd(24)} ${v.toFixed(3)}`);
+    for (const [name, v] of Object.entries(t)) if (typeof v === "number") console.log(`  ${name.padEnd(56)} ${v.toFixed(3)}`);
     process.exit(0);
   }
   if (process.argv[2]) process.env.PROBE_PICTURES = process.argv[2];
