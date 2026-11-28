@@ -20,6 +20,7 @@ import { Rng } from "../shared/rng.ts";
 import { Genome } from "../shared/sim/genome.ts";
 import { Build } from "./build.ts";
 import { Devices } from "./devices.ts";
+import { Mounts } from "./mounts.ts";
 import { Plans } from "./plans.ts";
 import { PINS_SAVE_TICKS, Pins } from "./pins.ts";
 import { Courses, TameOrders } from "./courses.ts";
@@ -295,6 +296,8 @@ export interface Host {
   readonly build: Build;
   /** Structures a module binds behaviour to (server/devices.ts). */
   readonly devices: Devices;
+  /** Devices that acquire and fire (server/mounts.ts). */
+  readonly mounts: Mounts;
   readonly plans: Plans;
   readonly pins: Pins;
   /** Movers sent through places in an order, and the tame orders that send them (server/courses.ts). */
@@ -1222,6 +1225,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   castHost.survivors.pins = pins;
   tribes.onMerged = (from, to) => {
     devices.merged(from, to);
+    mounts.merged(from, to);
     plans.moved(from, to);
     pins.merge(from, to);
   };
@@ -1293,6 +1297,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   vehicles.ctx.arms = (rec) => vehicleWeapons.words(rec);
   vehicles.ctx.armed = (rec) => vehicleWeapons.full(rec);
   vehicles.ctx.rearm = (rec) => vehicleWeapons.rearm(rec);
+  // Turrets: devices that fire. A mount's magazine goes back to its inventory before the piece's contents are cached.
+  const mounts = new Mounts({ world, game, records, items, projectiles, combat, devices, rules, bus,
+    awake: () => creatures.awake, awakeCount: () => creatures.awakeCount, ridden: (e) => riding.occupied(e),
+    tribeName: (team) => tribes.byId.get(team)?.name ?? "", spill: (x, y, z, name) => death.spill(x, y, z, name) });
+  build.onLeaving.on((ref, rec, how, byPid) => mounts.leaving(ref, rec, how, byPid));
+  build.onLanded.on((rec) => mounts.landed(rec));
   const clouds = new Clouds({ world, records, buffs, rules });
   projectiles.onCloud = (item, x, y, z, by) => clouds.make(item, x, y, z, by);
   // The killer is credited before death.die, which may delete the record.
@@ -2545,6 +2555,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       defineEvent: (module, def) => mapEvents.define(module, def),
       device: (module, def) => devices.define(module, def),
       panel: (module, pid, id, panel) => devices.panel(module, pid, id, panel),
+      mounts: mounts.api(),
       events: (module) => mapEvents.api(module),
       addCommand: (module, c) => {
         if (con.commands.has(c.name.toLowerCase())) throw new Error(`module ${module}: there is already a command "${c.name}"`);
@@ -2617,6 +2628,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     combat,
     projectiles,
     vehicleWeapons,
+    mounts,
     // After this tick's shots and missiles, so the kinds hear of what they did in the same tick.
     mapEvents,
     physics(loose, LANE_ROW.loose),
@@ -2671,6 +2683,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     { replicate: (c) => supply.sync(c) },
     { replicate: (c) => airSupport.sync(c) },
     { replicate: (c) => mapEvents.sync(c) },
+    { replicate: (c) => mounts.sync(c) },
     { snapshot: (c, view) => corpseReplication.sync(c, view) },
   ];
   const tick = walk(systems);
@@ -2698,6 +2711,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     voice,
     build,
     devices,
+    mounts,
     plans,
     pins,
     courses,

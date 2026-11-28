@@ -7,6 +7,7 @@ import type { Actor } from "../acts.ts";
 import type { Actions, Caller, ModuleCommand, ModuleContext, ModuleDef, PermissionsView, RulesView, WorldView } from "../api/module.ts";
 import type { EventKindDef, EventsApi } from "../api/event.ts";
 import type { DeviceDef, DeviceIndex, Panel } from "../api/device.ts";
+import type { MountsApi } from "../api/mounts.ts";
 import type { Fields } from "../../shared/mapevent/fields.ts";
 import type { Bus } from "./bus.ts";
 import { eventIndex } from "./catalog.ts";
@@ -42,6 +43,8 @@ export interface ModuleHost {
   /** Binds a module's device def (server/devices.ts), and opens, sends again or shuts one of its devices' panels. */
   device(module: string, def: DeviceDef): DeviceIndex;
   panel(module: string, pid: number, device: number, panel: Panel | null): void;
+  /** Every mount on the map (server/mounts.ts). */
+  readonly mounts?: MountsApi;
 }
 
 /** A part of the contract that is declared and not built: any call to it throws. */
@@ -167,7 +170,7 @@ export class Modules {
       teleports: notBuilt("teleports"),
       fields: notBuilt("fields"),
       field: unbuilt("field"),
-      mounts: notBuilt("mounts"),
+      mounts: host.mounts ?? notBuilt("mounts"),
     };
   }
 }

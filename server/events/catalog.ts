@@ -137,6 +137,9 @@ ev("tribe.joined", "after", "pid team", "", "server/tribes.ts", "wired", "A surv
 ev("tribe.leave", "after", "team pid why heir disbanded", "leaving, removal and the passing of ownership", "server/tribes.ts", "wired", "A survivor left a tribe or was put out of it.");
 ev("tribe.renamed", "after", "team name", "the rename request", "server/tribes.ts", "wired", "A tribe has a new name.");
 ev("tribe.log", "after", "team text", "the tribe log", "server/tribes.ts", "wired", "A line was written to a tribe's log.");
+ev("mount.kill", "after", "mount kind team victim victimKind victimTeam", "the turret's kill", "server/mounts.ts", "wired", "A turret killed a body. `mount` is its device's id.");
+ev("mount.empty", "after", "mount kind team", "", "server/mounts.ts", "wired", "A turret ran out of ammunition with a target in its sight.");
+ev("mount.destroyed", "after", "mount kind team byPid", "the turret's death", "server/mounts.ts", "wired", "A turret was destroyed. `byPid` is who did it, 0 for nobody known.");
 ev("tribe.rank", "after", "team pid rank", "promote and demote", "server/tribes.ts", "tribes", "A member's rank changed.");
 ev("tribe.war", "after", "team other", "the tribe-war call", "server/tribes.ts", "tribes", "Two tribes are at war, or no longer.");
 ev("tribe.alliance", "after", "team other", "the alliance question", "server/tribes.ts", "tribes", "Two tribes are allied, or no longer.");

@@ -66,6 +66,13 @@ export interface MountTuning {
   readonly intercepts: boolean;
   readonly harmsStructures: boolean;
   readonly requirePower: boolean;
+  /** The classes any mount may fire on (TARGET_ bits). */
+  readonly classes: number;
+  /** The most mounts within `limitRange` metres of each other that fire, 0 for no limit. */
+  readonly limit: number;
+  readonly limitRange: number;
+  /** The limit holds those already built: the newest over it do not fire. */
+  readonly hardLimit: boolean;
 }
 
 /** Every mount on the map. A mount is a device with the `mount` facet, armed by its module. */
@@ -77,7 +84,14 @@ export interface MountsApi {
   get(id: number): MountView | null;
   power(id: number, on: boolean): void;
   near(x: number, z: number, r: number): readonly MountView[];
+  /** Mounts within `r` metres of (x, z), counted with no view made. */
+  count(x: number, z: number, r: number): number;
   tune(values: Partial<MountTuning>): void;
+  /**
+   * Moves ammunition from a device's inventory, an ammo box's, into the inventories of its tribe's mounts within `r`
+   * metres that fire it, the emptiest first, up to `most` items. Answers how many moved.
+   */
+  refill(box: number, r: number, most: number): number;
 }
 
 /** The events mounts raise, after the fact, from the mounts' own row of the tick. */

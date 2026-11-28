@@ -96,7 +96,7 @@ export interface MountFacet {
   readonly weapon: string;
   /** The item its magazine is filled with. */
   readonly ammo: string;
-  /** Ticks between shots. */
+  /** Ticks between shots, in sixteenths of a tick. */
   readonly period: number;
   /** Ammunition items one shot spends. */
   readonly rounds: number;
@@ -260,7 +260,7 @@ const FIELDS = {
   screen: f("facet", "a screen: the rectangle a picture is drawn on, a billboard's, a TV's or a laptop's"),
   device: f("facet", "a device: the word its use prompt shows, and the cylinder kept clear over a pad"),
   powers: f("facet", "a Tek Generator's range"),
-  mount: f("facet", "a turret's weapon, ammunition, rate, head and reach", { refs: { weapon: "item/weapon", ammo: "item" }, waits: "defences" }),
+  mount: f("facet", "a turret's weapon, ammunition, rate, head and reach", { refs: { weapon: "item/weapon", ammo: "item" } }),
   ...STATION_FIELDS,
 } satisfies Fields<StructureDef>;
 
@@ -290,7 +290,7 @@ function mountFaults(d: StructureDef): string[] {
   const m = d.mount!, out: string[] = [];
   const near = (v: unknown): boolean => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Math.abs(x) <= MAX_STRUCTURE_HALF);
   if (typeof m.weapon !== "string" || typeof m.ammo !== "string") out.push(`${d.id}: a mount names its weapon and its ammunition`);
-  if (!(Number.isInteger(m.period) && m.period >= 1 && m.period <= 3600)) out.push(`${d.id}: a mount fires every 1 to 3600 ticks`);
+  if (!(Number.isInteger(m.period * 16) && m.period >= 1 && m.period <= 3600)) out.push(`${d.id}: a mount fires every 1 to 3600 ticks, in sixteenths`);
   if (!(Number.isInteger(m.rounds) && m.rounds >= 1 && m.rounds <= 1000)) out.push(`${d.id}: a mount spends 1 to 1000 items a shot`);
   if (!near(m.pivot) || !near(m.muzzle)) out.push(`${d.id}: a mount's pivot and muzzle are within ${MAX_STRUCTURE_HALF} m of its middle`);
   if (typeof m.head !== "string" || !ID.test(m.head)) out.push(`${d.id}: a mount's head is a mesh`);
@@ -391,7 +391,7 @@ export const structures: Kind<StructureDef, ReturnType<typeof columns>> = {
     row("structure/station", "structure", FIELDS, { parent: "structure/container", ark: "a crafting inventory with its engrams and speed", status: "partial", waits: "stations", shelf: "structures/stations", must: BUILT, may: ["shape", "material", "decayDays", "locked", "falls", "slots", "lights", "lit", "burns", "cooks", "keeps", "charges", "powered", "dry", "screen", "flames", "device", "powers"], slots: STRUCTURE_SLOTS, doc: "Things are made or changed at it. An item whose craft names it in `at` is made from what lies in it, for whoever queued it, and lands in it; a lit station and the same station out are one station to that. One that `lights` burns fuel while lit: every item's own `fuel`, or only what it names in `burns`, at its own times. A `powered` one (the fabricator) makes things only while it burns: it takes no job while out, and a unit under way when its fuel runs out waits with its ticks left until it is lit again. A fire makes its `fired` recipes by itself while it burns, and cooks what has `cooks` unless `cooks` is false. How fast it makes things waits: every station makes at the recipe's seconds." }),
     row("structure/bed", "structure", FIELDS, { parent: "structure", ark: "a bed", shelf: "structures/beds", must: [...BUILT, "bed"], may: ["shape", "material", "decayDays", "falls", "wait", "once", "floor", "rise"], slots: STRUCTURE_SLOTS, doc: "Its tribe may come back to life at it, after its wait, and travel to it from another; a sleeping bag once, and only for whoever set it down." }),
     row("structure/static", "structure", FIELDS, { parent: "structure", ark: "level geometry, ours", shelf: "structures/static", must: BUILT, may: ["material", "shape", "grindLine", "vehicleSurface", "opens", "motion", "under", "made", "near", "paint", "ablaze", "flames", "holds", "coarse", "colors", "bent", "breaks", "salvage", "screen"], slots: { mesh: mesh("must", "{mesh}", "{id}", "box", "shape") }, doc: "Part of a map: set there with the world and joined to nothing. A city piece that breaks names its break set, which its broken forms, each a kind of its own, name too. A wreck says what salvaging it takes and gives, a rung at a time. A ruin's piece may say the darker colour its faces looking down are drawn in, and a material made from a recipe its faces wear in place of its colour's painted finish, and a street piece or a building's small kit that it is drawn near only, and road paint that it is drawn on the ground, and scenery of many alike that its mesh's levels are chosen coarser and the colours of its mesh's other regions. With a shape it may be sloped, or drawn as a mesh of the pack, a wreck's, at the shape's origin, or as nothing where a landmark's cells draw it, or bent along the street by its instance's bend and walked as nothing (a bent kerb). A pair that opens each other is a public door. One with a motion moves its parts between two placements when used, as sails are set and struck." }),
-    row("structure/defence", "structure", FIELDS, { parent: "structure", ark: "turrets and spikes", status: "stub", waits: "defences", shelf: "structures/defences", must: BUILT, may: ["shape", "material", "decayDays", "falls", "slots", "device", "mount"], slots: STRUCTURE_SLOTS, doc: "Harms what comes near it." }),
+    row("structure/defence", "structure", FIELDS, { parent: "structure", ark: "turrets and spikes", shelf: "structures/defences", must: BUILT, may: ["shape", "material", "decayDays", "falls", "slots", "device", "mount"], slots: STRUCTURE_SLOTS, doc: "Harms what comes near it. One with a mount turns its head on what comes in reach and fires from its magazine." }),
   ],
   check(d, cx) {
     const { errors, positive } = cx;
