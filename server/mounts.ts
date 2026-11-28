@@ -221,6 +221,9 @@ export class Mounts {
   private ownStamp = new Uint32Array(0);
   private ownDirty = new Uint8Array(0);
   private rowNumber = 0;
+  private readonly owned: number[] = [];
+  /** Rows told and not yet taken back, over every session: none, and a quiet tick tells nobody anything. */
+  private toldRows = 0;
   /** Hot mounts: offered something lately, or holding or firing. */
   private hot: number[] = [];
   /** Mounts whose row waits for its turn, and those told this tick. */
@@ -241,7 +244,7 @@ export class Mounts {
   private turnAt = 0;
   private offersLeft = 0;
   private rate256 = 256;
-  private readonly told = new WeakMap<Client, Told>();
+  private readonly told = new Map<Client, Told>();
   private toldPhase = 0;
   private readonly creature: Uint8Array;
   private readonly human: Uint8Array;
@@ -415,7 +418,7 @@ export class Mounts {
     if (((this.flags[s]! & F_POWERED) !== 0) === on) return;
     this.flags[s] = on ? this.flags[s]! | F_POWERED : this.flags[s]! & ~F_POWERED;
     this.settle(s);
-    this.ownDirty[s] = 1;
+    this.touchOwn(s);
   }
 
   view(id: number): MountView | null {
@@ -479,7 +482,7 @@ export class Mounts {
       const made = items.mint(to, item, n);
       if (made < n) items.mint(d.rec, item, n - made);
       moved += made;
-      this.ownDirty[s] = 1;
+      this.touchOwn(s);
       if (this.state[s] === MOUNT_EMPTY) this.emptyAt[s] = 0;
       if (moved >= most) break;
     }
@@ -502,6 +505,8 @@ export class Mounts {
 
   /** Runs the offers, picks and shots of one tick. */
   step(tick: number): void {
+    this.toldNow.length = 0;
+    if ((tick & 63) === 0 && this.told.size > 0) this.forget();
     this.castsLeft = Math.max(0, Math.floor(this.tuning.castsPerTick));
     this.offersLeft = OFFERS_MOST;
     if (this.byId.size === 0) return;
@@ -509,12 +514,12 @@ export class Mounts {
     this.offer(tick);
     if (this.hot.length > 0) this.work(tick);
     if (this.waiting.length > 0) this.publish(tick);
-    if ((tick & (OWN_TICKS - 1)) === 0) this.stamps();
+    if ((tick & (OWN_TICKS - 1)) === 0 && this.owned.length > 0) this.stamps();
   }
 
   /** Tells one session the rows it is owed. */
   sync(c: Client): void {
-    if (this.byId.size === 0 && this.live.size === 0) return;
+    if (this.live.size === 0 && this.toldNow.length === 0 && this.toldRows === 0) return;
     const e = c.ent;
     if (e < 0 || !c.active || c.closed) return;
     let t = this.told.get(c);
@@ -537,7 +542,10 @@ export class Mounts {
       for (const s of this.live) if (near(s) && t.rows.get(s) !== this.row[s]) add(s);
       for (const [s, row] of t.rows) {
         // Out of reach or gone, the client forgets it too. Gone quiet while it was out of reach, it is told so.
-        if (!near(s) || this.recs[s] === null) t.rows.delete(s);
+        if (!near(s) || this.recs[s] === null) {
+          t.rows.delete(s);
+          this.toldRows--;
+        }
         else if (row !== this.row[s] && this.toldState[s] === MOUNT_IDLE) add(s);
       }
     }
@@ -550,8 +558,14 @@ export class Mounts {
       for (let k = 0; k < n; k++) {
         const s = out[at + k]!, state = this.toldState[s]!;
         writeMountRow(w, this.ref[s]!, state, this.toldTarget[s]!, Math.round(tick * SHOT_UNITS - this.toldBegan[s]!));
-        if (state === MOUNT_IDLE) t.rows.delete(s);
-        else t.rows.set(s, this.row[s]!);
+        const had = t.rows.has(s);
+        if (state === MOUNT_IDLE) {
+          if (had) this.toldRows--;
+          t.rows.delete(s);
+        } else {
+          if (!had) this.toldRows++;
+          t.rows.set(s, this.row[s]!);
+        }
       }
       game.endOwn(c);
     }
@@ -864,7 +878,7 @@ export class Mounts {
     this.casts++;
     this.shots++;
     this.ammo[s] = this.ammo[s]! - need;
-    this.ownDirty[s] = 1;
+    this.touchOwn(s);
     this.recs[s]!.own(MOUNT).magazine = this.ammo[s]!;
     if (tick - this.savedAt[s]! >= SAVE_TICKS) this.keep(s, tick);
     const rec = this.recs[s]!, team = this.team[s]!, p = this.ctx.projectiles;
@@ -877,7 +891,8 @@ export class Mounts {
       p.mountBolt(rec, team, this.weapon[s]!, this.round[s]!, o[0]!, o[1]!, o[2]!, d);
     } else {
       const went = p.mountRound(rec, team, this.weapon[s]!, this.round[s]!, o[0]!, o[1]!, o[2]!, d, dist + SHORT_BY);
-      this.short[s] = went < dist - SHORT_BY ? this.short[s]! + 1 : 0;
+      // A round that struck a body struck what it may: only the world or a shell in the way counts as short.
+      this.short[s] = went < dist - SHORT_BY && p.lastShot.hits === 0 ? this.short[s]! + 1 : 0;
     }
     this.firedAt[s] = tick;
     this.shotK[s] = this.shotK[s]! + 1;
@@ -973,7 +988,7 @@ export class Mounts {
       }
       this.ammo[s] = this.ammo[s]! - this.rounds[s]!;
       this.keep(s, this.ctx.world.tick);
-      this.ownDirty[s] = 1;
+      this.touchOwn(s);
       this.shots++;
       if (this.ctx.projectiles.intercept(handle)) this.intercepted++;
       this.heat(s, this.ctx.world.tick);
@@ -989,9 +1004,17 @@ export class Mounts {
     this.waiting.push(s);
   }
 
+  /** Sessions gone take what they were told with them. */
+  private forget(): void {
+    for (const [c, t] of this.told) {
+      if (c.active && !c.closed) continue;
+      this.toldRows -= t.rows.size;
+      this.told.delete(c);
+    }
+  }
+
   /** Rows whose turn has come are made the told state. */
   private publish(tick: number): void {
-    this.toldNow.length = 0;
     const w = this.waiting;
     for (let i = w.length - 1; i >= 0; i--) {
       const s = w[i]!;
@@ -1022,12 +1045,19 @@ export class Mounts {
     }
   }
 
+  /** The open panel's line of this mount is due again, at its next send. */
+  private touchOwn(s: number): void {
+    if (this.ownDirty[s] === 1) return;
+    this.ownDirty[s] = 1;
+    this.owned.push(s);
+  }
+
   private stamps(): void {
-    for (const [, s] of this.byId) {
-      if (this.ownDirty[s] === 0) continue;
+    for (const s of this.owned) {
       this.ownDirty[s] = 0;
       this.ownStamp[s] = this.ownStamp[s]! + 1;
     }
+    this.owned.length = 0;
   }
 
   // ---- The grid and the columns.
@@ -1174,7 +1204,7 @@ export class Mounts {
       if (!over) kept.push(s);
       if (over === was) continue;
       this.flags[s] = over ? this.flags[s]! | F_LIMITED : this.flags[s]! & ~F_LIMITED;
-      this.ownDirty[s] = 1;
+      this.touchOwn(s);
       if (over) {
         this.unplace(s);
         this.idle(s);
