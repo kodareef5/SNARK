@@ -42,7 +42,7 @@ import { EYE, KEYS } from "../sky/base.ts";
 import { PICK_SKY, PICK_TERRAIN, Rasterizer } from "../snap/raster.ts";
 import { encodePng } from "../snap/png.ts";
 import { provingView } from "../snap.ts";
-import { CAMERAS, RANGE, cutBay, playRange } from "../snap/range.ts";
+import { CAMERAS, RANGE, baySites, cutBay, playRange } from "../snap/range.ts";
 import { Shot, type LitCheck, type Readback } from "./shot.ts";
 import { hazedShown, sendPictures } from "./sky.ts";
 import { CHROME_FLAGS, findChrome } from "../chrome.ts";
@@ -453,10 +453,10 @@ function rangeBlock(name: string, at: number): Float32Array {
   const c = RANGE.find((r) => r.name === name)!;
   const moment = c.moments.indexOf(at);
   if (moment < 0) throw new Error(`${name} has no moment ${at}`);
-  const view = provingView(64, 36);
+  const view = provingView(64, 36, undefined, undefined, undefined, undefined, 0, false, cutBay);
   view.scene.assets.tier = tierOf("high");
   let block = new Float32Array(0);
-  playRange(view, c, cutBay(view), { cameras: [CAMERAS[0]], noRaster: true, each: (p, m) => void (m === moment && (block = p.frame.slice())) });
+  playRange(view, c, baySites(view), { cameras: [CAMERAS[0]], noRaster: true, each: (p, m) => void (m === moment && (block = p.frame.slice())) });
   return block;
 }
 

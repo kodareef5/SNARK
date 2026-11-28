@@ -215,12 +215,8 @@ export const CAMERAS = [
   { name: "top-30m", back: 10, up: 30 },
 ] as const;
 
-/**
- * Cuts the bay into the view's ground, sands its beach and clears its trees, before any frame is built. Returns the
- * site of each spot: on the line z = 256, where the water is that deep.
- */
-export function cutBay(view: ProvingView): Record<Spot, Site> {
-  const { hf } = view;
+/** Cuts the bay into the proving ground and sands its beach: provingView's `shape`, so the scene is made on it. */
+export function cutBay(hf: Heightfield): void {
   const sea = hf.seaLevel;
   const palette = defaultPalette();
   const [sand, bed] = [nearestColour(palette, 214, 196, 150), nearestColour(palette, 150, 140, 112)];
@@ -235,6 +231,12 @@ export function cutBay(view: ProvingView): Record<Spot, Site> {
       if (w > 0.5) hf.tint[j * hf.nx + i] = bayDepth(x) < 2.5 ? sand : bed;
     }
   }
+}
+
+/** Clears the bay's trees from a view made with `cutBay`, and returns the site of each spot: on z = 256, where the water is that deep. */
+export function baySites(view: ProvingView): Record<Spot, Site> {
+  const { hf } = view;
+  const sea = hf.seaLevel;
   const found = new Found();
   for (let k = view.nodes.store.query(BAY.x0, BAY.z0, BAY.x1 + 4, BAY.z1, found) - 1; k >= 0; k--) view.nodes.store.remove(found.refs[k]!);
   const at = (spot: Spot): Site => {
@@ -395,10 +397,10 @@ if (import.meta.main) {
   const index: string[] = [`# The drop range, ${tier}, ${fw}x${fh} a frame, the whole 70 degree view (a third of a 1080p screen's pixels at 640x360)`, ""];
   for (const c of cases) {
     // A fresh view a case, so no case's particles or marks are in another's.
-    const view = provingView(fw, fh, {}, files);
+    const view = provingView(fw, fh, {}, files, undefined, undefined, 0, false, cutBay);
     view.scene.assets.tier = tierOf(tier);
     view.scene.viewHeight = fh;
-    const sites = cutBay(view);
+    const sites = baySites(view);
     const played = playRange(view, c, sites, { settle: (v) => void settle(v) });
     const cols = 4;
     const [W, H] = [cols * fw, Math.ceil(c.moments.length / cols) * fh];

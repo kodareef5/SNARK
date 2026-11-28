@@ -10,7 +10,7 @@ import { tierOf } from "../../client/core/assets/tiers.ts";
 import { WATER_MARK_COUNT } from "../../client/core/render/packet.ts";
 import { corePackBytes } from "../../tests/fixtures/pack.ts";
 import { encodePng } from "../snap/png.ts";
-import { CAMERAS, RANGE, census, cutBay, playRange } from "../snap/range.ts";
+import { CAMERAS, RANGE, baySites, census, cutBay, playRange } from "../snap/range.ts";
 import { provingView } from "../snap.ts";
 import { Shot, type LitCheck, type Readback } from "./shot.ts";
 import { sendPictures } from "./sky.ts";
@@ -50,10 +50,10 @@ export function rangeCheck(folder: string, only?: readonly string[]): LitCheck {
         if (only && !only.includes(name)) continue;
         const c = RANGE.find((r) => r.name === name);
         if (!c) throw new Error(`no case ${name}`);
-        const view = provingView(W, H);
+        const view = provingView(W, H, undefined, undefined, undefined, undefined, 0, false, cutBay);
         view.scene.assets.tier = tierOf("medium");
         view.scene.viewHeight = H;
-        const sites = cutBay(view);
+        const sites = baySites(view);
         const shot = new Shot(`range-${name}`, W, H, view.hf, pack);
         let sent = false;
         playRange(view, c, sites, {
