@@ -213,7 +213,7 @@ const SPRAY_HAZE = 0.35, SPRAY_WHITE = 0.4;
  * Water in the air (DETAIL_SHEET, DETAIL_SPRAY), worked out with no picture: a hash of whole numbers, a torn sheet, a
  * spray of specks, and the light either takes. Twins of waterSheet, waterSpray and waterScatter below.
  */
-const WATER_GLSL = `uint waterHash(uint x) {
+export const WATER_GLSL = `uint waterHash(uint x) {
   x ^= x >> 16u;
   x *= 2146121005u;
   x ^= x >> 15u;

@@ -114,9 +114,9 @@ test("a crown's rim goes on out as it falls back, a slap's is low and wide, and 
 });
 
 test("a bow sheet is thrown low, out on its side and back along the hull, and longer and higher the faster the hull", () => {
-  const sheet = (speed: number, side: number): { top: number; back: number; out: number } => {
+  const sheet = (speed: number, side: number, outside = 0): { top: number; back: number; out: number } => {
     // Ahead is +z; the hull's right is +x.
-    putRibbon(bytes, 0, 0, 0, 0, 0.3, speed, 1, 0.5, 0, 1, side, 0);
+    putRibbon(bytes, 0, 0, 0, 0, 0.3, speed, 1, 0.5, 0, 1, side, outside);
     const lod = ribbonMesh!.lods[0]!, p = lod.positions;
     let [top, back, outward] = [0, 0, 0];
     for (let i = 0; i < p.length; i += 3) {
@@ -129,6 +129,8 @@ test("a bow sheet is thrown low, out on its side and back along the hull, and lo
   };
   const [slow, fast, left] = [sheet(8, 1), sheet(18, 1), sheet(18, -1)];
   expect([fast.top > slow.top, -fast.back > -slow.back, fast.out > slow.out, left.out]).toEqual([true, true, true, expect.closeTo(fast.out, 6) as unknown as number]);
+  // Thrown further out on the outside of a turn than on the inside.
+  expect(sheet(18, 1, 1).out).toBeGreaterThan(1.5 * sheet(18, 1, -1).out);
   // Low and long: far longer than it is high, and never a plume.
   expect([fast.top < 1.2, -fast.back > 5 * fast.top, fast.out > 2 * fast.top]).toEqual([true, true, true]);
   // Its water leaves the socket and comes down to the water at its end.

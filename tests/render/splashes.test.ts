@@ -6,7 +6,7 @@ import { tierOf } from "../../client/core/assets/tiers.ts";
 import { Details } from "../../client/core/details/details.ts";
 import { SPLASH_PARTS } from "../../client/core/details/water.ts";
 import { Camera } from "../../client/core/render/camera.ts";
-import { DETAIL_FLAT_FRAGMENT, DETAIL_LIT_FRAGMENT, waterScatter, waterSheet, waterSpray } from "../../client/core/render/detailtext.ts";
+import { DETAIL_FLAT_FRAGMENT, DETAIL_LIT_FRAGMENT, WATER_GLSL, waterScatter, waterSheet, waterSpray } from "../../client/core/render/detailtext.ts";
 import { DETAIL, DETAIL_FLOATS, DETAIL_SHEET, DETAIL_SPRAY, FramePacket } from "../../client/core/render/packet.ts";
 import * as packet from "../../client/core/render/packet.ts";
 import { COLUMN_AFTER, CURTAIN_AFTER, Splashes } from "../../client/core/render/splashes.ts";
@@ -305,5 +305,30 @@ test("the water's looks have codes of their own, and both detail shaders draw th
     expect(text).toContain(`vFlags == ${DETAIL_SPRAY}u`);
     expect(text).toContain("sheetOf(");
     expect(text).toContain("sprayOf(");
+  }
+});
+
+test("the sheet's text for the card and its twin agree", () => {
+  // The GLSL sheetOf as JavaScript: written with numbers alone, so each line is the same arithmetic in either language.
+  const text = WATER_GLSL.slice(WATER_GLSL.indexOf("vec3 sheetOf("), WATER_GLSL.indexOf("vec3 sprayOf("));
+  const js = text
+    .replace(/^vec3 sheetOf\(vec2 c, float seed, float age, float pixel, float white\) \{$/m, "function sheetOf(c, seed, age, pixel, white) {")
+    .replace(/\bc\.x\b/g, "c[0]").replace(/\bc\.y\b/g, "c[1]")
+    .replace(/for \(int k/g, "for (let k").replace(/\bfloat\(k\)/g, "k")
+    .replace(/^(\s*)float (\w+) =/gm, "$1let $2 =")
+    .replace(/\b(sin|sqrt|min|max|abs|pow)\(/g, "Math.$1(");
+  const helpers = `
+    const vec2 = (...v) => v, vec3 = (...v) => v, length = (v) => Math.hypot(...v), mix = (a, b, t) => a + (b - a) * t;
+    const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), fract = (v) => v - Math.floor(v);
+    const smoothstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };`;
+  const sheetOf = new Function(`${helpers}\n${js}\nreturn sheetOf;`)() as (c: number[], seed: number, age: number, pixel: number, white: number) => number[];
+  const spread = (k: number, by: number): number => (k * by + 0.137) % 1;
+  const twin = [0, 0, 0];
+  for (let k = 0; k < 2000; k++) {
+    const [x, y, seed, age, pixel, white] = [2 * spread(k, 0.618) - 1, 2 * spread(k, 0.377) - 1, spread(k, 0.91), spread(k, 0.233), 0.15 * spread(k, 0.53), spread(k, 0.43)];
+    waterSheet(x, y, seed, age, twin, pixel, white);
+    const glsl = sheetOf([x, y], seed, age, pixel, white);
+    expect(glsl[0]!).toBeCloseTo(twin[0]!, 9);
+    expect(glsl[2]!).toBeCloseTo(twin[2]!, 9);
   }
 });

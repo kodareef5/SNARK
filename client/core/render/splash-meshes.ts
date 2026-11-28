@@ -625,7 +625,10 @@ interface Hull {
   tick: number;
   x: number;
   z: number;
+  yaw: number;
   speed: number;
+  /** Radians a second it turns, smoothed, positive to its left as yaw goes. */
+  turn: number;
   seen: number;
 }
 
@@ -825,7 +828,7 @@ export class SplashMeshes implements Pass {
       const kind = r.kind[i]!, vehicle = this.reg.vehicle[kind];
       if (vehicle?.movement !== "boat" || (r.cue[i]! & CUE_DEAD) !== 0) continue;
       const id = r.id[i]! + r.gen[i]! * 1048576;
-      const speed = this.hullSpeed(id, r.tick, r.x[i]!, r.z[i]!);
+      const speed = this.hullSpeed(id, r.tick, r.x[i]!, r.z[i]!, r.yaw[i]!), turn = this.hulls.get(id)!.turn;
       const past = speed / vehicle.spec.planingSpeed;
       if (past < BOW_FROM || Math.hypot(r.x[i]! - cam.x, r.y[i]! - cam.y, r.z[i]! - cam.z) > HULL_REACH) continue;
       const sockets = this.socketsOf(kind);
@@ -847,7 +850,8 @@ export class SplashMeshes implements Pass {
         if (!cam.boxVisible(cx - reach, cy, cz - reach, cx + reach, cy + 1.5, cz + reach)) continue;
         const shows = smoothstep(BOW_FROM, BOW_WHOLE, past) * clamp((Math.hypot(cx, cy, cz) - 1) / 2);
         if (shows <= 0.02) continue;
-        putRibbon(bytes, first + n, cx, cy, cz, phase, speed, shows, fract(((r.id[i]! * 2654435761) >>> 8) / 16777216 + 0.37 * s), fx, fz, side, 0);
+        // Harder on the outside of a turn, as the particles' bow sheet is (details.ts bow).
+        putRibbon(bytes, first + n, cx, cy, cz, phase, speed, shows, fract(((r.id[i]! * 2654435761) >>> 8) / 16777216 + 0.37 * s), fx, fz, side, -side * speed * turn / 5);
         ids[first + n] = 0;
         n++;
         nearest = Math.min(nearest, Math.max(1, Math.hypot(cx, cy, cz) - reach));
@@ -859,16 +863,20 @@ export class SplashMeshes implements Pass {
   }
 
   /** A hull's speed across the water from the ticks it was sampled at, as the details find a boat's (details.ts machinery). */
-  private hullSpeed(id: number, tick: number, x: number, z: number): number {
+  private hullSpeed(id: number, tick: number, x: number, z: number, yaw: number): number {
     let hull = this.hulls.get(id);
-    if (!hull) this.hulls.set(id, (hull = { tick, x, z, speed: 0, seen: this.frameNo }));
+    // A clock that runs backwards (a tool replaying a scene) starts the hull afresh.
+    if (!hull || tick < hull.tick) this.hulls.set(id, (hull = { tick, x, z, yaw, speed: 0, turn: 0, seen: this.frameNo }));
     hull.seen = this.frameNo;
     if (tick > hull.tick) {
-      const elapsed = (tick - hull.tick) / TICK_RATE, moved = Math.hypot(x - hull.x, z - hull.z);
-      hull.speed = elapsed < HULL_GAP && moved / elapsed < 60 ? moved / elapsed : 0;
+      const elapsed = (tick - hull.tick) / TICK_RATE, moved = Math.hypot(x - hull.x, z - hull.z), angle = yaw - hull.yaw;
+      const steady = elapsed < HULL_GAP && moved / elapsed < 60;
+      hull.speed = steady ? moved / elapsed : 0;
+      hull.turn = steady ? hull.turn + (Math.atan2(Math.sin(angle), Math.cos(angle)) / elapsed - hull.turn) * Math.min(1, elapsed * 6) : 0;
       hull.tick = tick;
       hull.x = x;
       hull.z = z;
+      hull.yaw = yaw;
     }
     return hull.speed;
   }
