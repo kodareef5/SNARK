@@ -3,7 +3,8 @@
 //
 // Each starts with its op in 2 bits and the teleport's id as a varint.
 // - begin: look 2 bits, the tick of the move u32, the charge in ticks varint, the bodies on the pad at begin u8, the pad's radius in
-//   metres u8, then each end (from, to) as x, y (the pad's top) and z f32 and yaw u8, then the far pad's name.
+//   metres u8, the ends told 2 bits (TP_END_*) and a bit for a name; then each end told (from, to) as x, y (the pad's top)
+//   and z f32 and yaw u8, then the far pad's name if there is one. A session is told only the ends it may know.
 // - lock: the bodies that go as a count varint and entity indexes, ascending, each a varint step from the one before.
 // - go: the lock's count varint and one bit a body, in the lock's order: set for one that went.
 // - cancel: why u8 (TP_WHY_*).
@@ -19,6 +20,10 @@ export const TP_LOOK_PAD = 0;
 export const TP_LOOK_PLAIN = 1;
 export const TP_LOOK_LEAVE = 2;
 export const TP_LOOK_ARRIVE = 3;
+
+/** The ends a begin tells: the pad left, the pad come to. */
+export const TP_END_FROM = 1;
+export const TP_END_TO = 2;
 
 /** Ticks before the move that the bodies are locked. */
 export const TP_LOCK_TICKS = 18;
@@ -47,13 +52,15 @@ export interface TeleportMessage extends TeleportHead {
   /** Bodies on the pad at begin, for the HUD. */
   count: number;
   radius: number;
+  /** The ends told, TP_END_* bits; an end not told reads as zeros. */
+  ends: number;
   readonly from: TeleportEnd;
   readonly to: TeleportEnd;
   name: string;
 }
 
 export function teleportMessage(): TeleportMessage {
-  return { op: 0, id: 0, look: 0, at: 0, charge: 0, count: 0, radius: 0, from: { x: 0, y: 0, z: 0, yaw: 0 }, to: { x: 0, y: 0, z: 0, yaw: 0 }, name: "", ids: [], went: [], why: 0 };
+  return { op: 0, id: 0, look: 0, at: 0, charge: 0, count: 0, radius: 0, ends: TP_END_FROM | TP_END_TO, from: { x: 0, y: 0, z: 0, yaw: 0 }, to: { x: 0, y: 0, z: 0, yaw: 0 }, name: "", ids: [], went: [], why: 0 };
 }
 
 const TAU = Math.PI * 2;
@@ -72,7 +79,12 @@ function readEnd(r: BitReader, e: TeleportEnd): void {
   e.yaw = (r.u8() / 256) * TAU;
 }
 
-export function writeTeleportBegin(w: BitWriter, id: number, look: number, at: number, charge: number, count: number, radius: number, from: TeleportEnd, to: TeleportEnd, name: string): void {
+function noEnd(e: TeleportEnd): void {
+  e.x = e.y = e.z = e.yaw = 0;
+}
+
+/** A null end is not told, nor a name of "". */
+export function writeTeleportBegin(w: BitWriter, id: number, look: number, at: number, charge: number, count: number, radius: number, from: TeleportEnd | null, to: TeleportEnd | null, name: string): void {
   w.bits(TP_BEGIN, 2);
   w.varint(id);
   w.bits(look, 2);
@@ -80,9 +92,11 @@ export function writeTeleportBegin(w: BitWriter, id: number, look: number, at: n
   w.varint(charge);
   w.u8(Math.min(255, count));
   w.u8(Math.min(255, Math.round(radius)));
-  writeEnd(w, from);
-  writeEnd(w, to);
-  w.string(utf8Length(name) > TP_NAME_BYTES ? fitBytes(name, TP_NAME_BYTES) : name);
+  w.bits((from ? TP_END_FROM : 0) | (to ? TP_END_TO : 0), 2);
+  w.bool(name !== "");
+  if (from) writeEnd(w, from);
+  if (to) writeEnd(w, to);
+  if (name !== "") w.string(utf8Length(name) > TP_NAME_BYTES ? fitBytes(name, TP_NAME_BYTES) : name);
 }
 
 /** `ids` ascending entity indexes, at most TP_MOST. */
@@ -119,9 +133,13 @@ export function readTeleport(r: BitReader, m: TeleportMessage): boolean {
     m.charge = r.varint();
     m.count = r.u8();
     m.radius = r.u8();
-    readEnd(r, m.from);
-    readEnd(r, m.to);
-    m.name = r.string(TP_NAME_BYTES);
+    m.ends = r.bits(2);
+    const named = r.bool();
+    if (m.ends & TP_END_FROM) readEnd(r, m.from);
+    else noEnd(m.from);
+    if (m.ends & TP_END_TO) readEnd(r, m.to);
+    else noEnd(m.to);
+    m.name = named ? r.string(TP_NAME_BYTES) : "";
   }
   return !r.overflow;
 }

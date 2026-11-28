@@ -4,18 +4,19 @@
 // combat clock and the permissions an admin may ask for. Its settings are [Teleporters] in GameUserSettings.ini.
 
 import { FIELD_BAR_IN } from "../server/api/fields.ts";
-import type { DeviceIndex, DeviceUser, DeviceView, Panel, PanelRow } from "../server/api/device.ts";
+import { PANEL_BYTES, PANEL_ITEMS, panelBytes, type DeviceIndex, type DeviceUser, type DeviceView, type Panel, type PanelRow } from "../server/api/device.ts";
 import type { ModuleContext, ModuleDef, SettingDecl } from "../server/api/module.ts";
 import type { TeleportRules } from "../server/api/teleport.ts";
 import { TICK_RATE } from "../shared/coords.ts";
+import { utf8Length } from "../shared/net/codec.ts";
 
 export const PAD = "core:teleporter_large";
 export const PAD_ON = "core:teleporter_large_on";
 const KINDS = [PAD, PAD_ON];
 /** Actions by their place: the first is what the use key does. */
-const ACTIONS = ["open", "go", "name", "public", "rank"] as const;
-/** The most destinations a panel lists, nearest first. */
-const LISTED = 24;
+const ACTIONS = ["open", "go", "name", "public", "rank", "page"] as const;
+/** The list's label at its longest, for measuring a page before its numbers are known. */
+const LABEL_MOST = "Destinations, 9999 of 9999";
 /** Ranks a pad may ask of its own tribe: anyone in it, or its owner. */
 const RANK_ANY = 0;
 const RANK_OWNER = 2;
@@ -70,6 +71,8 @@ function setup(m: ModuleContext): void {
   const rested = new Map<number, number>();
   /** By survivor, the pads its panel last listed: a list row sends a place in it, as ids do not fit an argument. */
   const listed = new Map<number, number[]>();
+  /** By survivor, the pad whose list it pages and the page it is on. */
+  const paged = new Map<number, { pad: number; page: number }>();
   const num = (k: string): number => m.rules.num(k);
   const on = (k: string): boolean => m.rules.on(k);
   const staff = (pid: number, what: string): boolean => m.perms.has(pid, `Teleporter.admin.${what}`);
@@ -113,7 +116,7 @@ function setup(m: ModuleContext): void {
     const seeAll = on("AdminsSeeAllTeleporters") && staff(by.pid, "seeall");
     const out = all().filter((t) => t.id !== d.id && !fenced(t, by) && (seeAll || (mine(t, by.team) ? ranked(t, by) : isPublic(t))));
     const far = (t: DeviceView): number => Math.hypot(t.x - d.x, t.z - d.z);
-    return out.sort((a, b) => far(a) - far(b)).slice(0, LISTED);
+    return out.sort((a, b) => far(a) - far(b));
   };
   const power = (d: DeviceView): boolean => !on("TeleportersRequirePower") || d.powered;
   const seconds = (ticks: number): number => Math.ceil(ticks / TICK_RATE);
@@ -122,21 +125,48 @@ function setup(m: ModuleContext): void {
     return d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d)} m`;
   };
 
+  /**
+   * A pad's panel: its state, a page of the places to go, and its own settings for its tribe. The list is paged so each
+   * panel fits the wire: a page takes as many pads as fit, and the survivor's page is kept while it pages that pad.
+   */
   const panel = (d: DeviceView, by: DeviceUser): Panel => {
-    const rows: PanelRow[] = [];
     const tick = m.world.tick;
     const status = !power(d) && !staff(by.pid, "nopower") ? "No power: a lit Tek Generator of its tribe must reach it." : d.readyAt > tick ? `Resting ${seconds(d.readyAt - tick)} s.` : "Ready. Stand on the pad and pick where to go.";
-    rows.push({ type: "text", text: status });
     const list = destinations(d, by);
     listed.set(by.pid, list.map((t) => t.id));
-    rows.push({ type: "list", action: "go", label: "Destinations", items: list.map((t, i) => ({ arg: i, text: label(t), note: `${distance(d, t)}${mine(t, by.team) ? "" : " · public"}${power(t) ? "" : " · no power"}` })) });
-    if (list.length === 0) rows.push({ type: "text", text: "No other pad to go to." });
+    const items = list.map((t, i) => ({ arg: i, text: label(t), note: `${distance(d, t)}${mine(t, by.team) ? "" : " · public"}${power(t) ? "" : " · no power"}` }));
+    const own: PanelRow[] = [];
     if (mine(d, by.team) && (ranked(d, by) || owner(d.team) === by.pid)) {
-      rows.push({ type: "input", action: "name", label: "Name", value: d.name, most: 32 });
-      if (on("AllowPublicTeleporters")) rows.push({ type: "switch", action: "public", label: d.lock === "open" ? "Public" : "Public (unlock it first)", on: d.bag.public === true });
-      if (owner(d.team) === by.pid) rows.push({ type: "choice", action: "rank", label: "Used by", options: ["Its tribe", "Its owner only"], at: Number(d.bag.rank ?? RANK_ANY) === RANK_OWNER ? 1 : 0 });
+      own.push({ type: "input", action: "name", label: "Name", value: d.name, most: 32 });
+      if (on("AllowPublicTeleporters")) own.push({ type: "switch", action: "public", label: d.lock === "open" ? "Public" : "Public (unlock it first)", on: d.bag.public === true });
+      if (owner(d.team) === by.pid) own.push({ type: "choice", action: "rank", label: "Used by", options: ["Its tribe", "Its owner only"], at: Number(d.bag.rank ?? RANK_ANY) === RANK_OWNER ? 1 : 0 });
     }
-    return { title: label(d), rows };
+    const make = (heading: string, page: readonly { arg: number; text: string; note: string }[], at: number, pages: number): Panel => ({
+      title: label(d),
+      rows: [
+        { type: "text", text: status },
+        { type: "list", action: "go", label: heading, items: page },
+        ...(pages > 1 ? [{ type: "button", action: "page", label: "Previous", arg: -1, off: at === 0 }, { type: "button", action: "page", label: "Next", arg: 1, off: at === pages - 1 }] as const : []),
+        ...(list.length === 0 ? [{ type: "text", text: "No other pad to go to." } as const] : []),
+        ...own,
+      ],
+    });
+    // Each item is whole bytes on the wire, so a page's size is the panel's without items and theirs added.
+    const room = PANEL_BYTES - panelBytes(make(LABEL_MOST, [], 0, 2));
+    const starts = [0];
+    for (let i = 0, used = 0; i < items.length; i++) {
+      const cost = itemBytes(items[i]!.arg, items[i]!.text, items[i]!.note);
+      if (used + cost > room || i - starts.at(-1)! === PANEL_ITEMS) {
+        starts.push(i);
+        used = 0;
+      }
+      used += cost;
+    }
+    const pages = starts.length, was = paged.get(by.pid);
+    const at = Math.min(pages - 1, was?.pad === d.id ? was.page : 0);
+    paged.set(by.pid, { pad: d.id, page: at });
+    const page = items.slice(starts[at], starts[at + 1] ?? items.length);
+    return make(pages > 1 ? `Destinations, ${at + 1} of ${pages}` : "Destinations", page, at, pages);
   };
 
   const rules = (d: DeviceView): TeleportRules => {
@@ -218,6 +248,12 @@ function setup(m: ModuleContext): void {
           return "";
         }
         if (action === "go") return go(d, by, listed.get(by.pid)?.[arg] ?? 0);
+        if (action === "page") {
+          const was = paged.get(by.pid);
+          paged.set(by.pid, { pad: d.id, page: Math.max(0, (was?.pad === d.id ? was.page : 0) + Math.sign(arg)) });
+          m.panel(by.pid, d.id, panel(d, by));
+          return "";
+        }
         // The rest change the pad: its tribe only, and its owner where the pad asks for the owner.
         if (!mine(d, by.team) || !ranked(d, by)) return "Only its tribe may change this pad.";
         if (action === "name") d.rename(text.trim().slice(0, 32));
@@ -264,7 +300,7 @@ function setup(m: ModuleContext): void {
     if (!staff(g.by, "nocooldown")) for (const d of [a, b]) d?.setReady(until);
     const who = m.world.survivor(g.by)?.name ?? "Someone";
     const stayed = Number(e.data.stayed);
-    log(g.team, `${who} teleported from ${a ? label(a) : "a pad"} to ${b ? label(b) : "a pad"}: ${String(e.data.went)} went${stayed > 0 ? `, ${stayed} stayed (${String(e.data.names)})` : ""}.`);
+    log(g.team, `${who} teleported from ${a ? label(a) : "a pad"} to ${b ? label(b) : "a pad"}: ${String(e.data.went)} went${stayed > 0 ? `; ${stayed} stayed: ${String(e.data.names)}` : ""}.`);
   });
 
   m.on("teleport.cancel", (e) => {
@@ -304,3 +340,15 @@ function setup(m: ModuleContext): void {
 }
 
 export default teleporter();
+
+/** The bytes one list item takes on the wire: its place as a signed varint, its text and note each a length and bytes. */
+function itemBytes(arg: number, text: string, note: string): number {
+  const t = utf8Length(text), n = utf8Length(note);
+  return varintBytes(((arg << 1) ^ (arg >> 31)) >>> 0) + varintBytes(t) + t + varintBytes(n) + n;
+}
+
+function varintBytes(v: number): number {
+  let n = 1;
+  for (; v >= 0x80; v >>>= 7) n++;
+  return n;
+}

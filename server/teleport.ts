@@ -18,6 +18,8 @@ import { BitWriter } from "../shared/net/codec.ts";
 import { S_TELEPORT } from "../shared/net/protocol.ts";
 import { CH_RELIABLE } from "../shared/net/transport.ts";
 import {
+  TP_END_FROM,
+  TP_END_TO,
   TP_LOCK_TICKS,
   TP_LOOK_ARRIVE,
   TP_LOOK_LEAVE,
@@ -85,6 +87,12 @@ const FLOOR_SLACK = 0.05;
 /** The radius sent for a look that is one body's. */
 const BODY_LOOK_RADIUS = 2;
 
+/** What a session was told of a teleport: TP_END_* bits for the ends, and KNOWS once it is told both and the name. */
+const KNOWS = 4;
+const BOTH = TP_END_FROM | TP_END_TO;
+/** A reason a body stays that is none of the starter's to hear: a stranger, the wild, a prop. */
+const SKIP = "-";
+
 const CHARGING = 0;
 const LOCKED = 1;
 const DONE = 2;
@@ -113,6 +121,13 @@ interface Unit {
   went: boolean;
 }
 
+/** A unit that stays, by its root's name, why, and its survivors. */
+interface Stay {
+  name: string;
+  why: string;
+  pids: number[];
+}
+
 interface Charge {
   id: number;
   from: Pad;
@@ -139,7 +154,10 @@ interface Charge {
   /** The sum of the versions of the chunks the far pad's proof looked at, as they were at the begin. */
   farVersion: number;
   ahead: Int32Array;
-  told: Set<Client>;
+  /** The sessions told, and what each was told (KNOWS and TP_END_* bits). */
+  told: Map<Client, number>;
+  /** What the lock left behind, named again at the go. */
+  stays: Stay[];
   name: string;
 }
 
@@ -203,6 +221,8 @@ export class Teleports {
   private readonly fireKind: number;
   private readonly releaseKind: number;
   private readonly w = new BitWriter(2048);
+  /** One tellNear's begins, by what they tell. */
+  private readonly begins: (Uint8Array | null)[] = new Array<Uint8Array | null>(KNOWS << 1).fill(null);
   /** Bodies on the far pad at the go that do not go, as x, y, z, radius, top; vehicles there, by entity. */
   private readonly there: number[] = [];
   /** The far pad's vehicles for one go: entity, middle, reach and a frame each, kept between goes. */
@@ -308,18 +328,20 @@ export class Teleports {
     if (fought < t.rules.combatTicks) return `you or what you ride fought ${Math.ceil(fought / TICK_RATE)} s ago`;
     const far = this.farFault(to, rec.team, rec.pid);
     if (far !== "") return far;
-    const count = this.gather(from, null).length;
-    const data = { from: t.from, to: t.to, byPid: t.by, team: rec.team, count, charge, module };
-    const refused = this.ctx.bus.before(CHARGE, data);
-    if (refused !== "") return refused;
-    const id = this.nextId++;
     const at = world.tick + Math.max(1, charge);
     const d = devices.byId.get(t.to);
     const c: Charge = {
-      id, from, to, by: t.by, at, lockAt: Math.max(world.tick + 1, at - TP_LOCK_TICKS), charge, look: t.look === "plain" ? TP_LOOK_PLAIN : TP_LOOK_PAD,
+      id: 0, from, to, by: t.by, at, lockAt: Math.max(world.tick + 1, at - TP_LOCK_TICKS), charge, look: t.look === "plain" ? TP_LOOK_PLAIN : TP_LOOK_PAD,
       rules: t.rules, deny: new Set(t.rules.deny.flatMap((s) => { const k = world.reg.index.get(s); return k === undefined ? [] : [k]; })),
-      state: CHARGING, count, units: [], listed: [], listedGen: [], warm: this.warmOf(to), warmed: 0, farVersion: this.versionOf(to), mine, check: t.check ?? null, ahead: this.aheadOf(to), told: new Set(), name: d?.name || "a teleporter",
+      state: CHARGING, count: 0, units: [], listed: [], listedGen: [], warm: this.warmOf(to), warmed: 0, farVersion: this.versionOf(to), mine, check: t.check ?? null, ahead: this.aheadOf(to), told: new Map(), stays: [], name: d?.name || "a teleporter",
     };
+    // The bodies it would take now, as many as the cap lets: what the charge announces until the lock says.
+    const most = this.most(c);
+    for (const u of this.gather(from, c)) if (u.root === root || c.count + 1 + u.members.length <= most) c.count += 1 + u.members.length;
+    const data = { from: t.from, to: t.to, byPid: t.by, team: rec.team, count: c.count, charge, module };
+    const refused = this.ctx.bus.before(CHARGE, data);
+    if (refused !== "") return refused;
+    const id = (c.id = this.nextId++);
     this.charges.set(id, c);
     this.travellers.set(t.by, c);
     this.ctx.deadlines.push(c.lockAt, this.lockKind, id, 0);
@@ -404,9 +426,26 @@ export class Teleports {
     if (!this.standing(t)) return this.stop(t, TP_WHY_PAD, "a pad is gone");
     const why = this.starterFault(t);
     if (why !== 0) return this.stop(t, why, "you left the pad");
-    t.units = this.gather(t.from, t);
-    const me = this.ctx.records.entOf.get(t.by);
-    if (me !== undefined) t.mine = this.unitPids(this.rootOf(me));
+    const me = this.ctx.records.entOf.get(t.by)!;
+    const mine = this.rootOf(me);
+    t.mine = this.unitPids(mine);
+    // Each unit is judged now as at the go, and the cap applied: what stays is named to its starter at once.
+    const most = this.most(t);
+    let bodies = 0;
+    t.units = [];
+    for (const u of this.gather(t.from, t, t.stays)) {
+      const size = 1 + u.members.length;
+      let why = u.root === mine ? "" : this.judge(u, t);
+      if (why === "" && u.root !== mine && bodies + size > most) why = `the pad takes ${most} at most`;
+      if (why !== "") {
+        t.stays.push({ name: this.nameOf(u.root), why, pids: u.pids });
+        continue;
+      }
+      bodies += size;
+      t.units.push(u);
+    }
+    t.count = bodies;
+    this.tellStays(t, t.stays);
     const listed = t.listed;
     for (const u of t.units) {
       listed.push(u.root, ...u.members);
@@ -437,19 +476,19 @@ export class Teleports {
     }
     const starter = records.entOf.get(t.by)!;
     const mine = this.rootOf(starter);
-    const stayed: string[] = [];
+    const stays: Stay[] = [];
     // Each unit is made again as it stands now, a listed body's root with all that rides or is held by it, listed or not,
     // and every member of every unit is judged by the same rules. A unit with any member refused stays whole.
     t.units = this.regroup(t, mine);
-    const most = Math.min(TP_MOST, Math.max(1, Math.floor(t.rules.most)));
+    const most = this.most(t);
     let bodies = 0;
     for (const u of t.units) {
       let why = this.judge(u, t);
-      if (why === "" && u.root !== mine && bodies + 1 + u.members.length > most) why = "too many";
+      if (why === "" && u.root !== mine && bodies + 1 + u.members.length > most) why = `the pad takes ${most} at most`;
       u.went = why === "";
       if (u.went) bodies += 1 + u.members.length;
       else if (u.root === mine) return this.stop(t, why === "in a fight" ? TP_WHY_HURT : why === "may not go there" ? TP_WHY_REFUSED : TP_WHY_LEFT, why === "in a fight" ? "what goes with you was in a fight" : why === "may not go there" ? "what goes with you may not go there" : "you left the pad");
-      else stayed.push(`${this.nameOf(u.root)} (${why})`);
+      else stays.push({ name: this.nameOf(u.root), why, pids: u.pids });
     }
     const me = t.units.find((u) => u.root === mine)!;
     // Places are proved for every unit before anyone moves: the starter's first, then the rest.
@@ -461,7 +500,7 @@ export class Teleports {
       if (this.spot(u, t.from, t.to, spots)) continue;
       u.went = false;
       if (u === me) return this.stop(t, TP_WHY_BLOCKED, "the far pad has no room for you");
-      stayed.push(`${this.nameOf(u.root)} (no room there)`);
+      stays.push({ name: this.nameOf(u.root), why: "no room there", pids: u.pids });
     }
     let k = 0, moved = 0;
     for (const u of order) {
@@ -482,6 +521,8 @@ export class Teleports {
     }
     const went = t.listed.map((e) => gone.has(e));
     this.send(t, (w) => writeTeleportGo(w, t.id, went));
+    this.tellStays(t, stays);
+    const stayed = [...t.stays, ...stays].map((s) => `${s.name} (${s.why})`);
     this.finish(t);
     this.moved++;
     this.bodies += moved;
@@ -678,25 +719,37 @@ export class Teleports {
 
   /** Whether a body may go by what it is, its state, its tribe and the rules. */
   private may(e: number, t: Charge): boolean {
+    return this.barred(e, t) === "";
+  }
+
+  /** Why a body may not go, "" where it may: SKIP for one not the starter's or its tribe's, whose reasons are not told. */
+  private barred(e: number, t: Charge): string {
     const { world, records } = this.ctx;
     const ents = world.ents, reg = world.reg;
     const f = ents.flags[e]!;
-    if ((f & (F_ALIVE | F_PROP)) !== F_ALIVE) return false;
-    const kind = ents.kind[e]!;
-    if (reg.vehicle[kind] || t.deny.has(kind)) return false;
-    if (ents.mode[e] === MODE_GHOST || ents.mode[e] === MODE_SWIM || (ents.mflags[e]! & MF_DOWN) !== 0) return false;
-    const rec = records.byPid.get(ents.pid[e]!);
-    if (!rec || rec.dead || this.ctx.tangled(rec)) return false;
-    const starter = records.byPid.get(t.by);
-    const team = starter?.team ?? 0;
-    if (rec.pid === t.by) return true;
-    if (rec.team === 0) return (f & F_PLAYER) === 0 && t.rules.wild;
-    if (this.ctx.friendly(rec.team, team)) return true;
-    return !t.rules.friendlyOnly;
+    if ((f & (F_ALIVE | F_PROP)) !== F_ALIVE) return SKIP;
+    const kind = ents.kind[e]!, rec = records.byPid.get(ents.pid[e]!);
+    if (!rec || rec.dead) return SKIP;
+    const own = rec.pid === t.by || this.ctx.friendly(rec.team, records.byPid.get(t.by)?.team ?? 0);
+    const mode = ents.mode[e];
+    const why = reg.vehicle[kind] ? "vehicles do not go" : t.deny.has(kind) ? "its kind may not go" : mode === MODE_GHOST ? SKIP
+      : mode === MODE_SWIM ? "swimming" : (ents.mflags[e]! & MF_DOWN) !== 0 ? "fallen" : this.ctx.tangled(rec) ? "tangled" : "";
+    if (why !== "") return own ? why : SKIP;
+    if (own) return "";
+    if (rec.team === 0) return (f & F_PLAYER) === 0 && t.rules.wild ? "" : SKIP;
+    return t.rules.friendlyOnly ? SKIP : "";
   }
 
-  /** The units on a pad that may go, at most `most` bodies; with `t` null, only counted. */
-  private gather(p: Pad, t: Charge | null): Unit[] {
+  /** The most bodies one teleport moves. */
+  private most(t: Charge): number {
+    return Math.min(TP_MOST, Math.max(1, Math.floor(t.rules.most)));
+  }
+
+  /**
+   * The units on a pad whose roots may go, the starter's first, then the nearest the middle, with all that rides or is held
+   * by each. A root that may not go and is the starter's tribe's is put in `stays`.
+   */
+  private gather(p: Pad, t: Charge, stays?: Stay[]): Unit[] {
     const { world } = this.ctx;
     const ents = world.ents, dims = world.dims;
     const out: Unit[] = [];
@@ -711,39 +764,37 @@ export class Teleports {
             seated.push(e);
             continue;
           }
-          if (!this.onPad(e, p) || (t && !this.may(e, t))) continue;
-          out.push({ root: e, gen: ents.gen[e]!, members: [], pids: [], went: false });
+          if (!this.onPad(e, p)) continue;
+          const why = this.barred(e, t);
+          if (why === "") out.push({ root: e, gen: ents.gen[e]!, members: [], pids: [], went: false });
+          else if (stays && why !== SKIP) stays.push({ name: this.nameOf(e), why, pids: (ents.flags[e]! & F_PLAYER) !== 0 ? [ents.pid[e]!] : [] });
         }
       }
     }
-    if (!t) return out;
-    // Riders and what is held join their root; a unit with a rider that may not go stays whole.
+    // Riders and what is held join their root; judge() keeps a unit whole with a rider that may not go.
     const byRoot = new Map(out.map((u) => [u.root, u]));
-    const bad = new Set<Unit>();
-    for (const m of seated) {
-      const u = byRoot.get(this.rootOf(m));
-      if (!u) continue;
-      u.members.push(m);
-      // What is in arms goes with its carrier, wild or not.
-      if (!this.may(m, t) && !this.ctx.carry.held(m)) bad.add(u);
-    }
-    const kept: Unit[] = [];
-    let bodies = 0;
-    const most = Math.min(TP_MOST, Math.max(1, Math.floor(t.rules.most)));
+    for (const m of seated) byRoot.get(this.rootOf(m))?.members.push(m);
     const starter = this.ctx.records.entOf.get(t.by);
     const mine = starter === undefined ? -1 : this.rootOf(starter);
-    // The starter's unit first, then the nearest the middle.
     out.sort((a, b) => (a.root === mine ? -1 : b.root === mine ? 1 : this.dist(a.root, p) - this.dist(b.root, p)));
     for (const u of out) {
-      if (bad.has(u)) continue;
-      const size = 1 + u.members.length;
-      if (bodies + size > most && u.root !== mine) continue;
-      bodies += size;
       u.members.sort((a, b) => a - b);
       for (const e of [u.root, ...u.members]) if ((ents.flags[e]! & F_PLAYER) !== 0) u.pids.push(ents.pid[e]!);
-      kept.push(u);
     }
-    return kept;
+    return out;
+  }
+
+  /** Tells the starter what stays and why, one line a reason, and each survivor that stays. */
+  private tellStays(t: Charge, stays: readonly Stay[]): void {
+    if (stays.length === 0) return;
+    const by = new Map<string, string[]>();
+    for (const s of stays) {
+      let names = by.get(s.why);
+      if (!names) by.set(s.why, (names = []));
+      names.push(s.name);
+      for (const pid of s.pids) if (pid !== t.by) this.ctx.tell(pid, `You stay: ${s.why}.`);
+    }
+    for (const [why, names] of by) this.ctx.tell(t.by, `Staying (${why}): ${names.join(", ")}.`);
   }
 
   private dist(e: number, p: Pad): number {
@@ -1032,18 +1083,41 @@ export class Teleports {
     return [root, ...u.members].map((e) => ents.pid[e]!);
   }
 
-  /** Tells the sessions near either pad that have not been told: the begin, and the lock once there is one. */
+  /**
+   * Tells the sessions near either pad what they may know and were not told: the begin, and the lock once there is one. A
+   * session told more since (come near the other pad, or now going) is sent the begin again with it.
+   */
   private tellNear(t: Charge): void {
-    let begin: Uint8Array | null = null, lock: Uint8Array | null = null;
+    const begins = this.begins;
+    begins.fill(null);
+    let lock: Uint8Array | null = null;
     for (const c of this.ctx.game.clients) {
-      if (!c?.active || c.closed || t.told.has(c) || !this.near(c, t.from, t.to)) continue;
-      t.told.add(c);
-      begin ??= this.bytes((w) => writeTeleportBegin(w, t.id, t.look, t.at, t.charge, t.count, t.look === TP_LOOK_PAD ? t.from.r : BODY_LOOK_RADIUS, t.from, t.to, t.name));
+      if (!c?.active || c.closed) continue;
+      const was = t.told.get(c) ?? 0;
+      if (was & KNOWS) continue;
+      const near = this.nearOf(c, t.from, t.to);
+      if (near === 0) continue;
+      const now = was | (this.trusted(c, t.by, t) ? KNOWS | BOTH : near);
+      if (now === was) continue;
+      t.told.set(c, now);
+      const k = now & ((KNOWS << 1) - 1);
+      const begin = (begins[k] ??= this.bytes((w) => writeTeleportBegin(w, t.id, t.look, t.at, t.charge, t.count, t.look === TP_LOOK_PAD ? t.from.r : BODY_LOOK_RADIUS, now & TP_END_FROM ? t.from : null, now & TP_END_TO ? t.to : null, now & KNOWS ? t.name : "")));
       c.conn.send(CH_RELIABLE, begin);
-      if (t.state !== LOCKED) continue;
+      if (t.state !== LOCKED || was !== 0) continue;
       lock ??= this.bytes((w) => writeTeleportLock(w, t.id, t.listed));
       c.conn.send(CH_RELIABLE, lock);
     }
+  }
+
+  /**
+   * Whether a session may know both ends of a teleport and its name: the starter's tribe and those going (riders too).
+   * `t` null for a move of one body by `by`, or of a body that is none.
+   */
+  private trusted(c: Client, by: number, t: Charge | null): boolean {
+    if (c.pid === by || (t !== null && this.travellers.get(c.pid) === t)) return true;
+    const { records } = this.ctx;
+    const a = records.byPid.get(c.pid), b = records.byPid.get(by);
+    return !!a && !!b && this.ctx.friendly(a.team, b.team);
   }
 
   /** One message's bytes, kind first, kept for sending to many. */
@@ -1063,13 +1137,18 @@ export class Teleports {
     w.u8(S_TELEPORT);
     write(w);
     const bytes = w.bytes();
-    for (const c of t.told) if (c.active && !c.closed) c.conn.send(CH_RELIABLE, bytes);
+    for (const c of t.told.keys()) if (c.active && !c.closed) c.conn.send(CH_RELIABLE, bytes);
   }
 
   private near(c: Client, a: TeleportEnd, b: TeleportEnd): boolean {
+    return this.nearOf(c, a, b) !== 0;
+  }
+
+  /** Which ends a session is within TELL_RANGE of, as TP_END_* bits. */
+  private nearOf(c: Client, a: TeleportEnd, b: TeleportEnd): number {
     const ents = this.ctx.world.ents;
     const x = c.ent >= 0 ? ents.x[c.ent]! : c.body.x, z = c.ent >= 0 ? ents.z[c.ent]! : c.body.z;
-    return Math.hypot(x - a.x, z - a.z) <= TELL_RANGE || Math.hypot(x - b.x, z - b.z) <= TELL_RANGE;
+    return (Math.hypot(x - a.x, z - a.z) <= TELL_RANGE ? TP_END_FROM : 0) | (Math.hypot(x - b.x, z - b.z) <= TELL_RANGE ? TP_END_TO : 0);
   }
 
   /** A move of one body already made, told as one teleport with its begin, lock and go at once. */
@@ -1077,10 +1156,15 @@ export class Teleports {
     const world = this.ctx.world;
     const id = this.nextId++;
     const at = world.tick + ticks;
-    const w = this.w;
+    const w = this.w, ents = world.ents;
+    const by = ents.pid[e]!;
     for (const c of this.ctx.game.clients) {
-      if (!c?.active || c.closed || !this.near(c, from, to)) continue;
-      writeTeleportBegin(this.ctx.game.begin(S_TELEPORT), id, look, at, ticks, 1, BODY_LOOK_RADIUS, from, to, "");
+      if (!c?.active || c.closed) continue;
+      const near = this.nearOf(c, from, to);
+      if (near === 0) continue;
+      // The body moved and what rides it know both ends, and its tribe; any other only the end it is near.
+      const ends = (c.ent >= 0 && this.rootOf(c.ent) === e) || this.trusted(c, by, null) ? BOTH : near;
+      writeTeleportBegin(this.ctx.game.begin(S_TELEPORT), id, look, at, ticks, 1, BODY_LOOK_RADIUS, ends & TP_END_FROM ? from : null, ends & TP_END_TO ? to : null, "");
       this.ctx.game.endOwn(c);
       w.reset();
       w.u8(S_TELEPORT);

@@ -4,7 +4,11 @@
 // A device is its fixture record, so its id survives a restart and a fall. Handlers run on the tick thread, never
 // inside a shot or a blast. What a device keeps goes in `bag`, which is saved with it.
 
+import { BitWriter } from "../../shared/net/codec.ts";
+import { PANEL_BYTES, ROW_BUTTON, ROW_CHOICE, ROW_INPUT, ROW_LIST, ROW_NUMBER, ROW_SWITCH, ROW_TEXT, writePanel, type WireRow } from "../../shared/net/panel.ts";
 import type { Plain } from "./event.ts";
+
+export { PANEL_BYTES, PANEL_ITEMS } from "../../shared/net/panel.ts";
 
 /** Who used a device: the survivor's pid, its 17-digit ID, its name and its tribe. */
 export interface DeviceUser {
@@ -104,8 +108,37 @@ export type PanelRow =
   /** Pick one of many: each item's `arg` is sent with the action. */
   | { readonly type: "list"; readonly action: string; readonly label: string; readonly items: readonly { readonly arg: number; readonly text: string; readonly note?: string }[] };
 
-/** A device's panel, as one survivor sees it: 1 KB at most on the wire. */
+/** A device's panel, as one survivor sees it: PANEL_BYTES at most on the wire. */
 export interface Panel {
   readonly title: string;
   readonly rows: readonly PanelRow[];
+}
+
+/** A row as it is sent, its action named by `action`, its place in the def's list. */
+export function wireRow(row: PanelRow, action: number): WireRow {
+  switch (row.type) {
+    case "text":
+      return { type: ROW_TEXT, text: row.text };
+    case "button":
+      return { type: ROW_BUTTON, action, label: row.label, arg: row.arg ?? 0, off: row.off ?? false };
+    case "switch":
+      return { type: ROW_SWITCH, action, label: row.label, on: row.on };
+    case "choice":
+      return { type: ROW_CHOICE, action, label: row.label, options: row.options, at: row.at };
+    case "number":
+      return { type: ROW_NUMBER, action, label: row.label, value: row.value, min: row.min, max: row.max, step: row.step };
+    case "input":
+      return { type: ROW_INPUT, action, label: row.label, value: row.value, most: row.most };
+    case "list":
+      return { type: ROW_LIST, action, label: row.label, items: row.items.map((it) => ({ arg: it.arg, text: it.text, note: it.note ?? "" })) };
+  }
+}
+
+const measure = new BitWriter(PANEL_BYTES * 4);
+
+/** The bytes a panel takes on the wire; throws where a row breaks a cap. */
+export function panelBytes(p: Panel): number {
+  measure.reset();
+  writePanel(measure, { device: 0, ref: 0, title: p.title, rows: p.rows.map((row) => wireRow(row, 0)) });
+  return measure.overflow ? Infinity : measure.byteLength;
 }

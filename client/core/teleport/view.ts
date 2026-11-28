@@ -90,7 +90,8 @@ export class TeleportView implements TeleportCode, TeleportShown {
       }
       if (s.leaves && s.charge > 0 && u >= -s.charge && u < 0 && Math.abs(f.by - s.from.y) < 3 && Math.hypot(f.bx - s.from.x, f.bz - s.from.z) <= s.radius) {
         this.name = s.name;
-        this.count = s.count;
+        // The lock's list once it has come: the cap and every refusal applied.
+        this.count = s.listed > 0 ? s.listed : s.count;
         this.charge = (u + s.charge) / s.charge;
       }
     }

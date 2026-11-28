@@ -5,10 +5,10 @@
 // merges. A module's handlers are queued and run from this system's row, never inside a build request or a shot. The one
 // thing looked at each tick is the panels open, which close when their survivor walks out of reach, dies or loses access.
 
-import type { DeviceDef, DeviceGone, DeviceIndex, DeviceLock, DeviceUser, DeviceView, Panel, PanelRow } from "./api/device.ts";
+import { wireRow, type DeviceDef, type DeviceGone, type DeviceIndex, type DeviceLock, type DeviceUser, type DeviceView, type Panel, type PanelRow } from "./api/device.ts";
 import type { Plain } from "./api/event.ts";
 import { BitWriter, utf8Length, fitBytes } from "../shared/net/codec.ts";
-import { PANEL_BYTES, ROW_BUTTON, ROW_CHOICE, ROW_INPUT, ROW_LIST, ROW_NUMBER, ROW_SWITCH, ROW_TEXT, writePanel, type WireRow } from "../shared/net/panel.ts";
+import { PANEL_BYTES, writePanel, type WireRow } from "../shared/net/panel.ts";
 import { MAX_NAME_BYTES, OWN_PANEL, RESULT_INVALID, RESULT_OK, SESSION_ALIVE } from "../shared/net/protocol.ts";
 import { stanceEye } from "../shared/sim/character.ts";
 import { ACT_REACH } from "../shared/world/upkeep.ts";
@@ -588,22 +588,9 @@ export class Devices {
   }
 
   private wire(b: Bound, row: PanelRow): WireRow {
-    if (row.type === "text") return { type: ROW_TEXT, text: row.text };
+    if (row.type === "text") return wireRow(row, 0);
     const action = b.actions.indexOf(row.action);
     if (action < 0) throw new Error(`${b.module}: a panel row names "${row.action}", which is no action of its def`);
-    switch (row.type) {
-      case "button":
-        return { type: ROW_BUTTON, action, label: row.label, arg: row.arg ?? 0, off: row.off ?? false };
-      case "switch":
-        return { type: ROW_SWITCH, action, label: row.label, on: row.on };
-      case "choice":
-        return { type: ROW_CHOICE, action, label: row.label, options: row.options, at: row.at };
-      case "number":
-        return { type: ROW_NUMBER, action, label: row.label, value: row.value, min: row.min, max: row.max, step: row.step };
-      case "input":
-        return { type: ROW_INPUT, action, label: row.label, value: row.value, most: row.most };
-      case "list":
-        return { type: ROW_LIST, action, label: row.label, items: row.items.map((it) => ({ arg: it.arg, text: it.text, note: it.note ?? "" })) };
-    }
+    return wireRow(row, action);
   }
 }

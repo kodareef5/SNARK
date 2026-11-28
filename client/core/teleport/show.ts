@@ -2,7 +2,7 @@
 // a cancel's tick. Everything drawn and heard is worked out from these and the tick: nothing else comes. The curves the
 // bodies take are here too, so the pass and the tests read the same ones.
 
-import { TP_BEGIN, TP_CANCEL, TP_GO, TP_LOCK, TP_LOOK_ARRIVE, TP_LOOK_LEAVE, TP_LOOK_PAD, TP_LOOK_PLAIN, TP_MOST, type TeleportEnd, type TeleportMessage } from "../../../shared/net/teleport.ts";
+import { TP_BEGIN, TP_CANCEL, TP_END_FROM, TP_END_TO, TP_GO, TP_LOCK, TP_LOOK_ARRIVE, TP_LOOK_LEAVE, TP_LOOK_PAD, TP_LOOK_PLAIN, TP_MOST, type TeleportEnd, type TeleportMessage } from "../../../shared/net/teleport.ts";
 
 /** Teleports kept at once, and the ticks one is kept past its move, or past a cancel. */
 export const SHOWS_KEPT = 8;
@@ -26,6 +26,8 @@ export class Show {
   charge = 0;
   count = 0;
   radius = 0;
+  /** The ends this session was told, TP_END_* bits: it is shown only those. */
+  ends = 0;
   readonly from: TeleportEnd = { x: 0, y: 0, z: 0, yaw: 0 };
   readonly to: TeleportEnd = { x: 0, y: 0, z: 0, yaw: 0 };
   name = "";
@@ -60,11 +62,11 @@ export class Show {
 
   /** Whether the near pad's half plays, and the far pad's. */
   get leaves(): boolean {
-    return this.look === TP_LOOK_PAD || this.look === TP_LOOK_LEAVE || this.look === TP_LOOK_PLAIN;
+    return (this.ends & TP_END_FROM) !== 0 && (this.look === TP_LOOK_PAD || this.look === TP_LOOK_LEAVE || this.look === TP_LOOK_PLAIN);
   }
 
   get arrives(): boolean {
-    return this.look === TP_LOOK_PAD || this.look === TP_LOOK_ARRIVE || this.look === TP_LOOK_PLAIN;
+    return (this.ends & TP_END_TO) !== 0 && (this.look === TP_LOOK_PAD || this.look === TP_LOOK_ARRIVE || this.look === TP_LOOK_PLAIN);
   }
 
   /** How much of it shows at `tick`: all of it, or less as a cancel winds it down. */
@@ -80,6 +82,14 @@ export class Shows {
   read(m: TeleportMessage, tick: number): void {
     let s = this.byId(m.id);
     if (m.op === TP_BEGIN) {
+      // A begin again tells more of one under way: its ends and name, not a new start.
+      if (s && s.at === m.at) {
+        s.ends = m.ends;
+        copyEnd(m.from, s.from);
+        copyEnd(m.to, s.to);
+        s.name = m.name;
+        return;
+      }
       s ??= this.free();
       s.live = true;
       s.id = m.id;
@@ -88,6 +98,7 @@ export class Shows {
       s.charge = m.charge;
       s.count = m.count;
       s.radius = Math.max(1, m.radius);
+      s.ends = m.ends;
       copyEnd(m.from, s.from);
       copyEnd(m.to, s.to);
       s.name = m.name;

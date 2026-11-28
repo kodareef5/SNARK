@@ -6,7 +6,7 @@ import { takeTeleports } from "../../client/core/teleport/told.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
 import {
-  TP_BEGIN, TP_CANCEL, TP_GO, TP_LOCK, TP_LOOK_PAD, TP_WHY_LEFT, readTeleport, teleportMessage,
+  TP_BEGIN, TP_CANCEL, TP_END_FROM, TP_END_TO, TP_GO, TP_LOCK, TP_LOOK_PAD, TP_WHY_LEFT, readTeleport, teleportMessage,
   writeTeleportBegin, writeTeleportCancel, writeTeleportGo, writeTeleportLock,
 } from "../../shared/net/teleport.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
@@ -25,11 +25,11 @@ function bytes(write: (w: BitWriter) => void): Uint8Array {
 const A = { x: 1234.5, y: 31.25, z: 8765.25, yaw: 1.5 };
 const B = { x: 15123.75, y: 2.5, z: 40.125, yaw: 4 };
 
-test("a begin is 38 bytes and a short name, and reads back as written", () => {
+test("a begin is 36 bytes and a short name with its length, and reads back as written", () => {
   const b = bytes((w) => writeTeleportBegin(w, 7, TP_LOOK_PAD, 123456, 120, 5, 12, A, B, ""));
-  expect(b.length).toBeLessThanOrEqual(38);
+  expect(b.length).toBeLessThanOrEqual(36);
   const named = bytes((w) => writeTeleportBegin(w, 7, TP_LOOK_PAD, 123456, 120, 5, 12, A, B, "North gate"));
-  expect(named.length - b.length).toBe(10);
+  expect(named.length - b.length).toBe(11);
   const r = new BitReader(named);
   r.u8();
   const m = teleportMessage();
@@ -37,6 +37,20 @@ test("a begin is 38 bytes and a short name, and reads back as written", () => {
   expect([m.op, m.id, m.look, m.at, m.charge, m.count, m.radius, m.name]).toEqual([TP_BEGIN, 7, TP_LOOK_PAD, 123456, 120, 5, 12, "North gate"]);
   expect([m.to.x, m.to.y, m.to.z]).toEqual([B.x, B.y, B.z]);
   expect(m.from.yaw).toBeCloseTo(A.yaw, 1);
+});
+
+test("a begin of one end is 23 bytes and reads the other end as zeros", () => {
+  for (const [from, to, ends] of [[A, null, TP_END_FROM], [null, B, TP_END_TO]] as const) {
+    const b = bytes((w) => writeTeleportBegin(w, 7, TP_LOOK_PAD, 123456, 120, 5, 12, from, to, ""));
+    expect(b.length).toBeLessThanOrEqual(23);
+    const r = new BitReader(b);
+    r.u8();
+    const m = teleportMessage();
+    expect(readTeleport(r, m)).toBe(true);
+    expect([m.ends, m.name, m.at, m.charge]).toEqual([ends, "", 123456, 120]);
+    const [told, not] = ends === TP_END_FROM ? [m.from, m.to] : [m.to, m.from];
+    expect([told.x, not.x, not.y, not.z, not.yaw]).toEqual([Math.fround((from ?? to)!.x), 0, 0, 0, 0]);
+  }
 });
 
 test("a lock of twenty bodies is at most 3 bytes and 2.5 a body; a go 3 and a bit each", () => {
