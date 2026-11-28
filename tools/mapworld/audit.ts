@@ -6,12 +6,14 @@ import { CORE_CONTENT } from "../../content/core.ts";
 import { isDock, isMoored } from "../../content/docks.ts";
 import { compileContent, withContent, type Registry } from "../../shared/content/registry.ts";
 import { CHUNK_SIZE } from "../../shared/coords.ts";
-import { blankFrame } from "../../shared/world/buildings.ts";
+import { BUILDING_NAMED, blankFrame } from "../../shared/world/buildings.ts";
 import { frame, frameOf } from "../../shared/world/frame.ts";
 import { HIT_PREFIX } from "../../shared/world/bends.ts";
 import type { Heightfield } from "../../shared/world/heightfield.ts";
 import { bendOf, mapHeightfield, parseMap, placeStatics, staticKinds, type MapFile } from "../../shared/world/mapfile.ts";
 import { Found, StructureStore } from "../../shared/world/structures.ts";
+import { bearingReport, eachBuilding, type BearingCount, type BearingReport } from "../bearing.ts";
+import { openBands, unreached, type FloodPiece } from "./floating.ts";
 import { CLEAR, rimOver, squaresByBody, squaresOf, wayOut, type Part, type Squares } from "./way-out.ts";
 
 /** A map opened for the checks: its ground, and its statics set down as a server's. */
@@ -45,6 +47,12 @@ export function openMap(bytes: Uint8Array): Audited {
 
 const at = (x: number, y: number, z: number): string => `${x.toFixed(1)}, ${y.toFixed(2)}, ${z.toFixed(1)}`;
 const found = new Found();
+
+/** The ground a building's piece at (x, z) stands from: the land, or the water's surface where it is higher, as a wharf's. */
+function groundAt(w: Audited, x: number, z: number): number {
+  const px = Math.min(w.sizeX - 0.01, Math.max(0, x)), pz = Math.min(w.sizeZ - 0.01, Math.max(0, z));
+  return Math.max(w.hf.heightAt(px, pz), w.hf.waterAt(px, pz));
+}
 
 /** (x, z) in the frame of the static in `row`. */
 function into(w: Audited, row: number, x: number, z: number): [number, number] {
@@ -242,55 +250,205 @@ export function waterWalls(w: Audited): Check {
     worst: worst ? `body ${worst} at ${place[worst * 2]}, ${place[worst * 2 + 1]}: ${wall[worst]} m of wall, ${most[worst]!.toFixed(2)} m at the most` : null };
 }
 
+/** A street as the street checks walk it: its centre line (x, z, x, z...), its type, and each side's kerb from that line. */
+export interface StreetLine {
+  readonly xz: ArrayLike<number>;
+  readonly type: number;
+  readonly sides?: readonly [{ readonly kerb: number }, { readonly kerb: number }];
+}
+
+/** The map's stretches of street, each once. */
+function streetLines(w: Audited): StreetLine[] {
+  const all: StreetLine[] = [], keys = new Set<string>();
+  // A stretch that reaches several sectors is in each one's part.
+  for (const p of w.map.streets ?? []) for (const st of p.part!.stretches) {
+    const key = `${st.type},${st.seed},${st.xz[0]},${st.xz[1]},${st.xz.length},${st.xz[st.xz.length - 2]}`;
+    if (!keys.has(key)) { keys.add(key); all.push(st); }
+  }
+  return all;
+}
+
+/** Metres inside its kerb that a street's lane edge is walked. */
+const LANE_EDGE = 0.6;
+const WALKED = ["centre line", "left lane edge", "right lane edge"] as const;
+
+/** How far to its left each line of a street the checks walk lies: its centre, then its lane edges, NaN for one it has not. */
+function walkedLines(st: StreetLine): [number, number, number] {
+  const left = (st.sides?.[0].kerb ?? 0) - LANE_EDGE, right = (st.sides?.[1].kerb ?? 0) - LANE_EDGE;
+  return [0, left > 0 ? left : NaN, right > 0 ? -right : NaN];
+}
+
+/** A walk's runs of samples that stand in one building, and its claim on each 2 m place, so two streets that cross count it once. */
+class Runs {
+  readonly seen: Int32Array;
+  readonly byType: number[] = [];
+  samples = 0;
+  blocked = 0;
+  runs = 0;
+  long = 0;
+  metres = 0;
+  longest = 0;
+  where = "";
+  private run = 0;
+  private of = -1;
+  private type = 0;
+  private x0 = 0;
+  private z0 = 0;
+
+  constructor(cells: number) {
+    this.seen = new Int32Array(cells);
+  }
+
+  /** Whether stretch `k` may sample place `cell`, which it then holds. */
+  claims(cell: number, k: number): boolean {
+    if (this.seen[cell] !== 0 && this.seen[cell] !== k + 1) return false;
+    this.seen[cell] = k + 1;
+    return true;
+  }
+
+  /** A sample `metres` long of a street of `type` at (x, z), in the building of id `id`, or in none for -1. */
+  sample(id: number, type: number, x: number, z: number, metres: number): void {
+    this.samples++;
+    if (id < 0) {
+      this.end();
+      return;
+    }
+    this.blocked++;
+    if (id !== this.of) {
+      this.end();
+      this.runs++;
+      [this.of, this.type, this.x0, this.z0] = [id, type, x, z];
+    }
+    this.run += metres;
+  }
+
+  end(): void {
+    if (this.run >= 4) {
+      this.long++;
+      this.metres += this.run;
+      this.byType[this.type] = (this.byType[this.type] ?? 0) + 1;
+      if (this.run > this.longest) [this.longest, this.where] = [this.run, `${this.x0.toFixed(1)}, ${this.z0.toFixed(1)}`];
+    }
+    [this.run, this.of] = [0, -1];
+  }
+
+  fields(): { count: number; runsOfAnyLength: number; metres: number; samples: number; samplesBlocked: number; byStreetType: number[]; longest: string | null } {
+    return { count: this.long, runsOfAnyLength: this.runs, metres: Math.round(this.metres), samples: this.samples, samplesBlocked: this.blocked, byStreetType: Array.from(this.byType, (v) => v ?? 0), longest: this.longest ? `${this.longest.toFixed(0)} m from ${this.where}` : null };
+  }
+}
+
 /**
- * Runs of 4 m or more of a street's centre line where a body 0.8 m wide, from 0.6 to 1.8 m over the ground, would stand
- * in a building's piece. `lines` are the centre lines (x, z, x, z...) with their street types, the map's own if not given. A run is in one building.
+ * Runs of 4 m or more of a street where a body 0.8 m wide, from 0.6 to 1.8 m over the ground, would stand in a building's
+ * piece: on its centre line or on a lane edge, LANE_EDGE inside a kerb. `centreLine` counts the centre line alone, as this
+ * check first did. `lines` are the streets, the map's own if not given. A run is in one building.
  */
-export function streetsThroughBuildings(w: Audited, lines?: readonly { readonly xz: ArrayLike<number>; readonly type: number }[]): Check {
+export function streetsThroughBuildings(w: Audited, lines?: readonly StreetLine[]): Check {
   const { map, hf, sizeX, sizeZ } = w, b = map.buildings;
   const check = "streets through buildings";
   if (!b) return { check, gate: false, count: 0, samples: 0 };
-  if (!lines) {
-    const all: { xz: ArrayLike<number>; type: number }[] = [], keys = new Set<string>();
-    // A stretch that reaches several sectors is in each one's part.
-    for (const p of map.streets ?? []) for (const st of p.part!.stretches) {
-      const key = `${st.type},${st.seed},${st.xz[0]},${st.xz[1]},${st.xz.length},${st.xz[st.xz.length - 2]}`;
-      if (!keys.has(key)) { keys.add(key); all.push(st); }
-    }
-    lines = all;
-  }
-  const [gx, gz] = [Math.ceil(sizeX / 2), Math.ceil(sizeZ / 2)];
-  const seen = new Int32Array(gx * gz);
-  const byType: number[] = [];
-  let samples = 0, blocked = 0, runs = 0, long = 0, metres = 0, longest = 0, where = "";
-  lines.forEach((st, k) => {
-    let run = 0, of = -1, x0 = 0, z0 = 0;
-    const end = (): void => {
-      if (run >= 4) { long++; metres += run; byType[st.type] = (byType[st.type] ?? 0) + 1; if (run > longest) [longest, where] = [run, `${x0.toFixed(1)}, ${z0.toFixed(1)}`]; }
-      [run, of] = [0, -1];
-    };
+  const gx = Math.ceil(sizeX / 2), cells = gx * Math.ceil(sizeZ / 2);
+  const centre = new Runs(cells), lanes = new Runs(cells);
+  const on = (x: number, z: number): boolean => x >= 0 && z >= 0 && x < sizeX && z < sizeZ;
+  /** The id of the building a body at (x, z) would stand in, or -1. */
+  const inBuilding = (x: number, z: number): number => {
+    const y = hf.heightAt(x, z);
+    return pieceAt(w, x, z, y + 0.6, y + 1.8, 0.4, -1, (_row, chunk, slot) => b.buildingOf(chunk, slot) >= 0) < 0 ? -1 : b.id(b.buildingOf(hit.chunk, hit.slot));
+  };
+  (lines ?? streetLines(w)).forEach((st, k) => {
+    const offsets = walkedLines(st);
     for (let q = 0; q + 3 < st.xz.length; q += 2) {
       const [ax, az, bx, bz] = [st.xz[q]!, st.xz[q + 1]!, st.xz[q + 2]!, st.xz[q + 3]!];
       const length = Math.hypot(bx - ax, bz - az), steps = Math.max(1, Math.round(length / 2));
+      // Its left, a quarter turn counter-clockwise from the way it runs.
+      const nx = length > 0 ? -(bz - az) / length : 0, nz = length > 0 ? (bx - ax) / length : 0;
       for (let i = 0; i < steps; i++) {
         const t = (i + 0.5) / steps, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
-        if (x < 0 || z < 0 || x >= sizeX || z >= sizeZ) continue;
-        // A place two streets cross is the first one's.
-        const cell = Math.floor(z / 2) * gx + Math.floor(x / 2);
-        if (seen[cell] !== 0 && seen[cell] !== k + 1) continue;
-        seen[cell] = k + 1;
-        samples++;
-        const y = hf.heightAt(x, z);
-        if (pieceAt(w, x, z, y + 0.6, y + 1.8, 0.4, -1, (_row, chunk, slot) => b.buildingOf(chunk, slot) >= 0) < 0) { end(); continue; }
-        const h = b.id(b.buildingOf(hit.chunk, hit.slot));
-        blocked++;
-        if (h !== of) { end(); runs++; [of, x0, z0] = [h, x, z]; }
-        run += length / steps;
+        // A place two streets cross is the first one's. -2 is a centre not yet asked.
+        let middle = -2, walked = false, id = -1;
+        if (on(x, z) && centre.claims(Math.floor(z / 2) * gx + Math.floor(x / 2), k)) centre.sample((middle = inBuilding(x, z)), st.type, x, z, length / steps);
+        for (const d of offsets) {
+          const px = x + nx * d, pz = z + nz * d;
+          if (Number.isNaN(d) || !on(px, pz) || !lanes.claims(Math.floor(pz / 2) * gx + Math.floor(px / 2), k)) continue;
+          walked = true;
+          const of = d === 0 && middle !== -2 ? middle : inBuilding(px, pz);
+          if (id < 0) id = of;
+        }
+        if (walked) lanes.sample(id, st.type, x, z, length / steps);
       }
     }
-    end();
+    centre.end();
+    lanes.end();
   });
-  return { check, gate: false, count: long, runsOfAnyLength: runs, metres: Math.round(metres), samples, samplesBlocked: blocked, byStreetType: Array.from(byType, (v) => v ?? 0), longest: longest ? `${longest.toFixed(0)} m from ${where}` : null };
+  return { check, gate: false, ...lanes.fields(), centreLine: centre.fields() };
+}
+
+/** Metres between a street's samples, the most two next to each other may lie apart, and the most its ground may rise or fall between them. */
+const STEP_EVERY = 1, STEP_NEAR = 1.5, STEP_MOST = 0.35;
+
+/**
+ * Places where a street's ground steps. Its centre line and its lane edges are sampled every STEP_EVERY metres on the
+ * built ground, and two samples next to each other on one of them that differ by more than STEP_MOST are a jump. Jumps
+ * one after another along a street are one step. `lines` are the streets, the map's own if not given.
+ */
+export function streetsThatStep(w: Audited, lines?: readonly StreetLine[]): Check {
+  const { hf, sizeX, sizeZ } = w, check = "streets that step";
+  const gx = Math.ceil(sizeX / 2), seen = new Int32Array(gx * Math.ceil(sizeZ / 2));
+  const on = (x: number, z: number): boolean => x >= 0 && z >= 0 && x < sizeX && z < sizeZ;
+  const byType: number[] = [], biggest: { jump: number; text: string }[] = [];
+  let count = 0, jumps = 0, overAMetre = 0, stretches = 0, samples = 0, metres = 0;
+  // Each walked line's last sample: x, z and the ground's height there.
+  const last = new Float64Array(9);
+  const all = lines ?? streetLines(w);
+  all.forEach((st, k) => {
+    const offsets = walkedLines(st);
+    let first = true, stepping = false, steps = 0, most = 0, where = "";
+    const sample = (x: number, z: number, nx: number, nz: number): void => {
+      samples++;
+      // The pair this sample ends is the first street's to sample the place of its middle on the centre line.
+      const mx = (x + last[0]!) / 2, mz = (z + last[1]!) / 2, cell = Math.floor(mz / 2) * gx + Math.floor(mx / 2);
+      const judged = !first && on(mx, mz) && (seen[cell] === 0 || seen[cell] === k + 1);
+      if (judged) seen[cell] = k + 1;
+      let jumped = false;
+      for (let line = 0; line < 3; line++) {
+        const d = offsets[line]!, at = line * 3, px = x + nx * d, pz = z + nz * d;
+        if (Number.isNaN(d)) continue;
+        const y = on(px, pz) ? hf.heightAt(px, pz) : NaN, jump = Math.abs(y - last[at + 2]!);
+        if (judged && jump > STEP_MOST && Math.hypot(px - last[at]!, pz - last[at + 1]!) <= STEP_NEAR) {
+          jumps++;
+          jumped = true;
+          if (jump > 1) overAMetre++;
+          if (jump > most) [most, where] = [jump, `type ${st.type} at ${px.toFixed(1)}, ${pz.toFixed(1)}: ${jump.toFixed(2)} m on its ${WALKED[line]}`];
+        }
+        [last[at], last[at + 1], last[at + 2]] = [px, pz, y];
+      }
+      if (judged) {
+        if (jumped && !stepping) steps++;
+        stepping = jumped;
+      }
+      first = false;
+    };
+    let carry = 0, x = 0, z = 0, nx = 0, nz = 0, any = false;
+    for (let q = 0; q + 3 < st.xz.length; q += 2) {
+      const ax = st.xz[q]!, az = st.xz[q + 1]!, bx = st.xz[q + 2]!, bz = st.xz[q + 3]!, length = Math.hypot(bx - ax, bz - az);
+      if (!(length > 0)) continue;
+      [nx, nz] = [-(bz - az) / length, (bx - ax) / length];
+      let t = carry;
+      for (; t < length; t += STEP_EVERY) sample(ax + ((bx - ax) * t) / length, az + ((bz - az) * t) / length, nx, nz);
+      [carry, x, z, any] = [t - length, bx, bz, true];
+      metres += length;
+    }
+    // Its last point, under a step from the sample before it.
+    if (any) sample(x, z, nx, nz);
+    if (steps === 0) return;
+    count += steps;
+    stretches++;
+    byType[st.type] = (byType[st.type] ?? 0) + steps;
+    if (biggest.length === 3 && most <= biggest[2]!.jump) return;
+    biggest.push({ jump: most, text: where });
+    biggest.sort((a, b) => b.jump - a.jump);
+    if (biggest.length > 3) biggest.pop();
+  });
+  return { check, gate: false, count, jumps, jumpsOverAMetre: overAMetre, stretches, of: all.length, samples, metres: Math.round(metres), byStreetType: Array.from(byType, (v) => v ?? 0), biggest: biggest.map((b) => b.text) };
 }
 
 /**
@@ -524,28 +682,6 @@ export function swimming(w: Audited): Check {
     wading: all.length - swum.length, wadingNotWalkedOut: all.filter((s) => !s.swims && s.out === false).length, clearMetres: CLEAR, touchingPairs: touchingPairs(w), first };
 }
 
-/** Every check, the gates first. */
-export function audit(w: Audited): Check[] {
-  return [offMap(w), twins(w), lakeWraps(w), hullsInPieces(w), swimming(w), buildingsUnsupported(w), waterWalls(w), poolsInPits(w), sunkPools(w), streetsThroughBuildings(w), doorsOffGround(w), piecesUnderGround(w), piecesHanging(w)];
-}
-
-if (import.meta.main) {
-  const path = process.argv.slice(2).find((a) => a.endsWith(".snmap"));
-  if (!path) throw new Error("A map .snmap argument is required");
-  const file = readFileSync(path);
-  const w = openMap(new Uint8Array(file.buffer, file.byteOffset, file.byteLength));
-  console.log(JSON.stringify({ map: w.map.id, hash: w.map.hash, statics: w.map.statics.length, buildings: w.map.buildings?.count ?? 0 }));
-  let failed = false;
-  for (const run of [offMap, twins, lakeWraps, hullsInPieces, swimming, buildingsUnsupported, waterWalls, poolsInPits, sunkPools, streetsThroughBuildings, doorsOffGround, piecesUnderGround, piecesHanging]) {
-    const start = performance.now();
-    const c = run(w);
-    const ok = !c.gate || c.count === 0;
-    failed ||= !ok;
-    console.log(JSON.stringify({ ...c, ...(c.gate ? { ok } : {}), seconds: Number(((performance.now() - start) / 1000).toFixed(1)) }));
-  }
-  if (failed) process.exitCode = 1;
-}
-
 /** A building as the support checks see it: its pieces that stand from the ground, those overhead and those of them that hang. */
 export interface Stood { id: number; kind: string; x: number; z: number; width: number; depth: number; pieces: number; supports: number; overhead: number; hanging: number }
 
@@ -558,7 +694,7 @@ export interface Stood { id: number; kind: string; x: number; z: number; width: 
  */
 export function standing(w: Audited): Stood[] {
   const HELD_WITHIN = 6;
-  const { map, reg, hf, kindOf, sizeX, sizeZ } = w, s = map.statics, b = map.buildings, parts = reg.parts!;
+  const { map, reg, kindOf } = w, s = map.statics, b = map.buildings, parts = reg.parts!;
   const stood = new Map<number, Stood>();
   if (!b) return [];
   const low = new Float32Array(s.kinds.length), high = new Float32Array(s.kinds.length);
@@ -578,9 +714,7 @@ export function standing(w: Audited): Stood[] {
       const a = s.first[chunk]! + slot;
       for (let r = a; r < a + count; r++) {
         rec.pieces++;
-        const ki = s.kind[r]!, [px, pz] = [Math.min(sizeX - 0.01, Math.max(0, s.x[r]!)), Math.min(sizeZ - 0.01, Math.max(0, s.z[r]!))];
-        // A wharf's building stands from the water's surface, not from the bed under it.
-        const g = Math.max(hf.heightAt(px, pz), hf.waterAt(px, pz));
+        const ki = s.kind[r]!, g = groundAt(w, s.x[r]!, s.z[r]!);
         const [foot, top] = [s.y[r]! + low[ki]!, s.y[r]! + high[ki]!];
         if (foot <= g + 1.2 && top >= g + 2.4) {
           const c = Math.floor(s.z[r]! / 8) * 65536 + Math.floor(s.x[r]! / 8);
@@ -618,4 +752,195 @@ export function piecesHanging(w: Audited): Check {
   const stood = standing(w), count = stood.reduce((n, v) => n + v.hanging, 0), overhead = stood.reduce((n, v) => n + v.overhead, 0);
   const four = stood.filter((v) => v.hanging >= 4);
   return { check: "overhead pieces with no support within 6 m", gate: false, count, overhead, perThousand: overhead ? Number(((count / overhead) * 1000).toFixed(2)) : 0, buildingsWith4: four.length, buildingsAllHanging: four.filter((v) => v.hanging === v.overhead).length };
+}
+
+const bearingOf = new WeakMap<Audited, BearingReport | null>();
+
+/** The support rule's word on every building as the map placed it, nothing broken (tools/bearing.ts), once a map. */
+function bearing(w: Audited): BearingReport | null {
+  if (!bearingOf.has(w)) bearingOf.set(w, w.map.buildings ? bearingReport(w.map.buildings, w.structs, w.reg) : null);
+  return bearingOf.get(w)!;
+}
+
+/** Buildings that lose a storey as the map placed them, nothing broken, by the support rule's storey share. */
+export function storeysGivingWay(w: Audited): Check {
+  const r = bearing(w), check = "buildings that lose a storey as placed";
+  if (!r) return { check, gate: true, count: 0, buildings: 0 };
+  return { check, gate: true, count: r.failing, buildings: r.buildings, judgedSeconds: Number((r.ms / 1000).toFixed(1)), first: r.failed };
+}
+
+/** A table's names by how many pieces of each are pinned always, the most first, none left out but those with none. */
+const byAlways = (table: Record<string, BearingCount>, most = Infinity): Record<string, number> =>
+  Object.fromEntries(Object.entries(table).filter(([, c]) => c.always > 0).sort((a, b) => b[1].always - a[1].always).slice(0, most).map(([name, c]) => [name, c.always]));
+
+/**
+ * Pieces the support rule pins to stand always: as placed they had nothing under or beside them, so they stand whatever
+ * falls. Every floating lid is one.
+ */
+export function piecesPinnedAlways(w: Audited): Check {
+  const r = bearing(w), check = "pieces pinned to stand always";
+  if (!r) return { check, gate: false, count: 0, pieces: 0 };
+  return { check, gate: false, count: r.all.always, pieces: r.all.pieces, piecesPinned: r.all.hang + r.all.fall, buildingsPinned: r.pinned, byRecipe: byAlways(r.recipes), byCollapse: byAlways(r.collapses), byShape: byAlways(r.shapes, 8), first: r.mostAlways };
+}
+
+/** What one of the floating checks found, building by building. */
+class Tally {
+  count = 0;
+  buildings = 0;
+  named = 0;
+  storeys = 0;
+  seconds = 0;
+  readonly byRecipe: Record<string, number> = {};
+  readonly byCollapse: Record<string, number> = {};
+  /** The three buildings it ranked highest, the highest first. */
+  readonly most: { rank: number; text: string }[] = [];
+
+  /** `n` found in a building, which `rank` places among the rest. */
+  add(n: number, rank: number, named: boolean, recipe: string, collapse: string, text: () => string): void {
+    this.count += n;
+    this.buildings++;
+    if (named) this.named += n;
+    this.byRecipe[recipe] = (this.byRecipe[recipe] ?? 0) + n;
+    this.byCollapse[collapse] = (this.byCollapse[collapse] ?? 0) + n;
+    if (this.most.length === 3 && rank <= this.most[2]!.rank) return;
+    this.most.push({ rank, text: text() });
+    this.most.sort((a, b) => b.rank - a.rank);
+    if (this.most.length > 3) this.most.pop();
+  }
+}
+
+interface Afloat {
+  buildings: number;
+  pieces: number;
+  gatherSeconds: number;
+  readonly lidsNear: Tally;
+  readonly lidsFar: Tally;
+  readonly bandsNear: Tally;
+  readonly bandsFar: Tally;
+}
+
+const afloatOf = new WeakMap<Audited, Afloat>();
+
+/**
+ * Every building gathered whole, flooded from its pieces on the ground and walked round its outside storey by storey,
+ * near and far (floating.ts): one pass for the four floating checks.
+ */
+function afloat(w: Audited): Afloat {
+  const had = afloatOf.get(w);
+  if (had) return had;
+  const { map, reg, kindOf } = w, s = map.statics, b = map.buildings;
+  const out: Afloat = { buildings: 0, pieces: 0, gatherSeconds: 0, lidsNear: new Tally(), lidsFar: new Tally(), bandsNear: new Tally(), bandsFar: new Tally() };
+  afloatOf.set(w, out);
+  if (!b) return out;
+  const pool: { -readonly [K in keyof FloodPiece]: FloodPiece[K] }[] = [], list: FloodPiece[] = [];
+  const fr = blankFrame();
+  const shape = (k: number): string => reg.ids[k]!.split("_")[1] ?? reg.ids[k]!;
+  for (const handles of eachBuilding(b)) {
+    const t0 = performance.now(), h = handles[0]!;
+    b.frame(h, fr);
+    list.length = 0;
+    for (const one of handles) b.eachRun(one, (chunk, slot, count) => {
+      for (let r = s.first[chunk]! + slot, end = r + count; r < end; r++) {
+        const p = (pool[list.length] ??= { kind: 0, x: 0, y: 0, z: 0, cos: 1, sin: 0, ground: 0 });
+        frameOf(s.yaw[r]!, 0);
+        p.kind = kindOf[s.kind[r]!]!;
+        p.x = s.x[r]!;
+        p.y = s.y[r]!;
+        p.z = s.z[r]!;
+        p.cos = frame.cos;
+        p.sin = frame.sin;
+        p.ground = groundAt(w, p.x, p.z);
+        list.push(p);
+      }
+    });
+    out.buildings++;
+    out.pieces += list.length;
+    out.gatherSeconds += (performance.now() - t0) / 1000;
+    const named = (b.flags(h) & BUILDING_NAMED) !== 0, recipe = b.recipe(h), collapse = b.collapse(h);
+    const what = (): string => `${b.kind(h)} ${b.id(h)} at ${fr.x.toFixed(0)}, ${fr.z.toFixed(0)}, ${b.storeys(h)} storeys, ${recipe} ${collapse}`;
+    const lids = (tally: Tally, far: boolean): void => {
+      const t = performance.now(), found = unreached(reg, list, fr.base, far);
+      tally.seconds += (performance.now() - t) / 1000;
+      if (found.length === 0) return;
+      const low = found.reduce((a, i) => (list[i]!.y < list[a]!.y ? i : a), found[0]!);
+      tally.add(found.length, found.length, named, recipe, collapse, () => `${what()}: ${found.length} floating, the lowest a ${shape(list[low]!.kind)} at ${(list[low]!.y - fr.base).toFixed(1)} m over its base`);
+    };
+    const bands = (tally: Tally, far: boolean): void => {
+      const t = performance.now(), found = openBands(reg, list, fr, far);
+      tally.seconds += (performance.now() - t) / 1000;
+      if (found.length === 0) return;
+      tally.storeys += found.length;
+      const shown = found.slice(0, 3).map((band) => `storey ${band.level} open on ${band.open} of ${band.outer} edges`).join(", ");
+      tally.add(1, found.reduce((n, band) => n + band.open, 0), named, recipe, collapse, () => `${what()}: ${shown}${found.length > 3 ? ` and ${found.length - 3} more` : ""}`);
+    };
+    lids(out.lidsNear, false);
+    lids(out.lidsFar, true);
+    bands(out.bandsNear, false);
+    bands(out.bandsFar, true);
+  }
+  return out;
+}
+
+/** A record's names by their counts, the most first. */
+const ranked = (by: Record<string, number>): Record<string, number> => Object.fromEntries(Object.entries(by).sort((a, b) => b[1] - a[1]));
+
+function floating(check: string, w: Audited, tally: (a: Afloat) => Tally, bands: boolean): Check {
+  const a = afloat(w), t = tally(a);
+  return {
+    check, gate: false, count: t.count, ...(bands ? { storeysOpen: t.storeys } : { buildings: t.buildings }), inNamedBuildings: t.named, ofBuildings: a.buildings,
+    byRecipe: ranked(t.byRecipe), byCollapse: ranked(t.byCollapse), ownSeconds: Number(t.seconds.toFixed(1)), first: t.most.map((m) => m.text),
+  };
+}
+
+/**
+ * Floor plates and pitched roofs over a building's ground storey that no piece of it joins to the ground: a flood from
+ * its pieces on the ground, through boxes within 0.1 m of each other, never reaches them (floating.ts). The pass that
+ * finds these finds the next three too, and its seconds are this check's.
+ */
+export function lidsFloatingNear(w: Audited): Check {
+  const a = afloat(w);
+  return { ...floating("floating lids, near", w, (f) => f.lidsNear, false), pieces: a.pieces, gatherSeconds: Number(a.gatherSeconds.toFixed(1)) };
+}
+
+/** The same lids as the far city draws its buildings: only pieces 1.3 m across or more, and boxes within 1.3 m joined. */
+export function lidsFloatingFar(w: Audited): Check {
+  return floating("floating lids, far", w, (f) => f.lidsFar, false);
+}
+
+/** Buildings with a storey open along most of their outside under one that is covered, as the lookout over a tower's walked storeys is. */
+export function bandsOpenNear(w: Audited): Check {
+  return floating("buildings with an open band, near", w, (f) => f.bandsNear, true);
+}
+
+/** The same bands as the far city draws its buildings. */
+export function bandsOpenFar(w: Audited): Check {
+  return floating("buildings with an open band, far", w, (f) => f.bandsFar, true);
+}
+
+/** Every check, the gates first. */
+const CHECKS: readonly ((w: Audited) => Check)[] = [
+  offMap, twins, lakeWraps, hullsInPieces, swimming, buildingsUnsupported, storeysGivingWay,
+  waterWalls, poolsInPits, sunkPools, streetsThroughBuildings, streetsThatStep, doorsOffGround, piecesUnderGround, piecesHanging, piecesPinnedAlways,
+  lidsFloatingNear, lidsFloatingFar, bandsOpenNear, bandsOpenFar,
+];
+
+export function audit(w: Audited): Check[] {
+  return CHECKS.map((run) => run(w));
+}
+
+if (import.meta.main) {
+  const path = process.argv.slice(2).find((a) => a.endsWith(".snmap"));
+  if (!path) throw new Error("A map .snmap argument is required");
+  const file = readFileSync(path);
+  const w = openMap(new Uint8Array(file.buffer, file.byteOffset, file.byteLength));
+  console.log(JSON.stringify({ map: w.map.id, hash: w.map.hash, statics: w.map.statics.length, buildings: w.map.buildings?.count ?? 0 }));
+  let failed = false;
+  for (const run of CHECKS) {
+    const start = performance.now();
+    const c = run(w);
+    const ok = !c.gate || c.count === 0;
+    failed ||= !ok;
+    console.log(JSON.stringify({ ...c, ...(c.gate ? { ok } : {}), seconds: Number(((performance.now() - start) / 1000).toFixed(1)) }));
+  }
+  if (failed) process.exitCode = 1;
 }

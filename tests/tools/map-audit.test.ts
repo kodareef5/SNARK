@@ -3,11 +3,19 @@ import { DEAD_DYES } from "../../content/docks.ts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { FORM_OPEN, formKind } from "../../shared/content/breaks.ts";
+import type { BuildingRow } from "../../shared/world/buildings.ts";
 import { writeMap, type MapData, type MapStatic } from "../../shared/world/mapfile.ts";
+import { encodeStreets, heldSide, kindsByte } from "../../shared/world/streets.ts";
+import { StructureStore } from "../../shared/world/structures.ts";
 import { MapWater } from "../../shared/world/water.ts";
-import { audit, bodiesSwum, buildingsUnsupported, piecesHanging, poolsInPits, doorsOffGround, hullsInPieces, lakeWraps, offMap, openMap, piecesUnderGround, streetsThroughBuildings, sunkPools, swimming, twins, waterWalls, type Audited } from "../../tools/mapworld/audit.ts";
+import {
+  audit, bandsOpenFar, bandsOpenNear, bodiesSwum, buildingsUnsupported, lidsFloatingFar, lidsFloatingNear, piecesHanging, piecesPinnedAlways, poolsInPits, doorsOffGround, hullsInPieces, lakeWraps, offMap, openMap,
+  piecesUnderGround, storeysGivingWay, streetsThatStep, streetsThroughBuildings, sunkPools, swimming, twins, waterWalls, type Audited,
+} from "../../tools/mapworld/audit.ts";
 import { flatMap } from "../fixtures/map.ts";
-import { builtSketch, SIDE_BACK, SIDE_FRONT, Sketch } from "../fixtures/sketch.ts";
+import { builtSketch, SIDE_BACK, SIDE_FRONT, SIDE_LEFT, SIDE_RIGHT, Sketch } from "../fixtures/sketch.ts";
+import { coreRegistry } from "../fixtures/world.ts";
 
 const CHUNKS = 4, SIDE = (CHUNKS * 64) / 2 + 1, [MIN_Y, STEP_Y] = [-32, 1 / 256];
 const dims = { chunksX: CHUNKS, chunksZ: CHUNKS };
@@ -30,8 +38,9 @@ test("a map of one sound building passes every gate", () => {
   for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) s.slab(i, j, 1);
   s.edge("wall4", "concrete", 0, 0, SIDE_FRONT, 0);
   const checks = audit(sketched([s]));
-  expect(checks.filter((c) => c.gate).map((c) => c.count)).toEqual([0, 0, 0, 0, 0, 0]);
+  expect(checks.filter((c) => c.gate).map((c) => c.count)).toEqual([0, 0, 0, 0, 0, 0, 0]);
   expect(checks.map((c) => c.check)).toContain("water ending in a wall");
+  expect(checks.find((c) => c.check === "buildings that lose a storey as placed")).toMatchObject({ gate: true, count: 0, buildings: 1 });
 });
 
 test("a piece placed twice is counted once; another turn or kind is not", () => {
@@ -206,6 +215,19 @@ test("a street along a building's wall is a run; one that only crosses it is not
   expect(streetsThroughBuildings(w).samples).toBe(0);
 });
 
+/** A street's side with its kerb `kerb` metres from its centre line, a planted verge and a walk. */
+const kerbAt = (kerb: number) => heldSide(kerb, 1.5, 2, kindsByte(1, 1, 0));
+
+test("a wall in a street's lane but off its centre line is a run of its lane edge", () => {
+  const s = new Sketch(3, 1, 4);
+  for (let i = 0; i < 3; i++) s.edge("wall4", "concrete", i, 0, SIDE_FRONT, 0);
+  // The walls stand along z = 94, and the street's right lane edge runs 3.4 m south of its centre line at z = 97.
+  const street = { xz: [80, 97, 112, 97], type: 6, sides: [kerbAt(4), kerbAt(4)] as const };
+  const c = streetsThroughBuildings(sketched([s]), [street]);
+  expect(c).toMatchObject({ count: 1, metres: 12, samplesBlocked: 6, byStreetType: [0, 0, 0, 0, 0, 0, 1] });
+  expect(c.centreLine).toMatchObject({ count: 0, runsOfAnyLength: 0, samplesBlocked: 0, samples: 16 });
+});
+
 test("a building with slabs overhead and nothing standing under them has no support of its own", () => {
   const bare = new Sketch(2, 2, 4), walled = new Sketch(2, 2, 4, 160, 160);
   for (const s of [bare, walled]) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) s.slab(i, j, 1);
@@ -258,6 +280,120 @@ test("a piece under the ground at every corner is counted; one that shows is not
   // The second slab's west corners stand over ground a metre lower.
   const c = piecesUnderGround(sketched(sketches, { heights: ground((x) => x >= 190 && x <= 198, -1) }));
   expect(c).toMatchObject({ gate: false, count: 1, pieces: 3, atTheMiddle: 2, ofNoBuilding: 0 });
+});
+
+const SIDES = [SIDE_FRONT, SIDE_RIGHT, SIDE_BACK, SIDE_LEFT];
+const CORNERS = [[-4, -4], [4, -4], [-4, 4], [4, 4]] as const;
+/** A sketch whose building's row says more: its collapse, its name. */
+const said = (s: Sketch, more: Partial<BuildingRow>): Sketch => {
+  const row = s.row.bind(s);
+  s.row = (id) => ({ ...row(id), ...more });
+  return s;
+};
+
+/** An 8 m bay walled and on piers for `storeys` storeys from the ground, a slab over each. */
+function bay(s: Sketch, storeys: number): Sketch {
+  for (let storey = 0; storey < storeys; storey++) {
+    for (const side of SIDES) s.edge("wall8", "concrete", 0, 0, side, storey);
+    for (const [du, dv] of CORNERS) s.put("pier4", "concrete", 0, 0, storey * 4, du, dv);
+    s.slab(0, 0, storey + 1);
+  }
+  return s;
+}
+
+/** Two storeys walked, a third open but for a sill, a beam and a fin a side or closed by panels, then a 16 m shell and its roof. */
+function lookout(closed: boolean, x = 96, z = 96): Sketch {
+  const s = bay(new Sketch(1, 1, 8, x, z), 2);
+  [s.storeys, s.playable] = [7, 2];
+  for (const side of SIDES) {
+    if (closed) s.edge("zpanel8", "concrete", 0, 0, side, 2);
+    else {
+      s.edge("sill8", "concrete", 0, 0, side, 2);
+      s.edge("beam8", "concrete", 0, 0, side, 2, 3.4);
+    }
+    s.edge("zshaft8", "concrete", 0, 0, side, 3);
+  }
+  // A fin a side, 3.6 m along it from its middle.
+  if (!closed) for (const [du, dv, quarter] of [[3.6, -4, false], [3.6, 4, false], [-4, 3.6, true], [4, 3.6, true]] as const) s.put("fin4", "concrete", 0, 0, 8, du, dv, quarter);
+  s.slab(0, 0, 7);
+  return s;
+}
+
+test("a roof over a bay with no walls under it floats near and far; one walled does not", () => {
+  const walled = bay(new Sketch(1, 1), 3), bare = bay(said(new Sketch(1, 1, 8, 160, 160), { collapse: "hanging", named: true }), 2);
+  bare.storeys = 4;
+  bare.slab(0, 0, 4);
+  const w = sketched([walled, bare]);
+  for (const c of [lidsFloatingNear(w), lidsFloatingFar(w)]) expect(c).toMatchObject({ gate: false, count: 1, buildings: 1, ofBuildings: 2, inNamedBuildings: 1, byRecipe: { tower: 1 }, byCollapse: { hanging: 1 } });
+  expect((lidsFloatingNear(w).first as string[])[0]).toBe("office 1001 at 160, 160, 4 storeys, tower hanging: 1 floating, the lowest a floor8 at 15.8 m over its base");
+});
+
+test("a shell on a beam over an open storey stands near and floats far", () => {
+  const w = sketched([lookout(false), lookout(true, 160, 160)]);
+  expect(lidsFloatingNear(w)).toMatchObject({ count: 0, buildings: 0, ofBuildings: 2 });
+  expect(lidsFloatingFar(w)).toMatchObject({ count: 1, buildings: 1, byCollapse: { shear: 1 } });
+  expect((lidsFloatingFar(w).first as string[])[0]).toContain("office 1000 at 96, 96, 7 storeys");
+});
+
+test("a storey open all round under a shell is a band near and far; one closed is not", () => {
+  const w = sketched([lookout(false), lookout(true, 160, 160)]);
+  for (const c of [bandsOpenNear(w), bandsOpenFar(w)]) expect(c).toMatchObject({ gate: false, count: 1, storeysOpen: 1, ofBuildings: 2, byRecipe: { tower: 1 } });
+  expect((bandsOpenNear(w).first as string[])[0]).toBe("office 1000 at 96, 96, 7 storeys, tower shear: storey 2 open on 4 of 4 edges");
+});
+
+test("a building whose ground walls the map placed opened loses its storey", () => {
+  const reg = coreRegistry(), feet = new StructureStore({ chunksX: 1, chunksZ: 1 }, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts).low;
+  const sketches = [new Sketch(1, 1), new Sketch(1, 1, 8, 160, 160)];
+  const walls = sketches.map((s) => {
+    const four = SIDES.map((side) => s.edge("wall8", "concrete", 0, 0, side, 0));
+    s.slab(0, 0, 1);
+    return four;
+  });
+  const built = builtSketch(sketches, CHUNKS);
+  // The second building's walls set down in their opened form, which carries nothing.
+  for (const k of walls[1]!) {
+    const st = built.statics[built.at[1]![k]!]!, open = formKind(reg, reg.index.get(st.kind)!, FORM_OPEN, 0);
+    built.statics[built.at[1]![k]!] = { ...st, kind: reg.ids[open]!, y: st.y + feet[reg.index.get(st.kind)!]! - feet[open]! };
+  }
+  const c = storeysGivingWay(opened({ statics: built.statics, ...built.more }));
+  expect(c).toMatchObject({ gate: true, count: 1, buildings: 2 });
+  expect((c.first as string[])[0]).toBe("tower office shear id 1001 at 160, 160");
+});
+
+test("a slab with nothing under or beside it is pinned to stand always", () => {
+  // A bay walled with its slab, an empty bay, and a slab a storey up over the third.
+  const s = new Sketch(3, 1);
+  for (const side of SIDES) s.edge("wall8", "concrete", 0, 0, side, 0);
+  s.slab(0, 0, 1);
+  s.slab(2, 0, 2);
+  s.storeys = 2;
+  const c = piecesPinnedAlways(sketched([s]));
+  expect(c).toMatchObject({ gate: false, count: 1, pieces: 6, buildingsPinned: 1, byRecipe: { tower: 1 }, byCollapse: { shear: 1 }, byShape: { floor8: 1 } });
+  expect((c.first as string[])[0]).toBe("tower office shear id 1000 at 96, 96: 1 of 6 pieces");
+});
+
+/** The flat map's heights, each sample's from `y` at its place. */
+const heightsOf = (y: (x: number, z: number) => number): Uint16Array => Uint16Array.from({ length: SIDE * SIDE }, (_, k) => units(y((k % SIDE) * 2, Math.floor(k / SIDE) * 2)));
+
+test("a street over a step in the ground steps once; one up a gentle slope does not", () => {
+  // The ground a metre up from x = 120 in the south, and rising 0.25 m a metre from x = 100 to 140 in the north.
+  const heights = heightsOf((x, z) => (z < 128 ? (x >= 120 ? 1 : 0) : Math.max(0, Math.min(10, (x - 100) / 4))));
+  const stretch = (z: number, type: number) => ({ type, flags: 0, seed: z, sides: [kerbAt(4), kerbAt(4)] as const, xz: Float64Array.of(20, z, 236, z) });
+  const streets = [{ col: 128, row: 128, bytes: encodeStreets({ x0: 0, z0: 0, stretches: [stretch(60, 3), stretch(200, 4)], corners: [] }) }];
+  const c = streetsThatStep(opened({ heights, streets }));
+  // The step spreads over the 2 m between two samples of the ground: half a metre between each of three samples, on each line.
+  expect(c).toMatchObject({ gate: false, count: 1, jumps: 6, jumpsOverAMetre: 0, stretches: 1, of: 2, metres: 432, byStreetType: [0, 0, 0, 1] });
+  expect(c.biggest).toEqual(["type 3 at 119.0, 60.0: 0.50 m on its centre line"]);
+});
+
+test("a dent under a street's lane edge is a step in and a step out", () => {
+  // The ground 1.5 m down from x = 150 to 160 and z = 62 to 66, under the left lane edge of a street at z = 60.
+  const w = opened({ heights: heightsOf((x, z) => (x >= 150 && x <= 160 && z >= 62 && z <= 66 ? -1.5 : 0)) });
+  const xz = [20, 60, 236, 60];
+  expect(streetsThatStep(w, [{ xz, type: 2 }])).toMatchObject({ count: 0, jumps: 0 });
+  const c = streetsThatStep(w, [{ xz, type: 2, sides: [kerbAt(4), kerbAt(4)] }]);
+  expect(c).toMatchObject({ count: 2, stretches: 1 });
+  expect((c.biggest as string[])[0]).toContain("on its left lane edge");
 });
 
 test("the tool prints a line a check and exits 1 where a gate fails", () => {

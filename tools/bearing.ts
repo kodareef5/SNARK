@@ -12,7 +12,7 @@ import { CORE_CONTENT } from "../content/core.ts";
 import { BREAK_FAMILIES } from "../shared/content/breaks.ts";
 import { compileContent, withContent, type Registry } from "../shared/content/registry.ts";
 import { FALLS, HANGS, PART_FIXED, PART_PLATE, PIN_ALWAYS, Pieces, STANDS, VERDICT, cost, gather, judge, pins } from "../shared/world/bearing.ts";
-import { BUILDING_SPANS, type Buildings } from "../shared/world/buildings.ts";
+import { BUILDING_SPANS, blankFrame, type Buildings } from "../shared/world/buildings.ts";
 import { parseMap, placeStatics } from "../shared/world/mapfile.ts";
 import { StructureStore } from "../shared/world/structures.ts";
 
@@ -35,6 +35,10 @@ export interface BearingReport {
   readonly families: Record<string, BearingCount>;
   readonly shapes: Record<string, BearingCount>;
   readonly recipes: Record<string, BearingCount>;
+  readonly collapses: Record<string, BearingCount>;
+  /** The first three buildings that lose a storey as placed, and the three with the most pieces pinned always. */
+  readonly failed: string[];
+  readonly mostAlways: string[];
   /** Operations of the costliest judgement, its pieces, and milliseconds for every building's. */
   readonly mostOps: number;
   readonly mostPieces: number;
@@ -63,13 +67,19 @@ export function* eachBuilding(buildings: Buildings): IterableIterator<number[]> 
 
 /** Judges every building of a map set down in `structs` as placed. */
 export function bearingReport(buildings: Buildings, structs: StructureStore, reg: Registry, examples = 0, share = 0.25): BearingReport {
-  const families: Record<string, BearingCount> = {}, shapes: Record<string, BearingCount> = {}, recipes: Record<string, BearingCount> = {};
+  const families: Record<string, BearingCount> = {}, shapes: Record<string, BearingCount> = {}, recipes: Record<string, BearingCount> = {}, collapses: Record<string, BearingCount> = {};
   const all = blank();
   const pieces = new Pieces();
   let out = new Uint8Array(1024), pin = new Uint8Array(1024), again = new Uint8Array(1024);
   let n = 0, pinned = 0, failing = 0, mostOps = 0, mostPieces = 0, ms = 0;
-  const shown: string[] = [];
+  const shown: string[] = [], failed: string[] = [], most: { always: number; text: string }[] = [];
   const seenWhy = new Map<string, number>();
+  const fr = blankFrame();
+  /** A building as the lists name it: its recipe, form and collapse, its id and its frame's middle. */
+  const nameOf = (h: number): string => {
+    buildings.frame(h, fr);
+    return `${buildings.recipe(h)} ${buildings.form(h)} ${buildings.collapse(h)} id ${buildings.id(h)} at ${fr.x.toFixed(0)}, ${fr.z.toFixed(0)}`;
+  };
   for (const handles of eachBuilding(buildings)) {
     n++;
     const t0 = performance.now();
@@ -83,13 +93,18 @@ export function bearingReport(buildings: Buildings, structs: StructureStore, reg
       pins(pieces, pin, again);
       if (judge(pieces, again, pin) !== 0) throw new Error(`building ${buildings.id(handles[0]!)} does not stand with its pins`);
     } else pin.fill(0, 0, pieces.n);
-    if (share > 0 && judge(pieces, again, pin, share) !== 0) failing++;
-    const recipe = (recipes[buildings.recipe(handles[0]!)] ??= blank());
+    if (share > 0 && judge(pieces, again, pin, share) !== 0) {
+      failing++;
+      if (failed.length < 3) failed.push(nameOf(handles[0]!));
+    }
+    const recipe = (recipes[buildings.recipe(handles[0]!)] ??= blank()), collapse = (collapses[buildings.collapse(handles[0]!)] ??= blank());
+    let always = 0;
     for (let k = 0; k < pieces.n; k++) {
       const ref = pieces.ref[k]!;
       const id = reg.ids[structs.mapKind(Math.floor(ref / 65536), ref & 0xffff)]!;
       const shape = id.split("_")[1] ?? id;
-      const rows = [all, recipe, (families[BREAK_FAMILIES[pieces.family[k]!]!] ??= blank()), (shapes[shape] ??= blank())];
+      const rows = [all, recipe, collapse, (families[BREAK_FAMILIES[pieces.family[k]!]!] ??= blank()), (shapes[shape] ??= blank())];
+      if (pin[k] === PIN_ALWAYS) always++;
       for (const c of rows) {
         c.pieces++;
         if (pieces.part[k] !== PART_FIXED) c.judged++;
@@ -104,9 +119,14 @@ export function bearingReport(buildings: Buildings, structs: StructureStore, reg
         if (seen === 0 && shown.length < examples) shown.push(`${(out[k]! & VERDICT) === HANGS ? "hangs" : "falls"} ${shape} ${pieces.part[k] === PART_PLATE ? "plate" : "rider"} level ${pieces.level[k]} tall ${pieces.tall[k]} at ${pieces.u0[k]}..${pieces.u1[k]}, ${pieces.v0[k]}..${pieces.v1[k]} of ${pieces.cols}x${pieces.rows} walked ${pieces.playable}; ${buildings.recipe(handles[0]!)} ${buildings.form(handles[0]!)} ${buildings.collapse(handles[0]!)} id ${buildings.id(handles[0]!)}`);
       }
     }
+    if (always > 0 && (most.length < 3 || always > most[most.length - 1]!.always)) {
+      most.push({ always, text: `${nameOf(handles[0]!)}: ${always} of ${pieces.n} pieces` });
+      most.sort((a, b) => b.always - a.always);
+      if (most.length > 3) most.pop();
+    }
   }
   const worst = [...seenWhy.entries()].sort((a, b) => b[1] - a[1]).slice(0, examples).map(([key, count]) => `${String(count).padStart(8)} ${key}`);
-  return { buildings: n, pinned, failing, all, families, shapes, recipes, mostOps, mostPieces, ms, examples: [...worst, "", ...shown] };
+  return { buildings: n, pinned, failing, all, families, shapes, recipes, collapses, failed, mostAlways: most.map((m) => m.text), mostOps, mostPieces, ms, examples: [...worst, "", ...shown] };
 }
 
 const share = (c: BearingCount): string => `${String(c.pieces).padStart(9)} ${String(c.judged).padStart(9)} ${((100 * c.hang) / Math.max(1, c.pieces)).toFixed(2).padStart(6)} ${((100 * c.fall) / Math.max(1, c.pieces)).toFixed(2).padStart(6)} ${((100 * c.always) / Math.max(1, c.pieces)).toFixed(2).padStart(8)}`;
