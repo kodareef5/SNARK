@@ -183,6 +183,8 @@ export class Details {
    * flies from it, which is the line a jet thrown from a moving hull is seen as. Still for the rest.
    */
   private readonly carried = new Float32Array(3);
+  /** The effects a hull throws, by effect: 1 where its water holds the speed of what threw it. */
+  private readonly thrown: Uint8Array;
   /** A hull's bow sheet and the fan of its rooster tail (details/water.ts), -1 where there are none. */
   private readonly bowSheet: number;
   private readonly tailFan: number;
@@ -228,6 +230,8 @@ export class Details {
     this.bowSheet = this.effectOf("splash/bow");
     this.tailFan = this.effectOf("splash/tail");
     this.bowSpray = this.effectOf("splash/fan");
+    this.thrown = new Uint8Array(this.effects.length);
+    for (const k of [this.bowSheet, this.tailFan, this.bowSpray]) if (k >= 0) this.thrown[k] = 1;
     this.pool = new Pool(MAX_DETAILS);
     this.reg = reg;
     this.animOf = animOf;
@@ -448,8 +452,8 @@ export class Details {
       pool.swayTo[i] = swayTo;
       pool.widthScale[i] = 1;
       pool.effect[i] = effect;
-      // Water in flight never lies, so its lying way holds the speed of what threw it, which its streak is drawn against.
-      if (e.water) pool.lying.set(this.carried, i * 6);
+      // Water in flight never lies, so a hull's lying way holds the speed of what threw it, which its streak is drawn against.
+      if (this.thrown[effect] === 1) pool.lying.set(this.carried, i * 6);
       this.looks(i, e, picture);
       pool.colourA[i] = pool.colourB[i] = (shaded(colour[0]!, shade) | (shaded(colour[1]!, shade) << 8) | (shaded(colour[2]!, shade) << 16) | (255 << 24)) >>> 0;
       // A thick puff's second colour is its seed, and a stain's and water's.
@@ -1111,8 +1115,13 @@ export class Details {
         const width = half * e.aspect * pool.widthScale[i]!;
         if (e.face === "streak" && !lying) {
           // Along the way it flies, and across that as the eye sees it; water along the way it flies from what threw it.
-          const l = i * 6, carried = e.water ? 1 : 0;
-          let ax = pool.vx[i]! - carried * pool.lying[l]!, ay = pool.vy[i]! - carried * pool.lying[l + 1]!, az = pool.vz[i]! - carried * pool.lying[l + 2]!;
+          let ax = pool.vx[i]!, ay = pool.vy[i]!, az = pool.vz[i]!;
+          if (this.thrown[pool.effect[i]!] === 1) {
+            const l = i * 6;
+            ax -= pool.lying[l]!;
+            ay -= pool.lying[l + 1]!;
+            az -= pool.lying[l + 2]!;
+          }
           const al = Math.hypot(ax, ay, az);
           if (al < 1e-3) {
             ax = 0;
