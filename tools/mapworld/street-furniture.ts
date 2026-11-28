@@ -226,7 +226,7 @@ export function routeCheck(reserved: readonly Reserved[], margin: number): (b: B
   };
 }
 
-export function placeFurniture(site: Site, placed: readonly StaticPiece[], rules: Furniture, maxChunk: number, uses: ReadonlyMap<number, string> = new Map(), reserved: readonly Reserved[] = [], rounded: readonly Corner[] = [], ramped: readonly Corner[] = rounded): { pieces: StaticPiece[]; summary: FurnitureSummary } {
+export function placeFurniture(site: Site, placed: readonly StaticPiece[], rules: Furniture, maxChunk: number, uses: ReadonlyMap<number, string> = new Map(), reserved: readonly Reserved[] = [], rounded: readonly Corner[] = [], ramped: readonly Corner[] = rounded, decks: readonly Reserved[] = []): { pieces: StaticPiece[]; summary: FurnitureSummary } {
   const { ground } = site; const { nx, nz, x0, z0, x1, z1 } = ground.grid; const chunksX = ground.grid.sizeX / 64;
   const sample = (x: number, z: number): number => Math.max(0, Math.min(nz - 1, Math.round((z1 - z) / 2))) * nx + Math.max(0, Math.min(nx - 1, Math.round((x1 - x) / 2)));
   const { clear } = rules; const seed = rules.seed;
@@ -253,6 +253,8 @@ export function placeFurniture(site: Site, placed: readonly StaticPiece[], rules
     return false;
   };
   const onRoute = routeCheck([...site.growthRoutes, ...reserved], clear.route);
+  // A bridge's deck keeps a body's height clear over it, of every part of a piece: a signal's arm, a lamp's head.
+  const overDeck = routeCheck(decks, 0);
   const obstacles = obstacleIndex(placed);
   // The walks, which a piece stands on rather than keeps clear of: by 16 m bins, as boxes.
   const walkBins = new Map<number, Box[]>();
@@ -358,6 +360,7 @@ export function placeFurniture(site: Site, placed: readonly StaticPiece[], rules
     }
     const boxes = shape.parts.map((q) => worldBox(q, x, y, z, yaw));
     if (boxes.some((b) => obstacles.hits(b, clear.piece, underfoot))) return refuse(rule, "piece");
+    if (boxes.some(overDeck)) return refuse(rule, "deck");
     if (onRoute({ ...foot, y: y + foot.size[1] / 2 })) return refuse(rule, "route");
     const near = new Set<Box>();
     for (const b of boxes) for (let bz = Math.floor((b.z - 12) / 16); bz <= Math.floor((b.z + 12) / 16); bz++) for (let bx = Math.floor((b.x - 12) / 16); bx <= Math.floor((b.x + 12) / 16); bx++) for (const o of mine.get(binKey(bx, bz)) ?? []) near.add(o);
@@ -1121,6 +1124,22 @@ function bridgeWays(folder: string): Reserved[] {
   ]));
 }
 
+/** The bridges' decks the ruins built, as their runs between broken spans, each its deck's width. */
+function deckWays(folder: string): Reserved[] {
+  const file = join(folder, "bridges.json"); if (!existsSync(file)) return [];
+  const records = JSON.parse(readFileSync(file, "utf8")) as { status: string; width: number; deck: { x: number; y: number; z: number; gap: boolean }[] }[];
+  const runs: Reserved[] = [];
+  for (const r of records) if (r.status === "built") {
+    let run: { x: number; y: number; z: number }[] = [];
+    for (const d of [...r.deck, { x: 0, y: 0, z: 0, gap: true }]) {
+      if (!d.gap) { run.push({ x: d.x, y: d.y, z: d.z }); continue; }
+      if (run.length > 1) runs.push({ points: run, width: r.width });
+      run = [];
+    }
+  }
+  return runs;
+}
+
 /** The buildings' uses by footprint (base/buildings_attributes.json): OCC_CLS by OBJECTID. */
 function readUses(source: string): Map<number, string> {
   const file = join(source, "base/buildings_attributes.json"); if (!existsSync(file)) return new Map();
@@ -1167,7 +1186,7 @@ export function makeFurniture(site: Site, placed: readonly StaticPiece[]): Stati
   // Room is left in each chunk for the obelisks and the harbours' wrecks, which come after.
   const folder = join(site.source, "reports", site.world.ruins?.report ?? "ruins"); mkdirSync(folder, { recursive: true });
   const walks = v.street.walks, rounded = walks?.returns ? cornersOf(site, walks.returns) : [];
-  const { pieces, summary } = placeFurniture(site, placed, v.furniture, v.budgets.maxChunk - 8, readUses(site.source), bridgeWays(folder), rounded, walks?.bent ? rampedCorners(site, rounded, walks) : rounded);
+  const { pieces, summary } = placeFurniture(site, placed, v.furniture, v.budgets.maxChunk - 8, readUses(site.source), bridgeWays(folder), rounded, walks?.bent ? rampedCorners(site, rounded, walks) : rounded, deckWays(folder));
   writeFileSync(join(folder, "furniture.json"), `${JSON.stringify({ pieces: pieces.length, ...summary }, null, 2)}\n`);
   console.log(`furniture: ${pieces.length} pieces, ${Object.entries(summary.byRule).map(([r, n]) => `${n} ${r}`).join(", ")}`);
   return pieces;
