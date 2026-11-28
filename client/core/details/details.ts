@@ -674,7 +674,8 @@ export class Details {
    */
   private bow(r: RemoteSample, i: number, book: Book, x: number, surface: number, z: number, side: number, outside: number, speed: number, beat: number): void {
     const v = book.vehicle;
-    if (this.bowSheet < 0 || v?.movement !== "boat" || !this.tier) return;
+    // Low poly keeps a hull's drops alone.
+    if (this.bowSheet < 0 || v?.movement !== "boat" || !this.tier?.lit) return;
     const past = speed / v.spec.planingSpeed;
     if (past < BOW_FROM) return;
     const yaw = this.machine.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
@@ -689,7 +690,7 @@ export class Details {
   /** The rooster tail a jet ski or an outboard throws up behind it at speed, from each of its drives. */
   private tail(r: RemoteSample, i: number, book: Book, hf: Heightfield, speed: number, beat: number): void {
     const v = book.vehicle;
-    if (this.tailFan < 0 || v?.movement !== "boat" || !this.tier || !(v.family === "pwc" || v.outboard || v.spec.outboard)) return;
+    if (this.tailFan < 0 || v?.movement !== "boat" || !this.tier?.lit || !(v.family === "pwc" || v.outboard || v.spec.outboard)) return;
     const past = speed / v.spec.planingSpeed;
     if (past < TAIL_FROM || speed >= 60) return;
     const yaw = this.machine.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw);

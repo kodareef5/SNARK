@@ -10,6 +10,8 @@ import { Details } from "../../client/core/details/details.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { Characters } from "../../client/core/render/characters.ts";
 import { DETAIL_FLOATS, FramePacket } from "../../client/core/render/packet.ts";
+import { Splashes } from "../../client/core/render/splashes.ts";
+import { WaterHitRing } from "../../client/core/water-hits.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { AnimState, CUE_LAND, CUE_TORPOR } from "../../shared/anim/pose.ts";
 import { compileContent } from "../../shared/content/registry.ts";
@@ -35,9 +37,17 @@ export function benchDetails(section: Section, record: Row): void {
   const dodo = reg.index.get("core:dodo")!;
   const [X, Z] = [256, 362];
 
-  const run = (title: string, tier: string, birds: number, place: (k: number) => [number, number], set: (s: AnimState, t: number) => void, out: { section: Section; record: Row } = { section, record }): void => {
+  // Where a plunge goes in: the proving ground's water nearest the scene.
+  const sea = ((): [number, number] => {
+    for (let z = 300; z < 420; z += 2) for (let x = 100; x < 256; x += 2) if (hf.heightAt(x, z) < hf.waterAt(x, z) - 1) return [x, z];
+    return [172, 250];
+  })();
+  const run = (title: string, tier: string, birds: number, place: (k: number) => [number, number], set: (s: AnimState, t: number) => void, out: { section: Section; record: Row } = { section, record }, plunges = false): void => {
     out.section(title);
     const details = new Details(reg, pack.header.details, pack.palette, (k) => characters.creature(k));
+    // With plunges: a body falls into the water every half second, a dodo to a rex in turn, 10 to 30 m off (render/splashes.ts).
+    const splashes = plunges ? new Splashes(details) : null, ring = new WaterHitRing();
+    if (splashes) splashes.hits = ring;
     const p = new FramePacket();
     p.tier = tierOf(tier);
     const cam = new Camera();
@@ -68,8 +78,15 @@ export function benchDetails(section: Section, record: Row): void {
         r.cue[n] = st.packCue();
       }
       p.beginFrame();
+      const ms = tick * (1000 / TICK_RATE);
+      if (splashes && f % 30 === 0) {
+        const size = [0.22, 0.6, 1.26, 1.7][(f / 30) % 4]!, a = f * 0.37;
+        const [x, z] = [sea[0] + Math.sin(a) * 4, sea[1] + Math.cos(a) * 4];
+        ring.push("plunge", x, z, hf.waterAt(x, z), ms, tick, size, 7 + (f % 7), 0, 0, 500 + f, dodo);
+      }
       const t0 = performance.now();
-      details.frame(p, cam, r, [], [], null, hf, p.tier, tick * (1000 / TICK_RATE));
+      splashes?.frame(ms, p.tier);
+      details.frame(p, cam, r, [], [], null, hf, p.tier, ms);
       times.push(performance.now() - t0);
       alive = Math.max(alive, details.pool.count);
       drawn = Math.max(drawn, p.detailCount);
@@ -105,6 +122,7 @@ export function benchDetails(section: Section, record: Row): void {
   for (const tier of ["medium", "lowpoly"]) {
     run(`Small details (${tier}): forty dodos landing at once, 5 to 25 m off`, tier, 40, (k) => ahead(k, 5, 25, 40), landing);
     run(`Small details (${tier}): a hundred dodos going down at once within 40 m`, tier, 100, (k) => ahead(k, 2, 40, 100), down);
+    run(`Small details (${tier}): a hundred going down, and a plunge every half second`, tier, 100, (k) => ahead(k, 2, 40, 100), down, { section, record }, true);
   }
 }
 

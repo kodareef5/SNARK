@@ -121,3 +121,27 @@ test("stern foam is seeded and flows out of the hull, with the outside wake and 
   expect(Math.abs(a[0]!-b[0]!)).toBeGreaterThan(.01);
   wakeFoam(0,1,.2,a);expect(a[0]).toBe(0);
 });
+
+test("a planing hull throws a low bow sheet out to each side and a rooster tail behind it; a slow one neither", () => {
+  const run = (step: number) => {
+    const { details, remote, frame } = fixture(); frame(0);
+    remote.z[0] = 64 + step; frame(4);
+    const bow = details.effectOf("splash/bow"), fan = details.effectOf("splash/fan"), pool = details.pool;
+    const sheets = [...Array(pool.count).keys()].filter((i) => pool.effect[i] === bow), tail = [...Array(pool.count).keys()].filter((i) => pool.effect[i] === fan);
+    return { pool, sheets, tail };
+  };
+  // 2.5 m in four ticks is near 19 m/s, past twice the boat's planing speed of 8.
+  const fast = run(2.5);
+  expect(fast.sheets.length).toBe(4);
+  for (const i of fast.sheets) {
+    const out = Math.sign(fast.pool.x[i]! - 64), vx = fast.pool.vx[i]!, vy = fast.pool.vy[i]!, vz = fast.pool.vz[i]!;
+    // Out to its own side, forward, and lower than it goes across.
+    expect(vx * out).toBeGreaterThan(0);
+    expect(vz).toBeGreaterThan(-0.5);
+    expect(vy).toBeLessThan(Math.hypot(vx, vz));
+  }
+  expect(fast.tail.length).toBeGreaterThanOrEqual(2);
+  for (const i of fast.tail) expect(fast.pool.vz[i]!).toBeLessThan(0);
+  const slow = run(0.3);
+  expect([slow.sheets.length, slow.tail.length]).toEqual([0, 0]);
+});
