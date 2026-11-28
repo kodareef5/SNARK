@@ -11,6 +11,9 @@ import type { ItemDef } from "../../shared/content/kinds/items.ts";
 import type { MountFacet, StructureDef } from "../../shared/content/kinds/structures.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import { handleGen, handleIndex } from "../../shared/ids.ts";
+import { aimPoint } from "../../shared/anim/aim-point.ts";
+import { AnimState, bodySeed } from "../../shared/anim/pose.ts";
+import { youngScale } from "../../shared/sim/breeding.ts";
 import { MOUNT_EMPTY, MOUNT_FIRING, MOUNT_HOLDING, MOUNT_IDLE, SHOT_UNITS, periodUnits, shotAt, shotTick } from "../../shared/sim/mount.ts";
 import { MAX_VIEW } from "../../shared/net/view.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
@@ -123,6 +126,7 @@ export class MountsLate implements FramePart, MountsHeard {
   private readonly slots = new Int32Array(SLOTS);
   private readonly p3 = [0, 0, 0];
   private readonly t3 = [0, 0, 0];
+  private readonly st = new AnimState();
   private readonly d3 = [0, 0, 0];
   private target = -1;
   /** The squared metres from the eye of the shot last given a place in the ring. */
@@ -242,9 +246,12 @@ export class MountsLate implements FramePart, MountsHeard {
     }
     const j = handle === 0 ? -1 : this.find(e);
     if (j < 0 || r.gen[j] !== handleGen(handle)) return false;
-    t[0] = r.x[j]!;
-    t[1] = r.y[j]! + reg.bodyHeight[r.kind[j]!]! * 0.6;
-    t[2] = r.z[j]!;
+    // Where the server aims: by stance, above water, a creature's trunk as posed (shared/anim/aim-point.ts).
+    const kind = r.kind[j]!, st = this.st, tick = f.session.shown, x = r.x[j]!, z = r.z[j]!;
+    st.unpack(r.anim[j]!, r.cue[j]!);
+    st.seed = bodySeed(e);
+    const size = r.grown[j] !== 0 ? youngScale(reg.birthScale[kind]!, r.span[j]!, r.grown[j]!, tick) : 1;
+    aimPoint(reg, f.scene.characters.anims[kind] ?? null, kind, st, tick, f.world, x, r.y[j]!, z, (r.yaw[j]! * 65536) / (Math.PI * 2), size, f.world.hf.waterAt(x, z), t);
     this.target = j;
     return true;
   }
@@ -291,7 +298,9 @@ export class MountsLate implements FramePart, MountsHeard {
       }
       m.yaw = wrap(toward(m.yaw, yaw, most));
       m.pitch = toward(m.pitch, pitch, most);
-      if (state === MOUNT_IDLE && m.rows.length <= 1 && Math.abs(wrap(m.yaw - m.rest)) < AT_REST && Math.abs(m.pitch) < AT_REST) this.mounts.delete(ref);
+      // A row still to come keeps it: one that begins firing past the tick shown is drawn when that tick is reached.
+      const waiting = m.rows.length > (row ? 1 : 0);
+      if (state === MOUNT_IDLE && !waiting && Math.abs(wrap(m.yaw - m.rest)) < AT_REST && Math.abs(m.pitch) < AT_REST) this.mounts.delete(ref);
     }
   }
 

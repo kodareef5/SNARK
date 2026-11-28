@@ -21,7 +21,10 @@ import { MOUNT_ROWS, writeMountRow, writeMountsHead, writeOwnMount } from "../sh
 import { OWN_MOUNT, S_MOUNTS } from "../shared/net/protocol.ts";
 import { YAW_UNITS } from "../shared/coords.ts";
 import { F_ALIVE } from "../shared/sim/entities.ts";
-import { MODE_SWIM, stanceEye, stanceHeight } from "../shared/sim/character.ts";
+import { stanceEye } from "../shared/sim/character.ts";
+import { AIM_SHARE, aimPoint } from "../shared/anim/aim-point.ts";
+import { AnimState, bodySeed } from "../shared/anim/pose.ts";
+import { youngScale } from "../shared/sim/breeding.ts";
 import { HIT_NONE, castWorld } from "../shared/world/ray.ts";
 import type { Combat } from "./combat.ts";
 import type { Devices } from "./devices.ts";
@@ -47,6 +50,14 @@ const CHALLENGE = 1.25;
 /** Targets a mount remembers it could not see, and for how many ticks. */
 const BLIND = 4;
 const BLIND_TICKS = 90;
+/** Rounds in flight a mount remembers it could not see, for how many ticks, and the looks for them a tick allows. */
+const HIDDEN_ROUNDS = 2;
+const HIDDEN_TICKS = 6;
+const INTERCEPT_LOOKS = 4;
+/** Mounts judged again against the hard limit in a tick, after a removal; the rest wait for the next. */
+const JUDGED_MOST = 64;
+/** Metres a target unseen moves before it is looked at again. */
+const BLIND_MOVE = 1;
 /** Candidates a mount keeps between picks. */
 const CANDIDATES = 4;
 /** Shots in a row that end this short of the target drop it. */
@@ -64,10 +75,8 @@ const OWN_TICKS = 8;
 const EMPTY_RETRY = 30;
 /** Ticks between the times a firing mount's record is marked to be saved. */
 const SAVE_TICKS = 30;
-/** A round is aimed this share of the way up a body as posed. */
-const MIDDLE = 0.6;
-/** A swimmer is aimed at least this far above the water, and this far below its top. */
-const ABOVE_WATER = 0.15;
+/** Bodies whose aim point a tick remembers, by entity index: a power of two. */
+const AIMED = 64;
 /** Metres a placement's rays look out for a field of fire. */
 const SEE_OUT = 4;
 /** Ranges as ARK's low, medium and high, in metres. */
@@ -266,6 +275,7 @@ export class Mounts {
   private castsLeft = 0;
   /** Sight checks picks may make this tick: a budget apart from the shots'. */
   private sightsLeft = 0;
+  private interceptsLeft = 0;
   private turnAt = 0;
   private offersLeft = 0;
   private rate256 = 256;
@@ -544,6 +554,7 @@ export class Mounts {
     if ((tick & 63) === 0 && this.told.size > 0) this.forget();
     this.castsLeft = Math.max(0, Math.floor(this.tuning.castsPerTick));
     this.sightsLeft = this.castsLeft;
+    this.interceptsLeft = INTERCEPT_LOOKS;
     this.offersLeft = OFFERS_MOST;
     if (this.byId.size === 0) return;
     if (this.tuning.intercepts) this.ctx.projectiles.eachExplosive(this.explosive);
@@ -852,7 +863,7 @@ export class Mounts {
     void ents;
   }
 
-  /** Remembers that `s` could not see `e`, so it is not offered again for a while. */
+  /** Remembers that `s` could not see `e`, so it is not offered again for a while, or until it moves. */
   private blind(s: number, e: number, gen: number, tick: number): void {
     const base = s * BLIND;
     let at = 0;
@@ -863,9 +874,12 @@ export class Mounts {
       }
       if (this.blindUntil[base + k]! < this.blindUntil[base + at]!) at = k;
     }
+    const ents = this.ctx.world.ents;
     this.blindE[base + at] = e;
     this.blindGen[base + at] = gen;
     this.blindUntil[base + at] = tick + BLIND_TICKS;
+    this.blindX[base + at] = ents.x[e]!;
+    this.blindZ[base + at] = ents.z[e]!;
     this.blinds[s] = 1;
   }
 
@@ -876,7 +890,11 @@ export class Mounts {
     for (let k = 0; k < BLIND; k++) {
       if (this.blindUntil[base + k]! < tick) continue;
       any = true;
-      if (this.blindE[base + k] === e && this.blindGen[base + k] === gen) return true;
+      if (this.blindE[base + k] !== e || this.blindGen[base + k] !== gen) continue;
+      // Moved, it may be in the open: looked at again.
+      const ents = this.ctx.world.ents, dx = ents.x[e]! - this.blindX[base + k]!, dz = ents.z[e]! - this.blindZ[base + k]!;
+      if (dx * dx + dz * dz <= BLIND_MOVE * BLIND_MOVE) return true;
+      this.blindUntil[base + k] = 0;
     }
     if (!any) this.blinds[s] = 0;
     return false;
@@ -922,29 +940,47 @@ export class Mounts {
     return castWorld(this.ctx.world, this.o3[0]!, this.o3[1]!, this.o3[2]!, this.dir[0]!, this.dir[1]!, this.dir[2]!, t) === HIT_NONE;
   }
 
-  /**
-   * The height a round is aimed at on body `e`, as it is posed now: low on a survivor lying prone, and for one swimming,
-   * above the water line while still within it.
-   */
+  /** The height a body is judged in reach at: cheap, by its eye as posed or its rig's middle. */
   private middle(e: number): number {
-    const { world } = this.ctx, ents = world.ents, kind = ents.kind[e]!, move = world.reg.move[kind];
-    const y = ents.y[e]!;
-    // A survivor is aimed by its eye as posed: lying, its body is far lower than the height it keeps clear.
-    const human = this.human[kind] === 1 && !!move;
-    const tall = human ? stanceHeight(move!, ents.stance[e]!) : world.reg.bodyHeight[kind]!;
-    const at = y + (human ? stanceEye(move!, ents.stance[e]!) : tall) * MIDDLE;
-    if (ents.mode[e] !== MODE_SWIM) return at;
-    const top = y + tall - ABOVE_WATER;
-    return Math.max(at, Math.min(top, world.hf.waterAt(ents.x[e]!, ents.z[e]!) + ABOVE_WATER));
+    const { world } = this.ctx, ents = world.ents, kind = ents.kind[e]!, move = world.reg.move[kind], y = ents.y[e]!;
+    if (this.human[kind] === 1 && move) return y + stanceEye(move, ents.stance[e]!) * AIM_SHARE;
+    const rig = world.anims[kind]?.rig;
+    return y + (rig ? rig.mid : world.reg.bodyHeight[kind]! * AIM_SHARE);
   }
+
+  /** Where a round is aimed at body `e` as posed now (shared/anim/aim-point.ts), into `p3`, once a tick a body. */
+  private aimPointOf(e: number): void {
+    const { world } = this.ctx, ents = world.ents, tick = world.tick, p = this.p3, slot = e & (AIMED - 1);
+    if (this.aimedE[slot] === e && this.aimedTick[slot] === tick && this.aimedGen[slot] === ents.gen[e]) {
+      p[0] = this.aimed[slot * 3]!;
+      p[1] = this.aimed[slot * 3 + 1]!;
+      p[2] = this.aimed[slot * 3 + 2]!;
+      return;
+    }
+    const kind = ents.kind[e]!, st = this.st, x = ents.x[e]!, z = ents.z[e]!;
+    st.unpack(ents.anim[e]!, ents.cue[e]!);
+    st.seed = bodySeed(e);
+    const size = ents.grown[e] !== 0 ? youngScale(world.reg.birthScale[kind]!, ents.span[e]!, ents.grown[e]!, tick) : 1;
+    aimPoint(world.reg, world.anims[kind] ?? null, kind, st, tick, world, x, ents.y[e]!, z, ents.yaw[e]!, size, world.hf.waterAt(x, z), p);
+    this.aimedE[slot] = e;
+    this.aimedTick[slot] = tick;
+    this.aimedGen[slot] = ents.gen[e]!;
+    this.aimed[slot * 3] = p[0]!;
+    this.aimed[slot * 3 + 1] = p[1]!;
+    this.aimed[slot * 3 + 2] = p[2]!;
+  }
+
+  private readonly st = new AnimState();
+  private readonly aimed = new Float64Array(AIMED * 3);
+  private readonly aimedE = new Int32Array(AIMED).fill(-1);
+  private readonly aimedTick = new Int32Array(AIMED);
+  private readonly aimedGen = new Uint16Array(AIMED);
 
   /** Sets `o3` to the muzzle and `dir` to the unit way to the target's middle (led, for a bolt). Returns the metres. */
   private aimAt(s: number, e: number, led: boolean): number {
     const ents = this.ctx.world.ents;
     const p = this.p3, o = this.o3, d = this.dir;
-    p[0] = ents.x[e]!;
-    p[1] = this.middle(e);
-    p[2] = ents.z[e]!;
+    this.aimPointOf(e);
     o[0] = this.px[s]!;
     o[1] = this.py[s]!;
     o[2] = this.pz[s]!;
@@ -1102,7 +1138,7 @@ export class Mounts {
   // ---- Rockets and grenades.
 
   private readonly explosive = (handle: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, team: number): void => {
-    if (this.castsLeft <= 0) return;
+    if (this.castsLeft <= 0 || this.interceptsLeft <= 0) return;
     const cell = this.cellOf(x, z);
     if (this.cellCount[cell] === 0 || (team !== 0 && this.cellTeam[cell] === team)) return;
     // As with bodies: on PvE no tribe's round is any other tribe's to shoot down.
@@ -1118,14 +1154,19 @@ export class Mounts {
       const cx = vy * dz - vz * dy, cy = vz * dx - vx * dz, cz = vx * dy - vy * dx;
       if (Math.sqrt(cx * cx + cy * cy + cz * cz) / d2 > this.turn[s]!) continue;
       if (this.ammo[s]! < this.rounds[s]! && !this.pull(s)) continue;
+      const tick = this.ctx.world.tick;
+      if (this.rocketHidden(s, handle, tick)) continue;
       const d = Math.sqrt(d2);
-      this.castsLeft--;
+      // Looking for a round is on a small budget of its own; only a round shot down is a shot.
+      this.interceptsLeft--;
       this.casts++;
       const ox = this.px[s]!, oy = this.py[s]! + this.up[s]!, oz = this.pz[s]!;
       if (castWorld(this.ctx.world, ox, oy, oz, dx / d, dy / d, dz / d, d) !== HIT_NONE) {
-        if (this.castsLeft <= 0) return;
+        this.hideRocket(s, handle, tick);
+        if (this.interceptsLeft <= 0) return;
         continue;
       }
+      this.castsLeft--;
       this.ammo[s] = this.ammo[s]! - this.rounds[s]!;
       this.keep(s, this.ctx.world.tick);
       this.touchOwn(s);
@@ -1135,6 +1176,19 @@ export class Mounts {
       return;
     }
   };
+
+  /** Whether `s` found round `handle` hidden lately. */
+  private rocketHidden(s: number, handle: number, tick: number): boolean {
+    for (let k = 0; k < HIDDEN_ROUNDS; k++) if (this.hiddenRound[s * HIDDEN_ROUNDS + k] === handle && this.hiddenUntil[s * HIDDEN_ROUNDS + k]! >= tick) return true;
+    return false;
+  }
+
+  private hideRocket(s: number, handle: number, tick: number): void {
+    let at = 0;
+    for (let k = 1; k < HIDDEN_ROUNDS; k++) if (this.hiddenUntil[s * HIDDEN_ROUNDS + k]! < this.hiddenUntil[s * HIDDEN_ROUNDS + at]!) at = k;
+    this.hiddenRound[s * HIDDEN_ROUNDS + at] = handle;
+    this.hiddenUntil[s * HIDDEN_ROUNDS + at] = tick + HIDDEN_TICKS;
+  }
 
   // ---- Rows.
 
@@ -1320,6 +1374,10 @@ export class Mounts {
   private blindE = new Int32Array(0);
   private blindGen = new Uint16Array(0);
   private blindUntil = new Int32Array(0);
+  private blindX = new Float32Array(0);
+  private hiddenRound = new Int32Array(0);
+  private hiddenUntil = new Int32Array(0);
+  private blindZ = new Float32Array(0);
   /** 1 for a mount with species or level rules. */
   private picky = new Uint8Array(0);
 
@@ -1406,15 +1464,19 @@ export class Mounts {
     const seeds = this.limitSeeds;
     this.limitDirty.clear();
     const queued = new Set(work);
+    let judged = 0;
     for (let i = 0; i < work.length; i++) {
-      const s = work[i]!, pid = this.recs[s]!.pid;
+      const s = work[i]!, pid = this.recs[s]!.pid, seed = seeds.has(s);
+      // A long cascade is spread over ticks, oldest first; a mount just come is judged at once.
+      if (!seed && judged >= JUDGED_MOST) {
+        for (let k = i; k < work.length; k++) this.limitDirty.add(work[k]!);
+        return;
+      }
+      if (!seed) judged++;
+      seeds.delete(s);
       let over = false;
       if (on) {
-        let n = 0;
-        this.within(this.px[s]!, this.pz[s]!, range, (k) => {
-          if (k !== s && this.recs[k]!.pid < pid && (this.flags[k]! & F_LIMITED) === 0) n++;
-        });
-        over = n >= t.limit;
+        over = this.olderFiring(s, pid, range, t.limit) >= t.limit;
       }
       const was = (this.flags[s]! & F_LIMITED) !== 0;
       if (over !== was) {
@@ -1425,17 +1487,38 @@ export class Mounts {
           this.idle(s);
         } else this.place(s);
       }
-      if (!on || (over === was && !seeds.has(s))) continue;
-      // The newer near it count it, or no longer do.
+      if (!on || (over === was && !(seed && !over))) continue;
+      // The newer near it count one more that fires, or one fewer: only those whose state that could turn are judged.
+      const fewer = over;
       this.within(this.px[s]!, this.pz[s]!, range, (k) => {
-        if (queued.has(k) || this.recs[k]!.pid < pid) return;
+        if (queued.has(k) || this.recs[k]!.pid < pid || ((this.flags[k]! & F_LIMITED) !== 0) !== fewer) return;
         queued.add(k);
         let at = work.length;
         while (at > i + 1 && this.recs[work[at - 1]!]!.pid > this.recs[k]!.pid) at--;
         work.splice(at, 0, k);
       });
     }
-    seeds.clear();
+  }
+
+  /** Mounts older than `pid` that fire within `range` of `s`, counted up to `most`. */
+  private olderFiring(s: number, pid: number, range: number, most: number): number {
+    const x = this.px[s]!, z = this.pz[s]!, r2 = range * range;
+    const x0 = Math.max(0, Math.floor((x - range) / MOUNT_CELL)), x1 = Math.min(this.cellsX - 1, Math.floor((x + range) / MOUNT_CELL));
+    const z0 = Math.max(0, Math.floor((z - range) / MOUNT_CELL)), z1 = Math.min(this.cellsZ - 1, Math.floor((z + range) / MOUNT_CELL));
+    let n = 0;
+    for (let cz = z0; cz <= z1; cz++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        const list = this.standList[cz * this.cellsX + cx];
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const k = list[i]!;
+          if (k === s || (this.flags[k]! & F_LIMITED) !== 0 || this.recs[k]!.pid >= pid) continue;
+          const dx = this.px[k]! - x, dz = this.pz[k]! - z;
+          if (dx * dx + dz * dz <= r2 && ++n >= most) return n;
+        }
+      }
+    }
+    return n;
   }
 
   private readonly byAge = (a: number, b: number): number => this.recs[a]!.pid - this.recs[b]!.pid;
@@ -1450,12 +1533,13 @@ export class Mounts {
     this.limitSeeds.add(s);
   }
 
-  /** A mount goes: the newer near it are judged again. */
+  /** A mount goes: the newer held near it are judged again. */
   private limitLeft(s: number): void {
     if (!(this.tuning.hardLimit && this.tuning.limit > 0) || (this.flags[s]! & F_LIMITED) !== 0) return;
+    // The newer near it count one fewer that fires: only those held may now fire.
     const pid = this.recs[s]!.pid;
     this.within(this.px[s]!, this.pz[s]!, this.tuning.limitRange, (k) => {
-      if (k !== s && this.recs[k]!.pid > pid) this.limitDirty.add(k);
+      if (k !== s && this.recs[k]!.pid > pid && (this.flags[k]! & F_LIMITED) !== 0) this.limitDirty.add(k);
     });
   }
 
@@ -1593,6 +1677,10 @@ export class Mounts {
     this.blindE = wide(this.blindE, BLIND);
     this.blindGen = wide(this.blindGen, BLIND);
     this.blindUntil = wide(this.blindUntil, BLIND);
+    this.blindX = wide(this.blindX, BLIND);
+    this.hiddenRound = wide(this.hiddenRound, HIDDEN_ROUNDS);
+    this.hiddenUntil = wide(this.hiddenUntil, HIDDEN_ROUNDS);
+    this.blindZ = wide(this.blindZ, BLIND);
     this.picky = wide(this.picky);
     this.marks = wide(this.marks);
     const was = this.cap;

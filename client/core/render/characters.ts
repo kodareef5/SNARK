@@ -467,7 +467,7 @@ export class Characters {
   private readonly creatures: (Creature | null)[];
   private groundWorld: CollisionWorld | null = null;
   /** What each kind of creature plays, by content index, which its dead are posed by too; and the kinds whose clips have not come. */
-  private readonly anims: (CreatureAnim | null)[];
+  readonly anims: (CreatureAnim | null)[];
   private readonly waiting: number[];
   private readonly rigs: readonly PackRig[];
   /** Per content index. */
