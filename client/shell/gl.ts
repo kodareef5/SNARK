@@ -861,13 +861,26 @@ export class GlRenderer {
 
   /**
    * Begins `tier`'s programs before its first frame and draws each warm as it links (warmStep), between the page's
-   * tasks. Done once none is left, or once a frame has been drawn, which draws the rest a frame at a time.
+   * tasks. Done once those the first frame waits for are drawn (WarmDraw.early), or once a frame has been drawn. The
+   * rest are in line behind them and go on being drawn until the first frame: the page spends seconds fetching its map
+   * then, and a program drawn warm in that time is one play does not stall for. A frame of play draws one of what is
+   * still left, and on an iPhone each of those took 0.2 to 0.8 s of its first seconds (frame.md, frame-18).
    */
   prewarm(tier: Tier): Promise<void> {
     if (!this.warmOn) return Promise.resolve();
     this.warmTier(tier, false, true);
+    const early = new Set(this.warming);
+    this.warmTier(tier);
     return new Promise((done) => {
-      const step = (): void => void (this.serial > 0 || this.warmStep(WARM_BEFORE) ? done() : setTimeout(step, 4));
+      let waited = false;
+      const step = (): void => {
+        const none = this.serial > 0 || this.warmStep(WARM_BEFORE);
+        if (!waited && (this.serial > 0 || !this.warming.some((job) => early.has(job)))) {
+          waited = true;
+          done();
+        }
+        if (!none) setTimeout(step, 4);
+      };
       step();
     });
   }
