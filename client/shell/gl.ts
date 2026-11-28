@@ -169,7 +169,8 @@ export class GlRenderer {
    * canvasaa0, canvasdepth0: the canvas without its own 4x samples, or depth. samples1: the light target with no
    * multisampling. fmt11: the light target as R11F_G11F_B10F, half the bytes. depthfirst: the scene's depth discarded
    * before the resolve, not after. finishhalf: the finish drawn into a quarter of the canvas (the picture is wrong).
-   * aniso1, aniso4: texture filtering held to 1x or 4x.
+   * aniso1, aniso4: texture filtering held to 1x or 4x. plain: every scene program writes one flat colour and nothing
+   * else, so a frame costs only its triangles, its pixels' fill and the finish.
    */
   static probes: ReadonlySet<string> = new Set();
   /** The most anisotropy the card filters with, 0 for none: asked once, since asking waits for the card. */
@@ -838,7 +839,9 @@ export class GlRenderer {
 
   /** Program `n` of the frame's tier, begun the first time it is asked for. */
   private program(n: number, light = this.light > 0, tier = this.warmed!): Program {
-    const text = Object.values(PROGRAMS)[n]!(tier, this.format, this.shadowLookup === "hard", light);
+    let text = Object.values(PROGRAMS)[n]!(tier, this.format, this.shadowLookup === "hard", light);
+    const name = Object.keys(PROGRAMS)[n]!;
+    if (GlRenderer.probes.has("plain") && !/^(finish|bloom|depth|mirage)/.test(name) && text.fragment.includes("out vec4 o;")) text = { ...text, fragment: text.fragment.replace("void main() {", "void main() {\n  o = vec4(0.3, 0.35, 0.4, 1.0);\n  return;\n") };
     const key = n + text.defines + text.vertex + text.fragment;
     const made = this.linked.get(key) ?? this.linked.set(key, this.link(text, UNIFORMS[n]!, Object.keys(PROGRAMS)[n] + (light ? "" : " unlit"))).get(key)!;
     return light === this.light > 0 && tier === this.warmed ? (this.made[n] = made) : made;
