@@ -11,7 +11,7 @@ import type { Character, Part, Story } from "../../shared/cast/state.ts";
 import { Rng } from "../../shared/rng.ts";
 import { CRUISE, keys, navigable, route, SEA_CRUISE, seaKeys, seaRoute, type CarState } from "./drive.ts";
 import { airGoal, CLEAR_M, cruiseAlt, LAP_POINTS, lapPoint, padNear, type AirState, type Craft, type Flight, type FlyHow } from "./fly.ts";
-import type { CarrierGoal } from "../air-carrier.ts";
+import type { CarrierGoal } from "../../shared/sim/autopilot.ts";
 import { everyday, RESCUE, type Cast, type Stage } from "./engine.ts";
 import { GROUND_CLASS } from "../../shared/world/vehicle-surface.ts";
 import { gunfight, gunfire, type Foe } from "./gunfire.ts";
@@ -221,7 +221,7 @@ export interface CastBoat {
   ashore(car: number): { x: number; z: number } | null;
 }
 
-/** A helicopter as its pilot meets it (server/urban.ts's pilots, server/air-carrier.ts's autopilot). */
+/** A helicopter as its pilot meets it (server/urban.ts's pilots, shared/sim/autopilot.ts's autopilot). */
 export interface CastAir {
   /** Where it is and how it moves; null once it is gone. */
   state(car: number): AirState | null;

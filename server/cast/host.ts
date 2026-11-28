@@ -55,7 +55,7 @@ import { F_ALIVE, F_AWAKE, F_GROUNDED, F_PLAYER, F_PROP, GEAR_HELD } from "../..
 import type { HelicopterInput } from "../../shared/sim/helicopter.ts";
 import { isBoatVehicle, isRotorVehicle, type BoatVehicleDefinition } from "../../shared/sim/vehicle.ts";
 import { vehiclePoint, type VehicleFrame } from "../../shared/sim/vehicle-frame.ts";
-import { autopilot, type CarrierGoal } from "../air-carrier.ts";
+import { autopilot, type CarrierGoal } from "../../shared/sim/autopilot.ts";
 import type { Bodies, Revision, RevisedKind } from "../../shared/people/doc.ts";
 import { W_GUN } from "../../shared/sim/weapon.ts";
 import { groundUnder } from "../../shared/world/collide.ts";

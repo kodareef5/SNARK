@@ -13,7 +13,7 @@ import type { Body } from "../shared/sim/character.ts";
 import type { HelicopterInput } from "../shared/sim/helicopter.ts";
 import { AIR_CARRIER_ART, AIR_TRAILER_ART as T, SURVEY_DRONE_ART } from "../content/vehicles/air-freight-art.ts";
 import { AIR_CARRIER_LOAD } from "../content/vehicles/air-freight.ts";
-import { autopilot, type CarrierGoal } from "./air-carrier.ts";
+import { autopilot, type CarrierGoal } from "../shared/sim/autopilot.ts";
 import { CargoSpace, angle, framePoint, hitchedPose, isTrailer, offset, type Frame } from "./air-cargo-space.ts";
 import { AirFlights, type AirFlightContext } from "./air-flight.ts";
 import type { Client } from "./game.ts";

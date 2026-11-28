@@ -499,7 +499,7 @@ export class Agent implements ToolHost {
     if (a.id === undefined && !at) throw new Bad("give x and z, lat and lon, or an id");
     const reg = this.session.registry;
     const flown = this.session.driving >= 0 ? reg.vehicle[this.session.bodyKind]?.movement : undefined;
-    if (flown === "rotor" || flown === "jet") return Promise.resolve(refused(`flying a ${flown === "jet" ? "jet" : "helicopter"} is not one of your ways yet: land it and mount with off`));
+    if (flown === "jet") return Promise.resolve(refused("flying a jet is not one of your ways yet: land it and mount with off"));
     let target = a.id !== undefined ? this.target(a) : c.place(at![0], at![1]);
     this.idle();
     // A floor, a slab or a foundation is gone onto, not up to.

@@ -1,7 +1,8 @@
-// The freight carrier's autopilot: from where it should be to the cyclic, collective and pedals of the rotor model.
-import type { Body } from "../shared/sim/character.ts";
-import type { HelicopterInput } from "../shared/sim/helicopter.ts";
-import type { HelicopterSpec } from "../shared/sim/vehicle.ts";
+// A helicopter's autopilot: from where it should be to the cyclic, collective and pedals of the rotor model. The freight
+// carrier, Cast's pilots and the agent fly by it.
+import type { Body } from "./character.ts";
+import type { HelicopterInput } from "./helicopter.ts";
+import type { HelicopterSpec } from "./vehicle.ts";
 
 /** Where the carrier should be, how it should face, and how the place itself is moving. */
 export interface CarrierGoal { x: number; y: number; z: number; yaw: number; vx: number; vz: number; speed: number; precise: boolean }
