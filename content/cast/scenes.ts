@@ -153,7 +153,7 @@ export const SCENES: Scene[] = [
         { option: "workout", w: 1, if: { bold: 0.55 } }, { option: "phone", w: 2 }, { option: "think", w: 1, if: { calm: 0.7 } },
       ],
     },
-    tags: ["crowd", "calm"], needs: ["walk", "emote", "speech"], weight: 1, hours: [[9, 19]], cooldown: 1800, most: 900,
+    tags: ["crowd", "calm"], needs: ["walk", "emote", "speech"], weight: 1, hours: [[9, 19]], cooldown: 1800, most: 900, idle: true,
   },
   {
     id: "cast:street_crowd", name: "People about", about: "Passers-by about a stretch of street: on a phone, chatting, waiting for someone, looking in a window; at night some dance and laugh. Each does a few things and moves on.",
@@ -174,7 +174,29 @@ export const SCENES: Scene[] = [
     },
     choices: { vibe: ["day", "night", "shopping"], doing: ["phone", "chat", "wait", "browse"] },
     each: { doing: [{ option: "phone", w: 3 }, { option: "chat", w: 3, if: { social: 0.45 } }, { option: "wait", w: 2 }, { option: "browse", w: 2 }] },
-    tags: ["crowd", "calm", "social"], needs: ["walk", "emote"], weight: 1, cooldown: 120, most: 600,
+    tags: ["crowd", "calm", "social"], needs: ["walk", "emote"], weight: 1, cooldown: 120, most: 600, idle: true,
+  },
+  // What a person does between things: someone walking on from a scene joins the idlers at a spot near, or starts them.
+  {
+    id: "cast:loiter", name: "Passing time", about: "People with nowhere to be just now: one sits on a bench, one leans on a wall with a phone, one waits for someone and checks the time, one watches the street. Others join, and each goes on to the next thing.",
+    roles: [{ role: "idlers", archetypes: [...FOLK, "cast:beachgoer", "cast:jogger"], count: [1, 6] }],
+    place: { tags: ["bench", "corner", "storefront", "sidewalk", "plaza", "park", "beach"] },
+    script: {
+      idlers: [
+        { do: "goto", to: "slot", pace: "stroll" },
+        { do: "emote", emote: "sit", s: [30, 90], when: { doing: "sit" } },
+        { do: "emote", emote: "phone", s: [20, 60], when: { doing: "phone" } },
+        { do: "emote", emote: "check_wrist", when: { doing: "wait" } }, { do: "emote", emote: "cross_arms", s: [15, 40], when: { doing: "wait" } },
+        { do: "emote", emote: "fold_arms", s: [20, 50], when: { doing: "lean" } },
+        { do: "emote", emote: "stretch", when: { doing: "watch" } }, { do: "face", to: "player", when: { doing: "watch" } }, { do: "wait", s: [10, 25], when: { doing: "watch" } },
+        { do: "wait", s: [4, 12] },
+        { do: "again", from: 1, times: [1, 3] },
+        { do: "leave", pace: "stroll" },
+      ],
+    },
+    choices: { doing: ["sit", "phone", "wait", "lean", "watch"] },
+    each: { doing: [{ option: "sit", w: 3 }, { option: "phone", w: 3 }, { option: "wait", w: 2, if: { social: 0.4 } }, { option: "lean", w: 2 }, { option: "watch", w: 1, if: { calm: 0.5 } }] },
+    tags: ["calm"], needs: ["walk", "emote"], weight: 1, cooldown: 0, most: 900, idle: true,
   },
   {
     id: "cast:flash_mob", name: "Flash mob", about: "Strangers drift into a plaza, then all at once break into the same dance, cheer, and scatter.",
@@ -264,7 +286,24 @@ export const SCENES: Scene[] = [
   },
   backup("red", "cast:gang_red"),
   backup("teal", "cast:gang_teal"),
+  crew("red", "cast:gang_red"),
+  crew("teal", "cast:gang_teal"),
 ];
+
+/** A crew's people passing time on a corner: others of the crew join, a rival crew's do not, and police watch. */
+function crew(name: string, gang: string): Scene {
+  return {
+    id: `cast:crew_${name}`, name: `On the corner (${name})`, about: "A few of a crew hang on their corner: lean on a wall, watch the street, talk low, look hard at anyone of the other crew who walks by.",
+    roles: [{ role: "crew", archetypes: [gang], count: [1, 3] }], place: { tags: ["corner", "storefront", "sidewalk", "parking"] },
+    script: {
+      crew: [
+        { do: "goto", to: "slot", pace: "walk" }, { do: "emote", emote: "fold_arms", s: [20, 50] }, { do: "face", to: "player" },
+        { do: "emote", emote: "talk", s: [8, 20] }, { do: "wait", s: [5, 15] }, { do: "again", from: 1, times: [1, 3] }, { do: "leave", pace: "walk" },
+      ],
+    },
+    tags: ["calm", "social"], needs: ["walk", "emote"], weight: 0.3, cooldown: 0, most: 900, idle: true,
+  };
+}
 
 /** Two of a gang come when one of theirs calls: they square up to the player, warn it, and at hostility 2 may go for it. */
 function backup(name: string, gang: string): Scene {
@@ -349,6 +388,9 @@ export const REACTIONS: ReactionTable[] = [
       { on: "danger", do: "flee", line: "flee" },
       { on: "talk", do: "say", line: "talk" },
       { on: "wave", do: "wave" },
+      // The vendors look after their own: a friend of theirs is greeted, one who wronged them is told to go.
+      { on: "near", standing: 2, do: "wave", line: "greet" },
+      { on: "near", standing: -2, do: "say", line: "refuse" },
       { on: "near", menace: 2, do: "say", line: "wary" },
       { on: "near", do: "say", line: "sell", chance: 0.4 },
       { on: "near", do: "glance" },
@@ -364,7 +406,11 @@ export const REACTIONS: ReactionTable[] = [
       // A fight seen: an officer goes for whoever started it, or stands over it and clears the area.
       { on: "fight", do: "fight", line: "clear" },
       { on: "danger", do: "fight" },
-      // A known menace near, or one who will not let the officer be: it keeps an eye on it.
+      // One the police distrust, a known menace near, or one who will not let the officer be: it keeps an eye on it. One
+      // they think well of gets a nod.
+      { on: "near", standing: -2, do: "watch", line: "eye" },
+      { on: "stare", standing: -2, do: "watch", line: "eye" },
+      { on: "near", standing: 2, do: "wave", chance: 0.5 },
       { on: "near", menace: 2, do: "watch", line: "eye" },
       { on: "stare", menace: 2, do: "watch", line: "eye" },
       { on: "harassed", do: "watch", line: "warn" },
@@ -386,6 +432,12 @@ export const REACTIONS: ReactionTable[] = [
       { on: "fight", do: "flee" },
       { on: "danger", if: { bold: 0.8 }, do: "fight" },
       { on: "danger", do: "flee" },
+      // A crew waves through one it thinks well of, and warns off one who wronged it.
+      { on: "near", standing: 2, do: "wave", line: "approve", chance: 0.5 },
+      { on: "near", standing: 2, do: "wave" },
+      { on: "stare", standing: 2, do: "wave" },
+      { on: "near", standing: -2, do: "say", line: "warn" },
+      { on: "stare", standing: -2, do: "say", line: "warn" },
       // A player with a name for trouble earns a nod; one who keeps on gets the crew called, or a fight from the boldest.
       { on: "near", menace: 3, do: "say", line: "approve", chance: 0.5 },
       { on: "stare", menace: 3, do: "say", line: "approve" },

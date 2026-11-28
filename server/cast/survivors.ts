@@ -9,7 +9,7 @@ import type { Pins } from "../pins.ts";
 import { part, type EntityRecord, type Records } from "../records.ts";
 import { moved, saved } from "../saved.ts";
 import type { ServerWorld } from "../world.ts";
-import { DUE_MOST, freshMemory, MENACE_MOST, SEEN_MOST, VARS_MOST, type CastMemory, type CastSurvivors, type FollowUp } from "./memory.ts";
+import { DUE_MOST, FACTIONS_MOST, freshMemory, MENACE_MOST, SEEN_MOST, STANDING_MOST, VARS_MOST, type CastMemory, type CastSurvivors, type FollowUp } from "./memory.ts";
 
 export const CAST_MEMORY = part<CastMemory>(freshMemory);
 /** Bytes of one survivor's memory a save holds at most, and characters of a follow-up's slot. */
@@ -21,7 +21,7 @@ saved({
   name: "cast_memory",
   has: (rec) => {
     const m = rec.part(CAST_MEMORY);
-    return !!m && (m.due.length > 0 || m.luck.by !== 0 || m.menace.v > 0 || Object.keys(m.vars).length > 0 || Object.keys(m.seen).length > 0);
+    return !!m && (m.due.length > 0 || m.luck.by !== 0 || m.menace.v > 0 || Object.keys(m.vars).length > 0 || Object.keys(m.seen).length > 0 || Object.keys(m.standing).length > 0);
   },
   write(rec, w) {
     w.string(JSON.stringify(rec.part(CAST_MEMORY)));
@@ -70,6 +70,7 @@ export function memoryOf(raw: unknown): CastMemory {
   if (typeof l.by === "number" && typeof l.until === "number") out.luck = { by: l.by, until: l.until };
   const mn = obj(o.menace);
   if (typeof mn.v === "number" && Number.isFinite(mn.v) && typeof mn.t === "number") out.menace = { v: Math.min(MENACE_MOST, Math.max(0, mn.v)), t: mn.t };
+  for (const [k, v] of Object.entries(obj(o.standing)).slice(0, FACTIONS_MOST)) if (typeof v === "number" && Number.isFinite(v) && v !== 0) out.standing[k] = Math.min(STANDING_MOST, Math.max(-STANDING_MOST, v));
   return out;
 }
 

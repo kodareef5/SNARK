@@ -24,15 +24,19 @@ export interface CastMemory {
   luck: { by: number; until: number };
   /** How much of a menace to Cast's people it has been: `v` as of world tick `t`, halving every few hours after. */
   menace: { v: number; t: number };
+  /** What each faction thinks of it, by faction id: -STANDING_MOST to STANDING_MOST, 0 where not given. */
+  standing: Record<string, number>;
 }
 
 /** Kept at most: the oldest seen scene goes first, and a follow-up past this many is not made. */
 export const SEEN_MOST = 200, VARS_MOST = 100, DUE_MOST = 20;
 /** Seconds a survivor's menace takes to halve, and the most it goes to. */
 export const MENACE_HALF_S = 3 * 3600, MENACE_MOST = 20;
+/** A faction's standing of a survivor goes no further than this either way; factions kept at most. */
+export const STANDING_MOST = 10, FACTIONS_MOST = 32;
 
 export function freshMemory(): CastMemory {
-  return { vars: {}, seen: {}, due: [], luck: { by: 0, until: 0 }, menace: { v: 0, t: 0 } };
+  return { vars: {}, seen: {}, due: [], luck: { by: 0, until: 0 }, menace: { v: 0, t: 0 }, standing: {} };
 }
 
 /** Its luck now, 0 once it has run out. */
@@ -52,8 +56,9 @@ export function addMenace(m: CastMemory, by: number, tick: number, rate: number)
   return m.menace.v;
 }
 
-/** A var as a condition reads it: luck and menace are their own; the rest as set. */
+/** A var as a condition reads it: luck, menace and `standing:<faction>` are their own; the rest as set. */
 export function varOf(m: CastMemory, name: string, tick: number): string | number | undefined {
+  if (name.startsWith("standing:")) return m.standing[name.slice(9)] ?? 0;
   return name === "luck" ? luckNow(m, tick) : name === "menace" ? menaceNow(m, tick, TICK_RATE) : m.vars[name];
 }
 

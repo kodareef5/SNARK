@@ -111,7 +111,7 @@ export function castAct(host: Host, body: unknown, by: Actor = PAGE_ACTOR): stri
     const s = typeof b.story === "string" ? cast.stories.get(b.story) : undefined;
     if (!s) return "no such story";
     if (s.phase === "done") return "";
-    cast.finish(s, host.world.tick);
+    cast.finish(s, host.world.tick, true);
     ch.saved.dirty = true;
     host.acts.write(by, `retired Cast's story ${s.id} (${cast.scenes.get(s.scene)?.name ?? s.scene})`);
     return "";

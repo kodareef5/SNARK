@@ -84,6 +84,45 @@ export interface BagLine {
 /** Keys of lines a person says: a scene step or a reaction names one, and the archetype (or the scene) has lines for it. */
 export type LineKey = string;
 
+/**
+ * One choice of what a person does next when its part ends, by the hour [from, to) (from above to wraps past midnight)
+ * and by weight: a scene by id, or a scene from the mix of a spot near with one of `tags`, or with neither, home (it
+ * leaves).
+ */
+export interface RoutineEntry {
+  hours: [number, number];
+  w: number;
+  scene?: string;
+  tags?: SpotTag[];
+}
+
+/** How a faction's people take another's: they take part in scenes with friends, glare at the wary, and avoid or clash
+ * with the hostile. */
+export type Stance = "hostile" | "wary" | "friendly";
+export const STANCES: readonly Stance[] = ["hostile", "wary", "friendly"];
+
+/** A side people are on: the police, a crew, the vendors. A player's standing with it rises and falls with what it does
+ * to its people (server/cast/menace.ts). */
+export interface Faction {
+  id: string;
+  name: string;
+  /** How its people take another faction's, by its id; none where not given. */
+  stances?: Record<string, Stance>;
+  /** It takes harm to anyone as harm to it, at half (the police). */
+  guards?: boolean;
+  /** A scene its people and a hostile faction's play when they meet (two crews on one corner). */
+  clash?: string;
+}
+
+/** How one faction takes another's people: the stance of either toward the other, the worse of the two. */
+export function stanceOf(c: Catalogue, a: string | undefined, b: string | undefined): Stance | null {
+  if (!a || !b || a === b) return null;
+  const fa = c.factions?.find((f) => f.id === a), fb = c.factions?.find((f) => f.id === b);
+  const x = fa?.stances?.[b], y = fb?.stances?.[a];
+  for (const s of ["hostile", "wary", "friendly"] as const) if (x === s || y === s) return s;
+  return null;
+}
+
 /** A kind of person. */
 export interface Archetype {
   id: string;
@@ -117,6 +156,10 @@ export interface Archetype {
   wants: string[];
   struggles: string[];
   hopes: string[];
+  /** What one does when its part ends, rather than leave: none, and it leaves as its script says. */
+  routine?: RoutineEntry[];
+  /** The side it is on, of the catalogue's factions. */
+  faction?: string;
   placeholder?: boolean;
 }
 
@@ -127,6 +170,8 @@ export interface Role {
   count: [number, number];
   /** A named person of the people store, by id, who plays the first of it when free. */
   person?: number;
+  /** What one of the people about must be and carry to be taken into it (minted people are not asked). */
+  wants?: { traits?: Partial<Record<keyof Traits, number>>; carries?: Record<string, number> };
 }
 
 /** Where a step goes or looks: the scene's place, a free slot about it, another role (its first, or all of them), the
@@ -365,6 +410,9 @@ export interface Scene {
   hostile?: boolean;
   /** The vehicles a role that drives may come in (a species each); a compact unless given. */
   vehicles?: string[];
+  /** People passing time (idling, a crowd about): one may be taken from it for another scene at any step, and one
+   * whose part ended may join a story of it near. */
+  idle?: boolean;
   placeholder?: boolean;
 }
 
@@ -397,6 +445,8 @@ export interface ReactionRow {
   chance?: number;
   /** Only toward a player known here as a menace of at least this much (server/cast/menace.ts). */
   menace?: number;
+  /** Only toward a player whose standing with its faction is at least this, or at most it where below 0. */
+  standing?: number;
 }
 
 export interface ReactionTable {
@@ -416,6 +466,8 @@ export interface Catalogue {
   exchanges?: Record<string, Exchange>;
   /** Which scenes each kind of place plays at each hour (shared/cast/mixes.ts). */
   mixes?: Mix[];
+  /** The sides people are on, and how each takes the others. */
+  factions?: Faction[];
 }
 
 /** The exchange a person offers: its beat's for its role, else its archetype's; with its id and its scene where it is one's. */
@@ -473,6 +525,27 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
       if (l?.chance !== undefined && !(l.chance > 0 && l.chance <= 1)) out.push(`archetype ${a.id}: its bag's ${l.item} has a chance above 0 and at most 1`);
     }
     for (const [k, r] of Object.entries(a.traits ?? {})) if (!TRAIT_NAMES.includes(k as keyof Traits) || !range(r) || r![1] > 1) out.push(`archetype ${a.id}: trait ${k} wants a range within 0 to 1`);
+    if (a.faction !== undefined && !c.factions?.some((f) => f.id === a.faction)) out.push(`archetype ${a.id}: faction ${a.faction} is not one of the catalogue's`);
+    for (const e of a.routine ?? []) {
+      const at = `archetype ${a.id}: routine`;
+      if (!Array.isArray(e?.hours) || e.hours.length !== 2 || !e.hours.every((h) => typeof h === "number" && h >= 0 && h <= 24)) out.push(`${at}: hours are [from, to) within 0 to 24`);
+      if (!(typeof e?.w === "number" && e.w >= 0)) out.push(`${at}: a weight of at least 0`);
+      if (e?.tags?.some((t) => !SPOT_TAGS.includes(t))) out.push(`${at}: an unknown spot tag`);
+      // A scene with no role it may play is passed over as it walks on, so a kind made from another's keeps its routine.
+      if (e?.scene !== undefined && !c.scenes.some((s) => s.id === e.scene)) out.push(`${at}: ${e.scene} is not a scene of the catalogue`);
+    }
+  }
+  const factions = new Set<string>();
+  for (const f of c.factions ?? []) {
+    unique("faction", f.id);
+    factions.add(f.id);
+  }
+  for (const f of c.factions ?? []) {
+    for (const [o, st] of Object.entries(f.stances ?? {})) {
+      if (!factions.has(o) || o === f.id) out.push(`faction ${f.id}: a stance toward ${o}, which is no other faction`);
+      if (!STANCES.includes(st)) out.push(`faction ${f.id}: stance ${st} is hostile, wary or friendly`);
+    }
+    if (f.clash !== undefined && !c.scenes.some((s) => s.id === f.clash)) out.push(`faction ${f.id}: clash ${f.clash} is not a scene of the catalogue`);
   }
   const w: CheckWith = { known, archetypes, scenes: new Map(c.scenes.map((s) => [s.id, s])), steps: [] };
   for (const [id, ex] of Object.entries(c.exchanges ?? {})) {
@@ -505,6 +578,8 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
       if (!r.archetypes.length) out.push(`scene ${s.id}: role ${r.role} needs an archetype`);
       if (r.person !== undefined && !(Number.isSafeInteger(r.person) && r.person >= 1)) out.push(`scene ${s.id}: role ${r.role} names a person by store id`);
       for (const a of r.archetypes) if (!archetypes.has(a)) out.push(`scene ${s.id}: role ${r.role}: archetype ${a} is not in the catalogue`);
+      for (const [k, v] of Object.entries(r.wants?.traits ?? {})) if (!TRAIT_NAMES.includes(k as keyof Traits) || !(Math.abs(v!) <= 1)) out.push(`scene ${s.id}: role ${r.role} wants traits within -1 to 1`);
+      for (const [item, n] of Object.entries(r.wants?.carries ?? {})) if (!known.items.has(item) || !(Number.isInteger(n) && n >= 1)) out.push(`scene ${s.id}: role ${r.role} wants ${item} carried, a whole number of an item`);
       if (s.beats) continue;
       const steps = s.script?.[r.role];
       if (!steps?.length) {
@@ -532,6 +607,7 @@ export function validateCatalogue(c: Catalogue, known: Known): string[] {
       if (row.do === "say" && !row.line) out.push(`reactions ${t.id}: say needs a line (${row.on})`);
       if (row.chance !== undefined && !(row.chance > 0 && row.chance <= 1)) out.push(`reactions ${t.id}: chance is above 0 and at most 1`);
       if (row.menace !== undefined && !(row.menace > 0)) out.push(`reactions ${t.id}: menace is above 0`);
+      if (row.standing !== undefined && !(Number.isFinite(row.standing) && row.standing !== 0)) out.push(`reactions ${t.id}: standing is a number other than 0`);
     }
     for (const a of c.archetypes.filter((a) => a.reactions === t.id)) for (const row of t.rows) if (row.line && !a.lines[row.line]?.length) out.push(`reactions ${t.id}: ${a.id} has no lines for ${row.line}`);
   }
