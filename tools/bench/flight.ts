@@ -162,7 +162,10 @@ try {
     traceSocket.close();
   }
   await tab.value(`(() => { snarkTrip.app.ui.debug.save("flight", true); return true; })()`);
-  await until("the capture", "Array.isArray(globalThis.flightCapture)", 30_000);
+  // The save waits for its full picture, which waits for the GPU's queue, and then packs every record.
+  await until("the capture", "Array.isArray(globalThis.flightCapture)", 120_000).catch(async (err: unknown) => {
+    throw new Error(`${err instanceof Error ? err.message : String(err)}; the bar says: ${await tab.value<string>("String(snarkTrip.app.ui.debug.saved)").catch(() => "")}`);
+  });
   const fields = await tab.value<[string, string][]>("globalThis.flightCapture");
   for (const [key, text] of fields) writeFileSync(join(out, `${key}.json`), text);
 
