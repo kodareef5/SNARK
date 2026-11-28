@@ -864,12 +864,8 @@ export class Mounts {
     this.shots++;
     this.ammo[s] = this.ammo[s]! - need;
     this.ownDirty[s] = 1;
-    if (tick - this.savedAt[s]! >= SAVE_TICKS) {
-      this.savedAt[s] = tick;
-      const rec = this.recs[s]!;
-      rec.own(MOUNT).magazine = this.ammo[s]!;
-      this.ctx.records.dirty.add(rec.pid);
-    }
+    this.recs[s]!.own(MOUNT).magazine = this.ammo[s]!;
+    if (tick - this.savedAt[s]! >= SAVE_TICKS) this.keep(s, tick);
     const rec = this.recs[s]!, team = this.team[s]!, p = this.ctx.projectiles;
     const bolt = (this.flags[s]! & F_BOLT) !== 0;
     const dist = this.aimAt(s, e, bolt);
@@ -916,6 +912,7 @@ export class Mounts {
     if (this.target[s]! >= 0) this.untarget(s);
     this.target[s] = -1;
     if (this.state[s] === MOUNT_EMPTY) return;
+    this.keep(s, tick);
     this.state[s] = MOUNT_EMPTY;
     this.emptyAt[s] = tick + EMPTY_RETRY;
     this.changed(s);
@@ -923,10 +920,19 @@ export class Mounts {
     this.ctx.bus.after(MOUNT_EMPTIED, { mount: rec.pid, kind: this.ctx.world.reg.ids[this.kind[s]!]!, team: this.team[s]! });
   }
 
+  /** Marks the record to be saved with its magazine as it is. */
+  private keep(s: number, tick: number): void {
+    const rec = this.recs[s]!;
+    this.savedAt[s] = tick;
+    rec.own(MOUNT).magazine = this.ammo[s]!;
+    this.ctx.records.dirty.add(rec.pid);
+  }
+
   /** Lets go of its target. */
   private idle(s: number): void {
     if (this.target[s]! >= 0) this.untarget(s);
     this.target[s] = -1;
+    if (this.state[s] === MOUNT_FIRING) this.keep(s, this.ctx.world.tick);
     if (this.state[s] === MOUNT_HOLDING || this.state[s] === MOUNT_FIRING) {
       this.state[s] = MOUNT_IDLE;
       this.changed(s);
@@ -965,6 +971,7 @@ export class Mounts {
         continue;
       }
       this.ammo[s] = this.ammo[s]! - this.rounds[s]!;
+      this.keep(s, this.ctx.world.tick);
       this.ownDirty[s] = 1;
       this.shots++;
       if (this.ctx.projectiles.intercept(handle)) this.intercepted++;
@@ -1084,6 +1091,7 @@ export class Mounts {
     let mask = TARGET_MODES[MODE_NAMES[m.mode] ?? "all"] & t.classes;
     if (this.ctx.rules.on("serverPVE")) mask &= TARGET_WILD;
     this.mask[s] = mask;
+    if (this.target[s]! >= 0 && (mask & this.targetClass[s]!) === 0) this.idle(s);
     if (this.state[s] === MOUNT_FIRING) {
       // A new rate keeps the shot under way where it was.
       const tick = this.ctx.world.tick;
