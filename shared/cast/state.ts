@@ -48,6 +48,10 @@ export interface Character {
   dead?: boolean;
   /** The named person of the people store it plays, by store id. */
   person?: number;
+  /** A featured one's favourite places, two at most: its routine keeps to them, and it is cast again near them. */
+  haunts?: { x: number; z: number }[];
+  /** Where a featured one's body last went from the world, and the world tick. */
+  away?: { x: number; z: number; t: number };
 }
 
 /** What an admin chose of who Cast's people are, over the catalogue: kept with Cast's save. */

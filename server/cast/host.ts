@@ -392,7 +392,7 @@ export class CastHost {
     this.log.cap = (this.ctx.rules?.num("CastLogMegabytes") ?? 256) * 2 ** 20;
     if (was && !s.enabled) {
       this.talk.closeAll();
-      for (const st of [...this.cast.stories.values()]) if (st.phase !== "planned") this.cast.finish(st, this.ctx.world.tick);
+      for (const st of [...this.cast.stories.values()]) if (st.phase !== "planned") this.cast.finish(st, this.ctx.world.tick, true);
     }
   }
 

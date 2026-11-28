@@ -108,7 +108,7 @@ function beach(): void {
 
 // --- crowd ---------------------------------------------------------------------------------------------------------
 
-const CROWD_WARM_S = 15, CROWD_MEASURE_S = 30, ENTRY_FROM_M = 420, ENTRY_MPS = 30, ENTRY_S = 25, CARS_WARM_S = 150, BEACH_WARM_S = 300;
+const CROWD_WARM_S = 15, CROWD_MEASURE_S = 30, ENTRY_FROM_M = 420, ENTRY_MPS = 30, ENTRY_S = 25, CARS_WARM_S = 150, BEACH_WARM_S = 300, HOLD_S = 600;
 /** Metres about survivor a within which a row counts Cast's people, as the `cast` command does. */
 const NEAR_M = 150;
 
@@ -309,21 +309,26 @@ function gunfight(): CrowdRow {
 
 /**
  * A beach day filled by Cast itself at one level: every region about survivor a set to the level, all their places a
- * beach at noon, the filler bringing people in from out of sight with the walker gate and governor at their defaults.
+ * beach at noon (or a street's sidewalk), the filler bringing people in from out of sight with the walker gate and
+ * governor at their defaults. After the warm-up it is held HOLD_S, and its extra says how many came into and went from
+ * the world a minute over the hold and the measure.
  */
-function beachDay(level: number): CrowdRow {
+function beachDay(level: number, tag: "beach" | "sidewalk" = "beach"): CrowdRow {
   const { h, at } = world(1, 0, { activity: 1, walkersMost: DEFAULT_SETTINGS.walkersMost, crowdMax: DEFAULT_SETTINGS.crowdMax });
   const cast = h.host.cast.cast, spots = cast.spots;
   (cast.world as { hour: () => number }).hour = () => 12;
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
     const r = spots.regionAt(at.x + dx * 256, at.z + dz * 256);
     cast.density.set.set(r, level);
-    for (const i of spots.in(r)) spots.all[i]!.tags = ["beach"];
+    for (const i of spots.in(r)) spots.all[i]!.tags = [tag];
   }
+  const counts = h.host.cast.stage.counts;
   h.run(BEACH_WARM_S * 1000);
-  const row = measure(h, `Beach day, ${LEVELS[level]}`, CROWD_MEASURE_S);
-  const v = cast.views.get("a");
-  row.extra = `${Math.round(v?.asked ?? 0)} asked, ${v?.coming ?? 0} on their way; governor ${Math.round(cast.governor.factor * 100)}%`;
+  const entered = counts.entered, left = counts.left;
+  h.run(HOLD_S * 1000);
+  const row = measure(h, `${tag === "beach" ? "Beach" : "Street"} day, ${LEVELS[level]}`, CROWD_MEASURE_S);
+  const v = cast.views.get("a"), perMin = 60 / (HOLD_S + CROWD_MEASURE_S);
+  row.extra = `${Math.round(v?.asked ?? 0)} asked, ${v?.coming ?? 0} on their way; governor ${Math.round(cast.governor.factor * 100)}%; ${((counts.entered - entered) * perMin).toFixed(0)} in, ${((counts.left - left) * perMin).toFixed(0)} out a minute`;
   h.host.shutdown();
   return row;
 }
@@ -336,6 +341,7 @@ function crowds(levels = false): void {
   const print = (r: CrowdRow) => console.log(`${r.name.padEnd(24)} ${ms(r.tick).padStart(13)} ${ms(r.creatures).padStart(13)} ${ms(r.cast).padStart(13)} ${ms(r.snapshot).padStart(13)} ${`${(r.late * 100).toFixed(1)}%`.padStart(6)} ${(Number.isNaN(r.gap) ? "-" : r.gap.toFixed(2)).padStart(5)} ${r.heads.toFixed(0).padStart(5)} ${r.movers.toFixed(0).padStart(5)} ${r.kbs.toFixed(1).padStart(6)}${r.extra ? `  ${r.extra}` : ""}`);
   if (levels) {
     for (const level of [1, 2, 3, 4]) print(beachDay(level));
+    for (const level of [3, 4]) print(beachDay(level, "sidewalk"));
     return;
   }
   for (const n of [50, 100, 200, 400]) print(walkers(n));

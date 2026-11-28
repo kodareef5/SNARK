@@ -9,7 +9,7 @@ import { LEVELS, levelOf, VIEW_M } from "../cast/density.ts";
 import type { CommandContext, ConsoleCommand } from "../console.ts";
 import type { Host } from "../host.ts";
 import { lookPlace } from "../pins.ts";
-import { FEARED, WARY } from "../cast/menace.ts";
+import { DISTRUSTED, FEARED, LIKED, WARY } from "../cast/menace.ts";
 
 /** Metres within which `cast` counts people about you (a survivor's view), and within which `cast clear` ends scenes
  * unless told. */
@@ -74,7 +74,14 @@ function status(ctx: CommandContext): string {
   const g = cast.governor;
   const mine = c ? ch.stage.menace.of(c.name) : 0, known = c && me ? ch.stage.menace.known(c.name, me.x, me.z) : 0;
   const menace = mine >= 0.05 || known >= 0.05 ? ` Your menace ${mine.toFixed(1)}, known here ${known.toFixed(1)}.` : "";
-  return `Cast is ${cast.settings.enabled ? "on" : "off"}: ${ch.stage.count} people out of ${cast.settings.maxBodies} at most.${here} ${live.length} scene${live.length === 1 ? "" : "s"} playing ${me ? "near you" : "in all"}; ${ch.ms.toFixed(2)} ms a tick${late}; the governor asks ${Math.round(g.factor * 100)}%: ${g.why}.${menace}`;
+  const standing = Object.entries(c ? (cast.survivors.memory(c.name)?.standing ?? {}) : {}).map(([f, v]) => `${cast.cat.factions?.find((x) => x.id === f)?.name ?? f} ${standingWords(v)}`);
+  const sides = standing.length ? `\nYour standing: ${standing.join(", ")}.` : "";
+  return `Cast is ${cast.settings.enabled ? "on" : "off"}: ${ch.stage.count} people out of ${cast.settings.maxBodies} at most.${here} ${live.length} scene${live.length === 1 ? "" : "s"} playing ${me ? "near you" : "in all"}; ${ch.ms.toFixed(2)} ms a tick${late}; the governor asks ${Math.round(g.factor * 100)}%: ${g.why}.${menace}${sides}`;
+}
+
+/** A side's standing of a player in words: "+2.5, liked". */
+export function standingWords(v: number): string {
+  return `${v > 0 ? "+" : ""}${v.toFixed(1)}${v >= LIKED ? ", liked" : v <= DISTRUSTED ? ", distrusted" : ""}`;
 }
 
 /** A level in words, with the kind of place and whose it is: "busy (a beach, by its places and the hour)". */
@@ -245,6 +252,8 @@ function who(ctx: CommandContext): string {
   lines.push(me ? `knows you: met ${me.met} time${me.met === 1 ? "" : "s"}, ${feeling}${me.notes.length ? `; ${me.notes.at(-1)}` : ""}` : "has not met you");
   const known = ctx.client ? ctx.host.cast.stage.knownTo(d.pid, ctx.client.name) : 0;
   if (known >= 0.1) lines.push(`has heard you are a menace (${known.toFixed(1)}${known >= FEARED ? ", feared" : known >= WARY ? ", wary of you" : ""})`);
+  const side = ctx.client ? ctx.host.cast.stage.sideOf(d.pid, ctx.client.name) : null;
+  if (side) lines.push(`one of ${side.name}, whose standing of you is ${standingWords(side.standing)}`);
   return lines.join("\n");
 }
 
@@ -254,7 +263,7 @@ function end(ctx: CommandContext): string {
   const id = typeof d !== "string" ? d.story?.id : ctx.client ? lastPlayed.get(host)?.get(ctx.client.name) : undefined;
   const s = id ? cast.stories.get(id) : undefined;
   if (!s || s.phase === "done") return typeof d === "string" ? `${d}, and no scene you played is still going` : "that person is in no scene now";
-  cast.finish(s, host.world.tick);
+  cast.finish(s, host.world.tick, true);
   host.cast.saved.dirty = true;
   return `ended ${cast.scenes.get(s.scene)?.name ?? s.scene} (${s.id}): its people walk off`;
 }
@@ -268,7 +277,7 @@ function clear(ctx: CommandContext, word: string | undefined): string {
   let n = 0;
   for (const s of [...cast.stories.values()]) {
     if (s.phase === "planned" || s.phase === "done" || Math.hypot(s.x - x, s.z - z) > r) continue;
-    cast.finish(s, host.world.tick);
+    cast.finish(s, host.world.tick, true);
     n++;
   }
   if (n) host.cast.saved.dirty = true;

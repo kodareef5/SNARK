@@ -83,6 +83,17 @@ export interface Body {
   waiting?: boolean;
   /** Walking a stroll it began out of every survivor's view, to be there sooner. */
   hurry?: boolean;
+  /** Through trouble (it ran, watched it, paid off, gave up, played dead): it goes home and walks on to nothing more. */
+  shaken: boolean;
+  /** Its routine, the place's heads or its long day sent it home: it leaves. */
+  home: boolean;
+  /** Its day: the stories it has played, the most it plays, and the world tick it goes home by. */
+  played: number;
+  most: number;
+  dayEnd: number;
+  /** Where its story is, kept once the story is over (a featured person's haunt). */
+  px: number;
+  pz: number;
 }
 
 /** The stage as a verb sees it: one object, made once, its tick and players set each tick. */

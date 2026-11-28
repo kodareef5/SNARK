@@ -5,10 +5,11 @@
 // A kill, a robbery or a wreck may also bring something later: a follow-up of the consequences library
 // (content/cast/situations/consequences), with who and what in its slots.
 
+import { stanceOf } from "../../shared/cast/catalogue.ts";
 import type { Rumour } from "../../shared/cast/state.ts";
 import { Rng } from "../../shared/rng.ts";
 import type { Cast } from "./engine.ts";
-import { addMenace, menaceNow } from "./memory.ts";
+import { addMenace, FACTIONS_MOST, menaceNow, STANDING_MOST } from "./memory.ts";
 
 /** What each deed adds to a survivor's menace, before its weight, and what being filmed adds to what a region heard. */
 export const HARASS = 0.5, ROB = 1, HURT = 1, KILL = 3, FILMED = 1;
@@ -17,6 +18,9 @@ export const FEATURED = 2, NAMED = 3;
 /** Menace known of a player from which people are wary of it (they step aside sooner, charge more, an officer watches),
  * and feared (folk will not talk to it). A grudge of one's own counts as GRUDGE. */
 export const WARY = 2, FEARED = 5, GRUDGE = 3;
+/** What a word with one of a faction's people lifts its standing by, once a person; and the standing from which its
+ * people take a player as a friend, or at which they distrust it. */
+export const TALKED = 0.25, LIKED = 2, DISTRUSTED = -2;
 /** Seconds what a region heard takes to reach halfway to its neighbours' share of it, and to fade by half. */
 const SPREAD_HALF_S = 900, FADE_HALF_S = 3600;
 /** A neighbour comes to know this share of what a region knows; below GONE a rumour is forgotten. */
@@ -107,6 +111,37 @@ export class CastMenace {
       if (was + gain < GONE) continue;
       this.rumour(player, n, true)!.v = was + gain;
     }
+  }
+
+  /** A faction's standing of a player now; 0 for one not about or no faction. */
+  standing(player: string, faction: string | undefined): number {
+    if (!faction) return 0;
+    return this.cast.survivors.memory(player)?.standing[faction] ?? 0;
+  }
+
+  /**
+   * What a player did to one of a faction's people (or of none) moves its standing: `by` with that faction; a deed
+   * against it (below 0) lifts it, at half, with the factions hostile to it, and lowers it at half with those that guard
+   * everyone (the police).
+   */
+  regard(player: string, faction: string | undefined, by: number): void {
+    const m = this.cast.survivors.memory(player);
+    if (!m || by === 0) return;
+    const move = (f: string, v: number) => {
+      if (!Object.hasOwn(m.standing, f) && Object.keys(m.standing).length >= FACTIONS_MOST) return;
+      const now = Math.min(STANDING_MOST, Math.max(-STANDING_MOST, (m.standing[f] ?? 0) + v));
+      if (Math.abs(now) < 0.01) delete m.standing[f];
+      else m.standing[f] = Math.round(now * 100) / 100;
+    };
+    if (faction) move(faction, by);
+    if (by < 0) {
+      for (const f of this.cast.cat.factions ?? []) {
+        if (f.id === faction) continue;
+        if (faction && stanceOf(this.cast.cat, f.id, faction) === "hostile") move(f.id, -by / 2);
+        else if (f.guards) move(f.id, by / 2);
+      }
+    }
+    this.cast.survivors.changed(player);
   }
 
   /** A consequence for a player later, of the consequences library, unless one of it is due already or it played for the

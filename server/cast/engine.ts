@@ -4,7 +4,7 @@
 // stories players can see. Everything here is rules and seeded chance; the planner (server/cast/planner.ts) may change a
 // story's choices and fill its slots before it begins, and nothing waits on it.
 
-import { repeatFactor, scriptsOf, startOf, traitsFit, type Capability, type Catalogue, type Scene, type SceneTag, type Step } from "../../shared/cast/catalogue.ts";
+import { repeatFactor, scriptsOf, stanceOf, startOf, stepsOf, traitsFit, type Capability, type Catalogue, type Role, type RoutineEntry, type Scene, type SceneTag, type Step } from "../../shared/cast/catalogue.ts";
 import { inHours, mixFor, type Mix } from "../../shared/cast/mixes.ts";
 import { specOf } from "../../shared/cast/verbs.ts";
 import { DEFAULT_SETTINGS, type CastSettings, type Casting, type Character, type Pace, type Part, type Region, type Spot, type Story } from "../../shared/cast/state.ts";
@@ -46,6 +46,11 @@ const FILL_OVER = 5;
 /** Filling ahead of a moving survivor: the speed it must keep (metres a second), the seconds ahead it looks within the
  * metres least and most (past everyone's ring), the metres about that point its spots may be, and stories a think. */
 const AHEAD_SPEED = 6, AHEAD_S = 12, AHEAD_LEAST = 320, AHEAD_MOST = 480, AHEAD_R = 100, AHEAD_STORIES = 4;
+/** Walking on: metres about a body whose part ended that its next scene may be, the people besides it a new scene may
+ * need at its least (more would bring a crowd in), and the share of its ask a view may be over and still keep it. */
+const WALK_ON_M = 90, WALK_ON_LEAST = 2, WALK_ON_SLACK = 0.1;
+/** Metres about two who clash that their scene's spot may be. */
+const CLASH_M = 30;
 /** Points of a view its heads are asked at: a grid every 60 m within VIEW_M. */
 const SAMPLES = [-120, -60, 0, 60, 120].flatMap((dz) => [-120, -60, 0, 60, 120].map((dx) => [dx, dz] as const)).filter(([dx, dz]) => Math.hypot(dx, dz) <= VIEW_M);
 
@@ -108,10 +113,14 @@ export interface Stage {
   /** Whether a person has a body in the world now; and every person who has. */
   has(character: string): boolean;
   people(): Iterable<string>;
+  /** People about a story's place who may be taken into one of its roles, `most` at most, none of `not`: nearest first. */
+  takers?(sc: Scene, s: Story, role: Role, most: number, not: ReadonlySet<string>): Character[];
+  /** Whether a person's body is in a story it may be taken from (idling, or its part over). */
+  interruptible?(character: string): boolean;
   /** A story wakes for players: its people should come in from where no one is. */
   enter(story: Story): void;
-  /** A story is over or let go: any bodies still in it leave. */
-  end(story: Story): void;
+  /** A story is over or let go: any bodies still in it walk on, or leave with `home`. */
+  end(story: Story, home?: boolean): void;
 }
 
 export class Cast {
@@ -194,7 +203,7 @@ export class Cast {
     for (const s of [...this.stories.values()]) {
       if (!this.libraryIds.has(s.scene) || JSON.stringify(next.get(s.scene)) === JSON.stringify(this.scenes.get(s.scene))) continue;
       if (s.phase === "planned") this.forget(s);
-      else this.finish(s, tick);
+      else this.finish(s, tick, true);
     }
     for (const id of this.libraryIds) this.scenes.delete(id);
     this.libraryIds = new Set();
@@ -598,12 +607,13 @@ export class Cast {
   }
 
   /** A story wakes: its roles are cast, it is the players' near it, and the stage brings its people in. A crowd is
-   * `want` people where a view is filled, within the server's bodies. */
-  wake(s: Story, tick: number, players: readonly CastPlayer[], want?: number): void {
+   * `want` people where a view is filled, within the server's bodies; `own` is a person in the world who plays a role
+   * of it first (one walking on to it). */
+  wake(s: Story, tick: number, players: readonly CastPlayer[], want?: number, own?: { role: string; c: Character }): void {
     const sc = this.scenes.get(s.scene)!;
     const near = players.filter((p) => Math.hypot(p.x - s.x, p.z - s.z) < AWAY_M).map((p) => p.name);
     const room = Math.max(0, this.settings.maxBodies - this.bodies());
-    const parts = this.castRoles(sc, s, tick, room, near, want);
+    const parts = this.castRoles(sc, s, tick, room, near, want, own);
     if (!parts.length) return;
     s.parts = parts;
     s.for = near;
@@ -631,23 +641,185 @@ export class Cast {
   }
 
   /**
-   * Who plays each role, all of them or none: featured people free near the region first (regulars come back, those who
-   * know a player near before others; a featured one of an everyday kind, met once, comes back now and then), else new
-   * people. A crowd's size follows activity and the region's heat, within the crowd and body caps. Nobody is cast twice,
-   * and a cast that cannot be filled takes nobody and leaves no one new behind.
+   * Whether a place holds more than the views about it ask, by the last think: true where any survivor's view about it
+   * is over (one there should go), false where every view about it has room, null where it is in no survivor's view.
    */
-  private castRoles(sc: Scene, s: Story, tick: number, room: number, players: readonly string[], want?: number): Part[] {
+  crowded(x: number, z: number): boolean | null {
+    let seen = false;
+    for (const p of this.world.players()) {
+      if (Math.hypot(p.x - x, p.z - z) >= VIEW_M) continue;
+      seen = true;
+      const v = this.views.get(p.name);
+      if (v && v.present + v.coming > Math.ceil(v.asked * (1 + WALK_ON_SLACK))) return true;
+    }
+    return seen ? false : null;
+  }
+
+  /**
+   * What a person in the world does now its part is over, by its archetype's routine and the hour: it joins a story near
+   * of a scene that passes time (people idling at a corner), or a new story is made for it at a spot near (its haunts
+   * first, for a featured one), with as few others as the scene allows, taken from the people about where they may be.
+   * The story and its part for the person, or null when it goes home (or nothing near suits): it leaves.
+   */
+  walkOn(c: Character, x: number, z: number, tick: number, players: readonly CastPlayer[]): { story: Story; part: Part } | null {
+    const a = this.people.archetype(c.archetype);
+    if (!this.settings.enabled || !a?.routine?.length || c.dead || c.person !== undefined) return null;
+    const hour = this.world.hour();
+    const entries = a.routine.filter((e) => e.w > 0 && inSpan(e.hours, hour));
+    // Tried in an order drawn by weight, until one works; home, and it goes.
+    while (entries.length) {
+      const e = entries.splice(weightedIndex(this.rng, entries.map((x) => x.w)), 1)[0]!;
+      if (e.scene === undefined && !e.tags?.length) return null;
+      const got = this.join(c, a.id, e, x, z, tick) ?? this.begin(c, a.id, e, x, z, tick, players);
+      if (got) return got;
+    }
+    return null;
+  }
+
+  /** A role a person of an archetype may play in a scene: the first that lists it. */
+  private roleFor(sc: Scene, archetype: string): Role | null {
+    return sc.roles.find((r) => r.archetypes.includes(archetype)) ?? null;
+  }
+
+  /** Whether a new story of a scene may be made for one walking on: castable, no situation, condition or hostility, a
+   * role it may play, and few others at its least (a crowd is joined, never begun so). */
+  private walkable(sc: Scene | undefined, archetype: string): sc is Scene {
+    if (!sc || sc.placeholder || !sc.needs.every((n) => this.can.has(n)) || !everyday(sc)) return false;
+    return !!this.roleFor(sc, archetype) && least(sc) <= 1 + WALK_ON_LEAST;
+  }
+
+  /** Joins a running story near of a scene that passes time, with room in the role and none of a hostile side in it. */
+  private join(c: Character, archetype: string, e: RoutineEntry, x: number, z: number, tick: number): { story: Story; part: Part } | null {
+    const faction = this.people.archetype(archetype)?.faction;
+    let best: Story | null = null, bestD = WALK_ON_M;
+    for (const s of this.stories.values()) {
+      if (s.phase !== "active" || s.asked?.now || s.id === c.story) continue;
+      const sc = this.scenes.get(s.scene);
+      if (!sc?.idle || (e.scene !== undefined && e.scene !== sc.id) || (e.tags && !sc.place.tags.some((t) => e.tags!.includes(t)))) continue;
+      const d = Math.hypot(s.x - x, s.z - z);
+      if (d >= bestD) continue;
+      const role = this.roleFor(sc, archetype);
+      if (!role || s.parts.filter((p) => p.role === role.role && !p.gone).length >= role.count[1]) continue;
+      if (faction && s.parts.some((p) => !p.gone && stanceOf(this.cat, faction, this.people.archetype(this.people.byId.get(p.character)?.archetype ?? "")?.faction) === "hostile")) continue;
+      best = s;
+      bestD = d;
+    }
+    if (!best) return null;
+    const sc = this.scenes.get(best.scene)!, role = this.roleFor(sc, archetype)!;
+    const part: Part = { character: c.id, role: role.role, step: 0, since: tick };
+    best.parts.push(part);
+    this.dress(sc, best, [part], tick);
+    delete part.enterAt;
+    c.story = best.id;
+    best.history.push(`${c.name} joined`);
+    if (best.history.length > 24) best.history.splice(1, 1);
+    return { story: best, part };
+  }
+
+  /** A new story for a person at a spot near: of the entry's scene, or one from the mix of a spot with its tags. */
+  private begin(c: Character, archetype: string, e: RoutineEntry, x: number, z: number, tick: number, players: readonly CastPlayer[]): { story: Story; part: Part } | null {
+    const hour = this.world.hour();
+    const named = e.scene !== undefined ? this.scenes.get(e.scene) : undefined;
+    if (e.scene !== undefined && !this.walkable(named, archetype)) return null;
+    const haunts = c.haunts ?? [];
+    let best: [number, Scene, Record<string, string> | undefined] | null = null, bestScore = Infinity;
+    for (const i of this.openSpots(this.around(x, z), { x, z, player: "", from: 0, to: WALK_ON_M })) {
+      const at = this.spots.all[i]!;
+      if (e.tags && !e.tags.some((t) => at.tags.includes(t))) continue;
+      let sc: Scene | undefined = named, held: Record<string, string> | undefined;
+      if (sc) {
+        if (!this.suits(sc, at, this.spots.regionAt(at.x, at.z))) continue;
+      } else {
+        const mix = mixFor(this.cat.mixes ?? [], at.tags, hour);
+        const options = (mix?.scenes ?? []).filter((m) => m.w > 0 && this.walkable(this.scenes.get(m.scene), archetype));
+        if (!options.length) continue;
+        const m = options[weightedIndex(this.rng, options.map((o) => o.w))]!;
+        sc = this.scenes.get(m.scene)!;
+        held = m.choices;
+      }
+      // Near, and nearer still to a haunt: a regular keeps to its blocks.
+      let score = Math.hypot(at.x - x, at.z - z) + this.rng.float() * 20;
+      for (const h of haunts) if (Math.hypot(at.x - h.x, at.z - h.z) < 40) score -= 60;
+      if (score < bestScore) (best = [i, sc, held]), (bestScore = score);
+    }
+    // At its size, the oldest planned story makes room, once a spot is found.
+    if (!best || (this.stories.size >= this.settings.size && !this.letOldestGo())) return null;
+    const [spot, sc, held] = best, at = this.spots.all[spot]!;
+    const story: Story = {
+      id: `s${this.nextStory++}`, scene: sc.id, spot, x: at.x, z: at.z, region: this.spots.regionAt(at.x, at.z), phase: "planned", parts: [],
+      choices: { ...this.choose(sc), ...held }, slots: {}, for: [], engaged: [], importance: 0, made: tick, since: tick, planned: -Infinity,
+      history: [`${c.name} walked on to it`], filled: true,
+    };
+    this.stories.set(story.id, story);
+    this.counts.planned++;
+    this.wake(story, tick, players, undefined, { role: this.roleFor(sc, archetype)!.role, c });
+    const part = story.parts.find((p) => p.character === c.id);
+    if (story.phase === "planned" || !part) {
+      this.forget(story);
+      return null;
+    }
+    return { story, part };
+  }
+
+  /**
+   * Two of hostile sides met at (x, z): the clash scene of one of them plays there, its roles taken from the people
+   * about as they may be, if the server's hostility, the region's cooldown and every survivor near allow it. The story,
+   * or null.
+   */
+  clash(scene: string, x: number, z: number, tick: number, players: readonly CastPlayer[]): Story | null {
+    const sc = this.scenes.get(scene);
+    if (!sc || sc.placeholder || !sc.needs.every((n) => this.can.has(n)) || (sc.hostile && this.settings.hostility === 0)) return null;
+    const region = this.spots.regionAt(x, z);
+    if ((this.regions.get(region, tick).cooldowns[sc.id] ?? 0) > tick || this.alarmed(x, z)) return null;
+    if (sc.hostile && players.some((p) => Math.hypot(p.x - x, p.z - z) < AWAY_M && !this.hostileFor(p.name, tick))) return null;
+    if (this.stories.size >= this.settings.size && !this.letOldestGo()) return null;
+    let spot = -1, bestD = CLASH_M;
+    for (const i of this.openSpots(this.around(x, z), { x, z, player: "", from: 0, to: CLASH_M })) {
+      const at = this.spots.all[i]!, d = Math.hypot(at.x - x, at.z - z);
+      if (d < bestD && this.suits(sc, at, region)) (spot = i), (bestD = d);
+    }
+    if (spot < 0) spot = this.spots.add({ x, z, tags: sc.place.tags, cap: 12 });
+    const at = this.spots.all[spot]!;
+    const story: Story = {
+      id: `s${this.nextStory++}`, scene: sc.id, spot, x: at.x, z: at.z, region, phase: "planned", parts: [], choices: this.choose(sc), slots: {},
+      for: [], engaged: [], importance: 0.4, made: tick, since: tick, planned: -Infinity, history: ["rivals met here"],
+    };
+    this.stories.set(story.id, story);
+    this.counts.planned++;
+    this.wake(story, tick, players);
+    if (story.phase !== "planned") return story;
+    this.forget(story);
+    return null;
+  }
+
+  /**
+   * Who plays each role, all of them or none: a person walking on to it first, then people about the place idling or
+   * done with their part (the stage's takers), then featured people free near the region (regulars come back, those who
+   * know a player near before others, those whose haunts are here; a featured one of an everyday kind, met once, comes
+   * back now and then), else new people. A crowd's size follows activity and the region's heat, within the crowd and
+   * body caps; people taken from about need no room. Nobody is cast twice, and a cast that cannot be filled takes nobody
+   * and leaves no one new behind.
+   */
+  private castRoles(sc: Scene, s: Story, tick: number, room: number, players: readonly string[], want?: number, own?: { role: string; c: Character }): Part[] {
     const parts: Part[] = [];
     const chosen = new Set<string>(), minted: string[] = [];
-    // Nobody already in the world in another body, nor cast twice here (chosen ones join it as they are cast).
+    // Nobody already in the world in another body, nor cast twice here (chosen ones join it as they are cast). People
+    // about who may be taken from what they do come in as takers, not through here.
     const busy = new Set<string>(this.stage ? this.stage.people() : []);
     const heat = this.regions.get(s.region, tick).heat;
     const cols = this.spots.cols;
     const near = (h: number) => Math.abs((h % cols) - (s.region % cols)) <= 2 && Math.abs(Math.floor(h / cols) - Math.floor(s.region / cols)) <= 2;
+    const here = { x: s.x, z: s.z, hour: this.world.hour(), tick, rate: this.world.rate };
     const undo = (): Part[] => {
       for (const id of minted) this.people.byId.delete(id);
       return [];
     };
+    const take = (c: Character, role: Role) => {
+      chosen.add(c.id);
+      busy.add(c.id);
+      parts.push({ character: c.id, role: role.role, step: 0, since: tick });
+    };
+    let made = 0;
     // An admin's head count goes to the scene's biggest role.
     const counted = s.asked?.count === undefined ? null : sc.roles.reduce((a, r) => (r.count[1] > a.count[1] ? r : a));
     for (const role of sc.roles) {
@@ -658,31 +830,51 @@ export class Cast {
       const others = sc.roles.reduce((a, o) => (o === role ? a : a + o.count[0]), 0);
       if (sc.tags.includes("crowd")) n = want !== undefined ? Math.max(lo, Math.min(hi, want - others)) : Math.round(lo + (hi - lo) * Math.min(1, (0.3 + heat * 0.25) * this.settings.activity * (0.6 + this.rng.float() * 0.4)));
       if (role === counted) n = Math.max(lo, s.asked!.count!);
-      n = Math.min(n, sc.tags.includes("crowd") ? this.settings.crowdMax : n, room - parts.length);
+      // One walking on to a scene plays its role with as few others in it as the role allows.
+      const mine = own?.role === role.role ? own.c : null;
+      if (mine) n = Math.max(1, lo);
+      n = Math.min(n, sc.tags.includes("crowd") ? this.settings.crowdMax : n);
+      // People about first: those who come in by car or ride, an admin's people there at once and those stood in place
+      // ahead of a survivor are not taken from what they do.
+      const first = stepsOf(sc, startOf(sc), role.role)[0]?.do;
+      const about = this.stage?.takers && !s.asked?.now && !s.asked?.ahead && first !== "drive" && first !== "ride" ? this.stage.takers(sc, s, role, n - (mine ? 1 : 0), mine ? new Set([...chosen, mine.id]) : chosen) : [];
+      n = Math.min(n, (mine ? 1 : 0) + about.length + Math.max(0, room - made));
       if (n < lo) return undo();
-      // A follow-up's person comes back to the role it played, if alive and free; else a stranger plays it.
+      let k = 0;
+      if (mine) (take(mine, role), k++);
+      // A follow-up's person comes back to the role it played, if alive and free (or idling about); else a stranger.
       const back = s.same?.[role.role] ? this.people.byId.get(s.same[role.role]!) : undefined;
-      for (let k = 0; k < n; k++) {
-        const again = k === 0 && back && !back.dead && !back.story && !busy.has(back.id) ? back : null;
-        const person = again ?? (k === 0 && named !== undefined ? this.named(named, role.archetypes[0]!, s.region, busy, tick, minted) : null);
+      const idling = !!back && !!this.stage?.interruptible?.(back.id);
+      if (k < n && back && !back.dead && !chosen.has(back.id) && ((!back.story && !busy.has(back.id)) || idling)) {
+        if (!idling) made++;
+        take(back, role);
+        k++;
+      } else if (k === 0 && named !== undefined) {
+        const person = this.named(named, role.archetypes[0]!, s.region, busy, tick, minted);
         if (person) {
-          chosen.add(person.id);
-          busy.add(person.id);
-          parts.push({ character: person.id, role: role.role, step: 0, since: tick });
-          continue;
+          made++;
+          take(person, role);
+          k++;
         }
+      }
+      for (const c of about) {
+        if (k >= n) break;
+        if (chosen.has(c.id)) continue;
+        take(c, role);
+        k++;
+      }
+      for (; k < n; k++) {
         const kind = role.archetypes[this.rng.int(role.archetypes.length)]!;
         const a = this.people.archetype(kind)!;
         // A featured kind always looks for its regulars; an everyday kind's featured ones (met by a player) half the time.
         const look = a.tier === "featured" || this.rng.float() < 0.5;
-        let c = look ? this.people.free(role.archetypes, s.region, near, busy, players) : null;
+        let c = look ? this.people.free(role.archetypes, s.region, near, busy, players, here) : null;
         if (!c) {
           c = this.people.mint(kind, s.region, this.rng.u32(), tick);
           minted.push(c.id);
         }
-        chosen.add(c.id);
-        busy.add(c.id);
-        parts.push({ character: c.id, role: role.role, step: 0, since: tick });
+        made++;
+        take(c, role);
       }
     }
     for (const id of chosen) this.people.byId.get(id)!.story = s.id;
@@ -866,14 +1058,15 @@ export class Cast {
     this.wakes.add(s.id);
   }
 
-  /** A story is over: its people are free again, and the stage sends any still about away. */
-  finish(s: Story, tick: number): void {
+  /** A story is over: its people are free again, and walk on to what they do next, or with `home` (an admin ended it)
+   * the stage sends any still about away. */
+  finish(s: Story, tick: number, home = false): void {
     if (s.phase === "done") return;
     s.phase = "done";
     s.since = tick;
     s.history.push(`ended at tick ${tick}`);
     this.counts.done++;
-    this.stage?.end(s);
+    this.stage?.end(s, home);
     // Its people are free again, but for those whose bodies are still walking off: the stage frees them once gone.
     for (const part of s.parts) {
       const c = this.people.byId.get(part.character);
@@ -992,6 +1185,11 @@ export function everyday(sc: Scene): boolean {
 /** The fewest people a scene plays with. */
 export function least(sc: Scene): number {
   return sc.roles.reduce((a, r) => a + r.count[0], 0);
+}
+
+/** Whether an hour is in [from, to) of the day; from above to wraps past midnight. */
+function inSpan([a, b]: readonly [number, number], hour: number): boolean {
+  return a <= b ? hour >= a && hour < b : hour >= a || hour < b;
 }
 
 function weightedIndex(rng: Rng, ws: readonly number[]): number {
