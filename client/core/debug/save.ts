@@ -1,24 +1,31 @@
-// The debug bar saves the same client records and pictures to a local ZIP or an admin report.
+// The debug bar saves the same client records and pictures to a local ZIP or an admin report. A player's ZIP leaves out
+// the server's log lines and tick events. An admin's ZIP includes them, and the server's state as server.json.
 
-import { LEVEL_NAMES } from "../../../shared/debug.ts";
-import { REPORT_VERSION, type Report, type ReportShot } from "../../../shared/report.ts";
+import { LEVEL_NAMES, type ServerState } from "../../../shared/debug.ts";
+import { REPORT_VERSION, REQUEST_STATUS, type Report, type ReportShot } from "../../../shared/report.ts";
+import { AGAIN_FRESH, AGAIN_RETRY, FROM_DISK, FROM_MEMORY, FROM_NETWORK, requestName } from "../assets/requests.ts";
 import type { FramePacket } from "../render/packet.ts";
 import { census } from "./census.ts";
 import type { DebugBar } from "./debug.ts";
-import { EVENT_NAMES, EVENTS_KEPT, EV_TICK, eventWords, type LagEvent } from "./events.ts";
+import { EVENT_NAMES, EVENTS_KEPT, EV_TICK, causesOf, eventWords, type LagEvent } from "./events.ts";
 import { SOURCE_NAMES, ALL_SOURCES, SOURCE_SERVER, type LogLine } from "./log.ts";
-import { aimOf, pageOf, placeOf, settingsOf, skyOf, survivorOf, viewOf } from "./place.ts";
+import { aimOf, governorOf, pageOf, placeOf, settingsOf, skyOf, survivorOf, viewOf } from "./place.ts";
 import type { Picture } from "./port.ts";
 import type { ShotPose } from "./shots.ts";
-import { FRAME_FIELDS, SECOND_FIELDS } from "./ring.ts";
+import { CAPTURE_MS, FRAME_FIELDS, SECOND_FIELDS } from "./ring.ts";
 import { LANE_FRAME, MOST_SLOTS, SpanFrame } from "./spans.ts";
 
-/** How far back a capture reaches, in ms; frames are kept one by one for the last FRAMES_MS of it. */
-export const CAPTURE_MS = 180_000;
 /** The full picture's widest and its JPEG quality. */
 export const FULL_WIDE = 2560, FULL_QUALITY = 0.85;
 /** The slowest frames whose times by slot a capture keeps. */
 const SLOWEST = 8;
+/** The most asset requests a capture lists. */
+const REQUESTS_MOST = 300;
+/** What a request is for and why it was made, by the request log's FOR_ and WHY_ numbers (client/core/assets/requests.ts). */
+const REQUEST_FOR = ["page", "level", "surface", "texture", "clips", "faces"];
+const REQUEST_WHY = ["page", "level", "level and surface", "surface", "first step", "larger step", "smaller step", "clips", "faces"];
+/** What a capture says of GPU ms from one timer query over the whole frame (client/core/passes.ts). */
+const GPU_FRAME_NOTE = "GPU time is from one timer query over the whole frame, as on an Apple GPU. It also counts other work on the GPU and reads 1.5 to 2 times long when frames overlap, so it is not the frame's cost. This applies to gpu in frames and gpuMs in seconds too.";
 
 /** What a capture takes of the frame the save was asked in, read straight after its draw. */
 export interface CaptureHead {
@@ -77,6 +84,38 @@ function spansRecord(d: DebugBar, from: number, to: number): Record<string, unkn
   };
 }
 
+/**
+ * The capture's asset requests (assets.json, shared/report.ts ASSETS_SHAPE): the last REQUESTS_MOST the bar's request log
+ * holds, oldest first, or null without a world. The log's times are on the scene's clock, which is the frame clock
+ * unless a tool holds the scene's time, so `at` counts from `from` and is not cut to the capture.
+ */
+function requestsRecord(d: DebugBar, from: number, span: number): Record<string, unknown> | null {
+  const r = d.app.scene?.assets.residency, log = r ? d.requestLog(r) : null;
+  if (!r || !log) return null;
+  const r2 = (v: number): number => Math.round(v * 100) / 100;
+  const requests: Record<string, unknown>[] = [];
+  for (let back = Math.min(log.rows, REQUESTS_MOST) - 1; back >= 0; back--) {
+    const k = log.row(back);
+    if (k < 0) continue;
+    const asked = log.askedAt[k]!, source = log.from[k]!, again = log.again[k]!, worker = log.workerMs[k]!;
+    requests.push({
+      at: Math.round(asked - from), name: requestName(r, log, k), for: REQUEST_FOR[log.what[k]!] ?? "", why: REQUEST_WHY[log.why[k]!] ?? "",
+      asked: log.bytes[k]!, bytes: log.fetched[k]! + log.disk[k]! + log.memory[k]!,
+      from: [source & FROM_NETWORK ? "network" : "", source & FROM_DISK ? "disk" : "", source & FROM_MEMORY ? "memory" : ""].filter(Boolean).join("+"),
+      // REQUEST_STATUS is in the order of the log's IS_ numbers.
+      status: REQUEST_STATUS[log.state[k]!] ?? "asked",
+      ...(Number.isNaN(log.arrivedAt[k]!) ? {} : { ms: r2(log.arrivedAt[k]! - asked) }), ...(Number.isNaN(log.doneAt[k]!) ? {} : { doneMs: r2(log.doneAt[k]! - asked) }),
+      ...(Number.isNaN(worker) ? {} : { workerMs: r2(worker) }), ...(again & AGAIN_RETRY ? { retry: true } : {}), ...(again & AGAIN_FRESH ? { fresh: true } : {}),
+    });
+  }
+  // The window starts at the oldest request listed where the log had more than the list holds.
+  const cut = log.rows > requests.length && requests.length > 0, st = r.stats;
+  return {
+    window: { from: cut ? Math.max(0, Math.min(span, requests[0]!.at as number)) : 0, to: span },
+    total: st.requests, failed: st.failed, dead: st.dead, lastStatus: st.lastStatus, logged: log.rows, requests,
+  };
+}
+
 /** Builds the capture and sends it. Returns what the bar says of it. */
 export async function saveCapture(d: DebugBar, words: string, local: boolean, full: Promise<Picture>, head: CaptureHead): Promise<string> {
   // The capture reaches back CAPTURE_MS, or to when the bar began to record if that is later. Its records are taken
@@ -84,14 +123,18 @@ export async function saveCapture(d: DebugBar, words: string, local: boolean, fu
   // capture it holds, in ms from its start, since a ring may let go of what is older before the capture's start.
   const app = d.app, port = d.port!, from = Math.max(head.at - CAPTURE_MS, d.recordingFrom), span = Math.round(head.at - from), perf = d.perf;
   const wallFrom = head.wall - (head.at - from), since = (oldest: number, start: number): number => Math.max(0, Math.min(span, Math.round(oldest - start)));
-  const frames = perf.frames(from, head.at, from);
+  const frames = perf.frames(from, head.at, from), summary = perf.summary(from, head.at);
+  // How the GPU was timed, so a reader does not take a whole-frame query's ms on an Apple GPU as the frame's cost.
+  if (summary.gpu && (summary.gpu.frames ?? 0) > 0 && d.gpuTimed !== "") Object.assign(summary.gpu, d.gpuTimed === "frame" ? { timed: d.gpuTimed, overReads: true, note: GPU_FRAME_NOTE } : { timed: d.gpuTimed });
   const perfRecord = {
     version: REPORT_VERSION, start: Math.round(from), window: { from: frames.length > 0 ? since(frames[0]![0]!, 0) : span, to: span }, fields: FRAME_FIELDS, frames,
-    secondFields: SECOND_FIELDS, seconds: perf.secondRows(from, from, head.at), summary: { ...perf.summary(from, head.at), ringMs: Math.round(d.costMs * 10000) / 10000 },
+    secondFields: SECOND_FIELDS, seconds: perf.secondRows(from, from, head.at), summary: { ...summary, ringMs: Math.round(d.costMs * 10000) / 10000 },
     worst: perf.worst(from, head.at, 20), census: [{ ...head.census, shot: -1 }], spans: spansRecord(d, from, head.at), sound: {},
   };
+  // A player's ZIP: local, and the session is not an admin's.
+  const admin = app.session.admin, player = local && !admin;
   const lines: LogLine[] = [];
-  d.log.read(lines, local ? ALL_SOURCES & ~(1 << SOURCE_SERVER) : ALL_SOURCES, 0, d.log.most);
+  d.log.read(lines, player ? ALL_SOURCES & ~(1 << SOURCE_SERVER) : ALL_SOURCES, 0, d.log.most);
   const log = {
     window: { from: d.log.length >= d.log.most && lines.length > 0 ? since(lines[0]!.at, wallFrom) : 0, to: span },
     lines: lines.filter((l) => l.at >= wallFrom && l.at <= head.wall).map((l) => ({ at: l.at, source: SOURCE_NAMES[l.source], level: LEVEL_NAMES[l.level], text: l.text, count: l.count, tick: l.tick })),
@@ -99,13 +142,17 @@ export async function saveCapture(d: DebugBar, words: string, local: boolean, fu
   const list = d.events.list;
   const events = {
     window: { from: list.length >= EVENTS_KEPT ? since(list[0]!.at, from) : 0, to: span },
-    events: list.filter((e) => e.end >= from && e.at <= head.at && (!local || e.kind !== EV_TICK)).map((e) => ({
+    events: list.filter((e) => e.end >= from && e.at <= head.at && (!player || e.kind !== EV_TICK)).map((e) => ({
       at: Math.round(e.at - from), end: Math.round(Math.min(e.end, head.at) - from), kind: EVENT_NAMES[e.kind], size: Math.round(e.size * 100) / 100, count: e.count, cause: e.cause,
       top: e.spans ? topSlots(d, e.spans) : [],
+      // A merged frame event: its frames by cause, most frames first.
+      ...(e.causes && e.count > 1 ? { causes: causesOf(e).map((c) => ({ slot: d.causeName(c.cause), count: c.count, ms: Math.round(c.ms * 100) / 100, frame: Math.round(c.frame * 100) / 100 })) } : {}),
     })),
   };
-  const net = d.net.record(from, from);
-  const chosenAt = d.chosenAt, chosenEvent = local && d.chosenEvent?.kind === EV_TICK ? null : d.chosenEvent;
+  const net = d.net.record(from, from), assets = requestsRecord(d, from, span), governor = governorOf(app, from);
+  const chosenAt = d.chosenAt, chosenEvent = player && d.chosenEvent?.kind === EV_TICK ? null : d.chosenEvent;
+  // An admin's ZIP holds the server's state as the bar last got it. An upload does not: the server writes its own server.json.
+  const server = local && admin && d.server ? serverRecord(d.server, d.serverAt - from) : null;
   // The pictures last: those still being made when the save was asked come in before its full one.
   let big: Picture | null = null;
   try {
@@ -118,13 +165,15 @@ export async function saveCapture(d: DebugBar, words: string, local: boolean, fu
   if (big) perfRecord.census[0]!.shot = pictures.length - 1;
   const s = app.session;
   const report: Report = {
-    version: REPORT_VERSION, kind: "capture", began: Math.round(wallFrom), ms: span, ...head.head, map: { id: s.world?.mapId ?? "" }, build: port.build, shots,
+    version: REPORT_VERSION, kind: "capture", began: Math.round(wallFrom), ms: span, ...head.head, governor, map: { id: s.world?.mapId ?? "" }, build: port.build, shots,
     ...(chosenAt >= from && chosenAt <= head.at && shots.length > 0 ? { chosen: chosenOf(chosenAt - from, chosenEvent, shots) } : {}),
     text: words ? [{ at: span, line: words }] : [], voice: { segments: [] },
   };
   const fields: [string, string][] = [
     ["report", JSON.stringify(report)], ["perf", JSON.stringify(perfRecord)],
     ["log", JSON.stringify(log)], ["events", JSON.stringify(events)], ["net", JSON.stringify(net)],
+    ...(assets ? [["assets", JSON.stringify(assets)] as [string, string]] : []),
+    ...(server ? [["server", JSON.stringify(server)] as [string, string]] : []),
   ];
   try {
     if (local) {
@@ -145,6 +194,11 @@ export async function saveCapture(d: DebugBar, words: string, local: boolean, fu
   } finally {
     if (big) port.drop(big);
   }
+}
+
+/** The server's state for server.json (shared/report.ts SERVER_SHAPE): ticks by second, long ticks, parts, bodies and memory; `got` is when the bar got it. */
+function serverRecord(s: ServerState, got: number): Record<string, unknown> {
+  return { at: s.at, got: Math.round(got), world: s.world, ticks: s.ticks, long: s.long, parts: s.parts, bodies: s.bodies, memory: s.memory, connection: s.connection, survivor: s.survivor };
 }
 
 /** The moment chosen on the timeline, `at` ms into the capture: when, the picture nearest it, and what happened there. */
