@@ -8,6 +8,8 @@ import { TP_BEGIN, TP_CANCEL, TP_END_FROM, TP_END_TO, TP_GO, TP_LOCK, TP_LOOK_AR
 export const SHOWS_KEPT = 8;
 export const KEPT_AFTER = 40;
 export const CANCEL_TICKS = 8;
+/** The arriving field reaches the deck this many ticks after the move. */
+export const ARRIVAL_TICKS = 14;
 /** The ticks of the beats, from the move: the squash, the streak's top, the arrivals' spread and each one's flash. */
 export const SQUASH_FROM = -6;
 export const STREAK_AT = 0;

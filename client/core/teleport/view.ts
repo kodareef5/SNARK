@@ -16,7 +16,7 @@ import { S_DARK, S_HUD_CAPTION, S_HUD_HIT, S_OXYGEN, S_VIGNETTE } from "../ui/st
 import { TeleportHearing } from "./hearing.ts";
 import { KEY_TELEPORT, type TeleportCode, type TeleportShown } from "./part.ts";
 import { Shows, ease } from "./show.ts";
-import { TP_LOCK_TICKS } from "../../../shared/net/teleport.ts";
+import { TP_LOCK_TICKS, TP_LOOK_PAD } from "../../../shared/net/teleport.ts";
 
 /** How much wider the view is at the move, the ticks the edge and the width take to go after it, and the flash's ticks. */
 export const WIDEN = 0.07;
@@ -76,6 +76,7 @@ export class TeleportView implements TeleportCode, TeleportShown {
   private own(f: AppFrame, own: number, predicting: boolean): void {
     this.edge = this.flash = this.field = 0;
     this.name = "";
+    let widen = 0;
     const list = this.shows.list;
     for (let i = 0; i < list.length; i++) {
       const s = list[i]!;
@@ -84,8 +85,13 @@ export class TeleportView implements TeleportCode, TeleportShown {
       if (k >= 0 && (u < 0 || s.goes(k))) {
         const edge = u < 0 ? ease((u + TP_LOCK_TICKS) / TP_LOCK_TICKS) : 1 - ease(u / AFTER);
         const flash = u < -1 ? 0 : u < 0 ? u + 1 : u < FLASH_HOLD ? 1 : 1 - (u - FLASH_HOLD) / FLASH_FADE;
-        this.edge = Math.max(this.edge, edge);
-        this.flash = Math.max(this.flash, Math.min(1, flash));
+        if (s.look === TP_LOOK_PAD) {
+          this.edge = Math.max(this.edge, 0.2 * edge);
+        } else {
+          this.edge = Math.max(this.edge, edge);
+          this.flash = Math.max(this.flash, Math.min(1, flash));
+          widen = Math.max(widen, edge);
+        }
         if (u > 0 && u < FIELD_MOST && !predicting && s.arrives) this.field = Math.max(this.field, 1 - ease((u - FIELD_MOST + 8) / 8));
       }
       if (s.leaves && s.charge > 0 && u >= -s.charge && u < 0 && Math.abs(f.by - s.from.y) < 3 && Math.hypot(f.bx - s.from.x, f.bz - s.from.z) <= s.radius) {
@@ -95,7 +101,7 @@ export class TeleportView implements TeleportCode, TeleportShown {
         this.charge = (u + s.charge) / s.charge;
       }
     }
-    if (this.edge > 0) f.cam.fovY *= 1 + WIDEN * this.edge;
+    if (widen > 0) f.cam.fovY *= 1 + WIDEN * widen;
   }
 
   build(f: UiFrame, m: HudModel, at: HudLayout): void {
