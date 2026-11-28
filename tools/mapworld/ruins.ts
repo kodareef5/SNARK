@@ -10,6 +10,9 @@ import { gradePassages, onGround, passageBand, readPassages } from "./passages.t
 import { accessPlanner, deckCeiling, entranceTops, gradeApproaches, STREET_GROUND, type Approach } from "./ruin-access.ts";
 import { clearCirculation, reconcileRubble } from "./ruin-clearance.ts";
 import { settleStairs } from "./ruin-openings.ts";
+import { floating, settle } from "./ruin-settle.ts";
+import { compileContent } from "../../shared/content/registry.ts";
+import { CORE_CONTENT } from "../../content/core.ts";
 import { contextualize, waterNear } from "./ruin-context.ts";
 import { joinFrontages } from "./ruin-frontage.ts";
 import { boxOf, extentOf, middleOf, obstacleIndex, obstructs, type Box } from "./ruin-obstacles.ts";
@@ -93,6 +96,8 @@ export function floorOf(frames: readonly Frame[], groundAt: (x: number, z: numbe
 export function makeRuins(site: Site): StaticPiece[] {
   if (site.world.heaps !== false) return [];
   const v = vocabulary(site.source);
+  // What each layout leaves with nothing under it of its own, which the settling after the clearance keeps (ruin-settle.ts).
+  const kit = compileContent(CORE_CONTENT).registry!, laidHanging = new Set<StaticPiece>();
   const data = readLabels(site.source);
   const named = JSON.parse(readFileSync(join(site.source, "ruins/places.json"), "utf8")) as NamedPlace[];
   const grid = site.ground.grid; const { nx, nz, x0, z0, x1, z1 } = grid; const chunksX = grid.sizeX / 64;
@@ -228,6 +233,7 @@ export function makeRuins(site: Site): StaticPiece[] {
       const low = (h: number): number => Math.min(h, 8);
       const r = detail === 3 ? { ...rule, height: low(rule.height), holes: .4, wall: 0, ...(rule.parts ? { parts: rule.parts.map((part) => ({ ...part, height: low(part.height) })), ...(rule.rest !== undefined ? { rest: low(rule.rest) } : {}) } : {}) } : rule;
       layout(m, r, { seed: seedOf(f.building.id) ^ v.seed, playable, detail }, detail === 3 ? undefined : p.named?.layout);
+      const hanging = floating(kit, m.pieces, [{ firstPiece: 0, blocks: m.pieces.length, y: m.base }]);
       const laidFirst = m.pieces.slice(), opened = deckCut(m, corridors(original), rule.height);
       // A stair whose exit floor the deck took, its own pieces standing, is cut back or goes, as one an opening leaves.
       if (opened.pieces > 0) { const left = settleStairs(m, laidFirst); opened.stairs += left.stairs; opened.doors += left.doors; deckShortened += left.shortened; }
@@ -249,7 +255,7 @@ export function makeRuins(site: Site): StaticPiece[] {
       // An orb is no piece of the kit: its shell is laid after the ruins (statics.ts ORB_SHELLS), and where it does not
       // fit as composed its footprint stays bare, never built as its recipe's plain form.
       const laid = m.pieces.length > 0 || m.orbs.length > 0;
-      if (laid && accept(m)) { built = m; decks.add(opened); break; }
+      if (laid && accept(m)) { built = m; decks.add(opened); for (const q of hanging) laidHanging.add(q); break; }
       if (!laid || m.orbs.length > 0) break;
     }
     if (!built) { rejected.push({ id: f.building.id, reason: samples.length === 0 ? "no 4 m tile fits" : "budget or bounds" }); continue; }
@@ -283,11 +289,14 @@ export function makeRuins(site: Site): StaticPiece[] {
   const passages = onGround(through, site.groundAt);
   // readPassages listed these ways to keep clear before any floor was levelled.
   passages.forEach((p, k) => { site.growthRoutes[routesFrom + k]!.points = p.points; });
+  // What the deck cuts, the clearance and the openings leave with nothing under it goes after them (ruin-settle.ts).
   const clearance = clearCirculation(pieces, records, infrastructureCount, assemblies, bridges.records, passages);
   if (reconcileRubble(pieces, records)) {
     const more = clearCirculation(pieces, records, records[0]?.firstPiece ?? pieces.length, assemblies, bridges.records, passages);
     for (const [kind, n] of Object.entries(more)) clearance[kind] = (clearance[kind] ?? 0) + n;
   }
+  const settled = Object.values(settle(kit, pieces, records, laidHanging)).reduce((n, k) => n + k, 0);
+  if (settled > 0) console.log(`ruins: ${settled} pieces the deck cuts, the clearance and the openings left with nothing under them taken away`);
   // Ground at a sample lowered to `y`, or -1 for a sample past the map's edge, which is none: not its row's neighbour.
   const lower = (row: number, col: number, y: number): number => {
     if (row < 0 || col < 0 || row >= nz || col >= nx) return -1;

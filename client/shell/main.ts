@@ -115,6 +115,7 @@ async function boot(): Promise<void> {
   giveSky(new Uint8Array(await skyBytes));
   const canvas = document.querySelector<HTMLCanvasElement>("#view")!;
   // The texture variant is the best this device takes, or the one ?texfmt= names if it takes that.
+  if (bench) GlRenderer.probes = new Set((params.get("probe") ?? "").split(",").filter(Boolean));
   const renderer = new GlRenderer(canvas, pack, hf, manifest, params.get("texfmt"));
   // The ground's widest picture is the whole map at every fourth sample (client/core/render/terrain.ts).
   const widest = renderer.gl.getParameter(renderer.gl.MAX_TEXTURE_SIZE) as number;

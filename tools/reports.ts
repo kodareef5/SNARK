@@ -11,6 +11,7 @@
 //   bun tools/reports.ts events N              a capture's lag events, each with its cause and what took its frame
 //   bun tools/reports.ts log N [errors]        a capture's log, or its warnings and errors alone
 //   bun tools/reports.ts net N                 a capture's socket: bytes by category and by message
+//   bun tools/reports.ts assets N              a capture's last asset requests: name, bytes, source, time, status
 //   bun tools/reports.ts done N "<line>"       marks it done, with a line saying what was done, at this checkout's commit
 //   bun tools/reports.ts reopen N              marks it open again
 //   bun tools/reports.ts delete N              moves its folder into .trash/ of the reports folder
@@ -22,7 +23,7 @@
 import { captureReport } from "./capture-report.ts";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { checkoutBuild, rateOf, reportIds, streetTypeNames, type KeptReport, type ReportState } from "../server/reports.ts";
+import { checkoutBuild, gpuTimedText, rateOf, reportIds, streetTypeNames, type KeptReport, type ReportState } from "../server/reports.ts";
 import { clockText, reportFolder, spanRoots, type PerfSummary } from "../shared/report.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -118,7 +119,8 @@ export function perf(dir: string, id: number): Lines {
   // A record from before the display's interval was kept apart judged its frames against their own middle.
   if (s.target === undefined) out.push(`${timed} Middle ${ms(s.middle)}, 95th ${ms(s.p95)}, 99th ${ms(s.p99)}, worst ${ms(s.worst)}; late ${share(s.late)} (past 1.25 of the middle), the worst ${s.worstIntervals ?? "?"} display intervals; over 33 ms ${share(s.over33)}, over 50 ${share(s.over50)}.`);
   else out.push(`${timed} The display ${rateOf(s.target)} Hz (${ms(s.target)}, the fastest the page kept up), the game ${rateOf(s.mean ?? s.middle)} fps of ${rateOf(s.target)}${s.mean === undefined ? "" : " on average"}: middle ${ms(s.middle)}, 95th ${ms(s.p95)}, 99th ${ms(s.p99)}, worst ${ms(s.worst)}; late ${share(s.late)} (past 1.25 display intervals), the worst ${s.worstIntervals ?? "?"} display intervals; over 33 ms ${share(s.over33)}, over 50 ${share(s.over50)}.`);
-  out.push(`GPU: ${s.gpu?.frames ? `${s.gpu.frames} frames, middle ${ms(s.gpu.middle)}, 95th ${ms(s.gpu.p95)}, worst ${ms(s.gpu.worst)}` : "not timed"}. Heap ${s.heap?.toFixed(0) ?? "?"} MB. ${s.longTasks ?? 0} long tasks, ${s.longMs?.toFixed(0) ?? 0} ms. The record cost ${s.ringMs !== undefined ? `${(s.ringMs * 1000).toFixed(1)} µs` : "?"} a frame.`);
+  const how = gpuTimedText(s.gpu);
+  out.push(`GPU: ${s.gpu?.frames ? `${s.gpu.frames} frames, middle ${ms(s.gpu.middle)}, 95th ${ms(s.gpu.p95)}, worst ${ms(s.gpu.worst)}${how ? `, timed by ${how}` : ""}` : "not timed"}. Heap ${s.heap?.toFixed(0) ?? "?"} MB. ${s.longTasks ?? 0} long tasks, ${s.longMs?.toFixed(0) ?? 0} ms. The record cost ${s.ringMs !== undefined ? `${(s.ringMs * 1000).toFixed(1)} µs` : "?"} a frame.`);
   const f = p.fields ?? [], col = (name: string): number => f.indexOf(name);
   const pick = ["at", "interval", "own", "build", "scene", "upload", "gpu", "draws", "triangles", "castTriangles", "uploads", "fetched", "longMs", "level", "squeeze"];
   if ((p.worst ?? []).length > 0) {
@@ -173,7 +175,7 @@ interface Window { from?: number; to?: number }
 /** A record's window in words, or nothing for a record from before windows were kept. */
 const held = (w: Window | undefined): string => (w ? `, ${clockText(w.from ?? 0)} to ${clockText(w.to ?? 0)} of the capture` : "");
 
-interface Events { window?: Window; events?: { at: number; end: number; kind: string; size: number; count: number; cause: string; top?: { slot: string; ms: number }[] }[] }
+interface Events { window?: Window; events?: { at: number; end: number; kind: string; size: number; count: number; cause: string; top?: { slot: string; ms: number }[]; causes?: { slot: string; count: number; ms: number; frame: number }[] }[] }
 interface Log { window?: Window; lines?: { at: number; source: string; level: string; text: string; count: number; tick: number }[] }
 interface Net { seconds?: number; window?: Window; categories?: { name: string; bytes: number[]; messages: number[] }[]; keys?: { out: boolean; name: string; category: string; bytes: number; messages: number }[]; snapshot?: { name: string; bits: number }[]; gaps?: number[] }
 
@@ -188,6 +190,8 @@ export function events(dir: string, id: number): Lines {
   for (const x of list) {
     out.push(`  ${(x.at / 1000).toFixed(1).padStart(6)} s  ${x.kind.padEnd(13)} ${(timed(x.kind) ? ms(x.size) : String(x.size)).padStart(9)}${x.count > 1 ? ` ×${x.count}` : ""}  ${x.cause}`);
     for (const t of x.top ?? []) out.push(`             ${ms(t.ms).padStart(9)}  ${t.slot}`);
+    // A merged event's frames by cause: how many frames, the cause, its worst ms by itself, the longest of those frames.
+    for (const c of x.causes ?? []) out.push(`             ${`${c.count}×`.padStart(9)}  ${c.slot}, at most ${ms(c.ms)} by itself, longest frame ${ms(c.frame)}`);
   }
   return out;
 }
@@ -213,6 +217,18 @@ export function net(dir: string, id: number): Lines {
   for (const k of [...(n.keys ?? [])].sort((a, b) => b.bytes - a.bytes).slice(0, 24)) out.push(`  ${k.out ? "out" : "in "}  ${k.name.padEnd(26)} ${k.category.padEnd(10)} ${Math.round(k.bytes / seconds).toString().padStart(8)} B/s  ${(k.messages / seconds).toFixed(1).padStart(7)} a second`);
   if (n.snapshot?.length) out.push("", `A snapshot's parts, bits a second: ${n.snapshot.map((s) => `${s.name} ${Math.round(s.bits / seconds)}`).join(", ")}`);
   if (n.gaps?.length) out.push(`The longest wait for a snapshot in any second: ${ms(Math.max(...n.gaps))}`);
+  return out;
+}
+
+interface Assets { window?: Window; total?: number; failed?: number; dead?: number; lastStatus?: number; logged?: number; requests?: { at: number; name: string; for?: string; why?: string; asked?: number; bytes?: number; from?: string; status?: string; ms?: number; doneMs?: number; retry?: boolean; fresh?: boolean }[] }
+
+/** A capture's asset requests, oldest first: when asked, the status, bytes, source, ms to arrive and to finish, and the name. */
+export function assets(dir: string, id: number): Lines {
+  const folder = folderOf(dir, id), a = folder ? readJson<Assets>(join(folder, "assets.json")) : null;
+  if (!folder || !a) return [`report ${id} in ${dir} has no asset requests`];
+  const list = a.requests ?? [];
+  const out: Lines = [`Report ${id}: ${list.length} asset requests${held(a.window)}, of ${a.logged ?? "?"} since the bar began to record. Since the world loaded: ${a.total ?? "?"} requests, ${a.failed ?? 0} failed, ${a.dead ?? 0} given up${a.lastStatus ? `, last HTTP status ${a.lastStatus}` : ""}. At is from the capture's start, negative before it.`];
+  for (const q of list) out.push(`  ${(q.at / 1000).toFixed(1).padStart(7)} s  ${(q.status ?? "?").padEnd(7)} ${String(q.bytes || q.asked || 0).padStart(9)} B  ${(q.from || "-").padEnd(14)} ${(q.ms === undefined ? "-" : `${q.ms.toFixed(0)} ms`).padStart(8)} ${(q.doneMs === undefined ? "-" : `${q.doneMs.toFixed(0)} ms`).padStart(8)}  ${JSON.stringify(q.name)}${q.why ? ` (${q.why}${q.retry ? ", retry" : ""}${q.fresh ? ", past the cache" : ""})` : ""}`);
   return out;
 }
 
@@ -268,13 +284,14 @@ function main(args: string[]): void {
     : command === "events" ? (needs() ? events(dir, id) : [])
     : command === "log" ? (needs() ? log(dir, id, line === "errors") : [])
     : command === "net" ? (needs() ? net(dir, id) : [])
+    : command === "assets" ? (needs() ? assets(dir, id) : [])
     : command === "done" ? (needs() ? mark(dir, id, "done", line ?? "") : [])
     : command === "reopen" ? (needs() ? mark(dir, id, "open") : [])
     : command === "delete" ? (needs() ? remove(dir, id) : [])
     : command === "path" ? (needs() ? [folderOf(dir, id) ?? `no report ${id} in ${dir}`] : [])
     : null;
   if (out === null) {
-    console.error('usage: bun tools/reports.ts [--dir folder] capture <player.zip> | list | show N | perf N | events N | log N [errors] | net N | done N "<line>" | reopen N | delete N | path N');
+    console.error('usage: bun tools/reports.ts [--dir folder] capture <player.zip> | list | show N | perf N | events N | log N [errors] | net N | assets N | done N "<line>" | reopen N | delete N | path N');
     process.exitCode = 2;
   } else console.log(out.join("\n"));
   if (out && out.length === 1 && out[0]!.startsWith("no ")) process.exitCode = 1;

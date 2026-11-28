@@ -20,7 +20,8 @@ import {
 } from "../core/render/uniforms.ts";
 import { made, type Made } from "./texgen.ts";
 import type { Orders, Texgen } from "../core/texgen/engine.ts";
-import { PASSES, PASS_CASTERS, PASS_DOME, PASS_FAR_SEE, PASS_FINISH, PASS_MAKING, PASS_OF_STEP, PASS_UPLOADS, type PassClock, type PassCpu } from "../core/passes.ts";
+import { memoryCheckDue } from "../core/memory-check.ts";
+import { PASSES, PASS_CASTERS, PASS_CHECK, PASS_DOME, PASS_FAR_SEE, PASS_FINISH, PASS_MAKING, PASS_OF_STEP, PASS_UPLOADS, type PassClock, type PassCpu } from "../core/passes.ts";
 import { comparedLookup } from "../core/render/shadowfilter.ts";
 import {
   BLOOM_FORMAT, LIGHT_FORMATS, LIGHT_SAMPLES, bloomLevels, drawsLight, levelShift, passExtent, sceneSize, tapShift,
@@ -142,8 +143,6 @@ const FORMATS: Readonly<Record<string | number, readonly number[]>> = {
 };
 /** What the hot air's attachment is cleared to (render/mirage.ts): no shift, a byte's half each way. */
 const MIRAGE_CLEAR = new Float32Array([MIRAGE_NONE, MIRAGE_NONE, 0, 0]);
-/** The most ms a want of memory goes unknown on a card that never catches up with the page between two frames. */
-const ASK_MOST_MS = 5000;
 const RUNS = Math.max(MAX_DRAWS, MAX_CASTERS);
 /** KHR_parallel_shader_compile's query of whether a program has linked, which does not wait. */
 const COMPLETION_STATUS = 0x91b1;
@@ -165,6 +164,19 @@ export class GlRenderer {
   /** The light target's format and samples (post.ts), or 0 where the device has none. */
   light = 0;
   private samples = 0;
+  /**
+   * Bench-only switches from a bench page's `?probe=a,b` (main.ts), to measure what parts of a frame cost. Empty in play.
+   * canvasaa0, canvasdepth0: the canvas without its own 4x samples, or depth. samples1: the light target with no
+   * multisampling. fmt11: the light target as R11F_G11F_B10F, half the bytes. depthfirst: the scene's depth discarded
+   * before the resolve, not after. finishhalf: the finish drawn into a quarter of the canvas (the picture is wrong).
+   * aniso1, aniso4: texture filtering held to 1x or 4x. plain: every scene program writes one flat colour and nothing
+   * else, so a frame costs only its triangles, its pixels' fill and the finish. plain-NAME: only the programs whose
+   * name starts with NAME (programs.ts MAKE: terrain, surface, far, flat, sky). heavy: every scene program runs a fixed
+   * loop after its own work, so the time it adds says how many pixels were shaded, hidden ones included.
+   * def-NAME, undef-NAME: every program is compiled with NAME defined, or not (the PROBE_ switches in the shader
+   * texts leave one part of a pixel's work out). only-NAME: those apply to the programs whose name starts with NAME.
+   */
+  static probes: ReadonlySet<string> = new Set();
   /** The most anisotropy the card filters with, 0 for none: asked once, since asking waits for the card. */
   private mostAnisotropy = 0;
   /**
@@ -308,6 +320,10 @@ export class GlRenderer {
   private asking: WebGLSync | null = null;
   private askFrame = 0;
   private unaskedSince = -1;
+  /** GPU memory in use after the previous frame, and the highest use that passed an out-of-memory check. */
+  private usedBytes = 0;
+  private checkedBytes = 0;
+  private safeBytes = 0;
   private readonly buffers = new Map<number, WebGLBuffer>();
   /** The indices levels of quads share (packet.ts quadIndices), by the bytes of one, and the bytes each holds: asking the card waits for it. */
   private readonly quads: WebGLBuffer[] = [];
@@ -349,7 +365,7 @@ export class GlRenderer {
   private readonly transparentStage: boolean;
   constructor(canvas: HTMLCanvasElement, pack: Pack, hf: Heightfield, manifest: Manifest, forced: string | null = null, transparentStage = false, readAtlas?: ReadAtlas) {
     this.transparentStage = transparentStage;
-    const gl = canvas.getContext("webgl2", { alpha: transparentStage, antialias: true, powerPreference: "high-performance" });
+    const gl = canvas.getContext("webgl2", { alpha: transparentStage, antialias: !GlRenderer.probes.has("canvasaa0"), depth: !GlRenderer.probes.has("canvasdepth0"), powerPreference: "high-performance" });
     if (!gl) throw new Error("WebGL2 is not available in this browser");
     this.gl = gl;
     const atlas = pack.header.details?.atlas;
@@ -392,8 +408,8 @@ export class GlRenderer {
       if (!gl.getExtension("EXT_color_buffer_float")) return 0;
       return (gl.getInternalformatParameter(gl.RENDERBUFFER, f, gl.SAMPLES) as Int32Array | null)?.[0] ?? 0;
     };
-    this.light = LIGHT_FORMATS.find((f) => most(f) > 0) ?? 0;
-    this.samples = this.light && Math.min(LIGHT_SAMPLES, most(this.light));
+    this.light = (GlRenderer.probes.has("fmt11") ? LIGHT_FORMATS.slice(1) : LIGHT_FORMATS).find((f) => most(f) > 0) ?? 0;
+    this.samples = GlRenderer.probes.has("samples1") ? 0 : this.light && Math.min(LIGHT_SAMPLES, most(this.light));
     this.post = { size: "", w: 0, h: 0, drawn: [0, 0], extent: this.post.extent, fbs: [], tex: [], bufs: [], mirage: null, mirageFb: null };
     this.shadow = { texture: null, targets: [], size: 0 };
     this.open = { texture: null, size: 0 };
@@ -419,6 +435,9 @@ export class GlRenderer {
     this.buffers.clear();
     this.quads.length = this.quadBytes.length = 0;
     this.asking = null;
+    this.unaskedSlots.length = this.unaskedTextures.length = 0;
+    this.unaskedSince = -1;
+    this.usedBytes = this.checkedBytes = 0;
     this.textures.clear();
     this.making.clear();
     this.surfaces.clear();
@@ -793,7 +812,8 @@ export class GlRenderer {
 
   /** Reads the texture bound to `target` for the angle it is seen at, as far as the frame's tier asks and the card offers. */
   private anisotropy(target: number): void {
-    if (this.mostAnisotropy > 0) this.gl.texParameterf(target, 0x84fe, Math.max(1, Math.min(this.warmed!.anisotropy, this.mostAnisotropy)));
+    const most = GlRenderer.probes.has("aniso1") ? 1 : GlRenderer.probes.has("aniso4") ? 4 : this.mostAnisotropy;
+    if (this.mostAnisotropy > 0) this.gl.texParameterf(target, 0x84fe, Math.max(1, Math.min(this.warmed!.anisotropy, most)));
   }
 
   /** Rows of a world finish's picture into its layer of its role's array, which is made at the side the frame asks when first written. */
@@ -824,7 +844,15 @@ export class GlRenderer {
 
   /** Program `n` of the frame's tier, begun the first time it is asked for. */
   private program(n: number, light = this.light > 0, tier = this.warmed!): Program {
-    const text = Object.values(PROGRAMS)[n]!(tier, this.format, this.shadowLookup === "hard", light);
+    let text = Object.values(PROGRAMS)[n]!(tier, this.format, this.shadowLookup === "hard", light);
+    const name = Object.keys(PROGRAMS)[n]!;
+    const probes = GlRenderer.probes, scene = !/^(finish|bloom|depth|mirage)/.test(name) && text.fragment.includes("out vec4 o;");
+    const flat = probes.has("plain") || [...probes].some((q) => q.startsWith("plain-") && name.startsWith(q.slice(6)));
+    const only = [...probes].filter((q) => q.startsWith("only-")).map((q) => q.slice(5));
+    const extra = only.length > 0 && !only.some((q) => name.startsWith(q)) ? "" : [...probes].map((q) => (q.startsWith("undef-") ? `#undef ${q.slice(6)}\n` : q.startsWith("def-") ? `#define ${q.slice(4)}\n` : "")).join("");
+    if (extra) text = { ...text, defines: text.defines + extra };
+    if (scene && flat) text = { ...text, fragment: text.fragment.replace("void main() {", "void main() {\n  o = vec4(0.3, 0.35, 0.4, 1.0);\n  return;\n") };
+    else if (scene && probes.has("heavy")) text = { ...text, fragment: `${text.fragment.replace("void main() {", "void realMain() {")}\nvoid main() {\n  realMain();\n  float h = 0.0;\n  for (int i = 0; i < 64; i++) h += sin(gl_FragCoord.x * 0.01 * float(i) + gl_FragCoord.y * 0.013 + h);\n  o.rgb += h * 1e-7;\n}\n` };
     const key = n + text.defines + text.vertex + text.fragment;
     const made = this.linked.get(key) ?? this.linked.set(key, this.link(text, UNIFORMS[n]!, Object.keys(PROGRAMS)[n] + (light ? "" : " unlit"))).get(key)!;
     return light === this.light > 0 && tier === this.warmed ? (this.made[n] = made) : made;
@@ -1414,14 +1442,12 @@ export class GlRenderer {
       this.worldSide[r] = p.worldSide[r]!;
       this.worldBase[r] = -2;
     }
-    this.mark(PASS_UPLOADS);
-    // Running out of memory shows as an error after the fact, and asking makes the page wait for the card to have done all
-    // it was given, which on a busy card is frames of work. So it is asked before this frame's uploads, where the card
-    // had finished the last frame by the time this one began, or after ASK_MOST_MS; a want of memory fails everything
-    // uploaded since the last ask.
+    this.mark(PASS_CHECK);
+    // The out-of-memory check. getError blocks until the GPU has finished its queue, so it runs only when the GPU is
+    // idle or the timer in memory-check.ts says so. An out-of-memory fails every upload since the last check.
     const now = performance.now();
     const caught = this.asking !== null && gl.getSyncParameter(this.asking, gl.SYNC_STATUS) === gl.SIGNALED;
-    const asked = (caught && this.askFrame === this.serial - 1) || (this.unaskedSince >= 0 && now - this.unaskedSince >= ASK_MOST_MS);
+    const asked = memoryCheckDue(caught && this.askFrame === this.serial - 1, this.unaskedSince >= 0 ? now - this.unaskedSince : -1, this.usedBytes, this.checkedBytes, this.safeBytes);
     if ((caught || asked) && this.asking) {
       gl.deleteSync(this.asking);
       this.asking = null;
@@ -1436,11 +1462,16 @@ export class GlRenderer {
         this.forget(t);
         this.failedTextures.push(t);
       }
+      this.checkedBytes = 0;
     } else if (error !== gl.NO_ERROR) this.errors++;
     if (asked) {
+      if (error !== gl.OUT_OF_MEMORY) this.checkedBytes = Math.max(this.checkedBytes, this.usedBytes);
       this.unaskedSlots.length = this.unaskedTextures.length = 0;
       this.unaskedSince = -1;
     }
+    this.usedBytes = p.gpuBytes;
+    this.safeBytes = p.gpuSafeBytes;
+    this.mark(PASS_UPLOADS);
     const uploading = performance.now();
     for (const slot of p.assetDrops) this.drop(slot);
     for (const u of p.assetUploads) {
@@ -1989,6 +2020,7 @@ export class GlRenderer {
     const gl = this.gl, t = this.post, levels = Math.min(p.frame[FRAME.levels]!, t.tex.length - 1), [w, h] = this.post.drawn;
     this.mark(PASS_FINISH);
     if (this.miraged && this.bodied) this.mirageMask(p);
+    if (GlRenderer.probes.has("depthfirst")) gl.invalidateFramebuffer(gl.DRAW_FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, t.fbs[0]!);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, t.fbs[1]!);
     if (t.fbs[0] !== t.fbs[1]) gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
@@ -2026,7 +2058,8 @@ export class GlRenderer {
     const gl = this.gl, t = this.post, [w, h] = this.post.drawn, cw = gl.drawingBufferWidth, ch = gl.drawingBufferHeight;
     const prog = this.use(n, p);
     gl.bindFramebuffer(gl.FRAMEBUFFER, to < 0 ? null : t.fbs[to + 1]!);
-    gl.viewport(0, 0, to < 0 ? cw : Math.max(1, w >> levelShift(to)), to < 0 ? ch : Math.max(1, h >> levelShift(to)));
+    const whole = GlRenderer.probes.has("finishhalf") ? 1 : 0;
+    gl.viewport(0, 0, to < 0 ? cw >> whole : Math.max(1, w >> levelShift(to)), to < 0 ? ch >> whole : Math.max(1, h >> levelShift(to)));
     gl.activeTexture(gl.TEXTURE0 + UNIT.details);
     gl.bindTexture(gl.TEXTURE_2D, t.tex[from]!);
     const tw = Math.max(1, t.w >> tapShift(from, to)), th = Math.max(1, t.h >> tapShift(from, to));

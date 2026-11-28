@@ -293,6 +293,9 @@ float mapShadow(vec3 rel, vec3 normal) {
   return mix(1.0, sun, fCast.w);
 }
 float sunShadow(vec3 rel, vec3 normal) {
+#ifdef PROBE_NO_SHADOW
+  return 1.0;
+#endif
 #ifdef LAMP
   lampSees(rel, normal);
 #endif

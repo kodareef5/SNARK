@@ -248,7 +248,10 @@ test("a tile of blocks is made again when the ground its blocks stand on changes
   // An overview's ground comes 3 m over what stood for it, under the tile east of that: it is made again.
   const side = (16 * CHUNK_SIZE) / w.hf.cell / 4 + 1;
   w.hf.fill(16, 0, 32, 16, 4, new Uint16Array(side * side).fill((3 - w.hf.minY) / w.hf.stepY), new Uint8Array(side * side).fill(12));
-  expect(made()).toBeGreaterThan(0);
+  // Changed ground is compared two tiles a frame, so the remakes come over a few frames, then stop.
+  let remade = 0;
+  for (let f = 0; f < 4; f++) remade += made();
+  expect(remade).toBeGreaterThan(0);
   expect(made()).toBe(0);
 });
 

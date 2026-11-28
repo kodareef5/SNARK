@@ -6,7 +6,7 @@ import type { Queue } from "../../../shared/cast/queue.ts";
 import type { Character, Part, Story } from "../../../shared/cast/state.ts";
 import type { VerbSpec } from "../../../shared/cast/verbs.ts";
 import type { Rng } from "../../../shared/rng.ts";
-import type { Route } from "../drive.ts";
+import type { Route, RouteSearch } from "../drive.ts";
 import type { Craft, Flight, FlyHow } from "../fly.ts";
 import type { Cast } from "../engine.ts";
 import type { Foe, Gunfire } from "../gunfire.ts";
@@ -52,6 +52,10 @@ export interface Body {
   car: number;
   route: Route | null;
   next: number;
+  /** A route search still running, with the target it is for. */
+  seek: { search: RouteSearch; x: number; z: number } | null;
+  /** The target of its last failed route search, and the tick it may search for it again. */
+  noRoute: { x: number; z: number; until: number } | null;
   boarding: boolean;
   lastX: number;
   lastZ: number;
