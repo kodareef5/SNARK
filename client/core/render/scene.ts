@@ -1126,10 +1126,10 @@ export class Scene {
     return pass;
   }
 
-  /** The splash meshes' pass and the baked splashes', made once their code has come (splash-late.ts), or null until then. */
-  private splashPasses(): this | null {
+  /** Start the readers after particles have answered the hits already in the ring. */
+  private splashPasses(): void {
     const late = Scene.splash;
-    if (!late) return null;
+    if (!late) return;
     if (!this.splashMeshes) {
       this.splashMeshes = new late.SplashMeshes(this.splashReg, this.assets, this.put, (kind) => this.characters.creature(kind));
       this.splashMeshes.hits = this.hitsRing;
@@ -1141,7 +1141,6 @@ export class Scene {
       cards.hits = this.hitsRing;
       cards.on = this.splashes.on;
     }
-    return this;
   }
   private splashReg!: Registry;
 
@@ -1177,8 +1176,9 @@ export class Scene {
     if (p.tier.post?.mirage) this.blasts.waver(mirage, cam, this.now);
     fireLights.write(p.frame, p.tier.lit ? p.tier.fires.lights : 0, this.now, lampsOn(p.frame));
     const beacons = this.supplyDrops.beacons;
-    this.splashes.meshReady = !!this.splashPasses()?.splashMeshes;
+    this.splashes.meshReady = !!this.splashMeshes;
     this.splashes.frame(this.now, this.assets.tier);
+    this.splashPasses();
     const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + windscreens.count + rotorBlur.count + patrolLights.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0));
     const particles = p.detailCount;
     // An orb's halo first of the cards, so what is nearer is drawn over it.
