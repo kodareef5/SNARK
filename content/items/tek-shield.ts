@@ -24,7 +24,7 @@ export const TEK_SHIELD: readonly Def[] = [
   SHAPE,
   ...generators(),
   { type: "item", class: "structure", id: "core:piece_tek_shield", stack: 1, weight: 20, label: "tek shield", color: 9, places: ["core:tek_shield"] },
-  ...making("piece_tek_shield", "Tek shield", 90, 30, 1, 10, [["ingot", 300], ["polymer", 150], ["crystal", 75], ["electronics", 50], ["element", 25]], undefined, "fabricator").map((d) =>
+  ...making("piece_tek_shield", "Tek shield", 90, 0, 1, 10, [["ingot", 300], ["polymer", 150], ["crystal", 75], ["electronics", 50], ["element", 25]], undefined, "fabricator").map((d) =>
     d.type === "engram" ? { ...d, requires: [engram("piece_tek_generator")] } : d,
   ),
 ];
