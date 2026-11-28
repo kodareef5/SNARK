@@ -193,6 +193,8 @@ import { GONE_BLAST, GONE_TAKEN, PUT_AS_IS, PUT_FREE, StructureStore, withSurfac
 import { CMD_CHUNK_AGAIN, CMD_FAR, CMD_HAVE, CMD_SELECT, CMD_STATICS, HAVE_MOST, HAVE_REACH, RESULT_BUSY, RESULT_OK, S_FAR, S_MARKS, S_TACTICAL } from "../../shared/net/protocol.ts";
 import { FarStore } from "./farcells.ts";
 import { GoneStore } from "./gonelists.ts";
+// Read by every session, so the cut holds headless too.
+import "./teleport-load.ts";
 import { ArmsState } from "./arms.ts";
 import type { FarSource } from "./render/far.ts";
 import type { CityMaker } from "./render/citymake.ts";
@@ -872,6 +874,8 @@ export class ClientSession {
   remoteDelay = REMOTE_DELAY;
   /** The tick sampleRemote last drew remote entities at, which is what was on screen when the next input is sampled. 0 before the first. */
   shown = 0;
+  /** Bodies moved at once by a teleport, by entity index: the tick of the move, across which they are not blended. */
+  readonly cuts = new Map<number, number>();
   latestSnapshot = 0;
   /** The snapshot before the newest, which a correction was compared from. */
   private previousSnapshot = 0;
@@ -1357,7 +1361,9 @@ export class ClientSession {
       const sameSeat = both && a!.seat[i] === b.seat[j] && a!.seatGen[i] === b.seatGen[j] && a!.seatSlot[i] === b.seatSlot[j];
       // A fall switches between feet and hips only at the first snapshot in its new frame.
       const switched = both && fallFrameChanged(this.registry.ids[b.kind[j]!] === "core:survivor", a!.cue[i]!, a!.react[i]!, b.cue[j]!, b.react[j]!);
-      const attachment = both && (switched || k < .5) ? a! : b, attachmentRow = attachment === a ? i : j;
+      const cut = this.cuts.size > 0 ? this.cuts.get(id) : undefined;
+      const across = cut !== undefined && both && a!.tick < cut && b.tick >= cut;
+      const attachment = across ? (at < cut ? a! : b) : both && (switched || k < .5) ? a! : b, attachmentRow = attachment === a ? i : j;
       out.stride[n] = attachment.stride[attachmentRow]!;
       out.seat[n] = attachment.seat[attachmentRow]!; out.seatSlot[n] = attachment.seatSlot[attachmentRow]!; out.seatGen[n] = attachment.seatGen[attachmentRow]!;
       const vehicle = this.registry.vehicle[b.kind[j]!];
@@ -1368,7 +1374,7 @@ export class ClientSession {
         noVehicle(out, n);
         out.bare[n] = 1;
       }
-      if (sameSeat && !switched) {
+      if (sameSeat && !switched && !across) {
         out.x[n] = dequantX(a!.qx[i]! + (b.qx[j]! - a!.qx[i]!) * k);
         out.y[n] = dequantY(a!.qy[i]! + (b.qy[j]! - a!.qy[i]!) * k);
         out.z[n] = dequantX(a!.qz[i]! + (b.qz[j]! - a!.qz[i]!) * k);
