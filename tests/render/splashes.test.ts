@@ -5,6 +5,7 @@ import { expect, test } from "bun:test";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { Details } from "../../client/core/details/details.ts";
 import { SPLASH_PARTS } from "../../client/core/details/water.ts";
+import { effectsOff, tierWithout } from "../../client/core/passes.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { DETAIL_FLAT_FRAGMENT, DETAIL_LIT_FRAGMENT, WATER_GLSL, waterScatter, waterSheet, waterSpray } from "../../client/core/render/detailtext.ts";
 import { DETAIL, DETAIL_FLOATS, DETAIL_SHEET, DETAIL_SPRAY, FramePacket } from "../../client/core/render/packet.ts";
@@ -45,9 +46,9 @@ interface Run {
  * One hit of `kind`, `size` across, going in at `speed`, seen on `tier` from `metres` off at eye height, run for
  * `seconds` at `fps` frames a second.
  */
-function splash(kind: WaterHitKind, size: number, speed: number, opts: { tier?: string; metres?: number; seconds?: number; fps?: number; across?: number; seed?: number; } = {}): Run {
+function splash(kind: WaterHitKind, size: number, speed: number, opts: { tier?: string; particlesOnly?: boolean; metres?: number; seconds?: number; fps?: number; across?: number; seed?: number; } = {}): Run {
   const { tier: name = "medium", metres = 8, seconds = 3, fps = 60, across = 0, seed = 7 } = opts;
-  const tier = tierOf(name);
+  const tier = opts.particlesOnly ? tierWithout(tierOf(name), effectsOff("splashmesh")) : tierOf(name);
   const details = new Details(reg, pack.header.details, pack.palette, () => null);
   const splashes = new Splashes(details);
   const ring = new WaterHitRing();
@@ -88,7 +89,7 @@ function splash(kind: WaterHitKind, size: number, speed: number, opts: { tier?: 
 }
 
 test("a plunge throws a sheet and a crown at once, then its column as the hole closes, then the curtain", () => {
-  const rex = splash("plunge", 1.7, 9, { fps: 240 });
+  const rex = splash("plunge", 1.7, 9, { fps: 240, particlesOnly: true });
   const T = 1000 * Math.sqrt(1.7 / G);
   expect(rex.first.get("entry")).toBeLessThan(10);
   expect(rex.first.get("crown")).toBeLessThan(10);
@@ -101,7 +102,7 @@ test("a plunge throws a sheet and a crown at once, then its column as the hole c
 });
 
 test("a rex's column rises higher and later than a dodo's, its moments as the root of their sizes", () => {
-  const rex = splash("plunge", 1.7, 9, { fps: 240 }), dodo = splash("plunge", 0.22, 9, { fps: 240 });
+  const rex = splash("plunge", 1.7, 9, { fps: 240, particlesOnly: true }), dodo = splash("plunge", 0.22, 9, { fps: 240 });
   expect(rex.high.get("column")!).toBeGreaterThan(2 * dodo.high.get("column")!);
   expect(rex.first.get("column")! / dodo.first.get("column")!).toBeCloseTo(Math.sqrt(1.7 / 0.22), 0);
   expect(Math.abs(rex.first.get("column")! / dodo.first.get("column")! / Math.sqrt(1.7 / 0.22) - 1)).toBeLessThan(0.06);
@@ -129,16 +130,27 @@ test("a hit never asks for more particles than its tier gives a burst, whatever 
   }
 });
 
-test("a rex plunge 6 m off, thinned for the screen's fill, keeps its crown and its column", () => {
-  const rex = splash("plunge", 1.7, 9, { metres: 6 });
-  expect(rex.thinned).toBeGreaterThan(0);
-  expect(rex.most.get("crown")!).toBeGreaterThanOrEqual(3);
-  expect(rex.most.get("column")!).toBeGreaterThanOrEqual(3);
-  // From 25 m it fills little of the screen, and nothing of it is thinned.
-  const far = splash("plunge", 1.7, 9, { metres: 25 });
-  expect(far.thinned).toBe(0);
-  expect(far.most.get("crown")!).toBeGreaterThanOrEqual(Math.floor(0.16 * 60));
-  expect(far.most.get("column")!).toBeGreaterThanOrEqual(Math.floor(0.14 * 60));
+test("the fine spray and fallback sheets fit the fill budget six metres away", () => {
+  const near = splash("plunge", 1.7, 9, { metres: 6, particlesOnly: true });
+  const far = splash("plunge", 1.7, 9, { metres: 25, particlesOnly: true });
+  expect(near.thinned).toBe(0);
+  for (const part of ["crown", "column", "rim", "drops"]) {
+    expect(near.most.get(part)).toBeGreaterThan(2);
+    expect(near.most.get(part)).toBe(far.most.get(part));
+  }
+});
+
+test("drops leave at different angles and some return while others still climb", () => {
+  const { details } = splash("plunge", 1.7, 9, { seconds: 0.44 });
+  const drops = details.effectOf("splash/drops"), pool = details.pool;
+  const slopes: number[] = [];
+  for (let i = 0; i < pool.count; i++) {
+    if (pool.effect[i] !== drops || pool.landed[i]! >= 0) continue;
+    expect(pool.size[i]!).toBeLessThan(0.10);
+    slopes.push(pool.vy[i]! / Math.hypot(pool.vx[i]!, pool.vz[i]!));
+  }
+  expect(Math.max(...slopes)).toBeGreaterThan(0.3);
+  expect(Math.min(...slopes)).toBeLessThan(-0.3);
 });
 
 test("each kind of hit has its own recipe: a step's few drops, a round's small jet, a hull's wide sheet, a skim's fan", () => {
@@ -152,7 +164,7 @@ test("each kind of hit has its own recipe: a step's few drops, a round's small j
   expect([...splash("shot", 0.04, 400, { tier: "lowpoly" }).first.keys()].sort()).toEqual(["drops", "ring"]);
   // Players aim through a round's splash: it stays below half a metre or so.
   expect(shot.high.get("jet")!).toBeLessThan(0.7);
-  const slap = splash("slap", 1.3, 3);
+  const slap = splash("slap", 1.3, 3, { particlesOnly: true });
   expect(slap.first.has("column")).toBe(false);
   expect(slap.high.get("entry")!).toBeLessThan(1);
   const skim = splash("skim", 0.75, 2, { across: 12 });
@@ -176,14 +188,14 @@ test("a splash is the same from the same hit, and another from another", () => {
 });
 
 test("low poly throws up its flat drops and rings alone, at half the count", () => {
-  const low = splash("plunge", 1.7, 9, { tier: "lowpoly", metres: 3 }), medium = splash("plunge", 1.7, 9, { metres: 12 });
+  const low = splash("plunge", 1.7, 9, { tier: "lowpoly", metres: 3 }), medium = splash("plunge", 1.7, 9, { metres: 12, particlesOnly: true });
   expect([...low.first.keys()].sort()).toEqual(["drops", "ring"]);
   expect(low.most.get("drops")!).toBeLessThanOrEqual(Math.ceil(0.6 * tierOf("lowpoly").bursts.particles * 0.5));
   expect(medium.first.has("column")).toBe(true);
 });
 
 test("the water's sheets and sprays are written with their seed and age, and none is drawn once it is back in the water", () => {
-  const run = splash("plunge", 1.7, 9, { seconds: 0.4, metres: 6 });
+  const run = splash("plunge", 1.7, 9, { seconds: 0.4, metres: 6, particlesOnly: true });
   const p = new FramePacket();
   p.tier = tierOf("medium");
   const cam = new Camera();
@@ -275,7 +287,7 @@ test("a spray is hard specks near, its mean far off, and thins to nothing at its
   waterSpray(0.12, 0.05, 0.4, 0.2, 40, 0.2, n);
   expect(Math.abs(m[0]! - n[0]!)).toBeLessThan(0.02);
   expect(m[0]).toBeGreaterThan(0.1);
-  // White spray, a large splash's: a haze between its specks near, and a denser mean far off.
+  // At arm’s length clear space remains between drops even in aerated spray.
   const w = [0, 0, 0];
   waterSpray(0.1, 0.05, 0.4, 0.2, 40, 0.2, w, 1);
   expect(w[0]).toBeGreaterThan(1.8 * m[0]!);
@@ -284,7 +296,8 @@ test("a spray is hard specks near, its mean far off, and thins to nothing at its
     waterSpray(-0.5 + (i + 0.5) / 64, -0.5 + (j + 0.5) / 64, 0.4, 0.2, 8, 0.002, w, 1);
     if (w[0]! > 0.2) hazed++;
   }
-  expect(hazed / (64 * 64)).toBeGreaterThan(0.9);
+  expect(hazed / (64 * 64)).toBeGreaterThan(0.03);
+  expect(hazed / (64 * 64)).toBeLessThan(0.2);
   waterSpray(0.99, 0.99, 0.4, 0.2, 8, 0.002, w, 1);
   expect(w[0]).toBe(0);
 });

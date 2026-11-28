@@ -143,8 +143,8 @@ export class Splashes {
         return;
       }
       // The crown first, so a screen near full keeps it before the low sheet. As far as meshes draw them, the crown and column step back.
-      const uncovered = meshParticles(this.meshReady ? meshWeight(tier, L) : 0);
-      const sheets = uncovered > 0 && !this.flipbook?.(h) ? uncovered : 0;
+      const booked = this.flipbook?.(h);
+      const sheets = booked ? 0 : meshParticles(this.meshReady ? meshWeight(tier, L) : 0);
       const spraySize = Math.min(1.7, s);
       this.part("crown", at, h, x, y, z, ux, uy, uz, k, Math.round(n("crown") * sheets), this.rise("crown", s, v), Math.min(big, 1.8));
       this.part("entry", at, h, x, y, z, ux, uy, uz, k, Math.round(n("entry") * sheets), this.rise("entry", s, v), Math.min(big, 1.8));
@@ -155,7 +155,7 @@ export class Splashes {
       this.part("column", at + COLUMN_AFTER * T, h, x, y, z, 0, 1, 0, k, Math.round(n("column") * sheets), this.rise("column", s, v), Math.min(big, 1.8));
       // The curtain falls from part way up the column, spreading out as it comes down.
       const column = this.fx[PARTS.indexOf("column")], lift = column ? CURTAIN_FROM * apex(column.speed[1] * column.up * this.rise("column", s, v), column.drag, G * column.gravity) : 0;
-      this.part("curtain", at + CURTAIN_AFTER * T, h, x, y + lift, z, 0, 1, 0, k, n("curtain"), this.rise("curtain", s, v, lift), spraySize);
+      this.part("curtain", at + CURTAIN_AFTER * T, h, x, y + lift, z, 0, 1, 0, k, booked ? 0 : n("curtain"), this.rise("curtain", s, v, lift), spraySize);
       // Half the drops as it goes in, half as the column breaks.
       const drops = n("drops");
       this.part("drops", at, h, x, y, z, ux, uy, uz, k, Math.ceil(drops / 2), this.rise("drops", s, v), 1);
