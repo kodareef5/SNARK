@@ -169,7 +169,12 @@ export class GlRenderer {
    * canvasaa0, canvasdepth0: the canvas without its own 4x samples, or depth. samples1: the light target with no
    * multisampling. fmt11: the light target as R11F_G11F_B10F, half the bytes. depthfirst: the scene's depth discarded
    * before the resolve, not after. finishhalf: the finish drawn into a quarter of the canvas (the picture is wrong).
-   * aniso1, aniso4: texture filtering held to 1x or 4x.
+   * aniso1, aniso4: texture filtering held to 1x or 4x. plain: every scene program writes one flat colour and nothing
+   * else, so a frame costs only its triangles, its pixels' fill and the finish. plain-NAME: only the programs whose
+   * name starts with NAME (programs.ts MAKE: terrain, surface, far, flat, sky). heavy: every scene program runs a fixed
+   * loop after its own work, so the time it adds says how many pixels were shaded, hidden ones included.
+   * def-NAME, undef-NAME: every program is compiled with NAME defined, or not (the PROBE_ switches in the shader
+   * texts leave one part of a pixel's work out). only-NAME: those apply to the programs whose name starts with NAME.
    */
   static probes: ReadonlySet<string> = new Set();
   /** The most anisotropy the card filters with, 0 for none: asked once, since asking waits for the card. */
@@ -838,7 +843,15 @@ export class GlRenderer {
 
   /** Program `n` of the frame's tier, begun the first time it is asked for. */
   private program(n: number, light = this.light > 0, tier = this.warmed!): Program {
-    const text = Object.values(PROGRAMS)[n]!(tier, this.format, this.shadowLookup === "hard", light);
+    let text = Object.values(PROGRAMS)[n]!(tier, this.format, this.shadowLookup === "hard", light);
+    const name = Object.keys(PROGRAMS)[n]!;
+    const probes = GlRenderer.probes, scene = !/^(finish|bloom|depth|mirage)/.test(name) && text.fragment.includes("out vec4 o;");
+    const flat = probes.has("plain") || [...probes].some((q) => q.startsWith("plain-") && name.startsWith(q.slice(6)));
+    const only = [...probes].filter((q) => q.startsWith("only-")).map((q) => q.slice(5));
+    const extra = only.length > 0 && !only.some((q) => name.startsWith(q)) ? "" : [...probes].map((q) => (q.startsWith("undef-") ? `#undef ${q.slice(6)}\n` : q.startsWith("def-") ? `#define ${q.slice(4)}\n` : "")).join("");
+    if (extra) text = { ...text, defines: text.defines + extra };
+    if (scene && flat) text = { ...text, fragment: text.fragment.replace("void main() {", "void main() {\n  o = vec4(0.3, 0.35, 0.4, 1.0);\n  return;\n") };
+    else if (scene && probes.has("heavy")) text = { ...text, fragment: `${text.fragment.replace("void main() {", "void realMain() {")}\nvoid main() {\n  realMain();\n  float h = 0.0;\n  for (int i = 0; i < 64; i++) h += sin(gl_FragCoord.x * 0.01 * float(i) + gl_FragCoord.y * 0.013 + h);\n  o.rgb += h * 1e-7;\n}\n` };
     const key = n + text.defines + text.vertex + text.fragment;
     const made = this.linked.get(key) ?? this.linked.set(key, this.link(text, UNIFORMS[n]!, Object.keys(PROGRAMS)[n] + (light ? "" : " unlit"))).get(key)!;
     return light === this.light > 0 && tier === this.warmed ? (this.made[n] = made) : made;

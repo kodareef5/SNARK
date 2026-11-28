@@ -133,18 +133,28 @@ void main() {
     }
   }
 #endif
+#ifndef PROBE_NO_SURFACE
   if (uSolid < 1.5 && uWorldReady > 0.5) painted = worldSurface(albedo, orm, n, geometric, surface, vRel, dx, dy);
+#endif
 #ifdef WORLD_WEATHER
   albedo *= 1.0 - ${SPALL_RIM} * rim;
 #endif
   float over = overGround(vRel);
+#ifdef PROBE_NO_OPEN
+  float open = 1.0;
+#else
   float open = skyOpen(vRel, geometric, over, uSkin > 0.5 ? 0.0 : 1.0) * contact(vRel, geometric, uSkin > 0.5 ? 0.0 : 1.0) * roofOpen(vRel, geometric, over);
   roofBounce(vRel, geometric, over);
+#endif
   // The weathering and the edges read the packed maps, so they come up with them (uWorldReady 2 is the base colours alone).
   float risen = 2.0 - uWorldReady;
 #ifdef WORLD_WEATHER
   // No ground known under it (skyopen.ts NO_GROUND), no weathering by its height over it.
-  if (uSolid < 1.5 && uSkin < 0.5 && uWorldReady > 0.5 && risen > 0.0 && fFacade.z < 1.5 && over < 1e5) {
+  if (uSolid < 1.5 && uSkin < 0.5 && uWorldReady > 0.5 && risen > 0.0 && fFacade.z < 1.5 && over < 1e5
+#ifdef PROBE_NO_WEATHER
+    && false
+#endif
+  ) {
     vec3 a0 = albedo, o0 = orm;
     weathered(albedo, orm, surface, over, open, vRel, worldPiece > 0 ? ownFace(geometric) : geometric, dx, dy);
     albedo = mix(a0, albedo, risen);
@@ -153,7 +163,11 @@ void main() {
   }
 #endif
 #if defined(WORLD_EDGES) || defined(WORLD_EDGE_LINE)
-  if (uSolid < 1.5 && uSkin < 0.5 && uWorldReady > 0.5 && risen > 0.0 && mod(fFacade.z, 2.0) < 0.5) {
+  if (uSolid < 1.5 && uSkin < 0.5 && uWorldReady > 0.5 && risen > 0.0 && mod(fFacade.z, 2.0) < 0.5
+#ifdef PROBE_NO_EDGES
+    && false
+#endif
+  ) {
     vec3 a0 = albedo, o0 = orm, n0 = n;
     edged(albedo, orm, n, surface, vFace, vEdges, painted, vRel, dx, dy);
     albedo = mix(a0, albedo, risen);
@@ -166,7 +180,7 @@ void main() {
   vec4 far = vec4(0.0), roomAt = vec4(vRel, over);
   float roomOpen = 0.0;
   int front = 0;
-#ifdef FACADE
+#if defined(FACADE) && !defined(PROBE_NO_FACADE)
   if (uSolid < 1.5 && uSkin < 0.5 && fFacade.y > 0.5 && (front = facade(albedo, orm, n, room, far, roomAt, vFacade, vFace, dFdx(vFace), dFdy(vFace), vOwn, dFdx(vOwn), dFdy(vOwn), vPlace, vEdges, vRel, dx, dy, geometric, vRel.y + uWorldEye.y, over, wear)) == 2) worldSharp = true;
   // A room is lit by the sky's share over the street at the top of its opening (facade.ts ROOM_OUT).
   roomOpen = max(skyOpen(roomAt.xyz, geometric, roomAt.w, 0.0), ${ROOM_OPEN_LEAST.toFixed(2)});
@@ -246,7 +260,14 @@ void main() {
   orm.y = receives > 0.0 ? glossRoughness(orm.y,receives) : orm.y;
   mirrored = streetMirror(mirrored,r,vRel,orm.y,receives);
 #endif
+#ifdef PROBE_NO_MIRROR
+  mirrored = skyLight(r);
+#endif
+#ifdef PROBE_NO_LIT
+  o = vec4(albedo * open, uAlpha);
+#else
   o = vec4(shown(lit(albedo, orm * vec3(open, 1.0, 1.0), n, v, mirrored, sunShadow(vRel, geometric)) + localLight, vRel), uAlpha);
+#endif
 }`;
 
 /** `text` with `from` put as `to`, which it must hold. */
@@ -449,7 +470,11 @@ void main() {
   float asphalt = groundSurface(tint) == ${DRY_ASPHALT.surface} ? 1.0 : 0.0;
   vec3 n = normalize(vNormal), level = n;
   vec3 orm = vec3(1.0, 1.0, 0.0);
+#ifdef PROBE_NO_SURFACE
+  if (false) {
+#else
   if (uWorldReady > 0.5) {
+#endif
     float h = worldSurface(albedo, orm, n, geometric, groundSurface(tint), vRel, dx, dy), share;
 #ifdef WORLD_ROAD
     groundWorn(albedo, orm, n, groundSurface(tint), vRel + uWorldEye, vAt, dx, dy);
@@ -494,7 +519,11 @@ void main() {
   vec3 r = reflect(-v,n);
   // What the ground mirrors, wet most of all: the sky, and the ball where the ray meets it (orb-light.ts).
   vec3 mirrored = orm.y >= 1.0 ? vec3(0.0) : orbMirror(worldSharp ? skyFrom(r) : skyLight(r), r, vRel, orm.y, 1.0);
+#ifdef PROBE_NO_LIT
+  o = vec4(albedo * orm.x, 1.0);
+#else
   o = vec4(shown(lit(albedo, orm, n, v, mirrored, shade), vRel), 1.0);
+#endif
 }`;
 
 /**
