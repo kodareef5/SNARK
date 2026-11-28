@@ -5,7 +5,7 @@ import { EVENT_DEATH } from "../../shared/net/protocol.ts";
 import { F_ALIVE } from "../../shared/sim/entities.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { creature, record, survivor, tame, until } from "../kit/kit.ts";
-import { held, turret, turretCamp } from "../fixtures/turrets.ts";
+import { held, plant, turret, turretCamp } from "../fixtures/turrets.ts";
 
 type H = ReturnType<typeof turretCamp>["h"];
 const alive = (h: H, pid: number): boolean => {
@@ -76,4 +76,29 @@ test("a death a turret causes names the turret and its tribe", () => {
   expect(until(h, () => bob.events.some((e) => e.kind === EVENT_DEATH), 30)).toBe(true);
   const death = bob.events.find((e) => e.kind === EVENT_DEATH)!;
   expect((death as { name: string }).name).toBe("Reds's auto turret");
+});
+
+test("a turret told to fire on survivors alone lets a wild creature go and does not take it again", () => {
+  const { h, ada, at } = turretCamp({ tribe: "Reds", rules: { DinoTurretDamageMultiplier: 0 } });
+  const t = turret(h, ada, 0, 3);
+  for (const dx of [14, 18, -14, -18]) creature(h, "trike", { x: at.x + dx, z: at.z + 3 });
+  const api = h.host.mounts.api();
+  expect(until(h, () => api.get(t.id)!.state === "firing", 10)).toBe(true);
+  api.set(t.id, { mode: "survivors" });
+  h.run(300);
+  const shots = h.host.mounts.shots;
+  h.run(3000);
+  expect([api.get(t.id)!.state, h.host.mounts.shots - shots, h.host.mounts.hotCount]).toEqual(["idle", 0, 0]);
+});
+
+test("a turret told to fire on survivors before its first pick takes no creature offered before", () => {
+  const { h, ada, at, me } = turretCamp({ tribe: "Reds", rules: { DinoTurretDamageMultiplier: 0 } });
+  for (const dx of [14, 18, -14, -18]) creature(h, "trike", { x: at.x + dx, z: at.z + 3 });
+  const api = h.host.mounts.api();
+  const ts = [0, 1, 2, 3, 4, 5].map((k) => plant(h, "core:turret_auto", at.x - 5 + k * 2, at.z + 8, me.team));
+  h.run(70);
+  for (const t of ts) api.set(t.id, { mode: "survivors" });
+  h.run(3000);
+  expect(ts.map((t) => api.get(t.id)!.state)).toEqual(ts.map(() => "idle"));
+  void ada;
 });

@@ -1033,7 +1033,7 @@ export class Projectiles {
     src.silenced = silenced;
     this.struck++;
     this.ended(x, y, z, target);
-    this.ctx.bus.after(PROJECTILE_HIT, { byPid: by ? by.pid : 0, ammo: this.ctx.world.reg.ids[ammo]!, target: this.ctx.world.ents.pid[target]! });
+    if (this.ctx.bus.n[PROJECTILE_HIT] !== 0) this.ctx.bus.after(PROJECTILE_HIT, { byPid: by ? by.pid : 0, ammo: this.ctx.world.reg.ids[ammo]!, target: this.ctx.world.ents.pid[target]! });
     this.ctx.combat.land(src, target, zone, x, y, z, far, undefined, true, panel);
   }
 
@@ -1220,12 +1220,12 @@ export class Projectiles {
   }
 
   /**
-   * Visits every round in the air that will go off: a numbered rocket by its number, a grenade by -1 less its prop's
+   * Visits every round in the air that will go off, but a mount's: a numbered rocket by its number, a grenade by -1 less its prop's
    * handle. `team` is its thrower's or shooter's. A mount that shoots one down calls `intercept` with that handle.
    */
   eachExplosive(visit: (handle: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, team: number) => void): void {
     const blast = this.ctx.world.reg.ammoBlast;
-    for (const f of this.flying) if (f.id !== 0 && blast[f.ammo]! > 0) visit(f.id, f.x, f.y, f.z, f.vx, f.vy, f.vz, f.team);
+    for (const f of this.flying) if (f.id !== 0 && blast[f.ammo]! > 0 && !f.mount) visit(f.id, f.x, f.y, f.z, f.vx, f.vy, f.vz, f.team);
     const ents = this.ctx.world.ents;
     for (const g of this.thrown) if (!g.resting) visit(-1 - ents.handleOf(g.ent), g.x, g.y, g.z, g.vx, g.vy, g.vz, g.team);
   }

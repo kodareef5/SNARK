@@ -20,7 +20,8 @@ import { MOUNT_EMPTY, MOUNT_FIRING, MOUNT_HOLDING, MOUNT_IDLE, SHOT_UNITS, lead,
 import { MOUNT_ROWS, writeMountRow, writeMountsHead, writeOwnMount } from "../shared/net/mounts.ts";
 import { OWN_MOUNT, S_MOUNTS } from "../shared/net/protocol.ts";
 import { YAW_UNITS } from "../shared/coords.ts";
-import { F_ALIVE, F_PLAYER } from "../shared/sim/entities.ts";
+import { F_ALIVE } from "../shared/sim/entities.ts";
+import { MODE_SWIM, stanceEye, stanceHeight } from "../shared/sim/character.ts";
 import { HIT_NONE, castWorld } from "../shared/world/ray.ts";
 import type { Combat } from "./combat.ts";
 import type { Devices } from "./devices.ts";
@@ -43,6 +44,9 @@ export const HOT_TICKS = 30;
 export const OFFERS_MOST = 4096;
 /** A challenger must score this many times the held target's. */
 const CHALLENGE = 1.25;
+/** Targets a mount remembers it could not see, and for how many ticks. */
+const BLIND = 4;
+const BLIND_TICKS = 90;
 /** Candidates a mount keeps between picks. */
 const CANDIDATES = 4;
 /** Shots in a row that end this short of the target drop it. */
@@ -60,6 +64,10 @@ const OWN_TICKS = 8;
 const EMPTY_RETRY = 30;
 /** Ticks between the times a firing mount's record is marked to be saved. */
 const SAVE_TICKS = 30;
+/** A round is aimed this share of the way up a body as posed. */
+const MIDDLE = 0.6;
+/** A swimmer is aimed at least this far above the water, and this far below its top. */
+const ABOVE_WATER = 0.15;
 /** Metres a placement's rays look out for a field of fire. */
 const SEE_OUT = 4;
 /** Ranges as ARK's low, medium and high, in metres. */
@@ -146,7 +154,7 @@ interface Told {
 
 const DEFAULT_TUNING: MountTuning = {
   damage: 1, rate: 1, range: 1, ammoPerShot: 1, castsPerTick: 16, perTarget: 0, intercepts: true, harmsStructures: false, requirePower: true,
-  classes: TARGET_SURVIVOR | TARGET_RIDDEN | TARGET_TAME | TARGET_WILD, limit: 100, limitRange: 100, hardLimit: false,
+  classes: TARGET_SURVIVOR | TARGET_RIDDEN | TARGET_TAME | TARGET_WILD, limit: 100, limitRange: 100, hardLimit: false, pve: false,
 };
 
 export class Mounts {
@@ -241,7 +249,23 @@ export class Mounts {
   private cellTeam = new Int32Array(0);
   private cellMask = new Uint8Array(0);
   private cellList: (number[] | undefined)[] = [];
+  /** Per cell: the team counted, how many of it, how many of others, and how many want each class. */
+  private cellLead = new Int32Array(0);
+  private cellLeadN = new Uint16Array(0);
+  private cellOther = new Uint16Array(0);
+  private cellBits = new Uint16Array(0);
+  /** Per slot: the cells it is filed in and its place in each. */
+  private slotCells: (number[] | undefined)[] = [];
+  private slotAt: (number[] | undefined)[] = [];
+  /** Mounts by the cell they stand in, for what is near a place, and where each is filed. */
+  private standList: (number[] | undefined)[] = [];
+  private standCell = new Int32Array(0);
+  private standAt = new Int32Array(0);
+  private filedTeam = new Uint32Array(0);
+  private filedMask = new Uint8Array(0);
   private castsLeft = 0;
+  /** Sight checks picks may make this tick: a budget apart from the shots'. */
+  private sightsLeft = 0;
   private turnAt = 0;
   private offersLeft = 0;
   private rate256 = 256;
@@ -266,6 +290,11 @@ export class Mounts {
     this.cellTeam = new Int32Array(cells);
     this.cellMask = new Uint8Array(cells);
     this.cellList = new Array<number[] | undefined>(cells);
+    this.cellLead = new Int32Array(cells);
+    this.cellLeadN = new Uint16Array(cells);
+    this.cellOther = new Uint16Array(cells);
+    this.cellBits = new Uint16Array(cells * 4);
+    this.standList = new Array<number[] | undefined>(cells);
     this.grow(64);
     ctx.combat.onMountKill.on((killer, victim) => {
       const s = this.byId.get(killer.pid);
@@ -345,11 +374,15 @@ export class Mounts {
     this.toldState[s] = MOUNT_IDLE;
     this.candN[s] = 0;
     this.short[s] = 0;
+    this.pickLate[s] = 0;
+    this.blinds[s] = 0;
+    this.blindUntil.fill(0, s * BLIND, s * BLIND + BLIND);
     this.row[s] = 0;
     this.rowAt[s] = -ROW_TICKS;
     this.stand(s, d.ref);
+    this.file(s);
     this.settle(s);
-    if (this.tuning.hardLimit && this.tuning.limit > 0) this.limits();
+    this.limitArrived(s);
     return "";
   }
 
@@ -371,6 +404,8 @@ export class Mounts {
     const m = rec.own(MOUNT);
     if (how === "") {
       m.magazine = this.ammo[s]!;
+      this.limitLeft(s);
+      this.unfile(s);
       this.unplace(s);
       this.idle(s);
       this.flags[s] = this.flags[s]! | F_AWAY;
@@ -390,7 +425,9 @@ export class Mounts {
     if (s === undefined || rec.at < 0) return;
     this.flags[s] = this.flags[s]! & ~F_AWAY;
     this.stand(s, rec.at);
+    this.file(s);
     this.place(s);
+    this.limitArrived(s);
   }
 
   /** Everything of team `from` became `to`'s. */
@@ -453,12 +490,10 @@ export class Mounts {
     this.ctx.combat.mountsHarmStructures = t.harmsStructures;
     this.rate256 = rateUnits(t.rate);
     for (const [, s] of this.byId) this.settle(s);
-    if (t.limit !== was.limit || t.limitRange !== was.limitRange || t.hardLimit !== was.hardLimit) this.limits();
-  }
-
-  /** The server's settings changed: PvE may have come or gone. */
-  rulesChanged(): void {
-    for (const [, s] of this.byId) this.settle(s);
+    if (t.limit !== was.limit || t.limitRange !== was.limitRange || t.hardLimit !== was.hardLimit) {
+      for (const [, s] of this.byId) this.limitDirty.add(s);
+      this.relimit();
+    }
   }
 
   /** Moves ammunition from box `box` into its tribe's mounts within `r` metres, the emptiest first. Returns items moved. */
@@ -508,9 +543,11 @@ export class Mounts {
     this.toldNow.length = 0;
     if ((tick & 63) === 0 && this.told.size > 0) this.forget();
     this.castsLeft = Math.max(0, Math.floor(this.tuning.castsPerTick));
+    this.sightsLeft = this.castsLeft;
     this.offersLeft = OFFERS_MOST;
     if (this.byId.size === 0) return;
     if (this.tuning.intercepts) this.ctx.projectiles.eachExplosive(this.explosive);
+    if (this.limitDirty.size > 0) this.relimit();
     this.offer(tick);
     if (this.hot.length > 0) this.work(tick);
     if (this.waiting.length > 0) this.publish(tick);
@@ -589,9 +626,16 @@ export class Mounts {
     const { world, game } = this.ctx;
     const ents = world.ents, phase = tick % ACQUIRE_TICKS;
     const clients = game.clients;
+    // Survivors' bodies are offered from the sessions, a body that lingers after its connection closed among them;
+    // any other body of a survivor's shape (one of Cast's people) from the awake.
+    this.runMark++;
+    for (let i = 0; i < clients.length; i++) {
+      const c = clients[i];
+      if (c && c.ent >= 0) this.running(c.ent);
+    }
     for (let i = phase; i < clients.length; i += ACQUIRE_TICKS) {
       const c = clients[i];
-      const e = c && c.active && !c.closed ? c.ent : -1;
+      const e = c ? c.ent : -1;
       if (e < 0 || (ents.flags[e]! & F_ALIVE) === 0) continue;
       this.body(e, TARGET_SURVIVOR, tick);
       const on = ents.seat[e]! - 1;
@@ -605,14 +649,22 @@ export class Mounts {
         if (this.cellCount[this.cellOf(ents.x[e]!, ents.z[e]!)] === 0) continue;
         const team = ents.team[e]!;
         this.body(e, team === 0 ? TARGET_WILD : this.ctx.ridden(e) ? TARGET_RIDDEN : TARGET_TAME, tick);
-      } else if (this.human[kind] === 1 && ents.pid[e]! !== 0 && !this.client(e)) this.body(e, TARGET_SURVIVOR, tick);
+      } else if (this.human[kind] === 1 && ents.pid[e]! !== 0 && this.run[e] !== this.runMark) this.body(e, TARGET_SURVIVOR, tick);
     }
   }
 
-  /** Whether `e` is a survivor's body that a client runs: offered in the clients' loop. */
-  private client(e: number): boolean {
-    return (this.ctx.world.ents.flags[e]! & F_PLAYER) !== 0;
+  /** Marks body `e` as one a connection runs this tick. */
+  private running(e: number): void {
+    if (e >= this.run.length) {
+      const wider = new Uint32Array(Math.max(e + 1, this.run.length * 2));
+      wider.set(this.run);
+      this.run = wider;
+    }
+    this.run[e] = this.runMark;
   }
+
+  private run = new Uint32Array(1024);
+  private runMark = 0;
 
   /** Body `e` of class `cls` offers itself to the mounts that cover its cell. */
   private body(e: number, cls: number, tick: number): void {
@@ -625,7 +677,7 @@ export class Mounts {
     if (this.offersLeft <= 0) return;
     this.offersLeft--;
     this.offers++;
-    const y = ents.y[e]! + this.ctx.world.reg.bodyHeight[ents.kind[e]!]! * 0.6;
+    const y = this.middle(e);
     const list = this.cellList[cell]!;
     const handle = ents.gen[e]!;
     const teams = this.team, masks = this.mask, px = this.px, py = this.py, pz = this.pz, reach = this.reach, held = this.target, until = tick + HOT_TICKS;
@@ -636,6 +688,7 @@ export class Mounts {
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > r * r) continue;
       if (this.picky[s] === 1 && !this.wants(s, e)) continue;
+      if (this.blinds[s] === 1 && this.unseen(s, e, handle, tick)) continue;
       const score = this.weigh(cls, Math.sqrt(d2), r);
       // The target it holds is only kept warm; anything else may challenge it at the next pick.
       if (held[s] === e && this.targetGen[s] === handle) this.targetScore[s] = score;
@@ -699,11 +752,16 @@ export class Mounts {
 
   private work(tick: number): void {
     const hot = this.hot;
-    // Picks.
+    // Picks, on a budget of sight checks of their own: over it, those offered survivors and riders go first, and the
+    // rest wait for the next tick with their candidates kept.
+    const picks = this.picks;
+    picks.length = 0;
     for (let i = 0; i < hot.length; i++) {
       const s = hot[i]!;
-      if ((s + tick) % ACQUIRE_TICKS === 0) this.acquire(s, tick);
+      if ((s + tick) % ACQUIRE_TICKS === 0 || this.pickLate[s] === 1) picks.push(s);
     }
+    if (picks.length > this.sightsLeft) picks.sort(this.byOffer);
+    for (let i = 0; i < picks.length; i++) this.acquire(picks[i]!, tick);
     // Shots due, from a start that turns. Over the cap, survivors' and riders' go first, then whoever fired least lately.
     const n = hot.length, due = this.dueNow;
     due.length = 0;
@@ -771,18 +829,70 @@ export class Mounts {
       for (let k = 1; k < this.candN[s]!; k++) if (this.candScore[base + k]! > this.candScore[base + best]!) best = k;
       const e = this.cand[base + best]!, gen = this.candGen[base + best]!, score = this.candScore[base + best]!, cls = this.candClass[base + best]!;
       this.dropCandidate(s, best);
-      if (e === held) continue;
+      if (e === held || (this.mask[s]! & cls) === 0) continue;
       if (held >= 0 && !(score > this.targetScore[s]! * CHALLENGE)) break;
       if (!this.inReach(s, e, gen)) continue;
       const limit = this.tuning.perTarget;
       if (limit > 0 && (this.onTarget.get(e) ?? 0) >= limit) continue;
-      if (this.castsLeft <= 0) break;
-      if (!this.sight(s, e)) continue;
+      if (this.sightsLeft <= 0) {
+        // Put back for the next tick.
+        this.candidate(s, e, gen, score, cls);
+        this.pickLate[s] = 1;
+        return;
+      }
+      if (!this.sight(s, e)) {
+        this.blind(s, e, gen, tick);
+        continue;
+      }
       this.hold(s, e, gen, cls, score, tick);
       break;
     }
+    this.pickLate[s] = 0;
     this.candN[s] = 0;
     void ents;
+  }
+
+  /** Remembers that `s` could not see `e`, so it is not offered again for a while. */
+  private blind(s: number, e: number, gen: number, tick: number): void {
+    const base = s * BLIND;
+    let at = 0;
+    for (let k = 0; k < BLIND; k++) {
+      if (this.blindUntil[base + k]! < tick) {
+        at = k;
+        break;
+      }
+      if (this.blindUntil[base + k]! < this.blindUntil[base + at]!) at = k;
+    }
+    this.blindE[base + at] = e;
+    this.blindGen[base + at] = gen;
+    this.blindUntil[base + at] = tick + BLIND_TICKS;
+    this.blinds[s] = 1;
+  }
+
+  /** Whether `s` failed to see `e` lately. */
+  private unseen(s: number, e: number, gen: number, tick: number): boolean {
+    const base = s * BLIND;
+    let any = false;
+    for (let k = 0; k < BLIND; k++) {
+      if (this.blindUntil[base + k]! < tick) continue;
+      any = true;
+      if (this.blindE[base + k] === e && this.blindGen[base + k] === gen) return true;
+    }
+    if (!any) this.blinds[s] = 0;
+    return false;
+  }
+
+  private readonly picks: number[] = [];
+  private readonly byOffer = (a: number, b: number): number => this.offered(b) - this.offered(a);
+
+  /** 1 where a survivor or a rider is among a mount's candidates. */
+  private offered(s: number): number {
+    const base = s * CANDIDATES;
+    for (let k = 0; k < this.candN[s]!; k++) {
+      const c = this.candClass[base + k];
+      if (c === TARGET_SURVIVOR || c === TARGET_RIDDEN) return 1;
+    }
+    return 0;
   }
 
   private dropCandidate(s: number, k: number): void {
@@ -799,17 +909,33 @@ export class Mounts {
     if (e < 0 || ents.gen[e] !== gen || (ents.flags[e]! & F_ALIVE) === 0) return false;
     const team = ents.team[e]!;
     if (team !== 0 && team === this.team[s]) return false;
-    const y = ents.y[e]! + this.ctx.world.reg.bodyHeight[ents.kind[e]!]! * 0.6;
+    const y = this.middle(e);
     const dx = ents.x[e]! - this.px[s]!, dy = y - this.py[s]!, dz = ents.z[e]! - this.pz[s]!, r = this.reach[s]!;
     return dx * dx + dy * dy + dz * dz <= r * r;
   }
 
   /** One dry cast of the world from the muzzle to the target's middle. */
   private sight(s: number, e: number): boolean {
-    this.castsLeft--;
+    this.sightsLeft--;
     this.casts++;
     const t = this.aimAt(s, e, false);
     return castWorld(this.ctx.world, this.o3[0]!, this.o3[1]!, this.o3[2]!, this.dir[0]!, this.dir[1]!, this.dir[2]!, t) === HIT_NONE;
+  }
+
+  /**
+   * The height a round is aimed at on body `e`, as it is posed now: low on a survivor lying prone, and for one swimming,
+   * above the water line while still within it.
+   */
+  private middle(e: number): number {
+    const { world } = this.ctx, ents = world.ents, kind = ents.kind[e]!, move = world.reg.move[kind];
+    const y = ents.y[e]!;
+    // A survivor is aimed by its eye as posed: lying, its body is far lower than the height it keeps clear.
+    const human = this.human[kind] === 1 && !!move;
+    const tall = human ? stanceHeight(move!, ents.stance[e]!) : world.reg.bodyHeight[kind]!;
+    const at = y + (human ? stanceEye(move!, ents.stance[e]!) : tall) * MIDDLE;
+    if (ents.mode[e] !== MODE_SWIM) return at;
+    const top = y + tall - ABOVE_WATER;
+    return Math.max(at, Math.min(top, world.hf.waterAt(ents.x[e]!, ents.z[e]!) + ABOVE_WATER));
   }
 
   /** Sets `o3` to the muzzle and `dir` to the unit way to the target's middle (led, for a bolt). Returns the metres. */
@@ -817,7 +943,7 @@ export class Mounts {
     const ents = this.ctx.world.ents;
     const p = this.p3, o = this.o3, d = this.dir;
     p[0] = ents.x[e]!;
-    p[1] = ents.y[e]! + this.ctx.world.reg.bodyHeight[ents.kind[e]!]! * 0.6;
+    p[1] = this.middle(e);
     p[2] = ents.z[e]!;
     o[0] = this.px[s]!;
     o[1] = this.py[s]!;
@@ -901,9 +1027,9 @@ export class Mounts {
       else this.short[s] = 0;
       p.mountBolt(rec, team, this.weapon[s]!, this.round[s]!, o[0]!, o[1]!, o[2]!, d);
     } else {
-      const went = p.mountRound(rec, team, this.weapon[s]!, this.round[s]!, o[0]!, o[1]!, o[2]!, d, dist + SHORT_BY);
-      // A round that struck a body struck what it may: only the world or a shell in the way counts as short.
-      this.short[s] = went < dist - SHORT_BY && p.lastShot.hits === 0 ? this.short[s]! + 1 : 0;
+      p.mountRound(rec, team, this.weapon[s]!, this.round[s]!, o[0]!, o[1]!, o[2]!, d, dist + SHORT_BY);
+      // A round that struck a body struck what it may; one that struck none missed, short or clear past.
+      this.short[s] = p.lastShot.hits === 0 ? this.short[s]! + 1 : 0;
       if (p.lastShot.hits > 0) this.hits++;
     }
     this.firedAt[s] = tick;
@@ -979,6 +1105,8 @@ export class Mounts {
     if (this.castsLeft <= 0) return;
     const cell = this.cellOf(x, z);
     if (this.cellCount[cell] === 0 || (team !== 0 && this.cellTeam[cell] === team)) return;
+    // As with bodies: on PvE no tribe's round is any other tribe's to shoot down.
+    if (team !== 0 && this.tuning.pve) return;
     const list = this.cellList[cell]!;
     for (let i = 0; i < list.length; i++) {
       const s = list[i]!;
@@ -1080,12 +1208,42 @@ export class Mounts {
     return cz * this.cellsX + cx;
   }
 
-  /** Visits each mount within `r` metres of (x, z) across the ground, once. */
+  /** Visits each mount standing within `r` metres of (x, z) across the ground, once. */
   private within(x: number, z: number, r: number, visit: (s: number) => void): void {
-    for (const [, s] of this.byId) {
-      const dx = this.px[s]! - x, dz = this.pz[s]! - z;
-      if (dx * dx + dz * dz <= r * r) visit(s);
+    const x0 = Math.max(0, Math.floor((x - r) / MOUNT_CELL)), x1 = Math.min(this.cellsX - 1, Math.floor((x + r) / MOUNT_CELL));
+    const z0 = Math.max(0, Math.floor((z - r) / MOUNT_CELL)), z1 = Math.min(this.cellsZ - 1, Math.floor((z + r) / MOUNT_CELL));
+    for (let cz = z0; cz <= z1; cz++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        const list = this.standList[cz * this.cellsX + cx];
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const s = list[i]!, dx = this.px[s]! - x, dz = this.pz[s]! - z;
+          if (dx * dx + dz * dz <= r * r) visit(s);
+        }
+      }
     }
+  }
+
+  /** Files a mount where it stands, for `within`. */
+  private file(s: number): void {
+    if (this.standCell[s]! >= 0) this.unfile(s);
+    const cell = this.cellOf(this.px[s]!, this.pz[s]!);
+    const list = this.standList[cell] ?? (this.standList[cell] = []);
+    this.standCell[s] = cell;
+    this.standAt[s] = list.length;
+    list.push(s);
+  }
+
+  private unfile(s: number): void {
+    const cell = this.standCell[s]!;
+    if (cell < 0) return;
+    const list = this.standList[cell]!, at = this.standAt[s]!, last = list.pop()!;
+    if (last !== s) {
+      list[at] = last;
+      this.standAt[last] = at;
+    }
+    if (list.length === 0) this.standList[cell] = undefined;
+    this.standCell[s] = -1;
   }
 
   /** Where a mount stands, from its piece at `ref`. */
@@ -1106,7 +1264,7 @@ export class Mounts {
   /** Works out a mount's numbers from its facet, its settings and the tuning, and puts it in the grid as they say. */
   private settle(s: number): void {
     const reg = this.ctx.world.reg, f = this.facets[s]!, m = this.recs[s]!.own(MOUNT), t = this.tuning;
-    this.unplace(s);
+    const [wasReach, wasMask] = [this.reach[s]!, this.mask[s]!];
     this.weapon[s] = reg.index.get(f.weapon)!;
     this.magItem[s] = reg.index.get(f.ammo)!;
     const weapon = reg.defs[this.weapon[s]!] as { weapon?: { ammo?: readonly string[] } };
@@ -1114,9 +1272,10 @@ export class Mounts {
     this.speed[s] = reg.ammoSpeed[this.round[s]!]!;
     this.flags[s] = (this.flags[s]! & ~(F_BOLT | F_INTERCEPTS)) | (this.speed[s]! > 0 ? F_BOLT : 0) | (f.intercepts ? F_INTERCEPTS : 0);
     this.rounds[s] = Math.max(1, Math.round(f.rounds * t.ammoPerShot));
+    const period = this.period[s]!;
     this.period[s] = periodUnits(f.period, this.rate256);
     this.turn[s] = f.turn;
-    this.reach[s] = MOUNT_RANGES[m.range]! * t.range;
+    this.reach[s] = Math.fround(MOUNT_RANGES[m.range]! * t.range);
     this.warn[s] = Math.round(m.warning * 30);
     this.lo[s] = m.lo;
     this.hi[s] = m.hi;
@@ -1133,10 +1292,12 @@ export class Mounts {
     this.exclude[s] = ids(m.exclude);
     this.picky[s] = this.include[s] || this.exclude[s] || m.hi > 0 ? 1 : 0;
     let mask = TARGET_MODES[MODE_NAMES[m.mode] ?? "all"] & t.classes;
-    if (this.ctx.rules.on("serverPVE")) mask &= TARGET_WILD;
+    if (t.pve) mask &= TARGET_WILD;
     this.mask[s] = mask;
     if (this.target[s]! >= 0 && (mask & this.targetClass[s]!) === 0) this.idle(s);
-    if (this.state[s] === MOUNT_FIRING) {
+    // What was offered under other rules is offered again under these.
+    if (mask !== wasMask) this.candN[s] = 0;
+    if (this.state[s] === MOUNT_FIRING && this.period[s] !== period) {
       // A new rate keeps the shot under way where it was.
       const tick = this.ctx.world.tick;
       this.began[s] = tick * SHOT_UNITS;
@@ -1144,87 +1305,158 @@ export class Mounts {
       this.changed(s);
     }
     if (!this.ready(s) || mask === 0) {
+      this.unplace(s);
       this.idle(s);
       return;
     }
+    // Filed again only where what it covers or wants changed.
+    if (this.placed[s] === 1 && (this.reach[s] !== wasReach || mask !== wasMask)) this.unplace(s);
     this.place(s);
   }
 
   private placed = new Uint8Array(0);
+  private pickLate = new Uint8Array(0);
+  private blinds = new Uint8Array(0);
+  private blindE = new Int32Array(0);
+  private blindGen = new Uint16Array(0);
+  private blindUntil = new Int32Array(0);
   /** 1 for a mount with species or level rules. */
   private picky = new Uint8Array(0);
 
   private place(s: number): void {
     if (this.placed[s] === 1 || !this.ready(s) || this.mask[s] === 0) return;
     this.placed[s] = 1;
-    this.cells(s, (cell) => {
-      const list = this.cellList[cell] ?? (this.cellList[cell] = []);
-      list.push(s);
-      this.cellCount[cell] = list.length;
-      this.recount(cell);
-    });
+    const cells = (this.slotCells[s] ??= []), at = (this.slotAt[s] ??= []);
+    cells.length = 0;
+    at.length = 0;
+    const r = this.reach[s]!, x = this.px[s]!, z = this.pz[s]!, team = this.team[s]!, mask = this.mask[s]!;
+    // What it was filed with is what it is taken out with, whatever has changed since.
+    this.filedTeam[s] = team;
+    this.filedMask[s] = mask;
+    const x0 = Math.max(0, Math.floor((x - r) / MOUNT_CELL)), x1 = Math.min(this.cellsX - 1, Math.floor((x + r) / MOUNT_CELL));
+    const z0 = Math.max(0, Math.floor((z - r) / MOUNT_CELL)), z1 = Math.min(this.cellsZ - 1, Math.floor((z + r) / MOUNT_CELL));
+    for (let cz = z0; cz <= z1; cz++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        const cell = cz * this.cellsX + cx;
+        const list = this.cellList[cell] ?? (this.cellList[cell] = []);
+        cells.push(cell);
+        at.push(list.length);
+        list.push(s);
+        this.tally(cell, team, mask, 1);
+      }
+    }
   }
 
   private unplace(s: number): void {
     if (this.placed[s] !== 1) return;
     this.placed[s] = 0;
-    this.cells(s, (cell) => {
-      const list = this.cellList[cell];
-      if (!list) return;
-      const at = list.indexOf(s);
-      if (at >= 0) {
-        list[at] = list[list.length - 1]!;
-        list.pop();
+    const cells = this.slotCells[s]!, at = this.slotAt[s]!, team = this.filedTeam[s]!, mask = this.filedMask[s]!;
+    for (let i = 0; i < cells.length; i++) {
+      const cell = cells[i]!, list = this.cellList[cell]!, last = list.pop()!;
+      if (last !== s) {
+        // The last of the list takes its place: tell the last where it now is.
+        const pos = at[i]!;
+        list[pos] = last;
+        this.slotAt[last]![this.slotCells[last]!.indexOf(cell)] = pos;
       }
-      this.cellCount[cell] = list.length;
       if (list.length === 0) this.cellList[cell] = undefined;
-      this.recount(cell);
-    });
-  }
-
-  private cells(s: number, visit: (cell: number) => void): void {
-    const r = this.reach[s]!, x = this.px[s]!, z = this.pz[s]!;
-    const x0 = Math.max(0, Math.floor((x - r) / MOUNT_CELL)), x1 = Math.min(this.cellsX - 1, Math.floor((x + r) / MOUNT_CELL));
-    const z0 = Math.max(0, Math.floor((z - r) / MOUNT_CELL)), z1 = Math.min(this.cellsZ - 1, Math.floor((z + r) / MOUNT_CELL));
-    for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) visit(cz * this.cellsX + cx);
-  }
-
-  private recount(cell: number): void {
-    const list = this.cellList[cell];
-    let team = 0, mask = 0;
-    if (list) {
-      for (const s of list) {
-        team = team === 0 ? this.team[s]! : team === this.team[s] ? team : -1;
-        mask |= this.mask[s]!;
-      }
+      this.tally(cell, team, mask, -1);
     }
-    this.cellTeam[cell] = team;
-    this.cellMask[cell] = mask;
+    cells.length = 0;
+    at.length = 0;
   }
 
-  /** With the hard limit, the newest of more than `limit` within `limitRange` of each other hold fire. */
-  private limits(): void {
-    const t = this.tuning, order = [...this.byId.values()].sort((a, b) => this.recs[a]!.pid - this.recs[b]!.pid);
-    const kept: number[] = [];
-    for (const s of order) {
-      let n = 0;
-      if (t.hardLimit && t.limit > 0) {
-        for (const k of kept) {
-          const dx = this.px[k]! - this.px[s]!, dz = this.pz[k]! - this.pz[s]!;
-          if (dx * dx + dz * dz <= t.limitRange * t.limitRange) n++;
-        }
+  /** Counts a mount of `team` wanting `mask` into a cell (`by` 1) or out of it (-1): its sole team and its classes. */
+  private tally(cell: number, team: number, mask: number, by: 1 | -1): void {
+    const n = this.cellCount[cell]! + by;
+    this.cellCount[cell] = n;
+    for (let b = 0; b < 4; b++) if ((mask & (1 << b)) !== 0) this.cellBits[cell * 4 + b] = this.cellBits[cell * 4 + b]! + by;
+    if (by === 1) {
+      if (n === 1) {
+        this.cellLead[cell] = team;
+        this.cellLeadN[cell] = 1;
+      } else if (this.cellLead[cell] === team) this.cellLeadN[cell] = this.cellLeadN[cell]! + 1;
+      else this.cellOther[cell] = this.cellOther[cell]! + 1;
+    } else if (this.cellLead[cell] === team) this.cellLeadN[cell] = this.cellLeadN[cell]! - 1;
+    else this.cellOther[cell] = this.cellOther[cell]! - 1;
+    if (n > 0 && this.cellLeadN[cell] === 0) this.relead(cell);
+    let bits = 0;
+    for (let b = 0; b < 4; b++) if (this.cellBits[cell * 4 + b]! > 0) bits |= 1 << b;
+    this.cellMask[cell] = bits;
+    this.cellTeam[cell] = n === 0 ? 0 : this.cellOther[cell]! > 0 ? -1 : this.cellLead[cell]!;
+  }
+
+  /** The counted team of a cell went: another of its mounts' teams is counted, from its list. */
+  private relead(cell: number): void {
+    const list = this.cellList[cell]!, lead = this.filedTeam[list[0]!]!;
+    let n = 0;
+    for (const s of list) if (this.filedTeam[s] === lead) n++;
+    this.cellLead[cell] = lead;
+    this.cellLeadN[cell] = n;
+    this.cellOther[cell] = list.length - n;
+  }
+
+  /**
+   * With the hard limit, a mount holds fire where `limit` older ones that fire stand within `limitRange` of it. Only the
+   * mounts asked about and those newer near any that changed are judged again, oldest first: each depends on the older.
+   */
+  private relimit(): void {
+    const t = this.tuning, on = t.hardLimit && t.limit > 0, range = t.limitRange;
+    const work = [...this.limitDirty].filter((s) => this.recs[s] !== null).sort(this.byAge);
+    const seeds = this.limitSeeds;
+    this.limitDirty.clear();
+    const queued = new Set(work);
+    for (let i = 0; i < work.length; i++) {
+      const s = work[i]!, pid = this.recs[s]!.pid;
+      let over = false;
+      if (on) {
+        let n = 0;
+        this.within(this.px[s]!, this.pz[s]!, range, (k) => {
+          if (k !== s && this.recs[k]!.pid < pid && (this.flags[k]! & F_LIMITED) === 0) n++;
+        });
+        over = n >= t.limit;
       }
-      const over = t.hardLimit && t.limit > 0 && n >= t.limit;
       const was = (this.flags[s]! & F_LIMITED) !== 0;
-      if (!over) kept.push(s);
-      if (over === was) continue;
-      this.flags[s] = over ? this.flags[s]! | F_LIMITED : this.flags[s]! & ~F_LIMITED;
-      this.touchOwn(s);
-      if (over) {
-        this.unplace(s);
-        this.idle(s);
-      } else this.place(s);
+      if (over !== was) {
+        this.flags[s] = over ? this.flags[s]! | F_LIMITED : this.flags[s]! & ~F_LIMITED;
+        this.touchOwn(s);
+        if (over) {
+          this.unplace(s);
+          this.idle(s);
+        } else this.place(s);
+      }
+      if (!on || (over === was && !seeds.has(s))) continue;
+      // The newer near it count it, or no longer do.
+      this.within(this.px[s]!, this.pz[s]!, range, (k) => {
+        if (queued.has(k) || this.recs[k]!.pid < pid) return;
+        queued.add(k);
+        let at = work.length;
+        while (at > i + 1 && this.recs[work[at - 1]!]!.pid > this.recs[k]!.pid) at--;
+        work.splice(at, 0, k);
+      });
     }
+    seeds.clear();
+  }
+
+  private readonly byAge = (a: number, b: number): number => this.recs[a]!.pid - this.recs[b]!.pid;
+  /** Mounts to judge again against the hard limit, and those newly come or gone whose newer neighbours are judged too. */
+  private readonly limitDirty = new Set<number>();
+  private readonly limitSeeds = new Set<number>();
+
+  /** A mount came: it and, if it fires, the newer near it are judged at the tick's end. */
+  private limitArrived(s: number): void {
+    if (!(this.tuning.hardLimit && this.tuning.limit > 0)) return;
+    this.limitDirty.add(s);
+    this.limitSeeds.add(s);
+  }
+
+  /** A mount goes: the newer near it are judged again. */
+  private limitLeft(s: number): void {
+    if (!(this.tuning.hardLimit && this.tuning.limit > 0) || (this.flags[s]! & F_LIMITED) !== 0) return;
+    const pid = this.recs[s]!.pid;
+    this.within(this.px[s]!, this.pz[s]!, this.tuning.limitRange, (k) => {
+      if (k !== s && this.recs[k]!.pid > pid) this.limitDirty.add(k);
+    });
   }
 
   /** Mints what the magazine holds back into the mount's inventory, and what will not fit into a cache beside it. */
@@ -1241,6 +1473,10 @@ export class Mounts {
 
   private drop(s: number): void {
     const rec = this.recs[s]!;
+    this.limitLeft(s);
+    this.limitDirty.delete(s);
+    this.limitSeeds.delete(s);
+    this.unfile(s);
     this.unplace(s);
     this.idle(s);
     this.byId.delete(rec.pid);
@@ -1262,7 +1498,6 @@ export class Mounts {
     this.facets[s] = null;
     this.flags[s] = 0;
     this.free.push(s);
-    if (this.tuning.hardLimit && this.tuning.limit > 0) this.limits();
   }
 
   private stored(s: number): number {
@@ -1353,8 +1588,19 @@ export class Mounts {
     this.ownStamp = wide(this.ownStamp);
     this.ownDirty = wide(this.ownDirty);
     this.placed = wide(this.placed);
+    this.pickLate = wide(this.pickLate);
+    this.blinds = wide(this.blinds);
+    this.blindE = wide(this.blindE, BLIND);
+    this.blindGen = wide(this.blindGen, BLIND);
+    this.blindUntil = wide(this.blindUntil, BLIND);
     this.picky = wide(this.picky);
     this.marks = wide(this.marks);
+    const was = this.cap;
+    this.standCell = wide(this.standCell);
+    this.standCell.fill(-1, was);
+    this.standAt = wide(this.standAt);
+    this.filedTeam = wide(this.filedTeam);
+    this.filedMask = wide(this.filedMask);
     this.cap = cap;
   }
 }
