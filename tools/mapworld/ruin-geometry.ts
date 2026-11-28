@@ -43,10 +43,11 @@ export function frameOfRings(rings: readonly (readonly (readonly number[])[])[])
 }
 export const worldPoint = (f: Frame, u: number, v: number): Point => [f.x + u * f.c + v * f.s, f.z - u * f.s + v * f.c];
 
-export function tilesOf(f: Frame, bay: number): Tile[] {
+/** The tiles of a bay that fit a frame, row by row, the first `most` of them. */
+export function tilesOf(f: Frame, bay: number, most = Infinity): Tile[] {
   const out: Tile[] = [];
   const cols = Math.floor(f.width / bay); const rows = Math.floor(f.depth / bay);
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+  for (let j = 0; j < rows && out.length < most; j++) for (let i = 0; i < cols && out.length < most; i++) {
     const u = (i - (cols - 1) / 2) * bay; const v = (j - (rows - 1) / 2) * bay;
     const h = bay / 2 - .02;
     // Sample edges as well as corners, and reject even small courtyards wholly enclosed by a tile.
