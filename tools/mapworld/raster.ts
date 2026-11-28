@@ -1,6 +1,8 @@
 // Grids of samples: distances, regions, blurs, polygons and a hash for noise. A grid is `w` wide and `h` high, index
 // row * w + column.
 
+import type { Grid } from "./base.ts";
+
 /** Squared distance of each sample to the nearest one where `site` is set, and with `nearest` that sample's index. */
 export function distanceField(site: (i: number) => boolean, w: number, h: number, nearest?: Int32Array): Float32Array {
   const INF = 1e20;
@@ -163,6 +165,21 @@ export function fillPolygon(rings: readonly (readonly (readonly number[])[])[], 
     xs.sort((a, b) => a - b);
     for (let k = 0; k + 1 < xs.length; k += 2) {
       for (let col = Math.max(0, Math.ceil(xs[k]!)); col <= Math.min(w - 1, Math.floor(xs[k + 1]!)); col++) fill(col, row);
+    }
+  }
+}
+
+/**
+ * Calls `visit` for each sample of a map's lattice (Grid, base.ts) within `radius` metres of the segment from `a` to `b`,
+ * with its index, its x and z, and how far along the segment's line its nearest point lies: under 0 or over 1 past an end.
+ */
+export function segmentSamples(g: Pick<Grid, "nx" | "nz" | "cell" | "x1" | "z1">, a: { readonly x: number; readonly z: number }, b: { readonly x: number; readonly z: number }, radius: number, visit: (i: number, x: number, z: number, along: number) => void): void {
+  const dx = b.x - a.x, dz = b.z - a.z, length2 = dx * dx + dz * dz;
+  for (let row = Math.max(0, Math.floor((g.z1 - Math.max(a.z, b.z) - radius) / g.cell)); row <= Math.min(g.nz - 1, Math.ceil((g.z1 - Math.min(a.z, b.z) + radius) / g.cell)); row++) {
+    for (let col = Math.max(0, Math.floor((g.x1 - Math.max(a.x, b.x) - radius) / g.cell)); col <= Math.min(g.nx - 1, Math.ceil((g.x1 - Math.min(a.x, b.x) + radius) / g.cell)); col++) {
+      const x = g.x1 - col * g.cell, z = g.z1 - row * g.cell;
+      const along = ((x - a.x) * dx + (z - a.z) * dz) / length2, t = Math.max(0, Math.min(1, along));
+      if (Math.hypot(x - a.x - dx * t, z - a.z - dz * t) <= radius) visit(row * g.nx + col, x, z, along);
     }
   }
 }
