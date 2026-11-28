@@ -133,10 +133,10 @@ export function clearCirculation(pieces: StaticPiece[], records: RuinRecord[], i
       for (const n of ways) for (const i of laidFor(pieces, r.firstPiece, r.firstPiece + r.blocks, r.approaches[n]!)) laid.add(pieces[i]!);
       r.approaches = r.approaches.filter((_, n) => !ways.has(n));
     }
-    console.log(`ruins: ${inWay.size} ways to a door given up, of ${given.size} buildings: a neighbour's wall, fin or pier stood in each`);
+    console.log(`ruins: ${inWay.size} ways to a door given up, of ${given.size} buildings: a neighbour's upright stood in each`);
     return clearCirculation(pieces, records, infrastructure, assemblies, decks, passages, laid);
   }
-  // Which pieces a passage took, and how many walls, fins and piers another building's way to its door took.
+  // Which pieces a passage took, and how many uprights another building's way to its door took.
   const byPassage = new Uint8Array(pieces.length);
   let sliced = 0, at = 0; const slicedOf = new Set<number>();
   for (let i = 0; i < pieces.length; i++) {
@@ -171,7 +171,7 @@ export function clearCirculation(pieces: StaticPiece[], records: RuinRecord[], i
     whole();
     console.log(`ruins: ${o.buildings} buildings opened along a street: ${o.piers} piers stood, ${o.portals * 4} m of street carried under storeys; ${o.cut} pieces over an open street and ${o.unheld} left with no wall or pier taken away; ${o.emptied} buildings emptied; ${o.stairs} stair routes gone and ${o.shortened} cut back a storey or more; ${o.rooms} rooms and ${o.escapes} ways out gone with their floors; ${o.doors} doors and ${o.ways} ways to them gone with their stairs`);
   }
-  if (sliced > 0) console.log(`ruins: ${sliced} walls, fins and piers of ${slicedOf.size} buildings taken by a neighbour's way to its door`);
+  if (sliced > 0) console.log(`ruins: ${sliced} uprights of ${slicedOf.size} buildings taken by a neighbour's way to its door`);
   const kept: StaticPiece[] = []; let recordIndex = 0;
   const append = (i: number): void => { if (!removed[i]) kept.push(pieces[i]!); else if (replacements.has(i)) kept.push(...replacements.get(i)!); };
   for (let i = 0; i < pieces.length;) {
