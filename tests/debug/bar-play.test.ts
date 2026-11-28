@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { App } from "../../client/core/app.ts";
+import type { AssetArrival } from "../../client/core/assets/port.ts";
 import { BAR_H, type DebugBar } from "../../client/core/debug/debug.ts";
 import { SpanFrame } from "../../client/core/debug/spans.ts";
 import { KEY_DEBUG } from "../../client/core/debug/draw.ts";
@@ -221,7 +222,7 @@ test("a player can download the debug capture on a narrow screen without reporti
   expect(port.posted).toEqual([]);
   const capture = port.downloads[0]!;
   expect(capture.name).toMatch(/^snark-debug-.*-badc0ffee0-dirty\.zip$/);
-  expect([...capture.fields.keys()]).toEqual(["report", "perf", "log", "events", "net"]);
+  expect([...capture.fields.keys()]).toEqual(["report", "perf", "log", "events", "net", "assets"]);
   expect(capture.fields.get("log")).toContain("page marker");
   expect([...capture.fields.values()].join("")).not.toContain("private server marker");
   expect(capture.pictures.length).toBeGreaterThan(1);
@@ -231,6 +232,38 @@ test("a player can download the debug capture on a narrow screen without reporti
   expect(report.shots).toHaveLength(capture.pictures.length);
   // The fake GPU is not Apple's, so the bar times it with a query per pass.
   expect(JSON.parse(capture.fields.get("perf")!).summary.gpu.timed).toBe("passes");
+});
+
+test("asset requests are logged while the bar records with the Assets tab shut, and a capture lists them", async () => {
+  const h = new Harness({}, 1, 60), port = fakePort(), { app, run } = client(h, port);
+  app.ui.settings.debug = true;
+  const bar = await barOf(app, run);
+  await play(run, 500);
+  const r = app.scene!.assets.residency, log = bar.requests!;
+  expect([bar.open, r.log === log, bar.requestLog(r) === log]).toEqual([false, true, true]);
+  // Three requests as the residency reports them: a model level from the network, a texture from disk, a failed level.
+  const texture = r["texBase"] as number, at = app.nowMs, generation = (slot: number): number => (r["generation"] as Uint32Array)[slot]!;
+  const arrival = (slot: number, more: Partial<AssetArrival>): AssetArrival => ({ slot, generation: generation(slot), data: new Uint8Array(4), fail: 0, fetched: 0, cached: 0, memory: 0, disk: 0, ...more });
+  log.asked(r, 0, -1, 0, at - 400);
+  log.came(0, arrival(0, { fetched: 5000, took: 12.5 }), at - 340, false);
+  log.sent(0, at - 320, true);
+  log.asked(r, texture, -1, 1, at - 300);
+  log.came(texture, arrival(texture, { cached: 800, disk: 800 }), at - 290, false);
+  log.asked(r, 1, -1, 0, at - 200);
+  log.came(1, arrival(1, { data: null, fail: 1 }), at - 100, false);
+  bar.save("", true);
+  await play(run, 200);
+  const assets = JSON.parse(port.downloads[0]!.fields.get("assets")!);
+  expect([assets.logged, assets.window.from]).toEqual([3, 0]);
+  expect(assets.requests.map((q: Record<string, unknown>) => [q.for, q.why, q.status, q.from, q.bytes, q.ms, q.doneMs, q.workerMs])).toEqual([
+    ["level", "level", "done", "network", 5000, 60, 80, 12.5], ["texture", "first step", "arrived", "disk", 800, 10, undefined, undefined], ["level", "level", "failed", "", 0, 100, undefined, undefined],
+  ]);
+  expect(assets.requests[0].at).toBe(Math.round(at - 400 - bar.recordingFrom));
+  expect(assets.requests.every((q: { name: string }) => q.name.length > 0)).toBe(true);
+  // Turned off, the bar detaches its log from the residency.
+  app.ui.settings.debug = false;
+  run(100);
+  expect([r.log, bar.requests]).toEqual([null, null]);
 });
 
 test("an admin's local ZIP includes the server's log lines, its tick events and its state", async () => {
@@ -314,7 +347,7 @@ test("a save arrives in a report store as a capture an agent can read", async ()
     }
     expect(bar.saved).toMatch(/^saved capture 1 \(\d+ pictures\)$/);
     const folder = join(dir, "0001"), files = readdirSync(folder);
-    expect(files).toEqual(expect.arrayContaining(["report.md", "report.json", "perf.json", "events.json", "log.json", "net.json", "server.json", "shot-01.jpg"]));
+    expect(files).toEqual(expect.arrayContaining(["report.md", "report.json", "perf.json", "events.json", "log.json", "net.json", "assets.json", "server.json", "shot-01.jpg"]));
     const report = JSON.parse(readFileSync(join(folder, "report.json"), "utf8"));
     expect([report.kind, report.text[0].line, report.shots.at(-1).w]).toEqual(["capture", "the kerb floats here", 1280]);
     expect(report.shots.length).toBe(files.filter((f) => /^shot-\d+\.jpg$/.test(f)).length);

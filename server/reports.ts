@@ -12,12 +12,13 @@
 //   NNNN/events.json   a capture's lag events
 //   NNNN/log.json      a capture's log: the page's, the game's and the server's lines
 //   NNNN/net.json      a capture's socket, by category and by message
+//   NNNN/assets.json   a capture's last asset requests
 //   NNNN/server.json   the server as the report came: its ticks, bodies, memory and this connection
 //   NNNN/state.json    open or done, the one file changed later
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { BUILD_SHAPE, EVENTS_SHAPE, FOLDER_BYTES_MOST, LOG_SHAPE, NET_SHAPE, spanRoots, REPORT_BYTES_MOST, REPORT_VERSION, SHOTS_MOST, SHOT_WIDE_MOST, THUMB_WIDE, clean, cleanPerf, cleanRecord, cleanReport, clockText, jpegSize, readableJson, reportFolder, shotFile, type PerfSummary, type Report, type ReportBuild, type ReportGovernor, type Shape } from "../shared/report.ts";
+import { ASSETS_SHAPE, BUILD_SHAPE, EVENTS_SHAPE, FOLDER_BYTES_MOST, LOG_SHAPE, NET_SHAPE, spanRoots, REPORT_BYTES_MOST, REPORT_VERSION, SHOTS_MOST, SHOT_WIDE_MOST, THUMB_WIDE, clean, cleanPerf, cleanRecord, cleanReport, clockText, jpegSize, readableJson, reportFolder, shotFile, type PerfSummary, type Report, type ReportBuild, type ReportGovernor, type Shape } from "../shared/report.ts";
 import { TOKEN_BYTES } from "../shared/voice/packet.ts";
 
 /** Who sent a report, as the session its token names. */
@@ -44,7 +45,7 @@ export interface ReportState {
 
 const NUMBERED = /^\d{4,}$/;
 /** A capture's records: the form's field, kept as `<field>.json`, and its shape. */
-const RECORDS: readonly (readonly [string, Shape])[] = [["events", EVENTS_SHAPE], ["log", LOG_SHAPE], ["net", NET_SHAPE]];
+const RECORDS: readonly (readonly [string, Shape])[] = [["events", EVENTS_SHAPE], ["log", LOG_SHAPE], ["net", NET_SHAPE], ["assets", ASSETS_SHAPE]];
 /** A multipart form as a request reads it. */
 type Form = Awaited<ReturnType<Request["formData"]>>;
 
@@ -472,6 +473,11 @@ export function captureText(folder: string, c: CaptureFiles): string[] {
   if (net?.categories?.length) {
     const seconds = Math.max(1, net.seconds ?? 1), byCat = net.categories.map((k) => [k.name ?? "?", (k.bytes ?? []).reduce((a, b) => a + b, 0) / seconds] as const).filter(([, b]) => b > 0).sort((a, b) => b[1] - a[1]);
     out.push(`- Socket, bytes a second over ${seconds} s: ${byCat.map(([n, b]) => `${n} ${Math.round(b)}`).join(", ")} (${folder}/net.json).`);
+  }
+  const assets = c.records["assets.json"] as { total?: number; failed?: number; dead?: number; lastStatus?: number; requests?: { status?: string; from?: string; ms?: number }[] } | undefined;
+  if (assets?.requests) {
+    const list = assets.requests, network = list.filter((q) => (q.from ?? "").includes("network")), failed = list.filter((q) => q.status === "failed").length, slowest = Math.max(0, ...list.map((q) => q.ms ?? 0));
+    out.push(`- Asset requests: the last ${list.length} listed, ${network.length} over the network, ${failed} failed, the slowest ${fixed(slowest, 0)} ms to arrive; since the world loaded ${assets.total ?? "?"} requests, ${assets.failed ?? 0} failed, ${assets.dead ?? 0} given up${assets.lastStatus ? `, last HTTP status ${assets.lastStatus}` : ""} (${folder}/assets.json).`);
   }
   return out;
 }

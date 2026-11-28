@@ -6,6 +6,8 @@
 import type { App } from "../app.ts";
 import { LEVEL_ERROR, LEVEL_INFO, LEVEL_WARN, type CodeNames, type DebugAnswer, type ServerState } from "../../../shared/debug.ts";
 import { TEXT_NOTICE } from "../../../shared/net/protocol.ts";
+import { RequestLog } from "../assets/requests.ts";
+import type { Residency } from "../assets/residency.ts";
 import { PASSES, type PassCpu } from "../passes.ts";
 import type { FramePacket } from "../render/packet.ts";
 import type { UiFrame, UiImage } from "../ui/nodes.ts";
@@ -77,6 +79,9 @@ export class DebugBar {
   chosenSpans: SpanFrame | null = null;
   /** When the bar last began to record, on the frame's clock: a capture reaches back no further. */
   recordingFrom = Infinity;
+  /** The asset request log, attached to the residency while the bar records, and the residency it is attached to. */
+  requests: RequestLog | null = null;
+  private requestsOf: Residency | null = null;
   /** What the last save said, for the bar; words waiting for the next frame's picture to save with. */
   saved = "";
   private saving: { words: string; local: boolean } | null = null;
@@ -156,8 +161,21 @@ export class DebugBar {
     this.cpu = this.port ? this.port.passCpu(on) : null;
     if (!on && this.port && this.gpuMode !== 0) this.port.gpu((this.gpuMode = 0), this.passMs);
     if (on) return;
-    for (const t of this.tabs) if (t instanceof AssetsTab) t.watch(null);
+    this.watchRequests(null);
     this.open = this.focused = false;
+  }
+
+  /** Attaches a new request log to the residency `r` and detaches the last one's; null only detaches. */
+  private watchRequests(r: Residency | null): void {
+    if (this.requestsOf) this.requestsOf.log = null;
+    this.requestsOf = r;
+    this.requests = r ? new RequestLog(r["state"].length) : null;
+    if (r) r.log = this.requests;
+  }
+
+  /** The request log of the residency `r`, or null where the bar's log is not attached to it. */
+  requestLog(r: Residency): RequestLog | null {
+    return r === this.requestsOf ? this.requests : null;
   }
 
   /** The drawer's height for a frame `f`: what leaves the HUD its least room, within a share of the screen. */
@@ -293,7 +311,9 @@ export class DebugBar {
       if (this.snapshotAt >= 0 && nowMs - this.snapshotAt > GAP_MS) ev.note(nowMs, EV_GAP, nowMs - this.snapshotAt, "no snapshot came for a while");
       this.snapshotAt = nowMs;
     }
-    const r = app.scene?.assets.residency;
+    const r = app.scene?.assets.residency ?? null;
+    // The request log stays attached while the bar records. A new scene's residency gets a new log.
+    if (r !== this.requestsOf) this.watchRequests(r);
     if (r && (n = this.rises.rise(R_FAILED, r.stats.failed + r.stats.dead)) > 0) ev.note(nowMs, EV_ASSET, n, `${r.stats.lastStatus ? `HTTP ${r.stats.lastStatus}` : "no answer"}`);
     const g = app.governor;
     if (g.level !== this.level) {

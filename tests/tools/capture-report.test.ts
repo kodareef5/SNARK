@@ -98,3 +98,14 @@ test("the capture reader prints the server's state from an admin's ZIP", () => {
   expect(captureReport(archive({}), dir).join("\n")).not.toContain("The server");
   expect(() => captureReport(archive({}, { "server.json": "broken" }), dir)).toThrow("not JSON");
 });
+
+test("the capture reader sums up the asset requests of a capture that has them", () => {
+  const assets = { window: { from: 0, to: 12000 }, total: 40, failed: 1, dead: 0, lastStatus: 404, logged: 3, requests: [
+    { at: 100, name: "Tall palm, model level 0", status: "done", from: "network", bytes: 5000, ms: 60, doneMs: 80 },
+    { at: 200, name: "Bark colour 512 px", status: "arrived", from: "disk", bytes: 800, ms: 10 },
+    { at: 300, name: "Rock, model level 1", status: "failed", from: "", bytes: 0, ms: 950 },
+  ] };
+  const summary = captureReport(archive({}, { "assets.json": JSON.stringify(assets) }), dir).join("\n");
+  expect(summary).toContain("- Asset requests: the last 3 listed, 1 over the network, 1 failed, the slowest 950 ms to arrive; since the world loaded 40 requests, 1 failed, 0 given up, last HTTP status 404 (./assets.json).");
+  expect(captureReport(archive({}), dir).join("\n")).not.toContain("Asset requests");
+});

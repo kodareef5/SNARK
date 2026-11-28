@@ -3,7 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { captureText, checkoutBuild, governorLines, gpuTimedText, type CaptureFiles } from "../server/reports.ts";
-import { EVENTS_SHAPE, LOG_SHAPE, NET_SHAPE, REPORT_BYTES_MOST, SERVER_SHAPE, cleanPerf, cleanRecord, cleanReport, clockText, shotFile, type PerfSummary } from "../shared/report.ts";
+import { ASSETS_SHAPE, EVENTS_SHAPE, LOG_SHAPE, NET_SHAPE, REPORT_BYTES_MOST, SERVER_SHAPE, cleanPerf, cleanRecord, cleanReport, clockText, shotFile, type PerfSummary } from "../shared/report.ts";
 
 function sourceState(clean: boolean | undefined): string {
   if (clean === true) return "clean";
@@ -48,6 +48,12 @@ export function captureReport(path: string, root: string): string[] {
     const value = cleanRecord(zip[name], shape, name);
     if ("fault" in value) throw new Error(value.fault);
     files.records[name] = value.record;
+  }
+  // A capture from before asset requests were saved has no assets.json.
+  if (zip["assets.json"] !== undefined) {
+    const value = cleanRecord(zip["assets.json"], ASSETS_SHAPE, "assets.json");
+    if ("fault" in value) throw new Error(value.fault);
+    files.records["assets.json"] = value.record;
   }
   // Span parents are registered before their children. Invalid links cannot name timing paths.
   const spans = performance.perf.spans as { parents?: number[] } | undefined;

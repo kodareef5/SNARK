@@ -2,7 +2,8 @@
 // the server's log lines and tick events. An admin's ZIP includes them, and the server's state as server.json.
 
 import { LEVEL_NAMES, type ServerState } from "../../../shared/debug.ts";
-import { REPORT_VERSION, type Report, type ReportShot } from "../../../shared/report.ts";
+import { REPORT_VERSION, REQUEST_STATUS, type Report, type ReportShot } from "../../../shared/report.ts";
+import { AGAIN_FRESH, AGAIN_RETRY, FROM_DISK, FROM_MEMORY, FROM_NETWORK, requestName } from "../assets/requests.ts";
 import type { FramePacket } from "../render/packet.ts";
 import { census } from "./census.ts";
 import type { DebugBar } from "./debug.ts";
@@ -18,6 +19,11 @@ import { LANE_FRAME, MOST_SLOTS, SpanFrame } from "./spans.ts";
 export const FULL_WIDE = 2560, FULL_QUALITY = 0.85;
 /** The slowest frames whose times by slot a capture keeps. */
 const SLOWEST = 8;
+/** The most asset requests a capture lists. */
+const REQUESTS_MOST = 300;
+/** What a request is for and why it was made, by the request log's FOR_ and WHY_ numbers (client/core/assets/requests.ts). */
+const REQUEST_FOR = ["page", "level", "surface", "texture", "clips", "faces"];
+const REQUEST_WHY = ["page", "level", "level and surface", "surface", "first step", "larger step", "smaller step", "clips", "faces"];
 /** What a capture says of GPU ms from one timer query over the whole frame (client/core/passes.ts). */
 const GPU_FRAME_NOTE = "GPU time is from one timer query over the whole frame, as on an Apple GPU. It also counts other work on the GPU and reads 1.5 to 2 times long when frames overlap, so it is not the frame's cost. This applies to gpu in frames and gpuMs in seconds too.";
 
@@ -78,6 +84,38 @@ function spansRecord(d: DebugBar, from: number, to: number): Record<string, unkn
   };
 }
 
+/**
+ * The capture's asset requests (assets.json, shared/report.ts ASSETS_SHAPE): the last REQUESTS_MOST the bar's request log
+ * holds, oldest first, or null without a world. The log's times are on the scene's clock, which is the frame clock
+ * unless a tool holds the scene's time, so `at` counts from `from` and is not cut to the capture.
+ */
+function requestsRecord(d: DebugBar, from: number, span: number): Record<string, unknown> | null {
+  const r = d.app.scene?.assets.residency, log = r ? d.requestLog(r) : null;
+  if (!r || !log) return null;
+  const r2 = (v: number): number => Math.round(v * 100) / 100;
+  const requests: Record<string, unknown>[] = [];
+  for (let back = Math.min(log.rows, REQUESTS_MOST) - 1; back >= 0; back--) {
+    const k = log.row(back);
+    if (k < 0) continue;
+    const asked = log.askedAt[k]!, source = log.from[k]!, again = log.again[k]!, worker = log.workerMs[k]!;
+    requests.push({
+      at: Math.round(asked - from), name: requestName(r, log, k), for: REQUEST_FOR[log.what[k]!] ?? "", why: REQUEST_WHY[log.why[k]!] ?? "",
+      asked: log.bytes[k]!, bytes: log.fetched[k]! + log.disk[k]! + log.memory[k]!,
+      from: [source & FROM_NETWORK ? "network" : "", source & FROM_DISK ? "disk" : "", source & FROM_MEMORY ? "memory" : ""].filter(Boolean).join("+"),
+      // REQUEST_STATUS is in the order of the log's IS_ numbers.
+      status: REQUEST_STATUS[log.state[k]!] ?? "asked",
+      ...(Number.isNaN(log.arrivedAt[k]!) ? {} : { ms: r2(log.arrivedAt[k]! - asked) }), ...(Number.isNaN(log.doneAt[k]!) ? {} : { doneMs: r2(log.doneAt[k]! - asked) }),
+      ...(Number.isNaN(worker) ? {} : { workerMs: r2(worker) }), ...(again & AGAIN_RETRY ? { retry: true } : {}), ...(again & AGAIN_FRESH ? { fresh: true } : {}),
+    });
+  }
+  // The window starts at the oldest request listed where the log had more than the list holds.
+  const cut = log.rows > requests.length && requests.length > 0, st = r.stats;
+  return {
+    window: { from: cut ? Math.max(0, Math.min(span, requests[0]!.at as number)) : 0, to: span },
+    total: st.requests, failed: st.failed, dead: st.dead, lastStatus: st.lastStatus, logged: log.rows, requests,
+  };
+}
+
 /** Builds the capture and sends it. Returns what the bar says of it. */
 export async function saveCapture(d: DebugBar, words: string, local: boolean, full: Promise<Picture>, head: CaptureHead): Promise<string> {
   // The capture reaches back CAPTURE_MS, or to when the bar began to record if that is later. Its records are taken
@@ -111,7 +149,7 @@ export async function saveCapture(d: DebugBar, words: string, local: boolean, fu
       ...(e.causes && e.count > 1 ? { causes: causesOf(e).map((c) => ({ slot: d.causeName(c.cause), count: c.count, ms: Math.round(c.ms * 100) / 100, frame: Math.round(c.frame * 100) / 100 })) } : {}),
     })),
   };
-  const net = d.net.record(from, from);
+  const net = d.net.record(from, from), assets = requestsRecord(d, from, span);
   const chosenAt = d.chosenAt, chosenEvent = player && d.chosenEvent?.kind === EV_TICK ? null : d.chosenEvent;
   // An admin's ZIP holds the server's state as the bar last got it. An upload does not: the server writes its own server.json.
   const server = local && admin && d.server ? serverRecord(d.server, d.serverAt - from) : null;
@@ -134,6 +172,7 @@ export async function saveCapture(d: DebugBar, words: string, local: boolean, fu
   const fields: [string, string][] = [
     ["report", JSON.stringify(report)], ["perf", JSON.stringify(perfRecord)],
     ["log", JSON.stringify(log)], ["events", JSON.stringify(events)], ["net", JSON.stringify(net)],
+    ...(assets ? [["assets", JSON.stringify(assets)] as [string, string]] : []),
     ...(server ? [["server", JSON.stringify(server)] as [string, string]] : []),
   ];
   try {

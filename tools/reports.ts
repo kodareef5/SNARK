@@ -11,6 +11,7 @@
 //   bun tools/reports.ts events N              a capture's lag events, each with its cause and what took its frame
 //   bun tools/reports.ts log N [errors]        a capture's log, or its warnings and errors alone
 //   bun tools/reports.ts net N                 a capture's socket: bytes by category and by message
+//   bun tools/reports.ts assets N              a capture's last asset requests: name, bytes, source, time, status
 //   bun tools/reports.ts done N "<line>"       marks it done, with a line saying what was done, at this checkout's commit
 //   bun tools/reports.ts reopen N              marks it open again
 //   bun tools/reports.ts delete N              moves its folder into .trash/ of the reports folder
@@ -219,6 +220,18 @@ export function net(dir: string, id: number): Lines {
   return out;
 }
 
+interface Assets { window?: Window; total?: number; failed?: number; dead?: number; lastStatus?: number; logged?: number; requests?: { at: number; name: string; for?: string; why?: string; asked?: number; bytes?: number; from?: string; status?: string; ms?: number; doneMs?: number; retry?: boolean; fresh?: boolean }[] }
+
+/** A capture's asset requests, oldest first: when asked, the status, bytes, source, ms to arrive and to finish, and the name. */
+export function assets(dir: string, id: number): Lines {
+  const folder = folderOf(dir, id), a = folder ? readJson<Assets>(join(folder, "assets.json")) : null;
+  if (!folder || !a) return [`report ${id} in ${dir} has no asset requests`];
+  const list = a.requests ?? [];
+  const out: Lines = [`Report ${id}: ${list.length} asset requests${held(a.window)}, of ${a.logged ?? "?"} since the bar began to record. Since the world loaded: ${a.total ?? "?"} requests, ${a.failed ?? 0} failed, ${a.dead ?? 0} given up${a.lastStatus ? `, last HTTP status ${a.lastStatus}` : ""}. At is from the capture's start, negative before it.`];
+  for (const q of list) out.push(`  ${(q.at / 1000).toFixed(1).padStart(7)} s  ${(q.status ?? "?").padEnd(7)} ${String(q.bytes || q.asked || 0).padStart(9)} B  ${(q.from || "-").padEnd(14)} ${(q.ms === undefined ? "-" : `${q.ms.toFixed(0)} ms`).padStart(8)} ${(q.doneMs === undefined ? "-" : `${q.doneMs.toFixed(0)} ms`).padStart(8)}  ${JSON.stringify(q.name)}${q.why ? ` (${q.why}${q.retry ? ", retry" : ""}${q.fresh ? ", past the cache" : ""})` : ""}`);
+  return out;
+}
+
 /** Writes state.json: done with `line` at this checkout's commit, or open again. */
 export function mark(dir: string, id: number, status: "open" | "done", line = ""): Lines {
   const folder = folderOf(dir, id);
@@ -271,13 +284,14 @@ function main(args: string[]): void {
     : command === "events" ? (needs() ? events(dir, id) : [])
     : command === "log" ? (needs() ? log(dir, id, line === "errors") : [])
     : command === "net" ? (needs() ? net(dir, id) : [])
+    : command === "assets" ? (needs() ? assets(dir, id) : [])
     : command === "done" ? (needs() ? mark(dir, id, "done", line ?? "") : [])
     : command === "reopen" ? (needs() ? mark(dir, id, "open") : [])
     : command === "delete" ? (needs() ? remove(dir, id) : [])
     : command === "path" ? (needs() ? [folderOf(dir, id) ?? `no report ${id} in ${dir}`] : [])
     : null;
   if (out === null) {
-    console.error('usage: bun tools/reports.ts [--dir folder] capture <player.zip> | list | show N | perf N | events N | log N [errors] | net N | done N "<line>" | reopen N | delete N | path N');
+    console.error('usage: bun tools/reports.ts [--dir folder] capture <player.zip> | list | show N | perf N | events N | log N [errors] | net N | assets N | done N "<line>" | reopen N | delete N | path N');
     process.exitCode = 2;
   } else console.log(out.join("\n"));
   if (out && out.length === 1 && out[0]!.startsWith("no ")) process.exitCode = 1;

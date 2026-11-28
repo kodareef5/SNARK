@@ -226,6 +226,27 @@ export const NET_SHAPE: Shape = {
   },
 };
 
+/** Where an asset request stands: sent, bytes at the page, finished (on the GPU where it goes there), or failed. */
+export const REQUEST_STATUS = ["asked", "arrived", "done", "failed"] as const;
+
+/**
+ * A capture's asset requests (assets.json), oldest first: the last few hundred the debug bar's request log held. `total`,
+ * `failed`, `dead` and `lastStatus` (the HTTP status of the last failed answer, 0 for no answer) are the residency's counts
+ * since the world loaded; `logged` counts the requests since the bar began to record. A request's `at` is ms from the
+ * capture's start on the scene's clock, negative before the capture. `asked` is the bytes requested and `bytes` the
+ * bytes that came; `from` is network, disk or memory; `ms` runs from the request to its bytes at the page, and
+ * `doneMs` to the upload's end on the GPU.
+ */
+export const ASSETS_SHAPE: Shape = {
+  fields: {
+    window: WINDOW, total: I, failed: I, dead: I, lastStatus: I, logged: I,
+    requests: {
+      list: { fields: { at: N, name: { text: 200 }, for: WORD, why: WORD, asked: N, bytes: N, from: WORD, status: { oneOf: REQUEST_STATUS }, ms: N, doneMs: N, workerMs: N, retry: B, fresh: B } },
+      most: 512,
+    },
+  },
+};
+
 const SECONDS: Shape = { list: N, most: 600 };
 /**
  * The server's state as an admin's debug bar last got it (shared/debug.ts ServerState), which an admin's local ZIP holds

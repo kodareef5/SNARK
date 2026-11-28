@@ -1,7 +1,7 @@
-// The last LOG_ROWS requests the residency made, for the resource monitor (ui/monitor.ts): what each was for and why it
+// The last LOG_ROWS requests the residency made, for the debug bar (debug/debug.ts): what each was for and why it
 // was asked, its bytes and where they came from, and its times from asked, to arrived at the page, to on the card. The
-// monitor makes it when it is first turned on and hands it to the residency (`Residency.log`), which tells it of each
-// request as it asks, as the answer is taken in, and as its bytes go to the card. While the monitor is off the
+// bar makes one while it records and attaches it to the residency (`Residency.log`), which tells it of each
+// request as it asks, as the answer is taken in, and as its bytes go to the card. While the bar is off the
 // residency holds none, and its only cost is a test for it. Columns are typed arrays, written in place: nothing is made
 // for a request. Like the inspectors it reads the residency's private fields by name, and is not in the script the
 // first frame waits for.
