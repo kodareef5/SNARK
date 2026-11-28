@@ -42,6 +42,7 @@ import { StreetWires } from "./street-wires.ts";
 import type { Falling } from "../rubble.ts";
 import type { ShotEnd } from "../occasions.ts";
 import type { Shots } from "../shots.ts";
+import type { WaterHitRing } from "../water-hits.ts";
 import type { SupplyView } from "../supply.ts";
 import { writeDropSky } from "./supply-sky.ts";
 import type { RemoteSample } from "../session.ts";
@@ -366,6 +367,13 @@ export class Scene {
     }
   }
   private shotsDrawn: Shots | null = null;
+  /** Things meeting water, which the app finds (water-hits.ts): the passes read them from the frame, the details here. */
+  get waterHits(): WaterHitRing | null { return this.hitsRing; }
+  set waterHits(ring: WaterHitRing | null) {
+    this.hitsRing = ring;
+    this.details.hits = ring;
+  }
+  private hitsRing: WaterHitRing | null = null;
   shotTick = 0;
   /** The scene draws rocket flames, smoke and blasts. */
   readonly blasts: Blasts;
@@ -999,6 +1007,7 @@ export class Scene {
     f.tick = this.shotTick;
     f.view = this.viewDistance;
     f.under = under;
+    f.waterHits = this.hitsRing;
     f.hider = undefined;
     return f;
   }

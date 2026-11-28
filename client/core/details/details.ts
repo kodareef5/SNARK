@@ -5,7 +5,7 @@
 
 import { poseCreatureOn, type CreatureAnim } from "../../../shared/anim/creature.ts";
 import { bodyDown, bodyUp } from "../../../shared/anim/moments.ts";
-import { AnimState, CUE_DEAD, bodySeed } from "../../../shared/anim/pose.ts";
+import { AnimState, CUE_DEAD, SPEED_STEP, bodySeed } from "../../../shared/anim/pose.ts";
 import { boneToModel, solve, type Solved } from "../../../shared/anim/skeleton.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
@@ -29,6 +29,7 @@ import { LOW } from "../render/atmosphere.ts";
 import type { Camera } from "../render/camera.ts";
 import { DETAIL, DETAIL_FLOATS, DETAIL_GLOW, DETAIL_LIT, DETAIL_PUFF, DETAIL_SCORCH, DETAIL_SMOKE, DETAIL_WAKE, GLOW_STEPS, MAX_DETAILS, SMOKE_STEPS, type FramePacket } from "../render/packet.ts";
 import type { RemoteSample } from "../session.ts";
+import { footInWater, type WaterHit, type WaterHitReader, type WaterHitRing } from "../water-hits.ts";
 import { BREAK_CHIPS, BREAK_NEAR, BREAK_SHARE, breakEffects } from "./breaks.ts";
 import { GROUND_WATER, dustColour, groundAt } from "./ground.ts";
 import { Pool } from "./pool.ts";
@@ -169,6 +170,14 @@ export class Details {
   private own = 0;
   /** The screen's fill the bodiless bursts of the last seconds were made for, falling away as they do. */
   private promised = 0;
+  /** Things meeting water (water-hits.ts): a plunge is the occasion `splash`, and a creature's step in water is one more hit. */
+  private hitRing: WaterHitRing | null = null;
+  private hitReader: WaterHitReader | null = null;
+  get hits(): WaterHitRing | null { return this.hitRing; }
+  set hits(ring: WaterHitRing | null) {
+    this.hitRing = ring;
+    this.hitReader = ring ? ring.reader() : null;
+  }
 
   /** `animOf` gives what a species of a kind plays, or null for one not drawn on a rig of its own. */
   constructor(reg: Registry, details: PackDetails | undefined, palette: Uint8Array, animOf: (kind: number) => CreatureAnim | null, drawnGait: DrawnGait | null = null, drawnPose: ((id: number, kind: number, tick: number) => Solved | null) | null = null) {
@@ -451,11 +460,11 @@ export class Details {
       this.occasions.update(remote, corpses, shots, viewer, ex, ey, ez, nowMs, world);
       this.sustained(remote, hf, world, cam);
       for (const h of this.occasions.happened) {
-        const book = this.books[h.kind];
-        book?.answers[h.occasion]?.forEach((answer, k) => {
-          if (this.waiting.length < MOST_WAITING) this.waiting.push({ h, answer, due: h.tick + answer.delay * TICK_RATE, index: k });
-        });
+        this.queue(h);
+        if (h.occasion === "step" && this.hitRing) this.footStep(this.hitRing, h, remote, hf, nowMs);
       }
+      const reader = this.hitReader;
+      if (reader) for (let hit = reader.next(); hit; hit = reader.next()) if (hit.kind === "plunge" && this.books[hit.body]?.answers.splash) this.queue(this.splashOf(hit, remote, corpses));
       // Kept from frame to frame, as clearing it would make it grow again each frame; a stale place is checked where it is read.
       if (this.index.size > 2 * MAX_VIEW) this.index.clear();
       for (let i = 0; i < remote.count; i++) this.index.set(remote.id[i]!, i);
@@ -495,6 +504,38 @@ export class Details {
     this.posed = -1;
     for (const w of due) fill += this.answer(w, remote, hf, tier, cam, tick, fill, world);
     return this.write(p, cam, hf, reserve);
+  }
+
+  /** Each answer of its body's kind to happening `h` waits for its moment. */
+  private queue(h: Happening): void {
+    this.books[h.kind]?.answers[h.occasion]?.forEach((answer, k) => {
+      if (this.waiting.length < MOST_WAITING) this.waiting.push({ h, answer, due: h.tick + answer.delay * TICK_RATE, index: k });
+    });
+  }
+
+  /** The occasion `splash` of a plunge: of the body sampled, else of its corpse, at the moment the remote bodies are shown. */
+  private splashOf(hit: WaterHit, remote: RemoteSample, corpses: readonly Corpse[]): Happening {
+    let i = remote.count - 1;
+    while (i >= 0 && remote.id[i] !== hit.id) i--;
+    const corpse = i < 0 ? (corpses.find((c) => c.id === hit.id) ?? null) : null;
+    return {
+      occasion: "splash", id: hit.id, kind: hit.body, tick: Math.min(hit.tick, remote.tick), x: hit.x, y: hit.level, z: hit.z, yaw: i >= 0 ? remote.yaw[i]! : (corpse?.yaw ?? 0),
+      size: corpse?.size ?? 1, anim: i >= 0 ? remote.anim[i]! : 0, cue: i >= 0 ? remote.cue[i]! : 0, grounded: false, colours: i >= 0 ? remote.colors.slice(i * 6, i * 6 + 6) : (corpse?.colors.slice() ?? new Uint8Array(6)),
+      fromX: NaN, fromY: NaN, fromZ: NaN, foot: -1, corpse,
+    };
+  }
+
+  /** A step whose foot came down in water is a water hit: the foot where it is drawn, else the body's middle. */
+  private footStep(ring: WaterHitRing, h: Happening, remote: RemoteSample, hf: Heightfield, nowMs: number): void {
+    let x = h.x, z = h.z;
+    const solved = h.foot >= 0 ? this.drawnPose?.(h.id, h.kind, remote.tick) : null;
+    if (solved) {
+      const s = Math.sin(h.yaw), c = Math.cos(h.yaw), mx = solved.pos[h.foot * 3]!, mz = solved.pos[h.foot * 3 + 2]!;
+      x += (c * mx + s * mz) * h.size;
+      z += (c * mz - s * mx) * h.size;
+    }
+    this.st.unpack(h.anim, h.cue);
+    footInWater(ring, hf, this.reg, h.id, h.kind, x, z, h.y, h.size, this.st.speed * SPEED_STEP, h.yaw, h.tick, nowMs);
   }
 
   /** Continuous machinery uses the same art cues and bounded burst/particle/fill budgets as creature details. */

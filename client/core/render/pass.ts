@@ -13,6 +13,7 @@ import type { Draws } from "./draws.ts";
 import type { Hiding } from "./hide.ts";
 import type { FramePacket, InstanceWriter } from "./packet.ts";
 import type { OwnBody, RenderWorld } from "./scene.ts";
+import type { WaterHitRing } from "../water-hits.ts";
 
 export interface Pass {
   /** Before anything of the frame is drawn: what it holds for the frame is brought up to date, and what it needs put on the card. */
@@ -49,6 +50,8 @@ export class Frame {
   focusZ = NaN;
   /** Whether the eye is under water. */
   under = false;
+  /** Things meeting water, each pass that reads them keeping its own reader (water-hits.ts), or null. */
+  waterHits: WaterHitRing | null = null;
   /** What hides what, from the pass that finds it on: undefined before it, and on a frame that hides nothing. */
   hider: Hiding | undefined = undefined;
 

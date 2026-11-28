@@ -106,6 +106,8 @@ interface Flying extends Flight {
   met: boolean;
   gone: boolean;
   splash: boolean;
+  /** The free part of its next piece ends at the water's surface. */
+  water: boolean;
   /** It has just left, and its first piece has not been tested against the bodies drawn. */
   fresh: boolean;
   fieldRef: number;
@@ -189,6 +191,8 @@ export class Shots {
   reg: Registry;
   /** Where what flies and goes off is drawn alight, which the scene gives. */
   fire: Blasts | null = null;
+  /** Told where a round that is not a rocket crosses the water's surface, going at (vx, vy, vz) (water-hits.ts). */
+  onWater: ((x: number, y: number, z: number, vx: number, vy: number, vz: number, ammo: number) => void) | null = null;
   /** The bodies as last drawn, for where a gun's muzzle is. `draw` keeps the one it is given. */
   private drawn: Characters | null = null;
   private readonly dir = [0, 0, 0];
@@ -459,7 +463,7 @@ export class Shots {
     }
     const f: Flying = {
       x, y, z, vx, vy, vz, bore, gravity: reg.ammoGravity[ammo]!, mesh, ammo, left: FLIGHT_TICKS, age: 0, flown: 0, reach: reg.ammoReach[ammo]!, sx: x, sz: z,
-      own: mine, wet, under: y < world.hf.waterAt(x, z), clear: 0, lead: 0, met: false, gone: false, splash: false, fresh: !rocket,
+      own: mine, wet, under: y < world.hf.waterAt(x, z), clear: 0, lead: 0, met: false, gone: false, splash: false, water: false, fresh: !rocket,
       fieldRef: -1, fieldNx: 0, fieldNz: 0, rocket, id, key: id, lit: false, ox: 0, oy: 0, oz: 0, waits: 0,
     };
     const flame = reg.ammoFlame[ammo]!;
@@ -579,7 +583,7 @@ export class Shots {
     let length = piece.length;
     const { x, y, z, dx, dy, dz } = piece;
     f.fieldRef = -1;
-    f.met = f.splash = false;
+    f.met = f.splash = f.water = false;
     // The piece that reaches its reach is cut there, as the server cuts it.
     f.gone = !(length > 0) || (f.reach > 0 && f.flown + length >= f.reach);
     if (f.gone) length = length > 0 ? Math.max(0, f.reach - f.flown) : 0;
@@ -600,6 +604,7 @@ export class Shots {
     if (wet) {
       f.met = !f.wet;
       f.splash = f.wet;
+      f.water = true;
     }
     if (whole && length > 0 && castWorld(world, x, y, z, dx, dy, dz, length) !== HIT_NONE) {
       length = rayHit.t;
@@ -609,7 +614,7 @@ export class Shots {
         f.fieldNz = rayHit.nz;
       }
       f.met = true;
-      f.splash = false;
+      f.splash = f.water = false;
     }
     f.clear = length;
     // One that goes on into the water flies its whole piece, as the server moves it.
@@ -632,7 +637,7 @@ export class Shots {
     f.clear = length;
     if (length < f.lead) f.lead = length;
     f.met = true;
-    f.splash = false;
+    f.splash = f.water = false;
   }
 
   private bodyReach(own: boolean, near: boolean, sx: number, sz: number, x: number, y: number, z: number, dx: number, dy: number, dz: number, length: number, remote: RemoteSample | null): number {
@@ -697,6 +702,7 @@ export class Shots {
       const ex = x + dx * f.clear, ey = y + dy * f.clear, ez = z + dz * f.clear;
       if (this.nearImpact(ex, ey, ez)) this.tekImpacts.hit(world.structs, f.fieldRef, ex, ey, ez, f.fieldNx, f.fieldNz, dx, dy, dz, nowMs);
     }
+    if (f.water && !f.rocket) this.onWater?.(piece.x + piece.dx * f.clear, piece.y + piece.dy * f.clear, piece.z + piece.dz * f.clear, f.vx, f.vy, f.vz, f.ammo);
     if (f.rocket && (f.met || f.gone)) {
       if (f.met) this.ended(piece.x, piece.y, piece.z, piece.dx, piece.dy, piece.dz, nowMs);
       f.x = piece.x + piece.dx * f.clear;
