@@ -772,12 +772,9 @@ export class SplashMeshes implements Pass {
     return 0;
   }
 
-  private take(h: WaterHit, slot: number, weight: number): void {
-    this.serial[slot] = h.serial;
-    this.weight[slot] = weight;
+  private place(h: WaterHit, slot: number): void {
     const squat = h.kind === "slap";
     const size = Math.min(3.9, h.size), speed = Math.min(31, h.speed);
-    this.live[slot] = 1;
     this.born[slot] = h.at;
     const aspect = h.contactAspect, lead = h.contactLead;
     this.contactYaw[slot] = h.contactYaw;
@@ -817,17 +814,20 @@ export class SplashMeshes implements Pass {
     let free = Math.min(MAX_LIVE, f.tier.splashMeshes) - this.count;
     for (const h of pending) {
       if (free <= 0) break;
-      const squat = h.kind === "slap", high = crownHigh(h.size, h.speed, squat);
-      if (h.at + 1000 * splashLife(h.size, h.speed, squat) <= f.now) continue;
+      const slot = this.live.indexOf(0);
+      this.place(h, slot);
+      if (this.ends[slot]! <= f.now) continue;
       const x = h.x - cam.x, y = h.level - cam.y, z = h.z - cam.z, d = Math.sqrt(distance(h));
-      const reach = (squat ? 3.5 : 2.5) * h.size + 1.5 * high + h.size * (h.contactAspect - 1);
+      const high = this.height[slot]!, reach = this.reach[slot]!;
       if (d > REACH || h.size * f.viewHeight < LEAST_PIXELS * d * 2 * Math.tan(cam.fovY / 2) ||
           !cam.boxVisible(x - reach, y, z - reach, x + reach, y + high * 1.2, z + reach)) continue;
       // An eye within reach of the rising rim sees the individual drops and sheets around it.
-      const clear = Math.hypot(x, z) - h.size * 1.2 - high * 0.8 - h.size * (h.contactAspect - 1) * 0.5;
+      const clear = Math.hypot(x, z) - h.size * 1.2 - crownHigh(h.size, h.speed, h.kind === "slap") * 0.8 - h.size * (h.contactAspect - 1) * 0.5;
       const weight = meshWeight(f.tier, h.size) * (y + high * 1.2 < 0 ? 1 : clamp((clear - 0.65) / 0.8));
-      if (weight <= 0.02 || !this.ready(SPLASH_CROWN, d) || (!squat && !this.ready(SPLASH_COLUMN, d))) continue;
-      this.take(h, this.live.indexOf(0), weight);
+      if (weight <= 0.02 || !this.ready(SPLASH_CROWN, d) || (h.kind === "plunge" && !this.ready(SPLASH_COLUMN, d))) continue;
+      this.serial[slot] = h.serial;
+      this.weight[slot] = weight;
+      this.live[slot] = 1;
       free--;
     }
     pending.length = 0;
