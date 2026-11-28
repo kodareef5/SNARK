@@ -203,16 +203,22 @@ test("on its own the pilot flies a way point and lands at its place, nothing str
 
 test("a look allocates nothing", () => {
   const { pilot, run, reset } = piloted();
-  run(60);
-  const stepped = pilot.counts.steps;
-  Bun.gc(true);
-  const before = heapStats().heapSize;
-  for (let rep = 0; rep < 6; rep++) {
+  // Warmed over two whole legs first, so the engine's compiling of each path is done before it is measured.
+  for (let rep = 0; rep < 2; rep++) {
     reset();
     pilot.course.version++;
     run(150);
   }
-  // Some thousands of look-ahead steps, and no more than a few kilobytes of the engine's own.
-  expect(pilot.counts.steps - stepped).toBeGreaterThan(3000);
-  expect(heapStats().heapSize - before).toBeLessThan(64 * 1024);
+  const stepped = pilot.counts.steps;
+  Bun.gc(true);
+  const before = heapStats().heapSize;
+  for (let rep = 0; rep < 12; rep++) {
+    reset();
+    pilot.course.version++;
+    run(150);
+  }
+  // Thousands of look-ahead steps: a step that allocated even 100 bytes would leave half a megabyte. The heap grows by a
+  // block of about 150 kB now and then for the engine's own.
+  expect(pilot.counts.steps - stepped).toBeGreaterThan(4000);
+  expect(heapStats().heapSize - before).toBeLessThan(320 * 1024);
 });
