@@ -1,29 +1,35 @@
 # Editable art
 
-One folder per asset, and one command per asset. The folder
-`<pack>/<group>/<name>/` is the asset `<pack>:<name>`. The group only sorts
-them.
+One folder per asset, and one command per asset. The folder `<pack>/<group>/<name>/` is the
+asset `<pack>:<name>`. The group mostly only sorts them, with two exceptions: an asset in a
+`nodes` group stands on its origin as a resource node, and one under `landmarks/` is a
+landmark, which the core pack leaves out.
 
 ```
 core/creatures/raptor/        core:raptor
   asset.ts                    what it is: the spec, typed by tools/art/spec.ts
-  raptor.snpk                 what the game reads: converted, committed
-  rig.py model.py clips.py    the Blender scripts that build it, if it is built by script
-  ref/                        what it was looked at against, in folders of its own if it likes, with SOURCES.md:
-                              where each thing came from and its licence
+  raptor.snpk                 what the game reads, as converted
+  refit.py, *.py              the Blender scripts that build it, if it is built by script
+  ref/                        what it was looked at against, with SOURCES.md: where each thing came from and its licence
   tex/                        source pictures at full size
-  sound/                      sounds.json, the cue sheet `bun run build` reads (planning/architecture/sound.md);
+  sound/                      sounds.json, the cue sheet `bun run build` reads;
                               takes/, the accepted takes as made; how each was made and its licence beside them
 core/humans/human-bodies/     core:human-bodies, the two modelled bodies with hair, beards and armor
 core/humans/human-clips/      core:human-clips, the humanoid's clips
 ```
 
-The feathered Raptor uses the existing dino rig. The Parasaur has a native model,
-skeleton, clips and fitted saddle in its own folder. The early Quaternius FBX files remain in [raw](../raw/README.md) for reference.
-A folder is an asset once it has an `asset.ts`. Until then it may
-hold a study in `ref/` and nothing else, and the command passes it by. An
-`asset.ts` may be committed before its pack: the asset is listed as not built
-yet, and neither the game nor a test reads it until the pack is there.
+Git holds each folder's recipe: `asset.ts`, scripts, notes and credits. The packs, pictures,
+models and sounds are installed from the `art` release by `bun run media art`, as read-only
+links ([distribution](../../distribution/README.md)). A few small assets keep their files in Git
+instead (`distribution/bundled-art.json`).
+
+The feathered Raptor uses the existing dino rig. The Parasaur has a native model, skeleton,
+clips and fitted saddle in its own folder. Some assets still build from the Quaternius files in
+[raw](../raw/README.md).
+
+A folder is an asset once it has an `asset.ts`. Until then it may hold a study in `ref/` and
+nothing else, and the command passes it by. An `asset.ts` may land before its pack: the asset
+is listed as not built yet, and neither the game nor a test reads it until the pack is there.
 
 ## The command
 
@@ -37,44 +43,45 @@ bun run art                           list them
 bun run art -- --all --repack         write the packs again in today's format and palette, from themselves
 ```
 
-Blender is needed only to build. `BLENDER=/path/to/blender` names it if it is
-not on the path. Building the game never runs it: `tools/pack/build.ts` merges
-every `.snpk` it finds under this folder into the core pack. A mesh in one of
-them whose id is a structure's takes the place of that structure's grey box.
+Blender is needed only to build. `BLENDER=/path/to/blender` names it if it is not on the path.
+Building the game never runs it: `tools/pack/build.ts` merges the packs it finds under this
+folder (landmarks aside) and any `.glb` into the core pack. A mesh whose id is a structure's
+takes the place of that structure's grey box.
 
-The pack is made from the rest of the folder, so two branches that change one
-asset both change its pack. After merging them, build the asset again and
-commit what comes out.
+Before rebuilding an asset, run `bun run media art <archive> --copy` so this checkout has
+writable copies of its files. A rebuilt pack changes this checkout alone. To ship it, pack and
+pin a new archive (`tools/release/pack.py art`, see [distribution](../../distribution/README.md)).
+Two branches that change one asset both change its pin; after merging them, build the asset
+again and pack it again.
 
 ### A build keeps what it did not change
 
-The committed pack is not only what the game reads. It is the one record of
-the shape the pictures in `tex/` were painted on, and a build cannot be relied
-on to make that shape again: measured on 2026-11-19, of the packs built again
-on the Linux server from the tree that made them,
+The installed pack is not only what the game reads. It is the one record of the shape the
+pictures in `tex/` were painted on, and a build cannot be relied on to make that shape again.
+Measured on 2026-11-18, of the packs built again on the Linux server from the tree that made
+them:
 
-- the survivor's hands came out one storage step away on one vertex in ten
-  (Blender's arithmetic differs in a float's last place between an Apple
-  processor and an Intel one), and the grips searched for from them came out
-  somewhere else altogether;
-- the Rex came out the same shape with its skin projected a few pixels away,
-  and a yacht with its charts packed in another order (a layout decided by
-  which way a face at 45 degrees is taken to look);
-- the Rex's finest vertices came out in another order on two runs of one
-  machine.
+- the survivor's hands came out one storage step away on one vertex in ten (Blender's
+  arithmetic differs in a float's last place between an Apple processor and an Intel one),
+  and the grips searched for from them came out somewhere else altogether;
+- the Rex came out the same shape with its skin projected a few pixels away, and a yacht with
+  its charts packed in another order (a layout decided by which way a face at 45 degrees is
+  taken to look);
+- the Rex's finest vertices came out in another order on two runs of one machine.
 
-So a build is settled on the pack it replaces (`tools/pack/settle.ts`), and
-says what it did:
+So a build is settled on the pack it replaces (`tools/pack/settle.ts`), and says what it did:
 
-- a mesh made the same as the committed one to within a step of storage is the
-  committed one, byte for byte, and with it the rig and the grips;
-- a mesh of the same shape, lit alike, whose texture layout came out elsewhere
-  keeps the committed mesh, since the pictures fit that one;
-- everything else is made anew. A changed position, normal, bone, or a colour
-  on a layout that stands, is a change.
+- a mesh made the same as the old one to within the rounding of storage (one step for
+  positions and weights, two for texture coordinates and normals) is the old one, byte for
+  byte, and with it the rig and the grips;
+- a mesh of the same shape, lit alike, whose texture layout came out elsewhere keeps the old
+  mesh, since the pictures fit that one;
+- everything else is made anew. A changed position, normal, bone, or a colour on a layout that
+  stands, is a change.
 
-Building an asset nobody changed therefore leaves its pack exactly as it was,
-on any machine, and changing one piece of a pack changes that piece only.
+Building an asset nobody changed therefore leaves its pack exactly as it was, on any machine,
+and changing one piece of a pack changes that piece only. An unchanged pack packs to the same
+archive, so its pin does not move.
 
 ```
 bun run art -- core:rex --relayout    take this build's texture layout: its pictures are being painted again
@@ -82,17 +89,15 @@ bun run art -- core:rex --keep core:saddle_rex   keep the meshes whose ids start
 bun run art -- core:rex --fresh       write the build as it came, settled on nothing
 ```
 
-A model that checks its layout against `tex/layout.json` (the car, the boats,
-the helicopter) no longer stops a build whose layout came out elsewhere: it
-says so, and the build keeps the committed mesh if the shape is the same and
-refuses if the shape changed as well, which is when the pictures really are to
-be baked and painted again. `--relayout` after that.
+A model that checks its layout against `tex/layout.json` (the car, the boats, the helicopter)
+no longer stops a build whose layout came out elsewhere. It says so, and the build keeps the
+old mesh if the shape is the same and refuses if the shape changed as well, which is when the
+pictures really are to be baked and painted again. `--relayout` after that.
 
-What this does not do is tell you that a pack is out of date. A pack is not
-built again when the tools that make it change, so a fresh build of an old
-pack may differ for that reason alone (the dodo's, the hatchet's and the
-bushes' did): those come out as made anew, and are then yours to look at and
-commit or not.
+What this does not do is tell you that a pack is out of date. A pack is not built again when
+the tools that make it change, so a fresh build of an old pack may differ for that reason alone
+(the dodo's, the hatchet's and the bushes' did). Those come out as made anew, and are then
+yours to look at and ship or not.
 
 ## A creature
 
@@ -164,10 +169,10 @@ The game reads these from the pack, so build the asset again (or
 
 The engine plays a clip by the name `clips` gives it, whatever action it is
 made from (`{ name: "attack", source: "peck" }`). The names are `RIG_CLIPS`
-in `shared/anim/rigs.ts`: `idle`, `walk`, `run`, `attack` (its bite, landing
-on the tick its content's `bite.lands` says), `swim` and `swim_idle`,
-`fall` and `land`, `turn`, `startled`, `flinch`, `call`, `torpor_in`,
-`torpor_idle`, `torpor_eat`, `torpor_out` and `death`. Each clip named
+in `shared/anim/rigs.ts`: among them `idle`, `walk`, `run`, `attack` (its bite, landing
+on the tick its content's `bite.lands` says), `swim`, `fall` and `land`, `turn`, `flinch`,
+`call`, the `torpor_` clips and `death`, and a flyer's, a charger's and a plated creature's
+own. Each clip named
 `idle_` and a word (`idle_look`) plays now and then in place of a whole turn
 of the idle, as `call` does. Without a clip, what the creature does besides
 goes on, except that knocked out it falls as its death does and lies as
@@ -238,8 +243,8 @@ it lies by each family's `paint.py`, `wear.py` and `wrecks.py`), its damaged and
 sunk forms are built on its rig and layout by `marine/wreck.py` (each form's
 pose, and a damaged one's waterline, in `marine/forms.json`), and
 `marine/look.ts`, `marine/review.ts` and `marine/gpu.ts` draw it dry, in the
-water through the whole client and on a GPU. Its bakes and those pictures are
-not kept: `marine/bake.py` and the three scripts make them again.
+water through the whole client and on a GPU. Its bakes are not kept;
+`marine/bake.py` makes them again. The painted pictures ship in the art release.
 
 `core/vehicles/compact/` is the first, and the pattern for the rest:
 
@@ -252,8 +257,8 @@ not kept: `marine/bake.py` and the three scripts make them again.
   on nothing Blender might change.
 - `tex/bake.py` and `tex/paint.py` make every picture from that layout, and
   `tex/wear.py` the hurt and decay pictures: each texel is placed on the car
-  and painted by what it is and where (`tex/PROVENANCE.md`). `model.py` stops a build whose layout is not the one
-  the pictures were painted for.
+  and painted by what it is and where (`tex/PROVENANCE.md`). `model.py` reports a layout that is not the one
+  the pictures were painted for, and the build settles it as above.
 - A glass pane is a closed slab whose inside face is cut out of the picture,
   so from within the cabin the glass is not there, and from outside it is.
 - Its wrecks are pieces assets built from the same model on the same layout,
@@ -269,7 +274,8 @@ not kept: `marine/bake.py` and the three scripts make them again.
 The rest of the fleet stands in a city's streets too, each body as its own pieces
 asset `core/vehicles/<vehicle>_abandoned/`: fastback, veloce, berlinetta, panel
 van, caravan, patrol sedan and jeep, taxi, muscle car, monster truck, bus and the
-semi's tractor. `parked_common/parked.py` runs the live vehicle's own `model.py`
+semi's tractor, and the Concept 003 (`concept003_abandoned`, baked in TypeScript from the
+live pack rather than by `parked.py`). `parked_common/parked.py` runs the live vehicle's own `model.py`
 in Blender, takes its rig off and joins its parts at rest into one rigid mesh: where
 it stopped (front wheels a little turned, 4 cm down on soft tyres, a degree of
 list), and for the fastback, the panel van and the caravan stripped (wheels,
@@ -281,8 +287,9 @@ upholstery and the wheels are painted in at the vehicle's sample colours, the
 mask keeps the paint alone, and the first third of the hurt and decay pictures
 show as knocks and rust with no paint on them. The heavy road vehicles' liveries
 have no paint region and are drawn as the live vehicle's. As the compact's, each
-finest level is made from the model to 6,000 triangles (7,000 for the bus and the
-semi) and drawn with its materials, the rest flat. `parked_common/bounds.ts`
+finest level is made from the model to a budget in its `asset.ts` (6,000 triangles unless it
+says otherwise) and drawn with its materials, the rest flat. The semi keeps its model as its
+finest level, then levels made by hand. `parked_common/bounds.ts`
 fits each look's collision boxes to its finest level, into
 `content/vehicles/abandoned-bounds.json`.
 
@@ -294,7 +301,7 @@ fits each look's collision boxes to its finest level, into
 
 A survivor salvages a street's wreck down to its stripped look, then to a shell
 (`content/vehicles/salvage.ts`). Each body's are a pieces asset of their own,
-`core/vehicles/<vehicle>_salvaged/`, built by `parked_common/salvaged.py` from the
+`core/vehicles/<vehicle>_salvaged/` (the Concept's shell is a piece of `concept003_abandoned`), built by `parked_common/salvaged.py` from the
 live vehicle's own model and drawn with the abandoned look's pictures. The
 abandoned packs are not rebuilt: a rebuild moves their vertices. A shell has no
 wheel, door, lamp, bumper or seat, and no bonnet or boot where the model makes
@@ -322,7 +329,7 @@ where `--check` shows the flat levels coming in closer, and build the asset agai
 ## Rigid pieces
 
 `kind: "pieces"` is for structure pieces and other rigid meshes: one script
-makes several, each a mesh object named in `pieces`, modelled about the origin
+makes several (or `source.bake`, in TypeScript and with no Blender, as the thatch does), each a mesh object named in `pieces`, modelled about the origin
 as the piece stands in the game. `tools/blender/example/demo/structures/crate/`
 is the example. A material that `materials` names has pictures. Of the rest,
 one named `region0` to `region5` is a colour region and any other takes the
@@ -332,8 +339,7 @@ A piece keeps the levels its script makes (`..._LOD1` and so on). The ones
 with texture coordinates are drawn with materials, and the rest flat, each
 material in one colour. With `flat` in `asset.ts` its levels are made from its
 finest instead, as a creature's are, to `budgets.triangles`, and the flat ones
-take their colours triangle by triangle from its pictures: a thatch wall's
-first flat level then has two tones of straw where it had one. A piece whose
+take their colours triangle by triangle from its pictures. A piece whose
 script brings levels of its own (`..._LOD1` and on, flat) has them after the made
 ones, as its last, each taking one of the last budgets: a far level made by hand
 for the far layer, as the rocks' is (`core/nodes/rocks/far.ts`).
@@ -452,14 +458,15 @@ else in first person, a held piece is worth its finest level.
 
 ## Trees, rocks and bushes
 
-A node kind is a row in `content/core.ts`: what is harvested from it and what it
+A node kind is a row in `content/core.ts` or `content/items/nodes.ts`: what is harvested from it and what it
 yields. Its art is rigid pieces (`kind: "pieces"`), one mesh for each individual
 it grows as, and the content names them. Until a kind names any, it is drawn as
 the grey box of its `half` (with its `top` for a crown) at every node.
 
 | Kind | Family | Grows as |
 | --- | --- | --- |
-| `core:tree` | trees | hardwood hammock trees: gumbo limbo, mahogany, live oak |
+| `core:tree` | trees | young live oaks |
+| `core:oak` | trees | elder live oaks |
 | `core:palm` | trees | palms |
 | `core:fig` | trees | strangler figs |
 | `core:banyan` | trees | banyans, with their hanging roots |
@@ -467,6 +474,8 @@ the grey box of its `half` (with its `top` for a crown) at every node.
 | `core:rock` | rocks | pale coastal limestone boulders |
 | `core:rubble` | rocks | the rubble of buildings |
 | `core:metal_rock` | rocks | darker, veined stone that holds ore, to be spotted from far off |
+| `core:oil_rock`, `core:crystal_rock`, `core:obsidian_rock` | resource-nodes | stone that yields oil, crystal or obsidian |
+| `core:clam` | resource-nodes | clams under the water, for silica pearls |
 | `core:bush` | plants | berry bushes |
 | `core:palmetto` | plants | saw palmetto |
 | `core:fern` | plants | ferns |
@@ -515,7 +524,7 @@ hardwoods, the limestone and the berry bushes take their places there.
 - Every node's variant, its turn about the vertical (any of 65,536) and its size
   come from its place on the map and the map's seed alone. The server and every
   client work out the same three, so nothing about them is sent or saved, and
-  the far layer will place distant trees by the same rule.
+  the far layer places distant trees by the same rule.
 - A node is drawn, bumped into, swung at, looked at and walked round as one
   thing: its boxes turn and grow with its picture. Sizes come in 16 steps from
   the least to the most, each a whole number of 64ths.
@@ -534,10 +543,9 @@ hardwoods, the limestone and the berry bushes take their places there.
   ones at his feet. A mesh's nodes in neighbouring squares of one level are one
   draw, and squares one level apart share a draw at the finer where that costs
   fewer than 4,096 triangles, so a node is drawn at its square's level or one
-  finer. The far layer will choose by the same squares, so near and far, the
-  same node gets the same level or one apart. Its textures are chosen the same
-  way. Its coarsest level is what the far layer will draw out to kilometres.
-- A soft kind (`soft`, the bushes) is walked through, and its boxes are what a
+  finer. The far layer (`client/core/render/farnodes.ts`) draws every far node
+  at its mesh's last level, out to the tier's reach (500 to 2,000 m for trees).
+- A soft kind (`soft`, every plant) is walked through, and its boxes are what a
   look meets when it is picked.
 - A node mesh may use colour regions 0 to 4: region 0 is the kind's `color`.
   Region 5 carries its size and is not a colour.
@@ -580,8 +588,9 @@ materials: {
   in the model is not read.
 - `flat` is the colour it is drawn flat in, as red, green and blue. Without
   it, that is read off the pictures: the mean of the base colour, or a colour
-  region where one dyes half of it or more. Either way the nearest palette
-  colour is used, so no palette index is written down anywhere.
+  region where one dyes half of it or more (then it is that region). Otherwise the nearest
+  palette colour is used, so no palette index is written down anywhere. `flat` may also name
+  a region, `"region0"` to `"region5"`.
 - Every picture is square. Base colour and normal are stored as large as they
   come, up to `budgets.texture.top`, and the packed map and masks one size
   under the base colour. A material's `tops` stores a map smaller where its
@@ -595,7 +604,7 @@ converted from a raw file must bring its own if any part of it is mirrored.
 
 The game's build finds the pictures through the packs: `gameTextures()` in
 `tools/art/materials.ts` lists every texture the packs name, and
-`bun run build` encodes them. Nothing but the source pictures is committed.
+`bun run build` encodes them. Only the source pictures are kept; each build encodes them again.
 Textures that come out the same, under any materials, are stored and held
 once, and a map that is everywhere what a material without one draws (masks
 that dye nothing) is left out.
@@ -606,8 +615,8 @@ that dye nothing) is left out.
 prints numbers and fails only on what would draw wrong:
 
 - mesh: a hole, faces that look opposite ways across an edge, a part inside
-  out, a vertex on no bone or on more than four (at conversion), a vertex on a
-  bone the rig lacks, a vertex shared by triangles that lay the picture both
+  out, a vertex on a bone the rig lacks (conversion fixes a vertex on no bone or on more
+  than four, and warns), a vertex shared by triangles that lay the picture both
   ways round. A wanted opening is two faces back to back;
 - clips: a loop whose last pose does not lead into its first, a planted foot
   that slides at the stride given unless the stride is stated;
@@ -619,7 +628,7 @@ prints numbers and fails only on what would draw wrong:
   normal map that leans against its height, a region map with more than 2% of
   it no region's colour, masks that sum past 1, a large picture that is not
   its small one when shrunk (under 30 dB);
-- budgets: triangles a level, megabytes of textures in one variant; and a building piece of any tier (content/building.ts) against `PIECE_TRIANGLES`, what it may be drawn with from each distance on medium, kept to its pictures to 80 m and with no level that is never drawn or drawn over a sliver.
+- budgets: triangles a level, megabytes of textures in one variant; and a building piece of any tier (content/building.ts) against `PIECE_TRIANGLES` (a baked piece against `MADE_PIECE_TRIANGLES`, a landmark cell against its `budgets.cells`), what it may be drawn with from each distance on medium, kept to its pictures to 80 m and with no level that is never drawn or drawn over a sliver.
 
 It also says how tall the creature stands when each level is first drawn, the
 stride each gait holds best at, a loop that walks and has no stride, a loop
@@ -630,9 +639,9 @@ out, a picture another material names too, and a map larger than its content
 needs, with the `tops` that stores it at the side it needs: the smallest that,
 stored that many steps smaller and so drawn that much coarser at every
 distance, turns no normal more than 3 degrees and moves no other channel more
-than 4 levels. A test runs the check over every asset here, so a pack with a
-fault does not pass `bun run check`. That test reads only the sizes of the
-pictures. `--check` reads and measures them.
+than 4 levels. A slow test (`tests/assets/art-packs.slow.test.ts`) runs the check over every
+asset here, so a pack with a fault fails `bun run check -- --slow`. That test reads only the
+sizes of the pictures. `--check` reads and measures them.
 
 ### What the check passes and a player still pays for
 
@@ -683,14 +692,14 @@ numbers, not its verdict. Read the table it prints before calling a model done.
 ## Looking at an asset
 
 Two commands draw an asset as the game draws it, with the software rasterizer
-that the tests hold to the game's shader: no Blender and no browser. The
-game's light is plainer than a Blender render's: one sun, the sky, no shadows
-and no light bounced. Anything else that differs is worth a look.
+that the tests hold to the game's shader: no Blender and no browser. Its light
+is plainer than the game's and a Blender render's: one sun, the sky, no shadows and no light
+bounced. Anything else that differs is worth a look.
 
 `--sheet` draws its review sheet into `artifacts/art/<pack>/<name>/`:
 `sheet.png`, the same sheet as pages, a file each (`sheet.views.png`,
-`sheet.levels.png`, `sheet.materials.png`, `sheet.rig.png`,
-`sheet.clips-1.png`, a piece's named after it), each small enough to read at
+`sheet.levels.png`, `sheet.materials.png`, `sheet.rig.png` and `sheet.clips-1.png` for a
+creature, `sheet.wireframe.png` for pieces, a piece's named after it), each small enough to read at
 full size, and `sheet.json` with the check's facts and where each picture
 lies. Nothing in `artifacts/` is committed. A mesh with materials is drawn:
 
@@ -716,7 +725,7 @@ house of a building tier as a client on that graphics tier draws it, once its
 card holds all it wants, the asset files read from these folders where a
 client would fetch them. `lowpoly`, `high` and `ultra` are the other tiers, and
 `all` draws the four side by side. `--view` stands the camera elsewhere: `close`
-a step from the sunlit north wall, `far` 40 m off where coarser levels and
+2 m from the sunlit north wall, `far` 40 m off where coarser levels and
 flat colours take over, `wall` along ten walls in a row, and `floor` across
 sixty foundations with that wall beyond. Levels and textures are chosen for the
 picture's height, so `--size 1920x1080` is a 1080-pixel screen. `--source DIR`

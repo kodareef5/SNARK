@@ -1,26 +1,37 @@
 # Shared code
 
-Portable TypeScript used by the browser, the server, and tools. ECMAScript only:
-no DOM, no Bun, no packages, no clock. Environmental inputs are passed in.
+Portable TypeScript that the browser, the server and the tools all run. ECMAScript only: no
+DOM, no Bun, no packages. Pass the clock and anything else from the environment in.
 
-| Path | Contents |
+Move code here when both sides need the same answer, not because it might be reused.
+
+## Same bits everywhere
+
+`sim/`, `world/`, `math/`, `anim/` and `people/` must give identical results on JavaScriptCore
+and V8. `tools/check.ts` rejects `Math.sin`, `**`, `Date.now` and the like there. Use
+`math/scalar.ts`.
+
+## Folders
+
+| Folder | What it holds |
 | --- | --- |
-| `coords.ts` | Axes, units, chunks, tick rate |
-| `ids.ts` | Handles, persistent ids |
-| `math/` | Trigonometry that is bit-identical on every engine |
-| `rng.ts`, `hash.ts`, `sort.ts` | Seeded randomness, FNV hash, allocation-free sort |
-| `world/` | Height grid, structure tables and collision grid, capsule collision, path finding, the map file, the proving ground |
-| `sim/` | Entity store, character controller, deadlines, lazy quantities, genome |
-| `net/` | Bit codec, protocol messages, entity views and deltas, transport interface, loopback |
+| `math/` | Trigonometry and roots that are the same bits on every engine |
+| `sim/` | The entity store, the character controller, deadlines, slow quantities, the genome |
+| `world/` | Ground, structures, collision, path finding, the map file, the proving ground |
+| `anim/` | Poses and clips written as code |
 | `content/` | Definition types, pack stacking, the compiled registry |
-| `pack/` | Asset pack format and palette |
-| `people/` | The person generator: a seed and a population make a person |
-| `video/` | Clips, channels and what a screen plays: the programme and its message |
+| `pack/` | The asset pack format and the palette |
+| `net/` | The bit codec, protocol messages, entity views and deltas, transports |
+| `voice/` | Voice socket packets |
+| `sound/` | The catalogue of every occasion the game is heard on |
+| `video/` | What a screen plays: clips, images and channels |
+| `people/` | The person generator, faces, hair and garment cuts |
+| `cast/` | Who the city's people are and what they do, as data |
+| `decide/` | How the decider combines its scorers |
+| `loadout/`, `supply/`, `mapevent/`, `permissions/` | Documents an admin edits while a world runs: loadouts, the drop book, the event book, chat and command permissions |
 
-`sim/`, `world/`, and `math/` must produce identical bits on JavaScriptCore and
-V8. `tools/check.ts` rejects `Math.sin` and similar there; use `math/scalar.ts`.
+The files at the top level are small shared pieces: ids, coordinates, seeded randomness,
+hashing, and the shapes of admin and console messages.
 
-Do not move code here because it might be reused. Move it when both sides need
-the same answer.
-
-See the [architecture](../planning/architecture/README.md).
+The protocol version is a hash of the `.ts` files here, in `server/` and in `client/core/`.
+After a change, rebuild the client and restart the server.

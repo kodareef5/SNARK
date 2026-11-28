@@ -6,6 +6,6 @@ The offline builder extracts the twelve leaves' contours and tissue from the ori
 
 `cell_*_geometry.json` records every authored blade's dimensions, source index, pose, pigment role and shoot, plus all shoot placements. Kind 1 is mature upper tissue, 2 is underside, 3 is fresh tissue, 4 is brown, and 5 is twig. IDs are unique within a cell and include twigs. `cell_*_authored.npz` records visible ownership, tissue kind, fractional brown coverage, and tissue exposure at output resolution. These are regenerated build records, not imported external images. Many authored blades are hidden under other blades.
 
-[layout.json](layout.json) records atlas regions, dimensions, physical texel pitch, color measurements and encoding. [rectified_tissue.png](rectified_tissue.png) is the intermediate leaf-library diagnostic, not a shipped material map. The full reproducible authoring recipe is [build_material.py](../build_material.py), with a local [library extractor](../leaf_library.py).
+[layout.json](layout.json) records atlas regions, dimensions, physical texel pitch, color measurements and encoding. `rectified_tissue.png` is the intermediate leaf-library diagnostic, not a shipped material map. The full reproducible authoring recipe is [build_material.py](../build_material.py), with a local [library extractor](../leaf_library.py).
 
 All build and diagnostic outputs stay in `mangrove_heads/`. The original neighboring project files are only read. No git command was used.

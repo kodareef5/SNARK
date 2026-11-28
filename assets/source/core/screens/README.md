@@ -21,7 +21,7 @@ An image is fitted to 1280 pixels on its long side, never upscaled, and must com
 shuffles, its `type` (the ball where it says none) and `still`, the seconds each image holds (8 where it says none, 2
 to 120). Names are unique across every type. A channel holds only items offered on its type. An item whose
 `source.json` says `"flashes": true` may not be in one. A fresh cluster's billboards, TVs and laptops start on their
-type's first channel; the ball starts on its scenes.
+type's first channel; the ball starts on `strip` when the starters have one, else on its scenes.
 
 ## Adding items
 
@@ -44,4 +44,6 @@ Another checkout gets them with `bun run media art core-screens`; the next clien
 
 `bun run screens make [folder...]` encodes again from the recipes (a url source is fetched; a supplied one must be in
 the cache). `bun run screens check` checks every recipe, item and channel, as the tests do. To drop an item, delete
-its folder and its lines in `channels.json`, then `bun run screens check` and pack again.
+its folder, its lines in `channels.json`, its two art files in `distribution/source-files.txt`
+(packing stops on a listed file that is gone) and its row in `SOURCES.md`, then run
+`bun run screens check` and pack again.
