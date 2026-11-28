@@ -11,7 +11,7 @@ import type { Tier } from "./assets/tiers.ts";
 import { FIRE_BLAZE } from "./render/fire-light.ts";
 import { HAND_NEAR } from "./render/hand.ts";
 import { ORB_SEEN } from "./render/orb-light.ts";
-import { DETAIL, DETAIL_FLOATS, DRAW_DETAILS, DRAW_FIRE, DRAW_WATER, FIRES_AT, FIRE_LIGHTS, FRAME, ROOF_AT, WATER_HIT_COUNT, WATER_MARK_COUNT, type FramePacket } from "./render/packet.ts";
+import { DETAIL, DETAIL_FLOATS, DRAW_DETAILS, DRAW_FIRE, DRAW_SPLASH, DRAW_WATER, FIRES_AT, FIRE_LIGHTS, FRAME, ROOF_AT, WATER_HIT_COUNT, WATER_MARK_COUNT, type FramePacket } from "./render/packet.ts";
 import { withoutGlass } from "./render/vehicle-glass.ts";
 
 /**
@@ -174,9 +174,10 @@ export const BENCH_TURN_MS = 15000;
  * light, the ground's too, and "orbshade" without the shadow the ball casts (render/orb-light.ts `orbMirror`, `orbSees`,
  * `orbShade`). "wakes" draws the sea with none of its local marks (render/water-trails.ts), which are still kept.
  * "splash" throws up no water from what meets it (render/splashes.ts): no sheet, spray, drop or mist of a hit, a hull's
- * bow or a rooster tail.
+ * bow or a rooster tail. "splashmesh" draws no hit's crown, column or bow sheet as a mesh (render/splash-meshes.ts),
+ * and its particles' crown and column are thrown up whole in their place.
  */
-export const EFFECTS = ["shadows", "haze", "clouds", "water", "farblocks", "farnodes", "farcity", "band", "layers", "light", "bloom", "contact", "facades", "hide", "order", "edges", "lamps", "wires", "road", "walks", "nearmesh", "reflections", "roofs", "bounce", "moon", "lamp", "glass", "pools", "streets", "kerbs", "weather", "bursts", "fires", "firelight", "mirage", "orbglow", "orbmirror", "orblight", "orbshade", "wakes", "splash"] as const;
+export const EFFECTS = ["shadows", "haze", "clouds", "water", "farblocks", "farnodes", "farcity", "band", "layers", "light", "bloom", "contact", "facades", "hide", "order", "edges", "lamps", "wires", "road", "walks", "nearmesh", "reflections", "roofs", "bounce", "moon", "lamp", "glass", "pools", "streets", "kerbs", "weather", "bursts", "fires", "firelight", "mirage", "orbglow", "orbmirror", "orblight", "orbshade", "wakes", "splash", "splashmesh"] as const;
 export type Effect = (typeof EFFECTS)[number];
 
 export function effectsOff(text: string | null): ReadonlySet<Effect> {
@@ -204,6 +205,7 @@ export function tierWithout(tier: Tier, off: ReadonlySet<Effect>): Tier {
     if (off.has("mirage") && copy.post) copy = { ...copy, post: { ...copy.post, mirage: false } };
     if (off.has("orblight")) copy = { ...copy, orb: { ...copy.orb, light: false, ground: false } };
     if (off.has("orbshade")) copy = { ...copy, shadows: { ...copy.shadows, orb: false } };
+    if (off.has("splashmesh")) copy = { ...copy, splashMeshes: 0 };
     mine.set(key, copy);
   }
   return copy;
@@ -236,10 +238,12 @@ export function packetWithout(p: FramePacket, off: ReadonlySet<Effect>): void {
   // A blast's particles, and a hit's water, are drawn as nothing: cards of no size, in the draws they are in.
   for (let n = 0; (bursts || splash) && n < p.detailOwn; n++) if ((bursts && p.detailTag[n] === 1) || (splash && p.detailTag[n] === 2)) p.details.fill(0, n * DETAIL_FLOATS + DETAIL.along, n * DETAIL_FLOATS + DETAIL.floor);
   for (let d = 0; d < p.drawCount; d++) {
-    // Fire's draws and the draw of the rockets' smoke are of none; a fire that stands is the fires'.
-    const standing = (p.drawFlags[d]! & DRAW_FIRE) !== 0 && p.drawEffect[d * 4] === FIRE_BLAZE;
-    if (bursts && (((p.drawFlags[d]! & DRAW_FIRE) !== 0 && !standing) || ((p.drawFlags[d]! & DRAW_DETAILS) !== 0 && p.burstCount > 0 && p.drawFirst[d] === p.burstFirst))) p.drawInstances[d] = 0;
+    // Fire's draws and the draw of the rockets' smoke are of none; a fire that stands is the fires', water thrown up the splashes'.
+    const thrown = (p.drawFlags[d]! & DRAW_SPLASH) === DRAW_SPLASH, fire = (p.drawFlags[d]! & DRAW_FIRE) !== 0 && !thrown;
+    const standing = fire && p.drawEffect[d * 4] === FIRE_BLAZE;
+    if (bursts && ((fire && !standing) || ((p.drawFlags[d]! & DRAW_DETAILS) !== 0 && p.burstCount > 0 && p.drawFirst[d] === p.burstFirst))) p.drawInstances[d] = 0;
     if (fires && standing) p.drawInstances[d] = 0;
+    if (splash && thrown) p.drawInstances[d] = 0;
     if (off.has("water")) p.drawFlags[d] = p.drawFlags[d]! & ~DRAW_WATER;
     if (off.has("band") && p.drawHand[d] === HAND_NEAR) p.drawHand[d] = 0;
     if (off.has("layers")) p.drawLayer[d] = 0;

@@ -1,7 +1,7 @@
 // The drop range: bodies dropped, driven, sailed, walked and shot into water on a bay cut into the proving ground's
 // west side, drawn as a client draws them from what the server would send, at moments after each hit and from three
 // cameras. Each case is one line of RANGE. The splash work is judged by these pictures (.cache/splashes/plan.md).
-// `bun tools/snap/range.ts [--cases rex-6m,boat-planing] [--graphics medium] [--size 640x360] [--out DIR]` writes a
+// `bun tools/snap/range.ts [--cases rex-6m,boat-planing] [--graphics medium] [--off splashmesh] [--size 640x360] [--out DIR]` writes a
 // sheet per case and camera into DIR (artifacts/range by default) and DIR/index.txt, which lists them.
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -275,7 +275,9 @@ export function census(view: ProvingView, p: FramePacket): string {
   const sizes = pool.count > 0 ? `, ${(least * 100).toFixed(0)} to ${(most * 100).toFixed(0)} cm` : "";
   const marks = p.frame[WATER_MARK_COUNT]!;
   const widths = Array.from({ length: marks }, (_, k) => p.frame[WATER_MARKS + 8 * k + 6]!.toFixed(1)).join(" ");
-  return `${pool.count} particles${sizes}, ${p.detailCount} drawn, fill ${p.detailFill.toFixed(3)}; ${marks} marks${marks ? ` ${widths} m` : ""}`;
+  const meshes = view.scene.splashMeshes;
+  const thrown = meshes.draws > 0 ? `; ${meshes.drawn} meshes in ${meshes.draws} draws` : "";
+  return `${pool.count} particles${sizes}, ${p.detailCount} drawn, fill ${p.detailFill.toFixed(3)}; ${marks} marks${marks ? ` ${widths} m` : ""}${thrown}`;
 }
 
 /** Plays `c` at `sites` in `view`, once a camera, from `lead` seconds before its first moment, sixty frames a second. */
@@ -385,6 +387,7 @@ if (import.meta.main) {
   const { gameFiles } = await import("./files.ts");
   const { encodePng } = await import("./png.ts");
   const { tierOf } = await import("../../client/core/assets/tiers.ts");
+  const { effectsOff, tierWithout } = await import("../../client/core/passes.ts");
   const { SOURCE } = await import("../art/source.ts");
   const args = process.argv.slice(2);
   const arg = (name: string): string | undefined => {
@@ -403,7 +406,7 @@ if (import.meta.main) {
   for (const c of cases) {
     // A fresh view a case, so no case's particles or marks are in another's.
     const view = provingView(fw, fh, {}, files, undefined, undefined, 0, false, cutBay);
-    view.scene.assets.tier = tierOf(tier);
+    view.scene.assets.tier = tierWithout(tierOf(tier), effectsOff(arg("off") ?? ""));
     view.scene.viewHeight = fh;
     const sites = baySites(view);
     const played = playRange(view, c, sites, { settle: (v) => void settle(v) });

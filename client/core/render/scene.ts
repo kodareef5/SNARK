@@ -52,6 +52,7 @@ import { Characters, riderFitScratch, seatScratch, type RiderFit, type VehicleRe
 import { exhaustPhase } from "./suit-finish.ts";
 import { Blasts } from "./blasts.ts";
 import { Splashes } from "./splashes.ts";
+import { SplashMeshes } from "./splash-meshes.ts";
 import { Fires } from "./fires.ts";
 import { FireLights } from "./fire-lights.ts";
 import { Mirage } from "./mirage.ts";
@@ -374,6 +375,7 @@ export class Scene {
     this.hitsRing = ring;
     this.details.hits = ring;
     this.splashes.hits = ring;
+    this.splashMeshes.hits = ring;
   }
   private hitsRing: WaterHitRing | null = null;
   shotTick = 0;
@@ -381,9 +383,14 @@ export class Scene {
   readonly blasts: Blasts;
   /** The water each hit throws into the air, among the details. */
   readonly splashes: Splashes;
+  /** The water each hit throws up as meshes, on the tiers that draw them. */
+  readonly splashMeshes: SplashMeshes;
   /** Whether hits throw water up, which a page turns off for a before and after (passes.ts "splash"). */
   get splashing(): boolean { return this.splashes.on; }
-  set splashing(on: boolean) { this.splashes.on = on; }
+  set splashing(on: boolean) {
+    this.splashes.on = on;
+    this.splashMeshes.on = on;
+  }
   /** The screens on props (passes/screens.ts), which the app tells each frame what each type shows. */
   readonly screens: Screens;
   /** The prints on garments (prints.ts): their pictures on the card, and the layer each wearer's instance names. */
@@ -739,6 +746,7 @@ export class Scene {
     this.palette = pack.palette;
     this.blasts = new Blasts(reg, this.assets, this.put, this.details);
     this.splashes = new Splashes(this.details);
+    this.splashMeshes = new SplashMeshes(reg, this.assets, this.put, (kind) => this.characters.creature(kind));
     this.blasts.hf = this.world.hf;
     this.fires = new Fires(reg, this.assets, this.put);
     this.screens = new Screens(reg.screenFace);
@@ -1050,6 +1058,8 @@ export class Scene {
       ["tree falls", { draw: () => { if (this.treeFalls.count > 0) this.treeFalls.frame(this.now, this.fallTree); } }],
       ["ghost", this.placing],
       ["things", this.loose],
+      // Before the details, so a plunge's drops and mist are drawn over its sheets.
+      ["splash meshes", this.splashMeshes],
       ["details", { draw: (f) => this.showDetails(f.cam, f.remote) }],
       // After the details, so a fire's flames are drawn over its own smoke and what lies round it.
       ["fires", { draw: (f) => this.fires.draw(p, f.cam, f.now) }],

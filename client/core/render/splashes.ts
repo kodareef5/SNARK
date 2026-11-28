@@ -14,6 +14,7 @@ import type { Tier } from "../assets/tiers.ts";
 import { BURST_SHARE, type Details } from "../details/details.ts";
 import { SPLASH_SIZE, type SplashPart } from "../details/water.ts";
 import type { WaterHit, WaterHitReader, WaterHitRing } from "../water-hits.ts";
+import { MESH_LEAST, MESH_STEP, meshesDraw } from "./splash-meshes.ts";
 
 const G = 9.81;
 /** Bursts waiting for their moment at once; past this a delayed part is left out. */
@@ -137,14 +138,15 @@ export class Splashes {
         if (rings) this.part("ring", at, h, x, h.level + 0.01, z, 0, 1, 0, k, 2, 1, k);
         return;
       }
-      // The crown first, so a screen near full keeps it before the low sheet.
-      this.part("crown", at, h, x, y, z, ux, uy, uz, k, n("crown"), this.rise("crown", s, v), big);
+      // The crown first, so a screen near full keeps it before the low sheet. Where meshes draw them, the crown and column step back.
+      const step = meshesDraw(tier) && L >= MESH_LEAST ? MESH_STEP : 1;
+      this.part("crown", at, h, x, y, z, ux, uy, uz, k, Math.max(1, Math.round(n("crown") * step)), this.rise("crown", s, v), big);
       this.part("entry", at, h, x, y, z, ux, uy, uz, k, n("entry"), this.rise("entry", s, v), big);
       this.part("rim", at + RIM_AFTER * T, h, x, y, z, ux, uy, uz, k, n("rim"), this.rise("rim", s, v), big);
       // White water churned up low round the hole, which is what a large plunge reads as from far off and from above.
       const skirt = SKIRT_SPEED * this.rise("rim", s, v);
       this.part("rim", at, h, x, y, z, 0, 1, 0, 0.9 * k, Math.max(1, Math.floor(SKIRT * cap * full)), skirt, 1.3 * big, 0x51, SKIRT_LIFE * this.rise("rim", s, v), SKIRT_FILL);
-      this.part("column", at + COLUMN_AFTER * T, h, x, y, z, 0, 1, 0, k, n("column"), this.rise("column", s, v), big);
+      this.part("column", at + COLUMN_AFTER * T, h, x, y, z, 0, 1, 0, k, Math.max(1, Math.round(n("column") * step)), this.rise("column", s, v), big);
       // The curtain falls from part way up the column, spreading out as it comes down.
       const column = this.fx[PARTS.indexOf("column")], lift = column ? CURTAIN_FROM * apex(column.speed[1] * column.up * this.rise("column", s, v), column.drag, G * column.gravity) : 0;
       this.part("curtain", at + CURTAIN_AFTER * T, h, x, y + lift, z, 0, 1, 0, k, n("curtain"), this.rise("curtain", s, v, lift), big);

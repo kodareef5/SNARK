@@ -190,6 +190,8 @@ function governed(base: Tier, knobs: Knobs, dpr: number): Tier {
     details: knobs.details ? { ...base.details, pool: Math.round(base.details.pool * knobs.details), share: base.details.share * knobs.details, fill: base.details.fill * knobs.details } : base.details,
     waterMarks: Math.min(base.waterMarks, knobs.details ? 0 : knobs.bodies ? 3 : knobs.levels ? 6 : base.waterMarks),
     waterHits: knobs.details ? 0 : base.waterHits,
+    // Two at most, not none, so the step compiles no program anew.
+    splashMeshes: knobs.details ? Math.min(2, base.splashMeshes) : base.splashMeshes,
     reflectionHz: Math.min(base.reflectionHz, knobs.details ? 0 : knobs.bodies ? 1 : knobs.levels ? 2 : base.reflectionHz),
     bodyError: base.bodyError * (knobs.bodies ?? 1),
     post,
