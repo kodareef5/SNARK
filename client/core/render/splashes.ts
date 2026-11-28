@@ -111,7 +111,9 @@ export class Splashes {
   frame(nowMs: number, tier: Tier, ex = Infinity, ey = 0, ez = 0): void {
     this.made = 0;
     this.tier = tier;
-    [this.eyeX, this.eyeY, this.eyeZ] = [ex, ey, ez];
+    this.eyeX = ex;
+    this.eyeY = ey;
+    this.eyeZ = ez;
     const reader = this.reader;
     // Read every frame, drawn or not, so a hit is never thrown up late.
     if (reader) for (let h = reader.next(); h; h = reader.next()) if (this.on) this.hit(h, tier, nowMs);
