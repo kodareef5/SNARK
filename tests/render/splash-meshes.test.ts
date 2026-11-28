@@ -9,7 +9,7 @@ import { Camera } from "../../client/core/render/camera.ts";
 import { waterScatter } from "../../client/core/render/detailtext.ts";
 import { DRAW_BLEND, DRAW_FIRE, DRAW_PLAIN, DRAW_SPLASH, FramePacket } from "../../client/core/render/packet.ts";
 import { PROGRAM, PROGRAMS, drawProgram, tierPrograms, withDefines } from "../../client/core/render/programs.ts";
-import { AGE_STEPS, CROWN_CAP, JET_AFTER, JET_CAP, MAX_LIVE, MESH_LEAST, MESH_STEP, SPLASH_COLUMN, SPLASH_CROWN, SPLASH_GLSL, SPLASH_MESHES, SPLASH_RIBBON, SPLASH_TURN, SPLASH_VERTEX_FLOATS, SplashMeshes, columnCover, crownCover, crownHigh, jetFrom, jetHigh, meshesDraw, putRibbon, putSplash, ribbonCover, risesIn, splashFlat, splashLife, splashScatter, splashVertex } from "../../client/core/render/splash-meshes.ts";
+import { AGE_STEPS, CROWN_CAP, JET_AFTER, JET_CAP, MAX_LIVE, MESH_FAR, MESH_LEAST, MESH_NEAR, MESH_STEP, SPLASH_COLUMN, SPLASH_CROWN, SPLASH_GLSL, SPLASH_MESHES, SPLASH_RIBBON, SPLASH_TURN, SPLASH_VERTEX_FLOATS, SplashMeshes, columnCover, crownCover, crownHigh, jetFrom, jetHigh, meshParticles, meshWeight, meshesDraw, putRibbon, putSplash, ribbonCover, risesIn, splashFlat, splashLife, splashScatter, splashVertex } from "../../client/core/render/splash-meshes.ts";
 import { COLUMN_AFTER, Splashes } from "../../client/core/render/splashes.ts";
 import { tiled } from "../../client/core/tiled-noise.ts";
 import { WaterHitRing } from "../../client/core/water-hits.ts";
@@ -150,6 +150,7 @@ function compiled(): Record<string, (...v: number[]) => number[]> {
     .replace(/\bint\(/g, "Math.trunc(");
   const helpers = `
     const vec = (...v) => v;
+    const length = (v) => Math.hypot(...v);
     const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
     const fract = (v) => v - Math.floor(v);
     const smoothstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };`;
@@ -283,8 +284,8 @@ function frame(tier: string, now: number): { f: never; p: FramePacket } {
 
 test("the pass draws the nearest hits the tier allows, each kind in one draw, the farthest first, and nothing on medium", () => {
   const { meshes, draws, ring } = pass();
-  // Twenty rex plunges ahead, 10 to 48 m off, and a dodo and a step that throw up no crown.
-  for (let k = 0; k < 20; k++) ring.push("plunge", 0, 10 + 2 * k, 0, 1000, 30, 1.7, 9, 0, 0, 100 + k, 1);
+  // Twenty rex plunges ahead, 22 to 60 m off, and a dodo and a step that throw up no crown.
+  for (let k = 0; k < 20; k++) ring.push("plunge", 0, 22 + 2 * k, 0, 1000, 30, 1.7, 9, 0, 0, 100 + k, 1);
   ring.push("plunge", 0, 8, 0, 1000, 30, MESH_LEAST - 0.1, 9, 0, 0, 200, 1);
   ring.push("step", 0, 8, 0, 1000, 30, 0.5, 2, 0, 0, 201, 1);
   // Its column has begun, its crown not yet ended.
@@ -296,7 +297,7 @@ test("the pass draws the nearest hits the tier allows, each kind in one draw, th
   expect([meshes.drawn, meshes.draws]).toEqual([12, 2]);
   // The farthest first, and none past the nearest six.
   const zs = Array.from({ length: 6 }, (_, k) => new DataView(high.p.transient.buffer, high.p.transient.byteOffset + (draws[0]!.first + k) * INSTANCE_BYTES, 12).getFloat32(8, true));
-  expect(zs).toEqual([20, 18, 16, 14, 12, 10]);
+  expect(zs).toEqual([32, 30, 28, 26, 24, 22]);
   // Ultra draws twelve; medium, low poly and a phone none, and the particles stand in.
   draws.length = 0;
   meshes.draw(frame("ultra", now).f);
@@ -373,4 +374,64 @@ test("where meshes draw a large plunge, its particles' crown steps back, and a s
   const [big, bigOff, small, smallOff] = [asked(high, 1.7), asked(off, 1.7), asked(high, 0.3), asked(off, 0.3)];
   expect([bigOff > 4, big]).toEqual([true, Math.max(1, Math.round(bigOff * MESH_STEP))]);
   expect([small > 0, small]).toEqual([true, smallOff]);
+});
+
+test("near the eye a plunge is particles alone, far off its meshes are whole, and from above they come in nearer", () => {
+  const high = tierOf("high"), medium = tierOf("medium");
+  // Level with the eye: none within MESH_NEAR of its sizes, whole past MESH_FAR, and more of it the further off between.
+  expect([meshWeight(high, 1.7, 5, -1.7, 0), meshWeight(high, 1.7, 1.7 * MESH_NEAR - 0.2, -1.7, 0), meshWeight(high, 1.7, 1.7 * MESH_FAR + 0.5, -1.7, 0)]).toEqual([0, 0, 1]);
+  let last = 0;
+  for (let d = 1.7 * MESH_NEAR; d <= 1.7 * MESH_FAR; d += 1) {
+    const w = meshWeight(high, 1.7, 0, -1.7, d);
+    expect(w).toBeGreaterThanOrEqual(last);
+    last = w;
+  }
+  // Looked down on from 9 m up, 7 m back: whole, where level with it at the same distance it is not.
+  const steep = meshWeight(high, 1.7, 7, -9, 0), level = meshWeight(high, 1.7, Math.hypot(7, 9), -1.7, 0);
+  expect([steep, level < 1]).toEqual([1, true]);
+  // A smaller hit is whole nearer: it is smaller on the screen.
+  expect(meshWeight(high, 0.9, 8, -1.7, 0)).toBeGreaterThan(meshWeight(high, 1.7, 8, -1.7, 0));
+  // A tier with no meshes, a small hit, and no eye at all.
+  expect([meshWeight(medium, 1.7, 40, -1.7, 0), meshWeight(high, MESH_LEAST - 0.01, 40, -1.7, 0), meshWeight(high, 1.7, Infinity, 0, 0)]).toEqual([0, 0, 1]);
+  // The particles keep all where the meshes draw none, and step back to MESH_STEP where they are whole.
+  expect([meshParticles(0), meshParticles(1), meshParticles(0.5)]).toEqual([1, MESH_STEP, 1 - (1 - MESH_STEP) * 0.5]);
+});
+
+test("the pass fades a hit's meshes by its weight, and draws none near the eye", () => {
+  const { meshes, draws, ring } = pass();
+  // A rex 6 m off and one 12 m off, both ahead of the eye.
+  ring.push("plunge", 0, 6, 0, 1000, 30, 1.7, 9, 0, 0, 7, 1);
+  ring.push("plunge", 0, 12, 0, 1000, 30, 1.7, 9, 0, 0, 8, 1);
+  const high = frame("high", 1000 + 300);
+  meshes.draw(high.f);
+  expect(draws.map((d) => [d.kind, d.count])).toEqual([[SPLASH_CROWN, 1]]);
+  const at = draws[0]!.first * INSTANCE_BYTES, view = new DataView(high.p.transient.buffer, high.p.transient.byteOffset + at, INSTANCE_BYTES);
+  const shows = (high.p.transient[at + 19]! & 127) / 127, weight = meshWeight(tierOf("high"), 1.7, 0, -1.7, 12);
+  expect([view.getFloat32(8, true), weight > 0.05 && weight < 0.95]).toEqual([12, true]);
+  expect(shows).toBeCloseTo(weight, 1);
+});
+
+test("a plunge's particle crown steps back by the weight its meshes draw from where the eye is", () => {
+  const reg = compileContent(CORE_CONTENT).registry!, pack = corePack();
+  const asked = (tier: Tier, eye: number): number => {
+    const details = new Details(reg, pack.header.details, pack.palette, () => null);
+    const splashes = new Splashes(details);
+    const crown = details.effectOf("splash/crown"), burst = details.burst.bind(details);
+    let n = 0;
+    details.burst = ((effect: number, ...rest: number[]) => {
+      if (effect === crown) n += rest[8]!;
+      return (burst as (...a: number[]) => number)(effect, ...rest);
+    }) as typeof details.burst;
+    const ring = new WaterHitRing();
+    splashes.hits = ring;
+    ring.push("plunge", 0, 10, 0, 1000, 30, 1.7, 9, 0, 0, 7, 1);
+    splashes.frame(1000, tier, 0, 1.7, 10 - eye);
+    return n;
+  };
+  const high = tierOf("high"), whole = asked(tierWithout(high, effectsOff("splashmesh")), 5);
+  // Near, all of it; far, MESH_STEP of it; between, as much as the meshes leave.
+  expect([asked(high, 5), asked(high, 40)]).toEqual([whole, Math.max(1, Math.round(whole * MESH_STEP))]);
+  const between = asked(high, 12);
+  expect(between).toBe(Math.max(1, Math.round(whole * meshParticles(meshWeight(high, 1.7, 0, -1.7, 12)))));
+  expect([between > asked(high, 40), between < whole]).toEqual([true, true]);
 });

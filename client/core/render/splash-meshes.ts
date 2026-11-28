@@ -99,11 +99,11 @@ const f = (v: number): string => (Number.isInteger(v) ? `${v}.0` : String(v));
 export const meshesDraw = (tier: Tier): boolean => tier.lit && tier.splashMeshes > 0;
 
 /**
- * Metres from the eye within which a plunge is drawn by its particles alone, and past which its meshes are whole: up
- * close a mesh's regular cup reads as made by a computer, and the particles read as water. Looked down on, a crown reads
- * well nearer, so a steep look brings both in by as much as ABOVE.
+ * How far from the eye, in sizes of the hit, a plunge is drawn by its particles alone, and past which its meshes are
+ * whole: large on the screen a mesh's cup reads as made by a computer, and the particles read as water. A rex's are 8.5
+ * and 14.5 m. Looked down on, a crown reads well nearer, so a steep look brings both in by as much as ABOVE.
  */
-export const MESH_NEAR = 12, MESH_FAR = 20, ABOVE = 0.5;
+export const MESH_NEAR = 5, MESH_FAR = 8.5, ABOVE = 0.5;
 
 /**
  * How much of a hit's crown and column the meshes draw on `tier`, 0 to 1, for a hit `size` across at (dx, dy, dz) from
@@ -113,7 +113,7 @@ export function meshWeight(tier: Tier, size: number, dx: number, dy: number, dz:
   if (!meshesDraw(tier) || size < MESH_LEAST) return 0;
   const d = Math.hypot(dx, dy, dz);
   if (!(d < Infinity)) return 1;
-  const near = 1 - ABOVE * smoothstep(0.3, 0.75, -dy / Math.max(d, 1e-3));
+  const near = size * (1 - ABOVE * smoothstep(0.3, 0.75, -dy / Math.max(d, 1e-3)));
   return smoothstep(MESH_NEAR * near, MESH_FAR * near, d);
 }
 
@@ -271,12 +271,12 @@ export function splashVertex(out: Float64Array, kind: number, ca: number, sa: nu
     const h = high * Math.max(0, 2 * tau - tau * tau);
     const foot = size * (0.85 + 0.45 * Math.sqrt(tau)) * (squat ? SQUAT_WIDE : 1);
     const lean = (0.35 + 0.45 * smoothstep(0.6, 2, tau)) * (squat ? SQUAT_LEAN : 1);
-    const wave = 1 + CROWN_WAVE * v * v * (0.6 * Math.sin(TAU * 5 * turn + s) + 0.4 * Math.sin(TAU * 9 * turn - 2 * s));
+    const wave = 1 + CROWN_WAVE * v * v * (0.5 * Math.sin(TAU * 5 * turn + s) + 0.3 * Math.sin(TAU * 9 * turn - 2 * s) + 0.35 * Math.sin(TAU * 13 * turn + 3 * s));
     y = h * v * wave;
     // Its rim keeps going out as it falls back.
     const out = tau < 1 ? h : high;
-    // Never quite round.
-    const r = (foot + out * lean * v * Math.sqrt(v)) * (1 + 0.08 * Math.sin(TAU * 3 * turn + s) + 0.05 * Math.sin(TAU * 7 * turn - 1.3 * s));
+    // Never quite round, and its wall wanders as it rises.
+    const r = (foot + out * lean * v * Math.sqrt(v)) * (1 + 0.08 * Math.sin(TAU * 3 * turn + s) + 0.05 * Math.sin(TAU * 7 * turn - 1.3 * s) + 0.07 * v * Math.sin(TAU * 2 * turn + 5 * v + 2 * s));
     x = r * ca + leanX * y;
     z = r * sa + leanZ * y;
     nx = h * ca;
@@ -332,14 +332,16 @@ export function crownCover(turn: number, v: number, tau: number, seed: number, s
   const n = grain(turn * 24, v * 6 + 3 * fract(seed * 7.3), 24, 16, seed);
   // Fingers stand a few tens of centimetres apart, so a large crown has more of them.
   const fingers = Math.floor((14 + 10 * seed) * (1 + size));
-  const at = fingers * turn + 0.12 * Math.sin(TAU * 3 * turn + TAU * seed) + 0.3 * Math.sin(TAU * 2 * turn - 2 * TAU * seed);
+  const at = fingers * turn + 0.12 * Math.sin(TAU * 3 * turn + TAU * seed) + 0.3 * Math.sin(TAU * 2 * turn - 2 * TAU * seed) + 0.25 * Math.sin(TAU * 7 * turn + 3 * TAU * seed);
   const q = fract(at);
   const d = Math.abs(q - 0.5) * 2;
-  // Each finger its own: where it parts from the sheet, and how thin it gets.
-  const own = fract(Math.sin(fract(Math.floor(at) / fingers) * 12.9898 + seed * 78.233) * 43758.5453);
-  const band = smoothstep(0.8 - 0.2 * own, 0.98, v) * (0.3 + 0.7 * smoothstep(0.25, 0.85, tau));
-  const w = 1.15 - band * (0.75 + 0.3 * own) + 0.35 * band * (n - 0.5);
-  const finger = 1 - smoothstep(w - 0.1, w + 0.1, d);
+  // Each finger its own: where it parts from the sheet, how wide it stays, and where it ends in a drop.
+  const own = fract(Math.sin(fract(Math.floor(at) / fingers) * 12.9898 + seed * 78.233) * 43758.5453), own2 = fract(own * 7.13 + 0.3);
+  const rise = smoothstep(0.25, 0.85, tau), start = 0.74 - 0.2 * own, top = 0.86 + 0.14 * own2;
+  const band = smoothstep(start, start + 0.08, v) * (0.3 + 0.7 * rise);
+  const w = 1.15 - band * (0.85 - 0.3 * own2) + 0.3 * band * (n - 0.5);
+  const drop = (1 - smoothstep(0.7, 1, Math.hypot(d / Math.max(1.5 * w, 0.05), (v - top + 0.04) / 0.05))) * rise;
+  const finger = Math.max((1 - smoothstep(w - 0.1, w + 0.1, d)) * (1 - smoothstep(top - 0.06, top - 0.02, v) * rise), drop);
   const open = -0.3 + smoothstep(0.45, 1.8, tau) + 0.5 * v * smoothstep(0.2, 1.2, tau);
   const keep = smoothstep(open - 0.06, open + 0.06, n);
   const life = 1 - smoothstep(1.6, 2, tau);
@@ -432,13 +434,18 @@ float splashGrain(float x, float y, int px, int py, float seed) {
 vec2 crownCover(float turn, float v, float tau, float seed, float size, float facing, float pixel) {
   float n = splashGrain(turn * 24.0, v * 6.0 + 3.0 * fract(seed * 7.3), 24, 16, seed);
   float fingers = floor((14.0 + 10.0 * seed) * (1.0 + size));
-  float at = fingers * turn + 0.12 * sin(${f(TAU)} * 3.0 * turn + ${f(TAU)} * seed) + 0.3 * sin(${f(TAU)} * 2.0 * turn - ${f(2 * TAU)} * seed);
+  float at = fingers * turn + 0.12 * sin(${f(TAU)} * 3.0 * turn + ${f(TAU)} * seed) + 0.3 * sin(${f(TAU)} * 2.0 * turn - ${f(2 * TAU)} * seed) + 0.25 * sin(${f(TAU)} * 7.0 * turn + ${f(3 * TAU)} * seed);
   float q = fract(at);
   float d = abs(q - 0.5) * 2.0;
   float own = fract(sin(fract(floor(at) / fingers) * 12.9898 + seed * 78.233) * 43758.5453);
-  float band = smoothstep(0.8 - 0.2 * own, 0.98, v) * (0.3 + 0.7 * smoothstep(0.25, 0.85, tau));
-  float w = 1.15 - band * (0.75 + 0.3 * own) + 0.35 * band * (n - 0.5);
-  float finger = 1.0 - smoothstep(w - 0.1, w + 0.1, d);
+  float own2 = fract(own * 7.13 + 0.3);
+  float rise = smoothstep(0.25, 0.85, tau);
+  float start = 0.74 - 0.2 * own;
+  float top = 0.86 + 0.14 * own2;
+  float band = smoothstep(start, start + 0.08, v) * (0.3 + 0.7 * rise);
+  float w = 1.15 - band * (0.85 - 0.3 * own2) + 0.3 * band * (n - 0.5);
+  float drop = (1.0 - smoothstep(0.7, 1.0, length(vec2(d / max(1.5 * w, 0.05), (v - top + 0.04) / 0.05)))) * rise;
+  float finger = max((1.0 - smoothstep(w - 0.1, w + 0.1, d)) * (1.0 - smoothstep(top - 0.06, top - 0.02, v) * rise), drop);
   float open = -0.3 + smoothstep(0.45, 1.8, tau) + 0.5 * v * smoothstep(0.2, 1.2, tau);
   float keep = smoothstep(open - 0.06, open + 0.06, n);
   float life = 1.0 - smoothstep(1.6, 2.0, tau);
@@ -552,10 +559,10 @@ void main() {
       float h = high * max(0.0, 2.0 * tau - tau * tau);
       float foot = size * (0.85 + 0.45 * sqrt(tau)) * (squat ? ${f(SQUAT_WIDE)} : 1.0);
       float bend = (0.35 + 0.45 * smoothstep(0.6, 2.0, tau)) * (squat ? ${f(SQUAT_LEAN)} : 1.0);
-      float wave = 1.0 + ${f(CROWN_WAVE)} * v * v * (0.6 * sin(${f(TAU)} * 5.0 * turn + s) + 0.4 * sin(${f(TAU)} * 9.0 * turn - 2.0 * s));
+      float wave = 1.0 + ${f(CROWN_WAVE)} * v * v * (0.5 * sin(${f(TAU)} * 5.0 * turn + s) + 0.3 * sin(${f(TAU)} * 9.0 * turn - 2.0 * s) + 0.35 * sin(${f(TAU)} * 13.0 * turn + 3.0 * s));
       float y = h * v * wave;
       float reach = tau < 1.0 ? h : high;
-      float r = (foot + reach * bend * v * sqrt(v)) * (1.0 + 0.08 * sin(${f(TAU)} * 3.0 * turn + s) + 0.05 * sin(${f(TAU)} * 7.0 * turn - 1.3 * s));
+      float r = (foot + reach * bend * v * sqrt(v)) * (1.0 + 0.08 * sin(${f(TAU)} * 3.0 * turn + s) + 0.05 * sin(${f(TAU)} * 7.0 * turn - 1.3 * s) + 0.07 * v * sin(${f(TAU)} * 2.0 * turn + 5.0 * v + 2.0 * s));
       p = vec3(r * l.x + lean.x * y, y, r * l.y + lean.y * y);
       n = normalize(vec3(h * l.x, 1.0e-6 - 1.5 * reach * bend * sqrt(v), h * l.y));
       life = tau;
