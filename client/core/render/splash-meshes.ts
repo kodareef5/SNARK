@@ -740,7 +740,7 @@ export class SplashMeshes implements Pass {
       const size = this.size[k]!, high = Math.max(crownHigh(size, this.speed[k]!), jetHigh(size, this.speed[k]!)), reach = 2.5 * size + 1.5 * high;
       const x = this.at[k * 3]! - cam.x, y = this.at[k * 3 + 1]! - cam.y, z = this.at[k * 3 + 2]! - cam.z;
       const d = Math.hypot(x, y + 0.5 * high, z);
-      // Near the eye the particles draw it whole and the mesh none.
+      // Small hits use spray alone.
       const weight = meshWeight(tier, size);
       this.weight[k] = weight;
       if (weight <= 0.02 || d > REACH || (size / Math.max(d, 0.1)) * pixels < LEAST_PIXELS || !cam.boxVisible(x - reach, y, z - reach, x + reach, y + high * 1.2, z + reach)) continue;

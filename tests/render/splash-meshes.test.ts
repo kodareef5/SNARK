@@ -377,7 +377,7 @@ test("desktop lit tiers use the splash shader and phones use spray", () => {
       const [vertex, fragment] = [withDefines(text.vertex, text.defines), withDefines(text.fragment, text.defines)];
       expect([...compileErrors(vertex), ...compileErrors(fragment), ...linkErrors(vertex, fragment)]).toEqual([]);
       expect(Object.keys(text.samplers).sort()).toEqual(["uShadow", "uSkyTable"]);
-      expect(text.defines.includes("LIGHT_TARGET")).toBe(light);
+      expect(text.defines.includes("LIGHT_TARGET")).toBe(light && tierOf(name).post !== null);
     }
   }
   // "splash" off draws none of them, and "bursts" off leaves them to it.

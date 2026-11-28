@@ -142,7 +142,8 @@ export class Splashes {
       }
       // The crown first, so a screen near full keeps it before the low sheet. As far as meshes draw them, the crown and column step back.
       const booked = this.flipbook?.(h);
-      const sheets = booked ? 0 : meshParticles(this.meshReady ? meshWeight(tier, L) : 0);
+      const uncovered = meshParticles(this.meshReady ? meshWeight(tier, L) : 0);
+      const sheets = booked ? 0 : uncovered;
       const spraySize = Math.min(1.7, s);
       const mesh = 1 - uncovered;
       this.part("crown", at, h, x, y, z, ux, uy, uz, k, Math.round(n("crown") * sheets), this.rise("crown", s, v), Math.min(big, 1.8));
