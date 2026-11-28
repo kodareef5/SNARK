@@ -19,6 +19,7 @@ import { CHOOSE_ARRIVED, CHOOSE_DIED, SESSION_DEAD, CMD_CARRY, CMD_CHAT, CMD_EMO
 import { Rng } from "../shared/rng.ts";
 import { Genome } from "../shared/sim/genome.ts";
 import { Build } from "./build.ts";
+import { Devices } from "./devices.ts";
 import { Plans } from "./plans.ts";
 import { PINS_SAVE_TICKS, Pins } from "./pins.ts";
 import { Courses, TameOrders } from "./courses.ts";
@@ -288,6 +289,8 @@ export interface Host {
   readonly chat: Chat;
   readonly voice: Voice;
   readonly build: Build;
+  /** Structures a module binds behaviour to (server/devices.ts). */
+  readonly devices: Devices;
   readonly plans: Plans;
   readonly pins: Pins;
   /** Movers sent through places in an order, and the tame orders that send them (server/courses.ts). */
@@ -1159,6 +1162,11 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   persistence?.sidecar("beds", beds.saved);
   const build = new Build({ world, game, records, items, tribes, rules, fixtures, bus, motion: (ref) => motion.throw(ref), light: (ref) => stations.toggle(ref), bed: (c, ref, action, name) => beds.act(c, ref, action, name), spill: (x, y, z, name, owner) => death.spill(x, y, z, name, owner) });
   build.onPlaced.on((by, ref) => beds.placed(by, ref));
+  const devices = new Devices({ world, game, records, fixtures, build, idOf: (pid) => idOfPid(pid), tell: (pid, text) => notice(pid, text), log: say });
+  build.devices = devices;
+  build.onPlaced.on((by, ref) => devices.placed(by.pid, ref));
+  build.onLeaving.on((ref, rec, how, byPid) => devices.leaving(ref, rec, how, byPid));
+  build.onLanded.on((rec) => devices.landed(rec));
   containers.onUseBuilt = (c, ref) => build.use(c, ref);
   containers.keepsBuilt = (c, ref) => build.keeps(c, ref);
   if (persistence && !loaded!.fresh) build.decay.restore(persistence.store.meta("decay"));
@@ -1188,6 +1196,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   persistence?.sidecar("pins", pins, PINS_SAVE_TICKS);
   castHost.survivors.pins = pins;
   tribes.onMerged = (from, to) => {
+    devices.merged(from, to);
     plans.moved(from, to);
     pins.merge(from, to);
   };
@@ -2495,6 +2504,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
         },
       },
       defineEvent: (module, def) => mapEvents.define(module, def),
+      device: (module, def) => devices.define(module, def),
+      panel: (module, pid, id, panel) => devices.panel(module, pid, id, panel),
       events: (module) => mapEvents.api(module),
       addCommand: (module, c) => {
         if (con.commands.has(c.name.toLowerCase())) throw new Error(`module ${module}: there is already a command "${c.name}"`);
@@ -2504,6 +2515,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     },
     opts.modules ?? [],
   );
+  // The modules have bound their kinds: the devices the world holds are found, and each def resumes its own.
+  devices.begin();
   // The event book is a file beside the save, as the drop book is, checked against the kinds the modules defined. The
   // events that are live are the save's, written in the commit that writes their crates.
   const eventBook = new Store<EventBook>(mapEvents.bookKind(), opts.dbPath ? `${opts.dbPath}.events.json` : null, world.mapId, () => mapEvents.starterBook(), say);
@@ -2575,6 +2588,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     plans,
     cityCollapse,
     cityRegrow,
+    // After building, so what a module's devices hear of this tick's pieces runs in this tick.
+    devices,
     mark(PART.build),
     taming,
     breeding,
@@ -2629,6 +2644,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     chat,
     voice,
     build,
+    devices,
     plans,
     pins,
     courses,

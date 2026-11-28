@@ -19,7 +19,7 @@ import { ROLE_FOUNDATION, ROLE_PILLAR, enemyGap, enemyGapFound, floorTop, freePo
 import { Collapse } from "../shared/world/collapse.ts";
 import { Found, GONE_FELL, GONE_TAKEN, toldHealth, type PartTable } from "../shared/world/structures.ts";
 import { Support } from "../shared/world/support.ts";
-import { ACT_REACH, NO_PIN, PIN_TRIES, PIN_WAIT_TICKS, STRUCT_DEMOLISH, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_TRAVEL, STRUCT_TEK_DOOR, STRUCT_SEARCH, STRUCT_TEK_SOLID, STRUCT_UNLOCK, STRUCT_USE, cost, refundOf, repairCostOf } from "../shared/world/upkeep.ts";
+import { ACT_REACH, DEVICE_TEXT_BYTES, NO_PIN, PIN_TRIES, PIN_WAIT_TICKS, STRUCT_DEMOLISH, STRUCT_DEVICE, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_TRAVEL, STRUCT_TEK_DOOR, STRUCT_SEARCH, STRUCT_TEK_SOLID, STRUCT_UNLOCK, STRUCT_USE, cost, refundOf, repairCostOf } from "../shared/world/upkeep.ts";
 import { TekPhaseWalls } from "./tek-phase-walls.ts";
 import { TekDoors } from "./tek-doors.ts";
 import { holds } from "./door-sensor.ts";
@@ -36,6 +36,9 @@ import type { ServerWorld } from "./world.ts";
 import { event, type Bus } from "./events/bus.ts";
 import { familyOf } from "../shared/sim/families.ts";
 import { Signal, Veto } from "./signal.ts";
+import type { DeviceGone } from "./api/device.ts";
+import type { Devices } from "./devices.ts";
+import { DEVICE_CLOSE } from "../shared/net/panel.ts";
 
 /** In a `build.place` event, the target of a piece that rests on nothing built. */
 export const NO_TARGET = 0xffffffff;
@@ -86,7 +89,7 @@ const BUILD_PLACED = event("build.placed");
 const STRUCTURE_ACT = event("structure.act");
 const STRUCTURE_GONE = event("structure.gone");
 /** What is done to a piece, as a module is told it, by STRUCT_ action. And why one is gone, by GONE_ cause. */
-const ACT_WORDS: readonly string[] = ["pickup", "demolish", "repair", "lock", "unlock", "pin", "use", "light", "name", "travel", "tekDoor", "tekSolid", "search"];
+const ACT_WORDS: readonly string[] = ["pickup", "demolish", "repair", "lock", "unlock", "pin", "use", "light", "name", "travel", "tekDoor", "tekSolid", "search", "device"];
 const GONE_WORDS: readonly string[] = ["taken", "destroyed", "fell"];
 
 /** A survivor who picked up or demolished a piece is owed what stood on it. `action` says which. `cache` takes what does not fit. */
@@ -118,6 +121,14 @@ export class Build {
   readonly decay: Decay;
   /** Ref of the last piece set down, or -1. */
   last = -1;
+  /** What a device kind's use and STRUCT_DEVICE go to (server/devices.ts). The host sets it. */
+  devices: Devices | null = null;
+  /**
+   * A piece with a fixture record is going, while its row can still be read: how, and who took it (0 for nobody). `how` is
+   * "" for a piece that falls whole, whose record lands with it (onLanded), or goes after it with `ref` -1 where it cannot.
+   */
+  readonly onLeaving = new Signal<[ref: number, rec: EntityRecord, how: DeviceGone | "", byPid: number]>();
+  readonly onLanded = new Signal<[rec: EntityRecord, ref: number]>();
   /** The plans, whose pieces a PLACE_PLAN request sets down and which are told of every piece set down. The host sets it. */
   plans: Plans | null = null;
   /** Checks whether a piece about to be built would stand. */
@@ -255,12 +266,27 @@ export class Build {
       if (!of || !ctx.tribes.may(ctx.records.byPid.get(of.pid), t.owner[ref & 0xffff]!)) return false;
       this.giveBack(of, t.kind[ref & 0xffff]!, t.x[ref & 0xffff]!, t.y[ref & 0xffff]!, t.z[ref & 0xffff]!, this.whole(ref));
       this.returned++;
+      this.claimed.set(ref, of);
       return true;
     };
   }
 
-  /** The survivor taking a piece up or down, while it does. 0 for a piece that goes any other way. */
+  /** The survivor taking a piece up or down, while it does, and the STRUCT_ action. 0 for a piece that goes any other way. */
   private taker = 0;
+  private taking = -1;
+  /** Pieces a running collapse is about to take for a claimant, which comes back to it. */
+  private readonly claimed = new Map<number, Claim>();
+
+  /** How a piece going by `cause` went, as a device is told, and who did it. */
+  private how(ref: number, cause: number): [DeviceGone, number] {
+    const of = this.claimed.get(ref);
+    if (of) this.claimed.delete(ref);
+    if (cause !== GONE_TAKEN) return ["destroyed", 0];
+    const action = of ? of.action : this.taking, by = of ? of.pid : this.taker;
+    if (action === STRUCT_PICKUP) return ["picked", by];
+    if (action === STRUCT_DEMOLISH) return ["demolished", by];
+    return [this.decay.removing ? "decayed" : "admin", 0];
+  }
 
   /** A structure is about to go. One that falls whole is queued to land. Otherwise its fixture record goes too, and its contents go to a cache. */
   private leaving(ref: number, cause: number): void {
@@ -269,8 +295,14 @@ export class Build {
     const slot = ref & 0xffff;
     const kind = t.kind[slot]!;
     this.ctx.bus.after(STRUCTURE_GONE, { ref, kind: world.reg.ids[kind]!, team: t.owner[slot]!, cause: GONE_WORDS[cause] ?? "", byPid: this.taker });
+    const whole = cause === GONE_FELL && world.reg.fallsWhole[kind] === 1;
+    const held = fixtures.find(ref);
+    if (held && this.onLeaving.size > 0) {
+      const [how, by] = whole ? ["" as const, 0] : this.how(ref, cause);
+      this.onLeaving.emit(ref, held, how, by);
+    } else this.claimed.delete(ref);
     const rec = fixtures.release(ref);
-    if (cause === GONE_FELL && world.reg.fallsWhole[kind] === 1) {
+    if (whole) {
       this.landing.push({ rec, kind, x: t.x[slot]!, y: t.y[slot]!, z: t.z[slot]!, yaw: t.yaw[slot]!, owner: t.owner[slot]!, hp: t.hp[slot]! });
       return;
     }
@@ -405,9 +437,15 @@ export class Build {
       this.makeWay(l.kind, l.x, y, l.z, l.yaw, 0);
       const ref = world.structs.add(l.kind, l.x, y, l.z, l.yaw, l.owner, l.hp);
       if (ref >= 0) {
-        if (l.rec) fixtures.bind(l.rec, ref);
+        if (l.rec) {
+          fixtures.bind(l.rec, ref);
+          this.onLanded.emit(l.rec, ref);
+        }
         this.landed++;
-      } else if (l.rec) this.empty(l.rec, l.x, l.y, l.z);
+      } else if (l.rec) {
+        this.onLeaving.emit(-1, l.rec, "destroyed", 0);
+        this.empty(l.rec, l.x, l.y, l.z);
+      }
     }
     this.landing.length = 0;
     this.collapse.built();
@@ -431,7 +469,9 @@ export class Build {
     // A piece of the map that holds loot is searched, not opened as a box is.
     if (reg.holds[kind] != null && t.owner[slot] === 0) return this.holders ? this.holders.use(c, ref) : -1;
     const opens = reg.opens[kind]!;
-    if (opens === 0 && reg.structSlots[kind] === 0 && !reg.motion[kind]) return -1;
+    // A device that is no door or box is used by its def's first action.
+    const device = opens === 0 && reg.structSlots[kind] === 0 && reg.device[kind] != null && this.devices !== null;
+    if (opens === 0 && reg.structSlots[kind] === 0 && !reg.motion[kind] && !device) return -1;
     const rec = records.byPid.get(c.pid);
     if (!rec || c.state !== SESSION_ALIVE || c.ent < 0 || rec.out) return RESULT_DENIED;
     if (reg.motion[kind]) {
@@ -453,6 +493,10 @@ export class Build {
         return RESULT_DENIED;
       }
       this.guesses.right(who);
+    }
+    if (device) {
+      if (byPin) this.entered.set(rec.pid, { box: state!.pid, pin });
+      return this.devices!.act(rec, ref, 0, 0, "");
     }
     if (opens !== 0) {
       if (!this.swing(ref, opens)) return RESULT_OBSTRUCTED;
@@ -547,6 +591,11 @@ export class Build {
     return this.changeKind(ref, to);
   }
 
+  /** Turns the piece at `ref` into another kind where it stands, keeping its record. False where it cannot be. */
+  swapKind(ref: number, to: number): boolean {
+    return this.changeKind(ref, to);
+  }
+
   private changeKind(ref: number, to: number): boolean {
     const { world, fixtures, records } = this.ctx;
     const table = world.structs.chunks[ref >>> 16], slot = ref & 65535;
@@ -580,6 +629,17 @@ export class Build {
     const state = fixtures.find(ref);
     const gave = this.entered.get(c.pid);
     return !!state && !!gave && gave.box === state.pid && state.pin >= 0 && gave.pin === state.pin && !rules.on("PreventOutOfTribePinCodeUse");
+  }
+
+  /**
+   * Whether a survivor of another tribe may use the device at `ref`: it is unlocked, or it gave the PIN it still has. A
+   * RESULT code: RESULT_PIN asks for the PIN, which STRUCT_USE gives as it does for a box.
+   */
+  private admits(c: Client, rec: EntityRecord, ref: number): number {
+    if (this.keeps(c, ref)) return RESULT_OK;
+    const state = this.ctx.fixtures.find(ref);
+    if (!state || state.pin < 0 || this.ctx.rules.on("PreventOutOfTribePinCodeUse")) return RESULT_LOCKED;
+    return this.guesses.wait(String(rec.pid), this.ctx.world.tick) > 0 ? RESULT_WAIT : RESULT_PIN;
   }
 
   /** Records harm at tick `at`, which starts the repair cooldown. */
@@ -648,6 +708,9 @@ export class Build {
     const action = r.u8();
     const code = action === STRUCT_PIN || action === STRUCT_USE ? r.u16() : NO_PIN;
     const name = action === STRUCT_NAME ? r.string(MAX_NAME_BYTES) : "";
+    const device = action === STRUCT_DEVICE ? r.u8() : 0;
+    const arg = action === STRUCT_DEVICE ? r.svarint() : 0;
+    const text = action === STRUCT_DEVICE ? r.string(DEVICE_TEXT_BYTES) : "";
     if (r.overflow) return RESULT_INVALID;
     const { world, records, items, tribes, rules, fixtures } = this.ctx;
     const reg = world.reg;
@@ -658,6 +721,11 @@ export class Build {
     const slot = ref & 0xffff;
     if (!t || slot >= t.high || t.kind[slot] === 0) return RESULT_INVALID;
     const kind = t.kind[slot]!;
+    // Shutting a panel asks nothing of reach or access: it only forgets what this survivor had open.
+    if (action === STRUCT_DEVICE && device === DEVICE_CLOSE) {
+      this.devices?.shut(rec.pid, ref);
+      return RESULT_OK;
+    }
     const x = t.x[slot]!;
     const y = t.y[slot]!;
     const z = t.z[slot]!;
@@ -694,13 +762,23 @@ export class Build {
       if (reg.lights[kind] === 0) return RESULT_INVALID;
       return mine ? this.ctx.light(ref) : RESULT_NOT_YOURS;
     }
+    if (action === STRUCT_DEVICE) {
+      if (reg.device[kind] == null || !this.devices) return RESULT_INVALID;
+      if (!this.inSight(e, ref, x, y, z)) return RESULT_FAR;
+      const shut = mine ? RESULT_OK : this.admits(c, rec, ref);
+      return shut === RESULT_OK ? this.devices.act(rec, ref, device, arg, text) : shut;
+    }
+    if (action === STRUCT_NAME && reg.device[kind] != null && reg.isBed[kind] !== 1) {
+      if (!mine || !this.devices) return mine ? RESULT_INVALID : RESULT_NOT_YOURS;
+      return this.inSight(e, ref, x, y, z) ? this.devices.rename(ref, name) : RESULT_FAR;
+    }
     if (action === STRUCT_NAME || action === STRUCT_TRAVEL) {
       if (reg.isBed[kind] !== 1) return RESULT_INVALID;
       if (!mine) return RESULT_NOT_YOURS;
       return this.inSight(e, ref, x, y, z) ? this.ctx.bed(c, ref, action, name) : RESULT_FAR;
     }
     if (action === STRUCT_LOCK || action === STRUCT_UNLOCK || action === STRUCT_PIN) {
-      if (reg.opens[kind] === 0 && reg.structSlots[kind] === 0) return RESULT_INVALID;
+      if (reg.opens[kind] === 0 && reg.structSlots[kind] === 0 && reg.device[kind] == null) return RESULT_INVALID;
       if (!mine) return RESULT_NOT_YOURS;
       if (action === STRUCT_PIN && code !== NO_PIN && code > 9999) return RESULT_INVALID;
       const state = fixtures.ensure(ref);
@@ -755,9 +833,9 @@ export class Build {
     let n = this.claims.findIndex((q) => q.pid === rec.pid && q.action === action);
     if (n < 0 && this.claims.length < 65535) n = this.claims.push({ pid: rec.pid, action, cache: null }) - 1;
     this.claim = n + 1;
-    this.taker = rec.pid;
+    [this.taker, this.taking] = [rec.pid, action];
     this.ctx.world.structs.remove(ref, GONE_TAKEN, this.ctx.world.tick);
-    this.taker = 0;
+    [this.taker, this.taking] = [0, -1];
     this.claim = 0;
     return this.claims[n] ?? { pid: rec.pid, action, cache: null };
   }
@@ -999,8 +1077,8 @@ export class Build {
     else items.burn(rec, slot, 1);
     this.last = ref;
     this.plans?.landed(ref);
-    // A bed gets its fixture record at once, so it is found among the fixtures.
-    if (reg.isBed[kind] === 1) this.ctx.fixtures.ensure(ref);
+    // A bed or a device gets its fixture record at once, so it is found among the fixtures.
+    if (reg.isBed[kind] === 1 || reg.device[kind] != null) this.ctx.fixtures.ensure(ref);
     // Placing counts as a visit for decay. placedAt matters only when pickup is time-limited.
     this.decay.visit(rec.team, Math.floor(ref / 65536), world.tick);
     if (!this.ctx.rules.on("AlwaysAllowStructurePickup")) {
