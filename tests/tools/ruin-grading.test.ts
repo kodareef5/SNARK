@@ -6,8 +6,8 @@ import { gridAt } from "../../tools/mapworld/base.ts";
 import { S } from "../../tools/mapworld/ground.ts";
 import { DEPART, gradePassages, passageBand, type Passage } from "../../tools/mapworld/passages.ts";
 import { gradeApproaches } from "../../tools/mapworld/ruin-access.ts";
-import type { Frame } from "../../tools/mapworld/ruin-geometry.ts";
-import { cutToFloors, dropUnfloored, groundWalks, levelFloor, type RuinRecord } from "../../tools/mapworld/ruins.ts";
+import { frameOfRings, tilesOf, worldPoint, type Frame } from "../../tools/mapworld/ruin-geometry.ts";
+import { cutToFloors, dropUnfloored, groundWalks, heldRings, levelFloor, type RuinRecord } from "../../tools/mapworld/ruins.ts";
 import type { Site } from "../../tools/mapworld/statics.ts";
 
 const grid = gridAt([0, 0, 256, 256]), n = grid.nx * grid.nz;
@@ -156,4 +156,19 @@ test("a ground room with no floor under a point is given up: water, or a road's 
   const record = { y: 20, firstPiece: 0, blocks: 1, rooms: [room(120, 145), room(130, 145), room(155, 120), room(120, 120), room(120, 145, 21.1)], escapes: [] } as unknown as RuinRecord;
   expect(dropUnfloored({ groundAt }, [slab], [record])).toBe(2);
   expect(record.rooms.map((r) => [r.points[0]!.x, r.points[0]!.z, r.points[0]!.y])).toEqual([[130, 145, 20], [120, 120, 20], [120, 145, 21.1]]);
+});
+
+test("a footprint drawn round a whole other is laid round it, as round a courtyard", () => {
+  const square = (e0: number, n0: number, e1: number, n1: number): number[][] => [[e0, n0], [e1, n0], [e1, n1], [e0, n1], [e0, n0]];
+  const footprint = (id: number, ring: number[][]) => ({ building: { id, rings: [ring], area: (ring[1]![0]! - ring[0]![0]!) * (ring[2]![1]! - ring[1]![1]!), e: (ring[0]![0]! + ring[1]![0]!) / 2, n: (ring[1]![1]! + ring[2]![1]!) / 2 } });
+  // A site's outline round a building wholly in it, one standing a metre past its edge, one half across it, and one apart.
+  const footprints = [footprint(1, square(0, 0, 100, 81)), footprint(2, square(20, 20, 40, 40)), footprint(3, square(60, 51, 80, 82)), footprint(4, square(90, 30, 120, 50)), footprint(5, square(200, 0, 210, 10))];
+  const held = heldRings(footprints as never);
+  expect([...held.keys()]).toEqual([1]);
+  expect(held.get(1)).toEqual([square(20, 20, 40, 40), square(60, 51, 80, 82)]);
+  // No tile of the outline's stands on a building it holds.
+  const frame = frameOfRings([square(0, 0, 100, 81), ...held.get(1)!]);
+  const middles = tilesOf(frame, 4).map((t) => worldPoint(frame, t.u, t.v));
+  expect(middles.length).toBeGreaterThan(300);
+  expect(middles.some(([e, n]) => e > 20 && e < 40 && n > 20 && n < 40)).toBe(false);
 });

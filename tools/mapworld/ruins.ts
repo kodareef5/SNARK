@@ -96,7 +96,10 @@ export function makeRuins(site: Site): StaticPiece[] {
   const data = readLabels(site.source);
   const named = JSON.parse(readFileSync(join(site.source, "ruins/places.json"), "utf8")) as NamedPlace[];
   const grid = site.ground.grid; const { nx, nz, x0, z0, x1, z1 } = grid; const chunksX = grid.sizeX / 64;
-  const frames = new Map(site.footprints.map((f) => [f.building.id, frameOf(f, site)]));
+  // A footprint drawn round others, an outline the data adds over the survey's buildings in it, is laid round them.
+  const held = heldRings(site.footprints);
+  const frames = new Map(site.footprints.map((f) => [f.building.id, frameOf(held.has(f.building.id) ? { ...f, building: { ...f.building, rings: [...f.building.rings, ...held.get(f.building.id)!] } } : f, site)]));
+  if (held.size > 0) console.log(`ruins: ${held.size} buildings drawn round ${[...held.values()].reduce((n, r) => n + r.length, 0)} others, laid round them`);
   const ownerIndex = new Map(site.footprints.map((f, i) => [f.building.id, i]));
   // A footprint's row in the data names it to the labels and the named places; its id (building-id.ts) seeds it.
   const primary = new Map<number, Footprint>();
@@ -549,6 +552,44 @@ function makeInfrastructure(site: Site, accept: (m: Mason) => boolean): Record<s
 export const RUINS: StaticLayer = { name: "ruins", make: makeRuins, keepsPlaces: true };
 
 /** What the ground stage painted from the streets' lines: a building's cuts leave it as it lies. */
+
+/**
+ * The outer rings of the footprints each footprint holds, by its building's id: nine tenths of one's ground, read every
+ * 2 m, inside its outline and out of its courtyards. The split stage adds an outline OpenStreetMap draws round a site
+ * (tools/mapdata/split.py) where the survey's buildings cover under a fifth of it, and those buildings stand in it on
+ * ground of their own.
+ */
+export function heldRings(footprints: readonly Pick<Footprint, "building">[]): Map<number, (readonly (readonly number[])[])[]> {
+  const BIN = 64, bins = new Map<string, number[]>();
+  type Ring = readonly (readonly [number, number])[];
+  const boxes = footprints.map((f) => { const r = f.building.rings[0]!; return [Math.min(...r.map((p) => p[0]!)), Math.min(...r.map((p) => p[1]!)), Math.max(...r.map((p) => p[0]!)), Math.max(...r.map((p) => p[1]!))] as const; });
+  boxes.forEach(([e0, n0, e1, n1], k) => {
+    for (let a = Math.floor(e0 / BIN); a <= Math.floor(e1 / BIN); a++) for (let b = Math.floor(n0 / BIN); b <= Math.floor(n1 / BIN); b++) {
+      const bin = bins.get(`${a},${b}`); if (bin) bin.push(k); else bins.set(`${a},${b}`, [k]);
+    }
+  });
+  // A footprint's ground as points: its corners and every 2 m sample inside it.
+  const groundOf = (k: number): [number, number][] => {
+    const ring = footprints[k]!.building.rings[0] as Ring, [e0, n0, e1, n1] = boxes[k]!, out: [number, number][] = ring.slice(1).map(([e, n]) => [e, n]);
+    for (let e = Math.ceil(e0 / 2) * 2; e <= e1; e += 2) for (let n = Math.ceil(n0 / 2) * 2; n <= n1; n += 2) if (inRing(e, n, ring)) out.push([e, n]);
+    return out;
+  };
+  const out = new Map<number, (readonly (readonly number[])[])[]>();
+  footprints.forEach((f, k) => {
+    const [e0, n0, e1, n1] = boxes[k]!, [outer, ...courts] = f.building.rings as Ring[], seen = new Set<number>();
+    const within = (e: number, n: number): boolean => inRing(e, n, outer!) && !courts.some((c) => inRing(e, n, c));
+    for (let a = Math.floor(e0 / BIN); a <= Math.floor(e1 / BIN); a++) for (let b = Math.floor(n0 / BIN); b <= Math.floor(n1 / BIN); b++) for (const j of bins.get(`${a},${b}`) ?? []) {
+      if (j === k || seen.has(j)) continue;
+      seen.add(j);
+      const o = footprints[j]!.building, [f0, m0, f1, m1] = boxes[j]!;
+      if (o.area >= f.building.area || f1 < e0 || f0 > e1 || m1 < n0 || m0 > n1 || !within(o.e, o.n)) continue;
+      const ground = groundOf(j);
+      if (ground.filter(([e, n]) => within(e, n)).length < .9 * ground.length) continue;
+      const list = out.get(f.building.id); if (list) list.push(o.rings[0]!); else out.set(f.building.id, [o.rings[0]!]);
+    }
+  });
+  return out;
+}
 
 /**
  * Sets the floor samples of a building's footprint to its base, but for its courtyards and the samples `protectedGround`
