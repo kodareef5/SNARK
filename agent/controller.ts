@@ -153,6 +153,8 @@ const CAR_SPEED = 10;
 const RIDE_WALK = 10;
 /** Metres a helicopter sets down from any other vehicle, its rotor's sweep and the other's length. */
 const PAD_ROOM = 10;
+/** Milliseconds a landed helicopter is held down before the flight ends. */
+const SETTLE_MS = 2000;
 /** After a shot is pressed or loosed, it waits this long for the body to show it before doing more. */
 const SHOT_MS = 250;
 
@@ -945,7 +947,16 @@ export class Controller {
     const below = this.groundTop(t.gx, t.gz);
     // Down: the client's prediction may not say grounded, so standing still at the ground's height counts too.
     const down = b.grounded || (Math.abs(b.y - this.pad[2]!) < 0.4 && speed < 0.3 && Math.abs(b.vy) < 0.3);
-    if (t.step === 2 && down && now - t.since > 1500) return this.end({ state: "done", landed: true });
+    if (t.step === 2 && down && now - t.since > 1500) {
+      t.step = 3;
+      t.since = now;
+    }
+    if (t.step === 3) {
+      // Held down a moment, so that the server has it standing on its skids: a craft barely off them hovers and drifts.
+      if (now - t.since > SETTLE_MS) return this.end({ state: "done", landed: true });
+      this.buttons |= BTN_CROUCH;
+      return;
+    }
     if (t.step === 0 && !b.grounded && flat < Math.max(4, t.stop) && speed < 1.5) {
       if (!t.land) {
         this.hover = true;

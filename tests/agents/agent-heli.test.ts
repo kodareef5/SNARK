@@ -19,6 +19,9 @@ test("go_to flies a helicopter 60 m and sets it down there, or holds it in a hov
   const at = () => Math.hypot(ents.x[heli]! - to.x, ents.z[heli]! - to.z);
   expect(flown).toMatchObject({ state: "done", landed: true });
   expect(at()).toBeLessThan(8);
+  // Left alone on its skids, it stays put.
+  p.run(5000);
+  expect(at()).toBeLessThan(8);
 
   const hover = { x: g.x + 20, z: g.z + 30 };
   const held = await p.call("go_to", { ...hover, land: false, wait_s: 50 }, 120000);
