@@ -180,7 +180,7 @@ export class Balls {
     const rec = records.byPid.get(world.ents.pid[e]!)!;
     // The ball is made full first: if it cannot be, nothing has changed.
     if (!items.turn(me, slot, full, rec.pid)) return NOT_A_BALL;
-    if (this.stow(rec, e)) this.ctx.notice(me.pid, CARGO);
+    if (this.stow(rec, e, this.handle(me))) this.ctx.notice(me.pid, CARGO);
     this.kept++;
     return "";
   }
@@ -189,10 +189,12 @@ export class Balls {
    * The body `e` of tame `rec` leaves the world as it goes into a ball, all within one tick, and its record stays with its
    * time stood still. Nothing holds it and nobody has it open as it goes. What it carried is left in a bag where it stood,
    * and true is returned then. Its saddle is on its record, and goes with it. The caller names it in a ball, or deletes it.
+   * `by` is the handle of the body that threw the ball, 0 for none.
    */
-  stow(rec: EntityRecord, e: number): boolean {
+  stow(rec: EntityRecord, e: number, by = 0): boolean {
     const { world, game, survival, breeding, death, containers } = this.ctx;
     const ents = world.ents;
+    const body = ents.handleOf(e);
     const x = ents.x[e]!;
     const y = ents.y[e]!;
     const z = ents.z[e]!;
@@ -212,7 +214,7 @@ export class Balls {
     rec.flying = false;
     rec.stored = tick;
     this.ctx.records.dirty.add(rec.pid);
-    this.show(true, x, y, z, rec.kind);
+    this.show(true, false, by, body, rec.kind, x, y, z);
     return cargo;
   }
 
@@ -312,20 +314,31 @@ export class Balls {
     this.loosed++;
     // ARK's cryo sickness: loosed within the survivor's wait after the last, it is knocked out and takes ten times the harm.
     // It is always so on PvP, and on PvE only where the server says (EnableCryoSicknessPVE).
+    let sick = false;
     if (this.chill !== 0 && this.sick !== 0 && (!rules.on("serverPVE") || rules.on("EnableCryoSicknessPVE"))) {
       if (buffs.has(me, this.chill)) {
         buffs.give(rec, this.sick, me.pid);
         survival.add(rec, V_TORPOR, 1e9);
         this.sickened++;
+        sick = true;
       }
       buffs.give(me, this.chill, me.pid);
     }
-    this.show(false, rec.x, rec.y, rec.z, rec.kind);
+    this.show(false, sick, this.handle(me), ents.handleOf(e), rec.kind, rec.x, rec.y, rec.z);
     return "";
   }
 
-  /** Tells those within BALL_SEEN metres that a body of `kind` went into a ball (`kept`) or came out of one at (x, y, z): EVENT_BALL. */
-  private show(kept: boolean, x: number, y: number, z: number, kind: number): void {
+  /** The handle of `rec`'s body, 0 for none. */
+  private handle(rec: EntityRecord): number {
+    const e = this.ctx.records.entOf.get(rec.pid);
+    return e === undefined ? 0 : this.ctx.world.ents.handleOf(e);
+  }
+
+  /**
+   * Tells those within BALL_SEEN metres that the body `tame` of `kind` went into the ball `by` threw (`kept`) or came out of
+   * one at (x, y, z), ball sick or not: EVENT_BALL.
+   */
+  private show(kept: boolean, sick: boolean, by: number, tame: number, kind: number, x: number, y: number, z: number): void {
     const { world, game } = this.ctx;
     const ents = world.ents;
     for (const other of game.clients) {
@@ -336,11 +349,13 @@ export class Balls {
       const w = game.begin(S_EVENT);
       w.u8(EVENT_BALL);
       w.bool(kept);
+      w.bool(sick);
+      w.u32(by);
+      w.u32(tame);
+      w.u16(kind);
       w.f32(x);
       w.f32(y);
       w.f32(z);
-      w.f32(world.reg.bodyRadius[kind]!);
-      w.f32(world.reg.bodyHeight[kind]!);
       game.endOwn(other);
     }
   }

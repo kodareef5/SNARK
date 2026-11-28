@@ -5,8 +5,9 @@ import { BTN_MELEE, BTN_PRIMARY, BTN_RELOAD, Body, MODE_NONE, MODE_SWIM } from "
 import { DMG_BULLET, DMG_MELEE, DMG_PIERCE, DRAW_MIN, PIECE_SCALE, WEAR_PER_USE, harm, hit, resetHit, resolveDamage } from "../../shared/sim/damage.ts";
 import {
   ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING, EQUIP_TICKS, FISTS, HOLD_BOW, HOLD_HANDS, HOLD_PISTOL, HOLD_RIFLE, HOLD_SPEAR, HOLD_THROW, HOLD_TOOL,
-  SWING_TICKS, W_BOW, W_GUN, W_MELEE, W_THROWN, actionOut, stepAction, type WeaponParams,
+  POSE_BALL, SWING_TICKS, W_BOW, W_GUN, W_MELEE, W_THROWN, actionOut, stepAction, type WeaponParams,
 } from "../../shared/sim/weapon.ts";
+import { BALL_RELEASE, BALL_TICKS } from "../../shared/sim/balls.ts";
 import { ZONE_FOOT_L, ZONE_HEAD, ZONE_LEG_R, ZONE_TORSO } from "../../shared/anim/human.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import type { Def, ItemDef, WeaponFacet } from "../../shared/content/defs.ts";
@@ -293,6 +294,40 @@ test("a thrown thing with a draw is held as a bow is drawn and leaves on release
   out = hold(b, charged, BTN_PRIMARY | BTN_MELEE, 1, BTN_PRIMARY);
   expect([out.fires, b.act]).toEqual([[], ACT_NONE]);
   expect(withWeapon("pistol", { draw: 1 }).errors).toEqual(["core:pistol: weapon.draw is a bow's, or a thrown weapon's that is charged"]);
+});
+
+test("a soul ball's act is 48 ticks, leaves the hand at tick 7, and is once a press", () => {
+  const ball = params("soul_ball");
+  expect(ball).toEqual({ kind: W_THROWN, hold: HOLD_THROW, swingTicks: BALL_TICKS, strikeTick: BALL_RELEASE, drawTicks: 0, minDrawTicks: 0, reloadTicks: 0, clip: 0, wet: true, once: true });
+  expect(params("soul_ball_full")).toEqual(ball);
+  expect([BALL_TICKS, BALL_RELEASE, reg.holdPose[reg.index.get("core:soul_ball")!], reg.holdPose[reg.index.get("core:soul_ball_full")!]]).toEqual([48, 7, POSE_BALL, POSE_BALL]);
+  // Held down, the button throws once: the act runs out and no second starts.
+  const b = new Body();
+  let out = hold(b, ball, BTN_PRIMARY, BALL_TICKS * 3);
+  expect([out.fires, b.act]).toEqual([[BALL_RELEASE + 1], ACT_NONE]);
+  // A press during the act is lost; one after it throws again.
+  const c = new Body();
+  hold(c, ball, BTN_PRIMARY, 1);
+  hold(c, ball, 0, 10, BTN_PRIMARY);
+  out = hold(c, ball, BTN_PRIMARY, 5);
+  expect([out.fires, c.act, c.actTicks]).toEqual([[], ACT_SWING, 15]);
+  hold(c, ball, 0, BALL_TICKS);
+  out = hold(c, ball, BTN_PRIMARY, BALL_TICKS);
+  expect(out.fires).toEqual([BALL_RELEASE + 1]);
+});
+
+test("strike and once are given only where the facet says, and only to a swing", () => {
+  // Other thrown things keep their swing and strike, and a held button throws them again and again.
+  const grenade = params("grenade");
+  expect([grenade.swingTicks, grenade.strikeTick, grenade.once]).toEqual([SWING_TICKS, 7, undefined]);
+  expect(hold(new Body(), grenade, BTN_PRIMARY, SWING_TICKS * 2).fires).toEqual([8, 8 + SWING_TICKS]);
+  const timed = withWeapon("grenade", { interval: 1, strike: 0.5, once: true });
+  expect(timed.errors).toEqual([]);
+  expect([timed.w!.swingTicks, timed.w!.strikeTick, timed.w!.once]).toEqual([30, 15, true]);
+  expect(withWeapon("pistol", { strike: 0.1 }).errors).toEqual(["core:pistol: weapon.strike and once are a melee weapon's, or a thrown one's without a draw"]);
+  expect(withWeapon("grenade", { strike: 0 }).errors).toEqual([`core:grenade: weapon.strike must be above 0 and at most ${250 / 30} seconds`]);
+  // A ball keeps the shared timeline.
+  expect(withWeapon("soul_ball", { interval: 1 }).errors).toEqual(["core:soul_ball: a ball's act is 48 ticks, leaves the hand at tick 7 and is once a press"]);
 });
 
 test("a thrown thing leaves the hand partway through the swing; taking something in hand takes a moment; water stops what is not made for it", () => {

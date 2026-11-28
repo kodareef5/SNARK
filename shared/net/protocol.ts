@@ -834,8 +834,9 @@ export const EVENT_BLAST = eventKind();
  */
 export const EVENT_TAMED = eventKind();
 /**
- * Protocol 40. BALL, to clients nearby: a tame went into a soul ball (1 bit set) or came out of one, the place of its feet
- * (3 x f32), and its body's radius and height in metres (2 x f32).
+ * Protocol 40. BALL, to clients nearby: a tame went into a soul ball (1 bit set) or came out of one, whether it came out ball sick (1
+ * bit), the handle of the body that threw the ball (u32, 0 for none) and the tame's (u32), its kind (u16), and the place of
+ * its feet (3 x f32). The client reads its radius and height from the kind. A refused click sends none.
  */
 export const EVENT_BALL = eventKind();
 /**
