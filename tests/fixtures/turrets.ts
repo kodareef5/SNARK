@@ -3,6 +3,7 @@
 
 import { MOUNT } from "../../server/mounts.ts";
 import type { EntityRecord } from "../../server/records.ts";
+import type { StructureDef } from "../../shared/content/defs.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { turretsModule, type TurretsHeard } from "../../modules/turrets.ts";
 import { camp, id, type Camp, type CampOptions } from "../kit/kit.ts";
@@ -30,6 +31,26 @@ export function turret(h: Harness, s: ClientSession, dx: number, dz: number, rou
   if (rounds > 0) load(h, rec, rounds);
   h.run(100);
   return { ref, id: rec.pid, rec };
+}
+
+/**
+ * Stands a turret of `kind` at (x, z) for `team` as an admin's hand would, for tests of many: the module arms it when the
+ * server next runs. Loads `rounds` into its inventory.
+ */
+export function plant(h: Harness, kind: string, x: number, z: number, team: number, rounds = 200): Turret {
+  const k = id(kind), reg = h.reg;
+  const ref = h.world.structs.add(k, x, h.world.hf.heightAt(x, z) + reg.halfY[k]!, z, 0, team, (reg.defs[k] as StructureDef).hp);
+  if (ref < 0) throw new Error(`no room for ${kind} at ${x}, ${z}`);
+  const rec = h.host.fixtures.ensure(ref);
+  h.host.devices.placed(0, ref);
+  if (rounds > 0) load(h, rec, rounds);
+  return { ref, id: rec.pid, rec };
+}
+
+/** Rounds a turret has fired since it held `from`: what left its magazine and inventory. */
+export function fired(h: Harness, t: Turret, from = 200): number {
+  const { magazine, stored } = held(h, t);
+  return from - magazine - stored;
 }
 
 /** Puts `n` of the turret's ammunition in its inventory. */

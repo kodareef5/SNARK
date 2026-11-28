@@ -198,6 +198,7 @@ export class Mounts {
   private began = new Float64Array(0);
   private shotK = new Uint32Array(0);
   private due = new Int32Array(0);
+  private firedAt = new Int32Array(0);
   private fireAt = new Int32Array(0);
   private short = new Uint8Array(0);
   private cand = new Int32Array(0);
@@ -677,21 +678,21 @@ export class Mounts {
       const s = hot[i]!;
       if ((s + tick) % ACQUIRE_TICKS === 0) this.acquire(s, tick);
     }
-    // Shots, survivors' and riders' first, each from a start that turns.
-    const n = hot.length;
+    // Shots due, from a start that turns. Over the cap, survivors' and riders' go first, then whoever fired least lately.
+    const n = hot.length, due = this.dueNow;
+    due.length = 0;
     this.turnAt = n > 0 ? (this.turnAt + 1) % n : 0;
-    for (let pass = 0; pass < 2; pass++) {
-      for (let k = 0; k < n; k++) {
-        const s = hot[(this.turnAt + k) % n]!;
-        if (this.state[s] !== MOUNT_FIRING || this.due[s]! > tick) continue;
-        const first = this.targetClass[s] === TARGET_SURVIVOR || this.targetClass[s] === TARGET_RIDDEN;
-        if (first !== (pass === 0)) continue;
-        if (this.castsLeft <= 0) {
-          this.slipped++;
-          continue;
-        }
-        this.fire(s, tick);
+    for (let k = 0; k < n; k++) {
+      const s = hot[(this.turnAt + k) % n]!;
+      if (this.state[s] === MOUNT_FIRING && this.due[s]! <= tick) due.push(s);
+    }
+    if (due.length > this.castsLeft) due.sort(this.byTurn);
+    for (let i = 0; i < due.length; i++) {
+      if (this.castsLeft <= 0) {
+        this.slipped += due.length - i;
+        break;
       }
+      this.fire(due[i]!, tick);
     }
     // Holding mounts whose warning ran out begin firing; a long firing is told again before its start is too old to say.
     for (let i = 0; i < hot.length; i++) {
@@ -707,6 +708,14 @@ export class Mounts {
       hot[i] = hot[hot.length - 1]!;
       hot.pop();
     }
+  }
+
+  private readonly dueNow: number[] = [];
+  private readonly byTurn = (a: number, b: number): number => this.first(b) - this.first(a) || this.firedAt[a]! - this.firedAt[b]!;
+
+  private first(s: number): number {
+    const c = this.targetClass[s];
+    return c === TARGET_SURVIVOR || c === TARGET_RIDDEN ? 1 : 0;
   }
 
   private ready(s: number): boolean {
@@ -873,6 +882,7 @@ export class Mounts {
       const went = p.mountRound(rec, team, this.weapon[s]!, this.round[s]!, o[0]!, o[1]!, o[2]!, d, dist + SHORT_BY);
       this.short[s] = went < dist - SHORT_BY ? this.short[s]! + 1 : 0;
     }
+    this.firedAt[s] = tick;
     this.shotK[s] = this.shotK[s]! + 1;
     this.due[s] = shotTick(this.began[s]!, this.shotK[s]!, this.period[s]!);
     if (this.short[s]! >= SHORT_MOST) this.idle(s);
@@ -1268,6 +1278,7 @@ export class Mounts {
     this.began = wide(this.began);
     this.shotK = wide(this.shotK);
     this.due = wide(this.due);
+    this.firedAt = wide(this.firedAt);
     this.fireAt = wide(this.fireAt);
     this.short = wide(this.short);
     this.cand = wide(this.cand, CANDIDATES);

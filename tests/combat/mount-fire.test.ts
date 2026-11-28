@@ -45,8 +45,8 @@ test("a turret spares its own tribe's tame and survivors", () => {
 
 test("on PvE a turret leaves other tribes' survivors alone and still shoots the wild", () => {
   const { h, ada, at } = turretCamp({ tribe: "Reds", rules: { serverPVE: true } });
-  turret(h, ada, 0, 3);
   const bob = survivor(h, "bob", { at: { x: at.x + 8, z: at.z + 3 }, tribe: "Blues" });
+  turret(h, ada, 0, 3);
   h.run(4000);
   expect(h.host.mounts.shots).toBe(0);
   expect(alive(h, record(h, bob).pid)).toBe(true);
@@ -71,8 +71,8 @@ test("TurretDamageMultiplier scales a turret's blow", () => {
 
 test("a death a turret causes names the turret and its tribe", () => {
   const { h, ada, at } = turretCamp({ tribe: "Reds" });
-  turret(h, ada, 0, 3);
   const bob = survivor(h, "bob", { at: { x: at.x + 10, z: at.z + 3 }, tribe: "Blues" });
+  turret(h, ada, 0, 3);
   expect(until(h, () => bob.events.some((e) => e.kind === EVENT_DEATH), 30)).toBe(true);
   const death = bob.events.find((e) => e.kind === EVENT_DEATH)!;
   expect((death as { name: string }).name).toBe("Reds's auto turret");
