@@ -268,7 +268,7 @@ export class SkateCraft implements Craft<SkateRide, SkateKeys> {
     this.w = w;
     this.show = show;
     this.name = show > 0 ? "skate show" : "skate";
-    this.looks = { every: 3, horizon: 0, probe: 12, probeSlack: 0.2, probeTrouble: 1.5 };
+    this.looks = { every: 3, horizon: 0, probe: 12, probeSlack: 0.2, probeTrouble: 1.5, crowdEvery: 1 };
   }
 
   state(): SkateRide {

@@ -98,6 +98,7 @@ export class Skating {
   private readonly ridden = new Map<number, Skater>();
   /** The boards in the order they are ridden, begun one further along each tick so none always comes last to the cap. */
   private readonly order: Skater[] = [];
+  private readonly turn: Skater[] = [];
   /** By board, measured once: its envelope, and its crafts getting there and showing off. */
   private readonly crafts = new Map<WheelVehicleDefinition, SkateCraft[]>();
   private readonly crowd = new Crowd();
@@ -174,10 +175,18 @@ export class Skating {
     const ents = this.world.ents, budget = this.budget, seats = this.seats;
     budget.left = budget.full = Math.max(0, this.steps());
     const before = budget.steps;
-    const order = this.order, n = order.length;
-    let gone = false;
+    const order = this.order, n = order.length, turn = this.turn;
+    // In turn from one further along each tick, the look most overdue first: the cap goes where it was waited for.
+    turn.length = n;
     for (let k = 0; k < n; k++) {
       const s = order[(tick + k) % n]!;
+      let at = k;
+      for (; at > 0 && turn[at - 1]!.pilot.next > s.pilot.next; at--) turn[at] = turn[at - 1]!;
+      turn[at] = s;
+    }
+    let gone = false;
+    for (let k = 0; k < n; k++) {
+      const s = turn[k]!;
       const e = s.board, r = s.rider;
       if (ents.gen[e] !== s.gen || (ents.flags[e]! & F_ALIVE) === 0 || ents.gen[r] !== s.riderGen || (ents.flags[r]! & F_ALIVE) === 0) {
         gone = true;

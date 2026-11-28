@@ -127,6 +127,8 @@ export const PRICES = {
   room: 0.35,
   roomEvery: 6,
   roomPrice: 0.06,
+  /** Ticks between the checks of a run against the bodies round it. */
+  crowdEvery: 3,
   /** Seconds a metre a second squared of change in level acceleration is worth over a look, and in vertical: 0 prices none. */
   jerk: 0,
   jerkUp: 0,
@@ -663,7 +665,7 @@ export class Pilot<S extends CraftState, K> {
         k++;
         break;
       }
-      if ((k + 1) % 3 === 0 && crowd.n > 0 && this.meets(crowd, b.x, b.y, b.z, t + TICK_DT)) {
+      if ((k + 1) % prices.crowdEvery === 0 && crowd.n > 0 && this.meets(crowd, b.x, b.y, b.z, t + TICK_DT)) {
         cost += prices.hit + prices.hitSpeed * Math.sqrt(b.vx * b.vx + b.vz * b.vz);
         k++;
         break;

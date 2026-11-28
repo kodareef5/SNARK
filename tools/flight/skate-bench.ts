@@ -35,8 +35,11 @@ export interface SkateBench {
   mostSteps: number;
   shared: number;
   cut: number;
-  /** Microseconds the riding row spent for each step it stepped (looks, reflexes and all). */
+  /** Microseconds the riding row spent for each step it stepped (looks, reflexes and all); and, over ticks of 200 steps
+   * or more, the least and the median microseconds a look-ahead step: the least is what a quiet core gives. */
   perStep: number;
+  fullLeast: number;
+  fullMedian: number;
 }
 
 export function benchSkate(boards: number, families: readonly string[], first: number, scenes: number, steps: string): SkateBench {
@@ -70,6 +73,7 @@ export function benchSkate(boards: number, families: readonly string[], first: n
     }
   }
   const total = times.reduce((a, v) => a + v, 0), totalSteps = stepped.reduce((a, v) => a + v, 0);
+  const full = top.filter((v) => v.steps >= 200).map((v) => (v.ms * 1000) / v.steps);
   const worst = top.reduce((a, v) => (v.ms > a.ms ? v : a), { ms: 0, steps: 0 });
   if (process.argv.includes("--top")) console.log(`slowest ticks: ${JSON.stringify(top.sort((a, b) => b.ms - a.ms).slice(0, 10).map((v) => ({ ms: r3(v.ms), steps: v.steps })))}`);
   return {
@@ -77,6 +81,7 @@ export function benchSkate(boards: number, families: readonly string[], first: n
     mean: r3(total / Math.max(1, times.length)), median: r3(quantile(times, 0.5)), p99: r3(quantile(times, 0.99)), worst: r3(worst.ms), worstSteps: worst.steps,
     steps: r3(totalSteps / Math.max(1, stepped.length)), mostSteps: Math.max(0, ...stepped), shared: r3(shared / Math.max(1, all)), cut,
     perStep: r3((total * 1000) / Math.max(1, all - shared)),
+    fullLeast: r3(full.length ? Math.min(...full) : NaN), fullMedian: r3(quantile(full, 0.5)),
   };
 }
 
