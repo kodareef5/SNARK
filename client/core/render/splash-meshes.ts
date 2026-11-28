@@ -268,7 +268,7 @@ export function splashVertex(out: Float64Array, kind: number, ca: number, sa: nu
     let h = high * Math.max(0, tau * (2 * lift - tau));
     let foot = size * (0.46 + 0.52 * Math.sqrt(tau)) * (squat ? SQUAT_WIDE : 1);
     if (road) {
-      h *= 1 + smoothstep(4, 10, speed) * (0.32 + 1.85 * ridge ** 6);
+      h *= 1 + smoothstep(4, 10, speed) * (0.16 + 1.85 * ridge ** 12);
       h = Math.min(h, CROWN_CAP * speed * speed / (2 * G));
       foot = size * (0.93 + 0.36 * Math.sqrt(tau));
     }
@@ -290,6 +290,7 @@ export function splashVertex(out: Float64Array, kind: number, ca: number, sa: nu
     nz = axisZ * alongNormal - axisX * sideNormal;
     crest = h / high;
     life = tau;
+    if (road) turn += 2;
   } else {
     const high = jetHigh(size, speed);
     const sigma = (age - jetFrom(size)) / risesIn(high);
@@ -348,6 +349,8 @@ function grain(x: number, y: number, px: number, py: number, seed: number): numb
  * catch the light.
  */
 export function crownCover(turn: number, v: number, tau: number, seed: number, size: number, facing: number, pixel: number, out: Float64Array | number[]): void {
+  const road = turn > 1.5;
+  if (road) turn -= 2;
   const drift = 0.65 * tau;
   const lobe = grain(turn * 9, 1.6 * v - drift, 9, 16, seed);
   const curve = turn * 43 + 2.4 * v * v + 1.7 * lobe;
@@ -365,6 +368,12 @@ export function crownCover(turn: number, v: number, tau: number, seed: number, s
   const body = 0.12 + 0.23 * vein + 0.08 * smoothstep(0.3, 1.8, size);
   const reflection = 0.14 * (1 - facing);
   out[0] = life * rim * keep * Math.min(1, body + reflection + 0.68 * white);
+  if (road) {
+    // Above its foamy root, a hard-driven sheet separates into thin curling strands.
+    const strand = turn * 27 + 0.41 * Math.sin(4 * TAU * turn + 3.5 * v + 6 * seed) + 0.52 * lobe + 0.37 * v * v;
+    const gap = smoothstep(0.035, 0.19, Math.abs(fract(strand) - 0.5));
+    out[0] *= 1 - (0.24 + 0.76 * smoothstep(0.025, 0.32, v)) * gap;
+  }
   out[1] = Math.max(white, smoothstep(0.02, 0.08, pixel));
 }
 
@@ -451,6 +460,8 @@ float splashGrain(float x, float y, int px, int py, float seed) {
   return 0.65 * tiled(x, y, px, py, k) + 0.35 * tiled(2.0 * x + 0.5, 2.0 * y + 0.5, 2 * px, 2 * py, k + 31);
 }
 vec2 crownCover(float turn, float v, float tau, float seed, float size, float facing, float pixel) {
+  float road = turn > 1.5 ? 1.0 : 0.0;
+  if (road > 0.5) turn -= 2.0;
   float drift = 0.65 * tau;
   float lobe = splashGrain(turn * 9.0, 1.6 * v - drift, 9, 16, seed);
   float curve = turn * 43.0 + 2.4 * v * v + 1.7 * lobe;
@@ -467,7 +478,13 @@ vec2 crownCover(float turn, float v, float tau, float seed, float size, float fa
   float life = 1.0 - smoothstep(1.48, 1.99, tau);
   float body = 0.12 + 0.23 * vein + 0.08 * smoothstep(0.3, 1.8, size);
   float reflection = 0.14 * (1.0 - facing);
-  return vec2(life * rim * keep * min(1.0, body + reflection + 0.68 * white), max(white, smoothstep(0.02, 0.08, pixel)));
+  float cover = life * rim * keep * min(1.0, body + reflection + 0.68 * white);
+  if (road > 0.5) {
+    float strand = turn * 27.0 + 0.41 * sin(${f(4 * TAU)} * turn + 3.5 * v + 6.0 * seed) + 0.52 * lobe + 0.37 * v * v;
+    float gap = smoothstep(0.035, 0.19, abs(fract(strand) - 0.5));
+    cover *= 1.0 - (0.24 + 0.76 * smoothstep(0.025, 0.32, v)) * gap;
+  }
+  return vec2(cover, max(white, smoothstep(0.02, 0.08, pixel)));
 }
 vec2 columnCover(float turn, float v, float sigma, float seed, float facing, float pixel) {
   float vein = splashGrain(turn * 11.0 + 1.9 * v, 2.3 * v - 0.65 * sigma + 3.0 * seed, 11, 16, seed + 0.5);
@@ -595,7 +612,7 @@ void main() {
       float h = high * max(0.0, tau * (2.0 * lift - tau));
       float foot = size * (0.46 + 0.52 * sqrt(tau)) * (squat ? ${f(SQUAT_WIDE)} : 1.0);
       if (road) {
-        h *= 1.0 + smoothstep(4.0, 10.0, speed) * (0.32 + 1.85 * pow(ridge, 6.0));
+        h *= 1.0 + smoothstep(4.0, 10.0, speed) * (0.16 + 1.85 * pow(ridge, 12.0));
         h = min(h, ${f(CROWN_CAP)} * speed * speed / (2.0 * G));
         foot = size * (0.93 + 0.36 * sqrt(tau));
       }
@@ -616,6 +633,7 @@ void main() {
       n = normalize(n);
       crest = h / high;
       life = tau;
+      if (road) turn += 2.0;
     } else {
       float high = min(${f(JET_HIGH)} * size * clamp(speed / ${f(CROWN_FULL)}, 0.4, 1.6), ${f(JET_CAP)} * speed * speed / (2.0 * G));
       float sigma = (age - ${f(JET_AFTER)} * sqrt(size / G)) / risesIn(high);

@@ -209,8 +209,9 @@ test("the card's covers and their twins agree: a crown, a column and a bow sheet
   const glsl = compiled(), twin = [0, 0];
   for (let k = 0; k < 600; k++) {
     const [u, v, life, seed, pixel, facing, size] = [spread(k, 0.618), spread(k, 0.377), 2.2 * spread(k, 0.233) - 0.1, spread(k, 0.91), 0.12 * spread(k, 0.53), spread(k, 0.43), 3 * spread(k, 0.17)];
-    crownCover(u, v, life, seed, size, facing, pixel, twin);
-    glsl.crownCover!(u, v, life, seed, size, facing, pixel).forEach((x, c) => expect(x).toBeCloseTo(twin[c]!, 9));
+    const rimTurn = u + (k % 2 === 0 ? 2 : 0);
+    crownCover(rimTurn, v, life, seed, size, facing, pixel, twin);
+    glsl.crownCover!(rimTurn, v, life, seed, size, facing, pixel).forEach((x, c) => expect(x).toBeCloseTo(twin[c]!, 9));
     columnCover(u, v, life, seed, facing, pixel, twin);
     glsl.columnCover!(u, v, life, seed, facing, pixel).forEach((x, c) => expect(x).toBeCloseTo(twin[c]!, 9));
     const [t, phase] = [0.7 * spread(k, 0.71), 4 * spread(k, 0.29)];
@@ -374,6 +375,24 @@ test("a hard car landing throws scattered crests higher than its main sheet", ()
   expect(heights[95]!).toBeGreaterThan(2.0);
   expect(heights[48]!).toBeLessThan(0.65 * heights[95]!);
   expect(heights[95]!).toBeLessThan(10.5 ** 2 / (2 * G));
+});
+
+test("air separates the tall water strands above the car's connected rim", () => {
+  putSplash(bytes, 0, 0, 0, 0, 0.33, 1, 10, 0.37, 0, 0, 1, false, 1.2, 2.3, 0.45);
+  const covered = (v: number): number => {
+    let seen = 0;
+    const cover = [0, 0];
+    for (let j = 0; j < 512; j++) {
+      const u = j / 512, a = 2 * Math.PI * u;
+      splashVertex(out, SPLASH_CROWN, Math.cos(a), Math.sin(a), v, u, bytes, 0);
+      crownCover(out[6]!, v, splashFlat[0]!, splashFlat[1]!, splashFlat[3]!, 0.65, 0.02, cover);
+      if (cover[0]! > 0.075) seen++;
+    }
+    return seen / 512;
+  };
+  expect(covered(0.06)).toBeGreaterThan(0.75);
+  expect(covered(0.6)).toBeGreaterThan(0.03);
+  expect(covered(0.6)).toBeLessThan(0.28);
 });
 
 test("each tier reserves its nearest new hits and keeps those slots until expiry", () => {
