@@ -38,6 +38,8 @@ const WAVES = new Set(["wave", "wave_big", "beckon", "salute", "thumbs_up"]);
 const FIGHT_MOST = 25, FIGHT_AWAY = 40;
 /** Metres from where it gets out that a driver parks, and about it that it looks for a free place at the kerb. */
 const PARK_M = 25, KERB_M = 14;
+/** Metres between two cars stopped in line, and the metres a second under which a car is standing. */
+const SPOT_GAP = 1.5, STANDING = 0.5;
 /** Metres a goal moves before its parking spot is chosen again; metres a second a quarry is never seen to go past. */
 const SPOT_MOVED_M = 3, QUARRY_MOST = 80;
 /** The goal each spot was chosen for. */
@@ -2284,16 +2286,17 @@ export class CastStage implements Stage {
     let to = t;
     if (b.errand) this.intend(b, b.errand.intent);
     else if (then !== "none" && Math.hypot(t.x - car.x, t.z - car.z) < PARK_M) {
-      // Where it stops it parks: the free place at the kerb nearest its goal, else at the goal as it faces.
+      // Where it stops it parks: a place of its own by its goal (spotBy).
       // Chosen again where the goal has moved (a survivor it picks up walks on).
       const was = b.drive.spot ? spotFor.get(b.drive.spot) : undefined;
       if (!b.drive.spot || !was || Math.hypot(was.x - t.x, was.z - t.z) > SPOT_MOVED_M) {
-        b.drive.spot = kerbSpot(this.world, t.x, t.z, car) ?? { x: t.x, z: t.z, yaw: car.yaw, back: false };
+        b.drive.spot = this.spotBy(b, car, t.x, t.z);
         spotFor.set(b.drive.spot, { x: t.x, z: t.z });
         if (Math.hypot(b.drive.spot.x - t.x, b.drive.spot.z - t.z) > 2) b.drive.reset();
       }
       to = b.drive.spot;
-      this.intend(b, "park");
+      // In a hurry it pulls up at its place and stops as it comes; else it parks there.
+      this.intend(b, fast ? "hurry" : "park");
     } else this.intend(b, fast ? "hurry" : b.fled ? (b.drive.quarry ? "getaway" : "hurry") : "cruise");
     this.driving = b;
     this.drivingPlayers = players;
@@ -2374,6 +2377,29 @@ export class CastStage implements Stage {
     d.lastX = boat.x;
     d.lastZ = boat.z;
     d.lastT = tick;
+  }
+
+  /** Where it stops by its goal: the free place at the kerb nearest it, else the goal as it faces, or in line short of
+   * it. Never where a car stands or another of the stage's drivers means to stop. */
+  private spotBy(b: Body, car: CarState, x: number, z: number): Spot {
+    const taken = (sx: number, sz: number): boolean => this.spotTaken(b, car, sx, sz);
+    const kerb = kerbSpot(this.world, x, z, car, taken);
+    if (kerb) return kerb;
+    const size = car.size ?? COMPACT_SIZE, gap = 2 * size.halfLength + SPOT_GAP;
+    const d = Math.hypot(car.x - x, car.z - z), ux = d > 0 ? (car.x - x) / d : 0, uz = d > 0 ? (car.z - z) / d : 0;
+    for (let k = 0; k * gap < d; k++) {
+      const sx = x + ux * gap * k, sz = z + uz * gap * k;
+      if (!taken(sx, sz) && !this.world.blocked(sx, sz, size.halfWidth)) return { x: sx, z: sz, yaw: k === 0 ? car.yaw : Math.atan2(-ux, -uz), back: false };
+    }
+    return { x, z, yaw: car.yaw, back: false };
+  }
+
+  /** Whether a car stands at (x, z), or another driver has chosen to stop there. */
+  private spotTaken(b: Body, car: CarState, x: number, z: number): boolean {
+    const hl = (car.size ?? COMPACT_SIZE).halfLength;
+    for (const o of this.byPid.values()) if (o !== b && o.drive.spot && Math.hypot(o.drive.spot.x - x, o.drive.spot.z - z) < 2 * hl + SPOT_GAP) return true;
+    for (const m of this.world.movers?.(x, z, hl + 6, car.self ?? -1) ?? []) if (m.car && Math.hypot(m.vx, m.vz) < STANDING && Math.hypot(m.x - x, m.z - z) < hl + m.halfLength + SPOT_GAP) return true;
+    return false;
   }
 
   /** Its driver's style for what it is doing now, made again only when that changes. */
@@ -3161,7 +3187,7 @@ function roadRun(w: CastWorld, x: number, z: number, dx: number, dz: number, ste
  * through the point), by the edge nearer, facing whichever way along it is nearer the car's heading, with nothing built
  * and no car where it would stand. Null if there is none within KERB_M.
  */
-export function kerbSpot(w: CastWorld, x: number, z: number, car: CarState): Spot | null {
+export function kerbSpot(w: CastWorld, x: number, z: number, car: CarState, taken?: (x: number, z: number) => boolean): Spot | null {
   const size = car.size ?? COMPACT_SIZE, hw = size.halfWidth, hl = size.halfLength;
   let tried = 0;
   for (let r = 0; r <= KERB_M; r += 2) {
@@ -3188,7 +3214,7 @@ export function kerbSpot(w: CastWorld, x: number, z: number, car: CarState): Spo
         const along = (m.x - sx) * fx + (m.z - sz) * fz, across = (m.x - sx) * nx + (m.z - sz) * nz;
         if (m.car && Math.abs(along) < hl + m.halfLength + 0.5 && Math.abs(across) < hw + m.r + KERB_GAP) fits = false;
       }
-      if (!fits) continue;
+      if (!fits || taken?.(sx, sz)) continue;
       return { x: sx, z: sz, yaw: Math.abs(angle(axis - car.yaw)) <= Math.PI / 2 ? axis : angle(axis + Math.PI), back: false };
     }
   }

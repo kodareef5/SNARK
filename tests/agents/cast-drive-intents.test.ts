@@ -27,23 +27,27 @@ function wake(scene: string, choices: Record<string, string> = {}) {
 /** The pid of the first body of a role, once it has one. */
 const pidOf = (s: Story, role: string) => s.parts.find((p) => p.role === role && p.pid !== undefined)?.pid;
 
-test("a police call drives in a hurry, then parks where the officers get out", () => {
+test("a police call hurries all the way and each car pulls up at its own place", () => {
   const { h, cast, s, players } = wake("cast:police_response", { mood: "secure" });
   try {
     const seen: string[] = [];
-    let spot: { x: number; z: number } | null = null;
+    const spots = new Map<number, { x: number; z: number }>();
     h.run(60_000, () => {
       cast.stage.step(players());
-      const pid = pidOf(s, "cops"), d = pid === undefined ? null : cast.stage.driverOf(pid);
-      if (!d?.route) return;
-      if (seen.at(-1) !== d.style.intent) seen.push(d.style.intent);
-      spot ??= d.spot;
+      for (const p of s.parts) {
+        const d = p.pid === undefined ? null : cast.stage.driverOf(p.pid);
+        if (!d?.route) continue;
+        if (!seen.includes(d.style.intent)) seen.push(d.style.intent);
+        if (d.spot && !spots.has(p.pid!)) spots.set(p.pid!, { x: d.spot.x, z: d.spot.z });
+      }
     });
-    expect(seen.slice(0, 2)).toEqual(["hurry", "park"]);
-    // Open ground has no kerb: it parks at the place itself.
-    expect(spot).not.toBeNull();
-    expect(Math.hypot(spot!.x - s.x, spot!.z - s.z)).toBeLessThan(0.01);
-    expect(cast.stage.counts.arrived).toBeGreaterThan(0);
+    // It never slows to park neatly: it stops as it came, and cruises off when the officers are done.
+    expect([seen[0], seen.includes("park")]).toEqual(["hurry", false]);
+    // Open ground has no kerb: one stops at the place itself, the other in line short of it, a car and more apart.
+    const [near, far] = [...spots.values()].sort((p, q) => Math.hypot(p.x - s.x, p.z - s.z) - Math.hypot(q.x - s.x, q.z - s.z));
+    expect(Math.hypot(near!.x - s.x, near!.z - s.z)).toBeLessThan(0.01);
+    expect(Math.hypot(far!.x - near!.x, far!.z - near!.z)).toBeGreaterThan(5);
+    expect(cast.stage.counts.arrived).toBe(2);
   } finally {
     h.host.shutdown();
   }
