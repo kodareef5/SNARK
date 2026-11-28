@@ -2,7 +2,7 @@
 // or cancel. The show is worked out on each client from these and the tick; nothing is sent between them.
 //
 // Each starts with its op in 2 bits and the teleport's id as a varint.
-// - begin: look 2 bits, the tick of the move u32, the charge in ticks varint, the most bodies u8, the pad's radius in
+// - begin: look 2 bits, the tick of the move u32, the charge in ticks varint, the bodies on the pad at begin u8, the pad's radius in
 //   metres u8, then each end (from, to) as x, y (the pad's top) and z f32 and yaw u8, then the far pad's name.
 // - lock: the bodies that go as a count varint and entity indexes, ascending, each a varint step from the one before.
 // - go: the lock's count varint and one bit a body, in the lock's order: set for one that went.
@@ -51,7 +51,8 @@ export interface TeleportMessage {
   /** The tick of the move. */
   at: number;
   charge: number;
-  most: number;
+  /** Bodies on the pad at begin, for the HUD. */
+  count: number;
   radius: number;
   readonly from: TeleportEnd;
   readonly to: TeleportEnd;
@@ -63,7 +64,7 @@ export interface TeleportMessage {
 }
 
 export function teleportMessage(): TeleportMessage {
-  return { op: 0, id: 0, look: 0, at: 0, charge: 0, most: 0, radius: 0, from: { x: 0, y: 0, z: 0, yaw: 0 }, to: { x: 0, y: 0, z: 0, yaw: 0 }, name: "", ids: [], went: [], why: 0 };
+  return { op: 0, id: 0, look: 0, at: 0, charge: 0, count: 0, radius: 0, from: { x: 0, y: 0, z: 0, yaw: 0 }, to: { x: 0, y: 0, z: 0, yaw: 0 }, name: "", ids: [], went: [], why: 0 };
 }
 
 const TAU = Math.PI * 2;
@@ -82,13 +83,13 @@ function readEnd(r: BitReader, e: TeleportEnd): void {
   e.yaw = (r.u8() / 256) * TAU;
 }
 
-export function writeTeleportBegin(w: BitWriter, id: number, look: number, at: number, charge: number, most: number, radius: number, from: TeleportEnd, to: TeleportEnd, name: string): void {
+export function writeTeleportBegin(w: BitWriter, id: number, look: number, at: number, charge: number, count: number, radius: number, from: TeleportEnd, to: TeleportEnd, name: string): void {
   w.bits(TP_BEGIN, 2);
   w.varint(id);
   w.bits(look, 2);
   w.u32(at);
   w.varint(charge);
-  w.u8(Math.min(255, most));
+  w.u8(Math.min(255, count));
   w.u8(Math.min(255, Math.round(radius)));
   writeEnd(w, from);
   writeEnd(w, to);
@@ -132,7 +133,7 @@ export function readTeleport(r: BitReader, m: TeleportMessage): boolean {
     m.look = r.bits(2);
     m.at = r.u32();
     m.charge = r.varint();
-    m.most = r.u8();
+    m.count = r.u8();
     m.radius = r.u8();
     readEnd(r, m.from);
     readEnd(r, m.to);
