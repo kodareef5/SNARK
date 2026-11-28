@@ -21,8 +21,8 @@ import { Heightfield, TERRAIN_CELL } from "../world/heightfield.ts";
 import { Fall, SETTLE_TICKS, layCorpse } from "../anim/corpse.ts";
 import { buildProvingHeightfield, populateProving, PROVING_DIMS } from "../world/proving.ts";
 import { castWorld, lookDirection, rayHit } from "../world/ray.ts";
-import { Fields, RULE_TEAM, shields } from "./fields.ts";
-import { FIELD_STOP_IN, FIELD_STOP_OUT } from "./field-flags.ts";
+import { Fields, RULE_TEAM, bodyFields, shields } from "./fields.ts";
+import { FIELD_BAR_IN, FIELD_BAR_OUT, FIELD_STOP_IN, FIELD_STOP_OUT } from "./field-flags.ts";
 import { NodeField, nodeForms, scatterNodes, type NodeSpot } from "../world/nodes.ts";
 import { StructureStore } from "../world/structures.ts";
 import { MapWater } from "../world/water.ts";
@@ -874,4 +874,57 @@ export function fieldHash(): string {
     }
   }
   return (h1 >>> 0).toString(16).padStart(8, "0") + (h2 >>> 0).toString(16).padStart(8, "0");
+}
+
+/**
+ * Bodies pressing shells that grow and shrink under them, on the proving ground: their places and speeds every tick.
+ * Client prediction of a body against a field relies on these being the same bits in every engine.
+ */
+export function fieldWalkHash(reg: Registry, ticks = 900): string {
+  const hf = buildProvingHeightfield();
+  const structs = new StructureStore(PROVING_DIMS, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts);
+  populateProving(structs, hf, reg);
+  const w: { hf: Heightfield; structs: StructureStore; fields: ReturnType<Fields["gather"]> } = { hf, structs, fields: null };
+  const f = new Fields(PROVING_DIMS.chunksX, PROVING_DIMS.chunksZ);
+  const flags = FIELD_BAR_IN | FIELD_STOP_IN;
+  f.add(200, hf.heightAt(200, 256), 256, 9, 7, RULE_TEAM, flags, -8);
+  f.add(300.3, hf.heightAt(300, 250), 250.7, 14, 7, RULE_TEAM, flags | FIELD_BAR_OUT, -8);
+  const kinds = ["core:survivor", "core:raptor", "core:rex", "core:dodo"].map((id) => reg.index.get(id)).filter((k): k is number => k !== undefined);
+  const rng = new Rng(4410);
+  const bodies = kinds.flatMap((kind, i) => [0, 1].map((j) => {
+    const b = new Body();
+    b.kind = kind;
+    const [cx, cz, r] = j === 0 ? [200, 256, 9] : [300.3, 250.7, 14];
+    const a = (i * 1.7 + j) % (Math.PI * 2);
+    b.x = cx + Math.sin(a) * (r + 4);
+    b.z = cz + Math.cos(a) * (r + 4);
+    b.y = hf.heightAt(b.x, b.z);
+    b.grounded = true;
+    return b;
+  }));
+  let h1 = 0x811c9dc5;
+  const bits = new Float64Array(1);
+  const words = new Int32Array(bits.buffer);
+  const mix = (v: number): void => {
+    bits[0] = v;
+    h1 = Math.imul(h1 ^ words[0]!, 0x01000193);
+    h1 = Math.imul(h1 ^ words[1]!, 0x01000193);
+  };
+  for (let t = 1; t <= ticks; t++) {
+    // Each shell is turned now and then, in the middle of a resize.
+    if (t % 97 === 0) f.resize(rng.int(2), rng.range(6, 18), rng.range(0.3, 2), t);
+    for (const b of bodies) {
+      const p = reg.move[b.kind]!;
+      const yaw = rng.int(65536);
+      w.fields = bodyFields(f, b.x, b.y, b.z, reg.bodyHeight[b.kind]!, reg.bodyRadius[b.kind]!, b.vx, b.vy, b.vz, t, 1, null);
+      stepBody(w, b, rng.int(255) - 127, 127, yaw, 0, rng.float() < 0.1 ? BTN_JUMP : rng.float() < 0.4 ? BTN_SPRINT : 0, p, TICK_DT);
+      w.fields = null;
+      mix(b.x);
+      mix(b.y);
+      mix(b.z);
+      mix(b.vx);
+      mix(b.vz);
+    }
+  }
+  return (h1 >>> 0).toString(16).padStart(8, "0");
 }

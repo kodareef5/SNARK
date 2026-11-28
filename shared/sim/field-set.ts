@@ -7,8 +7,12 @@
 
 import { FIELD_BAR_IN, FIELD_BAR_OUT } from "./field-flags.ts";
 
-/** Metres of give at a shell: outside is past R + r - FIELD_SKIN, so a body set on the shell and rounded is still out. */
+/**
+ * Metres of give at a shell. A step is barred that would end nearer than R + r - FIELD_SKIN, and a body counts as outside
+ * from R + r - 2 FIELD_SKIN, so one left in the band and rounded to float32 is still out.
+ */
 export const FIELD_SKIN = 0.01;
+const OUT = 2 * FIELD_SKIN;
 
 /** The fields near a point that a pass does not pass, nearest shell first, each radius worked out for one tick. */
 export class FieldSet {
@@ -75,8 +79,8 @@ export function fieldPush(set: FieldSet, x0: number, y0: number, z0: number, x1:
     const d1 = axisGap(cx, cy, cz, x, y, z, r, h);
     const ay = axisY;
     let target = -1;
-    if ((flags & FIELD_BAR_IN) !== 0 && d0 >= (was < R ? was : R) + r - FIELD_SKIN && d1 < R + r - FIELD_SKIN) target = R + r;
-    else if ((flags & FIELD_BAR_OUT) !== 0 && R > r && d0 <= (was > R ? was : R) - r + FIELD_SKIN && d1 > R - r + FIELD_SKIN) target = R - r;
+    if ((flags & FIELD_BAR_IN) !== 0 && d0 >= (was < R ? was : R) + r - OUT && d1 < R + r - FIELD_SKIN) target = R + r;
+    else if ((flags & FIELD_BAR_OUT) !== 0 && R > r && d0 <= (was > R ? was : R) - r + OUT && d1 > R - r + FIELD_SKIN) target = R - r;
     if (target < 0) continue;
     // The way from the middle to the axis's nearest point; at the very middle, the way the step came from, else up.
     let ux = x - cx, uy = ay - cy, uz = z - cz;
@@ -127,8 +131,8 @@ export function fieldBars(set: FieldSet, x0: number, y0: number, z0: number, x1:
     const cx = set.x[k]!, cy = set.y[k]!, cz = set.z[k]!, R = set.r[k]!, was = set.rWas[k]!;
     const d0 = axisGap(cx, cy, cz, x0, y0, z0, r, h);
     const d1 = axisGap(cx, cy, cz, x1, y1, z1, r, h);
-    if ((flags & FIELD_BAR_IN) !== 0 && d0 >= (was < R ? was : R) + r - FIELD_SKIN && d1 < R + r - FIELD_SKIN) return true;
-    if ((flags & FIELD_BAR_OUT) !== 0 && R > r && d0 <= (was > R ? was : R) - r + FIELD_SKIN && d1 > R - r + FIELD_SKIN) return true;
+    if ((flags & FIELD_BAR_IN) !== 0 && d0 >= (was < R ? was : R) + r - OUT && d1 < R + r - FIELD_SKIN) return true;
+    if ((flags & FIELD_BAR_OUT) !== 0 && R > r && d0 <= (was > R ? was : R) - r + OUT && d1 > R - r + FIELD_SKIN) return true;
   }
   return false;
 }
@@ -148,8 +152,8 @@ export function fieldAcross(set: FieldSet, x0: number, y0: number, z0: number, x
     const cx = set.x[k]!, cy = set.y[k]!, cz = set.z[k]!, R = set.r[k]!;
     const d0 = axisGap(cx, cy, cz, x0, y0, z0, r, h);
     const d1 = axisGap(cx, cy, cz, x1, y1, z1, r, h);
-    if (barsIn(set, k) && d0 >= R + r - FIELD_SKIN && d1 < R + r - FIELD_SKIN) return true;
-    if (barsOut(set, k) && R > r && d0 <= R - r + FIELD_SKIN && d1 > R - r + FIELD_SKIN) return true;
+    if (barsIn(set, k) && d0 >= R + r - OUT && d1 < R + r - FIELD_SKIN) return true;
+    if (barsOut(set, k) && R > r && d0 <= R - r + OUT && d1 > R - r + FIELD_SKIN) return true;
   }
   return false;
 }
@@ -164,7 +168,7 @@ export function fieldRests(set: FieldSet, x: number, y: number, z: number, r: nu
     if (!barsIn(set, k)) continue;
     const cx = set.x[k]!, cy = set.y[k]!, cz = set.z[k]!, R = set.r[k]!;
     const reach = R + r;
-    if (axisGap(cx, cy, cz, x, y, z, r, h) < reach - FIELD_SKIN) continue;
+    if (axisGap(cx, cy, cz, x, y, z, r, h) < reach - OUT) continue;
     const dx = x - cx, dz = z - cz;
     const q = reach * reach - dx * dx - dz * dz;
     if (!(q > 0)) continue;

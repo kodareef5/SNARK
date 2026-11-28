@@ -1,10 +1,14 @@
 // Rows for the field table (shared/sim/fields.ts) on an 8 km map: what a shot's field test costs with no field, and with
 // 8 and 64 fields none near it; a shot that meets a shell; and what a blast adds by gathering the fields near it once and
-// asking each body whether a shell stands between. `bun tools/bench/fields.ts` runs these alone; pin it with taskset.
+// asking each body whether a shell stands between; and a walker's step with 0, 1 and 8 shells near it, pressing them.
+// `bun tools/bench/fields.ts` runs these alone; pin it with taskset.
 
 import { FIELD_BAR_IN, FIELD_STOP_IN } from "../../shared/sim/field-flags.ts";
-import { Fields, RULE_TEAM, shields } from "../../shared/sim/fields.ts";
+import { Fields, RULE_TEAM, bodyFields, shields } from "../../shared/sim/fields.ts";
 import { Rng } from "../../shared/rng.ts";
+import { TICK_DT } from "../../shared/coords.ts";
+import { Body, stepBody } from "../../shared/sim/character.ts";
+import { flatWorld } from "../../tests/fixtures/world.ts";
 
 type Row = (name: string, value: number, unit: string, budget?: number | null) => void;
 
@@ -90,7 +94,61 @@ function perBlast(f: Fields, s: Float64Array, bodies: number): number {
   return least(times);
 }
 
+const WALKERS = 256;
+const STEPS = 60;
+
+/**
+ * Microseconds a walker's step costs, the quickest of REPS passes: WALKERS survivors stepping STEPS ticks each, every one
+ * aimed at the middle of `shells` small shells round it (0 for none: the step's one compare).
+ */
+function perStep(shells: number): number {
+  const w = flatWorld(4);
+  const kind = w.kind("core:survivor");
+  const p = w.reg.move[kind]!;
+  const f = new Fields(4, 4);
+  // A ring of shells 2.4 m round each point a walker starts at, close enough that each is in its reach.
+  const at = (n: number): [number, number] => [40 + (n % 16) * 11, 40 + Math.floor(n / 16) * 11];
+  for (let n = 0; n < 16 && shells > 0; n++) {
+    const [x, z] = at(n);
+    for (let k = 0; k < shells && f.rows < 128; k++) f.add(x + Math.sin((k * Math.PI * 2) / shells) * 2.6, 0.9, z + Math.cos((k * Math.PI * 2) / shells) * 2.6, 1.6, 7, RULE_TEAM, FIELD_BAR_IN | FIELD_STOP_IN, -8);
+  }
+  const bodies = Array.from({ length: WALKERS }, (_, i) => {
+    const b = new Body();
+    b.kind = kind;
+    [b.x, b.z] = at(i % 16);
+    b.grounded = true;
+    return b;
+  });
+  const start = bodies.map((b) => [b.x, b.z]);
+  const times: number[] = [];
+  for (let rep = 0; rep < REPS; rep++) {
+    bodies.forEach((b, i) => {
+      [b.x, b.z] = start[i]!;
+      b.y = b.vx = b.vy = b.vz = 0;
+      b.grounded = true;
+    });
+    const t = performance.now();
+    for (let tick = 1; tick <= STEPS; tick++) {
+      for (let i = 0; i < WALKERS; i++) {
+        const b = bodies[i]!;
+        w.fields = f.rows > 0 ? bodyFields(f, b.x, b.y, b.z, 1.8, p.radius, b.vx, b.vy, b.vz, tick, 1, null) : null;
+        stepBody(w, b, 0, 127, ((i * 4099) & 0xffff), 0, 0, p, TICK_DT);
+        w.fields = null;
+      }
+    }
+    times.push(((performance.now() - t) * 1000) / (WALKERS * STEPS));
+  }
+  return least(times);
+}
+
 export function benchFields(record: Row): void {
+  const bare = perStep(0);
+  perStep(1);
+  perStep(8);
+  const stepBare = perStep(0);
+  record("a walker's step, no field (the table's one compare)", Math.min(bare, stepBare), "us");
+  record("a walker's step added by 1 shell near, pressing it", Math.max(0, perStep(1) - Math.min(bare, stepBare)), "us", 0.1);
+  record("a walker's step added by 8 shells near, pressing them", Math.max(0, perStep(8) - Math.min(bare, stepBare)), "us", 0.6);
   const none = new Fields(CELLS, CELLS);
   const eight = table(8, 81);
   const many = table(64, 641);
