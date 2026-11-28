@@ -9,6 +9,7 @@ import { FAR_MESH } from "../far.ts";
 import { LAKE_BUFFER, Lakes } from "../lakes.ts";
 import { DRAW_BLEND, DRAW_WATER, MAX_DRAWS, MAX_WATER_TILES, PASS_FAR, PASS_NEAR, TRANSIENT_BUFFER, type FramePacket } from "../packet.ts";
 import type { Frame, Pass } from "../pass.ts";
+import type { Probe } from "../../probe.ts";
 import type { RenderWorld } from "../scene.ts";
 import { WATER_TILE } from "../shading.ts";
 import type { TerrainLod } from "../terrain.ts";
@@ -29,6 +30,9 @@ export class Water implements Pass {
   private readonly packet: FramePacket;
   private readonly put: Draws;
   private readonly terrain: TerrainLod;
+  /** The debug bar's timer, and its rows under "waters": the sea, measuring changed ground, rebuilding lake parts. */
+  private probe: Probe | null = null;
+  private readonly spans = [-1, -1, -1];
   /** Whether the lakes are drawn with their waves this frame, and whether any was. */
   private lakesLit = false;
   private lakesWaved = false;
@@ -49,6 +53,12 @@ export class Water implements Pass {
     this.lakes?.reset();
   }
 
+  /** Times the parts of `draw` under the debug bar's row `parent` while `probe` is set. */
+  time(probe: Probe | null, parent: number): void {
+    this.probe = probe;
+    if (probe) ["sea", "lakes measure", "lakes rebuild"].forEach((name, k) => (this.spans[k] = probe.slot(name, parent)));
+  }
+
   /**
    * See-through draws go as made, and the sea is made first of them, so that a yacht's wires show over it. The lakes are
    * brought up to date here too, as they always were, so what they put on the card comes after the far layers'.
@@ -56,8 +66,16 @@ export class Water implements Pass {
   draw(f: Frame): void {
     const p = f.packet, cam = f.cam, hf = f.world.hf, sea = hf.seaLevel;
     const lit = p.lit && !f.plainSky && !f.under;
+    const probe = this.probe, t0 = probe ? probe.now() : 0;
     let waves = sea > -Infinity && this.mesh >= 0 && this.sea(f, sea, lit);
+    const t1 = probe ? probe.now() : 0;
     if (this.lakes) waves = this.showLakes(f, lit) || waves;
+    if (probe) {
+      probe.add(this.spans[0]!, t0, t1);
+      const measured = this.lakes ? this.lakes.measuredMs : 0, rebuilt = this.lakes ? this.lakes.rebuiltMs : 0;
+      if (measured > 0) probe.add(this.spans[1]!, t1, t1 + measured);
+      if (rebuilt > 0) probe.add(this.spans[2]!, t1 + measured, t1 + measured + rebuilt);
+    }
     if (!waves) return;
     seaFrame(p.frame, hf, this.terrain.size, p.groundWindow, cam.x, cam.z, f.now / 1000, cam.y);
     this.trails.frame(p.frame, hf, cam, f.own, f.remote, f.now / 1000, f.tier.waterMarks);

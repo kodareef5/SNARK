@@ -1,4 +1,4 @@
-// The debug bar's record of performance: about forty numbers for each of the last FRAME_SLOTS frames, about a minute,
+// The debug bar's record of performance: about forty numbers for each of the last FRAME_SLOTS frames, a whole capture,
 // and a row for each of the last SECOND_SLOTS seconds with where the survivor was, so a slow second maps to a place. The
 // sampler (sample.ts) fills `sample`, `place`, `totals` and `heap` after each frame is drawn and `record` writes them in
 // place: nothing is made a frame. A frame's place among these rows is its place among the frame ring's
@@ -6,8 +6,11 @@
 
 import type { PerfSummary } from "../../../shared/report.ts";
 
-/** Frames kept one by one, a power of two: 68 s at 60 frames a second. And seconds kept, a quarter of an hour. */
-export const FRAME_SLOTS = 4096;
+/** How far back a capture reaches, in ms. */
+export const CAPTURE_MS = 180_000;
+/** The frame ring holds a whole capture at 144 fps: 25,920 rows of 168 bytes, 4.4 MB. */
+export const FRAME_SLOTS = Math.ceil((CAPTURE_MS / 1000) * 144);
+/** Seconds kept: 15 minutes. */
 export const SECOND_SLOTS = 900;
 
 /**
@@ -90,6 +93,17 @@ export class PerfRing {
     return back >= 0 && back < this.rows && back < FRAME_SLOTS ? (this.rows - 1 - back) % FRAME_SLOTS : -1;
   }
 
+  /** The number of latest frames that began at `at` or later, by binary search: frame times never go back. */
+  since(at: number): number {
+    let lo = 0, hi = Math.min(this.rows, FRAME_SLOTS);
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.at[(this.rows - 1 - mid) % FRAME_SLOTS]! >= at) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
   /** Writes `sample` as the frame begun at `at`, after it was drawn, and adds it to its second. */
   record(at: number): void {
     const k = this.rows % FRAME_SLOTS, base = k * CELLS, cells = this.cells, s = this.sample;
@@ -136,11 +150,16 @@ export class PerfRing {
     for (let back = Math.min(this.rows, FRAME_SLOTS) - 1; back >= 0; back--) {
       const k = this.row(back), at = this.at[k]!;
       if (at < from || at > to) continue;
-      const row = [round(at - origin)];
-      for (let c = 0; c < CELLS; c++) row.push(round(this.cells[k * CELLS + c]!));
-      out.push(row);
+      out.push(this.rowOf(k, origin));
     }
     return out;
+  }
+
+  /** Slot `k` as a row of FRAME_FIELDS, `at` counted from `origin`. */
+  private rowOf(k: number, origin: number): number[] {
+    const row = [round(this.at[k]! - origin)];
+    for (let c = 0; c < CELLS; c++) row.push(round(this.cells[k * CELLS + c]!));
+    return row;
   }
 
   /**
@@ -206,8 +225,14 @@ export class PerfRing {
 
   /** The `n` frames from `from` to `to` that took longest, a picture's own frames left out, worst first, as `frames` gives them. */
   worst(from: number, to: number, n: number): number[][] {
-    const rows = this.frames(from, to).filter((r) => ((r[1 + C.flags] ?? 0) & (FLAG_SHOT | FLAG_AFTER_SHOT)) === 0);
-    return rows.sort((a, b) => b[1 + C.interval]! - a[1 + C.interval]!).slice(0, n);
+    // Slots are sorted first, so only the `n` rows returned are built.
+    const slots: number[] = [], cells = this.cells;
+    for (let back = Math.min(this.rows, FRAME_SLOTS) - 1; back >= 0; back--) {
+      const k = this.row(back), at = this.at[k]!;
+      if (at >= from && at <= to && (cells[k * CELLS + C.flags]! & (FLAG_SHOT | FLAG_AFTER_SHOT)) === 0) slots.push(k);
+    }
+    slots.sort((a, b) => cells[b * CELLS + C.interval]! - cells[a * CELLS + C.interval]!);
+    return slots.slice(0, n).map((k) => this.rowOf(k, from));
   }
 }
 

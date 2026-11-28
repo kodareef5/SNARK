@@ -8,9 +8,10 @@ import { PASSES, type PassCpu } from "../passes.ts";
 import type { Probe } from "../probe.ts";
 import type { Frame, Pass, PassRow } from "../render/pass.ts";
 
-/** Slots at most, and frames kept: 34 s at 60 a second. */
+/** Slots at most in a frame. */
 export const MOST_SLOTS = 192;
-export const FRAME_ROWS = 2048;
+/** The span ring holds 90 s at 120 fps, which is a whole capture at 60 fps: 10,800 rows of 1,552 bytes, 16.8 MB. */
+export const FRAME_ROWS = 90 * 120;
 /** The roots, each a lane of the chart: the page's own work, the card's by pass, and the browser's own. */
 export const LANE_FRAME = 0, LANE_CARD = 1, LANE_BROWSER = 2;
 /** The shell's slots under the frame (App.shellMarks), made after the roots. */

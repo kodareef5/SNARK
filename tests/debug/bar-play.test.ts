@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { App } from "../../client/core/app.ts";
+import type { AssetArrival } from "../../client/core/assets/port.ts";
 import { BAR_H, type DebugBar } from "../../client/core/debug/debug.ts";
 import { SpanFrame } from "../../client/core/debug/spans.ts";
 import { KEY_DEBUG } from "../../client/core/debug/draw.ts";
@@ -16,6 +17,9 @@ import { KEY_HOTBAR } from "../../client/core/ui/hud.ts";
 import { textWidth } from "../../client/core/ui/nodes.ts";
 import { LEVEL_ERROR } from "../../shared/debug.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
+import { TickMeter } from "../../server/admin/meter.ts";
+import { gaugesOf } from "../../server/admin/stats.ts";
+import { serverState } from "../../server/debug.ts";
 import { ReportStore } from "../../server/reports.ts";
 import { fakePort, type FakePort } from "../fixtures/debug-port.ts";
 import { Harness } from "../fixtures/net.ts";
@@ -218,7 +222,7 @@ test("a player can download the debug capture on a narrow screen without reporti
   expect(port.posted).toEqual([]);
   const capture = port.downloads[0]!;
   expect(capture.name).toMatch(/^snark-debug-.*-badc0ffee0-dirty\.zip$/);
-  expect([...capture.fields.keys()]).toEqual(["report", "perf", "log", "events", "net"]);
+  expect([...capture.fields.keys()]).toEqual(["report", "perf", "log", "events", "net", "assets"]);
   expect(capture.fields.get("log")).toContain("page marker");
   expect([...capture.fields.values()].join("")).not.toContain("private server marker");
   expect(capture.pictures.length).toBeGreaterThan(1);
@@ -226,6 +230,134 @@ test("a player can download the debug capture on a narrow screen without reporti
   const report = JSON.parse(capture.fields.get("report")!);
   expect(report.build).toEqual(build);
   expect(report.shots).toHaveLength(capture.pictures.length);
+  // This browser has no timer queries, so the record does not say how the GPU was timed.
+  expect(JSON.parse(capture.fields.get("perf")!).summary.gpu).toEqual({ frames: 0, middle: 0, p95: 0, worst: 0 });
+});
+
+test("three slow frames merge into one lag event, and the capture counts them by cause", async () => {
+  const h = new Harness({}, 1, 60), port = fakePort(), { app, run, late } = client(h, port);
+  app.ui.settings.debug = true;
+  const bar = await barOf(app, run);
+  let pageMs = bar.spans.now();
+  bar.spans.now = () => pageMs;
+  await play(run, 2500);
+  // No pictures, so no slow frame is left out for being beside one.
+  bar.shots!.paused = true;
+  await play(run, 100);
+  // Each slow frame spends 60 ms in the dash, and the frame after it comes 70 ms late.
+  const dash = app["dash"], step = dash.step.bind(dash);
+  let slow = false;
+  dash.step = (f: Parameters<typeof step>[0]) => {
+    if (slow) {
+      slow = false;
+      pageMs += 60;
+      late(70);
+    }
+    step(f);
+  };
+  for (let i = 0; i < 3; i++) {
+    slow = true;
+    await play(run, 100);
+  }
+  const merged = bar.events.list.filter((e) => e.kind === EV_LONG);
+  expect(merged.map((e) => e.count)).toEqual([3]);
+  bar.show(0);
+  await play(run, 50);
+  // The timeline's row shows the count by cause in place of the worst frame's cause alone.
+  const rows = app.ui.frame.nodes.slice(0, app.ui.frame.count).filter((n) => n.key >= KEY_DEBUG).map((n) => n.text);
+  expect(rows.some((t) => /^3× app › .*dash \d+(\.\d)? ms/.test(t))).toBe(true);
+  bar.save("", true);
+  await play(run, 200);
+  const saved = JSON.parse(port.downloads[0]!.fields.get("events")!).events.find((e: { kind: string }) => e.kind === "long frame");
+  expect(saved.count).toBe(3);
+  expect(saved.causes).toEqual([{ slot: expect.stringMatching(/\bdash$/), count: 3, ms: expect.any(Number), frame: expect.any(Number) }]);
+  expect(saved.causes[0].ms).toBeGreaterThan(55);
+  expect(saved.causes[0].frame).toBeGreaterThan(80);
+});
+
+test("asset requests are logged while the bar records with the Assets tab shut, and a capture lists them", async () => {
+  const h = new Harness({}, 1, 60), port = fakePort(), { app, run } = client(h, port);
+  app.ui.settings.debug = true;
+  const bar = await barOf(app, run);
+  await play(run, 500);
+  const r = app.scene!.assets.residency, log = bar.requests!;
+  expect([bar.open, r.log === log, bar.requestLog(r) === log]).toEqual([false, true, true]);
+  // Three requests as the residency reports them: a model level from the network, a texture from disk, a failed level.
+  const texture = r["texBase"] as number, at = app.nowMs, generation = (slot: number): number => (r["generation"] as Uint32Array)[slot]!;
+  const arrival = (slot: number, more: Partial<AssetArrival>): AssetArrival => ({ slot, generation: generation(slot), data: new Uint8Array(4), fail: 0, fetched: 0, cached: 0, memory: 0, disk: 0, ...more });
+  log.asked(r, 0, -1, 0, at - 400);
+  log.came(0, arrival(0, { fetched: 5000, took: 12.5 }), at - 340, false);
+  log.sent(0, at - 320, true);
+  log.asked(r, texture, -1, 1, at - 300);
+  log.came(texture, arrival(texture, { cached: 800, disk: 800 }), at - 290, false);
+  log.asked(r, 1, -1, 0, at - 200);
+  log.came(1, arrival(1, { data: null, fail: 1 }), at - 100, false);
+  bar.save("", true);
+  await play(run, 200);
+  const assets = JSON.parse(port.downloads[0]!.fields.get("assets")!);
+  expect([assets.logged, assets.window.from]).toEqual([3, 0]);
+  expect(assets.requests.map((q: Record<string, unknown>) => [q.for, q.why, q.status, q.from, q.bytes, q.ms, q.doneMs, q.workerMs])).toEqual([
+    ["level", "level", "done", "network", 5000, 60, 80, 12.5], ["texture", "first step", "arrived", "disk", 800, 10, undefined, undefined], ["level", "level", "failed", "", 0, 100, undefined, undefined],
+  ]);
+  expect(assets.requests[0].at).toBe(Math.round(at - 400 - bar.recordingFrom));
+  expect(assets.requests.every((q: { name: string }) => q.name.length > 0)).toBe(true);
+  // Turned off, the bar detaches its log from the residency.
+  app.ui.settings.debug = false;
+  run(100);
+  expect([r.log, bar.requests]).toEqual([null, null]);
+});
+
+test("an admin's local ZIP includes the server's log lines, its tick events and its state", async () => {
+  const h = new Harness({}, 1, 60, { dev: true }), port = fakePort(), { app, run } = client(h, port);
+  // A GPU that is not Apple's answers a timer query per pass.
+  port.gpu = (_mode, out) => ((out[0] = 2), (out[1] = 3), true);
+  run(600);
+  app.session.text("enablecheats");
+  app.ui.settings.debug = true;
+  const bar = await barOf(app, run);
+  await play(run, 1500);
+  expect(app.session.admin).toBe(true);
+  // The server's answer to the bar's poll: one log line, one long tick, and its state.
+  const state = serverState(h.host, new TickMeter(() => gaugesOf(h.host)), h.server.clients.find((c) => c !== null)!, Date.now(), false);
+  state.long = [{ tick: 900, at: port.origin + app.nowMs - 300, ms: 61, late: 2, parts: [], counts: [], gap: [], whose: "own", text: "creatures 55 ms" }];
+  bar.answer({ lines: [{ seq: 1, at: port.origin + app.nowMs - 200, tick: 900, level: LEVEL_ERROR, text: "server log marker" }], next: 2, server: state });
+  await play(run, 100);
+  bar.save("", true);
+  await play(run, 200);
+  expect(port.posted.filter((p) => p.path === "__report")).toEqual([]);
+  const capture = port.downloads[0]!, read = (name: string) => JSON.parse(capture.fields.get(name)!);
+  expect(read("log").lines.filter((l: { source: string }) => l.source === "server").map((l: { text: string }) => l.text)).toEqual(["server log marker"]);
+  expect(read("events").events.filter((e: { kind: string }) => e.kind === "server tick").map((e: { size: number; cause: string }) => [e.size, e.cause])).toEqual([[61, "tick 900, own: creatures 55 ms"]]);
+  const server = read("server");
+  expect(Object.keys(server).sort()).toEqual(["at", "bodies", "connection", "got", "long", "memory", "parts", "survivor", "ticks", "world"]);
+  expect([server.at, server.long.length, server.parts.names.length > 0, server.memory.rss > 0]).toEqual([state.at, 1, true, true]);
+  // `got` is when the bar got the state, inside the capture.
+  expect(server.got).toBeGreaterThan(0);
+  expect(server.got).toBeLessThanOrEqual(read("report").ms);
+  expect(read("perf").summary.gpu).toMatchObject({ middle: 5, timed: "passes" });
+  expect(read("perf").summary.gpu.overReads).toBeUndefined();
+});
+
+test("a capture holds the governor's steps and says an Apple GPU was timed by one whole-frame query", async () => {
+  const h = new Harness({}, 1, 60), port = fakePort(), { app, run } = client(h, port);
+  port.page = () => ({ browser: "test", card: "ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)", format: "rgba", display: 1 });
+  // The whole frame's query reads 25 ms.
+  const modes: number[] = [];
+  port.gpu = (mode, out) => (modes.push(mode), (out[0] = 25), true);
+  app.ui.settings.debug = true;
+  const bar = await barOf(app, run);
+  await play(run, 1000);
+  const stepAt = app.nowMs - 400;
+  app.governor.steps.push({ at: stepAt, level: 1, name: "levels", why: "21 ms a frame" });
+  bar.save("", true);
+  await play(run, 200);
+  const capture = port.downloads[0]!, report = JSON.parse(capture.fields.get("report")!), perf = JSON.parse(capture.fields.get("perf")!);
+  expect(report.governor).toMatchObject({ level: app.governor.level, display: expect.any(Number), paced: 0, moved: 0, clock: expect.stringContaining("frame clock") });
+  // A step's time counts from the capture's start, like the events' times.
+  expect(report.governor.steps).toEqual([{ at: Math.round(stepAt - bar.recordingFrom), level: 1, name: "levels", why: "21 ms a frame" }]);
+  expect(report.governor.steps[0].at).toBeGreaterThan(0);
+  expect(modes.every((m) => m === 1)).toBe(true);
+  expect(perf.summary.gpu).toMatchObject({ middle: 25, timed: "frame", overReads: true, note: expect.stringContaining("not the frame's cost") });
 });
 
 test("a source-only client leaves its build unknown when the server has a sidecar", async () => {
@@ -264,7 +396,7 @@ test("a save arrives in a report store as a capture an agent can read", async ()
     }
     expect(bar.saved).toMatch(/^saved capture 1 \(\d+ pictures\)$/);
     const folder = join(dir, "0001"), files = readdirSync(folder);
-    expect(files).toEqual(expect.arrayContaining(["report.md", "report.json", "perf.json", "events.json", "log.json", "net.json", "server.json", "shot-01.jpg"]));
+    expect(files).toEqual(expect.arrayContaining(["report.md", "report.json", "perf.json", "events.json", "log.json", "net.json", "assets.json", "server.json", "shot-01.jpg"]));
     const report = JSON.parse(readFileSync(join(folder, "report.json"), "utf8"));
     expect([report.kind, report.text[0].line, report.shots.at(-1).w]).toEqual(["capture", "the kerb floats here", 1280]);
     expect(report.shots.length).toBe(files.filter((f) => /^shot-\d+\.jpg$/.test(f)).length);
@@ -367,10 +499,10 @@ test("one hitch tells one story: on the timeline, in the Frame tab, in its pictu
     const names = perf.spans.names as string[], slowest = perf.spans.slowest[0];
     expect(slowest.ms[names.indexOf("dash")]).toBeGreaterThan(55);
     expect(Math.abs(slowest.at - report.chosen.at)).toBeLessThan(100);
-    // Each record says what part of the capture it holds; the slots' ring holds less than the capture.
+    // Each record says what part of the capture it holds; the frame ring and the span ring both hold all 36 s of this one.
     expect(perf.window).toEqual({ from: expect.any(Number), to: report.ms });
     expect(perf.window.from).toBeLessThan(100);
-    expect(perf.spans.from).toBeGreaterThan(0);
+    expect(perf.spans.from).toBeLessThan(100);
     expect(events.window).toEqual({ from: 0, to: report.ms });
     // The socket's whole seconds lie inside the capture, and its rates are over them.
     expect(net.window.to - net.window.from).toBe(net.seconds * 1000);

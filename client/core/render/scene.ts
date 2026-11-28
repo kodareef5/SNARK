@@ -14,6 +14,7 @@ import { remoteVehiclePose } from "../vehicle-view.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { TICK_RATE, type MapDims } from "../../../shared/coords.ts";
 import { Assets } from "../assets/assets.ts";
+import { SAFE_SHARE } from "../memory-check.ts";
 import type { AssetPort } from "../assets/port.ts";
 import type { Manifest } from "../../../shared/pack/manifest.ts";
 import type { Pack } from "../../../shared/pack/pack.ts";
@@ -774,6 +775,7 @@ export class Scene {
     this.probe = probe;
     if (probe) ["begin", "update", "draw", "order", "close"].forEach((name, k) => (this.spans[k] = probe.slot(name, parent)));
     this.hooks = probe ? probe.walk(this.passes, this.spans[1]!, this.spans[2]!) : walk(this.passes.map((r) => r[1]));
+    this.waters.time(probe, probe ? probe.slot("waters", this.spans[2]!) : -1);
   }
 
   /** While the build is timed: its span `k` ran from `from` until now. Returns now, or 0 untimed. */
@@ -871,6 +873,8 @@ export class Scene {
     // The frame's count, from which the next frame's crowns near take their squeeze.
     this.budget.end(this.now, p.triangles, p.drawCount);
     this.assets.end(p, loadTime);
+    p.gpuBytes = this.assets.residency.ledger + this.assets.residency.reserved;
+    p.gpuSafeBytes = this.assets.gpuBudget * SAFE_SHARE;
     this.lap(4, at);
     return p;
   }

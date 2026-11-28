@@ -842,6 +842,9 @@ vec3 heatShown(vec3 light) {
   return display(vec3(h) / max(fGrade.rgb, vec3(0.001)));
 }
 vec3 shown(vec3 light, vec3 rel) {
+#ifdef PROBE_NO_SHOWN
+  return light * fSunColor.w;
+#endif
   if (fOptic.x > 1.5) return heatShown(light);
   if (fHaze.z >= 0.0) return display(hazed(light, rel) * fSunColor.w);
   float fog = clamp((length(rel) - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0);

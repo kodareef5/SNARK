@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { CHECK_MS_GROWING, CHECK_MS_STEADY, NEW_HIGH, memoryCheckDue } from "../../client/core/memory-check.ts";
 
-// A query of the card waits for every command before it, which on a busy card is frames of work. The shell has no tests
-// of its own (client/shell is the browser's), so this holds its text to the rule: in a frame it asks the card nothing
-// but whether a fence has passed, and for an error only once one has (gl.ts `draw`).
-test("the shell asks the card no question in a frame that would wait for it, but for an error once a fence has passed", () => {
+// A GPU query blocks until the GPU has finished its queue: 30 to 60 ms on a busy GPU. Tests cannot import client/shell,
+// so this reads gl.ts as text and checks that a frame makes no blocking call except the one out-of-memory check.
+test("gl.ts makes no blocking GPU call in a frame except the one memory check", () => {
   const text = readFileSync(join(import.meta.dir, "../../client/shell/gl.ts"), "utf8");
   const init = text.slice(text.indexOf("  init(): void {"), text.indexOf("\n  }\n", text.indexOf("  init(): void {")));
   const rest = text.replace(init, "");
@@ -14,5 +14,35 @@ test("the shell asks the card no question in a frame that would wait for it, but
   expect(count(rest, /\bgl\.getParameter\(|this\.gl\.getParameter\(/g)).toBe(0);
   expect(count(text, /\bgetError\(\)/g)).toBe(1);
   expect(text).toMatch(/const error = asked \? gl\.getError\(\) : gl\.NO_ERROR;/);
-  expect(text).toMatch(/const asked = \(caught && this\.askFrame === this\.serial - 1\)/);
+  expect(text).toMatch(/const asked = memoryCheckDue\(caught && this\.askFrame === this\.serial - 1, /);
+});
+
+const MB = 1 << 20;
+/** Half of tier high's 1536 MB budget. */
+const SAFE = 768 * MB;
+
+test("memory check: runs at once when the GPU is idle, never with nothing uploaded", () => {
+  expect(memoryCheckDue(true, 0, 100 * MB, 100 * MB, SAFE)).toBe(true);
+  expect(memoryCheckDue(false, -1, 900 * MB, 0, SAFE)).toBe(false);
+});
+
+test("memory check: a busy GPU under half the tier's budget is never checked on a timer", () => {
+  // Loading a city: use at a new high every few seconds, nothing checked yet.
+  for (const used of [60 * MB, 300 * MB, SAFE]) expect(memoryCheckDue(false, CHECK_MS_STEADY * 10, used, 0, SAFE)).toBe(false);
+});
+
+test("memory check: busy GPU over half the budget with use at a new high checks after 5 s", () => {
+  const checked = 800 * MB, used = checked * NEW_HIGH + MB;
+  expect(memoryCheckDue(false, CHECK_MS_GROWING - 1, used, checked, SAFE)).toBe(false);
+  expect(memoryCheckDue(false, CHECK_MS_GROWING, used, checked, SAFE)).toBe(true);
+  // Nothing has passed a check yet: any use over the safe share is a new high.
+  expect(memoryCheckDue(false, CHECK_MS_GROWING, SAFE + MB, 0, SAFE)).toBe(true);
+});
+
+test("memory check: busy GPU over half the budget with use under an earlier high checks after 60 s", () => {
+  const checked = 1000 * MB;
+  for (const used of [checked * 0.9, checked, checked * NEW_HIGH]) {
+    expect(memoryCheckDue(false, CHECK_MS_GROWING * 4, used, checked, SAFE)).toBe(false);
+    expect(memoryCheckDue(false, CHECK_MS_STEADY, used, checked, SAFE)).toBe(true);
+  }
 });

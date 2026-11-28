@@ -857,6 +857,10 @@ export class FramePacket {
   /** The same for textures. */
   readonly texUploads: TextureUpload[] = [];
   readonly texDrops: number[] = [];
+  /** GPU memory in use after this frame's uploads, by our own count: assets plus what is reserved (residency.ts). */
+  gpuBytes = 0;
+  /** GPU memory use under which a busy GPU is not checked for out-of-memory (memory-check.ts SAFE_SHARE of the tier's budget). */
+  gpuSafeBytes = 0;
   /** Draws left out because no level of their mesh was to be had. */
   skipped = 0;
   /** Things left out because the frame was full: draws, terrain and water tiles, beams, bodies and loose things. */
