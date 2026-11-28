@@ -10,8 +10,9 @@ import { BOX_SELF, CHOOSE_ARRIVED, CHOOSE_DIED, CMD_CLOSE, CMD_MOVE, CMD_SELECT,
 import { BTN_BRAKE, BTN_CROUCH, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, BTN_USE, MF_NO_JUMP, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_SWIM, STAMINA_UNITS, stanceEye, type MoveParams } from "../shared/sim/character.ts";
 import { CHUNK_SIZE } from "../shared/coords.ts";
 import { autopilot } from "../shared/sim/autopilot.ts";
-import type { HelicopterInput } from "../shared/sim/helicopter.ts";
+import type { HelicopterInput, HelicopterWorld } from "../shared/sim/helicopter.ts";
 import type { RotorVehicleDefinition } from "../shared/sim/vehicle.ts";
+import { helicopterAirspace, helicopterWorld } from "../shared/world/helicopter.ts";
 import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
 import { LayeredFinder } from "../shared/world/layers.ts";
 import { vehiclePoint } from "../shared/sim/vehicle-frame.ts";
@@ -148,6 +149,10 @@ const LAND_UP = 10;
 const CAR_WALKER = { radius: 1.3, height: 1.5, slopeCos: 0.85, stepUp: 0.25 };
 /** Metres a second a car keeps to on a straight. */
 const CAR_SPEED = 10;
+/** Metres from the place within which a ridden creature walks. */
+const RIDE_WALK = 10;
+/** Metres a helicopter sets down from any other vehicle, its rotor's sweep and the other's length. */
+const PAD_ROOM = 10;
 /** After a shot is pressed or loosed, it waits this long for the body to show it before doing more. */
 const SHOT_MS = 250;
 
@@ -240,6 +245,12 @@ export class Controller {
   /** Flying a helicopter: the autopilot's order, and how much of a key press each of yaw and climb has saved up. */
   private readonly heli: HelicopterInput = { right: 0, forward: 0, yaw: 0, climb: 0, brake: false, cruise: false, direct: false, pilot: true };
   private readonly duty = [0, 0];
+  /** Where the helicopter sets down: x, z and the height of the ground there. */
+  private readonly pad = [0, 0, 0];
+  private land: HelicopterWorld | null = null;
+  /** The flight under way, by when its task began, and the height it set off from. */
+  private flight = -1;
+  private liftFrom = 0;
   // Gathering.
   private readonly had = new Map<number, number>();
   private carried = 0;
@@ -649,7 +660,10 @@ export class Controller {
     if (Math.abs(off) < ALIGNED) {
       this.moveZ = 1;
       this.pushed += dt * 1000;
-      if (this.sprint && b.stamina > 0.3 * b.staminaMax * STAMINA_UNITS && (b.mflags & (MF_NO_SPRINT | MF_WINDED)) === 0) this.buttons |= BTN_SPRINT;
+      // A running mount turns too wide to stop on a point: the last metres are walked.
+      const t = this.task;
+      const last = s.driving >= 0 && t !== null && Math.hypot(t.gx - b.x, t.gz - b.z) < RIDE_WALK;
+      if (this.sprint && !last && b.stamina > 0.3 * b.staminaMax * STAMINA_UNITS && (b.mflags & (MF_NO_SPRINT | MF_WINDED)) === 0) this.buttons |= BTN_SPRINT;
     }
   }
 
@@ -914,36 +928,84 @@ export class Controller {
   private pilot(now: number, t: Task): void {
     const s = this.session;
     const b = s.own;
-    const p = (s.registry.vehicle[s.bodyKind] as RotorVehicleDefinition).spec;
+    const def = s.registry.vehicle[s.bodyKind] as RotorVehicleDefinition;
+    const p = def.spec;
     if (now - t.began > FLIGHT_MS) return this.end({ state: "blocked", reason: "five minutes have passed: go_to again from here" });
     if (b.fuel <= 0) return this.end({ state: "blocked", reason: "the helicopter is out of fuel" });
+    if (b.vehicleRotorCondition < 0.05) return this.end({ state: "blocked", reason: "its rotor is broken: get out and vehicle repair it" });
+    if (this.flight !== t.began) {
+      this.flight = t.began;
+      this.liftFrom = b.y;
+    }
+    if (t.step === 0 && now - t.began > 15000 && b.y < this.liftFrom + 1) return this.end({ state: "blocked", reason: `it does not lift off: its rotor is at ${Math.round(b.vehicleRotorCondition * 100)}% and its engine at ${Math.round(b.vehicleEngineCondition * 100)}%; get out and vehicle repair it` });
     const dx = t.gx - b.x;
     const dz = t.gz - b.z;
     const flat = Math.hypot(dx, dz);
     const speed = Math.hypot(b.vx, b.vz);
     const below = this.groundTop(t.gx, t.gz);
-    if (t.step === 2 && b.grounded && now - t.since > 1000) return this.end({ state: "done", landed: true });
+    // Down: the client's prediction may not say grounded, so standing still at the ground's height counts too.
+    const down = b.grounded || (Math.abs(b.y - this.pad[2]!) < 0.4 && speed < 0.3 && Math.abs(b.vy) < 0.3);
+    if (t.step === 2 && down && now - t.since > 1500) return this.end({ state: "done", landed: true });
     if (t.step === 0 && !b.grounded && flat < Math.max(4, t.stop) && speed < 1.5) {
       if (!t.land) {
         this.hover = true;
         return this.end({ state: "done", hovering: true });
       }
-      if (below < this.session.world!.hf.waterAt(t.gx, t.gz) + 0.3) return this.end({ state: "blocked", reason: "there is water under it: go_to dry ground to set down" });
+      if (!this.padNear(t.gx, t.gz, b.y, b.vehicleYaw, def)) return this.end({ state: "blocked", reason: "there is nowhere level and dry to set down within 20 m of there" });
+      t.gx = this.pad[0]!;
+      t.gz = this.pad[1]!;
+      t.stood = true;
       t.step = 2;
       t.since = now;
     }
     const heading = flat > 0.5 ? Math.atan2(dx, dz) : b.vehicleYaw;
     const clear = Math.max(this.floorAhead(b.x, b.z, heading, Math.max(40, 4 * speed)), below);
-    const y = t.step === 2 ? below - 1 : flat < 40 ? Math.max(below + LAND_UP, clear + 6) : clear + CRUISE_UP;
+    // Coming down only once over the place, so that it does not drift onto what stands beside it.
+    const y = t.step === 2 ? (flat > 1.5 ? b.y : this.pad[2]! - 1) : flat < 40 ? Math.max(below + LAND_UP, clear + 6) : clear + CRUISE_UP;
     const h = this.heli;
-    autopilot(b, p, { x: t.gx, y, z: t.gz, yaw: b.vehicleYaw, vx: 0, vz: 0, speed: p.maxForward * p.cruiseMultiplier, precise: flat < 40 }, h);
-    // Up off the ground before it leans.
-    if (t.step !== 2 && b.y < this.groundTop(b.x, b.z) + 4) h.forward = h.right = 0;
+    // Below what stands ahead it holds where it is and climbs: it goes on once clear of it.
+    const low = t.step !== 2 && b.y < Math.max(this.groundTop(b.x, b.z) + 4, clear + 3);
+    autopilot(b, p, { x: low ? b.x : t.gx, y, z: low ? b.z : t.gz, yaw: b.vehicleYaw, vx: 0, vz: 0, speed: p.maxForward * p.cruiseMultiplier, precise: low || flat < 40 }, h);
+    if (b.grounded) h.forward = h.right = 0;
     this.moveX = h.right;
     this.moveZ = h.forward;
     this.held(h.yaw, BTN_PRIMARY, BTN_SECONDARY, 0);
     this.held(h.climb, BTN_JUMP, BTN_CROUCH, 1);
     if (h.cruise) this.buttons |= BTN_SPRINT;
+  }
+
+  /**
+   * Finds, nearest (x, z) within 20 m, where a helicopter's skids stand level on something solid and dry, and the whole of it,
+   * rotor and all, meets nothing on the way down there, into `pad`.
+   */
+  private padNear(x: number, z: number, from: number, yaw: number, def: RotorVehicleDefinition): boolean {
+    const w = this.session.world!;
+    const p = def.spec;
+    const land = (this.land ??= helicopterWorld(w));
+    for (let r = 0; r <= 20; r += 4) {
+      for (let k = 0; k < (r === 0 ? 1 : 16); k++) {
+        const px = x + Math.sin((k * TAU) / 16) * r;
+        const pz = z + Math.cos((k * TAU) / 16) * r;
+        const under = land.support(px, from, pz, yaw, from + 100, p);
+        if (!under || under.y < w.hf.waterAt(px, pz) + 0.2 || this.byVehicle(px, pz, PAD_ROOM)) continue;
+        let clear = true;
+        for (let up = 0.3; clear && up < from - under.y; up += 3) clear = helicopterAirspace(w, px, under.y + up, pz, yaw, def);
+        if (!clear) continue;
+        this.pad[0] = px;
+        this.pad[1] = pz;
+        this.pad[2] = under.y;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Whether another vehicle in view stands within `room` metres of (x, z): the map's shapes do not hold them. */
+  private byVehicle(x: number, z: number, room: number): boolean {
+    const s = this.session;
+    const r = this.remote;
+    for (let i = 0; i < r.count; i++) if (r.id[i] !== s.driving && s.registry.vehicle[r.kind[i]!] && Math.hypot(r.x[i]! - x, r.z[i]! - z) < room) return true;
+    return false;
   }
 
   /** A share from -1 to 1 as a key held that share of the ticks: `up` for one over 0, `down` for one under. */

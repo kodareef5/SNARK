@@ -393,7 +393,8 @@ export class Agent implements ToolHost {
     if (on < 0) return {};
     const r = this.remote;
     const spec = s.driving >= 0 ? s.registry.vehicle[s.bodyKind]?.spec : undefined;
-    const fuel = spec ? { fuel: `${s.own.fuel.toFixed(1)} of ${spec.fuelCapacity}` } : {};
+    const rotor = s.registry.vehicle[s.bodyKind]?.movement === "rotor";
+    const fuel = spec ? { fuel: `${s.own.fuel.toFixed(1)} of ${spec.fuelCapacity}`, engine: `${Math.round(s.own.vehicleEngineCondition * 100)}%`, ...(rotor ? { rotor: `${Math.round(s.own.vehicleRotorCondition * 100)}%` } : {}) } : {};
     for (let i = 0; i < r.count; i++) if (r.id[i] === on) return { riding: `${r.name[i] || this.nameOf(r.kind[i]!)} (e${on})`, steering: s.driving >= 0, ...fuel };
     return { riding: s.driving >= 0 ? `${this.nameOf(s.bodyKind)} (e${on})` : `e${on}`, steering: s.driving >= 0, ...fuel };
   }
