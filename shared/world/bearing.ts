@@ -203,6 +203,14 @@ export function gather(buildings: Buildings, handles: readonly number[], structs
         // what else of it is off the frame rides too: a porch on its own posts.
         const [mu, mv] = [Math.round(pu), Math.round(pv)];
         const off = mu < 0 || mv < 0 || mu > mostU || mv > mostV;
+        const y = rowsOf.y[slot]! - frame.base;
+        const carries = carrier(reg, structs, mapKind);
+        // A slab lies at the level its top is at. Any other piece stands on its storey's floor, as its layout had it: a
+        // balcony's module hangs below its floor, and its foot would say the storey under. A slab that lies over no
+        // tile's middle rides as a wall does.
+        const level = fam === SLAB ? Math.round((y + structs.top[mapKind]!) / STOREY) : storey;
+        // On the ground off the frame a slab, or what carries nothing, stands and holds nothing up: it is not judged.
+        if (off && level <= 0 && (!carries || fam === SLAB)) continue;
         if (off) {
           u0 = u1 = 2 * Math.min(cols - 1, Math.max(0, Math.floor(pu / 2))) + 1;
           v0 = v1 = 2 * Math.min(rows - 1, Math.max(0, Math.floor(pv / 2))) + 1;
@@ -211,12 +219,10 @@ export function gather(buildings: Buildings, handles: readonly number[], structs
         out.u1[k] = u1 > mostU ? mostU : u1;
         out.v0[k] = v0 < 0 ? 0 : v0;
         out.v1[k] = v1 > mostV ? mostV : v1;
-        const y = rowsOf.y[slot]! - frame.base;
         const height = Math.round((structs.top[mapKind]! - structs.low[mapKind]!) / STOREY);
         out.tall[k] = height < 1 ? 1 : height > 255 ? 255 : height;
         const form = kind === 0 ? 0 : reg.breakSet[kind] !== 0 ? reg.breakForm[kind]! : 0;
         let bits = out.bits[k]!;
-        const carries = carrier(reg, structs, mapKind);
         const ghost = going !== null && going.has(out.ref[k]!);
         if (ghost) bits |= BIT_GHOST;
         else if (carries && carrying(reg, kind)) bits |= BIT_CARRIES;
@@ -228,16 +234,7 @@ export function gather(buildings: Buildings, handles: readonly number[], structs
         if (form === FORM_HEAP) bits |= BIT_HEAP;
         if (off) bits |= BIT_OFF;
         out.bits[k] = bits;
-        // A slab lies at the level its top is at. Any other piece stands on its storey's floor, as its layout had it: a
-        // balcony's module hangs below its floor, and its foot would say the storey under. A slab that lies over no
-        // tile's middle rides as a wall does.
-        const level = fam === SLAB ? Math.round((y + structs.top[mapKind]!) / STOREY) : storey;
         out.level[k] = level < 0 ? 0 : level > 255 ? 255 : level;
-        // On the ground off the frame a slab, or what carries nothing, stands and holds nothing up: it is not judged.
-        if (off && out.level[k] === 0 && (!carries || fam === SLAB)) {
-          out.bits[k] = bits & ~BIT_OFF;
-          continue;
-        }
         // What is off the frame carries what rides with it, not a storey.
         if (!off && carries && fam !== SLAB && fam !== BEAM && (bits & BIT_FOOTED) !== 0) {
           const metres = 2 * (hx > hz ? hx : hz);
