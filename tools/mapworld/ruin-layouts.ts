@@ -1,10 +1,11 @@
 import { hash3 } from "./raster.ts";
 import { BREAK_AT, FACADE_AT, MONITOR_ROOF, RUIN_SHAPES, flatRoof, pitchFinish, type FacadeModule, type RuinFinish, type RuinShape } from "../../content/ruins.ts";
 import { crownOf } from "./ruin-crowns.ts";
-import { Mason, remains, SIDES, tileKey, tilesOf, type Tile } from "./ruin-geometry.ts";
+import { inRing, Mason, remains, SIDES, tileKey, tilesOf, type Tile } from "./ruin-geometry.ts";
 import type { Composition, Round, Rule, Vocabulary } from "./ruin-vocabulary.ts";
 
-export interface LayoutOptions { seed: number; playable: number; detail: number; coreU?: number; }
+/** `corner`, in the frame's metres, is where every stack of one building fails from; `crown` false leaves a stack no tower's top. */
+export interface LayoutOptions { seed: number; playable: number; detail: number; coreU?: number; corner?: readonly [number, number]; crown?: boolean; }
 type Op = Composition["operations"][number];
 const has = (tiles: Set<string>, t: Tile, dx: number, dz: number): boolean => tiles.has(tileKey(t.i + dx, t.j + dz));
 
@@ -44,9 +45,7 @@ export function stack(m: Mason, tiles: Tile[], bay: number, height: number, rule
   const mode = rule.collapse ?? "shear";
   const minU = Math.min(...tiles.map((t) => t.u)); const maxU = Math.max(...tiles.map((t) => t.u));
   const minV = Math.min(...tiles.map((t) => t.v)); const maxV = Math.max(...tiles.map((t) => t.v));
-  const wind = rule.event?.travel;
-  const cornerU = wind ? (wind[0] * m.frame.c - wind[1] * m.frame.s > 0 ? minU : maxU) : hash3(opts.seed, 7, 0) % 2 === 0 ? maxU : minU;
-  const cornerV = wind ? (wind[0] * m.frame.s + wind[1] * m.frame.c > 0 ? minV : maxV) : hash3(opts.seed, 7, 1) % 2 === 0 ? maxV : minV;
+  const [cornerU, cornerV] = opts.corner ?? failureCorner(m, tiles, rule, opts.seed);
   const radius = Math.max(bay * 1.1, Math.min(maxU - minU + bay, maxV - minV + bay) * (rule.damage?.radius ?? .44));
   const tops = new Map<string, number>(); const damaged = new Set<Tile>();
   for (const t of tiles) {
@@ -67,7 +66,7 @@ export function stack(m: Mason, tiles: Tile[], bay: number, height: number, rule
   const kept = new Map([...damaged].map((t) => [t, tops.get(tileKey(t.i, t.j))!]));
   // A tower's top, to read from a kilometre (ruin-crowns.ts): torn, ragged round a core left standing, a third of it set
   // back, a plant floor, or a screen with a notch broken out of it. Above the refuge's storey nothing is walked.
-  const crown = floors >= 12 && bay === 8 && opts.detail < 2 ? crownOf({ tiles, bay, floors, playable, cores, escape, safe, damaged, tops, lost: mode === "lost-top", seed: opts.seed, corner: [cornerU, cornerV], shell: form.shell }) : null;
+  const crown = floors >= 12 && bay === 8 && opts.detail < 2 && opts.crown !== false ? crownOf({ tiles, bay, floors, playable, cores, escape, safe, damaged, tops, lost: mode === "lost-top", seed: opts.seed, corner: [cornerU, cornerV], shell: form.shell }) : null;
   const torn = crown?.torn ?? new Set<Tile>();
   const broke = crown?.kind === "torn" || crown?.kind === "ragged";
   // A lower tall building's top by its kind: a storey or two set back from its edges, a lift overrun and stair head over
@@ -476,6 +475,36 @@ export function stack(m: Mason, tiles: Tile[], bay: number, height: number, rule
   m.at(null);
 }
 
+/** The corner a building fails from: the one the surge reaches first, or by its seed where none came. */
+export function failureCorner(m: Mason, tiles: readonly Tile[], rule: Rule, seed: number): [number, number] {
+  const us = tiles.map((t) => t.u), vs = tiles.map((t) => t.v);
+  const [minU, maxU, minV, maxV] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
+  const wind = rule.event?.travel;
+  return [wind ? (wind[0] * m.frame.c - wind[1] * m.frame.s > 0 ? minU : maxU) : hash3(seed, 7, 0) % 2 === 0 ? maxU : minU,
+    wind ? (wind[0] * m.frame.s + wind[1] * m.frame.c > 0 ? minV : maxV) : hash3(seed, 7, 1) % 2 === 0 ? maxV : minV];
+}
+
+/**
+ * A building whose parts stand at heights of their own (rule.parts): each tile at the tallest part over its middle, the
+ * rest at its own height or, where that is unknown, two storeys. Each height is one stack, all failing from one corner,
+ * and only the tallest wears a tower's top; a lost top is the tallest's alone.
+ */
+export function parted(m: Mason, tiles: Tile[], bay: number, rule: Rule, opts: LayoutOptions, openHall = false): void {
+  const parts = [...rule.parts!].sort((a, b) => b.height - a.height);
+  const byHeight = new Map<number, Tile[]>();
+  for (const t of tiles) {
+    const h = parts.find((part) => inRing(t.u, t.v, part.ring))?.height ?? rule.rest ?? 8;
+    byHeight.set(h, [...(byHeight.get(h) ?? []), t]);
+  }
+  const corner = opts.corner ?? failureCorner(m, tiles, rule, opts.seed);
+  const heights = [...byHeight.keys()].sort((a, b) => b - a);
+  for (const h of heights) {
+    const top = h === heights[0];
+    const own = top || rule.collapse !== "lost-top" ? rule : { ...rule, collapse: "shear", damage: undefined };
+    stack(m, byHeight.get(h)!, bay, h, own, { ...opts, corner, crown: top }, 0, openHall);
+  }
+}
+
 /**
  * Lowers the failed bays of `damaged` whose roofs nothing of theirs holds up, hanging or burnt ones, until a bay beside
  * each holds its roof's edge: a whole bay as tall or taller, or a failed one at its height held in turn. Each group of
@@ -635,6 +664,9 @@ function collapse(m: Mason, t: Tile, mode: string, height: number, rule: Rule, o
 
 export function tower(m: Mason, tiles: Tile[], rule: Rule, opts: LayoutOptions, twins = false): void {
   const bay = 8;
+  // Parts of the tower drawn at their own heights are its bodies, and a tower in its own outline fills it.
+  if (rule.parts?.length) { parted(m, tiles, bay, rule, opts); return; }
+  if (rule.whole) { stack(m, tiles, bay, rule.height, rule, opts); return; }
   const limit = opts.detail === 3 ? 24 : 40;
   const podium = tiles.length > 45 && opts.detail < 3 ? 8 : 0;
   const width = Math.min(limit, m.frame.width * .7); const depth = Math.min(limit, m.frame.depth * .7);
@@ -761,7 +793,8 @@ export function layout(m: Mason, rule: Rule, opts: LayoutOptions, special?: stri
     return;
   }
   const hall = ["shed", "hall", "theatre", "service", "marina"].includes(rule.recipe);
-  stack(m, tiles, bay, rule.height, rule, opts, 0, hall);
+  if (rule.parts?.length) parted(m, tiles, bay, rule, opts, hall);
+  else stack(m, tiles, bay, rule.height, rule, opts, 0, hall);
   if (["service", "civic", "school", "hospital", "shop"].includes(rule.recipe) && !rule.form?.facade) {
     const front = tiles.filter((t) => t.j === Math.min(...tiles.map((a) => a.j)));
     for (const t of front) { m.at(t); m.put(bay === 8 ? "trim8" : "trim4", t.u, 3.2, t.v - bay / 2, rule.finish); }
@@ -912,7 +945,7 @@ function compose(m: Mason, tiles: Tile[], rule: Rule, opts: LayoutOptions, compo
   for (const op of composition.operations) {
     const selected = tiles.filter((t) => (!op.rect || inRect(t, op.rect)) && (!op.exclude || !inRect(t, op.exclude)));
     if (op.op === "stack") stack(m, selected, 8, heightOf(op), { ...rule, form: op.form ?? rule.form, feature: op.feature ?? rule.feature }, { ...opts, playable: op.playable ?? opts.playable, coreU: op.coreU }, 0, op.hall);
-    if (op.op === "tower") tower(m, tiles, rule, opts);
+    if (op.op === "tower") tower(m, tiles, { ...rule, parts: undefined, whole: undefined }, opts);
     if (op.op === "arena") arena(m, tiles, rule, opts);
     if (op.op === "parts" || op.op === "front") {
       const front = op.op === "front" ? Math.min(...tiles.map((t) => t.v)) - 4 : 0;

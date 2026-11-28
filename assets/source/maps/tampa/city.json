@@ -144,7 +144,7 @@
   "height_units": "feet",
   "ruins": {
     "budgets": {
-      "maxHeight": 208
+      "maxHeight": 192
     }
   }
 }

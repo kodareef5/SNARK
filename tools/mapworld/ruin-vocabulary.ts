@@ -28,7 +28,7 @@ export interface Facade { ground: RuinShape; floor: RuinShape; top: RuinShape; g
  */
 export interface Assembly { role: string; clearance?: string; passage?: [number, number][]; kerb?: number; parts: [RuinShape | "car", number, number, number, RuinFinish | "finish" | string, number?][]; }
 export interface Damage { radius: number; retain: number; layers: number; plates?: RuinShape[]; front?: RuinShape; }
-interface Choice { id: string; when: { kind?: string[]; recipe?: string[]; district?: string[]; name?: string; areaAbove?: number; areaBelow?: number; heightAbove?: number; heightBelow?: number; waterBelow?: number; waterAbove?: number; builtBefore?: number; neighboursAbove?: number; trades?: string[] }; form?: string; finish?: RuinFinish; collapse?: string[]; }
+interface Choice { id: string; when: { kind?: string[]; recipe?: string[]; district?: string[]; name?: string; areaAbove?: number; areaBelow?: number; heightAbove?: number; heightBelow?: number; waterBelow?: number; waterAbove?: number; builtBefore?: number; neighboursAbove?: number; trades?: string[] }; form?: string; finish?: RuinFinish; }
 export interface Composition { operations: ({ op: "stack" | "parts" | "front" | "ribs" | "tower" | "arena" | "portal" | "ring" | "dome" | "pyramid" | "wheel" | "vault" | "lattice" | "orb"; rect?: number[]; exclude?: number[]; height?: number | null; offset?: number; feature?: string; form?: Form; playable?: number; coreU?: number; hall?: boolean; fromTop?: boolean; parts?: Assembly["parts"]; finish?: RuinFinish; rear?: boolean; width?: number } & Round)[]; }
 /**
  * A ring of pieces round a centre, or a dome of such rings: in the footprint's metres, from the ground's height. `radii`
@@ -43,7 +43,8 @@ export interface Round { at?: [number, number]; radius?: number; radii?: [number
 export interface Vocabulary {
   circulation: { ordinary: number; tower: number; tall: number; towerAbove: number; tallAbove: number };
   sightlines?: { place: string; from: [number, number]; length: number; width: number }[];
-  event: { travel: [number, number]; reach: number; near: number; far: number; inland: number; shelter: number; cell: number; bands: { below: number; modes: string[] }[] };
+  /** `tall`: a building over `above` metres hangs where it fails, and loses its top where its exposure is over `lostTopOver`. */
+  event: { travel: [number, number]; reach: number; near: number; far: number; inland: number; shelter: number; cell: number; bands: { below: number; modes: string[] }[]; tall: { above: number; lostTopOver: number } };
   growth: { zones: Record<string, { bare?: number; kinds?: Record<string, number> }>; roofChance: number; lowAroundPlace: Record<string, number>; canopy: Record<string, [number, number]>; canopyBase: Record<string, number> };
   frontage: { gap: number; angle: number };
   interiors: Record<string, { divider: RuinShape | null; back: RuinShape | null; parts: Assembly["parts"] }>;
@@ -70,8 +71,12 @@ export interface Vocabulary {
  * it from the shared rules, and a city's `rules.json` turns it off with `"street": {"walks": {"bent": false}}`.
  */
 export interface Walks { classes: string[]; width: number; gutterEvery: number; flat: number; fromJunction: number; boxEvery: number; returns?: ReturnRules; bent?: BentRules | false }
+/** A part of a building at a height of its own (labels' parts): its outline in the frame's metres once ruins.ts sets it there. */
+export interface RulePart { ring: [number, number][]; height: number }
 export interface Rule {
   event?: { travel: [number, number]; exposure: number; shelter: number };
+  /** Its parts at their own heights and the rest of it at `rest` (unknown where unset); `whole` where its tower is its whole outline. */
+  parts?: RulePart[]; rest?: number; whole?: boolean;
   party?: number[];
   roofGrowth?: number;
   recipe: string; /** The building's own draw for its roof (content/ruins.ts pitchFinish). */ roofDraw?: number; height: number; finish: RuinFinish; feature: string; holes: number; wall: number; bay: number;
@@ -133,8 +138,14 @@ export function ruleFor(f: Footprint, v: Vocabulary, facts: Facts, context = { w
   const style = v.styles.find((s) => new RegExp(s.match, "i").test(p?.style ?? ""));
   if (style) apply(style, `style: ${style.match}`);
   if (!style && d.lowRiseFeature && facts.height <= (d.lowRiseBelow ?? 24)) feature = d.lowRiseFeature;
-  let height = name === "park" ? 0 : Math.min(v.budgets.maxHeight, Math.max(4, Math.floor(facts.height * retain / 4) * 4));
-  let formName = "fabric"; let collapse = "shear";
+  // What a height stands once its fall retains its share, in whole storeys; past the city's tallest the build stops.
+  const standing = (h: number, round = Math.floor): number => {
+    const kept = Math.max(4, round(h * retain / 4) * 4);
+    if (kept > v.budgets.maxHeight) throw new Error(`${facts.label.name ?? `footprint ${f.building.row}`} would stand ${kept} m, over budgets.maxHeight ${v.budgets.maxHeight}: raise ruins.budgets.maxHeight in its city.json or correct it in heights.json`);
+    return kept;
+  };
+  let height = name === "park" ? 0 : standing(facts.height);
+  let formName = "fabric";
   for (const choice of v.choices ?? []) {
     const w = choice.when;
     if (w.kind && !w.kind.includes(facts.kind) || w.recipe && !w.recipe.includes(name) || w.district && !w.district.includes(f.district?.name ?? "")) continue;
@@ -146,7 +157,6 @@ export function ruleFor(f: Footprint, v: Vocabulary, facts: Facts, context = { w
     if (w.trades && !w.trades.some((trade) => Object.keys(facts.label.uses ?? {}).some((use) => use.includes(trade)))) continue;
     if (choice.form) formName = choice.form;
     if (choice.finish) finish = choice.finish;
-    if (choice.collapse) collapse = choice.collapse[Math.floor(rand3(seed, v.seed, 91) * choice.collapse.length)]!;
     matched.push(choice.id);
   }
   // Some buildings of a painted finish wear one the page makes from a recipe in its colour (content/ruins.ts MADE_FINISHES).
@@ -155,7 +165,11 @@ export function ruleFor(f: Footprint, v: Vocabulary, facts: Facts, context = { w
   finish = madeFinish(finish as RuinFinish, name, Math.max(1, Math.round(facts.height / 4)), rand3(seed, v.seed, 77), rand3(seed, v.seed, 78));
   if (finish !== painted) matched.push(`made: ${finish}`);
   // A shop's storeys are rounded, not cut short: a 7 m frontage is a shop with rooms above.
-  if (v.forms?.[formName]?.facade?.ground === "zstore") height = Math.min(v.budgets.maxHeight, Math.max(4, Math.round(facts.height * retain / 4) * 4));
-  return { recipe: name, roofDraw: rand3(seed, v.seed, 79), height, formName, form: v.forms?.[formName], collapse, damage: v.damage?.[collapse], assemblies: v.assemblies, interiors: v.interiors, compositions: v.compositions, finish, feature, holes: Math.min(.45, d.holes ?? holes), wall: d.wall ?? recipe.wall, infill: d.infill, bay: recipe.bay, matched,
-    provisional: facts.kindFrom !== "label" || !["osm", "usa_structures", "reviewed_source"].includes(facts.heightFrom) || !!p?.estimated?.length };
+  if (v.forms?.[formName]?.facade?.ground === "zstore") height = standing(facts.height, Math.round);
+  // Its parts in metres east and north, as the labels give them: ruins.ts sets their outlines in the building's frame.
+  const parts = name === "park" ? [] : (facts.label.parts ?? []).map((part) => ({ ring: part.ring as [number, number][], height: standing(part.height_m) }));
+  const rest = facts.label.rest_m && facts.label.rest_m > 0 ? standing(facts.label.rest_m) : undefined;
+  return { recipe: name, roofDraw: rand3(seed, v.seed, 79), height, formName, form: v.forms?.[formName], assemblies: v.assemblies, interiors: v.interiors, compositions: v.compositions, finish, feature, holes: Math.min(.45, d.holes ?? holes), wall: d.wall ?? recipe.wall, infill: d.infill, bay: recipe.bay, matched,
+    ...(parts.length ? { parts, ...(rest !== undefined ? { rest } : {}) } : {}), ...(facts.label.outline || facts.label.host !== undefined ? { whole: true } : {}),
+    provisional: facts.kindFrom !== "label" || !["osm", "osm_feet", "usa_structures", "reviewed_source", "reviewed_levels"].includes(facts.heightFrom) || !!p?.estimated?.length };
 }

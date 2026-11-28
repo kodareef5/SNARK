@@ -282,10 +282,8 @@ test("every assembly refers to an available box and every choice resolves a form
     expect([x, y, z, yaw ?? 0].every(Number.isFinite)).toBe(true);
   }
   for (const rows of Object.values(looks)) for (const [look] of rows) expect(WRECK_KINDS[look]?.every((k) => reg.index.has(k))).toBe(true);
-  for (const c of v.choices) {
-    if (c.form) expect(v.forms[c.form]).toBeDefined();
-    for (const mode of c.collapse ?? []) expect(v.damage[mode]).toBeDefined();
-  }
+  for (const c of v.choices) if (c.form) expect(v.forms[c.form]).toBeDefined();
+  for (const mode of [...v.event.bands.flatMap((b) => b.modes), "hanging", "lost-top"]) expect(v.damage[mode]).toBeDefined();
 });
 
 test("a wreck stands on its origin, cars nose to tail meet only when closer than their length, and a place's car is the same every time", () => {

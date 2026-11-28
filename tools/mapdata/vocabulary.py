@@ -64,7 +64,8 @@ def main():
     footprints = len(features)
     resolve_places(m, features)
     labels = json.loads((m.root / 'blocks/labels.json').read_text())
-    tallest = max((v['height_m'] or 0 for v in labels.values()), default=0)
+    top = max(labels.values(), key=lambda v: v['height_m'] or 0, default={'height_m': 0, 'name': None})
+    tallest = top['height_m'] or 0
     budgets = dict(rules['budgets'])
     budgets['maxCity'] = max(1_500_000, settings.get('blocks_per_footprint', 130) * footprints)
     proposed = max(budgets['maxHeight'], int(math.ceil(tallest / 16) * 16))
@@ -74,7 +75,7 @@ def main():
     # proposes it, and stops a build that holds a taller one.
     if 'maxHeight' in settings.get('budgets', {}):
         if tallest > budgets['maxHeight']:
-            raise SystemExit(f"vocabulary: a building stands {tallest} m, over city.json's ruins.budgets.maxHeight {budgets['maxHeight']}: raise it to {proposed}")
+            raise SystemExit(f"vocabulary: {top.get('name') or 'a building'} stands {tallest} m, over city.json's ruins.budgets.maxHeight {budgets['maxHeight']}: raise it to {proposed}")
     else:
         budgets['maxHeight'] = proposed
         print(f'vocabulary: the tallest building proposes maxHeight {proposed}; set it in city.json ruins.budgets to keep it')

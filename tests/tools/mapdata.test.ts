@@ -238,3 +238,80 @@ print([(p['id'], p['passage'], p['tunnel']) for g, p in out])
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("a height reads its own unit, and a bare one the city's", () => {
+  expect(python(`
+from units import metres, storeys
+print([metres(v) for v in ['120 feet', '120 ft', "120'", '36 m', '36.5', '12\\'6"', '15.14;14.27', '1,200 ft', '36,5', 'yes', None]], metres('36.5', 'feet'))
+print([storeys(v) for v in ['12', '3.5', '12;13', '#F-1', '0']])
+`).trim()).toBe("[36.6, 36.6, 36.6, 36.0, 36.5, 3.8, 15.1, 365.8, 36.5, None, None] 11.1\n[12.0, 3.5, 12.0, None, None]");
+});
+
+test("a feet city reads its houses as feet and the towers it maps by hand as metres", () => {
+  expect(python(`
+from labels import bare_reading
+print(bare_reading('10.5', 'feet', 3.3), bare_reading('178.9', 'feet', 81.4), bare_reading('9.2', 'feet', 9.0), bare_reading('13.88', 'feet', None))
+print(bare_reading('178.9', 'metres', 81.4), bare_reading('60 ft', 'metres', None), bare_reading('yes', 'feet', 5))
+`).trim()).toBe("(3.2, 'unit') (178.9, 'survey') (9.2, 'survey') (4.2, 'unit')\n(178.9, 'unit') (18.3, 'tagged') None");
+});
+
+test("storeys win where height and storeys disagree and the survey sides with them", () => {
+  expect(python(`
+from labels import own_height
+print(own_height({'height': '18.26', 'building:levels': '3'}, 9.4, False, 'feet'))
+print(own_height({'building:levels': '4'}, 3.8, False, 'metres'))
+print(own_height({'building:levels': '24'}, 26.0, True, 'metres'), own_height({}, 26.0, True, 'metres'), own_height({}, 90.0, True, 'metres', False))
+`).trim()).toBe("(12.0, 'levels', 3.0, True)\n(3.8, 'usa_structures', 4.0, True)\n(96.0, 'levels', 24.0, False) (26.0, 'usa_structures', None, False) (None, None, None, False)");
+});
+
+test("a canopy's ground is cut out of its footprint and a tower in its podium is cut first", () => {
+  expect(python(`
+from shapely.geometry import box
+from split import cut
+rule = {'split_cover': 0.6}
+tags = {1: {'building': 'retail', 'height': '4'}, 2: {'building': 'roof'}, 3: {'building': 'yes', 'height': '20'}, 4: {'building': 'yes', 'height': '120'}, 5: {'building': 'yes', 'building:min_level': '2'}}
+g, pieces = cut(box(0, 0, 40, 20), [(1, box(0, 0, 20, 20)), (2, box(20, 0, 40, 20)), (5, box(0, 10, 40, 14))], tags, rule)
+print(round(g.area), g.bounds, pieces, cut(box(0, 0, 20, 10), [(2, box(0, 0, 20, 10))], tags, rule))
+podium = [(3, box(0, 0, 60, 60)), (4, box(20, 20, 40, 40))]
+print([(w, round(p.area), h) for w, p, h in cut(box(0, 0, 60, 60), podium, tags, rule)[1]], cut(box(0, 0, 60, 60), podium, tags, {**rule, 'split_taller_first': False})[1])
+`).trim()).toBe("400 (0.0, 0.0, 20.0, 20.0) [] (None, [])\n[(3, 3200, None), (4, 400, 3)] []");
+});
+
+test("labels join outlines by overlap: a podium's tower is its part, a corner's bay its own", () => {
+  const root = mkdtempSync(join(tmpdir(), "snark-labels-"));
+  try {
+    expect(python(`
+import json, pathlib, subprocess, sys
+from pyproj import Transformer
+root = pathlib.Path(${JSON.stringify(root)})
+crs = '+proj=tmerc +lat_0=0 +lon_0=0 +k=1 +x_0=0 +y_0=0 +ellps=WGS84 +units=m +no_defs'
+back = Transformer.from_crs(crs, 4326, always_xy=True)
+for d in ('base', 'blocks', 'raw/osm'): (root / d).mkdir(parents=True)
+(root / 'map.json').write_text(json.dumps({'crs_wkt': crs, 'crs_proj': crs, 'bounds': [-1000, -1000, 1000, 1000], 'grid_samples': [1001, 1001], 'spacing_m': 2, 'frame': [2048, 2048]}))
+(root / 'city.json').write_text(json.dumps({'height_units': 'metres', 'footprints': {}}))
+box = lambda x0, y0, x1, y1: [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]
+ell = [[100, 0], [160, 0], [160, 20], [120, 20], [120, 60], [100, 60], [100, 0]]
+feet = {1: [box(0, 0, 60, 60)], 2: [ell], 3: [box(125, 25, 160, 60)], 6: [box(300, 0, 400, 100), box(410, 0, 414, 4)], 7: [box(416, 0, 440, 4)], 8: [box(500, 0, 520, 20), box(530, 0, 550, 20)]}
+geo = lambda rings: {'type': 'Polygon', 'coordinates': [rings[0]]} if len(rings) == 1 else {'type': 'MultiPolygon', 'coordinates': [[r] for r in rings]}
+(root / 'base/buildings.geojson').write_text(json.dumps({'type': 'FeatureCollection', 'features': [{'type': 'Feature', 'geometry': geo(r), 'properties': {'id': k}} for k, r in feet.items()]}))
+(root / 'base/buildings_attributes.json').write_text(json.dumps({'fields': ['OBJECTID', 'HEIGHT', 'OCC_CLS', 'PRIM_OCC'], 'rows': [[k, 20, None, None] for k in feet]}))
+lonlat = lambda ring: [dict(zip(('lon', 'lat'), back.transform(x, y))) for x, y in ring]
+ways = {11: (box(0, 0, 60, 60), {'height': '20'}), 12: (box(10, 10, 30, 30), {'height': '120'}), 21: (ell, {'height': '30'}), 31: (box(125, 25, 160, 60), {'height': '8'}),
+        81: (box(500, 0, 520, 20), {'height': '10'}), 82: (box(530, 0, 550, 20), {'height': '40'})}
+outlines = [{'type': 'way', 'id': w, 'tags': {'building': 'yes', **t}, 'geometry': lonlat(r)} for w, (r, t) in ways.items()]
+(root / 'raw/osm/buildings.json').write_text(json.dumps({'elements': outlines}))
+centre = lambda g: {'lat': (min(p['lat'] for p in g) + max(p['lat'] for p in g)) / 2, 'lon': (min(p['lon'] for p in g) + max(p['lon'] for p in g)) / 2}
+(root / 'raw/osm/all.json').write_text(json.dumps({'elements': [{'type': 'way', 'id': o['id'], 'tags': o['tags'], 'center': centre(o['geometry'])} for o in outlines]}))
+(root / 'raw/osm/features.json').write_text(json.dumps({'elements': []}))
+lon, lat = back.transform(412, 2)
+(root / 'blocks/heights.authored.json').write_text(json.dumps([{'name': 'Kiosk', 'at': [lon, lat], 'set': {'height_m': 9, 'height_from': 'reviewed_source'}}]))
+run = subprocess.run([sys.executable, '-I', 'tools/mapdata/labels.py', str(root)], capture_output=True, text=True)
+assert run.returncode == 0, run.stderr
+L = json.loads((root / 'blocks/labels.json').read_text())
+print(L['1']['height_m'], L['1']['rest_m'], [p['height_m'] for p in L['1']['parts']], L['1']['kind'])
+print(L['2']['height_m'], L['3']['height_m'], L['6']['height_m'], L['7']['height_m'], L['8']['polygons'])
+`).trim()).toBe("120.0 20.0 [120.0] tower\n30.0 8.0 9 20.0 [{'height_m': 10.0, 'rest_m': 10.0}, {'height_m': 40.0, 'rest_m': 40.0}]");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

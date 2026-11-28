@@ -1,7 +1,7 @@
 import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { BREAK_AT, pieceMiddle, RUIN_SHAPES, type RuinFinish, type RuinShape } from "../../content/ruins.ts";
-import { readLabels, resolveLabels, type Facts, type PublicPlace } from "./labels.ts";
+import { hostRoot, polygonFacts, readLabels, resolveLabels, type Facts, type PublicPlace } from "./labels.ts";
 import { bridgeHoles, corridorIndex, makeBridges } from "./bridges.ts";
 import { gradeRoadEntrances, roadGroundSamples } from "./bridge-earthwork.ts";
 import { settledLine, settleRims } from "./lakes.ts";
@@ -22,7 +22,7 @@ import { wreckLook } from "../../content/vehicles/wrecks.ts";
 import { dryRestored, S } from "./ground.ts";
 import { compactWalls, reserveRoutes, frameOf, inRing, Mason, tilesOf, worldPoint, type Frame } from "./ruin-geometry.ts";
 import { assembly, layout } from "./ruin-layouts.ts";
-import { ruleFor, vocabulary, type Rule, type Vocabulary, type Walks } from "./ruin-vocabulary.ts";
+import { ruleFor, vocabulary, type Rule, type RulePart, type Vocabulary, type Walks } from "./ruin-vocabulary.ts";
 import { binKey, hash3 } from "./raster.ts";
 import { seedOf } from "./building-id.ts";
 import type { SiteBuilding } from "./buildings.ts";
@@ -58,6 +58,14 @@ const digest = (pieces: readonly StaticPiece[]): string => {
   return h.digest("hex");
 };
 
+/** Parts' outlines from metres east and north of the map's centre to the frame's metres, as the layouts read tiles. */
+export function partsInFrame(parts: readonly RulePart[], frame: Frame, toLattice: (e: number, n: number) => [number, number]): RulePart[] {
+  return parts.map((part) => ({ ...part, ring: part.ring.map(([e, n]) => {
+    const [x, z] = toLattice(e, n); const dx = x - frame.x, dz = z - frame.z;
+    return [dx * frame.c - dz * frame.s, dx * frame.s + dz * frame.c] as [number, number];
+  }) }));
+}
+
 export function makeRuins(site: Site): StaticPiece[] {
   if (site.world.heaps !== false) return [];
   const v = vocabulary(site.source);
@@ -76,6 +84,13 @@ export function makeRuins(site: Site): StaticPiece[] {
   const unplaced = named.filter((p) => !primary.has(p.footprint));
   if (unplaced.length > 0) throw new Error(`named places on no footprint of this map (ruins/places.json): ${unplaced.map((p) => p.name).join(", ")}`);
   const facts = resolveLabels(primary, data, v);
+  const factsOf = (f: Footprint): Facts => polygonFacts(facts.get(f.building.row)!, f.building.polygon);
+  // A tower drawn standing in another building (labels' host) stands on its floor: the buildings so joined share one base.
+  const rootOf = (row: number): number => hostRoot(data.labels, row);
+  const joined = new Map<number, Footprint[]>();
+  for (const f of site.footprints) if (data.labels[String(f.building.row)]?.host !== undefined) joined.set(rootOf(f.building.row), []);
+  for (const f of site.footprints) { const root = rootOf(f.building.row); joined.get(root)?.push(f); }
+  const groupBase = new Map<number, number>();
   const neighbours = new Map<string, Footprint[]>();
   for (const f of site.footprints) { const k = `${Math.floor(f.building.e / 64)},${Math.floor(f.building.n / 64)}`; if (!neighbours.has(k)) neighbours.set(k, []); neighbours.get(k)!.push(f); }
 
@@ -83,20 +98,26 @@ export function makeRuins(site: Site): StaticPiece[] {
     const id = f.building.row; const b = f.building;
     const square = `r${String(Math.min(31, Math.max(0, Math.floor((grid.north - b.n) / 254)))).padStart(2, "0")}c${String(Math.min(31, Math.max(0, Math.floor((b.e - grid.west) / 254)))).padStart(2, "0")}`;
     const n = primary.get(id) === f ? named.find((p) => p.footprint === id) : undefined;
-    const resolved = facts.get(id)!;
+    const resolved = factsOf(f);
     const cx = Math.floor(b.e / 64); const cz = Math.floor(b.n / 64); let count = 0;
     const nearby: { frame: Frame; height: number }[] = [];
     for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) for (const other of neighbours.get(`${cx + dx},${cz + dz}`) ?? []) if (other !== f) {
       const distance = Math.hypot(other.building.e - b.e, other.building.n - b.n);
       if (distance < 64) count++;
-      if (distance < 140) nearby.push({ frame: frames.get(other.building.id)!, height: facts.get(other.building.row)!.height });
+      if (distance < 140) nearby.push({ frame: frames.get(other.building.id)!, height: factsOf(other).height });
     }
     const [x, z] = site.toLattice(b.e, b.n); const index = Math.max(0, Math.min(site.ground.shore.length - 1, Math.round((z1 - z) / 2) * nx + Math.round((x1 - x) / 2)));
     const water = waterNear(site.ground.shore[index]!, v);
     let rule = ruleFor(f, v, resolved, { water, neighbours: count });
-    if (n) rule = { ...rule, recipe: n.recipe, height: Math.min(v.budgets.maxHeight, Math.max(4, Math.floor(resolved.height * n.retain / 4) * 4)), finish: n.finish, bay: 8 };
-    rule = contextualize(rule, frames.get(b.id)!, nearby, water, resolved.research?.built, v);
-    return { f, frame: frames.get(b.id)!, rule, named: n, square, facts: resolved };
+    if (n) {
+      const height = Math.max(4, Math.floor(resolved.height * n.retain / 4) * 4);
+      if (height > v.budgets.maxHeight) throw new Error(`${n.name} would stand ${height} m, over budgets.maxHeight ${v.budgets.maxHeight}: raise ruins.budgets.maxHeight in its city.json`);
+      rule = { ...rule, recipe: n.recipe, height, finish: n.finish, bay: 8 };
+    }
+    const frame = frames.get(b.id)!;
+    rule = contextualize(rule, frame, nearby, water, resolved.research?.built, v);
+    if (rule.parts) rule = { ...rule, parts: partsInFrame(rule.parts, frame, site.toLattice) };
+    return { f, frame, rule, named: n, square, facts: resolved };
   }).sort((a, b) => Number(!!b.named) - Number(!!a.named) || Number(!!b.facts.label.name) - Number(!!a.facts.label.name) || b.rule.height - a.rule.height || a.f.building.id - b.f.building.id);
   const pieces: StaticPiece[] = [];
   const counts = new Uint32Array(chunksX * (grid.sizeZ / 64));
@@ -159,8 +180,14 @@ export function makeRuins(site: Site): StaticPiece[] {
       continue;
     }
     const original = p.frame;
-    const samples = tilesOf(original, 4).map((t) => { const [x, z] = worldPoint(original, t.u, t.v); return site.groundAt(x, z); }).sort((a, b) => a - b);
-    const base = Math.max(.5, Math.round((samples[Math.floor(samples.length / 2)] ?? site.groundAt(original.x, original.z)) * 16) / 16);
+    const ground = (fr: Frame): number[] => tilesOf(fr, 4).map((t) => { const [x, z] = worldPoint(fr, t.u, t.v); return site.groundAt(x, z); });
+    const samples = ground(original).sort((a, b) => a - b);
+    const root = rootOf(f.building.row); const group = joined.get(root);
+    if (group && !groupBase.has(root)) {
+      const all = group.flatMap((g) => ground(frames.get(g.building.id)!)).sort((a, b) => a - b);
+      groupBase.set(root, Math.max(.5, Math.round((all[Math.floor(all.length / 2)] ?? site.groundAt(original.x, original.z)) * 16) / 16));
+    }
+    const base = group ? groupBase.get(root)! : Math.max(.5, Math.round((samples[Math.floor(samples.length / 2)] ?? site.groundAt(original.x, original.z)) * 16) / 16);
     const frame = bridgeHoles(original, corridors(original), base, rule.height);
     let built: Mason | null = null; let detail = 0; let approaches: Approach[] = [];
     const target = rule.recipe === "tower" && rule.height >= v.circulation.tallAbove ? v.circulation.tall : rule.recipe === "tower" && rule.height >= v.circulation.towerAbove ? v.circulation.tower : v.circulation.ordinary;
@@ -170,7 +197,8 @@ export function makeRuins(site: Site): StaticPiece[] {
       detail = attempt.detail;
       const m = new Mason(frame, base);
       const playable = attempt.playable;
-      const r = detail === 3 ? { ...rule, height: Math.min(rule.height, 8), holes: .4, wall: 0 } : rule;
+      const low = (h: number): number => Math.min(h, 8);
+      const r = detail === 3 ? { ...rule, height: low(rule.height), holes: .4, wall: 0, ...(rule.parts ? { parts: rule.parts.map((part) => ({ ...part, height: low(part.height) })), ...(rule.rest !== undefined ? { rest: low(rule.rest) } : {}) } : {}) } : rule;
       layout(m, r, { seed: seedOf(f.building.id) ^ v.seed, playable, detail }, detail === 3 ? undefined : p.named?.layout);
       reserveRoutes(m); compactWalls(m);
       approaches = planAccess(m, ownerIndex.get(f.building.id)!);
