@@ -3,8 +3,11 @@
 // the setting is turned off.
 import { expect, test } from "bun:test";
 import { STRUCT_DEMOLISH } from "../../shared/world/upkeep.ts";
-import { CMD_STRUCT, RESULT_OK } from "../../shared/net/protocol.ts";
-import { look, room, send, survivor } from "../kit/kit.ts";
+import { CMD_PLACE, CMD_STRUCT, RESULT_OK } from "../../shared/net/protocol.ts";
+import { id, look, room, send, survivor } from "../kit/kit.ts";
+import { takeInHand } from "../fixtures/gather.ts";
+import { writeNew } from "../../shared/net/place.ts";
+import { STRUCT_UNITS } from "../../shared/coords.ts";
 import { plant, turretCamp } from "../fixtures/turrets.ts";
 import { setDown } from "../fixtures/device-kinds.ts";
 
@@ -50,4 +53,33 @@ test("the hard limit holds the newest over it, and lets go on a removal or when 
   expect(h.host.setSetting("bHardLimitTurretsInRange", "False")).toBe("");
   h.run(100);
   expect(limited().slice(1)).toEqual([false, false, false]);
+});
+
+/** Ada and a tribe mate each set a turret down in the same tick. */
+function twoAtOnce(limit: number): { placed: number; ticks: number[] } {
+  const { h, ada, at } = turretCamp({ tribe: "Reds", rules: { LimitTurretsNum: limit, LimitTurretsRange: 2000 } });
+  const bea = survivor(h, "bea", { at: { x: at.x + 1, z: at.z - 1 }, tribe: "Reds", items: { piece_turret_auto: 1 } });
+  const ticks: number[] = [];
+  h.host.build.onPlaced.on(() => void ticks.push(h.world.tick));
+  takeInHand(h, ada, id("piece_turret_auto"));
+  takeInHand(h, bea, id("piece_turret_auto"));
+  const place = (s: typeof ada, dx: number, dz: number): void => {
+    const e = h.ent(s);
+    const [x, z] = [Math.round((h.world.ents.x[e]! + dx) * STRUCT_UNITS), Math.round((h.world.ents.z[e]! + dz) * STRUCT_UNITS)];
+    s.command(CMD_PLACE, (w) => writeNew(w, 0, x, z, 0));
+  };
+  place(ada, 0, 3);
+  place(bea, 3, 0);
+  h.run(500);
+  return { placed: h.host.mounts.count, ticks };
+}
+
+test("control: two turrets set down at once both stand, in the same tick", () => {
+  const r = twoAtOnce(5);
+  expect(r.placed).toBe(2);
+  expect(r.ticks[0]).toBe(r.ticks[1]);
+});
+
+test("two turrets set down in the same tick are both counted against the limit", () => {
+  expect(twoAtOnce(1).placed).toBe(1);
 });

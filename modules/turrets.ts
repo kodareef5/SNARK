@@ -108,7 +108,7 @@ function setup(m: ModuleContext, heard: TurretsHeard): void {
   const species = (text: string): string[] =>
     text.split(/[\s,]+/).filter((w) => w !== "").map((w) => (w.includes(":") ? w : `core:${w}`)).slice(0, 32);
 
-  m.device({
+  const turrets = m.device({
     kinds: KINDS,
     actions: ["open", "range", "mode", "warning", "include", "exclude", "levels", "copy"],
     on: {
@@ -186,9 +186,18 @@ function setup(m: ModuleContext, heard: TurretsHeard): void {
     if (!m.perms.has(by, "Turret.place")) return e.refuse("You may not set down turrets here.");
     if (rules.on("bLimitTurretsInRange")) {
       const most = rules.num("LimitTurretsNum"), reach = rules.num("LimitTurretsRange") / ARK_UNITS;
-      if (m.mounts.count(x, z, reach) >= most) return e.refuse(`Too many turrets near: ${most} within ${Math.round(reach)} m.`);
+      // Every turret standing counts, one set down this tick and not armed yet among them.
+      if (turrets.near(x, z, reach).length >= most) return e.refuse(`Too many turrets near: ${most} within ${Math.round(reach)} m.`);
     }
     if (!m.mounts.sees(kind, x, y, z)) return e.refuse("A turret here would have no field of fire.");
+  });
+
+  // As in ARK, only a turret's tribe reaches its ammunition.
+  m.on("container.open", (e) => {
+    const d = turrets.get(Number(e.data.pid));
+    if (!d) return;
+    const who = m.world.survivor(Number(e.data.byPid));
+    if (!who || !ours(d, who.team)) e.refuse("Only its tribe may open a turret.");
   });
 
   m.on("mount.kill", (e) => {
