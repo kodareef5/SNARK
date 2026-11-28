@@ -4,7 +4,9 @@
 
 import { goodbye, answer, type TalkView } from "../talk.ts";
 import type { ClientSession } from "../session.ts";
-import { hotbarTop } from "../hud/layout.ts";
+import type { HudModel } from "../hud.ts";
+import { chatBand, hotbarTop } from "../hud/layout.ts";
+import { MINIMAP_SIZE } from "../hud/minimap.ts";
 import { HOTBAR_SLOTS } from "../../../shared/sim/items.ts";
 import { K_BUTTON, K_PANEL, fitText, lineHeight, wrapText, type UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
@@ -17,6 +19,8 @@ export const KEY_TALK_LINE = BASE + 4;
 /** The answers, one to four. */
 export const KEY_TALK_OPTION = BASE + 8;
 const LINE_ROWS = 3;
+/** The HUD's gap from the screen's edges (hud/layout.ts). */
+const MARGIN = 12;
 /** How the pad's d-pad names the answers it sends (gamepad.ts PAD_SLOTS: up, right, down, left). */
 const PAD_WORDS = ["Up", "Right", "Down", "Left"];
 
@@ -37,7 +41,7 @@ export class TalkPanel implements Screen {
 
   play(f: UiFrame, c: ScreenCtx): void {
     const t = c.session?.talk;
-    if (t) this.draw(f, t, c.inputDevice);
+    if (t && c.hud) this.draw(f, t, c.inputDevice, c.hud);
   }
 
   playKey(code: string, down: boolean, repeat: boolean, c: ScreenCtx): boolean {
@@ -73,22 +77,45 @@ export class TalkPanel implements Screen {
   }
 
   /** `device` 0 for keys and mouse, 1 a pad, 2 a finger. */
-  draw(f: UiFrame, t: TalkView, device: number): void {
+  draw(f: UiFrame, t: TalkView, device: number, hud: HudModel): void {
     const titleH = lineHeight(S_TITLE), labelH = lineHeight(S_LABEL);
     const pad = 12, rowH = 30, gap = 6;
-    const w = Math.min(440, f.width - f.left - f.right - 16);
-    const inner = w - pad * 2;
-    this.rows.length = 0;
-    wrapText(t.line, inner, S_LABEL, this.rows);
-    if (this.rows.length > LINE_ROWS) {
-      this.rows.length = LINE_ROWS;
-      this.rows[LINE_ROWS - 1] = fitText(`${this.rows[LINE_ROWS - 1]}…`, inner, S_LABEL);
+    /** The panel's height at width w, its line wrapped into `rows`. */
+    const measure = (w: number): number => {
+      this.rows.length = 0;
+      wrapText(t.line, w - pad * 2, S_LABEL, this.rows);
+      if (this.rows.length > LINE_ROWS) {
+        this.rows.length = LINE_ROWS;
+        this.rows[LINE_ROWS - 1] = fitText(`${this.rows[LINE_ROWS - 1]}…`, w - pad * 2, S_LABEL);
+      }
+      return pad * 2 + titleH + Math.max(1, this.rows.length) * labelH + 8 + t.options.length * (rowH + gap) + labelH;
+    };
+    const cx = f.width / 2, cy = f.height / 2, edge = f.width - f.right - MARGIN;
+    const floor = hotbarTop(f, HOTBAR_SLOTS) - MARGIN;
+    // The chat's corner: its log stands left, from its band's top down.
+    const chatTop = chatBand(f, hud).top, chatRight = f.left + MARGIN + Math.max(180, Math.min(285, f.width * 0.22));
+    let w = Math.min(440, f.width - f.left - f.right - 16);
+    let h = measure(w);
+    let x = f.left + (f.width - f.left - f.right - w) / 2;
+    // Below the crosshair and its words, where it fits clear of the hotbar and the chat.
+    let y = cy + 56;
+    if (y + h > floor || (x < chatRight && y + h > chatTop)) {
+      const side = edge - (cx + 36);
+      if (side >= 300) {
+        // A short canvas: right of the crosshair, as low as the hotbar lets it.
+        w = Math.min(440, side);
+        h = measure(w);
+        x = edge - w;
+        y = Math.max(f.top + 8, floor - h);
+      } else {
+        // A narrow one: above the crosshair, under the minimap and the clock.
+        const map = Math.round(Math.max(92, Math.min(MINIMAP_SIZE + 26, (f.width - f.left - f.right - MARGIN * 2) * 0.24)));
+        y = Math.max(f.top + 8, Math.min(f.top + MARGIN + map + 28, cy - 24 - h));
+      }
     }
-    const lines = Math.max(1, this.rows.length);
-    const h = pad * 2 + titleH + lines * labelH + 8 + t.options.length * (rowH + gap) + labelH;
-    const x = Math.round(f.left + (f.width - f.left - f.right - w) / 2);
-    // Below the crosshair's words, and clear of the hotbar.
-    const y = Math.round(Math.max(f.top + 8, Math.min(f.height / 2 + 56, hotbarTop(f, HOTBAR_SLOTS) - 12 - h)));
+    x = Math.round(x);
+    y = Math.round(y);
+    const inner = w - pad * 2, lines = Math.max(1, this.rows.length);
     f.add(KEY_TALK_PANEL, K_PANEL, x, y, w, h, S_PANEL);
     f.text(KEY_TALK_NAME, x + pad, y + pad, inner, S_TITLE, fitText(t.name, inner, S_TITLE));
     let top = y + pad + titleH;

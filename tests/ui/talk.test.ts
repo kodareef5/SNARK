@@ -2,7 +2,7 @@
 
 import { expect, test } from "bun:test";
 import { KEY_PROMPT } from "../../client/core/hud/prompt.ts";
-import { hotbarTop } from "../../client/core/hud/layout.ts";
+import { chatBand, hotbarTop } from "../../client/core/hud/layout.ts";
 import type { TalkView } from "../../client/core/talk.ts";
 import { textWidth } from "../../client/core/ui/nodes.ts";
 import { KEY_TALK_BYE, KEY_TALK_HINT, KEY_TALK_LINE, KEY_TALK_NAME, KEY_TALK_OPTION, KEY_TALK_PANEL } from "../../client/core/ui/talk.ts";
@@ -33,15 +33,21 @@ function shownWith(d: Direct, talk: TalkView | null = TALK) {
   return d.build();
 }
 
-test("the panel sits inside the screen and above the hotbar, its answers sharing one edge", () => {
+test("the panel sits inside the screen, clear of the crosshair, the hotbar and the chat, its answers sharing one edge", () => {
   // Desktop, a large desktop, a tall phone upright with its notch and home bar, and the phone on its side.
   for (const [w, h, insets] of [[1280, 720, [0, 0, 0, 0]], [1920, 1080, [0, 0, 0, 0]], [390, 844, [0, 47, 0, 34]], [844, 390, [47, 0, 47, 21]]] as const) {
-    const f = shownWith(direct(w, h, insets));
+    const d = direct(w, h, insets);
+    const f = shownWith(d);
     const at = `${w}x${h}`;
     const panel = f.find(KEY_TALK_PANEL)!;
     expect(panel, at).not.toBeNull();
     expect(panel.x >= f.left && panel.y >= f.top && panel.x + panel.w <= f.width - f.right && panel.y + panel.h <= f.height - f.bottom, at).toBe(true);
     expect(panel.y + panel.h, at).toBeLessThanOrEqual(hotbarTop(f, HOTBAR_SLOTS));
+    // The person stands under the crosshair: the panel keeps 20 units off it every way.
+    const cx = f.width / 2, cy = f.height / 2;
+    expect(cx + 20 < panel.x || cx - 20 > panel.x + panel.w || cy + 20 < panel.y || cy - 20 > panel.y + panel.h, at).toBe(true);
+    // The chat's log stands bottom left, from its band's top down.
+    expect(panel.x >= f.left + 12 + Math.max(180, Math.min(285, f.width * 0.22)) || panel.y + panel.h <= chatBand(f, d.hud).top, at).toBe(true);
     expect(f.find(KEY_TALK_NAME)!.text).toBe("Marisol");
     // A long line wraps to three rows at most, each within the panel.
     const rows = [0, 1, 2, 3].map((i) => f.find(KEY_TALK_LINE + i)).filter((n) => n !== null);
