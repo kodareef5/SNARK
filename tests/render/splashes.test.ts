@@ -141,7 +141,9 @@ test("each kind of hit has its own recipe: a step's few drops, a round's small j
   expect(step.made).toBeLessThanOrEqual(8);
   expect(step.most.get("drops")!).toBeGreaterThanOrEqual(2);
   const shot = splash("shot", 0.04, 400);
-  expect([...shot.first.keys()].sort()).toEqual(["drops", "jet", "ring"]);
+  // The water draws the round's ring where the tier has slots for hits; a card draws it where not.
+  expect([...shot.first.keys()].sort()).toEqual(["drops", "jet"]);
+  expect([...splash("shot", 0.04, 400, { tier: "lowpoly" }).first.keys()].sort()).toEqual(["drops", "ring"]);
   // Players aim through a round's splash: it stays below half a metre or so.
   expect(shot.high.get("jet")!).toBeLessThan(0.7);
   const slap = splash("slap", 1.3, 3);

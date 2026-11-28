@@ -38,7 +38,7 @@ const SKIM_FULL = 8;
 const PARTS: readonly SplashPart[] = ["entry", "crown", "rim", "column", "curtain", "drops", "mist", "ring", "fan", "jet"];
 
 /** Whether a tier draws a hit's rings on the water itself (stage 2's `waterHits` slots), so a ring card would double them. */
-const ringsOnWater = (tier: Tier): boolean => ((tier as { readonly waterHits?: number }).waterHits ?? 0) > 0;
+const ringsOnWater = (tier: Tier): boolean => tier.waterHits > 0;
 
 export class Splashes {
   /** Off, no hit throws anything up: a page's before and after (client/core/passes.ts "splash"). */
