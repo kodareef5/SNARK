@@ -121,7 +121,7 @@ test("the pass makes nothing frame to frame", () => {
       view.scene.packet.detailCount = 0;
       pass.cards.write(view.scene.packet);
       pass.cards.passes(view.cam);
-      pass.group(1000, 0, 20);
+      pass.group(1000, 0, 0, 20);
       cards = Math.max(cards, pass.cards.count);
     }
   };
@@ -204,6 +204,31 @@ test("a mount, its rider and their shadows meet one plane", () => {
   }
   expect([...travellers].sort()).toEqual([1000, 1001]);
   expect(shadowsCut).toBeGreaterThan(0);
+});
+
+test("stacked pads follow the traveller's deck and the seat follows its mount", () => {
+  const { view, shows, pass } = setUp(1, "high");
+  const { from, to } = shows.list[0]!;
+  Object.assign(to, { x: from.x, y: from.y + 13, z: from.z });
+  const r = view.remote;
+  r.seat[1] = r.id[0]! + 1;
+  r.kind[0] = view.reg.index.get("core:rex")!;
+  const group = (id: number, y: number): number =>
+    pass.group(id, from.x - view.cam.x, y - view.cam.y, from.z - view.cam.z);
+  go(shows, 1, [true, true]);
+  draws(view, pass, AT + 2);
+  r.y[0] = from.y;
+  expect(group(r.id[0]!, from.y)).toBe(1);
+  expect(group(r.id[1]!, from.y + 13)).toBe(1);
+  r.y[0] = to.y;
+  expect(group(r.id[0]!, to.y)).toBe(2);
+  expect(group(r.id[1]!, to.y + 6)).toBe(2);
+  expect(group(r.id[0]!, to.y + 30)).toBe(0);
+  to.y = from.y;
+  draws(view, pass, AT - 2);
+  expect(group(r.id[0]!, from.y)).toBe(1);
+  draws(view, pass, AT);
+  expect(group(r.id[0]!, to.y)).toBe(2);
 });
 
 test("a cancelled trip drops its cut immediately while its lenses dim", () => {

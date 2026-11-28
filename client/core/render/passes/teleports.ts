@@ -2,6 +2,7 @@
 
 import { TP_LOCK_TICKS, TP_LOOK_PAD, TP_LOOK_PLAIN } from "../../../../shared/net/teleport.ts";
 import { ARRIVAL_TICKS, DEPARTURE_TICKS, Shows, ease, sweepHeight, type Show } from "../../teleport/show.ts";
+import { indexOfId } from "../scene.ts";
 import type { Camera } from "../camera.ts";
 import { DETAIL, DETAIL_FLOATS, DETAIL_GLOW, DETAIL_SWEEP, MAX_DETAILS, type FramePacket } from "../packet.ts";
 import type { Frame, Pass } from "../pass.ts";
@@ -60,7 +61,7 @@ export class TeleportPass implements Pass {
   /** Camera-relative clip heights. Each shown trip has one slot per end, counted from one. */
   readonly heights = new Float32Array(1 + SHOWS_DRAWN * 2);
   private readonly near = new Float32Array(SHOWS_DRAWN);
-  private cam!: Camera;
+  private frame!: Frame;
   sweeping = false;
 
   constructor(shows: Shows) {
@@ -68,7 +69,7 @@ export class TeleportPass implements Pass {
   }
 
   update(f: Frame): void {
-    this.cam = f.cam;
+    this.frame = f;
     this.cards.count = 0;
     this.sweeping = false;
     this.heights.fill(NaN);
@@ -84,16 +85,44 @@ export class TeleportPass implements Pass {
   }
 
   /** The plane at this camera-relative body, including the last frame before its pad changes. */
-  group(id: number, x: number, z: number): number {
-    x += this.cam.x;
-    z += this.cam.z;
+  group(id: number, x: number, y: number, z: number): number {
+    const { cam, own, remote } = this.frame;
+    x += cam.x;
+    y += cam.y;
+    z += cam.z;
     for (let d = 0; d < this.drawnCount; d++) {
       const show = this.shows.list[this.drawn[d]!]!;
       const k = show.find(id);
       if (k < 0 || !show.goes(k)) continue;
       const g = 1 + 2 * d;
-      if (Number.isFinite(this.heights[g]!) && Math.hypot(x - show.from.x, z - show.from.z) <= show.radius + 2) return g;
-      if (Number.isFinite(this.heights[g + 1]!) && Math.hypot(x - show.to.x, z - show.to.z) <= show.radius + 2) return g + 1;
+      // A rider or carried tame belongs to the deck under its host, even above another deck's height.
+      if (remote) {
+        const riding = own?.id === id ? own.attachment : undefined;
+        const i = riding || own?.id === id ? -1 : indexOfId(remote, id);
+        const host = riding?.host ?? (i < 0 ? -1 : remote.seat[i]! - 1);
+        if (host >= 0 && show.find(host) >= 0) {
+          const gen = riding?.generation ?? (remote.seatSlot[i] === 0 ? undefined : remote.seatGen[i]);
+          if (own?.id === host && (gen === undefined || gen === own.generation)) {
+            x = own.x;
+            y = own.y;
+            z = own.z;
+          } else {
+            const j = indexOfId(remote, host);
+            if (j >= 0 && (gen === undefined || gen === remote.gen[j])) {
+              x = remote.x[j]!;
+              y = remote.y[j]!;
+              z = remote.z[j]!;
+            }
+          }
+        }
+      }
+      const a = show.from, b = show.to, reach = (show.radius + 2) ** 2;
+      const axz = (x - a.x) ** 2 + (z - a.z) ** 2, bxz = (x - b.x) ** 2 + (z - b.z) ** 2;
+      const ay = y - a.y, by = y - b.y;
+      const from = Number.isFinite(this.heights[g]!) && axz <= reach && ay >= -0.75 && ay <= 14 ? axz + ay * ay : Infinity;
+      const to = Number.isFinite(this.heights[g + 1]!) && bxz <= reach && by >= -0.75 && by <= 14 ? bxz + by * by : Infinity;
+      if (from === Infinity && to === Infinity) continue;
+      return from < to || (from === to && this.tick < show.at) ? g : g + 1;
     }
     return 0;
   }
@@ -128,7 +157,7 @@ export class TeleportPass implements Pass {
     const u = this.tick - s.at;
     if (u < -s.charge || u > ARRIVAL_TICKS) return;
     const end = source ? s.from : s.to;
-    const x = end.x - this.cam.x, floor = end.y - this.cam.y, z = end.z - this.cam.z;
+    const cam = this.frame.cam, x = end.x - cam.x, floor = end.y - cam.y, z = end.z - cam.z;
     const charge = s.charge > 0 ? ease((u + s.charge) / s.charge) : 1;
     const fade = s.shows(this.tick);
     if (s.look === TP_LOOK_PAD) {

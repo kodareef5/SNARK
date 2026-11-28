@@ -504,7 +504,7 @@ export class Characters {
   /** The viewer’s body in either camera mode. */
   ownBodyId = -1;
   /** Each active transfer groups travellers by the plane cutting their meshes and shadows. */
-  sweep: { group(id: number, x: number, z: number): number; readonly heights: Float32Array } | null = null;
+  sweep: { group(id: number, x: number, y: number, z: number): number; readonly heights: Float32Array } | null = null;
   /** The meshes of a glider's two wings, -1 for one not there, or null where no glider has any. */
   private wings: { right: number; left: number } | null;
   /** 1 for each content index that is a saddle. */
@@ -1537,7 +1537,7 @@ export class Characters {
     if (!unseen) this.assets.wantTextured(mesh, lod, far);
     if (!unseen && c.clips >= 0) this.assets.wantClips(c.clips);
     const shown = layer > 0 && this.assets.wantLayers(mesh, lod, far) ? layer + (c.wear ? wearOf(colors, colorAt, c.wear) * WEAR_KEY : 0) : 0;
-    const sweep = this.sweep?.group(id, x, z) ?? 0;
+    const sweep = this.sweep?.group(id, x, y, z) ?? 0;
     const effect = sweep ? -sweep : unseen ? 0 : this.glowing(id, y, c.anim.rig.reach * size);
     const key = this.keyOf(mesh * this.levels + lod, shown, stand, 0, effect);
     this.key[n] = key < 0 ? 0 : key;
@@ -1598,7 +1598,7 @@ export class Characters {
     const n = this.count++;
     const level = Math.min(lod, this.assets.table.error[mesh]!.length - 1);
     if (this.near[body] !== CASTS) this.assets.wantTextured(mesh, level, Math.sqrt(x * x + y * y + z * z) / size);
-    const key = this.keyOf(mesh * this.levels + level, 0, stand, 0, -(this.sweep?.group(this.id[body]!, x, z) ?? 0));
+    const key = this.keyOf(mesh * this.levels + level, 0, stand, 0, -(this.sweep?.group(this.id[body]!, x, y, z) ?? 0));
     this.key[n] = key < 0 ? 0 : key;
     this.firstBone[n] = this.firstBone[body]!;
     this.region0[n] = this.region0[body]!;
@@ -2141,7 +2141,7 @@ export class Characters {
     part.far = far;
     part.stand = stand;
     part.first = first;
-    part.sweep = -(this.sweep?.group(id, x, z) ?? 0);
+    part.sweep = -(this.sweep?.group(id, x, y, z) ?? 0);
     part.color = k.color;
     part.id = id;
     part.own = own;

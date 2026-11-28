@@ -204,7 +204,7 @@ const FINEST_KEPT = 0.8;
 const EXTRA_ROWS = FACE_ROWS + HAIR_ROWS;
 
 /** The index among the remote entities, which are sorted by id, of the one with this id, or -1. */
-function indexOfId(remote: RemoteSample, id: number): number {
+export function indexOfId(remote: RemoteSample, id: number): number {
   let lo = 0;
   let hi = remote.count - 1;
   while (lo <= hi) {
