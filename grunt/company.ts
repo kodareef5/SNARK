@@ -34,7 +34,12 @@ function* stretch(ctx: SkillContext, id: string, near: number, far: number, seco
 
 export function* follow(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
   const b = ctx.belief, p = ctx.progress;
-  const id = whom(ctx, args.target);
+  let id = args.target === "owner" ? (b.owner()?.seen ? b.owner()!.id! : null) : whom(ctx, args.target);
+  if (!id && args.target === "owner" && b.owner()) {
+    // Out of sight: to where the map shows them first.
+    yield* ctx.body.goTo(() => b.owner()?.pos ?? null, 12, {});
+    id = b.owner()?.seen ? b.owner()!.id! : null;
+  }
   if (!id) return { status: "failed", summary: `I can't see ${String(args.target)}` };
   if (!b.assists?.kinds.includes("follow")) return { status: "failed", summary: "this game has no follow assist" };
   const near = Number(args.near ?? 2.5), far = Number(args.far ?? 6);
@@ -42,7 +47,21 @@ export function* follow(ctx: SkillContext, args: Record<string, unknown>): Run<S
   const who = b.things.get(id)?.name ?? id;
   while (b.now < until) {
     const r = yield* stretch(ctx, id, near, far, Math.max(1, Math.min(60, (until - b.now) / 1000)));
-    if (r === "lost") return { status: "blocked", summary: `I lost ${who}`, data: { reason: "lost" } };
+    if (r === "lost") {
+      // An owner out of sight is still on the map in the character's team: it goes there, and follows on once it sees them.
+      const o = b.owner();
+      if (o && !o.seen && b.owners.some((n) => n.toLowerCase() === who.toLowerCase()) && Number(p.caught ?? 0) < 5) {
+        p.caught = Number(p.caught ?? 0) + 1;
+        ctx.note(`lost sight of ${who}: going to where the map shows them`);
+        yield* ctx.body.goTo(() => b.owner()?.pos ?? null, far + 6, {});
+        const again = b.owner();
+        if (again?.seen && again.id) {
+          id = again.id;
+          continue;
+        }
+      }
+      return { status: "blocked", summary: `I lost ${who}`, data: { reason: "lost" } };
+    }
     if (r === "interrupted") return { status: "blocked", summary: `following ${who} was interrupted`, data: { reason: "interrupted" } };
   }
   return { status: "done", summary: `I followed ${who} for ${Math.round(Number(args.seconds ?? 600))} s` };

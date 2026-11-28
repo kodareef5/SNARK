@@ -85,7 +85,10 @@ function* lookAround(ctx: SkillContext): Run<SkillResult> {
 /** Remembered dangers as costs on the ground near them: a way that keeps clear of them is worth some extra metres. */
 export function dangerCosts(b: Belief): Danger[] {
   // 35 m: wider than a hunter notices a body (about 20 m for a raptor), so a way round is not a way into it.
-  return [...b.dangers.values()].filter((d) => b.now - d.t < 120000).map((d) => ({ pos: d.pos, radius: 35, cost: 40 }));
+  const seen = [...b.dangers.values()].filter((d) => b.now - d.t < 120000).map((d) => ({ pos: d.pos, radius: 35, cost: 40 }));
+  // What the team marked as danger, or an enemy's place, is kept clear of as well.
+  const marked = b.marks.filter((m) => m.kind === "danger" || m.kind === "enemy").map((m) => ({ pos: [m.x, 0, m.z] as Vec3, radius: 40, cost: 40 }));
+  return [...seen, ...marked];
 }
 
 /** Metres of a route by kind, as words: "180 m: 140 ground, 40 bridge". */
@@ -95,6 +98,19 @@ function describeRoute(r: Route): string {
 }
 
 function destination(b: Belief, args: Record<string, unknown>): { point: () => Vec3 | null; to: string | null; label: string } {
+  // The owner, seen or where the map shows them; a mark on the map; or a place as the map screen's two numbers name it.
+  if (args.to === "owner") {
+    const o = b.owner();
+    return { point: () => b.owner()?.pos ?? null, to: o?.seen ? o.id! : null, label: o?.name ?? "my owner" };
+  }
+  if (typeof args.pin === "string") {
+    const m = b.marks.find((k) => k.id === args.pin);
+    return { point: () => (m ? [m.x, 0, m.z] : null), to: null, label: m ? `the ${m.kind} pin${m.label ? ` "${m.label}"` : ""}` : String(args.pin) };
+  }
+  if (Array.isArray(args.map) && args.map.length === 2) {
+    const at = b.fromMapRef(Number(args.map[0]), Number(args.map[1]));
+    return { point: () => at, to: null, label: `${args.map[0]} ${args.map[1]} on the map` };
+  }
   const to = typeof args.to === "string" ? args.to : null;
   const point = to ? () => b.things.get(to)?.pos ?? null : () => [Number(args.x), 0, Number(args.z)] as Vec3;
   return { point, to, label: to ? (b.things.get(to)?.name ?? to) : `${Number(args.x)}, ${Number(args.z)}` };
@@ -477,6 +493,44 @@ export function* craft(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
   return { status: "failed", summary: `crafting ${item} ${o?.status ?? "never finished"}${o?.code ? `: ${o.code}` : ""}` };
 }
 
+/** Hands things to someone: walks up to them and lets the things fall at their feet, where they take them up. */
+function* give(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
+  const b = ctx.belief;
+  const { point, to, label } = destination(b, { to: args.to ?? "owner" });
+  if (!point()) return { status: "failed", summary: `I don't know where ${label} is` };
+  const r = yield* ctx.body.goTo(point, 2.5, { ...(to ? { ignore: to } : {}), dangers: () => dangerCosts(b) });
+  if (r !== "arrived") return { status: "blocked", summary: r === "lost" ? `I lost sight of ${label}` : `I couldn't get to ${label}`, data: { reason: r } };
+  // What was asked for, or else what was gathered: resources, never the gear in use.
+  const want = args.items && typeof args.items === "object" && !Array.isArray(args.items) ? (args.items as Record<string, number>) : null;
+  const names = Array.isArray(args.items) ? (args.items as string[]) : null;
+  const given: Record<string, number> = {};
+  for (const slot of [...(b.inventory?.slots ?? [])]) {
+    if (want ? want[slot.item] === undefined : names ? !names.includes(slot.item) : slot.kind !== "resource") continue;
+    const left = want ? want[slot.item]! - (given[slot.item] ?? 0) : slot.count;
+    const count = Math.min(slot.count, left);
+    if (count <= 0) continue;
+    const [o] = yield* ctx.body.settle(ctx.body.act([{ control: "items", op: "drop", slot: slot.slot, count }], `give ${count} ${slot.item}`), 5000);
+    if (o?.status === "completed") given[slot.item] = (given[slot.item] ?? 0) + count;
+  }
+  const words = Object.entries(given).map(([k, v]) => `${v} ${k}`).join(", ");
+  if (!words) return { status: "blocked", summary: want || names ? "I carry none of that" : "I carry nothing gathered to give", data: { reason: "nothing" } };
+  return { status: "done", summary: `put ${words} at ${label}'s feet, for them to take up`, data: { given } };
+}
+
+/** A mark on the map for the team: where it stands, or at x and z; or one taken away. */
+function* pin(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
+  const b = ctx.belief;
+  if (typeof args.remove === "string") {
+    const [o] = yield* ctx.body.settle(ctx.body.act([{ control: "mark", op: "remove", id: args.remove }], "unpin"), 3000);
+    return o?.status === "completed" ? { status: "done", summary: `took ${args.remove} off the map` } : { status: "failed", summary: `could not take ${args.remove} away${o?.code ? `: ${o.code}` : ""}` };
+  }
+  const kind = String(args.kind ?? "resource");
+  const at: [number, number] = typeof args.x === "number" && typeof args.z === "number" ? [args.x, args.z] : [b.pos[0], b.pos[2]];
+  const label = typeof args.label === "string" ? args.label.slice(0, 24) : undefined;
+  const [o] = yield* ctx.body.settle(ctx.body.act([{ control: "mark", op: "add", kind, at, ...(label ? { label } : {}), shared: args.shared !== false }], `pin ${kind}`), 3000);
+  return o?.status === "completed" ? { status: "done", summary: `put a ${kind} pin${label ? ` "${label}"` : ""} on the map at ${Math.round(at[0])}, ${Math.round(at[1])} for the team` } : { status: "failed", summary: `could not pin it${o?.code ? `: ${o.code}` : ""}` };
+}
+
 function* say(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
   const text = String(args.text ?? "");
   const channel = (["local", "global", "group"].includes(String(args.channel)) ? args.channel : "local") as "local" | "global" | "group";
@@ -487,12 +541,12 @@ function* say(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult
 export const SKILLS: Record<string, Skill> = {
   walk_to: {
     name: "walk_to", describe: "An errand: walk to a place (x, z) or a thing or person by id, nearby or in ground you know, by the best way you know.",
-    params: { x: "number", z: "number", to: "entity id, in place of x and z", reach: "metres (default 1.5, or 2.5 to a thing)", run: "boolean: sprint" },
+    params: { x: "number", z: "number", to: "entity id, or owner, in place of x and z", pin: "a map mark's id (game_look's pins)", map: "[first, second]: a place as players name it on the map screen", reach: "metres (default 1.5, or 2.5 to a thing)", run: "boolean: sprint" },
     body: true, run: walkTo,
   },
   travel: {
     name: "travel", describe: "A trek across the map by the quickest way the character has: on foot or a ride it knows of (it gets on, flies, drives or sails, and gets off where it must). Keeps clear of known danger, goes round what turns out blocked, and notes how it goes.",
-    params: { x: "number", z: "number", to: "entity id, in place of x and z", reach: "metres (default 3)", run: "boolean: sprint where it can", by: "a ride's id, or walk (default: the quickest way it has)", dismount: "boolean: get off at the end" },
+    params: { x: "number", z: "number", to: "entity id, or owner, in place of x and z", pin: "a map mark's id (game_look's pins)", map: "[first, second]: a place as players name it on the map screen", reach: "metres (default 3)", run: "boolean: sprint where it can", by: "a ride's id, or walk (default: the quickest way it has)", dismount: "boolean: get off at the end" },
     body: true, run: travel,
   },
   explore: {
@@ -520,6 +574,14 @@ export const SKILLS: Record<string, Skill> = {
   },
   craft: { name: "craft", describe: "Craft items from the inventory, by the recipes the inventory screen shows.", params: { item: "item name", count: "number" }, body: false, run: craft },
   say: { name: "say", describe: "Say a line in chat.", params: { text: "string", channel: "local | global | group" }, body: false, run: say },
+  give: {
+    name: "give", describe: "Hand things to someone: walk up to them and put the things at their feet, where they take them up. Default: to your owner, everything gathered (resources), never your gear.",
+    params: { to: "a player's id, or owner (default)", items: "{item: count}, or a list of item names (default: every resource carried)" }, body: true, run: give,
+  },
+  pin: {
+    name: "pin", describe: "Put a mark on the map for your team (they see it on their map and compass): resource where things worth gathering are, danger, enemy, go, meet. Where you stand, or at x and z. remove takes one away.",
+    params: { kind: "resource | danger | enemy | go | meet (default resource)", x: "number", z: "number", label: "a word or two", shared: "boolean (default true)", remove: "a pin's id" }, body: false, run: pin,
+  },
   emote: {
     name: "emote", describe: "Play an emote the game has (game_look lists them): a gesture, a dance, a scary or idle move, by name or by tag (greeting, dance, fun, scary, rest...). A move for two (handshake, high_five, hug...) goes to a target: it asks them, or answers their ask. join: dance in step with someone dancing. stop: end the one playing.",
     params: { name: "an emote's name", tag: "or a tag: the game's first fitting one", target: "who a move for two is with (an id)", join: "an id: join their dance", seconds: "number: how long a loop plays", stop: "boolean" }, body: false, run: emote,

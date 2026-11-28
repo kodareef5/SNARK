@@ -4,7 +4,7 @@
 
 import type { Layout } from "./layout.ts";
 import { NavMap } from "./nav.ts";
-import type { EmoteSpec, Assists, Building, ChatLine, EntitiesChannel, Entity, FocusChannel, GameEvent, InventoryChannel, MapPlace, Observation, SelfChannel, Slot, TerrainChannel, Vec3 } from "./protocol.ts";
+import type { EmoteSpec, Assists, Building, ChatLine, EntitiesChannel, Entity, FocusChannel, GameEvent, InventoryChannel, MapMark, MapPlace, MapReference, Observation, SelfChannel, Slot, TerrainChannel, Vec3 } from "./protocol.ts";
 
 export interface Remembered extends Entity {
   /** The game clock (ms) when it was last seen, and its position then. */
@@ -50,6 +50,13 @@ export class Belief {
   readonly things = new Map<string, Remembered>();
   /** The named places the map shows (obelisks, landmarks), as last read from it. */
   places: MapPlace[] = [];
+  /** The team's marks on the map, where its mates are and when that was told, and how players name places. */
+  marks: MapMark[] = [];
+  mates: [number, number][] = [];
+  matesAt = -Infinity;
+  reference: MapReference | null = null;
+  /** Whose word the character follows (the runtime's owners). */
+  owners: string[] = [];
   readonly chat: { t: number; from: string; from_id?: string; text: string; channel: string; voice?: ChatLine["voice"]; read: boolean }[] = [];
   readonly heard: Heard[] = [];
   readonly events: GameEvent[] = [];
@@ -73,9 +80,44 @@ export class Belief {
     if (c.map) {
       this.nav.fromMap(c.map);
       if (c.map.places) this.places = c.map.places;
+      if (c.map.marks) this.marks = c.map.marks;
+      if (c.map.mates) (this.mates = c.map.mates), (this.matesAt = o.t);
+      if (c.map.reference) this.reference = c.map.reference;
     }
     if (c.entities) this.see(c.entities, o.t);
     if (c.chat) for (const l of c.chat.lines) if (!this.chat.some((x) => x.t === l.t && x.text === l.text)) this.chat.push({ t: l.t, from: l.from, ...(l.from_id ? { from_id: l.from_id } : {}), text: l.text, channel: l.channel, ...(l.voice ? { voice: l.voice } : {}), read: false });
+  }
+
+  /**
+   * Where an owner is: seen, by name; or, out of sight but in the character's team, the mate the map shows nearest where
+   * they were last seen (the one mate, when they are the team's only other member about). Null when it cannot tell.
+   */
+  owner(): { name: string; pos: Vec3; id?: string; seen: boolean } | null {
+    const names = this.owners.map((o) => o.toLowerCase());
+    let last: Remembered | null = null;
+    for (const t of this.things.values()) {
+      if (t.kind !== "player" || !t.name || !names.includes(t.name.toLowerCase())) continue;
+      if (this.age(t.seen) < 3000) return { name: t.name, pos: t.pos, id: t.id, seen: true };
+      if (!last || t.seen > last.seen) last = t;
+    }
+    const team = this.self?.team;
+    const me = this.self?.name.toLowerCase();
+    const member = team?.members.find((m) => m.online && m.name.toLowerCase() !== me && names.includes(m.name.toLowerCase()));
+    if (!member || this.mates.length === 0 || this.age(this.matesAt) > 15_000) return last ? { name: last.name!, pos: last.pos, id: last.id, seen: false } : null;
+    const others = team!.members.filter((m) => m.online && m.name.toLowerCase() !== me).length;
+    if (others > 1 && !last) return null;
+    const from = last?.pos ?? this.pos;
+    const m = this.mates.reduce((a, b) => (Math.hypot(b[0] - from[0], b[1] - from[2]) < Math.hypot(a[0] - from[0], a[1] - from[2]) ? b : a));
+    return { name: member.name, pos: [m[0], 0, m[1]], seen: false };
+  }
+
+  /** A place named as the game's players name one on its map (map.reference), as a position, or null. */
+  fromMapRef(first: number, second: number): Vec3 | null {
+    const r = this.reference;
+    if (!r || !Number.isFinite(first) || !Number.isFinite(second)) return null;
+    const along = (axis: string, n: number): [number, number] => (axis === "south" ? [0, n] : axis === "north" ? [0, -n] : axis === "east" ? [n, 0] : [-n, 0]);
+    const [x1, z1] = along(r.axes[0], first * r.unit), [x2, z2] = along(r.axes[1], second * r.unit);
+    return [r.origin[0] + x1 + x2, 0, r.origin[1] + z1 + z2];
   }
 
   private see(e: EntitiesChannel, t: number): void {

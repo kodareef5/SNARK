@@ -123,6 +123,8 @@ export default function grunt(pi: PiExtensionAPI): void {
       save();
     }
     if (!WAKES.has(r.kind)) return;
+    // A line said is no news: waking on it only has the model note its own words coming back.
+    if (r.kind === "task" && r.data?.skill === "say" && r.data?.status === "done") return;
     // A reflex's end is news only when nothing it put aside comes back by itself (its danger was told already).
     if (r.kind === "task" && r.data?.by === "arbiter" && r.data?.status === "done" && r.data?.resumes) return;
     // The brief rides with the message that wakes the model, carrying only what is new to it.
@@ -148,7 +150,7 @@ export default function grunt(pi: PiExtensionAPI): void {
     rt.run();
     flusher ??= setInterval(() => mind?.flush(), 1000);
     const agenda = loadAgenda(rt.name);
-    agenda.standing(Date.now());
+    agenda.standing(Date.now(), owners.length > 0);
     mind = { rt, session, url, tracePath: t.path, flush: t.flush, agenda };
     save();
     // A character plays through the game tools alone: the coding tools are put away for this session.
@@ -433,7 +435,7 @@ export default function grunt(pi: PiExtensionAPI): void {
       idleSince = Date.now();
       const kitShort = missing(mind.rt.belief);
       const lines = due.slice(0, 4).map((t) => `${t.id} (${t.priority}): ${t.text}${t.key === "loadout" && kitShort.length ? ` [missing: ${kitShort.join(", ")}]` : t.key === "loadout" ? " [complete: mark it done]" : ""}`);
-      wake({ kind: "need", t: mind.rt.belief.now, text: `nothing is asked of you. Due on your agenda, first things first:\n${lines.join("\n")}\nStart the first that needs doing (game_do with "todo": its id, and it is marked done when the task is), or mark it done or put it off with game_agenda. Stay available: an owner's word comes first.`, data: { idle: true, due: due.map((t) => t.id) } });
+      wake({ kind: "need", t: mind.rt.belief.now, text: `nothing is asked of you. Due on your agenda, first things first:\n${lines.join("\n")}\nStart the first that needs doing now (game_do with "todo": its id, and it is marked done when the task is). An owner's silence is not an order to wait: being useful unasked is what they want. Put a chore off only when it cannot be done at all, and then start the next. An owner's word comes first.`, data: { idle: true, due: due.map((t) => t.id) } });
       return;
     }
     if (nudges >= IDLE_NUDGES) return;
