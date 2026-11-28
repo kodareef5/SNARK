@@ -8,7 +8,7 @@
 import { COMPACT } from "../../content/vehicles/compact.ts";
 import type { VehicleSpec, VehicleSurface } from "../../shared/sim/vehicle.ts";
 import { ASPHALT, GROUND_CLASS, OFFROAD, PAVING } from "../../shared/world/vehicle-surface.ts";
-import { holds } from "./pace.ts";
+import { holds, steerPace } from "./pace.ts";
 import { parkTurn } from "./park.ts";
 import { legPace, planBrake, planRoute, streetHolds, surfaceAt } from "./plan.ts";
 import { pursueAim } from "./pursue.ts";
@@ -72,13 +72,13 @@ export function route(w: CastWorld, x0: number, z0: number, x1: number, z1: numb
     const g = w.ground(x, z);
     let k = Infinity;
     if (g >= 0 && !(w.water(x, z) > 0.3) && !wall(c, r)) {
-      const s = surfaceAt(w, x, z), pace = legPace(spec, s, style);
+      const s = surfaceAt(w, x, z), pace = paceOf(s);
       // Ground it cannot pull away on is crossed only where there is no other way, on what it carries onto it.
       k = pace > 0 ? (ref / pace) * (s.id === "asphalt" ? 1 : s.id === "paving" ? walks : s.id === "ground" ? lawns : style.rough) : STUCK_COST;
+      // A road's edge costs more than its middle, so a route keeps off the kerb.
+      const A = GROUND_CLASS.ASPHALT;
+      if (s.id === "asphalt" && pace > 0 && (w.ground(x + CELL, z) !== A || w.ground(x - CELL, z) !== A || w.ground(x, z + CELL) !== A || w.ground(x, z - CELL) !== A)) k *= 1.6;
     }
-    // A road's edge costs more than its middle, so a route keeps off the kerb.
-    const A = GROUND_CLASS.ASPHALT;
-    if (k === 1 && (w.ground(x + CELL, z) !== A || w.ground(x - CELL, z) !== A || w.ground(x, z + CELL) !== A || w.ground(x, z - CELL) !== A)) k = 1.6;
     // Beside a wall costs more again, so a route keeps a corner's building at more than a car's width.
     if (k !== Infinity && (wall(c + 1, r) || wall(c - 1, r) || wall(c, r + 1) || wall(c, r - 1))) k += NEAR_WALL;
     costs[i] = k;
@@ -86,7 +86,15 @@ export function route(w: CastWorld, x0: number, z0: number, x1: number, z1: numb
   };
   // Seconds are counted against untuned asphalt's, so a cell of it costs 1, as a search's step. A walk or a lawn costs its
   // style's price where its grip is as shipped, and as much more or less as its seconds where a setting moved it.
-  const ref = legPace(spec, ASPHALT, style), walks = (style.walks * legPace(spec, PAVING, style)) / ref, lawns = (style.lawns * legPace(spec, OFFROAD, style)) / ref;
+  const ref = Math.max(0.1, legPace(spec, ASPHALT, style)), walks = (style.walks * legPace(spec, PAVING, style)) / ref, lawns = (style.lawns * legPace(spec, OFFROAD, style)) / ref;
+  // A route meets few surfaces: each one's pace is worked out once.
+  const met: VehicleSurface[] = [], metPace: number[] = [];
+  const paceOf = (s: VehicleSurface): number => {
+    for (let i = 0; i < met.length; i++) if (met[i] === s) return metPace[i]!;
+    met.push(s);
+    metPace.push(legPace(spec, s, style));
+    return metPace[metPace.length - 1]!;
+  };
   const cell = (x: number, z: number) => Math.min(rows - 1, Math.max(0, Math.floor((z - minZ) / CELL))) * cols + Math.min(cols - 1, Math.max(0, Math.floor((x - minX) / CELL)));
   const avoided = (i: number): boolean => {
     const x = cx(i % cols), z = cz(Math.floor(i / cols));
@@ -214,6 +222,8 @@ export const CRUISE = 9, TURNING = 3.5;
  * this sign. */
 const STEER_SIGN = -1;
 
+/** Radians off its aim beyond which a driver checks its wheels can turn it to the aim, and the pace it slows to if not. */
+const ORBIT_ERR = 1.2, ORBIT_PACE = 1.5;
 /** Seconds a driver reacts in: its planned braking starts that much sooner. */
 const LEAD_S = 0.3;
 /** What a compact holds sideways on asphalt, which TURNING was found for. */
@@ -253,6 +263,12 @@ export function keys(car: CarState, r: Route, next: number, blocked: boolean, cr
   // holds as a street does, it turns as it always has.
   const grip = Math.max(holds(spec, here), holds(spec, r.surf?.[next] ?? here));
   want = Math.max(want, Math.min(TURNING * (grip >= streetHolds(spec) ? 1 : Math.sqrt(Math.min(1, grip / HOLDS_REF))), cruise));
+  // Chasing, well off its aim, a point it could reach only turning tighter than its wheels turn at this pace: it slows
+  // till they do, or it would circle its quarry for good.
+  if ((style.intent === "chase" || style.intent === "getaway") && Math.abs(err) > ORBIT_ERR) {
+    const need = Math.hypot(tx - car.x, tz - car.z) / (2 * Math.sin(Math.min(Math.abs(err), Math.PI / 2)));
+    want = Math.min(want, Math.max(ORBIT_PACE, steerPace(spec, need)));
+  }
   let planned = Infinity;
   if (r.pace) {
     // Braking ahead for each waypoint coming whose plan is slower: what is behind the car no longer counts.
@@ -397,8 +413,6 @@ export class Driver {
   quarry: Quarry | null = null;
   /** Where it parks (intent park). */
   spot: Spot | null = null;
-  /** The most it goes this turn whatever its style wishes, set by whoever gives it a quarry to close on. */
-  cap = Infinity;
   /** Metres it has driven, and where it was last turn, for its pace's wander. */
   metres = 0;
   private odoX = NaN;
@@ -429,6 +443,12 @@ export class Driver {
     }
     if (!this.route) {
       if (tick < this.retryAt) return "none";
+      // Routes are the dearest thing a driver does: a few a tick for every driver there is, the rest coast a turn.
+      let budget = budgets.get(w);
+      if (!budget) budgets.set(w, (budget = { tick: -1, left: 0 }));
+      if (tick !== budget.tick) [budget.tick, budget.left] = [tick, ROUTES_A_TICK];
+      if (budget.left <= 0) return this.press(0, 0, car.speed < 0.5, "drive");
+      budget.left--;
       this.route = route(w, car.x, car.z, tx, tz, this.avoid, car.size, this.style, cruise ?? this.style.wish);
       // Kept out of every way there is: what stopped it may have moved, so it tries the way through again.
       if (!this.route && this.avoid.length) {
@@ -461,7 +481,7 @@ export class Driver {
     this.odoX = car.x;
     this.odoZ = car.z;
     const sees = this.sees || this.style.sees;
-    const k = keys(car, this.route, this.next, ahead(car), Math.min(this.wish(cruise), this.cap), sees ? w : undefined, false, this.style);
+    const k = keys(car, this.route, this.next, ahead(car), this.wish(cruise), sees ? w : undefined, false, this.style);
     this.next = k.next;
     if (k.done) return this.press(0, 0, true, "done");
     if (arcs) {
@@ -596,6 +616,10 @@ export class Driver {
   }
 }
 
+/** Routes all drivers of a world may ask for in one tick, and how many each world has left this tick. */
+const ROUTES_A_TICK = 4;
+const budgets = new WeakMap<CastWorld, { tick: number; left: number }>();
+
 /** The goal a pursuing driver's quarry gives it this turn. */
 const GOAL = { x: 0, z: 0 };
 
@@ -605,6 +629,8 @@ export const NOTHING = 0, BUILT = 1, MOVER = 2;
 export const sight = { what: NOTHING, x: 0, z: 0, r: 0, yaw: 0, half: 0, moving: false, toward: false, along: 0, speed: Infinity };
 /** Metres a driver moves over at most to pass something, and the metres along in which it does. */
 const PASS_MOST = 2.5, SHIFT_M = 6;
+/** Metres a look along the way reaches at most, whatever the ground: a server may tune grip near nothing. */
+const LOOK_MOST_M = 120;
 /** Metres a second squared a driver brakes at for what is ahead, and the metres it stops short of it. */
 const BRAKING = 5, GAP = 1.5;
 
@@ -621,7 +647,7 @@ function axisDistance(px: number, pz: number, x: number, z: number, yaw: number,
  * found is left in `sight`.
  */
 export function lookAhead(w: CastWorld, car: CarState, steer: number, shift = 0, brake = BRAKING, follow = 1): number {
-  const v = car.speed, reach = Math.max(8, 3 + v + (v * v) / (2 * brake)), built = 3 + (v * v) / (2 * brake);
+  const v = car.speed, reach = Math.min(LOOK_MOST_M, Math.max(8, 3 + v + (v * v) / (2 * brake))), built = Math.min(LOOK_MOST_M, 3 + (v * v) / (2 * brake));
   const { halfWidth: hw, halfLength: hl, wheelbase, maxSteer } = car.size ?? COMPACT_SIZE;
   const bend = Math.tan(steer * maxSteer) / wheelbase, all = w.movers?.(car.x, car.z, reach + hl + 6, car.self ?? -1) ?? NO_MOVERS;
   const fx0 = Math.sin(car.yaw), fz0 = Math.cos(car.yaw);

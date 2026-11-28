@@ -15,6 +15,8 @@ import type { CastWorld } from "./world.ts";
 
 /** Metres from the spot within which a driver parks the car itself, and beyond which it gives the spot up. */
 const TAKE_M = 45, LEAVE_M = 70;
+/** Metres from its spot beyond which a park given up leaves the car to its route. */
+const GAVE_UP_M = 3;
 /** The search: cells of its window in metres, headings, most cells and nodes, metres an arc runs, metres about car and spot. */
 const CELL = 0.5, FINE = 0.25, HEADINGS = 72, MOST_CELLS = 16384, NODES = 40000, STEP = 0.8, PAD = 8;
 /** Near the spot, where the room is: arcs this long at most, and cells twice as fine; headings too where a first search found nothing. */
@@ -98,7 +100,11 @@ class Park {
   /** Arcs' ends its searches have expanded. */
   expanded = 0;
 
+  /** The spot it parks at, so a new one at the same place is begun again. */
+  ref: Spot | null = null;
+
   restart(s: Spot): void {
+    this.ref = s;
     this.phase = IDLE;
     this.sx = s.x;
     this.sz = s.z;
@@ -134,7 +140,7 @@ export function parkTurn(d: Driver, w: CastWorld, tick: number, car: CarState): 
   const spot = d.spot!;
   let p = parks.get(d);
   if (!p) parks.set(d, (p = new Park()));
-  if (spot.x !== p.sx || spot.z !== p.sz || spot.yaw !== p.syaw || spot.back !== p.sback) p.restart(spot);
+  if (spot !== p.ref || spot.x !== p.sx || spot.z !== p.sz || spot.yaw !== p.syaw || spot.back !== p.sback) p.restart(spot);
   const far = Math.hypot(car.x - spot.x, car.z - spot.z);
   if (p.phase === IDLE) {
     if (far > TAKE_M || !fits(car.x, car.z, spot.x, spot.z)) return null;
@@ -146,7 +152,8 @@ export function parkTurn(d: Driver, w: CastWorld, tick: number, car: CarState): 
   const dt = p.lastTick >= 0 ? Math.min(0.5, Math.max(1 / w.rate, (tick - p.lastTick) / w.rate)) : 3 / w.rate;
   p.lastTick = tick;
   const along = car.along ?? p.dir * car.speed;
-  if (p.phase === DONE) return d.press(0, 0, true, "done");
+  // Done, or given up: given up away from the spot, its route takes it to the spot's place as to any goal.
+  if (p.phase === DONE) return far > GAVE_UP_M ? null : d.press(0, 0, true, "done");
   if (p.phase === STOP) {
     if (car.speed > 0.08) return d.press(0, Math.round(-Math.sign(along || 1) * 90), false, "drive");
     // One driver plans at a time; the others wait their turn, held still.
@@ -155,7 +162,7 @@ export function parkTurn(d: Driver, w: CastWorld, tick: number, car: CarState): 
     geometry(specOf(car.size));
     if (p.plans >= PLANS || !plan(p, w, car, spot)) {
       p.phase = DONE;
-      return d.press(0, 0, true, "done");
+      return far > GAVE_UP_M ? null : d.press(0, 0, true, "done");
     }
     p.plans++;
     p.phase = PLANNING;
@@ -179,10 +186,11 @@ export function parkTurn(d: Driver, w: CastWorld, tick: number, car: CarState): 
       return d.press(0, 0, true, "drive");
     }
     k.owner = null;
+    k.w = null;
     const laid = (got > 0 || k.found >= 0) && lay(p, k.found, k.carX, k.carZ, k.carYaw);
     if (!laid) {
       p.phase = DONE;
-      return d.press(0, 0, true, "done");
+      return far > GAVE_UP_M ? null : d.press(0, 0, true, "done");
     }
     p.seg = 0;
     p.idx = 0;

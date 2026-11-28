@@ -89,7 +89,10 @@ loaded, so 9 fit under a 22 GB cap. Where the cap kills a run (exit 137 or 143),
 ## Driving
 
 Cast's cars have a lab of their own ([decide-cars](../../planning/workstreams/decide-cars.md)): street scenes driven by
-the driver in `server/cast/drive.ts`, and the steering point `drive.arc`.
+the driver in `server/cast/drive.ts`, and the steering point `drive.arc`. The 16 street families are the town at shipped
+grips; `--set surfaces` plays 17 more of ground, settings, pairs, slopes, road pieces and car kinds. The intent lab
+(`intents.ts`) plays a family for each intent (cruise, hurry, highway, chase, getaway, park, creep). Seeds 101 to 124
+of the surface and intent families are held out. `drive-grip.ts` plays the vehicle model to check `server/cast/pace.ts`.
 
 ```
 bun tools/decide/drive-audit.ts --scenes 24 --workers 5 [--arc rule] [--out <new.json>] [--against <old.json>]
@@ -99,6 +102,11 @@ taskset -c 2 bun tools/decide/drive-bench.ts                             a turn,
 bun tools/decide/arc-headroom.ts --scenes 48 --answers 3 --workers 6     the best arc against the rule, forced, tabulated
 bun tools/decide/arc-headroom.ts --report <headroom.json>               the table again
 taskset -c 2 bun tools/decide/drive-bench.ts --miami                     fifty cars on the Miami slice in a crowd
+bun tools/decide/drive-audit.ts --set surfaces --scenes 24 --workers 6   ground, grips, pairs, slopes, pieces, kinds
+bun tools/decide/drive-audit.ts --report <audit.json>                    by family, class, setting, kind; the pairs
+bun tools/decide/drive-audit.ts --scenes 24 --workers 6 --style bold     every scene driven by a character
+bun tools/decide/intent-audit.ts --scenes 24 --workers 6 [--regoal]      a family per intent and its own counts
+bun tools/decide/drive-grip.ts [--kinds] [--surfaces] [--quick]          what each car holds on each surface, played
 ```
 
 ## Where files go

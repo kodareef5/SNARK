@@ -206,7 +206,8 @@ function chase(d: Driver, s: Pursuit, w: CastWorld, tick: number, car: CarState,
   const off = Math.max(DRIFT_M, DRIFT_SHARE * dist), across = Math.abs((gx - ex) * lz - (gz - ez) * lx), back = (gx - ex) * lx + (gz - ez) * lz;
   const left = (ex - qx) * lx + (ez - qz) * lz;
   const every = (dist < NEAR_M ? NEAR_EVERY_S : FAR_EVERY_S) * w.rate;
-  if ((across > off || back < -off || (vq >= 0.5 && left < END_LEFT_M)) && tick - s.asked >= every) drop(d, s, tick);
+  // A still quarry the route stops short of (it was somewhere else) is as far off the route as one beside it.
+  if ((across > off || Math.abs(back) > off || (vq >= 0.5 && left < END_LEFT_M)) && tick - s.asked >= every) drop(d, s, tick);
 }
 
 /** Caps the route's plan about the driver's next waypoint so that the driver, braking ahead for each waypoint's plan as

@@ -50,7 +50,7 @@ export const BASE: Readonly<Record<Intent, Style>> = {
   chase: { intent: "chase", wish: 40, limit: 0.85, brake: 0.8, follow: 0.5, pass: 1, smooth: 0.3, apex: 0.8, walks: 1.5, lawns: 1.5, rough: 1, sees: true, sight: 50, cell: 4, room: 0.5, wander: 0, seed: 0 },
   getaway: { intent: "getaway", wish: 40, limit: 0.85, brake: 0.8, follow: 0.5, pass: 1, smooth: 0.3, apex: 0.8, walks: 1.5, lawns: 1.5, rough: 1, sees: true, sight: 50, cell: 4, room: 0.5, wander: 0, seed: 0 },
   park: { intent: "park", wish: 4, limit: 0.4, brake: 0.4, follow: 1.5, pass: 0, smooth: 0.8, apex: 0, walks: 4, lawns: 5, rough: 1, sees: false, sight: 25, cell: 4, room: 0.5, wander: 0, seed: 0 },
-  creep: { intent: "creep", wish: 1.5, limit: 0.3, brake: 0.3, follow: 2, pass: 0, smooth: 0.9, apex: 0, walks: 4, lawns: 5, rough: 1, sees: true, sight: 25, cell: 2, room: 0.15, wander: 0, seed: 0 },
+  creep: { intent: "creep", wish: 1.5, limit: 0.3, brake: 0.3, follow: 2, pass: 0, smooth: 0.9, apex: 0, walks: 4, lawns: 5, rough: 1, sees: true, sight: 25, cell: 1, room: 0.15, wander: 0, seed: 0 },
 };
 
 /** Cast's people's traits, 0 to 1 each (shared/cast/state.ts). */

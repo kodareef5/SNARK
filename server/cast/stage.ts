@@ -34,6 +34,10 @@ const WAVES = new Set(["wave", "wave_big", "beckon", "salute", "thumbs_up"]);
 const FIGHT_MOST = 25, FIGHT_AWAY = 40;
 /** Metres from where it gets out that a driver parks, and about it that it looks for a free place at the kerb. */
 const PARK_M = 25, KERB_M = 14;
+/** Metres a goal moves before its parking spot is chosen again; metres a second a quarry is never seen to go past. */
+const SPOT_MOVED_M = 3, QUARRY_MOST = 80;
+/** The goal each spot was chosen for. */
+const spotFor = new WeakMap<Spot, { x: number; z: number }>();
 /** Metres a parked car keeps from the kerb; the most points of road about a goal it tries; how far along and across a
  * road it looks from one. */
 const KERB_GAP = 0.3, KERB_TRIES = 4, ALONG_M = 12, ACROSS_M = 8;
@@ -622,6 +626,8 @@ export class CastStage implements Stage {
 
   private advance(b: Body, tick: number): void {
     const s = b.story!, part = b.part!, sc = this.cast.scenes.get(s.scene)!;
+    // A spot to park at belongs to the drive it was chosen on.
+    if (!b.order) b.drive.spot = null;
     part.step = this.next(sc, s, part, part.step);
     part.since = tick;
     b.begun = false;
@@ -1141,8 +1147,11 @@ export class CastStage implements Stage {
     if (b.order) this.intend(b, b.order.intent);
     else if (then !== "none" && Math.hypot(t.x - car.x, t.z - car.z) < PARK_M) {
       // Where it stops it parks: the free place at the kerb nearest its goal, else at the goal as it faces.
-      if (!b.drive.spot) {
+      // Chosen again where the goal has moved (a survivor it picks up walks on).
+      const was = b.drive.spot ? spotFor.get(b.drive.spot) : undefined;
+      if (!b.drive.spot || !was || Math.hypot(was.x - t.x, was.z - t.z) > SPOT_MOVED_M) {
         b.drive.spot = kerbSpot(this.world, t.x, t.z, car) ?? { x: t.x, z: t.z, yaw: car.yaw, back: false };
+        spotFor.set(b.drive.spot, { x: t.x, z: t.z });
         if (Math.hypot(b.drive.spot.x - t.x, b.drive.spot.z - t.z) > 2) b.drive.reset();
       }
       to = b.drive.spot;
@@ -1193,7 +1202,8 @@ export class CastStage implements Stage {
     const tick = this.world.tick(), dt = (tick - q.t) / this.world.rate;
     if (q.seen && dt === 0) return true;
     // Its velocity from where it was, smoothed: a car or a survivor on foot alike.
-    if (q.seen && dt < 1) {
+    // A jump no car or body makes (a teleport) is no speed.
+    if (q.seen && dt < 1 && Math.hypot(p.x - q.x, p.z - q.z) / dt < QUARRY_MOST) {
       q.vx = 0.5 * q.vx + (0.5 * (p.x - q.x)) / dt;
       q.vz = 0.5 * q.vz + (0.5 * (p.z - q.z)) / dt;
     } else q.vx = q.vz = 0;
