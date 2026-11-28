@@ -206,9 +206,9 @@ const SCATTER_BASE = 0.5, SCATTER_FORWARD = 1.6, SCATTER_POWER = 6;
  */
 const WATER_GLSL = `uint waterHash(uint x) {
   x ^= x >> 16u;
-  x *= 0x7feb352du;
+  x *= 2146121005u;
   x ^= x >> 15u;
-  x *= 0x846ca68bu;
+  x *= 2221713035u;
   x ^= x >> 16u;
   return x;
 }
