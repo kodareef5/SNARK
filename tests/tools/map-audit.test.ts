@@ -328,11 +328,11 @@ test("a roof over a bay with no walls under it floats near and far; one walled d
   expect((lidsFloatingNear(w).first as string[])[0]).toBe("office 1001 at 160, 160, 4 storeys, tower hanging: 1 floating, the lowest a floor8 at 15.8 m over its base");
 });
 
-test("a shell on a beam over an open storey stands near and floats far", () => {
+test("a shell on fins over an open storey stands near and far", () => {
+  // The bare level keeps the fins the shell rests on (bareOut, shared/world/city.ts), so the far flood climbs them.
   const w = sketched([lookout(false), lookout(true, 160, 160)]);
   expect(lidsFloatingNear(w)).toMatchObject({ count: 0, buildings: 0, ofBuildings: 2 });
-  expect(lidsFloatingFar(w)).toMatchObject({ count: 1, buildings: 1, byCollapse: { shear: 1 } });
-  expect((lidsFloatingFar(w).first as string[])[0]).toContain("office 1000 at 96, 96, 7 storeys");
+  expect(lidsFloatingFar(w)).toMatchObject({ count: 0, buildings: 0, ofBuildings: 2 });
 });
 
 test("a storey open all round under a covered one is a band near and far; one closed is not", () => {
