@@ -466,3 +466,19 @@ test("a bridge digs its water only through its shadow and low banks, not real la
   // Dry ground no wider than the deck's shadow is dug however high it stands.
   expect(dug(3, 8)).toEqual({ height: -3, water: 1 });
 });
+
+test("a viaduct keeps one height where it changes layer beside its other carriageway", () => {
+  // Three lanes each way, 12 m decks with their centre lines 11 m apart.
+  const three = (way: Way): Way => ({ ...way, lanes: 3 });
+  const ahead = [three(road(1, 1, "motorway", [[-150, 0], [0, 0]])), three(road(2, 2, "motorway", [[0, 0], [150, 0]]))];
+  const other = three(road(3, 1, "motorway", [[-150, 11], [150, 11]]));
+  const decks = (ways: Way[]) => {
+    const { site, done } = waySite(ways);
+    try { const made = makeBridges(site, () => true); return (id: number) => made.records.find((r) => r.id === id)!.deck; } finally { done(); }
+  };
+  const alone = decks(ahead), beside = decks([...ahead, other]);
+  // No step where the layer changes.
+  expect(beside(1).at(-1)!.y).toBe(beside(2)[0]!.y);
+  // The carriageway beside it does not lift the higher layer's stretch a level.
+  expect(beside(2).map((d) => d.y)).toEqual(alone(2).map((d) => d.y));
+});

@@ -168,9 +168,13 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
     }
     if (!changed) break;
   }
-  // Paths that share a node meet there: a deck of one does not stand a level over the other's.
-  const meets = new Set<string>();
-  for (const n of nodes.values()) for (const a of n.visits) for (const b of n.visits) if (a.p !== b.p) meets.add(pairKey(a.p, b.p));
+  // Paths that share a node meet there: one continues the other where both end at it, else one joins the other there.
+  const meets = new Map<string, "continues" | "joins">();
+  for (const n of nodes.values()) for (const a of n.visits) for (const b of n.visits) {
+    if (a.p.way.id === b.p.way.id) continue;
+    const k = pairKey(a.p, b.p);
+    if (n.visits.every(end)) meets.set(k, "continues"); else if (!meets.has(k)) meets.set(k, "joins");
+  }
   const records: BridgeRecord[] = []; const corridors: Corridor[] = [];
   // `numbers` are each deck point's number along its way from the way's own start (ways.ts Span), NaN where a cut clips the
   // way; an approach's points go on counting from the end it leaves.
@@ -211,26 +215,32 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
     const k = `${Math.floor(d.x / 16)},${Math.floor(d.z / 16)}`;
     if (!deckBins.has(k)) deckBins.set(k, []); deckBins.get(k)!.push({ d, width: p.width, path: p });
   }
-  // Nearby decks of one level less than one body-height apart are a junction, not two usable levels.
-  // A deck over one of a lower level stands a level over it, unless the two meet at a node.
-  const beside: DeckPoint[][][] = [], under: DeckPoint[][][] = [];
+  // Nearby decks of one level less than one body-height apart are a junction, not two usable levels; so are a deck and
+  // the one it continues at another level. A deck joining a lower one keeps up with it there, and never lifts it.
+  // A deck that crosses or runs over one of a lower level it does not meet stands a level over it; carriageways side by
+  // side do not.
+  const beside: DeckPoint[][][] = [], follows: DeckPoint[][][] = [], under: DeckPoint[][][] = [];
   for (const { p, deck } of planned) {
-    beside.push([]); under.push([]);
+    beside.push([]); follows.push([]); under.push([]);
     for (const d of deck) {
-      const near: DeckPoint[] = [], below: DeckPoint[] = [];
+      const near: DeckPoint[] = [], lower: DeckPoint[] = [], below: DeckPoint[] = [];
       const bx = Math.floor(d.x / 16); const bz = Math.floor(d.z / 16);
       for (let x = bx - 2; x <= bx + 2; x++) for (let z = bz - 2; z <= bz + 2; z++) for (const other of deckBins.get(`${x},${z}`) ?? []) {
         if (other.path === p) continue;
-        const plan = Math.hypot(other.d.x - d.x, other.d.z - d.z);
-        if (levelOf(other.path) === levelOf(p)) { if (plan < (p.width + other.width) / 2 + 2) near.push(other.d); }
-        else if (levelOf(other.path) < levelOf(p) && plan < (p.width + other.width) / 2 + 1 && !meets.has(pairKey(p, other.path))) below.push(other.d);
+        const plan = Math.hypot(other.d.x - d.x, other.d.z - d.z), met = meets.get(pairKey(p, other.path));
+        const along = Math.abs(Math.cos((other.d.yaw - d.yaw) * Math.PI / 180)) >= .9;
+        if (levelOf(other.path) === levelOf(p) || met === "continues") { if (plan < (p.width + other.width) / 2 + 2) near.push(other.d); }
+        else if (levelOf(other.path) > levelOf(p)) continue;
+        else if (met === "joins") { if (plan < (p.width + other.width) / 2 + 2) lower.push(other.d); }
+        else if (plan < (along ? Math.max(p.width, other.width) / 2 : (p.width + other.width) / 2 + 1)) below.push(other.d);
       }
-      beside.at(-1)!.push(near); under.at(-1)!.push(below);
+      beside.at(-1)!.push(near); follows.at(-1)!.push(lower); under.at(-1)!.push(below);
     }
   }
   for (let pass = 0; pass < 16; pass++) {
     planned.forEach(({ deck }, k) => deck.forEach((d, n) => {
       for (const o of beside[k]![n]!) if (Math.abs(o.y - d.y) < 3.2) d.y = o.y = Math.max(d.y, o.y);
+      for (const o of follows[k]![n]!) if (o.y > d.y && o.y - d.y < 3.2) d.y = o.y;
       for (const o of under[k]![n]!) if (d.y < o.y + LEVEL) d.y = o.y + LEVEL;
     }));
     for (const { deck } of planned) for (const direction of [1, -1]) {
