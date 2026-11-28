@@ -21,7 +21,7 @@ import {
 import { made, type Made } from "./texgen.ts";
 import type { Orders, Texgen } from "../core/texgen/engine.ts";
 import { memoryCheckDue } from "../core/memory-check.ts";
-import { PASSES, PASS_CASTERS, PASS_CHECK, PASS_DOME, PASS_FAR_SEE, PASS_FINISH, PASS_MAKING, PASS_OF_STEP, PASS_UPLOADS, type PassClock, type PassCpu } from "../core/passes.ts";
+import { PASSES, PASS_BUFFER_UPLOADS, PASS_CASTERS, PASS_CHECK, PASS_GROUND_UPLOADS, PASS_DOME, PASS_FAR_SEE, PASS_FINISH, PASS_MAKING, PASS_OF_STEP, PASS_UPLOADS, type PassClock, type PassCpu } from "../core/passes.ts";
 import { comparedLookup } from "../core/render/shadowfilter.ts";
 import {
   BLOOM_FORMAT, LIGHT_FORMATS, LIGHT_SAMPLES, bloomLevels, drawsLight, levelShift, passExtent, sceneSize, tapShift,
@@ -1484,6 +1484,7 @@ export class GlRenderer {
     for (const u of p.assetUploads) this.unaskedSlots.push(u.slot);
     for (const u of p.texUploads) if (!this.unaskedTextures.includes(u.slot)) this.unaskedTextures.push(u.slot);
     if (this.unaskedSince < 0 && this.unaskedSlots.length + this.unaskedTextures.length > 0) this.unaskedSince = now;
+    this.mark(PASS_GROUND_UPLOADS);
     // The whole map's pair again where a fill changed the ground since it went on the card; a hold changes none of it.
     for (const c = this.hf.changes; this.mapSeen < c.length; this.mapSeen += 4) {
       if (!this.hf.filled[this.mapSeen / 4]) continue;
@@ -1531,6 +1532,7 @@ export class GlRenderer {
     c.night = lampsOn(p.frame);
     c.exposure = p.frame[FRAME.exposure]!;
 
+    this.mark(PASS_BUFFER_UPLOADS);
     // Resource changes first, in order.
     for (const u of p.uploads) {
       let buffer = this.buffers.get(u.buffer);

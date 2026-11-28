@@ -776,6 +776,7 @@ export class Scene {
     if (probe) ["begin", "update", "draw", "order", "close"].forEach((name, k) => (this.spans[k] = probe.slot(name, parent)));
     this.hooks = probe ? probe.walk(this.passes, this.spans[1]!, this.spans[2]!) : walk(this.passes.map((r) => r[1]));
     this.waters.time(probe, probe ? probe.slot("waters", this.spans[2]!) : -1);
+    this.nearStore.time(probe, probe ? probe.slot("near store", this.spans[2]!) : -1);
   }
 
   /** While the build is timed: its span `k` ran from `from` until now. Returns now, or 0 untimed. */
