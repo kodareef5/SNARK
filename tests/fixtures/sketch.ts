@@ -74,6 +74,40 @@ export class Sketch {
   }
 }
 
+/** A tower and the podium round it, as the pieces each was given: its uprights on the ground, and all of it. */
+export interface Podium {
+  readonly s: Sketch;
+  readonly tower: { readonly ground: number[]; readonly all: number[] };
+  readonly podium: { readonly ground: number[]; readonly all: number[] };
+}
+
+/**
+ * A tower of 3 by 3 tiles and `storeys` storeys, a stair in its middle, inside a podium of two storeys that fills the rest
+ * of 7 by 7 tiles, as the ruins lay one: each part walled round on its own edges, with piers of its own every 8 m.
+ */
+export function podiumTower(storeys = 20, x = 96, z = 96): Podium {
+  const s = new Sketch(7, 7, 8, x, z);
+  s.storeys = s.playable = storeys;
+  s.stair(3, 3, storeys);
+  const tower = { ground: [] as number[], all: [] as number[] }, podium = { ground: [] as number[], all: [] as number[] };
+  const add = (part: typeof tower, storey: number, k: number): void => {
+    part.all.push(k);
+    if (storey === 0) part.ground.push(k);
+  };
+  for (let storey = 0; storey < 2; storey++) {
+    for (let k = 0; k < 7; k++) for (const [i, j, side] of [[k, 0, SIDE_FRONT], [k, 6, SIDE_BACK], [0, k, SIDE_LEFT], [6, k, SIDE_RIGHT]] as const) add(podium, storey, s.edge("wall8", "concrete", i, j, side, storey));
+    // On the corners a tile in from the outer walls: none touches the tower.
+    for (let k = 0; k < 6; k++) for (const [i, j] of [[0, k], [5, k], ...(k > 0 && k < 5 ? [[k, 0], [k, 5]] : [])] as const) add(podium, storey, s.pier(i, j, storey));
+    for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) if (i < 2 || i > 4 || j < 2 || j > 4) add(podium, storey + 1, s.slab(i, j, storey + 1));
+  }
+  for (let storey = 0; storey < storeys; storey++) {
+    for (let k = 2; k <= 4; k++) for (const [i, j, side] of [[k, 2, SIDE_FRONT], [k, 4, SIDE_BACK], [2, k, SIDE_LEFT], [4, k, SIDE_RIGHT]] as const) add(tower, storey, s.edge("wall8", "concrete", i, j, side, storey));
+    for (const [i, j] of [[2, 2], [2, 3], [3, 2], [3, 3]] as const) add(tower, storey, s.pier(i, j, storey));
+    for (let j = 2; j <= 4; j++) for (let i = 2; i <= 4; i++) if (i !== 3 || j !== 3) add(tower, storey + 1, s.slab(i, j, storey + 1));
+  }
+  return { s, tower, podium };
+}
+
 export interface Built {
   /** The pieces in the map's order, and the rest of a map that holds them. */
   readonly statics: MapStatic[];
