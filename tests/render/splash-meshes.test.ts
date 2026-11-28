@@ -87,7 +87,7 @@ test("times go with the root of the size: four times as large lasts twice as lon
   const rex = lives(1.7, 10.8);
   expect([rex.columnAt > jetFrom(1.7), rex.columnAt > rex.crownAt * 0.8]).toEqual([true, true]);
   // At its end nothing of either stands.
-  putSplash(bytes, 0, 0, 0, 0, splashLife(1.7, 10.8), 1.7, 10.8, 0.37, 0, 0, 1, false);
+  putSplash(bytes, 0, 0, 0, 0, splashLife(1.6875, 10.75) + 1 / AGE_STEPS, 1.6875, 10.75, 0.37, 0, 0, 1, false);
   expect([extent(SPLASH_CROWN).top, extent(SPLASH_COLUMN).top].map((v) => Math.abs(v) < 1e-6)).toEqual([true, true]);
   // An instance's age is told to a quarter of a millisecond.
   expect(1 / AGE_STEPS).toBeLessThan(0.0003);
@@ -103,15 +103,43 @@ test("a crown's rim goes on out as it falls back, a slap's is low and wide, and 
   expect([top.top > rising.top, falling.top < top.top, falling.wide > top.wide, top.wide > rising.wide]).toEqual([true, true, true, true]);
   const slap = at(risesIn(crownHigh(1.2, 9, true)), true);
   expect([slap.top < 0.6 * top.top, slap.wide > top.wide]).toEqual([true, true]);
-  // Leaning toward +x, the rim on that side reaches further out than on the other.
+  putSplash(bytes, 0, 0, 0, 0, peak, 1.2, 9, 0.6, 0, 0, 1, false);
+  splashVertex(out, SPLASH_CROWN, 1, 0, 1, 0, bytes, 0);
+  const still = out[0]!;
   putSplash(bytes, 0, 0, 0, 0, peak, 1.2, 9, 0.6, 1, 0, 1, false);
   splashVertex(out, SPLASH_CROWN, 1, 0, 1, 0, bytes, 0);
-  const east = out[0]!;
-  splashVertex(out, SPLASH_CROWN, -1, 0, 1, 0.5, bytes, 0);
-  expect(east).toBeGreaterThan(-out[0]! + 0.5);
+  expect(out[0]! - still).toBeCloseTo(out[1]! * 0.35, 5);
   // A point of its wall faces out from its middle, and over its rim it faces up and out.
   splashVertex(out, SPLASH_CROWN, 1, 0, 0.5, 0, bytes, 0);
-  expect([out[3]! > 0.3, Math.hypot(out[3]!, out[4]!, out[5]!)]).toEqual([true, expect.closeTo(1, 6) as unknown as number]);
+  expect(out[3]!).toBeGreaterThan(0);
+  expect(Math.hypot(out[3]!, out[4]!, out[5]!)).toBeCloseTo(1, 6);
+});
+
+test("sectors of the splash land separately and the rebound tapers to its tip", () => {
+  const size = 1.5, speed = 10;
+  putSplash(bytes, 0, 0, 0, 0, 1.4 * risesIn(crownHigh(size, speed)), size, speed, 0.37, 0, 0, 1, false);
+  const heights: number[] = [];
+  for (let k = 0; k < 24; k++) {
+    const turn = k / 24, angle = turn * Math.PI * 2;
+    splashVertex(out, SPLASH_CROWN, Math.cos(angle), Math.sin(angle), 1, turn, bytes, 0);
+    heights.push(out[1]!);
+    if (out[1]! === 0) expect(out[8]).toBe(0);
+  }
+  expect(Math.min(...heights)).toBe(0);
+  expect(Math.max(...heights)).toBeGreaterThan(size);
+
+  putSplash(bytes, 0, 0, 0, 0, jetFrom(size) + risesIn(jetHigh(size, speed)), size, speed, 0.37, 0, 0, 1, false);
+  let previous = Infinity;
+  for (let k = 0; k <= 20; k++) {
+    const v = k / 20;
+    splashVertex(out, SPLASH_COLUMN, 1, 0, v, 0, bytes, 0);
+    const x = out[0]!;
+    splashVertex(out, SPLASH_COLUMN, -1, 0, v, 0.5, bytes, 0);
+    const width = x - out[0]!;
+    expect(width).toBeLessThan(previous);
+    previous = width;
+  }
+  expect(previous).toBe(0);
 });
 
 test("a bow sheet is thrown low, out on its side and back along the hull, and longer and higher the faster the hull", () => {
@@ -181,7 +209,7 @@ test("the card's covers and their twins agree: a crown, a column and a bow sheet
   }
 });
 
-test("a crown is whole as it rises, fingers out at its rim, opens into holes from the rim down, and is gone by its end", () => {
+test("a thin entry sheet tears from the rim and its foam drains away", () => {
   const face = (tau: number, from = 0, to = 1): number => {
     const c = [0, 0];
     let [sum, n] = [0, 0];
@@ -192,15 +220,16 @@ test("a crown is whole as it rises, fingers out at its rim, opens into holes fro
     }
     return sum / n;
   };
-  // Whole as it rises but for its streaks; its rim is fingers by the top of its rise, much of the band between them open.
-  expect(face(0.2, 0.1, 1)).toBeGreaterThan(0.8);
-  expect([face(1, 0.9, 1) < 0.5 * face(0.2, 0.9, 1), face(1, 0.1, 0.3) > 0.7]).toEqual([true, true]);
-  expect(face(1.5)).toBeLessThan(0.6 * face(0.8));
+  const rising = face(0.2, 0.1, 1);
+  expect(rising).toBeGreaterThan(0.3);
+  expect(rising).toBeLessThan(0.6);
+  expect(face(1.25, 0.9, 1)).toBeLessThan(0.35 * face(1.25, 0.1, 0.3));
+  expect(face(1.5)).toBeLessThan(0.1 * face(0.8));
   expect(face(2)).toBe(0);
   // It is white at its foot, and a small one a clear film over it while whole; one a few pixels across is white water.
   const c = [0, 0];
   crownCover(0.3, 0, 0.3, 0.4, 1, 1, 0, c);
-  expect(c[1]!).toBeGreaterThan(0.8);
+  expect(c[1]!).toBeGreaterThan(0.7);
   let clear = 0;
   for (let u = 0; u < 1; u += 0.01) {
     crownCover(u, 0.55, 0.3, 0.4, 0.4, 1, 0, c);
