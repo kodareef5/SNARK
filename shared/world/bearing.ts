@@ -233,6 +233,11 @@ export function gather(buildings: Buildings, handles: readonly number[], structs
         // tile's middle rides as a wall does.
         const level = fam === SLAB ? Math.round((y + structs.top[mapKind]!) / STOREY) : storey;
         out.level[k] = level < 0 ? 0 : level > 255 ? 255 : level;
+        // On the ground off the frame a slab, or what carries nothing, stands and holds nothing up: it is not judged.
+        if (off && out.level[k] === 0 && (!carries || fam === SLAB)) {
+          out.bits[k] = bits & ~BIT_OFF;
+          continue;
+        }
         // What is off the frame carries what rides with it, not a storey.
         if (!off && carries && fam !== SLAB && fam !== BEAM && (bits & BIT_FOOTED) !== 0) {
           const metres = 2 * (hx > hz ? hx : hz);
