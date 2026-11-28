@@ -13,9 +13,9 @@ import type {
   MapMark, MapReference, RejectCode, SelfChannel, Slot, Team, TerrainChannel,
 } from "../grunt/protocol.ts";
 import { ownIndex } from "../client/core/session.ts";
-import type { ItemDef } from "../shared/content/defs.ts";
+import type { ItemDef, SpeciesDef } from "../shared/content/defs.ts";
 import { TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE, SESSION_ALIVE } from "../shared/net/protocol.ts";
-import { BTN_CROUCH, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, STAMINA_UNITS } from "../shared/sim/character.ts";
+import { BTN_CROUCH, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, MF_ROOTED, STAMINA_UNITS } from "../shared/sim/character.ts";
 import { V_FOOD, V_HEALTH, V_WATER } from "../shared/sim/vitals.ts";
 import type { Answer } from "./mcp.ts";
 import { observe, shortName } from "./observe.ts";
@@ -730,11 +730,24 @@ export class SnarkWorld implements GameWorld {
       id: this.me.id, name: this.me.name, alive: this.me.alive, pos: [x, b.y, z], yaw: wrap(-s.ownYaw), pitch: 0, vel: [0, 0, 0],
       on: ride >= 0 ? "mount" : b.y - (s.world?.hf.heightAt(b.x, b.z) ?? b.y) > 1.5 ? "air" : "ground",
       held: heldItem ? { item: shortName(s.registry.ids[heldItem]), slot: s.held } : null,
-      mount: ride >= 0 ? `e${ride}` : null, status: [],
-      vitals: { health: v(V_HEALTH), stamina: [b.stamina / STAMINA_UNITS, b.staminaMax], food: v(V_FOOD), water: v(V_WATER) },
+      mount: ride >= 0 ? `e${ride}` : null, status: s.driving < 0 && (b.mflags & MF_ROOTED) !== 0 ? ["overloaded"] : [],
+      vitals: { health: v(V_HEALTH), stamina: [b.stamina / STAMINA_UNITS, b.staminaMax], food: v(V_FOOD), water: v(V_WATER), weight: this.load() },
       ...(s.world ? { map_ref: `${latOf(s.world.hf.dims, b.z).toFixed(1)} ${lonOf(s.world.hf.dims, b.x).toFixed(1)}` } : {}),
       team: this.team(),
     } as unknown as SelfChannel;
+  }
+
+  /**
+   * Kilograms carried, and the most it carries before it cannot move: its species' base, since a client is not told the
+   * levels put into weight; what it carries, when the server holds it rooted short of that.
+   */
+  private load(): [number, number] {
+    const s = this.s, reg = s.registry, inv = s.inventory;
+    let kg = 0;
+    for (let k = 0; inv && k < inv.cap; k++) if (inv.item[k]) kg += (reg.weight[inv.item[k]!] ?? 0) * inv.count[k]!;
+    const base = (reg.defs[s.ownKind] as SpeciesDef | undefined)?.stats?.weight?.[0] ?? 100;
+    const rooted = s.driving < 0 && (s.own.mflags & MF_ROOTED) !== 0;
+    return [Math.round(kg * 10) / 10, Math.round((rooted ? Math.min(base, kg) : kg > base ? kg / 0.9 : base) * 10) / 10];
   }
 
   /** The survivor's tribe, as the protocol's team. */
@@ -863,7 +876,7 @@ export class SnarkWorld implements GameWorld {
     let weight = 0;
     for (const sl of slots) weight += (reg.weight[reg.index.get(`core:${sl.item}`) ?? 0] ?? 0) * sl.count;
     return {
-      slots, capacity: inv?.cap ?? 0, weight: [Math.round(weight * 10) / 10, 1e9],
+      slots, capacity: inv?.cap ?? 0, weight: [Math.round(weight * 10) / 10, this.load()[1]],
       hotbar: Array.from({ length: 10 }, (_, i) => (inv && inv.hotbar >= 0 ? inv.hotbar + i : null)),
       open: s.open ? { id: this.openedId ?? "open", slots: slotsOf(s.open.inventory), capacity: s.open.inventory.cap, name: s.open.name } : null,
       craftable, crafting: s.progress.jobs.map((j) => ({ item: shortName(reg.ids[j.item]), left: j.left, ready_in_s: 0 })),

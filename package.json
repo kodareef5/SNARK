@@ -18,6 +18,7 @@
     "bench": "bun tools/bench.ts",
     "dev": "bun --watch tools/dev.ts",
     "agent": "bun agent/main.ts",
+    "grunt": "bun tools/grunt/bring.ts",
     "build": "bun tools/build-client.ts",
     "title:retake": "bun tools/title/retake.ts",
     "snap": "bun tools/snap.ts",

@@ -1,5 +1,25 @@
 # grunt
 
+## Bring a teammate
+
+```sh
+bun run grunt -- --server ws://localhost:8787/ws --owner YourName [--name Scout] [--persona cheerful]
+```
+
+This starts the gateway and Pi together, and a survivor called Scout joins the world as your teammate. Pi needs a
+model login first: run `pi`, then `/login` with an OpenRouter key. The default model is Haiku 5.5, a few tenths of a
+cent a minute. `--server` also takes the world's page (`https://name.example/`).
+
+- Invite it to your tribe face to face (`tribe invite Scout` within 8 m). It joins by itself, and turns anyone else
+  down. In the tribe it sees your pins and where you are on the map.
+- Talk to it in the game, or type in the terminal. Unasked, it stays near you, gathers what a base wants and puts it
+  at your feet, works your resource pins, and scouts and pins what it finds.
+- Ctrl-C, or `/quit`, sends it home.
+
+A world whose `SignIn` is Discord turns it away: a program cannot sign in there.
+
+## What it is
+
 A Pi package that plays a game as a player. The repository is the package: its `package.json` names
 `grunt/extension.ts` under `pi.extensions`, so Pi installs SNARK and finds grunt in it.
 

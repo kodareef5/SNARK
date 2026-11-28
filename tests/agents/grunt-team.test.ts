@@ -9,6 +9,26 @@ import { SnarkWorld } from "../../agent/grunt.ts";
 import { Agent } from "../../agent/tools.ts";
 import { Harness } from "../fixtures/net.ts";
 
+test("the self channel weighs what is carried, and says overloaded once the server holds the survivor rooted", () => {
+  const h = new Harness({}, 1, 60, { dev: true });
+  const s = h.join("Scout", {}, { manual: true });
+  const world = new SnarkWorld(new Agent(s), "Scout");
+  const run = (ms: number) => h.run(ms, (now) => world.step(now));
+  run(800);
+  h.say(s, "enablecheats");
+  h.say(s, "give stone 20");
+  run(800);
+  const light = world.selfChannel();
+  expect(light.vitals.weight![0]).toBeGreaterThan(0);
+  expect(light.vitals.weight![0] / light.vitals.weight![1]).toBeLessThan(1);
+  expect(light.status).toEqual([]);
+  h.say(s, "give stone 2000");
+  run(1500);
+  const heavy = world.selfChannel();
+  expect(heavy.status).toEqual(["overloaded"]);
+  expect(heavy.vitals.weight![0] / heavy.vitals.weight![1]).toBeGreaterThanOrEqual(1);
+});
+
 test("a tribe's invitation is heard and taken up, and the team, a mate and the team's marks are on the map", async () => {
   const h = new Harness({}, 1, 60, { dev: true });
   const s = h.join("Scout", {}, { manual: true });

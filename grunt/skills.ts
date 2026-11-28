@@ -99,7 +99,10 @@ function describeRoute(r: Route): string {
 
 function destination(b: Belief, args: Record<string, unknown>): { point: () => Vec3 | null; to: string | null; label: string } {
   // The owner, seen or where the map shows them; a mark on the map; or a place as the map screen's two numbers name it.
-  if (args.to === "owner") {
+  // An owner named by id, out of sight, is tracked as the owner is: the id's last place goes stale.
+  const named = typeof args.to === "string" ? b.things.get(args.to) : undefined;
+  const ownerById = !!named?.name && b.owners.some((o) => o.toLowerCase() === named.name!.toLowerCase()) && b.age(named.seen) > 3000;
+  if (args.to === "owner" || ownerById) {
     const o = b.owner();
     return { point: () => b.owner()?.pos ?? null, to: o?.seen ? o.id! : null, label: o?.name ?? "my owner" };
   }
@@ -117,8 +120,15 @@ function destination(b: Belief, args: Record<string, unknown>): { point: () => V
 }
 
 /** An errand: somewhere it knows, by the best way it knows. */
+/** Why it cannot set off: rooted by what it carries. */
+function heavy(b: Belief): SkillResult | null {
+  return b.self?.status.includes("overloaded") ? { status: "blocked", summary: "I carry too much to move: put some down (game_do give or stash, or drop it) first", data: { reason: "weight" } } : null;
+}
+
 function* walkTo(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
   const b = ctx.belief;
+  const stuck = heavy(b);
+  if (stuck) return stuck;
   const { point, to, label } = destination(b, args);
   const reach = typeof args.reach === "number" ? args.reach : to ? 2.5 : 1.5;
   if (!point()) return { status: "failed", summary: `I don't know where ${to} is` };
@@ -223,6 +233,8 @@ function* getOff(ctx: SkillContext): Run<SkillResult> {
  * keeping clear of known danger, and saying how the way goes. */
 function* travel(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
   const b = ctx.belief, p = ctx.progress;
+  const stuck = heavy(b);
+  if (stuck) return stuck;
   const { point, to, label } = destination(b, args);
   const goal = point();
   if (!goal) return { status: "failed", summary: `I don't know where ${to} is` };
@@ -496,6 +508,8 @@ export function* craft(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
 /** Hands things to someone: walks up to them and lets the things fall at their feet, where they take them up. */
 function* give(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
   const b = ctx.belief;
+  const stuck = heavy(b);
+  if (stuck) return { ...stuck, summary: "I carry too much to walk it over: game_do stash it in a box near, or come and take some" };
   const { point, to, label } = destination(b, { to: args.to ?? "owner" });
   if (!point()) return { status: "failed", summary: `I don't know where ${label} is` };
   const r = yield* ctx.body.goTo(point, 2.5, { ...(to ? { ignore: to } : {}), dangers: () => dangerCosts(b) });
