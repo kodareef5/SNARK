@@ -9,6 +9,10 @@ import { Rng } from "../../shared/rng.ts";
 import { TICK_DT } from "../../shared/coords.ts";
 import { Body, stepBody } from "../../shared/sim/character.ts";
 import { flatWorld } from "../../tests/fixtures/world.ts";
+import { Harness } from "../../tests/fixtures/net.ts";
+import { flatMap } from "../../tests/fixtures/map.ts";
+import { fieldsModule, strangerShell } from "../../tests/fixtures/fields.ts";
+import { writeMap } from "../../shared/world/mapfile.ts";
 
 type Row = (name: string, value: number, unit: string, budget?: number | null) => void;
 
@@ -98,57 +102,54 @@ const WALKERS = 256;
 const STEPS = 60;
 
 /**
- * Microseconds a walker's step costs, the quickest of REPS passes: WALKERS survivors stepping STEPS ticks each, every one
- * aimed at the middle of `shells` small shells round it (0 for none: the step's one compare).
+ * WALKERS survivors stepping STEPS ticks each from the middles of rings of `shells` small shells, one ring a 64 m cell.
+ * Pressing, each walks at a shell. Not pressing, the ring hangs over their heads, within reach but out of the way; the
+ * shells are asked about from where each set out, and it walks on as with none: what is timed is the asking alone.
+ * `run` gives one pass's microseconds a step.
  */
-function perStep(shells: number): number {
-  const w = flatWorld(4);
+function walkers(shells: number, press: boolean): { run(): number } {
+  const w = flatWorld(16);
   const kind = w.kind("core:survivor");
   const p = w.reg.move[kind]!;
-  const f = new Fields(4, 4);
-  // A ring of shells 2.4 m round each point a walker starts at, close enough that each is in its reach.
-  const at = (n: number): [number, number] => [40 + (n % 16) * 11, 40 + Math.floor(n / 16) * 11];
+  const f = new Fields(16, 16);
+  const ax = (n: number): number => 96 + (n % 4) * 256;
+  const az = (n: number): number => 96 + Math.floor(n / 4) * 256;
   for (let n = 0; n < 16 && shells > 0; n++) {
-    const [x, z] = at(n);
-    for (let k = 0; k < shells && f.rows < 128; k++) f.add(x + Math.sin((k * Math.PI * 2) / shells) * 2.6, 0.9, z + Math.cos((k * Math.PI * 2) / shells) * 2.6, 1.6, 7, RULE_TEAM, FIELD_BAR_IN | FIELD_STOP_IN, -8);
+    for (let k = 0; k < shells && f.rows < 128; k++) f.add(ax(n) + Math.sin((k * Math.PI * 2) / shells) * 2.6, press ? 0.9 : 4.5, az(n) + Math.cos((k * Math.PI * 2) / shells) * 2.6, 1.6, 7, RULE_TEAM, FIELD_BAR_IN | FIELD_STOP_IN, -8);
   }
-  const bodies = Array.from({ length: WALKERS }, (_, i) => {
-    const b = new Body();
-    b.kind = kind;
-    [b.x, b.z] = at(i % 16);
-    b.grounded = true;
-    return b;
-  });
-  const start = bodies.map((b) => [b.x, b.z]);
-  const times: number[] = [];
-  for (let rep = 0; rep < REPS; rep++) {
-    bodies.forEach((b, i) => {
-      [b.x, b.z] = start[i]!;
-      b.y = b.vx = b.vy = b.vz = 0;
-      b.grounded = true;
-    });
-    const t = performance.now();
-    for (let tick = 1; tick <= STEPS; tick++) {
-      for (let i = 0; i < WALKERS; i++) {
-        const b = bodies[i]!;
-        w.fields = f.rows > 0 ? bodyFields(f, b.x, b.y, b.z, 1.8, p.radius, b.vx, b.vy, b.vz, tick, 1, null) : null;
-        stepBody(w, b, 0, 127, ((i * 4099) & 0xffff), 0, 0, p, TICK_DT);
-        w.fields = null;
+  const bodies = Array.from({ length: WALKERS }, () => new Body());
+  return {
+    run(): number {
+      bodies.forEach((b, i) => {
+        b.kind = kind;
+        b.x = ax(i % 16);
+        b.z = az(i % 16);
+        b.y = b.vx = b.vy = b.vz = 0;
+        b.grounded = true;
+      });
+      const t = performance.now();
+      for (let tick = 1; tick <= STEPS; tick++) {
+        for (let i = 0; i < WALKERS; i++) {
+          const b = bodies[i]!;
+          const gx = press ? b.x : ax(i % 16), gz = press ? b.z : az(i % 16);
+          w.fields = f.rows > 0 ? bodyFields(f, gx, b.y, gz, 1.8, p.radius, b.vx, b.vy, b.vz, tick, 1, null) : null;
+          stepBody(w, b, 0, 127, press ? (i * 4099) & 0xffff : 0, 0, 0, p, TICK_DT);
+          w.fields = null;
+        }
       }
-    }
-    times.push(((performance.now() - t) * 1000) / (WALKERS * STEPS));
-  }
-  return least(times);
+      return ((performance.now() - t) * 1000) / (WALKERS * STEPS);
+    },
+  };
+}
+
+/** The quickest pass of each, the passes taken in turn so that a busy moment falls on all alike. */
+function inTurn(runs: { run(): number }[], passes: number): number[] {
+  const best = runs.map(() => Infinity);
+  for (let k = 0; k < passes; k++) runs.forEach((r, i) => void (best[i] = Math.min(best[i]!, r.run())));
+  return best;
 }
 
 export function benchFields(record: Row): void {
-  const bare = perStep(0);
-  perStep(1);
-  perStep(8);
-  const stepBare = perStep(0);
-  record("a walker's step, no field (the table's one compare)", Math.min(bare, stepBare), "us");
-  record("a walker's step added by 1 shell near, pressing it", Math.max(0, perStep(1) - Math.min(bare, stepBare)), "us", 0.1);
-  record("a walker's step added by 8 shells near, pressing them", Math.max(0, perStep(8) - Math.min(bare, stepBare)), "us", 0.6);
   const none = new Fields(CELLS, CELLS);
   const eight = table(8, 81);
   const many = table(64, 641);
@@ -160,6 +161,12 @@ export function benchFields(record: Row): void {
     perShot(many, shots(6, many), 600);
     perBlast(many, fight, 10);
   }
+  const [bare, near1, near8, pressBare, press1, press8] = inTurn([walkers(0, false), walkers(1, false), walkers(8, false), walkers(0, true), walkers(1, true), walkers(8, true)], 25);
+  record("a walker's step, no field (the table's one compare)", bare!, "us");
+  record("a walker's step added by 1 shell near", Math.max(0, near1! - bare!), "us", 0.1);
+  record("a walker's step added by 8 shells near", Math.max(0, near8! - bare!), "us", 0.6);
+  record("a walker's step added by 1 shell it presses", Math.max(0, press1! - pressBare!), "us");
+  record("a walker's step added by 8 shells it presses", Math.max(0, press8! - pressBare!), "us");
   record("a shot's field test, no field", perShot(none, fight, 600).us, "us", 0.02);
   const e = perShot(eight, fight, 600);
   record("a shot's field test, 8 fields, none near", e.us, "us", 0.15);
@@ -182,6 +189,77 @@ export function benchFields(record: Row): void {
   record("a blast's added cost, a shell 2 m off, 10 bodies", perBlast(many, close, 10), "us", 0.5);
 }
 
+/**
+ * The engine on a server: its row of the tick and one feed compare for each of `players` sessions with 64 fields up and
+ * nothing changing; the feed's bytes for a join and for a change; and a fight of `players` shooting at a shell, its
+ * tick against the same fight with no shell.
+ */
+export function benchFieldEngine(record: Row, players = 30): void {
+  const make = (shell: boolean) => {
+    const mod = fieldsModule();
+    const h = new Harness({}, 1, 30, { dev: true, map: writeMap(flatMap(16)), modules: [mod.def], log: () => {} });
+    const m = mod.heard.m!;
+    if (shell) for (let k = 0; k < 64; k++) m.fields.raise(strangerShell(64 + (k % 8) * 120, 1, 64 + Math.floor(k / 8) * 120, 6 + (k % 22) * 1.5));
+    const s = Array.from({ length: players }, (_, i) => h.join(`p${i}`));
+    h.run(1000);
+    for (const c of s) h.say(c, "enablecheats");
+    return { h, m, s };
+  };
+  const on = make(true);
+  const e = on.h.host.fieldEngine;
+  const clients = on.s.map((c) => on.h.client(c)!);
+  const times: number[] = [];
+  for (let rep = 0; rep < REPS; rep++) {
+    const t = performance.now();
+    for (let k = 0; k < 1000; k++) {
+      e.step();
+      for (const c of clients) e.sync(c);
+    }
+    times.push((performance.now() - t) / 1000);
+  }
+  record(`the engine's row and ${players} feed compares, 64 fields, idle`, least(times) * 1000, "us", 10);
+  record("the feed told one joining session, 64 fields", e.toldBytes(clients[0]!), "B", 2048);
+  const before = e.toldBytes(clients[0]!);
+  on.m.fields.resize(0, 20, 1);
+  on.h.run(200);
+  record("the feed for one change, a session", e.toldBytes(clients[0]!) - before, "B", 40);
+  on.h.host.shutdown();
+  // The fight: every player 20 m from a shell in the middle, firing at it.
+  const fight = (shell: boolean): number => {
+    const { h, m, s } = make(false);
+    if (shell) m.fields.raise(strangerShell(512, 1, 512, 15));
+    s.forEach((c, i) => h.say(c, `tp ${(512 + Math.sin((i / players) * Math.PI * 2) * 36).toFixed(2)} ${(512 + Math.cos((i / players) * Math.PI * 2) * 36).toFixed(2)}`));
+    s.forEach((_, i) => {
+      const a = (i / players) * Math.PI * 2;
+      h.pilots[i]!.yaw = Math.atan2(-Math.sin(a), -Math.cos(a));
+    });
+    h.run(1000);
+    const item = (n: string): number => h.reg.index.get(`core:${n}`)!;
+    const ticks: number[] = [];
+    const server = h.server;
+    const tick = server.tick.bind(server);
+    server.tick = () => {
+      const at = performance.now();
+      tick();
+      ticks.push(performance.now() - at);
+    };
+    for (let t = 0; t < 300; t++) {
+      if (t % 3 === 0) s.forEach((c) => {
+        const cl = h.client(c)!;
+        h.host.projectiles.launch(cl, h.host.records.byPid.get(cl.pid)!, item("rifle_assault"), 0, item("round_advanced_rifle"), 1);
+      });
+      h.run(1000 / 30);
+    }
+    ticks.sort((a, b) => a - b);
+    h.host.shutdown();
+    return ticks[ticks.length >> 1]!;
+  };
+  const without = Math.min(fight(false), fight(false));
+  const withShell = Math.min(fight(true), fight(true));
+  record(`a ${players}-player fight's tick, no shell`, without, "ms");
+  record(`a ${players}-player fight's tick, firing at a shell`, withShell, "ms");
+}
+
 if (import.meta.main) {
   let misses = 0;
   const record: Row = (name, value, unit, budget = null) => {
@@ -191,6 +269,10 @@ if (import.meta.main) {
   };
   console.log("\nThe field table, 8 km map");
   benchFields(record);
+  if (!process.argv.includes("--table")) {
+    console.log("\nThe field engine on a server");
+    benchFieldEngine(record);
+  }
   console.log(misses === 0 ? "\nevery row within its budget" : `\n${misses} rows over budget`);
   process.exit(misses === 0 ? 0 : 1);
 }

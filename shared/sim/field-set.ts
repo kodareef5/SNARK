@@ -47,20 +47,36 @@ export class FieldSet {
 /** Where the last `fieldPush` left the body, and the unit way it was pushed. */
 export const fieldOut = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, vx: 0, vy: 0, vz: 0 };
 
-/** Metres from (cx, cy, cz) to the axis of a capsule with its feet at (x, y, z), radius r and height h; its nearest point in axisAt. */
-function axisGap(cx: number, cy: number, cz: number, x: number, y: number, z: number, r: number, h: number): number {
+/** The square of the metres from (cx, cy, cz) to the axis of a capsule with feet at (x, y, z), radius r, height h; its nearest point's height in axisY. */
+function axisGap2(cx: number, cy: number, cz: number, x: number, y: number, z: number, r: number, h: number): number {
   const lo = y + r;
   const hi = h > r + r ? y + h - r : lo;
   const ty = cy < lo ? lo : cy > hi ? hi : cy;
   axisY = ty;
   const dx = x - cx, dy = ty - cy, dz = z - cz;
-  return Math.sqrt(dx * dx + dy * dy + dz * dz);
+  return dx * dx + dy * dy + dz * dz;
 }
 let axisY = 0;
 
+/**
+ * Where row k of the set holds a capsule going from squared distance a2 to b2 of its middle: R + r for one barred going
+ * in, R - r for one barred going out, or -1 where it may go. Squares, so a step that meets nothing takes no root.
+ */
+function held(set: FieldSet, k: number, a2: number, b2: number, r: number): number {
+  const flags = set.flags[k]!, R = set.r[k]!, was = set.rWas[k]!;
+  if ((flags & FIELD_BAR_IN) !== 0) {
+    const out = (was < R ? was : R) + r - OUT, bar = R + r - FIELD_SKIN;
+    if ((out <= 0 || a2 >= out * out) && b2 < bar * bar) return R + r;
+  }
+  if ((flags & FIELD_BAR_OUT) !== 0 && R > r) {
+    const inside = (was > R ? was : R) - r + OUT, bar = R - r + FIELD_SKIN;
+    if (a2 <= inside * inside && b2 > bar * bar) return R - r;
+  }
+  return -1;
+}
+
 /** Whether row k of the set bars a body going from outside its shell to inside, or from inside to out. */
 const barsIn = (set: FieldSet, k: number): boolean => (set.flags[k]! & FIELD_BAR_IN) !== 0;
-const barsOut = (set: FieldSet, k: number): boolean => (set.flags[k]! & FIELD_BAR_OUT) !== 0;
 
 /**
  * A substep from (x0, y0, z0) to (x1, y1, z1) of a capsule of radius r and height h, held to the shells that bar it: one
@@ -72,16 +88,14 @@ export function fieldPush(set: FieldSet, x0: number, y0: number, z0: number, x1:
   let moved = false;
   let x = x1, y = y1, z = z1;
   for (let k = 0; k < set.n; k++) {
-    const flags = set.flags[k]!;
-    if ((flags & (FIELD_BAR_IN | FIELD_BAR_OUT)) === 0) continue;
-    const cx = set.x[k]!, cy = set.y[k]!, cz = set.z[k]!, R = set.r[k]!, was = set.rWas[k]!;
-    const d0 = axisGap(cx, cy, cz, x0, y0, z0, r, h);
-    const d1 = axisGap(cx, cy, cz, x, y, z, r, h);
+    if ((set.flags[k]! & (FIELD_BAR_IN | FIELD_BAR_OUT)) === 0) continue;
+    const cx = set.x[k]!, cy = set.y[k]!, cz = set.z[k]!;
+    const a2 = axisGap2(cx, cy, cz, x0, y0, z0, r, h);
+    const b2 = axisGap2(cx, cy, cz, x, y, z, r, h);
     const ay = axisY;
-    let target = -1;
-    if ((flags & FIELD_BAR_IN) !== 0 && d0 >= (was < R ? was : R) + r - OUT && d1 < R + r - FIELD_SKIN) target = R + r;
-    else if ((flags & FIELD_BAR_OUT) !== 0 && R > r && d0 <= (was > R ? was : R) - r + OUT && d1 > R - r + FIELD_SKIN) target = R - r;
+    const target = held(set, k, a2, b2, r);
     if (target < 0) continue;
+    const d1 = Math.sqrt(b2);
     // The way from the middle to the axis's nearest point; at the very middle, the way the step came from, else up.
     let ux = x - cx, uy = ay - cy, uz = z - cz;
     let l = d1;
@@ -98,18 +112,18 @@ export function fieldPush(set: FieldSet, x0: number, y0: number, z0: number, x1:
     const side = ux * ux + uz * uz;
     if (level > 0 && uy < level * l && side > 1e-12 && target * target > uy * uy) {
       // A body on foot meets a shell too steep to stand on as a wall: it is set back level, at the height it walks.
-      const k = Math.sqrt((target * target - uy * uy) / side) - 1;
-      x += ux * k;
-      z += uz * k;
+      const k2 = Math.sqrt((target * target - uy * uy) / side) - 1;
+      x += ux * k2;
+      z += uz * k2;
       const out = (target > d1 ? 1 : -1) / Math.sqrt(side);
       fieldOut.nx = ux * out;
       fieldOut.ny = 0;
       fieldOut.nz = uz * out;
     } else {
-      const s = (target - d1) / l;
-      x += ux * s;
-      y += uy * s;
-      z += uz * s;
+      const s2 = (target - d1) / l;
+      x += ux * s2;
+      y += uy * s2;
+      z += uz * s2;
       const out = target > d1 ? 1 / l : -1 / l;
       fieldOut.nx = ux * out;
       fieldOut.ny = uy * out;
@@ -126,13 +140,9 @@ export function fieldPush(set: FieldSet, x0: number, y0: number, z0: number, x1:
 /** Whether a substep from (x0, y0, z0) to (x1, y1, z1) crosses a shell that bars the capsule: the step is not taken. */
 export function fieldBars(set: FieldSet, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, h: number): boolean {
   for (let k = 0; k < set.n; k++) {
-    const flags = set.flags[k]!;
-    if ((flags & (FIELD_BAR_IN | FIELD_BAR_OUT)) === 0) continue;
-    const cx = set.x[k]!, cy = set.y[k]!, cz = set.z[k]!, R = set.r[k]!, was = set.rWas[k]!;
-    const d0 = axisGap(cx, cy, cz, x0, y0, z0, r, h);
-    const d1 = axisGap(cx, cy, cz, x1, y1, z1, r, h);
-    if ((flags & FIELD_BAR_IN) !== 0 && d0 >= (was < R ? was : R) + r - OUT && d1 < R + r - FIELD_SKIN) return true;
-    if ((flags & FIELD_BAR_OUT) !== 0 && R > r && d0 <= (was > R ? was : R) - r + OUT && d1 > R - r + FIELD_SKIN) return true;
+    if ((set.flags[k]! & (FIELD_BAR_IN | FIELD_BAR_OUT)) === 0) continue;
+    const cx = set.x[k]!, cy = set.y[k]!, cz = set.z[k]!;
+    if (held(set, k, axisGap2(cx, cy, cz, x0, y0, z0, r, h), axisGap2(cx, cy, cz, x1, y1, z1, r, h), r) >= 0) return true;
   }
   return false;
 }
@@ -141,7 +151,8 @@ export function fieldBars(set: FieldSet, x0: number, y0: number, z0: number, x1:
 export function fieldOutside(set: FieldSet, x: number, y: number, z: number, r: number, h: number): boolean {
   for (let k = 0; k < set.n; k++) {
     if (!barsIn(set, k)) continue;
-    if (axisGap(set.x[k]!, set.y[k]!, set.z[k]!, x, y, z, r, h) < set.r[k]! + r - FIELD_SKIN) return false;
+    const bar = set.r[k]! + r - FIELD_SKIN;
+    if (axisGap2(set.x[k]!, set.y[k]!, set.z[k]!, x, y, z, r, h) < bar * bar) return false;
   }
   return true;
 }
@@ -149,11 +160,8 @@ export function fieldOutside(set: FieldSet, x: number, y: number, z: number, r: 
 /** Whether a place set for a body that stood at (x0, y0, z0) puts it across a shell that bars it: a move outside its step. */
 export function fieldAcross(set: FieldSet, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, h: number): boolean {
   for (let k = 0; k < set.n; k++) {
-    const cx = set.x[k]!, cy = set.y[k]!, cz = set.z[k]!, R = set.r[k]!;
-    const d0 = axisGap(cx, cy, cz, x0, y0, z0, r, h);
-    const d1 = axisGap(cx, cy, cz, x1, y1, z1, r, h);
-    if (barsIn(set, k) && d0 >= R + r - OUT && d1 < R + r - FIELD_SKIN) return true;
-    if (barsOut(set, k) && R > r && d0 <= R - r + OUT && d1 > R - r + FIELD_SKIN) return true;
+    const cx = set.x[k]!, cy = set.y[k]!, cz = set.z[k]!;
+    if (held(set, k, axisGap2(cx, cy, cz, x0, y0, z0, r, h), axisGap2(cx, cy, cz, x1, y1, z1, r, h), r) >= 0) return true;
   }
   return false;
 }
@@ -168,7 +176,8 @@ export function fieldRests(set: FieldSet, x: number, y: number, z: number, r: nu
     if (!barsIn(set, k)) continue;
     const cx = set.x[k]!, cy = set.y[k]!, cz = set.z[k]!, R = set.r[k]!;
     const reach = R + r;
-    if (axisGap(cx, cy, cz, x, y, z, r, h) < reach - OUT) continue;
+    const out = reach - OUT;
+    if (axisGap2(cx, cy, cz, x, y, z, r, h) < out * out) continue;
     const dx = x - cx, dz = z - cz;
     const q = reach * reach - dx * dx - dz * dz;
     if (!(q > 0)) continue;

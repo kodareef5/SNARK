@@ -1193,6 +1193,8 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
       fieldSlide(vx, vy, vz);
       [vx, vy, vz] = [fieldOut.vx, fieldOut.vy, fieldOut.vz];
     }
+    // Where the shells left it: if nothing moves it after, the step's own test of them is asked already.
+    const fx = nx, fy = ny, fz = nz;
 
     // Structures: push out along the shortest exit, a few rounds.
     let blocked = false;
@@ -1399,7 +1401,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     const ddx = nx - x;
     const ddz = nz - z;
     const ddy = ny - y;
-    if (ddx * ddx + ddz * ddz > maxSide2 || ddy > maxRise || ddy < -maxRise || (clear ? nx < 0 || nz < 0 || nx > hf.sizeX || nz > hf.sizeZ || ny < h - SKIN : !capsuleFree(w, Math.fround(nx), Math.fround(ny), Math.fround(nz), r, height)) || (fs && fieldBars(fs, x, y, z, Math.fround(nx), Math.fround(ny), Math.fround(nz), r, height))) {
+    if (ddx * ddx + ddz * ddz > maxSide2 || ddy > maxRise || ddy < -maxRise || (clear ? nx < 0 || nz < 0 || nx > hf.sizeX || nz > hf.sizeZ || ny < h - SKIN : !capsuleFree(w, Math.fround(nx), Math.fround(ny), Math.fround(nz), r, height)) || (fs && (nx !== fx || ny !== fy || nz !== fz) && fieldBars(fs, x, y, z, Math.fround(nx), Math.fround(ny), Math.fround(nz), r, height))) {
       vx = 0;
       vz = 0;
       if (vy > 0) vy = 0;

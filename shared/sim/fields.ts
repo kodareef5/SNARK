@@ -493,11 +493,13 @@ export class Fields {
     set.n = 0;
     // A row is in every cell within FIELD_PAD of its shell, so a reach within that needs only the point's own cell.
     const out = reach > FIELD_PAD ? reach - FIELD_PAD : 0;
-    const q = this.nextQuery();
     const cx0 = clampCell(Math.floor((x - out) / FIELD_CELL), this.cellsX);
     const cx1 = clampCell(Math.floor((x + out) / FIELD_CELL), this.cellsX);
     const cz0 = clampCell(Math.floor((z - out) / FIELD_CELL), this.cellsZ);
     const cz1 = clampCell(Math.floor((z + out) / FIELD_CELL), this.cellsZ);
+    // One cell holds each row once: only a walk over several needs the stamps.
+    const one = cx0 === cx1 && cz0 === cz1;
+    const q = one ? 0 : this.nextQuery();
     const head = this.head;
     const runs = this.runs;
     for (let cz = cz0; cz <= cz1; cz++) {
@@ -505,8 +507,10 @@ export class Fields {
         const c = cz * this.cellsX + cx;
         for (let k = head[c]!, end = head[c + 1]!; k < end; k++) {
           const i = runs[k]!;
-          if (this.stamp[i] === q) continue;
-          this.stamp[i] = q;
+          if (!one) {
+            if (this.stamp[i] === q) continue;
+            this.stamp[i] = q;
+          }
           const cur = tick >= this.since[i]!;
           if ((cur ? this.state[i]! : this.wasState[i]!) !== FIELD_UP) continue;
           if (standing ? standing.passes(i, tick) : passRule(cur ? this.rule[i]! : this.wasRule[i]!, cur ? this.owner[i]! : this.wasOwner[i]!, pass)) continue;
@@ -515,10 +519,16 @@ export class Fields {
           const mx = x - this.x[i]!;
           const my = y - this.y[i]!;
           const mz = z - this.z[i]!;
-          const gap = Math.sqrt(mx * mx + my * my + mz * mz) - r;
+          const d2 = mx * mx + my * my + mz * mz;
+          // Wholly outside or wholly inside the band, by squares, with no root.
+          const outer = r + reach;
+          if (d2 >= outer * outer || (r > reach && d2 <= (r - reach) * (r - reach))) continue;
+          const gap = Math.sqrt(d2) - r;
           const away = gap < 0 ? -gap : gap;
           if (!(away < reach)) continue;
-          this.keep(set, i, r, this.radiusAt(i, tick - 1), cur ? this.flags[i]! : this.wasFlags[i]!, gap, away);
+          // The radius the tick before differs only while it eases or as a change takes effect.
+          const was = tick === this.since[i] || (cur ? this.r0[i] !== this.r1[i] && tick <= this.t1[i]! : this.wasR0[i] !== this.wasR1[i]) ? this.radiusAt(i, tick - 1) : r;
+          this.keep(set, i, r, was, cur ? this.flags[i]! : this.wasFlags[i]!, gap, away);
         }
       }
     }
