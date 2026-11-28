@@ -70,17 +70,19 @@ import type { CorpseImpact } from "../shared/anim/corpse.ts";
 import type { PackRig } from "../shared/pack/pack.ts";
 import { Stations, tellStation } from "./stations.ts";
 import { wirePower } from "./power.ts";
+import { TekPower } from "./tekpower.ts";
 import { wirePreserve } from "./preserve.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import { Chat, plainRuns } from "./chat.ts";
 import { ChatRelay } from "./cluster/chat-relay.ts";
 import { globalRefused, shownTagNames, speakerLine } from "./permissions/chat-tags.ts";
-import { Tribes } from "./tribes.ts";
+import { Tribes, friendly } from "./tribes.ts";
+import { Fought } from "./fought.ts";
 import { Voice } from "./voice.ts";
 import { Console, OP_ADMIN } from "./console.ts";
 import { Acts, OP_OPEN, OP_STAFF, PAGE_ACTOR, sessionActor, type Actor } from "./acts.ts";
 import { PermissionStore } from "./permissions/store.ts";
-import { Permissions, type Acting, type PermissionSubject } from "./permissions/permissions.ts";
+import { Permissions, UNWRITTEN, type Acting, type PermissionSubject } from "./permissions/permissions.ts";
 import { CHANGED_MEANWHILE, type PermissionOp } from "../shared/permissions/model.ts";
 import { changeWords } from "../shared/permissions/commands.ts";
 import { makePassword, passwordHash } from "./permissions/secrets.ts";
@@ -123,7 +125,7 @@ import { WorldStore, type StoreOptions } from "./persist/store.ts";
 import { Records, hashKey, type EntityRecord } from "./records.ts";
 import { Use } from "./use.ts";
 import { Rules, timersOf, wordsOf } from "./settings/rules.ts";
-import { CATALOG, fixedWhy, rowOf } from "./settings/catalog.ts";
+import { CATALOG, extendModules, fixedWhy, rowOf } from "./settings/catalog.ts";
 import { KeptSettings, rowNamed } from "./settings/kept.ts";
 import { Lists } from "./settings/lists.ts";
 import { LIVE_FILE, applyLive, emptyReport, formatReport } from "./settings/config.ts";
@@ -286,6 +288,8 @@ export interface Host {
   readonly buffs: Buffs;
   readonly rules: Rules;
   readonly tribes: Tribes;
+  /** When each body last fought another team (server/fought.ts). */
+  readonly fought: Fought;
   readonly chat: Chat;
   readonly voice: Voice;
   readonly build: Build;
@@ -299,6 +303,8 @@ export interface Host {
   readonly fixtures: Fixtures;
   readonly motion: Motion;
   readonly stations: Stations;
+  /** What lit Tek Generators power (server/tekpower.ts). */
+  readonly tekPower: TekPower;
   readonly taming: Taming;
   readonly riding: Riding;
   readonly urban: Urban;
@@ -543,8 +549,11 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // A map's landmarks bring their own definitions, compiled after the core's.
   const given = opts.world || !opts.map ? null : parseMap(typeof opts.map === "string" ? fileBytes(opts.map) : opts.map);
   const content = withContent(core, given?.content?.defs ?? []);
+  // Before the rules are read: a module's rows are in the catalogue, and rules made earlier take their defaults.
+  extendModules(opts.modules ?? []);
   // The config files are the truth at every start (D88). No rule is read from the save.
   const rules = opts.config ?? new Rules();
+  rules.adopt();
   // The admin page's values are laid over them, from their own file beside the save.
   const kept = new KeptSettings(opts.dbPath ? `${opts.dbPath}.settings.json` : null, rules);
   const keptSaid = kept.load();
@@ -779,6 +788,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   containers.eye = (e, out) => { combat.eye(e, out); };
   creatures.onStrike = (e) => combat.bite(e);
   const tribes = new Tribes(world, records);
+  const fought = new Fought(() => world.tick);
+  combat.onFought = (pidA, teamA, pidB, teamB) => fought.mark(pidA, teamA, pidB, teamB, world.tick);
   tribes.rules = rules;
   tribes.bus = bus;
   if (persistence && !loaded!.fresh) tribes.restore(persistence.store.meta("tribes"));
@@ -1129,6 +1140,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const stations = new Stations(world, records, items, fixtures, deadlines);
   // A powered station (the fabricator) makes things only while it burns; why it refuses is told as a notice.
   wirePower(world, stations, progression);
+  // Lit Tek Generators power their tribe's devices; the saved world's lit ones are found here.
+  const tekPower = new TekPower(world, rules, stations, fixtures, bus);
   progression.onNotice = (pid, text) => notice(pid, text);
   // A preserving bin keeps food longer only while lit: its clocks are rescaled at the tick it swaps.
   wirePreserve(stations, items);
@@ -1167,6 +1180,18 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   build.onPlaced.on((by, ref) => devices.placed(by.pid, ref));
   build.onLeaving.on((ref, rec, how, byPid) => devices.leaving(ref, rec, how, byPid));
   build.onLanded.on((rec) => devices.landed(rec));
+  // A device within reach of its tribe's lit Tek Generator is powered, and swaps to its `_on` twin. Power is not saved:
+  // the devices a load finds are added here too, and powered as the generators stand.
+  devices.onAdded.on((id, ref) => {
+    const d = devices.byId.get(id)!;
+    tekPower.follow(id, () => (d.ref < 0 ? null : d));
+    devices.setPower(ref, tekPower.powered(id));
+  });
+  devices.onGone.on((id) => tekPower.unwatch(id));
+  tekPower.onPower.on((id, on) => {
+    const d = devices.byId.get(id);
+    if (d && d.ref >= 0) devices.setPower(d.ref, on);
+  });
   containers.onUseBuilt = (c, ref) => build.use(c, ref);
   containers.keepsBuilt = (c, ref) => build.keeps(c, ref);
   if (persistence && !loaded!.fresh) build.decay.restore(persistence.store.meta("decay"));
@@ -2472,6 +2497,20 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
           return world.tick;
         },
         online: () => game.clients.flatMap((c) => (c?.active && !c.closed ? [{ pid: c.pid, id: idOfPid(c.pid), name: c.name }] : [])),
+        survivor: (pid) => {
+          const rec = records.byPid.get(pid);
+          if (!rec || rec.kind !== survivor) return null;
+          const e = records.entOf.get(pid);
+          const at = e === undefined ? rec : { x: world.ents.x[e]!, y: world.ents.y[e]!, z: world.ents.z[e]! };
+          return { pid, id: idText(rec), name: rec.name, team: rec.team, online: sessionOf(pid) !== null, alive: e !== undefined, x: at.x, y: at.y, z: at.z };
+        },
+        tribe: (team) => {
+          const t = tribes.byId.get(team);
+          return t ? { team, name: t.name, owner: t.owner, members: [...t.members] } : null;
+        },
+        friendly,
+        foughtAgo: (pid) => fought.ago(pid),
+        enemyNear: (team, x, z, metres) => world.claims.enemyNear(team, x, z, metres, 0),
       },
       perms: {
         has: (pid, permission) => {
@@ -2494,12 +2533,11 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
         num: (k) => rules.num(k),
         on: (k) => rules.on(k),
         text: (k) => rules.text(k),
-        list: () => {
-          throw new Error("rules.list: not built yet");
-        },
+        list: (k) => rules.words(k),
       },
       act: {
         tell: (pid, text) => notice(pid, text),
+        tribeLog: (team, text) => void tribes.writeLog(team, text),
         broadcast: (text) => {
           for (const c of game.clients) if (c?.active && !c.closed) game.sendText(c, TEXT_NOTICE, text);
         },
@@ -2516,6 +2554,19 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     },
     opts.modules ?? [],
   );
+  // A module's default permissions go to Default once in the cluster's store, so an admin who takes one away keeps it away.
+  // Loading a module is the operator's act, so it is made at the top rank, and only ever as a grant to Default.
+  for (const def of opts.modules ?? []) {
+    const names = (def.permissions ?? []).filter((p) => p.default).map((p) => p.name);
+    if (names.length === 0) continue;
+    const top = cluster ? RANK_CLUSTER : RANK_MAP;
+    const by: Actor = { name: `(${def.name})`, id: "", pid: 0, rank: top, via: "module", from: "", baseRank: top, open: false };
+    for (const made of permissions.seedDefaults(acting(by), def.name, names)) {
+      if (made.why === "" && made.words !== "") acts.write(by, made.words, "change", made.rank);
+      else if (made.why === UNWRITTEN) say(`module ${def.name}: its default permissions could not be written, and are given at the next start`);
+    }
+  }
+  settleStanding();
   // The modules have bound their kinds: the devices the world holds are found, and each def resumes its own.
   devices.begin();
   // The event book is a file beside the save, as the drop book is, checked against the kinds the modules defined. The
@@ -2642,6 +2693,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     buffs,
     rules,
     tribes,
+    fought,
     chat,
     voice,
     build,
@@ -2653,6 +2705,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     fixtures,
     motion,
     stations,
+    tekPower,
     taming,
     riding,
     urban,

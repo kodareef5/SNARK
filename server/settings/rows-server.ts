@@ -7,6 +7,7 @@ import { FAR_RADIUS } from "../../shared/world/tactical.ts";
 import { ASPHALT, GRAVEL, MUD, OFFROAD, PAVING, SAND } from "../../shared/world/vehicle-surface.ts";
 import { Sheet, live, none, plan, type Row } from "./row.ts";
 import { JET_ARMS, JET_SPECIES, JET_VEHICLE } from "../../content/vehicles/jet.ts";
+import { ELEMENT_HOURS } from "../../content/items/tek-power.ts";
 
 export const SERVER_ROWS: Row[] = [];
 
@@ -39,7 +40,7 @@ s.under("Damage")
   .f("TamedDinoDamageMultiplier", 1, "Damage tamed creatures deal. Higher is more.", live({ live: true }))
   .f("TamedDinoResistanceMultiplier", 1, "Damage tamed creatures take. Higher takes more.", live({ live: true }))
   .f("StructureResistanceMultiplier", 1, "Damage things built take. Higher takes more.", live({ live: true }))
-  .f("StructureDamageMultiplier", 1, "Damage dealt by things built, such as spike walls. Higher is more.", plan("defences"))
+  .f("StructureDamageMultiplier", 1, "Damage dealt by things built, such as turrets. Higher is more.", live({ live: true }))
   .b("ShowFloatingDamageText", false, "The damage of a hit is shown as a number where it landed.", live({ live: true, client: true }))
   .b("AllowHitMarkers", true, "A mark is shown at the crosshair when a hit lands.", live({ live: true, client: true }))
   .b("AllowMultipleAttachedC4", false, "More than one charge may be stuck to a creature.", plan("defences"))
@@ -423,6 +424,10 @@ new Sheet(SERVER_ROWS, "snark", "City")
   .f("CityBreaksPerMinute", 600, "The most pieces of the map one survivor may break in a minute: each change of form, fall or emptied slot counts one, a mount's against its rider. Past it, that survivor's hits on the map do nothing until it refills, evenly through the minute.", live({ live: true, min: 1, max: 100000, note: "Ours." }))
   .f("RubbleYieldMultiplier", 1, "What a heap gives when mined. Higher is more. HarvestAmountMultiplier does not apply to a heap.", live({ live: true, public: true, note: "Ours." }))
   .f("WreckYieldMultiplier", 1, "What a street's wreck gives when salvaged. Higher is more. HarvestAmountMultiplier does not apply to a wreck.", live({ live: true, public: true, note: "Ours." }));
+
+new Sheet(SERVER_ROWS, "snark", "Tek")
+  .f("TekGeneratorRange", 60, "Metres a lit Tek Generator powers its tribe's devices within, measured along the ground from its middle.", live({ live: true, public: true, min: 1, max: 1000, note: "Ours, after ARK's generator. A device is told at once when a change brings it in or out of reach." }))
+  .f("TekGeneratorElementHours", ELEMENT_HOURS, "Hours one Element burns in a Tek Generator. FuelConsumptionIntervalMultiplier multiplies it.", live({ live: true, public: true, min: 0.01, max: 720, note: "Ours, after ARK's 18 hours. The Element burning when it changes keeps the time it had left; the next takes the new time." }));
 
 const c = new Sheet(SERVER_ROWS, "cli", "Command line");
 c.flag("UseDynamicConfig", "The live file is read, and read again while the server runs.", live({ live: true }))

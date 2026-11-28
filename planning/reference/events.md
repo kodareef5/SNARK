@@ -10,8 +10,8 @@ marked "may change". An **after** event says what has happened, in values, and
 is delivered once a tick, before the commit. The module contract is in
 `server/api/module.ts`.
 
-There are 98 events: 83 raised today, 0 with a place in the code and not
-raised yet, and 15 that wait for a feature.
+There are 98 events: 84 raised today, 0 with a place in the code and not
+raised yet, and 14 that wait for a feature.
 
 The ARK column says what a plugin for ARK's unofficial server API hooks for the
 same purpose. ARK has no event API, so plugins hook the game's own functions.
@@ -257,7 +257,7 @@ same purpose. ARK has no event API, so plugins hook the game's own functions.
 | `tribe.joined` | after | `pid`, `team` |  |  | `server/tribes.ts` | wired |
 | `tribe.leave` | after | `team`, `pid`, `why`, `heir`, `disbanded` |  | leaving, removal and the passing of ownership | `server/tribes.ts` | wired |
 | `tribe.renamed` | after | `team`, `name` |  | the rename request | `server/tribes.ts` | wired |
-| `tribe.log` | after | `team`, `text` |  | the tribe log | `server/host.ts` | planned: tribes |
+| `tribe.log` | after | `team`, `text` |  | the tribe log | `server/tribes.ts` | wired |
 | `tribe.rank` | after | `team`, `pid`, `rank` |  | promote and demote | `server/tribes.ts` | planned: tribes |
 | `tribe.war` | after | `team`, `other` |  | the tribe-war call | `server/tribes.ts` | planned: tribes |
 | `tribe.alliance` | after | `team`, `other` |  | the alliance question | `server/tribes.ts` | planned: tribes |
@@ -320,7 +320,7 @@ same purpose. ARK has no event API, so plugins hook the game's own functions.
 - **Structure limits, platforms, caves, and where building is prevented.** `zone.enter`, `zone.leave`, `limit.hit`.
 - **Decay in finer grain, and of tamed creatures; unclaiming.** `creature.unclaim`.
 - **Offline protection, PvP timers, and hardcore.** `protect.changed`.
-- **Tribes in depth: alliances, the log, wars, merges, cooldowns.** `tribe.log`, `tribe.rank`, `tribe.war`, `tribe.alliance`.
+- **Tribes in depth: alliances, the log, wars, merges, cooldowns.** `tribe.rank`, `tribe.war`, `tribe.alliance`.
 - **Flyers.** `carry.allow`.
 - **Transfers between servers.** `cluster.message`.
 - **Operations: RCON, ban and admin lists, exclusive join, logs, filters, the live file by URL.** `server.broadcast`, `ban.changed`.

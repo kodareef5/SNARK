@@ -3,29 +3,20 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { rowOf } from "./catalog.ts";
+import { moduleSection, rowOf } from "./catalog.ts";
 import { parseIni, type IniNode } from "./ini.ts";
-import { FEATURES, NOT_HERE, type Feature, type NotHere, type Place, type Row } from "./row.ts";
+import { ARK_SECTIONS, FEATURES, NOT_HERE, NOT_OURS, type Feature, type NotHere, type Place, type Row } from "./row.ts";
 import { Rules, readValue, type Source, type Value } from "./rules.ts";
 
 export const GUS_FILE = "GameUserSettings.ini";
 export const GAME_FILE = "Game.ini";
 export const LIVE_FILE = "DynamicConfig.ini";
 
-/** The sections ARK reads, keyed in lower case. */
-const SECTIONS: Record<string, Place> = {
-  serversettings: "server",
-  sessionsettings: "session",
-  messageoftheday: "motd",
-  "/script/engine.gamesession": "gamesession",
-  snarksettings: "snark",
-  ragnarok: "map",
-  "/script/shootergame.shootergamemode": "mode",
-};
-/** Sections that ARK's files hold and the server does not read. They are skipped without a report. */
-const NOT_OURS = new Set(["/script/shootergame.shootergameusersettings", "/script/engine.gameusersettings", "scalabilitygroups", "multihome", "modinstaller", "shootergamemode_tempoverrides"]);
-export const FILE_OF: Record<Place, string> = { server: GUS_FILE, session: GUS_FILE, motd: GUS_FILE, gamesession: GUS_FILE, snark: GUS_FILE, map: GUS_FILE, mode: GAME_FILE, cli: "the command line", dynamic: LIVE_FILE };
-export const SECTION_OF: Record<Place, string> = { server: "[ServerSettings]", session: "[SessionSettings]", motd: "[MessageOfTheDay]", gamesession: "[/Script/Engine.GameSession]", snark: "[SnarkSettings]", map: "a map's section", mode: "[/script/shootergame.shootergamemode]", cli: "", dynamic: "" };
+export const FILE_OF: Record<Place, string> = { server: GUS_FILE, session: GUS_FILE, motd: GUS_FILE, gamesession: GUS_FILE, snark: GUS_FILE, map: GUS_FILE, mode: GAME_FILE, cli: "the command line", dynamic: LIVE_FILE, module: GUS_FILE };
+export const SECTION_OF: Record<Place, string> = { server: "[ServerSettings]", session: "[SessionSettings]", motd: "[MessageOfTheDay]", gamesession: "[/Script/Engine.GameSession]", snark: "[SnarkSettings]", map: "a map's section", mode: "[/script/shootergame.shootergamemode]", cli: "", dynamic: "", module: "a module's section" };
+
+/** The heading a row is written under: a module row's own section, else its place's. */
+export const sectionOf = (row: Row): string => (row.at === "module" ? `[${row.section}]` : SECTION_OF[row.at]);
 
 export interface Report {
   /** Settings that take effect and were given a value. */
@@ -139,7 +130,7 @@ export function applyIni(rules: Rules, text: string, file: string, source: Sourc
   for (const e of parsed.entries) {
     const where = `${file}:${e.line}`;
     const section = e.section.toLowerCase();
-    const place = SECTIONS[section];
+    const place = ARK_SECTIONS[section] ?? (moduleSection(section) === undefined ? undefined : "module");
     if (place === undefined) {
       // An unknown section is reported once. NOT_OURS sections are not reported.
       if (!NOT_OURS.has(section) && !strange.has(section)) {
@@ -157,8 +148,8 @@ export function applyIni(rules: Rules, text: string, file: string, source: Sourc
       report.refused.push({ key: e.key, where, why: `[${e.section}] belongs in ${FILE_OF[place]}` });
       continue;
     }
-    if (row.at !== place) {
-      report.refused.push({ key: row.name, where, why: row.at === "dynamic" ? "is only read from the live file" : `belongs in ${FILE_OF[row.at]} ${SECTION_OF[row.at]}` });
+    if (row.at !== place || (place === "module" && row.section.toLowerCase() !== section)) {
+      report.refused.push({ key: row.name, where, why: row.at === "dynamic" ? "is only read from the live file" : `belongs in ${FILE_OF[row.at]} ${sectionOf(row)}` });
       continue;
     }
     pass.give(row, e.value, e.index, where);

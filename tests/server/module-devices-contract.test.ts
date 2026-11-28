@@ -9,7 +9,7 @@ test("a module reads the server's settings and every part not built throws", () 
   const a = listener("probe", []);
   const def: ModuleDef = {
     ...a.def,
-    settings: { section: "Probe", rows: [{ name: "ProbeRange", kind: "number", default: 10, doc: "metres" }] },
+    settings: { section: "Probe", rows: [{ name: "ProbeRange", kind: "number", default: 10, doc: "Metres." }] },
     permissions: [{ name: "Probe.use", default: true, about: "use a probe" }],
   };
   const h = new Harness({}, 1, 60, { modules: [def], log: () => {} });
@@ -21,13 +21,6 @@ test("a module reads the server's settings and every part not built throws", () 
   h.run(3);
   expect(m.world.tick).toBe(h.host.world.tick);
   const calls: [string, () => unknown][] = [
-    ["world.survivor", () => m.world.survivor(1)],
-    ["world.tribe", () => m.world.tribe(1)],
-    ["world.friendly", () => m.world.friendly(1, 2)],
-    ["world.foughtAgo", () => m.world.foughtAgo(1)],
-    ["world.enemyNear", () => m.world.enemyNear(1, 0, 0, 60)],
-    ["act.tribeLog", () => m.act.tribeLog(1, "hello")],
-    ["rules.list", () => m.rules.list("ProbeRange")],
     ["teleports.begin", () => m.teleports.begin({ from: 1, to: 2, by: 1, chargeTicks: 0, rules: { friendlyOnly: true, wild: false, vehicles: false, combatTicks: 0, deny: [], most: 64 }, look: "plain" })],
     ["fields.raise", () => m.fields.raise({ x: 0, y: 0, z: 0, radius: 6, owner: OWNER_WORLD, rule: "all", flags: 0, pool: Infinity, takes: [0, 0, 0, 0, 0, 0], regen: 0, tag: "probe" })],
     ["field", () => m.field({ tag: "probe", on: {} })],

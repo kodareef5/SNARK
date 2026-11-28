@@ -136,7 +136,7 @@ ev("tribe.join", "before", "pid team", "the add-to-tribe call", "server/tribes.t
 ev("tribe.joined", "after", "pid team", "", "server/tribes.ts", "wired", "A survivor joined a tribe.");
 ev("tribe.leave", "after", "team pid why heir disbanded", "leaving, removal and the passing of ownership", "server/tribes.ts", "wired", "A survivor left a tribe or was put out of it.");
 ev("tribe.renamed", "after", "team name", "the rename request", "server/tribes.ts", "wired", "A tribe has a new name.");
-ev("tribe.log", "after", "team text", "the tribe log", "server/host.ts", "tribes", "A line was written to a tribe's log.");
+ev("tribe.log", "after", "team text", "the tribe log", "server/tribes.ts", "wired", "A line was written to a tribe's log.");
 ev("tribe.rank", "after", "team pid rank", "promote and demote", "server/tribes.ts", "tribes", "A member's rank changed.");
 ev("tribe.war", "after", "team other", "the tribe-war call", "server/tribes.ts", "tribes", "Two tribes are at war, or no longer.");
 ev("tribe.alliance", "after", "team other", "the alliance question", "server/tribes.ts", "tribes", "Two tribes are allied, or no longer.");

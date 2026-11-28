@@ -2,7 +2,7 @@
 // used and nothing caches one. They are factors and switches, never a branch at a call site (D66).
 
 import type { ChangedSetting } from "../../shared/admin.ts";
-import { CATALOG, rowOf } from "./catalog.ts";
+import { CATALOG, rowOf, wordsText } from "./catalog.ts";
 import { isList, parseIni, toNumber, toSwitch, unquote, writeNode, type IniNode } from "./ini.ts";
 import type { Row } from "./row.ts";
 
@@ -48,6 +48,7 @@ export function readValue(row: Row, node: IniNode): { value: number | boolean | 
     return b === null ? `wants True or False, got "${text}"` : { value: b };
   }
   if (row.kind === "text") return { value: text };
+  if (row.kind === "words") return { value: wordsText(text) };
   if (row.kind === "names") return text === "" ? "wants a name" : { value: text };
   if (row.kind === "flag") {
     if (row.def === false) {
@@ -75,14 +76,27 @@ export class Rules {
   private readonly vals = new Map<string, Value>();
   private readonly from = new Map<string, Source>();
 
+  /** A words row's words, split once for each value it has. */
+  private readonly split = new Map<string, { text: string; words: readonly string[] }>();
+
   constructor() {
-    for (const row of CATALOG) this.vals.set(slot(row), defaultOf(row));
+    this.adopt();
+  }
+
+  /** Gives each row the catalogue gained since these rules were made its default. */
+  adopt(): void {
+    for (const row of CATALOG) if (!this.vals.has(slot(row))) this.vals.set(slot(row), defaultOf(row));
   }
 
   private need(name: string): Value {
     const v = this.vals.get(name);
-    if (v === undefined) throw new Error(`there is no setting called ${name}`);
-    return v;
+    if (v !== undefined) return v;
+    // A module may extend the catalogue after these rules were made.
+    const row = name.startsWith("-") ? rowOf(name.slice(1), true) : rowOf(name);
+    if (!row || slot(row) !== name) throw new Error(`there is no setting called ${name}`);
+    const def = defaultOf(row);
+    this.vals.set(name, def);
+    return def;
   }
 
   num(name: string): number {
@@ -114,6 +128,17 @@ export class Rules {
     const v = this.need(name);
     if (!Array.isArray(v)) throw new Error(`${name} is not a list`);
     return v as readonly IniNode[];
+  }
+
+  /** A words setting's words, in order. */
+  words(name: string): readonly string[] {
+    const v = this.need(name);
+    if (typeof v !== "string" || rowOf(name)?.kind !== "words") throw new Error(`${name} is not a list of words`);
+    const had = this.split.get(name);
+    if (had?.text === v) return had.words;
+    const words = Object.freeze(v === "" ? [] : v.split(","));
+    this.split.set(name, { text: v, words });
+    return words;
   }
 
   /** The entries of a lines setting, in the order of their lines. */

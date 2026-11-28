@@ -22,6 +22,14 @@ export const REL_NONE = 0;
 export const REL_SAME = 1;
 export const REL_OTHER = 2;
 
+/** Whether two teams are friends: the same tribe now. Team 0 is nobody's friend. Every feature asks this; alliances land here. */
+export function friendly(a: number, b: number): boolean {
+  return a !== 0 && a === b;
+}
+
+/** Lines a tribe's log keeps where no rules are given, as MaxTribeLogs defaults. */
+const TRIBE_LOGS_DEFAULT = 400;
+
 export const INVITE_TICKS = 60 * TICK_RATE;
 /** Metres. An invitation is made face to face. */
 export const INVITE_RANGE = 8;
@@ -32,7 +40,18 @@ export interface Tribe {
   /** Record ids in the order they joined. The owner is one of them. */
   readonly members: number[];
   owner: number;
+  /** Its log, oldest first, as many lines as MaxTribeLogs keeps. Absent until a line is written. */
+  log?: TribeLine[];
 }
+
+/** One line of a tribe's log. */
+export interface TribeLine {
+  readonly tick: number;
+  readonly text: string;
+}
+
+/** Characters of a log line at the most. */
+export const TRIBE_LINE_MOST = 160;
 
 interface Invite {
   tribe: number;
@@ -53,6 +72,7 @@ const TRIBE_JOIN = event("tribe.join");
 const TRIBE_JOINED = event("tribe.joined");
 const TRIBE_LEAVE = event("tribe.leave");
 const TRIBE_RENAMED = event("tribe.renamed");
+const TRIBE_LOG = event("tribe.log");
 const STRUCTURE_OWNER = event("structure.owner");
 
 export class Tribes {
@@ -159,6 +179,7 @@ export class Tribes {
     this.invites.delete(rec.pid);
     this.changed(rec);
     this.bus.after(TRIBE_CREATED, { pid: rec.pid, team: rec.team, name: named });
+    this.writeLog(rec.team, `${rec.name} founded ${named}.`);
     return "";
   }
 
@@ -206,6 +227,7 @@ export class Tribes {
     tribe.members.push(rec.pid);
     this.changed(rec);
     this.bus.after(TRIBE_JOINED, { pid: rec.pid, team: tribe.id });
+    this.writeLog(tribe.id, `${rec.name} joined.`);
     return "";
   }
 
@@ -252,6 +274,7 @@ export class Tribes {
     this.version++;
     this.onSave?.();
     this.bus.after(TRIBE_RENAMED, { team: tribe.id, name: clean });
+    this.writeLog(tribe.id, `${by.name} named the tribe ${clean}.`);
     return "";
   }
 
@@ -331,6 +354,7 @@ export class Tribes {
     }
     this.changed(rec);
     this.bus.after(TRIBE_LEAVE, { team: tribe.id, pid: rec.pid, why, heir: wasOwner && tribe.members.length > 0 ? tribe.owner : 0, disbanded: tribe.members.length === 0 });
+    this.writeLog(tribe.id, `${rec.name} ${why === "left" ? "left" : "was put out"}.${wasOwner && tribe.members.length > 0 ? ` ${this.records.byPid.get(tribe.owner)?.name ?? "The longest member"} owns the tribe now.` : ""}`);
   }
 
   private changed(rec: EntityRecord): void {
@@ -340,8 +364,35 @@ export class Tribes {
     this.onSave?.();
   }
 
+  /** Writes a line in a tribe's log. A team that is no tribe has no log. Answers whether it was written. */
+  writeLog(team: number, text: string): boolean {
+    const tribe = this.byId.get(team);
+    const line = text.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, TRIBE_LINE_MOST);
+    if (!tribe || line === "") return false;
+    const log = (tribe.log ??= []);
+    log.push({ tick: this.world.tick, text: line });
+    this.trim(log);
+    this.onSave?.();
+    this.bus.after(TRIBE_LOG, { team, text: line });
+    return true;
+  }
+
+  /** A tribe's log, oldest first. Empty for a team that is no tribe. */
+  logOf(team: number): readonly TribeLine[] {
+    const log = this.byId.get(team)?.log;
+    if (!log) return [];
+    this.trim(log);
+    return log;
+  }
+
+  /** Drops the oldest lines past MaxTribeLogs, which may have been lowered since the last line. */
+  private trim(log: TribeLine[]): void {
+    const most = this.rules ? this.rules.num("MaxTribeLogs") : TRIBE_LOGS_DEFAULT;
+    if (log.length > most) log.splice(0, log.length - most);
+  }
+
   serialize(): string {
-    return JSON.stringify([...this.byId.values()].map((t) => ({ id: t.id, name: t.name, owner: t.owner, members: t.members })));
+    return JSON.stringify([...this.byId.values()].map((t) => ({ id: t.id, name: t.name, owner: t.owner, members: t.members, ...(t.log?.length ? { log: t.log.map((l) => [l.tick, l.text]) } : {}) })));
   }
 
   /**
@@ -357,7 +408,7 @@ export class Tribes {
       return;
     }
     if (!Array.isArray(parsed)) return;
-    for (const raw of parsed as { id?: unknown; name?: unknown; owner?: unknown; members?: unknown }[]) {
+    for (const raw of parsed as { id?: unknown; name?: unknown; owner?: unknown; members?: unknown; log?: unknown }[]) {
       if (typeof raw !== "object" || raw === null || typeof raw.id !== "number" || typeof raw.name !== "string" || !Array.isArray(raw.members)) continue;
       const name = cleanTribeName(raw.name);
       if (name === "" || raw.id <= 0 || this.byId.has(raw.id)) continue;
@@ -365,7 +416,8 @@ export class Tribes {
         const rec = typeof pid === "number" ? this.records.byPid.get(pid) : undefined;
         return !!rec && rec.team === raw.id && rec.kind === this.survivor;
       });
-      this.byId.set(raw.id, { id: raw.id, name, members: [...new Set(members)], owner: typeof raw.owner === "number" ? raw.owner : 0 });
+      const log = Array.isArray(raw.log) ? (raw.log as unknown[]).flatMap((l): TribeLine[] => (Array.isArray(l) && typeof l[0] === "number" && typeof l[1] === "string" ? [{ tick: l[0], text: l[1] }] : [])) : [];
+      this.byId.set(raw.id, { id: raw.id, name, members: [...new Set(members)], owner: typeof raw.owner === "number" ? raw.owner : 0, ...(log.length > 0 ? { log } : {}) });
     }
     for (const rec of this.records.byPid.values()) {
       const tribe = this.byId.get(rec.team);

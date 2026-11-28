@@ -10,8 +10,11 @@ import { NAME_UNCLEAR, meant } from "../names.ts";
 import { heldTags } from "../permissions/chat-tags.ts";
 import type { EntityRecord } from "../records.ts";
 import { INVITE_RANGE } from "../tribes.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
 
 const needsSurvivor = "this needs a survivor; you have none right now";
+/** Lines of a tribe's log that `tribe log` shows, the newest. */
+const LOG_SHOWN = 20;
 
 function survivorOf(host: Host, c: Client | null): EntityRecord | null {
   return c ? (host.records.byPid.get(c.pid) ?? null) : null;
@@ -58,9 +61,9 @@ export function addSocialCommands(con: Console): void {
   const commands: ConsoleCommand[] = [
     {
       name: "tribe",
-      usage: "[create <name> | invite <survivor> | accept | decline | leave | kick <member> | name <new name>]",
-      examples: ['tribe create "Example Tribe"'],
-      help: "Show your tribe, or found, join, leave or run one. Joining gives the tribe everything you own; leaving takes nothing with you.",
+      usage: "[create <name> | invite <survivor> | accept | decline | leave | kick <member> | name <new name> | log]",
+      examples: ['tribe create "Example Tribe"', "tribe log"],
+      help: "Show your tribe, or found, join, leave or run one, or read its log. Joining gives the tribe everything you own; leaving takes nothing with you.",
       admin: false,
       run(ctx, args) {
         const host = ctx.host;
@@ -114,8 +117,14 @@ export function addSocialCommands(con: Console): void {
             return tribes.kick(rec, rest) || `${rest} is out of the tribe.`;
           case "name":
             return tribes.rename(rec, rest) || `The tribe is now ${tribes.of(rec)!.name}.`;
+          case "log": {
+            if (!tribes.of(rec)) return "You are in no tribe, so there is no log.";
+            const lines = tribes.logOf(rec.team).slice(-LOG_SHOWN);
+            const now = host.world.tick;
+            return lines.length === 0 ? "The tribe's log is empty." : lines.map((l) => `${Math.floor((now - l.tick) / TICK_RATE / 60)} min ago  ${l.text}`).join("\n");
+          }
         }
-        return "usage: tribe [create <name> | invite <survivor> | accept | decline | leave | kick <member> | name <new name>]";
+        return "usage: tribe [create <name> | invite <survivor> | accept | decline | leave | kick <member> | name <new name> | log]";
       },
     },
     {
