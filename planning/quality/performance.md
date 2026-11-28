@@ -880,6 +880,10 @@ drive. The machine was shared and busy, so read the times as upper bounds.
 | 800 standing, emoting | 0.49 / 0.62 | 0.02 / 0.03 | 0.05 / 0.08 | 0.28 / 0.33 | 0% | | 800; 0 | 1.8 |
 | Carried at 30 m/s into 200 standing | 0.07 / 0.11 | 0.01 / 0.01 | 0.01 / 0.02 | 0.03 / 0.04 | 75.3% | | 132; 0 | 2.6 |
 | 20 of Cast's cars on loops | 0.54 / 1.25 | 0.00 / 0.00 | 0.01 / 0.74 | 0.01 / 0.03 | 0% | 1.00 | 21; 21 | 5.7 |
+| 20 cars again beside the vessels row (2026-11-27, load 40 to 60; 7 cars came in) | 0.14 / 0.51 | 0.00 / 0.00 | 0.00 / 0.08 | 0.01 / 0.02 | 0% | 1.00 | 6; 6 | 3.8 |
+| 3 boats and 2 helicopters on loops by survivor a, on the coast (`vessels`, same run) | 0.18 / 1.73 | 0.00 / 0.00 | 0.00 / 0.08 | 0.00 / 0.01 | 0% | | 4; 2 | 1.7 |
+| 20 cars again beside the riders row (`riders`, 2026-11-27, load 5 to 8; 6 cars came in) | 0.14 / 0.39 | 0.00 / 0.00 | 0.00 / 0.09 | 0.00 / 0.01 | 0% | 1.00 | 6; 6 | 3.2 |
+| 6 of Cast's people riding raptors between points by survivor a (same run) | 0.04 / 0.11 | 0.01 / 0.02 | 0.00 / 0.04 | 0.00 / 0.01 | 0% | 1.00 | 12; 11 | 4.1 |
 | 8 officers firing 40 m from 200 standing (2026-11-27, load 100) | 0.51 / 0.71 | 0.11 / 0.15 | 0.04 / 0.14 | 0.27 / 0.33 | 10.4% | 1.14 | 197; 189 | 32.3 |
 | 40 at work (24 felling, 8 mining, 8 hunting dodos) by 200 standing, on ground with trees and rocks (2026-11-27, load 9; 457 swings, 25 rounds) | 0.54 / 2.28 | 0.06 / 0.51 | 0.04 / 1.70 | 0.18 / 0.27 | 0% | 1.00 | 240; 24 | 11.3 |
 | Beach day Cast fills itself, rare: 7 asked (2026-11-27, load 4) | 0.01 / 0.04 | 0.00 / 0.00 | 0.00 / 0.02 | 0.00 / 0.00 | 0% | 1.00 | 5; 5 | 2.5 |

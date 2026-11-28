@@ -1,0 +1,233 @@
+{
+  "id": "medics:district_line",
+  "name": "Which half is worse",
+  "about": "A bitten man lies exactly across the painted line between two districts, and a city paramedic and a Mercyline Plus salesman-medic kneel either side, each allowed to bill only its own half. He has done this before: two crews bidding for him is the cheapest care in town. They ask the player, as the neutral bystander, which half is worse. Rule for his head and Mercyline wins, and the city medic slips you her card, worth ingots next time she sees you; rule for his legs, or tell her he lay down on purpose, and she fixes the whole man and hands you supplies; patch him yourself with fiber and he pays you and marks where the raptor went. Sign him up with Mercyline in your name for the commission. Left alone, they haggle to nothing and the city medic loses patience and fixes him. Hurt anyone and the city medic takes you down while Mercyline bills you for it. No ambulances: the crews walk in, and an ingot is the fee until the game has cash. Waterskin and jerky stand in for bandage rolls. The Mercyline medic is an insurance adjuster, the closest archetype for a man selling plans.",
+  "roles": [
+    { "role": "victim", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
+    { "role": "city_medic", "archetypes": ["cast:worker"], "count": [1, 1] },
+    { "role": "private_medic", "archetypes": ["cast:adjuster"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["road", "corner", "busy"] },
+  "tags": ["comic", "social"],
+  "tone": ["political", "comic", "absurd"],
+  "needs": ["walk", "emote", "speech"],
+  "weight": 1,
+  "cooldown": 1200,
+  "most": 300,
+  "repeat": "sometimes",
+  "hours": [7, 2],
+  "lines": {
+    "know": ["I know exactly where I'm lying, thank you.", "Legs in Four, head in Five. Quote me."],
+    "wince": ["Ow. Ow. Is that the best you can do?", "Ooh, it's getting worse. Lower, please."],
+    "city_quote": ["Below the line is ours. Sir, please stop bleeding north.", "Twelve for the legs. Ten if you lie still."],
+    "premium": ["Mercyline Plus. Your head is in a premium district.", "Twelve for the head. Ten if you sign. Eight? Don't move."],
+    "neutral": ["You're neutral. Which half would you say is worse?", "You there. Settle it. Which half?"],
+    "card_back": ["You again. I owe you for the head. Here.", "My card paid out. Fair's fair."],
+    "nest": ["The raptor went that way. I watched it all the way home.", "Its nest is over there. I'll mark it for you."],
+    "city_fix": ["Enough. Hold still. Forty seconds, the whole man.", "I'll fix both halves. Bill me, supervisor."],
+    "docked": ["They'll dock me for the head. Worth it.", "That's my pay for the week. Up you get."],
+    "lost_sale": ["No sign-up, no sale. Good day.", "Mercyline remembers its friends."],
+    "mercy_wins": ["Head's worse. Mercyline wins. Twice discounted, just for you.", "Welcome to Mercyline Plus, sir."],
+    "sour": ["Fine. His head, his bill.", "Not my district. Not my problem."],
+    "up": ["Lovely. Free again.", "Same time next week, gentlemen."],
+    "patched": ["You're cheaper than both of them. Here.", "That'll do. Better than either of them."],
+    "grumble": ["Amateur.", "That's not even a district."],
+    "darted": ["Sedative. For raptors, usually. Down you go.", "Hands off my patient."],
+    "bill": ["That's one dart. Mercyline bills monthly.", "Assault rider, yours for a signature."],
+    "fled": ["I'm fine! I'm fine! Look, walking!"]
+  },
+  "exchanges": {
+    "rule": {
+      "start": "ask",
+      "nodes": {
+        "ask": {
+          "line": "neutral",
+          "options": [
+            { "label": "Settle up for last time.", "if": { "is": { "district_line": "city_card" } }, "gives": { "core:ingot": 2 }, "then": [{ "do": "set", "name": "district_line", "to": "card_paid" }], "to": "paid" },
+            { "label": "His head. Mercyline's half.", "signal": "head", "then": [{ "do": "set", "name": "district_line", "to": "city_card" }, { "do": "notice", "text": "The city medic slips you her card: she pays for patients brought her way." }, { "do": "follow_up", "scene": "medics:district_line", "after": [3600, 10800], "same": "city_medic" }] },
+            { "label": "His legs. The city's half.", "signal": "legs", "then": [{ "do": "give", "item": "core:waterskin", "n": 1 }, { "do": "give", "item": "core:jerky", "n": 1 }] },
+            { "label": "I'll patch him myself. (8 fiber)", "cost": { "core:fiber": 8 }, "signal": "patched" }
+          ]
+        },
+        "paid": { "line": "card_back", "options": [{ "label": "Pleasure." }] }
+      }
+    },
+    "mercy": {
+      "start": "pitch",
+      "nodes": {
+        "pitch": {
+          "line": "premium",
+          "options": [
+            { "label": "Sign him up. In my name.", "signal": "signup", "then": [{ "do": "give", "item": "core:ingot", "n": 1 }, { "do": "set", "name": "district_line", "to": "signed_up" }, { "do": "notice", "text": "The commission is yours. So is Mercyline's mail, for a week." }] },
+            { "label": "Which half do you want me to say?", "to": "ask" },
+            { "label": "No thanks." }
+          ]
+        },
+        "ask": {
+          "line": "neutral",
+          "options": [
+            { "label": "His head. Mercyline's half.", "signal": "head", "then": [{ "do": "set", "name": "district_line", "to": "city_card" }, { "do": "notice", "text": "The city medic slips you her card: she pays for patients brought her way." }, { "do": "follow_up", "scene": "medics:district_line", "after": [3600, 10800], "same": "city_medic" }] },
+            { "label": "His legs. The city's half.", "signal": "legs", "then": [{ "do": "give", "item": "core:waterskin", "n": 1 }, { "do": "give", "item": "core:jerky", "n": 1 }] },
+            { "label": "Ask someone else." }
+          ]
+        }
+      }
+    },
+    "victim": {
+      "start": "know",
+      "nodes": {
+        "know": {
+          "line": "know",
+          "options": [
+            { "label": "You lay down on the line on purpose.", "signal": "exposed", "then": [{ "do": "give", "item": "core:waterskin", "n": 1 }, { "do": "give", "item": "core:jerky", "n": 1 }] },
+            { "label": "Where did the raptor go?", "then": [{ "do": "pin", "label": "Raptor: {where}", "at": "wild" }], "to": "nest" },
+            { "label": "Hang in there." }
+          ]
+        },
+        "nest": { "line": "nest", "options": [{ "label": "Thanks." }] }
+      }
+    }
+  },
+  "start": "haggle",
+  "beats": {
+    "haggle": {
+      "script": {
+        "victim": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "lie_back", "s": [10, 14] },
+          { "do": "say", "line": "know" },
+          { "do": "emote", "emote": "lie_back", "s": [20, 30] },
+          { "do": "say", "line": "wince" },
+          { "do": "emote", "emote": "lie_back", "s": [20, 30] }
+        ],
+        "city_medic": [
+          { "do": "goto", "to": { "role": "victim" } },
+          { "do": "emote", "emote": "kneel", "s": [4, 6] },
+          { "do": "say", "line": "city_quote" },
+          { "do": "emote", "emote": "kneel", "s": [12, 18] },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "neutral" },
+          { "do": "emote", "emote": "kneel", "s": [20, 30] }
+        ],
+        "private_medic": [
+          { "do": "goto", "to": { "role": "victim" } },
+          { "do": "emote", "emote": "kneel", "s": [6, 8] },
+          { "do": "say", "line": "premium" },
+          { "do": "emote", "emote": "phone", "s": [8, 12] },
+          { "do": "emote", "emote": "kneel", "s": [25, 35] }
+        ]
+      },
+      "talk": { "victim": "victim", "city_medic": "rule", "private_medic": "mercy" },
+      "most": 110,
+      "on": {
+        "picked:head": "mercyline",
+        "picked:signup": "mercyline",
+        "picked:legs": "city_fix",
+        "picked:exposed": "city_fix",
+        "picked:patched": "patched",
+        "harassed": "darted",
+        "attacked": "darted",
+        "killed:victim": "darted",
+        "killed:city_medic": "darted",
+        "killed:private_medic": "darted",
+        "done": { "roll": { "city_fix": 3, "mercyline": 1 } },
+        "timeout": "city_fix"
+      }
+    },
+    "city_fix": {
+      "script": {
+        "city_medic": [
+          { "do": "say", "line": "city_fix" },
+          { "do": "emote", "emote": "fix", "s": [6, 10] },
+          { "do": "say", "line": "docked" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "private_medic": [
+          { "do": "emote", "emote": "shrug" },
+          { "do": "say", "line": "lost_sale" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "victim": [
+          { "do": "wait", "s": [8, 12] },
+          { "do": "emote", "emote": "stretch", "s": [2, 3] },
+          { "do": "say", "line": "up" },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "then": [{ "do": "add", "name": "district_line_seen", "by": 1 }]
+    },
+    "mercyline": {
+      "script": {
+        "private_medic": [
+          { "do": "say", "line": "mercy_wins" },
+          { "do": "emote", "emote": "fix", "s": [6, 10] },
+          { "do": "emote", "emote": "thumbs_up" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "city_medic": [
+          { "do": "say", "line": "sour" },
+          { "do": "emote", "emote": "cross_arms", "s": [3, 5] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "victim": [
+          { "do": "wait", "s": [8, 12] },
+          { "do": "say", "line": "up" },
+          { "do": "leave", "pace": "walk" }
+        ]
+      }
+    },
+    "patched": {
+      "script": {
+        "victim": [
+          { "do": "emote", "emote": "sit", "s": [2, 4] },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "patched" },
+          { "do": "say", "line": "nest" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "city_medic": [
+          { "do": "say", "line": "grumble" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "private_medic": [
+          { "do": "emote", "emote": "head_shake" },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "then": [
+        { "do": "set", "name": "district_line", "to": "patched" },
+        { "do": "give", "item": "core:jerky", "n": 2 },
+        { "do": "give", "item": "core:waterskin", "n": 1 },
+        { "do": "pin", "label": "Raptor nest: {where}", "at": "wild" }
+      ]
+    },
+    "darted": {
+      "script": {
+        "city_medic": [
+          { "do": "say", "line": "darted" },
+          { "do": "goto", "to": "player", "pace": "run" },
+          { "do": "attack", "target": "player" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "private_medic": [
+          { "do": "emote", "emote": "phone", "s": [3, 5] },
+          { "do": "say", "line": "bill" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "victim": [
+          { "do": "say", "line": "fled" },
+          { "do": "leave", "pace": "run" }
+        ]
+      },
+      "then": [
+        { "do": "set", "name": "district_line", "to": "hostile" },
+        { "do": "take", "item": "core:ingot", "n": 1 },
+        { "do": "menace", "by": 1 },
+        { "do": "rumour", "by": 1 },
+        { "do": "luck", "by": -1, "s": 3600 },
+        { "do": "notice", "text": "That district marks your face. Its ambulances will drive past you for a while." }
+      ]
+    }
+  }
+}

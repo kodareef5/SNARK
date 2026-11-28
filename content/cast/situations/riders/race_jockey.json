@@ -1,0 +1,122 @@
+{
+  "id": "riders:race_jockey",
+  "name": "Before the race",
+  "about": "A jockey warms up her racing raptor, Pip, before the afternoon race: laps of the park and a nervous word between them. Bet an ingot on Pip and she wins three back one time in three; slip Pip a berry for luck and the jockey tells you the other runners' secrets; offer her two ingots to hold Pip back and she takes the money, or reports you. Racing dodos wanted, but dodos have no saddle, so this is a raptor race.",
+  "roles": [
+    { "role": "jockey", "archetypes": ["cast:jogger", "cast:pedestrian"], "count": [1, 1] },
+    { "role": "pip", "archetypes": [], "creature": { "species": ["core:raptor"], "level": [16, 24], "owner": "jockey", "name": "Pip" }, "count": [1, 1] }
+  ],
+  "place": { "tags": ["park", "plaza"] },
+  "tags": ["comic", "social"],
+  "tone": ["comic"],
+  "needs": ["walk", "speech", "follow", "carry", "creature", "mount"],
+  "weight": 0.7,
+  "cooldown": 1800,
+  "most": 300,
+  "repeat": "sometimes",
+  "hours": [11, 18],
+  "props": { "jockey": { "core:saddle_raptor": 1, "core:ingot": 3 } },
+  "lines": {
+    "warm": ["Easy, Pip. Save it for the straight.", "One more lap. Breathe."],
+    "nerves": ["Big field today. Big, mean field.", "If she starts sprinting early we're done for."],
+    "jockey_hello": ["Can't chat long, the bell's soon.", "Pip's in the third. Fancy a flutter?"],
+    "bet_on": ["You won't regret it. Probably.", "Done. Shout loud at the bend."],
+    "won": ["She did it! Here, your cut!", "Pip! PIP! Three back, as promised."],
+    "lost": ["Third from last. Sorry. She saw a butterfly.", "Not our day. Not our week, honestly."],
+    "secret": ["The grey one bolts at bells. Keep that to yourself.", "Number six has a limp he hides at the start."],
+    "bribed": ["I never saw you. Pip has a sore toe today.", "Fine. But you didn't hear it from me."],
+    "reported": ["Steward! This one's trying to fix the race!", "Not on your life. I'm telling."],
+    "off": ["That's the bell. Go, Pip!", "Here we go!"]
+  },
+  "exchanges": {
+    "jockey": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "jockey_hello",
+          "options": [
+            { "label": "An ingot on Pip to win.", "cost": { "core:ingot": 1 }, "signal": "bet" },
+            { "label": "A berry for Pip, for luck.", "cost": { "core:berry": 1 }, "to": "secret" },
+            { "label": "Two ingots to hold her back.", "cost": { "core:ingot": 2 }, "roll": { "bribed": 1, "reported": 1 }, "good": ["bribed"], "bad": ["reported"] },
+            { "label": "Good luck." }
+          ]
+        },
+        "secret": {
+          "line": "secret",
+          "options": [{ "label": "My lips are sealed.", "then": [{ "do": "luck", "by": 1, "s": 600 }] }]
+        }
+      }
+    }
+  },
+  "start": "warm_up",
+  "beats": {
+    "warm_up": {
+      "script": {
+        "jockey": [
+          { "do": "mount", "on": "pip" },
+          { "do": "say", "line": "warm" },
+          { "do": "goto", "to": "place", "pace": "run" },
+          { "do": "goto", "to": "slot", "pace": "walk" },
+          { "do": "say", "line": "nerves" },
+          { "do": "wait", "s": [10, 16] },
+          { "do": "again", "from": 2, "times": [2, 3] },
+          { "do": "say", "line": "off" },
+          { "do": "leave", "pace": "run" }
+        ],
+        "pip": [{ "do": "follow", "whom": { "role": "jockey" }, "keep": 2, "until": [240, 240] }, { "do": "leave", "pace": "run" }]
+      },
+      "talk": { "jockey": "jockey" },
+      "on": { "picked:bet": "bet", "attacked": "bolt", "killed:jockey": "bolt", "killed:pip": "bolt" }
+    },
+    "bet": {
+      "script": {
+        "jockey": [{ "do": "say", "line": "bet_on" }, { "do": "wait", "s": [20, 30] }]
+      },
+      "most": 40,
+      "on": {
+        "done": { "roll": { "won": 1, "lost": 2 }, "good": ["won"], "bad": ["lost"] },
+        "timeout": { "roll": { "won": 1, "lost": 2 }, "good": ["won"], "bad": ["lost"] },
+        "attacked": "bolt"
+      }
+    },
+    "won": {
+      "script": {
+        "jockey": [{ "do": "say", "line": "won" }, { "do": "carry", "item": "core:ingot", "n": 3, "to": "player", "hand": "player" }, { "do": "say", "line": "off" }, { "do": "leave", "pace": "run" }],
+        "pip": [{ "do": "follow", "whom": { "role": "jockey" }, "keep": 2, "until": [60, 60] }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [{ "do": "set", "name": "pip", "to": "won" }],
+      "most": 120
+    },
+    "lost": {
+      "script": {
+        "jockey": [{ "do": "say", "line": "lost" }, { "do": "say", "line": "off" }, { "do": "leave", "pace": "run" }],
+        "pip": [{ "do": "follow", "whom": { "role": "jockey" }, "keep": 2, "until": [60, 60] }, { "do": "leave", "pace": "run" }]
+      },
+      "most": 120
+    },
+    "bribed": {
+      "script": {
+        "jockey": [{ "do": "say", "line": "bribed" }, { "do": "say", "line": "off" }, { "do": "leave", "pace": "run" }],
+        "pip": [{ "do": "follow", "whom": { "role": "jockey" }, "keep": 2, "until": [60, 60] }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [{ "do": "set", "name": "pip", "to": "fixed" }, { "do": "luck", "by": 1, "s": 900 }],
+      "most": 120
+    },
+    "reported": {
+      "script": {
+        "jockey": [{ "do": "say", "line": "reported" }, { "do": "leave", "pace": "run" }],
+        "pip": [{ "do": "follow", "whom": { "role": "jockey" }, "keep": 2, "until": [60, 60] }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [{ "do": "menace", "by": 0.5 }, { "do": "rumour", "by": 1 }],
+      "most": 120
+    },
+    "bolt": {
+      "script": {
+        "jockey": [{ "do": "mount", "on": "pip" }, { "do": "leave", "pace": "run" }],
+        "pip": [{ "do": "follow", "whom": { "role": "jockey" }, "keep": 2, "until": [30, 30] }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [{ "do": "menace", "by": 0.5 }],
+      "most": 120
+    }
+  }
+}

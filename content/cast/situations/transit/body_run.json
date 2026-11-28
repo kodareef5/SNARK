@@ -1,0 +1,163 @@
+{
+  "id": "transit:body_run",
+  "name": "Body run",
+  "about": "A cab waits where the dead come back, for people in their underwear. A man in boxers knocks on the window and swears his body has only a canteen on it; the driver's fare is a third of the body, and his scanner says otherwise. Tell the driver what the man really had and he tips you; ride along as his guard for a cut; buy the scanner's tips; or buy the fare's scratchcard for luck. Left alone, they haggle and drive off together. The fare is a flat price in ingots, as there is no cash yet, and the scanner's tips are loot and wild pins, as Cast cannot find a body.",
+  "roles": [
+    { "role": "driver", "archetypes": ["cast:worker"], "count": [1, 1] },
+    { "role": "fare", "archetypes": ["cast:pedestrian"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["spawn", "beach", "parking"] },
+  "tags": ["comic", "social", "vehicle"],
+  "tone": ["dark", "comic"],
+  "needs": ["walk", "drive", "emote", "speech"],
+  "vehicles": ["core:taxi"],
+  "weight": 1.5,
+  "cooldown": 900,
+  "most": 360,
+  "repeat": "often",
+  "lines": {
+    "knock": ["Cab! Cab! I'm good for it. My body is.", "Are you free? I'm, uh, between outfits."],
+    "how": ["How did you die, where, and what were you wearing?", "Meter's a third. A third of what, is my question."],
+    "canteen": ["A canteen. Just a canteen. A very small canteen.", "Nothing on me. Well. Nothing on him. On it."],
+    "scanner": ["Scanner says gun shop. Scanner says red cap.", "Scanner says a rifle went down with a red cap."],
+    "third": ["A third of a rifle is a rifle. I give change.", "We'll settle at the body."],
+    "rule": ["I get out first. That's the only rule.", "Get in. Don't touch the scanner."],
+    "tipped": ["A rifle. I knew it. Here, for your trouble.", "Honest eyes. Take this."],
+    "busted": ["Thanks a lot, pal.", "Fine. A third of the rifle. Happy?"],
+    "guard": ["Ride behind me. Watch the doors. Your cut's at the body.", "Shotgun's open. Follow the cab."],
+    "cut": ["Clean take. Your cut, as promised.", "Rifle, canteen, rounds. Here's yours."],
+    "tips": ["Scanner says someone left something there. Marked it.", "Fresh one called in. Over there."],
+    "scratch": ["Died holding this. It's yours for a canteen.", "Lucky card. Wasn't lucky for me."],
+    "slot": ["You died last by the causeway, right? Scanner remembers.", "Window's closing. So is this conversation."],
+    "reverse": ["Nope.", "I've been bitten by worse."],
+    "cousins": ["His scanner's still calling them out. And his cousins at the rank will hear who did this.", "Meter's still running."],
+    "two_bodies": ["Now he's a body twice. Meter's still running.", "Well. That's two fares."]
+  },
+  "exchanges": {
+    "driver": {
+      "start": "how",
+      "nodes": {
+        "how": {
+          "line": "how",
+          "options": [
+            { "label": "He had a rifle on him. Red cap.", "signal": "tell" },
+            { "label": "I'll ride along as your guard.", "signal": "guard" },
+            { "label": "What's the scanner saying? (1 ingot)", "cost": { "core:ingot": 1 }, "then": [{ "do": "pin", "label": "Scanner: {where}", "at": "loot" }, { "do": "pin", "label": "Scanner: {where}, careful", "at": "wild" }], "to": "tips" },
+            { "label": "Just looking." }
+          ]
+        },
+        "tips": { "line": "tips", "options": [{ "label": "Thanks." }] }
+      }
+    },
+    "fare": {
+      "start": "plead",
+      "nodes": {
+        "plead": {
+          "line": "canteen",
+          "options": [
+            { "label": "Buy your scratchcard? (a canteen)", "cost": { "core:canteen": 1 }, "then": [{ "do": "luck", "by": 2, "s": 900 }], "to": "scratch" },
+            { "label": "Just a canteen. Sure." }
+          ]
+        },
+        "scratch": { "line": "scratch", "options": [{ "label": "Thanks." }] }
+      }
+    }
+  },
+  "start": "rank",
+  "beats": {
+    "rank": {
+      "script": {
+        "driver": [
+          { "do": "drive", "to": "place", "stay": true },
+          { "do": "say", "line": "how" },
+          { "do": "wait", "s": [8, 12] },
+          { "do": "say", "line": "scanner" },
+          { "do": "wait", "s": [15, 25] }
+        ],
+        "fare": [
+          { "do": "goto", "to": { "role": "driver" }, "pace": "walk" },
+          { "do": "say", "line": "knock" },
+          { "do": "emote", "emote": "shrug" },
+          { "do": "say", "line": "canteen" },
+          { "do": "wait", "s": [15, 25] }
+        ]
+      },
+      "talk": { "driver": "driver", "fare": "fare" },
+      "most": 100,
+      "on": {
+        "picked:tell": "told",
+        "picked:guard": { "roll": { "clean_take": 2, "beaten": 1 }, "good": ["clean_take"], "bad": ["beaten"] },
+        "harassed": "window",
+        "attacked": "window",
+        "killed:driver": "cab_taken",
+        "killed:fare": "cab_taken",
+        "done": "the_run",
+        "timeout": "the_run"
+      }
+    },
+    "told": {
+      "script": {
+        "driver": [{ "do": "say", "line": "tipped" }, { "do": "say", "line": "rule" }, { "do": "wait", "s": [3, 5] }, { "do": "leave", "pace": "drive" }],
+        "fare": [{ "do": "face", "to": "player" }, { "do": "say", "line": "busted" }, { "do": "emote", "emote": "facepalm" }, { "do": "ride", "with": "driver" }, { "do": "leave", "pace": "drive" }]
+      },
+      "then": [
+        { "do": "set", "name": "body_run", "to": "told" },
+        { "do": "give", "item": "core:canteen", "n": 1 },
+        { "do": "follow_up", "scene": "transit:body_run", "after": [1800, 5400], "same": "driver" }
+      ]
+    },
+    "clean_take": {
+      "script": {
+        "driver": [{ "do": "say", "line": "guard" }, { "do": "drive", "to": { "spot": "road" }, "stay": true }, { "do": "say", "line": "cut" }, { "do": "leave", "pace": "drive" }],
+        "fare": [{ "do": "ride", "with": "driver" }, { "do": "leave", "pace": "drive" }]
+      },
+      "then": [
+        { "do": "set", "name": "body_run", "to": "guard" },
+        { "do": "give", "item": "core:round_rifle", "n": 6 }
+      ]
+    },
+    "beaten": {
+      "script": {
+        "driver": [{ "do": "say", "line": "guard" }, { "do": "drive", "to": { "spot": "road" }, "stay": true }, { "do": "emote", "emote": "facepalm" }, { "do": "say", "line": "tips" }, { "do": "leave", "pace": "drive" }],
+        "fare": [{ "do": "ride", "with": "driver" }, { "do": "leave", "pace": "drive" }]
+      },
+      "then": [
+        { "do": "set", "name": "body_run", "to": "guard" },
+        { "do": "pin", "label": "Scanner: {where}", "at": "loot" },
+        { "do": "notice", "text": "Someone bagged the body first. The driver takes an IOU and gives you a scanner tip instead." }
+      ]
+    },
+    "window": {
+      "script": {
+        "driver": [{ "do": "say", "line": "slot" }, { "do": "say", "line": "reverse" }, { "do": "leave", "pace": "drive" }],
+        "fare": [{ "do": "emote", "emote": "cower", "s": [2, 4] }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "set", "name": "body_run", "to": "banned" },
+        { "do": "menace", "by": 1 },
+        { "do": "luck", "by": -1, "s": 1800 },
+        { "do": "notice", "text": "No cab at that rank will pick you up now, and the next time you die he may be at your body first." }
+      ],
+      "on": { "killed:driver": "cab_taken", "killed:fare": "cab_taken" }
+    },
+    "cab_taken": {
+      "script": {
+        "fare": [{ "do": "say", "line": "cousins" }, { "do": "leave", "pace": "run" }],
+        "driver": [{ "do": "say", "line": "two_bodies" }, { "do": "leave", "pace": "drive" }]
+      },
+      "then": [
+        { "do": "set", "name": "body_run", "to": "banned" },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 1 },
+        { "do": "pin", "label": "Scanner: {where}", "at": "loot" },
+        { "do": "notice", "text": "The scanner keeps calling out from the cab. Whoever did this, the drivers at the rank will hear of it." }
+      ]
+    },
+    "the_run": {
+      "script": {
+        "driver": [{ "do": "say", "line": "third" }, { "do": "say", "line": "rule" }, { "do": "leave", "pace": "drive" }],
+        "fare": [{ "do": "emote", "emote": "shrug" }, { "do": "ride", "with": "driver" }, { "do": "leave", "pace": "drive" }]
+      }
+    }
+  }
+}

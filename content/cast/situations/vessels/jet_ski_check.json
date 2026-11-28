@@ -1,0 +1,80 @@
+{
+  "id": "vessels:jet_ski_check",
+  "name": "Jet ski stopped",
+  "about": "Someone tears along the waterfront on a jet ski, too fast and too close in, and a police launch comes after them and pulls alongside. The officer checks them over and lets them off with a warning or writes them a ticket, and both go their ways. It plays out without the player. A player who comes close is told to keep back; one who shoves or strikes either of them sends both racing off, and the police remember it (standing, menace).",
+  "roles": [
+    { "role": "rider", "archetypes": ["cast:beachgoer", "cast:tourist"], "count": [1, 1], "vehicles": ["core:riptide"] },
+    { "role": "officer", "archetypes": ["cast:cop"], "count": [1, 1], "vehicles": ["core:boat_police"] }
+  ],
+  "place": { "tags": ["shore"] },
+  "tags": ["tense", "vehicle", "comic"],
+  "needs": ["sail", "speech"],
+  "weight": 1,
+  "cooldown": 1200,
+  "most": 300,
+  "repeat": "sometimes",
+  "hours": [[8, 19]],
+  "choices": { "outcome": ["warning", "ticket"] },
+  "lines": {
+    "whoop": ["Woooo! Look at me go!", "Faster! Faster!"],
+    "excuse": ["Was I going fast? I didn't see any signs.", "It's a rental, officer, I swear."],
+    "check": ["Engine off. Licence and the rental papers.", "Slow down. You know how close in you were?"],
+    "warning": ["This time it's a warning. Outside the buoys from now on.", "Go on. Keep it slow by the beach."],
+    "ticket": ["That's a ticket. Next time it's the boat.", "Sign here. You can argue it in court."],
+    "keep_back": ["Keep back, please. Police business.", "Stay clear of the launch, thank you."]
+  },
+  "start": "chase",
+  "beats": {
+    "chase": {
+      "script": {
+        "rider": [
+          { "do": "sail", "to": "place", "stay": true, "fast": true },
+          { "do": "say", "line": "whoop" },
+          { "do": "sync", "name": "alongside" },
+          { "do": "say", "line": "excuse" },
+          { "do": "wait", "s": [8, 12] },
+          { "do": "sync", "name": "done" }
+        ],
+        "officer": [
+          { "do": "sail", "to": { "role": "rider" }, "stay": true, "fast": true },
+          { "do": "sync", "name": "alongside" },
+          { "do": "sail", "to": { "role": "rider" }, "stay": true },
+          { "do": "say", "line": "check" },
+          { "do": "wait", "s": [6, 10] },
+          { "do": "say", "line": "warning", "when": { "outcome": "warning" } },
+          { "do": "say", "line": "ticket", "when": { "outcome": "ticket" } },
+          { "do": "sync", "name": "done" }
+        ]
+      },
+      "on": { "near": "keep_back", "attacked": "scatter", "harassed": "scatter", "done": "away" },
+      "most": 240
+    },
+    "keep_back": {
+      "script": {
+        "officer": [
+          { "do": "say", "line": "keep_back" },
+          { "do": "wait", "s": [6, 10] },
+          { "do": "say", "line": "warning", "when": { "outcome": "warning" } },
+          { "do": "say", "line": "ticket", "when": { "outcome": "ticket" } }
+        ],
+        "rider": [
+          { "do": "wait", "s": [8, 12] }
+        ]
+      },
+      "on": { "attacked": "scatter", "harassed": "scatter", "done": "away" },
+      "most": 60
+    },
+    "scatter": {
+      "script": {
+        "rider": [{ "do": "say", "line": "whoop" }, { "do": "leave", "pace": "drive" }],
+        "officer": [{ "do": "say", "line": "keep_back" }, { "do": "leave", "pace": "drive" }]
+      }
+    },
+    "away": {
+      "script": {
+        "rider": [{ "do": "leave", "pace": "drive" }],
+        "officer": [{ "do": "leave", "pace": "drive" }]
+      }
+    }
+  }
+}

@@ -1,0 +1,232 @@
+{
+  "id": "competent:tailors_eye",
+  "name": "The tailor's eye",
+  "about": "A tailor at her shop door sees at a glance where armour gives, and names the player's weak seam aloud. A Southside enforcer on the bench wants the Bayfront man's. She sells both answers to whoever pays: mend your seam, pay her to forget it, or outbid him for his rival's. Left alone, he pays and she tells him, then sells you a patch at cost. Armour has no weak spots yet: a mended or secret seam is luck for a while; money is ingots until cash exists.",
+  "roles": [
+    { "role": "tailor", "archetypes": ["cast:vendor"], "count": [1, 1] },
+    { "role": "buyer", "archetypes": ["cast:gang_red"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["storefront", "bench", "sidewalk"] },
+  "tags": ["comic", "social", "tense"],
+  "tone": ["comic", "dark"],
+  "needs": ["walk", "emote", "speech"],
+  "weight": 1,
+  "cooldown": 1500,
+  "most": 300,
+  "repeat": "often",
+  "hours": [[9, 20]],
+  "lines": {
+    "seam": ["Left side, under the arm. Hold still.", "Your armour gives on the right. Just there. Don't move."],
+    "fitting": ["Forty to fix it. Sixty to forget it.", "I can mend that. I can also forget I saw it."],
+    "about_you": ["That you favour your left. Sixty and I forget it.", "What I'd tell him? Where to aim. Unless you pay me not to."],
+    "ask": ["The Bayfront man. You fitted him last week. Where does it give?", "Bayfront's coat. Which side? I'm paying."],
+    "price": ["Forty to fix it. Sixty to forget it. He's offering eighty.", "I sell to whoever pays. Today that's him. Unless it's you."],
+    "bid": ["Two bids for one seam. I love a Tuesday.", "Go on, then. Beat him."],
+    "told": ["I told him. Yours too, he paid for both. Here's a patch, at cost.", "He knows where you give. Fair's fair: a patch, at cost."],
+    "paid": ["Pleasure.", "Left side, under the ribs. Don't miss."],
+    "keep": ["You'll keep.", "Bought my rival's seam, did you? Then I know your face."],
+    "neutral": ["I don't take sides. I take measurements.", "Come back. I'll tell you who's asked about you. For a fee."],
+    "shout": ["Left side, under the arm! Everybody hear that?", "Mind that one! Armour gives on the left!"],
+    "shut": ["Shop's shut.", "Out. Both of you."],
+    "book": ["Her pin book. Every seam in town is in that.", "Both sides want that book. And they'll want you."]
+  },
+  "exchanges": {
+    "fitting": {
+      "start": "fitting",
+      "nodes": {
+        "fitting": {
+          "line": "fitting",
+          "options": [
+            { "label": "Mend it. (2 ingots)", "cost": { "core:ingot": 2 }, "then": [{ "do": "set", "name": "seam", "to": "mended" }, { "do": "luck", "by": 1, "s": 1200 }] },
+            { "label": "Mend it and forget it. (4 ingots)", "cost": { "core:ingot": 4 }, "then": [{ "do": "set", "name": "seam", "to": "quiet" }, { "do": "luck", "by": 1, "s": 2400 }] },
+            { "label": "What would you tell him about me?", "to": "about" },
+            { "label": "Not today." }
+          ]
+        },
+        "about": {
+          "line": "about_you",
+          "options": [
+            { "label": "Forget me. (4 ingots)", "cost": { "core:ingot": 4 }, "then": [{ "do": "set", "name": "seam", "to": "quiet" }, { "do": "luck", "by": 1, "s": 2400 }] },
+            { "label": "Tell him what you like." }
+          ]
+        }
+      }
+    },
+    "bid": {
+      "start": "bid",
+      "nodes": {
+        "bid": {
+          "line": "bid",
+          "options": [
+            { "label": "Outbid him for Bayfront's seam. (3 ingots)", "cost": { "core:ingot": 3 }, "then": [{ "do": "set", "name": "seam_secret", "to": "bayfront" }, { "do": "notice", "text": "Bayfront coats give on the right, under the ribs. She swears it." }], "signal": "outbid" },
+            { "label": "Mend my seam first. (2 ingots)", "cost": { "core:ingot": 2 }, "then": [{ "do": "set", "name": "seam", "to": "mended" }, { "do": "luck", "by": 1, "s": 1200 }] },
+            { "label": "Sell him to me instead. (2 ingots)", "cost": { "core:ingot": 2 }, "then": [{ "do": "set", "name": "seam_secret", "to": "southside" }, { "do": "notice", "text": "His coat is cut short on the left. She sold you that while he watched." }], "signal": "outbid" },
+            { "label": "Leave it." }
+          ]
+        }
+      }
+    },
+    "patch": {
+      "start": "told",
+      "nodes": {
+        "told": {
+          "line": "told",
+          "options": [
+            { "label": "Patch the seam. (1 ingot)", "cost": { "core:ingot": 1 }, "then": [{ "do": "give", "item": "core:fiber", "n": 2 }, { "do": "set", "name": "seam", "to": "patched" }, { "do": "luck", "by": 1, "s": 1800 }] },
+            { "label": "You sold me out." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "fitting",
+  "beats": {
+    "fitting": {
+      "script": {
+        "tailor": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "fix", "s": [4, 6] },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "seam" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "say", "line": "fitting" },
+          { "do": "emote", "emote": "fix", "s": [12, 18] }
+        ],
+        "buyer": [
+          { "do": "goto", "to": { "spot": "bench" } },
+          { "do": "emote", "emote": "sit", "s": [20, 30] }
+        ]
+      },
+      "talk": { "tailor": "fitting" },
+      "most": 80,
+      "on": {
+        "harassed": "loud",
+        "attacked": "loud",
+        "killed:tailor": "book",
+        "killed:buyer": "book",
+        "done": "asks",
+        "timeout": "asks"
+      }
+    },
+    "asks": {
+      "script": {
+        "buyer": [
+          { "do": "goto", "to": { "role": "tailor" } },
+          { "do": "face", "to": { "role": "tailor" } },
+          { "do": "say", "line": "ask" },
+          { "do": "emote", "emote": "cross_arms", "s": [10, 16] }
+        ],
+        "tailor": [
+          { "do": "emote", "emote": "fix", "s": [3, 5] },
+          { "do": "say", "line": "price" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "bid" },
+          { "do": "emote", "emote": "fix", "s": [8, 12] }
+        ]
+      },
+      "talk": { "tailor": "bid" },
+      "most": 70,
+      "on": {
+        "picked:outbid": { "roll": { "outbid": 3, "told": 1 }, "good": ["outbid"], "bad": ["told"] },
+        "harassed": "loud",
+        "attacked": "loud",
+        "killed:tailor": "book",
+        "killed:buyer": "book",
+        "done": "told",
+        "timeout": "told"
+      }
+    },
+    "told": {
+      "script": {
+        "buyer": [
+          { "do": "emote", "emote": "handshake" },
+          { "do": "say", "line": "paid" },
+          { "do": "face", "to": "player" },
+          { "do": "emote", "emote": "watching_you", "s": [2, 4] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "tailor": [
+          { "do": "emote", "emote": "handshake" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "told" },
+          { "do": "emote", "emote": "fix", "s": [15, 20] },
+          { "do": "leave", "pace": "stroll" }
+        ]
+      },
+      "talk": { "tailor": "patch" },
+      "most": 60,
+      "then": [{ "do": "add", "name": "seams_sold", "by": 1 }],
+      "on": { "attacked": "loud", "killed:tailor": "book", "killed:buyer": "book" }
+    },
+    "outbid": {
+      "script": {
+        "buyer": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "keep" },
+          { "do": "emote", "emote": "throat_slash" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "tailor": [
+          { "do": "emote", "emote": "shrug" },
+          { "do": "say", "line": "neutral" },
+          { "do": "emote", "emote": "fix", "s": [10, 15] },
+          { "do": "leave", "pace": "stroll" }
+        ]
+      },
+      "most": 50,
+      "then": [
+        { "do": "set", "name": "tailor", "to": "regular" },
+        { "do": "luck", "by": 1, "s": 1800 },
+        { "do": "follow_up", "scene": "competent:tailors_eye", "after": [2400, 4800], "same": "tailor" }
+      ],
+      "on": { "attacked": "loud", "killed:tailor": "book", "killed:buyer": "book" }
+    },
+    "loud": {
+      "script": {
+        "tailor": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "shout" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "say", "line": "shut" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "buyer": [
+          { "do": "emote", "emote": "laugh" },
+          { "do": "face", "to": "player" },
+          { "do": "emote", "emote": "watching_you", "s": [3, 5] },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "most": 50,
+      "then": [
+        { "do": "set", "name": "seam", "to": "shouted" },
+        { "do": "menace", "by": 1 },
+        { "do": "rumour", "by": 1 },
+        { "do": "luck", "by": -1, "s": 1800 },
+        { "do": "notice", "text": "She tells the whole street where your armour gives. Southside heard it first." }
+      ],
+      "on": { "killed:tailor": "book", "killed:buyer": "book" }
+    },
+    "book": {
+      "script": {
+        "buyer": [
+          { "do": "say", "line": "book" },
+          { "do": "emote", "emote": "throat_slash" },
+          { "do": "leave", "pace": "run" }
+        ],
+        "tailor": [
+          { "do": "say", "line": "shut" },
+          { "do": "leave", "pace": "run" }
+        ]
+      },
+      "most": 40,
+      "then": [
+        { "do": "set", "name": "tailor", "to": "killed" },
+        { "do": "menace", "by": 3 },
+        { "do": "rumour", "by": 2 },
+        { "do": "luck", "by": -2, "s": 3600 },
+        { "do": "notice", "text": "Her pin book holds every seam in town. Both gangs want it, and for a week both aim where she said you give." }
+      ]
+    }
+  }
+}

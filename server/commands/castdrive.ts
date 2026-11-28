@@ -5,7 +5,7 @@
 import { parseNumber } from "../../shared/console.ts";
 import type { Traits } from "../../shared/cast/catalogue.ts";
 import { isWheelVehicle } from "../../shared/sim/vehicle.ts";
-import type { Order } from "../cast/stage.ts";
+import type { Errand } from "../cast/stage.ts";
 import type { Intent } from "../cast/style.ts";
 import { named, type CommandContext, type ConsoleCommand } from "../console.ts";
 import { lookPlace } from "../pins.ts";
@@ -63,7 +63,7 @@ function read(ctx: CommandContext, words: readonly string[], intent: Intent, pla
 
 /** Puts a driver of Cast's in a car `ahead` metres from the admin, its look turned by `from` (else about it where that
  * has no room), facing its look turned by `turn`, with the order; what was done, or why not. */
-function put(ctx: CommandContext, intent: Intent, r: Read, ahead: number, turn: number, order: Omit<Order, "by" | "intent">, from = 0): string {
+function put(ctx: CommandContext, intent: Intent, r: Read, ahead: number, turn: number, errand: Omit<Errand, "by" | "intent">, from = 0): string {
   const c = ctx.client!, host = ctx.host;
   const look = (c.heldYaw / 65536) * 2 * Math.PI;
   const at: { x: number; z: number; yaw: number }[] = [];
@@ -72,8 +72,8 @@ function put(ctx: CommandContext, intent: Intent, r: Read, ahead: number, turn: 
     const a = look + from + side;
     at.push({ x: c.body.x + Math.sin(a) * ahead, z: c.body.z + Math.cos(a) * ahead, yaw: look + turn });
   }
-  const o: Order = { by: c.name, intent, ...order };
-  const pid = host.cast.stage.order(o, r.kind, WHO[intent].archetype, at, r.traits);
+  const o: Errand = { by: c.name, intent, ...errand };
+  const pid = host.cast.stage.errand(o, r.kind, WHO[intent].archetype, at, r.traits);
   if (typeof pid === "string") return pid;
   const traits = Object.keys(r.traits).length ? ` (${Object.entries(r.traits).map(([k, v]) => `${k} ${v}`).join(", ")})` : "";
   return `${WHO[intent].who}${traits} in a ${r.kind} near you, getting in`;

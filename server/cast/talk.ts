@@ -4,7 +4,7 @@
 // then its outcomes, its `picked:` signal and the next node. The person stands and faces the player while it lasts.
 // Nothing here is saved: Cast's bodies never outlive a restart, and neither does a talk.
 
-import { exchangeFor, TALK_LABEL_MOST, type Exchange, type TalkOption } from "../../shared/cast/catalogue.ts";
+import { exchangeFor, TALK_LABEL_MOST, type Exchange, type Roll, type TalkOption } from "../../shared/cast/catalogue.ts";
 import { RESULT_FULL, RESULT_INVALID, RESULT_OK, RESULT_SHORT, RESULT_STALE } from "../../shared/net/protocol.ts";
 import type { Cast } from "./engine.ts";
 import { FEARED, WARY } from "./menace.ts";
@@ -153,16 +153,23 @@ export class CastTalk {
     t.since = this.cast.world.tick();
     // The person may have been let go by an outcome (its story ended); the talk goes on with it as long as it stands.
     const who = this.stage.talkable(pid);
+    // A roll goes on to one of the talk's nodes, or moves the story to a beat and the talk on to `to`.
+    let to = o.to;
+    if (o.roll) {
+      const name = this.stage.roll(o as Roll, player, who?.story ?? null);
+      if (Object.hasOwn(t.exchange.nodes, name)) to = name;
+      else if (who?.story) this.stage.move(who.story, name, player);
+    }
     if (o.signal && who?.story) this.stage.signal(who.story, `picked:${o.signal}`, player);
     if (this.byPlayer.get(player) !== t) return { code: RESULT_OK, why: "" };
     const paid = Object.keys(cost).length > 0 || Object.keys(gives).length > 0;
     const pinned = o.then?.some((x) => x.do === "pin");
-    if (o.to === undefined) {
+    if (to === undefined) {
       this.stage.gesture(pid, paid ? "thumbs_up" : "wave");
       this.close(player);
     } else {
       this.stage.gesture(pid, paid ? "thumbs_up" : pinned ? "point" : "nod");
-      this.goTo(t, o.to);
+      this.goTo(t, to);
     }
     return { code: RESULT_OK, why: "" };
   }
@@ -215,7 +222,8 @@ export class CastTalk {
     const m = this.cast.survivors.memory(t.player);
     const world = this.cast.world, tick = world.tick();
     const count = (item: string) => this.cast.survivors.count(t.player, item);
-    t.shown = n.options.filter((o) => !o.if || (m !== null && meets(o.if, m, tick, world.hour(), count, () => this.rng.float())));
+    const vars = this.stage.talkable(t.pid)?.story?.vars;
+    t.shown = n.options.filter((o) => !o.if || (m !== null && meets(o.if, m, tick, world.hour(), count, () => this.rng.float(), vars)));
     // A player known for a menace pays more, and its answers say so.
     if (t.markup !== 1) t.shown = t.shown.map((o) => (o.cost ? this.dearer(o, t.markup) : o));
     // An answer is always there to end it, if every other was not for this player.

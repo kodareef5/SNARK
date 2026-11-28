@@ -1,0 +1,226 @@
+{
+  "id": "sky:hat_rack",
+  "name": "Forty-one hats",
+  "about": "A tourist's hat has just gone up with a pteranodon, and the man at the Hat Recovery stand under the palms will get it back for a price. The bird is his. Pay for her hat and watch the bird fly home to its roost (a map pin), tell her the stand owns the bird, out-feed him with prime meat, or buy a hat off the rack, one of them lucky. Left alone, she pays, laughs and buys a spare next door. The bird, Captain, comes down by the stand and keeps at the man's side; feed it from your hand and it is yours to blame, and strike it and the man draws. A hat is core:cloth_hat and cash is core:ingot until both exist.",
+  "roles": [
+    { "role": "recoverer", "archetypes": ["cast:vendor"], "count": [1, 1] },
+    { "role": "mark", "archetypes": ["cast:tourist"], "count": [1, 1] },
+    { "role": "hatter", "archetypes": ["cast:vendor"], "count": [1, 1] },
+    { "role": "bird", "archetypes": [], "creature": { "species": ["core:pteranodon"], "level": [5, 12], "owner": "recoverer", "name": "Captain" }, "count": [1, 1] }
+  ],
+  "place": { "tags": ["plaza", "park", "cart", "busy"] },
+  "tags": ["comic", "social"],
+  "tone": ["comic", "absurd"],
+  "needs": ["walk", "emote", "speech", "weapon", "follow", "creature"],
+  "weight": 1.5,
+  "cooldown": 900,
+  "most": 300,
+  "repeat": "often",
+  "hours": [[9, 18]],
+  "lines": {
+    "rates": ["Hat Recovery! Sky took your hat? Twenty dollars, no questions.", "Hats returned, tagged and receipted! Twenty!"],
+    "whistle": ["He's not trained. He's motivated.", "Hold still, ma'am. He's on his way back."],
+    "my_hat": ["My hat! It just went up!", "That bird took my hat! My flight's in two hours!"],
+    "spare": ["Spare hat? They come back, you know. Mostly.", "Hats! Hats for the sky-shy!"],
+    "stand_hello": ["Twenty for her hat. Or one off the rack? That one's fourteen. It's been here a while."],
+    "mark_hello": ["Do I pay him? Is that how it works here?", "I have a flight. I need that hat."],
+    "hatter_hello": ["Spare hat, love? The sky's hungry today."],
+    "wink": ["Couldn't say whose bird it is. He's very good for business. Mine."],
+    "returned": ["One straw hat, tagged and receipted. Pleasure."],
+    "thanks": ["Oh, thank you! Look, there goes the bird, onto that roof.", "My hat! And look, the bird went home. That roof's covered in hats."],
+    "caught": ["Never a cop, never twice. That's the whole business."],
+    "outfed": ["You fed him the good meat. Now he's your problem too."],
+    "pays": ["Twenty dollars for my own hat. Unbelievable.", "Fine. Here. I'll tell them about this at home."],
+    "your_hat": ["Was that your hat? Twenty. It's tagged."],
+    "rack_hello": ["Your hat, twenty. Or pick one off the rack. The tags don't say which is lucky."],
+    "nobody": ["Who sells them back now?", "The bird's still going. Nobody to sell them back."]
+  },
+  "exchanges": {
+    "stand": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "stand_hello",
+          "options": [
+            { "label": "Pay for her hat. (1 ingot)", "if": { "not": { "hat_rack": "killed" } }, "cost": { "core:ingot": 1 }, "signal": "pay" },
+            { "label": "Pay for her hat. (2 ingots)", "if": { "is": { "hat_rack": "killed" } }, "cost": { "core:ingot": 2 }, "signal": "pay" },
+            { "label": "Feed your bird. (1 prime meat)", "cost": { "core:meat_prime": 1 }, "then": [
+              { "do": "set", "name": "hat_bird", "to": "fed" },
+              { "do": "luck", "by": 1, "s": 900 },
+              { "do": "notice", "text": "The bird swallows the meat, flies off, and drops a straw hat at your feet. Its tag names someone else." }
+            ], "gives": { "core:cloth_hat": 1 }, "signal": "fed" },
+            { "label": "That's your bird, isn't it?", "signal": "expose" }
+          ]
+        }
+      }
+    },
+    "mark": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "mark_hello",
+          "options": [
+            { "label": "That's his bird. Don't pay him.", "signal": "expose" },
+            { "label": "I'll pay for it. (1 ingot)", "cost": { "core:ingot": 1 }, "signal": "pay" },
+            { "label": "Good luck." }
+          ]
+        }
+      }
+    },
+    "hatter": {
+      "start": "spare",
+      "nodes": {
+        "spare": {
+          "line": "hatter_hello",
+          "options": [
+            { "label": "A spare, then. (1 ingot)", "cost": { "core:ingot": 1 }, "gives": { "core:cloth_hat": 1 } },
+            { "label": "Whose bird is that?", "to": "wink" },
+            { "label": "No thanks." }
+          ]
+        },
+        "wink": {
+          "line": "wink",
+          "options": [{ "label": "Huh." }]
+        }
+      }
+    },
+    "rack": {
+      "start": "rack",
+      "nodes": {
+        "rack": {
+          "line": "rack_hello",
+          "options": [
+            { "label": "The straw one with the ribbon. (1 ingot)", "cost": { "core:ingot": 1 }, "gives": { "core:cloth_hat": 1 }, "then": [{ "do": "luck", "by": 2, "s": 1800 }] },
+            { "label": "The one with the feather. (1 ingot)", "cost": { "core:ingot": 1 }, "gives": { "core:cloth_hat": 1 }, "then": [{ "do": "luck", "by": -1, "s": 1800 }] },
+            { "label": "Just looking." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "swoop",
+  "beats": {
+    "swoop": {
+      "script": {
+        "mark": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "startle", "s": [1, 2] },
+          { "do": "say", "line": "my_hat" },
+          { "do": "emote", "emote": "point_up", "s": [3, 5] },
+          { "do": "face", "to": { "role": "recoverer" } },
+          { "do": "wait", "s": [25, 35] }
+        ],
+        "recoverer": [
+          { "do": "goto", "to": "slot" },
+          { "do": "say", "line": "rates" },
+          { "do": "emote", "emote": "point_up", "s": [2, 3] },
+          { "do": "say", "line": "whistle" },
+          { "do": "wait", "s": [25, 35] }
+        ],
+        "hatter": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": { "role": "mark" } },
+          { "do": "say", "line": "spare" },
+          { "do": "wait", "s": [25, 35] }
+        ],
+        "bird": [
+          { "do": "goto", "to": "slot" },
+          { "do": "sound" },
+          { "do": "follow", "whom": { "role": "recoverer" }, "keep": 2.5, "until": [25, 35] }
+        ]
+      },
+      "talk": { "recoverer": "stand", "mark": "mark", "hatter": "hatter" },
+      "most": 90,
+      "on": {
+        "picked:pay": "returned",
+        "picked:fed": "outfed",
+        "fed:bird": "outfed",
+        "killed:bird": "whistle",
+        "picked:expose": { "roll": { "returned": 1, "paid_off": 1 }, "good": ["returned"], "bad": ["paid_off"] },
+        "harassed": "whistle",
+        "attacked": "whistle",
+        "killed:recoverer": "nobody",
+        "killed:mark": "whistle",
+        "killed:hatter": "whistle",
+        "done": "paid_off",
+        "timeout": "paid_off"
+      }
+    },
+    "returned": {
+      "script": {
+        "recoverer": [{ "do": "say", "line": "returned" }, { "do": "emote", "emote": "bow" }, { "do": "wait", "s": [15, 25] }, { "do": "leave", "pace": "stroll" }],
+        "mark": [{ "do": "face", "to": "player" }, { "do": "say", "line": "thanks" }, { "do": "emote", "emote": "point_up", "s": [2, 3] }, { "do": "leave", "pace": "walk" }],
+        "hatter": [{ "do": "emote", "emote": "shrug" }, { "do": "wait", "s": [10, 20] }, { "do": "leave", "pace": "stroll" }],
+        "bird": [{ "do": "goto", "to": { "role": "mark" } }, { "do": "sound" }, { "do": "leave", "pace": "walk" }]
+      },
+      "talk": { "recoverer": "rack", "hatter": "hatter" },
+      "then": [
+        { "do": "set", "name": "hat_rack", "to": "paid" },
+        { "do": "add", "name": "hats_returned", "by": 1 },
+        { "do": "pin", "label": "Hat roost by {where}", "at": "landmark" },
+        { "do": "notice", "text": "You watch the bird fly home to a roof stacked with hats, sunglasses and a set of car keys." },
+        { "do": "luck", "by": 1, "s": 900 }
+      ],
+      "on": { "harassed": "whistle", "attacked": "whistle", "killed:recoverer": "nobody" }
+    },
+    "outfed": {
+      "script": {
+        "recoverer": [{ "do": "face", "to": "player" }, { "do": "say", "line": "outfed" }, { "do": "emote", "emote": "facepalm" }, { "do": "leave", "pace": "walk" }],
+        "mark": [{ "do": "say", "line": "pays" }, { "do": "leave", "pace": "walk" }],
+        "hatter": [{ "do": "say", "line": "spare" }, { "do": "wait", "s": [8, 14] }, { "do": "leave", "pace": "stroll" }],
+        "bird": [{ "do": "face", "to": "player" }, { "do": "sound" }, { "do": "wait", "s": [3, 5] }, { "do": "leave", "pace": "walk" }]
+      },
+      "talk": { "hatter": "hatter" },
+      "then": [{ "do": "follow_up", "scene": "sky:hat_rack", "after": [1800, 3600], "same": "recoverer" }],
+      "on": { "harassed": "whistle", "attacked": "whistle", "killed:recoverer": "nobody" }
+    },
+    "paid_off": {
+      "script": {
+        "mark": [{ "do": "say", "line": "pays" }, { "do": "emote", "emote": "laugh" }, { "do": "goto", "to": { "role": "hatter" } }, { "do": "wait", "s": [6, 10] }, { "do": "leave", "pace": "walk" }],
+        "recoverer": [{ "do": "say", "line": "returned" }, { "do": "say", "line": "caught" }, { "do": "wait", "s": [15, 25] }, { "do": "leave", "pace": "stroll" }],
+        "hatter": [{ "do": "say", "line": "spare" }, { "do": "emote", "emote": "thumbs_up" }, { "do": "wait", "s": [10, 20] }, { "do": "leave", "pace": "stroll" }],
+        "bird": [{ "do": "follow", "whom": { "role": "recoverer" }, "keep": 2.5, "until": [10, 15] }, { "do": "leave", "pace": "walk" }]
+      },
+      "talk": { "recoverer": "rack", "hatter": "hatter" },
+      "on": { "harassed": "whistle", "attacked": "whistle", "killed:recoverer": "nobody" }
+    },
+    "whistle": {
+      "script": {
+        "recoverer": [
+          { "do": "face", "to": "player" },
+          { "do": "emote", "emote": "point_up", "s": [1, 2] },
+          { "do": "say", "line": "your_hat" },
+          { "do": "hold", "item": "core:pistol" },
+          { "do": "wait", "s": [15, 25] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "mark": [{ "do": "leave", "pace": "run" }],
+        "hatter": [{ "do": "emote", "emote": "cower", "s": [2, 4] }, { "do": "leave", "pace": "run" }],
+        "bird": [{ "do": "goto", "to": "player", "pace": "run" }, { "do": "sound" }, { "do": "leave", "pace": "run" }]
+      },
+      "talk": { "recoverer": "rack" },
+      "then": [
+        { "do": "take", "item": "core:cloth_hat" },
+        { "do": "menace", "by": 1 },
+        { "do": "set", "name": "hat_rack", "to": "pest" },
+        { "do": "notice", "text": "Something swoops over you. If you had a hat on you, it is on his rack now, tagged." }
+      ],
+      "on": { "killed:recoverer": "nobody" }
+    },
+    "nobody": {
+      "script": {
+        "hatter": [{ "do": "say", "line": "nobody" }, { "do": "emote", "emote": "point_up", "s": [2, 3] }, { "do": "leave", "pace": "run" }],
+        "mark": [{ "do": "emote", "emote": "cower", "s": [2, 3] }, { "do": "leave", "pace": "run" }],
+        "bird": [{ "do": "sound" }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "give", "item": "core:cloth_hat", "n": 3 },
+        { "do": "notice", "text": "The rack is nobody's now. You take what fits. The bird keeps stealing hats." },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 1 },
+        { "do": "set", "name": "hat_rack", "to": "killed" },
+        { "do": "follow_up", "scene": "sky:hat_rack", "after": [3600, 7200] }
+      ]
+    }
+  }
+}

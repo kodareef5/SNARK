@@ -1,0 +1,236 @@
+{
+  "id": "hustles:lost_property",
+  "name": "The lost property office",
+  "about": "A neat clerk by the spawn bags what the dead dropped and charges a fee to get it back. A freshly respawned man wants his rifle, the fee is two hides and he has one, and across the street a scavenger sells the same gear by the hour. Pay his other hide, sign on as a runner for a pin to a body and a cut, buy the ledger's news, or shop at the trolley. Harass the clerk and your page is stamped DIFFICULT. Left alone, the man haggles it down and is back in an hour. The rack is a story, since Cast cannot hold players' death bags; the clerk is an insurance adjuster, the nearest kind.",
+  "roles": [
+    { "role": "clerk", "archetypes": ["cast:adjuster"], "count": [1, 1] },
+    { "role": "claimant", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
+    { "role": "scavenger", "archetypes": ["cast:vendor"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["spawn", "bench", "quiet"] },
+  "tags": ["social", "comic"],
+  "tone": ["dark", "comic"],
+  "needs": ["walk", "emote", "speech", "follow"],
+  "weight": 1,
+  "cooldown": 1200,
+  "most": 360,
+  "repeat": "often",
+  "lines": {
+    "claim": ["I died by the fountain. I'd like my rifle back.", "Raptor. Fountain. Rifle. Please."],
+    "desk": ["Name, place of death, and a short description of the trousers.", "Lost Property. Take a seat, you look cold."],
+    "fee": ["Cause: raptor. Location: the fountain. Fee: two hides.", "Tagged, bagged, two hides."],
+    "short": ["I've got one hide.", "One hide. I had more, but I was wearing it."],
+    "trolley": ["One hide, love, and nobody asks what the tag says.", "Same rifle over here! Half the price, none of the paperwork!"],
+    "find": ["I don't take them, sir. I find them. There's a difference, and it's a fee.", "Finding is a service. Services cost."],
+    "job": ["Fetch a body from the park and his rifle's his. You get a third.", "I've a body unbagged. Bring it in and we'll talk."],
+    "plead": ["Please. You go. I'll split it with you. It's my rifle.", "You've got trousers. You go."],
+    "stamped": ["Stamped. Next.", "Returned to owner. Try not to die by the fountain."],
+    "again": ["Second time this week. Have you thought about a different fountain?"],
+    "crossing": ["Fine. One hide, no questions.", "She's cheaper. Sorry, sir."],
+    "sold": ["Pleasure doing business. Mind the raptor.", "Next owner, please!"],
+    "difficult": ["I'm stamping your page DIFFICULT.", "Fees double, from today. It's in the ledger now."],
+    "whistle": ["Desk! Everybody, the desk!", "Keep him off the rack!"],
+    "back_off": ["That rack's all I've got. Back off.", "Leave him be. He's the only one who finds anything."],
+    "regular": ["For a regular, the unclaimed bin. Go on, have a rummage.", "You again. Bin's there. One thing."]
+  },
+  "exchanges": {
+    "desk": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "desk",
+          "options": [
+            { "label": "I'll pay his other hide. (1 hide)", "if": { "not": { "lost_property": "difficult" } }, "cost": { "core:hide": 1 }, "then": [{ "do": "set", "name": "lost_property", "to": "friend" }, { "do": "rumour", "by": -1 }], "signal": "paid" },
+            { "label": "I'll pay his fee. (2 hides)", "if": { "is": { "lost_property": "difficult" } }, "cost": { "core:hide": 2 }, "then": [{ "do": "set", "name": "lost_property", "to": "friend" }], "signal": "paid" },
+            { "label": "Who died near here today? (1 hide)", "cost": { "core:hide": 1 }, "then": [{ "do": "pin", "label": "Ledger: a death at {where}", "at": "loot" }] },
+            { "label": "Got anything for a regular?", "if": { "is": { "lost_property": "friend" } }, "gives": { "core:hide_boots": 1 }, "then": [{ "do": "set", "name": "lost_property", "to": "regular" }, { "do": "luck", "by": 1, "s": 1800 }], "to": "bin" }
+          ]
+        },
+        "bin": { "line": "regular", "options": [{ "label": "Thanks." }] }
+      }
+    },
+    "claimant": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "short",
+          "options": [
+            { "label": "I'll run for the body. Half to me.", "signal": "run" },
+            { "label": "That rifle's mine, actually.", "signal": "bluff" },
+            { "label": "Try the trolley.", "signal": "cross" },
+            { "label": "Good luck." }
+          ]
+        }
+      }
+    },
+    "trolley": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "trolley",
+          "options": [
+            { "label": "Jeans, worn once. (4 fiber)", "cost": { "core:fiber": 4 }, "gives": { "core:jeans": 1 } },
+            { "label": "Those boots. (2 hides)", "cost": { "core:hide": 2 }, "gives": { "core:hide_boots": 1 } },
+            { "label": "There's a fresh body nearby. (+1 ingot)", "gives": { "core:ingot": 1 }, "signal": "tip" },
+            { "label": "Just looking." }
+          ]
+        }
+      }
+    },
+    "runner": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "find",
+          "options": [
+            { "label": "My third, please.", "if": { "is": { "lost_property": "runner" } }, "gives": { "core:hide": 1, "core:round_rifle": 4 }, "then": [{ "do": "set", "name": "lost_property", "to": "friend" }] },
+            { "label": "Good day." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "desk",
+  "beats": {
+    "desk": {
+      "script": {
+        "claimant": [
+          { "do": "goto", "to": "place" },
+          { "do": "say", "line": "claim" },
+          { "do": "wait", "s": [6, 10] },
+          { "do": "say", "line": "short" },
+          { "do": "emote", "emote": "shrug" },
+          { "do": "wait", "s": [12, 18] }
+        ],
+        "clerk": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": { "role": "claimant" } },
+          { "do": "say", "line": "desk" },
+          { "do": "emote", "emote": "think", "s": [3, 5] },
+          { "do": "say", "line": "fee" },
+          { "do": "emote", "emote": "cross_arms", "s": [12, 18] }
+        ],
+        "scavenger": [
+          { "do": "goto", "to": "slot" },
+          { "do": "wait", "s": [10, 14] },
+          { "do": "say", "line": "trolley" },
+          { "do": "emote", "emote": "beckon", "s": [2, 4] },
+          { "do": "wait", "s": [10, 16] }
+        ]
+      },
+      "talk": { "clerk": "desk", "claimant": "claimant", "scavenger": "trolley" },
+      "most": 100,
+      "on": {
+        "picked:paid": "claimed",
+        "picked:run": "run",
+        "picked:bluff": "difficult",
+        "picked:cross": "street",
+        "picked:tip": "street",
+        "harassed": "difficult",
+        "attacked": "difficult",
+        "killed:clerk": "street",
+        "killed:claimant": "difficult",
+        "killed:scavenger": "difficult",
+        "done": { "roll": { "claimed": 2, "street": 1 } },
+        "timeout": "claimed"
+      }
+    },
+    "run": {
+      "script": {
+        "clerk": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "job" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "wait", "s": [30, 45] }
+        ],
+        "claimant": [
+          { "do": "say", "line": "plead" },
+          { "do": "follow", "whom": "player", "until": [30, 50], "keep": 4 }
+        ],
+        "scavenger": [{ "do": "emote", "emote": "watching_you", "s": [3, 5] }, { "do": "leave", "pace": "run" }]
+      },
+      "most": 90,
+      "then": [
+        { "do": "set", "name": "lost_property", "to": "runner" },
+        { "do": "add", "name": "lost_property_runs", "by": 1 },
+        { "do": "pin", "label": "The ledger's body: {where}", "at": "loot" }
+      ],
+      "on": {
+        "harassed": "difficult",
+        "attacked": "difficult",
+        "killed:clerk": "street",
+        "done": { "roll": { "claimed": 2, "street": 1 }, "good": ["claimed"], "bad": ["street"] },
+        "timeout": { "roll": { "claimed": 2, "street": 1 }, "good": ["claimed"], "bad": ["street"] }
+      }
+    },
+    "claimed": {
+      "script": {
+        "clerk": [
+          { "do": "emote", "emote": "nod" },
+          { "do": "say", "line": "stamped" },
+          { "do": "wait", "s": [20, 30] },
+          { "do": "say", "line": "find" }
+        ],
+        "claimant": [
+          { "do": "emote", "emote": "fist_pump" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "scavenger": [{ "do": "emote", "emote": "shrug" }, { "do": "leave", "pace": "walk" }]
+      },
+      "talk": { "clerk": "runner" },
+      "most": 60,
+      "then": [
+        { "do": "give", "item": "core:jerky", "n": 1 },
+        { "do": "follow_up", "scene": "hustles:lost_property", "after": [1800, 3600], "same": "claimant" }
+      ],
+      "on": { "harassed": "difficult", "attacked": "difficult" }
+    },
+    "street": {
+      "script": {
+        "claimant": [
+          { "do": "say", "line": "crossing" },
+          { "do": "goto", "to": { "role": "scavenger" } },
+          { "do": "emote", "emote": "handshake" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "scavenger": [
+          { "do": "say", "line": "sold" },
+          { "do": "wait", "s": [15, 25] },
+          { "do": "say", "line": "trolley" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "clerk": [
+          { "do": "emote", "emote": "head_shake" },
+          { "do": "say", "line": "again" },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "talk": { "scavenger": "trolley" },
+      "most": 70,
+      "then": [{ "do": "set", "name": "lost_property", "to": "street" }]
+    },
+    "difficult": {
+      "script": {
+        "clerk": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "difficult" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "say", "line": "whistle" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "claimant": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "back_off" },
+          { "do": "emote", "emote": "cross_arms", "s": [4, 6] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "scavenger": [{ "do": "say", "line": "trolley" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "lost_property", "to": "difficult" },
+        { "do": "rumour", "by": 1 },
+        { "do": "notice", "text": "Your page in the ledger says DIFFICULT now. His fees double for you, and his rack forgets your gear." }
+      ]
+    }
+  }
+}

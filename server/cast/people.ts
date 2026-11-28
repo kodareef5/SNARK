@@ -4,7 +4,7 @@
 // in later scenes (Shadow of Mordor's nemesis: the gang member who drew on you last week). A body is drawn from the seed,
 // the population and the outfit as they are now; only a named person's is saved, in its own record.
 
-import type { Archetype, Catalogue, Look, Traits } from "../../shared/cast/catalogue.ts";
+import { BEAST_TEMPLATE, isBeast, type Archetype, type Catalogue, type Look, type Traits } from "../../shared/cast/catalogue.ts";
 import type { Character, Fact } from "../../shared/cast/state.ts";
 import type { PopulationDef } from "../../shared/content/kinds/populations.ts";
 import type { Registry } from "../../shared/content/registry.ts";
@@ -148,13 +148,21 @@ export class People {
     this.archetypes = new Map(cat.archetypes.map((a) => [a.id, a]));
   }
 
+  /** An archetype by id; an animal's (`beast:<species>`) is made from the content's template the first time it is asked. */
   archetype(id: string): Archetype | undefined {
-    return this.archetypes.get(id);
+    const a = this.archetypes.get(id);
+    if (a || !isBeast(id)) return a;
+    const t = this.archetypes.get(BEAST_TEMPLATE);
+    if (!t) return undefined;
+    const species = id.slice(id.indexOf(":") + 1).replace("_", ":");
+    const made: Archetype = { ...t, id, species, name: species.slice(species.indexOf(":") + 1).replace(/_/g, " ") };
+    this.archetypes.set(id, made);
+    return made;
   }
 
   /** A new person of an archetype, belonging to a region. Featured archetypes start featured, with a life. */
   mint(archetype: string, home: number, seed: number, tick: number): Character {
-    const a = this.archetypes.get(archetype);
+    const a = this.archetype(archetype);
     if (!a) throw new Error(`cast: no archetype ${archetype}`);
     const rng = new Rng(seed);
     const traits = {} as Traits;
@@ -185,7 +193,7 @@ export class People {
    * keeps who it is (name, seed, traits, life, facts, who it knows). A named person is cast so for each role it plays.
    */
   castAs(c: Character, archetype: string): void {
-    const a = this.archetypes.get(archetype);
+    const a = this.archetype(archetype);
     if (!a) return;
     c.archetype = archetype;
     c.look = a.looks[new Rng(c.seed ^ LOOK_TAG).int(a.looks.length)]!;
@@ -194,7 +202,7 @@ export class People {
   /** Made featured: its life is drawn from its seed and its archetype's seeds of one, and kept from now on. */
   promote(c: Character, tick: number): void {
     if (c.tier === "featured") return;
-    const a = this.archetypes.get(c.archetype)!;
+    const a = this.archetype(c.archetype)!;
     const rng = new Rng(c.seed ^ 0x5bd1e995);
     c.tier = "featured";
     c.want = pick(rng, a.wants);

@@ -27,8 +27,8 @@ test("castchase puts an officer in a car who chases the admin, followed each tic
   const { h, ana, c, stage } = world();
   try {
     expect(h.say(ana, "castchase")[0]).toMatch(/^an officer in a core:patrol_sedan near you, getting in; it chases you$/);
-    const [o] = stage.orders();
-    expect([o!.order.intent, o!.order.by, h.host.records.byPid.get(o!.pid)?.name !== undefined]).toEqual(["chase", "Ana", true]);
+    const [o] = stage.errands();
+    expect([o!.errand.intent, o!.errand.by, h.host.records.byPid.get(o!.pid)?.name !== undefined]).toEqual(["chase", "Ana", true]);
     h.run(3000);
     expect(o!.drive.style.intent).toBe("chase");
     expect(o!.drive.quarry).not.toBeNull();
@@ -48,11 +48,11 @@ test("castgetaway runs from the admin: the admin is its quarry, its way leads of
   const { h, ana, c, stage } = world();
   try {
     expect(h.say(ana, "castgetaway")[0]).toContain("in a core:muscle_car near you");
-    const [o] = stage.orders();
+    const [o] = stage.errands();
     const from = carFrom(h, o!.car, c.body.x, c.body.z);
     h.run(10_000);
     expect(carFrom(h, o!.car, c.body.x, c.body.z)).toBeGreaterThan(from + 40);
-    expect(o!.order.intent).toBe("getaway");
+    expect(o!.errand.intent).toBe("getaway");
     expect(o!.drive.style.intent).toBe("getaway");
     expect(Math.hypot(o!.drive.quarry!.x - c.body.x, o!.drive.quarry!.z - c.body.z)).toBeLessThan(0.5);
     const at = h.host.cast.stage.list().find((b) => b.pid === o!.pid)!;
@@ -68,10 +68,10 @@ test("castpark parks where the admin stands with its heading, forwards or backin
     const yaw = (c.heldYaw / 65536) * 2 * Math.PI;
     expect(h.say(ana, "castpark here")[0]).toMatch(/it parks where you stand$/);
     expect(h.say(ana, "castpark back here taxi")[0]).toMatch(/in a core:taxi near you, getting in; it parks backing in where you stand$/);
-    const [a, b] = stage.orders();
+    const [a, b] = stage.errands();
     for (const o of [a!, b!]) {
-      expect(o.order.intent).toBe("park");
-      expect(o.drive.spot).toEqual(o.order.spot!);
+      expect(o.errand.intent).toBe("park");
+      expect(o.drive.spot).toEqual(o.errand.spot!);
       expect([Math.round(o.drive.spot!.x - c.body.x), Math.round(o.drive.spot!.z - c.body.z), o.drive.spot!.yaw]).toEqual([0, 0, yaw]);
     }
     expect([a!.drive.spot!.back, b!.drive.spot!.back]).toEqual([false, true]);
@@ -94,9 +94,9 @@ test("castdrive sends a driver to a point ahead or a place with its intent", () 
     expect(h.say(ana, "castdrive creep middle")[0]).toMatch(/it drives to Middle \(creep\)$/);
     expect(h.say(ana, "castdrive sideways")[0]).toBe("say how: castdrive cruise, hurry, highway or creep");
     expect(h.say(ana, "castdrive hurry dodo")[0]).toContain("is not a car");
-    const [hw, cr] = stage.orders();
-    expect([hw!.order.intent, Math.round(hw!.order.to!.x - c.body.x - Math.sin(yaw) * 300), Math.round(hw!.order.to!.z - c.body.z - Math.cos(yaw) * 300)]).toEqual(["highway", 0, 0]);
-    expect([cr!.order.intent, cr!.order.to]).toEqual(["creep", { x: 512, z: 512 }]);
+    const [hw, cr] = stage.errands();
+    expect([hw!.errand.intent, Math.round(hw!.errand.to!.x - c.body.x - Math.sin(yaw) * 300), Math.round(hw!.errand.to!.z - c.body.z - Math.cos(yaw) * 300)]).toEqual(["highway", 0, 0]);
+    expect([cr!.errand.intent, cr!.errand.to]).toEqual(["creep", { x: 512, z: 512 }]);
     h.run(2000);
     expect([hw!.drive.style.intent, cr!.drive.style.intent]).toEqual(["highway", "creep"]);
   } finally {
@@ -110,7 +110,7 @@ test("a cheat's bold driver wishes more pace than its timid one, by their charac
     h.say(ana, "castdrive cruise 200 bold");
     h.say(ana, "castdrive cruise 200 timid");
     h.run(500);
-    const [bold, timid] = stage.orders();
+    const [bold, timid] = stage.errands();
     expect(bold!.drive.style.wish).toBeGreaterThan(timid!.drive.style.wish);
     const who = [...h.host.cast.cast.people.byId.values()];
     for (const o of [bold!, timid!]) {
@@ -130,16 +130,16 @@ test("a cheat's driver stays while its admin is near, goes when far; caststop en
     h.say(ana, "castdrive cruise 40");
     // Cast is off, and the stage's quiet sweep leaves them be while Ana is about.
     h.run(60_000);
-    expect(stage.orders().map((o) => o.order.intent)).toEqual(["chase", "cruise"]);
+    expect(stage.errands().map((o) => o.errand.intent)).toEqual(["chase", "cruise"]);
     expect(h.say(ana, "caststop")[0]).toBe("2 drivers taken away");
-    expect([stage.orders().length, stage.count, castRecords(h)]).toEqual([0, 0, 0]);
+    expect([stage.errands().length, stage.count, castRecords(h)]).toEqual([0, 0, 0]);
     expect(h.say(ana, "caststop")[0]).toBe("no drivers of yours about");
     // Ordered, then left behind: let go, it is no longer anyone's to follow.
     h.say(ana, "castdrive creep 20");
     h.run(1000);
     expect(h.say(ana, "tp 20 20")[0]).toMatch(/^at /);
     h.run(1000);
-    expect(stage.orders()).toEqual([]);
+    expect(stage.errands()).toEqual([]);
   } finally {
     h.host.shutdown();
   }
@@ -151,7 +151,7 @@ test("the cast driving cheats are staff's: refused without cheats", () => {
     const ana = h.join("Ana");
     h.run(1000);
     for (const line of ["castchase", "castgetaway", "castpark", "castdrive cruise", "caststop"]) expect(h.say(ana, line).join(" ")).not.toMatch(/getting in|taken away|no drivers/);
-    expect(h.host.cast.stage.orders()).toEqual([]);
+    expect(h.host.cast.stage.errands()).toEqual([]);
   } finally {
     h.host.shutdown();
   }

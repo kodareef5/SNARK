@@ -1,0 +1,127 @@
+{
+  "id": "riders:mounted_patrol",
+  "name": "The mounted patrol",
+  "about": "An officer rides her beat on a trike called Bertha: up to the place, round the corner and back, a word from the saddle to anyone about. Ask her what is out there and she pins it; give Bertha a treat and she climbs down to let her eat it, then rides on. Strike either and she answers from the saddle, as officers do; shoot her off and Bertha keeps away from everyone and goes. The trike and its saddle are hers, never a player's.",
+  "roles": [
+    { "role": "officer", "archetypes": ["cast:cop"], "count": [1, 1] },
+    { "role": "trike", "archetypes": [], "creature": { "species": ["core:trike"], "level": [18, 26], "owner": "officer", "name": "Bertha" }, "count": [1, 1] }
+  ],
+  "place": { "tags": ["beat", "corner", "sidewalk", "plaza"] },
+  "tags": ["calm", "busy"],
+  "tone": ["wholesome", "comic"],
+  "needs": ["walk", "speech", "follow", "creature", "mount"],
+  "weight": 0.8,
+  "cooldown": 900,
+  "most": 420,
+  "repeat": "often",
+  "hours": [7, 22],
+  "props": { "officer": { "core:saddle_trike": 1, "core:berry": 3 } },
+  "lines": {
+    "saddle_up": ["Up we go, Bertha.", "Come on, girl. Rounds."],
+    "beat": ["Evening. All quiet?", "Mind the trike. She doesn't mind you.", "Keep it tidy, folks."],
+    "officer_hello": ["Help you? Make it quick, she gets restless.", "From up here I see everything. What do you need?"],
+    "seen": ["Something big moving past the edge of town. Here.", "Saw tracks out that way. I'd steer clear."],
+    "treat": ["Go on then. Bertha, gently.", "She'll love you for life. Hold your hand flat."],
+    "thanks": ["That's her happy for a week.", "You've made a friend. A very heavy one."],
+    "off_again": ["Right, back to it.", "Rounds don't ride themselves."],
+    "halt": ["Hey! Stop right there!", "You do NOT touch my trike."],
+    "down": ["Officer down! Officer down!"]
+  },
+  "exchanges": {
+    "officer": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "officer_hello",
+          "options": [
+            { "label": "Anything out there I should know about?", "to": "seen" },
+            { "label": "Can Bertha have a treat? (3 berries)", "cost": { "core:berry": 3 }, "signal": "treat" },
+            { "label": "Just passing, officer." }
+          ]
+        },
+        "seen": {
+          "line": "seen",
+          "options": [
+            { "label": "Show me on my map.", "then": [{ "do": "pin", "label": "The officer saw {where}", "at": "wild" }] },
+            { "label": "Thanks." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "rounds",
+  "beats": {
+    "rounds": {
+      "script": {
+        "officer": [
+          { "do": "mount", "on": "trike" },
+          { "do": "say", "line": "saddle_up" },
+          { "do": "goto", "to": "place" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "beat" },
+          { "do": "wait", "s": [10, 16] },
+          { "do": "goto", "to": { "spot": "corner" } },
+          { "do": "wait", "s": [4, 8] },
+          { "do": "goto", "to": "place" },
+          { "do": "say", "line": "beat" },
+          { "do": "wait", "s": [12, 20] },
+          { "do": "again", "from": 6, "times": [1, 2] },
+          { "do": "leave" }
+        ],
+        "trike": [
+          { "do": "follow", "whom": { "role": "officer" }, "keep": 2, "until": [400, 400] },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "talk": { "officer": "officer" },
+      "on": { "picked:treat": "treat", "attacked": "halt", "killed:officer": "down", "killed:trike": "down" }
+    },
+    "treat": {
+      "script": {
+        "officer": [
+          { "do": "dismount" },
+          { "do": "say", "line": "treat" },
+          { "do": "wait", "s": [8, 12] },
+          { "do": "say", "line": "thanks" },
+          { "do": "mount", "on": "trike" },
+          { "do": "say", "line": "off_again" },
+          { "do": "leave" }
+        ],
+        "trike": [
+          { "do": "face", "to": "player" },
+          { "do": "sound" },
+          { "do": "wait", "s": [10, 14] },
+          { "do": "follow", "whom": { "role": "officer" }, "keep": 2, "until": [120, 120] },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "then": [{ "do": "set", "name": "bertha", "to": "friend" }, { "do": "luck", "by": 1, "s": 600 }],
+      "talk": { "officer": "officer" },
+      "on": { "attacked": "halt", "killed:officer": "down", "killed:trike": "down" }
+    },
+    "halt": {
+      "script": {
+        "officer": [
+          { "do": "say", "line": "halt" },
+          { "do": "follow", "whom": "player", "keep": 5, "until": [15, 25] },
+          { "do": "leave", "pace": "run" }
+        ],
+        "trike": [
+          { "do": "sound" },
+          { "do": "follow", "whom": { "role": "officer" }, "keep": 2, "until": [60, 60] },
+          { "do": "leave", "pace": "run" }
+        ]
+      },
+      "then": [{ "do": "menace", "by": 1 }],
+      "most": 90,
+      "on": { "killed:officer": "down", "killed:trike": "down" }
+    },
+    "down": {
+      "script": {
+        "officer": [{ "do": "say", "line": "down" }, { "do": "leave", "pace": "run" }],
+        "trike": [{ "do": "sound" }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [{ "do": "menace", "by": 2 }, { "do": "rumour", "by": 1 }]
+    }
+  }
+}

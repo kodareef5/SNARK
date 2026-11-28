@@ -5,7 +5,7 @@
 import type { Archetype } from "../../shared/cast/catalogue.ts";
 import { Rng } from "../../shared/rng.ts";
 import { rollBag } from "../../server/cast/people.ts";
-import type { CastBag, CastBodies } from "../../server/cast/stage.ts";
+import type { CastBag, CastBodies, CastMount } from "../../server/cast/stage.ts";
 import type { CastCity } from "./castworld.ts";
 
 export class FakeBodies implements CastBodies {
@@ -35,6 +35,8 @@ export class FakeBodies implements CastBodies {
   }
   remove(pid: number) {
     this.at_.delete(pid);
+    this.riders.delete(pid);
+    for (const [r, m] of this.riders) if (m === pid) this.riders.delete(r);
   }
   alive(pid: number) {
     return this.at_.has(pid);
@@ -47,17 +49,43 @@ export class FakeBodies implements CastBodies {
     return true;
   }
   place(pid: number, x: number, z: number) {
-    const b = this.at_.get(pid)!;
+    const b = this.at_.get(this.legs(pid))!;
     b.x = x;
     b.z = z;
   }
   goTo(pid: number, x: number, z: number, pace: number) {
-    Object.assign(this.at_.get(pid)!, { tx: x, tz: z, pace });
+    Object.assign(this.at_.get(this.legs(pid))!, { tx: x, tz: z, pace });
   }
   arrived(pid: number, r: number) {
-    const b = this.at_.get(pid)!;
+    const b = this.at_.get(this.legs(pid))!;
     return Math.hypot(b.tx - b.x, b.tz - b.z) <= r;
   }
+  /** Riders by pid, and the animal each sits on: a rider's walking is its animal's, and it goes where the animal goes. */
+  readonly riders = new Map<number, number>();
+  private legs(pid: number): number {
+    return this.riders.get(pid) ?? pid;
+  }
+  readonly mount: CastMount = {
+    reaches: (pid, animal) => {
+      const a = this.at_.get(animal), b = this.at_.get(pid);
+      return !!a && !!b && Math.hypot(a.x - b.x, a.z - b.z) <= 4;
+    },
+    seat: (pid, animal) => {
+      const a = this.at_.get(animal), b = this.at_.get(pid);
+      if (!a || !b || [...this.riders.values()].includes(animal) || Math.hypot(a.x - b.x, a.z - b.z) > 4) return false;
+      this.riders.set(pid, animal);
+      return true;
+    },
+    on: (pid) => this.riders.get(pid) ?? -1,
+    boarding: () => false,
+    alight: (pid) => {
+      const m = this.riders.get(pid), a = m !== undefined ? this.at_.get(m) : undefined, b = this.at_.get(pid);
+      if (!a || !b) return false;
+      this.riders.delete(pid);
+      Object.assign(b, { x: a.x + 1.5, z: a.z, tx: a.x + 1.5, tz: a.z, pace: 0 });
+      return true;
+    },
+  };
   face() {}
   emote(pid: number, id: string) {
     this.at_.get(pid)!.emote = id;
@@ -92,11 +120,15 @@ export class FakeBodies implements CastBodies {
     return null;
   }
   drive() {}
+  equip(pid: number, items: Readonly<Record<string, number>>) {
+    const bag = this.bags.get(pid);
+    for (const [item, n] of Object.entries(items)) bag?.set(item, (bag.get(item) ?? 0) + n);
+  }
   hold(pid: number, item: string | null) {
     if (item && this.bags.get(pid)?.get(item)) this.held.set(pid, item);
     else this.held.delete(pid);
   }
-  attack() {
+  attack(_pid: number, _target: { pid: number } | { player: string }) {
     return false;
   }
   calm() {}
@@ -133,6 +165,10 @@ export class FakeBodies implements CastBodies {
       const v = ([0, 1.3, 2.5, 5.5][b.pace] ?? 2.5) / this.city.rate;
       if (d <= v) (b.x = b.tx), (b.z = b.tz);
       else (b.x += (dx / d) * v), (b.z += (dz / d) * v);
+    }
+    for (const [r, m] of this.riders) {
+      const b = this.at_.get(r), a = this.at_.get(m);
+      if (b && a) (b.x = a.x), (b.z = a.z);
     }
   }
 }

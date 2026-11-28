@@ -43,7 +43,8 @@ test("a body of Cast's is a civilian named for its person, and a save's leftover
     expect(h.world.reg.ids[rec.kind]).toBe("core:civilian");
     expect(rec.name).toBe(cast.cast.people.byId.get(list[0]!.character)!.name);
   }
-  const before = cast.stage.count;
+  // Its people and its vehicles: both are Cast's records.
+  const before = cast.stage.count + cast.stage.vehicles;
   expect(cast.sweep()).toBe(before);
   expect([...h.host.records.byPid.values()].some((r) => r.extra.has(90))).toBe(false);
 });

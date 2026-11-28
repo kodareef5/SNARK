@@ -1,0 +1,241 @@
+{
+  "id": "medics:still_warm",
+  "name": "The patient is over there",
+  "about": "A paramedic does CPR on a body on the sidewalk while its owner, freshly respawned in a paper gown, taps her shoulder. Her contract pays per revival, and a respawn is a separate person until someone signs. Then a life insurance adjuster arrives with a payout for the body, and the man starts hoping she fails. Help her count and the body may sit up, two of him now, and she pays a witness fee and remembers you; sign that the body is dead and the adjuster pays out, the man shares his cut and his lucky sock, and the medic does not forget. Left alone, the body is still at compression five hundred, the adjuster pays the man his own insurance, and he goes to work late and richer. Hurt anyone and she stands up and uses her hands well. The body is a second pedestrian lying still, so it has another face; fees pay in ingots until the game has cash. The medic is a worker, the closest archetype.",
+  "roles": [
+    { "role": "medic", "archetypes": ["cast:worker"], "count": [1, 1] },
+    { "role": "patient", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
+    { "role": "body", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
+    { "role": "adjuster", "archetypes": ["cast:adjuster"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["sidewalk", "corner", "busy"] },
+  "tags": ["comic", "tense"],
+  "tone": ["absurd", "dark", "comic"],
+  "needs": ["walk", "emote", "speech"],
+  "weight": 1,
+  "cooldown": 900,
+  "most": 300,
+  "repeat": "often",
+  "hours": [[6, 23]],
+  "lines": {
+    "count": ["Four hundred and twelve. Sir, please step back from your body.", "Four hundred and thirty. Stay with me. Not you, him."],
+    "count_again": ["You again. Grab a wrist and count with me.", "Good, you. Same as last time: count."],
+    "me": ["I'm right here! That's just where I left me!", "My keys are in that pocket. I'm late for work."],
+    "tap": ["Excuse me. Excuse me. That's me.", "Miss? I'm fine. Look. Standing up."],
+    "policy": ["The policy pays on the body. Is this the body?", "Life insurance. I pay on a body certified dead. Not before."],
+    "not_sure": ["Actually, now I look at it, I'm not sure that's me.", "How much did you say? ...That poor man."],
+    "sits_up": ["Why is there another me?", "Who's wearing my other sock?"],
+    "revived": ["It's a revival. And a lot of paperwork. Sign here, witness.", "Pulse! Sign here, please. You saw it."],
+    "closed": ["Alive. File closed. Good day.", "No death, no payout. Lovely."],
+    "doubled": ["There's two of me now and one set of keys.", "I'll take the left pocket, you take the right."],
+    "certified": ["Certified. The payout, sir. Condolences, I suppose.", "Signed and witnessed. Pays on Friday."],
+    "cut": ["Here's your share. And the sock. It's lucky, apparently.", "Split it with you. Don't tell her."],
+    "cold": ["You signed him dead. I'll remember that.", "I had him. You know I had him."],
+    "no_pulse": ["Five hundred. No pulse. Time of death, now.", "That's five hundred. I'm calling it."],
+    "pays": ["Then the policy pays. Sign here, sir.", "Payout on the body, as agreed."],
+    "richer": ["I'm going to be so late. And so rich.", "Best morning I've had in weeks."],
+    "report": ["Bystander, hostile. Description to follow.", "Hands off. I've done this all day."],
+    "noted": ["I'll file it under acts of god.", "Not covered. Very much not covered."]
+  },
+  "exchanges": {
+    "medic": {
+      "start": "count",
+      "nodes": {
+        "count": {
+          "line": "count",
+          "options": [
+            { "label": "Count with you again?", "if": { "is": { "still_warm": "helped_medic" } }, "signal": "again" },
+            { "label": "Want a hand with compressions?", "signal": "help" },
+            { "label": "The adjuster's waiting for it to die.", "signal": "help" },
+            { "label": "Carry on." }
+          ]
+        }
+      }
+    },
+    "patient": {
+      "start": "me",
+      "nodes": {
+        "me": {
+          "line": "me",
+          "options": [
+            { "label": "I'll sign. That body is dead.", "signal": "certify" },
+            { "label": "Good luck." }
+          ]
+        }
+      }
+    },
+    "adjuster": {
+      "start": "policy",
+      "nodes": {
+        "policy": {
+          "line": "policy",
+          "options": [
+            { "label": "I'll witness. It's dead.", "signal": "certify" },
+            { "label": "Give her a minute.", "signal": "help" },
+            { "label": "Not my business." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "cpr",
+  "beats": {
+    "cpr": {
+      "script": {
+        "body": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "play_dead", "s": [70, 90] }
+        ],
+        "medic": [
+          { "do": "goto", "to": { "role": "body" } },
+          { "do": "emote", "emote": "kneel", "s": [6, 8] },
+          { "do": "say", "line": "count" },
+          { "do": "emote", "emote": "kneel", "s": [25, 35] },
+          { "do": "say", "line": "count" },
+          { "do": "emote", "emote": "kneel", "s": [20, 30] }
+        ],
+        "patient": [
+          { "do": "goto", "to": { "role": "medic" } },
+          { "do": "say", "line": "tap" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "wait", "s": [8, 12] },
+          { "do": "say", "line": "me" },
+          { "do": "wait", "s": [20, 30] },
+          { "do": "face", "to": { "role": "adjuster" } },
+          { "do": "say", "line": "not_sure" },
+          { "do": "wait", "s": [15, 25] }
+        ],
+        "adjuster": [
+          { "do": "wait", "s": [10, 15] },
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": { "role": "body" } },
+          { "do": "say", "line": "policy" },
+          { "do": "emote", "emote": "phone", "s": [6, 10] },
+          { "do": "emote", "emote": "check_wrist", "s": [3, 5] },
+          { "do": "wait", "s": [20, 30] }
+        ]
+      },
+      "talk": { "medic": "medic", "patient": "patient", "adjuster": "adjuster" },
+      "most": 120,
+      "on": {
+        "picked:help": { "roll": { "revived": 2, "paid_out": 1 }, "good": ["revived"], "bad": ["paid_out"] },
+        "picked:again": "revived",
+        "picked:certify": "certified",
+        "harassed": "paddles",
+        "attacked": "paddles",
+        "killed:medic": "paddles",
+        "killed:patient": "paddles",
+        "killed:body": "paddles",
+        "killed:adjuster": "paddles",
+        "done": "paid_out",
+        "timeout": "paid_out"
+      }
+    },
+    "revived": {
+      "script": {
+        "body": [
+          { "do": "emote", "emote": "startled" },
+          { "do": "emote", "emote": "sit", "s": [3, 5] },
+          { "do": "say", "line": "sits_up" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "medic": [
+          { "do": "emote", "emote": "cheer" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "revived" },
+          { "do": "emote", "emote": "thumbs_up" },
+          { "do": "wait", "s": [4, 6] }
+        ],
+        "patient": [
+          { "do": "emote", "emote": "facepalm", "s": [2, 4] },
+          { "do": "say", "line": "doubled" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "adjuster": [
+          { "do": "say", "line": "closed" },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "then": [
+        { "do": "set", "name": "still_warm", "to": "helped_medic" },
+        { "do": "give", "item": "core:ingot", "n": 1 },
+        { "do": "give", "item": "core:waterskin", "n": 1 },
+        { "do": "follow_up", "scene": "medics:still_warm", "after": [3600, 14400], "same": "medic" }
+      ]
+    },
+    "certified": {
+      "script": {
+        "adjuster": [
+          { "do": "face", "to": { "role": "patient" } },
+          { "do": "say", "line": "certified" },
+          { "do": "emote", "emote": "handshake" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "patient": [
+          { "do": "emote", "emote": "cheer" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "cut" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "medic": [
+          { "do": "emote", "emote": "head_shake" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "cold" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "body": [{ "do": "emote", "emote": "play_dead", "s": [8, 12] }]
+      },
+      "then": [
+        { "do": "set", "name": "still_warm", "to": "certified" },
+        { "do": "give", "item": "core:ingot", "n": 2 },
+        { "do": "luck", "by": 1, "s": 1800 },
+        { "do": "notice", "text": "He presses his lucky sock on you. Luck leans your way for a while." }
+      ]
+    },
+    "paid_out": {
+      "script": {
+        "medic": [
+          { "do": "say", "line": "no_pulse" },
+          { "do": "emote", "emote": "head_shake" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "adjuster": [
+          { "do": "goto", "to": { "role": "patient" } },
+          { "do": "say", "line": "pays" },
+          { "do": "emote", "emote": "handshake" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "patient": [
+          { "do": "wait", "s": [4, 6] },
+          { "do": "say", "line": "richer" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "body": [{ "do": "emote", "emote": "play_dead", "s": [8, 12] }]
+      },
+      "then": [{ "do": "add", "name": "still_warm_payouts", "by": 1 }]
+    },
+    "paddles": {
+      "script": {
+        "medic": [
+          { "do": "say", "line": "report" },
+          { "do": "goto", "to": "player", "pace": "run" },
+          { "do": "attack", "target": "player" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "adjuster": [
+          { "do": "say", "line": "noted" },
+          { "do": "leave", "pace": "run" }
+        ],
+        "patient": [{ "do": "leave", "pace": "run" }],
+        "body": [{ "do": "emote", "emote": "play_dead", "s": [6, 10] }]
+      },
+      "then": [
+        { "do": "set", "name": "still_warm", "to": "hostile" },
+        { "do": "menace", "by": 1 },
+        { "do": "rumour", "by": 1 },
+        { "do": "luck", "by": -1, "s": 3600 },
+        { "do": "notice", "text": "The medic files you as a hostile bystander. Crews hereabouts will be slow to reach you." }
+      ]
+    }
+  }
+}

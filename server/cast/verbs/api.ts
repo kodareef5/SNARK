@@ -1,15 +1,16 @@
 // What a verb of the stage works with: the body it runs, and the stage's helpers handed to every verb (StageApi). One
 // file per verb sits beside this one; index.ts lists them.
 
-import type { Outcome, Scene, Step, Target } from "../../../shared/cast/catalogue.ts";
+import type { Order, Outcome, Scene, Step, Target } from "../../../shared/cast/catalogue.ts";
 import type { Queue } from "../../../shared/cast/queue.ts";
 import type { Character, Part, Story } from "../../../shared/cast/state.ts";
 import type { VerbSpec } from "../../../shared/cast/verbs.ts";
 import type { Rng } from "../../../shared/rng.ts";
 import type { Driver, Quarry } from "../drive.ts";
+import type { Craft, Flight, FlyHow } from "../fly.ts";
 import type { Cast } from "../engine.ts";
 import type { Foe, Gunfire } from "../gunfire.ts";
-import type { CastBodies, IncidentKind, Order, StagePlayer } from "../stage.ts";
+import type { CastBodies, Errand, IncidentKind, StagePlayer } from "../stage.ts";
 import type { Intent } from "../style.ts";
 import type { CastWorld } from "../world.ts";
 
@@ -27,6 +28,8 @@ export interface Body {
   story: Story | null;
   /** The story it came in for, kept after it is let go, so its person is freed only once its body is gone. */
   storyId: string | null;
+  /** Items its scenes gave it as it came in (a scene's `props`), burned with it. */
+  props?: Record<string, number>;
   part: Part | null;
   /** The step's work was begun (its goal given, its emote asked for). */
   begun: boolean;
@@ -51,6 +54,14 @@ export interface Body {
   boarding: boolean;
   /** It rides in another's car, beside the driver. */
   passenger: boolean;
+  /** What its car is: a car on the roads, a boat on the water, a helicopter in the air. */
+  craft?: Craft;
+  /** A helicopter's flight under way: made as a fly step (or the way out) begins. */
+  air?: Flight | null;
+  /** Tick it began to wait on its way out for a survivor sitting in its vehicle to get out. */
+  held?: number | undefined;
+  /** Getting off a boat: the quay it steps onto once out of its seat. */
+  landAt?: { x: number; z: number } | null;
   /** Incidents it has taken in, and when it last made one (a fight it is in). */
   noticed: Set<number>;
   lastIncident: number;
@@ -95,9 +106,32 @@ export interface Body {
   fled: { by: string | null } | null;
   /** The intent its driver's style is for. */
   intent: Intent | null;
-  /** An admin's order, and the survivor it chases or runs from as last seen. */
-  order: Order | null;
+  /** An admin's errand, and the survivor it chases or runs from as last seen. */
+  errand: Errand | null;
   quarry: Quarry & { seen: boolean; t: number };
+  /** An animal of a creature role: tame or wild in manner, and the role it belongs to. */
+  beast?: { tame: boolean; owner: string | null };
+  /** What its owner told it, over its own steps, till the tick `until`: follow the body `by`, stay, or go for `foe`. */
+  order?: { what: Order; by: number; foe: Foe | null; until: number; begun: boolean } | null;
+  /** The animal it rides, by pid, from when it begins getting on till it is off; it sat on it (`saddled`), and is getting
+   * off of its own wish (`alighting`). */
+  mount?: number | undefined;
+  saddled?: boolean;
+  alighting?: boolean;
+  /** On an animal: who rides it, over the same time. Its own steps wait while it is ridden. */
+  rider?: number | undefined;
+  /** On an animal: its rider fell or was put off. It keeps to its owner's side, or with none about, runs. */
+  thrown?: boolean;
+}
+
+/** Whom a guard drives off: a foe it may go for (`bite`), or one it only warns and charges at. */
+export interface Intruder {
+  foe: Foe;
+  x: number;
+  z: number;
+  bite: boolean;
+  /** One of the stage's own people, who takes fright at it. */
+  body: Body | null;
 }
 
 /** The stage as a verb sees it: one object, made once, its tick and players set each tick. */
@@ -130,7 +164,10 @@ export interface StageApi {
   fight(b: Body, t: Target): void;
   /** Whom a target means to fight or shoot at, as `fight` chooses; null for none it may. */
   foe(b: Body, t: Target): Foe | null;
+  /** Drives its car, or sails its boat, to a point. */
   driveTo(b: Body, t: { x: number; z: number }, then: "alight" | "stay" | "none", fast?: boolean): void;
+  /** Flies its helicopter to a point: over it, down on it, or held over it. */
+  flyTo(b: Body, t: { x: number; z: number }, how: FlyHow): void;
   leave(b: Body, pace?: string): void;
   /** A role's steps in the story's beat now. */
   steps(s: Story, role: string): readonly Step[];
@@ -138,6 +175,18 @@ export interface StageApi {
   outcome(b: Body, o: Outcome): void;
   /** Trouble at a place that everyone near takes in; `from` is the record pid of what caused it. */
   incident(x: number, z: number, kind: IncidentKind, from: number): void;
+  /** The nearest within `r` metres of (x, z) an animal guarding there should drive off; null for none. */
+  intruder(b: Body, x: number, z: number, r: number, tames: boolean): Intruder | null;
+  /** One of the stage's people takes fright at an animal coming at it. */
+  scare(o: Body, by: Body): void;
+  /** Goes for a foe, with its gun or its fists (or its teeth); whether it did. */
+  engage(b: Body, foe: Foe): boolean;
+  /** Tells a creature role's animals in the body's story what to do for `seconds`; how many took it. */
+  command(b: Body, role: string, what: Order, t: Target | undefined, seconds: number): number;
+  /** It is getting on an animal: the two are rider and ridden from now. */
+  mounting(b: Body, animal: Body): void;
+  /** It is off its animal, of its own wish (`calm`) or not: an animal whose rider fell keeps to its owner or runs. */
+  unmount(b: Body, calm: boolean): void;
 }
 
 /** One kind of step as the stage runs it. */

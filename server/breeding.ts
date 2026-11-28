@@ -11,6 +11,7 @@ import { breed } from "../shared/sim/genome.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
 import { groundUnder } from "../shared/world/collide.ts";
 import type { Creatures } from "./creatures.ts";
+import { castBeast } from "./cast/mark.ts";
 import type { Client, GameServer } from "./game.ts";
 import type { Persistence } from "./persist/persistence.ts";
 import { placeFree } from "./place.ts";
@@ -471,7 +472,7 @@ export class Breeding {
 
   /** True for a young creature that has no team yet. */
   unclaimed(rec: EntityRecord): boolean {
-    return rec.team === 0 && rec.grown !== 0 && rec.egg === null && rec.keyHash === null;
+    return rec.team === 0 && rec.grown !== 0 && rec.egg === null && rec.keyHash === null && !castBeast(rec);
   }
 
   /** The claimed young joins the session's tribe and stays put until ordered. Returns a RESULT code. */

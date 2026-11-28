@@ -1,0 +1,239 @@
+{
+  "id": "wild_work:sold_twice",
+  "name": "Sold twice",
+  "about": "A lookout sells radio calls on what she spots, and this morning she sold one alpha trike to a hunter in a jeep and to an old trapper who wants it alive. Buy a call of your own (a map pin to the nearest wild creature, though she may sell your position too), buy both channels for the day, or tell the trapper and take a share. Left alone, the jeep spooks the trike to the water and the trapper takes it. Money is ingots until cash exists; the one jeep hunter stands for two.",
+  "roles": [
+    { "role": "lookout", "archetypes": ["cast:worker"], "count": [1, 1] },
+    { "role": "jeep", "archetypes": ["cast:hunter"], "count": [1, 1] },
+    { "role": "trapper", "archetypes": ["cast:hunter"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["road", "park", "quiet"] },
+  "tags": ["comic", "tense", "vehicle"],
+  "tone": ["comic"],
+  "needs": ["walk", "emote", "speech", "drive", "weapon", "shoot", "hunt"],
+  "vehicles": ["core:patrol_jeep"],
+  "weight": 1,
+  "cooldown": 1800,
+  "most": 420,
+  "repeat": "often",
+  "hours": [[6, 14]],
+  "lines": {
+    "call": ["Big one. Alpha trike, north creek. Go now.", "Channel two, you there? Alpha trike, by the creek. Go now."],
+    "pitch": ["Calls, fresh this minute. Freshness is extra.", "I see everything from up here. For a price, so do you."],
+    "fresh": ["That's a fresh call, sir. Freshness is extra.", "Ten minutes, then it's stale. Run."],
+    "meet": ["You two should really meet.", "Oh, this'll be good."],
+    "hush": ["Keep your voice down. Here, one on the house.", "Shh. A call for nothing, and you never heard two radios."],
+    "sold_you": ["Channel one, someone's ahead of you. Here's where.", "Bit of news for both channels: you've got company."],
+    "trapper_hello": ["Quiet. She'll go to the water. They always do.", "Alive, mind. Not a scratch on her."],
+    "thanks_share": ["Then she's half yours. Here, I won't need these now.", "Good lad. Take these. Darts for your own."],
+    "tamed": ["Easy, girl. Easy. There we are.", "Told you. The water."],
+    "rex_call": ["Sorry about the trike, love. Have a rex. On me.", "Consolation call: rex, east ridge. Truly."],
+    "angry_jeep": ["You sold it twice!", "Who else did you tell?"],
+    "called_in": ["Both channels: big one by the road, worth the trip. Level? High.", "Fresh call! Something nasty by the tower. Come and look."],
+    "wrong_game": ["That's not a trike.", "Huh. She said it'd be bigger."],
+    "ladder": ["Ladder's coming up. Enjoy the woods.", "Both channels, someone's at my tower!"],
+    "quiet": ["Tower? Tower, come in.", "She's gone quiet. Turn round."]
+  },
+  "exchanges": {
+    "tower": {
+      "start": "pitch",
+      "nodes": {
+        "pitch": {
+          "line": "pitch",
+          "options": [
+            { "label": "Sell me the next call. (2 ingots)", "cost": { "core:ingot": 2 }, "then": [{ "do": "pin", "label": "Fresh call: {where}", "at": "wild" }], "signal": "bought" },
+            { "label": "Both channels, all day. (5 ingots)", "cost": { "core:ingot": 5 }, "gives": { "core:radio": 1 }, "then": [{ "do": "set", "name": "lookout", "to": "channels" }, { "do": "follow_up", "scene": "wild_work:sold_twice", "after": [3600, 7200], "same": "lookout" }], "signal": "channels" },
+            { "label": "You sold that trike twice.", "to": "hush" },
+            { "label": "Not today." }
+          ]
+        },
+        "hush": {
+          "line": "hush",
+          "options": [
+            { "label": "Deal.", "then": [{ "do": "pin", "label": "Free call: {where}", "at": "wild" }, { "do": "set", "name": "lookout", "to": "hushed" }] },
+            { "label": "No. I'm telling them.", "signal": "warn" }
+          ]
+        }
+      }
+    },
+    "trapper": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "trapper_hello",
+          "options": [
+            { "label": "A jeep's after the same trike.", "signal": "warn" },
+            { "label": "Good luck." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "calls",
+  "beats": {
+    "calls": {
+      "script": {
+        "lookout": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "phone", "s": [3, 5] },
+          { "do": "say", "line": "call" },
+          { "do": "emote", "emote": "phone", "s": [3, 5] },
+          { "do": "say", "line": "call" },
+          { "do": "emote", "emote": "watching_you", "s": [10, 16] }
+        ],
+        "jeep": [
+          { "do": "drive", "to": "slot", "fast": true },
+          { "do": "hold", "item": "core:rifle" },
+          { "do": "wait", "s": [4, 8] }
+        ],
+        "trapper": [
+          { "do": "goto", "to": { "spot": "park" }, "pace": "stroll" },
+          { "do": "emote", "emote": "sit", "s": [10, 16] }
+        ]
+      },
+      "talk": { "lookout": "tower", "trapper": "trapper" },
+      "most": 90,
+      "on": {
+        "picked:bought": { "roll": { "race": 2, "sold": 1 }, "good": ["race"], "bad": ["sold"] },
+        "picked:channels": "tamed",
+        "picked:warn": "warned",
+        "harassed": "called_in",
+        "attacked": "ladder",
+        "killed:lookout": "quiet",
+        "killed:jeep": "ladder",
+        "killed:trapper": "ladder",
+        "done": "race",
+        "timeout": "race"
+      }
+    },
+    "race": {
+      "script": {
+        "jeep": [
+          { "do": "hold", "item": "core:rifle" },
+          { "do": "hunt", "kinds": ["core:trike"], "r": 120 }
+        ],
+        "lookout": [
+          { "do": "say", "line": "meet" },
+          { "do": "emote", "emote": "laugh" },
+          { "do": "emote", "emote": "watching_you", "s": [20, 30] }
+        ],
+        "trapper": [{ "do": "emote", "emote": "sit", "s": [30, 45] }]
+      },
+      "talk": { "lookout": "tower", "trapper": "trapper" },
+      "most": 100,
+      "on": {
+        "picked:bought": { "roll": { "tamed": 2, "sold": 1 }, "good": ["tamed"], "bad": ["sold"] },
+        "picked:channels": "tamed",
+        "picked:warn": "warned",
+        "harassed": "called_in",
+        "attacked": "ladder",
+        "killed:lookout": "quiet",
+        "killed:jeep": "ladder",
+        "killed:trapper": "ladder",
+        "done": "tamed",
+        "timeout": "tamed"
+      }
+    },
+    "sold": {
+      "script": {
+        "lookout": [{ "do": "emote", "emote": "phone", "s": [3, 5] }, { "do": "say", "line": "sold_you" }, { "do": "emote", "emote": "wave" }],
+        "jeep": [{ "do": "face", "to": "player" }, { "do": "emote", "emote": "watching_you", "s": [3, 5] }]
+      },
+      "most": 40,
+      "then": [
+        { "do": "set", "name": "lookout", "to": "sold_you" },
+        { "do": "luck", "by": -1, "s": 600 },
+        { "do": "notice", "text": "She sells your position to both channels. You have company." }
+      ],
+      "on": { "attacked": "ladder", "killed:lookout": "quiet", "done": "tamed", "timeout": "tamed" }
+    },
+    "warned": {
+      "script": {
+        "jeep": [
+          { "do": "goto", "to": { "role": "lookout" }, "pace": "run" },
+          { "do": "say", "line": "angry_jeep" },
+          { "do": "emote", "emote": "point", "s": [2, 3] }
+        ],
+        "lookout": [{ "do": "emote", "emote": "shrug" }, { "do": "say", "line": "rex_call" }],
+        "trapper": [{ "do": "face", "to": "player" }, { "do": "say", "line": "thanks_share" }, { "do": "emote", "emote": "nod" }]
+      },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "trike_share", "to": "yes" },
+        { "do": "give", "item": "core:dart_tranq", "n": 4 },
+        { "do": "give", "item": "core:hide", "n": 3 },
+        { "do": "luck", "by": 1, "s": 900 }
+      ],
+      "on": { "attacked": "ladder", "killed:lookout": "quiet", "done": "tamed", "timeout": "tamed" }
+    },
+    "tamed": {
+      "script": {
+        "trapper": [{ "do": "say", "line": "tamed" }, { "do": "emote", "emote": "thumbs_up" }, { "do": "leave", "pace": "walk" }],
+        "lookout": [{ "do": "emote", "emote": "phone", "s": [2, 4] }, { "do": "say", "line": "rex_call" }, { "do": "leave", "pace": "walk" }],
+        "jeep": [{ "do": "emote", "emote": "facepalm" }, { "do": "leave", "pace": "drive" }]
+      },
+      "then": [{ "do": "add", "name": "calls_heard", "by": 1 }]
+    },
+    "called_in": {
+      "script": {
+        "lookout": [{ "do": "emote", "emote": "phone", "s": [2, 4] }, { "do": "say", "line": "called_in" }, { "do": "emote", "emote": "point" }],
+        "jeep": [
+          { "do": "goto", "to": "player", "pace": "run" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "wrong_game" },
+          { "do": "emote", "emote": "head_shake" },
+          { "do": "wait", "s": [4, 8] }
+        ]
+      },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "lookout", "to": "called_in" },
+        { "do": "menace", "by": 1 },
+        { "do": "rumour", "by": 1 },
+        { "do": "notice", "text": "She calls you in on both channels as game worth the trip." }
+      ],
+      "on": { "attacked": "ladder", "killed:lookout": "quiet", "done": "tamed", "timeout": "tamed" }
+    },
+    "ladder": {
+      "script": {
+        "lookout": [{ "do": "say", "line": "ladder" }, { "do": "leave", "pace": "run" }],
+        "jeep": [
+          { "do": "goto", "to": "player", "pace": "run" },
+          { "do": "hold", "item": "core:rifle" },
+          { "do": "shoot", "target": "player", "s": [2, 4], "wide": true },
+          { "do": "say", "line": "warn" },
+          { "do": "leave", "pace": "drive" }
+        ],
+        "trapper": [{ "do": "leave", "pace": "walk" }]
+      },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "lookout", "to": "attacked" },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 1 }
+      ],
+      "on": { "killed:lookout": "quiet" }
+    },
+    "quiet": {
+      "script": {
+        "jeep": [
+          { "do": "say", "line": "quiet" },
+          { "do": "goto", "to": "player", "pace": "run" },
+          { "do": "hold", "item": "core:rifle" },
+          { "do": "attack", "target": "player" },
+          { "do": "leave", "pace": "drive" }
+        ],
+        "trapper": [{ "do": "emote", "emote": "head_shake" }, { "do": "leave", "pace": "walk" }]
+      },
+      "most": 90,
+      "then": [
+        { "do": "set", "name": "lookout", "to": "killed" },
+        { "do": "menace", "by": 3 },
+        { "do": "rumour", "by": 2 },
+        { "do": "luck", "by": -2, "s": 3600 },
+        { "do": "notice", "text": "Every lookout on the ridge knows your coat now. Calls on where you are go out free." },
+        { "do": "follow_up", "scene": "cast:hunting", "after": [1800, 3600] }
+      ]
+    }
+  }
+}

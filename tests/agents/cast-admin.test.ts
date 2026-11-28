@@ -82,7 +82,7 @@ test("every Cast setting takes hold live within seconds (CastModelKey is read wi
   h.run(1000);
   const set: [string, string, keyof typeof h.host.cast.cast.settings, string | number | boolean][] = [
     ["CastEnabled", "true", "enabled", true], ["CastSize", "77", "size", 77], ["CastActivity", "0.5", "activity", 0.5], ["CastSpikiness", "0.2", "spikiness", 0.2],
-    ["CastMaxBodies", "33", "maxBodies", 33], ["CastWalkersMost", "55", "walkersMost", 55], ["CastCrowdMax", "44", "crowdMax", 44], ["CastHostility", "1", "hostility", 1],
+    ["CastMaxBodies", "33", "maxBodies", 33], ["CastWalkersMost", "55", "walkersMost", 55], ["CastVehiclesMost", "4", "vehiclesMost", 4], ["CastCrowdMax", "44", "crowdMax", 44], ["CastHostility", "1", "hostility", 1],
     ["CastHostileCooldown", "600", "hostileCooldown", 600], ["CastModel", "", "model", ""], ["CastCallsPerHour", "12", "callsPerHour", 12], ["CastHourlyBatch", "9", "hourlyBatch", 9],
     ["CastTickBudgetMs", "2.5", "tickBudgetMs", 2.5], ["CastLateBudget", "0.1", "lateBudget", 0.1],
   ];

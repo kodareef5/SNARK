@@ -1,0 +1,245 @@
+{
+  "id": "menace:debts_pass_on",
+  "name": "Debts pass on",
+  "about": "By Southside custom a man's debts pass to whoever kills him. For a player with blood on its hands, Tito, back from the dead and owing nothing, throws himself a wake on its tab, and his loan shark comes over with her ledger. Pay like family for his jacket and his luck, argue the debt died with him, or ask what Tito was owed and sell or collect the credit. Hurt anyone at the wake and their debts pass too. Left alone, she writes the debt under the player's name at interest, and her collector comes later. Plays for a player whose menace is 2 or more, standing in for the kill the card means until the engine can start it from one; money is ingots and the jacket is a hoodie until cash and the jacket exist; the shark is an adjuster for the calm and the coat.",
+  "roles": [
+    { "role": "tito", "archetypes": ["cast:gang_red"], "count": [1, 1] },
+    { "role": "shark", "archetypes": ["cast:adjuster"], "count": [1, 1] },
+    { "role": "lieutenant", "archetypes": ["cast:gang_red"], "count": [1, 1] },
+    { "role": "mourners", "archetypes": ["cast:gang_red"], "count": [2, 4] }
+  ],
+  "place": { "tags": ["storefront", "sidewalk", "corner"] },
+  "tags": ["social", "comic", "tense"],
+  "tone": ["comic", "dark"],
+  "needs": ["walk", "emote", "speech", "weapon"],
+  "if": { "min": { "menace": 2 } },
+  "weight": 0.5,
+  "cooldown": 3600,
+  "most": 420,
+  "repeat": "sometimes",
+  "hours": [20, 4],
+  "lines": {
+    "toast": ["To the one who shot me! Drink up, it's on them.", "I came back with nothing! No debts! Drinks for everyone!"],
+    "drink": ["To Tito!", "Second wake this month. Same tab.", "Who's paying? Oh. Them."],
+    "ledger": ["You have his debts, dear. I hope you also have his manners.", "Custom says what he owed is yours now. Let's see."],
+    "tito_hello": ["My killer! Have a drink. You're paying.", "No hard feelings. Honestly, you did me a favour."],
+    "tito_owes": ["Bit of a tab. And the bike. And the fridge.", "She'll tell you. She tells everybody."],
+    "watch": ["Let's see if they pay like family.", "Custom's custom."],
+    "family": ["Southside pays its own. Welcome, family.", "That's how it's done. The jacket's yours."],
+    "hug": ["Family! I knew it!", "Wear it well. It's lucky. Mostly."],
+    "credit": ["Debts pass both ways. Bayfront's quartermaster owes Tito more than Tito owed me. I'll buy your side.", "Look at that. You inherited a credit. Shall I take it off your hands?"],
+    "tito_regret": ["Wait, he owed me? Shoot me back. Please. Quietly.", "Could you shoot me again on Friday? I'm buying a car."],
+    "written": ["Then it's in the book. At interest.", "No matter. My collector is very polite."],
+    "reminder": ["Easy. Every one of us you shove is a debt you might inherit.", "Careful who you push. Debts pass on here."],
+    "ranks": ["Not yet! Let her read the ledger first!", "If you're doing Tito again, we want to see what he borrowed."],
+    "ledger_first": ["One moment. Let me see what he owes now.", "Do carry on. I'm only writing."],
+    "inherited": ["And that one's debts are yours too. Noted.", "Another page. You're building quite a book."]
+  },
+  "exchanges": {
+    "ledger": {
+      "start": "open",
+      "nodes": {
+        "open": {
+          "line": "ledger",
+          "options": [
+            { "label": "Pay it like family. (4 ingots)", "cost": { "core:ingot": 4 }, "signal": "pay" },
+            { "label": "His debt died when he came back.", "signal": "argue" },
+            { "label": "And what was Tito owed?", "signal": "owed" },
+            { "label": "Not my debt.", "signal": "refuse" }
+          ]
+        }
+      }
+    },
+    "tito": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "tito_hello",
+          "options": [
+            { "label": "What do you owe her, Tito?", "to": "owes" },
+            { "label": "Cheers." }
+          ]
+        },
+        "owes": {
+          "line": "tito_owes",
+          "options": [
+            { "label": "I'll pay it like family. (4 ingots)", "cost": { "core:ingot": 4 }, "signal": "pay" },
+            { "label": "Good luck with that." }
+          ]
+        }
+      }
+    },
+    "credit": {
+      "start": "offer",
+      "nodes": {
+        "offer": {
+          "line": "credit",
+          "options": [
+            { "label": "Sell it to you. (3 ingots)", "gives": { "core:ingot": 3 }, "then": [{ "do": "set", "name": "tito_debt", "to": "sold_credit" }], "signal": "settled" },
+            { "label": "I'll collect it myself.", "then": [{ "do": "set", "name": "tito_debt", "to": "bayfront_owes" }, { "do": "notice", "text": "Bayfront's quartermaster owes you what he owed Tito. Bayfront may not agree." }], "signal": "settled" }
+          ]
+        }
+      }
+    }
+  },
+  "start": "wake",
+  "beats": {
+    "wake": {
+      "script": {
+        "tito": [
+          { "do": "goto", "to": "place" },
+          { "do": "say", "line": "toast" },
+          { "do": "emote", "emote": "cheer", "s": [2, 4] },
+          { "do": "emote", "emote": "groove", "s": [10, 20] }
+        ],
+        "mourners": [
+          { "do": "goto", "to": "slot" },
+          { "do": "say", "line": "drink" },
+          { "do": "emote", "emote": "laugh" },
+          { "do": "emote", "emote": "sway", "s": [10, 20] }
+        ],
+        "lieutenant": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": "player" },
+          { "do": "emote", "emote": "cross_arms", "s": [6, 10] },
+          { "do": "say", "line": "watch" },
+          { "do": "wait", "s": [10, 20] }
+        ],
+        "shark": [
+          { "do": "goto", "to": "player" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "ledger" },
+          { "do": "emote", "emote": "check_wrist" },
+          { "do": "wait", "s": [25, 35] }
+        ]
+      },
+      "talk": { "shark": "ledger", "tito": "tito" },
+      "most": 100,
+      "on": {
+        "picked:pay": "family",
+        "picked:argue": { "roll": { "both_ways": 1, "interest": 2 }, "good": ["both_ways"], "bad": ["interest"] },
+        "picked:owed": "both_ways",
+        "picked:refuse": "interest",
+        "harassed": "reminder",
+        "attacked": "ranks",
+        "killed:tito": "inherited",
+        "killed:mourners": "inherited",
+        "killed:lieutenant": "inherited",
+        "killed:shark": "inherited",
+        "done": "interest",
+        "timeout": "interest"
+      }
+    },
+    "reminder": {
+      "script": {
+        "lieutenant": [
+          { "do": "goto", "to": "player" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "reminder" },
+          { "do": "emote", "emote": "watching_you", "s": [4, 6] },
+          { "do": "goto", "to": { "role": "tito" } }
+        ],
+        "shark": [{ "do": "say", "line": "ledger" }, { "do": "wait", "s": [15, 25] }]
+      },
+      "talk": { "shark": "ledger", "tito": "tito" },
+      "most": 50,
+      "then": [{ "do": "menace", "by": 0.5 }],
+      "on": {
+        "picked:pay": "family",
+        "picked:argue": { "roll": { "both_ways": 1, "interest": 2 }, "good": ["both_ways"], "bad": ["interest"] },
+        "picked:owed": "both_ways",
+        "picked:refuse": "interest",
+        "attacked": "ranks",
+        "killed:tito": "inherited",
+        "killed:mourners": "inherited",
+        "killed:lieutenant": "inherited",
+        "killed:shark": "inherited",
+        "done": "interest",
+        "timeout": "interest"
+      }
+    },
+    "ranks": {
+      "script": {
+        "mourners": [{ "do": "goto", "to": { "role": "tito" }, "pace": "run" }, { "do": "face", "to": "player" }, { "do": "say", "line": "ranks" }, { "do": "wait", "s": [6, 10] }],
+        "lieutenant": [{ "do": "hold", "item": "core:pistol" }, { "do": "face", "to": "player" }, { "do": "say", "line": "warn" }, { "do": "wait", "s": [6, 10] }],
+        "shark": [{ "do": "say", "line": "ledger_first" }, { "do": "emote", "emote": "think", "s": [4, 6] }],
+        "tito": [{ "do": "emote", "emote": "cower", "s": [4, 8] }]
+      },
+      "most": 50,
+      "then": [{ "do": "menace", "by": 1 }],
+      "on": {
+        "killed:tito": "inherited",
+        "killed:mourners": "inherited",
+        "killed:lieutenant": "inherited",
+        "killed:shark": "inherited",
+        "done": "interest",
+        "timeout": "interest"
+      }
+    },
+    "family": {
+      "script": {
+        "lieutenant": [{ "do": "face", "to": "player" }, { "do": "say", "line": "family" }, { "do": "emote", "emote": "nod" }, { "do": "leave", "pace": "walk" }],
+        "tito": [{ "do": "goto", "to": "player" }, { "do": "say", "line": "hug" }, { "do": "emote", "emote": "hug" }, { "do": "leave", "pace": "walk" }],
+        "mourners": [{ "do": "emote", "emote": "cheer", "s": [2, 4] }, { "do": "leave", "pace": "walk" }],
+        "shark": [{ "do": "emote", "emote": "bow" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "southside", "to": "family" },
+        { "do": "give", "item": "core:hoodie", "n": 1 },
+        { "do": "luck", "by": 1, "s": 1800 },
+        { "do": "menace", "by": -2 },
+        { "do": "rumour", "by": -1 },
+        { "do": "notice", "text": "Tito's jacket, and Tito's luck. Southside greets you as family." }
+      ]
+    },
+    "both_ways": {
+      "script": {
+        "shark": [{ "do": "emote", "emote": "think", "s": [2, 4] }, { "do": "say", "line": "credit" }, { "do": "wait", "s": [20, 30] }],
+        "tito": [{ "do": "goto", "to": "player" }, { "do": "say", "line": "tito_regret" }, { "do": "emote", "emote": "facepalm" }, { "do": "wait", "s": [10, 15] }]
+      },
+      "talk": { "shark": "credit" },
+      "most": 60,
+      "then": [{ "do": "set", "name": "tito_debt", "to": "credit" }],
+      "on": {
+        "picked:settled": "end",
+        "attacked": "ranks",
+        "killed:tito": "inherited",
+        "killed:shark": "inherited",
+        "done": "end",
+        "timeout": "end"
+      }
+    },
+    "interest": {
+      "script": {
+        "shark": [{ "do": "say", "line": "written" }, { "do": "emote", "emote": "nod" }, { "do": "leave", "pace": "walk" }],
+        "lieutenant": [{ "do": "emote", "emote": "head_shake" }, { "do": "leave", "pace": "walk" }],
+        "tito": [{ "do": "say", "line": "toast" }, { "do": "leave", "pace": "walk" }],
+        "mourners": [{ "do": "emote", "emote": "cheer" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "tito_debt", "to": "owed" },
+        { "do": "add", "name": "debts_owed", "by": 1 },
+        { "do": "luck", "by": -1, "s": 1800 },
+        { "do": "notice", "text": "Tito's tab is in her ledger under your name, at interest." },
+        { "do": "follow_up", "scene": "menace:debts_pass_on", "after": [3600, 10800], "same": "shark" }
+      ]
+    },
+    "inherited": {
+      "script": {
+        "shark": [{ "do": "emote", "emote": "think", "s": [2, 3] }, { "do": "say", "line": "inherited" }, { "do": "leave", "pace": "walk" }],
+        "lieutenant": [{ "do": "hold", "item": "core:pistol" }, { "do": "attack", "target": "player" }, { "do": "leave", "pace": "run" }],
+        "tito": [{ "do": "say", "line": "tito_regret" }, { "do": "leave", "pace": "run" }],
+        "mourners": [{ "do": "leave", "pace": "run" }]
+      },
+      "most": 90,
+      "then": [
+        { "do": "set", "name": "southside", "to": "enemy" },
+        { "do": "add", "name": "debts_owed", "by": 2 },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 2 },
+        { "do": "luck", "by": -2, "s": 3600 },
+        { "do": "follow_up", "scene": "menace:debts_pass_on", "after": [3600, 10800], "same": "shark" }
+      ]
+    }
+  }
+}

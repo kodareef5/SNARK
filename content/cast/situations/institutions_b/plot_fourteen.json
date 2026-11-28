@@ -1,0 +1,269 @@
+{
+  "id": "institutions_b:plot_fourteen",
+  "name": "Plot fourteen",
+  "about": "Nobody stays buried, so the cemetery rents its graves as strongboxes, and no tribe will be seen digging one up. A polite raider waits on a bench to dig plot fourteen once the widow at the next grave goes home, so the groundskeeper pays her to stay, and at five she names her rate. Rent a plot of your own, sit with the widow, warn the groundskeeper, take the raider's money to look away, or dig fourteen for him for half and carry the jinx. Left alone, the widow takes double to stay till dusk, the gates shut and the raider goes home. Cast cannot dig or check a grave, so the place stands for plot fourteen and the dig is the raider kneeling; the pressed flower and the jinx are luck; money is ingots until cash exists.",
+  "roles": [
+    { "role": "groundskeeper", "archetypes": ["cast:worker"], "count": [1, 1] },
+    { "role": "raider", "archetypes": ["cast:gang_teal"], "count": [1, 1] },
+    { "role": "widow", "archetypes": ["cast:pedestrian"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["park", "quiet", "bench"] },
+  "tags": ["calm", "social", "sad"],
+  "tone": ["dark", "comic"],
+  "needs": ["walk", "emote", "speech"],
+  "weight": 1,
+  "cooldown": 2400,
+  "most": 360,
+  "repeat": "sometimes",
+  "hours": [[15, 21]],
+  "lines": {
+    "lovely_day": ["Lovely day for it. I'm on till six.", "He liked this hour. So do I, at my rate."],
+    "rent": ["I don't ask what goes in. I only ask the rent.", "Fourteen's paid up. They all are."],
+    "names": ["Just reading the names. Nice name, fourteen.", "Lovely stones. Very solid."],
+    "rate": ["Six is the bus. Eight is double.", "It's five. I can stay. It costs."],
+    "double": ["Double it is. Again.", "Every renter pays for this, you know."],
+    "gates": ["Gates! Closing the gates.", "That's dusk. Out, everyone, living or not."],
+    "another": ["Another evening, then.", "Lovely place. I'll come again."],
+    "widow_hello": ["He'd have liked you. He liked anybody who sat still.", "Sit if you like. He doesn't mind."],
+    "moss_hello": ["I don't ask what goes in. I only ask the rent.", "Plots to let. Quiet neighbours."],
+    "who": ["A tribe. Pays on time. That's all I know.", "Fourteen? Good tenants. Never visit."],
+    "raider_hello": ["Just reading the names. Nice name, fourteen.", "I never dig in company. It's not done."],
+    "hushed": ["Then we understand each other.", "Lovely. Enjoy your evening."],
+    "half": ["Half. You dig, I'll mind the gate.", "Nobody sees me. That's the whole point."],
+    "thanks_dig": ["Pleasure. Mind the crows.", "Half, as agreed. They'll know your face, not mine."],
+    "renters": ["That's every renter gone by Friday.", "You've emptied my cemetery."],
+    "shame": ["Have you no shame?", "Next to my husband. Next to him!"],
+    "to_stone": ["Gerald, there's someone bothering me. Tall. Rude.", "You'd have hated this one, Gerald. Listen."],
+    "spade": ["I've dug a thousand holes.", "Off my grass."],
+    "not_here": ["Not here. Not with all this noise.", "This brings eyes. Stop it."],
+    "bell": ["Ring it. Every renter learns the face.", "Bell! Somebody's down by fourteen!"]
+  },
+  "exchanges": {
+    "ledger": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "moss_hello",
+          "options": [
+            { "label": "Rent me a plot. (3 ingots)", "cost": { "core:ingot": 3 }, "then": [{ "do": "set", "name": "plot_fourteen_plot", "to": "rented" }, { "do": "pin", "label": "Your plot at the cemetery", "at": "here" }, { "do": "notice", "text": "Plot nine is yours. No raider digs while a mourner is near." }] },
+            { "label": "Who rents fourteen?", "to": "who" },
+            { "label": "Good evening." }
+          ]
+        },
+        "who": {
+          "line": "who",
+          "options": [
+            { "label": "Someone's waiting to dig it.", "if": { "not": { "plot_fourteen": "warned" } }, "gives": { "core:ingot": 1 }, "then": [{ "do": "set", "name": "plot_fourteen", "to": "warned" }, { "do": "rumour", "by": -1 }, { "do": "notice", "text": "Moss leans on his rake beside fourteen and does not move from it." }] },
+            { "label": "Fair enough." }
+          ]
+        }
+      }
+    },
+    "vigil": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "widow_hello",
+          "options": [
+            { "label": "I'll sit with you a while.", "if": { "not": { "plot_fourteen_widow": "sat" } }, "then": [{ "do": "set", "name": "plot_fourteen_widow", "to": "sat" }, { "do": "luck", "by": 1, "s": 3600 }, { "do": "notice", "text": "Ines gives you a pressed flower from his grave. It keeps a jinx off." }] },
+            { "label": "What does Moss pay you?", "to": "rate" },
+            { "label": "Goodbye." }
+          ]
+        },
+        "rate": { "line": "rate", "options": [{ "label": "Fair." }] }
+      }
+    },
+    "half": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "raider_hello",
+          "options": [
+            { "label": "I'll dig fourteen for you. For half.", "signal": "dig" },
+            { "label": "Pay me and I saw nothing. (+1 ingot)", "if": { "not": { "plot_fourteen_raider": "hushed" } }, "gives": { "core:ingot": 1 }, "then": [{ "do": "set", "name": "plot_fourteen_raider", "to": "hushed" }], "to": "hushed" },
+            { "label": "Good evening." }
+          ]
+        },
+        "hushed": { "line": "hushed", "options": [{ "label": "Evening." }] }
+      }
+    }
+  },
+  "start": "vigil",
+  "beats": {
+    "vigil": {
+      "script": {
+        "widow": [
+          { "do": "goto", "to": "place", "pace": "stroll" },
+          { "do": "emote", "emote": "plant", "s": [8, 12] },
+          { "do": "say", "line": "lovely_day" },
+          { "do": "emote", "emote": "sit", "s": [25, 35] },
+          { "do": "sync", "name": "five" },
+          { "do": "emote", "emote": "check_wrist", "s": [2, 3] },
+          { "do": "face", "to": { "role": "groundskeeper" } },
+          { "do": "say", "line": "rate" },
+          { "do": "emote", "emote": "sit", "s": [30, 45] }
+        ],
+        "groundskeeper": [
+          { "do": "goto", "to": "slot" },
+          { "do": "emote", "emote": "water_plants", "s": [10, 15] },
+          { "do": "say", "line": "rent" },
+          { "do": "emote", "emote": "water_plants", "s": [10, 15] },
+          { "do": "sync", "name": "five" },
+          { "do": "wait", "s": [3, 5] },
+          { "do": "emote", "emote": "facepalm", "s": [2, 3] },
+          { "do": "say", "line": "double" },
+          { "do": "emote", "emote": "water_plants", "s": [20, 30] },
+          { "do": "say", "line": "gates" }
+        ],
+        "raider": [
+          { "do": "goto", "to": "slot", "pace": "stroll" },
+          { "do": "emote", "emote": "think", "s": [4, 6] },
+          { "do": "say", "line": "names" },
+          { "do": "emote", "emote": "sit", "s": [20, 30] },
+          { "do": "sync", "name": "five" },
+          { "do": "emote", "emote": "check_wrist", "s": [2, 3] },
+          { "do": "emote", "emote": "sit", "s": [25, 35] },
+          { "do": "say", "line": "another" },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "talk": { "groundskeeper": "ledger", "widow": "vigil", "raider": "half" },
+      "most": 240,
+      "on": {
+        "picked:dig": { "roll": { "dug": 2, "stone": 1 }, "good": ["dug"], "bad": ["stone"] },
+        "harassed": "stone",
+        "attacked": "spade",
+        "killed:groundskeeper": "bell",
+        "killed:raider": "bell",
+        "killed:widow": "bell",
+        "done": "end",
+        "timeout": "end"
+      }
+    },
+    "dug": {
+      "script": {
+        "raider": [
+          { "do": "goto", "to": "place" },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "half" },
+          { "do": "emote", "emote": "watching_you", "s": [12, 18] },
+          { "do": "emote", "emote": "kneel", "s": [6, 10] },
+          { "do": "say", "line": "thanks_dig" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "groundskeeper": [
+          { "do": "face", "to": "player" },
+          { "do": "emote", "emote": "head_shake", "s": [2, 3] },
+          { "do": "say", "line": "renters" }
+        ],
+        "widow": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "shame" },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "most": 90,
+      "then": [
+        { "do": "set", "name": "plot_fourteen", "to": "dug" },
+        { "do": "give", "item": "core:ingot", "n": 3 },
+        { "do": "luck", "by": -2, "s": 3600 },
+        { "do": "rumour", "by": 2 },
+        { "do": "menace", "by": 1 },
+        { "do": "notice", "text": "You dig, he takes the soul ball from fourteen and pays you half in metal. Crows follow you out of the gate." }
+      ],
+      "on": {
+        "attacked": "spade",
+        "killed:groundskeeper": "bell",
+        "killed:raider": "bell",
+        "killed:widow": "bell"
+      }
+    },
+    "stone": {
+      "script": {
+        "widow": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "kneel", "s": [3, 5] },
+          { "do": "say", "line": "to_stone" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "say", "line": "to_stone" }
+        ],
+        "raider": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "not_here" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "groundskeeper": [
+          { "do": "face", "to": "player" },
+          { "do": "emote", "emote": "cross_arms", "s": [8, 12] }
+        ]
+      },
+      "talk": { "groundskeeper": "ledger" },
+      "most": 70,
+      "then": [
+        { "do": "set", "name": "plot_fourteen", "to": "harassed" },
+        { "do": "rumour", "by": 1 },
+        { "do": "notice", "text": "Ines tells her husband's stone all about you, loudly. The man in the good coat leaves: too many eyes now." }
+      ],
+      "on": {
+        "attacked": "spade",
+        "killed:groundskeeper": "bell",
+        "killed:raider": "bell",
+        "killed:widow": "bell",
+        "done": "end",
+        "timeout": "end"
+      }
+    },
+    "spade": {
+      "script": {
+        "groundskeeper": [
+          { "do": "say", "line": "spade" },
+          { "do": "attack", "target": "player" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "raider": [
+          { "do": "goto", "to": "player", "pace": "run" },
+          { "do": "attack", "target": "player" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "widow": [{ "do": "leave", "pace": "run" }]
+      },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "plot_fourteen", "to": "attacked" },
+        { "do": "menace", "by": 1 },
+        { "do": "rumour", "by": 1 }
+      ],
+      "on": {
+        "killed:groundskeeper": "bell",
+        "killed:raider": "bell",
+        "killed:widow": "bell"
+      }
+    },
+    "bell": {
+      "script": {
+        "groundskeeper": [
+          { "do": "say", "line": "bell" },
+          { "do": "emote", "emote": "point", "s": [2, 3] },
+          { "do": "leave", "pace": "run" }
+        ],
+        "widow": [
+          { "do": "emote", "emote": "cry", "s": [3, 5] },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "raider": [
+          { "do": "say", "line": "not_here" },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "plot_fourteen", "to": "killed" },
+        { "do": "luck", "by": -2, "s": 3600 },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 2 },
+        { "do": "notice", "text": "A killing among the graves carries a jinx. Crows follow you, and Moss rings the bell so every renter learns your face." },
+        { "do": "follow_up", "scene": "institutions_b:plot_fourteen", "after": [3600, 7200], "same": "raider" }
+      ]
+    }
+  }
+}

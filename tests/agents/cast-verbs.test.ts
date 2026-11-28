@@ -42,6 +42,8 @@ const BROKEN: Record<StepKind, { steps: Step[]; needs?: Scene["needs"] }> = {
   serve: { steps: [bad({ do: "serve", s: [3] })] },
   drive: { steps: [bad({ do: "drive", to: 7 })] },
   ride: { steps: [{ do: "ride", with: "ghost" }] },
+  sail: { steps: [bad({ do: "sail", to: "sea" })], needs: ["walk", "drive", "sail"] },
+  fly: { steps: [{ do: "fly", to: "place", land: true, hover: [5, 10] }], needs: ["walk", "drive", "fly"] },
   attack: { steps: [bad({ do: "attack", target: "nobody" })] },
   shoot: { steps: [{ do: "shoot", target: "out" }], needs: ["walk", "shoot"] },
   sync: { steps: [{ do: "sync", name: "alone" }] },
@@ -65,6 +67,12 @@ const BROKEN: Record<StepKind, { steps: Step[]; needs?: Scene["needs"] }> = {
   butcher: { steps: [{ do: "butcher", n: 0 }], needs: ["walk", "hunt"] },
   menace: { steps: [{ do: "menace", by: 0 }] },
   rumour: { steps: [{ do: "rumour", by: 40 }] },
+  guard: { steps: [{ do: "guard", r: 99 }], needs: ["walk", "drive", "creature"] },
+  sound: { steps: [{ do: "sound" }], needs: ["walk", "drive", "creature"] },
+  fetch: { steps: [{ do: "fetch", to: "ghost" }], needs: ["walk", "drive", "carry"] },
+  command: { steps: [bad({ do: "command", whom: "b", order: "sit" })], needs: ["walk", "drive", "creature"] },
+  mount: { steps: [{ do: "mount", on: "b" }], needs: ["walk", "drive", "mount"] },
+  dismount: { steps: [{ do: "dismount" }], needs: ["walk", "drive", "mount"] },
 };
 
 test("every step the content's scenes use has a verb and a spec", () => {

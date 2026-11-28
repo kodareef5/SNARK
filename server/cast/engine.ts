@@ -4,7 +4,7 @@
 // stories players can see. Everything here is rules and seeded chance; the planner (server/cast/planner.ts) may change a
 // story's choices and fill its slots before it begins, and nothing waits on it.
 
-import { repeatFactor, scriptsOf, stanceOf, startOf, stepsOf, traitsFit, type Capability, type Catalogue, type Role, type RoutineEntry, type Scene, type SceneTag, type Step } from "../../shared/cast/catalogue.ts";
+import { kindsOf, repeatFactor, scriptsOf, stanceOf, startOf, stepsOf, traitsFit, type Capability, type Catalogue, type Role, type RoutineEntry, type Scene, type SceneTag, type Step } from "../../shared/cast/catalogue.ts";
 import { inHours, mixFor, type Mix } from "../../shared/cast/mixes.ts";
 import { specOf } from "../../shared/cast/verbs.ts";
 import { DEFAULT_SETTINGS, type CastSettings, type Casting, type Character, type Pace, type Part, type Region, type Spot, type Story } from "../../shared/cast/state.ts";
@@ -30,6 +30,8 @@ const PLANNED_S = 3 * 3600;
 /** Metres about trouble where no new everyday scene starts, and seconds it stays so; the scene police come in. */
 const ALARM_M = 120, ALARM_S = 90;
 export const POLICE = "cast:police_response";
+/** The scene a beast on a beach calls: a rescue helicopter (a situation of the library). */
+export const RESCUE = "vessels:rescue_call";
 /** Seconds police take to come, least and most, and metres and seconds within which one response covers new trouble. */
 const POLICE_DELAY: [number, number] = [8, 15], POLICE_M = 300, POLICE_S = 180;
 /** Seconds over which a crowd's groups come in at most. */
@@ -102,6 +104,8 @@ export interface PlayerState {
 export interface Stage {
   /** Its bodies in the world now, walking off from stories already over among them. */
   readonly count: number;
+  /** Its cars, boats and helicopters in the world now: each is as heavy as a body, and counts as one. */
+  readonly vehicles?: number;
   /** Its bodies within `r` metres of a point. */
   near(x: number, z: number, r: number): number;
   /** Its bodies within `r` metres: all, awake, and walking. */
@@ -435,7 +439,7 @@ export class Cast {
   /** Bodies in the world (the stage's, those walking off from stories already over among them) and those stories are
    * still to bring in. */
   bodies(): number {
-    let n = this.stage ? this.stage.count : 0;
+    let n = this.stage ? this.stage.count + (this.stage.vehicles ?? 0) : 0;
     for (const s of this.stories.values()) {
       if (s.phase !== "entering" && s.phase !== "active" && s.phase !== "leaving") continue;
       for (const p of s.parts) if (!p.gone && (!this.stage || p.pid === undefined)) n++;
@@ -851,7 +855,9 @@ export class Cast {
       // People about first: those who come in by car or ride, an admin's people there at once and those stood in place
       // ahead of a survivor are not taken from what they do.
       const first = stepsOf(sc, startOf(sc), role.role)[0]?.do;
-      const about = this.stage?.takers && !s.asked?.now && !s.asked?.ahead && first !== "drive" && first !== "ride" ? this.stage.takers(sc, s, role, n - (mine ? 1 : 0), mine ? new Set([...chosen, mine.id]) : chosen) : [];
+      // An animal is always a new one of its role's species, by the role's name for it.
+      const beast = role.creature;
+      const about = !beast && this.stage?.takers && !s.asked?.now && !s.asked?.ahead && first !== "drive" && first !== "ride" ? this.stage.takers(sc, s, role, n - (mine ? 1 : 0), mine ? new Set([...chosen, mine.id]) : chosen) : [];
       n = Math.min(n, (mine ? 1 : 0) + about.length + Math.max(0, room - made));
       if (n < lo) return undo();
       let k = 0;
@@ -863,7 +869,7 @@ export class Cast {
         if (!idling) made++;
         take(back, role);
         k++;
-      } else if (k === 0 && named !== undefined) {
+      } else if (k === 0 && named !== undefined && !beast) {
         const person = this.named(named, role.archetypes[0]!, s.region, busy, tick, minted);
         if (person) {
           made++;
@@ -877,14 +883,17 @@ export class Cast {
         take(c, role);
         k++;
       }
+      const kinds = kindsOf(role);
       for (; k < n; k++) {
-        const kind = role.archetypes[this.rng.int(role.archetypes.length)]!;
-        const a = this.people.archetype(kind)!;
+        const kind = kinds[this.rng.int(kinds.length)]!;
+        const a = this.people.archetype(kind);
+        if (!a) return undo();
         // A featured kind always looks for its regulars; an everyday kind's featured ones (met by a player) half the time.
-        const look = a.tier === "featured" || this.rng.float() < 0.5;
+        const look = !beast && (a.tier === "featured" || this.rng.float() < 0.5);
         let c = look ? this.people.free(role.archetypes, s.region, near, busy, players, here) : null;
         if (!c) {
           c = this.people.mint(kind, s.region, this.rng.u32(), tick);
+          if (beast?.name) c.name = beast.name;
           minted.push(c.id);
         }
         made++;
@@ -1042,15 +1051,15 @@ export class Cast {
    * or came near lately. It goes after whoever started it when there is a survivor to go for and the server allows
    * fighting back; otherwise it secures the place. Returns the story, or null.
    */
-  respond(x: number, z: number, culprit: string | null, tick: number): Story | null {
-    const sc = this.scenes.get(POLICE);
-    if (!sc || !sc.needs.every((n) => this.can.has(n))) return null;
-    for (const s of this.stories.values()) if (s.scene === POLICE && Math.hypot(s.x - x, s.z - z) < POLICE_M && tick - s.made < POLICE_S * this.world.rate) return null;
+  respond(x: number, z: number, culprit: string | null, tick: number, scene = POLICE): Story | null {
+    const sc = this.scenes.get(scene);
+    if (!sc || !sc.needs.every((n) => this.can.has(n)) || this.rated(sc) === 0) return null;
+    for (const s of this.stories.values()) if (s.scene === scene && Math.hypot(s.x - x, s.z - z) < POLICE_M && tick - s.made < POLICE_S * this.world.rate) return null;
     const spot = this.spots.add({ x, z, tags: ["plaza"], cap: 12 });
     const pursue = !!culprit && this.settings.hostility >= 1;
     const story: Story = {
-      id: `s${this.nextStory++}`, scene: POLICE, spot, x, z, region: this.spots.regionAt(x, z), phase: "planned", parts: [],
-      choices: { mood: pursue ? "pursue" : "secure" }, slots: culprit ? { culprit } : {}, for: [], engaged: [], importance: 0.8,
+      id: `s${this.nextStory++}`, scene, spot, x, z, region: this.spots.regionAt(x, z), phase: "planned", parts: [],
+      choices: sc.choices?.mood ? { mood: pursue ? "pursue" : "secure" } : this.choose(sc), slots: culprit ? { culprit } : {}, for: [], engaged: [], importance: 0.8,
       made: tick, since: tick, planned: -Infinity, history: [`called to trouble${culprit ? ` ${culprit} started` : ""}`],
       due: tick + Math.round(this.rng.range(POLICE_DELAY[0], POLICE_DELAY[1]) * this.world.rate),
     };

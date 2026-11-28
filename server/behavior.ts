@@ -420,6 +420,9 @@ export class Behavior {
    */
   readonly quarry = new Set<number>();
   onHunt: ((hunter: number, prey: number) => void) | null = null;
+  /** Animals another system minds (Cast's creature roles): they take no fright from their kind's alarm, and go for nobody
+   * of their own; their story does. */
+  readonly minded = new Set<number>();
   /** 1 while its hunt is for a body of `quarry`. */
   private quarried = new Uint8Array(0);
   /** Every awake creature, set by Creatures. The grid of wild creatures is filled from it. */
@@ -587,6 +590,7 @@ export class Behavior {
     this.goalPace[e] = GOAL_NONE;
     this.temperOf[e] = TEMPER_SPECIES;
     this.owned.delete(e);
+    this.minded.delete(e);
     this.lose(e);
     if (this.reg.flies[this.world.ents.kind[e]!]) this.ground(e);
   }
@@ -747,7 +751,7 @@ export class Behavior {
     let count = 0;
     for (let k = 0; k < n; k++) {
       const e = grid.found[k]!;
-      if (e === victim || e === by || ents.kind[e] !== kind || ents.grown[e] !== 0 || this.mind[e] === MIND_HUNT || ents.driven[e] !== 0 || (ents.flags[e]! & F_HELD) !== 0 || (ents.mflags[e]! & MF_OUT) !== 0) continue;
+      if (e === victim || e === by || ents.kind[e] !== kind || ents.grown[e] !== 0 || this.mind[e] === MIND_HUNT || this.minded.has(e) || ents.driven[e] !== 0 || (ents.flags[e]! & F_HELD) !== 0 || (ents.mflags[e]! & MF_OUT) !== 0) continue;
       const dx = ents.x[e]! - vx;
       const dz = ents.z[e]! - vz;
       if (dx * dx + dz * dz > range * range) continue;

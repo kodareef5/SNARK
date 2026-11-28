@@ -1,0 +1,222 @@
+{
+  "id": "corner:the_corner_phone",
+  "name": "The corner phone",
+  "about": "A payphone on the corner rings with jobs from a fixer who gives them to whoever says the code word. A hired driver waits beside it for tonight's call; the newspaper seller across the street keeps beating him to it and selling what she hears. Buy the word or the address from her and the job is yours (a map pin to a pickup), or mind the phone for the driver for a cut. Left alone, she answers and sells him his own job. There is no phone box yet: the corner is the phone, and its people say when it rings. Money is ingots until cash exists.",
+  "roles": [
+    { "role": "driver", "archetypes": ["cast:worker"], "count": [1, 1] },
+    { "role": "seller", "archetypes": ["cast:vendor"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["corner", "sidewalk", "storefront"] },
+  "tags": ["comic", "tense"],
+  "tone": ["comic", "dark"],
+  "needs": ["walk", "emote", "speech"],
+  "weight": 1,
+  "cooldown": 1500,
+  "most": 300,
+  "repeat": "often",
+  "hours": [16, 2],
+  "lines": {
+    "tone": ["Still a dial tone. Still nobody.", "Come on. Ring."],
+    "hawk": ["Evening paper! And what isn't in it, for a little more.", "I don't sell news. I sell what I hear."],
+    "rings": ["There it goes. Ring ring, boys.", "Hear that? That's money."],
+    "secretary": ["Hello? He's busy. I'm his secretary.", "Is the pie fresh? ...Yes, I'll write it down."],
+    "my_call": ["That's my call. That's always my call.", "Again? Every night, again."],
+    "pitch": ["What's it worth to you? The word, or the address, or both.", "I hear everything that phone says. Buying?"],
+    "waiting": ["I'm waiting on a call. It pays my rent.", "Don't touch the phone. Please."],
+    "hire": ["Mind the phone for me and I'll cut you in.", "If it rings while I'm watching her, grab it."],
+    "job": ["Is that you? Never mind. Write this down.", "I know that address. Get in, we split it."],
+    "kept": ["Got it. Tonight's job. Here, your cut.", "First time this week. Thank you."],
+    "sold": ["Twenty for my own job. Again.", "Fine. Twenty. It's cheaper than a phone of my own."],
+    "counts": ["Pleasure, as always.", "Same time tomorrow, love."],
+    "yours": ["Have the corner. I'll find another phone.", "It's all yours. I'm not fighting over a phone."],
+    "describe": ["Fixer? New face on the corner. Ugly shoes.", "Write this down: tall, rude, and the shoes are terrible."],
+    "over_body": ["It's ringing. It's ringing over him.", "Hello? ...Yes. They're still standing here."]
+  },
+  "exchanges": {
+    "seller": {
+      "start": "pitch",
+      "nodes": {
+        "pitch": {
+          "line": "pitch",
+          "options": [
+            { "label": "Sell me the code word. (1 ingot)", "cost": { "core:ingot": 1 }, "then": [{ "do": "set", "name": "corner_phone", "to": "word" }, { "do": "notice", "text": "The word is: is the pie fresh? Answer with it, and the job is yours." }], "signal": "word" },
+            { "label": "Sell me tonight's address. (3 ingots)", "cost": { "core:ingot": 3 }, "signal": "bought" },
+            { "label": "I'll tell the fixer you sell his calls.", "signal": "snitch" },
+            { "label": "Just a paper, thanks." }
+          ]
+        }
+      }
+    },
+    "driver": {
+      "start": "waiting",
+      "nodes": {
+        "waiting": {
+          "line": "waiting",
+          "options": [
+            { "label": "I'll mind the phone for you. For a cut.", "signal": "mind" },
+            { "label": "She's been selling your jobs.", "to": "hire" },
+            { "label": "Good luck." }
+          ]
+        },
+        "hire": {
+          "line": "hire",
+          "options": [
+            { "label": "Deal. I'll grab it first.", "signal": "mind" },
+            { "label": "Not my phone." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "corner",
+  "beats": {
+    "corner": {
+      "script": {
+        "driver": [
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "phone", "s": [3, 5] },
+          { "do": "say", "line": "tone" },
+          { "do": "emote", "emote": "check_wrist", "s": [8, 12] },
+          { "do": "emote", "emote": "cross_arms", "s": [10, 16] },
+          { "do": "say", "line": "my_call" }
+        ],
+        "seller": [
+          { "do": "goto", "to": "slot" },
+          { "do": "say", "line": "hawk" },
+          { "do": "face", "to": { "role": "driver" } },
+          { "do": "emote", "emote": "watching_you", "s": [12, 18] },
+          { "do": "say", "line": "rings" },
+          { "do": "goto", "to": "place", "pace": "run" },
+          { "do": "emote", "emote": "phone", "s": [3, 5] },
+          { "do": "say", "line": "secretary" }
+        ]
+      },
+      "talk": { "seller": "seller", "driver": "driver" },
+      "most": 100,
+      "on": {
+        "picked:word": { "roll": { "job": 3, "sold": 1 }, "good": ["job"], "bad": ["sold"] },
+        "picked:bought": "job",
+        "picked:mind": "kept",
+        "picked:snitch": "kept",
+        "harassed": "trouble",
+        "attacked": "trouble",
+        "killed:driver": "quiet",
+        "killed:seller": "quiet",
+        "done": "sold",
+        "timeout": "sold"
+      }
+    },
+    "job": {
+      "script": {
+        "seller": [
+          { "do": "emote", "emote": "shrug" },
+          { "do": "say", "line": "counts" },
+          { "do": "leave", "pace": "stroll" }
+        ],
+        "driver": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "job" },
+          { "do": "emote", "emote": "beckon", "s": [2, 3] },
+          { "do": "wait", "s": [8, 12] },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "corner_phone", "to": "answered" },
+        { "do": "pin", "label": "Tonight's pickup: {where}", "at": "loot" },
+        { "do": "luck", "by": 1, "s": 900 },
+        { "do": "notice", "text": "A calm voice gives you a pickup address. It doesn't ask who you are." },
+        { "do": "follow_up", "scene": "corner:the_corner_phone", "after": [2400, 4800], "same": "driver" }
+      ],
+      "on": { "attacked": "trouble", "killed:driver": "quiet", "killed:seller": "quiet" }
+    },
+    "kept": {
+      "script": {
+        "driver": [
+          { "do": "goto", "to": "place", "pace": "run" },
+          { "do": "emote", "emote": "phone", "s": [3, 5] },
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "kept" },
+          { "do": "emote", "emote": "thumbs_up" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "seller": [
+          { "do": "emote", "emote": "facepalm", "s": [2, 3] },
+          { "do": "emote", "emote": "watching_you", "s": [3, 5] },
+          { "do": "leave", "pace": "stroll" }
+        ]
+      },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "corner_phone", "to": "driver_friend" },
+        { "do": "give", "item": "core:ingot", "n": 2 },
+        { "do": "notice", "text": "The driver gets his call. The seller has a long memory for faces that cost her money." }
+      ],
+      "on": { "attacked": "trouble", "killed:driver": "quiet", "killed:seller": "quiet" }
+    },
+    "sold": {
+      "script": {
+        "seller": [
+          { "do": "goto", "to": { "role": "driver" } },
+          { "do": "say", "line": "counts" },
+          { "do": "emote", "emote": "handshake" },
+          { "do": "leave", "pace": "stroll" }
+        ],
+        "driver": [
+          { "do": "emote", "emote": "head_shake", "s": [2, 3] },
+          { "do": "say", "line": "sold" },
+          { "do": "emote", "emote": "handshake" },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "most": 50,
+      "on": { "attacked": "trouble", "killed:driver": "quiet", "killed:seller": "quiet" }
+    },
+    "trouble": {
+      "script": {
+        "driver": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "yours" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "seller": [
+          { "do": "goto", "to": "place", "pace": "run" },
+          { "do": "emote", "emote": "phone", "s": [3, 5] },
+          { "do": "say", "line": "describe" },
+          { "do": "emote", "emote": "point" },
+          { "do": "leave", "pace": "run" }
+        ]
+      },
+      "most": 50,
+      "then": [
+        { "do": "set", "name": "corner_phone", "to": "described" },
+        { "do": "menace", "by": 1 },
+        { "do": "rumour", "by": 1 },
+        { "do": "luck", "by": -1, "s": 1800 },
+        { "do": "notice", "text": "The seller describes you down the line, shoes and all. The fixer knows your face now." }
+      ],
+      "on": { "killed:driver": "quiet", "killed:seller": "quiet" }
+    },
+    "quiet": {
+      "script": {
+        "seller": [
+          { "do": "say", "line": "over_body" },
+          { "do": "leave", "pace": "run" }
+        ],
+        "driver": [
+          { "do": "say", "line": "over_body" },
+          { "do": "leave", "pace": "run" }
+        ]
+      },
+      "most": 40,
+      "then": [
+        { "do": "set", "name": "corner_phone", "to": "killed" },
+        { "do": "menace", "by": 3 },
+        { "do": "rumour", "by": 2 },
+        { "do": "luck", "by": -2, "s": 3600 },
+        { "do": "notice", "text": "The phone rings over the body. A calm voice asks whoever answers if the one who did that is still standing there." }
+      ]
+    }
+  }
+}

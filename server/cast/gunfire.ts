@@ -146,7 +146,7 @@ function clear(api: StageApi, b: Body, foe: Foe, at: { x: number; z: number }, m
 function clearOfPeople(api: StageApi, b: Body, at: { x: number; z: number }, m: { x: number; z: number }): boolean {
   const dx = m.x - at.x, dz = m.z - at.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
   for (const o of api.byPid.values()) {
-    if (o === b) continue;
+    if (o === b || o.pid === b.mount) continue;
     const p = api.bodies.at(o.pid);
     if (!p) continue;
     const px = p.x - at.x, pz = p.z - at.z, along = px * ux + pz * uz;

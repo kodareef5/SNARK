@@ -1,0 +1,84 @@
+{
+  "id": "vessels:fisherman_catch",
+  "name": "The morning's catch",
+  "about": "A fisherman brings his boat in to a quay out of sight of everyone, ties up, and sells what he caught from his own bag: fish for berries, a pearl for fiber, and for nothing at all a tip on what he saw moving out by the point. When he has stood long enough, or sold out, he takes the boat back out. Shoved or struck he casts off at once with what he has left; robbed or killed, his catch is what he carried. Fish are raw meat until a fish item exists.",
+  "roles": [
+    { "role": "fisherman", "archetypes": ["cast:fisherman"], "count": [1, 1], "vehicles": ["core:boat"] }
+  ],
+  "place": { "tags": ["marina"] },
+  "tags": ["calm", "vehicle", "social"],
+  "needs": ["sail", "speech", "emote"],
+  "weight": 1.5,
+  "cooldown": 900,
+  "most": 480,
+  "repeat": "often",
+  "hours": [[5, 15]],
+  "exchanges": {
+    "catch": {
+      "start": "sell",
+      "nodes": {
+        "sell": {
+          "line": "offer",
+          "options": [
+            { "label": "Five fish for six berries", "cost": { "core:berry": 6 }, "gives": { "core:meat": 5 }, "stock": true, "signal": "bought" },
+            { "label": "A pearl for ten fiber", "cost": { "core:fiber": 10 }, "gives": { "core:silica_pearls": 1 }, "stock": true, "signal": "bought" },
+            { "label": "Seen anything out there?", "to": "tip" },
+            { "label": "Just looking." }
+          ]
+        },
+        "tip": {
+          "line": "tip",
+          "options": [
+            { "label": "Show me on my map.", "then": [{ "do": "pin", "label": "The fisherman saw {where}", "at": "wild" }] },
+            { "label": "Thanks." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "in",
+  "beats": {
+    "in": {
+      "script": {
+        "fisherman": [
+          { "do": "sail", "to": "place" },
+          { "do": "say", "line": "catch" },
+          { "do": "emote", "emote": "wave", "s": [2, 3] },
+          { "do": "wait", "s": [60, 90] },
+          { "do": "say", "line": "catch" },
+          { "do": "wait", "s": [60, 90] }
+        ]
+      },
+      "talk": { "fisherman": "catch" },
+      "on": { "picked:bought": "sold", "attacked": "cast_off", "harassed": "cast_off", "done": "away" },
+      "most": 420
+    },
+    "sold": {
+      "script": {
+        "fisherman": [
+          { "do": "say", "line": "sold" },
+          { "do": "wait", "s": [40, 70] }
+        ]
+      },
+      "talk": { "fisherman": "catch" },
+      "on": { "attacked": "cast_off", "harassed": "cast_off", "done": "away" },
+      "most": 120
+    },
+    "cast_off": {
+      "script": {
+        "fisherman": [
+          { "do": "say", "line": "scared" },
+          { "do": "leave", "pace": "drive" }
+        ]
+      }
+    },
+    "away": {
+      "script": {
+        "fisherman": [
+          { "do": "say", "line": "bye" },
+          { "do": "leave", "pace": "drive" }
+        ]
+      }
+    }
+  }
+}

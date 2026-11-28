@@ -1,0 +1,275 @@
+{
+  "id": "transit:booked_twice",
+  "name": "Booked twice",
+  "about": "A spotter for hire is booked by a raid crew to watch for its chance and by the tribe it means to raid to watch for raiders, and he reports what he sees to both radios, word for word. The raid leader hears her own trucks in his report and starts driving decoys. Book him as a third side (he tells the others you did), drive a decoy for her, or tip the quartermaster off; try to buy a lie and he reports that too. When he climbs down to feed his bird nobody watches the sky for five minutes. Left alone, both sides call it off and he goes home with both fees. Cast cannot fly, so he works from the top of a car park with a spyglass and his pteranodon stays off stage; money is ingots until cash exists.",
+  "roles": [
+    { "role": "spotter", "archetypes": ["cast:worker"], "count": [1, 1] },
+    { "role": "raid_lead", "archetypes": ["cast:gang_red"], "count": [1, 1] },
+    { "role": "quartermaster", "archetypes": ["cast:pedestrian"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["parking", "quiet", "landmark"] },
+  "tags": ["tense", "comic", "vehicle"],
+  "tone": ["comic", "dark"],
+  "needs": ["walk", "emote", "speech", "drive", "weapon", "shoot"],
+  "vehicles": ["core:panel_van"],
+  "weight": 1,
+  "cooldown": 2400,
+  "most": 420,
+  "repeat": "sometimes",
+  "hours": [20, 4],
+  "lines": {
+    "report": ["Two trucks on the west side. Same to you: two trucks, west side.", "Channel one: four at the gate. Channel two: four at the gate."],
+    "pitch": ["Two channels, one truth. You want a third?", "I don't lie. I'm not cheap enough to lie."],
+    "honest": ["I don't lie. I'm not cheap enough to lie.", "My name is the whole business. No."],
+    "gap": ["She eats every forty minutes. Five on the roof, and I'm blind.", "Forty minutes up, five down. Everyone knows. Nobody uses it."],
+    "my_trucks": ["Those are my trucks. He's describing my trucks.", "That's us. He just told them that's us."],
+    "lead_hello": ["He tells them everything he tells me. So I'll give him something to tell.", "I've never lost a raid I planned. I don't plan this one yet."],
+    "counting": ["Two trucks. Then two more. Then the same two.", "I count everything. These don't add up."],
+    "qm_hello": ["Same two trucks, going round again. Who's in them?", "I count trucks. I don't trust them."],
+    "fish": ["She needs a fish. Five minutes. Nobody move.", "Bird's hungry. Back in five. Behave."],
+    "calloff": ["Then they know what we know. Lovely.", "No surprise, no raid. Home."],
+    "bed": ["Bed, everyone. They're not coming.", "Nothing tonight. Lock up."],
+    "fees": ["Both fees, and nobody fought. Good night's work.", "Paid twice, lied never. Night."],
+    "third_crew": ["Both channels: unknown third crew, by the car park. Pointing at me.", "Same to you both: somebody new down here. Not mine."],
+    "who": ["Then who's that?", "Not ours. Theirs?"],
+    "flare": ["Both channels! Shots at the spotter!", "Eyes down, both of you!"],
+    "go_early": ["Radio's dead. That's them. Go, now.", "They took our eyes. Go!"],
+    "lights_out": ["Lights out! They're coming!", "Everybody down!"],
+    "silent": ["Both channels: I didn't see who. Honest, not lucky.", "Somebody's down. I couldn't tell you who did it."],
+    "decoy_thanks": ["Drive past him slow. Let him read the plates.", "Good. Make it look heavy."],
+    "crew_yes": ["You're on the list. Under me.", "Fine. You start at the back."],
+    "qm_thanks": ["Decoys. Both sides. Here, for the count.", "I knew those didn't add up. Take this."]
+  },
+  "exchanges": {
+    "radios": {
+      "start": "pitch",
+      "nodes": {
+        "pitch": {
+          "line": "pitch",
+          "options": [
+            { "label": "Book me a call too. (2 ingots)", "cost": { "core:ingot": 2 }, "then": [{ "do": "pin", "label": "Nobody watching: {where}", "at": "loot" }, { "do": "set", "name": "booked_twice", "to": "hired" }], "signal": "hired" },
+            { "label": "Would you lie to one of them for me?", "to": "honest" },
+            { "label": "When does your bird eat?", "to": "gap" },
+            { "label": "Not now." }
+          ]
+        },
+        "honest": {
+          "line": "honest",
+          "options": [
+            { "label": "Everyone has a price.", "signal": "bribe" },
+            { "label": "Fair enough." }
+          ]
+        },
+        "gap": {
+          "line": "gap",
+          "options": [
+            { "label": "Good to know.", "then": [{ "do": "set", "name": "booked_twice_gap", "to": "known" }, { "do": "notice", "text": "His watch goes dark for five minutes after the reports, while he feeds the bird." }] }
+          ]
+        }
+      }
+    },
+    "crew": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "lead_hello",
+          "options": [
+            { "label": "I'll drive a decoy past him. (+2 ingots)", "then": [{ "do": "give", "item": "core:ingot", "n": 2 }], "signal": "decoy", "to": "decoy" },
+            { "label": "Room in your crew?", "if": { "not": { "raid_crew": "southside" } }, "then": [{ "do": "set", "name": "raid_crew", "to": "southside" }, { "do": "rumour", "by": 1 }], "to": "crew" },
+            { "label": "Not my fight." }
+          ]
+        },
+        "decoy": { "line": "decoy_thanks", "options": [{ "label": "Slow, past the roof." }] },
+        "crew": { "line": "crew_yes", "options": [{ "label": "Back of the line, then." }] }
+      }
+    },
+    "count": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "qm_hello",
+          "options": [
+            { "label": "Decoys. Both sides are running them.", "if": { "not": { "booked_twice_qm": "told" } }, "gives": { "core:ingot": 1 }, "then": [{ "do": "set", "name": "booked_twice_qm", "to": "told" }, { "do": "notice", "text": "The quartermaster writes you down as a friend of the tribe: a safe bed in this district." }], "to": "thanks" },
+            { "label": "Keep counting." }
+          ]
+        },
+        "thanks": { "line": "qm_thanks", "options": [{ "label": "Count well." }] }
+      }
+    }
+  },
+  "start": "reports",
+  "beats": {
+    "reports": {
+      "script": {
+        "spotter": [
+          { "do": "hold", "item": "core:spyglass" },
+          { "do": "goto", "to": "place" },
+          { "do": "emote", "emote": "phone", "s": [3, 5] },
+          { "do": "say", "line": "report" },
+          { "do": "emote", "emote": "watching_you", "s": [12, 18] },
+          { "do": "emote", "emote": "phone", "s": [3, 5] },
+          { "do": "say", "line": "report" },
+          { "do": "emote", "emote": "watching_you", "s": [15, 25] }
+        ],
+        "raid_lead": [
+          { "do": "drive", "to": "slot" },
+          { "do": "emote", "emote": "phone", "s": [6, 10] },
+          { "do": "say", "line": "my_trucks" },
+          { "do": "emote", "emote": "think", "s": [4, 6] },
+          { "do": "drive", "to": { "spot": "parking" } },
+          { "do": "drive", "to": "slot" },
+          { "do": "wait", "s": [8, 12] }
+        ],
+        "quartermaster": [
+          { "do": "goto", "to": "slot", "pace": "stroll" },
+          { "do": "emote", "emote": "phone", "s": [8, 12] },
+          { "do": "say", "line": "counting" },
+          { "do": "emote", "emote": "cross_arms", "s": [20, 30] }
+        ]
+      },
+      "talk": { "spotter": "radios", "raid_lead": "crew", "quartermaster": "count" },
+      "most": 150,
+      "on": {
+        "picked:hired": { "roll": { "fish": 2, "on_air": 1 }, "good": ["fish"], "bad": ["on_air"] },
+        "picked:bribe": "on_air",
+        "picked:decoy": "fish",
+        "harassed": "on_air",
+        "attacked": "flare",
+        "killed:spotter": "blind",
+        "killed:raid_lead": "blind",
+        "killed:quartermaster": "blind",
+        "done": "fish",
+        "timeout": "fish"
+      }
+    },
+    "fish": {
+      "script": {
+        "spotter": [
+          { "do": "say", "line": "fish" },
+          { "do": "emote", "emote": "eat", "s": [20, 30] },
+          { "do": "say", "line": "fees" },
+          { "do": "leave", "pace": "walk" }
+        ],
+        "raid_lead": [
+          { "do": "wait", "s": [15, 25] },
+          { "do": "say", "line": "calloff" },
+          { "do": "emote", "emote": "shrug" },
+          { "do": "leave", "pace": "drive" }
+        ],
+        "quartermaster": [
+          { "do": "emote", "emote": "yawn", "s": [2, 4] },
+          { "do": "wait", "s": [10, 20] },
+          { "do": "say", "line": "bed" },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "talk": { "spotter": "radios", "quartermaster": "count" },
+      "most": 100,
+      "then": [
+        { "do": "luck", "by": 1, "s": 300 },
+        { "do": "add", "name": "booked_twice_nights", "by": 1 },
+        { "do": "notice", "text": "The spotter is down feeding his bird. For five minutes nobody is watching the sky." }
+      ],
+      "on": {
+        "harassed": "on_air",
+        "attacked": "flare",
+        "killed:spotter": "blind",
+        "killed:raid_lead": "blind",
+        "killed:quartermaster": "blind"
+      }
+    },
+    "on_air": {
+      "script": {
+        "spotter": [
+          { "do": "goto", "to": "slot", "pace": "run" },
+          { "do": "emote", "emote": "phone", "s": [2, 4] },
+          { "do": "say", "line": "third_crew" },
+          { "do": "emote", "emote": "point", "s": [2, 3] }
+        ],
+        "raid_lead": [
+          { "do": "hold", "item": "core:pistol" },
+          { "do": "face", "to": "player" },
+          { "do": "emote", "emote": "watching_you", "s": [6, 10] }
+        ],
+        "quartermaster": [
+          { "do": "face", "to": "player" },
+          { "do": "say", "line": "who" },
+          { "do": "emote", "emote": "cross_arms", "s": [6, 10] }
+        ]
+      },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "booked_twice", "to": "reported" },
+        { "do": "rumour", "by": 1 },
+        { "do": "notice", "text": "He reports you on both channels as an unknown third crew. Both sides are looking your way now." }
+      ],
+      "on": {
+        "attacked": "flare",
+        "killed:spotter": "blind",
+        "killed:raid_lead": "blind",
+        "killed:quartermaster": "blind",
+        "done": "fish",
+        "timeout": "fish"
+      }
+    },
+    "flare": {
+      "script": {
+        "spotter": [
+          { "do": "hold", "item": "core:flare_gun" },
+          { "do": "shoot", "target": "player", "s": [1, 2], "wide": true },
+          { "do": "say", "line": "flare" },
+          { "do": "leave", "pace": "run" }
+        ],
+        "raid_lead": [
+          { "do": "hold", "item": "core:pistol" },
+          { "do": "face", "to": "player" },
+          { "do": "wait", "s": [3, 5] },
+          { "do": "leave", "pace": "drive" }
+        ],
+        "quartermaster": [
+          { "do": "say", "line": "who" },
+          { "do": "emote", "emote": "point", "s": [1, 2] },
+          { "do": "leave", "pace": "walk" }
+        ]
+      },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "booked_twice", "to": "flared" },
+        { "do": "menace", "by": 1 },
+        { "do": "rumour", "by": 1 },
+        { "do": "notice", "text": "He fires a flare past you and runs. Tomorrow evening he will describe you on both channels, free, as a public service." },
+        { "do": "follow_up", "scene": "transit:booked_twice", "after": [3600, 7200], "same": "spotter" }
+      ],
+      "on": { "killed:spotter": "blind" }
+    },
+    "blind": {
+      "script": {
+        "raid_lead": [
+          { "do": "say", "line": "go_early" },
+          { "do": "hold", "item": "core:pistol" },
+          { "do": "shoot", "target": "place", "s": [3, 6], "wide": true },
+          { "do": "leave", "pace": "run" }
+        ],
+        "quartermaster": [
+          { "do": "say", "line": "lights_out" },
+          { "do": "emote", "emote": "cower", "s": [3, 5] },
+          { "do": "leave", "pace": "run" }
+        ],
+        "spotter": [
+          { "do": "emote", "emote": "phone", "s": [2, 3] },
+          { "do": "say", "line": "silent" },
+          { "do": "leave", "pace": "run" }
+        ]
+      },
+      "most": 60,
+      "then": [
+        { "do": "set", "name": "booked_twice", "to": "killed" },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 2 },
+        { "do": "luck", "by": -1, "s": 1800 },
+        { "do": "notice", "text": "Each side decides the other did it. The raid starts early, in the dark, and nobody knows where anybody is." },
+        { "do": "follow_up", "scene": "transit:booked_twice", "after": [3600, 7200], "same": "spotter" }
+      ]
+    }
+  }
+}

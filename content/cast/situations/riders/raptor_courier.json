@@ -1,0 +1,136 @@
+{
+  "id": "riders:raptor_courier",
+  "name": "The raptor courier",
+  "about": "A courier rides a raptor called Dash up to a shopfront with a parcel for whoever waits there, climbs down, hands it over and rides off. Catch her on the way in or at the door: an ingot buys a look inside the parcel, another hires her for a run of your own, and a threat gets you the parcel if she rolls badly (she rides off and reports you if not). Kill her and Dash bolts; the parcel is two ingots until parcels exist.",
+  "roles": [
+    { "role": "courier", "archetypes": ["cast:worker"], "count": [1, 1] },
+    { "role": "client", "archetypes": ["cast:vendor", "cast:worker"], "count": [1, 1] },
+    { "role": "dash", "archetypes": [], "creature": { "species": ["core:raptor"], "level": [12, 20], "owner": "courier", "name": "Dash" }, "count": [1, 1] }
+  ],
+  "place": { "tags": ["storefront", "sidewalk", "cart"] },
+  "tags": ["social", "comic"],
+  "tone": ["comic"],
+  "needs": ["walk", "speech", "follow", "carry", "creature", "mount"],
+  "weight": 1,
+  "cooldown": 1200,
+  "most": 360,
+  "repeat": "often",
+  "hours": [8, 21],
+  "props": { "courier": { "core:saddle_raptor": 1, "core:ingot": 2 } },
+  "lines": {
+    "off": ["Hup, Dash. We're late.", "Parcel on, feet in, go."],
+    "arrive": ["Delivery! Sign here. Or don't, I'm not fussy.", "Parcel for the shop. Dash, sit. Dash. SIT."],
+    "wait": ["Any minute now.", "Someone's expecting this."],
+    "courier_hello": ["Can't stop long, I'm on the clock.", "Raptor post. Fastest on four legs. Well, two."],
+    "peek": ["You didn't see this. Two ingots, wrapped in a sock.", "It's ingots. Why is it always ingots."],
+    "hired": ["Your run's on the board. I'll drop word where you can find it.", "Done. Dash knows the way."],
+    "robbed": ["Fine! Take it! It's not mine anyway!", "Easy, easy. Here."],
+    "refuse": ["Not today. Dash, GO.", "Ha. Catch us first."],
+    "signed": ["Lovely. Mind how you go.", "About time, too."],
+    "client_hello": ["I'm waiting on a delivery. Raptor post, supposedly.", "If she's late again I'm writing in."]
+  },
+  "exchanges": {
+    "courier": {
+      "start": "hello",
+      "nodes": {
+        "hello": {
+          "line": "courier_hello",
+          "options": [
+            { "label": "What's in the parcel? (1 ingot)", "cost": { "core:ingot": 1 }, "signal": "peek" },
+            { "label": "Run a parcel for me. (1 ingot)", "cost": { "core:ingot": 1 }, "signal": "hire" },
+            { "label": "Hand the parcel over.", "roll": { "robbed": 1, "refused": 2 }, "good": ["robbed"], "bad": ["refused"] },
+            { "label": "Nice raptor." }
+          ]
+        }
+      }
+    },
+    "client": {
+      "start": "hello",
+      "nodes": { "hello": { "line": "client_hello", "options": [{ "label": "I'm sure she's coming." }] } }
+    }
+  },
+  "start": "ride_in",
+  "beats": {
+    "ride_in": {
+      "script": {
+        "courier": [
+          { "do": "mount", "on": "dash" },
+          { "do": "say", "line": "off" },
+          { "do": "goto", "to": { "role": "client" }, "pace": "run" },
+          { "do": "dismount" },
+          { "do": "say", "line": "arrive" },
+          { "do": "carry", "item": "core:ingot", "n": 2, "to": { "role": "client" }, "hand": "client" },
+          { "do": "wait", "s": [12, 18] }
+        ],
+        "client": [
+          { "do": "goto", "to": "place" },
+          { "do": "say", "line": "wait" },
+          { "do": "wait", "s": [60, 80] }
+        ],
+        "dash": [{ "do": "follow", "whom": { "role": "courier" }, "keep": 2, "until": [200, 200] }]
+      },
+      "talk": { "courier": "courier", "client": "client" },
+      "most": 200,
+      "on": {
+        "picked:peek": "peeked", "picked:hire": "hired", "attacked": "bolt",
+        "killed:courier": "bolt", "killed:dash": "bolt", "done": "away", "timeout": "away"
+      }
+    },
+    "peeked": {
+      "script": {
+        "courier": [{ "do": "say", "line": "peek" }, { "do": "wait", "s": [8, 12] }]
+      },
+      "then": [{ "do": "set", "name": "courier", "to": "peeked" }, { "do": "notice", "text": "Two ingots, in a sock. You could have had them." }],
+      "talk": { "courier": "courier", "client": "client" },
+      "most": 30,
+      "on": { "attacked": "bolt", "killed:courier": "bolt", "killed:dash": "bolt", "done": "away", "timeout": "away" }
+    },
+    "hired": {
+      "script": {
+        "courier": [{ "do": "say", "line": "hired" }, { "do": "wait", "s": [6, 10] }]
+      },
+      "then": [{ "do": "set", "name": "courier", "to": "hired" }, { "do": "pin", "label": "The courier's drop: {where}", "at": "landmark" }, { "do": "luck", "by": 1, "s": 900 }],
+      "most": 30,
+      "on": { "attacked": "bolt", "killed:courier": "bolt", "killed:dash": "bolt", "done": "away", "timeout": "away" }
+    },
+    "robbed": {
+      "script": {
+        "courier": [
+          { "do": "say", "line": "robbed" },
+          { "do": "carry", "item": "core:ingot", "n": 2, "to": "player", "hand": "player" },
+          { "do": "mount", "on": "dash" },
+          { "do": "leave", "pace": "run" }
+        ],
+        "client": [{ "do": "emote", "emote": "facepalm", "s": [2, 3] }, { "do": "leave", "pace": "walk" }],
+        "dash": [{ "do": "follow", "whom": { "role": "courier" }, "keep": 2, "until": [60, 60] }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [{ "do": "menace", "by": 1 }, { "do": "set", "name": "courier", "to": "robbed" }],
+      "most": 120
+    },
+    "refused": {
+      "script": {
+        "courier": [{ "do": "say", "line": "refuse" }, { "do": "mount", "on": "dash" }, { "do": "leave", "pace": "run" }],
+        "client": [{ "do": "leave", "pace": "walk" }],
+        "dash": [{ "do": "follow", "whom": { "role": "courier" }, "keep": 2, "until": [60, 60] }, { "do": "leave", "pace": "run" }]
+      },
+      "then": [{ "do": "menace", "by": 0.5 }, { "do": "rumour", "by": 0.5 }],
+      "most": 120
+    },
+    "bolt": {
+      "script": {
+        "courier": [{ "do": "mount", "on": "dash" }, { "do": "leave", "pace": "run" }],
+        "client": [{ "do": "leave", "pace": "run" }],
+        "dash": [{ "do": "follow", "whom": { "role": "courier" }, "keep": 2, "until": [30, 30] }, { "do": "leave", "pace": "run" }]
+      },
+      "most": 120
+    },
+    "away": {
+      "script": {
+        "courier": [{ "do": "mount", "on": "dash" }, { "do": "say", "line": "off" }, { "do": "leave", "pace": "run" }],
+        "client": [{ "do": "say", "line": "signed" }, { "do": "leave", "pace": "walk" }],
+        "dash": [{ "do": "follow", "whom": { "role": "courier" }, "keep": 2, "until": [60, 60] }, { "do": "leave", "pace": "run" }]
+      },
+      "most": 120
+    }
+  }
+}

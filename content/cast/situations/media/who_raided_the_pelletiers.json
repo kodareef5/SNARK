@@ -1,0 +1,210 @@
+{
+  "id": "media:who_raided_the_pelletiers",
+  "name": "Who raided the Pelletiers",
+  "about": "A true-crime podcaster works the street over who raided the Pelletiers last week, with Mr Pelletier beside her: his insurer pays only once a raider is named, so he will take any name. Confess on the mic and Pelletier, paid at last, gives you a cut while the street hears it was you; name the vendor and he takes the fall, or she sees through you; sign on as her field producer for a fee and a listener's tip, and she comes back with questions. Left alone she builds her own case, right or wrong. The raid is told, not read from the world's record; ingots stand in for cash, a loot pin for the listener's tip.",
+  "roles": [
+    { "role": "podcaster", "archetypes": ["cast:reporter"], "count": [1, 1] },
+    { "role": "victim", "archetypes": ["cast:pedestrian"], "count": [1, 1] },
+    { "role": "suspect", "archetypes": ["cast:vendor"], "count": [1, 1] },
+    { "role": "cop", "archetypes": ["cast:cop"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["sidewalk", "storefront", "parking", "quiet"] },
+  "tags": ["social", "comic", "tense"],
+  "tone": ["dark", "comic"],
+  "needs": ["walk", "emote", "speech"],
+  "weight": 1,
+  "cooldown": 2400,
+  "most": 360,
+  "repeat": "sometimes",
+  "hours": [[9, 21]],
+  "lines": {
+    "vibes": ["Did you hear the boom last Tuesday? Describe the raider. Just vibes. Our listeners love vibes.", "This is a safe space. Unless you did it."],
+    "fridge": ["They took the fridge and the dog's bed. Not the dog.", "The insurance needs a name. I'm not fussy which."],
+    "busy": ["Fresh empanadas! Don't mind the microphone.", "I sell food. I don't blow up houses."],
+    "loiter": ["Got a name yet? I'd like this one off my desk.", "Any suspect will do, ma'am. Any time now."],
+    "hired": ["A field producer. Welcome aboard. Here's a listener tip to chase.", "You're hired. First tip's on your map."],
+    "confessed": ["Oh, this is the episode. Say it again for the levels.", "That's the season finale."],
+    "payout": ["A name! Seamsure pays! Here, your share.", "You did it? Wonderful. Here's your cut."],
+    "framed": ["Him? The empanada man? Book him.", "Name's on the report. Insurance pays."],
+    "protest": ["I was at my cart all night! Ask anyone!", "This is a mistake. I sell food!"],
+    "see_through": ["I'm not saying it was you. The wrapper is saying it was you.", "Funny. The tame tracks go to your side of town."],
+    "still_rolling": ["Keep going. This episode is now about you.", "Still recording. Louder is better for the levels."],
+    "tape": ["Got the tape. Drive!", "That's going out tonight."],
+    "last_word": ["Her co-host has all of it. Every word.", "She was live. Everyone heard."],
+    "second_episode": ["And now there's a second episode.", "Another one. I'm still recording."],
+    "case_closed": ["Tracks, wrapper, the hour. I know who did it.", "Episode three: the tame tracks.", "It was the vendor. I'm almost sure."],
+    "wrong_vendor": ["It was the vendor. I'm almost sure.", "Episode four is about him. Whether he likes it or not."]
+  },
+  "exchanges": {
+    "mic": {
+      "start": "ask",
+      "nodes": {
+        "ask": {
+          "line": "vibes",
+          "options": [
+            { "label": "It was me. Put me on.", "signal": "confess" },
+            { "label": "It was him. The vendor.", "signal": "frame" },
+            { "label": "Need a field producer?", "signal": "produce" },
+            { "label": "No comment." }
+          ]
+        }
+      }
+    },
+    "victim": {
+      "start": "claim",
+      "nodes": {
+        "claim": {
+          "line": "fridge",
+          "options": [
+            { "label": "I'll give you a name, for a cut.", "signal": "frame" },
+            { "label": "I did it. Sorry about the fridge.", "signal": "confess" },
+            { "label": "Sorry for your loss." }
+          ]
+        }
+      }
+    }
+  },
+  "start": "interviews",
+  "beats": {
+    "interviews": {
+      "script": {
+        "podcaster": [
+          { "do": "goto", "to": "place", "pace": "walk" },
+          { "do": "say", "line": "vibes" },
+          { "do": "emote", "emote": "talk", "s": [6, 10] },
+          { "do": "goto", "to": "slot" },
+          { "do": "say", "line": "vibes" },
+          { "do": "emote", "emote": "think", "s": [10, 16] }
+        ],
+        "victim": [
+          { "do": "goto", "to": "slot" },
+          { "do": "face", "to": { "role": "podcaster" } },
+          { "do": "say", "line": "fridge" },
+          { "do": "emote", "emote": "cross_arms", "s": [12, 18] }
+        ],
+        "suspect": [
+          { "do": "goto", "to": "slot" },
+          { "do": "say", "line": "busy" },
+          { "do": "wait", "s": [20, 30] }
+        ],
+        "cop": [
+          { "do": "goto", "to": "slot", "pace": "stroll" },
+          { "do": "emote", "emote": "check_wrist" },
+          { "do": "say", "line": "loiter" },
+          { "do": "wait", "s": [15, 25] }
+        ]
+      },
+      "talk": { "podcaster": "mic", "victim": "victim" },
+      "most": 120,
+      "on": {
+        "picked:confess": "confessed",
+        "picked:frame": { "roll": { "framed": 2, "seen_through": 1 }, "good": ["framed"], "bad": ["seen_through"] },
+        "picked:produce": "producer",
+        "harassed": "rolling",
+        "attacked": "rolling",
+        "killed:podcaster": "on_air",
+        "killed:victim": "on_air",
+        "killed:suspect": "on_air",
+        "killed:cop": "on_air",
+        "done": "her_case",
+        "timeout": "her_case"
+      }
+    },
+    "confessed": {
+      "script": {
+        "podcaster": [{ "do": "face", "to": "player" }, { "do": "say", "line": "confessed" }, { "do": "emote", "emote": "thumbs_up" }, { "do": "leave", "pace": "walk" }],
+        "victim": [{ "do": "say", "line": "payout" }, { "do": "emote", "emote": "cheer" }, { "do": "leave", "pace": "walk" }],
+        "cop": [{ "do": "face", "to": "player" }, { "do": "emote", "emote": "watching_you", "s": [3, 5] }, { "do": "leave", "pace": "walk" }],
+        "suspect": [{ "do": "emote", "emote": "shrug" }, { "do": "leave", "pace": "stroll" }]
+      },
+      "then": [
+        { "do": "set", "name": "pelletiers", "to": "confessed" },
+        { "do": "give", "item": "core:ingot", "n": 2 },
+        { "do": "rumour", "by": 3 },
+        { "do": "menace", "by": 1 }
+      ]
+    },
+    "framed": {
+      "script": {
+        "victim": [{ "do": "say", "line": "framed" }, { "do": "emote", "emote": "point", "s": [2, 3] }, { "do": "leave", "pace": "walk" }],
+        "cop": [{ "do": "goto", "to": { "role": "suspect" } }, { "do": "emote", "emote": "stop" }, { "do": "leave", "pace": "walk" }],
+        "suspect": [{ "do": "say", "line": "protest" }, { "do": "emote", "emote": "head_shake", "s": [2, 4] }, { "do": "leave", "pace": "walk" }],
+        "podcaster": [{ "do": "emote", "emote": "think", "s": [3, 5] }, { "do": "say", "line": "wrong_vendor" }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "pelletiers", "to": "framed" },
+        { "do": "give", "item": "core:ingot", "n": 1 },
+        { "do": "follow_up", "scene": "media:who_raided_the_pelletiers", "after": [3600, 10800], "same": "podcaster" }
+      ]
+    },
+    "seen_through": {
+      "script": {
+        "podcaster": [{ "do": "face", "to": "player" }, { "do": "say", "line": "see_through" }, { "do": "emote", "emote": "watching_you", "s": [2, 4] }, { "do": "leave", "pace": "walk" }],
+        "victim": [{ "do": "emote", "emote": "facepalm" }, { "do": "leave", "pace": "walk" }],
+        "cop": [{ "do": "face", "to": "player" }, { "do": "say", "line": "loiter" }, { "do": "leave", "pace": "walk" }],
+        "suspect": [{ "do": "emote", "emote": "laugh" }, { "do": "leave", "pace": "stroll" }]
+      },
+      "then": [
+        { "do": "set", "name": "pelletiers", "to": "suspected" },
+        { "do": "rumour", "by": 2 },
+        { "do": "luck", "by": -1, "s": 1800 }
+      ]
+    },
+    "producer": {
+      "script": {
+        "podcaster": [{ "do": "face", "to": "player" }, { "do": "say", "line": "hired" }, { "do": "emote", "emote": "handshake" }, { "do": "leave", "pace": "walk" }],
+        "victim": [{ "do": "emote", "emote": "shrug" }, { "do": "leave", "pace": "walk" }],
+        "suspect": [{ "do": "wait", "s": [2, 4] }, { "do": "leave", "pace": "stroll" }],
+        "cop": [{ "do": "leave", "pace": "stroll" }]
+      },
+      "then": [
+        { "do": "set", "name": "pelletiers", "to": "producer" },
+        { "do": "give", "item": "core:ingot", "n": 1 },
+        { "do": "pin", "label": "Listener tip: {where}", "at": "loot" },
+        { "do": "follow_up", "scene": "media:who_raided_the_pelletiers", "after": [3600, 7200], "same": "podcaster" }
+      ]
+    },
+    "rolling": {
+      "script": {
+        "podcaster": [{ "do": "say", "line": "still_rolling" }, { "do": "emote", "emote": "phone", "s": [3, 5] }, { "do": "say", "line": "tape" }, { "do": "leave", "pace": "run" }],
+        "victim": [{ "do": "leave", "pace": "walk" }],
+        "suspect": [{ "do": "leave", "pace": "walk" }],
+        "cop": [{ "do": "face", "to": "player" }, { "do": "emote", "emote": "watching_you", "s": [2, 4] }, { "do": "leave", "pace": "walk" }]
+      },
+      "then": [
+        { "do": "set", "name": "pelletiers", "to": "the_episode" },
+        { "do": "rumour", "by": 2 },
+        { "do": "menace", "by": 1 }
+      ],
+      "on": {
+        "killed:podcaster": "on_air",
+        "killed:victim": "on_air",
+        "killed:suspect": "on_air",
+        "killed:cop": "on_air"
+      }
+    },
+    "on_air": {
+      "script": {
+        "podcaster": [{ "do": "say", "line": "second_episode" }, { "do": "leave", "pace": "run" }],
+        "victim": [{ "do": "say", "line": "last_word" }, { "do": "leave", "pace": "run" }],
+        "suspect": [{ "do": "leave", "pace": "run" }],
+        "cop": [{ "do": "leave", "pace": "run" }]
+      },
+      "then": [
+        { "do": "set", "name": "pelletiers", "to": "killed" },
+        { "do": "menace", "by": 2 },
+        { "do": "rumour", "by": 3 },
+        { "do": "luck", "by": -1, "s": 3600 },
+        { "do": "notice", "text": "The episode goes out with your description. Cops in this district will watch you for a while." }
+      ]
+    },
+    "her_case": {
+      "script": {
+        "podcaster": [{ "do": "say", "line": "case_closed" }, { "do": "emote", "emote": "think", "s": [2, 3] }, { "do": "leave", "pace": "walk" }],
+        "cop": [{ "do": "goto", "to": { "role": "suspect" } }, { "do": "leave", "pace": "walk" }],
+        "suspect": [{ "do": "say", "line": "protest" }, { "do": "leave", "pace": "walk" }],
+        "victim": [{ "do": "emote", "emote": "cheer" }, { "do": "leave", "pace": "walk" }]
+      }
+    }
+  }
+}

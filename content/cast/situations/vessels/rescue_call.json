@@ -1,0 +1,77 @@
+{
+  "id": "vessels:rescue_call",
+  "name": "Rescue call",
+  "about": "When a beast goes for someone on a beach, someone calls Beach Rescue: a helicopter comes in, hovers over the place calling people off the sand, then sets down on clear ground near it. Its pilot hands food and water from its own bag to a player who says they are hurt, thanks one who points out where the beast went (and keeps watch from the air), and flies off after a minute. Started by trouble, never by chance. Struck, the pilot takes off at once.",
+  "roles": [
+    { "role": "pilot", "archetypes": ["cast:rescuer"], "count": [1, 1] }
+  ],
+  "place": { "tags": ["beach", "shore", "plaza"] },
+  "tags": ["tense", "vehicle", "busy"],
+  "needs": ["fly", "speech"],
+  "vehicles": ["core:helicopter_rescue"],
+  "weight": 0,
+  "cooldown": 300,
+  "most": 360,
+  "exchanges": {
+    "aid": {
+      "start": "ask",
+      "nodes": {
+        "ask": {
+          "line": "anyone_hurt",
+          "options": [
+            { "label": "I'm hurt.", "gives": { "core:jerky_prime": 1, "core:waterskin": 1 }, "stock": true, "signal": "helped", "to": "patched" },
+            { "label": "It went that way. Keep watch.", "signal": "pointed" },
+            { "label": "I'm fine." }
+          ]
+        },
+        "patched": {
+          "line": "patched",
+          "options": [{ "label": "Thank you." }]
+        }
+      }
+    }
+  },
+  "start": "search",
+  "beats": {
+    "search": {
+      "script": {
+        "pilot": [
+          { "do": "fly", "to": "place", "hover": [12, 20] },
+          { "do": "say", "line": "loudhailer" },
+          { "do": "fly", "to": "place", "land": true },
+          { "do": "say", "line": "anyone_hurt" },
+          { "do": "wait", "s": [50, 70] }
+        ]
+      },
+      "talk": { "pilot": "aid" },
+      "on": { "picked:helped": "aid", "picked:pointed": "watch", "attacked": "lift_off", "done": "lift_off" },
+      "most": 240
+    },
+    "aid": {
+      "script": {
+        "pilot": [{ "do": "wait", "s": [20, 30] }]
+      },
+      "talk": { "pilot": "aid" },
+      "on": { "attacked": "lift_off", "done": "lift_off" },
+      "most": 60
+    },
+    "watch": {
+      "script": {
+        "pilot": [
+          { "do": "say", "line": "warned" },
+          { "do": "fly", "to": "place", "hover": [20, 30] }
+        ]
+      },
+      "on": { "done": "lift_off" },
+      "most": 120
+    },
+    "lift_off": {
+      "script": {
+        "pilot": [
+          { "do": "say", "line": "bye" },
+          { "do": "leave", "pace": "drive" }
+        ]
+      }
+    }
+  }
+}

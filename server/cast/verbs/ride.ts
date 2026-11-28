@@ -11,6 +11,7 @@ export const ride: Verb<StepOf<"ride">> = {
     if (!db || db.car < 0) return api.advance(b);
     if (!b.begun) {
       b.car = db.car;
+      if (db.craft) b.craft = db.craft;
       b.passenger = true;
       b.begun = true;
     }

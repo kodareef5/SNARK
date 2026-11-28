@@ -129,6 +129,8 @@ export interface Story {
   same?: Record<string, string>;
   /** Woken by the filler to bring a view toward its heads: the one story it may end again when a view holds too many. */
   filled?: boolean;
+  /** Words and numbers kept for this story alone (`set` with `scope: "story"`), read as `story.<name>`. */
+  vars?: Record<string, string | number>;
 }
 
 /** A place: what it is, how many it holds at once, and, for a queue, its line. */
@@ -186,6 +188,8 @@ export interface CastSettings {
   levelHeads: number[];
   /** Bodies walking in one survivor's view at most: past it, a new walk waits. */
   walkersMost: number;
+  /** Cars, boats and helicopters in one survivor's view at most: past it, a new one waits out of sight. */
+  vehiclesMost: number;
   /** The governor's budgets: Cast's milliseconds a tick (median), and the share of a survivor's updates sent late. */
   tickBudgetMs: number;
   lateBudget: number;
@@ -207,6 +211,6 @@ export interface CastSettings {
 }
 
 export const DEFAULT_SETTINGS: CastSettings = {
-  enabled: true, size: 300, activity: 1, spikiness: 0.6, maxBodies: 400, levelHeads: [0, 8, 25, 70, 200], walkersMost: 100, tickBudgetMs: 1.5, lateBudget: 0.05, crowdMax: 200,
+  enabled: true, size: 300, activity: 1, spikiness: 0.6, maxBodies: 400, levelHeads: [0, 8, 25, 70, 200], walkersMost: 100, vehiclesMost: 6, tickBudgetMs: 1.5, lateBudget: 0.05, crowdMax: 200,
   hostility: 2, hostileCooldown: 1200, model: "anthropic/claude-haiku-5.5", callsPerHour: 90, hourlyBatch: 50, prey: true, tonesOff: [],
 };

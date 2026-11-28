@@ -14,7 +14,7 @@ import { TAU } from "../shared/math/scalar.ts";
 import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, SESSION_ALIVE, TEXT_NOTICE } from "../shared/net/protocol.ts";
 import type { Connection } from "../shared/net/transport.ts";
 import { Body, MODE_FLYER, MODE_SWIM, MODE_WALK, STANCE_CROUCH } from "../shared/sim/character.ts";
-import { F_ALIVE, F_GROUNDED } from "../shared/sim/entities.ts";
+import { F_ALIVE, F_GROUNDED, F_PLAYER } from "../shared/sim/entities.ts";
 import type { Seat } from "../shared/sim/seats.ts";
 import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
 import { event } from "./events/bus.ts";
@@ -22,6 +22,7 @@ import type { Client, GameServer } from "./game.ts";
 import { Occupancy, type OccupancyAction, type OccupancyApproval, type OccupancyEffect } from "./occupancy.ts";
 import type { EntityRecord, Records } from "./records.ts";
 import { Seating, type Point } from "./seating.ts";
+import { castBeast } from "./cast/mark.ts";
 import type { Tribes } from "./tribes.ts";
 import type { ServerWorld } from "./world.ts";
 
@@ -159,7 +160,7 @@ export class Riding {
     if (!me || c.state !== SESSION_ALIVE || c.ent < 0 || me.out || c.drive >= 0 || ents.seat[c.ent] !== 0 || this.occupancy.seatOf(c.pid)) return RESULT_DENIED;
     const rec = e >= 0 && (ents.flags[e]! & F_ALIVE) !== 0 ? records.byPid.get(ents.pid[e]!) : undefined;
     if (!rec || rec.keyHash !== null || world.reg.defs[rec.kind]?.type !== "species" || world.reg.vehicle[rec.kind]) return RESULT_INVALID;
-    if (rec.team === 0 || !tribes.may(me, rec.team)) return RESULT_NOT_YOURS;
+    if (rec.team === 0 || !tribes.may(me, rec.team) || castBeast(rec)) return RESULT_NOT_YOURS;
     if (rec.saddle === 0) return RESULT_SHORT;
     if (rec.out || this.ctx.tangled?.(rec) || this.ctx.tangled?.(me)) return RESULT_DENIED;
     if (this.occupancy.pending(c.pid)) return RESULT_BUSY;
@@ -181,6 +182,59 @@ export class Riding {
     // Who is getting on weighs on the mount from the start, as who is getting off does until the end.
     if (result === RESULT_OK) this.ctx.refresh(rec);
     return result;
+  }
+
+  /**
+   * One of the world's people, not a survivor, begins getting on a saddled creature that is nobody's, at its steering
+   * seat unless another is named: Cast's rider, as server/urban.ts seats Cast's driver. Nobody's inputs drive the mount:
+   * its own mind walks it where its rider is sent. A RESULT code.
+   */
+  seatNpc(actor: number, e: number, seat?: string): number {
+    const { world, records } = this.ctx, ents = world.ents;
+    const me = records.byPid.get(ents.pid[actor]!), definition = world.reg.defs[ents.kind[actor]!];
+    if (!me || me.keyHash !== null || (ents.flags[actor]! & F_PLAYER) !== 0 || definition?.type !== "species" || definition.skeleton !== "human") return RESULT_INVALID;
+    if (me.out || me.dead || ents.seat[actor] !== 0 || this.occupancy.seatOf(me.pid) || this.occupancy.pending(me.pid)) return RESULT_BUSY;
+    const rec = e >= 0 && (ents.flags[e]! & F_ALIVE) !== 0 ? records.byPid.get(ents.pid[e]!) : undefined;
+    if (!rec || rec.keyHash !== null || world.reg.defs[rec.kind]?.type !== "species" || world.reg.vehicle[rec.kind]) return RESULT_INVALID;
+    if (rec.team !== 0) return RESULT_NOT_YOURS;
+    if (rec.saddle === 0) return RESULT_SHORT;
+    if (rec.out || this.ctx.tangled?.(rec) || this.ctx.tangled?.(me)) return RESULT_DENIED;
+    if (this.far(actor, e)) return RESULT_FAR;
+    if (!this.register(e)) return RESULT_INVALID;
+    const host = this.hosts.get(rec.pid)!;
+    const chosen = seat === undefined ? host.seats.find((s) => s.driver) : host.seats.find((s) => s.id === seat);
+    if (!chosen || this.occupancy.occupant(rec.pid, chosen.id) !== 0) return RESULT_BUSY;
+    const result = this.begin(me.pid, rec.pid, chosen.id, "enter");
+    if (result === RESULT_OK) this.ctx.refresh(rec);
+    return result;
+  }
+
+  /** One of the world's people gets off the creature it sits on, or stops getting on. A RESULT code. */
+  alightNpc(actor: number): number {
+    const { world, records } = this.ctx, pid = world.ents.pid[actor]!;
+    if ((world.ents.flags[actor]! & F_PLAYER) !== 0 || records.byPid.get(pid)?.keyHash !== null) return RESULT_INVALID;
+    for (const effect of this.occupancy.cancel(pid, world.tick)) this.apply(effect);
+    const place = this.occupancy.seatOf(pid);
+    if (!place || !this.hosts.has(place.host)) return RESULT_INVALID;
+    return this.begin(pid, place.host, place.seat, "exit");
+  }
+
+  /** Whether body `actor` stands near enough to creature `e` to get on it. */
+  reaches(actor: number, e: number): boolean {
+    return !this.far(actor, e);
+  }
+
+  /** The creature entity `actor` sits on now, not getting on or off it; -1 for none. */
+  mountOf(actor: number): number {
+    const pid = this.ctx.world.ents.pid[actor]!, place = this.occupancy.seatOf(pid), host = place ? this.hosts.get(place.host) : undefined;
+    if (!place || !host || this.occupancy.pending(pid) || this.seated(pid, place.host, place.seat) !== actor) return -1;
+    return this.live(place.host, host);
+  }
+
+  /** Whether `actor` is getting on or off a creature now. */
+  boardingNpc(actor: number): boolean {
+    const pid = this.ctx.world.ents.pid[actor]!, action = this.occupancy.pending(pid);
+    return !!action && this.hosts.has(action.host);
   }
 
   /** Gets off whatever creature the session sits on, in SEAT_TICKS, to where it fits; or stops getting on. */
@@ -271,6 +325,13 @@ export class Riding {
         const actor = this.occupancy.occupant(pid, seat.id);
         if (!actor) continue;
         const me = records.byPid.get(actor), c = this.client(actor);
+        // One of the world's people has no session: it stays on while it and its mount are awake and the mount is nobody's.
+        if (!c && me?.keyHash === null) {
+          if (me.out || me.dead || rec.out || rec.team !== 0) this.putOff(actor, false);
+          else if (wet) this.putOff(actor, true);
+          else this.pin(actor, host, seat);
+          continue;
+        }
         const gone = !c || !c.active || c.closed || c.ent < 0 || c.state !== SESSION_ALIVE || (seat.driver === true && c.drive !== e);
         if (!me || me.out || rec.out || gone || !tribes.may(me, rec.team)) this.putOff(actor, false);
         else if (wet) this.putOff(actor, true);
@@ -391,8 +452,9 @@ export class Riding {
     }
     const c = this.client(action.actor);
     if (c && (c.drive >= 0 || c.state !== SESSION_ALIVE || c.closed || ents.seat[ae] !== 0)) return { ok: false, reason: "actor-busy" };
-    // Checked again when it lands: a tribe change, a bola or a saddle taken off meanwhile still refuses it.
-    if (rec.team === 0 || !tribes.may(me, rec.team)) return { ok: false, reason: "not-yours" };
+    // Checked again when it lands: a tribe change, a bola or a saddle taken off meanwhile still refuses it. One of the
+    // world's people rides only what is nobody's.
+    if (!c && me.keyHash === null ? rec.team !== 0 : rec.team === 0 || !tribes.may(me, rec.team)) return { ok: false, reason: "not-yours" };
     if (rec.saddle !== host.saddle || rec.grown !== 0 || this.ctx.tangled?.(rec) || this.ctx.tangled?.(me)) return { ok: false, reason: "not-ready" };
     if (seat.driver && ents.driven[e] !== 0) return { ok: false, reason: "driven" };
     if (this.far(ae, e)) return { ok: false, reason: "too-far" };
@@ -463,6 +525,8 @@ export class Riding {
       if (body < 0) return;
       if (seat.driver && c && !game.take(c, host.entity)) console.error(`creature ${action.host}: validated mounting by ${actor} was refused`);
       ents.setSeat(body, host.entity, slot + 1);
+      // One of the world's people is not stepped while it sits, as at a car's wheel (server/urban.ts).
+      if ((ents.flags[body]! & F_PLAYER) === 0) ents.driven[body] = 3;
       // A seated body is still. The crouch stance gives it the eye and height of one sitting.
       ents.vx[body] = ents.vy[body] = ents.vz[body] = 0;
       ents.stance[body] = STANCE_CROUCH;
@@ -482,6 +546,7 @@ export class Riding {
     if (seat.driver && e >= 0 && ents.mode[e] === MODE_FLYER && !this.stopping) ents.mode[e] = wet ? MODE_SWIM : MODE_WALK;
     if (body >= 0) {
       ents.setSeat(body, -1);
+      if ((ents.flags[body]! & F_PLAYER) === 0 && ents.driven[body] === 3) ents.driven[body] = 0;
       if (action && effect.type === "commit" && effect.landing) {
         ents.setPosition(body, effect.landing.x, effect.landing.y, effect.landing.z);
         ents.stance[body] = this.landed.action === action.id ? this.landed.stance : STANCE_CROUCH;
