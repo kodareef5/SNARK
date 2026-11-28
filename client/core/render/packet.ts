@@ -599,7 +599,7 @@ export const LAMP_AT = SECTION.lamp;
  * where it is drawn without, as a supersampled light target is.
  * fShore: 1 where the frame has a sea and the camera is out of the water, so the lit ground knows its height over the
  * sea from its own and is wet just over it (bank.ts shoreWet), else 0. Its second lane is CONTACT_REACH_AT, its third
- * FAR_LAYER_AT, the last is free.
+ * FAR_LAYER_AT, its last FAR_OLD_AT.
  */
 export const GLASS_AT = SECTION.glass;
 export const SHORE_AT = SECTION.shore;
@@ -607,6 +607,12 @@ export const SHORE_AT = SECTION.shore;
 export const CONTACT_REACH_AT = SECTION.shore + 1;
 /** fShore.z: the layer of the shadow array the far map is looked up in (farshadow.ts), while fFarScale is over 0. */
 export const FAR_LAYER_AT = SECTION.shore + 2;
+/**
+ * fShore.w: how much of the far map before this one still shows, 0 for none. Its sign says which layer holds that map:
+ * the one after fFarLayer where positive, the one before where negative. The two are mixed while a new map comes in, so
+ * far shadows glide where they stepped (farshadow.ts FADE).
+ */
+export const FAR_OLD_AT = SECTION.shore + 3;
 /**
  * fDrops: the supply drops' casts in the sky (supply-sky.ts). Two lanes a streak, four streaks: the unit way to its
  * head from the eye and its strength, then the unit way to where its tail ends and its tier's colour as 0xRRGGBB. Then

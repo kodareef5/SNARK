@@ -184,6 +184,7 @@ export const SHADOW_GLSL = `${ORB_SEES_GLSL}${FIRE_SEES_GLSL}${FIELD_LINE_GLSL}$
 #define fFarScale fLook.w
 #define fFarDepth fSkyAlong.w
 #define fFarLayer fShore.z
+#define fFarOld fShore.w
 #ifdef SHADOW_CASCADES
 uniform highp sampler2DArrayShadow uShadow;
 uniform int uCascades;
@@ -215,7 +216,11 @@ float farShadow(vec3 rel, vec3 normal) {
   vec3 sun = fCast.xyz;
   vec3 p = rel + vec3(normal.x, 0.0, normal.z) * (${g(FAR_OUT)} / fFarScale) + sun * (${g(FAR_LEAD)} / (fFarScale * max(length(sun.xz), ${g(FLAT_LEAST)})));
   vec2 t = p.xz * fFarScale + fFarAt;
-  return shadowTap(t, fFarLayer, vec3(t, fFarDepth - (p.y + ${g(FAR_RISE)}) / ${g(FAR_SPAN)}), vec2(0.0));
+  vec3 at = vec3(t, fFarDepth - (p.y + ${g(FAR_RISE)}) / ${g(FAR_SPAN)});
+  float lit = shadowTap(t, fFarLayer, at, vec2(0.0));
+  // While a new map comes in, the one before it is in the layer beside it: the two are mixed (packet.ts FAR_OLD_AT).
+  if (fFarOld != 0.0) lit = mix(lit, shadowTap(t, fFarLayer + sign(fFarOld), at, vec2(0.0)), abs(fFarOld));
+  return lit;
 }
 #define fNearFrom vec2(fMoon.w, fMoonColor.w)
 #define fNearTo vec2(fSkyBelow.w, fCloudSun.w)
