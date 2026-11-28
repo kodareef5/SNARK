@@ -235,6 +235,8 @@ export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[]
           // A bridge's deck dug under it on its way would leave its ramp standing over the hole.
           const i = at(x, z);
           if ((dug.get(i) ?? Infinity) < level - .4) return false;
+          // A highway's ground is never graded to a way (gradeApproaches): a way it would bury is none.
+          if (ROAD_GROUND.has(surface[i]!) && groundAt(x, z) - level > ROAD_STEP) return false;
           if (heaps.owner[i] !== owner) depth = Math.max(depth, Math.abs(groundAt(x, z) - level));
         }
         if (depth > APPROACH_DEPTH) {
@@ -314,6 +316,8 @@ function clashes(a: Approach, x: number, z: number, level: number): boolean {
 export const STREET_GROUND = new Set<number>([S.STREET, S.HIGHWAY, S.CROSSWALK, S.SIDEWALK]);
 /** A highway's ground, which a way to a door is graded to but never through: a street's it grades as it meets it. */
 const ROAD_GROUND = new Set<number>([S.HIGHWAY]);
+/** How far under a highway's ground it crosses a way may run: a step a survivor climbs (species stepUp). */
+const ROAD_STEP = 0.5;
 
 export function gradeApproaches(site: Site, approaches: readonly Approach[], owner: number, protectedGround?: ReadonlySet<number>, spareStreets = false): void {
   const { height, water, heaps, surface } = site.ground; const { nx, nz, x1, z1 } = site.ground.grid;
