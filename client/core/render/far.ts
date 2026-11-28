@@ -179,7 +179,6 @@ function lowestUnder(hf: Heightfield, i0: number, j0: number, n: number): number
   return low;
 }
 
-
 /**
  * The blocks of a chunk whose corner is (x0, z0), in a tile whose corner is (ox, oz), each cell in the colour `colours`
  * gives its own, as columns of its cells (blocks.ts columnFaces): a chunk's blocks do not depend on its neighbours.

@@ -625,7 +625,7 @@ export class FarCity {
         const into = l >= 0 && this.blends(l) && (drawn & (1 << (l - 1))) !== 0;
         const end = (out ? levels[l]!.to : into ? levels[l - 1]!.to : 0) * cam.zoom;
         const start = end * (1 - this.share);
-        const gone = out && plain > 0 ? Math.min(end, plain) : out ? end : -end;
+        const blended = out && plain > 0 ? Math.min(end, plain) : out ? end : -end;
         // Each chunk in view and the depth ranges its faces are in, a run being chunks alike in those: a box's faces stay
         // within it, and a cell's may lie a cell past it.
         const { cell, tall } = this.forms[f]!;
@@ -655,7 +655,7 @@ export class FarCity {
           const first = h.first[run]!;
           const count = h.first[r - 1]! + h.count[r - 1]! - first;
           if (kept[run] !== 0 && count > 0) {
-            put(h.slot, first, count, ox, oy, oz, kept[run]!, fading === 0 || late[run] === 1 ? plain : gone, near);
+            put(h.slot, first, count, ox, oy, oz, kept[run]!, fading === 0 || late[run] === 1 ? plain : blended, near);
             if (l >= 0) this.drawn[l]! += count / 3;
           }
           run = r;
@@ -1048,8 +1048,8 @@ export class FarCity {
       return g;
     }
     // Cells told since the chunk was last held whole say more; a chunk sent empty has none of its pieces left. A piece's
-    // top is set against them on the map's own ground alone, as the server's is: one standing in for it until its sector
-    // comes may lie lower, and would show a standing piece as gone.
+    // top is set against them only on the map's own ground, which the server baked them on: ground standing in for it
+    // until its sector comes lies otherwise, and would show a standing piece as gone.
     const sent = cells?.chunks.get(chunk);
     if (!held && cells && cells.full[chunk] === 1 && (!sent || this.hf.exact[chunk] === 1)) goneByCells(city, chunk, this.hf, sent?.top ?? new Uint8Array(256), g);
     return g;
