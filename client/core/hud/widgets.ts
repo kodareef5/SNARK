@@ -25,6 +25,7 @@ import { VEHICLE } from "./vehicle.ts";
 import { VITALS } from "./vitals.ts";
 import { VOICE } from "./voice.ts";
 import { band, type HudWidget } from "./widget.ts";
+import { TELEPORT_WIDGET } from "../teleport/part.ts";
 import type { FighterModel } from "./fighter.ts";
 import { askJet, JET_CODE, KEY_FIGHTER, KEY_LOCK_WARNING } from "../jet-load.ts";
 
@@ -51,6 +52,7 @@ export const HUD_WIDGETS: readonly HudWidget<any>[] = [
   STATE,
   FALLEN,
   HOLO_TINT,
+  TELEPORT_WIDGET,
   DOTS,
   SIGHT,
   MARKS,

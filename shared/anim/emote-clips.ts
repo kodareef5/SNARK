@@ -802,6 +802,73 @@ function startled(b: PoseBuilder, p: number): void {
   startle(b, Math.max(0, (p - 0.1) / 0.9));
 }
 
+// --- A teleport's (the upper body; the move is at the lock's eighteenth tick, and each out move holds past it) ---------
+
+/** Up over the first `rise` and held: an out move is still held when the body goes. */
+const brace = (p: number, rise: number): number => ease(p / rise);
+
+function shieldEyes(b: PoseBuilder, p: number): void {
+  ease_(b);
+  const k = brace(p, 0.3);
+  // The head turns from the light and the right forearm comes across the eyes, the elbow high and out.
+  torso(b, -4 * k, 6 * k, 0);
+  head(b, 8 * k, 16 * k, -4 * k);
+  relax(b, 1, 0, 0.12 * k);
+  hand(b, -1, mixV([0.24, 0.9, 0], [-0.04, 1.6, 0.2], k), [0.9, 0.4, 0.2], -70 * k);
+  fist(b, -1, 0.3 * k, 0.2 * k);
+}
+
+function twoFingerSalute(b: PoseBuilder, p: number): void {
+  ease_(b);
+  // To the brow, then flicked out and held there.
+  const up = brace(p, 0.3), out = ease((p - 0.38) / 0.22);
+  torso(b, -3 * up);
+  head(b, -4 * up, -6 * out, 3 * out);
+  relax(b, 1);
+  const brow: V = [0.1, 1.63, 0.12], flicked: V = [0.34, 1.62, 0.3];
+  hand(b, -1, mixV([0.24, 0.9, 0], mixV(brow, flicked, out), up), [1, 0.1, 0], -20 * out);
+  fist(b, -1, 0.45 * up, 0.8 * up);
+}
+
+function lookAtHands(b: PoseBuilder, p: number): void {
+  ease_(b);
+  const k = brace(p, 0.35);
+  // Both palms up before the chest, turning a little, and the head down to watch them.
+  const turn = wave(p, 1.2) * k;
+  torso(b, 8 * k);
+  head(b, 26 * k, 6 * turn);
+  for (const s of [1, -1] as const) hand(b, s, mixV([0.24, 0.9, 0], [0.14, 1.12 + 0.02 * turn * s, 0.32], k), [0.4, -1, -0.2], (150 + 20 * turn * s) * k);
+}
+
+function steady(b: PoseBuilder, p: number): void {
+  ease_(b);
+  // Arms out for balance as it lands, swaying to a stop.
+  const k = env(p, 0.12, 0.5), sway = wave(p, 1.5) * (1 - p);
+  torso(b, 4 * k, 0, 5 * sway);
+  head(b, -4 * k, 0, -4 * sway);
+  for (const s of [1, -1] as const) hand(b, s, mixV([0.24, 0.9, 0], [0.46, 1.02 + 0.05 * sway * s, 0.14], k), [0.5, -0.6, -0.4], -40 * k);
+}
+
+function shakeOff(b: PoseBuilder, p: number): void {
+  ease_(b);
+  // A shiver through the shoulders and a quick shake of the head, dying away.
+  const k = env(p, 0.08, 0.35), die = k * (1 - p);
+  shoulders(b, 9 * Math.abs(wave(p, 3)) * die);
+  torso(b, 2 * k, 6 * wave(p, 3) * die, 3 * wave(p, 3, 0.25) * die);
+  head(b, 6 * k, 20 * wave(p, 4) * die, 4 * wave(p, 4, 0.25) * die);
+  for (const s of [1, -1] as const) relax(b, s, 0.4 * wave(p, 3, s === 1 ? 0 : 0.5) * die, 0.06 * k);
+}
+
+function patChest(b: PoseBuilder, p: number): void {
+  ease_(b);
+  // The right hand comes to the chest and pats it twice; the head dips to check all is there.
+  const k = env(p, 0.2, 0.25), pat = bounce(p, 2) * k;
+  torso(b, 4 * k);
+  head(b, 14 * k);
+  relax(b, 1);
+  hand(b, -1, mixV([0.24, 0.9, 0], [-0.02, 1.3, 0.17 + 0.07 * pat], k), [0.8, -0.4, -0.2], -80 * k);
+}
+
 /** Each emote's clip: frames (30 a second), and how it poses at a phase from 0 to 1. */
 const CLIPS: Record<string, [number, (b: PoseBuilder, p: number) => void]> = {
   wave: [66, waveSmall], wave_big: [72, waveBig], beckon: [60, beckon], point: [54, pointAhead], point_up: [54, pointUp],
@@ -818,6 +885,8 @@ const CLIPS: Record<string, [number, (b: PoseBuilder, p: number) => void]> = {
   kneel: [120, kneel], pushups: [45, pushups], play_dead: [180, playDead], cower: [60, cower], stalk: [90, stalk],
   zombie: [60, zombie], cry: [60, cry], handshake: [84, handshake], high_five: [54, highFive], fist_bump: [54, fistBump],
   hug: [96, hug], chest_bump: [54, chestBump], scare: [60, scare], startled: [60, startled],
+  teleport_out_0: [26, shieldEyes], teleport_out_1: [26, twoFingerSalute], teleport_out_2: [26, lookAtHands],
+  teleport_in_0: [20, steady], teleport_in_1: [22, shakeOff], teleport_in_2: [24, patChest],
 };
 
 let made: readonly Clip[] | null = null;
