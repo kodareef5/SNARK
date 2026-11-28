@@ -66,16 +66,22 @@ function setup(m: ModuleContext, heard: TurretsHeard): void {
   const emptyAt = new Map<number, number>();
   const warnings = (): number[] => rules.list("TurretWarningSeconds").map(Number).filter((n) => n === 0 || n === 2 || n === 4);
   const defaults = (): MountSettings => ({ range: 1, mode: "all", warning: (warnings()[0] ?? 0) as 0 | 2 | 4 });
+  // Pushed only when a value the engine reads changed: any other setting's change costs the turrets nothing.
+  let told = "";
   const tune = (): void => {
     let classes = 0;
     for (const w of rules.list("TurretTargetClasses")) classes |= CLASS_WORDS[w.toLowerCase()] ?? 0;
-    m.mounts.tune({
+    const values = {
       damage: rules.num("TurretDamageMultiplier"), rate: rules.num("TurretFireRateMultiplier"), range: rules.num("TurretRangeMultiplier"),
       ammoPerShot: rules.num("TurretAmmoPerShotMultiplier"), castsPerTick: rules.num("TurretCastsPerTick"), perTarget: rules.num("TurretsPerTarget"),
       intercepts: rules.on("TurretInterceptsRockets"), harmsStructures: rules.on("TurretsHarmStructures"), requirePower: rules.on("TurretsRequirePower"),
       classes, limit: rules.on("bLimitTurretsInRange") ? rules.num("LimitTurretsNum") : 0, limitRange: rules.num("LimitTurretsRange") / ARK_UNITS,
       hardLimit: rules.on("bHardLimitTurretsInRange"), pve: rules.on("serverPVE"),
-    });
+    };
+    const now = JSON.stringify(values);
+    if (now === told) return;
+    told = now;
+    m.mounts.tune(values);
   };
   m.on("server.settings", () => tune());
   m.on("server.start", () => tune());
