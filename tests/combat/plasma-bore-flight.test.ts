@@ -77,7 +77,7 @@ function range({ mine = true, ended = 0, pistol = false, gunDrawn = true, pitch 
 
 for (const mine of [true, false]) for (const pistol of [false, true]) {
   const gun = pistol ? "pistol" : "rifle", view = mine ? "shooter" : "observer";
-  test(`the ${view} sees the ${gun} bolt fly one straight line from the muzzle to its far point`, () => {
+  test(`the ${view} sees the ${gun} bolt fly straight from the muzzle to its far point`, () => {
     const { draw, shots, muzzle, axis, eye, far } = range({ mine, pistol });
     const flash = shots.flashes[0]!;
     expect([flash.x, flash.y, flash.z]).toEqual(muzzle);
@@ -98,7 +98,7 @@ for (const mine of [true, false]) for (const pistol of [false, true]) {
   });
 }
 
-test("a bolt's tail stays on the muzzle while it leaves, then trails the flight of a few frames", () => {
+test("a bolt's tail stays on the muzzle as it leaves, then trails its flight", () => {
   const { draw, muzzle, far, speed, size } = range();
   const trail = (speed * BOLT_TRAIL_MS) / 1000;
   // Fired on a whole tick, the bolt is as far out as its age.
@@ -181,7 +181,7 @@ test("a bolt against a close wall stays on the near side of its contact", () => 
 /** A source kind a turret would bring, and the barrel end its emitter gives. */
 const TURRET = 1;
 
-test("a round of an ammunition another emitter fires leaves from that emitter's muzzle", () => {
+test("a turret's round leaves from the muzzle its emitter gives", () => {
   const barrel = [0, 0, 0], seen: ShotSource[] = [];
   const turret: Emitter = {
     firedFrom: (source, which, out, axis) => {

@@ -173,7 +173,7 @@ test("a rocket told as it leaves flashes its launcher, ahead of the eye", () => 
   expect(seed).toBe(blastSeed(0, 100, 20, 100));
 });
 
-test("a rocket told as it leaves flashes at the muzzle and vent of the launcher that is drawn", () => {
+test("a rocket told as it leaves flashes at the drawn launcher's muzzle and vent", () => {
   const c = client();
   const muzzle = [100.2, 19.8, 100.9], vent = [100.2, 19.8, 100.1], asked: ShotSource[] = [];
   const bodies = {
