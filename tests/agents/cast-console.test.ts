@@ -33,7 +33,7 @@ test("cast play explains a bad scene, choice or count in plain words", () => {
   expect(h.say(ana, "cast play beach vibe=rave")[0]).toBe("vibe is one of lazy, party");
   expect(h.say(ana, "cast play beach mood=sad")[0]).toContain("has no choice mood");
   expect(h.say(ana, "cast play beach 9000")[0]).toContain("not a count from 1 to 400");
-  expect(h.say(ana, "cast play drive_by")[0]).toContain("Drive-by is a placeholder still");
+  expect(h.say(ana, "cast play lost_family")[0]).toContain("Lost tourists is a placeholder still");
   expect(h.say(ana, "cast list beach")[0]).toMatch(/^beach_crowd: Beach crowd, 20 to 200 people/);
 });
 

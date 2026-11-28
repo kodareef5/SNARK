@@ -7,7 +7,7 @@
 // fight with a player below hostility 2) before it changes anything; what fails is dropped and the rules' choice stands.
 // Each answer is written to the decision log.
 
-import type { Scene } from "../../shared/cast/catalogue.ts";
+import { scriptsOf, type Scene } from "../../shared/cast/catalogue.ts";
 import type { Character, Story } from "../../shared/cast/state.ts";
 import { attacksPlayer, type Cast } from "./engine.ts";
 import type { DecisionLog } from "./decide.ts";
@@ -224,7 +224,7 @@ function objects<T>(v: unknown): T[] {
 /** The line keys a scene's people may say: its say steps' and its archetypes' reaction lines. */
 export function lineKeys(sc: Scene): string[] {
   const keys = new Set<string>();
-  for (const steps of Object.values(sc.script)) for (const st of steps) if (st.do === "say") keys.add(st.line);
+  for (const script of scriptsOf(sc)) for (const steps of Object.values(script)) for (const st of steps) if (st.do === "say") keys.add(st.line);
   return [...keys];
 }
 

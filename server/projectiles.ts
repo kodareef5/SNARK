@@ -10,7 +10,7 @@ import { EVENT_BLAST, EVENT_BOLTS, EVENT_ROCKET, EVENT_SHOT, SHOT_HEARD, S_EVENT
 import { MADE_METAL, MADE_STONE, MADE_THATCH, MADE_UNKNOWN, MADE_WOOD, ROCKET_AGE_MOST, ROCKET_IDS, SURFACE_AIR, SURFACE_BODY, SURFACE_BUILT, SURFACE_GROUND, SURFACE_VEHICLE, SURFACE_WATER, writeBlast, writeRocket } from "../shared/net/rockets.ts";
 import { Rng } from "../shared/rng.ts";
 import { aimSeed, aimShot, scopeFitted, shotAim, shotDir, zeroUnits } from "../shared/sim/aim.ts";
-import { Body } from "../shared/sim/character.ts";
+import { BTN_SECONDARY, Body } from "../shared/sim/character.ts";
 import { shotRays } from "../shared/content/registry.ts";
 import { falloff } from "../shared/sim/damage.ts";
 import { FISTS } from "../shared/sim/weapon.ts";
@@ -27,6 +27,13 @@ import type { EntityRecord, Records } from "./records.ts";
 import type { ServerWorld } from "./world.ts";
 import { event, type Bus } from "./events/bus.ts";
 import type { SkyTarget } from "./sky.ts";
+
+/** Who fired a round, as its messages name it: a client, or a body no client runs (one of Cast's people, id -1, no name). */
+interface Shooter {
+  readonly ent: number;
+  readonly id: number;
+  readonly name: string | null;
+}
 
 /** One more than this in flight and the oldest is dropped. */
 export const MAX_FLYING = 4096;
@@ -229,7 +236,7 @@ export class Projectiles {
 
   /** Told of every shot (where it left, who fired it, whether silenced) and every blast (where, and the survivor whose
    * it was), whatever it hits or misses: what the people about hear (server/cast/host.ts). */
-  readonly heard: ((kind: "shot" | "blast", x: number, z: number, by: string | null, silenced: boolean) => void)[] = [];
+  readonly heard: ((kind: "shot" | "blast", x: number, z: number, by: string | null, silenced: boolean, from?: number) => void)[] = [];
 
   constructor(ctx: ProjectilesContext, seed: number) {
     this.ctx = ctx;
@@ -319,6 +326,49 @@ export class Projectiles {
     else this.flight(c, rec, weapon, quality, ammo, draw, ox, oy, oz, d, view);
   }
 
+  /** The body of the shot `fireFrom` makes: no client, so every client near is told of it. */
+  private readonly npc = { ent: -1, id: -1, name: null as string | null };
+
+  /**
+   * Fires one round of `ammo` from `weapon` held by body `e`, which no client runs (one of Cast's people), from its eye
+   * along the look (yaw, pitch in wire units, fractions allowed), through the weapon's cone as an aimed shot. It is judged
+   * now: there is no view to rewind to. The rounds, hits and messages are a survivor's shot's.
+   */
+  fireFrom(e: number, rec: EntityRecord, weapon: number, quality: number, ammo: number, yaw: number, pitch: number): void {
+    const { world, combat } = this.ctx;
+    const reg = world.reg;
+    if (e < 0 || ammo === 0) return;
+    const d = this.dir;
+    const rays = shotRays(reg, weapon, ammo);
+    const b = this.body;
+    world.ents.loadBody(e, b);
+    const handle = world.ents.handleOf(e);
+    aimShot(b, BTN_SECONDARY, reg.weapon[weapon] ?? FISTS, reg.tamedMove[b.kind]!, yaw, pitch, false, handle, world.tick);
+    if (rays > 1) {
+      shotAim.yaw = Math.fround(shotAim.yaw);
+      shotAim.pitch = Math.fround(shotAim.pitch);
+      shotAim.cone = Math.fround(shotAim.cone);
+    }
+    this.shotSeed = aimSeed(handle, world.tick);
+    shotDir(this.shotSeed, 0, shotAim.yaw, shotAim.pitch, shotAim.cone, d);
+    combat.eye(e, this.eyeAt);
+    const ox = this.eyeAt[0]!, oy = this.eyeAt[1]!, oz = this.eyeAt[2]!;
+    const npc = this.npc;
+    npc.ent = e;
+    this.fired++;
+    if (reg.ammoLight[ammo]! > 0) {
+      this.flare(ammo, 1, ox, oy, oz, d);
+      return;
+    }
+    this.lastShot.rays = rays;
+    this.lastShot.hits = 0;
+    this.silencedShot = this.silenced(rec);
+    const now = world.tick;
+    if (rays > 1) this.pellets(npc, rec, weapon, quality, ammo, rays, ox, oy, oz, now);
+    else if (reg.ammoSpeed[ammo]! <= 0) this.ray(npc, rec, weapon, quality, ammo, ox, oy, oz, d, now);
+    else this.flight(npc, rec, weapon, quality, ammo, 1, ox, oy, oz, d, now);
+  }
+
   /**
    * Whether the weapon in `rec`'s hand has a silencer, which needs no switching on: others are told the shot is silenced and
    * draw no flash, and a survivor it hits is not shown its side. Creatures still hear it (Silencer Attachment), and it is
@@ -372,7 +422,7 @@ export class Projectiles {
    * tick and landed alone, as one round of one ray is. The shot is told once, by its aim, cone and seed in place of where it
    * ended, and each client lays the same rays (client/core/shots.ts). One shell and one use were spent for all of them.
    */
-  private pellets(c: Client, rec: EntityRecord, weapon: number, quality: number, ammo: number, rays: number, ox: number, oy: number, oz: number, view: number): void {
+  private pellets(c: Shooter, rec: EntityRecord, weapon: number, quality: number, ammo: number, rays: number, ox: number, oy: number, oz: number, view: number): void {
     const d = this.dir;
     const { yaw, pitch, cone } = shotAim;
     const seed = this.shotSeed;
@@ -385,7 +435,7 @@ export class Projectiles {
   }
 
   /** A round with no speed is not flown. It is one piece along `d` from the origin, tested at the shooter's view tick. */
-  private ray(c: Client, rec: EntityRecord, weapon: number, quality: number, ammo: number, ox: number, oy: number, oz: number, d: readonly number[], view: number): void {
+  private ray(c: Shooter, rec: EntityRecord, weapon: number, quality: number, ammo: number, ox: number, oy: number, oz: number, d: readonly number[], view: number): void {
     const a = this.cast(c.ent, ox, oy, oz, d, view);
     this.tell(c, ox, oy, oz, ammo, false, a.x, a.y, a.z, 0, 1, 0, this.silencedShot);
     this.strike(rec, weapon, quality, ammo, ox, oy, oz);
@@ -482,7 +532,7 @@ export class Projectiles {
   }
 
   /** A round that flies leaves along `d`, and is flown from the view tick up to now before it joins the others. */
-  private flight(c: Client, rec: EntityRecord, weapon: number, quality: number, ammo: number, draw: number, ox: number, oy: number, oz: number, d: readonly number[], view: number): void {
+  private flight(c: Shooter, rec: EntityRecord, weapon: number, quality: number, ammo: number, draw: number, ox: number, oy: number, oz: number, d: readonly number[], view: number): void {
     const silenced = this.silencedShot;
     const world = this.ctx.world;
     const reg = world.reg;
@@ -559,8 +609,8 @@ export class Projectiles {
   }
 
   /** Tells a numbered round, `back` ticks after it left `c` along `d`, to all within hearing of its start and to `c` as its own: a thrower as any other. */
-  private tellRocket(c: Client, f: Flying, d: readonly number[], back: number): void {
-    for (const l of this.heard) l("shot", f.ox, f.oz, c.name, f.silenced);
+  private tellRocket(c: Shooter, f: Flying, d: readonly number[], back: number): void {
+    for (const l of this.heard) l("shot", f.ox, f.oz, c.name, f.silenced, c.ent);
     const { world, game } = this.ctx;
     const ents = world.ents;
     if (game.clients.length > this.toldWide) this.widen(game.clients.length);
@@ -665,8 +715,8 @@ export class Projectiles {
   }
 
   /** Keeps a round that left `c`'s body along the unit way `d` at `speed`, of its ammunition's `full`, to be told when the step ends. */
-  private keep(c: Client, ox: number, oy: number, oz: number, d: readonly number[], ammo: number, back: number, flags: number, ended: number, speed: number, full: number): void {
-    for (const l of this.heard) l("shot", ox, oz, c.name, (flags & BOLT_SILENCED) !== 0);
+  private keep(c: Shooter, ox: number, oy: number, oz: number, d: readonly number[], ammo: number, back: number, flags: number, ended: number, speed: number, full: number): void {
+    for (const l of this.heard) l("shot", ox, oz, c.name, (flags & BOLT_SILENCED) !== 0, c.ent);
     if (this.toldCount >= TOLD_MOST) this.tellKept();
     const n = this.toldCount++;
     const t = this.told;
@@ -1227,8 +1277,8 @@ export class Projectiles {
    * planning/reference/weapons-plan.md) sends its aim and cone as `a`, `b`, `c`, and its `seed`. `silenced` is its weapon's
    * silencer (W7): others draw no flash.
    */
-  private tell(shooter: Client, ox: number, oy: number, oz: number, ammo: number, flies: boolean, a: number, b: number, c: number, back: number, rays = 1, seed = 0, silenced = false): void {
-    for (const l of this.heard) l("shot", ox, oz, shooter.name, silenced);
+  private tell(shooter: Shooter, ox: number, oy: number, oz: number, ammo: number, flies: boolean, a: number, b: number, c: number, back: number, rays = 1, seed = 0, silenced = false): void {
+    for (const l of this.heard) l("shot", ox, oz, shooter.name, silenced, shooter.ent);
     const game = this.ctx.game;
     const ents = this.ctx.world.ents;
     for (const other of game.clients) {

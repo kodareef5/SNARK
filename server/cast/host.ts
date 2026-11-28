@@ -5,13 +5,16 @@
 import { DecisionLog } from "./decide.ts";
 import { Cast } from "./engine.ts";
 import type { PlayerView } from "./intent.ts";
+import { knownOf, readLibrary, SITUATIONS_DIR } from "./library.ts";
+import { RecordSurvivors } from "./survivors.ts";
 import { ModelGate, openRouter, type Ask } from "./model.ts";
 import { Planner } from "./planner.ts";
 import { castBody, type CastStore } from "./people.ts";
-import { CastStage, type CastBodies, type IncidentKind, type StagePlayer } from "./stage.ts";
+import { CastStage, type CastBodies, type CastGun, type IncidentKind, type StagePlayer } from "./stage.ts";
 import type { CarState } from "./drive.ts";
 import type { CastPlace, CastWorld, Mover } from "./world.ts";
 import type { Chat } from "../chat.ts";
+import type { Combat } from "../combat.ts";
 import type { Creatures } from "../creatures.ts";
 import type { Emotes } from "../emote.ts";
 import { EMOTE_PLAY, EMOTE_STOP } from "../emote.ts";
@@ -27,7 +30,7 @@ import type { EntityRecord } from "../records.ts";
 import { worldHour, type ServerWorld } from "../world.ts";
 import { GOAL_NONE, TEMPER_DEFENDS } from "../behavior.ts";
 import { CAST_CATALOGUE } from "../../content/cast/index.ts";
-import type { Archetype, Capability } from "../../shared/cast/catalogue.ts";
+import type { Archetype, Capability, Scene, Signal } from "../../shared/cast/catalogue.ts";
 import type { CastSettings, Character } from "../../shared/cast/state.ts";
 import { DEFAULT_SETTINGS } from "../../shared/cast/state.ts";
 import { EMOTES, EMOTE_NUMBER } from "../../shared/anim/emotes.ts";
@@ -39,19 +42,21 @@ import type { Bodies, Revision, RevisedKind } from "../../shared/people/doc.ts";
 import { W_GUN } from "../../shared/sim/weapon.ts";
 import { isWheelVehicle } from "../../shared/sim/vehicle.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
-import { HIT_STRUCTURE, HIT_TERRAIN, castWorld, rayHit } from "../../shared/world/ray.ts";
+import { HIT_NONE, HIT_STRUCTURE, HIT_TERRAIN, castWorld, rayHit } from "../../shared/world/ray.ts";
 import { vehicleSurfaceAt } from "../../shared/world/vehicle-surface.ts";
 
 /** The rec.extra component a Cast body carries: the id of the person it is (server/persist/codec.ts lists it). */
 export const COMP_CAST = 90;
 /** What the engine can do in this build: a scene needing more waits (driving and weapons come in their phases). */
-export const CAST_CAN: readonly Capability[] = ["walk", "emote", "speech", "queue", "drive", "weapon"];
+export const CAST_CAN: readonly Capability[] = ["walk", "emote", "speech", "queue", "drive", "weapon", "shoot"];
 /** Seconds a survivor's local line is kept for the planner. */
 const SAID_KEPT_S = 120;
 /** Metres above and below the ground a wheel's ray is looked along for a road piece. */
 const SURFACE_REACH = 1;
 /** Metres from a survivor's own building it counts as home, where no scene starts a fight with it. */
 const HOME_M = 60;
+/** Bodies wild hunters may take as prey at once, and the ticks between fillings of that set. */
+const QUARRY_MOST = 96, QUARRY_EVERY = 15;
 
 export interface CastHostContext {
   world: ServerWorld;
@@ -63,6 +68,8 @@ export interface CastHostContext {
   items: Items;
   urban: Urban;
   bus: Bus;
+  /** The eye of a body and the ammunition its weapon loads (server/combat.ts). */
+  combat: Pick<Combat, "eye" | "ammoFor">;
   /** Puts a record's held item and worn pieces on its body (the host's refreshBody). */
   refresh: (rec: EntityRecord) => void;
   /** Parks a vehicle of a species at (x, z) facing yaw (radians), nobody's; its entity, or -1 (the host's own). */
@@ -101,6 +108,11 @@ export class CastHost {
   private readonly moverPool: Mover[] = [];
   /** The store as Cast reads it, or null. */
   readonly store: CastStore | null;
+  /** The survivors' memory of Cast, on their records, and the outcomes it gives them. */
+  readonly survivors: RecordSurvivors;
+  /** The situations library loaded now, and the folder it is read from. */
+  situations: readonly Scene[] = [];
+  situationsDir = SITUATIONS_DIR;
 
   constructor(ctx: CastHostContext) {
     this.ctx = ctx;
@@ -115,6 +127,10 @@ export class CastHost {
     this.cast = new Cast(this.worldView(), CAST_CATALOGUE, ctx.seed, CAST_CAN, this.settingsNow());
     this.stage = new CastStage(this.cast, this.bodyView(), ctx.seed ^ 0x2545f491);
     this.cast.stage = this.stage;
+    this.survivors = new RecordSurvivors({ world: ctx.world, game: ctx.game, records: ctx.records, items: ctx.items });
+    this.cast.survivors = this.survivors;
+    const faults = this.reload();
+    if (faults.length) console.warn(`cast: the situations library was not loaded:\n${faults.join("\n")}`);
     this.cast.personName = (id) => this.store?.latest("person", id)?.body.name ?? null;
     // People hear what is said near them, as anyone standing there would: local chat only, never a tribe's or global, and
     // nothing while Cast is off. A line is kept two minutes at most for the planner's read of the speaker.
@@ -140,12 +156,12 @@ export class CastHost {
     // Shots and blasts come from what is heard (heard(), every one, hit or miss); a blow, an arrow or fire from the hurt.
     const KIND: Record<string, IncidentKind> = { pierce: "fight", melee: "fight", fire: "fight" };
     ctx.bus.on("cast", "damaged", (e) => {
-      const d = e.data as { target: string; victim: number; byPid: number; type: string; killed: boolean };
+      const d = e.data as { target: string; victim: number; byPid: number; type: string; killed: boolean; taken?: number };
       if (d.target !== "body" || !this.cast.settings.enabled) return;
       const victim = ctx.records.byPid.get(d.victim), attacker = d.byPid ? ctx.records.byPid.get(d.byPid) : undefined;
       const by = nameOf(d.byPid);
       const ours = (r: EntityRecord | undefined) => !!r && (r.extra.has(COMP_CAST) || r.keyHash !== null);
-      if (victim?.extra.has(COMP_CAST)) this.stage.attacked(d.victim, attacker?.keyHash !== null ? by : null, this.livePlayers());
+      if (victim?.extra.has(COMP_CAST)) this.stage.attacked(d.victim, attacker?.keyHash !== null ? by : null, this.livePlayers(), d.taken !== 0, d.killed, attacker && attacker.keyHash === null ? attacker.pid : -1);
       if (!ours(victim) && !ours(attacker)) return;
       const at = ctx.records.entOf.get(d.victim);
       if (at === undefined) return;
@@ -160,7 +176,28 @@ export class CastHost {
       const name = nameOf((e.data as { pid: number }).pid);
       if (name) this.cast.rose(name, ctx.world.tick);
     });
+    // A wild hunter going for one of Cast's people is trouble before its first bite: those near scream and run.
+    ctx.creatures.mind.onHunt = (hunter, prey) => {
+      const ents = ctx.world.ents;
+      if (this.cast.settings.enabled) this.stage.incident(ents.x[prey]!, ents.z[prey]!, "beast", null, null, { n: 0 }, ents.pid[hunter]!);
+    };
     this.sweep();
+  }
+
+  /** Fires a round from a body no client runs (Projectiles.fireFrom): wired by the server once its projectiles exist. */
+  shots: ((e: number, rec: EntityRecord, weapon: number, quality: number, ammo: number, yaw: number, pitch: number) => void) | null = null;
+
+  /** Fills the hunters' quarry: Cast's awake people on their feet, the first QUARRY_MOST of them; none while CastPrey is off. */
+  private quarry(): void {
+    const { world, records, creatures } = this.ctx, ents = world.ents, q = creatures.mind.quarry;
+    q.clear();
+    if (!this.cast.settings.prey || !this.cast.settings.enabled) return;
+    for (const pid of this.stage.pids()) {
+      const e = records.entOf.get(pid);
+      if (e === undefined || (ents.flags[e]! & (F_ALIVE | F_AWAKE)) !== (F_ALIVE | F_AWAKE) || ents.seat[e] !== 0) continue;
+      q.add(e);
+      if (q.size >= QUARRY_MOST) return;
+    }
   }
 
   /** Bodies a save kept of a run before: Cast's stories begin again, so its old bodies go (none is ever kept twice). */
@@ -183,14 +220,34 @@ export class CastHost {
    * A shot or a blast, hit or miss: a gun's shot is a gunshot to everyone within hearing, a silenced one or a bow's only
    * trouble to those who see it close, a blast an explosion.
    */
-  heard(kind: "shot" | "blast", x: number, z: number, by: string | null, silenced: boolean): void {
+  heard(kind: "shot" | "blast", x: number, z: number, by: string | null, silenced: boolean, from = -1): void {
     if (!this.cast.settings.enabled) return;
     if (kind === "blast") return this.stage.incident(x, z, "explosion", by);
     const { game, world } = this.ctx;
     const c = by ? game.clients.find((q) => q?.active && q.name === by) : undefined;
-    const held = c && c.ent >= 0 ? world.ents.gears.get(c.ent)?.[GEAR_HELD] ?? 0 : 0;
+    const e = c ? c.ent : from;
+    const held = e >= 0 ? world.ents.gears.get(e)?.[GEAR_HELD] ?? 0 : 0;
     const gun = world.reg.weapon[held]?.kind === W_GUN;
-    this.stage.incident(x, z, gun && !silenced ? "gunshot" : "fight", by);
+    // One of Cast's own who fired: its story's people take no fright at it, and others may fight back at it.
+    const pid = !c && e >= 0 ? world.ents.pid[e]! : -1, story = pid >= 0 ? this.stage.storyOf(pid) : null;
+    this.stage.incident(x, z, gun && !silenced ? "gunshot" : "fight", by, story, { n: 0 }, story !== null ? pid : -1);
+  }
+
+  /**
+   * Reads the situations library again: its faults, each naming its file. A library with any fault is not taken, and
+   * the one loaded before stays (none at start).
+   */
+  reload(): string[] {
+    const lib = readLibrary(this.situationsDir, CAST_CATALOGUE, knownOf(this.ctx.world.reg));
+    if (lib.faults.length) return lib.faults;
+    this.situations = lib.scenes;
+    this.cast.library(lib.scenes);
+    return [];
+  }
+
+  /** Something happened in a story from outside the stage (a player picked an answer: `picked:<option>`). */
+  signal(storyId: string, signal: Signal, player: string | null = null): boolean {
+    return this.stage.signal(storyId, signal, player);
   }
 
   /** Kept in the world's save beside its records, a minute at a time (server/persist: a sidecar). */
@@ -203,6 +260,7 @@ export class CastHost {
       enabled: r.on("CastEnabled"), size: r.num("CastSize"), activity: r.num("CastActivity"), spikiness: r.num("CastSpikiness"),
       maxBodies: r.num("CastMaxBodies"), maxPerPlayer: r.num("CastMaxPerPlayer"), crowdMax: r.num("CastCrowdMax"), hostility: r.num("CastHostility"),
       hostileCooldown: r.num("CastHostileCooldown"), model: r.text("CastModel"), callsPerHour: r.num("CastCallsPerHour"), hourlyBatch: r.num("CastHourlyBatch"),
+      prey: r.on("CastPrey"),
     } : {};
     return { ...DEFAULT_SETTINGS, ...fromRules, ...this.ctx.settings };
   }
@@ -257,6 +315,7 @@ export class CastHost {
       // The decisions made since the last look go to the disk, which the tick does not wait for.
       void this.log.flush();
     }
+    if (this.ctx.world.tick % QUARRY_EVERY === 0) this.quarry();
     if (!this.cast.settings.enabled) {
       // Turned off: the people still about walk off where no one sees, then nothing more happens.
       if (this.stage.count) this.stage.step(this.livePlayers());
@@ -407,7 +466,64 @@ export class CastHost {
   private bodyView(): CastBodies {
     const { world, records, creatures, emotes, chat, items } = this.ctx, ents = world.ents, reg = world.reg, mind = creatures.mind;
     const ent = (pid: number): number => records.entOf.get(pid) ?? -1;
+    const combat = this.ctx.combat, eye = new Float64Array(3);
+    /** The slot of the gun in its hand, or -1. */
+    const gunSlot = (rec: EntityRecord): number => {
+      const inv = items.inv(rec), s = inv.hotbar >= 0 && rec.held >= 0 ? inv.hotbar + rec.held : -1;
+      return s >= 0 && reg.weapon[inv.item[s]!]?.kind === W_GUN ? s : -1;
+    };
+    /** Loads the gun in its hand from what it carries: the seconds a reload takes, or 0 for nothing loaded. */
+    const loadGun = (rec: EntityRecord): number => {
+      const slot = gunSlot(rec), inv = items.inv(rec), params = slot >= 0 ? reg.weapon[inv.item[slot]!] : undefined;
+      const ammo = slot >= 0 ? combat.ammoFor(rec, slot) : 0, had = slot >= 0 ? inv.loaded[slot]! : 0;
+      if (!params || ammo === 0 || items.load(rec, slot, ammo, params.clip) <= had) return 0;
+      const e = ent(rec.pid);
+      if (e >= 0) ents.rounds[e] = inv.loaded[slot]!;
+      return params.reloadTicks / TICK_RATE;
+    };
+    const mark = (e: number) => ({ x: ents.x[e]!, y: ents.y[e]! + reg.bodyHeight[ents.kind[e]!]! * 0.6, z: ents.z[e]!, speed: Math.hypot(ents.vx[e]!, ents.vz[e]!) });
+    const gun: CastGun = {
+      held: (pid) => {
+        const rec = records.byPid.get(pid), slot = rec ? gunSlot(rec) : -1;
+        if (!rec || slot < 0) return null;
+        const inv = items.inv(rec), ammo = combat.ammoFor(rec, slot);
+        return { loaded: inv.loaded[slot]!, carried: ammo !== 0 ? inv.total(ammo) : 0, interval: (reg.weapon[inv.item[slot]!]?.swingTicks ?? 15) / TICK_RATE };
+      },
+      reload: (pid) => {
+        const rec = records.byPid.get(pid);
+        return rec ? loadGun(rec) : 0;
+      },
+      fire: (pid, x, y, z, yawOff, pitchOff) => {
+        const rec = records.byPid.get(pid), e = ent(pid), slot = rec ? gunSlot(rec) : -1;
+        if (!rec || e < 0 || slot < 0 || !this.shots || !items.spend(rec, slot)) return false;
+        const inv = items.inv(rec), weapon = inv.item[slot]!;
+        if (reg.uses[weapon]! > 0) items.wear(rec, slot, 1);
+        ents.rounds[e] = inv.loaded[slot]!;
+        combat.eye(e, eye);
+        const dx = x - eye[0]!, dy = y - eye[1]!, dz = z - eye[2]!;
+        const turn = 65536 / (Math.PI * 2), degree = 65536 / 360;
+        this.shots(e, rec, weapon, inv.quality[slot]!, inv.ammo[slot]!, Math.atan2(dx, dz) * turn + yawOff * degree, Math.atan2(dy, Math.hypot(dx, dz)) * turn + pitchOff * degree);
+        return true;
+      },
+      sees: (pid, x, y, z) => {
+        const e = ent(pid);
+        if (e < 0) return false;
+        combat.eye(e, eye);
+        const dx = x - eye[0]!, dy = y - eye[1]!, dz = z - eye[2]!, far = Math.hypot(dx, dy, dz);
+        return far < 1e-3 || castWorld(world, eye[0]!, eye[1]!, eye[2]!, dx / far, dy / far, dz / far, far) === HIT_NONE || rayHit.t >= far - 0.5;
+      },
+      mark: (foe) => {
+        if ("x" in foe) return { x: foe.x, y: groundUnder(world.hf, foe.x, foe.z, 0.3) + 1.2, z: foe.z, speed: 0 };
+        let e = -1;
+        if ("pid" in foe) e = ent(foe.pid);
+        else for (const c of this.ctx.game.clients) if (c?.active && !c.closed && c.name === foe.player && c.ent >= 0) e = c.ent;
+        if (e < 0 || (ents.flags[e]! & F_ALIVE) === 0) return null;
+        if ("pid" in foe && records.byPid.get(foe.pid)?.dead) return null;
+        return mark(e);
+      },
+    };
     return {
+      gun,
       spawn: (c: Character, a: Archetype, x: number, z: number, yaw: number): number => {
         // Not inside a parked car or another body.
         if (!this.ctx.urban.roomFor(this.kind, x, z)) return -1;
@@ -576,6 +692,8 @@ export class CastHost {
         for (let k = 0; want >= 0 && k < inv.cap - inv.hotbar && inv.hotbar + k < inv.armor; k++) if (inv.item[inv.hotbar + k] === want) slot = k;
         rec.held = slot;
         records.dirty.add(pid);
+        // A gun is drawn loaded, from what it carries.
+        if (slot >= 0 && reg.weapon[want]?.kind === W_GUN && inv.loaded[inv.hotbar + slot] === 0) loadGun(rec);
         this.ctx.refresh(rec);
       },
       attack: (pid, target) => {

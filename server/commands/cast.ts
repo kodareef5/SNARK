@@ -16,13 +16,14 @@ const AHEAD_M = 20, LOOK_M = 200;
 /** People an admin may ask for in one scene. */
 const MOST = 400;
 
-const USAGE = "[on | off | play <scene> [count] [choice=option ...] [now] | who | end | clear [metres] | list [word]]";
+const USAGE = "[on | off | play <scene> [count] [choice=option ...] [now] | who | end | clear [metres] | list [word] | reload]";
 const HELP = [
   "The city's people. Alone, one line: on or off, how many are out and allowed, how many are near you and walking, what Cast costs a tick, and the share of your updates sent late for want of room.",
   "on and off turn it on or off.",
   "play plays a scene where you look: its people walk in from out of sight, or with now they are there at once. A count sets how many play its biggest role; choice=option holds a choice for all of them (vibe=party).",
   "who tells of the person you look at. end ends that person's scene, or the last one you played. clear ends every scene within metres of you (80).",
   "list names the scenes, or those with a word in them.",
+  "reload reads the situations in content/cast/situations again; one with a fault is told and the old ones stay.",
 ].join(" ");
 
 export function castCommands(): ConsoleCommand[] {
@@ -41,6 +42,7 @@ export function castCommands(): ConsoleCommand[] {
       if (verb === "end") return end(ctx);
       if (verb === "clear") return clear(ctx, args[1]);
       if (verb === "list") return list(ctx.host, args[1]);
+      if (verb === "reload") return reload(ctx.host);
       return `cast ${USAGE}`;
     },
   }];
@@ -169,6 +171,15 @@ function clear(ctx: CommandContext, word: string | undefined): string {
   }
   if (n) host.cast.saved.dirty = true;
   return n ? `ended ${n} scene${n === 1 ? "" : "s"} within ${r} m: their people walk off` : `no scene is playing within ${r} m`;
+}
+
+function reload(host: Host): string {
+  const faults = host.cast.reload();
+  const n = host.cast.situations.length;
+  const kept = `${n} situation${n === 1 ? "" : "s"}`;
+  if (faults.length) return [`the situations library has ${faults.length} fault${faults.length === 1 ? "" : "s"}; the ${kept} loaded before stay`, ...faults].join("\n");
+  host.cast.saved.dirty = true;
+  return `${kept} loaded`;
 }
 
 function list(host: Host, word: string | undefined): string {

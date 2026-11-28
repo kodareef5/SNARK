@@ -1,7 +1,7 @@
-// The pilots as a player sees them, in the built client: a development world of a wood on flat ground, a headless
-// Chrome that joins it as an admin, and for each act an admin's cheat, a film of frames with the view kept on what
-// flies, and the path it took as the server had it. Nothing is judged here but that the act began and the thing moved:
-// the lab counts; this is for looking.
+// The pilots as a player sees them, in the built client: a development world of flat ground with stone pylons stood
+// in the suit's slalom, a headless Chrome that joins it as an admin, and for each act an admin's cheat, a film of
+// frames with the view kept on what flies, and the path it took as the server had it. Nothing is judged here but that
+// the act began and the thing moved: the lab counts; this is for looking.
 //
 //   bun tools/flight/trip.ts --dist <built client> [--out var/flight/trip] [--acts slalom,flee,land,glider,skate,heli]
 //                            [--canvas 1280x720@1] [--tier high]
@@ -18,8 +18,9 @@ import { rowOf } from "../../server/settings/catalog.ts";
 import { Rules } from "../../server/settings/rules.ts";
 import { F_ALIVE } from "../../shared/sim/entities.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
+import { wallX, wallZ } from "../../tests/fixtures/decide-scenes.ts";
+import { flatMap } from "../../tests/fixtures/map.ts";
 import { CHROME_FLAGS, findChrome } from "../chrome.ts";
-import { wood } from "../decide/world.ts";
 import { devtools } from "../map/trip.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
@@ -39,13 +40,15 @@ mkdirSync(out, { recursive: true });
 /** An act: the cheat that starts it, how long it is watched, and the cheat that ends it. */
 interface Act { say: string[]; seconds: number; end: string[]; pitch: number }
 const ACTS: Record<string, Act> = {
-  slalom: { say: ["flyer slalom 4"], seconds: 22, end: [], pitch: -0.05 },
+  slalom: { say: ["flyer slalom 4"], seconds: 30, end: [], pitch: -0.05 },
   flee: { say: ["flyer flee"], seconds: 8, end: [], pitch: 0 },
-  land: { say: ["flyer here", "flyer land"], seconds: 10, end: ["flyer clear"], pitch: 0 },
-  glider: { say: ["glider 60"], seconds: 16, end: [], pitch: -0.2 },
-  skate: { say: ["skate show"], seconds: 18, end: ["skate stop"], pitch: -0.25 },
-  heli: { say: ["helislalom 6 60"], seconds: 26, end: ["helistop"], pitch: 0.05 },
+  land: { say: ["flyer here", "flyer land"], seconds: 10, end: ["flyer clear"], pitch: -0.1 },
+  glider: { say: ["glider 60"], seconds: 16, end: [], pitch: -0.06 },
+  skate: { say: ["skate", "skate show"], seconds: 20, end: ["skate stop"], pitch: -0.05 },
+  heli: { say: ["helislalom 4 40"], seconds: 30, end: ["helistop"], pitch: -0.03 },
 };
+/** The slalom the cheat lays for four gates a side, looking north from the world's middle: its middle and half its length and width. */
+const OVAL = { x: 256, z: 256 + 8 + 6 * 4 + 6, along: 8 + 6 * 4, across: 4 + 2.5 * 4 };
 const wanted = value("--acts", Object.keys(ACTS).join(",")).split(",").filter((a) => a in ACTS);
 
 const results: [string, boolean][] = [];
@@ -54,14 +57,25 @@ const hold = (what: string, ok: boolean, detail = ""): void => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${what}${detail ? `: ${detail}` : ""}`);
 };
 
-const map = join(out, "wood.snmap");
-writeFileSync(map, writeMap(wood(8, 24)));
+const map = join(out, "flat.snmap");
+writeFileSync(map, writeMap(flatMap(8)));
 const config = new Rules();
 const refused = config.set(rowOf("NoDinos", true)!, "True", "command line");
 if (refused !== "") throw new Error(refused);
 const scratch = mkdtempSync(join(ROOT, "var/flight/trip-"));
 const server = startServer({ dev: true, hostname: "127.0.0.1", port: 0, clientDir: dist, config, map, dbPath: join(scratch, "world.db"), noBackups: true });
 const host = server.host, ents = host.world.ents;
+// A pylon between each pair of the slalom's gates, across the way from one to the next, so the weaving has something to weave round.
+{
+  const w = { host, world: host.world, tick: () => {} };
+  for (let i = 0; i < 8; i++) {
+    const t = Math.PI + ((i + 0.5) / 8) * 2 * Math.PI, u = Math.cos(t) * OVAL.along * 0.85, v = Math.sin(t) * OVAL.across * 0.85;
+    const x = OVAL.x + v, z = OVAL.z + u;
+    // The way runs along the oval: where that is mostly north or south the pylon lies east to west, else north to south.
+    if (Math.abs(Math.sin(t)) * OVAL.along > Math.abs(Math.cos(t)) * OVAL.across) wallX(w, x - 1.5, x + 1.5, z);
+    else wallZ(w, x, z - 1.5, z + 1.5);
+  }
+}
 const chrome = Bun.spawn([chromePath, "--headless=new", ...CHROME_FLAGS, "--mute-audio", "--no-first-run", "--no-default-browser-check", "--disable-extensions", `--window-size=${cssW},${cssH}`, `--force-device-scale-factor=${dpr}`, "--remote-debugging-port=0", `--user-data-dir=${scratch}`, "about:blank"], { stdout: "ignore", stderr: "ignore" });
 let page: Awaited<ReturnType<typeof devtools>> | null = null;
 try {
@@ -101,6 +115,7 @@ try {
     return s;
   };
 
+  let watched = -1;
   for (const name of wanted) {
     const act = ACTS[name]!;
     const before = alive();
@@ -108,18 +123,20 @@ try {
     await Bun.sleep(500);
     for (const line of act.say) {
       await say(line);
-      await Bun.sleep(700);
+      await Bun.sleep(900);
+      console.log(`  ${line}: ${(await p.value<string>(`${app}.ui.chat.lines.at(-1)?.text ?? ""`)) ?? ""}`);
     }
-    // What the cheat made, or took up: the thing watched is the new body that moves most in the first second.
+    // What the cheat made is watched, the new body that moves most in the first second; a cheat that made none acts on the one before.
     const made = [...alive()].filter((e) => !before.has(e));
     const at0 = made.map((e) => [ents.x[e]!, ents.y[e]!, ents.z[e]!]);
     await Bun.sleep(1000);
-    let watched = made[0] ?? -1, most = -1;
+    let most = -1;
     made.forEach((e, i) => {
       const d = Math.hypot(ents.x[e]! - at0[i]![0]!, ents.y[e]! - at0[i]![1]!, ents.z[e]! - at0[i]![2]!);
       if (d > most) [most, watched] = [d, e];
     });
-    hold(`${name}: the cheat made something to watch`, watched >= 0, `${made.length} new bodies`);
+    if (watched >= 0 && (ents.flags[watched]! & F_ALIVE) === 0) watched = -1;
+    hold(`${name}: there is something to watch`, watched >= 0, `${made.length} new bodies`);
     if (watched < 0) continue;
     const path: number[][] = [];
     const frames: string[] = [];

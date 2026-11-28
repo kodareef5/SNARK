@@ -880,6 +880,7 @@ drive. The machine was shared and busy, so read the times as upper bounds.
 | 800 standing, emoting | 0.49 / 0.62 | 0.02 / 0.03 | 0.05 / 0.08 | 0.28 / 0.33 | 0% | | 800; 0 | 1.8 |
 | Carried at 30 m/s into 200 standing | 0.07 / 0.11 | 0.01 / 0.01 | 0.01 / 0.02 | 0.03 / 0.04 | 75.3% | | 132; 0 | 2.6 |
 | 20 of Cast's cars on loops | 0.54 / 1.25 | 0.00 / 0.00 | 0.01 / 0.74 | 0.01 / 0.03 | 0% | 1.00 | 21; 21 | 5.7 |
+| 8 officers firing 40 m from 200 standing (2026-11-27, load 100) | 0.51 / 0.71 | 0.11 / 0.15 | 0.04 / 0.14 | 0.27 / 0.33 | 10.4% | 1.14 | 197; 189 | 32.3 |
 
 - Bytes, not the tick, are the first limit. Each walker in view costs about 0.17 KB/s, so some 175 fill a snapshot; at 400, three updates in five wait,
   and a walker is told of every 2.5 snapshots. The bytes a second stop rising at 32 KB/s, as the cap makes them.
@@ -890,6 +891,7 @@ drive. The machine was shared and busy, so read the times as upper bounds.
 - Cars cost their drivers nothing in the creature systems; the rest of that tick (about 0.5 ms) is the vehicles' own
   physics, outside these three parts. Cast's 0.74 ms worst there is its route searches.
 - Flat ground has no obstacles: a city's path searches will cost the walkers more, and that is not measured here.
+- Gunfire: 216 rounds in 30 s scattered the crowd; the cost is the running crowd's, the rounds a small part.
 
 ## Where the limits are
 

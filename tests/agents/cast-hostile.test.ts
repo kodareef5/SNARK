@@ -22,7 +22,7 @@ function setup(hostility: number) {
   return { h, cast, c, story, run };
 }
 
-test("a standoff: both gangs draw their pistols, trade words, and go for each other, then run", () => {
+test("a standoff: both gangs draw their pistols, trade words, and open fire on each other, then run", () => {
   const t = setup(2);
   const s = t.story("cast:gang_standoff", { ending: "shoot_out" });
   expect(s.parts.length).toBe(4);
@@ -32,14 +32,15 @@ test("a standoff: both gangs draw their pistols, trade words, and go for each ot
     for (const p of s.parts) {
       if (p.pid === undefined) continue;
       const rec = t.h.host.records.byPid.get(p.pid);
-      if (rec && rec.held >= 0) drawn = Math.max(drawn, s.parts.filter((q) => q.pid !== undefined && t.h.host.records.byPid.get(q.pid)!.held >= 0).length);
+      if (rec && rec.held >= 0) drawn = Math.max(drawn, s.parts.filter((q) => q.pid !== undefined && (t.h.host.records.byPid.get(q.pid)?.held ?? -1) >= 0).length);
       const e = t.h.host.records.entOf.get(p.pid);
       if (e !== undefined && mind.targetOf(e) >= 0) fought = true;
     }
   });
   expect(drawn).toBeGreaterThanOrEqual(2);
-  expect(fought).toBe(true);
-  expect(s.history.some((l) => l.includes("went for a rival"))).toBe(true);
+  // With pistols drawn a rival a stride off is shot at; one closer, fought hand to hand.
+  expect(fought || s.history.some((l) => l.includes("opened fire on a rival"))).toBe(true);
+  expect(s.history.some((l) => /(went for|opened fire on) a rival/.test(l))).toBe(true);
 });
 
 test("at hostility 2 a standoff may turn on the player watching; at 1 the same ending finds no one to go for", () => {
@@ -56,7 +57,7 @@ test("at hostility 2 a standoff may turn on the player watching; at 1 the same e
         if (e !== undefined && t.h.host.creatures.mind.targetOf(e) === ana) turned = true;
       }
     });
-    expect(turned).toBe(expectTurned);
+    expect(turned || s.history.some((l) => l.includes("opened fire on Ana"))).toBe(expectTurned);
   }
 });
 

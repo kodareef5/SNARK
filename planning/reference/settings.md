@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 649 of them: 286 take effect,
+is listed here, 650 of them: 287 take effect,
 173 wait for a feature that is not built yet, and 190 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -158,6 +158,7 @@ the admin's settings page may change a setting without a restart.
 | `CastMaxPerPlayer` | 14 | People of Cast's about one survivor at once, at most (a crowd scene may hold more, within CastCrowdMax). *Ours.* | yes |
 | `CastCrowdMax` | 200 | People in one crowd scene (a beach, a flash mob) at most. *Ours.* | yes |
 | `CastHostility` | 2 | 0: Cast's people never fight. 1: they fight back. 2: some scenes may start a fight with a survivor (a gang standoff), never within ten minutes of its rise nor near its own buildings. *Ours.* | yes |
+| `CastPrey` | True | Wild hunters may go for Cast's people near survivors, as they go for survivors; people near scream and run, and an officer shoots. Never one nobody is near. *Ours.* | yes |
 | `CastHostileCooldown` | 1200 | Seconds between hostile scenes for the same survivor. *Ours.* | yes |
 | `CastModel` | `anthropic/claude-haiku-5.5` | The OpenRouter model Cast's planner asks; empty runs Cast on its rules alone. *Ours. Needs CastModelKey or OPENROUTER_API_KEY.* | yes |
 | `CastModelKey` | none | The OpenRouter key Cast's planner uses; empty takes OPENROUTER_API_KEY from the environment. *Ours.* | yes |

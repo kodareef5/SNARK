@@ -73,19 +73,19 @@ export const ARCHETYPES: Archetype[] = [
   },
   {
     id: "cast:cop", name: "Police officer", tier: "featured", species: "core:civilian", temper: "defends", looks: ["cast:police"],
-    traits: { calm: [0.5, 0.9], bold: [0.6, 1] }, items: { "core:pistol": 1, "core:round_pistol": 12 }, names: "officers",
+    traits: { calm: [0.5, 0.9], bold: [0.6, 1] }, items: { "core:pistol": 1, "core:round_pistol": 12 }, aim: 0.7, names: "officers",
     lines: { ...FOLK, patrol: ["Keep it moving, folks.", "Everything all right here?", "Stay out of trouble."], talk: ["Move along.", "You see anything, you call it in.", "Stay off the causeway at night."], warn: ["Drop it! Now!", "Police! Don't move!"], clear: ["Everybody back!", "Clear the area!", "Nobody move!", "Police! Step away!"] },
     reactions: "cast:cop", wants: ["a quiet shift", "a promotion"], struggles: ["too few officers", "the gangs", "the dinosaurs"], hopes: ["to make detective"],
   },
   {
     id: "cast:gang_red", name: "Southside gang member", tier: "featured", species: "core:civilian", temper: "defends", looks: ["cast:gang_red"],
-    traits: { bold: [0.6, 1], calm: [0, 0.5], social: [0.2, 0.6] }, items: { "core:pistol": 1, "core:round_pistol": 12 }, names: "street",
+    traits: { bold: [0.6, 1], calm: [0, 0.5], social: [0.2, 0.6] }, items: { "core:pistol": 1, "core:round_pistol": 12 }, aim: 0.35, names: "street",
     lines: { ...FOLK, talk: ["Wrong block.", "You lost?", "Keep walking."], warn: ["This is our corner.", "You got a problem?", "Back up!"], taunt: ["That all you got?", "Run home!", "Southside!"], angry: ["You wanna die?", "Watch yourself!"] },
     reactions: "cast:gang", wants: ["respect", "the corner"], struggles: ["Bayfront", "the cops", "money"], hopes: ["to get out", "to run the block"],
   },
   {
     id: "cast:gang_teal", name: "Bayfront gang member", tier: "featured", species: "core:civilian", temper: "defends", looks: ["cast:gang_teal"],
-    traits: { bold: [0.6, 1], calm: [0, 0.5], social: [0.2, 0.6] }, items: { "core:pistol": 1, "core:round_pistol": 12 }, names: "street",
+    traits: { bold: [0.6, 1], calm: [0, 0.5], social: [0.2, 0.6] }, items: { "core:pistol": 1, "core:round_pistol": 12 }, aim: 0.35, names: "street",
     lines: { ...FOLK, talk: ["Not your street.", "Who sent you?", "Keep moving."], warn: ["Bayfront runs this.", "Step off!", "Last warning."], taunt: ["Missed me!", "Bayfront!", "Too slow!"], angry: ["You wanna die?", "Watch yourself!"] },
     reactions: "cast:gang", wants: ["respect", "the waterfront"], struggles: ["Southside", "the cops", "money"], hopes: ["to get out", "a boat of my own"],
   },
