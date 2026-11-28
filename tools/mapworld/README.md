@@ -162,9 +162,11 @@ runs straight along its line from the street's ground just outside one wall to
 the street's just outside the other (`passages.ts` `gradePassages`), never more
 than 1.25 m off the building's base: its edges stay a slope a survivor walks,
 and a raised one keeps the beams and floors over it. The floor beside it stays
-at the base. The cuts a building makes round its
-rooms, its ways from door to core and its stairs leave the ground of streets,
-crossings, sidewalks and passages as it lies.
+at the base. A stretch the building's ground storey is walked across, by a
+room or a way out on that storey or a way from a door in to its core, within a
+sample, stays at the base too: those are walked at the floor's height. The cuts
+a building makes round its rooms, its ways from door to core and its stairs
+leave the ground of streets, crossings, sidewalks and passages as it lies.
 
 A passage is kept clear as a way is (`growthRoutes`): no prop, parked car or
 tree stands in it.

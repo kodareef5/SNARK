@@ -7,7 +7,7 @@ import { S } from "../../tools/mapworld/ground.ts";
 import { DEPART, gradePassages, passageBand, type Passage } from "../../tools/mapworld/passages.ts";
 import { gradeApproaches } from "../../tools/mapworld/ruin-access.ts";
 import type { Frame } from "../../tools/mapworld/ruin-geometry.ts";
-import { cutToFloors, levelFloor, type RuinRecord } from "../../tools/mapworld/ruins.ts";
+import { cutToFloors, groundWalks, levelFloor, type RuinRecord } from "../../tools/mapworld/ruins.ts";
 import type { Site } from "../../tools/mapworld/statics.ts";
 
 const grid = gridAt([0, 0, 256, 256]), n = grid.nx * grid.nz;
@@ -97,4 +97,22 @@ test("a way to a door graded across a highway's bank leaves the highway's ground
   // Without the street ground spared, the same way cuts the bank.
   gradeApproaches(site, [way], 0, new Set());
   expect(Math.min(...[158, 160, 162].map((z) => height[at(120, z)]!))).toBeLessThan(Math.min(...bank));
+});
+
+test("a passage's stretch a ground storey is walked across stays at its floor", () => {
+  const passage = along(150);
+  // A room of the ground storey crossing the street's band, a way from a door to its core along it, and a room upstairs.
+  const room = (y: number) => ({ kind: "suites", points: [{ x: 120, y, z: 118 }, { x: 120, y, z: 138 }] });
+  const way = { street: { x: 96, y: 20, z: 128 }, door: { x: 100, y: 20, z: 128 }, core: { x: 116, y: 20, z: 128 }, ramp: 1 };
+  const walks = (rooms: object[], approaches: object[]): Set<number> => groundWalks(grid, [{ y: 20, rooms, escapes: [], approaches }] as unknown as RuinRecord[]);
+  const graded = (walked: Set<number>): number[] => {
+    const site = hillside();
+    levelFloor(site, frame, 0, 20, passageBand(grid, [passage]));
+    gradePassages(site, [passage], new Map([[0, 20]]), walked);
+    return [108, 130].map((x) => Math.round(site.ground.height[at(x, 128)]! * 100) / 100);
+  };
+  // Unwalked, it runs from 19.8 m at the west wall, under DEPART over the floor.
+  expect(graded(new Set())).toEqual([20.8, 21.25]);
+  for (const walked of [walks([room(20)], []), walks([], [way])]) expect(graded(walked)).toEqual([20, 20]);
+  expect(walks([room(24)], []).size).toBe(0);
 });

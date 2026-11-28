@@ -1,6 +1,7 @@
 import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { BREAK_AT, pieceMiddle, RUIN_SHAPES, type RuinFinish, type RuinShape } from "../../content/ruins.ts";
+import type { Grid } from "./base.ts";
 import { hostRoot, polygonFacts, positive, readLabels, resolveLabels, type Facts, type PublicPlace } from "./labels.ts";
 import { bridgeHoles, corridorIndex, deckCut, deckTally, makeBridges } from "./bridges.ts";
 import { gradeRoadEntrances, roadGroundSamples } from "./bridge-earthwork.ts";
@@ -23,7 +24,7 @@ import { dryRestored, S } from "./ground.ts";
 import { compactWalls, reserveRoutes, frameOf, inRing, Mason, tilesOf, worldPoint, type Frame } from "./ruin-geometry.ts";
 import { assembly, layout } from "./ruin-layouts.ts";
 import { ruleFor, vocabulary, type Rule, type RulePart, type Vocabulary, type Walks } from "./ruin-vocabulary.ts";
-import { binKey, hash3 } from "./raster.ts";
+import { binKey, hash3, segmentSamples } from "./raster.ts";
 import { seedOf } from "./building-id.ts";
 import type { SiteBuilding } from "./buildings.ts";
 import { own } from "./known.ts";
@@ -187,8 +188,8 @@ export function makeRuins(site: Site): StaticPiece[] {
     }
   }
   // The streets through buildings, read before any floor is levelled: no building levels or cuts the ground of their bands.
-  const routesFrom = site.growthRoutes.length, through = readPassages(site);
-  const kept = new Set([...roadGround, ...passageBand(grid, through)]);
+  const routesFrom = site.growthRoutes.length, through = readPassages(site), bands = passageBand(grid, through);
+  const kept = new Set([...roadGround, ...bands]);
   // The roads read for them are garbage the buildings' tries would lay their peak on.
   Bun.gc(true);
   const keptAsGround: { id: number; name: string }[] = [];
@@ -267,8 +268,10 @@ export function makeRuins(site: Site): StaticPiece[] {
   console.log(decks.line());
   // Each pass leaves garbage the next would lay its own peak on: the buildings' tries here, the walks' and the cars' below.
   Bun.gc(true);
-  // The streets through buildings, graded between the streets at their walls now that every floor is levelled.
-  gradePassages(site, through, new Map(records.map((r) => [ownerIndex.get(r.id)!, r.y])));
+  // The streets through buildings, graded between the streets at their walls now that every floor is levelled, but where
+  // a building's ground storey is walked across one.
+  const crossed = new Set([...bands].map((i) => site.ground.heaps.owner[i]!));
+  gradePassages(site, through, new Map(records.map((r) => [ownerIndex.get(r.id)!, r.y])), groundWalks(grid, records.filter((r) => crossed.has(ownerIndex.get(r.id)!))));
   const passages = onGround(through, site.groundAt);
   // readPassages listed these ways to keep clear before any floor was levelled.
   passages.forEach((p, k) => { site.growthRoutes[routesFrom + k]!.points = p.points; });
@@ -559,6 +562,24 @@ export function levelFloor(site: Site, frame: Frame, owner: number, base: number
       height[i] = base;
     }
   }
+}
+
+/** How near a line its ground storey is walked along a sample is walked on: one sample, as the ground between two is laid. */
+const WALKED = 2;
+
+/**
+ * The samples within WALKED of where each building's ground storey is walked: its rooms and ways out on that storey, and
+ * its ways from a door in to its core.
+ */
+export function groundWalks(grid: Pick<Grid, "nx" | "nz" | "cell" | "x1" | "z1">, records: readonly Pick<RuinRecord, "y" | "rooms" | "escapes" | "approaches">[]): Set<number> {
+  const out = new Set<number>();
+  const walk = (a: { x: number; z: number }, b: { x: number; z: number }): void => segmentSamples(grid, a, b, WALKED, (i) => out.add(i));
+  for (const r of records) {
+    const low = (p: { y: number }): boolean => p.y <= r.y + 1;
+    for (const route of [...r.rooms, ...r.escapes]) for (let k = 1; k < route.points.length; k++) if (low(route.points[k - 1]!) && low(route.points[k]!)) walk(route.points[k - 1]!, route.points[k]!);
+    for (const a of r.approaches) walk(a.door, a.core);
+  }
+  return out;
 }
 
 /**
