@@ -18,6 +18,7 @@ import { BOLD, EVEN, TIMID, traitsOf, type Traits } from "../../shared/flight/tr
 import { gliderEnvelope } from "../../shared/flight/glider-measure.ts";
 import type { Mode, Played } from "./played.ts";
 import type { GliderScene } from "./glider-scenes.ts";
+import { touchesOf, watchTouches } from "./touch.ts";
 
 export const GLIDER_ITEM = "core:frond_glider";
 
@@ -108,6 +109,7 @@ export function buildGlider(s0: GliderScene, mode: Mode): BuiltGlider {
   const e = gliderUp(l.host, s.start.x, s.start.y, s.start.z, s.start.yaw, s.stamina);
   if (e < 0) throw new Error(`${s.family} ${s.seed}: no room for the flyer`);
   const flyer = l.host.flight.fly(e, "glider")!;
+  watchTouches(flyer.pilot, w, e, pm.radius, pm.height);
   flyer.pilot.traits = traitsFor(s.seed);
   if (mode === "base") flyer.pilot.only = SEEK;
   for (const g of s.gates) flyer.course.add(g.kind, g.x, g.y, g.z, 0, 1, g.hw, g.hh, g.radius);
@@ -218,7 +220,7 @@ export function playGliderBuilt(b: BuiltGlider, mode: Mode, trace?: string[]): P
     contacts: c.hits, worst: Math.round(c.worst * 100) / 100, health: Math.round(health * 10) / 10,
     reserve: Math.round((y0 - (alive ? ents.y[e]! : y0)) * 10) / 10, stamina: Math.round(stamina * 10) / 10,
     switches: Math.round((c.switches / played) * 100) / 100, turn: Math.round(((turn / 65536) * 360) / played), stopped,
-    decisions: c.decisions, steps: c.steps, faults: b.faults, hash: stateHash(w),
+    decisions: c.decisions, steps: c.steps, faults: b.faults, hash: stateHash(w), touched: touchesOf(flyer.pilot),
     touchdown, touchLevel, spare, miss: Math.round(miss * 10) / 10,
     jerk: Math.round(jerk / Math.max(1, smoothTicks)), paceJerk: Math.round((paceJerk / Math.max(1, smoothTicks)) * 10) / 10,
     pulses: Math.round((pulses / 2 / Math.max(1, aloft / TICK_RATE)) * 100) / 100, still: Math.round((still / TICK_RATE) * 10) / 10,

@@ -67,6 +67,8 @@ export interface Played {
   rests?: number;
   /** The pilot's own counts of its looks (PilotCounts): probes, runs given up and twins, and the shadow's tallies. */
   looks?: Record<string, number>;
+  /** What the flyer touched (tools/flight/touch.ts): by built, craft and body, contacts under 1.5 m/s, to 4, over 4, and the worst. */
+  touched?: { built: number[]; craft: number[]; body: number[]; worst: { built: number; craft: number; body: number } };
   /** What was wrong with the scene itself, which a pilot cannot be blamed for. */
   faults: string[];
   /** Ticks each manoeuvre was in hand, by name. */

@@ -11,6 +11,7 @@ import { GATE_FLEE, GATE_LAND, GATE_STOP } from "../../shared/flight/course.ts";
 import { suitEnvelope } from "../../shared/flight/suit-envelope.ts";
 import { BOLD, EVEN, TIMID, traitsOf, type Traits } from "../../shared/flight/traits.ts";
 import { flightWay } from "./oracle.ts";
+import { touchesOf, watchTouches } from "./touch.ts";
 import { CENTRE } from "../../shared/flight/suit.ts";
 import { F_ALIVE, F_GROUNDED } from "../../shared/sim/entities.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
@@ -179,6 +180,7 @@ export function build(s0: Scene, mode: Mode): BuiltScene {
     }
   }
   const flyer = flight.fly(e)!;
+  watchTouches(flyer.pilot, w, e, pm.radius, pm.height);
   flyer.pilot.prices = { ...flyer.pilot.prices, ...LAB_PRICES };
   if (other) other.pilot.prices = { ...other.pilot.prices, ...LAB_PRICES };
   flyer.pilot.traits = traitsFor(s.seed);
@@ -282,7 +284,7 @@ export function playBuilt(b: BuiltScene, mode: Mode, trace?: string[]): Played {
     jerk: Math.round(jerk / Math.max(1, smoothTicks)), paceJerk: Math.round((paceJerk / Math.max(1, smoothTicks)) * 10) / 10,
     kept: Math.round((levelSum / Math.max(1, aloft) / suitEnvelope(pm).hover) * 100) / 100,
     ...(flyer.pilot.traits !== EVEN ? { traits: LAB_TRAITS.name } : {}),
-    decisions: c.decisions, steps: c.steps, faults: b.faults, hash: stateHash(w), looks: looksOf(c),
+    decisions: c.decisions, steps: c.steps, faults: b.faults, hash: stateHash(w), looks: looksOf(c), touched: touchesOf(flyer.pilot),
     held: Object.fromEntries(flyer.pilot.craft.manoeuvres.map((m) => [m.name, c.held[m.id]!])),
   };
   if (flee || catching) out.caught = flee ? caught : arrived;

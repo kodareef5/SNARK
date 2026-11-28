@@ -30,6 +30,7 @@ import { freeAt, mapOf, LAB_PRICES, LAB_RULES, LAB_TRAITS } from "./lab.ts";
 import { BOLD, EVEN, TIMID, traitsOf, type Traits } from "../../shared/flight/traits.ts";
 import type { Mode, Played } from "./played.ts";
 import { LAB_PACE, SKATE_FAMILIES, skateScene, type SkateFamily, type SkateScene } from "./skate-scenes.ts";
+import { touchesOf, watchTouches } from "./touch.ts";
 
 const RIDER = "core:civilian";
 const WALKER = "core:civilian";
@@ -254,6 +255,7 @@ export function buildSkate(s0: SkateScene, mode: Mode): BuiltSkate {
   }
   // Blind: ridden by what the content's own board measures, whatever this world's board is.
   const skater = host.skating.ride(board, rider, s.show, t?.blind ? new SkateCraft(measureSkate(BOARD, reg, w.structs.parts), w, s.show ? 1 : 0) : undefined);
+  if (skater) watchTouches(skater.pilot, w, rider, skater.craft.env.riderR, skater.craft.env.riderH, board);
   if (!skater) throw new Error("the rider could not get on");
   skater.pilot.prices = { ...skater.pilot.prices, ...LAB_PRICES };
   const laps = LAB_BOARDS.n > 1 ? lapsFor(l, s, LAB_BOARDS.n - 1, s.show, traitsFor(s.seed)) : [];
@@ -325,7 +327,10 @@ export function playSkateBuilt(b: BuiltSkate, mode: Mode, trace?: string[]): Pla
     for (const o of b.others) {
       if ((ents.flags[o]! & F_ALIVE) === 0) continue;
       const now = touches(l, o, body.x, body.z, skater.craft.env.riderR);
-      if (now && !touching.has(o)) crowdHits++;
+      if (now && !touching.has(o)) {
+        crowdHits++;
+        skater.pilot.contact?.(Math.hypot(ents.vx[board]!, ents.vz[board]!));
+      }
       if (now) touching.add(o);
       else touching.delete(o);
     }
@@ -354,7 +359,7 @@ export function playSkateBuilt(b: BuiltSkate, mode: Mode, trace?: string[]): Pla
     contacts: Math.max(0, c.hits - skater.bails) + crowdHits, worst: Math.round(c.worst * 100) / 100, health: Math.round(health * 10) / 10,
     reserve: 0, stamina: 0,
     switches: Math.round((c.switches / played) * 100) / 100, turn: Math.round(((turn * 180) / Math.PI) / played), stopped,
-    decisions: c.decisions, steps: c.steps, faults: b.faults, hash: stateHash(w),
+    decisions: c.decisions, steps: c.steps, faults: b.faults, hash: stateHash(w), touched: touchesOf(skater.pilot),
     bails: skater.bails, speedKept: Math.round((speedSum / Math.max(1, speedTicks)) * 100) / 100,
     speedTop: Math.round((topSum / Math.max(1, speedTicks)) * 100) / 100, points, grades,
     jerk: Math.round(jerk / Math.max(1, smoothTicks)), paceJerk: Math.round((paceJerk / Math.max(1, smoothTicks)) * 10) / 10,

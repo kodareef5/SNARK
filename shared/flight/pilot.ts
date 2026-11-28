@@ -310,11 +310,15 @@ export class Pilot<S extends CraftState, K> {
     if (!this.touched) {
       c.hits++;
       this.urgent = this.restart = true;
+      this.contact?.(speed);
     }
     this.touched = true;
     c.touching++;
     if (speed > c.worst) c.worst = speed;
   }
+
+  /** Told of each new contact the real flight meets, with its speed: the lab's count of what was touched; null in the game. */
+  contact: ((speed: number) => void) | null = null;
 
   /** Whether the course is flown to its end. */
   get done(): boolean {

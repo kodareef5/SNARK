@@ -19,6 +19,7 @@ import { BOLD, EVEN, TIMID, traitsOf, type Traits } from "../../shared/flight/tr
 import type { Mode, Played } from "./played.ts";
 import type { ServerWorld as World } from "../../server/world.ts";
 import { facings, type HeliScene } from "./heli-scenes.ts";
+import { touchesOf, watchTouches } from "./touch.ts";
 
 export const HELI = HELICOPTER_VEHICLE.id;
 
@@ -101,6 +102,7 @@ export function buildHeli(s0: HeliScene, mode: Mode): BuiltHeli {
     l.host.urban.retable();
   }
   const flyer = heliFlight(l.host).fly(e)!;
+  watchTouches(flyer.pilot, w, e, ENV.radius, ENV.height);
   // The lab's control for the rule that a pilot flies by what the server has: with HELI_COPIED=1 the craft keeps the
   // content's envelope however the definition was changed, as a pilot of numbers copied from today's defaults would.
   if (process.env.HELI_COPIED && DEF !== HELICOPTER_VEHICLE) copied(flyer);
@@ -240,7 +242,7 @@ export function playBuiltHeli(b: BuiltHeli, mode: Mode, trace?: string[]): Playe
     reserve: Math.round(((fuel0 - fuel) / spec.fuelCapacity) * 10000) / 10,
     stamina: 0,
     switches: Math.round((c.switches / played) * 100) / 100, turn: Math.round(((turn / 65536) * 360) / played), stopped,
-    decisions: c.decisions, steps: c.steps, faults: b.faults, hash: stateHash(w),
+    decisions: c.decisions, steps: c.steps, faults: b.faults, hash: stateHash(w), touched: touchesOf(flyer.pilot),
     rotor: flyer.rotorHits, wrecked: !alive,
     jerk: Math.round(jerk / Math.max(1, smooth)), paceJerk: Math.round((paceJerk / Math.max(1, smooth)) * 10) / 10,
     kept: Math.round((levelSum / Math.max(1, aloft) / ENV.top) * 100) / 100, fastest: Math.round((fastest / ENV.top) * 100) / 100,

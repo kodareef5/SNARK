@@ -22,6 +22,7 @@ import { CREATURE_FAMILIES, Frame, creatureScene, type CreatureFamily, type Crea
 import { freeAt, LAB_PRICES, LAB_RULES, LAB_TRAITS, LAB_TUNE } from "./lab.ts";
 import { flightWay } from "./oracle.ts";
 import type { Mode, Played } from "./played.ts";
+import { touchesOf, watchTouches } from "./touch.ts";
 
 export const CREATURE_SPECIES = "core:pteranodon";
 /** The team the lab's tames are of. */
@@ -132,6 +133,7 @@ export function buildCreature(s0: CreatureScene, mode: Mode): BuiltCreature {
     else s.way = Math.round(way * 100) / 100;
   }
   s.bound = Math.round((s.way / env.sprint) * 100) / 100;
+  watchTouches(flyer.pilot, w, e, pm.radius, pm.height);
   flyer.pilot.traits = traitsFor(s.seed);
   flyer.pilot.prices = { ...flyer.pilot.prices, ...LAB_PRICES };
   if (mode === "base") flyer.pilot.only = CENTRE;
@@ -211,7 +213,7 @@ export function playCreatureBuilt(b: BuiltCreature, mode: Mode, trace?: string[]
     kept: Math.round((levelSum / Math.max(1, aloft) / env.sprint) * 100) / 100, fast: Math.round((fast / Math.max(1, aloft)) * 100) / 100,
     fastest: Math.round((fastest / env.sprint) * 100) / 100,
     ...(flyer.pilot.traits !== EVEN ? { traits: LAB_TRAITS.name } : {}),
-    decisions: c.decisions, steps: c.steps, faults: b.faults, hash: stateHash(w),
+    decisions: c.decisions, steps: c.steps, faults: b.faults, hash: stateHash(w), touched: touchesOf(flyer.pilot),
     held: Object.fromEntries(flyer.pilot.craft.manoeuvres.map((m) => [m.name, c.held[m.id]!])),
   };
   if (catching) out.caught = arrived;
