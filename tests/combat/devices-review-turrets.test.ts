@@ -73,3 +73,30 @@ test("a turret inside a safe zone does not harm a stranger outside it", () => {
   expect(bob.log.map((l) => l.text)).not.toContain("You were killed.");
   expect(fired(h, t)).toBe(0);
 });
+
+/** Rounds and casts a second over 20 s of ada's turret on god bob, 12 m off, in a zone of `mode` or none. */
+function rate(mode: "safe" | "none"): { rounds: number; casts: number } {
+  const { h, ada, at } = turretCamp({ tribe: "Reds" });
+  const bob = survivor(h, "bob", { at: { x: at.x + 100, z: at.z }, tribe: "Blues", god: true });
+  const t = turret(h, ada, 0, 3);
+  const v = h.host.mounts.api().get(t.id)!;
+  put(h, bob, { x: v.x + 12, z: v.z });
+  const e = h.ent(bob), ents = h.world.ents;
+  if (mode !== "none") expect(h.say(ada, `field add ${ents.x[e]!.toFixed(2)} ${(ents.y[e]! + 1).toFixed(2)} ${ents.z[e]!.toFixed(2)} 3 ${mode}`)[0]).toContain("raised");
+  h.run(2000);
+  const m = h.host.mounts, f0 = fired(h, t), c0 = m.casts;
+  h.run(20000);
+  return { rounds: (fired(h, t) - f0) / 20, casts: (m.casts - c0) / 20 };
+}
+
+test("control: a turret on a body in the open fires at its rate, a cast a round", () => {
+  const r = rate("none");
+  expect(r.rounds).toBeLessThan(2.95);
+  expect(r.casts).toBeLessThan(r.rounds * 1.1);
+});
+
+test("a turret on a body behind a shell fires no faster than its rate, a cast a round", () => {
+  const r = rate("safe");
+  expect(r.rounds).toBeLessThan(2.95);
+  expect(r.casts).toBeLessThan(r.rounds * 1.1);
+});
