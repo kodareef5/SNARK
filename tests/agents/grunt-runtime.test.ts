@@ -76,6 +76,17 @@ test("harvest stops at a count of wood, and is blocked when the trees run out fi
   expect(more.result!.summary).toMatch(/no trees left that I know of; .*short of \d+ wood/);
 });
 
+test("a bare-handed gather counts the rock it struck and asks for a pick", async () => {
+  const h = await harness({ things: [{ type: "rock", x: 0, z: -4 }] });
+  const task = h.rt.start("gather", { items: { flint: 1, stone: 16 } });
+  h.run(45_000, () => task.status !== "running");
+  expect(task.result).toMatchObject({ status: "blocked", data: { reason: "tool", short: { flint: 1 } } });
+  expect(task.result!.summary).toContain("from 1 rock");
+  expect(task.result!.summary).toContain("pick");
+  expect(h.world.count("stone")).toBe(16);
+  expect(h.world.count("flint")).toBe(0);
+});
+
 test("a raptor that comes hunting puts the harvest aside: the character runs, lives, and goes back to the trees", async () => {
   const h = await harness(grove);
   const task = h.rt.start("harvest", { kind: "tree" });

@@ -1435,7 +1435,8 @@ export class World {
     if (u.stamina_below !== undefined && m.stamina / 100 < u.stamina_below) return finish("completed", "stamina");
     if (a.kind === "harvest" && this.weight() > CARRY) return finish("completed", "weight");
     if (u.count !== undefined) {
-      const got = Object.values((d.gained as Record<string, number> | undefined) ?? {})[0] ?? 0;
+      const gained = (d.gained ?? {}) as Record<string, number>;
+      const got = (u.item ? gained[u.item] : Object.values(gained)[0]) ?? 0;
       if (got >= u.count) return finish("completed", "count");
     }
     if (!this.perceives(t)) {

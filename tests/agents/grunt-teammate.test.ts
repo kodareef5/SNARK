@@ -11,11 +11,14 @@ import { SNARK_CAPABILITIES, SNARK_LIMITS } from "../../agent/gateway.ts";
 import { SnarkWorld } from "../../agent/grunt.ts";
 import type { Answer } from "../../agent/mcp.ts";
 import { Agent } from "../../agent/tools.ts";
+import { loadConfig } from "../../server/settings/config.ts";
+import { nodesOf, standFacing } from "../fixtures/gather.ts";
 import { flatGround } from "../fixtures/arena.ts";
 import { Harness } from "../fixtures/net.ts";
 
-async function team() {
-  const h = new Harness({}, 1, 60, { dev: true });
+async function team(settings: string[] = []) {
+  const config = loadConfig({ gus: ["[ServerSettings]", ...settings].join("\n"), game: "" }).rules;
+  const h = new Harness({}, 1, 60, { dev: true, config });
   const g = flatGround(h, 40, 80);
   const s = h.join("Scout", {}, { manual: true });
   const world = new SnarkWorld(new Agent(s), "Scout");
@@ -203,4 +206,38 @@ test("a grunt sees its earned points and can spend one to carry a heavier load",
   expect(t.rt.belief.inventory?.weight).toEqual(weight);
   expect(t.rt.summary().progression).toMatchObject({ stat_points: 0, engram_points: engramPoints });
   expect((await spend("health")).summary).toMatch(/no level points/);
+});
+
+test("a 50x rock harvest keeps the requested materials and earlier supplies", async () => {
+  const t = await team(["HarvestAmountMultiplier=50", "ItemStackSizeMultiplier=10"]);
+  const rock = nodesOf(t.h, "core:rock", t.s.own.x, t.s.own.z)
+    .find((r) => standFacing(t.h, t.s, t.h.pilots[0]!, r, 2));
+  expect(rock).toBeDefined();
+  t.h.say(t.s, "give wood 70");
+  t.h.say(t.s, "give pick 1");
+  t.h.say(t.s, "give stone 24");
+  t.run(1500);
+  const task = t.rt.start("gather", { items: { flint: 1, stone: 16 } });
+  expect(await t.until(() => task.status !== "running", 45_000)).toBe(true);
+  expect(task.result).toMatchObject({ status: "done" });
+  expect(t.h.world.nodeField!.standing(rock!.chunk, rock!.index)).toBe(rock!.kind);
+  expect(t.rt.belief.count("wood")).toBe(70);
+  expect(t.rt.belief.count("pick")).toBe(1);
+  expect(t.rt.belief.count("stone")).toBeGreaterThanOrEqual(24);
+  expect(t.rt.belief.count("flint")).toBeGreaterThanOrEqual(1);
+  expect(t.rt.belief.self!.status).not.toContain("overloaded");
+  expect(t.rt.reports.some((r) => r.kind === "note" && r.data?.left)).toBe(true);
+  expect(task.progress.rock).toMatchObject({ targets: 0, touched: [`n${rock!.chunk}.${rock!.index}`] });
+});
+
+test("an overloaded courier keeps the requested part of a stack for its owner", async () => {
+  const t = await team(["ItemStackSizeMultiplier=10"]);
+  await t.typed(t.mako, `tp ${t.g.x + 20} ${t.g.z + 40}`);
+  t.h.say(t.s, "give stone 260");
+  t.h.say(t.s, "give pick 1");
+  expect(await t.until(() => !!t.rt.belief.self?.status.includes("overloaded"), 10_000)).toBe(true);
+  const task = t.rt.start("give", { items: { stone: 16 } });
+  expect(await t.until(() => task.status !== "running", 60_000)).toBe(true);
+  expect(task.result).toMatchObject({ status: "done", data: { given: { stone: 16 }, left: { stone: 244 } } });
+  expect(t.rt.belief.count("pick")).toBe(1);
 });
