@@ -17,11 +17,15 @@ import type { Stations } from "./stations.ts";
 import { friendly } from "./tribes.ts";
 import type { ServerWorld } from "./world.ts";
 
+/** Where a watched thing stands now, or null while it stands nowhere. */
+export type Where = () => { readonly team: number; readonly x: number; readonly z: number } | null;
+
 interface Watched {
   team: number;
   x: number;
   z: number;
   on: boolean;
+  where: Where | null;
 }
 
 /** Four numbers a lit generator in a team's list: its team, x, z and reach squared. */
@@ -98,7 +102,13 @@ export class TekPower {
 
   /** A device is told through onPower when its power turns. Its state now is `powered(id)`; watching tells nothing. */
   watch(id: number, team: number, x: number, z: number): void {
-    this.watched.set(id, { team, x, z, on: this.poweredAt(team, x, z) });
+    this.watched.set(id, { team, x, z, on: this.poweredAt(team, x, z), where: null });
+  }
+
+  /** As `watch`, for a thing that may move or change hands: `where` is asked at each recompute. */
+  follow(id: number, where: Where): void {
+    const at = where();
+    this.watched.set(id, { team: at?.team ?? 0, x: at?.x ?? 0, z: at?.z ?? 0, on: at !== null && this.poweredAt(at.team, at.x, at.z), where });
   }
 
   unwatch(id: number): void {
@@ -128,7 +138,9 @@ export class TekPower {
       list.push(team, t.x[slot]!, t.z[slot]!, reach * reach);
     }
     for (const [id, w] of this.watched) {
-      const on = this.poweredAt(w.team, w.x, w.z);
+      const at = w.where?.();
+      if (at) [w.team, w.x, w.z] = [at.team, at.x, at.z];
+      const on = at !== null && this.poweredAt(w.team, w.x, w.z);
       if (on === w.on) continue;
       w.on = on;
       this.onPower.emit(id, on);
