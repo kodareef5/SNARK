@@ -55,9 +55,10 @@ export function lid(reg: Registry, k: number): boolean {
 /**
  * The pieces of `pieces`, one building's with its ground storey's floor at `base`, that float: floors and roofs over
  * base + OVER_BASE that a flood from those on the ground, through boxes within `NEAR_GAP` of each other, never reaches.
- * With `far`, only what the bare level keeps counts and boxes within `FAR_GAP` touch. Their places in `pieces`.
+ * With `far`, only what the bare level keeps counts and boxes within `FAR_GAP` touch. With `every`, every piece it never
+ * reaches, whatever its kind and height. Their places in `pieces`.
  */
-export function unreached(reg: Registry, pieces: readonly FloodPiece[], base: number, far: boolean): number[] {
+export function unreached(reg: Registry, pieces: readonly FloodPiece[], base: number, far: boolean, every = false): number[] {
   const n = pieces.length, gap = far ? FAR_GAP : NEAR_GAP, parts = reg.parts;
   if (reached.length < n) [reached, queue] = [new Uint8Array(n * 2), new Int32Array(n * 2)];
   reached.fill(0, 0, n);
@@ -122,7 +123,7 @@ export function unreached(reg: Registry, pieces: readonly FloodPiece[], base: nu
     }
   }
   const out: number[] = [];
-  for (let i = 0; i < n; i++) if (reached[i] === 0 && first[i]! >= 0 && lid(reg, pieces[i]!.kind) && foot[i]! > base + OVER_BASE) out.push(i);
+  for (let i = 0; i < n; i++) if (reached[i] === 0 && first[i]! >= 0 && (every || lid(reg, pieces[i]!.kind) && foot[i]! > base + OVER_BASE)) out.push(i);
   return out;
 }
 
