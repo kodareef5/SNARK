@@ -14,6 +14,7 @@ import { remoteVehiclePose } from "../vehicle-view.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { TICK_RATE, type MapDims } from "../../../shared/coords.ts";
 import { Assets } from "../assets/assets.ts";
+import { SAFE_SHARE } from "../memory-check.ts";
 import type { AssetPort } from "../assets/port.ts";
 import type { Manifest } from "../../../shared/pack/manifest.ts";
 import type { Pack } from "../../../shared/pack/pack.ts";
@@ -892,6 +893,7 @@ export class Scene {
     this.budget.end(this.now, p.triangles, p.drawCount);
     this.assets.end(p, loadTime);
     p.gpuBytes = this.assets.residency.ledger + this.assets.residency.reserved;
+    p.gpuSafeBytes = this.assets.gpuBudget * SAFE_SHARE;
     this.lap(4, at);
     return p;
   }

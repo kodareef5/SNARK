@@ -323,6 +323,7 @@ export class GlRenderer {
   /** GPU memory in use after the previous frame, and the highest use that passed an out-of-memory check. */
   private usedBytes = 0;
   private checkedBytes = 0;
+  private safeBytes = 0;
   private readonly buffers = new Map<number, WebGLBuffer>();
   /** The indices levels of quads share (packet.ts quadIndices), by the bytes of one, and the bytes each holds: asking the card waits for it. */
   private readonly quads: WebGLBuffer[] = [];
@@ -1446,7 +1447,7 @@ export class GlRenderer {
     // idle or the timer in memory-check.ts says so. An out-of-memory fails every upload since the last check.
     const now = performance.now();
     const caught = this.asking !== null && gl.getSyncParameter(this.asking, gl.SYNC_STATUS) === gl.SIGNALED;
-    const asked = memoryCheckDue(caught && this.askFrame === this.serial - 1, this.unaskedSince >= 0 ? now - this.unaskedSince : -1, this.usedBytes, this.checkedBytes);
+    const asked = memoryCheckDue(caught && this.askFrame === this.serial - 1, this.unaskedSince >= 0 ? now - this.unaskedSince : -1, this.usedBytes, this.checkedBytes, this.safeBytes);
     if ((caught || asked) && this.asking) {
       gl.deleteSync(this.asking);
       this.asking = null;
@@ -1469,6 +1470,7 @@ export class GlRenderer {
       this.unaskedSince = -1;
     }
     this.usedBytes = p.gpuBytes;
+    this.safeBytes = p.gpuSafeBytes;
     this.mark(PASS_UPLOADS);
     const uploading = performance.now();
     for (const slot of p.assetDrops) this.drop(slot);

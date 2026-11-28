@@ -40,6 +40,11 @@ export class Assets {
   scale = 0;
   /** The share of the tier's budget in use: less each time the graphics card runs out of memory or is lost. */
   private squeeze = 1;
+
+  /** Bytes the tier may hold on the GPU, less what running out of memory has taken off it. */
+  get gpuBudget(): number {
+    return this.tier.gpuBytes * this.squeeze;
+  }
   private pressures = 0;
 
   /** Without a manifest the pack is taken to hold every level of every mesh. `pages` are as Residency takes them. */
