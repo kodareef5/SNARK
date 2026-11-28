@@ -31,8 +31,13 @@ export function stageTekSamples(host: Host, foundationRef: number, team: number)
   const ref = structs.add(fabricator, x, y, z, yaw, team, reg.maxHp[fabricator]!);
   if (ref < 0) throw new Error("The lab has no room for its Fabricator");
   const station = fixtures.ensure(ref);
+  // Building pieces only: a Tek turret is no piece.
+  const isPiece = (id: string): boolean => {
+    const placed = reg.defs[reg.index.get(id) ?? 0];
+    return placed?.type === "structure" && placed.class === "piece";
+  };
   for (const [kind, d] of reg.defs.entries()) {
-    if (d?.type === "item" && d.class === "structure" && d.places?.length && d.craft?.at === "core:fabricator" && d.id.endsWith("_tek")) {
+    if (d?.type === "item" && d.class === "structure" && d.places?.length && d.craft?.at === "core:fabricator" && d.id.endsWith("_tek") && isPiece(d.places[0]!)) {
       if (items.mint(station, kind, 4) !== 4) {
         items.burnAll(station);
         structs.remove(ref);
