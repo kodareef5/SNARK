@@ -22,7 +22,7 @@ from shapely.strtree import STRtree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import Map, relation_polygon  # noqa: E402
-from units import STOREY_M, is_bare, metres, raised, reading, storeys  # noqa: E402
+from units import LEVEL_M, is_bare, metres, raised, reading, storeys  # noqa: E402
 
 # In a city whose bare heights are feet, a bare height stays metres where the survey measured the building this tall or
 # taller and the number is under FEET_RATIO[0] times the survey's (towers mapped by hand), or where it is near the
@@ -92,7 +92,7 @@ def own_height(tags, survey, inherited, unit, survey_ok=True):
     is a sibling tower's."""
     got = bare_reading(tags.get("height"), unit, survey) if tags else None
     levels = storeys(tags.get("building:levels")) if tags else None
-    stacked = round(levels * STOREY_M, 1) if levels else None
+    stacked = round(levels * LEVEL_M, 1) if levels else None
     if got and got[0] and got[0] >= 2:
         h, how = got
         source = "osm_feet" if how == "unit" and unit == "feet" else "osm"
@@ -284,7 +284,7 @@ def main():
         held = []
         for g, t in sources:
             got = bare_reading(t.get("height"), unit, survey)
-            ph = got[0] if got and got[0] else (round(storeys(t.get("building:levels")) * STOREY_M, 1) if storeys(t.get("building:levels")) else None)
+            ph = got[0] if got and got[0] else (round(storeys(t.get("building:levels")) * LEVEL_M, 1) if storeys(t.get("building:levels")) else None)
             if not ph or ph < 2:
                 continue
             clipped = make_valid(g.intersection(foot))
@@ -295,7 +295,7 @@ def main():
         # setback over its podium; one over less (a skybridge over a court) would stand as a column, and is left out.
         for clipped, ph, t in held:
             if raised(t, unit):
-                foot_m = metres(t.get("min_height"), unit) or (storeys(t.get("building:min_level")) or 0) * STOREY_M
+                foot_m = metres(t.get("min_height"), unit) or (storeys(t.get("building:min_level")) or 0) * LEVEL_M
                 under = max([h or 0] + [q for c, q, u in held if not raised(u, unit) and c.intersection(clipped).area > .5 * clipped.area])
                 if under < foot_m - 1:
                     continue
@@ -415,8 +415,8 @@ def main():
             row.update(correction["set"])
             # Reviewed storeys stand where the height kept disagrees with them by more than half.
             lv = correction["set"].get("levels")
-            if lv and "height_m" not in correction["set"] and (not row["height_m"] or min(row["height_m"], lv * STOREY_M) < .5 * max(row["height_m"], lv * STOREY_M)):
-                row["height_m"], row["height_from"] = round(lv * STOREY_M, 1), "reviewed_levels"
+            if lv and "height_m" not in correction["set"] and (not row["height_m"] or min(row["height_m"], lv * LEVEL_M) < .5 * max(row["height_m"], lv * LEVEL_M)):
+                row["height_m"], row["height_from"] = round(lv * LEVEL_M, 1), "reviewed_levels"
             # A reviewed height is the building's: its parts' own heights give way to it.
             if "height_m" in correction["set"] or row["height_m"] != was:
                 row.pop("parts", None); row.pop("rest_m", None); row.pop("polygons", None)

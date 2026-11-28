@@ -258,10 +258,10 @@ print(bare_reading('178.9', 'metres', 81.4), bare_reading('60 ft', 'metres', Non
 test("storeys win where height and storeys disagree and the survey sides with them", () => {
   expect(python(`
 from labels import own_height
-print(own_height({'height': '18.26', 'building:levels': '3'}, 9.4, False, 'feet'))
+print(own_height({'height': '18.26', 'building:levels': '4'}, 9.4, False, 'feet'))
 print(own_height({'building:levels': '4'}, 3.8, False, 'metres'))
 print(own_height({'building:levels': '24'}, 26.0, True, 'metres'), own_height({}, 26.0, True, 'metres'), own_height({}, 90.0, True, 'metres', False))
-`).trim()).toBe("(12.0, 'levels', 3.0, True)\n(3.8, 'usa_structures', 4.0, True)\n(96.0, 'levels', 24.0, False) (26.0, 'usa_structures', None, False) (None, None, None, False)");
+`).trim()).toBe("(14.0, 'levels', 4.0, True)\n(3.8, 'usa_structures', 4.0, True)\n(84.0, 'levels', 24.0, False) (26.0, 'usa_structures', None, False) (None, None, None, False)");
 });
 
 test("a canopy's ground is cut out of its footprint, a tower in its podium is cut first", () => {
@@ -331,7 +331,7 @@ print(L['2']['height_m'], L['3']['height_m'], L['6']['height_m'], L['7']['height
 print(L['502']['height_m'], L['512']['height_m'], L['501'].get('outline'), L['513'].get('host'), L['513']['height_m'])
 print(L['9']['height_m'], L['9']['rest_m'], sorted(p['height_m'] for p in L['9']['parts']), L['10']['height_m'], L['10']['height_from'])
 print([L['11'][k] for k in ('name', 'height_m')], 'parts' in L['11'], L['12']['height_m'], 'parts' in L['12'], [L['13'][k] for k in ('height_m', 'height_from')], 'parts' in L['13'])
-`).trim()).toBe("[{'height_m': 10.0, 'rest_m': 10.0}, {'height_m': 40.0, 'rest_m': 40.0}]\n120.0 20.0 [120.0] tower\n30.0 8.0 9 20.0 [{'height_m': 10.0, 'rest_m': 10.0}, {'height_m': 40.0, 'rest_m': 40.0}]\nNone 26.0 True 512 120.0\n80.0 20.0 [20.0, 80.0] 48.0 reviewed_levels\n[None, 20.0] False 8.0 False [8.0, 'reviewed_levels'] False");
+`).trim()).toBe("[{'height_m': 10.0, 'rest_m': 10.0}, {'height_m': 40.0, 'rest_m': 40.0}]\n120.0 20.0 [120.0] tower\n30.0 8.0 9 20.0 [{'height_m': 10.0, 'rest_m': 10.0}, {'height_m': 40.0, 'rest_m': 40.0}]\nNone 26.0 True 512 120.0\n80.0 20.0 [20.0, 80.0] 42.0 reviewed_levels\n[None, 20.0] False 8.0 False [7.0, 'reviewed_levels'] False");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

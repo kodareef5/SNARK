@@ -129,9 +129,9 @@ test("a tall building's fall is the rules' tall entry", () => {
   expect(fall(vocabulary({ event: { tall: { above: 60, lostTopOver: 0.1 } } }), 80)).toBe("lost-top");
 });
 
-test("storeys stand four metres each where a building has no height", () => {
+test("a mapped storey stands 3.5 m where a building has no height; heaps count 4 m ones", () => {
   const data: LabelData = { labels: { "1": label({ levels: 10 }) }, places: [], research: new Map(), researchFrom: new Map(), fingerprint: "", enrichment: [] };
-  expect(resolveLabels(new Map([[1, footprint(1)]]), data, v).get(1)!.height).toBe(40);
+  expect(resolveLabels(new Map([[1, footprint(1)]]), data, v).get(1)!.height).toBe(35);
   const heaps = makeHeaps({ grid: gridAt([0, 0, 64, 64]), buildings: [{ ...footprint(1).building, rings: [box(10, 10, 30, 30)], height: 40, e: 20, n: 20 } as Building], districtOf: () => ({ index: 0, tall: 0, industrial: false }), ground: new Float32Array(33 * 33), road: new Uint8Array(33 * 33), water: new Uint8Array(33 * 33) });
   expect(heaps.ruins[0]!.storeys).toBe(10);
 });

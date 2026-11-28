@@ -1,10 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { STOREY } from "../../shared/world/buildings.ts";
 import { binKey } from "./raster.ts";
 import type { Footprint } from "./statics.ts";
 import { readSurvey } from "./survey.ts";
 import type { Vocabulary } from "./ruin-vocabulary.ts";
+
+/** Metres a mapped storey stands, to read a height from its levels (tools/mapdata/units.py LEVEL_M). */
+const LEVEL = 3.5;
 
 /** A part of a building standing at a height of its own: its outline in metres east and north of the map's centre. */
 export interface LabelPart { ring: number[][]; height_m: number; name?: string }
@@ -134,7 +136,7 @@ export function resolveLabels(primary: Map<number, Footprint>, data: LabelData, 
     }
     let height = l.height_m; let heightFrom = l.height_from ?? "label";
     if (!positive(height)) {
-      if (positive(l.levels)) { height = l.levels * STOREY; heightFrom = "levels"; }
+      if (positive(l.levels)) { height = l.levels * LEVEL; heightFrom = "levels"; }
       else {
         const recipe = v.categories[kind] ?? "fabric";
         const near = neighbours.filter((n) => positive(n.label.height_m) && (v.categories[n.label.kind ?? ""] ?? "fabric") === recipe).slice(0, 7);

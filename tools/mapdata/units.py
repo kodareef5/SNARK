@@ -3,8 +3,9 @@ ways.py): a number with its unit in metres, and a bare number in the unit a city
 (city.json height_units, "metres" or "feet")."""
 import re
 
-# One storey as the ruins lay them (shared/world/buildings.ts STOREY).
-STOREY_M = 4.0
+# Metres a mapped storey stands, to read a height from its levels. The ruins lay theirs 4 m tall
+# (shared/world/buildings.ts STOREY), so a building's height, not its count of storeys, is what a city keeps.
+LEVEL_M = 3.5
 FOOT_M = 0.3048
 INCH_M = 0.0254
 
@@ -76,12 +77,12 @@ def storeys(value):
 
 
 def tagged_height(tags, bare='metres'):
-    """A building's or a part's height from its tags: its height, else its storeys at STOREY_M; None for neither."""
+    """A building's or a part's height from its tags: its height, else its storeys at LEVEL_M; None for neither."""
     h = metres(tags.get('height'), bare)
     if h:
         return h
     n = storeys(tags.get('building:levels'))
-    return round(n * STOREY_M, 1) if n else None
+    return round(n * LEVEL_M, 1) if n else None
 
 
 def raised(tags, bare='metres'):
