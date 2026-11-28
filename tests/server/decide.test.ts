@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CAPS, COST_PROBE, COST_RING, COST_YES, Decide, LEAVE, QUEUE, QUEUE_BACK, SPARE, type Ask, type Point } from "../../server/decide/decide.ts";
+import { BUDGET_MS, CAPS, COST_PROBE, COST_RING, COST_YES, Decide, LEAVE, QUEUE, QUEUE_BACK, SPARE, WATCH_SHARE, type Ask, type Point } from "../../server/decide/decide.ts";
 import { Pool } from "../../server/decide/pool.ts";
 import { LineLog } from "../../server/decide/log.ts";
 import { Lane } from "../../server/lane.ts";
@@ -202,7 +202,7 @@ test("a tick with no room in the lane answers nothing", () => {
 test("a tick holds so many questions and cuts the rest", () => {
   const { d } = decider();
   const id = d.add(new Probe("a", COST_YES));
-  d.set("a=watch");
+  d.set("a=rule");
   for (let i = 0; i < QUEUE + 9; i++) d.put(id, i % 64, 0);
   d.step(1);
   expect([d.report().overflow, d.report().most]).toEqual([9, QUEUE]);
@@ -221,6 +221,130 @@ test("however much the background asks, a mover a player is beside is still hear
   expect(p.asked[0]).toBe(5);
   expect(p.asked.length).toBe(CAPS[COST_RING]!);
   expect([d.report().overflow, d.report().backMost, d.report().most]).toEqual([QUEUE, QUEUE_BACK, 1]);
+});
+
+test("points that share a cost each get their share before any gets more", () => {
+  const { d } = decider();
+  const a = new Probe("a", COST_RING), b = new Probe("b", COST_RING);
+  const ia = d.add(a), ib = d.add(b);
+  d.set("*=rule");
+  const cap = CAPS[COST_RING]!;
+  // The first asks for twice the cap and deeper in trouble; the second's few are still heard.
+  for (let e = 0; e < 2 * cap; e++) d.put(ia, e, 3);
+  for (let e = 0; e < 3; e++) d.put(ib, 40 + e, 0);
+  d.step(1);
+  const half = Math.floor(cap / 2);
+  expect(b.asked.length).toBe(Math.min(3, Math.max(1, half)));
+  expect(a.asked.length + b.asked.length).toBe(cap);
+  expect(d.report().points.map((p) => p.counts.over)).toEqual([2 * cap - a.asked.length, 3 - b.asked.length]);
+});
+
+test("a watched point is answered only from what points that act leave", () => {
+  const { d } = decider();
+  const act = new Probe("act", COST_RING), look = new Probe("look", COST_RING);
+  const ia = d.add(act), il = d.add(look);
+  d.set("act=rule look=watch");
+  const cap = CAPS[COST_RING]!;
+  // Watched and deeper in trouble, and up close where the one that acts is in the background: it still waits.
+  for (let e = 0; e < cap; e++) d.put(il, 40 + e, 3);
+  for (let e = 0; e < cap; e++) d.put(ia, e, 0, true);
+  d.step(1);
+  expect([act.asked.length, look.asked.length]).toEqual([cap, 0]);
+  for (let e = 0; e < cap; e++) d.put(il, 40 + e, 3);
+  d.put(ia, 0, 0);
+  d.step(2);
+  expect([act.asked.length, look.asked.length]).toEqual([cap + 1, cap - 1]);
+});
+
+test("watched questions fill at most a share of a queue, the rest kept for points that act", () => {
+  const { d } = decider();
+  const look = new Probe("look", COST_YES), act = new Probe("act", COST_YES);
+  const il = d.add(look), ia = d.add(act);
+  d.set("look=watch act=rule");
+  for (let i = 0; i < QUEUE; i++) d.put(il, i % 64, 0);
+  for (let i = 0; i < 10; i++) d.put(ia, i, 0);
+  d.step(1);
+  expect(d.report().most).toBe(Math.floor(QUEUE * WATCH_SHARE) + 10);
+  expect(act.asked.length).toBe(10);
+  expect(d.report().points[0]!.counts.cut).toBe(QUEUE - look.asked.length);
+});
+
+test("within a rung the turn moves on, so every mover asking is heard in time", () => {
+  const { d } = decider();
+  const p = new Probe("ring", COST_RING);
+  const id = d.add(p);
+  d.set("ring=rule");
+  const cap = CAPS[COST_RING]!;
+  // Three times the cap ask every tick, and nobody stops asking once answered.
+  for (let t = 1; t <= 3; t++) {
+    for (let e = 0; e < 3 * cap; e++) d.put(id, e, 2);
+    d.step(t);
+  }
+  expect([...p.asked].sort((x, y) => x - y)).toEqual(Array.from({ length: 3 * cap }, (_, e) => e));
+});
+
+test("each cost's turn moves on by its own answers, whatever the others give", () => {
+  const { d } = decider();
+  const yes = new Probe("yes", COST_YES), ring = new Probe("ring", COST_RING);
+  const y = d.add(yes), r = d.add(ring);
+  d.set("*=rule");
+  const cap = CAPS[COST_RING]!;
+  // The yes or no answers each tick would bring a turn shared with the rings back to where it was.
+  for (let t = 1; t <= 2; t++) {
+    for (let e = 0; e < cap; e++) d.put(y, e, 0);
+    for (let e = 0; e < 2 * cap; e++) d.put(r, 10 + e, 2);
+    d.step(t);
+  }
+  expect([...ring.asked].sort((a, b) => a - b)).toEqual(Array.from({ length: 2 * cap }, (_, e) => 10 + e));
+});
+
+test("a question an answer puts in the other queue is answered in the same row", () => {
+  const { d } = decider();
+  const first = new Probe("first", COST_RING), then = new Probe("then", COST_PROBE);
+  const f = d.add(first), n = d.add(then);
+  // An answer in the background asks a question up close, as nav.ring asks nav.do for a mover that has come near a player.
+  first.apply = (e) => void d.put(n, e, 2, false);
+  d.set("*=rule");
+  d.put(f, 7, 2, true);
+  d.step(1);
+  expect(then.asked).toEqual([7]);
+  expect(d.report().points[1]!.counts).toMatchObject({ put: 1, answered: 1, cut: 0 });
+});
+
+test("the row begins no answer once its time for the tick is spent", () => {
+  const at = { ms: 0 };
+  const lane = new Lane(() => at.ms);
+  const { d } = decider({ lane });
+  const p = new Probe("a", COST_YES);
+  const answer = p.answer.bind(p);
+  // Each answer takes a little under half the row's time.
+  p.answer = (e, tick, rung, ask) => ((at.ms += BUDGET_MS * 0.45), answer(e, tick, rung, ask));
+  const id = d.add(p);
+  d.set("a=rule");
+  lane.begin();
+  for (let e = 0; e < 5; e++) d.put(id, e, 0);
+  d.step(1);
+  expect(p.asked).toEqual([0, 1, 2]);
+  expect(d.report().points[0]!.counts).toMatchObject({ cut: 2, late: 2, over: 0 });
+});
+
+test("the cheapest questions are answered first, so the row's time runs out on rings", () => {
+  const at = { ms: 0 };
+  const lane = new Lane(() => at.ms);
+  const { d } = decider({ lane });
+  const ring = new Probe("ring", COST_RING), yes = new Probe("yes", COST_YES);
+  const answer = ring.answer.bind(ring);
+  // A ring takes all the row's time; the yes or no questions asked after it, and less deep, are still answered.
+  ring.answer = (e, tick, rung, ask) => ((at.ms += BUDGET_MS), answer(e, tick, rung, ask));
+  const r = d.add(ring), y = d.add(yes);
+  d.set("*=rule");
+  lane.begin();
+  d.put(r, 1, 3);
+  d.put(r, 2, 3);
+  for (let e = 0; e < 5; e++) d.put(y, 10 + e, 0);
+  d.step(1);
+  expect([ring.asked, yes.asked.length]).toEqual([[1], 5]);
+  expect(d.report().points[0]!.counts).toMatchObject({ cut: 1, late: 1 });
 });
 
 test("a question put before its point was turned off is not acted on", () => {
