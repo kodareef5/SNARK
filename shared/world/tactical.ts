@@ -54,15 +54,23 @@ export function levelFor(metres: number): number {
 
 /**
  * A far cell's top above the ground at its middle, in a byte: 0 for an empty cell, then half metres to 64 m and 2 m steps
- * to 318 m. A filled cell is at least half a metre.
+ * to 128 m, each to the nearest; then 4 m steps to 256 m and 6 m steps to 634 m, each rounded down, so a top never stands
+ * more than a metre over its pieces (shadow-map.ts FAR_RISE). A filled cell is at least half a metre.
  */
 export function farTopByte(above: number): number {
   if (above <= 64) return Math.max(1, Math.round(above * 2));
-  return Math.min(255, 128 + Math.round((above - 64) / 2));
+  if (above <= 128) return 128 + Math.round((above - 64) / 2);
+  if (above < 256) return 160 + Math.floor((above - 128) / 4);
+  return Math.min(255, 192 + Math.floor((above - 256) / 6));
 }
 
 export function farTopMetres(byte: number): number {
-  return byte <= 128 ? byte / 2 : 64 + (byte - 128) * 2;
+  return byte <= 128 ? byte / 2 : byte <= 160 ? 64 + (byte - 128) * 2 : byte <= 192 ? 128 + (byte - 160) * 4 : 256 + (byte - 192) * 6;
+}
+
+/** The step of farTopByte's a top byte is in: how far apart two tops it gives may stand and still be one height. */
+export function farTopStep(byte: number): number {
+  return byte <= 128 ? 0.5 : byte <= 160 ? 2 : byte <= 192 ? 4 : 6;
 }
 
 /**

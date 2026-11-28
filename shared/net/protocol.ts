@@ -222,7 +222,7 @@ export const S_MARKS = serverKind();
  * Every tribe's structures beyond the view, to draw on the horizon (shared/world/tactical.ts). Reliable. chunk u16, 1 bit
  * set where the map's own pieces are left out (to a session that holds the map's statics and draws those itself), then runs
  * until its 256 cells of 4 m are covered, row by row: length-1 u8, filled 1 bit, and if filled: palette colour u8, top u8
- * (half metres above the ground at the cell's middle to 64 m, then 2 m steps to 318 m). No owner or team. A chunk is sent
+ * (above the ground at the cell's middle to 634 m, tactical.ts farTopByte). No owner or team. A chunk is sent
  * whole, and an emptied one is sent empty. Protocol 9.
  */
 export const S_FAR = serverKind();

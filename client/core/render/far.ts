@@ -10,7 +10,7 @@ import { CHUNK_SIZE, chunkCount, type MapDims } from "../../../shared/coords.ts"
 import { INSTANCE_BYTES, VERTEX_BYTES, lodVertices, readIndices, type Pack } from "../../../shared/pack/pack.ts";
 import { REGION_BASE, nearestColour } from "../../../shared/pack/palette.ts";
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
-import { TACTICAL_CELL, farTopMetres, pieceShapes, type FarCells } from "../../../shared/world/tactical.ts";
+import { TACTICAL_CELL, farTopMetres, farTopStep, pieceShapes, type FarCells } from "../../../shared/world/tactical.ts";
 import type { FarStore } from "../farcells.ts";
 import type { GoneStore } from "../gonelists.ts";
 import type { Camera } from "./camera.ts";
@@ -25,7 +25,7 @@ export const FAR_MESH = "core:far";
 /** Chunks along a tile's side, and its side in metres. */
 export const FAR_TILE = 4;
 export const FAR_TILE_METRES = FAR_TILE * CHUNK_SIZE;
-/** Metres from a tile's lowest foot that its blocks may reach. A tower's top is at most 318 m over its ground. */
+/** Metres from a tile's lowest foot that its blocks may reach. A tower's top is at most 634 m over its ground. */
 export const FAR_HEIGHT = 1024;
 /**
  * Slots of tiles on the card start here, clear of every level, surface and texture of the manifest, FAR_SPAN of them;
@@ -179,8 +179,6 @@ function lowestUnder(hf: Heightfield, i0: number, j0: number, n: number): number
   return low;
 }
 
-/** How far apart two tops the far feed sends may be and still be one height: a step of farTopByte's, at the coarser of the two. */
-const step = (byte: number): number => (byte > 128 ? 2 : 0.5);
 
 /**
  * The blocks of a chunk whose corner is (x0, z0), in a tile whose corner is (ox, oz), each cell in the colour `colours`
@@ -194,7 +192,7 @@ export function farPart(cells: FarCells, x0: number, z0: number, ox: number, oz:
   for (let c = 0; c < CELLS; c++) {
     filled[c] = top[c] === 0 ? 0 : 1;
     if (top[c] === 0) continue;
-    close[c] = step(top[c]!);
+    close[c] = farTopStep(top[c]!);
     const x = x0 + (c % SIDE) * TACTICAL_CELL;
     const z = z0 + Math.floor(c / SIDE) * TACTICAL_CELL;
     const ground = hf.heightAt(x + TACTICAL_CELL / 2, z + TACTICAL_CELL / 2);
