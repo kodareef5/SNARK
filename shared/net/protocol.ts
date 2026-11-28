@@ -802,6 +802,8 @@ export const OWN_PINS = ownKind();
  * label string and 1 bit for "cannot pay for it now".
  */
 export const OWN_TALK = ownKind();
+/** The survivor's effective load and carrying capacity in kilograms, both f32. */
+export const OWN_WEIGHT = ownKind();
 /** The device panel the survivor has open, sent whole on open and on each change: device id, title and rows; 1 KB at most. */
 export const OWN_PANEL = ownKind();
 /** The open mount's magazine, state and settings, at most four times a second while its panel is open. */

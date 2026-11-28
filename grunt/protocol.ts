@@ -44,6 +44,8 @@ export interface Frame {
 export interface Capabilities {
   channels: ChannelName[];
   controls: ControlName[];
+  /** The attributes that accept a point through level_up. */
+  level_stats?: string[];
   events: string[];
   verbs: string[];
   /** The build helper (the plan control), where the game has it. */
@@ -245,6 +247,9 @@ export interface SelfChannel {
   mount: EntityId | null;
   status: string[];
   level?: number;
+  xp?: number;
+  stat_points?: number;
+  engram_points?: number;
   /** The character's team (a tribe, a party) where the game has them, and an invitation to one waiting. */
   team?: Team;
   /** Where it is as the game's players name a place on its map (map.reference), such as "126.0 157.1". */
@@ -372,7 +377,7 @@ export interface Craftable {
 export interface InventoryChannel {
   slots: Slot[];
   capacity: number;
-  weight: Gauge;
+  weight?: Gauge;
   hotbar: (number | null)[];
   open: { id: EntityId; slots: Slot[]; capacity: number; name?: string } | null;
   craftable: Craftable[];
@@ -444,7 +449,7 @@ export interface GameEvent extends Envelope<"event">, Sequenced {
 // --- Acting -------------------------------------------------------------------------------------------------------
 
 export type ControlName =
-  | "move" | "look" | "jump" | "crouch" | "stop" | "interact" | "use" | "select" | "items" | "craft" | "rotate" | "chat" | "plan" | "assist" | "emote" | "team" | "mark";
+  | "move" | "look" | "jump" | "crouch" | "stop" | "interact" | "use" | "select" | "items" | "craft" | "level_up" | "rotate" | "chat" | "plan" | "assist" | "emote" | "team" | "mark";
 
 export type Action =
   | { control: "move"; forward: number; strafe: number; sprint?: boolean; duration_ms: number }
@@ -459,6 +464,7 @@ export type Action =
   /** The inventory screen's "transfer all": every stack that matches, between the character and the open container,
    * at once, as far as the destination has room (and the character can carry). `keep` leaves so many of an item. */
   | { control: "items"; op: "transfer"; from: "self" | "open"; to: "self" | "open"; items?: string[]; kinds?: string[]; keep?: Record<string, number> }
+  | { control: "level_up"; stat: string }
   | { control: "craft"; item: string; count: number }
   | { control: "rotate"; steps: number }
   /** The build helper. check: at once, a verdict for every piece and the bill of what is still to place. build: places
@@ -471,13 +477,16 @@ export type Action =
    * it (leading it, with a bow in hand). attack: close in and strike at the weapon's pace; with a bow, keep `range`
    * [near, far] metres, lead and loose. harvest: swing at a tool's pace until it is gone. The client's own move or look
    * takes over from it. */
-  | { control: "assist"; kind: AssistKind; target: EntityId; range?: [number, number]; natural?: boolean; until?: { health_below?: number; mount_health_below?: number; stamina_below?: number; count?: number; seconds?: number } }
+  | { control: "assist"; kind: AssistKind; target: EntityId; range?: [number, number]; natural?: boolean; until?: { health_below?: number; mount_health_below?: number; stamina_below?: number; item?: string; count?: number; seconds?: number } }
   | { control: "chat"; channel: "local" | "global" | "group"; text: string }
   /** An emote (capabilities.emotes): played, or a pair's at `target` (an invite, or the answer to one), or `join`ing
    * another's in step, or `stop`ping the one playing. A one-shot completes as it ends; a loop completes at once and
    * plays until stopped, moved out of, or `seconds` pass. */
   | { control: "emote"; name?: string; target?: EntityId; join?: EntityId; stop?: boolean; seconds?: number }
-  /** The team: take up or turn down the invitation waiting (self.team.invite), or leave the team. */
+  /** Found a team or invite a nearby survivor by name. */
+  | { control: "team"; op: "create"; name: string }
+  | { control: "team"; op: "invite"; who: string }
+  /** Answer the invitation waiting in self.team.invite, or leave the team. */
   | { control: "team"; op: "accept" | "decline" | "leave" }
   /** A mark on the map for the team (map.marks): put at `[x, z]`, or taken away by its id. */
   | { control: "mark"; op: "add"; kind: string; at: [number, number]; label?: string; shared?: boolean }
