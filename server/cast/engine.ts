@@ -20,6 +20,14 @@ import type { CastPlayer, CastWorld } from "./world.ts";
 export const THINK_S = 5;
 /** Stories planned in one think, at most, so a big map fills over a minute or two and no think is long. */
 const PLAN_PER_THINK = 12;
+/** Regions each way about a player that are read ahead of need: its own and two more. */
+const READ_AHEAD = 2;
+
+/**
+ * One piece of a think's work, run on a tick of its own: plan one story in a region, fill one player's view, or place
+ * people ahead of one fast player.
+ */
+type Job = { kind: "plan"; region: number } | { kind: "fill" | "ahead"; name: string };
 /** Metres from a player within which a planned story may wake for it, and beyond which a woken one no longer counts as
  * its (and runs on by the clock). */
 export const WAKE_M = 300, AWAY_M = 600;
@@ -161,6 +169,16 @@ export class Cast {
   readonly wakes = new Set<string>();
   /** Counts for the admin page and tests. */
   readonly counts = { planned: 0, woken: 0, filled: 0, ahead: 0, done: 0, letGo: 0 };
+  /** Whether work that can wait may still run in this server tick (server/lane.ts). Always true without a clock. */
+  may: () => boolean = () => true;
+  /** The think's jobs still to run, one per tick, in order. */
+  private readonly jobs: Job[] = [];
+  /** Regions to read ahead of need, the most urgent last; made again at each think. */
+  private wanted: number[] = [];
+  /** Ticks the first job has waited for a tick with time to spare. */
+  private waited = 0;
+  /** True while the server reads regions between ticks (readOne). A tick then reads only a region its next job waits for. */
+  readsBetweenTicks = false;
   private nextStory = 1;
   private lastThink = -Infinity;
   private readonly rng: Rng;
@@ -178,13 +196,93 @@ export class Cast {
     this.rng = new Rng(seed);
   }
 
-  /** Called every tick; thinks once every THINK_S. */
+  /** Called every tick. It thinks once every THINK_S; on the other ticks it runs one job of the think or reads one region. */
   step(): void {
     const tick = this.world.tick();
-    if (!this.settings.enabled || tick - this.lastThink < THINK_S * this.world.rate) return;
+    if (!this.settings.enabled) {
+      this.jobs.length = 0;
+      return;
+    }
+    if (tick - this.lastThink < THINK_S * this.world.rate) return this.work(tick);
     const dt = this.lastThink === -Infinity ? THINK_S : (tick - this.lastThink) / this.world.rate;
     this.lastThink = tick;
     this.think(tick, dt);
+  }
+
+  /** How many of the think's jobs are still to run, and how many regions are waiting to be read ahead. */
+  get backlog(): { jobs: number; regions: number } {
+    return { jobs: this.jobs.length, regions: this.wanted.length };
+  }
+
+  /**
+   * One tick's share of the think: the first job if its regions are read, else one of those regions is read. With no
+   * job left, one region is read ahead of need, unless the server does that between ticks. A tick that is already long
+   * is skipped, for a second at most.
+   */
+  private work(tick: number): void {
+    const job = this.jobs[0];
+    if (!this.may() && (!job || this.waited++ < this.world.rate)) return;
+    this.waited = 0;
+    if (!job) return void (this.readsBetweenTicks || this.readOne());
+    const unread = this.needs(job).find((r) => !this.spots.ready(r));
+    if (unread !== undefined) return void this.spots.in(unread);
+    this.jobs.shift();
+    if (job.kind === "plan") {
+      if (this.stories.size < this.settings.size) this.make(job.region, tick, null);
+      return;
+    }
+    const players = this.world.players();
+    const p = players.find((q) => q.name === job.name);
+    if (!p) return;
+    if (job.kind === "ahead") return this.ahead(p, tick, players);
+    for (const s of this.followUps(tick, p)) this.wake(s, tick, players);
+    this.fill(p, tick, players);
+  }
+
+  /** The regions a job takes spots from. */
+  private needs(job: Job): number[] {
+    if (job.kind === "plan") return [job.region];
+    const p = this.world.players().find((q) => q.name === job.name);
+    if (!p) return [];
+    if (job.kind === "fill") return this.around(p.x, p.z);
+    const at = this.leadOf(p);
+    return at ? this.around(at.x, at.z) : [];
+  }
+
+  /**
+   * Reads one region that will be wanted soon: one the first job waits for, else the next one near a player. False if
+   * there is none. The server calls this between ticks when it has time; reading a region changes nothing else.
+   */
+  readOne(): boolean {
+    const job = this.jobs[0];
+    const first = job ? this.needs(job).find((r) => !this.spots.ready(r)) : undefined;
+    if (first !== undefined) return this.spots.in(first), true;
+    while (this.wanted.length) {
+      const r = this.wanted.pop()!;
+      if (this.spots.ready(r)) continue;
+      this.spots.in(r);
+      return true;
+    }
+    return false;
+  }
+
+  /** Lists the regions to read ahead: about each player and the point ahead of a fast one first, then those the think
+   * plans in, then two regions out from each player. */
+  private want(players: readonly CastPlayer[]): void {
+    const order: number[] = [];
+    for (const p of players) order.push(...this.around(p.x, p.z));
+    for (const p of players) {
+      const at = this.leadOf(p);
+      if (at) order.push(...this.around(at.x, at.z));
+    }
+    for (const job of this.jobs) if (job.kind === "plan") order.push(job.region);
+    for (const p of players) {
+      for (let dz = -READ_AHEAD; dz <= READ_AHEAD; dz++) for (let dx = -READ_AHEAD; dx <= READ_AHEAD; dx++) {
+        const x = p.x + dx * REGION_SIZE, z = p.z + dz * REGION_SIZE;
+        if (x >= 0 && z >= 0 && x < this.world.sizeX && z < this.world.sizeZ) order.push(this.spots.regionAt(x, z));
+      }
+    }
+    this.wanted = [...new Set(order)].filter((r) => !this.spots.ready(r)).reverse();
   }
 
   /** A player rose (or joined): it is spared hostile scenes for a while. */
@@ -241,30 +339,31 @@ export class Cast {
     return true;
   }
 
-  /** Follow-ups due to players about now: each a story near its player, woken as police are, whatever the pace. */
-  private followUps(tick: number, players: readonly CastPlayer[]): void {
-    for (const p of players) {
-      const m = this.survivors.memory(p.name);
-      if (!m?.due.length) continue;
-      for (const f of [...m.due]) {
-        if (f.at > tick) continue;
-        const sc = this.scenes.get(f.scene);
-        const spot = sc && !(sc.hostile && this.settings.hostility === 0) ? this.spotFor(sc, this.spots.regionAt(p.x, p.z), p) : -1;
-        if (spot < 0 && sc && tick - f.at < FOLLOW_UP_LATE_S * this.world.rate) continue;
-        m.due.splice(m.due.indexOf(f), 1);
-        this.survivors.changed(p.name);
-        if (!sc || spot < 0) continue;
-        const at = this.spots.all[spot]!;
-        const story: Story = {
-          id: `s${this.nextStory++}`, scene: sc.id, spot, x: at.x, z: at.z, region: this.spots.regionAt(at.x, at.z), phase: "planned", parts: [],
-          choices: this.choose(sc), slots: { ...f.slots }, for: [], engaged: [], importance: 0.6, made: tick, since: tick, planned: -Infinity,
-          history: [`a follow-up for ${p.name}`], due: tick, lead: p.name,
-        };
-        if (f.same) story.same = f.same;
-        this.stories.set(story.id, story);
-        this.counts.planned++;
-      }
+  /** Follow-ups due to a player about now: each a story near it, for the caller to wake whatever the pace. */
+  private followUps(tick: number, p: CastPlayer): Story[] {
+    const made: Story[] = [];
+    const m = this.survivors.memory(p.name);
+    if (!m?.due.length) return made;
+    for (const f of [...m.due]) {
+      if (f.at > tick) continue;
+      const sc = this.scenes.get(f.scene);
+      const spot = sc && !(sc.hostile && this.settings.hostility === 0) ? this.spotFor(sc, this.spots.regionAt(p.x, p.z), p) : -1;
+      if (spot < 0 && sc && tick - f.at < FOLLOW_UP_LATE_S * this.world.rate) continue;
+      m.due.splice(m.due.indexOf(f), 1);
+      this.survivors.changed(p.name);
+      if (!sc || spot < 0) continue;
+      const at = this.spots.all[spot]!;
+      const story: Story = {
+        id: `s${this.nextStory++}`, scene: sc.id, spot, x: at.x, z: at.z, region: this.spots.regionAt(at.x, at.z), phase: "planned", parts: [],
+        choices: this.choose(sc), slots: { ...f.slots }, for: [], engaged: [], importance: 0.6, made: tick, since: tick, planned: -Infinity,
+        history: [`a follow-up for ${p.name}`], due: tick, lead: p.name,
+      };
+      if (f.same) story.same = f.same;
+      this.stories.set(story.id, story);
+      this.counts.planned++;
+      made.push(story);
     }
+    return made;
   }
 
   /** The scene's choices at random, but for those that set on a player where the server allows no such thing. */
@@ -277,6 +376,10 @@ export class Cast {
     return choices;
   }
 
+  /**
+   * Starts a think: the bookkeeping runs now, and the slow parts are queued as jobs for the next ticks, one per tick:
+   * each story to plan, then each player's view to fill, then the people to place ahead of each fast player.
+   */
   think(tick: number, dt: number): void {
     const players = this.world.players();
     const counts = new Map<number, number>();
@@ -287,14 +390,16 @@ export class Cast {
     // Every alarm whose time is up goes, wherever it is in the list (one renewed in place is later than those after it).
     for (let i = this.alarms.length - 1; i >= 0; i--) if (this.alarms[i]!.until <= tick) this.alarms.splice(i, 1);
     this.runTimed(tick, players);
-    this.followUps(tick, players);
     this.wakeDue(tick, players);
-    this.plan(tick, players);
     this.moved(tick, players);
     // An extra nobody met is a seed again once its story is over: a busy city mints thousands an hour.
     this.people.forgetIdleExtras();
-    for (const p of players) this.fill(p, tick, players);
-    for (const p of players) this.ahead(p, tick, players);
+    // A job still waiting from the last think is not queued twice.
+    const queued = new Set(this.jobs.map((j) => (j.kind === "plan" ? "plan" : `${j.kind}:${j.name}`)));
+    if (!queued.has("plan")) this.plan(players);
+    for (const p of players) if (!queued.has(`fill:${p.name}`)) this.jobs.push({ kind: "fill", name: p.name });
+    for (const p of players) if (!queued.has(`ahead:${p.name}`) && this.leadOf(p)) this.jobs.push({ kind: "ahead", name: p.name });
+    this.want(players);
   }
 
   /** Each player's speed since the last think, from where it was then. */
@@ -414,11 +519,9 @@ export class Cast {
    * of their heads get people stood in place already, mid-activity, so the street is alive as it arrives.
    */
   private ahead(p: CastPlayer, tick: number, players: readonly CastPlayer[]): void {
-    const st = this.player(p.name), speed = Math.hypot(st.vx ?? 0, st.vz ?? 0);
-    if (speed < AHEAD_SPEED) return;
-    const lead = Math.min(AHEAD_MOST, Math.max(AHEAD_LEAST, speed * AHEAD_S));
-    const x = p.x + (st.vx! / speed) * lead, z = p.z + (st.vz! / speed) * lead;
-    if (x < 0 || z < 0 || x >= this.world.sizeX || z >= this.world.sizeZ) return;
+    const at = this.leadOf(p);
+    if (!at) return;
+    const { x, z } = at;
     const v = this.view(x, z);
     let short = v.asked - v.present - v.coming;
     if (short < Math.max(1, v.asked * FILL_SLACK)) return;
@@ -434,6 +537,15 @@ export class Cast {
       if (s.phase === "planned") return;
       short -= s.parts.length;
     }
+  }
+
+  /** The point ahead of a player moving fast, by its speed at the last think; null if it is slow or the point is off the map. */
+  private leadOf(p: CastPlayer): { x: number; z: number } | null {
+    const st = this.player(p.name), speed = Math.hypot(st.vx ?? 0, st.vz ?? 0);
+    if (speed < AHEAD_SPEED) return null;
+    const lead = Math.min(AHEAD_MOST, Math.max(AHEAD_LEAST, speed * AHEAD_S));
+    const x = p.x + (st.vx! / speed) * lead, z = p.z + (st.vz! / speed) * lead;
+    return x < 0 || z < 0 || x >= this.world.sizeX || z >= this.world.sizeZ ? null : { x, z };
   }
 
   /** Bodies in the world (the stage's, those walking off from stories already over among them) and those stories are
@@ -463,8 +575,9 @@ export class Cast {
     return out;
   }
 
-  /** Keeps up to `size` stories planned about the map, a few more each think, where players have been most. */
-  private plan(tick: number, players: readonly CastPlayer[]): void {
+  /** Keeps up to `size` stories planned about the map, a few more each think, where players have been most: queues one
+   * job per story to plan, each with its region. */
+  private plan(players: readonly CastPlayer[]): void {
     const room = Math.min(PLAN_PER_THINK, this.settings.size - this.stories.size);
     if (room <= 0) return;
     // Regions to plan in: hot ones by their heat, the ones about each player, and now and then one at random, so the
@@ -478,9 +591,10 @@ export class Cast {
         if (i >= 0 && i < this.spots.cols * this.spots.rows) weights.push([i, 1]);
       }
     }
+    // The regions are drawn now, so they can be read before their jobs run.
     for (let n = 0; n < room; n++) {
       const region = weights.length && this.rng.float() < 0.85 ? weighted(this.rng, weights) : this.rng.int(this.spots.cols * this.spots.rows);
-      this.make(region, tick, null);
+      this.jobs.push({ kind: "plan", region });
     }
   }
 
