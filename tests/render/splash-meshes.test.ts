@@ -312,10 +312,10 @@ test("the near rim has smooth folds and distant meshes shed triangles", () => {
 
 /** A pass over a stub of the card's assets and the draws' writer, which keeps what it is asked to draw. */
 const drawing = { p: new FramePacket() };
-function pass(): { meshes: SplashMeshes; draws: { mesh: number; first: number; count: number; flags: number; kind: number }[]; ring: WaterHitRing } {
+function pass(level = (_mesh: number) => 0, want = (_mesh: number) => {}): { meshes: SplashMeshes; draws: { mesh: number; first: number; count: number; flags: number; kind: number }[]; ring: WaterHitRing } {
   const draws: { mesh: number; first: number; count: number; flags: number; kind: number }[] = [];
   const effect = new Float32Array(4);
-  const assets = { table: { find: (id: string) => SPLASH_MESHES.indexOf(id as (typeof SPLASH_MESHES)[number]), error: [[0, 0.03, 0.08], [0, 0.03, 0.08], [0, 0.03, 0.08]] }, choose: () => 0, level: () => 0, want: () => {} };
+  const assets = { table: { find: (id: string) => SPLASH_MESHES.indexOf(id as (typeof SPLASH_MESHES)[number]), error: [[0, 0.03, 0.08], [0, 0.03, 0.08], [0, 0.03, 0.08]] }, choose: () => 0, level, want };
   const put = { effect, draw: (mesh: number, _level: number, _buffer: number, first: number, count: number, _ox: number, _oy: number, _oz: number, flags: number) => {
     draws.push({ mesh, first, count, flags, kind: effect[0]! });
     drawing.p.drawCount++;
@@ -406,6 +406,20 @@ test("an unseen hit, a distant hit and a hit around the eye retain their spray",
   turn.cam.update();
   meshes.draw(turn);
   expect(hits.map(h => meshes.claimed(h))).toEqual([0, 0, 0, 1]);
+});
+
+test("a plunge requests both missing meshes and keeps its own spray", () => {
+  const wanted: number[] = [];
+  let resident = false;
+  const { meshes, ring } = pass(() => resident ? 0 : -1, mesh => { wanted.push(mesh); });
+  const first = ring.push("plunge", 0, 20, 0, 1000, 30, 1, 9, 0, 0, 7, 1);
+  meshes.draw(frame("medium", 1010).f);
+  expect(wanted).toEqual([SPLASH_CROWN, SPLASH_COLUMN]);
+  expect(meshes.claimed(first)).toBe(0);
+  resident = true;
+  const next = ring.push("plunge", 0, 20, 0, 1100, 33, 1, 9, 0, 0, 8, 1);
+  meshes.draw(frame("medium", 1110).f);
+  expect([meshes.claimed(first), meshes.claimed(next)]).toEqual([0, 1]);
 });
 
 test("desktop lit tiers use the splash shader and phones use spray", () => {

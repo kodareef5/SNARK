@@ -824,7 +824,10 @@ export class SplashMeshes implements Pass {
       // An eye within reach of the rising rim sees the individual drops and sheets around it.
       const clear = Math.hypot(x, z) - h.size * 1.2 - crownHigh(h.size, h.speed, h.kind === "slap") * 0.8 - h.size * (h.contactAspect - 1) * 0.5;
       const weight = meshWeight(f.tier, h.size) * (y + high * 1.2 < 0 ? 1 : clamp((clear - 0.65) / 0.8));
-      if (weight <= 0.02 || !this.ready(SPLASH_CROWN, d) || (h.kind === "plunge" && !this.ready(SPLASH_COLUMN, d))) continue;
+      if (weight <= 0.02) continue;
+      const crown = this.ready(SPLASH_CROWN, d);
+      const column = h.kind !== "plunge" || this.ready(SPLASH_COLUMN, d);
+      if (!crown || !column) continue;
       this.serial[slot] = h.serial;
       this.weight[slot] = weight;
       this.live[slot] = 1;
