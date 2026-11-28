@@ -1208,6 +1208,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   }
   const tribesSaved = { dirty: false, serialize: () => tribes.serialize() };
   persistence?.sidecar("tribes", tribesSaved);
+  if (persistence) {
+    if (!loaded!.fresh) for (const row of persistence.store.loadBlobs(tribes.logs.tag)) tribes.restoreLog(row.chunk, row.data);
+    persistence.blobs.push(tribes.logs);
+  }
   tribes.onSave = () => {
     tribesSaved.dirty = true;
   };
