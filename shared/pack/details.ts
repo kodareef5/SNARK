@@ -96,6 +96,8 @@ export interface DetailEffect {
    */
   water?: "sheet" | "spray";
   specks?: number;
+  /** Water thrown up this many times its written size or larger is white with air through; smaller, clearer. None: clear. */
+  white?: number;
 }
 
 /** The most an effect may glow, which a particle's byte holds in sixteenths. */
@@ -215,6 +217,9 @@ export function effectOf(id: string, raw: Record<string, unknown>, pictureOf: (n
     } else if (key === "specks") {
       if (typeof value !== "number" || !(value > 0)) return fail("specks is metres between them, more than 0");
       out.specks = value;
+    } else if (key === "white") {
+      if (typeof value !== "number" || !(value > 1)) return fail("white is a size over 1");
+      out.white = value;
     } else if (key === "lit" || key === "thick" || key === "stain") {
       if (typeof value !== "boolean") return fail(`${key} is true or false`);
       out[key] = value;

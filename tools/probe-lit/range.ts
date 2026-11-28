@@ -23,11 +23,13 @@ export const GPU_CASES: Record<string, readonly number[]> = {
   "dodo-6m": [1, 3, 5],
   "rex-6m": [1, 3, 5],
   "stego-6m-metre": [1, 3, 5],
+  "compact-6m": [1, 3, 5],
   "boat-planing": [2, 4, 6],
   "riptide-planing": [2, 4, 6],
   "boat-slow": [2, 4, 6],
   "walk-knee": [2, 4, 6],
   "walk-edge": [2, 4, 6],
+  "shot-round_advanced_rifle": [3, 4, 5],
 };
 
 interface Read {

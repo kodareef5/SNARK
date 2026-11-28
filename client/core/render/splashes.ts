@@ -22,11 +22,19 @@ export const MAX_DUE = 128;
  * When a plunge's later parts come, in T = sqrt(L / g): its crown's rim breaking into drops and the mist, then the
  * column as the hole the body made closes, and the curtain the column falls back as.
  */
-export const RIM_AFTER = 0.8, MIST_AFTER = 0.8, COLUMN_AFTER = 1.6, CURTAIN_AFTER = 1.8;
-/** A plunge's share of the tier's particles for a burst, by part. They sum under 1, with room for a ring. */
-const PLUNGE: Partial<Record<SplashPart, number>> = { entry: 0.12, crown: 0.16, rim: 0.12, column: 0.14, curtain: 0.14, drops: 0.18, mist: 0.06 };
+export const RIM_AFTER = 0.8, MIST_AFTER = 0.8, COLUMN_AFTER = 2.2, CURTAIN_AFTER = 2.5;
+/** A plunge's share of the tier's particles for a burst, by part, and of its skirt. They sum under 1, with room for a ring. */
+const PLUNGE: Partial<Record<SplashPart, number>> = { entry: 0.1, crown: 0.16, rim: 0.1, column: 0.14, curtain: 0.16, drops: 0.12, mist: 0.06 };
+const SKIRT = 0.08;
+/** The skirt: white spray churned up low round the hole at once, as slow as this share of the rim's and lasting this much longer. */
+const SKIRT_SPEED = 0.4, SKIRT_LIFE = 1.6;
+/** The share of v² / 2g a part's middle may rise to, leaving room for the card round it. */
+const TOP = 0.82;
+/** The share of the column's height the curtain falls from. */
+const CURTAIN_FROM = 0.4;
 /** Each part's share of what bursts may fill of the screen: the crown and the column most, so they are kept when it is full. */
-const FILL: Partial<Record<SplashPart, number>> = { entry: 0.12, crown: 0.22, rim: 0.1, column: 0.22, curtain: 0.14, drops: 0.05, mist: 0.1, ring: 0.05, fan: 0.15, jet: 0.05 };
+const FILL: Partial<Record<SplashPart, number>> = { entry: 0.05, crown: 0.18, rim: 0.07, column: 0.22, curtain: 0.14, drops: 0.05, mist: 0.06, ring: 0.05, fan: 0.15, jet: 0.05 };
+const SKIRT_FILL = 0.05;
 /** The least size and speed in for a plunge to leave mist, and the longest its mist may last over its own life. */
 const MIST_SIZE = 0.35, MIST_SPEED = 3, MIST_STRETCH = 1.33;
 /** Metres a second in at which a plunge throws up all its share; slower, less of it. */
@@ -39,6 +47,13 @@ const PARTS: readonly SplashPart[] = ["entry", "crown", "rim", "column", "curtai
 
 /** Whether a tier draws a hit's rings on the water itself (stage 2's `waterHits` slots), so a ring card would double them. */
 const ringsOnWater = (tier: Tier): boolean => tier.waterHits > 0;
+
+/** Metres a particle thrown up at `u` m/s rises, held back by `drag` a second and pulled down by `g`. */
+export function apex(u: number, drag: number, g: number): number {
+  if (g <= 0) return Infinity;
+  if (drag < 1e-4) return (u * u) / (2 * g);
+  return u / drag - (g / (drag * drag)) * Math.log(1 + (drag * u) / g);
+}
 
 export class Splashes {
   /** Off, no hit throws anything up: a page's before and after (client/core/passes.ts "splash"). */
@@ -106,8 +121,8 @@ export class Splashes {
     const L = Math.max(0.02, h.size), v = h.speed;
     // Lengths, and speeds and times, as a hit SPLASH_SIZE across has them.
     const k = L / SPLASH_SIZE, s = Math.sqrt(k), T = 1000 * Math.sqrt(L / G);
-    // Sheets and sprays grow slower than the hit, so a large one is more of them rather than fewer large ones.
-    const big = k ** 0.75;
+    // Sheets and sprays of a small hit are a little larger than its size, so it shows; past the written size they grow with it.
+    const big = k < 1 ? k ** 0.75 : k;
     const cap = tier.bursts.particles, x = h.x, y = h.level + 0.02, z = h.z, at = h.at;
     const rings = !ringsOnWater(tier);
     if (h.kind === "plunge") {
@@ -126,8 +141,13 @@ export class Splashes {
       this.part("crown", at, h, x, y, z, ux, uy, uz, k, n("crown"), this.rise("crown", s, v), big);
       this.part("entry", at, h, x, y, z, ux, uy, uz, k, n("entry"), this.rise("entry", s, v), big);
       this.part("rim", at + RIM_AFTER * T, h, x, y, z, ux, uy, uz, k, n("rim"), this.rise("rim", s, v), big);
+      // White water churned up low round the hole, which is what a large plunge reads as from far off and from above.
+      const skirt = SKIRT_SPEED * this.rise("rim", s, v);
+      this.part("rim", at, h, x, y, z, 0, 1, 0, 0.9 * k, Math.max(1, Math.floor(SKIRT * cap * full)), skirt, 1.3 * big, 0x51, SKIRT_LIFE * this.rise("rim", s, v), SKIRT_FILL);
       this.part("column", at + COLUMN_AFTER * T, h, x, y, z, 0, 1, 0, k, n("column"), this.rise("column", s, v), big);
-      this.part("curtain", at + CURTAIN_AFTER * T, h, x, y, z, 0, 1, 0, k, n("curtain"), this.rise("curtain", s, v), big);
+      // The curtain falls from part way up the column, spreading out as it comes down.
+      const column = this.fx[PARTS.indexOf("column")], lift = column ? CURTAIN_FROM * apex(column.speed[1] * column.up * this.rise("column", s, v), column.drag, G * column.gravity) : 0;
+      this.part("curtain", at + CURTAIN_AFTER * T, h, x, y + lift, z, 0, 1, 0, k, n("curtain"), this.rise("curtain", s, v, lift), big);
       // Half the drops as it goes in, half as the column breaks.
       const drops = n("drops");
       this.part("drops", at, h, x, y, z, ux, uy, uz, k, Math.ceil(drops / 2), this.rise("drops", s, v), 1);
@@ -168,22 +188,33 @@ export class Splashes {
     }
   }
 
-  /** How fast a part goes, as a share of its own: the root of the hit's size `s`, and never so fast it would rise past v² / 2g. */
-  private rise(part: SplashPart, s: number, v: number): number {
+  /**
+   * How fast a part goes, as a share of its own: the root of the hit's size `s`, and never so fast that its fastest, with
+   * the air holding it back, would rise past TOP of v² / 2g, starting `from` metres up.
+   */
+  private rise(part: SplashPart, s: number, v: number, from = 0): number {
     const e = this.fx[PARTS.indexOf(part)];
     if (!e) return s;
-    return Math.min(s, v / Math.max(0.01, e.speed[1] * e.up));
+    const up = e.speed[1] * e.up, g = G * e.gravity, top = Math.max(0, (TOP * v * v) / (2 * G) - from);
+    if (apex(up * s, e.drag, g) <= top) return s;
+    let lo = 0, hi = s;
+    for (let k = 0; k < 20; k++) {
+      const mid = 0.5 * (lo + hi);
+      if (apex(up * mid, e.drag, g) <= top) lo = mid;
+      else hi = mid;
+    }
+    return lo;
   }
 
   /**
    * One part of hit `h`'s recipe at `due` milliseconds: `count` of its particles at (x, y, z) along unit way (nx, ny, nz),
    * placed `scale` times as far out, going `speed` times as fast, `size` times as large, and lasting `life` times as long
-   * (`speed`'s where it is 0). `salt` tells apart two bursts of one part.
+   * (`speed`'s where it is 0). `salt` tells apart two bursts of one part, and `fill` is its share of the screen's fill.
    */
-  private part(part: SplashPart, due: number, h: WaterHit, x: number, y: number, z: number, nx: number, ny: number, nz: number, scale: number, count: number, speed: number, size: number, salt = 0, life = 0): void {
+  private part(part: SplashPart, due: number, h: WaterHit, x: number, y: number, z: number, nx: number, ny: number, nz: number, scale: number, count: number, speed: number, size: number, salt = 0, life = 0, fill = FILL[part] ?? 0.1): void {
     const p = PARTS.indexOf(part), effect = this.effect[p]!;
     if (effect < 0 || count <= 0) return;
-    const most = (FILL[part] ?? 0.1) * BURST_SHARE * (this.tier?.details.fill ?? 1);
+    const most = fill * BURST_SHARE * (this.tier?.details.fill ?? 1);
     const seed = (h.seed + Math.imul(p + 1, 0x9e3779b1) + salt) >>> 0;
     if (due <= h.at) {
       this.made += this.details.burst(effect, x, y, z, nx, ny, nz, seed, scale, count, -1, Number.NaN, most, speed, life || speed, size);

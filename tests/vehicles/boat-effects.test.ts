@@ -126,7 +126,7 @@ test("a planing hull throws a low bow sheet out to each side and a rooster tail 
   const run = (step: number) => {
     const { details, remote, frame } = fixture(); frame(0);
     remote.z[0] = 64 + step; frame(4);
-    const bow = details.effectOf("splash/bow"), fan = details.effectOf("splash/fan"), pool = details.pool;
+    const bow = details.effectOf("splash/bow"), fan = details.effectOf("splash/tail"), pool = details.pool;
     // The bow's sheets at the spray sockets to each side; the tail's from the drive on the middle line, with its own sheet.
     const sheets = [...Array(pool.count).keys()].filter((i) => pool.effect[i] === bow && Math.abs(pool.x[i]! - 64) > 0.5);
     const tail = [...Array(pool.count).keys()].filter((i) => pool.effect[i] === fan || (pool.effect[i] === bow && Math.abs(pool.x[i]! - 64) <= 0.5));
@@ -134,7 +134,8 @@ test("a planing hull throws a low bow sheet out to each side and a rooster tail 
   };
   // 2.5 m in four ticks is near 19 m/s, past twice the boat's planing speed of 8.
   const fast = run(2.5);
-  expect(fast.sheets.length).toBe(4);
+  // Past 1.3 times its planing speed, three a side each beat.
+  expect(fast.sheets.length).toBe(6);
   for (const i of fast.sheets) {
     const out = Math.sign(fast.pool.x[i]! - 64), vx = fast.pool.vx[i]!, vy = fast.pool.vy[i]!, vz = fast.pool.vz[i]!;
     // Out to its own side, forward, and lower than it goes across.
@@ -146,4 +147,16 @@ test("a planing hull throws a low bow sheet out to each side and a rooster tail 
   for (const i of fast.tail) expect(fast.pool.vz[i]!).toBeLessThan(0);
   const slow = run(0.3);
   expect([slow.sheets.length, slow.tail.length]).toEqual([0, 0]);
+});
+
+test("a hull played again from an earlier tick throws its bow sheet again, as a tool replaying a pass does", () => {
+  const { details, remote, frame } = fixture();
+  const bow = details.effectOf("splash/bow");
+  const sheets = (): number => [...Array(details.pool.count).keys()].filter((i) => details.pool.effect[i] === bow).length;
+  frame(100); remote.z[0] = 66.5; frame(104);
+  expect(sheets()).toBeGreaterThan(0);
+  for (let tick = 105; tick < 160; tick++) frame(tick);
+  expect(sheets()).toBe(0);
+  remote.z[0] = 64; frame(100); remote.z[0] = 66.5; frame(104);
+  expect(sheets()).toBeGreaterThan(0);
 });

@@ -209,11 +209,12 @@ export const RANGE: readonly RangeCase[] = [
   shot("core:round_advanced_rifle"),
 ];
 
-/** The cameras: a survivor's eye 5 m and 25 m off toward the shore, and 30 m over the water, 10 m back. */
+/** The cameras: a survivor's eye 5 m, 25 m and 40 m off toward the shore, and 30 m over the water, 10 m back. */
 export const CAMERAS = [
   { name: "eye-5m", back: 5, up: 1.7 },
   { name: "eye-25m", back: 25, up: 1.7 },
   { name: "top-30m", back: 10, up: 30 },
+  { name: "eye-40m", back: 40, up: 1.7 },
 ] as const;
 
 /** Cuts the bay into the proving ground and sands its beach: provingView's `shape`, so the scene is made on it. */

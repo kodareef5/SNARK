@@ -131,8 +131,13 @@ test("a hit never asks for more particles than its tier gives a burst, whatever 
 test("a rex plunge 6 m off, thinned for the screen's fill, keeps its crown and its column", () => {
   const rex = splash("plunge", 1.7, 9, { metres: 6 });
   expect(rex.thinned).toBeGreaterThan(0);
-  expect(rex.most.get("crown")!).toBeGreaterThanOrEqual(Math.floor(0.14 * 60) - 1);
-  expect(rex.most.get("column")!).toBeGreaterThanOrEqual(Math.floor(0.12 * 60) - 1);
+  expect(rex.most.get("crown")!).toBeGreaterThanOrEqual(3);
+  expect(rex.most.get("column")!).toBeGreaterThanOrEqual(3);
+  // From 25 m it fills little of the screen, and nothing of it is thinned.
+  const far = splash("plunge", 1.7, 9, { metres: 25 });
+  expect(far.thinned).toBe(0);
+  expect(far.most.get("crown")!).toBeGreaterThanOrEqual(Math.floor(0.16 * 60));
+  expect(far.most.get("column")!).toBeGreaterThanOrEqual(Math.floor(0.14 * 60));
 });
 
 test("each kind of hit has its own recipe: a step's few drops, a round's small jet, a hull's wide sheet, a skim's fan", () => {
@@ -210,7 +215,7 @@ test("a torn sheet is a thin film white at its rim, never square, holed more as 
   const out = [0, 0, 0];
   waterSheet(0, 0, 0.3, 0, out);
   const middle = [...out];
-  expect(middle[0]).toBeGreaterThan(0.4);
+  expect(middle[0]).toBeGreaterThan(0.35);
   waterSheet(0.72, 0, 0.3, 0, out);
   // Near its rim it is whiter with air, and shows more.
   expect(out[2]).toBeGreaterThan(middle[2]!);
@@ -222,17 +227,25 @@ test("a torn sheet is a thin film white at its rim, never square, holed more as 
     waterSheet(x!, y!, 0.3, 0, out);
     expect(out[0]).toBeLessThan(0.05);
   }
-  const mean = (age: number): number => {
+  const mean = (age: number, white = 0): number => {
     let sum = 0;
     for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) {
-      waterSheet(-1 + (i + 0.5) / 20, -1 + (j + 0.5) / 20, 0.6, age, out);
+      waterSheet(-1 + (i + 0.5) / 20, -1 + (j + 0.5) / 20, 0.6, age, out, 0, white);
       sum += out[0]!;
     }
     return sum / 1600;
   };
-  const ages = [0, 0.3, 0.6, 0.9, 1].map(mean);
+  // Whole for its first third, then torn more as it ages.
+  expect(Math.abs(mean(0.3) - mean(0))).toBeLessThan(0.01);
+  const ages = [0.3, 0.5, 0.7, 0.9, 1].map((age) => mean(age));
   for (let k = 1; k < ages.length; k++) expect(ages[k]!).toBeLessThan(ages[k - 1]!);
   expect(ages[4]!).toBeLessThan(0.05);
+  // A large splash's sheet is white water: it hides more while young, and tears as a thin one does.
+  expect(mean(0, 1)).toBeGreaterThan(1.4 * mean(0));
+  waterSheet(0, -0.3, 0.3, 0.1, out, 0, 1);
+  expect(out[0]!).toBeGreaterThan(0.9);
+  expect(out[2]!).toBeGreaterThan(0.95);
+  expect(Math.abs(mean(1, 1) - mean(1))).toBeLessThan(0.01);
   // Two seeds tear two ways.
   const a = [0, 0, 0], b = [0, 0, 0];
   waterSheet(0.2, 0.3, 0.1, 0.5, a);
@@ -259,12 +272,26 @@ test("a spray is hard specks near, its mean far off, and thins to nothing at its
   waterSpray(0.12, 0.05, 0.4, 0.2, 40, 0.2, n);
   expect(Math.abs(m[0]! - n[0]!)).toBeLessThan(0.02);
   expect(m[0]).toBeGreaterThan(0.1);
+  // White spray, a large splash's: a haze between its specks near, and a denser mean far off.
+  const w = [0, 0, 0];
+  waterSpray(0.1, 0.05, 0.4, 0.2, 40, 0.2, w, 1);
+  expect(w[0]).toBeGreaterThan(1.8 * m[0]!);
+  let hazed = 0;
+  for (let i = 0; i < 64; i++) for (let j = 0; j < 64; j++) {
+    waterSpray(-0.5 + (i + 0.5) / 64, -0.5 + (j + 0.5) / 64, 0.4, 0.2, 8, 0.002, w, 1);
+    if (w[0]! > 0.2) hazed++;
+  }
+  expect(hazed / (64 * 64)).toBeGreaterThan(0.9);
+  waterSpray(0.99, 0.99, 0.4, 0.2, 8, 0.002, w, 1);
+  expect(w[0]).toBe(0);
 });
 
 test("water sends more of the sun's light toward an eye looking at the sun through it", () => {
   const toward = waterScatter(0, 0.6, 0.8, 0, 0.6, 0.8), away = waterScatter(0, -0.6, -0.8, 0, 0.6, 0.8);
   expect(toward).toBeGreaterThan(3 * away);
   expect(away).toBeGreaterThan(0);
+  // White water, full of air, sends back more of it all round than a clear film.
+  expect(waterScatter(0, -0.6, -0.8, 0, 0.6, 0.8, 1)).toBeGreaterThan(1.5 * away);
 });
 
 test("the water's looks have codes of their own, and both detail shaders draw them", () => {

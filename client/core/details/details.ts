@@ -68,9 +68,13 @@ const MOST_WAITING = 512;
 const MOST_BURSTS = 24;
 /** A see-through particle within this many metres of the eye fades out, so one through the camera does not fill the screen. */
 const EYE_FADE = 1;
+/** How far a sheet of water is stood up from the way it flies: its way's rise, made positive, gains this much. */
+const SHEET_STAND = 0.5;
 /** A hull throws a bow sheet past this share of its planing speed, and a rooster tail behind its drive past its planing speed. */
 const BOW_FROM = 0.5;
 const TAIL_FROM = 1;
+/** Bursts a second of a rooster tail, from each drive. */
+const TAIL_BEATS = 24;
 /** The share of what bodiless bursts may fill of the screen each of a hull's sheets and tails may take. */
 const HULL_SHARE = 0.06;
 /** A boat's wake and its spray: the sockets each comes from, and the speed it starts at. */
@@ -148,7 +152,7 @@ export class Details {
   private readonly birth: Float32Array;
   private readonly rotorKinds: Uint8Array;
   private readonly boatKinds: Uint8Array;
-  private readonly emissions = new Map<number, { wash: number; smoke: number; seen: number; tick: number; x: number; z: number; speed: number; yaw: number; turn: number; travel: number }>();
+  private readonly emissions = new Map<number, { wash: number; tail: number; smoke: number; seen: number; tick: number; x: number; z: number; speed: number; yaw: number; turn: number; travel: number }>();
   private emissionFrame = 0;
   private readonly rotation = new Float64Array(4);
   private readonly up = new Float64Array(3);
@@ -214,7 +218,7 @@ export class Details {
     this.muted = Uint8Array.from(this.effects, (e) => (e.id.startsWith("splash/") && !e.id.startsWith("splash/blast_") ? 2 : 0));
     this.libraryWater = Uint8Array.from(this.effects, (e) => (e.id === "core:details/splash_drops" || e.id === "core:details/splash_ring" ? 1 : 0));
     this.bowSheet = this.effectOf("splash/bow");
-    this.tailFan = this.effectOf("splash/fan");
+    this.tailFan = this.effectOf("splash/tail");
     this.pool = new Pool(MAX_DETAILS);
     this.reg = reg;
     this.animOf = animOf;
@@ -340,6 +344,8 @@ export class Details {
     n = n * tier.details.share * (e.thick ? Math.sqrt(near) : near);
     n = n > 0 ? Math.max(1, Math.round(n)) : 0;
     const sized = e.thick ? size * (1.35 - 0.35 * near) : size;
+    // Water thrown up large is white with air: its second colour's third byte.
+    const white = e.water && e.white ? Math.round(255 * Math.min(1, Math.max(0, (size - 1) / (e.white - 1)))) << 16 : 0;
     // A flash is gone in a few frames, and is not held against the screen's fill. The rest is, each particle for what
     // it will cover where it goes: against what is seen now and what the bursts just made will grow to, whichever is more.
     const held = e.pass === "blend" && e.life[1] >= FLASH_SECONDS;
@@ -349,7 +355,8 @@ export class Details {
     const big = e.size[1] * (1 + (e.grow - 1) * ease(1 - e.fade / e.life[1])) * sized;
     // A low wave of the ground's dust is half under the ground it rolls over.
     const area = ((e.thick && e.colour === "ground" && tint < 0 && e.up < 0.2 ? 0.5 : 1) * TOGETHER * big * big * e.aspect * e.opacity) / this.screen;
-    const lies = e.face === "flat" || e.settle > 0;
+    // Water that lands is gone into the water, and never lies.
+    const lies = e.face === "flat" || (e.settle > 0 && !e.water);
     // Seconds it goes before the air has stopped it.
     const goes = Math.min(e.life[1], 1 / Math.max(e.drag, 0.25));
     // Two ways across the way out.
@@ -435,7 +442,7 @@ export class Details {
       this.looks(i, e, picture);
       pool.colourA[i] = pool.colourB[i] = (shaded(colour[0]!, shade) | (shaded(colour[1]!, shade) << 8) | (shaded(colour[2]!, shade) << 16) | (255 << 24)) >>> 0;
       // A thick puff's second colour is its seed, and a stain's and water's.
-      if (e.thick || e.stain || e.water) pool.colourB[i] = puff;
+      if (e.thick || e.stain || e.water) pool.colourB[i] = (puff | white) >>> 0;
     }
     this.fill += spent;
     this.promised += spent;
@@ -588,7 +595,9 @@ export class Details {
     const kind = r.kind[i]!;
     const key = r.id[i]! + r.gen[i]! * 1048576;
     let seen = this.emissions.get(key);
-    if (!seen) this.emissions.set(key, seen = { wash: -1, smoke: -1, seen: frameNumber, tick: r.tick, x: r.x[i]!, z: r.z[i]!, speed: 0, yaw: r.yaw[i]!, turn: 0, travel: 0 });
+    // A clock that runs backwards (a tool replaying a scene) starts the machine afresh, as a new one.
+    if (seen && r.tick < seen.tick) seen = undefined;
+    if (!seen) this.emissions.set(key, seen = { wash: -1, tail: -1, smoke: -1, seen: frameNumber, tick: r.tick, x: r.x[i]!, z: r.z[i]!, speed: 0, yaw: r.yaw[i]!, turn: 0, travel: 0 });
     seen.seen = frameNumber;
     if (r.tick > seen.tick) {
       const elapsed = (r.tick - seen.tick) / TICK_RATE;
@@ -610,7 +619,14 @@ export class Details {
       const beat = Math.floor(r.tick / (TICK_RATE / 8));
       vehicleRotation(frame, this.rotation); quatRotate(this.rotation, 0, 0, 1, 0, this.up, 0);
       const water = hf.waterAt(frame.x, frame.z), draft = water - frame.y;
-      if (beat !== seen.wash && seen.travel >= .75 && seen.speed > .6 && seen.speed < 60 && this.up[1]! > .5 && draft > -.08 && draft < (book.vehicle?.movement === "boat" ? book.vehicle.spec.draft + .6 : .95) && water > hf.heightAt(frame.x, frame.z) + .15) {
+      const afloat = this.up[1]! > .5 && draft > -.08 && draft < (book.vehicle?.movement === "boat" ? book.vehicle.spec.draft + .6 : .95) && water > hf.heightAt(frame.x, frame.z) + .15;
+      // The rooster tail is thrown more often than the wake is laid, so it reads as one plume.
+      const tail = Math.floor(r.tick / (TICK_RATE / TAIL_BEATS));
+      if (tail !== seen.tail && afloat && seen.speed < 60) {
+        seen.tail = tail;
+        this.tail(r, i, book, hf, seen.speed, tail);
+      }
+      if (beat !== seen.wash && seen.travel >= .75 && seen.speed > .6 && seen.speed < 60 && afloat) {
         seen.wash = beat; seen.travel = 0;
         for (const wake of WAKES) {
           if (seen.speed < wake.speed) continue;
@@ -624,7 +640,6 @@ export class Details {
             }
           }
         }
-        this.tail(r, i, book, hf, seen.speed, beat);
       }
       const smoke = Math.floor(r.tick / (TICK_RATE / 3));
       if (r.vehicleEngineOn[i] && r.vehicleEngineCondition[i]! < .65 && smoke !== seen.smoke) {
@@ -682,9 +697,9 @@ export class Details {
     let nx = rx * side + fx * 0.55, ny = 0.3, nz = rz * side + fz * 0.55;
     const l = Math.hypot(nx, ny, nz);
     nx /= l; ny /= l; nz /= l;
-    const size = Math.min(1.5, Math.max(0.6, 0.45 + 0.45 * past)), fast = Math.min(1.7, Math.max(0.5, 0.35 + 0.5 * past)) * (1 + 0.42 * outside);
+    const size = Math.min(2, Math.max(0.6, 0.5 + 0.6 * past)), fast = Math.min(1.7, Math.max(0.5, 0.35 + 0.5 * past)) * (1 + 0.42 * outside);
     const seed = (Math.imul(r.id[i]!, 2654435761) ^ Math.imul(beat, 0x9e3779b1) ^ (side > 0 ? 0x51 : 0xa3)) >>> 0;
-    this.burst(this.bowSheet, x, surface + 0.05, z, nx, ny, nz, seed, size, past > 1.3 ? 2 : 1, -1, Number.NaN, HULL_SHARE * BURST_SHARE * this.tier.details.fill, fast, 1, size);
+    this.burst(this.bowSheet, x, surface + 0.05, z, nx, ny, nz, seed, size, past > 1.3 ? 3 : past > 0.9 ? 2 : 1, -1, Number.NaN, HULL_SHARE * BURST_SHARE * this.tier.details.fill, fast, 1, size);
   }
 
   /** The rooster tail a jet ski or an outboard throws up behind it at speed, from each of its drives. */
@@ -694,10 +709,10 @@ export class Details {
     const past = speed / v.spec.planingSpeed;
     if (past < TAIL_FROM || speed >= 60) return;
     const yaw = this.machine.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw);
-    let nx = -fx * 0.7, ny = 0.72, nz = -fz * 0.7;
+    let nx = -fx * 0.55, ny = 0.85, nz = -fz * 0.55;
     const l = Math.hypot(nx, ny, nz);
     nx /= l; ny /= l; nz /= l;
-    const fast = Math.min(2.6, Math.max(0.8, speed / 7));
+    const fast = Math.min(1.8, Math.max(0.8, speed / 9)), wide = Math.min(2.4, 1.1 * fast);
     boatDrives(v.spec).forEach((drive, k) => {
       const at = drive.propeller.at;
       this.emitter[0] = at[0]; this.emitter[1] = at[1]; this.emitter[2] = at[2];
@@ -706,9 +721,9 @@ export class Details {
       if (!Number.isFinite(surface) || surface <= hf.heightAt(x, z) + 0.1 || Math.abs(this.emitter[1]! - surface) > 0.8) return;
       const seed = (Math.imul(r.id[i]!, 2654435761) ^ Math.imul(beat, 0x85ebca6b) ^ (k + 1)) >>> 0;
       const most = HULL_SHARE * BURST_SHARE * this.tier!.details.fill;
-      this.burst(this.tailFan, x, surface + 0.05, z, nx, ny, nz, seed, Math.min(1.6, fast), past > 1.5 ? 4 : 3, -1, Number.NaN, most, fast, 1, Math.min(1.6, fast));
-      // Its core: a sheet thrown up and back along it.
-      if (this.bowSheet >= 0) this.burst(this.bowSheet, x, surface + 0.05, z, nx, ny, nz, seed ^ 0x3c, 1, 1, -1, Number.NaN, most, 1.2 * fast, 1.2, Math.min(1.6, fast));
+      this.burst(this.tailFan, x, surface + 0.05, z, nx, ny, nz, seed, Math.min(1.6, fast), past > 1.8 ? 2 : 1, -1, Number.NaN, most, fast, 1, wide);
+      // Its core: a sheet thrown up and back along it, every third beat.
+      if (this.bowSheet >= 0 && beat % 3 === 0) this.burst(this.bowSheet, x, surface + 0.05, z, nx, ny, nz, seed ^ 0x3c, 1, 1, -1, Number.NaN, most, 1.2 * fast, 1.2, wide);
     });
   }
 
@@ -1076,6 +1091,14 @@ export class Details {
             ay /= al;
             az /= al;
           }
+          if (e.water === "sheet") {
+            // A sheet of water stands as a wall does, rising or falling, and turns over at the top without a jump.
+            ay = Math.abs(ay) + SHEET_STAND;
+            const l = Math.hypot(ax, ay, az);
+            ax /= l;
+            ay /= l;
+            az /= l;
+          }
           let bx = y * az - z * ay, by = z * ax - x * az, bz = x * ay - y * ax;
           const bl = Math.hypot(bx, by, bz);
           if (bl < 1e-6) {
@@ -1124,7 +1147,7 @@ export class Details {
         // A thick puff tears as it ages: its second colour's second byte, over its seed.
         words[o + DETAIL.colourB] = e.thick && !lying ? (pool.colourB[i]! & 255) | (Math.round(255 * TEAR_MOST * Math.min(1, Math.max(0, (pool.age[i]! / pool.end[i]! - TEAR_FROM) / (1 - TEAR_FROM)))) << 8)
           // Water's second byte is how far through its life it is, which tears a sheet and thins a spray.
-          : e.water ? (pool.colourB[i]! & 255) | (Math.round(255 * Math.min(1, pool.age[i]! / pool.end[i]!)) << 8) : pool.colourB[i]!;
+          : e.water ? ((pool.colourB[i]! & 0xff00ff) | (Math.round(255 * Math.min(1, pool.age[i]! / pool.end[i]!)) << 8)) >>> 0 : pool.colourB[i]!;
         words[o + DETAIL.misc] = (pool.cell[i]! | (pool.flags[i]! << 8) | (Math.round(shows * 255) << 16) | (pool.grey[i]! << 24)) >>> 0;
         tags[n] = this.muted[pool.effect[i]!]!;
         if (pass === 0) cut++;
