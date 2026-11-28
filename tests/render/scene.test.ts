@@ -584,7 +584,7 @@ test("low poly asks for no surface and no texture, draws nothing with a material
   // forms (content/street.ts BOARDS) numbered the meshes after them on.
   // It was 763957391 until the tall and the grand billboard and their bare forms did the same.
   // Boat wreck kinds renumber the meshes. Distant loose items now use their coarser levels.
-  // It was 2041450253 until the turrets' heads and their reach's sphere numbered the meshes after them on.
+  // It was 2041450253 until the Tek Generator's shape and the turrets' heads and their reach's sphere numbered the meshes after them on.
   expect(hash).toBe(352492265);
 
   // The same scene with a saddle on the nearest and the farthest tube (FL5). Each is drawn on its tube's bones, rigid with
@@ -637,7 +637,7 @@ test("low poly asks for no surface and no texture, draws nothing with a material
   // And 3617411346 until the laid fallen front and the billboards' other sizes, as above.
   // And 3606419820 until the tall and the grand billboard, as above.
   // The saddled scene uses the same wreck kinds and distance-based loose item levels.
-  // And 3741717295 until the turrets' heads and their reach's sphere, as above.
+  // And 3741717295 until the Tek Generator's shape and the turrets' heads and their reach's sphere, as above.
   expect(saddled.hash).toBe(1476593109);
 });
 
