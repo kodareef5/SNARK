@@ -10,7 +10,7 @@ import type { VehicleSpec, VehicleSurface } from "../../shared/sim/vehicle.ts";
 import { ASPHALT, GROUND_CLASS, OFFROAD, PAVING } from "../../shared/world/vehicle-surface.ts";
 import { holds, steerPace } from "./pace.ts";
 import { parkTurn } from "./park.ts";
-import { legPace, planBrake, planRoute, streetHolds, surfaceAt } from "./plan.ts";
+import { keepSide, legPace, planBrake, planRoute, streetHolds, surfaceAt } from "./plan.ts";
 import { pursueAim } from "./pursue.ts";
 import { BASE, wishAt, type Style } from "./style.ts";
 import type { ArcQuestion, CastWorld, Mover } from "./world.ts";
@@ -168,6 +168,7 @@ export function route(w: CastWorld, x0: number, z0: number, x1: number, z1: numb
     out.x.push(x1);
     out.z.push(z1);
   }
+  if (style.side > 0) keepSide(w, out.x, out.z, size.halfWidth, style.side);
   out.surf = [];
   out.pace = [];
   out.every = cruise > CRUISE;
@@ -296,7 +297,7 @@ export function keys(car: CarState, r: Route, next: number, blocked: boolean, cr
       // The least move-over that is enough, and a little more for the way over.
       for (const way of [first, -first]) for (const more of [0, 0.5, 1]) {
         const shift = way > 0 ? Math.max(0, side + need) + more : Math.min(0, side - need) - more;
-        if (Math.abs(shift) > PASS_MOST) continue;
+        if (Math.abs(shift) > style.over) continue;
         const passing = Math.max(-1, Math.min(1, wrap(Math.atan2(tx + rx * shift - car.x, tz + rz * shift - car.z) - car.yaw) * 1.8));
         const other = lookAhead(w, car, 0, shift, brake, style.follow);
         if (other > most + 0.5) [best, most, moved] = [passing, other, shift];
@@ -627,8 +628,8 @@ const GOAL = { x: 0, z: 0 };
  * (a car along its heading, `half` either side), whether it moves and comes this way, and the speed it lets the car go at. */
 export const NOTHING = 0, BUILT = 1, MOVER = 2;
 export const sight = { what: NOTHING, x: 0, z: 0, r: 0, yaw: 0, half: 0, moving: false, toward: false, along: 0, speed: Infinity };
-/** Metres a driver moves over at most to pass something, and the metres along in which it does. */
-const PASS_MOST = 2.5, SHIFT_M = 6;
+/** Metres along in which a driver moves over to pass something. */
+const SHIFT_M = 6;
 /** Metres a look along the way reaches at most, whatever the ground: a server may tune grip near nothing. */
 const LOOK_MOST_M = 120;
 /** Metres a second squared a driver brakes at for what is ahead, and the metres it stops short of it. */

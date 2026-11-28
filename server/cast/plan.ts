@@ -2,7 +2,7 @@
 // there, from what that surface holds through the turn the route makes there (pace.ts), at the share its driver's
 // style drives at, braked for back from every later waypoint. Made once a route; a driver's turn only reads it.
 
-import { ASPHALT, GRAVEL, MUD, OFFROAD, PAVING, SAND } from "../../shared/world/vehicle-surface.ts";
+import { ASPHALT, GRAVEL, GROUND_CLASS, MUD, OFFROAD, PAVING, SAND } from "../../shared/world/vehicle-surface.ts";
 import type { VehicleSpec, VehicleSurface } from "../../shared/sim/vehicle.ts";
 import { brakes, gripPace, holds, pushes, top } from "./pace.ts";
 import type { Style } from "./style.ts";
@@ -68,6 +68,39 @@ export function radiusAt(a: number, b: number, turn: number, least: number): num
 /** m/s² below which ground holds less than a street does, for a car of this build. */
 export function streetHolds(spec: VehicleSpec): number {
   return holds(spec, PAVING) * STREET_SHARE;
+}
+
+/** Metres a road is probed across for its edges, and in steps of; the room kept to the right edge; the least lane. */
+const ACROSS_M = 10, ACROSS_STEP = 0.5, EDGE_ROOM = 0.6, LANE_ROOM = 0.8;
+/** Radians a waypoint may turn by and still be moved over to its lane: at a sharper turn it keeps the road's middle. */
+const LANE_TURN = 0.6;
+
+/**
+ * Moves a route's waypoints over to the right half of a road two cars wide or more, by `share` of the way: a driver
+ * keeps its side. Its first and last waypoints, and those at sharp turns, stay where they are.
+ */
+export function keepSide(w: CastWorld, x: number[], z: number[], hw: number, share: number): void {
+  const n = x.length, two = 2 * (2 * hw + LANE_ROOM);
+  for (let i = 1; i < n - 1; i++) {
+    const ax = x[i]! - x[i - 1]!, az = z[i]! - z[i - 1]!, bx = x[i + 1]! - x[i]!, bz = z[i + 1]! - z[i]!;
+    if (Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)) > LANE_TURN) continue;
+    const dx = x[i + 1]! - x[i - 1]!, dz = z[i + 1]! - z[i - 1]!, d = Math.hypot(dx, dz);
+    if (d < 1e-6) continue;
+    // A car's right is (-cos, sin) of its heading: (-dz, dx) of the way it goes.
+    const rx = -dz / d, rz = dx / d;
+    const right = across(w, x[i]!, z[i]!, rx, rz), left = across(w, x[i]!, z[i]!, -rx, -rz), width = right + left;
+    if (width < two) continue;
+    const off = Math.min((right - left) / 2 + width / 4, right - hw - EDGE_ROOM) * share;
+    x[i] = x[i]! + rx * off;
+    z[i] = z[i]! + rz * off;
+  }
+}
+
+/** Metres of asphalt from (x, z) along (dx, dz). */
+function across(w: CastWorld, x: number, z: number, dx: number, dz: number): number {
+  let d = 0;
+  while (d < ACROSS_M && w.ground(x + dx * (d + ACROSS_STEP), z + dz * (d + ACROSS_STEP)) === GROUND_CLASS.ASPHALT) d += ACROSS_STEP;
+  return d;
 }
 
 /** The radius of the circle through three points; Infinity where they lie on a line. */
