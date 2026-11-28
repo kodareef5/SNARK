@@ -39,8 +39,9 @@ export interface CrownSite {
 }
 
 /**
- * A tower's top (twelve storeys or more): its tiles' storeys set and what the walls and roof then wear. Every tile keeps
- * the storey over the playable floors, where the refuge is; above it nothing is walked, so a core may be cut down too.
+ * A tower's top (twelve storeys or more): its tiles' storeys set and what the walls and roof then wear. Every tile but a
+ * failed one keeps the storey over the playable floors, where the refuge is; above it nothing is walked, so a core may be
+ * cut down too. A failed bay is lowered, never raised.
  * Null where a tower has too few storeys over that for a top to read.
  */
 export function crownOf(s: CrownSite): Crown | null {
@@ -53,7 +54,8 @@ export function crownOf(s: CrownSite): Crown | null {
   const set = (t: Tile, top: number): void => {
     const was = tops.get(tileKey(t.i, t.j))!;
     const now = Math.min(floors, Math.max(least, top));
-    if (now === was) return;
+    // A failed bay stands no higher than its fall left it.
+    if (now === was || now > was && s.damaged.has(t)) return;
     tops.set(tileKey(t.i, t.j), now);
     if (now < floors) torn.add(t);
   };
@@ -110,7 +112,7 @@ export function crownOf(s: CrownSite): Crown | null {
   const order: CrownKind[] = s.shell === "curtain" ? ["third", "third", "screen", "plant"] : ["plant", "plant", "screen", "third"];
   const spans = [maxU - minU, maxV - minV].map((d) => Math.round(d / bay) + 1).sort((a, b) => a - b);
   let kind = spans[0]! <= 2 || spans[1]! >= 1.8 * spans[0]! ? "third" : order[h(floors, 5, 167) % order.length]!;
-  const inner = tiles.filter((t) => SIDES.every(([a, b]) => tops.has(tileKey(t.i + a, t.j + b))));
+  const inner = tiles.filter((t) => !s.damaged.has(t) && SIDES.every(([a, b]) => tops.has(tileKey(t.i + a, t.j + b))));
   if (kind === "plant" && inner.length === 0) kind = "screen";
   if (kind === "third") {
     // A third of the plan along its long axis set back a seventh of its storeys, four at least, and on a wide one the
