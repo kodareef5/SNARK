@@ -9,7 +9,7 @@ import { PI, TAU } from "../shared/math/scalar.ts";
 import { BOX_SELF, CHOOSE_ARRIVED, CHOOSE_DIED, CMD_CLOSE, CMD_MOVE, CMD_SELECT, CMD_STRUCT, RESULT_OK, SESSION_ALIVE, SESSION_DEAD } from "../shared/net/protocol.ts";
 import { BTN_BRAKE, BTN_CROUCH, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, BTN_USE, MF_NO_JUMP, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_SWIM, STAMINA_UNITS, stanceEye, type MoveParams } from "../shared/sim/character.ts";
 import { CHUNK_SIZE } from "../shared/coords.ts";
-import { autopilot } from "../shared/sim/autopilot.ts";
+import { autopilot } from "../shared/autopilot.ts";
 import type { HelicopterInput, HelicopterWorld } from "../shared/sim/helicopter.ts";
 import type { RotorVehicleDefinition } from "../shared/sim/vehicle.ts";
 import { helicopterAirspace, helicopterWorld } from "../shared/world/helicopter.ts";

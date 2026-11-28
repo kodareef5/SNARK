@@ -50,7 +50,7 @@ export function stepHitchedBodies(w: CollisionWorld, b: Body, moveX: number, mov
   storeState(b, state); storeState(trailer, trailerState);
 }
 
-/** A rotor vehicle flown by analog commands rather than keys: an autopilot (shared/sim/autopilot.ts). */
+/** A rotor vehicle flown by analog commands rather than keys: an autopilot (shared/autopilot.ts). */
 export function stepRotorBody(w: CollisionWorld, b: Body, input: HelicopterInput, def: RotorVehicleDefinition): void {
   clearStep();
   if (b.mode === MODE_NONE) { b.vx = b.vy = b.vz = 0; return; }
