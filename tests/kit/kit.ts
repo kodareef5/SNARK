@@ -289,7 +289,7 @@ export interface Body {
 
 /** A wild creature at a spot, standing still until something disturbs it. */
 export function creature(h: Harness, species: string, at: Spot, level = 1): Body {
-  const e = h.host.spawnCreature(reg.ids[id(species)]!, at.x, at.z, level);
+  const e = h.host.spawnCreature(reg.ids[id(species)]!, at.x, at.z, level, "wild", at.y);
   if (e < 0) throw new Error(`no room for a ${species} at ${at.x}, ${at.z}`);
   h.host.creatures.mind.stay(e, h.world.tick + 30 * TICK_RATE);
   h.run(100);

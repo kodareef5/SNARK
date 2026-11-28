@@ -454,7 +454,8 @@ export interface Host {
   readonly clusterPassword: string | null;
   readonly dev: boolean;
   /** `id` is a content id. Returns the entity index, or -1. */
-  spawnCreature(id: string, x: number, z: number, level: number, why?: string): number;
+  /** A creature at (x, z), on the ground there or with its feet at `y`. Its entity index, or -1 where there is no room. */
+  spawnCreature(id: string, x: number, z: number, level: number, why?: string, y?: number): number;
   /** Creates a normal vehicle record/entity; ownerTeam is legal title, separate from its driver. */
   spawnVehicle(id: string, x: number, z: number, ownerTeam?: number, yaw?: number, start?: VehicleStart): number;
   /** Recomputes a body's vitals' maxima, movement modifiers, level and gear. Call it after changing its stat points or what it carries. */
@@ -690,9 +691,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     return pid === undefined ? undefined : records.byPid.get(pid);
   };
 
-  const spawnCreature = (id: string, x: number, z: number, level: number, why = "wild"): number => {
+  const spawnCreature = (id: string, x: number, z: number, level: number, why = "wild", y?: number): number => {
     const kind = reg.index.get(id);
-    const e = kind === undefined ? -1 : creatures.spawn(kind, x, z, level, why);
+    const e = kind === undefined ? -1 : creatures.spawn(kind, x, z, level, why, y);
     if (e >= 0 && reg.vehicle[kind!]) urban.register(e);
     if (e >= 0 && persistence) persistence.attach(records.byPid.get(world.ents.pid[e]!)!, e);
     return e;

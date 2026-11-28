@@ -421,7 +421,7 @@ export class Teleports {
     let k = 0, moved = 0;
     for (const u of order) {
       if (!u.went) continue;
-      moved += this.move(u, spots[k * 4]!, spots[k * 4 + 1]!, spots[k * 4 + 2]!, spots[k * 4 + 3]!);
+      moved += this.move(u, spots[k * 5]!, spots[k * 5 + 1]!, spots[k * 5 + 2]!, spots[k * 5 + 3]!);
       k++;
     }
     for (const u of t.units) if (!u.went) for (const pid of u.pids) this.travellers.delete(pid);
@@ -555,15 +555,18 @@ export class Teleports {
 
   /** Whether a root body's footprint ends and head lie inside the pad's disc, its feet on the pad. */
   private onPad(e: number, p: Pad): boolean {
-    const { world } = this.ctx;
-    const ents = world.ents, reg = world.reg;
+    const ents = this.ctx.world.ents;
     if ((ents.flags[e]! & F_ALIVE) === 0) return false;
     const y = ents.y[e]!;
     if (y < p.y - BAND_UNDER || y > p.y + BAND_OVER) return false;
-    const kind = ents.kind[e]!;
+    return this.within(ents.kind[e]!, ents.x[e]!, ents.z[e]!, ents.yaw[e]!, p);
+  }
+
+  /** Whether a body of `kind` at (x, z) facing `yaw` (65536ths) has its footprint ends, middle and head inside a pad's disc. */
+  private within(kind: number, x: number, z: number, yaw: number, p: Pad): boolean {
+    const reg = this.ctx.world.reg;
     const mp = reg.move[kind];
-    const x = ents.x[e]!, z = ents.z[e]!;
-    const a = (ents.yaw[e]! * TAU) / 65536;
+    const a = (yaw * TAU) / 65536;
     const fx = detSin(a), fz = detCos(a);
     if (!mp) return inDisc(x, z, reg.bodyRadius[kind]!, p);
     const r = reg.footRadius[kind]! > 0 ? reg.footRadius[kind]! : mp.radius;
@@ -615,14 +618,15 @@ export class Teleports {
       }
     }
     if (!t) return out;
-    // Riders and what is held join their root; a unit with any member that may not go stays whole.
+    // Riders and what is held join their root; a unit with a rider that may not go stays whole.
     const byRoot = new Map(out.map((u) => [u.root, u]));
     const bad = new Set<Unit>();
     for (const m of seated) {
       const u = byRoot.get(this.rootOf(m));
       if (!u) continue;
       u.members.push(m);
-      if (!this.may(m, t)) bad.add(u);
+      // What is in arms goes with its carrier, wild or not.
+      if (!this.may(m, t) && !this.ctx.carry.held(m)) bad.add(u);
     }
     const kept: Unit[] = [];
     let bodies = 0;
@@ -682,7 +686,7 @@ export class Teleports {
   /**
    * Finds a unit's place on the far pad: where it stands on this pad, turned with the pads, else one of SPOTS others. It
    * must be free for its capsule, head and footprint ends, and clear of bodies there and of the units placed before it.
-   * Appends x, y, z and yaw (65536ths) to `spots`. False where there is none.
+   * Appends x, y, z, yaw (65536ths) and its reach to `spots`. False where there is none.
    */
   private spot(u: Unit, from: TeleportEnd, to: Pad, spots: number[]): boolean {
     const { world } = this.ctx;
@@ -709,7 +713,7 @@ export class Teleports {
       }
       const y = to.y + (lift > FLOOR_SLACK ? lift : 0);
       if (this.fits(e, x, y, z, yaw, reach, to, spots)) {
-        spots.push(x, y, z, yaw);
+        spots.push(x, y, z, yaw, reach);
         return true;
       }
     }
@@ -722,7 +726,7 @@ export class Teleports {
     const mp: MoveParams | null = reg.move[kind] ?? null;
     const r = mp ? mp.radius : reg.bodyRadius[kind]!;
     const h = mp ? stanceHeight(mp, ents.stance[e]!) : reg.bodyHeight[kind]!;
-    if (Math.hypot(x - p.x, z - p.z) + reach > p.r + 0.01) return false;
+    if (!this.within(kind, x, z, yaw, p)) return false;
     if (!placeFree(world, x, y, z, r, h) || this.ctx.barred(e, x, y, z)) return false;
     if (mp && mp.headRadius !== undefined && !headClear(world, mp, x, y, z, yaw)) return false;
     if (mp && mp.endRadius !== undefined && (endDepth(world, mp, x, y, z, yaw, true) > 0 || endDepth(world, mp, x, y, z, yaw, false) > 0)) return false;
@@ -731,8 +735,8 @@ export class Teleports {
       if (y + h <= there[i + 1]! || there[i + 4]! <= y) continue;
       if (Math.hypot(there[i]! - x, there[i + 2]! - z) < there[i + 3]! + reach) return false;
     }
-    // Those placed before it in this go: each spot's own body's reach is taken as this one's at most.
-    for (let i = 0; i < spots.length; i += 4) if (Math.hypot(spots[i]! - x, spots[i + 2]! - z) < reach * 2) return false;
+    // Those placed before it in this go.
+    for (let i = 0; i < spots.length; i += 5) if (Math.hypot(spots[i]! - x, spots[i + 2]! - z) < reach + spots[i + 4]!) return false;
     return true;
   }
 
