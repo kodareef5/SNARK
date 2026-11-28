@@ -11,7 +11,7 @@ import { compileContent } from "../../shared/content/registry.ts";
 import { castWorld, HIT_NONE, rayHit } from "../../shared/world/ray.ts";
 import { flatWorld } from "../fixtures/world.ts";
 import { gridAt } from "../../tools/mapworld/base.ts";
-import { bridgeHoles, makeBridges, roadDeckSlab, worldFrame, type DeckPoint } from "../../tools/mapworld/bridges.ts";
+import { bridgeHoles, LEVEL, makeBridges, roadDeckSlab, worldFrame, type DeckPoint } from "../../tools/mapworld/bridges.ts";
 import { inRing, Mason } from "../../tools/mapworld/ruin-geometry.ts";
 import type { Site } from "../../tools/mapworld/statics.ts";
 import { cutBridgeWater, type Way } from "../../tools/mapworld/ways.ts";
@@ -481,4 +481,18 @@ test("a viaduct keeps one height where it changes layer beside its other carriag
   expect(beside(1).at(-1)!.y).toBe(beside(2)[0]!.y);
   // The carriageway beside it does not lift the higher layer's stretch a level.
   expect(beside(2).map((d) => d.y)).toEqual(alone(2).map((d) => d.y));
+});
+
+test("decks meeting at a layer change with a third over them do not lift each other away", () => {
+  // A viaduct changing layer where another freeway runs over its joint at a slant, as in a stacked interchange.
+  const three = (way: Way): Way => ({ ...way, lanes: 3 });
+  const { site, done } = waySite([three(road(1, 1, "motorway", [[-150, 0], [0, 0]])), three(road(2, 2, "motorway", [[0, 0], [150, 0]])),
+    three(road(3, 1, "motorway", [[-150, -20], [150, 20]]))]);
+  try {
+    const made = makeBridges(site, () => true);
+    const top = Math.max(...made.records.flatMap((r) => r.deck.map((d) => d.y)));
+    // The freeway's own clearance and a level over it at most: no climb pass after pass.
+    expect(top).toBeLessThan(1 + 5 + LEVEL + 3);
+    expect(made.records.find((r) => r.id === 1)!.deck.at(-1)!.y).toBe(made.records.find((r) => r.id === 2)!.deck[0]!.y);
+  } finally { done(); }
 });
