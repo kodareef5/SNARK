@@ -1,7 +1,7 @@
 import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { BREAK_AT, pieceMiddle, RUIN_SHAPES, type RuinFinish, type RuinShape } from "../../content/ruins.ts";
-import { hostRoot, polygonFacts, readLabels, resolveLabels, type Facts, type PublicPlace } from "./labels.ts";
+import { hostRoot, polygonFacts, positive, readLabels, resolveLabels, type Facts, type PublicPlace } from "./labels.ts";
 import { bridgeHoles, corridorIndex, makeBridges } from "./bridges.ts";
 import { gradeRoadEntrances, roadGroundSamples } from "./bridge-earthwork.ts";
 import { settledLine, settleRims } from "./lakes.ts";
@@ -110,7 +110,9 @@ export function makeRuins(site: Site): StaticPiece[] {
     const water = waterNear(site.ground.shore[index]!, v);
     let rule = ruleFor(f, v, resolved, { water, neighbours: count });
     if (n) {
-      const height = Math.max(4, Math.floor(resolved.height * n.retain / 4) * 4);
+      // A composition draws its building's spires and crowns itself: it stands at its body's height, its parts' aside.
+      const body = resolved.label.parts?.length && positive(resolved.label.rest_m) ? resolved.label.rest_m : resolved.height;
+      const height = Math.max(4, Math.floor(body * n.retain / 4) * 4);
       if (height > v.budgets.maxHeight) throw new Error(`${n.name} would stand ${height} m, over budgets.maxHeight ${v.budgets.maxHeight}: raise ruins.budgets.maxHeight in its city.json`);
       rule = { ...rule, recipe: n.recipe, height, finish: n.finish, bay: 8 };
     }
