@@ -4,7 +4,7 @@
 import { expect, test } from "bun:test";
 import { gridAt } from "../../tools/mapworld/base.ts";
 import { S } from "../../tools/mapworld/ground.ts";
-import { gradePassages, passageBand, type Passage } from "../../tools/mapworld/passages.ts";
+import { DEPART, gradePassages, passageBand, type Passage } from "../../tools/mapworld/passages.ts";
 import type { Frame } from "../../tools/mapworld/ruin-geometry.ts";
 import { cutToFloors, levelFloor, type RuinRecord } from "../../tools/mapworld/ruins.ts";
 import type { Site } from "../../tools/mapworld/statics.ts";
@@ -31,7 +31,7 @@ function mound(site: Site): void {
 }
 const along = (to: number): Passage => ({ points: [{ x: 90, y: 0, z: 128 }, { x: to, y: 0, z: 128 }], width: 6 });
 
-test("a passage on a slope runs straight wall to wall; the floor beside stays level", () => {
+test("a passage on a slope runs straight wall to wall, near its floor; the floor beside stays level", () => {
   const site = hillside(), { height, surface } = site.ground;
   mound(site);
   // A street 6 m wide along z = 128 that runs through the building from west to east.
@@ -40,20 +40,23 @@ test("a passage on a slope runs straight wall to wall; the floor beside stays le
   levelFloor(site, frame, 0, 20, passageBand(grid, [passage]));
   // The floor is levelled but for the street's band, which keeps its mound until it is graded.
   expect([height[at(120, 124)]!, height[at(120, 126)]!]).toEqual([20, 24]);
-  gradePassages(site, [passage], new Set([0]));
-  // The street is at 19.8 m a sample west of the west wall and at 24.2 m a sample east of the east wall.
-  for (let x = 100; x <= 140; x += 2) for (const z of [126, 128, 130]) expect(height[at(x, z)]!).toBeCloseTo(19.8 + 0.1 * (x - 98), 4);
+  gradePassages(site, [passage], new Map([[0, 20]]));
+  // The street is at 19.8 m a sample west of the west wall and at 24.2 m a sample east of the east wall; inside, never
+  // more than DEPART off the floor's 20 m.
+  expect(DEPART).toBe(1.25);
+  for (let x = 100; x <= 140; x += 2) for (const z of [126, 128, 130]) expect(height[at(x, z)]!).toBeCloseTo(Math.min(21.25, 19.8 + 0.1 * (x - 98)), 4);
   for (let x = 100; x <= 140; x += 2) for (const z of [112, 124, 132, 144]) expect(height[at(x, z)]).toBe(20);
   expect(height[at(96, 128)]!).toBeCloseTo(19.6, 4);
 });
 
-test("a passage ending inside a building, or over no built one, keeps its ground", () => {
-  const site = hillside();
+test("a passage ending inside a building has its band floored with the rest; over none it keeps its ground", () => {
+  const site = hillside(), { height, surface } = site.ground;
   mound(site);
-  const before = Float32Array.from(site.ground.height);
-  gradePassages(site, [along(116)], new Set([0]));
-  gradePassages(site, [along(150)], new Set());
-  expect(site.ground.height).toEqual(before);
+  const before = Float32Array.from(height);
+  gradePassages(site, [along(150)], new Map());
+  expect(height).toEqual(before);
+  gradePassages(site, [along(116)], new Map([[0, 20]]));
+  for (const i of passageBand(grid, [along(116)])) expect(height[i]).toBe(surface[i] === S.FLOOR ? 20 : before[i]!);
 });
 
 test("cuts round a room and a corridor lower the floor, not the street or sidewalk", () => {

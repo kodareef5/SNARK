@@ -145,8 +145,10 @@ the door in to the core, that one stands in.
 
 Under a building a passage's ground, across its width and 0.46 m either side,
 runs straight along its line from the street's ground just outside one wall to
-the street's just outside the other (`passages.ts` `gradePassages`); the floor
-beside it stays at the building's base. The cuts a building makes round its
+the street's just outside the other (`passages.ts` `gradePassages`), never more
+than 1.25 m off the building's base: its edges stay a slope a survivor walks,
+and a raised one keeps the beams and floors over it. The floor beside it stays
+at the base. The cuts a building makes round its
 rooms, its ways from door to core and its stairs leave the ground of streets,
 crossings, sidewalks and passages as it lies.
 

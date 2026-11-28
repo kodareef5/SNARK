@@ -216,7 +216,7 @@ export function makeRuins(site: Site): StaticPiece[] {
   // Each pass leaves garbage the next would lay its own peak on: the buildings' tries here, the walks' and the cars' below.
   Bun.gc(true);
   // The streets through buildings, graded between the streets at their walls now that every floor is levelled.
-  gradePassages(site, through, new Set(records.map((r) => ownerIndex.get(r.id)!)));
+  gradePassages(site, through, new Map(records.map((r) => [ownerIndex.get(r.id)!, r.y])));
   const passages = onGround(through, site.groundAt);
   // readPassages listed these ways to keep clear before any floor was levelled.
   passages.forEach((p, k) => { site.growthRoutes[routesFrom + k]!.points = p.points; });
