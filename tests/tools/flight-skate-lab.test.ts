@@ -2,7 +2,7 @@
 // server/flight-skate.ts. A scene must play the same twice, and a rider thrown off must get back on.
 
 import { expect, test } from "bun:test";
-import { buildSkate, playSkate } from "../../tools/flight/skate-lab.ts";
+import { buildSkate, LAB_BOARDS, playSkate, playSkateBuilt } from "../../tools/flight/skate-lab.ts";
 import { skateScene, type SkateScene } from "../../tools/flight/skate-scenes.ts";
 import { LAB_TRAITS } from "../../tools/flight/lab.ts";
 
@@ -83,4 +83,74 @@ test("a bold rider rides a line faster than a timid one, and neither bails", () 
   expect(bold.arrived && timid.arrived).toBe(true);
   expect(bold.bails! + timid.bails! + bold.contacts + timid.contacts).toBe(0);
   expect(bold.seconds).toBeLessThan(timid.seconds - 1);
+});
+
+test("taking ticks from an earlier manoeuvre's run rides exactly as stepping each", () => {
+  const ride = (share: boolean) => {
+    const b = buildSkate(skateScene("park", 2), "pilot");
+    try {
+      b.skater.craft.share = share;
+      const p = playSkateBuilt(b, "pilot");
+      return { p, shared: b.skater.craft.sharedSteps };
+    } finally {
+      b.lab.host.shutdown();
+    }
+  };
+  const on = ride(true), off = ride(false);
+  expect(off.shared).toBe(0);
+  expect(on.shared).toBeGreaterThan(on.p.steps / 10);
+  expect(on.p.hash).toBe(off.p.hash);
+  expect(JSON.stringify(on.p)).toBe(JSON.stringify(off.p));
+});
+
+test("boards ridden at once share the cap, and each in turn comes first to it", () => {
+  LAB_BOARDS.n = 4;
+  LAB_BOARDS.steps = "200";
+  const b = buildSkate(skateScene("line", 1), "pilot");
+  try {
+    expect(b.laps.length).toBe(3);
+    const skating = b.lab.host.skating;
+    for (let t = 0; t < 90; t++) {
+      b.lab.tick();
+      expect(skating.report().lastSteps).toBeLessThanOrEqual(200);
+    }
+    const looks = [b.skater, ...b.laps.map((l) => l.skater)].map((s) => s.pilot.counts.decisions);
+    expect(Math.min(...looks)).toBeGreaterThan(Math.max(...looks) / 2);
+  } finally {
+    LAB_BOARDS.n = 1;
+    LAB_BOARDS.steps = "";
+    b.lab.host.shutdown();
+  }
+});
+
+test("a bold rider who leaves its trick for a carve in the air still lands Perfect", () => {
+  LAB_TRAITS.name = "bold";
+  try {
+    const p = playSkate(skateScene("rail", 1), "pilot");
+    expect(p.arrived).toBe(true);
+    expect(p.grades![0]!).toBeGreaterThan(0);
+    expect(p.grades![1]! + p.grades![2]!).toBe(0);
+  } finally {
+    LAB_TRAITS.name = "even";
+  }
+});
+
+test("a board probes its plan on a clear line at half the steps, and rides stairs safe", () => {
+  const ride = (family: "line" | "stairs", probe: boolean) => {
+    const b = buildSkate(skateScene(family, 3), "pilot");
+    try {
+      if (!probe) b.skater.pilot.prices = { ...b.skater.pilot.prices, probe: 0 };
+      const p = playSkateBuilt(b, "pilot");
+      return { p, probes: b.skater.pilot.counts.probes };
+    } finally {
+      b.lab.host.shutdown();
+    }
+  };
+  const line = ride("line", true), full = ride("line", false);
+  expect(line.p.arrived && full.p.arrived).toBe(true);
+  expect(line.probes).toBeGreaterThan(0);
+  expect(line.p.steps).toBeLessThan(full.p.steps / 2);
+  const stairs = ride("stairs", true);
+  expect(stairs.p.arrived).toBe(true);
+  expect(stairs.p.bails).toBe(0);
 });

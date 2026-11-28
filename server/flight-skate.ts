@@ -4,7 +4,7 @@
 // go to the board as its rider's (Urban.drive), so the board's own step carries it. A rider thrown off by a bail gets back
 // on once the board has stopped tumbling. Nothing at all is done where nobody is asked to skate.
 
-import { Course } from "../shared/flight/course.ts";
+import { Aim, Course, GATE_PASS } from "../shared/flight/course.ts";
 import { RESULT_OK } from "../shared/net/protocol.ts";
 import { Budget, Crowd, Pilot } from "../shared/flight/pilot.ts";
 import { traitsOf } from "../shared/flight/traits.ts";
@@ -29,6 +29,10 @@ export interface SkateSeats {
 
 /** Metres round a board it looks for bodies in, and ticks between tries to get back on after a bail. */
 const SEEN = 24, REBOARD = 10;
+/** Points round a circuit's oval. */
+const CIRCUIT_POINTS = 12;
+/** Metres to either side of a circuit gate's middle it counts as passed: a trick's air may carry the board wide. */
+const CIRCUIT_GATE = 5;
 /** Metres kept from a person beside its own size: the look checks the crowd only every third tick of its flight. */
 const CROWD_MARGIN = 0.2;
 
@@ -50,6 +54,8 @@ export class Skater {
   reboards = 0;
   /** The tick of the last bail. */
   bailAt = -1000;
+  /** Gates of one lap where its course goes round a circuit (two laps of it held), else 0. */
+  lap = 0;
   private tryAt = 0;
 
   constructor(board: number, gen: number, rider: number, riderGen: number, craft: SkateCraft, pilot: Pilot<SkateRide, SkateKeys>) {
@@ -83,6 +89,8 @@ export interface SkateReport {
   mostSteps: number;
   /** Steps the crafts took braking a look's end on near a drop, beside the look's own. */
   brakeSteps: number;
+  /** Of the look-ahead's steps, those taken from an earlier manoeuvre's run of the same keys instead of stepping. */
+  sharedSteps: number;
   /** Microseconds the riding took last tick and in all. */
   lastMicros: number;
   micros: number;
@@ -94,9 +102,13 @@ export class Skating {
   private readonly seats: SkateSeats;
   private readonly steps: () => number;
   private readonly ridden = new Map<number, Skater>();
+  /** The boards in the order they are ridden, begun one further along each tick so none always comes last to the cap. */
+  private readonly order: Skater[] = [];
+  private readonly turn: Skater[] = [];
   /** By board, measured once: its envelope, and its crafts getting there and showing off. */
   private readonly crafts = new Map<WheelVehicleDefinition, SkateCraft[]>();
   private readonly crowd = new Crowd();
+  private readonly aim = new Aim();
   readonly budget = new Budget();
   private lastSteps = 0;
   private mostSteps = 0;
@@ -127,13 +139,57 @@ export class Skating {
     const craft = own ?? this.craftsOf(def)[show ? 1 : 0]!, env = craft.env;
     const course = new Course().fit(env.riderR, env.riderH, craft.cruise, craft.climb, craft.accel);
     const pilot = new Pilot(craft, course, env.riderR, env.riderH);
-    // A board answers faster than a suit: it looks every 3 ticks, each manoeuvre as far ahead as its own horizon.
-    pilot.prices = { ...pilot.prices, every: 3, horizon: 0 };
+    pilot.prices = { ...pilot.prices, ...craft.looks };
     // Its rider's character, drawn from who it is, so two riders do not ride alike.
     pilot.traits = traitsOf(ents.pid[rider]!);
     const s = new Skater(board, ents.gen[board]!, rider, ents.gen[rider]!, craft, pilot);
+    this.stop(board);
     this.ridden.set(board, s);
+    this.order.push(s);
     return s;
+  }
+
+  /**
+   * Sends `s` round and round an oval circuit about (x, z), `long` by `wide` metres, the long way along `yaw` (radians):
+   * its points moved into the open and joined by ways a board can ride; two laps are held, so a trick never lacks room.
+   * Returns the metres of a lap, or 0 where no circuit fits there.
+   */
+  circuit(s: Skater, x: number, z: number, yaw: number, long = 34, wide = 18): number {
+    const w = this.world, env = s.craft.env, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const points: { x: number; z: number }[] = [];
+    for (let i = 0; i < CIRCUIT_POINTS; i++) {
+      const a = (i / CIRCUIT_POINTS) * 2 * Math.PI, f = Math.sin(a) * long * 0.5, l = -Math.cos(a) * wide * 0.5;
+      const p = openAt(w, env, x + fx * f + fz * l, z + fz * f - fx * l);
+      if (!p) return 0;
+      points.push(p);
+    }
+    const xs: number[] = [], zs: number[] = [];
+    let way = 0;
+    for (let i = 0; i < CIRCUIT_POINTS; i++) {
+      const a = points[i]!, b = points[(i + 1) % CIRCUIT_POINTS]!, r = rideRoute(w, env, a.x, a.z, b.x, b.z);
+      if (!r) return 0;
+      let px = a.x, pz = a.z;
+      for (let k = 0; k <= r.x.length; k++) {
+        const qx = k < r.x.length ? r.x[k]! : b.x, qz = k < r.z.length ? r.z[k]! : b.z;
+        way += Math.hypot(qx - px, qz - pz);
+        xs.push(qx);
+        zs.push(qz);
+        px = qx;
+        pz = qz;
+      }
+    }
+    if (2 * xs.length > 64) return 0;
+    const c = s.course.clear();
+    for (let lap = 0; lap < 2; lap++) {
+      for (let i = 0; i < xs.length; i++) {
+        const y = rideAt(w, env, xs[i]!, zs[i]!);
+        c.add(GATE_PASS, xs[i]!, (y === y ? y : w.hf.heightAt(xs[i]!, zs[i]!)) + 0.9, zs[i]!, 0, 1, CIRCUIT_GATE, 2.5);
+      }
+    }
+    const ents = w.ents;
+    c.faceAlong(ents.x[s.board]!, ents.z[s.board]!);
+    s.lap = xs.length;
+    return Math.round(way);
   }
 
   /** The board `def` as measured on this world's content, made once. */
@@ -151,7 +207,10 @@ export class Skating {
   }
 
   stop(board: number): void {
+    const s = this.ridden.get(board);
+    if (!s) return;
     this.ridden.delete(board);
+    this.order.splice(this.order.indexOf(s), 1);
   }
 
   get(board: number): Skater | undefined {
@@ -165,14 +224,36 @@ export class Skating {
     const ents = this.world.ents, budget = this.budget, seats = this.seats;
     budget.left = budget.full = Math.max(0, this.steps());
     const before = budget.steps;
-    for (const s of this.ridden.values()) {
+    const order = this.order, n = order.length, turn = this.turn;
+    // In turn from one further along each tick, the look most overdue first: the cap goes where it was waited for.
+    turn.length = n;
+    for (let k = 0; k < n; k++) {
+      const s = order[(tick + k) % n]!;
+      let at = k;
+      for (; at > 0 && turn[at - 1]!.pilot.next > s.pilot.next; at--) turn[at] = turn[at - 1]!;
+      turn[at] = s;
+    }
+    let gone = false;
+    for (let k = 0; k < n; k++) {
+      const s = turn[k]!;
       const e = s.board, r = s.rider;
       if (ents.gen[e] !== s.gen || (ents.flags[e]! & F_ALIVE) === 0 || ents.gen[r] !== s.riderGen || (ents.flags[r]! & F_ALIVE) === 0) {
-        this.ridden.delete(e);
+        gone = true;
         continue;
       }
       const pilot = s.pilot, now = pilot.now;
       ents.loadBody(e, now.body);
+      if (s.lap > 0) {
+        // Round a circuit a gate gone wide of is let go once the board is nearer the next than the gate was; a lap done,
+        // the course begins again where the board is.
+        const c = s.course, b = now.body;
+        for (let g = pilot.gate; g + 1 < c.n; g = pilot.gate) {
+          const nx = c.gx[g + 1]!, nz = c.gz[g + 1]!;
+          if (Math.hypot(b.x - nx, b.z - nz) >= Math.hypot(c.gx[g]! - nx, c.gz[g]! - nz)) break;
+          pilot.gate++;
+        }
+        if (pilot.gate >= s.lap) c.version++;
+      }
       if (s.stepped) {
         pilot.struck(skateMet(s.before, now.body, s.craft.graze));
         if (now.body.skate?.move === BAIL && s.before.skate?.move !== BAIL) {
@@ -190,6 +271,7 @@ export class Skating {
         continue;
       }
       this.look(s);
+      now.left = pilot.done ? 0 : pilot.course.toGo(this.world, pilot.gate, now.body, 0, this.aim);
       const keys = pilot.tick(this.world, tick, this.crowd, budget);
       s.keys.moveX = keys.moveX;
       s.keys.moveZ = keys.moveZ;
@@ -197,13 +279,17 @@ export class Skating {
       seats.drive(e, keys.moveX, keys.moveZ, keys.buttons);
       s.stepped = true;
     }
+    if (gone) for (let k = order.length - 1; k >= 0; k--) {
+      const s = order[k]!;
+      if (ents.gen[s.board] !== s.gen || (ents.flags[s.board]! & F_ALIVE) === 0 || ents.gen[s.rider] !== s.riderGen || (ents.flags[s.rider]! & F_ALIVE) === 0) this.stop(s.board);
+    }
     this.lastSteps = budget.steps - before;
     if (this.lastSteps > this.mostSteps) this.mostSteps = this.lastSteps;
     this.lastMicros = (performance.now() - from) * 1000;
     this.micros += this.lastMicros;
   }
 
-  /** The bodies within SEEN metres of a board, its rider aside; a vehicle as discs that cover its box. */
+  /** The nearest bodies within SEEN metres of a board, its rider aside; a vehicle as discs that cover its box. */
   private look(s: Skater): void {
     const crowd = this.crowd, ents = this.world.ents, reg = this.world.reg, dims = this.world.dims;
     crowd.clear();
@@ -223,13 +309,13 @@ export class Skating {
             const half = v.spec.halfLength, wide = v.spec.halfWidth, yaw = ents.vehicleYaw[ents.vrow[o]!]!;
             const n = Math.max(1, Math.ceil(half / (wide * 0.5))), step = (2 * half) / n, r = Math.hypot(wide, step / 2);
             for (let k = 0; k < n; k++) {
-              const at = -half + step * (k + 0.5);
-              crowd.add(ents.x[o]! + Math.sin(yaw) * at, ents.y[o]!, ents.z[o]! + Math.cos(yaw) * at, ents.vx[o]!, ents.vy[o]!, ents.vz[o]!, r, v.spec.height);
+              const at = -half + step * (k + 0.5), cx = ents.x[o]! + Math.sin(yaw) * at, cz = ents.z[o]! + Math.cos(yaw) * at;
+              crowd.near((cx - x) * (cx - x) + (cz - z) * (cz - z), cx, ents.y[o]!, cz, ents.vx[o]!, ents.vy[o]!, ents.vz[o]!, r, v.spec.height);
             }
             continue;
           }
           const p = reg.move[ents.kind[o]!];
-          if (p) crowd.add(ents.x[o]!, ents.y[o]!, ents.z[o]!, ents.vx[o]!, ents.vy[o]!, ents.vz[o]!, p.radius + CROWD_MARGIN, p.height);
+          if (p) crowd.near(dx * dx + dz * dz, ents.x[o]!, ents.y[o]!, ents.z[o]!, ents.vx[o]!, ents.vy[o]!, ents.vz[o]!, p.radius + CROWD_MARGIN, p.height);
         }
       }
     }
@@ -237,13 +323,14 @@ export class Skating {
 
   report(): SkateReport {
     const b = this.budget, list: SkateReport["list"] = [];
-    for (const s of this.ridden.values()) {
+    for (const s of this.order) {
       const p = s.pilot, c = p.counts;
       list.push({ board: s.board, rider: s.rider, craft: s.craft.name, gate: p.gate, gates: p.course.n, hand: p.hand >= 0 ? p.craft.manoeuvres[p.hand]!.name : "", hits: c.hits, bails: s.bails, decisions: c.decisions });
     }
     return {
       boards: this.ridden.size, decisions: b.decisions, steps: b.steps, cutCap: b.cutCap, cutLane: b.cutLane, lastSteps: this.lastSteps, mostSteps: this.mostSteps,
-      brakeSteps: [...this.crafts.values()].reduce((n, c) => n + c[0]!.brakeSteps + c[1]!.brakeSteps, 0), lastMicros: Math.round(this.lastMicros), micros: Math.round(this.micros), list,
+      brakeSteps: [...this.crafts.values()].reduce((n, c) => n + c[0]!.brakeSteps + c[1]!.brakeSteps, 0),
+      sharedSteps: [...this.crafts.values()].reduce((n, c) => n + c[0]!.sharedSteps + c[1]!.sharedSteps, 0), lastMicros: Math.round(this.lastMicros), micros: Math.round(this.micros), list,
     };
   }
 }
