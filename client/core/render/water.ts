@@ -273,8 +273,8 @@ export function wakeLace(frame: Float32Array, rx: number, rz: number, wake: numb
   const edge = Math.abs(grain - (0.48 + 0.16 * (height - 0.5)));
   const strand = 1 - smooth(0.02 + 0.04 * churn, 0.11 + 0.05 * churn, edge);
   const dense = smooth(0.65, 1.3, wake) * (0.22 + 0.24 * height);
-  const close = 0.05 + 0.78 * strand + dense;
-  const coverage = close + (0.34 + dense - close) * smooth(0.09, 0.28, wide);
+  const close = 0.10 + 1.20 * strand + dense;
+  const coverage = close + (0.52 + dense - close) * smooth(0.09, 0.28, wide);
   return Math.min(0.79, wake * coverage);
 }
 
@@ -565,7 +565,7 @@ void main() {
     float edge=abs(grain-(.48+.16*(foamHeight-.5)));
     float strand=1.-smoothstep(.02+.04*churn,.11+.05*churn,edge);
     float denseFoam=smoothstep(.65,1.3,wakeFoam)*(.22+.24*foamHeight);
-    float coverage=mix(.05+.78*strand+denseFoam,.34+denseFoam,smoothstep(.09,.28,wide));
+    float coverage=mix(.10+1.20*strand+denseFoam,.52+denseFoam,smoothstep(.09,.28,wide));
     foam=max(foam,min(.79,wakeFoam*coverage));
   }
 #endif

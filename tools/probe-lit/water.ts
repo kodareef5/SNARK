@@ -207,6 +207,8 @@ function build(w: World, now: number): FramePacket {
  */
 function hitsInto(shot: Shot, w: World, x0: number, z0: number, level: number, hits: readonly (readonly [WaterHitKind, number, number, number, number, number])[]): void {
   const ring = new WaterHitRing();
+  // The level check measures only the water surface.
+  w.scene.splashing = false;
   w.scene.waterHits = ring;
   shot.add(build(w, HIT_NOW));
   hits.forEach(([kind, x, z, size, speed, age], i) => ring.push(kind, x0 + x, z0 + z, level, HIT_NOW - age * 1000, 0, size, speed, 0, 0, 900 + i, 1));
