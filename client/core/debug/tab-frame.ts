@@ -20,6 +20,8 @@ const MODES = ["This frame", "Mean of 1 s", "Slowest of 5 s", "Chosen"] as const
 const LATEST = 0, MEAN = 1, SLOWEST = 2, CHOSEN = 3;
 /** Rows of the page's own lane at most, a row's height, and the card's band. */
 const ROWS = 7, ROW_H = 16, CARD_H = 18;
+/** The height the scale and the line about what the pointer is on take under the chart. */
+const UNDER = 34;
 /** The narrowest bar that is named on the chart, in canvas units. */
 const NAMED = 46;
 /** How often what the frame drew is counted again, in ms. */
@@ -70,7 +72,10 @@ export class FrameTab implements Tab {
     else draw.text(x, y + head - 2, w, D_DIM, said);
 
     // The chart: the page's lane, a row a depth, then the card's band.
-    const left = x, chartY = y + (beside ? 22 : head + 18), chartW = Math.round(w * 0.64), rows = this.depthOf(d, f), chartH = rows * ROW_H + 6 + CARD_H;
+    // As many depths as the drawer has room for over the card's band and the two lines under the chart: a short window
+    // leaves the deepest out, and their time is still in the list beside it.
+    const left = x, chartY = y + (beside ? 22 : head + 18), chartW = Math.round(w * 0.64);
+    const rows = Math.max(1, Math.min(this.depthOf(d, f), Math.floor((y + h - chartY - 6 - CARD_H - UNDER) / ROW_H))), chartH = rows * ROW_H + 6 + CARD_H;
     this.total = Math.max(frameMs, cardMs, target, 1);
     this.paint(d, f, Math.round(chartW * d.unit), Math.round(chartH * d.unit), rows);
     draw.box(left, chartY, chartW, chartH, D_WELL);

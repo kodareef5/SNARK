@@ -142,6 +142,29 @@ export class Overviews {
   }
 
   /**
+   * Chunk (cx, cz)'s samples from (a0, b0) to (a1, b1), its far edges among them, each as `sample` has it, into rows of
+   * `w` from sample (i0, j0). The chunk's block is found once, not for every sample: a far city level asks for a tile's
+   * ground, 9,000 samples, and where no page was held each one looked its block up.
+   */
+  fill(cx: number, cz: number, a0: number, b0: number, a1: number, b1: number, i0: number, j0: number, w: number, heights: Uint16Array | null, tint: Uint8Array | null): void {
+    const { chunksX, chunksZ } = this.head.dims;
+    const held = this.blocks[this.rowOf[cz]! * this.across + this.colOf[cx]!];
+    const b = held && cz >= held.from && cz < held.to ? held : null;
+    for (let j = b0; j <= b1; j++) {
+      const edge = j % PER === 0;
+      for (let i = a0; i <= a1; i++) {
+        // A sample on a chunk's edge may be the next square's, and is found as `sample` finds it.
+        const q = edge || i % PER === 0 ? this.sample(i, j)
+          : b ? laid(b.heights, b.tint, b.w, OVERVIEW_STEP, b.w - 2, b.heights.length / b.w - 2, i - b.i0, j - b.j0)
+          : laid(this.coarseHeights, this.coarseTint, chunksX + 1, COARSE_STEP, chunksX - 1, chunksZ - 1, i, j);
+        const k = (j - j0) * w + i - i0;
+        if (heights) heights[k] = q & 0xffff;
+        if (tint) tint[k] = q >>> 16;
+      }
+    }
+  }
+
+  /**
    * The head's node layers as a page holds them: a listed one's rows set in as its sectors come (mapload.ts), and a
    * scattered or zoned one's picture and bits read from the blocks whose nodes stand, none standing elsewhere.
    */

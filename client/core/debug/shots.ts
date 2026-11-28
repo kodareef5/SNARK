@@ -2,12 +2,21 @@
 // cover a whole capture. A lag event can ask for an extra picture between two regular ones, at least `gap` ms after the
 // last picture; only the last `asked` extras are kept, so extras never push a regular picture out. The port takes and
 // frees pictures (port.ts); a test hands the ring a fake.
+//
+// A picture is not free. To read the frame back the browser waits for the GPU to finish it, and on a GPU that is the
+// limit that makes one frame late: 8 of 8 tries, by every way Chrome has (planning/workstreams/frame.md, frame-9). So
+// while the page misses its frames a regular picture is taken every `everyBusy` ms, not every `every`, and an extra one
+// `gapBusy` ms after the last, not `gap`: such a page has a lag event most seconds, and a picture for each made a late
+// frame a second.
 
 import type { DebugPort, Picture } from "./port.ts";
 
 export interface ShotLimits {
   /** Ms between regular pictures, the least ms between an extra picture and the picture before it, and regular pictures kept. */
   readonly every: number;
+  /** While the page misses its frames: ms between regular pictures, and the least ms between an extra picture and the picture before it. */
+  readonly everyBusy: number;
+  readonly gapBusy: number;
   readonly gap: number;
   readonly most: number;
   /** Extra pictures kept. */
@@ -18,7 +27,7 @@ export interface ShotLimits {
 }
 
 /** 90 regular pictures, one every 2 s, cover 180 s. With 9 extras and the save's full picture a report holds 100 (SHOTS_MOST). */
-export const SHOT_LIMITS: ShotLimits = { every: 2000, gap: 1000, most: 90, asked: 9, wide: 640, quality: 0.8 };
+export const SHOT_LIMITS: ShotLimits = { every: 2000, everyBusy: 10000, gap: 1000, gapBusy: 5000, most: 90, asked: 9, wide: 640, quality: 0.8 };
 
 /** Where the picture was taken from, as a capture keeps it beside the picture (shared/report.ts ReportShot). */
 export interface ShotPose {
@@ -79,10 +88,11 @@ export class ShotRing {
     if (!this.paused && this.asked === "") this.asked = why || "asked";
   }
 
-  /** Whether a picture is due at `now`, on the page's clock in ms. */
-  due(now: number): boolean {
+  /** Whether a picture is due at `now`, on the page's clock in ms. `busy` says the page is missing its frames. */
+  due(now: number, busy = false): boolean {
     if (this.paused) return false;
-    return now - this.regular >= this.limits.every || (this.asked !== "" && now - this.last >= this.limits.gap);
+    const l = this.limits;
+    return now - this.regular >= (busy ? l.everyBusy : l.every) || (this.asked !== "" && now - this.last >= (busy ? l.gapBusy : l.gap));
   }
 
   /**

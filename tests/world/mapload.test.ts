@@ -935,6 +935,32 @@ test("ground pages past their budget go farthest first but round the body, and a
   expect(denseOf(hf)).toEqual(before);
 });
 
+test("a window of ground across sectors held, standing in from an overview and from the coarse picture is each sample's own", async () => {
+  const s = heldServer(file);
+  let loader: MapLoader | null = null;
+  void MapLoader.start(s.get, `map/${head.name}`, NOW).then((l) => (loader = l));
+  await s.drain();
+  const grounds = head.parts.filter((p) => p.kind === "ground"), sq = (p: MapPart) => squareOf(head.dims, SECTOR_CHUNKS, p.col, p.row)!;
+  // In the east, with room for the pages round the body alone: the west's overview is past the view.
+  const body = { x: 4400, z: 448, vx: 0, vz: 0 };
+  const budget = grounds.filter((p) => off(p, 4400, 448) <= ROAD_REACH).reduce((n, p) => n + pageBytes(sq(p)), 0);
+  void loader!.follow(() => body, { want: () => ({ view: 1500, statics: 2500, ground: budget }) });
+  loader!.look();
+  for (let k = 0; k < 10; k++) {
+    await s.drain();
+    await settle();
+  }
+  const staged = loader!.staged, hf = staged.hf, w = hf.nx;
+  const pages = grounds.filter((p) => hf.holds(sq(p))).length, blocks = staged.overviews.held();
+  // All three kinds of ground are on the map: pages, sectors with only an overview over them, and sectors with neither.
+  const under = (p: MapPart): boolean => blocks.some((b) => sq(p).cx0 >= b.sq.cx0 && sq(p).cx1 <= b.sq.cx1);
+  expect([pages > 0, grounds.some((p) => !hf.holds(sq(p)) && under(p)), grounds.some((p) => !hf.holds(sq(p)) && !under(p))]).toEqual([true, true, true]);
+  const heights = hf.window(0, 0, hf.nx - 1, hf.nz - 1), tints = hf.tints(0, 0, hf.nx - 1, hf.nz - 1);
+  let wrong = 0;
+  for (let j = 0; j < hf.nz; j++) for (let i = 0; i < w; i++) if (heights[j * w + i] !== hf.stepsAt(i, j) || tints.tint[tints.off + j * tints.stride + i] !== hf.tintOf(i, j)) wrong++;
+  expect(wrong).toBe(0);
+});
+
 test("past the budget, the statics kept beyond their reach go farthest first", async () => {
   const s = heldServer(file);
   let loader: MapLoader | null = null;

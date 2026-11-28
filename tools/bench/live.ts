@@ -1,7 +1,7 @@
 // Times frames on a world that is already running, in a real Chrome window on this machine's display.
 //
 //   bun tools/bench/live.ts <world url> --at x,y,z --look yaw,pitch [--hour 15] [--canvas 1800x962@2] [--tier high]
-//       [--runs 1] [--out file.json] [--shots folder] <row> [<row> ...]
+//       [--runs 1] [--out file.json] [--shots folder] [--calls] [--eval file.js] [--no-sync] <row> [<row> ...]
 //
 // A row is `name` or `name:key=value&key=value`: the page parameters added for that run (`off=clouds`, `level=20`).
 // The parameters come after the row's last colon, so a name may hold colons.
@@ -9,13 +9,19 @@
 // `--look`, waits for the bench to settle and measure, and prints the frame time on the page's clock. `sync=1` makes
 // each frame wait for the GPU, so the time is the frame's whole cost, not the display's pace.
 //
+// With `--calls`, each row also prints what a frame asks of the GPU: its WebGL calls by name, counted over 30 frames,
+// and the bytes of buffers it hands over. The GPU process works through every one of them.
+// With `--eval`, the file's text is run on the page after each row is measured, as the body of an async function, and
+// what it returns is printed: a way to try one thing on a loaded world with the GPU as busy as the row leaves it.
+//
 // The world must be a `--dev` one (cheats without a password, and it takes the bench's result). The survivor is
 // `--name` (perfbench). Chrome's profile is kept under the machine's cache, so the same survivor is used every time:
 // a survivor's name belongs to the browser that made it.
 
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { PASS_FAR } from "../../client/core/passes.ts";
 import { findChrome } from "../chrome.ts";
 import { devtools } from "../map/trip.ts";
 
@@ -43,6 +49,12 @@ const at = flag("at", "").split(",").map(Number), look = flag("look", "0,0").spl
 const hour = flag("hour", "15"), tier = flag("tier", "high"), runs = Number(flag("runs", "1")), out = flag("out", ""), name = flag("name", "perfbench"), shots = flag("shots", "");
 if (shots) mkdirSync(shots, { recursive: true });
 const canvas = /^(\d+)x(\d+)@([\d.]+)$/.exec(flag("canvas", "1800x962@2"));
+const evalFile = flag("eval", "");
+// Without `sync=1` frames queue on the GPU as they do in play, and "frame" is not measured.
+const paced = args.includes("--no-sync");
+if (paced) args.splice(args.indexOf("--no-sync"), 1);
+const calls = args.includes("--calls");
+if (calls) args.splice(args.indexOf("--calls"), 1);
 const [url, ...rows] = args;
 if (!url || at.length !== 3 || at.some(Number.isNaN) || !canvas || rows.length === 0) {
   console.error("usage: bun tools/bench/live.ts <world url> --at x,y,z --look yaw,pitch [--hour h] [--canvas WxH@S] [--tier t] [--runs n] [--out file] <row>...");
@@ -63,6 +75,10 @@ try {
   const tab = await devtools(profile);
   await tab.send("Page.enable");
   await tab.send("Runtime.enable");
+  // The bench survivor's identity is made from its name, so it is the same from any browser profile: a profile's own
+  // key is lost when Chrome is ended before it writes it down, and the world then denies the name.
+  const key = new Bun.CryptoHasher("sha256").update(`snark bench survivor ${name}`).digest("hex").slice(0, 32);
+  await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.setItem("snark.key", "${key}"); } catch {}` });
   await tab.send("Emulation.setDeviceMetricsOverride", { width: Number(canvas[1]), height: Number(canvas[2]), deviceScaleFactor: Number(canvas[3]), mobile: false });
   // The bench posts its result to the server. Keep a copy on the page to read from here.
   await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: "{ const f = fetch; globalThis.liveBench = ''; globalThis.fetch = (u, o) => { if (String(u).includes('__bench') && o && typeof o.body === 'string') globalThis.liveBench = o.body; return f(u, o); }; }" });
@@ -78,7 +94,7 @@ try {
     const label = named ? row.slice(0, cut) : row, extra = named ? row.slice(cut + 1) : "";
     for (let run = 0; run < runs; run++) try {
       const query = new URLSearchParams(extra);
-      for (const [k, v] of [["bench", "1"], ["sync", "1"], ["still", "1"], ["trip", "1"], ["quick", "1"], ["name", name], ["tier", tier]] as const) if (!query.has(k)) query.set(k, v);
+      for (const [k, v] of [["bench", "1"], ["sync", "1"], ["still", "1"], ["trip", "1"], ["quick", "1"], ["name", name], ["tier", tier]] as const) if (!query.has(k) && !(paced && k === "sync")) query.set(k, v);
       await tab.send("Page.navigate", { url: `${url.replace(/\/?$/, "/")}?${query}` });
       await tab.send("Page.bringToFront");
       await until("joining", "!!(globalThis.snarkTrip && snarkTrip.app && snarkTrip.app.session && snarkTrip.app.session.state === 'active' && snarkTrip.app.session.ownHandle)", 120_000);
@@ -113,6 +129,77 @@ try {
       done.push({ row: label, run, result });
       const f = result.frameMs, t = result.turn, g = result.gpuMs?.frame ?? { median: NaN, p95: NaN };
       console.log(`${label.padEnd(28)} ${g.median.toFixed(2).padStart(7)} ${g.p95.toFixed(2).padStart(6)} ${f.median.toFixed(2).padStart(6)} ${result.buildAndSubmitMs.median.toFixed(2).padStart(6)} ${String(Math.round(t.draws)).padStart(6)} ${String(Math.round(t.triangles)).padStart(10)} ${result.share.toFixed(3).padStart(6)}  ${result.canvas.join("x")}${result.waited.gaveUp ? "  (never settled)" : ""}${off > 5 ? `  (NOT at the place: ${off.toFixed(0)} m off)` : ""}`);
+      if (evalFile && run === 0) {
+        // What the browser writes to the page's console while the script runs (a WebGL warning is written there), heard
+        // on a second socket to the page.
+        const said: string[] = [];
+        const port = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]);
+        const pages = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as { type: string; webSocketDebuggerUrl: string }[];
+        const ear = new WebSocket(pages.find((t) => t.type === "page")!.webSocketDebuggerUrl);
+        await new Promise((go) => (ear.onopen = go));
+        ear.onmessage = (e) => {
+          const m = JSON.parse(String(e.data)) as { method?: string; params?: { entry?: { text: string }; args?: { value?: unknown }[] } };
+          if (m.method === "Log.entryAdded") said.push(m.params!.entry!.text);
+          if (m.method === "Runtime.consoleAPICalled") said.push(m.params!.args!.map((a) => String(a.value)).join(" "));
+        };
+        ear.send(JSON.stringify({ id: 1, method: "Log.enable" }));
+        ear.send(JSON.stringify({ id: 2, method: "Runtime.enable" }));
+        await tab.value(`(() => { globalThis.liveEval = null; (async () => { ${readFileSync(evalFile, "utf8")} })().then((v) => (globalThis.liveEval = { v }), (e) => (globalThis.liveEval = { e: String(e && e.stack || e) })); return true; })()`);
+        await until("the --eval script", "!!globalThis.liveEval", 120_000);
+        console.log(`    --eval: ${JSON.stringify(await tab.value<unknown>("liveEval"), null, 1)}`);
+        ear.close();
+        for (const line of [...new Set(said)].slice(0, 12)) console.log(`    console: ${line.slice(0, 300)}`);
+      }
+      if (calls && run === 0) {
+        // Every WebGL call counted by name for 30 frames, then the context is as it was.
+        await tab.value(`(() => {
+          globalThis.liveCalls = null;
+          const done = (v) => (globalThis.liveCalls = v);
+          const proto = WebGL2RenderingContext.prototype, kept = new Map(), counts = new Map();
+          let bufferBytes = 0, frames = 0;
+          for (const name of Object.getOwnPropertyNames(proto)) {
+            const d = Object.getOwnPropertyDescriptor(proto, name);
+            if (!d || typeof d.value !== "function") continue;
+            kept.set(name, d.value);
+            const real = d.value, sized = name === "bufferSubData" || name === "bufferData";
+            proto[name] = function (...a) {
+              counts.set(name, (counts.get(name) ?? 0) + 1);
+              if (sized) { const v = a[sized && name === "bufferSubData" ? 2 : 1]; if (v && v.byteLength) bufferBytes += a.length > 4 && a[4] ? a[4] * (v.BYTES_PER_ELEMENT ?? 1) : v.byteLength; }
+              return real.apply(this, a);
+            };
+          }
+          const tick = () => {
+            if (++frames < 30) return requestAnimationFrame(tick);
+            for (const [name, real] of kept) proto[name] = real;
+            done({ frames, calls: [...counts].sort((x, y) => y[1] - x[1]), bufferBytes });
+          };
+          requestAnimationFrame(tick);
+          return true;
+        })()`);
+        await until("counting WebGL calls", "!!globalThis.liveCalls", 60_000);
+        const counted = await tab.value<{ frames: number; calls: [string, number][]; bufferBytes: number }>("liveCalls");
+        const all = counted.calls.reduce((n, c) => n + c[1], 0) / counted.frames;
+        console.log(`    a frame: ${all.toFixed(0)} WebGL calls, ${(counted.bufferBytes / counted.frames / 1024).toFixed(0)} KB of buffers. By name:`);
+        for (const [what, n] of counted.calls.slice(0, 22)) console.log(`      ${(n / counted.frames).toFixed(1).padStart(8)}  ${what}`);
+        // The frame's draws by whose mesh they are (the slot's range says), then its casters: how many, how many start a
+        // run of their own (the rest ride in the call before them), their instances and their triangles.
+        const tally = await tab.value<Record<string, number[]>>(`(() => {
+          const p = snarkTrip.app.scene.packet, out = {};
+          const owner = (slot) => (slot < 2 ** 30 ? "pack asset" : slot < 2 ** 30 + 2 ** 29 ? "far tile or made mesh" : slot < 2 ** 31 ? "city blocks" : slot < 3 * 2 ** 30 ? "far city" : slot < 3.5 * 2 ** 30 ? "lake" : "near city mesh");
+          const add = (key, joined, instances, indices) => {
+            const row = (out[key] ??= [0, 0, 0, 0]);
+            row[0]++;
+            if (!joined) row[1]++;
+            row[2] += instances;
+            row[3] += (indices / 3) * instances;
+          };
+          for (let d = 0; d < p.drawCount; d++) add((p.drawPass[d] === ${"${PASS_FAR}"} ? "far  " : "near ") + owner(p.drawSlot[d]), p.drawJoined[d], p.drawInstances[d], p.drawIndexCount[d]);
+          for (let c = 0; c < p.casterCount; c++) add("cast " + owner(p.casterSlot[c]), p.casterJoined[c], p.casterInstances[c], p.casterIndexCount[c]);
+          return out;
+        })()`.replace("${PASS_FAR}", String(PASS_FAR)));
+        console.log("    draws by whose mesh (draws, calls, instances, triangles):");
+        for (const [key, row] of Object.entries(tally).sort((x, y) => y[1][1]! - x[1][1]!)) console.log(`      ${key.padEnd(30)} ${String(row[0]).padStart(6)} ${String(row[1]).padStart(6)} ${String(row[2]).padStart(8)} ${String(Math.round(row[3]!)).padStart(10)}`);
+      }
     } catch (error) {
       // A row whose page breaks (a bench switch that does not compile) is said and passed over.
       const page = await tab.value<string>("document.body.innerText.slice(-200)").catch(() => "");

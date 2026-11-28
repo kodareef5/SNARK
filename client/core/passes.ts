@@ -17,10 +17,12 @@ import { withoutGlass } from "./render/vehicle-glass.ts";
 /**
  * A frame's passes in the order the shell draws them: first the textures the card makes (texgen), the dome at the start
  * of the far see-through step, and the finish (render/post.ts) last, where a frame has one. "memory check" draws
- * nothing: it is the out-of-memory check (memory-check.ts), timed apart because it can block.
+ * nothing: it is the out-of-memory check (memory-check.ts), timed apart because it can block. Uploads are timed in three
+ * parts: "uploads" is assets' meshes and textures, "ground uploads" the terrain, roads, streets and pieces' states, and
+ * "buffer uploads" the instance buffers and what else the frame's draws read.
  */
-export const PASSES = ["making", "memory check", "uploads", "casters", "near", "far", "dome", "far see-through", "near see-through", "body", "finish"] as const;
-export const [PASS_MAKING, PASS_CHECK, PASS_UPLOADS, PASS_CASTERS, PASS_NEAR, PASS_FAR, PASS_DOME, PASS_FAR_SEE, PASS_NEAR_SEE, PASS_BODY, PASS_FINISH] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+export const PASSES = ["making", "memory check", "uploads", "ground uploads", "buffer uploads", "casters", "near", "far", "dome", "far see-through", "near see-through", "body", "finish"] as const;
+export const [PASS_MAKING, PASS_CHECK, PASS_UPLOADS, PASS_GROUND_UPLOADS, PASS_BUFFER_UPLOADS, PASS_CASTERS, PASS_NEAR, PASS_FAR, PASS_DOME, PASS_FAR_SEE, PASS_NEAR_SEE, PASS_BODY, PASS_FINISH] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 /** The pass each of the frame's steps (packet.ts STEP_) begins. */
 export const PASS_OF_STEP: readonly number[] = [PASS_NEAR, PASS_FAR, PASS_FAR_SEE, PASS_NEAR_SEE, PASS_BODY];
 

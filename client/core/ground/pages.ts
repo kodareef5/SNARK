@@ -13,6 +13,8 @@ import { streetClass } from "../../../shared/world/streets.ts";
 export interface StandIn {
   /** Its stored height, and its tint from bit 16. */
   sample(i: number, j: number): number;
+  /** Chunk (cx, cz)'s samples from (a0, b0) to (a1, b1), each as `sample` has it, into rows of `w` from sample (i0, j0), where it has a quicker way. */
+  fill?(cx: number, cz: number, a0: number, b0: number, a1: number, b1: number, i0: number, j0: number, w: number, heights: Uint16Array | null, tint: Uint8Array | null): void;
 }
 
 /** A sector's ground held. */
@@ -182,10 +184,12 @@ export class GroundPages extends Heightfield {
       h01 = hts[k + w]!;
       h11 = hts[k + w + 1]!;
     } else {
+      // A stand-in sample is worked out, not read, so only those the point's triangle weighs are asked for: one where
+      // the point is a sample's own, as each of the far shadow's cells is. The sums are the same to the last bit.
       h00 = this.stepsAt(i, j);
-      h10 = this.stepsAt(i + 1, j);
-      h01 = this.stepsAt(i, j + 1);
-      h11 = this.stepsAt(i + 1, j + 1);
+      h10 = u >= v && u > 0 ? this.stepsAt(i + 1, j) : h00;
+      h01 = u < v ? this.stepsAt(i, j + 1) : h00;
+      h11 = (u >= v ? v > 0 : u > 0) ? this.stepsAt(i + 1, j + 1) : u >= v ? h10 : h01;
     }
     const q = u >= v ? h00 + (h10 - h00) * u + (h11 - h10) * v : h00 + (h11 - h01) * u + (h01 - h00) * v;
     return this.minY + q * this.stepY;
@@ -299,7 +303,9 @@ export class GroundPages extends Heightfield {
         for (let cx = cx0; cx <= cx1; cx++) {
           const p = this.chunkPage(cx, cz);
           // A chunk's samples, its far edges among them, within the box; a page's whole, once, from its first chunk met.
-          if (pass === 0 && !p) {
+          if (pass === 0 && !p && this.stand.fill) {
+            this.stand.fill(cx, cz, Math.max(i0, cx * PER), Math.max(j0, cz * PER), Math.min(i1, cx * PER + PER), Math.min(j1, cz * PER + PER), i0, j0, w, heights, tint);
+          } else if (pass === 0 && !p) {
             for (let j = Math.max(j0, cz * PER); j <= Math.min(j1, cz * PER + PER); j++) {
               for (let i = Math.max(i0, cx * PER); i <= Math.min(i1, cx * PER + PER); i++) {
                 const q = this.stand.sample(i, j);

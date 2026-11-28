@@ -23,6 +23,7 @@ import { FAR_SLOTS, FAR_SPAN } from "./far.ts";
 import { CITY_BUFFER, CITY_TILE } from "./farcity.ts";
 import type { Hider } from "./hide.ts";
 import type { TopFix, TopRows } from "./topfix.ts";
+import { MeshSender } from "./mesh-sender.ts";
 import type { FramePacket } from "./packet.ts";
 import { COARSE } from "./terrain.ts";
 
@@ -130,6 +131,9 @@ export class CityBlocks {
   private seenGround: number;
   /** The ground a tile's hash is taken over, kept between tiles. */
   private hashed = new Uint16Array(0);
+  /** Tiles going onto the GPU a part a frame, and the slots of those no longer wanted when their last part went, dropped the frame after. */
+  private readonly sender = new MeshSender<{ t: number; made: BlocksMade; slot: number }>();
+  private readonly cancelled: number[] = [];
   /** Tiles whose ground changed and is not yet compared with what their blocks were made on. */
   private readonly unchecked = new Set<number>();
   /** The map's statics and what stands of them, once they have come; per chunk, 1 where a landmark's piece stands in it. */
@@ -176,6 +180,9 @@ export class CityBlocks {
     }
     this.asked.clear();
     this.sent = false;
+    // A tile part sent is lost with the context, and every tile is made again.
+    this.sender.clear(() => {});
+    this.cancelled.length = 0;
   }
 
   /**
@@ -208,7 +215,7 @@ export class CityBlocks {
     }
     const rank = (t: number): number => this.off(t, cam.x, cam.z) + (this.seen(t, cam) ? 0 : 1e6);
     order.sort((a, b) => rank(a) - rank(b));
-    const most = maker ? AHEAD - this.asked.size : this.here;
+    const most = maker ? AHEAD - this.asked.size - this.sender.waiting : this.here;
     for (let k = 0, n = 0; k < order.length && n < most; k++) {
       const job = this.job(order[k]!, this.size(this.tiles[order[k]!]!, this.off(order[k]!, cam.x, cam.z)));
       if (!job) continue;
@@ -437,26 +444,39 @@ export class CityBlocks {
     return cityTops(statics, chunk, this.hf, left);
   }
 
-  /** Puts the tiles made on the card, but for those let go of since. Returns how many. */
+  /**
+   * Puts the tiles made on the GPU a megabyte a frame (MeshSender), but for those let go of since. A tile draws the mesh
+   * it had until the new one's last part has gone. Returns how many became drawable.
+   */
   private take(p: FramePacket, budget: { spend(bytes: number): void }): number {
+    for (const slot of this.cancelled.splice(0)) p.assetDrops.push(slot);
     let n = 0;
     for (const made of this.made) {
       const t = this.asked.get(made.id);
       this.asked.delete(made.id);
       const tile = t === undefined ? undefined : this.tiles[t];
       if (!tile || tile.asked !== made.id) continue;
-      tile.asked = -1;
-      if (tile.held) p.assetDrops.push(tile.held.slot);
-      tile.held = null;
-      if (made.data.length === 0) continue;
+      // A tile with no faces is made but never on the GPU.
+      if (made.data.length === 0) {
+        tile.asked = -1;
+        if (tile.held) p.assetDrops.push(tile.held.slot);
+        tile.held = null;
+        continue;
+      }
       const slot = BLOCK_SLOTS + this.next;
       this.next = (this.next + 1) % FAR_SPAN;
-      p.assetUploads.push({ slot, mesh: this.mesh, level: 0, data: made.data, indexCount: made.first.at(-1)! + made.count.at(-1)!, indexBytes: made.indexBytes, quads: true, bounds: blocksBounds(made.tall) });
-      budget.spend(made.data.length);
-      tile.held = { slot, bytes: made.data.length, ...this.grouped(t!, made) };
-      n++;
+      this.sender.add({ slot, mesh: this.mesh, level: 0, data: made.data, indexCount: made.first.at(-1)! + made.count.at(-1)!, indexBytes: made.indexBytes, quads: true, bounds: blocksBounds(made.tall) }, { t: t!, made, slot });
     }
     this.made.length = 0;
+    budget.spend(this.sender.step(p, (s) => {
+      const tile = this.tiles[s.t];
+      // Let go of, or asked for again, while it went: it is dropped next frame, after this frame's part of it has gone.
+      if (!tile || tile.asked !== s.made.id) return void this.cancelled.push(s.slot);
+      tile.asked = -1;
+      if (tile.held) p.assetDrops.push(tile.held.slot);
+      tile.held = { slot: s.slot, bytes: s.made.data.length, ...this.grouped(s.t, s.made) };
+      n++;
+    }));
     return n;
   }
 
