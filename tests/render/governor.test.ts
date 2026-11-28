@@ -133,20 +133,24 @@ test("main-thread load is not the GPU's, and steps that buy nothing are undone",
   // Our code takes 22 of 25 ms: no GPU step would help.
   expect(run(5, () => ({ gpu: 8, ours: 25 })).governor.steps).toEqual([]);
   // Frames slowed by something no step touches, and not paced by the display. A step buys nothing, so does the next,
-  // and both are undone and passed over; the governor rests 1, 2, 4 and 8 minutes, tries the steps not passed over, and
-  // ends at the tier. With no crowns near to give and no far city, the leaves steps (7 and 11) and the far city's (5 and
-  // 6) are passed by.
-  const { governor } = run(20, (t) => ({ gpu: 24 + 3 * Math.sin(t / 37) }));
+  // and both are undone and passed over; the next misses take the two after them, and so on down the ladder with no
+  // rest between, each step tried once. When none is left the governor says the GPU is not what is slow, rests, and is
+  // at the tier. With no crowns near to give and no far city, the leaves steps and the far city's are passed by.
+  const { governor } = run(10, (t) => ({ gpu: 24 + 3 * Math.sin(t / 37) }));
   expect(governor.level).toBe(0);
-  const rests = governor.steps.filter((s) => s.why.includes("not what is slow")).length;
-  expect(rests).toBeLessThanOrEqual(5);
-  expect(governor.steps.length).toBeLessThanOrEqual(rests * 3);
-  expect(governor.steps.filter((s) => s.why.endsWith("ms a frame")).map((s) => s.level - S)).toEqual([1, 3, 8, 10, 13]);
+  const down = governor.steps.filter((s) => !s.name.startsWith("back from")).map((s) => s.level);
+  expect(new Set(down).size).toBe(down.length);
+  expect(down.length).toBeGreaterThanOrEqual(8);
+  const back = governor.steps.filter((s) => s.name.startsWith("back from"));
+  expect(back.slice(0, -1).every((s) => s.why.endsWith("they are passed over"))).toBe(true);
+  expect(back.at(-1)!.why.endsWith("the GPU is not what is slow")).toBe(true);
+  // The whole ladder is walked in under three minutes, where a rest after each pair took a quarter of an hour.
+  expect(back.at(-1)!.at).toBeLessThan(180_000);
   // A step this card does not need is passed for the next, which it does.
   const passed = run(2, (_, level) => ({ gpu: 20 * [1, 0.95, 0.95, 0.8][Math.min(Math.max(0, level - S), 3)]!, crowns: 1, city: 1 })).governor;
   expect(passed.steps.map((s) => s.level - S)).toEqual([1, 2, 3]);
   expect(passed.steps[2]!.why).toBe("the step before left the frame at 19 ms, from 19");
-  // Two that buy nothing are undone and passed over, and the next miss goes to the step past them.
+  // Two that buy nothing are undone and passed over, and the next misses go to the step past them with no rest between.
   const over = run(3, (_, level) => ({ gpu: 22 * [1, 0.9, 0.9, 0.9, 0.7][Math.min(Math.max(0, level - S), 4)]!, crowns: 1, city: 1 })).governor;
   expect(over.steps.map((s) => s.level - S)).toEqual([1, 2, 3, 1, 4]);
 });

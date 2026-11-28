@@ -389,7 +389,12 @@ export class Governor {
           return this.move(now, from, `frames stayed at ${Math.round(frame)} ms at every level: the display's rate`);
         }
         for (let l = from + 1; l <= this.level; l++) this.passed[l] = now + PASSED_MS;
-        this.move(now, from, `the steps left the frame at ${Math.round(frame)} ms, from ${Math.round(before)}: the GPU is not what is slow`);
+        // While a step below has not been tried, the next misses take it at once: on a GPU that pixels bind, eight steps
+        // that draw fewer triangles stand between the scene's pixels and the canvas's, and a rest after each pair kept the
+        // frame slow for a quarter of an hour. The rest comes when every step has been passed over.
+        const left = this.below(now, from) >= 0;
+        this.move(now, from, `the steps left the frame at ${Math.round(frame)} ms, from ${Math.round(before)}: ${left ? "they are passed over" : "the GPU is not what is slow"}`);
+        if (left) return;
         this.restUntil = now + this.rest;
         this.rest = Math.min(this.rest * 2, REST_MOST);
         return;
@@ -444,12 +449,12 @@ export class Governor {
   }
 
   /**
-   * The next level down that is not passed over, nor a leaves step where crowns near could give little, nor the far
+   * The next level down from `from`, the level held if not given, that is not passed over, nor a leaves step where crowns near could give little, nor the far
    * city's where it drew little, nor a screen step where the screens drew nothing it takes, or -1.
    */
-  private below(now: number): number {
+  private below(now: number, from = this.level): number {
     const levels = ladder(this.base!, this.dpr);
-    for (let to = this.level + 1; to <= this.top; to++) {
+    for (let to = from + 1; to <= this.top; to++) {
       const l = levels[to]!;
       if ((this.passed[to] ?? 0) <= now && (!l.leaves || this.crownShare >= CROWNS) && (!l.city || this.cityShare >= CITY) && (l.screens === 0 || (this.screensSeen & l.screens) !== 0)) return to;
     }
