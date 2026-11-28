@@ -145,10 +145,35 @@ test("main-thread load is not the GPU's, and steps that buy nothing are undone",
   // A step this card does not need is passed for the next, which it does.
   const passed = run(2, (_, level) => ({ gpu: 20 * [1, 0.95, 0.95, 0.8][Math.min(Math.max(0, level - S), 3)]!, crowns: 1, city: 1 })).governor;
   expect(passed.steps.map((s) => s.level - S)).toEqual([1, 2, 3]);
-  expect(passed.steps[2]!.why).toBe("the step before took 19 ms to 19");
+  expect(passed.steps[2]!.why).toBe("the step before left the frame at 19 ms, from 19");
   // Two that buy nothing are undone and passed over, and the next miss goes to the step past them.
   const over = run(3, (_, level) => ({ gpu: 22 * [1, 0.9, 0.9, 0.9, 0.7][Math.min(Math.max(0, level - S), 4)]!, crowns: 1, city: 1 })).governor;
   expect(over.steps.map((s) => s.level - S)).toEqual([1, 2, 3, 1, 4]);
+});
+
+test("a step taken before a flight and judged after it, over a heavier place, stands, and the steps after it are judged against that place", () => {
+  // 21 ms where the player stands, then 13 s of flying with uploads in every frame, then a city at 27 ms, where each
+  // step past the screens' takes a tenth off. This is the Las Vegas flight of 2026-11-28, which undid two steps that
+  // had helped, passed them over for 16 minutes and left the frame at 27 ms.
+  const heavy = (level: number): number => 27 * 0.9 ** Math.max(0, level - S);
+  const { governor } = run(2, (t, level) => (t < 21_000 ? { gpu: 21 } : t < 34_000 ? { gpu: 30, busy: true } : { gpu: heavy(level) }));
+  expect(governor.steps.filter((s) => s.why.includes("not what is slow") || s.name.startsWith("back from"))).toEqual([]);
+  // It goes down until the city is drawn in time, and stays: the level it was at before its last step was too slow.
+  expect(heavy(governor.level)).toBeLessThanOrEqual(TARGET_MS * 1.03);
+  expect(heavy(governor.steps.at(-2)!.level)).toBeGreaterThan(TARGET_MS);
+});
+
+test("a step is not called useless by frames that asked more of the GPU than those before it", () => {
+  // The first step past the screens' buys nothing. Under the second, which takes a quarter off, the player comes on a
+  // city: the frame goes from 20 ms to 28 and asks 1.4 times as much of the GPU. 28 less a quarter is 21, no shorter
+  // than the 20 before, yet the step helped. It stands, and the third brings the frame in time.
+  const gain = [1, 1, 0.75, 0.6];
+  const { governor } = run(1, (t, level) => {
+    const scene = t < 23_500 ? 1 : 1.4;
+    return { gpu: 20 * scene * gain[Math.min(Math.max(0, level - S), 3)]!, work: 10 * scene, crowns: scene, city: scene };
+  });
+  expect(governor.steps.filter((s) => s.why.includes("not what is slow"))).toEqual([]);
+  expect(governor.steps.map((s) => s.level - S)).toEqual([1, 2, 3]);
 });
 
 test("leaves give where crowns near can and the far city's step where it draws much, and each is passed by where it cannot", () => {

@@ -44,15 +44,17 @@ test("a picture comes every two seconds, at most 640 across", () => {
   expect(ring.making).toBe(5);
 });
 
-test("while the page misses its frames a regular picture comes every ten seconds, and an event still gets one", () => {
+test("while the page misses its frames a regular picture comes every ten seconds and an event's five seconds after the last", () => {
   const port = new FakePort(), ring = new ShotRing(port), taken: number[] = [];
   for (let t = 0; t < 30_000; t += 100) {
-    if (t === 12_300) ring.ask("stall");
+    // An event every second from 11 s to 19 s, as a page that misses frames has.
+    if (t >= 11_000 && t < 19_000 && t % 1000 === 0) ring.ask("hitch");
     if (ring.due(t, true)) (ring.take(t, t / 100), taken.push(t));
   }
-  // The event's picture, two seconds and more after a regular one, stands in for the next: that comes ten seconds after it.
-  expect(taken).toEqual([0, 10_000, 12_300, 22_300]);
-  // Once the page keeps up, the two seconds are back.
+  // The event's picture stands in for the regular one: the next comes ten seconds after it.
+  expect(taken).toEqual([0, 10_000, 15_000, 20_000]);
+  // Once the page keeps up, the two seconds and the one second are back.
+  ring.ask("stall");
   expect(run(ring, 30_000, 34_100)).toEqual([30_000, 32_000, 34_000]);
 });
 

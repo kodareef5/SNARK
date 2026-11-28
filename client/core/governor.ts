@@ -49,6 +49,18 @@ const STEP_SETTLE_MS = 1000;
  */
 const GAIN = 0.03;
 const USELESS = 2;
+/**
+ * A step is judged by a window that ends within this long of it: three seconds, as a rule. One that comes later was held
+ * up by uploads or a stall, and the player is somewhere else by then, so it says nothing of the step, which stands.
+ * Without this a step taken at 21 ms in the desert was judged 13 s later over a city at 27 ms, and called useless.
+ */
+const JUDGE_MS = 8000;
+/**
+ * Nor does a window whose frames asked this much more of the GPU than those before the step (workMs): the scene grew
+ * heavier under the step, so a frame no shorter does not say the step bought nothing. A player who flies into a city is
+ * in such a window most of the time.
+ */
+const HEAVIER = 1.1;
 const PASSED_MS = 960000;
 const REST_MS = 60000;
 const REST_MOST = 960000;
@@ -278,11 +290,11 @@ export class Governor {
   private restUntil = 0;
   private rest = REST_MS;
   /**
-   * A step down awaiting its window, with the frame before it, the level it left, how many steps bought nothing, and
-   * whether the frames before it came at whole intervals; a try up, with the level it left and its windows that held; a try that
+   * A step down awaiting its window, with the frame before it, the level it left, how many steps bought nothing,
+   * whether the frames before it came at whole intervals, when it was taken and what the frames before it asked of the GPU; a try up, with the level it left and its windows that held; a try that
    * held, while a step down undoes it.
    */
-  private down: { before: number; from: number; tried: number; paced: boolean } | null = null;
+  private down: { before: number; from: number; tried: number; paced: boolean; at: number; work: number } | null = null;
   private trying: { from: number; windows: number } | null = null;
   private probation: { level: number; until: number } | null = null;
   /** For each level: how many tries of the level above it failed, the frame's work when it was stepped down to, and the share of the frame the step left. */
@@ -359,23 +371,25 @@ export class Governor {
     const miss = slow && ours < OURS * frame;
 
     if (this.down) {
-      const { before, from, tried, paced: was } = this.down;
+      const { before, from, tried, paced: was, at, work: asked } = this.down;
       this.down = null;
-      if (slow && frame > before * (1 - GAIN)) {
+      if (now - at <= JUDGE_MS && work <= asked * HEAVIER && slow && frame > before * (1 - GAIN)) {
         // A step this card does not need may stand before one it does; and frames at whole intervals move only once
         // the GPU fits in fewer of them, so from those every level is tried.
         // A screen step that bought nothing does not count as one: screens go first whatever they buy.
         const to = this.below(now);
         if (to >= 0 && (was || tried < USELESS)) {
-          this.down = { before, from, tried: tried + (this.screenStep(to) ? 0 : 1), paced: was };
-          return this.move(now, to, was ? `frames stayed at ${Math.round(frame)} ms` : `the step before took ${Math.round(frame)} ms to ${Math.round(before)}`);
+          // The next step is judged against the frame as it is now where that is the slower: the scene may have grown
+          // heavier under this one, and what the next buys is what it takes off that.
+          this.down = { before: Math.max(before, frame), from, tried: tried + (this.screenStep(to) ? 0 : 1), paced: was, at: now, work };
+          return this.move(now, to, was ? `frames stayed at ${Math.round(frame)} ms` : `the step before left the frame at ${Math.round(frame)} ms, from ${Math.round(before)}`);
         }
         if (was) {
           this.paced = before;
           return this.move(now, from, `frames stayed at ${Math.round(frame)} ms at every level: the display's rate`);
         }
         for (let l = from + 1; l <= this.level; l++) this.passed[l] = now + PASSED_MS;
-        this.move(now, from, `the steps took ${Math.round(frame)} ms to ${Math.round(before)}: the GPU is not what is slow`);
+        this.move(now, from, `the steps left the frame at ${Math.round(frame)} ms, from ${Math.round(before)}: the GPU is not what is slow`);
         this.restUntil = now + this.rest;
         this.rest = Math.min(this.rest * 2, REST_MOST);
         return;
@@ -404,7 +418,7 @@ export class Governor {
       if (++this.misses < MISSES || to < 0 || now < this.restUntil) return;
       if (this.probation && this.probation.level === to && now < this.probation.until) this.fails[to] = (this.fails[to] ?? 0) + 1;
       this.probation = null;
-      this.down = { before: frame, from: this.level, tried: this.screenStep(to) ? 0 : 1, paced };
+      this.down = { before: frame, from: this.level, tried: this.screenStep(to) ? 0 : 1, paced, at: now, work };
       return this.move(now, to, `${Math.round(frame)} ms a frame${paced ? `, ${whole} display intervals` : ""}`);
     }
     this.misses = 0;
