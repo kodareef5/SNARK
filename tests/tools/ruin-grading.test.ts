@@ -5,6 +5,7 @@ import { expect, test } from "bun:test";
 import { gridAt } from "../../tools/mapworld/base.ts";
 import { S } from "../../tools/mapworld/ground.ts";
 import { DEPART, gradePassages, passageBand, type Passage } from "../../tools/mapworld/passages.ts";
+import { gradeApproaches } from "../../tools/mapworld/ruin-access.ts";
 import type { Frame } from "../../tools/mapworld/ruin-geometry.ts";
 import { cutToFloors, levelFloor, type RuinRecord } from "../../tools/mapworld/ruins.ts";
 import type { Site } from "../../tools/mapworld/statics.ts";
@@ -83,4 +84,17 @@ test("cuts round a room and a corridor lower the floor, not the street or sidewa
     expect(kept(x, 146)).toBe(true);
     for (let z = 134; z <= 144; z += 2) expect(height[at(x, z)]).toBe(15);
   }
+});
+
+test("a way to a door graded across a highway's bank leaves the highway's ground as it was", () => {
+  const site = hillside(), { height, surface } = site.ground;
+  // A highway on a bank 6 m high along z = 160, north of building 0's door at (120, 144).
+  for (let x = 80; x <= 160; x += 2) for (const z of [158, 160, 162]) { surface[at(x, z)] = S.HIGHWAY; height[at(x, z)] = height[at(x, z)]! + 6; }
+  const bank = [158, 160, 162].map((z) => height[at(120, z)]!);
+  const way = { street: { x: 120, y: height[at(120, 170)]!, z: 170 }, door: { x: 120, y: 20, z: 144 }, core: { x: 120, y: 20, z: 136 }, ramp: 1 };
+  gradeApproaches(site, [way], 0, new Set(), true);
+  expect([158, 160, 162].map((z) => height[at(120, z)]!)).toEqual(bank);
+  // Without the street ground spared, the same way cuts the bank.
+  gradeApproaches(site, [way], 0, new Set());
+  expect(Math.min(...[158, 160, 162].map((z) => height[at(120, z)]!))).toBeLessThan(Math.min(...bank));
 });

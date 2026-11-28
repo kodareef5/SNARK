@@ -6,7 +6,7 @@ import { bridgeHoles, corridorIndex, deckCut, deckTally, makeBridges } from "./b
 import { gradeRoadEntrances, roadGroundSamples } from "./bridge-earthwork.ts";
 import { settledLine, settleRims } from "./lakes.ts";
 import { gradePassages, onGround, passageBand, readPassages } from "./passages.ts";
-import { accessPlanner, deckCeiling, gradeApproaches, type Approach } from "./ruin-access.ts";
+import { accessPlanner, deckCeiling, gradeApproaches, STREET_GROUND, type Approach } from "./ruin-access.ts";
 import { clearCirculation, reconcileRubble } from "./ruin-clearance.ts";
 import { contextualize, waterNear } from "./ruin-context.ts";
 import { joinFrontages } from "./ruin-frontage.ts";
@@ -202,7 +202,7 @@ export function makeRuins(site: Site): StaticPiece[] {
     planAccess.reserve(approaches);
     planAccess.stand(built, ownerIndex.get(f.building.id)!);
     levelFloor(site, frame, ownerIndex.get(f.building.id)!, base, kept);
-    gradeApproaches(site, approaches, ownerIndex.get(f.building.id)!, roadGround);
+    gradeApproaches(site, approaches, ownerIndex.get(f.building.id)!, roadGround, true);
     const bay = built.bay || rule.bay;
     made.push({ id: f.building.id, kind: p.facts.kind, recipe: rule.recipe, form: rule.formName ?? rule.recipe, district: f.district?.name ?? "Unzoned", collapse: rule.collapse ?? "shear",
       storeys: built.floors, playable: built.walked, roof: built.roof, named: !!p.named, name: (p.named?.name ?? p.facts.label.name) || null, address: p.facts.label.address || null,
@@ -235,8 +235,8 @@ export function makeRuins(site: Site): StaticPiece[] {
     if (!roadGround.has(i)) site.ground.height[i] = Math.min(y, site.ground.height[i]!);
     return i;
   };
-  for (const r of records) gradeApproaches(site, r.approaches, -1, kept);
-  for (const r of records) gradeApproaches(site, r.approaches.map((a) => ({ street: a.door, door: a.core, core: a.core, ramp: 1 })), -1, kept);
+  for (const r of records) gradeApproaches(site, r.approaches, -1, kept, true);
+  for (const r of records) gradeApproaches(site, r.approaches.map((a) => ({ street: a.door, door: a.core, core: a.core, ramp: 1 })), -1, kept, true);
   cutToFloors(site, records, kept);
   // A lower neighbour's rooms can cut the ground under a door and its corridor after both were planned: floor it again,
   // unless the floor would stand in the neighbour's rooms, on a street's ground or over a passage.
@@ -249,7 +249,7 @@ export function makeRuins(site: Site): StaticPiece[] {
       const t = length ? d / length : 0; const x = a.door.x + (a.core.x - a.door.x) * t; const z = a.door.z + (a.core.z - a.door.z) * t;
       const p = { kind: "core:zruin_floor4_concrete", x, y: a.core.y - .2, z, yaw };
       const i = Math.round((z1 - z) / 2) * nx + Math.round((x1 - x) / 2);
-      if (site.groundAt(x, z) >= a.core.y - .4 || STREETS.has(site.ground.surface[i]!) || kept.has(i) || overPassage.has(i) || counts[ckey(p)]! >= v.budgets.maxChunk) continue;
+      if (site.groundAt(x, z) >= a.core.y - .4 || STREET_GROUND.has(site.ground.surface[i]!) || kept.has(i) || overPassage.has(i) || counts[ckey(p)]! >= v.budgets.maxChunk) continue;
       if (pieces.slice(r.firstPiece, r.firstPiece + r.blocks).some((q) => q.kind === p.kind && Math.abs(q.x - x) < .5 && Math.abs(q.z - z) < .5)) continue;
       if (roomsNear(x, z, r).some((room) => obstructs(p, room.points))) continue;
       pieces.push(p); counts[ckey(p)]!++;
@@ -490,7 +490,6 @@ function makeInfrastructure(site: Site, accept: (m: Mason) => boolean): Record<s
 export const RUINS: StaticLayer = { name: "ruins", make: makeRuins, keepsPlaces: true };
 
 /** What the ground stage painted from the streets' lines: a building's cuts leave it as it lies. */
-const STREETS = new Set<number>([S.STREET, S.HIGHWAY, S.CROSSWALK, S.SIDEWALK]);
 
 /**
  * Sets the floor samples of a building's footprint to its base, but for its courtyards and the samples `protectedGround`
@@ -515,13 +514,13 @@ export function levelFloor(site: Site, frame: Frame, owner: number, base: number
 
 /**
  * Lowers the ground to each building's floor round its ways from door to core, a sample either side, round its ground
- * storey's rooms' points, two either side, and round its stairs' feet, but not where `kept` holds or on STREETS.
+ * storey's rooms' points, two either side, and round its stairs' feet, but not where `kept` holds or on street ground.
  */
 export function cutToFloors(site: Site, records: readonly RuinRecord[], kept: ReadonlySet<number>): void {
   const { height, surface } = site.ground; const { nx, nz, x1, z1 } = site.ground.grid;
   const lower = (row: number, col: number, y: number): void => {
     const i = row * nx + col;
-    if (row >= 0 && col >= 0 && row < nz && col < nx && !kept.has(i) && !STREETS.has(surface[i]!)) height[i] = Math.min(y, height[i]!);
+    if (row >= 0 && col >= 0 && row < nz && col < nx && !kept.has(i) && !STREET_GROUND.has(surface[i]!)) height[i] = Math.min(y, height[i]!);
   };
   for (const r of records) for (const a of r.approaches) {
     const length = Math.hypot(a.core.x - a.door.x, a.core.z - a.door.z);
