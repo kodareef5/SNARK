@@ -14,8 +14,8 @@ const made = (name: string, label: string, level: number, cost: number, count: n
 /** Hours one element burns in a generator, as TekGeneratorElementHours has it by default. */
 export const ELEMENT_HOURS = 18;
 
-/** A plinth, a core and a cap, under 1.5 m a side. */
-const SHAPE = { type: "shape", id: "core:shape_tek_generator", role: "thing", boxes: [{ at: [0, -0.55, 0], half: [0.75, 0.2, 0.75] }, { at: [0, 0.1, 0], half: [0.45, 0.45, 0.45] }, { at: [0, 0.65, 0], half: [0.6, 0.1, 0.6] }] } as const;
+/** A plinth too tall to step onto, a core and a cap, under 1.5 m a side. */
+const SHAPE = { type: "shape", id: "core:shape_tek_generator", role: "thing", boxes: [{ at: [0, -0.3, 0], half: [0.75, 0.45, 0.75] }, { at: [0, 0.35, 0], half: [0.45, 0.2, 0.45] }, { at: [0, 0.65, 0], half: [0.6, 0.1, 0.6] }] } as const;
 
 /** The generator out and lit: alike but for the colour, as the fabricator's pair. */
 function generators(): StructureDef[] {
