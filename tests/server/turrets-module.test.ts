@@ -56,7 +56,7 @@ test("an ammo box tops up its tribe's turrets in range every ten seconds", () =>
 });
 
 test("without Turret.place a survivor may not set a turret down", () => {
-  const { h, ada, at } = turretCamp();
+  const { h, at } = turretCamp();
   expect(h.host.exec("Permissions.Revoke Default Turret.place")).toBe("Default no longer holds Turret.place");
   const cy = survivor(h, "cy", { at: { x: at.x + 4, z: at.z }, cheats: false });
   h.host.items.mint(record(h, cy), id("piece_turret_auto"), 1);
