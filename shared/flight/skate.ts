@@ -85,6 +85,8 @@ const BAIL_AHEAD = 7.5;
 const BRAKE_LOOK = 40, DROP_SHARE = 0.5;
 /** The least speed tricks are begun at, and how far over the least speed an edge catches at a grind is begun. */
 const TRICK_SPEED = 2.5, GRIND_OVER = 1.1;
+/** Radians off the way wanted within which a trick pops. */
+const TRICK_LINED = 0.25;
 /** The share of the catch's height above an edge a grind's pop aims to come down through. */
 const CATCH_SHARE = 0.6;
 /** Seconds each metre a second lost is worth beyond what the course's swing prices: the push it takes to win it back. */
@@ -384,7 +386,9 @@ export class SkateCraft implements Craft<SkateRide, SkateKeys> {
         // A grab and a spin pop as high as their air wants, from the first tick off the ground.
         const hold = id === OLLIE_HIGH ? env.chargeTicks : id === OLLIE_NOW || id === TRICK_FLIP ? TAP
           : env.holdFor(1 + (id === TRICK_GRAB ? env.grabLeast + GRAB_LET_GO : env.spinTicks) + SPARE);
-        if (s.crouch < hold && (b.grounded || (sk?.grace ?? 0) > 0)) ref.burst = B_CROUCH;
+        // A trick pops once the board runs along the way wanted, so its air carries it on along the line, not off it.
+        const lined = s.crouch > 0 || id < TRICK_FLIP || Math.abs(wrap(Math.atan2(ref.vx, ref.vz) - headingOf(b))) < TRICK_LINED;
+        if (s.crouch < hold && lined && (b.grounded || (sk?.grace ?? 0) > 0)) ref.burst = B_CROUCH;
         return;
       }
     }
