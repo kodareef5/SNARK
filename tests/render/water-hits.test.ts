@@ -1,6 +1,10 @@
 // Things meeting water (client/core/water-hits.ts): which bodies make which hits, which make none, and the ring readers.
 import { expect, test } from "bun:test";
 import type { Corpse } from "../../client/core/ragdoll.ts";
+import { Shots } from "../../client/core/shots.ts";
+import type { ClientSession, CombatEvent } from "../../client/core/session.ts";
+import { EVENT_SHOT } from "../../shared/net/protocol.ts";
+import type { CollisionWorld } from "../../shared/world/collide.ts";
 import type { OwnBody } from "../../client/core/render/scene.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { WATER_HITS, WaterHitRing, WaterHits, type WaterHit } from "../../client/core/water-hits.ts";
@@ -248,6 +252,22 @@ test("a round crossing the surface is a shot hit; over dry land or far off, none
   part.shot(42, -1, 31, 300, -40, 0, 7);
   step(2, []);
   expect(seen.length).toBe(1);
+});
+
+test("a tracer into the sea tells the water hits where it crossed; one over it, none", () => {
+  const { reg, seen, step, part, hf } = bay();
+  const shots = new Shots(reg);
+  shots.onWater = part.shot;
+  const world = { hf, structs: flatWorld(4).structs } as unknown as CollisionWorld;
+  const event = (ey: number): CombatEvent => ({ kind: EVENT_SHOT, x: 40, y: 6, z: 30, zone: 0, damage: 0, kill: false, blocked: false, bearing: 0, side: false, silenced: true, name: "", item: 3, far: 0, level: 0, xp: 0, flies: false, vx: 40, vy: ey, vz: 60, back: 0, rays: 1, seed: 0, id: 0, own: false, surface: 0, made: 0 });
+  const session = { fired: [], inventory: null, held: -1, events: [event(0), event(4)], own: { x: 0, y: 0, z: 0, kind: 0, stance: 0, seat: 0 }, ownHandle: 0, driving: -1 } as unknown as ClientSession;
+  step(0, []);
+  shots.absorb(session, world, 0);
+  step(1, []);
+  expect(seen.map((h) => [h.kind, h.body, h.level])).toEqual([["shot", 3, 3]]);
+  // Down from 6 m to 0 over 30 m: the surface is half way.
+  expect(seen[0]!.z).toBeCloseTo(45);
+  expect(seen[0]!.speed).toBeGreaterThan(30);
 });
 
 test("a reader that skips frames still reads every hit once, in order", () => {
