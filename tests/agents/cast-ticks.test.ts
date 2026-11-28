@@ -1,11 +1,25 @@
-// Cast's work spread over server ticks: route searches run in slices and a failed search is not repeated every turn.
+// Cast's work spread over server ticks: route searches run in slices, a failed search is not repeated every turn, and a
+// saved city loads without reading regions.
 
 import { expect, test } from "bun:test";
+import { CAST_CATALOGUE } from "../../content/cast/index.ts";
 import { route, routeSearch, seaRoute, seaSearch } from "../../server/cast/drive.ts";
+import { Cast } from "../../server/cast/engine.ts";
+import type { Capability } from "../../shared/cast/catalogue.ts";
+import { DEFAULT_SETTINGS, type CastSettings } from "../../shared/cast/state.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { CastCity, SEA } from "../fixtures/castworld.ts";
 import { COAST, coastMap } from "../fixtures/coast.ts";
 import { Harness } from "../fixtures/net.ts";
+
+const ON_FOOT: Capability[] = ["walk", "emote", "speech", "queue"];
+
+/** Cast's engine on the test city, with no model and no hostile scenes. */
+function engine(seed = 3, settings: Partial<CastSettings> = {}) {
+  const city = new CastCity();
+  const c = new Cast(city, CAST_CATALOGUE, seed, ON_FOOT, { ...DEFAULT_SETTINGS, model: "", hostility: 0, ...settings });
+  return { city, c };
+}
 
 test("a road route search run in slices of 50 new cells finds the same route as one run in one go", () => {
   const city = new CastCity();
@@ -68,4 +82,23 @@ test("a car with no route to its target searches again only every ten seconds", 
   expect(counts.routes - searches).toBeGreaterThanOrEqual(1);
   expect(counts.routes - searches).toBeLessThanOrEqual(3);
   h.host.shutdown();
+});
+
+test("loading a saved city keeps every story's spot and reads no region", () => {
+  const a = engine(3, { size: 60 });
+  a.city.people = [{ name: "Ana", x: 900, z: 900 }];
+  a.city.run(60, () => a.c.step());
+  const planned = [...a.c.stories.values()].filter((s) => s.phase === "planned");
+  expect(planned.length).toBeGreaterThan(20);
+  const b = engine(3, { size: 60 });
+  b.c.load(a.c.save());
+  expect(b.c.spots.reads).toBe(0);
+  for (const s of planned) expect(b.c.spots.all[b.c.stories.get(s.id)!.spot]).toMatchObject({ x: s.x, z: s.z });
+  // When a region is read later, its own spots come first and in the same order as in a city with no save.
+  const fresh = engine(3).c.spots, region = planned[0]!.region;
+  const own = fresh.in(region).map((i) => fresh.all[i]!);
+  const got = b.c.spots.in(region).map((i) => b.c.spots.all[i]!);
+  expect(b.c.spots.reads).toBe(1);
+  expect(got.slice(0, own.length)).toEqual(own);
+  expect(got.length).toBe(own.length + planned.filter((s) => s.region === region).length);
 });
