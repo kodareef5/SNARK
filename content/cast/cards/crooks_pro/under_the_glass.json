@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "crooks_pro:under_the_glass",
+  "name": "Under the glass",
+  "pitch": "A fence puts a stolen rifle under her glass and finds the Southside armourer's mark under the grip. She will not buy marked goods, because they get fences shot, but she will file the mark off overnight for a fee, if the thief will leave his rifle with a fence.",
+  "roles": [
+    { "role": "fence", "who": "a careful woman behind a steel counter with a magnifying glass and a set of files, who has never been caught with anything" },
+    { "role": "thief", "who": "a nervous young thief, cast:gang_teal, who stole the rifle last night and needs money tonight" }
+  ],
+  "place": ["alley", "market", "quiet"],
+  "player": [
+    "Buy the rifle from the thief at half price and leave it to be filed",
+    "Have your own gear read for makers' marks",
+    "Take the rifle back to the armourer for his reward",
+    "Bring her something marked by someone dangerous",
+    "Tell the thief she always files them, and see what he asks"
+  ],
+  "could_go": "The thief cannot wait a night and sells the rifle to the player for half. The player leaves it with her, and next morning collects it clean, with her own small stamp on the stock, which some buyers pay extra for.",
+  "beats": [
+    "The thief lays a rifle on the counter",
+    "She turns it under the glass and stops at the grip",
+    "She names whose mark it is, and pushes it back",
+    "She offers the file and a ticket for tomorrow",
+    "The thief looks at the ticket, and at the door"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["competent-npc", "ownership-dispute", "hidden-information", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "fence", "wants": "only clean goods on her shelf and a fee for making them clean" },
+    { "role": "thief", "wants": "money tonight, and not to meet the armourer" }
+  ],
+  "without_player": "The thief takes it away unfiled and sells it cheap in a bar. A week later the armourer sees his rifle on a stranger's back in the street and asks the stranger where it came from.",
+  "interruptions": [
+    "The armourer's apprentice walks into the market, and the thief tries to stand in front of the counter",
+    "A tamer brings her a saddle with a brand burned in, and she quotes a price for a saddle that takes a week"
+  ],
+  "transferable_roles": [
+    "any fence or pawnbroker can read marks",
+    "a vet can read a tame's brand the same way",
+    "the maker can be a tribe's smith, a gunsmith, a famous saddler"
+  ],
+  "persistent_effects": [
+    "marked items the player carries are known on sight to their makers, who ask about them",
+    "items she filed carry her stamp, and her stamp is known",
+    "a thief the player helped sells to the player first"
+  ],
+  "natural_variations": [
+    "a vet who re-stripes stolen raptors, and the raptor still comes to its old whistle",
+    "a saddler who stitches every saddle with a hidden name, and buys them back",
+    "a jeweller who engraves rings and recognises every one in a pawn window",
+    "a boat yard that paints over hull numbers but not the sound of an engine its owner tuned"
+  ],
+  "failure_conditions": [
+    "the thief leaves with the rifle",
+    "the armourer arrives first"
+  ],
+  "reusable_mechanics": [
+    "makers' marks on gear that their makers recognise and want back",
+    "a service that makes stolen goods safe, at the cost of leaving them overnight",
+    "a fence who reads where the player's own gear came from"
+  ],
+  "if_hostile": {
+    "harassed": "She shuts the glass case and quotes a price for everything the player owns, out loud, for the market to hear",
+    "attacked": "The counter is a bolted strongbox with a slot cut years ago, and a shotgun behind the slot; the thief grabs his rifle and runs",
+    "killed": "Her overnight shelf drops: a dozen half-filed items, each marked by someone who wants it back, and by morning the makers know who took them",
+    "after": "For a week the makers of anything taken from her shelf recognise it on the player, and a few come to ask for it, with friends"
+  },
+  "worth": [
+    "the filing service: stolen goods become safe to carry and sell",
+    "her stamp, which makes goods sell higher to careful buyers",
+    "information: whose mark is on the player's own gear, and who will want it",
+    "the armourer's reward and a free sharpening, for returning his rifle",
+    "luck: a filed item sometimes keeps a ghost of the mark, and its maker still knows it"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "memory", "follow_up"],
+  "items": ["core:rifle", "core:magnifying_glass", "core:shotgun"],
+  "new_items": [
+    { "name": "fence's file", "kind": "tool", "why": "removes a maker's mark from gear, given time; useful to any thief and the key to any provenance card" },
+    { "name": "collection ticket", "kind": "document", "why": "the stub for goods left with a fence or repairer; can be sold, stolen or lost, and the goods go to its holder" }
+  ],
+  "lines": [
+    "This is a Southside grip. He scratches a fish under every one.",
+    "I don't buy marks. Marks come back.",
+    "Overnight. Ticket number nine. Don't lose it.",
+    "Clean as the day it was made. Cleaner, actually."
+  ],
+  "hours": [20, 4]
+}

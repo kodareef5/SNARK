@@ -1,0 +1,91 @@
+{
+  "format": 2,
+  "id": "commerce:change_for_an_egg",
+  "name": "Change for an egg",
+  "pitch": "A man needs a bus fare and has nothing but a rex egg, worth more than every stall on the block. Nobody can make change except the money changer on the corner, who wants a tenth and pays the rest in her own paper, and a breeder offers full price next month.",
+  "roles": [
+    { "role": "man", "who": "a tired man with a rex egg in a cooler bag, cast:pedestrian, who found it this morning and must get across town tonight" },
+    { "role": "changer", "who": "a money changer at a folding table, cast:vendor, whose paper chits pass as cash on her block because she always pays them" },
+    { "role": "breeder", "who": "a breeder from the pens, cast:worker, honest and slow, who never pays anything at once" }
+  ],
+  "place": ["corner", "market", "sidewalk", "beat"],
+  "player": [
+    "Pay his fare in return for a share of the egg",
+    "Drive him home, egg and all",
+    "Broker a sale to the breeder for a cut",
+    "Take the changer's paper for something of yours and spend it on the block",
+    "Ask, quietly, where he found it",
+    "Take the egg, which is starting to rock"
+  ],
+  "could_go": "The player pays his fare for a tenth of the egg, written on the changer's paper and stamped. It hatches two days later in his kitchen, and he calls the player round to collect their tenth of a baby rex.",
+  "beats": [
+    "He asks a taco stall for change on the egg; they laugh",
+    "The changer weighs it in her hands and names a rate",
+    "The breeder offers more, payable next month",
+    "The timetable says the last bus is at eight",
+    "The egg rocks once in the cooler bag",
+    "He decides, or the bus does"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["economic-exploitation", "competent-npc", "timing-dependency", "ownership-dispute"],
+  "npc_objectives": [
+    { "role": "man", "wants": "to get home tonight without giving away a fortune" },
+    { "role": "changer", "wants": "her tenth, and the egg in her safe, because she knows a buyer who pays more" },
+    { "role": "breeder", "wants": "the egg, paid for slowly, before anyone else hears it exists" }
+  ],
+  "without_player": "He takes the changer's rate in paper and rides the bus with a pocket full of chits. Across town nobody takes them, and he has to come back next day to spend them.",
+  "interruptions": [
+    "A rex roars from the park and the egg twitches; every price on the corner changes at once",
+    "The bus comes early, and he must choose in the time it takes to board",
+    "A woman at the stop asks if the egg is his, and he takes a second too long to answer"
+  ],
+  "transferable_roles": [
+    "a lottery winner with a ticket nobody nearby can cash",
+    "a woman with an ingot in a street that trades in hides",
+    "a tribe with one supply-drop crate and five members to split it"
+  ],
+  "persistent_effects": [
+    "the changer's chits pass as money on her block, and a player who holds them can spend them there and nowhere else",
+    "a share in a hatchling: the player is called to a dispute over it days later",
+    "the egg's real owner, if there is one, turns up asking who on the corner saw it"
+  ],
+  "natural_variations": [
+    "a man with a gold watch and a parking meter",
+    "a tourist with a big note at a stall that takes only hides",
+    "a family who inherit one trike between four siblings",
+    "a supply drop shared by the strangers who saw it land"
+  ],
+  "failure_conditions": ["the egg hatches in the cooler bag", "he catches the bus and leaves"],
+  "reusable_mechanics": [
+    "an NPC money changer who issues local paper money",
+    "a valuable thing that must be split among owners",
+    "shares in a creature that grows"
+  ],
+  "if_hostile": {
+    "harassed": "He offers the player a share to go away, written on a napkin, and the changer stamps it VOID as he hands it over",
+    "attacked": "The changer brings a pump shotgun out from under the table; she defends anything she has priced",
+    "killed": "The egg rolls; the breeder and the changer reach it together and agree to split it, because both are reasonable people",
+    "after": "The breeder puts a bounty on whoever took an egg by force on that corner, and the changer's paper stops working for the player on her block"
+  },
+  "worth": [
+    "a share of a rex hatchling, for the price of a bus fare",
+    "the changer's paper, which buys at a discount on her block",
+    "a finder's fee from the breeder for bringing her the egg",
+    "the egg itself, a fortune, at the cost of every friend on the corner"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "drive", "carry", "memory"],
+  "items": ["core:rex_egg", "core:hide", "core:ingot", "core:shotgun_pump"],
+  "new_items": [
+    { "name": "changer's chit", "kind": "document", "why": "local paper money backed by one NPC; it spends only where she is trusted, and that trust can break" },
+    { "name": "share certificate", "kind": "document", "why": "a written part of a creature or crate; any card with shared ownership can use it, and it can be sold" }
+  ],
+  "lines": [
+    "Change for that? I haven't got change for the cart.",
+    "A tenth, and the rest in paper the whole block takes.",
+    "Next month, every penny. You have my word, and my address.",
+    "It's moving. Is it meant to move?"
+  ],
+  "hours": [16, 21]
+}

@@ -1,0 +1,39 @@
+{
+  "id": "media:chat_says",
+  "name": "Chat says",
+  "pitch": "A streamer on a bench does whatever his chat pays for, a dollar a dare, and today his chat is forty-one people and the player. Each dare is only a little worse than the last, and the last one on the list is the rex asleep in the parking lot.",
+  "roles": [
+    { "role": "streamer", "who": "a streamer in a hoodie, cast:pedestrian, phone on a stick, forty-one viewers and his mum is two of them" },
+    { "role": "regular", "who": "a vendor at the next cart, cast:vendor, who watches him on her own phone and donates in berries" },
+    { "role": "rex", "who": "a wild rex asleep across four parking spaces, snoring" }
+  ],
+  "place": ["bench", "parking", "busy"],
+  "player": [
+    "Hand him an item as a donation and shout the next dare",
+    "Hand him spoiled meat and dare him to eat it, live",
+    "Pay him twice as much to stop and go home",
+    "Tell his chat he is scared, and watch nine of them leave",
+    "Wake the rex yourself before he gets there"
+  ],
+  "escalates": "The dares climb from standing on the bench to riding a dodo to slapping a raptor. If he reaches the rex and it wakes, the stream hits four thousand viewers for nine seconds. He is back the next day with a sign: DARES, NOT THAT ONE.",
+  "beats": [
+    "He reads out a donation and does a small stupid thing",
+    "The regular donates; the player is noticed as chat",
+    "Each dare is a step worse, and he takes every step",
+    "He stands over the sleeping rex, or the player stops him",
+    "He runs, logs off, or comes back tomorrow with rules"
+  ],
+  "tone": ["obnoxious", "crude", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "give", "trade", "ride", "memory", "follow_up"],
+  "items": ["core:spoiled_meat", "core:berry", "core:stimberry"],
+  "lines": [
+    "Chat says eat it. I don't make the rules. Chat makes the rules.",
+    "Forty-one of you! Forty-one! Mum, that's you twice.",
+    "That's a dodo. I'm riding it. Clip it, clip it, clip it.",
+    "Nobody donate rex. I'm serious. Who donated rex?",
+    "Is it asleep or is it buffering?"
+  ],
+  "hours": [14, 2]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "roads:pool_ride",
+  "name": "Pool ride",
+  "pitch": "A shared taxi picks up four strangers, and halfway across town two of them work out that one raided the other's base last night. The driver locks the doors and says nobody gets out until someone apologises or someone tips.",
+  "roles": [
+    { "role": "driver", "who": "a taxi driver, cast:worker, who charges by the argument" },
+    { "role": "builder", "who": "a tribe builder in pyjamas and one slipper" },
+    { "role": "raider", "who": "a polite woman in a riot helmet, wearing the other slipper" },
+    { "role": "tourist", "who": "a tourist, cast:tourist, who only wanted the airport" }
+  ],
+  "place": ["road", "busy", "parking"],
+  "player": [
+    "Hail it and squeeze in as the fifth passenger, then take a side",
+    "Pay the driver to drop all four at the raided base",
+    "Rear-end the taxi at a red light so everyone spills out",
+    "Tell the driver the tourist is a raider too"
+  ],
+  "escalates": "At the raided base the raider gives a tour, points out the weak wall, and the builder hires her on the spot while the tourist photographs it all as the sights. Rammed, the four spill out still arguing and the driver bills the player for the whole fare.",
+  "beats": [
+    "Four strangers, one taxi, small talk",
+    "A slipper is noticed",
+    "The doors lock; the meter keeps running",
+    "The ride ends at the base, the airport, or in the road"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["drive", "walk", "emote", "speech", "talk", "trade", "follow"],
+  "items": ["core:riot_hat"],
+  "lines": [
+    "That's my slipper.",
+    "It was on the floor of your vault. Technically.",
+    "Doors stay locked until someone tips or someone's sorry.",
+    "Is this the airport? It doesn't feel like the airport.",
+    "Four stops. One argument. The meter's on both."
+  ],
+  "hours": [18, 4]
+}

@@ -1,0 +1,37 @@
+{
+  "id": "courts:ambulance_chaser",
+  "name": "Bitten? Call Dale",
+  "pitch": "A lawyer jogs behind every raptor on the block, handing his card to whoever it nips before they have stopped bleeding. When one finally bites him, he signs himself as his own client and serves the nearest person, which is the player.",
+  "roles": [
+    { "role": "lawyer", "who": "Dale, a sweating lawyer in a tan suit and trainers, a bum bag stuffed with business cards" },
+    { "role": "victim", "who": "whoever the raptor just nipped, cast:pedestrian, still holding half a sandwich" }
+  ],
+  "place": ["sidewalk", "road", "busy"],
+  "player": [
+    "Get nipped on purpose and sign with him for a cut",
+    "Lead a tame raptor straight at him",
+    "Hand out cards of your own for a cheaper lawyer",
+    "Trip him mid-sprint",
+    "Drive him to the next attack in a taxi and charge by the bite"
+  ],
+  "escalates": "Bitten, Dale sits down in the road and serves the player, the raptor and the cop who came to help in one breath. The cop tickets him for jaywalking; he sues the cop; the raptor comes back for the rest of him. By dusk his own card is stapled to his own bandage.",
+  "beats": [
+    "A raptor bolts through; he jogs after it",
+    "He kneels by the bitten with a card and a pen",
+    "He spots the player and pitches, still jogging",
+    "The raptor turns around",
+    "He is bitten, signed, outbid or run over"
+  ],
+  "tone": ["obnoxious", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "talk", "give", "follow", "prey", "drive"],
+  "lines": [
+    "Bitten? Clawed? Mildly stared at? Call Dale!",
+    "Don't thank the raptor. Sue it.",
+    "Ma'am, that bite is worth a boat. A small boat.",
+    "Hold still, I need a photo of the wound and your signature.",
+    "I've been bitten. I'm representing me. I'm very expensive."
+  ],
+  "hours": [8, 22]
+}

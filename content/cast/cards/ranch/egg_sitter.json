@@ -1,0 +1,35 @@
+{
+  "id": "ranch:egg_sitter",
+  "name": "Just five minutes",
+  "pitch": "A breeder hands the player a warm rex egg to hold for five minutes while she chases her escaped dodo round the block. She does not come back, and the egg starts to crack.",
+  "roles": [
+    { "role": "breeder", "who": "a frantic woman in a fleece, cast:pedestrian, with a Cinder Cradle incubator under one arm and its plug trailing" },
+    { "role": "dodo", "who": "her dodo, sprinting the wrong way down the sidewalk" }
+  ],
+  "place": ["sidewalk", "bench", "corner"],
+  "player": [
+    "Keep the egg warm in your armpit like she said",
+    "Hand the egg to the first stranger who walks by",
+    "Cook the egg over a torch",
+    "Chase the dodo for her and bring it back"
+  ],
+  "escalates": "If the egg hatches in the player's arms the baby rex imprints and follows the player everywhere. The breeder comes back the next day with a bill for imprinting fees and a lawyer, and the rex chooses the player in front of both.",
+  "beats": [
+    "She pushes the egg into the player's hands and runs",
+    "Five minutes pass; the egg twitches",
+    "The egg hatches, is cooked, or changes hands",
+    "She returns, tomorrow, to whatever is left"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "give", "carry", "follow", "memory", "follow_up"],
+  "items": ["core:rex_egg", "core:torch", "core:meat"],
+  "lines": [
+    "Thirty-one degrees. Armpit is fine. Five minutes!",
+    "The warranty says heat is guaranteed. It doesn't say by who.",
+    "Why is it calling you mom?",
+    "It ate the egg's own shell. You let it eat its own shell?"
+  ],
+  "hours": [8, 20]
+}

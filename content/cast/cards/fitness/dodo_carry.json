@@ -1,0 +1,35 @@
+{
+  "id": "fitness:dodo_carry",
+  "name": "Functional training",
+  "pitch": "A personal trainer borrows a dozing dodo off the lawn to show a farmer's carry. Its owner has trained it for the dodo races for a year and sees a kidnapping; the trainer sees a fan who wants a free session.",
+  "roles": [
+    { "role": "trainer", "who": "a cheerful trainer in a headset mic who calls every exercise functional, cast:worker" },
+    { "role": "owner", "who": "an intense small man in Gravelark racing silks with a stopwatch, devoted to a dodo called Pudding, cast:pedestrian" }
+  ],
+  "place": ["park", "plaza", "quiet"],
+  "player": [
+    "Tell the owner it is only a workout",
+    "Tell the trainer the owner wants to pay for ten sessions",
+    "Grab the dodo and run",
+    "Saddle the dodo and race it against the trainer"
+  ],
+  "escalates": "Grab the dodo and both men chase the player across the park. At the fountain they find they have done the best cardio of their lives, and the trainer signs up the owner and the dodo as a pair. Pudding still comes last.",
+  "beats": [
+    "The trainer lifts the dodo and lunges with it",
+    "The owner arrives, stopwatch in hand, and freezes",
+    "Each man thinks the other is agreeing with him",
+    "The dodo is handed back, stolen, or entered in a race"
+  ],
+  "tone": ["comic", "absurd", "wholesome"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "carry", "follow", "talk", "ride"],
+  "items": ["core:berry"],
+  "lines": [
+    "Farmer's carry! Keep the bird level!",
+    "That is a racing dodo. He has a saddle. He has a name.",
+    "Love the energy, sir! First session's free!",
+    "Last place is a place, Pudding. Last place is a PLACE."
+  ],
+  "hours": [8, 17]
+}

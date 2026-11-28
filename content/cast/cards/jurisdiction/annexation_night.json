@@ -1,0 +1,105 @@
+{
+  "format": 2,
+  "id": "jurisdiction:annexation_night",
+  "name": "Annexation night",
+  "pitch": "At midnight the city annexes the county strip where three tribes live: whatever is built by twelve is grandfathered, unlicensed rexes become illegal and the tow zones start. Everyone has a few hours left to do what only the county allows.",
+  "roles": [
+    { "role": "inspector", "who": "the city building inspector, cast:worker, perhaps the one the player met before, waiting at the city limit sign with a stopwatch" },
+    { "role": "deputy", "who": "a county deputy, cast:cop, whose job ends at midnight and who is spending his last shift doing every favour he ever refused" },
+    { "role": "tribes", "who": "three NPC tribes building walls, gates and towers as fast as they can, because grandfathered means no inspection for ever" },
+    { "role": "clerk", "who": "a city clerk at a folding table, cast:worker, selling rex licences to a long queue at a price that rises on the hour" },
+    { "role": "rex_owners", "who": "county people with unlicensed rexes, deciding whether to queue, sell, or walk their rex over the county line" },
+    { "role": "tow_crews", "who": "two tow firms lining their trucks up at the city limit sign, engines running, waiting for twelve" }
+  ],
+  "place": ["road", "parking", "landmark", "busy"],
+  "player": [
+    "Build before midnight, so your spot is grandfathered",
+    "Sell stone and metal to the tribes at panic prices",
+    "Buy a rex cheap from an owner who cannot get a licence",
+    "Run a ferry walking rexes over the county line",
+    "Move the city limit sign three yards",
+    "Help the deputy with his last favour"
+  ],
+  "could_go": "At midnight the inspector steps over the line and every tribe's wall is finished, dated 11:58. He writes one ticket, for a porch. The clerk has licensed forty rexes; the rest are camped with their owners in a field just over the county line, which is where the rex market moves for good.",
+  "beats": [
+    "Nine o'clock: the clerk sets out her table and the queue forms",
+    "The tribes start building, and every hardware cart in town drives in",
+    "The deputy walks the strip, asking people what they always wanted to do",
+    "Eleven: the tow trucks line up at the sign, engines running",
+    "11:59: the inspector lifts his stopwatch, and everyone looks at their walls",
+    "Midnight: the sign changes, and the city walks in"
+  ],
+  "tone": ["comic", "political", "absurd"],
+  "size": "spectacle",
+  "repeat": "once",
+  "mechanisms": ["timing-dependency", "institutional-conflict", "literal-rule", "economic-exploitation", "competent-npc", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "inspector", "wants": "to start his new district at one second past midnight with nothing he missed" },
+    { "role": "deputy", "wants": "to leave the county a hero to the people he policed, before he applies for a city job" },
+    { "role": "tribes", "wants": "every wall up before twelve, and grandfathered for ever" },
+    { "role": "clerk", "wants": "every licence sold before the price drops back in the morning" },
+    { "role": "rex_owners", "wants": "to keep their rexes without paying the city" },
+    { "role": "tow_crews", "wants": "the first car hooked at one second past midnight" }
+  ],
+  "without_player": "The tribes finish with a minute to spare, the clerk sells out, and the tow crews hook eleven cars in the first minute. The deputy hands in his badge at the sign and is hired by one of the tribes as a guard by one o'clock.",
+  "interruptions": [
+    "A raptor knocks down the city limit sign at 11:40, and nobody can agree where it stood",
+    "The clerk's licence printer jams, and the queue offers to fix it in exchange for places",
+    "Half a wall is still wet at midnight, and the inspector has to decide whether wet counts"
+  ],
+  "transferable_roles": [
+    "any building inspector can be the one at the line",
+    "a harbour patrol at a sea limit, for boats instead of rexes",
+    "a tribe's alliance taking over a district from another alliance at a set hour"
+  ],
+  "persistent_effects": [
+    "the strip has city rules from then on: inspections, licences and tow zones",
+    "grandfathered buildings stay as they were built that night, and the walls that missed it get notices",
+    "a rex market grows just over the new county line",
+    "the deputy turns up in other encounters as a tribe's guard, still saluting cars"
+  ],
+  "natural_variations": [
+    "a new law on tame ownership that starts at midnight, and a stampede to register",
+    "a supply drop depot that closes at twelve, and its stock sold off by the hour",
+    "a curfew that starts at ten, and a whole district trying to get home",
+    "a bridge toll that starts on Monday, and a weekend of free crossings",
+    "a server wipe at a set hour, and the last night everything counts"
+  ],
+  "failure_conditions": [
+    "midnight passes, and everyone goes home under the new rules",
+    "the annexation is postponed by the city council, and everyone has built for nothing"
+  ],
+  "reusable_mechanics": [
+    "a rule change at a set hour that makes people race to finish under the old rule",
+    "a boundary sign that marks which law applies",
+    "a public official who walks into a district the second it becomes his"
+  ],
+  "if_hostile": {
+    "harassed": "The deputy deputises three tribe members on the spot, because for one more night he can, and they walk the player to the county line",
+    "attacked": "The tribes stop building and turn their half-built towers on the attacker; the tow crews block the road with their trucks",
+    "killed": "A death before midnight is a county case and after midnight a city case, and the deputy and the inspector stand over the body arguing about the time",
+    "after": "The city's first ticket book for the strip has the player's description on page one. The inspector remembers, and turns up outside the player's own base a week later to measure it, the first of several visits"
+  },
+  "worth": [
+    "a cheap rex from an owner selling before midnight",
+    "money: stone and metal sell for triple in the last hours",
+    "a rex licence, bought before the price rises, that stops any city impound",
+    "the deputy's badge, given away at midnight to whoever helped him most",
+    "luck: a wall the player finishes at 11:59 is grandfathered; one that misses gets a notice"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "queue", "ride", "crowd", "carry", "memory", "follow_up"],
+  "items": ["core:stone", "core:ingot", "core:wood"],
+  "new_items": [
+    { "name": "rex licence", "kind": "document", "why": "proof a tame is registered with the city; stops impound, and any animal control card can check for it" },
+    { "name": "county badge", "kind": "trophy", "why": "the deputy's last gift; a keepsake that county people still respect" },
+    { "name": "grandfather notice", "kind": "document", "why": "dates a structure before a rule change; inspector cards can check it and be stopped by it" }
+  ],
+  "lines": [
+    "Licences! Price goes up at ten, eleven and twelve!",
+    "Anything you always wanted, tonight's the night.",
+    "Three minutes. Is that wall finished or is it a pile?",
+    "Wet counts as built. Page four.",
+    "Welcome to the city. Your porch is too tall."
+  ],
+  "hours": [21, 1]
+}

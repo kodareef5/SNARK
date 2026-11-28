@@ -1,0 +1,42 @@
+{
+  "id": "crooks:biggest_rock",
+  "name": "The biggest rock on the Strip",
+  "pitch": "A crime boss tells his new man to bring him the biggest rock on the Strip, meaning the diamond in a jeweller's window. The new man hires a cargo helicopter and hooks the giant amber ball instead, and it rolls.",
+  "roles": [
+    { "role": "boss", "who": "a crime boss in a white suit, cast:pedestrian, who only ever speaks in hints" },
+    { "role": "new_man", "who": "his new man, cast:worker, fresh from a quarry job, eager and literal" },
+    { "role": "pilot", "who": "a freelance cargo pilot who asks nothing and charges by the pound" },
+    { "role": "guests", "who": "Orbside Rooms guests on their balconies, cast:tourist" },
+    { "role": "cop", "who": "cast:cop, several of them, all suddenly looking up" }
+  ],
+  "place": ["landmark", "road", "busy", "casino"],
+  "player": [
+    "Tell the new man he has understood perfectly",
+    "Rob the jeweller's window while every cop watches the ball",
+    "Park a car in front of the rolling ball",
+    "Ride a trike into the ball and bowl it at the casino doors",
+    "Tell the boss what his man is doing, live"
+  ],
+  "escalates": "Dropped, the ball rolls the length of the Strip with patrol cars, a trike and the boss's limo behind it. Whoever robs the unguarded jeweller is offered the new man's job. Days later the new man is in Miami, staring up at a Tide Eye.",
+  "beats": [
+    "The boss says the line; the new man nods too hard",
+    "A cargo helicopter hovers over the Strip and lowers a hook",
+    "The ball lifts and swings; the hotel guests come out to complain",
+    "The ball drops and rolls down the Strip, everyone chasing",
+    "Someone robs the jeweller while nobody looks",
+    "Later, the new man turns up under a Tide Eye in Miami"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "drive", "fly", "speech", "emote", "crowd", "carry", "ride", "memory", "follow_up"],
+  "items": ["core:silica_pearls"],
+  "lines": [
+    "Bring me the biggest rock on the Strip. You understand?",
+    "Completely, boss. Biggest one.",
+    "Every room faces the ball! Where is the ball?",
+    "I said rock. You brought me a planet.",
+    "Boss, I've seen bigger. In Miami. There's three of them."
+  ],
+  "hours": [20, 4]
+}

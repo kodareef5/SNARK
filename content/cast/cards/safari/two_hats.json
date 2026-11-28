@@ -1,0 +1,37 @@
+{
+  "id": "safari:two_hats",
+  "name": "The warden and the poacher",
+  "pitch": "The park's game warden and its busiest poacher are the same man with two hats, and he has never caught himself. Today a tourist asks him to arrest the poacher, and he takes the case very seriously.",
+  "roles": [
+    { "role": "warden", "who": "a sun-baked man in a ranger hat with a badge cut from a can, who swaps to a black knit cap behind trees" },
+    { "role": "tourist", "who": "a tourist, cast:tourist, who just watched a man skin a dodo and wants justice" }
+  ],
+  "place": ["park", "quiet", "bench"],
+  "player": [
+    "Steal one of his hats, so he is stuck being one of them",
+    "Point and shout poacher while he wears the ranger hat",
+    "Help him search, and lead him to his own stash of pelts",
+    "Buy pelts from the poacher, then report the sale to the warden"
+  ],
+  "escalates": "Left with only the ranger hat, he finds his own stash, writes himself a ticket and marches himself to the nearest cop, who books him twice. Left with only the knit cap, he poaches in broad daylight and asks the player to watch for the warden.",
+  "beats": [
+    "The warden walks his beat and nods to the tourists",
+    "He ducks behind a tree and comes out in the knit cap, after a dodo",
+    "The tourist reports the poacher to the warden",
+    "He searches for himself, very thoroughly",
+    "He catches himself, escapes himself, or loses a hat"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "hunt", "trade", "carry", "give"],
+  "items": ["core:pelt", "core:club"],
+  "lines": [
+    "A poacher, you say? Describe him. Handsome? Go on.",
+    "I've been after this man nine years. He's always one tree ahead.",
+    "Ten pelts, cash, no questions. Especially not from the warden.",
+    "You have the right to remain silent. I'll remain silent too. Fair's fair.",
+    "Funny. You'd think I'd see him coming."
+  ],
+  "hours": [7, 19]
+}

@@ -1,0 +1,89 @@
+{
+  "format": 2,
+  "id": "institutions_b:last_words",
+  "name": "Last words",
+  "pitch": "The city honours a will spoken in the last minute of a life if a notary hears it, so a notary works the rex crossing with a stopwatch. A courier under a raptor shouts that his truck goes to whoever kills it, and she starts the clock and points out that if he lives, it was never a will.",
+  "roles": [
+    { "role": "notary", "who": "Mrs Okafor, a notary in a raincoat with a stopwatch, a clipboard and the fastest shorthand in the city, paid by the estate for every will she takes" },
+    { "role": "courier", "who": "a quick-thinking courier, cast:worker, pinned under a raptor and bargaining with what he has left" },
+    { "role": "raptor", "who": "a wild raptor, busy" }
+  ],
+  "place": ["road", "corner", "busy"],
+  "player": [
+    "Kill the raptor now and save him, truck or no truck",
+    "Wait twenty seconds, then kill the raptor and claim the truck",
+    "Ask him to change the words to whoever saves me",
+    "Claim to be his next of kin before the minute is up",
+    "Ask the notary for work as her second witness"
+  ],
+  "could_go": "The player kills the raptor with the courier on his last sliver of health. He lives, so the will is void, and the notary bills him anyway for her time. He offers the player a lift in the truck instead, and a job driving it on Thursdays.",
+  "beats": [
+    "A raptor takes a courier down on the crossing",
+    "He shouts a will at the sky; the notary clicks her stopwatch",
+    "She reads it back to him, word for word, for accuracy",
+    "She explains, calmly, what happens if he survives",
+    "Someone kills the raptor, or the minute runs out"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["literal-rule", "conflicting-objectives", "competent-npc", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "notary", "wants": "a clean, valid will every time, because a void one is unpaid" },
+    { "role": "courier", "wants": "to live, and failing that, to see the raptor dead and his truck in grateful hands" },
+    { "role": "raptor", "wants": "to finish its meal" }
+  ],
+  "without_player": "A man on the corner shoots the raptor at second fifty-eight, and the courier is still breathing. The courier thanks him, the notary tears up the will, and the man leaves with a raptor hide and nothing else.",
+  "interruptions": [
+    "A bus comes through the crossing; the raptor drags the courier to the kerb and the notary follows, stopwatch running",
+    "A notary from a rival firm arrives at second forty and they argue over whose will it is",
+    "The courier's depot radios him mid-will and he changes the bequest twice"
+  ],
+  "transferable_roles": [
+    "anyone dying anywhere can make the will: a hunter under a rex, a raider caught in his own blast",
+    "a priest or a bored barista can be the witness, if the city licenses them",
+    "the danger can be a spino, a bus or a falling sign"
+  ],
+  "persistent_effects": [
+    "a notarised will is real: the truck is in the player's name, the courier's sticker still on it, and he waves at it in the street",
+    "the notary's book holds every will she takes, and bequests nobody collected are still waiting",
+    "the courier, saved or not, tells his depot what the player chose"
+  ],
+  "natural_variations": [
+    "a will shouted from under a fallen stego",
+    "a rich woman drowning off the pier who leaves her yacht to whoever pulls her out, afterwards",
+    "a raider caught in his own blast who leaves his C4 to anyone but the tribe that shot him",
+    "a dying man who leaves everything to the raptor, and a notary who must now explain to it that it is rich"
+  ],
+  "failure_conditions": ["the minute runs out and nobody acts", "the notary is called away to another death"],
+  "reusable_mechanics": [
+    "last words that bind as a will when an NPC witness hears them",
+    "a reward that pays only if the person is not saved",
+    "a notary's book of unclaimed bequests, readable as map pins"
+  ],
+  "if_hostile": {
+    "harassed": "Mrs Okafor writes down everything the player says, in case it turns out to be their last words",
+    "attacked": "She steps back to the regulation two metres and keeps the clock running; if the player is nearly dead, what they shout next she takes down as their will, and NPCs honour it",
+    "killed": "Kill the courier and the will cannot pass to his killer: she records the cause, and the truck goes to the city, which tows it. Kill her and her book drops, full of uncollected bequests, and taking it voids every one",
+    "after": "Notaries across the city hear of it. For a week, any NPC who dies near the player leaves everything to whoever kills the player, and a notary is always nearby to take it down"
+  },
+  "worth": [
+    "the courier's truck, if the will stands",
+    "a lift and a weekly driving job, if he lives",
+    "a witness fee: the notary pays a second witness a cut of every will",
+    "information: her book lists bequests nobody collected, as map pins to vehicles, tames and stashes",
+    "luck: the courier's sticker on the truck keeps raptors off it, or so he says"
+  ],
+  "needs": ["walk", "emote", "speech", "weapon", "shoot", "give", "memory", "follow_up"],
+  "new_items": [
+    { "name": "notarised will", "kind": "document", "why": "proof that a bequest is the holder's; lets tames, vehicles and stashes be willed, claimed and traded" },
+    { "name": "notary's book", "kind": "document", "why": "a ledger of bequests nobody has collected, readable as map pins; any estate or inheritance card can use it" }
+  ],
+  "lines": [
+    "Clock's running. Speak clearly, sir.",
+    "My truck goes to whoever kills this thing!",
+    "Noted. If you survive, it's a promise, and promises aren't my department.",
+    "Thirty-one seconds. Anybody?",
+    "Sign here. Oh, you can't. I'll take a thumbprint."
+  ]
+}

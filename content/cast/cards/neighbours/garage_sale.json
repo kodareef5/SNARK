@@ -1,0 +1,39 @@
+{
+  "id": "neighbours:garage_sale",
+  "name": "Lightly raided",
+  "pitch": "The day after a raid, the man next door holds a garage sale of everything the raiders didn't take, on the lawn of the house they raided. The rich woman who lived there arrives to buy her own mattress back, and he has marked it up for sentiment.",
+  "roles": [
+    { "role": "seller", "who": "the neighbour in a lawn chair with a cash tin, cast:pedestrian, never once invited to her parties" },
+    { "role": "owner", "who": "the raided woman in a fur coat, cast:pedestrian, with nothing to sit on" },
+    { "role": "raiders", "who": "two raiders in hide armour, back for the things they forgot" }
+  ],
+  "place": ["sidewalk", "parking", "quiet"],
+  "player": [
+    "Buy her mattress first and sell it to her at double",
+    "Tell her the tag said half that yesterday",
+    "Haggle for her and keep a cut",
+    "Lie down on the mattress and refuse to get up",
+    "Tell the raiders what they missed"
+  ],
+  "escalates": "The raiders come back and bid against her for her own mattress, and the whole street gathers to watch. The seller ends up richer than she ever was, buys her house at the same sale, and hires her to run the till.",
+  "beats": [
+    "He lays it all out on her lawn with sticky price tags",
+    "She arrives and recognises everything",
+    "She haggles for her own things, and he enjoys it",
+    "The raiders come back for what they left",
+    "Someone goes home with the mattress, or on it"
+  ],
+  "tone": ["obnoxious", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "carry", "crowd"],
+  "items": ["core:fur_shirt", "core:pelt"],
+  "lines": [
+    "Mattress, lightly raided. Two hundred.",
+    "That's my mattress. My name is sewn into it.",
+    "Then you know it's quality.",
+    "Sleep through the auction, the ad said. I did.",
+    "Sentimental value is extra, ma'am. I don't have any, so it's yours."
+  ],
+  "hours": [9, 15]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "sky:three_tide_eyes",
+  "name": "All three Eyes",
+  "pitch": "A sightseeing pilot sells a tour of all three Tide Eyes and flies round the same one three times, giving it a new name each lap. One tourist is counting, and on the third lap she asks to see the other two.",
+  "roles": [
+    { "role": "guide", "who": "a sightseeing pilot with a laminated script and a soothing microphone voice" },
+    { "role": "counter", "who": "a retired surveyor, cast:tourist, counting laps on her fingers" },
+    { "role": "tourists", "who": "five tourists, cast:tourist, filming the same Eye from the same side" },
+    { "role": "cop", "who": "a police helicopter pilot, cast:cop, called in by somebody below" }
+  ],
+  "place": ["landmark", "beach", "parking"],
+  "player": [
+    "Fly alongside and point at the other two Eyes",
+    "Offer the tourists the real tour for half price, mid-air",
+    "Back him up from the beach with a sign that says EYE TWO",
+    "Call the police helicopter on him, then charge it for the tour"
+  ],
+  "escalates": "Exposed, the tourists land and pay the player to fly them to the real Eyes. The guide follows to insist it is still his tour, a police helicopter follows him, and three helicopters circle the third Eye nose to tail. Next day the guide sells it as the Eye Parade.",
+  "beats": [
+    "The tour lifts off and the guide starts his script",
+    "One lap, two laps, a new name each time",
+    "The counting tourist asks her question",
+    "The player backs, exposes or outbids him",
+    "Helicopters chase each other round the Eyes",
+    "Next day the tour comes back with a new name and a higher price"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "big",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "fly", "follow", "crowd", "memory", "follow_up"],
+  "lines": [
+    "On your left, the Eastern Eye. Note its distinctive eye.",
+    "That is the same seagull. Three laps, same seagull.",
+    "This is the Southern Eye. It moved. They do that.",
+    "Refunds are issued at the fourth Eye."
+  ],
+  "hours": [10, 20]
+}

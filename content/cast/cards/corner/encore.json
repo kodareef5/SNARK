@@ -1,0 +1,91 @@
+{
+  "format": 2,
+  "id": "corner:encore",
+  "name": "Encore",
+  "pitch": "Applause on this corner brings a pteranodon that empties the busker's hat. The violinist, who is brilliant, now plays just badly enough that nobody claps; the trumpeter opposite, who is terrible, has started clapping for her.",
+  "roles": [
+    { "role": "violinist", "who": "a brilliant violinist, cast:pedestrian, who worked out the bird and plays a little flat to keep her hat" },
+    { "role": "trumpeter", "who": "a loud, cheerful trumpeter with no talent and a decoy hat of bottle caps, cast:pedestrian" },
+    { "role": "falconer", "who": "a retired falconer on a third-floor balcony, a fine animal trainer, who taught the pteranodon that clapping means coins" }
+  ],
+  "place": ["corner", "sidewalk", "plaza", "busy"],
+  "player": [
+    "Hold the violinist's hat while she plays her best",
+    "Follow the bird home to the balcony",
+    "Shoot the pteranodon, or tame it",
+    "Offer the falconer a fatter hat to rob, for a share",
+    "Clap for the trumpeter and see what the bird makes of bottle caps"
+  ],
+  "could_go": "The trumpeter claps hard for the violinist and the bird dives, and the player snatches her hat away first. She plays properly for the first time all week. The falconer watches his bird circle with nothing and comes down to make the player an offer.",
+  "beats": [
+    "The violinist plays a careful wrong note",
+    "Across the road the trumpeter blares, and a bird circles",
+    "The trumpeter starts clapping for her, loudly",
+    "Her few listeners join in, and a shadow crosses the pavement",
+    "The bird takes a hat, misses, or carries it to a balcony"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["learned-behavior", "hidden-information", "competent-npc", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "violinist", "wants": "to play well and keep what she earns" },
+    { "role": "trumpeter", "wants": "her listeners, by making her hat the bird's target" },
+    { "role": "falconer", "wants": "a hat of real coins every afternoon without leaving his balcony" }
+  ],
+  "without_player": "Both play worse than each other on purpose till dusk. The bird brings the falconer bottle caps twice, and next day he sends it to the café tip jar instead.",
+  "interruptions": [
+    "A tourist couple claps for both, and the bird hesitates over two hats",
+    "A wild pteranodon chases the trained one off the corner",
+    "A wedding party passes, the whole street claps, and the bird has more hats than it can carry"
+  ],
+  "transferable_roles": [
+    "any street performer can be either busker",
+    "the bird can be a trained compy that runs for the hat, or a raptor that learned a cash register's ping",
+    "the falconer can be a gang that rents the bird out by the corner"
+  ],
+  "persistent_effects": [
+    "the violinist plays a tune of the player's whenever they pass, if they saved her hat",
+    "the bird remembers whoever fed or shot at it",
+    "the falconer, once found, trains birds for the player at a price, or trains one to rob them"
+  ],
+  "natural_variations": [
+    "a pteranodon that robs fishing buckets whenever an angler cheers",
+    "a dodo that follows the sound of a crisp packet opening",
+    "a compy that takes tips from café tables at the clink of a spoon on a cup",
+    "a busker who trains his own bird to rob the other's hat",
+    "a raptor that learned the casino slot machines' jackpot bell"
+  ],
+  "failure_conditions": [
+    "the bird is killed or tamed",
+    "both buskers pack up"
+  ],
+  "reusable_mechanics": [
+    "a creature trained on a sound cue that anyone can make",
+    "an NPC who turns the cue against a rival",
+    "a hidden trainer found by following the creature home"
+  ],
+  "if_hostile": {
+    "harassed": "The violinist plays the player a funeral march, beautifully, and the street claps; the bird comes for the player's pockets",
+    "attacked": "The trumpeter blasts the trumpet in the player's ear, the violinist swings the case, and up on the balcony a whistle sends the bird at the player's face",
+    "killed": "The other busker plays at the scene and does very well; the bird carries the dead one's hat up to the balcony",
+    "after": "The falconer trains the bird on the sound of the player's car door, and for days it lands and goes through their saddlebags whenever they park nearby"
+  },
+  "worth": [
+    "the balcony stash: a week of hats, coins and bottle caps",
+    "a pteranodon taught a cue by the falconer, for a price",
+    "a share of the violinist's tips while the player keeps the hat",
+    "luck: a hat the bird drops in the player's lap"
+  ],
+  "needs": ["walk", "emote", "speech", "fly", "follow", "shoot", "give", "memory"],
+  "new_items": [
+    { "name": "training whistle", "kind": "tool", "why": "teaches a tame to act on a sound; the card's cue, and any tamer could train fetch, guard or steal with it" },
+    { "name": "busker's hat", "kind": "prop", "why": "collects coins from passers-by; players can busk with it, and creatures can be trained to rob it" }
+  ],
+  "lines": [
+    "Don't clap. Please. I'm begging you, don't clap.",
+    "Bravo! Bravo! Look up, love.",
+    "Good bird. Caps again. We'll talk about this."
+  ],
+  "hours": [10, 19]
+}

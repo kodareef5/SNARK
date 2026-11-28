@@ -1,0 +1,87 @@
+{
+  "format": 2,
+  "id": "bounty:owed_one",
+  "name": "Owed one",
+  "pitch": "A man leaving town on the evening bus is selling, from a bench, a handwritten favour owed to him by the best mechanic in the district. She walks past at lunch, reads it, and starts telling his buyers why it is worth very little.",
+  "roles": [
+    { "role": "seller", "who": "a man with two suitcases and a bus ticket, cast:pedestrian, who once pulled the mechanic out of a raptor ditch" },
+    { "role": "mechanic", "who": "a mechanic who can rebuild an engine with hide strips and a flint, cast:worker, and whose word is her whole business" }
+  ],
+  "place": ["bench", "corner", "storefront"],
+  "player": [
+    "Outbid the mechanic before the bus comes",
+    "Buy the note and sell it on to a gang or a tribe",
+    "Give the seller a lift to the bus station in return for it",
+    "Hand the note back to the mechanic and see what she offers",
+    "Ask her what the favour was for"
+  ],
+  "could_go": "The player pays a rifle for the note, and the seller makes his bus. Next morning the mechanic rebuilds the player's wrecked truck in an hour, and charges full price for the parts, because the note does not say parts.",
+  "beats": [
+    "The seller holds the note up to everyone who passes",
+    "The mechanic stops, reads it, and offers forty",
+    "She points out it says mechanical, not soon, and not parts",
+    "The seller checks the clock; the bus is nine minutes out",
+    "The note changes hands, or leaves town on the bus"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["transferable-authority", "social-obligation", "competent-npc", "timing-dependency", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "seller", "wants": "the most money he can get before the bus leaves" },
+    { "role": "mechanic", "wants": "to buy her own favour back cheap, so a stranger cannot spend it" }
+  ],
+  "without_player": "At the last minute a Southside lieutenant buys the note for cash. For a week the mechanic's garage fixes Southside cars first, and she is perfectly polite about it.",
+  "interruptions": [
+    "A car breaks down at the kerb, the mechanic fixes it in a minute, and the note's price doubles",
+    "The bus comes early and the seller drops his price by half in one breath",
+    "Rain smudges the ink, and nobody can agree whether it still says mechanical"
+  ],
+  "transferable_roles": [
+    "any skilled NPC can owe the favour: a doctor, a tamer, a locksmith, a pilot",
+    "the buyer can be a gang lieutenant, a tribe's quartermaster, or the player",
+    "the seller can be a widow selling her late husband's favours"
+  ],
+  "persistent_effects": [
+    "whoever holds the note gets one job from the mechanic, anything mechanical",
+    "if a gang bought it, that gang's cars are fixed first at her garage for a week",
+    "the mechanic is cool for a while with whoever made her pay full price for her own word"
+  ],
+  "natural_variations": [
+    "a tamer's note: one taming, any size",
+    "a revival nurse's note: one revival, no questions",
+    "a pilot's note: one flight, anywhere in the state",
+    "a note sold four times, and every holder tried to cash it",
+    "a favour owed by a rex breeder, which a breeding rival would pay anything for"
+  ],
+  "failure_conditions": [
+    "the note is torn, burned or eaten by a dodo",
+    "the seller misses his bus and decides to stay and keep it"
+  ],
+  "reusable_mechanics": [
+    "favours as notes that change hands and are honoured once",
+    "skilled NPCs who keep their word to its exact letter",
+    "a price that rises after a public demonstration"
+  ],
+  "if_hostile": {
+    "harassed": "The seller raises the price: anyone that keen is clearly motivated",
+    "attacked": "The seller throws the note to the mechanic, who pockets it, steps between them with a wrench and says the favour now goes to whoever was not hitting him",
+    "killed": "The note drops and anyone can pick it up, but the mechanic knows the seller's hand and will not honour a note taken off a body",
+    "after": "Her garage, and every garage she drinks with, quotes the player triple; the next note she writes says not transferable to someone who looks like them"
+  },
+  "worth": [
+    "one free job from the best mechanic in the district: a rebuild, a repair, a modified part",
+    "resale of the note to a gang or tribe for guns or C4",
+    "if the player gives it back to her, a standing discount and a week as her paid apprentice",
+    "information: she owes four other people too, and the seller knows who"
+  ],
+  "needs": ["walk", "speech", "talk", "trade", "give", "drive", "memory"],
+  "new_items": [
+    { "name": "favour note", "kind": "document", "why": "a handwritten IOU from a named NPC that can be sold and is honoured once; a whole favour economy can run on it" }
+  ],
+  "lines": [
+    "One favour. Anything mechanical. That's her signature. Look at it.",
+    "It says mechanical. It does not say soon.",
+    "Bus is in nine minutes. My price is going down, and my patience faster."
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "format": 2,
+  "id": "institutions_b:third_bite",
+  "name": "The third bite",
+  "pitch": "The tame court in a car park is hearing a raptor's third bite, and the city puts down three-bite tames, though her trainer, the best in the district, says this one was invited. The bitten butcher would rather have a new coat than a dead raptor, and the magistrate has eleven cases before lunch.",
+  "roles": [
+    { "role": "magistrate", "who": "a brisk tame magistrate at a folding table, cast:worker, who has heard four hundred of these and rules in six minutes" },
+    { "role": "trainer", "who": "Pia, whose raptor pack works the docks, cast:worker, the best handler in the district, who has had a good look at the coat" },
+    { "role": "butcher", "who": "a butcher with a bandaged arm and a long coat, cast:vendor, who wants paying, not a death" },
+    { "role": "raptor", "who": "Juno, a muzzled raptor sitting very straight beside her trainer" }
+  ],
+  "place": ["parking", "queue", "busy"],
+  "player": [
+    "Testify that you saw it, truly or not",
+    "Find out what is in the butcher's coat lining",
+    "Pay for the coat yourself and ask the trainer for a favour",
+    "Offer to take Juno on if the court bans her from the docks",
+    "Ask the magistrate what happens to a three-bite raptor's eggs"
+  ],
+  "could_go": "The player gets a look inside the coat and finds a steak sewn into the lining, where the butcher carries his lunch. The magistrate rules the bite invited and Juno walks. The butcher, short a coat, hires Pia's pack for his deliveries and the player to ride along.",
+  "beats": [
+    "A folding table, a magistrate, and a queue of owners holding leads",
+    "The clerk calls the raptor; her trainer stands, the raptor sits",
+    "The butcher lifts his arm and shows the bandage",
+    "The trainer asks the court to smell his coat",
+    "The magistrate checks the clock and rules"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["institutional-conflict", "hidden-information", "competent-npc", "conflicting-objectives", "literal-rule"],
+  "npc_objectives": [
+    { "role": "magistrate", "wants": "a fair ruling in six minutes, so the queue is done by lunch" },
+    { "role": "trainer", "wants": "Juno alive and back at work on the docks" },
+    { "role": "butcher", "wants": "money for a coat and a sleeve, which a dead raptor will never pay" },
+    { "role": "raptor", "wants": "whatever is in that coat" }
+  ],
+  "without_player": "Pia offers the butcher a new coat and a year of free raptor deliveries if he withdraws, and he takes it. The magistrate notes the withdrawal, sighs at the bite count, and calls the next case: a stego that sat on a car.",
+  "interruptions": [
+    "A trike in the queue for a later case eats the court's paperwork",
+    "Juno, muzzled, points her whole head at the butcher's pocket, the best evidence anyone has given all day",
+    "Two dodo owners in the queue start shouting and the magistrate rules on both of them at once"
+  ],
+  "transferable_roles": [
+    "any tame can be the defendant: a trike that gored a car, a pteranodon that took a hat",
+    "a vet can be the expert witness in place of the trainer",
+    "a tribe's lawyer can stand in for the butcher"
+  ],
+  "persistent_effects": [
+    "a raptor the player saved knows the player, and her pack will not bite the player or their tames on the docks",
+    "the magistrate remembers who lied, and their later testimony counts for nothing at her table",
+    "if Juno is put down, Pia's pack works the docks without her lead raptor and goods go missing for a week"
+  ],
+  "natural_variations": [
+    "a rex on its third car",
+    "a pteranodon accused of its third theft from the fish market",
+    "a compy with a long record and a famous owner",
+    "a tribe's whole raptor pack tried together, one bite each"
+  ],
+  "failure_conditions": ["the butcher withdraws", "the magistrate runs out of time and adjourns to next week"],
+  "reusable_mechanics": [
+    "a court that rules on tames by a fixed count",
+    "testimony that saves or condemns an animal",
+    "evidence a tame can smell before any person can"
+  ],
+  "if_hostile": {
+    "harassed": "The magistrate holds the player in contempt: a fine on their name, and no NPC will register or sell them a tame until it is paid",
+    "attacked": "Pia takes off Juno's muzzle, and the magistrate rules on the spot that any bite from now on is self-defence and does not count",
+    "killed": "If Juno is killed, Pia files a claim against the player at the same table; it is heard in four minutes in the player's absence, and the fine comes out of the player's next death bag",
+    "after": "Days later every raptor Pia trains refuses the player's taming food and hisses at the player's tames on sight"
+  },
+  "worth": [
+    "a raptor egg from Pia, for testimony that saves Juno",
+    "a job riding along on the butcher's deliveries",
+    "a witness fee from the court",
+    "information: the magistrate's docket lists the tames condemned this week, which can be saved, or bought cheap",
+    "luck: a raptor that owes the player its life is a lucky thing to have on the docks"
+  ],
+  "needs": ["walk", "emote", "speech", "queue", "talk", "give", "memory", "follow_up"],
+  "items": ["core:raptor_egg", "core:meat"],
+  "new_items": [
+    { "name": "tame muzzle", "kind": "tame_gear", "why": "stops a tame biting NPCs in town, so riders can take raptors down busy streets without a court date" },
+    { "name": "bite record", "kind": "document", "why": "the court's count of a tame's bites; it can be argued, cleared or bought, and any tame card can use it" }
+  ],
+  "lines": [
+    "Case nine. Raptor, Juno. Third bite. Six minutes.",
+    "Your honour, smell his coat.",
+    "It's where I keep my lunch. Everybody keeps lunch somewhere.",
+    "She bit the steak. You were in the way of the steak.",
+    "Invited. Next. The stego who sat on a car."
+  ],
+  "hours": [9, 13]
+}

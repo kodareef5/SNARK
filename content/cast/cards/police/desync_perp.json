@@ -1,0 +1,35 @@
+{
+  "id": "police:desync_perp",
+  "name": "The cuffed man who wasn't",
+  "pitch": "An officer cuffs a shoplifter in a Parallax Pearl necklace and reads him his rights. The shoplifter, a second ahead of the world, is already a block away and offended that nobody is chasing him.",
+  "roles": [
+    { "role": "officer", "who": "cast:cop, by the book, reading the rights off a laminated card" },
+    { "role": "perp", "who": "a young man wearing two of the same necklace at once, cast:pedestrian, a stolen canteen under his arm" }
+  ],
+  "place": ["sidewalk", "storefront", "corner"],
+  "player": [
+    "Tell the officer his prisoner has left",
+    "Walk along with the perp and keep him company",
+    "Shout 'he's getting away' at the empty cuffs",
+    "Point the officer at the wrong man entirely"
+  ],
+  "escalates": "If the player shouts at the cuffs, the perp walks back to see what the fuss is, catches up with himself and is arrested twice. The officer has paperwork for one and lets the other go.",
+  "beats": [
+    "The officer cuffs the perp at the store door",
+    "The perp steps forward and leaves; the cuffs stay shut on nothing",
+    "The officer keeps reading rights to the air",
+    "The perp turns back, annoyed nobody is chasing him",
+    "He is caught twice, gone for good, or walks back into the cuffs to make a point"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "follow"],
+  "items": ["core:canteen"],
+  "lines": [
+    "You have the right to remain silent. Good. Excellent silence.",
+    "Hello? Escaping? Over here? Anyone?",
+    "He's right here, ma'am. I can feel him.",
+    "It isn't stealing. It hasn't reached the till yet."
+  ]
+}

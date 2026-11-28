@@ -1,0 +1,102 @@
+{
+  "format": 2,
+  "id": "bittersweet:fortieth_funeral",
+  "name": "The fortieth funeral",
+  "pitch": "Gordon's life policy pays out at every funeral, so his wife has buried him thirty-nine times and paid off the house, and fewer people come each time. At the fortieth the insurer has sent its sharpest adjuster, and Gordon, alive and in a good suit, wants to give the eulogy himself.",
+  "roles": [
+    { "role": "gordon", "who": "Gordon, a raptor-route courier who really does die most weeks, cast:worker, hurt that only four people came" },
+    { "role": "wife", "who": "Marlene, his wife, cast:pedestrian, who loves him, is tired, and has a roof to finish" },
+    { "role": "director", "who": "the funeral director, cast:worker, a fine businessman with a repeat-service package and laminated programmes" },
+    { "role": "adjuster", "who": "an insurance adjuster in a grey coat, cast:worker, who has read all thirty-nine files and thinks the deaths are on purpose" },
+    { "role": "friend", "who": "Gordon's oldest friend, cast:pedestrian, who has come to all forty for the sandwiches and is the only one who saw this death" },
+    { "role": "gravedigger", "who": "the gravedigger, cast:worker, who has dug thirty-nine graves for one man and knows what is in every coffin" }
+  ],
+  "place": ["park", "quiet", "landmark"],
+  "player": [
+    "Attend as a mourner, which makes five",
+    "Give the adjuster a witness statement, true or not",
+    "Ask Gordon what he is buried with each time",
+    "Help the friend prove this death was an accident",
+    "Offer Marlene a better deal than the policy"
+  ],
+  "could_go": "The adjuster interviews each mourner about how Gordon died this week. The friend says a bus full of parasaurs, which is true and was in the paper; she checks, and she pays. Then she asks the player to come along to the next funeral, for a fee, as her eyes.",
+  "beats": [
+    "The director hands out programmes with a fresh sticker over the number",
+    "Gordon stands at the lectern and counts the chairs",
+    "The adjuster asks the friend, quietly, how it happened this time",
+    "Marlene watches the adjuster and holds her handbag tightly",
+    "Gordon begins: I knew me better than anyone",
+    "The coffin goes down, with something in it, or it does not"
+  ],
+  "tone": ["comic", "dark", "wholesome"],
+  "size": "group",
+  "repeat": "once",
+  "hours": [10, 14],
+  "mechanisms": ["institutional-conflict", "conflicting-objectives", "competent-npc", "persistent-investigation", "literal-rule"],
+  "npc_objectives": [
+    { "role": "gordon", "wants": "to be mourned properly once, by more than four people, and to keep his job" },
+    { "role": "wife", "wants": "the fortieth payment, which finishes the roof, and then never to do this again" },
+    { "role": "director", "wants": "the repeat business, and the adjuster not to void a policy that brings him a funeral a week" },
+    { "role": "adjuster", "wants": "proof that the deaths are deliberate, which voids the policy and closes the costliest file in her office" },
+    { "role": "friend", "wants": "the sandwiches, and for once to be asked what he saw" },
+    { "role": "gravedigger", "wants": "to be paid for the fortieth grave, and nobody looking too hard at the first thirty-nine" }
+  ],
+  "without_player": "The adjuster finds nothing she can prove and pays, grudgingly. Gordon gives his eulogy to four people and the gravedigger. Marlene cancels the policy that afternoon; the roof is done.",
+  "interruptions": [
+    "A raptor comes over the cemetery wall, and Gordon, who knows them, calmly walks everyone behind the hearse",
+    "A wedding party arrives at the chapel for the next booking, and the director runs both",
+    "Gordon's phone rings with a delivery job, and he looks at it during his own eulogy"
+  ],
+  "transferable_roles": [
+    "a stunt rider at the dodo races or a tribe's front-line raider can be Gordon",
+    "a tribe treasurer or a pawnbroker can be the one cashing the payouts",
+    "a priest, a celebrant or a cheap rival undertaker can run the service"
+  ],
+  "persistent_effects": [
+    "the policy is paid, voided or cancelled, and Marlene's roof is finished or not",
+    "the cemetery holds thirty-nine coffins of Gordon's, each with something of his in it, and the gravedigger knows which",
+    "the adjuster remembers the player and turns up at other deaths they were near, with questions"
+  ],
+  "natural_variations": [
+    "a tame trike with a policy on it, buried each time by a rancher who keeps buying it back",
+    "a gang member whose crew holds his wake every Friday because the bar gives a discount for wakes",
+    "a tribe chief with a monument rebuilt after every death, a little smaller",
+    "a respawn christening, where a family welcomes back a man for the ninth time"
+  ],
+  "failure_conditions": [
+    "the funeral is called off when the adjuster voids the policy on the spot",
+    "Gordon dies during his own funeral, and the policy does not pay for that"
+  ],
+  "reusable_mechanics": [
+    "insurance that pays per death, and an adjuster who investigates",
+    "funerals as a routine business for people who keep coming back",
+    "graves that hold real items, which the people who dug them remember"
+  ],
+  "if_hostile": {
+    "harassed": "The director quietly moves the player to the front row and hands them the second reading; refusing in front of the coffin is harder than it looks",
+    "attacked": "Six pallbearers, Marlene's brothers, put the coffin down carefully and deal with it as a team; the director phones his other booking to say he will be late",
+    "killed": "Killing Gordon at his own funeral voids the payout under clause nine. Marlene files a claim against the player for the lost money, and the adjuster, delighted, takes it",
+    "after": "The adjuster comes to the player's base the next day with a camera and a list of questions, and keeps coming; while the claim is open, every insured shop in town charges the player more"
+  },
+  "worth": [
+    "the funeral spread: a full meal of sandwiches and cake, which every mourner may take a bag of",
+    "the adjuster's witness fee, and a recurring job checking deaths for her firm",
+    "the gravedigger's price for the list of what is in the thirty-nine coffins: a watch, a good hat, a rifle he was buried with",
+    "Gordon's thanks for coming: his courier's map of the safe routes past every raptor pack in town",
+    "luck: a programme with the wrong number of funerals on it, which Gordon signs, and calls lucky"
+  ],
+  "needs": ["walk", "speech", "emote", "talk", "give", "trade", "memory", "follow_up", "drive"],
+  "items": ["core:meat_cooked", "core:rifle"],
+  "new_items": [
+    { "name": "per-death life policy", "kind": "document", "why": "what pays Marlene; a policy the player could also buy on themselves, so dying pays a little, until an adjuster takes an interest" },
+    { "name": "grave list", "kind": "document", "why": "the gravedigger's record of what is buried where; reads as map pins to goods in a cemetery, for anyone who will dig" },
+    { "name": "signed funeral programme", "kind": "charm", "why": "Gordon's gift to a mourner; a small luck charm, and a souvenir any funeral in the game can hand out" }
+  ],
+  "lines": [
+    "Gordon was a good man. I should know. I was there for most of it.",
+    "Forty, madam. Is it forty? We have a package for forty.",
+    "How did he die this time? In your own words.",
+    "A bus. Full of parasaurs. Look it up, it was in the paper.",
+    "Four chairs. Last time there were seven."
+  ]
+}

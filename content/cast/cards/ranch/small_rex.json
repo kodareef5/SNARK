@@ -1,0 +1,37 @@
+{
+  "id": "ranch:small_rex",
+  "name": "A rex, just small",
+  "pitch": "A rancher is selling a dodo to an out-of-town buyer as a rex that hasn't come into its teeth yet, and needs the player to swear they saw its mother. Halfway through the sale, the rex lays an egg.",
+  "roles": [
+    { "role": "seller", "who": "a rancher in a hat too big for him, cast:vendor, a sign that says LVL 150 REX (JUVENILE)" },
+    { "role": "buyer", "who": "a retired dentist from out of town, cast:tourist, who wants a guard animal for his condo" },
+    { "role": "rex", "who": "a dodo in a tiny painted saddle, sitting down" }
+  ],
+  "place": ["parking", "sidewalk", "cart"],
+  "player": [
+    "Swear you saw its mother, and describe her in detail",
+    "Tell the buyer it is a dodo",
+    "Offer the buyer your own real rex for twice the price",
+    "Ride the rex until it falls over",
+    "Eat the egg in front of both of them"
+  ],
+  "escalates": "If the player walks up on a real rex, it eats the dodo mid-sale. The seller insists that was its little brother and bills the player for a juvenile rex. The buyer now wants the big one.",
+  "beats": [
+    "The seller talks up the rex; the dodo honks",
+    "He waves the player over as a witness",
+    "The dodo lays an egg and everyone looks at it",
+    "The buyer pays, walks off, or calls the police"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "ride", "prey"],
+  "items": ["core:dodo_egg", "core:ingot"],
+  "lines": [
+    "Look at those legs. Rex legs. Little ones.",
+    "Its mother was the size of a bus. You saw her. Tell him.",
+    "Why is my rex sitting on an egg?",
+    "That's its lunch. Rexes eat eggs. That's a rex thing."
+  ],
+  "hours": [8, 18]
+}

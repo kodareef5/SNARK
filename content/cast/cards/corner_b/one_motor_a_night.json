@@ -1,0 +1,95 @@
+{
+  "format": 2,
+  "id": "corner_b:one_motor_a_night",
+  "name": "One motor a night",
+  "pitch": "Every night at three a thief cuts the boatyard fence and takes one outboard motor, the guard reports a raid, and the owner claims for three on her Seamsure raid cover, and all three do well. Tonight a new Seamsure assessor is parked across the road with a thermos, and she is very good.",
+  "roles": [
+    { "role": "thief", "who": "a careful man in overalls, cast:pedestrian, who takes one motor and ties the fence back up behind him" },
+    { "role": "guard", "who": "an old night guard, cast:worker, who files the same report every night and is paid by both sides" },
+    { "role": "owner", "who": "the boatyard's owner, a sharp businesswoman, cast:worker, who read the raid clause more closely than Seamsure did" },
+    { "role": "assessor", "who": "Seamsure's new assessor, cast:worker, who noticed every raid on this yard happens at five past three and takes one motor" }
+  ],
+  "place": ["marina", "parking", "quiet", "road"],
+  "player": [
+    "Take a second motor and spoil everyone's numbers",
+    "Warn the thief that someone is watching",
+    "Sell the arrangement to the assessor for her fraud bounty",
+    "Do the theft yourself and sell to the thief's buyer",
+    "Raid the yard for real and see whose policy pays"
+  ],
+  "could_go": "The thief sees the thermos glint and sits down by the fence to wait her out. At four the guard brings them both a coffee. The assessor, bored, offers the player cash to carry one motor across the road, so she can photograph a real theft and go home.",
+  "beats": [
+    "The guard does his round and writes the time on his report before anything happens",
+    "A car across the road has its engine off and someone in it",
+    "The thief arrives at the fence with his cutters",
+    "The thief stops, and looks at the car",
+    "Somebody blinks first"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["economic-exploitation", "conflicting-objectives", "hidden-information", "competent-npc", "institutional-conflict"],
+  "npc_objectives": [
+    { "role": "thief", "wants": "one motor a night, every night, without trouble" },
+    { "role": "guard", "wants": "two wages and a quiet shift" },
+    { "role": "owner", "wants": "three motors paid for every one she loses" },
+    { "role": "assessor", "wants": "proof, and the bonus Seamsure pays for a fraud it can cancel" }
+  ],
+  "without_player": "The thief does not come. The guard writes up a raid anyway, from habit, and the assessor photographs an intact fence and a report of a hole. The next morning the owner offers her a job.",
+  "interruptions": [
+    "A real raid hits the yard next door, and the thief, the guard and the assessor end up hiding in the same shed",
+    "Fog rolls in off the water and the assessor can no longer see the fence",
+    "A spino in the marina takes the thief's dinghy, motor and all"
+  ],
+  "transferable_roles": [
+    "a gang can be the thief, and want more than one",
+    "any business with raid cover can be the yard: a tame stable, a lumber yard, a gas station",
+    "a podcaster can do the assessor's job, for a story instead of a bonus"
+  ],
+  "persistent_effects": [
+    "the yard's fence is mended in one place only, which any player can find",
+    "the assessor turns up at other insurance frauds in the city, and remembers whose side the player took",
+    "a thief the player protected offers them a motor at cost"
+  ],
+  "natural_variations": [
+    "a pet shop that loses one dodo a night",
+    "a lumber yard whose raids always take exactly one plank",
+    "a tame stable claiming for raptors that are asleep in the back",
+    "a yard where the guard is the only one who does not know"
+  ],
+  "failure_conditions": [
+    "the assessor goes home",
+    "someone else catches the thief",
+    "Seamsure cancels the policy"
+  ],
+  "reusable_mechanics": [
+    "raid insurance an NPC business can claim on, and assessors who check claims",
+    "a crime that pays everyone involved until someone counts",
+    "a stake-out the player can join, spoil or sell"
+  ],
+  "if_hostile": {
+    "harassed": "The guard writes the player into tonight's report as the raider, with a good description",
+    "attacked": "The thief is through his hole in the fence in a second; the owner lets the yard raptor off its chain",
+    "killed": "The report is written anyway, naming the player; Seamsure pays out on three motors and a death, and bills the player as the named raider",
+    "after": "For a week the player is on Seamsure's list of known raiders: businesses with cover lock their doors as the player walks past, and one offers to pay them to raid a competitor"
+  },
+  "worth": [
+    "an outboard motor that makes the player's boat faster",
+    "the assessor's fraud bounty",
+    "the owner's hush money, or a cheap boat",
+    "a Seamsure policy on the player's own base at a friend's rate",
+    "information: the thief's buyer, a marina that takes motors with no questions"
+  ],
+  "needs": ["walk", "speech", "trade", "carry", "sail", "memory", "follow_up"],
+  "items": ["core:boat_assembly"],
+  "new_items": [
+    { "name": "outboard motor", "kind": "vehicle_part", "why": "the stolen prize; fitted to a boat it makes it faster, and every marina card can trade in them" },
+    { "name": "raid insurance policy", "kind": "document", "why": "Seamsure cover on a base: a raid on it pays out, and assessors come to check; useful against every raid in the game" }
+  ],
+  "lines": [
+    "One. Always one. I'm not greedy, I'm sustainable.",
+    "Raid at three-oh-five. Same as yesterday. Very punctual raiders.",
+    "Seamsure pays for what's missing. So something goes missing."
+  ],
+  "hours": [2, 5]
+}

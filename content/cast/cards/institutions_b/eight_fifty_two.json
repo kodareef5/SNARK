@@ -1,0 +1,88 @@
+{
+  "format": 2,
+  "id": "institutions_b:eight_fifty_two",
+  "name": "The 8:52",
+  "pitch": "A registry clerk has his respawn registered at his desk, so at 8:52 every weekday he steps off the Causeway bridge in his suit and is at work by nine. A woman in a jon boat nets his briefcase from the river and sells it back to him at lunch, at a fair price.",
+  "roles": [
+    { "role": "commuter", "who": "Arturo, a clerk at the City Respawn Registry, cast:worker, punctual to the second, whose office registers every clerk's respawn at their own desk" },
+    { "role": "scavenger", "who": "Dolores, a river scavenger in a jon boat, cast:vendor, the best boat handler on the Causeway, who has netted his briefcase every weekday for a year" }
+  ],
+  "place": ["bridge", "river", "road", "quiet"],
+  "player": [
+    "Reach the briefcase before the net and hold the lunchtime sale yourself",
+    "Offer Arturo a lift to work and undercut the bridge",
+    "Sell him a dry bag, so the briefcase floats to the bank on its own",
+    "Ask him how a respawn gets registered somewhere useful",
+    "Rock Dolores's boat as the briefcase comes down"
+  ],
+  "could_go": "The player swims for the briefcase and gets there first. At half past twelve Arturo walks down to the bank and pays the player the usual fee without a word. Dolores, beaten on her own stretch of river, offers a deal: she nets, the player sells, they split.",
+  "beats": [
+    "At 8:51 a man in a suit checks his watch against the bridge clock",
+    "He climbs the rail, briefcase in hand, and steps off",
+    "A jon boat slides under the arch with its net already out",
+    "At half past twelve he walks down to the bank, wallet open",
+    "The fee is paid, haggled over or refused"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["economic-exploitation", "timing-dependency", "competent-npc", "institutional-conflict"],
+  "npc_objectives": [
+    { "role": "commuter", "wants": "fifty minutes of his morning back, and his files dry" },
+    { "role": "scavenger", "wants": "the same fee every weekday, from a customer who never misses a day" }
+  ],
+  "without_player": "Dolores nets the briefcase and dries the files on her seat. At half past twelve Arturo pays her, asks after her knee, and she throws in yesterday's newspaper.",
+  "interruptions": [
+    "A spino surfaces under the arch at 8:50; Arturo sees it from the rail and, for once, takes the bus and is late",
+    "A tourist throws him a lifebuoy as he falls; Dolores nets that too and sells it back to the pier",
+    "A rival scavenger with a bigger boat starts working the arch, and the two race for every briefcase"
+  ],
+  "transferable_roles": [
+    "any office worker whose firm registers respawns at desks can be the commuter",
+    "a pteranodon tamer can take the scavenger's job from the air",
+    "a fisherman can net the briefcase by accident and not know what it is worth"
+  ],
+  "persistent_effects": [
+    "whoever won the briefcase that day is the one Arturo pays from then on, until they miss a morning",
+    "Arturo remembers who helped, and calls the player up first when they stand in the registry queue",
+    "if the briefcase is kept, his office docks his pay and he rides the bus for a week, glaring at the river"
+  ],
+  "natural_variations": [
+    "a nurse who steps off the hospital car park roof at shift change and respawns on her ward",
+    "a whole office that leaves the roof together at half past five, and a scavenger crew with a tarp below",
+    "a pizza courier whose shop registers his respawn at the oven, who dies to save time and drops the pizza",
+    "an NPC tribe that registers its respawn inside its base and commutes by cliff"
+  ],
+  "failure_conditions": ["the briefcase sinks", "Arturo changes jobs and his respawn moves with it"],
+  "reusable_mechanics": [
+    "an employer-registered respawn that turns dying into a commute",
+    "a death bag that lands in the same place at the same time each day",
+    "a recovery fee paid by a regular customer"
+  ],
+  "if_hostile": {
+    "harassed": "He checks his watch, says he does not have time for this, and steps off the bridge two minutes early",
+    "attacked": "Arturo will not fight; he simply steps off the rail. Go for Dolores and she rows under the arch, where the spino sleeps, and waits for the player to follow",
+    "killed": "Killing Arturo only gets him to work early: he is at his desk at 8:49 and writes the player a thank-you note on registry paper, while Dolores is already up the bank with her net",
+    "after": "Arturo files the player under early arrivals. The note in the margin of the player's registry forms reads 'killed me, very punctual', and the clerk at the next window will not serve them"
+  },
+  "worth": [
+    "the briefcase fee, every weekday, if the player gets there first",
+    "his lunch, which is in the briefcase and is very good",
+    "on the last Friday of the month the briefcase holds the office payroll, and keeping it costs Arturo his job and the player his goodwill",
+    "a favour: Arturo moves the player's registry paperwork to the top of the pile",
+    "luck: a coin that has gone off the Causeway with him three hundred times"
+  ],
+  "needs": ["walk", "emote", "speech", "sail", "give", "trade", "memory"],
+  "new_items": [
+    { "name": "dry bag", "kind": "tool", "why": "the card's cheap fix; when its carrier dies in water, its contents float to the nearest bank, which any player who fights near rivers wants" },
+    { "name": "Causeway coin", "kind": "charm", "why": "Arturo's thanks; a small luck charm for a day, carried off the bridge three hundred times" }
+  ],
+  "lines": [
+    "8:52. Excuse me.",
+    "Morning, Dolores.",
+    "Usual fee, love. Files are dry. Lunch is soggy.",
+    "I save fifty minutes a day. You should try it.",
+    "You're not Dolores. Where's Dolores?"
+  ],
+  "hours": [8, 13]
+}

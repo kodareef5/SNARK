@@ -1,0 +1,37 @@
+{
+  "id": "gangs:courteous_menace",
+  "name": "The Courteous Menace",
+  "pitch": "A retired gentleman teaches the twelve-lesson Courteous Menace course from a flip chart in the park, and booked two rival crews into one class by postcode. Lesson Seven is the glare, and they must practise it on each other.",
+  "roles": [
+    { "role": "instructor", "who": "a silver-haired man in a bow tie with a pointer and a flip chart, who talks like a newsreel" },
+    { "role": "southside", "who": "cast:gang_red, taking notes in a spiral pad" },
+    { "role": "bayfront", "who": "cast:gang_teal, who paid for the deluxe binder" }
+  ],
+  "place": ["park", "bench", "plaza"],
+  "player": [
+    "Enrol, and glare at the instructor",
+    "Grade both students out loud, harshly",
+    "Lead a tamed raptor in for the practical and see who stays",
+    "Flip the chart to Lesson Twelve: Retirement"
+  ],
+  "escalates": "If a raptor joins the practical, both students hide behind the instructor, who glares it down with perfect form; the crews hire him on the spot, and the next class has twenty students and a waiting list.",
+  "beats": [
+    "The instructor flips to Lesson Seven and demonstrates the glare",
+    "The two students glare at each other and crack up",
+    "The player joins, grades or disrupts",
+    "The practical: something has to be menaced",
+    "Certificates, a brawl, or two rivals sharing a bench"
+  ],
+  "tone": ["wholesome", "absurd", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "crowd", "follow_up"],
+  "lines": [
+    "Lesson Seven, gentlemen. The glare. From the eyebrows, never the neck.",
+    "A threat without a please is just a noise.",
+    "Mr. Bayfront, you are glaring like a man who wants a hug.",
+    "Respectfully, I'm going to take your corner. Was that from the eyebrows?",
+    "Lesson Twelve is Retirement. Nobody has ever reached Lesson Twelve."
+  ],
+  "hours": [10, 17]
+}

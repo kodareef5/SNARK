@@ -1,0 +1,37 @@
+{
+  "id": "hustles:base_timeshare",
+  "name": "Your week in the base",
+  "pitch": "A timeshare rep tours a retired couple round a fortified base and sells them one week a year in it, starting Tuesday. Halfway round, the owners of the week before turn up early with C4, because the week they bought was the raid.",
+  "roles": [
+    { "role": "rep", "who": "a smiling rep in a blazer, a binder of fifty-two weeks and a free Stake & Satin mattress for anyone who signs" },
+    { "role": "couple", "who": "a retired couple from out of state, cast:tourist, who came for the free breakfast" },
+    { "role": "raiders", "who": "four of cast:gang_red, owners of week twenty-two, with a paper deed and a satchel of C4" }
+  ],
+  "place": ["parking", "quiet", "storefront"],
+  "player": [
+    "Buy week twenty-one and lock every door",
+    "Show the couple the old scorch marks behind the curtain",
+    "Sign as the couple's lawyer and add a clause about explosives",
+    "Help the raiders carry the C4 and claim the free mattress"
+  ],
+  "escalates": "The raiders blow the wall with the deed held up, and the rep books them in again for next year. If the player owns week twenty-one, the raid is on the player's week, and the rep sells the couple the rubble as a fixer-upper.",
+  "beats": [
+    "The rep walks the couple round, pointing at the turrets",
+    "He opens the binder: fifty-two weeks, fifty-two owners",
+    "The couple test the free mattress while they think it over",
+    "Week twenty-two arrives early, with explosives",
+    "The rep closes the sale, the couple run, or someone signs for the rubble"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "weapon", "carry", "crowd"],
+  "items": ["core:c4"],
+  "lines": [
+    "Fifty-two weeks. Fifty-two families. One wall at a time.",
+    "You're Tuesdays. Tuesdays are lovely. Quieter, after.",
+    "Our deed says access by any door. We brought a door.",
+    "The mattress is yours to keep, ma'am. Usually."
+  ],
+  "hours": [10, 18]
+}

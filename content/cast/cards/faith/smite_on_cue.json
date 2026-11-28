@@ -1,0 +1,35 @@
+{
+  "id": "faith:smite_on_cue",
+  "name": "Smite on cue",
+  "pitch": "A street preacher calls down judgment on anyone who heckles, and on cue a flowerpot falls from the roof beside them. Up there is his nephew, with eleven pots, one bucket and no toilet since noon.",
+  "roles": [
+    { "role": "preacher", "who": "a red-faced man on a milk crate with a laminated sign that says THE ROOF IS WATCHING" },
+    { "role": "nephew", "who": "his grown nephew on the roof, crouched behind a crate of flowerpots and a bucket he has been using" }
+  ],
+  "place": ["corner", "storefront", "rooftop"],
+  "player": [
+    "Heckle him and step aside as the pot falls",
+    "Climb up and pay the nephew to drop one on his uncle",
+    "Stand right beside the preacher when he calls the smite",
+    "Land a pteranodon on the roof"
+  ],
+  "escalates": "Paid, the nephew runs out of pots and empties the bucket instead. The preacher calls it a sign and the corner agrees in the worst way. A pteranodon on the roof sends the nephew off the edge onto the crate, and the preacher calls it the Rapture, going the wrong way.",
+  "beats": [
+    "He preaches at the traffic; nobody listens",
+    "Someone heckles; a pot falls; now they listen",
+    "The player heckles, climbs or bribes",
+    "The last thing to fall is a pot, a bucket or the nephew"
+  ],
+  "tone": ["crude", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "fly"],
+  "items": ["core:ingot"],
+  "lines": [
+    "Mock me, and the heavens answer!",
+    "Heavens! HEAVENS! Dennis!",
+    "Uncle, I'm out of pots. I've got the bucket.",
+    "The Lord provides. Mostly from above."
+  ],
+  "hours": [11, 19]
+}

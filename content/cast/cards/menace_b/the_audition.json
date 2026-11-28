@@ -1,0 +1,98 @@
+{
+  "format": 2,
+  "id": "menace_b:the_audition",
+  "name": "The audition",
+  "pitch": "A shopkeeper the player robbed three times is hiring a bodyguard, and three candidates are auditioning outside her shop at noon. She asks the player, as the expert, to play the robber in every test, and she pays by the hour.",
+  "roles": [
+    { "role": "shopkeeper", "who": "a sharp corner-shop owner, cast:vendor, who has done the sums on being robbed" },
+    { "role": "trainer", "who": "an excellent raptor trainer with a raptor on a short lead, cast:worker, who wants a steady wage and meat for her animal" },
+    { "role": "old_cop", "who": "a retired detective, cast:cop, who wants a chair in the shade and still remembers every face" },
+    { "role": "gang_candidate", "who": "a Southside man who robbed her twice himself, cast:gang_red, offering to stop if she hires him" }
+  ],
+  "place": ["storefront", "sidewalk", "corner"],
+  "player": [
+    "Play the robber honestly and test each of them",
+    "Throw a test for whichever candidate pays you",
+    "Rob the shop for real in the middle of the audition",
+    "Apply for the job yourself",
+    "Tell her who the Southside man is"
+  ],
+  "could_go": "The raptor pins the player on the step in two seconds and the trainer looks hired, until the shopkeeper adds up the meat. The old cop does nothing in his test, then tells her the player's name and the day of each robbery. She hires him, pays the player for the afternoon, and asks them to shop elsewhere.",
+  "beats": [
+    "She sets a stool on the pavement and calls the first name",
+    "The player walks in as the robber, and the candidate reacts",
+    "The raptor drops the player on the step in one move",
+    "The cop asks the player a question nobody else thought of",
+    "The Southside man names his price quietly by the bins",
+    "She chooses, and writes it in the till book"
+  ],
+  "tone": ["comic"],
+  "size": "group",
+  "repeat": "once",
+  "mechanisms": ["competent-npc", "conflicting-objectives", "role-substitution", "hidden-information"],
+  "npc_objectives": [
+    { "role": "shopkeeper", "wants": "the cheapest guard who actually stops the robber" },
+    { "role": "trainer", "wants": "a steady wage and eight pounds of meat a day for her raptor" },
+    { "role": "old_cop", "wants": "a chair in the shade and a reason to be useful again" },
+    { "role": "gang_candidate", "wants": "a wage for doing what he already does, which is not robbing her" }
+  ],
+  "without_player": "She plays the robber herself with a pillowcase on her head. The raptor bites her, the cop spots her shoes, and she hires the cop.",
+  "interruptions": [
+    "A real robber walks in mid-audition and every candidate gets a live test",
+    "The raptor sees a dodo and loses the trainer three points",
+    "A delivery arrives and she has to sign, leaving the till to whoever is nearest"
+  ],
+  "transferable_roles": [
+    "anyone the player really robbed can be the shopkeeper; anyone who was robbed three times will do",
+    "any tamer and tame can be the trainer",
+    "a Bayfront man can be the candidate across town"
+  ],
+  "persistent_effects": [
+    "whoever she hires stands at her door and treats the player the way they learned in the audition",
+    "a hired cop starts a file on the player and shares it with the shops on the street",
+    "if the player was hired, they get a weekly wage, and every robber on the street becomes their problem"
+  ],
+  "natural_variations": [
+    "a tribe auditioning a gatekeeper for its base",
+    "a casino auditioning doormen against a known card counter",
+    "a rancher choosing among three guard tames, with the player as the egg thief",
+    "a beach bar auditioning a lifeguard who must also see off raptors",
+    "a bank training tellers to spot the robber in the queue"
+  ],
+  "failure_conditions": [
+    "the shop is robbed for real and she shuts for the day",
+    "nobody turns up but the Southside man"
+  ],
+  "reusable_mechanics": [
+    "an NPC who hires help because of the player's real harm",
+    "a guard trained against one particular player",
+    "an audition where the player plays a part in an NPC's choice"
+  ],
+  "if_hostile": {
+    "harassed": "She hands the player a pillowcase: if they want to be a robber, they can be one properly, she is paying",
+    "attacked": "All three react at once, which is the best test she could have asked for: the raptor takes the legs, the cop the gun hand, and the Southside man stands in front of the till",
+    "killed": "The cop locks up, the trainer keeps the raptor on the step, and the Southside man minds the till; when she walks back she hires whoever kept it full",
+    "after": "Her guard knows the player for good: checks their hands at the door, and if they rob anywhere on the street, brings the goods back to its owner for her reward"
+  },
+  "worth": [
+    "an afternoon's pay for playing the robber, and a bonus if her pick works out",
+    "the job itself: a weekly wage and a staff discount",
+    "a lesson from the trainer that teaches the player's raptor to pin and hold",
+    "the cop's file: three other robbers on the street, with names and haunts",
+    "the shop's till, if robbed mid-audition, and a new guard who knows the player's face"
+  ],
+  "needs": ["walk", "speech", "emote", "weapon", "memory", "follow_up", "trade", "give"],
+  "new_items": [
+    { "name": "pillowcase mask", "kind": "wearable", "why": "the robber's costume; hides the player from NPCs who remember faces, at the cost of looking like a robber" },
+    { "name": "short lead", "kind": "tame_gear", "why": "how the trainer keeps her raptor at heel; any tame in the city could wear one so it stays put" },
+    { "name": "guard contract", "kind": "document", "why": "the job she offers; a weekly wage with duties, for any card that hires the player" }
+  ],
+  "lines": [
+    "Number one. Rob me, please. Not too fast.",
+    "Three times. I'm not angry. I've done the sums.",
+    "Tuesday, Thursday, last Sunday. Blue hoodie.",
+    "Hire me and I stop. That's the service.",
+    "She eats eight pounds a day. That's the catch."
+  ],
+  "hours": [11, 15]
+}

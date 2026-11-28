@@ -1,0 +1,87 @@
+{
+  "format": 2,
+  "id": "wild_work:the_ferrymans_spino",
+  "name": "The ferryman's spino",
+  "pitch": "A river ferryman rings a bell and throws fish to the spino on every crossing, so it swims beside his boat like an escort and goes for every other boat. The fishermen pay him to fish in his wake, and the new ferrywoman has worked out it follows the bell.",
+  "roles": [
+    { "role": "ferryman", "who": "an old ferryman in a jon boat, cast:worker, with a fish bucket and a brass bell he rings before he throws" },
+    { "role": "ferrywoman", "who": "a new ferrywoman with a quiet lagoon boat, cast:worker, who has timed his crossings for a month" },
+    { "role": "fisher", "who": "a river fisherman, cast:worker, who pays the ferryman a cut of his catch to fish behind him" }
+  ],
+  "place": ["river", "wilds", "quiet"],
+  "player": [
+    "Pay the ferryman and cross safely",
+    "Buy or steal the bell",
+    "Help the ferrywoman ring a bell of her own",
+    "Throw the spino better fish than either of them",
+    "Hire one of them to take you to the far bank, where the uncut trees are"
+  ],
+  "could_go": "The ferrywoman rings a bell of her own and the spino turns toward her. He rings louder and throws two fish. The spino settles midstream between two bells, eating from both, and the fisherman quietly stops paying anyone.",
+  "beats": [
+    "A bell rings and a sail rises out of the water behind the ferry",
+    "Fish go over the side, and the spino glides alongside",
+    "The fisherman pays his cut and rows into the wake",
+    "The ferrywoman pushes off with no bell, and the spino turns her way",
+    "A second bell rings, from her boat"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["learned-behavior", "competing-services", "economic-exploitation", "competent-npc"],
+  "npc_objectives": [
+    { "role": "ferryman", "wants": "to stay the only safe way across the river" },
+    { "role": "ferrywoman", "wants": "the spino's loyalty, or at least its attention" },
+    { "role": "fisher", "wants": "safe water at the lowest cut" }
+  ],
+  "without_player": "The ferrywoman buys the old man's spare bell from his nephew. By the next week two boats are feeding one spino, it is getting very large, and both ferries have raised their fares.",
+  "interruptions": [
+    "A second spino comes upriver, one that has never heard a bell, and both ferries stay on the bank",
+    "A tourist's jet ski crosses with no bell and no fish, and everyone on the river watches"
+  ],
+  "transferable_roles": [
+    "any vendor whose stall a creature has learned to visit",
+    "a harbour pilot with a carbonemys that clears the channel for him"
+  ],
+  "persistent_effects": [
+    "whoever holds a bell can cross that river safely from then on",
+    "a spino fed by two boats grows, and the river gets more dangerous for anyone with no bell",
+    "the fishermen pay whoever proves the safer wake"
+  ],
+  "natural_variations": [
+    "a park keeper whose whistle means lunch to a raptor pack, and a rival keeper",
+    "a road crew whose generator hum means scraps to a rex",
+    "an ice cream van whose tune calls every dodo in the district",
+    "a miner whose pick rhythm a trike has learned means salt"
+  ],
+  "failure_conditions": ["the spino is killed or tamed", "the ferryman runs out of fish"],
+  "reusable_mechanics": [
+    "a wild creature trained by habit into someone's escort",
+    "a signal that anyone can copy, and whoever rings it gets the creature",
+    "protection sold by the only person the danger likes"
+  ],
+  "if_hostile": {
+    "harassed": "He rings the bell twice, which means something else to the spino: it comes up on the side of the boat the player is standing on",
+    "attacked": "He goes over the far side, and the spino is between him and the player before he reaches the water",
+    "killed": "The bell sinks with him; for an hour the spino goes for every boat on the river looking for its fish, the player's first",
+    "after": "No fisherman will sell the player fish, and the spino surfaces whenever the player's boat is on that river, for days"
+  },
+  "worth": [
+    "the ferry bell: ring it on that river and the spino comes for fish, not for you",
+    "passage to the far bank, where the trees are uncut and the rocks unmined",
+    "a share of the fisherman's catch, and silica pearls from the riverbed while the spino escorts you",
+    "the spino itself, if the player can feed it more than both of them"
+  ],
+  "needs": ["walk", "speech", "sail", "trade", "give", "prey", "memory"],
+  "items": ["core:meat", "core:silica_pearls"],
+  "new_items": [
+    { "name": "ferry bell", "kind": "tool", "why": "a bell a creature has learned means food; whoever rings it can call or calm a trained creature" },
+    { "name": "fish bucket", "kind": "tame_gear", "why": "bait in bulk for feeding a wild creature into an escort, a decoy or a tame" }
+  ],
+  "lines": [
+    "Bell, then fish. Never fish, then bell. She hates that.",
+    "Ten percent and you stay in my wake.",
+    "It's not your spino. It's the bell's spino.",
+    "Sit in the middle and keep your hands in."
+  ],
+  "hours": [6, 20]
+}

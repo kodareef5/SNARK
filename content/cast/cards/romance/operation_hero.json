@@ -1,0 +1,39 @@
+{
+  "id": "romance:operation_hero",
+  "name": "Operation Hero",
+  "pitch": "A wingman pays an out-of-work actor in jerky to fake-mug his shy friend's date, so the friend can save her. She is an off-duty cop and fires her taser, the wingman dives in front of it to save his plan, and the two argue on the pavement while the mugger walks off with her bag.",
+  "roles": [
+    { "role": "wingman", "who": "a loud man in a borrowed blazer, cast:pedestrian, with the plan drawn on a napkin" },
+    { "role": "friend", "who": "his shy friend, cast:worker, who had his own plan: to tell her the truth over dessert" },
+    { "role": "date", "who": "an off-duty officer in a cocktail dress, cast:cop, a taser in her clutch" },
+    { "role": "mugger", "who": "an actor in a balaclava with the price tag still on, paid to the end of the block" }
+  ],
+  "place": ["sidewalk", "corner", "storefront"],
+  "player": [
+    "Take the actor's place and do the mugging yourself",
+    "Warn her before it starts, and watch the wingman's face",
+    "Steal the bag for real while everyone is on the ground",
+    "Ride a wild raptor through, so the friend has something real to save her from"
+  ],
+  "escalates": "If the player steals the bag for real, the shy friend chases the player across the city and actually gets it back. She arrests him for the staging and gives him her number in the same breath, a patrol car takes the wingman away still twitching, and the actor asks the player for the rest of his jerky.",
+  "beats": [
+    "Dinner on the sidewalk; the wingman signals from a doorway",
+    "The mugger lunges; the friend freezes",
+    "Taser out, wingman in the way, both on the ground",
+    "The friend confesses, gives chase, or does nothing at all",
+    "Backup arrives and arrests whoever is still lying down"
+  ],
+  "tone": ["comic", "absurd", "obnoxious"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "weapon", "shoot", "carry", "follow", "ride", "drive"],
+  "items": ["core:jerky", "core:dart_shock"],
+  "lines": [
+    "Step four: she swoons. It's on the napkin.",
+    "Don't tase him! He's on the napkin!",
+    "Police! Drop the... does that balaclava have a price tag on it?",
+    "I'm only paid to the end of the block.",
+    "Honestly? I set this up. Do you still want dessert?"
+  ],
+  "hours": [20, 1]
+}

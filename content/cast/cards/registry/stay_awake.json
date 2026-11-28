@@ -1,0 +1,96 @@
+{
+  "format": 2,
+  "id": "registry:stay_awake",
+  "name": "Stay awake",
+  "pitch": "A repo man may take a financed trike only while its owner sleeps, because an awake owner's trike will not let him near. The owner has been awake for forty hours on a bench beside it, and the coffee cart between them sells to both.",
+  "roles": [
+    { "role": "repo", "who": "a patient repo man with a paperback and a folding chair, who knows to the hour how long people last" },
+    { "role": "debtor", "who": "a landscaper three payments behind, cast:worker, whose trike has a job at nine that would pay the arrears" },
+    { "role": "vendor", "who": "a coffee cart owner, cast:vendor, who sells espresso to the debtor and decaf for the debtor's cup to the repo man" },
+    { "role": "trike", "who": "the financed trike, dozing, which wakes the moment a stranger touches its saddle" }
+  ],
+  "place": ["bench", "parking", "cart", "quiet"],
+  "player": [
+    "Keep him awake till nine: talk, play cards, shout at him",
+    "Sell the repo man narcoberries for the debtor's coffee",
+    "Pay the arrears and take a share of the trike's work",
+    "Drive the debtor and the trike to the job site early",
+    "Tell the debtor which cup is decaf, for a price"
+  ],
+  "could_go": "The player plays cards with the debtor till dawn and loses on purpose to keep him interested. At nine the trike goes to work, the cheque clears, and the repo man folds his chair and asks the player to sit up with his next client too, on his side.",
+  "beats": [
+    "The debtor's head drops and he slaps his own face",
+    "The repo man turns a page and glances at his watch",
+    "The vendor hands the debtor a cup and the repo man a receipt",
+    "The trike opens one eye at every footstep",
+    "Nine o'clock comes, or sleep does"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["literal-rule", "conflicting-objectives", "timing-dependency", "economic-exploitation", "competent-npc"],
+  "npc_objectives": [
+    { "role": "repo", "wants": "the trike before nine, when the loan goes to a collections firm and he gets nothing" },
+    { "role": "debtor", "wants": "to stay awake till nine, when the trike's job pays the debt" },
+    { "role": "vendor", "wants": "both of them at her cart all night" },
+    { "role": "trike", "wants": "to sleep next to its owner" }
+  ],
+  "without_player": "He nods off at six for four minutes. The repo man stands, walks to the trike, and stops: the trike is awake and he is not its owner. He sits down again and makes a note to come earlier next time. At nine the job pays.",
+  "interruptions": [
+    "A Stake & Satin billboard lights up across the road, Sleep through the auction, and the debtor stares at it and laughs too long",
+    "A wild dodo wanders into the trike's space and the trike wakes the whole street",
+    "The vendor runs out of espresso at five and starts charging for conversation"
+  ],
+  "transferable_roles": [
+    "any financed tame can be the trike: a parasaur on a farm loan, a boat on a marina loan",
+    "a bailiff with a court order can be the repo man",
+    "a hot dog vendor or a bar can take the cart's place"
+  ],
+  "persistent_effects": [
+    "the repo man knows the player, and offers work or a warning depending on whose side they took",
+    "the debtor's trike recognises the player and lets them ride it on his jobs",
+    "the vendor sells the player her strongest espresso, the one she keeps under the counter"
+  ],
+  "natural_variations": [
+    "a bailiff who may take furniture only while the door is open, and a tenant who has not opened it in a week",
+    "a raider crew allowed into a tribe's base by treaty only while its leader sleeps",
+    "a night porter who can evict a guest only when the guest leaves the room",
+    "a vet who may take a tame for unpaid bills only if the owner lets go of the lead"
+  ],
+  "failure_conditions": [
+    "the debtor falls asleep long enough for the trike to drift off too",
+    "the repo man is called to a bigger file across town"
+  ],
+  "reusable_mechanics": [
+    "an NPC whose tame defends them only while they are awake",
+    "two people waiting each other out against the same deadline",
+    "a vendor who sells to both sides of a wait",
+    "a repo man who can be worked for or against"
+  ],
+  "if_hostile": {
+    "harassed": "The debtor is delighted: anything that keeps him awake. He begs the player to shout at him again, and tips them",
+    "attacked": "The trike, half asleep, decides the player is the threat to its owner and sits on them",
+    "killed": "The trike stands over the body and lets nobody near. The repo man sighs: dead is not asleep, the contract is very clear, and now he must wait for the respawn",
+    "after": "The debtor respawns knowing who did it; for a week his trike charges the player on sight anywhere in the district, and he tells every landscaper he works with"
+  },
+  "worth": [
+    "the debtor's thanks: half the landscaping job's pay, or rides on the trike",
+    "the repo man's file of three other financed tames in the district, as map pins, for a finder's fee",
+    "the vendor's under-the-counter espresso, which keeps a player sharp through a long night",
+    "a repo order the repo man drops, which the right NPC would pay to see vanish"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "drive", "ride", "memory", "follow_up"],
+  "items": ["core:narcoberry", "core:stimberry", "core:stimulant"],
+  "new_items": [
+    { "name": "repo order", "kind": "document", "why": "a paper that names one tame or vehicle to seize; it can be served, forged, stolen or burned, and any debt card can use it" },
+    { "name": "night espresso", "kind": "consumable", "why": "the vendor's strongest cup; holds off drowsiness and sharpens aim for a while, handy for night raids and watches" }
+  ],
+  "lines": [
+    "Forty-one hours. Most go at thirty-eight. You're doing great.",
+    "Is this decaf? Why does it taste like a lie?",
+    "Take your time. I'm paid by the trike, not the hour.",
+    "Two more cups and I'll see colours. Make it three.",
+    "Don't touch her saddle, pal. She's a light sleeper. I'm not."
+  ],
+  "hours": [22, 9]
+}

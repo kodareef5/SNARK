@@ -1,0 +1,35 @@
+{
+  "id": "harbour:kill_cord",
+  "name": "The kill cord",
+  "pitch": "A jet ski instructor whose lanyard says CERTIFIED in his own handwriting gives two bridesmaids a lesson, mostly with his hips. He falls off at the first wave, the kill cord is tied to his ankle, and the ski does not stop: it tows him round the marina.",
+  "roles": [
+    { "role": "instructor", "who": "a bronzed man in a neon rash vest and very small shorts, cast:beachgoer, who says trust the ski" },
+    { "role": "students", "who": "two bridesmaids on a hen weekend, cast:tourist, one filming him and one flirting with him" }
+  ],
+  "place": ["marina", "beach", "busy"],
+  "player": [
+    "Offer the bridesmaids a better lesson on your own jet ski",
+    "Jump on the runaway ski and ride it with him still dragging behind",
+    "Throw him a canteen instead of the ring buoy",
+    "Swim a tamed spino past him and watch him stop pretending"
+  ],
+  "escalates": "Ridden with him still tied on, the ski pulls him up onto his heels and he waterskis behind it, waving as if he planned it. The bridesmaids book the whole hen party for tomorrow, and he has to do it again with eleven.",
+  "beats": [
+    "He shows the stance on the dock, mostly hips",
+    "He climbs on, opens the throttle and falls off at the first wave",
+    "The ski tows him round the marina by the ankle",
+    "The bridesmaids film him, fish him out, or leave with the player"
+  ],
+  "tone": ["racy", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "sail", "ride", "give", "follow_up"],
+  "items": ["core:canteen"],
+  "lines": [
+    "Rule one: the ski can smell fear. Rule two: don't be afraid.",
+    "It's a kill cord, ladies. It kills the engine. Should. Usually.",
+    "I'm fine! This is the advanced lesson!",
+    "Is he waterskiing or drowning? Both. He's certified."
+  ],
+  "hours": [10, 18]
+}

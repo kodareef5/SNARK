@@ -1,0 +1,94 @@
+{
+  "format": 2,
+  "id": "registry:impound_school",
+  "name": "Cheaper than lessons",
+  "pitch": "The tame impound's keeper is the best trainer in the city, and owners have worked out that a tow costs less than her classes, so they park unruly tames on yellow lines on purpose. She has noticed, and this week every tame she releases has learned one more trick: walking back to her lot by itself at nine.",
+  "roles": [
+    { "role": "keeper", "who": "the impound keeper, a calm woman in overalls on a fixed salary, who can settle a rex with her voice" },
+    { "role": "warden", "who": "a sharp parking warden, cast:cop, whose boss raised his quota because he keeps beating it" },
+    { "role": "owner", "who": "a woman whose trike was towed for the third time this week, cast:pedestrian, and is now very well behaved" },
+    { "role": "trike", "who": "the owner's trike, which now sits on command, heels, and leaves home at nine sharp" }
+  ],
+  "place": ["parking", "road", "storefront"],
+  "player": [
+    "Get your own tame towed for a free lesson",
+    "Tell the warden why his quota is so easy",
+    "Help the owner untrain the walk to the lot",
+    "Work for the keeper as a handler, for lessons in place of pay",
+    "Open a rival tow-and-train business round the corner"
+  ],
+  "could_go": "The player asks the keeper what she wants. She wants her lot empty by five. The player brokers a deal with the warden: owners pay the keeper for proper lessons, the warden tows only real offenders, and his boss lowers the quota when the numbers fall.",
+  "beats": [
+    "A trike plods down the road at nine and lies down in the lot",
+    "Its owner runs after it, waving a release slip and her purse",
+    "The warden watches from his scooter and writes something down",
+    "The keeper releases the trike, with one more click than usual",
+    "Someone makes a deal, or the trike comes back tomorrow"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["learned-behavior", "competent-npc", "economic-exploitation", "institutional-conflict"],
+  "npc_objectives": [
+    { "role": "keeper", "wants": "a lot that empties by five, and to be paid properly for teaching" },
+    { "role": "warden", "wants": "a quota that means something, so his boss stops raising it" },
+    { "role": "owner", "wants": "a trained trike without paying for lessons" },
+    { "role": "trike", "wants": "the keeper's treats, which are better than home's" }
+  ],
+  "without_player": "The owner pays a release fee every morning for a week, then gives in and books the keeper's classes. Her trike stops walking to the lot. Three other owners hear what happened and their tames start parking legally.",
+  "interruptions": [
+    "A rex on a bus lane needs towing and every tow truck in the district is full of trained trikes",
+    "A car alarm goes off across the road and every tame in the lot sits at once, while the owners' own tames at home do nothing",
+    "A gang scout leans on the fence and counts how many well-trained tames are inside"
+  ],
+  "transferable_roles": [
+    "a vet's waiting room can stand for the impound",
+    "any tame owner with an unruly animal can be the owner",
+    "a towing firm's owner can replace the warden, with a contract to protect"
+  ],
+  "persistent_effects": [
+    "tames the keeper trained behave better on that street from then on",
+    "the warden remembers whether the player helped him or used him",
+    "tames released with her extra click walk to the lot at nine until someone untrains it"
+  ],
+  "natural_variations": [
+    "a jail whose meals are better than the shelter's, so men get arrested on purpose before winter",
+    "a hospital that fixes tames free if the owner is admitted too",
+    "a lost-and-found that cleans and repairs what it holds, so people lose things on purpose",
+    "a detention class at a dodo racing school that turns out faster birds than the lessons"
+  ],
+  "failure_conditions": [
+    "the lot is full and the keeper stops taking tows",
+    "the warden is moved to another district"
+  ],
+  "reusable_mechanics": [
+    "a penalty that is cheaper than the service it gives, so people seek it",
+    "a trainer whose lessons stick to tames in ways owners did not ask for",
+    "an NPC quota that rises when it is met"
+  ],
+  "if_hostile": {
+    "harassed": "She uses her settling voice on the player: low, slow, no eye contact. Every tame nearby lies down, the player's own included, for a long minute",
+    "attacked": "One whistle and every trained tame in the lot comes to the fence, sits in a row and stares; she does not need them to do more",
+    "killed": "With nobody at the lot the tames walk home on their own, very well trained, and the warden finds his streets quieter than ever",
+    "after": "Her deputy is not as good, and owners whose tames come back unruly put a small bounty on the player for costing them their lessons"
+  },
+  "worth": [
+    "a lesson that teaches the player's tame one trick from the keeper",
+    "a handler's job at the lot, paid in lessons or a discount on release fees",
+    "a release slip, which gets one tame out of the lot without a fee",
+    "information: the lot's register shows which NPC owners have well-trained tames to sell"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "follow", "talk", "trade", "give", "memory", "follow_up"],
+  "new_items": [
+    { "name": "release slip", "kind": "document", "why": "gets one tame or vehicle out of an impound; earned, bought, stolen or forged, and every impound card can use it" },
+    { "name": "trick lesson", "kind": "tame_gear", "why": "a training halter worn for a day that teaches a tame one command, such as sit, heel or stay; trainers sell and give them" }
+  ],
+  "lines": [
+    "Third time this week, Mrs Okafor. She's doing beautifully.",
+    "Forty tows by noon. Nobody parks that badly. Nobody.",
+    "Nine o'clock. Every day. She just gets up and goes.",
+    "Lessons are eighty. The tow is thirty-five. I can count too.",
+    "Easy now. Easy. Good. Nobody needs to shout."
+  ],
+  "hours": [8, 17]
+}

@@ -1,0 +1,36 @@
+{
+  "id": "faith:timetable_prophet",
+  "name": "The prophet with a schedule",
+  "pitch": "A prophet at a bus stop foretells to the minute when a great beast with glowing eyes will come and swallow the faithful, and it always does. His holy book is a Rim Fare timetable, and the last stop on it really is The End.",
+  "roles": [
+    { "role": "prophet", "who": "a bearded man with a wristwatch on each arm and a book in a plastic sleeve, cast:pedestrian" },
+    { "role": "faithful", "who": "three commuters, cast:worker, who only want the bus and have started to believe" },
+    { "role": "driver", "who": "the bus driver, who waves at the prophet every day" }
+  ],
+  "place": ["queue", "corner", "road"],
+  "player": [
+    "Steal his book and read the timetable aloud",
+    "Block the road with a trike so the prophecy fails",
+    "Drive the bus up early and steal his miracle",
+    "Ride the bus with him to the last stop"
+  ],
+  "escalates": "A late bus turns the commuters on him, and he names the player the false beast. A bus driven up early wins the player the faithful, who board and ask where the player is taking them. Ridden to the end, the bus stops at the edge of the map and the prophet steps off, satisfied.",
+  "beats": [
+    "He checks both watches and calls the hour",
+    "The commuters wait, half listening",
+    "The bus comes, comes early, or never comes",
+    "He is proved, disproved, or taken to The End"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "drive", "queue", "emote", "speech", "carry", "ride"],
+  "lines": [
+    "At 2:40 a beast shall come, and its doors shall open.",
+    "Lo, it kneels. Lo, it says NOT IN SERVICE.",
+    "Sir, this is a bus timetable.",
+    "It is a timetable. It is also the truth.",
+    "The end is a scheduled stop."
+  ],
+  "hours": [6, 22]
+}

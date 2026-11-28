@@ -1,0 +1,38 @@
+{
+  "id": "quarry:trike_signed",
+  "name": "The trike signed the card",
+  "pitch": "The quarry crew is on strike, so the owner brings in his tame trikes to dig. The rules say only members may swing a pick, so the shop steward signs the trikes up, and now the trikes are on strike too.",
+  "roles": [
+    { "role": "steward", "who": "the shop steward, cast:worker, with a megaphone and a stack of union cards" },
+    { "role": "owner", "who": "the quarry owner in a white suit, riding a tame trike, cast:pedestrian" },
+    { "role": "strikers", "who": "five miners on the picket line, cast:worker, sharing one thermos" },
+    { "role": "trikes", "who": "three tame trikes in hard hats" }
+  ],
+  "place": ["construction", "road", "wilds"],
+  "player": [
+    "Cross the picket line on your own tame",
+    "Bring the strikers jerky and stimberries",
+    "Tame one of the owner's trikes away from him",
+    "Sign your own dinosaur up and demand its back pay"
+  ],
+  "escalates": "The trikes sit down across the road and block the trucks. The owner tries to drive round them and a trike shoves his truck into the pit. The police come to break the strike, and the steward hands each officer a card.",
+  "beats": [
+    "Pickets march at the gate with signs",
+    "The owner rides in with his trikes and points at the rock",
+    "The steward reads rule nine and signs a trike up with a hoofprint",
+    "The trikes stop digging and sit on the road",
+    "The owner gives in, the quarry closes, or the police join"
+  ],
+  "tone": ["political", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "ride", "drive", "crowd"],
+  "items": ["core:jerky", "core:stimberry", "core:pick"],
+  "lines": [
+    "Rule nine. Only members swing a pick. Sign here, big fella.",
+    "It's a dinosaur! It can't join a union!",
+    "Hoofprint counts. I had it witnessed.",
+    "Solidarity, brother. Mind his tail."
+  ],
+  "hours": [6, 16]
+}

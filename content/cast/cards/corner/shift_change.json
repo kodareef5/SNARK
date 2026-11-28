@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "corner:shift_change",
+  "name": "Shift change",
+  "pitch": "Southside holds the corner till two and Bayfront from two, by an old deal that saves both from paying for a war. At two the Bayfront lookout has not come, and the Southside lookout cannot leave without handing the corner to nobody, or to whoever is standing on it.",
+  "roles": [
+    { "role": "red", "who": "a Southside lookout who has worked this corner for years and wants his lunch, cast:gang_red" },
+    { "role": "teal", "who": "the Bayfront lookout, stuck on a bus behind a trike, cast:gang_teal" },
+    { "role": "vendor", "who": "the corner's taco vendor, who pays both gangs and keeps the timetable taped to her cart, cast:vendor" }
+  ],
+  "place": ["corner", "sidewalk", "cart"],
+  "player": [
+    "Stand the corner for Southside for an hour, for pay",
+    "Fetch the Bayfront lookout off his bus",
+    "Claim the corner yourself in the empty hour",
+    "Sell the vendor's timetable to a third crew",
+    "Bring the Southside lookout his lunch so he can stay"
+  ],
+  "could_go": "At ten past, the Southside lookout pays the player twenty to stand there and say nothing. The Bayfront lookout arrives, finds a stranger holding the corner perfectly, and pays twenty more to do it whenever he is late.",
+  "beats": [
+    "The Southside lookout checks the time twice",
+    "Two o'clock passes with no Bayfront",
+    "He phones and hears a bus horn on the line",
+    "He looks round for someone to hold the corner",
+    "Someone holds it, the handover happens, or nobody comes"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "often",
+  "mechanisms": ["social-obligation", "timing-dependency", "institutional-conflict", "role-substitution", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "red", "wants": "his lunch, without being the man who broke the deal" },
+    { "role": "teal", "wants": "to arrive before anyone can say he was late" },
+    { "role": "vendor", "wants": "the deal kept, since a war on her corner costs her both gangs' customers" }
+  ],
+  "without_player": "The vendor lets the Southside lookout eat behind her cart, which is still technically the corner, and at half past Bayfront arrives with an apology taco.",
+  "interruptions": [
+    "A rex walks through, and both gangs' rules say leave: the corner is empty for five minutes and nobody is to blame",
+    "A man from a third crew stops for a taco and eats it on the corner, very slowly",
+    "A beat cop stops to chat with the vendor, and nobody can hand over in front of him"
+  ],
+  "transferable_roles": [
+    "any two rivals sharing a space: tribes at a waterhole, taxi firms at a rank, tour companies at a landmark",
+    "the vendor can be a newsagent, a priest or a bus driver on a layover"
+  ],
+  "persistent_effects": [
+    "the timetable on the cart gains a line with the player's name: relief, paid by both",
+    "if the deal broke, the corner changes hands and the vendor's prices rise to cover protection",
+    "the late Bayfront lookout owes the player for the lift and turns up later as a friend on the waterfront"
+  ],
+  "natural_variations": [
+    "two shifts of a tribe's wall watch, and a late second shift",
+    "two hunters who share a rex's feeding ground by day and by night",
+    "two lifeguards with one chair",
+    "two pastors who share a church on alternate hours",
+    "two tow firms with alternate hours on one motorway"
+  ],
+  "failure_conditions": [
+    "the handover happens on time",
+    "a fight starts and the vendor wheels her cart away"
+  ],
+  "reusable_mechanics": [
+    "a space shared by timetable, with an empty hour anyone can fill",
+    "a third party paid to keep rivals at peace",
+    "a stand-in who inherits a role by where they stand"
+  ],
+  "if_hostile": {
+    "harassed": "For once both lookouts agree: they stop talking to each other and both stare at the player",
+    "attacked": "The lookout fights well and the vendor swings a pan; he phones Bayfront, not Southside, because under the deal a stranger on the corner is everybody's problem",
+    "killed": "Bayfront arrives to a body at handover and must decide whether Southside broke the deal; the vendor tells them it was the player, which saves the peace",
+    "after": "Both gangs tape the player's description to the timetable; for a week, on any corner either holds, the player pays a toll or is run off"
+  },
+  "worth": [
+    "pay from either lookout for holding the corner",
+    "the vendor's timetables for other corners: when each one is empty",
+    "a favour from Southside: a day of safe passage on their streets",
+    "the Bayfront lookout as a friend with a boat on the waterfront"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "give", "trade", "memory", "follow_up"],
+  "new_items": [
+    { "name": "corner timetable", "kind": "document", "why": "shows which gang holds which corner and when; for the player, a map of safe hours and empty ones" }
+  ],
+  "lines": [
+    "It's ten past. Ten past is a war.",
+    "I'm on the corner. I'm eating. Both are true.",
+    "Stand here. Do nothing. You're very good at it.",
+    "Bus was stuck behind a trike. It was a big trike."
+  ],
+  "hours": [13, 16]
+}

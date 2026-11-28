@@ -1,0 +1,96 @@
+{
+  "format": 2,
+  "id": "harbour:best_wheelman",
+  "name": "The best wheelman in Miami",
+  "pitch": "A fixer books a crew for a night egg handoff across the harbour, from an agency that sends the best of each trade. Her wheelman is the best getaway driver in Miami, has never driven a boat, and keeps stamping for a brake that isn't there.",
+  "roles": [
+    { "role": "fixer", "who": "a calm woman in a windbreaker with a phone full of contacts, who has planned this for a month" },
+    { "role": "wheelman", "who": "a slick driver in leather gloves, cast:gang_teal, brilliant on land and too proud to say what he can't do" },
+    { "role": "courier", "who": "a nervous smuggler hugging a cooler marked BAIT, full of raptor eggs due to hatch tomorrow" },
+    { "role": "cop", "who": "cast:cop on a harbour police boat, patient, who has watched this fixer for weeks and wants the buyer, not the crew" }
+  ],
+  "place": ["marina", "quiet"],
+  "player": [
+    "Ask the fixer for the wheelman's seat and drive the boat for a cut",
+    "Teach the wheelman to steer before the handoff",
+    "Sell the fixer's plan to the cop",
+    "Swap the eggs for a cooler of spoiled meat",
+    "Steal the cooler and hatch whatever is inside"
+  ],
+  "could_go": "The wheelman admits he can't drive the boat; the player takes the wheel, the cop lets the boat pass to follow it to the buyer, and the fixer saves the player's number for next time.",
+  "beats": [
+    "The wheelman flexes his gloves and boasts",
+    "He starts the boat and drives it straight into the dock",
+    "The fixer checks her watch and looks around for a replacement",
+    "Out on the water, the police boat's light passes over and keeps going",
+    "The handoff, the swap, or a cooler that starts to chirp"
+  ],
+  "tone": ["comic", "obnoxious"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["role-substitution", "competent-npc", "conflicting-objectives", "hidden-information", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "fixer", "wants": "a clean handoff tonight with the crew she paid for, or whoever can do the job" },
+    { "role": "wheelman", "wants": "his fee and his reputation, without admitting he has never driven a boat" },
+    { "role": "courier", "wants": "the eggs delivered warm, before they hatch" },
+    { "role": "cop", "wants": "the buyer at the end of the line, so she lets the small fish swim" }
+  ],
+  "without_player": "The wheelman gets the boat out in bumps and lurches, the cop follows at a distance, and the handoff happens an hour late at the wrong yacht.",
+  "interruptions": [
+    "A spino surfaces in the channel and everyone, the cop included, cuts their engines",
+    "A party boat drifts across the route and the wheelman tries to overtake it on the left"
+  ],
+  "transferable_roles": [
+    "a sea captain hired to drive a getaway car",
+    "a helicopter pilot booked for a bike job",
+    "a safe-cracker sent to open a combination padlock",
+    "a raptor trainer hired to handle a cooler of trilobites"
+  ],
+  "persistent_effects": [
+    "the fixer remembers who did the job well and offers the player crew jobs later",
+    "the cop has a new informant, or a new suspect",
+    "stolen eggs hatch and the chicks imprint on whoever is holding the cooler"
+  ],
+  "natural_variations": [
+    "the agency sends a lookout who is a birdwatcher, with superb eyes for the wrong things",
+    "the muscle gets seasick and the courier has to do the threatening",
+    "the agency sends the right crew, and the job is the wrong one",
+    "the wheelman is great at boats and has to drive the getaway car on land"
+  ],
+  "failure_conditions": [
+    "the eggs hatch before the handoff",
+    "the buyer leaves",
+    "the boat sinks at the dock"
+  ],
+  "reusable_mechanics": [
+    "a crew agency that books NPC specialists, some sent to the wrong kind of job",
+    "a fixer who keeps a list of good and bad hires, the player among them",
+    "a cop who lets a crime run to catch someone bigger"
+  ],
+  "if_hostile": {
+    "harassed": "The fixer offers the player a seat on the crew, because a nuisance is cheaper to hire than to fight",
+    "attacked": "The wheelman bolts for his car and gets away in it brilliantly; the courier puts the cooler between himself and the shooting",
+    "killed": "The fixer posts the empty seat on her board: WANTED, WHEELMAN, SEA, NOT the player's name",
+    "after": "The buyer, short of eggs, sends someone to find the player within a day or two"
+  },
+  "worth": [
+    "a driver's cut of the handoff money",
+    "raptor eggs, a real tame for whoever keeps them warm",
+    "the fixer's crew card: a standing offer of night jobs",
+    "a favour from the cop for the right tip"
+  ],
+  "needs": ["walk", "drive", "sail", "emote", "speech", "trade", "carry", "follow", "memory", "follow_up"],
+  "items": ["core:raptor_egg", "core:spoiled_meat", "core:flashlight"],
+  "new_items": [
+    { "name": "egg cooler", "kind": "tool", "why": "keeps eggs at the right warmth while they travel; what the courier hugs, and what every player moving eggs wants" },
+    { "name": "crew card", "kind": "document", "why": "a fixer's contact card that brings job offers later; this card's reward and the hook for crew jobs across the game" }
+  ],
+  "lines": [
+    "I could drive a getaway through a car wash. Blindfolded.",
+    "Where's the brake? Who builds a car without a brake?",
+    "I asked for the best driver. I should have said what he'd be driving.",
+    "It's bait. It's bait that's warm.",
+    "Not tonight. I want the boat it meets."
+  ],
+  "hours": [22, 4]
+}

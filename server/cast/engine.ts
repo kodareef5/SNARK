@@ -147,6 +147,8 @@ export class Cast {
   stage: Stage | null = null;
   /** What an admin chose of who plays what (server/admin/cast.ts). */
   casting: Casting = { looks: {}, roles: {} };
+  /** An admin's verdict on each scene auditioned (the console's cast rate): it scales how often the scene plays. */
+  ratings: Record<string, Rating> = {};
   /** A named person's name in the people store by its id, or null where the store holds none (the host's). */
   personName: (id: number) => string | null = () => null;
   /** Trouble about the map: where, and the tick it is over. */
@@ -489,6 +491,7 @@ export class Cast {
     const m = near ? this.survivors.memory(near.player) : null;
     const mixes = this.cat.mixes ?? [];
     const usable = (sc: Scene, mixed: boolean): boolean => {
+      if (this.rated(sc) === 0 || this.toneOff(sc)) return false;
       if (sc.weight <= 0 || sc.placeholder || !sc.needs.every((n) => this.can.has(n)) || least(sc) > most) return false;
       // A mix's hours stand for its scenes' own.
       if (!mixed && !inHours(sc.hours, hour)) return false;
@@ -511,11 +514,11 @@ export class Cast {
       const options: [Scene, number, Record<string, string> | undefined][] = [];
       for (const e of mix?.scenes ?? []) {
         const sc = this.scenes.get(e.scene);
-        if (sc && usable(sc, true) && this.suits(sc, at, region)) options.push([sc, e.w * fit(sc), e.choices]);
+        if (sc && usable(sc, true) && this.suits(sc, at, region)) options.push([sc, e.w * fit(sc) * this.rated(sc), e.choices]);
       }
       // A mix with nothing it can play here (a road's, with no driving) leaves the spot to every scene.
       const mixed = options.length > 0;
-      if (!mixed) for (const sc of this.scenes.values()) if (usable(sc, false) && this.suits(sc, at, region)) options.push([sc, sc.weight * fit(sc), undefined]);
+      if (!mixed) for (const sc of this.scenes.values()) if (usable(sc, false) && this.suits(sc, at, region)) options.push([sc, sc.weight * fit(sc) * this.rated(sc), undefined]);
       if (!options.length) {
         failed.add(kind);
         continue;
@@ -532,6 +535,17 @@ export class Cast {
       return story;
     }
     return null;
+  }
+
+  /** How a judged scene's weight is scaled: cut never plays, keep as written, funny three times as often. */
+  rated(sc: Scene): number {
+    const v = this.ratings[sc.id]?.verdict;
+    return v === "cut" ? 0 : v === "funny" ? 3 : 1;
+  }
+
+  /** Whether a scene has a kind of humour this world switched off. */
+  toneOff(sc: Scene): boolean {
+    return !!sc.tone?.some((t) => this.settings.tonesOff.includes(t));
   }
 
   /** Whether a scene plays at a spot: one of its place's tags (but quiet and busy, which only say when) is the spot's,
@@ -1086,6 +1100,7 @@ export class Cast {
       next: this.nextStory,
       casting: this.casting,
       levels: [...this.density.set.entries()],
+      ratings: this.ratings,
     };
     return JSON.stringify(data);
   }
@@ -1116,6 +1131,7 @@ export class Cast {
     this.nextStory = Math.max(this.nextStory, data.next);
     this.casting = castingOf(data.casting);
     const regions = this.spots.cols * this.spots.rows;
+    this.ratings = ratingsOf(data.ratings);
     for (const [i, level] of Array.isArray(data.levels) ? data.levels : []) if (Number.isInteger(i) && i >= 0 && i < regions && Number.isInteger(level) && level >= 0 && level <= 4) this.density.set.set(i, level);
   }
 
@@ -1141,6 +1157,25 @@ export interface CastSave {
   casting: Casting;
   /** An admin's level for each region it set, by region index. */
   levels?: [number, number][];
+  ratings?: Record<string, Rating>;
+}
+
+/** An admin's verdict on a scene: as written, funnier than most, or never again; with a note and who and when. */
+export interface Rating {
+  verdict: "keep" | "funny" | "cut";
+  note?: string;
+  by: string;
+  t: number;
+}
+
+/** Saved verdicts as kept: only those of a known shape. */
+export function ratingsOf(saved: unknown): Record<string, Rating> {
+  const out: Record<string, Rating> = {};
+  for (const [id, v] of Object.entries(saved && typeof saved === "object" ? saved : {})) {
+    const r = (v ?? {}) as Partial<Rating>;
+    if ((r.verdict === "keep" || r.verdict === "funny" || r.verdict === "cut") && typeof r.by === "string" && typeof r.t === "number") out[id] = { verdict: r.verdict, by: r.by, t: r.t, ...(typeof r.note === "string" && r.note ? { note: r.note } : {}) };
+  }
+  return out;
 }
 
 const storeId = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 1;

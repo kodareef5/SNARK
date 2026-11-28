@@ -1,0 +1,40 @@
+{
+  "id": "hustles:tribe_of_tribes",
+  "name": "Tribe of tribes",
+  "pitch": "A recruiter signs people into her tribe for one hide each, and each new member must sign up three more. A tribe only holds ten, so the overflow becomes sub-tribes, and by dusk sub-tribe C-9 has worked out who is holding all the hides.",
+  "roles": [
+    { "role": "founder", "who": "a woman in a pastel blazer with a laminated org chart and a lapel badge that says DIAMOND RAPTOR" },
+    { "role": "recruiters", "who": "dozens of pedestrians, workers and joggers with clipboards, each three people below someone" },
+    { "role": "bottom", "who": "the last row, three tired workers, cast:worker, who joined at four o'clock and own nothing" }
+  ],
+  "place": ["plaza", "park", "busy"],
+  "player": [
+    "Join, and recruit only dinosaurs",
+    "Show the bottom row the org chart and a pencil",
+    "Buy her place at the top for one hide more than it cost",
+    "Raid her stash of hides before they do",
+    "Join every sub-tribe at once and vote in all of them"
+  ],
+  "escalates": "The bottom row does the sum and marches on the top with torches. She reorganises them mid-raid into a raiding division at a hide each, and if the player bought the top by then, the whole pyramid comes for the player.",
+  "beats": [
+    "She pitches: one hide in, three friends down",
+    "New members pitch strangers up and down the sidewalk",
+    "The tribe hits ten; she starts sub-tribe B, then B-2",
+    "Someone at the bottom counts what they own",
+    "The bottom rows march on the top with torches",
+    "She is raided, promoted out, or sells the whole thing to the player"
+  ],
+  "tone": ["comic", "dark", "political"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "follow", "crowd", "memory", "weapon"],
+  "items": ["core:hide", "core:torch"],
+  "lines": [
+    "It's not a pyramid. A pyramid is flat at the top. I'm pointy.",
+    "One hide in. Three friends down. Everybody eats.",
+    "Tribe's full. You're a founding member of sub-tribe C-9.",
+    "Who's holding the hides? Who's she holding them for?",
+    "A trike counts as a recruit if it can hold the pen."
+  ],
+  "hours": [9, 22]
+}

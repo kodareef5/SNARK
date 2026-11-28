@@ -1,0 +1,88 @@
+{
+  "format": 2,
+  "id": "institutions_b:out_of_sight",
+  "name": "Out of sight",
+  "pitch": "Seamsure Mutual pays Mr Penhallow a pension for life, and by the policy a life ends at a death the company witnesses. So an adjuster walks ten paces behind him all day, and he spends his days losing her, because he dies twice a week and only the deaths she sees count.",
+  "roles": [
+    { "role": "annuitant", "who": "Mr Penhallow, eighty, a retired stage escapologist, cast:pedestrian, nimble and very pleased with himself" },
+    { "role": "adjuster", "who": "Ms Quayle, a Seamsure adjuster in sensible shoes, a former store detective, paid a bonus for every policy she closes" }
+  ],
+  "place": ["sidewalk", "corner", "storefront", "busy"],
+  "player": [
+    "Give him a lift and lose her in traffic",
+    "Stand in her line of sight at the crossing",
+    "Tell her which shop he ducked into",
+    "Be her second witness, for a cut of her bonus",
+    "Walk him through raptor country while she looks the other way"
+  ],
+  "could_go": "The player drives him off and loses her in four turns. He is so pleased he takes the player to lunch on the pension. She is already in the window booth, because she read his diary at the last stop, and she buys the player's dessert to ask where he is going next.",
+  "beats": [
+    "An old man walks very fast down the block; a woman walks ten paces behind",
+    "He ducks into a shop; she waits at the door with a coffee",
+    "He comes out of a different door in a different hat",
+    "A raptor crosses the road ahead and both of them stop",
+    "He asks the nearest stranger for a favour"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["conflicting-objectives", "competent-npc", "literal-rule", "hidden-information"],
+  "npc_objectives": [
+    { "role": "annuitant", "wants": "to keep the pension, so every death must happen where she cannot see it" },
+    { "role": "adjuster", "wants": "to see one death, close the policy, and stop walking" }
+  ],
+  "without_player": "He loses her twice before lunch and she finds him twice by teatime. At four a raptor gets him in a doorway she cannot see into, and he walks back from the spawn whistling. She is at the spawn already, writing down the time.",
+  "interruptions": [
+    "A bus pulls up between them and he is gone; she takes the next one and is sitting behind him at the far stop",
+    "A rex crossing: he must choose between dying in front of her and running toward it",
+    "Rain: she lends him her umbrella, so he cannot slip away under his own"
+  ],
+  "transferable_roles": [
+    "any pensioner on a life policy can be the annuitant",
+    "a tribe's treasurer can follow a member who owes the tribe a death",
+    "a bounty hunter whose contract pays only on a witnessed kill can follow instead"
+  ],
+  "persistent_effects": [
+    "whoever helped him is his favourite person, and he leaves a key under his mat for them",
+    "Ms Quayle notes everyone who helped him lose her, and Seamsure raises their premiums",
+    "if the policy closes, she is given a new policyholder, and the player sees her ten paces behind someone else across town"
+  ],
+  "natural_variations": [
+    "a gangster's life debt that ends only at a death the creditor sees",
+    "a tribe that pays its founder for life, and a junior member who wants it ended",
+    "a man whose lease ends at his death, followed by his landlord",
+    "a bounty that pays only on a witnessed kill, and a target who knows it"
+  ],
+  "failure_conditions": ["she sees him die", "he loses her for a whole day and she files him as missing"],
+  "reusable_mechanics": [
+    "a contract that counts only witnessed deaths",
+    "an NPC who follows another at a set distance",
+    "line of sight as something NPCs bargain over"
+  ],
+  "if_hostile": {
+    "harassed": "He breaks a smoke pellet on the pavement and is gone, and the player is left with Ms Quayle, who asks whether they know him",
+    "attacked": "He begs the player to take the fight round the corner, out of her sight, and if they do, he lets them win",
+    "killed": "If she sees it, she stamps the policy closed and thanks the player with a Seamsure voucher, and Penhallow puts the last of his pension on a bounty on the player that pays only for a witnessed kill. If she does not see it, nothing ends, and he tips the player for the alibi",
+    "after": "Hunters who took his bounty follow the player at ten paces for days, waiting for an audience before they try anything"
+  },
+  "worth": [
+    "a lift fare, and lunch on the pension",
+    "a cut of the adjuster's bonus, as her second witness",
+    "a key under his mat: his flat, full of old stage props, is the player's to rest in",
+    "a few of the escapologist's smoke pellets from his coat",
+    "luck: his lucky handkerchief, which once got him out of a rex's mouth"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "follow", "give", "memory", "follow_up"],
+  "new_items": [
+    { "name": "smoke pellet", "kind": "consumable", "why": "his trick for breaking her line of sight; in play it breaks pursuit by NPCs, tames and followers for a few seconds" },
+    { "name": "escapologist's handkerchief", "kind": "charm", "why": "his thanks; a luck charm that sometimes lets the bearer slip a creature's grab" }
+  ],
+  "lines": [
+    "Lovely day. Can't stop. Never stop.",
+    "Afternoon, Mr Penhallow. Mind the raptor.",
+    "Would you stand just there? A little to the left. Perfect.",
+    "She's very good. That's what I like about her.",
+    "Side door, different hat. He always does."
+  ],
+  "hours": [9, 19]
+}

@@ -1,0 +1,80 @@
+{
+ "format": 2,
+ "id": "institutions:training_school",
+ "name": "The riding school",
+ "pitch": "A driving instructor now teaches dinosaur riding in a car park. She gives her best student a green, jumpy raptor, and her worst the school's old trike, which has never once put a foot wrong.",
+ "roles": [
+  {"role": "instructor", "who": "a calm, unhurried former driving instructor and a superb animal trainer, cast:worker"},
+  {"role": "talent", "who": "a quick, confident courier who wants her licence today, cast:worker"},
+  {"role": "hopeless", "who": "a nervous man who has failed four times and needs the licence for a delivery job, cast:pedestrian"}
+ ],
+ "place": ["parking", "road", "quiet"],
+ "player": [
+  "Enrol, and get whichever animal she thinks you deserve",
+  "Swap the two students' animals while she is not looking",
+  "Coach the hopeless one through the course",
+  "Spook the green raptor during the test",
+  "Pay the instructor to sign a licence without a test"
+ ],
+ "could_go": "The raptor bolts at a car horn; the courier stays on and brings it back, and passes with distinction. The old trike stops at every crossing by itself and the hopeless man passes too, and believes it was him.",
+ "beats": [
+  "The instructor hands out the animals and the courier objects",
+  "The courier mounts the raptor; it sidesteps across three parking bays",
+  "The hopeless man sits on the trike and grips the horn with both hands",
+  "The test route: one crossing, one roundabout, one parked car",
+  "She marks two sheets and gives nothing away"
+ ],
+ "tone": ["comic", "wholesome"],
+ "size": "local",
+ "repeat": "often",
+ "mechanisms": ["competent-npc", "learned-behavior", "relationship-development", "conflicting-objectives"],
+ "npc_objectives": [
+  {"role": "instructor", "wants": "riders who will not hurt anyone, and no claims against the school"},
+  {"role": "talent", "wants": "to pass first time on an animal that makes her look good"},
+  {"role": "hopeless", "wants": "to pass at all, any way, so he can start the job on Monday"}
+ ],
+ "without_player": "Both pass. The instructor tells the courier that a good rider learns nothing on a good animal, and tells the hopeless man to buy an old trike and never a young one.",
+ "interruptions": [
+  "A real driver on his phone cuts across the course, and the old trike stops dead in front of him",
+  "A wild raptor calls from a hedge and the green one answers"
+ ],
+ "transferable_roles": ["a parasaur or stego can be the school's old animal", "a retired cop can teach the class", "any two students"],
+ "persistent_effects": [
+  "the courier turns up days later as a fast raptor courier, and races the player for jobs",
+  "the hopeless man is seen on his delivery round on an old trike, careful and slow, and waves",
+  "a player who passed is greeted by name at stables that ask for a licence"
+ ],
+ "natural_variations": [
+  "the hopeless man has secretly bought the old trike, and the school does not know it is leaving",
+  "the course is a lesson in tranquilizing your own tame when it panics",
+  "the courier is given a dodo, as a lesson in humility, and still finishes first"
+ ],
+ "failure_conditions": ["the raptor runs off with nobody on it", "the hopeless man quits before the test"],
+ "reusable_mechanics": ["a school that trains riders and remembers them", "graduates who meet the player later with what they learned", "a licence some shops ask for"],
+ "if_hostile": {
+  "harassed": "The instructor speaks to the player in the low, even voice she uses on frightened animals, and it works rather well",
+  "attacked": "She whistles once and the old trike charges; the students ride for the exit like they were taught",
+  "killed": "The students lead the animals home; she respawns and the next day's lesson is on riding past a murderer",
+  "after": "The school will not enrol the player again, and its graduates give them a wide berth on the road"
+ },
+ "worth": [
+  "a rider's licence, which some stables and hire shops ask for",
+  "lessons that leave the player's tame calmer under fire",
+  "the courier as a rival or an ally on jobs, by how the test went",
+  "the old trike for sale, cheap, to a rider the instructor trusts"
+ ],
+ "needs": ["walk", "ride", "speech", "emote", "talk", "trade", "memory", "follow_up"],
+ "items": ["core:dart_tranq", "core:berry"],
+ "new_items": [
+  {"name": "rider's licence", "kind": "document", "why": "earned at the school; stables, hire shops and some jobs ask for it, and police treat a licensed rider more gently"},
+  {"name": "learner plate", "kind": "tame_gear", "why": "an L plate hung on a tame; NPC drivers give it room and police let small mistakes go, and it marks a rider who might do anything"}
+ ],
+ "lines": [
+  "Mirror, signal, tail.",
+  "You'll learn nothing on a good animal. Take the raptor.",
+  "Why does he get the nice one?",
+  "Breathe. He's done this route nine hundred times. You've done it four.",
+  "Pass. Don't buy a young one."
+ ],
+ "hours": [8, 18]
+}

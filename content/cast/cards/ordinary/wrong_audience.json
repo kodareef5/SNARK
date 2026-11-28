@@ -1,0 +1,72 @@
+{
+ "format": 2,
+ "id": "ordinary:wrong_audience",
+ "name": "Wrong audience",
+ "pitch": "A brilliant saxophonist plays outside a nightclub whose bass drowns him out. A restaurant owner offers him her patio, but a mediocre singer already has it, and pays the owner a cut.",
+ "roles": [
+  {"role": "musician", "who": "a superb saxophonist with an empty case, cast:pedestrian"},
+  {"role": "singer", "who": "a sharp businesswoman with a so-so voice and a signed deal"},
+  {"role": "owner", "who": "the restaurant owner, who wants a full patio and pays nobody"}
+ ],
+ "place": ["nightclub", "storefront", "sidewalk"],
+ "player": [
+  "Get the club's doorman to keep the door shut",
+  "Carry his amp to the patio and start a duet",
+  "Find him a third spot, at the beach or the plaza",
+  "Tip him well in front of the owner, so she sees the money"
+ ],
+ "could_go": "The singer offers him a split: he plays the breaks between her sets, she takes his tips as her fee. He takes it, then plays so well the diners stop eating, and the owner renegotiates both deals.",
+ "beats": [
+  "He plays a gorgeous phrase; the club's bass swallows it",
+  "The owner leans out of her door and waves him over",
+  "The singer, on the patio, sees him coming with his case",
+  "Two performers, one patio, and an owner counting covers"
+ ],
+ "tone": ["comic", "wholesome"],
+ "size": "local",
+ "repeat": "often",
+ "hours": [19, 2],
+ "mechanisms": ["competing-services", "competent-npc", "economic-exploitation", "conflicting-objectives"],
+ "npc_objectives": [
+  {"role": "musician", "wants": "to be heard, and to be paid for it"},
+  {"role": "singer", "wants": "to keep the spot she bought with her cut"},
+  {"role": "owner", "wants": "music that fills tables and costs her nothing"}
+ ],
+ "without_player": "He learns the club's door timing and plays only when it is shut. Twelve people stop, and he makes rent in a night.",
+ "interruptions": [
+  "A tame rex walks past: the sax calms it and the club's bass makes it angry, and suddenly everyone agrees on the sax"
+ ],
+ "transferable_roles": ["any street performer can be the musician", "a bar owner or a hotel can offer the spot"],
+ "persistent_effects": [
+  "whoever won the patio plays there on later nights",
+  "a musician the player helped plays the player's arrival whenever they walk past"
+ ],
+ "natural_variations": [
+  "the singer turns out to be his ex, and they are better together",
+  "the club offers him a job inside, if he plays what they want",
+  "the owner has a deal with Peck & Portion and wants the compy kibble jingle every twenty minutes"
+ ],
+ "failure_conditions": ["the club closes", "the musician packs up and leaves"],
+ "reusable_mechanics": ["a performer whose music changes how nearby creatures behave", "a street spot that can be bought, shared or taken"],
+ "if_hostile": {
+  "harassed": "He follows the player half a block playing a funeral march",
+  "attacked": "He protects the saxophone, not himself, and the singer swings her mic stand",
+  "killed": "The singer quietly takes his spot outside the club, too",
+  "after": "A week later the club plays a song about the player, and doormen in that district know the face"
+ },
+ "worth": [
+  "a song that calms the player's tames for an hour, if he likes them",
+  "a share of a night's tips if the player plays a part",
+  "the restaurant feeds whoever brought it good music"
+ ],
+ "needs": ["walk", "emote", "speech", "talk", "give", "follow", "memory", "crowd"],
+ "new_items": [
+  {"name": "tip jar", "kind": "structure", "why": "a busker's jar; placed anywhere, passing NPCs drop coins into it if something good is happening nearby"},
+  {"name": "saxophone", "kind": "tool", "why": "the musician's instrument; played near tames it calms them, and it lets a player busk"}
+ ],
+ "lines": [
+  "That was the best thing I've ever played. Did anybody hear it?",
+  "Fifteen percent, Tuesdays to Sundays. In writing.",
+  "Can you do something people eat to?"
+ ]
+}

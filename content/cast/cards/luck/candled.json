@@ -1,0 +1,86 @@
+{
+  "format": 2,
+  "id": "luck:candled",
+  "name": "Candled",
+  "pitch": "A breeder holds a torch to a market stall's eggs, goes quiet over one, and offers half price because it is a dud. The farmer has sold eggs for thirty years, saw him go quiet, and has just chalked that egg at three times the price.",
+  "roles": [
+    { "role": "breeder", "who": "a top raptor breeder in a fishing vest, with a candling torch that shows a mutation through the shell" },
+    { "role": "farmer", "who": "an egg farmer at a market stall, cast:vendor, who cannot candle an egg but reads a buyer's face perfectly" }
+  ],
+  "place": ["market", "storefront", "cart"],
+  "player": [
+    "Outbid the breeder without knowing why",
+    "Borrow the torch and look for yourself",
+    "Buy a blind egg from the basket at the flat price, for luck",
+    "Tell the farmer what he saw, for a cut",
+    "Pay the breeder to let you have it"
+  ],
+  "could_go": "The player buys a blind egg at the flat price. The breeder takes the chalked egg at double, then quietly offers the player a good price for theirs too: it was the second egg he went quiet over.",
+  "beats": [
+    "He candles eggs one by one, fast and bored",
+    "At one egg he holds the torch a second too long",
+    "He offers half; she rubs out the price and chalks a new one",
+    "They haggle in silence, each watching the other's face",
+    "The egg is sold, held back, or broken"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["hidden-information", "competent-npc", "luck", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "breeder", "wants": "the mutated egg at an ordinary price, and nobody to learn why" },
+    { "role": "farmer", "wants": "the best price for an egg she cannot read, from a man she can" }
+  ],
+  "without_player": "They settle at double. He leaves happy, she leaves happier, and she never learns to candle, because watching him next week works just as well.",
+  "interruptions": [
+    "A wild dodo sits on the basket; it keeps every egg warm and nobody can move it",
+    "The egg rocks in his hand: it is closer to hatching than either of them thought"
+  ],
+  "transferable_roles": [
+    "any expert and trader: a jeweller and a beachcomber's pearl, a mechanic and a scrapyard engine",
+    "a tribe's quartermaster can be the buyer with a budget instead of a torch"
+  ],
+  "persistent_effects": [
+    "the hatchling grows up, and the player meets it later wearing the breeder's brand, or their own",
+    "the farmer sends word when the breeder is back at her stall",
+    "a player who candled for her gets a cut of every egg she prices high"
+  ],
+  "natural_variations": [
+    "a pawnshop and a coin dealer with a loupe",
+    "a scrapyard and a mechanic who hears a good engine under the rust",
+    "a fisherman's catch with a silica pearl in one shell",
+    "an incubator sale where a breeder stops beside one crate"
+  ],
+  "failure_conditions": [
+    "the egg hatches on the stall",
+    "a raptor raids the basket"
+  ],
+  "reusable_mechanics": [
+    "an expert's tell that others can read",
+    "a lucky-dip basket with one prize hidden in it",
+    "eggs with hidden stats to read or gamble on"
+  ],
+  "if_hostile": {
+    "harassed": "The farmer throws a cloth over the basket and prices every egg double while the player is in sight",
+    "attacked": "The breeder tucks the egg under his arm and sprints; the farmer throws eggs after the player, hard and accurately, and they are not all dodo eggs",
+    "killed": "The breeder pays the player to let him leave with the egg, and remembers the price; the basket is free for the taking, and nobody knows which egg is good",
+    "after": "Her family runs every egg stall in the market, and the player's face is chalked on each board: NO SALE. Days later the breeder's mutant raptor guards a gang's corner"
+  },
+  "worth": [
+    "the mutated egg: a hatchling with a rare colour and better stats",
+    "a blind egg: a gamble on the basket",
+    "the candling torch, which reads any egg's worth",
+    "a job candling for the farmer, for a cut"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "memory", "follow_up"],
+  "items": ["core:raptor_egg", "core:dodo_egg", "core:parasaur_egg"],
+  "new_items": [
+    { "name": "candling torch", "kind": "tool", "why": "the breeder's tool; shows whether an egg is fertile, healthy or mutated, useful at any nest, egg stall or incubator" }
+  ],
+  "lines": [
+    "Dud. Probably. I'll do you half.",
+    "Thirty years selling eggs. You went quiet.",
+    "That one's three times. That one there.",
+    "Blind basket, flat price. Every one's a surprise, mostly to me."
+  ]
+}

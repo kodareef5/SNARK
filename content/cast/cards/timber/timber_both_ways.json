@@ -1,0 +1,38 @@
+{
+  "id": "timber:timber_both_ways",
+  "name": "Timber, both ways",
+  "pitch": "A tree foreman fells a palm on a boulevard while his first-day hire stands clear, each pointing at the other's side as the safe one. It lands on the foreman's car, and the Forkhorn Recovery trike that comes to lift it is still set to Follow.",
+  "roles": [
+    { "role": "foreman", "who": "a foreman with a metal hatchet and a sunburnt neck, cast:worker, eighteen years without an accident he admits to" },
+    { "role": "hire", "who": "his first-day hire in a hard hat two sizes too big, cast:worker" },
+    { "role": "mechanic", "who": "a Forkhorn Recovery mechanic with a tame trike that lifts cars on its horns" }
+  ],
+  "place": ["road", "sidewalk", "parking"],
+  "player": [
+    "Shout TIMBER from a third side and point somewhere new",
+    "Stand exactly where the foreman says is safe",
+    "Park your own car under the palm before the last swing",
+    "Whistle while the mechanic is under the car and walk off"
+  ],
+  "escalates": "If the player whistles, the trike follows them down the boulevard with the car on its horns and the mechanic clinging underneath, and the foreman and his hire chase it, still arguing whose fault the palm was.",
+  "beats": [
+    "The foreman chops; the hire watches from the wrong side",
+    "Both shout timber, each pointing the other way",
+    "The palm drops across the foreman's car",
+    "They argue on the hood while the trike lifts it",
+    "The trike stays put, follows someone, or drops the car"
+  ],
+  "tone": ["obnoxious", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "weapon", "harvest", "drive", "follow"],
+  "items": ["core:hatchet_metal", "core:wood"],
+  "lines": [
+    "Timber! That way! My way!",
+    "You said stand clear! I'm clear! I've never been clearer!",
+    "Eighteen years. First one that ever fell on purpose.",
+    "That's not my car. That was my car.",
+    "Please, nobody whistle. I'm underneath."
+  ],
+  "hours": [7, 17]
+}

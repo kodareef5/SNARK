@@ -1,0 +1,93 @@
+{
+  "format": 2,
+  "id": "warm:the_bedroll_at_hers",
+  "name": "The bedroll at hers",
+  "pitch": "A man is killed across town and wakes on his ex-wife's spare-room floor in his underwear, because he never took his bedroll away. She hands him coffee and his old boots, and her new husband, a tow-truck driver, offers to race him to his body before the looters, at the going rate.",
+  "roles": [
+    { "role": "ex", "who": "his ex-wife, cast:pedestrian, practical, kind, and finished with this happening" },
+    { "role": "man", "who": "her ex-husband, cast:pedestrian, in his underwear on her front step, who keeps the bedroll there on purpose" },
+    { "role": "husband", "who": "her new husband, a very good tow-truck driver, who likes the man more than he lets on and still charges him" }
+  ],
+  "place": ["sidewalk", "parking", "road", "quiet"],
+  "player": [
+    "Drive him to his body faster than the tow truck",
+    "Carry the bedroll out to the curb for her",
+    "Tell a looter where the body is",
+    "Take his bedroll yourself, so he wakes at your place next time",
+    "Talk the husband down to a fair price"
+  ],
+  "could_go": "The player beats the tow truck there and finds a pteranodon has already had the backpack. The man splits what is left with the player. Back at hers, the bedroll is on the curb with a bow on it.",
+  "beats": [
+    "He steps out of her front door in his underwear, holding a coffee",
+    "She brings out his boots and says she means it this time",
+    "The husband jingles his keys: twenty to the body, cash",
+    "The man looks at the street for a quicker ride",
+    "Someone gets to the body first"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["timing-dependency", "conflicting-objectives", "competing-services", "relationship-development"],
+  "npc_objectives": [
+    { "role": "ex", "wants": "the bedroll gone, so her ex stops waking up in her house" },
+    { "role": "man", "wants": "his gear back before the looters, and the bedroll to stay, because it is the only spawn near anything good" },
+    { "role": "husband", "wants": "the fare, the bedroll gone, and to be decent about it" }
+  ],
+  "without_player": "The husband drives him there and charges full fare; the body is half picked. On the way back they stop for breakfast and the man pays, and the bedroll stays another month.",
+  "interruptions": [
+    "A neighbour walking a parasaur says good morning to the man in his underwear without blinking",
+    "The husband gets a real tow call and has to choose",
+    "A lost property clerk phones: he has the man's rifle already, for a fee"
+  ],
+  "transferable_roles": [
+    "anyone can wake at the wrong bed: a tribe's ex-member at the old base, a lodger at his old landlady's",
+    "the ride can be a taxi, a bus driver going off route, a neighbour with a trike",
+    "the ex can be an old flatmate, a mother, a former boss"
+  ],
+  "persistent_effects": [
+    "the man thanks whoever drove him by name, and asks them first next time",
+    "if the player took the bedroll and placed it, he wakes at the player's place after every death, with coffee money",
+    "the husband tows the player's car at a discount, or not at all"
+  ],
+  "natural_variations": [
+    "a tribe member wakes at a base he was thrown out of, during their meeting",
+    "a man's bedroll is in a hotel room now rented to honeymooners",
+    "two exes both left bedrolls at the same woman's house",
+    "she charges rent on the bedroll, and he pays it"
+  ],
+  "failure_conditions": [
+    "the body is looted clean before anyone sets off",
+    "she burns the bedroll"
+  ],
+  "reusable_mechanics": [
+    "an NPC respawning at a bed that is not his, and the trouble it makes",
+    "a race to a body against looters and a paid ride",
+    "a respawn point that can change hands"
+  ],
+  "if_hostile": {
+    "harassed": "The man, in his underwear, points out he has nothing left to lose; the husband sets the tow hook on the player's bumper",
+    "attacked": "The husband swings the tow chain like a man who has done it before; the ex opens the garage and her trike walks out",
+    "killed": "Kill the man and he wakes on her floor two minutes later; she sighs and pours a second coffee; the third time, she throws the bedroll at the player and says keep him, then",
+    "after": "The husband tows the player's car from wherever it is parked, legally, and the man begs a ride from every stranger, telling them the player's name"
+  },
+  "worth": [
+    "half of what is left on the body",
+    "a tow on credit from the husband, any time",
+    "the bedroll: a spare respawn point the player can place",
+    "a recurring visitor: if the bedroll is at the player's place, he pays a small rent each time he wakes there"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "give", "carry", "memory", "follow_up"],
+  "items": ["core:trainers"],
+  "new_items": [
+    { "name": "bedroll", "kind": "structure", "why": "the respawn point at the heart of it; a cheap, portable place to wake, which can be given away" },
+    { "name": "tow chain", "kind": "weapon", "why": "the husband's tool; a heavy swinging weapon that can also drag a wreck" }
+  ],
+  "lines": [
+    "Morning. Again. Your boots are by the door.",
+    "It's the only spawn north of the river. It's not about you.",
+    "Twenty to the body. Thirty if it's in the park.",
+    "I put it out with the bins. With a bow on.",
+    "Same raptor? You should look into that."
+  ],
+  "hours": [6, 12]
+}

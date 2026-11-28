@@ -1,0 +1,39 @@
+{
+  "id": "timber:they_all_heard_it",
+  "name": "They all heard it",
+  "pitch": "Two rival berry crews strip the same park with tame stegos, and both foremen bought the same brand of recall whistle. Every blast calls every stego in earshot, so the herd swings back and forth between them, flattening each crew's pickers in turn.",
+  "roles": [
+    { "role": "foreman", "who": "a foreman in a sweat-stained vest with a gold Second Bell whistle on a lanyard, cast:worker" },
+    { "role": "rival", "who": "the rival foreman with the same whistle and bigger lungs, cast:worker" },
+    { "role": "pickers", "who": "four berry pickers with baskets, cast:worker, paid per basket and not per flattening" },
+    { "role": "stegos", "who": "three tame stegos in harvesting saddles, happy to go wherever the last noise was" }
+  ],
+  "place": ["park", "quiet", "wilds"],
+  "player": [
+    "Blow a whistle of your own",
+    "Stand between the foremen holding out berries",
+    "Steal a full basket while the herd thunders past",
+    "Jump on a stego mid-charge and ride it out of the park"
+  ],
+  "escalates": "When the player blows a whistle, the stegos come to the player, and so does every tame in earshot, a raptor and a parasaur among them. The foremen form one crew to get them back, and the pickers strike on the spot.",
+  "beats": [
+    "Two crews pick opposite ends of the same hedges",
+    "One foreman whistles; all the stegos come",
+    "The other whistles back; the stegos turn",
+    "The pickers dive; baskets go flying",
+    "A truce, a stampede, or a strike"
+  ],
+  "tone": ["obnoxious", "comic", "absurd"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "harvest", "ride", "follow", "give", "carry", "crowd"],
+  "items": ["core:berry", "core:thatch"],
+  "lines": [
+    "Call your stego, the box said. Apparently they all heard it.",
+    "Stop whistling! Every whistle is a stampede!",
+    "That's my stego! It's wearing my saddle!",
+    "Per basket, he said. Not per flattening.",
+    "On three, we both don't whistle. One. Two."
+  ],
+  "hours": [7, 18]
+}

@@ -1,0 +1,35 @@
+{
+  "id": "police:sniffer_raptor",
+  "name": "The sniffer raptor",
+  "pitch": "A K-9 handler's police raptor alerts hard on the player's pocket, and the handler is sure it's narcotics. It is raw meat, and the raptor is about to change sides.",
+  "roles": [
+    { "role": "handler", "who": "cast:cop, proud of his raptor Deputy Biscuit and her eleven commendations, a brass whistle on a cord" },
+    { "role": "biscuit", "who": "a tamed police raptor in a vest that says K-9, hungry since the morning briefing" }
+  ],
+  "place": ["sidewalk", "parking", "corner"],
+  "player": [
+    "Turn out your pockets and show it is only meat",
+    "Feed Biscuit and let her decide who she works for",
+    "Insist it is narcotics, loudly, and demand a lawyer",
+    "Blow your own whistle and see whose raptor comes"
+  ],
+  "escalates": "Fed, Biscuit follows the player. The handler blows his Second Bell recall whistle to get her back and every raptor on the block hears it: wild, tamed and the gangs', all arriving for the meat at once.",
+  "beats": [
+    "The handler walks Biscuit along the parked cars",
+    "Biscuit stops at the player and will not move",
+    "The handler calls it in as a find and asks for the pocket",
+    "The meat comes out, or doesn't, and Biscuit picks a side",
+    "The handler leaves with his raptor, without her, or under a pile of them"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "give", "follow", "crowd"],
+  "items": ["core:meat", "core:jerky", "core:narcoberry"],
+  "lines": [
+    "Biscuit doesn't alert on meat. Biscuit is a professional.",
+    "Sir, I have never seen her want narcotics this much.",
+    "Biscuit. Biscuit, heel. Biscuit, that is a civilian.",
+    "Okay. Okay. They all heard it."
+  ]
+}

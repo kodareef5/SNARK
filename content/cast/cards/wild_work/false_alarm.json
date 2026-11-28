@@ -1,0 +1,81 @@
+{
+  "format": 2,
+  "id": "wild_work:false_alarm",
+  "name": "False alarm",
+  "pitch": "A lumber crew's tame parasaur honks when a raptor is near, and the crew goes up the nearest trees. A rival woodcutter has learned to make the honk with a horn, and the foreman has noticed that her parasaur's mouth was shut.",
+  "roles": [
+    { "role": "foreman", "who": "a lumber foreman, cast:worker, who raised the parasaur from an egg and knows its voice like her own" },
+    { "role": "rival", "who": "a woodcutter with a hollow horn and a flatbed, cast:worker, who loads other crews' logs while they sit in trees" }
+  ],
+  "place": ["wilds", "park", "road"],
+  "player": [
+    "Tell the foreman where the honk came from",
+    "Help the rival load and take a cut",
+    "Blow the horn yourself and see who climbs",
+    "Lead a real raptor in and see who still believes the honk"
+  ],
+  "could_go": "At the next honk the foreman stays on the ground and lets the rival load. When he has finished she whistles, her parasaur honks at him for real, and he goes up a tree beside her crew while she drives his flatbed home.",
+  "beats": [
+    "A honk, and four woodcutters go up four trees",
+    "The foreman stays down and looks at her parasaur's closed mouth",
+    "A flatbed backs up to the log pile",
+    "She whistles, and the parasaur honks at the flatbed",
+    "Somebody climbs, and somebody drives"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["learned-behavior", "hidden-information", "competent-npc", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "foreman", "wants": "her crew safe and her logs on her own truck" },
+    { "role": "rival", "wants": "a full load without cutting a single tree" }
+  ],
+  "without_player": "She loses one load, then teaches her crew to look at the parasaur before they climb. The horn stops working on them, and the rival drives on to the next crew down the road.",
+  "interruptions": [
+    "A real raptor arrives during a fake honk, and the rival is the only one still on the ground",
+    "A thunderstorm: nobody can hear any honk, real or not, and both sides work in silence"
+  ],
+  "transferable_roles": [
+    "any crew that trusts a tame for warning",
+    "a fishing boat whose pteranodon screams when a spino is near"
+  ],
+  "persistent_effects": [
+    "the horn spreads along the woods road, crews stop trusting real honks too, and raptors do better there",
+    "the foreman trains her parasaur a second, private call that only her crew knows"
+  ],
+  "natural_variations": [
+    "a mining crew whose dodo squawks before a cave-in",
+    "a ranch whose trike bellows at strangers, and a rustler with a bellow whistle",
+    "a tribe's siren, copied by a raider on a radio",
+    "a fishing fleet that runs for harbour at a gull's cry, and the man selling recorded gulls"
+  ],
+  "failure_conditions": ["the rival is caught with the horn", "a real raptor ends the day's work"],
+  "reusable_mechanics": [
+    "a warning signal that can be faked",
+    "a tame whose real voice only its owner can tell",
+    "a crew trained to obey a sound"
+  ],
+  "if_hostile": {
+    "harassed": "She has the parasaur honk whenever the player comes near, and her crew drops branches on them from above",
+    "attacked": "The crew comes down out of the trees all at once with axes; the rival drives off and leaves the player to them",
+    "killed": "If the foreman dies, the parasaur honks over her without stopping and the crew stays up the trees; if the rival dies, his horn is in his coat",
+    "after": "The parasaur has learned the player's smell, and honks whenever they come within hearing: every crew in those woods climbs at the sight of them"
+  },
+  "worth": [
+    "the hollow horn: blow it and nearby NPC crews and herbivores scatter or climb",
+    "a load of logs for helping either side",
+    "a place on the foreman's crew, paid in wood",
+    "a parasaur egg from her breeding pair, for whoever caught the rival"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "harvest", "carry", "memory"],
+  "items": ["core:wood", "core:hatchet_metal", "core:parasaur_egg"],
+  "new_items": [
+    { "name": "parasaur call horn", "kind": "tool", "why": "mimics a parasaur's alarm so NPCs and herbivores flee or climb; a decoy for raids, hunts and robberies" }
+  ],
+  "lines": [
+    "That wasn't Daisy. Daisy's got her mouth shut.",
+    "Everybody stay down. No, you, Hector, stay up.",
+    "Nice load. Whose is it?"
+  ],
+  "hours": [7, 17]
+}

@@ -1,0 +1,37 @@
+{
+  "id": "media:please_photograph_me",
+  "name": "Please photograph me",
+  "pitch": "A star whose show ended nine years ago has hired a paparazzo to chase her down the strip, and he hasn't come. She asks the player to chase her instead, and every lap she wants it bigger: running, then a car, then a helicopter.",
+  "roles": [
+    { "role": "star", "who": "a former sitcom star in huge sunglasses, still the face on a faded Orbside Rooms billboard" },
+    { "role": "paparazzo", "who": "the paparazzo she hired from a cut-price agency, stuck in traffic, cast:worker" },
+    { "role": "pack", "who": "real photographers who turn up only once the chase is big enough" }
+  ],
+  "place": ["landmark", "sidewalk", "road", "busy"],
+  "player": [
+    "Chase her on foot, then in a car, then from a helicopter",
+    "Refuse, and photograph a dodo instead while she watches",
+    "Chase her straight into a pack of raptors",
+    "Tip off the real photographers, then take a fee from them"
+  ],
+  "escalates": "At the helicopter rung the real pack arrives, then the police helicopter, and she is on every screen on the strip. Then her hired paparazzo finally pulls up, ignores her, and photographs the player. The player is the face on the screens tomorrow, and she will not forgive it.",
+  "beats": [
+    "She waits under her billboard, checking her watch",
+    "She picks the player and asks to be chased",
+    "Each lap she asks for more: faster, closer, louder",
+    "The chase gets big enough to draw a crowd",
+    "The hired man arrives, late, and points his lens"
+  ],
+  "tone": ["obnoxious", "comic"],
+  "size": "medium",
+  "repeat": "once",
+  "needs": ["walk", "drive", "fly", "emote", "speech", "talk", "trade", "follow", "crowd", "memory", "follow_up"],
+  "lines": [
+    "You. You have the face of a man who owns a camera. Chase me.",
+    "No, you're too far back. Paparazzi are rude. Be rude.",
+    "That billboard is me. Every room faced me.",
+    "A helicopter. I would settle for a helicopter.",
+    "Is that a dodo? You are photographing a dodo? I am right here!"
+  ],
+  "hours": [20, 4]
+}

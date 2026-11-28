@@ -1,0 +1,37 @@
+{
+  "id": "nightlife:valet_ticket",
+  "name": "Valet ticket 0004",
+  "pitch": "A rooftop bar's valet parks a guest's brachio and hands her ticket 0004. At closing he cannot find it, though it is the only thing in the city taller than the bar, and its head is right behind him.",
+  "roles": [
+    { "role": "valet", "who": "a valet in a red waistcoat, cast:worker, who has parked three cars in his life and one brachio" },
+    { "role": "guest", "who": "a woman in a gold dress, the ticket held between two fingers, sure she is being robbed" },
+    { "role": "brachio", "who": "her brachio, standing in the car park below, eating the bar's potted palms over the rail" }
+  ],
+  "place": ["rooftop", "parking", "storefront"],
+  "player": [
+    "Hand in a forged ticket and claim the brachio",
+    "Point at the head behind them and say nothing, for a while",
+    "Tell her the valet sold it",
+    "Glide off the roof onto its neck and ride it away"
+  ],
+  "escalates": "With a forged ticket the valet hands over the reins in relief. She chases the player through the city in her heels, and the brachio leaves at a walk, wearing the bar's awning.",
+  "beats": [
+    "She hands over 0004; he runs down the stairs",
+    "He comes back up, slower",
+    "He checks the garage, the street, his own pockets",
+    "A head rises over the rail behind them, chewing a palm",
+    "She rides it home, or someone else does"
+  ],
+  "tone": ["comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "ride", "fly"],
+  "items": ["core:frond_glider"],
+  "lines": [
+    "Ticket 0004. It's big. You would notice it.",
+    "Ma'am, we have a strict policy about losing things this size.",
+    "It's not in the garage. I didn't think it would be. I hoped.",
+    "Is the palm tree meant to be getting shorter?"
+  ],
+  "hours": [22, 3]
+}

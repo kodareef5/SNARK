@@ -1,0 +1,97 @@
+{
+  "format": 2,
+  "id": "transit:name_on_the_sign",
+  "name": "The name on the sign",
+  "pitch": "A chauffeur holds a sign for MR HALVORSEN at the ferry terminal. A backpacker with no ride says he is Halvorsen, and the real Halvorsen helps him through the chauffeur's question, because the car goes to a hotel where a tribe he owes is waiting.",
+  "roles": [
+    { "role": "chauffeur", "who": "a chauffeur in grey, cast:worker, paid on a signature at the hotel desk, who asks every pickup one question" },
+    { "role": "backpacker", "who": "a sunburnt traveller, cast:tourist, who missed his bus and sees a free car to the best hotel in town" },
+    { "role": "halvorsen", "who": "Mr Halvorsen, a calm businessman in sunglasses, cast:pedestrian, who owes the Graylock tribe for a rex that died under warranty" },
+    { "role": "collector", "who": "the Graylock tribe's collector, a polite woman in the hotel lobby who is very good with faces and holds a photo" }
+  ],
+  "place": ["marina", "parking", "hotel"],
+  "player": [
+    "Tell the chauffeur the backpacker is not Halvorsen",
+    "Ride along as Halvorsen's assistant",
+    "Sell the collector where the real one is",
+    "Give the real Halvorsen a lift out of town, at his price",
+    "Warn the backpacker what is waiting in the lobby",
+    "Answer to the name yourself"
+  ],
+  "could_go": "The player rides along as the assistant. In the lobby the collector looks once at the photo and once at the backpacker, and asks who told him the answer. He points at the player. She offers the player Halvorsen's debt at a tenth, payable when they bring him in.",
+  "beats": [
+    "The chauffeur holds up the sign as the ferry unloads",
+    "A backpacker says he is Halvorsen; the chauffeur asks his question",
+    "A man in sunglasses mouths the answer from behind a pillar",
+    "The car leaves for the hotel with the wrong man in the back",
+    "In the lobby a woman looks up from a photo"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["mistaken-identity", "hidden-information", "conflicting-objectives", "competent-npc"],
+  "npc_objectives": [
+    { "role": "chauffeur", "wants": "a signature at the hotel desk, whoever writes it" },
+    { "role": "backpacker", "wants": "a free ride and, if the name holds, a free room" },
+    { "role": "halvorsen", "wants": "the collector busy with someone else while he takes the next ferry out" },
+    { "role": "collector", "wants": "the money or the man, not a sunburnt stranger" }
+  ],
+  "without_player": "The backpacker gets the ride, and his signature is good enough for the chauffeur. The collector sees through him at a glance, lets him keep the room, and asks only where he was coached from. She reaches the terminal as the next ferry pulls out with Halvorsen aboard.",
+  "interruptions": [
+    "The ferry is late leaving, and Halvorsen has to wait in plain view at the terminal café",
+    "A second chauffeur arrives with a second sign for Halvorsen, from a cheaper hotel",
+    "A trike blocks the terminal road, and the car sits with the backpacker in it for ten minutes, beside the pillar"
+  ],
+  "transferable_roles": [
+    "a taxi booked under a name at a bus station",
+    "any tribe's collector can wait in the lobby",
+    "a process server in place of the collector"
+  ],
+  "persistent_effects": [
+    "the backpacker, if he keeps the room, turns up around town in Halvorsen's dressing gown and receives his post",
+    "the collector remembers whoever helped her and offers them other debts to collect",
+    "if Halvorsen gets away, he sends the player a postcard from Tampa with a key taped inside"
+  ],
+  "natural_variations": [
+    "a hospital calling a name in a waiting room, and the man who answers for it",
+    "a raffle prize collected by whoever answers to the number",
+    "a supply drop addressed to a tribe that two tribes claim to be",
+    "a wedding car that collects whichever bride is on the steps"
+  ],
+  "failure_conditions": [
+    "the chauffeur's question catches the backpacker out",
+    "Halvorsen is spotted before the car leaves"
+  ],
+  "reusable_mechanics": [
+    "a pickup that goes to whoever claims a name",
+    "a man who uses a stranger as a decoy, and a collector who sees through it",
+    "a debt that can be sold to whoever will collect it"
+  ],
+  "if_hostile": {
+    "harassed": "The chauffeur locks the car, rings the hotel and says Mr Halvorsen is delayed by a person of the following description",
+    "attacked": "The chauffeur used to teach defensive driving and the car is armoured; he simply leaves, with whoever is in the back",
+    "killed": "If Halvorsen dies he respawns at the last bed he paid for, which is the hotel suite, where the collector is waiting in the armchair",
+    "after": "The Graylock tribe hears who spoiled or helped the collection. They post a small bounty on the player, or offer them steady work, depending on which it was"
+  },
+  "worth": [
+    "Halvorsen's bribe for a quiet ride out: cash and a ferry ticket",
+    "the collector's commission: a tenth of the debt for bringing Halvorsen in",
+    "the suite key for a night, if the player answers to the name first",
+    "the postcard key: Halvorsen's storage unit, and whatever he left in it",
+    "the chauffeur's card: a free hotel run whenever his car is empty"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "give", "follow", "memory", "follow_up"],
+  "new_items": [
+    { "name": "name sign", "kind": "tool", "why": "held up at a terminal or a rank, it draws NPC drivers and guests to the holder, and some will answer to it" },
+    { "name": "debt note", "kind": "document", "why": "a collectable debt sold at a discount; any NPC debt in the game could be one, and collecting it pays" },
+    { "name": "storage unit key", "kind": "document", "why": "Halvorsen's thanks by post; opens a stash the player can loot and then keep" }
+  ],
+  "lines": [
+    "Mr Halvorsen? Your first pet's name, sir.",
+    "Biscuit. It was Biscuit. Definitely Biscuit.",
+    "Sign here, sir. Any handwriting will do.",
+    "You're sunburnt. Mr Halvorsen doesn't go outside.",
+    "Who told you about Biscuit?"
+  ],
+  "hours": [9, 20]
+}

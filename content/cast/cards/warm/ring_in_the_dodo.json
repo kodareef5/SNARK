@@ -1,0 +1,92 @@
+{
+  "format": 2,
+  "id": "warm:ring_in_the_dodo",
+  "name": "The ring in the dodo",
+  "pitch": "A man kneels by the pond to propose and a dodo eats the ring out of the open box. His girlfriend, a large-animal vet, checks her watch and says it will pass in four minutes, so they should wait, and he would rather not get engaged next to what comes out.",
+  "roles": [
+    { "role": "suitor", "who": "a nervous man in his good shirt, cast:pedestrian, who rehearsed this for a month" },
+    { "role": "vet", "who": "his girlfriend, a calm large-animal vet, cast:worker, who guessed what was in the box a week ago" }
+  ],
+  "place": ["park", "bench", "quiet"],
+  "player": [
+    "Feed the dodo stimberries to hurry it along",
+    "Catch the dodo when it bolts for the bushes",
+    "Offer to buy the dodo, ring and all, for less than the ring cost",
+    "Help him stage a second, better proposal while she waits",
+    "Kill the dodo for the ring, in front of a vet"
+  ],
+  "could_go": "The player feeds it berries. The vet holds the dodo still and counts down on her watch. The ring arrives on time; she rinses it in the pond and puts it on herself before he can kneel again.",
+  "beats": [
+    "He kneels and opens the box; a dodo leans in and swallows",
+    "She checks her watch and says four minutes, five at most",
+    "He wants to buy the dodo and try again tomorrow",
+    "She sits down beside the dodo to wait",
+    "The ring comes back, one way or another"
+  ],
+  "tone": ["comic", "wholesome", "crude"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["timing-dependency", "competent-npc", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "suitor", "wants": "a proposal she will tell people about proudly, not this one" },
+    { "role": "vet", "wants": "the ring back, the dodo unharmed, and to say yes today without more fuss" }
+  ],
+  "without_player": "The dodo wanders off and she follows it round the pond with the box open, unhurried. Four minutes later she says yes beside a bush. He never tells the story the same way twice.",
+  "interruptions": [
+    "A pteranodon dives at the dodo; the vet throws her coat over it and the bird sits still",
+    "A jogger's raptor stops to sniff the dodo, and the vet tells the jogger, kindly, to keep walking",
+    "Rain: they shelter under one coat with the dodo between their feet, and he proposes there"
+  ],
+  "transferable_roles": [
+    "any couple can be the pair: two old men, a woman proposing to a woman",
+    "a trike can swallow a wedding band at a petting farm",
+    "a parasaur can swallow a car key at a drive-in"
+  ],
+  "persistent_effects": [
+    "the couple wave the player over whenever they pass, and the vet asks after the player's tames",
+    "the vet's clinic by the park treats the player's tames first, or last",
+    "the pond's dodo is called Ring from then on, and the couple feed it"
+  ],
+  "natural_variations": [
+    "a raptor swallows a tribe's vault key during a ceremony",
+    "a dodo swallows a winning lottery ticket that expires at five",
+    "a stego swallows a wedding ring at the vows, and the vet says four days, not four minutes",
+    "the vet is the one proposing, and the suitor is the calm one"
+  ],
+  "failure_conditions": [
+    "the dodo is eaten by something bigger",
+    "he gives up and proposes with a ring pull from a soda can"
+  ],
+  "reusable_mechanics": [
+    "an item that comes back out of a creature after a set time",
+    "a vet who can calm and handle creatures the player cannot",
+    "a clinic whose service depends on how the player treated its owner"
+  ],
+  "if_hostile": {
+    "harassed": "He offers the player what the ring cost to go away; she tells him not to, and picks the dodo up",
+    "attacked": "She jabs the player with the tranquilliser pen she uses on trikes, steps over them, and finishes waiting",
+    "killed": "If he dies she sits on with the box and the dodo until he walks back from the spawn; if the dodo dies for the ring, she takes the ring and writes down the player's face",
+    "after": "Hers is the only clinic near the park, and for a week it will not treat the player's tames; the pond's dodos scatter when the player comes near"
+  },
+  "worth": [
+    "a free treatment for one of the player's tames at the vet's clinic",
+    "the dodo, bought cheap, which follows whoever fed it berries",
+    "the ring itself, if the player is quicker and worse than they are",
+    "luck: the couple give the player a feather from the dodo, and it brings luck to the next egg the player hatches"
+  ],
+  "needs": ["walk", "emote", "speech", "give", "trade", "follow", "memory"],
+  "items": ["core:stimberry", "core:feces_small", "core:berry"],
+  "new_items": [
+    { "name": "engagement ring", "kind": "prop", "why": "the thing swallowed; small and valuable, it can be sold, pawned, stolen or returned in other cards" },
+    { "name": "tranquilliser pen", "kind": "tool", "why": "the vet's close-range sedative; a player tool for calming a small tame or a person at arm's length" },
+    { "name": "lucky dodo feather", "kind": "charm", "why": "the couple's thanks; a small luck bonus on the next egg hatched" }
+  ],
+  "lines": [
+    "Four minutes. Five at most. I've done this with a trike.",
+    "I am not getting engaged next to that.",
+    "Don't run. Running makes them run.",
+    "It's out. It's fine. It's a very good ring.",
+    "Ask me properly, then. I'll wait."
+  ],
+  "hours": [10, 19]
+}

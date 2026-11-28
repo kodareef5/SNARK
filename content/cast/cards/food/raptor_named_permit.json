@@ -1,0 +1,35 @@
+{
+  "id": "food:raptor_named_permit",
+  "name": "A raptor named Permit",
+  "pitch": "A health inspector shuts a taco cart for the raptor sleeping under it and is writing a four-figure fine when the raptor rolls over. The tag on its collar is from the inspector's own tribe, and now the taco man sets the fine.",
+  "roles": [
+    { "role": "inspector", "who": "a city health inspector with a clipboard and a meat thermometer worn like a sidearm" },
+    { "role": "vendor", "who": "cast:vendor, a taco man who has fed the raptor for three weeks and named it Permit" }
+  ],
+  "place": ["cart", "sidewalk", "queue"],
+  "player": [
+    "Read the tag out loud to the queue",
+    "Feed Permit the inspector's lunch",
+    "Report the inspector to a cop for an unlicensed tame",
+    "Claim Permit for your own tribe and walk it off"
+  ],
+  "escalates": "Read aloud, the tag gets the queue filming. The inspector tears up the fine, buys tacos for everyone in sight, and Permit follows the taco man home anyway.",
+  "beats": [
+    "The inspector finds the raptor and starts writing",
+    "The raptor stretches and shows its tag",
+    "The vendor reads it and starts smiling",
+    "A fine is paid, torn up or turned around, by what the player did"
+  ],
+  "tone": ["political", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "talk", "give", "follow"],
+  "items": ["core:meat_cooked"],
+  "lines": [
+    "Live animal in a food preparation zone. That's a closing offence.",
+    "Funny. It's wearing your name.",
+    "That is not my raptor. That is a raptor of mine.",
+    "Permit, sit. Good. Somebody here listens to me."
+  ],
+  "hours": [10, 20]
+}

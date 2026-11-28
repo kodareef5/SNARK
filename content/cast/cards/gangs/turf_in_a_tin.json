@@ -1,0 +1,35 @@
+{
+  "id": "gangs:turf_in_a_tin",
+  "name": "Turf in a tin",
+  "pitch": "A salesman in a straw boater sells a Southside lookout a corner in a can: four square yards of rolled-up sidewalk with a lamppost decal. Unrolled, it works, and now anyone can own a corner anywhere.",
+  "roles": [
+    { "role": "salesman", "who": "a beaming man in a straw boater with a sample case of cans, cast:vendor, who calls everyone young fella" },
+    { "role": "lookout", "who": "cast:gang_red, who has guarded the same corner for three years and never been allowed to leave it" }
+  ],
+  "place": ["corner", "sidewalk", "road"],
+  "player": [
+    "Buy a can and unroll it in the middle of the road",
+    "Buy the whole case and sell the cans to Bayfront at double",
+    "Unroll one under a sleeping stego and claim the stego as turf",
+    "Set the sample on fire with a torch while he is mid-pitch"
+  ],
+  "escalates": "A corner unrolled in the road is still a corner: the lookout moves onto it, traffic stops around him, a cop tickets the salesman for selling land without a permit, and the salesman sells the cop a can for the station.",
+  "beats": [
+    "The salesman opens his case and unrolls a sample at the lookout's feet",
+    "The lookout steps on it, suspicious, then delighted",
+    "The player buys, wrecks or resells the stock",
+    "A new corner turns up somewhere no corner should be"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "trade", "give", "follow_up"],
+  "items": ["core:torch"],
+  "lines": [
+    "Why fight for a corner, young fella, when you can carry one?",
+    "Four square yards. Lamppost decal sold separately.",
+    "Is it still my corner if I roll it up?",
+    "Son, that is a corner in the road. You are now the road's problem."
+  ],
+  "hours": [10, 18]
+}

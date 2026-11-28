@@ -1,0 +1,41 @@
+{
+  "id": "neighbours:block_party",
+  "name": "Bring a dish",
+  "pitch": "The HOA block party has eleven potato salads and no meat. The only grill on the street belongs to the tribe that raided it on Tuesday, and the president has to cross the road and ask.",
+  "roles": [
+    { "role": "president", "who": "the HOA president in an apron that says KING OF THE GRILL, with no grill" },
+    { "role": "neighbours", "who": "a crowd of homeowners with empty paper plates, cast:pedestrian" },
+    { "role": "raiders", "who": "four raiders in flak armour round a fire made of the street's own fence posts" },
+    { "role": "raptors", "who": "a pack of wild raptors, drawn in by the smell" }
+  ],
+  "place": ["park", "quiet", "road"],
+  "player": [
+    "Hunt a trike and sell the party its meat at raider prices",
+    "Spike the punch with narcoberries",
+    "Invite the raiders yourself as guests of honour",
+    "Feed the raptors under the table",
+    "Eat all eleven potato salads"
+  ],
+  "escalates": "Meat on the grill brings raptors over the fence. The raiders fight them off, the street cheers them as heroes and votes them onto the HOA board, and their first motion is next Tuesday's raid.",
+  "beats": [
+    "Folding tables, balloons and eleven potato salads",
+    "Someone asks where the meat is; nobody looks at the president",
+    "He crosses the road to the raiders holding a paper plate",
+    "Meat comes from the player, the raiders, or nowhere",
+    "Raptors arrive and the party fights, flees or feeds them",
+    "Next week the raiders come back, as guests or as raiders"
+  ],
+  "tone": ["comic", "obnoxious", "crude"],
+  "size": "big",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "hunt", "prey", "crowd", "memory", "follow_up"],
+  "items": ["core:meat_cooked", "core:meat", "core:narcoberry"],
+  "lines": [
+    "Bring a dish, the flyer said. Eleven of you brought the same dish.",
+    "Gentlemen. Neighbours. Is that our fence you're cooking on?",
+    "We'll share the grill. You'll share the potato salad. All of it.",
+    "Who brought raptors? Raptors weren't on the sign-up sheet.",
+    "The meat is cooked through. So is the gazebo."
+  ],
+  "hours": [12, 20]
+}

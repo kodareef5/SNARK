@@ -1,0 +1,39 @@
+{
+  "id": "food:place_one",
+  "name": "Place one",
+  "pitch": "A man who slept nine nights on the sidewalk is first in line for the smokehouse's one numbered brisket a day. A tech founder, a councilwoman and the Southside boss all want his place, so he starts an auction, and the opening bid is a car.",
+  "roles": [
+    { "role": "sitter", "who": "cast:pedestrian, a sunburned man in a folding chair at the head of the queue" },
+    { "role": "founder", "who": "a tech founder who sent his assistant, then came himself" },
+    { "role": "councilwoman", "who": "a councilwoman who says she is only here to support small business" },
+    { "role": "boss", "who": "cast:gang_red, the Southside boss, who does not bid; he stands closer" },
+    { "role": "pitmaster", "who": "a pitmaster who opens the door at noon exactly and has never once cared who is first" }
+  ],
+  "place": ["queue", "storefront", "sidewalk"],
+  "player": [
+    "Win the place, then sell it on for more",
+    "Tell the queue today's brisket is already sold",
+    "Ride a trike to the door and cut in front of everyone",
+    "Buy the brisket and feed it to your raptor in front of them"
+  ],
+  "escalates": "Fed to a raptor, the brisket turns the queue on the player. The bidders blame each other, the pitmaster shuts the door, and the sitter walks off with the founder's keys and the councilwoman's pen.",
+  "beats": [
+    "The queue waits; the bidders arrive one by one",
+    "The sitter announces an auction from his chair",
+    "Bids rise; the boss steps closer each time",
+    "Noon: the door opens and someone carries out brisket number one",
+    "Next morning the founder sleeps in the queue and the sitter sells him water"
+  ],
+  "tone": ["obnoxious", "political"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["queue", "walk", "emote", "speech", "talk", "trade", "ride", "crowd", "memory", "follow_up"],
+  "items": ["core:meat_prime_cooked", "core:waterskin"],
+  "lines": [
+    "Place one. Bidding opens at a car.",
+    "I'm not cutting. I'm supporting local business from the front.",
+    "I have a guy who holds my spot. I'm here to watch my guy.",
+    "One brisket. It's numbered. Today's is number one. Every day is number one."
+  ],
+  "hours": [6, 13]
+}

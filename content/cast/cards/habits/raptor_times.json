@@ -1,0 +1,96 @@
+{
+  "format": 2,
+  "id": "habits:raptor_times",
+  "name": "Raptor times",
+  "pitch": "A retired actuary sells a one-page timetable of when the raptor pack passes the bus stop, a dollar a sheet, and for a year it has been right. A night nurse's own notes show the pack now waits in the very gaps the sheet sells, and the actuary has just printed two hundred of this week's.",
+  "roles": [
+    { "role": "actuary", "who": "a retired actuary at a folding table with a stack of sheets, cast:pedestrian, who has never sold a wrong number on purpose" },
+    { "role": "nurse", "who": "a nurse coming off nights, cast:worker, with a notebook and a Curb Canary raptor horn, who has watched the pack from this stop for a year" },
+    { "role": "pack", "who": "the raptor pack that hunts the 7:40 bus queue, and has learned that people with paper step out together" }
+  ],
+  "place": ["bench", "sidewalk", "corner", "busy"],
+  "player": [
+    "Buy a sheet and step out in the gap it gives",
+    "Show the actuary the nurse's notes before the rush",
+    "Buy all two hundred sheets and sell them at another stop",
+    "Stand at the kerb with a stopwatch and time the pack for one of them",
+    "Scatter the pack and break its habit, for this week at least"
+  ],
+  "could_go": "The actuary reads the nurse's notebook against her own in a minute and agrees. She stamps STALE across the stack, gives the sheets away as scrap, and pays the player to stand at the kerb with a stopwatch till the new edition is done.",
+  "beats": [
+    "The actuary opens her table and squares her stack",
+    "The nurse checks her watch against her notebook",
+    "Three commuters read their sheets and step out together",
+    "The pack moves, a minute earlier than last week",
+    "Someone runs, someone stays, and one set of notes is right"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["learned-behavior", "competent-npc", "hidden-information", "economic-exploitation", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "actuary", "wants": "a timetable that is right, and to sell this week's stack before the next is due" },
+    { "role": "nurse", "wants": "to get home alive, and to stop the stop trusting a sheet the raptors have read" },
+    { "role": "pack", "wants": "the bunch of people that steps out at the same moment every morning" }
+  ],
+  "without_player": "The nurse steps out a minute after the sheet says and catches her bus. The three who went on the sheet run back to the shelter. The actuary watches, crosses out a line on her own copy, and doubles the price of next week's.",
+  "interruptions": [
+    "The bus is early for once, and nobody needs a sheet",
+    "A trike walks up the road and the pack follows it for a block, wrecking both timetables",
+    "Rain: the paper sheets go to pulp and the nurse's laminated notes are the only ones left"
+  ],
+  "transferable_roles": [
+    "anyone with a notebook and a bench can be the actuary: a pensioner, a bored guard, a gang lookout",
+    "the pack can be pteranodons at a taxi rank, or a spino at a ferry ramp"
+  ],
+  "persistent_effects": [
+    "the pack keeps shifting toward wherever the sheet sends people, so each edition goes stale faster",
+    "the nurse and the actuary write the next sheet together, or sell rival ones from the same bench",
+    "whoever stood with the stopwatch is named in the next sheet's small print"
+  ],
+  "natural_variations": [
+    "a fisherman's tide table of when the megalodon is in the bay",
+    "a delivery app that times its riders by when the pteranodons nest",
+    "a gang lookout who sells the hours a patrol jeep passes",
+    "a timetable for crossing the boulevard between brachio herds",
+    "a sheet of when the raptors pass the player's own base, sold to raiders"
+  ],
+  "failure_conditions": [
+    "the pack is killed or moves off the route",
+    "the bus route changes",
+    "the actuary sells out before the rush"
+  ],
+  "reusable_mechanics": [
+    "creatures that learn the habits people adopt to avoid them",
+    "information about creature habits sold as a printed good that goes stale",
+    "two competent observers whose notes disagree"
+  ],
+  "if_hostile": {
+    "harassed": "She sells the player a sheet with one line left off, and smiles while they read it",
+    "attacked": "The nurse sounds her horn, which the pack has learned means someone is running, and the pack comes for whoever is running",
+    "killed": "Her stack blows down the street, and for a week the stop is a lottery of sheets from every month of the year",
+    "after": "The next edition has a new line, the hours the player usually passes the stop, and it sells better than the raptor times"
+  },
+  "worth": [
+    "a good sheet: safe windows at that stop and the four stops near it",
+    "pay for standing at the kerb with a stopwatch, and a free copy of every edition after",
+    "the nurse's notebook, a year of the pack's habits and the den she saw them leave from",
+    "the raptor horn, if the nurse decides the player needs it more",
+    "luck: a first-edition sheet, signed, that collectors at the bus station pay for"
+  ],
+  "needs": ["walk", "emote", "speech", "queue", "trade", "give", "prey", "memory", "follow_up"],
+  "items": ["core:dart_tranq"],
+  "new_items": [
+    { "name": "raptor timetable", "kind": "document", "why": "the actuary's sheet; shows when a pack passes a place, goes stale as the pack adapts, and can be printed for any creature route" },
+    { "name": "raptor horn", "kind": "tool", "why": "a blast that a pack which has learned it reacts to; it can scatter a pack or call one, depending on what the pack learned" },
+    { "name": "stopwatch", "kind": "tool", "why": "times a creature's passing; used with a notebook it builds a player's own timetable of any habit" }
+  ],
+  "lines": [
+    "A dollar. Right for a year. Right this morning, mostly.",
+    "They step out together. The raptors noticed before you did.",
+    "Seven forty-one. They were here at seven forty.",
+    "I sell numbers. The raptors buy them too, apparently.",
+    "Let the pack pass. It says so on the horn."
+  ],
+  "hours": [6, 9]
+}

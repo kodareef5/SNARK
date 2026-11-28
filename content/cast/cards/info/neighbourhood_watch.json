@@ -1,0 +1,73 @@
+{
+ "format": 2,
+ "id": "info:neighbourhood_watch",
+ "name": "Neighbourhood watch",
+ "pitch": "A street's residents report suspicious activity over a shared radio channel. One keeps reporting couriers as burglars, and another quietly passes every report about empty houses to a gang.",
+ "roles": [
+  {"role": "alarmist", "who": "a retired woman at her window with binoculars and a logbook, cast:pedestrian"},
+  {"role": "informer", "who": "a friendly, helpful resident who is paid per tip, cast:pedestrian"},
+  {"role": "courier", "who": "a courier tackled twice this month, who has worked out the channel is being heard, cast:worker"},
+  {"role": "lookout", "who": "a gang member parked at the end of the street with a radio, cast:gang_red"}
+ ],
+ "place": ["quiet", "sidewalk", "corner"],
+ "player": [
+  "Tune a radio to the channel and listen",
+  "Feed false reports to the channel and watch who acts on them",
+  "Join the watch and get a patrol shift",
+  "Sell the gang better information than the informer does"
+ ],
+ "could_go": "The courier gives the alarmist a fake parcel for a house the informer said was empty. The lookout's van comes for it, and the alarmist logs the plate.",
+ "beats": [
+  "The alarmist radios in a man with a box at number 9",
+  "The courier sighs and shows her his manifest through the window",
+  "The informer radios that the Delgados are away until Sunday",
+  "At the end of the street, a van starts its engine"
+ ],
+ "tone": ["comic", "dark"],
+ "size": "group",
+ "repeat": "often",
+ "mechanisms": ["hidden-information", "learned-behavior", "conflicting-objectives", "persistent-investigation"],
+ "npc_objectives": [
+  {"role": "alarmist", "wants": "to keep her street safe and be taken seriously"},
+  {"role": "informer", "wants": "his fee per tip without anyone noticing"},
+  {"role": "courier", "wants": "to finish his round without being tackled again"},
+  {"role": "lookout", "wants": "an empty house and an hour's head start"}
+ ],
+ "without_player": "Told to stop crying wolf, the alarmist logs the gang's van as another delivery. The next morning her logbook is the only record of the plate.",
+ "interruptions": [
+  "A real raptor wanders down the street, and everybody on the channel reports it at once, including the gang"
+ ],
+ "transferable_roles": ["any street with houses", "a Bayfront crew can be the gang"],
+ "persistent_effects": [
+  "an informer who is caught is shunned, and the gang finds a new one in a week",
+  "the alarmist's logbook stays useful: she remembers every face and plate she has seen"
+ ],
+ "natural_variations": [
+  "the alarmist is right this time, and nobody listens",
+  "the informer is two people, selling to both gangs",
+  "the watch hires a tame stego to patrol and it eats the hedges"
+ ],
+ "failure_conditions": ["the channel goes quiet for the night", "the gang finds a different street"],
+ "reusable_mechanics": ["a public radio channel that NPCs and players both hear", "an observer NPC whose log the player can consult"],
+ "if_hostile": {
+  "harassed": "The alarmist reports every move the player makes on the channel, accurately",
+  "attacked": "The whole watch turns out on their porches with torches and phones, and the informer helps the player escape, for a price",
+  "killed": "The channel carries the player's description to everyone listening, gang and cops alike",
+  "after": "For a day, anyone on that channel knows where the player was last seen"
+ },
+ "worth": [
+  "a map pin: the informer's tip list shows which NPC houses are empty and when",
+  "the alarmist's logbook, which names a gang van and where it parks",
+  "a paid watch shift, and the street's friendship"
+ ],
+ "needs": ["walk", "speech", "emote", "talk", "give", "memory", "follow_up", "crowd"],
+ "items": ["core:radio", "core:spyglass"],
+ "new_items": [
+  {"name": "watch logbook", "kind": "document", "why": "the alarmist's notes; plates, faces and times that point the player at a person or a vehicle in other cards"}
+ ],
+ "lines": [
+  "Suspicious male, carrying a box, number nine. Box looks heavy.",
+  "Doreen, it's me. It is always me. I bring your vitamins.",
+  "Delgados are at the lake till Sunday. Just so everyone knows."
+ ]
+}

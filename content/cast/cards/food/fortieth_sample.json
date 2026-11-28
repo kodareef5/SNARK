@@ -1,0 +1,35 @@
+{
+  "id": "food:fortieth_sample",
+  "name": "The fortieth sample",
+  "pitch": "A councilman keeps circling back to a sampler's tray of narcoberry-cured jerky until he drops on the sidewalk. She keeps feeding him, the way you would anything knocked out, and he wakes up devoted to her.",
+  "roles": [
+    { "role": "sampler", "who": "cast:worker, a woman in an apron and hairnet with a tray of toothpicks, nine hours into her shift" },
+    { "role": "councilman", "who": "a city councilman in a sash who believes free things are owed to him" }
+  ],
+  "place": ["storefront", "sidewalk", "plaza"],
+  "player": [
+    "Hand her more jerky to finish the job",
+    "Wake him early with a stimberry",
+    "Take his car keys while he's out",
+    "Get in line for samples and drop next to him"
+  ],
+  "escalates": "Tamed, the councilman follows her back to the store, calls her Ma'am, and asks how she would like him to vote. Her manager starts asking her for a raise.",
+  "beats": [
+    "The councilman takes a sample, walks a loop, takes another",
+    "He sways, then drops on the sidewalk",
+    "She looks around, shrugs and keeps feeding him",
+    "He wakes angry, loyal, or with no keys, by what the player did"
+  ],
+  "tone": ["political", "absurd", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "give", "follow", "memory"],
+  "items": ["core:jerky", "core:narcoberry", "core:stimberry"],
+  "lines": [
+    "One per customer, sir. That's your fortieth customer.",
+    "Is he out? He's out. Do I keep going?",
+    "It worked on my dodo.",
+    "Ma'am. What would you like the city to do?"
+  ],
+  "hours": [10, 19]
+}

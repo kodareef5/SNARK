@@ -1,0 +1,38 @@
+{
+  "id": "food:any_entrant_with_a_mouth",
+  "name": "Any entrant with a mouth",
+  "pitch": "The city's jerky-eating champion is defending his belt on the boardwalk when a quiet woman enters her dodo, because the rule book says any entrant with a mouth. The dodo wins by ninety strips, and the champion spends the next week begging it for a rematch.",
+  "roles": [
+    { "role": "champion", "who": "a vast man called The Maw who wears his belt to bed" },
+    { "role": "owner", "who": "a quiet woman in Gravelark racing silks with a level-two dodo" },
+    { "role": "judge", "who": "an emcee and judge with a stopwatch, a rule book and no shame" },
+    { "role": "crowd", "who": "cast:beachgoer and cast:tourist, a crowd that would bet on anything" }
+  ],
+  "place": ["beach", "plaza", "stage"],
+  "player": [
+    "Enter a tame of your own",
+    "Slip The Maw narcoberry jerky mid-round",
+    "Feed the dodo stimberries from the front row",
+    "Bet on the dodo, win, then shout that it was fixed"
+  ],
+  "escalates": "Shouting fix splits the crowd and The Maw throws the table. The judge rules the dodo champion by default, and a week later The Maw is back, trained by a raptor, and the dodo has an agent.",
+  "beats": [
+    "The emcee calls the entrants; the dodo is signed in",
+    "The clock starts; The Maw eats, the dodo eats faster",
+    "Someone falls asleep, the dodo wins, or a trike eats the table",
+    "The Maw demands a rematch and is laughed at or pitied",
+    "Next week, the rematch, with a bigger crowd and a dodo in sunglasses"
+  ],
+  "tone": ["obnoxious", "crude", "comic"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "crowd", "give", "trade", "memory", "follow_up"],
+  "items": ["core:jerky", "core:narcoberry", "core:stimberry"],
+  "lines": [
+    "Last place is a place. She's never tried first.",
+    "Is a dodo allowed? The book says any entrant with a mouth.",
+    "That's ninety strips. That's a bird. That's a bird with ninety strips in it.",
+    "Give me my belt back. I'll fight the bird. I'll eat against the bird."
+  ],
+  "hours": [12, 18]
+}

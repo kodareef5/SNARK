@@ -1,0 +1,58 @@
+{
+ "id": "parties:best_man_flyover",
+ "name": "The flyover",
+ "pitch": "The best man promised the wedding a helicopter flyover, because he flies for Apronwing Freight. He only loads the planes, the first dance starts in ten minutes, and he is holding his jacket out to the player.",
+ "roles": [
+  {
+   "role": "best_man",
+   "who": "the best man, cast:worker, in a flight jacket with someone else's name sewn on"
+  },
+  {
+   "role": "groom",
+   "who": "the groom, cast:pedestrian, who has told the bride's father all about the flyover"
+  }
+ ],
+ "place": [
+  "parking",
+  "park"
+ ],
+ "player": [
+  "Put on his jacket, fly it yourself, and take the bow",
+  "Tell the groom his best man loads boxes",
+  "Talk him into the seat and film the take-off",
+  "Steal the helicopter and leave the wedding behind"
+ ],
+ "escalates": "If he flies himself, the helicopter clears the tent by a foot and settles into the lagoon. The guests cheer, sure it was planned, and the bride's father books him for his own funeral. If the player flies it, the father wants a second pass, lower.",
+ "beats": [
+  "He paces beside a helicopter with the manual open",
+  "He waves the player over and offers the jacket",
+  "The first dance starts; the groom looks up",
+  "A flyover, a crash, or an empty sky",
+  "Applause, sirens, or a best man hiding in the car park"
+ ],
+ "tone": [
+  "comic",
+  "dark"
+ ],
+ "size": "simple",
+ "repeat": "sometimes",
+ "needs": [
+  "walk",
+  "emote",
+  "speech",
+  "talk",
+  "give",
+  "fly"
+ ],
+ "lines": [
+  "I fly for Apronwing. Near the planes. Daily.",
+  "It's a car, but up. How hard can up be?",
+  "Wear the jacket. Wave like you've done this before.",
+  "If it fits, it flies. I don't fit. You fit.",
+  "The lake was always the plan. It's a water landing. Romantic."
+ ],
+ "hours": [
+  14,
+  21
+ ]
+}

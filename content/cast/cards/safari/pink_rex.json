@@ -1,0 +1,39 @@
+{
+  "id": "safari:pink_rex",
+  "name": "The pink rex",
+  "pitch": "An old hunter swears he saw a hot-pink rex walk down Ocean Drive, and his Proofpocket photo of it fades to blank as you look. He wants the player to keep watch with him, and once, just once, it is real.",
+  "roles": [
+    { "role": "hunter", "who": "a gaunt old hunter in a stained safari jacket with a camera on a strap, banned from three bars for this story" },
+    { "role": "suit", "who": "a smiling man in a grey suit who turns up wherever the story is told and says there is no pink rex" },
+    { "role": "rex", "who": "a hot-pink rex that someone with too much power spawned once and never logged" }
+  ],
+  "place": ["bench", "beach", "landmark", "bar"],
+  "player": [
+    "Buy him a drink and hear the whole story",
+    "Show the photo to the man in the suit before it fades",
+    "Tell everyone you saw it too, though you didn't",
+    "Paint your own rex pink and walk it past him"
+  ],
+  "escalates": "A painted rex makes the old man weep for joy until the suit takes it away, which proves something to everyone. If the real one comes, it walks his street at his hour, he stands in its path with his camera, and every phone in Miami films it for sixty seconds.",
+  "beats": [
+    "He corners the player and tells the story",
+    "He shows the photo; it fades while they watch",
+    "The man in the suit arrives and denies it, kindly",
+    "The old man names a street and an hour and asks the player to be there",
+    "Days later, at that street and hour, something pink comes, or does not"
+  ],
+  "tone": ["absurd", "comic", "dark"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "talk", "give", "follow", "crowd", "memory", "follow_up"],
+  "items": ["core:spyglass"],
+  "lines": [
+    "Pink, son. Pink as a flamingo's conscience.",
+    "Look fast. Proofpocket gives you sixty seconds. Then they deny it.",
+    "There is no pink rex, sir. There has never been a pink rex. Lovely day.",
+    "Four o'clock, Ocean Drive. The Tide Eyes saw it. Ask them.",
+    "See? Gone. It's always gone. That's how you know it's real.",
+    "Everybody film! Everybody count to sixty!"
+  ],
+  "hours": [14, 23]
+}

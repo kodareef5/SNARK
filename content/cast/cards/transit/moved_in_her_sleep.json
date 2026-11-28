@@ -1,0 +1,99 @@
+{
+  "format": 2,
+  "id": "transit:moved_in_her_sleep",
+  "name": "Moved in her sleep",
+  "pitch": "At three in the morning four removal men carry a surgeon, asleep in her bed, to her new house down the street; she paid triple not to be woken, because she operates at seven. Her old neighbour sees a sleeping body leaving on a mattress, and reaches for his crossbow.",
+  "roles": [
+    { "role": "foreman", "who": "the foreman of a night removal firm, cast:worker, with a signed contract, a photo of the client signing it, and a schedule to dawn" },
+    { "role": "neighbour", "who": "a retired night watchman across the street, cast:pedestrian, who has stopped two real body thefts on this street" },
+    { "role": "surgeon", "who": "the client, a surgeon asleep under a duvet, cast:pedestrian, who sleeps very well and must not be woken" },
+    { "role": "scout", "who": "a raid crew's scout on a bicycle with no lights, cast:gang_teal, following the van to learn where the walls are not built yet" }
+  ],
+  "place": ["sidewalk", "road", "quiet", "apartment"],
+  "player": [
+    "Read the contract and vouch for the crew",
+    "Wake the surgeon, and pay for it in her temper",
+    "Help carry the bed, for a removal man's wage",
+    "Notice the bicycle with no lights",
+    "Give the scout the wrong new address",
+    "Offer to guard the new house until its walls are up"
+  ],
+  "could_go": "The neighbour stops the bed at crossbow point. The player reads the contract and shows him the photo, and he lowers the crossbow, then raises it again, at the bicycle with no lights that has stopped behind the van.",
+  "beats": [
+    "A bed comes out of a front door with a woman asleep in it",
+    "Across the street a porch light snaps on",
+    "The neighbour steps into the road with a crossbow",
+    "The foreman holds up a contract in a plastic sleeve",
+    "A bicycle with no lights waits at the corner",
+    "The bed goes on, goes back, or the surgeon wakes"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "conflicting-objectives", "competent-npc", "social-obligation"],
+  "npc_objectives": [
+    { "role": "foreman", "wants": "the job done by dawn with the client still asleep, or no bonus" },
+    { "role": "neighbour", "wants": "to stop the third body theft on his street, if that is what this is" },
+    { "role": "surgeon", "wants": "eight hours, and to wake in her new house" },
+    { "role": "scout", "wants": "the new address, before anyone builds a wall around it" }
+  ],
+  "without_player": "The neighbour will not move until he is sure, so the foreman gently wakes her. She opens one eye, says yes, I paid them, go to bed, Arthur, and is asleep again before the bed moves. The scout follows the van to the new house.",
+  "interruptions": [
+    "A raptor crosses the road; the crew sets the bed down and stands round it",
+    "Rain: the crew throws a tarp over the bed, and it now looks far more like a body theft",
+    "A bin lorry comes the other way, and the bed has to go up on the kerb"
+  ],
+  "transferable_roles": [
+    "a tribe moving its sleeping members to a new base by truck",
+    "a hospital moving a sleeping patient across town",
+    "any neighbour can be the one with the crossbow"
+  ],
+  "persistent_effects": [
+    "the new house is raided the next night unless someone warned her or fooled the scout",
+    "the surgeon remembers who let her sleep, and treats them at the hospital without the queue",
+    "the neighbour asks the player to watch his street when he is away, and leaves them the crossbow"
+  ],
+  "natural_variations": [
+    "a tribe moving a sleeping rex on a flatbed past the rex's old rival",
+    "a man carried home asleep from a bar by friends, and a stranger who thinks it is a robbery",
+    "a night crew that has the right street and the wrong sleeper",
+    "an undertaker sent to collect a man who is only asleep"
+  ],
+  "failure_conditions": [
+    "the surgeon wakes up properly and cancels the move",
+    "the neighbour fires, and the crew drops the bed and runs"
+  ],
+  "reusable_mechanics": [
+    "a sleeping NPC moved under a contract the sleeper cannot confirm",
+    "a watchful neighbour who reads the scene by the usual evidence, wrongly this time",
+    "a follower who uses someone else's move to learn an address"
+  ],
+  "if_hostile": {
+    "harassed": "The crew sets the bed down gently and stands round it, and the foreman starts a timer: every minute of delay goes on an invoice with the player's description",
+    "attacked": "Four removal men lift the player like a wardrobe, carry them to the far kerb and set them down facing the other way",
+    "killed": "The bed is left in the road with a surgeon asleep in it. The scout takes his chance at the van, the neighbour takes his chance at the scout, and she sleeps through both",
+    "after": "She wakes, hears all of it from the foreman, and for a week the player's name goes to the bottom of every waiting list at the hospital"
+  },
+  "worth": [
+    "a removal man's night wage",
+    "the surgeon's thanks: a free full heal and a medical kit",
+    "the scout's notebook, if the player catches him: a map pin to tomorrow's raid",
+    "the foreman's furniture dolly, left behind in the confusion",
+    "the neighbour's crossbow, lent for a night watch on the new house"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "carry", "follow", "weapon", "memory", "follow_up"],
+  "items": ["core:crossbow"],
+  "new_items": [
+    { "name": "furniture dolly", "kind": "tool", "why": "the crew's hand truck; moves heavy things, such as a sleeping NPC, an incubator or a generator, without dropping them" },
+    { "name": "removal contract", "kind": "document", "why": "a signed job sheet NPC neighbours accept as a reason; the card turns on whether anyone reads it" },
+    { "name": "medical kit", "kind": "consumable", "why": "the surgeon's thanks; a full heal in one use" }
+  ],
+  "lines": [
+    "Put her down, gently, and step away from the duvet.",
+    "Signed, dated, and photographed signing. Page two.",
+    "She operates at seven. Nobody wakes her. That's the job.",
+    "Yes, I paid them. Go to bed, Arthur.",
+    "Who rides a bike at three in the morning with no lights?"
+  ],
+  "hours": [1, 5]
+}

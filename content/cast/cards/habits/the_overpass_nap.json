@@ -1,0 +1,96 @@
+{
+  "format": 2,
+  "id": "habits:the_overpass_nap",
+  "name": "The overpass nap",
+  "pitch": "A tamer has watched a wild alpha rex for six weeks and knows it naps under the overpass when the shade reaches the third pillar, for twenty minutes, and she needs one more pair of hands. Her well-funded rival has not watched the rex at all; he has watched her.",
+  "roles": [
+    { "role": "tamer", "who": "an excellent tamer in patched ghillie, cast:worker, with a crossbow, a sack of narcotics and six weeks of notes" },
+    { "role": "rival", "who": "a rich tamer in new flak armour with a tranq rifle and two hired hands, who follows her instead of the rex" },
+    { "role": "rex", "who": "a wild alpha rex that naps only in the overpass shade, and only when the road above is quiet" }
+  ],
+  "place": ["road", "parking", "quiet"],
+  "player": [
+    "Feed the narcotics for her, for a share of the tame",
+    "Sell her timing to the rival",
+    "Lead the rival to the wrong overpass",
+    "Tranq the rex yourself, first",
+    "Wake the rex at the worst moment for whoever crossed you"
+  ],
+  "could_go": "The rival's men set up loudly at ten to five, and the rex does not come. The tamer saw him coming a week ago and gave him the wrong overpass. She is under the right one with the player, and the rex is asleep.",
+  "beats": [
+    "She checks the shade against the third pillar",
+    "The rex lies down and the overpass goes quiet",
+    "A car pulls up behind and parks with its lights off",
+    "Twenty minutes, darts, narcotics, and two tamers",
+    "The rex wakes tamed, angry, or somebody else's"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["learned-behavior", "competent-npc", "hidden-information", "timing-dependency", "ownership-dispute"],
+  "npc_objectives": [
+    { "role": "tamer", "wants": "the rex, which is six weeks of her life" },
+    { "role": "rival", "wants": "the rex, without the six weeks" },
+    { "role": "rex", "wants": "its nap in the one patch of shade it trusts" }
+  ],
+  "without_player": "She tranqs it on time and runs out of narcotics at minute eighteen. She must choose between waking the rex and paying the rival's men for theirs, and she pays; the rival owns a third of a rex that will not let him near it.",
+  "interruptions": [
+    "A bus stops on the overpass and its engine shakes the shade; the rex lifts its head",
+    "Cloud: no shadow on the pillar, no nap today",
+    "A trike herd passes on the road and the rex wakes to watch them go"
+  ],
+  "transferable_roles": [
+    "any patient hunter or a poacher can be the tamer",
+    "a spino at a river bend, a pteranodon on one billboard, a stego at one hydrant can be the creature",
+    "the rival can be a tribe, a breeder, or a gang that wants a rex for the door"
+  ],
+  "persistent_effects": [
+    "the tamed rex is seen on the streets after, ridden by whoever won it",
+    "a rex woken under the overpass never naps there again, and finds new shade nearer people",
+    "the tamer asks the player first for the next one"
+  ],
+  "natural_variations": [
+    "a stego that drinks at the same burst hydrant every dawn",
+    "a pteranodon that roosts on the same billboard at dusk, and the billboard is for raidproof mattresses",
+    "a trike that rubs its horns on one lamppost, shedding keratin for whoever is waiting",
+    "a megalodon that suns itself at one sandbar on the turn of the tide",
+    "a dodo, guarded by three people who each spent a month learning its day"
+  ],
+  "failure_conditions": [
+    "the rex is killed",
+    "the rex moves its nap",
+    "both tamers give up and split the narcotics"
+  ],
+  "reusable_mechanics": [
+    "a creature's routine learned by watching, sold as information",
+    "a rival who follows the expert, not the prey",
+    "taming as a timed job for two"
+  ],
+  "if_hostile": {
+    "harassed": "She shuts the notebook and walks off; she has outwaited rexes, and she can outwait a player",
+    "attacked": "She darts the player with the dose meant for the rex, and the player sleeps under the overpass beside it",
+    "killed": "The notebook drops, and the rival grabs it: six weeks of entries in a code she made up herself",
+    "after": "She tames the rex anyway a week later, and the first place she rides it is past the player's door, slowly, at the hour they usually leave"
+  },
+  "worth": [
+    "a share of the tame: ride days, or the first egg",
+    "her notebook, the rex's day as map pins and times",
+    "the rival's money for her timing, and his hired hands' grudge",
+    "narcotics and tranq darts, left over or paid in",
+    "the rex's shed tooth from under the overpass, a trophy"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "weapon", "shoot", "hunt", "give", "follow", "memory", "follow_up"],
+  "items": ["core:narcotic", "core:dart_tranq", "core:crossbow", "core:rifle", "core:ghillie_shirt", "core:flak_shirt"],
+  "new_items": [
+    { "name": "tamer's notebook", "kind": "document", "why": "her six weeks of notes; read, it shows where a creature will be and when, and any creature's habits can fill one" },
+    { "name": "rex tooth", "kind": "trophy", "why": "shed in the nap spot; proof of the hunt that tamers and breeders trade for" }
+  ],
+  "lines": [
+    "Third pillar. Two minutes. Hold the sack open.",
+    "He hasn't looked at the rex once. He looks at me.",
+    "Twenty minutes. Never nineteen.",
+    "Quiet. Your boots are louder than the road.",
+    "Six weeks. You may have a third. You held the sack."
+  ],
+  "hours": [15, 19]
+}

@@ -1,0 +1,91 @@
+{
+  "format": 2,
+  "id": "corner:the_corner_phone",
+  "name": "The corner phone",
+  "pitch": "A payphone on the corner rings with jobs from a fixer who never asks who answered. A hired driver has waited beside it all week for his call, and the newspaper seller across the street keeps beating him to it and selling what she hears.",
+  "roles": [
+    { "role": "driver", "who": "a hired driver in a good suit, calm and very capable, cast:worker, waiting for the call with tonight's job" },
+    { "role": "seller", "who": "a newspaper seller with fast hands and a good memory, cast:vendor, who has sold three of his jobs this week" },
+    { "role": "fixer", "who": "a calm voice on the line who gives the job to whoever says the code word" }
+  ],
+  "place": ["corner", "sidewalk", "storefront"],
+  "player": [
+    "Answer first and take the job yourself",
+    "Stand by the phone for the driver, for a cut",
+    "Buy the seller's notebook of past calls and code words",
+    "Tell the fixer that someone is selling the calls",
+    "Call the number back and ask the fixer who they are"
+  ],
+  "could_go": "It rings and both reach for it. The player gets there first, says the code word the seller muttered last time, and gets a pickup address the driver knows the way to. They do the job together and he pays half.",
+  "beats": [
+    "The driver lifts the receiver, checks for a tone, hangs up",
+    "The seller watches him over her papers",
+    "It rings",
+    "Both move; someone answers with the code word, or without it",
+    "A job is taken, sold, or lost"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["hidden-information", "mistaken-identity", "competing-services", "competent-npc"],
+  "npc_objectives": [
+    { "role": "driver", "wants": "his job, which pays his rent" },
+    { "role": "seller", "wants": "to sell each call to the best bidder before the fixer finds out" },
+    { "role": "fixer", "wants": "jobs done well by anyone, without meeting them" }
+  ],
+  "without_player": "The seller answers, gives the code word, and sells the address to the driver for twenty. He pays, grumbling: it is cheaper than a phone of his own.",
+  "interruptions": [
+    "A tourist answers, says hello, and is hired to drive a getaway",
+    "A raptor shelters in the phone box, and the phone rings inside it",
+    "The fixer calls with a job, and the target named is the newspaper seller"
+  ],
+  "transferable_roles": [
+    "any phone box, bar phone or radio can carry the jobs",
+    "the fixer can be a gang, an insurer, or a tribe that hires out",
+    "the seller can be a shoe-shiner, a busker, a dodo on a lead that someone trained to knock the receiver off"
+  ],
+  "persistent_effects": [
+    "the fixer learns the player's voice and starts asking for them",
+    "the seller sells the player's next job to someone else if they botch one",
+    "the fixer turns up in other cards as the voice on a radio or the client behind a hire"
+  ],
+  "natural_variations": [
+    "a bus shelter noticeboard with jobs pinned in code",
+    "a diner where jobs come with the coffee if you order the right pie",
+    "a pager that rings for whoever holds it",
+    "a phone in a tame's saddlebag, and the tame wanders",
+    "a hotel front desk where the wrong guest gets the message"
+  ],
+  "failure_conditions": [
+    "the phone is wrecked",
+    "the fixer stops calling this box"
+  ],
+  "reusable_mechanics": [
+    "a fixed spot that hands out jobs to whoever answers",
+    "a code word overheard and reused",
+    "a voice-only NPC who recurs across cards"
+  ],
+  "if_hostile": {
+    "harassed": "The driver offers the player his place and walks off; on the next call the seller tells the fixer there is someone new on the corner",
+    "attacked": "The driver disarms the player neatly and apologises; the seller picks up the phone and describes the player, down to the shoes",
+    "killed": "The phone rings over the body. Whoever answers hears the fixer ask if the one who did that is still standing there, and offers a job: the player",
+    "after": "Days later the fixer either puts a price on the player through the same phone or offers them the dead man's work, depending on how cleanly it was done"
+  },
+  "worth": [
+    "a job by phone: a pickup, a delivery or a raid tip, with pay",
+    "the seller's notebook: old code words and addresses",
+    "the driver as a recurring wheelman",
+    "the fixer's number, so jobs come straight to the player"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "memory", "follow_up"],
+  "new_items": [
+    { "name": "payphone", "kind": "structure", "why": "a box that rings at a spot with jobs, tips or threats; any card can reach people through it, and players could build one at their base" },
+    { "name": "job pager", "kind": "tool", "why": "rings with work for whoever carries it; can be stolen, sold or answered by the wrong person, which makes its own encounters" }
+  ],
+  "lines": [
+    "Is that you? Never mind. Write this down.",
+    "I don't sell news. I sell what I hear.",
+    "That's my call. That's always my call.",
+    "Hello? He's busy. I'm his secretary."
+  ]
+}

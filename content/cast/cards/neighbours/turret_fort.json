@@ -1,0 +1,39 @@
+{
+  "id": "neighbours:turret_fort",
+  "name": "The new neighbours",
+  "pitch": "A tribe builds a metal fort with twelve turrets in a quiet cul-de-sac overnight, then logs off. The HOA president tapes a violation to a turret on day one, brings a petition on day two, and on day three asks to join.",
+  "roles": [
+    { "role": "president", "who": "the HOA president with a roll of tape, a clipboard and a casserole" },
+    { "role": "street", "who": "the street's homeowners, cast:pedestrian, who sign whatever he hands them" },
+    { "role": "tribe", "who": "a tribe nobody has seen: a fort, twelve turrets and a flag of a rex on a toilet" }
+  ],
+  "place": ["quiet", "road", "parking"],
+  "player": [
+    "Deliver his violation notice for him, to a turret",
+    "Sign his petition with a rude name, twice",
+    "Raid the fort while the tribe is offline and keep it",
+    "Sell the president a fake membership of the tribe",
+    "Tell the street the tribe is logging in tonight"
+  ],
+  "escalates": "With a fake membership he paints his house in the tribe's colours, salutes the turrets every morning, and fines the street for not saluting. When the real tribe logs in, the only one who knows him is the player.",
+  "beats": [
+    "Day one: the fort is there; he tapes a notice to a turret and runs",
+    "Day two: he goes door to door with a petition",
+    "Day three: he stands at the fort's gate with a casserole and asks to join",
+    "The tribe logs in, the fort is raided, or the player owns it",
+    "Later he finds the player again, as a tribesman, a tenant or a beggar"
+  ],
+  "tone": ["obnoxious", "absurd", "comic"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "shoot", "crowd", "memory", "follow_up"],
+  "items": ["core:c4", "core:ingot"],
+  "lines": [
+    "Sir, this is a residential cul-de-sac. Your turret is on my mulch.",
+    "Sign here to remove the fort. Sign here too if you fear the fort.",
+    "Do you take members? I can bring a casserole. I've brought a casserole.",
+    "All hail the rex. Morning, Doris. You're fined, Doris.",
+    "Nobody has answered the door in nine days. I take that as a yes."
+  ],
+  "hours": [8, 20]
+}

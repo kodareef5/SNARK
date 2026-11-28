@@ -1,0 +1,38 @@
+{
+  "id": "ranch:stud_witness",
+  "name": "Certified service",
+  "pitch": "A breeder needs an independent witness to sign that his prize turtle, Big Domingo, did his duty with a client's carbonemys. Turtles take forty minutes, he narrates every one, and then the client admits his turtle is called Gregory.",
+  "roles": [
+    { "role": "breeder", "who": "a grown man in a silk shirt and a gold turtle pendant, with a clipboard and a scented candle" },
+    { "role": "client", "who": "a nervous adult man, cast:worker, who paid in advance and keeps checking his phone" },
+    { "role": "turtles", "who": "two carbonemys, one of them very old and very calm" }
+  ],
+  "place": ["park", "quiet", "storefront"],
+  "player": [
+    "Sign the certificate without looking",
+    "Play slow music on a radio for the turtles",
+    "Cheer like it is a wrestling match",
+    "Push one turtle off the other and demand a recount",
+    "Offer your own tame as a cheaper stud"
+  ],
+  "escalates": "If the player cheers, a small crowd gathers, starts betting on how long it takes, and the breeder charges them all admission. When Gregory turns out to be Gregory, the client demands a refund and the crowd demands their bets back.",
+  "beats": [
+    "The breeder lights a candle and sets the mood",
+    "He asks the player to witness and sign",
+    "Forty slow minutes, narrated",
+    "The truth about Gregory comes out",
+    "Someone gets a refund, a certificate or a bite"
+  ],
+  "tone": ["racy", "crude", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "trade", "crowd"],
+  "items": ["core:radio"],
+  "lines": [
+    "Discretion, please. He's a professional.",
+    "Forty minutes is the industry standard. He's at twelve.",
+    "Sign here. And here. Initial where he looked at you.",
+    "Gregory is a family name. I didn't think it mattered."
+  ],
+  "hours": [18, 23]
+}

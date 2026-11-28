@@ -1,0 +1,39 @@
+{
+  "id": "romance:nothing_to_ride",
+  "name": "Nothing to ride",
+  "pitch": "For their anniversary he sells his raptor at a tack cart to buy her a racing saddle for her dodo, and an hour earlier she sold her dodo at the same cart to buy him a raptor saddle. They meet on the sidewalk, each holding a saddle, and the vendor is selling both animals behind them.",
+  "roles": [
+    { "role": "him", "who": "a bus mechanic, cast:worker, carrying a Gravelark racing saddle wrapped in newspaper" },
+    { "role": "her", "who": "an amateur dodo jockey, cast:pedestrian, holding a raptor saddle with a bow on it" },
+    { "role": "vendor", "who": "a beaming tack dealer, cast:vendor, with a raptor and a dodo tied to his cart, both freshly priced up" }
+  ],
+  "place": ["storefront", "sidewalk", "cart"],
+  "player": [
+    "Buy both animals before the couple can turn round",
+    "Tell her what he sold before she unwraps the saddle",
+    "Swap the price tags so the dodo costs more than the raptor",
+    "Ride the raptor past them, slowly, with the dodo following",
+    "Offer to tame them a wild one if they hand over a saddle"
+  ],
+  "escalates": "If the player buys both animals and rides them past, the couple stop arguing, team up and chase the player across the district with a saddle each, and the vendor sells the player a third saddle mid-chase. Caught, the player is asked to the wedding, and has to bring the dodo.",
+  "beats": [
+    "He hands over the raptor; she is already walking away from the dodo",
+    "They meet, saddles behind their backs, and swap gifts",
+    "Unwrapping; a long silence; the dodo honks from the cart",
+    "They try to buy them back, and the price has gone up",
+    "The animals go home with them, with the player, or with nobody"
+  ],
+  "tone": ["wholesome", "comic", "absurd"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "ride", "follow", "memory"],
+  "items": ["core:hide", "core:berry"],
+  "lines": [
+    "Last place is a place, love. You'll be in it in style.",
+    "What did you do with Biscuit?",
+    "What did YOU do with Rocket?",
+    "Every sale final. Every heart full.",
+    "It's a saddle. For your... oh, no. Oh, love, no."
+  ],
+  "hours": [9, 18]
+}

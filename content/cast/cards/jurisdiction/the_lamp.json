@@ -1,0 +1,92 @@
+{
+  "format": 2,
+  "id": "jurisdiction:the_lamp",
+  "name": "The lamp",
+  "pitch": "The city turns each street lamp off by hand at midnight to save money, and a tribe's treasurer meets the lamp man every night with ten dollars to skip theirs. Tonight she is four dollars short, and under his hook is a note offering twenty for dark at two.",
+  "roles": [
+    { "role": "lampman", "who": "a lamp man with a long hook pole and a route of forty lamps, cast:worker, never once robbed, because he knows which lamps to leave on" },
+    { "role": "treasurer", "who": "an NPC tribe's treasurer with a cash tin, cast:pedestrian, neat and exact, who knows raiders hate a lit door" }
+  ],
+  "place": ["sidewalk", "quiet", "corner"],
+  "player": [
+    "Pay the four dollars",
+    "Read the note over his shoulder",
+    "Outbid the note, for the dark or for the light",
+    "Shoot the bulb out yourself",
+    "Find the note's writer and tell him the deal is off",
+    "Walk the rest of his route for him"
+  ],
+  "could_go": "He takes her six dollars and leaves the lamp on. Then he sells her the note for the other four, and she reads it, goes white, and runs for the base. He walks on to the next lamp whistling.",
+  "beats": [
+    "He hooks the lamp chain and waits",
+    "She counts coins into his hand, twice",
+    "He takes a folded note from his pocket and reads it again",
+    "They look at each other for a long moment",
+    "The lamp stays on, goes off, or changes hands"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["economic-exploitation", "hidden-information", "competent-npc", "competing-services", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "lampman", "wants": "as much on the side as he can make without the city noticing his route ran late" },
+    { "role": "treasurer", "wants": "the lamp on till dawn at the old price" }
+  ],
+  "without_player": "He keeps the lamp on for six dollars and an IOU, and sells her the note for the IOU. The raid at two finds the tribe awake and lit up, and nobody pays the lamp man twenty for anything.",
+  "interruptions": [
+    "A raptor pack crosses the far end of the street, and both of them step into the lamp's light",
+    "His supervisor drives past slowly, counting lit lamps",
+    "A moth swarm puts the lamp out on its own for a minute, and everyone in the street goes still"
+  ],
+  "transferable_roles": [
+    "a bridge keeper paid to raise or lower a bridge",
+    "a night guard paid to lock a gate early or late",
+    "any NPC tribe's quartermaster can be the treasurer"
+  ],
+  "persistent_effects": [
+    "the street is lit or dark at night from then on, and raids and raptors follow the dark",
+    "the tribe owes whoever made up the four dollars",
+    "the lamp man sells dark or light on any lamp of his route to anyone who has paid him once"
+  ],
+  "natural_variations": [
+    "a city gardener paid to leave a hedge uncut, because a sniper lies in it",
+    "a sprinkler man who waters lawns that raptors avoid when they are wet",
+    "a bus driver paid to stop, or not stop, outside one base",
+    "a man who winds the clock tower that a tribe uses to time its door",
+    "a lifeguard paid to leave the shark flag up"
+  ],
+  "failure_conditions": [
+    "his supervisor catches him and switches it off himself",
+    "she walks away and the lamp goes off at midnight"
+  ],
+  "reusable_mechanics": [
+    "light and dark at night as something the city sells, by the lamp",
+    "a city worker who earns on the side by bending the timetable",
+    "a note that is worth more as a warning than as a bribe"
+  ],
+  "if_hostile": {
+    "harassed": "He lifts his hook and switches the lamp off above the player's head, and something in the dark park starts walking toward them",
+    "attacked": "He fights well with the long pole and keeps the player at its end; the treasurer rings the tribe's bell and the base's floodlights come on",
+    "killed": "Every lamp on his route stays as it was: half the district lit and half dark all night, and the hook lies in the gutter for whoever picks it up",
+    "after": "The city sends a new lamp man who takes no money. The street goes dark at midnight every night, and the tribe knows whose fault that is and says so to every vendor on the block"
+  },
+  "worth": [
+    "the note: a time and a target for a raid tonight, to warn or to join",
+    "the lamp hook: switch any city lamp on or off, for stealth or for safety",
+    "a favour from the tribe, who owe four dollars and their lives",
+    "dark or light on any lamp of his route, bought later at his price"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "memory"],
+  "new_items": [
+    { "name": "lamp hook", "kind": "tool", "why": "switches city street lamps on or off; any stealth, raid or raptor card can use the light it controls" },
+    { "name": "folded note", "kind": "document", "why": "a written offer or warning that names a time and a place; becomes a map pin when read" }
+  ],
+  "lines": [
+    "Ten, same as ever.",
+    "Six, and I owe you four.",
+    "Someone offered twenty for dark. Two o'clock.",
+    "I don't sell the dark, love. I rent it.",
+    "Light's on. Lock your door anyway."
+  ],
+  "hours": [23, 2]
+}

@@ -1,0 +1,93 @@
+{
+  "format": 2,
+  "id": "roads:forkhorn_tow",
+  "name": "Three horns, no jack",
+  "pitch": "The police chief's patrol car dies and a Forkhorn Recovery trike lifts it on its horns with the chief still inside. The mechanic is the best in the city and holds eleven tickets from this chief, and he will lower the car one foot for each ticket voided.",
+  "roles": [
+    { "role": "chief", "who": "the police chief, cast:cop, in a patrol_sedan, red in the face, refusing to get out" },
+    { "role": "mechanic", "who": "a Forkhorn mechanic in overalls, cast:worker, who can hear a bad gasket from across the street" },
+    { "role": "trike", "who": "the garage's tame trike, holding the car steady on its horns, set to Follow" },
+    { "role": "rookie", "who": "a junior cop, cast:cop, sharp, who writes down everything the chief offers" }
+  ],
+  "place": ["road", "parking", "storefront"],
+  "player": [
+    "Pay the tow for the chief and keep the favour",
+    "Help the mechanic argue each ticket",
+    "Fix the car yourself from underneath while the trike holds it up",
+    "Whistle the trike to follow you, car, chief and all",
+    "Tell the rookie what the chief just offered",
+    "Offer the mechanic better work across town"
+  ],
+  "could_go": "The rookie suggests the chief void the tickets as thanks for a citizen's tow. He agrees, the car comes down, and the mechanic, pleased, fixes the player's car for nothing.",
+  "beats": [
+    "The patrol car stalls; the chief calls for help on a dead radio",
+    "The trike arrives and lifts the car, chief inside",
+    "The mechanic reads ticket one aloud",
+    "The rookie arrives and opens her notebook",
+    "The car comes down, goes to the garage, or goes where the trike goes"
+  ],
+  "tone": ["political", "comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["conflicting-objectives", "competent-npc", "transferable-authority", "social-obligation"],
+  "npc_objectives": [
+    { "role": "chief", "wants": "to be lowered cheaply, with nobody able to say he traded a favour" },
+    { "role": "mechanic", "wants": "his eleven tickets voided, which only the chief can do" },
+    { "role": "trike", "wants": "to hold still until told, then its dinner" },
+    { "role": "rookie", "wants": "a promotion, which needs the chief either grateful or caught" }
+  ],
+  "without_player": "The chief voids one ticket per foot. At four feet he climbs out of the window, and the mechanic tows the empty car to Forkhorn and bills the city full rate.",
+  "interruptions": [
+    "A wild trike walks up and challenges the Forkhorn trike, car and all",
+    "A pothole crew arrives to fill the hole the car stalled in, and will not work under a raised car"
+  ],
+  "transferable_roles": [
+    "the mayor, a judge or a gang boss as the one in the car",
+    "any Forkhorn tame as the lifter"
+  ],
+  "persistent_effects": [
+    "the chief owes whoever paid or helped, and pays it once",
+    "the trike follows whoever last whistled it until the garage fetches it",
+    "the rookie, promoted a month later, remembers the player"
+  ],
+  "natural_variations": [
+    "a brachio crane service that lifts debtors' cars onto roofs",
+    "a stego street sweeper whose route passes only the shops that pay",
+    "a parasaur siren for hire that clears traffic for a fee",
+    "a carbonemys that lies down as a speed bump where the city will not build one",
+    "a raptor parking warden on commission",
+    "Forkhorn's rival, a garage run by stegos, cutting prices across the street"
+  ],
+  "failure_conditions": ["the chief climbs out", "the trike is hurt or called back"],
+  "reusable_mechanics": [
+    "a tame business that does a city job better than the city",
+    "a favour owed by a powerful NPC, paid once",
+    "a tame on Follow that obeys whoever whistles"
+  ],
+  "if_hostile": {
+    "harassed": "He raises the price a foot at a time, and the trike snorts and lifts the car higher",
+    "attacked": "The trike sets the car down hard and charges, and the mechanic fights well with a torque wrench",
+    "killed": "The trike stays on Follow and trails the player across the city, car and shouting chief on its horns, until the garage sends two trikes to fetch it",
+    "after": "Forkhorn will not touch the player's cars, and the chief, once down, puts out the player's description"
+  },
+  "worth": [
+    "the chief's favour: one charge dropped, once",
+    "a Forkhorn tow token: one trike tow, anywhere, any time",
+    "the mechanic as a regular, who fixes the player's cars better than any shop",
+    "a voided ticket in the player's own name, if the chief is feeling generous"
+  ],
+  "needs": ["drive", "walk", "emote", "speech", "talk", "give", "follow", "carry", "memory"],
+  "new_items": [
+    { "name": "tow token", "kind": "consumable", "why": "summons one Forkhorn trike to lift and tow a car; useful after any wreck" },
+    { "name": "torque wrench", "kind": "tool", "why": "the mechanic's craft and weapon; repairs vehicles faster and swings as a heavy club" },
+    { "name": "chief's IOU", "kind": "document", "why": "the favour this card pays; spent once to drop a charge or a wanted level" }
+  ],
+  "lines": [
+    "Three horns. No jack. No hurry.",
+    "Ticket one. Parked on a horn. Do you recall it, chief?",
+    "Officer! Arrest the dinosaur!",
+    "Sir, it's on Follow. I'd be arresting a setting.",
+    "Your gasket's gone too. I can hear it from here."
+  ],
+  "hours": [8, 20]
+}

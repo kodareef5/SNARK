@@ -1,0 +1,103 @@
+{
+  "format": 2,
+  "id": "courts:people_v_rex",
+  "name": "The People v. the Rex",
+  "pitch": "A retired judge tries a tranquilised rex on the plaza for eating a taxi, with a jury of passers-by. The bailiff has timed the dart and the trial fits it to the minute, the cabbie only wants a new taxi, and the defence is paid by the rex's tribe.",
+  "roles": [
+    { "role": "judge", "who": "a retired judge on a vendor's cart for a bench, banging a femur for a gavel, who wants his court to matter again" },
+    { "role": "defence", "who": "a lawyer in a shiny suit, on retainer from the rex's tribe" },
+    { "role": "cabbie", "who": "the cabbie whose taxi was eaten, holding its fare meter, still running" },
+    { "role": "bailiff", "who": "cast:cop, a calm officer who brought one tranquiliser dart and knows to the minute when the first wears off" },
+    { "role": "rex", "who": "the accused, a tame rex in tranq, chained to a lamppost" },
+    { "role": "jury", "who": "a handful of passers-by, cast:pedestrian and cast:tourist, who want their lunch" }
+  ],
+  "place": ["plaza", "landmark", "busy"],
+  "player": [
+    "Sit on the jury and hold out, or hurry it along",
+    "Tell the cabbie the tribe would pay, and broker a settlement",
+    "Feed the rex a stimberry, for the defence",
+    "Testify that you saw the taxi swerve",
+    "Offer the bailiff your own tranq darts, or take hers"
+  ],
+  "could_go": "The player tells the cabbie the defence is on the tribe's money. He settles on the steps for a new taxi, and the judge, robbed of his verdict, swears the player in as bailiff for the next case.",
+  "beats": [
+    "The court sets up; the rex snores",
+    "The cabbie testifies with the meter, still ticking",
+    "The defence argues the taxi provoked it",
+    "The bailiff checks her watch and holds up four fingers",
+    "The defence calls the rex, so someone must wake it",
+    "A verdict, a settlement, or the bailiff's one dart"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["institutional-conflict", "conflicting-objectives", "competent-npc", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "judge", "wants": "a proper trial with a verdict, not a settlement on the steps" },
+    { "role": "defence", "wants": "the rex acquitted and back with the tribe that pays him" },
+    { "role": "cabbie", "wants": "the price of a taxi, today, from anyone" },
+    { "role": "bailiff", "wants": "the rex off her plaza before the dart wears off, with nobody eaten" },
+    { "role": "rex", "wants": "to sleep, and then to eat" },
+    { "role": "jury", "wants": "a verdict before their lunch break ends" }
+  ],
+  "without_player": "With four minutes on the bailiff's watch, the judge rushes a guilty verdict and sentences the rex to community service. The bailiff walks it to the tribe's trailer as the dart wears off, and the tribe pays the cabbie on the way.",
+  "interruptions": [
+    "A second taxi pulls up at the rank: the rex stirs in its sleep and the jury moves to the far bench",
+    "The vendor wants his cart back from the judge, now"
+  ],
+  "transferable_roles": [
+    "any tame that broke something can be the accused: a trike that sat on a car, a raptor that took a purse",
+    "a gang boss can sit as judge in his own district",
+    "a tourist can be the jury foreman"
+  ],
+  "persistent_effects": [
+    "a rex on community service picks litter on the beach that week, with the bailiff in the saddle",
+    "the judge keeps a docket and calls the player back as juror, witness or defendant",
+    "a cabbie who was paid gives the player free rides"
+  ],
+  "natural_variations": [
+    "the accused is the player's own tame, and the player is called",
+    "a trial in Vegas where the jury bets on the verdict",
+    "the victim is a bus and the whole route testifies",
+    "the rex's tribe sits in the gallery, armed and polite",
+    "a raptor pack on trial, with one lawyer each"
+  ],
+  "failure_conditions": [
+    "the cabbie is paid before the trial starts",
+    "the rex's tribe takes it home"
+  ],
+  "reusable_mechanics": [
+    "a street court that tries tames and players",
+    "a tranq timer that sets how long a scene lasts",
+    "a lawyer paid by the side nobody sees"
+  ],
+  "if_hostile": {
+    "harassed": "The judge holds the player in contempt and the jury votes on the fine; pay it or be named in the docket",
+    "attacked": "The bailiff has one dart and uses it on the player, so nothing now keeps the rex asleep",
+    "killed": "Kill the judge and the defence moves to dismiss; kill the chained rex and the cabbie sues the player for his taxi and the tribe posts a bounty",
+    "after": "The judge tries the player in their absence at the next court; jurors who were there know the player's face and charge contempt prices for a few days"
+  },
+  "worth": [
+    "a juror's fee",
+    "free rides from the cabbie, or a share of his settlement",
+    "a favour from the rex's tribe for an acquittal",
+    "the femur gavel, if the judge retires",
+    "bad luck: a guilty verdict against the player follows them as a fine"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "give", "shoot", "ride", "memory", "follow_up"],
+  "items": ["core:dart_tranq", "core:stimberry", "core:narcoberry"],
+  "new_items": [
+    { "name": "femur gavel", "kind": "weapon", "why": "the judge's gavel; a heavy club and a trophy, and holding it lets a player call a street court to order" },
+    { "name": "jury summons", "kind": "document", "why": "how the court calls the player back; serve for a fee or skip it and pay a fine; any court card can send one" },
+    { "name": "tranq timer", "kind": "tool", "why": "the bailiff's watch that shows how long a tranquilised creature will sleep; useful to every tamer" }
+  ],
+  "lines": [
+    "The meter was still running, Your Honour. It still is.",
+    "My client is a vegetarian who made one mistake. Several times.",
+    "Four minutes, Judge.",
+    "I don't want justice. I want a taxi.",
+    "The defence calls... the defendant.",
+    "The jury may deliberate from behind the bus."
+  ],
+  "hours": [10, 18]
+}

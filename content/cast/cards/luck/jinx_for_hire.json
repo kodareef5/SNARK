@@ -1,0 +1,84 @@
+{
+  "format": 2,
+  "id": "luck:jinx_for_hire",
+  "name": "Jinx for hire",
+  "pitch": "Tribes hire a famously unlucky man to stand near their rivals' bases, and within the hour gates jam and generators die. The rival's gate guard, a retired electrician, has noticed his bad luck only strikes what he leans on.",
+  "roles": [
+    { "role": "jinx", "who": "a hangdog man in an anorak that everyone calls Lucky, a superb saboteur with a pocket of fuses and a sorry face" },
+    { "role": "guard", "who": "a retired electrician, cast:worker, guarding a tribe's gate from a folding chair, who has watched him lean on three things" }
+  ],
+  "place": ["sidewalk", "quiet", "parking", "corner"],
+  "player": [
+    "Hire him to stand near a base you mean to raid",
+    "Watch his hands and tell the guard what you saw",
+    "Ask him to teach you how it is done",
+    "Pay him to lean on a rival's car",
+    "Walk beside him and see what breaks around you"
+  ],
+  "could_go": "The guard offers him a chair and a coffee, well away from the gate. He sits, and her own chair collapses. She laughs, finds the cut leg, and they talk shop for an hour while nothing else breaks.",
+  "beats": [
+    "He wanders up and leans on the gate post, looking sorry for himself",
+    "The guard watches his hands, not his face",
+    "The floodlight over the gate flickers and goes out",
+    "She offers him a chair a long way from anything electric",
+    "Something breaks, or nothing does"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["competent-npc", "hidden-information", "conflicting-objectives", "luck"],
+  "npc_objectives": [
+    { "role": "jinx", "wants": "to be paid for bad luck that nobody can prove is him" },
+    { "role": "guard", "wants": "a working gate at the end of her shift, and to be the one who caught him" }
+  ],
+  "without_player": "She photographs him with his hand on the fuse box. He admires the shot, and they agree he will lean on the gate across the road instead, for half her sandwich.",
+  "interruptions": [
+    "A real power cut takes out the whole block, and each looks at the other, equally suspicious",
+    "A tame stego scratches its back on the gate, and nobody can say which of them broke it"
+  ],
+  "transferable_roles": [
+    "any saboteur with a story: a woman who is bad luck for helicopters, a man whose whistle spooks tames",
+    "any careful worker can be the one who watches hands"
+  ],
+  "persistent_effects": [
+    "Lucky turns up near any base the player is fighting over, hired by whoever pays more",
+    "once exposed, his price goes up, not down: now everyone knows he works",
+    "the guard hires herself out to tribes as a jinx spotter"
+  ],
+  "natural_variations": [
+    "a jinxed caddie at the dodo races who leans on the starting gate",
+    "a DJ whose sets at a rival club always end with a blown speaker",
+    "a man who is bad luck for engines, booked for races",
+    "a gang that hires a jinx to stand outside a rival's shop for a week"
+  ],
+  "failure_conditions": [
+    "his employer stops paying",
+    "the guard goes off shift"
+  ],
+  "reusable_mechanics": [
+    "bad luck sold as a service that is quiet sabotage",
+    "a guard who catches a saboteur by watching his hands"
+  ],
+  "if_hostile": {
+    "harassed": "He apologises, means it, and walks away past the player's car, which will not start for the rest of the day",
+    "attacked": "He does not fight; he folds up and says sorry, and the player's weapon jams on the next shot, because he leaned on it in the scuffle",
+    "killed": "His pockets hold fuses, a tiny saw and a list of jobs with who paid for each; the player's base may be on it as a target",
+    "after": "Days later the player's generator dies at the worst moment; he is back, and this time nobody is paying him"
+  },
+  "worth": [
+    "his job list: who has paid to jinx whom",
+    "hire him: a rival's gate or generator fails within the hour",
+    "learn his trade: a fuse that quietly breaks one structure",
+    "bad luck: walking beside him, your own things break"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "memory", "follow_up"],
+  "new_items": [
+    { "name": "saboteur's fuse", "kind": "tool", "why": "his kit; quietly breaks one generator, gate or car so it looks like bad luck, useful for any raid or rivalry card" }
+  ],
+  "lines": [
+    "Sorry. It's not me. It's never me. It just happens around me.",
+    "Have a seat. Over there. Further over there.",
+    "I'm watching your hands, not your face.",
+    "Funny, isn't it. My nan was the same."
+  ]
+}

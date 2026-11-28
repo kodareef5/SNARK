@@ -1,0 +1,39 @@
+{
+  "id": "timber:double_booked_palm",
+  "name": "Work order 4417-B",
+  "pitch": "The city sent two crews to the same palm on the same work order, one to trim it and one to remove it. The trimmer is up in his bucket when the remover starts at the base, and neither will stop first.",
+  "roles": [
+    { "role": "trimmer", "who": "a trimmer in a bucket truck, cast:worker, union card tucked in his hat band" },
+    { "role": "remover", "who": "a remover with a metal hatchet and a crew of two who lean on things, cast:worker" },
+    { "role": "resident", "who": "the woman whose window the palm shades, who called for neither, cast:pedestrian" },
+    { "role": "supervisor", "who": "a city supervisor on the radio who signed both, arriving late in a city sedan" }
+  ],
+  "place": ["road", "sidewalk", "storefront", "construction"],
+  "player": [
+    "Hand them a forged third order that says plant two more",
+    "Drive off in the bucket truck with the trimmer still up",
+    "Take the remover's side and chop with them",
+    "Tell the resident it's coming through her roof"
+  ],
+  "escalates": "Driven off, the bucket truck carries the trimmer down the boulevard at height, and he trims every palm he passes out of spite. The remover's crew fells the one that's left, and the supervisor writes all of them up for the same number.",
+  "beats": [
+    "The bucket rises; the trimmer starts on the fronds",
+    "The remover's crew arrives and starts at the base",
+    "Both wave the same sheet at each other",
+    "The resident comes out; the supervisor is called",
+    "Trimmed, felled, stolen, or all three"
+  ],
+  "tone": ["obnoxious", "comic", "political"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "emote", "speech", "weapon", "harvest", "talk", "give", "crowd"],
+  "items": ["core:hatchet_metal", "core:wood", "core:thatch", "core:radio"],
+  "lines": [
+    "Work order 4417-B. Palm, one. Trim.",
+    "Work order 4417-B. Palm, one. Remove. Get out of my palm.",
+    "I'm on my break. I'm also up here on purpose.",
+    "I signed both? Then do both. Carefully. In that order.",
+    "I called about a raptor on my roof. This is not that."
+  ],
+  "hours": [7, 16]
+}

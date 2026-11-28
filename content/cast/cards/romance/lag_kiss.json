@@ -1,0 +1,36 @@
+{
+  "id": "romance:lag_kiss",
+  "name": "Wrong lips",
+  "pitch": "A man serenades his date under a streetlamp, but his connection is bad and every high note snaps him three steps back to where the verse began. She runs in to kiss him each chorus and lands on the empty spot he left, and whoever is standing there gets kissed.",
+  "roles": [
+    { "role": "singer", "who": "a man in his thirties in a rented white suit, cast:pedestrian, singing Lagoon of My Heart off his phone" },
+    { "role": "date", "who": "his girlfriend of three weeks, a grown woman in a sundress who has heard this song four times tonight" }
+  ],
+  "place": ["sidewalk", "corner", "quiet"],
+  "player": [
+    "Stand on the empty spot and take the kiss",
+    "Stand where he snaps back to, so he lands in the player",
+    "Hand him a stimberry so he hits the note faster than the lag",
+    "Shove him mid-snap and see how far back he goes"
+  ],
+  "escalates": "If the player keeps taking the kiss, she decides the connection was the player all along and leaves on the player's arm. He sings on to the lamppost, and at the high note snaps back into the passenger seat of the player's car.",
+  "beats": [
+    "He sings to her; she sways, smiling",
+    "The high note at forty-seven seconds; he snaps three steps back",
+    "She lunges for the kiss and finds whoever is on the spot",
+    "Second verse, nobody moves, and it happens again or doesn't"
+  ],
+  "tone": ["absurd", "racy", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "give", "follow", "drive"],
+  "items": ["core:stimberry"],
+  "lines": [
+    "Ohhh, lagoon of my heaaa—",
+    "Where'd you go? You were right here!",
+    "Babe, it's the router. It's always the router.",
+    "Sorry. Wrong lips. Nice lips. Wrong lips.",
+    "Second verse! Nobody move!"
+  ],
+  "hours": [19, 1]
+}

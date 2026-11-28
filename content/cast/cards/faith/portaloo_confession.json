@@ -1,0 +1,37 @@
+{
+  "id": "faith:portaloo_confession",
+  "name": "Confession in the portaloo",
+  "pitch": "A priest hears confessions in a portable toilet at the edge of a parking lot, and by sundown he has sold every secret to raiders. Confess something false and you choose whose base gets hit tonight.",
+  "roles": [
+    { "role": "priest", "who": "a soft-voiced man in a paper collar and flip-flops, sitting on the lid inside, cast:vendor" },
+    { "role": "penitent", "who": "cast:worker who has come to confess where his tribe hides the vault key" },
+    { "role": "buyer", "who": "cast:gang_red in a car with the engine running and a notebook" },
+    { "role": "rival", "who": "cast:gang_teal, who hears about it later" }
+  ],
+  "place": ["parking", "quiet"],
+  "player": [
+    "Confess, truly or falsely",
+    "Listen at the vent and sell the secret to the buyer first",
+    "Lock the door from the outside",
+    "Tip the portaloo over with the priest still inside"
+  ],
+  "escalates": "A false confession that Bayfront keeps its C4 under the bench on Fifth sends Southside to the bench, and Bayfront arrives to ask why. The gangs fight over an empty bench while the priest sells tickets. Tipped over, the priest crawls out absolved of nothing, and the buyer drives off with no secrets.",
+  "beats": [
+    "The penitent goes in; low voices through the vent",
+    "The priest steps out and walks to the car",
+    "The player confesses, listens, sells or tips",
+    "A raid happens tonight, somewhere, because of what was said"
+  ],
+  "tone": ["crude", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "memory", "follow_up", "shoot"],
+  "items": ["core:c4", "core:ingot"],
+  "lines": [
+    "Speak, my child. Leave the lid down.",
+    "Forgive me, Father. It's under the doormat.",
+    "Go in peace. Wash your hands.",
+    "He confessed the bench. Start the car."
+  ],
+  "hours": [17, 2]
+}

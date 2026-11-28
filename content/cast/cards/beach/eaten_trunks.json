@@ -1,0 +1,37 @@
+{
+  "id": "beach:eaten_trunks",
+  "name": "The trunks",
+  "pitch": "A carbonemys bites off a swimmer's trunks, and his friend runs for a towel at the very moment he decides to sprint for it. They meet in the middle of the beach, and the friend has brought his phone instead.",
+  "roles": [
+    { "role": "swimmer", "who": "a pale man in far too much sunscreen, cast:beachgoer, waist-deep and not moving" },
+    { "role": "friend", "who": "his best friend, cast:beachgoer, who has been waiting years for something like this" },
+    { "role": "turtle", "who": "a wild carbonemys chewing something printed with tiny raptors" }
+  ],
+  "place": ["beach", "busy"],
+  "player": [
+    "Give him a pair of shorts",
+    "Grab his towel and drive off with it",
+    "Shine a flashlight on him when he finally makes his run at dusk",
+    "Ride the carbonemys back out and make it cough the trunks up"
+  ],
+  "escalates": "Take the towel and he chases the player off the beach and down the boardwalk in nothing at all, the friend filming behind, until a cop on the corner stops them both and takes down a description of the turtle.",
+  "beats": [
+    "A yell from the water; the turtle surfaces, chewing",
+    "The friend stops laughing long enough to agree to fetch a towel",
+    "Both of them move at once and meet in the open sand",
+    "He is covered, chasing someone, or waiting for dark"
+  ],
+  "tone": ["crude", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "drive", "give", "follow", "ride"],
+  "items": ["core:shorts", "core:flashlight"],
+  "lines": [
+    "It ate them. It looked me in the eye and ate them.",
+    "Turtles eat seagrass! There's a sign!",
+    "Don't come out, I'm coming to you! Why are you coming out?",
+    "Hold still, I'm getting your good side. Okay, there's no good side.",
+    "They were rated for forty knots! Not for teeth!"
+  ],
+  "hours": [10, 19]
+}

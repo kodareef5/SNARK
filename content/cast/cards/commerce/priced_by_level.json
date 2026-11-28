@@ -1,0 +1,85 @@
+{
+  "format": 2,
+  "id": "commerce:priced_by_level",
+  "name": "Priced by level",
+  "pitch": "A juice vendor prices by the level over each customer's head: level three pays two dollars, level eighty pays forty. A level-two courier buys for everyone too high to ask and keeps half the gap, and he will not kill so much as a dodo in case he levels up.",
+  "roles": [
+    { "role": "vendor", "who": "a juice vendor, cast:vendor, who reads levels the way a tailor reads waistlines" },
+    { "role": "courier", "who": "a level-two bicycle courier, cast:worker, whose income is being level two" }
+  ],
+  "place": ["corner", "cart", "sidewalk", "busy"],
+  "player": [
+    "Pay your level's price and complain",
+    "Hire the courier",
+    "Undercut the courier, if you are low level yourself",
+    "Tell the vendor about the courier, and find out he already knows",
+    "Lure a raptor at the courier, so he has to kill it or run"
+  ],
+  "could_go": "The player tells the vendor about the courier. The vendor smiles: the courier was his idea. A level-eighty raider paying forty buys nothing; at ten through a courier, he buys every day. He offers the player the next block.",
+  "beats": [
+    "Customers queue, and each pays a different price",
+    "The courier takes orders from people too high to ask",
+    "He buys six juices at two dollars each",
+    "He sells them round the corner at ten",
+    "The vendor nods at him and rings up"
+  ],
+  "tone": ["comic", "political"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["economic-exploitation", "hidden-information", "competent-npc"],
+  "npc_objectives": [
+    { "role": "vendor", "wants": "to sell every customer a juice at the most they would pay" },
+    { "role": "courier", "wants": "to stay level two as long as he can, because it pays" }
+  ],
+  "without_player": "The courier sells forty juices by noon. A dodo runs under his bike, it dies, and he goes up a level. Juice is three dollars now, and he sits on the kerb doing sums.",
+  "interruptions": [
+    "A wild raptor wanders close; the courier will not fight it, because a kill would cost him a living",
+    "A rival cart opens with one flat price, and the high levels walk over; the vendor's prices for them drop on the spot"
+  ],
+  "transferable_roles": [
+    "a mechanic who charges by the car's value, or a lawyer by the client's bounty",
+    "a ferry that charges by the tame's level",
+    "a retired dodo, kept at level one, as a courier's courier"
+  ],
+  "persistent_effects": [
+    "stalls that use the scheme quote the player by level, and couriers offer to buy for them",
+    "a courier ruined by a level hangs about the block looking for a new trick",
+    "if the player took over a block, the vendor pays them a cut every day it runs"
+  ],
+  "natural_variations": [
+    "a gym that charges by level and gives the weakest the best rate",
+    "a tow truck that charges by the level of the tame it tows",
+    "a tax collector who taxes levels and a tribe that hides theirs",
+    "a hotel that charges by how many tribe members share the bed"
+  ],
+  "failure_conditions": ["the courier levels up", "the vendor sells out"],
+  "reusable_mechanics": [
+    "prices set by the player's level",
+    "a low-level NPC whose value is being low level",
+    "a middleman the vendor quietly wants"
+  ],
+  "if_hostile": {
+    "harassed": "The vendor charges the player twice their level and chalks the new rate on the cart",
+    "attacked": "The courier lies down and plays dead, because winning a fight would level him up; the vendor swings the blender jug",
+    "killed": "If the courier dies he is back in ten minutes, still level two; if the vendor dies, the courier takes the cart at one flat price",
+    "after": "The vendor tells the other stalls the player's level and temper; for a week the player pays the top rate on the block and couriers will not buy for them"
+  },
+  "worth": [
+    "juice at a fraction of the player's level price, through the courier",
+    "a courier's job for a low-level player: a cut on every sale",
+    "the vendor's price chart: which stalls price by level, and what they charge",
+    "the next block, run for the vendor, with a daily cut"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "memory"],
+  "items": ["core:water_jar", "core:berry"],
+  "new_items": [
+    { "name": "street juice", "kind": "consumable", "why": "the stall's goods; restores water and a little stamina, the kind of thing many vendors in the city sell" },
+    { "name": "price board", "kind": "prop", "why": "a chalk board that prices by level, tribe or reputation; any vendor card can set one up" }
+  ],
+  "lines": [
+    "Level three? Two dollars. Level eighty? Forty, and don't spill it.",
+    "I don't kill things. It's bad for business.",
+    "I know about him. He's my best salesman.",
+    "One dodo. One. I wasn't even trying."
+  ]
+}

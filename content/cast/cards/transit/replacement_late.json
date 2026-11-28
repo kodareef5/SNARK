@@ -1,0 +1,84 @@
+{
+  "format": 2,
+  "id": "transit:replacement_late",
+  "name": "Relief is late",
+  "pitch": "A gate guard cannot leave until his relief arrives, and the relief is stuck across town behind a trike. He offers better and better rewards for a ride or for cover, while the staff and a driver try to get through his gate.",
+  "roles": [
+    { "role": "guard", "who": "a gate guard at a warehouse, cast:worker, with an anniversary dinner booked for eight" },
+    { "role": "relief", "who": "the next guard, on the phone from his broken-down car, cast:worker" },
+    { "role": "forklift", "who": "a forklift driver whose card stopped working at six, and who knows the gate better than he does" },
+    { "role": "driver", "who": "a delivery driver with a full truck and a long queue behind him" }
+  ],
+  "place": ["parking", "road", "quiet"],
+  "player": [
+    "Drive across town and bring the relief",
+    "Cover the gate yourself, and let in whoever you like",
+    "Bargain the guard's offer up before saying yes",
+    "Slip through while he is on the phone"
+  ],
+  "could_go": "The forklift driver offers to sign the log as relief. The guard hesitates, then runs for his dinner, and she starts charging the truck driver a gate fee.",
+  "beats": [
+    "The guard phones the relief and hears a trike in the background",
+    "He offers the player his sandwich for a ride",
+    "Then his flashlight, then his radio, then a look in the supply cage",
+    "The relief walks the last mile, or does not"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "local",
+  "repeat": "often",
+  "mechanisms": ["timing-dependency", "role-substitution", "transferable-authority", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "guard", "wants": "to make his dinner without losing his job or his bond" },
+    { "role": "relief", "wants": "to arrive late without being docked a whole shift" },
+    { "role": "forklift", "wants": "to clock on, and to see what the gate is worth to the people waiting" },
+    { "role": "driver", "wants": "to drop the load and go home" }
+  ],
+  "without_player": "The forklift driver signs in as relief. The guard leaves; she lets the truck in for twenty dollars. The relief arrives at nine to find the job already done and her name in the log.",
+  "interruptions": [
+    "A gang crew walks up to the gate just as the guard leaves, and the new guard has to decide",
+    "The guard's wife calls and starts negotiating with the player herself"
+  ],
+  "transferable_roles": [
+    "a lifeguard waiting for the next shift on a busy beach",
+    "a bridge keeper, a nightclub door, a parking booth"
+  ],
+  "persistent_effects": [
+    "a player who covered the gate is on the log, and that gate opens for them for a week",
+    "the forklift driver becomes the night guard, and charges a gate fee from then on"
+  ],
+  "natural_variations": [
+    "the relief is stuck behind a migration on the other side of town",
+    "the guard is guarding a supply drop that has just landed",
+    "the relief is the guard's teenage nephew and the guard is no longer in a hurry"
+  ],
+  "failure_conditions": [
+    "the relief arrives",
+    "the guard gives up and leaves the gate open"
+  ],
+  "reusable_mechanics": [
+    "a reward that rises each minute somebody waits",
+    "a post anyone can stand in, with its power"
+  ],
+  "if_hostile": {
+    "harassed": "He offers the player his sandwich to go away, then his flashlight",
+    "attacked": "He closes the gate and fights well from behind it with a baton",
+    "killed": "The forklift driver steps over him, opens the gate, and starts charging",
+    "after": "The warehouse hires a tame raptor for the gate, and it has the player's scent"
+  },
+  "worth": [
+    "the guard's rising offer: a sandwich, a flashlight, a radio, then one look in the supply cage",
+    "a visitor armband that opens this gate for a week",
+    "the relief owes the player a ride, called in any time"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "give", "memory"],
+  "new_items": [
+    { "name": "visitor armband", "kind": "wearable", "why": "the guard's reward; lets the wearer through one guarded gate for a week, useful for any guarded door" }
+  ],
+  "lines": [
+    "Where are you? I can hear a trike.",
+    "My sandwich. For a ride. It's a good sandwich.",
+    "Fine. My radio. Final offer. Not final.",
+    "I'll sign as relief. What does the gate pay?"
+  ],
+  "hours": [17, 22]
+}

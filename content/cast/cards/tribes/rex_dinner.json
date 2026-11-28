@@ -1,0 +1,36 @@
+{
+  "id": "tribes:rex_dinner",
+  "name": "Who ate the rex's dinner",
+  "pitch": "A tribe has a wild rex knocked out in a parking lot, and the forty prime meat saved to tame it is gone. With the narcotics running low, they question each other and feed it whatever they have left, each round worse, down to a sandwich.",
+  "roles": [
+    { "role": "tamer", "who": "the tribe's tamer, counting since dawn, a tranq bow over one shoulder" },
+    { "role": "suspect", "who": "Kev, a big member with grease on his gloves and a very full belly" },
+    { "role": "dripper", "who": "a quiet member feeding the rex narcoberries one at a time" }
+  ],
+  "place": ["parking", "road", "quiet"],
+  "player": [
+    "Bring them prime meat and name your price",
+    "Eat the last cooked meat in front of them",
+    "Take the narcoberries off the dripper",
+    "Push Kev up to the rex's mouth as an offering"
+  ],
+  "escalates": "If the rex wakes the tribe scatters and it eats Kev's car, which turns out to have the prime meat in the boot. If the player feeds it, the rex counts the player as its tamer, follows them home, and the whole tribe follows the rex.",
+  "beats": [
+    "The tamer counts the meat that is not there",
+    "They feed it what they have, worse each round",
+    "The narcotics run low; someone runs for more",
+    "Kev confesses, the player trades, or the rex wakes up"
+  ],
+  "tone": ["crude", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "trade", "hunt", "follow", "carry"],
+  "items": ["core:meat_prime", "core:meat_cooked", "core:narcoberry", "core:bow"],
+  "lines": [
+    "Forty prime. I counted. I sang a song to count them.",
+    "It's a sandwich, Kev. Rexes don't do sandwiches.",
+    "I didn't eat it. I'm keeping it safe. Inside me.",
+    "Who brought narcoberries? Who brought narcoberries that aren't gone?"
+  ],
+  "hours": [6, 20]
+}

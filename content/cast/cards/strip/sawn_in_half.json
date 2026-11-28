@@ -1,0 +1,35 @@
+{
+  "id": "strip:sawn_in_half",
+  "name": "Sawn in half, really",
+  "pitch": "A street magician saws his assistant in half for real, since she respawns, and patters for five minutes while she takes a taxi back from the spawn in sequins. Tonight her taxi is late and he has to keep talking.",
+  "roles": [
+    { "role": "magician", "who": "a sweating man in a cape, hand-painted board behind him: BELINDA, 94 SHOWS, 94 TAXIS" },
+    { "role": "assistant", "who": "Belinda, a tall woman in sequins and a lot of patience" }
+  ],
+  "place": ["plaza", "landmark", "busy"],
+  "player": [
+    "Volunteer to be sawn next, and respawn wherever your own bed is",
+    "Hijack her taxi on the way back",
+    "Fly her back on a pteranodon so she lands mid-patter",
+    "Heckle every joke until he runs dry"
+  ],
+  "escalates": "With her taxi stolen she arrives on foot in her underwear and one sequined glove, takes the saw, and the second half of the show is the magician's.",
+  "beats": [
+    "He saws the box; the crowd gasps; she is gone",
+    "He patters and glances up the road",
+    "The taxi arrives, is late, or is the player",
+    "She bows, or he is sawn, or the crowd wants its money back"
+  ],
+  "tone": ["dark", "crude", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "drive", "fly", "weapon", "crowd"],
+  "lines": [
+    "And Belinda will reappear! From the north. In a cab. Shortly.",
+    "Please don't look in the box. Either box.",
+    "Ninety-four shows, ninety-four cab fares. Show business!",
+    "Who's driving my taxi? Why is it going the other way?",
+    "Your turn, Marvin. Lie down. It's only a trick."
+  ],
+  "hours": [18, 1]
+}

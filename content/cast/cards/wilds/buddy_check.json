@@ -1,0 +1,35 @@
+{
+  "id": "wilds:buddy_check",
+  "name": "Buddy check",
+  "pitch": "A hiking-club leader blows his whistle every ten minutes for a buddy check, and his newest member had no buddy, so he was paired with the raptor that has trailed the club since the car park. The raptor has not missed one check, and the hiker has missed four.",
+  "roles": [
+    { "role": "leader", "who": "a grown man in knee socks and a club neckerchief with a whistle and a laminated buddy card, cast:pedestrian" },
+    { "role": "hiker", "who": "a nervous adult newcomer in a borrowed fleece, cast:pedestrian, whose card says BUDDY: DENNIS (RAPTOR)" }
+  ],
+  "place": ["park", "wilds", "road", "quiet"],
+  "player": [
+    "Volunteer as the hiker's buddy, and then have to answer every check",
+    "Steal the whistle and blow it without stopping",
+    "Feed the raptor until it is your buddy instead",
+    "Report Dennis to the leader for something he did not do"
+  ],
+  "escalates": "At the road, the club rule is buddies hold hands to cross. Dennis takes the hiker's hand in his mouth and walks him over, traffic stops for them both, and a cop starts a jaywalking ticket and cannot decide whose name goes on it.",
+  "beats": [
+    "The whistle; the leader shouts buddy check; Dennis appears at once",
+    "The hiker wanders off to take a photo and is marked missing",
+    "The leader holds the club until the pair is whole again",
+    "The road crossing: hands held, one way or another"
+  ],
+  "tone": ["wholesome", "absurd"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "follow", "prey", "give", "talk"],
+  "items": ["core:meat"],
+  "lines": [
+    "Buddy check! Hands up if you have a buddy! Claws count.",
+    "Forty-four checks, Dennis. Forty-four. That's a badge, that is.",
+    "Where's Martin? Dennis, where's your buddy? Fetch. No, gently.",
+    "The buddy system has never once failed. Mostly it's the buddies."
+  ],
+  "hours": [7, 16]
+}

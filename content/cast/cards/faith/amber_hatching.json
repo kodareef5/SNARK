@@ -1,0 +1,40 @@
+{
+  "id": "faith:amber_hatching",
+  "name": "The ball will hatch",
+  "pitch": "A Las Vegas prophet announces that the amber ball on the Strip is an egg and will hatch at midnight on Friday, and sells first-sight tickets to rooms at Orbside. On Friday something does hatch, if someone left a rex egg at its base.",
+  "roles": [
+    { "role": "prophet", "who": "Sister Sol, in amber sequins and an egg-shaped hat, cast:vendor" },
+    { "role": "clerk", "who": "an Orbside Rooms night clerk who sells her the room keys out the back and hates his job" },
+    { "role": "pilgrims", "who": "a crowd in egg hats, cast:tourist, counting down" },
+    { "role": "cop", "who": "cast:cop working crowd control and quietly hoping it hatches" }
+  ],
+  "place": ["landmark", "busy", "plaza", "hotel"],
+  "player": [
+    "Buy a first-sight ticket and sell it on for twice the price",
+    "Leave a rex or raptor egg at the base before Friday",
+    "Shout that it is a light, with a ladder round the back",
+    "Climb the ball at midnight and crow",
+    "Sell the pilgrims eggs of your own"
+  ],
+  "escalates": "A planted egg hatches at midnight in front of five hundred phones. The crowd falls to its knees, Sister Sol claims the baby, the baby eats her sequins, and something very large on the edge of the desert hears it calling. If nothing hatches, she names next Friday, and next Friday the crowd is bigger.",
+  "beats": [
+    "Sister Sol preaches the egg and sells tickets",
+    "The clerk slips her another stack of keys",
+    "Friday night the crowd gathers and counts down",
+    "Midnight: a hatching, a hoax exposed, or a man on the ball",
+    "It comes back next Friday, bigger, or with a mother rex"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "big",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "trade", "give", "crowd", "memory", "follow_up", "carry"],
+  "items": ["core:rex_egg", "core:raptor_egg", "core:dodo_egg"],
+  "lines": [
+    "Friday at midnight, the shell will crack.",
+    "Every room faces the ball, ma'am. That's the whole hotel.",
+    "It's an LED.",
+    "It's an LED to YOU.",
+    "It hatched! Something hatched! What hatched?"
+  ],
+  "hours": [20, 2]
+}

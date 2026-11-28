@@ -1,0 +1,72 @@
+{
+ "format": 2,
+ "id": "ordinary:the_usual",
+ "name": "The usual",
+ "pitch": "An old man has eaten two eggs at the same diner stool every morning for nine years, and today the stool is empty. The waitress asks his regular taxi driver, who has a seven o'clock fare and no wish to lose it.",
+ "roles": [
+  {"role": "waitress", "who": "a fast, unflappable waitress who knows every regular's order and tip, cast:worker"},
+  {"role": "driver", "who": "the taxi driver who takes the old man home every day at 7:10, cast:worker"},
+  {"role": "regular", "who": "a retired locksmith in his eighties, sharp and proud, cast:pedestrian"}
+ ],
+ "place": ["diner", "storefront", "spawn"],
+ "player": [
+  "Offer to take the driver's seven o'clock fare so he can go looking",
+  "Drive to the old man's apartment and knock",
+  "Check the spawn benches across town, where people who died in the night wake up",
+  "Sit on his stool and order his usual"
+ ],
+ "could_go": "The old man died in his sleep and woke at a spawn bench across town in his pyjamas, with no wallet. He has been waiting there, because he knows the taxi's route.",
+ "beats": [
+  "The waitress sets his eggs down at 6:10 out of habit, then looks at the empty stool",
+  "She asks the driver; he checks his watch and his fare list",
+  "She keeps the plate warm under a saucer and keeps glancing at the door",
+  "Someone goes looking, or nobody does"
+ ],
+ "tone": ["wholesome", "comic"],
+ "size": "local",
+ "repeat": "sometimes",
+ "hours": [6, 10],
+ "mechanisms": ["conflicting-objectives", "social-obligation", "hidden-information", "relationship-development"],
+ "npc_objectives": [
+  {"role": "waitress", "wants": "to know he is all right without leaving a full counter"},
+  {"role": "driver", "wants": "to keep his seven o'clock fare and his daily regular both"},
+  {"role": "regular", "wants": "his breakfast, and not to be fussed over"}
+ ],
+ "without_player": "The driver does his seven o'clock fare, then swings past the spawn benches on a hunch at eight and finds him. They come in late and he complains the eggs are cold.",
+ "interruptions": [
+  "A trike blocks the diner's lot: the driver cannot leave until it moves, and the waitress starts calling the old man's landline instead"
+ ],
+ "transferable_roles": ["any diner, café or food cart can be the place", "a bus driver can stand in for the taxi"],
+ "persistent_effects": [
+  "if the player found him, the waitress pours the player's coffee without being asked from then on",
+  "the old man turns up in later encounters as a locksmith who still opens doors for people he likes"
+ ],
+ "natural_variations": [
+  "he overslept and is fine, and is annoyed anyone worried",
+  "he is trying the new diner across the street, and the waitress takes it personally",
+  "he is stuck at home behind a door whose lock he fitted himself, and it jammed"
+ ],
+ "failure_conditions": ["the diner closes for the day", "the driver leaves the district"],
+ "reusable_mechanics": ["a daily routine whose break is the event", "people waking at a spawn point far from home with nothing"],
+ "if_hostile": {
+  "harassed": "The waitress refuses to serve the player and tells the whole counter why, loudly and accurately",
+  "attacked": "The driver steps in with the tire iron from his trunk; the waitress throws a full pot of coffee",
+  "killed": "The waitress sets a second plate on the stool for the old man and keeps working; the counter goes quiet",
+  "after": "The player's face goes on the board behind the till; the old man, once found, will not open a single lock for them"
+ },
+ "worth": [
+  "a free breakfast every morning for a week, a small food and water buff",
+  "the old man's favour: he will open one locked NPC door or chest for the player later",
+  "his old brass compass, which he no longer needs"
+ ],
+ "needs": ["walk", "drive", "speech", "talk", "give", "memory", "follow_up"],
+ "items": ["core:compass"],
+ "new_items": [
+  {"name": "diner punch card", "kind": "document", "why": "the waitress's thanks; ten free meals at one diner, and a regular's card any diner card can reuse"}
+ ],
+ "lines": [
+  "Nine years. Two eggs, rye toast. Nine years.",
+  "I've got a fare at seven. He knows I've got a fare at seven.",
+  "I woke up at the bus stop with a pigeon on me. Where were you?"
+ ]
+}

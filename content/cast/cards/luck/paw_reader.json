@@ -1,0 +1,84 @@
+{
+  "format": 2,
+  "id": "luck:paw_reader",
+  "name": "The paw reader",
+  "pitch": "A fortune teller reads tames' futures in a tray of sand, and she is right, because she was a large-animal vet for twenty years. A dealer brings a lame raptor and a fat tip, and wants a bright fortune before his buyer arrives.",
+  "roles": [
+    { "role": "reader", "who": "a fortune teller in a shawl with a sand tray, a retired vet who reads gait, teeth and temper and calls it fate" },
+    { "role": "dealer", "who": "a tame dealer in a sports jacket, cast:vendor, with a lame raptor on a lead and a buyer due in ten minutes" }
+  ],
+  "place": ["market", "plaza", "bench"],
+  "player": [
+    "Bring your own tame for a reading, and learn what it is really like",
+    "Warn the buyer before she pays",
+    "Pay the reader more than the dealer did, for the plain truth",
+    "Buy the lame raptor cheap, now that she has read it",
+    "Ask her which pen in the market holds the best tame"
+  ],
+  "could_go": "She takes the tip and reads, truthfully, that this raptor will never trouble its owner for long. The dealer is delighted. The player heard it, and buys the buyer a coffee to explain.",
+  "beats": [
+    "The raptor steps through the sand, and she watches it walk, not the prints",
+    "The dealer slips her a fold of money",
+    "She reads aloud, every word kind and every word true",
+    "The buyer arrives as she finishes",
+    "The raptor is sold, read again, or led away"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["competent-npc", "hidden-information", "conflicting-objectives", "luck"],
+  "npc_objectives": [
+    { "role": "reader", "wants": "a name for being right, which is worth more to her than any one tip" },
+    { "role": "dealer", "wants": "a good price for a raptor that will not last the month" }
+  ],
+  "without_player": "The buyer, a careful woman, asks one more question: would you buy it yourself? The reader says no. The dealer keeps his raptor, and his tip.",
+  "interruptions": [
+    "A wild trike stamps through the tray, and she reads its prints for free: it is about to charge",
+    "The raptor lies down in the sand and does not get up, and the dealer starts talking much faster"
+  ],
+  "transferable_roles": [
+    "any expert can sell knowledge as fortune: a mechanic who reads drivers' futures in their tyres",
+    "a vet student can stand in for the reader, and be wrong half the time"
+  ],
+  "persistent_effects": [
+    "a tame she has read is known in the market by its fortune, and sells for more or less",
+    "she tells the player each week which pen hides a gem, for a fee",
+    "a dealer she shows up sells only out of town after that"
+  ],
+  "natural_variations": [
+    "a palm reader for drivers who reads the tread",
+    "a tea-leaf reader at the harbour who reads tomorrow's weather from the gulls",
+    "a horoscope column for tames written by the zoo's keeper",
+    "a reading that finds a stego pregnant, and the owner never knew"
+  ],
+  "failure_conditions": [
+    "the dealer leaves before the buyer comes",
+    "the raptor bolts"
+  ],
+  "reusable_mechanics": [
+    "an expert who sells true information dressed as fortune telling",
+    "a paid reading of a tame's hidden stats"
+  ],
+  "if_hostile": {
+    "harassed": "She reads the player's fortune unasked, loudly, and it is so accurate about their last three deaths that people step away from them",
+    "attacked": "She throws the sand in the player's eyes and gives one sharp whistle, and the lame raptor, which knows her better than its owner, goes for the player's legs",
+    "killed": "The dealer takes her tray and sets up as a fortune teller the next day, and is wrong about everything, loudly",
+    "after": "Her daughter, also a vet, takes over the tray and will not read for the player; every tame they try to sell at that market goes for half"
+  },
+  "worth": [
+    "a reading of your own tame: its hidden stats and its temper",
+    "a tip on the best tame penned in the market",
+    "the lame raptor, cheap; a vet can cure it",
+    "luck: a reading that comes true gives a day of good fortune on taming"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "memory", "follow_up"],
+  "new_items": [
+    { "name": "tame reading card", "kind": "document", "why": "her written reading of a tame; shows its hidden stats and raises its price at any market or trade" }
+  ],
+  "lines": [
+    "I don't read the prints, dear. I read the walk.",
+    "This one will never trouble its owner for long.",
+    "A lovely fortune. Every word true.",
+    "Would I buy it? Ask me a different question."
+  ]
+}

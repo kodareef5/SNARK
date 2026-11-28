@@ -1,0 +1,38 @@
+{
+  "id": "timber:three_for_a_nap",
+  "name": "Three for a nap",
+  "pitch": "Two berry pickers sell blueberries from neighbouring stands, one picking narcoberries and the other stimberries, and each swears the other is a fraud. A jogger buys a cup from both and spends the afternoon falling asleep at a sprint.",
+  "roles": [
+    { "role": "calm", "who": "a slow-talking woman with purple fingers and a sign that says CALMING BLUEBERRIES, cast:vendor" },
+    { "role": "pep", "who": "a twitchy man with a sign that says ENERGY BLUEBERRIES who has not sat down since Tuesday, cast:vendor" },
+    { "role": "customer", "who": "cast:jogger chasing a personal best, who buys anything blue" }
+  ],
+  "place": ["cart", "sidewalk", "park", "market"],
+  "player": [
+    "Swap the two signs while they argue",
+    "Buy a cup from each and feed both to a dodo",
+    "Tip one stand's berries into the other's basket",
+    "Hand the jogger a third cup of your own picking"
+  ],
+  "escalates": "With the signs swapped, every buyer gets the opposite, and the street fills with people napping mid-stride or jogging in place at a bus stop. A cop eats one of each to settle it and falls asleep standing up, still writing.",
+  "beats": [
+    "Two stands, two signs, one bush behind them both",
+    "They undercut and insult each other across the gap",
+    "The jogger buys from both and runs off",
+    "The jogger sprints, sags, sprints, and drops",
+    "A sale, a swap or a street full of sleepers"
+  ],
+  "tone": ["obnoxious", "comic", "absurd"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "trade", "give", "harvest", "crowd"],
+  "items": ["core:narcoberry", "core:stimberry", "core:berry"],
+  "lines": [
+    "Calming blueberries. Nature's off switch.",
+    "Hers are a nap with a stem on. Mine are a lifestyle.",
+    "Two for a dollar. Three for a nap.",
+    "I can see my personal best. I can also see my pillow.",
+    "Officer, eat one of each and tell us who's lying."
+  ],
+  "hours": [8, 18]
+}

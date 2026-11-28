@@ -1,0 +1,96 @@
+{
+  "format": 2,
+  "id": "crooks_pro:three_ways_across",
+  "name": "Three ways across",
+  "pitch": "A breeder at the marina needs a crate of raptor eggs across the bay past the harbour patrol. Three smugglers bid: a speedboat racer the patrol knows by ear, a spino rider whose water is cold for eggs, and a clerk who ships them legally as dodo eggs on the ferry.",
+  "roles": [
+    { "role": "breeder", "who": "a raptor breeder with a heated crate, a shrewd businesswoman who has hired all three before" },
+    { "role": "racer", "who": "a speedboat smuggler in mirrored glasses, the fastest on the bay, whose engine the patrol knows by sound" },
+    { "role": "diver", "who": "a woman who rides a tame spino under the water, unseen, slow, and honest that her crossing is cold" },
+    { "role": "clerk", "who": "a quiet freight clerk with a satchel of real shipping forms, who declares everything, slightly wrongly" }
+  ],
+  "place": ["marina", "beach", "quiet"],
+  "player": [
+    "Bid against all three with your own boat",
+    "Ride with the racer as the decoy, paid the most",
+    "Sell the diver heat packs so her eggs arrive warm",
+    "Tell the patrol about one smuggler to clear the way for another",
+    "Buy the eggs from the breeder before anyone crosses"
+  ],
+  "could_go": "The breeder hires all three. The racer runs an empty crate loudly, the diver carries half under the water, the clerk ships half on the ferry, and the player is offered the racer's passenger seat because the patrol will chase it.",
+  "beats": [
+    "The breeder sets the crate on the dock and names a price",
+    "The racer says fast; the diver says unseen; the clerk says legal",
+    "Each one points out what is wrong with the other two",
+    "The breeder chooses one, two, or all of them",
+    "Something crosses the bay"
+  ],
+  "tone": ["comic"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["competing-services", "competent-npc", "hidden-information", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "breeder", "wants": "every egg across warm and the patrol looking the other way" },
+    { "role": "racer", "wants": "the job, and to prove he is still faster than the patrol" },
+    { "role": "diver", "wants": "the job, and nobody ever learning how she crosses" },
+    { "role": "clerk", "wants": "the job at her price, which is the highest, with papers in order" }
+  ],
+  "without_player": "The clerk wins on nerve. The eggs cross on the ferry as dodo eggs and nobody at the terminal can tell. The racer, insulted, races the ferry for fun and gets himself stopped.",
+  "interruptions": [
+    "A wild spino surfaces in the marina, and the diver's tame goes very still",
+    "The ferry is late, and the clerk's price goes up by the minute",
+    "A fishing boat with a candling lamp moors beside them, and the clerk keeps her crate on the far side"
+  ],
+  "transferable_roles": [
+    "any cargo can need crossing: a stolen saddle, a tame in a soul ball, a sleeping tribesman's bedroll",
+    "a pteranodon courier can be a fourth bidder",
+    "the breeder can be a fence, a tribe's quartermaster or a collector"
+  ],
+  "persistent_effects": [
+    "whichever smuggler wins becomes the one the player can hire later, at a price set by what happened",
+    "a smuggler the player betrayed to the patrol remembers, and so do the other two",
+    "the breeder sells the player eggs at a discount if they helped"
+  ],
+  "natural_variations": [
+    "three ways to get a tame through a city gate: drug it, disguise it, or register it",
+    "three movers for a stolen safe: a truck, a stego, or a raft",
+    "three ways out of a raided base: a tunnel, a glider, or the front door with a clipboard",
+    "three couriers racing a will to the lawyer before a sleeper wakes"
+  ],
+  "failure_conditions": [
+    "the eggs go cold and the breeder sells them for omelettes",
+    "the patrol boat parks across the marina mouth for the night"
+  ],
+  "reusable_mechanics": [
+    "rival NPC services that each solve one problem and cause another",
+    "a cargo that changes value with how it travels",
+    "papers that pass because nobody can check what they describe"
+  ],
+  "if_hostile": {
+    "harassed": "All three stop competing and agree on one thing: the player's boat is not to be trusted, and any crossing now costs the player triple",
+    "attacked": "The racer is gone before the second shot, the diver drops into the water and her spino comes up for her, and the clerk boards the ferry with a ticket and a straight face",
+    "killed": "The other two raise their prices; the breeder's crate sits unguarded on the dock, eggs and all, and a dead diver's spino stays in the marina, wild again",
+    "after": "The riderless spino attacks boats in the marina for days until someone tames it; the breeder puts a price on the player that any smuggler in the bay can collect"
+  },
+  "worth": [
+    "raptor eggs, warm or cold",
+    "the decoy's fee, which is the highest on the dock",
+    "a smuggler as a contact who will cross the bay with the player's goods later",
+    "the clerk's spare manifest, for the player's own crossings",
+    "a spino that knows the bay, for whoever tames it after"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "sail", "ride", "carry", "memory"],
+  "items": ["core:raptor_egg", "core:dodo_egg", "core:sparkpowder"],
+  "new_items": [
+    { "name": "cargo manifest", "kind": "document", "why": "shipping papers that declare a cargo, truly or falsely; any freight, customs or smuggling card uses them" },
+    { "name": "heat pack", "kind": "consumable", "why": "keeps eggs warm in a crate for a while; for breeders, smugglers and anyone carrying eggs" },
+    { "name": "candling lamp", "kind": "tool", "why": "shows what is inside an egg; tells a dodo egg from a raptor egg, and catches false papers" }
+  ],
+  "lines": [
+    "Fast. Four minutes. They hear me, sure. They don't catch me.",
+    "Nobody sees me. The eggs get a bit chilly.",
+    "Twelve dodo eggs, declared. Nobody here can tell an egg from an egg.",
+    "I'll take all three of you, and pay the loud one the most."
+  ],
+  "hours": [19, 2]
+}

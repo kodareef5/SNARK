@@ -1,0 +1,93 @@
+{
+  "format": 2,
+  "id": "warm:the_bench_watch",
+  "name": "The bench watch",
+  "pitch": "An old man goes away three days a week and sleeps on the bench where he proposed, while his wife knits beside him so nobody loots him. Today she needs ten minutes at the pharmacy, and a patient looter across the path has waited all week for this.",
+  "roles": [
+    { "role": "wife", "who": "an old woman with steel needles and very good eyes, cast:pedestrian, who has sat through three raids on this bench" },
+    { "role": "looter", "who": "a polite looter in a cardigan, cast:pedestrian, who reads a paperback and knows about the gold watch" },
+    { "role": "sleeper", "who": "her husband, asleep, snoring, a retired locksmith with a gold pocket watch" }
+  ],
+  "place": ["bench", "park", "quiet"],
+  "player": [
+    "Sit with him while she goes, for her rate",
+    "Take the looter's cut to look the other way",
+    "Pay the looter to find another bench",
+    "Carry the old man home, which she has wanted for years and he has always refused",
+    "Loot him yourself while both of them watch"
+  ],
+  "could_go": "The player sits. The looter makes small talk, then an offer, then a better one. The old man wakes early, finds a stranger beside him and the looter edging closer, and shakes the player's hand for staying.",
+  "beats": [
+    "She looks the player up and down for a long time",
+    "She asks: ten minutes, and she will know if anything moves",
+    "The looter closes his book and comes over to chat",
+    "He names a cut of the watch, then a bigger one",
+    "She comes back, or the old man wakes first"
+  ],
+  "tone": ["wholesome", "comic"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["social-obligation", "timing-dependency", "conflicting-objectives", "competent-npc"],
+  "npc_objectives": [
+    { "role": "wife", "wants": "her husband and his watch safe, and just once to go to the pharmacy without worrying" },
+    { "role": "looter", "wants": "the gold watch, without a fight, from whoever is guarding it" },
+    { "role": "sleeper", "wants": "to wake on the bench where he proposed, with everything in his pockets" }
+  ],
+  "without_player": "She does not go. She sends the looter for her pills, pays him, and he brings them back, because a looter who robs her loses this bench forever. They have done this before.",
+  "interruptions": [
+    "A raptor wanders down the path; she stands, needles out, and the looter stands beside her",
+    "A park keeper says sleepers may not be left on benches after dark, and she asks him who made that rule and when",
+    "Rain: the looter holds his umbrella over the sleeper and asks the wife if this counts for anything"
+  ],
+  "transferable_roles": [
+    "any sleeper can be guarded: a tribe's chief in a hammock, a tourist asleep on a beach towel",
+    "the guard can be a paid sleeper-sitter, a dog walker, a loyal raptor",
+    "the looter can be a scavenger with a trolley, a gang kid, a pawnbroker's runner"
+  ],
+  "persistent_effects": [
+    "the couple wave from their bench and ask the player to sit whenever they pass",
+    "the looter offers the player work, or remembers who cost him the watch",
+    "the bench gets a small brass plate, paid for by the old man, with the player's name or without it"
+  ],
+  "natural_variations": [
+    "a widow guards her husband's sleeping tame, which still waits for him",
+    "a man guards his sleeping ex-wife out of habit, and her new partner arrives to take over",
+    "a sleeper-sitting firm wants the wife's bench as a pitch",
+    "the looter is the old man's brother and says the watch was their father's"
+  ],
+  "failure_conditions": [
+    "the old man wakes and walks home",
+    "she decides not to go"
+  ],
+  "reusable_mechanics": [
+    "a sleeping NPC whose body can be guarded or looted",
+    "a guard post handed to the player for a few minutes",
+    "a looter who bargains before he steals"
+  ],
+  "if_hostile": {
+    "harassed": "She keeps knitting and tells the player, conversationally, that she knows where the player lies down at night",
+    "attacked": "She is faster with a steel needle than anyone expects; the looter, seeing his chance, slips the watch while they fight",
+    "killed": "If she dies, the looter takes the watch, then waits beside the old man until she walks back, because a dead guard is bad for business; if the old man is looted asleep, he wakes and sits there until dark",
+    "after": "The pharmacist is her sister and will not sell to the player; the old man, a locksmith, changes the lock on anything the player owns a key to in the district, for free, for whoever asks"
+  },
+  "worth": [
+    "her rate: a knitted scarf she makes that evening, warm in the cold",
+    "the looter's cut of the gold watch",
+    "the old man's favour when he wakes: one lock opened, no questions",
+    "luck: whoever holds the watch when he wakes is lucky that day, or cursed if it was stolen"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "carry", "memory", "follow_up"],
+  "items": ["core:narcoberry"],
+  "new_items": [
+    { "name": "knitted scarf", "kind": "wearable", "why": "her payment; a light garment with a little cold resistance" },
+    { "name": "gold pocket watch", "kind": "charm", "why": "the thing worth looting; tells the hour to dawn and dusk, and carries luck for whoever holds it fairly" }
+  ],
+  "lines": [
+    "Ten minutes. I will know if he has moved.",
+    "He proposed on this bench. He sleeps on it out of spite.",
+    "I'm only reading. It's a free bench.",
+    "Half the watch. That's a very good half.",
+    "Who are you? Why are you holding my hand?"
+  ],
+  "hours": [12, 18]
+}

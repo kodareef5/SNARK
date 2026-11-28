@@ -1,0 +1,40 @@
+{
+  "id": "harbour:wrong_captain",
+  "name": "Captain Ahoy",
+  "pitch": "A stag party charters a fishing boat, and the captain in white who meets them at the slip is the dancer the agency sent by mistake. He plays along all the way past the breakwater, where the engine dies and the real captain is waving from the dock.",
+  "roles": [
+    { "role": "groom", "who": "a nervous groom in a GROOM sash, cast:pedestrian, already seasick at the slip" },
+    { "role": "best_man", "who": "the best man, loud, who booked it and keeps waving the receipt" },
+    { "role": "captain", "who": "a grown-up party dancer in a white captain's costume with tear-away trousers, never been on a boat" },
+    { "role": "real_captain", "who": "the real charter captain, a small grey woman with a gaff hook, cast:worker, stuck on the dock" }
+  ],
+  "place": ["marina", "beach"],
+  "player": [
+    "Take the wheel and get them home, or further out",
+    "Fetch the real captain on a jet ski",
+    "Tip the dancer to keep going while the boat drifts",
+    "Steal their bait cooler, which is full of beer",
+    "Call the harbour police and report the groom"
+  ],
+  "escalates": "Further out, the boat drifts under the Tide Eyes and a spino surfaces to see where the music is coming from. The dancer tears off his trousers at it, it flees, and the real captain arrives on a rescue boat to find him hailed as the only man aboard who knew what to do.",
+  "beats": [
+    "The party boards; the captain salutes with a hip roll",
+    "Past the breakwater he asks which end is the front",
+    "The engine dies and the boat drifts",
+    "Someone comes for them: the real captain, the police, or a spino",
+    "They come home sunburnt, by rescue boat, or not at all"
+  ],
+  "tone": ["racy", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "sail", "give", "follow", "crowd"],
+  "items": ["core:meat"],
+  "lines": [
+    "Welcome aboard, gentlemen. Hands where I can see them.",
+    "Is the front the pointy end? It feels like the pointy end.",
+    "You booked Captain Ahoy. I am Ahoy. Ahoy is me.",
+    "That's my boat! Who's dancing on my boat?",
+    "The trousers come off when I say so. And I say so now."
+  ],
+  "hours": [12, 22]
+}

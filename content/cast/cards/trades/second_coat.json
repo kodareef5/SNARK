@@ -1,0 +1,91 @@
+{
+  "format": 2,
+  "id": "trades:second_coat",
+  "name": "Second coat",
+  "pitch": "A man brings a muddy raptor to a dye parlour and wants it pink, all over, today. Under the mud the groomer finds her own gold stripe: she painted this raptor teal in March for someone else, and she prices the job to match.",
+  "roles": [
+    { "role": "groomer", "who": "the parlour's owner in a rubber apron, the best colourist in the district, who signs every job with a thin gold stripe behind the left ear" },
+    { "role": "customer", "who": "a polite man in a hurry, cast:pedestrian, with a raptor on a chain and cash in an envelope" },
+    { "role": "raptor", "who": "a teal raptor under the mud, who knows the groomer and leans into her brush" }
+  ],
+  "place": ["storefront", "quiet", "sidewalk"],
+  "player": [
+    "Tell the customer she knows",
+    "Find the raptor's real owner, whose number is in her colour book",
+    "Offer the customer more for the raptor than her price",
+    "Pay her to paint it a third colour and keep it yourself",
+    "Stand in the doorway, so the man cannot leave"
+  ],
+  "could_go": "She quotes triple and starts on the legs, slowly, while she texts someone. The real owner walks in with a leash before the second coat is dry, and she charges him for the paint job too.",
+  "beats": [
+    "He asks for pink, all over, today",
+    "She lifts the mud with a thumb and finds her stripe",
+    "She quotes three times the price on the board",
+    "He pays without a word, and now she is sure",
+    "She paints slowly, or quickly, or reaches for her phone"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "mechanisms": ["hidden-information", "competent-npc", "economic-exploitation", "learned-behavior"],
+  "npc_objectives": [
+    { "role": "groomer", "wants": "her fee from someone, and her stripe kept off a stolen raptor's record" },
+    { "role": "customer", "wants": "a raptor nobody can recognise, before its owner checks the pen" },
+    { "role": "raptor", "wants": "the brush, which always ends with a treat" }
+  ],
+  "without_player": "She takes his money, paints it pink and leaves the gold stripe on. The owner spots the stripe a week later, and she sells him the customer's address for the price of a second coat.",
+  "interruptions": [
+    "A woman in for a dodo trim says loudly that the raptor looks like Mrs Okafor's",
+    "The raptor smells the treat jar and will not leave the parlour, chain or no chain"
+  ],
+  "transferable_roles": [
+    "a saddle tailor who knows his own stitching on a stolen saddle",
+    "a farrier who knows every trike's shoes",
+    "a tattooist who knows a tribe mark she inked"
+  ],
+  "persistent_effects": [
+    "a tame painted at her parlour carries her stripe, and NPC owners read it as a mark",
+    "the customer takes stolen tames to a rival parlour across town, where the player can follow him",
+    "the groomer gives the player first word when a stolen tame comes through her door"
+  ],
+  "natural_variations": [
+    "a trike brought in to be painted in another tribe's colours",
+    "a woman who wants her own raptor repainted so her ex cannot find it, and the groomer believes her",
+    "a pteranodon with a stencilled number under the dye",
+    "a pair of matching raptors, only one of them stolen",
+    "a man who wants the gold stripe painted on, to pass a cheap raptor off as hers"
+  ],
+  "failure_conditions": ["the raptor bolts with the chain", "the customer pays and leaves before she looks closely"],
+  "reusable_mechanics": [
+    "a craftsperson who recognises her own work on a stolen thing",
+    "a tame's look that NPCs read as an ownership mark",
+    "a fence who pays over the board price, which tells a sharp trader what he is"
+  ],
+  "if_hostile": {
+    "harassed": "She keeps painting and describes the player into her phone like a colour card: tall, red jacket, rude, very rude",
+    "attacked": "She throws the dye bucket. The player is bright pink for a day, and every NPC in the district can say who it was",
+    "killed": "The raptor, who loves her, turns on whoever is closest. The customer runs, and her colour book lies open on the counter",
+    "after": "Her clients are the city's best tamers. For a week none of them will sell to the player, and any tame the player brings to a parlour is checked for her stripe"
+  },
+  "worth": [
+    "her colour book: map pins to every tame she painted and who owns it, for thieves or for finders",
+    "the real owner's reward for the raptor's return: cash or a saddle",
+    "a free dye job on the player's tames with her stripe, so NPC thieves leave them alone",
+    "the dye bucket, which marks whoever it hits for a day"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "memory", "follow_up"],
+  "items": ["core:jerky"],
+  "new_items": [
+    { "name": "dye bucket", "kind": "weapon", "why": "thrown, it paints its target for a day so NPCs can track them; it also paints tames and walls" },
+    { "name": "maker's stripe", "kind": "charm", "why": "a groomer's signature painted on a tame; NPCs who know it treat the tame as known and report it if it is stolen" },
+    { "name": "colour book", "kind": "document", "why": "her record of every tame she painted, read as map pins to tames and their owners" }
+  ],
+  "lines": [
+    "Pink. All over. Today.",
+    "Lovely girl. Lovely teal under there, isn't it?",
+    "That's triple, love. Pink is a difficult colour.",
+    "Hold still, sweetheart. You always fidget on the left.",
+    "I don't ask where they're from. I ask how many coats."
+  ],
+  "hours": [9, 19]
+}

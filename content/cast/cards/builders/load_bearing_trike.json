@@ -1,0 +1,36 @@
+{
+  "id": "builders:load_bearing_trike",
+  "name": "Load-bearing",
+  "pitch": "A trike lay down in wet concrete at lunch and the slab set around it. The foreman calls it load-bearing and builds a second floor on it; the mechanic who owns it says it's his car lift, and he has a sedan booked at three.",
+  "roles": [
+    { "role": "foreman", "who": "a foreman, cast:worker, who has already put the trike on the plans" },
+    { "role": "mechanic", "who": "a mechanic in Forkhorn Recovery overalls, who hates the job and loves the trike" }
+  ],
+  "place": ["construction", "parking"],
+  "player": [
+    "Whistle the trike to Follow",
+    "Feed the trike a berry so it stays put and happy",
+    "Pay the foreman for the trike and keep both",
+    "Tell the mechanic the trike signed a lease"
+  ],
+  "escalates": "Whistled to Follow, the trike stands with the ground floor on its back and trots after the player, the foreman running alongside still hammering. The mechanic quits Forkhorn on the spot and goes after them both.",
+  "beats": [
+    "The foreman hammers a beam onto the trike's frill",
+    "The mechanic arrives with a sedan on a tow rope",
+    "They argue over whose the trike is; the trike chews",
+    "It stays a wall, goes home, or walks off with the house"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "drive", "emote", "speech", "talk", "give", "trade", "follow"],
+  "items": ["core:berry"],
+  "lines": [
+    "It's load-bearing now. Nobody touch it.",
+    "That's my car lift! I've got a sedan at three!",
+    "Three horns, no jack, and now no trike. Love this job.",
+    "He's in the plans, pal. Page four. He's a pillar.",
+    "Do not say Follow. Whatever you do, do not say Follow."
+  ],
+  "hours": [8, 17]
+}

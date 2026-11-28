@@ -1,0 +1,87 @@
+{
+  "format": 2,
+  "id": "commerce:the_haggler",
+  "name": "The haggler",
+  "pitch": "A retired auctioneer haggles for strangers and keeps a tenth of what she saves them. Today her client wants a rifle from a dealer she trained herself, who has priced it at triple to leave room, and each knows exactly what the other is doing.",
+  "roles": [
+    { "role": "haggler", "who": "a small retired auctioneer with a folding stool and a thermos, cast:pedestrian, who has not paid a marked price in forty years" },
+    { "role": "dealer", "who": "a gun dealer at a folding table, cast:vendor, who learned the trade from her and has waited years to beat her once" }
+  ],
+  "place": ["market", "sidewalk", "storefront"],
+  "player": [
+    "Hire her for something you need; she keeps a tenth of the saving",
+    "Stand at her shoulder long enough to learn her moves",
+    "Tell the dealer what her client can really pay",
+    "Offer the dealer a better price in front of her and ruin the whole dance",
+    "Pay her to haggle against you, for practice"
+  ],
+  "could_go": "The player hires her for a rifle. She sits on her stool, pours tea, and says nothing for four minutes. The dealer comes down by half, she stands to leave, he comes down again. She takes her tenth in rounds, and tells the player what they could have paid if they had not smiled.",
+  "beats": [
+    "She unfolds her stool facing his table",
+    "He names a price; she laughs once and pours tea",
+    "A long silence; he wraps the rifle up, she sits back down",
+    "Each makes a move the other taught or learned",
+    "A price is struck, or she walks and he follows her down the street"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["competent-npc", "relationship-development", "competing-services"],
+  "npc_objectives": [
+    { "role": "haggler", "wants": "her tenth, and to show she is still better than the boy she trained" },
+    { "role": "dealer", "wants": "a price above what he paid, and, once, to beat her" }
+  ],
+  "without_player": "They settle on the price both guessed at the start, then spend twenty minutes arguing about which of them won, and he pours her a second cup.",
+  "interruptions": [
+    "A raid crew runs up wanting rifles now at any price; she folds her stool at once, because she knows when not to haggle",
+    "Rain: she has an umbrella and he does not, and his price falls by the minute"
+  ],
+  "transferable_roles": [
+    "any vendor can face her; the better the vendor, the longer it takes",
+    "she turns up at salvage auctions and repair shops, bidding for clients",
+    "a tribe can hire her to buy a tame from a breeder"
+  ],
+  "persistent_effects": [
+    "once hired, she sits on her stool at the market and haggles for the player again, cheaper each time",
+    "vendors who lost to her open higher to the player for a day, to leave room",
+    "a player who watched her long enough pays a little less everywhere"
+  ],
+  "natural_variations": [
+    "haggling down a mechanic on a gearbox while the car is still up on the trike",
+    "haggling down a bounty hunter's fee for leaving someone alone",
+    "haggling with a raid crew over how much of a base they leave",
+    "haggling with an insurer over a payout, line by line",
+    "haggling at a breeder's pen, where the raptor joins in"
+  ],
+  "failure_conditions": ["the dealer sells to someone who pays the marked price", "her client loses patience and pays"],
+  "reusable_mechanics": [
+    "a hireable NPC who buys for the player at better prices",
+    "a price that moves with silence, walking away and weather",
+    "two NPCs whose shared history shows in how they deal"
+  ],
+  "if_hostile": {
+    "harassed": "She names a price for going away, and haggles it upward every time the player speaks",
+    "attacked": "The dealer decides his old teacher's safety is worth any rifle on the table, and hands her one",
+    "killed": "The dealer packs up and shuts for the day, and every vendor at the market is short with the player for a week",
+    "after": "She respawns, finds the player at a stall days later and haggles for the vendor, free: whatever the player wants, she talks the price up"
+  },
+  "worth": [
+    "a hired haggler: a tenth of the saving on rifles, tames or repairs",
+    "the dealer's rifle at half, if the player sits it out with her",
+    "a lesson: watch her long enough and she teaches a move that lowers prices for good",
+    "her spare folding stool, given to a good pupil"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "memory"],
+  "items": ["core:rifle", "core:round_rifle"],
+  "new_items": [
+    { "name": "haggler's stool", "kind": "tool", "why": "sit on it facing a stall and the vendor's price falls slowly while you wait; any trading card can use it" },
+    { "name": "thermos of tea", "kind": "consumable", "why": "her prop and patience; drunk, it slows hunger and makes waiting games cheaper" }
+  ],
+  "lines": [
+    "Tea? No? Then you're in a hurry, and I'm not.",
+    "He learned to start at triple from me. Didn't you, love?",
+    "That's not a price. That's an opening remark.",
+    "One more step and I'm a customer of the man across the street.",
+    "Forty years, and she's never once said thank you."
+  ]
+}

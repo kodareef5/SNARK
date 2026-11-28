@@ -1,0 +1,76 @@
+{
+ "id": "parties:hunter_caterer",
+ "name": "Catered by the hunter",
+ "pitch": "A wedding hired a caterer who promised fresh rex. He is a hunter with a bow and a printed menu, and the main course is late because it is chasing him back to the reception.",
+ "roles": [
+  {
+   "role": "caterer",
+   "who": "a caterer in chef's whites over hunting camo, cast:worker, a bow on his back"
+  },
+  {
+   "role": "couple",
+   "who": "the bride and groom, cast:pedestrian, being polite about the empty plates"
+  },
+  {
+   "role": "guests",
+   "who": "a dozen hungry guests in their best clothes, cast:pedestrian"
+  },
+  {
+   "role": "rex",
+   "who": "a wild rex with one stone arrow in its side"
+  }
+ ],
+ "place": [
+  "park",
+  "plaza"
+ ],
+ "player": [
+  "Help him finish the hunt and split the meat",
+  "Lead the rex away from the tent with raw meat",
+  "Serve the guests spoiled meat as a starter while they wait",
+  "Ride your own tame into the reception to finish it there"
+ ],
+ "escalates": "If the rex reaches the tent the guests scatter, the cake goes first, and a cop come about the noise shoots the ice swan. If the player kills it, the caterer serves it under his own name and books the player, unpaid, for his next three weddings.",
+ "beats": [
+  "Guests wait at empty tables; the caterer is out back with a bow",
+  "He runs in without meat, with a noise behind him",
+  "The rex reaches the tent",
+  "The meal is served, or the meal is eating",
+  "Speeches, for whoever is left"
+ ],
+ "tone": [
+  "dark",
+  "comic"
+ ],
+ "size": "medium",
+ "repeat": "sometimes",
+ "needs": [
+  "walk",
+  "emote",
+  "speech",
+  "weapon",
+  "hunt",
+  "shoot",
+  "give",
+  "ride",
+  "crowd"
+ ],
+ "items": [
+  "core:bow",
+  "core:arrow_stone",
+  "core:meat",
+  "core:spoiled_meat",
+  "core:meat_prime_cooked"
+ ],
+ "lines": [
+  "Tonight's main is rex. Line-caught. The line is an arrow.",
+  "It's tenderised. I tenderised it. It's quite upset.",
+  "Please stay seated. The course is coming to you.",
+  "Is the fish option still available?",
+  "Compliments to the chef! Where's the chef? Up the tree?"
+ ],
+ "hours": [
+  17,
+  23
+ ]
+}

@@ -1,0 +1,36 @@
+{
+  "id": "server:she_comes_home",
+  "name": "She always comes home",
+  "pitch": "A used-car salesman swears his rubber-banding fastback can never be stolen, because it always snaps back to the lot. It does, every time, with the thief still in it, and now he is trying to sell it to the thief.",
+  "roles": [
+    { "role": "salesman", "who": "a used-car salesman in a plaid blazer and a straw boater, cast:vendor" },
+    { "role": "thief", "who": "a Southside lad on his fourth go at the same car, cast:gang_red" }
+  ],
+  "place": ["parking", "storefront", "road"],
+  "player": [
+    "Steal it yourself and see how far you get",
+    "Park a trike in its space so it has nowhere to snap back to",
+    "Buy it, then sell it to the thief at a markup",
+    "Drive it off the pier and watch where it comes back"
+  ],
+  "escalates": "Driven into the harbour, it snaps back to the lot full of water with a trilobite on the seat. The salesman puts a new card in the windshield: PET INCLUDED. The thief's whole crew turns up to try, in a convoy.",
+  "beats": [
+    "The salesman pats the hood and gives his pitch",
+    "The thief jumps in and floors it down the road",
+    "The car snaps back to the lot with him still in it",
+    "The salesman offers him finance, or the player makes it worse"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "drive", "emote", "speech", "talk", "trade", "ride"],
+  "items": ["core:gasoline"],
+  "lines": [
+    "She always comes home, son. Like a good dog. Like a better son.",
+    "Four hundred miles on the clock. All of them this block.",
+    "Twenty percent off for repeat thieves.",
+    "I'm not stealing it no more. I live here now.",
+    "No key needed. No keeping her, either."
+  ],
+  "hours": [9, 20]
+}

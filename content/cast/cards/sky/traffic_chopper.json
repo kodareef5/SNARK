@@ -1,0 +1,37 @@
+{
+  "id": "sky:traffic_chopper",
+  "name": "Live from the jam",
+  "pitch": "The traffic helicopter reports a jam on the boulevard live, hovering so low over it that drivers stop to look up, which is the jam. Two Forkhorn Recovery trikes wait at the end of the block, and their handler pays him by the car.",
+  "roles": [
+    { "role": "reporter", "who": "a traffic reporter in a headset, leaning out of a news helicopter" },
+    { "role": "handler", "who": "a Forkhorn Recovery handler, cast:worker, eating a sandwich between two trikes" },
+    { "role": "drivers", "who": "a line of stopped drivers, cast:pedestrian, filming the helicopter" }
+  ],
+  "place": ["road", "busy", "parking"],
+  "player": [
+    "Wave at the news camera and tell the city who pays him",
+    "Ask the handler for a cut and wave more cars to a stop",
+    "Park a brachio across the road and give him a real story",
+    "Fire a slingshot stone at his rotor"
+  ],
+  "escalates": "A brachio turns the fake jam real. The trikes cannot reach a single car, the reporter gets the scoop of his life, and the handler, panicking, whistles Follow while a trike is under a car. It walks off down the boulevard with the car on its horns.",
+  "beats": [
+    "The helicopter hovers low and the reporter talks to camera",
+    "Drivers slow, stop and look up",
+    "The trikes lift stopped cars onto the kerb",
+    "The player tells, joins or makes it worse",
+    "The jam clears, doubles, or follows a trike down the road"
+  ],
+  "tone": ["comic", "obnoxious"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "drive", "fly", "talk", "trade", "ride", "follow", "crowd"],
+  "items": ["core:slingshot"],
+  "lines": [
+    "Heavy delays on the boulevard. Cause unknown. Back to you.",
+    "Ma'am, please don't look up. It's slowing you down.",
+    "Three horns, no jack, twelve dollars a car.",
+    "Who whistled? Who whistled Follow?"
+  ],
+  "hours": [7, 19]
+}

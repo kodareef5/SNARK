@@ -1,0 +1,40 @@
+{
+  "id": "courts:thirty_feet_out",
+  "name": "Thirty feet out",
+  "pitch": "A judge in a robe and swim trunks holds court from a jon boat thirty feet off the beach, where he says city law ends, and rows a stroke further out after every verdict. Tow him ashore and the first case is his own: eleven years of unpaid boat fines.",
+  "roles": [
+    { "role": "judge", "who": "a sunburned man in a black robe over swim trunks, a gavel and a cooler, in a jon boat" },
+    { "role": "litigants", "who": "two cast:beachgoer wading out chest-deep, holding a disputed towel above the waves" },
+    { "role": "cop", "who": "cast:cop on the sand with a megaphone, out of his jurisdiction and furious about it" }
+  ],
+  "place": ["beach", "marina"],
+  "player": [
+    "Wade out with a petty case of your own",
+    "Tow the boat ashore behind a boat of your own",
+    "Sail it out to open sea with him still judging",
+    "Swear in a carbonemys as a witness",
+    "Splash him until he holds you in contempt",
+    "Take a beer from his cooler as a court fee"
+  ],
+  "escalates": "Each case takes him further out: the towel, then a sandcastle, then a man who wants a divorce from his parasaur. The cop wades in after him, falls under the judge's jurisdiction and is fined. Towed ashore, the judge is arrested on the spot; sailed out, he crowns himself on a sandbar and half the beach swims out to be ruled.",
+  "beats": [
+    "He gavels on the gunwale; the beach ignores him",
+    "Two beachgoers wade out with a towel and a grudge",
+    "He rules, badly, and rows one stroke back",
+    "The cop shouts from the sand, legally helpless",
+    "The player wades, tows, sails or splashes",
+    "Court ends ashore, at sea, or in contempt"
+  ],
+  "tone": ["absurd", "obnoxious", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "trade", "sail", "crowd"],
+  "lines": [
+    "Out here I'm the supreme court. And the lifeguard.",
+    "The towel goes to the larger sunburn.",
+    "Officer, you're dripping in my jurisdiction. That's a fine.",
+    "Approach the bench. The bench is this cooler.",
+    "Sustained. Also, you're splashing the evidence."
+  ],
+  "hours": [10, 18]
+}

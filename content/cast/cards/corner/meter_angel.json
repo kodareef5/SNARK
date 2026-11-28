@@ -1,0 +1,89 @@
+{
+  "format": 2,
+  "id": "corner:meter_angel",
+  "name": "The meter angel",
+  "pitch": "A retired bookkeeper walks the meters a minute ahead of the parking warden, feeding the expired ones and leaving a card asking for a tip. The warden is paid by the ticket, has learned her route, and today he walks it backwards.",
+  "roles": [
+    { "role": "angel", "who": "a retired bookkeeper with a heavy bag of coins and a notebook of every car on the street, cast:pedestrian" },
+    { "role": "warden", "who": "a parking warden on a ticket quota, quick and observant, cast:worker" }
+  ],
+  "place": ["parking", "sidewalk", "road", "busy"],
+  "player": [
+    "Run ahead of the warden feeding meters for her, for a cut of the tips",
+    "Sell the warden her route for the afternoon",
+    "Buy a page from her notebook: the cars that never move",
+    "Feed meters yourself and leave your own card",
+    "Steal the coin bag"
+  ],
+  "could_go": "They reach the same meter with a second left. She feeds it; he writes the ticket anyway; the driver comes out, tips her and pays him, and both think they won. The player buys her page of cars that sit for days.",
+  "beats": [
+    "She drops a coin and tucks a card under a wiper",
+    "Down the street the warden starts from the wrong end",
+    "She sees him and walks faster",
+    "They arrive at the same meter together",
+    "One wins it, or they split the street"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["competing-services", "timing-dependency", "competent-npc", "hidden-information"],
+  "npc_objectives": [
+    { "role": "angel", "wants": "tips that beat her pension, and the pleasure of beating the city" },
+    { "role": "warden", "wants": "his quota, and a promotion off the street" }
+  ],
+  "without_player": "They meet at the middle meter, she pours him coffee from her flask, and they agree on odd numbers hers, even his, until he changes his route next week.",
+  "interruptions": [
+    "A trike lies down on a car with the meter under it, and both of them wait for it to move first",
+    "A driver comes back furious about a ticket, finds her card too, and tips her to say so to his face",
+    "The meters switch to card-only for an afternoon and she is out of business"
+  ],
+  "transferable_roles": [
+    "the angel can be any kind stranger, or a gang selling the same service as protection",
+    "the warden can be a tow driver on commission, or a Forkhorn trike"
+  ],
+  "persistent_effects": [
+    "her notebook keeps the player's car: she feeds their meter for good if they tipped once",
+    "the warden learns where the player parks if they crossed him",
+    "a car from her never-moves page turns up stolen days later, and she knows who bought the page"
+  ],
+  "natural_variations": [
+    "a man who tops up feeding troughs before the pound fines a starving tame",
+    "a woman who restarts dying generators along a row of tribe bases, for tips",
+    "a greeter at the spawn point who hands out trousers before the scavenger does",
+    "someone who wakes sleepers on the beach before the tide comes in",
+    "a man who relights torches on a tribe's wall before its night watch counts them"
+  ],
+  "failure_conditions": [
+    "her coins run out",
+    "the warden makes his quota and goes home"
+  ],
+  "reusable_mechanics": [
+    "two NPCs walking one route from opposite ends, and a player who can speed either",
+    "an NPC notebook that records cars and when their owners are away",
+    "a tip card under a wiper that asks the player for money later"
+  ],
+  "if_hostile": {
+    "harassed": "She writes the player's plate in her notebook and feeds every meter on the street except theirs",
+    "attacked": "She swings the coin bag, which is heavy, and the warden, who cannot stand her, still runs to help",
+    "killed": "Coins roll into the gutter and passers-by pocket them; the warden picks up her notebook, reads it, and tickets every car in it by sundown",
+    "after": "The warden knows the player's car from then on: wherever it stands still long enough, it is ticketed, then clamped"
+  },
+  "worth": [
+    "a cut of her tips, in coins",
+    "her never-moves page: cars nobody comes back to, with times, a thief's shopping list",
+    "the warden's favour: he never tickets the player's car",
+    "luck: one coin in her bag is an old gold piece, and she does not know"
+  ],
+  "needs": ["walk", "emote", "speech", "give", "trade", "memory", "follow_up"],
+  "new_items": [
+    { "name": "car notebook", "kind": "document", "why": "lists a street's cars and when their owners are away; a thief's map and an alibi check, useful far beyond this card" },
+    { "name": "wheel clamp", "kind": "tool", "why": "the warden's answer to a player who crossed him; players could clamp each other's cars too" }
+  ],
+  "lines": [
+    "Fifty cents just saved you sixty dollars, dear.",
+    "You're early. You're never early.",
+    "That meter is under a trike.",
+    "Even numbers, Gerald. We agreed."
+  ],
+  "hours": [8, 18]
+}

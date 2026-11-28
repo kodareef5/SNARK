@@ -1,0 +1,36 @@
+{
+  "id": "romance:two_rings",
+  "name": "Forever, dear",
+  "pitch": "Two lovers on opposite sides of a busy road each send a tamed pteranodon across with a ring for the other, at the same moment. The birds meet over the traffic and fight over whose ring it is, and one ring drops into the road.",
+  "roles": [
+    { "role": "proposer_a", "who": "a sunburnt lifeguard on a bench, whistling his pteranodon Pickles across, cast:beachgoer" },
+    { "role": "proposer_b", "who": "a bus mechanic in overalls, cast:worker, who rehearsed her signal with Marigold for a month" }
+  ],
+  "place": ["road", "sidewalk", "bench"],
+  "player": [
+    "Stop traffic with a car so one of them can fetch the ring",
+    "Catch the falling ring and walk it to the wrong lover",
+    "Pocket the ring and sell it back to whichever one asks first",
+    "Shoot one bird down with a slingshot and settle the fight"
+  ],
+  "escalates": "Both rings came from the same cart and both say FOREVER, DEAR, so nobody can tell whose is whose. A ring the player hands over gets a yes to the player before anyone reads it, and the bird still holding the other ring follows the player and drops it on the next person they talk to.",
+  "beats": [
+    "Both kneel on their own curb and whistle at once",
+    "Two pteranodons meet mid-road and squabble over two ring boxes",
+    "A ring falls among the cars; both lovers run into traffic",
+    "Someone catches it, keeps it, or gets proposed to by mistake"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "drive", "fly", "carry", "trade", "follow", "shoot"],
+  "items": ["core:silica_pearls", "core:slingshot"],
+  "lines": [
+    "On three, Pickles. One, two...",
+    "Why is your bird fighting my bird?",
+    "She's not fighting, she's negotiating!",
+    "Is that a yes? Whose ring is that a yes to?",
+    "It says Forever, Dear. Mine says Forever, Dear. Oh no."
+  ],
+  "hours": [17, 21]
+}

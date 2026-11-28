@@ -1,0 +1,94 @@
+{
+  "format": 2,
+  "id": "registry:tax_band",
+  "name": "One kill from thirty",
+  "pitch": "A licence for a level-thirty raptor costs triple, and Pippa's raptor is one kill from thirty with three days to renewal, so she walks it on a short lead through a district full of dodos. Her neighbour, paid a bounty for reporting over-level tames, walks the same route with a sack.",
+  "roles": [
+    { "role": "owner", "who": "Pippa, a superb trainer in a bum bag of treats, cast:pedestrian, whose raptor looks away from prey on one click" },
+    { "role": "neighbour", "who": "a retired bookkeeper, cast:pedestrian, who reports over-level tames for a bounty and keeps a sack of dodos" },
+    { "role": "raptor", "who": "Pippa's raptor, very well trained and very hungry, one kill from level thirty" }
+  ],
+  "place": ["sidewalk", "park", "corner"],
+  "player": [
+    "Steal every kill before the raptor gets it",
+    "Help the neighbour by setting dodos down in its path",
+    "Report it at the licence office yourself and take the bounty",
+    "Offer to pay the extra fee for a share in a level-thirty raptor",
+    "Carry the dodos off in your own sack before he opens his"
+  ],
+  "could_go": "The player follows them with a slingshot and drops every dodo first. At renewal the raptor is twenty-nine. The neighbour, out of dodos and bounty, asks the player how much for the slingshot.",
+  "beats": [
+    "Pippa clicks and the raptor turns its head from a dodo",
+    "A dodo waddles out of a hedge, then two more",
+    "The neighbour waves good morning with his sack at his feet",
+    "The raptor trembles; Pippa clicks twice",
+    "Something kills the dodo, or nothing does"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["literal-rule", "conflicting-objectives", "competent-npc", "learned-behavior", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "owner", "wants": "to renew at twenty-nine and pay a third of the fee" },
+    { "role": "neighbour", "wants": "the bounty for a raptor that renews under its level" },
+    { "role": "raptor", "wants": "one dodo, any dodo" }
+  ],
+  "without_player": "The raptor gets home at twenty-nine. That night it kills a compy in the yard and reaches thirty. Pippa pays triple in the morning and signs it up for the raptor races, where only level thirty and over may run.",
+  "interruptions": [
+    "A wild raptor pack crosses the park, and Pippa must choose between letting her raptor fight and keeping its level",
+    "A tourist offers the raptor half a hot dog, which is not a kill, and everyone holds their breath anyway",
+    "A pteranodon takes the neighbour's sack and drops dodos all along the street"
+  ],
+  "transferable_roles": [
+    "any owner of a levelling tame can be the owner: a trike near a weight class, a stego near a show grade",
+    "a rival trainer can be the neighbour, who wants Pippa out of the junior class",
+    "a parasaur that must stay level nine for the petting zoo"
+  ],
+  "persistent_effects": [
+    "Pippa's raptor turns up later at twenty-nine or thirty, at the races or the dog park",
+    "the neighbour learns the player's face and asks for help with his next report",
+    "a player who learns the click can make their own tame ignore prey for a while"
+  ],
+  "natural_variations": [
+    "a weightlifter who must stay under a weight class and a rival who keeps feeding him",
+    "a trike that must stay under four tonnes for the bridge, beside a fruit stall",
+    "a junior league dodo racer one win away from the senior class",
+    "a gang member who must not get one more arrest before his hearing, with a cop who knows it"
+  ],
+  "failure_conditions": [
+    "the raptor makes a kill early in the walk",
+    "the neighbour gives up and goes for lunch"
+  ],
+  "reusable_mechanics": [
+    "fees and limits set by a tame's level, so owners want to keep levels down",
+    "kills that count for whichever animal makes them, which the player can steal",
+    "a trained command that makes a tame ignore prey",
+    "an NPC paid to report other NPCs' breaches"
+  ],
+  "if_hostile": {
+    "harassed": "She clicks once and the raptor sits and stares at the player. She mentions that a player counts as a kill too, and she would happily pay triple for that one",
+    "attacked": "She pulls the raptor back, because a fight could level it, and fights the player herself with the metal clip of its lead, and she is good at it",
+    "killed": "The raptor, off its lead, kills the first dodo it sees and reaches thirty in the street. The neighbour takes the bounty, and offers the player a cut for their help",
+    "after": "Pippa tells the dog park: for a week no NPC walker lets the player near their tames, and the pet shop charges the player a risk fee"
+  },
+  "worth": [
+    "Pippa's training clicker and a lesson in using it, so the player's tame ignores prey on command",
+    "a share of the neighbour's bounty, or the slingshot money",
+    "a spot betting on Pippa's raptor at the races, with inside knowledge of its level",
+    "the neighbour's spare dodos, a free tame or a meal"
+  ],
+  "needs": ["walk", "emote", "speech", "follow", "prey", "shoot", "carry", "give", "memory", "follow_up"],
+  "items": ["core:slingshot", "core:dodo_egg", "core:meat"],
+  "new_items": [
+    { "name": "training clicker", "kind": "tame_gear", "why": "clicked, it makes the player's tame ignore prey for a minute; for escorts, crowded streets and this card's walk" },
+    { "name": "level certificate", "kind": "document", "why": "the city's record of a tame's level for licence, show and race classes; buyers and judges ask for it" }
+  ],
+  "lines": [
+    "Look at me. Not the dodo. Me. Good girl.",
+    "Lovely morning for it, Pippa. Lot of dodos about.",
+    "Twenty-nine is a state of mind.",
+    "That's not a kill, that's a snack. A snack doesn't count. Does it?",
+    "Three days. I've walked tames through worse than three days."
+  ],
+  "hours": [7, 19]
+}

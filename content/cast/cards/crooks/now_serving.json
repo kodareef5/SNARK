@@ -1,0 +1,38 @@
+{
+  "id": "crooks:now_serving",
+  "name": "Now serving thirty-eight",
+  "pitch": "A bank robber pulls a ticket at the door like the sign says: number 44, now serving 38. He waits his turn with a pistol on his knee, and the customers ahead start offering to let him go first.",
+  "roles": [
+    { "role": "robber", "who": "a robber in a ski mask and a cardigan, cast:pedestrian, ticket 44, a stickler for order" },
+    { "role": "customers", "who": "five customers in the line, cast:pedestrian, each with one long errand" },
+    { "role": "teller", "who": "a teller, cast:worker, who calls numbers like a bingo host" },
+    { "role": "cop", "who": "cast:cop, off duty, ticket 45" }
+  ],
+  "place": ["queue", "storefront"],
+  "player": [
+    "Cut in front of him in the line",
+    "Swap tickets with him",
+    "Tell the cop, and watch the cop check his own ticket",
+    "Rob the robber while he waits"
+  ],
+  "escalates": "Cut in on, the robber is outraged and calls the cop, who sides with the queue, sends the player to the back, and holds the robber's pistol for him until his number comes up.",
+  "beats": [
+    "He takes a ticket and joins the line",
+    "The customers notice the pistol and whisper about it",
+    "The line moves number by number, some letting him by",
+    "His number is called: he robs, he deposits, or he is arrested at the counter"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["queue", "walk", "emote", "speech", "weapon", "give", "talk"],
+  "items": ["core:pistol"],
+  "lines": [
+    "Forty-four. I'll wait. I'm not an animal.",
+    "Thirty-nine! Thirty-nine, please. Lovely.",
+    "Sir, would you like to go ahead? You seem busy.",
+    "Everybody on the floor! Sorry. After you, ma'am.",
+    "I'm off duty until forty-five."
+  ],
+  "hours": [9, 16]
+}

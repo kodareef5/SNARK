@@ -1,0 +1,100 @@
+{
+  "format": 2,
+  "id": "nightlife:carded_raptor",
+  "name": "Carding the raptor",
+  "pitch": "The club's insurer covers bites only from tames of level 21 and up, so the bouncer cards every tame at the rope. A breeder with a midnight meeting inside has a raptor at level 20 and 96 percent, and the nearest thing small enough to finish it is the bouncer's dodo.",
+  "roles": [
+    { "role": "guest", "who": "a successful raptor breeder in a sequined dress and fur boots, who needs her raptor beside her at a deal" },
+    { "role": "raptor", "who": "her raptor, level 20 and 96 percent, very well trained, in a bow tie" },
+    { "role": "bouncer", "who": "a vast, patient man with a clipboard who reads levels by eye and has never been wrong, with a level 3 dodo called Deputy" }
+  ],
+  "place": ["queue", "storefront", "nightclub"],
+  "player": [
+    "Bring a wild dodo from the park for the raptor to finish",
+    "Vouch for the raptor and offer your own name as the bond",
+    "Let the raptor off the leash beside Deputy",
+    "Ask the bouncer what the rule says about the owner's level",
+    "Walk your level 150 rex to the front and ask what its cover is"
+  ],
+  "could_go": "The player brings a dodo, the raptor dings 21 on the kerb, and the bouncer stamps its claw. The breeder makes her deal inside and comes out to offer the player first pick of the next clutch at cost.",
+  "beats": [
+    "She argues at the rope while the raptor straightens its bow tie",
+    "The bouncer reads the level aloud, and the percentage",
+    "She looks along the kerb for anything small enough to count",
+    "Deputy edges behind the bouncer's ankles",
+    "The raptor levels, the rule bends, or she makes her deal on the pavement"
+  ],
+  "tone": ["comic", "racy"],
+  "size": "local",
+  "repeat": "often",
+  "mechanisms": ["literal-rule", "conflicting-objectives", "competent-npc", "timing-dependency"],
+  "npc_objectives": [
+    { "role": "guest", "wants": "to be inside by midnight with her bodyguard, because her buyer will not deal with a woman alone in that club" },
+    { "role": "raptor", "wants": "something to eat, and to stay beside her" },
+    { "role": "bouncer", "wants": "to keep his job and the club's cover, and to keep Deputy alive" }
+  ],
+  "without_player": "She walks the raptor to the park and back. It catches a rat by the bins, dings 21, and the bouncer stamps the claw without a word, because rules are rules both ways.",
+  "interruptions": [
+    "A man with a level 22 trike walks straight in, and the breeder points out that the trike is drunk",
+    "Her buyer comes out to look for her and makes the deal on the pavement, with the raptor as witness",
+    "A wild dodo waddles along the kerb, and three people with tames under 21 lunge for it"
+  ],
+  "transferable_roles": [
+    "any tame owner can be the guest: a man with a pteranodon, a woman with a parasaur",
+    "the bouncer can be a bridge keeper, a lift attendant, a taxi driver",
+    "Deputy can be any small staff tame"
+  ],
+  "persistent_effects": [
+    "a stamped claw gets the tame into any club in the chain",
+    "the breeder's raptors in the district come from her pens, and she sells to the player at cost",
+    "the bouncer remembers who tried to feed Deputy to a raptor"
+  ],
+  "natural_variations": [
+    "a bridge with a weight limit, and a brachio owner who swears it has been dieting",
+    "a lift that takes no tame heavier than a fridge, and a stego on the eleventh floor",
+    "a taxi rank that takes only tames with an obedience licence",
+    "a gym that is members only for players over level 50, and a man who is 49",
+    "a bank that sets loan rates by the borrower's level",
+    "a raptor driving test, examined by a parasaur",
+    "a beach that bans tames with more than one kill today"
+  ],
+  "failure_conditions": [
+    "the breeder's buyer leaves",
+    "the raptor eats Deputy and the night ends at the rope"
+  ],
+  "reusable_mechanics": [
+    "a game stat that is a legal qualification at a door",
+    "a doorman who checks levels, weights or licences",
+    "levelling a tame on the spot to pass a rule",
+    "a stamp on a tame that opens doors later"
+  ],
+  "if_hostile": {
+    "harassed": "The raptor sits between them without a word from her, and she tells the bouncer the player's own tame is under level",
+    "attacked": "She gives one quiet command and the raptor pins the player to the kerb by the collar, unhurt and very still, until the player stops",
+    "killed": "If the raptor dies she bills the player for four months of training, sent by courier to their base",
+    "after": "Her name is good in every club in town: the player's tames are carded at every rope, and her breeders will not sell to them"
+  },
+  "worth": [
+    "a claw stamp that lets the player's own tame into the chain's clubs, where tame gear is sold",
+    "first pick of the breeder's next clutch at cost, a raptor egg",
+    "the breeder's business card: she trains a tame of the player's for a fee",
+    "a tip from the bouncer about which tames inside are for sale",
+    "luck: Deputy, saved, follows the player for an hour and brings them small finds"
+  ],
+  "needs": ["walk", "emote", "speech", "queue", "talk", "hunt", "prey", "memory"],
+  "items": ["core:raptor_egg"],
+  "new_items": [
+    { "name": "claw stamp", "kind": "document", "why": "the club's mark on a tame, proof it passed a level rule; lets tames into places that card them" },
+    { "name": "obedience licence", "kind": "document", "why": "a tame's paperwork for rules like this one; taxis, clubs and bridges could all ask for it" },
+    { "name": "breeder's card", "kind": "document", "why": "the breeder's contact; trade it in for a discount on eggs or a training session" },
+    { "name": "tame bow tie", "kind": "tame_gear", "why": "the raptor's look; a cosmetic tame wearable that clubs and shows can reward" }
+  ],
+  "lines": [
+    "Twenty-one and over. The insurer wrote the sign. I just hold it.",
+    "Ninety-six percent of the way to twenty-one!",
+    "He's very mature. He's been mature all evening.",
+    "Deputy, behind me. Deputy, further.",
+    "Twenty-one. Stamp the claw, please, and thank you."
+  ],
+  "hours": [21, 4]
+}

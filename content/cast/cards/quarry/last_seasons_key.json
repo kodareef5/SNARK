@@ -1,0 +1,35 @@
+{
+  "id": "quarry:last_seasons_key",
+  "name": "The key from last season",
+  "pitch": "A miner kept his Morrowmoth Storage key through the wipe and has dug for weeks with last season's map. The map says his vault is forty paces from a tree, and the tree is now inside the player's base.",
+  "roles": [
+    { "role": "miner", "who": "an unwashed miner, cast:worker, a brass key on a string round his neck and a hand-drawn map" },
+    { "role": "clerk", "who": "a Morrowmoth clerk in a blazer, cast:worker, here to collect the monthly fee on a vault nobody can find" }
+  ],
+  "place": ["wilds", "quiet", "parking", "construction"],
+  "player": [
+    "Let him dig under your base",
+    "Sell him a fake map that points at a rival's base",
+    "Hand him your own key and point anywhere",
+    "Tell the clerk he has stopped paying"
+  ],
+  "escalates": "He tunnels under the wall and finds the vault: one stone, the saddle of a tame long dead, and a bill. The clerk asks the player to pay it, since the vault is now on their land. If they refuse, the miner moves in to guard it.",
+  "beats": [
+    "He paces with a compass, counting steps off the old map",
+    "He stops at the player's wall and starts digging",
+    "The clerk arrives with an invoice",
+    "The vault opens: something of his, or something of the player's",
+    "He leaves happy, broken, or as a lodger"
+  ],
+  "tone": ["dark", "comic"],
+  "size": "medium",
+  "repeat": "once",
+  "needs": ["walk", "emote", "speech", "talk", "mine", "trade", "give", "memory", "follow_up"],
+  "items": ["core:compass", "core:pick", "core:stone"],
+  "lines": [
+    "Tomorrow, I'll own this key. Said so on the bus.",
+    "Forty paces from the tree. You built on the tree.",
+    "Your vault is perfectly safe, sir. We simply can't find it.",
+    "The fee is due. The location is not our department."
+  ]
+}

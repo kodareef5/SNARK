@@ -1,0 +1,94 @@
+{
+  "format": 2,
+  "id": "reporters:stop_three",
+  "name": "Stop three",
+  "pitch": "A true-crime walking tour tells the district's raids from what the wreckage really shows. Stop three is a raid the player did; the homeowner now sells his own tickets to his own crater and tells it worse, and one tourist is photographing his new walls, not the hole.",
+  "roles": [
+    { "role": "guide", "who": "a true-crime guide in a long black coat with an iron lantern and a binder of photographs, who has walked this route every night for a year and is good" },
+    { "role": "homeowner", "who": "the raided man, cast:pedestrian, who rebuilt the same house the same way and sells admission at the gate" },
+    { "role": "scout", "who": "a quiet tourist with a good camera, cast:tourist, who is a raider looking at how the house was rebuilt" },
+    { "role": "tourists", "who": "five tourists, cast:tourist, who paid for the tour and are now asked to pay again" }
+  ],
+  "place": ["sidewalk", "quiet", "landmark"],
+  "player": [
+    "Correct the guide with something only the raider could know",
+    "Tell the homeowner his new roof is the old weakness, for a fee",
+    "Point the scout out to the homeowner, or to the guide",
+    "Join the tour as a paid witness, every night at nine",
+    "Raid the rebuilt house again, on a night the tour is due"
+  ],
+  "could_go": "The player corrects the guide: it was the roof, not the wall. The guide hires them on the spot as a nightly witness. The homeowner hears it, looks up at a roof exactly like his old one, and pays the player to fix it. The scout puts his camera away and leaves early.",
+  "beats": [
+    "The lantern stops at the gate and the guide opens his binder",
+    "The homeowner blocks the gate and asks five dollars each",
+    "Two versions of one raid, told over each other",
+    "The scout photographs the roof, not the crater",
+    "The tour moves on to stop four, or stays"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "group",
+  "repeat": "sometimes",
+  "mechanisms": ["persistent-investigation", "competing-services", "competent-npc", "hidden-information"],
+  "npc_objectives": [
+    { "role": "guide", "wants": "the right version of every raid, because his reviews say he gets it right" },
+    { "role": "homeowner", "wants": "to make his raid pay for itself" },
+    { "role": "scout", "wants": "to know if the rebuilt house falls the same way" },
+    { "role": "tourists", "wants": "a good story and not to pay twice for it" }
+  ],
+  "without_player": "The guide pays the homeowner a cut to stop talking, tells it properly, and the tourists clap. The scout gets his roof photos. A week later the tour has a new stop, on the same street, and a sadder homeowner.",
+  "interruptions": [
+    "A real raid booms across the district; the guide checks his watch and promises it for next month's route",
+    "A raptor crosses the road and the tourists, who paid for true crime, all step behind the guide",
+    "The homeowner's neighbour, also raided, comes out with a cheaper ticket"
+  ],
+  "transferable_roles": [
+    "a podcaster, a gossip columnist or an insurer can lead the walk",
+    "any NPC raided by a player can be the homeowner"
+  ],
+  "persistent_effects": [
+    "the tour's stops are the player's real raids, in the order they happened, and are added within days",
+    "a raid that becomes a stop brings the player some fame: tourists know them for a week",
+    "a homeowner who was warned rebuilds stronger, and the next raid there is harder"
+  ],
+  "natural_variations": [
+    "a tour of famous tame thefts, ending at a pen that is empty again",
+    "a tour of where famous players died, run from the respawn point",
+    "a ghost walk past the beds of sleeping bodies, all of them NPCs, which the guide insists on",
+    "a tour of famous collapses, guided by the builder of most of them"
+  ],
+  "failure_conditions": [
+    "the homeowner sells the house",
+    "rain cancels the tour, and the guide sells umbrellas instead"
+  ],
+  "reusable_mechanics": [
+    "a tour whose stops are the player's real history",
+    "a victim who makes money from what was done to him",
+    "a raider who studies a victim's rebuild"
+  ],
+  "if_hostile": {
+    "harassed": "The guide works the player into the tour: here, at stop three, the raider returns to the scene. He asks the player to stand where they stood that night",
+    "attacked": "His iron lantern is heavy and he has walked this route at night for a year. The tourists run into the homeowner's house, which he locks, and he charges them for the shelter",
+    "killed": "The binder falls open: photographs of every raid site in the district, with the date and what was left. Some of it is still there",
+    "after": "From the next night, the attack is a stop on the tour, told vividly and wrong. Tourists point the player out for a week, and two of them ask for a photo"
+  },
+  "worth": [
+    "a witness fee every night the player turns up at nine",
+    "the homeowner's fee for showing him the weak roof",
+    "the guide's binder: map pins to raid sites with gear still lying there",
+    "a scout's thanks for keeping quiet: the rebuilt house's weak point, and a share",
+    "luck: a melted lock from stop three, which tourists rub for luck; it may bring good luck or bad"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "follow", "memory", "follow_up"],
+  "new_items": [
+    { "name": "raid relic", "kind": "charm", "why": "a souvenir from a famous raid site, lucky or cursed for a day; any landmark of the player's own history can make one" },
+    { "name": "guide's lantern", "kind": "weapon", "why": "the guide's light and his defence; a heavy lamp that lights a night route and swings well" }
+  ],
+  "lines": [
+    "And here, at four in the morning, the wall came in.",
+    "Five dollars. It's my crater. I was in it.",
+    "It wasn't the wall, you know. It was the roof.",
+    "Please don't touch the scorch. It's load-bearing.",
+    "Excuse me, is the roof still the same roof?"
+  ],
+  "hours": [20, 24]
+}

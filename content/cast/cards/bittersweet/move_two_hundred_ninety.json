@@ -1,0 +1,90 @@
+{
+  "format": 2,
+  "id": "bittersweet:move_two_hundred_ninety",
+  "name": "Move two hundred and ninety",
+  "pitch": "Two old men have played one chess game in the park for 289 days, a move each at four. Today Lenny is dead and walking back from the far spawn in his underwear, the clock runs out at sundown, and the park's best hustler sits down in his chair and offers to move for him.",
+  "roles": [
+    { "role": "waiting", "who": "Arthur, in a tweed cap, cast:pedestrian, who is winning for the first time since spring" },
+    { "role": "hustler", "who": "Dolores, the best player in the park, cast:pedestrian, who wants the shade table that goes to the winner of a forfeited game" }
+  ],
+  "place": ["park", "bench", "quiet"],
+  "player": [
+    "Drive to the far spawn and fetch Lenny before sundown",
+    "Make Lenny's move yourself, and make it a good one",
+    "Let Dolores move, and see whether Arthur will allow it",
+    "Bet on the result with the park's other players",
+    "Stop the clock and argue the rules"
+  ],
+  "could_go": "Dolores moves for Lenny, and it is the best move made at that table all year. Arthur stares at it, then asks her to stay and play the rest herself. Lenny arrives in his underwear at dusk, reads the board, and wants his chair back.",
+  "beats": [
+    "Arthur sets the clock and looks at the empty chair",
+    "Dolores sits down in it without asking",
+    "Arthur's phone buzzes: Lenny, from the beach, running",
+    "The sun touches the rooftops",
+    "Somebody makes move two hundred and ninety"
+  ],
+  "tone": ["wholesome", "comic"],
+  "size": "micro",
+  "repeat": "sometimes",
+  "hours": [15, 20],
+  "mechanisms": ["timing-dependency", "social-obligation", "competent-npc", "conflicting-objectives"],
+  "npc_objectives": [
+    { "role": "waiting", "wants": "to win the game he has waited 289 days to win, and to win it against Lenny, not a stranger" },
+    { "role": "hustler", "wants": "the shade table, which by park custom goes to the winner of any forfeit, so she can play for money in comfort" }
+  ],
+  "without_player": "The sun sets. Arthur could claim the forfeit, and the table with it; he resigns the game instead and resets the board. Dolores shrugs, takes the next table, and wins a hundred off a tourist.",
+  "interruptions": [
+    "A dodo hops on the table and knocks a bishop off; all three argue where it stood",
+    "A storm: Arthur covers the board with his cap and stays",
+    "A tourist asks if it is a free table, and both of them say no"
+  ],
+  "transferable_roles": [
+    "two retired cops with a crossword they fill one clue a day can be the players",
+    "a tribe's two old raid leaders with a war game on a tabletop map",
+    "a café owner who wants the table back can be the one waiting for the forfeit"
+  ],
+  "persistent_effects": [
+    "the game goes on, or a new one starts, and its position is posted on a card at the table each evening",
+    "Lenny buys the player a coffee whenever they pass, if they fetched him",
+    "Dolores now knows the player's game and offers them one for money"
+  ],
+  "natural_variations": [
+    "a pool table in a bar with a frame paused for a year while one player is in jail",
+    "a dodo race with one dodo whose rider died at the third fence",
+    "two neighbours painting the same fence a slat a day from opposite ends",
+    "a bridge four whose fourth respawned in another city and plays by phone"
+  ],
+  "failure_conditions": [
+    "the board is knocked over and nobody remembers the position",
+    "Arthur goes home before sundown"
+  ],
+  "reusable_mechanics": [
+    "a long game between NPCs that runs for days and needs both of them present",
+    "a park custom that gives an advantage to whoever is there at the deadline",
+    "respawn distance as a reason to be late"
+  ],
+  "if_hostile": {
+    "harassed": "Arthur does not look up. Dolores takes twenty from her purse and offers it to the player to go and annoy someone at another table",
+    "attacked": "Arthur covers the board with both arms; Dolores calmly writes the position on a napkin before the pieces fly",
+    "killed": "Dolores keeps the napkin. Next day both men are back at the table, and the game goes on from her notes, with Dolores now sitting in as umpire",
+    "after": "Dolores invites the player to a friendly game a few days later, with a bet. She plays fair and takes everything they put down"
+  },
+  "worth": [
+    "Lenny's thanks for the lift: the key to his allotment shed, full of old good tools",
+    "a game against Dolores for real stakes, where a win pays well",
+    "Arthur's lucky pawn, which he gives to whoever sat in for Lenny",
+    "money from the park's side bets on move two hundred and ninety"
+  ],
+  "needs": ["walk", "drive", "speech", "emote", "talk", "trade", "memory", "follow_up"],
+  "items": ["core:pick_metal", "core:hatchet_metal"],
+  "new_items": [
+    { "name": "lucky pawn", "kind": "charm", "why": "Arthur's gift; a small charm that tips close gambles the holder's way, useful at any card that bets" },
+    { "name": "chess set", "kind": "prop", "why": "the game itself; a set that NPCs and players can sit down to, so long games and bets can run anywhere" }
+  ],
+  "lines": [
+    "Two hundred and eighty-nine days. Don't you dare forfeit me now, Leonard.",
+    "Park rules, Arthur. Sundown's sundown.",
+    "I'm at the pier! I'm in my pants! Don't touch my knight!",
+    "Your move, if you want it."
+  ]
+}

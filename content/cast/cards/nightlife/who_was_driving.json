@@ -1,0 +1,38 @@
+{
+  "id": "nightlife:who_was_driving",
+  "name": "Who was driving",
+  "pitch": "A cop pulls over a man riding a raptor home from the bar, and the man swears the raptor was driving. The cop goes by the book, so the raptor is the one who blows into the tube.",
+  "roles": [
+    { "role": "rider", "who": "a man in a crumpled suit on a saddled raptor, one shoe missing" },
+    { "role": "cop", "who": "cast:cop, with a breath tester and a manual open at the page on mounts" },
+    { "role": "raptor", "who": "the raptor, which finished every drink the man left on the bar" }
+  ],
+  "place": ["road", "sidewalk", "parking"],
+  "player": [
+    "Tell the cop you are the raptor's lawyer",
+    "Slip the raptor a narcoberry before it blows",
+    "Honk at the raptor so it bolts with the cop still holding the tube",
+    "Ride past on your own mount, swerving, and wave"
+  ],
+  "escalates": "The raptor blows three times the limit and the cop calls a tow for it. The tow is a trike, the raptor is set to Follow, so it trots after the trike to the garage, the man limps after the raptor, and the cop follows all three writing tickets.",
+  "beats": [
+    "Blue lights; a raptor pulled over at the kerb",
+    "The man explains he was only a passenger",
+    "The cop reads section nine and holds the tube to the snout",
+    "It blows, bites the tube, or bolts, by what the player did",
+    "A tow arrives for a raptor, and nobody knows how that works"
+  ],
+  "tone": ["comic", "absurd"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "ride", "drive", "talk", "give", "follow"],
+  "items": ["core:narcoberry"],
+  "lines": [
+    "Officer, I was a passenger. He has the reins.",
+    "Section nine: whoever holds the reins. Sir, does he hold the reins?",
+    "Blow into the tube. Gently. Gently!",
+    "Point one nine. That is a raptor over the limit.",
+    "I'll need him to walk a straight line. All four feet. Two. Whatever he has."
+  ],
+  "hours": [0, 5]
+}

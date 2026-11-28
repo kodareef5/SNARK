@@ -1,0 +1,89 @@
+{
+  "format": 2,
+  "id": "bounty:ten_cents_a_ball",
+  "name": "Ten cents a ball",
+  "pitch": "The pet stores pay ten cents for every empty soul ball returned, so a retired pharmacist walks the park with a bin bag collecting what tamers throw away. He can tell a full ball by its weight in his palm, and a tamer in a hurry has just emptied his pockets into the bin.",
+  "roles": [
+    { "role": "collector", "who": "a retired pharmacist with a bin bag and a very good sense of weight, cast:pedestrian" },
+    { "role": "tamer", "who": "a tamer late for something, cast:pedestrian, who empties his pockets into park bins without looking" }
+  ],
+  "place": ["park", "bench", "quiet"],
+  "player": [
+    "Notice the collector weigh one ball twice and put it in a different pocket",
+    "Run after the tamer and tell him",
+    "Offer the collector more than a breeder would pay",
+    "Help him work the park for a share of the deposits",
+    "Open the ball and see what comes out, and who it runs to"
+  ],
+  "could_go": "The player offers to buy the full ball. The collector says he is not sure it is full, sells it as empty for ten cents and a dollar, and walks off. It holds a dodo the tamer threw away on purpose.",
+  "beats": [
+    "The tamer dumps a fistful of balls in the bin and jogs off",
+    "The collector fishes them out one at a time: empty, empty, empty",
+    "One he weighs twice, and frowns, and pockets on its own",
+    "He sits on a bench and looks at the path the tamer took",
+    "The ball goes back to the tamer, to a breeder, or to the player"
+  ],
+  "tone": ["comic", "wholesome"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["hidden-information", "competent-npc", "economic-exploitation", "luck"],
+  "npc_objectives": [
+    { "role": "collector", "wants": "the most a full ball can fetch, from its owner or a breeder, without being called a thief" },
+    { "role": "tamer", "wants": "to get where he is going, and later his tame back, if he notices" }
+  ],
+  "without_player": "The tamer comes back an hour later going through every bin. The collector, on the bench beside the right one, sells it back for a finder's fee and a tip, and the tamer starts writing his name on his balls.",
+  "interruptions": [
+    "The park crew empties the bins early, and the collector argues with the truck for his deposits",
+    "A dodo pecks the bag open and forty balls roll down the slope in forty directions",
+    "A rival collector works the same park, and they divide it by bench without a word"
+  ],
+  "transferable_roles": [
+    "any careless tamer, tribe runner or tourist can throw the ball away",
+    "a scavenger kid's grandmother, a vendor or a jogger can be the collector",
+    "a breeder can turn up as the buyer"
+  ],
+  "persistent_effects": [
+    "the collector sells the player empty soul balls cheap from then on",
+    "he tips the player off when a full one turns up in the park",
+    "the tamer labels his balls, and asks the player to return any they find"
+  ],
+  "natural_variations": [
+    "deposits on empty canteens after a fun run",
+    "spent shell casings at a shooting range, one of them a live round",
+    "soul balls on the beach after a dodo race, one holding the winner",
+    "lottery tickets from a bin by the gas station, weighed by eye",
+    "a tame-shop clerk who buys empties and finds a full one in the return tray"
+  ],
+  "failure_conditions": [
+    "the ball is opened",
+    "the bin truck takes it to the dump"
+  ],
+  "reusable_mechanics": [
+    "a deposit economy for spent items, worked by NPCs",
+    "an NPC who can tell what a closed container holds",
+    "a lost tame that can be returned, sold or kept"
+  ],
+  "if_hostile": {
+    "harassed": "He walks slower and tells the player the weight of every ball aloud, to the gram, until they leave",
+    "attacked": "He swings the bag; forty balls scatter down the slope and only he knows which one is full",
+    "killed": "The bag spills, the full ball rolls under a bench, and the tamer, coming back, finds his tame beside a body and assumes the worst about the player",
+    "after": "The pet store refuses the player's returns, and the collector tells every tamer in the park to watch the player's hands near the bins"
+  },
+  "worth": [
+    "a full soul ball holding someone's tame, a gamble on what is inside",
+    "the tamer's finder's fee, if the player brings it back",
+    "cheap empty soul balls from the collector, and tip-offs",
+    "luck: the ball might hold a raptor, a pedigree dodo, or a compy that bites"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "memory"],
+  "items": ["core:soul_ball", "core:soul_ball_full"],
+  "new_items": [
+    { "name": "ball label", "kind": "tame_gear", "why": "writes an owner's name on a soul ball, so finders return it; any lost tame in the game can use it" }
+  ],
+  "lines": [
+    "Empty. Empty. Empty. Hm.",
+    "Ten cents is ten cents. This one is not ten cents.",
+    "I don't open them. I'm not a vet."
+  ],
+  "hours": [7, 19]
+}

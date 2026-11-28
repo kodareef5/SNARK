@@ -1,0 +1,34 @@
+{
+  "id": "tribes:recruit_rank",
+  "name": "Permissions: stand outside",
+  "pitch": "A new recruit has stood outside his tribe's base since nine last night, because his rank opens no doors, not even the toilet's. Everyone inside is offline, and he has started building a toilet of his own on their doorstep.",
+  "roles": [
+    { "role": "recruit", "who": "a hopeful man in brand-new hide armour, cast:pedestrian, holding a Palisade Picnic hamper for his first tribe dinner" }
+  ],
+  "place": ["storefront", "quiet", "sidewalk"],
+  "player": [
+    "Guess the door code for him out loud, one number at a time",
+    "Lend him a pick so he can dig in under the wall",
+    "Hand him a full canteen and watch him regret it",
+    "Demolish his doorstep toilet while he is using it"
+  ],
+  "escalates": "His thatch toilet counts as tribe property, so when the tribe logs in at noon the first thing on their lawn is a new structure with his name on it. They promote him to Head of Plumbing, which opens exactly one door: the one he built.",
+  "beats": [
+    "He knocks politely and checks the time",
+    "He tries the window, the chimney, the dodo flap",
+    "He gathers thatch and wood and builds, legs crossed",
+    "The tribe logs in, the player lets him in, or the toilet falls"
+  ],
+  "tone": ["crude", "comic"],
+  "size": "simple",
+  "repeat": "often",
+  "needs": ["walk", "emote", "speech", "give", "harvest", "carry"],
+  "items": ["core:canteen", "core:thatch", "core:pick"],
+  "lines": [
+    "My rank is Recruit. My permissions are Stand Outside.",
+    "I brought a hamper. It says set an extra place.",
+    "They said one week probation. It's been one week of this door.",
+    "Don't look. It has no roof yet. It has no walls yet."
+  ],
+  "hours": [6, 13]
+}

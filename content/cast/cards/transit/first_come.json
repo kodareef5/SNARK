@@ -1,0 +1,94 @@
+{
+  "format": 2,
+  "id": "transit:first_come",
+  "name": "Whoever rings first",
+  "pitch": "Two couriers from rival firms reach one doorstep with the same crate of tame feed, because the woman inside orders from both and has paid whoever rings first for a year. Today they arrived together, and instead of racing for the bell they start comparing notes.",
+  "roles": [
+    { "role": "plumbfall", "who": "a Plumbfall Parcel courier in a brown cap, cast:worker, the depot's fastest, paid only for a signature" },
+    { "role": "rival", "who": "a bike courier from a two-man firm, cast:worker, who has lost this address's fee eleven times" },
+    { "role": "customer", "who": "a voice behind a door with four locks, cast:pedestrian, a careful woman who has not paid full price for anything this year" }
+  ],
+  "place": ["sidewalk", "quiet", "apartment"],
+  "player": [
+    "Buy the second crate off whichever courier loses",
+    "Ring the bell yourself and sign for both",
+    "Tell the customer what they are planning",
+    "Carry the spare crate to a buyer for a cut",
+    "Side with one courier and race the other to the bell"
+  ],
+  "could_go": "They agree neither will ring, and sit on her step with both crates. After a while she opens the door and pays both delivery fees for one crate, still cheaper than two. On the way back to the van the Plumbfall courier sells the spare to the player at cost.",
+  "beats": [
+    "Two couriers reach the door at the same moment, each with a crate",
+    "Each reaches for the bell; neither presses it",
+    "They read each other's labels and work it out",
+    "A curtain twitches upstairs",
+    "Someone rings, or both sit down to wait"
+  ],
+  "tone": ["comic"],
+  "size": "micro",
+  "repeat": "often",
+  "mechanisms": ["conflicting-objectives", "competing-services", "economic-exploitation", "competent-npc"],
+  "npc_objectives": [
+    { "role": "plumbfall", "wants": "a signature, today, and the van back at the depot by five" },
+    { "role": "rival", "wants": "to be paid at this door for once" },
+    { "role": "customer", "wants": "her feed for the price of one delivery, as always" }
+  ],
+  "without_player": "Both sit on the step. After ten minutes she opens a window and offers a tip to whichever leaves first. Neither moves, so she pays both fees for one crate, and the rival rides off paid at this door at last.",
+  "interruptions": [
+    "A neighbour comes out, sees two crates of feed and offers cash for either",
+    "A raptor smells the feed, and both couriers stand on one step holding the crates over their heads",
+    "A third courier, from a firm nobody has heard of, walks up the path with the same crate"
+  ],
+  "transferable_roles": [
+    "two taxis booked for one fare",
+    "two plumbers called to one leak",
+    "two Forkhorn tow trikes sent to one crash"
+  ],
+  "persistent_effects": [
+    "the two couriers share the address from then on, and treat every doubled order in the district the same way",
+    "the customer moves her orders to a third firm, and the couriers warn it",
+    "the courier the player helped brings the player's deliveries first"
+  ],
+  "natural_variations": [
+    "a man who books two cabs and takes the first, until both drivers wait round the corner for him",
+    "a tribe that books two tamers for one egg",
+    "a bride who booked two bands, and both have turned up",
+    "a restaurant that orders fish from two boats and pays whichever docks first"
+  ],
+  "failure_conditions": [
+    "one of them rings and the other leaves",
+    "the customer is out and both crates go back"
+  ],
+  "reusable_mechanics": [
+    "a customer who sets two services against each other",
+    "rivals who stop competing once they see the trick",
+    "a spare delivery the player can buy cheap or carry on"
+  ],
+  "if_hostile": {
+    "harassed": "They put the crates down and stand side by side, and the Plumbfall courier logs the player's face on her handset as a refused delivery",
+    "attacked": "The bike courier is gone with his crate before the first blow lands. The Plumbfall courier holds hers up as a shield and hits the panic key, which marks the street on every courier's map",
+    "killed": "A crate drops on the step. The customer opens her door for the first time, takes it in, and pays nobody",
+    "after": "The couriers tell their depots. For a week no courier will hand the player a parcel: anything meant for them is left with a neighbour, who keeps it, until one courier offers to fix it for a tip"
+  },
+  "worth": [
+    "the spare crate of feed, at cost",
+    "a cut for carrying a crate to the neighbour who wants it",
+    "a courier who owes the player a favour: their deliveries come first, and once a week she brings a spare from the depot's lost pile",
+    "luck: one crate is mislabelled and holds a small supply drop, Right to your door"
+  ],
+  "needs": ["walk", "emote", "speech", "talk", "trade", "give", "carry", "memory"],
+  "items": ["core:berry"],
+  "new_items": [
+    { "name": "courier satchel", "kind": "wearable", "why": "carries parcels and crates without slowing the wearer; for any delivery job, or any theft" },
+    { "name": "delivery slip", "kind": "document", "why": "the proof a parcel was delivered; whoever signs it is taken as the owner, which makes it worth forging" },
+    { "name": "crate of tame feed", "kind": "consumable", "why": "the parcel itself; a bulk feed that keeps tames fed longer, and the thing two firms race to deliver" }
+  ],
+  "lines": [
+    "Same crate. Same door. Same woman.",
+    "Eleven times. She signs for yours every time.",
+    "Neither of us rings. Agreed?",
+    "Lovely. Whichever of you is first, my dears.",
+    "Plumbfall Parcel. Right to your door. Not through it."
+  ],
+  "hours": [9, 18]
+}

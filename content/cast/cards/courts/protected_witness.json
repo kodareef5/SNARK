@@ -1,0 +1,39 @@
+{
+  "id": "courts:protected_witness",
+  "name": "Protected witness, loyal raptor",
+  "pitch": "A man in witness protection has a new name, a fake moustache and a bench to hide on, but his old tame raptor keeps finding him and sitting at his feet. Two Southside members are walking the block asking after a man with a raptor.",
+  "roles": [
+    { "role": "witness", "who": "a man in a moustache that does not match his hair, reading a newspaper upside down" },
+    { "role": "raptor", "who": "his old tame raptor, devoted, in a collar with his real name on it" },
+    { "role": "hunters", "who": "two cast:gang_red showing a pencil sketch of him to everyone they pass" }
+  ],
+  "place": ["bench", "park", "sidewalk"],
+  "player": [
+    "Lead the raptor off with a fistful of meat",
+    "Point the hunters at the name on the collar",
+    "Swap hats with him and sit with the raptor yourself",
+    "Blow a recall whistle and bring every raptor on the block",
+    "Tell the hunters he went thataway, toward the police"
+  ],
+  "escalates": "If the player blows the whistle, every raptor on the block runs to the bench and sits, and the hunters give up and start sketching raptors instead. If they find him, he panics and gives his whole testimony on the spot, to the raptor, which wags.",
+  "beats": [
+    "He sits, hides and turns a page",
+    "The raptor bounds up and sits at his feet",
+    "He shoos it off; it comes back with a stick",
+    "The hunters round the corner with the sketch",
+    "He is found, hidden, or lost in a crowd of raptors"
+  ],
+  "tone": ["comic", "dark"],
+  "size": "medium",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "follow", "crowd"],
+  "items": ["core:meat"],
+  "lines": [
+    "I don't know this raptor. Go home. Go home, Biscuit.",
+    "You seen this guy? Moustache. Has a raptor.",
+    "Your moustache is on upside down, man.",
+    "Call your raptor. Apparently they all heard it.",
+    "Fine! I'll talk! He did it! Good girl. Who did it?"
+  ],
+  "hours": [10, 20]
+}

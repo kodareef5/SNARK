@@ -1,0 +1,35 @@
+{
+  "id": "harbour:forwarding_depth",
+  "name": "A forwarding depth",
+  "pitch": "A Seamsure Mutual adjuster asks a yacht owner for a forwarding depth: her yacht fell through slip 9 and is still motoring along under the world, lights on. Then he steps where the slip was, to measure it.",
+  "roles": [
+    { "role": "adjuster", "who": "a careful man in a short-sleeved shirt with a clipboard, a tape measure and a Seamsure Mutual tie clip" },
+    { "role": "owner", "who": "a woman in a captain's jacket over a bathrobe, furious, still holding a cocktail" }
+  ],
+  "place": ["marina", "quiet"],
+  "player": [
+    "Witness the claim and swear the yacht was twice the size",
+    "Drive your own boat into slip 9 to see what happens",
+    "Nudge the adjuster one step to the left",
+    "Drop a stone into the slip and time it for the form"
+  ],
+  "escalates": "Nudged, the adjuster drops through mid-sentence and keeps working over the radio from the yacht below, now aboard and now covered. He approves the claim from inside it, and the owner pays the player to drive her down after him.",
+  "beats": [
+    "The adjuster peers into the empty slip with a tape measure",
+    "The owner shouts at him, then at the water",
+    "Someone tests the slip: a boat, a stone, or the adjuster",
+    "The claim is paid, denied, or filed from below"
+  ],
+  "tone": ["absurd", "comic"],
+  "size": "simple",
+  "repeat": "sometimes",
+  "needs": ["walk", "emote", "speech", "talk", "give", "sail"],
+  "items": ["core:radio", "core:stone"],
+  "lines": [
+    "Ma'am, I need a forwarding depth. Approximately is fine.",
+    "It's a forty-foot yacht! It's in the floor!",
+    "I can see the running lights. Covered. Probably covered.",
+    "Seamsure here. Still below the world. Claim approved."
+  ],
+  "hours": [9, 17]
+}

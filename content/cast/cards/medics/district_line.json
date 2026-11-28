@@ -1,0 +1,92 @@
+{
+  "format": 2,
+  "id": "medics:district_line",
+  "name": "Which half is worse",
+  "pitch": "A bitten man lies exactly across the painted line between two districts, and a city ambulance and a private one arrive at once, each allowed to bill only its own half. He has done this before, because two crews bidding for him is the cheapest care in town.",
+  "roles": [
+    { "role": "victim", "who": "a calm man in a torn tee, cast:pedestrian, legs in District Four, head in District Five, who knows both price lists by heart" },
+    { "role": "city_medic", "who": "a municipal paramedic with twenty years on the job, the best field medic in the city, paid only for patients in her district" },
+    { "role": "private_medic", "who": "a Mercyline Plus paramedic in pressed white, with a card reader and a commission on every sign-up" }
+  ],
+  "place": ["road", "corner", "busy"],
+  "player": [
+    "Rule which half is worse, as the neutral bystander they ask",
+    "Drag him wholly into one district",
+    "Patch him up yourself and undercut both crews",
+    "Tell the city medic he lay down on the line on purpose",
+    "Sign him up for Mercyline in your own name and take the commission",
+    "Load him into your car and drive him to the clinic of your choice"
+  ],
+  "could_go": "The player rules his head is worse. Mercyline wins and discounts twice to keep him, and the city medic quietly hands the player her card: cash for anyone who brings her a District Four patient.",
+  "beats": [
+    "Two sirens arrive from opposite ends of the street",
+    "The crews kneel either side of the line and quote prices",
+    "The victim plays them off each other, wincing on cue",
+    "They turn to the player to rule which half is worse",
+    "Someone treats him, or the bite gets worse while they haggle"
+  ],
+  "tone": ["political", "comic", "absurd"],
+  "size": "local",
+  "repeat": "sometimes",
+  "mechanisms": ["institutional-conflict", "conflicting-objectives", "competing-services", "competent-npc", "economic-exploitation"],
+  "npc_objectives": [
+    { "role": "victim", "wants": "free treatment, by making the two crews outbid each other" },
+    { "role": "city_medic", "wants": "to save him without spending her district's budget on the wrong half" },
+    { "role": "private_medic", "wants": "a sign-up, which pays him more than any treatment" }
+  ],
+  "without_player": "The crews haggle down to nothing, the city medic loses patience and fixes the whole man in forty seconds, and her supervisor docks her pay for the head.",
+  "interruptions": [
+    "The raptor that bit him comes back for the rest, and both crews drag him toward their own side to save him",
+    "A bus parks on the line, and nobody can say which district the bus is in"
+  ],
+  "transferable_roles": [
+    "two tow trucks at a wreck on a towing-zone line",
+    "a cop from each district over a body on the boundary",
+    "each gang's medic over a member hit on the territory edge"
+  ],
+  "persistent_effects": [
+    "the city medic remembers the player and waves them to the front of any triage line",
+    "the trick spreads: more bitten people turn up lying on district lines",
+    "a player who signed him up gets Mercyline mail and calls for a week"
+  ],
+  "natural_variations": [
+    "two police districts over a mugging on the line, each wanting the arrest but not the paperwork",
+    "two towing zones over a car whose front axle is in one and back axle in the other",
+    "a dead stego on a county line: one side wants the meat, the other refuses the cleanup",
+    "a gang member hit on the territory edge: each gang's medic will treat him only if he joins",
+    "fire crews from two districts over a burning food cart, hoses ready, nobody turning one on",
+    "a sleeping drunk across two NPC tribes' border, each tribe's guard rolling him onto the other side"
+  ],
+  "failure_conditions": ["the victim gets up and walks off", "one crew is called away to a bigger job"],
+  "reusable_mechanics": [
+    "a painted line that decides who is responsible",
+    "rival services bidding for one customer",
+    "a bystander asked to rule, whose ruling the officials obey"
+  ],
+  "if_hostile": {
+    "harassed": "The private medic offers the player a harassment rider and a pen; the city medic keeps working without looking up",
+    "attacked": "The city medic darts the player with the sedative she carries for raptors, and Mercyline bills the player for the dart",
+    "killed": "The surviving crew treats the victim, then the body, and sends the player both bills; that district marks the player's face",
+    "after": "For a day, ambulances in that district drive past the hurt player, and Mercyline offers the player a premium plan at triple price"
+  },
+  "worth": [
+    "the city medic's card: cash for each District Four patient the player brings her",
+    "a Mercyline loyalty card, for cheaper healing at private clinics",
+    "bandage rolls from the city medic for helping",
+    "the raptor's nest as a map pin, from the victim, who watched where it went"
+  ],
+  "needs": ["walk", "drive", "emote", "speech", "talk", "give", "trade", "carry", "prey", "memory"],
+  "new_items": [
+    { "name": "bandage roll", "kind": "consumable", "why": "what the city medic hands out; the game has no quick cure for bleeding from bites" },
+    { "name": "Mercyline loyalty card", "kind": "document", "why": "the private crew's sign-up prize; cheaper heals at private clinics, and it can be stolen or sold" },
+    { "name": "line chalk", "kind": "tool", "why": "the victim's trick; lets a player draw lines that NPC crews and guards read as borders" }
+  ],
+  "lines": [
+    "Below the line is ours. Sir, please stop bleeding north.",
+    "Mercyline Plus. Your head is in a premium district.",
+    "You're neutral. Which half would you say is worse?",
+    "Twelve for the legs. Ten if you sign. Eight? Don't move.",
+    "I know exactly where I'm lying, thank you."
+  ],
+  "hours": [7, 2]
+}
