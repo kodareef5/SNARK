@@ -20,6 +20,10 @@ import { Rng } from "../shared/rng.ts";
 import { Genome } from "../shared/sim/genome.ts";
 import { Build } from "./build.ts";
 import { Devices } from "./devices.ts";
+import { Teleports } from "./teleport.ts";
+/** Ticks the leaving half of the show plays before a survivor goes to another server. */
+const TRAVEL_SHOW_TICKS = 45;
+import { FIELD_BAR_IN } from "../shared/sim/field-flags.ts";
 import { Plans } from "./plans.ts";
 import { PINS_SAVE_TICKS, Pins } from "./pins.ts";
 import { Courses, TameOrders } from "./courses.ts";
@@ -295,6 +299,8 @@ export interface Host {
   readonly build: Build;
   /** Structures a module binds behaviour to (server/devices.ts). */
   readonly devices: Devices;
+  /** Group moves from pad to pad (server/teleport.ts). */
+  readonly teleports: Teleports;
   readonly plans: Plans;
   readonly pins: Pins;
   /** Movers sent through places in an order, and the tame orders that send them (server/courses.ts). */
@@ -1149,7 +1155,11 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   function rise(c: Client, p: Place, why: number): number {
     const at = Number.isNaN(p.y) ? undefined : p.y;
     if (why === CHOOSE_DIED) return death.respawn(c, p.x, p.z, p.yaw, at);
-    if (why === CHOOSE_ARRIVED && cluster) return cluster.rise(c, p.x, p.z, p.yaw, at);
+    if (why === CHOOSE_ARRIVED && cluster) {
+      const code = cluster.rise(c, p.x, p.z, p.yaw, at);
+      if (code === RESULT_OK && c.ent >= 0) teleports.arrive(c.ent);
+      return code;
+    }
     const rec = records.byPid.get(c.pid);
     if (!rec) return RESULT_INVALID;
     rec.dead = false;
@@ -1370,6 +1380,34 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     woke.length = 0;
   };
   if (harvest) harvest.onGrown = (x, z, reach) => void (settled.bodies += settleNear(world, x, z, reach, relocated));
+  const fieldRows: number[] = [];
+  const teleports = new Teleports({
+    world, game, records, devices, deadlines, bus, riding, carry, creatures, emotes,
+    tangled: (rec) => entangle.tangled(rec),
+    hold: (chunk, on) => (on ? moved(-1, chunk) : moved(chunk, -1)),
+    foughtAgo: (pid) => fought.ago(pid),
+    friendly,
+    barred: (e, x, y, z) => {
+      const table = combat.fields.table;
+      if (table.rows === 0) return false;
+      const rec = records.byPid.get(world.ents.pid[e]!) ?? null, tick = world.tick;
+      for (let k = 0, n = table.at(x, y + 1, z, tick, fieldRows); k < n; k++) {
+        const i = fieldRows[k]!;
+        if (table.solid(i, tick) && (table.flagsAt(i, tick) & FIELD_BAR_IN) !== 0 && !table.passes(i, combat.passOf(rec), tick)) return true;
+      }
+      return false;
+    },
+    stay: (e) => {
+      const rec = records.byPid.get(world.ents.pid[e]!);
+      if (!rec) return;
+      rec.follow = 0;
+      creatures.mind.follow(e, -1);
+      records.dirty.add(rec.pid);
+    },
+    tell: (pid, text) => notice(pid, text),
+    log: say,
+  });
+  game.replication.ahead = (c) => teleports.ahead(c);
   /**
    * The setting values the world's timers and rates were computed under. A save's own until retime brings it to this server's.
    * A setting the save omits was at its default.
@@ -2545,6 +2583,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       defineEvent: (module, def) => mapEvents.define(module, def),
       device: (module, def) => devices.define(module, def),
       panel: (module, pid, id, panel) => devices.panel(module, pid, id, panel),
+      teleports: (module) => teleports.api(module),
       events: (module) => mapEvents.api(module),
       addCommand: (module, c) => {
         if (con.commands.has(c.name.toLowerCase())) throw new Error(`module ${module}: there is already a command "${c.name}"`);
@@ -2642,6 +2681,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     cityRegrow,
     // After building, so what a module's devices hear of this tick's pieces runs in this tick.
     devices,
+    { step: () => teleports.step() },
     mark(PART.build),
     taming,
     breeding,
@@ -2698,6 +2738,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     voice,
     build,
     devices,
+    teleports,
     plans,
     pins,
     courses,
@@ -2896,10 +2937,14 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (r.overflow || !cluster) return RESULT_INVALID;
     // A survivor travels from a terminal it stands at, as ARK's from an obelisk's.
     if (!cluster.atTerminal(c, at)) return RESULT_FAR;
-    const why = cluster.leave(c, to);
-    if (why === "") return RESULT_OK;
-    game.sendText(c, TEXT_NOTICE, why);
-    return RESULT_DENIED;
+    const why = cluster.whyNotLeave(c, to);
+    if (why !== "") {
+      game.sendText(c, TEXT_NOTICE, why);
+      return RESULT_DENIED;
+    }
+    // The leaving half of the show plays first; the survivor goes as it ends, if it still may.
+    teleports.leave(c, TRAVEL_SHOW_TICKS, () => (cluster.atTerminal(c, at) ? cluster.leave(c, to) : "you walked away from the terminal"));
+    return RESULT_OK;
   });
   game.handle(CMD_CHAT, (c, r) => {
     const channel = r.bits(3);

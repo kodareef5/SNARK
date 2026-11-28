@@ -198,6 +198,16 @@ export class Carry {
     return RESULT_OK;
   }
 
+  /** A carrier set elsewhere at once, as a teleport sets it: what it holds goes with it. The held body, or -1. */
+  moved(carrier: number): number {
+    for (const hold of this.of.values()) {
+      if (hold.c.ent !== carrier || !this.whole(hold)) continue;
+      this.pin(hold, this.ctx.world.tick);
+      return hold.e;
+    }
+    return -1;
+  }
+
   /** Sets down what the session holds, beside it. False if it holds nothing. */
   drop(c: Client): boolean {
     const hold = this.of.get(c);

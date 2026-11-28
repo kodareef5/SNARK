@@ -181,16 +181,17 @@ export class Creatures {
   }
 
   /** Sets a CUE_ of `e`'s whole body, or with `layer` a LAYER_ over it, beginning now. */
-  cue(e: number, kind: number, layer: boolean): void {
+  /** `ago` ticks before now is its first, so a group cued at once is not in step. */
+  cue(e: number, kind: number, layer: boolean, ago = 0): void {
     const st = this.cues;
     const ents = this.world.ents;
     st.unpack(0, ents.cue[e]!);
     if (layer) {
       st.layer = kind;
-      st.layerStart = this.world.tick & 255;
+      st.layerStart = (this.world.tick - ago) & 255;
     } else {
       st.cue = kind;
-      st.cueStart = this.world.tick & 255;
+      st.cueStart = (this.world.tick - ago) & 255;
     }
     ents.cue[e] = st.packCue();
     this.world.history.cued(e);

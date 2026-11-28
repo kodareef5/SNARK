@@ -36,6 +36,7 @@ import type { ServerWorld } from "./world.ts";
 import { event, type Bus } from "./events/bus.ts";
 import { familyOf } from "../shared/sim/families.ts";
 import { Signal, Veto } from "./signal.ts";
+import { clearFault } from "./keep-clear.ts";
 import type { DeviceGone } from "./api/device.ts";
 import type { Devices } from "./devices.ts";
 import { DEVICE_CLOSE } from "../shared/net/panel.ts";
@@ -1055,7 +1056,7 @@ export class Build {
       [answer.detail, answer.a, answer.b] = [verdict.detail, verdict.a, verdict.b];
       return code;
     }
-    const kept = this.keepClear.ask(px, pz);
+    const kept = clearFault(world, kind, px, py, pz, at.yaw) || this.keepClear.ask(px, pz);
     if (kept !== "") {
       this.ctx.game.sendText(c, TEXT_NOTICE, kept);
       return RESULT_DENIED;

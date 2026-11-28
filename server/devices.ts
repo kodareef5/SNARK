@@ -12,6 +12,7 @@ import { PANEL_BYTES, ROW_BUTTON, ROW_CHOICE, ROW_INPUT, ROW_LIST, ROW_NUMBER, R
 import { MAX_NAME_BYTES, OWN_PANEL, RESULT_INVALID, RESULT_OK, SESSION_ALIVE } from "../shared/net/protocol.ts";
 import { stanceEye } from "../shared/sim/character.ts";
 import { ACT_REACH } from "../shared/world/upkeep.ts";
+import { GONE_TAKEN } from "../shared/world/structures.ts";
 import type { Build } from "./build.ts";
 import type { Fixtures } from "./fixtures.ts";
 import type { Client, GameServer } from "./game.ts";
@@ -230,6 +231,17 @@ class Device implements DeviceView {
   setReady(tick: number): void {
     this.rec.readyAt = Math.max(0, Math.floor(tick));
     this.host.records.dirty.add(this.rec.pid);
+  }
+
+  rename(name: string): void {
+    if (!this.away) this.host.rename(this.rec.at, name);
+  }
+
+  remove(): boolean {
+    const at = this.ref;
+    if (at < 0) return false;
+    this.host.world.structs.remove(at, GONE_TAKEN, this.host.world.tick);
+    return true;
   }
 
   /** Keeps where it stands, for the reads made after its piece goes. */

@@ -137,6 +137,9 @@ ev("tribe.joined", "after", "pid team", "", "server/tribes.ts", "wired", "A surv
 ev("tribe.leave", "after", "team pid why heir disbanded", "leaving, removal and the passing of ownership", "server/tribes.ts", "wired", "A survivor left a tribe or was put out of it.");
 ev("tribe.renamed", "after", "team name", "the rename request", "server/tribes.ts", "wired", "A tribe has a new name.");
 ev("tribe.log", "after", "team text", "the tribe log", "server/tribes.ts", "wired", "A line was written to a tribe's log.");
+ev("teleport.charge", "before", "from to byPid team count charge module", "", "server/teleport.ts", "wired", "A teleport is about to begin charging from pad `from` to pad `to` (device ids), started by `byPid`, with `count` bodies on the pad and `charge` ticks to go. Refused, it does not begin.");
+ev("teleport.go", "after", "id from to byPid went stayed names", "", "server/teleport.ts", "wired", "A teleport moved `went` bodies. `stayed` units were left behind, named with why in `names`.");
+ev("teleport.cancel", "after", "id from to byPid why text", "", "server/teleport.ts", "wired", "A teleport stopped before it moved anyone: `why` is \"asked\", \"pad\" (a pad gone), \"left\" (its starter left the pad, died or was knocked out), \"hurt\" or \"blocked\" (no room at the far pad).");
 ev("tribe.rank", "after", "team pid rank", "promote and demote", "server/tribes.ts", "tribes", "A member's rank changed.");
 ev("tribe.war", "after", "team other", "the tribe-war call", "server/tribes.ts", "tribes", "Two tribes are at war, or no longer.");
 ev("tribe.alliance", "after", "team other", "the alliance question", "server/tribes.ts", "tribes", "Two tribes are allied, or no longer.");

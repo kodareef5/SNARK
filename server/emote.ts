@@ -132,6 +132,14 @@ export class Emotes {
     return RESULT_OK;
   }
 
+  /** Plays `n` on `e` as the engine asks, as a teleport's brace: only where it plays nothing and may play it. */
+  cue(e: number, n: number): boolean {
+    const def = emoteOf(n);
+    if (this.playing.has(e) || !def || !this.ctx.world.anim.emotes[n] || !this.free(e, def)) return false;
+    this.begin(e, n, this.ctx.world.tick, EMOTE_SOLO, -1, 0);
+    return true;
+  }
+
   /** Ends what `e` plays, and its partner's. */
   stop(e: number): void {
     const p = this.playing.get(e);
