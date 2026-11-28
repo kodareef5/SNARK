@@ -4,9 +4,13 @@
 // and the collector land in some ticks: take it pinned on a quiet machine, the second round warm:
 //
 //   taskset -c 2 bun tools/flight/heli-cost.ts [--heliSteps 120] [--scenes slalom/2,orbit/1,pad/1,street/1] [--rounds 1]
+//
+// With `--looks 5000` it instead takes one pilot of slalom 2 at its 400th tick and has it look that many times from
+// there, whole looks with no cap: microseconds a step all in, milliseconds a look, and what the heap grew by.
 
 import { heliFlight } from "../../server/flight-heli.ts";
 import { HeliNear } from "../../shared/flight/heli-near.ts";
+import { Budget, Crowd } from "../../shared/flight/pilot.ts";
 import { buildHeli } from "./heli-lab.ts";
 import { heliScene, type HeliFamily } from "./heli-scenes.ts";
 import { LAB_RULES } from "./lab.ts";
@@ -17,6 +21,28 @@ function arg(name: string): string | undefined {
 }
 
 if (arg("--heliSteps")) LAB_RULES.FlightHeliStepsPerTick = arg("--heliSteps")!;
+if (arg("--looks")) {
+  const b = buildHeli(heliScene("slalom", 2), "pilot"), w = b.lab.world, n = Number(arg("--looks"));
+  for (let t = 0; t < 400; t++) b.lab.tick();
+  const p = b.flyer.pilot, budget = new Budget(), crowd = new Crowd();
+  const run = (k: number): void => {
+    for (let i = 0; i < k; i++) {
+      budget.left = budget.full = Infinity;
+      // A look now, every time: as a gate passed asks for one.
+      (p as unknown as { urgent: boolean }).urgent = true;
+      p.tick(w, 1000 + i, crowd, budget);
+    }
+  };
+  run(Math.min(2000, n));
+  Bun.gc(true);
+  const heap = process.memoryUsage().heapUsed, steps = budget.steps, t0 = performance.now();
+  run(n);
+  const ms = performance.now() - t0;
+  Bun.gc(true);
+  console.log(`${n} looks, ${budget.steps - steps} steps: ${((ms * 1000) / (budget.steps - steps)).toFixed(3)} µs a step all in, ${(ms / n).toFixed(3)} ms a look, heap grew ${process.memoryUsage().heapUsed - heap} bytes`);
+  b.lab.host.shutdown();
+  process.exit(0);
+}
 const scenes = (arg("--scenes") ?? "slalom/2,orbit/1,pad/1,street/1").split(",").map((s) => s.split("/") as [HeliFamily, string]);
 const rounds = Number(arg("--rounds") ?? 1);
 const ms: number[] = [], worst: { at: string; ms: number; steps: number; grids: number }[] = [];
