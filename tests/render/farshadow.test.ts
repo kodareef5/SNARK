@@ -11,7 +11,7 @@ import { expect, test } from "bun:test";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { HeldTops } from "../../client/core/render/blocks.ts";
 import { ThreadedCityMaker, type CityMaker, type CityThread } from "../../client/core/render/citymake.ts";
-import { FAR_SPAN, FarShadow, SOLID_CHUNKS, SWEEP_QUIET, SWEEP_WAIT, TOP_CELL, chunkSolid, doSweep, farBeyondLookup, farCell, farLookup, makeSolid, nearLead, sweep, sweepBuffers, tipMoves, type Standing, type SweepJob, type SweepMade } from "../../client/core/render/farshadow.ts";
+import { FAR_SPAN, FarShadow, SOLID_CHUNKS, STALE_DEGREES, SWEEP_QUIET, SWEEP_WAIT, TOP_CELL, turned, chunkSolid, doSweep, farBeyondLookup, farCell, farLookup, makeSolid, nearLead, sweep, sweepBuffers, tipMoves, type Standing, type SweepJob, type SweepMade } from "../../client/core/render/farshadow.ts";
 import { ladder } from "../../client/core/governor.ts";
 import { CAST_AT, FAR_LAYER_AT, FAR_OLD_AT, FRAME, FramePacket, MAX_CASCADES } from "../../client/core/render/packet.ts";
 import { MAX_REACH } from "../../client/core/render/shadow.ts";
@@ -517,7 +517,7 @@ function replacing() {
   const look = { sun: sunAt(30, 120), now: 0 };
   // A frame once a map is shown: its rows go to the other layer, the shown one is untouched and still looked up, and
   // the frame its last row goes up looks the new one up.
-  const frame = (): boolean => {
+  const frame = Object.assign((): boolean => {
     const before = card.shown, held = card.layer(before).slice();
     p.beginFrame();
     shadow.update(p, allowance(100 * 256 * 2), 300, 20, 300, look.sun, (look.now += 16));
@@ -526,12 +526,14 @@ function replacing() {
     expect(card.layer(before)).toEqual(held);
     expect([p.frame[FRAME.farScale], card.shown]).toEqual([1 / TOP_CELL, done ? p.farLayer : before]);
     return done;
-  };
-  for (let f = 0; f < 3; f++) {
+  }, { loose: (): void => {} });
+  /** A frame with none of `frame`'s checks, for a sun that moves far in a run. */
+  frame.loose = (): void => {
     p.beginFrame();
     shadow.update(p, allowance(100 * 256 * 2), 300, 20, 300, look.sun, (look.now += 16));
     card.take(p);
-  }
+  };
+  for (let f = 0; f < 3; f++) frame.loose();
   expect(p.frame[FRAME.farScale]).toBe(1 / TOP_CELL);
   /** The map for `sun` as the card should hold it. */
   const want = (sun: number[]): Uint16Array => {
@@ -564,6 +566,34 @@ test("a new map goes up in the layer not shown, and is looked up once it is all 
   look.now += 2000;
   frame();
   expect([p.farRows > 0, p.farLayer, p.frame[FAR_OLD_AT]]).toEqual([true, first, 0]);
+});
+
+test("with a low sun going down the far map stays looked up, and is sent no more often than every 400 ms", () => {
+  // The sun from 12 to 6 degrees up in a minute, as a 50-minute day has it near sunset.
+  const { shadow, p, look, frame } = replacing();
+  // A jump to that sun first: the map for the old one is a quarter turn off, and is not looked up until the new one is on.
+  look.sun = sunAt(12, 250);
+  let waited = 0;
+  for (; p.frame[FAR_LAYER_AT]! < 0 || waited === 0; waited++) frame.loose();
+  expect(waited).toBeLessThan(60);
+  const sweepsBefore = shadow.stats.sweeps;
+  let dark = 0, frames = 0;
+  for (let ms = 0; ms < 60_000; ms += 16, frames++) {
+    const t = ms / 60_000;
+    look.sun = sunAt(12 - 6 * t, 250 + 8 * t);
+    frame.loose();
+    if (p.frame[FAR_LAYER_AT]! < 0) dark++;
+  }
+  expect(dark).toBe(0);
+  // A map every 400 ms at most: the least fade is the shortest a map is shown.
+  expect(shadow.stats.sweeps - sweepsBefore).toBeLessThanOrEqual(60_000 / 400 + 1);
+  expect(shadow.stats.sweeps - sweepsBefore).toBeGreaterThan(10);
+  expect(turned(sunAt(12, 250), sunAt(6, 258))).toBeGreaterThan(STALE_DEGREES);
+  // Why the map's age is an angle: one second of that sun moves the tip of a shadow cast a kilometre down (a map with
+  // hills) 40 m, ten cells, while the sun has turned a seventh of a degree. A map takes about a second to make and send.
+  const second = sunAt(12 - 6 / 60, 250 + 8 / 60);
+  expect(tipMoves(sunAt(12, 250), second, 1000)).toBeGreaterThan(10 * TOP_CELL);
+  expect(turned(sunAt(12, 250), second)).toBeLessThan(0.2);
 });
 
 test("a new map comes in over the one before it: the frame says how much of the old one shows, and in which layer", () => {

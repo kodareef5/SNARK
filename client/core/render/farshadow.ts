@@ -45,17 +45,26 @@ export const TOP_CELL = TACTICAL_CELL;
 const SIDE = CHUNK_SIZE / TOP_CELL;
 const UNIT = FAR_SPAN / 65535;
 /**
- * In cells: the map is made again when its tallest shadow's tip would lie this far from where the map has it, and is
- * looked up while it lies within the second, as it is when the sun comes up on yesterday's.
+ * The map is made again when the tip of a shadow cast TIP_RISE metres down would lie REMAKE cells from where the map has
+ * it. It was the map's tallest shadow's tip, which with relief is cast a kilometre down: with the sun 8 degrees up that
+ * tip moves 90 m a second, so the map was asked for forty times a second and was never new enough to be looked up.
  */
 export const REMAKE = 0.5;
-export const STALE = 2;
+export const TIP_RISE = 64;
+/**
+ * The map is looked up while the light it was swept toward lies within this many degrees of the light now: half a
+ * minute of a 50-minute day. It was 2 cells of the tallest tip, which a low sun passed in a fifth of a second while a
+ * map takes a second to make and send: far shadows showed for 30 frames and were gone for 70, on and off. A map a
+ * second behind the sun is not seen to be; a map from yesterday, with the sun come up on it, is a quarter turn off.
+ */
+export const STALE_DEGREES = 3;
 /**
  * A new map comes in over the one before it for as long as that one showed alone, within these milliseconds: with a low
- * sun the map is made again about once a second, and a map that took the other's place in one frame moved every far
- * shadow half a cell at once, a step a second. The next map waits for its layer until the one before has gone.
+ * sun the map is made again as fast as it can be, and a map that took the other's place in one frame moved every far
+ * shadow at once, a step each time. The next map waits for its layer until the one before has gone, so the least fade
+ * is also the most often a map is sent: 8 MB each at 2,048 a side.
  */
-export const FADE = [150, 2000] as const;
+export const FADE = [400, 2000] as const;
 /**
  * Chunks of solid heights made a frame, the same whatever the machine: about 2 ms on the Linux box under load, so
  * Miami's 65,025 are made in about 500 frames.
@@ -149,6 +158,11 @@ export function sweep(solid: Uint16Array, nx: number, nz: number, k: number, siz
     }
   }
   return (hi - lo) * UNIT;
+}
+
+/** The angle between the unit vectors `a` and `b`, in degrees. */
+export function turned(a: ArrayLike<number>, b: ArrayLike<number>): number {
+  return (Math.acos(Math.max(-1, Math.min(1, a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!))) * 180) / Math.PI;
 }
 
 /** How far the tip of a shadow cast `rise` metres down moves between suns `a` and `b`, unit vectors toward them, in metres. */
@@ -360,7 +374,6 @@ export class FarShadow {
   private fadeMs = 0;
   private readonly cardSun = new Float64Array(3);
   private cardCell = 0;
-  private cardRise = 0;
   /** Scratch: the cells of a chunk being made, and with them those of the neighbours its grid's cells reach into. */
   private readonly own4 = cells();
   private readonly near4 = new Map<number, ChunkCells>();
@@ -498,13 +511,13 @@ export class FarShadow {
     const quiet = this.stale && (now - this.staleAt >= SWEEP_QUIET || now - this.staleFrom >= SWEEP_WAIT);
     // A map let go once on the card is swept again where the card has lost it.
     const lost = this.mapSize > 0 && !this.map && !this.onCard;
-    const swept = casts && (this.mapSize === 0 || lost || quiet || this.mapCell !== cell || this.mapSize !== size || tipMoves(this.mapSun, sun, this.mapRise) >= REMAKE * cell);
+    const swept = casts && (this.mapSize === 0 || lost || quiet || this.mapCell !== cell || this.mapSize !== size || tipMoves(this.mapSun, sun, Math.min(this.mapRise, TIP_RISE)) >= REMAKE * cell);
     const open = this.open.due(cell, now);
     if (!this.away && this.made && this.pending === 0 && this.k === cell / TOP_CELL && (swept || open)) this.ask(cell, size, swept ? sun : null, open, now);
     this.take();
     if (cascades > 0) this.upload(p, budget, now);
     this.open.upload(p, budget, cell);
-    const looked = casts && this.onCard && tipMoves(this.cardSun, sun, this.cardRise) <= STALE * this.cardCell;
+    const looked = casts && this.onCard && turned(this.cardSun, sun) <= STALE_DEGREES;
     const at = looked ? this.cardCell : cell;
     f[FRAME.farAt] = cx / at;
     f[FRAME.farAt + 1] = cz / at;
@@ -861,6 +874,5 @@ export class FarShadow {
     this.map = null;
     this.cardSun.set(this.mapSun);
     this.cardCell = this.mapCell;
-    this.cardRise = this.mapRise;
   }
 }
