@@ -282,7 +282,8 @@ export function benchTurrets(record: Row, section: (t: string) => void): void {
     clear(host, refs);
     run(30, null);
   };
-  fight(100, 20, "core:turret_auto", "core:round_advanced_rifle", "auto turrets firing", { median: 0.25, p99: 0.5, listener: 1, victim: 0.2, perShot: 25 });
+  // A turret round may cost what a player's rifle round does (42.6 µs, tools/bench/firefight.ts): the ray against bodies.
+  fight(100, 20, "core:turret_auto", "core:round_advanced_rifle", "auto turrets firing", { median: 0.25, p99: 0.5, listener: 1, victim: 0.2, perShot: 40 });
   fight(400, 99, "core:turret_auto", "core:round_advanced_rifle", "auto turrets over the cap", { p99: 0.6 });
   fight(20, 20, "core:turret_tek", "core:element_shard", "tek turrets firing", {});
 
