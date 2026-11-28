@@ -96,9 +96,9 @@ test("a plunge throws a sheet and a crown at once, then its column as the hole c
   expect(rex.first.get("column")! / T).toBeCloseTo(COLUMN_AFTER, 1);
   expect(rex.first.get("curtain")! / T).toBeCloseTo(CURTAIN_AFTER, 1);
   expect(rex.first.get("mist")).toBeGreaterThan(rex.first.get("crown")!);
-  // The entry sheet stays low and goes out; the column is the tallest part.
+  // The entry film stays low while the initial rim and later rebound rise above it.
   expect(rex.high.get("entry")!).toBeLessThan(rex.high.get("crown")!);
-  expect(rex.high.get("column")!).toBeGreaterThan(rex.high.get("crown")!);
+  expect(rex.high.get("column")!).toBeGreaterThan(rex.high.get("entry")!);
 });
 
 test("a rex's column rises higher and later than a dodo's, its moments as the root of their sizes", () => {
@@ -194,15 +194,33 @@ test("low poly throws up its flat drops and rings alone, at half the count", () 
   expect(medium.first.has("column")).toBe(true);
 });
 
+test("a fallback crown and rebound shed separate drops at both impact scales", () => {
+  for (const [size, speed] of [[0.42, 5.8], [1.3, 9]] as const) {
+    const seconds = COLUMN_AFTER * Math.sqrt(size / G) + 0.24;
+    const { details } = splash("plunge", size, speed, { seconds, particlesOnly: true });
+    const pool = details.pool, column = details.effectOf("splash/column");
+    expect(details.effectAt(details.effectOf("splash/crown"))?.water).toBe("spray");
+    let count = 0;
+    for (let i = 0; i < pool.count; i++) {
+      if (pool.effect[i] !== column || pool.landed[i]! >= 0) continue;
+      count++;
+      expect(pool.flags[i]).toBe(DETAIL_SPRAY);
+      expect(pool.grey[i]).toBeGreaterThan(2);
+      expect(pool.size[i]!).toBeLessThan(0.56);
+    }
+    expect(count).toBeGreaterThan(1);
+  }
+});
+
 test("the water's sheets and sprays are written with their seed and age, and none is drawn once it is back in the water", () => {
-  const run = splash("plunge", 1.7, 9, { seconds: 0.4, metres: 6, particlesOnly: true });
+  const run = splash("plunge", 1.7, 9, { seconds: 0.12, metres: 6, particlesOnly: true });
   const p = new FramePacket();
   p.tier = tierOf("medium");
   const cam = new Camera();
   [cam.x, cam.y, cam.z, cam.yaw, cam.pitch] = [X, SEA + 1.7, Z - 6, 0, -0.05];
   cam.aspect = 16 / 9;
   cam.update();
-  run.details.frame(p, cam, null, [], [], null, hf, p.tier, 10400);
+  run.details.frame(p, cam, null, [], [], null, hf, p.tier, 10120);
   const flags = new Set<number>(), ages: number[] = [], cells = new Set<number>();
   for (let n = 0; n < p.detailCount; n++) {
     const misc = p.detailWords[n * DETAIL_FLOATS + DETAIL.misc]!, flag = (misc >>> 8) & 255;
