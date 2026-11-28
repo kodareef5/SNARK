@@ -5,11 +5,11 @@ import { heapStats } from "bun:jsc";
 import { TICK_DT } from "../../shared/coords.ts";
 import { BodyKeys, type BodyState } from "../../shared/flight/body.ts";
 import { Ref } from "../../shared/flight/craft.ts";
-import { Course, GATE_PASS } from "../../shared/flight/course.ts";
+import { Course, GATE_LAND, GATE_PASS } from "../../shared/flight/course.ts";
 import { Budget, Crowd, Pilot } from "../../shared/flight/pilot.ts";
 import { KITE_TRIM, SuitCraft } from "../../shared/flight/suit.ts";
 import { suitEnvelope } from "../../shared/flight/suit-envelope.ts";
-import { BTN_CROUCH, BTN_JUMP, BTN_SPRINT, Body, JET_FULL_SUIT, STAMINA_UNITS, stepBody } from "../../shared/sim/character.ts";
+import { BTN_CROUCH, BTN_JUMP, BTN_SPRINT, Body, JET_BOOTS, JET_CAPACITY, JET_FULL_SUIT, STAMINA_UNITS, stepBody, stepOut } from "../../shared/sim/character.ts";
 import { flatWorld } from "../fixtures/world.ts";
 
 const w = flatWorld(4), p = w.reg.move[w.kind("core:civilian")]!;
@@ -196,6 +196,43 @@ test("over a course longer than its reserve a pilot with a kite glides between t
   expect(b.pilot.done).toBe(true);
   expect(kited.open).toBeGreaterThan(60);
   expect(kited.spent).toBeLessThan(bare.spent);
+});
+
+test("its reserve spent high up, a pilot with a kite glides down along the way, softly", () => {
+  const out: number[] = [];
+  for (const glider of [1, 0]) {
+    const craft = new SuitCraft(p), c = new Course().fit(p.radius, p.height, craft.cruise, craft.climb, craft.accel);
+    c.add(GATE_LAND, 30, 0, 220, 0, 1, 2, 2, 3);
+    const pilot = new Pilot(craft, c, p.radius, p.height), b = pilot.now.body;
+    b.x = 30;
+    b.z = 20;
+    b.y = 25;
+    b.jetGear = JET_FULL_SUIT & ~JET_BOOTS;
+    b.jetSpent = JET_CAPACITY - 30;
+    b.glideGear = glider;
+    b.stamina = b.staminaMax * STAMINA_UNITS;
+    const crowd = new Crowd(), budget = new Budget();
+    let landed = NaN, hard = 0;
+    for (let t = 0; t < 600 && landed !== landed; t++) {
+      budget.left = budget.full = 300;
+      const vy0 = b.vy, g0 = b.grounded;
+      const k = pilot.tick(w, t, crowd, budget);
+      stepBody(w, b, k.moveX, k.moveZ, k.yaw, k.pitch, k.buttons, p, TICK_DT);
+      pilot.struck(craft.after(pilot.now, k.buttons, vy0, g0));
+      if (b.grounded && !g0) {
+        landed = b.z;
+        hard = stepOut.landSpeed;
+      }
+    }
+    if (glider) {
+      expect(pilot.counts.hits).toBe(0);
+      expect(hard).toBeLessThan(4);
+    }
+    out.push(landed - 20);
+  }
+  // Four and a half metres on for each one of height, less what reaching trim and the landing take: well past a fall's.
+  expect(out[0]!).toBeGreaterThan(50);
+  expect(out[0]!).toBeGreaterThan(out[1]! + 30);
 });
 
 test("a look with a kite allocates nothing", () => {

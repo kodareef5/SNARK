@@ -2,16 +2,17 @@
 // it stood still and stood on the ground, which a course longer than one reserve brings; with `--kite`, a kite in its bag
 // as the cheat gives one, and the seconds it glided.
 //
-//   bun tools/flight/loop.ts [--kite] [--seconds 30]
+//   bun tools/flight/loop.ts [--kite] [--seconds 30] [--family slalom|laps]
 import { flatMap } from "../../tests/fixtures/map.ts";
 import { lab } from "../decide/world.ts";
 import { suitUp } from "./lab.ts";
-import { scene } from "./scenes.ts";
+import { scene, type Family } from "./scenes.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 const kite = process.argv.includes("--kite"), at = process.argv.indexOf("--seconds"), seconds = at >= 0 ? Number(process.argv[at + 1]) : 30;
+const fam = process.argv.indexOf("--family"), family = (fam >= 0 ? process.argv[fam + 1] : "slalom") as Family;
 for (const seed of [1, 2, 3, 4]) {
   const l = lab(flatMap(6), seed), w = l.world, reg = w.reg, ents = w.ents;
-  const s = scene("slalom", 300 + seed);
+  const s = scene(family, 300 + seed);
   for (const p of s.pieces) w.structs.add(reg.index.get(p.id)!, p.x, p.y, p.z, Math.round((p.yaw / (2 * Math.PI)) * 65536), 0, 10000);
   const e = suitUp(l, s.start.x, 0, s.start.z, false, s.start.yaw, 31, 0, kite);
   const f = l.host.flight.fly(e)!;
