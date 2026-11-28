@@ -37,6 +37,7 @@ import { byText, nodeKey, streetGraph, type Marked, type Segment } from "./stree
 import { cornersOf, filletIndex, returnIndex, type Corner } from "./corners.ts";
 import { CURB_RETURN, isCurbReturn } from "../../content/curbs.ts";
 import { StreetPoint, streetAt } from "../../shared/world/streets.ts";
+import { POOL_WITHIN } from "./streets/fit.ts";
 import { HIT_PREFIX } from "../../shared/world/bends.ts";
 
 /**
@@ -123,6 +124,12 @@ interface Junction { x: number; z: number; arms: Arm[]; reach: number }
 const DEG = 180 / Math.PI;
 /** Metres up to which a piece is its foot: what a walker or a car meets. */
 const FOOT = 2.2;
+/** A part on the ground longer than this, and than it is tall, lies along the ground: a rail, a fence, a bench, a fallen lamp. */
+const LYING = 1;
+/** The most a lying piece's corner stands buried or over the ground: this, or this share of its foot's height where less. */
+const LYING_OFF = 0.15, LYING_SHARE = 0.2;
+/** Metres a piece over a walk's edge is moved at most to stand on the walk whole, a step at a time. */
+const ONTO_WALK = 1, ONTO_STEP = 0.05;
 /** The yaw of a piece whose +Z looks along (dx, dz). */
 const yawOf = (dx: number, dz: number): number => ((Math.atan2(dx, dz) * DEG) % 360 + 360) % 360;
 const pick = (rows: Forms, h: number): string => {
@@ -134,8 +141,8 @@ const chance = (h: number, p: number): boolean => h / 4294967296 < p;
 
 /**
  * Each piece's parts as boxes measured from the ground under it (a tilted part as the box round it; a piece whose origin
- * is `lift` up, that much higher than its own frame has them), the box round its parts within 2.2 m of the ground, and
- * the lift.
+ * is `lift` up, that much higher than its own frame has them), the box round its parts within 2.2 m of the ground, the
+ * lift, and whether it lies along the ground with how far a corner of it may stand off it.
  */
 const PARTS = new Map(STREET_PIECES.map((whole) => {
   const lift = whole.lift ?? 0;
@@ -154,7 +161,8 @@ const PARTS = new Map(STREET_PIECES.map((whole) => {
     for (const a of corners) for (const b of corners) if (a[1] < FOOT && b[1] > FOOT) { const t = (FOOT - a[1]) / (b[1] - a[1]); points.push([a[0] + (b[0] - a[0]) * t, FOOT, a[2] + (b[2] - a[2]) * t]); }
   }
   const foot: Part = { lo: [Math.min(...points.map((q) => q[0]!)), 0, Math.min(...points.map((q) => q[2]!))], hi: [Math.max(...points.map((q) => q[0]!)), Math.max(...points.map((q) => q[1]!)), Math.max(...points.map((q) => q[2]!))] };
-  return [p.name, { parts, foot, lift }];
+  const lying = parts.some((q) => q.lo[1] <= 0.05 && Math.max(q.hi[0] - q.lo[0], q.hi[2] - q.lo[2]) > Math.max(LYING, q.hi[1] - q.lo[1]));
+  return [p.name, { parts, foot, lift, lying, off: Math.min(LYING_OFF, LYING_SHARE * foot.hi[1]) }];
 }));
 
 /** A part of a piece standing at (x, y, z) turned `yaw` as a box in the world. */
@@ -277,11 +285,26 @@ export function placeFurniture(site: Site, placed: readonly StaticPiece[], rules
   let quiet = false; let lastWhy = "";
   const refuse = (rule: string, why: string): false => { lastWhy = why; if (!quiet) { const r = (summary.refused[rule] ??= {}); r[why] = (r[why] ?? 0) + 1; } return false; };
 
+  /** Where a foot at (x, z) partly on a walk (`tops` of its `corners`) stands on it whole, moved toward its points on it; null for nowhere near. */
+  const ontoWalk = (foot: Part, x: number, z: number, yaw: number, corners: readonly [number, number][], tops: readonly number[]): [number, number] | null => {
+    const mean = (on: boolean): [number, number] => {
+      const ps = corners.filter((_, i) => (tops[i]! > -Infinity) === on);
+      return [ps.reduce((t, q) => t + q[0], 0) / ps.length, ps.reduce((t, q) => t + q[1], 0) / ps.length];
+    };
+    const [ax, az] = mean(true), [bx, bz] = mean(false), l = Math.hypot(ax - bx, az - bz);
+    if (!(l > 1e-6)) return null;
+    for (let k = 1; k * ONTO_STEP <= ONTO_WALK + 1e-9; k++) {
+      const px = x + ((ax - bx) / l) * k * ONTO_STEP, pz = z + ((az - bz) / l) * k * ONTO_STEP;
+      if (footprint(worldBox(foot, px, 0, pz, yaw)).every(([qx, qz]) => walkTop(qx, qz) > -Infinity)) return [px, pz];
+    }
+    return null;
+  };
   /**
-   * Sets the piece down if every rule allows it, on the lowest ground under its foot; says whether it did. Its foot keeps
-   * `road` metres off every road's edge (less than none: that far inside it, where no lane runs).
+   * Sets the piece down if every rule allows it, a post on its lowest corner and a lying piece at its corners' mean; says
+   * whether it did. Its foot keeps `road` metres off every road's edge (less than none: that far inside it, where no lane
+   * runs). `onto` lets one over a walk's edge move onto the walk.
    */
-  const put = (rule: string, name: string, x: number, z: number, yaw: number, between = clear.between, road = clear.road): boolean => {
+  const put = (rule: string, name: string, x: number, z: number, yaw: number, between = clear.between, road = clear.road, onto = true): boolean => {
     const shape = PARTS.get(name); if (!shape) throw new Error(`furniture.forms names ${name}, which is no street piece`);
     let foot = worldBox(shape.foot, x, 0, z, yaw); let corners = footprint(foot);
     // Where a corner is rounded its kerbs' corner is road: a piece set there stands back toward the arc's centre, a third
@@ -314,12 +337,22 @@ export function placeFurniture(site: Site, placed: readonly StaticPiece[], rules
       }
     }
     if (corners.some(([px, pz]) => graph.onCrossing(px, pz, clear.crossing))) return refuse(rule, "crossing");
-    // On a walk wherever it touches one, on the lowest ground under it elsewhere.
+    // On a walk wherever it touches one, on the ground under it elsewhere; one over a walk's edge on the walk, where near.
     const tops = corners.map(([px, pz]) => walkTop(px, pz)); const walk = Math.max(...tops);
+    if (onto && walk > -Infinity && tops.some((t) => t === -Infinity)) {
+      const to = ontoWalk(shape.foot, x, z, yaw, corners, tops);
+      if (to) return put(rule, name, to[0], to[1], yaw, between, road, false);
+    }
     const heights = corners.map(([px, pz], i) => Math.max(site.groundAt(px, pz), tops[i]!));
     if (corners.some(([px, pz]) => BARRED.has(ground.surface[sample(px, pz)]!)) || Math.min(...heights) < 0.3) return refuse(rule, "ground");
-    if (Math.max(...heights) - Math.min(...heights) > clear.rise) return refuse(rule, "slope");
-    const y = walk > -Infinity ? Math.max(walk, Math.min(...heights)) : Math.min(...heights);
+    let y: number;
+    if (shape.lying) {
+      y = (heights[0]! + heights[1]! + heights[2]! + heights[3]!) / 4;
+      if (heights.some((h) => Math.abs(h - y) > shape.off)) return refuse(rule, "slope");
+    } else {
+      if (Math.max(...heights) - Math.min(...heights) > clear.rise) return refuse(rule, "slope");
+      y = walk > -Infinity ? Math.max(walk, Math.min(...heights)) : Math.min(...heights);
+    }
     const boxes = shape.parts.map((q) => worldBox(q, x, y, z, yaw));
     if (boxes.some((b) => obstacles.hits(b, clear.piece, underfoot))) return refuse(rule, "piece");
     if (onRoute({ ...foot, y: y + foot.size[1] / 2 })) return refuse(rule, "route");
@@ -350,6 +383,17 @@ export function placeFurniture(site: Site, placed: readonly StaticPiece[], rules
       quiet = false; if (done) return true;
     }
     return false;
+  };
+  /** A run of rail or fence at (x, z) along the street (dx, dz), or where too steep there a metre along it either way; refused once. */
+  const putRun = (rule: string, name: string, x: number, z: number, yaw: number, dx: number, dz: number): boolean => {
+    const was = quiet;
+    quiet = true;
+    let done = put(rule, name, x, z, yaw, -0.05);
+    const why = lastWhy;
+    if (!done && why === "slope") for (const d of [1, -1]) if ((done = put(rule, name, x + dx * d, z + dz * d, yaw, -0.05))) break;
+    quiet = was;
+    if (!done) refuse(rule, why);
+    return done;
   };
   const form = (rule: string, h: number): string => { const rows = rules.forms[rule]; if (!rows?.length) throw new Error(`furniture.forms has no ${rule}`); return pick(rows, h); };
   /**
@@ -781,7 +825,7 @@ export function placeFurniture(site: Site, placed: readonly StaticPiece[], rules
       const [ex, ez] = side(x, z, dx, dz, half + 0.5, s); const [fx, fz] = side(x, z, dx, dz, half + 4, s); const [wx, wz] = side(x, z, dx, dz, half + R.water, s);
       const drop = site.groundAt(ex, ez) - site.groundAt(fx, fz) > R.drop; const water = site.groundAt(wx, wz) < 0.1 || site.groundAt(fx, fz) < 0.1;
       if (!drop && !water) continue;
-      const [px, pz, yaw] = side(x + dx * 2, z + dz * 2, dx, dz, half + R.set, s); put("rails", form("rail", hash3(lineSeed(line), k * 2 + s, seed + 6)), px, pz, yaw, -0.05);
+      const [px, pz, yaw] = side(x + dx * 2, z + dz * 2, dx, dz, half + R.set, s); putRun("rails", form("rail", hash3(lineSeed(line), k * 2 + s, seed + 6)), px, pz, yaw, dx, dz);
     }
   }, () => 0);
   // Chain-link fence along the street line of open lots and yards: open ground from the fence line `depth` metres in, no
@@ -804,7 +848,7 @@ export function placeFurniture(site: Site, placed: readonly StaticPiece[], rules
       // A lot is fenced or not as a whole: by the hash of its street's line and side, and of which 60 m of it this is.
       const h = hash3(lineSeed(line), Math.floor(k / 20) * 2 + (s > 0 ? 0 : 1), seed + 8);
       if (!chance(h, yards.some((y) => y > 0) ? F.yard : F.open) || chance(hash3(lineSeed(line), k * 2 + s, seed + 9), F.gap)) continue;
-      put("fences", form("fence", hash3(h, k, seed)), px, pz, yaw, -0.05);
+      putRun("fences", form("fence", hash3(h, k, seed)), px, pz, yaw, dx, dz);
     }
   }, () => 0);
   // Billboards set back from the roads, facing them.
@@ -962,11 +1006,13 @@ export function placeFurniture(site: Site, placed: readonly StaticPiece[], rules
     }
     // DEAD END where a street leaves a junction and ends, going on through no other, short of the map's edge.
     const E = R.deadend;
+    // Looked for no further than the local rules look, so a cut and its city agree.
+    const reach = Math.min(E.reach, POOL_WITHIN);
     const endsIn = (j: Junction, a: Arm): boolean => {
       let at = a; let from = keyOf(j.x, j.z); let walked = 0;
       for (let step = 0; step < 400; step++) {
         const e = ends.get(at.to); const f = ends.get(from); if (!e || !f) return false;
-        walked += Math.hypot(e.x - f.x, e.z - f.z); if (walked > E.reach) return false;
+        walked += Math.hypot(e.x - f.x, e.z - f.z); if (walked > reach) return false;
         const arms = armsAt(e).filter((b) => b.to !== from);
         if (arms.length === 0) return walked >= E.least && Math.min(e.x - x0, e.z - z0, x1 - e.x, z1 - e.z) > clear.edge + 40;
         if (arms.length > 1) return false;

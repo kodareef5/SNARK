@@ -4,7 +4,8 @@
 // middle of a block); what the data says of each piece (its class, width, lanes, one way and its sense, sidewalk sides,
 // and where the data keeps them its speed, lighting and kerbside parking); the signals, stops and give-ways it maps, each
 // with the pieces and the directions of the traffic it governs (base/controls.json, where the data has it); the crossings
-// of the walk network (base/walks.geojson); and the parking lots with stalls (base/stalls.json).
+// of the walk network (base/walks.geojson), but those made by rule in a junction; and the parking lots with stalls
+// (base/stalls.json).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { binKey, textSeed } from "./raster.ts";
@@ -151,6 +152,17 @@ export function readStreetGraph(source: string, toLattice: (e: number, n: number
     }
     return false;
   };
+  const boxReach = Math.max(0, ...junctions.flatMap((j) => j.ways.map((w) => pieces[w.line]!.half)));
+  /** Whether a crossing's middle (x, z), the crossing running along (ux, uz), is in the box of a junction: within the half width of the ways across its road. */
+  const inJunction = (x: number, z: number, ux: number, uz: number): boolean => {
+    for (let bz = Math.floor((z - boxReach) / 32); bz <= Math.floor((z + boxReach) / 32); bz++) for (let bx = Math.floor((x - boxReach) / 32); bx <= Math.floor((x + boxReach) / 32); bx++) {
+      for (const j of bins.get(binKey(bx, bz)) ?? []) {
+        const along = j.ways.filter((w) => Math.abs(w.dx * ux + w.dz * uz) > 0.7);
+        if (Math.hypot(j.x - x, j.z - z) < Math.max(...(along.length > 0 ? along : j.ways).map((w) => pieces[w.line]!.half))) return true;
+      }
+    }
+    return false;
+  };
 
   // The controls the data maps, on the pieces whose ids it names.
   const byId = new Map(pieces.map((p, i) => [p.id, i]));
@@ -192,6 +204,11 @@ export function readStreetGraph(source: string, toLattice: (e: number, n: number
     if (f.properties.kind !== "crossing" || f.geometry.type !== "LineString") continue;
     const across = f.geometry.coordinates as number[][];
     if (gone && across.length > 1 && gone.own((across[0]![0]! + across.at(-1)![0]!) / 2, (across[0]![1]! + across.at(-1)![1]!) / 2, 1) < Infinity) continue;
+    // One made by rule lies through the signal it was made at (streets.py), and the data maps a junction's signal on its centre.
+    if (f.properties.drawn !== true && across.length > 1) {
+      const [ax, az] = toLattice(across[0]![0]!, across[0]![1]!), [bx, bz] = toLattice(across.at(-1)![0]!, across.at(-1)![1]!), l = Math.hypot(bx - ax, bz - az) || 1;
+      if (inJunction((ax + bx) / 2, (az + bz) / 2, (bx - ax) / l, (bz - az) / l)) continue;
+    }
     // A crossing drawn in pieces that run on in one line (a point at each kerb, one on the road's middle) is one piece.
     const run = (f.geometry.coordinates as number[][]).map(([e, n]) => toLattice(e!, n!)).filter((q, i, all) => {
       if (i === 0 || i === all.length - 1) return true;

@@ -289,7 +289,7 @@ export async function buildMap(named: string, release = false, output = join(ROO
   if (vehicles.length > 0) put("vehicles.json", lines(vehicles, engine));
   // Lakes above the sea as bodies of water, in squares of a sample.
   if (ground.lakes) {
-    const water = waterLayer({ chunksX, chunksZ }, world.minY, world.stepY, 2, ground.lakes.bodies, lakeSquares(ground.lakes, grid, 2));
+    const water = waterLayer({ chunksX, chunksZ }, world.minY, world.stepY, 2, ground.lakes.bodies, lakeSquares(ground.lakes, grid, 2, ground.height));
     put("water.json", water.json);
     put("water.png", water.png);
   }

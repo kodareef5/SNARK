@@ -133,7 +133,7 @@ export function openPools(lakes: Lakes, rules: LakeRules | false | undefined, he
   let g: Squares = { body: new Uint16Array(0), wx: sizeX / cell, wz: sizeZ / cell }, of: number[][] = [];
   let walk!: ReturnType<typeof wayOut>;
   const wet = (): void => {
-    g = { body: lakeSquares(lakes, grid, cell), wx: sizeX / cell, wz: sizeZ / cell };
+    g = { body: lakeSquares(lakes, grid, cell, height), wx: sizeX / cell, wz: sizeZ / cell };
     of = squaresByBody(g, lakes.bodies.length);
     const water = MapWater.fromGrid(dims, minY, stepY, cell, lakes.bodies.map((b) => ({ name: b.name, level: Math.round((b.surface - minY) / stepY) })), g.body);
     hf.water = water;

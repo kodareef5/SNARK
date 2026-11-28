@@ -170,10 +170,11 @@ export function readLakes(base: Base, rules: LakeRules | false | undefined, sea:
       for (const i of at) [value[i], weight[i]] = [lidar(i), 1];
       const v = blur(value, nx, nz, 10, 2);
       const w = blur(weight, nx, nz, 10, 2);
-      for (const i of at) {
-        const here = v[i]! / w[i]!;
-        if (lidar(i) > here + r.bank) continue;
-        body[i] = level(snap(Math.round(here / r.reach) * r.reach));
+      const step = new Map<number, number>();
+      for (const i of at) if (lidar(i) <= v[i]! / w[i]! + r.bank) step.set(i, Math.round(v[i]! / w[i]! / r.reach));
+      settleSteps(step, nx);
+      for (const [i, k] of step) {
+        body[i] = level(snap(k * r.reach));
         water++;
         inside++;
       }
@@ -181,6 +182,25 @@ export function readLakes(base: Base, rules: LakeRules | false | undefined, sea:
     made.push({ id: f.properties.id, name, water, bank: at.length - (left ? 0 : inside), surfaces: [...levels.keys()].sort((a, b) => b - a), ...(left ? { left } : {}) });
   }
   return bodies.length > 0 ? { body, bodies, made } : null;
+}
+
+/** Lowers the steps of samples on a grid `nx` wide until none stands more than one over a sample beside it, by a side or a corner. */
+function settleSteps(step: Map<number, number>, nx: number): void {
+  const by = new Map<number, number[]>();
+  for (const [i, k] of step) (by.get(k) ?? by.set(k, []).get(k)!).push(i);
+  const [lo, hi] = [Math.min(...by.keys()), Math.max(...by.keys())];
+  for (let k = lo; k <= hi; k++) for (const i of by.get(k) ?? []) {
+    if (step.get(i) !== k) continue;
+    const col = i % nx;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      if ((dr === 0 && dc === 0) || (dc < 0 && col === 0) || (dc > 0 && col === nx - 1)) continue;
+      const j = i + dr * nx + dc, kj = step.get(j);
+      if (kj !== undefined && kj > k + 1) {
+        step.set(j, k + 1);
+        (by.get(k + 1) ?? by.set(k + 1, []).get(k + 1)!).push(j);
+      }
+    }
+  }
 }
 
 /**
@@ -241,6 +261,8 @@ export function raiseRims(lakes: Lakes, height: Float32Array, grid: Grid, kept: 
 
 /** How far under the lowest ground beside it a let-down body's surface stands, and the least water worth keeping. */
 const RIM_OVER = 0.1;
+/** Metres two bodies' surfaces may differ where their water meets: a stream's step. */
+const MEET = 0.25 + 1e-6;
 const LEAST_DEPTH = 0.3;
 /** The steepest ground a way out is laid over, rise a metre: 40 degrees. A survivor stands on 44.8 and no steeper. */
 const WALKED = 0.85;
@@ -254,6 +276,46 @@ const BENCH = 1.25;
 const LADDERS = 12;
 /** Samples past a stretch of water that a way out is followed over. */
 const REACH = 3;
+
+/**
+ * Raises each lake's, pond's and stream's dry shore under its surface to RIM_OVER over it, its water where it meets lower
+ * water by more than MEET made shore first; `kept` (footprints, roads, the sea) never moves. Says how many rose and most.
+ */
+export function raiseShores(lakes: Lakes, height: Float32Array, grid: Grid, kept: (i: number) => boolean): { raised: number; most: number } {
+  const { body, bodies } = lakes;
+  const { nx, nz } = grid;
+  const still = (b: number): boolean => b !== 0 && !rimmed(bodies[b - 1]!.kind);
+  const parted: number[] = [];
+  for (let row = 0; row < nz; row++) for (let col = 0; col < nx; col++) {
+    const i = row * nx + col, b = body[i]!;
+    if (!still(b) || kept(i)) continue;
+    let under = false;
+    for (let dr = -1; dr <= 1 && !under; dr++) for (let dc = -1; dc <= 1 && !under; dc++) {
+      const [c, r] = [col + dc, row + dr], o = c >= 0 && r >= 0 && c < nx && r < nz ? body[r * nx + c]! : 0;
+      under = still(o) && o !== b && bodies[o - 1]!.surface < bodies[b - 1]!.surface - MEET;
+    }
+    if (under) parted.push(i);
+  }
+  for (const i of parted) body[i] = 0;
+  let raised = 0, most = 0;
+  for (let row = 0; row < nz; row++) {
+    for (let col = 0; col < nx; col++) {
+      const i = row * nx + col;
+      if (body[i] !== 0 || kept(i)) continue;
+      let top = -Infinity;
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        const [c, r] = [col + dc, row + dr];
+        const b = c >= 0 && r >= 0 && c < nx && r < nz ? body[r * nx + c]! : 0;
+        if (b !== 0 && !rimmed(bodies[b - 1]!.kind)) top = Math.max(top, bodies[b - 1]!.surface);
+      }
+      if (!(height[i]! < top)) continue;
+      most = Math.max(most, top + RIM_OVER - height[i]!);
+      height[i] = top + RIM_OVER;
+      raised++;
+    }
+  }
+  return { raised, most };
+}
 
 /** The pools' ground as a build keeps it from one settling to the next. */
 export interface PoolGround {
@@ -663,12 +725,15 @@ export function ladderClear(lakes: Lakes, rules: LakeRules | false | undefined, 
   return false;
 }
 
+/** The most a square past a body's own samples stands under its surface, at a corner, for the body's water to cover it. */
+const SPILL = 0.25;
+
 /**
  * The bodies' squares of `cell` metres for the map file, row by row from z = 0 as the engine has them: a square is the
- * body of a corner sample in one, else of a corner next to one, so that each body's squares reach over its shore. A
- * rimmed body takes no square past its own: its rim is its shore.
+ * body of a corner sample in one, else of a corner next to one where no corner (`height`) is over SPILL under its surface,
+ * so that each body's squares reach over its shore. A rimmed body takes no square past its own: its rim is its shore.
  */
-export function lakeSquares(lakes: Lakes, grid: Grid, cell: number): Uint16Array {
+export function lakeSquares(lakes: Lakes, grid: Grid, cell: number, height: Float32Array): Uint16Array {
   const { body, bodies } = lakes;
   const { nx, nz } = grid;
   // Each dry sample next to a lake takes that lake's number.
@@ -696,14 +761,16 @@ export function lakeSquares(lakes: Lakes, grid: Grid, cell: number): Uint16Array
     for (let i = 0; i < across; i++) {
       let own = 0;
       let near = 0;
+      let low = Infinity;
       for (let dj = 0; dj <= per && own === 0; dj++) {
         for (let di = 0; di <= per && own === 0; di++) {
           const k = (nz - 1 - (j * per + dj)) * nx + (nx - 1 - (i * per + di));
           if (body[k] !== 0) own = body[k]!;
           else if (near === 0) near = shore[k]!;
+          low = Math.min(low, height[k]!);
         }
       }
-      squares[j * across + i] = own !== 0 ? own : near;
+      squares[j * across + i] = own !== 0 ? own : near !== 0 && low >= bodies[near - 1]!.surface - SPILL ? near : 0;
     }
   }
   return squares;
