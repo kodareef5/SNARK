@@ -66,8 +66,11 @@ or seconds. `count` changes the effect's count for this entry, and `on` lists th
 | `thick` | a thick puff of smoke worked out with no picture, lit on its sunward side and shaded on the other, torn as it ages, for smoke a wisp of dust is too thin for |
 | `stain` | a dark patch with rays on the ground that takes light and gives none: a scorch |
 | `appear` | seconds a see-through one takes to come in (0.08): smoke that shows only as the fire over it cools |
+| `water` | `sheet` (a torn film drawn out along its way, white at its rim) or `spray` (hard specks `specks` metres apart), lit as water; gone once it falls back into water |
 
-An effect with `glow`, `thick` or `stain` reads no picture, and still names one.
+An effect with `glow`, `thick`, `stain` or `water` reads no picture, and still names one. The water a body, a hull or a
+round throws up when it meets water is the engine's (`client/core/details/water.ts`, `client/core/render/splashes.ts`),
+for every body: a sheet's `splash` answers of the shared `splash_drops` and `splash_ring` are left to it.
 
 **`pictures`**: each `file` and its `regions`, and the `flat` shape low poly draws in its place: `feather`, `puff`,
 `drop`, `ring` or `grain`.

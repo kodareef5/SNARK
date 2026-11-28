@@ -106,6 +106,8 @@ export class Splashes {
     const L = Math.max(0.02, h.size), v = h.speed;
     // Lengths, and speeds and times, as a hit SPLASH_SIZE across has them.
     const k = L / SPLASH_SIZE, s = Math.sqrt(k), T = 1000 * Math.sqrt(L / G);
+    // Sheets and sprays grow slower than the hit, so a large one is more of them rather than fewer large ones.
+    const big = k ** 0.75;
     const cap = tier.bursts.particles, x = h.x, y = h.level + 0.02, z = h.z, at = h.at;
     const rings = !ringsOnWater(tier);
     if (h.kind === "plunge") {
@@ -121,11 +123,11 @@ export class Splashes {
         return;
       }
       // The crown first, so a screen near full keeps it before the low sheet.
-      this.part("crown", at, h, x, y, z, ux, uy, uz, k, n("crown"), this.rise("crown", s, v), k);
-      this.part("entry", at, h, x, y, z, ux, uy, uz, k, n("entry"), this.rise("entry", s, v), k);
-      this.part("rim", at + RIM_AFTER * T, h, x, y, z, ux, uy, uz, k, n("rim"), this.rise("rim", s, v), k);
-      this.part("column", at + COLUMN_AFTER * T, h, x, y, z, 0, 1, 0, k, n("column"), this.rise("column", s, v), k);
-      this.part("curtain", at + CURTAIN_AFTER * T, h, x, y, z, 0, 1, 0, k, n("curtain"), this.rise("curtain", s, v), k);
+      this.part("crown", at, h, x, y, z, ux, uy, uz, k, n("crown"), this.rise("crown", s, v), big);
+      this.part("entry", at, h, x, y, z, ux, uy, uz, k, n("entry"), this.rise("entry", s, v), big);
+      this.part("rim", at + RIM_AFTER * T, h, x, y, z, ux, uy, uz, k, n("rim"), this.rise("rim", s, v), big);
+      this.part("column", at + COLUMN_AFTER * T, h, x, y, z, 0, 1, 0, k, n("column"), this.rise("column", s, v), big);
+      this.part("curtain", at + CURTAIN_AFTER * T, h, x, y, z, 0, 1, 0, k, n("curtain"), this.rise("curtain", s, v), big);
       // Half the drops as it goes in, half as the column breaks.
       const drops = n("drops");
       this.part("drops", at, h, x, y, z, ux, uy, uz, k, Math.ceil(drops / 2), this.rise("drops", s, v), 1);
@@ -149,8 +151,8 @@ export class Splashes {
       const full = Math.min(1, Math.max(0.3, v / 4));
       const n = (share: number): number => Math.max(1, Math.floor(share * cap * full));
       if (tier.lit) {
-        this.part("entry", at, h, x, y, z, 0, 1, 0, 1.2 * k, n(0.3), this.rise("entry", s, v), 0.8 * k);
-        this.part("rim", at, h, x, y, z, 0, 1, 0, k, n(0.15), 0.6 * s, 0.6 * k);
+        this.part("entry", at, h, x, y, z, 0, 1, 0, 1.2 * k, n(0.3), this.rise("entry", s, v), 0.8 * big);
+        this.part("rim", at, h, x, y, z, 0, 1, 0, k, n(0.15), 0.6 * s, 0.6 * big);
         if (L >= 0.8) this.part("mist", at + MIST_AFTER * T, h, x, y, z, 0, 1, 0, Math.min(k, 2.2), n(0.06), Math.min(s, 1.6), Math.min(k, 2.2), 0, Math.min(s, MIST_STRETCH));
       }
       this.part("drops", at, h, x, y, z, 0, 1, 0, k, n(0.2), 0.8 * s, 1);

@@ -23,7 +23,7 @@ export function splashEffects(pictures: readonly DetailPicture[]): DetailEffect[
   const drop = Math.max(0, pictures.findIndex((p) => p.flat === FLAT_SHAPES.indexOf("drop")));
   const ripple = Math.max(0, pictures.findIndex((p) => p.flat === FLAT_SHAPES.indexOf("ring")));
   const of = (id: SplashPart, picture: number, raw: Record<string, unknown>): DetailEffect => effectOf(`splash/${id}`, { ...raw, pictures: [String(picture)] }, Number);
-  const sheet = { water: "sheet", face: "streak", pass: "blend", colour: WATER, vary: 0.04, gravity: 1, settle: 0.01, opacity: 0.95 };
+  const sheet = { water: "sheet", face: "streak", pass: "blend", colour: WATER, vary: 0.04, gravity: 1, settle: 0.01, opacity: 0.7 };
   const spray = { water: "spray", face: "camera", pass: "blend", colour: WATER, vary: 0.05, gravity: 1, settle: 0.01, opacity: 0.92, flutter: { turn: 0.8 } };
   return [
     // Thrown out low and fast at once, as the body goes in.
