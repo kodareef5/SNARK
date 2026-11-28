@@ -5,8 +5,8 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 652 of them: 292 take effect,
-170 wait for a feature that is not built yet, and 190 have no meaning in this
+is listed here, 664 of them: 308 take effect,
+166 wait for a feature that is not built yet, and 190 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
 
@@ -321,6 +321,10 @@ the admin's settings page may change a setting without a restart.
 | `IncreasePvPRespawnIntervalCheckPeriod` | 300 | Seconds within which a death counts as again. | yes |
 | `IncreasePvPRespawnIntervalMultiplier` | 2 | What it is multiplied by each time. | yes |
 | `MaxTribeLogs` | 400 | Lines a tribe's log keeps. *Lowered, the oldest lines go at the next line written or read (server/tribes.ts).* | yes |
+| `bLimitTurretsInRange` | True | Turrets near each other are limited. | yes |
+| `LimitTurretsNum` | 100 | The most turrets within the distance below. | yes |
+| `LimitTurretsRange` | 10000 | That distance, in ARK's units: 100 is a metre. | yes |
+| `bHardLimitTurretsInRange` | False | The turret limit applies to those already built: the newest over it do not fire. | yes |
 | `bUseSingleplayerSettings` | False | ARK's single-player factors are put on top of what the files and the command line give: taming x2.5, hatching x9, growing up x35, the wait to mate x0.15, a tame's health per level x2.125 and its melee x2.3529; and what the dead leave lies six times as long. A value set afterwards, at the console or from the live file, is that value outright. | no |
 | `bShowCreativeMode` | True | The game's menu has a Creative entry: the admin's tools, the first a sundial that turns the time of day for everyone. One without the admin role is asked there for the admin password, as enablecheats asks it. *On unless set, where ARK's default is off: with CreativeForAll, also on unless set, every survivor has cheats from the start (D956). ARK's creative mode also makes crafting free and lifts the weight a survivor carries; neither is here yet. The tools are admin actions the server checks, so a session with the role but no menu entry may still use the console.* | yes; clients are told |
 
@@ -342,6 +346,23 @@ the admin's settings page may change a setting without a restart.
 | `-NoDinosExceptWaterSpawn` | not given | No wild creatures are put in the world but those of one kind: forced, streamed, put by hand, or in water. *Undocumented by ARK's makers. No spawn region here is of those kinds, so each acts as -NoDinos; an admin's spawn still works under all of them.* | yes |
 | `-clusterid=` | none | The cluster the server is part of: servers with one cluster id and one folder list each other, and survivors travel between them. *Each needs a save of its own (--db); a new save takes the lowest world id the cluster has not given out.* | no |
 | `-ClusterDirOverride=` | none | The folder the cluster's servers share, on a local disk of this machine. The cluster's files go in a folder of the cluster id inside it. Without it, a folder named clusters beside the save. | no |
+
+### GameUserSettings.ini `[Turrets]`, module turrets
+
+| Setting | Default | What it does | While running |
+| --- | --- | --- | --- |
+| `TurretDamageMultiplier` | 1 | Damage turrets do. Higher is more. | yes |
+| `TurretFireRateMultiplier` | 1 | How often turrets fire. Higher is faster. | yes |
+| `TurretRangeMultiplier` | 1 | How far turrets reach at each range setting. Higher is further. | yes |
+| `TurretAmmoPerShotMultiplier` | 1 | Ammunition a shot spends. 0 spends one. | yes |
+| `TurretTargetClasses` | `survivors,ridden,tamed,wild` | What any turret may fire on: survivors, ridden, tamed and wild. | yes |
+| `TurretWarningSeconds` | `0,2,4` | The warnings a turret's owners may pick, in seconds. | yes |
+| `TurretsRequirePower` | True | Turrets fire only while a lit Tek Generator of their tribe reaches them. | yes |
+| `TurretCastsPerTick` | 16 | Shots and sight checks all turrets may make in a tick. One over waits a tick. | yes |
+| `TurretsPerTarget` | 0 | The most turrets that pick the same target. 0 is any. | yes |
+| `TurretInterceptsRockets` | True | Bullet turrets shoot down rockets and grenades their heads can follow. | yes |
+| `TurretsHarmStructures` | False | Turret rounds harm what is built. | yes |
+| `TurretAmmoBoxRange` | 30 | Metres within which an ammo box tops up its tribe's turrets. | yes |
 
 ## What waits for a feature
 
@@ -379,10 +400,6 @@ what is built next.
 | --- | --- | --- | --- |
 | `AllowMultipleAttachedC4` | False | More than one charge may be stuck to a creature. | GameUserSettings.ini |
 | `bPassiveDefensesDamageRiderlessDinos` | False | Spike walls harm wild creatures and tames with nobody on them. | Game.ini |
-| `bLimitTurretsInRange` | True | Turrets near each other are limited. | Game.ini |
-| `LimitTurretsNum` | 100 | The most turrets within the distance below. | Game.ini |
-| `LimitTurretsRange` | 10000 | That distance. | Game.ini |
-| `bHardLimitTurretsInRange` | False | The turret limit applies to those already built. | Game.ini |
 
 ### Structure limits, platforms, caves, and where building is prevented
 
