@@ -521,7 +521,7 @@ export function makeGround(base: Base, world: World, log: (line: string) => void
   const rims = lakes ? raiseRims(lakes, height, grid, (i) => roads[i] !== 0 || built[i]! > 0 || surface[i] === S.FLOOR) : null;
   if (rims) log(`ground: ${rims.raised.size} of ${rims.rim.size} samples round pools and fountains raised to their rims`);
   const shores = lakes ? raiseShores(lakes, height, grid, (i) => roads[i] !== 0 || built[i]! > 0 || surface[i] === S.FLOOR || water[i] !== 0 || gaps[i] !== 0) : null;
-  if (shores) log(`ground: ${shores.raised} samples of lakes' and ponds' shores raised over their water, the most ${shores.most.toFixed(2)} m`);
+  if (shores) log(`ground: ${shores.raised} samples of lakes', ponds' and streams' shores raised over their water, the most ${shores.most.toFixed(2)} m`);
   return { grid, height, surface, district, heaps, shore, beachBed, bankBed: banks.bed, bankEdge: banks.edge, ...(lakes ? { pools: poolGround(lakes, height, rims!.raised) } : {}), container, ...(streets ? { verge, streets } : {}), sand, water, gaps, bridges: { standing: decks, fords, gaps: gapCount, cutSamples }, lakes };
 }
 

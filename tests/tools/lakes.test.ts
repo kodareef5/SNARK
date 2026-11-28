@@ -80,11 +80,30 @@ test("a pond on a one-sample embankment keeps its water in", () => {
   // The ring stands 0.1 m over the water but at the road, and no square of water reaches past it.
   expect([...height.keys()].filter((i) => ring(i % n, Math.floor(i / n))).map((i) => near(height[i]!))).toEqual(Array.from({ length: 16 }, (_, k) => (k === 2 ? 0.9 : 1.1)));
   expect(wallMetres(lakes, grid, height, lakeSquares(lakes, grid, 2, height))).toBe(0);
-  // A pool's rim is raiseRims' and a stream's reach meets the next: neither is raised here.
-  for (const kind of ["pool", "stream"]) {
-    const other: Lakes = { ...lakes, bodies: [{ name: "", surface: 1, kind, ...(kind === "stream" ? { flows: true } : {}) }] };
-    expect([kind, raiseShores(other, height.map((h) => Math.min(h, 0.9)), grid, () => false).raised]).toEqual([kind, 0]);
+  // A pool's rim is raiseRims'; a stream's shore rises as a pond's does.
+  for (const [kind, raised] of [["pool", 0], ["stream", 16]] as const) {
+    const other: Lakes = { ...lakes, bodies: [{ name: "", surface: 1, kind }] };
+    expect([kind, raiseShores(other, height.map((h) => Math.min(h, 0.9)), grid, () => false).raised]).toEqual([kind, raised]);
   }
+});
+
+test("ponds whose water meets 0.4 m apart are parted by a bank, a stream's steps not", () => {
+  // West and east halves of a grid of twelve by eight, a pond each, their samples side by side down columns 5 and 6.
+  const nx = 12, nz = 8, grid = { nx, nz, cell: 2, sizeX: 22, sizeZ: 14 } as Grid;
+  const meet = (kind: string, east: number): { lakes: Lakes; height: Float32Array } => {
+    const body = Uint16Array.from({ length: nx * nz }, (_, i) => (i % nx === 0 || i % nx === nx - 1 || i < nx || i >= nx * (nz - 1) ? 0 : i % nx < 6 ? 1 : 2));
+    const lakes: Lakes = { body, bodies: [{ name: "", surface: 1, kind }, { name: "", surface: east, kind }], made: [] };
+    return { lakes, height: Float32Array.from(body, (b) => (b === 0 ? 1.2 : b === 1 ? 0.5 : east - 0.5)) };
+  };
+  const ponds = meet("pond", 0.6);
+  expect(wallMetres(ponds.lakes, grid, ponds.height, lakeSquares(ponds.lakes, grid, 2, ponds.height))).toBeGreaterThan(0);
+  raiseShores(ponds.lakes, ponds.height, grid, () => false);
+  // The higher pond's column beside the lower is dry ground over its water, and no water ends in a wall.
+  expect([1, 2, 3, 4, 5, 6].map((row) => [ponds.lakes.body[row * nx + 5], near(ponds.height[row * nx + 5]!)])).toEqual(Array.from({ length: 6 }, () => [0, 1.1]));
+  expect(wallMetres(ponds.lakes, grid, ponds.height, lakeSquares(ponds.lakes, grid, 2, ponds.height))).toBe(0);
+  const reaches = meet("stream", 0.75);
+  raiseShores(reaches.lakes, reaches.height, grid, () => false);
+  expect(reaches.lakes.body.filter((b) => b !== 0).length).toBe(60);
 });
 
 test("a stream on a 3% fall with a weir steps at most 0.25 m", () => {
@@ -106,7 +125,6 @@ test("a stream on a 3% fall with a weir steps at most 0.25 m", () => {
     }
   }
   expect(wet).toBeGreaterThan(800);
-  expect(lakes.bodies.every((b) => b.flows === true)).toBe(true);
   expect(most).toBeLessThanOrEqual(0.25 + 1e-9);
 });
 
