@@ -7,8 +7,10 @@
 //   the street runs under them: a portal.
 // - Elsewhere what is over the opening is taken away at every storey, a floor slab cut to its 4 m tiles at the edge.
 // - What the opening left with no wall or pier within REACH is taken away with it.
-// - A building left with no wall or pier of its own loses every piece, and its record its doors, ways and rooms.
-// A stair in the opening goes with its route, and a room whose floor went is no room.
+// - A building left with fewer than LEAST_LEFT walls and piers of its own loses every piece, and its record its
+//   doors, ways and rooms.
+// A stair in the opening goes with its route. A stair that keeps its flights and lost a floor it leads to is cut back
+// to the highest storey it still reaches, or goes from the record. A room or a way out is none once a floor along it went.
 
 import { pieceMiddle, RUIN_SHAPES, ruinKind, type RuinShape } from "../../content/ruins.ts";
 import { carry, know } from "./known.ts";
@@ -32,8 +34,10 @@ const SUPPORT_FOOT = 1.2, SUPPORT_TOP = 2.4;
 const REACH = 5, LOST_REACH = 6;
 /** The tallest post: the kit's piers stacked. */
 const TALLEST = 16;
+/** The fewest walls, fins and piers an opened building keeps standing with: under that it is a remnant, and goes. */
+export const LEAST_LEFT = 3;
 
-export interface OpeningTally { buildings: number; piers: number; portals: number; cut: number; unheld: number; emptied: number; stairs: number; rooms: number }
+export interface OpeningTally { buildings: number; piers: number; portals: number; cut: number; unheld: number; emptied: number; stairs: number; shortened: number; rooms: number; escapes: number }
 
 interface Boxed { p: StaticPiece; shape: RuinShape; w: number; h: number; d: number; c: number; s: number; foot: number; top: number }
 interface Item { i: number; b: Boxed; part: boolean; dead: boolean }
@@ -98,7 +102,7 @@ function tilesOf(b: Boxed): StaticPiece[] {
  */
 export function settleOpenings(pieces: readonly StaticPiece[], records: RuinRecord[], removed: Uint8Array, byPassage: Uint8Array, replacements: Map<number, StaticPiece[]>, passages: readonly Passage[], free: (p: StaticPiece) => boolean, count: (kind: string) => void): { piers: Map<number, StaticPiece[]>; tally: OpeningTally } {
   const piers = new Map<number, StaticPiece[]>();
-  const tally: OpeningTally = { buildings: 0, piers: 0, portals: 0, cut: 0, unheld: 0, emptied: 0, stairs: 0, rooms: 0 };
+  const tally: OpeningTally = { buildings: 0, piers: 0, portals: 0, cut: 0, unheld: 0, emptied: 0, stairs: 0, shortened: 0, rooms: 0, escapes: 0 };
   if (passages.length === 0) return { piers, tally };
   const runs = passages.map(runOf);
   records.forEach((r, k) => {
@@ -111,7 +115,7 @@ export function settleOpenings(pieces: readonly StaticPiece[], records: RuinReco
     const near = runs.filter((run) => run.lx <= r.x + reach && run.hx >= r.x - reach && run.lz <= r.z + reach && run.hz >= r.z - reach);
     const stands = (b: Boxed): boolean => b.foot <= base + SUPPORT_FOOT && b.top >= base + SUPPORT_TOP;
     const overhead = (b: Boxed): boolean => b.foot >= base + CLEAR - 0.01;
-    const items: Item[] = [], lost: Boxed[] = [], stairsLost: Boxed[] = [], floorsLost: Boxed[] = [];
+    const items: Item[] = [], lost: Boxed[] = [], stairsLost: Boxed[] = [];
     for (let i = from; i < to; i++) {
       const b = boxed(pieces[i]!);
       if (!b) continue;
@@ -121,11 +125,7 @@ export function settleOpenings(pieces: readonly StaticPiece[], records: RuinReco
         if (STAIRS.has(b.shape)) stairsLost.push(b);
       }
     }
-    const kill = (it: Item): void => {
-      if (it.dead) return;
-      it.dead = true;
-      if (it.b.shape.startsWith("floor") || it.b.shape === "landing") floorsLost.push(it.b);
-    };
+    const kill = (it: Item): void => { it.dead = true; };
     // A stair the street took goes whole, with its route.
     const routes = r.routes.length;
     const dropStairs = (): void => {
@@ -138,7 +138,6 @@ export function settleOpenings(pieces: readonly StaticPiece[], records: RuinReco
       });
     };
     dropStairs();
-    for (const b of stairsLost) if (b.shape === "landing") floorsLost.push(b);
     const walls = items.filter((it) => !it.dead && stands(it.b));
 
     // The piers, and where along each run the opening has walls or piers on both sides.
@@ -209,16 +208,16 @@ export function settleOpenings(pieces: readonly StaticPiece[], records: RuinReco
     }
 
     dropStairs();
-    tally.stairs += routes - r.routes.length;
     // What the opening left with no wall or pier of the building's own in reach.
     const held = [...walls.filter((it) => !it.dead).map((it) => it.b.p), ...made];
     if (lost.length > 0) for (const it of items) {
       if (it.dead || !overhead(it.b) || !lost.some((l) => planGap(it.b, l.p.x, l.p.z) <= LOST_REACH)) continue;
       if (!held.some((h) => planGap(it.b, h.x, h.z) <= REACH)) { kill(it); tally.unheld++; }
     }
+    dropStairs();
 
-    // A building whose walls the opening took, with no wall or pier of its own left, is no building.
-    if (held.length === 0 && lost.length > 0) {
+    // A building whose walls the opening took, with fewer than LEAST_LEFT walls and piers of its own left, is no building.
+    if (held.length < LEAST_LEFT && lost.length > 0) {
       for (let i = from; i < to; i++) {
         if (!removed[i]) { removed[i] = 1; count(pieces[i]!.kind); }
         replacements.delete(i);
@@ -228,16 +227,46 @@ export function settleOpenings(pieces: readonly StaticPiece[], records: RuinReco
       return;
     }
 
-    // A room or a way out whose floor went is none.
-    const floored = (p: { x: number; y: number; z: number }): boolean => {
-      if (p.y <= base + 1) return true;
-      const under = (b: Boxed): boolean => Math.abs(b.top - p.y) <= 0.35 && planGap(b, p.x, p.z) <= 0.2;
-      return !floorsLost.some(under) || items.some((it) => !it.dead && (it.b.shape.startsWith("floor") || it.b.shape === "landing") && under(it.b));
-    };
-    const rooms = r.rooms.filter((room) => room.points.every(floored));
+    // The floors over the ground storey as they were and as they are: a place's floor is gone where one was and none is.
+    const floors = items.filter((it) => it.b.shape.startsWith("floor") || it.b.shape === "landing");
+    const under = (b: Boxed, x: number, y: number, z: number): boolean => Math.abs(b.top - y) <= 0.35 && planGap(b, x, z) <= 0.2;
+    const floorNow = (x: number, y: number, z: number): boolean => floors.some((it) => !it.dead && under(it.b, x, y, z));
+    const floorWas = (x: number, y: number, z: number): boolean => floors.some((it) => !it.part && under(it.b, x, y, z)) || stairsLost.some((b) => b.shape === "landing" && under(b, x, y, z));
+    const gone = (x: number, y: number, z: number): boolean => y > base + 1 && floorWas(x, y, z) && !floorNow(x, y, z);
+    /** Whether a floor went from under a way, looked at every half metre along it. */
+    const broken = (points: readonly { x: number; y: number; z: number }[]): boolean => points.some((p, i) => {
+      if (gone(p.x, p.y, p.z)) return true;
+      const q = points[i + 1];
+      if (!q) return false;
+      const steps = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) * 2);
+      for (let n = 1; n < steps; n++) if (gone(p.x + ((q.x - p.x) * n) / steps, p.y + ((q.y - p.y) * n) / steps, p.z + ((q.z - p.z) * n) / steps)) return true;
+      return false;
+    });
+    // A stair whose flights stand but which lost a floor it is walked onto (ruin-walk.ts: each landing, then the floor
+    // past the top one) reaches as high as it still can, or is no route.
+    r.routes = r.routes.filter((route) => {
+      const a = (route.yaw * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+      const at = (u: number, v: number, level: number): [number, number, number] => [route.x + u * c + v * s, route.y + level * 4, route.z - u * s + v * c];
+      const landings = (level: number): [number, number, number][] => [[-1.5, 3.25], [1.5, 3.25]].map(([u, v]) => at(u!, (level % 2 === 0 ? 1 : -1) * v!, level + 1));
+      const exits = (top: number): [number, number, number][] => [4.5, 5.5].map((v) => at(top % 2 === 0 ? -1.5 : 1.5, (top % 2 === 0 ? -1 : 1) * v, top));
+      const whole = (top: number, standing: (x: number, y: number, z: number) => boolean): boolean =>
+        exits(top).every((p) => standing(...p)) && Array.from({ length: top }, (_, level) => landings(level)).every((pair) => pair.every((p) => standing(...p)));
+      if (whole(route.floors, (x, y, z) => !gone(x, y, z))) return true;
+      // A storey below the top was never walked off its landing: the way onto its floor must be open too.
+      const walkedOff = (top: number): boolean => [3.5, 4, 4.5, 5, 5.5].every((v) => {
+        const [x, y, z] = at(top % 2 === 0 ? -1.5 : 1.5, (top % 2 === 0 ? -1 : 1) * v, top);
+        return !items.some((it) => !it.dead && it.b.foot < y + 1.8 && it.b.top > y + 0.4 && planGap(it.b, x, z) <= 0.45);
+      });
+      for (let top = route.floors - 1; top >= 1; top--) if (whole(top, floorNow) && walkedOff(top)) { route.floors = top; tally.shortened++; return true; }
+      return false;
+    });
+    tally.stairs += routes - r.routes.length;
+    // A room or a way out with a floor gone from under it is none.
+    const rooms = r.rooms.filter((room) => !broken(room.points)), escapes = r.escapes.filter((e) => !broken(e.points));
     tally.rooms += r.rooms.length - rooms.length;
+    tally.escapes += r.escapes.length - escapes.length;
     r.rooms = rooms;
-    r.escapes = r.escapes.filter((e) => e.points.every(floored));
+    r.escapes = escapes;
 
     for (const it of items) if (it.dead && !it.part && !removed[it.i]) { removed[it.i] = 1; count(pieces[it.i]!.kind); }
     for (const [i, parts] of splits) replacements.set(i, parts.filter((it) => !it.dead).map((it) => it.b.p));

@@ -115,9 +115,14 @@ carriageway is. What happens over the street is settled every 4 m along it:
   a wider street: what is over the street is taken away at every storey, a slab
   cut to its 4 m tiles at the edge.
 - A piece the opening left with no wall or pier of its building within 5 m goes
-  too, and a room or a way out whose floor went.
-- A building left with no wall or pier of its own loses every piece, and its
-  record its doors, ways and rooms: it is in no map.
+  too.
+- A stair whose flights stand but which lost a floor it leads to (a landing, or
+  the floor past its top one) reaches as high as it still can: its route's
+  `floors` is cut back, or the route goes from the record. A room or a way out
+  with a floor gone anywhere along it is none.
+- A building left with fewer than three walls, fins and piers of its own is a
+  remnant: it loses every piece, and its record its doors, ways and rooms. It is
+  in no map.
 
 A passage is kept clear as a way is (`growthRoutes`): no prop, parked car or
 tree stands in it.

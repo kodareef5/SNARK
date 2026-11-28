@@ -178,7 +178,7 @@ export function clearCirculation(pieces: StaticPiece[], records: RuinRecord[], i
   const o = opened.tally;
   if (o.buildings > 0) {
     whole();
-    console.log(`ruins: ${o.buildings} buildings opened along a street: ${o.piers} piers stood, ${o.portals * 4} m of street carried under storeys; ${o.cut} pieces over an open street and ${o.unheld} left with no wall or pier taken away; ${o.emptied} buildings emptied; ${o.stairs} stairs and ${o.rooms} rooms gone with their floors`);
+    console.log(`ruins: ${o.buildings} buildings opened along a street: ${o.piers} piers stood, ${o.portals * 4} m of street carried under storeys; ${o.cut} pieces over an open street and ${o.unheld} left with no wall or pier taken away; ${o.emptied} buildings emptied; ${o.stairs} stair routes gone and ${o.shortened} cut back a storey or more; ${o.rooms} rooms and ${o.escapes} ways out gone with their floors`);
   }
   if (sliced > 0) console.log(`ruins: ${sliced} walls, fins and piers of ${slicedOf.size} buildings taken by a neighbour's way to its door`);
   const kept: StaticPiece[] = []; let recordIndex = 0;
