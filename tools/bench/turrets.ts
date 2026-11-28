@@ -74,7 +74,9 @@ export function turretWorld() {
   m.sync = (c: Client) => {
     const t = performance.now();
     sync(c);
-    spent += performance.now() - t;
+    const took = performance.now() - t;
+    spent += took;
+    parts.sync! += took;
   };
   // What a round costs in projectiles and combat, apart from the mounts' own work.
   host.projectiles.mountRound = (...a: Parameters<typeof round>) => {
@@ -83,6 +85,18 @@ export function turretWorld() {
     rounds += performance.now() - t;
     return went;
   };
+  // The mounts' parts, for where a tick's time goes.
+  const parts: Record<string, number> = { offer: 0, work: 0, publish: 0, sync: 0, acquire: 0 };
+  const inner = m as unknown as Record<string, (...a: unknown[]) => unknown>;
+  for (const name of ["offer", "work", "publish", "acquire"]) {
+    const real = inner[name]!.bind(m);
+    inner[name] = (...a: unknown[]) => {
+      const t = performance.now();
+      const out = real(...a);
+      parts[name]! += performance.now() - t;
+      return out;
+    };
+  }
   // The timer's own cost, a session's call each tick, taken off what is told.
   let empty = 0;
   const nothing = (_c: Client): void => {};
@@ -106,7 +120,7 @@ export function turretWorld() {
     }
   };
   run(300, null);
-  return { host, world, reg, run, rng, groups, rounds: () => rounds };
+  return { host, world, reg, run, rng, groups, rounds: () => rounds, parts };
 }
 
 /** Stands a turret for OWNERS with `rounds` of its ammunition. */
@@ -139,7 +153,7 @@ function clear(host: Host, refs: number[]): void {
 }
 
 export function benchTurrets(record: Row, section: (t: string) => void): void {
-  const { host, world, run, groups, rounds } = turretWorld();
+  const { host, world, run, groups, rounds, parts } = turretWorld();
   const ents = world.ents, m = host.mounts;
   const clients = host.game.clients.filter((c): c is Client => !!c?.active && c.ent >= 0);
   record("players connected", clients.length, "");
@@ -209,6 +223,9 @@ export function benchTurrets(record: Row, section: (t: string) => void): void {
     section(`${turrets} ${label} on ${targets} survivors`);
     const victims = clients.slice(1, 1 + targets);
     const pids = new Set(victims.map((c) => c.pid));
+    // One who cannot be harmed is told nothing of a hit.
+    for (const c of victims) host.survival.gods.delete(c.pid);
+    const home = victims.map((c) => [ents.x[c.ent]!, ents.y[c.ent]!, ents.z[c.ent]!] as const);
     const resist = host.combat.resistanceModifier;
     host.combat.resistanceModifier = (rec) => (resist?.(rec) ?? 1) * (pids.has(rec.pid) ? 0.02 : 1);
     // One ring, so no turret stands in another's line.
@@ -232,7 +249,7 @@ export function benchTurrets(record: Row, section: (t: string) => void): void {
     const listener = bytes.get(keeper) ?? { mounts: 0, rockets: 0, events: 0 };
     const was = { ...listener };
     const hit = victims.map((c) => ({ ...(bytes.get(c) ?? { mounts: 0, rockets: 0, events: 0 }) }));
-    const shots = m.shots, slipped = m.slipped, inRounds = rounds();
+    const hits = m.hits, shots = m.shots, slipped = m.slipped, inRounds = rounds(), was0 = { ...parts };
     times = [];
     const cpu0 = process.cpuUsage();
     run(TICKS, times, () => {
@@ -243,6 +260,7 @@ export function benchTurrets(record: Row, section: (t: string) => void): void {
     const fired = m.shots - shots, seconds = TICKS / TICK_RATE;
     const now = bytes.get(keeper)!;
     record(`${label}: shots fired`, fired, "");
+    record(`${label}: shots that struck a body`, m.hits - hits, "");
     record(`${label}: shots that waited a tick`, m.slipped - slipped, "");
     record(`${label}: mounts' row, median`, median(times), "ms", budgets.median ?? null);
     record(`${label}: mounts' row, 99th percentile`, high(times), "ms", budgets.p99 ?? null);
@@ -250,6 +268,7 @@ export function benchTurrets(record: Row, section: (t: string) => void): void {
     record(`${label}: a shot, mean`, (all / Math.max(1, fired)) * 1000, "us", budgets.perShot ?? null);
     record(`${label}: of that, the mounts' own work`, ((all - roundMs) / Math.max(1, fired)) * 1000, "us");
     record(`${label}: of that, the round in projectiles and combat`, (roundMs / Math.max(1, fired)) * 1000, "us");
+    for (const name of Object.keys(parts)) record(`${label}: ${name} a tick, mean`, (parts[name]! - was0[name]!) / TICKS, "ms");
     record(`${label}: processor time a tick, whole server`, (cpu.user + cpu.system) / 1000 / TICKS, "ms");
     record(`${label}: a listener's turret rows`, (now.mounts - was.mounts) / seconds / 1024, "KB/s", budgets.listener ?? null);
     record(`${label}: a listener's rockets and blasts`, (now.rockets - was.rockets) / seconds / 1024, "KB/s");
@@ -259,6 +278,7 @@ export function benchTurrets(record: Row, section: (t: string) => void): void {
     });
     record(`${label}: a victim's turret rows and hurt events, median`, median(victimKb), "KB/s", budgets.victim ?? null);
     host.combat.resistanceModifier = resist;
+    victims.forEach((c, i) => c.ent >= 0 && ents.setPosition(c.ent, home[i]![0], home[i]![1], home[i]![2]));
     clear(host, refs);
     run(30, null);
   };
@@ -270,14 +290,13 @@ export function benchTurrets(record: Row, section: (t: string) => void): void {
   for (let i = 0; i < 100; i++) refs.push(plant(host, "core:turret_auto", cx + (i % 10) * 6 - 27, cz + Math.floor(i / 10) * 6 - 27, 1000));
   const keeperClient = keeper;
   const rocket = world.reg.index.get("core:rocket")!, launcher = world.reg.index.get("core:rocket_launcher")!;
-  ents.setPosition(keeperClient.ent, cx - 60, world.hf.heightAt(cx - 60, cz) + 30, cz);
+  ents.setPosition(keeperClient.ent, cx - 60, world.hf.heightAt(cx - 60, cz), cz);
   run(30, null);
   times = [];
   const flying: number[] = [];
   run(TICKS, times, () => {
     for (let k = 0; k < 12 && host.projectiles.flyingCount < 12; k++) {
-      ents.yaw[keeperClient.ent] = Math.round(((Math.PI / 2 + (world.tick % 7) * 0.05) / (Math.PI * 2)) * 65536) & 65535;
-      host.projectiles.launch(keeperClient, keeperRec, launcher, 0, rocket, 1);
+      host.projectiles.fireFrom(keeperClient.ent, keeperRec, launcher, 0, rocket, 16384 + (world.tick % 7) * 300, 400);
     }
     flying.push(host.projectiles.flyingCount);
   });

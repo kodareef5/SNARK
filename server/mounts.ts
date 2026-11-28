@@ -142,7 +142,6 @@ export interface MountsContext {
 /** What one session was told: the row number each mount was last told it at. */
 interface Told {
   rows: Map<number, number>;
-  phase: number;
 }
 
 const DEFAULT_TUNING: MountTuning = {
@@ -157,6 +156,8 @@ export class Mounts {
   shots = 0;
   slipped = 0;
   intercepted = 0;
+  /** Shots that struck a body. */
+  hits = 0;
   tuning: MountTuning = { ...DEFAULT_TUNING };
   private readonly ctx: MountsContext;
   private cap = 0;
@@ -245,7 +246,6 @@ export class Mounts {
   private offersLeft = 0;
   private rate256 = 256;
   private readonly told = new Map<Client, Told>();
-  private toldPhase = 0;
   private readonly creature: Uint8Array;
   private readonly human: Uint8Array;
   private readonly aim = new Float64Array(3);
@@ -520,33 +520,29 @@ export class Mounts {
   /** Tells one session the rows it is owed. */
   sync(c: Client): void {
     if (this.live.size === 0 && this.toldNow.length === 0 && this.toldRows === 0) return;
+    const late = ((this.ctx.world.tick + c.pid) & (LATE_TICKS - 1)) === 0;
+    if (!late && this.toldNow.length === 0) return;
     const e = c.ent;
     if (e < 0 || !c.active || c.closed) return;
     let t = this.told.get(c);
-    if (!t) this.told.set(c, (t = { rows: new Map(), phase: this.toldPhase++ & (LATE_TICKS - 1) }));
+    if (!t) this.told.set(c, (t = { rows: new Map() }));
     const ents = this.ctx.world.ents, x = ents.x[e]!, z = ents.z[e]!;
-    const out = this.out, mark = ++this.mark;
+    const out = this.out;
     out.length = 0;
-    const near = (s: number): boolean => {
-      const dx = this.px[s]! - x, dz = this.pz[s]! - z;
-      return dx * dx + dz * dz <= MOUNT_TOLD * MOUNT_TOLD;
-    };
-    const add = (s: number): void => {
-      if (this.marks[s] === mark) return;
-      this.marks[s] = mark;
-      out.push(s);
-    };
+    this.mark++;
     // Rows made this tick: to whoever is near, and an idle one only to whoever was told it was not.
-    for (const s of this.toldNow) if (near(s) && t.rows.get(s) !== this.row[s] && (this.toldState[s] !== MOUNT_IDLE || t.rows.has(s))) add(s);
-    if (((this.ctx.world.tick + t.phase) & (LATE_TICKS - 1)) === 0) {
-      for (const s of this.live) if (near(s) && t.rows.get(s) !== this.row[s]) add(s);
+    for (let i = 0; i < this.toldNow.length; i++) {
+      const s = this.toldNow[i]!;
+      if (this.reaches(s, x, z) && t.rows.get(s) !== this.row[s] && (this.toldState[s] !== MOUNT_IDLE || t.rows.has(s))) this.add(s);
+    }
+    if (late) {
+      for (const s of this.live) if (this.reaches(s, x, z) && t.rows.get(s) !== this.row[s]) this.add(s);
       for (const [s, row] of t.rows) {
         // Out of reach or gone, the client forgets it too. Gone quiet while it was out of reach, it is told so.
-        if (!near(s) || this.recs[s] === null) {
+        if (!this.reaches(s, x, z) || this.recs[s] === null) {
           t.rows.delete(s);
           this.toldRows--;
-        }
-        else if (row !== this.row[s] && this.toldState[s] === MOUNT_IDLE) add(s);
+        } else if (row !== this.row[s] && this.toldState[s] === MOUNT_IDLE) this.add(s);
       }
     }
     if (out.length === 0) return;
@@ -574,6 +570,18 @@ export class Mounts {
   private readonly out: number[] = [];
   private mark = 0;
   private marks = new Uint32Array(0);
+
+  private reaches(s: number, x: number, z: number): boolean {
+    const dx = this.px[s]! - x, dz = this.pz[s]! - z;
+    return dx * dx + dz * dz <= MOUNT_TOLD * MOUNT_TOLD;
+  }
+
+  /** Puts a mount in this sync's rows once. */
+  private add(s: number): void {
+    if (this.marks[s] === this.mark) return;
+    this.marks[s] = this.mark;
+    this.out.push(s);
+  }
 
   // ---- The offer pass.
 
@@ -620,17 +628,20 @@ export class Mounts {
     const y = ents.y[e]! + this.ctx.world.reg.bodyHeight[ents.kind[e]!]! * 0.6;
     const list = this.cellList[cell]!;
     const handle = ents.gen[e]!;
+    const teams = this.team, masks = this.mask, px = this.px, py = this.py, pz = this.pz, reach = this.reach, held = this.target, until = tick + HOT_TICKS;
     for (let i = 0; i < list.length; i++) {
       const s = list[i]!;
-      if ((team !== 0 && this.team[s] === team) || (this.mask[s]! & cls) === 0) continue;
-      const dx = x - this.px[s]!, dy = y - this.py[s]!, dz = z - this.pz[s]!, r = this.reach[s]!;
+      if ((team !== 0 && teams[s] === team) || (masks[s]! & cls) === 0) continue;
+      const dx = x - px[s]!, dy = y - py[s]!, dz = z - pz[s]!, r = reach[s]!;
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > r * r) continue;
-      if (!this.wants(s, e)) continue;
+      if (this.picky[s] === 1 && !this.wants(s, e)) continue;
       const score = this.weigh(cls, Math.sqrt(d2), r);
-      if (this.target[s] === e && this.targetGen[s] === handle) this.targetScore[s] = score;
-      this.candidate(s, e, handle, score, cls);
-      this.heat(s, tick);
+      // The target it holds is only kept warm; anything else may challenge it at the next pick.
+      if (held[s] === e && this.targetGen[s] === handle) this.targetScore[s] = score;
+      else this.candidate(s, e, handle, score, cls);
+      if (this.inHot[s] === 0) this.heat(s, tick);
+      else this.hotUntil[s] = until;
     }
   }
 
@@ -893,6 +904,7 @@ export class Mounts {
       const went = p.mountRound(rec, team, this.weapon[s]!, this.round[s]!, o[0]!, o[1]!, o[2]!, d, dist + SHORT_BY);
       // A round that struck a body struck what it may: only the world or a shell in the way counts as short.
       this.short[s] = went < dist - SHORT_BY && p.lastShot.hits === 0 ? this.short[s]! + 1 : 0;
+      if (p.lastShot.hits > 0) this.hits++;
     }
     this.firedAt[s] = tick;
     this.shotK[s] = this.shotK[s]! + 1;
@@ -1119,6 +1131,7 @@ export class Mounts {
     };
     this.include[s] = ids(m.include);
     this.exclude[s] = ids(m.exclude);
+    this.picky[s] = this.include[s] || this.exclude[s] || m.hi > 0 ? 1 : 0;
     let mask = TARGET_MODES[MODE_NAMES[m.mode] ?? "all"] & t.classes;
     if (this.ctx.rules.on("serverPVE")) mask &= TARGET_WILD;
     this.mask[s] = mask;
@@ -1138,6 +1151,8 @@ export class Mounts {
   }
 
   private placed = new Uint8Array(0);
+  /** 1 for a mount with species or level rules. */
+  private picky = new Uint8Array(0);
 
   private place(s: number): void {
     if (this.placed[s] === 1 || !this.ready(s) || this.mask[s] === 0) return;
@@ -1338,6 +1353,7 @@ export class Mounts {
     this.ownStamp = wide(this.ownStamp);
     this.ownDirty = wide(this.ownDirty);
     this.placed = wide(this.placed);
+    this.picky = wide(this.picky);
     this.marks = wide(this.marks);
     this.cap = cap;
   }
