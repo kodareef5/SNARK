@@ -4,6 +4,7 @@
 import { expect, test } from "bun:test";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { fired, turret, turretCamp } from "../fixtures/turrets.ts";
+import { mountsTold, ROW_NUMBERS } from "../../client/core/mounts-load.ts";
 import tekshield from "../../modules/tekshield.ts";
 import { setDown } from "../fixtures/device-kinds.ts";
 import { id, put, record, survivor } from "../kit/kit.ts";
@@ -74,8 +75,8 @@ test("a turret inside a safe zone does not harm a stranger outside it", () => {
   expect(fired(h, t)).toBe(0);
 });
 
-/** Rounds and casts a second over 20 s of ada's turret on god bob, 12 m off, in a zone of `mode` or none. */
-function rate(mode: "safe" | "none"): { rounds: number; casts: number } {
+/** Rounds, casts and rows told ada a second over 20 s of her turret on god bob, 12 m off, in a zone of `mode` or none. */
+function rate(mode: "safe" | "none"): { rounds: number; casts: number; rows: number } {
   const { h, ada, at } = turretCamp({ tribe: "Reds" });
   const bob = survivor(h, "bob", { at: { x: at.x + 100, z: at.z }, tribe: "Blues", god: true });
   const t = turret(h, ada, 0, 3);
@@ -85,18 +86,28 @@ function rate(mode: "safe" | "none"): { rounds: number; casts: number } {
   if (mode !== "none") expect(h.say(ada, `field add ${ents.x[e]!.toFixed(2)} ${(ents.y[e]! + 1).toFixed(2)} ${ents.z[e]!.toFixed(2)} 3 ${mode}`)[0]).toContain("raised");
   h.run(2000);
   const m = h.host.mounts, f0 = fired(h, t), c0 = m.casts;
-  h.run(20000);
-  return { rounds: (fired(h, t) - f0) / 20, casts: (m.casts - c0) / 20 };
+  let rows = 0;
+  for (let k = 0; k < 20; k++) {
+    mountsTold(ada).rows.length = 0;
+    h.run(1000);
+    rows += mountsTold(ada).rows.length / ROW_NUMBERS;
+  }
+  return { rounds: (fired(h, t) - f0) / 20, casts: (m.casts - c0) / 20, rows: rows / 20 };
 }
 
 test("control: a turret on a body in the open fires at its rate, a cast a round", () => {
   const r = rate("none");
   expect(r.rounds).toBeLessThan(2.95);
   expect(r.casts).toBeLessThan(r.rounds * 1.1);
+  expect(r.rows).toBeLessThan(0.2);
 });
 
 test("a turret on a body behind a shell fires no faster than its rate, a cast a round", () => {
   const r = rate("safe");
   expect(r.rounds).toBeLessThan(2.95);
   expect(r.casts).toBeLessThan(r.rounds * 1.1);
+});
+
+test("a turret on a body behind a shell does not tell nearby clients a new start every few shots", () => {
+  expect(rate("safe").rows).toBeLessThan(0.2);
 });
