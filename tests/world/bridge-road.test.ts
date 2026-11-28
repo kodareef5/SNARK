@@ -635,6 +635,22 @@ test("a pier cuts the buildings standing on it, where a bridge's deck opens one 
   } finally { done(); }
 });
 
+test("a footway and its street up a hill keep their grade side by side", () => {
+  // The ground climbs 8 m in 100 m along both; each point settles with the other's nearest, not the highest near it.
+  const hill = (x: number) => 1 + Math.max(0, x - 156) * .08;
+  const walk = road(2, 1, "footway", [[-100, 7], [-50, 7], [0, 7], [50, 7], [100, 7]]);
+  const decks = (ways: Way[]) => {
+    const { site, done } = waySite(ways, hill);
+    try { return makeBridges(site, () => true).records.find((r) => r.id === 2)!.deck; } finally { done(); }
+  };
+  const alone = decks([walk]), beside = decks([walk, road(1, 1, "residential", [[-100, 0], [-50, 0], [0, 0], [50, 0], [100, 0]])]);
+  // Over the points both lay, approaches aside.
+  const at = new Map(alone.map((d) => [`${d.x.toFixed(2)},${d.z.toFixed(2)}`, d.y]));
+  const lifts = beside.flatMap((d) => { const y = at.get(`${d.x.toFixed(2)},${d.z.toFixed(2)}`); return y === undefined ? [] : [d.y - y]; });
+  expect(lifts.length).toBeGreaterThan(40);
+  expect(Math.max(...lifts)).toBeLessThan(1);
+});
+
 test("a wide deck beside another way's authored broken span leaves its lanes there open", () => {
   // A broken span on a footway 10 m from a road 16 m wide, its gap reaching under the road's outer lane.
   const { site, done } = waySite([{ ...road(1, 1, "secondary", [[-100, 0], [100, 0]]), lanes: 4 }, road(2, 1, "footway", [[-100, 10], [100, 10]])]);
