@@ -33,6 +33,7 @@ export class Belief {
   terrain: TerrainChannel | null = null;
   /** The ground as the character knows it, for finding ways: the map screen, overwritten by what it has seen. */
   readonly nav = new NavMap();
+  levelStats: string[] = [];
   /** The game's build helper, if it has one: its grid, reach, pace and the pieces of each tier. */
   building: Building | null = null;
   /** What is in each container the character has had open, as it last saw it. */

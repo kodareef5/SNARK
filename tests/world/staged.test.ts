@@ -518,12 +518,39 @@ test("lakes drawn while an overview comes a band a frame end as those drawn afte
     frame(lakes, live);
     if (g.next().done) break;
   }
-  // One tile is made again a frame, so enough frames for every tile.
-  for (let k = 0; k < 64; k++) frame(lakes, live);
+  // One part is rebuilt a frame at makeMs 0, so run frames until none is left.
+  lakes.makeMs = 0;
+  for (let k = 0; lakes.pending > 0 && k < 100_000; k++) frame(lakes, live);
+  expect(lakes.pending).toBe(0);
   const fresh = new Map<number, Uint8Array>();
   frame(new Lakes(hf, hf.water!, 0), fresh);
   const sorted = (m: Map<number, Uint8Array>): string[] => [...m.values()].map((d) => Buffer.from(d).toString("base64")).sort();
   expect([live.size > 0, sorted(live)]).toEqual([true, sorted(fresh)]);
+});
+
+test("lakes: a ground change rebuilds only the parts it touches, one a frame at makeMs 0", () => {
+  const { head, overviews } = partsOf(file);
+  const staged = new StagedMap(head), hf = staged.hf;
+  for (const o of overviews) staged.take(o);
+  const lakes = new Lakes(hf, hf.water!, 0), budget = { spend() {}, reserve() {} };
+  lakes.makeMs = 0;
+  const frame = (): FramePacket => {
+    const p = new FramePacket();
+    lakes.update(p, budget, 2000, 600, 1e5);
+    return p;
+  };
+  expect(frame().assetUploads.length).toBeGreaterThan(0);
+  // One chunk that holds water changes. It can touch four 256 m parts at most, of the 256 a tile has.
+  const c = [...hf.water!.chunks()][0]!, cx = c % head.dims.chunksX, cz = Math.floor(c / head.dims.chunksX);
+  hf.standing(cx, cz, cx + 1, cz + 1);
+  const first = frame(), left = lakes.pending;
+  expect(left).toBeLessThan(4);
+  // The ground is the same as before, so the rebuilt parts match and the tile is not uploaded again.
+  expect([first.assetUploads.length, first.assetDrops.length]).toEqual([0, 0]);
+  for (let k = left; k > 0; k--) {
+    const p = frame();
+    expect([lakes.pending, p.assetUploads.length, p.assetDrops.length]).toEqual([k - 1, 0, 0]);
+  }
 });
 
 /** The water `staged` holds, and one made fresh from its squares: its block, its bodies' boxes and its squares. */

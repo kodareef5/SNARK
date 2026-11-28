@@ -4,8 +4,9 @@
 import { expect, test } from "bun:test";
 import type { App } from "../../client/core/app.ts";
 import { FrameRing } from "../../client/core/assets/frames.ts";
-import { C, CELLS, FLAG_AFTER_SHOT, FLAG_GPU, FLAG_SHOT, FRAME_FIELDS, FRAME_SLOTS, PerfRing, SECOND_FIELDS, T } from "../../client/core/debug/ring.ts";
+import { C, CAPTURE_MS, CELLS, FLAG_AFTER_SHOT, FLAG_GPU, FLAG_SHOT, FRAME_FIELDS, FRAME_SLOTS, PerfRing, SECOND_FIELDS, T } from "../../client/core/debug/ring.ts";
 import { FrameSampler, type FrameExtra } from "../../client/core/debug/sample.ts";
+import { SpanRing } from "../../client/core/debug/spans.ts";
 import { FramePacket } from "../../client/core/render/packet.ts";
 import { stripComments } from "../../tools/policy.ts";
 
@@ -113,4 +114,38 @@ test("the seconds a capture takes are those of its window, not every second held
   const rows = ring.secondRows(from, from, to), second = SECOND_FIELDS.indexOf("second");
   expect(rows.length).toBe(180);
   expect([rows[0]![second], rows.at(-1)![second]]).toEqual([0, 179]);
+});
+
+test("the frame ring holds a whole capture at 120 fps and at 144 fps", () => {
+  for (const fps of [120, 144]) {
+    const ring = new PerfRing(), step = 1000 / fps, frames = Math.round((CAPTURE_MS / 1000 + 20) * fps);
+    for (let i = 0; i < frames; i++) {
+      ring.sample[C.interval] = step;
+      ring.record(i * step);
+    }
+    const to = (frames - 1) * step, from = to - CAPTURE_MS, rows = ring.frames(from, to, from);
+    // The first row kept is the first frame of the capture, not a later one.
+    expect(rows[0]![0], `${fps} fps`).toBeLessThan(step + 0.01);
+    expect(rows.length, `${fps} fps`).toBeGreaterThanOrEqual(Math.floor((CAPTURE_MS / 1000) * fps));
+  }
+});
+
+test("the frame ring and the span ring together stay under 24 MB", () => {
+  const perf = new PerfRing(), spans = new SpanRing();
+  const bytes = perf.at.byteLength + perf.cells.byteLength + spans.at.byteLength + spans.when.byteLength + spans.start.byteLength + spans.ms.byteLength;
+  expect(bytes).toBeLessThan(24e6);
+});
+
+test("the frames since a time are counted by binary search, also after the ring wraps", () => {
+  const ring = new PerfRing();
+  expect(ring.since(0)).toBe(0);
+  for (let i = 0; i < FRAME_SLOTS + 500; i++) ring.record(i * 10);
+  const latest = (FRAME_SLOTS + 499) * 10;
+  expect([ring.since(latest + 1), ring.since(latest), ring.since(latest - 95), ring.since(-1)]).toEqual([0, 1, 10, FRAME_SLOTS]);
+  // The count agrees with a walk back through the rows.
+  for (const at of [latest - 12_345, latest - 100_000]) {
+    let n = 0;
+    while (ring.row(n) >= 0 && ring.at[ring.row(n)]! >= at) n++;
+    expect(ring.since(at)).toBe(n);
+  }
 });

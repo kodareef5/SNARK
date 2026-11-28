@@ -32,6 +32,8 @@ const RESERVE = "city blocks";
 /** Tiles asked of a maker on other threads and not yet back; and where they are made here, how many a frame. */
 const AHEAD = 2;
 const HERE = 1;
+/** Tiles a frame whose ground is compared with what their blocks were made on, after ground arrives. One compare reads 16,641 samples. */
+const CHECKS = 2;
 /** Chunks along a side of a group within a tile: a far city tile's, whose chunks a tile's mesh holds together. */
 const GROUP = CITY_TILE;
 const ACROSS = BLOCK_TILE / GROUP;
@@ -128,6 +130,8 @@ export class CityBlocks {
   private seenGround: number;
   /** The ground a tile's hash is taken over, kept between tiles. */
   private hashed = new Uint16Array(0);
+  /** Tiles whose ground changed and is not yet compared with what their blocks were made on. */
+  private readonly unchecked = new Set<number>();
   /** The map's statics and what stands of them, once they have come; per chunk, 1 where a landmark's piece stands in it. */
   private statics: CityStatics | null = null;
   private standing: Standing | null = null;
@@ -346,10 +350,16 @@ export class CityBlocks {
       const tx1 = Math.min(this.tilesX - 1, Math.floor(ch[this.seenGround + 2]! / BLOCK_TILE)), tz1 = Math.min(this.tiles.length / this.tilesX - 1, Math.floor(ch[this.seenGround + 3]! / BLOCK_TILE));
       for (let tz = tz0; tz <= tz1; tz++) {
         for (let tx = tx0; tx <= tx1; tx++) {
-          const tile = this.tiles[tz * this.tilesX + tx]!;
-          if (tile.ground !== 0 && tile.ground !== this.groundHash(tz * this.tilesX + tx)) tile.dirty = true;
+          if (this.tiles[tz * this.tilesX + tx]!.ground !== 0) this.unchecked.add(tz * this.tilesX + tx);
         }
       }
+    }
+    let checks = 0;
+    for (const t of this.unchecked) {
+      if (checks++ >= CHECKS) break;
+      this.unchecked.delete(t);
+      const tile = this.tiles[t]!;
+      if (tile.ground !== 0 && tile.ground !== this.groundHash(t)) tile.dirty = true;
     }
   }
 

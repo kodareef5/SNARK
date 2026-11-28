@@ -69,6 +69,8 @@ export const CAST_CAN: readonly Capability[] = ["walk", "emote", "speech", "queu
 const CIVILIAN = "core:civilian";
 /** Seconds a survivor's local line is kept for the planner. */
 const SAID_KEPT_S = 120;
+/** Reading regions between ticks: milliseconds kept free before the next tick, and the most one idle call spends. */
+const IDLE_MARGIN_MS = 8, IDLE_MOST_MS = 10;
 /** Metres from a survivor's own building it counts as home, where no scene starts a fight with it. */
 const HOME_M = 60;
 /** Bodies wild hunters may take as prey at once, and the ticks between fillings of that set. */
@@ -155,6 +157,8 @@ export class CastHost {
     this.cast = new Cast(this.worldView(), CAST_CATALOGUE, ctx.seed, can, this.settingsNow());
     this.stage = new CastStage(this.cast, this.bodyView(), ctx.seed ^ 0x2545f491);
     this.cast.stage = this.stage;
+    this.cast.may = () => ctx.game.lane.may();
+    this.cast.spots.clock = () => performance.now();
     this.talk = new CastTalk(this.cast, this.stage, ctx.seed ^ 0x7a1c);
     this.talk.itemName = (item) => {
       const def = ctx.world.reg.defs[ctx.world.reg.index.get(item) ?? -1] as { label?: string } | undefined;
@@ -450,6 +454,14 @@ export class CastHost {
 
   /** Milliseconds Cast's own step took, smoothed over a few seconds: the director and the stage, not the bodies' walking. */
   ms = 0;
+  /**
+   * What Cast cost lately, for the admin page: its worst tick in the governor's last 10 s, the engine's total and longest
+   * tick over the last 5 s (one think and its jobs), and the regions read between ticks since the start.
+   */
+  readonly cost = { worst: 0, think: 0, thinkTick: 0, idleReads: 0 };
+  /** The engine's milliseconds since the last 5 s mark: total and longest tick. */
+  private engineSum = 0;
+  private engineMost = 0;
   /** Each tick's milliseconds since the governor last looked, and the creatures part's total then. */
   private readonly times: number[] = [];
   private creaturesWas = -1;
@@ -464,6 +476,18 @@ export class CastHost {
   }
 
   /**
+   * Called between ticks with the milliseconds left until the next tick is due. Reads regions Cast will want soon, so
+   * the tick does not have to: it stops IDLE_MARGIN_MS before the next tick, and after IDLE_MOST_MS at the latest.
+   */
+  idle(spareMs: number): void {
+    if (!this.cast.settings.enabled) return;
+    const began = performance.now(), most = Math.min(IDLE_MOST_MS, spareMs - IDLE_MARGIN_MS);
+    // While idle calls have time, the tick leaves reading ahead to them.
+    this.cast.readsBetweenTicks = most > 0;
+    while (performance.now() - began < most && this.cast.readOne()) this.cost.idleReads++;
+  }
+
+  /**
    * The governor's look, every GOVERN_S: Cast's median tick, with the creature systems' time a tick in the share of
    * their awake bodies that are Cast's, against CastTickBudgetMs; and the worst survivor's late share against
    * CastLateBudget.
@@ -471,6 +495,7 @@ export class CastHost {
   private govern(): void {
     const { game, world } = this.ctx, ents = world.ents;
     const sorted = this.times.splice(0).sort((a, b) => a - b), median = sorted.length ? sorted[sorted.length >> 1]! : 0;
+    this.cost.worst = sorted.at(-1) ?? 0;
     const total = game.parts.all[PART.creatures] ?? 0, ticks = GOVERN_S * TICK_RATE;
     const creatures = this.creaturesWas < 0 ? 0 : (total - this.creaturesWas) / ticks;
     this.creaturesWas = total;
@@ -484,7 +509,7 @@ export class CastHost {
     let late = 0;
     for (const c of game.clients) if (c?.active && !c.closed) late = Math.max(late, c.deferredShare);
     const s = this.cast.settings;
-    this.cast.governor.step(ms, late, GOVERN_S, s.tickBudgetMs, s.lateBudget);
+    this.cast.governor.step(ms, late, GOVERN_S, s.tickBudgetMs, s.lateBudget, this.cost.worst);
   }
 
   private run(): void {
@@ -497,6 +522,9 @@ export class CastHost {
       this.forgetSaid();
       // The decisions made since the last look go to the disk, which the tick does not wait for.
       void this.log.flush();
+      this.cost.think = this.engineSum;
+      this.cost.thinkTick = this.engineMost;
+      this.engineSum = this.engineMost = 0;
     }
     if (this.ctx.world.tick % QUARRY_EVERY === 0) this.quarry();
     if (!this.cast.settings.enabled) {
@@ -505,7 +533,11 @@ export class CastHost {
       return;
     }
     if (this.ctx.world.tick % (5 * TICK_RATE) === 0) this.homes();
+    const began = performance.now();
     this.cast.step();
+    const ms = performance.now() - began;
+    this.engineSum += ms;
+    if (ms > this.engineMost) this.engineMost = ms;
     this.stage.step(this.livePlayers());
     this.talk.step(this.players);
     this.planner.step();

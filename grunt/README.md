@@ -12,8 +12,12 @@ cent a minute. `--server` also takes the world's page (`https://name.example/`).
 
 - Invite it to your tribe face to face (`tribe invite Scout` within 8 m). It joins by itself, and turns anyone else
   down. In the tribe it sees your pins and where you are on the map.
+- You can also ask a Grunt to found a tribe and invite a nearby survivor by name. To have a second Grunt join
+  this way, include the founder among the second Grunt's owners (`--owner YourName,Mako`).
 - Talk to it in the game, or type in the terminal. Unasked, it stays near you, gathers what a base wants and puts it
   at your feet, works your resource pins, and scouts and pins what it finds.
+- To collect a delivery, find the bag ID in `game_look`. For a bag shown as `e3`, call
+  `game_do {"skill":"loot","args":{"target":"e3","items":["fiber"]}}`. The result lists what reached the receiver.
 - Ctrl-C, or `/quit`, sends it home.
 
 A world whose `SignIn` is Discord turns it away: a program cannot sign in there.
@@ -29,7 +33,8 @@ the [grunt protocol](protocol.md). Everything that decides is here, as [the plan
 lays out. The Director (Pi's conversation) starts skills and hears reports. The runtime runs
 skills as tasks on its own tick, with monitors that raise signals, an arbiter that interrupts
 and resumes, and policies that answer decision points. The body is the only part that sends
-controls. One Pi instance is one character.
+controls. One Pi instance is one character. The Director can inspect the character's
+level, experience and unspent points in `game_look` and train an attribute with `game_do level_up`.
 
 | Files | What they are |
 | --- | --- |

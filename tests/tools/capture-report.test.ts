@@ -68,3 +68,44 @@ test("the capture reader reports damaged records and missing pictures", () => {
   expect(result.exitCode).toBe(1);
   expect(result.stderr.toString()).toContain("Could not read capture");
 });
+
+test("the capture reader prints the governor's steps and how the GPU was timed", () => {
+  const governor = { level: 2, name: "levels looser", display: 8.33, paced: 0, moved: 3, steps: [{ at: -4000, level: 1, name: "levels", why: "21 ms a frame" }, { at: 65_000, level: 2, name: "levels looser", why: "19 ms a frame" }] };
+  const perf = { summary: { frames: 630, middle: 17, p95: 22, worst: 80, gpu: { frames: 600, middle: 25, p95: 30, worst: 41, timed: "frame", overReads: true } } };
+  const summary = captureReport(archive({ governor }, { "perf.json": JSON.stringify(perf) }), dir).join("\n");
+  expect(summary).toContain('- Governor: level 2 ("levels looser"); display interval 8.3 ms; 3 steps since the page loaded, the last 2:');
+  expect(summary).toContain('  - 0:04 before the capture: to level 1 "levels", because "21 ms a frame"');
+  expect(summary).toContain('  - 1:05: to level 2 "levels looser", because "19 ms a frame"');
+  expect(summary).toContain("GPU time over 600 frames: median 25.0 ms, worst 41.0 ms, timed by one query over the whole frame");
+  expect(summary).toContain("not the frame's cost");
+  // A capture from before these fields reads as it did.
+  expect(captureReport(archive({}), dir).join("\n")).not.toContain("Governor");
+});
+
+test("the capture reader prints the server's state from an admin's ZIP", () => {
+  const server = {
+    at: "2026-11-28T10:00:00.000Z", got: 9000, world: { name: "Miami", tick: 5400, online: 2 }, extra: "dropped",
+    ticks: { rate: 30, ran: 5400, dropped: 3, seconds: { p50: [2, 3, 4], worst: [5, 61, 6] } },
+    long: [{ tick: 5300, at: 1, ms: 61, late: 2, whose: "own", text: "creatures 55 ms" }],
+    bodies: { count: 420, max: 4096 }, memory: { rss: 512 * 1048576, heapUsed: 200 * 1048576 },
+  };
+  const summary = captureReport(archive({}, { "server.json": JSON.stringify(server) }), dir).join("\n");
+  expect(summary).toContain('- Got at 0:09 of the capture: world "Miami" at tick 5400, 2 online.');
+  expect(summary).toContain("- Ticks: over the last 3 s the median tick took 3.0 ms and the worst 61.0 ms; 3 dropped since the server started; 1 long ticks held.");
+  expect(summary).toContain('  - tick 5300: 61.0 ms, own: "creatures 55 ms"');
+  expect(summary).toContain("- Bodies 420 of 4096; memory 512 MB resident, 200 MB heap in use.");
+  // A player's ZIP has no server.json, and a damaged one is reported.
+  expect(captureReport(archive({}), dir).join("\n")).not.toContain("The server");
+  expect(() => captureReport(archive({}, { "server.json": "broken" }), dir)).toThrow("not JSON");
+});
+
+test("the capture reader sums up the asset requests of a capture that has them", () => {
+  const assets = { window: { from: 0, to: 12000 }, total: 40, failed: 1, dead: 0, lastStatus: 404, logged: 3, requests: [
+    { at: 100, name: "Tall palm, model level 0", status: "done", from: "network", bytes: 5000, ms: 60, doneMs: 80 },
+    { at: 200, name: "Bark colour 512 px", status: "arrived", from: "disk", bytes: 800, ms: 10 },
+    { at: 300, name: "Rock, model level 1", status: "failed", from: "", bytes: 0, ms: 950 },
+  ] };
+  const summary = captureReport(archive({}, { "assets.json": JSON.stringify(assets) }), dir).join("\n");
+  expect(summary).toContain("- Asset requests: the last 3 listed, 1 over the network, 1 failed, the slowest 950 ms to arrive; since the world loaded 40 requests, 1 failed, 0 given up, last HTTP status 404 (./assets.json).");
+  expect(captureReport(archive({}), dir).join("\n")).not.toContain("Asset requests");
+});

@@ -157,7 +157,8 @@ export const poolShadeGlsl = (slots: number): string => `float poolShade(vec3 p,
   float keep = 1.0;
   vec3 d = l - p;
   float span = length(d);
-  for (int k = 0; k < ${slots} && (mask >> uint(k)) != 0u; k++) {
+  for (int k = 0; k < ${slots}; k++) {
+    if ((mask >> uint(k)) == 0u) break;
     if (((mask >> uint(k)) & 1u) == 0u) continue;
     vec4 a = fContact[k * 2], b = fContact[k * 2 + 1];
     if (b.x <= 0.0) break;

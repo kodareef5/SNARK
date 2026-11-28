@@ -87,6 +87,19 @@ export function pageOf(app: App, p: FramePacket, about: { browser: string; card:
   };
 }
 
+/**
+ * The governor's own record: its level, the display interval it found, and its last steps. The governor is told the frame
+ * clock, so a step's `at` is given from `from`, the capture's start on that clock.
+ */
+export function governorOf(app: App, from: number): Report["governor"] {
+  const g = app.governor;
+  return {
+    level: g.level, name: g.level > 0 ? g.name : "", ...(g.held === null ? {} : { held: g.held }), display: r2(g.display), paced: r2(g.paced), moved: g.moved,
+    clock: "a step's at is ms from the capture's start on the game's frame clock; negative means before the capture",
+    steps: g.steps.map((s) => ({ at: Math.round(s.at - from), level: s.level, name: s.name, why: s.why })),
+  };
+}
+
 /** The settings that change what is drawn and sent. */
 export function settingsOf(app: App): Report["settings"] {
   const s = app.ui.settings;

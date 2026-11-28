@@ -1,7 +1,7 @@
 // The admin page's Cast panel (client/admin/cast.ts): what Cast is doing, as JSON, and what an admin may do to it.
 //
-//   GET  /admin/cast.json   its settings, counts, cost, each survivor's crowd, regions, stories, featured people, who
-//                           plays a named person, the last decisions, the scenes
+//   GET  /admin/cast.json   its settings, counts, cost (worst tick, think time, regions read), each survivor's crowd,
+//                           regions, stories, featured people, who plays a named person, the last decisions, the scenes
 //   POST /admin/cast        {"op":"set","name":"CastActivity","value":"1.5"}   a Cast setting, live, until a restart
 //                           {"op":"spawn","scene":"cast:flash_mob"}           a scene now, near the first survivor online
 //                           {"op":"retire","story":"s12"}                     a story ends; its people walk off unseen
@@ -79,10 +79,17 @@ export function castState(host: Host, now: number): string {
   const g = cast.governor;
   const density = {
     heads: cast.settings.levelHeads, walkersMost: cast.settings.walkersMost, hour: Math.round(hour * 10) / 10, region: REGION_SIZE, cols, rows: cast.spots.rows, levels,
-    governor: { factor: Math.round(g.factor * 1000) / 1000, why: g.why, ms: Math.round(g.ms * 1000) / 1000, late: Math.round(g.late * 1000) / 1000, budgetMs: cast.settings.tickBudgetMs, lateBudget: cast.settings.lateBudget },
+    governor: { factor: Math.round(g.factor * 1000) / 1000, why: g.why, ms: Math.round(g.ms * 1000) / 1000, worst: Math.round(g.worst * 1000) / 1000, late: Math.round(g.late * 1000) / 1000, budgetMs: cast.settings.tickBudgetMs, lateBudget: cast.settings.lateBudget },
+  };
+  // What Cast's own work cost lately: its worst tick in the last 10 s, the engine's time over the last 5 s and its longest
+  // tick, regions read (all, and those read between ticks), and the think's jobs and region reads still waiting.
+  const ms3 = (v: number) => Math.round(v * 1000) / 1000;
+  const cost = {
+    worst: ms3(ch.cost.worst), think: ms3(ch.cost.think), thinkTick: ms3(ch.cost.thinkTick), regions: cast.spots.reads, regionMs: ms3(cast.spots.readMs), idleReads: ch.cost.idleReads,
+    jobs: cast.backlog.jobs, wanted: cast.backlog.regions,
   };
   return JSON.stringify({
-    enabled: cast.settings.enabled, settings: cast.settings, size: { x: w.sizeX, z: w.sizeZ }, ms: Math.round(ch.ms * 1000) / 1000, survivors, density,
+    enabled: cast.settings.enabled, settings: cast.settings, size: { x: w.sizeX, z: w.sizeZ }, ms: Math.round(ch.ms * 1000) / 1000, cost, survivors, density,
     mixes: (cast.cat.mixes ?? []).map((m) => ({ id: m.id, name: m.name })),
     counts: { ...cast.counts, ...ch.stage.counts, bodies: ch.stage.count, people: cast.people.byId.size, stories: cast.stories.size },
     planner: { ...ch.planner.counts, ...ch.gate.counts, hour: ch.gate.thisHour(now), model: ch.gate.ask ? cast.settings.model : "" },
