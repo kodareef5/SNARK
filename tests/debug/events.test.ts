@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { EV_HITCH, EV_LONG, EV_STALL, EV_TASK, EV_UPLOAD, EV_CORRECTION, EVENTS_KEPT, LagEvents, MERGE_MS, Rises, type FrameFacts } from "../../client/core/debug/events.ts";
+import { CAUSES, CAUSE_OTHER, CAUSE_OUTSIDE, EV_HITCH, EV_LONG, EV_STALL, EV_TASK, EV_UPLOAD, EV_CORRECTION, EVENTS_KEPT, LagEvents, MERGE_MS, Rises, causeWords, causesOf, type FrameFacts } from "../../client/core/debug/events.ts";
 
 const TARGET = 1000 / 60;
 
@@ -102,4 +102,55 @@ test("a frame's check makes nothing", () => {
     e.frame(g, cause);
   }
   expect(process.memoryUsage().heapUsed - before).toBeLessThan(200_000);
+});
+
+/** Sixty frames on time, then `n` slow frames of `ms(i)` with five frames on time after each, so slow frames stay unusual and merge. */
+function burst(e: LagEvents, g: FrameFacts, n: number, ms: (i: number) => number, cause: () => string, slot: (i: number, out: Float64Array) => void): void {
+  let i = -1;
+  const told = (out: Float64Array): void => slot(i, out);
+  const step = (interval: number): void => {
+    g.at += interval;
+    g.interval = interval;
+    g.frame++;
+    e.frame(g, cause, told);
+  };
+  for (let k = 0; k < 60; k++) step(TARGET);
+  for (i = 0; i < n; i++) {
+    step(ms(i));
+    for (let k = 0; k < 5; k++) step(TARGET);
+  }
+}
+
+test("a merged frame event counts its frames by cause, with the worst ms of each", () => {
+  const e = new LagEvents(), g: FrameFacts = { at: 0, interval: TARGET, target: TARGET, upload: 0, frame: 0, shot: false };
+  // 30 slow frames: slot 7 in two of three, most of the interval outside the page's code in the third.
+  burst(e, g, 30, (i) => (i === 12 ? 90 : 40 + (i % 3)), () => `frame ${g.frame}`, (i, out) => ((out[0] = i % 3 === 2 ? CAUSE_OUTSIDE : 7), (out[1] = i % 3 === 2 ? 30 : 10 + i)));
+  expect(e.list.length).toBe(1);
+  const merged = e.list[0]!;
+  expect([merged.count, merged.size, merged.cause]).toEqual([30, 90, `frame ${60 + 12 * 6 + 1}`]);
+  expect(causesOf(merged)).toEqual([{ cause: 7, count: 20, ms: 38, frame: 90 }, { cause: CAUSE_OUTSIDE, count: 10, ms: 30, frame: 42 }]);
+  expect(causeWords(merged, (c) => (c === 7 ? "app › build" : "outside the page's code"))).toBe("20× app › build 38.0 ms, 10× outside the page's code 30.0 ms");
+  // A note of another kind has no count by cause.
+  expect(e.note(g.at, EV_TASK, 80, "busy").causes).toBeNull();
+});
+
+test("causes past the ones counted one by one are counted together", () => {
+  const e = new LagEvents(), g: FrameFacts = { at: 0, interval: TARGET, target: TARGET, upload: 0, frame: 0, shot: false };
+  burst(e, g, CAUSES + 4, (i) => 60 + i, () => "", (i, out) => ((out[0] = 20 + i), (out[1] = 5)));
+  const rows = causesOf(e.list[0]!);
+  expect(rows.length).toBe(CAUSES + 1);
+  expect(rows[0]).toEqual({ cause: CAUSE_OTHER, count: 4, ms: 5, frame: 60 + CAUSES + 3 });
+  expect(rows.reduce((sum, r) => sum + r.count, 0)).toBe(e.list[0]!.count);
+});
+
+test("counting a joined frame's cause makes nothing", () => {
+  const e = new LagEvents(), g: FrameFacts = { at: 0, interval: TARGET, target: TARGET, upload: 0, frame: 0, shot: false };
+  const cause = (): string => "", slot = (i: number, out: Float64Array): void => void ((out[0] = i % 9), (out[1] = 3));
+  burst(e, g, 200, () => 60, cause, slot);
+  Bun.gc(true);
+  const before = process.memoryUsage().heapUsed;
+  burst(e, g, 20_000, () => 60, cause, slot);
+  expect(process.memoryUsage().heapUsed - before).toBeLessThan(200_000);
+  // Each burst starts with a second of frames on time, so it is its own event.
+  expect(e.list.map((x) => x.count)).toEqual([200, 20_000]);
 });

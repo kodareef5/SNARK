@@ -410,7 +410,7 @@ export interface CaptureFiles {
   records: Record<string, Record<string, unknown>>;
 }
 
-interface CapturedEvent { at?: number; kind?: string; size?: number; count?: number; cause?: string }
+interface CapturedEvent { at?: number; kind?: string; size?: number; count?: number; cause?: string; causes?: { slot?: string; count?: number }[] }
 interface CapturedLine { at?: number; source?: string; level?: string; text?: string; count?: number }
 interface CapturedSpans { names?: string[]; parents?: number[]; mean?: { frames?: number; ms?: number[]; start?: number[] } }
 
@@ -435,7 +435,9 @@ export function captureText(folder: string, c: CaptureFiles): string[] {
   for (const e of events) kinds.set(e.kind ?? "?", (kinds.get(e.kind ?? "?") ?? 0) + (e.count ?? 1));
   out.push(`- Lag events: ${events.length === 0 ? "none" : [...kinds].map(([k, n]) => `${n} ${k}`).join(", ")} (${folder}/events.json).`);
   const timed = (k?: string): boolean => k === "hitch" || k === "long frame" || k === "stall";
-  for (const e of events.filter((e) => timed(e.kind)).sort((a, b) => (b.size ?? 0) - (a.size ?? 0)).slice(0, 5)) out.push(`  - ${clockText(e.at ?? 0)} ${e.kind} ${fixed(e.size, 1)} ms${(e.count ?? 1) > 1 ? ` (${e.count} frames)` : ""}: ${e.cause || "?"}`);
+  // A merged event also lists its frames by cause, since its one cause is only its worst frame's.
+  const byCause = (e: CapturedEvent): string => (e.causes?.length ? `; frames by cause: ${e.causes.slice(0, 4).map((c) => `${c.count ?? "?"}× ${c.slot ?? "?"}`).join(", ")}` : "");
+  for (const e of events.filter((e) => timed(e.kind)).sort((a, b) => (b.size ?? 0) - (a.size ?? 0)).slice(0, 5)) out.push(`  - ${clockText(e.at ?? 0)} ${e.kind} ${fixed(e.size, 1)} ms${(e.count ?? 1) > 1 ? ` (${e.count} frames)` : ""}: ${e.cause || "?"}${byCause(e)}`);
   const spans = c.perf?.spans as CapturedSpans | undefined, names = spans?.names ?? [], parents = spans?.parents ?? [], ms = spans?.mean?.ms ?? [], start = spans?.mean?.start ?? [];
   if (names.length > 0) {
     const own = ms.map((v, s) => (start[s]! < 0 ? 0 : v));

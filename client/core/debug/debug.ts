@@ -10,7 +10,7 @@ import { PASSES, type PassCpu } from "../passes.ts";
 import type { FramePacket } from "../render/packet.ts";
 import type { UiFrame, UiImage } from "../ui/nodes.ts";
 import { Draw, KEY_DEBUG } from "./draw.ts";
-import { EV_ASSET, EV_CORRECTION, EV_ERROR, EV_GAP, EV_GOVERNOR, EV_JUMP, EV_TASK, EV_TICK, GAP_MS, LagEvents, Rises, type LagEvent } from "./events.ts";
+import { CAUSE_NONE, CAUSE_OTHER, CAUSE_OUTSIDE, EV_ASSET, EV_CORRECTION, EV_ERROR, EV_GAP, EV_GOVERNOR, EV_JUMP, EV_TASK, EV_TICK, GAP_MS, LagEvents, Rises, type FrameFacts, type LagEvent } from "./events.ts";
 import { LogRing, SOURCE_GAME, SOURCE_PAGE, SOURCE_SERVER } from "./log.ts";
 import { NetLog, bodyClass } from "./net.ts";
 import type { DebugPort, LongFrame, PageLine } from "./port.ts";
@@ -262,7 +262,14 @@ export class DebugBar {
   private watch(nowMs: number): void {
     const app = this.app, s = app.session, st = s.stats, ev = this.events, perf = this.perf;
     const k = perf.row(0), interval = k >= 0 ? perf.cells[k * CELLS + C.interval]! : 0;
-    const made = ev.frame({ at: nowMs, interval, target: perf.target, upload: k >= 0 ? perf.cells[k * CELLS + C.upload]! : 0, frame: this.spans.rows - 2, shot: (this.extra.flags & (FLAG_SHOT | FLAG_AFTER_SHOT)) !== 0 }, this.cause);
+    const facts = this.facts;
+    facts.at = nowMs;
+    facts.interval = interval;
+    facts.target = perf.target;
+    facts.upload = k >= 0 ? perf.cells[k * CELLS + C.upload]! : 0;
+    facts.frame = this.spans.rows - 2;
+    facts.shot = (this.extra.flags & (FLAG_SHOT | FLAG_AFTER_SHOT)) !== 0;
+    const made = ev.frame(facts, this.cause, this.causeSlot);
     if (made) {
       // The frame the long interval followed is the one before this.
       const spans = made.spans ?? (made.spans = new Float32Array(MOST_SLOTS * 2));
@@ -325,10 +332,15 @@ export class DebugBar {
     this.log.add((this.port?.origin ?? 0) + this.app.nowMs, source, level, text);
   }
 
-  /** Names the slot that took most of a frame by itself, and its path: what a lag event says was its cause. */
-  readonly cause = (): string => {
-    const row = this.spans.row(1);
-    if (row < 0) return "";
+  /**
+   * Finds the cause of the frame before the latest, into `found`: the slot that took most ms by itself and those ms, then
+   * the page's ms and the interval. The slot is CAUSE_OUTSIDE where the page's code took under half the interval.
+   */
+  private findCause(): void {
+    const out = this.found, row = this.spans.row(1);
+    out[0] = CAUSE_NONE;
+    out[1] = out[2] = out[3] = 0;
+    if (row < 0) return;
     const f = this.spans.read(row, this.span), names = this.spans.names, parents = this.spans.parents;
     const own = this.selfMs;
     own.fill(0);
@@ -336,13 +348,36 @@ export class DebugBar {
     for (let s = 0; s < names.length; s++) if (!Number.isNaN(f.start[s]!) && parents[s]! >= 0) own[parents[s]!]! -= f.ms[s]!;
     let best = -1;
     for (let s = 0; s < names.length; s++) if (parents[s]! >= 0 && this.spans.lane(s) === LANE_FRAME && (best < 0 || own[s]! > own[best]!)) best = s;
-    if (best < 0) return "";
+    if (best < 0) return;
     const frame = f.ms[LANE_FRAME]!, perf = this.perf, k = perf.row(0), interval = k >= 0 ? perf.cells[k * CELLS + C.interval]! : 0;
     // Most of the time between frames outside the page's own code: the card or the browser held it.
-    if (interval > 0 && frame < interval * 0.5) return `outside the page's code: it took ${ms(frame)} of ${ms(interval)}`;
-    return `${this.pathOf(best)} ${ms(own[best]!)}`;
+    const outside = interval > 0 && frame < interval * 0.5;
+    out[0] = outside ? CAUSE_OUTSIDE : best;
+    out[1] = outside ? interval - frame : own[best]!;
+    out[2] = frame;
+    out[3] = interval;
+  }
+
+  /** A lag event's cause in words: the slot that took most of the frame by itself, with its path. */
+  readonly cause = (): string => {
+    this.findCause();
+    const found = this.found, slot = found[0]!;
+    if (slot === CAUSE_NONE) return "";
+    return slot === CAUSE_OUTSIDE ? `outside the page's code: it took ${ms(found[2]!)} of ${ms(found[3]!)}` : `${this.pathOf(slot)} ${ms(found[1]!)}`;
   };
 
+  /** The same cause as numbers, for an event's count by cause (events.ts CauseSlot). It makes nothing. */
+  readonly causeSlot = (out: Float64Array): void => {
+    this.findCause();
+    out[0] = this.found[0]!;
+    out[1] = this.found[1]!;
+  };
+
+  /** A cause's name: a slot's path, or what a CAUSE_ stands for. */
+  readonly causeName = (cause: number): string => (cause >= 0 ? this.pathOf(cause) : cause === CAUSE_OUTSIDE ? "outside the page's code" : cause === CAUSE_OTHER ? "other causes" : "unknown");
+
+  private readonly found = new Float64Array(4);
+  private readonly facts: FrameFacts = { at: 0, interval: 0, target: 0, upload: 0, frame: 0, shot: false };
   private readonly selfMs = new Float64Array(MOST_SLOTS);
   private readonly netRates = new Float64Array(4);
 

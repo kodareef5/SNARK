@@ -5,7 +5,7 @@ import { REPORT_VERSION, type Report, type ReportShot } from "../../../shared/re
 import type { FramePacket } from "../render/packet.ts";
 import { census } from "./census.ts";
 import type { DebugBar } from "./debug.ts";
-import { EVENT_NAMES, EVENTS_KEPT, EV_TICK, eventWords, type LagEvent } from "./events.ts";
+import { EVENT_NAMES, EVENTS_KEPT, EV_TICK, causesOf, eventWords, type LagEvent } from "./events.ts";
 import { SOURCE_NAMES, ALL_SOURCES, SOURCE_SERVER, type LogLine } from "./log.ts";
 import { aimOf, pageOf, placeOf, settingsOf, skyOf, survivorOf, viewOf } from "./place.ts";
 import type { Picture } from "./port.ts";
@@ -100,6 +100,8 @@ export async function saveCapture(d: DebugBar, words: string, local: boolean, fu
     events: list.filter((e) => e.end >= from && e.at <= head.at && (!local || e.kind !== EV_TICK)).map((e) => ({
       at: Math.round(e.at - from), end: Math.round(Math.min(e.end, head.at) - from), kind: EVENT_NAMES[e.kind], size: Math.round(e.size * 100) / 100, count: e.count, cause: e.cause,
       top: e.spans ? topSlots(d, e.spans) : [],
+      // A merged frame event: its frames by cause, most frames first.
+      ...(e.causes && e.count > 1 ? { causes: causesOf(e).map((c) => ({ slot: d.causeName(c.cause), count: c.count, ms: Math.round(c.ms * 100) / 100, frame: Math.round(c.frame * 100) / 100 })) } : {}),
     })),
   };
   const net = d.net.record(from, from);

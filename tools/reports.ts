@@ -173,7 +173,7 @@ interface Window { from?: number; to?: number }
 /** A record's window in words, or nothing for a record from before windows were kept. */
 const held = (w: Window | undefined): string => (w ? `, ${clockText(w.from ?? 0)} to ${clockText(w.to ?? 0)} of the capture` : "");
 
-interface Events { window?: Window; events?: { at: number; end: number; kind: string; size: number; count: number; cause: string; top?: { slot: string; ms: number }[] }[] }
+interface Events { window?: Window; events?: { at: number; end: number; kind: string; size: number; count: number; cause: string; top?: { slot: string; ms: number }[]; causes?: { slot: string; count: number; ms: number; frame: number }[] }[] }
 interface Log { window?: Window; lines?: { at: number; source: string; level: string; text: string; count: number; tick: number }[] }
 interface Net { seconds?: number; window?: Window; categories?: { name: string; bytes: number[]; messages: number[] }[]; keys?: { out: boolean; name: string; category: string; bytes: number; messages: number }[]; snapshot?: { name: string; bits: number }[]; gaps?: number[] }
 
@@ -188,6 +188,8 @@ export function events(dir: string, id: number): Lines {
   for (const x of list) {
     out.push(`  ${(x.at / 1000).toFixed(1).padStart(6)} s  ${x.kind.padEnd(13)} ${(timed(x.kind) ? ms(x.size) : String(x.size)).padStart(9)}${x.count > 1 ? ` ×${x.count}` : ""}  ${x.cause}`);
     for (const t of x.top ?? []) out.push(`             ${ms(t.ms).padStart(9)}  ${t.slot}`);
+    // A merged event's frames by cause: how many frames, the cause, its worst ms by itself, the longest of those frames.
+    for (const c of x.causes ?? []) out.push(`             ${`${c.count}×`.padStart(9)}  ${c.slot}, at most ${ms(c.ms)} by itself, longest frame ${ms(c.frame)}`);
   }
   return out;
 }

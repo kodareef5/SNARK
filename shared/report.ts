@@ -185,7 +185,14 @@ export const EVENTS_SHAPE: Shape = {
   fields: {
     window: WINDOW,
     events: {
-      list: { fields: { at: N, end: N, kind: WORD, size: N, count: I, cause: { text: 300 }, top: { list: { fields: { slot: { text: 200 }, ms: N } }, most: 8 } } },
+      list: {
+        fields: {
+          at: N, end: N, kind: WORD, size: N, count: I, cause: { text: 300 }, top: { list: { fields: { slot: { text: 200 }, ms: N } }, most: 8 },
+          // A merged frame event's frames by cause: the slot that took most ms by itself in each frame, how many frames had
+          // that cause, the most ms the slot took in one of them, and the longest of those frames in ms.
+          causes: { list: { fields: { slot: { text: 200 }, count: I, ms: N, frame: N } }, most: 8 },
+        },
+      },
       most: 400,
     },
   },
