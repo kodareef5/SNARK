@@ -11,6 +11,7 @@ stays in its area.
 | Area | Holds |
 | --- | --- |
 | `agents` | Players that are programs: the agent and its tools, grunt, the cast |
+| `anim` | Clips and poses: the same bits in every engine, written as code or brought in |
 | `assets` | Packs, textures, the art tool, streaming and what the page stores |
 | `build` | Pieces: placing, joins, support, collapse, doors and boxes, upkeep |
 | `combat` | Weapons, shots, blows, buffs, damage |

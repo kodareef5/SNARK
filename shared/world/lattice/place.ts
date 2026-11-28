@@ -918,7 +918,9 @@ export function validateFree(site: Site, kind: number, at: Pose, ex: number, ey:
   out.pose.z = at.z;
   out.pose.yaw = at.yaw;
   out.pose.tw = 0;
-  if ((x - ex) * (x - ex) + (y - ey) * (y - ey) + (z - ez) * (z - ez) > PLACE_REACH * PLACE_REACH) return refuse(out, RESULT_FAR);
+  // A thing wider than the reach itself (a teleporter's pad) is reached at its edge.
+  const wide = structs.spread[kind]! > BUILD_REACH ? structs.spread[kind]! : 0;
+  if ((x - ex) * (x - ex) + (y - ey) * (y - ey) + (z - ez) * (z - ez) > (PLACE_REACH + wide) * (PLACE_REACH + wide)) return refuse(out, RESULT_FAR);
   if (!structs.forms || structs.forms.cls[kind]! < 0) {
     if (obstructed(structs, site.tables.parts, kind, x, y, z, at.yaw)) return refuse(out, RESULT_OBSTRUCTED, PLACED_STRUCTURE, obstruction.ref);
     return rest(site, kind, at, 0, out);

@@ -46,6 +46,10 @@ export interface DeviceView {
   /** Turns it into another kind in the same place, keeping its record. False where that kind is no device of this module. */
   swap(kind: string): boolean;
   setReady(tick: number): void;
+  /** Gives it the name its owners would; "" for none. */
+  rename(name: string): void;
+  /** Takes it out of the world, as an admin does: its handlers hear "admin". False where it is not standing. */
+  remove(): boolean;
 }
 
 export interface DeviceHandlers {

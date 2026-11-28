@@ -97,6 +97,7 @@ import { SupplyDrops } from "./passes/supply-drops.ts";
 import { TideEyes } from "./passes/tide-eyes.ts";
 import type { Orbs } from "./passes/orb.ts";
 import type { MapEventPass } from "./passes/map-events.ts";
+import type { TeleportPass } from "./passes/teleports.ts";
 import type { MapEventsCode, MapEventsShown } from "../mapevent/shown.ts";
 import type { OrbScreen, writeOrb } from "./orb.ts";
 import type { ScreenPlayer } from "../video/player.ts";
@@ -591,6 +592,8 @@ export class Scene {
   /** The map events told and the tick to draw them at, which the app sets (mapevent/part.ts); null before any. */
   mapEventsShown: MapEventsShown | null = null;
   private eventPass: MapEventPass | null = null;
+  /** The teleports' show (teleport-late.ts), which its code sets once a session is told of one; null before. */
+  teleportPass: TeleportPass | null = null;
   private readonly palette: Uint8Array;
   get cascades(): Cascades {
     return this.casting.cascades;
@@ -1027,6 +1030,7 @@ export class Scene {
       ...this.layers.rows,
       ["ground casters", this.casting.ground],
       ["loose entities", this.looseEntities],
+      ["teleports", { update: (f) => this.teleportPass?.update(f) }],
       ["bodies", { draw: (f) => this.bodies(f.cam, f.remote) }],
       ["air support", this.airSupport],
       ["map events", { update: (f) => this.mapEventPass?.update(f), draw: (f) => this.mapEventPass?.draw(f) }],
@@ -1115,8 +1119,8 @@ export class Scene {
     this.blasts.light(fireLights, cam, this.now);
     if (p.tier.post?.mirage) this.blasts.waver(mirage, cam, this.now);
     fireLights.write(p.frame, p.tier.lit ? p.tier.fires.lights : 0, this.now, lampsOn(p.frame));
-    const beacons = this.supplyDrops.beacons;
-    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + windscreens.count + rotorBlur.count + patrolLights.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0));
+    const beacons = this.supplyDrops.beacons, teleports = this.teleportPass?.cards;
+    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + windscreens.count + rotorBlur.count + patrolLights.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0));
     const particles = p.detailCount;
     // An orb's halo first of the cards, so what is nearer is drawn over it.
     orbCards?.write(p);
@@ -1144,6 +1148,7 @@ export class Scene {
     tireContacts.write(p);
     windscreens.write(p);
     fields?.write(p);
+    teleports?.write(p);
     // The damage numbers' cards, drawn last of all below, over the clouds too.
     const numbers = p.detailCount;
     this.damage.write(p);
@@ -1172,7 +1177,7 @@ export class Scene {
     if (fires.count > 0) this.put.drawDetails(burning, dust - burning, DRAW_BLEND, fires.passes(cam));
     this.put.drawDetails(dust, smoke - dust, DRAW_BLEND, this.dust.passes(cam));
     this.put.drawDetails(smoke, wheelsAndGlass - smoke, DRAW_BLEND, this.blasts.passes(cam));
-    this.put.drawDetails(wheelsAndGlass, numbers - wheelsAndGlass, DRAW_BLEND, tireContacts.passes(cam) | windscreens.passes(cam) | (fields?.count ? fields.passes(cam) : 0));
+    this.put.drawDetails(wheelsAndGlass, numbers - wheelsAndGlass, DRAW_BLEND, tireContacts.passes(cam) | windscreens.passes(cam) | (fields?.count ? fields.passes(cam) : 0) | (teleports?.count ? teleports.passes(cam) : 0));
     this.put.drawDetails(seen, solid, DRAW_CUTOUT, far);
     this.put.drawDetails(seen + solid, p.detailCount - seen - solid, DRAW_BLEND, far);
     veil.numbers = numbers;
@@ -1236,6 +1241,7 @@ export class Scene {
     // Then the shots in the air, and the supply drops' shafts and capsules.
     this.shots?.draw(ch, p, cam, this.shotTick);
     this.supply?.draw(ch, p, cam);
+    this.teleportPass?.flashes(ch, p, cam);
     if (remote) {
       this.vehicleSeats.fill(undefined, 0, remote.count);
       this.seated.fill(0, 0, remote.count);

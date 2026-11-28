@@ -13,10 +13,11 @@ import { RESOURCE_NODES } from "./nodes.ts";
 import { RESOURCES } from "./resources.ts";
 import { STATIONS } from "./stations.ts";
 import { TEK_POWER } from "./tek-power.ts";
+import { TELEPORTER } from "./teleporter.ts";
 import { WEAPONS } from "./weapons.ts";
 
 // The item program's content (planning/reference/items-plan.md), and the weapons program's (weapons-plan.md): one file per
 // category, each owned by one task. A new category adds its file here and nothing else, so tasks built side by side meet
 // only on this list.
 
-export const ITEMS: readonly Def[] = [...CONSUMABLES, ...STATIONS, ...WEAPONS, ...AMMO, ...EXPLOSIVES, ...RESOURCES, ...RESOURCE_NODES, ...GLIDERS, ...BALLS, ...BLOCKOUTS, ...PLASMA, ...LAUNCHER, ...GARMENTS, ...GROOMING, ...TEK_POWER];
+export const ITEMS: readonly Def[] = [...CONSUMABLES, ...STATIONS, ...WEAPONS, ...AMMO, ...EXPLOSIVES, ...RESOURCES, ...RESOURCE_NODES, ...GLIDERS, ...BALLS, ...BLOCKOUTS, ...PLASMA, ...LAUNCHER, ...GARMENTS, ...GROOMING, ...TEK_POWER, ...TELEPORTER];

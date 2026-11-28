@@ -1,6 +1,7 @@
 // Servers of one cluster, two or three in one process with one folder: survivors travel between them with what they carry,
 // and nothing is lost or made twice whichever server stops, is restored from a backup, or is raced (planning/architecture/transfers.md).
 
+import { TRAVEL_SHOW_TICKS } from "../../server/teleport.ts";
 import { afterAll, expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
 import { arrivalOf } from "../../client/core/travel.ts";
@@ -119,9 +120,9 @@ test("a survivor goes from one map to another and back with its level, engrams, 
   const h2 = binv.item.indexOf(id("hatchet"));
   expect([binv.quality[h2], binv.dur[h2]]).toEqual([3, inv.dur[hatchet]!]);
   expect(binv.flags.includes(FLAG_BLUEPRINT)).toBe(true);
-  // The berries spoil on: what was left less the half minute in transit.
+  // The berries spoil on: what was left less the leaving show and the half minute in transit.
   const b2 = binv.item.indexOf(id("berry"));
-  expect(Math.abs(binv.spoilAt[b2]! - b.h.world.tick - (spoilLeft - 30 * TICK_RATE))).toBeLessThanOrEqual(2 * TICK_RATE);
+  expect(Math.abs(binv.spoilAt[b2]! - b.h.world.tick - (spoilLeft - 30 * TICK_RATE - TRAVEL_SHOW_TICKS))).toBeLessThanOrEqual(2 * TICK_RATE);
   const held = b.h.host.records.byPid.get(egg.pid)!;
   expect([held.egg!.carrier, held.egg!.hatchAt, binv.ref![binv.item.indexOf(id("dodo_egg_fertile"))]]).toEqual([egg.pid, eggLeft, egg.pid]);
   // It rose at the first spawn point, as it chose.
@@ -187,7 +188,8 @@ test("the page at an obelisk's terminal lists the other servers on E, leaves for
   const row = app.ui.frame.find(KEY_TRAVEL_BUTTON)!;
   expect([row.text, row.interactive]).toEqual(["Miami (proving:1), 0 of 70", true]);
   app.pointer(0, KEY_TRAVEL_BUTTON, 0, 0, 0);
-  run(600);
+  // The leaving half of the teleport show plays before it goes.
+  run(2100);
   await Promise.resolve();
   run(100);
   expect(went.length).toBe(1);

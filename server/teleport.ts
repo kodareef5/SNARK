@@ -1,0 +1,949 @@
+// Teleports: a group moved at once from one pad to another (server/api/teleport.ts). A module asks for one; the engine
+// proves the far pad clear, holds its chunk awake as a player would, and runs the charge as two deadlines: the lock at
+// T−18, which lists who goes, and the go at T, which proves each unit's place and moves it. Between them only the
+// starter and the sessions told are looked at, once a tick, and with no teleport under way nothing runs at all.
+//
+// Who goes: root bodies (no seat) whose footprint ends and head lie inside the pad's disc with their feet on it, and what
+// rides or is held by them, as one unit. Friendly survivors, sleepers and the knocked out among them, and friendly tames
+// go; strangers, wild creatures, swimmers, ragdolls, the tangled, ghosts, corpses, props and vehicles stay. The starter's
+// unit must fit at the far pad or nothing moves; any other unit that does not fit stays and is named.
+//
+// Clients are told by S_TELEPORT (shared/net/teleport.ts) and draw the show from the tick.
+
+import { TICK_RATE, CHUNK_SIZE, chunkAt } from "../shared/coords.ts";
+import { TAU, detCos, detSin } from "../shared/math/scalar.ts";
+import { EMOTE_NUMBER } from "../shared/anim/emotes.ts";
+import { CUE_LAND, CUE_STARTLE } from "../shared/anim/pose.ts";
+import { BitWriter } from "../shared/net/codec.ts";
+import { S_TELEPORT } from "../shared/net/protocol.ts";
+import { CH_RELIABLE } from "../shared/net/transport.ts";
+import {
+  TP_LOCK_TICKS,
+  TP_LOOK_ARRIVE,
+  TP_LOOK_LEAVE,
+  TP_LOOK_PAD,
+  TP_LOOK_PLAIN,
+  TP_MOST,
+  TP_WHY_ASKED,
+  TP_WHY_BLOCKED,
+  TP_WHY_HURT,
+  TP_WHY_LEFT,
+  TP_WHY_PAD,
+  writeTeleportBegin,
+  writeTeleportCancel,
+  writeTeleportGo,
+  writeTeleportLock,
+  type TeleportEnd,
+} from "../shared/net/teleport.ts";
+import { MF_DOWN, MODE_GHOST, MODE_SWIM, endDepth, headClear, stanceHeight, type MoveParams } from "../shared/sim/character.ts";
+import { F_ALIVE, F_PLAYER, F_PROP } from "../shared/sim/entities.ts";
+import type { DeadlineHeap } from "../shared/sim/schedule.ts";
+import { HIT_STRUCTURE, castWorld, rayHit } from "../shared/world/ray.ts";
+import { Found, type StructureStore } from "../shared/world/structures.ts";
+import type { TeleportBegin, TeleportRules, TeleportsApi } from "./api/teleport.ts";
+import type { Carry } from "./carry.ts";
+import type { Creatures } from "./creatures.ts";
+import type { Devices } from "./devices.ts";
+import type { Emotes } from "./emote.ts";
+import type { Bus } from "./events/bus.ts";
+import { eventIndex } from "./events/catalog.ts";
+import type { Client, GameServer } from "./game.ts";
+import { boxMeetsDisc } from "./keep-clear.ts";
+import { placeFree } from "./place.ts";
+import type { EntityRecord, Records } from "./records.ts";
+import type { Riding } from "./riding.ts";
+import type { ServerWorld } from "./world.ts";
+
+const CHARGE = eventIndex("teleport.charge");
+const GO = eventIndex("teleport.go");
+const CANCEL = eventIndex("teleport.cancel");
+
+/** Ticks the leaving half of the show plays before a survivor goes to another server. */
+export const TRAVEL_SHOW_TICKS = 45;
+/** Metres from either pad within which a session is told of a teleport. */
+export const TELL_RANGE = 600;
+/** Metres round the far pad whose chunks a traveller is sent ahead, nearest first. */
+const AHEAD_RANGE = 128;
+/** Ticks after the go that the far chunk is still held, until the travellers' own sessions hold it. */
+const HOLD_AFTER = 30;
+/** The longest charge a module may ask for: a minute. */
+const MOST_CHARGE = 60 * TICK_RATE;
+/** Feet within this band of a pad's top are on it: a little under, and up to a hop above. */
+const BAND_UNDER = 0.3;
+const BAND_OVER = 1.2;
+/** The far pad is walled in when every one of these ways out, at chest height, meets a non-friendly piece within its radius and this. */
+const WALLED_WAYS = 8;
+const WALLED_PAST = 16;
+const WALLED_UP = 1.2;
+/** Other spots tried on the far pad for a unit whose own is taken. */
+const SPOTS = 8;
+/** A body higher than this above its pad keeps its height at the far pad; one lower stands on it. */
+const FLOOR_SLACK = 0.05;
+/** The radius sent for a look that is one body's. */
+const BODY_LOOK_RADIUS = 2;
+
+const CHARGING = 0;
+const LOCKED = 1;
+const DONE = 2;
+
+/** A pad as a teleport uses it: the middle of its top, its facing, and its clear cylinder. */
+interface Pad {
+  device: number;
+  ref: number;
+  x: number;
+  y: number;
+  z: number;
+  /** Radians. */
+  yaw: number;
+  r: number;
+  h: number;
+  team: number;
+}
+
+/** What goes as one: a root body and what rides it or is held by it. */
+interface Unit {
+  root: number;
+  gen: number;
+  members: number[];
+  /** Survivors of the unit, by pid, for telling and the cut. */
+  pids: number[];
+  went: boolean;
+}
+
+interface Charge {
+  id: number;
+  from: Pad;
+  to: Pad;
+  by: number;
+  at: number;
+  lockAt: number;
+  charge: number;
+  look: number;
+  rules: TeleportRules;
+  deny: Set<number>;
+  state: number;
+  count: number;
+  units: Unit[];
+  /** Every body listed at the lock, ascending: roots and members. */
+  listed: number[];
+  far: number;
+  ahead: Int32Array;
+  told: Set<Client>;
+  name: string;
+}
+
+export interface TeleportContext {
+  readonly world: ServerWorld;
+  readonly game: GameServer;
+  readonly records: Records;
+  readonly devices: Devices;
+  readonly deadlines: DeadlineHeap;
+  readonly bus: Bus;
+  readonly riding: Riding;
+  readonly carry: Carry;
+  readonly creatures: Creatures;
+  readonly emotes: Emotes;
+  /** Whether a body is tangled in a bola or a net. */
+  tangled(rec: EntityRecord): boolean;
+  /** Holds a chunk awake as a player in it would, or lets it go. */
+  hold(chunk: number, on: boolean): void;
+  /** Ticks since a survivor or creature last fought another tribe; Infinity for never. */
+  foughtAgo(pid: number): number;
+  friendly(a: number, b: number): boolean;
+  /** Whether a field bars body `e` from standing at (x, y, z), its feet there, at this tick. */
+  barred(e: number, x: number, y: number, z: number): boolean;
+  /** A tame left behind by one it followed is told to stay where it is. */
+  stay(e: number): void;
+  tell(pid: number, text: string): void;
+  log(line: string): void;
+}
+
+/** What one teleport moved, for the module's go and the tests. */
+export interface TeleportReport {
+  readonly id: number;
+  readonly went: number;
+  /** Names of what stayed, with why. */
+  readonly stayed: string[];
+}
+
+const found = new Found(256);
+
+export class Teleports {
+  readonly ctx: TeleportContext;
+  /** Counters: begun, moved, cancelled, bodies moved. */
+  begun = 0;
+  moved = 0;
+  cancelled = 0;
+  bodies = 0;
+  /** The last teleport's report. */
+  last: TeleportReport = { id: 0, went: 0, stayed: [] };
+  private readonly charges = new Map<number, Charge>();
+  /** Survivors showing the leaving half before they go to another server. */
+  private readonly leaving: { c: Client; id: number; e: number; at: number; from: TeleportEnd; go: () => string }[] = [];
+  /** Survivors on their way, by pid: the chunks round the far pad are sent them ahead. */
+  private readonly travellers = new Map<number, Charge>();
+  private nextId = 1;
+  private readonly lockKind: number;
+  private readonly fireKind: number;
+  private readonly releaseKind: number;
+  private readonly w = new BitWriter(2048);
+  /** Bodies on the far pad at the go that do not go, as x, y, z, radius, top. */
+  private readonly there: number[] = [];
+  /** The chunks ahead of each pad, by its device: a pad does not move. */
+  private readonly aheadKept = new Map<number, Int32Array>();
+
+  constructor(ctx: TeleportContext) {
+    this.ctx = ctx;
+    this.lockKind = ctx.deadlines.kind("teleport.lock", (id) => this.lock(id));
+    this.fireKind = ctx.deadlines.kind("teleport.fire", (id) => this.fire(id));
+    this.releaseKind = ctx.deadlines.kind("teleport.release", (chunk) => ctx.hold(chunk, false));
+    ctx.devices.onGone.on((id) => {
+      for (const t of this.charges.values()) if (t.from.device === id || t.to.device === id) this.stop(t, TP_WHY_PAD, "a pad is gone");
+    });
+  }
+
+  /** How many are under way. */
+  get size(): number {
+    return this.charges.size;
+  }
+
+  /** The API a module is given. */
+  api(module: string): TeleportsApi {
+    return {
+      begin: (t) => this.begin(t, module),
+      cancel: (id, why) => {
+        const t = this.charges.get(id);
+        if (!t) return "there is no such teleport under way";
+        this.stop(t, TP_WHY_ASKED, why);
+        return "";
+      },
+      send: (pid, to) => this.send1(pid, to),
+    };
+  }
+
+  /** Sets one survivor, with what it rides or holds, on a pad at once: the plain look. "" or why not. */
+  send1(pid: number, to: number): string {
+    const { world, records } = this.ctx;
+    const p = this.pad(to);
+    if (!p) return "that pad is not standing";
+    const rec = records.byPid.get(pid);
+    const e = rec ? records.entOf.get(pid) : undefined;
+    if (!rec || e === undefined || rec.dead) return "that survivor has no body here";
+    this.ctx.hold(chunkAt(world.dims, p.x, p.z), true);
+    try {
+      const far = this.farFault(p, rec.team);
+      if (far !== "") return far;
+      const ents = world.ents;
+      const root = this.rootOf(e);
+      const u: Unit = { root, gen: ents.gen[root]!, members: [], pids: [pid], went: true };
+      this.membersOf(u);
+      const from: TeleportEnd = { x: ents.x[root]!, y: ents.y[root]!, z: ents.z[root]!, yaw: (ents.yaw[root]! * TAU) / 65536 };
+      this.farBodies(p);
+      // Its place is the pad's middle, facing as it faces, or one of the spots round it.
+      const spots: number[] = [];
+      if (!this.spot(u, { x: from.x, y: from.y, z: from.z, yaw: p.yaw }, p, spots)) return "the pad has no room";
+      this.move(u, spots[0]!, spots[1]!, spots[2]!, spots[3]!);
+      this.plain(root, from, { x: p.x, y: p.y, z: p.z, yaw: p.yaw });
+      return "";
+    } finally {
+      this.ctx.deadlines.push(world.tick + HOLD_AFTER, this.releaseKind, chunkAt(world.dims, p.x, p.z), 0);
+    }
+  }
+
+  /** Whether a device is either end of a teleport under way. */
+  busy(device: number): boolean {
+    for (const t of this.charges.values()) if (t.from.device === device || t.to.device === device) return true;
+    return false;
+  }
+
+  /** The id of the teleport a survivor is on its way in, or 0. */
+  travelling(pid: number): number {
+    return this.travellers.get(pid)?.id ?? 0;
+  }
+
+  /** Begins one. Its id, or why not. */
+  begin(t: TeleportBegin, module = ""): number | string {
+    const { world, records, devices } = this.ctx;
+    if (t.from === t.to) return "a pad cannot send to itself";
+    const from = this.pad(t.from), to = this.pad(t.to);
+    if (!from || !to) return "that pad is not standing";
+    if (this.busy(t.from) || this.busy(t.to)) return "a pad is busy";
+    const charge = Math.floor(t.chargeTicks);
+    if (!(charge >= 0 && charge <= MOST_CHARGE)) return `a charge is 0 to ${MOST_CHARGE} ticks`;
+    const rec = records.byPid.get(t.by);
+    const e = rec ? records.entOf.get(rec.pid) : undefined;
+    if (!rec || e === undefined || rec.dead) return "you have no body here";
+    if (rec.out) return "you are unconscious";
+    const root = this.rootOf(e);
+    if (!this.onPad(root, from)) return "stand wholly on the pad";
+    const far = this.farFault(to, rec.team);
+    if (far !== "") return far;
+    const count = this.gather(from, null).length;
+    const data = { from: t.from, to: t.to, byPid: t.by, team: rec.team, count, charge, module };
+    const refused = this.ctx.bus.before(CHARGE, data);
+    if (refused !== "") return refused;
+    const id = this.nextId++;
+    const at = world.tick + Math.max(1, charge);
+    const d = devices.byId.get(t.to);
+    const c: Charge = {
+      id, from, to, by: t.by, at, lockAt: Math.max(world.tick + 1, at - TP_LOCK_TICKS), charge, look: t.look === "plain" ? TP_LOOK_PLAIN : TP_LOOK_PAD,
+      rules: t.rules, deny: new Set(t.rules.deny.flatMap((s) => { const k = world.reg.index.get(s); return k === undefined ? [] : [k]; })),
+      state: CHARGING, count, units: [], listed: [], far: chunkAt(world.dims, to.x, to.z), ahead: this.aheadOf(to), told: new Set(), name: d?.name || "a teleporter",
+    };
+    this.charges.set(id, c);
+    this.travellers.set(t.by, c);
+    // The far side wakes now: its nodes load and dormant bodies there settle before anyone arrives.
+    this.ctx.hold(c.far, true);
+    this.ctx.deadlines.push(c.lockAt, this.lockKind, id, 0);
+    this.ctx.deadlines.push(at, this.fireKind, id, 0);
+    this.begun++;
+    this.tellNear(c);
+    return id;
+  }
+
+  /** Each tick while one is under way: stops one whose starter left, and tells the sessions come near. */
+  step(): void {
+    if (this.leaving.length > 0) this.goNow();
+    if (this.charges.size === 0) return;
+    for (const t of this.charges.values()) {
+      if (t.state === DONE) continue;
+      const why = this.starterFault(t);
+      if (why !== 0) {
+        this.stop(t, why, why === TP_WHY_HURT ? "you were hurt" : "you left the pad");
+        continue;
+      }
+      this.tellNear(t);
+    }
+  }
+
+  /** Those whose leaving half has played go now; any that may not is told why. */
+  private goNow(): void {
+    const tick = this.ctx.world.tick;
+    for (let i = 0; i < this.leaving.length; i++) {
+      const l = this.leaving[i]!;
+      if (l.at > tick) continue;
+      this.leaving.splice(i--, 1);
+      const why = l.c.active && !l.c.closed && l.c.ent === l.e ? l.go() : "you are no longer here";
+      if (why === "") continue;
+      this.ctx.tell(l.c.pid, why);
+      const w = this.w;
+      w.reset();
+      w.u8(S_TELEPORT);
+      writeTeleportCancel(w, l.id, TP_WHY_BLOCKED);
+      const bytes = w.bytes();
+      for (const c of this.ctx.game.clients) if (c?.active && !c.closed && this.near(c, l.from, l.from)) c.conn.send(CH_RELIABLE, bytes);
+    }
+  }
+
+  /** Chunks a session is sent ahead of its body: those round the far pad while it is on its way. */
+  ahead(c: Client): { readonly chunks: Int32Array; readonly count: number } | null {
+    if (this.travellers.size === 0) return null;
+    const t = this.travellers.get(c.pid);
+    return t ? { chunks: t.ahead, count: t.ahead.length } : null;
+  }
+
+  /** An admin's move, already made: tells the sessions near either end, which draw only the cut. */
+  plain(e: number, from: TeleportEnd, to: TeleportEnd): void {
+    this.single(e, TP_LOOK_PLAIN, from, to);
+  }
+
+  /**
+   * A survivor about to leave for another server from where it stands: the leaving half of the show plays for `ticks`,
+   * then `go` runs, which answers "" once it has gone or why not. Not gone, the show is called off and the survivor told.
+   */
+  leave(c: Client, ticks: number, go: () => string): void {
+    const ents = this.ctx.world.ents, e = c.ent;
+    if (e < 0) return;
+    const at: TeleportEnd = { x: ents.x[e]!, y: ents.y[e]!, z: ents.z[e]!, yaw: (ents.yaw[e]! * TAU) / 65536 };
+    const id = this.single(e, TP_LOOK_LEAVE, at, at, ticks);
+    this.leaving.push({ c, id, e, at: this.ctx.world.tick + ticks, from: at, go });
+  }
+
+  /** A survivor come from another server: the arriving half of the show, where it stands. */
+  arrive(e: number): void {
+    const ents = this.ctx.world.ents;
+    const at: TeleportEnd = { x: ents.x[e]!, y: ents.y[e]!, z: ents.z[e]!, yaw: (ents.yaw[e]! * TAU) / 65536 };
+    this.single(e, TP_LOOK_ARRIVE, at, at);
+  }
+
+  // --- The two deadlines -------------------------------------------------------------------------------------------
+
+  private lock(id: number): void {
+    const t = this.charges.get(id);
+    if (!t || t.state !== CHARGING) return;
+    if (!this.standing(t)) return this.stop(t, TP_WHY_PAD, "a pad is gone");
+    const why = this.starterFault(t);
+    if (why !== 0) return this.stop(t, why, "you left the pad");
+    t.units = this.gather(t.from, t);
+    const listed = t.listed;
+    for (const u of t.units) {
+      listed.push(u.root, ...u.members);
+      for (const pid of u.pids) this.travellers.set(pid, t);
+    }
+    listed.sort((a, b) => a - b);
+    t.state = LOCKED;
+    this.brace(t);
+    this.send(t, (w) => writeTeleportLock(w, t.id, listed));
+  }
+
+  private fire(id: number): void {
+    const t = this.charges.get(id);
+    if (!t || t.state !== LOCKED) return;
+    const { world, records } = this.ctx;
+    if (!this.standing(t)) return this.stop(t, TP_WHY_PAD, "a pad is gone");
+    const why = this.starterFault(t);
+    if (why !== 0) return this.stop(t, why, why === TP_WHY_HURT ? "you were hurt" : "you left the pad");
+    const ents = world.ents;
+    const starter = records.entOf.get(t.by)!;
+    const mine = this.rootOf(starter);
+    const stayed: string[] = [];
+    // Each unit is judged where it stands now: one that walked off, died or was hurt since the lock stays.
+    for (const u of t.units) {
+      u.went = false;
+      if (ents.gen[u.root] !== u.gen || !this.may(u.root, t) || !this.onPad(u.root, t.from) || u.members.some((m) => ents.seat[m]! - 1 !== this.carrierOf(m, u))) {
+        if (u.root !== mine) stayed.push(`${this.nameOf(u.root)} (not on the pad)`);
+        continue;
+      }
+      if (u.root !== mine && this.hurt(u, t)) {
+        stayed.push(`${this.nameOf(u.root)} (in a fight)`);
+        continue;
+      }
+      u.went = true;
+    }
+    const me = t.units.find((u) => u.root === mine);
+    if (!me || !me.went) return this.stop(t, TP_WHY_LEFT, "you left the pad");
+    // Places are proved for every unit before anyone moves: the starter's first, then the rest.
+    this.farBodies(t.to);
+    const spots: number[] = [];
+    const order = [me, ...t.units.filter((u) => u !== me)];
+    for (const u of order) {
+      if (!u.went) continue;
+      if (this.spot(u, t.from, t.to, spots)) continue;
+      u.went = false;
+      if (u === me) return this.stop(t, TP_WHY_BLOCKED, "the far pad has no room for you");
+      stayed.push(`${this.nameOf(u.root)} (no room there)`);
+    }
+    let k = 0, moved = 0;
+    for (const u of order) {
+      if (!u.went) continue;
+      moved += this.move(u, spots[k * 5]!, spots[k * 5 + 1]!, spots[k * 5 + 2]!, spots[k * 5 + 3]!);
+      k++;
+    }
+    for (const u of t.units) if (!u.went) for (const pid of u.pids) this.travellers.delete(pid);
+    this.leftBehind(t);
+    this.land(t);
+    const gone = new Set<number>();
+    for (const u of t.units) if (u.went) for (const e of [u.root, ...u.members]) gone.add(e);
+    const went = t.listed.map((e) => gone.has(e));
+    this.send(t, (w) => writeTeleportGo(w, t.id, went));
+    this.finish(t);
+    this.moved++;
+    this.bodies += moved;
+    this.last = { id: t.id, went: moved, stayed };
+    this.ctx.bus.after(GO, { id: t.id, from: t.from.device, to: t.to.device, byPid: t.by, went: moved, stayed: stayed.length, names: stayed.join(", ") });
+  }
+
+  // --- Within --------------------------------------------------------------------------------------------------------
+
+  /** A pad as it stands, or null for a device that is no pad or not standing. */
+  private pad(id: number): Pad | null {
+    const { world, devices } = this.ctx;
+    const d = devices.byId.get(id);
+    if (!d || d.ref < 0) return null;
+    const clear = world.reg.device[d.k]?.clear;
+    if (!clear) return null;
+    return { device: id, ref: d.ref, x: d.x, y: d.y + world.structs.top[d.k]!, z: d.z, yaw: (d.yaw * TAU) / 65536, r: clear.radius, h: clear.height, team: d.team };
+  }
+
+  /** Both pads still stand where they stood. */
+  private standing(t: Charge): boolean {
+    const a = this.ctx.devices.byId.get(t.from.device), b = this.ctx.devices.byId.get(t.to.device);
+    return !!a && !!b && a.ref === t.from.ref && b.ref === t.to.ref;
+  }
+
+  /** Why the starter can no longer go: 0 for none, else a TP_WHY_. */
+  private starterFault(t: Charge): number {
+    const { records } = this.ctx;
+    const rec = records.byPid.get(t.by);
+    const e = rec ? records.entOf.get(rec.pid) : undefined;
+    if (!rec || e === undefined || rec.dead || rec.out) return TP_WHY_LEFT;
+    if (this.ctx.foughtAgo(t.by) < this.ctx.world.tick - this.startOf(t)) return TP_WHY_HURT;
+    return this.onPad(this.rootOf(e), t.from) ? 0 : TP_WHY_LEFT;
+  }
+
+  private startOf(t: Charge): number {
+    return t.at - Math.max(1, t.charge);
+  }
+
+  /** Whether a unit other than the starter's was in a fight since the charge began. */
+  private hurt(u: Unit, t: Charge): boolean {
+    const since = this.ctx.world.tick - this.startOf(t);
+    const ents = this.ctx.world.ents;
+    if (this.ctx.foughtAgo(ents.pid[u.root]!) < since) return true;
+    return u.members.some((m) => this.ctx.foughtAgo(ents.pid[m]!) < since);
+  }
+
+  /** What the far pad's cylinder or its ways out hold that no body may arrive into. "" for none. */
+  private farFault(to: Pad, team: number): string {
+    const world = this.ctx.world;
+    if (this.inCylinder(world.structs, to, to.ref)) return "something is built on the far pad";
+    if (world.nodes && this.inCylinder(world.nodes, to, -1)) return "something grows on the far pad";
+    if (world.unloaded?.meets(to.x, to.y + 0.05, to.z, Math.min(to.r, to.h / 2), to.h - 0.05)) return "something grows on the far pad";
+    if (this.walledIn(to, team)) return "the far pad is walled in";
+    return "";
+  }
+
+  /** Whether a piece of `store` other than `self` reaches into a pad's cylinder above its top. */
+  private inCylinder(store: StructureStore, p: Pad, self: number): boolean {
+    const reg = this.ctx.world.reg;
+    const n = store.query(p.x - p.r, p.z - p.r, p.x + p.r, p.z + p.r, found, p.y + 0.02, p.y + p.h);
+    for (let i = 0; i < n; i++) {
+      const ref = found.refs[i]!;
+      if (ref === self) continue;
+      const t = store.chunks[Math.floor(ref / 65536)]!, s = ref & 0xffff, k = t.kind[s]!;
+      if (boxMeetsDisc(t.x[s]!, t.z[s]!, (t.yaw[s]! * TAU) / 65536, reg.halfX[k]!, reg.halfZ[k]!, p.x, p.z, p.r)) return true;
+    }
+    return false;
+  }
+
+  /** Whether every way out of the far pad meets a piece of a tribe not friendly to `team`. */
+  private walledIn(p: Pad, team: number): boolean {
+    const world = this.ctx.world;
+    for (let k = 0; k < WALLED_WAYS; k++) {
+      const a = (k / WALLED_WAYS) * TAU;
+      if (castWorld(world, p.x, p.y + WALLED_UP, p.z, detSin(a), 0, detCos(a), p.r + WALLED_PAST) !== HIT_STRUCTURE) return false;
+      const owner = world.structs.chunks[Math.floor(rayHit.ref / 65536)]!.owner[rayHit.ref & 0xffff]!;
+      if (owner === 0 || this.ctx.friendly(owner, team)) return false;
+    }
+    return true;
+  }
+
+  /** The chunks round a pad within AHEAD_RANGE, nearest first. */
+  private aheadOf(p: Pad): Int32Array {
+    const kept = this.aheadKept.get(p.device);
+    if (kept) return kept;
+    const dims = this.ctx.world.dims;
+    const out: [number, number][] = [];
+    const reach = Math.ceil(AHEAD_RANGE / CHUNK_SIZE);
+    const cx = Math.floor(p.x / CHUNK_SIZE), cz = Math.floor(p.z / CHUNK_SIZE);
+    for (let z = Math.max(0, cz - reach); z <= Math.min(dims.chunksZ - 1, cz + reach); z++) {
+      for (let x = Math.max(0, cx - reach); x <= Math.min(dims.chunksX - 1, cx + reach); x++) {
+        const d = Math.hypot((x + 0.5) * CHUNK_SIZE - p.x, (z + 0.5) * CHUNK_SIZE - p.z);
+        if (d <= AHEAD_RANGE + CHUNK_SIZE * 0.71) out.push([z * dims.chunksX + x, d]);
+      }
+    }
+    out.sort((a, b) => a[1] - b[1]);
+    const list = Int32Array.from(out.map((o) => o[0]));
+    if (this.aheadKept.size > 256) this.aheadKept.clear();
+    this.aheadKept.set(p.device, list);
+    return list;
+  }
+
+  /** The body at the root of what `e` rides or is held by. */
+  private rootOf(e: number): number {
+    const ents = this.ctx.world.ents;
+    for (let n = 0; n < 4 && ents.seat[e]! !== 0; n++) e = ents.seat[e]! - 1;
+    return e;
+  }
+
+  /** Fills a unit's members: what rides or is held by its root, from the chunks round it. */
+  private membersOf(u: Unit): void {
+    const { world } = this.ctx;
+    const ents = world.ents, dims = world.dims, c = ents.chunk[u.root]!;
+    const cx = c % dims.chunksX, cz = Math.floor(c / dims.chunksX);
+    for (let z = Math.max(0, cz - 1); z <= Math.min(dims.chunksZ - 1, cz + 1); z++) {
+      for (let x = Math.max(0, cx - 1); x <= Math.min(dims.chunksX - 1, cx + 1); x++) {
+        for (let m = ents.chunkHead[z * dims.chunksX + x]!; m >= 0; m = ents.next[m]!) if (m !== u.root && ents.seat[m] !== 0 && this.rootOf(m) === u.root) u.members.push(m);
+      }
+    }
+  }
+
+  /** The body a member of a unit sits on or is held by, as the unit was listed. */
+  private carrierOf(m: number, u: Unit): number {
+    const ents = this.ctx.world.ents;
+    const c = ents.seat[m]! - 1;
+    return c === u.root || u.members.includes(c) ? c : -2;
+  }
+
+  /** Whether a root body's footprint ends and head lie inside the pad's disc, its feet on the pad. */
+  private onPad(e: number, p: Pad): boolean {
+    const ents = this.ctx.world.ents;
+    if ((ents.flags[e]! & F_ALIVE) === 0) return false;
+    const y = ents.y[e]!;
+    if (y < p.y - BAND_UNDER || y > p.y + BAND_OVER) return false;
+    return this.within(ents.kind[e]!, ents.x[e]!, ents.z[e]!, ents.yaw[e]!, p);
+  }
+
+  /** Whether a body of `kind` at (x, z) facing `yaw` (65536ths) has its footprint ends, middle and head inside a pad's disc. */
+  private within(kind: number, x: number, z: number, yaw: number, p: Pad): boolean {
+    const reg = this.ctx.world.reg;
+    const mp = reg.move[kind];
+    const a = (yaw * TAU) / 65536;
+    const fx = detSin(a), fz = detCos(a);
+    if (!mp) return inDisc(x, z, reg.bodyRadius[kind]!, p);
+    const r = reg.footRadius[kind]! > 0 ? reg.footRadius[kind]! : mp.radius;
+    let s0 = reg.footBack[kind]! + r, s1 = reg.footFront[kind]! - r;
+    if (s0 > s1) s0 = s1 = (s0 + s1) / 2;
+    if (!inDisc(x + fx * s0, z + fz * s0, r, p) || !inDisc(x + fx * s1, z + fz * s1, r, p) || !inDisc(x, z, mp.radius, p)) return false;
+    if (mp.headRadius !== undefined && !inDisc(x + fx * mp.headAhead!, z + fz * mp.headAhead!, mp.headRadius, p)) return false;
+    return true;
+  }
+
+  /** Whether a body may go by what it is, its state, its tribe and the rules. */
+  private may(e: number, t: Charge): boolean {
+    const { world, records } = this.ctx;
+    const ents = world.ents, reg = world.reg;
+    const f = ents.flags[e]!;
+    if ((f & (F_ALIVE | F_PROP)) !== F_ALIVE) return false;
+    const kind = ents.kind[e]!;
+    if (reg.vehicle[kind] || t.deny.has(kind)) return false;
+    if (ents.mode[e] === MODE_GHOST || ents.mode[e] === MODE_SWIM || (ents.mflags[e]! & MF_DOWN) !== 0) return false;
+    const rec = records.byPid.get(ents.pid[e]!);
+    if (!rec || rec.dead || this.ctx.tangled(rec)) return false;
+    const starter = records.byPid.get(t.by);
+    const team = starter?.team ?? 0;
+    if (rec.pid === t.by) return true;
+    if (rec.team === 0) return (f & F_PLAYER) === 0 && t.rules.wild;
+    if (this.ctx.friendly(rec.team, team)) return true;
+    return !t.rules.friendlyOnly;
+  }
+
+  /** The units on a pad that may go, at most `most` bodies; with `t` null, only counted. */
+  private gather(p: Pad, t: Charge | null): Unit[] {
+    const { world } = this.ctx;
+    const ents = world.ents, dims = world.dims;
+    const out: Unit[] = [];
+    const reach = p.r + 8;
+    const cx0 = Math.max(0, Math.floor((p.x - reach) / CHUNK_SIZE)), cx1 = Math.min(dims.chunksX - 1, Math.floor((p.x + reach) / CHUNK_SIZE));
+    const cz0 = Math.max(0, Math.floor((p.z - reach) / CHUNK_SIZE)), cz1 = Math.min(dims.chunksZ - 1, Math.floor((p.z + reach) / CHUNK_SIZE));
+    const seated: number[] = [];
+    for (let cz = cz0; cz <= cz1; cz++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        for (let e = ents.chunkHead[cz * dims.chunksX + cx]!; e >= 0; e = ents.next[e]!) {
+          if (ents.seat[e] !== 0) {
+            seated.push(e);
+            continue;
+          }
+          if (!this.onPad(e, p) || (t && !this.may(e, t))) continue;
+          out.push({ root: e, gen: ents.gen[e]!, members: [], pids: [], went: false });
+        }
+      }
+    }
+    if (!t) return out;
+    // Riders and what is held join their root; a unit with a rider that may not go stays whole.
+    const byRoot = new Map(out.map((u) => [u.root, u]));
+    const bad = new Set<Unit>();
+    for (const m of seated) {
+      const u = byRoot.get(this.rootOf(m));
+      if (!u) continue;
+      u.members.push(m);
+      // What is in arms goes with its carrier, wild or not.
+      if (!this.may(m, t) && !this.ctx.carry.held(m)) bad.add(u);
+    }
+    const kept: Unit[] = [];
+    let bodies = 0;
+    const most = Math.min(TP_MOST, Math.max(1, Math.floor(t.rules.most)));
+    const starter = this.ctx.records.entOf.get(t.by);
+    const mine = starter === undefined ? -1 : this.rootOf(starter);
+    // The starter's unit first, then the nearest the middle.
+    out.sort((a, b) => (a.root === mine ? -1 : b.root === mine ? 1 : this.dist(a.root, p) - this.dist(b.root, p)));
+    for (const u of out) {
+      if (bad.has(u)) continue;
+      const size = 1 + u.members.length;
+      if (bodies + size > most && u.root !== mine) continue;
+      bodies += size;
+      u.members.sort((a, b) => a - b);
+      for (const e of [u.root, ...u.members]) if ((ents.flags[e]! & F_PLAYER) !== 0) u.pids.push(ents.pid[e]!);
+      kept.push(u);
+    }
+    return kept;
+  }
+
+  private dist(e: number, p: Pad): number {
+    const ents = this.ctx.world.ents;
+    return Math.hypot(ents.x[e]! - p.x, ents.z[e]! - p.z);
+  }
+
+  /** The bodies on the far pad that are not on their way, to keep arrivals out of. */
+  private farBodies(p: Pad): void {
+    const { world } = this.ctx;
+    const ents = world.ents, reg = world.reg, dims = world.dims;
+    const there = this.there;
+    there.length = 0;
+    const reach = p.r + 8;
+    for (let cz = Math.max(0, Math.floor((p.z - reach) / CHUNK_SIZE)); cz <= Math.min(dims.chunksZ - 1, Math.floor((p.z + reach) / CHUNK_SIZE)); cz++) {
+      for (let cx = Math.max(0, Math.floor((p.x - reach) / CHUNK_SIZE)); cx <= Math.min(dims.chunksX - 1, Math.floor((p.x + reach) / CHUNK_SIZE)); cx++) {
+        for (let e = ents.chunkHead[cz * dims.chunksX + cx]!; e >= 0; e = ents.next[e]!) {
+          if ((ents.flags[e]! & F_ALIVE) === 0 || ents.seat[e] !== 0) continue;
+          const mp = reg.move[ents.kind[e]!];
+          const r = mp ? mp.radius : reg.bodyRadius[ents.kind[e]!]!;
+          if (Math.hypot(ents.x[e]! - p.x, ents.z[e]! - p.z) > p.r + r + 4) continue;
+          there.push(ents.x[e]!, ents.y[e]!, ents.z[e]!, this.reachOf(e), ents.y[e]! + (mp ? mp.height : reg.bodyHeight[ents.kind[e]!]!));
+        }
+      }
+    }
+  }
+
+  /** How far a body reaches sideways from its middle: its footprint's ends and head included. */
+  private reachOf(e: number): number {
+    const reg = this.ctx.world.reg, kind = this.ctx.world.ents.kind[e]!;
+    const mp = reg.move[kind];
+    if (!mp) return reg.bodyRadius[kind]!;
+    const r = reg.footRadius[kind]! > 0 ? reg.footRadius[kind]! : mp.radius;
+    let most = Math.max(mp.radius, Math.abs(reg.footBack[kind]!), Math.abs(reg.footFront[kind]!), r);
+    if (mp.headRadius !== undefined) most = Math.max(most, Math.abs(mp.headAhead!) + mp.headRadius);
+    return most;
+  }
+
+  /**
+   * Finds a unit's place on the far pad: where it stands on this pad, turned with the pads, else one of SPOTS others. It
+   * must be free for its capsule, head and footprint ends, and clear of bodies there and of the units placed before it.
+   * Appends x, y, z, yaw (65536ths) and its reach to `spots`. False where there is none.
+   */
+  private spot(u: Unit, from: TeleportEnd, to: Pad, spots: number[]): boolean {
+    const { world } = this.ctx;
+    const ents = world.ents;
+    const e = u.root;
+    const turn = to.yaw - from.yaw;
+    const c = detCos(turn), s = detSin(turn);
+    const dx = ents.x[e]! - from.x, dz = ents.z[e]! - from.z;
+    const lift = ents.y[e]! - from.y;
+    // A body's +Z is (sin yaw, cos yaw): an offset turns by the same rotation as its facing.
+    const ox = dx * c + dz * s, oz = -dx * s + dz * c;
+    const yaw = (ents.yaw[e]! + Math.round((turn / TAU) * 65536)) & 0xffff;
+    const reach = this.reachOf(e);
+    const tries = SPOTS + 1;
+    for (let k = 0; k < tries; k++) {
+      let x = to.x + ox, z = to.z + oz;
+      if (k > 0) {
+        // Round the middle, on two rings, away from where it would have stood.
+        const ring = k <= 4 ? 0.35 : 0.7;
+        const a = Math.atan2(ox, oz) + ((k - 1) % 4) * (TAU / 4) + (k > 4 ? TAU / 8 : 0) + TAU / 8;
+        const d = Math.max(0, (to.r - reach - 0.3) * ring);
+        x = to.x + detSin(a) * d;
+        z = to.z + detCos(a) * d;
+      }
+      const y = to.y + (lift > FLOOR_SLACK ? lift : 0);
+      if (this.fits(e, x, y, z, yaw, reach, to, spots)) {
+        spots.push(x, y, z, yaw, reach);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private fits(e: number, x: number, y: number, z: number, yaw: number, reach: number, p: Pad, spots: number[]): boolean {
+    const { world } = this.ctx;
+    const ents = world.ents, reg = world.reg, kind = ents.kind[e]!;
+    const mp: MoveParams | null = reg.move[kind] ?? null;
+    const r = mp ? mp.radius : reg.bodyRadius[kind]!;
+    const h = mp ? stanceHeight(mp, ents.stance[e]!) : reg.bodyHeight[kind]!;
+    if (!this.within(kind, x, z, yaw, p)) return false;
+    // Bodies first, the cheapest: those there, then those placed before it in this go.
+    const there = this.there;
+    for (let i = 0; i < there.length; i += 5) {
+      if (y + h <= there[i + 1]! || there[i + 4]! <= y) continue;
+      const dx = there[i]! - x, dz = there[i + 2]! - z, d = there[i + 3]! + reach;
+      if (dx * dx + dz * dz < d * d) return false;
+    }
+    for (let i = 0; i < spots.length; i += 5) {
+      const dx = spots[i]! - x, dz = spots[i + 2]! - z, d = reach + spots[i + 4]!;
+      if (dx * dx + dz * dz < d * d) return false;
+    }
+    if (!placeFree(world, x, y, z, r, h) || this.ctx.barred(e, x, y, z)) return false;
+    if (mp && mp.headRadius !== undefined && !headClear(world, mp, x, y, z, yaw)) return false;
+    return !(mp && mp.endRadius !== undefined && (endDepth(world, mp, x, y, z, yaw, true) > 0 || endDepth(world, mp, x, y, z, yaw, false) > 0));
+  }
+
+  /** Moves a unit to its place. The bodies moved. */
+  private move(u: Unit, x: number, y: number, z: number, yaw: number): number {
+    const { world, riding, carry, creatures } = this.ctx;
+    const ents = world.ents;
+    const e = u.root;
+    const turn = (yaw - ents.yaw[e]! + 65536) & 0xffff;
+    ents.setPosition(e, x, y, z);
+    ents.yaw[e] = yaw;
+    ents.vx[e] = ents.vy[e] = ents.vz[e] = 0;
+    world.history.discontinuity(e);
+    if ((ents.flags[e]! & F_PLAYER) === 0) creatures.relocated(e);
+    // Riders are pinned to their mount, and what is in arms to its carrier's.
+    riding.syncAfterContact(e);
+    for (const m of u.members) {
+      const held = carry.moved(ents.seat[m]! - 1);
+      if (held >= 0) creatures.relocated(held);
+    }
+    carry.moved(e);
+    for (const m of u.members) {
+      if (ents.seat[m] !== 0 && ents.seat[m]! - 1 !== e && !carry.held(m)) {
+        // A rider of a rider is set with what it sits on.
+        ents.yaw[m] = (ents.yaw[m]! + turn) & 0xffff;
+      }
+      ents.vx[m] = ents.vy[m] = ents.vz[m] = 0;
+      world.history.discontinuity(m);
+    }
+    return 1 + u.members.length;
+  }
+
+  /** Tames that followed a survivor who went and are left behind are told to stay. */
+  private leftBehind(t: Charge): void {
+    const { world, records } = this.ctx;
+    const ents = world.ents, dims = world.dims, p = t.from;
+    const gone = new Set<number>();
+    for (const u of t.units) if (u.went) for (const pid of u.pids) gone.add(pid);
+    if (gone.size === 0) return;
+    // Followers keep close: those within a chunk's half of the pad.
+    const reach = p.r + 32;
+    for (let cz = Math.max(0, Math.floor((p.z - reach) / CHUNK_SIZE)); cz <= Math.min(dims.chunksZ - 1, Math.floor((p.z + reach) / CHUNK_SIZE)); cz++) {
+      for (let cx = Math.max(0, Math.floor((p.x - reach) / CHUNK_SIZE)); cx <= Math.min(dims.chunksX - 1, Math.floor((p.x + reach) / CHUNK_SIZE)); cx++) {
+        for (let e = ents.chunkHead[cz * dims.chunksX + cx]!; e >= 0; e = ents.next[e]!) {
+          if ((ents.flags[e]! & F_PLAYER) !== 0) continue;
+          const rec = records.byPid.get(ents.pid[e]!);
+          if (rec && rec.follow !== 0 && gone.has(rec.follow) && !t.units.some((u) => u.went && (u.root === e || u.members.includes(e)))) this.ctx.stay(e);
+        }
+      }
+    }
+  }
+
+  /** At the lock: survivors brace and a third of the creatures startle, each by a seed of its own. */
+  private brace(t: Charge): void {
+    if (t.look !== TP_LOOK_PAD) return;
+    const { world, emotes, creatures } = this.ctx;
+    const ents = world.ents;
+    for (const e of t.listed) {
+      const seed = mix(ents.pid[e]!, t.id);
+      if ((ents.flags[e]! & F_PLAYER) !== 0) {
+        const n = EMOTE_NUMBER.get(`teleport_out_${seed % 3}`);
+        if (n !== undefined && emotes.playingOf(e) === 0) emotes.cue(e, n);
+      } else if (seed % 3 === 0) creatures.cue(e, CUE_STARTLE, false, (seed >>> 4) % 6);
+    }
+  }
+
+  /** At the go: survivors that went steady themselves and creatures land, staggered. */
+  private land(t: Charge): void {
+    if (t.look !== TP_LOOK_PAD) return;
+    const { world, emotes, creatures } = this.ctx;
+    const ents = world.ents;
+    for (const u of t.units) {
+      if (!u.went) continue;
+      for (const e of [u.root, ...u.members]) {
+        const seed = mix(ents.pid[e]!, t.id + 7);
+        if ((ents.flags[e]! & F_PLAYER) !== 0) {
+          const playing = emotes.playingOf(e);
+          if (playing !== 0 && isBrace(playing)) emotes.stop(e);
+          const n = EMOTE_NUMBER.get(`teleport_in_${seed % 3}`);
+          if (n !== undefined && emotes.playingOf(e) === 0) emotes.cue(e, n);
+        } else if (ents.seat[e] === 0) creatures.cue(e, CUE_LAND, false, (seed >>> 4) % 6);
+      }
+    }
+  }
+
+  /** Stops one under way, tells the sessions told, and lets its far chunk go. */
+  private stop(t: Charge, why: number, line: string): void {
+    if (t.state === DONE) return;
+    this.send(t, (w) => writeTeleportCancel(w, t.id, why));
+    if (why !== TP_WHY_ASKED && line !== "") this.ctx.tell(t.by, `The teleport stopped: ${line}.`);
+    this.finish(t);
+    this.cancelled++;
+    this.ctx.bus.after(CANCEL, { id: t.id, from: t.from.device, to: t.to.device, byPid: t.by, why: WHY_WORDS[why] ?? "asked", text: line });
+  }
+
+  private finish(t: Charge): void {
+    t.state = DONE;
+    this.charges.delete(t.id);
+    for (const [pid, c] of this.travellers) if (c === t) this.travellers.delete(pid);
+    this.ctx.deadlines.push(this.ctx.world.tick + HOLD_AFTER, this.releaseKind, t.far, 0);
+  }
+
+  /** Tells the sessions near either pad that have not been told: the begin, and the lock once there is one. */
+  private tellNear(t: Charge): void {
+    let begin: Uint8Array | null = null, lock: Uint8Array | null = null;
+    for (const c of this.ctx.game.clients) {
+      if (!c?.active || c.closed || t.told.has(c) || !this.near(c, t.from, t.to)) continue;
+      t.told.add(c);
+      begin ??= this.bytes((w) => writeTeleportBegin(w, t.id, t.look, t.at, t.charge, t.count, t.look === TP_LOOK_PAD ? t.from.r : BODY_LOOK_RADIUS, t.from, t.to, t.name));
+      c.conn.send(CH_RELIABLE, begin);
+      if (t.state !== LOCKED) continue;
+      lock ??= this.bytes((w) => writeTeleportLock(w, t.id, t.listed));
+      c.conn.send(CH_RELIABLE, lock);
+    }
+  }
+
+  /** One message's bytes, kind first, kept for sending to many. */
+  private bytes(write: (w: BitWriter) => void): Uint8Array {
+    const w = this.w;
+    w.reset();
+    w.u8(S_TELEPORT);
+    write(w);
+    return w.bytes().slice();
+  }
+
+  /** Sends a message to every session told of a teleport, and to those come near since. */
+  private send(t: Charge, write: (w: BitWriter) => void): void {
+    this.tellNear(t);
+    const w = this.w;
+    w.reset();
+    w.u8(S_TELEPORT);
+    write(w);
+    const bytes = w.bytes();
+    for (const c of t.told) if (c.active && !c.closed) c.conn.send(CH_RELIABLE, bytes);
+  }
+
+  private near(c: Client, a: TeleportEnd, b: TeleportEnd): boolean {
+    const ents = this.ctx.world.ents;
+    const x = c.ent >= 0 ? ents.x[c.ent]! : c.body.x, z = c.ent >= 0 ? ents.z[c.ent]! : c.body.z;
+    return Math.hypot(x - a.x, z - a.z) <= TELL_RANGE || Math.hypot(x - b.x, z - b.z) <= TELL_RANGE;
+  }
+
+  /** A move of one body already made, told as one teleport with its begin, lock and go at once. */
+  private single(e: number, look: number, from: TeleportEnd, to: TeleportEnd, ticks = 0): number {
+    const world = this.ctx.world;
+    const id = this.nextId++;
+    const at = world.tick + ticks;
+    const w = this.w;
+    for (const c of this.ctx.game.clients) {
+      if (!c?.active || c.closed || !this.near(c, from, to)) continue;
+      writeTeleportBegin(this.ctx.game.begin(S_TELEPORT), id, look, at, ticks, 1, BODY_LOOK_RADIUS, from, to, "");
+      this.ctx.game.endOwn(c);
+      w.reset();
+      w.u8(S_TELEPORT);
+      writeTeleportLock(w, id, [e]);
+      c.conn.send(CH_RELIABLE, w.bytes());
+      if (look === TP_LOOK_LEAVE) continue;
+      w.reset();
+      w.u8(S_TELEPORT);
+      writeTeleportGo(w, id, [true]);
+      c.conn.send(CH_RELIABLE, w.bytes());
+    }
+    return id;
+  }
+
+  private nameOf(e: number): string {
+    const { world, records } = this.ctx;
+    const rec = records.byPid.get(world.ents.pid[e]!);
+    if (rec?.name) return rec.name;
+    const def = world.reg.defs[world.ents.kind[e]!];
+    return def && "label" in def && typeof def.label === "string" ? def.label : (world.reg.ids[world.ents.kind[e]!] ?? "a body").replace(/^core:/, "");
+  }
+}
+
+const WHY_WORDS = ["asked", "pad", "left", "hurt", "blocked"];
+
+/** Whether a circle at (x, z) of radius r lies inside a pad's disc. */
+function inDisc(x: number, z: number, r: number, p: Pad): boolean {
+  const dx = x - p.x, dz = z - p.z, most = p.r - r;
+  return most >= 0 && dx * dx + dz * dz <= most * most;
+}
+
+/** A seed of a body for one teleport: whole, small, and the same on every run. */
+function mix(a: number, b: number): number {
+  let h = (Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b, 0xc2b2ae35)) >>> 0;
+  h ^= h >>> 13;
+  return Math.imul(h, 0x27d4eb2f) >>> 8;
+}
+
+/** Whether an emote number is one of the teleport's brace moves. */
+function isBrace(n: number): boolean {
+  for (let k = 0; k < 3; k++) if (EMOTE_NUMBER.get(`teleport_out_${k}`) === n) return true;
+  return false;
+}
+

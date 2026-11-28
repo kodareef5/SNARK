@@ -36,6 +36,8 @@ export interface TeleportsApi {
   begin(t: TeleportBegin): number | string;
   /** Stops one under way. "" or why not. */
   cancel(id: number, why: string): string;
+  /** Sets one survivor on a pad at once, with only the cut shown, as an admin's move: the far side proved as a go is. "" or why not. */
+  send(pid: number, to: number): string;
 }
 
 /** The events a teleport raises: "charge" may be refused before it begins; "go" and "cancel" are told after. */

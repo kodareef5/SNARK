@@ -289,7 +289,7 @@ export interface Body {
 
 /** A wild creature at a spot, standing still until something disturbs it. */
 export function creature(h: Harness, species: string, at: Spot, level = 1): Body {
-  const e = h.host.spawnCreature(reg.ids[id(species)]!, at.x, at.z, level);
+  const e = h.host.spawnCreature(reg.ids[id(species)]!, at.x, at.z, level, "wild", at.y);
   if (e < 0) throw new Error(`no room for a ${species} at ${at.x}, ${at.z}`);
   h.host.creatures.mind.stay(e, h.world.tick + 30 * TICK_RATE);
   h.run(100);
@@ -328,7 +328,7 @@ export function vehicle(h: Harness, s: ClientSession, kind: string, o: { at?: Sp
   const me = pos(h, s);
   const yaw = o.yaw ?? pilot(h, s).yaw;
   const at = o.at ?? { x: me.x + Math.sin(yaw) * 6, z: me.z + Math.cos(yaw) * 6 };
-  const e = h.host.spawnVehicle(reg.ids[id(kind)]!, at.x, at.z, record(h, s).team, yaw);
+  const e = h.host.spawnVehicle(reg.ids[id(kind)]!, at.x, at.z, record(h, s).team, yaw, at.y === undefined ? {} : { y: at.y });
   if (e < 0) throw new Error(`no room for a ${kind} at ${at.x}, ${at.z}`);
   h.run(500);
   if (o.drive) drive(h, s, e);

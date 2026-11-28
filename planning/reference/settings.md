@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 652 of them: 292 take effect,
+is listed here, 667 of them: 307 take effect,
 170 wait for a feature that is not built yet, and 190 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -342,6 +342,26 @@ the admin's settings page may change a setting without a restart.
 | `-NoDinosExceptWaterSpawn` | not given | No wild creatures are put in the world but those of one kind: forced, streamed, put by hand, or in water. *Undocumented by ARK's makers. No spawn region here is of those kinds, so each acts as -NoDinos; an admin's spawn still works under all of them.* | yes |
 | `-clusterid=` | none | The cluster the server is part of: servers with one cluster id and one folder list each other, and survivors travel between them. *Each needs a save of its own (--db); a new save takes the lowest world id the cluster has not given out.* | no |
 | `-ClusterDirOverride=` | none | The folder the cluster's servers share, on a local disk of this machine. The cluster's files go in a folder of the cluster id inside it. Without it, a folder named clusters beside the save. | no |
+
+### GameUserSettings.ini `[Teleporters]`, module teleporter
+
+| Setting | Default | What it does | While running |
+| --- | --- | --- | --- |
+| `TeleportersRequirePower` | True | A pad sends and takes only while a lit Tek Generator of its tribe reaches it. | yes |
+| `TeleportersRequirePermission` | False | Using, placing and making public a pad each need their permission (Teleporter.use, .place, .public). | yes |
+| `MaxTeleportersPerTribe` | 12 | Pads a tribe may have; 0 for no limit. | yes |
+| `MaxTeleportersPerPlayer` | 0 | Pads one survivor may set down; 0 for no limit. | yes |
+| `TeleportCooldown` | 15 | Seconds both pads rest after a teleport. | yes |
+| `TeleportCombatCooldown` | 30 | Seconds after a fight with another tribe before a survivor or tame may go. | yes |
+| `BubbleDuration` | 4 | Seconds a teleport charges before it moves anyone: the far pad shows it to everyone. | yes |
+| `EnemyFoundationPreventionRange` | 60 | Metres from another tribe's foundation within which no pad may be set down. | yes |
+| `AllowTeleportingWildDinos` | False | Wild creatures on a pad go too. | yes |
+| `AllowTeleportingVehicles` | False | Vehicles on a pad go too. Not built yet: vehicles stay either way. | yes |
+| `DisableTeleportingDinoClasses` | none | Species that never go, by content id (core:rex) or name (rex). | yes |
+| `AllowPublicTeleporters` | True | A tribe may make an unlocked pad public, for anyone to use and send to. | yes |
+| `TeleportOthersOnPublicPads` | False | On a public pad, other tribes' survivors and tames go too. | yes |
+| `AdminsSeeAllTeleporters` | True | Staff with Teleporter.admin.seeall see every pad in a panel's list. | yes |
+| `TeleportMaxBodies` | 64 | The most bodies one teleport moves; the rest stay and are named. | yes |
 
 ## What waits for a feature
 
