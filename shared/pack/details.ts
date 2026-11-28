@@ -246,7 +246,9 @@ export function effectOf(id: string, raw: Record<string, unknown>, pictureOf: (n
   if (out.stain && (out.pass !== "blend" || out.face !== "flat" || out.glow > 0 || out.thick)) fail("a stain is see-through, lies flat, and neither glows nor is thick");
   if (out.water && (out.pass !== "blend" || out.glow > 0 || out.thick || out.stain)) fail("water is see-through, and neither glows, is thick nor stains");
   if (out.water === "spray" && !out.specks) fail("a spray names the metres between its specks");
-  return out;
+  // Every effect has one shape, its fields in one order, so the loops that read them stay fast.
+  const { water, specks, white, ...rest } = out;
+  return { ...rest, water, specks, white } as DetailEffect;
 }
 
 /** Whether `from` names a place a cue may start an effect at, given the sockets of nothing in particular. */
