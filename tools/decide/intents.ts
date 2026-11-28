@@ -25,7 +25,7 @@ import { GROUND_CLASS } from "../../shared/world/vehicle-surface.ts";
 import { isWheelVehicle } from "../../shared/sim/vehicle.ts";
 import { flatMap } from "../../tests/fixtures/map.ts";
 import { coreRegistry } from "../../tests/fixtures/world.ts";
-import { ARRIVE, TURN, horizonOf, seat, type Other, type Rect } from "./streets.ts";
+import { ARRIVE, TURN, Watcher, horizonOf, seat, type Minds, type Other, type Rect, type Seen } from "./streets.ts";
 import { lab, stateHash, type Lab } from "./world.ts";
 
 export const INTENT_FAMILIES: readonly Intent[] = ["cruise", "hurry", "highway", "chase", "getaway", "park", "creep"];
@@ -592,6 +592,8 @@ export interface Hit {
   back: boolean;
   /** What it met: built, a parked car, a car the lab drives (or the quarry), another Cast car by its role, a body by its species. */
   who: string;
+  /** For a car or a body: the closing speed of the two middles, from measured velocities along the line between them. */
+  close?: number;
 }
 
 /** What one car Cast drove counted. */
@@ -627,6 +629,8 @@ export interface Side {
   micros: number;
   /** Metres from its own goal at the end. */
   left: number;
+  /** What a watcher would mind (streets.ts Minds). */
+  minds?: Minds;
 }
 
 /** What a play counted: whether it did what its intent is for (`ok`) and when, each car Cast drove, and the intent's own counts. */
@@ -713,6 +717,7 @@ interface Driven {
   path: { yaw: number; speed: number }[];
   travelled: number;
   corner: { entry: number; least: number } | null;
+  watch: Watcher;
 }
 
 function carState(w: Lab, e: number, out: CarState): CarState {
@@ -772,7 +777,7 @@ export function playIntent(s: IntentScene, opts: IntentOptions = {}): Played {
     seated.push(body);
     const spec = e >= 0 ? reg.vehicle[ents.kind[e]!] : undefined;
     const style = styleOf(c.intent, s.seed * 7 + (c.role === "pursuer" ? 3 : 0));
-    driven.push({ c, e, body, driver: opts.driver?.(c.role) ?? new Driver(), style, me: { x: c.x, z: c.z, yaw: c.yaw, speed: 0 }, side: emptySide(c), touching: new Set(), hw: spec && isWheelVehicle(spec) ? spec.spec.halfWidth : 0.9, hl: spec && isWheelVehicle(spec) ? spec.spec.halfLength : 2, goal: { ...s.goal }, regoalAt: -Infinity, turn: "drive", prev: null, path: [], travelled: 0, corner: null });
+    driven.push({ c, e, body, driver: opts.driver?.(c.role) ?? new Driver(), style, me: { x: c.x, z: c.z, yaw: c.yaw, speed: 0 }, side: emptySide(c), touching: new Set(), hw: spec && isWheelVehicle(spec) ? spec.spec.halfWidth : 0.9, hl: spec && isWheelVehicle(spec) ? spec.spec.halfLength : 2, goal: { ...s.goal }, regoalAt: -Infinity, turn: "drive", prev: null, path: [], travelled: 0, corner: null, watch: new Watcher(spec && isWheelVehicle(spec) ? spec.spec.halfWidth : 0.9, spec && isWheelVehicle(spec) ? spec.spec.halfLength : 2) });
   }
   drive.sides = driven.map((d) => d.side);
   const test = driven[0]!, pursuer = driven.find((d) => d.c.role === "pursuer");
@@ -831,6 +836,8 @@ export function playIntent(s: IntentScene, opts: IntentOptions = {}): Played {
   const rel = new Map<number, number>();
   const qx = () => ents.x[quarry]!, qz = () => ents.z[quarry]!;
   let qpx = quarry >= 0 ? qx() : 0, qpz = quarry >= 0 ? qz() : 0, qvx = 0, qvz = 0;
+  // How far the quarry reaches from its middle: a car's half length, a body's radius.
+  const qdef = quarry >= 0 ? reg.vehicle[ents.kind[quarry]!] : undefined, quarryReach = quarry < 0 ? 0 : qdef && isWheelVehicle(qdef) ? qdef.spec.halfLength : reg.move[ents.kind[quarry]!]!.radius;
   if (fam === "getaway") {
     test.goal = awayGoal(cw, test.c.x, test.c.z, pursuer!.c.x, pursuer!.c.z);
     goals = 1;
@@ -852,11 +859,11 @@ export function playIntent(s: IntentScene, opts: IntentOptions = {}): Played {
       // What each intent hands its driver, and the plainest goal today's driver can use.
       let drop = false;
       if (fam === "chase") {
-        dr.quarry = { x: qpx, z: qpz, vx: qvx, vz: qvz } satisfies Quarry;
+        dr.quarry = { x: qpx, z: qpz, vx: qvx, vz: qvz, reach: quarryReach } satisfies Quarry;
         d.goal = { x: qpx, z: qpz };
       } else if (fam === "getaway") {
         const other = d === test ? pursuer! : test;
-        dr.quarry = { x: other.me.x, z: other.me.z, vx: (other.me.along ?? 0) * Math.sin(other.me.yaw), vz: (other.me.along ?? 0) * Math.cos(other.me.yaw) };
+        dr.quarry = { x: other.me.x, z: other.me.z, vx: (other.me.along ?? 0) * Math.sin(other.me.yaw), vz: (other.me.along ?? 0) * Math.cos(other.me.yaw), reach: other.hl };
         if (d === test) {
           const mine = Math.hypot(d.goal.x - d.me.x, d.goal.z - d.me.z), theirs = Math.hypot(d.goal.x - other.me.x, d.goal.z - other.me.z);
           if (regoal && (mine < 25 || theirs < mine) && tick - d.regoalAt >= 3 * TICK_RATE && tick >= dr.backUntil) {
@@ -968,10 +975,22 @@ export function playIntent(s: IntentScene, opts: IntentOptions = {}): Played {
         if (k === quarry && d === test) rams++;
         sd.worst = Math.max(sd.worst, me.speed);
         const o = others.find((q) => q.e === k), who = k === -1 ? "built" : o ? (o.o.quarry ? "quarry" : o.car ? (o.o.kind === "parked" ? "parked" : o.o.trigger ? "merging car" : "car") : o.o.species.replace("core:", "")) : (driven.find((q) => q.e === k)?.c.role === "pursuer" ? "pursuer" : "getaway car");
-        sd.hits.push({ t, what, speed: round(me.speed), steer: d.driver.moveX, back, who });
+        const hit: Hit = { t, what, speed: round(me.speed), steer: d.driver.moveX, back, who };
+        if (k !== -1) {
+          const dx = ents.x[k]! - me.x, dz = ents.z[k]! - me.z, dl = Math.hypot(dx, dz) || 1;
+          hit.close = round(((ents.vx[d.e]! - ents.vx[k]!) * dx + (ents.vz[d.e]! - ents.vz[k]!) * dz) / dl);
+        }
+        sd.hits.push(hit);
       }
       d.touching.clear();
       for (const k of now) d.touching.add(k);
+      const seen: Seen[] = [];
+      for (const o of others) {
+        const kind = ents.kind[o.e]!, spec = o.car ? reg.vehicle[kind]!.spec : null;
+        seen.push({ id: o.e, car: o.car, x: ents.x[o.e]!, z: ents.z[o.e]!, yaw: o.car ? ents.vehicleYaw[ents.vrow[o.e]!]! : 0, vx: ents.vx[o.e]!, vz: ents.vz[o.e]!, hw: spec?.halfWidth ?? 0, hl: spec?.halfLength ?? 0, r: spec ? 0 : reg.move[kind]!.radius });
+      }
+      for (const o of driven) if (o !== d) seen.push({ id: o.e, car: true, x: ents.x[o.e]!, z: ents.z[o.e]!, yaw: ents.vehicleYaw[ents.vrow[o.e]!]!, vx: ents.vx[o.e]!, vz: ents.vz[o.e]!, hw: o.hw, hl: o.hl, r: 0 });
+      d.watch.tick(cw, me, ents.vx[d.e]!, ents.vz[d.e]!, Math.hypot(me.x - d.goal.x, me.z - d.goal.z), seen);
     }
     const me = test.me;
     // Each intent's own counts.
@@ -1052,6 +1071,7 @@ export function playIntent(s: IntentScene, opts: IntentOptions = {}): Played {
     d.side.left = Math.hypot(d.me.x - d.goal.x, d.me.z - d.goal.z);
     for (const k of ["top", "mean", "metres", "offRoad", "worst", "steerRate", "throttleRate", "left"] as const) d.side[k] = round(d.side[k], 100);
     d.side.micros = Math.round(d.side.micros);
+    d.side.minds = d.watch.end();
   }
   const secs = (ticks: number) => (ticks >= 0 ? round(ticks / TICK_RATE, 100) : NaN);
   const me = test.me;

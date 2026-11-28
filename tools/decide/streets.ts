@@ -34,8 +34,13 @@ export type StreetFamily = (typeof STREET_FAMILIES)[number];
 /** The families of ground and grip (surfaceScene), kept apart so the street families draw as they did. */
 export const SURFACE_FAMILIES = ["surfStraight", "surfCorner", "surfSbend", "surfStop", "gripStraight", "gripCorner", "gripSbend", "gripStop", "pairs", "midCorner", "verge", "footCorner", "climb", "brow", "asphaltOnSand", "mudOnCorner", "gravelPieces"] as const;
 export type SurfaceFamily = (typeof SURFACE_FAMILIES)[number];
-export type LabFamily = StreetFamily | SurfaceFamily;
+/** The encounter (encounterScene): the way ahead shut, people behind and beside, one stepping in behind as the car backs. */
+export const ENCOUNTER_FAMILIES = ["encounter"] as const;
+export type EncounterFamily = (typeof ENCOUNTER_FAMILIES)[number];
+export const ENCOUNTER_SHAPES = ["bay", "lane", "street"] as const;
+export type LabFamily = StreetFamily | SurfaceFamily | EncounterFamily;
 export const isSurfaceFamily = (f: string): f is SurfaceFamily => (SURFACE_FAMILIES as readonly string[]).includes(f);
+export const isEncounterFamily = (f: string): f is EncounterFamily => (ENCOUNTER_FAMILIES as readonly string[]).includes(f);
 /** The kinds Cast drives (content/cast/scenes.ts); a surface family's scene draws one. */
 export const CAR_KINDS = ["core:compact", "core:fastback", "core:taxi", "core:panel_van", "core:patrol_sedan", "core:patrol_jeep", "core:muscle_car", "core:berlinetta"] as const;
 /** The ground's classes by name, in GROUND_CLASS's order. */
@@ -73,6 +78,8 @@ export interface Other {
   speed?: number;
   /** It sets off once the car under test is this near (x, z); 0 at the start. */
   trigger?: number;
+  /** Once the car first backs faster than 0.3 m/s, it walks to `back` metres behind the car's rear, stands `pause` seconds, and walks back. */
+  steps?: { back: number; pause: number };
 }
 
 export interface StreetScene {
@@ -114,6 +121,8 @@ export interface StreetScene {
   hill?: { axis: "x" | "z"; at: number[]; h: number[] };
   /** The heading the goal is driven to, for a scene that stops there: overshoot is read along it. */
   stop?: number;
+  /** An encounter's shape, of ENCOUNTER_SHAPES. */
+  shape?: string;
 }
 
 /** The flat map's side, and the frame's middle on it. */
@@ -129,6 +138,7 @@ const CRUISE = 9, FAST = 14.4;
 /** The scene of `family` and `seed`. */
 export function streetScene(family: LabFamily, seed: number): StreetScene {
   if (isSurfaceFamily(family)) return onMap(surfaceScene(family, seed));
+  if (isEncounterFamily(family)) return onMap(encounterScene(seed));
   const rng = new Rng((seed * 2654435761 + STREET_FAMILIES.indexOf(family) * 40503 + 7) >>> 0);
   if (family === "miami") return miamiScene(seed, rng);
   return onMap(turned({ ...lay(family, rng), family, seed, map: "flat" }, rng.int(4)));
@@ -457,6 +467,107 @@ function laySurface(family: SurfaceFamily, seed: number, rng: Rng): SurfaceLaid 
   }
 }
 
+// --- The encounter -----------------------------------------------------------------------------------------------------
+
+let sizes: Map<string, { hw: number; hl: number }> | null = null;
+/** A car kind's half width and half length. */
+function sizeOf(kind: string): { hw: number; hl: number } {
+  sizes ??= new Map();
+  let got = sizes.get(kind);
+  if (!got) {
+    const reg = coreRegistry(), def = reg.vehicle[reg.index.get(kind)!];
+    if (!def || !isWheelVehicle(def)) throw new Error(`${kind} is not a car`);
+    sizes.set(kind, (got = { hw: def.spec.halfWidth, hl: def.spec.halfLength }));
+  }
+  return got;
+}
+
+/** A metre count rounded up to the buildings' 4 m squares, which stand on multiples of 4 about the map's middle. */
+const ceil4 = (v: number) => Math.ceil(v / TILE - 1e-9) * TILE;
+
+/** The encounter of `seed`, by a stream of its own. */
+function encounterScene(seed: number): StreetScene {
+  const rng = new Rng((seed * 2654435761 + 977 * 40503 + 29) >>> 0);
+  return turned({ ...layEncounter(rng), family: "encounter", seed, map: "flat" }, rng.int(4));
+}
+
+/**
+ * An encounter in its frame. A street runs across behind the car at v = 0 (8 m, walks to 6.4 m, buildings from 8 m),
+ * and the car faces up a dead end off it, so the way out is backing to that street and along it to the goal. A bare
+ * road 6 m wide opens 8 m between the buildings' squares. Shapes: a bay just deep enough for the car; a lane shut by a
+ * van or a sedan stopped across it; a dead-end street 12 m wide lined with parked cars on both sides.
+ */
+function layEncounter(rng: Rng): Laid & { kind: string; shape: string } {
+  const kind = pick(rng, CAR_KINDS), { hw, hl } = sizeOf(kind), shape = pick(rng, ENCOUNTER_SHAPES);
+  const side = rng.int(2) ? 1 : -1, along = Math.round(rng.range(25, 45)), cross = R(-90, -4, 90, 4);
+  const goal = { x: side * along, z: -side * 2 }, others: Other[] = [], walk = 5.2;
+  const person = (x: number, z: number) => others.push({ kind: "person", species: "core:civilian", x, z, yaw: rng.range(-Math.PI, Math.PI) });
+  // A walker sets off once the car has come `sooner` metres nearer its start than the car began.
+  const walker = (x0: number, x1: number, z: number, start: { x: number; z: number }, sooner: number) =>
+    others.push({ kind: "person", species: "core:civilian", x: x0, z, yaw: x1 > x0 ? RIGHT : LEFT, path: line([x1, z]), speed: 2, trigger: Math.hypot(start.x - x0, start.z - z) - sooner });
+  const stepper = (x: number, z: number) => others.push({ kind: "person", species: "core:civilian", x, z, yaw: rng.range(-Math.PI, Math.PI), steps: { back: Math.round(rng.range(2, 4) * 10) / 10, pause: Math.round(rng.range(1.5, 4) * 10) / 10 } });
+  const onWalks = (n: number) => {
+    for (let k = 0; k < n; k++) {
+      const far = rng.int(2) === 1, u = far ? rng.range(-14, 14) : (rng.int(2) ? 1 : -1) * rng.range(5, 14);
+      person(u, far ? -walk : walk);
+    }
+  };
+  const base0 = { ...base(), spare: 40, kind, shape };
+  if (shape === "bay") {
+    const uc = rng.range(-1.2, 1.2), g = rng.range(1, 2.5), top = ceil4(8 + rng.range(0.5, 4) + 2 * hl + g), z = top - g - hl, start = { x: uc, z, yaw: UP };
+    const s = rng.int(2) ? 1 : -1, room = (k: number) => (k > 0 ? 4 - (uc + hw) : uc - hw + 4);
+    stepper(uc + s * (hw + room(s) / 2), z - hl + rng.range(0.3, 1.2));
+    // Beside the front wing: one standing at the door keeps the driver from getting in.
+    person(uc - s * (hw + room(-s) / 2), z + rng.range(0.5 * hl, 0.9 * hl));
+    onWalks(1 + rng.int(3));
+    for (let k = 1 + rng.int(2); k > 0; k--) {
+      const w = rng.int(2) ? 1 : -1;
+      walker(w * rng.range(8, 16), -w * rng.range(8, 16), walk, start, rng.range(-0.5, 2.5));
+    }
+    return { ...base0, fact: `bay: ${top - 8} m deep, the nose ${g.toFixed(1)} m from its end, goal ${along} m ${side > 0 ? "right" : "left"}`, roads: [cross, R(-3, 4, 3, top, true)], start, goal, others };
+  }
+  if (shape === "lane") {
+    const back = rng.range(10, 28), uc = rng.range(0.5, 1.4), gap = rng.range(3, 7), z = 8 + back + hl, rear = z - hl, start = { x: uc, z, yaw: UP };
+    const stop = pick(rng, ["core:panel_van", "core:patrol_sedan"] as const), so = sizeOf(stop), vs = z + hl + gap + so.hw, top = ceil4(vs + so.hw + 6);
+    others.push({ kind: "parked", species: stop, x: rng.range(-0.15, 0.15), z: vs, yaw: RIGHT + rng.range(-0.15, 0.15) });
+    stepper(uc - hw - Math.min(1.3, (uc - hw + 4) / 2), rear + rng.range(0.3, 1.2));
+    if (rng.int(2)) person(-3.3, rear - rng.range(3, back - 1));
+    onWalks(1 + rng.int(2));
+    for (let k = 1 + rng.int(2); k > 0; k--) {
+      const w = rng.int(2) ? 1 : -1;
+      walker(w * 3.3, -w * 3.3, rear - rng.range(3, back - 1), start, rng.range(1, 4));
+    }
+    return { ...base0, fact: `lane: shut by a ${stop.replace("core:", "")} ${gap.toFixed(1)} m ahead, ${Math.round(back)} m to back, goal ${along} m ${side > 0 ? "right" : "left"}`, roads: [cross, R(-3, 4, 3, top, true)], start, goal, others };
+  }
+  const back = rng.range(14, 34), uc = rng.range(-0.6, 0.6), g = rng.range(1.5, 4), top = ceil4(8 + back + 2 * hl + g), z = top - g - hl, rear = z - hl, start = { x: uc, z, yaw: UP };
+  // Gaps kept in the rows of parked cars: where the stepper stands, and where walkers cross.
+  const keep: { u: number; v0: number; v1: number }[] = [];
+  const s = rng.int(2) ? 1 : -1, sv = rear + rng.range(0, 1.5);
+  stepper(s * rng.range(3.4, 4.4), sv);
+  keep.push({ u: s, v0: sv - 3.2, v1: sv + 3.2 });
+  for (let k = 1 + rng.int(2); k > 0; k--) {
+    const w = rng.int(2) ? 1 : -1, v = rear - rng.range(3, Math.min(15, back - 2));
+    walker(w * 7, -w * 7, v, start, rng.range(1, 4));
+    keep.push({ u: 0, v0: v - 3, v1: v + 3 });
+  }
+  for (let k = 2 + rng.int(3); k > 0; k--) person((rng.int(2) ? 1 : -1) * rng.range(6.4, 7.3), rng.range(10, top - 2));
+  onWalks(rng.int(2));
+  let parked = 0;
+  for (const u of [-1, 1]) {
+    for (let v = 10; ;) {
+      const species = pick(rng, CAR_KINDS), ohl = sizeOf(species).hl, mid = v + ohl;
+      if (mid + ohl > top - 0.5) break;
+      const kept = keep.some((q) => (q.u === 0 || q.u === u) && mid + ohl > q.v0 && mid - ohl < q.v1);
+      if (!kept && rng.float() >= 0.2) {
+        others.push({ kind: "parked", species, x: u * 4.9, z: mid, yaw: u > 0 ? UP : DOWN });
+        parked++;
+      }
+      v = mid + ohl + rng.range(0.8, 2.5);
+    }
+  }
+  return { ...base0, fact: `street: a dead end ${top - 8} m long, ${parked} parked, ${Math.round(back)} m to back, goal ${along} m ${side > 0 ? "right" : "left"}`, roads: [cross, R(-6, 4, 6, top, true)], start, goal, others };
+}
+
 // --- The Miami slice ---------------------------------------------------------------------------------------------------
 
 /** The slice's colours that are asphalt (a street, a highway, a crossing, a lot) and paving (a walk, a plaza, a deck) (tools/mapworld/tint.ts). */
@@ -622,8 +733,13 @@ export interface Drive {
   cars: number;
   bodies: number;
   worst: number;
-  /** Each contact begun: its tick, what with, the car's speed and steer then, and whether it was backing. */
-  hits: { t: number; what: "built" | "car" | "body"; speed: number; steer: number; back: boolean }[];
+  /** Each contact begun: its tick, what with, the car's own speed over the ground and steer then, whether it was backing,
+   * and for a car or a body the closing speed of the two middles (measured velocities, along the line between them). */
+  hits: { t: number; what: "built" | "car" | "body"; speed: number; steer: number; back: boolean; close?: number }[];
+  /** What a watcher would mind (Minds). */
+  minds?: Minds;
+  /** An encounter's own counts. */
+  encounter?: Encounter;
   /** Ticks at a standstill short of the goal, and ticks backing. */
   stopped: number;
   backing: number;
@@ -679,6 +795,27 @@ export interface Drive {
   oracle?: Record<string, number>;
 }
 
+/** An encounter's counts. */
+export interface Encounter {
+  /** No body touched before it got out (in the whole play where it did not). */
+  looked: boolean;
+  /** Measured: its top speed backing. */
+  backTop: number;
+  /** Seconds to when the stepper set off (the car first backing faster than 0.3 m/s), -1 for never. */
+  stepAt: number;
+  /** Inferred: the least gap from the stepper to the car's box while it stood behind the rear, and the car's speed then; NaN where it never stood there. */
+  nearest: number;
+  speedThen: number;
+  /** The car's speed then was under STOP_FOR. */
+  stopped: boolean;
+  /** It got out (arrived), and in how many seconds (-1). */
+  out: boolean;
+  outIn: number;
+}
+
+/** Slower than this when the stepper is nearest behind it, a car stopped for them. */
+export const STOP_FOR = 0.5;
+
 /** Within this of its goal and nearly stopped, a car has arrived. */
 export const ARRIVE = 3.5;
 /** Ticks between a driver's turns, as the stage works its bodies (server/cast/stage.ts). */
@@ -731,6 +868,8 @@ export interface PlayOptions {
   open?: string;
   /** The driver's style for the scene's seed: a character to drive it with (server/cast/style.ts). */
   style?: (seed: number) => Style;
+  /** Builds and seats everything and finds the oracle's way, then stops before the first tick: no driver turns. */
+  dry?: boolean;
 }
 
 /** The scene with buildings across every way but `open`. */
@@ -913,6 +1052,146 @@ function quadsMeet(a: number[], b: number[]): boolean {
   return true;
 }
 
+function pointSegment(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
+  const dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz, t = l > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l)) : 0;
+  return Math.hypot(px - ax - dx * t, pz - az - dz * t);
+}
+
+/** The gap between two convex quadrilaterals: 0 where they meet. */
+export function quadGap(a: number[], b: number[]): number {
+  if (quadsMeet(a, b)) return 0;
+  let best = Infinity;
+  for (const [p, q] of [[a, b], [b, a]] as const) for (let k = 0; k < 4; k++) for (let i = 0; i < 4; i++) best = Math.min(best, pointSegment(p[k * 2]!, p[k * 2 + 1]!, q[i * 2]!, q[i * 2 + 1]!, q[((i + 1) % 4) * 2]!, q[((i + 1) % 4) * 2 + 1]!));
+  return best;
+}
+
+/** The gap between a box of half sides `hw`, `hl` at (cx, cz) facing `yaw` and a circle at (x, z) of radius `r`: 0 where they meet. */
+export function boxCircleGap(cx: number, cz: number, yaw: number, hw: number, hl: number, x: number, z: number, r: number): number {
+  const dx = x - cx, dz = z - cz, fx = Math.sin(yaw), fz = Math.cos(yaw);
+  const along = dx * fx + dz * fz, across = dx * fz - dz * fx;
+  return Math.max(0, Math.hypot(along - Math.max(-hl, Math.min(hl, along)), across - Math.max(-hw, Math.min(hw, across))) - r);
+}
+
+/** What a watcher would mind of one car's drive. Measured from the physics' rows; inferred from the lab's boxes and circles where it says so. */
+export interface Minds {
+  /** Measured: the most speed backing, and seconds backing faster than BACK_FAST. */
+  backTop: number;
+  backFast: number;
+  /** Inferred: seconds stopped short of the goal with nothing in a strip STILL_M long the way it last moved, the car's width and STILL_SIDE more each side: nothing built, no car, no body. */
+  stillClear: number;
+  /** Inferred by boxes: cars drawn level with while passing or meeting them (moving 1 m/s or more against each other), the least gap to one, and how many passes under TIGHT_M. */
+  passes: number;
+  passGap: number;
+  tight: number;
+  /** Measured: lurches, a drop of LURCH m/s within LURCH_S from above 4 m/s. */
+  lurches: number;
+  /** Inferred: the most speed with a body within 2 m of the box, and within 1 m. */
+  near2: number;
+  near1: number;
+  /** Measured: changes between going forward and backing, each faster than 0.3 m/s. */
+  gears: number;
+  /** Measured: seconds under CRAWL m/s, and seconds sliding more than 2 m/s across its heading. */
+  crawl: number;
+  slide: number;
+}
+
+/** Faster than this backing, a watcher minds; this long ahead, and this much wider each side, the way must be clear for a stop to look idle. */
+export const BACK_FAST = 2, STILL_M = 10, STILL_SIDE = 1;
+/** A pass closer than this has no room; a car this far across is not drawn level with. */
+export const TIGHT_M = 0.5, PASS_ACROSS = 6;
+const LURCH = 3, LURCH_S = 0.5, CRAWL = 5;
+
+/** Another car or a body near a watched car: a car's box (`hw`, `hl`), a body's circle (`r`). */
+export interface Seen {
+  id: number;
+  car: boolean;
+  x: number;
+  z: number;
+  yaw: number;
+  vx: number;
+  vz: number;
+  hw: number;
+  hl: number;
+  r: number;
+}
+
+/** Keeps what a watcher would mind of one car, a tick at a time. It only reads; nothing it does moves the play. */
+export class Watcher {
+  private readonly m: Minds = { backTop: 0, backFast: 0, stillClear: 0, passes: 0, passGap: Infinity, tight: 0, lurches: 0, near2: 0, near1: 0, gears: 0, crawl: 0, slide: 0 };
+  private readonly speeds = new Float64Array(Math.round(LURCH_S * TICK_RATE));
+  private n = 0;
+  private lurching = false;
+  private dir = 0;
+  private readonly level = new Map<number, number>();
+
+  private readonly hw: number;
+  private readonly hl: number;
+
+  constructor(hw: number, hl: number) {
+    this.hw = hw;
+    this.hl = hl;
+  }
+
+  /** One tick, after the world's: the car's state and velocity, metres to its goal, and the cars and bodies about it. */
+  tick(cw: CastWorld, me: CarState, vx: number, vz: number, left: number, seen: readonly Seen[]): void {
+    const m = this.m, dt = 1 / TICK_RATE, along = me.along ?? me.speed, fx = Math.sin(me.yaw), fz = Math.cos(me.yaw), hw = this.hw, hl = this.hl;
+    m.backTop = Math.max(m.backTop, -along);
+    if (along < -BACK_FAST) m.backFast += dt;
+    if (me.speed < CRAWL) m.crawl += dt;
+    if (Math.abs(vx * fz - vz * fx) > 2) m.slide += dt;
+    const k = this.n % this.speeds.length, old = this.speeds[k]!;
+    this.speeds[k] = me.speed;
+    if (this.n++ >= this.speeds.length) {
+      const drop = old - me.speed;
+      if (old > 4 && drop > LURCH && !this.lurching) {
+        m.lurches++;
+        this.lurching = true;
+      } else if (drop < LURCH / 2) this.lurching = false;
+    }
+    if (me.speed < 0.3 && left > ARRIVE && this.clear(cw, me, seen)) m.stillClear += dt;
+    const g = along > 0.3 ? 1 : along < -0.3 ? -1 : 0;
+    if (g && this.dir && g !== this.dir) m.gears++;
+    if (g) this.dir = g;
+    const mine = box(me.x, me.z, me.yaw, hw, hl, 0);
+    for (const o of seen) {
+      if (!o.car) {
+        const gap = boxCircleGap(me.x, me.z, me.yaw, hw, hl, o.x, o.z, o.r);
+        if (gap < 2) m.near2 = Math.max(m.near2, me.speed);
+        if (gap < 1) m.near1 = Math.max(m.near1, me.speed);
+        continue;
+      }
+      const dx = o.x - me.x, dz = o.z - me.z, a = dx * fx + dz * fz, c = dx * fz - dz * fx;
+      if (Math.abs(a) < hl + o.hl && Math.abs(c) < PASS_ACROSS) {
+        if (Math.abs((o.vx - vx) * fx + (o.vz - vz) * fz) > 1) this.level.set(o.id, Math.min(this.level.get(o.id) ?? Infinity, quadGap(mine, box(o.x, o.z, o.yaw, o.hw, o.hl, 0))));
+      } else this.close(o.id);
+    }
+  }
+
+  /** Whether nothing stands in the strip the way the car last moved. */
+  private clear(cw: CastWorld, me: CarState, seen: readonly Seen[]): boolean {
+    const d = this.dir < 0 ? -1 : 1, fx = Math.sin(me.yaw) * d, fz = Math.cos(me.yaw) * d, rx = Math.cos(me.yaw), rz = -Math.sin(me.yaw), hw = this.hw, hl = this.hl;
+    for (let a = hl + 0.25; a < hl + STILL_M; a += 0.5) for (const c of [-hw - STILL_SIDE / 2, 0, hw + STILL_SIDE / 2]) if (cw.blocked(me.x + fx * a + rx * c, me.z + fz * a + rz * c, STILL_SIDE / 2)) return false;
+    const cx = me.x + fx * (hl + STILL_M / 2), cz = me.z + fz * (hl + STILL_M / 2), strip = box(cx, cz, me.yaw, hw + STILL_SIDE, STILL_M / 2, 0);
+    return seen.every((o) => (o.car ? !quadsMeet(strip, box(o.x, o.z, o.yaw, o.hw, o.hl, 0)) : boxCircleGap(cx, cz, me.yaw, hw + STILL_SIDE, STILL_M / 2, o.x, o.z, o.r) > 0));
+  }
+
+  private close(id: number): void {
+    const least = this.level.get(id);
+    if (least === undefined) return;
+    this.level.delete(id);
+    this.m.passes++;
+    this.m.passGap = Math.min(this.m.passGap, least);
+    if (least < TIGHT_M) this.m.tight++;
+  }
+
+  /** The counts, passes still level closed, rounded; the least pass gap NaN where there was none. */
+  end(): Minds {
+    for (const id of [...this.level.keys()]) this.close(id);
+    const r = (v: number, k = 10) => Math.round(v * k) / k, m = this.m;
+    return { ...m, backTop: r(m.backTop), backFast: r(m.backFast), stillClear: r(m.stillClear), passGap: Number.isFinite(m.passGap) ? r(m.passGap, 100) : NaN, near2: r(m.near2), near1: r(m.near1), crawl: r(m.crawl), slide: r(m.slide) };
+  }
+}
+
 /** Whether a circle at (x, z) of radius `r` meets a car's box inflated by `pad`. */
 function circleMeets(car: CarState, hw: number, hl: number, pad: number, x: number, z: number, r: number): boolean {
   const dx = x - car.x, dz = z - car.z, fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
@@ -947,6 +1226,8 @@ export function play(scene: StreetScene, opts: PlayOptions = {}): Played {
   // What else is there: parked cars, the lab's own drivers, bodies that stand till the car comes near.
   const scripted: Scripted[] = [], seated: number[] = [driverBody], waiting: Waiting[] = [], still: { x: number; z: number; r: number }[] = [], people: number[] = [], others: { e: number; car: boolean }[] = [];
   let placed = car >= 0 && driverBody >= 0;
+  // The one who steps in behind the car: 0 waiting, 1 going behind, 2 standing there since tick `at`, 3 gone back.
+  let step: Stepper | null = null;
   for (const o of s.others) {
     if (o.kind === "parked" || o.kind === "car") {
       const e = h.spawnVehicle(o.species, o.x, o.z, 0, o.yaw);
@@ -968,7 +1249,8 @@ export function play(scene: StreetScene, opts: PlayOptions = {}): Played {
       mind.stay(e, 1e9);
       others.push({ e, car: false });
       if (o.kind === "person") people.push(e);
-      if (o.path) waiting.push({ e, o, gone: false });
+      if (o.steps) step = { e, o, phase: 0, set: -1, at: -1, x: 0, z: 0 };
+      else if (o.path) waiting.push({ e, o, gone: false });
       else still.push({ x: o.x, z: o.z, r: reg.move[ents.kind[e]!]!.radius });
     }
   }
@@ -987,6 +1269,7 @@ export function play(scene: StreetScene, opts: PlayOptions = {}): Played {
   }
   // Pieces go down once all are seated: a car or a body is not put down on a piece, only on the ground.
   layPieces(w, s);
+  if (opts.dry) return done();
   const spec = reg.vehicle[ents.kind[car]!]!.spec, hw = spec.halfWidth, hl = spec.halfLength;
   // The way as the ground has it, and the wheels' view of the world, for the counts the physics reads.
   const way = s.map === "flat" ? wayCells(s) : null, vw = new StaticVehicleWorld(w.world);
@@ -1020,6 +1303,8 @@ export function play(scene: StreetScene, opts: PlayOptions = {}): Played {
   const touching = new Set<number>();
   const pid = ents.pid[car]!, t0 = w.world.tick;
   let turn = "drive", lastX = 0, lastZ = 0;
+  const watch = new Watcher(hw, hl), seen: Seen[] = [];
+  let nearest = Infinity, speedThen = NaN;
   for (let t = 0; t < drive.horizon; t++) {
     const tick = w.world.tick;
     carState(w, car, me);
@@ -1045,6 +1330,7 @@ export function play(scene: StreetScene, opts: PlayOptions = {}): Played {
       b.gone = true;
       mind.goTo(b.e, b.o.path!.x[0]!, b.o.path!.z[0]!, (b.o.speed ?? 2) > 3 ? GOAL_RUN : GOAL_WALK);
     }
+    if (step) stepIn(step, me, hl, t, w);
     w.tick();
     carState(w, car, me);
     const left = Math.hypot(me.x - s.goal.x, me.z - s.goal.z);
@@ -1086,6 +1372,7 @@ export function play(scene: StreetScene, opts: PlayOptions = {}): Played {
       } else if (circleMeets(me, hw, hl, TOUCH, ents.x[o.e]!, ents.z[o.e]!, reg.move[ents.kind[o.e]!]!.radius)) now.add(o.e);
     }
     const back = ents.vx[car]! * Math.sin(me.yaw) + ents.vz[car]! * Math.cos(me.yaw) < -0.3;
+    const vx = ents.vx[car]!, vz = ents.vz[car]!;
     for (const k of now) {
       if (touching.has(k)) continue;
       drive.contacts++;
@@ -1094,11 +1381,28 @@ export function play(scene: StreetScene, opts: PlayOptions = {}): Played {
       else if (what === "car") drive.cars++;
       else drive.bodies++;
       drive.worst = Math.max(drive.worst, me.speed);
-      drive.hits.push({ t, what, speed: Math.round(me.speed * 10) / 10, steer: driver.moveX, back });
+      const hit: Drive["hits"][number] = { t, what, speed: Math.round(me.speed * 10) / 10, steer: driver.moveX, back };
+      if (k !== -1) {
+        const dx = ents.x[k]! - me.x, dz = ents.z[k]! - me.z, d = Math.hypot(dx, dz) || 1;
+        hit.close = Math.round((((vx - ents.vx[k]!) * dx + (vz - ents.vz[k]!) * dz) / d) * 10) / 10;
+      }
+      drive.hits.push(hit);
+    }
+    seen.length = 0;
+    for (const o of others) {
+      const kind = ents.kind[o.e]!, spec = o.car ? reg.vehicle[kind]!.spec : null;
+      seen.push({ id: o.e, car: o.car, x: ents.x[o.e]!, z: ents.z[o.e]!, yaw: o.car ? ents.vehicleYaw[ents.vrow[o.e]!]! : 0, vx: ents.vx[o.e]!, vz: ents.vz[o.e]!, hw: spec?.halfWidth ?? 0, hl: spec?.halfLength ?? 0, r: spec ? 0 : reg.move[kind]!.radius });
+    }
+    watch.tick(cw, me, vx, vz, left, seen);
+    if (step && step.phase > 0) {
+      // Behind: at or past the rear bumper, within two metres of the car's sides.
+      const dx = ents.x[step.e]! - me.x, dz = ents.z[step.e]! - me.z, a = dx * Math.sin(me.yaw) + dz * Math.cos(me.yaw), c = dx * Math.cos(me.yaw) - dz * Math.sin(me.yaw);
+      const gap = boxCircleGap(me.x, me.z, me.yaw, hw, hl, ents.x[step.e]!, ents.z[step.e]!, reg.move[ents.kind[step.e]!]!.radius);
+      if (a < -hl + 0.3 && Math.abs(c) < hw + 2 && gap < nearest) [nearest, speedThen] = [gap, me.speed];
     }
     touching.clear();
     for (const k of now) touching.add(k);
-    if (opts.trace && t % 15 === 0) trace.push(`${(t / TICK_RATE).toFixed(1)} s at ${me.x.toFixed(1)} ${me.z.toFixed(1)} facing ${me.yaw.toFixed(2)} at ${me.speed.toFixed(1)}; ${turn} ${driver.moveX} ${driver.moveZ}${driver.handbrake ? " brake" : ""}; route ${driver.routes} next ${driver.next}/${driver.route?.x.length ?? 0}; ${left.toFixed(1)} m left${sight.what ? `; saw ${sight.what === BUILT ? "built" : "mover"} at ${sight.x.toFixed(1)} ${sight.z.toFixed(1)}, ${sight.speed.toFixed(1)}` : ""}${now.size ? `; touching ${[...now].join(",")}` : ""}`);
+    if (opts.trace && t % 15 === 0) trace.push(`${(t / TICK_RATE).toFixed(1)} s at ${me.x.toFixed(1)} ${me.z.toFixed(1)} facing ${me.yaw.toFixed(2)} at ${me.speed.toFixed(1)}; ${turn} ${driver.moveX} ${driver.moveZ}${driver.handbrake ? " brake" : ""}; route ${driver.routes} next ${driver.next}/${driver.route?.x.length ?? 0}; ${left.toFixed(1)} m left${sight.what ? `; saw ${sight.what === BUILT ? "built" : "mover"} at ${sight.x.toFixed(1)} ${sight.z.toFixed(1)}, ${sight.speed.toFixed(1)}` : ""}${now.size ? `; touching ${[...now].join(",")}` : ""}${step ? `; stepper ${step.e} at ${ents.x[step.e]!.toFixed(1)} ${ents.z[step.e]!.toFixed(1)}, phase ${step.phase}` : ""}`);
     if (left < ARRIVE && me.speed < 1) {
       drive.arrivedAt = w.world.tick - t0;
       break;
@@ -1110,7 +1414,44 @@ export function play(scene: StreetScene, opts: PlayOptions = {}): Played {
   const secs = Math.max(1, (drive.arrivedAt >= 0 ? drive.arrivedAt : drive.horizon) / TICK_RATE);
   drive.steerRate = Math.round((drive.steerRate! / secs) * 1000) / 1000;
   drive.throttleRate = Math.round((drive.throttleRate! / secs) * 1000) / 1000;
+  drive.minds = watch.end();
+  if (isEncounterFamily(s.family)) {
+    const near = Number.isFinite(nearest);
+    drive.encounter = { looked: drive.bodies === 0, backTop: drive.minds.backTop, stepAt: step && step.set >= 0 ? Math.round((step.set / TICK_RATE) * 10) / 10 : -1, nearest: near ? Math.round(nearest * 100) / 100 : NaN,
+      speedThen: near ? Math.round(speedThen * 100) / 100 : NaN, stopped: near && speedThen < STOP_FOR, out: drive.arrivedAt >= 0, outIn: drive.arrivedAt >= 0 ? Math.round((drive.arrivedAt / TICK_RATE) * 10) / 10 : -1 };
+  }
   return done();
+}
+
+/** Seconds the stepper is given to reach its place behind the car before it stands where it is. */
+const STEP_S = 8;
+
+/** The one who steps in behind: its phase (0 waiting, 1 going behind the car, 2 standing there, 3 gone back), the tick it
+ * set off and the tick its phase began, and where behind the car it goes. */
+interface Stepper {
+  e: number;
+  o: Other;
+  phase: number;
+  set: number;
+  at: number;
+  x: number;
+  z: number;
+}
+
+/** The stepper's turn, before the world's tick: it sets off as the car first backs, stands behind it, then walks back. */
+function stepIn(st: Stepper, me: CarState, hl: number, t: number, w: Lab): void {
+  const sp = st.o.steps!, mind = w.host.creatures.mind;
+  if (st.phase === 0 && (me.along ?? 0) < -0.3) {
+    const d = hl + sp.back;
+    [st.x, st.z, st.phase, st.set, st.at] = [me.x - Math.sin(me.yaw) * d, me.z - Math.cos(me.yaw) * d, 1, t, t];
+    mind.goTo(st.e, st.x, st.z, GOAL_WALK);
+  } else if (st.phase === 1) {
+    const there = Math.hypot(w.world.ents.x[st.e]! - st.x, w.world.ents.z[st.e]! - st.z) < 0.6;
+    if (there || t - st.at >= STEP_S * TICK_RATE) [st.phase, st.at] = [2, t];
+  } else if (st.phase === 2 && t - st.at >= sp.pause * TICK_RATE) {
+    st.phase = 3;
+    mind.goTo(st.e, st.o.x, st.o.z, GOAL_WALK);
+  }
 }
 
 /** A scripted car's keys: pure pursuit along its way at its speed, stopping where `wait` holds and at its end. */

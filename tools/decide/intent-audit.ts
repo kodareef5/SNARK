@@ -1,6 +1,9 @@
 // The intent lab's audit: every scene of each intent's family (intents.ts) played, and lines by intent of what it
 // counted: how often the intent was done and how soon, contacts, smoothness and corners, and the intent's own counts.
-// `--against` an earlier audit lists the scenes gained and lost, contacts, seconds and the own counts against it.
+// `--against` an earlier audit lists the scenes gained and lost, contacts, seconds and the own counts against it, and
+// flags BODIES WORSE where a scene gains a body contact above 1.5 m/s or the worst body speed rises (every Cast car's).
+// Each line splits contacts by the car's speed and adds what a watcher would mind (streets.ts Minds), with what a
+// watcher of that intent minds more: crawling on a highway, sliding in a chase or a getaway, gear changes in a park.
 //
 //   bun tools/decide/intent-audit.ts [--families cruise,hurry,...] [--scenes 24] [--first 1] [--workers 6] [--arc rule]
 //                                    [--regoal] [--out <file>] [--against <file>] [--held]
@@ -13,6 +16,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { TICK_RATE } from "../../shared/coords.ts";
 import type { Intent } from "../../server/cast/style.ts";
 import { INTENT_FAMILIES, PARK_M as PARK, intentScene, isHeld, playIntent, type IntentDrive, type Side } from "./intents.ts";
+import { bodiesAgainst, mindsText, speedText } from "./drive-audit.ts";
 
 const DIR = ".cache/decide/cars";
 const flag = (name: string) => process.argv.includes(name);
@@ -83,6 +87,22 @@ export function line(family: Intent, all: readonly IntentDrive[]): string {
     smooth(sides, seconds),
     corners(sides),
     owns(family, list),
+    speedText(sides.flatMap((s) => s.hits)),
+    ...(sides.some((s) => s.minds) ? [mindsText(sides.map((s) => s.minds), MORE[family])] : []),
+  ].join("; ");
+}
+
+/** What a watcher of each intent minds more than the rest. */
+const MORE: Record<Intent, ("crawl" | "slide" | "gears")[]> = { cruise: [], hurry: [], highway: ["crawl"], chase: ["slide"], getaway: ["slide"], park: ["gears"], creep: ["gears"] };
+
+/** One line for every intent's drives together: done, contacts by speed, what a watcher would mind. */
+export function allLine(all: readonly IntentDrive[]): string {
+  const list = all.filter((d) => d.played), sides = list.map(car);
+  return [
+    `all: ${list.length}/${all.length} played, done ${list.filter((d) => d.ok).length}`,
+    `contacts ${sum(sides.map((s) => s.contacts))} (built ${sum(sides.map((s) => s.walls))}, cars ${sum(sides.map((s) => s.cars))}, bodies ${sum(sides.map((s) => s.bodies))})`,
+    speedText(sides.flatMap((s) => s.hits)),
+    ...(sides.some((s) => s.minds) ? [mindsText(sides.map((s) => s.minds), ["crawl", "slide", "gears"])] : []),
   ].join("; ");
 }
 
@@ -115,6 +135,7 @@ export function againstText(was: readonly IntentDrive[], now: readonly IntentDri
     const t = timed.filter(([, d]) => d.family === f);
     out.push(`  ${f}: done ${mine.filter(([b]) => b.ok).length} -> ${mine.filter(([, d]) => d.ok).length}, contacts ${sum(mine.map(([b]) => car(b).contacts))} -> ${sum(mine.map(([, d]) => car(d).contacts))}, ${f1(sum(t.map(([b, d]) => secs(d) - secs(b))))} s over ${t.length}; ${own}`);
   }
+  out.push(...bodiesAgainst(played.map(([b, d]) => ({ key: key(d), was: b.sides.flatMap((x) => x.hits), now: d.sides.flatMap((x) => x.hits) }))).lines);
   for (const d of gained) out.push(`  + ${key(d)} (${d.fact}) in ${f1(secs(d))} s`);
   for (const d of lost) out.push(`  - ${key(d)} (${d.fact})`);
   for (const [b, d] of played) if (car(b).contacts !== car(d).contacts) out.push(`  contacts ${car(b).contacts} -> ${car(d).contacts}: ${key(d)} (${d.fact})`);
@@ -223,6 +244,7 @@ if (import.meta.main) {
     const from = performance.now();
     const all = workers > 1 ? await inWorkers(list, workers) : list.map(([f, s]) => play(f, s).drive);
     for (const f of families) console.log(line(f, all.filter((d) => d.family === f)));
+    if (families.length > 1) console.log(allLine(all));
     for (const l of hurryVsCruise(all)) console.log(l);
     console.log(`${((performance.now() - from) / 1000).toFixed(0)} s in ${workers} worker${workers > 1 ? "s" : ""}`);
     mkdirSync(DIR, { recursive: true });
