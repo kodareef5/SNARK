@@ -23,7 +23,7 @@ function follow(p: Play, seconds = 60): { walked: number; trail: [number, number
 
 test("go_to rounds the 24 m wall by a way no more than 1.3 times the best, and one task runs at a time", async () => {
   const p = play();
-  expect((await p.ask("tools/list"))!.result.tools.map((t: { name: string }) => t.name)).toEqual(["observe", "status", "go_to", "harvest", "attack", "open", "move_item", "craft", "use_item", "mount", "carry", "order", "pin", "place", "structure", "rise", "level_up", "say", "cancel", "console"]);
+  expect((await p.ask("tools/list"))!.result.tools.map((t: { name: string }) => t.name)).toEqual(["observe", "status", "go_to", "harvest", "attack", "open", "move_item", "craft", "use_item", "mount", "carry", "order", "tribe", "pin", "place", "structure", "rise", "level_up", "say", "cancel", "console"]);
   expect((await play({}, {}).ask("tools/list"))!.result.tools.map((t: { name: string }) => t.name)).not.toContain("console");
   await p.typed("enablecheats");
   await p.typed("tp 288 258");

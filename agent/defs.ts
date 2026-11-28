@@ -1,7 +1,7 @@
 // The tools as a client lists them: what each takes, what it answers and how it behaves. agent/tools.ts carries them out.
 
 import { PATROL_MOST } from "../client/core/courses.ts";
-import { MAX_CHAT_CHARS, MAX_NAME_BYTES, PIN_LABEL_BYTES } from "../shared/net/protocol.ts";
+import { MAX_CHAT_CHARS, MAX_NAME_BYTES, MAX_TRIBE_NAME, PIN_LABEL_BYTES } from "../shared/net/protocol.ts";
 import type { ToolAnnotations, ToolDef } from "./mcp.ts";
 
 export const INSTRUCTIONS =
@@ -67,11 +67,11 @@ export const DEFS: ToolDef[] = [
   tool(
     "status",
     "How you are",
-    "How you are and how the running task is doing: where you are, vitals, level and engram points, what you carry and wear, what you ride, the box, station or creature you have open (a station's fire and queue, a creature's taming and torpor), what you are making, your team's pins, and chat heard since you last asked. With no body, `choosing` lists where you may rise.",
+    "How you are and how the running task is doing: where you are, vitals, level and engram points, what you carry and wear, what you ride, the box, station or creature you have open (a station's fire and queue, a creature's taming and torpor), what you are making, your tribe and an invitation waiting, your team's pins, and chat heard since you last asked. With no body, `choosing` lists where you may rise.",
     { wait_s: { ...wait(0), description: "Seconds to wait for the running task to end before answering. Default 0." } },
     [],
     LOOK,
-    { self, inventory: { type: "array", description: "[slot, item, count, and uses left or rounds loaded]" }, worn: { type: "object" }, box: { type: "object" }, pins: { type: "array", description: "[id, kind, x, z, metres away, direction, then its label, who placed it, shared or private]" }, heard: { type: "array", items: { type: "string" } } },
+    { self, inventory: { type: "array", description: "[slot, item, count, and uses left or rounds loaded]" }, worn: { type: "object" }, box: { type: "object" }, tribe: { type: "object" }, pins: { type: "array", description: "[id, kind, x, z, metres away, direction, then its label, who placed it, shared or private]" }, heard: { type: "array", items: { type: "string" } } },
   ),
   tool(
     "go_to",
@@ -211,6 +211,19 @@ export const DEFS: ToolDef[] = [
     ["order"],
     ACT,
     { ordered: { type: "string" }, who: { type: "string" }, pins: { type: "array", items: { type: "string" } } },
+  ),
+  tool(
+    "tribe",
+    "Tribe",
+    "Your tribe: show it, found one, invite a survivor face to face (within 8 m), accept or decline an invitation, leave, put a member out, or rename it. Joining gives the tribe everything you own, and lets you use its boxes, ride its tames and see its pins. An invitation lasts a minute; status shows one waiting.",
+    {
+      do: { type: "string", enum: ["show", "create", "invite", "accept", "decline", "leave", "kick", "rename"], description: "Default show." },
+      name: { type: "string", maxLength: MAX_TRIBE_NAME, description: "For create and rename: the tribe's name." },
+      who: { type: "string", description: "For invite and kick: a survivor's name, or a player's id from observe." },
+    },
+    [],
+    ACT,
+    { said: { type: "string" }, tribe: { type: "object" } },
   ),
   tool(
     "pin",

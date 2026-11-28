@@ -9,7 +9,7 @@ import { WAYPOINT_KINDS } from "../shared/world/course.ts";
 import type { EngramDef, ItemDef, PropDef, SpeciesDef } from "../shared/content/defs.ts";
 import { find } from "../shared/content/find.ts";
 import { STRUCT_UNITS, TICK_RATE, YAW_UNITS } from "../shared/coords.ts";
-import { BOX_OPEN, BOX_SELF, CARRY_DROP, CARRY_PICK_UP, CARRY_THROW, CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_ATTACH, CMD_CARRY, CMD_CRAFT, CMD_CRAFT_AT, CMD_DROP, CMD_FEED, CMD_LEARN, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_TAKE, CMD_USE, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_TAMED, MAX_CHAT_CHARS, MAX_NAME_BYTES, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, PIN_LABEL_BYTES, REJECT_CONTENT, REJECT_DENIED, REJECT_FULL, REJECT_KICKED, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_VERSION, RESULT_BUSY, RESULT_OK, SESSION_ALIVE, SESSION_DEAD, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../shared/net/protocol.ts";
+import { BOX_OPEN, BOX_SELF, CARRY_DROP, CARRY_PICK_UP, CARRY_THROW, CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_ATTACH, CMD_CARRY, CMD_CRAFT, CMD_CRAFT_AT, CMD_DROP, CMD_FEED, CMD_LEARN, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_TAKE, CMD_USE, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_TAMED, MAX_CHAT_CHARS, MAX_NAME_BYTES, MAX_TRIBE_NAME, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, PIN_LABEL_BYTES, REJECT_CONTENT, REJECT_DENIED, REJECT_FULL, REJECT_KICKED, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_VERSION, RESULT_BUSY, RESULT_OK, SESSION_ALIVE, SESSION_DEAD, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../shared/net/protocol.ts";
 import { CUE_DEAD } from "../shared/anim/pose.ts";
 import { makeHandle } from "../shared/ids.ts";
 import { STAMINA_UNITS } from "../shared/sim/character.ts";
@@ -50,6 +50,8 @@ const PLACE_REACH = 10.5;
 /** Why a survivor without a body chooses, in words. */
 const CHOOSE_WORDS: Record<number, string> = { [CHOOSE_DIED]: "died", [CHOOSE_ARRIVED]: "arrived", [CHOOSE_TRAVEL]: "travelling from a bed" };
 const WORN = ["head", "torso", "hands", "legs", "feet"];
+/** The tribe tool's words for the console's tribe command. */
+const TRIBE_DOES: Record<string, string> = { show: "", create: "create", invite: "invite", accept: "accept", decline: "decline", leave: "leave", kick: "kick", rename: "name" };
 /** Why a session closed. -1 and -2 are ClientSession's own: the link dropped, and the map is not one this client has. */
 const CLOSED: Record<number, string> = {
   [-1]: "the connection closed",
@@ -171,6 +173,7 @@ export class Agent implements ToolHost {
       carry: (a, ctx) => this.carry(a, ctx),
       order: (a) => this.order(a),
       pin: (a) => this.pin(a),
+      tribe: (a) => this.tribe(a),
       place: (a, ctx) => this.put(a, ctx),
       structure: (a, ctx) => this.structure(a, ctx),
       rise: (a) => this.rise(a),
@@ -700,6 +703,45 @@ export class Agent implements ToolHost {
       ]);
   }
 
+  /** The tribe, as the console's tribe command runs it for any player: shown, founded, joined, left or run. */
+  private async tribe(a: Record<string, unknown>): Promise<Answer> {
+    const what = a.do === undefined ? "show" : text(a, "do");
+    const words = TRIBE_DOES[what];
+    if (words === undefined) throw new Bad(`do is one of ${Object.keys(TRIBE_DOES).join(", ")}`);
+    let rest = "";
+    if (what === "create" || what === "rename") {
+      rest = text(a, "name").trim();
+      if (rest === "" || new TextEncoder().encode(rest).length > MAX_TRIBE_NAME) throw new Bad(`a tribe's name is 1 to ${MAX_TRIBE_NAME} letters`);
+    } else if (what === "invite" || what === "kick") {
+      const who = text(a, "who").trim();
+      rest = /^e\d+$/.test(who) ? this.playerName(who) : who;
+    }
+    const typed = await this.typed({ line: `tribe ${words}${rest ? ` ${rest}` : ""}`.trim() });
+    if (typed.state !== "done") return typed;
+    const said = ((typed.lines as string[] | undefined) ?? []).join(" ");
+    await this.pause(3000 / TICK_RATE);
+    // The console's words for a thing done begin so; anything else is why not.
+    const ok = what === "show" || /^(You founded|You invited|You joined|You declined|You left|The tribe is now)|is out of the tribe\.$/.test(said);
+    return ok ? { state: "done", said, tribe: this.tribeView() } : { state: "blocked", reason: said || "the server said nothing" };
+  }
+
+  /** The tribe and an invitation waiting, as status shows them. */
+  private tribeView(): Record<string, unknown> {
+    const t = this.session.tribe;
+    return {
+      ...(t.name !== "" ? { name: t.name, rank: t.rank >= 2 ? "owner" : t.rank === 1 ? "admin" : "member", members: t.members.map((m) => `${m.name}${m.owner ? " (owner)" : ""}${m.online ? "" : " (away)"}`) } : { name: null }),
+      ...(t.invite !== "" ? { invited: `${t.inviteBy} invites you to join ${t.invite}: tribe accept or decline` } : {}),
+    };
+  }
+
+  /** The name of a player in view, by id. */
+  private playerName(id: string): string {
+    const seen = observe(this.session, this.remote, 96, 4, undefined, 40) as Record<string, unknown>;
+    const row = ((seen.player as unknown[][] | undefined) ?? []).find((r) => r[0] === id);
+    if (!row || typeof row[1] !== "string") throw new Bad(`${id} is no player in sight`);
+    return row[1];
+  }
+
   /** A pin's id from "p12" or 12. */
   private pinId(v: unknown): number {
     const n = typeof v === "number" ? v : typeof v === "string" ? Number(/^p?(\d+)$/.exec(v.trim())?.[1] ?? NaN) : NaN;
@@ -807,6 +849,7 @@ export class Agent implements ToolHost {
       ...this.opened(),
       ...(jobs.length > 0 ? { making: jobs } : {}),
       ...(news.length > 0 ? { news } : {}),
+      ...(s.tribe.name !== "" || s.tribe.invite !== "" ? { tribe: this.tribeView() } : {}),
       ...(s.pins.length > 0 ? { pins: this.pinRows() } : {}),
       heard: this.heard(),
     };
