@@ -11,6 +11,7 @@ import type { Character, Part, Story } from "../../shared/cast/state.ts";
 import { Rng } from "../../shared/rng.ts";
 import { CRUISE, keys, route, type CarState } from "./drive.ts";
 import type { Cast, Stage } from "./engine.ts";
+import { gunfight, gunfire, type Foe } from "./gunfire.ts";
 import { deepen, luckNow, saw, VARS_MOST } from "./memory.ts";
 import { PACE, SPEED, STEP_MOST, TURN, type Body, type StageApi } from "./verbs/api.ts";
 import { verbOf } from "./verbs/index.ts";
@@ -35,9 +36,12 @@ const FAST = CRUISE * 1.6;
 const COP_M = 140;
 /** Trouble as people take it: how far off each kind is noticed, and as what. A runner's panic is trouble to those within
  * a few strides of it, so a crowd stampedes. */
-export type IncidentKind = "fight" | "death" | "gunshot" | "explosion" | "panic";
-const REACH: Record<IncidentKind, number> = { fight: 25, death: 40, gunshot: 60, explosion: 90, panic: 12 };
-const SEEN_AS: Record<IncidentKind, Stimulus> = { fight: "fight", death: "fight", gunshot: "gunshot", explosion: "gunshot", panic: "danger" };
+/** `beast`: a wild hunter going for one of the stage's people. */
+export type IncidentKind = "fight" | "death" | "gunshot" | "explosion" | "panic" | "beast";
+const REACH: Record<IncidentKind, number> = { fight: 25, death: 40, gunshot: 60, explosion: 90, panic: 12, beast: 30 };
+const SEEN_AS: Record<IncidentKind, Stimulus> = { fight: "fight", death: "fight", gunshot: "gunshot", explosion: "gunshot", panic: "danger", beast: "danger" };
+/** Metres within which a body with a gun in hand still uses its fists. */
+const FIST_M = 1.6;
 /** Lines said about one incident at most, all told: a few cries, not a chorus. */
 const CRIES = 3;
 /** Metres people run from trouble before they head off out of sight, and stand back to watch it. */
@@ -69,6 +73,8 @@ interface Incident {
   by: string | null;
   /** The story whose own fight it is: its people do not take fright at it. */
   story: string | null;
+  /** The record pid of what caused it when that is no survivor (a hunter, one of the stage's own), else -1. */
+  from: number;
   t: number;
   /** Lines said about it, shared with the screams it spreads: one allowance for the whole of one disturbance. */
   cry: { n: number };
@@ -125,8 +131,21 @@ export interface CastBodies {
   bag?: CastBag;
 }
 
+/** The gun in a body's hand (server/cast/gunfire.ts runs a gunfight with it). */
+export interface CastGun {
+  /** Rounds loaded and carried for it and seconds between its shots; null when it holds no gun. */
+  held(pid: number): { loaded: number; carried: number; interval: number } | null;
+  /** Loads it from what it carries; the seconds that takes. */
+  reload(pid: number): number;
+  /** Fires a round at (x, y, z), its aim off by yaw and pitch degrees; false if none was loaded. */
+  fire(pid: number, x: number, y: number, z: number, yaw: number, pitch: number): boolean;
+  /** Nothing of the world stands between its eye and (x, y, z). */
+  sees(pid: number, x: number, y: number, z: number): boolean;
+  /** Where to aim at a foe (a body's chest, or a metre over a place) and how fast it moves; null once it is down or gone. */
+  mark(foe: Foe): { x: number; y: number; z: number; speed: number } | null;
+}
+
 // Abilities to come, each filled by the piece that brings it.
-export interface CastGun {}
 export interface CastNode {}
 export interface CastBoat {}
 export interface CastAir {}
@@ -137,6 +156,8 @@ export interface CastBag {}
 export interface StagePlayer extends CastPlayer {
   yaw?: number;
   emote?: string;
+  /** For trouble no survivor caused (a nameless one): the record pid of what did, to fight back at. */
+  pid?: number;
 }
 
 export class CastStage implements Stage {
@@ -197,6 +218,7 @@ export class CastStage implements Stage {
       speak: (b, key) => this.speak(b, key),
       queueAt: (s) => this.queueAt(s),
       fight: (b, t) => this.fight(b, api.tick, api.players, t),
+      foe: (b, t) => this.foe(b, api.tick, api.players, t),
       driveTo: (b, t, then, fast) => this.driveTo(b, api.tick, api.players, t, then, fast),
       leave: (b, pace) => this.leave(b, api.tick, api.players, pace),
       steps: (s, role) => this.steps(s, role),
@@ -252,6 +274,16 @@ export class CastStage implements Stage {
 
   *people(): Iterable<string> {
     for (const b of this.byPid.values()) yield b.c.id;
+  }
+
+  /** The pids of the bodies in the world now. */
+  pids(): Iterable<number> {
+    return this.byPid.keys();
+  }
+
+  /** The story a body came in for, or null for none of the stage's. */
+  storyOf(pid: number): string | null {
+    return this.byPid.get(pid)?.storyId ?? null;
   }
 
   /** Bodies in the world now, with whose they are, for the admin page. */
@@ -597,6 +629,7 @@ export class CastStage implements Stage {
     part.since = tick;
     b.begun = false;
     b.until = 0;
+    b.gun = null;
     if (s.phase === "active" && s.parts.every((p) => p.gone || p.out || this.steps(s, p.role)[p.step]?.do === "leave")) {
       s.phase = "leaving";
       s.since = tick;
@@ -841,6 +874,15 @@ export class CastStage implements Stage {
   }
 
   private work(b: Body, tick: number, players: readonly StagePlayer[]): void {
+    if (b.aside > tick && b.gun) {
+      // Shooting back: until the foe is down or gone, then on; out of rounds, with its fists.
+      const r = gunfight(b, this.api, b.gun);
+      if (r === "on") return;
+      const foe = b.gun.foe;
+      b.gun = null;
+      if (r === "done" || "x" in foe || !this.bodies.attack(b.pid, foe)) b.aside = tick;
+      return;
+    }
     if (b.aside > tick) {
       // Watching from a way off: there, it turns to the trouble and gets its phone out.
       if (b.watching && this.there(b, 2) && !b.begun) {
@@ -854,6 +896,7 @@ export class CastStage implements Stage {
     if (b.aside !== 0) {
       b.aside = 0;
       b.begun = false;
+      b.gun = null;
       if (this.bodies.fighting(b.pid)) this.bodies.calm(b.pid);
       // After the fright: one that cowered runs now; one that watched goes on its way out.
       if (b.fleeAfter) {
@@ -891,25 +934,9 @@ export class CastStage implements Stage {
   private fight(b: Body, tick: number, players: readonly StagePlayer[], t: Target): void {
     const s = b.story!;
     if (!b.begun) {
-      let target: { pid: number } | { player: string } | null = null;
-      if (t === "player") {
-        if (this.cast.settings.hostility >= 2) {
-          const at = this.bodies.at(b.pid);
-          let best: StagePlayer | null = null;
-          // Never one just risen or at home, whoever the scene was woken for.
-          for (const p of players) if (s.for.includes(p.name) && !this.cast.spared(p.name, tick) && at && (!best || Math.hypot(p.x - at.x, p.z - at.z) < Math.hypot(best.x - at.x, best.z - at.z))) best = p;
-          if (best) target = { player: best.name };
-        }
-      } else if (t === "culprit") {
-        // Whoever started the trouble a police response answers: it struck first, so no grace spares it.
-        const who = s.slots.culprit;
-        if (who && this.cast.settings.hostility >= 1 && players.some((p) => p.name === who)) target = { player: who };
-      } else if (typeof t === "object" && "role" in t) {
-        const o = s.parts.find((p) => p.role === t.role && p.pid !== undefined && !p.gone);
-        if (o) target = { pid: o.pid! };
-      }
-      if (!target || !this.bodies.attack(b.pid, target)) return this.advance(b, tick);
-      s.history.push(`${b.c.name} went for ${"player" in target ? target.player : "a rival"}`);
+      const target = this.foe(b, tick, players, t);
+      if (!target || "x" in target || !this.engage(b, target, tick)) return this.advance(b, tick);
+      s.history.push(`${b.c.name} ${b.gun ? "opened fire on" : "went for"} ${"player" in target ? target.player : "a rival"}`);
       s.importance = Math.min(1, s.importance + 0.3);
       b.begun = true;
       b.tx = tick;
@@ -922,15 +949,64 @@ export class CastStage implements Stage {
       this.incident(at.x, at.z, "fight", null, s.id);
     }
     const away = (t === "player" || t === "culprit") && at && !players.some((p) => (s.for.includes(p.name) || p.name === s.slots.culprit) && Math.hypot(p.x - at.x, p.z - at.z) < FIGHT_AWAY);
-    if (!this.bodies.fighting(b.pid) || away || tick - b.tx > FIGHT_MOST * this.world.rate) {
+    let on = this.bodies.fighting(b.pid);
+    if (b.gun) {
+      const r = gunfight(b, this.api, b.gun);
+      const foe = b.gun.foe;
+      if (r !== "on") b.gun = null;
+      // Out of rounds, it closes in with its fists.
+      on = r === "on" || (r === "empty" && !("x" in foe) && this.bodies.attack(b.pid, foe));
+    }
+    if (!on || away || tick - b.tx > FIGHT_MOST * this.world.rate) {
+      b.gun = null;
       this.bodies.calm(b.pid);
       this.advance(b, tick);
     }
   }
 
+  /**
+   * Whom a step's target means to fight: another role's body, the story's player (only at hostility 2, the scene having
+   * been cast for it, and never one spared), the culprit (at hostility 1), or for the place or a spot, that point.
+   */
+  private foe(b: Body, tick: number, players: readonly StagePlayer[], t: Target): Foe | null {
+    const s = b.story!;
+    if (t === "player") {
+      if (this.cast.settings.hostility < 2) return null;
+      const at = this.bodies.at(b.pid);
+      let best: StagePlayer | null = null;
+      // Never one just risen or at home, whoever the scene was woken for.
+      for (const p of players) if (s.for.includes(p.name) && !this.cast.spared(p.name, tick) && at && (!best || Math.hypot(p.x - at.x, p.z - at.z) < Math.hypot(best.x - at.x, best.z - at.z))) best = p;
+      return best ? { player: best.name } : null;
+    }
+    if (t === "culprit") {
+      // Whoever started the trouble a police response answers: it struck first, so no grace spares it from fists.
+      const who = s.slots.culprit;
+      return who && this.cast.settings.hostility >= 1 && players.some((p) => p.name === who) ? { player: who } : null;
+    }
+    if (typeof t === "object" && "role" in t) {
+      const o = s.parts.find((p) => p.role === t.role && p.pid !== undefined && !p.gone);
+      return o ? { pid: o.pid! } : null;
+    }
+    if (t === "place" || (typeof t === "object" && "spot" in t)) return this.target(b, t, players);
+    return null;
+  }
+
+  /** Goes for a foe: with the gun in its hand when it has rounds and the foe is past its fists' reach, else with fists. */
+  private engage(b: Body, foe: { pid: number } | { player: string }, tick: number): boolean {
+    const spared = "player" in foe && this.cast.spared(foe.player, tick);
+    const held = this.cast.settings.hostility >= 1 && !spared ? this.bodies.gun?.held(b.pid) : null;
+    const at = this.bodies.at(b.pid), m = held && this.bodies.gun!.mark(foe);
+    if (held && m && at && held.loaded + held.carried > 0 && Math.hypot(m.x - at.x, m.z - at.z) > FIST_M) {
+      if (this.bodies.fighting(b.pid)) this.bodies.calm(b.pid);
+      b.gun = gunfire(foe, tick, this.rng, this.world.rate);
+      return true;
+    }
+    return this.bodies.attack(b.pid, foe);
+  }
+
   /** One of the stage's people was struck, by a survivor (by name) or not: it reacts by its table. A blow that did no
    * harm is harassment to its story; one that killed is remembered against the survivor who struck it. */
-  attacked(pid: number, by: string | null, players: readonly StagePlayer[], harm = true, killed = false): void {
+  attacked(pid: number, by: string | null, players: readonly StagePlayer[], harm = true, killed = false, from = -1): void {
     const b = this.byPid.get(pid);
     if (!b || !b.story || !b.part) return;
     const tick = this.world.tick();
@@ -945,7 +1021,8 @@ export class CastStage implements Stage {
       if (killed) b.killer = p.name;
     }
     const at = this.bodies.at(pid);
-    if (at) this.respond(b, "attacked", p ?? { name: "", x: at.x, z: at.z }, tick, at, true);
+    // One already in a gunfight fights on.
+    if (at && !b.gun) this.respond(b, "attacked", p ?? { name: "", x: at.x, z: at.z, ...(from >= 0 ? { pid: from } : {}) }, tick, at, true);
     this.signal(s, harm ? "attacked" : "harassed", p?.name ?? null);
   }
 
@@ -955,19 +1032,19 @@ export class CastStage implements Stage {
    * steps in); the street round it goes quiet for a while, and for shots, a death or a blast someone always calls the
    * police, who come.
    */
-  incident(x: number, z: number, kind: IncidentKind, by: string | null, story: string | null = null, cry: { n: number } = { n: 0 }): void {
+  incident(x: number, z: number, kind: IncidentKind, by: string | null, story: string | null = null, cry: { n: number } = { n: 0 }, from = -1): void {
     const tick = this.world.tick();
-    this.incidents.push({ id: this.nextIncident++, x, z, kind, by, story, t: tick, cry });
+    this.incidents.push({ id: this.nextIncident++, x, z, kind, by, story, from, t: tick, cry });
     this.counts.incidents++;
     if (kind === "panic") return;
     this.cast.alarm(x, z, tick);
-    if (kind !== "fight") this.cast.respond(x, z, by, tick);
+    if (kind !== "fight" && kind !== "beast") this.cast.respond(x, z, by, tick);
   }
 
   /** Takes in the trouble near it, the first it has not taken in yet. People in the fight, and its own story's, do not
    * take fright at it; one already running only runs harder. */
   private witness(b: Body, tick: number): void {
-    if (!this.incidents.length || this.bodies.fighting(b.pid)) return;
+    if (!this.incidents.length || b.gun || this.bodies.fighting(b.pid)) return;
     const at = this.bodies.at(b.pid);
     if (!at) return;
     for (const inc of this.incidents) {
@@ -980,7 +1057,7 @@ export class CastStage implements Stage {
         if (!b.fleeing && !b.passenger && !this.bodies.seated(b.pid)) this.run(b, tick, { name: "", x: inc.x, z: inc.z }, inc.cry);
         return;
       }
-      this.respond(b, SEEN_AS[inc.kind], { name: inc.by ?? "", x: inc.x, z: inc.z }, tick, at, true, inc);
+      this.respond(b, SEEN_AS[inc.kind], { name: inc.by ?? "", x: inc.x, z: inc.z, ...(inc.from >= 0 ? { pid: inc.from } : {}) }, tick, at, true, inc);
       return;
     }
   }
@@ -994,6 +1071,8 @@ export class CastStage implements Stage {
       const car = this.bodies.seated(b.pid) ? this.bodies.car(b.car) : null;
       if (car) {
         if (!this.world.seen(car.x, car.z)) this.gone(b, tick);
+        // Its driver is gone (shot dead): it gets out and goes on foot.
+        else if (![...this.byPid.values()].some((o) => o !== b && o.car === b.car && !o.passenger)) this.bodies.alight(b.pid);
         return;
       }
       b.passenger = false;
@@ -1231,7 +1310,7 @@ export class CastStage implements Stage {
   // --- Reactions ----------------------------------------------------------------------------------------------------
 
   private react(b: Body, tick: number, players: readonly StagePlayer[]): void {
-    if (tick - b.lastReact < REACT_GAP * this.world.rate || b.aside > tick) return;
+    if (tick - b.lastReact < REACT_GAP * this.world.rate || b.aside > tick || b.gun) return;
     const at = this.bodies.at(b.pid);
     if (!at) return;
     const firstName = b.c.name.split(" ").at(-1)!.toLowerCase();
@@ -1324,9 +1403,11 @@ export class CastStage implements Stage {
       case "watch":
         this.watch(b, tick, at, inc ? { x: inc.x, z: inc.z } : p, WATCH_M);
         break;
-      case "fight":
-        // Goes for the survivor who did it, unless the server wants no fights at all; a fight breaks off as a scene's does.
-        if (this.cast.settings.hostility >= 1 && p.name && this.bodies.attack(b.pid, { player: p.name })) {
+      case "fight": {
+        // Goes for the survivor who did it, or the beast or person that did, unless the server wants no fights at all; a
+        // fight breaks off as a scene's does. An officer never turns on another.
+        const foe = p.name ? { player: p.name } : p.pid !== undefined && !(b.c.archetype === "cast:cop" && this.copPid(p.pid)) ? { pid: p.pid } : null;
+        if (this.cast.settings.hostility >= 1 && foe && this.engage(b, foe, tick)) {
           aside(FIGHT_MOST);
           break;
         }
@@ -1337,6 +1418,7 @@ export class CastStage implements Stage {
         }
         this.run(b, tick, p, inc?.cry);
         break;
+      }
       case "call_cop": {
         // The nearest officer of the stage's comes for whoever did it, police are called to the place; the caller runs.
         let cop: Body | null = null, best = COP_M;
@@ -1346,7 +1428,7 @@ export class CastStage implements Stage {
           const d = oa ? Math.hypot(oa.x - at.x, oa.z - at.z) : Infinity;
           if (d < best) (cop = o), (best = d);
         }
-        if (cop && p.name && this.cast.settings.hostility >= 1 && this.bodies.attack(cop.pid, { player: p.name })) {
+        if (cop && p.name && this.cast.settings.hostility >= 1 && this.engage(cop, { player: p.name }, tick)) {
           cop.aside = tick + Math.round(FIGHT_MOST * this.world.rate);
           this.cast.people.remember(cop.c, `came when ${b.c.name} called about ${p.name}`, tick, true);
         }
@@ -1366,6 +1448,10 @@ export class CastStage implements Stage {
       this.counts.cries++;
     }
     if (line) this.speak(b, line);
+  }
+
+  private copPid(pid: number): boolean {
+    return this.byPid.get(pid)?.c.archetype === "cast:cop";
   }
 
   /** Runs from trouble: a stretch straight away from it, then out of sight; its story is over for it. Running from a
@@ -1389,6 +1475,7 @@ export class CastStage implements Stage {
     b.begun = false;
     b.out = true;
     b.fleeing = true;
+    b.gun = null;
     this.bodies.stopEmote(b.pid);
     this.bodies.goTo(b.pid, b.tx, b.tz, PACE.run);
     this.counts.fled++;

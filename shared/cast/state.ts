@@ -178,9 +178,11 @@ export interface CastSettings {
   callsPerHour: number;
   /** Stories and characters the hourly pass takes. */
   hourlyBatch: number;
+  /** Wild hunters may take Cast's awake people as prey. */
+  prey: boolean;
 }
 
 export const DEFAULT_SETTINGS: CastSettings = {
   enabled: true, size: 300, activity: 1, spikiness: 0.6, maxBodies: 120, maxPerPlayer: 14, crowdMax: 200,
-  hostility: 2, hostileCooldown: 1200, model: "anthropic/claude-haiku-5.5", callsPerHour: 90, hourlyBatch: 50,
+  hostility: 2, hostileCooldown: 1200, model: "anthropic/claude-haiku-5.5", callsPerHour: 90, hourlyBatch: 50, prey: true,
 };

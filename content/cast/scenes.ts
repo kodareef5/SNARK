@@ -200,14 +200,18 @@ export const SCENES: Scene[] = [
     vehicles: ["core:patrol_sedan", "core:patrol_jeep"],
   },
   {
-    id: "cast:drive_by", name: "Drive-by", about: "A gang car slows past a rival corner or a player and its passenger opens fire. Waits on passengers that can aim from a seat.",
+    id: "cast:drive_by", name: "Drive-by", about: "A gang car picks up its shooter out of sight, rolls up on a rival corner or a player, and the passenger opens fire from the window; then they drive off.",
     roles: [{ role: "driver", archetypes: ["cast:gang_red", "cast:gang_teal"], count: [1, 1] }, { role: "shooter", archetypes: ["cast:gang_red", "cast:gang_teal"], count: [1, 1] }],
     place: { tags: ["road", "quiet"] },
     script: {
-      driver: [{ do: "drive", to: "place" }, { do: "sync", name: "pass" }, { do: "leave", pace: "drive" }],
-      shooter: [{ do: "hold", item: PISTOL }, { do: "sync", name: "pass" }, { do: "attack", target: "player", when: { target: "player" } }, { do: "leave", pace: "drive" }],
+      driver: [{ do: "drive", to: { role: "shooter" }, stay: true }, { do: "sync", name: "in" }, { do: "drive", to: "place", stay: true }, { do: "sync", name: "pass" }, { do: "leave", pace: "drive" }],
+      shooter: [
+        { do: "hold", item: PISTOL }, { do: "ride", with: "driver" }, { do: "sync", name: "in" },
+        { do: "shoot", target: "player", s: [3, 5], when: { target: "player" } }, { do: "shoot", target: "place", s: [3, 5], wide: true, when: { target: "rival" } },
+        { do: "sync", name: "pass" }, { do: "leave", pace: "drive" },
+      ],
     },
-    choices: { target: ["rival", "player"] }, tags: ["hostile", "vehicle", "tense"], needs: ["drive", "weapon"], weight: 0, cooldown: 2400, most: 120, hostile: true, placeholder: true, vehicles: ["core:muscle_car", "core:berlinetta"],
+    choices: { target: ["rival", "player"] }, tags: ["hostile", "vehicle", "tense"], needs: ["drive", "weapon", "shoot"], weight: 0.3, cooldown: 2400, most: 150, hostile: true, vehicles: ["core:muscle_car", "core:berlinetta"],
   },
   {
     id: "cast:lost_family", name: "Lost tourists", about: "Tourists on the wrong side of town, map in hand, asking anyone the way. Waits on children's bodies and a gang reaction.",
@@ -216,14 +220,14 @@ export const SCENES: Scene[] = [
     tags: ["sad", "social"], needs: ["walk", "speech"], weight: 1, cooldown: 900, most: 300, placeholder: true,
   },
   {
-    id: "cast:gang_chase", name: "Gang chase", about: "One gang member runs past with two rivals after him, shots flying wide. Waits on a chase step.",
+    id: "cast:gang_chase", name: "Gang chase", about: "One gang member runs past with two rivals after him; they stop to fire, shots flying wide, run on, and give up as he gets away.",
     roles: [{ role: "runner", archetypes: ["cast:gang_teal"], count: [1, 1] }, { role: "chasers", archetypes: ["cast:gang_red"], count: [2, 2] }],
     place: { tags: ["sidewalk", "road"] },
     script: {
       runner: [{ do: "goto", to: "place", pace: "run" }, { do: "leave", pace: "run" }],
-      chasers: [{ do: "hold", item: PISTOL }, { do: "goto", to: { role: "runner" }, pace: "run" }, { do: "leave", pace: "run" }],
+      chasers: [{ do: "hold", item: PISTOL }, { do: "shoot", target: { role: "runner" }, s: [5, 9], wide: true }, { do: "leave", pace: "run" }],
     },
-    tags: ["tense", "hostile"], needs: ["walk", "weapon"], weight: 0, cooldown: 1800, most: 120, hostile: true, placeholder: true,
+    tags: ["tense", "hostile"], needs: ["walk", "weapon", "shoot"], weight: 0.3, cooldown: 1800, most: 120, hostile: true,
   },
 ];
 
@@ -241,7 +245,8 @@ export const REACTIONS: ReactionTable[] = [
       { on: "fight", if: { bold: 0.45, calm: 0.5 }, do: "call_cop", line: "witness" },
       { on: "fight", do: "flee", line: "flee", chance: 0.7 },
       { on: "fight", do: "watch" },
-      // Others running and screaming, or a dinosaur on the hunt: run, or freeze.
+      // Others running and screaming, or a dinosaur on the hunt: run, or freeze; now and then the boldest stand and fight.
+      { on: "danger", if: { bold: 0.85 }, do: "fight", chance: 0.5 },
       { on: "danger", if: { bold: -0.2 }, do: "cower", chance: 0.3 },
       { on: "danger", do: "flee", line: "flee", chance: 0.4 },
       { on: "danger", do: "flee" },
@@ -295,6 +300,7 @@ export const REACTIONS: ReactionTable[] = [
       { on: "gunshot", do: "flee" },
       { on: "fight", if: { bold: 0.6 }, do: "watch", line: "taunt" },
       { on: "fight", do: "flee" },
+      { on: "danger", if: { bold: 0.8 }, do: "fight" },
       { on: "danger", do: "flee" },
       { on: "stare", if: { bold: 0.6 }, do: "say", line: "warn" },
       { on: "stare", do: "say", line: "talk" },

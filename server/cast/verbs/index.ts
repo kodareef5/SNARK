@@ -23,6 +23,7 @@ import { queue } from "./queue.ts";
 import { ride } from "./ride.ts";
 import { say } from "./say.ts";
 import { serve } from "./serve.ts";
+import { shoot } from "./shoot.ts";
 import { sync } from "./sync.ts";
 import { wait } from "./wait.ts";
 
@@ -38,6 +39,7 @@ export const VERBS: { readonly [K in StepKind]: Verb<StepOf<K>> } = {
   drive,
   ride,
   attack,
+  shoot,
   sync,
   again,
   leave,

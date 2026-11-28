@@ -1108,7 +1108,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   }
   // Cast is always there, doing nothing while CastEnabled is off, so the admin page can turn it on live.
   const castHost = new CastHost({
-    world, game, records, creatures, emotes, chat, items, urban, bus, refresh: (rec) => refreshBody(rec), seed: (opts.seed ?? 1) + 907,
+    world, game, records, creatures, emotes, chat, items, urban, bus, combat, refresh: (rec) => refreshBody(rec), seed: (opts.seed ?? 1) + 907,
     park: (id, x, z, yaw) => parkVehicle(id, x, z, 0, yaw, "cast"),
     places: (parsed?.content?.landmarks ?? []).map((l) => ({ name: l.name, kind: "landmark", x: l.x, z: l.z })),
     rules,
@@ -1246,7 +1246,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // A sight's zero lifts its flying rounds (D1083).
   projectiles.zero = (c) => gaze.zeroOf(c);
   // Every shot and blast, hit or miss, is heard by Cast's people near it.
-  projectiles.heard.push((kind, x, z, by, silenced) => castHost.heard(kind, x, z, by, silenced));
+  projectiles.heard.push((kind, x, z, by, silenced, from) => castHost.heard(kind, x, z, by, silenced, from));
+  // Cast's people fire the guns in their hands through the same rounds.
+  castHost.shots = (e, rec, weapon, quality, ammo, yaw, pitch) => projectiles.fireFrom(e, rec, weapon, quality, ammo, yaw, pitch);
   combat.onFire.on((c, rec, weapon, quality, ammo, draw) => projectiles.launch(c, rec, weapon, quality, ammo, draw));
   // A thrown thing with an ammo facet of its own flies and hits (the bola); any other is lobbed and goes off on its fuse.
   combat.onThrow.on((c, rec, item, quality, draw) => (reg.ammoSpeed[item]! > 0 ? projectiles.fling(c, rec, item, quality, draw) : projectiles.lob(c, rec, item, quality)));
