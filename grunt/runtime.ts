@@ -152,6 +152,7 @@ export class Runtime {
     const w = await this.session.hello(name);
     this.name = w.character.name;
     this.belief.building = w.capabilities.building ?? null;
+    this.belief.levelStats = w.capabilities.level_stats ?? [];
     this.belief.emotes = w.capabilities.emotes ?? null;
     this.belief.assists = w.capabilities.assists ?? null;
     this.trace.record("connected", { game: w.game, character: w.character, limits: w.limits });
@@ -622,6 +623,7 @@ export class Runtime {
       ...(s?.team?.name ? { team: { name: s.team.name, members: s.team.members.map((m) => `${m.name}${m.leader ? " (leader)" : ""}${m.online ? "" : " (away)"}`) } } : {}),
       ...(s?.team?.invite ? { invited: `${s.team.invite.by} invites you to join ${s.team.invite.team}` } : {}),
       ...this.ownerSaid(),
+      ...(s?.level !== undefined ? { progression: { level: s.level, xp: s.xp, stat_points: s.stat_points, engram_points: s.engram_points, level_stats: b.levelStats } } : {}),
       vitals: s ? Object.fromEntries(Object.entries(s.vitals).map(([k, v]) => [k, `${Math.round(v[0])}/${v[1]}`])) : null,
       held: s?.held?.item ?? null,
       inventory: (b.inventory?.slots ?? []).map((x) => `${x.item}×${x.count}`),

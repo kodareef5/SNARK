@@ -5,7 +5,7 @@ import { expect, test } from "bun:test";
 import { Readers } from "../../client/core/readers.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { newScreenState, writeScreens, SHOW_VIDEO, NO_CHANNEL } from "../../shared/video/screen.ts";
-import { OWN_BUFFS, OWN_HELD, OWN_LOOK, OWN_MARKERS, OWN_PROGRESSION, OWN_RULES, OWN_SCREEN, OWN_SESSION, OWN_SLOTS, OWN_TRIBE, OWN_VITALS, OWN_VOICE, OWN_XP, S_OWN, TEXT_NOTICE } from "../../shared/net/protocol.ts";
+import { OWN_BUFFS, OWN_HELD, OWN_LOOK, OWN_MARKERS, OWN_PROGRESSION, OWN_RULES, OWN_SCREEN, OWN_SESSION, OWN_SLOTS, OWN_TRIBE, OWN_VITALS, OWN_VOICE, OWN_WEIGHT, OWN_XP, S_OWN, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { CH_RELIABLE } from "../../shared/net/transport.ts";
 import { Harness } from "../fixtures/net.ts";
 
@@ -35,7 +35,7 @@ test("a registered kind of owner state is sent in its place, and when it changes
   h.run(400);
   // The kinds a survivor with nothing open is first sent, in the order they are written. A kind the order does not name is last.
   const first = sent.map((m) => m[0]!).filter((k) => k !== OWN_SESSION);
-  expect(first.slice(0, 12)).toEqual([OWN_LOOK, OWN_VITALS, OWN_SLOTS, OWN_RULES, OWN_VOICE, OWN_TRIBE, OWN_BUFFS, OWN_HELD, OWN_MARKERS, OWN_XP, OWN_PROGRESSION, OWN_TEST]);
+  expect(first.slice(0, first.indexOf(OWN_TEST) + 1)).toEqual([OWN_LOOK, OWN_VITALS, OWN_SLOTS, OWN_RULES, OWN_VOICE, OWN_TRIBE, OWN_BUFFS, OWN_HELD, OWN_MARKERS, OWN_XP, OWN_PROGRESSION, OWN_WEIGHT, OWN_TEST]);
   const mine = (list: number[][]): number[][] => list.filter((m) => m[0] === OWN_TEST);
   expect(mine(sent)).toEqual([[OWN_TEST, 7]]);
 
