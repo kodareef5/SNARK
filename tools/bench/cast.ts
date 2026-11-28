@@ -13,8 +13,9 @@
 // moving body as survivor a is sent them. Record results with the machine and its load in planning/quality/performance.md.
 //
 // city: `bun tools/bench/cast.ts city <file.snmap>` runs Cast on a built city map (Miami) with four players, one of whom
-// walks and then moves at car speed. It prints Cast's time per server tick, the engine's time per think round, region
-// reads, the worst ticks and the start-up time of Cast.load.
+// walks and then moves at car speed. It prints Cast's time per server tick, the whole tick and its creatures part (the
+// walkers and their path searches), the engine's time per think round, region reads, route searches, the worst ticks and
+// the start-up time of Cast.load.
 
 import { readFileSync } from "node:fs";
 import { cpus, loadavg } from "node:os";
@@ -586,12 +587,14 @@ function city(path: string): void {
     inTick = false;
     ticks.push(now);
   };
-  const whole: number[] = [];
+  const whole: number[] = [], creatures: number[] = [], parts = h.server.parts.all;
   const tick = h.server.tick.bind(h.server), idle = h.host.idle as (spareMs?: number) => void;
   h.server.tick = () => {
     let t = performance.now();
+    const before = parts[PART.creatures]!;
     tick();
     whole.push(performance.now() - t);
+    creatures.push(parts[PART.creatures]! - before);
     t = performance.now();
     idle(CITY_IDLE_MS);
     idleMs += performance.now() - t;
@@ -627,6 +630,8 @@ function city(path: string): void {
     console.log(`${(p || "all").padEnd(28)} ${ms3(v)} ${over(v)}`);
   }
   console.log(`${"Whole server tick, ms".padEnd(28)} ${ms3(whole)} ${over(whole)}`);
+  // The creatures part moves every body, Cast's walkers and their path searches among them.
+  console.log(`${"Creatures part, ms".padEnd(28)} ${ms3(creatures)} ${over(creatures)}`);
   // The engine's work for one think round: every tick from one think to the next, THINK_S apart.
   const round = THINK_S * TICK_RATE, rounds: { sum: number; most: number; reads: number; bare: number }[] = [];
   for (const t of ticks) {
