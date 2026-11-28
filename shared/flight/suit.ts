@@ -135,6 +135,11 @@ export class SuitCraft implements BodyCraft {
     const id = m.id;
     // A closed kite is opened only with a body's height of air under it.
     if (id === KITE || id === KITE_DIVE) return kiteOpen(b, this.env) && (b.glide !== 0 || !w || castWorld(w, b.x, b.y, b.z, 0, -1, 0, this.p.height, true) === 0);
+    // Standing on the ground with its reserve full, holding is waiting for nothing: off it goes, for a place that stands still.
+    if (id === HOLD) {
+      const kind = (s as SuitState).kind;
+      return !(b.grounded && b.jetSpent === 0 && kind !== GATE_CATCH && kind !== GATE_FLEE);
+    }
     if (id < DASH || id >= HOLD) return true;
     if (b.grounded || (b.jetGear & JET_CUIRASS) === 0 || !jetReady(b)) return false;
     // Ready within the ticks it takes to press twice.
