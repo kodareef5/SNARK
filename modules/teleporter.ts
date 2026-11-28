@@ -142,10 +142,12 @@ function setup(m: ModuleContext): void {
 
   /** Starts a teleport from `d` to the pad `to`: "" once it charges, or why not. */
   const go = (d: DeviceView, by: DeviceUser, to: number): string => {
+    const why = mayUse(d, by);
+    if (why !== "") return why;
     const t = pads!.get(to);
     if (!t) return "That pad is gone.";
-    const why = mayUse(d, by) || maySend(t, by);
-    if (why !== "") return why;
+    const not = maySend(t, by);
+    if (not !== "") return not;
     if (!staff(by.pid, "nopower") && (!power(d) || !power(t))) return !power(d) ? "This pad has no power." : "That pad has no power.";
     const tick = m.world.tick;
     if (!staff(by.pid, "nocooldown")) {
