@@ -40,7 +40,7 @@ export function line(all: readonly Played[]): string {
   const timed = arrived.filter((p) => p.seconds === p.seconds && p.bound > 0);
   const contacts = list.reduce((a, p) => a + p.contacts, 0), worst = Math.max(0, ...list.map((p) => p.worst));
   const faults = list.filter((p) => p.faults.some((f) => !f.endsWith("moved") && f !== "no way")).length;
-  return `arrived ${arrived.length}/${n}, gates ${gates}/${of}, seconds ${f1(mean(timed.map((p) => p.seconds)))} (bound ${f1(mean(timed.map((p) => p.bound)))}), contacts ${contacts} (in ${list.filter((p) => p.contacts > 0).length} scenes, worst ${f1(worst)} m/s), health ${f1(list.reduce((a, p) => a + p.health, 0))}, kept ${f2(mean(list.filter((p) => p.kept !== undefined).map((p) => p.kept!)))}, jerk ${Math.round(mean(list.filter((p) => p.jerk !== undefined).map((p) => p.jerk!)))} deg/s² ${f1(mean(list.filter((p) => p.paceJerk !== undefined).map((p) => p.paceJerk!)))} m/s³, reserve ${Math.round(mean(list.map((p) => p.reserve)))}, switches/s ${f2(mean(list.map((p) => p.switches)))}, turn ${Math.round(mean(list.map((p) => p.turn)))} deg/s, stopped ${Math.round(mean(list.map((p) => p.stopped)))} ticks${faults ? `, ${faults} with faults` : ""}${none ? `, ${none} with no way left out` : ""}`;
+  return `arrived ${arrived.length}/${n}, gates ${gates}/${of}, seconds ${f1(mean(timed.map((p) => p.seconds)))} (bound ${f1(mean(timed.map((p) => p.bound)))}), contacts ${contacts} (in ${list.filter((p) => p.contacts > 0).length} scenes, worst ${f1(worst)} m/s), health ${f1(list.reduce((a, p) => a + p.health, 0))}, kept ${f2(mean(list.filter((p) => p.kept !== undefined).map((p) => p.kept!)))}, jerk ${Math.round(mean(list.filter((p) => p.jerk !== undefined).map((p) => p.jerk!)))} deg/s² ${f1(mean(list.filter((p) => p.paceJerk !== undefined).map((p) => p.paceJerk!)))} m/s³, reserve ${Math.round(mean(list.map((p) => p.reserve)))}, switches/s ${f2(mean(list.map((p) => p.switches)))}${list.some((p) => p.low !== undefined) ? `, low ${f1(list.reduce((a, p) => a + (p.low ?? 0), 0))} s, hover ${f1(list.reduce((a, p) => a + (p.hover ?? 0), 0))} s` : ""}, turn ${Math.round(mean(list.map((p) => p.turn)))} deg/s, stopped ${Math.round(mean(list.map((p) => p.stopped)))} ticks${faults ? `, ${faults} with faults` : ""}${none ? `, ${none} with no way left out` : ""}`;
 }
 
 function key(p: Played): string {
@@ -51,16 +51,18 @@ function key(p: Played): string {
 export function versus(now: readonly Played[], then: readonly Played[]): string[] {
   const was = new Map(then.map((p) => [key(p), p]));
   const out: string[] = [];
-  const by = new Map<string, { gained: string[]; lost: string[]; gates: number; contacts: number; seconds: number[]; jerk: number[]; switches: number[] }>();
+  const by = new Map<string, { gained: string[]; lost: string[]; gates: number; contacts: number; seconds: number[]; jerk: number[]; switches: number[]; low: number; hover: number }>();
   for (const p of now) {
     const q = was.get(key(p));
     if (!q || p.faults.includes("no way") || q.faults.includes("no way")) continue;
-    const f = by.get(p.family) ?? { gained: [], lost: [], gates: 0, contacts: 0, seconds: [], jerk: [], switches: [] };
+    const f = by.get(p.family) ?? { gained: [], lost: [], gates: 0, contacts: 0, seconds: [], jerk: [], switches: [], low: 0, hover: 0 };
     by.set(p.family, f);
     if (p.arrived && !q.arrived) f.gained.push(String(p.seed));
     if (!p.arrived && q.arrived) f.lost.push(String(p.seed));
     f.gates += p.gates - q.gates;
     f.contacts += p.contacts - q.contacts;
+    f.low += (p.low ?? 0) - (q.low ?? 0);
+    f.hover += (p.hover ?? 0) - (q.hover ?? 0);
     if (p.arrived && q.arrived && p.seconds === p.seconds && q.seconds === q.seconds) f.seconds.push(p.seconds - q.seconds);
     if (p.jerk !== undefined && q.jerk !== undefined) f.jerk.push(p.jerk - q.jerk);
     f.switches.push(p.switches - q.switches);
@@ -70,7 +72,7 @@ export function versus(now: readonly Played[], then: readonly Played[]): string[
     gained += f.gained.length;
     lost += f.lost.length;
     contacts += f.contacts;
-    out.push(`  ${fam}: gained ${f.gained.length}${f.gained.length ? ` (${f.gained.join(" ")})` : ""}, lost ${f.lost.length}${f.lost.length ? ` (${f.lost.join(" ")})` : ""}, gates ${f.gates >= 0 ? "+" : ""}${f.gates}, contacts ${f.contacts >= 0 ? "+" : ""}${f.contacts}, seconds where both arrived ${f.seconds.length ? (mean(f.seconds) >= 0 ? "+" : "") + mean(f.seconds).toFixed(2) : "-"}, jerk ${f.jerk.length ? (mean(f.jerk) >= 0 ? "+" : "") + Math.round(mean(f.jerk)) : "-"}, switches/s ${(mean(f.switches) >= 0 ? "+" : "") + mean(f.switches).toFixed(2)}`);
+    out.push(`  ${fam}: gained ${f.gained.length}${f.gained.length ? ` (${f.gained.join(" ")})` : ""}, lost ${f.lost.length}${f.lost.length ? ` (${f.lost.join(" ")})` : ""}, gates ${f.gates >= 0 ? "+" : ""}${f.gates}, contacts ${f.contacts >= 0 ? "+" : ""}${f.contacts}, seconds where both arrived ${f.seconds.length ? (mean(f.seconds) >= 0 ? "+" : "") + mean(f.seconds).toFixed(2) : "-"}, jerk ${f.jerk.length ? (mean(f.jerk) >= 0 ? "+" : "") + Math.round(mean(f.jerk)) : "-"}, switches/s ${(mean(f.switches) >= 0 ? "+" : "") + mean(f.switches).toFixed(2)}${f.low || f.hover ? `, low ${f.low >= 0 ? "+" : ""}${f.low.toFixed(1)} s, hover ${f.hover >= 0 ? "+" : ""}${f.hover.toFixed(1)} s` : ""}`);
   }
   out.unshift(`gained ${gained}, lost ${lost}, contacts ${contacts >= 0 ? "+" : ""}${contacts}`);
   return out;

@@ -54,6 +54,9 @@ export interface Played {
   /** A craft's own: rotor strikes among the contacts, and whether it was wrecked. */
   rotor?: number;
   wrecked?: boolean;
+  /** Seconds under the course's height band, and nearly still in the air with somewhere to go: counted as contacts are. */
+  low?: number;
+  hover?: number;
   /** The most level speed reached, as a share of the best the craft holds. */
   fastest?: number;
   /** The pilot's own counts of its looks (PilotCounts): probes, runs given up and twins, and the shadow's tallies. */

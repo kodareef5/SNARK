@@ -1,7 +1,8 @@
 // Cheats to watch the server fly a helicopter (server/flight-heli.ts): one put down ahead of the admin and sent round a
 // slalom laid where they look, then landed where they look, or let go.
 
-import { GATE_LAND, GATE_PASS, GATE_STOP } from "../../shared/flight/course.ts";
+import { GATE_LAND } from "../../shared/flight/course.ts";
+import { slalomCourse } from "../../shared/flight/heli.ts";
 import { stanceEye } from "../../shared/sim/character.ts";
 import { castWorld, HIT_NONE, lookDirection, rayHit } from "../../shared/world/ray.ts";
 import type { Console, ConsoleCommand } from "../console.ts";
@@ -9,9 +10,14 @@ import type { Client } from "../game.ts";
 import { heliFlight, type HeliFlown } from "../flight-heli.ts";
 import type { Host } from "../host.ts";
 import { parkAhead } from "./admin.ts";
+import { isRotorVehicle } from "../../shared/sim/vehicle.ts";
+import { helicopterAirspace } from "../../shared/world/helicopter.ts";
+import { capsuleFree } from "../../shared/world/collide.ts";
 
 const needsBody = "this needs a body; you have none right now";
 const HELI = "core:helicopter";
+/** Metres kept clear round a parked helicopter's rotor. */
+const ROOM = 1.5;
 /** The farthest a landing spot is looked for along the admin's view. */
 const LOOK = 400;
 
@@ -41,6 +47,27 @@ function nearest(host: Host, c: Client): HeliFlown | undefined {
   return best;
 }
 
+/**
+ * A helicopter put down ahead of the admin where its rotor turns clear of what is built: the first such place from just
+ * ahead out to 40 metres more, straight on or to either side; else as any vehicle is parked ahead.
+ */
+function parkClear(host: Host, c: Client, kind: number, team: number): { e: number; said: string } {
+  const w = host.world, def = w.reg.vehicle[kind]!, a = (c.heldYaw / 65536) * 2 * Math.PI, fx = Math.sin(a), fz = Math.cos(a);
+  if (!isRotorVehicle(def)) return parkAhead(host, c, kind, team);
+  const reach = Math.max(...def.rotors.map((r) => Math.hypot(r.at[0], r.at[2]) + r.radius)), near = 4 + reach;
+  for (let ahead = near; ahead <= near + 40; ahead += 4) {
+    for (const side of [0, -8, 8]) {
+      const x = c.body.x + fx * ahead + fz * side, z = c.body.z + fz * ahead - fx * side;
+      if (x < 0 || z < 0 || x > w.hf.sizeX || z > w.hf.sizeZ || !helicopterAirspace(w, x, w.hf.heightAt(x, z) + 0.1, z, a, def)) continue;
+      // Room round the rotor to tilt as it lifts off: its reach and a margin, up past the rotor.
+      if (!capsuleFree(w, x, w.hf.heightAt(x, z) + 0.3, z, reach + ROOM, 2 * (reach + ROOM))) continue;
+      const e = host.spawnVehicle(w.reg.ids[kind]!, x, z, team, a);
+      if (e >= 0) return { e, said: `${w.reg.ids[kind]} ${Math.round(ahead)} m ahead${side ? `, ${Math.abs(side)} m aside` : ""}` };
+    }
+  }
+  return parkAhead(host, c, kind, team);
+}
+
 export function addHeliCommands(con: Console): void {
   const commands: ConsoleCommand[] = [
     {
@@ -58,21 +85,13 @@ export function addHeliCommands(con: Console): void {
         if (!Number.isFinite(spacing) || spacing < 30 || spacing > 150) return "metres must be from 30 to 150";
         const kind = host.world.reg.index.get(HELI);
         if (kind === undefined) return `no ${HELI} in this world's content`;
-        const parked = parkAhead(host, c, kind, me.team);
+        const parked = parkClear(host, c, kind, me.team);
         if (parked.e < 0) return parked.said;
         const f = heliFlight(host).fly(parked.e);
         if (!f) return "it could not be flown";
-        const ents = host.world.ents, hf = host.world.hf, a = (c.heldYaw / 65536) * 2 * Math.PI;
-        const fx = Math.sin(a), fz = Math.cos(a), x0 = ents.x[parked.e]!, z0 = ents.z[parked.e]!;
-        f.course.clear();
-        for (let i = 1; i <= n; i++) {
-          const side = i === n ? 0 : (i % 2 === 0 ? 1 : -1) * 15;
-          const x = x0 + fx * spacing * i + fz * side, z = z0 + fz * spacing * i - fx * side;
-          const ground = hf.heightAt(Math.max(0, Math.min(hf.sizeX, x)), Math.max(0, Math.min(hf.sizeZ, z)));
-          if (i === n) f.course.add(GATE_STOP, x, ground + 18, z, 0, 1, 2, 2, 4);
-          else f.course.add(GATE_PASS, x, ground + 15 + (i % 3) * 3, z, 0, 1, 10, 6, 0);
-        }
-        f.course.faceAlong(x0, z0);
+        const ents = host.world.ents;
+        const hf = host.world.hf;
+        slalomCourse(f.course, (x, z) => hf.heightAt(Math.max(0, Math.min(hf.sizeX, x)), Math.max(0, Math.min(hf.sizeZ, z))), ents.x[parked.e]!, ents.z[parked.e]!, (c.heldYaw / 65536) * 2 * Math.PI, n, spacing);
         return `${parked.said}, flown by the server round ${n - 1} points ${spacing} m apart to a hover; heliland lands it where you look, helistop lets it go`;
       },
     },

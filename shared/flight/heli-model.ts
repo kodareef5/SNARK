@@ -53,6 +53,8 @@ export interface HeliModelParams {
   /** Fuel a second with the engine on: at no collective, and more a unit of it. */
   fuelIdle: number;
   fuelCollective: number;
+  /** A struck rotor's lift, a share of a whole one's: this much with none of it left, and the rest in proportion to what is. */
+  worn: number;
 }
 
 /** A helicopter as the model has it: where it is and how it moves, its attitude and body rates, its collective and rotor. */
@@ -143,7 +145,7 @@ export function stepModel(m: HeliModelParams, s: HeliBody, keys: Readonly<Helico
   }
   if (!usable || (!pilot && s.grounded)) s.engineOn = false;
   s.rotorRpm = approach(s.rotorRpm, s.engineOn ? m.rpm : 0, m.spool * dt);
-  const frac = s.rotorRpm / m.rpm, lift = m.lift * frac * frac;
+  const frac = s.rotorRpm / m.rpm, lift = m.lift * frac * frac * (m.worn + (1 - m.worn) * s.rotorCondition);
   if (s.grounded && climb > 0 && lift * s.collective > m.gravity * m.launch) s.grounded = false;
   const want = climb * (climb > 0 ? m.climb : m.descent);
   if (s.grounded) {
@@ -459,7 +461,7 @@ export function measureModel(def: RotorVehicleDefinition): HeliModelParams {
     yawGain: 5, yawRate: steady({ yaw: 1 }, 90).yawRate, yawAccel: 4,
     brakeGain: 0.05, brakeMost: 0.5,
     dragF: 0, dragR: 0, dragS: 0, friction: 10,
-    fuelIdle: 0, fuelCollective: 0,
+    fuelIdle: 0, fuelCollective: 0, worn: 1,
   };
   // The vertical servo: its gain, limit and slew, fitted to the vertical speed and collective of the same climbs.
   fit(m, ["vGain", "vLimit", "slew"], () => replay(m, vert, null, (a, b) => (a.vy - b.vy) ** 2 + 30 * (a.collective - b.collective) ** 2));
@@ -532,6 +534,14 @@ export function measureModel(def: RotorVehicleDefinition): HeliModelParams {
       if (first < 0 || first > off) hi = m.launch;
       else lo = m.launch;
     }
+  }
+  // A struck rotor: the collective a hover holds with its condition at a half, against a whole rotor's.
+  {
+    const s = aloft(def);
+    s.rotorCondition = 0.5;
+    const t = play(def, SKY, s, [[{}, 240]]), held = t.ticks[t.ticks.length - 1]!.s.collective;
+    const half = Math.min(1, hover.collective / Math.max(1e-6, held));
+    m.worn = Math.max(0, Math.min(1, 2 * half - 1));
   }
   // The skids' friction: a slide on the floor at speed with the collective down.
   {

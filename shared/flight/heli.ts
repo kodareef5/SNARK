@@ -161,6 +161,23 @@ export function gatePace(e: HeliEnvelope, tr: Traits = EVEN): number {
   return e.top * scaled(GATE_SHARE, tr.pace, 0.75, 1.3);
 }
 
+/**
+ * The cheat's slalom (server/commands/flight-heli.ts helislalom) on `course`: from (x0, z0) facing `yaw`, `n - 1` points
+ * `spacing` metres apart along the way and 15 to either side in turn, 15 to 21 metres over the ground, then a hover 18 up.
+ */
+export function slalomCourse(course: Course, ground: (x: number, z: number) => number, x0: number, z0: number, yaw: number, n: number, spacing: number): Course {
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  course.clear();
+  for (let i = 1; i <= n; i++) {
+    const side = i === n ? 0 : (i % 2 === 0 ? 1 : -1) * 15;
+    const x = x0 + fx * spacing * i + fz * side, z = z0 + fz * spacing * i - fx * side;
+    const g = ground(x, z);
+    if (i === n) course.add(GATE_STOP, x, g + 18, z, 0, 1, 2, 2, 4);
+    else course.add(GATE_PASS, x, g + 15 + (i % 3) * 3, z, 0, 1, 10, 6, 0);
+  }
+  return course.faceAlong(x0, z0);
+}
+
 /** A course for a helicopter of envelope `e`: its rotor's room, planned at its gate pace, and sent back round a gate it went over. */
 export function heliCourse(e: HeliEnvelope, tr: Traits = EVEN): Course {
   const c = new Course().fit(e.radius, e.height, gatePace(e, tr), e.climb, e.accel, e.descent);

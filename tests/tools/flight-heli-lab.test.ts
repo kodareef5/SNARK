@@ -5,8 +5,8 @@ import { expect, test } from "bun:test";
 import { LABS } from "../../tools/flight/crafts.ts";
 import { HELI_FAMILIES, heliScene } from "../../tools/flight/heli-scenes.ts";
 
-test("the helicopter is a lab craft with its four families", () => {
-  expect(LABS.heli!.families).toEqual(["slalom", "pad", "orbit", "street"]);
+test("the helicopter is a lab craft with its five families", () => {
+  expect(LABS.heli!.families).toEqual(["slalom", "pad", "orbit", "street", "points"]);
 });
 
 test("a scene is drawn the same from its seed", () => {

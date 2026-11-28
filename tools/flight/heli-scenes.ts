@@ -7,7 +7,7 @@ import { CHUNK_SIZE, TICK_RATE } from "../../shared/coords.ts";
 import { Course, GATE_LAND, GATE_PASS, GATE_STOP } from "../../shared/flight/course.ts";
 import { HELICOPTER_VEHICLE } from "../../content/vehicles/helicopter.ts";
 import { HURT_IMPACT, HURT_LANDING } from "../../server/urban.ts";
-import { heliEnvelope } from "../../shared/flight/heli.ts";
+import { heliEnvelope, slalomCourse } from "../../shared/flight/heli.ts";
 import { Rng } from "../../shared/rng.ts";
 import { capsuleFree, type CollisionWorld } from "../../shared/world/collide.ts";
 import { castWorld, rayHit } from "../../shared/world/ray.ts";
@@ -33,7 +33,7 @@ export interface HeliScene {
   way: number;
 }
 
-export const HELI_FAMILIES = ["slalom", "pad", "orbit", "street"] as const;
+export const HELI_FAMILIES = ["slalom", "pad", "orbit", "street", "points"] as const;
 export type HeliFamily = (typeof HELI_FAMILIES)[number];
 
 /** Seeds of each family start here, apart from the suit's. */
@@ -171,6 +171,17 @@ const MAKERS: Record<HeliFamily, (rng: Rng, seed: number) => HeliScene> = {
       const a = a0 + (turn * i * 2 * Math.PI) / per;
       s.gates.push({ kind: GATE_PASS, x: cx + Math.sin(a) * R, y, z: cz + Math.cos(a) * R, hw: 6, hh: 5, radius: 0 });
     }
+    return finish(s);
+  },
+
+  // The cheat's slalom (helislalom): points in the open, 15 to 21 m up and 15 m to either side in turn, then a hover;
+  // from cold on the ground, at the cheat's counts and spacings.
+  points(rng, seed) {
+    const { fr, s } = base("points", seed, rng, 12);
+    s.start.aloft = false;
+    s.start.y = 0;
+    const n = 3 + rng.int(6), spacing = [40, 60, 60, 80, 100][rng.int(5)]!, c = slalomCourse(new Course(), () => 0, s.start.x, s.start.z, fr.yaw, n, spacing);
+    for (let i = 0; i < c.n; i++) s.gates.push({ kind: c.kind[i]!, x: round(c.gx[i]!), y: round(c.gy[i]!), z: round(c.gz[i]!), hw: c.hw[i]!, hh: c.hh[i]!, radius: c.radius[i]! });
     return finish(s);
   },
 
