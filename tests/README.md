@@ -21,6 +21,7 @@ stays in its area.
 | `net` | The wire, sessions, prediction under latency and loss |
 | `render` | The frame: what is drawn, lit, shadowed and left out, on every tier |
 | `server` | The tick, saves, settings, content packs, admin, clusters |
+| `sim` | Shared tables every engine must answer alike: fields |
 | `sound` | Sounds, music, voice |
 | `survivor` | A survivor's body: walking, swimming, gliding, vitals, death, emotes |
 | `tools` | The check, the build, the wiki, the device probe |

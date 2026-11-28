@@ -28,8 +28,8 @@ import type { ServerWorld } from "./world.ts";
 import { event, type Bus } from "./events/bus.ts";
 import type { SkyTarget } from "./sky.ts";
 
-/** Who fired a round, as its messages name it: a client, or a body no client runs (one of Cast's people, id -1, no name). */
-interface Shooter {
+/** Who fired a round, as its messages name it: a client, or a body no client runs (one of Cast's people or a mount, id -1, no name). */
+export interface Shooter {
   readonly ent: number;
   readonly id: number;
   readonly name: string | null;
@@ -70,9 +70,11 @@ export const FLARE_DRIFT = 0.25;
 export const FLARE_TICKS = 90 * TICK_RATE;
 const FLARE_KEEP = Math.pow(FLARE_DRIFT, 1 / TICK_RATE);
 /** A round that goes off on something stops this many metres short of it, so the blast is on the near side. */
-const BLAST_OUT = 0.05;
+export const BLAST_OUT = 0.05;
 /** `at.target` for a round that met a craft in the sky (server/sky.ts), as -1 is the world and -2 water. */
 const SKY_TARGET = -3;
+/** `lastEnd.on` for a round a field's shell stopped (server/fields.ts). */
+export const FIELD_TARGET = -4;
 /** Ticks between the times a numbered round looks for clients that have come within hearing of it. A power of two. */
 const LATE_EVERY = 8;
 /** A grenade this near over the ground goes off on it. */
@@ -127,12 +129,19 @@ interface Flying extends Flight {
   id: number;
   /** The tick it left at, as its shooter saw it. */
   born: number;
+  /** Its shooter's team, and the pass it carries through fields (Combat.passOf). */
+  team: number;
+  pass: number;
+  /** A mount's bolt: it passes the bodies of its team. */
+  mount: boolean;
 }
 
 interface Thrown extends Flight {
   item: number;
   quality: number;
   by: number;
+  team: number;
+  pass: number;
   until: number;
   /** The prop entity that shows it. */
   ent: number;
@@ -142,6 +151,7 @@ interface Thrown extends Flight {
 
 interface Flare extends Flight {
   gravity: number;
+  pass: number;
   until: number;
   /** The prop entity that shows it. */
   ent: number;
@@ -229,8 +239,16 @@ export class Projectiles {
   private readonly src: Source = { by: null, x: 0, z: 0, item: 0, base: 0, type: 0, quality: 1, draw: 1, attack: 1, torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0 };
   /** A round's own, filled by `bring`, so the share its distance leaves it never reaches a blast. */
   private readonly round: Source = { by: null, x: 0, z: 0, item: 0, base: 0, type: 0, quality: 1, draw: 1, attack: 1, torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0, far: 1 };
-  /** Where the last ray `cast` ended: the point, metres from its origin, the body it hit (-1 for none), its zone, the structure it met (-1 for none), `on` as lastEnd's, and what castWorld said of the world it met. */
-  private readonly at = { x: 0, y: 0, z: 0, t: 0, target: -1, zone: 0, panel: -1, built: -1, on: -1, what: HIT_NONE, ref: 0, nx: 0, ny: 1, nz: 0, sky: null as SkyTarget | null };
+  /**
+   * Where the last ray `cast` ended: the point, metres from its origin, the body it hit (-1 for none), its zone, the
+   * structure it met (-1 for none), `on` as lastEnd's, what castWorld said of the world it met, the field whose shell
+   * stopped it (-1 for none) and the reach it was cast to.
+   */
+  private readonly at = { x: 0, y: 0, z: 0, t: 0, target: -1, zone: 0, panel: -1, built: -1, on: -1, what: HIT_NONE, ref: 0, nx: 0, ny: 1, nz: 0, sky: null as SkyTarget | null, field: -1, reach: HITSCAN_RANGE };
+  /** While a mount's round is landed: its Source says so. */
+  private mounting = false;
+  /** The team of the mount whose bolt `flight` sends. */
+  private mountTeam = 0;
   /** Rays the last shot sent, and how many of them hit a body: for tests and measurement. */
   readonly lastShot = { rays: 0, hits: 0 };
 
@@ -315,7 +333,7 @@ export class Projectiles {
     const ox = this.eyeAt[0]!, oy = this.eyeAt[1]!, oz = this.eyeAt[2]!;
     this.fired++;
     if (reg.ammoLight[ammo]! > 0) {
-      this.flare(ammo, draw, ox, oy, oz, d);
+      this.flare(ammo, draw, ox, oy, oz, d, this.ctx.combat.passOf(rec));
       return;
     }
     this.lastShot.rays = rays;
@@ -357,7 +375,7 @@ export class Projectiles {
     npc.ent = e;
     this.fired++;
     if (reg.ammoLight[ammo]! > 0) {
-      this.flare(ammo, 1, ox, oy, oz, d);
+      this.flare(ammo, 1, ox, oy, oz, d, this.ctx.combat.passOf(rec));
       return;
     }
     this.lastShot.rays = rays;
@@ -429,24 +447,27 @@ export class Projectiles {
     this.tell(c, ox, oy, oz, ammo, false, yaw, pitch, cone, 0, rays, seed, this.silencedShot);
     for (let k = 0; k < rays; k++) {
       shotDir(seed, k, yaw, pitch, cone, d);
-      this.cast(c.ent, ox, oy, oz, d, view);
+      this.cast(c.ent, ox, oy, oz, d, view, this.ctx.combat.passOf(rec));
       this.strike(rec, weapon, quality, ammo, ox, oy, oz);
     }
   }
 
   /** A round with no speed is not flown. It is one piece along `d` from the origin, tested at the shooter's view tick. */
   private ray(c: Shooter, rec: EntityRecord, weapon: number, quality: number, ammo: number, ox: number, oy: number, oz: number, d: readonly number[], view: number): void {
-    const a = this.cast(c.ent, ox, oy, oz, d, view);
+    const a = this.cast(c.ent, ox, oy, oz, d, view, this.ctx.combat.passOf(rec));
     this.tell(c, ox, oy, oz, ammo, false, a.x, a.y, a.z, 0, 1, 0, this.silencedShot);
     this.strike(rec, weapon, quality, ammo, ox, oy, oz);
   }
 
-  /** Where one ray along `d` from the origin ends, against the world, water and the bodies of the view tick, into `at`. `self` is skipped. */
-  private cast(self: number, ox: number, oy: number, oz: number, d: readonly number[], view: number): typeof this.at {
+  /**
+   * Where one ray along `d` from the origin ends, against fields, the world, water and the bodies of the view tick, into
+   * `at`. `self` is skipped, and so are the bodies of `spareTeam` if not 0. `pass` goes through the fields it passes.
+   */
+  private cast(self: number, ox: number, oy: number, oz: number, d: readonly number[], view: number, pass: number, most = HITSCAN_RANGE, spareTeam = 0): typeof this.at {
     const { world, combat } = this.ctx;
     const hf = world.hf;
     const sea = hf.seaLevel;
-    let reach = HITSCAN_RANGE;
+    let reach = most;
     let on = -1;
     // Water stops a round fired from above it: the sea, or a lake's surface.
     if (oy > sea && d[1]! < 0 && (sea - oy) / d[1]! < reach && seaHere(hf.water, ox + (d[0]! * (sea - oy)) / d[1]!, oz + (d[2]! * (sea - oy)) / d[1]!)) {
@@ -460,11 +481,27 @@ export class Projectiles {
     }
     let built = -1;
     const a = this.at;
+    a.reach = most;
+    // A shell the shooter does not pass stops it, as the field stood at the view tick.
+    let field = -1;
+    const table = combat.fields.table;
+    if (table.rows > 0) {
+      const shell = table.ray(pass, ox, oy, oz, d[0]!, d[1]!, d[2]!, reach, view);
+      if (shell < reach) {
+        reach = shell;
+        field = table.hit;
+        on = FIELD_TARGET;
+        a.nx = table.nx;
+        a.ny = table.ny;
+        a.nz = table.nz;
+      }
+    }
     const what = castWorld(world, ox, oy, oz, d[0]!, d[1]!, d[2]!, reach);
     a.what = what;
     if (what !== HIT_NONE) {
       reach = rayHit.t;
       on = -1;
+      field = -1;
       if (what === HIT_STRUCTURE) built = rayHit.ref;
       // The cast of bodies that follows may cast the world again.
       a.ref = rayHit.ref;
@@ -472,15 +509,18 @@ export class Projectiles {
       a.ny = rayHit.ny;
       a.nz = rayHit.nz;
     }
-    let target = combat.castBodies(self, ox, oy, oz, d[0]!, d[1]!, d[2]!, reach, 0, view);
+    let target = combat.castBodies(self, ox, oy, oz, d[0]!, d[1]!, d[2]!, reach, 0, view, 0, spareTeam);
     let t = target >= 0 ? combat.t : reach;
+    if (target >= 0) field = -1;
     // A craft in the sky nearer than what it met, judged where it was at the view tick (server/sky.ts).
     const sky = combat.sky.targets.length > 0 ? combat.sky.ray(ox, oy, oz, d[0]!, d[1]!, d[2]!, t, view) : null;
     if (sky) {
       target = SKY_TARGET;
       t = combat.sky.t;
+      field = -1;
     }
     a.sky = sky;
+    a.field = field;
     a.x = ox + d[0]! * t;
     a.y = oy + d[1]! * t;
     a.z = oz + d[2]! * t;
@@ -507,9 +547,9 @@ export class Projectiles {
       } else this.ctx.combat.sky.strike(a.sky, this.bring(rec, weapon, quality, ammo, 1, ox, oz, a.t), false, a.x, a.y, a.z);
       return;
     }
-    // A round with a blast goes off where it ended, on a body or a little short of the world or the water. A miss into the
-    // sky meets nothing and is lost.
-    if (this.ctx.world.reg.ammoBlast[ammo]! > 0 && (a.target >= 0 || a.t < HITSCAN_RANGE)) {
+    // A round with a blast goes off where it ended, on a body or a little short of the world, the water or a shell. A miss
+    // into the sky meets nothing and is lost.
+    if (this.ctx.world.reg.ammoBlast[ammo]! > 0 && (a.target >= 0 || a.t < a.reach)) {
       const out = a.target >= 0 ? 0 : Math.min(BLAST_OUT, a.t);
       const k = a.t > 0 ? out / a.t : 0;
       // The way it came, for what it met.
@@ -517,6 +557,7 @@ export class Projectiles {
       const dx = (a.x - ox) * per, dy = (a.y - oy) * per, dz = (a.z - oz) * per;
       if (a.target >= 0) this.metBody(a.target, dx, dy, dz);
       else if (a.what !== HIT_NONE) this.metWorld(a.what, a.ref, a.nx, a.ny, a.nz, dx, dy, dz);
+      else if (a.field >= 0) this.meet(SURFACE_AIR, MADE_UNKNOWN, a.nx, a.ny, a.nz);
       else this.meet(SURFACE_WATER, MADE_UNKNOWN, 0, 1, 0);
       this.ended(a.x, a.y, a.z, a.target >= 0 ? a.target : a.on);
       this.explode(rec, weapon, quality, ammo, 1, ox, oz, a.x - (a.x - ox) * k, a.y - (a.y - oy) * k, a.z - (a.z - oz) * k, a.target);
@@ -528,6 +569,10 @@ export class Projectiles {
       return;
     }
     this.ended(a.x, a.y, a.z, a.on);
+    if (a.field >= 0) {
+      this.ctx.combat.strikeField(a.field, this.bring(rec, weapon, quality, ammo, 1, ox, oz, a.t), 1, false, a.x, a.y, a.z);
+      return;
+    }
     if (a.built >= 0) this.ctx.combat.hitStructure(this.bring(rec, weapon, quality, ammo, 1, ox, oz, a.t), a.built, a.x, a.y, a.z);
   }
 
@@ -548,6 +593,7 @@ export class Projectiles {
       until: now + FLIGHT_TICKS, flown: now, gone: 0, reach: reg.ammoReach[ammo]!, wet, under: oy < sea, silenced,
       // One at full speed that will go off has a number, while there is one to give: its message says no other speed.
       id: speed === full && reg.ammoBlast[ammo]! > 0 ? this.number() : 0, born: view,
+      team: this.mounting ? this.mountTeam : rec.team, pass: this.mounting ? this.mountTeam : this.ctx.combat.passOf(rec), mount: this.mounting,
     };
     // A numbered round is told by its number, before it is flown: one that ends as it is flown here is told, then its blast.
     const numbered = f.id !== 0;
@@ -565,7 +611,10 @@ export class Projectiles {
     if (!flies) return;
     if (this.flying.length >= MAX_FLYING) {
       const old = this.flying.shift()!;
+      const was = this.mounting;
+      this.mounting = old.mount;
       this.spent(old);
+      this.mounting = was;
       this.free(old);
     }
     this.flying.push(f);
@@ -573,8 +622,15 @@ export class Projectiles {
 
   /** Flies `f` as `fly` does, unless its time is up by tick `t`: then it is spent. Returns false, its number freed, if it is gone. */
   private flyOn(f: Flying, t: number, share: number): boolean {
+    // What it lands is a mount's if it is a mount's bolt.
+    const was = this.mounting;
+    this.mounting = f.mount;
     if (Math.floor(t) > f.until) this.spent(f);
-    else if (this.fly(f, t, share)) return true;
+    else if (this.fly(f, t, share)) {
+      this.mounting = was;
+      return true;
+    }
+    this.mounting = was;
     this.free(f);
     return false;
   }
@@ -831,22 +887,37 @@ export class Projectiles {
     let on = splash ? -2 : -1;
     let ends = splash && !f.wet;
     let built = -1;
+    // A shell its shooter does not pass stops it, as the field stood at the tick it flies through.
+    let field = -1;
+    const table = combat.fields.table;
+    if (table.rows > 0) {
+      const shell = table.ray(f.pass, x, y, z, dx, dy, dz, length, t);
+      if (shell < length) {
+        length = shell;
+        field = table.hit;
+        on = FIELD_TARGET;
+        ends = true;
+        splash = false;
+      }
+    }
     const what = castWorld(world, x, y, z, dx, dy, dz, length);
     if (what !== HIT_NONE) {
       length = rayHit.t;
       on = -1;
       ends = true;
       splash = false;
+      field = -1;
       if (what === HIT_STRUCTURE) built = rayHit.ref;
       // Read now: the cast of bodies that follows may cast the world again.
       if (blast) this.metWorld(what, rayHit.ref, rayHit.nx, rayHit.ny, rayHit.nz, dx, dy, dz);
-    } else if (blast && splash) this.meet(SURFACE_WATER, MADE_UNKNOWN, 0, 1, 0);
+    } else if (blast && field >= 0) this.meet(SURFACE_AIR, MADE_UNKNOWN, table.nx, table.ny, table.nz);
+    else if (blast && splash) this.meet(SURFACE_WATER, MADE_UNKNOWN, 0, 1, 0);
     // Skip the shooter, if its entity slot still holds it.
     const shooter = (world.ents.flags[f.self]! & F_ALIVE) !== 0 && world.ents.pid[f.self] === f.by ? f.self : -1;
     // A piece cut short, by the world or by its reach, took that much less of the tick, and took it first: the bodies
     // are met where they were until then, not where they went in what was left of the tick.
     const took = (share * length) / piece.length;
-    const target = combat.castBodies(shooter, x, y, z, dx, dy, dz, length, 0, t - share + took, took);
+    const target = combat.castBodies(shooter, x, y, z, dx, dy, dz, length, 0, t - share + took, took, f.mount ? f.team : 0);
     // A craft in the sky nearer than what it met, judged where it was halfway through the piece (server/sky.ts).
     const sky = combat.sky.targets.length > 0 ? combat.sky.ray(x, y, z, dx, dy, dz, target >= 0 ? combat.t : length, t - share + took * 0.5) : null;
     if (sky) {
@@ -884,6 +955,11 @@ export class Projectiles {
       if (blast) {
         const out = Math.min(BLAST_OUT, length);
         this.explode(records.byPid.get(f.by) ?? null, f.weapon, f.quality, f.ammo, f.draw, f.ox, f.oz, hx - dx * out, hy - dy * out, hz - dz * out, -1, f.id);
+        return false;
+      }
+      // A shell takes it, and nothing stands in a shell.
+      if (field >= 0) {
+        combat.strikeField(field, this.bring(records.byPid.get(f.by) ?? null, f.weapon, f.quality, f.ammo, f.draw, f.ox, f.oz, Math.sqrt((hx - f.ox) * (hx - f.ox) + (hy - f.oy) * (hy - f.oy) + (hz - f.oz) * (hz - f.oz))), 1, false, hx, hy, hz);
         return false;
       }
       // A structure it hit takes the damage. If that destroyed it, the arrow has nothing to stand in.
@@ -982,6 +1058,7 @@ export class Projectiles {
     src.buff = reg.ammoBuff[ammo]!;
     src.silenced = false;
     src.pierce = reg.ammoPierce[ammo]!;
+    src.mount = this.mounting;
     return src;
   }
 
@@ -1024,7 +1101,7 @@ export class Projectiles {
    * draws it and rendering can light it from it (M9, D436), that rises, sinks slowly once it falls, harms nothing, and is out
    * where it lands. `draw` buys speed, as for any round.
    */
-  private flare(ammo: number, draw: number, ox: number, oy: number, oz: number, d: readonly number[]): void {
+  private flare(ammo: number, draw: number, ox: number, oy: number, oz: number, d: readonly number[], pass: number): void {
     const world = this.ctx.world;
     const ents = world.ents;
     const reg = world.reg;
@@ -1036,7 +1113,7 @@ export class Projectiles {
     if (ent < 0) return;
     if (this.flares.length >= MAX_THROWN) this.out(this.flares.shift()!);
     const speed = launchSpeed(reg.ammoSpeed[ammo]!, draw);
-    this.flares.push({ x, y, z, vx: d[0]! * speed, vy: d[1]! * speed, vz: d[2]! * speed, gravity: reg.ammoGravity[ammo]!, until: world.tick + FLARE_TICKS, ent, gen: ents.gen[ent]! });
+    this.flares.push({ x, y, z, vx: d[0]! * speed, vy: d[1]! * speed, vz: d[2]! * speed, gravity: reg.ammoGravity[ammo]!, pass, until: world.tick + FLARE_TICKS, ent, gen: ents.gen[ent]! });
   }
 
   /** One tick of a flare. False once it is out: it met the world or the sea, or burned its time. */
@@ -1053,6 +1130,8 @@ export class Projectiles {
     const length = piece.length;
     if (!(length > 0)) return false;
     if (castWorld(world, piece.x, piece.y, piece.z, piece.dx, piece.dy, piece.dz, length) !== HIT_NONE) return false;
+    const table = this.ctx.combat.fields.table;
+    if (table.rows > 0 && table.ray(f.pass, piece.x, piece.y, piece.z, piece.dx, piece.dy, piece.dz, length, world.tick) <= length) return false;
     flyEnd(f, gravity);
     if (f.vy < -FLARE_FALL) f.vy = -FLARE_FALL;
     const hf = world.hf;
@@ -1101,6 +1180,79 @@ export class Projectiles {
     }
   }
 
+  /** The shooter of a mount's rounds: no client and no body, so every client near is told of a bolt. */
+  private readonly mountShooter = { ent: -1, id: -1, name: null as string | null };
+
+  /**
+   * A mount fires one round of `ammo` from `weapon` along the unit `d` from (ox, oy, oz), out to `reach` metres, judged now:
+   * a mount has no view to rewind to. `by` is its structure's record, credited with the blow; the bodies of `team` are
+   * not in the round's way. Nothing is told: clients draw a mount's rounds from its feed. Returns the metres it went.
+   */
+  mountRound(by: EntityRecord, team: number, weapon: number, ammo: number, ox: number, oy: number, oz: number, d: readonly number[], reach: number): number {
+    if (ammo === 0) return 0;
+    this.fired++;
+    this.lastShot.rays = 1;
+    this.lastShot.hits = 0;
+    this.silencedShot = false;
+    const was = this.mounting;
+    this.mounting = true;
+    const a = this.cast(-1, ox, oy, oz, d, this.ctx.world.tick, team, reach, team);
+    const went = a.t;
+    this.strike(by, weapon, 0, ammo, ox, oy, oz);
+    this.mounting = was;
+    return went;
+  }
+
+  /**
+   * A mount sends one round of `ammo` that flies, as a Tek turret's bolt, along the unit `d` from (ox, oy, oz), from now.
+   * It is told as any flying round, passes the bodies of `team` and lands as `by`'s, a mount's.
+   */
+  mountBolt(by: EntityRecord, team: number, weapon: number, ammo: number, ox: number, oy: number, oz: number, d: readonly number[]): void {
+    if (ammo === 0) return;
+    this.fired++;
+    this.silencedShot = false;
+    const was = this.mounting;
+    this.mounting = true;
+    this.mountTeam = team;
+    this.flight(this.mountShooter, by, weapon, 0, ammo, 1, ox, oy, oz, d, this.ctx.world.tick);
+    this.mounting = was;
+    this.mountTeam = 0;
+  }
+
+  /**
+   * Visits every round in the air that will go off: a numbered rocket by its number, a grenade by -1 less its prop's
+   * handle. `team` is its thrower's or shooter's. A mount that shoots one down calls `intercept` with that handle.
+   */
+  eachExplosive(visit: (handle: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, team: number) => void): void {
+    const blast = this.ctx.world.reg.ammoBlast;
+    for (const f of this.flying) if (f.id !== 0 && blast[f.ammo]! > 0) visit(f.id, f.x, f.y, f.z, f.vx, f.vy, f.vz, f.team);
+    const ents = this.ctx.world.ents;
+    for (const g of this.thrown) if (!g.resting) visit(-1 - ents.handleOf(g.ent), g.x, g.y, g.z, g.vx, g.vy, g.vz, g.team);
+  }
+
+  /** The round `eachExplosive` named by `handle` is shot down: it goes off where it is. False if it is gone. */
+  intercept(handle: number): boolean {
+    if (handle > 0) {
+      const at = this.flying.findIndex((f) => f.id === handle);
+      if (at < 0) return false;
+      const f = this.flying[at]!;
+      this.flying.splice(at, 1);
+      const was = this.mounting;
+      this.mounting = f.mount;
+      this.spent(f);
+      this.mounting = was;
+      this.free(f);
+      return true;
+    }
+    const ents = this.ctx.world.ents;
+    const at = this.thrown.findIndex((g) => -1 - ents.handleOf(g.ent) === handle && ents.gen[g.ent] === g.gen);
+    if (at < 0) return false;
+    const g = this.thrown[at]!;
+    this.thrown.splice(at, 1);
+    this.burst(g);
+    return true;
+  }
+
   /**
    * A guided missile goes off at (x, y, z), going along (dx, dy, dz), as a round of `ammo` with a blast does: told to those
    * near with what it met, and its blast the whole of its harm to bodies, structures and craft in the sky. What it met is
@@ -1135,7 +1287,7 @@ export class Projectiles {
     const ent = ents.create(live, x, y, z, F_PROP);
     if (ent < 0) return;
     if (this.thrown.length >= MAX_THROWN) this.burst(this.thrown.shift()!);
-    this.thrown.push({ x, y, z, vx: d[0]! * speed, vy: d[1]! * speed + LOFT, vz: d[2]! * speed, item, quality, by: rec.pid, until: world.tick + reg.fuseTicks[item]!, ent, gen: ents.gen[ent]!, resting: false });
+    this.thrown.push({ x, y, z, vx: d[0]! * speed, vy: d[1]! * speed + LOFT, vz: d[2]! * speed, item, quality, by: rec.pid, team: rec.team, pass: this.ctx.combat.passOf(rec), until: world.tick + reg.fuseTicks[item]!, ent, gen: ents.gen[ent]!, resting: false });
     this.fired++;
   }
 
@@ -1148,18 +1300,30 @@ export class Projectiles {
       flyStep(g, GRAVITY, dt);
       const length = piece.length;
       if (!(length > 1e-6)) break;
-      if (castWorld(world, piece.x, piece.y, piece.z, piece.dx, piece.dy, piece.dz, length) === HIT_NONE) {
+      // A shell its thrower does not pass is a surface it bounces on.
+      const table = this.ctx.combat.fields.table;
+      const shell = table.rows > 0 ? table.ray(g.pass, piece.x, piece.y, piece.z, piece.dx, piece.dy, piece.dz, length, world.tick) : Infinity;
+      const onShell = shell < length;
+      let at: number, nx: number, ny: number, nz: number;
+      if (castWorld(world, piece.x, piece.y, piece.z, piece.dx, piece.dy, piece.dz, onShell ? shell : length) !== HIT_NONE) {
+        at = rayHit.t;
+        nx = rayHit.nx;
+        ny = rayHit.ny;
+        nz = rayHit.nz;
+      } else if (onShell) {
+        at = shell;
+        nx = table.nx;
+        ny = table.ny;
+        nz = table.nz;
+      } else {
         flyEnd(g, GRAVITY, dt);
         break;
       }
       // It hit something partway. Place it 3 cm off the surface, with the speed it had by then.
-      const part = rayHit.t / length;
-      const nx = rayHit.nx;
-      const ny = rayHit.ny;
-      const nz = rayHit.nz;
-      g.x = piece.x + piece.dx * rayHit.t + nx * 0.03;
-      g.y = piece.y + piece.dy * rayHit.t + ny * 0.03;
-      g.z = piece.z + piece.dz * rayHit.t + nz * 0.03;
+      const part = at / length;
+      g.x = piece.x + piece.dx * at + nx * 0.03;
+      g.y = piece.y + piece.dy * at + ny * 0.03;
+      g.z = piece.z + piece.dz * at + nz * 0.03;
       g.vy -= GRAVITY * dt * part;
       const into = g.vx * nx + g.vy * ny + g.vz * nz;
       if (into < 0) {

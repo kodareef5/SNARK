@@ -21,6 +21,8 @@ import { Heightfield, TERRAIN_CELL } from "../world/heightfield.ts";
 import { Fall, SETTLE_TICKS, layCorpse } from "../anim/corpse.ts";
 import { buildProvingHeightfield, populateProving, PROVING_DIMS } from "../world/proving.ts";
 import { castWorld, lookDirection, rayHit } from "../world/ray.ts";
+import { Fields, RULE_TEAM, shields } from "./fields.ts";
+import { FIELD_STOP_IN, FIELD_STOP_OUT } from "./field-flags.ts";
 import { NodeField, nodeForms, scatterNodes, type NodeSpot } from "../world/nodes.ts";
 import { StructureStore } from "../world/structures.ts";
 import { MapWater } from "../world/water.ts";
@@ -819,6 +821,56 @@ export function personHash(reg: Registry): string {
       if (k % 8 !== 0) continue;
       lookScales(look, scales);
       for (let q = 0; q < scaleBits.length; q++) mix(scaleBits[q]!);
+    }
+  }
+  return (h1 >>> 0).toString(16).padStart(8, "0") + (h2 >>> 0).toString(16).padStart(8, "0");
+}
+
+/**
+ * The field table asked seeded questions while its rows grow, shrink and change hands: every radius, every ray's metre
+ * and the shell it met, every gather and every shield, as their bits. Prediction needs the same answers on every engine.
+ */
+export function fieldHash(): string {
+  const rng = new Rng(4409);
+  const f = new Fields(16, 16);
+  const bits = new Float64Array(1);
+  const words = new Int32Array(bits.buffer);
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9747b28c;
+  const mix = (v: number): void => {
+    h1 = Math.imul(h1 ^ (v | 0), 0x01000193);
+    h2 = Math.imul(h2 + (v | 0), 0x85ebca6b) ^ (h2 >>> 13);
+  };
+  const mixFloat = (v: number): void => {
+    bits[0] = v;
+    mix(words[0]!);
+    mix(words[1]!);
+  };
+  for (let k = 0; k < 60; k++) {
+    const flags = [FIELD_STOP_IN, FIELD_STOP_IN | FIELD_STOP_OUT, FIELD_STOP_OUT][rng.int(3)]!;
+    const id = f.add(rng.range(0, 1024), rng.range(0, 60), rng.range(0, 1024), rng.range(3, 40), 1 + rng.int(3), RULE_TEAM, flags, rng.int(50));
+    f.resize(id, rng.range(3, 40), rng.range(0.3, 3), 60 + rng.int(60));
+  }
+  const d = [0, 0, 0];
+  for (let tick = 100; tick < 700; tick += 1.25) {
+    // A row in the middle of a resize is turned back now and then.
+    if (rng.float() < 0.05) f.resize(rng.int(60), rng.range(3, 40), rng.range(0.3, 3), Math.floor(tick));
+    for (let q = 0; q < 20; q++) {
+      const i = rng.int(60);
+      mixFloat(f.radiusAt(i, tick));
+      const ox = rng.range(0, 1024), oy = rng.range(0, 60), oz = rng.range(0, 1024);
+      lookDirection(rng.int(65536), rng.int(32768) - 16384, d);
+      const pass = 1 + rng.int(3);
+      mixFloat(f.ray(pass, ox, oy, oz, d[0]!, d[1]!, d[2]!, 300, tick));
+      mix(f.hit);
+      mixFloat(f.nx + f.ny * 3 + f.nz * 7);
+      const set = f.gather(ox, oy, oz, 30, tick, pass);
+      if (!set) continue;
+      for (let k = 0; k < set.n; k++) {
+        mix(set.id[k]!);
+        mixFloat(set.gap[k]!);
+      }
+      mix(shields(set, ox, oy, oz, ox + d[0]! * 25, oy + d[1]! * 25, oz + d[2]! * 25));
     }
   }
   return (h1 >>> 0).toString(16).padStart(8, "0") + (h2 >>> 0).toString(16).padStart(8, "0");
