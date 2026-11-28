@@ -146,7 +146,7 @@ test("drops leave at different angles and some return while others still climb",
   const slopes: number[] = [];
   for (let i = 0; i < pool.count; i++) {
     if (pool.effect[i] !== drops || pool.landed[i]! >= 0) continue;
-    expect(pool.size[i]!).toBeLessThan(0.10);
+    expect(pool.size[i]!).toBeLessThan(0.20);
     slopes.push(pool.vy[i]! / Math.hypot(pool.vx[i]!, pool.vz[i]!));
   }
   expect(Math.max(...slopes)).toBeGreaterThan(0.3);
@@ -203,14 +203,16 @@ test("the water's sheets and sprays are written with their seed and age, and non
   cam.aspect = 16 / 9;
   cam.update();
   run.details.frame(p, cam, null, [], [], null, hf, p.tier, 10400);
-  const flags = new Set<number>(), ages: number[] = [];
+  const flags = new Set<number>(), ages: number[] = [], cells = new Set<number>();
   for (let n = 0; n < p.detailCount; n++) {
     const misc = p.detailWords[n * DETAIL_FLOATS + DETAIL.misc]!, flag = (misc >>> 8) & 255;
     flags.add(flag);
     if (flag === DETAIL_SHEET || flag === DETAIL_SPRAY) ages.push((p.detailWords[n * DETAIL_FLOATS + DETAIL.colourB]! >>> 8) & 255);
-    if (flag === DETAIL_SPRAY) expect(misc >>> 24).toBeGreaterThanOrEqual(2);
+    if (flag === DETAIL_SPRAY) cells.add(misc >>> 24);
   }
   expect(flags.has(DETAIL_SHEET) && flags.has(DETAIL_SPRAY)).toBe(true);
+  expect(cells.has(1)).toBe(true);
+  expect(Math.max(...cells)).toBeGreaterThan(1);
   expect(Math.max(...ages)).toBeGreaterThan(Math.min(...ages));
   // Seconds later every sheet has fallen back: nothing of them is drawn while they lie.
   const later = splash("slap", 1.3, 3, { seconds: 1.2 });

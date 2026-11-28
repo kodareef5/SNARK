@@ -256,6 +256,12 @@ vec3 sheetOf(vec2 c, float seed, float age, float pixel, float white) {
   return vec3(body * torn * bead * flow * mix(0.4 + 0.6 * foam, 1.0, thick), 0.0, 0.5 + 0.5 * foam);
 }
 vec3 sprayOf(vec2 c, float seed, float age, float cells, float pixel, float white) {
+  if (cells < 1.5) {
+    float edge = length(vec2(c.x * (1.05 - 0.18 * c.y), c.y));
+    float soft = clamp(0.68 * pixel, 0.08, 0.45);
+    float glint = 1.0 - smoothstep(0.15, 0.75, abs(c.x - 0.32 * c.y + 0.18));
+    return vec3((1.0 - smoothstep(0.86 - soft, 0.86 + soft, edge)) * (0.4 + 0.60 * glint), 0.0, 0.73 + 0.74 * glint);
+  }
   vec2 p = clamp(c * 0.5 + 0.5, 0.0, 0.9999) * cells;
   vec2 cell = floor(p), f = p - cell;
   uint h = waterHash(uint(cell.x) * 73u + uint(cell.y) * 9277u + uint(seed * 255.0 + 0.5) * 104729u);
@@ -586,6 +592,15 @@ export function waterSheet(x: number, y: number, seed: number, age: number, out:
  * a speck is smaller than a pixel the spray is its mean, a mist. Alpha, 0, and its shade. Twin of sprayOf.
  */
 export function waterSpray(x: number, y: number, seed: number, age: number, cells: number, pixel: number, out: Float64Array | number[], white = 0): void {
+  if (cells < 1.5) {
+    const edge = Math.hypot(x * (1.05 - 0.18 * y), y);
+    const soft = Math.min(0.45, Math.max(0.08, 0.68 * pixel));
+    const glint = 1 - smoothstep(0.15, 0.75, Math.abs(x - 0.32 * y + 0.18));
+    out[0] = (1 - smoothstep(0.86 - soft, 0.86 + soft, edge)) * (0.4 + 0.60 * glint);
+    out[1] = 0;
+    out[2] = 0.73 + 0.74 * glint;
+    return;
+  }
   const px = Math.min(0.9999, Math.max(0, x * 0.5 + 0.5)) * cells, py = Math.min(0.9999, Math.max(0, y * 0.5 + 0.5)) * cells;
   const cx = Math.floor(px), cy = Math.floor(py);
   const h = waterHash((Math.imul(cx, 73) + Math.imul(cy, 9277) + Math.imul(Math.floor(seed * 255 + 0.5), 104729)) >>> 0);

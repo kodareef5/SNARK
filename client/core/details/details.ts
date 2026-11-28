@@ -386,7 +386,7 @@ export class Details {
     az /= al;
     const bx = ny * az - nz * ay, by = nz * ax - nx * az, bz = nx * ay - ny * ax;
     const pool = this.pool;
-    const spray = e.water === "spray" || effect === this.splashDrop;
+    const spray = e.water === "spray" && !this.thrown[effect] || effect === this.splashDrop;
     const phaseAround = spray ? this.next() * Math.PI * 2 : 0;
     let made = 0, spent = 0;
     for (let k = 0; k < n; k++) {
@@ -463,7 +463,7 @@ export class Details {
       this.looks(i, e, picture);
       pool.colourA[i] = pool.colourB[i] = (shaded(colour[0]!, shade) | (shaded(colour[1]!, shade) << 8) | (shaded(colour[2]!, shade) << 16) | (255 << 24)) >>> 0;
       // A thick puff's second colour is its seed, and a stain's and water's.
-      if (e.thick || e.stain || e.water) pool.colourB[i] = (puff | white) >>> 0;
+      if (e.thick || e.stain || e.water || (effect === this.splashDrop && tier.lit)) pool.colourB[i] = (puff | white) >>> 0;
     }
     this.fill += spent;
     this.promised += spent;
@@ -474,6 +474,11 @@ export class Details {
   private looks(i: number, e: DetailEffect, picture: DetailPicture): void {
     const pool = this.pool;
     pool.cell[i] = picture.cell;
+    if (pool.effect[i] === this.splashDrop && this.tier?.lit) {
+      pool.flags[i] = DETAIL_SPRAY;
+      pool.grey[i] = 1;
+      return;
+    }
     pool.flags[i] = e.glow > 0 ? DETAIL_GLOW : e.thick ? DETAIL_SMOKE : e.stain ? DETAIL_SCORCH : e.water === "sheet" ? DETAIL_SHEET : e.water === "spray" ? DETAIL_SPRAY : picture.flat | (e.lit ? DETAIL_LIT : 0) | (e.face === "camera" ? DETAIL_PUFF : 0);
     // A spray is as many specks across as fit its size, so a large one has more of them and none larger.
     pool.grey[i] = e.water === "spray" ? Math.max(SPECKS_LEAST, Math.min(SPECKS_MOST, Math.round(pool.size[i]! / e.specks!))) : e.thick ? SMOKE_STEPS : e.stain ? 255 : Math.max(1, Math.min(255, Math.round(e.glow > 0 ? e.glow * GLOW_STEPS : picture.grey * 255)));

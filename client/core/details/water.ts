@@ -30,11 +30,11 @@ export function splashEffects(pictures: readonly DetailPicture[]): DetailEffect[
     of("entry", drop, { ...sheet, shape: { ring: 0.45 }, speed: [3.2, 5], up: 0.32, size: [0.20, 0.43], aspect: 0.4, life: [0.35, 0.55], fade: 0.15, drag: 1.2, white: 3, reach: 90 }),
     // The crown: a ring of sheets standing up round the hole, and the drops its rim breaks into. A large one is white through.
     of("crown", drop, { ...sheet, shape: { ring: 0.65 }, speed: [3, 5], up: 0.88, size: [0.31, 0.62], aspect: 0.36, life: [0.6, 0.85], fade: 0.25, drag: 0.4, white: 2.5, reach: 140 }),
-    of("rim", drop, { ...spray, shape: { ring: 0.6 }, face: "streak", speed: [2.6, 5.6], up: 0.86, size: [0.16, 0.38], aspect: 0.42, grow: 1.28, life: [0.6, 1.25], fade: 0.18, drag: 0.55, specks: 0.026, reach: 120 }),
+    of("rim", drop, { ...spray, shape: { ring: 0.6 }, face: "streak", speed: [3.4, 6.6], up: 0.79, size: [0.24, 0.50], aspect: 0.48, grow: 1.28, life: [0.6, 1.25], fade: 0.18, drag: 0.55, specks: 0.047, reach: 120 }),
     // The jet that rises as the hole closes, filled from the water up, and the curtain it falls back as.
     of("column", drop, { ...sheet, shape: { disc: 0.1 }, speed: [2.5, 6.4], up: 0.97, size: [0.36, 0.73], aspect: 0.19, life: [1, 1.4], fade: 0.3, drag: 0.2, white: 2.5, reach: 200 }),
     of("curtain", drop, { ...spray, shape: { disc: 0.35 }, face: "streak", speed: [0.8, 2.5], up: 0.25, size: [0.22, 0.49], aspect: 0.31, grow: 1.25, life: [0.75, 1.3], fade: 0.25, drag: 0.48, specks: 0.027, reach: 200 }),
-    of("drops", drop, { shape: { ring: 0.3 }, speed: [2.4, 5.2], up: 0.87, size: [0.035, 0.095], aspect: 0.37, life: [0.75, 1.28], fade: 0.12, drag: 0.45, gravity: 1, settle: 0.01, opacity: 0.84, colour: [216, 229, 237], vary: 0.14, face: "streak", pass: "blend", reach: 50 }),
+    of("drops", drop, { shape: { ring: 0.3 }, speed: [3, 6.3], up: 0.79, size: [0.045, 0.13], aspect: 0.43, life: [0.75, 1.28], fade: 0.12, drag: 0.45, gravity: 1, settle: 0.01, opacity: 0.94, colour: [238, 245, 250], vary: 0.14, face: "streak", pass: "blend", reach: 50 }),
     // Fine drops the wind takes, thin and soon gone, so they hide no one for long.
     of("mist", drop, { ...spray, shape: { ring: 0.6 }, speed: [2.2, 3.7], up: 0.52, size: [0.42, 0.76], grow: 1.75, life: [0.55, 0.95], fade: 0.4, drag: 1.9, gravity: 0.32, wind: 0.65, opacity: 0.24, appear: 0.12, specks: 0.016, reach: 160 }),
     of("ring", ripple, { size: [0.4, 0.55], grow: 4.5, life: [1.1, 1.6], fade: 0.9, gravity: 0, colour: [222, 234, 240], face: "flat", pass: "blend", reach: 50 }),

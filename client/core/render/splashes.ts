@@ -23,7 +23,7 @@ export const MAX_DUE = 128;
  * When a plunge's later parts come, in T = sqrt(L / g): its crown's rim breaking into drops and the mist, then the
  * column as the hole the body made closes, and the curtain the column falls back as.
  */
-export const RIM_AFTER = 0.8, MIST_AFTER = 0.8, COLUMN_AFTER = 2.2, CURTAIN_AFTER = 2.5;
+export const RIM_AFTER = 0.52, MIST_AFTER = 0.8, COLUMN_AFTER = 2.2, CURTAIN_AFTER = 2.5;
 /** A plunge's share of the tier's particles for a burst, by part, and of its skirt. They sum under 1, with room for a ring. */
 const PLUNGE: Partial<Record<SplashPart, number>> = { entry: 0.08, crown: 0.13, rim: 0.16, column: 0.10, curtain: 0.10, drops: 0.27, mist: 0.045 };
 const SKIRT = 0.075;
@@ -31,8 +31,6 @@ const SKIRT = 0.075;
 const SKIRT_SPEED = 0.56, SKIRT_LIFE = 1.25;
 /** The share of v² / 2g a part's middle may rise to, leaving room for the card round it. */
 const TOP = 0.82;
-/** The share of the column's height the curtain falls from. */
-const CURTAIN_FROM = 0.4;
 /** Each part's share of what bursts may fill of the screen: the crown and the column most, so they are kept when it is full. */
 const FILL: Partial<Record<SplashPart, number>> = { entry: 0.05, crown: 0.18, rim: 0.07, column: 0.22, curtain: 0.14, drops: 0.05, mist: 0.06, ring: 0.05, fan: 0.15, jet: 0.05 };
 const SKIRT_FILL = 0.05;
@@ -146,20 +144,28 @@ export class Splashes {
       const booked = this.flipbook?.(h);
       const sheets = booked ? 0 : meshParticles(this.meshReady ? meshWeight(tier, L) : 0);
       const spraySize = Math.min(1.7, s);
+      const mesh = booked ? 0 : 1 - sheets;
       this.part("crown", at, h, x, y, z, ux, uy, uz, k, Math.round(n("crown") * sheets), this.rise("crown", s, v), Math.min(big, 1.8));
       this.part("entry", at, h, x, y, z, ux, uy, uz, k, Math.round(n("entry") * sheets), this.rise("entry", s, v), Math.min(big, 1.8));
-      this.part("rim", at + RIM_AFTER * T, h, x, y, z, ux, uy, uz, k, n("rim"), this.rise("rim", s, v), spraySize);
+      const lip = Math.min(0.52 * L, 0.12 * v * v / G);
+      const rimAt = at + RIM_AFTER * T, reach = 0.9 * L + 0.85 * lip;
+      const rimCount = n("rim") + Math.round(mesh * n("crown"));
+      this.part("rim", rimAt, h, x, y + lip, z, ux, uy, uz, reach / 0.6, rimCount, this.rise("rim", s, v, lip), spraySize);
       // A low skirt moves out before the upper rim sheds spray.
       const skirt = SKIRT_SPEED * this.rise("rim", s, v);
       this.part("rim", at, h, x, y, z, 0, 1, 0, 0.9 * k, Math.max(1, Math.floor(SKIRT * cap * full)), skirt, spraySize, 0x51, SKIRT_LIFE * this.rise("rim", s, v), SKIRT_FILL);
       this.part("column", at + COLUMN_AFTER * T, h, x, y, z, 0, 1, 0, k, Math.round(n("column") * sheets), this.rise("column", s, v), Math.min(big, 1.8));
-      // The curtain falls from part way up the column, spreading out as it comes down.
-      const column = this.fx[PARTS.indexOf("column")], lift = column ? CURTAIN_FROM * apex(column.speed[1] * column.up * this.rise("column", s, v), column.drag, G * column.gravity) : 0;
-      this.part("curtain", at + CURTAIN_AFTER * T, h, x, y + lift, z, 0, 1, 0, k, booked ? 0 : n("curtain"), this.rise("curtain", s, v, lift), spraySize);
-      // Half the drops as it goes in, half as the column breaks.
-      const drops = n("drops");
-      this.part("drops", at, h, x, y, z, ux, uy, uz, k, Math.ceil(drops / 2), this.rise("drops", s, v), 1);
-      this.part("drops", at + COLUMN_AFTER * T, h, x, y, z, 0, 1, 0, 0.5 * k, Math.floor(drops / 2), this.rise("drops", s, v), 1, 0x2f);
+      // The returning spray detaches while the rebound is still rising.
+      const elapsed = (CURTAIN_AFTER - COLUMN_AFTER) * T / 1000;
+      const rebound = Math.min(1.65 * Math.sqrt(G * L), 0.7 * v);
+      const lift = Math.max(0, elapsed * (rebound - 0.5 * G * elapsed));
+      this.part("curtain", at + CURTAIN_AFTER * T, h, x, y + lift, z, 0, 1, 0, 0.45 * k, booked ? 0 : n("curtain"), this.rise("curtain", s, v, lift), spraySize);
+      const drops = n("drops") + Math.round(mesh * n("column"));
+      const kick = Math.ceil(drops * 0.3), lipDrops = Math.ceil((drops - kick) * 0.7);
+      const streak = Math.min(1.5, Math.max(1, s));
+      this.part("drops", at, h, x, y, z, ux, uy, uz, k, kick, this.rise("drops", s, v), streak);
+      this.part("drops", rimAt, h, x, y + lip, z, ux, uy, uz, reach / 0.3, lipDrops, this.rise("drops", s, v, lip), streak, 0x6a);
+      this.part("drops", at + CURTAIN_AFTER * T, h, x, y + lift, z, 0, 1, 0, 0.4 * k, drops - kick - lipDrops, this.rise("drops", s, v, lift), streak, 0x2f);
       if (L >= MIST_SIZE && v >= MIST_SPEED) this.part("mist", at + MIST_AFTER * T, h, x, y, z, 0, 1, 0, Math.min(k, 2.2), n("mist"), Math.min(s, 1.6), Math.min(k, 2.2), 0, Math.min(s, MIST_STRETCH));
       if (rings) this.part("ring", at, h, x, h.level + 0.01, z, 0, 1, 0, k, 2, 1, k);
     } else if (h.kind === "step") {
