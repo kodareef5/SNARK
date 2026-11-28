@@ -58,3 +58,18 @@ test("a turret does not empty its rounds into a stranger's dome they cannot harm
   expect(h.host.survival.value(record(h, bob), V_HEALTH)).toBe(100);
   expect(fired(h, t)).toBe(0);
 });
+
+test("a turret inside a safe zone does not harm a stranger outside it", () => {
+  const { h, ada, at } = turretCamp({ tribe: "Reds" });
+  const bob = survivor(h, "bob", { at: { x: at.x + 100, z: at.z }, tribe: "Blues" });
+  const t = turret(h, ada, 0, 3);
+  const v = h.host.mounts.api().get(t.id)!;
+  // An admin's safe zone over the turret: nothing in it may be harmed, and the turret is in it.
+  expect(h.say(ada, `field add ${v.x.toFixed(2)} ${v.y.toFixed(2)} ${v.z.toFixed(2)} 4 safe`)[0]).toContain("raised");
+  put(h, ada, { x: at.x - 60, z: at.z });
+  h.run(1000);
+  put(h, bob, { x: v.x + 12, z: v.z });
+  h.run(6000);
+  expect(bob.log.map((l) => l.text)).not.toContain("You were killed.");
+  expect(fired(h, t)).toBe(0);
+});
