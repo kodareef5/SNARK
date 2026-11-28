@@ -20,6 +20,16 @@ def read(path, limit):
             if limit < 0:
                 raise ValueError("the capture's JSON records exceed the size limit")
             records[name] = archive.read(member).decode("utf-8")
+        # Newer captures may also hold these. An older capture has neither.
+        for name in ("server.json", "assets.json"):
+            if counts[name] > 1:
+                raise ValueError(f"expected one {name}, found {counts[name]}")
+            if counts[name] == 1:
+                member = archive.getinfo(name)
+                limit -= member.file_size
+                if limit < 0:
+                    raise ValueError("the capture's JSON records exceed the size limit")
+                records[name] = archive.read(member).decode("utf-8")
         records["pictures"] = [name for name in counts if re.fullmatch(r"shot-[0-9]{2,3}\.jpg", name)]
         if any(counts[name] != 1 for name in records["pictures"]):
             raise ValueError("the capture has duplicate pictures")

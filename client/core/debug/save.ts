@@ -1,6 +1,7 @@
-// The debug bar saves the same client records and pictures to a local ZIP or an admin report.
+// The debug bar saves the same client records and pictures to a local ZIP or an admin report. A player's ZIP leaves out
+// the server's log lines and tick events. An admin's ZIP includes them, and the server's state as server.json.
 
-import { LEVEL_NAMES } from "../../../shared/debug.ts";
+import { LEVEL_NAMES, type ServerState } from "../../../shared/debug.ts";
 import { REPORT_VERSION, type Report, type ReportShot } from "../../../shared/report.ts";
 import type { FramePacket } from "../render/packet.ts";
 import { census } from "./census.ts";
@@ -92,8 +93,10 @@ export async function saveCapture(d: DebugBar, words: string, local: boolean, fu
     secondFields: SECOND_FIELDS, seconds: perf.secondRows(from, from, head.at), summary: { ...summary, ringMs: Math.round(d.costMs * 10000) / 10000 },
     worst: perf.worst(from, head.at, 20), census: [{ ...head.census, shot: -1 }], spans: spansRecord(d, from, head.at), sound: {},
   };
+  // A player's ZIP: local, and the session is not an admin's.
+  const admin = app.session.admin, player = local && !admin;
   const lines: LogLine[] = [];
-  d.log.read(lines, local ? ALL_SOURCES & ~(1 << SOURCE_SERVER) : ALL_SOURCES, 0, d.log.most);
+  d.log.read(lines, player ? ALL_SOURCES & ~(1 << SOURCE_SERVER) : ALL_SOURCES, 0, d.log.most);
   const log = {
     window: { from: d.log.length >= d.log.most && lines.length > 0 ? since(lines[0]!.at, wallFrom) : 0, to: span },
     lines: lines.filter((l) => l.at >= wallFrom && l.at <= head.wall).map((l) => ({ at: l.at, source: SOURCE_NAMES[l.source], level: LEVEL_NAMES[l.level], text: l.text, count: l.count, tick: l.tick })),
@@ -101,7 +104,7 @@ export async function saveCapture(d: DebugBar, words: string, local: boolean, fu
   const list = d.events.list;
   const events = {
     window: { from: list.length >= EVENTS_KEPT ? since(list[0]!.at, from) : 0, to: span },
-    events: list.filter((e) => e.end >= from && e.at <= head.at && (!local || e.kind !== EV_TICK)).map((e) => ({
+    events: list.filter((e) => e.end >= from && e.at <= head.at && (!player || e.kind !== EV_TICK)).map((e) => ({
       at: Math.round(e.at - from), end: Math.round(Math.min(e.end, head.at) - from), kind: EVENT_NAMES[e.kind], size: Math.round(e.size * 100) / 100, count: e.count, cause: e.cause,
       top: e.spans ? topSlots(d, e.spans) : [],
       // A merged frame event: its frames by cause, most frames first.
@@ -109,7 +112,9 @@ export async function saveCapture(d: DebugBar, words: string, local: boolean, fu
     })),
   };
   const net = d.net.record(from, from);
-  const chosenAt = d.chosenAt, chosenEvent = local && d.chosenEvent?.kind === EV_TICK ? null : d.chosenEvent;
+  const chosenAt = d.chosenAt, chosenEvent = player && d.chosenEvent?.kind === EV_TICK ? null : d.chosenEvent;
+  // An admin's ZIP holds the server's state as the bar last got it. An upload does not: the server writes its own server.json.
+  const server = local && admin && d.server ? serverRecord(d.server, d.serverAt - from) : null;
   // The pictures last: those still being made when the save was asked come in before its full one.
   let big: Picture | null = null;
   try {
@@ -129,6 +134,7 @@ export async function saveCapture(d: DebugBar, words: string, local: boolean, fu
   const fields: [string, string][] = [
     ["report", JSON.stringify(report)], ["perf", JSON.stringify(perfRecord)],
     ["log", JSON.stringify(log)], ["events", JSON.stringify(events)], ["net", JSON.stringify(net)],
+    ...(server ? [["server", JSON.stringify(server)] as [string, string]] : []),
   ];
   try {
     if (local) {
@@ -149,6 +155,11 @@ export async function saveCapture(d: DebugBar, words: string, local: boolean, fu
   } finally {
     if (big) port.drop(big);
   }
+}
+
+/** The server's state for server.json (shared/report.ts SERVER_SHAPE): ticks by second, long ticks, parts, bodies and memory; `got` is when the bar got it. */
+function serverRecord(s: ServerState, got: number): Record<string, unknown> {
+  return { at: s.at, got: Math.round(got), world: s.world, ticks: s.ticks, long: s.long, parts: s.parts, bodies: s.bodies, memory: s.memory, connection: s.connection, survivor: s.survivor };
 }
 
 /** The moment chosen on the timeline, `at` ms into the capture: when, the picture nearest it, and what happened there. */

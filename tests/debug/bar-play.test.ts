@@ -16,6 +16,9 @@ import { KEY_HOTBAR } from "../../client/core/ui/hud.ts";
 import { textWidth } from "../../client/core/ui/nodes.ts";
 import { LEVEL_ERROR } from "../../shared/debug.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
+import { TickMeter } from "../../server/admin/meter.ts";
+import { gaugesOf } from "../../server/admin/stats.ts";
+import { serverState } from "../../server/debug.ts";
 import { ReportStore } from "../../server/reports.ts";
 import { fakePort, type FakePort } from "../fixtures/debug-port.ts";
 import { Harness } from "../fixtures/net.ts";
@@ -228,6 +231,33 @@ test("a player can download the debug capture on a narrow screen without reporti
   expect(report.shots).toHaveLength(capture.pictures.length);
   // The fake GPU is not Apple's, so the bar times it with a query per pass.
   expect(JSON.parse(capture.fields.get("perf")!).summary.gpu.timed).toBe("passes");
+});
+
+test("an admin's local ZIP includes the server's log lines, its tick events and its state", async () => {
+  const h = new Harness({}, 1, 60, { dev: true }), port = fakePort(), { app, run } = client(h, port);
+  run(600);
+  app.session.text("enablecheats");
+  app.ui.settings.debug = true;
+  const bar = await barOf(app, run);
+  await play(run, 1500);
+  expect(app.session.admin).toBe(true);
+  // The server's answer to the bar's poll: one log line, one long tick, and its state.
+  const state = serverState(h.host, new TickMeter(() => gaugesOf(h.host)), h.server.clients.find((c) => c !== null)!, Date.now(), false);
+  state.long = [{ tick: 900, at: port.origin + app.nowMs - 300, ms: 61, late: 2, parts: [], counts: [], gap: [], whose: "own", text: "creatures 55 ms" }];
+  bar.answer({ lines: [{ seq: 1, at: port.origin + app.nowMs - 200, tick: 900, level: LEVEL_ERROR, text: "server log marker" }], next: 2, server: state });
+  await play(run, 100);
+  bar.save("", true);
+  await play(run, 200);
+  expect(port.posted.filter((p) => p.path === "__report")).toEqual([]);
+  const capture = port.downloads[0]!, read = (name: string) => JSON.parse(capture.fields.get(name)!);
+  expect(read("log").lines.filter((l: { source: string }) => l.source === "server").map((l: { text: string }) => l.text)).toEqual(["server log marker"]);
+  expect(read("events").events.filter((e: { kind: string }) => e.kind === "server tick").map((e: { size: number; cause: string }) => [e.size, e.cause])).toEqual([[61, "tick 900, own: creatures 55 ms"]]);
+  const server = read("server");
+  expect(Object.keys(server).sort()).toEqual(["at", "bodies", "connection", "got", "long", "memory", "parts", "survivor", "ticks", "world"]);
+  expect([server.at, server.long.length, server.parts.names.length > 0, server.memory.rss > 0]).toEqual([state.at, 1, true, true]);
+  // `got` is when the bar got the state, inside the capture.
+  expect(server.got).toBeGreaterThan(0);
+  expect(server.got).toBeLessThanOrEqual(read("report").ms);
 });
 
 test("a capture holds the governor's steps and says an Apple GPU was timed by one whole-frame query", async () => {

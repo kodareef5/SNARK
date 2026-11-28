@@ -81,3 +81,20 @@ test("the capture reader prints the governor's steps and how the GPU was timed",
   // A capture from before these fields reads as it did.
   expect(captureReport(archive({}), dir).join("\n")).not.toContain("Governor");
 });
+
+test("the capture reader prints the server's state from an admin's ZIP", () => {
+  const server = {
+    at: "2026-11-28T10:00:00.000Z", got: 9000, world: { name: "Miami", tick: 5400, online: 2 }, extra: "dropped",
+    ticks: { rate: 30, ran: 5400, dropped: 3, seconds: { p50: [2, 3, 4], worst: [5, 61, 6] } },
+    long: [{ tick: 5300, at: 1, ms: 61, late: 2, whose: "own", text: "creatures 55 ms" }],
+    bodies: { count: 420, max: 4096 }, memory: { rss: 512 * 1048576, heapUsed: 200 * 1048576 },
+  };
+  const summary = captureReport(archive({}, { "server.json": JSON.stringify(server) }), dir).join("\n");
+  expect(summary).toContain('- Got at 0:09 of the capture: world "Miami" at tick 5400, 2 online.');
+  expect(summary).toContain("- Ticks: over the last 3 s the median tick took 3.0 ms and the worst 61.0 ms; 3 dropped since the server started; 1 long ticks held.");
+  expect(summary).toContain('  - tick 5300: 61.0 ms, own: "creatures 55 ms"');
+  expect(summary).toContain("- Bodies 420 of 4096; memory 512 MB resident, 200 MB heap in use.");
+  // A player's ZIP has no server.json, and a damaged one is reported.
+  expect(captureReport(archive({}), dir).join("\n")).not.toContain("The server");
+  expect(() => captureReport(archive({}, { "server.json": "broken" }), dir)).toThrow("not JSON");
+});

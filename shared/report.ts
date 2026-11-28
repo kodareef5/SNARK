@@ -5,6 +5,7 @@
 // here, each cleaned to its kind (`clean`): a report is text an agent reads, and nothing a page sends may stand in it as
 // anything but data.
 
+import { SECOND_FIELDS } from "./admin.ts";
 import { plain } from "./listing.ts";
 
 export const REPORT_VERSION = 1;
@@ -222,6 +223,29 @@ export const NET_SHAPE: Shape = {
     keys: { list: { fields: { out: B, name: WORD, category: WORD, bytes: N, messages: N } }, most: 256 },
     snapshot: { list: { fields: { name: WORD, bits: N } }, most: 32 },
     gaps: { list: N, most: 600 },
+  },
+};
+
+const SECONDS: Shape = { list: N, most: 600 };
+/**
+ * The server's state as an admin's debug bar last got it (shared/debug.ts ServerState), which an admin's local ZIP holds
+ * as server.json. `got` is when the bar got it, in ms from the capture's start. An uploaded capture's server.json is
+ * written by the server itself and is not this record.
+ */
+export const SERVER_SHAPE: Shape = {
+  fields: {
+    at: { text: 40 }, got: N,
+    world: { fields: { name: WORD, map: WORD, hash: I, tick: I, dev: B, startedAt: { text: 40 }, online: I } },
+    ticks: { fields: { rate: N, ran: I, dropped: I, seconds: { fields: Object.fromEntries(SECOND_FIELDS.map((f) => [f, SECONDS])) } } },
+    long: {
+      list: { fields: { tick: I, at: N, ms: N, late: N, parts: { list: N, most: 64 }, counts: { list: N, most: 64 }, gap: { list: N, most: 64 }, whose: { oneOf: ["own", "core", "page"] }, text: { text: 300 } } },
+      most: 64,
+    },
+    parts: { fields: { names: { list: WORD, most: 64 }, all: { list: N, most: 64 }, ticks: I, limit: N } },
+    bodies: { fields: { count: I, max: I, reserve: I, refused: I, kinds: { list: { fields: { id: WORD, group: WORD, n: I } }, most: 400 } } },
+    memory: { fields: { rss: N, heapTotal: N, heapUsed: N, external: N, arrayBuffers: N } },
+    connection: { fields: { sent: N, skipped: N, waiting: N } },
+    survivor: { fields: { x: N, y: N, z: N, tick: I } },
   },
 };
 
