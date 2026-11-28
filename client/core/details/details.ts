@@ -70,11 +70,13 @@ const MOST_BURSTS = 24;
 const EYE_FADE = 1;
 /** How far a sheet of water is stood up from the way it flies: its way's rise, made positive, gains this much. */
 const SHEET_STAND = 0.5;
+const SPRAY_STAND = 0.15;
 /** A hull throws a bow sheet past this share of its planing speed, and a rooster tail behind its drive past its planing speed. */
 const BOW_FROM = 0.5;
 const TAIL_FROM = 1;
-/** Bursts a second of a rooster tail, from each drive. */
+/** Bursts a second of a rooster tail, from each drive, and of a bow sheet, from each side. */
 const TAIL_BEATS = 24;
+const BOW_BEATS = 12;
 /** The share of what bodiless bursts may fill of the screen each of a hull's sheets and tails may take. */
 const HULL_SHARE = 0.06;
 /** A boat's wake and its spray: the sockets each comes from, and the speed it starts at. */
@@ -152,7 +154,7 @@ export class Details {
   private readonly birth: Float32Array;
   private readonly rotorKinds: Uint8Array;
   private readonly boatKinds: Uint8Array;
-  private readonly emissions = new Map<number, { wash: number; tail: number; smoke: number; seen: number; tick: number; x: number; z: number; speed: number; yaw: number; turn: number; travel: number }>();
+  private readonly emissions = new Map<number, { wash: number; tail: number; bow: number; smoke: number; seen: number; tick: number; x: number; z: number; speed: number; yaw: number; turn: number; travel: number }>();
   private emissionFrame = 0;
   private readonly rotation = new Float64Array(4);
   private readonly up = new Float64Array(3);
@@ -176,6 +178,11 @@ export class Details {
   waterFromHits = false;
   /** Per effect, 1 for the shared library's splash drops and ring. */
   private readonly libraryWater: Uint8Array;
+  /**
+   * The speed of what throws the water of the next bursts, as a hull's: its streaks are drawn along the way the water
+   * flies from it, which is the line a jet thrown from a moving hull is seen as. Still for the rest.
+   */
+  private readonly carried = new Float32Array(3);
   /** A hull's bow sheet and the fan of its rooster tail (details/water.ts), -1 where there are none. */
   private readonly bowSheet: number;
   private readonly tailFan: number;
@@ -441,6 +448,8 @@ export class Details {
       pool.swayTo[i] = swayTo;
       pool.widthScale[i] = 1;
       pool.effect[i] = effect;
+      // Water in flight never lies, so its lying way holds the speed of what threw it, which its streak is drawn against.
+      if (e.water) pool.lying.set(this.carried, i * 6);
       this.looks(i, e, picture);
       pool.colourA[i] = pool.colourB[i] = (shaded(colour[0]!, shade) | (shaded(colour[1]!, shade) << 8) | (shaded(colour[2]!, shade) << 16) | (255 << 24)) >>> 0;
       // A thick puff's second colour is its seed, and a stain's and water's.
@@ -599,7 +608,7 @@ export class Details {
     let seen = this.emissions.get(key);
     // A clock that runs backwards (a tool replaying a scene) starts the machine afresh, as a new one.
     if (seen && r.tick < seen.tick) seen = undefined;
-    if (!seen) this.emissions.set(key, seen = { wash: -1, tail: -1, smoke: -1, seen: frameNumber, tick: r.tick, x: r.x[i]!, z: r.z[i]!, speed: 0, yaw: r.yaw[i]!, turn: 0, travel: 0 });
+    if (!seen) this.emissions.set(key, seen = { wash: -1, tail: -1, bow: -1, smoke: -1, seen: frameNumber, tick: r.tick, x: r.x[i]!, z: r.z[i]!, speed: 0, yaw: r.yaw[i]!, turn: 0, travel: 0 });
     seen.seen = frameNumber;
     if (r.tick > seen.tick) {
       const elapsed = (r.tick - seen.tick) / TICK_RATE;
@@ -628,6 +637,17 @@ export class Details {
         seen.tail = tail;
         this.tail(r, i, book, hf, seen.speed, tail);
       }
+      // The bow sheets on a beat of their own, more often than the wake is laid, so they read as one fan from each side.
+      const bow = Math.floor(r.tick / (TICK_RATE / BOW_BEATS));
+      if (bow !== seen.bow && afloat && seen.speed < 60) {
+        seen.bow = bow;
+        for (const socket of WAKES[1].sockets) if (this.socketAt(r, i, book, socket)) {
+          const x = this.emitter[0]!, z = this.emitter[2]!, surface = hf.waterAt(x, z);
+          if (!Number.isFinite(surface) || Math.abs(surface - water) >= .05 || surface <= hf.heightAt(x, z) + .1 || Math.abs(this.emitter[1]! - surface) >= .9) continue;
+          const side = Math.sign((x - frame.x) * Math.cos(frame.yaw) - (z - frame.z) * Math.sin(frame.yaw));
+          this.bow(r, i, book, x, surface, z, side, Math.max(-1, Math.min(1, -side * seen.speed * seen.turn / 5)), seen.speed, bow);
+        }
+      }
       if (beat !== seen.wash && seen.travel >= .75 && seen.speed > .6 && seen.speed < 60 && afloat) {
         seen.wash = beat; seen.travel = 0;
         for (const wake of WAKES) {
@@ -638,7 +658,6 @@ export class Details {
               const side = Math.sign((x - frame.x) * Math.cos(frame.yaw) - (z - frame.z) * Math.sin(frame.yaw));
               const outside = Math.max(-1, Math.min(1, -side * seen.speed * seen.turn / 5));
               this.emit(r, i, book, wake.occasion, x, surface + .025, z, surface, socket, { speed: seen.speed, side, outside });
-              if (wake.occasion === "boat_spray") this.bow(r, i, book, x, surface, z, side, outside, seen.speed, beat);
             }
           }
         }
@@ -694,17 +713,23 @@ export class Details {
     // Low poly keeps a hull's drops alone.
     if (this.bowSheet < 0 || v?.movement !== "boat" || !this.tier?.lit) return;
     const past = speed / v.spec.planingSpeed;
-    if (past < BOW_FROM) return;
+    // Under its planing speed a hull throws half as often.
+    if (past < BOW_FROM || (past < 1 && beat % 2 === 1)) return;
     const yaw = this.machine.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
-    let nx = rx * side + fx * 0.55, ny = 0.5, nz = rz * side + fz * 0.55;
+    let nx = rx * side + fx * 0.55, ny = 0.9, nz = rz * side + fz * 0.55;
     const l = Math.hypot(nx, ny, nz);
     nx /= l; ny /= l; nz /= l;
-    const size = Math.min(2, Math.max(0.6, 0.5 + 0.6 * past)), fast = Math.min(1.7, Math.max(0.5, 0.35 + 0.5 * past)) * (1 + 0.42 * outside);
+    // Harder and larger on the outside of a turn, softer on the inside.
+    const size = Math.min(2, Math.max(0.6, 0.5 + 0.6 * past)) * (1 + 0.3 * outside), fast = Math.min(1.7, Math.max(0.5, 0.35 + 0.5 * past)) * (1 + 0.42 * outside);
     const seed = (Math.imul(r.id[i]!, 2654435761) ^ Math.imul(beat, 0x9e3779b1) ^ (side > 0 ? 0x51 : 0xa3)) >>> 0;
     const most = HULL_SHARE * BURST_SHARE * this.tier.details.fill;
-    this.burst(this.bowSheet, x, surface + 0.12, z, nx, ny, nz, seed, size, past > 1.3 ? 3 : past > 0.9 ? 2 : 1, -1, Number.NaN, most, fast, 1, size);
+    const more = outside > 0.3 ? 1 : 0;
+    this.carried[0] = fx * speed;
+    this.carried[2] = fz * speed;
+    this.burst(this.bowSheet, x, surface + 0.12, z, nx, ny, nz, seed, size, (past > 1.3 ? 2 : 1) + more, -1, Number.NaN, most, fast, 1, size);
     // Spray off the sheet, which shows from every side where a sheet seen edge on does not.
-    if (this.bowSpray >= 0) this.burst(this.bowSpray, x, surface + 0.12, z, nx, ny, nz, seed ^ 0x5a, size, past > 1.3 ? 2 : 1, -1, Number.NaN, most, 0.7 * fast, 1, size);
+    if (this.bowSpray >= 0) this.burst(this.bowSpray, x, surface + 0.12, z, nx, ny, nz, seed ^ 0x5a, size, 1 + more, -1, Number.NaN, most, 0.7 * fast, 1, size);
+    this.carried.fill(0);
   }
 
   /** The rooster tail a jet ski or an outboard throws up behind it at speed, from each of its drives. */
@@ -718,6 +743,8 @@ export class Details {
     const l = Math.hypot(nx, ny, nz);
     nx /= l; ny /= l; nz /= l;
     const fast = Math.min(1.8, Math.max(0.8, speed / 9)), wide = Math.min(2.4, 1.1 * fast);
+    this.carried[0] = fx * speed;
+    this.carried[2] = fz * speed;
     boatDrives(v.spec).forEach((drive, k) => {
       const at = drive.propeller.at;
       this.emitter[0] = at[0]; this.emitter[1] = at[1]; this.emitter[2] = at[2];
@@ -727,9 +754,8 @@ export class Details {
       const seed = (Math.imul(r.id[i]!, 2654435761) ^ Math.imul(beat, 0x85ebca6b) ^ (k + 1)) >>> 0;
       const most = HULL_SHARE * BURST_SHARE * this.tier!.details.fill;
       this.burst(this.tailFan, x, surface + 0.05, z, nx, ny, nz, seed, Math.min(1.6, fast), past > 1.8 ? 2 : 1, -1, Number.NaN, most, fast, 1, wide);
-      // Its core: a sheet thrown up and back along it, every third beat.
-      if (this.bowSheet >= 0 && beat % 3 === 0) this.burst(this.bowSheet, x, surface + 0.05, z, nx, ny, nz, seed ^ 0x3c, 1, 1, -1, Number.NaN, most, 1.2 * fast, 1.2, wide);
     });
+    this.carried.fill(0);
   }
 
   /** Queues the answers of the machine `i` (machinery) to `occasion` at a place, those from `socket` alone where it is given. */
@@ -1084,8 +1110,9 @@ export class Details {
         out[o + DETAIL.middle + 2] = z;
         const width = half * e.aspect * pool.widthScale[i]!;
         if (e.face === "streak" && !lying) {
-          // Along the way it flies, and across that as the eye sees it.
-          let ax = pool.vx[i]!, ay = pool.vy[i]!, az = pool.vz[i]!;
+          // Along the way it flies, and across that as the eye sees it; water along the way it flies from what threw it.
+          const l = i * 6, carried = e.water ? 1 : 0;
+          let ax = pool.vx[i]! - carried * pool.lying[l]!, ay = pool.vy[i]! - carried * pool.lying[l + 1]!, az = pool.vz[i]! - carried * pool.lying[l + 2]!;
           const al = Math.hypot(ax, ay, az);
           if (al < 1e-3) {
             ax = 0;
@@ -1096,9 +1123,9 @@ export class Details {
             ay /= al;
             az /= al;
           }
-          if (e.water === "sheet") {
-            // A sheet of water stands as a wall does, rising or falling, and turns over at the top without a jump.
-            ay = Math.abs(ay) + SHEET_STAND;
+          if (e.water) {
+            // Water stands as a wall does, rising or falling, and turns over at the top without a jump; a streak of spray less so.
+            ay = Math.abs(ay) + (e.water === "sheet" ? SHEET_STAND : SPRAY_STAND);
             const l = Math.hypot(ax, ay, az);
             ax /= l;
             ay /= l;

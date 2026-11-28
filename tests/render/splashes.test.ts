@@ -227,10 +227,10 @@ test("a torn sheet is a thin film white at its rim, never square, holed more as 
     waterSheet(x!, y!, 0.3, 0, out);
     expect(out[0]).toBeLessThan(0.05);
   }
-  const mean = (age: number, white = 0): number => {
+  const mean = (age: number, white = 0, pixel = 0): number => {
     let sum = 0;
     for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) {
-      waterSheet(-1 + (i + 0.5) / 20, -1 + (j + 0.5) / 20, 0.6, age, out, 0, white);
+      waterSheet(-1 + (i + 0.5) / 20, -1 + (j + 0.5) / 20, 0.6, age, out, pixel, white);
       sum += out[0]!;
     }
     return sum / 1600;
@@ -241,8 +241,10 @@ test("a torn sheet is a thin film white at its rim, never square, holed more as 
   for (let k = 1; k < ages.length; k++) expect(ages[k]!).toBeLessThan(ages[k - 1]!);
   expect(ages[4]!).toBeLessThan(0.05);
   // A large splash's sheet is white water: it hides more while young, tears a little later, and is gone by its end too.
-  expect(mean(0, 1)).toBeGreaterThan(1.4 * mean(0));
-  waterSheet(0, -0.3, 0.3, 0.1, out, 0, 1);
+  // Up close the eye sees more through it.
+  expect(mean(0, 1, 0.045)).toBeGreaterThan(1.4 * mean(0, 0, 0.045));
+  expect(mean(0, 1, 0.045)).toBeGreaterThan(1.1 * mean(0, 1, 0.002));
+  waterSheet(0, -0.3, 0.3, 0.1, out, 0.09, 1);
   expect(out[0]!).toBeGreaterThan(0.9);
   expect(out[2]!).toBeGreaterThan(0.95);
   expect(mean(1, 1)).toBeLessThan(0.05);

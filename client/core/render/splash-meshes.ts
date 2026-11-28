@@ -98,6 +98,28 @@ const f = (v: number): string => (Number.isInteger(v) ? `${v}.0` : String(v));
 /** Whether a tier draws splashes as meshes: then its particles' crown and column step back (splashes.ts). */
 export const meshesDraw = (tier: Tier): boolean => tier.lit && tier.splashMeshes > 0;
 
+/**
+ * Metres from the eye within which a plunge is drawn by its particles alone, and past which its meshes are whole: up
+ * close a mesh's regular cup reads as made by a computer, and the particles read as water. Looked down on, a crown reads
+ * well nearer, so a steep look brings both in by as much as ABOVE.
+ */
+export const MESH_NEAR = 12, MESH_FAR = 20, ABOVE = 0.5;
+
+/**
+ * How much of a hit's crown and column the meshes draw on `tier`, 0 to 1, for a hit `size` across at (dx, dy, dz) from
+ * the eye. The pass fades its meshes by it and the particles' crown and column step back by it (`meshParticles`).
+ */
+export function meshWeight(tier: Tier, size: number, dx: number, dy: number, dz: number): number {
+  if (!meshesDraw(tier) || size < MESH_LEAST) return 0;
+  const d = Math.hypot(dx, dy, dz);
+  if (!(d < Infinity)) return 1;
+  const near = 1 - ABOVE * smoothstep(0.3, 0.75, -dy / Math.max(d, 1e-3));
+  return smoothstep(MESH_NEAR * near, MESH_FAR * near, d);
+}
+
+/** The share of a plunge's particle crown and column kept where its meshes draw `weight` of it. */
+export const meshParticles = (weight: number): number => 1 - (1 - MESH_STEP) * weight;
+
 /** How high a crown's rim rises for a hit `size` across going in at `speed`, in metres; a slap's is squat. */
 export function crownHigh(size: number, speed: number, squat = false): number {
   const h = Math.min(CROWN_HIGH * size * clamp(speed / CROWN_FULL, 0.4, 1.6), (CROWN_CAP * speed * speed) / (2 * G));
@@ -628,6 +650,7 @@ export class SplashMeshes implements Pass {
   // This frame's chosen hits, farthest first, and how far each is.
   private readonly order = new Uint8Array(MAX_LIVE);
   private readonly away = new Float32Array(MAX_LIVE);
+  private readonly weight = new Float32Array(MAX_LIVE);
   private readonly hulls = new Map<number, Hull>();
   private frameNo = 0;
   /** Each kind's spray sockets in its model, as its rig rests: six numbers, NaN for none, by kind. */
@@ -720,7 +743,10 @@ export class SplashMeshes implements Pass {
       const size = this.size[k]!, high = Math.max(crownHigh(size, this.speed[k]!), jetHigh(size, this.speed[k]!)), reach = 2.5 * size + high;
       const x = this.at[k * 3]! - cam.x, y = this.at[k * 3 + 1]! - cam.y, z = this.at[k * 3 + 2]! - cam.z;
       const d = Math.hypot(x, y + 0.5 * high, z);
-      if (d > REACH || (size / Math.max(d, 0.1)) * pixels < LEAST_PIXELS || !cam.boxVisible(x - reach, y, z - reach, x + reach, y + high * 1.2, z + reach)) continue;
+      // Near the eye the particles draw it whole and the mesh none.
+      const weight = meshWeight(tier, size, x, y, z);
+      this.weight[k] = weight;
+      if (weight <= 0.02 || d > REACH || (size / Math.max(d, 0.1)) * pixels < LEAST_PIXELS || !cam.boxVisible(x - reach, y, z - reach, x + reach, y + high * 1.2, z + reach)) continue;
       // The nearest are kept, as many as the tier draws.
       let at = chosen;
       if (chosen === tier.splashMeshes) {
@@ -748,7 +774,7 @@ export class SplashMeshes implements Pass {
         const high = kind === SPLASH_CROWN ? crownHigh(size, speed, squat) : jetHigh(size, speed), reach = (squat ? 3.5 : 2.5) * size + high;
         // A sheet round the eye is not a screen of water: it goes as its rim comes to the eye, and over the eye it stays.
         const d = away[k]!, rim = kind === SPLASH_CROWN ? crownReach(size, speed, squat, age) : size, over = y + 1.2 * high < 0;
-        const shows = over ? 1 : clamp((Math.hypot(x, z) - rim + 1) / 2);
+        const shows = (over ? 1 : clamp((Math.hypot(x, z) - rim + 1) / 2)) * this.weight[k]!;
         if (shows <= 0.02) continue;
         putSplash(bytes, first + n, x, y, z, age, size, speed, this.seed[k]!, this.lean[k * 2]!, this.lean[k * 2 + 1]!, shows, squat);
         ids[first + n] = 0;
