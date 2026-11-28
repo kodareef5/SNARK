@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Base, Grid } from "../../tools/mapworld/base.ts";
-import { carveLakes, dropPerched, lakeSquares, poolGround, raiseRims, readLakes, settleRims, type Lakes, type PoolGround, type Settled } from "../../tools/mapworld/lakes.ts";
+import { carveLakes, dropPerched, lakeSquares, poolGround, raiseRims, raiseShores, readLakes, settleRims, type Lakes, type PoolGround, type Settled } from "../../tools/mapworld/lakes.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "snark-lakes-"));
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
@@ -34,8 +34,80 @@ function oneBody(kind: string): { lakes: Lakes; grid: Grid } {
 }
 
 test("a pool takes the squares at its own samples; a pond's reach a square past them", () => {
-  const count = (kind: string): number => { const { lakes, grid } = oneBody(kind); return lakeSquares(lakes, grid, 2).filter((b) => b === 1).length; };
+  // The ground level with their surface all round.
+  const count = (kind: string): number => { const { lakes, grid } = oneBody(kind); return lakeSquares(lakes, grid, 2, new Float32Array(81).fill(1)).filter((b) => b === 1).length; };
   expect([count("pool"), count("fountain"), count("pond")]).toEqual([4, 4, 16]);
+  // Ground past a pond's shore more than a quarter metre under its water takes none of it.
+  const { lakes, grid } = oneBody("pond");
+  expect(lakeSquares(lakes, grid, 2, new Float32Array(81).fill(0.7)).filter((b) => b === 1).length).toBe(4);
+});
+
+/**
+ * The metres of the squares' water that end in a wall, as the map's audit counts them: an outer edge of a square some
+ * corner of which is under its surface, where the surface stands more than 0.25 m over the edge's ground and any water past it.
+ */
+function wallMetres(lakes: Lakes, grid: Grid, height: Float32Array, squares: Uint16Array): number {
+  const { nx, nz } = grid, across = nx - 1, H = (i: number, j: number): number => height[(nz - 1 - j) * nx + (nx - 1 - i)]!;
+  let metres = 0;
+  for (let j = 0; j < nz - 1; j++) for (let i = 0; i < across; i++) {
+    const b = squares[j * across + i]!;
+    if (b === 0) continue;
+    const S = lakes.bodies[b - 1]!.surface;
+    if (!(Math.min(H(i, j), H(i + 1, j), H(i, j + 1), H(i + 1, j + 1)) < S)) continue;
+    for (const [di, dj, edge] of [[1, 0, (H(i + 1, j) + H(i + 1, j + 1)) / 2], [-1, 0, (H(i, j) + H(i, j + 1)) / 2], [0, 1, (H(i, j + 1) + H(i + 1, j + 1)) / 2], [0, -1, (H(i, j) + H(i + 1, j)) / 2]] as const) {
+      const [a, c] = [i + di, j + dj], o = a >= 0 && c >= 0 && a < across && c < nz - 1 ? squares[c * across + a]! : 0;
+      if (o === b || !(edge < S)) continue;
+      if (S - Math.max(edge, o === 0 ? -Infinity : lakes.bodies[o - 1]!.surface) > 0.25) metres += 2;
+    }
+  }
+  return metres;
+}
+
+test("a pond on a one-sample embankment keeps its water in", () => {
+  // A pond of three by three samples, its surface a metre up, in a ring one sample wide a little under it, and past the
+  // ring ground 2 m under its water, on a grid of eleven by eleven; one sample of the ring is a road's.
+  const n = 11, at = (col: number, row: number): number => row * n + col, ring = (col: number, row: number): boolean => Math.max(Math.abs(col - 5), Math.abs(row - 5)) === 2;
+  const body = new Uint16Array(n * n), height = new Float32Array(n * n);
+  for (let row = 0; row < n; row++) for (let col = 0; col < n; col++) {
+    const inside = Math.max(Math.abs(col - 5), Math.abs(row - 5)) <= 1;
+    body[at(col, row)] = inside ? 1 : 0;
+    height[at(col, row)] = inside ? 0.5 : ring(col, row) ? 0.9 : -1;
+  }
+  const lakes: Lakes = { body, bodies: [{ name: "", surface: 1, kind: "pond" }], made: [] }, grid = { nx: n, nz: n, cell: 2, sizeX: 20, sizeZ: 20 } as Grid;
+  const road = at(5, 3);
+  expect(wallMetres(lakes, grid, height, lakeSquares(lakes, grid, 2, height.map(() => 1)))).toBeGreaterThan(0);
+  expect(raiseShores(lakes, height, grid, (i) => i === road)).toEqual({ raised: 15, most: expect.closeTo(0.2, 6) });
+  // The ring stands 0.1 m over the water but at the road, and no square of water reaches past it.
+  expect([...height.keys()].filter((i) => ring(i % n, Math.floor(i / n))).map((i) => near(height[i]!))).toEqual(Array.from({ length: 16 }, (_, k) => (k === 2 ? 0.9 : 1.1)));
+  expect(wallMetres(lakes, grid, height, lakeSquares(lakes, grid, 2, height))).toBe(0);
+  // A pool's rim is raiseRims' and a stream's reach meets the next: neither is raised here.
+  for (const kind of ["pool", "stream"]) {
+    const other: Lakes = { ...lakes, bodies: [{ name: "", surface: 1, kind, ...(kind === "stream" ? { flows: true } : {}) }] };
+    expect([kind, raiseShores(other, height.map((h) => Math.min(h, 0.9)), grid, () => false).raised]).toEqual([kind, 0]);
+  }
+});
+
+test("a stream on a 3% fall with a weir steps at most 0.25 m", () => {
+  // A channel six samples wide west to east down a grid of 160 by 20, falling 3% with a drop of 6 m halfway.
+  const dir = join(folder, "stream");
+  mkdirSync(join(dir, "base"), { recursive: true });
+  const nx = 160, nz = 20, ring = [[0, 26], [320, 26], [320, 14], [0, 14], [0, 26]];
+  writeFileSync(join(dir, "base/perched_water.geojson"), JSON.stringify({ features: [{ geometry: { type: "Polygon", coordinates: [ring] }, properties: { id: "creek", name: "Weir Creek", mtfcc: "H3010", kind: "stream", above_sea_m: 10 } }] }));
+  const base = { folder: dir, grid: { nx, nz, cell: 2, west: 0, north: 40 } } as unknown as Base;
+  const dem = Float32Array.from({ length: nx * nz }, (_, i) => 20 - 0.06 * (i % nx) - (i % nx > 80 ? 6 : 0));
+  const lakes = readLakes(base, {}, 0, -32, 1 / 256, dem, () => false)!;
+  let most = 0, wet = 0;
+  for (let i = 0; i < nx * nz; i++) {
+    const b = lakes.body[i]!;
+    if (b === 0) continue;
+    wet++;
+    for (const j of [i % nx < nx - 1 ? i + 1 : -1, i + nx, i % nx < nx - 1 ? i + nx + 1 : -1, i % nx > 0 ? i + nx - 1 : -1]) {
+      if (j >= 0 && j < nx * nz && lakes.body[j]) most = Math.max(most, Math.abs(lakes.bodies[b - 1]!.surface - lakes.bodies[lakes.body[j]! - 1]!.surface));
+    }
+  }
+  expect(wet).toBeGreaterThan(800);
+  expect(lakes.bodies.every((b) => b.flows === true)).toBe(true);
+  expect(most).toBeLessThanOrEqual(0.25 + 1e-9);
 });
 
 test("the ground beside a pool rises to its surface, but for footprints and roads", () => {

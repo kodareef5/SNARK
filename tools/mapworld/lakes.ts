@@ -52,8 +52,11 @@ const DEFAULTS = { shoreDepth: 0.3, slope: 0.08, deepest: 8, bank: 0.25, flatten
 export interface Lakes {
   /** Per sample, north up as the base layers are, its body's number counting from 1, or 0. */
   readonly body: Uint16Array;
-  /** Each body's name, its surface in metres over the sea on the map's lattice of heights, and what the data calls it. */
-  readonly bodies: { readonly name: string; readonly surface: number; readonly kind: string }[];
+  /**
+   * Each body's name, its surface in metres over the sea on the map's lattice of heights, what the data calls it, and
+   * whether it is a reach of flowing water.
+   */
+  readonly bodies: { readonly name: string; readonly surface: number; readonly kind: string; readonly flows?: boolean }[];
   /** Each outline: its id and name, samples of water and of bank, its bodies' surfaces from the highest, and why it is none. */
   readonly made: { readonly id: string; readonly name: string; readonly water: number; readonly bank: number; readonly surfaces: readonly number[]; readonly left?: string }[];
 }
@@ -115,10 +118,10 @@ export function readLakes(base: Base, rules: LakeRules | false | undefined, sea:
     // The lidar over the sea, or the lake's surface where there is none.
     const lidar = (i: number): number => (Number.isNaN(dem[i]!) ? surface : dem[i]! - sea);
     const levels = new Map<number, number>();
-    const level = (s: number): number => {
+    const level = (s: number, flows = false): number => {
       let b = levels.get(s);
       if (b === undefined) {
-        bodies.push({ name, surface: s, kind: f.properties.kind ?? "" });
+        bodies.push({ name, surface: s, kind: f.properties.kind ?? "", ...(flows ? { flows } : {}) });
         levels.set(s, (b = bodies.length));
       }
       return b;
@@ -170,10 +173,11 @@ export function readLakes(base: Base, rules: LakeRules | false | undefined, sea:
       for (const i of at) [value[i], weight[i]] = [lidar(i), 1];
       const v = blur(value, nx, nz, 10, 2);
       const w = blur(weight, nx, nz, 10, 2);
-      for (const i of at) {
-        const here = v[i]! / w[i]!;
-        if (lidar(i) > here + r.bank) continue;
-        body[i] = level(snap(Math.round(here / r.reach) * r.reach));
+      const step = new Map<number, number>();
+      for (const i of at) if (lidar(i) <= v[i]! / w[i]! + r.bank) step.set(i, Math.round(v[i]! / w[i]! / r.reach));
+      settleSteps(step, nx);
+      for (const [i, k] of step) {
+        body[i] = level(snap(k * r.reach), true);
         water++;
         inside++;
       }
@@ -181,6 +185,28 @@ export function readLakes(base: Base, rules: LakeRules | false | undefined, sea:
     made.push({ id: f.properties.id, name, water, bank: at.length - (left ? 0 : inside), surfaces: [...levels.keys()].sort((a, b) => b - a), ...(left ? { left } : {}) });
   }
   return bodies.length > 0 ? { body, bodies, made } : null;
+}
+
+/**
+ * Lowers each sample's step in `step` (its index on a grid `nx` samples wide) until none stands more than one step over
+ * a sample of the map beside it, by a side or a corner: a fall steeper than a step a sample is cut into a step a sample.
+ */
+function settleSteps(step: Map<number, number>, nx: number): void {
+  const by = new Map<number, number[]>();
+  for (const [i, k] of step) (by.get(k) ?? by.set(k, []).get(k)!).push(i);
+  const [lo, hi] = [Math.min(...by.keys()), Math.max(...by.keys())];
+  for (let k = lo; k <= hi; k++) for (const i of by.get(k) ?? []) {
+    if (step.get(i) !== k) continue;
+    const col = i % nx;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      if ((dr === 0 && dc === 0) || (dc < 0 && col === 0) || (dc > 0 && col === nx - 1)) continue;
+      const j = i + dr * nx + dc, kj = step.get(j);
+      if (kj !== undefined && kj > k + 1) {
+        step.set(j, k + 1);
+        (by.get(k + 1) ?? by.set(k + 1, []).get(k + 1)!).push(j);
+      }
+    }
+  }
 }
 
 /**
@@ -254,6 +280,35 @@ const BENCH = 1.25;
 const LADDERS = 12;
 /** Samples past a stretch of water that a way out is followed over. */
 const REACH = 3;
+
+/**
+ * Raises the shore of each lake and pond: a dry sample beside one of its samples, by a side or a corner, that stands under
+ * its surface comes up to RIM_OVER over it, so its water meets ground and stands as no wall over lower ground past it.
+ * `kept` is ground never moved: footprints, roads and the sea. A pool's rim is raiseRims', and flowing water's reaches
+ * meet each other. Returns how many samples rose, and the most one did.
+ */
+export function raiseShores(lakes: Lakes, height: Float32Array, grid: Grid, kept: (i: number) => boolean): { raised: number; most: number } {
+  const { body, bodies } = lakes;
+  const { nx, nz } = grid;
+  let raised = 0, most = 0;
+  for (let row = 0; row < nz; row++) {
+    for (let col = 0; col < nx; col++) {
+      const i = row * nx + col;
+      if (body[i] !== 0 || kept(i)) continue;
+      let top = -Infinity;
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        const [c, r] = [col + dc, row + dr];
+        const b = c >= 0 && r >= 0 && c < nx && r < nz ? body[r * nx + c]! : 0;
+        if (b !== 0 && !rimmed(bodies[b - 1]!.kind) && !bodies[b - 1]!.flows) top = Math.max(top, bodies[b - 1]!.surface);
+      }
+      if (!(height[i]! < top)) continue;
+      most = Math.max(most, top + RIM_OVER - height[i]!);
+      height[i] = top + RIM_OVER;
+      raised++;
+    }
+  }
+  return { raised, most };
+}
 
 /** The pools' ground as a build keeps it from one settling to the next. */
 export interface PoolGround {
@@ -663,12 +718,16 @@ export function ladderClear(lakes: Lakes, rules: LakeRules | false | undefined, 
   return false;
 }
 
+/** The most a square past a body's own samples stands under its surface, at a corner, for the body's water to cover it. */
+const SPILL = 0.25;
+
 /**
  * The bodies' squares of `cell` metres for the map file, row by row from z = 0 as the engine has them: a square is the
- * body of a corner sample in one, else of a corner next to one, so that each body's squares reach over its shore. A
+ * body of a corner sample in one, else of a corner next to one where no corner of it (its ground in `height`) stands more
+ * than SPILL under that body's surface, so that each body's squares reach over its shore and not over ground below it. A
  * rimmed body takes no square past its own: its rim is its shore.
  */
-export function lakeSquares(lakes: Lakes, grid: Grid, cell: number): Uint16Array {
+export function lakeSquares(lakes: Lakes, grid: Grid, cell: number, height: Float32Array): Uint16Array {
   const { body, bodies } = lakes;
   const { nx, nz } = grid;
   // Each dry sample next to a lake takes that lake's number.
@@ -696,14 +755,16 @@ export function lakeSquares(lakes: Lakes, grid: Grid, cell: number): Uint16Array
     for (let i = 0; i < across; i++) {
       let own = 0;
       let near = 0;
+      let low = Infinity;
       for (let dj = 0; dj <= per && own === 0; dj++) {
         for (let di = 0; di <= per && own === 0; di++) {
           const k = (nz - 1 - (j * per + dj)) * nx + (nx - 1 - (i * per + di));
           if (body[k] !== 0) own = body[k]!;
           else if (near === 0) near = shore[k]!;
+          low = Math.min(low, height[k]!);
         }
       }
-      squares[j * across + i] = own !== 0 ? own : near;
+      squares[j * across + i] = own !== 0 ? own : near !== 0 && low >= bodies[near - 1]!.surface - SPILL ? near : 0;
     }
   }
   return squares;
