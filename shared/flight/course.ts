@@ -100,6 +100,8 @@ export class Course {
   fast = 0;
   fastAccel = 0;
   fastTurn = Infinity;
+  /** Whether `fit` was given a fast speed beyond the cruise: a cruise set after it alone changes nothing of this. */
+  private fasts = false;
   /** Whether a body past a pass gate's face, or at it over or under its opening, is sent back round, as one beside it always is. */
   backPast = false;
   /** Bumped when the course is set again: a pilot takes a new course as a change to plan for at once. */
@@ -123,6 +125,7 @@ export class Course {
     this.fast = fast;
     this.fastAccel = fastAccel;
     this.fastTurn = fastTurn;
+    this.fasts = fast > cruise;
     this.paceOf = -1;
     return this;
   }
@@ -377,7 +380,7 @@ export class Course {
    */
   toGo(w: CollisionWorld, i: number, b: Moving, t: number, aim: Aim): number {
     if (i >= this.n) return 0;
-    if (this.fast > this.cruise) return this.toGoFast(w, i, b, t, aim);
+    if (this.fasts) return this.toGoFast(w, i, b, t, aim);
     this.aim(i, b, t, aim);
     const kind = aim.kind, mid = b.y + this.h * 0.5;
     if (kind === GATE_FLEE) {
