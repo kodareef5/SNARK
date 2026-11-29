@@ -30,6 +30,7 @@ import { DRAW_CUTOUT, DRAW_PLAIN, DRAW_SKINNED, DRAW_TEXTURED, DRAW_TWO_SIDED, F
 import { Scene, bodySeed } from "../client/core/render/scene.ts";
 import "../client/core/render/city-late.ts";
 import "../client/core/render/orb-late.ts";
+import "../client/core/render/planted-late.ts";
 import { skyFrame, theSky } from "../client/core/render/sky.ts";
 import { Falling } from "../client/core/rubble.ts";
 import { ClientSession, RemoteSample, type Rubble } from "../client/core/session.ts";

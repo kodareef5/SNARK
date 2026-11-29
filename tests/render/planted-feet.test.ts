@@ -1,5 +1,7 @@
 // A survivor drawn turning where it stands keeps its feet where they stood, in the rows the frame submits.
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { TRANSIENT_BUFFER, DRAW_SKINNED, type FramePacket } from "../../client/core/render/packet.ts";
@@ -61,4 +63,14 @@ test("a survivor drawn turning a little keeps its feet where it stood, and its h
   }
   // A third of a radian round, its head has gone with the look; turned whole, its feet would have gone 3 cm.
   expect(gap(turning[29]![2]!, still[29]![2]!)).toBeGreaterThan(0.005);
+});
+
+test("the planted feet's code is a late file: what the first frame holds takes only its types and its modes", () => {
+  // The first frame had no room for it (tools/sizes.ts), so the characters reach it through planting.ts once it lands.
+  const dir = join(import.meta.dir, "../../client/core/render");
+  for (const file of ["characters.ts", "planting.ts"]) {
+    const imports = readFileSync(join(dir, file), "utf8").split("\n").filter((l) => l.startsWith("import") && l.includes('"./planted.ts"'));
+    for (const l of imports) expect(l.startsWith("import type ")).toBe(true);
+  }
+  expect(readFileSync(join(dir, "../../shell/main.ts"), "utf8")).toContain('import("../core/render/planted-late.ts")');
 });

@@ -36,17 +36,18 @@ import { RiderGrips } from "../../../shared/anim/rider-grips.ts";
 import { BEARD_STYLES, HAIR_STYLES, LOOK_BEARD, LOOK_BEARD_LENGTH, LOOK_BODY_BYTES, LOOK_BYTES, LOOK_HAIR, LOOK_HAIR_LENGTH, LOOK_SEX, REGION_MAIN, REGION_SECOND, REGION_TRIM, SEX_IDS, defaultLook, lookColors, lookJoints, plantLookFeet, lookScales } from "../../../shared/anim/look.ts";
 import { EMOTES, EMOTE_GROUP, emoteClipId, emoteOf } from "../../../shared/anim/emotes.ts";
 import { AnimState, CUE_TORPOR, DIR_STEPS, HumanAnim, LAUNCHER_AT_MUZZLE, LAUNCHER_FETCHED, LAUNCHER_HOME, advanceHuman, humanPose, launcherReloadShare, standsToTurn, trailShift } from "../../../shared/anim/pose.ts";
-import { PLANT_DROP, PLANT_EASE, PLANT_HOLD, Planted, plantTable, type PlantTable } from "./planted.ts";
+import type { Planted, PlantTable } from "./planted.ts";
+import { PLANT_DROP, PLANT_EASE, PLANT_HOLD, PLANTING } from "./planting.ts";
 import { ROUND_HELD, ROUND_SLIDE } from "../../../shared/anim/launcher-pose.ts";
 import { wield } from "../../../shared/anim/wield.ts";
 import { HELD_ROUND } from "../../../shared/content/kinds/weapons.ts";
 import { handsAt } from "../../../shared/anim/hold.ts";
 import { ACT_COOL, ACT_NONE, ACT_RELOAD, HOLD_CARRY } from "../../../shared/sim/weapon.ts";
 import { MODE_FLYER, MODE_SWIM, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../../../shared/sim/character.ts";
-import { Solved, boneToModel, solve } from "../../../shared/anim/skeleton.ts";
+import { Solved, boneToModel, solve, type Skeleton } from "../../../shared/anim/skeleton.ts";
 import { CreatureAnim, advanceCreature, creaturePose, creatureFootfallDomain, FOOTFALL_NONE, speciesAnim, type FootfallGait } from "../../../shared/anim/creature.ts";
 import { Gait } from "../../../shared/anim/gait.ts";
-import { buildRig, buildRigs } from "../../../shared/anim/rigs.ts";
+import { buildRig, buildRigs, type PlantLeg } from "../../../shared/anim/rigs.ts";
 import { fallenPose, blendFromFall } from "../../../shared/anim/human-fall.ts";
 import { BODY_REACH } from "../../../shared/anim/zones.ts";
 import type { Pack, PackRig, PackGrip } from "../../../shared/pack/pack.ts";
@@ -417,7 +418,9 @@ const POSE_EVERY = 8;
 const TURN_REACH = 0.5;
 /** Metres a second a body stepping round is posed as if it walked, however slowly it turns. */
 const STEPPING = 0.5;
-const SURVIVOR_LEGS = plantTable(HUMAN, HUMAN_PLANT)!;
+/** A skeleton's legs that plant, once the planted feet's code has come (planting.ts): null before, and for one that plants none. */
+const plantLegs = (skel: Skeleton, legs: readonly PlantLeg[]): PlantTable | null => PLANTING.code?.plantTable(skel, legs) ?? null;
+const survivorLegs = (): PlantTable | null => plantLegs(HUMAN, HUMAN_PLANT);
 
 /** Metres a second its feet and shoulders cover as a body turns or steps where it stands, for how often it is posed. */
 function turning(g: Stride): number {
@@ -999,7 +1002,7 @@ export class Characters {
     if (g.moved !== this.frame) {
       g.moved = this.frame;
       advanceCreature(c.anim, g, st, tick, worldX, worldZ, yaw, size, groundSpeedScale(rig, st, this.groundWorld, worldX, worldY, worldZ, yaw, size, c.anim.turns));
-      const legs = plantTable(rig, rig.planted);
+      const legs = plantLegs(rig, rig.planted);
       if (legs) this.turnFeet(g, legs, yaw, tick, this.override?.id === id || creatureFootfallDomain(c.anim, st, tick) === FOOTFALL_NONE ? PLANT_DROP : st.speed > 0 ? PLANT_EASE : PLANT_HOLD);
     }
     const solved = this.kept(g, rig.bones);
@@ -1015,7 +1018,7 @@ export class Characters {
     } else if (this.due(g, kind * 4, id, distance, unseen, aloft ? 0 : Math.max(g.speed, turning(g) / size), always || this.springs.active(id))) {
       const springs = this.springs;
       poseCreatureOn(c.anim, st, tick, this.groundWorld, worldX, worldY, worldZ, yaw, size, g, solved, springs.active(id) ? (pose) => springs.apply(id, rig, pose, solved) : null);
-      const legs = g.planted ? plantTable(rig, rig.planted) : null;
+      const legs = g.planted ? plantLegs(rig, rig.planted) : null;
       if (legs && g.planted!.fit(legs, rig, rig.a, solved, 0, 0)) solve(rig, rig.a, solved);
       g.posedGait.phase = g.phase; g.posedGait.speed = g.speed; g.posedGait.domain = creatureFootfallDomain(c.anim, st, tick);
     }
@@ -1029,7 +1032,7 @@ export class Characters {
   private turnFeet(g: Stride, t: PlantTable, yaw: number, tick: number, mode: number): number {
     if (!g.planted) {
       if (mode !== PLANT_HOLD) return 0;
-      g.planted = new Planted();
+      g.planted = new PLANTING.code!.Planted();
     }
     return g.planted.turn(t, yaw, tick, mode) ? g.planted.trail : 0;
   }
@@ -2077,7 +2080,8 @@ export class Characters {
       const g = this.gaitOf(id);
       advanceHuman(this.anim, g, st, tick, x + p.camX, z + p.camZ, yaw);
       const onFoot = !seat && !vehicleSeat && !impaled && !fallen && !turntable;
-      g.trail = onFoot ? this.turnFeet(g, SURVIVOR_LEGS, yaw, tick, standsToTurn(st) ? (st.speed > 0 ? PLANT_EASE : PLANT_HOLD) : PLANT_DROP) : 0;
+      const legs = onFoot ? survivorLegs() : null;
+      g.trail = legs ? this.turnFeet(g, legs, yaw, tick, standsToTurn(st) ? (st.speed > 0 ? PLANT_EASE : PLANT_HOLD) : PLANT_DROP) : 0;
       if (!onFoot) g.planted?.reset();
       const solved = this.kept(g, HUMAN_BONES);
       const scales = view ? scalesOf(g, view, set.rest) : null;
@@ -2485,7 +2489,7 @@ export class Characters {
       }
     }
     const pivot = upright ? this.eyeRoom(solved, rest, this.eyeDrop) : 0;
-    if (planted.fit(SURVIVOR_LEGS, HUMAN, this.pose, solved, pivot, trail, moved[0]!, moved[1]!)) solve(HUMAN, this.pose, solved, rest, scales, this.joints);
+    if (planted.fit(survivorLegs()!, HUMAN, this.pose, solved, pivot, trail, moved[0]!, moved[1]!)) solve(HUMAN, this.pose, solved, rest, scales, this.joints);
   }
   private readonly trailMoved = new Float64Array(2);
 

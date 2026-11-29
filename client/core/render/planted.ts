@@ -11,6 +11,7 @@ import type { Pose } from "../../../shared/anim/clip.ts";
 import { toward, twoBone } from "../../../shared/anim/ik.ts";
 import type { PlantLeg } from "../../../shared/anim/rigs.ts";
 import type { Skeleton, Solved } from "../../../shared/anim/skeleton.ts";
+import { PLANT_DROP, PLANT_EASE, PLANT_HOLD } from "./planting.ts";
 
 /** Radians of lag past which a foot steps, and the most a foot is left behind: past that it is dragged. */
 const STEP_AT = 0.5;
@@ -46,10 +47,7 @@ const SNAP = 0.01;
 /** The most legs a body plants. */
 export const PLANT_LEGS = 8;
 
-/** Its feet hold; they go back to the gait as it walks; they are let go at once. */
-export const PLANT_HOLD = 0;
-export const PLANT_EASE = 1;
-export const PLANT_DROP = 2;
+export { PLANT_DROP, PLANT_EASE, PLANT_HOLD };
 
 /** The legs of one skeleton that may plant, and for each the legs that may not be up while it is. */
 export class PlantTable {
