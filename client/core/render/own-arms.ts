@@ -11,6 +11,7 @@ import { WIND_TICKS, actElapsed, castShare, castTick, holdsBall, smooth, swingSh
 import { BALL_CARRY_MOVE, BALL_CAST_MOVE, CARRY_MOVE, SAMPLE, S_AT, S_BEND, S_CURL, S_EYE, S_JOIN, S_LEFT, S_POLE, S_RIGHT, S_ROLL, poseArm, sampleMove, strikeMove, type EyeFrame } from "../../../shared/anim/strikes.ts";
 import { JACK_HAUL, reactAge, reactFrames, seatMoveOf } from "../../../shared/anim/reactions.ts";
 import { seatEyeKeys } from "../../../shared/anim/seat-eye.ts";
+import { seatMovePhase } from "../../../shared/anim/seat-move.ts";
 import { quatRotate, quatUnrotate } from "../../../shared/math/quat.ts";
 import type { Camera } from "./camera.ts";
 import { JET_FIST, MODE_WALK } from "../../../shared/sim/character.ts";
@@ -62,8 +63,10 @@ export function ownSeatArms(pose: Pose, word: number, tick: number, side: number
     sample[at + S_ROLL] = 12;
     poseArm(b, move, sample, which);
   }
-  arm(pose, b.pose, share, B_SHOULDER_R, B_UPPER_LEG_L, B_FINGERS_R, B_PROP_R, B_FINGERTIPS_R);
-  arm(pose, b.pose, share, B_SHOULDER_L, B_SHOULDER_R, B_FINGERS_L, B_PROP_L, B_FINGERTIPS_L);
+  const phase = seatMovePhase(word, tick, openTicks);
+  const latch = haul ? 0 : smooth(phase / .14) * (1 - smooth((phase - .32) / .16));
+  arm(pose, b.pose, share * (side < 0 ? 1 - latch : 1), B_SHOULDER_R, B_UPPER_LEG_L, B_FINGERS_R, B_PROP_R, B_FINGERTIPS_R);
+  arm(pose, b.pose, share * (side > 0 ? 1 - latch : 1), B_SHOULDER_L, B_SHOULDER_R, B_FINGERS_L, B_PROP_L, B_FINGERTIPS_L);
   return true;
 }
 

@@ -3,7 +3,7 @@ import type {
   VehicleSeat,
   WheelVehicleDefinition,
 } from "../../shared/sim/vehicle.ts";
-import { COMPACT_SPECIES, COMPACT_VEHICLE } from "./compact.ts";
+import { COMPACT_SPECIES, ROAD_CAR } from "./compact.ts";
 import { TANKER_VEHICLE } from "./tanker.ts";
 import { withRooms } from "./cabin-room.ts";
 
@@ -67,7 +67,7 @@ function heavyRoad(name: "bus" | "semi") {
     rear = bus ? -5.45 : -0.89,
     side = bus ? 1.2 : 1.06;
   const vehicle: WheelVehicleDefinition = {
-    ...COMPACT_VEHICLE,
+    ...ROAD_CAR,
     id,
     frame: "van",
     ...(bus ? {passengerAisle: 0} : {}),

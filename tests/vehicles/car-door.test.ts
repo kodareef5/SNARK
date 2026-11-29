@@ -112,7 +112,11 @@ test("the door stays open through the sixteenth tick after a jack", () => {
     expect(a.driven[driver]).toBe(3);
     h.server.tick();
     expect(open()).toBeLessThan(1);
+    while (h.world.tick < due + 22) h.server.tick();
+    expect(open()).toBeGreaterThan(0);
+    expect(open()).toBeLessThan(.5);
     while (h.world.tick < due + 29) h.server.tick();
+    expect(open()).toBe(0);
     expect([a.driven[driver], a.react[driver]]).toEqual([0, 0]);
     expect(a.x[driver]!).toBeGreaterThan(a.x[car]!);
   } finally { h.host.shutdown(); }

@@ -4,6 +4,7 @@ import { creatureAnims } from "../../shared/anim/creature.ts";
 import { HumanAnim, AnimState, bodySeed } from "../../shared/anim/pose.ts";
 import { OccupantBody, clipSeatEye, createOccupantSeat, occupantSeat } from "../../shared/anim/occupant.ts";
 import { buildRigs } from "../../shared/anim/rigs.ts";
+import { doorHandle, seatMovePhase } from "../../shared/anim/seat-move.ts";
 import { saddleSeat, seatOn, SEAT_FLOATS } from "../../shared/anim/seat.ts";
 import { wield } from "../../shared/anim/wield.ts";
 import { zoneHit } from "../../shared/anim/skeleton.ts";
@@ -12,7 +13,8 @@ import { quatRotate } from "../../shared/math/quat.ts";
 import type { Pack } from "../../shared/pack/pack.ts";
 import { seatIndexOf } from "../../shared/sim/seats.ts";
 import { GEAR_COUNT, GEAR_HELD, GEAR_WORN } from "../../shared/sim/entities.ts";
-import { rayVehicleCover } from "../../shared/sim/vehicle-frame.ts";
+import { rayVehicleCover, vehiclePoint } from "../../shared/sim/vehicle-frame.ts";
+import { vehicleDoor } from "../../shared/sim/vehicle-panels.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
 import type { RemoteSample } from "./session.ts";
 
@@ -26,6 +28,7 @@ export class SeatedAim {
   private readonly saddle = new Float64Array(SEAT_FLOATS);
   private readonly st = new AnimState();
   private readonly hostState = new AnimState();
+  private readonly partnerEye = new Float64Array(3);
 
   constructor(reg: Registry, pack: Pack) {
     this.reg = reg;
@@ -89,6 +92,35 @@ export class SeatedAim {
   remoteEye(world: CollisionWorld, r: RemoteSample, i: number, out: Float64Array): boolean {
     if (!this.remote(r, i)) return false;
     this.eye(world, out); return true;
+  }
+
+  /** The collar of the other body at the door, as it appears in this frame. */
+  partnerLook(r: RemoteSample, host: number, generation: number, slot: number, eye: Float64Array, look: Float64Array): boolean {
+    for (let i = 0; i < r.count; i++) {
+      if (r.seat[i] !== host + 1 || r.seatGen[i] !== generation || r.seatSlot[i] !== slot || !this.remote(r, i)) continue;
+      const target = this.partnerEye;
+      this.body.eye(target);
+      const x = target[0]! - eye[0]!, z = target[2]! - eye[2]!;
+      look[0] = Math.atan2(x, z);
+      look[1] = Math.atan2(target[1]! - .12 - eye[1]!, Math.hypot(x, z));
+      return true;
+    }
+    return false;
+  }
+
+  /** The thief looks down to catch the lever, then back up as the door clears. */
+  latchLook(word: number, tick: number, eye: Float64Array, look: Float64Array): number {
+    const def = this.seat.vehicle, seat = this.seat.definition;
+    if (!def || seat?.door === undefined) return 0;
+    const phase = seatMovePhase(word, tick, def.doors[seat.door]!.openTicks);
+    const weight = Math.max(0, Math.min(1, phase / .12, (.45 - phase) / .13));
+    if (!weight) return 0;
+    const target = this.partnerEye;
+    doorHandle(def, seat, vehicleDoor(this.frame.doors, seat.door), target);
+    vehiclePoint(this.frame, target, target);
+    const x = target[0]! - eye[0]!, z = target[2]! - eye[2]!;
+    look[0] = Math.atan2(x, z); look[1] = Math.atan2(target[1]! - eye[1]!, Math.hypot(x, z));
+    return weight * weight * (3 - 2 * weight);
   }
 
   /** null means an ordinary unseated target; Infinity means a posed seated/vehicle target was missed. */

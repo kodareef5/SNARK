@@ -12,7 +12,7 @@ export { ASPHALT, GRAVEL, MUD } from "../../shared/world/vehicle-surface.ts";
 
 // Doors, wheels and the steering wheel name the rig's bones; each seat's anchor is its rig socket's point
 // (assets/source/core/vehicles/compact/ref/DESIGN.md), and the anchor is what server and client both use.
-export const COMPACT_VEHICLE: WheelVehicleDefinition = {
+export const ROAD_CAR: WheelVehicleDefinition = {
   id: "core:compact", frame: "car", spec: COMPACT,
   seats: withRooms("core:compact", [
     { id: "driver", driver: true, anchor: [0.42, 0.59, 0.12], entry: [1.25, 0, 0.12], door: 0 },
@@ -31,6 +31,11 @@ export const COMPACT_VEHICLE: WheelVehicleDefinition = {
   // The door sills: the side windows are down and the screens open in the middle (DESIGN.md).
   beltline: 0.95,
   shotPanels: COMPACT_ART.shotPanels,
+};
+
+export const COMPACT_VEHICLE: WheelVehicleDefinition = {
+  ...ROAD_CAR,
+  doors: ROAD_CAR.doors.map((door, i) => ({ ...door, handle: [i ? -.8345 : .8345, .750, -.555] as const })),
 };
 
 /** Uses normal entity health, cargo and ownership; the vehicle controller supplies all movement. */

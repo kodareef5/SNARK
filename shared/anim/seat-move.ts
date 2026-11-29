@@ -53,8 +53,8 @@ export function jackStyle(def: VehicleDefinition, seat: Seat): boolean {
   return seat.driver === true && isWheelVehicle(def) && seat.anchor[1] <= .95 && seat.door !== undefined && !!def.doors[seat.door]?.axis;
 }
 
-/** The grip rides the same hinge and axis as the door mesh. */
-export function doorHandle(def: VehicleDefinition, seat: Seat, open: number, out: Numbers): void {
+/** The grip and any offset from it ride the same hinge and axis as the door mesh. */
+export function doorHandle(def: VehicleDefinition, seat: Seat, open: number, out: Numbers, across = 0, along = 0): void {
   const door = def.doors[seat.door!]!, side = seat.entry[0] >= 0 ? 1 : -1;
   const hinge = door.hinge ?? def.breakablePanels?.find(p => p.door === seat.door)?.hinge;
   const hx = hinge?.[0] ?? side * (def.spec.halfWidth - .06), hy = hinge?.[1] ?? def.beltline - .14;
@@ -62,7 +62,7 @@ export function doorHandle(def: VehicleDefinition, seat: Seat, open: number, out
   const x = door.handle?.[0] ?? hx + side * .035, y = door.handle?.[1] ?? def.beltline - .06;
   const z = door.handle?.[2] ?? Math.min(seat.anchor[2] + .02, hz - .28);
   quatAxis(q, 0, ...door.axis!, door.open! * clamp(open, 0, 1));
-  quatRotate(q, 0, x - hx, y - hy, z - hz, out, 0);
+  quatRotate(q, 0, x - hx + across, y - hy, z - hz + along, out, 0);
   out[0]! += hx; out[1]! += hy; out[2]! += hz;
 }
 
@@ -89,27 +89,37 @@ export function doorStand(def: VehicleDefinition, seat: Seat, radius = .4, out: 
 
 /** The move's pelvis target in the chassis frame, before the seated body's cabin fit. */
 export function seatMovePlace(def: VehicleDefinition, seat: Seat, word: number, tick: number, out: Numbers = [0, 0, 0], carrier?: VehicleFrame): Numbers {
-  const move = seatMoveOf(word), a = seat.anchor;
+  const move = seatMoveOf(word), a = seat.anchor, side = seat.entry[0] >= 0 ? 1 : -1;
   if (move !== JACK_WIND && move !== JACK_HAUL && move !== JACKED_OUT) {
-    out[0] = a[0]; out[1] = a[1]; out[2] = a[2];
+    const recoil = seatRecoil(word, tick);
+    out[0] = a[0] + (side * (def.spec.halfWidth - .28) - a[0]) * recoil;
+    out[1] = a[1]; out[2] = a[2] + .06 * recoil;
     return out;
   }
   doorStand(def, seat, .4, out, carrier);
   out[1]! += HUMAN.rest[1]!;
   if (move === JACK_WIND || move === JACK_HAUL) {
-    const side = seat.entry[0] >= 0 ? 1 : -1, t = seatMovePhase(word, tick, def.doors[seat.door!]!.openTicks);
+    const t = seatMovePhase(word, tick, def.doors[seat.door!]!.openTicks);
     const sx = out[0]!, sy = out[1]!, sz = out[2]!;
-    const grabX = a[0] + side * .43, grabY = a[1] + .09, grabZ = a[2] + .02;
+    const grabX = side * (def.spec.halfWidth + .16), grabY = Math.min(sy - .12, a[1] + .09), grabZ = a[2] - .17;
     if (move === JACK_WIND) {
       const approach = seatApproach(word, tick), lean = ease((t - .32) / .50);
       const crouch = clamp(sy + .19 - def.beltline, 0, .30) * ease(t / .14) * (1 - lean);
       out[0] = sx + (grabX - sx) * lean + seatOffsetX(word) * approach;
       out[1] = sy + (grabY - sy) * lean - crouch;
       out[2] = sz + (grabZ - sz) * lean + seatOffsetZ(word) * approach + .05 * ease(t / .14) * (1 - lean);
+      const door = def.doors[seat.door!]!, latch = ease(t / .14) * (1 - ease((t - .32) / .26));
+      if (door.handle && latch) {
+        // The near shoulder follows the painted face as the door turns across the car's side.
+        doorHandle(def, seat, reactAge(word, tick) / door.openTicks, handle, side * .14, -.235);
+        out[0]! += (side * Math.max(def.spec.halfWidth + .34, side * handle[0]!) - sx) * latch;
+        out[1]! += (Math.min(sy - crouch, handle[1]! - .19) - sy + crouch) * latch;
+        out[2]! += (handle[2]! - sz) * latch;
+      }
     } else {
-      const pull = ease(t * 21 / 8), enter = ease((t * 21 - 8) / 13);
-      const x = grabX + (sx + side * .10 - grabX) * pull, y = grabY + (sy - .10 - grabY) * pull;
-      const z = grabZ + (sz - .29 - grabZ) * pull;
+      const pull = ease((t * 21 - 1) / 7), round = ease((t * 21 - 3) / 5), enter = ease((t * 21 - 9) / 12);
+      const x = grabX + (sx + side * .10 - grabX) * pull, y = grabY + (sy - .08 - grabY) * round;
+      const z = grabZ + (sz - .52 - grabZ) * round;
       out[0] = x + (a[0] - x) * enter;
       out[1] = y + (a[1] - y) * enter - .10 * 4 * enter * (1 - enter);
       out[2] = z + (a[2] - z) * enter;
@@ -125,10 +135,12 @@ function ejectedHips(def: VehicleDefinition, seat: Seat, t: number, out: Numbers
   const side = seat.entry[0] >= 0 ? 1 : -1, a = seat.anchor, sill = side * def.spec.halfWidth;
   const outside = side * Math.max(Math.abs(out[0]!), def.spec.halfWidth + .5);
   const first = ease(2 * t), last = ease(2 * t - 1);
-  out[0] = a[0] + (sill - a[0]) * first + (outside - sill) * last;
+  const caught = side * (def.spec.halfWidth - .28);
+  const crossing = sill + side * .14;
+  out[0] = caught + (crossing - caught) * first + (outside - crossing) * last;
   const rise = ease((t - .46) / .54);
   out[1] = a[1] + (out[1]! - a[1]) * rise - .03 * first * (1 - rise);
-  out[2] = a[2] + (out[2]! - a[2]) * first;
+  out[2] = a[2] + .06 * (1 - first) + (out[2]! - a[2]) * first - .12 * first * (1 - last);
 }
 
 /** The ordinary fitted seat supplies the first recoil and the last reach to the steering wheel. */
@@ -157,7 +169,7 @@ const windGrips: readonly GripKey[] = [
   [.54,0,.16,0,0], [.66,0,.62,.38,0], [.82,0,1,1,0], [1,0,1,1,0],
 ];
 const haulGrips: readonly GripKey[] = [
-  [0,0,1,1,0], [5,0,1,1,0], [9,0,0,0,0], [15,0,0,0,0], [19,0,0,0,.8], [21,0,0,0,1],
+  [0,0,1,1,0], [4,0,1,1,0], [8,0,0,0,0], [15,0,0,0,0], [19,0,0,0,.8], [21,0,0,0,1],
 ];
 const weights = new Float64Array(4);
 function gripWeights(keys: readonly GripKey[], time: number): void {
@@ -192,7 +204,7 @@ export function fitSeatMove(def: VehicleDefinition, seat: Seat, carrier: Vehicle
   if (move !== JACK_WIND && move !== JACK_HAUL) return;
   const wind = move === JACK_WIND, age = reactAge(word, tick);
   doorStand(def, seat, .4, pavement, carrier);
-  pavement[2]! -= .20;
+  pavement[2]! -= .39;
   for (let j = 0; j < 3; j++) pavement[j]! += solved.pos[j]! - hips[j]!;
   const planted = wind ? ease((t - .56) / .26) : 1 - ease((21 * t - 9) / 4);
   const step = wind ? 0 : .08 * ease((21 * t - 1) / 3) * (1 - ease((21 * t - 5) / 3));
@@ -223,10 +235,10 @@ export function jackHeadDrop(def: VehicleDefinition, seat: Seat, move: number, t
   if (!seat.room) return drop;
   let under = 1;
   if (move === JACK_WIND) under = ease((t - .32) / .20);
-  if (move === JACKED_OUT) {
+  if (move === JACKED_OUT || move === JACK_HAUL || move === JACK_WIND) {
     const side = seat.entry[0] >= 0 ? 1 : -1;
     const edge = headDoorSide(solved, scale, seat.anchor[0] + x, side);
-    under -= ease((edge - def.spec.halfWidth) / .08);
+    under *= 1 - ease((edge - def.spec.halfWidth) / .08);
   }
   const [, sx, sz] = seat.room.roof;
   return drop + under * Math.max(0, HEAD_MARGIN - headClearance(solved, scale, seat.room, drop, x, z)) * Math.sqrt(1 + sx * sx + sz * sz);

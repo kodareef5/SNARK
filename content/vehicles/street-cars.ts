@@ -4,7 +4,7 @@ import type {
   VehicleSpec,
   WheelVehicleDefinition,
 } from "../../shared/sim/vehicle.ts";
-import { COMPACT, COMPACT_SPECIES, COMPACT_VEHICLE } from "./compact.ts";
+import { COMPACT, COMPACT_SPECIES, ROAD_CAR } from "./compact.ts";
 import { withRooms } from "./cabin-room.ts";
 
 type Point = readonly [number, number, number];
@@ -144,7 +144,7 @@ export function streetCar(name: StreetCar) {
   };
   anchors.exit_left = anchors.approach_left!;
   anchors.exit_right = anchors.approach_right!;
-  const doors = [...COMPACT_VEHICLE.doors],
+  const doors = [...ROAD_CAR.doors],
     seats: VehicleSeat[] = [
       {
         id: "driver",
@@ -174,7 +174,7 @@ export function streetCar(name: StreetCar) {
     roofHalf =
       name === "monster_truck" ? 0.46 : name === "muscle_car" ? 0.49 : 0.7;
   const vehicle: WheelVehicleDefinition = {
-    ...COMPACT_VEHICLE,
+    ...ROAD_CAR,
     id,
     frame: name === "monster_truck" ? "off_road" : "car",
     doors,

@@ -15,6 +15,7 @@ import { lengthAt } from "../../../shared/people/hair.ts";
 import { FISTS, HOLD_CARRY, poseHold } from "../../../shared/sim/weapon.ts";
 import type { AppFrame } from "../frame.ts";
 import { bodySeed } from "../render/scene.ts";
+import { JACK_WIND, reactAge, reactFrames, seatMoveOf } from "../../../shared/anim/reactions.ts";
 import type { Director } from "./director.ts";
 
 const grown = new Uint8Array(LOOK_BYTES);
@@ -28,7 +29,13 @@ export function ownBody(d: Director, f: AppFrame): void {
   body.z = f.bz;
   body.yaw = atDoor(session.own.seatSlot) ? session.own.yaw * TAU / 65536 : c.yaw;
   body.turntable = false;
-  body.tick = session.tickClock;
+  const word = session.own.react, move = passenger ? seatMoveOf(word) : 0;
+  body.tick = move ? session.renderClock : session.tickClock;
+  if (move === JACK_WIND && reactFrames(word)) {
+    // The hand travels with the painted door, then catches the owner's clock as it reaches into the cabin.
+    const t = Math.max(0, Math.min(1, (reactAge(word, r.tick) / (reactFrames(word) - 1) - .33) / .24));
+    body.tick = r.tick + (body.tick - r.tick) * t * t * (3 - 2 * t);
+  }
   body.firstPerson = !(f.third && !d.view.atEye) && !f.chase;
   body.id = handleIndex(session.ownHandle);
   body.generation = handleGen(session.ownHandle);

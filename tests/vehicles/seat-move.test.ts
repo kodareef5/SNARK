@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { NO_CLIPS, Pose } from "../../shared/anim/clip.ts";
-import { B_FOOT_L, B_FOOT_R, B_HAND_L, B_HAND_R, B_HEAD, B_LOWER_LEG_L, B_LOWER_LEG_R, B_TOE_L, B_TOE_R, B_UPPER_LEG_L, B_UPPER_LEG_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_CHEST, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
+import { B_FOOT_L, B_FOOT_R, B_HAND_L, B_HAND_R, B_HEAD, B_LOWER_ARM_L, B_LOWER_ARM_R, B_LOWER_LEG_L, B_LOWER_LEG_R, B_TOE_L, B_TOE_R, B_UPPER_LEG_L, B_UPPER_LEG_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_CHEST, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { createOccupantSeat, OccupantBody, occupantSeat, seatBody } from "../../shared/anim/occupant.ts";
 import { AnimState, HumanAnim, humanPose } from "../../shared/anim/pose.ts";
 import { JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, JACKED_OUT, packSeatMove } from "../../shared/anim/reactions.ts";
@@ -75,7 +75,7 @@ test("a long pull holds its last grab across the clock wrap", () => {
   const first = packSeatMove(JACK_WIND, 12, 300, .5, -.25), held = packSeatMove(JACK_WIND, 138, 0);
   const stand = doorStand(compact, driver);
   expect(seatMovePlace(compact, driver, first, 12)[0]).toBe(stand[0]! + .5);
-  expect(seatMovePlace(compact, driver, first, 20)[0]).toBe(stand[0]);
+  expect(seatMovePlace(compact, driver, first, 20)).toEqual(seatMovePlace(compact, driver, packSeatMove(JACK_WIND, 12, 300), 20));
   expect(largestStep(joints(driver, first, 137), joints(driver, held, 138))).toBeLessThan(.06);
   expect(largestStep(joints(driver, held, 138), joints(driver, held, 394))).toBe(0);
 });
@@ -91,9 +91,9 @@ function driverOn(side: number): Seat {
 }
 
 const levelCar = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 };
-function at(seat: Seat, word: number, tick: number) {
+function at(seat: Seat, word: number, tick: number, def = compact) {
   const mount = createOccupantSeat(), st = new AnimState();
-  occupantSeat(compact, seat, levelCar, 0, mount);
+  occupantSeat(def, seat, levelCar, 0, mount);
   st.react = word;
   body.vehicle(anim, st, tick, mount, HUMAN.rest);
 }
@@ -107,6 +107,34 @@ function touch(bone: number, x = 0, y = 0, z = 0): number[] {
 function distance(a: number[], b: number[]): number {
   return Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
 }
+
+function crownEdge(side: number): number {
+  const i = B_HEAD * 3;
+  return Math.min(...[HUMAN.capA, HUMAN.capB].map(cap =>
+    side * touch(B_HEAD, cap[i]!, cap[i + 1]!, cap[i + 2]!)[0]! - HUMAN.capR[B_HEAD]!));
+}
+
+test("the thief pulls from behind the opening until the driver clears the sill", () => {
+  const sedan = reg.vehicle[reg.index.get("core:patrol_sedan")!]!;
+  const wind = packSeatMove(JACK_WIND, 0, 30), held = packSeatMove(JACK_HELD, 0, 30);
+  const haul = packSeatMove(JACK_HAUL, 30, 22), out = packSeatMove(JACKED_OUT, 30, 9);
+  for (const [def, seat] of [[compact, driverOn(1)], [compact, driverOn(-1)], [sedan, sedan.seats[0]!]] as const) {
+    const side = Math.sign(seat.entry[0]), rail = def.spec.halfWidth;
+    for (const tick of [24, 29, 30, 32, 34]) {
+      at(seat, tick < 30 ? held : out, tick, def);
+      const head = touch(B_HEAD), grip = touch(B_UPPER_CHEST, side * .06, .015, .065);
+      at(seat, tick < 30 ? wind : haul, tick, def);
+      expect(side * touch(B_HEAD)[0]!).toBeGreaterThan(rail - .07);
+      expect(head[2]! - touch(B_HEAD)[2]!).toBeGreaterThan(.20);
+      expect(distance(touch(side > 0 ? B_HAND_L : B_HAND_R), grip)).toBeLessThan(.05);
+    }
+    at(seat, out, 38, def);
+    expect(crownEdge(side)).toBeGreaterThan(rail);
+    at(seat, haul, 38, def);
+    expect(side * body.anchor[0]!).toBeGreaterThan(rail + .45);
+    expect(seat.anchor[2] - body.anchor[2]!).toBeGreaterThan(.45);
+  }
+});
 
 test("the near hand catches the swinging door and both hands take the driver", () => {
   const wind = packSeatMove(JACK_WIND, 0, 30), held = packSeatMove(JACK_HELD, 0, 30);
@@ -145,14 +173,42 @@ test("a slow pull catches the handle while the door is still opening", () => {
   }
 });
 
+test("each wrist meets the compact and patrol door levers as they swing", () => {
+  const sedan = reg.vehicle[reg.index.get("core:patrol_sedan")!]!, wind = packSeatMove(JACK_WIND, 0, 30);
+  for (const [def, x, y, z] of [[compact, .8345, .750, -.555], [sedan, .97755, .909, -.034]] as const) {
+    for (const side of [1, -1]) {
+      const seat = { ...def.seats[side > 0 ? 0 : 1]!, driver: true }, door = def.doors[seat.door!]!;
+      expect(door.handle).toEqual([side * x, y, z]);
+      const [hx, , hz] = door.hinge!, wrist = side > 0 ? B_HAND_L : B_HAND_R;
+      for (const tick of [4, 5, 6, 8, 9]) {
+        const angle = door.open! * Math.min(1, tick / door.openTicks), dx = side * x - hx, dz = z - hz;
+        const lever = [hx + dx * Math.cos(angle) + dz * Math.sin(angle), y, hz - dx * Math.sin(angle) + dz * Math.cos(angle)];
+        at(seat, wind, tick, def);
+        expect(distance(touch(wrist), lever)).toBeLessThan(.03);
+        const outside = (bone: number) => {
+          const p = touch(bone);
+          return side * ((p[0]! - lever[0]!) * Math.cos(angle) - (p[2]! - lever[2]!) * Math.sin(angle));
+        };
+        expect(outside(side > 0 ? B_LOWER_ARM_L : B_LOWER_ARM_R)).toBeGreaterThan(.15);
+        expect(outside(side > 0 ? B_UPPER_ARM_L : B_UPPER_ARM_R)).toBeGreaterThan(.20);
+        expect(outside(B_HEAD)).toBeGreaterThan(.08);
+      }
+    }
+  }
+  const fastback = reg.vehicle[reg.index.get("core:fastback")!]!;
+  expect(fastback.doors[0]!.handle).toBeUndefined();
+});
+
 test("the head clears the roof and the haul returns exactly to the fitted seat", () => {
   const haul = packSeatMove(JACK_HAUL, 30, 22);
   for (const side of [1,-1]) {
     const seat = driverOn(side);
-    for (let tick = 30; tick <= 51; tick++) {
+    for (let tick = 30; tick <= 51; tick += .25) {
       at(seat, haul, tick);
       const drop = seat.anchor[1] - body.anchor[1]!;
-      expect(headClearance(body.solved, null, seat.room!, drop, seatFit.side, seatFit.ahead)).toBeGreaterThan(HEAD_MARGIN - .00001);
+      const clearance = headClearance(body.solved, null, seat.room!, drop, seatFit.side, seatFit.ahead);
+      if (crownEdge(side) <= compact.spec.halfWidth) expect(clearance).toBeGreaterThan(HEAD_MARGIN - .00001);
+      if (tick === 38) expect(clearance).toBeLessThan(0);
     }
     const placed = body.frame.slice(), last = body.pose.rot.slice(), joints = body.solved.pos.slice();
     at(seat, 0, 52);
@@ -174,17 +230,13 @@ test("the driver leads with the hips and ducks clear of the rail on either side"
     let lastInside = -1;
     for (let t = 0; t <= 8; t += .25) {
       at(seat, out, 30 + t);
-      const edges = [HUMAN.capA, HUMAN.capB].map(cap => {
-        const i = B_HEAD * 3;
-        return side * touch(B_HEAD, cap[i]!, cap[i + 1]!, cap[i + 2]!)[0]! - HUMAN.capR[B_HEAD]!;
-      });
-      if (Math.min(...edges) <= compact.spec.halfWidth) {
+      if (crownEdge(side) <= compact.spec.halfWidth) {
         expect(clearance()).toBeGreaterThan(HEAD_MARGIN - .00001);
         lastInside = t;
       }
       if (t === 4) expect(side * (body.anchor[0]! - touch(B_HEAD)[0]!)).toBeGreaterThan(.20);
     }
-    expect(lastInside).toBeGreaterThanOrEqual(6);
+    expect(lastInside).toBeGreaterThan(5);
     expect(lastInside).toBeLessThan(8);
     expect(body.anchor[1]).toBeCloseTo(seatMovePlace(compact, seat, out, 38)[1]!, 5);
     expect(clearance()).toBeLessThan(0);

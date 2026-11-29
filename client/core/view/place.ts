@@ -1,4 +1,5 @@
-import { seatMoveOf } from "../../../shared/anim/reactions.ts";
+import { JACK_FREE, JACK_HELD, seatMoveOf } from "../../../shared/anim/reactions.ts";
+import { seatRecoil } from "../../../shared/anim/seat-move.ts";
 import { isSkateboard } from "../../../shared/sim/vehicle.ts";
 // Where the camera goes, by what the view's subject is: behind or inside a vehicle the body drives, behind the mount it
 // rides, with the seat it is a passenger in, or with the body on foot, where a body there is none of looks from where it
@@ -8,7 +9,7 @@ import { isSkateboard } from "../../../shared/sim/vehicle.ts";
 import { makeHandle } from "../../../shared/ids.ts";
 import { youngScale } from "../../../shared/sim/breeding.ts";
 import { GEAR_COUNT, GEAR_WORN } from "../../../shared/sim/entities.ts";
-import { IMPALE_SLOT, type Seat } from "../../../shared/sim/seats.ts";
+import { DOOR_SLOT, IMPALE_SLOT, type Seat } from "../../../shared/sim/seats.ts";
 import { vehiclePoint } from "../../../shared/sim/vehicle-frame.ts";
 import type { AppFrame } from "../frame.ts";
 import { bodySeed } from "../render/scene.ts";
@@ -35,6 +36,7 @@ export function place(d: Director, f: AppFrame): void {
   else if (f.alive && session.driving >= 0) riding(d, f);
   else if (f.passenger) seated(d, f);
   else onFoot(d, f);
+  if (f.fallen?.roll) f.cam.roll = f.fallen.roll;
   // The orbit shows the whole body once the camera is clear of the head.
   if (d.orbit.inUse && d.orbit.shown.back > HEAD_CLEAR) d.own.firstPerson = false;
   d.view.thirdPerson = f.third;
@@ -85,13 +87,28 @@ function driving(d: Director, f: AppFrame): void {
     if (!free) c.yaw = heading;
   } else {
     const slot = driverSlot(car.seats), ch = f.scene.characters;
+    const word = session.survivorReact, move = seatMoveOf(word);
+    const held = move === JACK_HELD || move === JACK_FREE;
+    const driver = car.seats[slot - 1]!;
+    if (held) d.mountState.unpack(0, 0, 0, word);
     ch.seat(session.bodyKind, f.bx, f.by, f.bz, carYaw, d.own.state, session.tickClock, spot, slot, vehiclePose);
     const seat = ch.seatPose(session.bodyKind, slot, vehiclePose, spot, carYaw, undefined, d.seated);
-    if (!seat || !ch.seatedEye(session.ownKind, seat, spot)) {
-      const anchor = car.seats[slot - 1]!.anchor;
+    if (!seat || !ch.seatedEye(session.ownKind, seat, spot, held ? d.mountState : undefined, session.renderClock)) {
+      const anchor = driver.anchor;
       pointIn(d, at, anchor[0], anchor[1] + .76, anchor[2] + .05);
     }
-    d.view.placeCockpit(cam, spot[0]!, spot[1]!, spot[2]!, at, d.cockpit.active ? d.cockpit.yaw : c.yaw - carYaw, d.cockpit.active ? d.cockpit.pitch : c.pitch);
+    const flinch = held ? seatRecoil(word, session.renderClock) : 0;
+    if (move === JACK_HELD) {
+      const side = Math.sign(driver.entry[0]), look = d.flinchLook;
+      if (f.seatedAim.partnerLook(f.remote, session.driving, d.own.generation!, DOOR_SLOT + slot - 1, spot, look)) {
+        const toward = look[0]! - carYaw;
+        look[0] = side * Math.max(.75, Math.min(2.35, side * Math.atan2(Math.sin(toward), Math.cos(toward))));
+        look[1] = Math.max(-.45, Math.min(.30, look[1]!));
+      } else { look[0] = side * Math.PI / 2; look[1] = -.08; }
+    }
+    const yaw = (d.cockpit.active ? d.cockpit.yaw : c.yaw - carYaw) + flinch * d.flinchLook[0]!;
+    const pitch = (d.cockpit.active ? d.cockpit.pitch : c.pitch) + flinch * d.flinchLook[1]!;
+    d.view.placeCockpit(cam, spot[0]!, spot[1]!, spot[2]!, at, yaw, pitch);
   }
 }
 

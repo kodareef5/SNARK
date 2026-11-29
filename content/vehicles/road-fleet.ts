@@ -4,7 +4,7 @@ import { TANKER } from "./tanker.ts";
 // The road frames use the compact's wheel solver and rig conventions. Body-specific measurements come from art.
 import type { SpeciesDef } from "../../shared/content/defs.ts";
 import type { EmergencyLamp, VehicleDoor, VehicleSeat, VehicleSpec, WheelVehicleDefinition } from "../../shared/sim/vehicle.ts";
-import { COMPACT, COMPACT_SPECIES, COMPACT_VEHICLE } from "./compact.ts";
+import { COMPACT, COMPACT_SPECIES, ROAD_CAR } from "./compact.ts";
 import { CONCEPT003_ART } from "./concept003-art.ts";
 import { PATROL_JEEP_ART } from "./patrol-jeep-art.ts";
 import { PATROL_SEDAN_ART } from "./patrol-sedan-art.ts";
@@ -15,7 +15,7 @@ import { CARAVAN_ART, PANEL_VAN_ART } from "./van-art.ts";
 import { withRooms } from "./cabin-room.ts";
 
 // Each enclosed body supplies its own metal cabin panels; the compact dimensions do not fit the fleet.
-const { shotPanels: _compactPanels, ...roadDefaults } = COMPACT_VEHICLE;
+const { shotPanels: _compactPanels, ...roadDefaults } = ROAD_CAR;
 
 type Point = readonly [number, number, number];
 interface RoadModel {
@@ -68,6 +68,7 @@ interface Trim {
   readonly beltline: number;
   readonly paintOnly?: boolean;
   readonly extraSeats?: readonly VehicleSeat[];
+  readonly handle?: Point;
   readonly extraDoors?: readonly VehicleDoor[];
   readonly cargoDoor?: number;
   readonly breakablePanels?: WheelVehicleDefinition["breakablePanels"];
@@ -92,7 +93,8 @@ function roadCar(art: RoadModel, frame: NonNullable<WheelVehicleDefinition["fram
       { id: "passenger", anchor: at.seat_front_passenger, entry: at.approach_right, door: 1 },
       ...(trim.extraSeats ?? []),
     ]),
-    doors: [...COMPACT_VEHICLE.doors.map(door => ({ ...door, hinge: pivot(door.bone) })), ...(trim.extraDoors ?? [])],
+    doors: [...ROAD_CAR.doors.map((door, i) => ({ ...door, hinge: pivot(door.bone),
+      ...(trim.handle && { handle: [i ? -trim.handle[0] : trim.handle[0], trim.handle[1], trim.handle[2]] as const }) })), ...(trim.extraDoors ?? [])],
     ...(trim.breakablePanels ? { breakablePanels: trim.breakablePanels } : {}),
     ...(trim.shotPanels ? { shotPanels: trim.shotPanels } : {}),
     ...(trim.emergencyLights ? { emergencyLights: trim.emergencyLights } : {}),
@@ -109,7 +111,7 @@ function roadCar(art: RoadModel, frame: NonNullable<WheelVehicleDefinition["fram
 }
 
 const fastback = roadCar(FASTBACK_ART, "car", COMPACT, {
-  aliases: ["fastback", "porsche"], paints: [46, 232, 90, 29, 103], health: 800, slots: 24, payload: 400, beltline: COMPACT_VEHICLE.beltline,
+  aliases: ["fastback", "porsche"], paints: [46, 232, 90, 29, 103], health: 800, slots: 24, payload: 400, beltline: ROAD_CAR.beltline,
 });
 const veloce = roadCar(VELOCE_ART, "sports_car", sports, {
   aliases: ["veloce", "lambo", "lamborghini", "sports_car"], paints: [47, 48, 49, 232], health: 840, slots: 12, payload: 180, beltline: .79,
@@ -163,7 +165,7 @@ const patrolSedan = patrolCar(PATROL_SEDAN_ART, "car", {
   frontGrip: 1.43, rearGrip: 1.53, steerSpeed: 28, yawDamping: 1.23, dragScale: .19,
   drivetrain: { ...COMPACT.drivetrain!, torqueCurve: [[800, 240], [2000, 380], [4000, 462], [5400, 438], [6800, 340]],
     forwardRatios: [4.15, 2.56, 1.74, 1.31, 1, .79], finalDrive: 3.56, engineBrakeNm: 34 },
-}, { aliases: ["copcar", "police_car", "cruiser", "patrol_sedan"], paints: [10], health: 1080, slots: 32, payload: 560, beltline: PATROL_SEDAN_ART.beltline }, [
+}, { aliases: ["copcar", "police_car", "cruiser", "patrol_sedan"], paints: [10], health: 1080, slots: 32, payload: 560, beltline: PATROL_SEDAN_ART.beltline, handle: [.97755, .909, -.034] }, [
   { at: sedanLamps.light_red_front, color: "red", facing: "front" }, { at: sedanLamps.light_blue_front, color: "blue", facing: "front" },
   { at: sedanLamps.light_red_side, width: .13, color: "red" }, { at: sedanLamps.light_blue_side, width: .13, color: "blue" },
   { at: sedanLamps.light_red_rear, color: "red", facing: "rear" }, { at: sedanLamps.light_blue_rear, color: "blue", facing: "rear" },
@@ -188,7 +190,7 @@ const zephyr = roadCar(ZEPHYR_ART, "sports_car", {
   ...sports, mass: 1700, frontDriveShare: 0, rearGrip: 2.22, downforce: 1.9, steerSpeed: 31, maxForward: 63, thrusters: ZEPHYR_THRUSTERS,
 }, { aliases: ["zephyr", "flying_car"], paints: [34, 230, 232, 90, 29], health: 860, slots: 12, payload: 180, beltline: .79, nozzles: ZEPHYR_NOZZLES,
   controls: { left: [.592, .735, .385], right: [.248, .735, .385], style: "helm",
-    turn: { pivot: ZEPHYR_ART.anchors.steering, axis: [0, 0, 1], ratio: COMPACT_VEHICLE.steeringWheel!.ratio } },
+    turn: { pivot: ZEPHYR_ART.anchors.steering, axis: [0, 0, 1], ratio: ROAD_CAR.steeringWheel!.ratio } },
 });
 
 const conceptSeats = CONCEPT003_ART.anchors;

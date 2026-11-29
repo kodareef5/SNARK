@@ -30,10 +30,10 @@ function driverSide(id: string, side: string): Registry | undefined {
   return registry;
 }
 
-export function carjackSheet(kind: string, side: string, cancel: number | undefined, width: number, height: number, eye?: "thief" | "driver", near = false): Uint8ClampedArray {
+export function carjackSheet(kind: string, side: string, cancel: number | undefined, width: number, height: number, eye?: "thief" | "driver", near = false, rear = false): Uint8ClampedArray {
   if (cancel !== undefined && (!Number.isInteger(cancel) || cancel < 0 || cancel >= 30)) throw new Error("Cancel at wind-up tick 0 to 29");
   const id = kind.startsWith("core:") ? kind : "core:" + kind;
-  const beats = cancel === undefined ? [0, 6, 10, 15, 21, 27, 30, 34, 38, 42, 47, 52]
+  const beats = cancel === undefined ? [0, 6, 15, 21, 27, 30, 34, 38, 42, 47, 52, 60]
     : [0, Math.floor(cancel / 3), Math.floor(2 * cancel / 3), Math.max(0, cancel - 1), cancel, cancel + 1, cancel + 2, cancel + 4, cancel + 7, cancel + 9, cancel + 14, cancel + 20];
   const pixels = new Uint8ClampedArray(width * height * beats.length * 4);
   let h: Harness, car = -1, thief = -1;
@@ -43,6 +43,9 @@ export function carjackSheet(kind: string, side: string, cancel: number | undefi
     const viewer = h.ent(app.session), session = eye === "driver" ? app.session : h.join("driver");
     run(500);
     const driver = h.client(session)!, ground = flatGround(h, 28, 18), x = ground.x + 14, z = ground.z + 9;
+    const driverRecord = h.host.records.byPid.get(driver.pid)!, top = h.host.items.inv(driverRecord).wardrobe;
+    h.host.items.mintAt(driverRecord, top, h.reg.index.get("core:tee")!, 1);
+    h.host.items.restyle(driverRecord, top, 0, 8);
     ents.setPosition(driver.ent, ground.x + 2, ground.y, ground.z + 2);
     if (viewer !== driver.ent) ents.setPosition(viewer, ground.x + 2, ground.y, ground.z + 4);
     car = h.host.spawnVehicle(id, x, z, 0, 0);
@@ -65,7 +68,7 @@ export function carjackSheet(kind: string, side: string, cancel: number | undefi
       h.host.creatures.mind.stay(thief, 0xffffffff);
       if (eye === "driver") app.controls.yaw = 0;
       else {
-        const eyeX = x + across * (def.spec.halfWidth + (near ? 2.4 : 4.3)), eyeZ = z + (near ? .9 : 2.5);
+        const eyeX = x + across * (def.spec.halfWidth + (near ? 2.4 : 4.3)), eyeZ = z + (near ? .9 : 2.5) * (rear ? -1 : 1);
         ents.setPosition(viewer, eyeX, h.world.hf.heightAt(eyeX, eyeZ), eyeZ);
         app.controls.yaw = Math.atan2(x + across * def.spec.halfWidth - eyeX, z - eyeZ);
       }

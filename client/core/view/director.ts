@@ -101,6 +101,7 @@ export class Director implements FramePart {
   readonly mount = { up: 0, boom: 0, forward: 0 };
   readonly local = new Float64Array(3);
   readonly posedEye = new Float64Array(3);
+  readonly flinchLook = new Float64Array(2);
   /** The own body as it is drawn, and the camera placed: rows of the frame after the sight's. */
   readonly body: FramePart = { step: (f) => ownBody(this, f) };
   readonly place: FramePart = { step: (f) => place(this, f) };
@@ -191,10 +192,11 @@ export class Director implements FramePart {
     this.cockpitLook(f, helicopterHost, cockpitFrame);
     const moveKind = seatMoveOf(session.survivorReact);
     const thief = moveKind === JACK_WIND || moveKind === JACK_HAUL;
-    if (thief && passenger) this.jackCab = session.own.seat - 1;
-    else if (session.driving !== this.jackCab) this.jackCab = -1;
     const driver = moveKind === JACK_HELD || moveKind === JACKED_OUT || moveKind === JACK_FREE;
     if (driver && (f.fromEye || !f.settings.thirdPerson)) view.thirdPerson = false;
+    if (thief && passenger) this.jackCab = session.own.seat - 1;
+    else if (driver && session.driving >= 0 && !view.thirdPerson) this.jackCab = session.driving;
+    else if (session.driving !== this.jackCab) this.jackCab = -1;
     const chase = (f.chase = passenger && session.thirdPerson && (thief || driver || passengerCockpit ? view.thirdPerson : true));
     // The orbit goes round the body, its mount or the host of a passenger's chase view (-1 for none). A driver's chase
     // camera and a cockpit look round freely already. A new subject is a view the game forces: the orbit gives way at
@@ -224,7 +226,7 @@ export class Director implements FramePart {
     this.gliderOpen = gliderOpen;
     if (!session.thirdPerson) view.thirdPerson = false;
     // A session without a living body looks from the eye.
-    f.third = view.thirdPerson || (alive && !!car && !rotor && !boat && session.driving !== this.jackCab && !driver);
+    f.third = view.thirdPerson || (alive && !!car && !rotor && !boat && !f.fromEye && session.driving !== this.jackCab && !driver);
     if (!alive) view.thirdPerson = false;
     else if (session.driving >= 0 && !car) view.thirdPerson = true;
     f.orbiting = this.orbit.inUse;

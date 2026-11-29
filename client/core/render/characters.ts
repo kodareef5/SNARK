@@ -29,6 +29,7 @@ import { isAircraft, isSkateboard, isBoatVehicle, isWheelVehicle, type VehicleDe
 import { quatAxis, quatMul, quatRotate } from "../../../shared/math/quat.ts";
 import { TAU } from "../../../shared/math/scalar.ts";
 import { B_HEAD, B_HIPS, B_NECK, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_CHEST, SOCKET_EYE, HUMAN, HUMAN_BONES, HUMAN_PLANT, SLOT_COUNT, SLOT_HEAD, SLOT_FEET, SLOT_HANDS, SLOT_LEGS, SLOT_NAMES, SLOT_TORSO } from "../../../shared/anim/human.ts";
+import { SKIN_CHEST, SKIN_COLLAR, SKIN_NECK } from "../../../shared/anim/skin-zones.ts";
 import { WARDROBE_SLOTS } from "../../../shared/sim/items.ts";
 import { cutMesh } from "../../../shared/people/cuts.ts";
 import { RiderSoles, soleOffsets } from "../../../shared/anim/rider-soles.ts";
@@ -527,6 +528,7 @@ export class Characters {
   /** The camera's pitch and half the height of its view, in radians, which the scene sets for the viewer's body (eyeRoom). */
   readonly eye = { pitch: 0, half: 35 * Math.PI / 180, aspect: 16 / 9, strikeAt: -Infinity };
   ownCamera?: Camera;
+  doorFallActor = -1;
   private readonly seatArmRest = new Solved(HUMAN_BONES);
   /** The viewer's own origin under its eye, metres, as its body is posed. */
   private eyeDrop = 0;
@@ -2531,6 +2533,8 @@ export class Characters {
     // A body seen only in the shadows wears nothing over its skin: its garments cast none.
     if (unseen) this.garmentAt.fill(-1);
     else this.dress(id, set, headless);
+    const insideCollar = own && headless && id === this.doorFallActor;
+    if (insideCollar) this.garmentAt[WARDROBE_TOP] = this.garmentAt[WARDROBE_OUTER] = -1;
     const hide = unseen ? 0 : this.hideOf(id, gear, gearAt);
     const tint = view ? this.lookColor : colors;
     const tintAt = view ? 0 : colorAt;
@@ -2585,7 +2589,12 @@ export class Characters {
       if (body >= 0 && (piece < 0 || (slot === SLOT_HEAD && !sealed))) {
         // A head with face rows draws its own made head at its finest level, which reads them; any other the pack's.
         part.made = slot === SLOT_HEAD && faced && part.lod === 0 && !(unseen || hidden) && this.madeHead ? this.madeHead.slot : 0;
-        this.queuePart(body, tint, tintAt, -1, unseen || hidden, hide);
+        if (insideCollar && slot === SLOT_TORSO) {
+          if (casts) this.queuePart(body, tint, tintAt, -1, true);
+          part.casts = 0;
+          this.queuePart(body, tint, tintAt, -1, false, hide | (1 << SKIN_CHEST) | (1 << SKIN_COLLAR) | (1 << SKIN_NECK));
+          part.casts = casts;
+        } else this.queuePart(body, tint, tintAt, -1, unseen || hidden, hide);
         part.made = 0;
       }
     }
