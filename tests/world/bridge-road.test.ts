@@ -270,6 +270,8 @@ test("a deep fill along a surveyed road stops at the deck's first slab", () => {
     gradeRoadEntrances(site, [e]);
     expect(height[index(128, 128)]).toBeGreaterThan(9.9);
     expect(height[index(132, 128)]).toBe(8);
+    // Nor beside a slab, where the cracks between lane slabs lie.
+    expect(height[index(132, 132)]).toBe(8);
   } finally { rmSync(source, { recursive: true, force: true }); }
 });
 
