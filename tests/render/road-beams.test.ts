@@ -75,6 +75,23 @@ test("a broad wall lights on its face and clips the road behind it as a car move
   expect(roadLight(p.frame, 0, .8, 15.9, 0, 0, -1)).toBeGreaterThan(.5);
 });
 
+test("a narrow pillar cannot black out either side of the street behind it", () => {
+  const { write, ground, world, cam } = drive();
+  write(1, 0);
+  const clean = ground(3, 42);
+  expect(clean).toBeGreaterThan(.3);
+  world.structs.add(world.kind("core:pillar"), cam.x, 3, cam.z + 16, 0, 0, 1);
+  write(1, 0, 200);
+  expect(ground(3, 42)).toBeCloseTo(clean, 5);
+  expect(ground(-3, 42)).toBeCloseTo(clean, 5);
+  const wall = world.kind("core:wall");
+  for (let k = -5; k <= 5; k++) world.structs.add(wall, cam.x + k * 3, 1.5, cam.z + 30, 0, 0, 1);
+  write(1, 0, 400);
+  expect(ground(0, 28)).toBeGreaterThan(.3);
+  expect(ground(0, 32)).toBe(0);
+  expect(ground(3, 32)).toBe(0);
+});
+
 test("a phone's road lights link in the ground, body and building programs", () => {
   const check = (name: "terrain" | "flat" | "surface", tier: ReturnType<typeof tierOf>) => {
     const p = PROGRAMS[name](tier, "bc", false, false);

@@ -19,24 +19,30 @@ class BeamWalls {
   private z = 0;
   private readonly forward = new Float64Array(3);
 
+  private depth(p: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, range: number): number {
+    const planes = this.planes, nx = planes[p + 3]!, ny = planes[p + 4]!, nz = planes[p + 5]!;
+    const dot = vx * nx + vy * ny + vz * nz;
+    if (dot >= -0.001) return range;
+    const depth = ((planes[p]! - x) * nx + (planes[p + 1]! - y) * ny + (planes[p + 2]! - z) * nz) / dot;
+    return depth >= 0 ? Math.min(range, depth) : range;
+  }
+
   write(frame: Float32Array, at: number, id: number, world: CollisionWorld, now: number, x: number, y: number, z: number, m: Float64Array, rear: boolean): void {
     const sign = rear ? -1 : 1, range = rear ? REVERSE_RANGE : HEADLIGHT_RANGE;
     const fx = sign * m[2]!, fy = sign * m[6]!, fz = sign * m[10]!;
     const dx = x - this.x, dy = y - this.y, dz = z - this.z;
     const turned = fx * this.forward[0]! + fy * this.forward[1]! + fz * this.forward[2]!;
     const refresh = this.id !== id || now < this.last || now - this.last >= 120 || dx * dx + dy * dy + dz * dz > 100 || turned < 0.94;
+    const spread = rear ? REAR_SPREAD : FRONT_SPREAD, rise = rear ? 0.10 : 0.015;
+    const cx = fx + rise * m[1]!, cy = fy + rise * m[5]!, cz = fz + rise * m[9]!;
     if (refresh) {
       this.id = id;
       this.last = now;
       this.x = x; this.y = y; this.z = z;
       this.forward[0] = fx; this.forward[1] = fy; this.forward[2] = fz;
-    }
-    for (let k = 0; k < 3; k++) {
-      const side = (k - 1) * (rear ? REAR_SPREAD : FRONT_SPREAD), rise = rear ? 0.10 : 0.015;
-      const vx = fx + side * m[0]! + rise * m[1]!, vy = fy + side * m[4]! + rise * m[5]!, vz = fz + side * m[8]! + rise * m[9]!;
-      const p = k * 6, planes = this.planes;
-      if (refresh) {
-        const length = Math.hypot(vx, vy, vz);
+      for (let k = 0; k < 3; k++) {
+        const side = (k - 1) * spread, vx = cx + side * m[0]!, vy = cy + side * m[4]!, vz = cz + side * m[8]!;
+        const p = k * 6, planes = this.planes, length = Math.hypot(vx, vy, vz);
         if (castWorld(world, x, y, z, vx / length, vy / length, vz / length, range * length, true) === HIT_NONE) {
           planes[p + 3] = planes[p + 4] = planes[p + 5] = 0;
         } else {
@@ -45,11 +51,15 @@ class BeamWalls {
           planes[p + 3] = rayHit.nx; planes[p + 4] = rayHit.ny; planes[p + 5] = rayHit.nz;
         }
       }
-      const nx = planes[p + 3]!, ny = planes[p + 4]!, nz = planes[p + 5]!;
-      const dot = vx * nx + vy * ny + vz * nz;
-      const depth = dot < -0.001 ? ((planes[p]! - x) * nx + (planes[p + 1]! - y) * ny + (planes[p + 2]! - z) * nz) / dot : range;
-      // Inverse depth interpolates linearly across a flat wall, including a wall at an angle.
-      frame[at + k] = 1 / (Math.min(range, Math.max(0, depth)) + 0.06);
+    }
+    for (let k = 0; k < 3; k++) {
+      const side = (k - 1) * spread, vx = cx + side * m[0]!, vy = cy + side * m[4]!, vz = cz + side * m[8]!;
+      const hit = this.depth(k * 6, x, y, z, vx, vy, vz, range);
+      const sideA = this.depth(((k + 1) % 3) * 6, x, y, z, vx, vy, vz, range);
+      const sideB = this.depth(((k + 2) % 3) * 6, x, y, z, vx, vy, vz, range);
+      // A second ray must meet a blocker before it can darken the street behind a lone post.
+      const depth = Math.max(hit, Math.min(sideA, sideB));
+      frame[at + k] = 1 / (depth + 0.06);
     }
   }
 }
