@@ -22,3 +22,12 @@ test("a comparison lays each column's line from both sets, one under the other",
   expect(lines).toEqual(["high 13:00 before", "high 13:00 after", "high 23:00 before", "high 23:00 after"]);
   expect(html.match(/not taken/g)).toHaveLength(6);
 });
+
+test("a Tek turret's row holds its charge and second bolt beside the three moments", () => {
+  const tek = taken("turret_tek", "from 10 m to the side", "high 23:00");
+  for (const strip of ["wall", "ground"] as const) for (const moment of ["charge", "second bolt"] as const) tek.push({ ...tek[0]!, strip, moment });
+  const html = sheet("charge", [...tek, ...taken("turret_auto", "from 10 m to the side", "high 23:00")]);
+  expect(html.match(/<td>/g)).toHaveLength(10 + 6);
+  expect(html).toContain("fire, 60 ms, impact, charge, second bolt");
+  expect(html.match(/not taken/g)).toBeNull();
+});

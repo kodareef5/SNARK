@@ -98,7 +98,11 @@ const chosen = SOURCES.filter((s) => ROWS.has(s.key));
 
 /** The moments of a strip: the frame a shot is first drawn, 60 ms on, and when it has struck. */
 const MOMENTS = ["fire", "60 ms", "impact"] as const;
-type Moment = (typeof MOMENTS)[number];
+/** A Tek turret's two more: its lens charged 3 ticks before the engagement's second bolt, and that bolt drawn. */
+const CHARGE_MOMENTS = ["charge", "second bolt"] as const;
+type Moment = (typeof MOMENTS)[number] | (typeof CHARGE_MOMENTS)[number];
+/** Ticks before the second bolt's that the charge is taken at. */
+const CHARGE_LEAD = 3;
 const STRIPS = ["wall", "ground"] as const;
 type Strip = (typeof STRIPS)[number];
 
@@ -129,7 +133,9 @@ class Film {
   /** A shot was handed to the session since the last frame. */
   private told = false;
   /** Waiting for a shot: the strip's moments to take once it is drawn, and the impact's delay. */
-  private armed: { pic: Omit<Pic, "key" | "frame" | "ms" | "moment">; impactMs: number; extra: () => boolean } | null = null;
+  private armed: { pic: Omit<Pic, "key" | "frame" | "ms" | "moment">; impactMs: number; extra: () => boolean; period: number } | null = null;
+  /** After a Tek turret's first bolt: the render clock it was drawn at, and whether the charge is taken yet. */
+  private follow: { pic: Omit<Pic, "key" | "frame" | "ms" | "moment">; clock: number; period: number; charged: boolean } | null = null;
   firedAt = -1;
   readonly s: ClientSession;
   private readonly key: string;
@@ -154,22 +160,27 @@ class Film {
     return this.made;
   }
 
-  /** Waits for the next shot drawn on this screen, then takes the strip's three moments. `extra` marks one by other means. */
-  arm(pic: Omit<Pic, "key" | "frame" | "ms" | "moment">, impactMs: number, extra: () => boolean = () => false): void {
+  /**
+   * Waits for the next shot drawn on this screen, then takes the strip's three moments. `extra` marks one by other means.
+   * With a `period` (ticks between a turret's shots) it then takes the charge before the next shot and that shot drawn.
+   */
+  arm(pic: Omit<Pic, "key" | "frame" | "ms" | "moment">, impactMs: number, extra: () => boolean = () => false, period = 0): void {
     this.told = false;
     this.firedAt = -1;
-    this.armed = { pic, impactMs, extra };
+    this.armed = { pic, impactMs, extra, period };
   }
 
   get waiting(): boolean {
-    return this.armed !== null || this.wants.length > 0;
+    return this.armed !== null || this.wants.length > 0 || this.follow !== null;
   }
 
   /** Gives up waiting for a shot. */
   disarm(): void {
     if (this.armed) notes.push(`${this.s.name}: no shot was drawn for ${this.armed.pic.source} ${this.armed.pic.view} ${this.armed.pic.col} ${this.armed.pic.strip}`);
+    if (this.follow) notes.push(`${this.s.name}: no second bolt was drawn for ${this.follow.pic.source} ${this.follow.pic.col} ${this.follow.pic.strip}`);
     this.armed = null;
     this.wants = [];
+    this.follow = null;
   }
 
   private took(p: FramePacket, now: number): void {
@@ -184,6 +195,18 @@ class Film {
       this.armed = null;
       this.firedAt = now;
       this.wants.push({ at: now, pic: { ...a.pic, moment: "fire" } }, { at: now + 60, pic: { ...a.pic, moment: "60 ms" } }, { at: now + a.impactMs, pic: { ...a.pic, moment: "impact" } });
+      if (a.period > 0) this.follow = { pic: a.pic, clock: this.s.renderClock, period: a.period, charged: false };
+      this.told = false;
+    }
+    // The next shot's charge, by the render clock the lens charges on, and then the first frame that draws that shot.
+    const f = this.follow;
+    if (f && !f.charged && this.s.renderClock >= f.clock + f.period - CHARGE_LEAD) {
+      f.charged = true;
+      this.told = false;
+      this.wants.push({ at: now, pic: { ...f.pic, moment: "charge" } });
+    } else if (f?.charged && this.told) {
+      this.follow = null;
+      this.wants.push({ at: now, pic: { ...f.pic, moment: "second bolt" } });
     }
     this.told = false;
     const due = this.wants.filter((w) => w.at <= now + 0.5);
@@ -437,7 +460,9 @@ export function turretShots(tier: string, at: number, sources: Source[]): Shot[]
         if (tick < 0 && h.host.mounts.shots > was) tick = h.world.tick;
         return tick >= 0 && kit.shown >= tick;
       };
-      film.arm({ source: src.key, view: "from 10 m to the side", col, strip }, impactMs(h, ammo, Math.hypot(spot.x - T.x, spot.z - T.z)), extra);
+      // A Tek lens charges before each bolt after the first: its kinds take the charge and the second bolt too.
+      const tek = ammo && h.reg.ammoBoltSize[id(ammo)]! > 0 ? (h.reg.defs[id(src.item)] as StructureDef).mount?.period ?? 0 : 0;
+      film.arm({ source: src.key, view: "from 10 m to the side", col, strip }, impactMs(h, ammo, Math.hypot(spot.x - T.x, spot.z - T.z)), extra, tek);
       put(h, bob, spot);
       until(h, [film], 8000, steady);
       h.run(300, steady);
@@ -613,9 +638,13 @@ document.querySelectorAll("tr[data-col]").forEach(r=>{const [tier,hour]=r.datase
 `;
 const filters = (): string => `<div class="filters">${["lowpoly", "medium", "high", "ultra", "13:00", "23:00"].map((f) => `<label><input type="checkbox" data-f="${f}" checked onchange="only()"> ${f}</label>`).join("")}</div>`;
 
-/** A cell's pictures: wall then ground, each fire, 60 ms, impact. */
-function cell(set: Kept[], source: string, view: string, col: string): string {
-  return STRIPS.flatMap((strip) => MOMENTS.map((m) => {
+/** The moments a row was taken at: three, or five for a Tek turret's. */
+const momentsOf = (sets: Kept[][], source: string, view: string): readonly Moment[] =>
+  sets.some((set) => set.some((k) => k.source === source && k.view === view && k.moment === "charge")) ? [...MOMENTS, ...CHARGE_MOMENTS] : MOMENTS;
+
+/** A cell's pictures: wall then ground, each at the row's moments. */
+function cell(set: Kept[], source: string, view: string, col: string, moments: readonly Moment[] = MOMENTS): string {
+  return STRIPS.flatMap((strip) => moments.map((m) => {
     const k = set.find((x) => x.source === source && x.view === view && x.col === col && x.strip === strip && x.moment === m);
     if (!k) return `<td><div class="none">not taken</div></td>`;
     const src = uri(k.thumb);
@@ -623,8 +652,8 @@ function cell(set: Kept[], source: string, view: string, col: string): string {
   })).join("");
 }
 
-function head(): string {
-  return `<tr><th></th>${STRIPS.map((s) => `<th colspan="3">${s === "wall" ? "at a stone wall" : "at open ground"}: fire, 60 ms, impact</th>`).join("")}</tr>`;
+function head(moments: readonly Moment[] = MOMENTS): string {
+  return `<tr><th></th>${STRIPS.map((s) => `<th colspan="${moments.length}">${s === "wall" ? "at a stone wall" : "at open ground"}: ${moments.join(", ")}</th>`).join("")}</tr>`;
 }
 
 /** The set's sheet: one block a row, its columns down the side, each cell a strip of moments at the wall and the ground. */
@@ -632,7 +661,7 @@ export function sheet(label: string, set: Kept[]): string {
   const rows = rowsOf([set]);
   const body = rows.map((r) => {
     const cols = COLS().filter((c) => set.some((k) => k.source === r.source && k.view === r.view && k.col === c));
-    return `<section class="row${r.source === REFERENCE ? " ref" : ""}" id="${safe(r.source + "-" + r.view)}"><h2>${esc(r.name)}${r.source === REFERENCE ? " (the reference)" : ""}</h2><table>${head()}${cols.map((c) => `<tr data-col="${c}"><th class="col">${c}</th>${cell(set, r.source, r.view, c)}</tr>`).join("")}</table></section>`;
+    return `<section class="row${r.source === REFERENCE ? " ref" : ""}" id="${safe(r.source + "-" + r.view)}"><h2>${esc(r.name)}${r.source === REFERENCE ? " (the reference)" : ""}</h2><table>${head(momentsOf([set], r.source, r.view))}${cols.map((c) => `<tr data-col="${c}"><th class="col">${c}</th>${cell(set, r.source, r.view, c, momentsOf([set], r.source, r.view))}</tr>`).join("")}</table></section>`;
   }).join("\n");
   return page(`Shots, ${label}`, `${set.length} pictures from the real renderer on this machine's card. Each cell: the frame a shot is first drawn, 60 ms on, and its impact, at a stone wall and at open ground. The caption gives the time since the shot was drawn and the frame's time on the card, by the wall. Click a picture to see it larger.`, rows, body);
 }
@@ -646,7 +675,7 @@ export function compare(a: string, A: Kept[], b: string, B: Kept[]): string {
   const rows = rowsOf([A, B]);
   const body = rows.map((r) => {
     const cols = COLS().filter((c) => [...A, ...B].some((k) => k.source === r.source && k.view === r.view && k.col === c));
-    return `<section class="row${r.source === REFERENCE ? " ref" : ""}" id="${safe(r.source + "-" + r.view)}"><h2>${esc(r.name)}</h2><table>${head()}${cols.map((c) => `<tr data-col="${c}"><th class="col">${c}<br>${esc(a)}</th>${cell(A, r.source, r.view, c)}</tr><tr data-col="${c}"><th class="col">${c}<br>${esc(b)}</th>${cell(B, r.source, r.view, c)}</tr>`).join("")}</table></section>`;
+    return `<section class="row${r.source === REFERENCE ? " ref" : ""}" id="${safe(r.source + "-" + r.view)}"><h2>${esc(r.name)}</h2><table>${head(momentsOf([A, B], r.source, r.view))}${cols.map((c) => `<tr data-col="${c}"><th class="col">${c}<br>${esc(a)}</th>${cell(A, r.source, r.view, c, momentsOf([A, B], r.source, r.view))}</tr><tr data-col="${c}"><th class="col">${c}<br>${esc(b)}</th>${cell(B, r.source, r.view, c, momentsOf([A, B], r.source, r.view))}</tr>`).join("")}</table></section>`;
   }).join("\n");
   return page(`Shots, ${a} and ${b}`, `Each column's line from ${a}, then the same line from ${b}, picture by picture. Click a picture to see it larger.`, rows, body);
 }
