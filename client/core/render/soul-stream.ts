@@ -33,8 +33,10 @@ export const EDGE_FRAGMENTS = 3;
 const EDGE_BOW = 0.18;
 /** The share of a streak that is its bright head; the rest is its thinner, fainter tail. */
 const HEAD = 0.35;
-/** The half width of a pixel at a metre: no streak is drawn thinner. */
-const PIXEL = 0.0009;
+/** The half width at a metre no streak is drawn thinner than: some 1.5 pixels at 1080 lines, as a glow's soft edge shows little. */
+const PIXEL = 0.002;
+/** Metres nearer the eye than the lens its glows are drawn, the same size to the eye: the ball hid them on the far side. */
+export const LENS_NEAR = 0.3;
 /** Colours as RGBA bytes least significant first: white, the stream's cyan, its pale core. */
 const WHITE = 0xfffff8f0, CYAN = 0xffffdc5a, PALE = 0xfffff4b4, GREY = 0xff8c8c8c;
 
@@ -168,8 +170,8 @@ export class SoulStream extends VehicleCards {
     const before = this.count, seconds = (tick - BALL_OPENED) / TICK_RATE;
     const a = this.a, b = this.b;
     // A small halo where it enters the lens, and its white heart.
-    this.dot(tx, ty, tz, 0.14, CYAN, 1.6, 0.8 * strength);
-    this.dot(tx, ty, tz, 0.045, WHITE, 6, strength);
+    this.lensDot(tx, ty, tz, 0.18, CYAN, 2.4, 0.8 * strength);
+    this.lensDot(tx, ty, tz, 0.07, WHITE, 8, strength);
     let left = n - 2;
     // The core: a thin line on the axis, with short pulses running along it.
     const core = Math.min(left, Math.max(2, Math.min(24, Math.round(n * 0.08))));
@@ -239,8 +241,8 @@ export class SoulStream extends VehicleCards {
   glint(x: number, y: number, z: number, full: boolean, shows = 1): number {
     if (!this.on || this.room() < 2) return 0;
     const before = this.count;
-    this.dot(x, y, z, full ? 0.11 : 0.08, CYAN, full ? 2.4 : 1, (full ? 0.9 : 0.55) * shows);
-    this.dot(x, y, z, 0.03, WHITE, full ? 6 : 3, (full ? 1 : 0.6) * shows);
+    this.lensDot(x, y, z, full ? 0.11 : 0.08, CYAN, full ? 2.4 : 1, (full ? 0.9 : 0.55) * shows);
+    this.lensDot(x, y, z, 0.03, WHITE, full ? 6 : 3, (full ? 1 : 0.6) * shows);
     return this.count - before;
   }
 
@@ -277,6 +279,12 @@ export class SoulStream extends VehicleCards {
     const before = this.count;
     this.dot(x, y, z, 0.16, GREY, 1, shows);
     return this.count - before;
+  }
+
+  /** A glow at a lens at (x, y, z) from the camera, `radius` metres: drawn LENS_NEAR nearer the eye, and as large to it. */
+  private lensDot(x: number, y: number, z: number, radius: number, colour: number, glow: number, shows: number): void {
+    const d = Math.hypot(x, y, z), k = d > 2 * LENS_NEAR ? (d - LENS_NEAR) / d : 0.5;
+    this.dot(x * k, y * k, z * k, radius * k, colour, glow, shows);
   }
 
   /** A soft round glow at (x, y, z) from the camera, `radius` metres, facing the eye. */

@@ -4,7 +4,7 @@
 import { expect, test } from "bun:test";
 import { TIERS } from "../../client/core/assets/tiers.ts";
 import { DETAIL, DETAIL_FLOATS, DETAIL_GLOW } from "../../client/core/render/packet.ts";
-import { POOL_SHARE, SHOWS_MOST, STREAM_REACH, SoulStream, TRAIL_CARDS, streamCards, streamPoint, streamStrength } from "../../client/core/render/soul-stream.ts";
+import { LENS_NEAR, POOL_SHARE, SHOWS_MOST, STREAM_REACH, SoulStream, TRAIL_CARDS, streamCards, streamPoint, streamStrength } from "../../client/core/render/soul-stream.ts";
 import { BALL_OPENED, BALL_SHUT } from "../../shared/sim/balls.ts";
 
 /** A body 1 m across and 1.6 m tall standing 4 m ahead of the eye, and the lens 0.6 m short of it at 60% of its height. */
@@ -152,10 +152,12 @@ test("the stream is thin streaks: only the halo at the lens is wider than a few 
   s.add(...BODY, RADIUS, HEIGHT, ...LENS, MID, 7, false, Float64Array.of(0, -1, 4.2), 1);
   const cards = middles(s);
   const round = cards.filter((m) => Math.min(m.across, m.along) > 0.03);
-  // The halo at the lens and its heart alone are round, and small.
+  // The halo at the lens and its heart alone are round, and small, on the eye's ray to the lens, nearer than the ball.
   expect(round.length).toBe(2);
+  const lens = Math.hypot(...LENS);
   for (const r of round) {
-    expect(Math.hypot(r.x - LENS[0], r.y - LENS[1], r.z - LENS[2])).toBeLessThan(1e-3);
+    const k = (lens - LENS_NEAR) / lens;
+    expect(Math.hypot(r.x - k * LENS[0], r.y - k * LENS[1], r.z - k * LENS[2])).toBeLessThan(1e-3);
     expect(r.across).toBeLessThan(0.2);
   }
   // The rest are long and thin.

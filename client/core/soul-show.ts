@@ -69,6 +69,8 @@ const AWAY_TICKS = 2;
 const PRELOAD = 30;
 /** Events kept waiting at once. */
 const WAITING = 8;
+/** Times its size nearer the eye than its middle a ball's pop and its light are: inside it, the ball hid its flash and stayed black. */
+const FLARE_NEAR = 1.5;
 
 /** An EVENT_BALL as it waits for its show: who threw, what came of it, the tame and its feet, and when it came. */
 class Told {
@@ -235,8 +237,8 @@ export class SoulShow implements FramePart {
       }
       if (s.flies && s.tick >= BALL_RELEASE && !s.guessed) this.aim(s, remote, world);
       this.place(s);
-      this.moments(s, details, hidden, now);
       s.far = Math.hypot(s.at[0]! - cam.x, s.at[1]! - cam.y, s.at[2]! - cam.z);
+      this.moments(s, details, hidden, now, cam);
       s.digit = -1;
       if (s.told && s.pop >= 0) this.digitize(s);
       this.order[shows++] = this.shows.indexOf(s);
@@ -292,7 +294,7 @@ export class SoulShow implements FramePart {
     if (!this.lit) return;
     for (const s of this.shows) {
       if (!s.live || !s.told || s.pop < 0) continue;
-      const x = s.at[0]! - cam.x, y = s.at[1]! - cam.y, z = s.at[2]! - cam.z;
+      const k = 1 - flareShare(s), x = (s.at[0]! - cam.x) * k, y = (s.at[1]! - cam.y) * k, z = (s.at[2]! - cam.z) * k;
       soulPopLight(lights, tier, x, y, z, (s.tick - s.pop) / TICK_RATE);
       if (s.shut && s.keep) soulPopLight(lights, tier, x, y, z, (s.tick - BALL_SHUT) / TICK_RATE, true);
     }
@@ -523,8 +525,9 @@ export class SoulShow implements FramePart {
   }
 
   /** The moments of show `s` this frame: its pop, its shut and its refusal, and its loosed tame shown at the pop. */
-  private moments(s: Show, details: Details | null, hidden: HiddenBodies, now: number): void {
-    const t = s.tick;
+  private moments(s: Show, details: Details | null, hidden: HiddenBodies, now: number, cam: Camera): void {
+    const t = s.tick, k = flareShare(s);
+    const px = s.at[0]! + (cam.x - s.at[0]!) * k, py = s.at[1]! + (cam.y - s.at[1]!) * k, pz = s.at[2]! + (cam.z - s.at[2]!) * k;
     if (!s.told && !s.refused && s.flies && t >= BALL_OPEN + REFUSE_AFTER) {
       s.refused = true;
       s.refusedAt = t;
@@ -532,12 +535,12 @@ export class SoulShow implements FramePart {
     if (s.told && s.pop < 0 && t >= BALL_OPEN) {
       s.pop = Math.max(BALL_OPEN, Math.min(t, s.toldAt));
       if (!s.keep && s.tame >= 0) hidden.show(s.tame);
-      if (details) soulPop(details, s.at[0]!, s.at[1]!, s.at[2]!, s.seed);
+      if (details) soulPop(details, px, py, pz, s.seed);
       this.heard?.(s.keep, s.at[0]!, s.at[1]!, s.at[2]!, 1);
     }
     if (s.told && s.pop >= 0 && !s.shut && t >= BALL_SHUT) {
       s.shut = true;
-      if (details) soulPop(details, s.at[0]!, s.at[1]!, s.at[2]!, s.seed ^ 0x5bd1e995, 1, true, !s.keep);
+      if (details) soulPop(details, px, py, pz, s.seed ^ 0x5bd1e995, 1, true, !s.keep);
       this.heard?.(s.keep, s.at[0]!, s.at[1]!, s.at[2]!, 0.5);
     }
     // Until its ball opens a loosed tame is not drawn.
@@ -626,6 +629,12 @@ export function latchTurn(t: number, pop: number, keep: boolean): number {
   // To a little past shut by LATCH_PAST of the turn's time, then back to shut.
   const back = u < LATCH_PAST ? (1 + LATCH_OVER) * smooth(u / LATCH_PAST) : 1 + LATCH_OVER * (1 - smooth((u - LATCH_PAST) / (1 - LATCH_PAST)));
   return -LATCH_OPEN * (1 - back);
+}
+
+/** The share of the way from ball `s` to the eye its pop and light are drawn at: FLARE_NEAR of its size, and half the way at most. */
+function flareShare(s: Show): number {
+  const reach = Math.hypot(s.lens[0]! - s.at[0]!, s.lens[1]! - s.at[1]!, s.lens[2]! - s.at[2]!);
+  return s.far > 1e-6 ? Math.min(0.5, (FLARE_NEAR * reach) / s.far) : 0;
 }
 
 /** The point `e` of the way from `a` to `b`, bowed up by ARC of its length at its middle, into `out`. */
