@@ -2,6 +2,7 @@
 // tried: as it first comes near in view, and again when the aim passes over it. Which are worth it is vehicle-ready.ts;
 // how the shimmer is drawn is render/characters.ts (`glow`) and render/shimmer-glsl.ts.
 
+import { MAX_SEATS } from "../../shared/sim/seats.ts";
 import { MAX_VIEW } from "../../shared/net/view.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import type { AppFrame, FramePart } from "./frame.ts";
@@ -51,7 +52,7 @@ export class Shimmer implements FramePart {
     this.occupied.clear();
     for (let i = 0; i < r.count; i++) {
       if (reg.vehicle[r.kind[i]!]) this.rows.set(bodyKey(r.id[i]!, r.gen[i]!), i);
-      if (!r.seat[i] || !r.seatSlot[i]) continue;
+      if (!r.seat[i] || !r.seatSlot[i] || r.seatSlot[i]! > MAX_SEATS) continue;
       const key = bodyKey(r.seat[i]! - 1, r.seatGen[i]!);
       this.occupied.set(key, (this.occupied.get(key) ?? 0) + 1);
     }

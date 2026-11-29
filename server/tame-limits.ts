@@ -69,7 +69,7 @@ export class TameLimits {
   private counted(rec: EntityRecord): boolean {
     const def = this.ctx.world.reg.defs[rec.kind];
     return rec.team !== 0 && rec.stored === 0 && !rec.dead && rec.egg === null &&
-      rec.keyHash === null && def?.type === "species" && def.class === "creature" && !castBeast(rec);
+      rec.keyHash === null && def?.type === "species" && def.class === "creature" && !this.ctx.world.reg.vehicle[rec.kind] && !castBeast(rec);
   }
 
   private totals(team: number, from = 0, tames?: EntityRecord[]) {

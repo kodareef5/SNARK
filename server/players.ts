@@ -5,7 +5,7 @@
 import { fieldRadiusOf } from "../shared/sim/field-set.ts";
 import { TICK_DT, TICK_RATE, chunkAt } from "../shared/coords.ts";
 import type { BitReader } from "../shared/net/codec.ts";
-import { IMPALE_SLOT } from "../shared/sim/seats.ts";
+import { atDoor, IMPALE_SLOT } from "../shared/sim/seats.ts";
 import {
   CMD_HAVE,
   CMD_CHUNK_AGAIN,
@@ -283,7 +283,7 @@ export class Players {
           world.blockers = null;
           this.feet.meet(e, this.footBefore, b, world.reg.tamedMove[b.kind]!);
         } else {
-          b.yaw = c.heldYaw;
+          if (!atDoor(b.seatSlot)) b.yaw = c.heldYaw;
           stillJet(b);
           stepOut.landSpeed = 0;
         }
@@ -291,7 +291,8 @@ export class Players {
         if (!driving) {
           // Enclosed cabins stow weapons while preserving the held inventory slot for exit.
           // Both hands are on an open glider, which stows what they held as a cabin does.
-          const stowed = remote || b.glide !== 0 || (passenger && (ents.seatSlot[e] === IMPALE_SLOT || world.reg.vehicle[ents.kind[parent]!]?.seats[ents.seatSlot[e]! - 1]?.weapons === false));
+          const slot = ents.seatSlot[e]!, seat = passenger ? world.reg.vehicle[ents.kind[parent]!]?.seats[slot - 1] : undefined;
+          const stowed = remote || b.glide !== 0 || (passenger && (slot === IMPALE_SLOT || atDoor(slot) || seat?.driver === true || seat?.weapons === false));
           if (stowed) { b.act = ACT_NONE; b.actTicks = 0; }
           // Hits are resolved later, once every body has moved.
           if (punch >= 0) { c.punch = punch; c.punchAt = T; }

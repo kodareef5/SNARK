@@ -7,6 +7,7 @@ import { BTN_JUMP, BTN_USE, stanceEye } from "../../shared/sim/character.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { Harness } from "../fixtures/net.ts";
 import { flatGround } from "../fixtures/arena.ts";
+import { until } from "../kit/kit.ts";
 
 const LINK = { latencyMs: 70, jitterMs: 10, loss: 0.02 };
 
@@ -19,14 +20,14 @@ function aimAt(h: Harness, index: number, x: number, y: number, z: number): void
 }
 
 /** Presses E looking at the car, as a player does. */
-function use(h: Harness, index: number, car: number): void {
+function use(h: Harness, index: number, car: number, done: () => boolean): void {
   const ents = h.world.ents, pilot = h.pilots[index]!;
   aimAt(h, index, ents.x[car]!, ents.y[car]! + 0.8, ents.z[car]!);
   h.run(100);
   pilot.buttons = BTN_USE;
   h.run(100);
   pilot.buttons = 0;
-  h.run(900);
+  until(h, done, 3);
 }
 
 /** Walks a survivor to (x, z) on its own legs. */
@@ -68,9 +69,9 @@ test("two players drive, pull each other out and ride together, and neither clie
     const sessions: ClientSession[] = [ada, bob];
     const before = sessions.map((s) => s.stats.corrections);
 
-    use(h, 0, car);
+    use(h, 0, car, () => ada.driving === car);
     expect(ada.driving).toBe(car);
-    use(h, 1, car);
+    use(h, 1, car, () => bob.own.seatSlot === 2);
     expect(bob.own.seatSlot).toBe(2);
     h.pilots[0]!.moveZ = 127;
     h.run(2000);
@@ -81,14 +82,14 @@ test("two players drive, pull each other out and ride together, and neither clie
 
     // Bob gets out on his side, walks round the back of the car, clear of its hull (a walker brushing a parked car is
     // stopped by the server and corrected: clients do not predict cars as obstacles), and pulls Ada out of the driver's seat.
-    use(h, 1, car);
+    use(h, 1, car, () => bob.own.seatSlot === 0);
     expect(bob.own.seatSlot).toBe(0);
     const yaw = ents.vehicleYaw[ents.vrow[car]!]!, side = [Math.cos(yaw), -Math.sin(yaw)], back = [-Math.sin(yaw), -Math.cos(yaw)];
     const at = (s: number, f: number): [number, number] => [ents.x[car]! + side[0]! * s + back[0]! * f, ents.z[car]! + side[1]! * s + back[1]! * f];
     walk(h, 1, ...at(-2, 3.4));
     walk(h, 1, ...at(2, 3.4));
     walk(h, 1, ...at(1.9, -0.1));
-    use(h, 1, car);
+    use(h, 1, car, () => bob.driving === car);
     expect(bob.driving).toBe(car);
     expect(ada.driving).toBe(-1);
     expect(h.host.urban.incidents.at(-1)).toMatchObject({ offender: b.pid, victim: a.pid });
@@ -97,7 +98,7 @@ test("two players drive, pull each other out and ride together, and neither clie
     walk(h, 0, ...at(2, 3.4));
     walk(h, 0, ...at(-2, 3.4));
     walk(h, 0, ...at(-1.9, -0.1));
-    use(h, 0, car);
+    use(h, 0, car, () => ada.own.seatSlot === 2);
     expect(ada.own.seatSlot).toBe(2);
     h.pilots[1]!.moveZ = 127;
     h.pilots[1]!.moveX = -50;

@@ -41,6 +41,11 @@ export function predictedStride(word: number, state: AnimState): number {
 export const ANIM_LOOK_SHIFT = 12;
 export const ANIM_ACTION_SHIFT = 18;
 
+export function animPitch(word: number): number {
+  const look = (word >>> ANIM_LOOK_SHIFT) & 63;
+  return look >= 32 ? look - 64 : look;
+}
+
 /** Metres per second per unit of `AnimState.speed`. */
 export const SPEED_STEP = 0.6;
 export const SPEED_MAX = 15;
@@ -399,8 +404,7 @@ export class AnimState {
       this.bank = 0;
       this.climb = CLIMB_LEVEL;
     }
-    const look = (word >>> ANIM_LOOK_SHIFT) & 63;
-    this.pitch = look >= 32 ? look - 64 : look;
+    this.pitch = animPitch(word);
     this.action = (word >>> ANIM_ACTION_SHIFT) & 63;
     const marked = (this.action & 7) === ACT_PICK;
     this.wind = marked && this.action >>> 3 === HOLD_HANDS;

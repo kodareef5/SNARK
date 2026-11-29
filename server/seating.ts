@@ -7,7 +7,9 @@ import { CHUNK_SIZE } from "../shared/coords.ts";
 import { STANCE_CROUCH, STANCE_PRONE, STANCE_STAND, stanceHeight } from "../shared/sim/character.ts";
 import { F_ALIVE } from "../shared/sim/entities.ts";
 import { capsuleFree } from "../shared/world/collide.ts";
-import { isWheelVehicle } from "../shared/sim/vehicle.ts";
+import { CAPSULE_EXTENT } from "../shared/world/vehicle-pair.ts";
+import { vehicleSolidRadius } from "../shared/world/vehicle-shapes.ts";
+import { isWheelVehicle, type VehicleDefinition } from "../shared/sim/vehicle.ts";
 import { familyOf } from "../shared/sim/families.ts";
 import type { Records } from "./records.ts";
 import type { ServerWorld } from "./world.ts";
@@ -15,6 +17,14 @@ import type { ServerWorld } from "./world.ts";
 export interface Point { x: number; y: number; z: number }
 
 const STANCES = [STANCE_STAND, STANCE_CROUCH, STANCE_PRONE] as const;
+
+function usesUprightProxy(vehicle: VehicleDefinition): boolean {
+  return !isWheelVehicle(vehicle) && vehicle.movement !== "jet" && !(vehicle.movement === "boat" && vehicle.boarding);
+}
+
+export function seatObstacleRadius(vehicle: VehicleDefinition): number {
+  return usesUprightProxy(vehicle) ? Math.hypot(vehicle.spec.halfWidth, vehicle.spec.halfLength) : vehicleSolidRadius(vehicle);
+}
 
 export class Seating {
   /** The farthest any body or vehicle reaches from its origin across the ground, for finding what is near a point. */
@@ -63,7 +73,7 @@ export class Seating {
       const dx = p.x - ents.x[e]!, dz = p.z - ents.z[e]!;
       if (vehicle?.movement === "boat" && vehicle.boarding && dx * dx + dz * dz > pad * pad) continue;
       // A jet's half width is its wing's, so its exact parts are met instead: its pilot climbs in ahead of the wing.
-      if (vehicle && !isWheelVehicle(vehicle) && vehicle.movement !== "jet" && !(vehicle.movement === "boat" && vehicle.boarding)) {
+      if (vehicle && usesUprightProxy(vehicle)) {
         // Boarding corridors intentionally permit stepping over skids/through the stern ladder.
         // Aircraft/boat interaction queries include those parts (and rotor hazards), so retain their boarding proxy.
         if (p.y >= ents.y[e]! + world.reg.bodyHeight[ents.kind[e]!]! || p.y + (height ?? move.height) <= ents.y[e]!) continue;
@@ -72,6 +82,8 @@ export class Seating {
         const z = Math.max(0, Math.abs(sn * dx + co * dz) - vehicle.spec.halfLength);
         if (x * x + z * z < move.radius * move.radius) return false;
       } else if (vehicle) {
+        const reach = vehicleSolidRadius(vehicle) + move.radius * CAPSULE_EXTENT;
+        if (dx * dx + dz * dz > reach * reach) continue;
         const v = ents.vrow[e]!;
         const frame = { x: ents.x[e]!, y: ents.y[e]!, z: ents.z[e]!, yaw: ents.vehicleYaw[v]!, pitch: ents.vehiclePitch[v]!, roll: ents.vehicleRoll[v]!,
           qx: ents.vehicleQx[v]!, qy: ents.vehicleQy[v]!, qz: ents.vehicleQz[v]!, qw: ents.vehicleQw[v]!, steering: ents.steering[v]! };

@@ -207,6 +207,70 @@ The P rows are the fight-tick lane's ([fight-tick](../workstreams/fight-tick.md)
 budgets are a server's with 3,000 creatures awake; the firefight and collapse run with 9,000 to 13,000, so their misses
 say the load, not the change. The counts were the same in both runs.
 
+**Sixteen occupied compacts, 2026-11-29.** Each car had a survivor at the wheel and a civilian at the door.
+The server ran without client sessions or art. Each row used the same standalone scene in a fresh Bun 1.4.3
+process on the i9-13980HX, pinned with `taskset -c 8-11 nice -n 5 bun tools/bench/carjack.ts` and either
+`--quiet` or `--active`. Main used a copy of the branch's bench file and its own game code. After 18 ticks
+for the drivers to enter and 45 to warm up, each run timed 90 consecutive ticks. The 99th is the longest of 90.
+
+| Scene | One-minute load | Tick median (ms) | Tick 99th (ms) |
+| --- | ---: | ---: | ---: |
+| Main quiet, `75aee808e` | 11.62 | 1.210 | 4.899 |
+| Branch quiet, `6472f0b5e` | 11.44 | 1.328 | 3.092 |
+| Branch, 16 pulls, `6472f0b5e` | 10.96 | 3.743 | 50.232 |
+
+The timers ran inside the measured tick. Each cell gives the mean exclusive ms per tick and the share of total
+tick time over the run. Falls includes starting and stepping the ragdolls.
+
+| Scene | Urban.beforeStep | Finish moves | Seat pins | Falls |
+| --- | ---: | ---: | ---: | ---: |
+| Main quiet | 0.0746 (5.62%) | 0 | 0.4620 (34.82%) | 0.0022 (0.16%) |
+| Branch quiet | 0.0767 (5.47%) | 0 | 0.5729 (40.82%) | 0.0020 (0.14%) |
+| Branch, 16 pulls | 0.4481 (8.75%) | 0.8994 (17.57%) | 0.8147 (15.91%) | 1.7951 (35.06%) |
+
+All 16 pulls committed, and all 16 drivers fell and got up. The active run made 23 passes through
+`finishMoves` and pinned seats 2,128 times. Each quiet run pinned seats 1,440 times and made no finish passes.
+The pulls added 2.415 ms to the branch median against a budget of 0.05 ms. The branch's quiet median was
+0.119 ms (9.8%) higher than main's. One run per scene leaves the source of that difference unresolved.
+
+**Carjack cost after the seat and doorway changes, 2026-11-29.** The same i9-13980HX ran three fresh Bun
+1.4.3 processes per scene on cores 8–11 at nice 5. Each measured 90 ticks after the same 63 setup ticks.
+The quiet comparison alternated main and the working tree three times. The before rows use the committed
+run 9 code with the new timers. Each revision ran the standalone `tools/bench/carjack.ts` with the scene flag.
+
+| Revision and scene | One-minute loads, in run order | Tick medians, ms, in run order | Tick p99, ms | Median without falls, ms |
+| --- | --- | --- | ---: | ---: |
+| Main `75aee808e`, quiet | 6.37, 7.06, 7.06 | 0.876, 0.865, 0.857 | 3.738 | 0.864 |
+| Before `af016b58a`, quiet | 7.45, 7.45, 7.09 | 0.826, 0.955, 0.862 | 2.967 | 0.861 |
+| Before, 16 pulls | 7.45, 7.45, 7.09 | 2.281, 2.516, 2.560 | 35.912 | 1.063 |
+| After, quiet | 6.37, 7.06, 7.06 | 0.683, 0.636, 0.662 | 2.341 | 0.661 |
+| After, 16 pulls | 7.06, 6.97, 6.66 | 1.638, 1.331, 1.568 | 14.175 | 0.621 |
+| After, survivors standing by the doors | 6.97, 6.97, 6.66 | 0.631, 0.763, 0.639 | 3.886 | 0.638 |
+| After, 16 ordinary door strikes | 6.97, 6.66, 6.66 | 1.430, 1.244, 1.283 | 14.507 | 0.487 |
+
+The last two columns give the median of the three runs' percentiles. At 90 ticks the p99 is each run's
+longest tick. The bench subtracts that tick's measured time in `Falls.knock` and `Falls.step` before
+sorting. The quiet tick was 0.203 ms faster than main at the median. Its seat pins averaged 0.085 ms per
+tick, against 0.349 ms on main. Both quiet worlds made 1,440 pins and zero calls to `finishMoves`.
+
+Sixteen pulls added 0.202 ms to the median without falls before the changes. Afterward the signed difference
+was −0.040 ms, within the quiet run spread of 0.047 ms. All three comparisons met the 0.05 ms gate.
+Restricting the comparison to the 53 ticks from first grab through wheel transfer gave +0.241 ms before
+and −0.033 ms after. With falls included, the pulls still added 0.906 ms to the median after the changes.
+
+`finishMoves` took 0.662 ms per tick before and 0.052 ms after (19.0% and 2.7% of tick time).
+These are medians of the three runs' exclusive mean times across all 90 ticks. Each run made 23 finish
+passes. The server retains the clear exit until its surroundings change and checks the door each tick.
+
+The ordinary control keeps the same cars and people, with the survivors standing and the civilians
+seated. At the ejection tick each car's door-strike handler receives a resolved hit with the survivor
+moving outwards at 2.8 m/s. This includes damage and the ordinary knockdown. Contact detection is outside
+the measurement. The door strikes added 0.644 ms to the whole-tick median over their standing control.
+Fall work averaged 0.872 ms per tick over the 90 ticks for ordinary strikes and 1.017 ms for jacks.
+All 16 ejected drivers got up inside the window. Nine ordinary victims got up inside it, and the other
+seven rose within 69 more ticks. Total fall-engine time through the last recovery was 98.7 ms for the
+ordinary strikes and 91.5 ms for the jacks.
+
 ### Saves and starts
 
 | Row | Result | Budget |

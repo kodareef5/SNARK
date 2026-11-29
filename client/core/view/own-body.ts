@@ -2,6 +2,7 @@
 // the app's frame, after the sight has said whether the view is at the eye and before the camera is placed
 // (director.ts).
 
+import { atDoor } from "../../../shared/sim/seats.ts";
 import { creatureHold } from "../../../shared/sim/creature-actions.ts";
 import { handleGen, handleIndex } from "../../../shared/ids.ts";
 import { PI, TAU } from "../../../shared/math/scalar.ts";
@@ -14,6 +15,7 @@ import { lengthAt } from "../../../shared/people/hair.ts";
 import { FISTS, HOLD_CARRY, poseHold } from "../../../shared/sim/weapon.ts";
 import type { AppFrame } from "../frame.ts";
 import { bodySeed } from "../render/scene.ts";
+import { JACK_WIND, reactAge, reactFrames, seatMoveOf } from "../../../shared/anim/reactions.ts";
 import type { Director } from "./director.ts";
 
 const grown = new Uint8Array(LOOK_BYTES);
@@ -25,9 +27,15 @@ export function ownBody(d: Director, f: AppFrame): void {
   body.x = f.bx;
   body.y = f.by;
   body.z = f.bz;
-  body.yaw = c.yaw;
+  body.yaw = atDoor(session.own.seatSlot) ? session.own.yaw * TAU / 65536 : c.yaw;
   body.turntable = false;
-  body.tick = session.tickClock;
+  const word = session.own.react, move = passenger ? seatMoveOf(word) : 0;
+  body.tick = move ? session.renderClock : session.tickClock;
+  if (move === JACK_WIND && reactFrames(word)) {
+    // The hand travels with the painted door, then catches the owner's clock as it reaches into the cabin.
+    const t = Math.max(0, Math.min(1, (reactAge(word, r.tick) / (reactFrames(word) - 1) - .33) / .24));
+    body.tick = r.tick + (body.tick - r.tick) * t * t * (3 - 2 * t);
+  }
   body.firstPerson = !(f.third && !d.view.atEye) && !f.chase;
   body.id = handleIndex(session.ownHandle);
   body.generation = handleGen(session.ownHandle);
@@ -67,7 +75,7 @@ export function ownBody(d: Director, f: AppFrame): void {
   body.state.mode = session.own.mode;
   body.state.grounded = session.own.grounded;
   body.state.stance = session.own.stance;
-  body.state.setMotion(session.own.vx, session.own.vz, c.yaw, c.pitch);
+  body.state.setMotion(session.own.vx, session.own.vz, body.yaw, c.pitch);
   body.state.setJet(session.own.jetThrust, session.own.jetGear);
   body.state.setGlide(session.own.glide !== 0, glidePhase(session.own.vx, session.own.vy, session.own.vz));
   const moves = session.registry.tamedMove[session.own.kind];
@@ -76,10 +84,11 @@ export function ownBody(d: Director, f: AppFrame): void {
   body.state.setAction(session.own.act, f.holding >= 0 ? HOLD_CARRY : poseHold(reg.weapon[session.own.held] ?? FISTS), session.simTick - session.own.actTicks);
   body.state.setWind(session.own.jetCharge, session.simTick);
   body.state.seed = bodySeed(body.id);
-  body.state.stride = session.driving < 0 && !session.own.seat ? predictedStride(session.ownStride, body.state) : -1;
+  body.state.stride = session.driving < 0 && (!session.own.seat || atDoor(session.own.seatSlot)) ? predictedStride(session.ownStride, body.state) : -1;
   body.state.unpackEmote(r.ownEmote);
   // A blow it reels from is in its predicted body, as the server last set it.
   body.state.react = session.own.react;
+  if (atDoor(session.own.seatSlot)) session.doorApproach(body.state);
   // While riding, the mount is the body it predicts, drawn from the prediction and always from outside.
   // Its own body is then one more remote body, where the server has it on the seat.
   const riding = (f.riding = alive && session.driving >= 0);
@@ -127,6 +136,7 @@ export function ownBody(d: Director, f: AppFrame): void {
   }
   if (!riding) d.turnTick = -1;
   body.down = !riding && (session.own.mflags & MF_DOWN) !== 0;
-  f.scene.skip = riding ? session.driving : -1;
+  // The previous driving snapshot can still contain a seated copy of the survivor as the door takes over.
+  f.scene.skip = riding || passenger ? body.id : -1;
   f.scene.own = (alive && session.ownHandle !== 0 && session.driving < 0) || riding ? body : null;
 }

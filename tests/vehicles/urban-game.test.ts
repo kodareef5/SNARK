@@ -28,13 +28,13 @@ function setup(dbPath?: string) {
   return { h, ada, bob, me, other, car, x, z, owner };
 }
 
-function use(h: Harness, index: number, target: number) {
+function use(h: Harness, index: number, target: number, wait = 750) {
   const client = h.client(h.sessions[index]!)!, ents = h.world.ents, pilot = h.pilots[index]!;
   const e = client.ent, dx = ents.x[target]! - ents.x[e]!, dz = ents.z[target]! - ents.z[e]!;
   const eye = ents.y[e]! + stanceEye(h.reg.move[ents.kind[e]!]!, ents.stance[e]!);
   pilot.yaw = Math.atan2(dx, dz);
   pilot.pitch = Math.atan2(ents.y[target]! + 0.8 - eye, Math.hypot(dx, dz));
-  h.run(100); pilot.buttons = BTN_USE; h.run(100); pilot.buttons = 0; h.run(750);
+  h.run(100); pilot.buttons = BTN_USE; h.run(100); pilot.buttons = 0; h.run(wait);
 }
 
 test('normal use/input/snapshot path drives a real vehicle with a real passenger and safe exits', () => {
@@ -92,8 +92,8 @@ test("a passenger's first use after seeing the seat exits a submerged compact", 
   } finally { h.host.shutdown(); }
 });
 
-test('real NPC seats are session-independent; carjack transfers only control and disconnect releases safely', () => {
-  const { h, me, car, x, z, owner } = setup();
+test('a survivor takes the car from an NPC and leaves the seat on disconnect', () => {
+  const { h, other, car, x, z } = setup();
   try {
     h.say(h.sessions[0]!, `tp ${x + 3.2} ${z + 0.12}`);
     h.say(h.sessions[1]!, `tp ${x - 3.2} ${z + 0.12}`);
@@ -106,20 +106,20 @@ test('real NPC seats are session-independent; carjack transfers only control and
     expect(h.world.ents.seatSlot[driver]).toBe(1);
     expect(h.world.ents.seatSlot[passenger]).toBe(2);
     expect(h.server.playerCount).toBe(2); // NPCs add no sessions.
-    h.say(h.sessions[0]!, `tp ${x + 1.6} ${z + 0.12}`);
-    use(h, 0, car);
-    expect(me.drive).toBe(car);
+    h.say(h.sessions[1]!, `tp ${x + 1.6} ${z + 0.12}`);
+    use(h, 1, car, 1900);
+    expect(other.drive).toBe(car);
     expect(h.world.ents.seat[driver]).toBe(0);
     expect(h.world.ents.seatSlot[passenger]).toBe(2);
     expect(h.host.urban.incidents).toHaveLength(1);
-    expect(h.host.records.byPid.get(h.world.ents.pid[car]!)!.team).toBe(owner);
-    h.ends[0]!.close();
+    expect(h.host.records.byPid.get(h.world.ents.pid[car]!)!.team).toBe(h.host.records.byPid.get(other.pid)!.team);
+    h.ends[1]!.close();
     h.run(1000);
-    expect(me.drive).toBe(-1);
-    expect(h.world.ents.seat[me.ent]).toBe(0);
+    expect(other.drive).toBe(-1);
+    expect(h.world.ents.seat[other.ent]).toBe(0);
     expect(Math.hypot(h.world.ents.vx[car]!, h.world.ents.vz[car]!)).toBeLessThan(0.001);
     h.run(5000); // The real connection/session and survivor entity are now finalized.
-    expect(me.ent).toBe(-1);
+    expect(other.ent).toBe(-1);
     expect(h.host.urban.occupancy.occupant(h.world.ents.pid[car]!, 'driver')).toBe(0);
   } finally { h.host.shutdown(); }
 });
@@ -138,14 +138,15 @@ test('driver parks a car with a civilian at its wheel, who is pulled out of it; 
     expect(ents.seatSlot[driver]).toBe(1);
     expect(h.host.records.byPid.get(ents.pid[driven]!)!.team).toBe(0);
     h.say(ada, `tp ${ents.x[driven]! + 1.6} ${ents.z[driven]! + 0.12}`);
-    use(h, 0, driven);
+    use(h, 0, driven, 1900);
     expect(me.drive).toBe(driven);
     expect(ents.seat[driver]).toBe(0);
+    expect(ents.team[driven]).toBe(owner);
     use(h, 0, driven);
     expect(me.drive).toBe(-1);
     h.say(ada, `tp ${x + 12} ${z}`);
     expect(h.say(ada, 'gmsummon compact')[0]).toMatch(/^summoned core:compact \d+ m ahead, your tribe's$/);
-    expect([...h.host.records.byPid.values()].filter((r) => r.kind === compact && r.team === owner)).toHaveLength(2);
+    expect([...h.host.records.byPid.values()].filter((r) => r.kind === compact && r.team === owner)).toHaveLength(3);
     expect(h.host.items.audit()).toEqual([]);
   } finally { h.host.shutdown(); }
 });

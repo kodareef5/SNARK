@@ -1,6 +1,6 @@
 import { skateDeckRotation } from "../../../shared/anim/skate.ts";
 import { caughtStrikeTick } from "./strike-contact.ts";
-import { ownArms, PunchGuard } from "./own-arms.ts";
+import { ownArms, ownSeatArms, PunchGuard } from "./own-arms.ts";
 import { ImpactSprings } from "./impact-springs.ts";
 import { jetPoseOf, jetRig, type JetPose, type JetRig } from "./jet-bones.ts";
 import { askJet, JET_CODE, type JetPartsCode } from "../jet-load.ts";
@@ -8,7 +8,7 @@ import { flatBodies } from "../assets/tiers.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { survivorKind } from "../../../shared/sim/blockers.ts";
 import { bodyMass } from "../../../shared/sim/body-mass.ts";
-import { IMPALE_SLOT, MAX_SEATS } from "../../../shared/sim/seats.ts";
+import { atDoor, IMPALE_SLOT, MAX_SEATS, seatIndexOf } from "../../../shared/sim/seats.ts";
 // A body is one skeleton and several meshes, one per body slot, so a worn piece can replace the part under it.
 // Its bones go into the packet once, and each of its meshes is one instance that names the body's first bone.
 
@@ -20,7 +20,7 @@ import { createMountMotion, mountPose, type MountMotionRole } from "../../../sha
 import { occupantPose, poseSeated, seatBody, seatOrigin, type OccupantSeat } from "../../../shared/anim/occupant.ts";
 import { toward } from "../../../shared/anim/ik.ts";
 import { seatFit } from "../../../shared/anim/seat-fit.ts";
-import { facingOf, LIE_STEPS, lyingOff, lyingStep, REACT_CREATURE_DOWN, REACT_DIRS, REACT_FALL, reactKind, stepShare } from "../../../shared/anim/reactions.ts";
+import { JACK_HAUL, JACKED_OUT, reactAge, reactFrames, seatMoveOf, facingOf, LIE_STEPS, lyingOff, lyingStep, REACT_CREATURE_DOWN, REACT_DIRS, REACT_FALL, reactKind, stepShare } from "../../../shared/anim/reactions.ts";
 import { fitSeatControls } from "../../../shared/anim/seat-controls.ts";
 import { vehicleRotation, type VehicleFrame } from "../../../shared/sim/vehicle-frame.ts";
 import { vehicleDoor } from "../../../shared/sim/vehicle-body.ts";
@@ -354,6 +354,8 @@ class Ghost {
   size = 1;
   saddled = false;
   worn = -1;
+  missingPanels = 0;
+  layer = 0;
   readonly colors = new Uint8Array(6);
   solved: Solved | null = null;
   /** Its joints in the world as it stands, worked out the first time it is drawn: its pose never changes. */
@@ -419,6 +421,7 @@ class Stride extends Gait {
   seatDrop = 0;
   seatSide = 0;
   seatAhead = 0;
+  exit?: { seat: VehicleSeatPose; word: number; end: number; generation: number };
   readonly soles = new RiderSoles();
   readonly posedGait = { phase: 0, speed: 0, domain: FOOTFALL_NONE };
   shown: Solved | null = null;
@@ -433,6 +436,9 @@ class Stride extends Gait {
   shownSize = 1;
   shownSaddled = false;
   shownWorn = -1;
+  shownMissing = 0;
+  shownLayer = 0;
+  shownTurn?: Float64Array;
   readonly shownColors = new Uint8Array(6);
   readonly grips = new RiderGrips();
   punchGuard?: PunchGuard;
@@ -530,6 +536,9 @@ export class Characters {
   fresh = 0;
   /** The camera's pitch and half the height of its view, in radians, which the scene sets for the viewer's body (eyeRoom). */
   readonly eye = { pitch: 0, half: 35 * Math.PI / 180, aspect: 16 / 9, strikeAt: -Infinity };
+  ownCamera?: Camera;
+  doorFallActor = -1;
+  private readonly seatArmRest = new Solved(HUMAN_BONES);
   /** The viewer's own origin under its eye, metres, as its body is posed. */
   private eyeDrop = 0;
   /** Which of a vehicle's `hides` bones to hide, bit by bit, for the entity with this id; null hides none. */
@@ -617,6 +626,7 @@ export class Characters {
   private readonly groundRotation = new Float64Array(4);
   private readonly wheel = new Float64Array(4);
   private readonly steer = new Float64Array(4);
+  private readonly lastExitSeat = seatScratch();
   private readonly seatState = new AnimState();
   private readonly origin = new Float64Array(3);
   private readonly opening = new Float64Array(3);
@@ -1003,16 +1013,16 @@ export class Characters {
 
   /** Fills `out` with the pose of seat `slot` (1 for a vehicle's first seat) of a vehicle at `at`, for drawing who sits in it. */
   seatPose(kind: number, slot: number, vehicle: VehicleRenderPose, at: ArrayLike<number>, yaw: number, aimYaw: number | undefined, out: VehicleSeatPose): VehicleSeatPose | undefined {
-    const def = this.creatures[kind]?.vehicle?.def, seat = def?.seats[slot - 1];
+    const def = this.creatures[kind]?.vehicle?.def, seat = def?.seats[seatIndexOf(slot)];
     if (!def || !seat) return undefined;
     out.pitch = vehicle.pitch; out.roll = vehicle.roll; out.steering = vehicle.steering; out.wheelAngle = vehicle.wheelAngle;
     out.qx = vehicle.qx; out.qy = vehicle.qy; out.qz = vehicle.qz; out.qw = vehicle.qw;
     out.rotorRpm = vehicle.rotorRpm; out.rotorPhase = vehicle.rotorPhase; out.engineCondition = vehicle.engineCondition; out.rotorCondition = vehicle.rotorCondition;
     out.engineRpm = vehicle.engineRpm; out.engineOn = vehicle.engineOn; out.hullCondition = vehicle.hullCondition; out.flooding = vehicle.flooding;
     out.groundPitch = vehicle.groundPitch; out.groundRoll = vehicle.groundRoll; out.rideOffset = vehicle.rideOffset; out.grounded = vehicle.grounded; out.doors = vehicle.doors; out.missingPanels = vehicle.missingPanels;
-    out.definition = seat; out.x = at[0]!; out.y = at[1]!; out.z = at[2]!; out.yaw = yaw; out.driver = seat.driver === true;
+    out.vehicle = def; out.definition = seat; out.x = at[0]!; out.y = at[1]!; out.z = at[2]!; out.yaw = yaw; out.driver = seat.driver === true;
     out.steer = isAircraft(def) ? 0 : vehicle.steering / def.spec.maxSteer;
-    out.skateMove = vehicle.skateMove; out.skateTrick = vehicle.skateTrick; out.crouch = vehicle.crouch; out.switched = vehicle.switched; out.role = seat.pose; out.weapons = seat.weapons; out.aimYaw = aimYaw;
+    out.skateMove = vehicle.skateMove; out.skateTrick = vehicle.skateTrick; out.crouch = vehicle.crouch; out.switched = vehicle.switched; out.role = seat.pose; out.weapons = atDoor(slot) ? false : seat.weapons; out.aimYaw = aimYaw;
     return out;
   }
 
@@ -1063,7 +1073,7 @@ export class Characters {
     const rig = c?.anim.rig;
     if (c?.vehicle) {
       // The seat's anchor in the sprung chassis frame, where the server pins its occupant (server/urban.ts pin).
-      const anchor = c.vehicle.def.seats[seatSlot - 1]?.anchor;
+      const anchor = c.vehicle.def.seats[seatIndexOf(seatSlot)]?.anchor;
       if (!anchor) return false;
       this.turn(vehicle, yaw, vehicle?.pitch ?? 0, vehicle?.roll ?? 0, this.rotation);
       quatRotate(this.rotation, 0, anchor[0], anchor[1], anchor[2], out, 0);
@@ -1455,7 +1465,7 @@ export class Characters {
     }
   }
 
-  private addCreature(p: FramePacket, kind: number, c: Creature, x: number, y: number, z: number, yaw: number, st: AnimState, tick: number, colors: Uint8Array, colorAt: number, gear: Uint16Array | null, gearAt: number, id: number, size: number, rigid: boolean, unseen: boolean, vehicle?: VehicleRenderPose): boolean {
+  private addCreature(p: FramePacket, kind: number, c: Creature, x: number, y: number, z: number, yaw: number, st: AnimState, tick: number, colors: Uint8Array, colorAt: number, gear: Uint16Array | null, gearAt: number, id: number, size: number, rigid: boolean, unseen: boolean, vehicle: VehicleRenderPose | undefined, generation: number): boolean {
     const rig = c.anim.rig;
     const down = st.react === REACT_CREATURE_DOWN;
     const fallen = down ? this.dead.humans.of(id) : undefined;
@@ -1478,12 +1488,19 @@ export class Characters {
       if (rigid && stand < 0 && !unseen) p.dropped++;
       return false;
     }
+    const drawing = c.vehicle && !c.vehicle.def.noBall && !unseen ? this.gaitOf(id) : null;
+    const fittings = !unseen && (!c.vehicle || !this.formingVehicle(id));
     let solved = standing?.solved ?? rig.solved;
     if (rigid) {
       if (c.vehicle && vehicle?.qw !== undefined) {
         this.turn(vehicle, yaw, vehicle.pitch, vehicle.roll, this.rotation);
         writeRigid(p.bones, first * BONE_FLOATS, x, y, z, yaw, size, this.rotation);
       } else writeRigid(p.bones, first * BONE_FLOATS, x, y, z, yaw, size);
+      if (drawing) {
+        const turn = drawing.shownTurn ??= new Float64Array(4);
+        if (vehicle?.qw !== undefined) turn.set(this.rotation);
+        else quatAxis(turn, 0, 0, 1, 0, yaw);
+      }
     }
     else {
       const v = c.vehicle;
@@ -1534,7 +1551,8 @@ export class Characters {
       else solved = this.creatureSolved(kind, c, id, x, y, z, yaw, st, tick, size, unseen);
       if (v) {
         this.turn(vehicle, yaw, vehicle?.pitch ?? 0, vehicle?.roll ?? 0, this.rotation);
-        orientSolved(rig.solved, this.rotation, c.oriented);
+        const oriented = drawing ? this.kept(drawing, rig.bones) : c.oriented;
+        orientSolved(rig.solved, this.rotation, oriented);
         // Wheel contact follows the support plane while the sprung body and its occupants roll, pitch and heave.
         this.turn(undefined, yaw, vehicle?.groundPitch ?? vehicle?.pitch ?? 0, vehicle?.groundRoll ?? vehicle?.roll ?? 0, this.groundRotation);
         // Without a full attitude, a wheel in the air hangs a quarter of its travel below the body.
@@ -1546,14 +1564,14 @@ export class Characters {
             // that travel, all of it where no wheel has ground. The grounded bit is the hull's contact too, and a rolled car
             // rocking on its side or roof touches and leaves the ground from tick to tick, so it does not move the wheels.
             quatRotate(this.rotation, 0, 0, -(vehicle.rideOffset ?? 0), 0, this.seatPlace, 0);
-            for (let axis = 0; axis < 3; axis++) c.oriented.pos[b * 3 + axis]! += this.seatPlace[axis]!;
+            for (let axis = 0; axis < 3; axis++) oriented.pos[b * 3 + axis]! += this.seatPlace[axis]!;
           } else if (vehicle?.grounded !== false) {
-            quatRotate(this.groundRotation, 0, rig.solved.pos[b * 3]!, rig.solved.pos[b * 3 + 1]!, rig.solved.pos[b * 3 + 2]!, c.oriented.pos, b * 3);
-            c.oriented.pos[b * 3 + 1]! -= vehicle?.rideOffset ?? 0;
-            quatMul(c.oriented.rot, b * 4, this.groundRotation, 0, rig.solved.rot, b * 4);
-          } else c.oriented.pos[b * 3 + 1]! -= droop;
+            quatRotate(this.groundRotation, 0, rig.solved.pos[b * 3]!, rig.solved.pos[b * 3 + 1]!, rig.solved.pos[b * 3 + 2]!, oriented.pos, b * 3);
+            oriented.pos[b * 3 + 1]! -= vehicle?.rideOffset ?? 0;
+            quatMul(oriented.rot, b * 4, this.groundRotation, 0, rig.solved.rot, b * 4);
+          } else oriented.pos[b * 3 + 1]! -= droop;
         }
-        writeBones(p.bones, first * BONE_FLOATS, c.oriented, rig.rest, null, x, y, z, 0, size);
+        writeBones(p.bones, first * BONE_FLOATS, oriented, rig.rest, null, x, y, z, 0, size);
         if (vehicle?.missingPanels) hidePanels(p.bones, first, v.panels, vehicle.missingPanels);
         if (!unseen && v.def.breakablePanels) this.fallingDoors.draw(p, first, v.def.breakablePanels, v.panels, v.doors,
           id, kind, this.frame, this.clock, vehicle?.missingPanels ?? 0, x, y, z);
@@ -1566,10 +1584,10 @@ export class Characters {
           if (b < 0 || (hidden & (1 << h)) === 0) continue;
           for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) p.bones[(first + b) * BONE_FLOATS + row * 4 + col]! *= 1e-4;
         }
-        if (!unseen && p.tier.contact && isWheelVehicle(v.def) && Math.hypot(x,y,z) < 16 + v.def.spec.halfLength * size) {
+        if (fittings && p.tier.contact && isWheelVehicle(v.def) && Math.hypot(x,y,z) < 16 + v.def.spec.halfLength * size) {
           this.tireContacts.consider(p, first, v.wheels, rig.rest, v.def.spec.wheelRadius * size);
         }
-        if (!unseen && v.def.movement === "rotor") {
+        if (fittings && v.def.movement === "rotor") {
           for (let r = 0; r < v.def.rotors.length; r++) {
             const b = v.rotors[r]!;
             if (b >= 0) this.rotorBlur.add(p, first + b, id * 4 + r, v.def.rotors[r]!, vehicle?.rotorRpm ?? 0, this.rotation, x, y, z, size);
@@ -1580,23 +1598,29 @@ export class Characters {
       if (!unseen) this.keepHead(c, solved, id, p.camX + x, p.camY + y, p.camZ + z, yaw, size);
     }
     const def = c.vehicle?.def;
-    if (def && !unseen && !st.dead) this.windscreens.add(p, first, def.id, id, st.hurt, vehicle?.missingPanels, rigid ? undefined : c.vehicle?.panels, this.groundWorld?.hf);
-    if (!unseen && vehicle?.lightMode && def && isWheelVehicle(def) && def.emergencyLights) {
+    if (def && fittings && !st.dead) this.windscreens.add(p, first, def.id, id, st.hurt, vehicle?.missingPanels, rigid ? undefined : c.vehicle?.panels, this.groundWorld?.hf);
+    if (fittings && vehicle?.lightMode && def && isWheelVehicle(def) && def.emergencyLights) {
       this.patrolLights.add(p, first, def.emergencyLights, vehicle.lightMode, tick, id, size);
     }
-    if (!unseen && vehicle?.thrust && def && isWheelVehicle(def) && def.nozzles) {
+    if (fittings && vehicle?.thrust && def && isWheelVehicle(def) && def.nozzles) {
       this.thrusterPlumes.add(p, first, def.nozzles, vehicle.thrust, tick, id, size);
     }
-    if (!c.vehicle) {
-      const g = this.gaitOf(id);
-      g.kind = kind; g.shown = solved; g.shownFrame = this.frame; g.shownTick = tick; g.shownRigid = rigid;
+    const layer = unseen || !this.assets.tier.lit ? 0 : this.layers.level(id, layerWanted(st), tick, this.last.has(id));
+    if (!c.vehicle || drawing) {
+      const g = drawing ?? this.gaitOf(id);
+      g.kind = kind; g.shown = drawing && !rigid ? g.solved : solved; g.shownFrame = this.frame; g.shownRigid = rigid;
+      g.shownTick = drawing ? Number.NaN : tick;
+      if (drawing) {
+        g.generation = generation;
+        g.shownMissing = vehicle?.missingPanels ?? 0;
+        g.shownLayer = layer;
+      }
       g.shownX = x + p.camX; g.shownY = y + p.camY; g.shownZ = z + p.camZ; g.shownYaw = yaw; g.shownSize = size;
       g.shownSaddled = saddled; g.shownWorn = worn;
       for (let q = 0; q < 6; q++) g.shownColors[q] = colors[colorAt + q]!;
     }
     const carrier = st.held ? this.carriedBy.get(id) : undefined;
     if (carrier !== undefined) this.inArms.push(first, rigid ? 1 : rig.bones, x, y, z, yaw, size, carrier, kind, id);
-    const layer = unseen || !this.assets.tier.lit ? 0 : this.layers.level(id, layerWanted(st), tick, this.last.has(id));
     const body = this.count;
     const lod = saddled ? this.queueCreature(c, c.saddled, c.saddledError, first, x, y, z, colors, colorAt, id, size, stand, unseen, layer, yaw) : this.queueCreature(c, c.mesh, c.error, first, x, y, z, colors, colorAt, id, size, stand, unseen, layer, yaw);
     if (worn >= 0) this.queueWorn(c, worn, lod, x, y, z, size, stand, colors, colorAt);
@@ -1719,6 +1743,22 @@ export class Characters {
     out[3] = this.glowTall[which - 1]!;
   }
 
+  formingVehicle(id: number): boolean {
+    const k = this.digitSlot(id);
+    return k >= 0 && this.digits!.amount[k]! > DIGIT_TINT;
+  }
+
+  vehicleYaw(id: number, kind: number, generation: number): number | undefined {
+    const g = this.gaits.get(id);
+    return g?.kind === kind && g.generation === generation && this.frame - g.shownFrame <= GHOST_FRAMES ? g.shownYaw : undefined;
+  }
+
+  private digitSlot(id: number): number {
+    const g = this.digits;
+    if (g && id !== 0) for (let i = 0; i < Math.min(g.count, DIGITS); i++) if (g.ids[i] === id) return i;
+    return -1;
+  }
+
   /**
    * Which of the digitizing bodies the creature queued now is, counting from 1, or 0: the one `digitNext` names, else
    * the one listed by `id`; 0 for one `unseen`. Its middle, the ball from it and the front are kept for its draw: the
@@ -1731,22 +1771,31 @@ export class Characters {
     this.digitNext = 0;
     this.digitDark = false;
     if (g === null) return 0;
-    let k = next - 1;
-    if (k < 0 && id !== 0) for (let i = 0; i < g.count && i < DIGITS; i++) if (g.ids[i] === id) k = i;
+    const k = next > 0 ? next - 1 : this.digitSlot(id);
     if (k < 0 || k >= g.count || k >= DIGITS || !(g.amount[k]! > 0)) return 0;
     this.digitDark = g.amount[k]! > DIGIT_DARK;
     if (unseen) return 0;
     const { center, half } = this.assets.manifest.meshes[mesh]!, p = this.packet!, o = k * 8;
     const co = Math.cos(yaw), s = Math.sin(yaw), amount = Math.min(g.amount[k]!, 1);
-    const mx = x + (co * center[0] + s * center[2]) * size, my = y + center[1] * size, mz = z + (co * center[2] - s * center[0]) * size;
+    let mx = x + (co * center[0] + s * center[2]) * size, my = y + center[1] * size, mz = z + (co * center[2] - s * center[0]) * size;
+    const m = p.bones, q = first * BONE_FLOATS;
+    if (c.vehicle) {
+      mx = m[q]! * center[0] + m[q + 1]! * center[1] + m[q + 2]! * center[2] + m[q + 3]!;
+      my = m[q + 4]! * center[0] + m[q + 5]! * center[1] + m[q + 6]! * center[2] + m[q + 7]!;
+      mz = m[q + 8]! * center[0] + m[q + 9]! * center[1] + m[q + 10]! * center[2] + m[q + 11]!;
+    }
     const bx = g.ball[k * 3]! - p.camX - mx, by = g.ball[k * 3 + 1]! - p.camY - my, bz = g.ball[k * 3 + 2]! - p.camZ - mz;
-    // The ball in the box's own frame, and the nearest and farthest the box lies from it.
-    const ax = Math.abs(co * bx - s * bz), ay = Math.abs(by), az = Math.abs(s * bx + co * bz);
+    let ax = Math.abs(co * bx - s * bz), ay = Math.abs(by), az = Math.abs(s * bx + co * bz);
+    if (c.vehicle) {
+      ax = Math.abs(bx * m[q]! + by * m[q + 4]! + bz * m[q + 8]!) / size;
+      ay = Math.abs(bx * m[q + 1]! + by * m[q + 5]! + bz * m[q + 9]!) / size;
+      az = Math.abs(bx * m[q + 2]! + by * m[q + 6]! + bz * m[q + 10]!) / size;
+    }
     const hx = half[0] * size, hy = half[1] * size, hz = half[2] * size;
-    const outer = Math.hypot(ax + hx, ay + hy, az + hz);
+    let outer = Math.hypot(ax + hx, ay + hy, az + hz);
     let near = Math.hypot(Math.max(ax - hx, 0), Math.max(ay - hy, 0), Math.max(az - hz, 0)), far = outer;
     // Within the box, the joints as posed, so the front spends its time on the body and not on the air about it.
-    const joints = this.jointsOf(c, first), count = c.anim.rig.bones, flesh = DIGIT_FLESH * size;
+    const joints = this.jointsOf(c, first, id), count = c.anim.rig.bones, flesh = DIGIT_FLESH * size;
     const wx = g.ball[k * 3]!, wy = g.ball[k * 3 + 1]!, wz = g.ball[k * 3 + 2]!;
     let least = Infinity, most = 0;
     for (let b = 0; b < count; b++) {
@@ -1755,7 +1804,10 @@ export class Characters {
       if (d > most) most = d;
     }
     // Half the flesh on the near side, so the mass nearest the ball is not gone before the end.
-    if (count > 0) {
+    if (c.vehicle) {
+      near = Math.min(near, least);
+      outer = far = Math.max(outer, most);
+    } else if (count > 0) {
       near = Math.max(near, Math.min(least - 0.5 * flesh, far));
       far = Math.max(near, Math.min(far, most + flesh));
     }
@@ -1773,15 +1825,22 @@ export class Characters {
   }
 
   /** The joints of the body on the bones from `first`, as written to the packet, in the world: a still copy's kept from its first frame. */
-  private jointsOf(c: Creature, first: number): Float64Array {
+  private jointsOf(c: Creature, first: number, id: number): Float64Array {
     const h = this.ghostNow, count = c.anim.rig.bones;
     if (h?.jointed && h.joints.length >= count * 3) return h.joints;
     if (h && h.joints.length < count * 3) h.joints = new Float64Array(count * 3);
     if (!h && this.digitJoints.length < count * 3) this.digitJoints = new Float64Array(count * 3);
     const out = h ? h.joints : this.digitJoints;
     const p = this.packet!, m = p.bones, rest = c.anim.rig.rest;
+    const rigid = c.vehicle && !h && this.gaits.get(id)?.shownRigid;
     for (let b = 0; b < count; b++) {
-      const o = (first + b) * BONE_FLOATS, rx = rest[b * 3]!, ry = rest[b * 3 + 1]!, rz = rest[b * 3 + 2]!;
+      let o = (first + (rigid ? 0 : b)) * BONE_FLOATS;
+      let joint = b * 3;
+      if (c.vehicle && m[o] === 0 && m[o + 1] === 0 && m[o + 2] === 0) {
+        o = first * BONE_FLOATS;
+        joint = 0;
+      }
+      const rx = rest[joint]!, ry = rest[joint + 1]!, rz = rest[joint + 2]!;
       out[b * 3] = m[o]! * rx + m[o + 1]! * ry + m[o + 2]! * rz + m[o + 3]! + p.camX;
       out[b * 3 + 1] = m[o + 4]! * rx + m[o + 5]! * ry + m[o + 6]! * rz + m[o + 7]! + p.camY;
       out[b * 3 + 2] = m[o + 8]! * rx + m[o + 9]! * ry + m[o + 10]! * rz + m[o + 11]! + p.camZ;
@@ -1841,16 +1900,22 @@ export class Characters {
    * z), whose body the snapshot soon drops. Refused, -1, where it was not drawn as that kind in the last GHOST_FRAMES
    * frames or stood more than GHOST_NEAR metres from there, or where every copy is taken. Returns the copy's slot.
    */
-  keepGhost(id: number, kind: number, x: number, y: number, z: number): number {
+  keepGhost(id: number, kind: number, x: number, y: number, z: number, generation?: number): number {
     const g = this.gaits.get(id), c = this.creatures[kind];
-    if (!g || !c || g.kind !== kind || !g.shown || g.shownRigid || this.frame - g.shownFrame > GHOST_FRAMES) return -1;
+    if (!g || !c || g.kind !== kind || !g.shown || this.frame - g.shownFrame > GHOST_FRAMES) return -1;
+    if (c.vehicle ? generation !== undefined && g.generation !== generation : g.shownRigid) return -1;
     if (Math.hypot(g.shownX - x, g.shownY - y, g.shownZ - z) > GHOST_NEAR) return -1;
     const slot = this.ghosts.findIndex((h) => !h.live);
     if (slot < 0) return -1;
     const h = this.ghosts[slot]!, bones = c.anim.rig.bones;
-    if (!h.solved || h.solved.pos.length < bones * 3) h.solved = new Solved(bones);
-    h.solved.rot.set(g.shown.rot.subarray(0, bones * 4));
-    h.solved.pos.set(g.shown.pos.subarray(0, bones * 3));
+    if (!h.solved || h.solved.pos.length !== bones * 3) h.solved = new Solved(bones);
+    if (c.vehicle && g.shownRigid) orientSolved(g.shown, g.shownTurn!, h.solved);
+    else {
+      h.solved.rot.set(g.shown.rot.subarray(0, bones * 4));
+      h.solved.pos.set(g.shown.pos.subarray(0, bones * 3));
+    }
+    h.missingPanels = c.vehicle ? g.shownMissing : 0;
+    h.layer = c.vehicle ? g.shownLayer : 0;
     h.live = true;
     h.kind = kind;
     h.x = g.shownX; h.y = g.shownY; h.z = g.shownZ; h.yaw = g.shownYaw; h.size = g.shownSize;
@@ -1885,10 +1950,11 @@ export class Characters {
     const first = this.room(p, c.anim.rig.bones, h.worn >= 0 ? 2 : 1);
     if (first < 0) return false;
     const x = h.x - p.camX, y = h.y - p.camY, z = h.z - p.camZ;
-    writeBones(p.bones, first * BONE_FLOATS, h.solved, c.anim.rig.rest, null, x, y, z, h.yaw, h.size);
+    writeBones(p.bones, first * BONE_FLOATS, h.solved, c.anim.rig.rest, null, x, y, z, c.vehicle ? 0 : h.yaw, h.size);
+    if (c.vehicle && h.missingPanels) hidePanels(p.bones, first, c.vehicle.panels, h.missingPanels);
     this.digitNext = digit;
     this.ghostNow = h;
-    const lod = h.saddled ? this.queueCreature(c, c.saddled, c.saddledError, first, x, y, z, h.colors, 0, 0, h.size, -1, false, 0, h.yaw) : this.queueCreature(c, c.mesh, c.error, first, x, y, z, h.colors, 0, 0, h.size, -1, false, 0, h.yaw);
+    const lod = h.saddled ? this.queueCreature(c, c.saddled, c.saddledError, first, x, y, z, h.colors, 0, 0, h.size, -1, false, h.layer, h.yaw) : this.queueCreature(c, c.mesh, c.error, first, x, y, z, h.colors, 0, 0, h.size, -1, false, h.layer, h.yaw);
     this.ghostNow = null;
     if (h.worn >= 0) this.queueWorn(c, h.worn, lod, x, y, z, h.size, -1, h.colors, 0);
     return true;
@@ -2317,24 +2383,40 @@ export class Characters {
    * in view, nearest on screen first, by which the tier's finestBodies let each slot draw its finest level; below 0 for a
    * body never held back from it.
    */
-  add(p: FramePacket, kind: number, x: number, y: number, z: number, yaw: number, st: AnimState, tick: number, look: Uint8Array | null, lookAt: number, colors: Uint8Array, colorAt: number, gear: Uint16Array | null, gearAt: number, id: number, own: boolean, headless: boolean, size = 1, rigid = false, unseen = false, seat: Float64Array | null = null, seatAt = 0, vehicle?: VehicleRenderPose, vehicleSeat?: VehicleSeatPose, steers = true, impaled = false, rider?: RiderFit, rank = -1): boolean {
+  add(p: FramePacket, kind: number, x: number, y: number, z: number, yaw: number, st: AnimState, tick: number, look: Uint8Array | null, lookAt: number, colors: Uint8Array, colorAt: number, gear: Uint16Array | null, gearAt: number, id: number, own: boolean, headless: boolean, size = 1, rigid = false, unseen = false, seat: Float64Array | null = null, seatAt = 0, vehicle?: VehicleRenderPose, vehicleSeat?: VehicleSeatPose, steers = true, impaled = false, rider?: RiderFit, rank = -1, generation = 0): boolean {
     const turntable = this.turntable;
     this.turntable = false;
     const creature = this.creatures[kind];
-    if (creature) return this.addCreature(p, kind, creature, x, y, z, yaw, st, tick, colors, colorAt, gear, gearAt, id, size, rigid, unseen, vehicle);
+    if (creature) return this.addCreature(p, kind, creature, x, y, z, yaw, st, tick, colors, colorAt, gear, gearAt, id, size, rigid, unseen, vehicle, generation);
     const k = this.kinds[kind];
     if (!k) return false;
-    // An enclosed passenger must retain a seated pose even under the distant-body budget.
-    if (vehicleSeat) rigid = false;
-    // A survivor knocked down lies as its ragdoll, and begins to rise from it.
+    if (headless && id === this.doorFallActor) unseen = true;
     const fallen = seat || vehicleSeat ? undefined : this.dead.humans.of(id);
+    const waiting = !fallen && !seat && !vehicleSeat && st.react === 0 ? this.dead.humans.waiting(id, tick, facingOf((yaw / TAU) * 65536)) : 0;
+    if (vehicleSeat && seatMoveOf(st.react) === JACKED_OUT) {
+      const gait = this.gaitOf(id);
+      const exit = gait.exit ??= { seat: seatScratch(), word: 0, end: 0, generation };
+      Object.assign(exit.seat, vehicleSeat);
+      exit.seat.x += p.camX; exit.seat.y += p.camY; exit.seat.z += p.camZ;
+      exit.word = st.react; exit.end = tick - reactAge(st.react, tick) + reactFrames(st.react); exit.generation = generation;
+    } else {
+      const gait = this.gaits.get(id), exit = gait?.exit;
+      if (waiting && exit && exit.generation === generation) {
+        // The checkpoint takes over at the last authored frame, even if the watcher never drew its last tick.
+        vehicleSeat = Object.assign(this.lastExitSeat, exit.seat);
+        vehicleSeat.x -= p.camX; vehicleSeat.y -= p.camY; vehicleSeat.z -= p.camZ;
+        st.react = exit.word; tick = exit.end;
+      } else {
+        if (gait && exit) gait.exit = undefined;
+        if (waiting) st.react = waiting;
+      }
+    }
+    if (vehicleSeat) rigid = false;
     // A laid fall lying is drawn as its ragdoll on every bone; on one, in the lying pose all share, the way its ragdoll lies.
     if (fallen?.down && fallen.drawn) {
       x = fallen.drawn[0]! - p.camX; y = fallen.drawn[1]! - p.camY; z = fallen.drawn[2]! - p.camZ;
     }
     const onOne = fallen?.down && rigid ? fallen : null;
-    // Known to be down before its fall's checkpoint has come: it topples meanwhile rather than stand.
-    if (!fallen && !seat && !vehicleSeat && st.react === 0) st.react = this.dead.humans.waiting(id, tick, facingOf((yaw / TAU) * 65536));
     // A body toppled or getting up lies against the facing it had then (shared/anim/reactions.ts).
     st.facing = yaw / TAU;
     // Its hold is posed as its item says, which the server's hit test is given too (shared/anim/wield.ts).
@@ -2429,6 +2511,13 @@ export class Characters {
       } else if (vehicleSeat) {
         vehicleRotation(vehicleSeat, this.rotation);
         seatOrigin(solved, vehicleSeat, g.seatDrop, this.rotation, this.origin, set.rest, g.seatSide, g.seatAhead);
+        if (own && headless && this.ownCamera && vehicleSeat.definition && seatMoveOf(st.react)) {
+          if (scales) solve(HUMAN, REST_POSE, this.seatArmRest, set.rest, scales);
+          const side = vehicleSeat.definition.entry[0] >= 0 ? 1 : -1;
+          const door = vehicleSeat.vehicle?.doors[vehicleSeat.definition.door ?? -1];
+          if (door && ownSeatArms(this.pose, st.react, tick, side, door.openTicks, this.ownCamera, this.rotation, this.origin, scales ? this.seatArmRest.pos : set.rest, door.open))
+            solve(HUMAN, this.pose, solved, set.rest, scales);
+        }
         orientSolved(solved, this.rotation, this.mounted);
         x = this.origin[0]!; y = this.origin[1]!; z = this.origin[2]!; yaw = 0;
         writeBones(p.bones, first * BONE_FLOATS, this.mounted, set.rest, scales, x, y, z, 0);
@@ -2588,7 +2677,7 @@ export class Characters {
       if (wings.right >= 0) this.queuePart(wings.right, tint, tintAt, B_PROP_R, unseen);
       if (wings.left >= 0) this.queuePart(wings.left, tint, tintAt, B_PROP_L, unseen);
     }
-    const inHand = gear && !wings && !impaled && vehicleSeat?.weapons !== false ? this.held[gear[gearAt + GEAR_HELD]!] : null;
+    const inHand = gear && !wings && !impaled && vehicleSeat?.weapons !== false && seatMoveOf(st.react) !== JACK_HAUL ? this.held[gear[gearAt + GEAR_HELD]!] : null;
     // A soul ball is out of the hand from its release to its catch where a show draws it (client/core/soul-show.ts).
     const ball = inHand !== null && this.reg.holdPose[inHand.item] === POSE_BALL;
     if (inHand && !(ball && castAway(st, tick) && this.ballFlown?.(id) === true)) this.queuePart(inHand.mesh, tint, tintAt, inHand.bone, unseen);

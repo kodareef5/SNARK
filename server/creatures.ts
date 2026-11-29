@@ -1,7 +1,7 @@
 import type { BodyBlocking } from "./blocking.ts";
 import { bodyFields, type Fields } from "../shared/sim/fields.ts";
 import { LANE_ROW, type Lane } from "./lane.ts";
-import { IMPALE_SLOT } from "../shared/sim/seats.ts";
+import { atDoor, IMPALE_SLOT } from "../shared/sim/seats.ts";
 import { creatureHold, stepCreature } from "../shared/sim/creature-actions.ts";
 import type { CreatureCombatFacet } from "../shared/content/defs.ts";
 // Spawns creatures, wakes and sleeps them, and steps the awake ones. A chunk is awake while a player is within wakeRadius chunks of it.
@@ -362,7 +362,7 @@ export class Creatures {
       // A vehicle's wheels move it (server/urban.ts), and nothing breathes in it.
       if (world.reg.vehicle[ents.kind[e]!] || (ents.mflags[e]! & MF_DOWN) !== 0) continue;
       // A driven creature is stepped with its session's body, and breathes as it goes. A held one moves with whoever holds it.
-      if (ents.driven[e] !== 0 || (ents.flags[e]! & F_HELD) !== 0 || ents.seatSlot[e] === IMPALE_SLOT) {
+      if (ents.driven[e] !== 0 || (ents.flags[e]! & F_HELD) !== 0 || ents.seatSlot[e] === IMPALE_SLOT || atDoor(ents.seatSlot[e]!)) {
         this.tactics.delete(e);
         if (ents.driven[e] !== 0) this.breathe(e, world.reg.tamedMove[ents.kind[e]!]!);
         continue;

@@ -35,19 +35,58 @@ const frame = (h: Harness, e: number) => {
 };
 const trailerOf = (h: Harness, rack: number) => h.host.records.entOf.get(h.host.airSupport.racks.get(rack)!.pid) ?? -1;
 
-test("a trailer delivery lands on the fifth wheel and couples", () => {
+function joinFreightTribe(h: Harness, pilot: number) {
+  const s = h.join("Lee"); h.run(400);
+  const leader = h.host.records.byPid.get(h.client(s)!.pid)!, driver = h.host.records.byPid.get(pilot)!;
+  expect(h.host.tribes.create(leader, "Larks")).toBe("");
+  expect(h.host.tribes.invite(leader, driver, true)).toBe("");
+  expect(h.host.tribes.accept(driver)).toBe("");
+  return leader;
+}
+
+test("a rack delivered after a tribe join couples on the new tribe's fifth wheel", () => {
   const h = yard();
   try {
-    const { c, e } = board(h), service = h.host.airSupport;
+    const { c, e, s } = board(h), service = h.host.airSupport, a = h.world.ents;
+    const semi = h.reg.vehicle[a.kind[e]!] as WheelVehicleDefinition;
     expect(service.call(c, null)).toBe(RESULT_OK);
+    const leader = joinFreightTribe(h, c.pid);
     for (let i = 0; i < 900 && !service.racks.size; i++) h.run(100);
     const rack = [...service.racks.values()][0]!;
     expect(rack.slots).toBe(63);
     const trailer = trailerOf(h, rack.id);
     expect(h.host.hitches.trailerOf(e)).toBe(trailer);
-    const semi = h.reg.vehicle[h.world.ents.kind[e]!] as WheelVehicleDefinition;
-    const want = hitchedPose(frame(h, e), semi.spec.fifthWheel!);
-    expect(Math.hypot(h.world.ents.x[trailer]! - want.x, h.world.ents.z[trailer]! - want.z)).toBeLessThan(.1);
+    const target = hitchedPose(frame(h, e), semi.spec.fifthWheel!);
+    expect(Math.hypot(a.x[trailer]! - target.x, a.z[trailer]! - target.z)).toBeLessThan(.1);
+    expect([rack.team, h.host.records.byPid.get(rack.pid)!.team]).toEqual([leader.team, leader.team]);
+    h.host.urban.dismount(c); h.run(1000);
+    expect(c.drive).toBe(-1);
+    a.setPosition(c.ent, a.x[trailer]! + 4, a.y[trailer]!, a.z[trailer]!);
+    let code = -1;
+    s.onResult = (_, result) => { code = result; };
+    s.airCommand(AIR_ACTION.panels, rack.id, 0); h.run(200);
+    expect(code).toBe(RESULT_OK);
+  } finally { h.host.shutdown(); }
+});
+
+test("a tribe kick revokes a rack's payload before the next seat reconciliation", () => {
+  const h = yard();
+  try {
+    expect(h.host.setSetting("serverPVE", "True")).toBe("");
+    const { c, e, s } = board(h), a = h.world.ents, service = h.host.airSupport;
+    const leader = joinFreightTribe(h, c.pid);
+    const semi = h.reg.vehicle[a.kind[e]!] as WheelVehicleDefinition;
+    const at = hitchedPose(frame(h, e), semi.spec.fifthWheel!);
+    const trailer = h.host.spawnVehicle("core:air_trailer", at.x, at.z, leader.team, 0, { y: at.y });
+    const pid = a.pid[trailer]!;
+    expect(h.host.hitches.couple(a.pid[e]!, pid)).toBe(true);
+    service.racks.set(1, { id: 1, pid, owner: c.pid, team: leader.team, open: 1, opening: true, slots: 63, selected: 0 });
+    s.airCommand(AIR_ACTION.launch, 1, 0); h.run(250);
+    expect(service.flights.active(c)).toBe(true);
+    expect(h.host.tribes.kick(leader, h.host.records.byPid.get(c.pid)!.name)).toBe("");
+    expect(c.drive).toBe(e);
+    expect(service.flights.trigger(c)).toBe(RESULT_DENIED);
+    expect(service.flights.active(c)).toBe(true);
   } finally { h.host.shutdown(); }
 });
 

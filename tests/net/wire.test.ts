@@ -6,8 +6,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { builtWire, serverWire, sourceWire, wireFiles } from "../../server/wire.ts";
-import { BitWriter } from "../../shared/net/codec.ts";
-import { PROTOCOL_VERSION, REJECT_VERSION, S_REJECT, stampWire, writeHello } from "../../shared/net/protocol.ts";
+import { BitReader, BitWriter } from "../../shared/net/codec.ts";
+import { EntityView, readViewDelta } from "../../shared/net/view.ts";
+import { NO_CLIPS } from "../../shared/anim/clip.ts";
+import { ANIM_ACTION_BITS } from "../../shared/anim/pose.ts";
+import { PROTOCOL_VERSION, REJECT_VERSION, S_REJECT, readBody, stampWire, writeBody, writeHello } from "../../shared/net/protocol.ts";
+import { JACK_WIND, packSeatMove } from "../../shared/anim/reactions.ts";
+import { Body } from "../../shared/sim/character.ts";
+import { DOOR_SLOT } from "../../shared/sim/seats.ts";
 import { CH_RELIABLE } from "../../shared/net/transport.ts";
 import { wireOf } from "../../shared/net/wire.ts";
 import { Harness, testKey } from "../fixtures/net.ts";
@@ -17,6 +23,37 @@ const names = wireFiles(root);
 const read = (name: string): string => readFileSync(join(root, name), "utf8");
 const dir = mkdtempSync(join(tmpdir(), "snark-wire-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+for (const bad of ["unknown seat move", "door on a survivor", "two reactions"] as const) {
+  test(`a view update rejects ${bad}`, () => {
+    const base = new EntityView(), w = new BitWriter(64);
+    base.push(0, 1, 1, 0, 0, 0, 0, 1, 0);
+    w.varint(1); w.varint(0);
+    if (bad === "door on a survivor") { w.varint(4); w.u8(255); }
+    else {
+      w.varint(8); w.bits(bad === "unknown seat move" ? 7 : JACK_WIND, 3);
+      w.bool(true); w.bits(0, 2); w.bits(15, 6); w.bool(false);
+      w.bits(0, 2); w.bits(0, 5); w.bool(bad === "two reactions");
+      if (bad === "two reactions") {
+        w.bits(0, ANIM_ACTION_BITS); w.bool(false); w.bool(false); w.bool(true); w.u32(1);
+      }
+      w.bool(false);
+    }
+    expect(readViewDelta(new BitReader(w.bytes()), base, new EntityView())).toBe(false);
+  });
+}
+
+test("the owner's snapshot carries the door slot and the full pull word", () => {
+  const body = new Body(), seen = new Body(), writer = new BitWriter(512);
+  body.seat = 51; body.seatGen = 3456; body.seatSlot = DOOR_SLOT + 3;
+  body.react = packSeatMove(JACK_WIND, 252, 30, .75, -.5); body.reactTicks = 30;
+  writeBody(writer, body);
+  const reader = new BitReader(writer.bytes());
+  readBody(reader, seen);
+  expect(reader.overflow || writer.overflow).toBe(false);
+  expect([seen.seat, seen.seatGen, seen.seatSlot, seen.react, seen.reactTicks])
+    .toEqual([51, 3456, DOOR_SLOT + 3, body.react, 30]);
+});
 
 test("the wire version changes with any source that lays out the wire", () => {
   const own = wireOf(names, read);
@@ -70,7 +107,7 @@ test("a page built from other source is refused as another version", () => {
   // As a server started from this source is stamped (server/main.ts).
   stampWire(own);
   try {
-    const h = new Harness();
+    const h = new Harness({}, 1, 60, { clips: NO_CLIPS, rigs: [] });
     const end = h.net.connect();
     const said: number[][] = [];
     end.onMessage = (_ch, data) => said.push([...data]);

@@ -4,6 +4,7 @@
 import type { Registry } from "../shared/content/registry.ts";
 import { blendDoors } from "../shared/sim/vehicle-panels.ts";
 import { ANIM_STRIDE_MASK, AnimState, bodySeed, fallFrameChanged } from "../shared/anim/pose.ts";
+import { seatMoveOf } from "../shared/anim/reactions.ts";
 import { HUMAN } from "../shared/anim/human.ts";
 import type { ServerWorld } from "./world.ts";
 import { F_ALIVE, GEAR_WORN, wider, type EntityStore } from "../shared/sim/entities.ts";
@@ -78,16 +79,17 @@ export class Past {
     return this.seat === other.seat && this.seatGen === other.seatGen && this.seatSlot === other.seatSlot && this.saddle === other.saddle && this.hostEpoch === other.hostEpoch;
   }
 
-  /** Feet and hips switch at the recorded tick. Seat attachments switch at the nearer sample. */
+  /** A fall or a door move changes frame at its recorded tick. */
   blend(other: Past, k: number, survivor = false): void {
-    if (fallFrameChanged(survivor, this.cue, this.react, other.cue, other.react)) k = k < 1 ? 0 : 1;
+    const doorChange = this.react !== other.react && !!(seatMoveOf(this.react) || seatMoveOf(other.react));
+    if (fallFrameChanged(survivor, this.cue, this.react, other.cue, other.react) || (doorChange && !this.sameSeat(other))) k = k < 1 ? 0 : 1;
     else if (!this.sameSeat(other)) k = k < 0.5 ? 0 : 1;
     this.x += (other.x - this.x) * k; this.y += (other.y - this.y) * k; this.z += (other.z - this.z) * k;
     this.blendVehicle(other, k);
     this.blendSeat(other, k);
     const turn = ((other.yaw - this.yaw + 32768) & 0xffff) - 32768;
     this.yaw = (this.yaw + Math.round(turn * k)) & 0xffff;
-    if (k >= 0.5) { this.anim = other.anim; this.cue = other.cue; this.react = other.react; this.stride = other.stride; }
+    if (k >= (doorChange ? 1 : .5)) { this.anim = other.anim; this.cue = other.cue; this.react = other.react; this.stride = other.stride; }
   }
 
   vehicleFrom(ents: EntityStore, e: number): void {
@@ -120,6 +122,7 @@ export class History {
   private entOf: Int32Array;
   rows = 0;
   private capacity: number;
+  private readonly appearedAt = new Map<number, number>();
   private readonly tickOf = new Uint32Array(HISTORY_TICKS);
   // Each column holds HISTORY_TICKS values per row, row-major, so one entity's past is contiguous.
   private x: Float32Array;
@@ -210,6 +213,13 @@ export class History {
     if (this.ents.react[e] !== 0) this.reacts.set(e, new Uint32Array(HISTORY_TICKS).fill(this.ents.react[e]!));
   }
 
+  /** A released body can sleep before the rewind window ends, taking its ordinary history row with it. */
+  appeared(e: number, tick: number): void {
+    this.appearedAt.set(this.ents.handleOf(e), tick);
+    const row = this.rowOf[e]!;
+    if (row >= 0 && this.has(tick)) this.write(row * HISTORY_TICKS + (tick & MASK), e);
+  }
+
   /** Call when a body's cues (EntityStore.cue) change. */
   cued(e: number): void {
     if (this.rowOf[e]! >= 0 && !this.cues.has(e)) this.cues.set(e, new Uint32Array(HISTORY_TICKS));
@@ -296,6 +306,10 @@ export class History {
     const flags = this.ents.flags;
     const slot = tick & MASK;
     this.tickOf[slot] = tick;
+    if (this.appearedAt.size) for (const [handle, born] of this.appearedAt) {
+      if (born > tick - HISTORY_TICKS) break;
+      this.appearedAt.delete(handle);
+    }
     this.travel[slot] = this.currentDistance();
     this.travelled.fill(0, 0, this.rows);
     this.currentTravel = 0;
@@ -389,7 +403,7 @@ export class History {
 
   /** False if the tick is no longer remembered, or if slot `e` held a different entity then or holds none now. */
   at(tick: number, e: number, out: Past): boolean {
-    if (!this.has(tick)) return false;
+    if (!this.has(tick) || (this.appearedAt.size && tick < (this.appearedAt.get(this.ents.handleOf(e)) ?? 0))) return false;
     const ents = this.ents;
     const r = this.rowOf[e]!;
     if (r < 0) {

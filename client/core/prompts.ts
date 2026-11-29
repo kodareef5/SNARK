@@ -5,6 +5,7 @@
 import { holdIsVehicle, holdWord } from "../../shared/sim/loot.ts";
 import { CMD_STRUCT, RESULT_OK, RESULT_SEARCHED } from "../../shared/net/protocol.ts";
 import { CUE_DEAD, CUE_HELD, CUE_OUT } from "../../shared/anim/pose.ts";
+import { JACK_FREE, JACK_HELD, JACK_WIND, seatMoveOf } from "../../shared/anim/reactions.ts";
 import { isMoored } from "../../content/vehicles/mooring.ts";
 import { FORM_BREACH_A, FORM_OPEN } from "../../shared/content/breaks.ts";
 import type { Registry } from "../../shared/content/registry.ts";
@@ -181,8 +182,10 @@ export class Prompts implements FramePart {
     const menu = f.ui.screen<StructMenu>("structure");
     menu.tick(nowMs);
     this.seatNotice.tick(nowMs);
+    const move = seatMoveOf(session.survivorReact);
+    const pulling = move === JACK_WIND || move === JACK_HELD;
     // With a piece in hand what is built is still aimed at, so it is used, mended and taken down as with an empty hand.
-    const built = alive && !v.active && session.driving < 0 ? this.builtAt(f, world, eyeNow) : ((this.aimed = this.terminalAimed = this.searchAimed = -1), "");
+    const built = alive && !pulling && !v.active && session.driving < 0 ? this.builtAt(f, world, eyeNow) : ((this.aimed = this.terminalAimed = this.searchAimed = -1), "");
     this.search(f);
     if (this.aimed >= 0 && this.useDownAt >= 0 && nowMs - this.useDownAt >= STRUCT_HOLD_MS && !menu.open && f.ui.wantsPointerLock) {
       menu.begin(this.aimed);
@@ -203,6 +206,13 @@ export class Prompts implements FramePart {
       emotes.targetName = r.name[i]!;
     }
     if (emotes.open || f.ui.screen<FieldDock>("dock").page === "gestures") characters.wantEmotes();
+    if (alive && pulling) {
+      this.ridden = null;
+      if (move === JACK_HELD) f.prompt = "Being pulled out: drive off";
+      else if (f.ui.touch) f.prompt = "Pulling the driver out\nE  let go";
+      else f.prompt = `Pulling the driver out   ${f.ui.inputDevice === 1 ? "Y" : "E"}  let go`;
+      return;
+    }
     f.prompt = !alive ? "" : v.active ? v.notice : b?.active ? menu.notice || (b.notice !== "" && built !== "" ? `${b.notice}\n${built}` : b.notice || built) : menu.notice || this.seatNotice.notice || emotes.notice || this.handPrompt(f, world, eyeNow) || whom || built || this.gliderPrompt(f);
   }
 
@@ -382,10 +392,7 @@ export class Prompts implements FramePart {
     return ball && use ? `${ball}    ${use}` : ball || use;
   }
 
-  /**
-   * With a soul ball in hand, what a click would do (server/balls.ts): a full one looses the tame it holds, an empty one
-   * keeps the tribe's creature looked at within KEEP_REACH. "" with anything else in hand, or nothing a click would keep.
-   */
+  /** An empty ball offers to keep a creature or vehicle of the tribe within reach. */
   private ballPrompt(f: AppFrame, world: CollisionWorld, eye: number): string {
     const s = f.session, r = f.remote, reg = f.reg;
     const inv = s.inventory;
@@ -410,11 +417,12 @@ export class Prompts implements FramePart {
         hit = i;
       }
     }
-    // Only a creature of the tribe's: not a thing lying there, a vehicle, a survivor, or another tribe's.
-    if (hit < 0 || (r.flags[hit]! & VIEW_FLAG_PROP) !== 0 || reg.vehicle[r.kind[hit]!] || r.kind[hit] === s.ownKind || reg.defs[r.kind[hit]!]?.type !== "species") return "";
+    if (hit < 0 || (r.flags[hit]! & VIEW_FLAG_PROP) !== 0 || r.kind[hit] === s.ownKind) return "";
+    const kind = r.kind[hit]!, vehicle = reg.vehicle[kind];
+    if (vehicle?.noBall || reg.defs[kind]?.type !== "species") return "";
     if (s.tribe.team === 0 || r.team[hit] !== s.tribe.team) return "";
-    const name = r.name[hit] || `the ${speciesOf(reg, r.kind[hit]!)}`;
-    return (r.cue[hit]! & CUE_OUT) !== 0 ? `${name} must be awake to go into a soul ball` : `click  keep ${name}`;
+    const name = r.name[hit] || `the ${speciesOf(reg, kind).replace(/_/g, " ")}`;
+    return !vehicle && (r.cue[hit]! & CUE_OUT) !== 0 ? `${name} must be awake to go into a soul ball` : `click  keep ${name}`;
   }
 
   /** Labels what the use button would act on, with the same ray the server casts. The server's answer is the one that counts. */
@@ -424,6 +432,8 @@ export class Prompts implements FramePart {
     const oy = s.own.y + eye;
     const oz = s.own.z;
     this.ridden = null;
+    const move = seatMoveOf(s.survivorReact);
+    if (move && move !== JACK_FREE) return "";
     if (s.own.seat > 0 && s.own.seatSlot === IMPALE_SLOT) return "Impaled: held by a Stegosaurus";
     if (s.driving >= 0) {
       const combat = reg.combat[s.bodyKind];
@@ -461,7 +471,7 @@ export class Prompts implements FramePart {
       if (reg.vehicle[r.kind[hit]!] && ((r.flags[hit]! & VIEW_FLAG_PROP) !== 0 || (r.cue[hit]! & CUE_DEAD) !== 0)) return "wreck";
       if (reg.vehicle[r.kind[hit]!]) {
         this.ridden = riddenOf(reg, r.kind[hit]!, false);
-        return vehiclePrompt(reg, r, hit, ox, s.own.y, oz, world.hf.waterAt(ox, oz), s.own.mode === MODE_SWIM);
+        return vehiclePrompt(reg, r, hit, ox, s.own.y, oz, world.hf.waterAt(ox, oz), s.own.mode === MODE_SWIM, s.pve ? 0 : s.tribe.team);
       }
       // A saddled creature of the tribe, grown and awake, is ridden: its steering seat if it is free, else a passenger's.
       const seats = reg.saddleSeats[r.gear[hit * GEAR_COUNT + GEAR_WORN]!];

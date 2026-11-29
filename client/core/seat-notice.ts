@@ -3,7 +3,7 @@
 // was made seated, or at a vehicle or a creature, and is worded here under the crosshair; else the structure menu words
 // it, as about the built piece the press was at (planning/workstreams/vehicle-boarding.md).
 
-import { RESULT_BUSY, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, RESULT_TOO_HIGH, RESULT_WAIT } from "../../shared/net/protocol.ts";
+import { RESULT_BUSY, RESULT_COOLDOWN, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, RESULT_TOO_HIGH, RESULT_WAIT } from "../../shared/net/protocol.ts";
 
 /** What a seat is on: a vehicle by how it moves, or a creature. */
 export type Ridden = "wheeled" | "rotor" | "boat" | "creature";
@@ -15,6 +15,7 @@ export function seatWords(code: number, ridden: Ridden): string {
   if (code === RESULT_TOO_HIGH) return "Too high to climb aboard here";
   if (code === RESULT_NOT_YOURS) return "That is not your tribe's";
   if (code === RESULT_OBSTRUCTED) return "Something is in the way";
+  if (code === RESULT_COOLDOWN) return "Wait before pulling another driver out";
   if (code === RESULT_BUSY) return "Someone else is taking that seat";
   if (code === RESULT_SHORT) return "It has no saddle";
   return "You cannot do that now";

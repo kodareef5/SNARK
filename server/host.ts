@@ -16,7 +16,7 @@ import { CreatureContacts } from "./creature-combat.ts";
 // Assembles a running world: map, records, persistence and the game loop. server/main.ts and the tests both use it.
 
 import { withContent, type Registry } from "../shared/content/registry.ts";
-import { CHOOSE_ARRIVED, CHOOSE_DIED, SESSION_DEAD, CMD_CARRY, CMD_CHAT, CMD_EMOTE, CMD_CLOSE, CMD_FAR, CMD_FEED, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, CMD_STRUCT, CMD_TAKE, CMD_TEXT, CMD_THROW, CMD_TRAVEL, CMD_VEHICLE, MAX_CHAT_BYTES, MAX_TEXT_BYTES, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_OK, TEXT_CONSOLE, TEXT_MOTD, TEXT_NOTICE, REJECT_DENIED, REJECT_KICKED, RESTART_MOST, RESTART_OFF } from "../shared/net/protocol.ts";
+import { CHOOSE_ARRIVED, CHOOSE_DIED, SESSION_DEAD, CMD_CARRY, CMD_CHAT, CMD_EMOTE, CMD_CLOSE, CMD_FAR, CMD_FEED, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, CMD_STRUCT, CMD_TAKE, CMD_TEXT, CMD_THROW, CMD_TRAVEL, CMD_VEHICLE, MAX_CHAT_BYTES, MAX_TEXT_BYTES, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, TEXT_CONSOLE, TEXT_MOTD, TEXT_NOTICE, REJECT_DENIED, REJECT_KICKED, RESTART_MOST, RESTART_OFF } from "../shared/net/protocol.ts";
 import { Rng } from "../shared/rng.ts";
 import { Genome } from "../shared/sim/genome.ts";
 import { Build } from "./build.ts";
@@ -46,14 +46,10 @@ import { Taming } from "./taming.ts";
 import { TameLimits } from "./tame-limits.ts";
 import { Riding } from "./riding.ts";
 import { Urban } from "./urban.ts";
+import { VehicleClaims } from "./vehicle-claims.ts";
 import { foundVehicle, vehiclePlaceFree, VehicleService, VEHICLE_ORIGIN, type VehicleStart } from "./vehicle-service.ts";
-import { vehicleRotation } from "../shared/sim/vehicle-frame.ts";
-import { carShapes } from "../shared/world/vehicle-shapes.ts";
-import { StaticVehicleSolids } from "../shared/world/vehicle-solid.ts";
 import { isAircraft, isBoatVehicle, isJetVehicle, isSkateboard, isRotorVehicle, isWheelVehicle } from "../shared/sim/vehicle.ts";
-import { jetRestY } from "../shared/world/jet.ts";
-import { boatRestY } from "../shared/sim/boat.ts";
-import { groundUnder } from "../shared/world/collide.ts";
+import { vehicleRestFrame, vehicleRestY, type VehicleRestFrame } from "./vehicle-ball-place.ts";
 import { VehicleContacts } from "./vehicle-contacts.ts";
 import { Entangle } from "./entangle.ts";
 import { Breeding } from "./breeding.ts";
@@ -122,7 +118,7 @@ import { COMMAND_FAMILIES } from "./commands/families.ts";
 import { addOwnCommands, addOwnState, syncOwn, type OwnContext } from "./own.ts";
 import { Persistence, type LoadReport } from "./persist/persistence.ts";
 import { Loose } from "./loose.ts";
-import { Falls } from "./falls.ts";
+import { Falls, type FallStart } from "./falls.ts";
 import { Projectiles } from "./projectiles.ts";
 import { Clouds } from "./clouds.ts";
 import type { ModuleDef } from "./api/module.ts";
@@ -175,11 +171,12 @@ import { BaseRooms } from "./base-rooms.ts";
 import { SightFeed } from "./sight-feed.ts";
 import type { ClipSet } from "../shared/anim/clip.ts";
 import { defaultLook } from "../shared/anim/look.ts";
-import { F_ALIVE, GEAR_COUNT, GEAR_HELD, GEAR_WORN, WORN_FIELDS, WORN_LENGTH } from "../shared/sim/entities.ts";
+import { F_ALIVE, F_GROUNDED, GEAR_COUNT, GEAR_HELD, GEAR_WORN, WORN_FIELDS, WORN_LENGTH } from "../shared/sim/entities.ts";
 import { ARMOR_SLOTS, FLAG_ON, WARDROBE_SLOTS } from "../shared/sim/items.ts";
 import { hairRate } from "../shared/people/hair.ts";
 import { Relook } from "./people/look.ts";
 import { CUE_HELD, CUE_OUT, CUE_TORPOR, HumanAnim } from "../shared/anim/pose.ts";
+import { isDoorRecoil } from "../shared/anim/reactions.ts";
 import { REACT_RULES, TIER_FALL } from "../shared/sim/react.ts";
 import { Reactions, SHOVE_MOST } from "./reactions.ts";
 import { bodyMass } from "../shared/sim/body-mass.ts";
@@ -329,6 +326,7 @@ export interface Host {
   readonly taming: Taming;
   readonly riding: Riding;
   readonly urban: Urban;
+  readonly claims: VehicleClaims;
   /** The city's background people (server/cast): always there, idle while CastEnabled is off. */
   readonly cast: CastHost;
   /** Small choices for movers (server/decide): every point off unless DecidePolicy names it. */
@@ -721,15 +719,27 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (e >= 0 && persistence) persistence.attach(records.byPid.get(world.ents.pid[e]!)!, e);
     return e;
   };
-  const parkingSolids = new StaticVehicleSolids(world);
+  const restVehicle = (e: number, frame: VehicleRestFrame): void => {
+    const ents = world.ents, v = ents.vrow[e]!, def = reg.vehicle[ents.kind[e]!]!;
+    const { x, y, z, yaw } = frame;
+    ents.yaw[e] = Math.round(yaw / (2 * Math.PI) * 65536) & 65535;
+    ents.vx[e] = ents.vy[e] = ents.vz[e] = 0;
+    ents.vehicleYawRate[v] = ents.vehiclePitchRate[v] = ents.vehicleRollRate[v] = 0;
+    ents.steering[v] = 0;
+    ents.vehicleGroundPitch[v] = ents.vehicleGroundRoll[v] = ents.vehicleRideOffset[v] = ents.vehicleRideVelocity[v] = 0;
+    ents.vehicleEngineOn[v] = ents.vehicleCollective[v] = ents.vehicleRotorRpm[v] = ents.vehicleShiftTime[v] = 0;
+    ents.vehicleRpm[v] = isWheelVehicle(def) ? def.spec.drivetrain?.idleRpm ?? 0 : 0;
+    ents.vehicleGear[v] = isJetVehicle(def) ? 1 : 0;
+    ents.flags[e] = isBoatVehicle(def) ? ents.flags[e]! & ~F_GROUNDED : ents.flags[e]! | F_GROUNDED;
+    ents.vehicleYaw[v] = yaw; ents.vehiclePitch[v] = frame.pitch; ents.vehicleRoll[v] = frame.roll;
+    ents.vehicleQx[v] = frame.qx; ents.vehicleQy[v] = frame.qy; ents.vehicleQz[v] = frame.qz; ents.vehicleQw[v] = frame.qw;
+    if (ents.y[e] !== y) ents.setPosition(e, x, y, z);
+  };
   const parkVehicle = (id: string, x: number, z: number, ownerTeam: number, yaw: number, why: string, start: VehicleStart = {}): number => {
     const kind = reg.index.get(id);
     if (kind === undefined || !reg.vehicle[kind] || !Number.isSafeInteger(ownerTeam) || ownerTeam < 0 || !Number.isFinite(yaw)) return -1;
     const def = reg.vehicle[kind]!;
-    // A jet stands where its three wheels find the ground.
-    const y = start.y ?? (isBoatVehicle(def) ? boatRestY(def.spec, world.hf.waterAt(x, z))
-      : isJetVehicle(def) ? jetRestY(world, x, z, yaw, groundUnder(world.hf, x, z, def.spec.halfWidth) + 2, 8, def)
-      : groundUnder(world.hf, x, z, def.spec.halfWidth));
+    const y = start.y ?? vehicleRestY(world, def, x, z, yaw);
     if (!Number.isFinite(y) || [start.hull, start.engine, start.rotor, start.fuel].some(n => n !== undefined && (!Number.isFinite(n) || n < 0 || n > 1))) return -1;
     if (start.airborne && isRotorVehicle(def)) { if (!helicopterAirspace(world, x, y, z, yaw, def)) return -1; }
     else if ((isAircraft(def) || isBoatVehicle(def)) && !vehiclePlaceFree(world, x, y, z, yaw, def)) return -1;
@@ -742,35 +752,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     // Registered once turned, so the parked state it saves at once has its yaw.
     urban.register(e);
     const ents = world.ents, v = ents.vrow[e]!;
-    ents.vehicleYaw[v] = Math.fround(yaw);
-    ents.vehicleQy[v] = Math.fround(Math.sin(yaw / 2)); ents.vehicleQw[v] = Math.fround(Math.cos(yaw / 2));
-    if (isWheelVehicle(def) && start.y === undefined) {
-      // Fit the ground under the authored axles. The chassis origin can be off-centre between them.
-      const sn = Math.sin(yaw), cs = Math.cos(yaw);
-      const height = (side: number, along: number) => world.hf.heightAt(x + cs * side + sn * along, z - sn * side + cs * along);
-      const spec = def.spec, axles = spec.axles ?? [{ z: spec.wheelbase / 2, track: spec.track }, { z: -spec.wheelbase / 2, track: spec.track }];
-      const tyres = axles.map(a => ({ ...a, left: height(-a.track / 2, a.z), right: height(a.track / 2, a.z) }));
-      const front = tyres[0]!, rear = tyres.at(-1)!;
-      const along = (front.left + front.right - rear.left - rear.right) / (2 * (front.z - rear.z));
-      const cross = tyres.reduce((sum, a) => sum + (a.right - a.left) / a.track, 0) / tyres.length;
-      const placedY = (front.left + front.right) / 2 - front.z * along;
-      const normal = 1 / Math.hypot(cross, along, 1), travel = spec.suspensionTravel ?? .18;
-      const onPlane = tyres.every(a => {
-        const centre = placedY + a.z * along, rise = cross * a.track / 2;
-        return Math.max(Math.abs(a.left - centre + rise), Math.abs(a.right - centre - rise)) * 4 < travel;
-      });
-      if (normal < 1 && normal >= spec.minGroundNormal && onPlane && Math.abs(placedY - y) < travel) {
-        const roll = Math.atan(cross), pitch = Math.asin(along * normal);
-        const q = new Float64Array(4);
-        vehicleRotation({ x, y, z, yaw, pitch, roll }, q);
-        const frame = { x, y: placedY, z, qx: q[0]!, qy: q[1]!, qz: q[2]!, qw: q[3]! };
-        if (!parkingSolids.blocked(frame, frame, carShapes(def.spec), undefined, false, 0)) {
-          ents.vehicleQx[v] = frame.qx; ents.vehicleQy[v] = frame.qy; ents.vehicleQz[v] = frame.qz; ents.vehicleQw[v] = frame.qw;
-          ents.vehiclePitch[v] = pitch; ents.vehicleRoll[v] = roll;
-          ents.setPosition(e, x, placedY, z);
-        }
-      }
-    }
+    restVehicle(e, vehicleRestFrame(world, def, ents.x[e]!, ents.y[e]!, ents.z[e]!, yaw, start.y === undefined));
     ents.fuel[v] = Math.fround((start.fuel ?? 1) * def.spec.fuelCapacity);
     ents.vehicleEngineCondition[v] = start.engine ?? 1; ents.vehicleRotorCondition[v] = start.rotor ?? 1;
     ents.vehicleHullCondition[v] = Math.max(.01, start.hull ?? 1); ents.vehicleFlooding[v] = 0;
@@ -931,15 +913,22 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const riding = new Riding({ world, game, records, tribes, rigs: opts.rigs, refresh: (rec) => refreshBody(rec), tangled: (rec) => entangle.tangled(rec) });
   // A saddle stays on while anyone sits on it, steering or not.
   taming.ridden = (e) => riding.occupied(e);
-  // An unowned car is anyone's to take, and a tribe's own cars are its members'. On PvP another tribe's car
-  // can be stolen; on PvE its owner can reclaim it from someone who no longer has access,
-  // while an authorized survivor in an unowned car keeps their seat.
-  const urbanMay = (me: EntityRecord, car: EntityRecord, victim: EntityRecord | null): boolean => {
-    if (!rules.on("serverPVE")) return true;
-    if (car.team !== 0 && !tribes.may(me, car.team)) return false;
+  const claims = new VehicleClaims({
+    world, records, rules, tribes, notice,
+    driverOf: car => {
+      const seat = reg.vehicle[car.kind]?.seats.find(s => s.driver);
+      return seat && records.byPid.get(urban.occupancy.occupant(car.pid, seat.id));
+    },
+    reownTrailer: (pid, owner) => hitches.reownTrailer(pid, owner),
+  });
+  const urbanMay = (me: EntityRecord, car: EntityRecord, victim: EntityRecord | null): number => {
+    // In PvP a carjack takes any car but a tribemate's or an ally's in the seat.
+    if (!rules.on("serverPVE")) return victim && !world.trust.isTarget(me.team, victim.team) ? RESULT_BUSY : RESULT_OK;
+    const team = claims.teamOf(car);
+    if (team !== 0 && !tribes.may(me, team)) return RESULT_NOT_YOURS;
+    if (victim && team !== 0 && !tribes.may(victim, team)) return RESULT_OK;
     const kind = reg.defs[victim?.kind ?? -1];
-    if (victim && car.team !== 0 && !tribes.may(victim, car.team)) return true;
-    return !victim || kind?.type !== "species" || kind.class !== "survivor" || tribes.may(me, victim.team);
+    return !victim || kind?.type !== "species" || kind.class !== "survivor" || tribes.may(me, victim.team) ? RESULT_OK : RESULT_NOT_YOURS;
   };
   // A building's support is judged where its pieces break, and after a load where a save holds them broken.
   const cityCollapse: CityCollapse = new CityCollapse({ world, rules, game, records, survival, city: combat.city, harmed: (ref) => cityRegrow.harmed(ref) });
@@ -957,12 +946,19 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     const t = combat.fields.table, e = records.entOf.get(rec.pid);
     return t.safe > 0 && e !== undefined && t.safeAt(world.ents.x[e]!, world.ents.y[e]! + world.reg.bodyHeight[world.ents.kind[e]!]! * 0.5, world.ents.z[e]!, world.tick);
   };
-  const urban = new Urban({ world, game, records, items, creatures, vehicleStep: game.players.vehicleStep, rigs: opts.rigs ?? [], refresh: (rec) => refreshBody(rec), may: urbanMay, tangled: rec => entangle.tangled(rec), damage: (rec, points, by) => survival.hurt(rec, points, by), collisionDamage: (rec, points, by) => (safeIn(rec) ? 0 : combat.vehicleHurt(rec, points, by)),
+  const ballSick = reg.index.get("core:ball_sick") ?? 0;
+  const urban = new Urban({ world, game, records, items, creatures, rules, vehicleStep: game.players.vehicleStep, rigs: opts.rigs ?? [], refresh: (rec) => refreshBody(rec), may: urbanMay, tangled: rec => entangle.tangled(rec),
+    disabled: car => ballSick !== 0 && buffs.has(car, ballSick),
+    damage: (rec, points, by) => survival.hurt(rec, points * (reg.vehicle[rec.kind] ? buffs.takenOf(rec) : 1), by),
+    collisionDamage: (rec, points, by) => safeIn(rec) ? 0 : combat.vehicleHurt(rec, points * buffs.takenOf(rec), by),
+    settleClaim: car => claims.settle(car),
+    claim: (actor, car, victim) => claims.claim(actor, car, victim),
     mayDisplaceRider: (by, vehicle, rider) => combat.vehicleDisplaces(by, vehicle, rider),
   });
   combat.onPanelHit.on((target, panel, damage) => urban.hitPanel(target, panel, damage));
   const vehicles = new VehicleService({ world, game, records, items, survival, urban,
-    may: (actor, vehicle) => urbanMay(actor, vehicle, null),
+    may: (actor, vehicle) => urbanMay(actor, vehicle, null) === RESULT_OK,
+    hot: vehicle => claims.hot(vehicle),
     loot: (vehicle, by) => void loot.vehicle(vehicle, by),
     spawn: (kind, x, z, team, yaw, start) => parkVehicle(kind, x, z, team, yaw, "crafted", start),
     discard: e => { const pid = world.ents.pid[e]!; persistence?.detach(pid); creatures.remove(e); survival.forget(pid); records.delete(pid); },
@@ -970,15 +966,18 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // Its tribe may open a tamed creature while it is awake, and whoever may use a vehicle may open it.
   containers.canOpen.on((c, rec) => {
     const actor = records.byPid.get(c.pid);
-    return !!actor && (reg.vehicle[rec.kind] ? urbanMay(actor, rec, null) : rec.team !== 0 && tribes.may(actor, rec.team));
+    return !!actor && (reg.vehicle[rec.kind] ? urbanMay(actor, rec, null) === RESULT_OK : rec.team !== 0 && tribes.may(actor, rec.team));
   });
   containers.keepsBoatCargo = (c, e) => vehicles.keepsBoatCargo(c, e);
-  const hitches = new Hitches({ world, game, records, urban });
+  const hitches = new Hitches({ world, game, records, urban, rules, claims, reowned: (pid, team, owner) => airSupport.reowned(pid, team, owner) });
   game.players.pairStep = (e, b, x, z, buttons, def, pilot) => hitches.step(e, b, x, z, buttons, def, pilot);
   urban.pairStep = game.players.pairStep;
   urban.towedBy = e => hitches.tractorOf(e);
   game.players.onVehicleStep.on(e => urban.impact(e));
-  survival.onRated.on((rec) => { if (reg.vehicle[rec.kind]) urban.rated(rec.pid); });
+  survival.onRated.on((rec) => {
+    if (reg.vehicle[rec.kind]) urban.rated(rec.pid);
+    else urban.checkJackHealth(rec);
+  });
   game.players.feet.boarding = (actor, vehicle) => urban.boarding(actor, vehicle);
   urban.contacts = new VehicleContacts({
     world, records, combat, driverOf: e => urban.riderOf(e), pair: pair => urban.collisionPair(pair), linked: (a, b) => hitches.linked(a, b) || airSupport.joined(world.ents.pid[a]!, world.ents.pid[b]!), towing: e => hitches.trailerOf(e),
@@ -994,13 +993,15 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     boarding: (actor, vehicle) => urban.boarding(actor, vehicle),
     anchored: (e, opposing) => {
       const vehicle = records.byPid.get(world.ents.pid[e]!);
-      return !!vehicle && vehicle.team !== 0 && !world.trust.sameTribe(vehicle.team, opposing.team) &&
-        rules.on("serverPVE") && opposing.team !== 0 && urban.parked(e);
+      if (!vehicle || vehicle.claim?.driven || !rules.on("serverPVE") || opposing.team === 0) return false;
+      const team = claims.teamOf(vehicle);
+      return team !== 0 && !world.trust.sameTribe(team, opposing.team) && urban.parked(e);
     },
   });
   // The use button gets off a mount, and sets down what is in the arms.
-  containers.riding = (c) => impale.held(c.pid) || urban.riding(c) || riding.riding(c) || carry.holding(c) >= 0;
-  containers.offMount = (c) => (impale.held(c.pid) ? undefined : urban.riding(c) ? urban.dismount(c, true) : riding.riding(c) ? riding.dismount(c) : void carry.drop(c));
+  const usingVehicleSeat = (c: Client) => urban.riding(c) || urban.jacking(c.pid);
+  containers.riding = (c) => impale.held(c.pid) || usingVehicleSeat(c) || riding.riding(c) || carry.holding(c) >= 0;
+  containers.offMount = (c) => (impale.held(c.pid) ? undefined : usingVehicleSeat(c) ? urban.dismount(c, true) : riding.riding(c) ? riding.dismount(c) : void carry.drop(c));
   const breeding = new Breeding({ world, game, records, rules, lists, deadlines, creatures, persistence,
     full: (team, rec) => taming.full(team, rec), admitted: (rec) => tameLimits.admitted(rec), notice, tell: tellTeam,
     place: (rec) => death.place(rec), refresh: (rec) => refreshBody(rec), meal: (rec) => taming.meal(rec) }, (opts.seed ?? 1) + 89);
@@ -1052,6 +1053,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
 
   const balls = new Balls({
     world, game, records, items, rules, creatures, survival, buffs, taming, breeding, tribes, riding, carry, death, containers,
+    claims, urban, vehicles, hitches, log: say,
+    freight: pid => airSupport.engaged(pid),
+    park: (e, frame) => {
+      restVehicle(e, frame);
+      urban.initialized(e);
+    },
     detach: (rec, e) => {
       const ents = world.ents;
       rec.x = ents.x[e]!;
@@ -1063,10 +1070,19 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     },
     attach: (rec, e) => {
       persistence?.attach(rec, e);
+      if (reg.vehicle[rec.kind]) urban.register(e);
       // What its body's load makes of it is worked out at the next tick, as it is for every body a load brings back.
       inventoryChanged.add(rec);
     },
-    release: releaseCreature,
+    release: (rec, e) => {
+      // A vehicle kept in a ball leaves the streets' own lists; a creature lets go of what it held.
+      if (reg.vehicle[rec.kind]) {
+        urban.changed(e);
+        urban.retire(rec.pid);
+        return;
+      }
+      releaseCreature(rec);
+    },
     refresh: (rec) => refreshBody(rec),
     notice: (pid, text) => notice(pid, text),
     tell: tellTeam,
@@ -1077,7 +1093,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const feces = new Feces({ world, records, items, deadlines, rules, eggs, woke: creatures.onWake, place: (rec) => death.place(rec) }, (opts.seed ?? 1) + 107);
   const roars = new MountedRoars({ world, records, creatures, feces });
   game.players.onMountSecondary.on(e => roars.use(e));
-  const overhead = new Overhead({ world, records, breeding, game, survival, tribes });
+  const overhead = new Overhead({ world, records, breeding, game, survival, tribes, claims });
   // A sight's cone widens its session's view and holds what it is on awake (server/gaze.ts, D1079).
   // A look through a sight tells what it is on as far as the sight's gaze reaches (D1082).
   overhead.reach = (c) => gaze.lookReach(c);
@@ -1155,6 +1171,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     hit: (by, target, attack, mode, point, zone, power) => combat.creatureContact(by, target, attack, mode, point, zone, power),
     structure: (by, ref, attack, mode, point, power) => combat.creatureStructure(by, ref, attack, mode, point, power),
   });
+  combat.onHarm.on((victim, points) => urban.harmed(victim.pid, points));
   combat.onHarm.on((victim, points) => taming.harmed(victim, points));
   combat.onHarm.on((victim, points) => hurt.harmed(victim, points));
   const chat = new Chat({ game, records, rules, tribes, bus });
@@ -1429,6 +1446,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   survival.onDeath = (rec, cause, by, impact) => {
     // Removing the body touches its vitals again, and so does setting down what dies held. It must die only once.
     if (rec.dead || dying.has(rec.pid)) return;
+    urban.harmed(rec.pid);
     dying.add(rec.pid);
     try {
       died(rec, cause, by, impact);
@@ -1470,7 +1488,13 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     refreshBody(rec);
     taming.out(rec, out);
     const e = records.entOf.get(rec.pid);
-    if (e !== undefined) creatures.knocked(e, out);
+    if (e !== undefined) {
+      if (out && isDoorRecoil(world.ents.react[e]!)) {
+        reactions.end(e);
+        world.ents.vx[e] = world.ents.vz[e] = 0;
+      }
+      creatures.knocked(e, out);
+    }
   };
   survival.onInjured = (rec, on) => void (on ? buffs.give(rec, injured) : buffs.take(rec, injured));
   buffs.onChange = (rec) => refreshBody(rec);
@@ -2189,6 +2213,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // A tribe's groups are its members'.
   tribes.onTeam = (rec) => {
     tameLimits.clearMark(rec);
+    if (reg.vehicle[rec.kind]) airSupport.reowned(rec.pid, rec.team);
     register.knows(rec);
     refreshBody(rec);
     const c = sessionOf(rec.pid);
@@ -2282,14 +2307,33 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // standing: the body has no hold on where it goes (shared/sim/character.ts, MF_ROOTED), and its client predicts it so.
   const stunned = reg.index.get("core:stunned") ?? -1;
   // `by` is who knocked it down, carried with its fall as the blame for whatever it strikes as it flies.
-  const knockDown = (body: number, wx = 0, wy = 0, wz = 0, by: EntityRecord | null = null): void => {
-    if (stunned < 0 || !rules.on("Knockdowns")) return;
+  const knockDown = (body: number, wx = 0, wy = 0, wz = 0, by: EntityRecord | null = null, exit?: FallStart): boolean => {
+    if (stunned < 0 || !rules.on("Knockdowns")) return false;
     const rec = records.byPid.get(world.ents.pid[body]!);
-    if (!rec || (rec.kind !== survivor && !falls.creatureMayFall(body))) return;
+    if (!rec || (rec.kind !== survivor && (exit || !falls.creatureMayFall(body)))) return false;
     const ents = world.ents;
-    // Where no ragdoll may fall for it, it topples by its reaction, held where it is until it gets up.
-    if (!falls.knock(body, ents.vx[body]!, ents.vy[body]!, ents.vz[body]!, wx, wy, wz, by?.pid ?? 0) && rec.kind === survivor) buffs.give(rec, stunned, 0, reactions.standing(body) ? reactions.topple(body) : KNOCKDOWN_SECONDS);
+    const fell = falls.knock(body, ents.vx[body]!, ents.vy[body]!, ents.vz[body]!, wx, wy, wz, by?.pid ?? 0, exit);
+    if (!fell && rec.kind === survivor) {
+      const duration = exit || reactions.standing(body) ? reactions.topple(body, !!exit) : KNOCKDOWN_SECONDS;
+      if (exit) ents.vx[body] = ents.vy[body] = ents.vz[body] = 0;
+      buffs.give(rec, stunned, 0, duration);
+    }
     refreshBody(rec);
+    return fell || rec.kind === survivor;
+  };
+  urban.onSeatMove = body => reactions.end(body);
+  urban.onJackShake = (body, dx, dz, recoil) => {
+    reactions.stumble(body, dx, dz, recoil);
+    world.ents.vx[body]! += dx * 2;
+    world.ents.vz[body]! += dz * 2;
+  };
+  urban.onJackOut = (body, byPid, solved, rotation) => {
+    const ents = world.ents, length = Math.hypot(ents.vx[body]!, ents.vz[body]!) || 1;
+    const dx = ents.vx[body]! / length, dz = ents.vz[body]! / length;
+    if (knockDown(body, dz * 2, .35, -dx * 2, records.byPid.get(byPid) ?? null, { solved, rotation })) return true;
+    ents.vx[body] = ents.vy[body] = ents.vz[body] = 0;
+    reactions.stumble(body, dx, dz);
+    return false;
   };
   urban.onSkateFall = (actor, yaw, hard) => {
     const dx = Math.sin(yaw), dz = Math.cos(yaw);
@@ -2560,7 +2604,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   game.replication.sight = sight;
   mounts.hidden = (c, ref) => sight.withhold(c, Math.floor(ref / 65536), ref & 0xffff);
   game.replication.contactProxies = (c, out) => { if (c.drive >= 0) urban.contacts?.proxies(c.drive, out); };
-  const corpseReplication = new CorpseReplication(game, [corpses, falls]);
+  const corpseReplication = new CorpseReplication(game, [corpses, falls], falls.ejections);
+  game.replication.fallSnapshot = (c, view, w) => corpseReplication.snapshot(c, view, w);
   game.handle(CMD_CORPSE, (c, r) => corpseReplication.request(c, r));
   progression.onChange = (rec) => refreshBody(rec);
   addOwnCommands(own);
@@ -2576,6 +2621,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   }
 
   function refreshBody(rec: EntityRecord): void {
+    if (rec.stored !== 0) return;
     survival.init(rec);
     const e = records.entOf.get(rec.pid);
     if (e === undefined || reg.defs[rec.kind]?.type !== "species") return;
@@ -2963,6 +3009,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     taming,
     riding,
     urban,
+    claims,
     cast: castHost,
     decide,
     decideCopy,

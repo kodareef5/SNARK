@@ -6,6 +6,8 @@ import { SeatedAim } from "../../client/core/seated-aim.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { Past } from "../../server/history.ts";
 import { BTN_SECONDARY, stanceEye } from "../../shared/sim/character.ts";
+import { JACK_HAUL, JACK_WIND, packSeatMove } from "../../shared/anim/reactions.ts";
+import { DOOR_SLOT } from "../../shared/sim/seats.ts";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { defaultPalette } from "../../shared/pack/palette.ts";
@@ -26,9 +28,10 @@ import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
 import { frozenPack } from "../fixtures/pack.ts";
 
-const pack = frozenPack(), look = defaultLook();
+const look = defaultLook();
 
 function fixture(vehicle: string, slot = 2) {
+  const pack = frozenPack();
   const h = new Harness({}, 5, 60, { dev: true, clips: pack.clips, rigs: pack.header.rigs, map: writeMap(flatMap(4, vehicle === "boat" ? { seaLevel: 3 } : {})) });
   const { world } = h, { ents, reg } = world;
   const car = h.host.spawnVehicle(`core:${vehicle}`, 90, 90, 0), v = ents.vrow[car]!;
@@ -127,13 +130,72 @@ test("client posed origins and rays share the same sampled carrier and reject a 
       r.anim[i] = ents.anim[e]!; r.seat[i] = ents.seat[e]!; r.seatGen[i] = ents.seatGen[e]!; r.seatSlot[i] = ents.seatSlot[e]!;
     }
     r.vehicleQx[0] = f.frame.qx; r.vehicleQy[0] = f.frame.qy; r.vehicleQz[0] = f.frame.qz; r.vehicleQw[0] = f.frame.qw;
-    const aim = new SeatedAim(h.reg, pack), actual = new Float64Array(3);
+    const aim = new SeatedAim(h.reg, frozenPack()), actual = new Float64Array(3);
     expect(aim.remoteEye(h.world, r, 1, actual)).toBe(true);
     expect(Math.hypot(actual[0]! - eye[0]!, actual[1]! - eye[1]!, actual[2]! - eye[2]!)).toBeLessThan(.03);
     expect(aim.ray(r, 1, eye[0]!, eye[1]!, eye[2]! - 3, 0, 0, 1, 5)).toBeLessThan(3.2);
     r.gen[0]++;
     expect(aim.remoteEye(h.world, r, 1, actual)).toBe(false);
     expect(aim.ray(r, 1, eye[0]!, eye[1]!, eye[2]! - 3, 0, 0, 1, 5)).toBeNull();
+  } finally { h.host.shutdown(); }
+});
+
+test("a raptor can bite a survivor at the door while the cabin protects its driver", () => {
+  const h = new Harness({}, 1, 30, { clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(2)) });
+  try {
+    const s = h.join("bitten"); h.run(500);
+    const c = h.client(s)!, { ents } = h.world, car = h.host.spawnVehicle("core:compact", 60, 60, 0, 0);
+    const biter = h.host.spawnCreature("core:raptor", 64, 60, 1), eye = new Float64Array(3), jaw = new Float64Array(3);
+    const harms: number[] = [];
+    h.host.combat.onHarm.on(rec => harms.push(rec.pid));
+    for (const slot of [1, DOOR_SLOT]) {
+      ents.setPosition(c.ent, 61.5, 0, 60);
+      ents.setSeat(c.ent, car, slot);
+      ents.react[c.ent] = slot === DOOR_SLOT ? packSeatMove(JACK_WIND, h.world.tick, 30, 1) : 0;
+      h.world.history.record(h.world.tick);
+      h.host.combat.eye(c.ent, eye, h.world.tick, false);
+      h.host.combat.eye(biter, jaw, h.world.tick, false);
+      const height = jaw[1]! - ents.y[biter]!;
+      ents.setPosition(biter, eye[0]! + 1.2, eye[1]! - height, eye[2]!);
+      ents.yaw[biter] = 49152; ents.pitch[biter] = 0;
+      h.host.combat.bite(biter);
+      expect(harms.includes(c.pid)).toBe(slot === DOOR_SLOT);
+    }
+  } finally { h.host.shutdown(); }
+});
+
+test("a rewound rifle shot hits the thief's head at the door", () => {
+  const h = new Harness({}, 1, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(2)) });
+  try {
+    const s = h.join("door-gunner"); h.run(500);
+    const c = h.client(s)!, rec = h.host.records.byPid.get(c.pid)!, { ents, history, reg } = h.world;
+    const car = h.host.spawnVehicle("core:compact", 60, 60, 0, 0);
+    const thief = ents.create(reg.index.get("core:survivor")!, 60, 4, 60, F_PLAYER);
+    const seat = reg.vehicle[ents.kind[car]!]!.seats[0]!, side = Math.sign(seat.entry[0]);
+    const tick = h.world.tick + 2, eye = new Float64Array(3);
+    h.world.tick = tick;
+    ents.setPosition(car, 60, 4, 60);
+    ents.setSeat(thief, car, DOOR_SLOT);
+    ents.react[thief] = packSeatMove(JACK_WIND, tick, 30, side * 1.5);
+    history.track(thief); history.track(car); history.record(tick);
+    expect(h.host.combat.eye(thief, eye, tick, false)).toBe(true);
+    expect((eye[0]! - 60 - seat.anchor[0]) * side).toBeGreaterThan(2);
+    h.world.tick++;
+    ents.setSeat(thief, car, 1); ents.react[thief] = packSeatMove(JACK_HAUL, tick + 1, 22);
+    ents.setPosition(car, 50, 4, 50); history.record(tick + 1);
+    const justBefore = new Past();
+    expect(history.sample(tick + .95, thief, justBefore)).toBe(true);
+    expect(justBefore.seatSlot).toBe(DOOR_SLOT);
+    expect(justBefore.react).toBe(packSeatMove(JACK_WIND, tick, 30, side * 1.5));
+    ents.setPosition(c.ent, eye[0]! + side * 3, eye[1]! - stanceEye(reg.move[ents.kind[c.ent]!]!, 0), eye[2]!);
+    ents.yaw[c.ent] = side > 0 ? 49152 : 16384; ents.pitch[c.ent] = 0; ents.pose(c.ent, tick + 1);
+    c.heldButtons = BTN_SECONDARY; c.lastSnapshot = tick + 1;
+    c.inputs.set(tick + 1, 0, 0, ents.yaw[c.ent]!, 0, BTN_SECONDARY);
+    c.inputs.view[(tick + 1) & c.inputs.mask] = tick; c.arrived[(tick + 1) & c.inputs.mask] = tick + 1;
+    const shot = () => h.host.projectiles.launch(c, rec, reg.index.get("core:rifle")!, 0, reg.index.get("core:round_rifle")!, 1);
+    shot(); expect(h.host.projectiles.lastEnd.on).toBe(thief); expect(h.host.combat.zone).toBe(ZONE_HEAD);
+    c.inputs.view[(tick + 1) & c.inputs.mask] = tick + 1;
+    shot(); expect(h.host.projectiles.lastEnd.on).not.toBe(thief);
   } finally { h.host.shutdown(); }
 });
 
@@ -208,6 +270,7 @@ test("source-only seats use the canonical humanoid binding on both server and cl
 });
 
 test("native raptor and parasaur saddles hit the rendered head while their crouched indexing proxies remain inert", () => {
+  const pack = frozenPack();
   for (const species of ["raptor", "parasaur"]) {
     const h = new Harness({}, 1, 60, { dev: true, clips: pack.clips, rigs: pack.header.rigs, map: writeMap(flatMap(2)) });
     try {

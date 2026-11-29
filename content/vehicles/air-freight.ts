@@ -49,6 +49,7 @@ const TOWED: VehicleSpec = {
 };
 
 export const AIR_TRAILER_VEHICLE: WheelVehicleDefinition = {
+  noBall: true,
   ...rig,
   id: T.id,
   frame: "van",
@@ -105,6 +106,7 @@ export const AIR_CARRIER_SPEC: HelicopterSpec = {
   tail: { from: [0, 1.8, -3.0], to: [0, 2.9, -3.84], radius: 0.6, tipRadius: 0.4 },
 };
 export const AIR_CARRIER_VEHICLE: RotorVehicleDefinition = {
+  noBall: true,
   id: C.id, movement: "rotor", spec: AIR_CARRIER_SPEC, wreck: C.id,
   seats: [], wheels: [],
   // The four clamps, held shut on a load and opened to let it go (server/air-support.ts).
@@ -142,6 +144,7 @@ export const SURVEY_DRONE_SPEC: HelicopterSpec = {
   tail: { from: [0, 0.14, -0.3], to: [0, 0.14, -0.55], radius: 0.08, tipRadius: 0.06 },
 };
 export const SURVEY_DRONE_VEHICLE: RotorVehicleDefinition = {
+  noBall: true,
   id: D.id, movement: "rotor", spec: SURVEY_DRONE_SPEC,
   seats: [], doors: [], wheels: [],
   rotors: D.impellers.map((p) => ({ bone: p.bone, at: p.at, axis: [0, 1, 0] as const, radius: 0.17, ratio: p.turn, blur: { blades: 4, chord: 0.05 } })),

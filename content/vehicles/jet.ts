@@ -19,6 +19,7 @@ export const JET: JetSpec = {
 };
 
 export const JET_VEHICLE: JetVehicleDefinition = {
+  noBall: true,
   id: "core:jet", movement: "jet", spec: JET, wreck: "core:jet_wreck",
   seats: [
     { id: "pilot", driver: true, anchor: ART.seat, entry: ART.entry, pose: "pilot", weapons: false, controls: { left: ART.throttle, right: ART.stick } },

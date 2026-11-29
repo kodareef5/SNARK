@@ -10,6 +10,7 @@
 import { fieldOut } from "../shared/sim/field-set.ts";
 import { placeFree, shellsFor } from "./place.ts";
 import { CHUNK_SIZE, TICK_RATE } from "../shared/coords.ts";
+import { makeHandle } from "../shared/ids.ts";
 import { Fall, corpseSize, layCorpse, sizeSpan, wireX, wireY, yawOf16, type FallenState } from "../shared/anim/corpse.ts";
 import { brace, layHuman, RISE_BLEND, type FallenPose } from "../shared/anim/human-fall.ts";
 import { B_HEAD, B_HIPS, HUMAN } from "../shared/anim/human.ts";
@@ -43,6 +44,8 @@ const DOWN_MOST = 4 * TICK_RATE;
 /** Metres from the hips' joint down to where the body stands up: the hips' radius, about. */
 const HIPS_UP = 0.12;
 
+export interface FallStart { solved: Solved; rotation: Float64Array }
+
 interface Down {
   readonly e: number;
   readonly gen: number;
@@ -58,6 +61,7 @@ interface Down {
   world: number;
   motion: CorpseMotion | null;
   firstView?: CorpseMotion;
+  launch: boolean;
   readonly pose: Solved;
   /** Its pose at each of the last HISTORY_TICKS ticks, and the tick each is of, for a shot judged in the past. */
   readonly poses: Solved[];
@@ -81,6 +85,8 @@ const root = new Float64Array(3);
 export class Falls {
   private readonly world: ServerWorld;
   private readonly down = new Map<number, Down>();
+  /** The launch a viewer needs as a driver first leaves the door. */
+  readonly ejections = new Map<number, CorpseMotion>();
   /**
    * Raised as a body gets up, standing at the ragdoll's hips: it lay face `up` or down, its head `way` (LIE_WAYS to a
    * turn) from `facing` (LIE_FACINGS to a turn), its facing as it gets up (shared/anim/reactions.ts REACT_RISE), which
@@ -137,7 +143,7 @@ export class Falls {
    * cannot fall here (seated, swimming, already down), FALLS_MOST already lie, or its fall would cost more units than are
    * left: the caller topples it instead.
    */
-  knock(e: number, vx: number, vy: number, vz: number, wx: number, wy: number, wz: number, by = 0): boolean {
+  knock(e: number, vx: number, vy: number, vz: number, wx: number, wy: number, wz: number, by = 0, from?: FallStart): boolean {
     const ents = this.world.ents;
     if (this.down.has(e)) return true;
     if ((ents.flags[e]! & F_ALIVE) === 0 || ents.seat[e] !== 0 || ents.mode[e] !== MODE_WALK) return false;
@@ -158,11 +164,12 @@ export class Falls {
     // A second impact before a single upright tick strikes the same limbs with their existing momentum.
     const r = continuing?.fall.ragdoll ?? (anim ? layCorpse(anim, false, false, x, y, z, yaw, size, pose, true) : layHuman(x, y, z, yaw));
     if (!r) return false;
-    r.launch(vx, vy, vz, wx, wy, wz);
+    if (from && !continuing && !creature) r.assume(from.solved, from.rotation);
+    r.launch(vx, vy, vz, wx, wy, wz, !!from);
     const fall = new Fall(r);
     if (!creature) fall.reflex = brace;
     const revision = ++this.serial;
-    const d: Down = { e, gen: ents.gen[e]!, fall, yaw, ticks: 0, revision, begun: revision, world: 0, motion: null, pose, creature, size,
+    const d: Down = { e, gen: ents.gen[e]!, fall, yaw, ticks: 0, revision, begun: revision, world: 0, motion: null, launch: !!from, pose, creature, size,
       poses: Array.from({ length: HISTORY_TICKS }, () => new Solved(anim?.rig.bones ?? HUMAN.bones)), poseTick: new Int32Array(HISTORY_TICKS).fill(-1), rose: -1, units, sent: this.world.tick, touched: r.touched, carrier: r.carrier?.handle, struck: new Set(), by };
     this.down.set(e, d);
     this.units += units;
@@ -233,6 +240,7 @@ export class Falls {
   /** Lets go of a fall's cost as it ends. */
   private ended(d: Down): void {
     this.down.delete(d.e);
+    this.ejections.delete(makeHandle(d.e, d.gen));
     this.units -= d.units;
   }
 
@@ -361,13 +369,18 @@ export class Falls {
     const world = r.worldRevision(this.world);
     if (d.motion && world !== d.world) d.revision = ++this.serial;
     d.world = world;
-    if (d.motion?.revision !== d.revision) {
+    // The door's first visible fall has already met this tick's ground and chassis.
+    if (d.motion?.revision !== d.revision && (!d.launch || tick === this.world.tick && !this.world.history.has(tick))) {
       d.sent = this.world.tick;
       const state = r.checkpoint();
       const data = packCorpseCheckpoint({ x, y, z, yaw: d.yaw, size: d.size, out: false, air: false,
         awake: r.awake, standing: true, carrier: r.carrier, ticks: d.fall.ticks, state });
       r.restore(state, r.awake);
       d.motion = { revision: d.revision, tick, data };
+      if (d.launch) {
+        this.ejections.set(makeHandle(d.e, d.gen), d.motion);
+        d.launch = false;
+      }
     }
     r.pose(d.pose);
     const k = this.world.tick & (HISTORY_TICKS - 1);

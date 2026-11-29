@@ -66,6 +66,10 @@ export interface Seat {
 
 /** At most this many seats a host (server/occupancy.ts holds the same). */
 export const MAX_SEATS = 16;
+/** A body reaching in or coming out uses the zero-based seat index above this slot. */
+export const DOOR_SLOT = 32;
+export const atDoor = (slot: number): boolean => slot >= DOOR_SLOT && slot < DOOR_SLOT + MAX_SEATS;
+export const seatIndexOf = (slot: number): number => atDoor(slot) ? slot - DOOR_SLOT : slot >= 1 && slot <= MAX_SEATS ? slot - 1 : -1;
 /** A temporary hostile tail attachment, never a seat that occupancy can claim. */
 export const IMPALE_SLOT = 255;
 /** A seat's name: what occupancy accepts, so content that compiles always registers. */

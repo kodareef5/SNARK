@@ -665,6 +665,7 @@ export const RESULT_TERRAIN = 29;
 export const RESULT_RATE = 30;
 /** A thing that holds loot was searched already and has nothing left to take. */
 export const RESULT_SEARCHED = 31;
+export const RESULT_COOLDOWN = 32;
 
 const ownKind = counter();
 export const OWN_SESSION = ownKind();
@@ -748,6 +749,7 @@ export const RULE_SURVIVORS_PASS = ruleFlag();
 /** Street things that hold loot are searched (StreetLootEnabled), and dead wrecks and hulls are (VehicleLootEnabled). */
 export const RULE_SEARCH_STREET = ruleFlag();
 export const RULE_SEARCH_WRECKS = ruleFlag();
+export const RULE_PVE = ruleFlag();
 /**
  * team varint, tribe name string (empty for a survivor alone, and then rank and members are absent), rank u8, members (count
  * u8, then per member: name string, online 1 bit, owner 1 bit). Then a pending invitation: tribe name string (empty for

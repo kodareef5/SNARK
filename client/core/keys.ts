@@ -2,6 +2,7 @@
 // row that answers has the key. A feature keeps its rows in its own file and takes its place in the list at the foot of
 // this one. The controls guide reads its words from the rows (ui/controls-guide.ts).
 
+import { atDoor } from "../../shared/sim/seats.ts";
 import { makeHandle } from "../../shared/ids.ts";
 import { CMD_OPEN, CMD_ORDER, CMD_SELECT, CMD_TAKE, CMD_THROW, CMD_VEHICLE, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_STAY, ORDER_YOURS, VEHICLE_DOOR, VEHICLE_PACK, VEHICLE_INSPECT, VEHICLE_LIGHTS } from "../../shared/net/protocol.ts";
 import { isSkateboard, isWheelVehicle } from "../../shared/sim/vehicle.ts";
@@ -126,6 +127,7 @@ const DOOR_OR_THROW: KeyRow = {
   when: (c, _code, down, repeat) => down && !repeat && c.ui.wantsPointerLock,
   press(c) {
     const s = c.session, r = c.remote, ids = r.id.subarray(0, r.count);
+    if (atDoor(s.own.seatSlot)) return true;
     const host = s.driving >= 0 ? s.driving : s.own.seatSlot && s.own.seat > 0 ? s.own.seat - 1 : -1;
     const at = host >= 0 ? ids.indexOf(host) : -1;
     const def = at >= 0 ? c.reg.vehicle[r.kind[at]!] : undefined;

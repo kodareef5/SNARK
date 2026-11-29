@@ -4,7 +4,9 @@
 // events are copied as they arrive, before the hit marks and tracers take them (Sounds.absorb).
 
 import { ZONE_HEAD, ZONE_NONE } from "../../../shared/anim/human.ts";
+import { LOOK_BYTES, LOOK_SEX } from "../../../shared/anim/look.ts";
 import { AnimState } from "../../../shared/anim/pose.ts";
+import { JACKED_OUT, seatMoveOf } from "../../../shared/anim/reactions.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { BURST_LOOKS } from "../../../shared/content/kinds/weapons.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
@@ -86,6 +88,7 @@ const K = {
   respawn: cueKey("respawn"),
   dead: cueKey("dead"),
   tamed: cueKey("tame/done"),
+  thump: cueKey("thump"),
   ballKeep: cueKey("ball/keep"),
   ballLoose: cueKey("ball/loose"),
 };
@@ -111,6 +114,7 @@ export interface OwnState {
   actTicks: number;
   /** The content index of the item in hand, 0 for none. */
   held: number;
+  react?: number;
   female: boolean;
   vitals: Vitals | null;
   tick: number;
@@ -149,6 +153,8 @@ export class ActionSounds {
   private readonly rockets: Whoosh[] = [];
   private loops = 0;
   private readonly acts = new Map<number, number>();
+  private readonly ejections = new Map<number, number>();
+  private frame = 0;
   private act = 0;
   private actTicks = 0;
   private alive = true;
@@ -161,6 +167,14 @@ export class ActionSounds {
   nowMs = 0;
   hurtAtMs = -Infinity;
   fightAtMs = -Infinity;
+
+  private ejected(id: number, owner: number, sex: number, x: number, y: number, z: number, flat: boolean, hear: Hear): void {
+    if (!this.ejections.has(id)) {
+      hear(owner, K.thump, flat ? -1 : id, x, y, z, flat ? 0 : .8, 1, flat);
+      hear(owner, HURT[sex]!, flat ? -1 : id, x, y, z, flat ? 0 : 1.4, 1, flat);
+    }
+    this.ejections.set(id, this.frame);
+  }
 
   /**
    * `ownerOf` gives the resolver's owner number of an id: a weapon's sounds are its own (`core:shotgun/sound/fire`), or
@@ -233,6 +247,10 @@ export class ActionSounds {
   /** `place` plays a loop where something is; without it no flying round is heard. */
   update(remote: RemoteSample, ex: number, ey: number, ez: number, own: OwnState, ownId: number, ui: number, survivor: number, isSurvivor: (kind: number) => boolean, hear: Hear, hold: Hold, place: Place | null = null): void {
     const sex = own.female ? 1 : 0;
+    const frame = ++this.frame;
+    if (own.alive && seatMoveOf(own.react ?? 0) === JACKED_OUT) {
+      this.ejected(ownId, survivor, sex, own.x, own.y, own.z, true, hear);
+    }
     const reg = this.reg;
     const holdOf = (item: number): number => (this.reg.weapon[item] ?? FISTS).hold;
     // ---- The player's own actions, as predicted.
@@ -253,7 +271,12 @@ export class ActionSounds {
     const seen = new Set<number>();
     for (let i = 0; i < remote.count; i++) {
       const id = remote.id[i]!;
-      if (id === ownId || !isSurvivor(remote.kind[i]!)) continue;
+      if (id === ownId) continue;
+      if (seatMoveOf(remote.react[i]!) === JACKED_OUT) {
+        const voice = remote.look[i * LOOK_BYTES + LOOK_SEX] === 1 ? 1 : 0;
+        this.ejected(id, survivor, voice, remote.x[i]!, remote.y[i]!, remote.z[i]!, false, hear);
+      }
+      if (!isSurvivor(remote.kind[i]!)) continue;
       seen.add(id);
       this.st.unpack(remote.anim[i]!, remote.cue[i]!);
       // The act and the tick it began, so that a swing begun again as the last ends is heard too.
@@ -265,6 +288,7 @@ export class ActionSounds {
       this.acts.set(id, now);
     }
     for (const id of this.acts.keys()) if (!seen.has(id)) this.acts.delete(id);
+    if (this.ejections.size) for (const [id, last] of this.ejections) if (last !== frame) this.ejections.delete(id);
     // ---- Combat events.
     for (const e of this.events) {
       if (e.kind === EVENT_HIT) {

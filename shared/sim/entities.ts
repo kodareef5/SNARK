@@ -253,6 +253,8 @@ export class EntityStore {
    */
   identityRev: Uint16Array;
   rev: Uint16Array;
+  /** Two bits per recent appearance change, newest first. Team is 1, seat is 2, a full change clears the history. */
+  linkChanges: Uint16Array;
 
   /** Chunk the entity is linked into, or -1. */
   chunk: Int32Array;
@@ -385,6 +387,7 @@ export class EntityStore {
     this.on = new Uint8Array(cap);
     this.identityRev = new Uint16Array(cap);
     this.rev = new Uint16Array(cap);
+    this.linkChanges = new Uint16Array(cap);
     this.chunk = new Int32Array(cap).fill(-1);
     this.chunkHead = new Int32Array(chunkCount(dims)).fill(-1);
     this.next = new Int32Array(cap).fill(-1);
@@ -487,6 +490,7 @@ export class EntityStore {
     this.on[i] = 0;
     this.identityRev[i]++;
     this.rev[i]++;
+    this.linkChanges[i] = 0;
     this.link(i, chunkAt(this.dims, x, z));
     return i;
   }
@@ -566,6 +570,7 @@ export class EntityStore {
     this.on = wider(this.on, cap);
     this.identityRev = wider(this.identityRev, cap);
     this.rev = wider(this.rev, cap);
+    this.linkChanges = wider(this.linkChanges, cap);
     this.chunk = wider(this.chunk, cap, -1);
     this.next = wider(this.next, cap, -1);
     this.prev = wider(this.prev, cap);
@@ -677,6 +682,7 @@ export class EntityStore {
       this.level[i] = level;
       for (let k = 0; k < 6; k++) this.colors[i * 6 + k] = colors ? colors[k]! : 0;
       this.rev[i]++;
+      this.linkChanges[i] = 0;
     }
     if ((this.names.get(i) ?? "") === name) return;
     if (name === "") this.names.delete(i);
@@ -688,6 +694,7 @@ export class EntityStore {
     if (this.team[i] === team) return;
     this.team[i] = team;
     this.rev[i]++;
+    this.linkChanges[i] = (this.linkChanges[i]! << 2) | 1;
   }
 
   /** `mount` is an entity index, or -1. */
@@ -699,6 +706,7 @@ export class EntityStore {
     this.seatSlot[i] = slot;
     this.seatGen[i] = gen;
     this.rev[i]++;
+    this.linkChanges[i] = (this.linkChanges[i]! << 2) | 2;
   }
 
   /** Both 0 for one that is grown. */
@@ -710,6 +718,7 @@ export class EntityStore {
     this.span[i] = span;
     this.grown[i] = grown;
     this.rev[i]++;
+    this.linkChanges[i] = 0;
   }
 
   /** Keeps a copy, so a caller's array changed later is not taken for this one. `born` is given for a look personFrom made from it. */
@@ -767,6 +776,7 @@ export class EntityStore {
     if (same) return;
     this.gears.set(i, Uint16Array.from({ length: GEAR_COUNT }, (_, k) => gear[k] ?? 0));
     this.rev[i]++;
+    this.linkChanges[i] = 0;
   }
 
   /** Whether the laser in hand is on. A change is sent as a new create, as the gear is. */
@@ -774,6 +784,7 @@ export class EntityStore {
     if ((this.on[i] !== 0) === on) return;
     this.on[i] = on ? 1 : 0;
     this.rev[i]++;
+    this.linkChanges[i] = 0;
   }
 
   /** Brings `anim[i]` up to date. Call it after changing velocity, facing, pitch, mode, stance or act. */

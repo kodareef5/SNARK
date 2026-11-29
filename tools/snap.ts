@@ -12,6 +12,7 @@
 // --blast LOOK (--surface WHAT, --at MS,MS) draws a blast at moments after it went off, --rocket a rocket in flight and --bolt a plasma bolt leaving its gun (tools/snap/blast.ts).
 // --fire draws a lit campfire and burning hulls from near, farther, far off and over them (tools/snap/fires.ts).
 // --fields draws fields' shells from outside and within, struck, spent, rising and falling (tools/snap/fields.ts).
+// --carjack draws a pull at the door (--kind ID, --side left|right, --cancel TICK, --eye thief|driver, --near, --rear).
 // --strikes fists|hatchet|pick|soul_ball draws a blow as a sheet of its moments (tools/snap/strikes.ts).
 // --teleport draws a teleport's beats at both pads and from afar (tools/snap/teleport.ts).
 // --pad draws the teleporter's pad, unpowered and powered, by day and night, near and far (tools/snap/pad.ts).
@@ -100,6 +101,7 @@ import { fieldSnap } from "./snap/fields.ts";
 import { HUD_MODES, hudScene, type HudMode } from "./snap/hud.ts";
 import { saddleAsset, saddleMeshes, type Ways } from "../tests/fixtures/saddles.ts";
 import { frame as frameFlight, moments, recordFlight, stage } from "./snap/flight.ts";
+import { carjackSheet } from "./snap/carjack.ts";
 import { strikeSheet } from "./snap/strikes.ts";
 import { turnSheet } from "./snap/turn.ts";
 import { frozenPack } from "../tests/fixtures/pack.ts";
@@ -925,27 +927,40 @@ export function clientPicture(width: number, height: number, look: Uint8Array | 
   return raster.color;
 }
 
-/**
- * The same whole client, pictured more than once: `film` runs it on and calls `shot` for a picture of it as it then is.
- */
-export function clientFilm(width: number, height: number, look: Uint8Array | null, setup: (app: App, run: (ms: number) => void, h: Harness) => void, film: (app: App, run: (ms: number) => void, shot: () => Uint8ClampedArray) => void): void {
-  const h = new Harness({}, 1, 60, { dev: true });
+/** An unpictured frame still uploads its buffers before the client reuses the packet. */
+export function filmFrames(build: (now: number) => FramePacket | null, raster: Pick<Rasterizer, "take" | "render" | "color">) {
+  let packet: FramePacket | null = null;
+  return {
+    frame(now: number) {
+      if (packet) raster.take(packet);
+      packet = build(now);
+    },
+    shot() {
+      if (packet) {
+        raster.render(packet);
+        packet = null;
+      }
+      return raster.color.slice();
+    },
+  };
+}
+
+/** The film advances a whole client and takes a picture at each chosen moment. */
+export function clientFilm(width: number, height: number, look: Uint8Array | null, setup: (app: App, run: (ms: number) => void, h: Harness) => void, film: (app: App, run: (ms: number) => void, shot: () => Uint8ClampedArray) => void, reg?: Registry): void {
+  const h = new Harness({}, 1, 60, { dev: true }, reg);
   const pack = parsePack(corePackBytes());
   const app = new App(h.join("ada", {}, { manual: true, look }), h.reg, pack);
   app.fromEye = true;
-  let packet = app.frame(0, width, height);
-  const run = (ms: number): void => h.run(ms, (now) => (packet = app.frame(now, width, height)));
+  app.frame(0, width, height);
+  const run = (ms: number): void => h.run(ms, now => { app.frame(now, width, height); });
   run(500);
   setup(app, run, h);
   run(50);
   const raster = new Rasterizer(width, height, pack, app.session.world!.hf);
   app.scene!.resetUploads();
-  packet = app.frame(h.now + 1, width, height);
-  raster.render(packet!);
-  film(app, run, () => {
-    raster.render(packet!);
-    return raster.color.slice();
-  });
+  const frames = filmFrames(now => app.frame(now, width, height), raster);
+  frames.frame(h.now + 1);
+  film(app, ms => h.run(ms, frames.frame), frames.shot);
 }
 
 /** The view a model is drawn with: narrow, so that near and far parts are drawn nearly the same size. */
@@ -1264,6 +1279,23 @@ if (import.meta.main) {
     const out = resolve(arg("out") ?? `artifacts/turn-${what}.png`);
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, encodePng(tw * columns, th * 2, pixels));
+    console.log(out);
+    process.exit(0);
+  }
+  if (args.includes("--carjack")) {
+    const [w, h] = (arg("size") ?? "400x300").split("x").map(Number) as [number, number];
+    const kind = arg("kind") ?? "compact", side = arg("side") ?? "driver";
+    const cancel = arg("cancel");
+    const eye = args.includes("--eye") ? arg("eye") ?? "" : undefined;
+    if (eye !== undefined && eye !== "thief" && eye !== "driver") throw new Error("Choose thief or driver for the eye");
+    const frames = arg("frames");
+    if (frames) mkdirSync(resolve(frames), { recursive: true });
+    const each = frames ? (i: number, tile: Uint8ClampedArray) => writeFileSync(resolve(frames, `${String(i).padStart(4, "0")}.png`), encodePng(w, h, tile)) : undefined;
+    const pixels = carjackSheet(kind, side, cancel === undefined ? undefined : Number(cancel), w, h, eye, args.includes("--near"), args.includes("--rear"), each);
+    if (frames) { console.log(resolve(frames)); process.exit(0); }
+    const out = resolve(arg("out") ?? `artifacts/carjack-${kind}-${side}${eye ? "-" + eye : ""}.png`);
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, encodePng(w * 4, h * 3, pixels));
     console.log(out);
     process.exit(0);
   }

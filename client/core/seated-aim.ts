@@ -4,13 +4,29 @@ import { creatureAnims } from "../../shared/anim/creature.ts";
 import { HumanAnim, AnimState, bodySeed } from "../../shared/anim/pose.ts";
 import { OccupantBody, clipSeatEye, createOccupantSeat, occupantSeat } from "../../shared/anim/occupant.ts";
 import { buildRigs } from "../../shared/anim/rigs.ts";
+import { doorHandle, seatMovePhase } from "../../shared/anim/seat-move.ts";
 import { saddleSeat, seatOn, SEAT_FLOATS } from "../../shared/anim/seat.ts";
+import { wield } from "../../shared/anim/wield.ts";
 import { zoneHit } from "../../shared/anim/skeleton.ts";
+import { B_HEAD } from "../../shared/anim/human.ts";
+import { quatRotate } from "../../shared/math/quat.ts";
 import type { Pack } from "../../shared/pack/pack.ts";
-import { GEAR_COUNT, GEAR_WORN } from "../../shared/sim/entities.ts";
-import { rayVehicleCover } from "../../shared/sim/vehicle-frame.ts";
+import { seatIndexOf } from "../../shared/sim/seats.ts";
+import { GEAR_COUNT, GEAR_HELD, GEAR_WORN } from "../../shared/sim/entities.ts";
+import { rayVehicleCover, vehiclePoint, type VehicleFrame } from "../../shared/sim/vehicle-frame.ts";
+import { vehicleDoor } from "../../shared/sim/vehicle-panels.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
 import type { RemoteSample } from "./session.ts";
+
+/** The road driver's resting eye leaves the hands and rim in the lower part of the windscreen. */
+export const WHEEL_DIP = .22;
+const shift = new Float64Array(3);
+export function wheelEye(frame: VehicleFrame, eye: Float64Array, share: number): void {
+  vehiclePoint(frame, [0, -.035, -.14], shift);
+  eye[0]! += share * (shift[0]! - frame.x);
+  eye[1]! += share * (shift[1]! - frame.y);
+  eye[2]! += share * (shift[2]! - frame.z);
+}
 
 export class SeatedAim {
   private readonly reg: Registry;
@@ -22,6 +38,7 @@ export class SeatedAim {
   private readonly saddle = new Float64Array(SEAT_FLOATS);
   private readonly st = new AnimState();
   private readonly hostState = new AnimState();
+  private readonly partnerEye = new Float64Array(3);
 
   constructor(reg: Registry, pack: Pack) {
     this.reg = reg;
@@ -48,7 +65,7 @@ export class SeatedAim {
     const def = this.reg.defs[kind], rest = this.body.rest(def?.type === "species" ? def.mesh : "human");
     const vehicle = this.reg.vehicle[r.kind[host]!];
     if (vehicle) {
-      const seat = vehicle.seats[slot - 1];
+      const seat = vehicle.seats[seatIndexOf(slot)];
       if (!seat) return false;
       this.carrier(r, host);
       occupantSeat(vehicle, seat, this.frame, yaw, this.seat);
@@ -68,14 +85,63 @@ export class SeatedAim {
     if (clip) clipSeatEye(world, this.body.anchor, out);
   }
 
+  /** The face's direction on the same posed body as the eye. */
+  facing(out: Float64Array): void {
+    quatRotate(this.body.solved.rot, B_HEAD * 4, 0, 0, 1, out, 0);
+    const x = out[0]!, y = out[1]!, z = out[2]!, f = this.body.frame;
+    const fx = f[3]! * x + f[4]! * y + f[5]! * z, fy = f[6]! * x + f[7]! * y + f[8]! * z, fz = f[9]! * x + f[10]! * y + f[11]! * z;
+    out[0] = Math.atan2(fx, fz); out[1] = Math.atan2(fy, Math.hypot(fx, fz));
+  }
+
   private remote(r: RemoteSample, i: number): boolean {
-    const st = this.st; st.unpack(r.anim[i]!, r.cue[i]!); st.seed = bodySeed(r.id[i]!);
+    const st = this.st; st.unpack(r.anim[i]!, r.cue[i]!, r.emote[i]!, r.react[i]!, r.stride[i]!); st.seed = bodySeed(r.id[i]!);
+    wield(st, this.reg, r.gear[i * GEAR_COUNT + GEAR_HELD]!);
     return this.pose(r, r.kind[i]!, r.seat[i]!, r.seatGen[i]!, r.seatSlot[i]!, st, r.yaw[i]!, r.tick);
   }
 
   remoteEye(world: CollisionWorld, r: RemoteSample, i: number, out: Float64Array): boolean {
     if (!this.remote(r, i)) return false;
     this.eye(world, out); return true;
+  }
+
+  /** The collar of the other body at the door, as it appears in this frame. */
+  partnerLook(r: RemoteSample, host: number, generation: number, slot: number, eye: Float64Array, look: Float64Array): boolean {
+    for (let i = 0; i < r.count; i++) {
+      if (r.seat[i] !== host + 1 || r.seatGen[i] !== generation || r.seatSlot[i] !== slot || !this.remote(r, i)) continue;
+      const target = this.partnerEye;
+      this.body.eye(target);
+      const x = target[0]! - eye[0]!, z = target[2]! - eye[2]!;
+      look[0] = Math.atan2(x, z);
+      look[1] = Math.atan2(target[1]! - .12 - eye[1]!, Math.hypot(x, z));
+      return true;
+    }
+    return false;
+  }
+
+  /** The thief sights across the lever into the opening, with room to see the reaching hand. */
+  latchLook(word: number, tick: number, eye: Float64Array, look: Float64Array): number {
+    const def = this.seat.vehicle, seat = this.seat.definition;
+    if (!def || seat?.door === undefined) return 0;
+    const phase = seatMovePhase(word, tick, def.doors[seat.door]!.openTicks);
+    const weight = Math.max(0, Math.min(1, phase / .12, (.45 - phase) / .13));
+    if (!weight) return 0;
+    const share = weight * weight * (3 - 2 * weight), target = this.partnerEye, frame = this.frame;
+    const basis = this.body.frame, side = Math.sign(seat.entry[0]);
+    for (let axis = 0; axis < 3; axis++) {
+      const row = 3 + axis * 3;
+      eye[axis]! += share * (.42 * side * basis[row]! + .06 * basis[row + 1]! + .31 * basis[row + 2]!);
+    }
+    doorHandle(def, seat, vehicleDoor(frame.doors, seat.door), target);
+    vehiclePoint(frame, target, target);
+    const hx = target[0]! - eye[0]!, hy = target[1]! - eye[1]!, hz = target[2]! - eye[2]!;
+    const handle = .56 / (Math.hypot(hx, hy, hz) || 1);
+    target.set(seat.anchor); target[1]! += .64;
+    vehiclePoint(frame, target, target);
+    const dx = target[0]! - eye[0]!, dy = target[1]! - eye[1]!, dz = target[2]! - eye[2]!;
+    const driver = .44 / (Math.hypot(dx, dy, dz) || 1);
+    const x = hx * handle + dx * driver, y = hy * handle + dy * driver, z = hz * handle + dz * driver;
+    look[0] = Math.atan2(x, z); look[1] = Math.atan2(y, Math.hypot(x, z));
+    return share;
   }
 
   /** null means an ordinary unseated target; Infinity means a posed seated/vehicle target was missed. */

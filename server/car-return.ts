@@ -135,6 +135,7 @@ export class CarReturn {
       const rec = records.byPid.get(p.pids[k]!);
       if (!rec || rec.dead) { p.pids.splice(k, 1); continue; }
       if (p.unique) return true;
+      if (rec.stored !== 0) continue;
       const e = records.entOf.get(rec.pid);
       const x = e === undefined ? rec.x : ents.x[e]!, z = e === undefined ? rec.z : ents.z[e]!;
       if (Math.hypot(x - p.at.x, z - p.at.z) < GONE_RANGE) return true;

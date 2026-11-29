@@ -15,7 +15,7 @@ import type { Seat, SeatRoom } from "../sim/seats.ts";
 import type { Pose } from "./clip.ts";
 import {
   B_CHEST, B_FOOT_L, B_FOOT_R, B_HAND_L, B_HAND_R, B_HEAD, B_HIPS, B_LOWER_ARM_L, B_LOWER_ARM_R, B_LOWER_LEG_L, B_LOWER_LEG_R,
-  B_NECK, B_SHOULDER_L, B_SHOULDER_R, B_SPINE, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_CHEST, B_UPPER_LEG_L, B_UPPER_LEG_R, HUMAN, HUMAN_BONES, HUMAN_RAGDOLL,
+  B_TOE_L, B_TOE_R, B_NECK, B_SHOULDER_L, B_SHOULDER_R, B_SPINE, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_CHEST, B_UPPER_LEG_L, B_UPPER_LEG_R, HUMAN, HUMAN_BONES, HUMAN_RAGDOLL,
 } from "./human.ts";
 import { aimBone, twoBone } from "./ik.ts";
 import { Solved, solve } from "./skeleton.ts";
@@ -132,6 +132,15 @@ function clearance(solved: Solved, scale: Float32Array, bone: number, drop: numb
 /** How far a body's head clears its seat's roof, solved in `solved`, its hips `drop` below the anchor and shifted so. */
 export function headClearance(solved: Solved, scale: Float32Array | null, room: SeatRoom, drop: number, aside = 0, ahead = 0): number {
   return clearance(solved, scale ?? UNIT, B_HEAD, drop, room.roof[0], room.roof[1], room.roof[2], 1, aside, ahead);
+}
+
+/** The edge of the head capsule nearest the cabin centre, measured from the centre toward this door. */
+export function headDoorSide(solved: Solved, scale: Float32Array | null, hipsX: number, side: number): number {
+  const sizes = scale ?? UNIT;
+  capEnd(solved, sizes, B_HEAD, HUMAN.capA, moved, 0);
+  capEnd(solved, sizes, B_HEAD, HUMAN.capB, moved, 3);
+  const origin = hipsX - solved.pos[0]!;
+  return Math.min(side * (origin + moved[0]!), side * (origin + moved[3]!)) - radius(sizes, B_HEAD);
 }
 
 /** How far a foot clears its seat's floor. */
@@ -308,6 +317,35 @@ function reachChains(pose: Pose, solved: Solved, rest: Float32Array, scale: Floa
   solve(HUMAN, pose, solved, rest, scale);
 }
 
+/** Fits the soles to the pavement. The back ankle can take weight at a fixed spot while the other steps. */
+export function fitDoorFeet(pose: Pose, solved: Solved, rest: Float32Array, scale: Float32Array | null,
+  pavement: Float64Array, backLeft: boolean, planted: number, lift: number): void {
+  let any = false;
+  for (let side = 0; side < 2; side++) {
+    const foot = LEGS[side]![2], toe = side === 0 ? B_TOE_L : B_TOE_R, at = side * 3, f = foot * 3;
+    const back = (side === 0) === backLeft, weight = back ? planted : 0;
+    const height = (rest[toe * 3 + 1]! - rest[f + 1]!) * (scale?.[f + 1] ?? 1);
+    quatRotate(solved.rot, foot * 4, 0, height, 0, point, 0);
+    const low = Math.min(solved.pos[toe * 3 + 1]!, solved.pos[f + 1]! + point[1]!);
+    const rise = pavement[1]! + FOOT_MARGIN + (back ? 0 : lift) - low;
+    targets[at] = NaN;
+    if (rise <= 0 && !weight) continue;
+    targets[at] = solved.pos[f]! + (pavement[0]! - solved.pos[f]!) * weight;
+    targets[at + 1] = solved.pos[f + 1]! + (rise < 0 ? rise * weight : rise);
+    targets[at + 2] = solved.pos[f + 2]! + (pavement[2]! - solved.pos[f + 2]!) * weight;
+    quatCopy(ends, side * 4, solved.rot, foot * 4);
+    any = true;
+  }
+  if (any) reachChains(pose, solved, rest, scale, LEGS, KNEE_COS);
+}
+
+/** Reaches the two wrists in model space, keeping the authored palm turns. NaN leaves a wrist alone. */
+export function reachSeatWrists(pose: Pose, solved: Solved, rest: Float32Array, scale: Float32Array | null, wrists: Float64Array): void {
+  targets.set(wrists);
+  for (let side = 0; side < 2; side++) quatCopy(ends, side * 4, solved.rot, ARMS[side]![2] * 4);
+  reachChains(pose, solved, rest, scale, ARMS, ELBOW_COS);
+}
+
 const legCache = new WeakMap<Seat, Map<string, Float32Array | null>>(), ids = new WeakMap<Float32Array, number>();
 let idCount = 0;
 
@@ -327,7 +365,7 @@ function legKey(rest: Float32Array, scale: Float32Array | null, drop: number, as
  * where the standard body's is: a shot through the drawn head is a head shot. Looks keep that shift to a few
  * centimetres (shared/anim/look.ts HEAD_SLACK).
  */
-export function fitSeated(pose: Pose, solved: Solved, rest: Float32Array, scale: Float32Array | null, seat: Seat, standard: Float32Array = rest): number {
+export function fitSeated(pose: Pose, solved: Solved, rest: Float32Array, scale: Float32Array | null, seat: Seat, standard: Float32Array = rest, spineOnly = false): number {
   seatFit.recline = seatFit.level = seatFit.drop = seatFit.head = seatFit.feet = seatFit.side = seatFit.ahead = 0;
   const room = seat.room;
   if (!room) return 0;
@@ -341,6 +379,11 @@ export function fitSeated(pose: Pose, solved: Solved, rest: Float32Array, scale:
   const matchHands = !own && !seat.driver;
   // A body drawn with other proportions always moves, to put its head on the standard one's.
   const turned = recline !== 0 || seatFit.drop !== 0 || !own;
+  // A physical pin needs the fitted back for a door blend and the drop for the hips.
+  if (spineOnly && own) {
+    if (turned) lean(pose, solved, recline, level);
+    return standardDrop;
+  }
   if (turned) {
     // The hands as the pose put them, before the lean moves them.
     const from = matchHands ? standardSolved : solved;

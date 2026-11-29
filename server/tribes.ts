@@ -215,6 +215,10 @@ export class Tribes {
     if (moved > 0) this.bus.after(STRUCTURE_OWNER, { from: was, to: tribe.id, n: moved });
     this.onMerged?.(was, tribe.id);
     for (const other of this.records.byPid.values()) {
+      if (other.claim?.from === was) {
+        other.claim.from = tribe.id;
+        this.records.dirty.add(other.pid);
+      }
       if (other.team !== was || other === rec) continue;
       other.team = tribe.id;
       this.records.dirty.add(other.pid);

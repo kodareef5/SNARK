@@ -5,7 +5,7 @@ import type { Registry } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { CHARGED } from "../../shared/sim/items.ts";
 
-/** A tame kept in a soul ball, as its holder is told of it (OWN_KEPT). */
+/** OWN_KEPT names the creature or vehicle in a full soul ball. */
 export interface Kept {
   kind: number;
   level: number;
@@ -18,9 +18,12 @@ function species(reg: Registry, kind: number): string {
   return id.slice(id.indexOf(":") + 1).replace(/_/g, " ");
 }
 
-/** What a kept tame is called: its name, or "the raptor" for one not named. */
+/** A named vehicle shows its kind alongside the name its owner gave it. */
 export function keptName(reg: Registry, kept: Kept): string {
-  return kept.name !== "" ? kept.name : `the ${species(reg, kept.kind)}`;
+  const kind = species(reg, kept.kind);
+  if (!kept.name) return `the ${kind}`;
+  if (reg.vehicle[kept.kind] && kept.name.toLowerCase() !== kind) return `${kept.name} (${kind})`;
+  return kept.name;
 }
 
 /** The charge a full ball has left by its clock `spoilAt` at `tick`, in words: "29 days left", or "held at full charge". */
@@ -37,12 +40,13 @@ export function chargeWords(spoilAt: number, tick: number): string {
  * it has left by its clock. An empty one says what it is for.
  */
 export function ballInfo(reg: Registry, item: number, kept: Kept | undefined, spoilAt: number, tick: number): string {
-  if (reg.ballFull[item] !== 0) return "soul ball, empty: click one of your tribe's tames to keep it";
-  const what = kept ? `${kept.name !== "" ? `${kept.name}, ` : ""}${species(reg, kept.kind)}, level ${kept.level}` : "a tame";
+  if (reg.ballFull[item] !== 0) return "empty soul ball. Click one of your tribe's tames or vehicles to keep it";
+  if (!kept) return `full soul ball. ${chargeWords(spoilAt, tick)}`;
+  const what = reg.vehicle[kept.kind] ? keptName(reg, kept) : `${kept.name !== "" ? `${kept.name}, ` : ""}${species(reg, kept.kind)}, level ${kept.level}`;
   return `soul ball holds ${what}; ${chargeWords(spoilAt, tick)}`;
 }
 
 /** The words beside the crosshair with a full ball in hand. */
 export function loosePrompt(reg: Registry, kept: Kept | undefined): string {
-  return `click  loose ${kept ? keptName(reg, kept) : "the tame it holds"}`;
+  return `click  loose ${kept ? keptName(reg, kept) : "what the ball holds"}`;
 }

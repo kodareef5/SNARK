@@ -1,6 +1,6 @@
 import type { SpeciesDef } from "../../shared/content/defs.ts";
 import type { WheelVehicleDefinition } from "../../shared/sim/vehicle.ts";
-import { COMPACT, COMPACT_SPECIES, COMPACT_VEHICLE } from "./compact.ts";
+import { COMPACT, COMPACT_SPECIES, ROAD_CAR } from "./compact.ts";
 import { withRooms } from "./cabin-room.ts";
 
 export const TANKER_ANCHORS = {
@@ -20,7 +20,7 @@ export const TANKER_ANCHORS = {
 } as const;
 const at = TANKER_ANCHORS;
 export const TANKER_VEHICLE: WheelVehicleDefinition = {
-  ...COMPACT_VEHICLE,
+  ...ROAD_CAR,
   id: "core:tanker",
   frame: "van",
   wreck: "core:tanker_burnout",

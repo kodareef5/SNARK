@@ -4,10 +4,11 @@
 // machine decodes the same numbers from that file, so a shot is judged against the pose that is drawn, and no solver
 // runs while a frame is drawn or a tick judged.
 
-import { detAtan2, detCos, detSin } from "../math/scalar.ts";
+import { clamp, detAtan2, detCos, detSin, TAU } from "../math/scalar.ts";
 import { REACT_FRAMES, reactClass } from "../sim/react.ts";
-import type { Pose } from "./clip.ts";
-import { B_HEAD, B_HIPS, B_UPPER_ARM_L, B_UPPER_ARM_R, HUMAN, HUMAN_RAGDOLL } from "./human.ts";
+import { blendPose, Pose } from "./clip.ts";
+import { B_HEAD, B_HIPS, B_UPPER_ARM_L, B_UPPER_ARM_R, HUMAN, HUMAN_BONES, HUMAN_RAGDOLL } from "./human.ts";
+import { jackPose, WIND } from "./jack-poses.ts";
 
 // A topple or rise uses 3 bits for kind, 8 for its start, 8 for its lying pose, 7 for facing and 6 for signed half turns.
 export const REACT_NONE = 0;
@@ -21,12 +22,15 @@ export const REACT_FALL = 3;
 export const REACT_RISE = 4;
 /** A living creature follows its physical checkpoint until its species' get-up cue begins. */
 export const REACT_CREATURE_DOWN = 5;
+export const REACT_SEAT = 6;
+export const JACK_WIND = 1, JACK_HELD = 2, JACK_HAUL = 3, JACKED_OUT = 4, JACK_FREE = 5;
 const START_SHIFT = 3;
 const DIR_SHIFT = 11;
 const HEIGHT_SHIFT = 15;
 const STRENGTH_SHIFT = 17;
 const FACING_SHIFT = 19;
 const TURN_SHIFT = 26;
+const MOVE_SHIFT = 11, LENGTH_SHIFT = 14, ACROSS_SHIFT = 20, ALONG_SHIFT = 26;
 /** Sixteenths of a turn, as a body's travel direction is counted: 0 straight ahead, 4 toward its left. */
 export const REACT_DIRS = 16;
 /** Where it was struck: about the legs, the hips, the chest, the head. */
@@ -41,6 +45,61 @@ const FADE = 4;
 export function packReact(kind: number, start: number, dir: number, height: number, strength: number): number {
   if (kind === REACT_NONE) return 0;
   return ((kind & 7) | ((start & 255) << START_SHIFT) | ((dir & 15) << DIR_SHIFT) | ((height & 3) << HEIGHT_SHIFT) | ((strength & 3) << STRENGTH_SHIFT)) >>> 0;
+}
+
+/** A door stagger keeps the pull phase, door side, chassis facing and hip drop in its spare bits. */
+export function doorRecoil(phase: number, side: number, yaw: number, drop: number): number {
+  const frame = 1 + Math.round(clamp(phase, 0, 1) * 14);
+  return ((frame << 19) | ((side < 0 ? 1 : 0) << 23) | ((Math.round(yaw * 32 / TAU) & 31) << 24) |
+    (Math.round(clamp(drop * 16, 0, 7)) << 29)) >>> 0;
+}
+
+export const isDoorRecoil = (word: number): boolean => reactClass(word) === REACT_STAGGER && (word >>> 19) !== 0;
+
+/** The two offsets are metres in the car's frame, rounded to sixteenths. */
+export function packSeatMove(move: number, start: number, ticks: number, across = 0, along = 0): number {
+  const offset = (metres: number) => Math.max(-32, Math.min(31, Math.round(metres * 16))) & 63;
+  const length = Math.min(63, Math.max(0, Math.round(ticks / 2)));
+  return (REACT_SEAT | ((start & 255) << START_SHIFT) | ((move & 7) << MOVE_SHIFT) |
+    (length << LENGTH_SHIFT) | (offset(across) << ACROSS_SHIFT) | (offset(along) << ALONG_SHIFT)) >>> 0;
+}
+
+export const seatMoveOf = (word: number): number => reactClass(word) === REACT_SEAT ? (word >>> MOVE_SHIFT) & 7 : 0;
+export const seatOffsetX = (word: number): number => (word << 6 >> 26) / 16;
+export const seatOffsetZ = (word: number): number => (word >> ALONG_SHIFT) / 16;
+
+export const JACK_SETTLE_TICKS = 6;
+/** A short haul keeps the interrupted frame plus one in the unused across offset. */
+export function packJackSettle(start: number, haulAge: number): number {
+  return packSeatMove(JACK_HAUL, start, JACK_SETTLE_TICKS, (1 + clamp(Math.round(haulAge), 0, 21)) / 16);
+}
+
+export function jackSettleFrom(word: number): number {
+  if (seatMoveOf(word) !== JACK_HAUL || reactFrames(word) !== JACK_SETTLE_TICKS) return -1;
+  const age = seatOffsetX(word) * 16 - 1;
+  return age >= 0 && age <= 21 ? age : -1;
+}
+
+export const jackSettleShare = (word: number, tick: number): number => smooth(reactAge(word, tick) / (JACK_SETTLE_TICKS - 1));
+
+// The driver has no approach offset. Its seventeen recoil positions leave room for the full pull clock.
+const RECOILS = 17, WIND_SEGMENT = 126;
+
+export function packJackHeld(start: number, ticks: number, recoil = 0, holding = false): number {
+  const clock = ticks > WIND_SEGMENT ? 1 + ticks - WIND_SEGMENT : ticks & 1;
+  const offsets = clock * RECOILS + Math.round(Math.max(0, Math.min(1, recoil)) * 16);
+  return (packSeatMove(JACK_HELD, start, holding ? 0 : ticks) | (offsets << ACROSS_SHIFT)) >>> 0;
+}
+
+export const heldRecoilOf = (word: number): number => ((word >>> ACROSS_SHIFT) % RECOILS) / 16;
+
+/** Both bars use the driver's clock when the thief's word has only the first stretch of the pull. */
+export function jackFraction(word: number, tick: number, heldWord = word): number {
+  const held = seatMoveOf(heldWord) === JACK_HELD;
+  const clockWord = held ? heldWord : word, segment = reactFrames(clockWord);
+  const code = held ? Math.floor((heldWord >>> ACROSS_SHIFT) / RECOILS) : 0;
+  const length = code > 1 ? WIND_SEGMENT + code - 1 : segment - code;
+  return length > 0 ? Math.min(1, (reactAge(clockWord, tick) + (segment ? 0 : WIND_SEGMENT)) / length) : 1;
 }
 
 /** The ways a body may lie, its head that many to a turn: eight to each of REACT_DIRS. */
@@ -123,6 +182,11 @@ export const reactStrength = (word: number): number => (word >>> STRENGTH_SHIFT)
 
 /** How many ticks a reaction of this word lasts. */
 export function reactFrames(word: number): number {
+  if (reactKind(word) === REACT_SEAT) {
+    const ticks = ((word >>> LENGTH_SHIFT) & 63) * 2;
+    // The driver leaves halfway through the last two-tick unit of the nine-tick ejection.
+    return seatMoveOf(word) === JACKED_OUT && ticks ? ticks - 1 : ticks;
+  }
   return REACT_FRAMES[reactKind(word)] ?? 0;
 }
 
@@ -207,7 +271,7 @@ export function holdReactCurves(packed: string): void {
 export function reactCurve(word: number): Float64Array | null {
   const kind = reactKind(word);
   if (kind !== REACT_STAGGER && kind !== REACT_HEAVY || !kept) return null;
-  const key = word & ~(255 << START_SHIFT);
+  const key = (word & ((1 << FACING_SHIFT) - 1)) & ~(255 << START_SHIFT);
   const known = curves.get(key);
   if (known) return known;
   const dir = reactDir(word), mirrored = dir >= KEPT_DIRS;
@@ -229,6 +293,7 @@ export function reactCurve(word: number): Float64Array | null {
 }
 
 const turn = new Float64Array(4);
+const releasePose = new Pose(HUMAN_BONES);
 
 /**
  * Lays the reaction `word` over `pose` at `tick`: each turned body's bone turned further by the curve, between its frames
@@ -241,6 +306,13 @@ export function react(pose: Pose, word: number, tick: number, twist = 0, facing 
   const age = reactAge(word, tick), frames = reactFrames(word);
   if (!(age >= 0) || age >= frames) return;
   const kind = reactKind(word);
+  if (isDoorRecoil(word) && age < 12) {
+    const phase = (((word >>> 19) & 15) - 1) / 14, side = (word & (1 << 23)) ? -1 : 1;
+    jackPose(WIND, phase, side, releasePose);
+    releasePose.root[1]! -= (word >>> 29) / 16;
+    if (Number.isFinite(facing)) turnAbout(releasePose, (((word >>> 24) & 31) / 32 - facing) * TAU);
+    blendPose(pose, pose, releasePose, smooth(phase / .15) * (1 - smooth(age / 12)));
+  }
   if (kind === REACT_FALL || kind === REACT_RISE) {
     const k = kind === REACT_FALL ? toppleShare(age) : riseShare(age);
     if (k <= 0) return;

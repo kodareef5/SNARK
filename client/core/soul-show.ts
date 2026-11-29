@@ -8,7 +8,7 @@
 import { smooth } from "../../shared/anim/pose.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { handleIndex } from "../../shared/ids.ts";
+import { handleGen, handleIndex } from "../../shared/ids.ts";
 import { EVENT_BALL } from "../../shared/net/protocol.ts";
 import { BALL_CATCH, BALL_HIGH, BALL_OPEN, BALL_OPENED, BALL_RELEASE, BALL_SHORT, BALL_SHUT, BALL_SHUT_DONE, BALL_TICKS, KEEP_REACH, LOOSE_REACH } from "../../shared/sim/balls.ts";
 import { POSE_BALL } from "../../shared/sim/weapon.ts";
@@ -246,6 +246,7 @@ export class SoulShow implements FramePart {
       w.z = ev.z;
       w.radius = ev.far;
       w.height = ev.vy;
+      if (!w.keep && w.tame && this.reg.vehicle[w.kind]) this.hidden.hide(handleIndex(w.tame), w.at);
     }
   }
 
@@ -446,9 +447,11 @@ export class SoulShow implements FramePart {
     s.radius = w.radius;
     s.height = w.height;
     // A kept tame is drawn as its still copy from now, and its body, which the snapshot soon drops, not again.
-    if (s.keep && s.tame >= 0) s.ghost = ch.keepGhost(s.tame, s.kind, w.x, w.y, w.z);
+    if (s.keep && s.tame >= 0) s.ghost = ch.keepGhost(s.tame, s.kind, w.x, w.y, w.z, handleGen(w.tame));
     if (s.tame >= 0) hidden.hide(s.tame, now);
-    openAt(s.base, s.feet, s.radius, s.height, s.real);
+    const vehicle = this.reg.vehicle[s.kind];
+    const radius = vehicle ? this.vehicleReach(vehicle.spec, s.base, s.feet, ch.vehicleYaw(s.tame, s.kind, handleGen(w.tame))) : s.radius;
+    openAt(s.base, s.feet, radius, s.height, s.real);
     if (!s.guessed) {
       s.guess.set(s.real);
       s.guessed = true;
@@ -480,13 +483,23 @@ export class SoulShow implements FramePart {
       spot[0] = remote!.x[body]!;
       spot[1] = remote!.y[body]!;
       spot[2] = remote!.z[body]!;
-      openAt(s.base, spot, this.reg.bodyRadius[kind]!, this.reg.bodyHeight[kind]!, s.guess);
+      const vehicle = this.reg.vehicle[kind];
+      const radius = vehicle ? this.vehicleReach(vehicle.spec, s.base, spot, remote!.yaw[body]!) : this.reg.bodyRadius[kind]!;
+      openAt(s.base, spot, radius, this.reg.bodyHeight[kind]!, s.guess);
       return;
     }
     const t = Math.max(NEAREST, best - BALL_SHORT);
     s.guess[0] = ex + lx * t;
     s.guess[1] = ey + ly * t;
     s.guess[2] = ez + lz * t;
+  }
+
+  /** A newly released car faces the throw; a parked one meets the ball at its nearer side or end. */
+  private vehicleReach(hull: { halfWidth: number; halfLength: number }, base: Float64Array, feet: Float64Array, yaw?: number): number {
+    if (yaw === undefined) return hull.halfLength;
+    const dx = feet[0]! - base[0]!, dz = feet[2]! - base[2]!;
+    const angle = Math.atan2(dx, dz) - yaw;
+    return Math.min(hull.halfWidth / Math.abs(Math.sin(angle)), hull.halfLength / Math.abs(Math.cos(angle)));
   }
 
   /** Whether `item` is a full ball, which looses. */

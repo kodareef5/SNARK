@@ -1,3 +1,4 @@
+import { MAX_SEATS } from "../shared/sim/seats.ts";
 import { TICK_DT, TICK_RATE } from "../shared/coords.ts";
 import { BitWriter, type BitReader } from "../shared/net/codec.ts";
 import { makeHandle } from "../shared/ids.ts";
@@ -106,6 +107,22 @@ export class AirSupport {
     for (const [rig, until] of state.cooldown) this.cooldown.set(rig, until);
   }
 
+  reowned(pid: number, team: number, owner?: number): void {
+    for (const order of this.calls.values()) if (order.loaded && order.cargo === pid && order.team !== team) {
+      order.team = team;
+      this.saved.dirty = true;
+    }
+    for (const rack of this.racks.values()) {
+      if (rack.pid !== pid) continue;
+      const nextOwner = owner ?? rack.owner;
+      if (rack.team === team && rack.owner === nextOwner) return;
+      rack.team = team;
+      rack.owner = nextOwner;
+      this.saved.dirty = true;
+      return;
+    }
+  }
+
   /** The live entity of record `pid`, or -1. */
   private entity(pid: number): number {
     const ents = this.ctx.world.ents, e = this.ctx.records.entOf.get(pid) ?? -1;
@@ -141,7 +158,7 @@ export class AirSupport {
   private seated(c: Client): number {
     if (!this.living(c)) return -1;
     const { world, records } = this.ctx, ents = world.ents, e = ents.seat[c.ent]! - 1;
-    if (e < 0 || !ents.seatSlot[c.ent] || ents.seatGen[c.ent] !== ents.gen[e] || this.rigEntity(ents.pid[e]!) !== e) return -1;
+    if (e < 0 || !ents.seatSlot[c.ent] || ents.seatSlot[c.ent]! > MAX_SEATS || ents.seatGen[c.ent] !== ents.gen[e] || this.rigEntity(ents.pid[e]!) !== e) return -1;
     const vehicle = records.byPid.get(ents.pid[e]!)!, actor = records.byPid.get(c.pid)!;
     return vehicle.team === 0 || world.trust.sameTribe(vehicle.team, actor.team) ? e : -1;
   }
@@ -158,10 +175,10 @@ export class AirSupport {
     if (!this.living(c)) return false;
     const { records, world, rules, hitches } = this.ctx, ents = world.ents, trailer = this.entity(rack.pid);
     if (trailer < 0) return false;
+    const actor = records.byPid.get(c.pid)!;
+    if (rack.team ? !world.trust.sameTribe(rack.team, actor.team) : rack.owner !== c.pid) return false;
     const tractor = hitches.tractorOf(trailer);
     if (tractor >= 0 && c.drive === tractor && c.driveGen === ents.gen[tractor]) return true;
-    const actor = records.byPid.get(c.pid)!;
-    if (rack.owner !== c.pid && !world.trust.sameTribe(rack.team, actor.team)) return false;
     const at = this.frameOf(trailer);
     const local = { x: ents.x[c.ent]! - at.x, z: ents.z[c.ent]! - at.z }, sn = Math.sin(at.yaw), cs = Math.cos(at.yaw);
     const lateral = Math.max(0, Math.abs(local.x * cs - local.z * sn) - T.container.max[0]);
@@ -367,6 +384,13 @@ export class AirSupport {
   /** Records moved by this service rather than stepped by the vehicle system: trailers in a carrier's clamps. */
   carries(pid: number): boolean { return this.carried.has(pid); }
 
+  engaged(pid: number): boolean {
+    if (this.carries(pid)) return true;
+    for (const rack of this.racks.values()) if (rack.pid === pid) return true;
+    for (const order of this.calls.values()) if (order.loaded && (order.carrier === pid || order.rig === pid)) return true;
+    return false;
+  }
+
   /** Doors this service holds open: rack panels, landing legs up on a fifth wheel, and an empty carrier's clamps. */
   *doors(): Iterable<[number, number]> {
     for (const rack of this.racks.values()) {
@@ -478,7 +502,13 @@ export class AirSupport {
     ents.vehiclePitchRate[v] = ents.vehicleYawRate[v] = ents.vehicleRollRate[v] = 0;
     this.ctx.urban.syncAfterContact(trailer);
     if (o.trailer) hitches.couple(o.rig, pid);
-    this.racks.set(o.id, { id: o.id, pid, owner: o.owner, team: o.team, open: 0, opening: false, slots: (1 << o.stock) - 1, selected: 0 });
+    const team = ents.team[e]!, cargo = this.ctx.records.byPid.get(pid)!;
+    if (cargo.team !== team) {
+      cargo.team = team;
+      ents.setTeam(trailer, team);
+      this.ctx.records.dirty.add(pid);
+    }
+    this.racks.set(o.id, { id: o.id, pid, owner: o.owner, team, open: 0, opening: false, slots: (1 << o.stock) - 1, selected: 0 });
     o.loaded = false; o.phase = P.release; o.since = now;
     this.saved.dirty = true;
     this.tell(c, o.trailer ? "Kingpin locked. Open the rack to select a drone." : "Trailer delivered on its landing legs. Back the semi under it to tow it.");

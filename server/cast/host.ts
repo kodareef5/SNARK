@@ -318,7 +318,7 @@ export class CastHost {
     const { records, creatures } = this.ctx;
     let n = 0;
     for (const rec of [...records.byPid.values()]) {
-      if (!rec.extra.has(COMP_CAST)) continue;
+      if (!rec.extra.has(COMP_CAST) || (rec.team !== 0 && this.ctx.world.reg.vehicle[rec.kind])) continue;
       // What it wore and carried goes with it, through the ledger.
       if (rec.inv) this.ctx.items.burnAll(rec);
       const e = records.entOf.get(rec.pid);
@@ -1286,7 +1286,8 @@ export class CastHost {
       removeCar: (car) => {
         flown.delete(car);
         const rec = records.byPid.get(car);
-        if (rec?.inv) items.burnAll(rec);
+        if (!rec || rec.team !== 0 || !rec.extra.has(COMP_CAST)) return;
+        if (rec.inv) items.burnAll(rec);
         const e = ent(car);
         if (e >= 0) creatures.remove(e);
         records.delete(car);

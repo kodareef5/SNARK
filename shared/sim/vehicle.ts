@@ -80,6 +80,9 @@ export type VehicleSeat = Seat;
 /** A rigid door, driven by its replicated open fraction. Sliding doors first release out of the seal, then run aft. */
 export type VehicleDoor = {
   readonly bone: string;
+  /** The closed handle and hinge in chassis space. */
+  readonly handle?: VehiclePoint3;
+  readonly hinge?: VehiclePoint3;
   readonly openTicks: number;
   readonly closeTicks: number;
 } & ({
@@ -112,6 +115,7 @@ export interface VehiclePanel {
 }
 interface VehicleDefinitionBase {
   readonly id: string;
+  readonly noBall?: true;
   /** Mesh used by the native persistent corpse for an opted-in mechanical wreck. */
   readonly wreck?: string;
   readonly seats: readonly VehicleSeat[];
@@ -454,6 +458,7 @@ export function validateVehicleDefinition(d: VehicleDefinition): void {
   const family = familyOf(d);
   if (!family) throw new Error("invalid vehicle movement");
   family.validateSpec(d);
+  if (d.noBall !== undefined && d.noBall !== true) throw new Error("invalid vehicle noBall flag");
   if (d.weapons !== undefined) {
     // A helicopter's PRIMARY and SECONDARY are its yaw pedals, so it can hold no trigger.
     if (isRotorVehicle(d)) throw new Error("a helicopter carries no weapons");
@@ -469,7 +474,7 @@ export function validateVehicleDefinition(d: VehicleDefinition): void {
         Number.isFinite(door.slide.along) && Math.abs(door.slide.along) <= 3 && (door.slide.up === undefined || Number.isFinite(door.slide.up) && Math.abs(door.slide.up) <= 2) &&
         (Math.abs(door.slide.along) > 0 || Math.abs(door.slide.up ?? 0) > 0)
       : vec(door.axis) && Number.isFinite(door.open) && Math.abs(door.open!) <= Math.PI;
-    if (!bone(door.bone) || !validMotion ||
+    if (!bone(door.bone) || !validMotion || (door.handle !== undefined && !vec(door.handle)) || (door.hinge !== undefined && !vec(door.hinge)) ||
       !Number.isInteger(door.openTicks) || door.openTicks < 1 || door.openTicks > 255 ||
       !Number.isInteger(door.closeTicks) || door.closeTicks < 1 || door.closeTicks > 255) throw new Error("invalid vehicle door");
   }

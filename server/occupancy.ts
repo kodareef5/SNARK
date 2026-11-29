@@ -32,7 +32,7 @@ export interface OccupancyAuthority {
   host(pid: number): { handle: number; ready: boolean; speed: number } | null;
   /** Validate access, proximity, door corridor and landing for this phase. */
   check(action: Readonly<OccupancyAction>, phase: 'begin' | 'commit'): OccupancyApproval;
-  /** Operation permission is independent of legal ownership and cargo access. */
+  /** The driver must still have permission to control the vehicle. */
   canControl(actor: number, host: number): boolean;
 }
 export interface OccupancyOptions {
@@ -115,7 +115,7 @@ export class Occupancy {
   }
 
   /** Monotonic authenticated connection/NPC generation. Same epoch never resets replay state.
-   * Rebinding cancels pending work but preserves a committed occupant.
+   * A new connection drops only the work its predecessor started.
    */
   bindActor(actor: number, actorEpoch: number, now = this.tick): OccupancyEffect[] {
     this.advance(now);
@@ -124,7 +124,8 @@ export class Occupancy {
     if (old && actorEpoch < old.epoch) throw new Error('Stale actor epoch');
     if (old?.epoch === actorEpoch) return [];
     if (!old && this.scopes.size >= this.limits.maxActors) throw new Error('Actor scope capacity reached');
-    const effects = this.cancel(actor, now, 'actor-rebound');
+    const pending = this.pending(actor);
+    const effects = pending?.actor === actor ? [this.drop(pending, now, 'actor-rebound')] : [];
     this.scopes.set(actor, { epoch: actorEpoch, lastRequest: 0 });
     // A replacement input producer must not inherit delayed controls from its predecessor.
     const place = this.places.get(actor);
@@ -268,12 +269,16 @@ export class Occupancy {
       hostHandle: host.handle, seat: place.seat, tick: now, control: this.control(place.host)! };
   }
 
-  /** Occupied hosts must survive as disabled wrecks until validated exits/deaths resolve. */
-  removeHost(pid: number): boolean {
+  busy(pid: number): boolean {
     const host = this.hosts.get(pid);
     if (!host) return false;
-    for (const seat of host.seats.values()) if (seat.actor || seat.claim) return false;
-    return this.hosts.delete(pid);
+    for (const seat of host.seats.values()) if (seat.actor || seat.claim) return true;
+    return false;
+  }
+
+  /** Occupied hosts must survive as disabled wrecks until validated exits/deaths resolve. */
+  removeHost(pid: number): boolean {
+    return !this.busy(pid) && this.hosts.delete(pid);
   }
 
   /** The host's entity is gone (destroyed, despawned, slot recycled). Pending work on it is

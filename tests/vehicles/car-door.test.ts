@@ -1,6 +1,7 @@
 // A car door held open by the one who sits by it (VEHICLE_DOOR, server/urban.ts) strikes whoever it passes at speed: they
 // are hurt by the car's speed, thrown out the way the door stands and on with the car, everyone near is told of the blow
 // (EVENT_IMPACT), and the door is knocked shut. Parked, or with the door shut, nobody is struck.
+import { REACT_STAGGER, reactKind } from "../../shared/anim/reactions.ts";
 import { CUE_DOWN } from "../../shared/anim/pose.ts";
 import { expect, test } from "bun:test";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
@@ -90,4 +91,33 @@ test("with the door shut, or the car slow, the walker is not struck", () => {
       expect(h.host.urban.doorStruck).toBe(0);
     } finally { h.host.shutdown(); }
   }
+});
+
+test("the door stays open through the sixteenth tick after a jack", () => {
+  const { h, a, car, driver } = road();
+  try {
+    const at = [0, 0, 0], urban = h.host.urban;
+    urban.door(car, h.reg.vehicle[a.kind[car]!]!.seats[0]!, .4, at);
+    const thief = h.host.spawnCreature("core:civilian", at[0]! + .4, at[2]!, 1);
+    expect(urban.jackNpc(thief, car)).toBe(0);
+    const due = urban.occupancy.pending(a.pid[thief]!)!.dueAt;
+    const open = () => vehicleDoor(a.vehicleDoors[a.vrow[car]!]!, 0);
+    while (h.world.tick < due) h.server.tick();
+    expect(urban.occupancy.occupant(a.pid[car]!, "driver")).toBe(a.pid[thief]);
+    expect(open()).toBe(1);
+    while (h.world.tick < due + 16) h.server.tick();
+    expect(open()).toBe(1);
+    expect(a.seatSlot[driver]).toBe(0);
+    expect(reactKind(a.react[driver]!)).toBe(REACT_STAGGER);
+    expect(a.driven[driver]).toBe(3);
+    h.server.tick();
+    expect(open()).toBeLessThan(1);
+    while (h.world.tick < due + 22) h.server.tick();
+    expect(open()).toBeGreaterThan(0);
+    expect(open()).toBeLessThan(.5);
+    while (h.world.tick < due + 29) h.server.tick();
+    expect(open()).toBe(0);
+    expect([a.driven[driver], a.react[driver]]).toEqual([0, 0]);
+    expect(a.x[driver]!).toBeGreaterThan(a.x[car]!);
+  } finally { h.host.shutdown(); }
 });

@@ -523,6 +523,7 @@ export class Scene {
     const m = this.meshOfKind[kind];
     return m === undefined || m === HIDDEN ? 0 : (this.assets.manifest.meshes[m]?.half[2] ?? 0);
   };
+  private readonly hideVehicleContact = (id: number) => this.souled!.hidden.has(id, this.now) || this.characters.formingVehicle(id);
   /** What contact reads of the registry: bodies' sizes and vehicles' (contact.ts). */
   private readonly parkedContacts: ParkedContacts;
   private readonly sizes: Pick<Registry, "bodyRadius" | "bodyHeight" | "vehicle">;
@@ -1039,7 +1040,7 @@ export class Scene {
       // The bodies nearest the camera, for their contact and, by night where the tier's shadows say so, for the shadows in
       // the lamps' pool cards (lamp.ts poolShade), which a tier without contact reads for nothing else.
       const contacts = p.tier.contact || (p.tier.shadows.pools === true && this.streetLamps.on && this.streetLamps.shaded && lampsOn(p.frame) > 0.004);
-      contactFrame(p.frame, contacts, this.sizes, remote, this.own, cam, this.halfLength);
+      contactFrame(p.frame, contacts, this.sizes, remote, this.own, cam, this.halfLength, this.souled ? this.hideVehicleContact : undefined);
       if (contacts) this.parkedContacts.add(p.frame, this.world.structs, this.assets.manifest.meshes, this.meshOfKind, cam);
       if (!this.plainSky && this.skyMaterial >= 0) this.assets.residency.material(this.skyMaterial, SKY_ASKED.pixels, SKY_ASKED.distance, undefined, true);
     }
@@ -1443,6 +1444,7 @@ export class Scene {
       for (let k = 0; k < n; k++) this.addRemote(remote, from[k]!, place, k, this.bodyRigid[k] !== 0, false, this.bodyRank[k]!);
     }
     if (own && ch.has(own.kind)) {
+      ch.ownCamera = cam;
       ch.eye.pitch = cam.pitch;
       ch.eye.half = cam.fovY / 2;
       ch.eye.aspect = cam.aspect;
@@ -1467,7 +1469,7 @@ export class Scene {
       else if (saddled) ch.add(p, own.kind, at[0]!, at[1]!, at[2]!, own.yaw, own.state, own.tick, own.look, 0, own.colors, 0, own.gear, 0, own.id, own.firstPerson, own.firstPerson, 1, false, false, at, 3, undefined, undefined, false, false, this.ownRiderFit);
       else {
         ch.turntable = own.turntable === true;
-        ch.add(p, own.kind, own.x - cam.x, own.y - cam.y, own.z - cam.z, own.yaw, own.state, own.tick, own.look, 0, own.colors, 0, own.gear, 0, own.id, own.firstPerson, own.firstPerson, 1, false, false, null, 0, own.vehicle, seat);
+        ch.add(p, own.kind, own.x - cam.x, own.y - cam.y, own.z - cam.z, own.yaw, own.state, own.tick, own.look, 0, own.colors, 0, own.gear, 0, own.id, own.firstPerson, own.firstPerson, 1, false, false, null, 0, own.vehicle, seat, true, false, undefined, -1, own.generation);
       }
     }
     this.shots?.poseOnGuns(ch, p, cam);
@@ -1616,7 +1618,7 @@ export class Scene {
     const size = remote.grown[i] !== 0 ? youngScale(this.birthScale[kind]!, remote.span[i]!, remote.grown[i]!, remote.tick) : 1;
     this.characters.hairFrom = remote.hairFrom[i]!;
     this.characters.hairRate = remote.hairRate;
-    this.characters.add(this.packet, kind, at[k * 4]!, at[k * 4 + 1]!, at[k * 4 + 2]!, at[k * 4 + 3]!, st, remote.tick, look, i * LOOK_BYTES, remote.colors, i * 6, remote.gear, i * GEAR_COUNT, remote.id[i]!, false, this.own?.cockpitActor === remote.id[i]! || this.headless === remote.id[i]!, size, rigid, unseen, this.seated[i] !== 0 ? this.seatTurn : null, i * 9, this.characters.vehicle(kind) ? remoteVehiclePose(remote, i, this.vehiclePose) : undefined, this.vehicleSeats[i], this.seated[i] !== 2, remote.seatSlot[i] === IMPALE_SLOT, this.seated[i] ? this.riderFits[i] : undefined, rank);
+    this.characters.add(this.packet, kind, at[k * 4]!, at[k * 4 + 1]!, at[k * 4 + 2]!, at[k * 4 + 3]!, st, remote.tick, look, i * LOOK_BYTES, remote.colors, i * 6, remote.gear, i * GEAR_COUNT, remote.id[i]!, false, this.own?.cockpitActor === remote.id[i]! || this.headless === remote.id[i]!, size, rigid, unseen, this.seated[i] !== 0 ? this.seatTurn : null, i * 9, this.characters.vehicle(kind) ? remoteVehiclePose(remote, i, this.vehiclePose) : undefined, this.vehicleSeats[i], this.seated[i] !== 2, remote.seatSlot[i] === IMPALE_SLOT, this.seated[i] ? this.riderFits[i] : undefined, rank, remote.gen[i]!);
   }
 
   /**

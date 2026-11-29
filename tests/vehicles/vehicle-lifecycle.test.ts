@@ -75,9 +75,10 @@ test('PvE keeps another tribe out of its cars and its survivors in their seats; 
     expect(me.drive).toBe(car);
     expect(h.host.setSetting('serverPVE', 'False')).toBe('');
     expect(h.host.urban.mount(other, car)).toBe(RESULT_OK);
-    h.run(800);
+    h.run(1900);
     expect(other.drive).toBe(car);
     expect(me.drive).toBe(-1);
+    expect(rec.team).toBe(h.host.records.byPid.get(other.pid)!.team);
   } finally { h.host.shutdown(); }
 });
 
@@ -200,16 +201,25 @@ test('a temporary bola suspends control and collision credit, then the same driv
   } finally { h.host.shutdown(); }
 });
 
-test('a revoked driver cannot deal coast damage or permanently deny the PvE owner its seat', () => {
+test('a driver who leaves the tribe loses control and frees the PvE seat', () => {
   const { h, me, other, car, x, z, ground } = setup();
   try {
     const ents = h.world.ents, carRec = h.host.records.byPid.get(ents.pid[car]!)!;
-    carRec.team = h.host.records.byPid.get(other.pid)!.team; ents.setTeam(car, carRec.team);
+    const driver = h.host.records.byPid.get(me.pid)!, mate = h.host.records.byPid.get(other.pid)!;
+    carRec.team = mate.team; ents.setTeam(car, mate.team);
     ents.setPosition(other.ent, x + 5, ground.y, z + 0.12);
     expect(h.host.urban.mount(me, car)).toBe(RESULT_OK); h.run(800);
+    expect(carRec.team).toBe(driver.team);
+    expect(h.host.tribes.create(driver, 'Road crew')).toBe('');
+    expect(h.host.tribes.invite(driver, mate, true)).toBe('');
+    expect(h.host.tribes.accept(mate)).toBe('');
+    expect(h.host.setSetting('serverPVE', 'True')).toBe(''); h.server.tick();
+    expect(me.drive).toBe(car);
+    expect(h.host.tribes.leave(driver)).toBe('');
+    expect(carRec.team).toBe(mate.team);
     const bird = h.host.spawnCreature('core:dodo', x, z + 2.45, 1), victim = h.host.records.byPid.get(ents.pid[bird]!)!;
     const health = h.host.survival.value(victim, V_HEALTH);
-    expect(h.host.setSetting('serverPVE', 'True')).toBe(''); ents.vz[car] = 10;
+    ents.vz[car] = 10;
     me.inputs.set(h.world.tick + 1, 0, 127, 0, 0, 0); h.server.tick();
     expect(me.drive).toBe(-1); expect(h.host.urban.riderOf(car)).toBeNull();
     expect(h.host.survival.value(victim, V_HEALTH)).toBe(health);

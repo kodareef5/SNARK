@@ -41,10 +41,11 @@ export function riddenOf(reg: Registry, kind: number, saddled: boolean): Ridden 
 
 /**
  * The prompt for vehicle `hit` of the sample, seen by a body with its feet at (ox, oy, oz), `swimming` or not, and the
- * water's surface at `water` there.
+ * water's surface at `water` there. A driver on `pvpTeam` keeps the seat.
  */
-export function vehiclePrompt(reg: Registry, r: RemoteSample, hit: number, ox: number, oy: number, oz: number, water: number, swimming: boolean): string {
+export function vehiclePrompt(reg: Registry, r: RemoteSample, hit: number, ox: number, oy: number, oz: number, water: number, swimming: boolean, pvpTeam = 0): string {
   const car = reg.vehicle[r.kind[hit]!]!;
+  if (car.seats.length === 0) return "";
   const frame = { ...remoteVehiclePose(r, hit, pose), x: r.x[hit]!, y: r.y[hit]!, z: r.z[hit]!, yaw: r.yaw[hit]! };
   if (car.movement === "boat") {
     // The server also asks that a body out of the water stand on something; a jump beside a boat is not refused here.
@@ -64,17 +65,21 @@ export function vehiclePrompt(reg: Registry, r: RemoteSample, hit: number, ox: n
     const d = Math.hypot(ox - at[0]!, oz - at[2]!);
     if (d < near) { near = d; slot = j; }
   }
-  const taken = (k: number): boolean => {
-    for (let j = 0; j < r.count; j++) if (r.seat[j] === r.id[hit]! + 1 && r.seatGen[j] === r.gen[hit] && r.seatSlot[j] === k + 1) return true;
-    return false;
+  const occupant = (k: number): number => {
+    for (let j = 0; j < r.count; j++) if (r.seat[j] === r.id[hit]! + 1 && r.seatGen[j] === r.gen[hit] && r.seatSlot[j] === k + 1) return j;
+    return -1;
   };
   const door = car.seats[slot]!;
-  if (door.pose === "skate") return taken(slot) ? "Skateboard occupied" : "E  ride skateboard   F  pick up";
-  if (door.driver) return taken(slot) ? "E  carjack driver" : "E  enter driver seat";
+  if (door.pose === "skate") return occupant(slot) >= 0 ? "Skateboard occupied" : "E  ride skateboard   F  pick up";
+  if (door.driver) {
+    const driver = occupant(slot);
+    if (driver < 0) return "E  enter driver seat";
+    return pvpTeam !== 0 && r.team[driver] === pvpTeam ? "Driver seat occupied" : "E  carjack driver";
+  }
   // Passenger seats may share one door, as the bus's do: the server takes the first free one behind it.
   for (let k = 0; k < car.seats.length; k++) {
     const seat = car.seats[k]!;
-    if (!seat.driver && seat.door === door.door && seat.entry.every((n, i) => n === door.entry[i]) && !taken(k)) return "E  enter passenger seat";
+    if (!seat.driver && seat.door === door.door && seat.entry.every((n, i) => n === door.entry[i]) && occupant(k) < 0) return "E  enter passenger seat";
   }
   return "Passenger seat occupied";
 }

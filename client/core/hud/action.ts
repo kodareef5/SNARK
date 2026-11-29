@@ -1,12 +1,13 @@
-// The bar under the crosshair that fills as a bow is drawn or a reload runs, and what the hotbar's line says is loaded.
+// The bar below the crosshair follows a weapon action or a pull at the driver's seat.
 
+import { JACK_HELD, JACK_WIND, jackFraction, seatMoveOf } from "../../../shared/anim/reactions.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
 import type { ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_RELOAD } from "../../../shared/sim/weapon.ts";
 import type { ClientSession } from "../session.ts";
 import { K_BAR } from "../ui/nodes.ts";
-import { S_OXYGEN, S_STAMINA } from "../ui/style.ts";
+import { S_HEALTH, S_OXYGEN, S_STAMINA } from "../ui/style.ts";
 import { band, type HudWidget } from "./widget.ts";
 
 export const KEY_ACTION = 34;
@@ -15,6 +16,8 @@ export const KEY_ACTION = 34;
 export const ACTION_NONE = 0;
 export const ACTION_DRAW = 1;
 export const ACTION_RELOAD = 2;
+export const ACTION_PULL = 3;
+export const ACTION_PULLED = 4;
 
 /** What the hotbar's line says with a piece in hand: the builder's keys, and a pad's buttons. A finger's buttons say their own. */
 export const BUILD_HINT = "R turn   T form   Q next place   X put away   Z undo";
@@ -31,7 +34,15 @@ export function fillAction(m: ActionModel & { ammo: string; buildSays?: string }
   m.actionKind = ACTION_NONE;
   m.actionFraction = 0;
   m.ammo = "";
-  if (!session || !session.weaponsAllowed) return;
+  if (!session) return;
+  const word = session.survivorReact, move = seatMoveOf(word);
+  if (move === JACK_WIND || move === JACK_HELD) {
+    const fraction = jackFraction(word, session.renderClock, move === JACK_HELD ? word : session.heldDriverReact);
+    m.actionKind = move === JACK_WIND ? ACTION_PULL : ACTION_PULLED;
+    m.actionFraction = move === JACK_WIND ? fraction : 1 - fraction;
+    return;
+  }
+  if (!session.weaponsAllowed) return;
   const b = session.own;
   const creature = session.driving >= 0 ? reg.combat[b.kind] : null;
   if (creature) {
@@ -83,6 +94,9 @@ export const ACTION: HudWidget<ActionModel> = {
   },
   build(f, m, at) {
     const { W, H } = at;
-    if (m.crosshair && m.actionKind !== ACTION_NONE) f.add(KEY_ACTION, K_BAR, W / 2 - 40, H / 2 + 38, 80, 5, m.actionKind === ACTION_DRAW ? S_STAMINA : S_OXYGEN).value = m.actionFraction;
+    const kind = m.actionKind;
+    if (kind === ACTION_NONE || !m.crosshair && kind !== ACTION_PULL && kind !== ACTION_PULLED) return;
+    const style = kind === ACTION_PULLED ? S_HEALTH : kind === ACTION_RELOAD ? S_OXYGEN : S_STAMINA;
+    f.add(KEY_ACTION, K_BAR, W / 2 - 40, H / 2 + 38, 80, 5, style).value = m.actionFraction;
   },
 };

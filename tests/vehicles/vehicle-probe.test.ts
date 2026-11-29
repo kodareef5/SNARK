@@ -48,7 +48,7 @@ for (const joinDelay of [0, 2000]) test(`the prepared drive probe carjacks and d
   const h = probeScene();
   try {
     const { car, driver } = await prepareDriveProbe(h.host, async ms => { h.run(ms); });
-    const ents = h.world.ents, owner = h.host.records.byPid.get(ents.pid[car]!)!.team;
+    const ents = h.world.ents;
     expect(ents.seatSlot[driver]).toBe(1);
     expect(h.host.urban.occupancy.pending(ents.pid[driver]!)).toBeNull();
     h.run(joinDelay);
@@ -69,7 +69,7 @@ for (const joinDelay of [0, 2000]) test(`the prepared drive probe carjacks and d
     expect(drive.data.clockJumps).toBe(0);
     expect(h.host.urban.incidents).toHaveLength(1);
     expect(ents.seatSlot[driver]).toBe(0);
-    expect(h.host.records.byPid.get(ents.pid[car]!)!.team).toBe(owner);
+    expect(h.host.records.byPid.get(ents.pid[car]!)!.team).toBe(app.session.tribe.team);
     expect(h.host.items.audit()).toEqual([]);
   } finally { h.host.shutdown(); }
 });
@@ -90,8 +90,10 @@ test("a delayed boarding snapshot keeps a carjack retry from exiting, and the fi
     const c = h.client(app.session)!;
     expect(drive.data.attempts).toBe(2);
     expect(app.session.driving).toBe(-1);
-    expect(c.drive).toBe(car);
-    h.run(150, frame);
+    expect(c.drive).toBe(-1);
+    expect(h.world.ents.seat[c.ent]).toBe(car + 1);
+    expect(h.world.ents.seatSlot[c.ent]).toBe(1);
+    h.run(700, frame);
     expect(h.host.urban.occupancy.pending(c.pid)).toBeNull();
     expect(c.drive).toBe(car);
 

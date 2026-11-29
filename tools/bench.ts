@@ -67,6 +67,7 @@ import { benchHunt } from "./bench/hunt.ts";
 import { benchFlock } from "./bench/flock.ts";
 import { benchDecide } from "./bench/decide.ts";
 import { benchBrawlPhysics } from "./bench/brawl-physics.ts";
+import { benchCarjacks, carjackBench } from "./bench/carjack.ts";
 import { benchPhysicsRows } from "./bench/physics-rows.ts";
 import { ART } from "./art/source.ts";
 import { benchDinosaurs } from "./bench/dinosaurs.ts";
@@ -128,6 +129,12 @@ function report(file: string): number {
   writeFileSync(out, JSON.stringify({ machine: `${cpus()[0]!.model}, ${cpus().length} cores`, bun: Bun.version, rows }, null, 2));
   console.log(`\n${rows.filter((r) => r.budget !== null).length - misses.length} budgets met, ${misses.length} missed.  ${out}`);
   return misses.length > 0 ? 1 : 0;
+}
+
+const carjackAt = process.argv.indexOf("--carjack");
+if (carjackAt >= 0) {
+  carjackBench(process.argv.slice(carjackAt + 1));
+  process.exit();
 }
 
 const fightTarget = process.argv.includes("--fight-target");
@@ -1363,6 +1370,7 @@ benchHunt(section, record);
 benchFlock(section, record);
 benchDecide(section, record);
 benchBrawlPhysics(section, record);
+benchCarjacks(section, record);
 benchPhysicsRows(section, record);
 benchFlyers(section, record);
 if (ART) benchMountCameras(section, record);

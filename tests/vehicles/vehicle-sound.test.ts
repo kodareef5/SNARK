@@ -2,10 +2,15 @@
 import { expect, test } from "bun:test";
 import { RemoteSample } from "../../client/core/session.ts";
 import { Resolver } from "../../client/core/sound/resolve.ts";
+import { ActionSounds } from "../../client/core/sound/actions.ts";
+import type { Hear } from "../../client/core/sound/bodies.ts";
 import { VEHICLE_LOOPS, VehicleSounds, engineLayers } from "../../client/core/sound/vehicles.ts";
 import { BOATS } from "../../content/vehicles/boat.ts";
 import { HELICOPTERS } from "../../content/vehicles/helicopter.ts";
 import { KEYS, cueKey, vehicleFamilies } from "../../shared/sound/cues.ts";
+import { LOOK_BYTES, LOOK_SEX } from "../../shared/anim/look.ts";
+import { JACKED_OUT, packSeatMove } from "../../shared/anim/reactions.ts";
+import { withVehicleDoor } from "../../shared/sim/vehicle-panels.ts";
 import { Heightfield } from "../../shared/world/heightfield.ts";
 import { flatWorld } from "../fixtures/world.ts";
 
@@ -43,7 +48,7 @@ test("a rotorcraft's engine layers follow its rotor, its start is heard once and
   frame(100);
   expect(wanted).toEqual([]);
   frame();
-  expect([heard, looped, wanted]).toEqual([[], [], ["5 engine/start", "5 engine/stop"]]);
+  expect([heard, looped, wanted]).toEqual([[], [], ["5 engine/start", "5 engine/stop", "5 vehicle/door/open", "5 vehicle/door/close"]]);
   r.vehicleEngineOn[0] = 1; r.vehicleRotorRpm[0] = 410;
   frame(); frame();
   expect(heard).toEqual(["5 engine/start"]);
@@ -88,4 +93,44 @@ test("a boat's engine follows its rpm, and the water at its hull runs fast at sp
   frame();
   expect(heard).toEqual(["5 engine/start"]);
   expect(looped).toEqual(["3 5 engine/high", "6 5 vehicle/hull/fast"]);
+});
+
+test("each door sounds at the latch and a torn hinge stays quiet", () => {
+  const { r, frame, heard } = hearing("core:concept003");
+  frame();
+  r.vehicleDoors[0] = withVehicleDoor(0, 0, .25);
+  frame();
+  r.vehicleDoors[0] = withVehicleDoor(r.vehicleDoors[0]!, 0, 1);
+  frame();
+  r.vehicleDoors[0] = withVehicleDoor(r.vehicleDoors[0]!, 1, .4);
+  frame();
+  r.vehicleDoors[0] = withVehicleDoor(r.vehicleDoors[0]!, 0, .2);
+  frame();
+  expect(heard).toEqual(["5 vehicle/door/open", "5 vehicle/door/open"]);
+  r.vehicleMissingPanels[0] = 1 << 1;
+  r.vehicleDoors[0] = 0;
+  frame();
+  frame();
+  expect(heard).toEqual(["5 vehicle/door/open", "5 vehicle/door/open", "5 vehicle/door/close"]);
+  r.gen[0] = 2;
+  r.vehicleDoors[0] = withVehicleDoor(0, 0, 1);
+  frame();
+  expect(heard).toHaveLength(3);
+});
+
+test("the driver and a watcher hear one thump and the driver's hurt voice", () => {
+  const w = flatWorld(), a = new ActionSounds(w.reg, () => 0), r = new RemoteSample();
+  const own = { alive: true, x: 0, y: 0, z: 0, act: 0, actTicks: 0, held: 0, female: false, react: 0, vitals: null, tick: 0, level: 1, engrams: 0 };
+  r.count = 2;
+  r.id[0] = 9; r.id[1] = 10;
+  r.kind[1] = w.kind("core:civilian");
+  r.look[LOOK_BYTES + LOOK_SEX] = 1;
+  const heard: string[] = [];
+  const hear: Hear = (_, key, id, _x, _y, _z, _lift, _level, flat) => heard.push(`${flat ? "ear" : id} ${KEYS[key]!.key}`);
+  const frame = () => a.update(r, 0, 0, 0, own, 9, 0, 1, () => false, hear, () => {});
+  frame();
+  own.react = r.react[0] = r.react[1] = packSeatMove(JACKED_OUT, 10, 9);
+  frame();
+  frame();
+  expect(heard).toEqual(["ear thump", "ear voice/male/hurt", "10 thump", "10 voice/female/hurt"]);
 });

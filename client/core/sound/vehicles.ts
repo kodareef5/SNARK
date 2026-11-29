@@ -10,6 +10,7 @@ import { cueKey } from "../../../shared/sound/cues.ts";
 import { BAIL, FLIP, GRAB, GRIND, OLLIE, PUSH, REVERT, ROLL, SLIDE, SPECIAL } from "../../../shared/sim/skate-state.ts";
 import { isBoatVehicle, isJetVehicle, isRotorVehicle } from "../../../shared/sim/vehicle.ts";
 import { DEFAULT_DRIVETRAIN } from "../../../shared/sim/vehicle-drivetrain.ts";
+import { missingDoor } from "../../../shared/sim/vehicle-panels.ts";
 import { FIRED_BOOST, thrustBurstTick, thrustersOf } from "../../../shared/sim/vehicle-thrusters.ts";
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
 import type { RemoteSample } from "../session.ts";
@@ -24,6 +25,8 @@ const CENTRES = [0.12, 0.4, 0.7, 1];
 const SPREAD = 0.3;
 const K_START = cueKey("engine/start");
 const K_STOP = cueKey("engine/stop");
+const K_OPEN = cueKey("vehicle/door/open");
+const K_CLOSE = cueKey("vehicle/door/close");
 const K_WASH = cueKey("vehicle/wash");
 const K_WASH_WATER = cueKey("vehicle/wash/water");
 const K_CABIN = cueKey("vehicle/cabin");
@@ -70,14 +73,14 @@ export function engineLayers(share: number, out: number[] = [0, 0, 0, 0]): numbe
 }
 
 export class VehicleSounds {
+  private readonly reg: Registry;
   /** By content index: the owner a vehicle is heard as (-1 for none), how, its full speed, and its driver's seat slot. */
   private readonly owner: Int32Array;
   private readonly how: Uint8Array;
   private readonly full: Float32Array;
   private readonly driver: Uint8Array;
-  /** By entity: whether its engine ran when last heard, so a start or a stop is heard once. */
   private readonly skating = new Map<number, { move: number; phase: number; ground: boolean; flipped: boolean }>();
-  private readonly running = new Map<number, boolean>();
+  private readonly running = new Map<number, { gen: number; on: boolean; doors: number }>();
   private readonly seen = new Set<number>();
   /** Seats taken this frame, as host entity * 256 + seat slot. */
   private readonly taken = new Set<number>();
@@ -87,6 +90,7 @@ export class VehicleSounds {
   private readonly burst = new Map<number, number>();
 
   constructor(reg: Registry, ownerOf: (id: string) => number) {
+    this.reg = reg;
     const n = reg.defs.length;
     this.owner = new Int32Array(n).fill(-1);
     this.how = new Uint8Array(n);
@@ -143,9 +147,14 @@ export class VehicleSounds {
         this.skating.set(id, { move, phase, ground, flipped }); this.seen.add(id);
         continue;
       }
+      const def = this.reg.vehicle[kind]!;
       if (d < NEAR) {
         want(owner, K_START, d);
         want(owner, K_STOP, d);
+        if (def.doors.length) {
+          want(owner, K_OPEN, d);
+          want(owner, K_CLOSE, d);
+        }
       }
       this.seen.add(id);
       // A car has no switch: its engine runs while it has fuel and its driver's seat is taken.
@@ -153,9 +162,19 @@ export class VehicleSounds {
       const on = car ? remote.vehicleFuel[i]! > 0 && this.taken.has(id * 256 + this.driver[kind]!) : remote.vehicleEngineOn[i] !== 0;
       // A rotor turns on after its engine stops; a boat's or a car's engine is still once it is off.
       const share = (rotor ? remote.vehicleRotorRpm[i]! : on ? remote.vehicleRpm[i]! : 0) / Math.max(1, this.full[kind]!);
-      const was = this.running.get(id);
-      if (was !== undefined && was !== on) hear(owner, on ? K_START : K_STOP, id, x, y, z, 1, 1, id === inside);
-      this.running.set(id, on);
+      const was = this.running.get(id), gen = remote.gen[i]!, doors = remote.vehicleDoors[i]!;
+      if (was && was.gen === gen) {
+        if (was.on !== on) hear(owner, on ? K_START : K_STOP, id, x, y, z, 1, 1, id === inside);
+        if (doors !== was.doors) for (let door = 0; door < def.doors.length; door++) {
+          const mask = 255 << (8 * door);
+          const open = (doors & mask) !== 0;
+          if (open !== ((was.doors & mask) !== 0) && !missingDoor(def, door, remote.vehicleMissingPanels[i]!)) {
+            hear(owner, open ? K_OPEN : K_CLOSE, id, x, y, z, 1, 1, id === inside);
+          }
+        }
+        was.on = on;
+        was.doors = doors;
+      } else this.running.set(id, { gen, on, doors });
       const heard = share > 0.01;
       const layers = engineLayers(share, this.levels);
       for (let l = 0; l < 4; l++) place(base + l, owner, LAYERS[l]!, x, y + (rotor ? 2 : 0), z, layers[l]! * (rotor && id === inside ? INSIDE : 1), heard && layers[l]! > 0.01, false);
