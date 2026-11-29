@@ -12,6 +12,7 @@ import { AnimState, HumanAnim, advanceHuman, humanPose } from "../../shared/anim
 import { Solved, solve } from "../../shared/anim/skeleton.ts";
 import { BALL_CARRY_MOVE, BALL_CAST_MOVE, SAMPLE, S_AT, S_CURL, S_EYE, S_RIGHT, sampleMove } from "../../shared/anim/strikes.ts";
 import { wield } from "../../shared/anim/wield.ts";
+import { quatRotate } from "../../shared/math/quat.ts";
 import { BODY_REACH, BODY_REACH_Y, humanHitPose } from "../../shared/anim/zones.ts";
 import { BALL_CATCH, BALL_OPEN, BALL_OPENED, BALL_RELEASE, BALL_SHUT, BALL_TICKS } from "../../shared/sim/balls.ts";
 import { STANCE_CROUCH, STANCE_STAND } from "../../shared/sim/character.ts";
@@ -152,6 +153,31 @@ test("the other hand braces the ball's wrist as it opens, then drops away", () =
   }
 });
 
+test("the right palm cups inward and faces the flight at release and catch", () => {
+  const palm = new Float64Array(3);
+  for (const [stance, y] of EYES) {
+    for (const pitch of [null, ...PITCHES]) {
+      const eye = pitch === null ? null : { y, ahead: 0.12, pitch };
+      for (const t of [0, BALL_RELEASE, BALL_OPENED, BALL_CATCH]) {
+        const cast = posed(state(true, 0, stance), START + t, eye);
+        solve(HUMAN, cast, solved);
+        quatRotate(solved.rot, B_HAND_R * 4, 0, -1, 0, palm, 0);
+        const where = `stance ${stance}, pitch ${pitch}, tick ${t}`;
+        expect(palm[0]!, where).toBeGreaterThan(0.15);
+        if (t === BALL_RELEASE || t === BALL_CATCH) {
+          const forward = palm[1]! * Math.sin(pitch ?? 0) + palm[2]! * Math.cos(pitch ?? 0);
+          expect(forward, where).toBeGreaterThan(0.2);
+        }
+        if (t === BALL_OPENED) {
+          // The right forearm points along its local -X. Flexing the wrist turns its palm back toward the elbow.
+          quatRotate(cast.rot, B_HAND_R * 4, 0, -1, 0, palm, 0);
+          expect(palm[0]!, where).toBeGreaterThan(0);
+        }
+      }
+    }
+  }
+});
+
 test("the wrist gives a little as the ball is caught and comes back", () => {
   for (const eye of [null, { y: 1.62, ahead: 0.12, pitch: 0 }]) {
     const height = (t: number): number => (solve(HUMAN, posed(state(true), START + t, eye), solved), solved.pos[B_HAND_R * 3 + 1]!);
@@ -186,7 +212,8 @@ test("the hand lets go open, stays open through the hold, and closes on the catc
   let most = -1, least = 2;
   for (let t = BALL_OPEN + 2; t <= BALL_SHUT; t += 0.25) (most = Math.max(most, curl(t))), (least = Math.min(least, curl(t)));
   expect(most - least).toBeGreaterThan(0.15);
-  expect(curl(BALL_CATCH)).toBeGreaterThan(0.6);
+  expect(curl(BALL_CATCH)).toBeGreaterThan(curl(0) - 0.1);
+  for (const t of [2.5, 4, BALL_CATCH, BALL_CATCH + 1.5]) expect(curl(t)).toBeLessThanOrEqual(curl(0) + 0.005);
   expect(curl(BALL_CATCH - 2)).toBeLessThan(0.3);
 });
 
