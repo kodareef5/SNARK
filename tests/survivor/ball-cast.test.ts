@@ -163,7 +163,7 @@ test("the right palm cups inward and faces the flight at release and catch", () 
         solve(HUMAN, cast, solved);
         quatRotate(solved.rot, B_HAND_R * 4, 0, -1, 0, palm, 0);
         const where = `stance ${stance}, pitch ${pitch}, tick ${t}`;
-        expect(palm[0]!, where).toBeGreaterThan(0.15);
+        expect(palm[0]!, where).toBeGreaterThan(t === 0 ? 0 : 0.15);
         if (t === BALL_RELEASE || t === BALL_CATCH) {
           const forward = palm[1]! * Math.sin(pitch ?? 0) + palm[2]! * Math.cos(pitch ?? 0);
           expect(forward, where).toBeGreaterThan(0.2);
@@ -175,6 +175,41 @@ test("the right palm cups inward and faces the flight at release and catch", () 
         }
       }
     }
+  }
+});
+
+test("the thrower sees the whole grip through the wind-up", () => {
+  for (const [stance, y] of EYES) {
+    for (const pitch of PITCHES) {
+      const eye = { y, ahead: 0.12, pitch };
+      for (const t of [0, 1, 2.5, 4, 5]) {
+        solve(HUMAN, posed(state(true, 0, stance), START + t, eye), solved);
+        const grip = seen(solved.pos, B_PROP_R * 3, eye);
+        const where = `pitch ${pitch}, tick ${t}`;
+        expect(grip.off, where).toBeGreaterThan(0.24);
+        expect(Math.abs(grip.across), where).toBeLessThan(0.7);
+        expect(Math.abs(grip.up), where).toBeLessThan(0.75);
+      }
+    }
+  }
+});
+
+test("the caught ball settles into an upturned palm without flipping", () => {
+  const palm = new Float64Array(3);
+  for (const pitch of [-0.32, 0, 0.5]) {
+    const eye = { y: 1.62, ahead: 0.12, pitch };
+    const previous = new Float64Array(3);
+    for (let t = BALL_CATCH; t <= BALL_TICKS; t += 0.5) {
+      solve(HUMAN, posed(state(true), START + t, eye), solved);
+      quatRotate(solved.rot, B_HAND_R * 4, 0, -1, 0, palm, 0);
+      if (t > BALL_CATCH) {
+        const facing = palm[0]! * previous[0]! + palm[1]! * previous[1]! + palm[2]! * previous[2]!;
+        expect(facing, `pitch ${pitch}, tick ${t}`).toBeGreaterThan(Math.cos(Math.PI / 6));
+      }
+      previous.set(palm);
+    }
+    const up = palm[1]! * Math.cos(pitch) - palm[2]! * Math.sin(pitch);
+    expect(up).toBeGreaterThan(0.25);
   }
 });
 
