@@ -20,7 +20,7 @@ import { mannequinMeshes } from "../../tools/pack/mannequin.ts";
 import { splitPack } from "../../tools/pack/split.ts";
 import { weaponMeshes } from "../../tools/pack/weapons.ts";
 import { boxMesh, buildPack, type SourceLod, type SourceMesh } from "../../tools/pack/write.ts";
-import { heldMeshes, SOCKETS, socketFaults } from "../fixtures/muzzles.ts";
+import { heldMeshes, SOCKETS, socketFaults, WEAPON_ART } from "../fixtures/muzzles.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { sceneWorld } from "../fixtures/sceneworld.ts";
 import { tubeGlb, tubePictures, writeGlb } from "../fixtures/textured.ts";
@@ -231,7 +231,7 @@ test("a glider's wing is held by its handle and spans to its own side from the l
 
 artTest("the long rifle's muzzle socket lies on the front rim of its cooked barrel", async () => {
   const rifle = SOCKETS.find((s) => s.id === "core:rifle")!;
-  const mesh = (await heldMeshes()).get(rifle.mesh)!;
+  const mesh = (await heldMeshes([WEAPON_ART[0]!])).get(rifle.mesh)!;
   expect(new Set(mesh.lods[0]!.bones)).toEqual(new Set([B_PROP_R]));
   expect(socketFaults(mesh, rifle.muzzle, rifle.hold, rifle.id)).toEqual([]);
   // A socket a barrel's width off its bore, or short of its front, is found.

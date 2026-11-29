@@ -2,20 +2,19 @@
 // core pack draws them (tools/pack/build.ts withArt).
 
 import { CORE_CONTENT } from "../../content/core.ts";
+import { join } from "node:path";
 import { parsePack } from "../../shared/pack/pack.ts";
-import { findAssets } from "../../tools/art/assets.ts";
+import { SOURCE } from "../../tools/art/source.ts";
 import { weaponMeshes } from "../../tools/pack/weapons.ts";
 import { unpackMeshes, type SourceMesh } from "../../tools/pack/write.ts";
 
-const WEAPON_ART = ["core:firearms", "core:bows", "core:later-weapons", "core:plasma", "core:launcher"];
+/** The weapon art's packs, read where they lie: finding every asset takes seconds. */
+export const WEAPON_ART = ["items/weapons/firearms/firearms", "items/weapons/bows/bows", "items/later-weapons/later-weapons", "items/weapons/plasma/plasma", "items/weapons/launcher/launcher"];
 
-/** Every held weapon's mesh by id, art over boxes. Needs the art. */
-export async function heldMeshes(): Promise<Map<string, SourceMesh>> {
+/** Every held weapon's mesh by id, art over boxes, from the art assets `from`. Needs the art. */
+export async function heldMeshes(from = WEAPON_ART): Promise<Map<string, SourceMesh>> {
   const out = new Map(weaponMeshes().map((m) => [m.id, m]));
-  for (const a of await findAssets()) {
-    if (!WEAPON_ART.includes(a.id)) continue;
-    for (const m of unpackMeshes(parsePack(await Bun.file(a.file).bytes()))) out.set(m.id, m);
-  }
+  for (const at of from) for (const m of unpackMeshes(parsePack(await Bun.file(join(SOURCE, "core", `${at}.snpk`)).bytes()))) out.set(m.id, m);
   return out;
 }
 
