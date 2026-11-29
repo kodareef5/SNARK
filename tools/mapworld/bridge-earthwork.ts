@@ -182,6 +182,8 @@ export function gradeRoadEntrances(site: Site, entrances: readonly RoadEntrance[
       const old = site.ground.height[index]!, rise = top - .02 - old;
       if (rise <= 0) continue;
       if (rise > 1.25) {
+        // Past the first slab the deck is the road, and a patch of deep fill under it stands as a wall through the deck.
+        if (nearest === 0 && along > 2) continue;
         const surveyed = shoulderHeights.get(e)?.get(index);
         if (rise > 3.25 || surveyed === undefined || old < surveyed - .05) continue;
       }

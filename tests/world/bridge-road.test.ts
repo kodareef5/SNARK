@@ -253,6 +253,26 @@ test("deeper shoulder grading follows its surveyed road and preserves lower cros
   } finally { rmSync(source, { recursive: true, force: true }); }
 });
 
+test("a deep fill along a surveyed road stops at the deck's first slab", () => {
+  const source = mkdtempSync(join(tmpdir(), "snark-road-fill-"));
+  try {
+    mkdirSync(join(source, "base"));
+    writeFileSync(join(source, "base/roads.geojson"), JSON.stringify({ features: [{ properties: { width_m: 8 }, geometry: { type: "LineString", coordinates: [[100, 128], [156, 128]] } }] }));
+    const grid = gridAt([-128, -128, 128, 128]), n = grid.nx * grid.nz;
+    const height = new Float32Array(n).fill(8), water = new Uint8Array(n), gaps = new Uint8Array(n), surface = new Uint8Array(n).fill(S.STREET);
+    const site = { source, ground: { grid, height, water, gaps, surface }, toLattice: (x: number, z: number) => [x, z], groundAt: () => 10 } as unknown as Site;
+    const index = (x: number, z: number) => (grid.z1 - z) / 2 * grid.nx + (grid.x1 - x) / 2;
+    // A deck climbing from its entrance at 10 m: its first slab at the abutment, a second 4 m on, 2.3 m over the ground.
+    const e: RoadEntrance = { x: 128, y: 10, z: 128, dx: 1, dz: 0, width: 8, slabs: [{ kind: "core:zruin_floor4_concrete", x: 128, y: 9.8, z: 128, yaw: 0 },
+      { kind: "core:zruin_floor4_concrete", x: 132, y: 10.1, z: 128, yaw: 0 }] };
+    const roads = roadIndex(site), line = roadRunout(site, e, roads);
+    surveyRoadShoulder(site, e, roads, line!);
+    gradeRoadEntrances(site, [e]);
+    expect(height[index(128, 128)]).toBeGreaterThan(9.9);
+    expect(height[index(132, 128)]).toBe(8);
+  } finally { rmSync(source, { recursive: true, force: true }); }
+});
+
 test("a dry uphill outer foot above the former half-metre gate still anchors the terminal slab", () => {
   const deck: DeckPoint[] = [0, 1, 2].map(i => ({ x: 100 + i * 3, y: 10 - i / 16, z: 128, yaw: 0, gap: false }));
   const slab = roadDeckSlab(deck, 0, 10.558);
