@@ -5,6 +5,6 @@ export function airMaterials(top: number): Record<string, MaterialSpec> {
   const tex = "../air_freight/tex";
   return {
     hull: { base: `${tex}/hull_base.png`, normal: `${tex}/hull_normal.png`, packed: `${tex}/hull_packed.png`, tops: { base: top, normal: top, mro: top / 2 } },
-    lamp: { base: `${tex}/lamp_base.png`, packed: `${tex}/lamp_packed.png`, tops: { mro: 64 }, emissive: 1.2, flat: [255, 150, 38] },
+    lamp: { base: `${tex}/lamp_base.png`, packed: `${tex}/lamp_packed.png`, tops: { mro: 64 }, emissive: 1.2, indicator: true, flat: [255, 150, 38] },
   };
 }

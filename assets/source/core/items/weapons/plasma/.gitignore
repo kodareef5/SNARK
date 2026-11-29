@@ -1,7 +1,6 @@
-# This small asset ships in source-only checkouts.
+# The editable source stays beside the recipe.
 !Eectric_Rifle_Final.fbx
 !Pistol.fbx
-!plasma.snpk
 !tex/tek_base.png
 !tex/tek_normal.png
 !tex/tek_orm.png

@@ -1,5 +1,6 @@
 import { expect } from "bun:test";
 import { nearestTriangle } from "../../client/core/assets/look.ts";
+import { materialEmission } from "../../client/core/render/surface.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { B_PROP_L, B_PROP_R } from "../../shared/anim/human.ts";
 import { compileContent } from "../../shared/content/registry.ts";
@@ -112,6 +113,28 @@ async function expectStationArt(pack: string, stations: readonly string[], fires
 
 artTest("camp stations ship centred models, lit variants and inventory icons", async () => {
   await expectStationArt("core:camp", camp, campFires);
+});
+
+artTest("camp fires keep the glow on their fuel as night falls", async () => {
+  const meshes = await meshesIn("core:camp");
+  function fuelTop(mesh: SourceMesh, material: string): number {
+    const section = mesh.materials!.findIndex(m => m.id === material);
+    const lod = mesh.lods[0]!;
+    let top = -Infinity;
+    for (let i = 0; i < lod.indices.length; i++) {
+      if (lod.sections![Math.floor(i / 3)] === section)
+        top = Math.max(top, lod.positions[lod.indices[i]! * 3 + 1]!);
+    }
+    expect(Number.isFinite(top), mesh.id).toBe(true);
+    return top;
+  }
+  for (const station of campFires) {
+    const cold = meshes.get(`core:${station}`)!, hot = meshes.get(`core:${station}_lit`)!;
+    expect(fuelTop(hot, "core:camp/ember"), station).toBeCloseTo(fuelTop(cold, "core:camp/coal"), 3);
+    const ember = hot.materials!.find(m => m.id === "core:camp/ember")!;
+    expect(materialEmission(ember, 0, 1), station).toBe(1.25);
+    expect(materialEmission(ember, 1, 50000) * 50000, station).toBeCloseTo(3.5, 5);
+  }
 });
 
 artTest("projectiles ship icons and grenades keep their size from hand to ground", async () => {

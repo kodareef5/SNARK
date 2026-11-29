@@ -36,7 +36,7 @@ export default {
     stone: fromItem("resource-minerals", "stone", mineralSurfaces.stone!),
     coal: { ...handTools.materials.char, dir: join(import.meta.dir, "../../items/hand-tools"), tiles: 0.16 },
     linen: { ...own("linen", 0.36), tops: { normal: 128 } },
-    ember: { ...own("ember", 0.18), emissive: 1.25 },
+    ember: { ...own("ember", 0.18), emissive: 1.25, indicator: true },
   },
   budgets: { triangles: [3000, 1500, 735, 360], texture: { top: 256, megabytes: 4.9 } },
 } satisfies PiecesAsset;

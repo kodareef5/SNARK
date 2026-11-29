@@ -2,9 +2,6 @@
   "core/vehicles/concept003",
   "core/vehicles/concept003_abandoned",
   "core/vehicles/skateboard",
-  "core/vehicles/air_carrier",
-  "core/vehicles/air_trailer",
-  "core/vehicles/survey_drone",
   "core/vehicles/berlinetta_salvaged",
   "core/vehicles/bus_salvaged",
   "core/vehicles/caravan_salvaged",
@@ -18,7 +15,6 @@
   "core/vehicles/semi_salvaged",
   "core/vehicles/taxi_salvaged",
   "core/vehicles/veloce_salvaged",
-  "core/items/weapons/plasma",
   "core/items/weapons/launcher",
   "core/structures/orb",
   "core/structures/tek"

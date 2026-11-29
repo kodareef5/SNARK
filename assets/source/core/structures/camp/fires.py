@@ -53,28 +53,6 @@ def fuel_bed(prop, center, width, depth, height, surface, pieces):
               (.48 * width * size, .55 * depth * size), height * size, i * .86, i, surface)
 
 
-def flame(prop, center, radius, height, lean, phase):
-    x, y, z = center
-    bend_x, bend_z = lean
-    sections = (
-        ((0, .80), (.21, 1), (.51, .69), (.76, .40), (1, .035)),
-        ((0, .84), (.23, 1), (.59, .62), (1, .045)),
-        ((0, .92), (.38, .88), (1, .055)),
-        ((0, .96), (1, .09)),
-    )[prop.level]
-    count = (12, 8, 6, 4)[prop.level]
-    rings = []
-    for rise, spread in sections:
-        ring = []
-        for side in range(count):
-            angle = tau * side / count + phase + .4 * rise
-            r = radius * spread * (1 + .12 * sin(3 * angle + rise))
-            ring.append((x + r * cos(angle) + bend_x * rise ** 1.55,
-                         y + rise * height, z - r * sin(angle) + bend_z * rise ** 1.55))
-        rings.append(ring)
-    prop.shell(rings, "ember", planar_sides=True)
-
-
 def campfire(prop, lit):
     ground = -.1875
     rng = Random(39)
@@ -95,10 +73,6 @@ def campfire(prop, lit):
     )
     for start, end, radius, phase in logs[:(5, 4, 3, 3)[prop.level]]:
         billet(prop, start, end, radius, phase, "wood")
-    if lit:
-        flame(prop, (.01, -.035, .017), .105, .218, (-.04, -.018), .16)
-        flame(prop, (-.106, -.065, -.016), .062, .193, (.03, .035), .65)
-        flame(prop, (.106, -.077, -.028), .064, .166, (.036, -.018), .34)
 
 
 def standing_torch(prop, lit):
@@ -132,10 +106,6 @@ def standing_torch(prop, lit):
             collar = ((-.017, width), (.017, width * 1.05))
         prop.tube((-.009, height, .008), Y, collar, count, "hide", smooth=False, oval=.97)
     stone(prop, (-.009, .471, .008), (.176, .174), .164, .18, .93, surface)
-    if lit:
-        flame(prop, (-.016, .553, .013), .086, .347, (.047, -.037), .13)
-        flame(prop, (-.079, .549, .018), .044, .242, (-.033, .012), .44)
-        flame(prop, (.050, .539, .009), .052, .219, (.021, .027), .72)
 
 
 def bail(prop):
@@ -200,10 +170,6 @@ def cooking_pot(prop, lit):
     )[:(6, 5, 4, 4)[prop.level]]):
         stone(prop, (x, ground, z), (width, depth), height, heading, i + 2)
     fuel_bed(prop, (.006, ground + .006, -.065), .49, .46, .073, surface, (5, 4, 3, 2))
-    if lit:
-        flame(prop, (-.046, -.315, -.204), .053, .214, (.042, .025), .28)
-        flame(prop, (.091, -.326, -.174), .063, .205, (-.017, -.019), .12)
-        flame(prop, (-.132, -.317, -.065), .053, .186, (.023, -.021), .43)
 
 
 def masonry(prop, low, high, bevel=.035):
@@ -299,7 +265,3 @@ def fireplace(prop, lit):
         ((-.236, -.805, -.154), (.23, -.75, -.008), .068, .35),
     )[:(3, 3, 2, 2)[prop.level]]:
         billet(prop, start, end, radius, phase, "wood")
-    if lit:
-        flame(prop, (-.047, -.824, -.155), .167, .565, (.066, .012), .63)
-        flame(prop, (.196, -.863, -.138), .132, .414, (.032, .062), .37)
-        flame(prop, (-.234, -.884, -.208), .115, .337, (.04, .009), .81)
