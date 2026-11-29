@@ -58,6 +58,8 @@ const NO_ROOM = "There is no room for it there.";
 const NO_BODY = "The world has no room for another creature now.";
 const NO_VEHICLE_BODY = "The world has no room for another vehicle now.";
 const NO_BALL = "This vehicle cannot go into a soul ball.";
+/** A vehicle cannot be knocked out as a tame is, so it is not let out sick: it waits for the chill to pass. */
+const chilledCar = (seconds: number): string => `You are ball chilled: a vehicle comes out of its ball only once that has passed, in ${seconds} s.`;
 const UNCLAIMED = "Drive it first so it belongs to your tribe.";
 const OTHER_VEHICLE = "That vehicle is not your tribe's.";
 const HOT = "This vehicle is still hot.";
@@ -201,6 +203,12 @@ export class Balls {
     return "";
   }
 
+  /** Whether loosing a body chills the survivor, and loosing another while chilled sickens it, on this server. */
+  private sickens(): boolean {
+    const rules = this.ctx.rules;
+    return this.chill !== 0 && this.sick !== 0 && (!rules.on("serverPVE") || rules.on("EnableCryoSicknessPVE"));
+  }
+
   /** The empty ball in `slot` of `me` takes in the tame `me` looks at. */
   private keep(c: Client, me: EntityRecord, slot: number): void {
     const why = this.keepIn(me, slot, this.ctx.containers.target(c, KEEP_REACH));
@@ -301,7 +309,7 @@ export class Balls {
    * names no kept tame becomes an empty one, and that is no refusal.
    */
   looseAt(me: EntityRecord, slot: number, x: number, y: number, z: number, yaw: number): string {
-    const { world, records, items, rules, taming, breeding, buffs, survival, creatures } = this.ctx;
+    const { world, records, items, taming, breeding, buffs, survival, creatures } = this.ctx;
     const ents = world.ents;
     const reg = world.reg;
     const inv = items.inv(me);
@@ -317,6 +325,10 @@ export class Balls {
     }
     // A vehicle is no tame: the tame limits do not count it.
     const vehicle = reg.vehicle[rec.kind];
+    if (vehicle && this.sickens()) {
+      const chill = me.buffs.find((b) => b.buff === this.chill);
+      if (chill) return chilledCar(Math.max(1, Math.ceil(chill.until > 0 ? (chill.until - world.tick) / TICK_RATE : 0)));
+    }
     if (!vehicle) {
       const limit = taming.full(me.team, rec);
       if (limit) return limit;
@@ -378,10 +390,10 @@ export class Balls {
     // Its first body comes out rested: a new body has 100 stamina whatever its most.
     if (!vehicle && unborn) ents.stamina[e] = ents.staminaMax[e]! * STAMINA_UNITS;
     this.loosed++;
-    // A chilled survivor passes sickness to the next body released.
+    // A chilled survivor passes sickness to the next body released; a vehicle is never let out chilled (above).
     let sick = false;
-    if (this.chill !== 0 && this.sick !== 0 && (!rules.on("serverPVE") || rules.on("EnableCryoSicknessPVE"))) {
-      if (buffs.has(me, this.chill)) {
+    if (this.sickens()) {
+      if (!vehicle && buffs.has(me, this.chill)) {
         buffs.give(rec, this.sick, me.pid);
         if (!vehicle) survival.add(rec, V_TORPOR, 1e9);
         this.sickened++;

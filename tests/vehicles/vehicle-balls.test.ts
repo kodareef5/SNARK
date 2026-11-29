@@ -433,13 +433,28 @@ test("a helicopter comes out at rest with its engine and rotor condition", () =>
   expect(ents.flags[body]! & F_GROUNDED).toBeTruthy();
 });
 
-test("a sick car refuses a ball and a driver and takes more harm in a ram", () => {
-  const h = yard(), { c, rec: me, session } = player(h), { e, rec } = park(h, me.team), slot = emptyBall(h, me);
-  const sick = h.reg.index.get("core:ball_sick")!, chill = h.reg.index.get("core:ball_chill")!, ents = h.world.ents;
+test("a chilled survivor cannot let a car out until the chill passes, and it comes out well", () => {
+  const h = yard(), { rec: me } = player(h), { e, rec } = park(h, me.team), slot = emptyBall(h, me);
+  const sick = h.reg.index.get("core:ball_sick")!, chill = h.reg.index.get("core:ball_chill")!;
   expect(h.host.balls.keepIn(me, slot, e)).toBe("");
   h.host.buffs.give(me, chill);
+  // Refused while chilled, the time left named, and the car still kept.
+  expect(h.host.balls.looseAt(me, slot, 32, 0, 32, 0)).toMatch(/^You are ball chilled: a vehicle comes out of its ball only once that has passed, in (300|299) s\.$/);
+  expect([rec.stored > 0, h.host.records.entOf.has(rec.pid), h.host.items.inv(me).refOf(slot)]).toEqual([true, false, rec.pid]);
+  // The chill gone, it comes out, not sick, and chills the survivor as any loosing does.
+  h.host.buffs.take(me, chill);
+  expect(h.host.balls.looseAt(me, slot, 32, 0, 32, 0)).toBe("");
+  expect([h.host.records.entOf.has(rec.pid), h.host.buffs.has(rec, sick), h.host.buffs.has(me, chill)]).toEqual([true, false, true]);
+});
+
+test("a sick car refuses a ball and a driver and takes more harm in a ram", () => {
+  const h = yard(), { c, rec: me, session } = player(h), { e, rec } = park(h, me.team), slot = emptyBall(h, me);
+  const sick = h.reg.index.get("core:ball_sick")!, ents = h.world.ents;
+  expect(h.host.balls.keepIn(me, slot, e)).toBe("");
   expect(h.host.balls.looseAt(me, slot, 32, 0, 32, 0)).toBe("");
   const body = h.host.records.entOf.get(rec.pid)!;
+  // No loosing sickens a car now; an admin's buff still can, and it acts as before.
+  h.host.buffs.give(rec, sick);
   expect([h.host.buffs.has(rec, sick), rec.out, h.host.survival.value(rec, V_TORPOR)]).toEqual([true, false, 0]);
   expect(h.host.balls.keepIn(me, slot, body)).toMatch(/sick/i);
   door(h, c, body);
