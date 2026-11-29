@@ -312,3 +312,23 @@ test("frames of a hundred heads firing and kicking make nothing new", () => {
   expect(heapStats().objectCount - before).toBeLessThan(40);
   expect(answered).toBeGreaterThan(400 * 100);
 });
+
+test("a turret's head waits for its chunk to be laid out near, so none hangs over a base not yet drawn", () => {
+  const { scene, pass, cam, structs } = line(4);
+  // Four more 90 m on, in the chunk past: the near store lays out one new chunk a frame at the least.
+  for (let k = 0; k < 4; k++) structs.setMountOnline(structs.add(AUTO, 506 + k * 1.8, 0.45, 600, 0, 0, 3000), true);
+  scene.layOutMs = 0;
+  pass.drawnNear = (chunk) => scene.drawnNear(chunk);
+  // The first line of four straddles two chunks, two turrets each: three chunks, laid out nearest first.
+  const seen: number[] = [];
+  for (let f = 0; f < 4; f++) {
+    scene.now = f * 16;
+    seen.push(heads(scene.build(cam, null)).instances);
+  }
+  expect(seen).toEqual([2, 4, 8, 8]);
+  // Without the scene's word every head is drawn from the first frame, as before.
+  const plain = line(4);
+  for (let k = 0; k < 4; k++) plain.structs.setMountOnline(plain.structs.add(AUTO, 506 + k * 1.8, 0.45, 600, 0, 0, 3000), true);
+  plain.scene.layOutMs = 0;
+  expect(heads(plain.scene.build(plain.cam, null)).instances).toBe(8);
+});

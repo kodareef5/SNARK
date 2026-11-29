@@ -21,14 +21,16 @@ export const SECOND_SLOTS = 900;
  * maps' triangles and draws, cascades made and drawn, ground tiles, street tiles, uploads, draws skipped and dropped, and
  * the GL calls the shell made. From the scene: the squeeze, crowns and ambient details given, the governor's level, the
  * scene's share of the canvas, the three world levels. From the session: round trip, margin, bytes, snapshots and
- * corrections this frame. Then the browser's long tasks reported this frame, a picture's own cost, and FLAG_ bits.
+ * corrections this frame. Then the browser's long tasks reported this frame, a picture's own cost, the near city's ms
+ * making meshes and its longest band (nearcity.ts), the near store's ms laying out chunks for the first time, and FLAG_
+ * bits.
  */
 export const CELL_FIELDS = [
   "interval", "own", "upload", "build", "scene", "gpu", "fetched", "cached", "uploaded", "requests", "waiting", "cardMB",
   "draws", "triangles", "castTriangles", "castDraws", "cascades", "cascadesDrawn", "tiles", "streetTiles", "uploads", "skipped", "dropped", "glDraws",
   "squeeze", "crowns", "ambient", "level", "share", "world0", "world1", "world2",
   "rttMs", "margin", "bytesIn", "snapshots", "corrections",
-  "longMs", "shotMs", "flags",
+  "longMs", "shotMs", "nearMs", "nearStepMs", "layMs", "flags",
 ] as const;
 export type CellField = (typeof CELL_FIELDS)[number];
 /** Each cell's place in a row. */

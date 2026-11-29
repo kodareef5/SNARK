@@ -199,6 +199,8 @@ export class FarCity {
   private readonly dims: MapDims;
   private readonly hf: Heightfield;
   private readonly maker: CityMaker;
+  /** The maker, where it makes the near city's bands on other threads too (citymake.ts makeBand); else null. */
+  readonly bandMaker: CityMaker | null;
   private readonly tilesX: number;
   /** Tiles by their place on the map, null for one none of whose chunks has pieces held; and per chunk, its tile's place where it has pieces, else -1. */
   private readonly tiles: (Tile | null)[];
@@ -296,6 +298,7 @@ export class FarCity {
     this.hf = hf;
     this.mesh = mesh;
     this.maker = source.maker ?? new InlineCityMaker();
+    this.bandMaker = this.maker.band ? this.maker : null;
     const across = TILE_METRES / 2 + LOCAL;
     this.bounds = { center: [across, bounds.center[1]!, across], half: [across, bounds.half[1]!, across] };
     this.maker.start(cityKinds(source.statics, hf, this.bounds));

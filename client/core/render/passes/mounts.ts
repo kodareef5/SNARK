@@ -52,6 +52,8 @@ export function pivotOf(facet: MountFacet, x: number, y: number, z: number, yaw:
 export class MountPass implements Pass {
   /** The heads aimed away from rest, by structure ref. The mounts' code gives its own. */
   aims: ReadonlyMap<number, HeadAim> = NO_AIMS;
+  /** Whether a chunk's pieces are drawn near this frame, where the scene says: a head waits for its base. */
+  drawnNear: ((chunk: number) => boolean) | null = null;
   /** The reach shown: its middle and radius, a radius of 0 for none. */
   readonly range = { x: 0, y: 0, z: 0, r: 0 };
   /** Heads and draws of the last frame, for the tests. */
@@ -128,7 +130,7 @@ export class MountPass implements Pass {
     let n = 0;
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
       const t = structs.chunks[r * dims.chunksX + c];
-      if (!t || t.live === 0) continue;
+      if (!t || t.live === 0 || (this.drawnNear && !this.drawnNear(r * dims.chunksX + c))) continue;
       const held = this.listOf(t), at = held.at;
       for (let i = 0; i < at.length && n < HEADS_MOST; i += HELD) {
         const x = at[i]! - cam.x, y = at[i + 1]! - cam.y, z = at[i + 2]! - cam.z;
