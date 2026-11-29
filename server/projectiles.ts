@@ -8,7 +8,8 @@ import { TAU } from "../shared/math/scalar.ts";
 import { BOLTS_MOST, BOLT_MINE, BOLT_SILENCED, BOLT_WET, packBolt, writeBolt } from "../shared/net/bolts.ts";
 import type { BitWriter } from "../shared/net/codec.ts";
 import { EVENT_BLAST, EVENT_BOLTS, EVENT_ROCKET, EVENT_SHOT, SHOT_HEARD, S_EVENT } from "../shared/net/protocol.ts";
-import { MADE_METAL, MADE_STONE, MADE_THATCH, MADE_UNKNOWN, MADE_WOOD, ROCKET_AGE_MOST, ROCKET_IDS, SURFACE_AIR, SURFACE_BODY, SURFACE_BUILT, SURFACE_GROUND, SURFACE_VEHICLE, SURFACE_WATER, writeBlast, writeRocket } from "../shared/net/rockets.ts";
+import { MADE_METAL, MADE_UNKNOWN, ROCKET_AGE_MOST, ROCKET_IDS, SURFACE_AIR, SURFACE_BODY, SURFACE_BUILT, SURFACE_GROUND, SURFACE_VEHICLE, SURFACE_WATER, writeBlast, writeRocket } from "../shared/net/rockets.ts";
+import { madeBy } from "../shared/net/made.ts";
 import { Rng } from "../shared/rng.ts";
 import { aimSeed, aimShot, scopeFitted, shotAim, shotDir, zeroUnits } from "../shared/sim/aim.ts";
 import { BTN_SECONDARY, Body } from "../shared/sim/character.ts";
@@ -80,16 +81,6 @@ export const FIELD_TARGET = -4;
 const LATE_EVERY = 8;
 /** A grenade this near over the ground goes off on it. */
 const GROUND_NEAR = 0.5;
-
-/** The MADE_ a structure's material or a node's says, by the word in its name. */
-function madeBy(name: string | undefined): number {
-  if (name === undefined) return MADE_UNKNOWN;
-  if (/thatch/.test(name)) return MADE_THATCH;
-  if (/wood|timber/.test(name)) return MADE_WOOD;
-  if (/stone|concrete|block|tile|plaster/.test(name)) return MADE_STONE;
-  if (/metal|steel|sheet/.test(name)) return MADE_METAL;
-  return MADE_UNKNOWN;
-}
 
 export interface ProjectilesContext {
   readonly world: ServerWorld;
