@@ -20,7 +20,7 @@ import { createMountMotion, mountPose, type MountMotionRole } from "../../../sha
 import { occupantPose, poseSeated, seatBody, seatOrigin, type OccupantSeat } from "../../../shared/anim/occupant.ts";
 import { toward } from "../../../shared/anim/ik.ts";
 import { seatFit } from "../../../shared/anim/seat-fit.ts";
-import { JACK_HAUL, JACKED_OUT, reactAge, reactFrames, seatMoveOf, facingOf, LIE_STEPS, LIE_STEP_COUNT, RISE_STEP_BASE, lyingOff, lyingStep, REACT_CREATURE_DOWN, REACT_DIRS, REACT_FALL, reactKind, stepShare, stepTurnShare } from "../../../shared/anim/reactions.ts";
+import { JACK_HAUL, JACKED_OUT, reactAge, reactFrames, seatMoveOf, facingOf, LIE_STEPS, LIE_STEP_COUNT, RISE_STEP_BASE, lyingStep, lyingStepTurn, REACT_CREATURE_DOWN, REACT_DIRS, REACT_FALL, reactKind, stepShare } from "../../../shared/anim/reactions.ts";
 import { fitSeatControls } from "../../../shared/anim/seat-controls.ts";
 import { vehicleRotation, type VehicleFrame } from "../../../shared/sim/vehicle-frame.ts";
 import { vehicleDoor } from "../../../shared/sim/vehicle-body.ts";
@@ -1298,11 +1298,7 @@ export class Characters {
     writeRigid(p.bones, first * BONE_FLOATS, px + (x - px) * share, py + (y - py) * share, pz + (z - pz) * share, 0, 1, turn);
   }
 
-  /**
-   * A step all the way down (reactions.ts lyingStep) as one of two shared poses, face up or down, so every body lying
-   * shares one of them: that pose's step, with how far to turn it for the way its head lies in `turnBy`. Lying, its hips
-   * are on its place, so it turns about them. Any other step is its own.
-   */
+  /** Toppled bodies lying flat share one pose per side and turn about their hips. */
   private sharedStep(step: number): number {
     this.turnBy = 0;
     if (step < 0 || step >= RISE_STEP_BASE || stepShare(step) < 1) return step;
@@ -2465,7 +2461,7 @@ export class Characters {
         writeRigid(p.bones, first * BONE_FLOATS, 0, 0, 0, 0, 1);
         inFrame(p.bones, first * BONE_FLOATS, 1, seat, seatAt, x, y, z);
       } else {
-        const poseYaw = lying >= 0 ? yaw + turnBy + lyingOff(st.react, st.facing) * stepTurnShare(lying) : yaw;
+        const poseYaw = lying >= 0 ? yaw + turnBy + lyingStepTurn(st.react, st.facing, lying) : yaw;
         if (fallen && lying >= 0) this.writeFallen(p, first, standing!.solved, fallen, x, y, z, poseYaw);
         else writeRigid(p.bones, first * BONE_FLOATS, x, y, z, poseYaw, 1);
       }

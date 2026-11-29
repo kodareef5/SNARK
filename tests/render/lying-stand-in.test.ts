@@ -89,21 +89,27 @@ test("bodies toppled the same way share one lying pose on one bone each", () => 
 
 test("a late watcher shares a rising body's brace and step with the full rig", () => {
   const characters = new Characters(reg, pack, new Assets(reg, pack));
-  const st = new AnimState(), tick = 112;
   for (const up of [false, true]) {
-    st.react = packLie(REACT_RISE, 100, up, up ? 73 : 11, 0);
+    const tick = up ? 120 : 112;
+    const states = [11, 73].map((direction) => {
+      const st = new AnimState();
+      st.react = packLie(REACT_RISE, 100, up, direction, 0);
+      return st;
+    });
     characters.begin();
     const full = new FramePacket();
-    expect(characters.add(full, survivor, 0, 0, 0, 0, st, tick, null, 0, colors, 0, null, 0, 9, false, false)).toBe(true);
+    for (const [i, st] of states.entries()) {
+      expect(characters.add(full, survivor, 0, 0, 0, 0, st, tick, null, 0, colors, 0, null, 0, 8 + i, false, false)).toBe(true);
+    }
     characters.begin();
     const short = new FramePacket();
     let planned = 0;
-    for (const id of [10, 11]) planned += 1 + characters.standInBones(survivor, null, 0, st, false, false, 0, null, 0, id, tick);
+    for (const [i, st] of states.entries()) planned += 1 + characters.standInBones(survivor, null, 0, st, false, false, 0, null, 0, 10 + i, tick);
     short.tier = { ...short.tier, bones: planned };
-    for (const id of [10, 11]) oneBone(characters, short, st, tick, id);
-    expect([short.boneCount, short.dropped]).toEqual([HUMAN_BONES + 2, 0]);
-    for (const bone of [B_HEAD, B_HIPS, B_HAND_L, B_FOOT_L]) {
-      const target = joint(full, 0, bone), drawn = joint(short, 0, bone, HUMAN_BONES);
+    for (const [i, st] of states.entries()) oneBone(characters, short, st, tick, 10 + i);
+    expect([planned, short.boneCount, short.dropped]).toEqual([HUMAN_BONES + 2, planned, 0]);
+    for (const i of states.keys()) for (const bone of [B_HEAD, B_HIPS, B_HAND_L, B_FOOT_L]) {
+      const target = joint(full, i * HUMAN_BONES, bone), drawn = joint(short, 0, bone, HUMAN_BONES + i);
       expect(Math.hypot(...drawn.map((v, axis) => v - target[axis]!))).toBeLessThan(.06);
     }
   }
