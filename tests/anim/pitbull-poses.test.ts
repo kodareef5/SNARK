@@ -4,14 +4,15 @@ import { Assets } from "../../client/core/assets/assets.ts";
 import { Characters } from "../../client/core/render/characters.ts";
 import { FramePacket, InstanceWriter } from "../../client/core/render/packet.ts";
 import { creatureFootfallDomain, creaturePose, FOOTFALL_NONE, rayCreature } from "../../shared/anim/creature.ts";
-import { AnimState, bodySeed } from "../../shared/anim/pose.ts";
-import { zoneHit } from "../../shared/anim/skeleton.ts";
+import { AnimState, LAYER_EAT, bodySeed } from "../../shared/anim/pose.ts";
+import { solve, zoneHit } from "../../shared/anim/skeleton.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { defaultPalette } from "../../shared/pack/palette.ts";
 import { CUE_DOG_SIT, PITBULL_BODY, PITBULL_PUP } from "../../shared/pitbull.ts";
 import { youngScale } from "../../shared/sim/breeding.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { readPacks } from "../../tools/art/source.ts";
+import { splitPack } from "../../tools/pack/split.ts";
 import { buildPack } from "../../tools/pack/write.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
@@ -19,7 +20,8 @@ import { coreRegistry } from "../fixtures/world.ts";
 
 const forms = ["pitbull", "pitbull_pup"].map(name =>
   readPacks(fileURLToPath(new URL("../../assets/source/core/creatures/" + name, import.meta.url))));
-const pack = parsePack(buildPack(forms.flatMap(f => f.meshes), defaultPalette(), forms.flatMap(f => f.clips), forms.flatMap(f => f.rigs)));
+const bytes = buildPack(forms.flatMap(f => f.meshes), defaultPalette(), forms.flatMap(f => f.clips), forms.flatMap(f => f.rigs));
+const pack = parsePack(bytes);
 const reg = coreRegistry(), kind = reg.index.get(PITBULL_BODY)!;
 const render = new Characters(reg, pack, new Assets(reg, pack));
 
@@ -53,6 +55,49 @@ test("both ages lower their hips on Stay and resume their gait when moving", () 
     state.unpackCue(0);
     expect(height()).toBeCloseTo(walking);
   }
+});
+
+test("both forms sniff at rest and reach down for the fetch cue", () => {
+  for (const size of [.52, 1]) {
+    const anim = render.creature(kind, size)!, rig = anim.rig;
+    expect(anim.idles.map(clip => clip.id)).toContain(rig.id + "/sniff");
+    expect(anim.idles).not.toContain(anim.call!);
+    expect(anim.call!.id).toBe(rig.id + "/call");
+    expect(anim.torporEat!.id).toBe(rig.id + "/fetch");
+    const state = new AnimState(), jaw = rig.names.indexOf("b_Jaw") * 3 + 1;
+    state.grounded = true;
+    const height = () => {
+      creaturePose(anim, state, 16, rig.a);
+      solve(rig, rig.a, rig.solved);
+      return rig.solved.pos[jaw]!;
+    };
+    const standing = height();
+    state.layer = LAYER_EAT;
+    expect(height()).toBeLessThan(standing - .07);
+  }
+});
+
+test("streaming the puppy's clips gives its stand-in the puppy's sit", () => {
+  const split = splitPack(bytes, "canine"), boot = parsePack(split.files[0]!.bytes);
+  const assets = new Assets(reg, boot, split.manifest);
+  const renderer = new Characters(reg, boot, assets);
+  const puppy = assets.table.skeletons.get(PITBULL_PUP)!;
+  expect(puppy).toBeGreaterThanOrEqual(0);
+  expect(renderer.creature(kind, .52)!.sit).toBeNull();
+  expect(renderer.creature(kind, 1)!.sit).toBeNull();
+  const state = new AnimState();
+  state.grounded = true; state.unpackCue(CUE_DOG_SIT);
+  const draw = () => {
+    const packet = new FramePacket();
+    renderer.begin();
+    expect(renderer.add(packet, kind, 0, 0, 6, 0, state, 0, null, 0, new Uint8Array(6), 0, null, 0, 6, false, false, .52, true)).toBe(true);
+    return packet.bones.slice(0, 12 * packet.boneCount);
+  };
+  const before = draw();
+  assets.clips = slot => slot === puppy ? pack.clips : null;
+  expect(draw()).not.toEqual(before);
+  expect(renderer.creature(kind, .52)!.sit!.id).toBe(PITBULL_PUP + "/sit");
+  expect(renderer.creature(kind, 1)!.sit).toBeNull();
 });
 
 test("server target rays match the puppy's posed head before adolescence", () => {
