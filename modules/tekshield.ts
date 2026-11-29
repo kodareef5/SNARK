@@ -21,6 +21,8 @@ const CLOCK_MOST = 3600;
 
 const SETTINGS: readonly SettingDecl[] = [
   { name: "TekShieldHealth", kind: "number", default: 250000, min: 1, max: 1e9, doc: "Points a shield's pool soaks before it breaks.", public: true, live: true },
+  { name: "TekShieldUnbreakable", kind: "bool", default: false, doc: "A shield's pool never runs out: it stops what it takes until its generator is switched off, loses power or is destroyed.", public: true, live: true },
+  { name: "TekShieldGeneratorHealth", kind: "number", default: 5000, min: 1, max: 1e9, doc: "A shield generator's own health. One standing is mended up to a new value, and never above it.", public: true, live: true },
   { name: "TekShieldTakes", kind: "list", default: ["0", "0", "0", "1", "1", "1"], doc: "The share of each damage type its pool takes: melee, pierce, bullet, fire, explosive, energy. The others stop at the shell and take nothing.", public: true, live: true },
   { name: "ShieldRegenDelayInSeconds", kind: "number", default: 300, min: 0, max: 86400, doc: "Seconds after a blow before a shield's pool regrows.", live: true },
   { name: "TekShieldRegenPerSecond", kind: "number", default: 0, min: 0, max: 1e7, doc: "Points a shield's pool regrows a second. 0 is none, as ARK has it.", live: true },
@@ -52,6 +54,7 @@ interface Bag {
 function tekShield(m: ModuleContext): void {
   const num = (k: string): number => m.rules.num(k);
   const minR = (): number => num("TekShieldMinRadius");
+  const pool = (): number => (m.rules.on("TekShieldUnbreakable") ? Infinity : num("TekShieldHealth"));
   const maxR = (): number => Math.max(minR(), num("TekShieldMaxRadius"));
   const takes = (): number[] => {
     const words = m.rules.list("TekShieldTakes");
@@ -80,7 +83,7 @@ function tekShield(m: ModuleContext): void {
   const flagsOf = (bag: Bag): number => (bag.open ? 0 : FIELD_BAR_IN) | (m.rules.on("TekShieldTrapsEnemies") && !bag.open ? FIELD_BAR_OUT : 0) | FIELD_STOP_IN;
   const specOf = (d: DeviceView, bag: Bag): FieldSpec => ({
     x: d.x, y: d.y, z: d.z, radius: bag.radius, owner: d.team, rule: "team", flags: flagsOf(bag),
-    pool: num("TekShieldHealth"), takes: takes(), regen: num("TekShieldRegenPerSecond"), regenDelay: num("ShieldRegenDelayInSeconds"),
+    pool: pool(), takes: takes(), regen: num("TekShieldRegenPerSecond"), regenDelay: num("ShieldRegenDelayInSeconds"),
     charge: num("ShieldPowerUpTimeInSeconds"), burn: { item: ELEMENT, perHour: perHour(bag.radius) }, tag: TAG, device: d.id,
     wound: m.rules.on("TekShieldBreaksGenerator") ? 0 : 0.1, eject: m.rules.on("TekShieldEjectsOnLogin"),
   });
@@ -98,7 +101,7 @@ function tekShield(m: ModuleContext): void {
   const settle = (d: DeviceView, f: FieldView, bag: Bag): void => {
     const patch: FieldPatch = {
       ...(f.owner !== d.team ? { owner: d.team } : {}),
-      flags: flagsOf(bag), takes: takes(), pool: num("TekShieldHealth"), regen: num("TekShieldRegenPerSecond"),
+      flags: flagsOf(bag), takes: takes(), pool: pool(), regen: num("TekShieldRegenPerSecond"),
       charge: num("ShieldPowerUpTimeInSeconds"), burn: { item: ELEMENT, perHour: perHour(bag.radius) },
     };
     const same = f.owner === d.team && f.flags === patch.flags && f.pool === patch.pool && f.regen === patch.regen && f.charge === patch.charge &&
@@ -160,7 +163,7 @@ function tekShield(m: ModuleContext): void {
     const fuel = Number.isFinite(f.fuel) ? `; element for ${clock(f.fuel)}` : "";
     if (f.state === "charging") return `Charging${fuel}.`;
     if (f.state === "down") return f.fuel <= 0 ? "Out of element." : "Down; it rises again later.";
-    return `Standing at ${f.now.toFixed(1)} m, ${Math.round(f.left)} of ${Math.round(f.pool)}${fuel}.`;
+    return Number.isFinite(f.pool) ? `Standing at ${f.now.toFixed(1)} m, ${Math.round(f.left)} of ${Math.round(f.pool)}${fuel}.` : `Standing at ${f.now.toFixed(1)} m, unbreakable${fuel}.`;
   };
 
   const panel = (d: DeviceView): Panel => {

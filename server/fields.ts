@@ -347,7 +347,8 @@ export class FieldEngine {
     if (patch.pool !== undefined && patch.pool > 0) {
       // A new most keeps the share of the pool left.
       const left = this.poolNow(id), was = t.most[id]!;
-      this.setPool(id, Number.isFinite(was) && was > 0 && Number.isFinite(patch.pool) ? (left / was) * patch.pool : Math.min(left, patch.pool), patch.pool);
+      // An unbreakable pool is whole; one made breakable again starts full.
+      this.setPool(id, !Number.isFinite(patch.pool) ? Infinity : Number.isFinite(was) && was > 0 ? (left / was) * patch.pool : Math.min(left, patch.pool), patch.pool);
     }
     if (patch.burn !== undefined) {
       if (patch.burn === null) {

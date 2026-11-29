@@ -61,6 +61,21 @@ export interface Tuning {
   readonly vehicleSteer?: number;
   /** A hand weapon's or its round's flight, harm and cone, by the item's id. */
   readonly arms?: Readonly<Record<string, WeaponTuning>>;
+  /** A built piece's health and slots, and a turret's shots, by the structure's id. */
+  readonly pieces?: Readonly<Record<string, PieceTuning>>;
+}
+
+/**
+ * What may be tuned of a built piece. A turret's `damage` is what one of its rounds does, before the turret settings'
+ * multiplier; `period` is in ticks between shots, `rounds` the ammunition a shot spends, `turn` radians a second.
+ */
+export interface PieceTuning {
+  readonly hp?: number;
+  readonly slots?: number;
+  readonly damage?: number;
+  readonly period?: number;
+  readonly rounds?: number;
+  readonly turn?: number;
 }
 
 /** What may be tuned of a vehicle. Each is left as the content has it where not given. */
@@ -344,6 +359,18 @@ export function applyTuning(defs: readonly Def[], t: Tuning): Def[] {
   const drag = surfaceTable(t.surfaceDrag, 0, DRAG_MOST);
   const handling: Handling = { speed: factor(t.vehicleSpeed), grip: factor(t.vehicleGrip), steer: factor(t.vehicleSteer) };
   const weapons = record<WeaponTuning>(t.arms);
+  const pieces = record<PieceTuning>(t.pieces);
+  // A turret's damage is its gun's power over the round it fires.
+  const byId = new Map(defs.map((d) => [d.id, d] as const));
+  const gunPower = new Map<string, number>();
+  for (const d of defs) {
+    const own = d.type === "structure" && d.mount && Object.hasOwn(pieces, d.id) ? pieces[d.id]! : undefined;
+    if (!own || !isNumber(own.damage) || d.type !== "structure") continue;
+    const gun = byId.get(d.mount!.weapon) as ItemDef | undefined;
+    const round = gun?.weapon?.ammo?.[0] ? (byId.get(gun.weapon.ammo[0]) as ItemDef | undefined) : undefined;
+    const base = round?.ammo?.damage ?? 0;
+    if (base > 0) gunPower.set(d.mount!.weapon, within(own.damage, 0, 100000) / base);
+  }
   // Vehicles first: what their tuning makes of the items they fire is applied to those items below.
   const vehicles = record<VehicleTuning>(t.vehicles);
   const arms = new Map<string, ArmTuning>();
@@ -362,7 +389,9 @@ export function applyTuning(defs: readonly Def[], t: Tuning): Def[] {
 
   return defs.map((given): Def => {
     const vehicleArmed = given.type === "item" ? armed(given) : given;
-    const d = vehicleArmed.type === "item" && Object.hasOwn(weapons, vehicleArmed.id) ? tunedArm(vehicleArmed, weapons[vehicleArmed.id]!) : vehicleArmed;
+    const handArmed = vehicleArmed.type === "item" && Object.hasOwn(weapons, vehicleArmed.id) ? tunedArm(vehicleArmed, weapons[vehicleArmed.id]!) : vehicleArmed;
+    const power = handArmed.type === "item" && handArmed.weapon ? gunPower.get(handArmed.id) : undefined;
+    const d = power !== undefined && handArmed.type === "item" ? { ...handArmed, weapon: { ...handArmed.weapon!, power } } : handArmed;
     if (d.type === "item") {
       // An item that cannot stack because it wears out or holds rounds stays so. A stack above 1 never tunes down to 1.
       const single = (d.weapon !== undefined || d.wear !== undefined || d.tool !== undefined) && d.weapon?.kind !== "thrown";
@@ -436,19 +465,8 @@ export function applyTuning(defs: readonly Def[], t: Tuning): Def[] {
       return out;
     }
     if (d.type === "structure") {
-      // A road piece grips, rolls and drags as its surface is tuned to.
-      const vs = d.vehicleSurface;
-      const grip = vs && grips ? grips[vs.id] : undefined, roll = vs && rolling ? rolling[vs.id] : undefined, dr = vs && drag ? drag[vs.id] : undefined;
-      const surfaced: StructureDef = vs && ((grip !== undefined && grip !== vs.grip) || (roll !== undefined && roll !== vs.rolling) || (dr !== undefined && dr !== vs.drag))
-        ? { ...d, vehicleSurface: { ...vs, ...(grip !== undefined ? { grip } : {}), ...(roll !== undefined ? { rolling: roll } : {}), ...(dr !== undefined ? { drag: dr } : {}) } }
-        : d;
-      const own = record<unknown>(Object.hasOwn(burns, d.id) ? burns[d.id] : undefined);
-      const timed = surfaced.burns?.some((b) => isNumber(own[b.item]));
-      if (!surfaced.burns || (fuel === 1 && !timed)) return surfaced;
-      // A station's own fuel burns as much longer as every item's fuel does.
-      const seconds = (b: { item: string; seconds: number }): number => (isNumber(own[b.item]) ? (own[b.item] as number) : b.seconds);
-      const out: StructureDef = { ...surfaced, burns: surfaced.burns.map((b) => ({ ...b, seconds: within(seconds(b) * fuel, 0.05, MAX_BURN_SECONDS) })) };
-      return out;
+      const piece = Object.hasOwn(pieces, d.id) ? tunedPiece(d, pieces[d.id]!) : d;
+      return tunedStructure(piece);
     }
     if (d.type === "node") {
       const hits = whole(d.hits * nodeHits, 1, MAX_NODE_HITS);
@@ -457,6 +475,41 @@ export function applyTuning(defs: readonly Def[], t: Tuning): Def[] {
     }
     return d;
   });
+
+  function tunedStructure(d: StructureDef): StructureDef {
+    // A road piece grips, rolls and drags as its surface is tuned to.
+    const vs = d.vehicleSurface;
+    const grip = vs && grips ? grips[vs.id] : undefined, roll = vs && rolling ? rolling[vs.id] : undefined, dr = vs && drag ? drag[vs.id] : undefined;
+    const surfaced: StructureDef = vs && ((grip !== undefined && grip !== vs.grip) || (roll !== undefined && roll !== vs.rolling) || (dr !== undefined && dr !== vs.drag))
+      ? { ...d, vehicleSurface: { ...vs, ...(grip !== undefined ? { grip } : {}), ...(roll !== undefined ? { rolling: roll } : {}), ...(dr !== undefined ? { drag: dr } : {}) } }
+      : d;
+    const own = record<unknown>(Object.hasOwn(burns, d.id) ? burns[d.id] : undefined);
+    const timed = surfaced.burns?.some((b) => isNumber(own[b.item]));
+    if (!surfaced.burns || (fuel === 1 && !timed)) return surfaced;
+    // A station's own fuel burns as much longer as every item's fuel does.
+    const seconds = (b: { item: string; seconds: number }): number => (isNumber(own[b.item]) ? (own[b.item] as number) : b.seconds);
+    const out: StructureDef = { ...surfaced, burns: surfaced.burns.map((b) => ({ ...b, seconds: within(seconds(b) * fuel, 0.05, MAX_BURN_SECONDS) })) };
+    return out;
+  }
+}
+
+/** The most ammunition a turret's shot may spend, and the turn that is as good as at once. */
+export const ROUNDS_MOST = 100, TURN_AT_ONCE = 100;
+
+/** A built piece as its tuning makes it: health, slots, and a turret's rate, spending and turn. */
+function tunedPiece(d: StructureDef, p: PieceTuning): StructureDef {
+  const out: { -readonly [K in keyof StructureDef]: StructureDef[K] } = { ...d };
+  if (isNumber(p.hp) && d.hp !== undefined) out.hp = within(p.hp, 1, 1e9);
+  if (isNumber(p.slots) && d.slots !== undefined) out.slots = whole(p.slots, 1, 300);
+  if (d.mount && (isNumber(p.period) || isNumber(p.rounds) || isNumber(p.turn))) {
+    out.mount = {
+      ...d.mount,
+      ...(isNumber(p.period) ? { period: Math.round(within(p.period, 1, 3600) * 16) / 16 } : {}),
+      ...(isNumber(p.rounds) ? { rounds: whole(p.rounds, 1, ROUNDS_MOST) } : {}),
+      ...(isNumber(p.turn) ? { turn: within(p.turn, 0.01, TURN_AT_ONCE) } : {}),
+    };
+  }
+  return out;
 }
 
 /**

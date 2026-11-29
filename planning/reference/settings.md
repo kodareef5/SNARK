@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 738 of them: 382 take effect,
+is listed here, 760 of them: 404 take effect,
 166 wait for a feature that is not built yet, and 190 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -393,6 +393,8 @@ the admin's settings page may change a setting without a restart.
 | Setting | Default | What it does | While running |
 | --- | --- | --- | --- |
 | `TekShieldHealth` | 250000 | Points a shield's pool soaks before it breaks. | yes |
+| `TekShieldUnbreakable` | False | A shield's pool never runs out: it stops what it takes until its generator is switched off, loses power or is destroyed. | yes |
+| `TekShieldGeneratorHealth` | 5000 | A shield generator's own health. One standing is mended up to a new value, and never above it. | yes |
 | `TekShieldTakes` | `0,0,0,1,1,1` | The share of each damage type its pool takes: melee, pierce, bullet, fire, explosive, energy. The others stop at the shell and take nothing. | yes |
 | `ShieldRegenDelayInSeconds` | 300 | Seconds after a blow before a shield's pool regrows. | yes |
 | `TekShieldRegenPerSecond` | 0 | Points a shield's pool regrows a second. 0 is none, as ARK has it. | yes |
@@ -447,6 +449,26 @@ the admin's settings page may change a setting without a restart.
 | `TurretInterceptsRockets` | True | Bullet turrets shoot down rockets and grenades their heads can follow. | yes |
 | `TurretsHarmStructures` | False | Turret rounds harm what is built. | yes |
 | `TurretAmmoBoxRange` | 30 | Metres within which an ammo box tops up its tribe's turrets. | yes |
+| `AutoTurretDamage` | 77 | Damage one auto turret round does to a body. TurretDamageMultiplier multiplies it. | yes |
+| `AutoTurretShotsPerSecond` | 2.857142857142857 | Shots a auto turret fires a second, at most one a tick. TurretFireRateMultiplier multiplies it. | yes |
+| `AutoTurretAmmoPerShot` | 1 | Ammunition one auto turret shot spends. TurretAmmoPerShotMultiplier multiplies it. | yes |
+| `AutoTurretAmmoSlots` | 24 | Slots a auto turret holds ammunition in. A auto turret set down before a change keeps its own. | yes |
+| `AutoTurretHealth` | 3000 | A auto turret's health. One standing is mended up to a new value, and never above it. | yes |
+| `AutoTurretTurnDegreesPerSecond` | 343.77467707849394 | How fast a auto turret's head turns, and so which rockets it can follow down. 0 turns it at once. It fires the moment it sees its target either way. | yes |
+| `HeavyTurretDamage` | 300 | Damage one heavy auto turret round does to a body. TurretDamageMultiplier multiplies it. | yes |
+| `HeavyTurretShotsPerSecond` | 2.857142857142857 | Shots a heavy auto turret fires a second, at most one a tick. TurretFireRateMultiplier multiplies it. | yes |
+| `HeavyTurretAmmoPerShot` | 4 | Ammunition one heavy auto turret shot spends. TurretAmmoPerShotMultiplier multiplies it. | yes |
+| `HeavyTurretAmmoSlots` | 58 | Slots a heavy auto turret holds ammunition in. A heavy auto turret set down before a change keeps its own. | yes |
+| `HeavyTurretHealth` | 20000 | A heavy auto turret's health. One standing is mended up to a new value, and never above it. | yes |
+| `HeavyTurretTurnDegreesPerSecond` | 229.1831180523293 | How fast a heavy auto turret's head turns, and so which rockets it can follow down. 0 turns it at once. It fires the moment it sees its target either way. | yes |
+| `TekTurretDamage` | 500 | Damage one tek turret round does to a body. TurretDamageMultiplier multiplies it. | yes |
+| `TekTurretShotsPerSecond` | 1 | Shots a tek turret fires a second, at most one a tick. TurretFireRateMultiplier multiplies it. | yes |
+| `TekTurretAmmoPerShot` | 2 | Ammunition one tek turret shot spends. TurretAmmoPerShotMultiplier multiplies it. | yes |
+| `TekTurretAmmoSlots` | 5 | Slots a tek turret holds ammunition in. A tek turret set down before a change keeps its own. | yes |
+| `TekTurretHealth` | 9000 | A tek turret's health. One standing is mended up to a new value, and never above it. | yes |
+| `TekTurretTurnDegreesPerSecond` | 286.4788975654116 | How fast a tek turret's head turns, and so which rockets it can follow down. 0 turns it at once. It fires the moment it sees its target either way. | yes |
+| `TekTurretBoltSpeed` | 120 | Metres a second a tek turret's bolt flies. The turret leads a moving target by it; the bolt still ends 160 m out. | yes |
+| `TekTurretBlastRadius` | 3 | Metres a tek turret's bolt bursts across where it lands. | yes |
 
 ## What waits for a feature
 

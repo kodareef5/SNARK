@@ -1676,6 +1676,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     supply.retable();
     urban.retable();
     game.players.feet.retable();
+    // A turret's rate, spending and turn are its facet's.
+    mounts.retable();
     // A body's limits are worked out from its species' numbers, so each body in the world is worked out again.
     wornSeen.clear();
     for (const pid of [...records.entOf.keys()]) {

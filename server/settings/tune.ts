@@ -2,7 +2,8 @@
 // something this build does not have, or that makes no sense, is skipped and reported. It never stops the server.
 
 import type { Registry } from "../../shared/content/registry.ts";
-import type { Tuning, VehicleTuning, WeaponTuning } from "../../shared/content/tuning.ts";
+import { TURN_AT_ONCE, type Tuning, type VehicleTuning, type WeaponTuning } from "../../shared/content/tuning.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
 import { field, isList, toNumber, toSwitch, unquote, type IniList, type IniNode } from "./ini.ts";
 import type { Lists } from "./lists.ts";
 import type { Rules } from "./rules.ts";
@@ -25,6 +26,12 @@ export const WEAPON_SETTINGS: readonly (readonly [setting: string, item: string,
   ["PlasmaPistolBoltSpeed", "core:plasma_charge", "speed"], ["PlasmaPistolBoltDamage", "core:plasma_charge", "damage"],
   ["PlasmaPistolSpreadHip", "core:pistol_plasma", "spreadHip"], ["PlasmaPistolSpreadAim", "core:pistol_plasma", "spreadAim"],
 ];
+
+/** The turrets' rows, by the prefix each of their names takes and the structure each tunes (modules/turrets.ts). */
+export const TURRET_KINDS: readonly (readonly [prefix: string, id: string])[] = [["AutoTurret", "core:turret_auto"], ["HeavyTurret", "core:turret_heavy"], ["TekTurret", "core:turret_tek"]];
+/** The round a tek turret fires, and the shield generator in both its forms (modules/tekshield.ts). */
+const TEK_BOLT = "core:bolt_tek_turret";
+const SHIELD_GENERATORS = ["core:tek_shield", "core:tek_shield_on"];
 
 /** ConfigOverrideVehicle's fields and what each tunes. */
 const VEHICLE_FIELDS: readonly (readonly [field: string, what: keyof VehicleTuning])[] = [
@@ -189,6 +196,29 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
   // The hand weapons' numbers, sent only where one differs from the content.
   const arms: Record<string, Record<string, number>> = {};
   for (const [name, item, what] of WEAPON_SETTINGS) if (rules.num(name) !== rowOf(name)!.def) (arms[item] ??= {})[what] = rules.num(name);
+  // The turrets' and shield generators' numbers, from their modules' rows where those modules are loaded.
+  const pieces: Record<string, Record<string, number>> = {};
+  const changed = (name: string): number | undefined => {
+    const row = rowOf(name);
+    return row && rules.num(name) !== row.def ? rules.num(name) : undefined;
+  };
+  for (const [prefix, id] of TURRET_KINDS) {
+    const own: Record<string, number> = {};
+    const damage = changed(`${prefix}Damage`), rate = changed(`${prefix}ShotsPerSecond`), rounds = changed(`${prefix}AmmoPerShot`);
+    const slots = changed(`${prefix}AmmoSlots`), hp = changed(`${prefix}Health`), turn = changed(`${prefix}TurnDegreesPerSecond`);
+    if (damage !== undefined) own.damage = damage;
+    if (rate !== undefined) own.period = TICK_RATE / rate;
+    if (rounds !== undefined) own.rounds = rounds;
+    if (slots !== undefined) own.slots = slots;
+    if (hp !== undefined) own.hp = hp;
+    if (turn !== undefined) own.turn = turn === 0 ? TURN_AT_ONCE : (turn * Math.PI) / 180;
+    if (Object.keys(own).length > 0) pieces[id] = own;
+  }
+  const generator = changed("TekShieldGeneratorHealth");
+  if (generator !== undefined) for (const id of SHIELD_GENERATORS) pieces[id] = { hp: generator };
+  const boltSpeed = changed("TekTurretBoltSpeed"), boltBlast = changed("TekTurretBlastRadius");
+  if (boltSpeed !== undefined) (arms[TEK_BOLT] ??= {}).speed = boltSpeed;
+  if (boltBlast !== undefined) (arms[TEK_BOLT] ??= {}).blast = boltBlast;
   const surfaceNumbers = (names: Readonly<Record<string, string>>): Record<string, number> => {
     const out: Record<string, number> = {};
     for (const [surface, name] of Object.entries(names)) if (rules.num(name) !== rowOf(name)!.def) out[surface] = rules.num(name);
@@ -232,6 +262,7 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
     vehicleGrip: rules.num("VehicleGripMultiplier"),
     vehicleSteer: rules.num("VehicleSteerMultiplier"),
     ...(Object.keys(arms).length > 0 ? { arms } : {}),
+    ...(Object.keys(pieces).length > 0 ? { pieces } : {}),
   };
   return { tuning, passed };
 }
