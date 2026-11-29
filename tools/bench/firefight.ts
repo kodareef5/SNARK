@@ -3,7 +3,8 @@
 // that a busy machine weighs on each alike; what a shot costs by part; the rounds in the air; and what the shots and their
 // hits add to a listener's line. Those hit are harmed, a fiftieth as much, and mended each tick. Then a client's work on
 // 256 rounds in the air among 2,048 bodies, and on 500 rifle rounds a second that strike as they are fired.
-// `bun tools/bench/firefight.ts` runs these alone, on a small world of its own; with `--shots`, the client's rows alone.
+// `bun tools/bench/firefight.ts` runs these alone, on a small world of its own; with `--shots`, the client's rows alone,
+// and with `--only <label>` one of them.
 
 import { heapStats } from "bun:jsc";
 import { Camera } from "../../client/core/render/camera.ts";
@@ -469,7 +470,8 @@ if (import.meta.main) {
   cam.x = centre[0] + 46;
   cam.z = centre[1];
   cam.y = hf.heightAt(cam.x, cam.z) + 1.7;
-  benchShots(section, record, scene, cam, world, reg, pack, SHOT_ROUNDS);
+  const only = process.argv.indexOf("--only");
+  benchShots(section, record, scene, cam, world, reg, pack, only < 0 ? SHOT_ROUNDS : SHOT_ROUNDS.filter((r) => r.label === process.argv[only + 1]));
   host.shutdown();
   process.exit(rows.some((r) => r.budget !== null && r.value > r.budget) ? 1 : 0);
 }

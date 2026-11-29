@@ -788,6 +788,8 @@ test("the client shows shots: its own arrow at once, another's when told, the li
   expect(meshes(seen)).toContain("core:arrow");
 
   hold(id("rifle"), 1);
+  // Eve turns to watch her.
+  eve.controls.yaw = Math.atan2(-8, -10);
   run(5200);
   expect(f.find(KEY_AMMO)!.text).toBe("rifle round  1 / 29");
   app.controls.pitch = 0;
@@ -801,6 +803,19 @@ test("the client shows shots: its own arrow at once, another's when told, the li
   const muzzle = [0, 0, 0], flash = app.shots.flashes[0]!;
   expect(app.scene!.characters.heldPoint(h.ent(s), 0, muzzle)).toBe(true);
   expect([flash.x, flash.y, flash.z]).toEqual(muzzle);
+  // Eve is told who fired: the flash and the streak she sees leave the rifle that body is drawn holding.
+  let told = false;
+  for (let n = 0; n < 12 && !told; n++) {
+    run(17);
+    const hers = eve.shots.flashes[0];
+    if (!hers) continue;
+    told = true;
+    expect([hers.source.id, eve.scene!.characters.heldPoint(h.ent(s), 0, muzzle)]).toEqual([h.ent(s), true]);
+    expect([hers.x, hers.y, hers.z]).toEqual(muzzle);
+    expect(meshes(seen)).toContain("core:muzzle_flash");
+    expect(meshes(seen)).toContain("core:tracer");
+  }
+  expect(told).toBe(true);
   run(TRACER_MS);
   expect([app.shots.tracers.length, app.shots.flashes.length]).toEqual([0, 0]);
   expect(meshes(packet)).not.toContain("core:tracer");
