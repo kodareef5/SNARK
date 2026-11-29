@@ -47,11 +47,12 @@ interface Run {
  * One hit of `kind`, `size` across, going in at `speed`, seen on `tier` from `metres` off at eye height, run for
  * `seconds` at `fps` frames a second.
  */
-function splash(kind: WaterHitKind, size: number, speed: number, opts: { tier?: string; particlesOnly?: boolean; metres?: number; seconds?: number; fps?: number; across?: number; seed?: number; } = {}): Run {
+function splash(kind: WaterHitKind, size: number, speed: number, opts: { tier?: string; particlesOnly?: boolean; metres?: number; seconds?: number; fps?: number; across?: number; seed?: number; strength?: number } = {}): Run {
   const { tier: name = "medium", metres = 8, seconds = 3, fps = 60, across = 0, seed = 7 } = opts;
   const tier = opts.particlesOnly ? tierWithout(tierOf(name), effectsOff("splashmesh")) : tierOf(name);
   const details = new Details(reg, pack.header.details, pack.palette, () => null);
   const splashes = new Splashes(details);
+  splashes.strength = opts.strength ?? 1;
   splashes.meshShare = h => meshWeight(tier, h.size);
   const ring = new WaterHitRing();
   splashes.hits = ring;
@@ -374,4 +375,10 @@ test("the sheet's text for the card and its twin agree", () => {
     expect(glsl[0]!).toBeCloseTo(twin[0]!, 9);
     expect(glsl[2]!).toBeCloseTo(twin[2]!, 9);
   }
+});
+
+test("the server's SplashStrength makes a slow hull slap throw up more, and a weak one less", () => {
+  const made = (strength: number): number => splash("slap", 1.2, 1.6, { strength, particlesOnly: true }).made;
+  expect(made(4)).toBeGreaterThan(made(1));
+  expect(made(1)).toBeGreaterThan(made(0.1));
 });
