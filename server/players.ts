@@ -251,6 +251,8 @@ export class Players {
         // Input cut by the server (gone quiet, closed, flown from afar) lets a wound punch down: a cut is not a release.
         if (b.jetCharge !== 0 && (remote || c.closed || T - c.inputAt > this.holdTicks(c))) b.jetCharge = 0;
         const vehicle = world.reg.vehicle[b.kind];
+        // This body's own punch this tick: stepOut holds whichever body stepped last.
+        let punch = -1;
         const combat = world.reg.combat[b.kind];
         const parent = ents.seat[e]! - 1;
         // Who sits in a seat of a car or a saddle and does not steer it is held there; a carried body has no seat slot.
@@ -274,7 +276,10 @@ export class Players {
           const team = c.ent >= 0 ? ents.team[c.ent]! : ents.team[e]!;
           world.blockers = seen ? this.blocking.inView(e, seen, b.x, b.y, b.z, moving.radius, team) : this.blocking.around(e, b.x, b.y, b.z, moving.radius, team);
           if (combat && driving) stepCreature(world, b, c.heldX, c.heldZ, c.heldYaw, c.heldPitch, c.heldButtons, c.pressed, world.reg.tamedMove[b.kind]!, combat, TICK_DT, true, c.closed || T - c.inputAt > INPUT_HOLD_TICKS);
-          else stepBody(world, b, c.heldX, c.heldZ, c.heldYaw, c.heldPitch, c.heldButtons, world.reg.tamedMove[b.kind]!, TICK_DT);
+          else {
+            stepBody(world, b, c.heldX, c.heldZ, c.heldYaw, c.heldPitch, c.heldButtons, world.reg.tamedMove[b.kind]!, TICK_DT);
+            punch = stepOut.punch;
+          }
           world.blockers = null;
           this.feet.meet(e, this.footBefore, b, world.reg.tamedMove[b.kind]!);
         } else {
@@ -289,8 +294,8 @@ export class Players {
           const stowed = remote || b.glide !== 0 || (passenger && (ents.seatSlot[e] === IMPALE_SLOT || world.reg.vehicle[ents.kind[parent]!]?.seats[ents.seatSlot[e]! - 1]?.weapons === false));
           if (stowed) { b.act = ACT_NONE; b.actTicks = 0; }
           // Hits are resolved later, once every body has moved.
-          if (stepOut.punch >= 0) { c.punch = stepOut.punch; c.punchAt = T; }
-          const acts = stowed ? 0 : suitButtons(b, c.heldButtons);
+          if (punch >= 0) { c.punch = punch; c.punchAt = T; }
+          const acts = stowed ? 0 : suitButtons(b, c.heldButtons, punch);
           stepAction(b, acts, c.pressed & acts, stowed ? FISTS : world.reg.weapon[b.held] ?? FISTS);
           c.did = (actionOut.strike ? DID_STRIKE : 0) | (actionOut.fire ? DID_FIRE : 0) | (actionOut.reloaded ? DID_RELOAD : 0);
           c.drawn = actionOut.draw;

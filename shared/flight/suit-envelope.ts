@@ -6,7 +6,8 @@
 
 import { TICK_DT } from "../coords.ts";
 import {
-  BTN_CROUCH, BTN_JUMP, BTN_MELEE, BTN_SPRINT, Body, JET_FIST, JET_FULL_SUIT, JET_GREAVES, JET_UP, STAMINA_UNITS, stepBody, type MoveParams,
+  BTN_CROUCH, BTN_JUMP, BTN_MELEE, BTN_SPRINT, Body, JET_COAST_EARNED, JET_FIST, JET_FULL_SUIT, JET_GREAVES, JET_UP, STAMINA_UNITS, stepBody,
+  type MoveParams,
 } from "../sim/character.ts";
 import type { CollisionWorld } from "../world/collide.ts";
 import { Heightfield, TERRAIN_CELL } from "../world/heightfield.ts";
@@ -256,6 +257,8 @@ function measure(p: MoveParams): SuitEnvelope {
     const f = aloft();
     f.vz = v;
     f.vy = -40;
+    // Its speed as the suit's own thrust gave it, which a coast needs.
+    f.jetCoast = JET_COAST_EARNED;
     step(f, 0);
     if (Math.abs(f.vy - (-40 - p.gravity * TICK_DT)) > 0.01 * p.gravity * TICK_DT) {
       coastFrom = v;
@@ -269,6 +272,7 @@ function measure(p: MoveParams): SuitEnvelope {
   for (let i = 0; i < COAST_SPEEDS; i++) {
     settled.copy(aloft());
     settled.vz = low + ((top - low) * i) / (COAST_SPEEDS - 1) + 1;
+    settled.jetCoast = JET_COAST_EARNED;
     for (let t = 0; t < 10; t++) step(settled, 0);
     const v0 = level(settled);
     coastAt[i] = v0;

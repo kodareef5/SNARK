@@ -1053,7 +1053,7 @@ export function writeBody(w: BitWriter, b: Body): void {
     w.bits(b.jetRecovery, 6);
     w.bits(b.jetArmed, 1);
     w.bits(b.jetCharge, 6);
-    w.bits(b.jetCoast, 1);
+    w.bits(b.jetCoast, 2);
   }
   // A blow it reels from: a body standing steady pays the one bit.
   const reeling = b.react !== 0 || b.reactTicks !== 0;
@@ -1106,7 +1106,7 @@ export function readBody(r: BitReader, b: Body): void {
     b.jetRecovery = r.bits(6);
     b.jetArmed = r.bits(1);
     b.jetCharge = r.bits(6);
-    b.jetCoast = r.bits(1);
+    b.jetCoast = r.bits(2);
   } else b.jetGear = b.jetSpent = b.jetThrust = b.jetKeys = b.jetJumpTap = b.jetRecovery = b.jetArmed = b.jetCharge = b.jetCoast = 0;
   if (r.bool()) { b.react = r.bits(REACT_BITS); b.reactTicks = r.u8(); }
   else b.react = b.reactTicks = 0;

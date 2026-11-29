@@ -3,9 +3,10 @@
 import { expect, test } from "bun:test";
 import { TICK_DT } from "../../shared/coords.ts";
 import {
-  BTN_CROUCH, BTN_JUMP, BTN_MELEE, BTN_SPRINT, Body, JET_BOOST, JET_CAPACITY, JET_FIST, JET_FULL_SUIT, JET_HOVER, JET_UP, STANCE_STAND,
-  stepBody, stillJet, type MoveParams,
+  BTN_CROUCH, BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SPRINT, Body, JET_BOOST, JET_CAPACITY, JET_COAST_ON, JET_FIST, JET_FULL_SUIT, JET_HOVER, JET_UP,
+  STANCE_STAND, stepBody, stillJet, type MoveParams,
 } from "../../shared/sim/character.ts";
+import { ACT_COOL, ACT_EQUIP, ACT_NONE, suitButtons } from "../../shared/sim/weapon.ts";
 import { SUIT_STEP_DEFAULT as SUIT, suitStep, suitTuning } from "../../shared/sim/suit-params.ts";
 import { flatWorld } from "../fixtures/world.ts";
 
@@ -164,7 +165,7 @@ test("a coast settles into a steady glide and keeps flying until it lands", () =
   for (let t = 0; t < 90; t++) step(b, 0);
   const z = b.z, y = b.y;
   for (let t = 0; t < 60; t++) step(b, 0);
-  expect(b.jetCoast).toBe(1);
+  expect(b.jetCoast).toBe(JET_COAST_ON);
   expect(speed(b)).toBeGreaterThan(15);
   // Better than two and a half metres on for each one down, two seconds after its first three.
   expect((b.z - z) / (y - b.y)).toBeGreaterThan(2.5);
@@ -284,4 +285,65 @@ test("a tuned boost speed is the speed the step flies, and an out of range one i
   expect(b.vz).toBeCloseTo(30, 3);
   expect(suitTuning({ boostSpeed: 999, coastDrag: Number.NaN }).boostSpeed).toBe(40);
   expect(suitTuning({ coastDrag: Number.NaN }).coastDrag).toBe(SUIT.raw.coastDrag);
+});
+
+test("a burst ends after its ticks at the shortest recovery a row allows", () => {
+  const quick: MoveParams = { ...p, suit: suitStep(suitTuning({ burstRecovery: 0 })) };
+  const b = aloft();
+  for (const keys of [BTN_JUMP, 0, BTN_JUMP]) step(b, keys, { p: quick });
+  expect(b.jetThrust).toBe(JET_UP);
+  for (let t = 0; t < 12; t++) step(b, 0, { p: quick });
+  expect(b.jetThrust).toBe(0);
+});
+
+test("climbing on a slowing coast keeps its speed, as on a fast one", () => {
+  const b = aloft();
+  boosting(b, 60);
+  for (let t = 0; t < 30; t++) step(b, 0);
+  b.vx = 0;
+  b.vz = 11;
+  for (let t = 0; t < 30; t++) step(b, BTN_JUMP);
+  // Only its drag, not the hover's brake.
+  expect(level(b)).toBeGreaterThan(11 * 0.6);
+});
+
+test("a fast build still coasts out of a boost", () => {
+  const b = aloft();
+  b.speedQ = 1900;
+  boosting(b, 60);
+  for (let t = 0; t < 30; t++) step(b, 0);
+  expect(b.jetCoast).toBe(JET_COAST_ON);
+});
+
+test("speed the suit did not give is not coasted on: a bail from a car falls", () => {
+  const b = aloft();
+  b.vz = 15;
+  for (let t = 0; t < 30; t++) step(b, 0);
+  expect(b.jetCoast).toBe(0);
+  expect(level(b)).toBeLessThan(10);
+});
+
+test("at the least drag and sink the rows allow, a coast still comes down", () => {
+  const thin: MoveParams = { ...p, suit: suitStep(suitTuning({ coastDrag: 0, coastSink: 0, coastStall: 0 })) };
+  const b = aloft(100);
+  boosting(b, 60, { p: thin });
+  const y = b.y;
+  for (let t = 0; t < 30 * 60; t++) step(b, 0, { p: thin });
+  expect(y - b.y).toBeGreaterThan(20);
+});
+
+test("a boost lets a gun's pause and swing run out before it stows, and a passenger has no punch", () => {
+  const b = aloft();
+  boosting(b, 10);
+  b.held = 7;
+  b.act = ACT_COOL;
+  b.actTicks = 3;
+  expect(suitButtons(b, BTN_PRIMARY, -1)).toBe(0);
+  expect(b.act).toBe(ACT_COOL);
+  b.act = ACT_NONE;
+  suitButtons(b, BTN_PRIMARY, -1);
+  expect([b.act, b.actTicks]).toEqual([ACT_EQUIP, 0]);
+  const passenger = new Body();
+  expect(suitButtons(passenger, 0, -1) & BTN_MELEE).toBe(0);
+  expect(suitButtons(passenger, 0, 0.5) & BTN_MELEE).toBe(BTN_MELEE);
 });

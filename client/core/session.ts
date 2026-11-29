@@ -1562,6 +1562,8 @@ export class ClientSession {
     const vehicle = this.registry.vehicle[this.own.kind];
     const combat = this.registry.combat[this.own.kind];
     const was = inp.has(t - 1) ? inp.buttons[(t - 1) & inp.mask]! : 0;
+    // This body's own punch this tick, for the action step.
+    let punch = -1;
     this.world!.fields = this.fields ? this.fields.near(t) : null;
     if (vehicle) {
       this.contactBefore.copy(this.own);
@@ -1577,7 +1579,10 @@ export class ClientSession {
       this.footBefore.copy(this.own);
       this.world!.blockers = this.gatherBlockers(t, p);
       if (combat && this.driving >= 0) stepCreature(this.world!, this.own, inp.moveX[i]!, inp.moveZ[i]!, inp.yaw[i]!, inp.pitch[i]!, buttons, buttons & ~was, p, combat, TICK_DT, true, !pilot);
-      else stepBody(this.world!, this.own, inp.moveX[i]!, inp.moveZ[i]!, inp.yaw[i]!, inp.pitch[i]!, buttons, p, TICK_DT);
+      else {
+        stepBody(this.world!, this.own, inp.moveX[i]!, inp.moveZ[i]!, inp.yaw[i]!, inp.pitch[i]!, buttons, p, TICK_DT);
+        punch = stepOut.punch;
+      }
       this.world!.blockers = null;
       this.bumped(t);
       this.meetVehicles(t, p);
@@ -1604,7 +1609,7 @@ export class ClientSession {
     const armed = this.weaponsAllowed && this.own.glide === 0;
     if (!armed) { this.own.act = ACT_NONE; this.own.actTicks = 0; }
     const w = armed ? this.registry.weapon[this.own.held] ?? FISTS : FISTS;
-    const acts = armed ? suitButtons(this.own, buttons) : 0;
+    const acts = armed ? suitButtons(this.own, buttons, punch) : 0;
     stepAction(this.own, acts, acts & ~before, w);
     stepAim(this.own, w, t);
     // A replay after a correction steps old ticks again, so a shot is noted only on a tick's first step.

@@ -383,7 +383,10 @@ export class Body {
   jetRecovery = 0;
   jetArmed = 0;
   jetCharge = 0;
-  /** 1 once a coast has begun, until it lands, thrusts to a hover, swims, opens a glider or is knocked from it. */
+  /**
+   * The coast: 0, JET_COAST_EARNED once the suit has thrust since the body left the ground, JET_COAST_ON once a coast has
+   * begun. Either lasts until it lands, hovers, swims, opens a glider or is knocked from it.
+   */
   jetCoast = 0;
   /**
    * Flight state (planning/reference/flyers-plan.md): the ticks before stamina may come back, held full in the air and
@@ -608,6 +611,7 @@ const found = new Found();
 
 /** Jump, Sprint and Melee as the suit samples them. */
 const JET_KEY_MELEE = 4;
+export const JET_COAST_EARNED = 1, JET_COAST_ON = 2;
 /** Every jet key taken as held, so none is a press until it has been seen up. */
 export const JET_KEYS_HELD = BTN_JUMP | BTN_SPRINT | JET_KEY_MELEE;
 
@@ -633,6 +637,7 @@ export function punchShare(charge: number, sp: SuitStep): number {
  * Space between hover and boost never bursts. Melee pressed in the air with empty hands winds a punch, which leaves on release.
  */
 function jetMode(b: Body, prior: number, buttons: number, pressed: number, ready: boolean, sp: SuitStep): number {
+  burstFired = false;
   if (!ready || b.grounded) {
     b.jetJumpTap = ready && (pressed & BTN_JUMP) !== 0 ? sp.tapTicks : 0;
     b.jetArmed = b.jetCharge = 0;
@@ -662,6 +667,7 @@ function jetMode(b: Body, prior: number, buttons: number, pressed: number, ready
       b.jetRecovery = sp.recoveryTicks;
       stepOut.punch = share;
       fistShare = share;
+      burstFired = true;
       return JET_FIST;
     }
     // Spent or too soon, it is a fist's blow and no lunge.
@@ -670,29 +676,35 @@ function jetMode(b: Body, prior: number, buttons: number, pressed: number, ready
     b.jetSpent += cost;
     b.jetRecovery = sp.recoveryTicks;
     b.jetJumpTap = 0;
+    burstFired = true;
     return mode;
   }
-  if (prior >= JET_UP && b.jetRecovery > sp.recoveryTicks - JET_BURST_TICKS && (prior !== JET_FIST || gloved)) return prior;
+  // A burst runs its ticks after it fires (its recovery is longer, held so by its row's range).
+  if (prior >= JET_UP && b.jetRecovery > 0 && sp.recoveryTicks - b.jetRecovery < JET_BURST_TICKS && (prior !== JET_FIST || gloved)) return prior;
   if (b.jetSpent >= JET_CAPACITY) return 0;
   const jump = (buttons & BTN_JUMP) !== 0;
   const held = jump ? (shift ? JET_HOVER : JET_LIFT) : b.jetArmed !== 0 && (b.jetGear & JET_GREAVES) !== 0 && (b.mflags & MF_NO_SPRINT) === 0 ? JET_BOOST : 0;
   if (held !== 0) b.jetSpent = Math.min(JET_CAPACITY, b.jetSpent + (held === JET_BOOST ? sp.boostCost : sp.hoverCost));
   return held;
 }
-/** The charge of the punch that left this tick, for its lunge. */
+/** The charge of the punch that left this tick, for its lunge, and whether a burst or punch left this tick. */
 let fistShare = 0;
+let burstFired = false;
 
+const COAST_FROM_MOST = 0.75;
 /** How far into a coast a body's level speed puts it, 0 to 1: from coastFrom times its own sprint, over a quarter of that sprint. */
 export function coastShare(b: Body, p: MoveParams): number {
   const sp = p.suit ?? SUIT_STEP_DEFAULT;
   const sprintTop = p.walkSpeed * (b.speedQ / 1000) * p.sprintMul * ((b.jetGear & JET_GREAVES) !== 0 ? JET_STRIDE : 1);
-  const over = (Math.sqrt(b.vx * b.vx + b.vz * b.vz) - sp.coastFrom * sprintTop) / (0.25 * sprintTop);
+  // Never above three quarters of the boost's speed, so a fast build still coasts out of one.
+  const from = Math.min(sp.coastFrom * sprintTop, COAST_FROM_MOST * sp.boostSpeed);
+  const over = (Math.sqrt(b.vx * b.vx + b.vz * b.vz) - from) / ((0.25 * from) / sp.coastFrom);
   return over <= 0 ? 0 : over >= 1 ? 1 : over;
 }
 
 /** Whether a stepped body coasts, as others are shown it: a coast begun and no thrust over it. */
 export function suitCoasting(b: Body, _p?: MoveParams): boolean {
-  return b.jetCoast !== 0 && b.jetThrust === 0 && !b.grounded;
+  return b.jetCoast === JET_COAST_ON && b.jetThrust === 0 && !b.grounded;
 }
 
 function clampAim(pitch: number): number {
@@ -1208,10 +1220,13 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   // same as without the suit. Climbing that fast keeps its level speed by coastLevel, blended in over a quarter of that sprint.
   const coastable = jetEquipped && glide === 0 && !wasGrounded && b.reactTicks === 0 && (flags & (MF_OUT | MF_ROOTED)) === 0;
   // Begun above that speed with no thrust, a coast lasts until something ends it, so it glides on as it slows.
+  // Only speed the suit's own thrust gave this time in the air is coasted on: a bail from a car or a shove falls as any.
   if (!coastable || b.jetThrust === JET_HOVER) b.jetCoast = 0;
-  else if (b.jetThrust === 0 && coastShare(b, p) > 0) b.jetCoast = 1;
-  const gliding = b.jetCoast !== 0 && b.jetThrust === 0;
-  const coast = coastable && b.jetThrust === JET_LIFT ? coastShare(b, p) : 0;
+  else if (b.jetCoast === 0 && b.jetThrust !== 0) b.jetCoast = JET_COAST_EARNED;
+  if (b.jetCoast === JET_COAST_EARNED && (b.jetThrust === 0 || b.jetThrust === JET_LIFT) && coastShare(b, p) > 0) b.jetCoast = JET_COAST_ON;
+  const gliding = b.jetCoast === JET_COAST_ON && b.jetThrust === 0;
+  // Climbing on a coast keeps all its level speed; climbing faster than a sprint before one, a share by that speed.
+  const coast = coastable && b.jetThrust === JET_LIFT ? (b.jetCoast === JET_COAST_ON ? 1 : coastShare(b, p)) : 0;
   if (coast > 0) {
     coastLevel(b.vx, b.vz, s * mz - c * mx, c * mz + s * mx, sp, dt);
     vx += (coastOut.x - vx) * coast;
@@ -1220,7 +1235,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   if (b.jetThrust >= JET_UP) {
     // Commit the impulse once. Turning the camera cannot turn a burst or reinstate velocity stopped by a wall.
     vx = b.vx; vy = b.vy; vz = b.vz;
-    if (b.jetRecovery === sp.recoveryTicks) {
+    if (burstFired) {
       if (b.jetThrust === JET_UP) vy = Math.max(sp.burstSpeed, vy);
       else {
         // Along the aim, faster the longer it was wound, and never slower than it was going, so a punch out of a boost
