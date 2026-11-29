@@ -1151,8 +1151,8 @@ export function humanPose(anim: HumanAnim, st: AnimState, tick: number, out: Pos
   else if (st.wind && !st.grounded && hold === HOLD_HANDS) windPunch(out, st, tick, pitch);
   else if (!st.grounded && hold === HOLD_HANDS && (st.coast || (st.jet && st.jetMode === JET_BOOST))) flightArms(out, st, pitch);
   // Reeling from a blow, last, over whatever it was doing.
-  if (lieAt >= 0) lieStep(out, lieAt, travel);
-  else if (st.react !== 0) reactPose(out, st.react, tick, travel, st.facing);
+  if (lieAt >= 0) lieStep(out, lieAt, travel, st.stance);
+  else if (st.react !== 0) reactPose(out, st.react, tick, travel, st.facing, st.stance);
 }
 
 /**

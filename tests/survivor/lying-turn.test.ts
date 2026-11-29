@@ -3,7 +3,7 @@
 // been going, so its head never jumps as the facing passes the way opposite.
 import { expect, test } from "bun:test";
 import { Pose } from "../../shared/anim/clip.ts";
-import { B_HEAD, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
+import { B_HAND_L, B_HEAD, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { AnimState, humanPose } from "../../shared/anim/pose.ts";
 import { facingOf, packLie, REACT_FALL, REACT_RISE, lyingOff, withTurn } from "../../shared/anim/reactions.ts";
 import { Solved, solve } from "../../shared/anim/skeleton.ts";
@@ -11,14 +11,14 @@ import { coreAnim } from "../fixtures/pack.ts";
 
 const anim = coreAnim(), pose = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES), st = new AnimState();
 
-/** Where the head of a body laid down by `word`, facing `facing` (a share of a turn), is at `tick`, about its place. */
-function head(word: number, facing: number, tick: number): number[] {
+/** Where a joint lies in the world relative to the survivor. */
+function joint(word: number, facing: number, tick: number, bone = B_HEAD): number[] {
   st.react = word;
   st.facing = facing;
   humanPose(anim, st, tick, pose);
   solve(HUMAN, pose, solved);
-  const a = facing * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a), x = solved.pos[B_HEAD * 3]!, z = solved.pos[B_HEAD * 3 + 2]!;
-  return [c * x + s * z, solved.pos[B_HEAD * 3 + 1]!, c * z - s * x];
+  const a = facing * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a), x = solved.pos[bone * 3]!, z = solved.pos[bone * 3 + 2]!;
+  return [c * x + s * z, solved.pos[bone * 3 + 1]!, c * z - s * x];
 }
 
 /**
@@ -31,7 +31,7 @@ function sweep(kind: number, tick: number, from: number, turn: number, step: num
   for (let k = 0; k <= Math.abs(turn) / step; k++) {
     const f = from + Math.sign(turn) * k * step;
     word = withTurn(word, f);
-    const h = head(word, f, tick);
+    const h = joint(word, f, tick);
     if (last) most = Math.max(most, Math.hypot(h[0]! - last[0]!, h[1]! - last[1]!, h[2]! - last[2]!));
     last = h;
   }
@@ -51,7 +51,7 @@ test("one step of the facing across the way opposite barely moves the head", () 
   for (const way of [1, -1]) {
     let word = packLie(REACT_RISE, 10, false, 20, facing);
     for (let k = 1; k <= 64; k++) word = withTurn(word, 0.25 + (way * k) / 128);
-    const near = 0.25 + way * 0.5, a = head(word, near - way / 65536, 25), b = head(word, near + way / 65536, 25);
+    const near = 0.25 + way * 0.5, a = joint(word, near - way / 65536, 25), b = joint(word, near + way / 65536, 25);
     expect(Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!)).toBeLessThan(0.001);
   }
 });
@@ -76,4 +76,11 @@ test("spinning while flat leaves no extra revolutions to unwind", () => {
     if (tick >= 10) expect(Math.abs(lyingOff(word, facing))).toBeLessThanOrEqual(Math.PI);
     before = facing;
   }
+});
+
+test("looking around leaves the bracing wrist on the same patch of ground", () => {
+  const word = packLie(REACT_RISE, 0, false, 37, facingOf(16384));
+  const early = joint(word, .25, 9, B_HAND_L);
+  const turned = joint(withTurn(word, .62, .25, 9), .62, 9, B_HAND_L);
+  expect(Math.hypot(...turned.map((v, i) => v - early[i]!))).toBeLessThan(.001);
 });

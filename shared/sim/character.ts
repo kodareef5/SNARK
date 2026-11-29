@@ -8,6 +8,7 @@ import type { FieldSet } from "./field-set.ts";
 import { WORLD_MAX_Y, WORLD_MIN_Y, YAW_UNITS } from "../coords.ts";
 import { PI, TAU, detAtan2, detCos, detSin } from "../math/scalar.ts";
 import { sortU32 } from "../sort.ts";
+import { STANCE_STAND, STANCE_CROUCH, STANCE_PRONE } from "./stance.ts";
 import { SUIT_RESERVE, SUIT_STEP_DEFAULT, type SuitStep } from "./suit-params.ts";
 import { REACT_CONTROL_TICKS, REACT_FRAMES, reactClass } from "./react.ts";
 import { withTurn } from "../anim/reactions.ts";
@@ -73,9 +74,7 @@ export const BTN_AIR_REMOTE = button();
 export const buttonCount = button.count;
 
 /** A lower stance is a shorter capsule, a lower eye and a slower walk. */
-export const STANCE_STAND = 0;
-export const STANCE_CROUCH = 1;
-export const STANCE_PRONE = 2;
+export { STANCE_STAND, STANCE_CROUCH, STANCE_PRONE } from "./stance.ts";
 
 /** No movement, for a dead survivor waiting to respawn. */
 export const MODE_NONE = 0;
