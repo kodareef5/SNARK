@@ -20,6 +20,8 @@ export const COAST_TICKS = 60;
 export const COAST_SPEEDS = 6;
 export const STICK_NONE = 0, STICK_AHEAD = 1, STICK_BACK = 2, STICK_ACROSS = 3;
 const STICKS = [[0, 0], [0, 127], [0, -127], [127, 0]] as const;
+/** Ticks a stick is held for the coast's table. */
+const COAST_HOLD = 12;
 
 export interface SuitEnvelope {
   /** Level metres a second hovering with the greaves on and off, and under lift (climbing). */
@@ -271,13 +273,13 @@ function measure(p: MoveParams): SuitEnvelope {
     const v0 = level(settled);
     coastAt[i] = v0;
     STICKS.forEach(([mx, mz], k) => {
+      // Held for COAST_HOLD ticks: the mean a tick of its change of speed and of heading, and the climb it ends at.
       f.copy(settled);
-      step(f, 0, mz, mx);
+      for (let t = 0; t < COAST_HOLD; t++) step(f, 0, mz, mx);
       const ux = settled.vx / v0, uz = settled.vz / v0;
-      coastDv[i * 4 + k] = level(f) - v0;
+      coastDv[i * 4 + k] = (level(f) - v0) / COAST_HOLD;
       // Toward the left of the way, where the across stick pushes with the view along it.
-      coastTurn[i * 4 + k] = Math.atan2(f.vx * -uz + f.vz * ux, f.vx * ux + f.vz * uz);
-      for (let t = 1; t < 12; t++) step(f, 0, mz, mx);
+      coastTurn[i * 4 + k] = Math.atan2(f.vx * -uz + f.vz * ux, f.vx * ux + f.vz * uz) / COAST_HOLD;
       coastVy[i * 4 + k] = f.vy;
     });
   }

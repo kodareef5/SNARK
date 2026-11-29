@@ -45,7 +45,7 @@ test("the envelope reads the tuned numbers: boost, punch, coast and costs in uni
   expect(env.boostCost).toBe(2 * env.hoverCost);
   expect(tuned.punch[tuned.charge]!).toBeCloseTo(24, 1);
   expect(env.punch[1]!).toBeLessThan(env.punch[env.charge]!);
-  expect(env.coastFull).toBeGreaterThan(env.coastFrom);
+  expect(env.coastAt[0]!).toBeGreaterThan(env.coastFrom);
   expect(env.coastFar[29]!).toBeGreaterThan(15);
   expect(env.boostSpeed[0]!).toBeGreaterThan(env.boost);
   expect(env.boostVy[env.boostVy.length - 1]!).toBeGreaterThan(env.climb);
