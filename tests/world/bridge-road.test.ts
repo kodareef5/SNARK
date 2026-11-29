@@ -13,6 +13,8 @@ import { flatWorld } from "../fixtures/world.ts";
 import { gridAt } from "../../tools/mapworld/base.ts";
 import { bridgeHoles, corridorIndex, LEVEL, makeBridges, roadDeckSlab, worldFrame, type Corridor, type DeckPoint } from "../../tools/mapworld/bridges.ts";
 import { underDeck } from "../../tools/mapworld/ruins.ts";
+import { HEADROOM } from "../../tools/boat/marinas.ts";
+import { DOCK } from "../../content/docks.ts";
 import { inRing, Mason } from "../../tools/mapworld/ruin-geometry.ts";
 import type { Site } from "../../tools/mapworld/statics.ts";
 import { cutBridgeWater, type Way } from "../../tools/mapworld/ways.ts";
@@ -804,3 +806,20 @@ test("a box of a walk stands under no deck that runs low over it", () => {
   const { deck: _, ...onto } = deck(5.75);
   expect(underDeck(box, corridorIndex([onto]))).toBe(false);
 });
+
+test("a pier over a dock's end on the bank clears it and has no support there", () => {
+  // A pier 450 m long along the bank, too long to be a dock, and a marina's dock of 60 m out into the water from under it.
+  const { site, done } = waySite([road(1, 1, "pier", [[-200, 0], [0, 0], [250, 0]], "pier"), road(2, 1, "pier", [[0, 60], [0, 1]], "pier")],
+    (_x, z) => (z < 262 ? .15 : -3));
+  writeFileSync(join(site.source, "blocks/places.json"), JSON.stringify([{ kind: "marina", name: "Harbour", e: 0, n: 40 }]));
+  Object.assign(site, { footprints: [], world: {} });
+  try {
+    const built: Mason[] = [], made = makeBridges(site, (m) => { built.push(m); return true; }), pier = made.records.find((r) => r.id === 1)!.deck;
+    expect(made.records.some((r) => r.id === 2)).toBe(false);
+    const over = pier.reduce((a, b) => Math.abs(b.x - 256) < Math.abs(a.x - 256) ? b : a), far = pier.reduce((a, b) => Math.abs(b.x - 56) < Math.abs(a.x - 56) ? b : a);
+    expect(over.y - .4).toBeGreaterThan(DOCK.height + HEADROOM);
+    expect(far.y).toBeLessThan(2.5);
+    expect(built.flatMap((m) => m.pieces).filter((q) => q.kind.includes("_pier4_") && Math.hypot(q.x - 256, q.z - 257) < 6)).toEqual([]);
+  } finally { done(); }
+});
+

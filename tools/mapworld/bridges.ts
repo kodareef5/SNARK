@@ -10,7 +10,8 @@ import { roadEntrances, roadRunout, roadRunoutClearance, surveyRoadShoulder, typ
 import { roadIndex } from "./street-cars.ts";
 import { pathsOf, readWays, type Path } from "./ways.ts";
 import { makeSuspension, SUSPENDED } from "./suspension.ts";
-import { marinaDocks } from "../boat/marinas.ts";
+import { HEADROOM, marinaDocks } from "../boat/marinas.ts";
+import { DOCK } from "../../content/docks.ts";
 
 export interface DeckPoint { x: number; y: number; z: number; yaw: number; gap: boolean; }
 export interface BridgeRecord {
@@ -71,7 +72,7 @@ export function roadDeckSlab(deck: readonly DeckPoint[], index: number, terminal
 export function makeBridges(site: Site, accept: (m: Mason) => boolean): { records: BridgeRecord[]; corridors: Corridor[]; outlines: { id: number; status: string }[] } {
   const grid = site.ground.grid; const { nx, nz, x0, z0, x1, z1 } = grid;
   // A marina's piers are its docks, which the build lays out with the dock kit (tools/boat/marinas.ts).
-  const docks = new Set([...marinaDocks(site).values()].flat().map((p) => p.way.id));
+  const marinaPaths = [...marinaDocks(site).values()].flat(), docks = new Set(marinaPaths.map((p) => p.way.id));
   const { paths: all, outlines } = pathsOf(readWays(site.source), grid), paths = all.filter((p) => !docks.has(p.way.id));
   const roads = roadIndex(site);
   const at = (x: number, z: number): number => Math.max(0, Math.min(nz - 1, Math.round((z1 - z) / 2))) * nx + Math.max(0, Math.min(nx - 1, Math.round((x1 - x) / 2)));
@@ -425,9 +426,19 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
   // but where it shares a deck with one.
   place();
   for (let pass = 0; pass < 16; pass++) { settle(); fade(); }
+  // A dock laid from the bank under a pier needs its first module and a body's headroom clear (tools/boat/marinas.ts).
+  const landEnds: Point[] = marinaPaths.flatMap((q) => [q.points[0]!, q.points.at(-1)!]).filter((e) => site.groundAt(...e) > site.waterAt(...e) - .2);
+  const overDock = new Map<DeckPoint, number>();
+  for (const { p, deck } of planned) if (p.way.kind === "pier") for (const d of deck) {
+    // The dock's first module's headroom, a module's length out from its end, meets the pier's slabs within this.
+    const reach = p.width / 2 + (DOCK.walk - .6) / 2 + DOCK.length;
+    const near = landEnds.filter(([x, z]) => Math.hypot(x - d.x, z - d.z) < reach);
+    if (near.length) overDock.set(d, Math.max(...near.map((e) => Math.max(site.waterAt(...e) + DOCK.height, site.groundAt(...e) + .1 + DOCK.fall))) + HEADROOM + .5);
+  }
   for (let pass = 0; pass < 24; pass++) {
     settle();
     planned.forEach(({ deck }, k) => deck.forEach((d, n) => { for (const { o } of under[k]![n]!) if (d.y < o.y + LEVEL) d.y = o.y + LEVEL; }));
+    for (const [d, y] of overDock) if (d.y < y) d.y = y;
     fade();
   }
   for (const { deck } of planned) for (const d of deck) d.y = Math.round(d.y * 16) / 16;
@@ -603,7 +614,8 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
       } else if (marked(numbers, i, 3) && i > 1 && i < deck.length - 2) {
         for (const side of [-1, 1]) if ((numbers[i]! + side + p.way.id) % 11 !== 0) m.put("sill4", d.x - dz * (p.width / 2 + .15) * side, d.y + .45, d.z + dx * (p.width / 2 + .15) * side, p.way.kind === "rail_bridge" ? "rust" : "limestone", d.yaw);
       }
-      if (marked(numbers, i, 9, 4) && p.way.kind !== "breakwater" && !(SUSPENDED.has(p.way.structure ?? "") && site.ground.water[at(d.x, d.z)] === 1)) {
+      // No support stands where a dock comes in under the pier from the bank.
+      if (marked(numbers, i, 9, 4) && p.way.kind !== "breakwater" && !overDock.has(d) && !(SUSPENDED.has(p.way.structure ?? "") && site.ground.water[at(d.x, d.z)] === 1)) {
         for (const side of p.width > 4 ? [-p.width / 2 + .7, p.width / 2 - .7] : [0]) {
           const x = d.x - dz * side; const z = d.z + dx * side; const bed = site.groundAt(x, z);
           for (let top = d.y - .4; top > bed; top -= 4) m.put("pier4", x, top - 2, z);
