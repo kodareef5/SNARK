@@ -239,6 +239,17 @@ const ring = <T>(most: number, make: () => T): T[] => Array.from({ length: most 
 const newFlash = (): Flash => ({ x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, born: 0, until: 0, mesh: -1, long: 0, wide: 0, roll: 0, source: newSource(), bore: null, row: -1 });
 const newStreak = (): Streak => ({ x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, length: 0, born: 0, ex: 0, ey: 0, ez: 0, wide: 0, tail: 0, source: newSource(), row: -1, strike: 0, surface: 0, ref: -1, nx: 0, ny: 1, nz: 0 });
 
+/** A record's own source is made as `s` is: field by field, which makes nothing. */
+function sourced(to: ShotSource, s: ShotSource): void {
+  to.kind = s.kind;
+  to.id = s.id;
+  to.own = s.own;
+  to.ammo = s.ammo;
+  to.x = s.x;
+  to.y = s.y;
+  to.z = s.z;
+}
+
 /** A record for `live`, put last in it: one of `spare`, or the oldest of `live` when none is. */
 function take<T>(live: T[], spare: T[]): T {
   const t = spare.pop() ?? live.shift()!;
@@ -506,13 +517,16 @@ export class Shots {
       }
       // The oldest streak makes room, and tells its strike first.
       if (lines.length >= MAX_STREAKS && lines[0]!.strike !== 0) this.struck(lines[0]!);
-      m.ex = x + dx * length;
-      m.ey = y + dy * length;
-      m.ez = z + dz * length;
       const t = take(lines, this.spareStreaks);
-      // Its end and what it met there.
-      Object.assign(t, m);
-      Object.assign(t.source, s);
+      sourced(t.source, s);
+      t.ex = m.ex = x + dx * length;
+      t.ey = m.ey = y + dy * length;
+      t.ez = m.ez = z + dz * length;
+      t.surface = m.surface;
+      t.ref = m.ref;
+      t.nx = m.nx;
+      t.ny = m.ny;
+      t.nz = m.nz;
       t.x = from[0];
       t.y = from[1];
       t.z = from[2];
@@ -580,7 +594,7 @@ export class Shots {
     }
     if (mesh < 0 || !(long > 0)) return;
     const f = take(this.flashes, this.spareFlashes);
-    Object.assign(f.source, s);
+    sourced(f.source, s);
     f.x = at[0]!;
     f.y = at[1]!;
     f.z = at[2]!;
