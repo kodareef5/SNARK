@@ -190,7 +190,9 @@ export async function buildClient(opts: { stress?: boolean; quick?: boolean; dis
   console.log(`screens      ${starter ? `${starter} default items in media/` : "no default screen media: the art is not installed (bun run media art core-screens)"}`);
   const { registry, errors } = compileContent(CORE_CONTENT);
   if (!registry) throw new Error(`Content cannot be built:\n${errors.join("\n")}`);
-  const core = orderPack(buildCorePack([...importedMeshes(), ...(opts.stress ? stressMeshes() : [])]));
+  const flatMeshes = ART ? undefined : new Set<string>();
+  const sources: TextureSource[] = [...(await gameTextures(SOURCE, null, flatMeshes)), ...(opts.stress ? stressCards() : [])];
+  const core = orderPack(buildCorePack([...importedMeshes(), ...(opts.stress ? stressMeshes() : [])], [], flatMeshes));
   const whole = parsePack(core);
   const split = splitPack(core, "core", { ...paging(registry!, whole), separateHits: true });
   const manifest = split.manifest;
@@ -203,8 +205,6 @@ export async function buildClient(opts: { stress?: boolean; quick?: boolean; dis
     writeFileSync(join(dist, "assets", manifest.files[i]!.name), f.bytes);
     packBytes += f.bytes.length;
   };
-  // The game's own textures, from its asset folders but its landmarks', and the cards, each stored and written as it is made.
-  const sources: TextureSource[] = [...(await gameTextures()), ...(opts.stress ? stressCards() : [])];
   let t0 = performance.now();
   const textures = await writeTextures(manifest, sources, "core", join(dist, "assets"));
   if (textures.raw > 0) {

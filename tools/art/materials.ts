@@ -223,13 +223,22 @@ export function mipsOf(m: Material, role: TextureRole, top: number): Uint8Array[
  * Every texture the packs under `source` name, for the texture build (tools/pack/encode.ts): its id, role and top as
  * its pack has them, and a way to its mips, which reads its pictures only when asked. A texture several packs name
  * is listed once. A landmark's are its own (tools/art/assets.ts landmarkOf), and the core's are every other.
+ * A source-only build records meshes whose pictures are absent in `flatMeshes` and uses their baked colours.
  */
-export async function gameTextures(source: string = SOURCE, landmark: string | null = null): Promise<TextureSource[]> {
+export async function gameTextures(source: string = SOURCE, landmark: string | null = null, flatMeshes?: Set<string>): Promise<TextureSource[]> {
   const out = new Map<string, TextureSource>();
   for (const asset of await findAssets(source)) {
     if (!existsSync(asset.file) || landmarkOf(asset, source) !== landmark) continue;
-    const named = parsePack(new Uint8Array(readFileSync(asset.file))).header.textures ?? [];
+    const header = parsePack(new Uint8Array(readFileSync(asset.file))).header;
+    const named = header.textures ?? [];
     const materials = materialsOf(asset);
+    if (flatMeshes) {
+      const used = materials.filter(m => named.some(t => t.id === `${m.id}/${t.role}`));
+      if (used.some(m => Object.values(pictureFiles(m)).some(file => !existsSync(file)))) {
+        for (const mesh of header.meshes) flatMeshes.add(mesh.id);
+        continue;
+      }
+    }
     for (const t of named) {
       const m = materials.find((m) => t.id === `${m.id}/${t.role}`);
       if (!m) throw new Error(`${asset.id}: its pack names the texture ${t.id}, which no material in its asset.ts has. Build it again`);
