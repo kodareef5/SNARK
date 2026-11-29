@@ -963,6 +963,13 @@ export class FramePacket {
    */
   readonly drawGlow = new Float32Array(MAX_DRAWS * 4);
   /**
+   * Four numbers a draw of a body drawn into a soul ball or out of it (digitize.ts): its middle from the eye, and how far
+   * it has gone, 0 to 1; and four more, the ball's place from that middle and how far the front through the body lies
+   * from the ball, in metres. All 0 for any other draw, which is drawn whole.
+   */
+  readonly drawDigit = new Float32Array(MAX_DRAWS * 4);
+  readonly drawDigitBall = new Float32Array(MAX_DRAWS * 4);
+  /**
    * Two numbers a flat draw: a palette colour plus 1 that every vertex takes in place of its own, 0 for none; and the
    * share of a see-through draw's alpha it has lost, 0 for none. A piece about to be built, fine or refused (passes/ghost.ts).
    */
@@ -1127,6 +1134,8 @@ export class FramePacket {
     this.drawSwap.fill(0);
     this.drawEffect.fill(0);
     this.drawGlow.fill(0);
+    this.drawDigit.fill(0);
+    this.drawDigitBall.fill(0);
     this.drawTint.fill(0);
     this.drawLayer.fill(0);
     this.drawWear.fill(0);

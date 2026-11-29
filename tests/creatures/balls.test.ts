@@ -69,12 +69,12 @@ function tame(h: Harness, owner: EntityRecord, x: number, z: number, name = "Bit
   return { e, rec };
 }
 
-/** One click: the button down long enough for the throw's strike, and let go. */
+/** One click: the button down long enough for the throw's strike, let go, and the act waited out so the next is a press. */
 function click(h: Harness, pilot: Pilot): void {
   pilot.buttons |= BTN_PRIMARY;
   h.run(300);
   pilot.buttons &= ~BTN_PRIMARY;
-  h.run(400);
+  h.run(1600);
 }
 
 /** Looks at the middle of the body `e`, from where she stands. */
@@ -101,6 +101,7 @@ test("a saddled tame is kept in a ball and loosed the same: one record, in the w
   const counted = h.host.taming.count(me.team).ours;
   rec.xp = was.xp = 37;
   lookAt(h, ada, pilot, e);
+  const handle = h.world.ents.handleOf(e);
   click(h, pilot);
   // Its body is gone, its record stays, and the ball in her hand is a full one that stands for it.
   const inv = h.host.items.inv(me);
@@ -117,7 +118,7 @@ test("a saddled tame is kept in a ball and loosed the same: one record, in the w
   expect(ballInfo(reg, FULL, ada.kept[0].get(slot), ada.inventory!.spoilAt[slot]!, rec.stored)).toBe(`soul ball holds Bitey, raptor, level ${rec.genome!.level}; 30 days left`);
   expect(loosePrompt(reg, ada.kept[0].get(slot))).toBe("click  loose Bitey");
   const went = ada.events.filter((ev) => ev.kind === EVENT_BALL);
-  expect(went.map((ev) => [ev.kill, ev.far, ev.vy])).toEqual([[true, Math.fround(reg.bodyRadius[rec.kind]!), Math.fround(reg.bodyHeight[rec.kind]!)]]);
+  expect(went.map((ev) => [ev.kill, ev.sick, ev.thrower, ev.tame, ev.item, ev.far, ev.vy])).toEqual([[true, false, h.world.ents.handleOf(h.ent(ada)), handle, rec.kind, reg.bodyRadius[rec.kind]!, reg.bodyHeight[rec.kind]!]]);
   ada.events.length = 0;
   // Kept, it is not one of the tribe's tames to the limits, as ARK counts none in a cryopod.
   expect(h.host.taming.count(me.team).ours).toBe(counted - 1);
@@ -152,7 +153,7 @@ test("a saddled tame is kept in a ball and loosed the same: one record, in the w
   // The ball holds nothing now, her client knows, and the tame was seen to come out where it stands.
   expect([ada.kept[0].size, ballInfo(reg, BALL, undefined, 0, h.world.tick)]).toEqual([0, "soul ball, empty: click one of your tribe's tames to keep it"]);
   const came = ada.events.filter((ev) => ev.kind === EVENT_BALL);
-  expect(came.map((ev) => ev.kill)).toEqual([false]);
+  expect(came.map((ev) => [ev.kill, ev.sick, ev.thrower, ev.tame, ev.item])).toEqual([[false, false, h.world.ents.handleOf(h.ent(ada)), h.world.ents.handleOf(body), rec.kind]]);
   expect(Math.hypot(came[0]!.x - ents.x[body]!, came[0]!.z - ents.z[body]!)).toBeLessThan(1.5);
   expect(h.host.items.audit()).toEqual([]);
 });
@@ -669,7 +670,8 @@ test("a full ball dropped lies in a bag with its tame in it; left until the bag 
   expect(h.host.items.move(bag!, 0, me, slot, 1)).toBe(1);
   pilot.yaw = 0;
   pilot.pitch = -0.3;
-  h.run(300);
+  // A press while the ball is still being taken in hand is lost.
+  h.run(700);
   click(h, pilot);
   expect([rec.stored, h.host.records.entOf.has(rec.pid), h.host.items.inv(me).item[slot]]).toEqual([0, true, BALL]);
 

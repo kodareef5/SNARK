@@ -334,6 +334,12 @@ export class Players {
     c.drive = e;
     c.driveGen = ents.gen[e]!;
     ents.driven[e] = 1;
+    // Its own body is not stepped while it drives, so an act under way would hang at this tick for the whole ride.
+    if (ents.act[c.ent] !== ACT_NONE) {
+      ents.act[c.ent] = ACT_NONE;
+      ents.actTicks[c.ent] = 0;
+      ents.pose(c.ent, this.world.tick);
+    }
     return true;
   }
 

@@ -1,6 +1,6 @@
 // The soul balls (planning/workstreams/soul-ball.md), built by model.py: the empty one and the full one, each on the right
-// hand's prop bone, on the ground and in its inventory picture. They replace the boxes tools/pack/balls.ts draws under
-// the same ids (withArt in tools/pack/build.ts).
+// hand's prop bone, on the ground and in its inventory picture, and the latch ring the show turns as a ball shuts. They
+// replace the boxes tools/pack/balls.ts draws under the same ids (withArt in tools/pack/build.ts).
 //
 // Nothing here is painted anew. Both wear the Meridian suit's finish, a sheet of sixteen tiles: the model lays every face
 // inside one tile of it (model.py, TILE), so the material does not tile and is this asset's own, of the suit's pictures,
@@ -23,11 +23,13 @@ export default {
   pieces: [
     { id: "core:soul_ball", object: "ball", hold: "prop_r", dropped: "auto", icon: ICON },
     { id: "core:soul_ball_full", object: "ball_full", hold: "prop_r", dropped: "auto", icon: ICON },
+    // The latch ring the show turns over the flying ball as it shuts (client/core/soul-show.ts): held by nothing.
+    { id: "core:soul_ball/latch", object: "latch" },
   ],
   materials: {
     shell: FINISH,
-    // The lamp's blue, lit: as bright as the suit's own indicators by day, and seen across a camp at night.
-    lamp: { ...FINISH, emissive: 1.6, flat: [119, 229, 255] },
+    // The lamp's blue, lit: as bright as the suit's own indicators by day, and held down by night as they are.
+    lamp: { ...FINISH, emissive: 1.6, indicator: true, flat: [119, 229, 255] },
   },
   // The held item's budget (D416): levels 0 and 1 keep their materials, 2 and on are flat.
   flat: 2,

@@ -11,7 +11,8 @@ import { Solved } from "./skeleton.ts";
 
 import { TICK_RATE } from "../coords.ts";
 import { bootThrust, GLIDE_DIVING, GLIDE_FLARED, GLIDE_TRIM, JET_DASH, JET_FIST, JET_UP, JET_HOVER, JET_LIFT, MODE_FLYER, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../sim/character.ts";
-import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING, EQUIP_TICKS, HOLD_BOW, HOLD_CARRY, HOLD_HANDS, HOLD_PICK, HOLD_PISTOL, HOLD_RIFLE, HOLD_THROW, HOLD_TOOL, POSE_LAUNCHER, POSE_PLAIN, POSE_SIGHTED, SWING_TICKS } from "../sim/weapon.ts";
+import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING, EQUIP_TICKS, HOLD_BOW, HOLD_CARRY, HOLD_HANDS, HOLD_PICK, HOLD_PISTOL, HOLD_RIFLE, HOLD_THROW, HOLD_TOOL, POSE_BALL, POSE_LAUNCHER, POSE_PLAIN, POSE_SIGHTED, SWING_TICKS } from "../sim/weapon.ts";
+import { BALL_TICKS } from "../sim/balls.ts";
 import { toward } from "./ik.ts";
 import { cradle } from "./hold.ts";
 import { emotePose } from "./emote.ts";
@@ -452,6 +453,9 @@ export class HumanAnim {
   readonly toolCarry: Clip | null;
   readonly toolSwing: Clip | null;
   readonly throwing: Clip | null;
+  /** A soul ball (POSE_BALL) as it is carried, and its cast, which its swing plays over the act's length. */
+  readonly ballCarry: Clip | null;
+  readonly ballCast: Clip | null;
   readonly bowReady: Clip | null;
   readonly bowDrawn: Clip | null;
   readonly gunAimed: Clip | null;
@@ -511,6 +515,8 @@ export class HumanAnim {
     this.toolCarry = find("human/tool_carry");
     this.toolSwing = find("human/tool_swing");
     this.throwing = find("human/throw");
+    this.ballCarry = find("human/ball_carry");
+    this.ballCast = find("human/ball_cast");
     this.bowReady = find("human/bow_ready");
     this.bowDrawn = find("human/bow_drawn");
     this.gunAimed = find("human/gun_aimed");
@@ -618,6 +624,26 @@ export function actElapsed(st: AnimState, tick: number): number {
 /** How much of a swing `e` ticks old is in the pose, 0 to 1. */
 export function swingShare(e: number): number {
   return smooth(e < SWING_IN ? e / SWING_IN : (SWING_TICKS - e) / SWING_OUT);
+}
+
+/** Ticks to ease a ball's cast in and out. Its keys leave and meet the ball's carry within them. */
+const CAST_IN = 2;
+const CAST_OUT = 4;
+
+/** Whether `st` holds a soul ball, whose swing is a cast (shared/anim/strikes.ts) and not a throw. */
+export function holdsBall(st: AnimState): boolean {
+  return st.action >>> 3 === HOLD_THROW && st.wields === POSE_BALL;
+}
+
+/** The tick of a ball's cast `e` ticks into its act, which lasts the state's coolTicks, or BALL_TICKS where it gives none. */
+export function castTick(st: AnimState, e: number): number {
+  const ticks = st.coolTicks > 0 ? st.coolTicks : BALL_TICKS;
+  return ticks === BALL_TICKS ? e : (e * BALL_TICKS) / ticks;
+}
+
+/** How much of a ball's cast `t` ticks into it is in the pose, 0 to 1. */
+export function castShare(t: number): number {
+  return smooth(t < CAST_IN ? t / CAST_IN : (BALL_TICKS - t) / CAST_OUT);
 }
 
 /** Ticks for a bow to come up as the draw begins and go down after the shot, and for a gun to come down for loading. */
@@ -981,17 +1007,29 @@ export function humanPose(anim: HumanAnim, st: AnimState, tick: number, out: Pos
     }
   }
 
-  // A tool is carried with the forearm ahead, and comes up there as it is taken in hand. A swimmer and a crawler need the arm.
-  if (hold === HOLD_TOOL && anim.toolCarry && st.mode === MODE_WALK && (st.stance !== STANCE_PRONE || !st.grounded)) {
+  // A tool or a ball is carried with the forearm ahead, and comes up there as it is taken in hand. A swimmer and a crawler
+  // need the arm.
+  const ball = hold === HOLD_THROW && st.wields === POSE_BALL;
+  const carry = hold === HOLD_TOOL ? anim.toolCarry : ball ? anim.ballCarry : null;
+  if (carry && st.mode === MODE_WALK && (st.stance !== STANCE_PRONE || !st.grounded)) {
     const up = act === ACT_EQUIP ? smooth(e / EQUIP_TICKS) : 1;
-    sampleClip(anim.toolCarry, 0, a);
+    sampleClip(carry, 0, a);
     blendPose(out, out, a, up, CARRY_FROM, CARRY_TO);
     blendPose(out, out, a, up, B_FINGERS_R, B_PROP_L);
     blendPose(out, out, a, up, B_PROP_R, B_FINGERTIPS_L);
     blendPose(out, out, a, up, B_FINGERTIPS_R, HUMAN_BONES);
   }
 
-  if (act === ACT_SWING && hold !== HOLD_CARRY) {
+  if (act === ACT_SWING && ball && anim.ballCast) {
+    // A ball's cast, over the whole act: thrown, held open while its stream runs, and caught again.
+    const t = castTick(st, e), k = castShare(t);
+    if (k > 0) {
+      sampleClip(anim.ballCast, (Math.min(t, BALL_TICKS) / BALL_TICKS) * (anim.ballCast.frames - 1), a);
+      blendPose(out, out, a, k, UPPER_FROM, UPPER_TO);
+      blendPose(out, out, a, k, HANDS_FROM, HUMAN_BONES);
+      raised = k;
+    }
+  } else if (act === ACT_SWING && hold !== HOLD_CARRY) {
     // Fists and tools strike by turns: a jab then a cross, one chop then the other.
     const odd = (st.actionStart & 1) !== 0;
     const clip =

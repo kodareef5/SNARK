@@ -1,7 +1,8 @@
 # The soul ball (planning/workstreams/soul-ball.md): "ball" (core:soul_ball, empty) and "ball_full" (core:soul_ball_full,
 # with a tame in it). One shape, twice: an ivory ceramic orb in two brass meridian rings that cross at its poles, a dark
 # seam round its equator, a machined collar and a lens at its top, a brass foot, and four small ports round its middle
-# between the rings. The full one's lens and ports are lit; the empty one's are dark glass.
+# between the rings. The full one's lens and ports are lit; the empty one's are dark glass. "latch" is a third brass
+# meridian on its own, which the ball's show turns as the ball shuts (client/core/soul-show.ts).
 #
 # Held pieces are modelled as the right hand holds them (tools/art/spec.ts, PieceSpec.hold): the grip at the origin, the
 # length along +Z, the top along +Y. The orb is about the origin, as the grenade is, its lens out of the fist along +Z.
@@ -150,6 +151,17 @@ def ball(name, lit):
     return part
 
 
-for p in (ball("ball", False), ball("ball_full", True)):
+def latch():
+    """
+    The latch: a third brass meridian a little proud of the two, about the orb's middle at the origin in the plane of +Y
+    and the lens's +Z, as the ball lies. The show turns it about the lens as the ball snaps shut; nothing holds it.
+    """
+    part = Part("latch", ["shell"])
+    band = [(0.0030, -0.0034), (0.0030, 0.0034), (-0.0012, 0.0042), (-0.0012, -0.0042)]
+    ring(part, (0, 1, 0), (0, 0, 1), R + 0.0062, band, BRASS, start=0.25)
+    return part
+
+
+for p in (ball("ball", False), ball("ball_full", True), latch()):
     p.build()
     print(f"{p.name}: {p.triangles()} triangles")

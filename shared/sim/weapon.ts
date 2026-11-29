@@ -32,6 +32,8 @@ export const POSE_PLAIN = 0;
 export const POSE_LAUNCHER = 1;
 /** A gun with a muzzle on its model keeps the raised barrel steady as the hips move. */
 export const POSE_SIGHTED = 2;
+/** A soul ball, thrown and caught again (shared/sim/balls.ts BALL_TICKS). */
+export const POSE_BALL = 3;
 /** Added to a hold given to a pose: its swing is a pick's blow, not a chop (shared/anim/strikes.ts). */
 export const HOLD_PICK = 8;
 
@@ -56,6 +58,8 @@ export interface WeaponParams {
   readonly wet: boolean;
   /** Its swing is drawn as a pick's blow. */
   readonly pick?: boolean;
+  /** A melee or uncharged thrown weapon swings once a press: a held button starts no next swing. */
+  readonly once?: boolean;
   // The fire modes of planning/reference/weapons-plan.md, M4 (W2). Each is absent where the facet does not say.
   /** The held primary button fires every `swingTicks`. */
   readonly auto?: boolean;
@@ -147,7 +151,7 @@ export function stepAction(b: Body, buttons: number, pressed: number, w: WeaponP
         out.draw = 1;
       } else out.strike = true;
     }
-    // A held button goes straight into the next swing, on the tick this one ends.
+    // A held button goes straight into the next swing, on the tick this one ends, unless the weapon swings `once` a press.
     if (b.actTicks < (ranged ? (w.meleeTicks ?? w.swingTicks) : w.swingTicks)) return;
     b.act = ACT_NONE;
   }
@@ -211,7 +215,7 @@ export function stepAction(b: Body, buttons: number, pressed: number, w: WeaponP
   }
 
   if (w.kind === W_MELEE || (w.kind === W_THROWN && w.drawTicks === 0)) {
-    if ((buttons & (BTN_PRIMARY | BTN_MELEE)) !== 0 && usable) {
+    if (((w.once === true ? pressed : buttons) & (BTN_PRIMARY | BTN_MELEE)) !== 0 && usable) {
       b.act = ACT_SWING;
       b.actTicks = 0;
     }

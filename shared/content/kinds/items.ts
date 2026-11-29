@@ -1,6 +1,7 @@
 // Items: anything that is carried. What a weapon or a round has besides is in weapons.ts.
 
 import { TICK_RATE } from "../../coords.ts";
+import { BALL_RELEASE, BALL_TICKS } from "../../sim/balls.ts";
 import { GAME_HOUR_TICKS } from "../../sim/lazy.ts";
 import { validateSeats, type Seat } from "../../sim/seats.ts";
 import { WARDROBE_NAMES, type WardrobeName } from "../../sim/items.ts";
@@ -10,7 +11,7 @@ import type { StatName } from "../../sim/genome.ts";
 import type { Content } from "../defs.ts";
 import { f, f32, i8, icon, list, mesh, row, stub, u16, u32, u8, type Fields, type Kind, type Named } from "../kind.ts";
 import { MAX_BURN_SECONDS } from "./stations.ts";
-import { WEAPON_FIELDS, ammoFaults, weaponFaults, type WeaponFields } from "./weapons.ts";
+import { WEAPON_FIELDS, ammoFaults, weaponFaults, weaponParams, type WeaponFields } from "./weapons.ts";
 
 /** The most an optic may magnify (OpticFacet): the Meridian visor's digital zoom is the far end (D1076). */
 export const MAX_ZOOM = 2000;
@@ -424,6 +425,9 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
       else if (o?.type !== "item" || !o.ball || (d.ball.full !== undefined ? o.ball.empty : o.ball.full) !== d.id) errors.push(`${d.id}: ${other} is not the ball that names it back`);
       if (d.stack !== 1 || d.weapon?.kind !== "thrown") errors.push(`${d.id}: a ball stacks to 1 and is thrown`);
       if (d.ball.empty !== undefined && (!d.charge || d.spoilsInto !== d.ball.empty || d.craft)) errors.push(`${d.id}: a full ball has a charge, spoils into its empty item and is never made`);
+      // The client draws every ball's show on one timeline, so an empty ball and its full one time alike.
+      const act = d.weapon ? weaponParams(d.weapon) : null;
+      if (!act || act.swingTicks !== BALL_TICKS || act.strikeTick !== BALL_RELEASE || act.once !== true) errors.push(`${d.id}: a ball's act is ${BALL_TICKS} ticks, leaves the hand at tick ${BALL_RELEASE} and is once a press`);
     }
     weaponFaults(d, cx);
     if (d.wear) {

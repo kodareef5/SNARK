@@ -161,8 +161,8 @@ cue("burst/distant", "prop", "weapon", "world", "fire", "EVENT_BLAST of a rocket
 cue("fuse", "prop", "weapon", "body", "hook", "a live grenade lies in view", { loop: true, falls: ["core:weapon/fuse"] });
 cue("bounce", "prop", "hit", "body", "waits:polish", "a live grenade's velocity turns", { falls: ["core:weapon/bounce"] });
 cue("zap", "prop", "weapon", "world", "hook", "a shock dart's buff on a body", { falls: ["core:weapon/zap"] });
-cue("ball/keep", "prop", "item", "world", "fire", "EVENT_BALL with its bit set: a tame goes into a soul ball", { falls: ["core:tech/shimmer"] });
-cue("ball/loose", "prop", "item", "world", "fire", "EVENT_BALL with its bit clear: a tame comes out of a soul ball", { falls: ["core:tech/pulse"] });
+cue("ball/keep", "prop", "item", "world", "fire", "a soul ball pops open on a tame it keeps, and snaps shut (client/core/soul-show.ts)", { falls: ["core:tech/shimmer"] });
+cue("ball/loose", "prop", "item", "world", "fire", "a soul ball pops open to loose a tame, and snaps shut (client/core/soul-show.ts)", { falls: ["core:tech/pulse"] });
 // A supply drop (planning/workstreams/supply.md). Nothing is sent for these: each client hears a drop from the list it
 // is told (S_SUPPLY) and the pose its ticks give (client/core/sound/supply.ts). The supply family's six takes are its
 // own; the rest are the tech family's, the banging family's and the weather's.

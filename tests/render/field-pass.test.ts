@@ -127,7 +127,7 @@ test("a shell is one layer: its front faces from outside, its back faces from wi
 
 test("a shell's draw takes the field program before fire's, whose bit it holds", () => {
   expect(CHOICE.findIndex((c) => c.program === PROGRAM.field)).toBeLessThan(CHOICE.findIndex((c) => c.program === PROGRAM.fire));
-  const p = { drawFlags: Uint32Array.of(DRAW_FIELD), drawLayer: [0], drawHand: [0], drawSwap: [0], drawFade: [0], frame: new Float32Array(FIELDS_AT + 64), split: 0, drawStreetMaterial: [0] } as unknown as FramePacket;
+  const p = { drawFlags: Uint32Array.of(DRAW_FIELD), drawLayer: [0], drawHand: [0], drawSwap: [0], drawDigit: [0, 0, 0, 0], drawFade: [0], frame: new Float32Array(FIELDS_AT + 64), split: 0, drawStreetMaterial: [0] } as unknown as FramePacket;
   expect(drawProgram(p, 0, undefined)).toBe(PROGRAM.field);
   p.drawFlags[0] = DRAW_FIRE;
   expect(drawProgram(p, 0, undefined)).toBe(PROGRAM.fire);

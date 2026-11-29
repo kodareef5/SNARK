@@ -24,7 +24,8 @@ function branches(p: FramePacket, d: number, material: PackMaterial | undefined)
   if (flags & DRAW_SKYLINE) return PROGRAM.skyline;
   const hand = p.drawHand[d]!;
   if ((flags & DRAW_TEXTURED) !== 0) {
-    const drops = hand !== 0 || p.drawSwap[d] !== 0 || (flags & DRAW_CUTOUT) !== 0;
+    // A body digitizing drops the cells that have gone (digitize.ts).
+    const drops = hand !== 0 || p.drawSwap[d] !== 0 || p.drawDigit[d * 4 + 3]! > 0 || (flags & DRAW_CUTOUT) !== 0;
     const dyed = !material || material.mask >= 0 || material.mask2 >= 0;
     // A dyed draw with prints is drawn printed, by whether it has a layer and may drop fragments.
     if ((flags & DRAW_PRINTED) !== 0 && dyed) return p.drawLayer[d]! > 0 ? PROGRAM.surfacePrintedLayer : drops ? PROGRAM.surfacePrintedCut : PROGRAM.surfacePrinted;
@@ -48,25 +49,27 @@ test("the rows pick the program the branches picked, for every mix of what picks
   let mixes = 0;
   for (let bits = 0; bits < 1 << picking.length; bits++) {
     const flags = picking.reduce((f, flag, k) => (bits & (1 << k) ? f | flag : f), 0);
-    for (const more of [0, rest]) for (const layer of [0, 3]) for (const hand of [0, HAND_NEAR, HAND_FAR]) for (const swap of [0, 0.5, -0.5]) for (const fade of [0, 300]) {
+    // A body digitizing is one more way to drop fragments, taken alone: with a swap as well it is that fact again.
+    for (const more of [0, rest]) for (const layer of [0, 3]) for (const hand of [0, HAND_NEAR, HAND_FAR]) for (const [swap, digit] of [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5]] as const) for (const fade of [0, 300]) {
       for (const wakes of [0, 2]) for (const split of [0, 80]) for (const m of materials) for (const street of [0, HAIR]) {
         p.drawStreetMaterial[1] = street;
         p.drawFlags[1] = flags | more;
         p.drawLayer[1] = layer;
         p.drawHand[1] = hand;
         p.drawSwap[1] = swap;
+        p.drawDigit[7] = digit;
         p.drawFade[1] = fade;
         p.frame[WATER_MARK_COUNT] = wakes;
         p.split = split;
         const was = branches(p, 1, m), is = drawProgram(p, 1, m);
-        if (was !== is && wrong.length < 5) wrong.push(`street ${street} flags ${flags | more} layer ${layer} hand ${hand} swap ${swap} fade ${fade} wakes ${wakes} split ${split}: ${is}, was ${was}`);
+        if (was !== is && wrong.length < 5) wrong.push(`street ${street} flags ${flags | more} layer ${layer} hand ${hand} swap ${swap} digit ${digit} fade ${fade} wakes ${wakes} split ${split}: ${is}, was ${was}`);
         seen.add(is);
         mixes++;
       }
     }
   }
   expect(wrong).toEqual([]);
-  expect(mixes).toBe(2048 * 2 * 2 * 3 * 3 * 2 * 2 * 2 * 4 * 2);
+  expect(mixes).toBe(2048 * 2 * 2 * 3 * 4 * 2 * 2 * 2 * 4 * 2);
   // Each row is some draw's program, and no fact shares a bit with a flag.
   expect([...seen].sort((a, b) => a - b)).toEqual([...new Set(CHOICE.map((c) => c.program))].sort((a, b) => a - b));
   expect((picking.reduce((a, b) => a | b) | rest) < IS_LAYERED && HAS_SPLIT > 0).toBe(true);

@@ -5,6 +5,7 @@ import { MATERIAL_RECIPES } from "../../content/texgen/materials.ts";
 import { TIERS, forTouch, tierOf } from "../../client/core/assets/tiers.ts";
 import { FLAT_BODY_FRAGMENT, FLAT_FRAGMENT, FLAT_MESH_VERTEX, FLAT_TERRAIN_VERTEX } from "../../client/core/render/glsl.ts";
 import { tekPhaseFragment, tekPhaseVertex } from "../../client/core/render/tek-phase.ts";
+import { digitFragment } from "../../client/core/render/digitize.ts";
 import { HAND_FAR, HAND_NEAR } from "../../client/core/render/hand.ts";
 import { FIELDS_AT, FIELD_LANES, FIRES_AT, FIRE_LIGHTS, MIRAGE_AT, ORB_AT, ORB_LANES, DROPS_AT, DROP_LANES, CAST_AT, GLASS_AT, LAMP_AT, DRAW_BLEND, DRAW_CUTOUT, DRAW_SKINNED, DRAW_PULLED, DRAW_TEXTURED, DRAW_WATER, FRAME, FRAME_BLOCK, FRAME_FLOATS, FramePacket, MAX_CASCADES, MAX_TIRE_CONTACTS, MAX_CONTACTS, MAX_WATER_MARKS, MAX_WATER_HITS, ROOF_AT, WATER_HIT_COUNT, WATER_HIT_LANES, WATER_HITS_AT, WATER_MARK_COUNT, WATER_PATHS, WATER_BOUNDS, WATER_MARKS, SHORE_AT, OPTIC_AT, MADE_AT, WINDOW_AT } from "../../client/core/render/packet.ts";
 import { LATE, PROGRAMS, UNIT, drawProgram, tierPrograms, type ProgramText } from "../../client/core/render/programs.ts";
@@ -20,8 +21,8 @@ const named = (n: number): string => Object.keys(PROGRAMS)[n]!;
 test("low-poly meshes support phase and transfer cuts without material samplers", () => {
   const low = TIERS[0]!;
   expect(["flat", "terrain"].map((name) => PROGRAMS[name]!(low, "rgba")).map((p) => [p.vertex, p.fragment, p.defines])).toEqual([
-    // A mesh's flat fragment is the ground's with the shimmer of a body worth walking to (shimmer-glsl.ts).
-    [tekPhaseVertex(FLAT_MESH_VERTEX), tekPhaseFragment(FLAT_BODY_FRAGMENT), "#define TRANSFER_CUT\n"],
+    // A mesh's flat fragment is the ground's with the shimmer of a body worth walking to (shimmer-glsl.ts) and a body digitizing (digitize.ts).
+    [tekPhaseVertex(FLAT_MESH_VERTEX), digitFragment(tekPhaseFragment(FLAT_BODY_FRAGMENT)), "#define TRANSFER_CUT\n"],
     [FLAT_TERRAIN_VERTEX, FLAT_FRAGMENT, ""],
   ]);
   const field = PROGRAMS.flat!(low, "rgba");
@@ -137,7 +138,8 @@ test("textured meshes pick dye and clipping programs for the draw", () => {
   const tier = TIERS[2]!;
   const [any, undyed, whole] = [PROGRAMS.surface!(tier, "astc"), PROGRAMS.surfaceUndyed!(tier, "astc"), PROGRAMS.surfaceUndyedWhole!(tier, "astc")];
   expect([any, PROGRAMS.surfaceWhole!(tier, "astc"), undyed, whole].map((t) => outputs(t.vertex))).toEqual([44, 42, 26, 24]);
-  expect([any, undyed, whole].map((t) => [t.fragment.split("discard").length - 1, t.fragment.split("texture(uMask").length - 1])).toEqual([[3, 2], [3, 0], [0, 0]]);
+  // The variants that drop fragments drop a transfer's cut and a digitizing body's gone cells too (digitize.ts); the whole ones drop none.
+  expect([any, undyed, whole].map((t) => [t.fragment.split("discard").length - 1, t.fragment.split("texture(uMask").length - 1])).toEqual([[4, 2], [4, 0], [0, 0]]);
   expect(whole.fragment).toContain("vec3 albedo = base.rgb * uTint;");
   expect(whole.fragment).toContain("float paint = 0.0;");
   expect(whole.fragment).toContain("mix(radiance,mirror*open*own,coat)");
