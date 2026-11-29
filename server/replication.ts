@@ -17,8 +17,7 @@ import { drivetrainShifting } from "../shared/sim/vehicle-drivetrain.ts";
 import { isWheelVehicle } from "../shared/sim/vehicle.ts";
 import { jetNozzleAt, packJetNozzle } from "../shared/sim/jet.ts";
 import { F_ALIVE, F_PLAYER, F_PROP, F_GROUNDED } from "../shared/sim/entities.ts";
-import { tekWallKinds } from "../shared/world/lattice/tek-walls.ts";
-import { NET_ROW_BITS_MOST, RowCoder } from "../shared/world/rows.ts";
+import { NET_ROW_BITS_MOST, RowCoder, networkRowOptions } from "../shared/world/rows.ts";
 import { GONE_BLAST, GONE_TAKEN, RECENT, TOUCH_KIND, TOUCH_LEFT, TOUCH_MOVED } from "../shared/world/structures.ts";
 import { sortU32 } from "../shared/sort.ts";
 import type { ChunkTable } from "../shared/world/structures.ts";
@@ -151,7 +150,7 @@ export class Replication {
     this.w = ctx.w;
     this.parts = ctx.parts;
     this.cap = Math.max(1, Math.min(MAX_VIEW, Math.floor(this.opts.viewCap)));
-    this.rows = new RowCoder(world.structs.forms, world.reg.maxHp, { phaseKinds: tekWallKinds(world.reg.index) });
+    this.rows = new RowCoder(world.structs.forms, world.reg.maxHp, networkRowOptions(world.reg));
     this.aroundTick = new Uint32Array(chunkCount(world.dims));
     this.aroundAt = new Uint16Array(chunkCount(world.dims));
     this.entityOffsets = nearestFirst(this.opts.entityRadius);
@@ -894,7 +893,7 @@ export class Replication {
           count++;
           // The client has just set this slot down from its map, so a piece there is told in place: by owner and health,
           // and by its kind where that is no longer the map's (a broken form, a heap).
-          this.row(w, t, s, t.kind[s] !== 0, t.kind[s] !== this.world.structs.mapKind(chunk, s));
+          this.row(w, t, s, t.kind[s] !== 0, t.kind[s] !== this.world.structs.mapKind(chunk, s) || t.mountOnline?.has(s) === true);
           s++;
           rows++;
         }

@@ -22,8 +22,8 @@ export const KEY_DEVICE_CLOSE = BASE + 3, KEY_DEVICE_BACK = BASE + 4, KEY_DEVICE
 const MOUNT_STATES = ["Idle", "Warning", "Firing", "Empty"];
 
 /** A turret's line under its panel's title: its state, magazine, ammunition stored and power. */
-export function mountLine(m: { state: number; magazine: number; stored: number; powered: boolean; limited: boolean }): string {
-  const power = m.limited ? "held by the turret limit" : m.powered ? "powered" : "no power";
+export function mountLine(m: { state: number; magazine: number; stored: number; powered: boolean; limited: boolean; enabled?: boolean }): string {
+  const power = m.enabled === false ? "switched off" : m.limited ? "held by the turret limit" : m.powered ? "powered" : "no power";
   return `${MOUNT_STATES[m.state] ?? "Idle"} · ${m.magazine} loaded · ${m.stored} stored · ${power}`;
 }
 /** The rows' nodes, one key after another in the order they are drawn. */

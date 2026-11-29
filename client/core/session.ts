@@ -188,8 +188,7 @@ import { staticKinds, type MapLandmark, type MapPart, type MapSpawn, type MapSta
 import type { Buildings } from "../../shared/world/buildings.ts";
 import { NodeField, type NodeSource } from "../../shared/world/nodes.ts";
 import { heapAt, heapHealth } from "../../shared/world/breaking.ts";
-import { tekWallKinds } from "../../shared/world/lattice/tek-walls.ts";
-import { FramesTold, ROW_EMPTY, ROW_IN_PLACE, ROW_KEYED, RowCoder } from "../../shared/world/rows.ts";
+import { FramesTold, ROW_EMPTY, ROW_IN_PLACE, ROW_KEYED, RowCoder, networkRowOptions } from "../../shared/world/rows.ts";
 import type { FrameDef } from "../../shared/world/lattice/frames.ts";
 import { GONE_BLAST, GONE_TAKEN, PUT_AS_IS, PUT_FREE, StructureStore, withSurfaces, type ChunkTable } from "../../shared/world/structures.ts";
 import { CMD_CHUNK_AGAIN, CMD_FAR, CMD_HAVE, CMD_SELECT, CMD_STATICS, HAVE_MOST, HAVE_REACH, RESULT_BUSY, RESULT_OK, S_FAR, S_MARKS, S_TACTICAL } from "../../shared/net/protocol.ts";
@@ -3102,7 +3101,7 @@ export class ClientSession {
 
   /** The reader of a chunk message's rows (shared/world/rows.ts), made with the world. */
   private rowCoder(structs: StructureStore): RowCoder {
-    const row = (this.rows ??= new RowCoder(structs.forms, this.registry.maxHp, { phaseKinds: tekWallKinds(this.registry.index) }));
+    const row = (this.rows ??= new RowCoder(structs.forms, this.registry.maxHp, networkRowOptions(this.registry)));
     row.maxHp = this.registry.maxHp;
     return row;
   }
@@ -3329,6 +3328,7 @@ export class ClientSession {
         if (was === 0) continue;
         if (told && (was !== now || hpWas !== Math.fround(hp))) told(was, now, rows!.x[slot]!, rows!.y[slot]!, rows!.z[slot]!, hpWas, hp, -1);
         structs.put(chunk, slot, now, rows!.x[slot]!, rows!.y[slot]!, rows!.z[slot]!, rows!.yaw[slot]!, row.owner, hp, version, PUT_AS_IS);
+        if (kind !== 0 && (row.mountOnline || rows!.mountOnline)) rows!.setMountOnline(slot, row.mountOnline);
         if (kind !== 0 && (row.phaseTick !== undefined || rows!.phaseTick)) rows!.setPhaseTick(slot, row.phaseTick);
         continue;
       }
@@ -3351,6 +3351,7 @@ export class ClientSession {
       if (told && (was !== kind || hpWas !== Math.fround(hp))) told(was, kind, x, y, z, hpWas, hp, -1);
       structs.put(chunk, slot, kind, x, y, z, yaw, row.owner, hp, version, fr, row.k0, row.k1);
       const table = structs.chunks[chunk]!;
+      if (row.mountOnline || table.mountOnline) table.setMountOnline(slot, row.mountOnline);
       if (row.phaseTick !== undefined || table.phaseTick) table.setPhaseTick(slot, row.phaseTick);
       // A frame is its rows' owner's.
       if (fr !== PUT_FREE) structs.frames.get(fr)!.team = row.owner;

@@ -49,6 +49,8 @@ export interface MountView {
   /** Rounds in its magazine. */
   readonly ammo: number;
   readonly powered: boolean;
+  /** The owner switch, independent of the generator supply. */
+  readonly enabled: boolean;
   /** Held from firing by the hard limit. */
   readonly limited: boolean;
   /** The entity it holds, -1 for none. */
@@ -87,6 +89,7 @@ export interface MountsApi {
   set(id: number, settings: Partial<MountSettings>): void;
   get(id: number): MountView | null;
   power(id: number, on: boolean): void;
+  enable(id: number, on: boolean): void;
   near(x: number, z: number, r: number): readonly MountView[];
   /** Mounts within `r` metres of (x, z), counted with no view made. */
   count(x: number, z: number, r: number): number;

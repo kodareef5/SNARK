@@ -15,17 +15,18 @@
 //   level  := same(1) | the difference sbits(10)
 //   turn   := same(1) | rot(2) flip(1)
 //   health := full(1) | a stage(8) for an owned piece on the wire, else f32
-//   Network rows that name a Tek wall append one bit and, if present, its phase transition tick (u32).
+//   A named Tek wall carries its optional transition tick. A named turret carries one online bit on the network.
 //
 // N is a value named once in the message and then by its place among those named (Named); frames keep 32 places. A keyed
 // row's anchor, level, turn and step are told from the last keyed row of its kind and direction. The first such row starts
 // from the last keyed row's anchor and level, unturned, a step running along its own direction. A height is told from the
 // last height, a frame's level 0 or a free row's. A key's class and layer are its kind's form's.
 
+import type { Registry } from "../content/registry.ts";
 import { STRUCT_UNITS } from "../coords.ts";
 import { type BitReader, type BitWriter, Named } from "../net/codec.ts";
 import type { FormTable } from "./lattice/forms.ts";
-import { isTekWall, type TekWallKinds } from "./lattice/tek-walls.ts";
+import { isTekWall, tekWallKinds, type TekWallKinds } from "./lattice/tek-walls.ts";
 import type { FrameDef, Frames } from "./lattice/frames.ts";
 import { DIRECTIONS, DIRS, LVL_MOST, M_MOST, SIDE, key0, key1, keyDir, keyFlip, keyLvl, keyM0, keyM1, keyM2, keyM3, keyRot } from "./lattice/module.ts";
 import { STAGE_FULL, healthStage, stageHealth, type ChunkTable } from "./structures.ts";
@@ -53,16 +54,26 @@ const DEF_BITS = 1 + 1 + 64 + HEIGHT_BITS + 17 + 1 + 40;
 /** The most bits one row takes: a keyed row far from the last, in a frame defined with it. A free row takes 201. */
 export const ROW_BITS_MOST = HEAD_BITS + 2 + 1 + 20 + 1 + 1 + 40 + DEF_BITS + 2 + 4 * FAR_BITS + 1 + LEVEL_BITS + 1 + 3 + OWNER_BITS + HEALTH_BITS;
 
-/** Only network rows naming a phase-capable wall can carry the transition clock. */
-export const NET_ROW_BITS_MOST = ROW_BITS_MOST + 33;
+/** Network rows can carry a phase transition clock and a mount switch. */
+export const NET_ROW_BITS_MOST = ROW_BITS_MOST + 34;
 
 export interface RowOptions {
   readonly phaseKinds?: TekWallKinds;
+  readonly mountKinds?: ReadonlySet<number>;
   /** A kind as the bytes hold it, by runtime kind, and the reverse with 0 for a kind that is gone. A message holds runtime kinds. */
   readonly kindOut?: Uint16Array;
   readonly kindIn?: Uint16Array;
   /** Health that is not full goes as a float for every piece, as a save keeps it. */
   readonly exact?: boolean;
+}
+
+/** Network rows can name live device state by kind. Saved rows use the fixture record. */
+export function networkRowOptions(reg: Registry): RowOptions {
+  const mountKinds = new Set<number>();
+  reg.defs.forEach((def, kind) => {
+    if (def?.type === "structure" && def.mount) mountKinds.add(kind);
+  });
+  return { phaseKinds: tekWallKinds(reg.index), mountKinds };
 }
 
 /** The direction a whole side along which is this difference, or -1. */
@@ -96,6 +107,8 @@ export class RowCoder {
   /** The frame this row defined, or null. */
   def: FrameDef | null = null;
   phaseTick?: number;
+  mountOnline = false;
+  private readonly mountKinds?: ReadonlySet<number>;
   private readonly phaseKinds?: TekWallKinds;
   private full = false;
   private hp = 0;
@@ -138,6 +151,7 @@ export class RowCoder {
   constructor(forms: FormTable | null, maxHp: Float32Array, opts: RowOptions = {}) {
     this.forms = forms;
     this.phaseKinds = opts.phaseKinds;
+    this.mountKinds = opts.mountKinds;
     this.maxHp = maxHp;
     this.kindOut = opts.kindOut ?? null;
     this.kindIn = opts.kindIn ?? null;
@@ -269,6 +283,7 @@ export class RowCoder {
       w.bool(tick !== undefined);
       if (tick !== undefined) w.u32(tick);
     }
+    if ((!stays || swapped) && this.mountKinds?.has(kind)) w.bool(t.mountOnline?.has(s) === true);
   }
 
   private writeHeight(w: BitWriter, y: number): void {
@@ -409,6 +424,7 @@ export class RowCoder {
     const form = (this.form = this.last);
     this.kind = this.saved = this.owner = 0;
     this.phaseTick = undefined;
+    this.mountOnline = false;
     this.def = null;
     if (form === ROW_EMPTY) return;
     if (form === ROW_IN_PLACE) {
@@ -426,6 +442,7 @@ export class RowCoder {
     this.full = r.bool();
     if (!this.full) this.hp = this.exact || this.owner === 0 ? r.f32() : r.bits(8);
     if (this.phaseKinds && isTekWall(this.phaseKinds, kind) && r.bool()) this.phaseTick = r.u32();
+    if (this.mountKinds?.has(kind)) this.mountOnline = r.bool();
     if (form !== ROW_KEYED) return;
     // readKey set it.
     const def = this.def as FrameDef | null;
