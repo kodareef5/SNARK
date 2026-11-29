@@ -257,7 +257,7 @@ export class Nav implements Ladder, Held {
   }
 
   climb(e: number, tick: number): boolean {
-    if (!this.decide.acts(this.ring)) return false;
+    if (!this.decide.acts(this.ring) || this.decide.spares(e)) return false;
     let s = this.slot(e);
     if (s < 0) s = this.take(e, tick);
     const r = this.rungs[s]! + 1;

@@ -23,7 +23,7 @@ export const RING_FAR = profile("ring.far", "choice", true,
 
 /**
  * The mid pass: what the next few seconds along the heading hold. `run` and `runHigh` are the free run at knee and at
- * chest height, as a share of what it covers in `MID_SECONDS`. `drop` and `rise` are how far the ground falls and
+ * chest height, as a share of what it covers in `MID_SECONDS` or `MID_SPANS` spans, whichever is longer. `drop` and `rise` are how far the ground falls and
  * climbs along it, in spans, a share of `MID_SPANS`. `wet` is how far along it lies under any water, and `swum` how far
  * under water deep enough that this body swims rather than wades, each in spans, a share of `MID_SPANS`, not the
  * water's depth. `hurt` is 1 where the run crosses ground that harms. `crowd` is other bodies along it, a share of four.
@@ -119,7 +119,30 @@ export const DO = profile("do", "choice", false,
   [...EFFECT, "seconds", "stamina", "health", "wear", "noise", "reach", "readySoon", "handSoon", "fits"],
   [[RUNG, "fits"], ["stuckSoon", "fits"], ["tall", "over"], ["soft", "removes"], ["soft", "through"], ["water", "medium"], ["threatSoon", "harms"], ["threatSoon", "waits"]]);
 
-export const PROFILES: readonly Profile[] = [RING_FAR, RING_MID, RING_NEAR, SNAG, SURE, REACH, PROBE, PICK, DO];
 
 /** Where each mode's 1 goes in a profile's state or columns. */
 export const MODES = MODE;
+
+/**
+ * Which steering arc a car takes, asked only when its plain driver sees something that moves, or a car, on its way and
+ * must slow for it. A candidate is an arc at a pace, in the car's own frame: forward at a few steers and two paces,
+ * stopping, backing, or a pass, moving over to one side of what was seen and going on at pace. `clear` is the share of
+ * the way its pace needs (what it drives while it keeps to the arc, then stops in) that is free; standing still counts
+ * as half free. `line` is the cosine between where the way leaves the car facing and the bearing from there to the point
+ * its route aims at (from the car, where the way runs past that point), `gain` how far toward that point each metre
+ * driven takes it, -1 to 1. `curve` is what the arc
+ * asks of the tyres at its pace, a share of what the driver corners at. `ground` is the share of it on asphalt. `closing`
+ * is how fast the nearest thing that moves on it comes nearer, a share of the cruising speed, and `oncoming` how soon
+ * something coming the other way meets it: 1 now, 0 in four seconds or never. `beside` is the room it keeps from what was
+ * seen as it gets level with it, a share of two metres, 0 where it does not get level; `passing` how long getting past
+ * that takes at its pace, a share of six seconds. `pace` is its pace, -1 to 1 of cruising; `back`, `stop` and `pass` say
+ * which it is; `plain` is 1 for the plain driver's own; `held` for the one chosen last time. In the state: `stuck`
+ * (backing off; no game question sets it yet), how long it has been held up (a share of four seconds), its speed (a share
+ * of cruising), and whether something is ahead.
+ */
+export const ARC = profile("drive.arc", "choice", false,
+  ["stuck", "held", "speed", "ahead"],
+  ["clear", "line", "gain", "curve", "ground", "closing", "pace", "back", "stop", "plain", "held", "pass", "beside", "passing", "oncoming"],
+  [["stuck", "back"], ["stuck", "clear"], ["ahead", "clear"], ["held", "stop"], ["held", "plain"]]);
+
+export const PROFILES: readonly Profile[] = [RING_FAR, RING_MID, RING_NEAR, SNAG, SURE, REACH, PROBE, PICK, DO, ARC];

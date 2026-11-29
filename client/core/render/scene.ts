@@ -167,6 +167,8 @@ export interface OwnBody {
   tick: number;
   /** Drawn over everything, without its head. */
   firstPerson: boolean;
+  /** Turned as a whole on a stand, as the creator shows it: its feet turn with it. */
+  turntable?: boolean;
   /** Six colour regions. Zero leaves the species' own. Used when it has no look. */
   readonly colors: Uint8Array;
   look: Uint8Array | null;
@@ -205,7 +207,7 @@ const FINEST_KEPT = 0.8;
 const EXTRA_ROWS = FACE_ROWS + HAIR_ROWS;
 
 /** The index among the remote entities, which are sorted by id, of the one with this id, or -1. */
-function indexOfId(remote: RemoteSample, id: number): number {
+export function indexOfId(remote: RemoteSample, id: number): number {
   let lo = 0;
   let hi = remote.count - 1;
   while (lo <= hi) {
@@ -545,12 +547,12 @@ export class Scene {
   private readonly mountState = new AnimState();
   private readonly state = new AnimState();
   /** The characters' draws, given their depth ranges once their instances are written (bodyPasses). A one-bone draw's offset holds its stand-in's first bone. */
-  private readonly drawBody = (mesh: number, lod: number, first: number, count: number, flags: number, layer: number, standIn: number, hide: number, made: number): void => {
+  private readonly drawBody = (mesh: number, lod: number, first: number, count: number, flags: number, layer: number, standIn: number, hide: number, made: number, sweep?: number): void => {
     // A body that shimmers or digitizes carries it on its own draw, and no other does.
     const glow = this.characters.glowNow, digit = this.characters.digitNow;
     if (glow > 0) this.characters.glowOf(glow, this.put.glow);
     if (digit > 0) this.characters.digitOf(digit, this.put.digit, this.put.digitBall);
-    this.put.draw(mesh, lod, TRANSIENT_BUFFER, first, count, standIn, 0, 0, flags, NEAR, 0, layer, lod, 1, hide, made);
+    this.put.draw(mesh, lod, TRANSIENT_BUFFER, first, count, standIn, sweep === undefined ? 0 : 1, sweep ?? 0, flags, NEAR, 0, layer, lod, 1, hide, made);
     if (glow > 0) this.put.glow.fill(0);
     if (digit > 0) {
       this.put.digit.fill(0);
@@ -1105,7 +1107,10 @@ export class Scene {
       ...this.layers.rows,
       ["ground casters", this.casting.ground],
       ["loose entities", this.looseEntities],
-      ["teleports", { update: (f) => this.teleportPass?.update(f) }],
+      ["teleports", { update: (f) => {
+        this.teleportPass?.update(f);
+        this.characters.sweep = this.teleportPass?.sweeping ? this.teleportPass : null;
+      } }],
       ["bodies", { draw: (f) => this.bodies(f.cam, f.remote) }],
       ["air support", this.airSupport],
       ["mounts", { draw: (f) => this.mountPass?.draw?.(f) }],
@@ -1443,7 +1448,10 @@ export class Scene {
       }
       if (impaled) ch.add(p, own.kind, at[0]!, at[1]!, at[2]!, remote!.yaw[j]!, own.state, own.tick, own.look, 0, own.colors, 0, own.gear, 0, own.id, own.firstPerson, own.firstPerson, 1, false, false, null, 0, undefined, undefined, false, true);
       else if (saddled) ch.add(p, own.kind, at[0]!, at[1]!, at[2]!, own.yaw, own.state, own.tick, own.look, 0, own.colors, 0, own.gear, 0, own.id, own.firstPerson, own.firstPerson, 1, false, false, at, 3, undefined, undefined, false, false, this.ownRiderFit);
-      else ch.add(p, own.kind, own.x - cam.x, own.y - cam.y, own.z - cam.z, own.yaw, own.state, own.tick, own.look, 0, own.colors, 0, own.gear, 0, own.id, own.firstPerson, own.firstPerson, 1, false, false, null, 0, own.vehicle, seat);
+      else {
+        ch.turntable = own.turntable === true;
+        ch.add(p, own.kind, own.x - cam.x, own.y - cam.y, own.z - cam.z, own.yaw, own.state, own.tick, own.look, 0, own.colors, 0, own.gear, 0, own.id, own.firstPerson, own.firstPerson, 1, false, false, null, 0, own.vehicle, seat);
+      }
     }
     this.shots?.posePlasma(ch, p, cam);
     // Every body is posed: a soul ball meets the palm drawn this frame, and its still copies are drawn digitizing.

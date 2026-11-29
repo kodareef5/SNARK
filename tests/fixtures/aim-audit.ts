@@ -14,6 +14,8 @@ import { provingView, type ProvingView } from "../../tools/snap.ts";
 import { PICK_ENTITY, PICK_STRUCTURE } from "../../tools/snap/raster.ts";
 
 export const AIM_SIZE = 128;
+/** Frames at 60 a second over which a body turns before a shot when the audit is asked to twist it. */
+const TURN_FRAMES = 12;
 
 /** speed, direction, pitch, mode, stance, grounded: standing, walking, running, strafing, backing, falling, crouched, prone, swimming. */
 export const AIM_STATES: readonly (readonly [number, number, number, number, number, boolean])[] = [
@@ -80,9 +82,10 @@ export function aimView(): ProvingView {
 
 /**
  * Counts for the proving ground's survivor drawn with `look`, or with none. `states` and `sides` pick from AIM_STATES and
- * AIM_SIDES; each shot keeps the tick and facing it has in the full set, so a subset is the same pictures.
+ * AIM_SIDES; each shot keeps the tick and facing it has in the full set, so a subset is the same pictures. With `turn`,
+ * each shot is drawn after the body has turned that many radians to its facing over the 0.2 s before, its feet planted.
  */
-export function aimAudit(view: ProvingView, look: Uint8Array | null, states: readonly number[] = AIM_STATES.map((_, i) => i), sides: readonly number[] = AIM_SIDES.map((_, i) => i)): AimCount {
+export function aimAudit(view: ProvingView, look: Uint8Array | null, states: readonly number[] = AIM_STATES.map((_, i) => i), sides: readonly number[] = AIM_SIDES.map((_, i) => i), turn = 0): AimCount {
   const { raster, remote, cam } = view, anim = view.scene.characters.anim;
   remote.count = 1;
   remote.hasLook[0] = look ? 1 : 0;
@@ -112,6 +115,19 @@ export function aimAudit(view: ProvingView, look: Uint8Array | null, states: rea
       cam.aspect = 1;
       // The first shot waits for the look's own head to be made (client/core/render/faces.ts), a step a frame.
       if (s === states[0] && v === sides[0]) for (let k = 0; k < 2000 && (k < 4 || !view.scene.characters.faces.idle); k++) view.render();
+      if (turn !== 0) {
+        const facing = remote.yaw[0]!;
+        // Drawn once long before, it starts its turn afresh, as one not seen for a while does.
+        remote.tick = tick - 100;
+        view.render();
+        for (let k = TURN_FRAMES; k > 0; k--) {
+          remote.tick = tick - k * 0.5;
+          remote.yaw[0] = facing - (turn * k) / TURN_FRAMES;
+          view.render();
+        }
+        remote.tick = tick;
+        remote.yaw[0] = facing;
+      }
       view.render();
       // Posed once for the shot as rayBody poses it for each ray, which every 61st ray checks.
       humanHitPose(anim, st, tick, bx, by, bz, yawUnits, null, pose);

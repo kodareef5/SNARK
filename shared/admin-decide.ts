@@ -11,7 +11,7 @@ export const DECIDE_SETTINGS = ["DecidePolicy", "DecideSample", "DecideLogMegaby
 export type DecideSettingName = (typeof DECIDE_SETTINGS)[number];
 
 /** Each point's counts as the decider keeps them (server/decide/decide.ts Counts). */
-export const COUNT_NAMES = ["put", "answered", "applied", "cut", "backPut", "backCut", "stale", "none", "fell", "logged", "closed"] as const;
+export const COUNT_NAMES = ["put", "answered", "applied", "cut", "over", "late", "backPut", "backCut", "stale", "none", "fell", "logged", "closed"] as const;
 export type CountName = (typeof COUNT_NAMES)[number];
 
 /** One answer as the decider keeps it for a page that looks (server/decide/decide.ts Answered). */
@@ -50,6 +50,8 @@ export interface DecideJson {
   /** The world's size in metres, for the map of answers. */
   size: { x: number; z: number };
   points: { name: string; policy: string; counts: Record<CountName, number> }[];
+  /** What a point's candidates are called, where they are always the same ones (the actions of `nav.do`), by point. */
+  names?: Record<string, readonly string[]>;
   caps: number[];
   overflow: number;
   most: number;

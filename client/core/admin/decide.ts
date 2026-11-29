@@ -197,11 +197,11 @@ export function ringSvg(ring: Ring, size = 96): string {
   return `<figure class="ring"><svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" role="img" aria-label="${esc(ring.label)}">${wedges}${pick}<text x="${nx}" y="${ny + 3}" font-size="9" text-anchor="middle" fill="#4e6277">N</text></svg><figcaption>${esc(ring.label)}</figcaption></figure>`;
 }
 
-function tableHtml(t: AnsweredJson["tables"][number], pick: number): string {
+function tableHtml(t: AnsweredJson["tables"][number], pick: number, names?: readonly string[]): string {
   // A table that was not asked, as the "are you sure" of an action that needs none, has nothing to show.
   if (t.k === 0) return "";
   if (t.k === 1) return `<p>${esc(t.profile)}: <b>${Math.round((t.out[0] ?? 0) * 100)}%</b> <span class="dim">score ${t.score[0] ?? 0}</span></p>`;
-  const rows = Array.from({ length: t.k }, (_, i) => `<tr${i === pick ? ' class="warn"' : ""}><td>${i}${i === pick ? " ◂" : ""}</td><td>${t.score[i]}</td><td>${t.bias[i]}</td><td>${t.mask[i] ? "masked" : ""}</td><td>${Math.round((t.out[i] ?? 0) * 100)}%</td></tr>`).join("");
+  const rows = Array.from({ length: t.k }, (_, i) => `<tr${i === pick ? ' class="warn"' : ""}><td>${esc(names?.[i] ?? String(i))}${i === pick ? " ◂" : ""}</td><td>${t.score[i]}</td><td>${t.bias[i]}</td><td>${t.mask[i] ? "masked" : ""}</td><td>${Math.round((t.out[i] ?? 0) * 100)}%</td></tr>`).join("");
   return `<table class="candidates"><caption>${esc(t.profile)}</caption><thead><tr><th>Candidate</th><th>Score</th><th>Bias</th><th></th><th>Chance</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
@@ -217,9 +217,11 @@ export function recentHtml(s: DecideJson): string {
     if (made) all.push(made);
     const why = whyText(a);
     const where = a.x !== undefined && a.z !== undefined ? ` at ${Math.round(a.x)}, ${Math.round(a.z)}` : "";
-    const other = a.other !== undefined ? `, the other would take ${a.other}` : "";
-    return `<div class="answer"><p><b>${esc(a.point)}</b> <span style="color:${RUNG_COLOURS[a.rung] ?? "#555"}">${RUNG_NAMES[a.rung] ?? a.rung}</span>${esc(where)} · tick ${a.t} · ${esc(a.policy)} took ${a.pick}${esc(other)}</p>` +
-      `<div class="rings">${all.map((r) => ringSvg(r)).join("")}</div>${why ? `<p class="dim">${esc(why)}</p>` : ""}${plain.map((t) => tableHtml(t, a.pick)).join("")}</div>`;
+    // A point whose candidates have names says them: only its first table is of those candidates.
+    const names = s.names?.[a.point], named = (i: number): string => names?.[i] ?? String(i);
+    const other = a.other !== undefined ? `, the other would take ${named(a.other)}` : "";
+    return `<div class="answer"><p><b>${esc(a.point)}</b> <span style="color:${RUNG_COLOURS[a.rung] ?? "#555"}">${RUNG_NAMES[a.rung] ?? a.rung}</span>${esc(where)} · tick ${a.t} · ${esc(a.policy)} took ${esc(named(a.pick))}${esc(other)}</p>` +
+      `<div class="rings">${all.map((r) => ringSvg(r)).join("")}</div>${why ? `<p class="dim">${esc(why)}</p>` : ""}${plain.map((t, i) => tableHtml(t, a.pick, i === 0 ? names : undefined)).join("")}</div>`;
   }).join("");
 }
 

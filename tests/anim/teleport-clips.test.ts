@@ -2,7 +2,7 @@
 // to the same bits on both engines, no wheel page lists them, and the server's hit test poses a body playing one.
 
 import { expect, test } from "bun:test";
-import { HUMAN, HUMAN_BONES, B_HAND_R, B_HEAD, B_LOWER_ARM_R, B_UPPER_ARM_R } from "../../shared/anim/human.ts";
+import { HUMAN, HUMAN_BONES, B_FOOT_L, B_FOOT_R, B_HAND_L, B_HAND_R, B_CHEST } from "../../shared/anim/human.ts";
 import { Pose } from "../../shared/anim/clip.ts";
 import { EMOTES, EMOTE_NUMBER, emoteClipId } from "../../shared/anim/emotes.ts";
 import { AnimState, humanPose } from "../../shared/anim/pose.ts";
@@ -67,20 +67,27 @@ test("no wheel page lists a teleport move, and the arrivals leave the legs free"
   }
 });
 
-test("a ray at the eyes of one shielding them meets its right arm, not its head", () => {
-  const st = new AnimState();
-  const at = (emote: number): number => {
-    st.unpack(0);
-    st.mode = 1;
-    st.grounded = true;
-    st.emote = emote;
-    st.emoteStart = 100;
-    // Well into the move, where it holds.
-    rayBody(anim, st, 120, 0, 0, 0, 0, 0, 1.6, 3, 0, 0, -1, 6);
-    return zoneHit.bone;
-  };
-  expect(at(0)).toBe(B_HEAD);
-  expect([B_UPPER_ARM_R, B_LOWER_ARM_R, B_HAND_R]).toContain(at(EMOTE_NUMBER.get("teleport_out_0")!));
+test("travellers brace with low hands and keep both feet on their gait", () => {
+  const st = new AnimState(), pose = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES);
+  st.grounded = true;
+  st.emoteStart = 100;
+  for (const id of IDS) {
+    const tick = id.includes("_out_") ? 117 : 108;
+    st.emote = 0;
+    humanPose(anim, st, tick, pose);
+    solve(HUMAN, pose, solved);
+    const feet = [B_FOOT_L, B_FOOT_R].map((foot) => solved.pos.slice(foot * 3, foot * 3 + 3));
+    st.emote = EMOTE_NUMBER.get(id)!;
+    humanPose(anim, st, tick, pose);
+    solve(HUMAN, pose, solved);
+    for (const [i, foot] of [B_FOOT_L, B_FOOT_R].entries()) {
+      expect(solved.pos.slice(foot * 3, foot * 3 + 3)).toEqual(feet[i]!);
+    }
+    for (const hand of [B_HAND_L, B_HAND_R]) {
+      expect(solved.pos[hand * 3 + 1]!).toBeLessThan(solved.pos[B_CHEST * 3 + 1]!);
+      expect(solved.pos[hand * 3 + 2]!).toBeGreaterThan(solved.pos[B_CHEST * 3 + 2]!);
+    }
+  }
 });
 
 const node = Bun.which("node");

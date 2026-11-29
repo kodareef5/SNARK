@@ -199,7 +199,7 @@ export class AdminPages {
       chat: o.host.chat.recentLines(),
     } satisfies AdminOverview));
     this.chat = new EverySecond(() => JSON.stringify(o.host.chat.recentLines()));
-    this.ticks = new EverySecond(() => JSON.stringify({ ...o.host.game.parts.report(), physics: o.host.game.lane.report() }));
+    this.ticks = new EverySecond(() => JSON.stringify({ ...o.host.game.parts.report(), physics: o.host.game.lane.report(), flight: o.host.flight.report(), skating: o.host.skating.report() }));
     // A list that failed is not the second's answer: the next request makes it again.
     this.survivors = new EverySecond(() => {
       const made = this.survivorsJson();

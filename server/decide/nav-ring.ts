@@ -260,10 +260,11 @@ export class Rings {
    */
   fillMid(s: number, tick: number): void {
     const world = this.world, hf = world.hf, ents = world.ents, k = this.k, p = this.p!, e = this.e, x = this.x, z = this.z, sp = this.sp;
-    const r = p.radius, run = Math.min(this.pace * MID_SECONDS, MID_MOST), fan = this.fan;
+    // What it covers in MID_SECONDS, but never under MID_SPANS spans: a slow body still looks past its own nose.
+    const spans = MID_SPANS * sp, paced = this.pace * MID_SECONDS, r = p.radius, fan = this.fan;
+    const run = Math.min(paced > spans ? paced : spans, MID_MOST);
     const ground = hf.heightAt(x, z), knee = ground + KNEE * p.height, chest = ground + CHEST * p.height;
     const high = this.deep >= 2;
-    const spans = MID_SPANS * sp;
     const bodies = this.blocking.around(e, x, ents.y[e]!, z, run, ents.team[e]!, true, this.mind.targetOf(e));
     fan.gather(x, z, r + run, knee, high ? chest : knee);
     for (let i = 0; i < k; i++) {

@@ -2,15 +2,20 @@
 // Behavior already walks a creature to (goTo, arrived). Only movers given one are stepped, from a short list; with none
 // the step costs nothing. A mover asleep, ridden or knocked out waits where it is, its leg's time held.
 //
+// A tame flyer is flown along its course by the server's pilot (server/flight.ts) in place of its goal: to each point it
+// comes down there, or holds over it where there is nowhere to land.
+//
 // Below the runner, the tame orders that use it: ORDER_MOVE and ORDER_PATROL, kept on the tame's record.
 
 import { TICK_RATE } from "../shared/coords.ts";
+import { flyTo } from "../shared/flight/creature-route.ts";
 import type { BitReader } from "../shared/net/codec.ts";
 import { ORDER_MOVE, RESULT_FAR, RESULT_INVALID, RESULT_OK } from "../shared/net/protocol.ts";
-import { MF_OUT } from "../shared/sim/character.ts";
+import { MF_OUT, MODE_FLYER } from "../shared/sim/character.ts";
 import { F_ALIVE, F_AWAKE } from "../shared/sim/entities.ts";
 import { COURSE_BACK, COURSE_LOOP, COURSE_ONCE, advance, course, current, pickPlain, type Choice, type Course, type Objective, type Waypoint } from "../shared/world/course.ts";
 import { GOAL_NONE, GOAL_RUN, GOAL_STROLL, GOAL_WALK, MIND_WANDER, type Behavior } from "./behavior.ts";
+import type { Flight } from "./flight.ts";
 import type { Client } from "./game.ts";
 import { PIN_REACH, lookPlace, type Pins } from "./pins.ts";
 import { part, type EntityRecord, type Records } from "./records.ts";
@@ -31,6 +36,10 @@ export const DETOUR_SLACK = 4;
 /** Ticks between looks for a detour, and between a mover's owner being asked to look at its course again. */
 const DETOUR_EVERY = 15;
 const WATCH_EVERY = TICK_RATE;
+/** Flyers' ways found in a tick at most; the rest wait their turn. */
+const ROUTES_PER_TICK = 2;
+/** The craft a tame flyer is flown by (server/flight.ts BODY_CRAFTS). */
+const FLYER_CRAFT = "creature";
 
 /**
  * A decider point that picks among an objective's choices (server/decide/nav-pick.ts). Courses makes the plain pick at
@@ -73,6 +82,11 @@ class Mover {
   kept = false;
   /** Whether a pick acted on chose this leg: then it chose its detours too, and none is looked for aside. */
   picked = false;
+  /** Flown by the server's pilot (a tame flyer): its leg is flown, not walked. */
+  flies = false;
+  /** A flyer's way to its point is still to be found (a new leg, or taken up again); a manoeuvre it flies alone, or -1. */
+  route = false;
+  only = -1;
   /** The leg: where, how near counts, the awake ticks spent on it and allowed, and the ticks `reach` has been low. */
   x = 0;
   z = 0;
@@ -99,6 +113,8 @@ export class Courses {
   pick: Picker | null = null;
   /** Told of each leg's end: reached, or given up. */
   legEnded: ((e: number, ok: boolean, x: number, z: number) => void) | null = null;
+  /** Flies a tame flyer's legs (server/flight.ts); without it a flyer is refused a course. */
+  flight: Flight | null = null;
   private readonly ctx: CoursesContext;
   private readonly list: Mover[] = [];
   private readonly byEnt = new Map<number, Mover>();
@@ -119,8 +135,12 @@ export class Courses {
   refuse(e: number): string {
     const { ents, reg } = this.ctx.world;
     if (e < 0 || e >= ents.cap || (ents.flags[e]! & F_ALIVE) === 0) return "it is not in the world";
-    // Behavior's goal is walked on the ground: it has no public way to fly a creature to a point.
-    if (reg.flies[ents.kind[e]!]) return "a flyer cannot be sent on a course yet";
+    // Behavior's goal is walked on the ground: a flyer's leg is flown by the server's pilot, for a grown tame alone.
+    if (reg.flies[ents.kind[e]!]) {
+      if (this.flight === null) return "a flyer cannot be sent on a course here";
+      if (ents.team[e] === 0) return "a wild flyer is not sent on a course";
+      if (ents.grown[e] !== 0) return "a young flyer is not sent on a course yet";
+    }
     return "";
   }
 
@@ -224,6 +244,7 @@ export class Courses {
     if (this.list.length === 0) return;
     const { world, mind } = this.ctx;
     const ents = world.ents;
+    let routes = 0;
     for (let i = 0; i < this.list.length; i++) {
       const m = this.list[i]!;
       if (!m.live) continue;
@@ -232,21 +253,38 @@ export class Courses {
         this.drop(m);
         continue;
       }
-      // Asleep, ridden or out, it waits, and its leg's time waits with it.
-      if ((ents.flags[e]! & F_AWAKE) === 0 || ents.driven[e] !== 0 || (ents.mflags[e]! & MF_OUT) !== 0) continue;
+      // Asleep, ridden or out, it waits, and its leg's time waits with it. A ridden flyer is its rider's, and one out cold
+      // flies nowhere: the pilot lets go, and takes it up again from where it is.
+      if ((ents.flags[e]! & F_AWAKE) === 0 || ents.driven[e] !== 0 || (ents.mflags[e]! & MF_OUT) !== 0) {
+        if (m.flies && (ents.driven[e] !== 0 || (ents.mflags[e]! & MF_OUT) !== 0) && this.flight!.get(e)) {
+          this.flight!.stop(e);
+          m.route = true;
+        }
+        continue;
+      }
       this.stepped++;
       if ((tick + e) % WATCH_EVERY === 0 && m.owner.watch) {
         m.owner.watch(e);
         if (!m.live) continue;
       }
-      if (mind.arrived(e, m.radius)) {
+      if (m.flies ? !m.route && this.flownThere(m) : mind.arrived(e, m.radius)) {
         this.reached(m, true);
         continue;
       }
-      // A hunt or a fright comes first, and its time is not the leg's.
-      if (mind.mind[e] !== MIND_WANDER) continue;
+      // A hunt or a fright comes first, and its time is not the leg's; a flyer's mind has it meanwhile.
+      if (mind.mind[e] !== MIND_WANDER) {
+        if (m.flies) this.flight!.stop(e);
+        continue;
+      }
+      // A flyer's way is found a few a tick, so a whistle to many costs no one tick much; one the flight row will not
+      // fly takes no turn.
+      if (m.flies && (m.route || !this.flight!.get(e))) {
+        if (routes >= ROUTES_PER_TICK) continue;
+        m.route = false;
+        if (this.fly(m)) routes++;
+      }
       m.spent++;
-      const r = this.reach !== null ? this.reach(e) : -1;
+      const r = this.reach !== null && !m.flies ? this.reach(e) : -1;
       if (r >= 0 && r < REACH_LOW) m.low++;
       else m.low = 0;
       if (m.spent > m.budget || m.low >= REACH_LOW_TICKS) {
@@ -261,7 +299,8 @@ export class Courses {
       let n = 0;
       for (const m of this.list) if (m.live) this.list[n++] = m;
       this.list.length = n;
-    }    this.pick?.step?.(tick);
+    }
+    this.pick?.step?.(tick);
   }
 
   /** Every mover a pick re-aimed goes back to the plain pick: the point's answers are no longer acted on. */
@@ -285,6 +324,7 @@ export class Courses {
     const m = new Mover();
     m.e = e;
     m.gen = this.ctx.world.ents.gen[e]!;
+    m.flies = this.flight !== null && this.ctx.world.reg.flies[this.ctx.world.ents.kind[e]!] === 1;
     m.owner = owner;
     m.pace = pace;
     this.byEnt.set(e, m);
@@ -296,6 +336,12 @@ export class Courses {
     m.live = false;
     this.dirty = true;
     if (this.byEnt.get(m.e) === m) this.byEnt.delete(m.e);
+    if (!m.flies) return;
+    const f = this.flight!.get(m.e), ents = this.ctx.world.ents;
+    if (!f || f.gen !== m.gen) return;
+    // Left in the air, it holds there as one told to stay does, not coming down wherever it is (in water, on a crown).
+    if (ents.mode[m.e] === MODE_FLYER && ents.driven[m.e] === 0) this.ctx.mind.follow(m.e, -1);
+    this.flight!.stop(m.e);
   }
 
   /** The point `m` makes for now. */
@@ -310,6 +356,8 @@ export class Courses {
   private speed(e: number, pace: number): number {
     const { world } = this.ctx, ents = world.ents;
     const move = (ents.team[e] !== 0 ? world.reg.tamedMove : world.reg.move)[ents.kind[e]!]!;
+    // A flyer flies its legs at its sprint, whatever the pace.
+    if (move.flies && this.flight !== null) return move.flySpeed * move.flySprintMul;
     return move.walkSpeed * (pace === GOAL_RUN ? move.sprintMul : pace === GOAL_STROLL ? 0.5 : 1);
   }
 
@@ -326,7 +374,33 @@ export class Courses {
     m.spent = 0;
     m.low = 0;
     m.budget = Math.round(legSeconds(Math.sqrt(dx * dx + dz * dz), speed) * TICK_RATE);
-    mind.goTo(e, p.x, p.z, m.pace);
+    if (m.flies) m.route = true;
+    else mind.goTo(e, p.x, p.z, m.pace);
+  }
+
+  /** Gives `m`'s flyer to the pilot for its leg: round or over what is in the way, down at its point or over it. */
+  private fly(m: Mover): boolean {
+    const world = this.ctx.world, ents = world.ents, e = m.e, f = this.flight!.fly(e, FLYER_CRAFT);
+    if (!f) return false;
+    const p = world.reg.move[ents.kind[e]!]!;
+    flyTo(f.course, world, ents.x[e]!, ents.y[e]!, ents.z[e]!, m.x, m.z, m.radius, p.radius, p.height);
+    if (m.only >= 0) f.pilot.only = m.only;
+    return true;
+  }
+
+  /** Flies `e`'s legs by manoeuvre `only` alone, with no look ahead (the lab's and the cheat's plain flight); -1 looks. */
+  flyOnly(e: number, only: number): void {
+    const m = this.byEnt.get(e);
+    if (!m) return;
+    m.only = only;
+    const f = this.flight?.get(e);
+    if (f) f.pilot.only = only;
+  }
+
+  /** Whether `m`'s flyer has flown its leg: come down at its point, or holding over it. */
+  private flownThere(m: Mover): boolean {
+    const f = this.flight!.get(m.e);
+    return !!f && f.pilot.done && f.course.n > 0;
   }
 
   /** The leg's end was reached, or given up; the owner is told and the course goes on. */

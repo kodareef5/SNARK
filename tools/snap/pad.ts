@@ -41,7 +41,7 @@ export interface PadCell {
   powered: boolean;
   hour: number;
   show: boolean;
-  look: "rim" | "rider" | "60 m" | "60 m up" | "100 m up";
+  look: "projector" | "rim" | "rider" | "60 m" | "60 m up" | "100 m up";
 }
 
 const ROWS = [
@@ -52,8 +52,8 @@ const ROWS = [
   { row: "on, night", powered: true, hour: 23, show: false },
   { row: "on, night, show", powered: true, hour: 23, show: true },
 ] as const;
-const LOOKS = ["rim", "rider", "60 m", "60 m up", "100 m up"] as const;
-const NAMES: Record<PadCell["look"], string> = { rim: "at the rim", rider: "rex at the edge", "60 m": "60 m, eye", "60 m up": "60 m, saddle", "100 m up": "100 m, 25 m up" };
+const LOOKS = ["projector", "rim", "rider", "60 m", "60 m up", "100 m up"] as const;
+const NAMES: Record<PadCell["look"], string> = { projector: "at the projector", rim: "at the rim", rider: "rex at the edge", "60 m": "60 m, eye", "60 m up": "60 m, saddle", "100 m up": "100 m, 25 m up" };
 
 /** Every cell of the sheet, row by row. */
 export function padCells(): PadCell[] {
@@ -72,9 +72,8 @@ export class PadStage {
   constructor(view: ProvingView) {
     this.view = view;
     this.floor = view.hf.heightAt(PAD_AT.x, PAD_AT.z) + PAD.deck;
-    this.pass = new TeleportPass(view.scene.assets, view.reg, this.shows);
+    this.pass = new TeleportPass(this.shows);
     view.scene.teleportPass = this.pass;
-    view.scene.characters.stretch = this.pass.stretchRows;
     const m = teleportMessage();
     m.op = TP_BEGIN; m.id = 1; m.look = TP_LOOK_PAD; m.at = SHOW_AT; m.charge = 120; m.count = 2; m.radius = PAD.radius; m.name = "North Ridge";
     Object.assign(m.from, { x: PAD_AT.x, y: this.floor, z: PAD_AT.z, yaw: 0 });
@@ -96,7 +95,11 @@ export class PadStage {
       cam.yaw = Math.atan2(x - cam.x, z - cam.z);
       cam.pitch = Math.atan2(y - cam.y, Math.hypot(x - cam.x, z - cam.z));
     };
-    if (c.look === "rim") {
+    if (c.look === "projector") {
+      [cam.x, cam.z] = [PAD_AT.x + 2.65, PAD_AT.z - 14.7];
+      cam.y = hf.heightAt(cam.x, cam.z) + 1.62;
+      aim(PAD_AT.x, this.floor + 0.1, PAD_AT.z - 12.6);
+    } else if (c.look === "rim") {
       // On the bevel south-west of the middle, looking along the ring as it curves away toward the rex.
       [cam.x, cam.z] = at(13.2, -150);
       cam.y = hf.heightAt(cam.x, cam.z) + 0.12 + 1.62;
@@ -119,7 +122,7 @@ export class PadStage {
 
   /** Sets the show's clocks to `tick`, the frame's. */
   at(tick: number): void {
-    this.view.remote.tick = this.pass.tick = this.pass.ownTick = tick;
+    this.view.remote.tick = this.pass.tick = tick;
     this.view.scene.teleportPass = this.showing ? this.pass : null;
   }
 

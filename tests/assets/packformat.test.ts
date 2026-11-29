@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { TRANSFER_CLIP, TRANSFER_FRAGMENT, TRANSFER_HEIGHT, TRANSFER_RIM, TRANSFER_VERTEX } from "../../client/core/render/transfer-cut.ts";
 import { TIERS } from "../../client/core/assets/tiers.ts";
 import { FLAT_FRAGMENT, FLAT_MESH_VERTEX, FLAT_TERRAIN_VERTEX } from "../../client/core/render/glsl.ts";
 import { DRAW_BLEND, DRAW_CUTOUT, DRAW_NEAR, DRAW_ONE_BONE, DRAW_PLAIN, DRAW_SKINNED, DRAW_TEXTURED, DRAW_TWO_SIDED, FramePacket } from "../../client/core/render/packet.ts";
@@ -154,13 +155,21 @@ test("the flat renderer's shader text is the text low poly was always drawn with
   expect(FLAT_TERRAIN_VERTEX).toContain(wrapUniform);
   expect(FLAT_TERRAIN_VERTEX).toContain(wrappedSample);
   const originalTerrain = FLAT_TERRAIN_VERTEX.replace(wrapUniform, "uniform vec2 uLast;").replace(wrappedSample, "ivec2 at = ivec2(ij);");
-  expect(hashString(FLAT_FRAGMENT + unbent.replace(sizing, "") + originalTerrain)).toBe(2880639374);
-  expect(hashString(FLAT_FRAGMENT + unbent + originalTerrain)).toBe(1010688119);
-  expect(hashString(FLAT_FRAGMENT + unkeyed + originalTerrain)).toBe(3957629961);
-  expect(hashString(FLAT_FRAGMENT + unshaded + originalTerrain)).toBe(1090828137);
-  expect(hashString(FLAT_FRAGMENT + manyColoured + originalTerrain)).toBe(2435062563);
-  expect(hashString(FLAT_FRAGMENT + unfitted + originalTerrain)).toBe(2887871706);
-  expect(hashString(FLAT_FRAGMENT + FLAT_MESH_VERTEX + originalTerrain)).toBe(453623214);
+  // A teleport's field cuts a traveller where it sweeps (client/core/render/transfer-cut.ts): a varying, a line that
+  // sets it, a line that drops what is under the field and one that lights the cut's rim, each inside TRANSFER_CUT,
+  // which only the programs of bodies define. Without those five the texts are as they were.
+  for (const part of [TRANSFER_FRAGMENT, TRANSFER_CLIP, TRANSFER_RIM]) expect(FLAT_FRAGMENT).toContain(part);
+  for (const part of [TRANSFER_VERTEX, TRANSFER_HEIGHT]) expect(FLAT_MESH_VERTEX).toContain(part);
+  for (const part of [TRANSFER_VERTEX, TRANSFER_HEIGHT, TRANSFER_FRAGMENT, TRANSFER_CLIP, TRANSFER_RIM]) expect(part.startsWith("#ifdef TRANSFER_CUT\n") && part.endsWith("#endif\n")).toBe(true);
+  const fragment = FLAT_FRAGMENT.replace(TRANSFER_FRAGMENT, "").replace(TRANSFER_CLIP, "").replace(TRANSFER_RIM, "");
+  const uncut = (vertex: string): string => vertex.replace(TRANSFER_VERTEX, "").replace(TRANSFER_HEIGHT, "");
+  expect(hashString(fragment + uncut(unbent).replace(sizing, "") + originalTerrain)).toBe(2880639374);
+  expect(hashString(fragment + uncut(unbent) + originalTerrain)).toBe(1010688119);
+  expect(hashString(fragment + uncut(unkeyed) + originalTerrain)).toBe(3957629961);
+  expect(hashString(fragment + uncut(unshaded) + originalTerrain)).toBe(1090828137);
+  expect(hashString(fragment + uncut(manyColoured) + originalTerrain)).toBe(2435062563);
+  expect(hashString(fragment + uncut(unfitted) + originalTerrain)).toBe(2887871706);
+  expect(hashString(fragment + uncut(FLAT_MESH_VERTEX) + originalTerrain)).toBe(453623214);
 });
 
 test("draw flags are one bit each, a frame starts with no texture work, and the tiers ask for more as they go up", () => {

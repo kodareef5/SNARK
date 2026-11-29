@@ -236,7 +236,7 @@ test("a peck is drawn from the tick it began, its bite landing on the frame its 
   expect(drawn(DODO, st, START + lands)).toEqual(frame(DODO, DODO.attack!, lands));
 });
 
-test("turning where it stands, it plays its turn by the angle turned, as made to its left and mirrored to its right, and does not walk on the spot", () => {
+test("turning where it stands, it plays its turn on all but its planted legs, mirrored to its right, and does not walk on the spot", () => {
   for (const a of [DODO, BIRD]) {
     for (const side of [1, -1]) {
       const st = standing();
@@ -254,13 +254,19 @@ test("turning where it stands, it plays its turn by the angle turned, as made to
       const at = Math.abs(yaw) / (PI / 2);
       let best = Infinity;
       let frameAt = 0;
+      // Its planted legs, and what carries them from its root, are left as it stands, for the planter (client/core/render/planted.ts).
+      const legs = new Set(a.plantBones);
       for (let f = 0; f <= clip.frames - 1; f += 0.01) {
         const p = frame(a, clip, f);
-        const off = Math.max(...p.map((v, k) => Math.abs(v - (k < a.rig.a.rot.length ? a.rig.a.rot[k]! : a.rig.a.root[k - a.rig.a.rot.length]!))));
+        const kept = (k: number): boolean => (k < a.rig.a.rot.length ? legs.has(k >> 2) : legs.size > 0);
+        const off = Math.max(...p.map((v, k) => kept(k) ? 0 : Math.abs(v - (k < a.rig.a.rot.length ? a.rig.a.rot[k]! : a.rig.a.root[k - a.rig.a.rot.length]!))));
         if (off < best) [best, frameAt] = [off, f];
       }
       const x = frameAt / (clip.frames - 1);
       expect([a.rig.id, side, best < 1e-3, Math.abs(x * x * (3 - 2 * x) - at) < 0.01]).toEqual([a.rig.id, side, true, true]);
+      const turned = a.rig.a.rot.slice();
+      creaturePose(a, st, START + 7, a.rig.a, null);
+      for (const bone of legs) for (let k = 0; k < 4; k++) expect(turned[bone * 4 + k]!).toBeCloseTo(a.rig.a.rot[bone * 4 + k]!, 5);
     }
   }
 });

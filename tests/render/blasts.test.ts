@@ -604,8 +604,11 @@ test("effects validate their shapes and blend with premultiplied colour", () => 
     // The ripple supplies light and absorption together. Coverage scales both after any conversion.
     const ripple = `if (vFlags == ${DETAIL_TEK}u) {\n    ${wave}\n    return;\n  }`;
     expect(text).toContain(ripple);
+    // A teleporter's sweep is light with a little cover, already times its coverage as the ripple's is.
+    const sweep = "    o = vec4(vA * alpha, 0.15 * alpha);\n";
+    expect(text).toContain(sweep);
     // The other outputs use weighed, additive light, or black.
-    const gives = text.replace(ripple, "").split("\n").filter((line) => /^\s*o = /.test(line));
+    const gives = text.replace(ripple, "").replace(sweep, "").split("\n").filter((line) => /^\s*o = /.test(line));
     expect(gives.length).toBeGreaterThanOrEqual(3);
     for (const line of gives) expect(/o = weighed\(|, 0\.0\);$|o = vec4\(0\.0, ?0\.0, ?0\.0,/.test(line), line).toBe(true);
     expect(text.includes("return vec4(uBlend > 0.5 ? c * a : c, a);")).toBe(true);

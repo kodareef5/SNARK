@@ -16,7 +16,7 @@ import { BALL_TICKS } from "../sim/balls.ts";
 import { toward } from "./ik.ts";
 import { cradle } from "./hold.ts";
 import { emotePose } from "./emote.ts";
-import { EMOTES, emoteClipId } from "./emotes.ts";
+import { EMOTES, emoteClipId, emoteOf } from "./emotes.ts";
 import { lieStep, lyingShare, react as reactPose, REACT_CREATURE_DOWN, stepShare } from "./reactions.ts";
 
 /** The three parts of a packed AnimState. Replication sends each part only when it changes. */
@@ -588,8 +588,6 @@ const CROUCH_STRIDE = 1.27;
 /** The speeds at which a crawl and a swim play at their own rate. */
 const PRONE_SPEED = 0.6;
 const SWIM_SPEED = 2.4;
-/** Metres the feet stand from the upright axis, for stepping while turning on the spot. */
-const FOOT_RADIUS = 0.12;
 /** Swim clips put the water's surface at the origin. It is SWIM_FLOAT of a 1.8 m body above a swimmer's feet. */
 const SWIM_LIFT = 1.35;
 /** A swimmer pitches about this height, where its body lies when level. */
@@ -754,7 +752,8 @@ export function advanceHuman(anim: HumanAnim, g: Gait, st: AnimState, tick: numb
   const gaits = anim.gaitsOf(st);
   const elapsed = (tick - g.tick) / TICK_RATE;
   const fromX = g.x, fromZ = g.z;
-  const metres = g.track(x, z, yaw, tick, st.speed * SPEED_STEP, FOOT_RADIUS, 1);
+  // Its feet stay planted as it turns on the spot (client/core/render/planted.ts), so a turn is no walk.
+  const metres = g.track(x, z, yaw, tick, st.speed * SPEED_STEP, 0, 1);
   if ((st.jet || st.glide) && !st.grounded) {
     const travel = st.speed / SPEED_MAX, direction = st.dir * TAU / DIR_STEPS;
     const fresh = !g.flightJoints || metres < 0;
@@ -1088,6 +1087,7 @@ export function humanPose(anim: HumanAnim, st: AnimState, tick: number, out: Pos
     turn(out, B_UPPER_CHEST, 0, 1, 0, -shove * SHOVE_TURN);
     turn(out, B_SPINE, 1, 0, 0, -shove * SHOVE_LEAN);
   }
+  if (gait && gait.trail !== 0 && lies <= 0 && standsToTurn(st)) trailHips(out, gait.trail);
   // Arms round a creature hold it where they hold it, however the back has turned.
   if (hold === HOLD_CARRY) cradle(out, st.stance);
   if (st.jet && st.jetMode === JET_FIST && hold === HOLD_HANDS) jetPunch(out, st, e, pitch);
@@ -1095,6 +1095,55 @@ export function humanPose(anim: HumanAnim, st: AnimState, tick: number, out: Pos
   if (lieAt >= 0) lieStep(out, lieAt, travel);
   else if (st.react !== 0) reactPose(out, st.react, tick, travel, st.facing);
 }
+
+/**
+ * Whether a survivor stands on its feet in a way that keeps them planted as it turns: on the ground, upright or crouched,
+ * not reeling and not in a whole-body emote. It may be moving; then its feet go back to its gait.
+ */
+export function standsToTurn(st: AnimState): boolean {
+  return st.grounded && st.mode === MODE_WALK && st.stance !== STANCE_PRONE && !st.jet && !st.glide && !st.out && !st.dead && !st.held &&
+    st.react === 0 && emoteOf(st.emote)?.mask !== "full";
+}
+
+const trailAxis = new Float64Array(3);
+const trailParent = new Float64Array(4);
+
+/**
+ * Turns the hips back by `trail` about the upright and the spine, chest and upper chest forward by a third each about the
+ * same line, so the upper chest and all it carries face exactly as they did; turns about one line commute. trailShift
+ * then says how far to move the body so the upper chest also stands where it did.
+ */
+function trailHips(out: Pose, trail: number): void {
+  turnRoot(out, 0, 1, 0, -trail, 0);
+  for (let k = 0; k < 4; k++) trailParent[k] = out.rot[B_HIPS * 4 + k]!;
+  for (const b of TRAIL_BONES) {
+    // The upright, in the bone's parent's frame, which its own turn is given in.
+    quatUnrotate(trailParent, 0, 0, 1, 0, trailAxis, 0);
+    quatAxis(q, 0, trailAxis[0]!, trailAxis[1]!, trailAxis[2]!, trail / 3);
+    quatMul(out.rot, b * 4, q, 0, out.rot, b * 4);
+    quatMul(trailParent, 0, trailParent, 0, out.rot, b * 4);
+  }
+}
+
+/**
+ * Writes to `out` (x, z) how far a body posed with its hips trailing `trail` (Gait.trail) and solved into `solved` is to
+ * be moved for its upper chest to stand where it would with no trail: then its head and arms are drawn where they are hit.
+ */
+export function trailShift(solved: Solved, trail: number, out: Float64Array): void {
+  const p = solved.pos;
+  let x = 0, z = 0;
+  // Each joint's step from the one before turns back by what the trail turned it: the hips by all of it, then a third less.
+  for (let k = 0; k < 4; k++) {
+    const b = k === 0 ? B_HIPS : TRAIL_BONES[k - 1]!, from = k === 0 ? -1 : HUMAN.parent[b]!;
+    const dx = p[b * 3]! - (from < 0 ? 0 : p[from * 3]!), dz = p[b * 3 + 2]! - (from < 0 ? 0 : p[from * 3 + 2]!);
+    const angle = (trail * (k === 0 ? 3 : 4 - k)) / 3, c = detCos(angle), s = detSin(angle);
+    x += c * dx + s * dz;
+    z += c * dz - s * dx;
+  }
+  out[0] = x - p[B_UPPER_CHEST * 3]!;
+  out[1] = z - p[B_UPPER_CHEST * 3 + 2]!;
+}
+const TRAIL_BONES = [B_SPINE, B_CHEST, B_UPPER_CHEST] as const;
 
 const fistParent = new Float64Array(4);
 const fistReach = new Float64Array(4);

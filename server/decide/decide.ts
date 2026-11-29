@@ -1,8 +1,10 @@
 // The decider's place in the tick. Movement code puts a question (`put`: which point, which mover, how deep in trouble) and
 // goes on as it does today. This row, right after the creatures have stepped, answers the tick's questions in one fixed
-// order: movers a player is close to before those in the background, and among each the deepest in trouble first. It
-// stops at a cap for each cost and when the lane has no room. The background holds no share of its own, so it is what
-// gives way. A question that is cut keeps today's behaviour and is counted. Nothing waits and nothing outlives its tick.
+// order: movers a player is close to before those in the background, and among each the cheapest to answer and then the
+// deepest in trouble first. It stops at a cap for each cost, when its own time for the tick is spent, and when the lane
+// has no room. Points that share a cost share its cap: each that asks is first given its share, and what is left goes
+// deepest first. A point only watched is answered from what the points that act leave. The background holds no share of
+// its own, so it is what gives way. A question that is cut keeps today's behaviour and is counted. Nothing waits and nothing outlives its tick.
 //
 // Who decides a point is a setting (DecidePolicy): off (today's code, and `put` returns at once), watch (answered and
 // logged, never applied), rule (the hand weights of shared/decide/rules.ts) or model (trained weights from ./weights).
@@ -28,19 +30,26 @@ export const LEAVE = -1, SPARE = -2;
 /** What a question costs to answer: a yes or no from numbers already held, a few probes, or a full ring of them. */
 export const COST_YES = 0, COST_PROBE = 1, COST_RING = 2;
 /**
- * Questions of each cost answered in one tick, at most. Guesses, to be set by the bench (tools/bench/decide.ts). A full
- * ring of 12 headings measured 66 µs in a dense wood and 125 at its 99th percentile, so four keep a tick's worst near
- * half a millisecond.
+ * Questions of each cost answered in one tick, at most, from the bench (tools/bench/decide.ts, 500 movers, a quiet core):
+ * a yes or no costs under a microsecond of its own, a probe 27 µs at its 99th percentile, a ring 92 (143 as first asked,
+ * its caches cold). A tick's own work at these caps was 336 µs at most; a probe follows a ring, so eight never bind.
  */
-export const CAPS: readonly number[] = [64, 32, 4];
+export const CAPS: readonly number[] = [64, 8, 4];
+/** Milliseconds the row may spend in a tick, by the lane's clock: no answer is begun after them. A world with no clock never runs out. */
+export const BUDGET_MS = 0.35;
 /**
  * Questions one tick may hold for movers a player is close to, and for those in the background; more are cut and counted.
  * They are held apart, so however much the background asks it never takes the place of a mover a player is beside.
  */
 export const QUEUE = 512;
 export const QUEUE_BACK = 256;
+/** Of each queue, the share questions of points only watched may fill: the rest is kept for points that act. */
+export const WATCH_SHARE = 0.5;
 /** Rungs of trouble: calm, wary, stuck, a patient escape. */
 export const RUNGS = 4;
+/** Places in the order a question may take: by its cost, cheapest first, then by its rung, deepest first. */
+const KEYS = 3 * RUNGS;
+const keyOf = (cost: number, rung: number): number => cost * RUNGS + RUNGS - 1 - rung;
 /** Logged answers of one point that may wait for their outcome. */
 const WAITING = 1024;
 /** Answers kept for a page that looks. */
@@ -63,6 +72,8 @@ export interface Point {
   readonly tables: readonly { profile: Profile; table: Table; weight?: number }[];
   /** The table whose probabilities are the answer, where it is made of the others (shared/decide/combine.ts). */
   readonly final?: Table;
+  /** What its candidates are called, where they are the same ones in every answer; a page names them so. */
+  readonly names?: readonly string[];
   /** Whether mover `e` is still in the state that put the question. */
   still(e: number, rung: number): boolean;
   /**
@@ -86,8 +97,11 @@ export interface Point {
 
 export interface Counts {
   put: number;
-  /** Not answered: over the cap, the lane had no room, or the tick held too many questions. */
+  /** Not answered: over the cap, out of time, or the tick held too many questions. */
   cut: number;
+  /** Of those cut: over its cost's cap, and for want of time (the row's own, or the lane's). */
+  over: number;
+  late: number;
   /** Of those put and of those cut, the ones for movers in the background. */
   backPut: number;
   backCut: number;
@@ -106,7 +120,8 @@ export interface Counts {
 export interface DecideReport {
   points: { name: string; policy: string; counts: Counts }[];
   caps: readonly number[];
-  /** Questions cut because a tick held more than QUEUE or QUEUE_BACK, and the most one tick held of each. */
+  budget: number;
+  /** Questions cut because a tick held more than QUEUE or QUEUE_BACK, or watched ones past WATCH_SHARE; the most one tick held of each. */
   overflow: number;
   most: number;
   backMost: number;
@@ -161,7 +176,7 @@ export interface DecideCtx {
   say?: (line: string) => void;
 }
 
-const zero = (): Counts => ({ put: 0, cut: 0, backPut: 0, backCut: 0, stale: 0, none: 0, answered: 0, applied: 0, fell: 0, logged: 0, closed: 0 });
+const zero = (): Counts => ({ put: 0, cut: 0, over: 0, late: 0, backPut: 0, backCut: 0, stale: 0, none: 0, answered: 0, applied: 0, fell: 0, logged: 0, closed: 0 });
 const round = (v: number): number => Math.round(v * 1e4) / 1e4;
 const list = (a: ArrayLike<number>, n: number): number[] => Array.from({ length: n }, (_, i) => round(a[i]!));
 
@@ -173,13 +188,26 @@ class Asked {
   readonly ent: Int32Array;
   readonly gen: Int32Array;
   readonly rung: Uint8Array;
+  /** The order they are answered in, and which have been answered, cut as stale, or passed over for good. */
+  readonly order: Uint16Array;
+  readonly done: Uint8Array;
   readonly size: number;
+  /** Questions of points only watched held now, and the most of them a tick may hold. */
+  watched = 0;
+  /** By place in the order (a cost and a rung), the answers given there since the start: where its turn begins. */
+  readonly turns = new Float64Array(KEYS);
+  /** Questions answerAll put in order; those after it were put while the row ran. */
+  upto = 0;
+  readonly watchMost: number;
   constructor(size: number) {
     this.size = size;
+    this.watchMost = Math.floor(size * WATCH_SHARE);
     this.point = new Uint8Array(size);
     this.ent = new Int32Array(size);
     this.gen = new Int32Array(size);
     this.rung = new Uint8Array(size);
+    this.order = new Uint16Array(size);
+    this.done = new Uint8Array(size);
   }
 }
 
@@ -204,12 +232,17 @@ export class Decide {
   readonly abouts = new Map<string, Record<string, unknown>>();
   readonly refused: string[] = [];
   overflow = 0;
+  /** Questions of each cost answered in a tick, and the row's milliseconds a tick: CAPS and BUDGET_MS, which a bench may set. */
+  readonly caps: number[] = CAPS.slice();
+  budget = BUDGET_MS;
   /**
    * The lab's two hooks (tools/decide), never set in a game. `force` may name the candidate to act on in place of the one
    * chosen, leave it (LEAVE), or have nothing done at all so today's code stands for this one answer (SPARE). `tap` sees
    * every answer while its tables are still filled.
    */
   force: ((point: number, e: number, pick: number) => number) | null = null;
+  /** The lab's too: bodies left wholly to today's code, as if every point were off for them. */
+  spared: Set<number> | null = null;
   tap: ((point: number, e: number, tick: number, rung: number, pick: number) => void) | null = null;
   /** What a point knows of mover `e` now (its rung, the heading it holds), for a page or the debug bar; null where nothing does. */
   describe: ((e: number) => Record<string, unknown> | null) | null = null;
@@ -229,7 +262,15 @@ export class Decide {
   private readonly front = new Asked(QUEUE);
   private readonly back = new Asked(QUEUE_BACK);
   private readonly spent = new Int32Array(3);
+  /** By point: answers given it in the queue being answered, and whether it acts on a question there, of each cost. */
+  private readonly taken = new Uint16Array(256);
+  private readonly asks = new Uint8Array(256);
+  private readonly share = new Int32Array(3);
+  private readonly bucket = new Int32Array(KEYS + 1);
+  private readonly placed = new Int32Array(KEYS);
   private room = true;
+  /** The lane's room when the row began this tick: what it has spent is that less its room now. */
+  private began = 0;
   private readonly outcome = new Float32Array(8);
   private asking = 0;
   private readonly askRule: Ask = (p, t) => {
@@ -253,6 +294,13 @@ export class Decide {
     this.reload();
   }
 
+  /** The names of each point's candidates, for those that have them. */
+  names(): Record<string, readonly string[]> {
+    const out: Record<string, readonly string[]> = {};
+    for (const p of this.points) if (p.names) out[p.name] = p.names;
+    return out;
+  }
+
   /** Adds a point and returns the number `put` names it by. */
   add(point: Point): number {
     if (this.points.length >= this.policyOf.length) throw new Error("too many decision points");
@@ -270,6 +318,11 @@ export class Decide {
     return this.policyOf[point] !== OFF;
   }
 
+  /** Whether the lab has left `e` to today's code (`spared`). */
+  spares(e: number): boolean {
+    return this.spared !== null && this.spared.has(e);
+  }
+
   /** Whether `point`'s answers are acted on (the rule or a trained scorer decides it), not only watched. */
   acts(point: number): boolean {
     return this.policyOf[point]! >= RULE;
@@ -280,17 +333,22 @@ export class Decide {
    * is answered only with what the movers players are close to leave. Does nothing while the point is off.
    */
   put(point: number, e: number, rung: number, back = false): void {
-    if (this.policyOf[point] === OFF) return;
+    const policy = this.policyOf[point]!;
+    if (policy === OFF || this.spares(e)) return;
     const c = this.counts[point]!, q = back ? this.back : this.front;
     c.put++;
     if (back) c.backPut++;
-    if (q.n >= q.size) {
+    if (q.n >= q.size || (policy === WATCH && q.watched >= q.watchMost)) {
       this.overflow++;
       c.cut++;
       if (back) c.backCut++;
       return;
     }
+    if (policy === WATCH) q.watched++;
     const i = q.n++;
+    // In order and not yet answered, so a question an answer puts is in place whichever queue it lands in.
+    q.order[i] = i;
+    q.done[i] = 0;
     q.point[i] = point;
     q.ent[i] = e;
     q.gen[i] = this.ctx.world.ents.gen[e]!;
@@ -325,10 +383,18 @@ export class Decide {
     if (front.n > 0 || back.n > 0) {
       this.spent.fill(0);
       this.room = true;
+      this.began = this.ctx.lane.room();
       this.answerAll(front, tick, 0);
       this.answerAll(back, tick, 1);
+      // The questions answers put, in either queue, while they are put.
+      for (let more = true; more; ) more = this.later(front, tick, 0) || this.later(back, tick, 1);
+      // Points only watched have what all that act left, up close and then in the background.
+      if (front.watched > 0) this.pass(front, 0, front.n, tick, 0, 2);
+      if (back.watched > 0) this.pass(back, 0, back.n, tick, 1, 2);
+      this.settle(front, 0);
+      this.settle(back, 1);
     }
-    front.n = back.n = 0;
+    front.n = back.n = front.watched = back.watched = 0;
     // Nobody looks any more: what was kept for a page is let go.
     if (this.recent.length > 0 && tick >= this.lookUntil) this.recent.length = 0;
     for (let p = 0; p < this.points.length; p++) if (this.waiting[p]!.count > 0) this.close(p, tick);
@@ -338,7 +404,8 @@ export class Decide {
     const log = this.ctx.log;
     return {
       points: this.points.map((p, i) => ({ name: p.name, policy: POLICIES[this.policyOf[i]!]!, counts: { ...this.counts[i]! } })),
-      caps: CAPS,
+      caps: [...this.caps],
+      budget: this.budget,
       overflow: this.overflow,
       most: this.front.most,
       backMost: this.back.most,
@@ -381,31 +448,100 @@ export class Decide {
     if (this.ctx.log?.busy) void this.flush();
   }
 
-  /** Answers `q`'s questions, the deepest rung first. A question an answer puts is answered in this row too, if its rung is not deeper than the one being answered. */
+  /**
+   * Answers `q`'s questions of points that act, the cheapest cost and the deepest rung first and, within each, from a
+   * place that moves on by the answers given there, so the same movers are not always first. Each point that asks is
+   * given its share of its cost's cap before any is given more.
+   */
   private answerAll(q: Asked, tick: number, back: number): void {
-    const { world, lane } = this.ctx;
-    for (let rung = RUNGS - 1; rung >= 0; rung--) {
-      for (let i = 0; i < q.n; i++) {
-        if (q.rung[i] !== rung) continue;
-        const id = q.point[i]!, point = this.points[id]!, c = this.counts[id]!;
-        // Turned off since it was put: today's code has already gone on, and nothing is done to the mover.
-        if (this.policyOf[id] === OFF) {
-          c.stale++;
-          continue;
-        }
-        if (!this.room || this.spent[point.cost]! >= CAPS[point.cost]! || !(this.room = lane.may())) {
-          c.cut++;
-          c.backCut += back;
-          continue;
-        }
-        const e = q.ent[i]!;
-        if (world.ents.gen[e] !== q.gen[i] || (world.ents.flags[e]! & F_ALIVE) === 0 || !point.still(e, rung)) {
-          c.stale++;
-          continue;
-        }
-        this.spent[point.cost]!++;
-        this.one(id, point, c, e, tick, rung);
+    const n = q.n, points = this.points, policyOf = this.policyOf, order = q.order, bucket = this.bucket;
+    // The order: the cheapest cost first, so the row's time goes on the questions that need it last; then the deepest
+    // rung first, each rung's questions turned round by the answers given before.
+    bucket.fill(0);
+    for (let i = 0; i < n; i++) bucket[keyOf(points[q.point[i]!]!.cost, q.rung[i]!) + 1]!++;
+    for (let k = 1; k <= KEYS; k++) bucket[k]! += bucket[k - 1]!;
+    const placed = this.placed;
+    placed.fill(0);
+    for (let i = 0; i < n; i++) {
+      const k = keyOf(points[q.point[i]!]!.cost, q.rung[i]!), from = bucket[k]!, count = bucket[k + 1]! - from;
+      order[from + ((placed[k]!++ + q.turns[k]!) % count)] = i;
+    }
+    q.done.fill(0, 0, n);
+    // Each cost's share for each point that acts on a question here.
+    const asks = this.asks, share = this.share;
+    asks.fill(0, 0, points.length);
+    this.taken.fill(0, 0, points.length);
+    for (let i = 0; i < n; i++) {
+      const id = q.point[i]!;
+      if (policyOf[id]! >= RULE) asks[id] = 1;
+    }
+    share.fill(0);
+    for (let id = 0; id < points.length; id++) if (asks[id] !== 0) share[points[id]!.cost]!++;
+    for (let c = 0; c < 3; c++) share[c] = share[c]! > 0 ? Math.max(1, Math.floor((this.caps[c]! - this.spent[c]!) / share[c]!)) : 0;
+    this.pass(q, 0, n, tick, back, 0);
+    this.pass(q, 0, n, tick, back, 1);
+    q.upto = n;
+  }
+
+  /** Answers the questions put in `q` since it was last looked at; false where there were none. */
+  private later(q: Asked, tick: number, back: number): boolean {
+    if (q.upto >= q.n) return false;
+    const from = q.upto;
+    q.upto = q.n;
+    this.pass(q, from, q.upto, tick, back, 1);
+    return true;
+  }
+
+  /** Cuts what is left of `q`: over a cap where the row still had time, else late. */
+  private settle(q: Asked, back: number): void {
+    for (let i = 0; i < q.n; i++) {
+      if (q.done[i] !== 0) continue;
+      const id = q.point[i]!, c = this.counts[id]!, cost = this.points[id]!.cost;
+      // Turned off since it was put, and never reached: as stale as one that was.
+      if (this.policyOf[id] === OFF) {
+        c.stale++;
+        continue;
       }
+      c.cut++;
+      c.backCut += back;
+      if (this.room || this.spent[cost]! >= this.caps[cost]!) c.over++;
+      else c.late++;
+    }
+  }
+
+  /**
+   * One pass over the questions `order` holds from `from` to `to`: `kind` 0 answers points that act, each up to its share;
+   * 1 points that act, as far as the caps allow; 2 points only watched, with what is left.
+   */
+  private pass(q: Asked, from: number, to: number, tick: number, back: number, kind: number): void {
+    const { world, lane } = this.ctx, order = q.order, done = q.done, spent = this.spent;
+    for (let j = from; j < to && this.room; j++) {
+      const i = order[j]!;
+      if (done[i] !== 0) continue;
+      const id = q.point[i]!, policy = this.policyOf[id]!, point = this.points[id]!, c = this.counts[id]!, cost = point.cost;
+      // Turned off since it was put: today's code has already gone on, and nothing is done to the mover.
+      if (policy === OFF) {
+        done[i] = 1;
+        c.stale++;
+        continue;
+      }
+      if ((kind === 2) !== (policy === WATCH) || spent[cost]! >= this.caps[cost]! || (kind === 0 && this.taken[id]! >= this.share[cost]!)) continue;
+      const left = lane.room();
+      if (left <= 0 || this.began - left >= this.budget) {
+        if (left <= 0) lane.may();
+        this.room = false;
+        break;
+      }
+      done[i] = 1;
+      const e = q.ent[i]!, rung = q.rung[i]!;
+      if (world.ents.gen[e] !== q.gen[i] || (world.ents.flags[e]! & F_ALIVE) === 0 || !point.still(e, rung)) {
+        c.stale++;
+        continue;
+      }
+      spent[cost]!++;
+      this.taken[id]!++;
+      q.turns[keyOf(cost, rung)]!++;
+      this.one(id, point, c, e, tick, rung);
     }
   }
 

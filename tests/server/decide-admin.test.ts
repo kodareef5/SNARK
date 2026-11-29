@@ -87,6 +87,8 @@ test("the page's JSON says each point, the settings, the profiles and the part",
   expect(json.points!.filter((p) => p.name.startsWith("test.")).map((p) => [p.name, p.policy, Object.keys(p.counts).sort()])).toEqual([["test.ring", "off", names], ["test.snag", "off", names]]);
   // The real points are listed too, every one of them off.
   expect(json.points!.filter((p) => p.name.startsWith("nav.")).every((p) => p.policy === "off")).toBe(true);
+  // The actions are sent by name, so the page need not show a row's number.
+  expect(json.names!["nav.do"]).toEqual(["none", "wait", "sprint", "jump", "bite"]);
   const rules = h.host.rules, settings = { DecidePolicy: "", DecideSample: rules.num("DecideSample"), DecideLogMegabytes: rules.num("DecideLogMegabytes") };
   expect([json.caps, json.settings, json.recent, json.world, json.copied]).toEqual([[...CAPS], settings, [], 0, 0]);
   expect(json.profiles!.map((p) => p.name)).toEqual(PROFILES.map((p) => p.name));

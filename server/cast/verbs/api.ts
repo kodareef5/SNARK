@@ -6,11 +6,12 @@ import type { Queue } from "../../../shared/cast/queue.ts";
 import type { Character, Part, Story } from "../../../shared/cast/state.ts";
 import type { VerbSpec } from "../../../shared/cast/verbs.ts";
 import type { Rng } from "../../../shared/rng.ts";
-import type { Route, RouteSearch } from "../drive.ts";
+import type { Driver, Quarry, RouteSearch } from "../drive.ts";
 import type { Craft, Flight, FlyHow } from "../fly.ts";
 import type { Cast } from "../engine.ts";
 import type { Foe, Gunfire } from "../gunfire.ts";
-import type { CastBodies, IncidentKind, StagePlayer } from "../stage.ts";
+import type { CastBodies, Errand, IncidentKind, StagePlayer } from "../stage.ts";
+import type { Intent } from "../style.ts";
 import type { CastWorld } from "../world.ts";
 
 /** Paces, as the body systems take them (server/behavior.ts GOAL_), and metres a second a sleeping body is walked at. */
@@ -47,20 +48,14 @@ export interface Body {
   reacted: Map<string, number>;
   stareSince: Map<string, number>;
   served: boolean;
-  /** Its car, while it has one, and the route it drives with where on it it is; and where it was a moment ago, to
-   * know when it is stuck. */
+  /** Its car, while it has one, and its driving. */
   car: number;
-  route: Route | null;
-  next: number;
-  /** A route search still running, with the target it is for. */
+  drive: Driver;
+  /** A boat's route search still running, with the target it is for. */
   seek: { search: RouteSearch; x: number; z: number } | null;
-  /** The target of its last failed route search, and the tick it may search for it again. */
+  /** The target of a boat's last failed route search, and the tick it may search for it again. */
   noRoute: { x: number; z: number; until: number } | null;
   boarding: boolean;
-  lastX: number;
-  lastZ: number;
-  lastT: number;
-  backUntil: number;
   /** It rides in another's car, beside the driver. */
   passenger: boolean;
   /** What its car is: a car on the roads, a boat on the water, a helicopter in the air. */
@@ -111,6 +106,13 @@ export interface Body {
   pz: number;
   /** What a working verb (follow, carry, harvest, hunt and their like) keeps between turns; made anew as it begins. */
   work?: object | null;
+  /** It ran from trouble, and from whom if a survivor made it: it drives off in a hurry, or gets away from that one. */
+  fled: { by: string | null } | null;
+  /** The intent its driver's style is for. */
+  intent: Intent | null;
+  /** An admin's errand, and the survivor it chases or runs from as last seen. */
+  errand: Errand | null;
+  quarry: Quarry & { seen: boolean; t: number };
   /** An animal of a creature role: tame or wild in manner, and the role it belongs to. */
   beast?: { tame: boolean; owner: string | null };
   /** What its owner told it, over its own steps, till the tick `until`: follow the body `by`, stay, or go for `foe`. */

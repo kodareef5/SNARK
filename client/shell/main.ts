@@ -241,6 +241,8 @@ async function boot(): Promise<void> {
   void import("../core/render/splash-late.ts").then(() => renderer.late(), () => {});
   // A soul ball's show comes as a file of its own: until it lands a throw is the hands alone.
   void import("../core/soul-late.ts").catch(() => {});
+  // Feet that stay planted as a body turns come as a file of their own: until it lands a body turns as one piece.
+  void import("../core/render/planted-late.ts").catch(() => {});
   // What the screen's own edges take (a notch, a home bar), which the page's padding measures: the interface keeps clear of them.
   const edges = (): void => { const s = getComputedStyle(document.body); [s.paddingLeft, s.paddingTop, s.paddingRight, s.paddingBottom].forEach((side, i) => (app.insets[i] = parseFloat(side) || 0)); };
   edges();

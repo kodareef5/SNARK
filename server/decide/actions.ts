@@ -200,6 +200,7 @@ export class Actions {
     });
     this.point = {
       name: "nav.do", cost: COST_PROBE, horizon: 0, tables: [{ profile: DO, table: this.table }, { profile: SURE, table: this.sure }],
+      names: this.list.map((a) => a.name),
       still: (e) => held.rungOf(e) >= 2 && held.trying(e) >= 0,
       answer: (e, tick, rung, ask) => me.ask(e, tick, rung, ask),
       apply: (e, tick, _rung, pick) => me.take(e, tick, pick),
@@ -351,7 +352,8 @@ export class Actions {
       const wide = r + bodies.r[b]! + Math.hypot(bodies.ax[b]! - bodies.bx[b]!, bodies.az[b]! - bodies.bz[b]!) / 2;
       if (along > 0 && along <= r + far + wide && (side < 0 ? -side : side) < wide) {
         ahead.body = 1;
-        if (bodies.soft[b] !== 0) ahead.moving = 1;
+        // Moving is its own walk: blocking pushes softly out of a body the mover stands inside, even one that stands.
+        if ((ents.anim[bodies.id[b]!]! & 15) !== 0) ahead.moving = 1;
       }
     }
     return true;

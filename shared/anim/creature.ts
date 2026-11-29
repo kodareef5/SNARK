@@ -122,6 +122,8 @@ export class CreatureAnim {
   readonly biteBones: Uint8Array;
   /** Radians a second at which its turn plays at its own rate. */
   readonly spinAt: number;
+  /** Its planted legs' bones and those that carry them from its root: a turn clip leaves them to the planter. */
+  readonly plantBones: Uint8Array;
   /** Its flight's: taking off, hovering, flying, flying fast, gliding, diving, the barrel roll, limp in the air when knocked out, and dying in the air. */
   readonly takeOff: Clip | null;
   readonly hover: Clip | null;
@@ -245,6 +247,12 @@ export class CreatureAnim {
       boneToModel(rig.solved, socket.bone, socket.x, socket.y, socket.z, this.holdAt);
     } else this.holdAt = null;
     this.spinAt = this.turn ? QUARTER / (Math.max(1, this.turn.frames - 1) / TICK_RATE) : 1;
+    // The bones from its root down to the top of each planted leg, and all of each leg.
+    const under = new Uint8Array(rig.bones);
+    for (const l of rig.planted) under[l.root] = 1;
+    for (let b = 1; b < rig.bones; b++) if (rig.parent[b]! >= 0 && under[rig.parent[b]!]) under[b] = 1;
+    for (const l of rig.planted) for (let b = rig.parent[l.root]!; b >= 0; b = rig.parent[b]!) under[b] = 1;
+    this.plantBones = Uint8Array.from(Array.from(under).flatMap((u, b) => (u ? [b] : [])));
     this.takeOff = named("take_off");
     this.hover = loop(named("hover"));
     this.fly = loop(named("fly"));
@@ -550,12 +558,12 @@ export function creatureFootfalls(a: CreatureAnim, domain: number, speed: number
 
 /**
  * Moves a body's gait on to where it is drawn at `tick`, (x, z) facing `yaw` radians, `size` times as large as it was
- * made. A body seen for the first time starts at the phase the server poses it at. One with a clip to turn on the spot
- * does not step round with its walk.
+ * made. A body seen for the first time starts at the phase the server poses it at. One with a clip to turn on the spot,
+ * or with feet it plants, does not step round with its walk.
  */
 export function advanceCreature(a: CreatureAnim, g: Gait, st: AnimState, tick: number, x: number, z: number, yaw: number, size: number, distanceScale = 1): void {
   const before = g.tick;
-  const metres = g.track(x, z, yaw, tick, st.speed * (st.mode === MODE_FLYER ? FLY_SPEED_STEP : SPEED_STEP), a.turn ? 0 : a.rig.turn, size, distanceScale, !aloft(a, st));
+  const metres = g.track(x, z, yaw, tick, st.speed * (st.mode === MODE_FLYER ? FLY_SPEED_STEP : SPEED_STEP), a.turn || a.rig.planted.length > 0 ? 0 : a.rig.turn, size, distanceScale, !aloft(a, st));
   if (metres < 0) g.phase = tickPhase(tick + st.seed, g.speed, creatureStride(a, st, g.speed));
   else g.step(metres, creatureStride(a, st, g.speed));
   // Out of the air they are kept as it last flew, for a landing to come in from.
@@ -625,6 +633,9 @@ function onFoot(a: CreatureAnim, st: AnimState, t: number, out: Pose, gait: Gait
       const turns = Math.abs(gait!.turned) / QUARTER;
       const turn = gait!.turned >= 0 ? a.turn! : a.turnRight!;
       sampleClip(turn, (turn.frames - 1) * unsmooth(turns - Math.floor(turns)), rig.d);
+      // Its planted feet hold where they stand (client/core/render/planted.ts), so the clip turns only what does not carry them.
+      if (a.plantBones.length > 0) for (let k = 0; k < 3; k++) rig.d.root[k] = out.root[k]!;
+      for (const b of a.plantBones) for (let k = 0; k < 4; k++) rig.d.rot[b * 4 + k] = out.rot[b * 4 + k]!;
       blendPose(out, out, rig.d, share < 1 ? share : 1);
     }
   }
