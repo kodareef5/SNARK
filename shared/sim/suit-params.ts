@@ -31,6 +31,9 @@ export interface SuitTuning {
   readonly coastSink: number;
   readonly coastStall: number;
   readonly coastControl: number;
+  readonly coastPull: number;
+  readonly coastDive: number;
+  readonly coastPitch: number;
   readonly punchSpeed: number;
   readonly punchTapSpeed: number;
   readonly punchCharge: number;
@@ -72,8 +75,11 @@ export const SUIT_ROWS: readonly SuitRow[] = [
   { key: "coastFrom", name: "SuitCoastFrom", def: 1.1, min: 1, max: 3, doc: "Times the wearer's own sprint speed above which the suit coasts after thrust ends." },
   { key: "coastDrag", name: "SuitCoastDrag", def: 0.35, min: 0, max: 3, doc: "Share of its speed a coast loses each second." },
   { key: "coastSink", name: "SuitCoastSink", def: 3, min: 0, max: 20, doc: "Metres a second a coast sinks at boost speed." },
-  { key: "coastStall", name: "SuitCoastStall", def: 0.8, min: 0, max: 5, doc: "Metres a second of sink a coast adds for each metre a second it is slower than boost speed." },
-  { key: "coastControl", name: "SuitCoastControl", def: 20, min: 0, max: 60, doc: "How hard the stick bends a coast sideways or brakes it, in metres a second squared." },
+  { key: "coastStall", name: "SuitCoastStall", def: 0.8, min: 0, max: 5, doc: "Metres a second of sink a coast's trim adds for each metre a second it is slower than boost speed: with the drag, where it settles into its steady glide." },
+  { key: "coastControl", name: "SuitCoastControl", def: 20, min: 0, max: 60, doc: "How hard A and D bend a coast's way, in metres a second squared across it." },
+  { key: "coastPull", name: "SuitCoastPull", def: 55, min: 0, max: 85, doc: "Degrees S pulls a coast's path up at boost speed, trading speed for height; less as it slows, so a slow pull stalls." },
+  { key: "coastDive", name: "SuitCoastDive", def: 35, min: 0, max: 80, doc: "Degrees W tips a coast's path down, trading height for speed." },
+  { key: "coastPitch", name: "SuitCoastPitch", def: 120, min: 10, max: 720, doc: "Degrees a second a coast's path follows the stick and its trim." },
   { key: "punchSpeed", name: "SuitPunchSpeed", def: 18, min: 2, max: 40, doc: "Metres a second of a flying punch's lunge at full charge." },
   { key: "punchTapSpeed", name: "SuitPunchTapSpeed", def: 9, min: 2, max: 40, doc: "Metres a second of a flying punch's lunge on a tap." },
   { key: "punchCharge", name: "SuitPunchCharge", def: 0.5, min: 0.1, max: 2, doc: "Seconds of holding G in the air to charge a flying punch fully." },
@@ -115,6 +121,10 @@ export interface SuitStep {
   readonly coastSink: number;
   readonly coastStall: number;
   readonly coastControl: number;
+  /** Radians, and radians a second. */
+  readonly coastPull: number;
+  readonly coastDive: number;
+  readonly coastPitch: number;
   readonly punchSpeed: number;
   readonly punchTapSpeed: number;
   readonly punchDamage: number;
@@ -161,6 +171,9 @@ export function suitStep(t: SuitTuning): SuitStep {
     coastSink: t.coastSink,
     coastStall: t.coastStall,
     coastControl: t.coastControl,
+    coastPull: (t.coastPull * Math.PI) / 180,
+    coastDive: (t.coastDive * Math.PI) / 180,
+    coastPitch: (t.coastPitch * Math.PI) / 180,
     punchSpeed: t.punchSpeed,
     punchTapSpeed: t.punchTapSpeed,
     punchDamage: t.punchDamage,

@@ -244,7 +244,7 @@ export function simHash(reg: Registry, ticks = 3000, ground: { hf: Heightfield; 
       }
       stepBody(world, b, inp[0]!, inp[1]!, inp[2]!, inp[3]!, inp[4]!, p, TICK_DT);
       mix(b);
-      h1 = Math.imul(h1 ^ (b.jetThrust | (b.jetArmed << 3) | (b.jetCharge << 4) | (b.jetRecovery << 10)), 0x01000193);
+      h1 = Math.imul(h1 ^ (b.jetThrust | (b.jetArmed << 3) | (b.jetCharge << 4) | (b.jetRecovery << 10) | (b.jetCoast << 16)), 0x01000193);
       h2 = Math.imul(h2 + b.jetSpent, 0x85ebca6b) ^ (h2 >>> 13);
     }
   }

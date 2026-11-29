@@ -91,6 +91,17 @@ export class Controls {
     this.gliding = on;
     this.refresh();
   }
+  /**
+   * On foot in the air in a working cuirass, where the step keeps the body standing: C and X leave the stance alone, so
+   * one pressed in the air neither crouches it on landing nor swallows the next Space.
+   */
+  private suited = false;
+  suit(on: boolean): void {
+    if (on === this.suited) return;
+    if (on) this.stance = 0;
+    this.suited = on;
+    this.refresh();
+  }
   /** Direct control uses the same rotor physics with body-rate cyclic and held collective. */
   directFlight = false;
 
@@ -158,6 +169,8 @@ export class Controls {
     } else if (this.gliding && stance !== undefined) {
       // Neither stance is taken in the air under a glider, and C throws it open or folds it.
       if (down && !held.has(code) && code === "KeyC") this.glideUntil = this.tick + GLIDE_PULSE;
+    } else if (this.suited && stance !== undefined) {
+      // Taken as held and nothing more.
     } else if (stance !== undefined) {
       // The held set swallows key repeats, so holding the key toggles once.
       if (down && !held.has(code)) this.stance = this.stance === stance ? 0 : stance;

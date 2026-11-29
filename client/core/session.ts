@@ -420,6 +420,8 @@ const CUT_PAST = 10;
 /** Time constant of the fade that hides a correction, and the largest correction hidden, in metres. */
 const SMOOTH_MS = CORRECTION_FADE_MS;
 const SMOOTH_LIMIT = 3;
+/** A fast body's largest hidden correction is its travel over this many seconds, so a boost's few ticks are eased. */
+const SMOOTH_TRAVEL = 0.2;
 /** The largest correction hidden of a vehicle driven: at its speed a tick's disagreement is metres. */
 const VEHICLE_SMOOTH_LIMIT = 12;
 /** Chunks around the body whose nodes stay filled until the tier says how many (assets/tiers.ts `nodes`). Collision needs one, drawing wants more. */
@@ -492,12 +494,17 @@ export interface CombatEvent {
   mine?: boolean;
   /** The entity holding the weapon that fired a visible plasma round. */
   shooter?: number;
+  /** A soul ball's (EVENT_BALL): the handle of the body that threw it (0 for none), and the tame's. */
+  thrower?: number;
+  tame?: number;
+  /** A soul ball's: the tame came out ball sick. */
+  sick?: boolean;
   /** Who killed this body, or what this body killed. */
   name: string;
   /**
    * The killing item's content index (0 for bare hands), and the range in metres. For a blast, `far` is its reach, `item`
    * what blew (0 for none) and (vx, vy, vz) the unit way out of what it went off on. For a soul ball's (EVENT_BALL),
-   * (x, y, z) is the tame's feet, `far` its body's radius, `vy` its height, and `kill` whether it went in.
+   * (x, y, z) is the tame's feet, `item` its kind, `far` its body's radius, `vy` its height, and `kill` whether it went in.
    */
   item: number;
   far: number;
@@ -2470,13 +2477,17 @@ export class ClientSession {
       ev.surface = blast.surface;
       ev.made = blast.made;
     } else if (kind === EVENT_BALL) {
-      // A tame into a soul ball (`kill`: it left the world) or out of one: its feet, its body's radius and its height.
+      // A tame into a soul ball (`kill`: it left the world) or out of one: who threw it, the tame and its feet.
       ev.kill = r.bool();
+      ev.sick = r.bool();
+      ev.thrower = r.u32();
+      ev.tame = r.u32();
+      ev.item = r.u16();
       ev.x = r.f32();
       ev.y = r.f32();
       ev.z = r.f32();
-      ev.far = r.f32();
-      ev.vy = r.f32();
+      ev.far = this.registry.bodyRadius[ev.item] ?? 0;
+      ev.vy = this.registry.bodyHeight[ev.item] ?? 0;
     } else if (kind === EVENT_HIT) {
       ev.x = r.f32();
       ev.y = r.f32();
@@ -2983,7 +2994,7 @@ export class ClientSession {
     const dx = wasX - (this.ownPrev.x + (this.own.x - this.ownPrev.x) * alpha) + this.smoothX;
     const dy = wasY - (this.ownPrev.y + (this.own.y - this.ownPrev.y) * alpha) + this.smoothY;
     const dz = wasZ - (this.ownPrev.z + (this.own.z - this.ownPrev.z) * alpha) + this.smoothZ;
-    const limit = vehicle ? VEHICLE_SMOOTH_LIMIT : SMOOTH_LIMIT;
+    const limit = vehicle ? VEHICLE_SMOOTH_LIMIT : Math.max(SMOOTH_LIMIT, Math.hypot(this.own.vx, this.own.vy, this.own.vz) * SMOOTH_TRAVEL);
     const hidden = predicted && dx * dx + dy * dy + dz * dz < limit * limit;
     if (hidden) {
       this.smoothX = dx;

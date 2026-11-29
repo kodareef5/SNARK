@@ -383,6 +383,8 @@ export class Body {
   jetRecovery = 0;
   jetArmed = 0;
   jetCharge = 0;
+  /** 1 once a coast has begun, until it lands, thrusts to a hover, swims, opens a glider or is knocked from it. */
+  jetCoast = 0;
   /**
    * Flight state (planning/reference/flyers-plan.md): the ticks before stamina may come back, held full in the air and
    * counted down on the ground and in water after it lands, and the ticks before it may roll again. Each is 0 for a body
@@ -477,6 +479,7 @@ export class Body {
     this.jetRecovery = o.jetRecovery;
     this.jetArmed = o.jetArmed;
     this.jetCharge = o.jetCharge;
+    this.jetCoast = o.jetCoast;
     this.regenWait = o.regenWait;
     this.rollWait = o.rollWait;
     this.glideGear = o.glideGear;
@@ -553,7 +556,7 @@ export class Body {
       this.bloom === o.bloom &&
       this.kick === o.kick &&
       this.jetGear === o.jetGear && this.jetSpent === o.jetSpent && this.jetThrust === o.jetThrust &&
-      this.jetKeys === o.jetKeys && this.jetJumpTap === o.jetJumpTap && this.jetRecovery === o.jetRecovery && this.jetArmed === o.jetArmed && this.jetCharge === o.jetCharge &&
+      this.jetKeys === o.jetKeys && this.jetJumpTap === o.jetJumpTap && this.jetRecovery === o.jetRecovery && this.jetArmed === o.jetArmed && this.jetCharge === o.jetCharge && this.jetCoast === o.jetCoast &&
       this.regenWait === o.regenWait &&
       this.glideGear === o.glideGear && this.glide === o.glide && this.glideKeys === o.glideKeys &&
       this.creatureMode === o.creatureMode &&
@@ -609,8 +612,8 @@ const JET_KEY_MELEE = 4;
 export const JET_KEYS_HELD = BTN_JUMP | BTN_SPRINT | JET_KEY_MELEE;
 
 /** A body in the suit that is not stepped this tick (a passenger), or lost its cuirass: no thrust, and no key a press. */
-export function stillJet(b: { jetGear: number; jetThrust: number; jetKeys: number; jetJumpTap: number; jetArmed: number; jetCharge: number }): void {
-  b.jetThrust = b.jetJumpTap = b.jetArmed = b.jetCharge = 0;
+export function stillJet(b: { jetGear: number; jetThrust: number; jetKeys: number; jetJumpTap: number; jetArmed: number; jetCharge: number; jetCoast: number }): void {
+  b.jetThrust = b.jetJumpTap = b.jetArmed = b.jetCharge = b.jetCoast = 0;
   b.jetKeys = b.jetGear !== 0 ? JET_KEYS_HELD : 0;
 }
 function jetKeysOf(buttons: number): number {
@@ -679,6 +682,19 @@ function jetMode(b: Body, prior: number, buttons: number, pressed: number, ready
 /** The charge of the punch that left this tick, for its lunge. */
 let fistShare = 0;
 
+/** How far into a coast a body's level speed puts it, 0 to 1: from coastFrom times its own sprint, over a quarter of that sprint. */
+export function coastShare(b: Body, p: MoveParams): number {
+  const sp = p.suit ?? SUIT_STEP_DEFAULT;
+  const sprintTop = p.walkSpeed * (b.speedQ / 1000) * p.sprintMul * ((b.jetGear & JET_GREAVES) !== 0 ? JET_STRIDE : 1);
+  const over = (Math.sqrt(b.vx * b.vx + b.vz * b.vz) - sp.coastFrom * sprintTop) / (0.25 * sprintTop);
+  return over <= 0 ? 0 : over >= 1 ? 1 : over;
+}
+
+/** Whether a stepped body coasts, as others are shown it: a coast begun and no thrust over it. */
+export function suitCoasting(b: Body, _p?: MoveParams): boolean {
+  return b.jetCoast !== 0 && b.jetThrust === 0 && !b.grounded;
+}
+
 function clampAim(pitch: number): number {
   const aim = pitch * YAW_TO_RAD;
   return aim > JET_AIM_MOST ? JET_AIM_MOST : aim < -JET_AIM_MOST ? -JET_AIM_MOST : aim;
@@ -703,6 +719,45 @@ function coastLevel(vx: number, vz: number, wx: number, wz: number, sp: SuitStep
   coastOut.x = nx;
   coastOut.z = nz;
 }
+
+const glideOut = { x: 0, y: 0, z: 0 };
+/**
+ * A coast flown as a glide, by its path's angle. Its speed along the path is gained diving and spent climbing, as
+ * gravity gives it, less its drag. Its trim, the angle it eases to with the stick free, steepens as it slows, so it settles
+ * into a steady glide. W tips the path down, S pulls it up as far as its speed allows: fast, a pull climbs; slow, it
+ * stalls and the nose drops. A and D bend its way. The view does not turn it. `mx` and `mz` are the stick, a unit at most.
+ */
+function glideCoast(b: Body, mx: number, mz: number, sp: SuitStep, gravity: number, dt: number): void {
+  const h = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
+  const v = Math.sqrt(h * h + b.vy * b.vy);
+  let path = detAtan2(b.vy, h);
+  const sink = sp.coastSink + sp.coastStall * (sp.boostSpeed > v ? sp.boostSpeed - v : 0);
+  const trim = sink >= v ? -PI / 2 : -detAtan2(sink, Math.sqrt(v * v - sink * sink));
+  const authority = v >= sp.boostSpeed ? 1 : v / sp.boostSpeed;
+  let want = trim + (mz < 0 ? -mz * sp.coastPull * authority : -mz * sp.coastDive);
+  if (want < -PI / 2) want = -PI / 2;
+  else if (want > GLIDE_PATH_MOST) want = GLIDE_PATH_MOST;
+  const most = sp.coastPitch * dt;
+  path += want - path > most ? most : want - path < -most ? -most : want - path;
+  let speed = v + (-gravity * detSin(path) - sp.coastDrag * v) * dt;
+  if (speed < 0) speed = 0;
+  else if (speed > TERMINAL_SPEED) speed = TERMINAL_SPEED;
+  let ux = h > 1e-3 ? b.vx / h : 0, uz = h > 1e-3 ? b.vz / h : 0;
+  // Across its way, as a lateral push of coastControl at this speed.
+  const across = (mx * sp.coastControl * dt) / (h > 2 ? h : 2);
+  const tx = ux - uz * across, tz = uz + ux * across;
+  const t = Math.sqrt(tx * tx + tz * tz);
+  if (t > 1e-9) {
+    ux = tx / t;
+    uz = tz / t;
+  }
+  const level = speed * detCos(path);
+  glideOut.x = ux * level;
+  glideOut.z = uz * level;
+  glideOut.y = speed * detSin(path);
+}
+/** The steepest a coast's path climbs, in radians. */
+const GLIDE_PATH_MOST = 1.4;
 
 /**
  * `moveX` (strafe right) and `moveZ` (forward) are -127 to 127. `yaw` and `pitch` are in 1/65536 turns, and pitch 16384 is
@@ -965,7 +1020,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   const jetKeys = b.jetGear !== 0 ? jetKeysOf(buttons) : 0;
   const jetPressed = jetKeys & ~b.jetKeys;
   b.jetKeys = jetKeys;
-  if (b.mode !== MODE_WALK || b.seat || !(b.jetGear & JET_CUIRASS)) b.jetJumpTap = b.jetArmed = b.jetCharge = 0;
+  if (b.mode !== MODE_WALK || b.seat || !(b.jetGear & JET_CUIRASS)) b.jetJumpTap = b.jetArmed = b.jetCharge = b.jetCoast = 0;
   stepOut.tookOff = false;
   stepOut.setDown = false;
   stepOut.rolled = false;
@@ -1149,15 +1204,14 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
       stamina -= p.staminaJump;
     } else vy = 0;
   }
-  // Above the wearer's own sprint the suit coasts: it keeps its line, the stick bends or brakes it and its speed bleeds.
-  // Blended in over a quarter of that sprint, so an ordinary jump at any speed is the same as without the suit.
-  const coastable = jetEquipped && glide === 0 && !wasGrounded && b.reactTicks === 0 && (flags & (MF_OUT | MF_ROOTED)) === 0 && (b.jetThrust === 0 || b.jetThrust === JET_LIFT);
-  let coast = 0;
-  if (coastable) {
-    const sprintTop = p.walkSpeed * (b.speedQ / 1000) * p.sprintMul * ((b.jetGear & JET_GREAVES) !== 0 ? JET_STRIDE : 1);
-    const over = (Math.sqrt(b.vx * b.vx + b.vz * b.vz) - sp.coastFrom * sprintTop) / (0.25 * sprintTop);
-    coast = over <= 0 ? 0 : over >= 1 ? 1 : over;
-  }
+  // Let go above the wearer's own sprint, the suit coasts as a glide (glideCoast), so an ordinary jump at any speed is the
+  // same as without the suit. Climbing that fast keeps its level speed by coastLevel, blended in over a quarter of that sprint.
+  const coastable = jetEquipped && glide === 0 && !wasGrounded && b.reactTicks === 0 && (flags & (MF_OUT | MF_ROOTED)) === 0;
+  // Begun above that speed with no thrust, a coast lasts until something ends it, so it glides on as it slows.
+  if (!coastable || b.jetThrust === JET_HOVER) b.jetCoast = 0;
+  else if (b.jetThrust === 0 && coastShare(b, p) > 0) b.jetCoast = 1;
+  const gliding = b.jetCoast !== 0 && b.jetThrust === 0;
+  const coast = coastable && b.jetThrust === JET_LIFT ? coastShare(b, p) : 0;
   if (coast > 0) {
     coastLevel(b.vx, b.vz, s * mz - c * mx, c * mz + s * mx, sp, dt);
     vx += (coastOut.x - vx) * coast;
@@ -1216,16 +1270,14 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
       vy += (vy < -sink - GLIDE_HARD ? GLIDE_BRAKE : GLIDE_SETTLE) * dt;
       if (vy > -sink) vy = -sink;
     }
+  } else if (gliding) {
+    glideCoast(b, mx, mz, sp, p.gravity, dt);
+    vx = glideOut.x;
+    vy = glideOut.y;
+    vz = glideOut.z;
   } else if (!wasGrounded || jumped) {
-    const was = vy;
     vy -= p.gravity * dt;
     if (vy < -TERMINAL_SPEED) vy = -TERMINAL_SPEED;
-    if (coast > 0) {
-      // A coast sinks no faster than its limit, which grows as it slows: gravity above it, and caught toward it below.
-      const sink = sp.coastSink + sp.coastStall * Math.max(0, sp.boostSpeed - Math.sqrt(b.vx * b.vx + b.vz * b.vz));
-      const held = was > -sink ? (was - p.gravity * dt < -sink ? -sink : was - p.gravity * dt) : was + Math.min(p.gravity * dt, -sink - was);
-      vy += (held - vy) * coast;
-    }
   }
   /** On the ground for the whole tick, so it may step up and follow the ground down. */
   const walking = wasGrounded && !jumped;
@@ -1594,7 +1646,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     }
   }
   if (grounded) {
-    b.jetThrust = 0;
+    b.jetThrust = b.jetCoast = 0;
     glide = 0;
   }
   if (grounded && !wasGrounded) stepOut.landSpeed = fall;
@@ -1610,7 +1662,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     b.mode = MODE_SWIM;
     stance = STANCE_STAND;
     grounded = false;
-    b.jetThrust = 0;
+    b.jetThrust = b.jetCoast = 0;
     glide = 0;
     stepOut.landSpeed = 0;
   }

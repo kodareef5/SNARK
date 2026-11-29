@@ -96,6 +96,9 @@ export class Viewpoint {
   atEye = false;
   /** 0 to 1, eased by the app: how far the own view is under an open glider, which third person stands back from to hold its wings. */
   gliding = 0;
+  /** 0 to 1, eased by the app: how far a suit's boost has the view stood back, by its speed; and the metres that is at 1. */
+  boosting = 0;
+  boostBack = 0;
   private vehicleLook = false;
   private lastYaw = 0;
   private lastPitch = 0;
@@ -397,7 +400,7 @@ export class Viewpoint {
     const third = this.thirdPerson && !this.atEye;
     out.yaw = yaw;
     out.pitch = pitch;
-    out.back = third ? BACK + GLIDE_BACK * this.gliding : 0;
+    out.back = third ? BACK + GLIDE_BACK * this.gliding + this.boostBack * this.boosting : 0;
     out.side = third ? SIDE * (1 - this.gliding) : 0;
     out.rise = third ? RISE + GLIDE_RISE * this.gliding : 0;
     return out;

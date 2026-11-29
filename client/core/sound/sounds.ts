@@ -17,6 +17,7 @@ import type { AssetPort } from "../assets/port.ts";
 import type { RemoteSample } from "../session.ts";
 import { ActionSounds, type OwnState } from "./actions.ts";
 import { BodySounds, type Hear, type OwnBody } from "./bodies.ts";
+import { SUIT_AIR, SuitSounds, type SuitBody } from "./suit.ts";
 import { BuildSounds, type Lit } from "./build.ts";
 import { CreatureSounds } from "./creatures.ts";
 import { InlineDecoder, SoundLibrary, type SoundDecoder } from "./library.ts";
@@ -84,6 +85,8 @@ export interface SoundView {
   ownId: number;
   /** The predicted body, or null while there is no living one. */
   body: OwnBody | null;
+  /** The same body as the suit hears it (suit.ts), or null. */
+  suit?: SuitBody | null;
   own: OwnState;
   hour: number;
   /** The hour moved since the last frame by a setting or a turn of the sundial, not by the clock. */
@@ -160,6 +163,7 @@ export class Sounds {
   readonly resolver: Resolver;
   readonly creatures: CreatureSounds;
   readonly bodies = new BodySounds();
+  readonly suit = new SuitSounds();
   readonly actions: ActionSounds;
   readonly build: BuildSounds;
   readonly world = new WorldSounds();
@@ -329,6 +333,7 @@ export class Sounds {
       if (!this.early) this.pinVoice(view.own.female);
       if (view.own.alive) this.actions.ahead(view.own, this.ui, this.survivor, this.ahead);
       this.bodies.update(dt, remote, hf, ear.x, ear.y, ear.z, view.ownId, view.body, view.own.female, this.survivor, this.isSurvivor, this.hear);
+      this.suit.update(remote, ear.x, ear.y, ear.z, view.ownId, view.suit ?? null, view.supply?.tick ?? view.own.tick, this.survivor, this.isSurvivor, this.hear, (id, key, x, y, z, level, on, flat) => this.loop(id, flat && key === SUIT_AIR ? this.resolver.owner("core:world") : this.survivor, key, x, y, z, level, on, flat));
       this.actions.update(remote, ear.x, ear.y, ear.z, view.own, view.ownId, this.ui, this.survivor, this.isSurvivor, this.hear, (id, owner, key, level, on) => this.loop(id, owner, key, 0, 0, 0, level, on, true), this.airLoop);
       this.world.update(nowMs, hf, ear.x, ear.y, ear.z, view.hour, view.trees, (id, key, level, on) => this.loop(id, this.resolver.owner("core:world"), key, 0, 0, 0, level, on, true), (key) => this.hear(this.resolver.owner("core:world"), key, -1, 0, 0, 0, 0, 1, true), view.turned ?? false, view.body && view.body.glide !== 0 ? Math.hypot(view.body.vx, view.body.vy, view.body.vz) : 0);
     }

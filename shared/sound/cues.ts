@@ -115,6 +115,11 @@ cue("voice/{sex}/wake", SURVIVOR, "vocal", "ear", "fire", "MF_OUT is cleared");
 // The glider (planning/workstreams/glider.md), heard from the movement family's takes until it has its own.
 cue("glider/open", SURVIVOR, "hit", "body", "fire", "a glider is thrown open: the glide in a body's word begins, or in the own body", { falls: ["core:movement/parachute"] });
 cue("glider/fold", SURVIVOR, "hit", "body", "fire", "it folds: by its key, on landing, in water or with stamina spent", { falls: ["core:movement/parachute@1.7"] });
+// The flight suit (planning/workstreams/suit-flight.md), heard from the supply capsule's jets until it has its own takes.
+cue("suit/thrust", SURVIVOR, "vehicle", "body", "fire", "the suit climbs or hovers: the jet mode in a body's word, or in the own body", { loop: true, falls: ["core:supply/jet@1.25"] });
+cue("suit/boost", SURVIVOR, "vehicle", "body", "fire", "the suit boosts (JET_BOOST), louder than its hover", { loop: true, falls: ["core:supply/jet@0.8"] });
+cue("suit/burst", SURVIVOR, "hit", "body", "fire", "an up-burst or a flying punch's lunge leaves", { falls: ["core:supply/ignite", "core:supply/jet@1.6"] });
+cue("suit/charge", SURVIVOR, "item", "body", "fire", "a flying punch winds: the wind-up in a body's word, or Body.jetCharge; it rises as it charges", { loop: true, falls: ["core:supply/jet@1.9"] });
 // What an emote says as it begins (shared/anim/emotes.ts `sound`): the voice bank's lines, a man's or a woman's.
 for (const line of ["greet", "yes", "no", "laugh", "cheer"]) {
   cue(`voice/male/emote/${line}`, SURVIVOR, "vocal", "body", "fire", `a survivor's emote with sound "${line}" begins (its emote word changes)`, { falls: [`core:voices/${line}/american_man`] });
@@ -161,8 +166,8 @@ cue("burst/distant", "prop", "weapon", "world", "fire", "EVENT_BLAST of a rocket
 cue("fuse", "prop", "weapon", "body", "hook", "a live grenade lies in view", { loop: true, falls: ["core:weapon/fuse"] });
 cue("bounce", "prop", "hit", "body", "waits:polish", "a live grenade's velocity turns", { falls: ["core:weapon/bounce"] });
 cue("zap", "prop", "weapon", "world", "hook", "a shock dart's buff on a body", { falls: ["core:weapon/zap"] });
-cue("ball/keep", "prop", "item", "world", "fire", "EVENT_BALL with its bit set: a tame goes into a soul ball", { falls: ["core:tech/shimmer"] });
-cue("ball/loose", "prop", "item", "world", "fire", "EVENT_BALL with its bit clear: a tame comes out of a soul ball", { falls: ["core:tech/pulse"] });
+cue("ball/keep", "prop", "item", "world", "fire", "a soul ball pops open on a tame it keeps, and snaps shut (client/core/soul-show.ts)", { falls: ["core:tech/shimmer"] });
+cue("ball/loose", "prop", "item", "world", "fire", "a soul ball pops open to loose a tame, and snaps shut (client/core/soul-show.ts)", { falls: ["core:tech/pulse"] });
 // A supply drop (planning/workstreams/supply.md). Nothing is sent for these: each client hears a drop from the list it
 // is told (S_SUPPLY) and the pose its ticks give (client/core/sound/supply.ts). The supply family's six takes are its
 // own; the rest are the tech family's, the banging family's and the weather's.
@@ -259,6 +264,7 @@ cue("shore", "world", "bed", "ear", "fire", "the ear near the edge of the sea", 
 cue("wind/light", "world", "bed", "ear", "fire", "the ear well above the ground", { loop: true, falls: ["core:world/wind/light"] });
 cue("wind/strong", "world", "bed", "ear", "fire", "the ear high above the ground", { loop: true, falls: ["core:world/wind/strong"] });
 cue("glider/air", "world", "bed", "ear", "fire", "the own body is under an open glider, louder the faster it flies", { loop: true, falls: ["core:movement/fall"] });
+cue("suit/air", "world", "bed", "ear", "fire", "the own body flies or coasts in the suit, louder the faster it goes", { loop: true, falls: ["core:movement/fall"] });
 cue("stinger/dawn", "world", "bed", "ear", "fire", "the clock passes sunrise", { falls: ["core:world/stinger/dawn"] });
 cue("stinger/dusk", "world", "bed", "ear", "fire", "the clock passes sunset", { falls: ["core:world/stinger/dusk"] });
 cue("rain/light", "world", "bed", "ear", "waits:weather", "rain", { loop: true, falls: ["core:world/rain/light"] });

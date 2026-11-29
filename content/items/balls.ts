@@ -1,5 +1,6 @@
 import type { Def } from "../../shared/content/defs.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
+import { BALL_RELEASE, BALL_TICKS } from "../../shared/sim/balls.ts";
 import { GAME_HOUR_TICKS } from "../../shared/sim/lazy.ts";
 import { crafting } from "../craft.ts";
 
@@ -10,6 +11,8 @@ import { crafting } from "../craft.ts";
 
 /** Real days as the game hours a spoil time is written in. */
 const days = (n: number): number => (n * 86400 * TICK_RATE) / GAME_HOUR_TICKS;
+/** A click's act, the same for both balls: thrown, opened and caught again (shared/sim/balls.ts), once a press. */
+const act = { interval: BALL_TICKS / TICK_RATE, strike: BALL_RELEASE / TICK_RATE, once: true } as const;
 
 /** The vault out and burning: one station (D515), alike but for the colour and the burning kind's holding a charge. */
 function vaultPair(): Def[] {
@@ -26,16 +29,16 @@ function vaultPair(): Def[] {
 export const BALLS: readonly Def[] = [
   // The ball. "Weight 0.5", "stack size 1"; 10 crystal, 15 fiber, 5 hide, 2 metal ingot, 4 oil and 8 polymer in 5 s,
   // crafting xp 45.4 (our 181.6, D465's four times); level 51, 20 engram points. ARK makes it at a Tek Replicator, an
-  // obelisk or a supply crate; ours is made at the fabricator, the last station built. A click is a throw's swing, and
-  // does no harm: its `uses` is the one a thrown thing has, and never spent.
-  { type: "item", class: "ball", id: "core:soul_ball", stack: 1, weight: 0.5, label: "soul ball", color: 9, ball: { full: "core:soul_ball_full" }, weapon: { kind: "thrown", uses: 1, mesh: "core:soul_ball", hold: "tool", wet: true } },
+  // obelisk or a supply crate; ours is made at the fabricator, the last station built. A click is a throw's swing of 1.6 s,
+  // and does no harm: its `uses` is the one a thrown thing has, and never spent.
+  { type: "item", class: "ball", id: "core:soul_ball", stack: 1, weight: 0.5, label: "soul ball", color: 9, ball: { full: "core:soul_ball_full" }, weapon: { kind: "thrown", uses: 1, mesh: "core:soul_ball", hold: "tool", wet: true, ...act } },
   ...crafting("core:soul_ball", { needs: [{ item: "core:crystal", count: 10 }, { item: "core:fiber", count: 15 }, { item: "core:hide", count: 5 }, { item: "core:ingot", count: 2 }, { item: "core:oil", count: 4 }, { item: "core:polymer", count: 8 }], seconds: 5, xp: 181.6, at: "core:fabricator" }),
   { type: "engram", id: "core:engram-soul_ball", label: "Soul ball", level: 51, cost: 20, item: "core:soul_ball" },
   // The same ball with a tame in it: never made, an empty one becomes it. Its spoil clock is its charge: "Inventory, tamed
   // creature, or Preserving Bin: 30 days"; "when charge hits zero ... the creature inside dies". It becomes an empty ball
   // again then, where ARK's dead pod must first be recharged. It does not leave its server until creatures can
   // (planning/architecture/transfers.md).
-  { type: "item", class: "ball", id: "core:soul_ball_full", stack: 1, weight: 0.5, label: "soul ball, full", color: 13, ball: { empty: "core:soul_ball" }, charge: true, spoilHours: days(30), spoilsInto: "core:soul_ball", travels: false, weapon: { kind: "thrown", uses: 1, mesh: "core:soul_ball_full", hold: "tool", wet: true } },
+  { type: "item", class: "ball", id: "core:soul_ball_full", stack: 1, weight: 0.5, label: "soul ball, full", color: 13, ball: { empty: "core:soul_ball" }, charge: true, spoilHours: days(30), spoilsInto: "core:soul_ball", travels: false, weapon: { kind: "thrown", uses: 1, mesh: "core:soul_ball_full", hold: "tool", wet: true, ...act } },
 
   // The vault. Level 88, 60 engram points; 25 crystal, 60 polymer, 240 metal ingot and 45 silica pearls in 5 s, crafting
   // xp 292 (our 1,168); the item weighs 4. ARK's needs a fabricator and a refining forge to make: ours is made at the

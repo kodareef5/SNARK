@@ -8,7 +8,7 @@ import { AnimState } from "../../../shared/anim/pose.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { BURST_LOOKS } from "../../../shared/content/kinds/weapons.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
-import { EVENT_BALL, EVENT_BLAST, EVENT_DEATH, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_ROCKET, EVENT_SHOT, SHOT_HEARD } from "../../../shared/net/protocol.ts";
+import { EVENT_BLAST, EVENT_DEATH, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_ROCKET, EVENT_SHOT, SHOT_HEARD } from "../../../shared/net/protocol.ts";
 import { shotDir } from "../../../shared/sim/aim.ts";
 import { FLIGHT_TICKS, launchSpeed } from "../../../shared/sim/projectiles.ts";
 import { GEAR_COUNT, GEAR_HELD } from "../../../shared/sim/entities.ts";
@@ -203,6 +203,13 @@ export class ActionSounds {
     if (own) hear(o, K.shell, -1, x, y - 1.4, z, 0, 0.5, flat, 0.5);
   }
 
+  /** A soul ball's pop at (x, y, z) at `gain`, kept or loosed, which the next update plays. */
+  ball(keep: boolean, x: number, y: number, z: number, gain: number): void {
+    this.balls.push({ keep, x, y, z, gain });
+  }
+
+  private readonly balls: { keep: boolean; x: number; y: number; z: number; gain: number }[] = [];
+
   /** Copies what the session queued this frame, before others take it. */
   absorb(events: readonly CombatEvent[], fired: readonly LocalShot[], tamed: number): void {
     for (const e of events) this.events.push({ ...e });
@@ -317,11 +324,12 @@ export class ActionSounds {
           hear(survivor, d <= BLAST_NEAR ? K.near : K.blastFar, -1, e.x, e.y, e.z, 0, 1, false, late);
           if (look === GRENADE && d <= DEBRIS_NEAR) hear(survivor, K.debris, -1, e.x, e.y, e.z, 0, 0.5, false, late + DEBRIS_AFTER);
         }
-      } else if (e.kind === EVENT_BALL) {
-        hear(survivor, e.kill ? K.ballKeep : K.ballLoose, -1, e.x, e.y + e.vy / 2, e.z, 0, 1, false);
       }
     }
     this.events.length = 0;
+    // ---- A soul ball popping open and snapping shut, as its show draws it (client/core/soul-show.ts).
+    for (const b of this.balls) hear(survivor, b.keep ? K.ballKeep : K.ballLoose, -1, b.x, b.y, b.z, 0, b.gain, false);
+    this.balls.length = 0;
     // ---- Rounds with a motor, each where its flight has it now. One not asked for fades out by itself.
     const rockets = this.rockets;
     let kept = 0;
