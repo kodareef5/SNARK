@@ -45,6 +45,7 @@ export function riddenOf(reg: Registry, kind: number, saddled: boolean): Ridden 
  */
 export function vehiclePrompt(reg: Registry, r: RemoteSample, hit: number, ox: number, oy: number, oz: number, water: number, swimming: boolean, pvpTeam = 0): string {
   const car = reg.vehicle[r.kind[hit]!]!;
+  if (car.seats.length === 0) return "";
   const frame = { ...remoteVehiclePose(r, hit, pose), x: r.x[hit]!, y: r.y[hit]!, z: r.z[hit]!, yaw: r.yaw[hit]! };
   if (car.movement === "boat") {
     // The server also asks that a body out of the water stand on something; a jump beside a boat is not refused here.

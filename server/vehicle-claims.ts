@@ -12,7 +12,7 @@ interface ClaimContext {
   rules: Rules;
   tribes: Tribes;
   driverOf(car: EntityRecord): EntityRecord | undefined;
-  reownTrailer(tractor: number, team: number, owner: number): void;
+  reownTrailer(tractor: number, owner: number): void;
   notice(pid: number, text: string): void;
 }
 
@@ -33,7 +33,8 @@ export class VehicleClaims {
   settle(car: EntityRecord): void {
     if (this.teamOf(car) === car.team) return;
     car.team = 0;
-    car.claim = null;
+    if (car.claim && this.hot(car)) car.claim.driven = 0;
+    else car.claim = null;
     const { world, records } = this.ctx, e = records.entOf.get(car.pid);
     if (e !== undefined) world.ents.setTeam(e, 0);
     records.dirty.add(car.pid);
@@ -58,9 +59,10 @@ export class VehicleClaims {
   transfer(car: EntityRecord, team: number, was = car.team, driven = 0): void {
     let taken = car.claim?.taken ?? 0, from = car.claim?.from ?? 0;
     if (was !== team) {
-      if (was === 0 || !this.hot(car)) from = was;
+      if (!this.hot(car)) from = was;
       if (from === team) from = 0;
-      taken = from === 0 ? 0 : Math.max(1, this.ctx.world.tick);
+      if (from === 0) taken = 0;
+      else if (was !== 0) taken = Math.max(1, this.ctx.world.tick);
     }
     car.team = team;
     car.claim = driven || taken ? { taken, from, driven } : null;
@@ -81,11 +83,14 @@ export class VehicleClaims {
     if (was !== actor.team) {
       if (was !== 0) tribes.writeLog(was, `${actor.name} took ${name} for their tribe.`);
       const minutes = rules.num("StolenVehicleHotMinutes");
-      const heat = car.claim?.taken && minutes > 0 ? ` It is hot for ${minutes} ${minutes === 1 ? "minute" : "minutes"}.` : "";
+      let heat = "";
+      if (car.claim?.taken && minutes > 0) {
+        heat = was === 0 ? " It is still hot." : ` It is hot for ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`;
+      }
       notice(actor.pid, "Vehicle taken. It is your tribe's now." + heat);
     }
     if (victim && victim.keyHash !== null) notice(victim.pid, `${actor.name} pulled you from the driver's seat of ${name}.`);
-    this.ctx.reownTrailer(car.pid, actor.team, actor.pid);
+    this.ctx.reownTrailer(car.pid, actor.pid);
   }
 }
 

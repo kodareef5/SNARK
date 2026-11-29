@@ -3,7 +3,7 @@ import { NO_CLIPS, Pose } from "../../shared/anim/clip.ts";
 import { B_FOOT_L, B_FOOT_R, B_HAND_L, B_HAND_R, B_HEAD, B_LOWER_ARM_L, B_LOWER_ARM_R, B_LOWER_LEG_L, B_LOWER_LEG_R, B_TOE_L, B_TOE_R, B_UPPER_LEG_L, B_UPPER_LEG_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_CHEST, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { createOccupantSeat, OccupantBody, occupantSeat, seatBody } from "../../shared/anim/occupant.ts";
 import { AnimState, HumanAnim, humanPose } from "../../shared/anim/pose.ts";
-import { JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, JACKED_OUT, packSeatMove } from "../../shared/anim/reactions.ts";
+import { JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, JACKED_OUT, packJackSettle, packSeatMove } from "../../shared/anim/reactions.ts";
 import { doorHandle, doorStand, jackStyle, seatRecoil, seatMovePlace } from "../../shared/anim/seat-move.ts";
 import { boneToModel, Solved, solve } from "../../shared/anim/skeleton.ts";
 import { atDoor, DOOR_SLOT, seatIndexOf, type Seat } from "../../shared/sim/seats.ts";
@@ -68,6 +68,23 @@ test("the pull's joints meet at each change of move on either side", () => {
     expect(largestStep(joints(seat, free, 256), joints(seat, again, 256))).toBeLessThan(.06);
     expect(largestStep(joints(seat, free, 260), joints(seat, 0, 261))).toBeLessThan(.06);
     expect(seatMovePlace(compact, seat, out, 289)[0]! * side).toBeGreaterThanOrEqual(compact.spec.halfWidth + .5);
+  }
+});
+
+test("an interrupted haul starts at its drawn pose and slides straight to the seat", () => {
+  const start = 247, ordinary = packSeatMove(JACK_HAUL, start, 22), seat = driverOn(1);
+  for (const age of [0, 4, 9, 16, 20, 21]) {
+    const now = start + age, recovery = packJackSettle(now, age);
+    const began = joints(seat, ordinary, now), seated = joints(seat, 0, now + 5);
+    expect(joints(seat, recovery, now)).toEqual(began);
+    const hip = (a: Float64Array, b: Float64Array) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+    let remaining = hip(began, seated);
+    for (const dt of [1, 2.5, 4, 5]) {
+      const points = joints(seat, recovery, now + dt), distance = hip(points, seated);
+      expect(distance).toBeLessThanOrEqual(remaining + .00001);
+      remaining = distance;
+    }
+    expect(joints(seat, recovery, now + 5)).toEqual(seated);
   }
 });
 

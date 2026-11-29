@@ -122,6 +122,7 @@ export class History {
   private entOf: Int32Array;
   rows = 0;
   private capacity: number;
+  private readonly appearedAt = new Map<number, number>();
   private readonly tickOf = new Uint32Array(HISTORY_TICKS);
   // Each column holds HISTORY_TICKS values per row, row-major, so one entity's past is contiguous.
   private x: Float32Array;
@@ -212,6 +213,13 @@ export class History {
     if (this.ents.react[e] !== 0) this.reacts.set(e, new Uint32Array(HISTORY_TICKS).fill(this.ents.react[e]!));
   }
 
+  /** A released body can sleep before the rewind window ends, taking its ordinary history row with it. */
+  appeared(e: number, tick: number): void {
+    this.appearedAt.set(this.ents.handleOf(e), tick);
+    const row = this.rowOf[e]!;
+    if (row >= 0 && this.has(tick)) this.write(row * HISTORY_TICKS + (tick & MASK), e);
+  }
+
   /** Call when a body's cues (EntityStore.cue) change. */
   cued(e: number): void {
     if (this.rowOf[e]! >= 0 && !this.cues.has(e)) this.cues.set(e, new Uint32Array(HISTORY_TICKS));
@@ -298,6 +306,10 @@ export class History {
     const flags = this.ents.flags;
     const slot = tick & MASK;
     this.tickOf[slot] = tick;
+    if (this.appearedAt.size) for (const [handle, born] of this.appearedAt) {
+      if (born > tick - HISTORY_TICKS) break;
+      this.appearedAt.delete(handle);
+    }
     this.travel[slot] = this.currentDistance();
     this.travelled.fill(0, 0, this.rows);
     this.currentTravel = 0;
@@ -391,7 +403,7 @@ export class History {
 
   /** False if the tick is no longer remembered, or if slot `e` held a different entity then or holds none now. */
   at(tick: number, e: number, out: Past): boolean {
-    if (!this.has(tick)) return false;
+    if (!this.has(tick) || (this.appearedAt.size && tick < (this.appearedAt.get(this.ents.handleOf(e)) ?? 0))) return false;
     const ents = this.ents;
     const r = this.rowOf[e]!;
     if (r < 0) {

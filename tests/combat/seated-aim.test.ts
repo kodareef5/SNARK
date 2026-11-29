@@ -140,6 +140,30 @@ test("client posed origins and rays share the same sampled carrier and reject a 
   } finally { h.host.shutdown(); }
 });
 
+test("a raptor can bite a survivor at the door while the cabin protects its driver", () => {
+  const h = new Harness({}, 1, 30, { clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(2)) });
+  try {
+    const s = h.join("bitten"); h.run(500);
+    const c = h.client(s)!, { ents } = h.world, car = h.host.spawnVehicle("core:compact", 60, 60, 0, 0);
+    const biter = h.host.spawnCreature("core:raptor", 64, 60, 1), eye = new Float64Array(3), jaw = new Float64Array(3);
+    const harms: number[] = [];
+    h.host.combat.onHarm.on(rec => harms.push(rec.pid));
+    for (const slot of [1, DOOR_SLOT]) {
+      ents.setPosition(c.ent, 61.5, 0, 60);
+      ents.setSeat(c.ent, car, slot);
+      ents.react[c.ent] = slot === DOOR_SLOT ? packSeatMove(JACK_WIND, h.world.tick, 30, 1) : 0;
+      h.world.history.record(h.world.tick);
+      h.host.combat.eye(c.ent, eye, h.world.tick, false);
+      h.host.combat.eye(biter, jaw, h.world.tick, false);
+      const height = jaw[1]! - ents.y[biter]!;
+      ents.setPosition(biter, eye[0]! + 1.2, eye[1]! - height, eye[2]!);
+      ents.yaw[biter] = 49152; ents.pitch[biter] = 0;
+      h.host.combat.bite(biter);
+      expect(harms.includes(c.pid)).toBe(slot === DOOR_SLOT);
+    }
+  } finally { h.host.shutdown(); }
+});
+
 test("a rewound rifle shot hits the thief's head at the door", () => {
   const h = new Harness({}, 1, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(2)) });
   try {

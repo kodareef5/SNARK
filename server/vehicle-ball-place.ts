@@ -4,37 +4,35 @@ import { LOOSE_REACH } from "../shared/sim/balls.ts";
 import { boatRestY } from "../shared/sim/boat.ts";
 import { FIELD_BAR_IN, FIELD_BAR_OUT } from "../shared/sim/field-flags.ts";
 import { vehicleRotation, type VehicleFrame } from "../shared/sim/vehicle-frame.ts";
-import { hullParts } from "../shared/sim/vehicle-hull.ts";
+import { familyOf } from "../shared/sim/families.ts";
+import type { Solid } from "../shared/world/convex.ts";
 import { stanceEye } from "../shared/sim/character.ts";
-import { isBoatVehicle, isJetVehicle, isWheelVehicle, type WheelVehicleDefinition, type VehicleDefinition } from "../shared/sim/vehicle.ts";
+import { isBoatVehicle, isJetVehicle, isWheelVehicle, type VehicleDefinition } from "../shared/sim/vehicle.ts";
 import { groundUnder } from "../shared/world/collide.ts";
 import { jetRestY } from "../shared/world/jet.ts";
 import { castWorld, HIT_NONE, rayHit } from "../shared/world/ray.ts";
-import { StaticVehicleSolids, type SolidFrame } from "../shared/world/vehicle-solid.ts";
-import { carShapes, vehicleSolidRadius } from "../shared/world/vehicle-shapes.ts";
+import type { SolidFrame } from "../shared/world/vehicle-solid.ts";
+import { vehicleSolidRadius } from "../shared/world/vehicle-shapes.ts";
 import { bodyAlong, seaHere } from "../shared/world/water.ts";
 import { shellsFor } from "./place.ts";
-import { vehiclePlaceProblem, vehiclePlaceVisible } from "./vehicle-service.ts";
+import { vehiclePlaceProblem, vehiclePlaceVisible, wheelBlocked } from "./vehicle-service.ts";
 import type { ServerWorld } from "./world.ts";
 
 interface Place { x: number; y: number; z: number }
 
 export type VehicleRestFrame = VehicleFrame & SolidFrame;
 
-const parking = new WeakMap<ServerWorld, StaticVehicleSolids>();
-
-function wheelBlocked(world: ServerWorld, def: WheelVehicleDefinition, frame: VehicleRestFrame): boolean {
-  let solids = parking.get(world);
-  if (!solids) { solids = new StaticVehicleSolids(world); parking.set(world, solids); }
-  return !!solids.blocked(frame, frame, carShapes(def.spec), undefined, false, 0);
-}
-
 export function vehicleRestFrame(world: ServerWorld, def: VehicleDefinition, x: number, y: number, z: number, yaw: number, fitGround = true): VehicleRestFrame {
   const upright = { x, y, z, yaw, pitch: 0, roll: 0, qx: 0, qy: Math.sin(yaw / 2), qz: 0, qw: Math.cos(yaw / 2) };
   if (!fitGround || !isWheelVehicle(def)) return upright;
   // Fit the ground under the authored axles. The chassis origin can be off-centre between them.
   const sn = Math.sin(yaw), cs = Math.cos(yaw);
-  const height = (side: number, along: number) => world.hf.heightAt(x + cs * side + sn * along, z - sn * side + cs * along);
+  const support = { hf: world.hf, structs: world.structs }, deck = y - world.hf.heightAt(x, z) > .2;
+  const height = (side: number, along: number) => {
+    const px = x + cs * side + sn * along, pz = z - sn * side + cs * along;
+    if (deck && castWorld(support, px, y + .5, pz, 0, -1, 0, 1) !== HIT_NONE && rayHit.ny >= def.spec.minGroundNormal) return y + .5 - rayHit.t;
+    return world.hf.heightAt(px, pz);
+  };
   const spec = def.spec, axles = spec.axles ?? [{ z: spec.wheelbase / 2, track: spec.track }, { z: -spec.wheelbase / 2, track: spec.track }];
   const tyres = axles.map(a => ({ ...a, left: height(-a.track / 2, a.z), right: height(a.track / 2, a.z) }));
   const front = tyres[0]!, rear = tyres.at(-1)!;
@@ -80,28 +78,59 @@ export function vehicleBallAim(world: ServerWorld, def: VehicleDefinition, ox: n
   return Number.isFinite(y) ? { x, y, z } : null;
 }
 
-// The line to the middle can clear a shell while a bumper or rotor lies on its far side.
-function hullAcrossShell(world: ServerWorld, thrower: number, eyeY: number, def: VehicleDefinition, frame: VehicleRestFrame): boolean {
-  const { x, y, z } = frame;
-  const fields = shellsFor(world, thrower, x, y, z, vehicleSolidRadius(def));
-  if (!fields) return false;
-  const parts = hullParts(0, 0, 0, 0, def), ents = world.ents;
-  const rotation = new Float64Array(4), center = new Float64Array(3);
-  vehicleRotation(frame, rotation);
+/** The nearest point of a convex solid lies on a face, an edge or a corner. */
+function sphereMeets(solid: Solid, x: number, y: number, z: number, radius: number): boolean {
+  const { at, face, corners } = solid, end = 3 * corners, planes: number[] = [];
+  let gap = -Infinity, px = x, py = y, pz = z;
+  for (let i = 0; i < 3 * solid.faces; i += 3) {
+    const nx = face[i]!, ny = face[i + 1]!, nz = face[i + 2]!;
+    let lo = Infinity, hi = -Infinity;
+    for (let j = 0; j < end; j += 3) {
+      const d = nx * at[j]! + ny * at[j + 1]! + nz * at[j + 2]!;
+      lo = Math.min(lo, d); hi = Math.max(hi, d);
+    }
+    const h = nx * x + ny * y + nz * z, offset = h < lo ? h - lo : Math.max(0, h - hi);
+    if (Math.abs(offset) >= radius) return false;
+    if (Math.abs(offset) > gap) {
+      gap = Math.abs(offset);
+      px = x - nx * offset; py = y - ny * offset; pz = z - nz * offset;
+    }
+    planes.push(lo, hi);
+  }
+  if (gap === 0) return true;
+  let onFace = true;
+  for (let i = 0; i < solid.faces; i++) {
+    const d = px * face[3 * i]! + py * face[3 * i + 1]! + pz * face[3 * i + 2]!;
+    if (d < planes[i * 2]! - 1e-8 || d > planes[i * 2 + 1]! + 1e-8) { onFace = false; break; }
+  }
+  if (onFace) return true;
+  // The chords include every edge and stay inside the solid.
+  for (let i = 0; i < end; i += 3) for (let j = i + 3; j < end; j += 3) {
+    const dx = at[j]! - at[i]!, dy = at[j + 1]! - at[i + 1]!, dz = at[j + 2]! - at[i + 2]!;
+    const vx = x - at[i]!, vy = y - at[i + 1]!, vz = z - at[i + 2]!;
+    const t = Math.max(0, Math.min(1, (vx * dx + vy * dy + vz * dz) / (dx * dx + dy * dy + dz * dz || 1)));
+    if (Math.hypot(vx - t * dx, vy - t * dy, vz - t * dz) < radius) return true;
+  }
+  return false;
+}
+
+function hullAcrossShell(world: ServerWorld, thrower: number, source: Place & { team: number }, def: VehicleDefinition, frame: VehicleRestFrame): boolean {
+  const reach = vehicleSolidRadius(def), { x, y, z } = frame;
+  const fields = thrower >= 0 ? shellsFor(world, thrower, x, y, z, reach) : world.shells?.gather(x, y, z, reach, world.tick, source.team);
+  if (!fields?.n) return false;
+  const family = familyOf(def)!, mounts = family.mounts(def, frame), center = new Float64Array(3);
   for (let i = 0; i < fields.n; i++) {
     const cx = fields.x[i]!, cy = fields.y[i]!, cz = fields.z[i]!, radius = fields.r[i]!;
-    const outside = Math.hypot(ents.x[thrower]! - cx, eyeY - cy, ents.z[thrower]! - cz) >= radius;
+    const outside = Math.hypot(source.x - cx, source.y - cy, source.z - cz) >= radius;
     if (!(fields.flags[i]! & (outside ? FIELD_BAR_IN : FIELD_BAR_OUT))) continue;
-    quatUnrotate(rotation, 0, cx - x, cy - y, cz - z, center, 0);
-    const sx = center[0]!, sy = center[1]!, sz = center[2]!;
-    for (const part of parts) {
-      const horizontal = Math.hypot(part.x - sx, part.z - sz);
+    for (const part of family.parts(def)) {
+      const p = part.joint === undefined ? frame : mounts![part.joint]!;
+      quatUnrotate([p.qx, p.qy, p.qz, p.qw], 0, cx - p.x, cy - p.y, cz - p.z, center, 0);
+      const sx = center[0]!, sy = center[1]!, sz = center[2]!, { at, corners } = part.solid;
       if (outside) {
-        const vertical = Math.max(part.y - sy, sy - part.y - part.height, 0);
-        if (Math.hypot(Math.max(0, horizontal - part.radius), vertical) < radius) return true;
-      } else {
-        const vertical = Math.max(Math.abs(part.y - sy), Math.abs(part.y + part.height - sy));
-        if (Math.hypot(horizontal + part.radius, vertical) > radius) return true;
+        if (sphereMeets(part.solid, sx, sy, sz, radius)) return true;
+      } else for (let k = 0; k < corners * 3; k += 3) {
+        if (Math.hypot(at[k]! - sx, at[k + 1]! - sy, at[k + 2]! - sz) > radius) return true;
       }
     }
   }
@@ -111,10 +140,12 @@ function hullAcrossShell(world: ServerWorld, thrower: number, eyeY: number, def:
 // A throw can miss an edge by a little without moving the hull past what the survivor aimed at.
 const OFFSETS = [[0, 0], [.6, 0], [.6, -.6], [.6, .6]] as const;
 
-export function vehicleBallPlace(world: ServerWorld, thrower: number, def: VehicleDefinition, x: number, y: number, z: number, yaw: number): VehicleRestFrame | null {
+export function vehicleBallPlace(world: ServerWorld, thrower: number, def: VehicleDefinition, x: number, y: number, z: number, yaw: number, orphanTeam?: number): VehicleRestFrame | null {
   const { ents } = world, move = world.reg.move[ents.kind[thrower]!];
-  if (!move || ![x, y, z, yaw].every(Number.isFinite)) return null;
-  const ox = ents.x[thrower]!, oy = ents.y[thrower]! + stanceEye(move, ents.stance[thrower]!), oz = ents.z[thrower]!;
+  if ((!move && orphanTeam === undefined) || ![x, y, z, yaw].every(Number.isFinite)) return null;
+  const ox = move ? ents.x[thrower]! : x, oz = move ? ents.z[thrower]! : z;
+  const oy = move ? ents.y[thrower]! + stanceEye(move, ents.stance[thrower]!) : y + def.spec.height / 2;
+  const source = { x: ox, y: oy, z: oz, team: orphanTeam ?? ents.team[thrower]! };
   const dx = x - ox, dz = z - oz, flat = Math.hypot(dx, dz);
   const fx = flat > .001 ? dx / flat : Math.sin(yaw), fz = flat > .001 ? dz / flat : Math.cos(yaw);
   for (const [nearer, side] of OFFSETS) {
@@ -129,8 +160,8 @@ export function vehicleBallPlace(world: ServerWorld, thrower: number, def: Vehic
     if (Math.hypot(px - ox, vertical, pz - oz) > LOOSE_REACH + def.spec.halfLength + .001) continue;
     if (!Number.isFinite(py) || (nearer && Math.abs(py - y) > .5)) continue;
     const frame = vehicleRestFrame(world, def, px, py, pz, yaw);
-    if (!vehiclePlaceVisible(world, thrower, px, frame.y + def.spec.height * .5, pz) || hullAcrossShell(world, thrower, oy, def, frame)) continue;
-    if (isWheelVehicle(def) && frame.pitch === 0 && frame.roll === 0 && wheelBlocked(world, def, frame)) continue;
+    if (!vehiclePlaceVisible(world, thrower, px, frame.y + def.spec.height * .5, pz, move ? undefined : source)) continue;
+    if (hullAcrossShell(world, thrower, source, def, frame)) continue;
     if (vehiclePlaceProblem(world, px, py, pz, yaw, def, -1, true, frame) === RESULT_OK) return frame;
   }
   return null;

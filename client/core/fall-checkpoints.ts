@@ -1,11 +1,14 @@
-import { newerCorpseMotion, type CorpseMotion } from "../../shared/net/corpse.ts";
+import { decodeCorpseCheckpoint, newerCorpseMotion, type CorpseMotion } from "../../shared/net/corpse.ts";
 import { MAX_VIEW, VIEW_RING } from "../../shared/net/view.ts";
 
 /** Eight deliveries cover a delayed draw even when a body gets a correction every tick. */
 const EARLIER = 8;
 
+export interface FallOrigin { tick: number; x: number; y: number; z: number }
+
 export class FallCheckpoints extends Map<number, CorpseMotion> {
   private readonly earlier = new Map<number, CorpseMotion[]>();
+  private readonly origins = new WeakMap<CorpseMotion, FallOrigin>();
 
   constructor() { super(); }
 
@@ -41,6 +44,20 @@ export class FallCheckpoints extends Map<number, CorpseMotion> {
       if (kept) for (let i = kept.length - 1; i >= 0; i--) if (kept[i]!.tick <= tick) return kept[i];
     }
     return latest;
+  }
+
+  /** A skipped door snapshot can put the first hips position between two drawn rows. */
+  departure(id: number, after: number, by: number): FallOrigin | undefined {
+    const first = this.earlier.get(id)?.find(m => m.tick > after) ?? this.get(id);
+    if (!first || first.tick <= after || first.tick > by) return;
+    let origin = this.origins.get(first);
+    if (!origin) {
+      const pose = decodeCorpseCheckpoint(first.data);
+      if (!pose) return;
+      origin = { tick: first.tick, x: pose.x, y: pose.y, z: pose.z };
+      this.origins.set(first, origin);
+    }
+    return origin;
   }
 }
 

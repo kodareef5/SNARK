@@ -10,7 +10,7 @@ import { blendPose, type Pose } from "../../../shared/anim/clip.ts";
 import { B_FINGERS_L, B_FINGERS_R, B_FINGERTIPS_L, B_FINGERTIPS_R, B_HAND_L, B_HAND_R, B_LOWER_ARM_L, B_LOWER_ARM_R, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_LEG_L, HUMAN } from "../../../shared/anim/human.ts";
 import { WIND_TICKS, actElapsed, castShare, castTick, holdsBall, smooth, swingShare, type AnimState } from "../../../shared/anim/pose.ts";
 import { BALL_CARRY_MOVE, BALL_CAST_MOVE, CARRY_MOVE, SAMPLE, S_AT, S_BEND, S_CURL, S_EYE, S_JOIN, S_LEFT, S_POLE, S_RIGHT, S_ROLL, gripRotation, poseArm, sampleMove, strikeMove, type EyeFrame } from "../../../shared/anim/strikes.ts";
-import { JACK_HAUL, reactAge, reactFrames, seatMoveOf } from "../../../shared/anim/reactions.ts";
+import { JACK_HAUL, jackSettleFrom, jackSettleShare, reactAge, reactFrames, seatMoveOf } from "../../../shared/anim/reactions.ts";
 import { seatEyeKeys } from "../../../shared/anim/seat-eye.ts";
 import { seatMovePhase } from "../../../shared/anim/seat-move.ts";
 import { quatRotate, quatUnrotate } from "../../../shared/math/quat.ts";
@@ -36,7 +36,8 @@ export function ownSeatArms(pose: Pose, word: number, tick: number, side: number
   const move = seatEyeKeys(word, tick, openTicks, seatSample);
   if (!move) return false;
   const age = reactAge(word, tick), frames = reactFrames(word), haul = seatMoveOf(word) === JACK_HAUL;
-  const share = haul ? smooth((frames - 1 - age) / 4) : frames ? smooth(age / 3) : 1;
+  const from = jackSettleFrom(word);
+  const share = from >= 0 ? smooth((21 - from) / 4) * (1 - jackSettleShare(word, tick)) : haul ? smooth((frames - 1 - age) / 4) : frames ? smooth(age / 3) : 1;
   if (share <= 0) return false;
   const aperture = Math.tan(cam.fovY / 2) / Math.tan(35 * Math.PI / 180);
   const width = Math.min(1, aperture * cam.aspect / (16 / 9)), height = Math.min(1, aperture);

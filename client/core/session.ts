@@ -3,7 +3,7 @@ export { PREDICTED_REACH } from "./map-first.ts";
 import { Blockers, survivorKind } from "../../shared/sim/blockers.ts";
 import "./fields-load.ts";
 import type { SessionFields } from "./fields-load.ts";
-import { CUE_DEAD, CUE_HELD, CUE_OUT, EMOTE_BITS, OWN_STRIDE_BITS, fallFrameChanged, predictedStride, type AnimState } from "../../shared/anim/pose.ts";
+import { CUE_DEAD, CUE_DOWN, CUE_HELD, CUE_OUT, EMOTE_BITS, OWN_STRIDE_BITS, fallFrameChanged, predictedStride, type AnimState } from "../../shared/anim/pose.ts";
 import { JACK_FREE, JACK_HAUL, JACK_WIND, JACKED_OUT, reactFrames, reactStart, seatMoveOf } from "../../shared/anim/reactions.ts";
 import { atDoor, IMPALE_SLOT, seatIndexOf } from "../../shared/sim/seats.ts";
 // One client's connection, with no DOM, clock or socket. The shell or a test supplies a Connection and calls update().
@@ -27,7 +27,7 @@ import { AirCamera } from "./air-camera.ts";
 import { airFeedView, type AirFeedView } from "./air-feed.ts";
 import { VehiclePrediction } from "./vehicle-prediction.ts";
 import { CORRECTION_FADE_MS, VehicleCorrection } from "./vehicle-correction.ts";
-import { FallCheckpoints } from "./fall-checkpoints.ts";
+import { FallCheckpoints, type FallOrigin } from "./fall-checkpoints.ts";
 import { hear, type Speech } from "./speech.ts";
 import { readCorpseMotion } from "../../shared/net/corpse.ts";
 import { CMD_CORPSE, IMPACT_MELEE, S_CORPSE } from "../../shared/net/protocol.ts";
@@ -162,7 +162,7 @@ import { readSupply, type SupplyList } from "../../shared/sim/supply.ts";
 import type { MotionSource } from "./render/motion.ts";
 import { TOKEN_BYTES } from "../../shared/voice/packet.ts";
 import { CH_RELIABLE, CH_UNRELIABLE, type Connection } from "../../shared/net/transport.ts";
-import { EntityView, MAX_VIEW, POS_UNITS, VIEW_RING, ViewRing, dequantX, dequantY, readViewDelta, type MakePerson } from "../../shared/net/view.ts";
+import { EntityView, MAX_VIEW, POS_UNITS, VIEW_RING, ViewRing, dequantX, dequantY, readViewDelta, viewIndex, type MakePerson } from "../../shared/net/view.ts";
 import { BTN_AIR_REMOTE, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, stanceEye, stepBody, stepOut, stillJet, type MoveParams } from "../../shared/sim/character.ts";
 import { REACT_RULES } from "../../shared/sim/react.ts";
 import { B_CHEST, ZONE_NONE } from "../../shared/anim/human.ts";
@@ -1439,6 +1439,7 @@ export class ClientSession {
       const cut = this.cuts.size > 0 ? this.cuts.get(id) : undefined;
       const across = cut !== undefined && both && a!.tick < cut && b.tick >= cut;
       let earlier = switched || k < .5;
+      let launch: FallOrigin | undefined;
       if (both && a!.react[i] !== b.react[j]) {
         const old = a!.react[i]!, next = b.react[j]!, move = seatMoveOf(old);
         if (move || seatMoveOf(next)) {
@@ -1446,6 +1447,10 @@ export class ClientSession {
           if (next) change -= (b.tick - reactStart(next)) & 255;
           else if (move === JACK_HAUL || move === JACKED_OUT || move === JACK_FREE) {
             change = a!.tick - ((a!.tick - reactStart(old)) & 255) + reactFrames(old);
+            if (move === JACKED_OUT && (b.cue[j]! & CUE_DOWN) && b.tick > a!.tick + 1) {
+              launch = this.corpseMotions.departure(makeHandle(id, b.gen[j]!), a!.tick, b.tick);
+              if (launch) change = launch.tick;
+            }
           }
           earlier = at < Math.min(b.tick, Math.max(a!.tick, change));
         }
@@ -1483,6 +1488,12 @@ export class ClientSession {
         out.y[n] = dequantY(attachment.qy[attachmentRow]!);
         out.z[n] = dequantX(attachment.qz[attachmentRow]!);
         out.yaw[n] = (attachment.yaw[attachmentRow]! * TAU) / 1024;
+        if (launch && attachment === b && b.tick > launch.tick) {
+          const back = (b.tick - at) / (b.tick - launch.tick);
+          out.x[n]! += (launch.x - out.x[n]!) * back;
+          out.y[n]! += (launch.y - out.y[n]!) * back;
+          out.z[n]! += (launch.z - out.z[n]!) * back;
+        }
       }
       out.anim[n] = attachment.anim[attachmentRow]!;
       out.cue[n] = attachment.cue[attachmentRow]!;
@@ -2835,12 +2846,15 @@ export class ClientSession {
     const drawn = this.drawn.alloc(tick);
     const dying = this.dying;
     dying.length = 0;
-    if (!readViewDelta(r, base, next, this.drawn.find(this.latestSnapshot), drawn, dying, this.tap && this.tally, this.makePerson) || r.overflow) {
+    const valid = readViewDelta(r, base, next, this.drawn.find(this.latestSnapshot), drawn, dying, this.tap && this.tally, this.makePerson);
+    const hasLaunch = valid && r.remainingBits >= 8, launch = hasLaunch ? readCorpseMotion(r) : null;
+    if (!valid || r.overflow || (hasLaunch && !launch) || r.remainingBits >= 8) {
       next.tick = drawn.tick = 0;
       this.stats.undecodable++;
       this.needFull = true;
       return;
     }
+    if (launch) this.corpseMotions.set(launch.id, launch);
     // A death is told again until a snapshot that told it is acknowledged, so the first telling is the one kept.
     for (const id of dying) if (!this.died.has(id)) this.died.set(id, tick);
     for (const [id, at] of this.died) if (tick - at > DIED_KEPT) this.died.delete(id);
@@ -2860,12 +2874,11 @@ export class ClientSession {
     this.heldDriverReact = 0;
     if (driving >= 0) {
       const id = handleIndex(this.ownHandle);
-      for (let i = 0; i < drawn.count && drawn.id[i]! <= id; i++) {
-        if (drawn.id[i] === id && makeHandle(id, drawn.gen[i]!) === this.ownHandle) {
-          this.riderReact = drawn.react[i]!;
-          if (changedDrive && this.registry.vehicle[sb.kind] && drawn.seat[i] === driving + 1) {
-            this.wheelTaken = tick; this.wheelRider = i;
-          }
+      const i = viewIndex(drawn, id);
+      if (i >= 0 && makeHandle(id, drawn.gen[i]!) === this.ownHandle) {
+        this.riderReact = drawn.react[i]!;
+        if (changedDrive && this.registry.vehicle[sb.kind] && drawn.seat[i] === driving + 1) {
+          this.wheelTaken = tick; this.wheelRider = i;
         }
       }
     } else if (seatMoveOf(sb.react) === JACK_WIND && atDoor(sb.seatSlot)) {
@@ -2877,8 +2890,8 @@ export class ClientSession {
         }
       }
     }
-    this.treeDriver = 0;
-    for (let i = 0; i < next.count; i++) if (next.id[i] === driving) { this.treeDriver = makeHandle(driving, next.gen[i]!); break; }
+    const drivenRow = driving >= 0 ? viewIndex(next, driving) : -1;
+    this.treeDriver = drivenRow >= 0 ? makeHandle(driving, next.gen[drivenRow]!) : 0;
     this.stats.snapshots++;
     this.prediction.snapshot(tick, margin, gapMs, tick - this.previousSnapshot);
     // The inputs sent again are ones the server has, so this says only which snapshot came.

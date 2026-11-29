@@ -68,6 +68,20 @@ export const seatMoveOf = (word: number): number => reactClass(word) === REACT_S
 export const seatOffsetX = (word: number): number => (word << 6 >> 26) / 16;
 export const seatOffsetZ = (word: number): number => (word >> ALONG_SHIFT) / 16;
 
+export const JACK_SETTLE_TICKS = 6;
+/** A short haul keeps the interrupted frame plus one in the unused across offset. */
+export function packJackSettle(start: number, haulAge: number): number {
+  return packSeatMove(JACK_HAUL, start, JACK_SETTLE_TICKS, (1 + clamp(Math.round(haulAge), 0, 21)) / 16);
+}
+
+export function jackSettleFrom(word: number): number {
+  if (seatMoveOf(word) !== JACK_HAUL || reactFrames(word) !== JACK_SETTLE_TICKS) return -1;
+  const age = seatOffsetX(word) * 16 - 1;
+  return age >= 0 && age <= 21 ? age : -1;
+}
+
+export const jackSettleShare = (word: number, tick: number): number => smooth(reactAge(word, tick) / (JACK_SETTLE_TICKS - 1));
+
 // The driver has no approach offset. Its seventeen recoil positions leave room for the full pull clock.
 const RECOILS = 17, WIND_SEGMENT = 126;
 

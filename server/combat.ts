@@ -893,7 +893,10 @@ export class Combat {
               if (t < -reach || t > maxT + reach || off2 > reach * reach) continue;
             }
           } else was.seatFrom(ents, i);
-          if (this.biting && was.seat && reg.vehicle[was.hostKind]?.shotPanels) continue;
+          if (this.biting && was.seat) {
+            const cabin = reg.vehicle[was.hostKind];
+            if (cabin?.shotPanels && was.seatSlot >= 1 && was.seatSlot <= cabin.seats.length) continue;
+          }
           if (self >= 0 && was.seat === self + 1 && was.seatSlot !== 0 && was.seatGen === ents.gen[self]) continue;
           // Even after a rewind or a wide swing the true intersection cannot precede this bound.
           const first = t - radius;

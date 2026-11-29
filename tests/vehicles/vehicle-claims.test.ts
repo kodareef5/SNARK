@@ -255,7 +255,7 @@ test("a street claim lapses after the last drive, unless a member holds the whee
   } finally { h.host.shutdown(); }
 });
 
-test("the old driver decides whether taking a street car starts a hot claim", () => {
+test("a street claim lapses while the original theft stays hot until recovery", () => {
   const h = yard();
   try {
     const ada = joinPlayer(h, "Ada"), bea = joinPlayer(h, "Bea"), { e, rec } = park(h);
@@ -266,14 +266,49 @@ test("the old driver decides whether taking a street car starts a hot claim", ()
     drive(h, bea.client, e);
     expect(rec.claim!.from).toBe(ada.rec.team);
     expect(h.host.claims.hot(rec)).toBe(true);
+    const taken = rec.claim!.taken;
     clearDoor(h, ada.client, 52);
     leaveCar(h, bea.client);
     expect(h.host.claims.teamOf(rec)).toBe(0);
     expect(h.host.claims.hot(rec)).toBe(true);
     drive(h, bea.client, e);
     expect(rec.team).toBe(bea.rec.team);
+    expect(rec.claim!.from).toBe(ada.rec.team);
+    expect(rec.claim!.taken).toBe(taken);
+    expect(h.host.claims.hot(rec)).toBe(true);
+    leaveCar(h, bea.client);
+    drive(h, ada.client, e);
     expect(rec.claim!.from).toBe(0);
     expect(h.host.claims.hot(rec)).toBe(false);
+  } finally { h.host.shutdown(); }
+});
+
+test("a robbed solo owner can recover the car after joining a tribe", () => {
+  const h = yard();
+  try {
+    const ada = joinPlayer(h, "Ada"), bea = joinPlayer(h, "Bea"), cyd = joinPlayer(h, "Cyd");
+    const { rec, e } = park(h, ada.rec.team);
+    drive(h, bea.client, e);
+    expect(rec.claim!.from).toBe(ada.rec.team);
+    expect(h.host.tribes.create(cyd.rec, "Larks")).toBe("");
+    expect(h.host.tribes.invite(cyd.rec, ada.rec, true)).toBe("");
+    h.host.records.dirty.delete(rec.pid);
+    expect(h.host.tribes.accept(ada.rec)).toBe("");
+    expect(rec.claim!.from).toBe(cyd.rec.team);
+    expect(h.host.records.dirty.has(rec.pid)).toBe(true);
+    drive(h, ada.client, e);
+    expect(rec.team).toBe(cyd.rec.team);
+    expect(h.host.claims.hot(rec)).toBe(false);
+  } finally { h.host.shutdown(); }
+});
+
+test("a seatless trailer has no boarding prompt", () => {
+  const h = yard();
+  try {
+    const sample = new RemoteSample();
+    sample.count = 1;
+    sample.kind[0] = h.reg.index.get("core:air_trailer")!;
+    expect(vehiclePrompt(h.reg, sample, 0, 1, 0, 0, -Infinity, false)).toBe("");
   } finally { h.host.shutdown(); }
 });
 
@@ -312,10 +347,18 @@ test("a freight trailer and its rack follow coupling and a change of tractor dri
     ents.setPosition(trailer, 64, 0, 64);
     const free = h.host.spawnVehicle("core:air_trailer", at.x, at.z, 0, 0, { y: at.y });
     const unowned = h.host.records.byPid.get(ents.pid[free]!)!;
+    const freeRack = { ...rack, id: 2, pid: unowned.pid, team: 0 };
+    h.host.airSupport.racks.set(freeRack.id, freeRack);
+    expect(h.host.tribes.create(ada.rec, "Larks")).toBe("");
+    expect(h.host.tribes.invite(ada.rec, cyd.rec, true)).toBe("");
+    expect(h.host.tribes.accept(cyd.rec)).toBe("");
+    expect(h.host.tribes.leave(cyd.rec)).toBe("");
+    expect(cyd.client.drive).toBe(semi.e);
+    expect(semi.rec.team).not.toBe(cyd.rec.team);
     ents.vz[semi.e] = -.2;
     h.host.hitches.latch();
     expect(h.host.hitches.trailerOf(semi.e)).toBe(free);
-    expect(unowned.team).toBe(cyd.rec.team);
+    expect([unowned.team, ents.team[free], freeRack.team]).toEqual(Array(3).fill(semi.rec.team));
     expect(h.host.claims.hot(unowned)).toBe(false);
   } finally { h.host.shutdown(); }
 });

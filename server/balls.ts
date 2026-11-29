@@ -118,6 +118,7 @@ export interface BallsContext {
   release(rec: EntityRecord, e: number): void;
   /** What a body's stats and load make of it is worked out again (the host's refreshBody). */
   refresh(rec: EntityRecord): void;
+  log(text: string): void;
   notice(pid: number, text: string): void;
   /** Tells every survivor of `team` who is here. */
   tell(team: number, text: string): void;
@@ -351,6 +352,7 @@ export class Balls {
     }
     this.ctx.attach(rec, e);
     if (frame) this.ctx.park(e, frame);
+    world.history.appeared(e, tick);
     // The ball is empty again, and stands for nothing.
     inv.setRef(slot, 0);
     items.turn(me, slot, empty);
@@ -480,24 +482,38 @@ export class Balls {
       if (rec.stored === 0 || named.has(rec.pid)) continue;
       const vehicle = reg.vehicle[rec.kind];
       const live = records.entOf.get(rec.pid);
-      if (vehicle && (!this.ctx.urban.canRegister(rec.pid) || (live === undefined && world.ents.room === 0))) continue;
+      const saved = rec.stored, away = Math.max(0, world.tick - saved);
+      const before = { x: rec.x, y: rec.y, z: rec.z };
+      let frame: VehicleRestFrame | null = null;
+      if (vehicle) {
+        if (live === undefined) frame = vehicleBallPlace(world, -1, vehicle, rec.x, rec.y, rec.z, rec.yaw * TAU / 65536, rec.team);
+        if (!this.ctx.urban.canRegister(rec.pid) || (live === undefined && (!frame || world.ents.room === 0))) {
+          this.ctx.log(`Kept vehicle ${rec.pid} has no room to return at (${rec.x}, ${rec.y}, ${rec.z}).`);
+          continue;
+        }
+      }
       const p = reg.tamedMove[rec.kind] ?? reg.move[rec.kind];
-      rebaseTicks(rec, Math.max(0, world.tick - rec.stored));
+      rebaseTicks(rec, away);
       rec.stored = 0;
-      records.dirty.add(rec.pid);
-      this.mended++;
       if (live !== undefined) {
         if (vehicle) this.ctx.attach(rec, live);
-        continue;
+      } else if (vehicle || p) {
+        const at = frame ?? (p && freePlace(world, rec.x, rec.y, rec.z, p.radius, p.height, rec.team, p.stepUp, p.slopeCos) ? freeAt : before);
+        rec.x = at.x; rec.y = at.y; rec.z = at.z;
+        const e = creatures.adopt(rec);
+        if (e < 0) {
+          rebaseTicks(rec, -away);
+          Object.assign(rec, before);
+          rec.stored = saved;
+          this.ctx.log(`Kept body ${rec.pid} has no room to return.`);
+          continue;
+        }
+        this.ctx.attach(rec, e);
+        if (frame) this.ctx.park(e, frame);
+        world.history.appeared(e, world.tick);
       }
-      if (!vehicle && !p) continue;
-      if (!vehicle && p && freePlace(world, rec.x, rec.y, rec.z, p.radius, p.height, rec.team, p.stepUp, p.slopeCos)) {
-        rec.x = freeAt.x;
-        rec.y = freeAt.y;
-        rec.z = freeAt.z;
-      }
-      const e = creatures.adopt(rec);
-      if (e >= 0) this.ctx.attach(rec, e);
+      records.dirty.add(rec.pid);
+      this.mended++;
     }
   }
 }

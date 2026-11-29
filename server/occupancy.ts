@@ -115,7 +115,7 @@ export class Occupancy {
   }
 
   /** Monotonic authenticated connection/NPC generation. Same epoch never resets replay state.
-   * Rebinding cancels pending work but preserves a committed occupant.
+   * A new connection drops only the work its predecessor started.
    */
   bindActor(actor: number, actorEpoch: number, now = this.tick): OccupancyEffect[] {
     this.advance(now);
@@ -124,7 +124,8 @@ export class Occupancy {
     if (old && actorEpoch < old.epoch) throw new Error('Stale actor epoch');
     if (old?.epoch === actorEpoch) return [];
     if (!old && this.scopes.size >= this.limits.maxActors) throw new Error('Actor scope capacity reached');
-    const effects = this.cancel(actor, now, 'actor-rebound');
+    const pending = this.pending(actor);
+    const effects = pending?.actor === actor ? [this.drop(pending, now, 'actor-rebound')] : [];
     this.scopes.set(actor, { epoch: actorEpoch, lastRequest: 0 });
     // A replacement input producer must not inherit delayed controls from its predecessor.
     const place = this.places.get(actor);

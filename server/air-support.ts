@@ -108,6 +108,10 @@ export class AirSupport {
   }
 
   reowned(pid: number, team: number, owner?: number): void {
+    for (const order of this.calls.values()) if (order.loaded && order.cargo === pid && order.team !== team) {
+      order.team = team;
+      this.saved.dirty = true;
+    }
     for (const rack of this.racks.values()) {
       if (rack.pid !== pid) continue;
       const nextOwner = owner ?? rack.owner;
@@ -171,10 +175,10 @@ export class AirSupport {
     if (!this.living(c)) return false;
     const { records, world, rules, hitches } = this.ctx, ents = world.ents, trailer = this.entity(rack.pid);
     if (trailer < 0) return false;
-    const tractor = hitches.tractorOf(trailer);
-    if (tractor >= 0 && c.drive === tractor && c.driveGen === ents.gen[tractor]) return true;
     const actor = records.byPid.get(c.pid)!;
     if (rack.team ? rack.team !== actor.team : rack.owner !== c.pid) return false;
+    const tractor = hitches.tractorOf(trailer);
+    if (tractor >= 0 && c.drive === tractor && c.driveGen === ents.gen[tractor]) return true;
     const at = this.frameOf(trailer);
     const local = { x: ents.x[c.ent]! - at.x, z: ents.z[c.ent]! - at.z }, sn = Math.sin(at.yaw), cs = Math.cos(at.yaw);
     const lateral = Math.max(0, Math.abs(local.x * cs - local.z * sn) - T.container.max[0]);
@@ -498,7 +502,13 @@ export class AirSupport {
     ents.vehiclePitchRate[v] = ents.vehicleYawRate[v] = ents.vehicleRollRate[v] = 0;
     this.ctx.urban.syncAfterContact(trailer);
     if (o.trailer) hitches.couple(o.rig, pid);
-    this.racks.set(o.id, { id: o.id, pid, owner: o.owner, team: o.team, open: 0, opening: false, slots: (1 << o.stock) - 1, selected: 0 });
+    const team = ents.team[e]!, cargo = this.ctx.records.byPid.get(pid)!;
+    if (cargo.team !== team) {
+      cargo.team = team;
+      ents.setTeam(trailer, team);
+      this.ctx.records.dirty.add(pid);
+    }
+    this.racks.set(o.id, { id: o.id, pid, owner: o.owner, team, open: 0, opening: false, slots: (1 << o.stock) - 1, selected: 0 });
     o.loaded = false; o.phase = P.release; o.since = now;
     this.saved.dirty = true;
     this.tell(c, o.trailer ? "Kingpin locked. Open the rack to select a drone." : "Trailer delivered on its landing legs. Back the semi under it to tow it.");

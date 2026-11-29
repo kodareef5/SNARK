@@ -118,7 +118,6 @@ import { addOwnCommands, addOwnState, syncOwn, type OwnContext } from "./own.ts"
 import { Persistence, type LoadReport } from "./persist/persistence.ts";
 import { Loose } from "./loose.ts";
 import { Falls, type FallStart } from "./falls.ts";
-import type { OccupancyLanding } from "./occupancy.ts";
 import { Projectiles } from "./projectiles.ts";
 import { Clouds } from "./clouds.ts";
 import type { ModuleDef } from "./api/module.ts";
@@ -910,7 +909,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       const seat = reg.vehicle[car.kind]?.seats.find(s => s.driver);
       return seat && records.byPid.get(urban.occupancy.occupant(car.pid, seat.id));
     },
-    reownTrailer: (pid, team, owner) => hitches.reownTrailer(pid, team, owner),
+    reownTrailer: (pid, owner) => hitches.reownTrailer(pid, owner),
   });
   const urbanMay = (me: EntityRecord, car: EntityRecord, victim: EntityRecord | null): number => {
     if (!rules.on("serverPVE")) return victim && friendly(me.team, victim.team) ? RESULT_BUSY : RESULT_OK;
@@ -1022,7 +1021,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const eggs = new Eggs({ world, game, records, items, rules, deadlines, creatures, breeding, place: (rec) => death.place(rec) });
   const balls = new Balls({
     world, game, records, items, rules, creatures, survival, buffs, taming, breeding, tribes, riding, carry, death, containers,
-    claims, urban, vehicles, hitches,
+    claims, urban, vehicles, hitches, log: say,
     freight: pid => airSupport.engaged(pid),
     park: (e, frame) => {
       restVehicle(e, frame);
@@ -1143,7 +1142,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     hit: (by, target, attack, mode, point, zone, power) => combat.creatureContact(by, target, attack, mode, point, zone, power),
     structure: (by, ref, attack, mode, point, power) => combat.creatureStructure(by, ref, attack, mode, point, power),
   });
-  combat.onHarm.on((victim) => urban.harmed(victim.pid));
+  combat.onHarm.on((victim, points) => urban.harmed(victim.pid, points));
   combat.onHarm.on((victim, points) => taming.harmed(victim, points));
   combat.onHarm.on((victim, points) => hurt.harmed(victim, points));
   const chat = new Chat({ game, records, rules, tribes, bus });
@@ -2265,14 +2264,13 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // standing: the body has no hold on where it goes (shared/sim/character.ts, MF_ROOTED), and its client predicts it so.
   const stunned = reg.index.get("core:stunned") ?? -1;
   // `by` is who knocked it down, carried with its fall as the blame for whatever it strikes as it flies.
-  const knockDown = (body: number, wx = 0, wy = 0, wz = 0, by: EntityRecord | null = null, exit?: FallStart & { landing: OccupancyLanding }): boolean => {
+  const knockDown = (body: number, wx = 0, wy = 0, wz = 0, by: EntityRecord | null = null, exit?: FallStart): boolean => {
     if (stunned < 0 || !rules.on("Knockdowns")) return false;
     const rec = records.byPid.get(world.ents.pid[body]!);
     if (!rec || (rec.kind !== survivor && (exit || !falls.creatureMayFall(body)))) return false;
     const ents = world.ents;
     const fell = falls.knock(body, ents.vx[body]!, ents.vy[body]!, ents.vz[body]!, wx, wy, wz, by?.pid ?? 0, exit);
     if (!fell && rec.kind === survivor) {
-      if (exit) ents.setPosition(body, exit.landing.x, exit.landing.y, exit.landing.z);
       const duration = exit || reactions.standing(body) ? reactions.topple(body, !!exit) : KNOCKDOWN_SECONDS;
       if (exit) ents.vx[body] = ents.vy[body] = ents.vz[body] = 0;
       buffs.give(rec, stunned, 0, duration);
@@ -2286,12 +2284,11 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     world.ents.vx[body]! += dx * 2;
     world.ents.vz[body]! += dz * 2;
   };
-  urban.onJackOut = (body, byPid, landing, solved, rotation) => {
-    const ents = world.ents, x = landing.x - ents.x[body]!, z = landing.z - ents.z[body]!;
-    const length = Math.hypot(x, z), dx = length > 0 ? x / length : 0, dz = length > 0 ? z / length : 0;
-    ents.vx[body] = dx * 2.8; ents.vy[body] = 0; ents.vz[body] = dz * 2.8;
-    if (knockDown(body, dz * 2, .35, -dx * 2, records.byPid.get(byPid) ?? null, { solved, rotation, landing })) return true;
-    ents.vx[body] = ents.vz[body] = 0;
+  urban.onJackOut = (body, byPid, solved, rotation) => {
+    const ents = world.ents, length = Math.hypot(ents.vx[body]!, ents.vz[body]!) || 1;
+    const dx = ents.vx[body]! / length, dz = ents.vz[body]! / length;
+    if (knockDown(body, dz * 2, .35, -dx * 2, records.byPid.get(byPid) ?? null, { solved, rotation })) return true;
+    ents.vx[body] = ents.vy[body] = ents.vz[body] = 0;
     reactions.stumble(body, dx, dz);
     return false;
   };
@@ -2558,7 +2555,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   game.replication.sight = sight;
   mounts.hidden = (c, ref) => sight.withhold(c, Math.floor(ref / 65536), ref & 0xffff);
   game.replication.contactProxies = (c, out) => { if (c.drive >= 0) urban.contacts?.proxies(c.drive, out); };
-  const corpseReplication = new CorpseReplication(game, [corpses, falls]);
+  const corpseReplication = new CorpseReplication(game, [corpses, falls], falls.ejections);
+  game.replication.fallSnapshot = (c, view, w) => corpseReplication.snapshot(c, view, w);
   game.handle(CMD_CORPSE, (c, r) => corpseReplication.request(c, r));
   progression.onChange = (rec) => refreshBody(rec);
   addOwnCommands(own);

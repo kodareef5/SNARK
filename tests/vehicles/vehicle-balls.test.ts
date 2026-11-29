@@ -258,6 +258,119 @@ test("bodies, shells and walls block release and leave one full ball", () => {
   expect(vehiclePlaceProblem(h.world, ents.x[body]!, ents.y[body]!, ents.z[body]!, 0, h.reg.vehicle[rec.kind]!, body)).toBe(RESULT_OK);
 });
 
+for (const kind of ["compact", "raptor"]) {
+  test(`a released ${kind} cannot shield a shot fired while it was kept`, () => {
+    const h = yard(), { rec: me } = player(h), slot = emptyBall(h, me);
+    const e = kind === "compact" ? park(h, me.team).e : h.host.spawnCreature("core:raptor", 32, 32, 1);
+    const rec = h.host.records.byPid.get(h.world.ents.pid[e]!)!;
+    if (kind === "raptor") expect(h.host.taming.give(rec, me, 1)).toBe(true);
+    expect(h.host.balls.keepIn(me, slot, e)).toBe("");
+    h.run(200);
+    const old = h.world.tick - 2, ray = (tick: number) => h.host.combat.castBodies(-1, 27, .6, 32, 1, 0, 0, 10, 0, tick);
+    expect(ray(old)).toBe(-1);
+    expect(h.host.balls.looseAt(me, slot, 32, 0, 32, 0)).toBe("");
+    expect(ray(h.world.tick)).toBe(h.host.records.entOf.get(rec.pid)!);
+    expect(ray(old)).toBe(-1);
+    expect(ray(h.world.tick - .5)).toBe(-1);
+    const body = h.host.records.entOf.get(rec.pid)!, released = h.world.tick;
+    h.run(100);
+    expect(ray(released)).toBe(body);
+    h.world.history.suspend(body);
+    expect(ray(old)).toBe(-1);
+  });
+}
+
+test("a throw over deep water releases the car on the lakebed", () => {
+  const h = yard({ map: writeMap(flatMap(2, { seaLevel: 3 })) }), { c, rec: me } = player(h), ents = h.world.ents;
+  const { e, rec } = park(h, me.team), slot = emptyBall(h, me);
+  expect(h.host.balls.keepIn(me, slot, e)).toBe("");
+  ents.setPosition(c.ent, 32, 3.2, 25);
+  c.heldYaw = 0;
+  c.heldPitch = -Math.round(Math.atan2(3.2 + 1.62, 7) * 65536 / (2 * Math.PI));
+  h.host.balls.click(c, me, slot);
+  const back = h.host.records.entOf.get(rec.pid);
+  expect(back).toBeDefined();
+  expect(h.host.items.inv(me).refOf(slot)).toBe(0);
+  expect(ents.y[back!]).toBeCloseTo(h.world.hf.heightAt(ents.x[back!]!, ents.z[back!]!));
+  expect(ents.vehicleEngineCondition[ents.vrow[back!]!]).toBe(1);
+  h.run(1500);
+  expect(ents.vehicleEngineCondition[ents.vrow[back!]!]).toBe(0);
+});
+
+test("a sunk car keeps its flooded hull, broken engine, missing panel and fuel", () => {
+  const h = yard({ map: writeMap(flatMap(2, { seaLevel: 3 })) }), { rec: me } = player(h), ents = h.world.ents;
+  const { e, rec } = park(h, me.team, "core:concept003", 32, 32, { hull: .625, engine: 0 });
+  const slot = emptyBall(h, me), v = ents.vrow[e]!;
+  h.host.urban.hitPanel(e, 0, 1e6);
+  ents.fuel[v] = 8.25;
+  ents.vehicleFlooding[v] = .875;
+  h.run(1600);
+  expect(ents.y[e]!).toBeCloseTo(h.world.hf.heightAt(ents.x[e]!, ents.z[e]!), 1);
+  const mechanics = (row: number) => [ents.vehicleHullCondition[row]!, ents.vehicleEngineCondition[row]!,
+    ents.vehicleFlooding[row]!, ents.vehicleMissingPanels[row]!, ents.fuel[row]!];
+  const saved = mechanics(v);
+  expect(saved[0]!).toBeLessThan(1);
+  expect(saved[1]).toBe(0);
+  expect(saved[2]!).toBeGreaterThan(.8);
+  expect(saved[3]! & 1).toBe(1);
+  expect(saved[4]).toBe(8.25);
+  expect(h.host.balls.keepIn(me, slot, e)).toBe("");
+  expect(h.host.records.entOf.has(rec.pid)).toBe(false);
+  h.run(200);
+  expect(h.host.balls.looseAt(me, slot, 32, 0, 32, 0)).toBe("");
+  expect(mechanics(ents.vrow[h.host.records.entOf.get(rec.pid)!]!)).toEqual(saved);
+});
+
+test("water below a compact's intake leaves its engine whole", () => {
+  const h = yard({ map: writeMap(flatMap(2, { seaLevel: .2 })) }), { rec: me } = player(h);
+  const { e, rec } = park(h, me.team), slot = emptyBall(h, me);
+  expect(h.host.balls.keepIn(me, slot, e)).toBe("");
+  expect(h.host.balls.looseAt(me, slot, 32, 0, 32, 0)).toBe("");
+  const v = h.world.ents.vrow[h.host.records.entOf.get(rec.pid)!]!;
+  h.run(200);
+  expect(h.world.ents.vehicleEngineCondition[v]).toBe(1);
+});
+
+function deck(h: Harness, top: number) {
+  const kind = h.reg.index.get("core:ceiling")!;
+  for (const dx of [-3, 0, 3]) for (const dz of [-3, 0, 3]) {
+    h.world.structs.add(kind, 32 + dx, top - h.reg.halfY[kind]!, 32 + dz, 0, 0, 100);
+  }
+}
+
+test("a compact can be released beneath a bridge that clears its roof", () => {
+  const h = yard(), { rec: me } = player(h), { e, rec } = park(h, me.team), slot = emptyBall(h, me);
+  expect(h.host.balls.keepIn(me, slot, e)).toBe("");
+  deck(h, 1.7 + 2 * h.reg.halfY[h.reg.index.get("core:ceiling")!]!);
+  expect(h.host.balls.looseAt(me, slot, 32, 0, 32, 0)).toBe("");
+  expect(h.world.ents.y[h.host.records.entOf.get(rec.pid)!]).toBeCloseTo(0);
+});
+
+test("a ball sets the wheels on the elevated deck its ray hits", () => {
+  const h = yard(), { c, rec: me } = player(h), { e, rec } = park(h, me.team), slot = emptyBall(h, me);
+  expect(h.host.balls.keepIn(me, slot, e)).toBe("");
+  deck(h, 3);
+  h.world.ents.setPosition(c.ent, 32, 3, 25);
+  c.heldYaw = 0; c.heldPitch = -Math.round(Math.atan2(1.62, 7) * 65536 / (2 * Math.PI));
+  h.host.balls.click(c, me, slot);
+  const body = h.host.records.entOf.get(rec.pid);
+  expect(body).toBeDefined();
+  h.run(200);
+  expect(h.world.ents.y[body!]).toBeCloseTo(3, 1);
+});
+
+test("a release moves the real bumper clear of a barred shell", () => {
+  const mod = fieldsModule(), h = yard({ modules: [mod.def] }), { rec: me } = player(h);
+  const { e, rec } = park(h, me.team), slot = emptyBall(h, me);
+  expect(h.host.balls.keepIn(me, slot, e)).toBe("");
+  const shell = mod.heard.m!.fields.raise(strangerShell(35, .42, 36.10, 3, { owner: me.team + 1 }));
+  expect(typeof shell).toBe("number");
+  h.run(1000);
+  expect(h.host.balls.looseAt(me, slot, 32, 0, 32, 0)).toBe("");
+  const body = h.host.records.entOf.get(rec.pid)!, spec = h.reg.vehicle[rec.kind]!.spec;
+  expect(Math.hypot(h.world.ents.x[body]! + spec.halfWidth - 35, h.world.ents.z[body]! + spec.halfLength - 36.10)).toBeGreaterThanOrEqual(3);
+});
+
 test("a released car rests on the same wheel plane as a parked car", () => {
   const slope = flatMap(2), width = Math.sqrt(slope.heights.length), grade = 1 / 16;
   for (let i = 0; i < slope.heights.length; i++) {
@@ -309,6 +422,9 @@ test("a helicopter comes out at rest with its engine and rotor condition", () =>
   ents.vehicleRotorRpm[row] = 150;
   expect(h.host.balls.keepIn(me, slot, e)).toMatch(/stop/i);
   ents.vehicleRotorRpm[row] = 0;
+  ents.vehicleYawRate[row] = .5;
+  expect(h.host.balls.keepIn(me, slot, e)).toMatch(/stop/i);
+  ents.vehicleYawRate[row] = 0;
   expect(h.host.balls.keepIn(me, slot, e)).toBe("");
   expect(h.host.balls.looseAt(me, slot, 32, 0, 35, 32768)).toBe("");
   const body = h.host.records.entOf.get(rec.pid)!, v = ents.vrow[body]!;
@@ -391,8 +507,9 @@ test("a kept car's claim clocks wait through a save and a change of owner", () =
   }
 });
 
-test("resume mends a duplicate body and puts an orphan back at its saved pose", () => {
-  const h = yard(), { rec: me } = player(h), { e, rec } = park(h, me.team), slot = emptyBall(h, me);
+test("resume mends a duplicate body and waits for room to return an orphan", () => {
+  const lines: string[] = [];
+  const h = yard({ log: line => lines.push(line) }), { rec: me } = player(h), { e, rec } = park(h, me.team), slot = emptyBall(h, me);
   const ents = h.world.ents;
   rec.stored = h.world.tick;
   expect(h.host.items.turn(me, slot, h.reg.index.get("core:soul_ball_full")!, rec.pid)).toBe(true);
@@ -404,7 +521,12 @@ test("resume mends a duplicate body and puts an orphan back at its saved pose", 
   h.host.balls.stow(orphan.rec, orphan.e);
   expect(h.host.records.entOf.has(orphan.rec.pid)).toBe(false);
   const pose = [orphan.rec.x, orphan.rec.y, orphan.rec.z, orphan.rec.yaw];
-  park(h, 0, "core:compact", 42, 32);
+  const blocker = park(h, 0, "core:compact", 42, 32), since = orphan.rec.stored;
+  h.host.balls.resume();
+  expect(h.host.records.entOf.has(orphan.rec.pid)).toBe(false);
+  expect(orphan.rec.stored).toBe(since);
+  expect(lines.some(line => line.includes(String(orphan.rec.pid)) && /room/i.test(line))).toBe(true);
+  ents.setPosition(blocker.e, 52, 0, 32);
   h.host.balls.resume();
   const back = h.host.records.entOf.get(orphan.rec.pid)!;
   expect([ents.x[back], ents.y[back], ents.z[back], ents.yaw[back]]).toEqual(pose);

@@ -8,7 +8,7 @@ import { B_HAND_L, B_HAND_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_CHEST, HUMAN,
 import { HAUL, HELD, jackPose, OUT, WIND } from "./jack-poses.ts";
 import { fitDoorFeet, HEAD_MARGIN, headClearance, headDoorSide, reachSeatWrists } from "./seat-fit.ts";
 import { Solved, solve } from "./skeleton.ts";
-import { JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, JACKED_OUT, heldRecoilOf, reactAge, reactFrames, seatMoveOf, seatOffsetX, seatOffsetZ } from "./reactions.ts";
+import { JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, JACKED_OUT, heldRecoilOf, jackSettleFrom, jackSettleShare, reactAge, reactFrames, seatMoveOf, seatOffsetX, seatOffsetZ } from "./reactions.ts";
 
 const q = new Float64Array(4), right = new Float64Array(3), up = new Float64Array(3), forward = new Float64Array(3);
 const adjustment = new Float64Array(3);
@@ -26,6 +26,8 @@ function phase(word: number, tick: number, most = 126): number {
 
 /** The handle beat ends as the door opens. A longer wind-up stretches the lean and grab that follow it. */
 export function seatMovePhase(word: number, tick: number, openTicks: number): number {
+  const from = jackSettleFrom(word);
+  if (from >= 0) return from / 21;
   const end = reactFrames(word) - 1;
   if (end <= 0) return 1;
   const age = clamp(reactAge(word, tick), 0, end);
@@ -123,6 +125,10 @@ export function seatMovePlace(def: VehicleDefinition, seat: Seat, word: number, 
       out[0] = x + (a[0] - x) * enter;
       out[1] = y + (a[1] - y) * enter - .10 * 4 * enter * (1 - enter);
       out[2] = z + (a[2] - z) * enter;
+      if (jackSettleFrom(word) >= 0) {
+        const share = jackSettleShare(word, tick);
+        for (let i = 0; i < 3; i++) out[i]! += (a[i]! - out[i]!) * share;
+      }
     }
   } else {
     ejectedHips(def, seat, phase(word, tick), out);

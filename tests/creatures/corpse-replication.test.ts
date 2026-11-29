@@ -1,9 +1,15 @@
 import { expect, test } from "bun:test";
-import { Corpses as Drawn } from "../../client/core/ragdoll.ts";
+import { Corpses as Drawn, HumanFalls } from "../../client/core/ragdoll.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { CorpseReplication } from "../../server/corpse-motion.ts";
+import { Past } from "../../server/history.ts";
 import { SentView } from "../../shared/net/view.ts";
 import { joinClips } from "../../shared/anim/clip.ts";
+import { CUE_DOWN } from "../../shared/anim/pose.ts";
+import { B_HEAD, ZONE_TORSO } from "../../shared/anim/human.ts";
+import { DMG_BULLET } from "../../shared/sim/damage.ts";
+import { solidOf } from "../../shared/sim/vehicle-movers.ts";
+import { CH_RELIABLE, CH_UNRELIABLE } from "../../shared/net/transport.ts";
 import { makeHandle } from "../../shared/ids.ts";
 import { decodeCorpseCheckpoint } from "../../shared/net/corpse.ts";
 import { CMD_CORPSE, RESULT_BUSY, RESULT_INVALID, RESULT_OK, S_CORPSE } from "../../shared/net/protocol.ts";
@@ -32,6 +38,93 @@ function killed(h: Harness, x = 42, z = 42, y = 0) {
   expect(h.host.corpses.motionRevision(b.e)).toBe(1);
   return b;
 }
+
+for (const hitEarly of [false, true]) test(`a watcher sees the driver's ${hitEarly ? "interrupted" : "completed"} ejection enter its fall`, () => {
+  const { h, s, c, ents } = camp();
+  try {
+    const driver = h.join("driver"), thief = h.join("thief");
+    h.run(500);
+    const car = h.host.spawnVehicle("core:compact", 32, 32, 0, 0);
+    const take = (who: typeof driver) => {
+      const player = h.client(who)!, seat = h.reg.vehicle[ents.kind[car]!]!.seats[0]!, at = [0, 0, 0];
+      h.host.urban.door(car, seat, h.reg.bodyRadius[player.kind]!, at);
+      ents.setPosition(player.ent, at[0]! + Math.sign(seat.entry[0]) * .55, at[1]!, at[2]! + .35);
+      h.world.history.discontinuity(player.ent);
+      expect(h.host.urban.mount(player, car)).toBe(RESULT_OK);
+    };
+    take(driver); h.run(900);
+    const body = h.ent(driver), id = makeHandle(body, ents.gen[body]!);
+    expect(h.client(driver)!.drive).toBe(car);
+    take(thief);
+    const commit = h.host.urban.occupancy.pending(h.client(thief)!.pid)!.dueAt;
+    const exit = commit + (hitEarly ? 3 : 9);
+    const send = c.conn.send.bind(c.conn), held: Uint8Array[] = [];
+    const admit = c.conn.admit?.bind(c.conn);
+    c.conn.admit = ch => !(hitEarly && ch === CH_UNRELIABLE && h.world.tick === exit) && (admit?.(ch) ?? true);
+    const replication = h.server.replication, before = replication.onReplicate;
+    replication.onReplicate = client => {
+      before?.(client);
+      if (client === c && h.world.tick >= exit) {
+        const slot = h.world.tick & 31;
+        c.rowsWaiting = true; c.chunkSentAt[slot] = h.world.tick; c.chunkSent[slot] = 16384;
+      }
+    };
+    c.conn.send = (ch, data) => {
+      if (ch === CH_RELIABLE && (held.length || h.world.tick >= exit && h.world.tick < exit + 10)) held.push(data.slice());
+      else send(ch, data);
+    };
+    let frames = 0, queued = 0, hurt = false, checkedLaunch = false;
+    const sample = new RemoteSample(), past = new Past();
+    const drawn = new HumanFalls(k => h.reg.ids[k] === "core:survivor", k => solidOf(h.reg, k));
+    h.run(2000, () => {
+      if (hitEarly && h.world.tick === exit - 1 && !hurt) {
+        const x = ents.x[body]!, y = ents.y[body]!, z = ents.z[body]!;
+        h.host.combat.land({ by: null, x: x + 2, z, item: 0, base: 4, type: DMG_BULLET, attack: 1, quality: 1, draw: 1,
+          torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0 }, body, ZONE_TORSO, x, y + 1, z, 1);
+        hurt = true;
+      }
+      if (h.world.tick === exit) {
+        expect(h.world.history.at(exit, body, past)).toBe(true);
+        expect(past.cue & CUE_DOWN).toBe(CUE_DOWN);
+      }
+      if (h.world.tick >= exit + 10 && held.length) {
+        queued += held.length;
+        for (const data of held.splice(0)) send(CH_RELIABLE, data);
+      }
+      if (!checkedLaunch && s.latestSnapshot >= exit) {
+        const motion = s.corpseMotions.atTick(id, exit)!;
+        expect(motion.tick).toBe(exit);
+        const pose = new HumanFalls(k => h.reg.ids[k] === "core:survivor");
+        s.sampleRemote(sample, s.renderClock - exit);
+        pose.update(sample, s.world!, s.corpseMotions, 0, false);
+        expect(pose.of(body)).toBeDefined();
+        const row = sample.id.subarray(0, sample.count).indexOf(body);
+        expect(h.world.history.at(exit, body, past)).toBe(true);
+        expect([sample.x[row], sample.y[row], sample.z[row]]).toEqual([past.x, past.y, past.z]);
+        expect(pose.of(body)!.solved.pos).toEqual(h.host.falls.poseAt(body, exit)!.pos);
+        checkedLaunch = true;
+      }
+      s.sampleRemote(sample);
+      drawn.update(sample, s.world!, s.corpseMotions, 0, false);
+      const row = sample.id.subarray(0, sample.count).indexOf(body);
+      if (row < 0 || !(sample.cue[row]! & CUE_DOWN)) return;
+      const motion = s.corpseMotions.atTick(id, Math.floor(sample.tick));
+      expect(motion).toBeDefined();
+      expect(motion!.tick).toBeLessThanOrEqual(Math.floor(sample.tick));
+      const hit = h.host.falls.poseAt(body, Math.floor(sample.tick))!, seen = drawn.of(body)!;
+      expect(seen?.fall).toBeTruthy();
+      expect(h.world.history.sample(sample.tick, body, past)).toBe(true);
+      const x = seen.drawn?.[0] ?? sample.x[row]!, y = seen.drawn?.[1] ?? sample.y[row]!, z = seen.drawn?.[2] ?? sample.z[row]!;
+      expect(Math.hypot(x - past.x, y - past.y, z - past.z)).toBeLessThan(.004);
+      const head = B_HEAD * 3;
+      expect(Math.hypot(...seen.solved.pos.slice(head, head + 3).map((x, i) => x - hit.pos[head + i]!))).toBeLessThan(.04);
+      frames++;
+    });
+    expect(queued).toBeGreaterThan(0);
+    expect(checkedLaunch).toBe(true);
+    expect(frames).toBeGreaterThan(4);
+  } finally { h.host.shutdown(); }
+});
 
 test("a delayed observer receives the current authoritative corpse motion and can request a bounded refresh", () => {
   const { h, s, c, ents } = camp();

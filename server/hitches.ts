@@ -74,11 +74,11 @@ export class Hitches {
     return this.byTractor.get(pa) === pb || this.byTractor.get(pb) === pa;
   }
 
-  reownTrailer(tractorPid: number, team: number, owner: number): void {
+  reownTrailer(tractorPid: number, owner: number): void {
     const pid = this.byTractor.get(tractorPid);
     if (pid === undefined) return;
-    const trailer = this.ctx.records.byPid.get(pid);
-    if (!trailer || trailer.dead) return;
+    const trailer = this.ctx.records.byPid.get(pid), team = this.ctx.records.byPid.get(tractorPid)?.team;
+    if (!trailer || trailer.dead || team === undefined) return;
     if (trailer.team !== team) {
       this.ctx.claims.transfer(trailer, team);
       const e = this.entity(pid);
@@ -161,7 +161,7 @@ export class Hitches {
             if (this.parted.has(ents.pid[r]!)) { if (across > LATCH_ACROSS * 3) this.parted.delete(ents.pid[r]!); continue; }
             if (!backing || across > LATCH_ACROSS || Math.abs(fifth[1]! - pin[1]!) > LATCH_UP) continue;
             if (this.couple(ents.pid[t]!, ents.pid[r]!)) {
-              if (!pve) this.reownTrailer(ents.pid[t]!, driver.team, driver.pid);
+              if (!pve) this.reownTrailer(ents.pid[t]!, driver.pid);
               this.tell(c, "Kingpin locked. The trailer is coupled.");
               return;
             }

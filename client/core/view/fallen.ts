@@ -9,7 +9,7 @@
 import { Pose } from "../../../shared/anim/clip.ts";
 import { B_HEAD, B_HIPS, HUMAN, SOCKET_EYE } from "../../../shared/anim/human.ts";
 import { CUE_DEAD, humanPose } from "../../../shared/anim/pose.ts";
-import { JACKED_OUT, JACK_HAUL, JACK_HELD, JACK_WIND, lyingShare, reactAge, reactFrames, seatMoveOf } from "../../../shared/anim/reactions.ts";
+import { JACKED_OUT, JACK_HAUL, JACK_HELD, JACK_WIND, jackSettleFrom, jackSettleShare, lyingShare, reactAge, reactFrames, seatMoveOf } from "../../../shared/anim/reactions.ts";
 import { boneToModel, Solved, solve } from "../../../shared/anim/skeleton.ts";
 import { vehiclePoint } from "../../../shared/sim/vehicle-frame.ts";
 import { SESSION_ALIVE, SESSION_DEAD } from "../../../shared/net/protocol.ts";
@@ -154,9 +154,11 @@ export class FallenView implements FramePart {
       nz += (this.posed[2]! - nz) * lies;
     }
     let tx = nx, ty = ny, tz = nz, held = false, latch = 0, seated = 0;
+    const from = door ? jackSettleFrom(s.own.react) : -1;
     if (door) {
       f.seatedAim.facing(this.look);
-      const age = reactAge(s.own.react, tick), index = seatIndexOf(s.own.seatSlot);
+      const returning = from >= 0 ? jackSettleShare(s.own.react, tick) : 0;
+      const age = from >= 0 ? from : reactAge(s.own.react, tick), index = seatIndexOf(s.own.seatSlot);
       if (move === JACKED_OUT && f.cockpitFrame) {
         const frame = f.cockpitFrame, point = this.doorAt;
         vehiclePoint(frame, [0, .04, .27], point);
@@ -166,6 +168,7 @@ export class FallenView implements FramePart {
       }
       if (move === JACK_HAUL && f.cockpitFrame) {
         seated = smooth((age - 15) / 6);
+        seated += (1 - seated) * returning;
         if (seated) wheelEye(f.cockpitFrame, this.eye, seated);
       }
       latch = move === JACK_WIND && f.cockpitFrame ? f.seatedAim.latchLook(s.own.react, tick, this.eye, this.handleLook) : 0;
@@ -173,7 +176,7 @@ export class FallenView implements FramePart {
         this.look[0]! += Math.max(-.9, Math.min(.9, angle(this.handleLook[0]! - this.look[0]!))) * latch;
         this.look[1]! += Math.max(-.88, Math.min(.5, this.handleLook[1]! - this.look[1]!)) * latch;
       }
-      const reach = move === JACK_HAUL ? smooth((12 - age) / 5) : move === JACKED_OUT ? smooth((9 - age) / 5) : reactFrames(s.own.react) ? (1 - latch) * smooth((age - 5) / 8) : 1;
+      const reach = move === JACK_HAUL ? smooth((12 - age) / 5) * (1 - returning) : move === JACKED_OUT ? smooth((9 - age) / 5) : reactFrames(s.own.react) ? (1 - latch) * smooth((age - 5) / 8) : 1;
       const slot = move === JACK_HAUL ? DOOR_SLOT + index : index + 1;
       if (f.cockpitFrame && reach && f.seatedAim.partnerLook(f.remote, s.own.seat - 1, s.own.seatGen, slot, this.eye, this.other)) {
         const limit = move === JACKED_OUT ? 1.35 : .75;
@@ -230,7 +233,7 @@ export class FallenView implements FramePart {
       if (door) {
         // The shoulder crosses the opening in two ticks. The following eye must stay clear of it.
         const dx = this.at[0]! - tx, dy = this.at[1]! - ty, dz = this.at[2]! - tz;
-        const limit = .045 + 1 - smooth(reactAge(s.own.react, tick) / 2);
+        const limit = .045 + 1 - smooth((reactAge(s.own.react, tick) + Math.max(0, from)) / 2);
         const share = Math.min(1, limit / (Math.hypot(dx, dy, dz) || 1));
         this.at[0] = tx + dx * share; this.at[1] = ty + dy * share; this.at[2] = tz + dz * share;
       }

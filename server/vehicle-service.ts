@@ -1,5 +1,5 @@
 // Maintenance and deployment share inventory transactions with every other item use. No client owns a vehicle by naming it.
-import { reachBarredTo } from "./place.ts";
+import { reachBarredTo, shellBetween } from "./place.ts";
 import type { BitReader } from "../shared/net/codec.ts";
 import { handleGen, handleIndex, makeHandle } from "../shared/ids.ts";
 import { CHUNK_SIZE, TICK_RATE, WORLD_MAX_Y, WORLD_MIN_Y } from "../shared/coords.ts";
@@ -12,14 +12,15 @@ import { FLAG_BLUEPRINT } from "../shared/sim/items.ts";
 import { V_HEALTH } from "../shared/sim/vitals.ts";
 import { VEHICLE_FUEL_PER_GASOLINE as FUEL_PER_ITEM, VEHICLE_REPAIR_STEP as REPAIR_STEP, VEHICLE_REPAIR_BILL as REPAIR_BILL } from "../shared/sim/vehicle-maintenance.ts";
 import { skatePlacement } from "../shared/world/skate-placement.ts";
-import { isSkateboard, PATROL_LIGHT_MODES, isAircraft, isBoatVehicle, isJetVehicle, isRotorVehicle, isWheelVehicle, type VehicleDefinition } from "../shared/sim/vehicle.ts";
+import { isSkateboard, PATROL_LIGHT_MODES, isAircraft, isBoatVehicle, isJetVehicle, isRotorVehicle, isWheelVehicle, type VehicleDefinition, type WheelVehicleDefinition } from "../shared/sim/vehicle.ts";
 import { jetSpoolAt } from "../shared/sim/jet.ts";
 import { vehiclePoint, type VehicleFrame } from "../shared/sim/vehicle-frame.ts";
 import { boatRestY } from "../shared/sim/boat.ts";
 import { capsuleFree, groundUnder, type CollisionWorld } from "../shared/world/collide.ts";
 import type { MapVehicle } from "../shared/world/mapfile.ts";
 import { castWorld, HIT_NONE, rayHit } from "../shared/world/ray.ts";
-import { vehicleSolidRadius } from "../shared/world/vehicle-shapes.ts";
+import { StaticVehicleSolids, type SolidFrame } from "../shared/world/vehicle-solid.ts";
+import { carShapes, vehicleSolidRadius } from "../shared/world/vehicle-shapes.ts";
 import type { Client, GameServer } from "./game.ts";
 import type { Items } from "./items.ts";
 import type { EntityRecord, Records } from "./records.ts";
@@ -143,7 +144,7 @@ export class VehicleService {
       : Math.hypot(ents.vx[e]!, ents.vy[e]!, ents.vz[e]!) <= .15;
     return supported && speedOK &&
       (!isBoatVehicle(def) || ents.vehicleEngineOn[v] === 0) &&
-      (isAircraft(def) || Math.hypot(ents.vehicleYawRate[v]!, ents.vehiclePitchRate[v]!, ents.vehicleRollRate[v]!) <= (beached ? .3 : .12)) &&
+      Math.hypot(ents.vehicleYawRate[v]!, ents.vehiclePitchRate[v]!, ents.vehicleRollRate[v]!) <= (beached ? .3 : .12) &&
       (!isRotorVehicle(def) || (ents.vehicleEngineOn[v] === 0 && ents.vehicleRotorRpm[v]! <= 30)) &&
       (!isJetVehicle(def) || (ents.vehicleEngineOn[v] === 0 && jetSpoolAt(ents, v) <= .02));
   }
@@ -393,6 +394,25 @@ function assembledName(reg: ServerWorld["reg"], item: number, kind: number): str
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+const parking = new WeakMap<CollisionWorld, StaticVehicleSolids>();
+
+export function wheelBlocked(world: CollisionWorld, def: WheelVehicleDefinition, frame: SolidFrame): boolean {
+  let solids = parking.get(world);
+  if (!solids) { solids = new StaticVehicleSolids(world); parking.set(world, solids); }
+  return !!solids.blocked(frame, frame, carShapes(def.spec), undefined, false, 0);
+}
+
+function supportedWheels(world: CollisionWorld, def: WheelVehicleDefinition, frame: VehicleFrame): boolean {
+  const spec = def.spec, travel = spec.suspensionTravel ?? .18, at = [0, 0, 0];
+  const axles = spec.axles ?? [{ z: spec.wheelbase / 2, track: spec.track }, { z: -spec.wheelbase / 2, track: spec.track }];
+  const support = { hf: world.hf, structs: world.structs };
+  for (const axle of axles) for (const side of [-1, 1]) {
+    vehiclePoint(frame, [side * axle.track / 2, 0, axle.z], at);
+    if (castWorld(support, at[0]!, at[1]! + travel, at[2]!, 0, -1, 0, 2 * travel, true) === HIT_NONE || rayHit.ny < spec.minGroundNormal) return false;
+  }
+  return true;
+}
+
 /**
  * What a vehicle needs of the world itself where it would stand: its own shape there, and its hull's bodies clear of the
  * ground, what is built and what grows, and on a server the unloaded resource-node index. A map build asks this of a
@@ -438,11 +458,13 @@ function largestParkedRadius(reg: ServerWorld["reg"]): number {
   return radius;
 }
 
-export function vehiclePlaceVisible(world: ServerWorld, e: number, x: number, y: number, z: number): boolean {
-  const ents = world.ents, p = world.reg.move[ents.kind[e]!]!;
-  const ox = ents.x[e]!, oy = ents.y[e]! + stanceEye(p, ents.stance[e]!), oz = ents.z[e]!;
+export function vehiclePlaceVisible(world: ServerWorld, e: number, x: number, y: number, z: number, orphan?: { x: number; y: number; z: number; team: number }): boolean {
+  const { ents } = world;
+  const ox = orphan?.x ?? ents.x[e]!, oz = orphan?.z ?? ents.z[e]!;
+  const oy = orphan?.y ?? ents.y[e]! + stanceEye(world.reg.move[ents.kind[e]!]!, ents.stance[e]!);
   const dx = x - ox, dy = y - oy, dz = z - oz, distance = Math.hypot(dx, dy, dz);
-  if (reachBarredTo(world, e, ox, oy, oz, x, y, z)) return false;
+  const barred = orphan ? shellBetween(world, ox, oy, oz, x, y, z, 0, 0, orphan.team) : reachBarredTo(world, e, ox, oy, oz, x, y, z);
+  if (barred) return false;
   return distance < .001 || castWorld(world, ox, oy, oz, dx / distance, dy / distance, dz / distance, distance) === HIT_NONE || rayHit.t >= distance - .05;
 }
 
@@ -455,8 +477,13 @@ export function vehiclePlaceFree(world: ServerWorld, x: number, y: number, z: nu
  * Why a vehicle may not stand there, or RESULT_OK: no support where the world itself refuses it, obstructed where a body
  * stands in the way. `under` is a body the vehicle may be set down beneath: a survivor dropping a board at their feet.
  */
-export function vehiclePlaceProblem(world: ServerWorld, x: number, y: number, z: number, yaw: number, def: VehicleDefinition, under = -1, fromBall = false, restFrame?: VehicleFrame): number {
-  if (!vehicleFitsWorld(world, x, y, z, yaw, def)) return RESULT_NO_SUPPORT;
+export function vehiclePlaceProblem(world: ServerWorld, x: number, y: number, z: number, yaw: number, def: VehicleDefinition, under = -1, fromBall = false, restFrame?: VehicleFrame & SolidFrame): number {
+  if (fromBall && isWheelVehicle(def)) {
+    const frame = restFrame ?? { x, y, z, yaw, pitch: 0, roll: 0, qx: 0, qy: Math.sin(yaw / 2), qz: 0, qw: Math.cos(yaw / 2) };
+    if (!supportedWheels(world, def, frame)) return RESULT_NO_SUPPORT;
+    if (wheelBlocked(world, def, frame)) return RESULT_OBSTRUCTED;
+    if (world.unloaded && hullParts(x, y, z, yaw, def).some(p => world.unloaded!.meets(p.x, p.y, p.z, p.radius, p.height))) return RESULT_OBSTRUCTED;
+  } else if (!vehicleFitsWorld(world, x, y, z, yaw, def)) return RESULT_NO_SUPPORT;
   const ents = world.ents, parkedRadius = largestParkedRadius(world.reg);
   if (fromBall || isAircraft(def) || isBoatVehicle(def)) {
     const bagKind = fromBall ? world.reg.index.get("core:bag") : undefined;

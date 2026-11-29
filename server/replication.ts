@@ -3,6 +3,7 @@
 // (server/gaze.ts) widens both. The order within a session's turn is the order of `send`.
 
 import { quatRotate, quatUnrotate } from "../shared/math/quat.ts";
+import { handleGen, handleIndex, makeHandle } from "../shared/ids.ts";
 import { seatMoveOf } from "../shared/anim/reactions.ts";
 import { EMOTE_BITS, OWN_STRIDE_BITS, ownStrideWord } from "../shared/anim/pose.ts";
 import { MODE_WALK } from "../shared/sim/character.ts";
@@ -10,7 +11,7 @@ import { CHUNK_SIZE, TICK_RATE, chunkAt, chunkCount, chunkCx, chunkCz } from "..
 import type { BitReader, BitWriter } from "../shared/net/codec.ts";
 import { BUTTON_BITS, HAVE_MOST, MARGIN_UNKNOWN, OWN_SESSION, REMOVAL_NEWS_TICKS, RESULT_INVALID, RESULT_OK, SESSION_ALIVE, S_CHUNK, S_CHUNK_DROP, S_CHUNK_SEEN, S_OWN, S_SNAPSHOT, writeBody } from "../shared/net/protocol.ts";
 import { CH_RELIABLE, CH_UNRELIABLE } from "../shared/net/transport.ts";
-import { MAX_VIEW, SentView, type ViewSelection, VIEW_DEFAULT, VIEW_RING, deferred, quantX, quantY, writeViewDelta } from "../shared/net/view.ts";
+import { MAX_VIEW, SentView, type ViewSelection, VIEW_DEFAULT, VIEW_RING, deferred, quantX, quantY, viewIndex, writeViewDelta } from "../shared/net/view.ts";
 import { ContactSnapshot, writeContacts } from "../shared/net/contact.ts";
 import { packVehicleDrive, packVehiclePose, quantVehicleWheel, packVehicleRide } from "../shared/sim/vehicle-body.ts";
 import { packSkateWord } from "../shared/sim/skate-state.ts";
@@ -79,6 +80,8 @@ export class Replication {
   cameraChunk: ((c: Client) => number | undefined) | null = null;
   /** The complete view actually sent, after budget selection and a successful snapshot write. */
   onSnapshot: ((c: Client, view: SentView) => void) | null = null;
+  /** Adds a fall's launch to its first snapshot and keeps later snapshots behind it until acknowledged. */
+  fallSnapshot: ((c: Client, view: SentView, w: BitWriter) => number) | null = null;
   /** Authority-provided contact neighbourhood for driver prediction, independent of the render view. */
   contactProxies: ((c: Client, out: ContactSnapshot) => void) | null = null;
   /** The shared view around a session as that session may be sent it, or the same view. */
@@ -463,15 +466,75 @@ export class Replication {
         i++;
       }
     }
-    // The mask may reuse its storage on the next call for the shared rows. Keep these few private rows here.
-    if (this.viewFor && out.extra.count > 0) {
-      const masked = this.viewFor(c, out.extra);
-      if (masked !== out.extra) {
-        out.extra.count = 0;
-        for (let k = 0; k < masked.count; k++) {
-          out.extra.copyFrom(masked, k);
-          out.extra.urgent[k] = masked.urgent[k]!;
-        }
+    return out;
+  }
+
+  private readonly linked = new SentView();
+  private readonly linkedIds = new Set<number>();
+  private readonly chain = new Set<number>();
+  private readonly byRank = new Int32Array(MAX_VIEW + CONE_ENTITIES);
+
+  private missingCarrier(cur: SentView, ranks: Uint16Array, limit: number, self: number): boolean {
+    const ents = this.world.ents;
+    if (self >= 0 && ents.seat[self]) {
+      const parent = viewIndex(cur, ents.seat[self]! - 1);
+      if (parent < 0 || ranks[parent]! >= limit) return true;
+    }
+    if (cur.carriers?.size) for (const [id, handle] of cur.carriers) {
+      const rider = viewIndex(cur, id);
+      if (rider < 0 || ranks[rider]! >= limit) continue;
+      const parent = viewIndex(cur, handleIndex(handle));
+      if (parent < 0 || ranks[parent]! >= limit || cur.gen[parent] !== handleGen(handle)) return true;
+    }
+    return false;
+  }
+
+  /** A carrier takes a place before its rider. Both then pass the viewer's ordinary sight filter. */
+  private withCarriers(cur: SentView, ranks: Uint16Array, selected: ViewSelection | null, limit: number, own: number): SentView {
+    const ents = this.world.ents, ids = this.linkedIds;
+    ids.clear();
+    const add = (id: number): void => {
+      if (ids.has(id) || ids.size >= limit || this.chain.has(id)) return;
+      const parent = ents.seat[id]! - 1;
+      if (parent >= 0) {
+        if (!(ents.flags[parent]! & F_ALIVE) || ents.seatGen[id] !== ents.gen[parent]) return;
+        this.chain.add(id);
+        add(parent);
+        this.chain.delete(id);
+        if (!ids.has(parent)) return;
+      }
+      if (ids.size < limit) ids.add(id);
+    };
+    if (own >= 0 && ents.seat[own]) add(own);
+    // Nearby bodies chosen from outside the shared view follow players and precede the remaining ordinary ranks.
+    this.byRank.fill(-1, 0, cur.count + CONE_ENTITIES);
+    let last = -1;
+    for (let k = 0; k < (selected?.count ?? cur.count); k++) {
+      const row = selected ? selected.order[k]! : k;
+      if (row < 0) continue;
+      const rank = ranks[row]!;
+      this.byRank[rank] = cur.id[row]!;
+      last = Math.max(last, rank);
+    }
+    if (selected) {
+      for (let k = 0; k <= last; k++) {
+        const id = this.byRank[k]!;
+        if (id >= 0 && ((ents.flags[id]! & F_PLAYER) || ents.driven[id])) add(id);
+      }
+      for (let k = 0; k < selected.extra.count; k++) add(selected.extra.id[k]!);
+    }
+    for (let k = 0; k <= last && ids.size < limit; k++) if (this.byRank[k]! >= 0) add(this.byRank[k]!);
+    const out = this.linked;
+    out.count = 0;
+    let n = 0;
+    for (const id of ids) this.ids[n++] = id;
+    sortU32(this.ids, n);
+    for (let k = 0; k < n; k++) {
+      const id = this.ids[k]!, row = viewIndex(cur, id);
+      if (row < 0) this.pushEntity(out, id);
+      else {
+        out.copyFrom(cur, row);
+        out.urgent[k] = cur.urgent[row]!;
       }
     }
     return out;
@@ -533,6 +596,7 @@ export class Replication {
       vehicle ? packVehicleQuaternionPair(ents.vehicleQx[v]!, ents.vehicleQy[v]!) : 0,
       vehicle ? packVehicleQuaternionPair(ents.vehicleQz[v]!, ents.vehicleQw[v]!) : 0,
       vehicle ? packBoatWater(ents.vehicleHullCondition[v]!, ents.vehicleFlooding[v]!) : 0, ents.emote[i]!, ents.react[i]!, this.world.history.strideOf(i, this.world.tick, this.world), ents.identityRev[i]!);
+    if (parent >= 0) view.attach(i, makeHandle(parent, ents.seatGen[i]!));
     view.urgent[view.count - 1] = (ents.flags[i]! & F_PLAYER) !== 0 || ents.driven[i] !== 0 || (this.farCount > 0 && this.isFar(i)) ? 1 : 0;
   }
 
@@ -636,6 +700,10 @@ export class Replication {
       cur = this.widen(c, cur, ranks, cone);
       ranks = c.wideRanks!;
     }
+    if (selection || this.missingCarrier(cur, ranks, limit, self)) {
+      cur = this.withCarriers(cur, ranks, selection, limit, self);
+      selection = null;
+    }
     if (this.viewFor) cur = this.viewFor(c, cur);
 
     const age = T - c.ackTick;
@@ -695,11 +763,12 @@ export class Replication {
       next.tick = 0;
       return;
     }
+    const channel = this.fallSnapshot?.(c, next, w) ?? CH_UNRELIABLE;
     next.recordSeat(this.world, c.ent, c.drive >= 0);
     c.deferredShare += ((deferred.due > 0 ? deferred.late / deferred.due : 0) - c.deferredShare) * DEFERRED_EASE;
     c.lastSnapshot = T;
     if (c.vehicleSeatSnapshot === -1) c.vehicleSeatSnapshot = T;
-    c.conn.send(CH_UNRELIABLE, w.bytes());
+    c.conn.send(channel, w.bytes());
     this.onSnapshot?.(c, next);
   }
 
@@ -715,13 +784,13 @@ export class Replication {
     return CHUNK_WINDOW - owed;
   }
 
-  /**
-   * Counts `bytes` of another reliable feed in the client's chunk window, if the chunk rows of the tick before left room for
-   * them, and says whether they did. Such a feed sends only what fits, so it never holds rows back.
-   */
-  spendChunkWindow(c: Client, bytes: number): boolean {
+  /** Charges a reliable feed to the chunk window, where ordinary checkpoints wait behind queued rows. */
+  spendChunkWindow(c: Client, bytes: number, launch = false): boolean {
+    if (c.rowsWaiting && !launch) return false;
     const T = this.world.tick;
-    if (c.rowsWaiting || bytes > this.windowLeft(c, T)) return false;
+    const room = this.windowLeft(c, T);
+    // The next chunk waits for the bytes borrowed for a driver's launch.
+    if (!launch && bytes > room) return false;
     c.chunkSent[T & 31] = c.chunkSent[T & 31]! + bytes;
     return true;
   }
@@ -1122,17 +1191,6 @@ export class Replication {
     this.rows.sent();
     return budget - rows;
   }
-}
-
-function viewIndex(view: SentView, id: number): number {
-  let lo = 0, hi = view.count - 1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (view.id[mid] === id) return mid;
-    if (view.id[mid]! < id) lo = mid + 1;
-    else hi = mid - 1;
-  }
-  return -1;
 }
 
 /** Chunk offsets within a square radius, as (dx, dz) pairs sorted by distance. */

@@ -6,7 +6,7 @@ import { JACKED_OUT, JACK_HAUL, JACK_HELD, JACK_WIND, heldRecoilOf, jackFraction
 import { RESULT_OK, S_SNAPSHOT } from "../../shared/net/protocol.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { EntityView, SentView, readViewDelta, writeViewDelta } from "../../shared/net/view.ts";
-import { EntityStore } from "../../shared/sim/entities.ts";
+import { EntityStore, F_PLAYER } from "../../shared/sim/entities.ts";
 import { DOOR_SLOT } from "../../shared/sim/seats.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
@@ -28,6 +28,58 @@ function measure(watcher: ClientSession, survivor: number, compact: number) {
   };
   return bits;
 }
+
+for (const slot of [1, DOOR_SLOT]) {
+  test(`a capped view includes the carrier of a body at its ${slot === 1 ? "seat" : "door"}`, () => {
+    const h = new Harness({ viewCap: 3 }, 1, 30, { clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(2)) });
+    try {
+      const s = h.join("watcher"); h.run(350);
+      const c = h.client(s)!, ents = h.world.ents, kind = ents.kind[c.ent]!;
+      ents.setPosition(c.ent, 32, 0, 34);
+      const car = h.host.spawnVehicle("core:compact", 32, 32, 0, 0);
+      ents.create(kind, 32, 0, 35, F_PLAYER);
+      const rider = ents.create(kind, 33, 0, 32, F_PLAYER);
+      ents.setSeat(rider, car, slot);
+      if (slot === DOOR_SLOT) ents.react[rider] = packSeatMove(JACK_WIND, h.world.tick, 30);
+      const sample = new RemoteSample();
+      let seen = false;
+      h.run(450, () => {
+        s.sampleRemote(sample, 0);
+        const ids = sample.id.subarray(0, sample.count), at = ids.indexOf(rider);
+        if (at < 0 || sample.seat[at] !== car + 1) return;
+        seen = true;
+        const parent = ids.indexOf(car);
+        expect(parent).toBeGreaterThanOrEqual(0);
+        expect(sample.gen[parent]).toBe(sample.seatGen[at]!);
+      });
+      expect(seen).toBe(true);
+    } finally { h.host.shutdown(); }
+  });
+}
+
+test("a rider waits for its carrier when the snapshot defers one of their rows", () => {
+  const h = new Harness({ snapshotBytes: 100 }, 1, 30, { clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(2)) });
+  try {
+    const s = h.join("watcher"); h.run(450);
+    const ents = h.world.ents, c = h.client(s)!;
+    ents.setPosition(c.ent, 32, 0, 34);
+    h.host.spawnVehicle("core:compact", 40, 36, 0, 0);
+    const rider = ents.create(ents.kind[c.ent]!, 33, 0, 32, F_PLAYER);
+    const car = h.host.spawnVehicle("core:compact", 32, 32, 0, 0);
+    for (let i = 0; i < 5; i++) h.host.spawnVehicle("core:compact", 35 + i * 4, 36, 0, 0);
+    ents.setSeat(rider, car, DOOR_SLOT);
+    const sample = new RemoteSample();
+    let seen = false;
+    h.run(1600, () => {
+      s.sampleRemote(sample, 0);
+      const ids = sample.id.subarray(0, sample.count), at = ids.indexOf(rider);
+      if (at < 0 || !sample.seat[at]) return;
+      seen = true;
+      expect(ids.includes(car)).toBe(true);
+    });
+    expect(seen).toBe(true);
+  } finally { h.host.shutdown(); }
+});
 
 test("one watcher receives both door moves within the jack's wire budget", () => {
   const h = new Harness({}, 1, 30, { clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(2)) });
@@ -56,8 +108,13 @@ test("one watcher receives both door moves within the jack's wire budget", () =>
     const idle = observe();
     h.run(duration);
     const pull = observe();
-    // Stop at the landing so neither the checkpoint nor any motion caused by falling enters the count.
-    urban.onJackOut = (e, _by, landing) => { ents.setPosition(e, landing.x, landing.y, landing.z); return true; };
+    // Ground the driver at release so the measured exchange ends before the fall.
+    urban.onJackOut = e => {
+      const x = ents.x[e]!, z = ents.z[e]!;
+      ents.setPosition(e, x, h.world.hf.heightAt(x, z), z);
+      ents.vx[e] = ents.vy[e] = ents.vz[e] = 0;
+      return true;
+    };
     expect(urban.mount(thief, car)).toBe(RESULT_OK);
     const moves = new Map<number, number>(), sample = new RemoteSample();
     h.run(duration, () => {

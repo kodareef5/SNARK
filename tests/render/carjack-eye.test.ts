@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { COMPACT_ART } from "../../content/vehicles/compact-art.ts";
 import { COMPACT_VEHICLE as car } from "../../content/vehicles/compact.ts";
-import { SeatedAim } from "../../client/core/seated-aim.ts";
+import { SeatedAim, wheelEye } from "../../client/core/seated-aim.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { doorHandle } from "../../shared/anim/seat-move.ts";
 import type { Pack } from "../../shared/pack/pack.ts";
@@ -22,7 +22,7 @@ import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { B_FINGERS_L, B_FINGERS_R, B_HAND_L, B_HAND_R, B_HEAD, HUMAN } from "../../shared/anim/human.ts";
 import { createOccupantSeat, OccupantBody, occupantSeat } from "../../shared/anim/occupant.ts";
 import { AnimState, HumanAnim } from "../../shared/anim/pose.ts";
-import { JACKED_OUT, JACK_FREE, JACK_HAUL, JACK_WIND, packJackHeld, packSeatMove } from "../../shared/anim/reactions.ts";
+import { JACKED_OUT, JACK_FREE, JACK_HAUL, JACK_WIND, packJackHeld, packJackSettle, packSeatMove } from "../../shared/anim/reactions.ts";
 import { seatEyeKeys } from "../../shared/anim/seat-eye.ts";
 import { SAMPLE, S_EYE, S_JOIN, S_LEFT } from "../../shared/anim/strikes.ts";
 import { Solved, solve } from "../../shared/anim/skeleton.ts";
@@ -71,7 +71,9 @@ test("the thief sees both gripping wrists from either side on wide and narrow sc
     const seat = { ...def, anchor: [side * def.anchor[0], def.anchor[1], def.anchor[2]] as const,
       entry: [side * def.entry[0], def.entry[1], def.entry[2]] as const, door: side > 0 ? 0 : 1 };
     occupantSeat(car, seat, at, at.yaw - side * Math.PI / 2, slot);
-    for (const [word, tick] of [[packSeatMove(JACK_WIND, 250, 30), 279], [packSeatMove(JACK_HAUL, 280, 22), 280]] as const) {
+    const haul = packSeatMove(JACK_HAUL, 280, 22), clipped = packJackSettle(284, 4);
+    const wrists = new Map<number, number[][]>();
+    for (const [word, tick] of [[packSeatMove(JACK_WIND, 250, 30), 279], [haul, 280], [haul, 284], [clipped, 284]] as const) {
       st.react = word;
       for (const aspect of [16 / 9, .65]) {
         body.vehicle(anim, st, tick, slot, HUMAN.rest);
@@ -84,12 +86,16 @@ test("the thief sees both gripping wrists from either side on wide and narrow sc
         origin[0] = body.frame[0]! - cam.x; origin[1] = body.frame[1]! - cam.y; origin[2] = body.frame[2]! - cam.z;
         expect(ownSeatArms(body.pose, word, tick, side, car.doors[seat.door]!.openTicks, cam, rot, origin)).toBe(true);
         solve(HUMAN, body.pose, body.solved);
+        const drawn: number[][] = [];
         for (const bone of [B_HAND_L, B_HAND_R]) {
           const pos = body.solved.pos, i = bone * 3, screen: number[] = [];
           quatRotate(rot, 0, pos[i]!, pos[i + 1]!, pos[i + 2]!, p, 0);
           expect(cam.project(body.frame[0]! + p[0]!, body.frame[1]! + p[1]!, body.frame[2]! + p[2]!, screen)).toBe(true);
           expect(Math.max(Math.abs(screen[0]! - .5), Math.abs(screen[1]! - .5))).toBeLessThan(.49);
+          drawn.push(screen);
         }
+        if (word === haul && tick === 284) wrists.set(aspect, drawn);
+        if (word === clipped) expect(drawn).toEqual(wrists.get(aspect)!);
       }
     }
   }
@@ -187,6 +193,35 @@ test("the driving eye turns to the opening and comes back after a failed pull", 
     expect(cam.yaw).toBeCloseTo(controls.yaw, 5);
     expect(controls.yaw).toBe(.12);
   }
+});
+
+test("a shortened haul keeps the current eye and ends at the driving eye", () => {
+  const st = new AnimState(), body = new OccupantBody(), anim = new HumanAnim(NO_CLIPS);
+  const seat = createOccupantSeat(), at = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 };
+  occupantSeat(car, car.seats[0]!, at, 0, seat);
+  const haul = packSeatMove(JACK_HAUL, 250, 22), clipped = packJackSettle(254, 4);
+  function atEye(word: number, tick: number) {
+    st.react = word;
+    body.vehicle(anim, st, tick, seat, HUMAN.rest);
+    const eye = fallenShown(), controls = { yaw: 0, pitch: 0 };
+    const f = { fallen: eye, session: { sessionState: SESSION_ALIVE, own: { react: word, mflags: 0 } },
+      alive: true, passenger: true, bx: 0, by: 0, bz: 0, eye: 1.5, cam: new Camera(), controls,
+      body: { id: 1, tick, state: st }, scene: { characters: { humanFall: () => undefined } }, cockpitFrame: at,
+      seatEye: (_w: unknown, _r: unknown, _t: number, _y: number, _p: number, target: Float64Array) => { body.eye(target); return true; },
+      seatedAim: { facing: (look: Float64Array) => look.fill(0), partnerLook: () => false }, dt: 16 } as unknown as AppFrame;
+    new FallenView().step(f);
+    expect(eye.on).toBe(true);
+    return [eye.x, eye.y, eye.z, f.lookYaw, f.lookPitch];
+  }
+  expect(atEye(clipped, 254)).toEqual(atEye(haul, 254));
+  const end = atEye(clipped, 259);
+  const driving = new Float64Array(3);
+  st.react = 0;
+  body.vehicle(anim, st, 259, seat, HUMAN.rest);
+  body.eye(driving);
+  wheelEye(at, driving, 1);
+  for (let i = 0; i < 3; i++) expect(end[i]).toBeCloseTo(driving[i]!, 8);
+  expect(end.slice(3)).toEqual(atEye(haul, 271).slice(3));
 });
 
 test("the haul hands the eye to a cockpit showing both hands and the wheel", () => {
