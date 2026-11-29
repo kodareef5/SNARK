@@ -44,11 +44,26 @@ function build(boxes: readonly Box[]): SourceLod {
   return { positions: Float32Array.from(positions), colors: Uint8Array.from(colors), indices: Uint32Array.from(indices), bones: new Uint8Array(positions.length / 3).fill(B_PROP_R) };
 }
 
-/** Ids are the mesh ids the balls' weapon facets name (content/items/balls.ts), and each one lying. */
+/** The latch ring the show turns as a ball shuts: a square brass band about the pod's middle, in the plane of +Y and +Z. */
+function latch(): SourceLod {
+  const lod = build([
+    [0, 0.06, 0, 0.006, 0.005, 0.065, BRASS],
+    [0, -0.06, 0, 0.006, 0.005, 0.065, BRASS],
+    [0, 0, 0.06, 0.006, 0.055, 0.005, BRASS],
+    [0, 0, -0.06, 0.006, 0.055, 0.005, BRASS],
+  ]);
+  // About the origin, where the show puts the middle of the ball's bounds, and on no bones.
+  return { positions: lod.positions, colors: lod.colors, indices: lod.indices };
+}
+
+/** Ids are the mesh ids the balls' weapon facets name (content/items/balls.ts), each one lying, and the latch. */
 export function ballMeshes(): SourceMesh[] {
   const held: SourceMesh[] = [
     { id: "core:soul_ball", lods: [build(pod(DARK))], skeleton: HUMAN.id },
     { id: "core:soul_ball_full", lods: [build(pod(LAMP))], skeleton: HUMAN.id },
   ];
-  return [...held, ...held.map((m) => lying(m, `${m.id}/dropped`))];
+  return [...held, ...held.map((m) => lying(m, `${m.id}/dropped`)), { id: BALL_LATCH, lods: [latch()] }];
 }
+
+/** The latch ring's mesh id. */
+export const BALL_LATCH = "core:soul_ball/latch";

@@ -5,10 +5,11 @@
 // survivor looks. A full ball's spoil clock is its charge: run out, or the ball lost any other way, the tame is gone too.
 
 import { rebaseTicks } from "./persist/codec.ts";
+import { CUE_LAND } from "../shared/anim/pose.ts";
 import { EVENT_BALL, OWN_KEPT, S_EVENT } from "../shared/net/protocol.ts";
-import { KEEP_REACH, LOOSE_REACH } from "../shared/sim/balls.ts";
-import { STAMINA_UNITS, stanceEye } from "../shared/sim/character.ts";
-import { F_ALIVE, F_PROP } from "../shared/sim/entities.ts";
+import { BALL_RELEASE, BALL_SHUT, KEEP_REACH, LOOSE_REACH } from "../shared/sim/balls.ts";
+import { MF_OUT, STAMINA_UNITS, stanceEye } from "../shared/sim/character.ts";
+import { F_ALIVE, F_GROUNDED, F_PROP } from "../shared/sim/entities.ts";
 import type { Inventory } from "../shared/sim/items.ts";
 import { V_TORPOR } from "../shared/sim/vitals.ts";
 import { groundUnder } from "../shared/world/collide.ts";
@@ -39,6 +40,8 @@ const LOOSE_NEAR = 5;
 const BALL_SEEN = 120;
 /** Places in the entity store a loosed tame may not take: a dropped bag's, and a survivor's (server/death.ts). */
 const STORE_RESERVE = 256;
+/** Ticks after a loose that its tame lands, as the thrower's show finishes forming its body. */
+export const BALL_LANDS = BALL_SHUT - 2 - BALL_RELEASE;
 
 /** Why a ball did nothing, told to the survivor who clicked. */
 const NOT_A_TAME = "Only one of your tribe's tamed creatures goes into a soul ball.";
@@ -118,6 +121,8 @@ export class Balls {
   private readonly chill: number;
   private readonly sick: number;
   private readonly dir = [0, 0, 0];
+  /** Tames loosed whose landing is still to come: the record, its body, and the tick it lands. */
+  private readonly landing: { pid: number; e: number; at: number }[] = [];
 
   constructor(ctx: BallsContext) {
     this.ctx = ctx;
@@ -325,7 +330,23 @@ export class Balls {
       buffs.give(me, this.chill, me.pid);
     }
     this.show(false, sick, this.handle(me), ents.handleOf(e), rec.kind, rec.x, rec.y, rec.z);
+    if (!sick && world.anims[rec.kind]?.land) this.landing.push({ pid: rec.pid, e, at: tick + BALL_LANDS });
     return "";
+  }
+
+  /** Each tick: a loosed tame whose landing is due plays it, if its body is still there, awake and on the ground. */
+  step(tick: number): void {
+    const { world, records, creatures, buffs } = this.ctx;
+    const ents = world.ents;
+    for (let i = this.landing.length - 1; i >= 0; i--) {
+      const l = this.landing[i]!;
+      if (tick < l.at) continue;
+      this.landing.splice(i, 1);
+      const rec = records.byPid.get(l.pid);
+      if (!rec || rec.dead || records.entOf.get(l.pid) !== l.e || (ents.flags[l.e]! & (F_ALIVE | F_GROUNDED)) !== (F_ALIVE | F_GROUNDED)) continue;
+      if ((ents.mflags[l.e]! & MF_OUT) !== 0 || rec.out || (this.sick !== 0 && buffs.has(rec, this.sick))) continue;
+      if (world.anims[rec.kind]?.land) creatures.cue(l.e, CUE_LAND, false);
+    }
   }
 
   /** The handle of `rec`'s body, 0 for none. */

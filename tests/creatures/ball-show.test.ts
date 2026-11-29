@@ -10,7 +10,7 @@ import { EVENT_BALL } from "../../shared/net/protocol.ts";
 import { handleIndex } from "../../shared/ids.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { BALL_CATCH, BALL_OPEN, BALL_OPENED, BALL_RELEASE, BALL_SHUT, BALL_SHUT_DONE } from "../../shared/sim/balls.ts";
-import { REFUSE_AFTER } from "../../client/core/soul-show.ts";
+import { BALL_LATCH, LATCH_OPEN, LATCH_TICKS, REFUSE_AFTER, latchTurn } from "../../client/core/soul-show.ts";
 import { flatGround } from "../fixtures/arena.ts";
 import { Harness } from "../fixtures/net.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
@@ -35,6 +35,8 @@ interface Seen {
   /** Whether the tame's body is left out, and how far it is digitized as the frame draws it (-1 where it is not). */
   hidden: boolean;
   amount: number;
+  /** How far the latch ring drawn over the ball is turned from shut, in radians, or -1 where none is drawn. */
+  latch: number;
 }
 
 /** Ada with a soul ball in hand, seen from her eye; Bob beside her watching; a raptor of her tribe's ahead of her. */
@@ -87,6 +89,7 @@ function pen() {
   run(300);
   const id = handleIndex(adaS.ownHandle);
   const ballMeshes = new Set(["core:soul_ball/dropped", "core:soul_ball_full/dropped"].map((m) => pack.header.meshes.findIndex((n) => n.id === m)));
+  const latchMesh = pack.header.meshes.findIndex((n) => n.id === BALL_LATCH);
   /** One click, held a moment, and what each client's show of Ada was every frame until its act is long over. */
   const click = (during?: (frame: number) => void): Map<App, Seen[]> => {
     const seen = new Map<App, Seen[]>(apps.map((a) => [a, []]));
@@ -99,12 +102,13 @@ function pen() {
       for (const app of apps) {
         const s = app.souls.showOf(id), p = packets.get(app);
         if (!s) continue;
-        let balls = 0;
+        let balls = 0, latches = 0;
         for (let d = 0; p && d < p.drawCount; d++) if (ballMeshes.has(p.drawMesh[d]!)) balls++;
+        for (let d = 0; p && d < p.drawCount; d++) if (p.drawMesh[d] === latchMesh) latches++;
         const scene = app.scene!, digits = scene.characters.digits;
         let amount = -1;
         for (let k = 0; digits && k < digits.count; k++) if (digits.ids[k] === (s.keep ? 0 : s.tame)) amount = digits.amount[k]!;
-        seen.get(app)!.push({ hidden: s.tame >= 0 && scene.hiddenBodies.has(s.tame, scene.now), amount, tick: s.tick, shown: s.shown, told: s.told, toldAt: s.toldAt, pop: s.pop, shut: s.shut, refused: s.refused, ghost: s.ghost, gap: Math.hypot(s.at[0]! - s.palm[0]!, s.at[1]! - s.palm[1]!, s.at[2]! - s.palm[2]!), cards: app.scene!.soulStream.count, balls });
+        seen.get(app)!.push({ hidden: s.tame >= 0 && scene.hiddenBodies.has(s.tame, scene.now), amount, tick: s.tick, shown: s.shown, told: s.told, toldAt: s.toldAt, pop: s.pop, shut: s.shut, refused: s.refused, ghost: s.ghost, gap: Math.hypot(s.at[0]! - s.palm[0]!, s.at[1]! - s.palm[1]!, s.at[2]! - s.palm[2]!), cards: app.scene!.soulStream.count, balls, latch: latches > 0 ? Math.abs(s.latch) : -1 });
       }
     });
     run(300);
@@ -153,6 +157,15 @@ function wholeShow(seen: Seen[], keep: boolean, who: string): void {
   expect(caught.length).toBeGreaterThan(0);
   expect(caught.every((s) => s.gap < 0.05 * back[0]!.gap)).toBe(true);
   expect(seen.filter((s) => s.tick >= BALL_CATCH).every((s) => !s.shown)).toBe(true);
+  // The latch ring flies with the ball, a quarter turn open while it streams; a keep turns it shut, a loose leaves it.
+  expect(flying.every((s) => s.latch >= 0 && s.latch < 0.05)).toBe(true);
+  const open = seen.filter((s) => s.tick > last.pop + 2 && s.tick < BALL_SHUT);
+  expect(open.every((s) => Math.abs(s.latch - Math.PI / 2) < 0.05)).toBe(true);
+  const after = back.filter((s) => s.tick > BALL_SHUT + LATCH_TICKS);
+  expect(after.length).toBeGreaterThan(2);
+  expect(after.every((s) => Math.abs(s.latch - (keep ? 0 : Math.PI / 2)) < 0.05)).toBe(true);
+  const turning = seen.filter((s) => s.tick > BALL_SHUT + 0.3 && s.tick < BALL_SHUT + LATCH_TICKS - 0.3);
+  if (keep) expect(turning.some((s) => s.latch > 0.1 && s.latch < Math.PI / 2 - 0.1)).toBe(true);
 }
 
 test("a keep and a loose run their whole show for the thrower and an onlooker", () => {
@@ -222,4 +235,18 @@ test("four shows at most are drawn, the nearest", () => {
   expect(live.length).toBe(4);
   expect(live.map((s) => Math.round(s.feet[0]! - own.x)).sort((a, b) => a - b)).toEqual([2, 3, 4, 6]);
   h.host.shutdown();
+});
+
+test("a kept ball's latch clicks shut past its place and settles; a loosed one's stays open", () => {
+  const pop = BALL_OPEN;
+  expect(latchTurn(pop - 1, pop, true)).toBe(0);
+  expect(latchTurn(BALL_SHUT - 1, pop, true)).toBeCloseTo(-LATCH_OPEN, 9);
+  const turn = Array.from({ length: 31 }, (_, k) => latchTurn(BALL_SHUT + (k * LATCH_TICKS) / 30, pop, true));
+  // Past shut, the other way, then back to it.
+  expect(Math.max(...turn)).toBeGreaterThan(0.05);
+  expect(turn.at(-1)).toBe(0);
+  expect(latchTurn(BALL_SHUT + 2 * LATCH_TICKS, pop, true)).toBe(0);
+  for (const t of [BALL_SHUT, BALL_SHUT + 1, BALL_SHUT + LATCH_TICKS + 1]) expect(latchTurn(t, pop, false)).toBeCloseTo(-LATCH_OPEN, 9);
+  // Never told, it never opens.
+  expect(latchTurn(BALL_SHUT + 1, -1, true)).toBe(0);
 });

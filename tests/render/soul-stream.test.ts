@@ -114,3 +114,61 @@ test("a flying ball's trail lies behind it", () => {
   s.begin(3072);
   expect(s.trail(0, 0, 3, 0, 0, 1, 0, 3)).toBe(0);
 });
+
+/** The cards' middles and their widths across, from a stream's words. */
+function middles(s: SoulStream): { x: number; y: number; z: number; across: number; along: number }[] {
+  const floats = new Float32Array(new Uint32Array(cardsOf(s)).buffer);
+  return Array.from({ length: s.count }, (_, n) => {
+    const o = n * DETAIL_FLOATS, len = (k: number) => Math.hypot(floats[o + k]!, floats[o + k + 1]!, floats[o + k + 2]!);
+    return { x: floats[o]!, y: floats[o + 1]!, z: floats[o + 2]!, across: len(DETAIL.across), along: len(DETAIL.along) };
+  });
+}
+
+test("fragments fly from the points on the body's edge into the lens, and to them as it forms", () => {
+  // A point on the edge high over the body, where no other path of the stream goes.
+  const edge = Float64Array.of(BODY[0], BODY[1] + HEIGHT + 1, BODY[2]);
+  const high = (s: SoulStream) => middles(s).filter((m) => m.y > BODY[1] + HEIGHT + 0.2).length;
+  for (const forming of [false, true]) {
+    const s = new SoulStream();
+    s.begin(3072);
+    s.add(...BODY, RADIUS, HEIGHT, ...LENS, MID, 7, forming);
+    expect(high(s)).toBe(0);
+    s.begin(3072);
+    s.add(...BODY, RADIUS, HEIGHT, ...LENS, MID, 7, forming, edge, 1);
+    expect(high(s)).toBeGreaterThan(0);
+    // Every one lies about the way from that point to the lens, bowed by a share of it at the most.
+    const length = Math.hypot(LENS[0] - edge[0]!, LENS[1] - edge[1]!, LENS[2] - edge[2]!);
+    for (const m of middles(s).filter((m) => m.y > BODY[1] + HEIGHT + 0.2)) {
+      const t = ((m.x - edge[0]!) * (LENS[0] - edge[0]!) + (m.y - edge[1]!) * (LENS[1] - edge[1]!) + (m.z - edge[2]!) * (LENS[2] - edge[2]!)) / (length * length);
+      const off = Math.hypot(m.x - edge[0]! - t * (LENS[0] - edge[0]!), m.y - edge[1]! - t * (LENS[1] - edge[1]!), m.z - edge[2]! - t * (LENS[2] - edge[2]!));
+      expect(off).toBeLessThan(0.2 * length);
+    }
+  }
+});
+
+test("the stream is thin streaks: only the halo at the lens is wider than a few centimetres", () => {
+  const s = new SoulStream();
+  s.begin(3072);
+  s.add(...BODY, RADIUS, HEIGHT, ...LENS, MID, 7, false, Float64Array.of(0, -1, 4.2), 1);
+  const cards = middles(s);
+  const round = cards.filter((m) => Math.min(m.across, m.along) > 0.03);
+  // The halo at the lens and its heart alone are round, and small.
+  expect(round.length).toBe(2);
+  for (const r of round) {
+    expect(Math.hypot(r.x - LENS[0], r.y - LENS[1], r.z - LENS[2])).toBeLessThan(1e-3);
+    expect(r.across).toBeLessThan(0.2);
+  }
+  // The rest are long and thin.
+  expect(cards.filter((m) => Math.max(m.across, m.along) > 4 * Math.min(m.across, m.along)).length).toBeGreaterThan(cards.length * 0.8);
+});
+
+test("a flying ball's glint is brighter full than empty", () => {
+  const shows = (full: boolean): number => {
+    const s = new SoulStream();
+    s.begin(3072);
+    expect(s.glint(0, 0, 3, full)).toBe(2);
+    const words = cardsOf(s);
+    return Array.from({ length: s.count }, (_, n) => (words[n * DETAIL_FLOATS + DETAIL.misc]! >>> 24) * ((words[n * DETAIL_FLOATS + DETAIL.misc]! >>> 16) & 255)).reduce((a, b) => a + b, 0);
+  };
+  expect(shows(true)).toBeGreaterThan(shows(false));
+});

@@ -2,9 +2,10 @@
 // server, the client's own App with its keys, prompt and inventory, the pack with its textures, and the software
 // renderer. One tame is kept and loosed, pictured at each moment and checked as it goes. Each of the two clicks is also
 // filmed, a picture every two ticks of the act from the release to the catch, from the thrower's eye and from a watcher
-// at the side, each strip joined into one sheet.
+// at the side, each strip joined into one sheet. The tame is a raptor, or the species --species names: one with a
+// landing clip plays it as the loosed body finishes forming.
 //
-//   bun tools/balls/review.ts [--out var/balls/review] [--size 960x600] [--tier high]
+//   bun tools/balls/review.ts [--out var/balls/review] [--size 960x600] [--tier high] [--species pteranodon]
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { App } from "../../client/core/app.ts";
@@ -12,6 +13,7 @@ import { ballInfo } from "../../client/core/balls.ts";
 import type { FramePacket } from "../../client/core/render/packet.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { defaultLook } from "../../shared/anim/look.ts";
+import { CUE_LAND } from "../../shared/anim/pose.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { handleIndex } from "../../shared/ids.ts";
 import { EVENT_BALL } from "../../shared/net/protocol.ts";
@@ -68,6 +70,7 @@ if (import.meta.main) {
   const out = resolve(value("--out") ?? "var/balls/review");
   const [width, height] = (value("--size") ?? "960x600").split("x").map(Number) as [number, number];
   const tier = (value("--tier") ?? "high") as "high";
+  const species = value("--species") ?? "raptor";
   mkdirSync(out, { recursive: true });
   const bytes = corePack(SOURCE), pack = parsePack(bytes);
   const named = await namedTextures(SOURCE);
@@ -77,11 +80,11 @@ if (import.meta.main) {
     return rgbaOf(texture.material, t.role, t.top);
   });
   // The modelled balls wear the suit's pictures; the stand-ins are flat.
-  const modelled = files.manifest.textures?.some((t) => t.id.startsWith("core:soul_ball")) ?? false;
+  const modelled = files.manifest.textures?.some((t) => t.id.startsWith("core:soul-ball")) ?? false;
   const built = compileContent(CORE_CONTENT);
   if (!built.registry) throw new Error(built.errors.join("\n"));
   const reg = built.registry;
-  const [BALL, FULL, RAPTOR] = [reg.index.get("core:soul_ball")!, reg.index.get("core:soul_ball_full")!, reg.index.get("core:raptor")!];
+  const [BALL, FULL, KIND] = [reg.index.get("core:soul_ball")!, reg.index.get("core:soul_ball_full")!, reg.index.get(`core:${species}`)!];
   const h = new Harness({}, 211, 60, { dev: true, clips: pack.clips, rigs: pack.header.rigs }, reg);
   const boot = parsePack(files.files[0]!);
   /** A client of its own App, asset stream and software renderer; the reviewer, and a watcher standing at the side. */
@@ -112,7 +115,7 @@ if (import.meta.main) {
   };
   const run = (ms: number) => h.run(ms, frame);
   const tap = (code: string, ms = 70) => { app.key(code, true); run(ms); app.key(code, false); run(40); };
-  const shots: { name: string; note: string; prompt: string; balls: number; raptors: number; shows: number }[] = [];
+  const shots: { name: string; note: string; prompt: string; balls: number; tames: number; shows: number }[] = [];
   const drawn = (id: string): number => {
     let n = 0;
     for (let i = 0; i < me.packet!.drawCount; i++) if (files.manifest.meshes[me.packet!.drawMesh[i]!]!.id.startsWith(id)) n++;
@@ -123,9 +126,9 @@ if (import.meta.main) {
     me.raster.render(me.packet);
     drawUi(me.raster.color, width, height, app.ui.frame);
     writeFileSync(resolve(out, `${String(shots.length + 1).padStart(2, "0")}-${name}.png`), encodePng(width, height, me.raster.color.slice()));
-    const shot = { name, note, prompt: app.hud.prompt, balls: drawn("core:soul_ball"), raptors: drawn("core:raptor"), shows: app.souls.shows.filter((s) => s.live).length };
+    const shot = { name, note, prompt: app.hud.prompt, balls: drawn("core:soul_ball"), tames: drawn(`core:${species}`), shows: app.souls.shows.filter((s) => s.live).length };
     shots.push(shot);
-    console.log(`${shots.length} ${name}: balls drawn ${shot.balls}, raptors drawn ${shot.raptors}, shows ${shot.shows}, prompt "${shot.prompt}"`);
+    console.log(`${shots.length} ${name}: balls drawn ${shot.balls}, ${species}s drawn ${shot.tames}, shows ${shot.shows}, prompt "${shot.prompt}"`);
   };
   const must = (what: string, ok: boolean) => { if (!ok) throw new Error(`ball review: ${what}`); };
   const sheets: string[] = [];
@@ -166,18 +169,18 @@ if (import.meta.main) {
     session.text("enablecheats");
     watcher.session.text("enablecheats");
     run(250);
-    // On the proving ground's flat, looking up its length, with a ball and a saddled raptor of her own four metres ahead.
+    // On the proving ground's flat, looking up its length, with a ball and a saddled tame of her own four metres ahead.
     session.text("tp 256 190");
     app.controls.yaw = 0;
     app.controls.pitch = -0.1;
     run(500);
     session.text("give soul_ball 1");
     run(250);
-    session.text("gmsummon raptor 20");
+    session.text(`gmsummon ${species} 20`);
     run(400);
     const rec = h.host.records.byPid.get(h.client(session)!.pid)!;
-    const tame = [...h.host.records.byPid.values()].find((r) => r.kind === RAPTOR && r.team === rec.team)!;
-    must("a raptor of hers stands ahead, saddled", tame !== undefined && tame.saddle !== 0 && h.host.records.entOf.has(tame.pid));
+    const tame = [...h.host.records.byPid.values()].find((r) => r.kind === KIND && r.team === rec.team)!;
+    must(`a ${species} of hers stands ahead, saddled`, tame !== undefined && tame.saddle !== 0 && h.host.records.entOf.has(tame.pid));
     // The watcher stands seven metres to her side, looking across at a point three and a half metres ahead of her.
     const ents = h.world.ents, body = h.host.records.entOf.get(tame.pid)!, mine = h.ent(session);
     let ax = ents.x[body]! - ents.x[mine]!, az = ents.z[body]! - ents.z[mine]!;
@@ -209,8 +212,8 @@ if (import.meta.main) {
     must("V stood the view back", app.view.thirdPerson);
     shoot("before", "third person: the survivor, the empty ball in her hand, and Bitey saddled ahead");
     must("the ball is drawn in her hand", shots[shots.length - 1]!.balls > 0);
-    const before = { raptors: shots[shots.length - 1]!.raptors, corrections: session.stats.corrections };
-    must("the raptor is drawn", before.raptors > 0);
+    const before = { tames: shots[shots.length - 1]!.tames, corrections: session.stats.corrections };
+    must(`the ${species} is drawn`, before.tames > 0);
     tap("KeyV");
     run(500);
     must("V took the view back to the eye", !app.view.thirdPerson);
@@ -221,13 +224,13 @@ if (import.meta.main) {
     must("both strips ran from the release to the catch", kept.every((t) => t.length >= 15 && t[0]! < BALL_RELEASE + 1 && t.at(-1)! >= BALL_CATCH - STRIP_EVERY));
     run(300);
     shoot("kept", "the ground bare, the ball full, and the prompt offering to loose it");
-    must("the raptor is gone from the view", shots[shots.length - 1]!.raptors === 0);
+    must(`the ${species} is gone from the view`, shots[shots.length - 1]!.tames === 0);
     must("the prompt offers to loose it", app.hud.prompt === "click  loose Bitey");
-    must("her client was told what the ball holds", session.kept[0].get(inv.hotbar)?.name === "Bitey" && session.kept[0].get(inv.hotbar)?.kind === RAPTOR);
+    must("her client was told what the ball holds", session.kept[0].get(inv.hotbar)?.name === "Bitey" && session.kept[0].get(inv.hotbar)?.kind === KIND);
 
     // The inventory's line about it, with the full ball picked up.
     const line = ballInfo(reg, FULL, session.kept[0].get(inv.hotbar), session.inventory!.spoilAt[inv.hotbar]!, session.serverTick);
-    must(`the inventory's line names it and its charge ("${line}")`, /^soul ball holds Bitey, raptor, level \d+; (30|29) days left$/.test(line));
+    must(`the inventory's line names it and its charge ("${line}")`, /^soul ball holds Bitey, .+, level \d+; (30|29) days left$/.test(line));
     tap("KeyI");
     run(300);
     app.ui.screen<InventoryScreen>("inventory").hoverBox = 0;
@@ -240,11 +243,14 @@ if (import.meta.main) {
 
     // Loosed where she looks, a little way up the ground, filmed as it forms out of the stream.
     const loosed = film("loose");
+    // A species with a landing clip was cued to land as its body finished forming.
+    const cue = h.world.ents.cue[h.host.records.entOf.get(tame.pid)!]!;
+    must("the loosed tame landed", !h.world.anims[KIND]?.land || ((cue >>> 1) & 7) === CUE_LAND);
     must("it is out again", tame.stored === 0 && h.host.records.entOf.has(tame.pid) && h.host.items.inv(rec).item[inv.hotbar] === BALL);
     must("both strips ran from the release to the catch", loosed.every((t) => t.length >= 15 && t[0]! < BALL_RELEASE + 1 && t.at(-1)! >= BALL_CATCH - STRIP_EVERY));
     run(300);
     shoot("loosed", "Bitey out again where she looked, saddle on, and the ball empty");
-    must("the raptor is drawn again", shots[shots.length - 1]!.raptors > 0);
+    must(`the ${species} is drawn again`, shots[shots.length - 1]!.tames > 0);
     must("it kept its saddle and its name", tame.saddle !== 0 && tame.name === "Bitey");
     must("her client knows the ball is empty", session.kept[0].size === 0);
     must("both were seen and heard", session.events.filter((e) => e.kind === EVENT_BALL).length === 0 && h.host.balls.kept === 1 && h.host.balls.loosed === 1);

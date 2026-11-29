@@ -9,7 +9,8 @@ import { Details } from "../../client/core/details/details.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { FireLights } from "../../client/core/render/fire-lights.ts";
 import { FIRES_AT, FramePacket } from "../../client/core/render/packet.ts";
-import { POP_COLOUR, POP_EFFECTS, POP_LIGHT, POP_SECONDS, SHUT_SECONDS, soulPop, soulPopLight } from "../../client/core/render/soul-pop.ts";
+import { POP_COLOUR, POP_EFFECTS, POP_LIGHT, POP_SECONDS, SHUT_EFFECTS, SHUT_SECONDS, soulPop, soulPopLight } from "../../client/core/render/soul-pop.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { effectOf } from "../../shared/pack/details.ts";
@@ -98,4 +99,18 @@ test("a tier with no fire lights is given no light", () => {
     expect([tier.name, gave]).toEqual([tier.name, tier.lit && tier.fires.lights > 0]);
   }
   expect(soulPopLight(new FireLights(), tierOf("lowpoly"), 0, 0, 3, 0)).toBe(false);
+});
+
+test("the shut's ring is gone within four ticks, and a release's shut is a smaller ring alone", () => {
+  const ring = pack.header.details!.effects.find((x) => x.id === SHUT_EFFECTS[1])!;
+  expect(ring.life[1] * TICK_RATE).toBeLessThanOrEqual(4);
+  expect([ring.shape, ring.up]).toEqual(["ring", 0]);
+  const keep = details(), release = details();
+  soulPop(keep.d, X, keep.y, Z, 9, 1, true);
+  const made = soulPop(release.d, X, release.y, Z, 9, 1, true, true);
+  expect(made).toBeGreaterThan(0);
+  const effects = new Set(Array.from(release.d.pool.effect.subarray(0, release.d.pool.count)));
+  expect([...effects]).toEqual([release.d.effectOf(SHUT_EFFECTS[1])]);
+  const largest = (d: Details): number => Math.max(...Array.from(d.pool.size.subarray(0, d.pool.count)));
+  expect(largest(release.d)).toBeLessThan(largest(keep.d));
 });

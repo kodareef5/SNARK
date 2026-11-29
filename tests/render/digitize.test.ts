@@ -2,7 +2,8 @@
 // drawDigit): the card's text against its twin, which programs draw it, its own draw, and a frame with none as it was.
 import { expect, test } from "bun:test";
 import { TIERS, tierOf } from "../../client/core/assets/tiers.ts";
-import { DIGIT_CELL, DIGIT_GLSL, DIGIT_HALF, DIGIT_TINT, digitAt, digitFront, digitShown } from "../../client/core/render/digitize.ts";
+import { DIGIT_EDGES } from "../../client/core/render/characters.ts";
+import { DIGIT_CELL, DIGIT_CLOSE_IN, DIGIT_GLSL, DIGIT_HALF, DIGIT_TINT, digitAt, digitFront, digitShown } from "../../client/core/render/digitize.ts";
 import { DRAW_TEXTURED, MAX_DRAWS, type FramePacket } from "../../client/core/render/packet.ts";
 import { PROGRAM, PROGRAMS, drawProgram } from "../../client/core/render/programs.ts";
 import { MESH_ROWS } from "../../client/core/render/uniforms.ts";
@@ -196,4 +197,42 @@ test("on the software picture, amount 0 draws the whole body, 1 none of it, and 
   expect(sides.every((s) => s.n > 0 && s.n < whole.n)).toBe(true);
   expect(Math.sign(sides[0]!.x - whole.x)).toBe(-Math.sign(sides[1]!.x - whole.x));
   expect(Math.abs(sides[0]!.x - sides[1]!.x)).toBeGreaterThan(2);
+});
+
+test("the front comes in from the box to the farthest joint at once, then eases out toward the ball", () => {
+  const [near, far, outer] = [0.5, 2, 3];
+  const edge = digitFront(0, near, far, outer) - outer;
+  expect(digitFront(DIGIT_TINT, near, far, outer)).toBeCloseTo(outer + edge, 9);
+  expect(digitFront(DIGIT_TINT + DIGIT_CLOSE_IN * (1 - DIGIT_TINT), near, far, outer)).toBeCloseTo(far + edge, 9);
+  expect(digitFront(1, near, far, outer)).toBeCloseTo(near, 9);
+  // Past halfway through the body's depth before half the time, so the silhouette breaks early.
+  const sweep = (amount: number) => (far + edge - digitFront(amount, near, far)) / (far + edge - near);
+  expect(sweep(0.3)).toBeGreaterThan((0.3 - DIGIT_TINT) / (1 - DIGIT_TINT) + 0.1);
+  expect(sweep(0.6)).toBeGreaterThan(0.75);
+  for (let a = DIGIT_TINT; a < 0.98; a += 0.02) expect(digitFront(a + 0.02, near, far, outer)).toBeLessThan(digitFront(a, near, far, outer));
+});
+
+test("a digitizing body's front is timed on its joints, and gives back points on it near the front", () => {
+  const w = stage("medium");
+  const id = w.remote.id[0]!, ch = w.scene.characters;
+  const at = (amount: number) => {
+    const d = { ...digits([id], amount), edges: new Int32Array(1), edge: new Float64Array(DIGIT_EDGES * 3) };
+    ch.digits = d;
+    const p = w.frame(0);
+    const k = [...Array(p.drawCount).keys()].find((n) => p.drawMesh[n] === w.mesh(TUBE) && p.drawDigit[n * 4 + 3] !== 0)!;
+    return { d, front: p.drawDigitBall[k * 4 + 3]! };
+  };
+  // Before the sweep, past the whole box; at half, within the body; no points before the sweep or once it is gone.
+  const start = at(DIGIT_TINT / 2), mid = at(0.5);
+  expect(start.d.edges[0]).toBe(0);
+  expect(mid.front).toBeLessThan(start.front);
+  expect(mid.d.edges[0]).toBeGreaterThan(0);
+  for (let j = 0; j < mid.d.edges[0]!; j++) {
+    const e = mid.d.edge.subarray(j * 3, j * 3 + 3);
+    const away = Math.hypot(e[0]! - BALL[0]!, e[1]! - BALL[1]!, e[2]! - BALL[2]!);
+    expect(Math.abs(away - mid.front)).toBeLessThan(0.6);
+    // On the tube, which stands at (32, 25).
+    expect(Math.hypot(e[0]! - 32, e[2]! - 25)).toBeLessThan(2);
+  }
+  expect(at(1).d.edges[0]).toBe(0);
 });

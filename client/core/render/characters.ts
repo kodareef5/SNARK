@@ -80,7 +80,7 @@ import { PatrolLights } from "./patrol-lights.ts";
 import { solidOf } from "../../../shared/sim/vehicle-movers.ts";
 import { sortU32 } from "../../../shared/sort.ts";
 import { shimmerSwell } from "./shimmer-glsl.ts";
-import { DIGIT_HALF, digitFront } from "./digitize.ts";
+import { DIGIT_HALF, DIGIT_RAGGED, DIGIT_TINT, digitFront } from "./digitize.ts";
 
 /** A body is culled when its origin is farther than this outside the view. No pose reaches farther from its origin. */
 /** The places of a held item that has none. */
@@ -318,6 +318,18 @@ export interface BallNote {
   readonly look: Float64Array;
 }
 export const ballNote = (): BallNote => ({ id: 0, tick: -1, start: 0, item: 0, ball: false, feet: new Float64Array(3), palm: new Float64Array(3), look: new Float64Array(3) });
+/**
+ * The bodies digitizing in a frame (Characters.digits): their ids, amounts and balls in the world, and, written back by
+ * the drawing, up to DIGIT_EDGES points in the world on each body's front, which its stream starts from.
+ */
+export interface Digits {
+  readonly count: number;
+  readonly ids: Int32Array;
+  readonly amount: Float32Array;
+  readonly ball: Float64Array;
+  readonly edges?: Int32Array;
+  readonly edge?: Float64Array;
+}
 /** Still copies of tames kept into a ball (Characters.keepGhost), and the frames and metres within which one may be copied. */
 export const GHOSTS = 4;
 export const GHOST_FRAMES = 12;
@@ -337,6 +349,9 @@ class Ghost {
   worn = -1;
   readonly colors = new Uint8Array(6);
   solved: Solved | null = null;
+  /** Its joints in the world as it stands, worked out the first time it is drawn: its pose never changes. */
+  joints = new Float64Array(0);
+  jointed = false;
 }
 /** Metres a shooter may stand from where its shot is said to have left, level and upright, to be taken for its shooter. */
 const SHOOTER_NEAR = 1.6;
@@ -455,6 +470,11 @@ const DIGITS = 8;
 const DIGIT_KEY = 16;
 /** A digitizing body more than this share gone casts no shadow. */
 const DIGIT_DARK = 0.5;
+/** Metres of flesh a digitizing body is taken to have past its joints, at its size. */
+const DIGIT_FLESH = 0.2;
+/** Points on a digitizing body's front kept for its stream (Characters.digits `edge`), and the metres from the front a joint may be to be one. */
+export const DIGIT_EDGES = 6;
+const DIGIT_EDGE_BAND = 0.3;
 const ONES = new Float32Array(HUMAN_BONES * 3).fill(1);
 /**
  * A body is posed every frame while a metre of it covers FULL_RATE_PIXELS, then every 2nd, 4th or 8th frame as that halves,
@@ -615,7 +635,7 @@ export class Characters {
    * from 1 to 0. Each is drawn apart from its mesh's others, with its saddle, and never shimmers then. A body with no
    * id, as a still copy is, is listed with id 0 and named by setting `digitNext` just before it is queued. Null for none.
    */
-  digits: { readonly count: number; readonly ids: Int32Array; readonly amount: Float32Array; readonly ball: Float64Array } | null = null;
+  digits: Digits | null = null;
   /** One more than the place in `digits` of the body the next queued creature is, whatever its id; 0 for none. Each queue takes it. */
   digitNext = 0;
   /** While `group` gives a draw: the digitizing body it is of, counting from 1, or 0. */
@@ -625,6 +645,9 @@ export class Characters {
   /** The key field (`keyOf` glow) of the creature queued last, which its saddle takes, and whether it is gone past casting a shadow. */
   private lastDigit = 0;
   private digitDark = false;
+  /** The still copy being queued, whose joints are kept (`jointsOf`), or null; and the joints of any other body digitizing. */
+  private ghostNow: Ghost | null = null;
+  private digitJoints = new Float64Array(0);
   private extraKeys = 0;
   /** An open hash of those keys: one more than each one's place in `extra`, and 0 where there is none. */
   private readonly extraAt = new Int32Array(EXTRA_KEYS * 4);
@@ -1612,7 +1635,7 @@ export class Characters {
     if (!unseen) this.assets.wantTextured(mesh, lod, far);
     if (!unseen && c.clips >= 0) this.assets.wantClips(c.clips);
     const shown = layer > 0 && this.assets.wantLayers(mesh, lod, far) ? layer + (c.wear ? wearOf(colors, colorAt, c.wear) * WEAR_KEY : 0) : 0;
-    const digit = this.digitizing(mesh, id, x, y, z, yaw, size, unseen);
+    const digit = this.digitizing(c, first, mesh, id, x, y, z, yaw, size, unseen);
     this.lastDigit = digit > 0 ? DIGIT_KEY + digit - 1 : 0;
     const key = this.keyOf(mesh * this.levels + lod, shown, stand, 0, digit > 0 ? this.lastDigit : unseen ? 0 : this.glowing(id, y, c.anim.rig.reach * size));
     this.key[n] = key < 0 ? 0 : key;
@@ -1651,10 +1674,12 @@ export class Characters {
 
   /**
    * Which of the digitizing bodies the creature queued now is, counting from 1, or 0: the one `digitNext` names, else
-   * the one listed by `id`; 0 for one `unseen`. Its middle, the ball from it and the front, from the box of `mesh` at
-   * (x, y, z) from the eye turned by `yaw`, are kept for its draw. One more than half gone casts no shadow (`digitDark`).
+   * the one listed by `id`; 0 for one `unseen`. Its middle, the ball from it and the front are kept for its draw: the
+   * front sweeps the posed body, from its joints (on its bones from `first`) nearest and farthest from the ball, within the
+   * box of `mesh` at (x, y, z) from the eye turned by `yaw`. The joints nearest the front go back as its edge. One more
+   * than half gone casts no shadow (`digitDark`).
    */
-  private digitizing(mesh: number, id: number, x: number, y: number, z: number, yaw: number, size: number, unseen: boolean): number {
+  private digitizing(c: Creature, first: number, mesh: number, id: number, x: number, y: number, z: number, yaw: number, size: number, unseen: boolean): number {
     const g = this.digits, next = this.digitNext;
     this.digitNext = 0;
     this.digitDark = false;
@@ -1671,7 +1696,24 @@ export class Characters {
     // The ball in the box's own frame, and the nearest and farthest the box lies from it.
     const ax = Math.abs(co * bx - s * bz), ay = Math.abs(by), az = Math.abs(s * bx + co * bz);
     const hx = half[0] * size, hy = half[1] * size, hz = half[2] * size;
-    const near = Math.hypot(Math.max(ax - hx, 0), Math.max(ay - hy, 0), Math.max(az - hz, 0)), far = Math.hypot(ax + hx, ay + hy, az + hz);
+    const outer = Math.hypot(ax + hx, ay + hy, az + hz);
+    let near = Math.hypot(Math.max(ax - hx, 0), Math.max(ay - hy, 0), Math.max(az - hz, 0)), far = outer;
+    // Within the box, the joints as posed, so the front spends its time on the body and not on the air about it.
+    const joints = this.jointsOf(c, first), count = c.anim.rig.bones, flesh = DIGIT_FLESH * size;
+    const wx = g.ball[k * 3]!, wy = g.ball[k * 3 + 1]!, wz = g.ball[k * 3 + 2]!;
+    let least = Infinity, most = 0;
+    for (let b = 0; b < count; b++) {
+      const d = Math.hypot(joints[b * 3]! - wx, joints[b * 3 + 1]! - wy, joints[b * 3 + 2]! - wz);
+      if (d < least) least = d;
+      if (d > most) most = d;
+    }
+    // Half the flesh on the near side, so the mass nearest the ball is not gone before the end.
+    if (count > 0) {
+      near = Math.max(near, Math.min(least - 0.5 * flesh, far));
+      far = Math.max(near, Math.min(far, most + flesh));
+    }
+    const front = digitFront(amount, Math.max(near - DIGIT_HALF, 0), far + DIGIT_HALF, outer + DIGIT_HALF);
+    if (g.edges && g.edge) g.edges[k] = digitEdge(joints, count, wx, wy, wz, front - 0.5 * DIGIT_RAGGED, amount, g.edge, k * DIGIT_EDGES);
     this.digitRows[o] = mx;
     this.digitRows[o + 1] = my;
     this.digitRows[o + 2] = mz;
@@ -1679,8 +1721,26 @@ export class Characters {
     this.digitRows[o + 4] = bx;
     this.digitRows[o + 5] = by;
     this.digitRows[o + 6] = bz;
-    this.digitRows[o + 7] = digitFront(amount, Math.max(near - DIGIT_HALF, 0), far + DIGIT_HALF);
+    this.digitRows[o + 7] = front;
     return k + 1;
+  }
+
+  /** The joints of the body on the bones from `first`, as written to the packet, in the world: a still copy's kept from its first frame. */
+  private jointsOf(c: Creature, first: number): Float64Array {
+    const h = this.ghostNow, count = c.anim.rig.bones;
+    if (h?.jointed && h.joints.length >= count * 3) return h.joints;
+    if (h && h.joints.length < count * 3) h.joints = new Float64Array(count * 3);
+    if (!h && this.digitJoints.length < count * 3) this.digitJoints = new Float64Array(count * 3);
+    const out = h ? h.joints : this.digitJoints;
+    const p = this.packet!, m = p.bones, rest = c.anim.rig.rest;
+    for (let b = 0; b < count; b++) {
+      const o = (first + b) * BONE_FLOATS, rx = rest[b * 3]!, ry = rest[b * 3 + 1]!, rz = rest[b * 3 + 2]!;
+      out[b * 3] = m[o]! * rx + m[o + 1]! * ry + m[o + 2]! * rz + m[o + 3]! + p.camX;
+      out[b * 3 + 1] = m[o + 4]! * rx + m[o + 5]! * ry + m[o + 6]! * rz + m[o + 7]! + p.camY;
+      out[b * 3 + 2] = m[o + 8]! * rx + m[o + 9]! * ry + m[o + 10]! * rz + m[o + 11]! + p.camZ;
+    }
+    if (h) h.jointed = true;
+    return out;
   }
 
   /** The digitizing of the body `digitNow` names, to `at` and `ball` as a draw carries it (packet.ts drawDigit, drawDigitBall). */
@@ -1750,6 +1810,7 @@ export class Characters {
     h.saddled = g.shownSaddled;
     h.worn = g.shownWorn;
     h.colors.set(g.shownColors);
+    h.jointed = false;
     return slot;
   }
 
@@ -1779,7 +1840,9 @@ export class Characters {
     const x = h.x - p.camX, y = h.y - p.camY, z = h.z - p.camZ;
     writeBones(p.bones, first * BONE_FLOATS, h.solved, c.anim.rig.rest, null, x, y, z, h.yaw, h.size);
     this.digitNext = digit;
+    this.ghostNow = h;
     const lod = h.saddled ? this.queueCreature(c, c.saddled, c.saddledError, first, x, y, z, h.colors, 0, 0, h.size, -1, false, 0, h.yaw) : this.queueCreature(c, c.mesh, c.error, first, x, y, z, h.colors, 0, 0, h.size, -1, false, 0, h.yaw);
+    this.ghostNow = null;
     if (h.worn >= 0) this.queueWorn(c, h.worn, lod, x, y, z, h.size, -1, h.colors, 0);
     return true;
   }
@@ -3109,3 +3172,27 @@ export function writeBones(out: Float32Array, at: number, solved: Solved, rest: 
     out[o + 11] = c * tz - s * tx + z;
   }
 }
+
+/**
+ * Up to DIGIT_EDGES of the `count` joints in `joints` within DIGIT_EDGE_BAND of `at` metres from the ball at (bx, by, bz),
+ * the nearest to it first, into `out` from point `from`, while the front sweeps (`amount` past the wash). Returns how many.
+ */
+function digitEdge(joints: Float64Array, count: number, bx: number, by: number, bz: number, at: number, amount: number, out: Float64Array, from: number): number {
+  if (!(amount > DIGIT_TINT && amount < 1)) return 0;
+  let n = 0;
+  const off = edgeOff;
+  for (let b = 0; b < count; b++) {
+    const d = Math.abs(Math.hypot(joints[b * 3]! - bx, joints[b * 3 + 1]! - by, joints[b * 3 + 2]! - bz) - at);
+    if (d > DIGIT_EDGE_BAND || (n === DIGIT_EDGES && d >= off[n - 1]!)) continue;
+    // Kept in order of nearness, the farthest let go when full.
+    let i = n < DIGIT_EDGES ? n++ : n - 1;
+    for (; i > 0 && off[i - 1]! > d; i--) {
+      off[i] = off[i - 1]!;
+      for (let a = 0; a < 3; a++) out[(from + i) * 3 + a] = out[(from + i - 1) * 3 + a]!;
+    }
+    off[i] = d;
+    for (let a = 0; a < 3; a++) out[(from + i) * 3 + a] = joints[b * 3 + a]!;
+  }
+  return n;
+}
+const edgeOff = new Float64Array(DIGIT_EDGES);

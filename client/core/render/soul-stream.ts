@@ -1,8 +1,9 @@
-// The soul ball's light stream (planning/workstreams/soul-show.md): thin streaks of cyan and white on curved paths from
-// the front of a body into the ball's open lens while the body digitizes away, or out of the lens into a body that
-// forms, a brighter core line with pulses running along it, and a halo at the lens. Also a short trail behind the
-// flying ball, and a grey blink round one refused. Glow cards with no physics: every card is worked out from the two ends, a seed and the act's tick, so
-// every client draws the same. Glow is written as a display shows it, so it is the same by night as by day.
+// The soul ball's light stream (planning/workstreams/soul-show.md): thin tapering streaks of cyan and white on curved
+// paths from the front of a body into the ball's open lens while the body digitizes away, or out of the lens into a body
+// that forms, bright fragments flying from where its cells are going or coming, a thin core line with pulses running
+// along it, and a small halo at the lens. Also a short trail and a glint at the lens of the flying ball, and a grey
+// blink round one refused. Glow cards with no physics: every card is worked out from the ends, a seed and the act's
+// tick, so every client draws the same. Glow is written as a display shows it, so it is the same by night as by day.
 
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { BALL_OPENED, BALL_SHUT } from "../../../shared/sim/balls.ts";
@@ -25,12 +26,17 @@ export const STREAM_RISE = 3, STREAM_FALL = 4;
 const SWIRL = 1.1, BULGE = 0.3;
 /** The share of a body's radius and height its paths start over, on its side toward the lens. */
 const SPREAD_ACROSS = 0.8, SPREAD_UP = 0.42, FRONT = 0.85, WRAP = 0.35;
-/** Path lengths a second a streak travels, and a pulse along the core. */
-const STREAK_SPEED = 1.1, STREAK_SPEED_MORE = 0.8, PULSE_SPEED = 1.6;
+/** Path lengths a second a streak travels, a fragment from the body's edge, and a pulse along the core. */
+const STREAK_SPEED = 1.1, STREAK_SPEED_MORE = 0.8, EDGE_SPEED = 1.6, PULSE_SPEED = 1.6;
+/** Fragments flying from each point on the body's edge, and how far their paths bow out, as a share of their length. */
+export const EDGE_FRAGMENTS = 3;
+const EDGE_BOW = 0.18;
+/** The share of a streak that is its bright head; the rest is its thinner, fainter tail. */
+const HEAD = 0.35;
 /** The half width of a pixel at a metre: no streak is drawn thinner. */
 const PIXEL = 0.0009;
 /** Colours as RGBA bytes least significant first: white, the stream's cyan, its pale core. */
-const WHITE = 0xfffff8f0, CYAN = 0xffffdc5a, PALE = 0xfffff4b4, DEEP = 0xffffd26e, GREY = 0xff8c8c8c;
+const WHITE = 0xfffff8f0, CYAN = 0xffffdc5a, PALE = 0xfffff4b4, GREY = 0xff8c8c8c;
 
 const MOST_POOL = Math.max(...TIERS.map((t) => t.details.pool));
 
@@ -114,6 +120,14 @@ export function streamPoint(out: Float64Array | number[], fx: number, fy: number
   pointOn(out, F, k, t, forming);
 }
 
+/** The point `u` of the way from (px, py, pz) along (ex, ey, ez), bowed out by (ox, oy, oz) at its middle, into `out`. */
+function bowed(out: Float64Array, px: number, py: number, pz: number, ex: number, ey: number, ez: number, ox: number, oy: number, oz: number, u: number): void {
+  const m = Math.sin(3.14159265 * u);
+  out[0] = px + ex * u + ox * m;
+  out[1] = py + ey * u + oy * m;
+  out[2] = pz + ez * u + oz * m;
+}
+
 export class SoulStream extends VehicleCards {
   /** Whether the frame draws it (passes.ts). */
   on = true;
@@ -140,9 +154,10 @@ export class SoulStream extends VehicleCards {
   /**
    * One show's stream, from the camera: a body standing at (fx, fy, fz) of `radius` and `height`, the ball's lens at
    * (tx, ty, tz), at the act's `tick` (fractional), of `seed`. Keeping, the light runs from the body into the lens;
-   * `forming`, out of the lens into the body. Returns the cards it made.
+   * `forming`, out of the lens into the body. Where `edges` points on the body's digitizing front are given in `edge`
+   * (from the camera), some of it flies from them, or to them as it forms. Returns the cards it made.
    */
-  add(fx: number, fy: number, fz: number, radius: number, height: number, tx: number, ty: number, tz: number, tick: number, seed: number, forming: boolean): number {
+  add(fx: number, fy: number, fz: number, radius: number, height: number, tx: number, ty: number, tz: number, tick: number, seed: number, forming: boolean, edge: Float64Array | null = null, edges = 0): number {
     const strength = streamStrength(tick);
     if (!this.on || strength <= 0) return 0;
     const f = this.frame;
@@ -152,44 +167,80 @@ export class SoulStream extends VehicleCards {
     if (n < 3) return 0;
     const before = this.count, seconds = (tick - BALL_OPENED) / TICK_RATE;
     const a = this.a, b = this.b;
-    // The halo where it enters the lens, its white heart, and a faint glow on the body's front.
-    this.dot(tx, ty, tz, 0.34, CYAN, 2.4, 0.85 * strength);
-    this.dot(tx, ty, tz, 0.1, WHITE, 6, strength);
-    this.dot(f[A]!, f[A + 1]!, f[A + 2]!, 0.55 * Math.min(radius, 0.5 * height), DEEP, 1, 0.3 * strength);
-    let left = n - 3;
+    // A small halo where it enters the lens, and its white heart.
+    this.dot(tx, ty, tz, 0.14, CYAN, 1.6, 0.8 * strength);
+    this.dot(tx, ty, tz, 0.045, WHITE, 6, strength);
+    let left = n - 2;
+    // The core: a thin line on the axis, with short pulses running along it.
     const core = Math.min(left, Math.max(2, Math.min(24, Math.round(n * 0.08))));
     for (let i = 0; i < core; i++) {
       pointOn(a, f, -1, i / core, forming);
       pointOn(b, f, -1, (i + 1) / core, forming);
-      this.streak(a, b, 0.02, PALE, 3, 0.7 * strength);
+      this.streak(a, b, 0.004, PALE, 4, 0.75 * strength);
     }
     left -= core;
-    const pulses = Math.min(left, Math.max(1, Math.min(8, Math.round(n * 0.04))));
+    const pulses = Math.min(left, Math.max(1, Math.min(6, Math.round(n * 0.03))));
     for (let j = 0; j < pulses; j++) {
       const s = (seconds * PULSE_SPEED + j / pulses) % 1;
-      pointOn(a, f, -1, Math.max(0, s - 0.06), forming);
-      pointOn(b, f, -1, Math.min(1, s + 0.06), forming);
-      this.streak(a, b, 0.05, WHITE, 6, strength * Math.sin(3.14159265 * s));
+      pointOn(a, f, -1, Math.max(0, s - 0.04), forming);
+      pointOn(b, f, -1, Math.min(1, s + 0.04), forming);
+      this.streak(a, b, 0.012, WHITE, 8, strength * Math.sin(3.14159265 * s));
     }
     left -= pulses;
-    // The streaks, in two cards each where there is room for many, so each bends with its path.
-    const per = n >= 64 ? 2 : 1, streaks = Math.floor(left / per);
+    // Fragments from the edge where the body is going, in half the room at the most, two cards each.
+    const fragments = edge && edges > 0 ? Math.min(Math.floor(left / 4), edges * EDGE_FRAGMENTS) : 0;
+    for (let k = 0; k < fragments; k++) this.fragment(edge!, k % edges, tx, ty, tz, seed, k, seconds, strength, forming);
+    left -= 2 * fragments;
+    // The streaks, a thin faint tail and a brighter head each, so each tapers and bends with its path.
+    const streaks = Math.floor(left / 2);
     for (let k = 0; k < streaks; k++) {
       const speed = STREAK_SPEED + STREAK_SPEED_MORE * rand(seed, k, 3);
       const head = (rand(seed, k, 2) + speed * seconds) % 1, tail = Math.max(0, head - (0.12 + 0.12 * rand(seed, k, 4)));
       const shows = strength * Math.min(1, head / 0.15) * Math.min(1, (1 - head) / 0.1);
-      const colour = rand(seed, k, 5) < 0.3 ? WHITE : CYAN, half = 0.008 + 0.008 * rand(seed, k, 6);
+      const colour = rand(seed, k, 5) < 0.3 ? WHITE : CYAN, half = 0.004 + 0.004 * rand(seed, k, 6);
       pointOn(a, f, k, tail, forming);
-      if (per === 1) {
-        pointOn(b, f, k, head, forming);
-        this.streak(a, b, half, colour, 5, shows);
-        continue;
-      }
-      pointOn(b, f, k, (tail + head) / 2, forming);
-      this.streak(a, b, 0.7 * half, colour, 4, 0.6 * shows);
+      pointOn(b, f, k, head - HEAD * (head - tail), forming);
+      this.streak(a, b, 0.5 * half, colour, 3, 0.5 * shows);
       pointOn(a, f, k, head, forming);
-      this.streak(b, a, half, colour, 5, shows);
+      this.streak(b, a, half, colour, 7, shows);
     }
+    return this.count - before;
+  }
+
+  /**
+   * Fragment `k` of a show of `seed`, `seconds` into its stream: a short bright streak flying from point `j` of `edge`
+   * (from the camera) on the body's front, bowed a little, into the lens at (tx, ty, tz); or out of the lens to it.
+   */
+  private fragment(edge: Float64Array, j: number, tx: number, ty: number, tz: number, seed: number, k: number, seconds: number, strength: number, forming: boolean): void {
+    const px = edge[j * 3]!, py = edge[j * 3 + 1]!, pz = edge[j * 3 + 2]!;
+    const ex = tx - px, ey = ty - py, ez = tz - pz, length = Math.hypot(ex, ey, ez);
+    if (length < 1e-3) return;
+    // Level across the path, then across both, for its bow.
+    let sx = -ez, sz = ex;
+    const sl = Math.hypot(sx, sz) || 1;
+    sx /= sl;
+    sz /= sl;
+    const ux = (ey * sz) / length, uy = (ez * sx - ex * sz) / length, uz = (-ey * sx) / length;
+    const turn = 6.2831853 * rand(seed, k, 9), bow = EDGE_BOW * length * (0.4 + 0.6 * rand(seed, k, 10));
+    const c = Math.cos(turn) * bow, s = Math.sin(turn) * bow, ox = sx * c + ux * s, oy = uy * s, oz = sz * c + uz * s;
+    const speed = EDGE_SPEED * (1 + 0.5 * rand(seed, k, 11));
+    const head = (rand(seed, k, 12) + speed * seconds) % 1, tail = Math.max(0, head - 0.18);
+    const shows = strength * Math.min(1, head / 0.08) * Math.min(1, (1 - head) / 0.06);
+    const colour = rand(seed, k, 13) < 0.5 ? WHITE : CYAN, a = this.a, b = this.b;
+    bowed(a, px, py, pz, ex, ey, ez, ox, oy, oz, forming ? 1 - tail : tail);
+    const neck = head - HEAD * (head - tail);
+    bowed(b, px, py, pz, ex, ey, ez, ox, oy, oz, forming ? 1 - neck : neck);
+    this.streak(a, b, 0.006, colour, 5, 0.7 * shows);
+    bowed(a, px, py, pz, ex, ey, ez, ox, oy, oz, forming ? 1 - head : head);
+    this.streak(b, a, 0.014, colour, 10, shows);
+  }
+
+  /** A small glow at a flying ball's lens at (x, y, z) from the camera: lit for a `full` ball, dimmer for an empty one. */
+  glint(x: number, y: number, z: number, full: boolean, shows = 1): number {
+    if (!this.on || this.room() < 2) return 0;
+    const before = this.count;
+    this.dot(x, y, z, full ? 0.11 : 0.08, CYAN, full ? 2.4 : 1, (full ? 0.9 : 0.55) * shows);
+    this.dot(x, y, z, 0.03, WHITE, full ? 6 : 3, (full ? 1 : 0.6) * shows);
     return this.count - before;
   }
 

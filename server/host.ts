@@ -2558,6 +2558,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     mark(PART.combat),
     courses,
     creatures,
+    balls,
     mark(PART.creatures),
     decide,
     ...(decideCopy ? [decideCopy] : []),

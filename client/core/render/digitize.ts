@@ -25,12 +25,21 @@ const LIGHT = { wash: [0.006, 0.35, 0.61], line: [0.17, 0.89, 1], low: [0.015, 0
 const f = (n: number): string => (Number.isInteger(n) ? n.toFixed(1) : String(n));
 const v3 = (c: readonly number[]): string => `vec3(${c.map(f).join(", ")})`;
 
+/** How the front's sweep eases out: fast through the far side, so a body breaks early, slower into the mass nearest the ball. */
+export const DIGIT_EASE = 1.8;
+/** The share of the sweep the front takes to come in from `outer` to `far` (digitFront). */
+export const DIGIT_CLOSE_IN = 0.05;
+
 /**
  * The front's distance from the ball, in metres, `amount` of the way through a body whose cells' middles lie `near` to
- * `far` from it: past every cell until the wash has come up, then closing on the ball at an even speed, past none at 1.
+ * `far` from it, and none past `outer`: past every cell until the wash has come up, then closing on the ball, quickly
+ * from `outer` to `far` and fast at first after, past none at 1.
  */
-export function digitFront(amount: number, near: number, far: number): number {
-  return mix(far + DIGIT_RAGGED + DIGIT_EDGE, near, clamp((amount - DIGIT_TINT) / (1 - DIGIT_TINT), 0, 1));
+export function digitFront(amount: number, near: number, far: number, outer = far): number {
+  const sweep = clamp((amount - DIGIT_TINT) / (1 - DIGIT_TINT), 0, 1), edge = DIGIT_RAGGED + DIGIT_EDGE;
+  if (outer > far && sweep < DIGIT_CLOSE_IN) return mix(outer + edge, far + edge, sweep / DIGIT_CLOSE_IN);
+  const s = outer > far ? (sweep - DIGIT_CLOSE_IN) / (1 - DIGIT_CLOSE_IN) : sweep;
+  return mix(far + edge, near, 1 - (1 - s) ** DIGIT_EASE);
 }
 
 /** A cell's chance, 0 to 1, from its whole-number place (a hash with no sine, so the card and the twin agree). */

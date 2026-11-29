@@ -1,8 +1,9 @@
 // A soul ball's show (planning/workstreams/soul-show.md): the ball thrown from the hand, opening short of the tame with
-// a pop, its light stream running while the tame digitizes into it or forms out of it, snapping shut and flying back
-// to be caught. The server keeps or looses in one tick and no ball is ever in the world: all of this is drawn from the
-// thrower's drawn act, whose tick is the show's clock, so hand and ball agree, and from EVENT_BALL, which gives the
-// outcome and the place. No event by a little after the ball opens is a refusal: it blinks dull and comes back.
+// a pop, its light stream running while the tame digitizes into it or forms out of it, snapping shut (a keep turning
+// its latch ring shut with a click, a loose leaving the eye on the tame as it lands) and flying back to be caught. The
+// server keeps or looses in one tick and no ball is ever in the world: all of this is drawn from the thrower's drawn
+// act, whose tick is the show's clock, so hand and ball agree, and from EVENT_BALL, which gives the outcome and the
+// place. No event by a little after the ball opens is a refusal: it blinks dull and comes back.
 
 import { smooth } from "../../shared/anim/pose.ts";
 import type { Registry } from "../../shared/content/registry.ts";
@@ -18,7 +19,7 @@ import type { Tier } from "./assets/tiers.ts";
 import type { Details } from "./details/details.ts";
 import type { AppFrame, FramePart } from "./frame.ts";
 import type { Camera } from "./render/camera.ts";
-import { BALL_NOTES, ballNote, type Characters } from "./render/characters.ts";
+import { BALL_NOTES, DIGIT_EDGES, ballNote, type Characters } from "./render/characters.ts";
 import { DIGIT_TINT } from "./render/digitize.ts";
 import type { FireLights } from "./render/fire-lights.ts";
 import type { FramePacket } from "./render/packet.ts";
@@ -52,6 +53,18 @@ const LOST_MS = 1500;
 const BLINK_TICKS = 6, BLINK_EACH = 1.5;
 /** Metres from the eye within which a flying ball draws no trail: from the thrower's eye it would fill the view. */
 const TRAIL_NEAR = 1.5;
+/** The latch ring's mesh (tools/pack/balls.ts, assets/source/core/items/soul-ball). */
+export const BALL_LATCH = "core:soul_ball/latch";
+/** The latch's turn open, in radians; the ticks it springs open in and clicks shut in; how far past shut it goes, and when. */
+export const LATCH_OPEN = Math.PI / 2;
+const LATCH_SPRING = 1.5;
+export const LATCH_TICKS = 3;
+const LATCH_OVER = 0.12, LATCH_PAST = 0.55;
+/** Metres from the eye within which a flying ball has no glint at its lens. */
+const GLINT_NEAR = 0.6;
+/** The share a ball is drawn larger by while it is away from the hand, so it is seen, and the ticks it takes to grow and shrink. */
+export const AWAY = 0.25;
+const AWAY_TICKS = 2;
 /** Metres off that a ball's meshes are kept as if at while none flies, so they are on the card when one does. */
 const PRELOAD = 30;
 /** Events kept waiting at once. */
@@ -122,6 +135,8 @@ export class Show {
   readonly way = new Float64Array(3);
   speed = 0;
   scale = 1;
+  /** The latch ring's turn from shut, in radians (latchTurn). */
+  latch = 0;
   /** Metres from the camera, which orders the shows. */
   far = 0;
 }
@@ -138,13 +153,17 @@ export class SoulShow implements FramePart {
   reg: Registry;
   private readonly waiting: Told[] = Array.from({ length: WAITING }, () => new Told());
   /** The bodies digitizing this frame (Characters.digits): ghosts by their place, loosed tames by id. */
-  private readonly digits = { count: 0, ids: new Int32Array(2 * SHOWS), amount: new Float32Array(2 * SHOWS), ball: new Float64Array(6 * SHOWS) };
+  private readonly digits = { count: 0, ids: new Int32Array(2 * SHOWS), amount: new Float32Array(2 * SHOWS), ball: new Float64Array(6 * SHOWS), edges: new Int32Array(2 * SHOWS), edge: new Float64Array(2 * SHOWS * DIGIT_EDGES * 3) };
+  /** A show's points on its body's front, from the camera, for its stream. */
+  private readonly edge = new Float64Array(DIGIT_EDGES * 3);
   /** The live shows this frame, nearest first, and how many. */
   private readonly order = new Int32Array(SHOWS);
   private ordered = 0;
   private assets: Assets | null = null;
   /** Per content index, a ball's mesh as it lies, which the show flies; -1 for none. The empty ball and the full. */
   private meshOf = new Int32Array(0);
+  /** The latch ring turned over the flying ball, -1 for none. */
+  private latch = -1;
   private empty = 0;
   private filled = 0;
   private frame = 0;
@@ -161,6 +180,7 @@ export class SoulShow implements FramePart {
     this.assets = assets;
     const reg = this.reg;
     this.meshOf = Int32Array.from(reg.defs, (d, i) => (d && reg.holdPose[i] === POSE_BALL ? assets.table.find(`${d.id}/dropped`) : -1));
+    this.latch = assets.table.find(BALL_LATCH);
     this.empty = Math.max(0, reg.defs.findIndex((d, i) => !!d && reg.holdPose[i] === POSE_BALL && !this.full(i)));
     this.filled = Math.max(0, reg.defs.findIndex((d, i) => !!d && reg.holdPose[i] === POSE_BALL && this.full(i)));
   }
@@ -248,13 +268,22 @@ export class SoulShow implements FramePart {
       if (!s.live || !s.shown) continue;
       const x = s.at[0]! - cam.x, y = s.at[1]! - cam.y, z = s.at[2]! - cam.z;
       if (s.speed > 0 && s.far > TRAIL_NEAR) stream.trail(x, y, z, s.way[0]!, s.way[1]!, s.way[2]!, s.speed, s.seed);
+      // A glint at its lens while it flies, so it is seen against the ground.
+      if (s.flies && !s.refused && (s.tick < BALL_OPEN || s.tick >= BALL_SHUT_DONE) && s.far > GLINT_NEAR) stream.glint(s.lens[0]! - cam.x, s.lens[1]! - cam.y, s.lens[2]! - cam.z, this.full(s.tick < BALL_SHUT ? s.out : s.back));
       if (s.refused && s.tick - s.refusedAt < BLINK_TICKS && Math.floor((s.tick - s.refusedAt) / BLINK_EACH) % 2 === 0) stream.blink(x, y, z, 0.7);
       if (!s.told || s.pop < 0 || s.refused) continue;
       // The stream rises from two ticks after the pop, however late that was, and dies by the shut.
       const from = s.pop + (BALL_OPENED - BALL_OPEN);
       if (from >= BALL_SHUT || s.tick <= from) continue;
       const tick = BALL_OPENED + ((s.tick - from) * (BALL_SHUT - BALL_OPENED)) / (BALL_SHUT - from);
-      stream.add(s.feet[0]! - cam.x, s.feet[1]! - cam.y, s.feet[2]! - cam.z, s.radius, s.height, s.lens[0]! - cam.x, s.lens[1]! - cam.y, s.lens[2]! - cam.z, tick, s.seed, !s.keep);
+      const d = this.digits, edges = s.digit >= 0 ? d.edges[s.digit]! : 0;
+      for (let j = 0; j < edges; j++) {
+        const o = (s.digit * DIGIT_EDGES + j) * 3;
+        this.edge[j * 3] = d.edge[o]! - cam.x;
+        this.edge[j * 3 + 1] = d.edge[o + 1]! - cam.y;
+        this.edge[j * 3 + 2] = d.edge[o + 2]! - cam.z;
+      }
+      stream.add(s.feet[0]! - cam.x, s.feet[1]! - cam.y, s.feet[2]! - cam.z, s.radius, s.height, s.lens[0]! - cam.x, s.lens[1]! - cam.y, s.lens[2]! - cam.z, tick, s.seed, !s.keep, this.edge, edges);
     }
   }
 
@@ -265,7 +294,7 @@ export class SoulShow implements FramePart {
       if (!s.live || !s.told || s.pop < 0) continue;
       const x = s.at[0]! - cam.x, y = s.at[1]! - cam.y, z = s.at[2]! - cam.z;
       soulPopLight(lights, tier, x, y, z, (s.tick - s.pop) / TICK_RATE);
-      if (s.shut) soulPopLight(lights, tier, x, y, z, (s.tick - BALL_SHUT) / TICK_RATE, true);
+      if (s.shut && s.keep) soulPopLight(lights, tier, x, y, z, (s.tick - BALL_SHUT) / TICK_RATE, true);
     }
   }
 
@@ -485,7 +514,9 @@ export class SoulShow implements FramePart {
     s.face[2] = fz * c - fx * sn;
     // It swells a little as it opens, and settles as it shuts.
     const swell = s.pop < 0 ? 0 : t < BALL_SHUT ? smooth((t - s.pop) / SWELL_TICKS) : 1 - smooth((t - BALL_SHUT) / (BALL_SHUT_DONE - BALL_SHUT));
-    s.scale = 1 + SWELL * swell;
+    // Larger while away from the hand, growing as it leaves and shrinking as it comes back.
+    const away = !s.flies ? 1 : t < BALL_SHUT_DONE ? smooth((t - BALL_RELEASE) / AWAY_TICKS) : 1 - smooth((t - (BALL_CATCH - AWAY_TICKS)) / AWAY_TICKS);
+    s.scale = (1 + AWAY * away) * (1 + SWELL * swell);
     const mesh = this.meshOf[t < BALL_SHUT ? s.out : s.back] ?? -1, m = mesh >= 0 ? this.assets?.manifest.meshes[mesh] : undefined;
     const reach = (m ? Math.max(m.half[2], m.half[0]) : 0.06) * s.scale;
     for (let a = 0; a < 3; a++) s.lens[a] = s.at[a]! + s.face[a]! * reach;
@@ -506,7 +537,7 @@ export class SoulShow implements FramePart {
     }
     if (s.told && s.pop >= 0 && !s.shut && t >= BALL_SHUT) {
       s.shut = true;
-      if (details) soulPop(details, s.at[0]!, s.at[1]!, s.at[2]!, s.seed ^ 0x5bd1e995, 1, true);
+      if (details) soulPop(details, s.at[0]!, s.at[1]!, s.at[2]!, s.seed ^ 0x5bd1e995, 1, true, !s.keep);
       this.heard?.(s.keep, s.at[0]!, s.at[1]!, s.at[2]!, 0.5);
     }
     // Until its ball opens a loosed tame is not drawn.
@@ -539,14 +570,17 @@ export class SoulShow implements FramePart {
     const y = s.at[1]! - uy * cy * k - cam.y;
     const z = s.at[2]! - (rz * cx + uz * cy + dz * cz) * k - cam.z;
     ch.loose(p, mesh, x, y, z, dx, 0, dz, k, k);
+    // The latch about the ball's middle, turned about its lens.
+    s.latch = latchTurn(s.tick, s.told ? s.pop : -1, s.keep);
+    if (this.latch >= 0 && this.assets?.known(this.latch)) ch.loose(p, this.latch, s.at[0]! - cam.x, s.at[1]! - cam.y, s.at[2]! - cam.z, dx, 0, dz, k, k, 0, s.latch);
   }
 
   /** The balls' meshes are asked for every frame, so each is on the card with its materials before a ball flies. */
   private preload(): void {
     const assets = this.assets;
     if (!assets) return;
-    for (let i = 0; i < this.meshOf.length; i++) {
-      const mesh = this.meshOf[i]!;
+    for (let i = 0; i <= this.meshOf.length; i++) {
+      const mesh = i < this.meshOf.length ? this.meshOf[i]! : this.latch;
       if (mesh < 0 || !assets.known(mesh)) continue;
       assets.wantTextured(mesh, 0, PRELOAD);
       const held = assets.level(mesh, 0);
@@ -576,6 +610,22 @@ export function openAt(base: Float64Array, feet: Float64Array, radius: number, h
   out[0] = feet[0]! - dx * (d - along);
   out[1] = feet[1]! + BALL_HIGH * height;
   out[2] = feet[2]! - dz * (d - along);
+}
+
+/**
+ * How far the latch ring is turned about the lens at the act's tick `t`, in radians, for a ball that popped open at
+ * `pop` (-1 for not yet): shut, a quarter turn open from the pop, and on a `keep` turned back at BALL_SHUT, past shut and
+ * settling, as it clicks. A release's stays open.
+ */
+export function latchTurn(t: number, pop: number, keep: boolean): number {
+  if (pop < 0 || t < pop) return 0;
+  const open = -LATCH_OPEN * smooth((t - pop) / LATCH_SPRING);
+  if (!keep || t < BALL_SHUT) return open;
+  const u = (t - BALL_SHUT) / LATCH_TICKS;
+  if (u >= 1) return 0;
+  // To a little past shut by LATCH_PAST of the turn's time, then back to shut.
+  const back = u < LATCH_PAST ? (1 + LATCH_OVER) * smooth(u / LATCH_PAST) : 1 + LATCH_OVER * (1 - smooth((u - LATCH_PAST) / (1 - LATCH_PAST)));
+  return -LATCH_OPEN * (1 - back);
 }
 
 /** The point `e` of the way from `a` to `b`, bowed up by ARC of its length at its middle, into `out`. */
