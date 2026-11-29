@@ -213,7 +213,8 @@ test("an entry and a jack at its commit tick both keep the car out of a ball", (
   h.world.tick = action.dueAt;
   expect(balls.keepIn(ada.rec, slot, e)).toMatch(/door|busy/i);
   urban.beforeStep();
-  expect([rec.team, thief.c.drive, ada.c.drive]).toEqual([thief.rec.team, e, -1]);
+  expect([rec.team, thief.c.drive, ada.c.drive]).toEqual([thief.rec.team, -1, -1]);
+  expect(urban.occupancy.occupant(rec.pid, "driver")).toBe(thief.rec.pid);
   expect(balls.keepIn(thief.rec, theirs, e)).toMatch(/hot/i);
   expect([rec.stored, h.host.records.entOf.get(rec.pid), h.host.items.inv(ada.rec).refOf(slot), h.host.items.inv(thief.rec).refOf(theirs)])
     .toEqual([0, e, 0, 0]);

@@ -21,12 +21,15 @@ export const REACT_FALL = 3;
 export const REACT_RISE = 4;
 /** A living creature follows its physical checkpoint until its species' get-up cue begins. */
 export const REACT_CREATURE_DOWN = 5;
+export const REACT_SEAT = 6;
+export const JACK_WIND = 1, JACK_HELD = 2, JACK_HAUL = 3, JACKED_OUT = 4, JACK_FREE = 5;
 const START_SHIFT = 3;
 const DIR_SHIFT = 11;
 const HEIGHT_SHIFT = 15;
 const STRENGTH_SHIFT = 17;
 const FACING_SHIFT = 19;
 const TURN_SHIFT = 26;
+const MOVE_SHIFT = 11, LENGTH_SHIFT = 14, ACROSS_SHIFT = 20, ALONG_SHIFT = 26;
 /** Sixteenths of a turn, as a body's travel direction is counted: 0 straight ahead, 4 toward its left. */
 export const REACT_DIRS = 16;
 /** Where it was struck: about the legs, the hips, the chest, the head. */
@@ -42,6 +45,18 @@ export function packReact(kind: number, start: number, dir: number, height: numb
   if (kind === REACT_NONE) return 0;
   return ((kind & 7) | ((start & 255) << START_SHIFT) | ((dir & 15) << DIR_SHIFT) | ((height & 3) << HEIGHT_SHIFT) | ((strength & 3) << STRENGTH_SHIFT)) >>> 0;
 }
+
+/** The two offsets are metres in the car's frame, rounded to sixteenths. */
+export function packSeatMove(move: number, start: number, ticks: number, across = 0, along = 0): number {
+  const offset = (metres: number) => Math.max(-32, Math.min(31, Math.round(metres * 16))) & 63;
+  const length = Math.min(63, Math.max(0, Math.round(ticks / 2)));
+  return (REACT_SEAT | ((start & 255) << START_SHIFT) | ((move & 7) << MOVE_SHIFT) |
+    (length << LENGTH_SHIFT) | (offset(across) << ACROSS_SHIFT) | (offset(along) << ALONG_SHIFT)) >>> 0;
+}
+
+export const seatMoveOf = (word: number): number => reactClass(word) === REACT_SEAT ? (word >>> MOVE_SHIFT) & 7 : 0;
+export const seatOffsetX = (word: number): number => (word << 6 >> 26) / 16;
+export const seatOffsetZ = (word: number): number => (word >> ALONG_SHIFT) / 16;
 
 /** The ways a body may lie, its head that many to a turn: eight to each of REACT_DIRS. */
 export const LIE_WAYS = REACT_DIRS * 8;
@@ -123,6 +138,11 @@ export const reactStrength = (word: number): number => (word >>> STRENGTH_SHIFT)
 
 /** How many ticks a reaction of this word lasts. */
 export function reactFrames(word: number): number {
+  if (reactKind(word) === REACT_SEAT) {
+    const ticks = ((word >>> LENGTH_SHIFT) & 63) * 2;
+    // The driver leaves halfway through the last two-tick unit of the nine-tick ejection.
+    return seatMoveOf(word) === JACKED_OUT && ticks ? ticks - 1 : ticks;
+  }
   return REACT_FRAMES[reactKind(word)] ?? 0;
 }
 

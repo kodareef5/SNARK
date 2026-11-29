@@ -9,10 +9,11 @@ import { SeatedSoles } from "./rider-soles.ts";
 import { SeatedGrips } from "./rider-grips.ts";
 import { SLOT_OF_ZONE, ZONE_NONE, ZONE_TORSO } from "../shared/anim/human.ts";
 import { AnimState, CUE_DOWN, bodySeed, fallFrameChanged } from "../shared/anim/pose.ts";
-import { IMPALE_SLOT } from "../shared/sim/seats.ts";
+import { IMPALE_SLOT, seatIndexOf } from "../shared/sim/seats.ts";
 import { RIDER_TARGET_FLOATS } from "../shared/anim/rider-controls.ts";
 import { wield } from "../shared/anim/wield.ts";
 import { BODY_REACH, BODY_REACH_Y, rayBody } from "../shared/anim/zones.ts";
+import { seatMovePlace } from "../shared/anim/seat-move.ts";
 import { OccupantBody, clipSeatEye, createOccupantSeat, occupantSeat } from "../shared/anim/occupant.ts";
 import { SEAT_FLOATS, riderTargets, saddleSeat, seatOn } from "../shared/anim/seat.ts";
 import type { FallenPose } from "../shared/anim/human-fall.ts";
@@ -994,15 +995,24 @@ export class Combat {
 
   /** Every seated human capsule fits inside this rotation-independent shell around the authored pelvis.
    * Use the recorded carrier itself: the body's indexing position can be below an overturned car. */
-  private seatInRay(was: Past, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, reach: number): boolean {
-    const seat = this.ctx.world.reg.vehicle[was.hostKind]?.seats[was.seatSlot - 1];
-    if (!seat) return true;
+  private seatInRay(was: Past, tick: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, reach: number): boolean {
+    const def = this.ctx.world.reg.vehicle[was.hostKind], seat = def?.seats[seatIndexOf(was.seatSlot)];
+    if (!def || !seat) return true;
     const q = this.seatQ, p = this.pelvis;
     q[0] = was.hostQx; q[1] = was.hostQy; q[2] = was.hostQz; q[3] = was.hostQw;
-    quatRotate(q, 0, seat.anchor[0], seat.anchor[1], seat.anchor[2], p, 0);
+    const frame = this.recordedCarrier(was);
+    const center = seatMovePlace(def, seat, was.react, tick, p, frame);
+    quatRotate(q, 0, center[0]!, center[1]!, center[2]!, p, 0);
     const x = was.hostX + p[0]! - ox, y = was.hostY + p[1]! - oy, z = was.hostZ + p[2]! - oz;
     const t = Math.max(0, Math.min(reach, x * dx + y * dy + z * dz));
     return (x - t * dx) ** 2 + (y - t * dy) ** 2 + (z - t * dz) ** 2 <= BODY_REACH ** 2;
+  }
+
+  private recordedCarrier(was: Past) {
+    const frame = this.carrierFrame;
+    frame.x = was.hostX; frame.y = was.hostY; frame.z = was.hostZ; frame.yaw = was.hostYaw * TAU / 65536;
+    frame.qx = was.hostQx; frame.qy = was.hostQy; frame.qz = was.hostQz; frame.qw = was.hostQw; frame.steering = was.hostSteering;
+    return frame;
   }
 
   /** Pose the occupant at this recorded carrier frame; slot reuse cannot substitute a different host. */
@@ -1014,11 +1024,9 @@ export class Combat {
     const rest = this.occupant.rest(mesh);
     const vehicle = world.reg.vehicle[was.hostKind], yaw = was.yaw * TAU / 65536;
     if (vehicle) {
-      const seat = vehicle.seats[was.seatSlot - 1];
+      const seat = vehicle.seats[seatIndexOf(was.seatSlot)];
       if (!seat) return false;
-      const frame = this.carrierFrame;
-      frame.x = was.hostX; frame.y = was.hostY; frame.z = was.hostZ; frame.yaw = was.hostYaw * TAU / 65536;
-      frame.qx = was.hostQx; frame.qy = was.hostQy; frame.qz = was.hostQz; frame.qw = was.hostQw; frame.steering = was.hostSteering;
+      const frame = this.recordedCarrier(was);
       occupantSeat(vehicle, seat, frame, yaw, this.seatedAt);
       this.occupant.vehicle(world.anim, this.st, poseTick, this.seatedAt, rest);
     } else {
@@ -1051,7 +1059,8 @@ export class Combat {
     let pose = now, tick = world.tick;
     if (at < world.tick && (viewer ? this.sentSeat(viewer, at, now, past) : this.where(e, at, past) && now.sameSeat(past))) { pose = past; tick = at; }
     pose.yaw = ents.yaw[e]!;
-    this.st.unpack(ents.anim[e]!, ents.cue[e]!); this.st.seed = bodySeed(e);
+    this.st.unpack(ents.anim[e]!, ents.cue[e]!, ents.emote[e]!, ents.react[e]!, now.stride); this.st.seed = bodySeed(e);
+    wield(this.st, world.reg, ents.gears.get(e)?.[GEAR_HELD] ?? 0);
     if (!this.seated(e, pose, tick, world.tick)) return false;
     this.occupant.eye(out);
     if (clip) clipSeatEye(world, this.occupant.anchor, out);
@@ -1101,7 +1110,7 @@ export class Combat {
       }
       const reach = this.t / scale;
       if (this.human[kind] && world.anim) {
-        if (past.seat && !this.seatInRay(past, rx, ry, rz, ux, uy, uz, reach)) continue;
+        if (past.seat && !this.seatInRay(past, tick, rx, ry, rz, ux, uy, uz, reach)) continue;
         // A survivor's emote as it is now: emotes change seldom beside the ticks a hit looks back. Its reaction as it was then.
         st.unpack(past.anim, past.cue, world.ents.emote[i]!, past.react, past.stride);
         st.seed = bodySeed(i);

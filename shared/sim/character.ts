@@ -1159,7 +1159,8 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   // reaction ends on the same tick on the server and in prediction.
   if (b.reactTicks > 0) {
     const kind = reactClass(b.react);
-    if ((REACT_FRAMES[kind] ?? 0) - b.reactTicks < (REACT_CONTROL_TICKS[kind] ?? 0)) maxDv *= STAGGER_HOLD;
+    const hold = REACT_CONTROL_TICKS[kind] ?? 0;
+    if (hold > 0 && (REACT_FRAMES[kind] ?? 0) - b.reactTicks < hold) maxDv *= STAGGER_HOLD;
     if (--b.reactTicks === 0) b.react = 0;
   }
   // Laid down by its reaction, how far round it has turned since goes with its facing, alike in prediction.

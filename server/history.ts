@@ -4,6 +4,7 @@
 import type { Registry } from "../shared/content/registry.ts";
 import { blendDoors } from "../shared/sim/vehicle-panels.ts";
 import { ANIM_STRIDE_MASK, AnimState, bodySeed, fallFrameChanged } from "../shared/anim/pose.ts";
+import { seatMoveOf } from "../shared/anim/reactions.ts";
 import { HUMAN } from "../shared/anim/human.ts";
 import type { ServerWorld } from "./world.ts";
 import { F_ALIVE, GEAR_WORN, wider, type EntityStore } from "../shared/sim/entities.ts";
@@ -78,16 +79,17 @@ export class Past {
     return this.seat === other.seat && this.seatGen === other.seatGen && this.seatSlot === other.seatSlot && this.saddle === other.saddle && this.hostEpoch === other.hostEpoch;
   }
 
-  /** Feet and hips switch at the recorded tick. Seat attachments switch at the nearer sample. */
+  /** A fall or a door move changes frame at its recorded tick. */
   blend(other: Past, k: number, survivor = false): void {
-    if (fallFrameChanged(survivor, this.cue, this.react, other.cue, other.react)) k = k < 1 ? 0 : 1;
+    const doorChange = this.react !== other.react && !!(seatMoveOf(this.react) || seatMoveOf(other.react));
+    if (fallFrameChanged(survivor, this.cue, this.react, other.cue, other.react) || (doorChange && !this.sameSeat(other))) k = k < 1 ? 0 : 1;
     else if (!this.sameSeat(other)) k = k < 0.5 ? 0 : 1;
     this.x += (other.x - this.x) * k; this.y += (other.y - this.y) * k; this.z += (other.z - this.z) * k;
     this.blendVehicle(other, k);
     this.blendSeat(other, k);
     const turn = ((other.yaw - this.yaw + 32768) & 0xffff) - 32768;
     this.yaw = (this.yaw + Math.round(turn * k)) & 0xffff;
-    if (k >= 0.5) { this.anim = other.anim; this.cue = other.cue; this.react = other.react; this.stride = other.stride; }
+    if (k >= (doorChange ? 1 : .5)) { this.anim = other.anim; this.cue = other.cue; this.react = other.react; this.stride = other.stride; }
   }
 
   vehicleFrom(ents: EntityStore, e: number): void {

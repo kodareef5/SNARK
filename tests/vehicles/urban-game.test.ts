@@ -107,7 +107,7 @@ test('a survivor takes the car from an NPC and leaves the seat on disconnect', (
     expect(h.world.ents.seatSlot[passenger]).toBe(2);
     expect(h.server.playerCount).toBe(2); // NPCs add no sessions.
     h.say(h.sessions[1]!, `tp ${x + 1.6} ${z + 0.12}`);
-    use(h, 1, car, 1100);
+    use(h, 1, car, 1900);
     expect(other.drive).toBe(car);
     expect(h.world.ents.seat[driver]).toBe(0);
     expect(h.world.ents.seatSlot[passenger]).toBe(2);
@@ -138,7 +138,7 @@ test('driver parks a car with a civilian at its wheel, who is pulled out of it; 
     expect(ents.seatSlot[driver]).toBe(1);
     expect(h.host.records.byPid.get(ents.pid[driven]!)!.team).toBe(0);
     h.say(ada, `tp ${ents.x[driven]! + 1.6} ${ents.z[driven]! + 0.12}`);
-    use(h, 0, driven, 1100);
+    use(h, 0, driven, 1900);
     expect(me.drive).toBe(driven);
     expect(ents.seat[driver]).toBe(0);
     expect(ents.team[driven]).toBe(owner);

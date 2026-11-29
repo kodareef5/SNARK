@@ -2,6 +2,7 @@
 // what it does in its turn. The app walks the list once a frame, after the session's turn, so a part's place in the list
 // is its place in the frame: it reads what the parts before it left in the frame's values (AppFrame) and leaves its own.
 
+import { atDoor } from "../../shared/sim/seats.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { handleIndex } from "../../shared/ids.ts";
 import type { MoveParams } from "../../shared/sim/character.ts";
@@ -181,10 +182,13 @@ export class AppFrame implements HudFrame {
   seatEye(world: CollisionWorld, remote: RemoteSample, tick: number, yaw: number, pitch: number, out: Float64Array, clip = true, actionTick = this.session.simTick): boolean {
     const s = this.session, b = s.own, st = this.seatState;
     if (s.driving >= 0 || !b.seat || !b.seatSlot) return false;
+    if (atDoor(b.seatSlot)) yaw = b.yaw * Math.PI / 32768;
     st.mode = b.mode; st.grounded = b.grounded; st.stance = b.stance;
     st.setMotion(b.vx, b.vz, yaw, pitch, b.vy);
     st.setAction(b.act, poseHold(this.reg.weapon[b.held] ?? FISTS), actionTick - b.actTicks);
     st.seed = bodySeed(handleIndex(s.ownHandle));
+    st.react = b.react;
+    if (atDoor(b.seatSlot)) s.doorApproach(st);
     if (!this.seatedAim.pose(remote, s.ownKind, b.seat, b.seatGen, b.seatSlot, st, yaw, tick)) return false;
     this.seatedAim.eye(world, out, clip);
     return true;

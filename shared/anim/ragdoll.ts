@@ -624,10 +624,38 @@ export class Ragdoll {
     conjMulInto(out, o, this.dq1, i * 4, g4, 0);
   }
 
-  /** Adds one inherited root velocity/spin to the canonical limp pose, at its root joint. */
-  launch(vx: number, vy: number, vz: number, wx: number, wy: number, wz: number): void {
+  /** A newly laid ragdoll takes the pose's body transforms. Its joint and capsule bindings stay reproducible from rest. */
+  assume(pose: Solved, rotation: Float64Array = this.yawQ): void {
+    for (let i = 0; i < this.n; i++) {
+      const b = this.def.bone[i]!, joint = b * 3, at = i * 3;
+      quatRotate(rotation, 0, pose.pos[joint]! * this.size, pose.pos[joint + 1]! * this.size, pose.pos[joint + 2]! * this.size, t3, 0);
+      const x = this.ox + t3[0]!, y = this.oy + t3[1]!, z = this.oz + t3[2]!;
+      mulInto(this.q, i * 4, rotation, 0, pose.rot, b * 4);
+      quatRotate(this.q, i * 4, this.jc[at]!, this.jc[at + 1]!, this.jc[at + 2]!, t3, 0);
+      set3(this.x, i, x - t3[0]!, y - t3[1]!, z - t3[2]!);
+      if (this.parent[i]! >= 0) {
+        this.limits(i, false);
+        this.swingNow[i] = Math.max(this.swingNow[i]!, t3[0]!);
+        this.twistNow[i] = Math.max(this.twistNow[i]!, t3[1]!);
+      }
+    }
+    this.hold();
+  }
+
+  /** A body inherits the root's velocity, or the whole body's velocity when spun about its centre of mass. */
+  launch(vx: number, vy: number, vz: number, wx: number, wy: number, wz: number, aboutMass = false): void {
     this.rootPosition(t3);
-    const ox = t3[0]!, oy = t3[1]!, oz = t3[2]!;
+    let ox = t3[0]!, oy = t3[1]!, oz = t3[2]!;
+    if (aboutMass) {
+      let mass = 0;
+      ox = oy = oz = 0;
+      for (let i = 0; i < this.n; i++) {
+        const m = this.def.mass[i]!;
+        ox += m * this.x[i * 3]!; oy += m * this.x[i * 3 + 1]!; oz += m * this.x[i * 3 + 2]!;
+        mass += m;
+      }
+      ox /= mass; oy /= mass; oz /= mass;
+    }
     for (let i = 0; i < this.n; i++) {
       const k = i * 3, x = this.x[k]! - ox, y = this.x[k + 1]! - oy, z = this.x[k + 2]! - oz;
       this.v[k]! += vx + wy * z - wz * y;

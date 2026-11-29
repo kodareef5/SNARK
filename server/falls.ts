@@ -43,6 +43,8 @@ const DOWN_MOST = 4 * TICK_RATE;
 /** Metres from the hips' joint down to where the body stands up: the hips' radius, about. */
 const HIPS_UP = 0.12;
 
+export interface FallStart { solved: Solved; rotation: Float64Array }
+
 interface Down {
   readonly e: number;
   readonly gen: number;
@@ -137,7 +139,7 @@ export class Falls {
    * cannot fall here (seated, swimming, already down), FALLS_MOST already lie, or its fall would cost more units than are
    * left: the caller topples it instead.
    */
-  knock(e: number, vx: number, vy: number, vz: number, wx: number, wy: number, wz: number, by = 0): boolean {
+  knock(e: number, vx: number, vy: number, vz: number, wx: number, wy: number, wz: number, by = 0, from?: FallStart): boolean {
     const ents = this.world.ents;
     if (this.down.has(e)) return true;
     if ((ents.flags[e]! & F_ALIVE) === 0 || ents.seat[e] !== 0 || ents.mode[e] !== MODE_WALK) return false;
@@ -158,7 +160,8 @@ export class Falls {
     // A second impact before a single upright tick strikes the same limbs with their existing momentum.
     const r = continuing?.fall.ragdoll ?? (anim ? layCorpse(anim, false, false, x, y, z, yaw, size, pose, true) : layHuman(x, y, z, yaw));
     if (!r) return false;
-    r.launch(vx, vy, vz, wx, wy, wz);
+    if (from && !continuing && !creature) r.assume(from.solved, from.rotation);
+    r.launch(vx, vy, vz, wx, wy, wz, !!from);
     const fall = new Fall(r);
     if (!creature) fall.reflex = brace;
     const revision = ++this.serial;

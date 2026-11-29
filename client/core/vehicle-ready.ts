@@ -3,6 +3,7 @@
 
 import { CUE_DEAD } from "../../shared/anim/pose.ts";
 import type { Registry } from "../../shared/content/registry.ts";
+import { MAX_SEATS } from "../../shared/sim/seats.ts";
 import { isSkateboard } from "../../shared/sim/vehicle.ts";
 import { vehicleWouldRun } from "../../shared/sim/vehicle-presentation.ts";
 import type { RemoteSample } from "./session.ts";
@@ -23,6 +24,6 @@ export function usableVehicle(reg: Registry, r: RemoteSample, i: number, team: n
   if (!vehicleWouldRun(r.vehicleFuel[i]!, r.vehicleEngineCondition[i]!, r.vehicleBoat[i] ? r.vehicleHullCondition[i]! : 1, r.vehicleBoat[i] ? r.vehicleFlooding[i]! : 0)) return false;
   if (occupied !== undefined) return occupied < def.seats.length;
   let taken = 0;
-  for (let j = 0; j < r.count; j++) if (r.seat[j] === r.id[i]! + 1 && r.seatGen[j] === r.gen[i] && r.seatSlot[j] !== 0) taken++;
+  for (let j = 0; j < r.count; j++) if (r.seat[j] === r.id[i]! + 1 && r.seatGen[j] === r.gen[i] && r.seatSlot[j]! > 0 && r.seatSlot[j]! <= MAX_SEATS) taken++;
   return taken < def.seats.length;
 }

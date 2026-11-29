@@ -2,6 +2,10 @@
 // team and connection stay the same; only the body its inputs drive changes.
 import { reachBarred } from './place.ts';
 import { LAUNCH_BOARDING } from '../content/vehicles/boat-art.ts';
+import { JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, JACKED_OUT, packSeatMove, reactFrames, seatMoveOf } from '../shared/anim/reactions.ts';
+import { doorStand, seatRecoil } from '../shared/anim/seat-move.ts';
+import { atDoor, DOOR_SLOT, seatIndexOf } from '../shared/sim/seats.ts';
+import { wield } from '../shared/anim/wield.ts';
 import { Pose } from '../shared/anim/clip.ts';
 import { HUMAN, HUMAN_BONES, SOCKET_EYE } from '../shared/anim/human.ts';
 import type { PackRig } from '../shared/pack/pack.ts';
@@ -12,11 +16,11 @@ import { boneToModel, Solved } from '../shared/anim/skeleton.ts';
 import { CHUNK_SIZE, TICK_DT, TICK_RATE, chunkAt } from '../shared/coords.ts';
 import { makeHandle } from '../shared/ids.ts';
 import { detAtan2, detCos, detSin, TAU } from '../shared/math/scalar.ts';
-import { quatRotate } from '../shared/math/quat.ts';
+import { quatRotate, quatUnrotate } from '../shared/math/quat.ts';
 import { RESULT_BUSY, RESULT_COOLDOWN, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_TOO_HIGH, RESULT_WAIT, SESSION_ALIVE, TEXT_NOTICE } from '../shared/net/protocol.ts';
 import { bodyMass } from '../shared/sim/body-mass.ts';
-import { BTN_JUMP, Body, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND, stanceHeight } from '../shared/sim/character.ts';
-import { F_ALIVE, F_AWAKE, F_GROUNDED, F_PLAYER, F_PROP } from '../shared/sim/entities.ts';
+import { BTN_JUMP, Body, MF_DOWN, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND, stanceHeight } from '../shared/sim/character.ts';
+import { F_ALIVE, F_AWAKE, F_GROUNDED, F_PLAYER, F_PROP, GEAR_HELD } from '../shared/sim/entities.ts';
 import { stepRotorBody, stepVehicleBody, vehicleDoor, withVehicleDoor, vehicleStep } from '../shared/sim/vehicle-body.ts';
 import type { FieldSet } from '../shared/sim/field-set.ts';
 import type { HelicopterInput } from '../shared/sim/helicopter.ts';
@@ -24,6 +28,7 @@ import { vehiclePoint, vehicleRotation } from '../shared/sim/vehicle-frame.ts';
 import { skateBail } from "../shared/sim/skateboard.ts";
 import { BOARD_REACH } from "../shared/sim/skate-state.ts";
 import { isAircraft, isJetVehicle, isSkateboard, isBoatVehicle, isRotorVehicle, isWheelVehicle, type BoatVehicleDefinition, type RotorVehicleDefinition, type VehicleDefinition, type VehicleSeat, type VehicleState } from '../shared/sim/vehicle.ts';
+import { ACT_NONE } from '../shared/sim/weapon.ts';
 import { V_HEALTH } from '../shared/sim/vitals.ts';
 import { Found } from '../shared/world/structures.ts';
 import { capsuleBox, capsuleFree, groundUnder, push, stepOnto } from '../shared/world/collide.ts';
@@ -37,7 +42,7 @@ import type { Items } from './items.ts';
 import { STILL, type VehicleCollisionPair, type VehicleCollisionParty, type VehicleContacts } from './vehicle-contacts.ts';
 import type { Creatures } from './creatures.ts';
 import type { Client, GameServer } from './game.ts';
-import { Occupancy, type OccupancyAction, type OccupancyApproval, type OccupancyEffect } from './occupancy.ts';
+import { Occupancy, type OccupancyAction, type OccupancyApproval, type OccupancyEffect, type OccupancyLanding } from './occupancy.ts';
 import type { EntityRecord, Records } from './records.ts';
 import { Seating, type Point } from './seating.ts';
 import { RestingBeat } from './vehicle-rest.ts';
@@ -76,7 +81,9 @@ function boatRouteLength(def: BoatVehicleDefinition): number | undefined {
 
 interface HostSeat {
   pid: number; entity: number; handle: number; definition: VehicleDefinition; last: Point & { vx: number; vy: number; vz: number }; beat?: RestingBeat;
-  /** Its place among the vehicles in the order they were registered, which is the order the tick walks the active ones in. */
+  doorBody?: number;
+  haulDoor?: { door: number; until: number };
+  /** Active vehicles step in registration order. */
   order: number;
   /** Off the active list: at rest with nothing to do and nothing near, it is not looked at until something wakes it. */
   asleep: boolean;
@@ -93,7 +100,11 @@ const JACK_FAILURE = new Map([
   ['harmed', 'You were hit.'],
 ]);
 
-interface Jack { id: number; x: number; y: number; z: number; slip: number; health: number }
+interface Jack { id: number; x: number; y: number; z: number; slip: number; health: number; posed: boolean; yaw: number; anim: number }
+interface Finish {
+  action: Readonly<OccupancyAction>; seat: VehicleSeat; move: number; until: number;
+  landing?: OccupancyLanding; stumble?: Point;
+}
 interface Scope { epoch: number; request: number; connection: Connection | null }
 export interface UrbanIncident { action: number; tick: number; offender: number; victim: number; vehicle: number }
 /** Seat tables are pruned as hosts disappear and actors go idle; these only bound a pathological world. */
@@ -164,6 +175,7 @@ export class Urban {
   private capturedAt = -1;
   private terrainSeen = 0;
   private readonly jacks = new Map<number, Jack>();
+  private readonly finishes = new Map<number, Finish>();
   private readonly jackAfter = new Map<number, number>();
   private readonly scopes = new Map<number, Scope>();
   /** The step's own list of the actors it walks while it retires them: filled anew at each walk. */
@@ -202,6 +214,9 @@ export class Urban {
   private readonly struckAt = new Map<number, number>();
   /** A door struck body `body` from vehicle `vehicle` going `speed` m/s, its blow the unit way (dx, dz): the host hurts it. */
   /** A rider thrown from a board: `hard` falls as a ragdoll, otherwise stumbles and is up within a second. */
+  onJackShake: ((body: number, dx: number, dz: number) => void) | null = null;
+  onSeatMove: ((body: number) => void) | null = null;
+  onJackOut: ((body: number, by: number, landing: OccupancyLanding, solved: Solved, rotation: Float64Array) => boolean) | null = null;
   onSkateFall: ((actor: number, yaw: number, hard: boolean) => void) | null = null;
   onDoorStrike: ((vehicle: number, body: number, speed: number, dx: number, dz: number) => void) | null = null;
   /** Diagnostics: bodies struck by doors. */
@@ -242,7 +257,7 @@ export class Urban {
     // Before History's own listener, so a sleeping vehicle that is moved is tracked from where it stood.
     ents.onPosition.unshift((e, fromX, fromY, fromZ) => this.moved(e, fromX, fromY, fromZ));
     ctx.creatures.onChunkWake.on((chunk) => { if (this.nearAsleep[chunk] !== 0) this.stir(chunk); });
-    ctx.creatures.onRemove.on((e) => { if (this.dozing[e] !== 0) this.touchBody(e); this.pilots.delete(e); });
+    ctx.creatures.onRemove.on((e) => { if (this.dozing[e] !== 0) this.touchBody(e); this.pilots.delete(e); ctx.game.replication.seatOrigin(e, -1); });
     // A body set down among sleepers is met by them as anything newly placed is.
     ctx.creatures.onAdopt.on((e) => { if (this.asleepCount > 0 && this.nearAsleep[ents.chunk[e]!] !== 0) this.stir(ents.chunk[e]!); });
     const shaped = (chunk: number): void => { if (this.nearAsleep[chunk] !== 0) this.stir(chunk); };
@@ -263,7 +278,7 @@ export class Urban {
           speed: Math.hypot(ctx.world.ents.vx[e]!, ctx.world.ents.vz[e]!) } : null;
       },
       check: (action, phase) => this.checked(action, phase),
-      canControl: (actor, host) => this.entity(actor) >= 0 && this.hosts.has(host) && this.access(actor, host, 0) === RESULT_OK,
+      canControl: (actor, host) => (!this.finishes.size || this.finishes.get(actor)?.move !== JACK_HAUL) && this.entity(actor) >= 0 && this.hosts.has(host) && this.access(actor, host, 0) === RESULT_OK,
     }, { runtimeEpoch: 1, maxHosts: MAX_HOSTS, maxActors: MAX_ACTORS });
   }
 
@@ -655,8 +670,9 @@ export class Urban {
     this.note(host);
     for (const seat of host.definition.seats) {
       const pid = this.occupancy.occupant(ents.pid[e]!, seat.id), actor = this.entity(pid);
-      if (actor >= 0 && makeHandle(actor, ents.gen[actor]!) === this.occupancy.occupantHandle(ents.pid[e]!, seat.id)) this.pin(actor, e, seat.anchor, !!seat.driver);
+      if (actor >= 0 && makeHandle(actor, ents.gen[actor]!) === this.occupancy.occupantHandle(ents.pid[e]!, seat.id)) this.pin(actor, e, seat);
     }
+    if (host.doorBody !== undefined) this.pinDoor(host);
     ents.pose(e, world.tick); this.save(e);
   }
 
@@ -726,7 +742,8 @@ export class Urban {
   }
 
   busy(e: number): boolean {
-    return this.occupancy.busy(this.ctx.world.ents.pid[e]!);
+    const pid = this.ctx.world.ents.pid[e]!;
+    return this.occupancy.busy(pid) || this.hosts.get(pid)?.doorBody !== undefined;
   }
 
   retire(pid: number): void {
@@ -881,7 +898,7 @@ export class Urban {
 
   jacking(pid: number): boolean { return this.jacks.has(pid); }
 
-  riding(c: Client): boolean { return this.occupancy.seatOf(c.pid) !== null; }
+  riding(c: Client): boolean { return this.occupancy.seatOf(c.pid) !== null || (c.ent >= 0 && atDoor(this.ctx.world.ents.seatSlot[c.ent]!)); }
 
   /** Takes the session off the board it rides at once, standing beside it. False when it rides none. */
   standOff(c: Client): boolean {
@@ -985,6 +1002,8 @@ export class Urban {
   }
 
   dismount(c: Client, fromUse = false): void {
+    const move = this.finishes.get(c.pid)?.move;
+    if (move === JACK_HAUL || move === JACKED_OUT) return;
     const pending = this.occupancy.pending(c.pid);
     if (pending && (pending.actor !== c.pid || pending.kind === 'exit')) return;
     // A press sent before the client saw its seat cannot start an exit.
@@ -1005,25 +1024,9 @@ export class Urban {
    * civilian's, by the named door and seat anchors.
    */
   door(vehicle: number, seat: VehicleSeat, radius: number, out: number[]): void {
-    const definition = this.ctx.world.reg.vehicle[this.ctx.world.ents.kind[vehicle]!]!, spec = definition.spec;
-    const side = seat.entry[0] >= 0 ? 1 : -1;
+    const definition = this.ctx.world.reg.vehicle[this.ctx.world.ents.kind[vehicle]!]!;
     const state = this.state(vehicle);
-    // A jet's half width is its wing's: its pilot climbs in beside the cockpit, ahead of the wing, where its entry is.
-    const across = isJetVehicle(definition) ? Math.abs(seat.entry[0]) : Math.max(Math.abs(seat.entry[0]), spec.halfWidth + radius + 0.08);
-    vehiclePoint(state, [side * across, seat.entry[1], seat.entry[2]], out);
-    if (isWheelVehicle(definition)) {
-      // An upright survivor must also clear the downhill overhang of a rolled chassis, not just its floor edge.
-      const q = [0, 0, 0, 1], right = [0, 0, 0], up = [0, 0, 0], forward = [0, 0, 0];
-      vehicleRotation(state, q); quatRotate(q, 0, 1, 0, 0, right, 0); quatRotate(q, 0, 0, 1, 0, up, 0); quatRotate(q, 0, 0, 0, 1, forward, 0);
-      const length = Math.hypot(right[0]!, right[2]!);
-      if (length > .7 && up[1]! > .7) {
-        const nx = side * right[0]! / length, nz = side * right[2]! / length;
-        const extent = spec.halfWidth * length + spec.halfLength * Math.abs(forward[0]! * nx + forward[2]! * nz) + spec.height * Math.max(0, up[0]! * nx + up[2]! * nz);
-        const extra = Math.max(0, extent + radius + .08 - ((out[0]! - state.x) * nx + (out[2]! - state.z) * nz));
-        out[0] = out[0]! + nx * extra; out[2] = out[2]! + nz * extra;
-        out[1] = out[1]! - (up[0]! * nx + up[2]! * nz) * extra / up[1]!;
-      }
-    }
+    vehiclePoint(state, doorStand(definition, seat, radius, undefined, state), out);
   }
 
   /** For authored NPC setup/schedules: a real humanoid record takes a seat without a fake Client. */
@@ -1033,6 +1036,15 @@ export class Urban {
     const definition = world.reg.defs[ents.kind[actor]!];
     if (!rec || rec.keyHash !== null || definition?.type !== 'species' || definition.skeleton !== 'human' || !this.register(vehicle)) return RESULT_INVALID;
     return this.begin(rec.pid, ents.pid[vehicle]!, seat, 'enter');
+  }
+
+  jackNpc(thief: number, vehicle: number): number {
+    const { world, records } = this.ctx, ents = world.ents;
+    const rec = records.byPid.get(ents.pid[thief]!), kind = world.reg.defs[ents.kind[thief]!];
+    const seat = world.reg.vehicle[ents.kind[vehicle]!]?.seats.find(s => s.driver);
+    if (!rec || rec.keyHash !== null || kind?.type !== 'species' || kind.skeleton !== 'human' || !seat || ents.seat[thief] || !this.register(vehicle)) return RESULT_INVALID;
+    if (world.tick < (this.jackAfter.get(rec.pid) ?? 0)) return RESULT_COOLDOWN;
+    return this.begin(rec.pid, ents.pid[vehicle]!, seat.id, 'carjack');
   }
 
   /** A person who is not a survivor, seated, gets out by its door (Cast's driver at the end of a drive). */
@@ -1119,6 +1131,135 @@ export class Urban {
     jack.health = health;
   }
 
+  private word(e: number, word: number): void {
+    const { world } = this.ctx, ents = world.ents;
+    if (!word) this.ctx.game.replication.seatOrigin(e, -1);
+    ents.react[e] = word;
+    ents.reactTicks[e] = reactFrames(word);
+    world.history.reacted(e);
+    const c = this.client(ents.pid[e]!);
+    if (c) c.ownDirty = true;
+  }
+
+  private startPull(action: Readonly<OccupancyAction>, host: HostSeat, seat: VehicleSeat, slot: number, ticks: number): void {
+    const { world } = this.ctx, ents = world.ents;
+    const thief = ents.resolve(action.actorHandle), driver = ents.resolve(action.victimHandle);
+    const state = this.state(host.entity), stand = [0, 0, 0], delta = [0, 0, 0];
+    this.door(host.entity, seat, .4, stand);
+    vehicleRotation(state, this.seatRotation);
+    quatUnrotate(this.seatRotation, 0, ents.x[thief]! - stand[0]!, ents.y[thief]! - stand[1]!, ents.z[thief]! - stand[2]!, delta, 0);
+    const recoil = seatRecoil(ents.react[driver]!, world.tick);
+    this.ctx.game.replication.seatOrigin(thief, host.entity);
+    this.ctx.game.replication.seatOrigin(driver, host.entity);
+    this.onSeatMove?.(thief);
+    this.onSeatMove?.(driver);
+    this.finishes.delete(action.victim);
+    host.doorBody = action.actorHandle;
+    ents.act[thief] = ACT_NONE; ents.actTicks[thief] = 0;
+    ents.setSeat(thief, host.entity, DOOR_SLOT + slot);
+    if ((ents.flags[thief]! & F_PLAYER) === 0) ents.driven[thief] = 3;
+    const c = this.client(action.actor);
+    if (c) { c.vehicleSeatSnapshot = -1; c.open = 0; }
+    this.word(thief, packSeatMove(JACK_WIND, world.tick, ticks, delta[0], delta[2]));
+    this.word(driver, packSeatMove(JACK_HELD, world.tick, ticks, recoil));
+    this.pin(thief, host.entity, seat);
+    this.pin(driver, host.entity, seat);
+  }
+
+  private cancelPull(action: Readonly<OccupancyAction>, reason: string): void {
+    const { world } = this.ctx, ents = world.ents, host = this.hosts.get(action.host);
+    const thief = ents.resolve(action.actorHandle), driver = ents.resolve(action.victimHandle);
+    const seat = host?.definition.seats.find(s => s.id === action.seat);
+    if (host?.doorBody === action.actorHandle) delete host.doorBody;
+    if (thief >= 0 && atDoor(ents.seatSlot[thief]!) && ents.seat[thief]! > 0 && makeHandle(ents.seat[thief]! - 1, ents.seatGen[thief]!) === action.hostHandle) {
+      const stand = [ents.x[thief]!, ents.y[thief]!, ents.z[thief]!];
+      const live = host && seat && ents.resolve(action.hostHandle) === host.entity;
+      if (live) this.door(host.entity, seat, .4, stand);
+      ents.setSeat(thief, -1); ents.driven[thief] = 0; ents.stance[thief] = STANCE_STAND;
+      if (seatMoveOf(ents.react[thief]!) === JACK_WIND) this.word(thief, 0);
+      ents.setPosition(thief, stand[0]!, stand[1]!, stand[2]!);
+      ents.vx[thief] = ents.vy[thief] = ents.vz[thief] = 0;
+      world.history.seatExit(thief);
+      if (live && (reason === 'rolled' || reason === 'host-moving')) {
+        const x = stand[0]! - ents.x[host.entity]!, z = stand[2]! - ents.z[host.entity]!, d = Math.hypot(x, z) || 1;
+        this.onJackShake?.(thief, x / d, z / d);
+      }
+      ents.pose(thief, world.tick);
+    }
+    if (driver >= 0 && seatMoveOf(ents.react[driver]!) === JACK_HELD) {
+      if (seat && ents.seat[driver]! > 0 && makeHandle(ents.seat[driver]! - 1, ents.seatGen[driver]!) === action.hostHandle && !this.ctx.records.byPid.get(action.victim)?.out) {
+        const recoil = seatRecoil(ents.react[driver]!, world.tick);
+        this.word(driver, packSeatMove(JACK_FREE, world.tick, 8, recoil));
+        this.finishes.set(action.victim, { action, seat, move: JACK_FREE, until: world.tick + 8 });
+      } else this.word(driver, 0);
+    }
+  }
+
+  private pinDoor(host: HostSeat): void {
+    const ents = this.ctx.world.ents, e = ents.resolve(host.doorBody!);
+    if (e < 0 || ents.seat[e] !== host.entity + 1 || ents.seatGen[e] !== ents.gen[host.entity] || !atDoor(ents.seatSlot[e]!)) {
+      delete host.doorBody;
+      return;
+    }
+    const seat = host.definition.seats[seatIndexOf(ents.seatSlot[e]!)];
+    if (seat) this.pin(e, host.entity, seat);
+  }
+
+  private finishMoves(): void {
+    const { world, records, creatures } = this.ctx, ents = world.ents;
+    for (const [pid, finish] of this.finishes) {
+      const { action, until, move, landing } = finish;
+      const e = ents.resolve(move === JACK_HAUL ? action.actorHandle : action.victimHandle);
+      const host = this.hosts.get(action.host), rec = records.byPid.get(pid);
+      if (e < 0 || !rec || rec.dead) {
+        if (host?.doorBody === action.victimHandle && move === JACKED_OUT) delete host.doorBody;
+        if (e >= 0 && atDoor(ents.seatSlot[e]!) && seatMoveOf(ents.react[e]!) === move) {
+          ents.setSeat(e, -1); ents.driven[e] = 0; this.word(e, 0);
+        }
+        this.finishes.delete(pid);
+        continue;
+      }
+      if (finish.stumble && landing) {
+        const civilian = (ents.flags[e]! & F_PLAYER) === 0;
+        if (ents.seat[e] !== 0 || rec.out || (ents.mflags[e]! & MF_DOWN) !== 0) {
+          if (civilian && ents.seat[e] === 0 && ents.driven[e] === 3) ents.driven[e] = 0;
+          this.finishes.delete(pid);
+          continue;
+        }
+        const start = finish.stumble, t = Math.min(1, 1 - (until - world.tick) / 20);
+        ents.setPosition(e, start.x + (landing.x - start.x) * t, start.y + (landing.y - start.y) * t, start.z + (landing.z - start.z) * t);
+        ents.vx[e] = ents.vy[e] = ents.vz[e] = 0;
+        if (world.tick < until) continue;
+        if (civilian) {
+          ents.driven[e] = 0;
+          creatures.provoke(e, start.x, start.z, ents.resolve(action.actorHandle));
+        }
+        this.finishes.delete(pid);
+        continue;
+      }
+      const attached = host && ents.resolve(action.hostHandle) === host.entity && ents.seat[e] === host.entity + 1 && ents.seatGen[e] === ents.gen[host.entity];
+      if (move === JACK_HAUL && host?.haulDoor && world.tick > host.haulDoor.until) delete host.haulDoor;
+      if (attached && world.tick < until) continue;
+      this.finishes.delete(pid);
+      if (seatMoveOf(ents.react[e]!) !== move) continue;
+      if (move !== JACKED_OUT || !landing) { this.word(e, 0); continue; }
+      if (attached) this.pin(e, host.entity, finish.seat);
+      if (host?.doorBody === action.victimHandle) delete host.doorBody;
+      ents.setSeat(e, -1); ents.driven[e] = 0; ents.stance[e] = STANCE_STAND;
+      this.word(e, 0);
+      world.history.seatExit(e);
+      ents.pose(e, world.tick);
+      records.dirty.add(pid);
+      if (!attached || rec.out) continue;
+      if (!this.onJackOut?.(e, action.actor, landing, this.solved, this.seatRotation)) {
+        if ((ents.flags[e]! & F_PLAYER) === 0) ents.driven[e] = 3;
+        finish.stumble = { x: ents.x[e]!, y: ents.y[e]!, z: ents.z[e]! };
+        finish.until = world.tick + 20;
+        this.finishes.set(pid, finish);
+      }
+    }
+  }
+
   private checkJacks(): void {
     const { world, records } = this.ctx, ents = world.ents;
     for (const [pid, jack] of this.jacks) {
@@ -1131,6 +1272,13 @@ export class Urban {
       if (e >= 0 && Math.hypot(ents.x[e]! - jack.x, ents.y[e]! - jack.y, ents.z[e]! - jack.z) > jack.slip) {
         for (const effect of this.occupancy.cancel(pid, world.tick, 'rolled')) this.apply(effect);
         continue;
+      }
+      if (jack.posed && action.dueAt - action.startedAt > 126 && world.tick - action.startedAt >= 126) {
+        const actor = ents.resolve(action.actorHandle), driver = ents.resolve(action.victimHandle);
+        if (actor >= 0 && seatMoveOf(ents.react[actor]!) === JACK_WIND && reactFrames(ents.react[actor]!) > 0) {
+          this.word(actor, packSeatMove(JACK_WIND, world.tick, 0));
+          if (driver >= 0 && seatMoveOf(ents.react[driver]!) === JACK_HELD) this.word(driver, packSeatMove(JACK_HELD, world.tick, 0));
+        }
       }
       const thief = records.byPid.get(pid);
       if (thief) this.checkJackHealth(thief);
@@ -1175,6 +1323,7 @@ export class Urban {
     }
     if (this.jacks.size) this.checkJacks();
     for (const effect of this.occupancy.step(world.tick)) this.apply(effect);
+    if (this.finishes.size) this.finishMoves();
     // Scopes exist only while an actor is seated or has a pending action, so the table and the
     // per-tick work over it stay proportional to vehicle use, not to everyone who ever used one.
     const pids = this.walkPids;
@@ -1184,7 +1333,7 @@ export class Urban {
       const pid = pids[i]!;
       if (!this.occupancy.idle(pid)) continue;
       const e = this.entity(pid);
-      if (e >= 0 && (ents.flags[e]! & F_PLAYER) === 0 && ents.driven[e] === 3) ents.driven[e] = 0;
+      if (e >= 0 && (ents.flags[e]! & F_PLAYER) === 0 && ents.driven[e] === 3 && !atDoor(ents.seatSlot[e]!)) ents.driven[e] = 0;
       this.occupancy.retireActor(pid, world.tick);
       this.scopes.delete(pid);
     }
@@ -1313,7 +1462,7 @@ export class Urban {
       this.note(host);
       this.save(e);
       // A seat's door swings open while someone is getting in or out by it, and shut after.
-      const opening = this.opening.get(pid) ?? 0;
+      const opening = (this.opening.get(pid) ?? 0) | (host.haulDoor && world.tick <= host.haulDoor.until ? 1 << host.haulDoor.door : 0);
       let doors = ents.vehicleDoors[ents.vrow[e]!]!;
       for (let d = 0; d < host.definition.doors.length; d++) {
         if (missingDoor(host.definition, d, ents.vehicleMissingPanels[ents.vrow[e]!]!)) continue;
@@ -1328,8 +1477,9 @@ export class Urban {
         if (!actor || ae < 0 || makeHandle(ae, ents.gen[ae]!) !== this.occupancy.occupantHandle(pid, seat.id)) continue;
         ents.setSeat(ae, e, slot + 1);
         if ((ents.flags[ae]! & F_PLAYER) === 0) ents.driven[ae] = 3;
-        this.pin(ae, e, seat.anchor, !!seat.driver);
+        this.pin(ae, e, seat);
       }
+      if (host.doorBody !== undefined) this.pinDoor(host);
       if (idle) this.rested(host);
       else host.busyAt = world.tick;
     }
@@ -1434,9 +1584,12 @@ export class Urban {
     return scope;
   }
   private begin(actor: number, host: number, seat: string, kind: 'enter' | 'exit' | 'carjack'): number {
-    const scope = this.scope(actor);
     const vehicle = this.hosts.get(host);
     if (!vehicle) return RESULT_INVALID;
+    const moving = this.finishes.size && this.finishes.get(actor);
+    if (moving && moving.move !== JACK_FREE) return RESULT_BUSY;
+    if (kind === 'carjack' && this.finishes.size && this.finishes.get(this.occupancy.occupant(host, seat))?.move === JACK_HAUL) return RESULT_BUSY;
+    const scope = this.scope(actor);
     this.touch(vehicle);
     const { rules, world, records, game } = this.ctx;
     const ticks = kind === 'carjack' ? Math.round(rules.num("CarjackSeconds") * TICK_RATE) : vehicle.definition.actionTicks;
@@ -1446,7 +1599,11 @@ export class Urban {
         const e = vehicle.entity, ents = world.ents;
         const slip = isBoatVehicle(vehicle.definition) ? Infinity : rules.num("CarjackSlipMetres");
         const health = records.byPid.get(actor)?.vitals?.at(V_HEALTH, world.tick) ?? 0;
-        this.jacks.set(actor, { id: result.action.id, x: ents.x[e]!, y: ents.y[e]!, z: ents.z[e]!, slip, health });
+        const def = vehicle.definition, slot = def.seats.findIndex(s => s.id === seat), driver = def.seats[slot]!;
+        const posed = isWheelVehicle(def) && driver.anchor[1] <= .95 && driver.door !== undefined && !!def.doors[driver.door]?.axis;
+        const body = ents.resolve(result.action.actorHandle);
+        this.jacks.set(actor, { id: result.action.id, x: ents.x[e]!, y: ents.y[e]!, z: ents.z[e]!, slip, health, posed, yaw: ents.yaw[body]!, anim: ents.anim[body]! });
+        if (posed) this.startPull(result.action, vehicle, driver, slot, ticks);
         const victim = this.client(result.action.victim);
         if (victim && !victim.closed) game.sendText(victim, TEXT_NOTICE, 'Someone is pulling you out. Drive off to shake them.');
       }
@@ -1741,9 +1898,11 @@ export class Urban {
 
   private apply(effect: OccupancyEffect): void {
     const { world, game, records } = this.ctx, ents = world.ents;
-    if (effect.type !== 'detach' && effect.action.kind === 'carjack') this.jacks.delete(effect.action.actor);
+    const jack = effect.type !== 'detach' && effect.action.kind === 'carjack' ? this.jacks.get(effect.action.actor) : undefined;
+    if (jack && effect.type !== 'detach') this.jacks.delete(effect.action.actor);
     if (effect.type === 'cancel') {
       const { action, reason, tick } = effect, c = this.client(action.actor);
+      if (jack?.posed) this.cancelPull(action, reason);
       let text = 'Vehicle action cancelled: ' + reason;
       const failure = action.kind === 'carjack' ? JACK_FAILURE.get(reason) : undefined;
       if (failure) {
@@ -1761,7 +1920,11 @@ export class Urban {
       const c = this.client(effect.actor);
       if (c) { c.vehicleSeatSnapshot = 0; game.release(c); }
       const e = this.entity(effect.actor);
-      if (e >= 0 && makeHandle(e, ents.gen[e]!) === effect.actorHandle) { ents.setSeat(e, -1); ents.driven[e] = 0; }
+      if (e >= 0 && makeHandle(e, ents.gen[e]!) === effect.actorHandle) {
+        ents.setSeat(e, -1); ents.driven[e] = 0;
+        if (seatMoveOf(ents.react[e]!)) this.word(e, 0);
+        this.finishes.delete(effect.actor);
+      }
       const host = this.hosts.get(effect.host), rec = records.byPid.get(effect.host);
       if (host && rec && host.handle === effect.hostHandle && makeHandle(host.entity, ents.gen[host.entity]!) === host.handle) this.ctx.refresh(rec);
       return;
@@ -1773,7 +1936,15 @@ export class Urban {
       const c = this.client(removed);
       if (c) { c.vehicleSeatSnapshot = 0; game.release(c); c.ownDirty = true; }
       const e = this.entity(removed), expected = action.kind === 'exit' ? action.actorHandle : action.victimHandle;
-      if (e >= 0 && makeHandle(e, ents.gen[e]!) === expected && effect.landing) {
+      if (e >= 0 && makeHandle(e, ents.gen[e]!) === expected && effect.landing && jack?.posed) {
+        const slot = host.definition.seats.findIndex(s => s.id === action.seat), seat = host.definition.seats[slot]!;
+        host.doorBody = expected;
+        host.haulDoor = { door: seat.door!, until: effect.tick + 16 };
+        ents.setSeat(e, host.entity, DOOR_SLOT + slot);
+        this.word(e, packSeatMove(JACKED_OUT, effect.tick, 9));
+        this.pin(e, host.entity, seat);
+        this.finishes.set(removed, { action, seat, move: JACKED_OUT, until: effect.tick + 9, landing: effect.landing });
+      } else if (e >= 0 && makeHandle(e, ents.gen[e]!) === expected && effect.landing) {
         ents.setSeat(e, -1); ents.driven[e] = 0; ents.stance[e] = STANCE_STAND;
         ents.setPosition(e, effect.landing.x, effect.landing.y, effect.landing.z);
         world.history.seatExit(e);
@@ -1795,12 +1966,16 @@ export class Urban {
       const seat = host.definition.seats[slot]!;
       // Never throw inside the tick: a refused takeover leaves the actor seated without control,
       // and the ordinary use button still exits.
-      if (c && seat.driver && !game.take(c, host.entity)) console.error(`vehicle ${action.host}: validated takeover by ${action.actor} was refused`);
+      if (jack?.posed) {
+        this.finishes.set(action.actor, { action, seat, move: JACK_HAUL, until: effect.tick + 22 });
+        this.word(e, packSeatMove(JACK_HAUL, effect.tick, 22));
+      }
+      if (!jack?.posed && c && seat.driver && !game.take(c, host.entity)) console.error(`vehicle ${action.host}: validated takeover by ${action.actor} was refused`);
       ents.setSeat(e, host.entity, slot + 1); ents.stance[e] = STANCE_CROUCH;
       ents.vx[e] = ents.vy[e] = ents.vz[e] = 0;
       if (!c) ents.driven[e] = 3;
       if (c) { c.vehicleSeatSnapshot = -1; c.open = 0; c.ownDirty = true; }
-      this.pin(e, host.entity, seat.anchor, !!seat.driver);
+      this.pin(e, host.entity, seat);
       if (seat.driver && rec) this.ctx.claim?.(records.byPid.get(action.actor)!, rec, records.byPid.get(action.victim) ?? null);
     }
     if (action.kind === 'carjack') {
@@ -1856,10 +2031,11 @@ export class Urban {
   eye(actor: number, out: Float64Array): boolean {
     const { world } = this.ctx, ents = world.ents, vehicle = ents.seat[actor]! - 1;
     if (vehicle < 0 || ents.seatGen[actor] !== ents.gen[vehicle]) return false;
-    const pid = ents.pid[vehicle]!, host = this.hosts.get(pid), seat = host?.definition.seats[ents.seatSlot[actor]! - 1];
+    const pid = ents.pid[vehicle]!, host = this.hosts.get(pid), seat = host?.definition.seats[seatIndexOf(ents.seatSlot[actor]!)];
     if (!host || !seat || this.entity(pid) !== vehicle || host.handle !== makeHandle(vehicle, ents.gen[vehicle]!)) return false;
-    if (this.occupancy.occupant(pid, seat.id) !== ents.pid[actor] || this.occupancy.occupantHandle(pid, seat.id) !== makeHandle(actor, ents.gen[actor]!)) return false;
-    this.poseOn(actor, vehicle, seat.anchor);
+    const handle = ents.handleOf(actor);
+    if (atDoor(ents.seatSlot[actor]!) ? host.doorBody !== handle : this.occupancy.occupantHandle(pid, seat.id) !== handle) return false;
+    this.poseOn(actor, vehicle, seat);
     boneToModel(this.solved, SOCKET_EYE.bone, SOCKET_EYE.x, SOCKET_EYE.y, SOCKET_EYE.z, out);
     quatRotate(this.seatRotation, 0, out[0]!, out[1]!, out[2]!, out, 0);
     out[0] += this.seatOrigin[0]!; out[1] += this.seatOrigin[1]!; out[2] += this.seatOrigin[2]!;
@@ -1867,11 +2043,15 @@ export class Urban {
   }
 
   /** Physical seat pose uses the common survivor proportions (D54). */
-  private poseOn(actor: number, vehicle: number, anchor: readonly [number, number, number]): VehicleState & { qx?: number; qy?: number; qz?: number; qw?: number } {
+  private poseOn(actor: number, vehicle: number, seatDefinition: VehicleSeat): VehicleState & { qx?: number; qy?: number; qz?: number; qw?: number } {
     const { world } = this.ctx, ents = world.ents;
     const state = this.state(vehicle), rotation = this.seatRotation, origin = this.seatOrigin;
-    const def = world.reg.vehicle[ents.kind[vehicle]!]!, seatDefinition = def.seats.find(s => s.anchor === anchor)!;
-    const st = this.occupantState; st.unpack(ents.anim[actor]!, ents.cue[actor]!); st.seed = bodySeed(actor);
+    const def = world.reg.vehicle[ents.kind[vehicle]!]!;
+    const st = this.occupantState, word = ents.react[actor]!;
+    const wind = seatMoveOf(word) === JACK_WIND;
+    st.unpack(ents.anim[actor]!, ents.cue[actor]!, ents.emote[actor]!, word, wind ? world.history.strideOf(actor, world.tick, world) : 0);
+    if (wind) wield(st, world.reg, ents.gears.get(actor)?.[GEAR_HELD] ?? 0);
+    st.seed = bodySeed(actor);
     occupantSeat(def, seatDefinition, state, ents.yaw[actor]! * TAU / 65536, this.occupantSeat);
     const definition = world.reg.defs[ents.kind[actor]!];
     const mesh = definition?.type === 'species' ? definition.mesh.replace(/^[^:]*:/, '') : 'human';
@@ -1880,9 +2060,11 @@ export class Urban {
     return state;
   }
 
-  private pin(actor: number, vehicle: number, anchor: readonly [number, number, number], driver: boolean): void {
+  private pin(actor: number, vehicle: number, seatDefinition: VehicleSeat): void {
     const { world } = this.ctx, ents = world.ents, def = world.reg.vehicle[ents.kind[vehicle]!]!;
-    const state = this.poseOn(actor, vehicle, anchor), seat = this.seatAt, rotation = this.seatRotation, origin = this.seatOrigin;
+    const wind = atDoor(ents.seatSlot[actor]!) && seatMoveOf(ents.react[actor]!) === JACK_WIND ? this.jacks.get(ents.pid[actor]!) : undefined;
+    if (wind) { ents.yaw[actor] = wind.yaw; ents.anim[actor] = wind.anim; }
+    const state = this.poseOn(actor, vehicle, seatDefinition), seat = this.seatAt, rotation = this.seatRotation, origin = this.seatOrigin;
     ents.loadBody(actor, this.body);
     this.body.x = origin[0]!; this.body.y = origin[1]!; this.body.z = origin[2]!;
     const client = this.client(ents.pid[actor]!);
@@ -1894,11 +2076,12 @@ export class Urban {
         this.body.yaw = Math.round(detAtan2(seat[0]!, seat[2]!) * 65536 / TAU) & 65535;
         ents.pitch[actor] = Math.round(detAtan2(seat[1]!, Math.sqrt(seat[0]! * seat[0]! + seat[2]! * seat[2]!)) * 65536 / TAU);
       }
-    } else if (driver || !client) this.body.yaw = ents.yaw[vehicle]!;
+    } else if (!wind && (seatDefinition.driver || !client)) this.body.yaw = ents.yaw[vehicle]!;
     vehiclePointVelocity(state, def.spec, this.body.x, this.body.y, this.body.z, origin);
     this.body.vx = origin[0]!; this.body.vy = origin[1]!; this.body.vz = origin[2]!;
     this.body.stance = STANCE_CROUCH;
     ents.storeBody(actor, this.body);
-    ents.pose(actor, world.tick);
+    if (wind) ents.anim[actor] = wind.anim;
+    else ents.pose(actor, world.tick);
   }
 }

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { RESULT_FAR, RESULT_OK } from "../../shared/net/protocol.ts";
 import { Harness } from "../fixtures/net.ts";
-import { camp, clearing, vehicle } from "../kit/kit.ts";
+import { camp, clearing, until, vehicle } from "../kit/kit.ts";
 
 function setup(dbPath?: string) {
   const { h, ada, at } = camp({ place: clearing(24, 28, 8.12), host: { clips: NO_CLIPS, rigs: [], dbPath } });
@@ -153,7 +153,7 @@ test("a driver knocked out falls from the seat beside the car, and a tangled one
     expect(h.host.entangle.give(rec, bola, thief.pid)).toBe(true);
     h.run(100);
     expect(h.host.urban.mount(thief, car)).toBe(RESULT_OK);
-    h.run(1100);
+    until(h, () => thief.drive === car, 3);
     expect(thief.drive).toBe(car);
     expect(h.host.urban.occupancy.seatOf(me.pid)).toBeNull();
     // The thief, knocked out at the wheel, falls out beside the car as a rider falls from a mount.

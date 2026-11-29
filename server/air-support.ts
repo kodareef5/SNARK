@@ -1,3 +1,4 @@
+import { MAX_SEATS } from "../shared/sim/seats.ts";
 import { TICK_DT, TICK_RATE } from "../shared/coords.ts";
 import { BitWriter, type BitReader } from "../shared/net/codec.ts";
 import { makeHandle } from "../shared/ids.ts";
@@ -153,7 +154,7 @@ export class AirSupport {
   private seated(c: Client): number {
     if (!this.living(c)) return -1;
     const { world, records } = this.ctx, ents = world.ents, e = ents.seat[c.ent]! - 1;
-    if (e < 0 || !ents.seatSlot[c.ent] || ents.seatGen[c.ent] !== ents.gen[e] || this.rigEntity(ents.pid[e]!) !== e) return -1;
+    if (e < 0 || !ents.seatSlot[c.ent] || ents.seatSlot[c.ent]! > MAX_SEATS || ents.seatGen[c.ent] !== ents.gen[e] || this.rigEntity(ents.pid[e]!) !== e) return -1;
     const vehicle = records.byPid.get(ents.pid[e]!)!, actor = records.byPid.get(c.pid)!;
     return vehicle.team === 0 || vehicle.team === actor.team ? e : -1;
   }

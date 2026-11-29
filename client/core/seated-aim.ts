@@ -5,9 +5,11 @@ import { HumanAnim, AnimState, bodySeed } from "../../shared/anim/pose.ts";
 import { OccupantBody, clipSeatEye, createOccupantSeat, occupantSeat } from "../../shared/anim/occupant.ts";
 import { buildRigs } from "../../shared/anim/rigs.ts";
 import { saddleSeat, seatOn, SEAT_FLOATS } from "../../shared/anim/seat.ts";
+import { wield } from "../../shared/anim/wield.ts";
 import { zoneHit } from "../../shared/anim/skeleton.ts";
 import type { Pack } from "../../shared/pack/pack.ts";
-import { GEAR_COUNT, GEAR_WORN } from "../../shared/sim/entities.ts";
+import { seatIndexOf } from "../../shared/sim/seats.ts";
+import { GEAR_COUNT, GEAR_HELD, GEAR_WORN } from "../../shared/sim/entities.ts";
 import { rayVehicleCover } from "../../shared/sim/vehicle-frame.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
 import type { RemoteSample } from "./session.ts";
@@ -48,7 +50,7 @@ export class SeatedAim {
     const def = this.reg.defs[kind], rest = this.body.rest(def?.type === "species" ? def.mesh : "human");
     const vehicle = this.reg.vehicle[r.kind[host]!];
     if (vehicle) {
-      const seat = vehicle.seats[slot - 1];
+      const seat = vehicle.seats[seatIndexOf(slot)];
       if (!seat) return false;
       this.carrier(r, host);
       occupantSeat(vehicle, seat, this.frame, yaw, this.seat);
@@ -69,7 +71,8 @@ export class SeatedAim {
   }
 
   private remote(r: RemoteSample, i: number): boolean {
-    const st = this.st; st.unpack(r.anim[i]!, r.cue[i]!); st.seed = bodySeed(r.id[i]!);
+    const st = this.st; st.unpack(r.anim[i]!, r.cue[i]!, r.emote[i]!, r.react[i]!, r.stride[i]!); st.seed = bodySeed(r.id[i]!);
+    wield(st, this.reg, r.gear[i * GEAR_COUNT + GEAR_HELD]!);
     return this.pose(r, r.kind[i]!, r.seat[i]!, r.seatGen[i]!, r.seatSlot[i]!, st, r.yaw[i]!, r.tick);
   }
 

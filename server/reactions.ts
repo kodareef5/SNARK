@@ -7,7 +7,7 @@ import { TICK_RATE } from "../shared/coords.ts";
 import { facingOf, LIE_WAYS, packLie, packReact, reactAge, reactFrames, reactBand, reactKind, REACT_DIRS, REACT_FALL, REACT_HEAVY, REACT_RISE, REACT_STAGGER, toppleUp, wayFrom, withTurn } from "../shared/anim/reactions.ts";
 import { REACT_RULES, TIER_BUMP, TIER_FALL, TIER_NONE, TIER_STAGGER, dirOf, strengthOf, tierOf, type ReactRules } from "../shared/sim/react.ts";
 import { F_ALIVE } from "../shared/sim/entities.ts";
-import { MODE_WALK } from "../shared/sim/character.ts";
+import { MF_DOWN, MF_OUT, MODE_WALK } from "../shared/sim/character.ts";
 import type { ServerWorld } from "./world.ts";
 // The curves a reeling body is posed with, held before any shot is judged against one.
 import "../shared/anim/reaction-late.ts";
@@ -39,7 +39,7 @@ export interface ReactionsContext {
 export class Reactions {
   private readonly ctx: ReactionsContext;
   /** Bodies with a reaction word, and the tick each may be staggered again. */
-  private readonly reeling = new Map<number, { word: number; facing: number }>();
+  private readonly reeling = new Map<number, { word: number; facing: number; displaced?: boolean }>();
   private readonly calmUntil = new Map<number, number>();
   readonly stats = { staggers: 0, escalated: 0, calmed: 0, toppled: 0 };
 
@@ -55,7 +55,7 @@ export class Reactions {
     const { world } = this.ctx;
     const ents = world.ents, tick = world.tick;
     const rules = this.ctx.rules?.() ?? REACT_RULES;
-    let tier = tierOf(dv, attributed, rules);
+    const tier = tierOf(dv, attributed, rules);
     if (!this.ctx.standing(e)) {
       // A creature does not reel, but a blow that would stagger a survivor moves it.
       if (tier >= TIER_STAGGER && !pushed && this.ctx.creature?.(e)) this.push(e, dv, dx, dz);
@@ -79,16 +79,26 @@ export class Reactions {
     }
     const strength = strengthOf(dv, rules);
     const kind = strength >= 2 ? REACT_HEAVY : REACT_STAGGER;
-    ents.react[e] = packReact(kind, tick, dirOf(ents.yaw[e]!, dx, dz), reactBand(up), strength);
-    ents.reactTicks[e] = reactFrames(ents.react[e]!);
+    this.stagger(e, dx, dz, up, kind, strength);
     // A car's contact has moved it already; a blow moves it here.
     if (!pushed) this.push(e, dv, dx, dz);
+    return TIER_STAGGER;
+  }
+
+  /** A displaced driver stumbles to the landing even when the driver is a civilian. */
+  stumble(e: number, dx: number, dz: number): void {
+    this.stagger(e, dx, dz, 1, REACT_STAGGER, 0, true);
+  }
+
+  private stagger(e: number, dx: number, dz: number, up: number, kind: number, strength: number, displaced = false): void {
+    const { world } = this.ctx, ents = world.ents;
+    const word = packReact(kind, world.tick, dirOf(ents.yaw[e]!, dx, dz), reactBand(up), strength);
+    ents.react[e] = word;
+    ents.reactTicks[e] = reactFrames(word);
     world.history.reacted(e);
-    this.reeling.set(e, { word: ents.react[e]!, facing: ents.yaw[e]! / 65536 });
-    this.calmUntil.set(e, tick + reactFrames(ents.react[e]!) + CALM_SECONDS * TICK_RATE);
+    this.reeling.set(e, { word, facing: ents.yaw[e]! / 65536, displaced });
+    this.calmUntil.set(e, world.tick + reactFrames(word) + CALM_SECONDS * TICK_RATE);
     this.stats.staggers++;
-    tier = TIER_STAGGER;
-    return tier;
   }
 
   /**
@@ -113,7 +123,7 @@ export class Reactions {
    * Knocks body `e` down where no ragdoll may fall for it (server/falls.ts refused): it topples the way it moves, lies a
    * while and gets up, posed from its reaction word alone (REACT_FALL). Returns the seconds it lasts.
    */
-  topple(e: number): number {
+  topple(e: number, displaced = false): number {
     const { world } = this.ctx;
     const ents = world.ents, tick = world.tick;
     const vx = ents.vx[e]!, vz = ents.vz[e]!, flat = Math.sqrt(vx * vx + vz * vz), facing = facingOf(ents.yaw[e]!);
@@ -121,7 +131,7 @@ export class Reactions {
     ents.react[e] = packLie(REACT_FALL, tick, toppleUp(Math.round((way * REACT_DIRS) / LIE_WAYS) % REACT_DIRS), way, facing);
     ents.reactTicks[e] = reactFrames(ents.react[e]!);
     world.history.reacted(e);
-    this.reeling.set(e, { word: ents.react[e]!, facing: ents.yaw[e]! / 65536 });
+    this.reeling.set(e, { word: ents.react[e]!, facing: ents.yaw[e]! / 65536, displaced });
     this.calmUntil.set(e, tick + reactFrames(ents.react[e]!) + CALM_SECONDS * TICK_RATE);
     this.stats.toppled++;
     return reactFrames(ents.react[e]!) / TICK_RATE;
@@ -150,7 +160,6 @@ export class Reactions {
   /** Ends body `e`'s reaction now: it died, sat, swam or fell. */
   end(e: number): void {
     const ents = this.ctx.world.ents;
-    if (ents.react[e] === 0 && ents.reactTicks[e] === 0) return;
     ents.react[e] = 0;
     ents.reactTicks[e] = 0;
     this.reeling.delete(e);
@@ -173,7 +182,8 @@ export class Reactions {
       }
       const gone = (ents.flags[e]! & F_ALIVE) === 0 || word === 0;
       // Getting up from a ragdoll's fall goes with knockdowns, not staggers.
-      const on = reactKind(word) === REACT_RISE ? (this.ctx.upright ?? this.ctx.standing)(e) : this.ctx.standing(e);
+      const on = last.displaced ? ents.seat[e] === 0 && (ents.mflags[e]! & (MF_DOWN | MF_OUT)) === 0 :
+        reactKind(word) === REACT_RISE ? (this.ctx.upright ?? this.ctx.standing)(e) : this.ctx.standing(e);
       if (gone || reactAge(word, tick) >= reactFrames(word) || !on || ents.mode[e] !== MODE_WALK) {
         if (!gone) ents.react[e] = 0;
         ents.reactTicks[e] = 0;

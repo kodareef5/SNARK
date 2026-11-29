@@ -18,6 +18,7 @@ import type { WheelVehicleDefinition } from "../../shared/sim/vehicle.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
+import { until } from "../kit/kit.ts";
 
 const map = writeMap(flatMap(2));
 function yard(dbPath?: string) {
@@ -49,7 +50,7 @@ function atDoor(h: Harness, actor: number, car: number, slot = 0) {
 function drive(h: Harness, c: Client, car: number) {
   atDoor(h, c.ent, car);
   expect(h.host.urban.mount(c, car)).toBe(RESULT_OK);
-  h.run(1100);
+  until(h, () => c.drive === car, 3);
   expect(c.drive).toBe(car);
 }
 
@@ -58,6 +59,12 @@ function leaveCar(h: Harness, c: Client) {
   h.run(1100);
   expect(c.drive).toBe(-1);
   h.world.ents.setPosition(c.ent, 48, 0, 48);
+  h.world.history.discontinuity(c.ent);
+}
+
+function clearDoor(h: Harness, c: Client, x: number) {
+  expect(until(h, () => !h.host.falls.isDown(c.ent), 5)).toBe(true);
+  h.world.ents.setPosition(c.ent, x, 0, 48);
   h.world.history.discontinuity(c.ent);
 }
 
@@ -113,7 +120,7 @@ test("each theft renews the hot time until the first tribe takes its car back", 
     expect([rec.team, rec.claim!.from, rec.claim!.driven]).toEqual([bea.rec.team, ada.rec.team, 0]);
     expect(h.host.claims.hot(rec)).toBe(true);
     expect(h.host.tribes.logOf(ada.rec.team)).toHaveLength(log + 1);
-    expect(bea.session.log.some(line => /10 min/i.test(line.text))).toBe(true);
+    expect(until(h, () => bea.session.log.some(line => /10 min/i.test(line.text)), 1)).toBe(true);
     drive(h, cyd.client, e);
     expect(bea.client.drive).toBe(-1);
     expect(rec.team).toBe(cyd.rec.team);
@@ -126,7 +133,7 @@ test("each theft renews the hot time until the first tribe takes its car back", 
     h.world.tick++;
     expect(h.host.claims.hot(rec)).toBe(false);
     h.world.tick = now;
-    h.world.ents.setPosition(bea.client.ent, 48, 0, 48);
+    clearDoor(h, bea.client, 48);
     drive(h, ada.client, e);
     expect(rec.team).toBe(ada.rec.team);
     expect(h.host.claims.hot(rec)).toBe(false);
@@ -134,12 +141,12 @@ test("each theft renews the hot time until the first tribe takes its car back", 
     expect(rec.claim?.from ?? 0).toBe(0);
 
     expect(h.host.setSetting("StolenVehicleHotMinutes", "0.02")).toBe("");
-    h.world.ents.setPosition(cyd.client.ent, 52, 0, 48);
+    clearDoor(h, cyd.client, 52);
     drive(h, bea.client, e);
     expect(h.host.claims.hot(rec)).toBe(true);
     h.run(1300);
     expect(h.host.claims.hot(rec)).toBe(false);
-    h.world.ents.setPosition(ada.client.ent, 54, 0, 48);
+    clearDoor(h, ada.client, 54);
     drive(h, cyd.client, e);
     expect(rec.claim!.from).toBe(bea.rec.team);
     expect(h.host.claims.hot(rec)).toBe(true);
@@ -254,12 +261,12 @@ test("the old driver decides whether taking a street car starts a hot claim", ()
     const ada = joinPlayer(h, "Ada"), bea = joinPlayer(h, "Bea"), { e, rec } = park(h);
     expect(h.host.setSetting("VehicleClaimLapseDays", "0.000001")).toBe("");
     drive(h, ada.client, e);
-    expect(h.world.tick - rec.claim!.driven).toBeGreaterThan(.000001 * 86400 * TICK_RATE);
+    expect(until(h, () => h.world.tick - rec.claim!.driven > .000001 * 86400 * TICK_RATE, 1)).toBe(true);
     expect(h.host.claims.teamOf(rec)).toBe(ada.rec.team);
     drive(h, bea.client, e);
     expect(rec.claim!.from).toBe(ada.rec.team);
     expect(h.host.claims.hot(rec)).toBe(true);
-    h.world.ents.setPosition(ada.client.ent, 52, 0, 48);
+    clearDoor(h, ada.client, 52);
     leaveCar(h, bea.client);
     expect(h.host.claims.teamOf(rec)).toBe(0);
     expect(h.host.claims.hot(rec)).toBe(true);

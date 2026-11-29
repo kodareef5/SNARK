@@ -66,7 +66,7 @@ test("a vehicle that would not register or draw is refused when it compiles, wit
   expect(out.errors).toEqual(["t:broken: invalid vehicle seat", "t:wide: its radius and height must be its chassis half width and height"]);
 });
 
-test("four doors travel in one word, each on its own, and a door alone costs an update one part", () => {
+test("one door uses a short update and the wheel adds 16 bits to a full door update", () => {
   let packed = 0;
   for (let d = 0; d < MAX_VEHICLE_DOORS; d++) packed = withVehicleDoor(packed, d, d / 3);
   for (let d = 0; d < MAX_VEHICLE_DOORS; d++) expect(vehicleDoor(packed, d)).toBeCloseTo(d / 3, 2);
@@ -80,7 +80,6 @@ test("four doors travel in one word, each on its own, and a door alone costs an 
   writeViewDelta(w, null, cur, sent, 8192, 0, store);
   r.reset(w.bytes());
   expect(readViewDelta(r, null, seen)).toBe(true);
-  // The tailgate alone opens: the update carries the door word and five part bits, and leaves the rest as they were.
   const opened = new SentView();
   opened.push(car, store.gen[car]!, 1, 100, 100, 100, 0, 0, 0, 0, 0, packVehiclePose(0, 0, 0), 7, 0, withVehicleDoor(0, 3, 1), 3);
   const next = new SentView(), shown = new EntityView();
@@ -90,12 +89,19 @@ test("four doors travel in one word, each on its own, and a door alone costs an 
   r.reset(w.bytes());
   expect(readViewDelta(r, seen, shown)).toBe(true);
   expect([vehicleDoor(shown.vehicleDoors[0]!, 3), shown.vehicleWheel[0], shown.vehicleDrive[0]]).toEqual([1, 7, 3]);
-  // The same update with the wheel turned too is the door's bits and the wheel's 16 more.
-  const rolled = new SentView();
-  rolled.push(car, store.gen[car]!, 1, 100, 100, 100, 0, 0, 0, 0, 0, packVehiclePose(0, 0, 0), 9, 0, withVehicleDoor(0, 3, 1), 3);
+  opened.vehicleDoors[0] = withVehicleDoor(opened.vehicleDoors[0]!, 1, 1);
   w.reset();
-  writeViewDelta(w, sent, rolled, new SentView(), 8192, 0, store);
-  expect(w.pos - doorOnly).toBe(16);
+  writeViewDelta(w, sent, opened, new SentView(), 8192, 0, store);
+  const twoDoors = w.pos;
+  expect(doorOnly).toBeLessThan(twoDoors);
+  opened.vehicleWheel[0] = 9;
+  w.reset();
+  writeViewDelta(w, sent, opened, new SentView(), 8192, 0, store);
+  expect(w.pos - twoDoors).toBe(16);
+  r.reset(w.bytes());
+  const turned = new EntityView();
+  expect(readViewDelta(r, seen, turned)).toBe(true);
+  expect([turned.vehicleDoors[0], turned.vehicleWheel[0]]).toEqual([opened.vehicleDoors[0], 9]);
 });
 
 test("a saddle's seats are seats as a car's are: the same check, and occupancy takes them as it takes a car's", () => {

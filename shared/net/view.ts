@@ -4,6 +4,7 @@
 // Wire form after the snapshot header:
 //   count varint, then per op in ascending id order:
 //     id gap varint: this id minus the previous id (first: id + 1), so always >= 1
+//     A zero gap prefixes (gap - 1) * 16 + part. Bits 1, 2 and 8 carry team, seat and seat move. Parts 4 to 7 carry one door byte.
 //     op 2 bits: 0 update, 1 create, 2 remove, 3 remove because it died
 //     create: kind varint, generation 12 bits, x 22, y 20, z 22, yaw 10, flags 4, pose state 32, [cues? 1][31], [emote? 1][29], [stride? 1][8], [reaction? 1][32],
 //             then its appearance:
@@ -31,8 +32,8 @@
 // draw its dot. A flashlight's on is not sent: nothing draws it until there are local lights (D436), and drawing it will
 // need the attachment's kind on the wire, which one bit cannot say beside the laser's.
 //
-// Appearance is sent only on create. A change bumps one of the entity's two revisions, and the next delta then sends a create
-// for it again: with its name and look only if its identity revision moved. Neither revision is sent.
+// An appearance change sends a create unless only the team or seat changed since the baseline.
+// A create keeps the baseline's name and look when the identity revision matches. Neither revision is sent.
 // Only a remove is sent whatever it costs. Every other op waits its turn when a snapshot is full.
 //
 // The baseline is a round trip old, and the client has had newer snapshots since. A body whose op had to wait is in the new
@@ -43,6 +44,7 @@
 // body is back as the baseline has it, a remove where the baseline never had it.
 
 import { ANIM_ACTION_BITS, ANIM_ACTION_SHIFT, ANIM_LOOK_BITS, ANIM_LOOK_SHIFT, ANIM_MOTION_BITS, ANIM_MOTION_MASK, CUE_BITS, EMOTE_BITS, REACT_BITS } from "../anim/pose.ts";
+import { packSeatMove, reactFrames, reactStart, seatMoveOf, seatOffsetX, seatOffsetZ } from "../anim/reactions.ts";
 import { LOOK_BYTES } from "../anim/look.ts";
 import { WORLD_MIN_Y } from "../coords.ts";
 import { HAIR_TICK } from "../people/hair.ts";
@@ -145,6 +147,7 @@ export interface Looks {
   readonly seat: Uint32Array;
   readonly seatSlot?: Uint8Array;
   readonly seatGen?: Uint16Array;
+  readonly linkChanges?: Uint16Array;
   readonly span: Uint32Array;
   readonly grown: Uint32Array;
   /** The generation of the last body at each index that died (EntityStore.died), so its remove says so. */
@@ -633,6 +636,19 @@ const optIndex = new Int16Array(MAX_VIEW * 2);
 const opBits = new Uint16Array(MAX_OPS);
 /** An update's vehicle parts that changed, as `vehicleChange` found them while it was sized. */
 const opVehicle = new Uint16Array(MAX_OPS);
+const opPart = new Uint8Array(MAX_OPS);
+
+/** The team and seat fields changed since this baseline, or zero when it needs the full appearance. */
+function linkFields(history: number, revisions: number): number {
+  if (revisions > 8) return 0;
+  let fields = 0;
+  for (let step = 0; step < revisions; step++, history >>>= 2) {
+    const field = history & 3;
+    if (!field) return 0;
+    fields |= field;
+  }
+  return fields;
+}
 let admitted = 0;
 /** The last snapshot's ops that were due, and of them those deferred for want of bytes: the server's late share. */
 export const deferred = { due: 0, late: 0 };
@@ -824,7 +840,10 @@ export function writeViewDelta(w: BitWriter, base: SentView | null, shared: Sent
     } else {
       opBase[n] = i;
       opCur[n] = row;
-      if (base!.gen[i] !== cur.gen[j] || base!.rev[i] !== cur.rev[j] || base!.identityRev[i] !== cur.identityRev[j]) {
+      const fresh = base!.gen[i] !== cur.gen[j] || base!.identityRev[i] !== cur.identityRev[j];
+      const revised = cur.rev[j] !== base!.rev[i];
+      const links = revised && !fresh ? linkFields(looks.linkChanges?.[cid] ?? 0, (cur.rev[j]! - base!.rev[i]!) & 0xffff) : 0;
+      if (fresh || (revised && !links)) {
         // Deferred, it leaves the client the entry it has.
         opKind[n] = K_REPLACE;
         const kept = base!.gen[i] === cur.gen[j] && base!.identityRev[i] === cur.identityRev[j];
@@ -839,11 +858,14 @@ export function writeViewDelta(w: BitWriter, base: SentView | null, shared: Sent
         const changed = cur.anim[j]! ^ base!.anim[i]!;
         const emoted = cur.emote[j] !== base!.emote[i];
         const strideChanged = cur.stride[j] !== base!.stride[i];
-        const reacted = cur.react[j] !== base!.react[i];
+        const word = cur.react[j]!, previous = base!.react[i]!;
+        const seatWord = word !== previous && (seatMoveOf(word) !== 0 || (word === 0 && seatMoveOf(previous) !== 0));
+        const reacted = word !== previous && !seatWord;
         const cued = cur.cue[j] !== base!.cue[i] || emoted || reacted;
         const vehicleChanged = vehicleChange(base!, i, cur, j);
         const vehicleBits = VEHICLE_CHANGE_BITS[vehicleChanged]!;
-        if (!moved && changed === 0 && !strideChanged && !cued && vehicleBits === 0 && base!.yaw[i] === cur.yaw[j] && base!.flags[i] === cur.flags[j]) {
+        const bodyStill = !moved && changed === 0 && !strideChanged && !cued && base!.yaw[i] === cur.yaw[j] && base!.flags[i] === cur.flags[j];
+        if (bodyStill && vehicleBits === 0 && !links && !seatWord) {
           if (th < 0) {
             opKind[n] = K_KEEP;
             i++;
@@ -864,6 +886,7 @@ export function writeViewDelta(w: BitWriter, base: SentView | null, shared: Sent
         }
         opKind[n] = K_UPDATE;
         opVehicle[n] = vehicleChanged;
+        opPart[n] = links | (seatWord ? 8 : 0);
         // The id gap, the op, and one bit for each of the seven parts that may follow.
         bits = varintBits(cid + 1 - last) + 2 + 7 + vehicleBits;
         if (moved) bits += dx >= -128 && dx <= 127 && dy >= -128 && dy <= 127 && dz >= -128 && dz <= 127 ? 25 : 65;
@@ -872,6 +895,22 @@ export function writeViewDelta(w: BitWriter, base: SentView | null, shared: Sent
         if ((changed & ANIM_MOTION_MASK) !== 0 || strideChanged) bits += ANIM_MOTION_BITS + 1 + (strideChanged ? 8 : 0);
         if (((changed >>> ANIM_LOOK_SHIFT) & LOOK_MASK) !== 0) bits += ANIM_LOOK_BITS;
         if (changed >>> ANIM_ACTION_SHIFT !== 0 || cued) bits += ANIM_ACTION_BITS + 3 + (cur.cue[j] !== base!.cue[i] ? CUE_BITS : 0) + (emoted ? EMOTE_BITS : 0) + (reacted ? REACT_BITS : 0);
+        if (opPart[n]) {
+          bits += 8 + varintBits((cid - last) * 16 + opPart[n]!) - varintBits(cid + 1 - last);
+          if (seatWord) {
+            bits += 3;
+            if (word) bits += 1 + (((tick - reactStart(word)) & 255) < 4 ? 2 : 8) + 6 + 1 + (seatOffsetX(word) || seatOffsetZ(word) ? 12 : 0);
+          }
+          if (links & 1) bits += varintBits(looks.team[cid]!);
+          if (links & 2) bits += varintBits(looks.seat[cid]!) + (looks.seat[cid] ? 20 : 0);
+        } else if (bodyStill && vehicleChanged === 1 << 3) {
+          const diff = (base!.vehicleDoors[i]! ^ cur.vehicleDoors[j]!) >>> 0;
+          const door = (31 - Math.clz32(diff)) >>> 3;
+          if ((diff & ~(255 << (door * 8))) === 0) {
+            opPart[n] = 4 + door;
+            bits = 16 + varintBits((cid - last) * 16 + 4 + door);
+          }
+        }
         last = cid + 1;
       }
       opId[n] = cid;
@@ -963,7 +1002,11 @@ export function writeViewDelta(w: BitWriter, base: SentView | null, shared: Sent
       continue;
     }
     const id = opId[k]!;
-    w.varint(id + 1 - prev);
+    const part = kind === K_UPDATE ? opPart[k]! : 0;
+    if (part) {
+      w.u8(0);
+      w.varint((id - prev) * 16 + part);
+    } else w.varint(id + 1 - prev);
     prev = id + 1;
     if (kind === K_REMOVE) {
       w.bits(opDied[k] === 1 ? OP_DIED : OP_REMOVE, 2);
@@ -975,6 +1018,29 @@ export function writeViewDelta(w: BitWriter, base: SentView | null, shared: Sent
     const ci = row < 0 ? ~row : row;
     // Both ops below add it to `next`, at the end. Last told of in the baseline, it is now told something else.
     if (told) told.say(th, id, tick, next.count, th >= 0 && told.gone[th] === 0 && told.at[th] !== acked && same(ring!, told, th, cur, ci));
+    if (part & 4) {
+      w.u8(cur.vehicleDoors[ci]! >>> ((part - 4) * 8));
+      next.copyFrom(cur, ci);
+      continue;
+    }
+    if (part & 1) w.varint(looks.team[id]!);
+    if (part & 2) {
+      w.varint(looks.seat[id]!);
+      if (looks.seat[id]) { w.u8(looks.seatSlot?.[id] ?? 0); w.bits(looks.seatGen?.[id] ?? 0, 12); }
+    }
+    if (part & 8) {
+      const word = cur.react[ci]!, move = seatMoveOf(word);
+      w.bits(move, 3);
+      if (move) {
+        const age = (tick - reactStart(word)) & 255;
+        w.bool(age < 4);
+        w.bits(age, age < 4 ? 2 : 8);
+        w.bits(Math.round(reactFrames(word) / 2), 6);
+        const across = seatOffsetX(word), along = seatOffsetZ(word);
+        w.bool(across !== 0 || along !== 0);
+        if (across || along) { w.sbits(across * 16, 6); w.sbits(along * 16, 6); }
+      }
+    }
     if (kind !== K_UPDATE) {
       w.bits(OP_CREATE, 2);
       w.varint(cur.kind[ci]!);
@@ -1061,7 +1127,7 @@ export function writeViewDelta(w: BitWriter, base: SentView | null, shared: Sent
       const changed = cur.anim[ci]! ^ base!.anim[bi]!;
       const cued = cur.cue[ci] !== base!.cue[bi];
       const emoted = cur.emote[ci] !== base!.emote[bi];
-      const reacted = cur.react[ci] !== base!.react[bi];
+      const reacted = cur.react[ci] !== base!.react[bi] && !(part & 8);
       let v = 0;
       let n = 1;
       if (cur.yaw[ci] !== base!.yaw[bi]) {
@@ -1191,11 +1257,23 @@ export function readViewDelta(r: BitReader, base: EntityView | null, next: Entit
   let prev = 0;
   for (let k = 0; k < count; k++) {
     at = r.pos;
-    const gap = r.varint();
-    if (gap === 0) return false;
-    prev += gap;
+    const gap = r.varint(), extra = gap ? 0 : r.varint(), part = extra & 15;
+    if ((!gap && !part) || part > 11) return false;
+    prev += gap || (extra >>> 4) + 1;
     const id = prev - 1;
-    const op = r.bits(2);
+    const team = !(part & 4) && (part & 1) ? r.varint() : 0;
+    const seat = !(part & 4) && (part & 2) ? r.varint() : 0;
+    const seatSlot = seat ? r.u8() : 0, seatGen = seat ? r.bits(12) : 0;
+    let word = 0;
+    if (part & 8) {
+      const move = r.bits(3);
+      if (move) {
+        const start = next.tick - r.bits(r.bool() ? 2 : 8), length = r.bits(6) * 2, offset = r.bool();
+        word = packSeatMove(move, start, length, offset ? r.sbits(6) / 16 : 0, offset ? r.sbits(6) / 16 : 0);
+      }
+    }
+    const op = part & 4 ? OP_UPDATE : r.bits(2);
+    if (part && op !== OP_UPDATE) return false;
     while (i < nb && base!.id[i]! < id) {
       if (!next.copyFrom(base!, i++)) return false;
       if (drawn) l = untold(drawn, before, l, next);
@@ -1206,7 +1284,12 @@ export function readViewDelta(r: BitReader, base: EntityView | null, next: Entit
       l = carry(drawn, before, l, id);
       if (before && l < before.count && before.id[l] === id) l++;
     }
-    if (op === OP_REMOVE || op === OP_DIED) {
+    if (part & 4) {
+      if (!present || !next.copyFrom(base!, i++)) return false;
+      const shift = (part - 4) * 8, row = next.count - 1;
+      next.vehicleDoors[row] = (next.vehicleDoors[row]! & ~(255 << shift)) | (r.u8() << shift);
+      if (drawn) drawn.copyFrom(next, row);
+    } else if (op === OP_REMOVE || op === OP_DIED) {
       if (present) i++;
       if (op === OP_DIED && died) died.push(id);
     } else if (op === OP_CREATE) {
@@ -1311,7 +1394,7 @@ export function readViewDelta(r: BitReader, base: EntityView | null, next: Entit
       if (r.bool()) anim = (anim & ~(LOOK_MASK << ANIM_LOOK_SHIFT)) | (r.bits(ANIM_LOOK_BITS) << ANIM_LOOK_SHIFT);
       let cue = base!.cue[i]!;
       let emote = base!.emote[i]!;
-      let react = base!.react[i]!;
+      let react = part & 8 ? word : base!.react[i]!;
       if (r.bool()) {
         anim = (anim & ((1 << ANIM_ACTION_SHIFT) - 1)) | (r.bits(ANIM_ACTION_BITS) << ANIM_ACTION_SHIFT);
         if (r.bool()) cue = r.bits(CUE_BITS);
@@ -1324,7 +1407,8 @@ export function readViewDelta(r: BitReader, base: EntityView | null, next: Entit
       const [vehiclePose, vehicleWheel, vehicleRide, vehicleDoors, vehicleDrive, vehicleRotor, vehicleSystems, vehicleAttitudeA, vehicleAttitudeB, vehicleWater] = parts;
       if (!next.push(id, base!.gen[i]!, base!.kind[i]!, qx, qy, qz, yaw, flags, anim >>> 0, 0, cue, vehiclePose, vehicleWheel, vehicleRide, vehicleDoors, vehicleDrive, vehicleRotor, vehicleSystems, vehicleAttitudeA, vehicleAttitudeB, vehicleWater, emote, react, stride)) return false;
       next.appear(base!.rev[i]!, base!.level[i]!, base!.colors, i * 6, base!.name[i]!, base!.look[i]!, base!.gear[i]!, base!.on[i]!);
-      next.belong(base!.team[i]!, base!.seat[i]!, base!.span[i]!, base!.grown[i]!, base!.seatSlot[i]!, base!.seatGen[i]!);
+      next.belong(part & 1 ? team : base!.team[i]!, part & 2 ? seat : base!.seat[i]!, base!.span[i]!, base!.grown[i]!,
+        part & 2 ? seatSlot : base!.seatSlot[i]!, part & 2 ? seatGen : base!.seatGen[i]!);
       next.dress(base!.hairFrom[i]!, base!.wardrobe[i]!);
       if (drawn) drawn.copyFrom(next, next.count - 1);
       i++;

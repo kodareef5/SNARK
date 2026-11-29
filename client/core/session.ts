@@ -3,8 +3,9 @@ export { PREDICTED_REACH } from "./map-first.ts";
 import { Blockers, survivorKind } from "../../shared/sim/blockers.ts";
 import "./fields-load.ts";
 import type { SessionFields } from "./fields-load.ts";
-import { CUE_DEAD, CUE_HELD, CUE_OUT, EMOTE_BITS, OWN_STRIDE_BITS, fallFrameChanged } from "../../shared/anim/pose.ts";
-import { IMPALE_SLOT } from "../../shared/sim/seats.ts";
+import { CUE_DEAD, CUE_HELD, CUE_OUT, EMOTE_BITS, OWN_STRIDE_BITS, fallFrameChanged, predictedStride, type AnimState } from "../../shared/anim/pose.ts";
+import { JACK_FREE, JACK_HAUL, JACK_WIND, JACKED_OUT, reactFrames, reactStart, seatMoveOf } from "../../shared/anim/reactions.ts";
+import { atDoor, IMPALE_SLOT } from "../../shared/sim/seats.ts";
 // One client's connection, with no DOM, clock or socket. The shell or a test supplies a Connection and calls update().
 // It runs ahead of the server so input T arrives before tick T, and steers its tick clock to keep the reported margin small and positive.
 
@@ -172,7 +173,7 @@ import { jetSpoolOfRpm, unpackJetNozzle } from "../../shared/sim/jet-gauge.ts";
 import { PredictionTrace } from "./diagnostics.ts";
 import { stepVehicleBody, unpackVehiclePitch, unpackVehicleRoll, unpackVehicleSteering, unpackVehicleWheel, unpackVehicleGroundPitch, unpackVehicleGroundRoll, unpackVehicleRideOffset, vehicleRideGrounded, unpackVehicleGear, unpackVehicleRpm, vehicleShifting, unpackVehicleLightMode, unpackVehicleMissingPanels } from "../../shared/sim/vehicle-body.ts";
 import { stepCreature } from "../../shared/sim/creature-actions.ts";
-import { ACT_NONE, FISTS, actionOut, biteCost, stepAction, suitButtons } from "../../shared/sim/weapon.ts";
+import { ACT_NONE, FISTS, actionOut, biteCost, poseHold, stepAction, suitButtons } from "../../shared/sim/weapon.ts";
 import { aimSeed, aimShot, scopeFitted, shotAim, stepAim, zeroUnits } from "../../shared/sim/aim.ts";
 import { F_PROP, GEAR_COUNT, WORN_LENGTH } from "../../shared/sim/entities.ts";
 import { FootContacts, FootVehicles } from "../../shared/sim/foot-contact.ts";
@@ -655,12 +656,13 @@ export class ClientSession {
     if (this.driving >= 0) return !this.registry.vehicle[this.own.kind];
     const b = this.own;
     if (!b.seat || !b.seatSlot) return true;
-    if (b.seatSlot === IMPALE_SLOT) return false;
+    if (b.seatSlot === IMPALE_SLOT || atDoor(b.seatSlot)) return false;
     const view = this.views.find(this.latestSnapshot);
     if (!view) return false;
     const parent = b.seat - 1;
     for (let i = 0; i < view.count; i++) if (view.id[i] === parent && view.gen[i] === b.seatGen) {
-      return this.registry.vehicle[view.kind[i]!]?.seats[b.seatSlot - 1]?.weapons !== false;
+      const seat = this.registry.vehicle[view.kind[i]!]?.seats[b.seatSlot - 1];
+      return seat?.driver !== true && seat?.weapons !== false;
     }
     return false;
   }
@@ -1271,6 +1273,20 @@ export class ClientSession {
     return this.state === "active" && this.sessionState === SESSION_ALIVE && this.ownHandle !== 0 ? this.own : null;
   }
 
+  /** The thief starts from the last predicted stride before the door took its body. */
+  doorApproach(st: AnimState): void {
+    if (seatMoveOf(this.own.react) !== JACK_WIND) return;
+    const tick = this.simTick - ((this.simTick - reactStart(this.own.react)) & 255) - 1;
+    const slot = tick & (HISTORY - 1);
+    if (this.bodyTick[slot] !== tick || !this.inputs.has(tick)) return;
+    const body = this.bodies[slot]!;
+    if (body.seat || body.kind !== this.ownKind) return;
+    st.stance = body.stance; st.mode = body.mode; st.grounded = body.grounded;
+    st.setMotion(body.vx, body.vz, this.own.yaw * TAU / 65536, this.inputs.pitch[tick & this.inputs.mask]! * PI / 32768, body.vy);
+    st.setAction(body.act, poseHold(this.registry.weapon[body.held] ?? FISTS), tick - body.actTicks);
+    st.stride = predictedStride(this.ownStride, st);
+  }
+
   /** How far the predicted body turned over its last tick, in 1/65536 turns; 0 where that tick's body is not kept. */
   get ownTurn(): number {
     const t = this.simTick - 1, slot = t & (HISTORY - 1);
@@ -1389,7 +1405,19 @@ export class ClientSession {
       const switched = both && fallFrameChanged(this.registry.ids[b.kind[j]!] === "core:survivor", a!.cue[i]!, a!.react[i]!, b.cue[j]!, b.react[j]!);
       const cut = this.cuts.size > 0 ? this.cuts.get(id) : undefined;
       const across = cut !== undefined && both && a!.tick < cut && b.tick >= cut;
-      const attachment = across ? (at < cut ? a! : b) : both && (switched || k < .5) ? a! : b, attachmentRow = attachment === a ? i : j;
+      let earlier = switched || k < .5;
+      if (both && a!.react[i] !== b.react[j]) {
+        const old = a!.react[i]!, next = b.react[j]!, move = seatMoveOf(old);
+        if (move || seatMoveOf(next)) {
+          let change = b.tick;
+          if (next) change -= (b.tick - reactStart(next)) & 255;
+          else if (move === JACK_HAUL || move === JACKED_OUT || move === JACK_FREE) {
+            change = a!.tick - ((a!.tick - reactStart(old)) & 255) + reactFrames(old);
+          }
+          earlier = at < Math.min(b.tick, Math.max(a!.tick, change));
+        }
+      }
+      const attachment = both && (across ? at < cut! : earlier) ? a! : b, attachmentRow = attachment === a ? i : j;
       out.stride[n] = attachment.stride[attachmentRow]!;
       out.seat[n] = attachment.seat[attachmentRow]!; out.seatSlot[n] = attachment.seatSlot[attachmentRow]!; out.seatGen[n] = attachment.seatGen[attachmentRow]!;
       const vehicle = this.registry.vehicle[b.kind[j]!];
@@ -1417,21 +1445,16 @@ export class ClientSession {
         if (turn > 512) turn -= 1024;
         else if (turn < -512) turn += 1024;
         out.yaw[n] = ((a!.yaw[i]! + turn * k) * TAU) / 1024;
-        // The pose is not blended. It comes from the nearer snapshot.
-        out.anim[n] = k < 0.5 ? a!.anim[i]! : b.anim[j]!;
-        out.cue[n] = k < 0.5 ? a!.cue[i]! : b.cue[j]!;
-        out.emote[n] = k < 0.5 ? a!.emote[i]! : b.emote[j]!;
-        out.react[n] = k < 0.5 ? a!.react[i]! : b.react[j]!;
       } else {
-        out.anim[n] = attachment.anim[attachmentRow]!;
-        out.cue[n] = attachment.cue[attachmentRow]!;
-        out.emote[n] = attachment.emote[attachmentRow]!;
-        out.react[n] = attachment.react[attachmentRow]!;
         out.x[n] = dequantX(attachment.qx[attachmentRow]!);
         out.y[n] = dequantY(attachment.qy[attachmentRow]!);
         out.z[n] = dequantX(attachment.qz[attachmentRow]!);
         out.yaw[n] = (attachment.yaw[attachmentRow]! * TAU) / 1024;
       }
+      out.anim[n] = attachment.anim[attachmentRow]!;
+      out.cue[n] = attachment.cue[attachmentRow]!;
+      out.emote[n] = attachment.emote[attachmentRow]!;
+      out.react[n] = attachment.react[attachmentRow]!;
       if (this.predicting && this.driving >= 0 && this.registry.vehicle[this.own.kind]) this.vehicleContacts?.draw(out, n, Math.max(0, Math.min(1, this.tickClock - this.simTick)), this.simTick);
     }
   }
@@ -1607,7 +1630,7 @@ export class ClientSession {
       this.bumped(t);
       this.meetVehicles(t, p);
     } else {
-      this.own.yaw = inp.yaw[i]!;
+      if (!atDoor(this.own.seatSlot)) this.own.yaw = inp.yaw[i]!;
       stillJet(this.own);
     }
     this.world!.fields = null;

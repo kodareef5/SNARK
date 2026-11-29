@@ -1,3 +1,4 @@
+import { seatMoveOf } from "../../../shared/anim/reactions.ts";
 import { isSkateboard } from "../../../shared/sim/vehicle.ts";
 // Where the camera goes, by what the view's subject is: behind or inside a vehicle the body drives, behind the mount it
 // rides, with the seat it is a passenger in, or with the body on foot, where a body there is none of looks from where it
@@ -155,8 +156,9 @@ function seated(d: Director, f: AppFrame): void {
     } else if (vehicle) {
       const pose = remoteVehiclePose(r, i, d.hostPose);
       if (ch.seat(r.kind[i]!, r.x[i]!, r.y[i]!, r.z[i]!, heading, d.own.state, r.tick, spot, session.own.seatSlot, pose)) {
-        const seat = ch.seatPose(r.kind[i]!, session.own.seatSlot, pose, spot, heading, undefined, d.seated)!;
-        const found = passengerVehicle ? ch.seatedEye(session.ownKind, seat, spot) : ch.seatedOrigin(session.ownKind, seat, spot);
+        const moving = seatMoveOf(d.own.state.react) ? d.own.state : undefined;
+        const seat = ch.seatPose(r.kind[i]!, session.own.seatSlot, pose, spot, heading, moving ? d.own.yaw : undefined, d.seated)!;
+        const found = passengerVehicle ? ch.seatedEye(session.ownKind, seat, spot, moving, session.tickClock) : ch.seatedOrigin(session.ownKind, seat, spot, moving, session.tickClock);
         if (found) { px = spot[0]!; py = spot[1]! + (passengerVehicle ? 0 : eye); pz = spot[2]!; }
       }
     } else {

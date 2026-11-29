@@ -117,7 +117,8 @@ import { COMMAND_FAMILIES } from "./commands/families.ts";
 import { addOwnCommands, addOwnState, syncOwn, type OwnContext } from "./own.ts";
 import { Persistence, type LoadReport } from "./persist/persistence.ts";
 import { Loose } from "./loose.ts";
-import { Falls } from "./falls.ts";
+import { Falls, type FallStart } from "./falls.ts";
+import type { OccupancyLanding } from "./occupancy.ts";
 import { Projectiles } from "./projectiles.ts";
 import { Clouds } from "./clouds.ts";
 import type { ModuleDef } from "./api/module.ts";
@@ -173,7 +174,7 @@ import { ARMOR_SLOTS, FLAG_ON, WARDROBE_SLOTS } from "../shared/sim/items.ts";
 import { hairRate } from "../shared/people/hair.ts";
 import { Relook } from "./people/look.ts";
 import { CUE_HELD, CUE_OUT, CUE_TORPOR, HumanAnim } from "../shared/anim/pose.ts";
-import { REACT_RULES, TIER_FALL } from "../shared/sim/react.ts";
+import { REACT_RULES, TIER_FALL, TIER_STAGGER } from "../shared/sim/react.ts";
 import { Reactions, SHOVE_MOST } from "./reactions.ts";
 import { bodyMass } from "../shared/sim/body-mass.ts";
 import { solidOf } from "../shared/sim/vehicle-movers.ts";
@@ -2252,14 +2253,36 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // standing: the body has no hold on where it goes (shared/sim/character.ts, MF_ROOTED), and its client predicts it so.
   const stunned = reg.index.get("core:stunned") ?? -1;
   // `by` is who knocked it down, carried with its fall as the blame for whatever it strikes as it flies.
-  const knockDown = (body: number, wx = 0, wy = 0, wz = 0, by: EntityRecord | null = null): void => {
-    if (stunned < 0 || !rules.on("Knockdowns")) return;
+  const knockDown = (body: number, wx = 0, wy = 0, wz = 0, by: EntityRecord | null = null, exit?: FallStart & { landing: OccupancyLanding }): boolean => {
+    if (stunned < 0 || !rules.on("Knockdowns")) return false;
     const rec = records.byPid.get(world.ents.pid[body]!);
-    if (!rec || (rec.kind !== survivor && !falls.creatureMayFall(body))) return;
+    if (!rec || (rec.kind !== survivor && (exit || !falls.creatureMayFall(body)))) return false;
     const ents = world.ents;
-    // Where no ragdoll may fall for it, it topples by its reaction, held where it is until it gets up.
-    if (!falls.knock(body, ents.vx[body]!, ents.vy[body]!, ents.vz[body]!, wx, wy, wz, by?.pid ?? 0) && rec.kind === survivor) buffs.give(rec, stunned, 0, reactions.standing(body) ? reactions.topple(body) : KNOCKDOWN_SECONDS);
+    const fell = falls.knock(body, ents.vx[body]!, ents.vy[body]!, ents.vz[body]!, wx, wy, wz, by?.pid ?? 0, exit);
+    if (!fell && rec.kind === survivor) {
+      if (exit) ents.setPosition(body, exit.landing.x, exit.landing.y, exit.landing.z);
+      const duration = exit || reactions.standing(body) ? reactions.topple(body, !!exit) : KNOCKDOWN_SECONDS;
+      if (exit) ents.vx[body] = ents.vy[body] = ents.vz[body] = 0;
+      buffs.give(rec, stunned, 0, duration);
+    }
     refreshBody(rec);
+    return fell || rec.kind === survivor;
+  };
+  urban.onSeatMove = body => reactions.end(body);
+  urban.onJackShake = (body, dx, dz) => {
+    const tier = reactions.shove(body, rules.num("StaggerSpeed"), dx, dz, 1, true, true);
+    if (tier !== TIER_STAGGER) reactions.stumble(body, dx, dz);
+    world.ents.vx[body]! += dx * 1.1;
+    world.ents.vz[body]! += dz * 1.1;
+  };
+  urban.onJackOut = (body, byPid, landing, solved, rotation) => {
+    const ents = world.ents, x = landing.x - ents.x[body]!, z = landing.z - ents.z[body]!;
+    const length = Math.hypot(x, z), dx = length > 0 ? x / length : 0, dz = length > 0 ? z / length : 0;
+    ents.vx[body] = dx * 2.8; ents.vy[body] = 0; ents.vz[body] = dz * 2.8;
+    if (knockDown(body, dz * 2, .35, -dx * 2, records.byPid.get(byPid) ?? null, { solved, rotation, landing })) return true;
+    ents.vx[body] = ents.vz[body] = 0;
+    reactions.stumble(body, dx, dz);
+    return false;
   };
   urban.onSkateFall = (actor, yaw, hard) => {
     const dx = Math.sin(yaw), dz = Math.cos(yaw);

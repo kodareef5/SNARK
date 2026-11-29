@@ -5,6 +5,7 @@
 import { holdIsVehicle, holdWord } from "../../shared/sim/loot.ts";
 import { CMD_STRUCT, RESULT_OK, RESULT_SEARCHED } from "../../shared/net/protocol.ts";
 import { CUE_DEAD, CUE_HELD, CUE_OUT } from "../../shared/anim/pose.ts";
+import { JACK_FREE, JACK_WIND, seatMoveOf } from "../../shared/anim/reactions.ts";
 import { isMoored } from "../../content/vehicles/mooring.ts";
 import { FORM_BREACH_A, FORM_OPEN } from "../../shared/content/breaks.ts";
 import type { Registry } from "../../shared/content/registry.ts";
@@ -422,6 +423,9 @@ export class Prompts implements FramePart {
     const oy = s.own.y + eye;
     const oz = s.own.z;
     this.ridden = null;
+    const move = seatMoveOf(s.own.react);
+    if (move === JACK_WIND) return "E  let go";
+    if (move && move !== JACK_FREE) return "";
     if (s.own.seat > 0 && s.own.seatSlot === IMPALE_SLOT) return "Impaled: held by a Stegosaurus";
     if (s.driving >= 0) {
       const combat = reg.combat[s.bodyKind];

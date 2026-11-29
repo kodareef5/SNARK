@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, JACKED_OUT, REACT_FALL, REACT_STAGGER, reactFrames, reactKind, seatMoveOf } from "../../shared/anim/reactions.ts";
+import { DOOR_SLOT } from "../../shared/sim/seats.ts";
+import { FALL_UNITS_MOST } from "../../server/falls.ts";
 import { seatWords } from "../../client/core/seat-notice.ts";
 import type { Client } from "../../server/game.ts";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
@@ -49,11 +52,13 @@ function pressE(h: Harness, player: number): void {
   h.run(100);
 }
 
-test("the driver keeps the wheel until the last tick of the configured pull", () => {
+test("the driver keeps the wheel through the pull and the thief takes it after the haul", () => {
   const { h, ada, bea, driver, thief, car, ents, urban, pull } = parked();
   try {
     expect(h.host.setSetting("CarjackSeconds", "1.39")).toBe("");
     const action = pull();
+    expect([ents.seatSlot[thief.ent], ents.seatSlot[driver.ent]]).toEqual([DOOR_SLOT, 1]);
+    expect([seatMoveOf(ents.react[thief.ent]!), seatMoveOf(ents.react[driver.ent]!)]).toEqual([JACK_WIND, JACK_HELD]);
     expect(action.dueAt - action.startedAt).toBe(Math.round(1.39 * TICK_RATE));
     h.run(200);
     expect(ada.log.some(line => line.text === "Someone is pulling you out. Drive off to shake them.")).toBe(true);
@@ -62,11 +67,19 @@ test("the driver keeps the wheel until the last tick of the configured pull", ()
     expect(driver.drive).toBe(car);
     expect(thief.drive).toBe(-1);
     h.server.tick();
-    expect(thief.drive).toBe(car);
+    expect([ents.seatSlot[thief.ent], ents.seatSlot[driver.ent]]).toEqual([1, DOOR_SLOT]);
+    expect([seatMoveOf(ents.react[thief.ent]!), seatMoveOf(ents.react[driver.ent]!)]).toEqual([JACK_HAUL, JACKED_OUT]);
+    expect(thief.drive).toBe(-1);
+    urban.dismount(thief);
+    expect(urban.occupancy.pending(thief.pid)).toBeNull();
     expect(driver.drive).toBe(-1);
     expect(ents.team[car]).toBe(ents.team[thief.ent]);
     h.run(100);
     expect(bea.log.some(line => line.text.includes("Vehicle taken."))).toBe(true);
+    while (h.world.tick < action.dueAt + 21) h.server.tick();
+    expect([thief.drive, urban.occupancy.control(ents.pid[car]!)?.actor]).toEqual([-1, 0]);
+    h.server.tick();
+    expect([thief.drive, ents.react[thief.ent]]).toEqual([car, 0]);
   } finally { h.host.shutdown(); }
 });
 
@@ -111,6 +124,9 @@ test("a slow roll uses the slip set at begin and the cooldown ends on time", () 
     expect(Math.hypot(ents.vx[car]!, ents.vz[car]!)).toBeLessThan(1);
     h.server.tick();
     expect(urban.occupancy.pending(thief.pid)).toBeNull();
+    expect(ents.seatSlot[thief.ent]).toBe(0);
+    expect(reactKind(ents.react[thief.ent]!)).toBe(REACT_STAGGER);
+    expect(seatMoveOf(ents.react[h.client(h.sessions[0]!)!.ent]!)).toBe(JACK_FREE);
     const ready = h.world.tick + Math.ceil(.51 * TICK_RATE);
     door(h, thief, car);
     while (h.world.tick < ready - 1) h.server.tick();
@@ -227,5 +243,52 @@ test("a passenger can fire during a pull on the driver", () => {
     expect(items.inv(rec).loaded[slot]).toBe(0);
     expect(h.host.projectiles.fired).toBe(fired + 1);
     expect(urban.occupancy.pending(thief.pid)?.id).toBe(action.id);
+  } finally { h.host.shutdown(); }
+});
+
+for (const end of ["ragdoll", "topple", "stumble"] as const) {
+  test(`the driver leaves the door on its checked side with a ${end}`, () => {
+    const { h, driver, thief, car, urban, ents, pull } = parked();
+    try {
+      h.host.setSetting("Knockdowns", String(end !== "stumble"));
+      if (end === "topple") h.host.falls.units = FALL_UNITS_MOST;
+      const action = pull();
+      while (h.world.tick < action.dueAt + 8) h.server.tick();
+      expect([ents.seatSlot[driver.ent], seatMoveOf(ents.react[driver.ent]!)]).toEqual([DOOR_SLOT, JACKED_OUT]);
+      h.server.tick();
+      expect([ents.seatSlot[driver.ent], urban.occupancy.occupant(ents.pid[car]!, "driver")]).toEqual([0, thief.pid]);
+      expect(ents.x[driver.ent]!).toBeGreaterThan(ents.x[car]!);
+      expect(h.host.falls.isDown(driver.ent)).toBe(end === "ragdoll");
+      if (end === "topple") {
+        expect(h.host.falls.stats.refused).toBe(1);
+        expect(reactKind(ents.react[driver.ent]!)).toBe(REACT_FALL);
+      }
+      if (end === "stumble") {
+        expect(reactKind(ents.react[driver.ent]!)).toBe(REACT_STAGGER);
+        const out = ents.x[driver.ent]!;
+        for (let i = 0; i < 20; i++) h.server.tick();
+        expect(ents.x[driver.ent]!).toBeGreaterThan(out);
+        expect(ents.react[driver.ent]).toBe(0);
+      }
+    } finally { h.host.shutdown(); }
+  });
+}
+
+test("a ten-second pull keeps its grab through the reaction clock wrap", () => {
+  const { h, thief, driver, car, ents, pull } = parked();
+  try {
+    h.host.setSetting("CarjackSeconds", "10");
+    const action = pull();
+    expect(action.dueAt - action.startedAt).toBe(300);
+    h.world.tick = action.startedAt + 125;
+    h.server.tick();
+    expect(reactFrames(ents.react[thief.ent]!)).toBe(0);
+    h.world.tick = action.startedAt + 255;
+    h.server.tick();
+    expect([seatMoveOf(ents.react[thief.ent]!), seatMoveOf(ents.react[driver.ent]!)]).toEqual([JACK_WIND, JACK_HELD]);
+    expect(driver.drive).toBe(car);
+    h.world.tick = action.dueAt - 1;
+    h.server.tick();
+    expect(seatMoveOf(ents.react[thief.ent]!)).toBe(JACK_HAUL);
   } finally { h.host.shutdown(); }
 });

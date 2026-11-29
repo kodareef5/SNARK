@@ -6,8 +6,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { builtWire, serverWire, sourceWire, wireFiles } from "../../server/wire.ts";
-import { BitWriter } from "../../shared/net/codec.ts";
-import { PROTOCOL_VERSION, REJECT_VERSION, S_REJECT, stampWire, writeHello } from "../../shared/net/protocol.ts";
+import { BitReader, BitWriter } from "../../shared/net/codec.ts";
+import { PROTOCOL_VERSION, REJECT_VERSION, S_REJECT, readBody, stampWire, writeBody, writeHello } from "../../shared/net/protocol.ts";
+import { JACK_WIND, packSeatMove } from "../../shared/anim/reactions.ts";
+import { Body } from "../../shared/sim/character.ts";
+import { DOOR_SLOT } from "../../shared/sim/seats.ts";
 import { CH_RELIABLE } from "../../shared/net/transport.ts";
 import { wireOf } from "../../shared/net/wire.ts";
 import { Harness, testKey } from "../fixtures/net.ts";
@@ -17,6 +20,18 @@ const names = wireFiles(root);
 const read = (name: string): string => readFileSync(join(root, name), "utf8");
 const dir = mkdtempSync(join(tmpdir(), "snark-wire-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+test("the owner's snapshot carries the door slot and the full pull word", () => {
+  const body = new Body(), seen = new Body(), writer = new BitWriter(512);
+  body.seat = 51; body.seatGen = 3456; body.seatSlot = DOOR_SLOT + 3;
+  body.react = packSeatMove(JACK_WIND, 252, 30, .75, -.5); body.reactTicks = 30;
+  writeBody(writer, body);
+  const reader = new BitReader(writer.bytes());
+  readBody(reader, seen);
+  expect(reader.overflow || writer.overflow).toBe(false);
+  expect([seen.seat, seen.seatGen, seen.seatSlot, seen.react, seen.reactTicks])
+    .toEqual([51, 3456, DOOR_SLOT + 3, body.react, 30]);
+});
 
 test("the wire version changes with any source that lays out the wire", () => {
   const own = wireOf(names, read);

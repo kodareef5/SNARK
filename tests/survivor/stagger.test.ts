@@ -6,6 +6,7 @@ import { NO_CLIPS, Pose } from "../../shared/anim/clip.ts";
 import { B_CHEST, B_HEAD, HUMAN } from "../../shared/anim/human.ts";
 import { AnimState, HumanAnim, humanPose } from "../../shared/anim/pose.ts";
 import { packReact, react, reactAge, reactDir, reactFrames, reactHeight, reactKind, reactStart, reactStrength, REACT_CHEST, REACT_FALL, REACT_HEAD, REACT_HEAVY, REACT_STAGGER } from "../../shared/anim/reactions.ts";
+import { JACKED_OUT, JACK_WIND, packSeatMove, REACT_SEAT, seatMoveOf, seatOffsetX, seatOffsetZ } from "../../shared/anim/reactions.ts";
 import "../../shared/anim/reaction-late.ts";
 import { FALL_UNITS_MOST } from "../../server/falls.ts";
 import { MF_ROOTED } from "../../shared/sim/character.ts";
@@ -30,6 +31,16 @@ test("a push is counted in sixteenths toward the body's left", () => {
   expect([dirOf(0, 0, 1), dirOf(0, 1, 0), dirOf(0, 0, -1), dirOf(0, -1, 0)]).toEqual([0, 4, 8, 12]);
   // Facing +X a quarter turn on: pushed along +X is ahead.
   expect(dirOf(16384, 1, 0)).toBe(0);
+});
+
+test("a seat word keeps its move, clock and signed door offsets", () => {
+  const word = packSeatMove(JACK_WIND, 510, 30, 1.46, -.38);
+  expect([reactKind(word), seatMoveOf(word), reactStart(word), reactFrames(word)]).toEqual([REACT_SEAT, JACK_WIND, 254, 30]);
+  expect([seatOffsetX(word), seatOffsetZ(word), reactAge(word, 516)]).toEqual([23 / 16, -6 / 16, 6]);
+  const long = packSeatMove(JACK_WIND, 0, 300, -5, 5);
+  expect([seatOffsetX(long), seatOffsetZ(long), reactFrames(long)]).toEqual([-2, 31 / 16, 126]);
+  expect(reactFrames(packSeatMove(JACKED_OUT, 50, 9))).toBe(9);
+  expect(seatMoveOf(packReact(REACT_STAGGER, 1, 7, 2, 3))).toBe(0);
 });
 
 test("only a blow someone dealt staggers or fells; one the body brought on itself is a bump", () => {

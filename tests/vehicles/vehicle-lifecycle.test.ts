@@ -75,7 +75,7 @@ test('PvE keeps another tribe out of its cars and its survivors in their seats; 
     expect(me.drive).toBe(car);
     expect(h.host.setSetting('serverPVE', 'False')).toBe('');
     expect(h.host.urban.mount(other, car)).toBe(RESULT_OK);
-    h.run(1100);
+    h.run(1900);
     expect(other.drive).toBe(car);
     expect(me.drive).toBe(-1);
     expect(rec.team).toBe(h.host.records.byPid.get(other.pid)!.team);

@@ -90,8 +90,10 @@ test("a delayed boarding snapshot keeps a carjack retry from exiting, and the fi
     const c = h.client(app.session)!;
     expect(drive.data.attempts).toBe(2);
     expect(app.session.driving).toBe(-1);
-    expect(c.drive).toBe(car);
-    h.run(150, frame);
+    expect(c.drive).toBe(-1);
+    expect(h.world.ents.seat[c.ent]).toBe(car + 1);
+    expect(h.world.ents.seatSlot[c.ent]).toBe(1);
+    h.run(700, frame);
     expect(h.host.urban.occupancy.pending(c.pid)).toBeNull();
     expect(c.drive).toBe(car);
 

@@ -2,6 +2,8 @@
 // entities in its interest as a delta against one it acknowledged, and the rows of the chunks round it. A sight's cone
 // (server/gaze.ts) widens both. The order within a session's turn is the order of `send`.
 
+import { quatRotate, quatUnrotate } from "../shared/math/quat.ts";
+import { seatMoveOf } from "../shared/anim/reactions.ts";
 import { EMOTE_BITS, OWN_STRIDE_BITS, ownStrideWord } from "../shared/anim/pose.ts";
 import { MODE_WALK } from "../shared/sim/character.ts";
 import { CHUNK_SIZE, TICK_RATE, chunkAt, chunkCount, chunkCx, chunkCz } from "../shared/coords.ts";
@@ -467,6 +469,24 @@ export class Replication {
     return false;
   }
 
+  private readonly seatOrigins = new Map<number, Float64Array>();
+  private readonly seatTurn = new Float64Array(4);
+  private readonly seatPoint = new Float64Array(3);
+
+  private carrierTurn(e: number): Float64Array {
+    const ents = this.world.ents, v = ents.vrow[e]!, q = this.seatTurn;
+    q[0] = ents.vehicleQx[v]!; q[1] = ents.vehicleQy[v]!; q[2] = ents.vehicleQz[v]!; q[3] = ents.vehicleQw[v]!;
+    return q;
+  }
+
+  /** A watcher gets the body's last free position in the carrier frame while the word supplies its path. */
+  seatOrigin(e: number, host: number): void {
+    if (host < 0) { this.seatOrigins.delete(e); return; }
+    const ents = this.world.ents, point = new Float64Array(3);
+    quatUnrotate(this.carrierTurn(host), 0, ents.x[e]! - ents.x[host]!, ents.y[e]! - ents.y[host]!, ents.z[e]! - ents.z[host]!, point, 0);
+    this.seatOrigins.set(e, point);
+  }
+
   /**
    * Adds entity `i` as it stands to `view`, and whether its changes go first. One sent from `far` past the view's ring has
    * its fuel and its engine's speed held to coarse steps, which a viewer that far off neither sees nor hears change, and
@@ -476,7 +496,18 @@ export class Replication {
     const ents = this.world.ents;
     const vehicle = this.world.reg.vehicle[ents.kind[i]!], rotor = vehicle?.movement === "rotor", jet = vehicle?.movement === "jet", v = ents.vrow[i]!;
     const skate = vehicle ? ents.skate.get(v) : undefined;
-    view.push(i, ents.gen[i]!, ents.kind[i]!, quantX(ents.x[i]!), quantY(ents.y[i]!), quantX(ents.z[i]!), ents.yaw[i]! >>> 6,
+    // The attachment and clock give the watcher the moving body. Its coarse position follows the chassis.
+    const parent = ents.seat[i]! - 1;
+    let x = ents.x[i]!, y = ents.y[i]!, z = ents.z[i]!;
+    if (parent >= 0 && ents.react[i] && seatMoveOf(ents.react[i]!) && ents.seatGen[i] === ents.gen[parent]) {
+      const offset = this.seatOrigins.get(i);
+      if (offset) {
+        const point = this.seatPoint;
+        quatRotate(this.carrierTurn(parent), 0, offset[0]!, offset[1]!, offset[2]!, point, 0);
+        x = ents.x[parent]! + point[0]!; y = ents.y[parent]! + point[1]!; z = ents.z[parent]! + point[2]!;
+      }
+    }
+    view.push(i, ents.gen[i]!, ents.kind[i]!, quantX(x), quantY(y), quantX(z), ents.yaw[i]! >>> 6,
       (ents.flags[i]! >>> 1) & 0xf, ents.anim[i]!, ents.rev[i]!, ents.cue[i]!,
       vehicle && !far ? packVehiclePose(ents.vehiclePitch[v]!, ents.vehicleRoll[v]!, ents.steering[v]!) : 0,
       vehicle ? quantVehicleWheel(ents.wheelAngle[v]!) : 0,
