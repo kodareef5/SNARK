@@ -9,6 +9,7 @@ import { RemoteSample } from "../../client/core/session.ts";
 import { Harness } from "../fixtures/net.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { coreAnim } from "../fixtures/pack.ts";
+import { ownArms } from "../../client/core/render/own-arms.ts";
 
 function fitted() {
   const h = new Harness({}, 1, 60, { dev: true });
@@ -146,4 +147,25 @@ artTest("a wind-up draws the right fist back further the longer it is held", () 
   const full = solved(anim, st, 40);
   expect(at(full, B_HAND_R, 2)).toBeLessThan(early);
   expect(at(full, B_HAND_L, 2)).toBeGreaterThan(at(full, B_HAND_R, 2) + 0.3);
+});
+
+artTest("from its own eye a wind-up raises both fists and draws the right one back", () => {
+  const anim = coreAnim(), st = new AnimState(), pose = new Pose(HUMAN_BONES), s = new Solved(HUMAN_BONES);
+  st.grounded = false;
+  st.setMotion(0, 2, 0, 0);
+  st.setJet(JET_LIFT, JET_FULL_SUIT);
+  st.setAction(ACT_NONE, HOLD_HANDS, 0);
+  const right = (charge: number): number => {
+    st.setWind(charge, 40);
+    humanPose(anim, st, 40, pose, null, true);
+    expect(ownArms(pose, st, 40, 1.62, 0.05, 0, 0, 0)).toBe(true);
+    solve(HUMAN, pose, s);
+    return at(s, B_HAND_R, 2);
+  };
+  expect(right(16)).toBeLessThan(right(1) - 0.05);
+  // Nothing winds once it has left: the body's own lunge is drawn.
+  st.setJet(JET_FIST, JET_FULL_SUIT);
+  st.setAction(ACT_SWING, HOLD_HANDS, 40);
+  humanPose(anim, st, 41, pose, null, true);
+  expect(ownArms(pose, st, 41, 1.62, 0.05, 0, 0, 0)).toBe(false);
 });
