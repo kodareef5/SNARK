@@ -102,6 +102,24 @@ test("a keep tells the thrower, the tame, its kind and size, and the swing runs 
   h.host.shutdown();
 });
 
+test("a thrower who takes a mount's reins in the act ends the throw", () => {
+  const { h, ada, pilot, e } = pen();
+  lookAt(h, ada, pilot, e);
+  const ents = h.world.ents, me = h.ent(ada);
+  const other = h.host.spawnCreature("core:raptor", ents.x[e]! + 4, ents.z[e]!, 12);
+  h.run(100);
+  pilot.buttons |= BTN_PRIMARY;
+  for (let k = 0; k < 200 && !(ents.act[me] === ACT_SWING && ents.actTicks[me]! >= 20); k++) h.run(20);
+  pilot.buttons &= ~BTN_PRIMARY;
+  expect([ents.act[me], ents.actTicks[me]! >= 20, ents.actTicks[me]! < BALL_TICKS]).toEqual([ACT_SWING, true, true]);
+  // Her own body is not stepped while she drives: left in its act it would hang mid-throw for the whole ride.
+  expect(h.host.game.take(h.client(ada)!, other)).toBe(true);
+  expect([ents.act[me], ents.actTicks[me]]).toEqual([ACT_NONE, 0]);
+  h.run(600);
+  expect([ents.act[me], ents.actTicks[me]]).toEqual([ACT_NONE, 0]);
+  h.host.shutdown();
+});
+
 test("a loose within the chill tells that the tame came out ball sick", () => {
   const { h, ada, bob, me, pilot, e, rec } = pen();
   lookAt(h, ada, pilot, e);

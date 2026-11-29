@@ -49,13 +49,15 @@ function loose(f: ReturnType<typeof pen>, during?: (tick: number) => void): { fr
   expect(h.host.balls.looseAt(me, slot, at.x, y, at.z + 4, 0)).toBe("");
   const landed: number[] = [];
   let seen = from;
+  // The slot its body took, watched on after the body has gone from it: a cue sent there then is a fault.
+  let body = -1;
   h.run(2000, () => {
     if (h.world.tick === seen) return;
     seen = h.world.tick;
+    body = h.host.records.entOf.get(rec.pid) ?? body;
     during?.(seen - from);
-    const e = h.host.records.entOf.get(rec.pid);
-    if (e === undefined) return;
-    const cue = h.world.ents.cue[e]!;
+    if (body < 0) return;
+    const cue = h.world.ents.cue[body]!;
     if (((cue >>> 1) & 7) === CUE_LAND && ((cue >>> 4) & 255) === (seen & 255)) landed.push(seen - from);
   });
   return { from, landed };

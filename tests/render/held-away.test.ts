@@ -1,5 +1,6 @@
-// A soul ball is out of its thrower's hand from its release to its catch (shared/anim/ball-cast.ts castAway): the body
-// does not draw its held ball then, and draws it before and after, in first person and from outside.
+// A soul ball is out of its thrower's hand from its release to its catch (shared/anim/ball-cast.ts castAway) where a
+// show flies it: the body does not draw its held ball then, and draws it before and after, in first person and from
+// outside. With no show to fly it, the ball stays in the hand.
 
 import { expect, test } from "bun:test";
 import { Camera } from "../../client/core/render/camera.ts";
@@ -19,10 +20,11 @@ const BALL = reg.index.get("core:soul_ball")!;
 const BALL_MESH = pack.header.meshes.findIndex((m) => m.id === "core:soul_ball");
 const START = 100;
 
-/** A survivor holding a soul ball `tick` ticks into its act, as the viewer's own body (`own`) or another's. */
-function drawn(tick: number, own: boolean, firstPerson = false, act = ACT_SWING) {
+/** A survivor holding a soul ball `tick` ticks into its act, as the viewer's own body (`own`) or another's; `flown` is whether a show flies its ball. */
+function drawn(tick: number, own: boolean, firstPerson = false, act = ACT_SWING, flown = true) {
   const w = flatWorld(4);
   const scene = new Scene({ dims: w.dims, hf: w.hf, structs: w.structs }, reg, pack);
+  if (flown) scene.characters.ballFlown = (id) => id === (own ? 8 : 9);
   const cam = new Camera();
   [cam.x, cam.y, cam.z, cam.yaw] = [100, 1.62, firstPerson ? 100 : 96, 0];
   const st = new AnimState();
@@ -53,6 +55,18 @@ test("the held ball is not drawn from its release to its catch, and is drawn out
     const seen = [0, 3, BALL_RELEASE - 1, BALL_RELEASE, 20, BALL_CATCH - 1, BALL_CATCH, BALL_TICKS - 1].map((t) => drawn(t, own, firstPerson).balls > 0);
     expect([own, firstPerson, ...seen]).toEqual([own, firstPerson, true, true, true, false, false, false, true, true]);
   }
+});
+
+test("the held ball stays in the hand through its act where no show flies it", () => {
+  // The shows' code comes after the first frame, and at most four are drawn: a throw is then the hands and the ball.
+  for (const [own, firstPerson] of [[false, false], [true, false], [true, true]] as const) {
+    const seen = [BALL_RELEASE - 1, BALL_RELEASE, 20, BALL_CATCH - 1, BALL_CATCH].map((t) => drawn(t, own, firstPerson, ACT_SWING, false).balls > 0);
+    expect([own, firstPerson, ...seen]).toEqual([own, firstPerson, true, true, true, true, true]);
+  }
+  // A show of another body's ball does not take this one's out of its hand.
+  const { scene, balls } = drawn(20, false, false, ACT_SWING, false);
+  expect(balls).toBeGreaterThan(0);
+  expect(scene.characters.ballFlown).toBeNull();
 });
 
 test("a body holding a ball notes its act, its palm and its look for the show", () => {

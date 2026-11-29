@@ -211,6 +211,8 @@ export class SoulShow implements FramePart {
   private lastMs = -1;
   /** Whether the pops and the light are shown (passes.ts "souls"). */
   private lit = true;
+  /** Whether a show flies the ball of body `id` (Characters.ballFlown). */
+  private readonly flown = (id: number): boolean => this.showOf(id) !== null;
 
   constructor(reg: Registry) {
     this.reg = reg;
@@ -258,6 +260,7 @@ export class SoulShow implements FramePart {
     this.lastMs = now;
     this.frame++;
     this.lit = details !== null;
+    ch.ballFlown = this.flown;
     for (let k = 0; k < BALL_NOTES; k++) if (ch.ballNoteAt(k, note)) this.noted(ch, hidden, cam, now);
     for (const s of this.shows) {
       if (!s.live || s.seenFrame === this.frame) continue;
@@ -403,11 +406,12 @@ export class SoulShow implements FramePart {
       if (!w.used) continue;
       const id = w.thrower === 0 ? -1 : handleIndex(w.thrower);
       const s = id >= 0 ? this.showOf(id) : null;
-      if (s && !s.told && !s.refused) {
+      // A show that gave up waiting takes an event that comes before its ball shuts: a slow link, not a refusal.
+      if (s && !s.told && (!s.refused || s.tick < BALL_SHUT)) {
         this.join(s, w, ch, hidden, now);
         continue;
       }
-      // A thrower drawn may yet begin its act, as an onlooker draws it later than the server; one refused already will not.
+      // A thrower drawn may yet begin its act, as an onlooker draws it later than the server; one refused and shut will not.
       if (id >= 0 && now - w.at < EVENT_WAIT_MS && (s ? s.told : ch.ballNote(id, note))) continue;
       const base = s ? s.base : null;
       const still = this.begin(-1, 0, Math.hypot(w.x - cam.x, w.y - cam.y, w.z - cam.z), ch, hidden);
@@ -431,6 +435,7 @@ export class SoulShow implements FramePart {
   private join(s: Show, w: Told, ch: Characters, hidden: HiddenBodies, now: number): void {
     w.used = false;
     s.told = true;
+    s.refused = false;
     s.toldAt = s.tick;
     s.keep = w.keep;
     s.kind = w.kind;

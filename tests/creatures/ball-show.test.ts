@@ -40,10 +40,10 @@ interface Seen {
   latch: number;
 }
 
-/** Ada with a soul ball in hand, seen from her eye; Bob beside her watching; a raptor of her tribe's ahead of her. */
-function pen() {
+/** Ada with a soul ball in hand, seen from her eye; Bob beside her watching; a raptor of her tribe's ahead of her. Her link is `latencyMs` each way. */
+function pen(latencyMs = 20) {
   const h = new Harness({}, 1, 60, { dev: true } as ConstructorParameters<typeof Harness>[3]);
-  const adaS = h.join("ada", { latencyMs: 20 }, { manual: true });
+  const adaS = h.join("ada", { latencyMs }, { manual: true });
   const bobS = h.join("bob", { latencyMs: 20 }, { manual: true });
   const ada = new App(adaS, h.reg, pack), bob = new App(bobS, h.reg, pack);
   ada.ui.settings.thirdPerson = false;
@@ -205,6 +205,29 @@ test("a click with nothing to keep blinks where it opens and comes back with no 
   const back = seen.filter((s) => s.tick >= BALL_SHUT_DONE && s.tick < BALL_CATCH);
   expect(back.length).toBeGreaterThan(3);
   expect(back.filter((s) => s.tick > BALL_CATCH - 0.6).every((s) => s.gap < 0.05 * back[0]!.gap)).toBe(true);
+  h.host.shutdown();
+});
+
+test("on a slow link the event comes after the blink began, and the ball still opens", () => {
+  const { h, ada, rec, click, lookAt, run, id } = pen(200);
+  lookAt(1);
+  run(600);
+  let shows = 0;
+  const seen = click(() => { shows = Math.max(shows, ada.souls!.shows.filter((s) => s.live).length); }).get(ada)!;
+  expect(rec.stored).not.toBe(0);
+  // Her own act leads the server by the whole round trip: her show had given up waiting when the event came.
+  const told = seen.find((s) => s.told)!;
+  expect(told.tick).toBeGreaterThanOrEqual(BALL_OPEN + REFUSE_AFTER);
+  expect(told.tick).toBeLessThan(BALL_SHUT);
+  expect(seen.some((s) => s.refused && s.tick < told.tick)).toBe(true);
+  // From then it is a keep like any other, in the time left: no blink, a pop, the tame's still copy, the shut.
+  const after = seen.filter((s) => s.tick >= told.tick);
+  expect(after.every((s) => !s.refused)).toBe(true);
+  expect(after.some((s) => s.pop >= told.tick - 1 && s.ghost >= 0)).toBe(true);
+  expect(seen.at(-1)!.shut).toBe(true);
+  // And no second ball opened at the tame with no flight.
+  expect(shows).toBe(1);
+  expect(ada.souls!.showOf(id)).toBeNull();
   h.host.shutdown();
 });
 

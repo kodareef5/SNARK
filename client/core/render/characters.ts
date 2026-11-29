@@ -655,6 +655,8 @@ export class Characters {
    * id, as a still copy is, is listed with id 0 and named by setting `digitNext` just before it is queued. Null for none.
    */
   digits: Digits | null = null;
+  /** Whether a show flies body `id`'s soul ball, so it is not drawn in the hand too; null until the shows' code has come. */
+  ballFlown: ((id: number) => boolean) | null = null;
   /** One more than the place in `digits` of the body the next queued creature is, whatever its id; 0 for none. Each queue takes it. */
   digitNext = 0;
   /** While `group` gives a draw: the digitizing body it is of, counting from 1, or 0. */
@@ -2580,9 +2582,9 @@ export class Characters {
       if (wings.left >= 0) this.queuePart(wings.left, tint, tintAt, B_PROP_L, unseen);
     }
     const inHand = gear && !wings && !impaled && vehicleSeat?.weapons !== false ? this.held[gear[gearAt + GEAR_HELD]!] : null;
-    // A soul ball is out of the hand from its release to its catch: the show draws it (client/core/soul-show.ts).
+    // A soul ball is out of the hand from its release to its catch where a show draws it (client/core/soul-show.ts).
     const ball = inHand !== null && this.reg.holdPose[inHand.item] === POSE_BALL;
-    if (inHand && !(ball && castAway(st, tick))) this.queuePart(inHand.mesh, tint, tintAt, inHand.bone, unseen);
+    if (inHand && !(ball && castAway(st, tick) && this.ballFlown?.(id) === true)) this.queuePart(inHand.mesh, tint, tintAt, inHand.bone, unseen);
     if (!unseen) this.noteBall(p, st, tick, inHand?.item ?? 0, ball ? inHand.bone : -1, set.rest, first, rigid, id, yaw, x, y, z);
     if (inHand && inHand.has !== 0 && !rigid) this.holding(p, inHand, st, tick, set.rest, first, id, own, unseen, x, y, z);
     return true;
