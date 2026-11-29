@@ -18,12 +18,12 @@ test("the default suit's flight measures sanely and prints every row", () => {
   const rows = suitTable(m);
   expect(rows.every((r) => Number.isFinite(r.value))).toBe(true);
   expect(printTable(rows, "").split("\n")).toHaveLength(rows.length + 1);
-}, 60000);
+});
 
 test("a faster boost setting reaches a higher top speed", () => {
   const plain = suitMeasures(), quick = suitMeasures({ rows: "SuitBoostSpeed=26" });
   expect(quick.topSpeed).toBeGreaterThan(plain.topSpeed + 3);
-}, 60000);
+});
 
 test("a setting the suit does not have is refused", () => {
   expect(suitGus("SuitBoostSpeed=26, SuitCoastDrag=0.2")).toBe("[SnarkSettings]\nSuitBoostSpeed=26\nSuitCoastDrag=0.2\n");
