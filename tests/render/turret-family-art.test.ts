@@ -8,14 +8,15 @@ import type { SourceLod } from "../../tools/pack/write.ts";
 const meshes = new Map(turretMeshes().map((mesh) => [mesh.id, mesh]));
 const structures = TURRETS.flatMap((d) => (d.type === "structure" && d.mount ? [{ id: d.id, mesh: d.mesh, half: d.half, mount: d.mount }] : []));
 
-/** A signed side excludes points beyond an edge of the triangle in the side view. */
-function crosses(lod: SourceLod, y: number, z: number): boolean {
+/** A signed side excludes points beyond an edge of the triangle in the selected view. */
+function crosses(lod: SourceLod, x: number, y: number, axes: readonly [number, number] = [1, 2]): boolean {
+  const [h, v] = axes;
   const { positions: p, indices } = lod;
   for (let i = 0; i < indices.length; i += 3) {
     const a = indices[i]! * 3,
       b = indices[i + 1]! * 3,
       c = indices[i + 2]! * 3;
-    const side = (u: number, v: number): number => (p[v + 1]! - p[u + 1]!) * (z - p[u + 2]!) - (p[v + 2]! - p[u + 2]!) * (y - p[u + 1]!);
+    const side = (u: number, w: number): number => (p[w + h]! - p[u + h]!) * (y - p[u + v]!) - (p[w + v]! - p[u + v]!) * (x - p[u + h]!);
     const s = side(a, b),
       t = side(b, c),
       u = side(c, a);
@@ -76,6 +77,16 @@ test("the Auto arm and Tek arch keep daylight through their openings", () => {
   const foot = meshes.get("core:turret_heavy_base")!,
     head = meshes.get("core:turret_heavy_head")!;
   for (const [k, lod] of head.lods.entries()) expect(extent(lod, 0, true) - extent(foot.lods[k]!, 0, true)).toBeGreaterThan(0.17);
+});
+
+test("the Heavy saddle joins the ring and shoulders under the rear carriage", () => {
+  for (const state of ["_head", "_head_off"]) {
+    const mesh = meshes.get("core:turret_heavy" + state)!;
+    for (const lod of mesh.lods) {
+      for (const y of [-0.18, -0.13, -0.052, 0.029, 0.074]) expect(crosses(lod, 0.019, y, [0, 1])).toBe(true);
+      expect(crosses(lod, -0.042, 0.50)).toBe(false);
+    }
+  }
 });
 
 test("the parked lens closes and the rigid preview follows the parked head", () => {

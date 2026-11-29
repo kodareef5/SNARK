@@ -287,6 +287,21 @@ function auto(m: Castings, h: Turret, light: boolean, parked: boolean): void {
     );
 }
 
+/** The saddle rests on the slew bearing and cradles the carriage between the two shoulders. */
+function heavySaddle(m: Castings): void {
+  const foot = -0.202;
+  const front: Point[] = m.level === 2
+    ? [[-0.18, foot], [0.18, foot], [0.37, -0.095], [0.37, 0.185], [-0.37, 0.185], [-0.37, -0.095]]
+    : [[-0.18, foot], [0.18, foot], [0.36, -0.101], [0.39, -0.065], [0.39, 0.165],
+      [0.32, 0.208], [0.191, 0.18], [0.148, 0.082], [-0.148, 0.082], [-0.191, 0.18],
+      [-0.32, 0.208], [-0.39, 0.165], [-0.39, -0.065], [-0.36, -0.101]];
+  m.casting("z", -0.204, 0.175, front, C.shell, C.steel, 0.014);
+  if (m.level !== 0) return;
+  const cover = panel(-0.123, -0.139, 0.123, -0.032, 0.022);
+  m.casting("z", 0.175, 0.183, cover, C.shadow, C.blue, 0.005);
+  for (const x of [-0.092, 0.092]) bolt(m, "z", x, -0.083, 0.183, 0.008);
+}
+
 function heavy(m: Castings, h: Turret, light: boolean, parked: boolean): void {
   const t = h.up,
     z = h.ahead;
@@ -297,6 +312,7 @@ function heavy(m: Castings, h: Turret, light: boolean, parked: boolean): void {
     return;
   }
   bearing(m, 0.375, h.slew);
+  heavySaddle(m);
   const shoulder: Point[] = [
     [-0.351, -0.091], [-0.265, -0.17], [0.233, -0.153], [0.374, -0.068], [0.374, 0.21], [0.242, 0.335], [-0.228, 0.335], [-0.35, 0.209],
   ];
@@ -518,6 +534,7 @@ function distant(m: Castings, h: Turret, parked: boolean): void {
     return;
   }
   if (h.family === "heavy") {
+    heavySaddle(m);
     for (const s of [-1, 1]) {
       const pod: Point[] = [
         [-0.32, -0.103], [-0.23, -0.17], [0.25, -0.151], [0.37, -0.061], [0.37, 0.192], [0.2, 0.323], [-0.25, 0.323], [-0.33, 0.19],
