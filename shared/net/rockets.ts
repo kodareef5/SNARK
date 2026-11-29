@@ -39,10 +39,13 @@ const packed = new Uint32Array(5);
 export function writeRocket(w: BitWriter, from: Uint32Array, at: number, ammo: number, id: number, age: number, own: boolean, mount = -1): void {
   writeStart(w, from, at);
   w.u16(ammo);
-  w.bits(id, ID_BITS);
+  w.bits(mount >= 0 ? 0 : id, ID_BITS);
   w.bits(age < 0 ? 0 : age > ROCKET_AGE_MOST ? ROCKET_AGE_MOST : Math.round(age), 8);
   w.bool(own);
-  if (mount >= 0) w.u32(mount);
+  if (mount >= 0) {
+    w.bits(id, ID_BITS);
+    w.u32(mount);
+  }
 }
 
 export function readRocket(r: BitReader): void {
@@ -51,7 +54,11 @@ export function readRocket(r: BitReader): void {
   rocket.id = r.bits(ID_BITS);
   rocket.age = r.bits(8);
   rocket.own = r.bool();
-  rocket.mount = r.remainingBits >= 32 ? r.u32() : -1;
+  rocket.mount = -1;
+  if (rocket.id === 0) {
+    rocket.id = r.bits(ID_BITS);
+    rocket.mount = r.u32();
+  }
 }
 
 /** Writes a blast at (x, y, z) on a surface whose unit way out is (nx, ny, nz): 17 bytes. */
