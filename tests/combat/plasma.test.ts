@@ -5,7 +5,7 @@ import { expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
 import type { Camera } from "../../client/core/render/camera.ts";
 import type { Characters } from "../../client/core/render/characters.ts";
-import { RemoteSample, type ClientSession, type CombatEvent } from "../../client/core/session.ts";
+import { ClientSession, RemoteSample, type CombatEvent } from "../../client/core/session.ts";
 import { Shots } from "../../client/core/shots.ts";
 import "../../client/core/render/city-late.ts";
 import { BONE_FLOATS, DRAW_SKINNED, DRAW_TEXTURED, type FramePacket } from "../../client/core/render/packet.ts";
@@ -17,7 +17,8 @@ import { BOLT_BACK_MOST, BOLT_MINE, BOLT_SILENCED, BOLT_WET, bolt, packBolt, rea
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
-import { BOX_SELF, CMD_MOVE, CMD_SELECT, EVENT_BLAST, EVENT_SHOT } from "../../shared/net/protocol.ts";
+import { BOX_SELF, CMD_MOVE, CMD_SELECT, EVENT_BLAST, EVENT_BOLTS, EVENT_SHOT, S_EVENT } from "../../shared/net/protocol.ts";
+import type { Connection } from "../../shared/net/transport.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { BTN_PRIMARY, BTN_SECONDARY, STANCE_PRONE, STANCE_STAND } from "../../shared/sim/character.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
@@ -145,11 +146,11 @@ test("a batched bolt preserves its start, direction and speed", () => {
   // The first of a message names its ammunition, and each after it of the same says so in a bit.
   expect(first).toBe(120);
   expect(w.pos - first).toBe(104);
-  // One that had ended when it was told says how far it had gone, in 13 bits more; one that left slower than its
+  // One that had ended when it was told says how far it had gone, in 15 bits more; one that left slower than its
   // ammunition flies, a bow's half drawn, says at what share in 8. The ticks since it left are whole, and never one more.
   const second = w.pos;
   writeBolt(w, packed, 0, id("plasma_cell"), 3.9, BOLT_WET, id("plasma_cell"), 19.6, 0.75);
-  expect(w.pos - second).toBe(125);
+  expect(w.pos - second).toBe(127);
   const r = new BitReader();
   r.reset(w.bytes());
   readBolt(r, 0);
@@ -162,13 +163,13 @@ test("a batched bolt preserves its start, direction and speed", () => {
   expect(bolt.dy).toBeCloseTo(1, 6);
   expect([bolt.ended, bolt.speed]).toEqual([0, 1]);
   readBolt(r, bolt.ammo);
-  expect(Math.abs(bolt.ended - 19.6)).toBeLessThan(1 / 16);
+  expect(Math.abs(bolt.ended - 19.6)).toBeLessThan(1 / 32);
   expect(Math.abs(bolt.speed - 0.75)).toBeLessThan(1 / 255);
   expect([bolt.back, bolt.wet, bolt.mine]).toEqual([3, true, false]);
   expect(r.overflow).toBe(false);
 });
 
-test("a batch identifies each plasma shooter and clears the ID on other rounds", () => {
+test("a batch names each round's shooter, and none for a round that has none", () => {
   const w = new BitWriter(128);
   const packed = new Uint32Array(5);
   const shooters = [0, 2026, -1, 31];
@@ -180,6 +181,65 @@ test("a batch identifies each plasma shooter and clears the ID on other rounds",
     expect(bolt.shooter).toBe(shooter);
     expect(r.overflow).toBe(false);
   }
+});
+
+test("a bullet in a batch is 135 bits after another of its kind, and its end is read to 599 m", () => {
+  const rifle = id("round_rifle");
+  expect(reg.ammoSpeed[rifle]).toBe(0);
+  const w = new BitWriter(96);
+  const packed = new Uint32Array(5);
+  const way = [Math.sin(0.7) * Math.cos(0.05), Math.sin(0.05), Math.cos(0.7) * Math.cos(0.05)] as const;
+  packBolt(700.3, 41.2, 512.9, way[0], way[1], way[2], packed, 0);
+  // The first of a message names its ammunition in 16 bits more. A shooter under 128 is a byte, one above it two.
+  writeBolt(w, packed, 0, rifle, 0, 0, 0, 599.37, 1, 90);
+  const first = w.pos;
+  writeBolt(w, packed, 0, rifle, 0, BOLT_SILENCED, rifle, 0.1, 1, 2026);
+  expect([first, w.pos - first]).toEqual([143, 135]);
+  const r = new BitReader();
+  r.reset(w.bytes());
+  readBolt(r, 0);
+  expect([bolt.ammo, bolt.back, bolt.speed, bolt.shooter, bolt.silenced, bolt.mine]).toEqual([rifle, 0, 1, 90, false, false]);
+  expect(Math.abs(bolt.ended - 599.37)).toBeLessThanOrEqual(1 / 64);
+  // Its end as a client lays it, start and way and metres: within 20 cm of the true one at the far end of a rifle's range.
+  const end = [bolt.x + bolt.dx * bolt.ended, bolt.y + bolt.dy * bolt.ended, bolt.z + bolt.dz * bolt.ended];
+  expect(Math.hypot(end[0]! - 700.3 - way[0] * 599.37, end[1]! - 41.2 - way[1] * 599.37, end[2]! - 512.9 - way[2] * 599.37)).toBeLessThan(0.2);
+  readBolt(r, bolt.ammo);
+  expect([bolt.shooter, bolt.silenced]).toEqual([2026, true]);
+  expect(bolt.ended).toBeCloseTo(0.1, 1);
+  expect(bolt.ended).toBeGreaterThan(0);
+  expect(r.overflow).toBe(false);
+});
+
+test("a round of ammunition a client does not know ends the read of its batch, and those before it stand", () => {
+  const conn: Connection = { send: () => {}, close: () => {}, open: true, onMessage: null, onClose: null };
+  const session = new ClientSession(conn, { name: "ada", key: new Uint8Array(16), registry: reg, resolveMap: () => null });
+  const rifle = id("round_rifle"), cell = id("plasma_cell");
+  const packed = new Uint32Array(5);
+  packBolt(100, 20, 100, 0, 0, 1, packed, 0);
+  const send = (rounds: readonly number[]): void => {
+    const w = new BitWriter(256);
+    w.u8(S_EVENT);
+    w.u8(EVENT_BOLTS);
+    w.u8(rounds.length);
+    let last = 0;
+    for (const ammo of rounds) {
+      writeBolt(w, packed, 0, ammo, 0, 0, last, 25, 1, 7);
+      last = ammo;
+    }
+    conn.onMessage!(0, w.bytes().slice());
+  };
+  // A bullet and a bolt, then an index past the content, an item that is no ammunition, and a count that outruns its bytes.
+  send([rifle, cell, reg.defs.length + 5, rifle]);
+  send([rifle, id("wood"), rifle]);
+  const cut = new BitWriter(8);
+  cut.u8(S_EVENT);
+  cut.u8(EVENT_BOLTS);
+  cut.u8(200);
+  conn.onMessage!(0, cut.bytes().slice());
+  expect(session.events.map((ev) => [ev.kind, ev.item, ev.flies, ev.shooter])).toEqual([[EVENT_SHOT, rifle, false, 7], [EVENT_SHOT, cell, true, 7], [EVENT_SHOT, rifle, false, 7]]);
+  // The bullet ended 25 m along its way; the bolt had gone that far when it ended.
+  expect(session.events[0]!.vz - session.events[0]!.z).toBeCloseTo(25, 1);
+  expect(session.events[1]!.far).toBeCloseTo(25, 1);
 });
 
 test("the observer receives the entity that fired a plasma round", () => {

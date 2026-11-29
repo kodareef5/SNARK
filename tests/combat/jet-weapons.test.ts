@@ -1,11 +1,11 @@
-// The jet's weapons through the real server and clients: the cannon's rounds judged at the pilot's view tick and credited
-// to the pilot, a locked missile that chases a helicopter down and goes off with the rocket's look, a missile's fuse that
+// The jet's weapons through the real server and clients: the cannon's rounds judged at the pilot's view tick, credited
+// to the pilot and told as the jet's the tick they are fired, a locked missile that chases a helicopter down and goes off with the rocket's look, a missile's fuse that
 // meets a craft in the sky, idle weapons that cost nothing, and racks kept across a restart and filled at the bench.
 
 import { expect, test } from "bun:test";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { makeHandle } from "../../shared/ids.ts";
-import { EVENT_BLAST, RESULT_OK } from "../../shared/net/protocol.ts";
+import { EVENT_BLAST, EVENT_BOLTS, EVENT_SHOT, RESULT_OK, S_EVENT } from "../../shared/net/protocol.ts";
 import { SURFACE_AIR, SURFACE_VEHICLE } from "../../shared/net/rockets.ts";
 import { BURST_LOOKS } from "../../shared/content/kinds/weapons.ts";
 import { BTN_PRIMARY, BTN_SECONDARY } from "../../shared/sim/character.ts";
@@ -15,6 +15,7 @@ import { writeMap } from "../../shared/world/mapfile.ts";
 import type { SkyPoint, SkyTaken, SkyTarget } from "../../server/sky.ts";
 import { ARMS, LOCK_LOCKED, WARN_MISSILE } from "../../server/vehicle-weapons.ts";
 import { WARN_SEEKING } from "../../client/core/arms.ts";
+import type { ClientSession, CombatEvent } from "../../client/core/session.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -71,6 +72,43 @@ test("the cannon's rounds are judged where the pilot saw its target, and credite
       expect(pilot.arms.now?.rounds).toBe(220 - h.host.vehicleWeapons.rounds);
     } finally { h.host.shutdown(); }
   }
+});
+
+test("a cannon round is told the tick it is fired, as the jet's: to its pilot as their own, to another as not", () => {
+  const h = new Harness({}, 12, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(8)) });
+  try {
+    const pilot = h.join("pilot"), watcher = h.join("watcher"); h.run(1200);
+    const c = h.client(pilot)!, ents = h.world.ents;
+    const e = board(h, 0, 200, 200);
+    ents.setPosition(h.client(watcher)!.ent, 215, 0, 200);
+    h.run(500);
+    // The ticks a round left in, and the ticks a batch of rounds went to the watcher in.
+    const firedAt: number[] = [], toldAt: number[] = [];
+    const weapons = h.host.vehicleWeapons, step = weapons.step.bind(weapons);
+    weapons.step = () => { const was = weapons.rounds; step(); if (weapons.rounds > was) firedAt.push(h.world.tick); };
+    const conn = h.client(watcher)!.conn, send = conn.send.bind(conn);
+    conn.send = (channel: number, data: Uint8Array): void => {
+      if (data[0] === S_EVENT && data[1] === EVENT_BOLTS) toldAt.push(h.world.tick);
+      send(channel, data);
+    };
+    const shots = (s: ClientSession): CombatEvent[] => s.events.filter(ev => ev.kind === EVENT_SHOT);
+    h.pilots[0]!.buttons = BTN_PRIMARY; h.run(400); h.pilots[0]!.buttons = 0; h.run(300);
+    expect(firedAt.length).toBeGreaterThan(2);
+    expect(toldAt).toEqual(firedAt);
+    const seen = shots(watcher), own = shots(pilot), round = h.reg.index.get("core:cannon_round")!;
+    expect([seen.length, own.length]).toEqual([firedAt.length, firedAt.length]);
+    expect(seen.every(ev => !ev.flies && ev.item === round && ev.shooter === e && !ev.mine)).toBe(true);
+    expect(own.every(ev => !ev.flies && ev.item === round && ev.shooter === e && ev.mine === true)).toBe(true);
+    // A round that meets the ground 5 cm from its muzzle is told as a tenth of a metre long: one of no length would read as one that flies on.
+    watcher.events.length = 0;
+    h.host.projectiles.vehicleRound(c, h.host.records.byPid.get(c.pid)!, e, h.reg.index.get("core:jet_cannon")!, round, 215, .05, 205, [0, -1, 0]);
+    h.run(100);
+    expect(h.host.projectiles.lastEnd.y).toBeCloseTo(0, 3);
+    const short = shots(watcher);
+    expect(short.map(ev => [ev.flies, ev.shooter])).toEqual([[false, e]]);
+    expect(short[0]!.y - short[0]!.vy).toBeGreaterThan(.06);
+    expect(short[0]!.y - short[0]!.vy).toBeLessThan(.13);
+  } finally { h.host.shutdown(); }
 });
 
 test("a missile locked on a helicopter chases it down, its crew warned, and goes off as a rocket", () => {

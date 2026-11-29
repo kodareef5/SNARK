@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
 import { DRAW_SKINNED } from "../../client/core/render/packet.ts";
-import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
+import { RemoteSample, type ClientSession, type CombatEvent } from "../../client/core/session.ts";
 import { TRACER_MS } from "../../client/core/shots.ts";
 import { KEY_ACTION, KEY_AMMO } from "../../client/core/ui/hud.ts";
 import { artTest } from "../fixtures/needs-art.ts";
@@ -22,15 +22,17 @@ import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import type { Def, ItemDef } from "../../shared/content/defs.ts";
 import { compileContent } from "../../shared/content/registry.ts";
-import { TICK_DT } from "../../shared/coords.ts";
+import { CHUNK_SIZE, TICK_DT } from "../../shared/coords.ts";
 import { handleIndex } from "../../shared/ids.ts";
-import { BOX_SELF, CMD_MOVE, CMD_SELECT, EVENT_HIT, EVENT_SHOT } from "../../shared/net/protocol.ts";
+import { BOX_SELF, CMD_MOVE, CMD_SELECT, EVENT_BOLTS, EVENT_HIT, EVENT_SHOT, SHOT_HEARD, S_EVENT } from "../../shared/net/protocol.ts";
 import { Rng } from "../../shared/rng.ts";
 import { BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT } from "../../shared/sim/character.ts";
-import { DRAW_SPEED_MIN, flyEnd, flyStep, launchSpeed, piece, type Flight } from "../../shared/sim/projectiles.ts";
+import { DRAW_SPEED_MIN, HITSCAN_RANGE, flyEnd, flyStep, launchSpeed, piece, type Flight } from "../../shared/sim/projectiles.ts";
 import { ACT_HOLD, ACT_NONE } from "../../shared/sim/weapon.ts";
+import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatGround } from "../fixtures/arena.ts";
 import { takeInHand } from "../fixtures/gather.ts";
+import { flatMap } from "../fixtures/map.ts";
 import { Harness, type Pilot } from "../fixtures/net.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
@@ -519,6 +521,169 @@ test("whoever is near a shot is told of it, and the one who fired is not", () =>
   expect([shot.item, shot.flies]).toEqual([id("arrow_stone"), true]);
   expect(Math.hypot(shot.vx, shot.vy, shot.vz)).toBeCloseTo(70, 0);
   expect(shot.vz).toBeGreaterThan(69);
+});
+
+/** Every batch of rounds the server sends `s` from now on: the tick it went in, the rounds in it and its bytes. */
+function batches(h: Harness, s: ClientSession): { tick: number; rounds: number; bytes: number }[] {
+  const out: { tick: number; rounds: number; bytes: number }[] = [];
+  const conn = h.client(s)!.conn;
+  const send = conn.send.bind(conn);
+  conn.send = (channel: number, data: Uint8Array): void => {
+    if (data[0] === S_EVENT && data[1] === EVENT_BOLTS) out.push({ tick: h.world.tick, rounds: data[2]!, bytes: data.length });
+    send(channel, data);
+  };
+  return out;
+}
+
+/** The shots `s` has been told of that arrived the tick they were fired. */
+const bullets = (s: ClientSession): CombatEvent[] => s.events.filter((ev) => ev.kind === EVENT_SHOT && !ev.flies);
+
+test("a watcher of a rifle shot is told one round in a batch: who fired it, and its end to 3.5 cm", () => {
+  const { h, s, pilot, dummy, arm, at } = range(44);
+  const other = h.join("cyd");
+  h.run(500);
+  h.say(other, "enablecheats");
+  h.say(other, `tp ${(at.x + 5).toFixed(3)} ${at.z.toFixed(3)}`);
+  const target = dummy(30);
+  arm("rifle", "rifle");
+  aim(pilot, 30, 1.25);
+  h.run(300);
+  const sent = batches(h, other);
+  pull(h, pilot);
+  const end = h.host.projectiles.lastEnd;
+  expect([h.host.projectiles.fired, end.on]).toEqual([1, target.e]);
+  // The message's type, kind and count, then the round: 135 bits and its shooter's entity, a byte or two.
+  expect(sent.map((b) => [b.rounds, b.bytes])).toEqual([[1, 3 + Math.ceil((135 + (h.ent(s) < 128 ? 8 : 16)) / 8)]]);
+  const told = bullets(other);
+  expect(told.length).toBe(1);
+  const shot = told[0]!;
+  expect([shot.item, shot.rays, shot.shooter, shot.mine, shot.silenced]).toEqual([id("round_rifle"), 1, h.ent(s), false, false]);
+  // Its start to 2 cm and its end to 3.5 cm, as its start, way and metres are packed (shared/net/bolts.ts).
+  expect(Math.hypot(shot.x - at.x, shot.y - at.y - EYE, shot.z - at.z)).toBeLessThan(0.05);
+  expect(Math.hypot(shot.vx - end.x, shot.vy - end.y, shot.vz - end.z)).toBeLessThan(0.035);
+  // The one who fired drew its own.
+  expect(s.events.some((ev) => ev.kind === EVENT_SHOT)).toBe(false);
+});
+
+test("three rifle rounds fired in one tick are one message to a watcher, and each shooter is told the other two", () => {
+  const { h, s, at } = range(44);
+  const place = (name: string, dx: number): ClientSession => {
+    const o = h.join(name);
+    h.run(500);
+    h.say(o, "enablecheats");
+    h.say(o, `tp ${(at.x + dx).toFixed(3)} ${at.z.toFixed(3)}`);
+    return o;
+  };
+  const shooters = [s, place("bea", 2), place("cyd", 4)];
+  const eve = place("eve", -5);
+  const sent = batches(h, eve);
+  // Fired between two ticks by the server's own call: three clients' triggers seldom reach it in one tick.
+  for (const o of shooters) {
+    const c = h.client(o)!;
+    h.host.projectiles.launch(c, h.host.records.byPid.get(c.pid)!, id("rifle"), 0, id("round_rifle"), 1);
+  }
+  h.run(200);
+  expect(sent.map((b) => b.rounds)).toEqual([3]);
+  const ents = shooters.map((o) => h.ent(o));
+  expect(bullets(eve).map((ev) => ev.shooter).sort()).toEqual(ents.slice().sort());
+  shooters.forEach((o, k) => expect(bullets(o).map((ev) => ev.shooter).sort()).toEqual(ents.filter((_, j) => j !== k).sort()));
+});
+
+test("a round one of Cast's people fires, late in the tick, is told to a watcher in that tick", () => {
+  const { h, s, at } = range(44);
+  const eve = h.join("eve");
+  h.run(500);
+  h.say(eve, "enablecheats");
+  h.say(eve, `tp ${(at.x - 5).toFixed(3)} ${at.z.toFixed(3)}`);
+  const sent = batches(h, eve);
+  // Cast fires through the call the server gave it, in its own step: here Ada's body stands for one of its people.
+  const cast = h.host.cast, step = cast.step.bind(cast);
+  let firedAt = -1;
+  cast.step = () => {
+    step();
+    if (firedAt >= 0) return;
+    firedAt = h.world.tick;
+    const e = h.ent(s);
+    cast.shots!(e, h.host.records.byPid.get(h.world.ents.pid[e]!)!, id("rifle"), 0, id("round_rifle"), 0, 0);
+  };
+  h.run(200);
+  expect(sent.map((b) => [b.tick, b.rounds])).toEqual([[firedAt, 1]]);
+  // A body no client runs fires it: all near are told, the one whose body it is among them, and none as their own.
+  expect([bullets(eve), bullets(s)].map((told) => told.map((ev) => [ev.shooter, ev.mine]))).toEqual([[[h.ent(s), false]], [[h.ent(s), false]]]);
+});
+
+/** A survivor on open flat ground 3 km across with `weapon` loaded and aimed level north, and others put where a test says. */
+function open(weapon: string, give: readonly string[]) {
+  const h = new Harness({}, 5, 30, { dev: true, map: writeMap(flatMap(48)) });
+  const s = h.join("ada");
+  h.run(1000);
+  h.say(s, "enablecheats");
+  const at = { x: 24 * CHUNK_SIZE, z: 24 * CHUNK_SIZE - 600 };
+  h.say(s, `tp ${at.x} ${at.z}`);
+  for (const line of give) h.say(s, line);
+  takeInHand(h, s, id(weapon));
+  h.run(6000);
+  const pilot = h.pilots[0]!;
+  // A little up, so that the round meets no ground in its whole range.
+  [pilot.yaw, pilot.pitch] = [0, 0.02];
+  pilot.buttons |= BTN_SECONDARY;
+  h.run(1000);
+  const place = (name: string, x: number, z: number): ClientSession => {
+    const o = h.join(name);
+    h.run(500);
+    h.say(o, "enablecheats");
+    h.say(o, `tp ${x} ${z}`);
+    return o;
+  };
+  return { h, s, pilot, at, place };
+}
+
+test("one out of hearing of a rifle is told a round that passes within 100 m, at its whole range if it met nothing", () => {
+  const { h, s, pilot, at, place } = open("rifle", ["kit rifle"]);
+  // 240 m up the range hears the muzzle. 400 m does not: the round passes 40 m from one there, and far from one 300 m
+  // to the side or 120 m past where it is gone.
+  const near = place("bea", at.x + 4, at.z + SHOT_HEARD - 20);
+  const far = place("cyd", at.x + 40, at.z + 400);
+  const aside = place("dee", at.x + 300, at.z);
+  const past = place("eli", at.x + 4, at.z + HITSCAN_RANGE + 120);
+  h.run(500);
+  pull(h, pilot, 600);
+  expect([h.host.projectiles.fired, h.host.projectiles.lastEnd.on]).toEqual([1, -1]);
+  expect([near, far, aside, past].map((o) => bullets(o).length)).toEqual([1, 1, 0, 0]);
+  const shot = bullets(far)[0]!;
+  expect(shot.shooter).toBe(h.ent(s));
+  expect(Math.abs(Math.hypot(shot.vx - shot.x, shot.vy - shot.y, shot.vz - shot.z) - HITSCAN_RANGE)).toBeLessThan(1 / 32);
+});
+
+test("one who comes within hearing mid-burst is told the rounds fired from then, and none from before", () => {
+  const { h, s, pilot, at, place } = open("rifle_assault", ["give rifle_assault 1", "give round_advanced_rifle 90"]);
+  const eve = place("eve", at.x + 400, at.z);
+  h.run(500);
+  const sent = batches(h, eve);
+  const shots = h.host.projectiles;
+  pilot.buttons |= BTN_PRIMARY;
+  h.run(500);
+  expect(shots.fired).toBeGreaterThan(2);
+  expect(sent.length).toBe(0);
+  // The rounds fired by the frame before she is seen to have come, and by that frame: those between may be told or not.
+  let was = shots.fired, before = -1, by = -1;
+  eve.text(`tp ${at.x + 5} ${at.z}`);
+  h.run(700, () => {
+    if (by < 0 && Math.abs(h.world.ents.x[h.ent(eve)]! - at.x) < 10) [before, by] = [was, shots.fired];
+    was = shots.fired;
+  });
+  pilot.buttons &= ~BTN_PRIMARY;
+  h.run(300);
+  expect(by).toBeGreaterThan(2);
+  const told = bullets(eve);
+  expect(told.length).toBeGreaterThanOrEqual(shots.fired - by);
+  expect(told.length).toBeLessThanOrEqual(shots.fired - before);
+  expect(told.length).toBeGreaterThan(2);
+  expect(told.every((ev) => ev.shooter === h.ent(s) && ev.item === id("round_advanced_rifle"))).toBe(true);
+  // One gun fires at most a round a tick: a message a tick, each of one round.
+  expect(sent.every((b) => b.rounds === 1)).toBe(true);
+  expect(new Set(sent.map((b) => b.tick)).size).toBe(sent.length);
+  expect(sent.length).toBe(told.length);
 });
 
 test("the client shows shots: its own arrow at once, another's when told, the line of a round, an arrow standing where it landed, the draw bar, and a narrowed view when aiming", () => {
