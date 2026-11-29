@@ -21,7 +21,8 @@ export interface BridgeRecord {
   approaches: number;
   entrances: RoadEntrance[];
 }
-/** A way kept clear through what is built after the bridges; `deck` for a deck's own, which a building is opened round (deckCut). */
+/** A way kept clear through what is built after the bridges; `deck` where a building is opened round it (deckCut): a deck's
+ * own, or the water a body swims under one. */
 export interface Corridor { a: Point; b: Point; width: number; low: number; high: number; deck?: boolean }
 export const worldFrame = (grid: Pick<Grid, "sizeX" | "sizeZ">): Frame => ({ x: 0, z: 0, yaw: 0, c: 1, s: 0, width: grid.sizeX, depth: grid.sizeZ, rings: [] });
 /** Of a way's deck points, so many to one place it can be swum under: 94.5 m. */
@@ -528,6 +529,14 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
   }
   const swims = new Map<Path, BridgeRecord["swim"]>();
   const swimLines: { a: Point; b: Point }[] = [];
+  // Water a body swims through: deep, off a building's footprint, and under no deck lower than one it may swim under.
+  const swimmable = (x: number, z: number): boolean => {
+    if (site.groundAt(x, z) >= -1.8 || site.ground.heaps.owner[at(x, z)]! >= 0) return false;
+    for (let bx = Math.floor(x / 16) - 2; bx <= Math.floor(x / 16) + 2; bx++) for (let bz = Math.floor(z / 16) - 2; bz <= Math.floor(z / 16) + 2; bz++) for (const other of deckBins.get(`${bx},${bz}`) ?? []) {
+      if (!other.d.gap && other.d.y <= .8 && Math.hypot(other.d.x - x, other.d.z - z) < other.width / 2 + 1) return false;
+    }
+    return true;
+  };
   for (const { p, deck, numbers } of planned) {
     // The first deck point that can be swum under in each run of SWIM_EVERY of the way's points, wherever a cut clips it.
     const selected: BridgeRecord["swim"] = []; let last = -1;
@@ -535,7 +544,7 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
       const run = Math.floor(numbers[i]! / SWIM_EVERY);
       if (run === last || !marked(numbers, i, 9) || d.gap || d.y <= .8 || site.groundAt(d.x, d.z) >= -1.8) return;
       const angle = d.yaw * Math.PI / 180; const dx = Math.sin(angle); const dz = Math.cos(angle); const distance = p.width / 2 + 5;
-      if (!Array.from({ length: Math.ceil(distance * 2) + 1 }, (_, i) => i - distance).every((s) => site.groundAt(d.x + dx * s, d.z + dz * s) < -1.8)) return;
+      if (!Array.from({ length: Math.ceil(distance * 2) + 1 }, (_, i) => i - distance).every((s) => swimmable(d.x + dx * s, d.z + dz * s))) return;
       selected.push({ x: d.x, z: d.z, dx, dz, distance }); last = run;
     });
     swims.set(p, selected);
@@ -649,6 +658,9 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
         }
       }
       record.swim = swims.get(p) ?? [];
+      // A building standing in the water a swim crosses under the deck is opened there: 3 m either side of its line, 2 m past
+      // each end, from 2.5 m under the water to a metre over it.
+      for (const w of record.swim) corridors.push({ a: [w.x - w.dx * (w.distance + 2), w.z - w.dz * (w.distance + 2)], b: [w.x + w.dx * (w.distance + 2), w.z + w.dz * (w.distance + 2)], width: 6, low: -2.5, high: 1, deck: true });
       record.access = access.get(p) ?? [];
       for (const a of record.access) for (let k = 1; k < a.points.length; k++) {
         const start = a.points[k - 1]!; const end = a.points[k]!;

@@ -771,3 +771,36 @@ test("a ramp ending on a lower road and lying along it settles onto it", () => {
     expect(clash(decks[1]!, decks[0]!, 9)).toBe(0);
   } finally { done(); }
 });
+
+test("a swim lane keeps off building footprints and from under decks too low to swim", () => {
+  // Deep water 120 m across; a footbridge, and 8 m south of its western half one level with its low bank; a footprint by its
+  // eastern half.
+  const { site, done } = waySite([road(1, 1, "footway", [[-80, 0], [0, 0]]), road(2, 1, "footway", [[-80, 8], [-40, 8], [0, 8], [40, 8], [80, 8]])],
+    (x) => (Math.abs(x - 256) < 60 ? -5 : .15));
+  const { grid, heaps } = site.ground, footprint = (x: number, z: number) => x >= 216 && x <= 236 && z >= 266 && z <= 280;
+  for (let row = 0; row < grid.nz; row++) for (let col = 0; col < grid.nx; col++) if (footprint(grid.x1 - col * 2, grid.z1 - row * 2)) heaps.owner[row * grid.nx + col] = 0;
+  try {
+    const made = makeBridges(site, () => true), low = made.records.find((r) => r.id === 1)!.deck;
+    const lanes = made.records.find((r) => r.id === 2)!.swim;
+    expect(lanes.length).toBeGreaterThan(0);
+    expect(Math.max(...low.map((d) => d.y))).toBeLessThanOrEqual(.8);
+    for (const s of lanes) for (let t = -s.distance; t <= s.distance; t++) {
+      const x = s.x + s.dx * t, z = s.z + s.dz * t;
+      expect(footprint(x, z)).toBe(false);
+      expect(low.some((d) => Math.hypot(d.x - x, d.z - z) < 3)).toBe(false);
+    }
+  } finally { done(); }
+});
+
+test("a swim lane leaves a corridor that opens a building standing in its water", () => {
+  const { site, done } = waySite([road(1, 1, "footway", [[-80, 0], [-40, 0], [0, 0], [40, 0], [80, 0]])], (x) => (Math.abs(x - 256) < 60 ? -5 : .15));
+  try {
+    const made = makeBridges(site, () => true), lanes = made.records[0]!.swim;
+    expect(lanes.length).toBeGreaterThan(0);
+    for (const s of lanes) {
+      const c = made.corridors.find((c) => c.deck && c.low === -2.5 && Math.hypot((c.a[0] + c.b[0]) / 2 - s.x, (c.a[1] + c.b[1]) / 2 - s.z) < .01)!;
+      expect(c).toBeDefined();
+      expect([c.width, c.high, Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1])]).toEqual([6, 1, s.distance * 2 + 4]);
+    }
+  } finally { done(); }
+});
