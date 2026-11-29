@@ -1,16 +1,20 @@
 import { expect, test } from "bun:test";
-import { JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, JACKED_OUT, REACT_FALL, REACT_STAGGER, reactFrames, reactKind, seatMoveOf } from "../../shared/anim/reactions.ts";
+import { isDoorRecoil, JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, JACKED_OUT, REACT_FALL, REACT_STAGGER, reactFrames, reactKind, seatMoveOf } from "../../shared/anim/reactions.ts";
 import { DOOR_SLOT } from "../../shared/sim/seats.ts";
 import { FALL_UNITS_MOST } from "../../server/falls.ts";
 import { seatWords } from "../../client/core/seat-notice.ts";
 import { ACTION_NONE, ACTION_PULL, ACTION_PULLED, fillAction } from "../../client/core/hud/action.ts";
 import type { Client } from "../../server/game.ts";
-import { NO_CLIPS } from "../../shared/anim/clip.ts";
-import { ZONE_TORSO } from "../../shared/anim/human.ts";
+import { NO_CLIPS, Pose } from "../../shared/anim/clip.ts";
+import { HUMAN, HUMAN_BONES, SOCKET_EYE, ZONE_TORSO } from "../../shared/anim/human.ts";
+import { AnimState } from "../../shared/anim/pose.ts";
+import { boneToModel, Solved, solve } from "../../shared/anim/skeleton.ts";
+import { humanHitPose } from "../../shared/anim/zones.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { RESULT_COOLDOWN, RESULT_OK } from "../../shared/net/protocol.ts";
 import { BTN_PRIMARY, BTN_USE } from "../../shared/sim/character.ts";
 import { DMG_MELEE } from "../../shared/sim/damage.ts";
+import { TIER_STAGGER } from "../../shared/sim/react.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { takeInHand } from "../fixtures/gather.ts";
 import { flatMap } from "../fixtures/map.ts";
@@ -191,6 +195,8 @@ test("harm breaks the pull and reconnecting keeps the survivor's cooldown", () =
     h.host.combat.land({ by: null, x, z, item: 0, base: 1, type: DMG_MELEE, attack: 1, quality: 1, draw: 1,
       torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0 }, e, ZONE_TORSO, x, y + 1, z, 1);
     expect(urban.occupancy.pending(thief.pid)).toBeNull();
+    expect(isDoorRecoil(ents.react[e]!)).toBe(true);
+    expect(h.host.reactions.shove(e, 3, 1, 0, 1, true)).toBe(TIER_STAGGER);
     h.run(100);
     expect(bea.log.some(line => /hit/i.test(line.text) && /5 seconds/.test(line.text))).toBe(true);
     const pid = thief.pid;
@@ -215,6 +221,49 @@ test("the driver's E leaves a pull alone and the thief's E lets go", () => {
     pressE(h, 1);
     expect(urban.occupancy.pending(thief.pid)).toBeNull();
     expect(pull().id).not.toBe(action.id);
+  } finally { h.host.shutdown(); }
+});
+
+test("a shaken thief lets go in place and steps back from the open door", () => {
+  const { h, car, driver, thief, urban, ents } = parked();
+  try {
+    const e = h.host.spawnCreature("core:civilian", ents.x[thief.ent]!, ents.z[thief.ent]!, 1);
+    ents.setPosition(thief.ent, 48, 0, 48);
+    h.host.creatures.mind.stay(e, 0xffffffff);
+    expect(urban.jackNpc(e, car)).toBe(RESULT_OK);
+    for (let i = 0; i < 18; i++) h.server.tick();
+    const before = new Float64Array(3), after = new Float64Array(3);
+    expect(urban.eye(e, before)).toBe(true);
+    const x = ents.x[e]!, z = ents.z[e]!;
+    urban.harmed(ents.pid[e]!);
+    expect([ents.x[e], ents.z[e], ents.seat[e], driver.drive]).toEqual([x, z, 0, car]);
+    const word = ents.react[e]!, state = new AnimState(), pose = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES);
+    expect(isDoorRecoil(word)).toBe(true);
+    state.unpack(ents.anim[e]!, ents.cue[e]!, 0, word);
+    humanHitPose(h.world.anim, state, h.world.tick, x, ents.y[e]!, z, ents.yaw[e]!, null, pose);
+    solve(HUMAN, pose, solved);
+    boneToModel(solved, SOCKET_EYE.bone, SOCKET_EYE.x, SOCKET_EYE.y, SOCKET_EYE.z, after);
+    const yaw = ents.yaw[e]! * Math.PI / 32768, c = Math.cos(yaw), s = Math.sin(yaw);
+    expect(Math.hypot(x + c * after[0]! + s * after[2]! - before[0]!, ents.y[e]! + after[1]! - before[1]!,
+      z - s * after[0]! + c * after[2]! - before[2]!)).toBeLessThan(.12);
+    for (let i = 0; i < 12; i++) h.server.tick();
+    expect(ents.x[e]! - x).toBeGreaterThan(.18);
+    expect(ents.react[e]).toBe(word);
+    for (let i = 0; i < 8; i++) h.server.tick();
+    expect(ents.react[e]).toBe(0);
+  } finally { h.host.shutdown(); }
+});
+
+test("a thief knocked out at the door drops the pull without stepping back", () => {
+  const { h, thief, urban, ents, pull } = parked();
+  try {
+    pull();
+    const e = thief.ent, x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!;
+    h.host.combat.land({ by: null, x, z, item: 0, base: 1, type: DMG_MELEE, attack: 1, quality: 1, draw: 1,
+      torporInstant: 1000, torporOver: 0, torporSeconds: 0, buff: 0 }, e, ZONE_TORSO, x, y + 1, z, 1);
+    expect(h.host.records.byPid.get(thief.pid)!.out).toBe(true);
+    expect(urban.occupancy.pending(thief.pid)).toBeNull();
+    expect([ents.seat[thief.ent], ents.react[thief.ent], ents.vx[thief.ent], ents.vz[thief.ent]]).toEqual([0, 0, 0, 0]);
   } finally { h.host.shutdown(); }
 });
 

@@ -40,7 +40,7 @@ const far = new Float64Array(MAX_CONTACTS);
  * along, and the sine of its yaw. A negative half length marks an upright, wheeled chassis. A list shorter than the slots ends at a half extent of 0.
  * A body is as far as its middle, which is what the shader knows of it. The list's reach goes to CONTACT_REACH_AT.
  */
-export function contactFrame(frame: Float32Array, on: boolean, reg: Pick<Registry, "bodyRadius" | "bodyHeight" | "vehicle">, remote: RemoteSample | null, own: { kind: number; x: number; y: number; z: number; yaw: number } | null, cam: { x: number; y: number; z: number }, long: (kind: number) => number = () => 0): void {
+export function contactFrame(frame: Float32Array, on: boolean, reg: Pick<Registry, "bodyRadius" | "bodyHeight" | "vehicle">, remote: RemoteSample | null, own: { kind: number; x: number; y: number; z: number; yaw: number } | null, cam: { x: number; y: number; z: number }, long: (kind: number) => number = () => 0, hideVehicle?: (id: number) => boolean): void {
   frame.fill(0, FRAME.contact, FRAME.contact + MAX_CONTACTS * 8);
   frame[CONTACT_REACH_AT] = 0;
   if (!on) return;
@@ -50,6 +50,7 @@ export function contactFrame(frame: Float32Array, on: boolean, reg: Pick<Registr
     if (i === n ? !own : (remote!.cue[i]! & CUE_DEAD) !== 0) continue;
     const kind = i < n ? remote!.kind[i]! : own!.kind;
     const spec = reg.vehicle[kind]?.spec, up = spec ? spec.height / 2 : reg.bodyHeight[kind]! / 2;
+    if (spec && i < n && hideVehicle?.(remote!.id[i]!)) continue;
     const d = i < n ? Math.hypot(remote!.x[i]! - cam.x, remote!.y[i]! + up - cam.y, remote!.z[i]! - cam.z) : Math.hypot(own!.x - cam.x, own!.y + up - cam.y, own!.z - cam.z);
     if (d > CONTACT_REACH || reg.bodyRadius[kind]! <= 0) continue;
     // A full list leaves out the farther of this body and its last.

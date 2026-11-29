@@ -68,13 +68,15 @@ export function carjackSheet(kind: string, side: string, cancel: number | undefi
       h.host.creatures.mind.stay(thief, 0xffffffff);
       if (eye === "driver") app.controls.yaw = 0;
       else {
-        const eyeX = x + across * (def.spec.halfWidth + (near ? 2.4 : 4.3)), eyeZ = z + (near ? .9 : 2.5) * (rear ? -1 : 1);
+        const distance = near ? 2.4 : 4.3;
+        const eyeX = x + across * (def.spec.halfWidth + distance + (cancel === undefined ? 0 : .95));
+        const eyeZ = z + (near ? .9 : 2.5) * (rear ? -1 : 1);
         ents.setPosition(viewer, eyeX, h.world.hf.heightAt(eyeX, eyeZ), eyeZ);
         app.controls.yaw = Math.atan2(x + across * def.spec.halfWidth - eyeX, z - eyeZ);
       }
     }
     app.view.thirdPerson = false;
-    app.controls.pitch = eye === "driver" ? 0 : -.12;
+    app.controls.pitch = eye === "driver" ? 0 : !eye && cancel !== undefined ? -.17 : -.12;
     run(400);
   }, (app, run, shot) => {
     const urban = h.host.urban, pid = h.world.ents.pid[thief]!;

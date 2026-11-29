@@ -2,8 +2,8 @@
 // team and connection stay the same; only the body its inputs drive changes.
 import { reachBarred } from './place.ts';
 import { LAUNCH_BOARDING } from '../content/vehicles/boat-art.ts';
-import { JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, JACKED_OUT, packJackHeld, packSeatMove, reactFrames, seatMoveOf } from '../shared/anim/reactions.ts';
-import { doorStand, jackStyle, seatRecoil } from '../shared/anim/seat-move.ts';
+import { doorRecoil, JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, JACKED_OUT, packJackHeld, packSeatMove, reactFrames, seatMoveOf } from '../shared/anim/reactions.ts';
+import { doorStand, jackStyle, seatMovePhase, seatRecoil } from '../shared/anim/seat-move.ts';
 import { atDoor, DOOR_SLOT, seatIndexOf } from '../shared/sim/seats.ts';
 import { wield } from '../shared/anim/wield.ts';
 import { Pose } from '../shared/anim/clip.ts';
@@ -19,7 +19,7 @@ import { detAtan2, detCos, detSin, TAU } from '../shared/math/scalar.ts';
 import { quatRotate, quatUnrotate } from '../shared/math/quat.ts';
 import { RESULT_BUSY, RESULT_COOLDOWN, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_TOO_HIGH, RESULT_WAIT, SESSION_ALIVE, TEXT_NOTICE } from '../shared/net/protocol.ts';
 import { bodyMass } from '../shared/sim/body-mass.ts';
-import { BTN_JUMP, Body, MF_DOWN, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND, stanceHeight } from '../shared/sim/character.ts';
+import { BTN_JUMP, Body, MF_DOWN, MF_OUT, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND, stanceHeight } from '../shared/sim/character.ts';
 import { F_ALIVE, F_AWAKE, F_GROUNDED, F_PLAYER, F_PROP, GEAR_HELD } from '../shared/sim/entities.ts';
 import { stepRotorBody, stepVehicleBody, vehicleDoor, withVehicleDoor, vehicleStep } from '../shared/sim/vehicle-body.ts';
 import type { FieldSet } from '../shared/sim/field-set.ts';
@@ -213,12 +213,12 @@ export class Urban {
   private readonly held = new Map<number, Map<number, number>>();
   /** The tick each body was last struck by a door, by vehicle entity and body: a door strikes a body once a second. */
   private readonly struckAt = new Map<number, number>();
-  /** A door struck body `body` from vehicle `vehicle` going `speed` m/s, its blow the unit way (dx, dz): the host hurts it. */
-  /** A rider thrown from a board: `hard` falls as a ragdoll, otherwise stumbles and is up within a second. */
-  onJackShake: ((body: number, dx: number, dz: number) => void) | null = null;
+  onJackShake: ((body: number, dx: number, dz: number, recoil: number) => void) | null = null;
   onSeatMove: ((body: number) => void) | null = null;
   onJackOut: ((body: number, by: number, landing: OccupancyLanding, solved: Solved, rotation: Float64Array) => boolean) | null = null;
+  /** A rider thrown from a board falls on a hard landing and stumbles on a softer one. */
   onSkateFall: ((actor: number, yaw: number, hard: boolean) => void) | null = null;
+  /** A swinging door passes its car's speed and the direction of its blow to the host. */
   onDoorStrike: ((vehicle: number, body: number, speed: number, dx: number, dz: number) => void) | null = null;
   /** Diagnostics: bodies struck by doors. */
   doorStruck = 0;
@@ -1170,23 +1170,29 @@ export class Urban {
     this.pin(driver, host.entity, seat);
   }
 
-  private cancelPull(action: Readonly<OccupancyAction>, reason: string): void {
+  private cancelPull(action: Readonly<OccupancyAction>): void {
     const { world } = this.ctx, ents = world.ents, host = this.hosts.get(action.host);
     const thief = ents.resolve(action.actorHandle), driver = ents.resolve(action.victimHandle);
     const seat = host?.definition.seats.find(s => s.id === action.seat);
     if (host?.doorBody === action.actorHandle) delete host.doorBody;
     if (thief >= 0 && atDoor(ents.seatSlot[thief]!) && ents.seat[thief]! > 0 && makeHandle(ents.seat[thief]! - 1, ents.seatGen[thief]!) === action.hostHandle) {
-      const stand = [ents.x[thief]!, ents.y[thief]!, ents.z[thief]!];
+      const x = ents.x[thief]!, y = ents.y[thief]!, z = ents.z[thief]!, wind = ents.react[thief]!;
+      const stand = [x, y, z], rec = this.ctx.records.byPid.get(action.actor);
       const live = host && seat && ents.resolve(action.hostHandle) === host.entity;
       if (live) this.door(host.entity, seat, .4, stand);
       ents.setSeat(thief, -1); ents.driven[thief] = 0; ents.stance[thief] = STANCE_STAND;
-      if (seatMoveOf(ents.react[thief]!) === JACK_WIND) this.word(thief, 0);
-      ents.setPosition(thief, stand[0]!, stand[1]!, stand[2]!);
+      if (seatMoveOf(wind) === JACK_WIND) this.word(thief, 0);
+      ents.setPosition(thief, x, stand[1]!, z);
       ents.vx[thief] = ents.vy[thief] = ents.vz[thief] = 0;
       world.history.seatExit(thief);
-      if (live && (reason === 'rolled' || reason === 'host-moving')) {
-        const x = stand[0]! - ents.x[host.entity]!, z = stand[2]! - ents.z[host.entity]!, d = Math.hypot(x, z) || 1;
-        this.onJackShake?.(thief, x / d, z / d);
+      if (live && rec && !rec.dead && !rec.out && !(ents.mflags[thief]! & (MF_DOWN | MF_OUT)) && seatMoveOf(wind) === JACK_WIND) {
+        const side = Math.sign(seat.entry[0]), yaw = this.state(host.entity).yaw;
+        const phase = seatMovePhase(wind, world.tick, host.definition.doors[seat.door!]!.openTicks);
+        if (rec.keyHash === null) {
+          const facing = Math.round(yaw * 65536 / TAU - side * 16384) & 65535;
+          ents.yaw[thief] = this.ctx.creatures.mind.look[thief] = facing;
+        }
+        this.onJackShake?.(thief, side * detCos(yaw), -side * detSin(yaw), doorRecoil(phase, side, yaw, stand[1]! - y));
       }
       ents.pose(thief, world.tick);
     }
@@ -1912,7 +1918,7 @@ export class Urban {
     if (jack && effect.type !== 'detach') this.jacks.delete(effect.action.actor);
     if (effect.type === 'cancel') {
       const { action, reason, tick } = effect, c = this.client(action.actor);
-      if (jack?.posed) this.cancelPull(action, reason);
+      if (jack?.posed) this.cancelPull(action);
       let text = 'Vehicle action cancelled: ' + reason;
       const failure = action.kind === 'carjack' ? JACK_FAILURE.get(reason) : undefined;
       if (failure) {

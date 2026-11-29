@@ -9,8 +9,9 @@
 import { Pose } from "../../../shared/anim/clip.ts";
 import { B_HEAD, B_HIPS, HUMAN, SOCKET_EYE } from "../../../shared/anim/human.ts";
 import { CUE_DEAD, humanPose } from "../../../shared/anim/pose.ts";
-import { JACKED_OUT, JACK_HAUL, JACK_WIND, lyingShare, reactAge, reactFrames, seatMoveOf } from "../../../shared/anim/reactions.ts";
+import { JACKED_OUT, JACK_HAUL, JACK_HELD, JACK_WIND, lyingShare, reactAge, reactFrames, seatMoveOf } from "../../../shared/anim/reactions.ts";
 import { boneToModel, Solved, solve } from "../../../shared/anim/skeleton.ts";
+import { vehiclePoint } from "../../../shared/sim/vehicle-frame.ts";
 import { SESSION_ALIVE, SESSION_DEAD } from "../../../shared/net/protocol.ts";
 import { survivorKind } from "../../../shared/sim/blockers.ts";
 import { MF_DOWN } from "../../../shared/sim/character.ts";
@@ -18,6 +19,7 @@ import { DOOR_SLOT, seatIndexOf } from "../../../shared/sim/seats.ts";
 import { quatRotate } from "../../../shared/math/quat.ts";
 import { TAU } from "../../../shared/math/scalar.ts";
 import type { AppFrame, FramePart } from "../frame.ts";
+import { WHEEL_DIP, wheelEye } from "../seated-aim.ts";
 import type { HumanFall } from "../ragdoll.ts";
 
 /** What the view hands the camera and the HUD each frame. */
@@ -98,11 +100,14 @@ export class FallenView implements FramePart {
   private corpseGen = 0;
   private readonly eye = new Float64Array(3);
   private readonly look = new Float64Array(3);
+  private readonly handleLook = new Float64Array(2);
   private readonly other = new Float64Array(2);
   /** Last frame held the look to the head. */
   private wasHeld = false;
   private atDoor = false;
   private thrownFromDoor = false;
+  private readonly doorAt = new Float64Array(3);
+  private landingMs = 0;
   /** Where the own body was last frame, while it lived, which the eye goes along with on its feet. */
   private readonly was = new Float64Array(3);
   private wasKnown = false;
@@ -136,7 +141,9 @@ export class FallenView implements FramePart {
       f.seatEye(f.world, f.remote, tick, c.yaw, c.pitch, this.eye, false);
     if (door) this.thrownFromDoor = move === JACKED_OUT;
     else if (!h && !down) this.thrownFromDoor = false;
-    ch.doorFallActor = !third && this.thrownFromDoor ? f.body.id : -1;
+    const heldWord = s.survivorReact, length = reactFrames(heldWord);
+    const caught = seatMoveOf(heldWord) === JACK_HELD && (!length || reactAge(heldWord, s.renderClock) > .54 * (length - 1));
+    ch.doorFallActor = !third && this.thrownFromDoor ? f.body.id : !third && caught ? f.body.cockpitActor ?? -1 : -1;
     // Where the camera would be standing, which a knock starts from and getting up goes back to; toppled or getting up,
     // where the body's reaction has its eye, toward the standing eye as it stands.
     let nx = f.bx, ny = f.by + f.eye, nz = f.bz;
@@ -146,14 +153,25 @@ export class FallenView implements FramePart {
       ny += (this.posed[1]! - ny) * lies;
       nz += (this.posed[2]! - nz) * lies;
     }
-    let tx = nx, ty = ny, tz = nz, held = false;
+    let tx = nx, ty = ny, tz = nz, held = false, latch = 0, seated = 0;
     if (door) {
       f.seatedAim.facing(this.look);
       const age = reactAge(s.own.react, tick), index = seatIndexOf(s.own.seatSlot);
-      const latch = move === JACK_WIND && f.cockpitFrame ? f.seatedAim.latchLook(s.own.react, tick, this.eye, this.other) : 0;
+      if (move === JACKED_OUT && f.cockpitFrame) {
+        const frame = f.cockpitFrame, point = this.doorAt;
+        vehiclePoint(frame, [0, .04, .27], point);
+        this.eye[0]! += point[0]! - frame.x; this.eye[1]! += point[1]! - frame.y; this.eye[2]! += point[2]! - frame.z;
+        vehiclePoint(frame, [0, .92, 0], point);
+        this.landingMs = 0;
+      }
+      if (move === JACK_HAUL && f.cockpitFrame) {
+        seated = smooth((age - 15) / 6);
+        if (seated) wheelEye(f.cockpitFrame, this.eye, seated);
+      }
+      latch = move === JACK_WIND && f.cockpitFrame ? f.seatedAim.latchLook(s.own.react, tick, this.eye, this.handleLook) : 0;
       if (latch) {
-        this.look[0]! += Math.max(-.9, Math.min(.9, angle(this.other[0]! - this.look[0]!))) * latch;
-        this.look[1]! += Math.max(-.88, Math.min(.5, this.other[1]! - this.look[1]!)) * latch;
+        this.look[0]! += Math.max(-.9, Math.min(.9, angle(this.handleLook[0]! - this.look[0]!))) * latch;
+        this.look[1]! += Math.max(-.88, Math.min(.5, this.handleLook[1]! - this.look[1]!)) * latch;
       }
       const reach = move === JACK_HAUL ? smooth((12 - age) / 5) : move === JACKED_OUT ? smooth((9 - age) / 5) : reactFrames(s.own.react) ? (1 - latch) * smooth((age - 5) / 8) : 1;
       const slot = move === JACK_HAUL ? DOOR_SLOT + index : index + 1;
@@ -171,6 +189,15 @@ export class FallenView implements FramePart {
       }
     } else if (h) {
       headEye(h, this.eye, this.look);
+      if (this.thrownFromDoor && h.down && !third) {
+        this.landingMs += f.dt;
+        const rest = smooth((this.landingMs - 75) / 420), door = this.doorAt;
+        const dx = door[0]! - this.eye[0]!, dz = door[2]! - this.eye[2]!;
+        this.look[0]! += angle(Math.atan2(dx, dz) - this.look[0]!) * rest;
+        const lift = Math.atan2(door[1]! - this.eye[1]!, Math.hypot(dx, dz));
+        this.look[1]! += (Math.max(-.12, Math.min(.24, lift)) - this.look[1]!) * rest;
+        this.look[2]! *= 1 - rest * .8;
+      }
       if (third) {
         this.eye[0] = h.drawn?.[0] ?? h.x; this.eye[1] = (h.drawn?.[1] ?? h.y) + HIPS_UP; this.eye[2] = h.drawn?.[2] ?? h.z;
       }
@@ -228,8 +255,9 @@ export class FallenView implements FramePart {
       if (turn > reach) c.yaw += reach - turn;
       else if (turn < -reach) c.yaw += -reach - turn;
       c.pitch = Math.max(Math.max(-1.5, this.head[1]! - reach), Math.min(Math.min(1.5, this.head[1]! + reach), c.pitch));
-      f.lookYaw = c.yaw;
-      f.lookPitch = c.pitch;
+      if (seated && f.cockpitFrame) c.yaw += angle(f.cockpitFrame.yaw - c.yaw) * seated * (1 - Math.exp(-f.dt / 45));
+      f.lookYaw = c.yaw + latch * angle(this.handleLook[0]! - c.yaw);
+      f.lookPitch = c.pitch + latch * (this.handleLook[1]! - c.pitch) - seated * WHEEL_DIP;
     }
     this.wasHeld = held;
     this.atDoor = door;

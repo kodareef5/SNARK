@@ -644,6 +644,8 @@ export class ClientSession {
   ownStride = 0;
   private ownEmote = 0;
   private riderReact = 0;
+  private wheelTaken = -1;
+  private wheelRider = -1;
   /** The word on the driver whose seat the survivor is pulling at. */
   heldDriverReact = 0;
   ownKind = 0;
@@ -1379,9 +1381,31 @@ export class ClientSession {
     }
     if (!b) return;
     const k = a && a !== b ? (at - a.tick) / (b.tick - a.tick) : 1;
+    // The wheel changes owners on this tick. Its local driver must arrive with it even in a delayed view.
+    const later = b, take = this.wheelRider >= 0 && at < this.wheelTaken ? this.drawn.find(this.wheelTaken) : null;
+    let insert = -1, extra = 0, stale = -1;
+    if (take) {
+      const rider = take.id[this.wheelRider]!;
+      insert = 0;
+      while (insert < later.count && later.id[insert]! < rider) insert++;
+      extra = insert >= later.count || later.id[insert] !== rider ? 1 : 0;
+      if (extra && later.count === out.id.length) {
+        // A full view trades a row the takeover snapshot dropped for the arriving rider.
+        let j = 0;
+        for (let old = 0; old < later.count; old++) {
+          const id = later.id[old]!;
+          while (j < take.count && take.id[j]! < id) j++;
+          if (j === take.count || take.id[j] !== id || take.gen[j] !== later.gen[old]) { stale = old; break; }
+        }
+        if (stale >= 0 && stale < insert) insert--;
+      }
+    }
     let i = 0;
-    const na = a ? a.count : 0;
-    for (let j = 0; j < b.count; j++) {
+    const na = a ? a.count : 0, count = later.count + extra - (stale >= 0 ? 1 : 0);
+    for (let row = 0; row < count; row++) {
+      const fresh = row === insert, b = fresh ? take! : later;
+      const old = row - (extra && row > insert ? 1 : 0);
+      const j = fresh ? this.wheelRider : old + (stale >= 0 && old >= stale ? 1 : 0);
       const id = b.id[j]!;
       while (i < na && a!.id[i]! < id) i++;
       const n = out.count++;
@@ -1407,7 +1431,7 @@ export class ClientSession {
 
       out.span[n] = b.span[j]!;
       out.grown[n] = b.grown[j]!;
-      const both = a !== b && i < na && a!.id[i] === id && a!.gen[i] === b.gen[j];
+      const both = !fresh && a !== b && i < na && a!.id[i] === id && a!.gen[i] === b.gen[j];
       const sameSeat = both && a!.seat[i] === b.seat[j] && a!.seatGen[i] === b.seatGen[j] && a!.seatSlot[i] === b.seatSlot[j];
       // A fall switches between feet and hips only at the first snapshot in its new frame.
       const switched = both && fallFrameChanged(this.registry.ids[b.kind[j]!] === "core:survivor", a!.cue[i]!, a!.react[i]!, b.cue[j]!, b.react[j]!);
@@ -2827,13 +2851,20 @@ export class ClientSession {
     if (this.cuts.size > 0) for (const [id, at] of this.cuts) if (at + CUT_PAST < tick - this.remoteDelay) this.cuts.delete(id);
     this.needFull = false;
     this.sessionState = state;
+    const changedDrive = this.driving !== driving;
     this.driving = driving;
+    if (changedDrive) this.wheelRider = -1;
     this.riderReact = 0;
     this.heldDriverReact = 0;
     if (driving >= 0) {
       const id = handleIndex(this.ownHandle);
       for (let i = 0; i < drawn.count && drawn.id[i]! <= id; i++) {
-        if (drawn.id[i] === id && makeHandle(id, drawn.gen[i]!) === this.ownHandle) this.riderReact = drawn.react[i]!;
+        if (drawn.id[i] === id && makeHandle(id, drawn.gen[i]!) === this.ownHandle) {
+          this.riderReact = drawn.react[i]!;
+          if (changedDrive && this.registry.vehicle[sb.kind] && drawn.seat[i] === driving + 1) {
+            this.wheelTaken = tick; this.wheelRider = i;
+          }
+        }
       }
     } else if (seatMoveOf(sb.react) === JACK_WIND && atDoor(sb.seatSlot)) {
       const seat = seatIndexOf(sb.seatSlot) + 1;

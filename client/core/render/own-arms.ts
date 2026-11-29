@@ -4,11 +4,12 @@
 // or stance.
 // Only what this client draws of itself: the server and every other client keep the shared pose.
 
+import { reach } from "../../../shared/anim/limb-pose.ts";
 import { PoseBuilder } from "../../../shared/anim/pose-builder.ts";
 import { blendPose, type Pose } from "../../../shared/anim/clip.ts";
-import { B_FINGERS_L, B_FINGERS_R, B_FINGERTIPS_L, B_FINGERTIPS_R, B_HAND_L, B_HAND_R, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_LEG_L, HUMAN } from "../../../shared/anim/human.ts";
+import { B_FINGERS_L, B_FINGERS_R, B_FINGERTIPS_L, B_FINGERTIPS_R, B_HAND_L, B_HAND_R, B_LOWER_ARM_L, B_LOWER_ARM_R, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_LEG_L, HUMAN } from "../../../shared/anim/human.ts";
 import { WIND_TICKS, actElapsed, castShare, castTick, holdsBall, smooth, swingShare, type AnimState } from "../../../shared/anim/pose.ts";
-import { BALL_CARRY_MOVE, BALL_CAST_MOVE, CARRY_MOVE, SAMPLE, S_AT, S_BEND, S_CURL, S_EYE, S_JOIN, S_LEFT, S_POLE, S_RIGHT, S_ROLL, poseArm, sampleMove, strikeMove, type EyeFrame } from "../../../shared/anim/strikes.ts";
+import { BALL_CARRY_MOVE, BALL_CAST_MOVE, CARRY_MOVE, SAMPLE, S_AT, S_BEND, S_CURL, S_EYE, S_JOIN, S_LEFT, S_POLE, S_RIGHT, S_ROLL, gripRotation, poseArm, sampleMove, strikeMove, type EyeFrame } from "../../../shared/anim/strikes.ts";
 import { JACK_HAUL, reactAge, reactFrames, seatMoveOf } from "../../../shared/anim/reactions.ts";
 import { seatEyeKeys } from "../../../shared/anim/seat-eye.ts";
 import { seatMovePhase } from "../../../shared/anim/seat-move.ts";
@@ -25,12 +26,13 @@ const RIDE_SPEED = 4;
 const builder = new PoseBuilder();
 const sample = new Float64Array(SAMPLE);
 const eye: EyeFrame = { y: 0, ahead: 0, sin: 0, cos: 1, left: 0, up: 0, width: 1, height: 1 };
+const palm = new Float64Array(4), shoulderShift = new Float64Array(3);
 const seatSample = new Float64Array(SAMPLE);
 const wrist = new Float64Array(3), screen = new Float32Array(3);
 
 /** The eye keys travel with the camera while the shoulders travel with the car. Origin is camera-relative. */
 export function ownSeatArms(pose: Pose, word: number, tick: number, side: number, openTicks: number, cam: Camera,
-  rotation: Float64Array, origin: Float64Array, rest = HUMAN.rest): boolean {
+  rotation: Float64Array, origin: Float64Array, rest = HUMAN.rest, openAngle = -side): boolean {
   const move = seatEyeKeys(word, tick, openTicks, seatSample);
   if (!move) return false;
   const age = reactAge(word, tick), frames = reactFrames(word), haul = seatMoveOf(word) === JACK_HAUL;
@@ -67,6 +69,35 @@ export function ownSeatArms(pose: Pose, word: number, tick: number, side: number
   const latch = haul ? 0 : smooth(phase / .14) * (1 - smooth((phase - .32) / .16));
   arm(pose, b.pose, share * (side < 0 ? 1 - latch : 1), B_SHOULDER_R, B_UPPER_LEG_L, B_FINGERS_R, B_PROP_R, B_FINGERTIPS_R);
   arm(pose, b.pose, share * (side > 0 ? 1 - latch : 1), B_SHOULDER_L, B_SHOULDER_R, B_FINGERS_L, B_PROP_L, B_FINGERTIPS_L);
+  if (latch > 0) {
+    const left = side > 0, wrist = left ? B_HAND_L : B_HAND_R, fingers = left ? B_FINGERS_L : B_FINGERS_R;
+    const tips = left ? B_FINGERTIPS_L : B_FINGERTIPS_R;
+    b.from(pose, rest);
+    const upper = left ? B_UPPER_ARM_L : B_UPPER_ARM_R, lower = left ? B_LOWER_ARM_L : B_LOWER_ARM_R;
+    const shoulder = b.joint(upper), elbow = b.joint(lower), lever = b.joint(wrist);
+    const upperLength = Math.hypot(shoulder[0] - elbow[0], shoulder[1] - elbow[1], shoulder[2] - elbow[2]);
+    const foreLength = Math.hypot(lever[0] - elbow[0], lever[1] - elbow[1], lever[2] - elbow[2]);
+    // The near arm enters from below the eye, with its sleeve and wrist still joined at the lever.
+    const length = upperLength + foreLength, ahead = -.64 * length, down = -.64 * length, aside = side * .12 * length;
+    const depth = cp * ahead - sp * down;
+    quatUnrotate(rotation, 0, cy * aside + sy * depth, sp * ahead + cp * down, cy * depth - sy * aside, shoulderShift, 0);
+    for (let i = 0; i < 3; i++) {
+      shoulderShift[i] = latch * (lever[i]! + shoulderShift[i]! - shoulder[i]!);
+      lever[i]! -= shoulderShift[i]!;
+    }
+    quatRotate(rotation, 0, shoulderShift[0]!, shoulderShift[1]!, shoulderShift[2]!, shoulderShift, 0);
+    for (let i = 0; i < 3; i++) origin[i]! += shoulderShift[i]!;
+    reach(b, upper, lower, upperLength, foreLength, lever, [side * .6, -.7, -.3], 0);
+    blendPose(pose, pose, b.pose, 1, upper, lower + 1);
+    // The palm faces the swinging panel, fingers rising from the lever while the wrist stays put.
+    const swing = Math.min(1, age / openTicks) * openAngle;
+    gripRotation(left ? 1 : -1, Math.sin(swing), 0, Math.cos(swing), -.25 * side, .9, .12, palm);
+    b.rotate(wrist, palm, 0).straighten(fingers).straighten(fingers + 1).straighten(tips);
+    b.local(fingers, 0, 0, -side * 12).local(tips, 0, 0, -side * 16);
+    blendPose(pose, pose, b.pose, latch, wrist, wrist + 1);
+    blendPose(pose, pose, b.pose, latch, fingers, fingers + 2);
+    blendPose(pose, pose, b.pose, latch, tips, tips + 1);
+  }
   return true;
 }
 

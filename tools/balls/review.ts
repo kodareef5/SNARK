@@ -3,9 +3,10 @@
 // renderer. One tame is kept and loosed, pictured at each moment and checked as it goes. Each of the two clicks is also
 // filmed, a picture every two ticks of the act from the release to the catch, from the thrower's eye and from a watcher
 // at the side, each strip joined into one sheet. The tame is a raptor, or the species --species names: one with a
-// landing clip plays it as the loosed body finishes forming.
+// landing clip plays it as the loosed body finishes forming. --vehicle parks an owned vehicle for the same two throws.
+// --resident uses the installed meshes and palette in memory to review the motion without preparing streamed textures.
 //
-//   bun tools/balls/review.ts [--out var/balls/review] [--size 960x600] [--tier high] [--species pteranodon]
+//   bun tools/balls/review.ts [--out var/balls/review] [--size 960x600] [--tier high] [--species pteranodon | --vehicle compact] [--resident]
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { App } from "../../client/core/app.ts";
@@ -33,15 +34,6 @@ import type { NamePrompt } from "../../client/core/ui/tame.ts";
 /** A film strip's pictures: every STRIP_EVERY ticks of the act, from its release to its catch, STRIP_ACROSS to a row of the sheet. */
 const STRIP_EVERY = 2;
 const STRIP_ACROSS = 6;
-
-function uploadOnly(raster: Rasterizer, packet: FramePacket): void {
-  if (!(packet.uploads.length + packet.drops.length + packet.assetUploads.length + packet.assetDrops.length + packet.texUploads.length + packet.texDrops.length)) return;
-  // As tools/snap.settle does: take the uploads without rasterizing every frame between pictures.
-  const counts = [packet.drawCount, packet.tileCount, packet.casterCount, packet.cascadeCount] as const;
-  packet.drawCount = packet.tileCount = packet.casterCount = packet.cascadeCount = 0;
-  raster.render(packet);
-  [packet.drawCount, packet.tileCount, packet.casterCount, packet.cascadeCount] = counts;
-}
 
 /** `color`, `width` by `height`, at half its size: each pixel the mean of four. */
 function halved(color: Uint8ClampedArray, width: number, height: number): Uint8Array {
@@ -71,31 +63,36 @@ if (import.meta.main) {
   const out = resolve(value("--out") ?? "var/balls/review");
   const [width, height] = (value("--size") ?? "960x600").split("x").map(Number) as [number, number];
   const tier = (value("--tier") ?? "high") as "high";
-  const species = value("--species") ?? "raptor";
+  const vehicle = value("--vehicle");
+  const species = vehicle ?? value("--species") ?? "raptor";
   mkdirSync(out, { recursive: true });
   const bytes = corePack(SOURCE), pack = parsePack(bytes);
-  const named = await namedTextures(SOURCE);
-  const files = splitWithTextures(bytes, (t) => {
+  const named = args.includes("--resident") ? null : await namedTextures(SOURCE);
+  const files = named && splitWithTextures(bytes, (t) => {
     const texture = named.get(t.id);
     if (!texture) throw new Error(`no texture ${t.id}`);
     return rgbaOf(texture.material, t.role, t.top);
   });
-  // The modelled balls wear the suit's pictures; the stand-ins are flat.
-  const modelled = files.manifest.textures?.some((t) => t.id.startsWith("core:soul-ball")) ?? false;
+  const modelled = pack.header.textures?.some(t => t.id.startsWith("core:soul-ball")) ?? false;
   const built = compileContent(CORE_CONTENT);
   if (!built.registry) throw new Error(built.errors.join("\n"));
   const reg = built.registry;
   const [BALL, FULL, KIND] = [reg.index.get("core:soul_ball")!, reg.index.get("core:soul_ball_full")!, reg.index.get(`core:${species}`)!];
+  const subject = reg.defs[KIND];
+  if (subject?.type !== "species") throw new Error(`Unknown species: ${species}`);
+  const bodyMesh = subject.mesh;
+  if (vehicle && (!reg.vehicle[KIND] || reg.vehicle[KIND]!.noBall)) throw new Error(`Choose a vehicle a ball can keep: ${vehicle}`);
   const h = new Harness({}, 211, 60, { dev: true, clips: pack.clips, rigs: pack.header.rigs }, reg);
-  const boot = parsePack(files.files[0]!);
+  const boot = files ? parsePack(files.files[0]!) : pack;
+  const meshes = files?.manifest.meshes ?? pack.header.meshes;
   /** A client of its own App, asset stream and software renderer; the reviewer, and a watcher standing at the side. */
   const client = (name: string) => {
-    const port = new FakeNet(files.files, { keep: true });
+    const stream = files ? { manifest: files.manifest, port: new FakeNet(files.files, { keep: true }) } : undefined;
     const session = h.join(name, {}, { manual: true, look: defaultLook() });
-    const app = new App(session, reg, boot, { manifest: files.manifest, port });
+    const app = new App(session, reg, boot, stream);
     app.ui.settings.tier = tier;
     app.ui.settings.steady = false;
-    return { session, app, port, raster: null as Rasterizer | null, packet: null as FramePacket | null };
+    return { session, app, port: stream?.port, raster: null as Rasterizer | null, packet: null as FramePacket | null };
   };
   const me = client("reviewer"), watcher = client("watcher");
   const { session, app } = me;
@@ -105,11 +102,11 @@ if (import.meta.main) {
   let filming: (() => void) | null = null;
   const frame = (now: number) => {
     for (const c of [me, watcher]) {
-      c.port.advance(now);
+      c.port?.advance(now);
       c.packet = c.app.frame(now, width, height);
       if (c.packet && c.session.world) {
-        c.raster ??= new Rasterizer(width, height, boot, c.session.world.hf, files.manifest);
-        uploadOnly(c.raster, c.packet);
+        c.raster ??= new Rasterizer(width, height, boot, c.session.world.hf, files?.manifest);
+        c.raster.take(c.packet);
       }
     }
     filming?.();
@@ -119,7 +116,7 @@ if (import.meta.main) {
   const shots: { name: string; note: string; prompt: string; balls: number; tames: number; shows: number }[] = [];
   const drawn = (id: string): number => {
     let n = 0;
-    for (let i = 0; i < me.packet!.drawCount; i++) if (files.manifest.meshes[me.packet!.drawMesh[i]!]!.id.startsWith(id)) n++;
+    for (let i = 0; i < me.packet!.drawCount; i++) if (meshes[me.packet!.drawMesh[i]!]!.id.startsWith(id)) n++;
     return n;
   };
   const shoot = (name: string, note: string) => {
@@ -127,7 +124,7 @@ if (import.meta.main) {
     me.raster.render(me.packet);
     drawUi(me.raster.color, width, height, app.ui.frame);
     writeFileSync(resolve(out, `${String(shots.length + 1).padStart(2, "0")}-${name}.png`), encodePng(width, height, me.raster.color.slice()));
-    const shot = { name, note, prompt: app.hud.prompt, balls: drawn("core:soul_ball"), tames: drawn(`core:${species}`), shows: app.souls!.shows.filter((s) => s.live).length };
+    const shot = { name, note, prompt: app.hud.prompt, balls: drawn("core:soul_ball"), tames: drawn(bodyMesh), shows: app.souls!.shows.filter((s) => s.live).length };
     shots.push(shot);
     console.log(`${shots.length} ${name}: balls drawn ${shot.balls}, ${species}s drawn ${shot.tames}, shows ${shot.shows}, prompt "${shot.prompt}"`);
   };
@@ -139,11 +136,21 @@ if (import.meta.main) {
    */
   const film = (name: string): number[][] => {
     const thrower = handleIndex(session.ownHandle);
-    const strips = [me, watcher].map((c) => ({ c, next: BALL_RELEASE, pictures: [] as Uint8Array[], ticks: [] as number[], done: false }));
+    const strips = [me, watcher].map((c) => ({ c, next: BALL_RELEASE, pictures: [] as Uint8Array[], ticks: [] as number[], dissolving: 0, done: false }));
     filming = () => {
       for (const s of strips) {
         const show = s.c.app.souls!.showOf(thrower);
         if (!show || s.done || show.tick < s.next || !s.c.packet || !s.c.raster) continue;
+        if (vehicle) {
+          const p = s.c.packet;
+          for (let d = 0; d < p.drawCount; d++) {
+            const amount = p.drawDigit[d * 4 + 3]!;
+            if (amount > .1 && amount < .9 && meshes[p.drawMesh[d]!]!.id === bodyMesh) {
+              s.dissolving++;
+              break;
+            }
+          }
+        }
         s.c.raster.render(s.c.packet);
         s.pictures.push(halved(s.c.raster.color, width, height));
         s.ticks.push(Math.round(show.tick * 10) / 10);
@@ -161,6 +168,7 @@ if (import.meta.main) {
       writeFileSync(resolve(out, file), encodePng(made.width, made.height, made.rgba));
       sheets.push(file);
       console.log(`${file}: ${s.pictures.length} pictures at ticks ${s.ticks.join(" ")}`);
+      if (vehicle) must(`${from} sees the ${species} digitize through the ${name}`, s.dissolving >= 3);
     }
     return strips.map((s) => s.ticks);
   };
@@ -170,48 +178,60 @@ if (import.meta.main) {
     session.text("enablecheats");
     watcher.session.text("enablecheats");
     run(250);
-    // On the proving ground's flat, looking up its length, with a ball and a saddled tame of her own four metres ahead.
+    // The proving ground leaves room for both the keeper and the watcher.
     session.text("tp 256 190");
     app.controls.yaw = 0;
     app.controls.pitch = -0.1;
     run(500);
     session.text("give soul_ball 1");
     run(250);
-    session.text(`gmsummon ${species} 20`);
+    const ents = h.world.ents, mine = h.ent(session), rec = h.host.records.byPid.get(h.client(session)!.pid)!;
+    if (vehicle) {
+      const parked = h.host.spawnVehicle(`core:${vehicle}`, ents.x[mine]!, ents.z[mine]! + 5, rec.team, -.8);
+      if (parked < 0) throw new Error(`Could not park ${vehicle} for the throw`);
+    } else session.text(`gmsummon ${species} 20`);
     run(400);
-    const rec = h.host.records.byPid.get(h.client(session)!.pid)!;
     const tame = [...h.host.records.byPid.values()].find((r) => r.kind === KIND && r.team === rec.team)!;
-    must(`a ${species} of hers stands ahead, saddled`, tame !== undefined && tame.saddle !== 0 && h.host.records.entOf.has(tame.pid));
-    // The watcher stands seven metres to her side, looking across at a point three and a half metres ahead of her.
-    const ents = h.world.ents, body = h.host.records.entOf.get(tame.pid)!, mine = h.ent(session);
+    must(`her ${species} stands ahead`, !!tame && (!!vehicle || tame.saddle !== 0) && h.host.records.entOf.has(tame.pid));
+    const body = h.host.records.entOf.get(tame.pid)!;
     let ax = ents.x[body]! - ents.x[mine]!, az = ents.z[body]! - ents.z[mine]!;
     const along = Math.hypot(ax, az) || 1;
     ax /= along;
     az /= along;
-    const mx = ents.x[mine]! + ax * 3.5, mz = ents.z[mine]! + az * 3.5, wx = mx - az * 7, wz = mz + ax * 7;
+    const focus = vehicle ? 4.5 : 3.5, distance = vehicle ? 4.8 : 7;
+    const mx = ents.x[mine]! + ax * focus, mz = ents.z[mine]! + az * focus;
+    const wx = mx - az * distance, wz = mz + ax * distance;
     watcher.session.text(`tp ${wx.toFixed(3)} ${wz.toFixed(3)}`);
     watcher.app.controls.yaw = Math.atan2(mx - wx, mz - wz);
     watcher.app.controls.pitch = -0.12;
     run(400);
-    // The client asks for a name, as it does for every new tame, and is given one.
-    must("the client asks its name", app.ui.screen<NamePrompt>("naming").open);
-    app.ui.screen<NamePrompt>("naming").edit("Bitey");
-    tap("Enter");
+    const name = vehicle ? "Finch" : "Bitey";
+    const label = vehicle ? `${name} (${species.replace(/_/g, " ")})` : name;
+    if (vehicle) {
+      tame.name = name;
+      if (tame.genome) tame.genome.colors[0] = 233;
+      h.host.refreshBody(tame);
+      app.controls.pitch = Math.atan2(ents.y[body]! + .75 - ents.y[mine]! - 1.62, along);
+    } else {
+      must("the client asks its name", app.ui.screen<NamePrompt>("naming").open);
+      app.ui.screen<NamePrompt>("naming").edit(name);
+      tap("Enter");
+      tame.stance = 0;
+    }
     run(300);
-    must("it is named", tame.name === "Bitey" && !app.ui.screen<NamePrompt>("naming").open);
-    tame.stance = 0;
+    must("it is named", tame.name === name && !app.ui.screen<NamePrompt>("naming").open);
     const inv = h.host.items.inv(rec);
     h.host.items.move(rec, inv.item.indexOf(BALL), rec, inv.hotbar, 0);
     run(300);
     tap("Digit1");
     run(900);
     must("the empty ball is in her hand", session.inventory!.item[session.inventory!.hotbar + session.held] === BALL);
-    shoot("eye", "from the eye, where no body is drawn: Bitey ahead, and the prompt naming what a click would keep");
-    must("the prompt offers to keep it", app.hud.prompt.includes("click  keep Bitey"));
+    shoot("eye", `From the eye with ${name} ahead and the empty ball ready.`);
+    must("the prompt offers to keep it", app.hud.prompt.includes(`click  keep ${name}`));
     tap("KeyV");
     run(500);
     must("V stood the view back", app.view.thirdPerson);
-    shoot("before", "third person: the survivor, the empty ball in her hand, and Bitey saddled ahead");
+    shoot("before", `The survivor holds the empty ball with ${name} ahead.`);
     must("the ball is drawn in her hand", shots[shots.length - 1]!.balls > 0);
     const before = { tames: shots[shots.length - 1]!.tames, corrections: session.stats.corrections };
     must(`the ${species} is drawn`, before.tames > 0);
@@ -219,19 +239,19 @@ if (import.meta.main) {
     run(500);
     must("V took the view back to the eye", !app.view.thirdPerson);
 
-    // The click, filmed: thrown at its release, open on Bitey, streaming it in, shut, and caught.
+    // Both clients follow the same throw through to its catch.
     const kept = film("keep");
     must("it is in the ball", tame.stored !== 0 && !h.host.records.entOf.has(tame.pid) && h.host.items.inv(rec).item[inv.hotbar] === FULL);
     must("both strips ran from the release to the catch", kept.every((t) => t.length >= 15 && t[0]! < BALL_RELEASE + 1 && t.at(-1)! >= BALL_CATCH - STRIP_EVERY));
     run(300);
     shoot("kept", "the ground bare, the ball full, and the prompt offering to loose it");
     must(`the ${species} is gone from the view`, shots[shots.length - 1]!.tames === 0);
-    must("the prompt offers to loose it", app.hud.prompt === "click  loose Bitey");
-    must("her client was told what the ball holds", session.kept[0].get(inv.hotbar)?.name === "Bitey" && session.kept[0].get(inv.hotbar)?.kind === KIND);
+    must("the prompt offers to loose it", app.hud.prompt === `click  loose ${label}`);
+    must("her client was told what the ball holds", session.kept[0].get(inv.hotbar)?.name === name && session.kept[0].get(inv.hotbar)?.kind === KIND);
 
     // The inventory's line about it, with the full ball picked up.
     const line = ballInfo(reg, FULL, session.kept[0].get(inv.hotbar), session.inventory!.spoilAt[inv.hotbar]!, session.serverTick);
-    must(`the inventory's line names it and its charge ("${line}")`, /^soul ball holds Bitey, .+, level \d+; (30|29) days left$/.test(line));
+    must(`the inventory's line names it and its charge ("${line}")`, vehicle ? [`soul ball holds ${label}; 29 days left`, `soul ball holds ${label}; 30 days left`].includes(line) : /^soul ball holds Bitey, .+, level \d+; (30|29) days left$/.test(line));
     tap("KeyI");
     run(300);
     app.ui.screen<InventoryScreen>("inventory").hoverBox = 0;
@@ -239,25 +259,25 @@ if (import.meta.main) {
     run(100);
     shoot("inventory", "the bag open, the pointer on the full ball: the line at the foot says what it holds and the charge it has left");
     tap("KeyI");
-    app.controls.pitch = -0.25;
+    app.controls.pitch = vehicle ? -.32 : -.25;
     run(400);
 
     // Loosed where she looks, a little way up the ground, filmed as it forms out of the stream.
     const loosed = film("loose");
     // A species with a landing clip was cued to land as its body finished forming.
     const cue = h.world.ents.cue[h.host.records.entOf.get(tame.pid)!]!;
-    must("the loosed tame landed", !h.world.anims[KIND]?.land || ((cue >>> 1) & 7) === CUE_LAND);
+    must("the loosed tame landed", !!vehicle || !h.world.anims[KIND]?.land || ((cue >>> 1) & 7) === CUE_LAND);
     must("it is out again", tame.stored === 0 && h.host.records.entOf.has(tame.pid) && h.host.items.inv(rec).item[inv.hotbar] === BALL);
     must("both strips ran from the release to the catch", loosed.every((t) => t.length >= 15 && t[0]! < BALL_RELEASE + 1 && t.at(-1)! >= BALL_CATCH - STRIP_EVERY));
     run(300);
-    shoot("loosed", "Bitey out again where she looked, saddle on, and the ball empty");
+    shoot("loosed", `${name} stands where she looked and the ball is empty.`);
     must(`the ${species} is drawn again`, shots[shots.length - 1]!.tames > 0);
-    must("it kept its saddle and its name", tame.saddle !== 0 && tame.name === "Bitey");
+    must("it kept its name and equipment", (!!vehicle || tame.saddle !== 0) && tame.name === name);
     must("her client knows the ball is empty", session.kept[0].size === 0);
     must("both were seen and heard", session.events.filter((e) => e.kind === EVENT_BALL).length === 0 && h.host.balls.kept === 1 && h.host.balls.loosed === 1);
     must(`the prediction agreed throughout (${session.stats.corrections - before.corrections} corrections)`, session.stats.corrections === before.corrections);
     must("nothing was made or lost", h.host.items.audit().length === 0);
-    writeFileSync(resolve(out, "report.json"), JSON.stringify({ generated: new Date().toISOString(), pipeline: "Harness server, App with its own keys, streamed pack, Rasterizer", tier, modelled, size: [width, height], line, shots, sheets }, null, 2));
+    writeFileSync(resolve(out, "report.json"), JSON.stringify({ generated: new Date().toISOString(), pipeline: `Harness server, App with its own keys, ${files ? "streamed" : "resident"} pack, Rasterizer`, tier, modelled, size: [width, height], line, shots, sheets }, null, 2));
     console.log(`${out}: ${shots.length} pictures of one keep and one loose, and ${sheets.length} film sheets${modelled ? "" : " (the stand-in ball: build core:soul-ball for the modelled one)"}`);
   } finally {
     h.host.shutdown();

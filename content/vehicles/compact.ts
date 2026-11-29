@@ -35,6 +35,9 @@ export const ROAD_CAR: WheelVehicleDefinition = {
 
 export const COMPACT_VEHICLE: WheelVehicleDefinition = {
   ...ROAD_CAR,
+  seats: ROAD_CAR.seats.map(seat => seat.driver ? { ...seat, pose: "drive",
+    controls: { style: "helm", left: [.606, .89, .55], right: [.234, .89, .55],
+      turn: { pivot: COMPACT_ART.anchors.steering, axis: [0, 0, 1], ratio: ROAD_CAR.steeringWheel!.ratio } } } : seat),
   doors: ROAD_CAR.doors.map((door, i) => ({ ...door, handle: [i ? -.8345 : .8345, .750, -.555] as const })),
 };
 

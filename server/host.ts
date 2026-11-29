@@ -174,7 +174,8 @@ import { ARMOR_SLOTS, FLAG_ON, WARDROBE_SLOTS } from "../shared/sim/items.ts";
 import { hairRate } from "../shared/people/hair.ts";
 import { Relook } from "./people/look.ts";
 import { CUE_HELD, CUE_OUT, CUE_TORPOR, HumanAnim } from "../shared/anim/pose.ts";
-import { REACT_RULES, TIER_FALL, TIER_STAGGER } from "../shared/sim/react.ts";
+import { isDoorRecoil } from "../shared/anim/reactions.ts";
+import { REACT_RULES, TIER_FALL } from "../shared/sim/react.ts";
 import { Reactions, SHOVE_MOST } from "./reactions.ts";
 import { bodyMass } from "../shared/sim/body-mass.ts";
 import { solidOf } from "../shared/sim/vehicle-movers.ts";
@@ -1443,7 +1444,13 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     refreshBody(rec);
     taming.out(rec, out);
     const e = records.entOf.get(rec.pid);
-    if (e !== undefined) creatures.knocked(e, out);
+    if (e !== undefined) {
+      if (out && isDoorRecoil(world.ents.react[e]!)) {
+        reactions.end(e);
+        world.ents.vx[e] = world.ents.vz[e] = 0;
+      }
+      creatures.knocked(e, out);
+    }
   };
   survival.onInjured = (rec, on) => void (on ? buffs.give(rec, injured) : buffs.take(rec, injured));
   buffs.onChange = (rec) => refreshBody(rec);
@@ -2269,11 +2276,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     return fell || rec.kind === survivor;
   };
   urban.onSeatMove = body => reactions.end(body);
-  urban.onJackShake = (body, dx, dz) => {
-    const tier = reactions.shove(body, rules.num("StaggerSpeed"), dx, dz, 1, true, true);
-    if (tier !== TIER_STAGGER) reactions.stumble(body, dx, dz);
-    world.ents.vx[body]! += dx * 1.1;
-    world.ents.vz[body]! += dz * 1.1;
+  urban.onJackShake = (body, dx, dz, recoil) => {
+    reactions.stumble(body, dx, dz, recoil);
+    world.ents.vx[body]! += dx * 2;
+    world.ents.vz[body]! += dz * 2;
   };
   urban.onJackOut = (body, byPid, landing, solved, rotation) => {
     const ents = world.ents, x = landing.x - ents.x[body]!, z = landing.z - ents.z[body]!;

@@ -101,6 +101,9 @@ export class Director implements FramePart {
   readonly mount = { up: 0, boom: 0, forward: 0 };
   readonly local = new Float64Array(3);
   readonly posedEye = new Float64Array(3);
+  readonly lastHaulEye = new Float64Array(5);
+  haulCar = -1;
+  cockpitBlendMs = 0;
   readonly flinchLook = new Float64Array(2);
   /** The own body as it is drawn, and the camera placed: rows of the frame after the sight's. */
   readonly body: FramePart = { step: (f) => ownBody(this, f) };

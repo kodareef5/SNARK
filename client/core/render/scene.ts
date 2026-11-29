@@ -523,6 +523,7 @@ export class Scene {
     const m = this.meshOfKind[kind];
     return m === undefined || m === HIDDEN ? 0 : (this.assets.manifest.meshes[m]?.half[2] ?? 0);
   };
+  private readonly hideVehicleContact = (id: number) => this.souled!.hidden.has(id, this.now) || this.characters.formingVehicle(id);
   /** What contact reads of the registry: bodies' sizes and vehicles' (contact.ts). */
   private readonly parkedContacts: ParkedContacts;
   private readonly sizes: Pick<Registry, "bodyRadius" | "bodyHeight" | "vehicle">;
@@ -1029,7 +1030,7 @@ export class Scene {
       // The bodies nearest the camera, for their contact and, by night where the tier's shadows say so, for the shadows in
       // the lamps' pool cards (lamp.ts poolShade), which a tier without contact reads for nothing else.
       const contacts = p.tier.contact || (p.tier.shadows.pools === true && this.streetLamps.on && this.streetLamps.shaded && lampsOn(p.frame) > 0.004);
-      contactFrame(p.frame, contacts, this.sizes, remote, this.own, cam, this.halfLength);
+      contactFrame(p.frame, contacts, this.sizes, remote, this.own, cam, this.halfLength, this.souled ? this.hideVehicleContact : undefined);
       if (contacts) this.parkedContacts.add(p.frame, this.world.structs, this.assets.manifest.meshes, this.meshOfKind, cam);
       if (!this.plainSky && this.skyMaterial >= 0) this.assets.residency.material(this.skyMaterial, SKY_ASKED.pixels, SKY_ASKED.distance, undefined, true);
     }

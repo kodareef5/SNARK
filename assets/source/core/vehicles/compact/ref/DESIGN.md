@@ -66,9 +66,9 @@ capsule bounds, not a guarantee for every future body proportion.
 
 The model keeps those anchors and the inner ceiling. Seat backs and headrests
 stay behind the human back plane, and the footwell reaches z 1.16 for the toes.
-The steering wheel's centre is the pivot; its rim is .186 round with a .0175 grip. Current
-neutral hand centers are (.6684,.9088,.5367) and (.1716,.9088,.5367), so a precise
-finger grip remains a future pose correction. The relaxed passenger arm capsule
+The steering wheel pivots at its centre and has a .186 m rim radius and a .0175 m grip radius.
+The driver's neutral arm pose puts the hands slightly outside the rim. The fitted driving pose
+wraps them around the rim at (.606,.89,.55) and (.234,.89,.55). The relaxed passenger arm capsule
 previously reached X=-.859 and can overlap the side; that motion-fit issue should
 be reviewed with actual body art instead of scaling down the person.
 

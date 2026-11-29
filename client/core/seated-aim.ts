@@ -13,10 +13,20 @@ import { quatRotate } from "../../shared/math/quat.ts";
 import type { Pack } from "../../shared/pack/pack.ts";
 import { seatIndexOf } from "../../shared/sim/seats.ts";
 import { GEAR_COUNT, GEAR_HELD, GEAR_WORN } from "../../shared/sim/entities.ts";
-import { rayVehicleCover, vehiclePoint } from "../../shared/sim/vehicle-frame.ts";
+import { rayVehicleCover, vehiclePoint, type VehicleFrame } from "../../shared/sim/vehicle-frame.ts";
 import { vehicleDoor } from "../../shared/sim/vehicle-panels.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
 import type { RemoteSample } from "./session.ts";
+
+/** The road driver's resting eye leaves the hands and rim in the lower part of the windscreen. */
+export const WHEEL_DIP = .22;
+const shift = new Float64Array(3);
+export function wheelEye(frame: VehicleFrame, eye: Float64Array, share: number): void {
+  vehiclePoint(frame, [0, -.035, -.14], shift);
+  eye[0]! += share * (shift[0]! - frame.x);
+  eye[1]! += share * (shift[1]! - frame.y);
+  eye[2]! += share * (shift[2]! - frame.z);
+}
 
 export class SeatedAim {
   private readonly reg: Registry;
@@ -108,19 +118,30 @@ export class SeatedAim {
     return false;
   }
 
-  /** The thief looks down to catch the lever, then back up as the door clears. */
+  /** The thief sights across the lever into the opening, with room to see the reaching hand. */
   latchLook(word: number, tick: number, eye: Float64Array, look: Float64Array): number {
     const def = this.seat.vehicle, seat = this.seat.definition;
     if (!def || seat?.door === undefined) return 0;
     const phase = seatMovePhase(word, tick, def.doors[seat.door]!.openTicks);
     const weight = Math.max(0, Math.min(1, phase / .12, (.45 - phase) / .13));
     if (!weight) return 0;
-    const target = this.partnerEye;
-    doorHandle(def, seat, vehicleDoor(this.frame.doors, seat.door), target);
-    vehiclePoint(this.frame, target, target);
-    const x = target[0]! - eye[0]!, z = target[2]! - eye[2]!;
-    look[0] = Math.atan2(x, z); look[1] = Math.atan2(target[1]! - eye[1]!, Math.hypot(x, z));
-    return weight * weight * (3 - 2 * weight);
+    const share = weight * weight * (3 - 2 * weight), target = this.partnerEye, frame = this.frame;
+    const basis = this.body.frame, side = Math.sign(seat.entry[0]);
+    for (let axis = 0; axis < 3; axis++) {
+      const row = 3 + axis * 3;
+      eye[axis]! += share * (.42 * side * basis[row]! + .06 * basis[row + 1]! + .31 * basis[row + 2]!);
+    }
+    doorHandle(def, seat, vehicleDoor(frame.doors, seat.door), target);
+    vehiclePoint(frame, target, target);
+    const hx = target[0]! - eye[0]!, hy = target[1]! - eye[1]!, hz = target[2]! - eye[2]!;
+    const handle = .56 / (Math.hypot(hx, hy, hz) || 1);
+    target.set(seat.anchor); target[1]! += .64;
+    vehiclePoint(frame, target, target);
+    const dx = target[0]! - eye[0]!, dy = target[1]! - eye[1]!, dz = target[2]! - eye[2]!;
+    const driver = .44 / (Math.hypot(dx, dy, dz) || 1);
+    const x = hx * handle + dx * driver, y = hy * handle + dy * driver, z = hz * handle + dz * driver;
+    look[0] = Math.atan2(x, z); look[1] = Math.atan2(y, Math.hypot(x, z));
+    return share;
   }
 
   /** null means an ordinary unseated target; Infinity means a posed seated/vehicle target was missed. */

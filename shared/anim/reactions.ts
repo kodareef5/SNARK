@@ -4,10 +4,11 @@
 // machine decodes the same numbers from that file, so a shot is judged against the pose that is drawn, and no solver
 // runs while a frame is drawn or a tick judged.
 
-import { detAtan2, detCos, detSin } from "../math/scalar.ts";
+import { clamp, detAtan2, detCos, detSin, TAU } from "../math/scalar.ts";
 import { REACT_FRAMES, reactClass } from "../sim/react.ts";
-import type { Pose } from "./clip.ts";
-import { B_HEAD, B_HIPS, B_UPPER_ARM_L, B_UPPER_ARM_R, HUMAN, HUMAN_RAGDOLL } from "./human.ts";
+import { blendPose, Pose } from "./clip.ts";
+import { B_HEAD, B_HIPS, B_UPPER_ARM_L, B_UPPER_ARM_R, HUMAN, HUMAN_BONES, HUMAN_RAGDOLL } from "./human.ts";
+import { jackPose, WIND } from "./jack-poses.ts";
 
 // A topple or rise uses 3 bits for kind, 8 for its start, 8 for its lying pose, 7 for facing and 6 for signed half turns.
 export const REACT_NONE = 0;
@@ -45,6 +46,15 @@ export function packReact(kind: number, start: number, dir: number, height: numb
   if (kind === REACT_NONE) return 0;
   return ((kind & 7) | ((start & 255) << START_SHIFT) | ((dir & 15) << DIR_SHIFT) | ((height & 3) << HEIGHT_SHIFT) | ((strength & 3) << STRENGTH_SHIFT)) >>> 0;
 }
+
+/** A door stagger keeps the pull phase, door side, chassis facing and hip drop in its spare bits. */
+export function doorRecoil(phase: number, side: number, yaw: number, drop: number): number {
+  const frame = 1 + Math.round(clamp(phase, 0, 1) * 14);
+  return ((frame << 19) | ((side < 0 ? 1 : 0) << 23) | ((Math.round(yaw * 32 / TAU) & 31) << 24) |
+    (Math.round(clamp(drop * 16, 0, 7)) << 29)) >>> 0;
+}
+
+export const isDoorRecoil = (word: number): boolean => reactClass(word) === REACT_STAGGER && (word >>> 19) !== 0;
 
 /** The two offsets are metres in the car's frame, rounded to sixteenths. */
 export function packSeatMove(move: number, start: number, ticks: number, across = 0, along = 0): number {
@@ -247,7 +257,7 @@ export function holdReactCurves(packed: string): void {
 export function reactCurve(word: number): Float64Array | null {
   const kind = reactKind(word);
   if (kind !== REACT_STAGGER && kind !== REACT_HEAVY || !kept) return null;
-  const key = word & ~(255 << START_SHIFT);
+  const key = (word & ((1 << FACING_SHIFT) - 1)) & ~(255 << START_SHIFT);
   const known = curves.get(key);
   if (known) return known;
   const dir = reactDir(word), mirrored = dir >= KEPT_DIRS;
@@ -269,6 +279,7 @@ export function reactCurve(word: number): Float64Array | null {
 }
 
 const turn = new Float64Array(4);
+const releasePose = new Pose(HUMAN_BONES);
 
 /**
  * Lays the reaction `word` over `pose` at `tick`: each turned body's bone turned further by the curve, between its frames
@@ -281,6 +292,13 @@ export function react(pose: Pose, word: number, tick: number, twist = 0, facing 
   const age = reactAge(word, tick), frames = reactFrames(word);
   if (!(age >= 0) || age >= frames) return;
   const kind = reactKind(word);
+  if (isDoorRecoil(word) && age < 12) {
+    const phase = (((word >>> 19) & 15) - 1) / 14, side = (word & (1 << 23)) ? -1 : 1;
+    jackPose(WIND, phase, side, releasePose);
+    releasePose.root[1]! -= (word >>> 29) / 16;
+    if (Number.isFinite(facing)) turnAbout(releasePose, (((word >>> 24) & 31) / 32 - facing) * TAU);
+    blendPose(pose, pose, releasePose, smooth(phase / .15) * (1 - smooth(age / 12)));
+  }
   if (kind === REACT_FALL || kind === REACT_RISE) {
     const k = kind === REACT_FALL ? toppleShare(age) : riseShare(age);
     if (k <= 0) return;

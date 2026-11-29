@@ -4,7 +4,7 @@
 // knocks it down. Once a reaction ends the body cannot be staggered again for a few seconds, so blows cannot chain it.
 
 import { TICK_RATE } from "../shared/coords.ts";
-import { facingOf, LIE_WAYS, packLie, packReact, reactAge, reactFrames, reactBand, reactKind, REACT_DIRS, REACT_FALL, REACT_HEAVY, REACT_RISE, REACT_STAGGER, toppleUp, wayFrom, withTurn } from "../shared/anim/reactions.ts";
+import { facingOf, isDoorRecoil, LIE_WAYS, packLie, packReact, reactAge, reactFrames, reactBand, reactKind, REACT_DIRS, REACT_FALL, REACT_HEAVY, REACT_RISE, REACT_STAGGER, toppleUp, wayFrom, withTurn } from "../shared/anim/reactions.ts";
 import { REACT_RULES, TIER_BUMP, TIER_FALL, TIER_NONE, TIER_STAGGER, dirOf, strengthOf, tierOf, type ReactRules } from "../shared/sim/react.ts";
 import { F_ALIVE } from "../shared/sim/entities.ts";
 import { MF_DOWN, MF_OUT, MODE_WALK } from "../shared/sim/character.ts";
@@ -64,7 +64,7 @@ export class Reactions {
     }
     if (tier !== TIER_STAGGER) return tier;
     const word = ents.react[e]!;
-    if (word !== 0 && reactAge(word, tick) < reactFrames(word)) {
+    if (word !== 0 && !isDoorRecoil(word) && reactAge(word, tick) < reactFrames(word)) {
       // Already down by its reaction, it stays down; still reeling, it goes down; getting up, it is calm.
       const kind = reactKind(word);
       if (kind === REACT_FALL) return TIER_NONE;
@@ -85,19 +85,19 @@ export class Reactions {
     return TIER_STAGGER;
   }
 
-  /** A displaced driver stumbles to the landing even when the driver is a civilian. */
-  stumble(e: number, dx: number, dz: number): void {
-    this.stagger(e, dx, dz, 1, REACT_STAGGER, 0, true);
+  /** A body leaving the door can stumble even when it is a civilian. */
+  stumble(e: number, dx: number, dz: number, recoil = 0): void {
+    this.stagger(e, dx, dz, 1, REACT_STAGGER, 0, true, recoil);
   }
 
-  private stagger(e: number, dx: number, dz: number, up: number, kind: number, strength: number, displaced = false): void {
+  private stagger(e: number, dx: number, dz: number, up: number, kind: number, strength: number, displaced = false, recoil = 0): void {
     const { world } = this.ctx, ents = world.ents;
-    const word = packReact(kind, world.tick, dirOf(ents.yaw[e]!, dx, dz), reactBand(up), strength);
+    const word = (packReact(kind, world.tick, dirOf(ents.yaw[e]!, dx, dz), reactBand(up), strength) | recoil) >>> 0;
     ents.react[e] = word;
     ents.reactTicks[e] = reactFrames(word);
     world.history.reacted(e);
     this.reeling.set(e, { word, facing: ents.yaw[e]! / 65536, displaced });
-    this.calmUntil.set(e, world.tick + reactFrames(word) + CALM_SECONDS * TICK_RATE);
+    if (!recoil) this.calmUntil.set(e, world.tick + reactFrames(word) + CALM_SECONDS * TICK_RATE);
     this.stats.staggers++;
   }
 
