@@ -420,6 +420,8 @@ const CUT_PAST = 10;
 /** Time constant of the fade that hides a correction, and the largest correction hidden, in metres. */
 const SMOOTH_MS = CORRECTION_FADE_MS;
 const SMOOTH_LIMIT = 3;
+/** A fast body's largest hidden correction is its travel over this many seconds, so a boost's few ticks are eased. */
+const SMOOTH_TRAVEL = 0.2;
 /** The largest correction hidden of a vehicle driven: at its speed a tick's disagreement is metres. */
 const VEHICLE_SMOOTH_LIMIT = 12;
 /** Chunks around the body whose nodes stay filled until the tier says how many (assets/tiers.ts `nodes`). Collision needs one, drawing wants more. */
@@ -2983,7 +2985,7 @@ export class ClientSession {
     const dx = wasX - (this.ownPrev.x + (this.own.x - this.ownPrev.x) * alpha) + this.smoothX;
     const dy = wasY - (this.ownPrev.y + (this.own.y - this.ownPrev.y) * alpha) + this.smoothY;
     const dz = wasZ - (this.ownPrev.z + (this.own.z - this.ownPrev.z) * alpha) + this.smoothZ;
-    const limit = vehicle ? VEHICLE_SMOOTH_LIMIT : SMOOTH_LIMIT;
+    const limit = vehicle ? VEHICLE_SMOOTH_LIMIT : Math.max(SMOOTH_LIMIT, Math.hypot(this.own.vx, this.own.vy, this.own.vz) * SMOOTH_TRAVEL);
     const hidden = predicted && dx * dx + dy * dy + dz * dz < limit * limit;
     if (hidden) {
       this.smoothX = dx;

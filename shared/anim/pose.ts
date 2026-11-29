@@ -740,7 +740,7 @@ const WING_MOVED = 0.02;
 const BOOST_BANK = 0.25;
 const BOOST_LEAN = 0.96;
 /** Ticks a flying punch takes to wind fully as it is drawn; the setting's own may differ, which only the wearer's step reads. */
-const WIND_TICKS = 15;
+export const WIND_TICKS = 15;
 /** A gliding body rolls about its wings' lashing (GLIDER_LASHING's height). */
 const GLIDE_PIVOT = 1.99;
 

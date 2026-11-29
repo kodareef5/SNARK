@@ -13,7 +13,8 @@ import { CMD_GAZE, GAZE_FARTHEST, GAZE_REACH } from "../../shared/net/protocol.t
 import { smooth } from "../../shared/anim/pose.ts";
 import { ACT_SWING, FISTS, HOLD_HANDS, HOLD_TOOL } from "../../shared/sim/weapon.ts";
 import { KICK_UNIT, breathShare, scopeFitted, shotCone, sway, swayOut } from "../../shared/sim/aim.ts";
-import { BTN_PRIMARY, BTN_SECONDARY, BTN_VISOR, GLIDE_DIVE } from "../../shared/sim/character.ts";
+import { BTN_PRIMARY, BTN_SECONDARY, BTN_VISOR, GLIDE_DIVE, JET_BOOST } from "../../shared/sim/character.ts";
+import { SUIT_STEP_DEFAULT } from "../../shared/sim/suit-params.ts";
 import { FLAG_ON, type Inventory } from "../../shared/sim/items.ts";
 import { HIT_NONE, castWorld, lookDirection, rayHit } from "../../shared/world/ray.ts";
 import type { Controls } from "./controls.ts";
@@ -24,6 +25,8 @@ import { daylight } from "./render/laser.ts";
 import { Visor } from "./visor.ts";
 import { SHAKE_MOST, SHAKE_TOUCH } from "./view/shake.ts";
 
+/** Metres a second from which a suit's boost begins to widen the view. */
+const BOOST_VIEW_FROM = 12;
 /** Radians the view opens by at a glider's dive speed. */
 const GLIDE_FOV = (6 * Math.PI) / 180;
 /** A thruster car's boost: how much wider the view opens, and how far it shakes, radians. */
@@ -286,6 +289,14 @@ export class Sight implements FramePart {
     const gliding = alive && session.driving < 0 && session.own.glide !== 0;
     if (gliding) want += Math.min(GLIDE_FOV, (Math.hypot(session.own.vx, session.own.vy, session.own.vz) / GLIDE_DIVE) * GLIDE_FOV);
     view.gliding += ((gliding ? 1 : 0) - view.gliding) * (1 - Math.exp(-Math.max(0, dt) / 280));
+    // A suit's boost stands third person back and widens the view with its speed, from BOOST_VIEW_FROM to the boost's
+    // own; in over a quarter second, out over 0.6. The numbers are the server's, read each frame so they tune live.
+    const suit = (session.registry.tamedMove[session.own.kind]?.suit ?? SUIT_STEP_DEFAULT).raw;
+    const boosted = alive && session.driving < 0 && !passenger && session.own.jetThrust === JET_BOOST;
+    const pace = boosted ? Math.max(0, Math.min(1, (Math.hypot(session.own.vx, session.own.vy, session.own.vz) - BOOST_VIEW_FROM) / Math.max(1, suit.boostSpeed - BOOST_VIEW_FROM))) : 0;
+    view.boosting += (pace - view.boosting) * (1 - Math.exp(-Math.max(0, dt) / (pace > view.boosting ? 250 / 3 : 600 / 3)));
+    view.boostBack = suit.viewBack;
+    const widen = sighting || glassUp || visorUp ? 0 : ((suit.viewWiden * Math.PI) / 180) * view.boosting;
     // A glass's lenses are drawn as a scope's are (ui/hud.ts buildReticle), two and no posts.
     shown.scope = (sighting && sight === "scope") || glassUp;
     // The scope's window spans less of the screen the more it magnifies; the eye off its axis, as the body moves, a shot
@@ -334,7 +345,7 @@ export class Sight implements FramePart {
       f.sightAt.x = this.posed[0]!; f.sightAt.y = this.posed[1]!; f.sightAt.z = this.posed[2]!;
     }
     this.fov = easeFov(this.fov, want, f.dash || gliding || view.gliding > 0.02 ? 1 - Math.exp(-Math.max(0, dt) / 260) : Math.min(1, dt / FOV_EASE_MS));
-    cam.fovY = this.fov;
+    cam.fovY = this.fov + widen;
     cam.zoom = magnification(base, this.fov);
     // Through a sight the server is told how far it magnifies and what it is on, so its cone widens the view (D1079).
     this.gaze(f, (sighting || visorUp || glassUp) && zoom > 1 ? zoom : 0, lookYaw, lookPitch);
