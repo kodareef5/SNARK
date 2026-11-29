@@ -6,7 +6,7 @@ import type { Run } from "./body.ts";
 import { fight } from "./combat.ts";
 import { fetch, upkeep as keepUp } from "./haul.ts";
 import type { Vec3 } from "./protocol.ts";
-import type { SkillContext, SkillResult } from "./skills.ts";
+import { type SkillContext, type SkillResult, walkTo } from "./skills.ts";
 
 /** Whom to follow: an id, or a name. */
 function whom(ctx: SkillContext, v: unknown): string | null {
@@ -20,10 +20,11 @@ function whom(ctx: SkillContext, v: unknown): string | null {
 function* stretch(ctx: SkillContext, id: string, near: number, far: number, seconds: number): Run<"ok" | "lost" | "stopped" | "interrupted"> {
   const b = ctx.belief;
   const last = b.things.get(id)?.pos;
-  const [o] = yield* ctx.body.settle(ctx.body.act([{ control: "assist", kind: "follow", target: id, range: [near, far], natural: true, until: { seconds } }], `follow ${id}`), seconds * 1000 + 5000);
+  const o = yield* ctx.body.perform({ control: "assist", kind: "follow", target: id, range: [near, far], natural: true, until: { seconds } }, `follow ${id}`, seconds * 1000 + 5000);
   const res = (o?.detail as { result?: string } | undefined)?.result;
   if (o?.status === "completed") return "ok";
   if (o?.status === "interrupted") return "interrupted";
+  if (b.self?.mount && b.assists?.kinds.includes("pilot") && b.things.get(b.self.mount)?.tags?.includes("pilot")) return res === "lost" ? "lost" : "stopped";
   // Lost from sight or held up: go by the map to where it was last seen, and take it up again from there.
   const to: Vec3 | undefined = b.things.get(id)?.pos ?? last;
   if (!to) return "lost";
@@ -37,7 +38,7 @@ export function* follow(ctx: SkillContext, args: Record<string, unknown>): Run<S
   let id = args.target === "owner" ? (b.owner()?.seen ? b.owner()!.id! : null) : whom(ctx, args.target);
   if (!id && args.target === "owner" && b.owner()) {
     // Out of sight: to where the map shows them first.
-    yield* ctx.body.goTo(() => b.owner()?.pos ?? null, 12, {});
+    yield* walkTo(ctx, { to: "owner", reach: 12 });
     id = b.owner()?.seen ? b.owner()!.id! : null;
   }
   if (!id) return { status: "failed", summary: `I can't see ${String(args.target)}` };
@@ -53,7 +54,7 @@ export function* follow(ctx: SkillContext, args: Record<string, unknown>): Run<S
       if (o && !o.seen && b.owners.some((n) => n.toLowerCase() === who.toLowerCase()) && Number(p.caught ?? 0) < 5) {
         p.caught = Number(p.caught ?? 0) + 1;
         ctx.note(`lost sight of ${who}: going to where the map shows them`);
-        yield* ctx.body.goTo(() => b.owner()?.pos ?? null, far + 6, {});
+        yield* walkTo(ctx, { to: "owner", reach: far + 6 });
         const again = b.owner();
         if (again?.seen && again.id) {
           id = again.id;
@@ -62,6 +63,7 @@ export function* follow(ctx: SkillContext, args: Record<string, unknown>): Run<S
       }
       return { status: "blocked", summary: `I lost ${who}`, data: { reason: "lost" } };
     }
+    if (r === "stopped") return { status: "blocked", summary: `I could not reach ${who}`, data: { reason: "blocked" } };
     if (r === "interrupted") return { status: "blocked", summary: `following ${who} was interrupted`, data: { reason: "interrupted" } };
   }
   return { status: "done", summary: `I followed ${who} for ${Math.round(Number(args.seconds ?? 600))} s` };
@@ -95,6 +97,7 @@ export function* escort(ctx: SkillContext, args: Record<string, unknown>): Run<S
     }
     const r = yield* stretch(ctx, id, 3, 7, 3);
     if (r === "lost") return { status: "blocked", summary: `I lost ${who}`, data: { reason: "lost" } };
+    if (r === "stopped") return { status: "blocked", summary: `I could not reach ${who}`, data: { reason: "blocked" } };
     if (r === "interrupted") return { status: "blocked", summary: `escorting ${who} was interrupted`, data: { reason: "interrupted" } };
   }
   return { status: "done", summary: `I escorted ${who}; killed ${kills()} on the way`, data: { killed: kills() } };

@@ -61,8 +61,8 @@ import type { Bodies, Revision, RevisedKind } from "../../shared/people/doc.ts";
 import { W_GUN } from "../../shared/sim/weapon.ts";
 import { isWheelVehicle } from "../../shared/sim/vehicle.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
-import { HIT_NONE, HIT_STRUCTURE, HIT_TERRAIN, castWorld, rayHit } from "../../shared/world/ray.ts";
-import { vehicleSurfaceAt } from "../../shared/world/vehicle-surface.ts";
+import { HIT_NONE, castWorld, rayHit } from "../../shared/world/ray.ts";
+import { roadTerrain } from "../../shared/driving/terrain.ts";
 
 export { COMP_CAST };
 /** What the engine can do in this build: a scene needing more waits. Harvesting and hunting need the world's nodes and
@@ -74,8 +74,6 @@ const CIVILIAN = "core:civilian";
 const SAID_KEPT_S = 120;
 /** Reading regions between ticks: milliseconds kept free before the next tick, and the most one idle call spends. */
 const IDLE_MARGIN_MS = 8, IDLE_MOST_MS = 10;
-/** Metres above and below the ground a wheel's ray is looked along for a road piece. */
-const SURFACE_REACH = 1;
 /** Metres from a survivor's own building it counts as home, where no scene starts a fight with it. */
 const HOME_M = 60;
 /** Bodies wild hunters may take as prey at once, and the ticks between fillings of that set. */
@@ -629,28 +627,14 @@ export class CastHost {
   }
 
   private worldView(): CastWorld {
-    const { world, game } = this.ctx, hf = world.hf;
+    const { world, game } = this.ctx;
     const self = this;
-    // What a wheel's ray meets: the ground and what is built, never trees or rocks.
-    const support = { hf, structs: world.structs };
     return {
       rate: TICK_RATE,
-      sizeX: hf.sizeX,
-      sizeZ: hf.sizeZ,
+      ...roadTerrain(world, (x, y, z, r, h) => placeFree(world, x, y, z, r, h)),
       tick: () => world.tick,
       hour: () => worldHour(world),
       players: () => (self.players.length ? self.players : self.livePlayers()),
-      ground: (x, z) => (x < 0 || z < 0 || x >= hf.sizeX || z >= hf.sizeZ ? -1 : hf.groundClassAt(x, z)),
-      surface: (x, z) => {
-        if (x < 0 || z < 0 || x >= hf.sizeX || z >= hf.sizeZ) return vehicleSurfaceAt(world, HIT_TERRAIN, 0, NaN, NaN);
-        // A wheel's ray down from a little above the ground: a road piece there gives its own surface. A kerb or a step that
-        // names none is taken as the ground it stands on, which is what the place is (a walk), not as bare ground.
-        const hit = castWorld(support, x, hf.heightAt(x, z) + SURFACE_REACH, z, 0, -1, 0, 2 * SURFACE_REACH, true);
-        const own = hit === HIT_STRUCTURE && world.structs.parts.vehicleSurface?.[world.structs.chunks[Math.floor(rayHit.ref / 65536)]?.kind[rayHit.ref & 65535] ?? 0];
-        return vehicleSurfaceAt(world, own ? hit : HIT_TERRAIN, rayHit.ref, x, z);
-      },
-      water: (x, z) => (x < 0 || z < 0 || x >= hf.sizeX || z >= hf.sizeZ ? 0 : hf.waterAt(x, z) - hf.heightAt(x, z)),
-      blocked: (x, z, r = 0.35) => x < 1 || z < 1 || x >= hf.sizeX - 1 || z >= hf.sizeZ - 1 || !placeFree(world, x, groundUnder(hf, x, z, r) + 0.3, z, r, 1.5),
       seen: (x, z) => {
         const w = world.dims.chunksX, reach = game.opts.entityRadius + 1;
         const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE);

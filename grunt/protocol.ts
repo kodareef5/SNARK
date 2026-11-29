@@ -84,7 +84,7 @@ export interface Assists {
   spread_deg: number;
 }
 
-export type AssistKind = "aim" | "attack" | "harvest" | "follow" | "repair";
+export type AssistKind = "aim" | "attack" | "harvest" | "follow" | "repair" | "pilot";
 
 /** How a game's structures go together, for the plan control: a grid of foundation cells, storeys, the pieces each
  * tier has (form → the item that places it), and how fast and how far off the helper places them. */
@@ -245,6 +245,8 @@ export interface SelfChannel {
   vitals: Record<string, Gauge>;
   held: { item: string; slot: number; uses?: Gauge | null } | null;
   mount: EntityId | null;
+  /** Whether the rider controls the mount. A passenger cannot pilot it. */
+  steering?: boolean;
   status: string[];
   level?: number;
   xp?: number;
@@ -477,7 +479,7 @@ export type Action =
    * it (leading it, with a bow in hand). attack: close in and strike at the weapon's pace; with a bow, keep `range`
    * [near, far] metres, lead and loose. harvest: swing at a tool's pace until it is gone. The client's own move or look
    * takes over from it. */
-  | { control: "assist"; kind: AssistKind; target: EntityId; range?: [number, number]; natural?: boolean; until?: { health_below?: number; mount_health_below?: number; stamina_below?: number; item?: string; count?: number; seconds?: number } }
+  | { control: "assist"; kind: AssistKind; target: EntityId; destination?: EntityId | [number, number]; within?: number; range?: [number, number]; natural?: boolean; until?: { health_below?: number; mount_health_below?: number; stamina_below?: number; item?: string; count?: number; seconds?: number } }
   | { control: "chat"; channel: "local" | "global" | "group"; text: string }
   /** An emote (capabilities.emotes): played, or a pair's at `target` (an invite, or the answer to one), or `join`ing
    * another's in step, or `stop`ping the one playing. A one-shot completes as it ends; a loop completes at once and

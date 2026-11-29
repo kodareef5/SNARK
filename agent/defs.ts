@@ -76,7 +76,7 @@ export const DEFS: ToolDef[] = [
   tool(
     "go_to",
     "Go somewhere",
-    "Go to a place, or up to a thing, round whatever is in between: walking, climbing stairs and ramps, crossing bridges and swimming where it must. Riding a creature it rides; on a flyer it flies, over the skyline, and lands there; in a car it drives. It answers blocked with the reason when there is no way.",
+    "Go to a place, or up to a thing, round whatever is in between: walking, climbing stairs and ramps, crossing bridges and swimming where it must. Riding a creature it rides; on a flyer it flies, over the skyline, and lands there; in a car it drives and in a helicopter it flies to a clear pad. It answers blocked with the reason when there is no way.",
     {
       ...place,
       id: thing("A thing to go up to"),
@@ -85,6 +85,7 @@ export const DEFS: ToolDef[] = [
       run: { type: "boolean", description: "Sprint, which spends stamina. Default false on foot, true riding a creature." },
       swim: { type: "boolean", description: "Swim across water on the way where that is shorter. Default true." },
       fly: { type: "boolean", description: "On a flyer: false to walk it on the ground. Default true." },
+      suit: { type: "boolean", description: "Fly with the charged tek chestpiece you wear and land at the destination. Default false." },
       land: { type: "boolean", description: "Flying: false to stay in the air at the end. Default true." },
       wait_s: wait(25),
     },

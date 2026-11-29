@@ -154,6 +154,8 @@ it will really send (clamped to `max_rate_hz`), then sends `observation` message
 
 The optional XP, level and point counts come from the character's progression screen. A vital is `[value, max]`. The self and inventory channels omit weight until the game has a finite carrying limit. A game omits vitals it has none of and may add its own.
 
+A rider may receive `self.steering` to distinguish the driver from a passenger. A game can advertise a usable personal flight rig in `self.status` with `flight_suit_ready`.
+
 **`entities`**: the things the character perceives, nearest first, within `radius` (metres) and at most `max`.
 
 ```json
@@ -320,7 +322,7 @@ the connection is about to close.
 | `plan` | `op` (`check`, `build`), `plan`, `from`, `to` | The build helper, below |
 | `team` | `op` (`create` with `name`, `invite` with `who`, `accept`, `decline`, `leave`) | Founds a team, invites a nearby survivor, answers an invitation or leaves |
 | `mark` | `op: "add"`, `kind`, `at` (`[x, z]`), `label`, `shared`; or `op: "remove"`, `id` | A mark on the map for the team, or one taken away |
-| `assist` | `kind` (`aim`, `attack`, `harvest`), `target`, `range`, `until` | The hands done for the client, below |
+| `assist` | `kind` from `capabilities.assists.kinds`, `target`, and the fields for that assist | The hands done for the client, below |
 
 `duration_ms` and `hold_ms` are at most `limits.max_duration_ms`. To keep moving, a client sends again before the
 last one runs out.
@@ -411,6 +413,12 @@ until it is done, at limits it sets and advertises:
 - `repair`: the damaged pieces of a base (`target` is the base) within reach, one after another at the game's pace,
   each for the share of its recipe the game asks (half the recipe in what it lacks, in the mock). `materials` with
   `need` when the bag is short.
+- `pilot` takes the steering controls. The target is the ridden entity tagged `pilot`, or the character's own ID
+  with `flight_suit_ready`. A ride tagged both `rideable` and `pilot` accepts `interact` with `mount` and approaches
+  its boarding point. The destination is a `[x, z]` pair in the protocol frame or an entity ID to track.
+  `within` gives the arrival distance in metres. A road vehicle stops and a flyer sets down at a safe spot nearby.
+  The outcome reports `result: "arrived"` on arrival, `lost` when the target disappears, or `obstructed` with the
+  game's reason. A stop or replacement interrupts the assist.
 - Riding a creature that fights (a tame raptor), `attack` is the mount's: its bite, pace and reach; the mount takes
   what is meant for its rider; `until.mount_health_below` breaks off before it is lost. A mount that does not fight
   is refused (`unarmed_mount`).

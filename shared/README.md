@@ -28,11 +28,13 @@ and V8. `tools/check.ts` rejects `Math.sin`, `**`, `Date.now` and the like there
 | `people/` | The person generator, faces, hair and garment cuts |
 | `cast/` | Who the city's people are and what they do, as data |
 | `decide/` | How the decider combines its scorers |
+| `driving/` | The road driver and steering arc decisions used by Cast and headless players |
+| `flight/` | Flight courses, craft manoeuvres and the pilot that tries them against the map |
 | `loadout/`, `supply/`, `mapevent/`, `permissions/` | Documents an admin edits while a world runs: loadouts, the drop book, the event book, chat and command permissions |
 
 The files at the top level are small shared pieces: ids, coordinates, seeded randomness,
 hashing, and the shapes of admin and console messages. The helicopter autopilot in `autopilot.ts`
-turns a flight goal into rotor controls for the server's pilots and the agent.
+turns Cast helicopter goals into rotor controls.
 
 The protocol version is a hash of the `.ts` files here, in `server/` and in `client/core/`.
 After a change, rebuild the client and restart the server.

@@ -14,7 +14,7 @@ import { kit } from "./kit.ts";
 import { ROLES } from "./know.ts";
 import { type Costs, costsFor, type Danger, type RideKind, rideKind, type Route, WALK } from "./nav.ts";
 import type { Remembered } from "./belief.ts";
-import type { Body, Run } from "./body.ts";
+import type { Arrival, Body, Run } from "./body.ts";
 import type { Outcome, Vec3 } from "./protocol.ts";
 
 export interface SkillContext {
@@ -125,13 +125,32 @@ function heavy(b: Belief): SkillResult | null {
   return b.self?.status.includes("overloaded") ? { status: "blocked", summary: "I carry too much to move: put some down (game_do give or stash, or drop it) first", data: { reason: "weight" } } : null;
 }
 
-function* walkTo(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
+function pilotable(b: Belief, ride: Remembered): boolean {
+  return !!(b.assists?.kinds.includes("pilot") && ride.tags?.includes("pilot"));
+}
+
+function* pilot(ctx: SkillContext, target: string, destination: string | Vec3, reach: number): Run<SkillResult> {
+  const to = typeof destination === "string" ? destination : [destination[0], destination[2]] as [number, number];
+  const outcome = yield* ctx.body.perform({ control: "assist", kind: "pilot", target, destination: to, within: reach }, "pilot to destination", 310_000);
+  if (outcome?.status === "completed" && outcome.detail?.result === "arrived") return { status: "done", summary: "arrived" };
+  const reason = outcome?.status === "interrupted" ? "interrupted" : outcome?.detail?.result ?? outcome?.code ?? "blocked";
+  return { status: "blocked", summary: String(outcome?.detail?.reason ?? `travel ${reason}`), data: { reason } };
+}
+
+export function* walkTo(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult> {
   const b = ctx.belief;
   const stuck = heavy(b);
   if (stuck) return stuck;
   const { point, to, label } = destination(b, args);
   const reach = typeof args.reach === "number" ? args.reach : to ? 2.5 : 1.5;
-  if (!point()) return { status: "failed", summary: `I don't know where ${to} is` };
+  const goal = point();
+  if (!goal) return { status: "failed", summary: `I don't know where ${to} is` };
+  if (b.self?.steering === false && b.self.mount) return { status: "blocked", summary: "I am in a passenger seat", data: { reason: "passenger" } };
+  const ride = b.self?.mount ? b.things.get(b.self.mount) : undefined;
+  if (ride && pilotable(b, ride)) {
+    const result = yield* pilot(ctx, ride.id, to ?? goal, reach);
+    return result.status === "done" ? { status: "done", summary: `I'm at ${label}` } : result;
+  }
   const r = yield* ctx.body.goTo(point, reach, { ...(to ? { ignore: to } : {}), sprint: !!args.run, dangers: () => dangerCosts(b) });
   if (r === "arrived") return { status: "done", summary: `I'm at ${label}` };
   return { status: "blocked", summary: r === "lost" ? `I lost sight of ${to}` : r === "unreachable" ? `I know no way to ${label}` : "something is in the way and I can't get round it", data: { reason: r } };
@@ -143,8 +162,10 @@ interface Way {
   seconds: number;
   ride?: Remembered;
   kind?: RideKind;
+  /** Last place the ride can reach before the final walk. */
+  stop?: Vec3;
   /** Flying in a tek suit. */
-  suit?: boolean;
+  suit?: "equipped" | "element";
 }
 
 /** A tek suit's flight: its speed, and a unit of element every two seconds aloft. */
@@ -158,26 +179,37 @@ function ways(b: Belief, goal: Vec3): Way[] {
   const nav = b.nav;
   const walk = nav.w ? nav.route(b.pos, goal, WALK, dangerCosts(b)) : null;
   out.push({ id: "walk", how: "on foot", seconds: Math.round(walk ? walk.cost / 3.5 : (b.distance(goal) / 3.5) * 1.3) });
-  if (!nav.w) return out;
   const riding = b.self?.mount ?? null;
   for (const r of b.find((t) => !!t.tags?.includes("rideable") && b.distance(t.pos) < 200)) {
+    if (r.id === riding && b.self?.steering === false) continue;
     const kind = rideKind(r.type, r.tags);
+    const how = `the ${r.type} ${r.id}${r.id === riding ? " (riding it)" : ""}`;
+    const overhead = kind.on === "air" ? 16 : 2;
+    if (!nav.w) {
+      if (pilotable(b, r)) {
+        const toIt = r.id === riding ? 0 : b.distance(r.pos) / 3.5 + 4;
+        const seconds = toIt + Math.hypot(goal[0] - r.pos[0], goal[2] - r.pos[2]) / kind.speed + overhead;
+        out.push({ id: `ride:${r.id}`, how, seconds: Math.round(seconds), ride: r, kind });
+      }
+      continue;
+    }
     const toIt = r.id === riding ? 0 : (nav.route(b.pos, r.pos, WALK)?.cost ?? Infinity) / 3.5 + 4;
     const ridden = nav.route(r.pos, goal, costsFor(kind), kind.on === "air" ? [] : dangerCosts(b));
     if (!ridden || !isFinite(toIt)) continue;
     const end = ridden.points.at(-1) ?? r.pos;
     const rest = ridden.near ? (nav.route(end, goal, WALK)?.cost ?? Infinity) / 3.5 + 4 : 0;
-    const overhead = kind.on === "air" ? 16 : 2;
     const seconds = toIt + ridden.cost / 3.5 + rest + overhead;
-    if (isFinite(seconds)) out.push({ id: `ride:${r.id}`, how: `the ${r.type} ${r.id}${r.id === riding ? " (riding it)" : ""}`, seconds: Math.round(seconds), ride: r, kind });
+    if (isFinite(seconds)) out.push({ id: `ride:${r.id}`, how, seconds: Math.round(seconds), ride: r, kind, ...(ridden.near ? { stop: end } : {}) });
   }
-  // A tek suit, worn or in the bag, with element enough to stay aloft the whole way (and a margin).
-  if (b.count("tek_suit") > 0 || b.self?.status.includes("tek_suit")) {
+  // Some games power a suit from its own reserve. Others burn element carried by the rider.
+  if (b.assists?.kinds.includes("pilot") && b.self?.status.includes("flight_suit_ready")) {
+    out.push({ id: "suit", how: "the tek suit", seconds: Math.round(b.distance(goal) / SUIT.speed + 16), kind: SUIT, suit: "equipped" });
+  } else if (nav.w && (b.count("tek_suit") > 0 || b.self?.status.includes("tek_suit"))) {
     const flown = nav.route(b.pos, goal, costsFor(SUIT), []);
     if (flown) {
       const aloft = flown.cost / 3.5 + 10;
       const burn = Math.ceil(aloft / SUIT_BURN_S) + 2;
-      if (b.count("element") >= burn) out.push({ id: "suit", how: `the tek suit (${burn} element)`, seconds: Math.round(aloft + 6), kind: SUIT, suit: true });
+      if (b.count("element") >= burn) out.push({ id: "suit", how: `the tek suit (${burn} element)`, seconds: Math.round(aloft + 6), kind: SUIT, suit: "element" });
     }
   }
   return out.sort((x, y) => x.seconds - y.seconds);
@@ -194,14 +226,20 @@ function* dismount(ctx: SkillContext): Run<boolean> {
 /** Gets on a ride: walks to it, faces it, mounts; a flyer climbs to where cliffs are below it. */
 export function* board(ctx: SkillContext, ride: Remembered, kind: RideKind): Run<boolean> {
   const b = ctx.belief;
+  const assisted = pilotable(b, ride);
   if (b.self?.mount !== ride.id) {
     if (!(yield* dismount(ctx))) return false;
-    const r = yield* ctx.body.goTo(() => b.things.get(ride.id)?.pos ?? null, 2.6, { ignore: ride.id, dangers: () => dangerCosts(b) });
-    if (r !== "arrived" || !(yield* ctx.body.face(ride.id))) return false;
-    yield* ctx.body.settle(ctx.body.act([{ control: "interact", target: ride.id, verb: "mount" }], `mount ${ride.id}`), 2000);
+    if (!assisted) {
+      const r = yield* ctx.body.goTo(() => b.things.get(ride.id)?.pos ?? null, 2.6, { ignore: ride.id, dangers: () => dangerCosts(b) });
+      if (r !== "arrived" || !(yield* ctx.body.face(ride.id))) return false;
+    }
+    // A pilotable ride handles the approach to its boarding point.
+    const outcome = yield* ctx.body.perform({ control: "interact", target: ride.id, verb: "mount" }, `mount ${ride.id}`, assisted ? 60_000 : 2000);
+    if (outcome?.status !== "completed") return false;
     yield { until: () => b.self?.mount === ride.id, ms: 1500 };
     if (b.self?.mount !== ride.id) return false;
   }
+  if (assisted) return b.self?.steering !== false;
   if (kind.on === "air") {
     for (let i = 0; i < 12 && (b.self?.pos[1] ?? 0) < 45; i++) yield* ctx.body.settle(ctx.body.act([{ control: "jump", hold_ms: 2000 }], "climb"), 3000);
   }
@@ -248,10 +286,12 @@ function* travel(ctx: SkillContext, args: Record<string, unknown>): Run<SkillRes
   if (all.length > 1 && !p.way) ctx.note(`going ${way.how}, about ${way.seconds} s${all.length > 1 ? ` (${all.filter((w) => w !== way).map((w) => `${w.how} ${w.seconds} s`).join(", ")})` : ""}`);
   p.way = way.id;
   let costs: Costs = WALK;
+  const suitPilot = way.suit === "equipped";
+  const pilotId = way.ride && pilotable(b, way.ride) ? way.ride.id : suitPilot ? b.self!.id : null;
   if (way.ride && way.kind) {
     if (!(yield* board(ctx, way.ride, way.kind))) return { status: "blocked", summary: `I couldn't get on the ${way.ride.type}`, data: { reason: "board" } };
     costs = costsFor(way.kind);
-  } else if (way.suit) {
+  } else if (way.suit && !suitPilot) {
     if (b.self?.mount) yield* dismount(ctx);
     // Into the suit (if it is in the bag), and up.
     if (!b.self?.status.includes("tek_suit")) {
@@ -263,36 +303,45 @@ function* travel(ctx: SkillContext, args: Record<string, unknown>): Run<SkillRes
     costs = costsFor(SUIT);
   } else if (b.self?.mount) yield* dismount(ctx);
   const air = way.kind?.on === "air";
-  const r0 = yield* ctx.body.goTo(point, typeof args.reach === "number" ? args.reach : 3, {
-    ...(to ? { ignore: to } : {}), sprint: !!args.run, costs, ...(air ? {} : { dangers: () => dangerCosts(b) }),
-    onRoute: (route, replans, why) => {
-      const said: Record<string, string> = {
-        bumped: "something the map does not show is in the way", "blocked ahead": "the way ahead turned out blocked",
-        "worse ground ahead": "the ground ahead is not what the map shows (water where a bridge was, or worse)",
-        "danger ahead": "I saw danger near the way", "target moved": `${label} moved`,
-      };
-      if (replans === 0 && !p.route) ctx.note(`on my way to ${label}: ${describeRoute(route)}`);
-      else if (replans > 0 && route.length >= 5) (p.detours = ++detours), ctx.note(`${said[why ?? "bumped"]}; new way: ${describeRoute(route)} from here`);
-      p.route = describeRoute(route);
-    },
-    onLeg: (left) => {
-      if (left < told * 0.66 && left > 30) {
-        told = left;
-        ctx.note(`${left} m to go to ${label}`);
-      }
-    },
-  });
-  let r = r0;
-  if (air) yield* land(ctx);
+  const reach = typeof args.reach === "number" ? args.reach : 3;
+  let r: Arrival;
+  if (pilotId) {
+    const dest = way.stop ?? to ?? point();
+    if (!dest) return { status: "blocked", summary: `I lost track of ${label}`, data: { reason: "lost" } };
+    const carried = yield* pilot(ctx, pilotId, dest, reach);
+    if (carried.status !== "done") return carried;
+    r = way.stop ? "near" : "arrived";
+  } else {
+    r = yield* ctx.body.goTo(point, reach, {
+      ...(to ? { ignore: to } : {}), sprint: !!args.run, costs, ...(air ? {} : { dangers: () => dangerCosts(b) }),
+      onRoute: (route, replans, why) => {
+        const said: Record<string, string> = {
+          bumped: "something the map does not show is in the way", "blocked ahead": "the way ahead turned out blocked",
+          "worse ground ahead": "the ground ahead is not what the map shows (water where a bridge was, or worse)",
+          "danger ahead": "I saw danger near the way", "target moved": `${label} moved`,
+        };
+        if (replans === 0 && !p.route) ctx.note(`on my way to ${label}: ${describeRoute(route)}`);
+        else if (replans > 0 && route.length >= 5) (p.detours = ++detours), ctx.note(`${said[why ?? "bumped"]}; new way: ${describeRoute(route)} from here`);
+        p.route = describeRoute(route);
+      },
+      onLeg: (left) => {
+        if (left < told * 0.66 && left > 30) {
+          told = left;
+          ctx.note(`${left} m to go to ${label}`);
+        }
+      },
+    });
+    if (air) yield* land(ctx);
+  }
   // A ride that stops short (a boat at the shore): off, and on foot the rest of the way.
   if (r === "near" && way.ride) {
-    yield* dismount(ctx);
-    r = yield* ctx.body.goTo(point, typeof args.reach === "number" ? args.reach : 3, { dangers: () => dangerCosts(b) });
+    if (!(yield* dismount(ctx))) return { status: "blocked", summary: "I could not get off for the last walk", data: { reason: "dismount" } };
+    r = yield* ctx.body.goTo(point, reach, { dangers: () => dangerCosts(b) });
   }
-  if (args.dismount && b.self?.mount) yield* dismount(ctx);
+  if (r === "arrived" && args.dismount && !(yield* dismount(ctx))) return { status: "blocked", summary: "I arrived but could not get off here", data: { reason: "dismount" } };
   const walked = Math.round(Math.hypot(b.pos[0] - start[0], b.pos[2] - start[2]));
   const time = Math.round((b.now - t0) / 1000);
-  const by = way.ride ? ` by ${way.how}${b.self?.mount ? " (still on it)" : ""}` : way.suit ? ` by the tek suit (${b.count("element")} element left)` : "";
+  const by = way.ride ? ` by ${way.how}${b.self?.mount ? " (still on it)" : ""}` : suitPilot ? " by the tek suit" : way.suit ? ` by the tek suit (${b.count("element")} element left)` : "";
   if (r === "arrived") return { status: "done", summary: `I'm at ${label}${by}, after ${time} s${detours ? ` and ${detours} detour${detours > 1 ? "s" : ""}` : ""}`, data: { seconds: time, detours, way: way.id } };
   if (r === "unreachable") return { status: "blocked", summary: `I know no way to ${label} from here (${walked} m from where I set out): explore toward it, or another way of travelling`, data: { reason: "unreachable" } };
   return { status: "blocked", summary: r === "lost" ? `I lost track of ${label}` : `I can't get through to ${label}`, data: { reason: r, detours } };
