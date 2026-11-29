@@ -1,0 +1,24 @@
+import { expect, test } from "bun:test";
+import { compare, sheet, type Kept } from "../../tools/snap/gpu-shots.ts";
+
+/** A set's pictures for `source` in one view and column, every moment at the wall and the ground, with no files behind them. */
+function taken(source: string, view: string, col: string, skip = ""): Kept[] {
+  return (["wall", "ground"] as const).flatMap((strip) => (["fire", "60 ms", "impact"] as const).filter((m) => `${strip} ${m}` !== skip).map((moment) => ({ source, view, col, strip, moment, file: "", thumb: "", gpuMs: 3, late: 0 })));
+}
+
+test("the sheet puts the plasma rifle first and shows a missing moment as not taken", () => {
+  const set = [...taken("turret_auto", "from 10 m to the side", "high 13:00"), ...taken("rifle", "first person", "high 13:00", "ground impact"), ...taken("rifle_plasma", "first person", "high 13:00")];
+  const html = sheet("before", set);
+  const order = [...html.matchAll(/<section class="row[^"]*" id="([^"]+)"/g)].map((m) => m[1]);
+  expect(order).toEqual(["rifle_plasma-first_person", "rifle-first_person", "turret_auto-from_10_m_to_the_side"]);
+  expect(html.match(/<td>/g)).toHaveLength(18);
+  expect(html.match(/not taken/g)).toHaveLength(1);
+  expect(html).not.toMatch(/src="http|href="http/);
+});
+
+test("a comparison lays each column's line from both sets, one under the other", () => {
+  const html = compare("before", [...taken("rifle", "first person", "high 13:00"), ...taken("rifle", "first person", "high 23:00")], "after", taken("rifle", "first person", "high 13:00"));
+  const lines = [...html.matchAll(/<th class="col">([^<]+)<br>(\w+)<\/th>/g)].map((m) => `${m[1]} ${m[2]}`);
+  expect(lines).toEqual(["high 13:00 before", "high 13:00 after", "high 23:00 before", "high 23:00 after"]);
+  expect(html.match(/not taken/g)).toHaveLength(6);
+});
