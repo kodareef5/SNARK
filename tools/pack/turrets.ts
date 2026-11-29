@@ -1,7 +1,9 @@
 import { TURRET_PARK } from "../../content/items/turrets.ts";
 import { defaultPalette, nearestColour } from "../../shared/pack/palette.ts";
+import { parkTurretHead, turretPreview } from "./turret-pose.ts";
+import { dockTekBase, dockTekHead } from "./turret-dock-tek.ts";
 import { finishTurret } from "./turret-finish.ts";
-import { DOCK as C, Castings, disc, panel, type Axis, type Point } from "./turret-castings.ts";
+import { DOCK as C, Castings, panel, type Axis, type Point } from "./turret-castings.ts";
 import type { SourceLod, SourceMesh } from "./write.ts";
 
 export const MOUNT_RANGE_MESH = "core:turret_range";
@@ -21,7 +23,7 @@ interface Turret {
 const TURRETS: readonly Turret[] = [
   { family: "auto", slew: -0.337, half: 0.45, height: 0.45, up: 0.1, ahead: 0.55 },
   { family: "heavy", slew: -0.27, half: 0.6, height: 0.6, up: 0.15, ahead: 0.8 },
-  { family: "tek", slew: -0.286, half: 0.5, height: 0.55, up: 0.1, ahead: 0.6 },
+  { family: "tek", slew: -0.49, half: 0.465, height: 0.55, up: 0.1, ahead: 0.6 },
 ];
 
 const radial = (m: Castings): number => [20, 10, 6][m.level]!;
@@ -391,120 +393,6 @@ function heavy(m: Castings, h: Turret, light: boolean, parked: boolean): void {
     sidePlate(m, s, 0.171, 0.009, cheek, C.orange, C.steel, 0.006);
   }
 }
-/** The Tek arch splits above its lens, with daylight through each side of the yoke. */
-function tek(m: Castings, h: Turret, light: boolean, parked: boolean): void {
-  const t = h.up,
-    z = h.ahead;
-  if (light) {
-    m.bone = 1;
-    m.annulus(0, t, z - 0.02, 0.158, 0.152, C.cyan, radial(m));
-    m.annulus(0, t, z - 0.003, 0.05, 0.041, C.jade, radial(m));
-    m.wheel(
-      "z",
-      0,
-      t,
-      [
-        [z - 0.001, 0.027, C.jade], [z + 0.0005, 0.014, C.cyan],
-      ],
-      radial(m),
-      C.cyan,
-    );
-    return;
-  }
-  bearing(m, 0.252, h.slew);
-  const joint = panel(-0.156, -0.207, 0.156, 0.028, 0.043);
-  m.casting("z", -0.117, 0.094, joint, C.joint, C.copper, 0.012);
-  m.bone = 1;
-  for (const s of [-1, 1]) {
-    const cradle = (x: number, v: number, w: number, d: number): Point[] => panel(x - w, v - d, x + w, v + d, Math.min(w, d) * 0.4);
-    const stages =
-      s < 0
-        ? [
-            [-0.192, -0.118, 0.022, 0.084, 0.138], [-0.09, -0.207, 0.185, 0.1, 0.139], [0.132, -0.274, 0.426, 0.1, 0.129],
-            [0.367, -0.229, 0.531, 0.101, 0.133], [0.584, -0.07, 0.596, 0.077, 0.115], [0.7, 0.113, 0.567, 0.018, 0.065],
-          ]
-        : [
-            [-0.192, 0.119, -0.104, 0.09, 0.14], [-0.067, 0.212, -0.166, 0.088, 0.152], [0.18, 0.258, -0.128, 0.087, 0.136],
-            [0.373, 0.25, -0.014, 0.077, 0.13], [0.536, 0.208, 0.168, 0.068, 0.116], [0.644, 0.146, 0.442, 0.018, 0.072],
-          ];
-    const section = (r: number[]): Point[] => cradle(r[1]!, r[2]!, r[3]!, r[4]!);
-    m.loft(
-      "y",
-      stages.map((r, i) => [r[0]!, section(r), i === 0 ? C.joint : i === 1 ? C.orange : C.blue]),
-      C.steel,
-    );
-    const rib = stages.slice(1).map((r, i) => {
-      const side = r[1]! + s * (r[3]! - 0.008);
-      const face = cradle(side, r[2]! + 0.01, Math.max(0.006, r[3]! * 0.2), r[4]! * 0.67);
-      return [r[0]! + 0.001, face, i === 0 ? C.rust : C.shell] as const;
-    });
-    m.loft("y", rib, C.copper);
-    if (m.level === 0) {
-      const trim = stages
-        .slice(2)
-        .map((r, i) => [r[0]!, cradle(r[1]!, r[2]! + r[4]! - 0.004, r[3]! * 0.39, 0.009), i === 0 ? C.copper : C.steel] as const);
-      m.loft("y", trim, C.edge);
-    }
-  }
-  // The fork carries the rear of the lens with an opening below it.
-  const strut: Point[] = [
-    [-0.083, 0.29], [-0.015, 0.336], [0.201, 0.341], [0.413, 0.26], [0.446, 0.2], [0.405, 0.158], [0.372, 0.178], [0.327, 0.221],
-    [0.198, 0.266], [0.06, 0.273], [-0.036, 0.251],
-  ];
-  for (const s of [-1, 1]) sidePlate(m, s, 0.087, 0.038, strut, C.joint, C.copper, 0.009);
-  const aperture = radial(m);
-  m.wheel(
-    "z",
-    0,
-    t,
-    [
-      [0.285, 0.083, C.shadow], [0.327, 0.148, C.copper], [0.346, 0.172, C.joint], [0.383, 0.177, C.steel], [0.41, 0.167, C.joint],
-      [z - 0.061, 0.178, C.blue], [z - 0.041, 0.184, C.copper], [z - 0.03, 0.184, C.joint], [z - 0.025, 0.173, C.steel],
-    ],
-    aperture,
-    C.glass,
-  );
-  if (parked) {
-    const shutter = disc(0, 0, 0.159, aperture);
-    for (const s of [-1, 1]) {
-      const leaf = shutter.filter(([, y]) => s * y > 0).map(([x, y]): Point => [x, t + y + s * 0.001]);
-      m.casting("z", z - 0.026, z - 0.013, leaf, C.blue, C.steel, 0.004);
-    }
-    return;
-  }
-  // Facets turn between rings so the glass catches a narrow reflection as the lens pitches.
-  const rings = [
-    [0.166, -0.024, 0], [0.143, -0.019, 0.043], [0.069, -0.006, 0.116], [0.035, -0.002, 0.083], [0.014, 0, 0],
-  ] as const;
-  const facets = m.level === 0 ? 14 : 10;
-  const at = (ring: number, k: number): readonly [number, number, number] => {
-    const [r, depth, offset] = rings[ring]!,
-      a = (k * 2 * Math.PI) / facets + offset;
-    return [r * Math.cos(a), t + r * Math.sin(a), z + depth];
-  };
-  for (let ring = 0; ring + 1 < rings.length; ring++)
-    for (let k = 0; k < facets; k++) {
-      const a = at(ring, k),
-        b = at(ring, k + 1),
-        c = at(ring + 1, k + 1),
-        d = at(ring + 1, k);
-      const litSide = k === 2 || k === 3;
-      const tint = ring === 0 || (ring === 2 && !litSide) ? C.glass : C.jade;
-      m.patch([a, b, c], tint, [0, 0, 1]);
-      m.patch([a, c, d], litSide && ring === 1 ? C.cyan : tint, [0, 0, 1]);
-    }
-  m.patch(
-    disc(0, t, 0.014, facets).map(([x, y]) => [x, y, z]),
-    C.cyan,
-    [0, 0, 1],
-  );
-  if (m.level === 0)
-    for (let k = 0; k < 8; k++) {
-      const a = (k * Math.PI) / 4;
-      bolt(m, "z", 0.169 * Math.cos(a), t + 0.169 * Math.sin(a), z - 0.024, 0.0038);
-    }
-}
-
 /** Distant skins retain the opening and the working face where the small fittings disappear. */
 function distant(m: Castings, h: Turret, parked: boolean): void {
   const R = h.family === "heavy" ? 0.36 : 0.22,
@@ -553,39 +441,7 @@ function distant(m: Castings, h: Turret, parked: boolean): void {
     );
     return;
   }
-  m.bone = 1;
-  for (const s of [-1, 1]) {
-    const strip = (x: number, v: number, w: number, d: number): Point[] => panel(x - w, v - d, x + w, v + d, 0);
-    if (s < 0)
-      m.loft(
-        "y",
-        [
-          [-0.19, strip(-0.12, 0.02, 0.09, 0.14), C.rust], [-0.05, strip(-0.21, 0.22, 0.1, 0.14), C.blue],
-          [0.31, strip(-0.25, 0.52, 0.1, 0.13), C.blue], [0.57, strip(-0.07, 0.59, 0.08, 0.12), C.blue],
-          [0.7, strip(0.11, 0.56, 0.018, 0.068), C.steel],
-        ],
-        C.steel,
-      );
-    else
-      m.loft(
-        "y",
-        [
-          [-0.19, strip(0.12, -0.105, 0.09, 0.14), C.rust], [0.1, strip(0.24, -0.16, 0.09, 0.14), C.shell],
-          [0.39, strip(0.25, 0.008, 0.08, 0.13), C.blue], [0.64, strip(0.15, 0.44, 0.018, 0.072), C.steel],
-        ],
-        C.steel,
-      );
-  }
-  m.wheel(
-    "z",
-    0,
-    t,
-    [
-      [0.3, 0.083, C.copper], [0.41, 0.177, C.joint], [z, 0.16, C.copper],
-    ],
-    6,
-    parked ? C.shadow : C.jade,
-  );
+  dockTekHead(m, false, parked);
 }
 
 function headLod(h: Turret, level: number, parked: boolean, light: boolean): SourceLod {
@@ -593,41 +449,13 @@ function headLod(h: Turret, level: number, parked: boolean, light: boolean): Sou
   if (level === 2 && !light) distant(m, h, parked);
   else if (h.family === "auto") auto(m, h, light, parked);
   else if (h.family === "heavy") heavy(m, h, light, parked);
-  else tek(m, h, light, parked);
+  else {
+    if (!light) bearing(m, 0.246, h.slew);
+    dockTekHead(m, light, parked);
+  }
   const lod = m.done();
   if (!parked) return lod;
-  const { pitch: tilt, retract: slide } = TURRET_PARK[h.family];
-  const c = Math.cos(tilt),
-    s = Math.sin(tilt);
-  for (let v = 0; v < lod.colors.length; v++) {
-    if (lod.bones![v] !== 1) continue;
-    const i = v * 3,
-      y = lod.positions[i + 1]! - h.up,
-      z = lod.positions[i + 2]!;
-    lod.positions[i + 1] = h.up + y * c + z * s;
-    lod.positions[i + 2] = z * c - y * s - slide;
-  }
-  return lod;
-}
-
-/** Placement draws the parked head and foot together in structure space. */
-function preview(base: SourceLod, head: SourceLod, pivot: number): SourceLod {
-  const offset = base.colors.length,
-    count = offset + head.colors.length;
-  const positions = new Float32Array(count * 3),
-    colors = new Uint8Array(count),
-    indices = new Uint32Array(base.indices.length + head.indices.length);
-  positions.set(base.positions);
-  positions.set(head.positions, offset * 3);
-  for (let i = offset * 3 + 1; i < positions.length; i += 3) positions[i]! += pivot;
-  colors.set(base.colors);
-  colors.set(head.colors, offset);
-  indices.set(base.indices);
-  indices.set(
-    head.indices.map((v) => v + offset),
-    base.indices.length,
-  );
-  return { positions, colors, indices };
+  return parkTurretHead(lod, h.up, TURRET_PARK[h.family]);
 }
 
 function family(h: Turret): SourceMesh[] {
@@ -635,17 +463,18 @@ function family(h: Turret): SourceMesh[] {
     levels = [0, 1, 2];
   const feet = levels.map((level) => {
     const m = new Castings(level, [h.half, h.height, h.half]);
-    base(m, h);
+    if (h.family === "tek") dockTekBase(m, (h.height + h.slew) / h.height);
+    else base(m, h);
     return m.done();
   });
   const ready = levels.map((level) => headLod(h, level, false, false));
   const parked = levels.map((level) => headLod(h, level, true, false));
   return [
     finishTurret({ id: id + "_base", lods: feet }),
-    finishTurret({ id: id + "_head", lods: ready }),
-    finishTurret({ id: id + "_head_off", lods: parked }),
+    finishTurret({ id: id + "_head", lods: ready }, h.family === "tek"),
+    finishTurret({ id: id + "_head_off", lods: parked }, h.family === "tek"),
     { id: id + "_light", lods: levels.map((level) => headLod(h, level, false, true)) },
-    { id: id + "/preview", lods: feet.map((foot, k) => preview(foot, parked[k]!, h.height)) },
+    { id: id + "/preview", lods: feet.map((foot, k) => turretPreview(foot, parked[k]!, h.height)) },
   ];
 }
 

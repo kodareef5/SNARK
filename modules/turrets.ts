@@ -2,14 +2,15 @@
 // (server/api). The engine (server/mounts.ts) wakes, aims and fires them; this module gives the rules: who may place one
 // and where, its panel and settings, the ammo box's top-ups, the tribe log, the console and the [Turrets] settings.
 
+import { TURRET_MODELS } from "../shared/content/turret-models.ts";
 import type { DeviceView, Panel, PanelRow } from "../server/api/device.ts";
 import type { ModuleContext, ModuleDef, SettingDecl } from "../server/api/module.ts";
 import { TARGET_MODES, TARGET_RIDDEN, TARGET_SURVIVOR, TARGET_TAME, TARGET_WILD, type MountSettings, type TargetMode } from "../server/api/mounts.ts";
 
-const KINDS = ["core:turret_auto", "core:turret_heavy", "core:turret_tek"] as const;
+const KINDS = TURRET_MODELS.map(m => m.id);
 const BOX = "core:ammo_box";
-const TEK = "core:turret_tek";
-const LABEL: Record<string, string> = { "core:turret_auto": "auto turret", "core:turret_heavy": "heavy auto turret", "core:turret_tek": "tek turret" };
+const TEK = new Set(TURRET_MODELS.filter(m => m.tier === "tek").map(m => m.id));
+const LABEL = new Map(TURRET_MODELS.map(m => [m.id, m.collection === "dockyard" ? m.label.toLowerCase() : m.label]));
 const MODES = Object.keys(TARGET_MODES) as TargetMode[];
 const MODE_WORDS: Record<TargetMode, string> = {
   all: "Everything", survivors_tamed: "Survivors and tames", survivors_mounted: "Survivors and riders", survivors: "Survivors", tamed: "Tames", wild: "Wild creatures",
@@ -41,8 +42,8 @@ const ROWS: readonly SettingDecl[] = [
   { name: "TurretInterceptsRockets", kind: "bool", default: true, doc: "Bullet turrets shoot down rockets and grenades their heads can follow.", live: true },
   { name: "TurretsHarmStructures", kind: "bool", default: false, doc: "Turret rounds harm what is built.", live: true },
   { name: "TurretAmmoBoxRange", kind: "number", default: 30, min: 1, max: 200, doc: "Metres within which an ammo box tops up its tribe's turrets.", live: true },
-  ...kindRows("AutoTurret", "auto turret", { damage: 77, rate: TICKS / 10.5, rounds: 1, slots: 24, health: 3000, turn: 6 }),
-  ...kindRows("HeavyTurret", "heavy auto turret", { damage: 300, rate: TICKS / 10.5, rounds: 4, slots: 58, health: 20000, turn: 4 }),
+  ...kindRows("AutoTurret", "auto turret", { damage: 77, rate: TICKS / 10.5, rounds: 1, slots: 24, health: 3000, turn: 0 }),
+  ...kindRows("HeavyTurret", "heavy auto turret", { damage: 300, rate: TICKS / 10.5, rounds: 4, slots: 58, health: 20000, turn: 0 }),
   ...kindRows("TekTurret", "tek turret", { damage: 500, rate: TICKS / 30, rounds: 2, slots: 5, health: 9000, turn: 0 }),
   { name: "TekTurretBoltSpeed", kind: "number", default: 120, min: 16, max: 1000, doc: "Metres a second a tek turret's bolt flies. The turret leads a moving target by it. The bolt ends 160 m out, and so flies at least 16 m/s to get there in its 10 s.", public: true, live: true },
   { name: "TekTurretBlastRadius", kind: "number", default: 3, min: 0.5, max: 60, doc: "Metres a tek turret's bolt bursts across where it lands.", public: true, live: true },
@@ -108,7 +109,7 @@ function setup(m: ModuleContext, heard: TurretsHeard): void {
   m.on("server.start", () => tune());
   tune();
 
-  const label = (kind: string): string => LABEL[kind] ?? "turret";
+  const label = (kind: string): string => LABEL.get(kind) ?? "turret";
   const ours = (d: DeviceView, team: number): boolean => team !== 0 && m.world.friendly(d.team, team);
 
   const panel = (d: DeviceView): Panel => {
@@ -121,12 +122,12 @@ function setup(m: ModuleContext, heard: TurretsHeard): void {
       { type: "choice", action: "mode", label: "Fires on", options: MODES.map((k) => MODE_WORDS[k]), at: Math.max(0, MODES.indexOf(s.mode)) },
       { type: "choice", action: "warning", label: "Warning", options: w.map((n) => (n === 0 ? "None" : `${n} s`)), at: Math.max(0, w.indexOf(s.warning)) },
     ];
-    if (d.kind === TEK) {
+    if (TEK.has(d.kind)) {
       rows.push({ type: "input", action: "include", label: "Only these species", value: (s.include ?? []).join(","), most: 72 });
       rows.push({ type: "input", action: "exclude", label: "Never these species", value: (s.exclude ?? []).join(","), most: 72 });
       rows.push({ type: "input", action: "levels", label: "Levels, as 1-150", value: s.levels ? `${s.levels[0]}-${s.levels[1]}` : "", most: 16 });
     }
-    rows.push({ type: "button", action: "copy", label: `Copy to ${label(d.kind)}s within ${COPY_REACH} m` });
+    rows.push({ type: "button", action: "copy", label: `Copy to matching turrets within ${COPY_REACH} m` });
     return { title: d.name || capital(label(d.kind)), rows };
   };
 
@@ -166,9 +167,9 @@ function setup(m: ModuleContext, heard: TurretsHeard): void {
         else if (action === "range" && arg >= 0 && arg <= 2) m.mounts.set(d.id, { range: arg as 0 | 1 | 2 });
         else if (action === "mode" && MODES[arg]) m.mounts.set(d.id, { mode: MODES[arg]! });
         else if (action === "warning" && w[arg] !== undefined) m.mounts.set(d.id, { warning: w[arg] as 0 | 2 | 4 });
-        else if (action === "include" && d.kind === TEK) m.mounts.set(d.id, { include: species(text) });
-        else if (action === "exclude" && d.kind === TEK) m.mounts.set(d.id, { exclude: species(text) });
-        else if (action === "levels" && d.kind === TEK) {
+        else if (action === "include" && TEK.has(d.kind)) m.mounts.set(d.id, { include: species(text) });
+        else if (action === "exclude" && TEK.has(d.kind)) m.mounts.set(d.id, { exclude: species(text) });
+        else if (action === "levels" && TEK.has(d.kind)) {
           const [lo, hi] = text.split("-").map((n) => Math.round(Number(n)));
           m.mounts.set(d.id, { levels: Number.isFinite(lo) && Number.isFinite(hi) && hi! >= lo! ? [lo!, hi!] : [0, 0] });
         } else if (action === "copy") {

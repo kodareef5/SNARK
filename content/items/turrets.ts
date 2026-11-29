@@ -1,5 +1,7 @@
 import type { Def, StructureDef } from "../../shared/content/defs.ts";
-import { making } from "../craft.ts";
+import { COLLECTION_SCALE, TURRET_MODELS } from "../../shared/content/turret-models.ts";
+import { TURN_AT_ONCE } from "../../shared/content/tuning.ts";
+import { crafted, crafting, making } from "../craft.ts";
 
 // ARK's three powered turrets and the ammo box (ark.wiki.gg Auto_Turret, Heavy_Auto_Turret, Tek_Turret, Ammo_Box, read
 // 2026-11-28). Each mount has a fixed base, an articulated head and a parked head.
@@ -39,7 +41,7 @@ const TEK_HALF = [0.5, 0.55, 0.5] as const;
 /** The guns fitted to turrets, which no hand holds. */
 export const TURRET_GUNS: readonly string[] = ["core:turret_auto_gun", "core:turret_heavy_gun", "core:turret_tek_gun"];
 
-export const TURRETS: readonly Def[] = [
+const dockyard: readonly Def[] = [
   gun("core:turret_auto_gun", "auto turret gun", "core:round_advanced_rifle", 77 / BULLET),
   gun("core:turret_heavy_gun", "heavy turret gun", "core:round_advanced_rifle", 300 / BULLET),
   // ARK's bolt does 500 to what it strikes and 400 about it. Ours is one round with a blast, 500 where it lands.
@@ -52,16 +54,16 @@ export const TURRETS: readonly Def[] = [
   // Turrets take damage as stone, though they look like metal (Auto Turret). The Tek turret is of the Tek tier, metal's.
   turret("core:turret_auto", AUTO_HALF, {
     color: 7, hp: 3000, material: "core:mat_stone", slots: 24,
-    mount: { weapon: "core:turret_auto_gun", ammo: "core:round_advanced_rifle", period: PERIOD, rounds: 1, pivot: [0, 0.45, 0], muzzle: [0, 0.55, 0.55], head: "core:turret_auto_head", parked: "core:turret_auto_head_off", light: "core:turret_auto_light", parkMotion: TURRET_PARK.auto, turn: 6, intercepts: true },
+    mount: { weapon: "core:turret_auto_gun", ammo: "core:round_advanced_rifle", period: PERIOD, rounds: 1, pivot: [0, 0.45, 0], muzzle: [0, 0.55, 0.55], head: "core:turret_auto_head", parked: "core:turret_auto_head_off", light: "core:turret_auto_light", parkMotion: TURRET_PARK.auto, turn: TURN_AT_ONCE, intercepts: true },
   }),
   turret("core:turret_heavy", HEAVY_HALF, {
     color: 6, hp: 20000, material: "core:mat_stone", slots: 58,
-    mount: { weapon: "core:turret_heavy_gun", ammo: "core:round_advanced_rifle", period: PERIOD, rounds: 4, pivot: [0, 0.6, 0], muzzle: [0, 0.75, 0.8], head: "core:turret_heavy_head", parked: "core:turret_heavy_head_off", light: "core:turret_heavy_light", parkMotion: TURRET_PARK.heavy, turn: 4, intercepts: true },
+    mount: { weapon: "core:turret_heavy_gun", ammo: "core:round_advanced_rifle", period: PERIOD, rounds: 4, pivot: [0, 0.6, 0], muzzle: [0, 0.75, 0.8], head: "core:turret_heavy_head", parked: "core:turret_heavy_head_off", light: "core:turret_heavy_light", parkMotion: TURRET_PARK.heavy, turn: TURN_AT_ONCE, intercepts: true },
   }),
   // Its head snaps to what it fires on: 100 rad/s is the most a mount may turn, drawn as at once.
   turret("core:turret_tek", TEK_HALF, {
     color: 9, hp: 9000, material: "core:mat_metal", slots: 5,
-    mount: { weapon: "core:turret_tek_gun", ammo: "core:element_shard", period: 30, rounds: 2, pivot: [0, 0.55, 0], muzzle: [0, 0.65, 0.6], head: "core:turret_tek_head", parked: "core:turret_tek_head_off", light: "core:turret_tek_light", parkMotion: TURRET_PARK.tek, turn: 100, intercepts: false, blast: { radius: 3, damage: 400 } },
+    mount: { weapon: "core:turret_tek_gun", ammo: "core:element_shard", period: 30, rounds: 2, pivot: [0, 0.55, 0], muzzle: [0, 0.65, 0.6], head: "core:turret_tek_head", parked: "core:turret_tek_head_off", light: "core:turret_tek_light", parkMotion: TURRET_PARK.tek, turn: TURN_AT_ONCE, intercepts: false, blast: { radius: 3, damage: 400 } },
   }),
   { type: "item", class: "structure", id: "core:piece_turret_auto", stack: 1, weight: 4, label: "auto turret", color: 7, places: ["core:turret_auto"] },
   { type: "item", class: "structure", id: "core:piece_turret_heavy", stack: 1, weight: 16, label: "heavy auto turret", color: 6, places: ["core:turret_heavy"] },
@@ -76,3 +78,35 @@ export const TURRETS: readonly Def[] = [
   { type: "item", class: "structure", id: "core:piece_ammo_box", stack: 1, weight: 10, label: "ammo box", color: 4, places: ["core:ammo_box"] },
   ...made("piece_ammo_box", "Ammo box", 29, 24, 5, [["wood", 250], ["fiber", 500], ["ingot", 50]], ["piece_storage_large"], "smithy", 4),
 ];
+
+// A collection shares the original tier's engram requirements, ammunition and station.
+const footprints = {
+  transit: { auto: [0.36, 0.37], heavy: [1.09, 0.61], tek: [0.66, 0.66] },
+  architect: { auto: [0.33, 0.38], heavy: [1.03, 0.67], tek: [0.50, 0.58] },
+} as const;
+const originals = new Map(crafted(dockyard).map(d => [d.id, d]));
+export const TURRETS: readonly Def[] = [...dockyard, ...TURRET_MODELS.flatMap(model => {
+  if (model.collection === "dockyard") return [];
+  const base = originals.get(`core:turret_${model.tier}`)!;
+  const kit = originals.get(`core:piece_turret_${model.tier}`)!;
+  const unlock = originals.get(`core:engram-piece_turret_${model.tier}`)!;
+  if (base.type !== "structure" || !base.mount || kit.type !== "item" || !kit.craft || unlock.type !== "engram") {
+    throw new Error(`The ${model.label} lacks its tier's crafting or mount definition`);
+  }
+  const [width, depth] = footprints[model.collection][model.tier];
+  const scale = COLLECTION_SCALE[model.tier];
+  const fit = ([x, y, z]: readonly [number, number, number]) => [x * scale, y * scale, z * scale] as const;
+  const half = fit([width, base.half[1], depth]);
+  const shapeId = "core:shape_" + model.id.slice(5);
+  const park = base.mount.parkMotion!;
+  const mount = { ...base.mount, pivot: fit(base.mount.pivot), muzzle: fit(base.mount.muzzle),
+    parkMotion: { pitch: park.pitch, retract: park.retract * scale }, head: model.id + "_head", parked: model.id + "_head_off", light: model.id + "_light" };
+  const needs = kit.craft.needs.map(n => n.item === "core:piece_turret_auto" ? { ...n, item: `core:piece_turret_${model.collection}_auto` } : n);
+  return [
+    shape(shapeId, half, scale * Math.min(width, depth, 0.4)),
+    { ...base, id: model.id, mesh: model.id + "_base", shape: shapeId, half, mount },
+    { ...kit, id: model.item, label: model.label, places: [model.id] },
+    { ...unlock, id: "core:engram-" + model.item.slice(5), label: model.label, item: model.item, cost: 0, requires: [unlock.id] },
+    ...crafting(model.item, { ...kit.craft, needs }),
+  ];
+})];
