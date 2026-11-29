@@ -10,9 +10,13 @@ import { ownDir, riseAt } from "./frames.ts";
 import { CLS_EDGE, CLS_SQUARE, CLS_STEP, CLS_TRIANGLE, CLS_VERTEX, SIDE, dirTurn, elementCorners, key1, keyAnchor, keyCls, keyDir, keyFlip, keyLvl, keyM3, type Tuples } from "./module.ts";
 import { Cells, NO_REF, Occupancy, elementVertices, faceEdges, formCells } from "./occupancy.ts";
 
-/** What a flood takes a window for: open, as sight and weather find it, or shut, as a body does. */
+/**
+ * What a flood takes a window for: open, as sight and weather find it, or shut, as a body does. Sealed takes every
+ * window, doorway and hatch as shut, open or not, so that a room's openings are the doors it met (regions.ts).
+ */
 export const SENSE_SIGHT = 0;
 export const SENSE_BODY = 1;
+export const SENSE_SEALED = 2;
 
 /** What a piece shuts of its edge or face. A leaf is a door or a hatch; a sloped wall shuts only the side of a roof. */
 const FULL = 1;
@@ -516,11 +520,11 @@ export class Enclosure {
   private through(w: Flooded, f: number, n: number, c: number): boolean {
     const bits = this.nodeBits[n]!;
     if ((bits & FULL) !== 0) return false;
-    if ((bits & WINDOW) !== 0) return this.sense !== SENSE_BODY;
+    if ((bits & WINDOW) !== 0) return this.sense === SENSE_SIGHT;
     if ((bits & DOORWAY) === 0) return true;
     const leaf = this.leafAt(this.faceHead[f]!, this.nodeLo[n]!);
     w.door(c, this.nodeRef[n]!, leaf < 0 ? NO_REF : this.nodeRef[leaf]!, leaf >= 0);
-    return leaf < 0;
+    return leaf < 0 && this.sense !== SENSE_SEALED;
   }
 
   /** Finds the cells of face `f`: the air between each slab and the next one up. */
@@ -603,10 +607,11 @@ export class Enclosure {
       const bits = this.nodeBits[n]!;
       if (this.nodeHi[n]! <= lvl || (bits & (LEAF | SLOPED)) !== 0) continue;
       if ((bits & FULL) !== 0) return this.nodeHi[n]!;
-      if ((bits & WINDOW) !== 0) return this.sense === SENSE_BODY ? this.nodeHi[n]! : lvl;
+      if ((bits & WINDOW) !== 0) return this.sense !== SENSE_SIGHT ? this.nodeHi[n]! : lvl;
       if (lvl >= this.nodeAux[n]!) return this.nodeHi[n]!;
       const leaf = this.leafAt(this.edgeHead[e]!, lvl);
       if (w.doors === 0 || w.doorCell[w.doors - 1] !== c || w.doorRef[w.doors - 1] !== this.nodeRef[n]) w.door(c, this.nodeRef[n]!, leaf < 0 ? NO_REF : this.nodeRef[leaf]!, leaf >= 0);
+      if (this.sense === SENSE_SEALED) return this.nodeHi[n]!;
       return leaf < 0 ? lvl : Math.min(this.nodeHi[leaf]!, this.nodeAux[n]!);
     }
     return lvl;
