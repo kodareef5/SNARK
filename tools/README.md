@@ -8,7 +8,7 @@ here. Each tool says in its first lines how to run it and what its flags do.
 | Command | What it does |
 | --- | --- |
 | `bun run dev` | A dev server on `localhost:8787` that rebuilds the client when its sources change. Restart it for server changes |
-| `bun run check` | The gate: policy rules, type checks, tests. Give it test folders or files, or `--smoke`, for a quicker look ([tests](../tests/README.md)) |
+| `bun run check -- <test files>` | Policy rules, type checks and those tests; `--smoke` for twenty files across the game, `--types` for no tests. The whole of it, `--gate`, runs before a publish ([tests](../tests/README.md)) |
 | `bun run slow` | The slow tier of tests alone |
 | `bun run build` | Builds the client into `client/dist` |
 | `bun run media` | Installs the pinned art and city kits ([distribution](../distribution/README.md)) |

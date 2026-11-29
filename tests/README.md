@@ -36,10 +36,11 @@ has no home.
 
 ```
 bun test tests/vehicles/zephyr-thrusters.test.ts   one file
-bun run check -- tests/vehicles tests/net/wire.test.ts
+bun run check -- tests/vehicles/boat.test.ts tests/net/wire.test.ts
                                                    policy, types and those tests
+bun run check -- --types                           policy and types alone
 bun run check -- --smoke                           policy, types and tests/smoke.txt
-bun run check                                      everything fast: the gate, to land
+bun run check -- --gate                            everything fast: before a publish, not for a change
 bun run slow                                       the slow tier alone
 ```
 
