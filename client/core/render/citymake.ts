@@ -3,24 +3,21 @@
 // (ThreadedCityMaker, client/city), so no busy tile stops a frame; tests and tools make them here, a frame's budget at a
 // time. Either way the bytes are the same.
 
-import { CHUNK_SIZE, chunkCx, chunkCz, type MapDims } from "../../../shared/coords.ts";
+import { CHUNK_SIZE, YAW_UNITS, chunkCx, chunkCz, type MapDims } from "../../../shared/coords.ts";
+import { TAU, detCos, detSin } from "../../../shared/math/scalar.ts";
 import { VERTEX_BYTES } from "../../../shared/pack/pack.ts";
-import { CityPieces, CityStatics, cellPart, cornerByte, mergedPart, type CityForm, type CityPart, type Gone } from "../../../shared/world/city.ts";
+import { CityPieces, CityStatics, bareOut, cellPart, cornerByte, mergedPart, type CityForm, type CityPart, type Gone } from "../../../shared/world/city.ts";
 import { HeightWindow, type Heightfield } from "../../../shared/world/heightfield.ts";
 import { blocksBuffers, type BlocksJob, type BlocksMade } from "./blocks.ts";
 import { sweepBuffers, type SweepJob, type SweepMade } from "./shadow-map.ts";
 import { quadBytes } from "./packet.ts";
 
-/**
- * What every level of a map's city is made with: its kinds, each one's middle extent in metres, the ground's scale, and
- * FAR_MESH's bounds its vertices are stored within.
- */
+/** What every level of a map's city is made with: its kinds, the ground's scale, and FAR_MESH's bounds its vertices are stored within. */
 export interface CityKinds {
   readonly dims: MapDims;
   readonly halfX: Float32Array;
   readonly halfY: Float32Array;
   readonly halfZ: Float32Array;
-  readonly middle: Float32Array;
   readonly color: Uint8Array;
   readonly under?: Uint8Array;
   readonly near?: Uint8Array;
@@ -45,6 +42,8 @@ export interface CityJob {
   readonly ox: number;
   readonly oy: number;
   readonly oz: number;
+  /** Metres up from `oy` its vertices are stored within, where FAR_MESH's bounds hold too few; else 0 for those. */
+  readonly height: number;
   /** The chunks whose pieces are sent, in order, and how many each: the tile's, and for boxes those round them, whose pieces hide their faces. */
   readonly area: Int32Array;
   readonly counts: Uint32Array;
@@ -108,15 +107,15 @@ function sameKinds(a: CityKinds, b: CityKinds): boolean {
 
 export function cityKinds(city: CityStatics, hf: Heightfield, bounds: { center: readonly number[]; half: readonly number[] }): CityKinds {
   const { dims, halfX, halfY, halfZ, color, under, plain, near, walked, look } = city;
-  const middle = Float32Array.from(halfX, (hx, k) => 2 * (hx + halfY[k]! + halfZ[k]! - Math.max(hx, halfY[k]!, halfZ[k]!) - Math.min(hx, halfY[k]!, halfZ[k]!)));
-  return { dims, halfX, halfY, halfZ, middle, color, under, plain, near, walked, look, ground: { cell: hf.cell, nx: hf.nx, nz: hf.nz, minY: hf.minY, stepY: hf.stepY }, center: bounds.center, half: bounds.half };
+  return { dims, halfX, halfY, halfZ, color, under, plain, near, walked, look, ground: { cell: hf.cell, nx: hf.nx, nz: hf.nz, minY: hf.minY, stepY: hf.stepY }, center: bounds.center, half: bounds.half };
 }
 
 /**
  * What a level of the tile whose chunks with pieces are `chunks` (in its mesh's order) is made from: `level`'s form, with
- * its vertices stored from (ox, oy, oz). `gone` says which pieces of a chunk are gone.
+ * its vertices stored from (ox, oy, oz), and `height` metres up from there where FAR_MESH's bounds hold too few. `gone`
+ * says which pieces of a chunk are gone.
  */
-export function cityJob(id: number, city: CityStatics, hf: Heightfield, gone: (chunk: number) => Gone, chunks: readonly number[], level: { gap: number; least: number; cell: number; tall: number; thin?: number }, ox: number, oy: number, oz: number): CityJob {
+export function cityJob(id: number, city: CityStatics, hf: Heightfield, gone: (chunk: number) => Gone, chunks: readonly number[], level: { gap: number; least: number; cell: number; tall: number; thin?: number }, ox: number, oy: number, oz: number, height = 0): CityJob {
   const dims = city.dims;
   let cx0 = Infinity, cz0 = Infinity, cx1 = -Infinity, cz1 = -Infinity;
   for (const c of chunks) {
@@ -155,7 +154,7 @@ export function cityJob(id: number, city: CityStatics, hf: Heightfield, gone: (c
   const i1 = Math.min(hf.nx - 1, Math.floor(((cx1 + 2) * CHUNK_SIZE) / hf.cell) + 1);
   const j1 = Math.min(hf.nz - 1, Math.floor(((cz1 + 2) * CHUNK_SIZE) / hf.cell) + 1);
   const { gap, least, cell, tall, thin = 0 } = level;
-  return { id, gap, least, cell, tall, thin, chunks: Int32Array.from(chunks), ox, oy, oz, area: Int32Array.from(area), counts, kind, yaw, x, y, z, gone: lost, i0, j0, w: i1 - i0 + 1, heights: hf.window(i0, j0, i1, j1) };
+  return { id, gap, least, cell, tall, thin, chunks: Int32Array.from(chunks), ox, oy, oz, height, area: Int32Array.from(area), counts, kind, yaw, x, y, z, gone: lost, i0, j0, w: i1 - i0 + 1, heights: hf.window(i0, j0, i1, j1) };
 }
 
 /** Every buffer of a job, or of what was made, to move it to another thread rather than copy it. */
@@ -171,6 +170,17 @@ export function makeLevel(k: CityKinds, job: CityJob): CityMade {
   return making.finish();
 }
 
+/** What a level that leaves out thin pieces leaves out of `job`'s pieces, those gone with them, a byte a piece (city.ts bareOut). */
+function thinOut(k: CityKinds, job: CityJob): Uint8Array {
+  const n = job.kind.length, cos = new Float64Array(n), sin = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = job.yaw[i]! * (TAU / YAW_UNITS);
+    cos[i] = detCos(a);
+    sin[i] = detSin(a);
+  }
+  return bareOut(k, { kind: job.kind, x: job.x, y: job.y, z: job.z, cos, sin }, n, job.thin, job.gone);
+}
+
 /** A level being made, a chunk's faces at a time, then put together. */
 export class LevelMaking {
   private readonly k: CityKinds;
@@ -184,22 +194,13 @@ export class LevelMaking {
     this.k = k;
     this.job = job;
     // The pieces sent, chunk by chunk of the area, and none in a chunk not sent.
-    const { kind } = job;
     const t = new CityPieces(job.area, job.counts, job);
     this.city = CityStatics.of({ ...k, near: k.near ?? new Uint8Array(k.plain.length) }, t);
     this.ground = new HeightWindow({ ...k.ground, i0: job.i0, j0: job.j0, w: job.w, heights: job.heights });
-    const gone = (chunk: number): Gone => (job.gone ? job.gone.subarray(t.from(chunk), t.to(chunk)) : null);
-    // Pieces thinner across than the level's `thin` are left out as gone ones are: neither drawn nor hiding a face.
-    const thin = new Map<number, Uint8Array>();
-    this.gone = job.thin <= 0 ? gone : (chunk) => {
-      let g = thin.get(chunk);
-      if (!g) {
-        const was = gone(chunk);
-        g = new Uint8Array(t.to(chunk) - t.from(chunk)).map((_, i) => (was?.[i] === 1 || k.middle[kind[t.from(chunk) + i]!]! < job.thin ? 1 : 0));
-        thin.set(chunk, g);
-      }
-      return g;
-    };
+    // Pieces thinner across than the level's `thin` are left out as gone ones are, neither drawn nor hiding a face, but
+    // the uprights that hold up what is drawn (city.ts bareOut), judged over every chunk sent.
+    const left = job.thin > 0 ? thinOut(k, job) : null;
+    this.gone = left ? (chunk) => left.subarray(t.from(chunk), t.to(chunk)) : (chunk) => (job.gone ? job.gone.subarray(t.from(chunk), t.to(chunk)) : null);
   }
 
   get done(): boolean {
@@ -219,7 +220,7 @@ export class LevelMaking {
     const faces = parts.reduce((n, part) => n + part.faces, 0);
     const data = new Uint8Array(faces * 4 * VERTEX_BYTES);
     const view = new DataView(data.buffer);
-    const ce = k.center, h = k.half;
+    const ce = job.height > 0 ? [k.center[0]!, job.height / 2, k.center[2]!] : k.center, h = job.height > 0 ? [k.half[0]!, job.height / 2, k.half[2]!] : k.half;
     const q = (v: number, a: number): number => Math.max(-32767, Math.min(32767, Math.round(((v - ce[a]!) / h[a]!) * 32767)));
     const first = new Uint32Array(parts.length);
     const count = new Uint32Array(parts.length);

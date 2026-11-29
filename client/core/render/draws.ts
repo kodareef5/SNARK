@@ -167,6 +167,8 @@ export class Draws {
   doubled = 0;
   /** Draws kept for passes that must draw later in the frame (`hold`): no draw takes the last of them. */
   held = 0;
+  /** Room kept for a chunk's mesh before its instances take any (`keep`), until the near store draws its meshes. */
+  kept = 0;
   /**
    * For putting the draws in order: the packet's columns of draws as their bits, room for one of them as made, each
    * draw's place in each range (its step, an opaque step's cut-outs a place after its other draws), where each place
@@ -227,13 +229,24 @@ export class Draws {
   begin(): void {
     this.doubled = 0;
     this.held = 0;
+    this.kept = 0;
     this.boxed.fill(0);
     this.nearAt = 0;
   }
 
   /** The most draws the frame may hold now: all it has but those kept for later. */
   get limit(): number {
-    return MAX_DRAWS - this.held;
+    return MAX_DRAWS - this.held - this.kept;
+  }
+
+  /** Keeps room for `draws` more, each copy in a second range counted, or counts one draw left out where there is none. */
+  keep(draws: number): boolean {
+    if (this.packet.drawCount + this.doubled + draws > this.limit) {
+      this.packet.dropped++;
+      return false;
+    }
+    this.kept += draws;
+    return true;
   }
 
   /**

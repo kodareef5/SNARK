@@ -3,6 +3,7 @@ import { frame, frameOf } from "../../shared/world/frame.ts";
 import type { DeckPoint } from "./bridges.ts";
 import type { Site, StaticPiece } from "./statics.ts";
 import { S } from "./ground.ts";
+import { segmentSamples } from "./raster.ts";
 import type { roadIndex } from "./street-cars.ts";
 
 /** An emitted road end close enough to dry ground to have an earth approach. Coordinates are in the source lattice. */
@@ -60,20 +61,12 @@ export function roadRunout(site: Site, e: RoadEntrance, roads: ReturnType<typeof
 /** Soil already supporting a dry road must not be excavated later by a nearby room/door. This mask preserves
  * original soil; it creates no fill, and stops at wet samples, authored gaps and the measured runout boundary. */
 export function roadGroundSamples(site: Site, entrances: readonly RoadEntrance[]): Set<number> {
-  const g = site.ground.grid, kept = new Set<number>();
+  const kept = new Set<number>();
   for (const e of entrances) for (let k = 1; k < (e.runout?.length ?? 0); k++) {
-    const a = e.runout![k - 1]!, b = e.runout![k]!, dx = b.x - a.x, dz = b.z - a.z, length2 = dx * dx + dz * dz;
-    const radius = e.width / 2;
-    for (let row = Math.max(0, Math.floor((g.z1 - Math.max(a.z, b.z) - radius) / g.cell)); row <= Math.min(g.nz - 1, Math.ceil((g.z1 - Math.min(a.z, b.z) + radius) / g.cell)); row++) {
-      for (let col = Math.max(0, Math.floor((g.x1 - Math.max(a.x, b.x) - radius) / g.cell)); col <= Math.min(g.nx - 1, Math.ceil((g.x1 - Math.min(a.x, b.x) + radius) / g.cell)); col++) {
-        const x = g.x1 - col * g.cell, z = g.z1 - row * g.cell;
-        if ((x - e.x) * e.dx + (z - e.z) * e.dz > 2) continue;
-        const raw = ((x - a.x) * dx + (z - a.z) * dz) / length2;
-        if (k === e.runout!.length - 1 && raw > 1) continue;
-        const t = Math.max(0, Math.min(1, raw));
-        if (Math.hypot(x - a.x - dx * t, z - a.z - dz * t) <= radius && dry(site, x, z)) kept.add(row * g.nx + col);
-      }
-    }
+    segmentSamples(site.ground.grid, e.runout![k - 1]!, e.runout![k]!, e.width / 2, (i, x, z, along) => {
+      if ((x - e.x) * e.dx + (z - e.z) * e.dz > 2 || (k === e.runout!.length - 1 && along > 1)) return;
+      if (dry(site, x, z)) kept.add(i);
+    });
   }
   return kept;
 }
@@ -173,7 +166,7 @@ export function gradeRoadEntrances(site: Site, entrances: readonly RoadEntrance[
       const along = (x - e.x) * e.dx + (z - e.z) * e.dz, side = Math.abs((z - e.z) * e.dx - (x - e.x) * e.dz);
       const fade = Math.min(1, (along + 8) / 4, (16 - along) / 4, (e.width / 2 + 6 - side) / 4);
       if (fade <= 0) continue;
-      let nearest = Infinity, top = -Infinity, nearTop = -Infinity;
+      let nearest = Infinity, top = -Infinity, nearTop = -Infinity, nearLow = Infinity;
       for (const p of slabs) {
         const u = ((x - p.x) * p.c - (z - p.z) * p.s) / p.stretch;
         const v = ((x - p.x) * p.s + (z - p.z) * p.c) / p.stretch;
@@ -181,14 +174,18 @@ export function gradeRoadEntrances(site: Site, entrances: readonly RoadEntrance[
         const y = p.y + .2 + v * p.grade;
         // Any slab meeting this sample's adjacent cells can define their upper road surface. This avoids
         // interpolating a low first slab under the vertical edge of the next quantised grade.
-        if (distance <= 2 * g.cell * g.cell) nearTop = Math.max(nearTop, y);
+        if (distance <= 2 * g.cell * g.cell) { nearTop = Math.max(nearTop, y); nearLow = Math.min(nearLow, y); }
         if (distance < nearest - 1e-6) { nearest = distance; top = y; }
         else if (distance <= nearest + 1e-6) top = Math.max(top, y);
       }
       top = Math.max(top, nearTop);
+      // From a slab's length in, past the first seam, no ground stands over the lowest slab round it: a body walks there.
+      if (along > 4) top = Math.min(top, nearLow);
       const old = site.ground.height[index]!, rise = top - .02 - old;
       if (rise <= 0) continue;
       if (rise > 1.25) {
+        // Past the first slab the deck is the road; a patch of deep fill under it or in its cracks stands as a wall there.
+        if (along > 2) continue;
         const surveyed = shoulderHeights.get(e)?.get(index);
         if (rise > 3.25 || surveyed === undefined || old < surveyed - .05) continue;
       }

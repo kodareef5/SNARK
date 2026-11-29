@@ -1,18 +1,23 @@
 import { hash3 } from "./raster.ts";
 import { BREAK_AT, FACADE_AT, MONITOR_ROOF, RUIN_SHAPES, flatRoof, pitchFinish, type FacadeModule, type RuinFinish, type RuinShape } from "../../content/ruins.ts";
 import { crownOf } from "./ruin-crowns.ts";
-import { inside, Mason, SIDES, tileKey, tilesOf, type Tile } from "./ruin-geometry.ts";
+import { inRing, Mason, remains, SIDES, tileKey, tilesOf, type Tile } from "./ruin-geometry.ts";
 import type { Composition, Round, Rule, Vocabulary } from "./ruin-vocabulary.ts";
 
-export interface LayoutOptions { seed: number; playable: number; detail: number; coreU?: number; }
+/** `corner`, in the frame's metres, is where every stack of one building fails from; `crown` false leaves a stack no tower's top. */
+export interface LayoutOptions { seed: number; playable: number; detail: number; coreU?: number; corner?: readonly [number, number]; crown?: boolean; }
 type Op = Composition["operations"][number];
 const has = (tiles: Set<string>, t: Tile, dx: number, dz: number): boolean => tiles.has(tileKey(t.i + dx, t.j + dz));
+
+/** The metres a stack of `height` stands once its top is lost: what its fall retains, in whole storeys and 16 at least, but never more than it had. */
+export const cutHeight = (rule: Rule, height: number): number =>
+  rule.collapse === "lost-top" ? Math.min(height, Math.max(16, Math.floor(height * (rule.damage?.retain ?? .72) / 4) * 4)) : height;
 
 // A layout composes an intact circulation path, structural frame, then the remnants around it.
 export function stack(m: Mason, tiles: Tile[], bay: number, height: number, rule: Rule, opts: LayoutOptions, base = 0, openHall = false): void {
   if (!tiles.length || height < 4) return;
   const keys = new Set(tiles.map((t) => tileKey(t.i, t.j))); const byKey = new Map(tiles.map((t) => [tileKey(t.i, t.j), t]));
-  if (rule.collapse === "lost-top") height = Math.max(16, Math.floor(height * (rule.damage?.retain ?? .72) / 4) * 4);
+  height = cutHeight(rule, height);
   const floors = Math.round(height / 4); let playable = Math.min(floors, opts.playable);
   m.grid(bay);
   const candidates = bay === 8 ? tiles.filter((t) => has(keys, t, 0, 1) && has(keys, t, 0, -1)).sort((a, b) => (a.u - (opts.coreU ?? 0)) ** 2 + a.v ** 2 - (b.u - (opts.coreU ?? 0)) ** 2 - b.v ** 2) : [];
@@ -40,9 +45,7 @@ export function stack(m: Mason, tiles: Tile[], bay: number, height: number, rule
   const mode = rule.collapse ?? "shear";
   const minU = Math.min(...tiles.map((t) => t.u)); const maxU = Math.max(...tiles.map((t) => t.u));
   const minV = Math.min(...tiles.map((t) => t.v)); const maxV = Math.max(...tiles.map((t) => t.v));
-  const wind = rule.event?.travel;
-  const cornerU = wind ? (wind[0] * m.frame.c - wind[1] * m.frame.s > 0 ? minU : maxU) : hash3(opts.seed, 7, 0) % 2 === 0 ? maxU : minU;
-  const cornerV = wind ? (wind[0] * m.frame.s + wind[1] * m.frame.c > 0 ? minV : maxV) : hash3(opts.seed, 7, 1) % 2 === 0 ? maxV : minV;
+  const [cornerU, cornerV] = opts.corner ?? failureCorner(m, tiles, rule, opts.seed);
   const radius = Math.max(bay * 1.1, Math.min(maxU - minU + bay, maxV - minV + bay) * (rule.damage?.radius ?? .44));
   const tops = new Map<string, number>(); const damaged = new Set<Tile>();
   for (const t of tiles) {
@@ -60,9 +63,10 @@ export function stack(m: Mason, tiles: Tile[], bay: number, height: number, rule
     if (mode === "lost-top" && !safe(t)) top = Math.min(top, Math.max(playable, Math.floor(floors * .7)));
     tops.set(tileKey(t.i, t.j), top); m.cover(t.u, t.v, bay * .75);
   }
+  const kept = new Map([...damaged].map((t) => [t, tops.get(tileKey(t.i, t.j))!]));
   // A tower's top, to read from a kilometre (ruin-crowns.ts): torn, ragged round a core left standing, a third of it set
   // back, a plant floor, or a screen with a notch broken out of it. Above the refuge's storey nothing is walked.
-  const crown = floors >= 12 && bay === 8 && opts.detail < 2 ? crownOf({ tiles, bay, floors, playable, cores, escape, safe, damaged, tops, lost: mode === "lost-top", seed: opts.seed, corner: [cornerU, cornerV], shell: form.shell }) : null;
+  const crown = floors >= 12 && bay === 8 && opts.detail < 2 && opts.crown !== false ? crownOf({ tiles, bay, floors, playable, cores, escape, safe, damaged, tops, lost: mode === "lost-top", seed: opts.seed, corner: [cornerU, cornerV], shell: form.shell }) : null;
   const torn = crown?.torn ?? new Set<Tile>();
   const broke = crown?.kind === "torn" || crown?.kind === "ragged";
   // A lower tall building's top by its kind: a storey or two set back from its edges, a lift overrun and stair head over
@@ -95,6 +99,9 @@ export function stack(m: Mason, tiles: Tile[], bay: number, height: number, rule
   const corners = deck ? tiles.filter((t) => !safe(t) && !damaged.has(t) && SIDES.filter(([a, b]) => keys.has(tileKey(t.i + a, t.j + b))).length === 2) : [];
   const tower = corners.length ? corners[hash3(opts.seed + 223, 1, 2) % corners.length]! : null;
   if (tower && tops.get(tileKey(tower.i, tower.j)) === floors) tops.set(tileKey(tower.i, tower.j), floors + 1);
+  // A top never raises a failed bay, and a hanging or burnt one stands only as high as a bay beside can hold.
+  for (const [t, top] of kept) tops.set(tileKey(t.i, t.j), Math.min(tops.get(tileKey(t.i, t.j))!, top));
+  if (mode === "hanging" || mode === "burnt") hold(damaged, tops, byKey);
   // Merge only complete rectangles at the same level. Stair, escape and collapse holes remain holes.
   /** Whether tile `t`, standing `top` storeys, has a floor slab at `level`. */
   const slab = (t: Tile, level: number, top: number): boolean => {
@@ -128,14 +135,16 @@ export function stack(m: Mason, tiles: Tile[], bay: number, height: number, rule
     m.at(t);
     const burnt = damaged.has(t) && mode === "burnt";
     const edge = SIDES.some(([dx, dz]) => (tops.get(tileKey(t.i + dx, t.j + dz)) ?? 0) < top);
-    // Walls carry the perimeter. Interior supports occur at 16 m, never every 4 m.
-    if (burnt || !edge && t.i % 2 === 0 && t.j % 2 === 0) posts.set(tileKey(t.i, t.j), { i: t.i, j: t.j, u: t.u + bay / 2, v: t.v + bay / 2, top: Math.min(top, playable) });
+    // Walls carry the perimeter. Interior supports occur at 16 m, never every 4 m; a burnt bay's stand up to its roof.
+    if (burnt || !edge && t.i % 2 === 0 && t.j % 2 === 0) posts.set(tileKey(t.i, t.j), { i: t.i, j: t.j, u: t.u + bay / 2, v: t.v + bay / 2, top: burnt ? top : Math.min(top, playable) });
     for (let side = 0; side < SIDES.length; side++) {
-      const [dx, dz] = SIDES[side]!; const adjacent = tops.get(tileKey(t.i + dx, t.j + dz)) ?? 0;
+      const [dx, dz] = SIDES[side]!; const beside = byKey.get(tileKey(t.i + dx, t.j + dz));
+      // A hanging or burnt bay has no wall or slab over the walked storeys, so a whole bay walls its side toward one from there up.
+      const hollow = !!beside && damaged.has(beside) && !damaged.has(t) && (mode === "hanging" || mode === "burnt");
+      const adjacent = Math.min(hollow ? playable : Infinity, tops.get(tileKey(t.i + dx, t.j + dz)) ?? 0);
       if (adjacent >= top || damaged.has(t) && mode === "hanging") continue;
       const u = t.u + dx * bay / 2; const v = t.v + dz * bay / 2; const turn = dx === 0 ? 0 : 90;
       // A wall onto the street or a setback wears its kind's modules; one onto a fallen bay is its broken inside.
-      const beside = byKey.get(tileKey(t.i + dx, t.j + dz));
       const broken = !!beside && damaged.has(beside);
       const grammar = bay === 8 && !burnt ? form.facade : undefined;
       // A slab of flats has blank short ends; a tower has flats on every side.
@@ -158,7 +167,8 @@ export function stack(m: Mason, tiles: Tile[], bay: number, height: number, rule
       };
       // Beside a failure, on the storeys the gap is: the bay next to it stripped to its columns, its balcony and its wall
       // fallen and its slab's edge sagging into the gap, and the bay beyond bare of its balcony, so the band ends there.
-      const flats = grammar?.floor === "zbalc" && !end;
+      // A wall onto a hanging or burnt bay is the gap's own side, and stands whole.
+      const flats = grammar?.floor === "zbalc" && !end && !hollow;
       const stripped = (level: number): boolean => flats && level > 0 && (goneAt(1, level) || goneAt(-1, level));
       const bandEnds = (level: number): boolean => flats && (stripped(level) || goneAt(2, level) || goneAt(-2, level));
       const chipped = notched || !damaged.has(t) && mode !== "lost-top" && bay === 8 && opts.detail < 2 && crown?.kind !== "screen" && (besideFall || hash3(opts.seed + 113, t.i * 4 + side, t.j) % (deck ? 3 : 4) === 0);
@@ -208,9 +218,11 @@ export function stack(m: Mason, tiles: Tile[], bay: number, height: number, rule
         const fronted = ["loading", "shopfront", "clock"].includes(form.front) && (t.i + t.j) % 2 === 0;
         const entry = level === 0 && (entryLane(t) || fronted);
         const upper = level >= playable; const lookout = top > playable && level === playable;
+        // The storey over the walked ones looks out in line with a core, a bay along on the far sides so no two face.
+        const outlook = lookout && cores.some((c) => (dx === 0 ? c.u + (dz > 0 ? bay : 0) === t.u : c.v + (dx < 0 ? bay : 0) === t.v));
         const party = rule.party?.includes(side) && adjacent === 0;
         // Onto a fallen bay the playable floors' walls are its broken inside; the storeys above wear the facade's.
-        if (grammar && !party && !lookout && !(broken && level < playable)) {
+        if (grammar && !party && !outlook && !(broken && level < playable)) {
           const last = capped && level === top - 1;
           if (stripped(level)) {
             m.put("beam8", u, h + 3.7, v, "concrete", turn);
@@ -221,7 +233,7 @@ export function stack(m: Mason, tiles: Tile[], bay: number, height: number, rule
             if ((level + 1 >= top || !stripped(level + 1)) && level >= 2 && drapes < 2 && hash3(opts.seed + 239, t.i * 4 + side, t.j) % 2 === 0) { facade(m, "zdrape", u, h, v, side, "concrete"); drapes++; }
             level++; continue;
           }
-          if (upper && top - level >= 4 && !(plant && level + 4 === top) && ![0, 1, 2, 3].some((k) => bandEnds(level + k))) {
+          if (upper && !lookout && top - level >= 4 && !(plant && level + 4 === top) && ![0, 1, 2, 3].some((k) => bandEnds(level + k))) {
             const lid = capped && level + 4 === top;
             facade(m, end ? (lid ? "zshafttop" : "zshaft8") : lid ? grammar.stackTop : grammar.stack, u, h, v, side, rule.finish);
             coped ||= lid && !end;
@@ -258,7 +270,8 @@ export function stack(m: Mason, tiles: Tile[], bay: number, height: number, rule
         // A lobby's door has its frame, step and canopy. A lane's other outer sides are open bays too, and ways to its
         // doors cross them, but they are no doors: no approach is laid to one, so none is marked as one.
         if (grammar?.ground === "zlobby" && level === 0 && (doorBay(t, dx, dz) || fronted) && !broken && !party) facade(m, "zentry", u, h, v, side, rule.finish);
-        const opening = !party && (lookout || form.shell === "open" || (t.i + t.j + side + level) % form.windowEvery === 0);
+        // On the storey over the walked ones only the outlook's bays open: windows as well would open most of it.
+        const opening = !party && (outlook || form.shell === "open" || !lookout && (t.i + t.j + side + level) % form.windowEvery === 0);
         if (burnt) {
           m.put(bay === 8 ? "beam8" : "beam4", u, h + 3.7, v, "concrete", turn);
           if (level === 0) m.put("fin4", u - dz * (bay / 2 - .4), h + 2, v + dx * (bay / 2 - .4), "steel");
@@ -412,9 +425,11 @@ export function stack(m: Mason, tiles: Tile[], bay: number, height: number, rule
   }
   if ((rule.feature === "deco" || form.front === "deco") && opts.detail === 0) {
     const t = [...tiles].sort((a, b) => a.v - b.v || Math.abs(a.u) - Math.abs(b.u))[0]!;
+    // Its crown stands at its bay's top, wherever the fall or the top left it, and not on a failed bay with no walls.
+    const top = (tops.get(tileKey(t.i, t.j)) ?? 0) * 4;
     m.at(t);
     m.put(height >= 8 ? "fin8" : "fin4", t.u, base + Math.min(8, height) / 2, t.v - bay / 2, rule.finish);
-    if (height >= 12) m.put("crown", t.u, base + height - 2, t.v - bay / 2 - 2.5, rule.finish);
+    if (top >= 12 && !(damaged.has(t) && ["burnt", "hanging"].includes(mode))) m.put("crown", t.u, base + top - 2, t.v - bay / 2 - 2.5, rule.finish);
   }
   if (mode === "lost-top") for (const t of cap.filter((t) => (t.i + t.j) % 4 === 0).slice(0, 6)) {
     m.at(t);
@@ -458,6 +473,73 @@ export function stack(m: Mason, tiles: Tile[], bay: number, height: number, rule
     }
   }
   m.at(null);
+}
+
+/** The corner a building fails from: the one the surge reaches first, or by its seed where none came. */
+export function failureCorner(m: Mason, tiles: readonly Tile[], rule: Rule, seed: number): [number, number] {
+  const us = tiles.map((t) => t.u), vs = tiles.map((t) => t.v);
+  const [minU, maxU, minV, maxV] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
+  const wind = rule.event?.travel;
+  return [wind ? (wind[0] * m.frame.c - wind[1] * m.frame.s > 0 ? minU : maxU) : hash3(seed, 7, 0) % 2 === 0 ? maxU : minU,
+    wind ? (wind[0] * m.frame.s + wind[1] * m.frame.c > 0 ? minV : maxV) : hash3(seed, 7, 1) % 2 === 0 ? maxV : minV];
+}
+
+/**
+ * A building whose parts stand at heights of their own (rule.parts): each tile at the tallest part over its middle, the
+ * rest at its own height or, where that is unknown, two storeys. Tiles of one height that touch are one stack, so two
+ * towers of a height are two, each with its stairs and doors; all fail from one corner. A stack beside a taller one is
+ * its lower step and wears no tower's top, and a lost top is every stack's, so none stands over the tallest.
+ */
+export function parted(m: Mason, tiles: Tile[], bay: number, rule: Rule, opts: LayoutOptions, openHall = false): void {
+  const parts = [...rule.parts!].sort((a, b) => b.height - a.height);
+  const heightOf = new Map(tiles.map((t) => [tileKey(t.i, t.j), parts.find((part) => inRing(t.u, t.v, part.ring))?.height ?? rule.rest ?? 8]));
+  const byKey = new Map(tiles.map((t) => [tileKey(t.i, t.j), t]));
+  const stacks: { height: number; tiles: Tile[] }[] = []; const of = new Map<string, number>();
+  for (const t of tiles) {
+    if (of.has(tileKey(t.i, t.j))) continue;
+    const height = heightOf.get(tileKey(t.i, t.j))!; const group = [t];
+    of.set(tileKey(t.i, t.j), stacks.length);
+    for (let k = 0; k < group.length; k++) for (const [a, b] of SIDES) {
+      const key = tileKey(group[k]!.i + a, group[k]!.j + b); const n = byKey.get(key);
+      if (n && !of.has(key) && heightOf.get(key) === height) { of.set(key, stacks.length); group.push(n); }
+    }
+    stacks.push({ height, tiles: group });
+  }
+  const corner = opts.corner ?? failureCorner(m, tiles, rule, opts.seed);
+  const stepped = (k: number): boolean => stacks[k]!.tiles.some((t) => SIDES.some(([a, b]) => { const n = of.get(tileKey(t.i + a, t.j + b)); return n !== undefined && stacks[n]!.height > stacks[k]!.height; }));
+  const order = stacks.map((_, k) => k).sort((a, b) => stacks[b]!.height - stacks[a]!.height || a - b);
+  for (const k of order) stack(m, stacks[k]!.tiles, bay, stacks[k]!.height, rule, { ...opts, corner, crown: !stepped(k) }, 0, openHall);
+}
+
+/**
+ * Lowers the failed bays of `damaged` whose roofs nothing of theirs holds up, hanging or burnt ones, until a bay beside
+ * each holds its roof's edge: a whole bay as tall or taller, or a failed one at its height held in turn. Each group of
+ * them first stands no higher than the highest whole bay beside it. Then one held by none comes down to the next bay
+ * beside it, or the failed bay beside it nearest over it comes down to it, whichever drops the less.
+ */
+function hold(damaged: ReadonlySet<Tile>, tops: Map<string, number>, byKey: ReadonlyMap<string, Tile>): void {
+  const top = (t: Tile): number => tops.get(tileKey(t.i, t.j))!;
+  const lower = (t: Tile, to: number): void => { if (to < top(t)) tops.set(tileKey(t.i, t.j), to); };
+  const around = (t: Tile): Tile[] => SIDES.map(([a, b]) => byKey.get(tileKey(t.i + a, t.j + b))).filter((n): n is Tile => !!n);
+  const seen = new Set<Tile>();
+  for (const first of damaged) {
+    if (seen.has(first)) continue;
+    const group = [first]; seen.add(first);
+    for (let k = 0; k < group.length; k++) for (const n of around(group[k]!)) if (damaged.has(n) && !seen.has(n)) { seen.add(n); group.push(n); }
+    const highest = Math.max(0, ...group.flatMap((t) => around(t).filter((n) => !damaged.has(n)).map(top)));
+    for (const t of group) lower(t, highest);
+  }
+  for (let moved = true; moved;) {
+    moved = false;
+    const held = new Set([...damaged].filter((t) => around(t).some((n) => !damaged.has(n) && top(n) >= top(t))));
+    for (const t of held) for (const n of around(t)) if (damaged.has(n) && top(n) === top(t)) held.add(n);
+    for (const t of damaged) if (top(t) > 0 && !held.has(t)) {
+      const below = Math.max(0, ...around(t).map(top).filter((h) => h < top(t)));
+      const over = around(t).filter((n) => damaged.has(n) && top(n) > top(t)).sort((a, b) => top(a) - top(b))[0];
+      if (over && top(over) - top(t) < top(t) - below) lower(over, top(t)); else lower(t, below);
+      moved = true;
+    }
+  }
 }
 
 /**
@@ -588,6 +670,9 @@ function collapse(m: Mason, t: Tile, mode: string, height: number, rule: Rule, o
 
 export function tower(m: Mason, tiles: Tile[], rule: Rule, opts: LayoutOptions, twins = false): void {
   const bay = 8;
+  // Parts of the tower drawn at their own heights are its bodies, and a tower in its own outline fills it.
+  if (rule.parts?.length) { parted(m, tiles, bay, rule, opts); return; }
+  if (rule.whole) { stack(m, tiles, bay, rule.height, rule, opts); return; }
   const limit = opts.detail === 3 ? 24 : 40;
   const podium = tiles.length > 45 && opts.detail < 3 ? 8 : 0;
   const width = Math.min(limit, m.frame.width * .7); const depth = Math.min(limit, m.frame.depth * .7);
@@ -645,13 +730,19 @@ export function layout(m: Mason, rule: Rule, opts: LayoutOptions, special?: stri
   if (bay === 4 && tiles.length * 16 > 6000 && m.frame.width > 64 && m.frame.depth > 48) { bay = 8; tiles = tilesOf(m.frame, bay); }
   if (bay === 8 && tiles.length < 3) { bay = 4; tiles = tilesOf(m.frame, bay); }
   if (tiles.length === 0) {
-    if (m.frame.width >= 4 && m.frame.depth >= 1) {
-      for (let u = -m.frame.width / 2 + 2; u <= m.frame.width / 2 - 2; u += 4) if ([-1.99, 0, 1.99].every((dx) => [-.24, .24].every((dz) => inside(m.frame, u + dx, dz)))) m.put("wall4", u, 1.4, 0, rule.finish);
-    } else if (m.frame.width >= 2 && m.frame.depth >= 1.5 && [-.99, .99].every((u) => [-.74, .74].every((v) => inside(m.frame, u, v)))) m.put("rubble", 0, .35, 0);
+    for (const r of remains(m.frame)) if (r.shape === "wall4") m.put("wall4", r.u, 1.4, 0, rule.finish); else m.put("rubble", 0, .35, 0);
     return;
   }
   if (special && rule.compositions?.[special]) { compose(m, tilesOf(m.frame, 8), rule, opts, rule.compositions[special]!); return; }
-  if (rule.recipe === "arena") { arena(m, tilesOf(m.frame, 8), rule, opts); return; }
+  // An arena's bowl stands at its own height, its parts' aside.
+  if (rule.recipe === "arena") { arena(m, tilesOf(m.frame, 8), rule.parts?.length && rule.rest !== undefined ? { ...rule, height: rule.rest } : rule, opts); return; }
+  const hall = HALLS.includes(rule.recipe);
+  // A building the map draws in parts stands them, before any plan the layouts would guess from its height.
+  if (rule.parts?.length && !["park", "monument", "utility"].includes(rule.recipe)) {
+    if (rule.recipe === "tower" || (rule.recipe === "hotel" && rule.height > 32)) tower(m, tilesOf(m.frame, 8), rule, opts);
+    else { parted(m, tiles, bay, rule, opts, hall); fronts(m, tiles, bay, rule); }
+    return;
+  }
   if (!special && rule.form?.plan && ["court", "wards"].includes(rule.form.plan) && tiles.length >= 12 && tiles.length * bay * bay <= 6000 && bay === 8 && rule.height <= 36) {
     const lo = Math.min(...tiles.map((t) => t.i)); const hi = Math.max(...tiles.map((t) => t.i));
     const back = Math.max(...tiles.map((t) => t.j)); const front = Math.min(...tiles.map((t) => t.j)); const mid = (front + back) / 2;
@@ -715,13 +806,18 @@ export function layout(m: Mason, rule: Rule, opts: LayoutOptions, special?: stri
     }
     return;
   }
-  const hall = ["shed", "hall", "theatre", "service", "marina"].includes(rule.recipe);
   stack(m, tiles, bay, rule.height, rule, opts, 0, hall);
-  if (["service", "civic", "school", "hospital", "shop"].includes(rule.recipe) && !rule.form?.facade) {
-    const front = tiles.filter((t) => t.j === Math.min(...tiles.map((a) => a.j)));
-    for (const t of front) { m.at(t); m.put(bay === 8 ? "trim8" : "trim4", t.u, 3.2, t.v - bay / 2, rule.finish); }
-    m.at(null);
-  }
+  fronts(m, tiles, bay, rule);
+}
+
+const HALLS = ["shed", "hall", "theatre", "service", "marina"];
+
+/** A trim along the front of a service, civic, school, hospital or shop building with no facade of its own. */
+function fronts(m: Mason, tiles: Tile[], bay: number, rule: Rule): void {
+  if (!["service", "civic", "school", "hospital", "shop"].includes(rule.recipe) || rule.form?.facade) return;
+  const front = tiles.filter((t) => t.j === Math.min(...tiles.map((a) => a.j)));
+  for (const t of front) { m.at(t); m.put(bay === 8 ? "trim8" : "trim4", t.u, 3.2, t.v - bay / 2, rule.finish); }
+  m.at(null);
 }
 
 /**
@@ -806,6 +902,7 @@ function lattice(m: Mason, op: Op, rule: Rule): void {
   const [cu, cv] = op.at ?? [0, 0]; const [hu, hv] = op.half ?? [m.frame.width / 2, m.frame.depth / 2];
   const top = op.height ?? rule.height; const tip = op.tip ?? 1.5; const p = op.profile ?? 1; const every = op.every ?? 8;
   const half = (y: number): [number, number] => { const f = (1 - Math.min(1, y / top)) ** p; return [tip + (hu - tip) * f, tip + (hv - tip) * f]; };
+  let legs = 0;
   for (let y = 0; y < top - every / 2; y += every) {
     const [wu, wv] = half(y + every); const [lu, lv] = half(y + every / 2);
     if (y + every < top) for (const side of [-1, 1]) {
@@ -815,16 +912,30 @@ function lattice(m: Mason, op: Op, rule: Rule): void {
     }
     const leg: RuinShape = every >= 16 ? "fin16" : every >= 8 ? "fin8" : "fin4";
     for (const su of [-1, 1]) for (const sv of [-1, 1]) m.put(leg, cu + su * lu, y + every / 2, cv + sv * lv, finish);
+    legs = y + every;
+    // Each leg steps in at a ring: a knee there runs from its foot to the top of the one under it, and meets the ring.
+    if (y > 0) {
+      const [bu, bv] = half(y - every / 2);
+      for (const su of [-1, 1]) for (const sv of [-1, 1]) {
+        const du = su * (lu - bu), dv = sv * (lv - bv);
+        m.put("trim4", cu + su * (lu + bu) / 2, y, cv + sv * (lv + bv) / 2, finish, (Math.atan2(-dv, du) * 180) / Math.PI);
+      }
+    }
   }
+  // A deck lies on the ring of beams at or under its height, in whole plates over the ring.
+  const rings = Math.max(1, Math.ceil((top - every / 2) / every) - 1);
   for (const d of op.decks ?? []) {
-    const [wu, wv] = half(d);
-    for (let u = -wu + 4; u <= wu - 3.99; u += 8) for (let v = -wv + 4; v <= wv - 3.99; v += 8) m.put("floor8", cu + u, d, cv + v, finish);
+    const ring = Math.min(rings, Math.max(1, Math.floor(d / every))) * every;
+    const [wu, wv] = half(ring); const nu = Math.max(1, Math.ceil((2 * wu) / 8)); const nv = Math.max(1, Math.ceil((2 * wv) / 8));
+    const y = ring + RUIN_SHAPES[beam][1] / 2 + RUIN_SHAPES.floor8[1] / 2;
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) m.put("floor8", cu + (i - (nu - 1) / 2) * 8, y, cv + (j - (nv - 1) / 2) * 8, finish);
   }
-  m.put("fin16", cu, top + 8, cv, "steel");
+  // The spire stands on the legs' tops, which may stop short of the tower's height.
+  m.put("fin16", cu, Math.min(top, legs) + 8, cv, "steel");
 }
 
-/** A roof of plates over the chosen part of the footprint, each raised to where a shallow dome over it stands. */
-function vault(m: Mason, tiles: Tile[], op: Op, rule: Rule): void {
+/** A roof of plates springing at `spring` over the chosen part of the footprint, each raised to where a shallow dome over it stands. */
+function vault(m: Mason, tiles: Tile[], op: Op, rule: Rule, spring: number): void {
   if (!tiles.length) return;
   const shape = op.shape ?? "floor16"; const along = RUIN_SHAPES[shape][0]; const finish = op.finish ?? rule.finish;
   const minU = Math.min(...tiles.map((t) => t.u)) - 4; const maxU = Math.max(...tiles.map((t) => t.u)) + 4;
@@ -833,7 +944,7 @@ function vault(m: Mason, tiles: Tile[], op: Op, rule: Rule): void {
   const [ru, rv] = op.radii ?? [(maxU - minU) / 2, (maxV - minV) / 2];
   const keys = new Set(tiles.map((t) => `${Math.round(t.u)},${Math.round(t.v)}`));
   const near = (u: number, v: number): boolean => tiles.some((t) => Math.abs(t.u - u) <= 4 && Math.abs(t.v - v) <= 4) || keys.has(`${Math.round(u)},${Math.round(v)}`);
-  const spring = op.y ?? rule.height; const rise = op.rise ?? 8;
+  const rise = op.rise ?? 8;
   for (let u = minU + along / 2; u < maxU; u += along) for (let v = minV + along / 2; v < maxV; v += along) {
     if (!near(u, v)) continue;
     const d = ((u - cu) / ru) ** 2 + ((v - cv) / rv) ** 2;
@@ -843,28 +954,41 @@ function vault(m: Mason, tiles: Tile[], op: Op, rule: Rule): void {
 
 function compose(m: Mason, tiles: Tile[], rule: Rule, opts: LayoutOptions, composition: Composition): void {
   const inRect = (t: Tile, rect: number[]): boolean => t.u >= rect[0]! && t.v >= rect[1]! && t.u <= rect[2]! && t.v <= rect[3]!;
+  const heightOf = (op: Op): number => Math.max(4, (op.height ?? rule.height) + (op.offset ?? 0));
+  // What stood over the tallest stack comes down by what its lost top took; what stood on the lost storeys goes.
+  const tallest = Math.max(0, ...composition.operations.map((op) => (op.op === "tower" ? rule.height : op.op === "stack" ? heightOf(op) : 0)));
+  const cut = cutHeight(rule, tallest), drop = tallest - cut;
+  /** The height of what stood at `y` once the top is lost; on the lost storeys, null if it `goes`, else the cut. */
+  const after = (y: number, goes = false): number | null => (y >= tallest ? y - drop : y <= cut ? y : goes ? null : cut);
   for (const op of composition.operations) {
     const selected = tiles.filter((t) => (!op.rect || inRect(t, op.rect)) && (!op.exclude || !inRect(t, op.exclude)));
-    if (op.op === "stack") stack(m, selected, 8, Math.max(4, (op.height ?? rule.height) + (op.offset ?? 0)), { ...rule, form: op.form ?? rule.form, feature: op.feature ?? rule.feature }, { ...opts, playable: op.playable ?? opts.playable, coreU: op.coreU }, 0, op.hall);
-    if (op.op === "tower") tower(m, tiles, rule, opts);
+    if (op.op === "stack") stack(m, selected, 8, heightOf(op), { ...rule, form: op.form ?? rule.form, feature: op.feature ?? rule.feature }, { ...opts, playable: op.playable ?? opts.playable, coreU: op.coreU }, 0, op.hall);
+    if (op.op === "tower") tower(m, tiles, { ...rule, parts: undefined, whole: undefined }, opts);
     if (op.op === "arena") arena(m, tiles, rule, opts);
     if (op.op === "parts" || op.op === "front") {
       const front = op.op === "front" ? Math.min(...tiles.map((t) => t.v)) - 4 : 0;
-      for (const [shape, u, y, v, finish, turn] of op.parts ?? []) m.part(shape, u, y + (op.fromTop ? rule.height : 0), v + front, finish === "finish" ? rule.finish : finish, turn ?? 0);
+      for (const [shape, u, y, v, finish, turn] of op.parts ?? []) {
+        const at = op.fromTop ? after(rule.height)! + y : after(y, true);
+        if (at !== null) m.part(shape, u, at, v + front, finish === "finish" ? rule.finish : finish, turn ?? 0);
+      }
     }
     if (op.op === "ribs") {
       const edge = (op.rear ? Math.max : Math.min)(...selected.map((t) => t.j));
+      const top = after(rule.height)!;
       for (const t of selected.filter((t) => t.j === edge)) {
-        for (let y = 0; y < rule.height; y += 16) m.put("fin16", t.u - 4, y + 8, t.v + (op.rear ? 4 : -4), op.finish ?? rule.finish);
-        m.put("trim8", t.u, rule.height, t.v + (op.rear ? 4 : -4), op.finish ?? rule.finish);
+        for (let y = 0; y < top; y += 16) m.put("fin16", t.u - 4, y + 8, t.v + (op.rear ? 4 : -4), op.finish ?? rule.finish);
+        m.put("trim8", t.u, top, t.v + (op.rear ? 4 : -4), op.finish ?? rule.finish);
       }
     }
-    if (op.op === "ring") { const [r, scale] = roundOf(op); for (const y of op.heights ?? []) ring(m, op, r, y, op.finish ?? rule.finish, scale); }
+    if (op.op === "ring") {
+      const [r, scale] = roundOf(op);
+      for (const y of op.heights ?? []) { const at = after(y, true); if (at !== null) ring(m, op, r, at, op.finish ?? rule.finish, scale); }
+    }
     if (op.op === "dome") {
       // A drum up to the springing, then courses a block high as far in as the dome's radius at their middle, each
       // filled inward to where the course above it reaches, so the dome is closed from above. `below` carries the
       // sphere down from the drum's foot, each course filled outward to the one above, so it is closed from below.
-      const [r, scale] = roundOf(op); const shape = op.shape ?? "crown"; const [along, h] = RUIN_SHAPES[shape]; const spring = op.y ?? rule.height;
+      const [r, scale] = roundOf(op); const shape = op.shape ?? "crown"; const [along, h] = RUIN_SHAPES[shape]; const spring = after(op.y ?? rule.height)!;
       const finish = op.finish ?? rule.finish; const top = op.rise ?? r;
       const at = (d: number): number => op.rise === undefined ? Math.sqrt(Math.max(0, r * r - d ** 2)) : r * Math.sqrt(Math.max(0, 1 - (d / top) ** 2));
       for (let y = spring - (op.drum ?? 0); y < spring - .01; y += h) ring(m, op, r, y + h / 2, finish, scale);
@@ -885,7 +1009,7 @@ function compose(m: Mason, tiles: Tile[], rule: Rule, opts: LayoutOptions, compo
     if (op.op === "orb") { const [u, v] = op.at ?? [0, 0]; const r = op.radius ?? 8; m.orb(u, v, r, op.y ?? r, op.turn ?? 0); }
     if (op.op === "pyramid") pyramid(m, op, rule);
     if (op.op === "wheel") wheel(m, op, rule);
-    if (op.op === "vault") vault(m, selected, op, rule);
+    if (op.op === "vault") vault(m, selected, op, rule, after(op.y ?? rule.height)!);
     if (op.op === "lattice") lattice(m, op, rule);
     if (op.op === "portal") for (let i = m.pieces.length - 1; i >= 0; i--) {
       const p = m.pieces[i]!; const u = (p.x - m.frame.x) * m.frame.c - (p.z - m.frame.z) * m.frame.s;

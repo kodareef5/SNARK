@@ -11,7 +11,7 @@ export const FAR_SPAN = 2048;
  */
 export const FAR_OUT = 1.5;
 export const FAR_LEAD = 1;
-/** Metres a lookup is raised: half the coarsest step of a top (tactical.ts farTopByte), which may stand over what is drawn. */
+/** Metres a lookup is raised: the most a top (tactical.ts farTopByte) may stand over what is drawn. */
 export const FAR_RISE = 1;
 /** The least of the sun's way along the ground a lookup's lead is divided by, so it stays finite with the sun overhead. */
 export const FLAT_LEAST = 0.05;

@@ -51,6 +51,8 @@ function pythonArgs(...args: string[]): string[] {
 const py = (script: string, ...args: string[]) => (work: string): string[] => pythonArgs(join(LEGACY, script), work, ...args);
 /** What every Python stage imports, so part of each one's code. */
 const COMMON = join(LEGACY, "common.py");
+/** How the stages that read heights read them. */
+const UNITS = join(LEGACY, "units.py");
 // A stage's key is the stage before it's, its code, and what it reads beyond the city's settings (`own`: authored files
 // in the city's folder and settings sections no stage before it reads). Too eager is safe; a key that misses an input
 // keeps a stale layer, so a section goes in `own` only where one stage alone reads it.
@@ -70,12 +72,13 @@ export const STAGES: Stage[] = [
   { name: "fetch", run: py("fetch.py", "tiger", "dem", "nlcd", "fema", "bathymetry", "osm"), code: [join(LEGACY, "fetch.py"), join(LEGACY, "osm_local.py"), ...["buildings", "features", "osm", "streets", "ways"].map((q) => join(LEGACY, `${q}.overpassql`))] },
   { name: "prepare", run: py("prepare.py"), code: [join(LEGACY, "prepare.py"), join(LEGACY, "streets.py")], reads: ["tiger", "dem", "nlcd", "fema", "osm"] },
   { name: "attributes", run: (work) => ["bun", join(ROOT, "tools/mapworld/fetch-attributes.ts"), work], code: [join(ROOT, "tools/mapworld/fetch-attributes.ts")], reads: ["fema"] },
-  { name: "split", run: py("split.py"), code: [join(LEGACY, "split.py")], reads: ["osm"] },
+  { name: "split", run: py("split.py"), code: [join(LEGACY, "split.py"), UNITS], reads: ["osm"] },
   { name: "future", run: py("future.py"), code: [join(LEGACY, "future.py"), join(LEGACY, "tunnels.py")] },
   { name: "fine", run: py("fine.py"), code: [join(LEGACY, "fine.py"), join(LEGACY, "tunnels.py")] },
   { name: "bathymetry", run: py("bathy.py"), code: [join(LEGACY, "bathy.py")], reads: ["bathymetry"] },
-  { name: "labels", run: py("labels.py"), code: [join(LEGACY, "labels.py")], own: { files: ["heights.json"], sections: [] }, reads: ["osm"] },
-  { name: "ways", run: py("ways.py"), code: [join(LEGACY, "ways.py")], reads: ["osm"] },
+  // A city that does not split fetched no outlines of its buildings: labels answers that query from its cut (osm_local.py).
+  { name: "labels", run: py("labels.py"), code: [join(LEGACY, "labels.py"), UNITS, join(LEGACY, "osm_local.py")], own: { files: ["heights.json"], sections: [] }, reads: ["osm"] },
+  { name: "ways", run: py("ways.py"), code: [join(LEGACY, "ways.py"), UNITS], reads: ["osm"] },
   // The world stage reads raw/osm/all.json too, which a kit keeps.
   { name: "world", run: py("world.py", "--accept"), code: [join(LEGACY, "world.py")], own: { files: ["world.json"], sections: ["world"] } },
   { name: "vocabulary", run: py("vocabulary.py"), code: [join(LEGACY, "vocabulary.py"), join(HERE, "rules/tables.json"), join(ROOT, "tools/mapworld/rules/default.json")],

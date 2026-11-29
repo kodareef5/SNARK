@@ -41,7 +41,7 @@ export interface Run {
   readonly sidewalk: string | null;
   readonly parking: readonly [string | null, string | null];
   readonly maxspeed: number | null;
-  /** What became of its piece where it met a building (yield.ts): shifted, narrowed, cut, opens, or null. */
+  /** What became of its piece where it met a building (yield.ts): shifted, clip, narrowed, cut, opens, or null. */
   readonly yielded: string | null;
   /** Why a building opens along it: "tagged" by the data, "through street" where it keeps its line through a footprint, or null. */
   readonly passage: string | null;

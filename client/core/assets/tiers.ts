@@ -204,7 +204,8 @@ const MB = 1024 * 1024;
 // near drawing; the lattice, boxes merged across half a metre and those of 2.1 m or less left out, which changes 1% of
 // pixels or less; on high and ultra the lattice bare of what is under 1.3 m across (beams, fins, sills, piers, half the
 // lattice's faces), which from 800 m at 1080p and 900 m at 1440p is a pixel across or less and crawls, and changes 0.1 to
-// 1.1% of the pixels of the views from the air; a building's mass in cells `size` metres wide and 4 m tall.
+// 1.1% of the pixels of the views from the air, but for the posts, piers and fins that hold up what it draws, so that no
+// slab stands on air (shared/world/city.ts bareOut); a building's mass in cells `size` metres wide and 4 m tall.
 const boxes = (to: number): CityLevel => ({ to, gap: 0.01, least: 0, cell: 0, tall: 0 });
 const lattice = (to: number): CityLevel => ({ to, gap: 0.5, least: 2.1, cell: 0, tall: 0 });
 const bare = (to: number): CityLevel => ({ to, gap: 0.5, least: 2.1, cell: 0, tall: 0, thin: 1.3 });

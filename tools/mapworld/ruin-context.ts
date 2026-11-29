@@ -41,7 +41,7 @@ export function contextualize(rule: Rule, frame: Frame, others: Neighbour[], wat
   const exposure = Math.max(.05, Math.min(1, surgeAt(water, v.event) + age - shelter));
   const band = v.event.bands.find((b) => exposure < b.below) ?? v.event.bands.at(-1)!;
   const field = hash3(Math.floor(frame.x / v.event.cell), Math.floor(frame.z / v.event.cell), v.seed + 233);
-  const collapse = rule.height > 60 ? (exposure > .48 ? "lost-top" : "hanging") : band.modes[field % band.modes.length]!;
+  const collapse = rule.height > v.event.tall.above ? (exposure > v.event.tall.lostTopOver ? "lost-top" : "hanging") : band.modes[field % band.modes.length]!;
   const damage = v.damage[collapse]!;
   return { ...rule, collapse, damage: { ...damage, radius: damage.radius * (.65 + exposure * .6) }, event: { travel, exposure, shelter }, party, roofGrowth: v.growth.roofChance, matched: [...rule.matched, `surge ${exposure.toFixed(2)}`, ...(shelter ? ["sheltered"] : []), ...(party.length ? ["party frontage"] : [])] };
 }

@@ -1,13 +1,18 @@
 import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { BREAK_AT, pieceMiddle, RUIN_SHAPES, type RuinFinish, type RuinShape } from "../../content/ruins.ts";
-import { readLabels, resolveLabels, type Facts, type PublicPlace } from "./labels.ts";
-import { bridgeHoles, corridorIndex, makeBridges } from "./bridges.ts";
+import type { Grid } from "./base.ts";
+import { hostRoot, polygonFacts, positive, readLabels, resolveLabels, type Facts, type PublicPlace } from "./labels.ts";
+import { bridgeHoles, corridorIndex, deckCut, deckTally, makeBridges, type Corridor } from "./bridges.ts";
 import { gradeRoadEntrances, roadGroundSamples } from "./bridge-earthwork.ts";
 import { settledLine, settleRims } from "./lakes.ts";
-import { onGround, readPassages } from "./passages.ts";
-import { accessPlanner, deckCeiling, gradeApproaches, type Approach } from "./ruin-access.ts";
+import { gradePassages, onGround, passageBand, readPassages } from "./passages.ts";
+import { accessPlanner, deckCeiling, entranceTops, gradeApproaches, STREET_GROUND, type Approach } from "./ruin-access.ts";
 import { clearCirculation, reconcileRubble } from "./ruin-clearance.ts";
+import { settleStairs } from "./ruin-openings.ts";
+import { floating, settle } from "./ruin-settle.ts";
+import { compileContent } from "../../shared/content/registry.ts";
+import { CORE_CONTENT } from "../../content/core.ts";
 import { contextualize, waterNear } from "./ruin-context.ts";
 import { joinFrontages } from "./ruin-frontage.ts";
 import { boxOf, extentOf, middleOf, obstacleIndex, obstructs, type Box } from "./ruin-obstacles.ts";
@@ -22,8 +27,8 @@ import { wreckLook } from "../../content/vehicles/wrecks.ts";
 import { dryRestored, S } from "./ground.ts";
 import { compactWalls, reserveRoutes, frameOf, inRing, Mason, tilesOf, worldPoint, type Frame } from "./ruin-geometry.ts";
 import { assembly, layout } from "./ruin-layouts.ts";
-import { ruleFor, vocabulary, type Rule, type Vocabulary, type Walks } from "./ruin-vocabulary.ts";
-import { binKey, hash3 } from "./raster.ts";
+import { ruleFor, vocabulary, type Rule, type RulePart, type Vocabulary, type Walks } from "./ruin-vocabulary.ts";
+import { binKey, hash3, segmentSamples } from "./raster.ts";
 import { seedOf } from "./building-id.ts";
 import type { SiteBuilding } from "./buildings.ts";
 import { own } from "./known.ts";
@@ -58,13 +63,48 @@ const digest = (pieces: readonly StaticPiece[]): string => {
   return h.digest("hex");
 };
 
+/** Parts' outlines from metres east and north of the map's centre to the frame's metres, as the layouts read tiles. */
+export function partsInFrame(parts: readonly RulePart[], frame: Frame, toLattice: (e: number, n: number) => [number, number]): RulePart[] {
+  return parts.map((part) => ({ ...part, ring: part.ring.map(([e, n]) => {
+    const [x, z] = toLattice(e, n); const dx = x - frame.x, dz = z - frame.z;
+    return [dx * frame.c - dz * frame.s, dx * frame.s + dz * frame.c] as [number, number];
+  }) }));
+}
+
+/**
+ * A building's facts with only the parts that hold an 8 m tile of its frame, the tiles its layouts stand: a sliver or a
+ * spire thinner than a tile lays nothing, so it neither makes the building a tower nor sets its height.
+ */
+export function layableFacts(facts: Facts, frame: Frame, toLattice: (e: number, n: number) => [number, number]): Facts {
+  const parts = facts.label.parts;
+  if (!parts?.length) return facts;
+  const tiles = tilesOf(frame, 8);
+  const framed = partsInFrame(parts.map((p) => ({ ring: p.ring as [number, number][], height: p.height_m })), frame, toLattice);
+  const kept = parts.filter((_, k) => tiles.some((t) => inRing(t.u, t.v, framed[k]!.ring)));
+  if (kept.length === parts.length) return facts;
+  const rest = facts.label.rest_m ?? null;
+  const height = Math.max(rest ?? 0, ...kept.map((p) => p.height_m)) || facts.height;
+  return { ...facts, height, label: { ...facts.label, height_m: height, parts: kept.length ? kept : undefined, rest_m: kept.length ? rest : undefined } };
+}
+
+/** The floor a group of buildings stands on: the median of the ground under all their 4 m tiles, at least 0.5 m. */
+export function floorOf(frames: readonly Frame[], groundAt: (x: number, z: number) => number): number {
+  const samples = frames.flatMap((fr) => tilesOf(fr, 4).map((t) => { const [x, z] = worldPoint(fr, t.u, t.v); return groundAt(x, z); })).sort((a, b) => a - b);
+  return Math.max(.5, Math.round((samples[Math.floor(samples.length / 2)] ?? groundAt(frames[0]!.x, frames[0]!.z)) * 16) / 16);
+}
+
 export function makeRuins(site: Site): StaticPiece[] {
   if (site.world.heaps !== false) return [];
   const v = vocabulary(site.source);
+  // What each layout leaves with nothing under it of its own, which the settling after the clearance keeps (ruin-settle.ts).
+  const kit = compileContent(CORE_CONTENT).registry!, laidHanging = new Set<StaticPiece>();
   const data = readLabels(site.source);
   const named = JSON.parse(readFileSync(join(site.source, "ruins/places.json"), "utf8")) as NamedPlace[];
   const grid = site.ground.grid; const { nx, nz, x0, z0, x1, z1 } = grid; const chunksX = grid.sizeX / 64;
-  const frames = new Map(site.footprints.map((f) => [f.building.id, frameOf(f, site)]));
+  // A footprint drawn round others, an outline the data adds over the survey's buildings in it, is laid round them.
+  const held = heldRings(site.footprints);
+  const frames = new Map(site.footprints.map((f) => [f.building.id, frameOf(held.has(f.building.id) ? { ...f, building: { ...f.building, rings: [...f.building.rings, ...held.get(f.building.id)!] } } : f, site)]));
+  if (held.size > 0) console.log(`ruins: ${held.size} buildings drawn round ${[...held.values()].reduce((n, r) => n + r.length, 0)} others, laid round them`);
   const ownerIndex = new Map(site.footprints.map((f, i) => [f.building.id, i]));
   // A footprint's row in the data names it to the labels and the named places; its id (building-id.ts) seeds it.
   const primary = new Map<number, Footprint>();
@@ -76,6 +116,14 @@ export function makeRuins(site: Site): StaticPiece[] {
   const unplaced = named.filter((p) => !primary.has(p.footprint));
   if (unplaced.length > 0) throw new Error(`named places on no footprint of this map (ruins/places.json): ${unplaced.map((p) => p.name).join(", ")}`);
   const facts = resolveLabels(primary, data, v);
+  const factsMade = new Map<number, Facts>();
+  const factsOf = (f: Footprint): Facts => factsMade.get(f.building.id) ?? factsMade.set(f.building.id, layableFacts(polygonFacts(facts.get(f.building.row)!, f.building.polygon), frames.get(f.building.id)!, site.toLattice)).get(f.building.id)!;
+  // A tower drawn standing in another building (labels' host) stands on its floor: the buildings so joined share one base.
+  const rootOf = (row: number): number => hostRoot(data.labels, row);
+  const joined = new Map<number, Footprint[]>();
+  for (const f of site.footprints) if (data.labels[String(f.building.row)]?.host !== undefined) joined.set(rootOf(f.building.row), []);
+  for (const f of site.footprints) { const root = rootOf(f.building.row); joined.get(root)?.push(f); }
+  const groupBase = new Map<number, number>();
   const neighbours = new Map<string, Footprint[]>();
   for (const f of site.footprints) { const k = `${Math.floor(f.building.e / 64)},${Math.floor(f.building.n / 64)}`; if (!neighbours.has(k)) neighbours.set(k, []); neighbours.get(k)!.push(f); }
 
@@ -83,26 +131,36 @@ export function makeRuins(site: Site): StaticPiece[] {
     const id = f.building.row; const b = f.building;
     const square = `r${String(Math.min(31, Math.max(0, Math.floor((grid.north - b.n) / 254)))).padStart(2, "0")}c${String(Math.min(31, Math.max(0, Math.floor((b.e - grid.west) / 254)))).padStart(2, "0")}`;
     const n = primary.get(id) === f ? named.find((p) => p.footprint === id) : undefined;
-    const resolved = facts.get(id)!;
+    const resolved = factsOf(f);
     const cx = Math.floor(b.e / 64); const cz = Math.floor(b.n / 64); let count = 0;
     const nearby: { frame: Frame; height: number }[] = [];
     for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) for (const other of neighbours.get(`${cx + dx},${cz + dz}`) ?? []) if (other !== f) {
       const distance = Math.hypot(other.building.e - b.e, other.building.n - b.n);
       if (distance < 64) count++;
-      if (distance < 140) nearby.push({ frame: frames.get(other.building.id)!, height: facts.get(other.building.row)!.height });
+      if (distance < 140) nearby.push({ frame: frames.get(other.building.id)!, height: factsOf(other).height });
     }
     const [x, z] = site.toLattice(b.e, b.n); const index = Math.max(0, Math.min(site.ground.shore.length - 1, Math.round((z1 - z) / 2) * nx + Math.round((x1 - x) / 2)));
     const water = waterNear(site.ground.shore[index]!, v);
     let rule = ruleFor(f, v, resolved, { water, neighbours: count });
-    if (n) rule = { ...rule, recipe: n.recipe, height: Math.min(v.budgets.maxHeight, Math.max(4, Math.floor(resolved.height * n.retain / 4) * 4)), finish: n.finish, bay: 8 };
-    rule = contextualize(rule, frames.get(b.id)!, nearby, water, resolved.research?.built, v);
-    return { f, frame: frames.get(b.id)!, rule, named: n, square, facts: resolved };
+    if (n) {
+      // A composition draws its building's spires and crowns itself: it stands at its body's height, its parts' aside.
+      const body = resolved.label.parts?.length && positive(resolved.label.rest_m) ? resolved.label.rest_m : resolved.height;
+      const height = Math.max(4, Math.floor(body * n.retain / 4) * 4);
+      if (height > v.budgets.maxHeight) throw new Error(`${n.name} would stand ${height} m, over budgets.maxHeight ${v.budgets.maxHeight}: raise ruins.budgets.maxHeight in its city.json`);
+      rule = { ...rule, recipe: n.recipe, height, finish: n.finish, bay: 8 };
+    }
+    const frame = frames.get(b.id)!;
+    rule = contextualize(rule, frame, nearby, water, resolved.research?.built, v);
+    if (rule.parts) rule = { ...rule, parts: partsInFrame(rule.parts, frame, site.toLattice) };
+    return { f, frame, rule, named: n, square, facts: resolved };
   }).sort((a, b) => Number(!!b.named) - Number(!!a.named) || Number(!!b.facts.label.name) - Number(!!a.facts.label.name) || b.rule.height - a.rule.height || a.f.building.id - b.f.building.id);
   const pieces: StaticPiece[] = [];
   const counts = new Uint32Array(chunksX * (grid.sizeZ / 64));
   const records: RuinRecord[] = [];
   const orbRecords = new Map<SiteOrb, number>();
   const made: SiteBuilding[] = [];
+  // Each record's stairs as the layout made them: its route, its row in the buildings section and the storeys it reached.
+  const stairsOf: LaidStair[][] = [];
   const assemblies: StaticPiece[][] = [];
   const rejected: { id: number; reason: string }[] = [];
   const usedKinds: Record<string, number> = {};
@@ -123,9 +181,11 @@ export function makeRuins(site: Site): StaticPiece[] {
   const bridges = makeBridges(site, accept);
   const infrastructureCount = pieces.length;
   const corridors = corridorIndex(bridges.corridors);
+  const decks = deckTally();
+  let deckShortened = 0;
   const entrances = bridges.records.flatMap(r => r.entrances);
   const roadGround = roadGroundSamples(site, entrances);
-  const planAccess = accessPlanner(site, pieces, bridges.records, roadGround);
+  const planAccess = accessPlanner(site, pieces, bridges.records, roadGround, entranceTops(site, entrances));
   // Reserve the real dry road, including its width, before choosing pedestrian door approaches. Unlike the
   // bridge deck this is solid earth: a route several metres below it must be replanned, not cut through it.
   for (const e of entrances) for (let k = 1; k < (e.runout?.length ?? 0); k++) {
@@ -137,6 +197,11 @@ export function makeRuins(site: Site): StaticPiece[] {
       planAccess.reserve([{ street, door, core: door, ramp: 1 }]);
     }
   }
+  // The streets through buildings, read before any floor is levelled: no building levels or cuts the ground of their bands.
+  const routesFrom = site.growthRoutes.length, through = readPassages(site), bands = passageBand(grid, through);
+  const kept = new Set([...roadGround, ...bands]);
+  // The roads read for them are garbage the buildings' tries would lay their peak on.
+  Bun.gc(true);
   const keptAsGround: { id: number; name: string }[] = [];
   for (const p of planned) {
     const { f, rule } = p;
@@ -152,8 +217,10 @@ export function makeRuins(site: Site): StaticPiece[] {
       continue;
     }
     const original = p.frame;
-    const samples = tilesOf(original, 4).map((t) => { const [x, z] = worldPoint(original, t.u, t.v); return site.groundAt(x, z); }).sort((a, b) => a - b);
-    const base = Math.max(.5, Math.round((samples[Math.floor(samples.length / 2)] ?? site.groundAt(original.x, original.z)) * 16) / 16);
+    const samples = tilesOf(original, 4);
+    const root = rootOf(f.building.row); const group = joined.get(root);
+    if (group && !groupBase.has(root)) groupBase.set(root, floorOf(group.map((g) => frames.get(g.building.id)!), site.groundAt));
+    const base = group ? groupBase.get(root)! : floorOf([original], site.groundAt);
     const frame = bridgeHoles(original, corridors(original), base, rule.height);
     let built: Mason | null = null; let detail = 0; let approaches: Approach[] = [];
     const target = rule.recipe === "tower" && rule.height >= v.circulation.tallAbove ? v.circulation.tall : rule.recipe === "tower" && rule.height >= v.circulation.towerAbove ? v.circulation.tower : v.circulation.ordinary;
@@ -163,8 +230,13 @@ export function makeRuins(site: Site): StaticPiece[] {
       detail = attempt.detail;
       const m = new Mason(frame, base);
       const playable = attempt.playable;
-      const r = detail === 3 ? { ...rule, height: Math.min(rule.height, 8), holes: .4, wall: 0 } : rule;
+      const low = (h: number): number => Math.min(h, 8);
+      const r = detail === 3 ? { ...rule, height: low(rule.height), holes: .4, wall: 0, ...(rule.parts ? { parts: rule.parts.map((part) => ({ ...part, height: low(part.height) })), ...(rule.rest !== undefined ? { rest: low(rule.rest) } : {}) } : {}) } : rule;
       layout(m, r, { seed: seedOf(f.building.id) ^ v.seed, playable, detail }, detail === 3 ? undefined : p.named?.layout);
+      const hanging = floating(kit, m.pieces, [{ firstPiece: 0, blocks: m.pieces.length, y: m.base }]);
+      const laidFirst = m.pieces.slice(), opened = deckCut(m, corridors(original), rule.height);
+      // A stair whose exit floor the deck took, its own pieces standing, is cut back or goes, as one an opening leaves.
+      if (opened.pieces > 0) { const left = settleStairs(m, laidFirst); opened.stairs += left.stairs; opened.doors += left.doors; deckShortened += left.shortened; }
       reserveRoutes(m); compactWalls(m);
       approaches = planAccess(m, ownerIndex.get(f.building.id)!);
       if (!approaches.length && m.alternatives.length) {
@@ -183,7 +255,7 @@ export function makeRuins(site: Site): StaticPiece[] {
       // An orb is no piece of the kit: its shell is laid after the ruins (statics.ts ORB_SHELLS), and where it does not
       // fit as composed its footprint stays bare, never built as its recipe's plain form.
       const laid = m.pieces.length > 0 || m.orbs.length > 0;
-      if (laid && accept(m)) { built = m; break; }
+      if (laid && accept(m)) { built = m; decks.add(opened); for (const q of hanging) laidHanging.add(q); break; }
       if (!laid || m.orbs.length > 0) break;
     }
     if (!built) { rejected.push({ id: f.building.id, reason: samples.length === 0 ? "no 4 m tile fits" : "budget or bounds" }); continue; }
@@ -191,12 +263,14 @@ export function makeRuins(site: Site): StaticPiece[] {
     // An orb's pieces are its place's building's, as a ruin's are: its record is the next.
     for (const o of built.orbs) { const orb: SiteOrb = { name: p.named?.name ?? (p.facts.label.name || "Orb"), ...o }; site.orbs.push(orb); orbRecords.set(orb, records.length); }
     planAccess.reserve(approaches);
-    levelFloor(site, frame, ownerIndex.get(f.building.id)!, base, roadGround);
-    gradeApproaches(site, approaches, ownerIndex.get(f.building.id)!, roadGround);
+    planAccess.stand(built, ownerIndex.get(f.building.id)!);
+    levelFloor(site, frame, ownerIndex.get(f.building.id)!, base, kept);
+    gradeApproaches(site, approaches, ownerIndex.get(f.building.id)!, roadGround, true);
     const bay = built.bay || rule.bay;
     made.push({ id: f.building.id, kind: p.facts.kind, recipe: rule.recipe, form: rule.formName ?? rule.recipe, district: f.district?.name ?? "Unzoned", collapse: rule.collapse ?? "shear",
       storeys: built.floors, playable: built.walked, roof: built.roof, named: !!p.named, name: (p.named?.name ?? p.facts.label.name) || null, address: p.facts.label.address || null,
       x: frame.x, z: frame.z, yaw: frame.yaw, bay, cols: built.bay ? built.cols : Math.floor(frame.width / bay), rows: built.bay ? built.rows : Math.floor(frame.depth / bay), width: frame.width, depth: frame.depth, base, stairs: built.stairsAt });
+    stairsOf.push(built.routes.map((route, n) => ({ route, stair: built.stairsAt[n]!, floors: route.floors })));
     records.push({ id: f.building.id, firstPiece: pieces.length - built.pieces.length, footprint: f.building.row, polygon: f.building.polygon, name: p.named?.name ?? p.facts.label.name ?? null,
       district: f.district?.name ?? "Unzoned", square: p.square, recipe: rule.recipe, special: p.named?.layout ?? null,
       x: frame.x, y: base, z: frame.z, yaw: frame.yaw, width: frame.width, depth: frame.depth,
@@ -204,15 +278,25 @@ export function makeRuins(site: Site): StaticPiece[] {
       form: rule.formName ?? rule.recipe, collapse: rule.collapse ?? "shear", rooms: built.rooms, falls: built.falls, exposure: rule.event?.exposure, shelter: rule.event?.shelter, party: rule.party,
       blocks: built.pieces.length, detail, approaches, entries: built.entries, escapes: built.escapes, wings: built.wings, routes: built.routes, provisional: rule.provisional, modifiers: rule.matched, lore: p.facts.research?.lore ?? null, kind: p.facts.kind, sourceHeight: p.facts.height, heightFrom: p.facts.heightFrom, kindFrom: p.facts.kindFrom, researchFrom: p.facts.researchFrom ?? null });
   }
+  console.log(decks.line());
+  if (deckShortened > 0) console.log(`ruins: ${deckShortened} stairs cut back a storey or more where a deck took the floor past their top`);
   // Each pass leaves garbage the next would lay its own peak on: the buildings' tries here, the walks' and the cars' below.
   Bun.gc(true);
-  // The streets through buildings, at the floors the buildings have levelled by now.
-  const passages = onGround(readPassages(site), site.groundAt);
+  // The streets through buildings, graded between the streets at their walls now that every floor is levelled, but where
+  // a building's ground storey is walked across one.
+  const crossed = new Set([...bands].map((i) => site.ground.heaps.owner[i]!));
+  gradePassages(site, through, new Map(records.map((r) => [ownerIndex.get(r.id)!, r.y])), groundWalks(grid, records.filter((r) => crossed.has(ownerIndex.get(r.id)!))), roadGround);
+  const passages = onGround(through, site.groundAt);
+  // readPassages listed these ways to keep clear before any floor was levelled.
+  passages.forEach((p, k) => { site.growthRoutes[routesFrom + k]!.points = p.points; });
+  // What the deck cuts, the clearance and the openings leave with nothing under it goes after them (ruin-settle.ts).
   const clearance = clearCirculation(pieces, records, infrastructureCount, assemblies, bridges.records, passages);
   if (reconcileRubble(pieces, records)) {
     const more = clearCirculation(pieces, records, records[0]?.firstPiece ?? pieces.length, assemblies, bridges.records, passages);
     for (const [kind, n] of Object.entries(more)) clearance[kind] = (clearance[kind] ?? 0) + n;
   }
+  const settled = Object.values(settle(kit, pieces, records, laidHanging)).reduce((n, k) => n + k, 0);
+  if (settled > 0) console.log(`ruins: ${settled} pieces the deck cuts, the clearance and the openings left with nothing under them taken away`);
   // Ground at a sample lowered to `y`, or -1 for a sample past the map's edge, which is none: not its row's neighbour.
   const lower = (row: number, col: number, y: number): number => {
     if (row < 0 || col < 0 || row >= nz || col >= nx) return -1;
@@ -220,32 +304,21 @@ export function makeRuins(site: Site): StaticPiece[] {
     if (!roadGround.has(i)) site.ground.height[i] = Math.min(y, site.ground.height[i]!);
     return i;
   };
-  for (const r of records) gradeApproaches(site, r.approaches, -1, roadGround);
-  for (const r of records) gradeApproaches(site, r.approaches.map((a) => ({ street: a.door, door: a.core, core: a.core, ramp: 1 })), -1, roadGround);
-  for (const r of records) for (const a of r.approaches) {
-    const length = Math.hypot(a.core.x - a.door.x, a.core.z - a.door.z);
-    for (let d = 0; d <= Math.ceil(length); d++) {
-      const t = d / Math.max(1, Math.ceil(length)); const x = a.door.x + (a.core.x - a.door.x) * t; const z = a.door.z + (a.core.z - a.door.z) * t;
-      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) lower(Math.round((z1 - z) / 2) + dz, Math.round((x1 - x) / 2) + dx, a.core.y);
-    }
-  }
-  for (const r of records) for (const room of r.rooms) if (room.kind !== "rubble" && room.points[0]!.y === r.y) {
-    for (const p of room.points) for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) lower(Math.round((z1 - p.z) / 2) + dz, Math.round((x1 - p.x) / 2) + dx, r.y);
-  }
-  for (const r of records) for (const stair of r.routes) {
-    const a = stair.yaw * Math.PI / 180; const c = Math.cos(a); const s = Math.sin(a);
-    const x = stair.x - 1.5 * c - 3.25 * s; const z = stair.z + 1.5 * s - 3.25 * c;
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) lower(Math.round((z1 - z) / 2) + dz, Math.round((x1 - x) / 2) + dx, stair.y);
-  }
+  for (const r of records) gradeApproaches(site, r.approaches, -1, kept, true);
+  for (const r of records) gradeApproaches(site, r.approaches.map((a) => ({ street: a.door, door: a.core, core: a.core, ramp: 1 })), -1, kept, true);
+  cutToFloors(site, records, kept);
   // A lower neighbour's rooms can cut the ground under a door and its corridor after both were planned: floor it again,
-  // unless the floor would stand in the neighbour's rooms.
+  // unless the floor would stand in the neighbour's rooms, on a street's ground or over a passage.
   const roomsNear = (x: number, z: number, self: RuinRecord): RuinRecord["rooms"] => records.filter((o) => o !== self && Math.abs(o.x - x) < 80 && Math.abs(o.z - z) < 80).flatMap((o) => o.rooms.filter((room) => room.kind !== "rubble"));
+  // A slab is 4 m across: one whose middle is within 2 m of a passage's band would reach over it.
+  const overPassage = passageBand(grid, through, 2);
   for (const r of records) for (const a of r.approaches) {
     const length = Math.hypot(a.core.x - a.door.x, a.core.z - a.door.z); const yaw = Math.atan2(a.core.x - a.door.x, a.core.z - a.door.z) * 180 / Math.PI;
     for (let d = 0; d <= length; d += 2) {
       const t = length ? d / length : 0; const x = a.door.x + (a.core.x - a.door.x) * t; const z = a.door.z + (a.core.z - a.door.z) * t;
       const p = { kind: "core:zruin_floor4_concrete", x, y: a.core.y - .2, z, yaw };
-      if (site.groundAt(x, z) >= a.core.y - .4 || counts[ckey(p)]! >= v.budgets.maxChunk) continue;
+      const i = Math.round((z1 - z) / 2) * nx + Math.round((x1 - x) / 2);
+      if (site.groundAt(x, z) >= a.core.y - .4 || STREET_GROUND.has(site.ground.surface[i]!) || kept.has(i) || overPassage.has(i) || counts[ckey(p)]! >= v.budgets.maxChunk) continue;
       if (pieces.slice(r.firstPiece, r.firstPiece + r.blocks).some((q) => q.kind === p.kind && Math.abs(q.x - x) < .5 && Math.abs(q.z - z) < .5)) continue;
       if (roomsNear(x, z, r).some((room) => obstructs(p, room.points))) continue;
       pieces.push(p); counts[ckey(p)]!++;
@@ -275,6 +348,8 @@ export function makeRuins(site: Site): StaticPiece[] {
     console.log(`ruins: ${settledLine(settleRims(lakes, site.world.lakes, site.ground.height, site.ground.grid, site.world.minY, site.world.stepY, pools))}`);
     dryRestored(site.ground);
   }
+  const unfloored = dropUnfloored(site, pieces, records);
+  if (unfloored > 0) console.log(`ruins: ${unfloored} rooms and ways out given up where no floor of their ground storey is under them: water, or a road's ground`);
   for (const r of records) {
     for (const a of r.approaches) site.growthRoutes.push({ points: [a.street, a.door, a.core], width: 2 });
     for (const route of [...r.rooms, ...r.escapes]) site.growthRoutes.push({ points: route.points, width: 2 });
@@ -340,7 +415,8 @@ export function makeRuins(site: Site): StaticPiece[] {
   const ways = corridorIndex(records.flatMap((r) => r.approaches.map((a) => ({ a: [a.street.x, a.street.z] as const, b: [a.door.x, a.door.z] as const, width: 3, low: a.door.y - .5, high: a.door.y + 2.5 }))));
   // Where the rules ask and the map has the streets' lines, the street's edge is bent sections on their kerb lines
   // (bent-walks.ts) in place of the walk kit.
-  const walks = (v.street.walks?.bent && site.ground.streets ? makeBentWalks : makeWalks)(site, v, (m) => { if (!accept(m)) return false; for (const p of m.pieces) obstacles.add(p); return true; }, (box) => crosses(box, ways), obstacles, roads, roadGround, entrances);
+  // Nor does a box of the walk stand under a deck that runs low over it.
+  const walks = (v.street.walks?.bent && site.ground.streets ? makeBentWalks : makeWalks)(site, v, (m) => { if (!accept(m)) return false; for (const p of m.pieces) obstacles.add(p); return true; }, (box) => crosses(box, ways) || underDeck(box, corridors), obstacles, roads, roadGround, entrances);
   Bun.gc(true);
   const carGround = carGroundOf(site, data.places);
   const streets = makeStreetPieces(site, v, acceptProp, obstacles, roads, roadGround, carGround);
@@ -370,6 +446,7 @@ export function makeRuins(site: Site): StaticPiece[] {
   records.forEach((r, k) => {
     for (let i = r.firstPiece; i < r.firstPiece + r.blocks; i++) own(pieces[i]!, site.buildings.length + k);
     if (made[k]!.storeys === 0) made[k] = { ...made[k]!, storeys: Math.max(1, Math.ceil(r.height / 4)) };
+    made[k] = stairsLeft(made[k]!, stairsOf[k]!, r);
   });
   for (const [orb, k] of orbRecords) orb.building = site.buildings.length + k;
   for (const b of made) site.buildings.push(b);
@@ -438,6 +515,22 @@ const tally = (xs: string[]): Record<string, number> => {
   const out: Record<string, number> = {}; for (const x of xs) out[x] = (out[x] ?? 0) + 1; return out;
 };
 
+/** A stair as its building's layout made it: its route, its row in the buildings section and the storeys it reached. */
+export interface LaidStair { readonly route: Mason["routes"][number]; readonly stair: SiteBuilding["stairs"][number]; readonly floors: number }
+
+/**
+ * A building's row in the buildings section with its stairs as the clearance left its record (ruin-openings.ts): the
+ * stairs kept and the storeys they reach, the storeys walked no more than the highest of them reaches, and its roof
+ * reached only while a stair that reached it is whole. An emptied building has none.
+ */
+export function stairsLeft(was: SiteBuilding, stairs: readonly LaidStair[], r: Pick<RuinRecord, "blocks" | "routes">): SiteBuilding {
+  if (r.blocks === 0) return { ...was, stairs: [], playable: 0, roof: false };
+  if (stairs.every(({ route, floors }) => r.routes.includes(route) && route.floors === floors)) return was;
+  const kept = stairs.filter(({ route }) => r.routes.includes(route));
+  const walked = kept.length > 0 ? Math.max(...kept.map(({ route }) => route.floors)) : 1;
+  return { ...was, stairs: kept.map(({ route, stair }) => ({ ...stair, floors: route.floors })), playable: Math.min(was.playable, walked), roof: was.roof && kept.some(({ route, floors }) => route.floors === floors) };
+}
+
 function makeInfrastructure(site: Site, accept: (m: Mason) => boolean): Record<string, number> {
   const { ground } = site; const { nx, nz, x0, z0, x1, z1 } = ground.grid;
   const at = (x: number, z: number): number => Math.max(0, Math.min(nz - 1, Math.round((z1 - z) / 2))) * nx + Math.max(0, Math.min(nx - 1, Math.round((x1 - x) / 2)));
@@ -468,7 +561,51 @@ function makeInfrastructure(site: Site, accept: (m: Mason) => boolean): Record<s
 
 export const RUINS: StaticLayer = { name: "ruins", make: makeRuins, keepsPlaces: true };
 
-function levelFloor(site: Site, frame: Frame, owner: number, base: number, protectedGround: ReadonlySet<number>): void {
+/** What the ground stage painted from the streets' lines: a building's cuts leave it as it lies. */
+
+/**
+ * The outer rings of the footprints each footprint holds, by its building's id: nine tenths of one's ground, read every
+ * 2 m, inside its outline and out of its courtyards. The split stage adds an outline OpenStreetMap draws round a site
+ * (tools/mapdata/split.py) where the survey's buildings cover under a fifth of it, and those buildings stand in it on
+ * ground of their own.
+ */
+export function heldRings(footprints: readonly Pick<Footprint, "building">[]): Map<number, (readonly (readonly number[])[])[]> {
+  const BIN = 64, bins = new Map<string, number[]>();
+  type Ring = readonly (readonly [number, number])[];
+  const boxes = footprints.map((f) => { const r = f.building.rings[0]!; return [Math.min(...r.map((p) => p[0]!)), Math.min(...r.map((p) => p[1]!)), Math.max(...r.map((p) => p[0]!)), Math.max(...r.map((p) => p[1]!))] as const; });
+  boxes.forEach(([e0, n0, e1, n1], k) => {
+    for (let a = Math.floor(e0 / BIN); a <= Math.floor(e1 / BIN); a++) for (let b = Math.floor(n0 / BIN); b <= Math.floor(n1 / BIN); b++) {
+      const bin = bins.get(`${a},${b}`); if (bin) bin.push(k); else bins.set(`${a},${b}`, [k]);
+    }
+  });
+  // A footprint's ground as points: its corners and every 2 m sample inside it.
+  const groundOf = (k: number): [number, number][] => {
+    const ring = footprints[k]!.building.rings[0] as Ring, [e0, n0, e1, n1] = boxes[k]!, out: [number, number][] = ring.slice(1).map(([e, n]) => [e, n]);
+    for (let e = Math.ceil(e0 / 2) * 2; e <= e1; e += 2) for (let n = Math.ceil(n0 / 2) * 2; n <= n1; n += 2) if (inRing(e, n, ring)) out.push([e, n]);
+    return out;
+  };
+  const out = new Map<number, (readonly (readonly number[])[])[]>();
+  footprints.forEach((f, k) => {
+    const [e0, n0, e1, n1] = boxes[k]!, [outer, ...courts] = f.building.rings as Ring[], seen = new Set<number>();
+    const within = (e: number, n: number): boolean => inRing(e, n, outer!) && !courts.some((c) => inRing(e, n, c));
+    for (let a = Math.floor(e0 / BIN); a <= Math.floor(e1 / BIN); a++) for (let b = Math.floor(n0 / BIN); b <= Math.floor(n1 / BIN); b++) for (const j of bins.get(`${a},${b}`) ?? []) {
+      if (j === k || seen.has(j)) continue;
+      seen.add(j);
+      const o = footprints[j]!.building, [f0, m0, f1, m1] = boxes[j]!;
+      if (o.area >= f.building.area || f1 < e0 || f0 > e1 || m1 < n0 || m0 > n1 || !within(o.e, o.n)) continue;
+      const ground = groundOf(j);
+      if (ground.filter(([e, n]) => within(e, n)).length < .9 * ground.length) continue;
+      const list = out.get(f.building.id); if (list) list.push(o.rings[0]!); else out.set(f.building.id, [o.rings[0]!]);
+    }
+  });
+  return out;
+}
+
+/**
+ * Sets the floor samples of a building's footprint to its base, but for its courtyards and the samples `protectedGround`
+ * keeps: the bridges' road and the passages' bands.
+ */
+export function levelFloor(site: Site, frame: Frame, owner: number, base: number, protectedGround: ReadonlySet<number>): void {
   const { height, heaps } = site.ground; const { nx, nz, x1, z1 } = site.ground.grid;
   const pts = frame.rings[0]!.map(([u, v]) => worldPoint(frame, u, v));
   const minX = Math.min(...pts.map((p) => p[0])); const maxX = Math.max(...pts.map((p) => p[0]));
@@ -482,6 +619,87 @@ function levelFloor(site: Site, frame: Frame, owner: number, base: number, prote
       if (frame.rings.slice(1).some((r) => inRing(u, v, r))) continue;
       height[i] = base;
     }
+  }
+}
+
+/** How far off its floor the ground under a ground-storey room's point may lie and the room still be walked: room-walk.ts holds 0.2 m. */
+const FLOOR_MISS = 0.18;
+
+/**
+ * Gives up each room and way out a building's ground storey is walked by where neither the ground nor a slab of its own
+ * is at the floor under one of its points at the floor: water a footprint reaches over, or a road's ground a building
+ * may not cut. Returns how many.
+ */
+export function dropUnfloored(site: Pick<Site, "groundAt">, pieces: readonly StaticPiece[], records: readonly Pick<RuinRecord, "y" | "rooms" | "escapes" | "firstPiece" | "blocks">[]): number {
+  let dropped = 0;
+  for (const r of records) {
+    let slabs: StaticPiece[] | null = null;
+    const floored = (p: { x: number; y: number; z: number }): boolean => {
+      if (Math.abs(p.y - r.y) > 0.01) return true;
+      // Ground over the floor buries a slab; ground under it may have one laid over it.
+      const off = site.groundAt(p.x, p.z) - r.y;
+      if (off > FLOOR_MISS) return false;
+      if (off >= -FLOOR_MISS) return true;
+      slabs ??= pieces.slice(r.firstPiece, r.firstPiece + r.blocks).filter((q) => { const shape = q.kind.split("_")[1] as RuinShape; return (shape.startsWith("floor") || shape === "landing") && Math.abs(pieceMiddle(shape, q.y) + RUIN_SHAPES[shape][1] / 2 - r.y) <= 0.05; });
+      return slabs.some((q) => {
+        const [w, , d] = RUIN_SHAPES[q.kind.split("_")[1] as RuinShape], a = (q.yaw * Math.PI) / 180, dx = p.x - q.x, dz = p.z - q.z;
+        return Math.abs(dx * Math.cos(a) - dz * Math.sin(a)) <= w / 2 + 0.2 && Math.abs(dx * Math.sin(a) + dz * Math.cos(a)) <= d / 2 + 0.2;
+      });
+    };
+    const walked = (route: { points: readonly { x: number; y: number; z: number }[] }): boolean => route.points.every(floored);
+    const [rooms, escapes] = [r.rooms.filter(walked), r.escapes.filter(walked)];
+    dropped += r.rooms.length - rooms.length + r.escapes.length - escapes.length;
+    [r.rooms, r.escapes] = [rooms, escapes];
+  }
+  return dropped;
+}
+
+/** How near a line its ground storey is walked along a sample is walked on: one sample, as the ground between two is laid. */
+const WALKED = 2;
+
+/**
+ * The samples within WALKED of where each building's ground storey is walked: its rooms and ways out on that storey, and
+ * its ways from a door in to its core.
+ */
+export function groundWalks(grid: Pick<Grid, "nx" | "nz" | "cell" | "x1" | "z1">, records: readonly Pick<RuinRecord, "y" | "rooms" | "escapes" | "approaches">[]): Set<number> {
+  const out = new Set<number>();
+  const walk = (a: { x: number; z: number }, b: { x: number; z: number }): void => segmentSamples(grid, a, b, WALKED, (i) => out.add(i));
+  for (const r of records) {
+    // Under half a storey up: the ground storey's, a heap of rubble's top too, which reconcileRubble may lay at the floor.
+    const low = (p: { y: number }): boolean => p.y < r.y + 2;
+    for (const route of [...r.rooms, ...r.escapes]) for (let k = 1; k < route.points.length; k++) if (low(route.points[k - 1]!) && low(route.points[k]!)) walk(route.points[k - 1]!, route.points[k]!);
+    for (const a of r.approaches) walk(a.door, a.core);
+  }
+  return out;
+}
+
+/**
+ * Lowers the ground to each building's floor round its ways from door to core, a sample either side, round its ground
+ * storey's rooms' points, two either side, and round its stairs' feet, but not where `kept` holds or on street ground.
+ */
+export function cutToFloors(site: Site, records: readonly RuinRecord[], kept: ReadonlySet<number>): void {
+  const { height, surface } = site.ground; const { nx, nz, x1, z1 } = site.ground.grid;
+  const lower = (row: number, col: number, y: number, street = false): void => {
+    const i = row * nx + col;
+    if (row >= 0 && col >= 0 && row < nz && col < nx && !kept.has(i) && (street || !STREET_GROUND.has(surface[i]!))) height[i] = Math.min(y, height[i]!);
+  };
+  for (const r of records) for (const a of r.approaches) {
+    const length = Math.hypot(a.core.x - a.door.x, a.core.z - a.door.z);
+    for (let d = 0; d <= Math.ceil(length); d++) {
+      const t = d / Math.max(1, Math.ceil(length)); const x = a.door.x + (a.core.x - a.door.x) * t; const z = a.door.z + (a.core.z - a.door.z) * t;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) lower(Math.round((z1 - z) / 2) + dz, Math.round((x1 - x) / 2) + dx, a.core.y);
+    }
+  }
+  for (const r of records) for (const room of r.rooms) if (room.kind !== "rubble" && room.points[0]!.y === r.y) for (const p of room.points) {
+    for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) lower(Math.round((z1 - p.z) / 2) + dz, Math.round((x1 - p.x) / 2) + dx, r.y);
+    // The samples the ground at the point itself is laid between, a street's too: the room is walked there at its floor.
+    const [row, col] = [Math.floor((z1 - p.z) / 2), Math.floor((x1 - p.x) / 2)];
+    for (let dz = 0; dz <= 1; dz++) for (let dx = 0; dx <= 1; dx++) lower(row + dz, col + dx, r.y, true);
+  }
+  for (const r of records) for (const stair of r.routes) {
+    const a = stair.yaw * Math.PI / 180; const c = Math.cos(a); const s = Math.sin(a);
+    const x = stair.x - 1.5 * c - 3.25 * s; const z = stair.z + 1.5 * s - 3.25 * c;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) lower(Math.round((z1 - z) / 2) + dz, Math.round((x1 - x) / 2) + dx, stair.y);
   }
 }
 
@@ -532,11 +750,15 @@ function makePublicPlaces(site: Site, places: PublicPlace[], accept: (m: Mason) 
   return out;
 }
 
-/** Whether a box, seen from above, meets a corridor of `index` widened by its width. */
-function crosses(box: Box, index: ReturnType<typeof corridorIndex>): boolean {
+/** Whether a deck runs over a box within the box's height and a body's: its corridor meets the box on the plan and in height. */
+export const underDeck = (box: Box, index: ReturnType<typeof corridorIndex>): boolean => crosses(box, index, (c) => c.deck !== undefined && box.y + box.size[1] > c.low && box.y < c.high);
+
+/** Whether a box, seen from above, meets a corridor of `index` widened by its width; of those `only` keeps, if given. */
+function crosses(box: Box, index: ReturnType<typeof corridorIndex>, only?: (c: Corridor) => boolean): boolean {
   const [w, , d] = box.size; const mid = box;
   const a = box.yaw * Math.PI / 180; const co = Math.cos(a); const si = Math.sin(a);
   return index.some({ x: mid.x, z: mid.z, yaw: box.yaw, c: co, s: si, width: w, depth: d, rings: [] }, (c) => {
+    if (only && !only(c)) return false;
     const local = (q: readonly number[]): number[] => [(q[0]! - mid.x) * co - (q[1]! - mid.z) * si, (q[0]! - mid.x) * si + (q[1]! - mid.z) * co];
     const [qa, qb] = [local(c.a), local(c.b)]; const half = [w / 2 + c.width / 2, d / 2 + c.width / 2];
     let enter = 0; let leave = 1;

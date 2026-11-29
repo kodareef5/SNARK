@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { CHUNK_SIZE, chunkCount, chunkCx, chunkCz, frameKey, framed, type MapDims } from "../../shared/coords.ts";
 import { hashBytes } from "../../shared/hash.ts";
 import { CityStatics, cityTops } from "../../shared/world/city.ts";
-import { MapStatics, OVERVIEW_STEP, blankLayers, blankStatics, joinParts, joinStatics, mapHeightfield, mapNodes, mapTops, parseMap, partSteps, placeStatics, holdRoad, readHead, readPart, resolveNodes, setGround, setStatics, topsOf, writeMap, type GroundPiece, type MapData, type RoadPiece, type NodeScatter, type NodeZoned, type OverviewPiece, type StaticsPiece, type TopsPiece } from "../../shared/world/mapfile.ts";
+import { MAP_VERSION, MapStatics, OVERVIEW_STEP, blankLayers, blankStatics, joinParts, joinStatics, mapHeightfield, mapNodes, mapTops, parseMap, partSteps, placeStatics, holdRoad, readHead, readPart, resolveNodes, setGround, setStatics, topsOf, writeMap, type GroundPiece, type MapData, type RoadPiece, type NodeScatter, type NodeZoned, type OverviewPiece, type StaticsPiece, type TopsPiece } from "../../shared/world/mapfile.ts";
 import { FarCells, Summary, bakeChunk, pieceShapes } from "../../shared/world/tactical.ts";
 import { Heightfield, TERRAIN_CELL } from "../../shared/world/heightfield.ts";
 import { SEA_DRY, SEA_UNDER, formOf, mix, nodeForms, scatterNodes, type NodeForms, type NodeSource, type NodeSpot, type SlotsTaken } from "../../shared/world/nodes.ts";
@@ -75,15 +75,15 @@ test("a map written in parts and read back is the map it was made of: every heig
   expect(writeMap(back)).toEqual(file);
 });
 
-test("the reader accepts the previous bend layout and refuses unknown formats", () => {
+test("the reader takes only the version this build writes", () => {
   const plain = writeMap({ ...wideMap(), statics: [] });
   const as = (version: number): Uint8Array<ArrayBuffer> => {
     const f = plain.slice();
     new DataView(f.buffer).setUint16(4, version, true);
     return f;
   };
-  expect(readHead(as(15)).version).toBe(15);
-  for (const v of [10, 11, 13, 14, 255]) expect(() => readHead(as(v))).toThrow(`map: version ${v} is not one this build reads`);
+  expect(readHead(as(MAP_VERSION)).version).toBe(MAP_VERSION);
+  for (const v of [MAP_VERSION - 2, MAP_VERSION - 1, MAP_VERSION + 1, 255]) expect(() => readHead(as(v))).toThrow(`map: version ${v} is not one this build reads`);
 });
 
 test("a sector's statics name their own kinds", () => {

@@ -16,7 +16,7 @@ import type { Frame } from "../../tools/mapworld/ruin-geometry.ts";
 import type { Rule, Vocabulary } from "../../tools/mapworld/ruin-vocabulary.ts";
 import { REACH } from "../../tools/maps/local-gate.ts";
 import type { Site, StaticPiece } from "../../tools/mapworld/statics.ts";
-import { parkCars, roadIndex, SECTOR, type Cars } from "../../tools/mapworld/street-cars.ts";
+import { parkCars, roadIndex, SECTOR, SQUARE, SQUARE_SHARE, type Cars } from "../../tools/mapworld/street-cars.ts";
 
 const RULES = JSON.parse(readFileSync(join(import.meta.dir, "../../tools/mapworld/rules/default.json"), "utf8")) as { roofs: Roofs; street: { cars: Cars } };
 const folders: string[] = [];
@@ -63,15 +63,15 @@ test("a roof's plant is its building's, wherever its pieces fall in the city's l
 });
 
 // A flat square of two sectors west to east on 2 m samples, the ground 1 m up, one district; roads in engine metres.
-const WIDE = 2 * SECTOR, N = WIDE / 2 + 1, GROUND = 1;
+const WIDE = 2 * SECTOR, GROUND = 1;
 interface Road { id: string; from: [number, number]; to: [number, number] }
-function streetSite(roads: readonly Road[]): Site {
+function streetSite(roads: readonly Road[], wide = WIDE): Site {
   const source = mkdtempSync(join(tmpdir(), "snark-local-seeds-")); folders.push(source); mkdirSync(join(source, "base"));
   writeFileSync(join(source, "base/roads.geojson"), JSON.stringify({ type: "FeatureCollection", features: roads.map((r) => ({ type: "Feature", geometry: { type: "LineString", coordinates: [r.from, r.to] }, properties: { id: r.id, mtfcc: "S1400", width_m: 8 } })) }));
-  const across = N, deep = SECTOR / 2 + 1;
+  const across = wide / 2 + 1, deep = SECTOR / 2 + 1;
   const surface = new Uint8Array(across * deep).fill(S.OPEN), district = new Uint8Array(across * deep).fill(1);
   for (let row = 0; row < deep; row++) for (let col = 0; col < across; col++) {
-    const x = WIDE - col * 2, z = SECTOR - row * 2;
+    const x = wide - col * 2, z = SECTOR - row * 2;
     for (const r of roads) {
       const [ax, az] = r.from, [bx, bz] = r.to, ex = bx - ax, ez = bz - az;
       const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez)));
@@ -79,19 +79,30 @@ function streetSite(roads: readonly Road[]): Site {
     }
   }
   return { source, world: { districts: [{ name: "Homes", style: "residential", tall: 0, ring: [] }] },
-    ground: { grid: gridAt([-WIDE / 2, -SECTOR / 2, WIDE / 2, SECTOR / 2]), surface, district }, growthRoutes: [], vehicles: [], toLattice: (e: number, n: number) => [e, n], groundAt: () => GROUND, waterAt: () => 0 } as unknown as Site;
+    ground: { grid: gridAt([-wide / 2, -SECTOR / 2, wide / 2, SECTOR / 2]), surface, district }, growthRoutes: [], vehicles: [], toLattice: (e: number, n: number) => [e, n], groundAt: () => GROUND, waterAt: () => 0 } as unknown as Site;
 }
 const FLEET = ROAD_FLEET.map((s) => ({ id: s.id, def: s.vehicle as WheelVehicleDefinition }));
 const streetsIn = (x0: number, tag: string): Road[] => [200, 400, 600, 800].map((z) => ({ id: `${tag}${z}`, from: [x0 + 30, z], to: [x0 + 990, z] }));
 
 test("a sector parks the same cars whether or not the map holds streets past it", () => {
-  const cars = { ...RULES.street.cars, parked: { ...RULES.street.cars.parked, most: 3 } };
+  const cars = { ...RULES.street.cars, parked: { ...RULES.street.cars.parked, perKm: 100, most: 3 / SQUARE_SHARE } };
   const west = streetsIn(0, "osm:w"), east = streetsIn(SECTOR, "osm:e");
   const park = (roads: Road[]) => { const site = streetSite(roads); return parkCars(site, [], roadIndex(site), cars, 7, FLEET); };
   const alone = park(west), both = park([...east, ...west]);
   expect(alone.length).toBeGreaterThan(0);
   expect(both.filter((p) => p.x < SECTOR)).toEqual(alone);
   expect(both.some((p) => p.x >= SECTOR)).toBe(true);
+});
+
+test("a square parks the same cars when the map's edge clips its sector", () => {
+  const cars = { ...RULES.street.cars, parked: { ...RULES.street.cars.parked, perKm: 100, most: 3 / SQUARE_SHARE } };
+  const west = streetsIn(0, "osm:w");
+  const park = (wide: number) => { const site = streetSite(west, wide); return parkCars(site, [], roadIndex(site), cars, 7, FLEET); };
+  // The map's edge at 640 m clips the west sector and the squares from 512 m; a square past those keeps its cars.
+  const inside = (p: { x: number }): boolean => p.x < SQUARE;
+  const whole = park(WIDE).filter(inside), clipped = park(640).filter(inside);
+  expect(whole.length).toBeGreaterThan(0);
+  expect(clipped).toEqual(whole);
 });
 
 test("a street's pieces are in the order of its id and its metres, whatever the rows", () => {

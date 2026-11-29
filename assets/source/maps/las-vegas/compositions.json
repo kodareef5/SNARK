@@ -27,7 +27,7 @@
     "operations": [
       {"op": "arena"},
       {"op": "ring", "radii": [125, 121], "shape": "zshaft8", "finish": "steel", "heights": [8, 24, 40], "arc": [250, 560]},
-      {"op": "vault", "y": 56, "rise": 10, "shape": "floor16", "finish": "limestone"}
+      {"op": "vault", "y": 48, "rise": 1.5, "shape": "floor16", "finish": "limestone"}
     ]
   },
   "exhibition-hall": {

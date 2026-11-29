@@ -7,7 +7,8 @@ reads the folder's `city.json` (the city's settings over `tools/maps/defaults.js
 `city.ts`: it knows their order, and runs a stage again only when its inputs, its code or an
 earlier stage changed.
 
-Run every Python tool with `-I`, since the downloads are untrusted. The venv is
+Run every Python tool with `-I`, since the downloads are untrusted. `units.py` reads height tags for split, labels and
+ways, and is in their keys. The venv is
 `tools/mapdata/.venv`, made from `tools/maps/requirements.txt` with a Python 3.12 linked to
 OpenSSL.
 
@@ -19,11 +20,11 @@ Every path below is inside the work folder, and every file is made by a build.
 | fetch | `fetch.py [tiger dem nlcd fema bathymetry osm]` | `raw/`, and `downloads.json` (request, source, licence, bytes, SHA-256 and time per file), `dem_selection.json`. OpenStreetMap comes from the city's Geofabrik extract (`osm.extract`), or from Overpass queries for a city without one |
 | prepare | `prepare.py` | `base/`: vectors, 2 m layers, land cover, succession (`biome.png`, desert where `dry_classes` lie), drowned streets, lakes above the sea, an airfield's paving, `stats.json` |
 | attributes | `tools/mapworld/fetch-attributes.ts` | `base/buildings_attributes.json`: each footprint's height, use and source, from the USA Structures pages `fetch` kept |
-| split | `split.py` | With `footprints.split_by_osm`: footprints holding rows of attached buildings cut into OpenStreetMap's outlines, and the buildings it lacks added |
+| split | `split.py` | With `footprints.split_by_osm`: footprints holding rows of attached buildings cut into OpenStreetMap's outlines (the taller of two that overlap first), the ground under a roof or a raised building over none cut out, and the buildings it lacks added |
 | future | `future.py` | `base/future_changes.geojson`, `bridge_gaps.png` (a span takes every carriageway of its road), `wrecks.png`, tunnels in `roads.png` |
 | fine | `fine.py` | `*_fine.png` at about a metre a pixel, endpoint corrections, `painted_canopy*` by the canopy rule |
 | bathymetry | `bathy.py` | `base/bathymetry/` and `source.json` |
-| labels | `labels.py` | `blocks/labels.json`, `blocks/places.json`, `blocks/height-units.json`. OpenStreetMap's bare heights are read in the city's `height_units`; a build whose measurements disagree stops |
+| labels | `labels.py` | `blocks/labels.json` (outlines joined to footprints by overlap; a building's parts with their own heights), `blocks/places.json`, `blocks/height-units.json`. OpenStreetMap's bare heights are read in the city's `height_units`, the survey's ratio checking it |
 | ways | `ways.py` | `blocks/ways.json`, `blocks/supports.json`, `blocks/stairs.json`, `blocks/signs.json` |
 | world | `world.py --accept` | `world/world.json`: the city's drawn districts and placed spawn points (from its `world.json`), then districts round OpenStreetMap's places and spawn points on parks, gardens, beaches, viewpoints and marinas for the ground they leave |
 | vocabulary | `vocabulary.py` | `ruins/vocabulary.json`: `tools/maps/rules/tables.json` with the city's `rules.json` over it, its districts' palettes, its compositions, and budgets by its footprints; its named places found by OpenStreetMap way or by position |

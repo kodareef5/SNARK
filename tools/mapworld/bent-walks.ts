@@ -9,11 +9,11 @@
 //   starts at the kerb (a verge of under half a metre is walk), and where a verge of half a metre or more lies between,
 //   or the side has no walk (a pair's median), the kerb stands alone;
 // - its seed is its stretch's, its wear its type's (the type's `wear` in the street rules), its panels the kerb's;
-// - a line is laid where it stands on open ground: in the map, off water, off a bridge's deck and its way on, where the
-//   ground behind its face is level with the road and the street no steeper than one in eight; where the ground across
-//   its walk is not level, its kerb stands alone. Each is judged over a run of points, not one at a time: a stretch that
-//   fails for under FILL metres between two that pass is laid on, and one that passes for under ISLAND between two that
-//   fail is not, so a kerb on ground that sits on the line is not laid in dashes;
+// - a line is laid where it stands on open ground: in the map, off water, off a building's floor and walls, off a bridge's
+//   deck and its way on, where the ground behind its face is level with the road and the street no steeper than one in
+//   eight; where the ground across its walk is not level, its kerb stands alone. Each is judged over a run of points, not
+//   one at a time: a stretch that fails for under FILL metres between two that pass is laid on, and one that passes for
+//   under ISLAND between two that fail is not, so a kerb on ground that sits on the line is not laid in dashes;
 // - where the line's stretch is dropped (kerbLines' drops: a crossing, a drive, a corner's ramp), its kerb is let down
 //   flush there by a flare at each end;
 // - an end of a kerb that meets no other kerb's end is let down to the road by a flare, and an end of a walk that meets no
@@ -95,11 +95,11 @@ export function makeBentWalks(site: Site, v: Vocabulary, accept: (m: Mason) => b
     const along = (x - e.x) * e.dx + (z - e.z) * e.dz;
     return along > -24 && along < 12 && Math.abs((z - e.z) * e.dx - (x - e.x) * e.dz) < e.width / 2 + 1;
   });
-  /** Whether a kerb may stand at lattice point (x, z): in the map, off water and off a bridge's deck and its way on. */
+  /** Whether a kerb may stand at lattice point (x, z): in the map, off water, off a building's floor and walls, and off a bridge's deck and its way on. */
   const open = (x: number, z: number): boolean => {
     if (!inside(x, z)) return false;
-    const i = at(x, z);
-    return !site.ground.water[i] && !graded.has(i) && !onWay(x, z) && site.ground.surface[i] !== S.DEEP;
+    const i = at(x, z), surface = site.ground.surface[i];
+    return !site.ground.water[i] && !graded.has(i) && !onWay(x, z) && surface !== S.DEEP && surface !== S.FLOOR && surface !== S.WALL;
   };
   // The street rules' types by the index a stretch holds (streets/plan.ts), and those laid without bent kerbs.
   const street = streetRules((v as { streets?: { types?: Record<string, StreetType>; rules?: Rule[] } }).streets ?? null);
@@ -115,7 +115,7 @@ export function makeBentWalks(site: Site, v: Vocabulary, accept: (m: Mason) => b
     const side = walkSide(k, part.corners), n = k.stations.length;
     const kerbAlone: Section = { ...section, walk: 0 };
     // Each point's state, then judged over the line.
-    const state = new Uint8Array(n), ys = new Float64Array(n);
+    const state = new Uint8Array(n), ys = new Float64Array(n), built = new Uint8Array(n);
     for (let q = 0; q < n; q++) {
       const x = k.xz[q * 2]! + ox, z = k.xz[q * 2 + 1]! + oz;
       if (!open(x, z)) continue;
@@ -131,9 +131,16 @@ export function makeBentWalks(site: Site, v: Vocabulary, accept: (m: Mason) => b
         continue;
       }
       state[q] = WALKED;
-      if (section.walk > 0) for (const back of [section.walk / 2, section.walk]) if (Math.abs(site.groundAt(x + nx * back, z + nz * back) - y) > rules.flat) state[q] = ALONE;
+      if (section.walk > 0) for (const back of [section.walk / 2, section.walk]) {
+        const [bx, bz] = [x + nx * back, z + nz * back], ground = site.ground.surface[at(bx, bz)];
+        if (Math.abs(site.groundAt(bx, bz) - y) > rules.flat) state[q] = ALONE;
+        if (ground === S.FLOOR || ground === S.WALL) [state[q], built[q]] = [ALONE, 1];
+      }
     }
     out.filled! += judged(state, k.stations);
+    // A walk stops at the building line however short the stretch: one that would run onto a building's floor or walls
+    // leaves the kerb alone there.
+    for (let q = 0; q < n; q++) if (built[q] && state[q] === WALKED) state[q] = ALONE;
     let run: Run | null = null;
     for (let q = 0; q < n; q++) {
       if (state[q]! < ALONE) {

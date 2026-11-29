@@ -459,6 +459,8 @@ export class NearStore implements Pass {
   }
 
   private drawMeshes(): void {
+    // The room kept for these is theirs now: with anything left out, nothing was hidden, so each takes what it kept.
+    this.put.kept = 0;
     for (let k = 0; k < this.later.length; k += 5) {
       const id = this.later[k]!;
       this.meshRuns(this.batches.get(id)!, id, this.later[k + 1]!, this.later[k + 2]!, this.later[k + 3]!, this.later[k + 4]!);
@@ -657,13 +659,17 @@ export class NearStore implements Pass {
       const all = batch.blocks === batch.cells || phasing || batch.exposing > 0 || batch.holed >= 0 || batch.rooms!.near(cam.x, cam.y, cam.z, reach);
       const ox = x0 - cam.x, oy = -cam.y, oz = z0 - cam.z;
       const left = p.skipped + p.dropped;
-      if (seen) this.ranges(cam, batch, id, dist, ox, oy, oz, cam.passes(ax, ay, az, bx, by, bz), all);
+      const passes = cam.passes(ax, ay, az, bx, by, bz);
+      // A chunk's mesh is drawn once the frame knows what hides what, by its cells in view that are not hidden. Room for
+      // it is kept before its instances take any, and with none for it nothing of the chunk is drawn: no piece floats.
+      const meshes = seen && batch.mesh && this.meshCells(cam, batch, ox, oy, oz) > 0 ? this.meshDraws(batch) * (passes === (NEAR | FAR) ? 2 : 1) : 0;
+      const shown = seen && this.put.keep(meshes);
+      if (shown) this.ranges(cam, batch, id, dist, ox, oy, oz, passes, all);
       // Its plates hide only while every piece of it in view is drawn: a level not yet on the card leaves a wall out.
-      if (seen && !phasing && this.plating && batch.plates.length > 0 && p.skipped + p.dropped === left) this.plated.push(id);
-      // A chunk's mesh is drawn once the frame knows what hides what, by its cells in view that are not hidden.
-      if (seen && batch.mesh && this.meshCells(cam, batch, ox, oy, oz) > 0) {
+      if (shown && !phasing && this.plating && batch.plates.length > 0 && p.skipped + p.dropped === left) this.plated.push(id);
+      if (shown && meshes > 0) {
         this.meshDrawn.add(id);
-        this.later.push(id, ox, oy, oz, cam.passes(ax, ay, az, bx, by, bz));
+        this.later.push(id, ox, oy, oz, passes);
       }
       const castFrom = p.casterCount;
       if (casts !== 0) this.castChunk(batch, id, ox, oy, oz, casts, all);
@@ -1025,6 +1031,31 @@ export class NearStore implements Pass {
       n += v === 0 ? 0 : 1;
     }
     return n;
+  }
+
+  /**
+   * How many draws `meshRuns` makes of a chunk's mesh, by its cells `meshCells` marked, where nothing hides any: what a
+   * frame that left anything out takes, as it makes no picture of what hides what (occlusion.ts).
+   */
+  private meshDraws(b: ChunkBatch): number {
+    const m = b.mesh!;
+    let draws = 0;
+    for (let bit = 1; bit <= (m.opened > 0 ? 2 : 1); bit++) {
+      const first = bit === 1 ? m.cellFirst : m.keptFirst;
+      let open = false, gap = 0;
+      for (let c = 0; c < b.cells; c++) {
+        const n = first[c + 1]! - first[c]!;
+        if (n === 0) continue;
+        if ((b.inView[c]! & bit) === 0) {
+          gap += n;
+          continue;
+        }
+        if (!open || gap * 2 > RUN_TRIANGLES) draws++;
+        open = true;
+        gap = 0;
+      }
+    }
+    return draws;
   }
 
   /**

@@ -14,9 +14,12 @@ import { ThreadedCityMaker, type CityMade, type CityThread } from "../../client/
 import { CITY_BUFFER, CITY_SLOTS } from "../../client/core/render/farcity.ts";
 import { CHUNK_SIZE } from "../../shared/coords.ts";
 import { VERTEX_BYTES } from "../../shared/pack/pack.ts";
-import { farTopByte } from "../../shared/world/tactical.ts";
-import { building, cityWorld } from "../fixtures/cityworld.ts";
-import { CitySquare, CityStatics, type ChunkSquare } from "../../shared/world/city.ts";
+import { Summary, bakeChunk, farTopByte, farTopMetres, pieceShapes } from "../../shared/world/tactical.ts";
+import { asWritten, building, cityWorld } from "../fixtures/cityworld.ts";
+import { farRegistry } from "../fixtures/farworld.ts";
+import { FAR_SPAN, chunkSolid } from "../../client/core/render/farshadow.ts";
+import { StructureStore } from "../../shared/world/structures.ts";
+import { CitySquare, CityStatics, cityTops, type ChunkSquare } from "../../shared/world/city.ts";
 import { MapStatics } from "../../shared/world/mapfile.ts";
 
 /** The draws of a frame's city blocks, and of its far city. */
@@ -87,6 +90,31 @@ const grid = (chunks: number, storeys: number) => {
   for (let cz = 1; cz < chunks; cz += 2) for (let cx = 1; cx < chunks; cx += 2) statics.push(...building(cx * CHUNK_SIZE + 32, cz * CHUNK_SIZE + 32, 0, storeys));
   return statics;
 };
+
+test("a 352 m tower stands its height in the blocks and the far shadow, not 318 m", () => {
+  // Eighty-eight storeys of frame on flat ground at 0, its roof's top 352.6 m up.
+  const reg = farRegistry(), dims = { chunksX: 1, chunksZ: 1 };
+  const hf = new Heightfield(dims, TERRAIN_CELL, -64, 1 / 64);
+  for (let j = 0; j < hf.nz; j++) for (let i = 0; i < hf.nx; i++) hf.setSample(i, j, 0);
+  const statics = asWritten(building(32, 32, 0, 88));
+  const roof = Math.max(...statics.map((p) => p.y + reg.halfY[reg.index.get(p.kind)!]!));
+  // The far feed's bake and the tops of what stands give the same bytes, the tallest within a 6 m step under the roof.
+  const server = new StructureStore(dims, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts);
+  for (const p of statics) server.add(reg.index.get(p.kind)!, p.x, p.y, p.z, p.yaw, 0, reg.maxHp[reg.index.get(p.kind)!]!);
+  const baked = new Summary();
+  bakeChunk(server.chunks[0]!, 0, 0, pieceShapes(reg), hf, baked);
+  const tops = cityTops(new CityStatics(dims, statics, reg), 0, hf, null);
+  expect(tops).toEqual(baked.far.top);
+  const tallest = farTopMetres(Math.max(...tops));
+  expect(roof - tallest).toBeGreaterThanOrEqual(0);
+  expect(roof - tallest).toBeLessThan(6);
+  // A block over its cells, and the far shadow's solid height, stand that tall.
+  const made = makeBlocks({ id: 1, chunksX: 1, ox: 0, oz: 0, chunks: Int32Array.of(0), size: BLOCK, top: tops, tint: new Uint8Array(TOP_CELLS).fill(5), i0: 0, j0: 0, w: 9, heights: new Uint16Array(81), minY: 0, stepY: 1 / 64 });
+  expect(made.base + made.high[0]!).toBeCloseTo(tallest, 1);
+  const solid = new Uint16Array(TOP_CELLS);
+  chunkSolid(solid, dims, hf.minY, 0, tops, hf);
+  expect(hf.minY + Math.max(...solid) * (FAR_SPAN / 65535)).toBeCloseTo(tallest, 1);
+});
 
 test("the blocks of a tile are drawn in runs of the chunks no one else draws, fading in where that one fades out, and none it draws whole", () => {
   const w = cityWorld({ chunks: 16, statics: grid(16, 3), tops: true, late: true, width: 160, height: 90 });

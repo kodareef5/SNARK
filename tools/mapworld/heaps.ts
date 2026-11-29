@@ -3,6 +3,7 @@
 // building stood, flooded rings where tanks stood, courtyards left hollow, and a skirt of spill that stops at the kerb.
 // Every shape is drawn from hashes of the building's id and of places, so a rebuild gives the same heights.
 
+import { STOREY } from "../../shared/world/buildings.ts";
 import type { Grid } from "./base.ts";
 import { buildingIds, seedOf } from "./building-id.ts";
 import { distanceField, fbm, fillPolygon, hash3, rand3 } from "./raster.ts";
@@ -67,7 +68,8 @@ export interface Heaps {
   readonly ruins: readonly Ruin[];
 }
 
-const area = (ring: readonly (readonly number[])[]): number => {
+/** A ring's area by the shoelace, positive where it runs anticlockwise. */
+export const area = (ring: readonly (readonly number[])[]): number => {
   let a = 0;
   for (let k = 0; k + 1 < ring.length; k++) a += ring[k]![0]! * ring[k + 1]![1]! - ring[k + 1]![0]! * ring[k]![1]!;
   return a / 2;
@@ -105,8 +107,8 @@ export function readBuildings(geojson: { features: { geometry: { type: string; c
 
 /** Storeys a building is taken to have had: a house or a block from its footprint, and a tower where the district builds tall. */
 function storeysOf(b: Building, tall: number, seed: number): number {
-  // Its surveyed height where there is one, at 3.3 m a storey; else a guess from its footprint and its district.
-  if (b.height !== null && b.height > 0) return Math.max(1, b.height / 3.3);
+  // Its surveyed height where there is one, in the ruins' storeys; else a guess from its footprint and its district.
+  if (b.height !== null && b.height > 0) return Math.max(1, b.height / STOREY);
   const low = Math.min(4.5, Math.max(1, 1 + Math.log2(Math.max(60, b.area) / 110)));
   const u = rand3(seed, 11, 0);
   const fits = Math.min(1, Math.max(0, (b.area - 250) / 1000)) * (b.area < 12000 ? 1 : 0.3);

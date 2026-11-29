@@ -5,10 +5,21 @@ import type { Footprint } from "./statics.ts";
 import { readSurvey } from "./survey.ts";
 import type { Vocabulary } from "./ruin-vocabulary.ts";
 
+/** Metres a mapped storey stands, to read a height from its levels (tools/mapdata/units.py LEVEL_M). */
+const LEVEL = 3.5;
+
+/** A part of a building standing at a height of its own: its outline in metres east and north of the map's centre. */
+export interface LabelPart { ring: number[][]; height_m: number; name?: string }
+/**
+ * `parts` stand at their own heights and the rest of the footprint at `rest_m`, unknown where null; `polygons` give each
+ * polygon of a footprint of several its own; `outline` marks a piece of a split footprint standing in its own outline,
+ * and `host` the footprint of the building a tower is drawn standing in (tools/mapdata/labels.py).
+ */
 export interface BuildingLabel {
   name: string | null; also: string[]; kind: string | null; height_m: number | null; height_from: string | null;
   levels: number | null; address: string | null; use: string; primary_use: string; uses: Record<string, number>;
   area_m2: number; e: number; n: number;
+  parts?: LabelPart[]; rest_m?: number | null; polygons?: { height_m: number | null; rest_m: number | null }[]; outline?: boolean; host?: number;
 }
 /** `facing` is the compass bearing a board's face looks toward, where OpenStreetMap gives its direction. */
 export interface PublicPlace { name: string | null; kind: string; e: number; n: number; in_footprint: number | null; facing?: number; }
@@ -64,6 +75,19 @@ export function readLabels(source: string): LabelData {
   return { labels, places, research, researchFrom, fingerprint: h.digest("hex"), enrichment };
 }
 
+/** A footprint's facts by its polygon: one of several takes its own height and rest where the labels give them. */
+export function polygonFacts(facts: Facts, polygon: number): Facts {
+  const own = facts.label.polygons?.[polygon];
+  return own && positive(own.height_m) ? { ...facts, height: own.height_m, label: { ...facts.label, height_m: own.height_m, rest_m: own.rest_m } } : facts;
+}
+
+/** The footprint a tower drawn in another building stands in, followed to the one standing in none (labels' host). */
+export function hostRoot(labels: Record<string, BuildingLabel>, row: number): number {
+  let at = row;
+  for (let k = 0; k < 16; k++) { const up = labels[String(at)]?.host; if (up === undefined || up === at) break; at = up; }
+  return at;
+}
+
 export function resolveLabels(primary: Map<number, Footprint>, data: LabelData, v: Vocabulary): Map<number, Facts> {
   // Every label within 500 m, in squares of 64 m; the list is sorted by distance and id, so the order it is read in is not kept.
   const bins = new Map<number, { id: number; label: BuildingLabel; district: string | undefined }[]>();
@@ -112,7 +136,7 @@ export function resolveLabels(primary: Map<number, Footprint>, data: LabelData, 
     }
     let height = l.height_m; let heightFrom = l.height_from ?? "label";
     if (!positive(height)) {
-      if (positive(l.levels)) { height = l.levels * 3.5; heightFrom = "levels"; }
+      if (positive(l.levels)) { height = l.levels * LEVEL; heightFrom = "levels"; }
       else {
         const recipe = v.categories[kind] ?? "fabric";
         const near = neighbours.filter((n) => positive(n.label.height_m) && (v.categories[n.label.kind ?? ""] ?? "fabric") === recipe).slice(0, 7);

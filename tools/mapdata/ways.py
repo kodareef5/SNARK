@@ -9,19 +9,15 @@ import sys
 from pathlib import Path
 from pyproj import Transformer
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+# A way's widths and heights are mapped by hand: a bare one is metres, as OpenStreetMap's rule has it.
+from units import metres  # noqa: E402
+
 
 def number(v):
     m = re.match(r'\s*([0-9.]+)', v or '')
     try:
         return float(m.group(1)) if m else None
-    except ValueError:
-        return None
-
-
-def metres(v):
-    m = re.match(r"\s*([0-9.]+)\s*(m|ft|')?", v or '')
-    try:
-        return round(float(m.group(1)) * (0.3048 if m.group(2) in ('ft', "'") else 1), 1) if m else None
     except ValueError:
         return None
 

@@ -2,7 +2,7 @@
 // clock after its last harm, once nobody is near enough to see it come: no survivor within CityRegrowClearDistance,
 // nothing a tribe built in its frame, no body where a piece would return, and it is not coming down. The unit is the building, so a tower
 // never returns half. Broken pieces of no building return by the same clock, a chunk at a time, where their kind is
-// one that breaks in forms.
+// one that breaks in forms or holds loot.
 //
 // A cursor walks the chunks that hold changed map slots, a few a tick. What is kept is each harmed building's last harm,
 // by its id, and each such chunk's, saved with the world as a sidecar. An admin resets a building, a circle or the whole
@@ -237,8 +237,8 @@ export class CityRegrow {
     let left = 0;
     for (const slot of structs.changedSlots(chunk)) {
       if (t.owner[slot] !== 0 || (world.buildings?.buildingOf(chunk, slot) ?? -1) >= 0) continue;
-      // Only what breaks in forms: a lamp a car felled and a door left open are others' to set back.
-      if (world.reg.breakFamily[structs.mapKind(chunk, slot)] === 0) continue;
+      // Only what breaks in forms or holds loot: a lamp a car felled and a door left open are others' to set back.
+      if (!this.mine(structs.mapKind(chunk, slot))) continue;
       // Past an admin's circle it is left, and keeps its clock.
       if ((t.x[slot]! - x) * (t.x[slot]! - x) + (t.z[slot]! - z) * (t.z[slot]! - z) > radius * radius) {
         left++;

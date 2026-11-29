@@ -1,9 +1,13 @@
 import { pieceMiddle, RUIN_SHAPES, type RuinShape } from "../../content/ruins.ts";
+import { STRUCT_UNITS } from "../../shared/coords.ts";
+import { frame, frameOf } from "../../shared/world/frame.ts";
+import type { RoadEntrance } from "./bridge-earthwork.ts";
 import type { BridgeRecord, DeckPoint } from "./bridges.ts";
 import { S } from "./ground.ts";
 import { SLACK } from "./cell-lists.ts";
 import { binKey } from "./raster.ts";
-import type { Mason } from "./ruin-geometry.ts";
+import { inRing, type Mason } from "./ruin-geometry.ts";
+import { BESIDE, CLEAR, uprightMetres } from "./ruin-openings.ts";
 import type { Site, StaticPiece } from "./statics.ts";
 
 /** The ground an approach to a door may start from. */
@@ -18,11 +22,89 @@ export const APPROACH_DEPTH = 2;
 /** The height a bridge's deck point digs the ground down to, a sample round it, once every building is planned (ruins.ts). */
 export const deckCeiling = (bridge: Pick<BridgeRecord, "kind">, d: DeckPoint): number => d.y - (bridge.kind === "road_bridge" ? .02 : .4);
 
+/** A road's entrance over a sample it raises: the road's top there, the share of the rise taken, and whether it is the road's own ground, which a deeper rise reaches. */
+export interface EntranceTop { top: number; fade: number; road: boolean }
+/** A sample the roads' entrances raise once every building is planned: its ground before any building, and each entrance over it in order. */
+export interface Raised { ground: number; tops: EntranceTop[] }
+/**
+ * The samples each road's entrance raises under its first slabs, as gradeRoadEntrances (bridge-earthwork.ts) reaches them
+ * and finds the road's top over them, so a way to a door is planned on the ground it will meet.
+ */
+export function entranceTops(site: Pick<Site, "ground">, entrances: readonly RoadEntrance[]): Map<number, Raised> {
+  const g = site.ground.grid, { water, lakes, gaps, surface, height } = site.ground, out = new Map<number, Raised>();
+  for (const e of entrances) {
+    const slabs = e.slabs.map((p) => {
+      frameOf(Math.round(p.yaw * 65536 / 360) & 65535, 0);
+      return { x: Math.round(p.x * STRUCT_UNITS) / STRUCT_UNITS, y: Math.round(p.y * STRUCT_UNITS) / STRUCT_UNITS, z: Math.round(p.z * STRUCT_UNITS) / STRUCT_UNITS,
+        c: frame.cos, s: frame.sin, stretch: frame.stretch, grade: Number(p.kind.match(/floorroad([1-4])_/)?.[1] ?? 0) / 32 };
+    });
+    const radius = e.width / 2 + 20;
+    const col0 = Math.max(0, Math.floor((g.x1 - e.x - radius) / g.cell)), col1 = Math.min(g.nx - 1, Math.ceil((g.x1 - e.x + radius) / g.cell));
+    const row0 = Math.max(0, Math.floor((g.z1 - e.z - radius) / g.cell)), row1 = Math.min(g.nz - 1, Math.ceil((g.z1 - e.z + radius) / g.cell));
+    for (let row = row0; row <= row1; row++) for (let col = col0; col <= col1; col++) {
+      const x = g.x1 - col * g.cell, z = g.z1 - row * g.cell, index = row * g.nx + col;
+      if (water[index] || lakes?.body[index] || gaps[index]) continue;
+      const along = (x - e.x) * e.dx + (z - e.z) * e.dz, side = Math.abs((z - e.z) * e.dx - (x - e.x) * e.dz);
+      const fade = Math.min(1, (along + 8) / 4, (16 - along) / 4, (e.width / 2 + 6 - side) / 4);
+      if (fade <= 0) continue;
+      let nearest = Infinity, top = -Infinity, nearTop = -Infinity;
+      for (const p of slabs) {
+        const u = ((x - p.x) * p.c - (z - p.z) * p.s) / p.stretch, v = ((x - p.x) * p.s + (z - p.z) * p.c) / p.stretch;
+        const distance = Math.max(0, Math.abs(u) - 2) ** 2 + Math.max(0, Math.abs(v) - 2) ** 2, y = p.y + .2 + v * p.grade;
+        if (distance <= 2 * g.cell * g.cell) nearTop = Math.max(nearTop, y);
+        if (distance < nearest - 1e-6) { nearest = distance; top = y; } else if (distance <= nearest + 1e-6) top = Math.max(top, y);
+      }
+      top = Math.max(top, nearTop);
+      // The road's own ground as the shoulder survey (surveyRoadShoulder) reads it, which a rise past 1.25 m reaches.
+      const road = along >= -6 && along <= 14 && side <= e.width / 2 + g.cell && (surface[index] === S.HIGHWAY || surface[index] === S.STREET || surface[index] === S.DECK);
+      const was = out.get(index);
+      if (was) was.tops.push({ top, fade, road }); else out.set(index, { ground: height[index]!, tops: [{ top, fade, road }] });
+    }
+  }
+  return out;
+}
+/**
+ * Whether a sample the entrances raise would stand a step over a way at `level` once raised: from the ground the way's own
+ * grade leaves there, or from the ground as it lies (`now`) where the grade spares it.
+ */
+function buried(r: Raised, level: number, now: number): boolean {
+  return [level, now].some((start) => {
+    let old = start;
+    for (const t of r.tops) {
+      const rise = t.top - .02 - old;
+      if (rise > 0 && (rise <= 1.25 || (t.road && rise <= 3.25 && old >= r.ground - .05))) old += rise * t.fade;
+    }
+    return old - level > ROAD_STEP;
+  });
+}
+
 /**
  * How far a way to a door keeps from every other building's outline where it can: the clearance's reach beside a way,
  * which would take a wall standing on that outline (ruin-clearance.ts).
  */
 export const NEIGHBOUR_CLEAR = 0.5;
+
+/** An upright of a building planned before, at its ground storey, as the clearance would meet it: its box widened by BESIDE. */
+interface Upright { x: number; z: number; c: number; s: number; w: number; d: number; foot: number; top: number; owner: number }
+/** How far past its widened box an upright is listed in the bins about it, half the step a way is looked at by and more. */
+const UPRIGHT_MARGIN = 0.5;
+/** Metres between the places a way is looked at for an upright in its line. */
+const UPRIGHT_STEP = 0.5;
+/** How far in from its outline an upright may stand and still be met by another building's way. */
+const OUTLINE_BAND = 1.5;
+
+/** Whether the segment a to b on the plan meets an upright's widened box. */
+function cutsUpright(o: Upright, ax: number, az: number, bx: number, bz: number): boolean {
+  const local = (x: number, z: number): [number, number] => [(x - o.x) * o.c - (z - o.z) * o.s, (x - o.x) * o.s + (z - o.z) * o.c];
+  const [p, q] = [local(ax, az), local(bx, bz)], half = [o.w, o.d];
+  let enter = 0, leave = 1;
+  for (let axis = 0; axis < 2; axis++) {
+    const delta = q[axis]! - p[axis]!;
+    if (Math.abs(delta) < 1e-8) { if (Math.abs(p[axis]!) >= half[axis]!) return false; }
+    else { const t0 = (-half[axis]! - p[axis]!) / delta, t1 = (half[axis]! - p[axis]!) / delta; enter = Math.max(enter, Math.min(t0, t1)); leave = Math.min(leave, Math.max(t0, t1)); }
+  }
+  return enter <= leave;
+}
 
 /** Metres from point (px, pz) to the segment a to b. */
 function toSegment(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
@@ -45,9 +127,10 @@ export interface Approach { street: { x: number; y: number; z: number }; door: {
 /**
  * Plans each door's approach from the street. `bridges` are dug down under their decks after every building is planned,
  * except on the samples `kept` (the road's own ground at their ends), so an approach is planned on the ground as they will
- * leave it: one that starts beside a deck starts at the dug level, and no ramp is left standing over the hole.
+ * leave it: one that starts beside a deck starts at the dug level, and no ramp is left standing over the hole. `raised` are
+ * the samples the roads' entrances raise under their first slabs (entranceTops): no way is planned under the ground raised.
  */
-export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[], bridges: readonly Pick<BridgeRecord, "kind" | "deck">[] = [], kept: ReadonlySet<number> = new Set()): ((m: Mason, owner: number) => Approach[]) & { reserve: (routes: Approach[]) => void } {
+export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[], bridges: readonly Pick<BridgeRecord, "kind" | "deck">[] = [], kept: ReadonlySet<number> = new Set(), raised: ReadonlyMap<number, Raised> = new Map()): ((m: Mason, owner: number) => Approach[]) & { reserve: (routes: Approach[]) => void; stand: (m: Mason, owner: number) => void } {
   const { surface, heaps } = site.ground; const { nx, nz, x1, z1 } = site.ground.grid;
   const dug = new Map<number, number>();
   for (const r of bridges) for (const d of r.deck) if (!d.gap) for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
@@ -83,6 +166,41 @@ export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[]
     for (const a of routes) for (let z = Math.floor((Math.min(a.street.z, a.door.z) - 8) / 32); z <= Math.floor((Math.max(a.street.z, a.door.z) + 8) / 32); z++) for (let x = Math.floor((Math.min(a.street.x, a.door.x) - 8) / 32); x <= Math.floor((Math.max(a.street.x, a.door.x) + 8) / 32); x++) {
       const k = binKey(x, z); if (!reserved.has(k)) reserved.set(k, []); reserved.get(k)!.push(a);
     }
+  };
+  // The uprights of the buildings planned so far that stand by their outlines, in 4 m bins: a way the clearance would
+  // cut one of open is never planned (ruin-clearance.ts gives such a way up).
+  const uprights = new Map<number, Upright[]>();
+  const stand = (m: Mason, owner: number): void => {
+    const f = m.frame, outer = f.rings[0]!;
+    for (const p of m.pieces) {
+      const name = p.kind.split("_")[1] as RuinShape, [w, h, d] = RUIN_SHAPES[name] ?? [0, 0, 0], y = pieceMiddle(name, p.y);
+      if (uprightMetres(name) === 0 || y - h / 2 > m.base + 1.2) continue;
+      // Its middle on its frame, and how far in from the outline that is.
+      const dx = p.x - f.x, dz = p.z - f.z, u = dx * f.c - dz * f.s, v = dx * f.s + dz * f.c;
+      let edge = Infinity;
+      for (let i = 1; i < outer.length; i++) edge = Math.min(edge, toSegment(u, v, outer[i - 1]![0], outer[i - 1]![1], outer[i]![0], outer[i]![1]));
+      if (inRing(u, v, outer) && edge > Math.max(w, d) / 2 + OUTLINE_BAND) continue;
+      const angle = p.yaw * Math.PI / 180;
+      const o: Upright = { x: p.x, z: p.z, c: Math.cos(angle), s: Math.sin(angle), w: w / 2 + BESIDE, d: d / 2 + BESIDE, foot: y - h / 2, top: y + h / 2, owner };
+      const ex = o.w * Math.abs(o.c) + o.d * Math.abs(o.s) + UPRIGHT_MARGIN, ez = o.w * Math.abs(o.s) + o.d * Math.abs(o.c) + UPRIGHT_MARGIN;
+      for (let z = Math.floor((p.z - ez) / 4); z <= Math.floor((p.z + ez) / 4); z++) for (let x = Math.floor((p.x - ex) / 4); x <= Math.floor((p.x + ex) / 4); x++) {
+        const bin = uprights.get(binKey(x, z)); if (bin) bin.push(o); else uprights.set(binKey(x, z), [o]);
+      }
+    }
+  };
+  /** Whether a way from a to b, rising from ya to yb, would have the clearance cut another building's upright open. */
+  const cutsNeighbour = (owner: number, ax: number, az: number, ya: number, bx: number, bz: number, yb: number): boolean => {
+    if (uprights.size === 0) return false;
+    const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / UPRIGHT_STEP)), low = Math.min(ya, yb), high = Math.max(ya, yb);
+    let last = NaN;
+    for (let k = 0; k <= steps; k++) {
+      const key = binKey(Math.floor((ax + (bx - ax) * k / steps) / 4), Math.floor((az + (bz - az) * k / steps) / 4));
+      if (key === last) continue;
+      last = key;
+      // As the clearance meets a piece: its foot within CLEAR over the way, its top past the way's head.
+      for (const o of uprights.get(key) ?? []) if (o.owner !== owner && o.foot <= high + CLEAR && o.top >= low + .38 && cutsUpright(o, ax, az, bx, bz)) return true;
+    }
+    return false;
   };
   const plan = (m: Mason, owner: number): Approach[] => {
     const out: Approach[] = [];
@@ -120,6 +238,8 @@ export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[]
       return rings;
     };
     for (const entry of m.entries) {
+      // A door laid twice, where two stacks' lanes end at one place, is walked in by one way: a second's ramps would cross it.
+      if (out.some((a) => Math.hypot(a.door.x - entry.x, a.door.z - entry.z) < 0.5)) continue;
       const insideLength = Math.hypot(entry.x - entry.coreX, entry.z - entry.coreZ);
       if (Array.from({ length: Math.ceil(insideLength) + 1 }, (_, i) => i / Math.ceil(insideLength)).some((t) => obstructed(entry.x + (entry.coreX - entry.x) * t, entry.z + (entry.coreZ - entry.z) * t, m.base))) continue;
       let ramp = 1;
@@ -135,7 +255,7 @@ export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[]
       const besideClear = new Uint8Array(nearest.length);
       const tries = (p: { x: number; z: number }, len: number, margin: number, j: number, off = NEIGHBOUR_CLEAR): boolean => {
         if (margin === 0 && besideClear[j]) return false;
-        const groundY = groundAt(p.x, p.z); const y = streetLevel(groundY, m.base);
+        const groundY = groundAt(p.x, p.z); const y = streetLevel(groundY, m.base), sloped = Math.abs(y - m.base) > .4;
         if (len > 112 || len < 4 || y < .1 || Math.abs(y - m.base) / len > .12) return false;
         let boundary = len;
         // With no margin the squares beside are the square itself.
@@ -164,6 +284,7 @@ export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[]
         if (Math.abs(y - m.base) > .4) ramp = Math.floor(len * ramp / 4) * 4 / len;
         if (ramp <= 0) return false;
         if (Math.abs(y - m.base) / (len * ramp) > .18) return false;
+        if (cutsNeighbour(owner, p.x, p.z, y, entry.x, entry.z, m.base) || cutsNeighbour(owner, entry.x, entry.z, m.base, entry.coreX, entry.coreZ, m.base)) return false;
         let depth = 0;
         walking(p.x, p.z, entry.x, entry.z);
         const outNear = out.filter(nearWay);
@@ -176,6 +297,15 @@ export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[]
           // A bridge's deck dug under it on its way would leave its ramp standing over the hole.
           const i = at(x, z);
           if ((dug.get(i) ?? Infinity) < level - .4) return false;
+          // A road's entrance raised under its first slabs after every building (gradeRoadEntrances) would bury it.
+          const lift = raised.get(i);
+          if (lift && buried(lift, level, groundAt(x, z))) return false;
+          // A highway's ground and a bridge's road ground are never graded to a way (gradeApproaches): a way they would bury
+          // is none, and one with no ramps laid is walked on them as they lie, a step from the rest and past what stands there.
+          if (onHighway(surface, nx, i) || kept.has(i)) {
+            const ground = groundAt(x, z);
+            if (ground - level > ROAD_STEP || (!sloped && (level - ground > ROAD_STEP || obstructed(x, z, ground)))) return false;
+          }
           if (heaps.owner[i] !== owner) depth = Math.max(depth, Math.abs(groundAt(x, z) - level));
         }
         if (depth > APPROACH_DEPTH) {
@@ -226,7 +356,7 @@ export function accessPlanner(site: Site, infrastructure: readonly StaticPiece[]
     }
     return out;
   };
-  return Object.assign(plan, { reserve });
+  return Object.assign(plan, { reserve, stand });
 }
 const NEAR = 8.01;
 interface Solid { x: number; z: number; lo: number; hi: number; floor: boolean; c: number; s: number; w: number; d: number; }
@@ -251,12 +381,23 @@ function clashes(a: Approach, x: number, z: number, level: number): boolean {
   return Math.abs(other - level) > .35;
 }
 
-export function gradeApproaches(site: Site, approaches: readonly Approach[], owner: number, protectedGround?: ReadonlySet<number>): void {
-  const { height, water, heaps } = site.ground; const { nx, nz, x1, z1 } = site.ground.grid;
+/** The ground of streets, crossings and walks, which a building's cuts leave alone. */
+export const STREET_GROUND = new Set<number>([S.STREET, S.HIGHWAY, S.CROSSWALK, S.SIDEWALK]);
+/** A highway's ground, which a way to a door is graded to but never through: a street's it grades as it meets it. */
+const ROAD_GROUND = new Set<number>([S.HIGHWAY]);
+/** Whether sample `i` is a highway's ground: its own, or a crossing painted over it, which a graded way would leave a ridge of. */
+function onHighway(surface: Uint8Array, nx: number, i: number): boolean {
+  return ROAD_GROUND.has(surface[i]!) || (surface[i] === S.CROSSWALK && [i - 1, i + 1, i - nx, i + nx].some((j) => ROAD_GROUND.has(surface[j]!)));
+}
+/** How far under a highway's ground it crosses a way may run: a step a survivor climbs (species stepUp). */
+const ROAD_STEP = 0.5;
+
+export function gradeApproaches(site: Site, approaches: readonly Approach[], owner: number, protectedGround?: ReadonlySet<number>, spareStreets = false): void {
+  const { height, water, heaps, surface } = site.ground; const { nx, nz, x1, z1 } = site.ground.grid;
   for (const a of approaches) {
     const dx = a.door.x - a.street.x; const dz = a.door.z - a.street.z; const length = Math.hypot(dx, dz);
     for (let row = Math.max(0, Math.floor((z1 - Math.max(a.street.z, a.door.z) - 5) / 2)); row <= Math.min(nz - 1, Math.ceil((z1 - Math.min(a.street.z, a.door.z) + 5) / 2)); row++) for (let col = Math.max(0, Math.floor((x1 - Math.max(a.street.x, a.door.x) - 5) / 2)); col <= Math.min(nx - 1, Math.ceil((x1 - Math.min(a.street.x, a.door.x) + 5) / 2)); col++) {
-      const i = row * nx + col; if (water[i] || protectedGround?.has(i) || (owner >= 0 && heaps.owner[i]! >= 0 && heaps.owner[i] !== owner)) continue;
+      const i = row * nx + col; if (water[i] || protectedGround?.has(i) || (spareStreets && onHighway(surface, nx, i)) || (owner >= 0 && heaps.owner[i]! >= 0 && heaps.owner[i] !== owner)) continue;
       const x = x1 - col * 2; const z = z1 - row * 2;
       const t = Math.max(0, Math.min(1, ((x - a.street.x) * dx + (z - a.street.z) * dz) / (length * length)));
       const distance = Math.hypot(x - a.street.x - dx * t, z - a.street.z - dz * t); if (distance >= 5) continue;

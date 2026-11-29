@@ -1,0 +1,14 @@
+[
+  {
+    "name": "Hillsborough County Courthouse Annex",
+    "at": [-82.4533895, 27.9495906],
+    "part": true,
+    "set": { "height_m": 40 },
+    "reason": "OpenStreetMap part way 909486993 gives the annex 37 levels and no height, which laid it as a tower of about 130 m. The annex is a county courthouse of 1962 filling its block on North Pierce Street, with courtrooms listed up to the sixth floor, and its parts that carry their own heights stand 40 m. The part is set to their 40 m.",
+    "sources": [
+      "https://courthouses.co/?p=9565",
+      "https://www.fljud13.org/Portals/0/Forms/pdfs/opi/CourthouseFacilityStudyReport.pdf",
+      "https://digitalcommons.usf.edu/exhibit/gandy-collection/street-scenes/entrance-to-county-courthouse-annex/"
+    ]
+  }
+]

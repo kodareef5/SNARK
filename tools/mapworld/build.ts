@@ -289,7 +289,7 @@ export async function buildMap(named: string, release = false, output = join(ROO
   if (vehicles.length > 0) put("vehicles.json", lines(vehicles, engine));
   // Lakes above the sea as bodies of water, in squares of a sample.
   if (ground.lakes) {
-    const water = waterLayer({ chunksX, chunksZ }, world.minY, world.stepY, 2, ground.lakes.bodies, lakeSquares(ground.lakes, grid, 2));
+    const water = waterLayer({ chunksX, chunksZ }, world.minY, world.stepY, 2, ground.lakes.bodies, lakeSquares(ground.lakes, grid, 2, ground.height));
     put("water.json", water.json);
     put("water.png", water.png);
   }
@@ -312,7 +312,7 @@ export async function buildMap(named: string, release = false, output = join(ROO
   map = resolveNodes(map, reg, taken);
   lap(`nodes resolved: ${taken.water} slots empty for water, ${taken.slope} for slope, ${taken.footing} for a footing; ${taken.other} stand as their footing's other kind`);
   if (growth) {
-    const grown = growRuins(map, compiled.registry, site, growth);
+    const grown = growRuins(map, compiled.registry, site, growth, records ?? []);
     map = { ...map, nodes: grown.layers };
     writeFileSync(join(source, "reports", world.ruins?.report ?? "ruins", "growth.json"), JSON.stringify(grown.summary, null, 2) + "\n");
     lap("growth placed around structures and routes");

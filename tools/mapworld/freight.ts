@@ -5,15 +5,15 @@ import { binKey, hash3 } from "./raster.ts";
 import { boxOf, extentOf, type Box } from "./ruin-obstacles.ts";
 import { Mason, worldPoint, type Frame } from "./ruin-geometry.ts";
 import type { Site } from "./statics.ts";
-import { SECTOR, type Cars, type roadIndex } from "./street-cars.ts";
+import { SQUARE, SQUARE_SHARE, taken, type Cars, type roadIndex } from "./street-cars.ts";
 
 const HARDSTANDING = new Set<number>([S.LOT, S.YARD]);
 const KIND = "core:box_trailer";
 
 /**
- * Up to `perSector` trailers in each sector of the lattice, in its districts of the listed styles: of the places beside a
- * road where one fits, those of a sector are tried in the order of a hash of where each stands, so a sector's trailers
- * are its own whatever else the map holds.
+ * A 256 m square's share of `perSector` trailers in each sector of the lattice, in its districts of the listed styles: of
+ * the places beside a road where one fits, those of a square are tried in the order of a hash of where each stands, so a
+ * square's trailers are its own whatever else the map holds.
  */
 export function parkFreightTrailers(site: Site, roads: ReturnType<typeof roadIndex>, rules: Cars["parked"]["trailers"],
   blocked: (box: Box) => boolean, accept: (m: Mason) => boolean): void {
@@ -42,7 +42,7 @@ export function parkFreightTrailers(site: Site, roads: ReturnType<typeof roadInd
         if (!HARDSTANDING.has(ground.surface[cell(px, pz)]!) || Math.abs(h - y) > .15 || h <= site.waterAt(px, pz) + .15) { fits = false; break; }
       }
       if (!fits) continue;
-      const k = binKey(Math.floor(x / SECTOR), Math.floor(z / SECTOR));
+      const k = binKey(Math.floor(x / SQUARE), Math.floor(z / SQUARE));
       const list = places.get(k) ?? []; places.set(k, list);
       list.push({ x, z, y, dx, dz, rank: hash3(Math.round(x * 4), Math.round(z * 4), 0x7a11) });
     }
@@ -50,7 +50,7 @@ export function parkFreightTrailers(site: Site, roads: ReturnType<typeof roadInd
   for (const k of [...places.keys()].sort((a, b) => a - b)) {
     let kept = 0;
     for (const { x, z, y, dx, dz } of places.get(k)!.sort((a, b) => a.rank - b.rank || a.x - b.x || a.z - b.z)) {
-      if (kept >= rules.perSector) break;
+      if (kept >= taken(rules.perSector * SQUARE_SHARE, k, 0x7a13)) break;
       const yaw = Math.atan2(dx, dz) * 180 / Math.PI;
       const trailer = { kind: KIND, x, y, z, yaw };
       if (blocked(boxOf(trailer))) continue;

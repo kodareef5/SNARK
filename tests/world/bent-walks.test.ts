@@ -1,6 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
+import { KERB_BACK } from "../../shared/world/bends.ts";
 import { DROP_CROSSING, DROP_DRIVE, decodeStreets, encodeStreets, heldSide, kindsByte } from "../../shared/world/streets.ts";
 import { dropSpans, judged, makeBentWalks } from "../../tools/mapworld/bent-walks.ts";
+import { S } from "../../tools/mapworld/ground.ts";
 import type { StaticPiece } from "../../tools/mapworld/statics.ts";
 import { PlannedStreets } from "../../tools/mapworld/streets/plan.ts";
 import { streetRules } from "../../tools/mapworld/streets/rules.ts";
@@ -43,8 +45,11 @@ test("no kerb the street model lets down is laid raised: drops nearer than two f
   expect(spans(0, 11, [10, 12.4, DROP_CROSSING])).toEqual(["kerb 0.0-8.6", "down 8.6-10.0", "flush 10.0-11.0 pad"]);
 });
 
-/** One slanting street with a crossing, as a cut of `chunks` a side with its corner at chunk `frame` lays its kerbs: every piece, in lattice metres. */
-function laidBy(frame: readonly [number, number], chunks: number): StaticPiece[] {
+/**
+ * One slanting street with a crossing, as a cut of `chunks` a side with its corner at chunk `frame` lays its kerbs: every
+ * piece, in lattice metres. `floor` says which lattice points are a building's floor.
+ */
+function laidBy(frame: readonly [number, number], chunks: number, floor: (x: number, z: number) => boolean = () => false): StaticPiece[] {
   const x0 = (frame[0] - 2048) * 64, z0 = (frame[1] - 2048) * 64, n = chunks * 32 + 1;
   // Sector 135-134's corner and the street's ends in the cut's own metres, as its streets part holds them.
   const px = 7168 - x0, pz = 6144 - z0, side = heldSide(4, 0, 2.75, kindsByte(0, 1, 0));
@@ -53,7 +58,8 @@ function laidBy(frame: readonly [number, number], chunks: number): StaticPiece[]
   const held = new PlannedStreets();
   held.put(135 * 4096 + 134, part, px / 64, pz / 64, px / 64 + 16, pz / 64 + 16);
   held.keep(part, Float64Array.of(0.3, 0.3), Uint8Array.of(0, 0));
-  const ground = { grid: { nx: n, x0, z0, x1: x0 + chunks * 64, z1: z0 + chunks * 64 }, streets: held, water: new Uint8Array(n * n), surface: new Uint8Array(n * n) };
+  const surface = Uint8Array.from({ length: n * n }, (_, i) => (floor(x0 + chunks * 64 - (i % n) * 2, z0 + chunks * 64 - Math.floor(i / n) * 2) ? S.FLOOR : 0));
+  const ground = { grid: { nx: n, x0, z0, x1: x0 + chunks * 64, z1: z0 + chunks * 64 }, streets: held, water: new Uint8Array(n * n), surface };
   const site = { ground, groundAt: (x: number, z: number): number => 3 + x / 512 + z / 1024 } as unknown as Parameters<typeof makeBentWalks>[0];
   const rules = { seed: 1, street: { walks: { flat: 0.3, gutterEvery: 4, boxEvery: 6, bent: {} } } } as unknown as Parameters<typeof makeBentWalks>[1];
   const pieces: StaticPiece[] = [], quiet = spyOn(console, "log").mockImplementation(() => {});
@@ -72,4 +78,33 @@ test("two cuts of a city lay a street's kerbs with the same numbers", () => {
   expect(inner.filter((p) => p.kind === "core:zzzzzbend_raised_s").length).toBeGreaterThan(4);
   // To the last bit: a length a hair either side of a rule's threshold is cut in one cut and not in the other.
   expect(inner).toEqual(outer);
+});
+
+test("a kerb never lies on a building's floor", () => {
+  // Along the street from its first point and out from its line, a footprint over its east kerb from 50 to 70 m along.
+  const [ax, az, bx, bz] = [7790.25, 6880.5, 7850.75, 6990.25], l = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / l, uz = (bz - az) / l;
+  const along = (x: number, z: number): number => (x - ax) * ux + (z - az) * uz, out = (x: number, z: number): number => (x - ax) * uz - (z - az) * ux;
+  const onFloor = (x: number, z: number): boolean => along(x, z) > 50 && along(x, z) < 70 && out(x, z) > 2 && out(x, z) < 9;
+  // Each kerb piece on that side as the stretch of the street it runs along, its chord's half length the first of its bend.
+  const spans = (pieces: StaticPiece[]): [number, number][] => pieces.filter((p) => p.kind.startsWith("core:zzzzzbend_") && out(p.x, p.z) > 0).map((p) => [along(p.x, p.z) - p.bend![0]! / 1000, along(p.x, p.z) + p.bend![0]! / 1000]);
+  const meets = ([a, b]: [number, number]): boolean => b > 51 && a < 69;
+  const bare = laidBy([2144, 2128], 48), built = laidBy([2144, 2128], 48, onFloor);
+  expect(spans(bare).some(meets)).toBe(true);
+  expect(spans(built).filter(meets)).toEqual([]);
+  // The kerb across the street is laid as it was.
+  const west = (pieces: StaticPiece[]): StaticPiece[] => pieces.filter((p) => out(p.x, p.z) < 0);
+  expect(west(built)).toEqual(west(bare));
+});
+
+test("a walk stops at the building line: a kerb before a building's floor is laid alone", () => {
+  // As above, a footprint 6 to 9 m out from the street's line from 50 to 70 m along: behind the kerb, over its walk's back.
+  const [ax, az, bx, bz] = [7790.25, 6880.5, 7850.75, 6990.25], l = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / l, uz = (bz - az) / l;
+  const along = (x: number, z: number): number => (x - ax) * ux + (z - az) * uz, out = (x: number, z: number): number => (x - ax) * uz - (z - az) * ux;
+  const behind = (x: number, z: number): boolean => along(x, z) > 50 && along(x, z) < 70 && out(x, z) > 6 && out(x, z) < 9;
+  // The east pieces with a walk past the kerb's own back, by the stretch of the street each runs along; a walk's back in
+  // millimetres is the low bits of its bend's seventh.
+  const walked = (pieces: StaticPiece[]): [number, number][] => pieces.filter((p) => p.kind.startsWith("core:zzzzzbend_") && out(p.x, p.z) > 0 && (p.bend![6]! & 16383) > KERB_BACK * 1000 + 10).map((p) => [along(p.x, p.z) - p.bend![0]! / 1000, along(p.x, p.z) + p.bend![0]! / 1000]);
+  const meets = ([a, b]: [number, number]): boolean => b > 51 && a < 69;
+  expect(walked(laidBy([2144, 2128], 48)).some(meets)).toBe(true);
+  expect(walked(laidBy([2144, 2128], 48, behind)).filter(meets)).toEqual([]);
 });

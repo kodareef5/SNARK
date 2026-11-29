@@ -173,10 +173,67 @@ test("where the ruins laid a walk, a piece stands on the walk's top, not in it o
   const lamps = (ps: StaticPiece[]): StaticPiece[] => ps.filter((p) => p.kind.startsWith(streetKind("lamp")) && onWalk(p));
   expect(lamps(walked).length).toBeGreaterThan(0);
   expect(lamps(walked).length).toBeGreaterThanOrEqual(lamps(bare).length * 0.9);
-  // A post standing on the walk stands on its top; a piece that lies over its edge, as a fallen lamp, does too.
-  const posts = walked.filter((p) => onWalk(p) && /zzstreet_(lamp|lamp_leaning|lamp_fallen|pole|pole_leaning|hydrant|meter|stop|speed|street_name|signal|evacuation)$/.test(p.kind));
+  // A post standing on the walk stands on its top.
+  const posts = walked.filter((p) => onWalk(p) && /zzstreet_(lamp|lamp_leaning|pole|pole_leaning|hydrant|meter|stop|speed|street_name|signal|evacuation)$/.test(p.kind));
   expect(posts.length).toBeGreaterThan(10);
   for (const p of posts) expect([p.kind, p.y]).toEqual([p.kind, GROUND + 0.15]);
+  // A fallen lamp lying over its edge stands between its top and the ground, within a fifth of its 0.42 m of each.
+  const lying = walked.filter((p) => onWalk(p) && p.kind === streetKind("lamp_fallen"));
+  expect(lying.length).toBeGreaterThan(0);
+  for (const p of lying) {
+    const up = p.y - GROUND;
+    expect([p.x, p.z, up === 0 || up === 0.15 || (up > 0.15 - 0.084 - 1e-9 && up < 0.084 + 1e-9)]).toEqual([p.x, p.z, true]);
+  }
+});
+
+/** The ground at each corner of a placed piece's foot, its boxes under 2.2 m as the furniture measures them. */
+const footGround = (p: StaticPiece, groundAt: (x: number, z: number) => number): number[] => {
+  const low = SHAPES.get(p.kind)!.boxes.filter((b) => b.at[1] - b.half[1] < 2.2);
+  const [x0, x1, z0, z1] = [Math.min(...low.map((b) => b.at[0] - b.half[0])), Math.max(...low.map((b) => b.at[0] + b.half[0])), Math.min(...low.map((b) => b.at[2] - b.half[2])), Math.max(...low.map((b) => b.at[2] + b.half[2]))];
+  const a = p.yaw * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([u, v]) => groundAt(p.x + u! * c + v! * s, p.z - u! * s + v! * c));
+};
+/** A highway 12 m wide along z = 500 whose north shoulder falls 10% from its edge, then steeply, so rails stand along it, and nothing else does. */
+const HIGHWAY: Line = { points: [[60, 500], [964, 500]], mtfcc: "S1100", width: 12 };
+const RAILS_ONLY: Furniture = { ...RULES, lamps: { ...RULES.lamps, spacing: {} }, signs: { ...RULES.signs, spacing: {} }, billboards: { ...RULES.billboards, classes: [] } };
+const embankment = (z: number): number => (z <= 506 ? 0 : z <= 507.5 ? -0.1 * (z - 506) : -0.15 - 0.6 * (z - 507.5));
+
+test("a rail on a 10% cross-fall and 5% grade stands at its corners' mean", () => {
+  const groundAt = (x: number, z: number): number => 30 + 0.05 * (x - 500) + embankment(z);
+  const site = { ...fixture([], [], { lines: [HIGHWAY] }), groundAt } as Site;
+  const rails = place(site, [], RAILS_ONLY).pieces.filter((p) => p.kind.startsWith(streetKind("rail")));
+  expect(rails.length).toBeGreaterThan(150);
+  for (const p of rails) {
+    const corners = footGround(p, groundAt), mean = corners.reduce((t, h) => t + h, 0) / 4;
+    expect([p.x, p.y]).toEqual([p.x, expect.closeTo(mean, 6)]);
+    for (const h of corners) expect(Math.abs(h - p.y)).toBeLessThanOrEqual(0.15 + 1e-9);
+  }
+});
+
+test("a rail whose place spans a step in its shoulder moves a metre along the street", () => {
+  // The shoulder 0.7 m lower east of x 500.5: the rail from 500 to 504 spans the step, more than a rail may stand off.
+  const groundAt = (x: number, z: number): number => 30 + embankment(z) - (z > 506 && x > 500.5 ? 0.7 : 0);
+  const site = { ...fixture([], [], { lines: [HIGHWAY] }), groundAt } as Site;
+  const rails = place(site, [], RAILS_ONLY).pieces.filter((p) => p.kind.startsWith(streetKind("rail")));
+  expect(rails.find((p) => Math.abs(p.x - 502) < 0.01)).toBeUndefined();
+  expect(rails.find((p) => Math.abs(p.x - 503) < 0.01)).toBeDefined();
+  for (const p of rails) for (const h of footGround(p, groundAt)) expect([p.x, Math.abs(h - p.y) <= 0.3 + 1e-9]).toEqual([p.x, true]);
+});
+
+test("a shelter over the back of a walk moves onto it and stands on its top", () => {
+  // A walk 2.4 m deep along each side of the avenue at z 500, as the ruins' walk kit lays one: a shelter's back is past it.
+  const walks: StaticPiece[] = [];
+  for (let x = 124; x <= 876; x += 8) for (const side of [1, -1]) {
+    if (Math.abs(x - 500) < 16 || [100, 200, 300, 400, 600, 700, 800, 900].some((c) => Math.abs(x - c) < 12)) continue;
+    walks.push({ kind: "core:zruin_zwalk8_concrete", x, y: GROUND + 0.075, z: 500 + side * (7 + 1.2), yaw: side > 0 ? 0 : 180 });
+  }
+  const shelters = place(fixture(GRID), walks, { ...RULES, shelters: { ...RULES.shelters, shelter: 1 } }).pieces.filter((p) => p.kind.startsWith(streetKind("shelter")) && Math.abs(p.z - 500) < 12);
+  expect(shelters.length).toBeGreaterThan(0);
+  for (const p of shelters) {
+    expect(p.y).toBeCloseTo(GROUND + 0.15, 6);
+    // Its foot within the walk, 7 to 9.4 m from the avenue's line.
+    for (const d of footGround(p, (_, z) => Math.abs(z - 500))) expect([p.x, d > 7 && d < 9.4 + 1e-9]).toEqual([p.x, true]);
+  }
 });
 
 test("on bent kerbs a piece stands on their collision as on a walk: its boxes, its flush kerb's ramps and the slopes at a walk's end", () => {
@@ -275,6 +332,14 @@ test("a street that ends without meeting another gets a DEAD END sign at its mou
   expect(Math.abs(p.x - 250)).toBeLessThan(6); expect(p.z).toBeGreaterThan(300); expect(p.z).toBeLessThan(320);
   // Its face looks back down the street, -z.
   expect(Math.round(Math.cos(p.yaw * Math.PI / 180))).toBe(-1);
+});
+
+test("a DEAD END sign is put where the street ends within the local rules' reach", () => {
+  // Two streets from an avenue that end without meeting another, 300 and 600 m on.
+  const roads: Road[] = [{ mtfcc: "S1200", width: 14, from: [60, 100], to: [964, 100] }, { mtfcc: "S1400", width: 8, from: [300, 100], to: [300, 400] }, { mtfcc: "S1400", width: 8, from: [700, 100], to: [700, 700] }];
+  const { pieces } = place(fixture(roads), [], { ...RULES, hydrants: { ...RULES.hydrants, classes: [] }, forms: { ...RULES.forms, deadend: [["deadend", 1]] } });
+  const dead = pieces.filter((p) => p.kind === streetKind("deadend"));
+  expect(dead.map((p) => Math.round(p.x / 100) * 100)).toEqual([300]);
 });
 
 test("a share of the standing lamps still works, more on an avenue than a street, none in a district left dark", () => {
@@ -633,4 +698,14 @@ test("a tall billboard stands with its origin lifted over the ground, its pillar
     // Its origin is its lift over the ground, so its pillars' feet are on the ground.
     for (const p of stood) expect([name, Math.abs(p.y - GROUND - piece.lift!) < 1e-6, Math.abs(p.y + low - GROUND) < 1e-6]).toEqual([name, true, true]);
   }
+});
+
+test("no part of a street piece stands in the headroom over a bridge's deck, as a signal's arm", () => {
+  // A deck 14 m wide along the avenue at z = 500, 4.5 m over the ground: the signals' arms at its junction reach over it.
+  const y = GROUND + 4.5, deck = { points: [{ x: 60, y, z: 500 }, { x: 964, y, z: 500 }], width: 14 };
+  const across = (b: Box): number => { const a = b.yaw * Math.PI / 180; return Math.abs(Math.sin(a)) * b.size[0] / 2 + Math.abs(Math.cos(a)) * b.size[2] / 2; };
+  const overDeck = (p: StaticPiece): boolean => boxes(p).some((b) => b.y + b.size[1] / 2 > y - .5 && b.y - b.size[1] / 2 < y + 2.5 && Math.abs(b.z - 500) < 7 + across(b) - .05);
+  const open = placeFurniture(fixture(GRID), [], RULES, 2000).pieces, kept = placeFurniture(fixture(GRID), [], RULES, 2000, new Map(), [], [], [], [deck]).pieces;
+  expect(open.filter(overDeck).length).toBeGreaterThan(0);
+  expect(kept.filter(overDeck)).toEqual([]);
 });

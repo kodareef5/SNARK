@@ -4,9 +4,9 @@ import { binKey } from "./raster.ts";
 import type { RuinRecord } from "./ruins.ts";
 import type { StaticPiece } from "./statics.ts";
 import type { RoadEntrance } from "./bridge-earthwork.ts";
-import { carry, knownOf } from "./known.ts";
+import { carry } from "./known.ts";
 import type { Passage } from "./passages.ts";
-import { BESIDE, CLEAR, settleOpenings } from "./ruin-openings.ts";
+import { BESIDE, CLEAR, laidFor, settleOpenings, uprightMetres } from "./ruin-openings.ts";
 
 interface Point { x: number; y: number; z: number; }
 /** A line the clearance opens along: a street's, a passage's through a building, or a way of the record at `owner` to its door. */
@@ -45,7 +45,7 @@ export function clearCirculation(pieces: StaticPiece[], records: RuinRecord[], i
   for (const [k, r] of records.entries()) {
     for (const [n, a] of r.approaches.entries()) {
       const end = { x: a.street.x + (a.door.x - a.street.x) * a.ramp, y: a.door.y, z: a.street.z + (a.door.z - a.street.z) * a.ramp };
-      add(a.street, end, true, false, k, n); add(end, a.door, true, false, k, n); add(a.door, a.core, true);
+      add(a.street, end, true, false, k, n); add(end, a.door, true, false, k, n); add(a.door, a.core, true, false, k, n);
     }
     for (const route of [...r.rooms.filter((r) => r.kind !== "rubble"), ...r.escapes]) for (let i = 1; i < route.points.length; i++) add(route.points[i - 1]!, route.points[i]!, false);
     for (const route of r.routes) {
@@ -77,9 +77,10 @@ export function clearCirculation(pieces: StaticPiece[], records: RuinRecord[], i
   const inWay = new Set<number>();
   /**
    * Whether a way crosses `p`, a piece of the record at `of` (-1, no record's). With `only` 1, a passage; with 2, nothing is
-   * cleared: each other record's way to its door that crosses it is noted in `inWay`.
+   * cleared: each other record's way to its door that crosses it is noted in `inWay`. `laid` says `p` is a slab laid for a
+   * way to one of the record's doors.
    */
-  const blocked = (p: StaticPiece, of = -1, only = 0): boolean => {
+  const blocked = (p: StaticPiece, of = -1, only = 0, laid = false): boolean => {
     const shape = p.kind.split("_")[1] as RuinShape; const [w, h, d] = RUIN_SHAPES[shape];
     const a = p.yaw * Math.PI / 180; const c = Math.cos(a); const s = Math.sin(a);
     // The box widened .46 m a side lies within half its two sides and .92 m of its middle: a line past that misses it.
@@ -88,6 +89,8 @@ export function clearCirculation(pieces: StaticPiece[], records: RuinRecord[], i
     return cells.some(p.x, p.z, far, (k) => {
       const route = segments[k]!;
       if ((only === 1 && !route.passage) || (only === 2 && (route.owner < 0 || route.owner === of))) return false;
+      // A building's ways to its doors leave each other's slabs: one taken for another leaves a hole in its own way.
+      if (laid && route.owner === of && route.way >= 0) return false;
       if ((route.a.x < p.x - far && route.b.x < p.x - far) || (route.a.x > p.x + far && route.b.x > p.x + far) || (route.a.z < p.z - far && route.b.z < p.z - far) || (route.a.z > p.z + far && route.b.z > p.z + far)) return false;
       if (!route.street && route.a.y === route.b.y && shape.startsWith("floor") && Math.abs(p.y + h / 2 - route.a.y) < .12) return false;
       const point = (q: Point): number[] => { const dx = q.x - p.x; const dz = q.z - p.z; return [dx * c - dz * s, q.y - p.y, dx * s + dz * c]; };
@@ -115,9 +118,9 @@ export function clearCirculation(pieces: StaticPiece[], records: RuinRecord[], i
     const side = RUIN_SHAPES[shape][0] / 2; const a = p.yaw * Math.PI / 180; const c = Math.cos(a); const s = Math.sin(a);
     return [-side / 2, side / 2].flatMap((u) => [-side / 2, side / 2].flatMap((v) => cutFloor(carry({ ...p, kind: p.kind.replace(shape, side === 8 ? "floor8" : "floor4"), x: p.x + u * c + v * s, z: p.z - u * s + v * c }, p))));
   };
-  // A way to a door that a neighbour's wall, fin or pier stands in is given up before anything is cleared for it:
-  // cleared, it would cut that building open. What was laid for it goes with it.
-  const standing = (p: StaticPiece, shape: RuinShape, of: number): boolean => /^(wall|fin|pier|zpanel|zshaft)/.test(shape) && p.y - RUIN_SHAPES[shape][1] / 2 <= records[of]!.y + 1.2;
+  // A way to a door that a neighbour's upright stands in (a wall, a pier, a fin, a facade's module) is given up before
+  // anything is cleared for it: cleared, it would cut that building open. What was laid for it goes with it.
+  const standing = (p: StaticPiece, shape: RuinShape, of: number): boolean => uprightMetres(shape) > 0 && p.y - RUIN_SHAPES[shape][1] / 2 <= records[of]!.y + 1.2;
   for (let i = 0, at = 0; i < pieces.length; i++) {
     while (at < records.length && i >= records[at]!.firstPiece + records[at]!.blocks) at++;
     if (at >= records.length) break;
@@ -130,22 +133,16 @@ export function clearCirculation(pieces: StaticPiece[], records: RuinRecord[], i
     for (const key of inWay) { const k = Math.floor(key / WAYS); if (!given.has(k)) given.set(k, new Set()); given.get(k)!.add(key % WAYS); }
     for (const [k, ways] of given) {
       const r = records[k]!;
-      for (const n of ways) {
-        const a = r.approaches[n]!, ex = a.door.x - a.street.x, ez = a.door.z - a.street.z, l2 = ex * ex + ez * ez || 1;
-        // Its ramp and slabs: the record's pieces no tile placed, along its line.
-        for (let i = r.firstPiece; i < r.firstPiece + r.blocks; i++) {
-          const p = pieces[i]!; const shape = p.kind.split("_")[1]!;
-          if (knownOf(p) !== null || !(shape.startsWith("ramp") || shape === "floor4")) continue;
-          const t = ((p.x - a.street.x) * ex + (p.z - a.street.z) * ez) / l2;
-          if (t >= 0 && t <= 1 && Math.hypot(p.x - a.street.x - ex * t, p.z - a.street.z - ez * t) <= 1.2) laid.add(p);
-        }
-      }
+      for (const n of ways) for (const i of laidFor(pieces, r.firstPiece, r.firstPiece + r.blocks, r.approaches[n]!)) laid.add(pieces[i]!);
       r.approaches = r.approaches.filter((_, n) => !ways.has(n));
     }
-    console.log(`ruins: ${inWay.size} ways to a door given up, of ${given.size} buildings: a neighbour's wall, fin or pier stood in each`);
+    console.log(`ruins: ${inWay.size} ways to a door given up, of ${given.size} buildings: a neighbour's upright stood in each`);
     return clearCirculation(pieces, records, infrastructure, assemblies, decks, passages, laid);
   }
-  // Which pieces a passage took, and how many walls, fins and piers another building's way to its door took.
+  // The slabs laid for the records' ways to their doors.
+  const forWay = new Uint8Array(pieces.length);
+  for (const r of records) for (const a of r.approaches) for (const i of laidFor(pieces, r.firstPiece, r.firstPiece + r.blocks, a)) if (pieces[i]!.kind.includes("_floor")) forWay[i] = 1;
+  // Which pieces a passage took, and how many uprights another building's way to its door took.
   const byPassage = new Uint8Array(pieces.length);
   let sliced = 0, at = 0; const slicedOf = new Set<number>();
   for (let i = 0; i < pieces.length; i++) {
@@ -157,7 +154,7 @@ export function clearCirculation(pieces: StaticPiece[], records: RuinRecord[], i
     const stair = shape === "flight" || shape === "step" || shape === "landing";
     if (shape.startsWith("ramp") || (stair && of < 0)) continue;
     if (i < infrastructure && shape.startsWith("floor")) continue;
-    if (!blocked(p, of, stair ? 1 : 0)) continue;
+    if (!blocked(p, of, stair ? 1 : 0, forWay[i] === 1)) continue;
     removed[i] = 1; tally[p.kind] = (tally[p.kind] ?? 0) + 1;
     if (passed) byPassage[i] = 1;
     else if (neighbour >= 0 && of >= 0 && standing(p, shape, of)) { sliced++; slicedOf.add(of); }
@@ -178,9 +175,9 @@ export function clearCirculation(pieces: StaticPiece[], records: RuinRecord[], i
   const o = opened.tally;
   if (o.buildings > 0) {
     whole();
-    console.log(`ruins: ${o.buildings} buildings opened along a street: ${o.piers} piers stood, ${o.portals * 4} m of street carried under storeys; ${o.cut} pieces over an open street and ${o.unheld} left with no wall or pier taken away; ${o.emptied} buildings emptied; ${o.stairs} stairs and ${o.rooms} rooms gone with their floors`);
+    console.log(`ruins: ${o.buildings} buildings opened along a street: ${o.piers} piers stood, ${o.portals * 4} m of street carried under storeys; ${o.cut} pieces over an open street and ${o.unheld} left with no wall or pier taken away; ${o.emptied} buildings emptied; ${o.stairs} stair routes gone and ${o.shortened} cut back a storey or more; ${o.rooms} rooms and ${o.escapes} ways out gone with their floors; ${o.doors} doors and ${o.ways} ways to them gone with their stairs`);
   }
-  if (sliced > 0) console.log(`ruins: ${sliced} walls, fins and piers of ${slicedOf.size} buildings taken by a neighbour's way to its door`);
+  if (sliced > 0) console.log(`ruins: ${sliced} uprights of ${slicedOf.size} buildings taken by a neighbour's way to its door`);
   const kept: StaticPiece[] = []; let recordIndex = 0;
   const append = (i: number): void => { if (!removed[i]) kept.push(pieces[i]!); else if (replacements.has(i)) kept.push(...replacements.get(i)!); };
   for (let i = 0; i < pieces.length;) {
