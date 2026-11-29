@@ -122,7 +122,7 @@ export function passageBand(grid: Grid, passages: readonly Passage[], more = 0):
  * stretch whose band holds a sample of `walked`, where the building's ground storey is walked, stays at its floor, as
  * does a band's floor no stretch runs over.
  */
-export function gradePassages(site: Pick<Site, "ground">, passages: readonly Passage[], levelled: ReadonlyMap<number, number>, walked: ReadonlySet<number> = new Set()): void {
+export function gradePassages(site: Pick<Site, "ground">, passages: readonly Passage[], levelled: ReadonlyMap<number, number>, walked: ReadonlySet<number> = new Set(), fixed: ReadonlySet<number> = new Set()): void {
   const { grid: g, height, surface, water, lakes, heaps } = site.ground;
   const sampleAt = (x: number, z: number): number => {
     const col = Math.round((g.x1 - x) / g.cell), row = Math.round((g.z1 - z) / g.cell);
@@ -185,6 +185,8 @@ export function gradePassages(site: Pick<Site, "ground">, passages: readonly Pas
     // A stretch across which the building's ground storey is walked keeps the floor it is walked on.
     const held = new Set(own.filter(({ i, st }) => st && walked.has(i)).map(({ st }) => st));
     for (const { i, s, st } of own) {
+      // The ground a bridge's road runs onto its deck over is the bridge's, graded to its slabs.
+      if (fixed.has(i)) continue;
       band.add(i);
       if (!st || held.has(st)) continue;
       const base = levelled.get(heaps.owner[i]!)!, grade = st.ha + (st.hb - st.ha) * Math.max(0, Math.min(1, (s - st.sa) / (st.sb - st.sa)));

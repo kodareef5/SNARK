@@ -11,7 +11,8 @@ import { compileContent } from "../../shared/content/registry.ts";
 import { castWorld, HIT_NONE, rayHit } from "../../shared/world/ray.ts";
 import { flatWorld } from "../fixtures/world.ts";
 import { gridAt } from "../../tools/mapworld/base.ts";
-import { bridgeHoles, LEVEL, makeBridges, roadDeckSlab, worldFrame, type DeckPoint } from "../../tools/mapworld/bridges.ts";
+import { bridgeHoles, corridorIndex, LEVEL, makeBridges, roadDeckSlab, worldFrame, type Corridor, type DeckPoint } from "../../tools/mapworld/bridges.ts";
+import { underDeck } from "../../tools/mapworld/ruins.ts";
 import { inRing, Mason } from "../../tools/mapworld/ruin-geometry.ts";
 import type { Site } from "../../tools/mapworld/statics.ts";
 import { cutBridgeWater, type Way } from "../../tools/mapworld/ways.ts";
@@ -803,4 +804,15 @@ test("a swim lane leaves a corridor that opens a building standing in its water"
       expect([c.width, c.high, Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1])]).toEqual([6, 1, s.distance * 2 + 4]);
     }
   } finally { done(); }
+});
+
+test("a box of a walk stands under no deck that runs low over it", () => {
+  const deck = (y: number): Corridor => ({ a: [0, 0], b: [20, 0], width: 6, low: y - .5, high: y + 3.5, deck: true });
+  const box = { x: 10, y: 5.2, z: 1, yaw: 0, size: [1, 1.3, .6] as const };
+  expect(underDeck(box, corridorIndex([deck(5.75)]))).toBe(true);
+  expect(underDeck(box, corridorIndex([deck(7.44)]))).toBe(false);
+  expect(underDeck({ ...box, z: 6 }, corridorIndex([deck(5.75)]))).toBe(false);
+  // A road's way onto its deck is no deck over the walk.
+  const { deck: _, ...onto } = deck(5.75);
+  expect(underDeck(box, corridorIndex([onto]))).toBe(false);
 });

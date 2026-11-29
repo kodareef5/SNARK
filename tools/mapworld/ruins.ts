@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { BREAK_AT, pieceMiddle, RUIN_SHAPES, type RuinFinish, type RuinShape } from "../../content/ruins.ts";
 import type { Grid } from "./base.ts";
 import { hostRoot, polygonFacts, positive, readLabels, resolveLabels, type Facts, type PublicPlace } from "./labels.ts";
-import { bridgeHoles, corridorIndex, deckCut, deckTally, makeBridges } from "./bridges.ts";
+import { bridgeHoles, corridorIndex, deckCut, deckTally, makeBridges, type Corridor } from "./bridges.ts";
 import { gradeRoadEntrances, roadGroundSamples } from "./bridge-earthwork.ts";
 import { settledLine, settleRims } from "./lakes.ts";
 import { gradePassages, onGround, passageBand, readPassages } from "./passages.ts";
@@ -285,7 +285,7 @@ export function makeRuins(site: Site): StaticPiece[] {
   // The streets through buildings, graded between the streets at their walls now that every floor is levelled, but where
   // a building's ground storey is walked across one.
   const crossed = new Set([...bands].map((i) => site.ground.heaps.owner[i]!));
-  gradePassages(site, through, new Map(records.map((r) => [ownerIndex.get(r.id)!, r.y])), groundWalks(grid, records.filter((r) => crossed.has(ownerIndex.get(r.id)!))));
+  gradePassages(site, through, new Map(records.map((r) => [ownerIndex.get(r.id)!, r.y])), groundWalks(grid, records.filter((r) => crossed.has(ownerIndex.get(r.id)!))), roadGround);
   const passages = onGround(through, site.groundAt);
   // readPassages listed these ways to keep clear before any floor was levelled.
   passages.forEach((p, k) => { site.growthRoutes[routesFrom + k]!.points = p.points; });
@@ -415,7 +415,8 @@ export function makeRuins(site: Site): StaticPiece[] {
   const ways = corridorIndex(records.flatMap((r) => r.approaches.map((a) => ({ a: [a.street.x, a.street.z] as const, b: [a.door.x, a.door.z] as const, width: 3, low: a.door.y - .5, high: a.door.y + 2.5 }))));
   // Where the rules ask and the map has the streets' lines, the street's edge is bent sections on their kerb lines
   // (bent-walks.ts) in place of the walk kit.
-  const walks = (v.street.walks?.bent && site.ground.streets ? makeBentWalks : makeWalks)(site, v, (m) => { if (!accept(m)) return false; for (const p of m.pieces) obstacles.add(p); return true; }, (box) => crosses(box, ways), obstacles, roads, roadGround, entrances);
+  // Nor does a box of the walk stand under a deck that runs low over it.
+  const walks = (v.street.walks?.bent && site.ground.streets ? makeBentWalks : makeWalks)(site, v, (m) => { if (!accept(m)) return false; for (const p of m.pieces) obstacles.add(p); return true; }, (box) => crosses(box, ways) || underDeck(box, corridors), obstacles, roads, roadGround, entrances);
   Bun.gc(true);
   const carGround = carGroundOf(site, data.places);
   const streets = makeStreetPieces(site, v, acceptProp, obstacles, roads, roadGround, carGround);
@@ -749,11 +750,15 @@ function makePublicPlaces(site: Site, places: PublicPlace[], accept: (m: Mason) 
   return out;
 }
 
-/** Whether a box, seen from above, meets a corridor of `index` widened by its width. */
-function crosses(box: Box, index: ReturnType<typeof corridorIndex>): boolean {
+/** Whether a deck runs over a box within the box's height and a body's: its corridor meets the box on the plan and in height. */
+export const underDeck = (box: Box, index: ReturnType<typeof corridorIndex>): boolean => crosses(box, index, (c) => c.deck !== undefined && box.y + box.size[1] > c.low && box.y < c.high);
+
+/** Whether a box, seen from above, meets a corridor of `index` widened by its width; of those `only` keeps, if given. */
+function crosses(box: Box, index: ReturnType<typeof corridorIndex>, only?: (c: Corridor) => boolean): boolean {
   const [w, , d] = box.size; const mid = box;
   const a = box.yaw * Math.PI / 180; const co = Math.cos(a); const si = Math.sin(a);
   return index.some({ x: mid.x, z: mid.z, yaw: box.yaw, c: co, s: si, width: w, depth: d, rings: [] }, (c) => {
+    if (only && !only(c)) return false;
     const local = (q: readonly number[]): number[] => [(q[0]! - mid.x) * co - (q[1]! - mid.z) * si, (q[0]! - mid.x) * si + (q[1]! - mid.z) * co];
     const [qa, qb] = [local(c.a), local(c.b)]; const half = [w / 2 + c.width / 2, d / 2 + c.width / 2];
     let enter = 0; let leave = 1;

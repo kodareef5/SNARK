@@ -172,3 +172,15 @@ test("a footprint drawn round a whole other is laid round it, as round a courtya
   expect(middles.length).toBeGreaterThan(300);
   expect(middles.some(([e, n]) => e > 20 && e < 40 && n > 20 && n < 40)).toBe(false);
 });
+
+test("a passage leaves the ground a bridge's road runs onto its deck over as it lay", () => {
+  const site = hillside(), { height, surface } = site.ground;
+  mound(site);
+  for (let x = 80; x <= 160; x += 2) for (const z of [126, 128, 130]) if (surface[at(x, z)] !== S.FLOOR) surface[at(x, z)] = S.STREET;
+  const passage = along(150), road = new Set([at(110, 128), at(112, 128)]);
+  levelFloor(site, frame, 0, 20, passageBand(grid, [passage]));
+  const before = Float32Array.from(height);
+  gradePassages(site, [passage], new Map([[0, 20]]), new Set(), road);
+  for (const i of road) expect(height[i]).toBe(before[i]!);
+  expect(height[at(120, 128)]).not.toBe(before[at(120, 128)]!);
+});
