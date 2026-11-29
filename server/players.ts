@@ -31,11 +31,11 @@ import {
   readInputs,
 } from "../shared/net/protocol.ts";
 import { CH_RELIABLE } from "../shared/net/transport.ts";
-import { BTN_AIR_REMOTE, BTN_SECONDARY, Body, stepBody, stepOut } from "../shared/sim/character.ts";
+import { BTN_AIR_REMOTE, BTN_SECONDARY, Body, stepBody, stepOut, stillJet } from "../shared/sim/character.ts";
 import { stepVehicleBody } from "../shared/sim/vehicle-body.ts";
 import type { VehicleDefinition } from "../shared/sim/vehicle.ts";
 import { cancelCreatureAction, creatureHold, stepCreature } from "../shared/sim/creature-actions.ts";
-import { ACT_NONE, FISTS, actionOut, biteCost, stepAction } from "../shared/sim/weapon.ts";
+import { ACT_NONE, FISTS, actionOut, biteCost, stepAction, suitButtons } from "../shared/sim/weapon.ts";
 import { stepAim } from "../shared/sim/aim.ts";
 import { F_ALIVE, F_PLAYER, F_PROP } from "../shared/sim/entities.ts";
 import { BodyBlocking } from "./blocking.ts";
@@ -248,6 +248,8 @@ export class Players {
         c.chunk = chunkAt(world.dims, ents.x[e]!, ents.z[e]!);
       } else if (e >= 0) {
         ents.loadBody(e, b);
+        // Input cut by the server (gone quiet, closed, flown from afar) lets a wound punch down: a cut is not a release.
+        if (b.jetCharge !== 0 && (remote || c.closed || T - c.inputAt > this.holdTicks(c))) b.jetCharge = 0;
         const vehicle = world.reg.vehicle[b.kind];
         const combat = world.reg.combat[b.kind];
         const parent = ents.seat[e]! - 1;
@@ -277,7 +279,7 @@ export class Players {
           this.feet.meet(e, this.footBefore, b, world.reg.tamedMove[b.kind]!);
         } else {
           b.yaw = c.heldYaw;
-          b.jetThrust = b.jetKeys = b.jetJumpTap = b.jetSprintTap = 0;
+          stillJet(b);
           stepOut.landSpeed = 0;
         }
         world.fields = null;
@@ -287,7 +289,9 @@ export class Players {
           const stowed = remote || b.glide !== 0 || (passenger && (ents.seatSlot[e] === IMPALE_SLOT || world.reg.vehicle[ents.kind[parent]!]?.seats[ents.seatSlot[e]! - 1]?.weapons === false));
           if (stowed) { b.act = ACT_NONE; b.actTicks = 0; }
           // Hits are resolved later, once every body has moved.
-          stepAction(b, stowed ? 0 : c.heldButtons, stowed ? 0 : c.pressed, stowed ? FISTS : world.reg.weapon[b.held] ?? FISTS);
+          if (stepOut.punch >= 0) { c.punch = stepOut.punch; c.punchAt = T; }
+          const acts = stowed ? 0 : suitButtons(b, c.heldButtons);
+          stepAction(b, acts, c.pressed & acts, stowed ? FISTS : world.reg.weapon[b.held] ?? FISTS);
           c.did = (actionOut.strike ? DID_STRIKE : 0) | (actionOut.fire ? DID_FIRE : 0) | (actionOut.reloaded ? DID_RELOAD : 0);
           c.drawn = actionOut.draw;
           stepAim(b, stowed ? FISTS : world.reg.weapon[b.held] ?? FISTS, T);

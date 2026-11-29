@@ -9,6 +9,7 @@ import type { Rules } from "./rules.ts";
 import { rowOf } from "./catalog.ts";
 import type { StatName } from "../../shared/sim/genome.ts";
 import { difficulty } from "../../shared/content/wild.ts";
+import { SUIT_ROWS } from "../../shared/sim/suit-params.ts";
 
 /** The setting that gives each of the ground's surfaces its grip, by the surface's id (shared/world/vehicle-surface.ts). */
 export const SURFACE_GRIPS: Readonly<Record<string, string>> = { asphalt: "SurfaceGripAsphalt", paving: "SurfaceGripPaving", ground: "SurfaceGripGround", gravel: "SurfaceGripGravel", sand: "SurfaceGripSand", mud: "SurfaceGripMud" };
@@ -140,6 +141,9 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
     missiles: { count: jetSet("JetMissiles"), damage: jetSet("JetMissileDamage"), blast: jetSet("JetMissileBlast"), lock: jetSet("JetMissileLockSeconds"), range: jetSet("JetMissileRange"), speed: jetSet("JetMissileSpeed"), reload: jetSet("JetMissileReloadSeconds") },
   };
   const jetTuned = JSON.stringify(jet) !== JSON.stringify({ cannon: {}, missiles: {} });
+  // The suit's numbers that differ from their defaults, so a server at the defaults sends none.
+  const suit: Record<string, number> = {};
+  for (const r of SUIT_ROWS) if (rules.num(r.name) !== r.def) suit[r.key] = rules.num(r.name);
   // Only the surfaces whose grip is set, so a server at the defaults keeps the tuning that changes nothing.
   const surfaces: Record<string, number> = {};
   for (const [surface, name] of Object.entries(SURFACE_GRIPS)) if (rules.num(name) !== rowOf(name)!.def) surfaces[surface] = rules.num(name);
@@ -171,6 +175,7 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
     // Sent only when set, so a server at the defaults keeps the tuning that changes nothing.
     ...(thrusterBoost !== rowOf("ThrusterBoostCooldown")!.def || thrusterFlip !== rowOf("ThrusterFlipCooldown")!.def ? { thrusters: { boost: thrusterBoost, flip: thrusterFlip } } : {}),
     ...(jetTuned ? { vehicles: { "core:jet": JSON.parse(JSON.stringify(jet)) as VehicleTuning } } : {}),
+    ...(Object.keys(suit).length > 0 ? { suit } : {}),
   };
   return { tuning, passed };
 }

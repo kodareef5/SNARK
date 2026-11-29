@@ -198,8 +198,9 @@ export class EntityStore {
   jetThrust: Uint8Array;
   jetKeys: Uint8Array;
   jetJumpTap: Uint8Array;
-  jetSprintTap: Uint8Array;
   jetRecovery: Uint8Array;
+  jetArmed: Uint8Array;
+  jetCharge: Uint8Array;
   regenWait: Uint16Array;
   rollWait: Uint16Array;
   /** The glider (Body.glideGear, glide, glideKeys): the grade carried, set by the server from the inventory, and what the step keeps. */
@@ -355,8 +356,9 @@ export class EntityStore {
     this.jetThrust = new Uint8Array(cap);
     this.jetKeys = new Uint8Array(cap);
     this.jetJumpTap = new Uint8Array(cap);
-    this.jetSprintTap = new Uint8Array(cap);
     this.jetRecovery = new Uint8Array(cap);
+    this.jetArmed = new Uint8Array(cap);
+    this.jetCharge = new Uint8Array(cap);
     this.regenWait = new Uint16Array(cap);
     this.rollWait = new Uint16Array(cap);
     this.glideGear = new Uint8Array(cap);
@@ -454,7 +456,7 @@ export class EntityStore {
     this.bloom[i] = 0;
     this.kick[i] = 0;
     this.jetGear[i] = this.jetSpent[i] = this.jetThrust[i] = 0;
-    this.jetKeys[i] = this.jetJumpTap[i] = this.jetSprintTap[i] = this.jetRecovery[i] = 0;
+    this.jetKeys[i] = this.jetJumpTap[i] = this.jetRecovery[i] = this.jetArmed[i] = this.jetCharge[i] = 0;
     this.regenWait[i] = 0;
     this.rollWait[i] = 0;
     this.glideGear[i] = this.glide[i] = this.glideKeys[i] = 0;
@@ -533,8 +535,9 @@ export class EntityStore {
     this.jetThrust = wider(this.jetThrust, cap);
     this.jetKeys = wider(this.jetKeys, cap);
     this.jetJumpTap = wider(this.jetJumpTap, cap);
-    this.jetSprintTap = wider(this.jetSprintTap, cap);
     this.jetRecovery = wider(this.jetRecovery, cap);
+    this.jetArmed = wider(this.jetArmed, cap);
+    this.jetCharge = wider(this.jetCharge, cap);
     this.regenWait = wider(this.regenWait, cap);
     this.rollWait = wider(this.rollWait, cap);
     this.glideGear = wider(this.glideGear, cap);
@@ -863,8 +866,9 @@ export class EntityStore {
     b.jetThrust = this.jetThrust[i]!;
     b.jetKeys = this.jetKeys[i]!;
     b.jetJumpTap = this.jetJumpTap[i]!;
-    b.jetSprintTap = this.jetSprintTap[i]!;
     b.jetRecovery = this.jetRecovery[i]!;
+    b.jetArmed = this.jetArmed[i]!;
+    b.jetCharge = this.jetCharge[i]!;
     b.regenWait = this.regenWait[i]!;
     b.rollWait = this.rollWait[i]!;
     b.glideGear = this.glideGear[i]!;
@@ -905,8 +909,9 @@ export class EntityStore {
     this.jetThrust[i] = b.jetThrust;
     this.jetKeys[i] = b.jetKeys;
     this.jetJumpTap[i] = b.jetJumpTap;
-    this.jetSprintTap[i] = b.jetSprintTap;
     this.jetRecovery[i] = b.jetRecovery;
+    this.jetArmed[i] = b.jetArmed;
+    this.jetCharge[i] = b.jetCharge;
     this.regenWait[i] = b.regenWait;
     this.rollWait[i] = b.rollWait;
     this.glide[i] = b.glide;

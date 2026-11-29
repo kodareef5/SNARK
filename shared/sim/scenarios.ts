@@ -17,7 +17,7 @@ import { deriveRegistry, type Tuning } from "../content/tuning.ts";
 import { TICK_DT } from "../coords.ts";
 import { detCos, detSin } from "../math/scalar.ts";
 import { Rng } from "../rng.ts";
-import { BTN_BRAKE, BTN_CROUCH, BTN_JUMP, BTN_PRONE, BTN_ROLL, BTN_SPRINT, Body, JET_CUIRASS, MF_NO_JUMP, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_GHOST, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stepBody } from "./character.ts";
+import { BTN_BRAKE, BTN_CROUCH, BTN_JUMP, BTN_MELEE, BTN_PRONE, BTN_ROLL, BTN_SPRINT, Body, JET_CUIRASS, JET_FULL_SUIT, JET_GLOVES, MF_NO_JUMP, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_GHOST, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stepBody } from "./character.ts";
 import { Heightfield, TERRAIN_CELL } from "../world/heightfield.ts";
 import { Fall, SETTLE_TICKS, layCorpse } from "../anim/corpse.ts";
 import { buildProvingHeightfield, populateProving, PROVING_DIMS } from "../world/proving.ts";
@@ -140,6 +140,19 @@ export function simHash(reg: Registry, ticks = 3000, ground: { hf: Heightfield; 
   });
   const wind = new Rng(20261121);
   const glided = gliders.map(() => [0, 127, 0, 0, 0]);
+  // Survivors in the flight suit (planning/workstreams/suit-flight.md), let go over the plaza and the slopes on their own
+  // stream of inputs: climbing, hovering, boosting along a look that pitches and turns, coasting when let go, and winding
+  // and loosing punches. One has no greaves, so its Shift never boosts. Each is lifted again a second after it lands.
+  const suits = [[244, 250, 40], [270, 240, 80], [215, 282, 30]].map(([x, z, up], i) => {
+    const b = new Body();
+    b.x = x!;
+    b.z = z!;
+    b.y = hf.heightAt(b.x, b.z) + up!;
+    b.jetGear = i === 2 ? JET_CUIRASS | JET_GLOVES : JET_FULL_SUIT;
+    return b;
+  });
+  const thrust = new Rng(20261129);
+  const suited = suits.map(() => [0, 0, 0, 0, BTN_JUMP, 0]);
   const f = new Float32Array(6);
   const bytes = new Uint8Array(f.buffer);
   let h1 = 0x811c9dc5;
@@ -209,6 +222,29 @@ export function simHash(reg: Registry, ticks = 3000, ground: { hf: Heightfield; 
       stepBody(world, b, inp[0]!, inp[1]!, inp[2]!, 0, inp[3]!, p, TICK_DT);
       mix(b);
       h1 = Math.imul(h1 ^ (b.glide | (b.glideKeys << 1) | (b.regenWait << 3) | (b.jetThrust << 13)), 0x01000193);
+      h2 = Math.imul(h2 + b.jetSpent, 0x85ebca6b) ^ (h2 >>> 13);
+    }
+    for (let i = 0; i < suits.length; i++) {
+      const b = suits[i]!;
+      const inp = suited[i]!;
+      if (thrust.int(9) === 0) {
+        inp[0] = thrust.int(3) === 0 ? thrust.int(255) - 127 : 0;
+        inp[1] = thrust.int(2) === 0 ? thrust.int(255) - 127 : 0;
+        inp[2] = thrust.int(65536);
+        inp[3] = thrust.int(24577) - 12288;
+        inp[4] = (thrust.int(3) === 0 ? BTN_JUMP : 0) | (thrust.int(2) === 0 ? BTN_SPRINT : 0) | (thrust.int(6) === 0 ? BTN_MELEE : 0);
+      }
+      if (b.grounded || b.mode === MODE_SWIM) {
+        if (++inp[5]! > 30) {
+          inp[5] = 0;
+          b.mode = MODE_WALK;
+          b.y = Math.fround(b.y + 50);
+          b.grounded = false;
+        }
+      }
+      stepBody(world, b, inp[0]!, inp[1]!, inp[2]!, inp[3]!, inp[4]!, p, TICK_DT);
+      mix(b);
+      h1 = Math.imul(h1 ^ (b.jetThrust | (b.jetArmed << 3) | (b.jetCharge << 4) | (b.jetRecovery << 10)), 0x01000193);
       h2 = Math.imul(h2 + b.jetSpent, 0x85ebca6b) ^ (h2 >>> 13);
     }
   }

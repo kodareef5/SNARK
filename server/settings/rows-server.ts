@@ -8,6 +8,7 @@ import { ASPHALT, GRAVEL, MUD, OFFROAD, PAVING, SAND } from "../../shared/world/
 import { Sheet, live, none, plan, type Row } from "./row.ts";
 import { JET_ARMS, JET_SPECIES, JET_VEHICLE } from "../../content/vehicles/jet.ts";
 import { ELEMENT_HOURS } from "../../content/items/tek-power.ts";
+import { SUIT_ROWS } from "../../shared/sim/suit-params.ts";
 
 export const SERVER_ROWS: Row[] = [];
 
@@ -391,6 +392,11 @@ new Sheet(SERVER_ROWS, "snark", "Vehicles")
   .f("SurfaceGripSand", SAND.grip, "Grip a wheel finds on sand: beaches and dunes.", grip)
   .f("SurfaceGripMud", MUD.grip, "Grip a wheel finds on mud: marsh, pools, fords, and road pieces of mud.", grip)
   .f("FoundBoatReturnDays", 3, "Days of the game's clock after a berth where the map moors a vessel has lost it, sunk or sailed off, before another of its kind is moored there, owned by nobody, its condition and fuel rolled again. One comes as a car does, and only while the berth still has water enough under its keel. 0 brings none back.", live({ live: true, max: 365, note: "Ours. ARK's rafts and boats are only built. Its own setting, so the yachts can be made rarer than the cars." }));
+
+// The flight suit's numbers, each from its table (shared/sim/suit-params.ts), where the defaults are changed. A change
+// reaches every wearer in the air and every page's prediction at once (shared/content/tuning.ts, suit).
+const suitSheet = new Sheet(SERVER_ROWS, "snark", "Flight suit");
+for (const r of SUIT_ROWS) suitSheet.f(r.name, r.def, r.doc, live({ live: true, public: true, min: r.min, max: r.max, note: "Ours. ARK gives no figure for its Tek suit's flight." }));
 
 // The jet's numbers, each the content's where left alone (content/vehicles/jet.ts). A change is made at once, to the jet
 // in the air and to every client's prediction of it (shared/content/tuning.ts, vehicles).

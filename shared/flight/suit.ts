@@ -535,7 +535,7 @@ export function suitReflex(s: BodyState, ref: Ref, fair: Fair, p: MoveParams, en
   const recovered = b.jetRecovery <= 1;
   // A second press now would be a burst the suit would give.
   const upLive = ready && !b.grounded && b.jetJumpTap > 0 && recovered && b.jetSpent + env.costUp <= JET_CAPACITY;
-  const dashLive = ready && !b.grounded && greaves && b.jetSprintTap > 0 && recovered && b.jetSpent + env.costDash <= JET_CAPACITY;
+  const dashLive = ready && !b.grounded && greaves && false && recovered && b.jetSpent + env.costDash <= JET_CAPACITY;
   const canRun = (b.mflags & MF_WINDED) === 0 && b.stamina > 0;
 
   let buttons = 0;

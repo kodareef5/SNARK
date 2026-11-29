@@ -159,7 +159,7 @@ import type { MotionSource } from "./render/motion.ts";
 import { TOKEN_BYTES } from "../../shared/voice/packet.ts";
 import { CH_RELIABLE, CH_UNRELIABLE, type Connection } from "../../shared/net/transport.ts";
 import { EntityView, MAX_VIEW, POS_UNITS, VIEW_RING, ViewRing, dequantX, dequantY, readViewDelta, type MakePerson } from "../../shared/net/view.ts";
-import { BTN_AIR_REMOTE, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, stanceEye, stepBody, stepOut, type MoveParams } from "../../shared/sim/character.ts";
+import { BTN_AIR_REMOTE, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, stanceEye, stepBody, stepOut, stillJet, type MoveParams } from "../../shared/sim/character.ts";
 import { REACT_RULES } from "../../shared/sim/react.ts";
 import { B_CHEST, ZONE_NONE } from "../../shared/anim/human.ts";
 import { quatNlerp } from "../../shared/math/quat.ts";
@@ -170,7 +170,7 @@ import { jetSpoolOfRpm, unpackJetNozzle } from "../../shared/sim/jet-gauge.ts";
 import { PredictionTrace } from "./diagnostics.ts";
 import { stepVehicleBody, unpackVehiclePitch, unpackVehicleRoll, unpackVehicleSteering, unpackVehicleWheel, unpackVehicleGroundPitch, unpackVehicleGroundRoll, unpackVehicleRideOffset, vehicleRideGrounded, unpackVehicleGear, unpackVehicleRpm, vehicleShifting, unpackVehicleLightMode, unpackVehicleMissingPanels } from "../../shared/sim/vehicle-body.ts";
 import { stepCreature } from "../../shared/sim/creature-actions.ts";
-import { ACT_NONE, FISTS, actionOut, biteCost, stepAction } from "../../shared/sim/weapon.ts";
+import { ACT_NONE, FISTS, actionOut, biteCost, stepAction, suitButtons } from "../../shared/sim/weapon.ts";
 import { aimSeed, aimShot, scopeFitted, shotAim, stepAim, zeroUnits } from "../../shared/sim/aim.ts";
 import { F_PROP, GEAR_COUNT, WORN_LENGTH } from "../../shared/sim/entities.ts";
 import { FootContacts, FootVehicles } from "../../shared/sim/foot-contact.ts";
@@ -1576,7 +1576,7 @@ export class ClientSession {
       this.meetVehicles(t, p);
     } else {
       this.own.yaw = inp.yaw[i]!;
-      this.own.jetThrust = this.own.jetKeys = this.own.jetJumpTap = this.own.jetSprintTap = 0;
+      stillJet(this.own);
     }
     this.world!.fields = null;
     if (this.driving >= 0) {
@@ -1597,7 +1597,8 @@ export class ClientSession {
     const armed = this.weaponsAllowed && this.own.glide === 0;
     if (!armed) { this.own.act = ACT_NONE; this.own.actTicks = 0; }
     const w = armed ? this.registry.weapon[this.own.held] ?? FISTS : FISTS;
-    stepAction(this.own, armed ? buttons : 0, armed ? buttons & ~before : 0, w);
+    const acts = armed ? suitButtons(this.own, buttons) : 0;
+    stepAction(this.own, acts, acts & ~before, w);
     stepAim(this.own, w, t);
     // A replay after a correction steps old ticks again, so a shot is noted only on a tick's first step.
     if (actionOut.fire && t > this.firedTick) {
@@ -1692,7 +1693,8 @@ export class ClientSession {
     }
     // The own body is not in its view: its team is the survivor's, which the server meets bodies by too.
     const own = this.driving >= 0 ? this.driving : handleIndex(this.ownHandle), team = this.tribe.team;
-    const x = this.own.x, z = this.own.z, far = this.blockReach + p.radius + 1;
+    // As the server gathers them (server/blocking.ts inView), with the own body's travel this tick.
+    const x = this.own.x, z = this.own.z, far = this.blockReach + p.radius + 1 + Math.hypot(this.own.vx, this.own.vy, this.own.vz) * TICK_DT + 0.05;
     for (let j = 0; j < v.count; j++) {
       const id = v.id[j]!, kind = v.kind[j]!;
       if (id === own || !(reg.footRadius[kind]! > 0) || reg.vehicle[kind] || (v.flags[j]! & (F_PROP >>> 1)) !== 0) continue;

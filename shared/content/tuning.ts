@@ -2,6 +2,7 @@
 // which then compile as usual (D90). The server sends its tuning in the welcome and the client derives the same registry.
 
 import type { CraftFacet, Def, EngramDef, ItemDef, LevelsDef, NodeDef, SpeciesDef, StructureDef } from "./defs.ts";
+import { SUIT_ROWS, suitTuning, type SuitTuning } from "../sim/suit-params.ts";
 import { MAX_BURN_SECONDS, MAX_LEVELS, MAX_NODE_HITS, MAX_SPOIL_HOURS, STAMINA_DEFAULT, compileContent, type Registry } from "./registry.ts";
 import { cooldownTicks } from "../sim/vehicle-thrusters.ts";
 import { JET_SPEED_CAP, type JetSpec, type VehicleDefinition, type VehicleWeapons } from "../sim/vehicle.ts";
@@ -50,6 +51,8 @@ export interface Tuning {
    * (shared/world/vehicle-surface.ts) and every road piece of that surface.
    */
   readonly surfaces?: Readonly<Record<string, number>>;
+  /** The flight suit's numbers that differ from the defaults (shared/sim/suit-params.ts), for every survivor. */
+  readonly suit?: Readonly<Partial<Record<keyof SuitTuning, number>>>;
   /** A vehicle's health, flight and fitted weapons, by its content id, where the server's settings change them (the jet). */
   readonly vehicles?: Readonly<Record<string, VehicleTuning>>;
 }
@@ -189,6 +192,15 @@ function levelTable(v: unknown): number[] | null {
   return v as number[];
 }
 
+/** A survivor wears the suit: it takes the tuning's numbers, each held to its range. Any other species is returned as it was. */
+function tunedSuit(d: SpeciesDef, t: Tuning["suit"]): SpeciesDef {
+  if (d.class !== "survivor" || t === null || typeof t !== "object") return d;
+  const given = suitTuning(t);
+  const changed: Partial<Record<keyof SuitTuning, number>> = {};
+  for (const r of SUIT_ROWS) if (given[r.key] !== r.def) changed[r.key] = given[r.key];
+  return Object.keys(changed).length === 0 ? d : { ...d, suit: changed };
+}
+
 /** A thruster car's two cooldowns from the tuning's seconds; any other species, or a tuning without them, is returned as it was. */
 function tunedThrusters(d: SpeciesDef, t: Tuning["thrusters"]): SpeciesDef {
   const vehicle = d.vehicle, spec = vehicle && "spec" in vehicle ? vehicle.spec : undefined;
@@ -304,7 +316,7 @@ export function applyTuning(defs: readonly Def[], t: Tuning): Def[] {
       return out;
     }
     if (d.type === "species") {
-      const sp = tunedThrusters(tunedVehicles.get(d.id) ?? d, t.thrusters);
+      const sp = tunedSuit(tunedThrusters(tunedVehicles.get(d.id) ?? d, t.thrusters), t.suit);
       const own = Object.hasOwn(staminaOf, sp.id) ? staminaOf[sp.id] : undefined;
       const m = isNumber(own) && own >= 0 ? own : stamina;
       const g = record<unknown>(Object.hasOwn(gainsOf, sp.id) ? gainsOf[sp.id] : gains);

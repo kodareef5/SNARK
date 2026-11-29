@@ -10,7 +10,7 @@ import { B_FINGERS_R, B_FINGERTIPS_L, B_FINGERTIPS_R, B_PROP_L, B_PROP_R, B_FOOT
 import { Solved } from "./skeleton.ts";
 
 import { TICK_RATE } from "../coords.ts";
-import { bootThrust, GLIDE_DIVING, GLIDE_FLARED, GLIDE_TRIM, JET_DASH, JET_FIST, JET_UP, JET_HOVER, JET_LIFT, MODE_FLYER, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../sim/character.ts";
+import { bootThrust, GLIDE_DIVING, GLIDE_FLARED, GLIDE_TRIM, JET_BOOST, JET_FIST, JET_UP, JET_HOVER, JET_LIFT, MODE_FLYER, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../sim/character.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING, EQUIP_TICKS, HOLD_BOW, HOLD_CARRY, HOLD_HANDS, HOLD_PICK, HOLD_PISTOL, HOLD_RIFLE, HOLD_THROW, HOLD_TOOL, POSE_LAUNCHER, POSE_PLAIN, POSE_SIGHTED, SWING_TICKS } from "../sim/weapon.ts";
 import { toward } from "./ik.ts";
 import { cradle } from "./hold.ts";
@@ -841,7 +841,7 @@ export function humanPose(anim: HumanAnim, st: AnimState, tick: number, out: Pos
     const legLag = clamp((joints?.[2] ?? forward)-forward,-0.32,0.32);
     const sideLag = clamp((joints?.[3] ?? left)-left,-0.32,0.32);
     const drift = detSin(t*0.12), sway = detSin(t*0.077+1.2);
-    const up = st.jetMode === JET_UP, fist = st.jetMode === JET_FIST, dash = st.jetMode === JET_DASH;
+    const up = st.jetMode === JET_UP, fist = st.jetMode === JET_FIST, dash = st.jetMode === JET_BOOST;
     const bank = -(left*(dash ? 0.78 : 0.49) + 0.55*rollLag + 0.025*sway);
     bodyPitch = -(forward*(dash || fist ? 0.96 : st.jetMode === JET_HOVER ? 0.73 : 0.51) + 0.45*pitchLag + 0.035*drift);
     turnRoot(out, 0, 0, 1, bank, 1.14);

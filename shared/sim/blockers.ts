@@ -227,11 +227,11 @@ export function pushOut(bl: Blockers, kind: number, x: number, y: number, z: num
       dx /= l;
       dz /= l;
     }
-    let most = hard;
+    // The walker's own step never takes it deeper: a substep at a boost's speed goes further than a standing body's push.
+    const deeper = d - depth(bl, k, reg, kind, fromX, y, fromZ, turn, h);
+    let most = deeper > hard ? deeper : hard;
     if (bl.soft[k] !== 0) {
-      // A body that moves pushes softly, or a creature not at all, but the walker's own step never takes it deeper: it is
-      // stopped as by one standing.
-      const deeper = d - depth(bl, k, reg, kind, fromX, y, fromZ, turn, h);
+      // A body that moves pushes softly, or a creature not at all: it is stopped as by one standing.
       const push = bl.soft[k] === SOFT_PUSH ? soft : 0;
       most = deeper > push ? deeper : push;
     }

@@ -5,6 +5,7 @@ import { ZONE_COUNT, ZONE_TAIL } from "../../anim/human.ts";
 import { TICK_RATE } from "../../coords.ts";
 import { BIRTH_SCALE } from "../../sim/breeding.ts";
 import { FLIGHT_TICKS_MAX, STAMINA_UNITS, type MoveParams } from "../../sim/character.ts";
+import { SUIT_STEP_DEFAULT, suitStep, suitTuning, type SuitTuning } from "../../sim/suit-params.ts";
 import { DAMAGE_TYPES } from "../../sim/damage.ts";
 import { COLOR_REGIONS, STAT_NAMES, type ColorSet, type StatCurve, type StatName } from "../../sim/genome.ts";
 import type { TameParams } from "../../sim/taming.ts";
@@ -69,6 +70,8 @@ export interface SpeciesDef extends Named {
   readonly swimEyeHeight?: number;
   /** Stamina points: per second of sprinting, per second of rest, per jump, and per second of walking. Defaults to 5, 8, 6 and none. */
   readonly stamina?: { readonly sprint: number; readonly regen: number; readonly jump: number; readonly walk?: number };
+  /** The flight suit's numbers for a body of this species, as the server's settings tune them (shared/sim/suit-params.ts). */
+  readonly suit?: Readonly<Partial<SuitTuning>>;
   /** Food capacity and loss per in-game hour. Omitted for species that do not eat. */
   readonly food?: { readonly max: number; readonly perHour: number };
   /** Water lost per in-game hour. Omitted for species that do not drink. */
@@ -343,6 +346,7 @@ const FIELDS = {
   swimDepth: f("number", "the origin's depth below water while floating, independent of tall plates or horns"),
   swimEyeHeight: f("number", "the breathing point's height in the conscious swimming pose"),
   stamina: f("facet"),
+  suit: f("facet", "ours: the flight suit's numbers, from the server's settings"),
   food: f("facet"),
   waterPerHour: f("number"),
   slots: f("number"),
@@ -505,6 +509,7 @@ function moveParams(d: SpeciesDef): MoveParams {
     ...(d.footprint?.head ? { headAhead: d.footprint.head.ahead, headUp: d.footprint.head.up, headRadius: d.footprint.head.radius } : {}),
     ...footEnds(d),
     ...flight(d.fly),
+    suit: d.suit ? suitStep(suitTuning(d.suit)) : SUIT_STEP_DEFAULT,
   };
 }
 
@@ -616,7 +621,7 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
   fields: FIELDS,
   rows: [
     row("species", "species", FIELDS, { abstract: true, ark: "a character", shelf: "species", doc: "A kind of body that lives." }),
-    row("species/survivor", "species", FIELDS, { parent: "species", ark: "the player's character", shelf: "survivors", must: [...BODY, "skeleton", "stats", "equips"], may: ["crouch", "prone", "swimSpeed", "stamina", "food", "waterPerHour", "slots", "fists", "fistsTorpor", "drops", "takes", "zones", "killXp", "torporDrain"], slots: HUMAN_SLOTS, doc: "The body a player has." }),
+    row("species/survivor", "species", FIELDS, { parent: "species", ark: "the player's character", shelf: "survivors", must: [...BODY, "skeleton", "stats", "equips"], may: ["crouch", "prone", "swimSpeed", "stamina", "suit", "food", "waterPerHour", "slots", "fists", "fistsTorpor", "drops", "takes", "zones", "killXp", "torporDrain"], slots: HUMAN_SLOTS, doc: "The body a player has." }),
     row("species/creature", "species", FIELDS, {
       parent: "species",
       ark: "a creature's character, its status component and its entry",
