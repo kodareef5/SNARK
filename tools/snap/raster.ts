@@ -932,9 +932,14 @@ export class Rasterizer {
   }
 
   render(packet: FramePacket): void {
+    this.take(packet);
+    this.drawFrame(packet);
+  }
+
+  /** Draws a packet whose uploads the rasterizer already holds. */
+  drawFrame(packet: FramePacket): void {
     this.packet = packet;
     trueSun(packet.frame, this.sun);
-    this.take(packet);
     const materials = (this.manifest ?? this.pack.header)?.materials ?? [];
     const finishes = SURFACE_NAMES.map((name) => materials.find((m) => m.id === surfaceMaterial(name)));
     const maps = finishes.map((m) => (m ? [m.base, m.normal, m.mro].map((t) => this.textures.get(t)) : []));

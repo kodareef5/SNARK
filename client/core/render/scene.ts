@@ -1474,7 +1474,7 @@ export class Scene {
     }
     this.shots?.poseOnGuns(ch, p, cam);
     // Every body is posed: a soul ball meets the palm drawn this frame, and its still copies are drawn digitizing.
-    this.souled?.pose(ch, p, cam, remote, this.world, this.soulsOn ? this.details : null, this.now);
+    this.souled?.pose(ch, p, cam, remote, this.world, this.soulsOn ? this.details : null, this.now, own?.firstPerson ? own.id : -1);
     if (remote && unseen > 0) this.poseUnseen(remote, unseen);
     if (remote) ch.unseenCorpses(p, cam);
     const from = p.drawCount;

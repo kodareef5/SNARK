@@ -3,6 +3,7 @@
 // for a keep and a loose; a refused click blinks and comes back; changing what is in hand ends the show; four at most.
 
 import { expect, test } from "bun:test";
+import { DRAW_NEAR } from "../../client/core/render/packet.ts";
 import { App } from "../../client/core/app.ts";
 import type { CombatEvent } from "../../client/core/session.ts";
 import type { NamePrompt } from "../../client/core/ui/tame.ts";
@@ -33,6 +34,7 @@ interface Seen {
   gap: number;
   cards: number;
   balls: number;
+  nearBall: boolean;
   /** Whether the tame's body is left out, and how far it is digitized as the frame draws it (-1 where it is not). */
   hidden: boolean;
   amount: number;
@@ -104,12 +106,16 @@ function pen(latencyMs = 20) {
         const s = app.souls!.showOf(id), p = packets.get(app);
         if (!s) continue;
         let balls = 0, latches = 0;
-        for (let d = 0; p && d < p.drawCount; d++) if (ballMeshes.has(p.drawMesh[d]!)) balls++;
+        let nearBall = false;
+        for (let d = 0; p && d < p.drawCount; d++) if (ballMeshes.has(p.drawMesh[d]!)) {
+          balls++;
+          if (p.drawFlags[d]! & DRAW_NEAR) nearBall = true;
+        }
         for (let d = 0; p && d < p.drawCount; d++) if (p.drawMesh[d] === latchMesh) latches++;
         const scene = app.scene!, digits = scene.characters.digits;
         let amount = -1;
         for (let k = 0; digits && k < digits.count; k++) if (digits.ids[k] === (s.keep ? 0 : s.tame)) amount = digits.amount[k]!;
-        seen.get(app)!.push({ hidden: s.tame >= 0 && app.souls!.hidden.has(s.tame, scene.now), amount, tick: s.tick, shown: s.shown, told: s.told, toldAt: s.toldAt, pop: s.pop, shut: s.shut, refused: s.refused, ghost: s.ghost, gap: Math.hypot(s.at[0]! - s.palm[0]!, s.at[1]! - s.palm[1]!, s.at[2]! - s.palm[2]!), cards: app.scene!.soulStream!.count, balls, latch: latches > 0 ? Math.abs(s.latch) : -1 });
+        seen.get(app)!.push({ hidden: s.tame >= 0 && app.souls!.hidden.has(s.tame, scene.now), amount, tick: s.tick, shown: s.shown, told: s.told, toldAt: s.toldAt, pop: s.pop, shut: s.shut, refused: s.refused, ghost: s.ghost, gap: Math.hypot(s.at[0]! - s.palm[0]!, s.at[1]! - s.palm[1]!, s.at[2]! - s.palm[2]!), cards: app.scene!.soulStream!.count, balls, nearBall, latch: latches > 0 ? Math.abs(s.latch) : -1 });
       }
     });
     run(300);
@@ -126,7 +132,8 @@ function pen(latencyMs = 20) {
 }
 
 /** The whole show as one client saw it: flight, pop, stream, shut, return, and the ball in the palm at the catch. */
-function wholeShow(seen: Seen[], keep: boolean, who: string): void {
+function wholeShow(seen: Seen[], keep: boolean, own: boolean): void {
+  const who = own ? "thrower" : "watcher";
   expect([who, seen.length > 30]).toEqual([who, true]);
   const last = seen.at(-1)!;
   expect([who, last.told, last.refused, last.shut]).toEqual([who, true, false, true]);
@@ -157,6 +164,8 @@ function wholeShow(seen: Seen[], keep: boolean, who: string): void {
   const caught = back.filter((s) => s.tick > BALL_CATCH - 0.6);
   expect(caught.length).toBeGreaterThan(0);
   expect(caught.every((s) => s.gap < 0.05 * back[0]!.gap)).toBe(true);
+  expect(caught.every(s => s.nearBall === own)).toBe(true);
+  expect(seen.filter(s => s.shown && s.gap > 0.5).every(s => !s.nearBall)).toBe(true);
   expect(seen.filter((s) => s.tick >= BALL_CATCH).every((s) => !s.shown)).toBe(true);
   // The latch ring flies with the ball, a quarter turn open while it streams; a keep turns it shut, a loose leaves it.
   expect(flying.every((s) => s.latch >= 0 && s.latch < 0.05)).toBe(true);
@@ -175,8 +184,8 @@ test("a keep and a loose run their whole show for the thrower and an onlooker", 
   run(300);
   const kept = click();
   expect(rec.stored).not.toBe(0);
-  wholeShow(kept.get(ada)!, true, "ada keeps");
-  wholeShow(kept.get(bob)!, true, "bob sees a keep");
+  wholeShow(kept.get(ada)!, true, true);
+  wholeShow(kept.get(bob)!, true, false);
   // The thrower is told after she lets go, as her own act leads the server; the onlooker before he sees her let go.
   expect(kept.get(ada)!.at(-1)!.toldAt).toBeGreaterThan(BALL_RELEASE);
   expect(kept.get(bob)!.at(-1)!.toldAt).toBeLessThan(BALL_RELEASE);
@@ -185,8 +194,8 @@ test("a keep and a loose run their whole show for the thrower and an onlooker", 
   run(300);
   const loosed = click();
   expect(rec.stored).toBe(0);
-  wholeShow(loosed.get(ada)!, false, "ada looses");
-  wholeShow(loosed.get(bob)!, false, "bob sees a loose");
+  wholeShow(loosed.get(ada)!, false, true);
+  wholeShow(loosed.get(bob)!, false, false);
   h.host.shutdown();
 });
 

@@ -7,7 +7,7 @@
 // --resident uses the installed meshes and palette in memory to review the motion without preparing streamed textures.
 //
 //   bun tools/balls/review.ts [--out var/balls/review] [--size 960x600] [--tier high] [--species pteranodon | --vehicle compact] [--resident] [--frames]
-// --frames also writes every picture whole, one a tick, under film-<throw>-<view>/, for a video.
+// --frames writes a picture each tick from wind-up through recovery under film-<throw>-<view>/.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { App } from "../../client/core/app.ts";
@@ -21,7 +21,7 @@ import { compileContent } from "../../shared/content/registry.ts";
 import { handleIndex } from "../../shared/ids.ts";
 import { EVENT_BALL } from "../../shared/net/protocol.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
-import { BALL_CATCH, BALL_RELEASE } from "../../shared/sim/balls.ts";
+import { BALL_CATCH, BALL_RELEASE, BALL_TICKS } from "../../shared/sim/balls.ts";
 import { FakeNet } from "../../tests/fixtures/assetnet.ts";
 import { Harness } from "../../tests/fixtures/net.ts";
 import { SOURCE } from "../art/source.ts";
@@ -32,8 +32,6 @@ import { drawUi } from "../snap/ui.ts";
 import type { InventoryScreen } from "../../client/core/ui/inventory.ts";
 import type { NamePrompt } from "../../client/core/ui/tame.ts";
 
-/** A film strip's pictures: every STRIP_EVERY ticks of the act, from its release to its catch, STRIP_ACROSS to a row of the sheet. */
-let STRIP_EVERY = 2;
 const STRIP_ACROSS = 6;
 
 /** `color`, `width` by `height`, at half its size: each pixel the mean of four. */
@@ -63,7 +61,9 @@ if (import.meta.main) {
   const args = process.argv.slice(2), value = (name: string) => { const i = args.indexOf(name); return i < 0 ? undefined : args[i + 1]; };
   const out = resolve(value("--out") ?? "var/balls/review");
   const frames = args.includes("--frames");
-  if (frames) STRIP_EVERY = 1;
+  const firstTick = frames ? 0 : BALL_RELEASE;
+  const lastTick = frames ? BALL_TICKS : BALL_CATCH;
+  const tickStep = frames ? 1 : 2;
   const [width, height] = (value("--size") ?? "960x600").split("x").map(Number) as [number, number];
   const tier = (value("--tier") ?? "high") as "high";
   const vehicle = value("--vehicle");
@@ -124,7 +124,7 @@ if (import.meta.main) {
   };
   const shoot = (name: string, note: string) => {
     if (!me.packet || !me.raster) throw new Error(`${name}: the App made no frame`);
-    me.raster.render(me.packet);
+    me.raster.drawFrame(me.packet);
     drawUi(me.raster.color, width, height, app.ui.frame);
     writeFileSync(resolve(out, `${String(shots.length + 1).padStart(2, "0")}-${name}.png`), encodePng(width, height, me.raster.color.slice()));
     const shot = { name, note, prompt: app.hud.prompt, balls: drawn("core:soul_ball"), tames: drawn(bodyMesh), shows: app.souls!.shows.filter((s) => s.live).length };
@@ -133,17 +133,16 @@ if (import.meta.main) {
   };
   const must = (what: string, ok: boolean) => { if (!ok) throw new Error(`ball review: ${what}`); };
   const sheets: string[] = [];
-  /**
-   * One click, held a moment as a player clicks, and the act filmed through to its catch from the reviewer's eye and
-   * from the watcher's. Returns the ticks each strip was pictured at.
-   */
-  const film = (name: string): number[][] => {
+  /** Both cameras record the same click at the selected ticks. */
+  const film = (name: string): void => {
     const thrower = handleIndex(session.ownHandle);
-    const strips = [me, watcher].map((c) => ({ c, next: BALL_RELEASE, pictures: [] as Uint8Array[], ticks: [] as number[], dissolving: 0, done: false }));
+    const strips = [me, watcher].map((c) => ({ c, next: firstTick, pictures: [] as Uint8Array[], ticks: [] as number[], dissolving: 0, done: false }));
     filming = () => {
       for (const s of strips) {
         const show = s.c.app.souls!.showOf(thrower);
-        if (!show || s.done || show.tick < s.next || !s.c.packet || !s.c.raster) continue;
+        // The show ends at BALL_TICKS, when the hand has settled into its carry pose.
+        const tick = show?.tick ?? (s.next === BALL_TICKS ? BALL_TICKS : -1);
+        if (s.done || tick < s.next || !s.c.packet || !s.c.raster) continue;
         if (vehicle) {
           const p = s.c.packet;
           for (let d = 0; d < p.drawCount; d++) {
@@ -154,16 +153,16 @@ if (import.meta.main) {
             }
           }
         }
-        s.c.raster.render(s.c.packet);
+        s.c.raster.drawFrame(s.c.packet);
         if (frames) {
           const dir = resolve(out, `film-${name}-${s.c === me ? "eye" : "side"}`);
           mkdirSync(dir, { recursive: true });
           writeFileSync(resolve(dir, `${String(s.pictures.length).padStart(4, "0")}.png`), encodePng(width, height, s.c.raster.color.slice()));
         }
         s.pictures.push(halved(s.c.raster.color, width, height));
-        s.ticks.push(Math.round(show.tick * 10) / 10);
-        while (s.next <= show.tick) s.next += STRIP_EVERY;
-        if (s.next > BALL_CATCH) s.done = true;
+        s.ticks.push(tick);
+        while (s.next <= tick) s.next += tickStep;
+        if (s.next > lastTick) s.done = true;
       }
     };
     app.mouseButton(0, true);
@@ -172,13 +171,14 @@ if (import.meta.main) {
     for (let k = 0; k < 40 && !strips.every((s) => s.done); k++) run(100);
     filming = null;
     for (const [s, from] of strips.map((s, k) => [s, k === 0 ? "eye" : "side"] as const)) {
+      const count = Math.floor((lastTick - firstTick) / tickStep) + 1;
+      must(`${from} records each tick of the ${name} strip`, s.ticks.length === count && s.ticks.every((tick, i) => Math.floor(tick) === firstTick + i * tickStep));
       const made = sheet(s.pictures, width >> 1, height >> 1), file = `film-${name}-${from}.png`;
       writeFileSync(resolve(out, file), encodePng(made.width, made.height, made.rgba));
       sheets.push(file);
-      console.log(`${file}: ${s.pictures.length} pictures at ticks ${s.ticks.join(" ")}`);
+      console.log(`${file}: ${s.pictures.length} pictures at ticks ${s.ticks.map(t => Math.round(t * 10) / 10).join(" ")}`);
       if (vehicle) must(`${from} sees the ${species} digitize through the ${name}`, s.dissolving >= 3);
     }
-    return strips.map((s) => s.ticks);
   };
   try {
     frame(0);
@@ -248,9 +248,8 @@ if (import.meta.main) {
     must("V took the view back to the eye", !app.view.thirdPerson);
 
     // Both clients follow the same throw through to its catch.
-    const kept = film("keep");
+    film("keep");
     must("it is in the ball", tame.stored !== 0 && !h.host.records.entOf.has(tame.pid) && h.host.items.inv(rec).item[inv.hotbar] === FULL);
-    must("both strips ran from the release to the catch", kept.every((t) => t.length >= 15 && t[0]! < BALL_RELEASE + 1 && t.at(-1)! >= BALL_CATCH - STRIP_EVERY));
     run(300);
     shoot("kept", "the ground bare, the ball full, and the prompt offering to loose it");
     must(`the ${species} is gone from the view`, shots[shots.length - 1]!.tames === 0);
@@ -271,12 +270,11 @@ if (import.meta.main) {
     run(400);
 
     // Loosed where she looks, a little way up the ground, filmed as it forms out of the stream.
-    const loosed = film("loose");
+    film("loose");
     // A species with a landing clip was cued to land as its body finished forming.
     const cue = h.world.ents.cue[h.host.records.entOf.get(tame.pid)!]!;
     must("the loosed tame landed", !!vehicle || !h.world.anims[KIND]?.land || ((cue >>> 1) & 7) === CUE_LAND);
     must("it is out again", tame.stored === 0 && h.host.records.entOf.has(tame.pid) && h.host.items.inv(rec).item[inv.hotbar] === BALL);
-    must("both strips ran from the release to the catch", loosed.every((t) => t.length >= 15 && t[0]! < BALL_RELEASE + 1 && t.at(-1)! >= BALL_CATCH - STRIP_EVERY));
     run(300);
     shoot("loosed", `${name} stands where she looked and the ball is empty.`);
     must(`the ${species} is drawn again`, shots[shots.length - 1]!.tames > 0);
