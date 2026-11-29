@@ -16,6 +16,10 @@ import { StructureStore } from "../world/structures.ts";
 export const BOOST_PITCHES = [-0.85, -0.6, -0.3, 0, 0.3, 0.6, 0.85] as const;
 /** Ticks the coast tables run. */
 export const COAST_TICKS = 60;
+/** Level speeds the coast's answer to the stick is measured at, and the sticks: let go, ahead, back, across. */
+export const COAST_SPEEDS = 6;
+export const STICK_NONE = 0, STICK_AHEAD = 1, STICK_BACK = 2, STICK_ACROSS = 3;
+const STICKS = [[0, 0], [0, 127], [0, -127], [127, 0]] as const;
 
 export interface SuitEnvelope {
   /** Level metres a second hovering with the greaves on and off, and under lift (climbing). */
@@ -51,15 +55,15 @@ export interface SuitEnvelope {
   /** Of the angle between a boost's path and its aim, the share closed in a tick. */
   boostGrip: number;
   /**
-   * The coast: level metres a second where it begins and where it is whole; its share of speed lost a second; its sink at
-   * boost speed and the sink added for each metre a second slower; how hard the stick bends or brakes it, m/s².
+   * The coast: the level metres a second above which a body let go keeps its line. At each of `coastAt` (level speeds,
+   * rising), by stick held in the frame of its way (STICK_ order, 4 a speed): a tick's change of level speed, the radians
+   * its way turns toward the stick (across pushes to the left of the way), and the vertical speed it settles at.
    */
   coastFrom: number;
-  coastFull: number;
-  coastDrag: number;
-  coastSink: number;
-  coastStall: number;
-  coastControl: number;
+  coastAt: Float64Array;
+  coastDv: Float64Array;
+  coastTurn: Float64Array;
+  coastVy: Float64Array;
   /** Let go from a level boost, and from a hover at its best: by tick, metres along and metres down, and the level speed. */
   coastFar: Float64Array;
   coastDrop: Float64Array;
@@ -244,30 +248,38 @@ function measure(p: MoveParams): SuitEnvelope {
     coastDrop[t] = cy - b.y;
     coastSpeed[t] = level(b);
   }
-  const coastDrag = (1 - coastSpeed[1]! / coastSpeed[0]!) / TICK_DT;
-  // Once caught to its sink, the sink follows the speed down: two late ticks give the line.
-  const late = (t: number): { v: number; sink: number } => ({ v: coastSpeed[t]!, sink: ((coastDrop[t]! - coastDrop[t - 1]!) / TICK_DT) });
-  const a = late(Math.floor(COAST_TICKS / 3)), z = late(COAST_TICKS - 1);
-  const coastStall = Math.abs(a.v - z.v) > 1e-6 ? (z.sink - a.sink) / (a.v - z.v) : 0;
-  const coastSink = a.sink - coastStall * (boost - a.v);
-  // The stick back for a tick at boost speed: what it takes beyond the drag.
-  const back = boosted(0, BOOST_TICKS), free = boosted(0, BOOST_TICKS);
-  step(back, 0, -127);
-  step(free, 0);
-  const coastControl = (level(free) - level(back)) / TICK_DT / Math.max(1e-6, 1 - coastDrag * TICK_DT);
-  // Where the coast begins and where it is whole: a fast fall at a level speed, caught toward the sink or not.
-  let coastFrom = Infinity, coastFull = Infinity;
+  // Where a body let go no longer falls as it would: from a fast fall at a level speed, a tick's fall unlike free fall's.
+  let coastFrom = Infinity;
   for (let v = 0; v <= boost + 1e-6; v += 0.1) {
     const f = aloft();
     f.vz = v;
     f.vy = -40;
     step(f, 0);
-    const blend = (f.vy - (-40 - p.gravity * TICK_DT)) / (2 * p.gravity * TICK_DT);
-    if (coastFrom === Infinity && blend > 1e-3) coastFrom = v;
-    if (blend >= 1 - 1e-3) {
-      coastFull = v;
+    if (Math.abs(f.vy - (-40 - p.gravity * TICK_DT)) > 0.01 * p.gravity * TICK_DT) {
+      coastFrom = v;
       break;
     }
+  }
+  // The coast's answer to the stick, from a coast of a third of a second at each speed.
+  const coastAt = new Float64Array(COAST_SPEEDS), coastDv = new Float64Array(COAST_SPEEDS * 4), coastTurn = new Float64Array(COAST_SPEEDS * 4), coastVy = new Float64Array(COAST_SPEEDS * 4);
+  const top = boost * 1.2, low = Math.min(coastFrom * 1.1, top);
+  const settled = new Body(), f = new Body();
+  for (let i = 0; i < COAST_SPEEDS; i++) {
+    settled.copy(aloft());
+    settled.vz = low + ((top - low) * i) / (COAST_SPEEDS - 1) + 1;
+    for (let t = 0; t < 10; t++) step(settled, 0);
+    const v0 = level(settled);
+    coastAt[i] = v0;
+    STICKS.forEach(([mx, mz], k) => {
+      f.copy(settled);
+      step(f, 0, mz, mx);
+      const ux = settled.vx / v0, uz = settled.vz / v0;
+      coastDv[i * 4 + k] = level(f) - v0;
+      // Toward the left of the way, where the across stick pushes with the view along it.
+      coastTurn[i * 4 + k] = Math.atan2(f.vx * -uz + f.vz * ux, f.vx * ux + f.vz * uz);
+      for (let t = 1; t < 12; t++) step(f, 0, mz, mx);
+      coastVy[i * 4 + k] = f.vy;
+    });
   }
   // Standing on the ground in the whole suit, what a tick fills.
   b = aloft();
@@ -280,7 +292,7 @@ function measure(p: MoveParams): SuitEnvelope {
   const refill = spent - b.jetSpent;
   const env: SuitEnvelope = {
     hover, hoverBare, lift, climb, vertical, accel, tap, burstTicks, recovery, hoverCost, boostCost, costUp, costFist, refill, upSpeed, punch, charge,
-    boost, boostAccel, boostSpeed, boostVy, boostGrip, coastFrom, coastFull, coastDrag, coastSink, coastStall, coastControl,
+    boost, boostAccel, boostSpeed, boostVy, boostGrip, coastFrom, coastAt, coastDv, coastTurn, coastVy,
     coastFar, coastDrop, coastSpeed, hoverCoastFar, hoverCoastDrop, gravity: p.gravity, kite: kiteOf(w, p),
   };
   // A suit that measured as no jet at all is a body whose moves the step will not fly.

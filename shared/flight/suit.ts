@@ -25,7 +25,7 @@ import { castWorld } from "../world/ray.ts";
 import { BodyKeys, BodyState, type BodyCraft } from "./body.ts";
 import type { Fair, Manoeuvre, Ref } from "./craft.ts";
 import { GATE_CATCH, GATE_FLEE, GATE_LAND, GATE_PASS, GATE_STOP, type Aim } from "./course.ts";
-import { BOOST_PITCHES, suitEnvelope, type KiteEnvelope, type SuitEnvelope } from "./suit-envelope.ts";
+import { BOOST_PITCHES, STICK_ACROSS, STICK_AHEAD, STICK_BACK, STICK_NONE, suitEnvelope, type KiteEnvelope, type SuitEnvelope } from "./suit-envelope.ts";
 import { scaled, type Traits } from "./traits.ts";
 
 /** The bursts a reference may ask for, and the held modes: a boost, and a coast with the jet quiet. */
@@ -202,7 +202,7 @@ export class SuitCraft implements BodyCraft {
       return id === BOOST || Math.sqrt(b.vx * b.vx + b.vz * b.vz) > env.hover;
     }
     if (b.grounded) return false;
-    if (id === COAST) return Math.sqrt(b.vx * b.vx + b.vz * b.vz) >= env.coastFull * (b.speedQ / 1000);
+    if (id === COAST) return Math.sqrt(b.vx * b.vx + b.vz * b.vz) >= env.coastAt[0]! * (b.speedQ / 1000);
     const spare = PRESS_SPARE * env.hoverCost;
     if (id === UP) return b.jetRecovery <= UP_PRESSES && b.jetSpent + env.costUp + spare <= JET_CAPACITY;
     // A punch being wound may always go on; a new one is wound only where it will lunge once let go.
@@ -627,48 +627,47 @@ function hold(b: Body, aim: Aim, p: MoveParams, env: SuitEnvelope, ref: Ref): vo
   ref.face = Math.atan2(aim.tx - b.x, aim.tz - b.z);
 }
 
-/** How whole the coast is at level speed `v` for a body of speed stat `q` (a share of its default): 0 below it, 1 once full. */
-function coastShare(v: number, q: number, env: SuitEnvelope): number {
-  const from = env.coastFrom * q, full = env.coastFull * q;
-  return v <= from ? 0 : v >= full ? 1 : (v - from) / Math.max(1e-6, full - from);
-}
-
-/** Vertical speed after a tick in jet mode `m` from `vy`, coasting by `coast` (its share) at level speed `v`. */
-function nextVy(m: number, vy: number, env: SuitEnvelope, coast: number, v: number): number {
-  if (m === FALL) {
-    const fall = vy - env.gravity * TICK_DT;
-    if (coast <= 0) return fall;
-    // A coast sinks no faster than its sink, which grows as it slows.
-    const sink = env.coastSink + env.coastStall * Math.max(0, env.boost - v);
-    const held = vy > -sink ? Math.max(fall, -sink) : vy + Math.min(env.gravity * TICK_DT, -sink - vy);
-    return fall + (held - fall) * coast;
-  }
+/** Vertical speed after a tick of lift (m 1) or hover (m 2) from `vy`, or of a fall that does not coast. */
+function nextVy(m: number, vy: number, env: SuitEnvelope): number {
+  if (m === FALL) return vy - env.gravity * TICK_DT;
   const target = m === HOVER ? 0 : env.climb, most = env.vertical * TICK_DT;
   return vy + clamp(target - vy, -most, most);
 }
 
-/** A coast's level velocity after a tick with the stick's wish (wx, wz), at most a unit: bent or braked, never sped, then dragged. */
-const coastV = { x: 0, z: 0 };
-function coastStep(vx: number, vz: number, wx: number, wz: number, env: SuitEnvelope): void {
-  const have = Math.sqrt(vx * vx + vz * vz);
-  let nx = vx + wx * env.coastControl * TICK_DT, nz = vz + wz * env.coastControl * TICK_DT;
-  const n = Math.sqrt(nx * nx + nz * nz), kept = Math.max(0, 1 - env.coastDrag * TICK_DT);
-  const speed = (n < have ? n : have) * kept;
-  if (n > 1e-6) {
-    nx *= speed / n;
-    nz *= speed / n;
-  } else nx = nz = 0;
-  coastV.x = nx;
-  coastV.z = nz;
-}
-
-/** The stick's wish in a coast toward the level velocity (rx, rz): the change wanted, as far as a tick's push goes. */
-const coastWish = { x: 0, z: 0 };
-function coastAsk(vx: number, vz: number, rx: number, rz: number, env: SuitEnvelope): void {
-  const dx = rx - vx, dz = rz - vz, d = Math.sqrt(dx * dx + dz * dz), push = env.coastControl * TICK_DT;
-  const k = d > push ? 1 / d : 1 / Math.max(push, 1e-6);
-  coastWish.x = dx * k;
-  coastWish.z = dz * k;
+/**
+ * A coast's next tick, as measured (SuitEnvelope.coastAt): the stick of STICK_ order (and for across, `side` 1 to the
+ * left of its way, -1 to the right) that brings its velocity nearest (rx, ry, rz), and that velocity and its cost.
+ */
+const coastPick = { stick: STICK_NONE, side: 0, vx: 0, vy: 0, vz: 0, j: Infinity };
+function coastBest(vx: number, vy: number, vz: number, rx: number, ry: number, rz: number, env: SuitEnvelope): void {
+  const v = Math.sqrt(vx * vx + vz * vz), at = env.coastAt, n = at.length;
+  let i = 0;
+  while (i < n - 2 && at[i + 1]! < v) i++;
+  const k = clamp((v - at[i]!) / (at[i + 1]! - at[i]!), 0, 1);
+  const ux = v > 1e-6 ? vx / v : 0, uz = v > 1e-6 ? vz / v : 1;
+  coastPick.j = Infinity;
+  for (let stick = STICK_NONE; stick <= STICK_ACROSS; stick++) {
+    const c0 = i * 4 + stick, c1 = c0 + 4;
+    const dv = env.coastDv[c0]! + (env.coastDv[c1]! - env.coastDv[c0]!) * k;
+    const turn = env.coastTurn[c0]! + (env.coastTurn[c1]! - env.coastTurn[c0]!) * k;
+    const sink = env.coastVy[c0]! + (env.coastVy[c1]! - env.coastVy[c0]!) * k;
+    const ny = vy + clamp(sink - vy, -env.gravity * TICK_DT, env.gravity * TICK_DT), speed = Math.max(0, v + dv);
+    for (let side = stick === STICK_ACROSS ? -1 : 0; side <= (stick === STICK_ACROSS ? 1 : 0); side += 2) {
+      // Turned toward the left of its way (-uz, ux) by `turn`, to the right by its mirror.
+      const a = turn * (side === 0 ? 0 : side), c = Math.cos(a), sn = Math.sin(a);
+      const nx = (ux * c - uz * sn) * speed, nz = (uz * c + ux * sn) * speed;
+      const j = (ny - ry) * (ny - ry) + 0.5 * ((nx - rx) * (nx - rx) + (nz - rz) * (nz - rz));
+      if (j < coastPick.j) {
+        coastPick.j = j;
+        coastPick.stick = stick;
+        coastPick.side = side;
+        coastPick.vx = nx;
+        coastPick.vy = ny;
+        coastPick.vz = nz;
+      }
+      if (side === 0) break;
+    }
+  }
 }
 
 /** The keys toward `ref` this tick. */
@@ -723,13 +722,14 @@ export function suitReflex(s: BodyState, ref: Ref, fair: Fair, p: MoveParams, en
   const upLive = ready && !b.grounded && b.jetJumpTap > 0 && recovered && b.jetSpent + env.costUp <= JET_CAPACITY;
   const canRun = (b.mflags & MF_WINDED) === 0 && b.stamina > 0;
   const q = b.speedQ / 1000;
-  const coast = jet || ready ? coastShare(moving, q, env) : 0;
+  // Let go this fast, the body coasts on its line: its answer to the stick is the envelope's.
+  const coasting = ready && !b.grounded && moving >= env.coastFrom * q;
 
   let buttons = 0;
   let mode = -1;
   /** The stick: the level velocity wanted (0), full ahead in a boost, or steering a coast by its wish. */
   let stick = 0;
-  const STICK_AHEAD = 1, STICK_COAST = 2;
+  const STICK_FULL = 1, STICK_COAST = 2;
 
   if (b.grounded) {
     // On the ground: up into the air for anything but staying down; on foot, at a run.
@@ -741,12 +741,12 @@ export function suitReflex(s: BodyState, ref: Ref, fair: Fair, p: MoveParams, en
     // Shift pressed in the air and held, jump up. Held since before it was armed, it is let go a tick to press again.
     buttons = sprintHeld && b.jetArmed === 0 ? held & BTN_JUMP : BTN_SPRINT;
     mode = BOOST_HELD;
-    stick = STICK_AHEAD;
+    stick = STICK_FULL;
   } else if (burst === BURST_UP && jet && recovered && b.jetSpent + env.costUp <= JET_CAPACITY) {
     // Let go, press, let go, press, with Shift up: the second press within the tap window is the burst.
     buttons = jumpHeld ? 0 : BTN_JUMP;
     mode = -2;
-  } else if (burst === BURST_COAST && ready && coast > 0) {
+  } else if (burst === BURST_COAST && coasting) {
     mode = FALL;
     stick = STICK_COAST;
   }
@@ -761,10 +761,19 @@ export function suitReflex(s: BodyState, ref: Ref, fair: Fair, p: MoveParams, en
       if (m !== FALL && !jet) continue;
       // A lift from a fall is a press of jump: not where it would be a burst. A hover's press, Shift with it, never is.
       if (m === LIFT && !jumpHeld && upLive) continue;
-      const k = m === HOVER ? 0 : coast;
+      let j: number;
+      if (m === FALL && coasting) {
+        coastBest(b.vx, b.vy, b.vz, ref.vx, ref.vy, ref.vz, env);
+        j = coastPick.j + (m !== now ? SWITCH : 0);
+        if (j < bestJ) {
+          bestJ = j;
+          best = m;
+        }
+        continue;
+      }
       const cap = m === HOVER ? (boostable(b) ? env.hover : env.hoverBare) : m === LIFT ? env.lift : fallCap;
       const acc = (m === FALL ? p.accelAir : env.accel) * TICK_DT;
-      const vy = nextVy(m, b.vy, env, k, moving);
+      const vy = nextVy(m, b.vy, env);
       // Level velocity after the tick toward the reference clipped to the mode's pace, or as a coast steers it.
       let wx = ref.vx, wz = ref.vz;
       if (level > cap) {
@@ -777,15 +786,8 @@ export function suitReflex(s: BodyState, ref: Ref, fair: Fair, p: MoveParams, en
         dvx *= acc / dv;
         dvz *= acc / dv;
       }
-      let nx = b.vx + dvx, nz = b.vz + dvz;
-      if (k > 0) {
-        coastAsk(b.vx, b.vz, ref.vx, ref.vz, env);
-        coastStep(b.vx, b.vz, coastWish.x, coastWish.z, env);
-        nx += (coastV.x - nx) * k;
-        nz += (coastV.z - nz) * k;
-      }
-      const ex = nx - ref.vx, ez = nz - ref.vz;
-      const j = (vy - ref.vy) * (vy - ref.vy) + 0.5 * (ex * ex + ez * ez) + (m !== now ? SWITCH : 0);
+      const ex = b.vx + dvx - ref.vx, ez = b.vz + dvz - ref.vz;
+      j = (vy - ref.vy) * (vy - ref.vy) + 0.5 * (ex * ex + ez * ez) + (m !== now ? SWITCH : 0);
       if (j < bestJ) {
         bestJ = j;
         best = m;
@@ -794,7 +796,7 @@ export function suitReflex(s: BodyState, ref: Ref, fair: Fair, p: MoveParams, en
     mode = best;
     if (mode === HOVER) buttons = BTN_JUMP | BTN_SPRINT;
     else if (mode === LIFT) buttons = BTN_JUMP;
-    if ((mode === FALL || mode === LIFT) && coast >= 0.5) stick = STICK_COAST;
+    if (mode === FALL && coasting) stick = STICK_COAST;
   }
   // A punch: melee pressed and held to wind it, let go once the program says, the view on its mark and the jet ready.
   if (b.jetCharge > 0) {
@@ -812,16 +814,17 @@ export function suitReflex(s: BodyState, ref: Ref, fair: Fair, p: MoveParams, en
     }
   }
 
-  if (stick === STICK_AHEAD) {
+  if (stick === STICK_FULL) {
     keys.moveX = 0;
     keys.moveZ = 127;
   } else {
     let mx: number, mz: number;
     if (stick === STICK_COAST) {
-      // The coast's wish, a unit at most, in the frame of the view.
-      coastAsk(b.vx, b.vz, ref.vx, ref.vz, env);
-      mx = coastWish.x;
-      mz = coastWish.z;
+      // The stick the envelope says brings the coast nearest, in the frame of its way.
+      coastBest(b.vx, b.vy, b.vz, ref.vx, ref.vy, ref.vz, env);
+      const ux = b.vx / moving, uz = b.vz / moving, ahead = coastPick.stick === STICK_AHEAD ? 1 : coastPick.stick === STICK_BACK ? -1 : 0;
+      mx = ux * ahead - uz * coastPick.side;
+      mz = uz * ahead + ux * coastPick.side;
     } else {
       // The level velocity wanted, as stick in the frame of the view: the step wishes speed times the stick.
       const speedOf = (buttons & BTN_JUMP) !== 0 && jet && !b.grounded
