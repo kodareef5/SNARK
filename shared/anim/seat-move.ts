@@ -111,8 +111,8 @@ export function jackExitPath(def: VehicleDefinition, seat: Seat, carrier?: Vehic
   const across = Math.max(def.spec.halfWidth + .54, side * release[0]);
   const aft = seat.anchor[2] + release[2] - seat.entry[2];
   caught[0] = side * (def.spec.halfWidth - .28); caught[1] = seat.entry[1]; caught[2] = seat.anchor[2] + .06;
-  sill[0] = side * (across - .31); sill[1] = release[1]; sill[2] = aft - .20;
-  release[0] = side * across; release[2] = aft - 1.02;
+  sill[0] = side * (across - .31); sill[1] = release[1]; sill[2] = aft - .44;
+  release[0] = side * across; release[2] = aft - 1.28;
   landing[0] = release[0] + side * .20; landing[1] = release[1]; landing[2] = aft - 1.94;
   return out;
 }
@@ -131,7 +131,7 @@ export function seatMovePlace(def: VehicleDefinition, seat: Seat, word: number, 
     out[1]! += HUMAN.rest[1]!;
     const t = seatMovePhase(word, tick, def.doors[seat.door!]!.openTicks);
     const sx = out[0]!, sy = out[1]!, sz = out[2]!;
-    const grabX = side * (def.spec.halfWidth + .16), grabY = Math.min(sy - .12, a[1] + .09), grabZ = a[2] - .17;
+    const grabX = side * (def.spec.halfWidth + .16), grabY = Math.min(sy - .12, a[1] + .09), grabZ = a[2] - .25;
     if (move === JACK_WIND) {
       const approach = seatApproach(word, tick), lean = ease((t - .32) / .50);
       const crouch = clamp(sy + .19 - def.beltline, 0, .30) * ease(t / .14) * (1 - lean);
@@ -149,7 +149,7 @@ export function seatMovePlace(def: VehicleDefinition, seat: Seat, word: number, 
     } else {
       const pull = ease(t * 21 / 6.6), round = ease((t * 21 - 3) / 5), enter = ease((t * 21 - 9) / 12);
       const x = grabX + (sx + side * .36 - grabX) * pull, y = grabY + (sy - .08 - grabY) * round;
-      const z = grabZ + (sz - grabZ) * ease(t * 21 / 4);
+      const z = grabZ + (sz - .30 - grabZ) * round;
       out[0] = x + (a[0] - x) * enter;
       out[1] = y + (a[1] - y) * enter - .10 * 4 * enter * (1 - enter);
       out[2] = z + (a[2] - z) * enter;
