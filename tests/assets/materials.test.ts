@@ -103,7 +103,12 @@ test("a creature whose materials name pictures converts to a mesh drawn with the
     const sources = await gameTextures(join(root, "source"));
     expect(sources.map((s) => [s.id, s.role, s.top])).toEqual(manifest.textures!.map((t) => [t.id, t.role, t.top]));
     for (const s of sources) expect(s.mips().map((m) => m.length)).toEqual(Array.from({ length: 7 }, (_, i) => 4 ** i * 4));
+    const flatMeshes = new Set<string>();
+    expect((await gameTextures(join(root, "source"), null, flatMeshes)).length).toBe(sources.length);
+    expect(flatMeshes.size).toBe(0);
     rmSync(join(asset.dir, "tex/mro.png"));
+    expect(await gameTextures(join(root, "source"), null, flatMeshes)).toEqual([]);
+    expect([...flatMeshes]).toEqual([mesh.id]);
     expect((await gameTextures(join(root, "source"))).length).toBe(6);
     expect(() => sources[3]!.mips()).toThrow();
   });

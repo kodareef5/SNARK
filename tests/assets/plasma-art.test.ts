@@ -1,16 +1,19 @@
-import { expect, test } from "bun:test";
+import { expect } from "bun:test";
 import { join } from "node:path";
 import { PLASMA } from "../../content/items/plasma.ts";
 import { B_PROP_R, HUMAN } from "../../shared/anim/human.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
+import { materialEmission } from "../../client/core/render/surface.ts";
+import { exposureFor, theSky } from "../../client/core/render/sky.ts";
+import { fromArt, test } from "../fixtures/needs-art.ts";
 import { findAssets } from "../../tools/art/assets.ts";
 import { checkAsset } from "../../tools/art/check.ts";
 import { fromAssets } from "../../tools/wiki/credits.ts";
 import { unpackMeshes } from "../../tools/pack/write.ts";
 
 const asset = (await findAssets()).find((a) => a.id === "core:plasma")!;
-const pack = parsePack(await Bun.file(asset.file).bytes());
-const meshes = unpackMeshes(pack);
+const pack = await fromArt(async () => parsePack(await Bun.file(asset.file).bytes()));
+const meshes = fromArt(() => unpackMeshes(pack));
 const GUNS = ["core:rifle_plasma", "core:pistol_plasma"];
 
 test("the packed plasma guns and their bolt pass the art check", () => {
@@ -65,6 +68,19 @@ test("the plasma guns share one small set of pictures", () => {
   const textures = new Map(meshes.flatMap((m) => m.textures ?? []).map((t) => [t.id, t.top]));
   expect([...textures.keys()].sort()).toEqual(["core:plasma/tek/base", "core:plasma/tek/mro", "core:plasma/tek/normal"]);
   for (const top of textures.values()) expect(top).toBeLessThanOrEqual(512);
+});
+
+test("the gun lenses keep their noon glow and stay cyan at night", () => {
+  const night = exposureFor(0, theSky().lights);
+  for (const id of GUNS) {
+    const materials = meshes.find(mesh => mesh.id === id)!.materials!;
+    const lens = materials.find(m => m.id === "core:plasma/glow")!;
+    expect(materials.find(m => m.id === "core:plasma/tek")!.emissive).toBe(0);
+    expect(lens.tint[0]).toBeLessThan(lens.tint[1]);
+    expect(lens.tint[1]).toBeLessThan(lens.tint[2]);
+    expect(materialEmission(lens, 0, 1) * lens.tint[2]).toBeCloseTo(2.4);
+    expect(materialEmission(lens, 1, night) * night * lens.tint[2]).toBeCloseTo(6.72);
+  }
 });
 
 test("the bolt, flash and burst are one glowing level each, under 100 triangles", () => {

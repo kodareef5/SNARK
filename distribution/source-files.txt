@@ -3504,6 +3504,7 @@ assets/source/core/items/weapons/firearms/tex/steel/steel_base_1024.png
 assets/source/core/items/weapons/firearms/tex/steel/steel_height_1024.png
 assets/source/core/items/weapons/firearms/tex/steel/steel_normal_1024.png
 assets/source/core/items/weapons/firearms/tex/steel/steel_orm_1024.png
+assets/source/core/items/weapons/plasma/plasma.snpk
 assets/source/core/items/weapons/thrown/tex/hide/hide_base_1024.png
 assets/source/core/items/weapons/thrown/tex/hide/hide_height_1024.png
 assets/source/core/items/weapons/thrown/tex/hide/hide_normal_1024.png
@@ -7693,6 +7694,8 @@ assets/source/core/structures/wood/tex/timber/timber_height.png
 assets/source/core/structures/wood/tex/timber/timber_normal.png
 assets/source/core/structures/wood/tex/timber/timber_orm.png
 assets/source/core/structures/wood/wood.snpk
+assets/source/core/vehicles/air_carrier/air_carrier.snpk
+assets/source/core/vehicles/air_trailer/air_trailer.snpk
 assets/source/core/vehicles/belvedere/belvedere.snpk
 assets/source/core/vehicles/belvedere/tex/house_base.png
 assets/source/core/vehicles/belvedere/tex/house_decay.png
@@ -8203,6 +8206,7 @@ assets/source/core/vehicles/sports/tex/hurt.png
 assets/source/core/vehicles/sports/tex/normal.png
 assets/source/core/vehicles/sports/tex/regions.png
 assets/source/core/vehicles/street_cars/review.jpg
+assets/source/core/vehicles/survey_drone/survey_drone.snpk
 assets/source/core/vehicles/tanker/ref/arches.npz
 assets/source/core/vehicles/tanker/ref/parts.npz
 assets/source/core/vehicles/tanker/ref/shells.npz

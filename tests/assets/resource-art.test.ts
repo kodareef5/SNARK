@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
+import { exposureFor, theSky } from "../../client/core/render/sky.ts";
+import { materialEmission } from "../../client/core/render/surface.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { findAssets } from "../../tools/art/assets.ts";
@@ -63,6 +65,17 @@ artTest("resource packs supply grounded drop meshes and inventory icons", async 
   const ids = new Set(expected);
   const icons = new Map(iconSubjects(CORE_CONTENT, (id) => ids.has(id)).map((icon) => [icon.owner, icon]));
   for (const id of resources) expect(icons.get(id)).toMatchObject({ icon: `${id}/icon`, mesh: `${id}/dropped` });
+});
+
+artTest("dropped Angler Gel keeps its faint glow at night", async () => {
+  const asset = (await findAssets()).find(a => a.id === "core:resource-supplies")!;
+  const pack = parsePack(await Bun.file(asset.file).bytes());
+  const mesh = pack.header.meshes.find(m => m.id === "core:angler_gel/dropped")!;
+  const materials = mesh.lods[0]!.sections!.filter((_, i) => i % 3 === 0).map(i => pack.header.materials![i]!);
+  const gel = materials.find(m => m.id === "core:resource-supplies/gel")!;
+  const midnight = exposureFor(0, theSky().lights);
+  expect(materialEmission(gel, 0, 1)).toBeCloseTo(0.15);
+  expect(materialEmission(gel, 1, midnight) * midnight).toBeCloseTo(0.42);
 });
 
 test("resource UV charts keep ring spans continuous and in metres", () => {

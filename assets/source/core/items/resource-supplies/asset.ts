@@ -11,7 +11,7 @@ const materials = Object.fromEntries(surfaces.map((name) => [
     normal: `tex/${name}_normal.png`,
     packed: `tex/${name}_orm.png`,
     tiles: 0.22,
-    ...(name === "gel" ? { emissive: 0.15 } : {}),
+    ...(name === "gel" ? { emissive: 0.15, indicator: true } : {}),
   } satisfies MaterialSpec,
 ]));
 

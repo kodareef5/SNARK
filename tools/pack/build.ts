@@ -239,7 +239,7 @@ export function coreTurretMeshes(source = SOURCE): SourceMesh[] {
 }
 
 /** `landmarks` are the rows of landmark far meshes among `extra` (tools/pack/far.ts). */
-export function buildCorePack(extra: SourceMesh[] = [], landmarks: readonly LandmarkFarRow[] = []): Uint8Array {
+export function buildCorePack(extra: SourceMesh[] = [], landmarks: readonly LandmarkFarRow[] = [], flatMeshes?: ReadonlySet<string>): Uint8Array {
   const made = [...grayboxMeshes(CORE_CONTENT), farMesh(), ...mannequinMeshes(), ...weaponMeshes(), ...gliderMeshes(), ...ballMeshes(), ...supplyMeshes(), ...airSupportMeshes(), ...blockoutMeshes(), ...fireMeshes(), ...splashMeshes(), ...slotMeshes(), ...mapEventMeshes(), ...fieldMeshes(), ...coreTurretMeshes(), ...teleporterMeshes()];
   const art = coreArt();
   const rigs = new Map(art.rigs.map((rig) => [rig.id, rig]));
@@ -259,7 +259,8 @@ export function buildCorePack(extra: SourceMesh[] = [], landmarks: readonly Land
     made.push(mesh);
     available.add(d.mesh);
   }
-  return buildPack([...withArt(made, art.meshes), ...(HAS_SURFACES ? worldSurfaceMeshes() : []), ...(HAS_FACADES ? facadeMeshes() : []), ...extra], defaultPalette(), coreClips(), [...rigs.values()], art.details, landmarks);
+  const meshes = flatMeshes?.size ? art.meshes.map(m => flatMeshes.has(m.id) ? { ...m, flat: 0 } : m) : art.meshes;
+  return buildPack([...withArt(made, meshes), ...(HAS_SURFACES ? worldSurfaceMeshes() : []), ...(HAS_FACADES ? facadeMeshes() : []), ...extra], defaultPalette(), coreClips(), [...rigs.values()], art.details, landmarks);
 }
 
 /** Loose models under assets/source, outside authored asset packs. What the import had to say of each is printed. */
