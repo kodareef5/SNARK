@@ -45,7 +45,7 @@ const dockyard: readonly Def[] = [
   gun("core:turret_auto_gun", "auto turret gun", "core:round_advanced_rifle", 77 / BULLET),
   gun("core:turret_heavy_gun", "heavy turret gun", "core:round_advanced_rifle", 300 / BULLET),
   // ARK's bolt does 500 to what it strikes and 400 about it. Ours is one round with a blast, 500 where it lands.
-  { type: "item", class: "ammo", id: "core:bolt_tek_turret", label: "tek turret bolt", stack: 1, weight: 0, color: 14, ammo: { damage: 500, type: "energy", speed: 120, gravity: 0, blast: 3, reach: 160, mesh: "core:plasma_bolt", bolt: { flash: "core:plasma_flash", burst: "core:plasma_burst", size: 2 } } },
+  { type: "item", class: "ammo", id: "core:bolt_tek_turret", label: "tek turret bolt", stack: 1, weight: 0, color: 14, ammo: { damage: 500, type: "energy", speed: 120, gravity: 0, blast: 3, burst: "energy", reach: 160, mesh: "core:plasma_bolt", bolt: { flash: "core:plasma_flash", burst: "core:plasma_burst", size: 2 } } },
   gun("core:turret_tek_gun", "tek turret gun", "core:bolt_tek_turret", 1),
   // One block: a base of two steps would be walked up.
   shape("core:shape_turret_auto", AUTO_HALF, AUTO_HALF[0]),

@@ -17,7 +17,7 @@ const MELEE_REACH = 2.6;
 const MAX_ACT_TICKS = 250;
 
 /** How a blast is drawn, by what blew (client/core/render/blasts.ts). The first is for one that names none. */
-export const BURST_LOOKS = ["plain", "grenade", "rocket"] as const;
+export const BURST_LOOKS = ["plain", "grenade", "rocket", "energy"] as const;
 export type BurstLook = (typeof BURST_LOOKS)[number];
 
 /** The places of Registry.heldPoints, in order, and their bits in Registry.heldHas. */

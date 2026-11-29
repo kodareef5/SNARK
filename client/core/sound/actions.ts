@@ -39,6 +39,7 @@ const WHOOSH_FADE = 160;
 const UNTOLD_MS = 2000;
 const ROCKET = BURST_LOOKS.indexOf("rocket");
 const GRENADE = BURST_LOOKS.indexOf("grenade");
+const ENERGY = BURST_LOOKS.indexOf("energy");
 /** A hitscan line that passes this near the ear whizzes. */
 const WHIZ = 4;
 /** Health below this share beats; food or water below this share growls. */
@@ -70,6 +71,7 @@ const K = {
   debris: cueKey("burst/debris"),
   wave: cueKey("burst/shockwave"),
   distant: cueKey("burst/distant"),
+  energy: cueKey("burst/energy"),
   marker: cueKey("hit/marker"),
   head: cueKey("hit/head"),
   kill: cueKey("kill"),
@@ -320,7 +322,8 @@ export class ActionSounds {
             if (d <= WAVE_NEAR) hear(survivor, K.wave, -1, e.x, e.y, e.z, 0, 1 - 0.5 * (d / WAVE_NEAR), false, late);
             if (d <= DEBRIS_NEAR) hear(survivor, K.debris, -1, e.x, e.y, e.z, 0, 0.8, false, late + DEBRIS_AFTER);
           }
-        } else {
+        } else if (look === ENERGY) hear(survivor, K.energy, -1, e.x, e.y, e.z, 0, 1, false, late);
+        else {
           hear(survivor, d <= BLAST_NEAR ? K.near : K.blastFar, -1, e.x, e.y, e.z, 0, 1, false, late);
           if (look === GRENADE && d <= DEBRIS_NEAR) hear(survivor, K.debris, -1, e.x, e.y, e.z, 0, 0.5, false, late + DEBRIS_AFTER);
         }
