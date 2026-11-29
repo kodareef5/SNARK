@@ -43,6 +43,8 @@ import { StreetWires } from "./street-wires.ts";
 import type { Falling } from "../rubble.ts";
 import type { ShotEnd } from "../occasions.ts";
 import type { Shots } from "../shots.ts";
+import type { FieldsSeen } from "../fields-seen.ts";
+import type { WaterHitRing } from "../water-hits.ts";
 import type { SupplyView } from "../supply.ts";
 import { writeDropSky } from "./supply-sky.ts";
 import type { RemoteSample } from "../session.ts";
@@ -51,6 +53,8 @@ import { farPlane, type Camera } from "./camera.ts";
 import { Characters, riderFitScratch, seatScratch, type RiderFit, type VehicleRenderPose, type VehicleSeatPose } from "./characters.ts";
 import { exhaustPhase } from "./suit-finish.ts";
 import { Blasts } from "./blasts.ts";
+import { Splashes } from "./splashes.ts";
+import type { SplashMeshes } from "./splash-meshes.ts";
 import { Fires } from "./fires.ts";
 import { FireLights } from "./fire-lights.ts";
 import { Mirage } from "./mirage.ts";
@@ -69,7 +73,7 @@ import { MADE_AT, OPTIC_AT, OPTIC_HEAT } from "./packet.ts";
 import { SLOT_HEAD } from "../../../shared/anim/human.ts";
 import { FACE_ROWS } from "../../../shared/people/faces.ts";
 import { HAIR_ROWS } from "./hair-motion.ts";
-import { BONE_FLOATS, GLASS_AT, DRAW_BENT, DRAW_BLEND, DRAW_CUTOUT, DRAW_GROUND, DRAW_ONE_BONE, DRAW_PLAIN, DRAW_SKINNED, FRAME, FramePacket, InstanceWriter, MAX_BONES, MAX_DRAWS, MAX_TILES, PASS_FAR, PASS_NEAR, TRANSIENT_BUFFER, markJoins, texturedFlags, quadIndexCount, SHORE_AT } from "./packet.ts";
+import { BONE_FLOATS, GLASS_AT, DRAW_BENT, DRAW_BLEND, DRAW_CUTOUT, DRAW_GROUND, DRAW_ONE_BONE, DRAW_PLAIN, DRAW_SKINNED, FRAME, FramePacket, InstanceWriter, MAX_BONES, MAX_TILES, PASS_FAR, PASS_NEAR, TRANSIENT_BUFFER, markJoins, texturedFlags, quadIndexCount, SHORE_AT } from "./packet.ts";
 import { MADE_MARK, WorldFinishes, citySurface, finishTaps, surfaceCity } from "./world-surfaces.ts";
 import { FIELD_PHASE, fieldPhase } from "./tek-field.ts";
 import { madePhase, materialIndex, noMade, texgenBytes } from "../texgen/layers.ts";
@@ -98,6 +102,7 @@ import { SupplyDrops } from "./passes/supply-drops.ts";
 import { TideEyes } from "./passes/tide-eyes.ts";
 import type { Orbs } from "./passes/orb.ts";
 import type { MapEventPass } from "./passes/map-events.ts";
+import type { TeleportPass } from "./passes/teleports.ts";
 import type { MapEventsCode, MapEventsShown } from "../mapevent/shown.ts";
 import type { OrbScreen, writeOrb } from "./orb.ts";
 import type { ScreenPlayer } from "../video/player.ts";
@@ -140,6 +145,12 @@ export interface RenderWorld {
   readonly landmarks?: readonly MapLandmark[];
 }
 
+/** The fields' pass as a scene holds it (passes/fields.ts): what it draws, and the light the nearest orb casts (orb.ts OrbCast). */
+export interface FieldPass extends Required<Pass> {
+  seen: FieldsSeen | null;
+  orbLight: Float64Array | null;
+}
+
 /** The viewer's own body, which is not among the remote entities. */
 export interface OwnBody {
   kind: number;
@@ -154,6 +165,8 @@ export interface OwnBody {
   tick: number;
   /** Drawn over everything, without its head. */
   firstPerson: boolean;
+  /** Turned as a whole on a stand, as the creator shows it: its feet turn with it. */
+  turntable?: boolean;
   /** Six colour regions. Zero leaves the species' own. Used when it has no look. */
   readonly colors: Uint8Array;
   look: Uint8Array | null;
@@ -192,7 +205,7 @@ const FINEST_KEPT = 0.8;
 const EXTRA_ROWS = FACE_ROWS + HAIR_ROWS;
 
 /** The index among the remote entities, which are sorted by id, of the one with this id, or -1. */
-function indexOfId(remote: RemoteSample, id: number): number {
+export function indexOfId(remote: RemoteSample, id: number): number {
   let lo = 0;
   let hi = remote.count - 1;
   while (lo <= hi) {
@@ -367,9 +380,33 @@ export class Scene {
     }
   }
   private shotsDrawn: Shots | null = null;
+  /** Things meeting water, which the app finds (water-hits.ts): the passes read them from the frame, the details here. */
+  get waterHits(): WaterHitRing | null { return this.hitsRing; }
+  set waterHits(ring: WaterHitRing | null) {
+    this.hitsRing = ring;
+    this.details.hits = ring;
+    this.splashes.hits = ring;
+    if (this.splashMeshes) this.splashMeshes.hits = ring;
+  }
+  private hitsRing: WaterHitRing | null = null;
   shotTick = 0;
   /** The scene draws rocket flames, smoke and blasts. */
   readonly blasts: Blasts;
+  /** The water each hit throws into the air, among the details. */
+  readonly splashes: Splashes;
+  /**
+   * The water mesh pass loads after the first frame.
+   * Until then a hit is drawn by its particles alone, whole.
+   */
+  static splash: { SplashMeshes: typeof SplashMeshes } | null = null;
+  /** The water each hit throws up as meshes, on the tiers that draw them, once its code has come. */
+  splashMeshes: SplashMeshes | null = null;
+  /** Whether hits throw water up, which a page turns off for a before and after (passes.ts "splash"). */
+  get splashing(): boolean { return this.splashes.on; }
+  set splashing(on: boolean) {
+    this.splashes.on = on;
+    if (this.splashMeshes) this.splashMeshes.on = on;
+  }
   /** The screens on props (passes/screens.ts), which the app tells each frame what each type shows. */
   readonly screens: Screens;
   /** The prints on garments (prints.ts): their pictures on the card, and the layer each wearer's instance names. */
@@ -489,11 +526,11 @@ export class Scene {
   private readonly mountState = new AnimState();
   private readonly state = new AnimState();
   /** The characters' draws, given their depth ranges once their instances are written (bodyPasses). A one-bone draw's offset holds its stand-in's first bone. */
-  private readonly drawBody = (mesh: number, lod: number, first: number, count: number, flags: number, layer: number, standIn: number, hide: number, made: number): void => {
+  private readonly drawBody = (mesh: number, lod: number, first: number, count: number, flags: number, layer: number, standIn: number, hide: number, made: number, sweep?: number): void => {
     // A body that shimmers carries it on its own draw, and no other does.
     const glow = this.characters.glowNow;
     if (glow > 0) this.characters.glowOf(glow, this.put.glow);
-    this.put.draw(mesh, lod, TRANSIENT_BUFFER, first, count, standIn, 0, 0, flags, NEAR, 0, layer, lod, 1, hide, made);
+    this.put.draw(mesh, lod, TRANSIENT_BUFFER, first, count, standIn, sweep === undefined ? 0 : 1, sweep ?? 0, flags, NEAR, 0, layer, lod, 1, hide, made);
     if (glow > 0) this.put.glow.fill(0);
   };
   /** Per content index, 1 for a kind a landmark brings, which the far city leaves to the landmark's far mesh. */
@@ -589,9 +626,20 @@ export class Scene {
   set supply(view: SupplyView | null) { this.supplyDrops.view = view; }
   /** The map events' code (mapevent-late.ts), which comes once a session is told of one. Until then a scene draws none. */
   static mapEvents: MapEventsCode | null = null;
+  /** The turrets' heads, once their code has come (mounts-late.ts). */
+  mountPass: Pass | null = null;
   /** The map events told and the tick to draw them at, which the app sets (mapevent/part.ts); null before any. */
   mapEventsShown: MapEventsShown | null = null;
   private eventPass: MapEventPass | null = null;
+  /** The teleports' show (teleport-late.ts), which its code sets once a session is told of one; null before. */
+  teleportPass: TeleportPass | null = null;
+  /** The fields' pass (field-sight.ts), which comes with their code. Until then a scene draws no shell. */
+  static fields: ((assets: Assets) => FieldPass) | null = null;
+  /** What the fields' pass draws where a tool sets it; else the shots' view of the session's (fields-seen.ts). */
+  fieldsSeen: FieldsSeen | null = null;
+  private fieldsPass: FieldPass | null = null;
+  /** The fields' pass once made, for what measures it. */
+  get fieldShells(): FieldPass | null { return this.fieldsPass; }
   private readonly palette: Uint8Array;
   get cascades(): Cascades {
     return this.casting.cascades;
@@ -724,6 +772,8 @@ export class Scene {
     this.supplyDrops = new SupplyDrops(reg, this.assets, pack.palette, this.details);
     this.palette = pack.palette;
     this.blasts = new Blasts(reg, this.assets, this.put, this.details);
+    this.splashes = new Splashes(this.details);
+    this.splashReg = reg;
     this.blasts.hf = this.world.hf;
     this.fires = new Fires(reg, this.assets, this.put);
     this.screens = new Screens(reg.screenFace);
@@ -776,6 +826,7 @@ export class Scene {
     if (probe) ["begin", "update", "draw", "order", "close"].forEach((name, k) => (this.spans[k] = probe.slot(name, parent)));
     this.hooks = probe ? probe.walk(this.passes, this.spans[1]!, this.spans[2]!) : walk(this.passes.map((r) => r[1]));
     this.waters.time(probe, probe ? probe.slot("waters", this.spans[2]!) : -1);
+    this.nearStore.time(probe, probe ? probe.slot("near store", this.spans[2]!) : -1);
   }
 
   /** While the build is timed: its span `k` ran from `from` until now. Returns now, or 0 untimed. */
@@ -1003,6 +1054,7 @@ export class Scene {
     f.tick = this.shotTick;
     f.view = this.viewDistance;
     f.under = under;
+    f.waterHits = this.hitsRing;
     f.hider = undefined;
     return f;
   }
@@ -1029,19 +1081,28 @@ export class Scene {
       ...this.layers.rows,
       ["ground casters", this.casting.ground],
       ["loose entities", this.looseEntities],
+      ["teleports", { update: (f) => {
+        this.teleportPass?.update(f);
+        this.characters.sweep = this.teleportPass?.sweeping ? this.teleportPass : null;
+      } }],
       ["bodies", { draw: (f) => this.bodies(f.cam, f.remote) }],
       ["air support", this.airSupport],
+      ["mounts", { draw: (f) => this.mountPass?.draw?.(f) }],
       ["map events", { update: (f) => this.mapEventPass?.update(f), draw: (f) => this.mapEventPass?.draw(f) }],
       ["beams", this.marks],
       ["rubble", this.looseEntities.rubble],
       ["tree falls", { draw: () => { if (this.treeFalls.count > 0) this.treeFalls.frame(this.now, this.fallTree); } }],
       ["ghost", this.placing],
       ["things", this.loose],
+      // Before the details, so a plunge's drops and mist are drawn over its sheets.
+      ["splash meshes", { draw: (f) => this.splashMeshes?.draw(f) }],
       ["details", { draw: (f) => this.showDetails(f.cam, f.remote) }],
       // After the details, so a fire's flames are drawn over its own smoke and what lies round it.
       ["fires", { draw: (f) => this.fires.draw(p, f.cam, f.now) }],
       // After the details, so fire is drawn over the dust and smoke round it.
       ["blasts", { draw: (f) => { this.blasts.draw(p, f.cam, f.now, this.veiled); this.veiled(0); } }],
+      // After what is see-through inside or behind a shell, which it veils.
+      ["fields", { update: (f) => this.fieldPass()?.update(f), draw: (f) => this.fieldPass()?.draw(f) }],
       // Last but the viewer's own body: screens are the least of a frame.
       ["screens", this.screens],
       [
@@ -1086,6 +1147,30 @@ export class Scene {
     return pass;
   }
 
+  /** The fields' pass, made once their code has come, with what it draws and the light the nearest orb casts. */
+  private fieldPass(): FieldPass | null {
+    const seen = this.fieldsSeen ?? this.shotsDrawn?.fieldsSeen ?? null;
+    if (!seen || !Scene.fields) return null;
+    const pass = (this.fieldsPass ??= Scene.fields(this.assets));
+    pass.seen = seen;
+    pass.orbLight = this.orbs?.cast.shown ?? pass.orbLight;
+    return pass;
+  }
+
+  /** Start the readers after particles have answered the hits already in the ring. */
+  private splashPasses(): void {
+    const late = Scene.splash;
+    if (!late) return;
+    if (!this.splashMeshes) {
+      this.splashMeshes = new late.SplashMeshes(this.splashReg, this.assets, this.put, (kind) => this.characters.creature(kind));
+      this.splashMeshes.hits = this.hitsRing;
+      this.splashMeshes.on = this.splashes.on;
+      this.splashes.meshShare = (hit) => this.splashMeshes!.claimed(hit);
+    }
+
+  }
+  private splashReg!: Registry;
+
   /** The orbs' pass, made once its code has come (orb-late.ts), where the map has an orb. */
   private orbPass(f: Frame): Orbs | null {
     if (!f.world.orbs || !Scene.orb) return null;
@@ -1117,8 +1202,10 @@ export class Scene {
     this.blasts.light(fireLights, cam, this.now);
     if (p.tier.post?.mirage) this.blasts.waver(mirage, cam, this.now);
     fireLights.write(p.frame, p.tier.lit ? p.tier.fires.lights : 0, this.now, lampsOn(p.frame));
-    const beacons = this.supplyDrops.beacons;
-    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + windscreens.count + rotorBlur.count + patrolLights.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0));
+    const beacons = this.supplyDrops.beacons, teleports = this.teleportPass?.cards;
+    this.splashes.frame(this.now, this.assets.tier);
+    this.splashPasses();
+    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, beacons.count + tireContacts.count + windscreens.count + rotorBlur.count + patrolLights.count + thrusterPlumes.count + streetLamps.count + streetWires.count + this.damage.count + fires.count + mirage.count + this.dust.count + this.blasts.count + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0));
     const particles = p.detailCount;
     // An orb's halo first of the cards, so what is nearer is drawn over it.
     orbCards?.write(p);
@@ -1146,6 +1233,7 @@ export class Scene {
     tireContacts.write(p);
     windscreens.write(p);
     fields?.write(p);
+    teleports?.write(p);
     // The damage numbers' cards, drawn last of all below, over the clouds too.
     const numbers = p.detailCount;
     this.damage.write(p);
@@ -1174,7 +1262,9 @@ export class Scene {
     if (fires.count > 0) this.put.drawDetails(burning, dust - burning, DRAW_BLEND, fires.passes(cam));
     this.put.drawDetails(dust, smoke - dust, DRAW_BLEND, this.dust.passes(cam));
     this.put.drawDetails(smoke, wheelsAndGlass - smoke, DRAW_BLEND, this.blasts.passes(cam));
-    this.put.drawDetails(wheelsAndGlass, numbers - wheelsAndGlass, DRAW_BLEND, tireContacts.passes(cam) | windscreens.passes(cam) | (fields?.count ? fields.passes(cam) : 0));
+    // The room kept for the teleports' light is theirs now, in this draw (TeleportPass.update).
+    this.put.release(this.teleportPass?.held ?? 0);
+    this.put.drawDetails(wheelsAndGlass, numbers - wheelsAndGlass, DRAW_BLEND, tireContacts.passes(cam) | windscreens.passes(cam) | (fields?.count ? fields.passes(cam) : 0) | (teleports?.count ? teleports.passes(cam) : 0));
     this.put.drawDetails(seen, solid, DRAW_CUTOUT, far);
     this.put.drawDetails(seen + solid, p.detailCount - seen - solid, DRAW_BLEND, far);
     veil.numbers = numbers;
@@ -1323,7 +1413,10 @@ export class Scene {
       }
       if (impaled) ch.add(p, own.kind, at[0]!, at[1]!, at[2]!, remote!.yaw[j]!, own.state, own.tick, own.look, 0, own.colors, 0, own.gear, 0, own.id, own.firstPerson, own.firstPerson, 1, false, false, null, 0, undefined, undefined, false, true);
       else if (saddled) ch.add(p, own.kind, at[0]!, at[1]!, at[2]!, own.yaw, own.state, own.tick, own.look, 0, own.colors, 0, own.gear, 0, own.id, own.firstPerson, own.firstPerson, 1, false, false, at, 3, undefined, undefined, false, false, this.ownRiderFit);
-      else ch.add(p, own.kind, own.x - cam.x, own.y - cam.y, own.z - cam.z, own.yaw, own.state, own.tick, own.look, 0, own.colors, 0, own.gear, 0, own.id, own.firstPerson, own.firstPerson, 1, false, false, null, 0, own.vehicle, seat);
+      else {
+        ch.turntable = own.turntable === true;
+        ch.add(p, own.kind, own.x - cam.x, own.y - cam.y, own.z - cam.z, own.yaw, own.state, own.tick, own.look, 0, own.colors, 0, own.gear, 0, own.id, own.firstPerson, own.firstPerson, 1, false, false, null, 0, own.vehicle, seat);
+      }
     }
     this.shots?.posePlasma(ch, p, cam);
     if (remote && unseen > 0) this.poseUnseen(remote, unseen);
@@ -1549,7 +1642,7 @@ export class Scene {
       if (passes === (NEAR | FAR)) {
         let sections = 1;
         while (d + sections < p.drawCount && p.drawFirst[d + sections] === first && p.drawMesh[d + sections] === p.drawMesh[d]) sections++;
-        if (p.drawCount + this.put.doubled + sections > MAX_DRAWS) {
+        if (p.drawCount + this.put.doubled + sections > this.put.limit) {
           p.dropped++;
           passes = NEAR;
         } else {

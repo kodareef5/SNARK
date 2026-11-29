@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHECK_MS_GROWING, CHECK_MS_STEADY, NEW_HIGH, memoryCheckDue } from "../../client/core/memory-check.ts";
+import { CHECK_MS_GROWING, NEW_HIGH, memoryCheckDue } from "../../client/core/memory-check.ts";
 
 // A GPU query blocks until the GPU has finished its queue: 30 to 60 ms on a busy GPU. Tests cannot import client/shell,
 // so this reads gl.ts as text and checks that a frame makes no blocking call except the one out-of-memory check.
@@ -28,7 +28,7 @@ test("memory check: runs at once when the GPU is idle, never with nothing upload
 
 test("memory check: a busy GPU under half the tier's budget is never checked on a timer", () => {
   // Loading a city: use at a new high every few seconds, nothing checked yet.
-  for (const used of [60 * MB, 300 * MB, SAFE]) expect(memoryCheckDue(false, CHECK_MS_STEADY * 10, used, 0, SAFE)).toBe(false);
+  for (const used of [60 * MB, 300 * MB, SAFE]) expect(memoryCheckDue(false, 600_000, used, 0, SAFE)).toBe(false);
 });
 
 test("memory check: busy GPU over half the budget with use at a new high checks after 5 s", () => {
@@ -39,10 +39,19 @@ test("memory check: busy GPU over half the budget with use at a new high checks 
   expect(memoryCheckDue(false, CHECK_MS_GROWING, SAFE + MB, 0, SAFE)).toBe(true);
 });
 
-test("memory check: busy GPU over half the budget with use under an earlier high checks after 60 s", () => {
+test("memory check: a busy GPU whose use has passed a check is not checked again, however long it runs", () => {
+  // Standing still in a city for ten minutes, textures swapping in and out: a check each minute was a 60 ms hitch.
   const checked = 1000 * MB;
-  for (const used of [checked * 0.9, checked, checked * NEW_HIGH]) {
-    expect(memoryCheckDue(false, CHECK_MS_GROWING * 4, used, checked, SAFE)).toBe(false);
-    expect(memoryCheckDue(false, CHECK_MS_STEADY, used, checked, SAFE)).toBe(true);
+  for (const used of [checked * 0.9, checked, checked * NEW_HIGH]) expect(memoryCheckDue(false, 600_000, used, checked, SAFE)).toBe(false);
+});
+
+test("memory check: from half the budget to all of it a busy GPU is checked four times at most", () => {
+  let checked = 0, checks = 0;
+  for (let used = SAFE; used <= 2 * SAFE; used += MB) {
+    if (!memoryCheckDue(false, CHECK_MS_GROWING, used, checked, SAFE)) continue;
+    checked = used;
+    checks++;
   }
+  expect(checks).toBeLessThanOrEqual(4);
+  expect(checks).toBeGreaterThanOrEqual(2);
 });

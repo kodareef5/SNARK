@@ -79,7 +79,7 @@ all("staple.blue", "blue staples", some("wood", 15, 30), some("stone", 15, 30), 
 all("staple.purple", "purple staples", some("ingot", 10, 20), some("hide", 15, 25), some("gunpowder", 10, 20), some("paste", 1, 2));
 all("staple.yellow", "yellow staples", some("ingot", 25, 45), some("paste", 4, 8), some("oil", 8, 16), some("crystal", 2, 4));
 all("staple.red", "red staples", some("ingot", 50, 90), some("polymer", 3, 5), some("electronics", 6, 12), some("gasoline", 3, 5));
-all("staple.meridian", "Meridian staples", some("ingot", 90, 150), some("polymer", 8, 12), some("electronics", 15, 25), some("gasoline", 4, 6));
+all("staple.meridian", "Meridian staples", some("ingot", 90, 150), some("polymer", 8, 12), some("electronics", 15, 25), some("gasoline", 4, 6), some("element_shard", 20, 40));
 
 // A class's own materials, which a table too thin of its own is topped up from, so its mark stays true.
 all("fill.shelter", "building materials", some("wood", 20), some("thatch", 20), some("stone", 10));
@@ -205,12 +205,12 @@ prize("armour", "meridian", 2, 2, ...suit("riot").map((p) => some(p, 1)), ...sui
 kit("stable", "meridian", some("dart_shock", 15, 25), some("narcotic", 80, 120, ballast), some("soul_ball", 3, 5));
 prize("stable", "meridian", 2, 2, some("saddle_rex", 1), some("saddle_spino", 1), some("saddle_brachio", 1), some("piece_soul_vault", 1, 1, w(0.5)));
 kit("works", "meridian", some("polymer", 50, 70), some("electronics", 60, 100), some("ingot", 100, 160, ballast));
-prize("works", "meridian", 1, 1, some("polymer", 80, 120), some("electronics", 200, 280), some("piece_fabricator", 2, 3, w(0.6)), some("piece_vault", 1, 1, w(0.3)), some("piece_refrigerator", 1, 2, w(0.6)), plan("piece_forge_industrial", w(0.6)), plan("piece_grinder", w(0.4)), plan("piece_chemistry_bench", w(0.12)), plan("piece_cooker_industrial", w(0.08)));
+prize("works", "meridian", 1, 1, some("polymer", 80, 120), some("electronics", 200, 280), some("piece_fabricator", 2, 3, w(0.6)), some("piece_vault", 1, 1, w(0.3)), some("piece_refrigerator", 1, 2, w(0.6)), plan("piece_forge_industrial", w(0.6)), plan("piece_grinder", w(0.4)), plan("piece_chemistry_bench", w(0.12)), plan("piece_cooker_industrial", w(0.08)), some("element", 4, 8, w(0.6)));
 kit("provisions", "meridian", some("jerky_prime", 30, 50), some("narcotic", 80, 120), some("ingot", 200, 300), some("paste", 60, 100, ballast));
 prize("provisions", "meridian", 2, 2, ...RED_STORES.map((e) => ({ ...e, min: e.min * 2, max: e.max * 2 })));
 // A diver's mask, tank and flippers in every one; the leggings, which are most of the set's worth, are a prize.
 kit("voyage", "meridian", some("gasoline", 150, 250, ballast), some("polymer", 25, 35), some("electronics", 50, 70), some("ingot", 100, 160), some("scuba_mask", 1), some("scuba_tank", 1), some("scuba_flippers", 1));
-prize("voyage", "meridian", 1, 1, some("gasoline", 400, 600), some("polymer", 80, 120), some("electronics", 200, 280), some("boat_assembly", 1, 1, { weight: 0.11, jackpot: true }), some("helicopter_assembly", 1, 1, { weight: 0.05, jackpot: true }), some("scuba_leggings", 1));
+prize("voyage", "meridian", 1, 1, some("gasoline", 400, 600), some("polymer", 80, 120), some("electronics", 200, 280), some("boat_assembly", 1, 1, { weight: 0.11, jackpot: true }), some("helicopter_assembly", 1, 1, { weight: 0.05, jackpot: true }), some("scuba_leggings", 1), some("element", 3, 6, w(0.5)));
 
 /** Every tier and class has its table, of the same four parts; a ringed drop adds a second prize and makes the echo sure. */
 function tables(): Record<string, TableDoc> {

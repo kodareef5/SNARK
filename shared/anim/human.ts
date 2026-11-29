@@ -36,6 +36,11 @@ export const B_PROP_R = 27;
 export const B_FINGERTIPS_L = 28;
 export const B_FINGERTIPS_R = 29;
 export const HUMAN_BONES = 30;
+/** The legs a survivor keeps planted as it turns on the spot (client/core/render/planted.ts). */
+export const HUMAN_PLANT: readonly { readonly root: number; readonly knee: number; readonly end: number }[] = [
+  { root: B_UPPER_LEG_L, knee: B_LOWER_LEG_L, end: B_FOOT_L },
+  { root: B_UPPER_LEG_R, knee: B_LOWER_LEG_R, end: B_FOOT_R },
+];
 
 export const ZONE_NONE = 0;
 export const ZONE_HEAD = 1;

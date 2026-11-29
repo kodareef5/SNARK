@@ -1,5 +1,6 @@
 // The weapons program's contracts (planning/reference/weapons-plan.md, W0): the wire fields it added and the stubs later
 // projects build on.
+import { TURRETS } from "../../content/items/turrets.ts";
 import { BLOCKED_OUT } from "../../content/items/blockouts.ts";
 import { LAUNCHER } from "../../content/items/launcher.ts";
 import { JET_ARMS } from "../../content/vehicles/jet.ts";
@@ -101,8 +102,8 @@ test("every weapon and round today compiles as it did: no stub in its timings, a
   // What is blocked out has numbers of its own, held by tests/items/blockouts.test.ts.
   // The plasma guns came after these contracts, with a reach and a look of their own (tests/combat/plasma.test.ts).
   // The rocket launcher has a blast, a reach and a look of its own (tests/combat/rockets.test.ts), and so has what is
-  // fitted to the jet (tests/vehicles/jet-handling.test.ts).
-  const blocked = new Set([...BLOCKED_OUT, ...[...PLASMA, ...LAUNCHER, ...JET_ARMS].filter((d) => d.type === "item").map((d) => d.id)]);
+  // fitted to the jet (tests/vehicles/jet-handling.test.ts), and the turrets' guns and bolt (tests/combat/mount-fire.test.ts).
+  const blocked = new Set([...BLOCKED_OUT, ...[...PLASMA, ...LAUNCHER, ...JET_ARMS, ...TURRETS].filter((d) => d.type === "item").map((d) => d.id)]);
   for (let i = 1; i < reg.defs.length; i++) {
     if (blocked.has(reg.ids[i]!)) continue;
     const w = reg.weapon[i];

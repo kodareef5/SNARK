@@ -26,7 +26,7 @@ test("what goes together is remembered as one removal a chunk, in runs of slots;
   expect([a.map((r) => r & 0xffff), b.map((r) => r & 0xffff), Math.floor(b[0]! / 65536)]).toEqual([[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [0, 1, 2], 1]);
   const told: [number, number][] = [];
   const changed: number[] = [];
-  w.structs.onRemove = (ref, cause) => void told.push([ref, cause]);
+  w.structs.onRemove.on((ref, cause) => void told.push([ref, cause]));
   w.structs.onChunkChanged = (chunk) => void changed.push(chunk);
   const [v0, v1] = [t0.version, t1.version];
   // The first seven refs are out of order, with one twice and one never built, so five go and each chunk changes once.
@@ -93,10 +93,10 @@ function ramble(w: TestWorld, rng: Rng, tries: number): number[] {
 function bringDown(w: TestWorld, victims: number[], budget: number, most: (made: number) => number = () => 1024): { calls: number; worst: number; fell: number; waves: number; largest: number } {
   const collapse = new Collapse(w.structs, w.reg, (x, z) => w.hf.heightAt(x, z));
   let fell = 0;
-  w.structs.onRemove = (ref, cause) => {
+  w.structs.onRemove.on((ref, cause) => {
     if (cause !== GONE_FELL) collapse.gone(ref);
     else fell++;
-  };
+  });
   // The collapse begins where the first victim stood.
   const ft = w.structs.chunks[Math.floor(victims[0]! / 65536)]!;
   const began = [ft.x[victims[0]! & 0xffff]!, ft.y[victims[0]! & 0xffff]!, ft.z[victims[0]! & 0xffff]!];
@@ -122,7 +122,7 @@ function bringDown(w: TestWorld, victims: number[], budget: number, most: (made:
       expect([g.x, g.y, g.z]).toEqual(began);
     }
   }
-  w.structs.onRemove = null;
+  w.structs.onRemove.clear();
   return { calls, worst, fell, waves: collapse.waves, largest };
 }
 
@@ -204,7 +204,7 @@ test("a second break while a collapse runs joins it, and what is left is as if b
     const west = roots.filter((ref) => row(ref).t.x[row(ref).slot]! <= middle);
     const east = roots.filter((ref) => row(ref).t.x[row(ref).slot]! > middle);
     const collapse = new Collapse(w.structs, w.reg, (x, z) => w.hf.heightAt(x, z));
-    w.structs.onRemove = (ref, cause) => void (cause !== GONE_FELL && collapse.gone(ref));
+    w.structs.onRemove.on((ref, cause) => void (cause !== GONE_FELL && collapse.gone(ref)));
     for (const ref of west) w.structs.damage(ref, 1e9, 40);
     // Three removals of three pieces, and the first collapse is still running when the east side goes.
     let tick = 41;
@@ -214,7 +214,7 @@ test("a second break while a collapse runs joins it, and what is left is as if b
     while (collapse.busy && tick < 100000) collapse.step(16000, tick++, fallMost(collapse.made));
     // One collapse from first to last: its count of removals ran on, and began again only when it settled.
     expect([collapse.busy, collapse.settled, collapse.made, collapse.chunks.size]).toEqual([false, 1, 0, 0]);
-    w.structs.onRemove = null;
+    w.structs.onRemove.clear();
     askEach(naive, [...west, ...east]);
     expect(rows(w)).toEqual(rows(naive));
     expect(w.structs.count).toBe(0);
@@ -282,7 +282,7 @@ test("two columns that lose their footing at once are two columns, though one is
   // In the south, a foundation a lattice step east of that first floor and 8,192 m from it.
   const south = start({ structs, reg }, kind("foundation"), t.x[floor & 0xffff]! + 1 / U, FOUNDATION_THICK / 2, t.z[floor & 0xffff]! - 8192, 0, 7, 100);
   const collapse = new Collapse(structs, reg, () => 0);
-  structs.onRemove = (ref, cause) => void (cause !== GONE_FELL && collapse.gone(ref));
+  structs.onRemove.on((ref, cause) => void (cause !== GONE_FELL && collapse.gone(ref)));
   structs.damage(south, 1e9, 40);
   structs.damage(floor, 1e9, 40);
   for (let k = 0; collapse.busy && k < 1000; k++) collapse.step(16000, 41 + k);

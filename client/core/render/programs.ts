@@ -14,9 +14,10 @@ import { FAR_MESH_VERTEX, FLAT_BODY_FRAGMENT, FLAT_FAR_FRAGMENT, FLAT_FRAGMENT, 
 import { EYE_DOME_FRAGMENT, EYE_DOME_VERTEX, EYE_ENERGY_GLSL, EYE_STRIKE_GLSL } from "./tide-eye.ts";
 import { DROP_GLSL } from "./supply-light.ts";
 import { FACE_FRAGMENT, FACE_VERTEX } from "./screen-shade.ts";
-import { DRAW_BLEND, DRAW_EMISSIVE, DRAW_FIRE, DRAW_ORB, DRAW_PRINTED, DRAW_SCREENS, DRAW_SKYLINE, FRAME_BLOCK, SKYLINE_MAX_FOG, DRAW_CUTOUT, DRAW_PULLED, DRAW_TEXTURED, DRAW_WATER, SOURCE_MAP, SOURCE_WINDOW, WATER_MARK_COUNT, type FramePacket } from "./packet.ts";
+import { DRAW_BLEND, DRAW_EMISSIVE, DRAW_FIELD, DRAW_FIRE, DRAW_ORB, DRAW_SPLASH, DRAW_PRINTED, DRAW_SCREENS, DRAW_SKINNED, DRAW_SKYLINE, FRAME_BLOCK, SKYLINE_MAX_FOG, DRAW_CUTOUT, DRAW_PULLED, DRAW_TEXTURED, DRAW_WATER, SOURCE_MAP, SOURCE_WINDOW, WATER_HIT_COUNT, WATER_MARK_COUNT, type FramePacket } from "./packet.ts";
 import { BLOOM_DOWN, BLOOM_UP, FINISH, POST_VERTEX, drawsLight } from "./post.ts";
 import { MIRAGE_FRAGMENT, MIRAGE_VERTEX } from "./mirage.ts";
+import { TRANSFER_FRAGMENT, TRANSFER_CLIP, TRANSFER_RIM } from "./transfer-cut.ts";
 import { DEPTH_CUTOUT_FRAGMENT, DEPTH_FRAGMENT, DEPTH_VERTEX, clampDepth, shadowDefines } from "./shadowtext.ts";
 import { MAX_PRINT_LAYERS } from "./print-term.ts";
 import { PIECE_SPALL_RIM, PIECE_SPALL_TEXT, SURFACE_ANY, surfaceFragment, surfaceVertex, type SurfaceVariant } from "./surface.ts";
@@ -66,8 +67,8 @@ const WINDOW = { uHeight: UNIT.windowHeights, uTint: UNIT.windowTint };
  * finish tones and grades.
  */
 const out = (tier: Tier, light: boolean): string => (tier.contact ? "#define CONTACT\n" : "") + (tier.roofs ? "#define ROOF\n" : "") + (drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : "");
-/** And where the tier lights by an orb (orb-light.ts), for a program that lights by `lit`: the ground's by its own say. */
-const lights = (tier: Tier, light: boolean, ground = false): string => ((ground ? tier.orb.ground : tier.orb.light) ? "#define ORB_LIGHT\n" : "") + fireLight(tier) + out(tier, light);
+/** And where the tier lights by an orb (orb-light.ts) or draws a field's meeting line (field-line.ts), for a program that lights by `lit`: the ground's by its own say. */
+const lights = (tier: Tier, light: boolean, ground = false): string => ((ground ? tier.orb.ground : tier.orb.light) ? "#define ORB_LIGHT\n" : "") + (tier.fields.line > (ground ? 0 : 1) ? "#define FIELD_LINE\n" : "") + fireLight(tier) + out(tier, light);
 /** Smoke's billows (detailtext.ts smokeOf), where the tier's fire reads both octaves of the noise: smoke is many pixels, and medium's are left plain. */
 const smokeNoise = (tier: Tier): string => (smokeBillows(tier) ? "#define SMOKE_NOISE\n" : "");
 /** Fire's light (fire-lights.ts), where the tier carries any. */
@@ -99,7 +100,7 @@ function surface(tier: Tier, format: TextureFormat, hard: boolean, light: boolea
   // A bent piece's wear (bend.ts), and a built piece's loss to its core past worn (surface.ts PIECE_SPALL), where the tier reads the finishes in full.
   const full = tier.lit && tier.finish === "full";
   const fragment = surfaceFragment(format, AIR, variant).replace(`${PIECE_SPALL_TEXT}\n`, full ? SPALL_GLSL : "").replace(PIECE_SPALL_RIM, String(SPALL_RIM));
-  return { vertex: surfaceVertex(variant), fragment: streetText(fragment, tier.lit), defines: (tier.lit ? "#define STREET\n" : "") + (full ? "#define BENT_WEAR\n#define PIECE_SPALL\n" : "") + (variant.printed ? `#define PRINT_LAYERS ${Math.min(MAX_PRINT_LAYERS, Math.max(1, tier.prints.layers))}\n` : "") + shadowDefines(tier.shadows, hard) + lights(tier, light), samplers };
+  return { vertex: surfaceVertex(variant), fragment: streetText(fragment, tier.lit), defines: (variant.drops ? "#define TRANSFER_CUT\n" : "") + (tier.lit ? "#define STREET\n" : "") + (full ? "#define BENT_WEAR\n#define PIECE_SPALL\n" : "") + (variant.printed ? `#define PRINT_LAYERS ${Math.min(MAX_PRINT_LAYERS, Math.max(1, tier.prints.layers))}\n` : "") + shadowDefines(tier.shadows, hard) + lights(tier, light), samplers };
 }
 
 /** `tier`, the texture variant, whether compared lookups come back hard, and whether the device has a light target (post.ts). */
@@ -113,7 +114,7 @@ const mesh = (tier: Tier, made: ProgramText): ProgramText => (tier.lit ? { ...ma
 
 function phaseMesh(tier: Tier, text: ProgramText): ProgramText {
   const made = mesh(tier, text);
-  return { ...made, vertex: tekPhaseVertex(made.vertex), fragment: tekPhaseFragment(made.fragment), defines: made.defines + (tier.lit ? "#define TEK_CELLS\n" : "") };
+  return { ...made, vertex: tekPhaseVertex(made.vertex), fragment: tekPhaseFragment(made.fragment), defines: made.defines + "#define TRANSFER_CUT\n" + (tier.lit ? "#define TEK_CELLS\n" : "") };
 }
 
 function water(tier: Tier, hard: boolean, light: boolean, wakes: boolean): ProgramText {
@@ -127,11 +128,13 @@ function water(tier: Tier, hard: boolean, light: boolean, wakes: boolean): Progr
 }
 
 /**
- * Fragment texts that come after the first frame, each set by the late file that holds it: the orb's (orb-late.ts).
- * Until one has come its program is not among a tier's, and nothing is drawn with it. The programs that draw prints are
- * a tier's once the first print's array is made (prints.ts), so a world with none links none of them.
+ * Texts that come after the first frame, each set by the late file that holds it: the orb's (orb-late.ts), those of
+ * water thrown up as meshes and of a baked splash's card (splash-late.ts), 80 KB of source no first frame draws with,
+ * and a field's shell's two (field-sight.ts). Until one has come its program is not among a tier's, and nothing is
+ * drawn with it. The programs that draw prints are a tier's once the first print's array is made (prints.ts), so a
+ * world with none links none of them.
  */
-export const LATE: { orb: string | null; prints: boolean } = { orb: null, prints: false };
+export const LATE: { orb: string | null; prints: boolean; splash: { vertex: string; fragment: string } | null; field: { vertex: string; fragment: string } | null } = { orb: null, prints: false, splash: null, field: null };
 
 const MAKE = {
   flat: (tier, format, hard = false, light = false) => phaseMesh(tier, flatOr(tier, format, hard, light, FLAT_MESH_VERTEX, FLAT_BODY_FRAGMENT, LIT_MESH_FRAGMENT, MESH, undefined, true)),
@@ -175,8 +178,8 @@ const MAKE = {
       ? { vertex: DETAIL_LIT_VERTEX, fragment: DETAIL_LIT_FRAGMENT, defines: "#define STREET\n" + shadowDefines(tier.shadows, hard) + lights(tier, light) + smokeNoise(tier), samplers: { uDetails: UNIT.details, uStreetEnv: UNIT.street, uSkyTable: UNIT.sky, uShadow: UNIT.shadow } }
       : { vertex: DETAIL_VERTEX, fragment: DETAIL_FLAT_FRAGMENT, defines: "", samplers: {} },
   // A caster, a cut-out caster, and the ground, each drawn from the sun into a cascade's layer.
-  depth: () => ({ vertex: tekPhaseVertex(DEPTH_VERTEX), fragment: tekPhaseFragment(DEPTH_FRAGMENT, true), defines: "", samplers: { uBones: UNIT.bones, uPieces: UNIT.pieces } }),
-  depthCutout: () => ({ vertex: tekPhaseVertex(DEPTH_VERTEX), fragment: tekPhaseFragment(DEPTH_CUTOUT_FRAGMENT, true), defines: "", samplers: { uBones: UNIT.bones, uBase: UNIT.maps, uPieces: UNIT.pieces } }),
+  depth: () => ({ vertex: tekPhaseVertex(DEPTH_VERTEX), fragment: tekPhaseFragment(DEPTH_FRAGMENT, true), defines: "#define TRANSFER_CUT\n", samplers: { uBones: UNIT.bones, uPieces: UNIT.pieces } }),
+  depthCutout: () => ({ vertex: tekPhaseVertex(DEPTH_VERTEX), fragment: tekPhaseFragment(DEPTH_CUTOUT_FRAGMENT, true), defines: "#define TRANSFER_CUT\n", samplers: { uBones: UNIT.bones, uBase: UNIT.maps, uPieces: UNIT.pieces } }),
   depthTerrain: () => ({ vertex: clampDepth(FLAT_TERRAIN_VERTEX), fragment: DEPTH_FRAGMENT, defines: "", samplers: GROUND }),
   skyline: () => ({ vertex: FLAT_MESH_VERTEX, fragment: FLAT_FRAGMENT.replace("fog * fog", `min(fog * fog, ${SKYLINE_MAX_FOG})`), defines: "", samplers: MESH }),
   // An instrument's own lights (packet.ts DRAW_EMISSIVE) where they are drawn flat: energy in a channel by the site's
@@ -186,14 +189,14 @@ const MAKE = {
   // Drawn see-through, as a map event's beam is, it shows its share of what is behind it (uAlpha).
   signal: (tier, _, __, light = false) => ({ vertex: FLAT_MESH_VERTEX, fragment: `#version 300 es
 precision highp float;
-in vec3 vRel;
+${TRANSFER_FRAGMENT}in vec3 vRel;
 flat in vec3 vColor;
 uniform vec4 uEffect;
 uniform float uAlpha;
 out vec4 o;
 ${FRAME_BLOCK}${EYE_STRIKE_GLSL}${EYE_ENERGY_GLSL}${DROP_GLSL}
 void main() {
-  vec3 n = normalize(cross(dFdx(vRel), dFdy(vRel)));
+${TRANSFER_CLIP}  vec3 n = normalize(cross(dFdx(vRel), dFdy(vRel)));
   float facing = abs(dot(n, normalize(vRel)));
   vec3 light = uEffect.y > 0. ? dropLight(0., sqrt(max(0., 1.-facing*facing)), uEffect)
     : fEyes[0].w > 0. ? eyeEnergy(vRel, -2.e9, .85*sqrt(max(0., 1.-facing*facing)), length(fwidth(vRel))) : vColor*vColor;
@@ -202,7 +205,7 @@ void main() {
 #else
   o = vec4(1.-exp(-light), uAlpha);
 #endif
-}`, defines: drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : "", samplers: MESH }),
+${TRANSFER_RIM}}`, defines: "#define TRANSFER_CUT\n" + (drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : ""), samplers: MESH }),
   depthTerrainWindow: () => ({ vertex: clampDepth(FLAT_TERRAIN_VERTEX), fragment: DEPTH_FRAGMENT, defines: "", samplers: { ...GROUND, ...WINDOW } }),
   // Fire (packet.ts DRAW_FIRE): a rocket's flame and a fireball's lobes, worked out with no texture read (fire-light.ts).
   // A lit tier lights the soot from the frame block, and a tier reads the octaves of value noise it pays for.
@@ -224,6 +227,10 @@ void main() {
   surfaceHair: (tier, format, hard = false, light = false) => surface(tier, format, hard, light, { ...SURFACE_ANY, hair: true }),
   // The air's waver over what is hot (mirage.ts): its cards' shifts, into the scene's second attachment.
   mirage: () => ({ vertex: MIRAGE_VERTEX, fragment: MIRAGE_FRAGMENT, defines: "", samplers: {} }),
+  // Water thrown up as meshes (packet.ts DRAW_SPLASH, splash-meshes.ts): shaped from its age, lit as water, in the sun's shadow.
+  splash: (tier, format, hard = false, light = false): ProgramText => LATE.splash === null ? MAKE.signal(tier, format, hard, light) : ({ vertex: LATE.splash.vertex, fragment: LATE.splash.fragment, defines: shadowDefines(tier.shadows, hard) + (drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : ""), samplers: { uSkyTable: UNIT.sky, uShadow: UNIT.shadow } }),
+  // A field's shell (packet.ts DRAW_FIELD, field-shell.ts), which low poly draws as a flat rim. Signal's texts stand in until the late ones have come.
+  field: (tier, format, hard, light = false): ProgramText => LATE.field === null ? MAKE.signal(tier, format, hard, light) : { ...LATE.field, defines: (tier.lit ? "" : "#define FIELD_FLAT\n") + (drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : ""), samplers: {} },
 } satisfies Record<string, Make>;
 
 /**
@@ -241,7 +248,10 @@ export const PROGRAM = Object.fromEntries(Object.keys(MAKE).map((name, n) => [na
  * bits of WARM_STATE, and its target, null for the scene's: the light target where its copy draws light, else the
  * canvas. A driver may make a program again the first time a draw meets a target's samples, a cut-out's coverage or a
  * set of vertex streams; a warm draw meets them first. A textured level's streams are warmed as a near body's (surface,
- * skin, entity), an attachment's (surface, entity) and a static's (surface).
+ * skin, entity), an attachment's (surface, entity) and a static's (surface), and a level's as a static's bent along a
+ * street too. `weighed` says the program's blended draws blend light already weighed by how much shows (fire and the
+ * small details): the blend's factors are part of what a driver makes a program for, and a warm draw with the other
+ * factors warms nothing. An iPhone froze 0.5 to 2 s four times at the first dust underfoot (frame.md, frame-14).
  */
 export const WARM_FORM = { mesh: 0, tile: 1, detail: 2, face: 3, none: 4, surface: 5 } as const;
 export const WARM_STATE = { opaque: 1, covered: 2, blended: 4, blendedCovered: 8 } as const;
@@ -250,10 +260,12 @@ export interface WarmDraw {
   readonly form: number;
   readonly states: number;
   readonly aim: number | null;
+  /** Whether its blended draws blend weighed light (gl.ts `set`). */
+  readonly weighed: boolean;
   /** Whether the first frame waits for it: what a first meeting or a fight draws first, people, their shadows, blood and fire. */
   readonly early: boolean;
 }
-const warm = (form: number, states: number, aim: number | null = null): WarmDraw => ({ form, states, aim, early: false });
+const warm = (form: number, states: number, aim: number | null = null, weighed = false): WarmDraw => ({ form, states, aim, weighed, early: false });
 const SOLID = WARM_STATE.opaque | WARM_STATE.blended, CUT = SOLID | WARM_STATE.covered | WARM_STATE.blendedCovered, { mesh: MESH_FORM, tile: TILE_FORM, surface: TEXTURED } = WARM_FORM;
 const WARM: Readonly<Record<keyof typeof MAKE, WarmDraw>> = {
   flat: warm(MESH_FORM, CUT),
@@ -270,14 +282,14 @@ const WARM: Readonly<Record<keyof typeof MAKE, WarmDraw>> = {
   sky: warm(WARM_FORM.none, WARM_STATE.opaque),
   water: warm(MESH_FORM, CUT),
   waterWake: warm(MESH_FORM, CUT),
-  details: warm(WARM_FORM.detail, WARM_STATE.covered | WARM_STATE.blended),
+  details: warm(WARM_FORM.detail, WARM_STATE.covered | WARM_STATE.blended, null, true),
   depth: warm(TEXTURED, WARM_STATE.opaque, WARM_AIM.shadow),
   depthCutout: warm(TEXTURED, WARM_STATE.opaque, WARM_AIM.shadow),
   depthTerrain: warm(TILE_FORM, WARM_STATE.opaque, WARM_AIM.shadow),
   skyline: warm(MESH_FORM, CUT),
   signal: warm(MESH_FORM, CUT),
   depthTerrainWindow: warm(TILE_FORM, WARM_STATE.opaque, WARM_AIM.shadow),
-  fire: warm(MESH_FORM, CUT),
+  fire: warm(MESH_FORM, CUT, null, true),
   orb: warm(MESH_FORM, CUT),
   screens: warm(WARM_FORM.face, WARM_STATE.opaque),
   bloomDown: warm(WARM_FORM.none, WARM_STATE.opaque, WARM_AIM.bloom),
@@ -288,6 +300,8 @@ const WARM: Readonly<Record<keyof typeof MAKE, WarmDraw>> = {
   surfacePrintedLayer: warm(TEXTURED, CUT),
   surfaceHair: warm(TEXTURED, CUT),
   mirage: warm(WARM_FORM.detail, WARM_STATE.blended),
+  splash: warm(MESH_FORM, WARM_STATE.blended, null, true),
+  field: warm(MESH_FORM, CUT),
 };
 /**
  * The programs the first frame waits for (WarmDraw.early). The world's own are drawn at once by the first frame or a
@@ -339,6 +353,8 @@ const ROWS: Readonly<Record<keyof typeof MAKE, readonly UniformRow[]>> = {
   surfacePrintedLayer: [...SURFACE_DRAW, ...LAYER_ROWS, ...PRINT_ROWS],
   surfaceHair: SURFACE_DRAW,
   mirage: [],
+  splash: [...FRAME_ROWS, ...MESH_ROWS],
+  field: FLAT_DRAW,
 };
 /** The same by a program's number. */
 export const UNIFORMS: readonly (readonly UniformRow[])[] = Object.keys(MAKE).map((name) => ROWS[name as keyof typeof MAKE]);
@@ -352,13 +368,13 @@ export function orderedAs(program: number): number {
 }
 
 /** The programs low poly draws with: no materials, dome, sea or shadows. */
-const UNLIT = ["skyline", "signal", "sky", "flat", "terrain", "terrainWindow", "seeThrough", "far", "pulled", "details", "fire", "orb", "screens"];
+const UNLIT = ["skyline", "signal", "sky", "flat", "terrain", "terrainWindow", "seeThrough", "far", "pulled", "details", "fire", "orb", "screens", "field"];
 const POST = ["bloomDown", "bloomUp", "finish"];
 const PRINTED = ["surfacePrinted", "surfacePrintedCut", "surfacePrintedLayer"];
 
 /** The programs a frame of `tier` may ask for, by number, which a shell may begin making before one does. */
 export function tierPrograms(tier: Tier): number[] {
-  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" || tier.split > 0) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "orb" || LATE.orb !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
+  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" || tier.split > 0) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (name !== "field" || LATE.field !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
 }
 
 /**
@@ -387,6 +403,9 @@ const DROPS = DRAW_CUTOUT | IS_HANDED | IS_SWAPPING;
  */
 export const CHOICE: readonly Choice[] = [
   pick(PROGRAM.screens, DRAW_SCREENS),
+  // Before fire's, whose bit their flags hold. A field never sets TWO_SIDED and a splash never PRINTED, so no draw takes two.
+  pick(PROGRAM.field, DRAW_FIELD),
+  pick(PROGRAM.splash, DRAW_SPLASH),
   pick(PROGRAM.fire, DRAW_FIRE),
   pick(PROGRAM.orb, DRAW_ORB),
   // An instrument's light with its strip is a SURFACE draw, which its street material draws as a channel of energy.
@@ -414,13 +433,15 @@ const PICKS = Int32Array.from(CHOICE.flatMap((c) => [c.all, c.any, c.none, c.pro
 
 /** The program draw `d` of a frame is drawn with (CHOICE), `material` its material where it has one. */
 export function drawProgram(p: FramePacket, d: number, material: PackMaterial | undefined): number {
-  const is = p.drawFlags[d]!
+  const flags = p.drawFlags[d]!;
+  const transfer = (flags & DRAW_SKINNED) !== 0 && p.drawOffset[d * 3 + 1] === 1;
+  const is = flags | (transfer ? DRAW_CUTOUT : 0)
     | (p.drawLayer[d]! > 0 ? IS_LAYERED : 0)
     | (!material || material.mask >= 0 || material.mask2 >= 0 ? IS_DYED : 0)
     | (p.drawHand[d] !== 0 ? IS_HANDED : 0)
     | (p.drawSwap[d] !== 0 ? IS_SWAPPING : 0)
     | (p.drawFade[d] !== 0 ? IS_FADED : 0)
-    | (p.frame[WATER_MARK_COUNT]! > 0 ? HAS_WAKES : 0)
+    | (p.frame[WATER_MARK_COUNT]! > 0 || p.frame[WATER_HIT_COUNT]! > 0 ? HAS_WAKES : 0)
     | (p.split > 0 ? HAS_SPLIT : 0)
     | (p.drawStreetMaterial[d] === HAIR ? IS_HAIR : 0);
   for (let k = 0; k < PICKS.length; k += 4) {

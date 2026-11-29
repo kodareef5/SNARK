@@ -66,8 +66,11 @@ or seconds. `count` changes the effect's count for this entry, and `on` lists th
 | `thick` | a thick puff of smoke worked out with no picture, lit on its sunward side and shaded on the other, torn as it ages, for smoke a wisp of dust is too thin for |
 | `stain` | a dark patch with rays on the ground that takes light and gives none: a scorch |
 | `appear` | seconds a see-through one takes to come in (0.08): smoke that shows only as the fire over it cools |
+| `water` | `sheet` (a torn film drawn out along its way, white at its rim) or `spray` (hard specks `specks` metres apart), lit as water; gone once it falls back into water |
 
-An effect with `glow`, `thick` or `stain` reads no picture, and still names one.
+An effect with `glow`, `thick`, `stain` or `water` reads no picture, and still names one. The water a body, a hull or a
+round throws up when it meets water is the engine's (`client/core/details/water.ts`, `client/core/render/splashes.ts`),
+for every body: a sheet's `splash` answers of the shared `splash_drops` and `splash_ring` are left to it.
 
 **`pictures`**: each `file` and its `regions`, and the `flat` shape low poly draws in its place: `feather`, `puff`,
 `drop`, `ring` or `grain`.
@@ -89,6 +92,15 @@ An effect with `glow`, `thick` or `stain` reads no picture, and still names one.
 bun run art -- core:details                                      the atlas, the effects and every sheet, into core/details/details.snpk
 bun run snap -- --details land --graphics medium                 a landing as frames, from 3 m and 20 m at a phone's size
 bun run snap -- --details down --graphics lowpoly --zoom 3       closer, on low poly
+```
+
+The drop range plays bodies dropped, driven, sailed, walked and shot into a bay cut into the proving ground, from 5 m,
+25 m and 30 m up, one sheet a case and camera with an index of particle and mark counts. Each case is a line of `RANGE`
+in `tools/snap/range.ts`; `bun tools/probe-lit/range.ts DIR` draws some of them on a GPU with the lit sea.
+
+```
+bun tools/snap/range.ts --out var/range                          every case
+bun tools/snap/range.ts --cases rex-6m,boat-planing              some
 ```
 
 `--details` takes `land`, `thrown`, `struck`, `down`, `death`, `up`, `splash`, `flock` (forty landing) and `fight`

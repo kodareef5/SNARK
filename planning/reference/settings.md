@@ -5,8 +5,8 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 650 of them: 287 take effect,
-173 wait for a feature that is not built yet, and 190 have no meaning in this
+is listed here, 706 of them: 350 take effect,
+166 wait for a feature that is not built yet, and 190 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
 
@@ -43,6 +43,7 @@ the admin's settings page may change a setting without a restart.
 | `TamedDinoDamageMultiplier` | 1 | Damage tamed creatures deal. Higher is more. | yes |
 | `TamedDinoResistanceMultiplier` | 1 | Damage tamed creatures take. Higher takes more. | yes |
 | `StructureResistanceMultiplier` | 1 | Damage things built take. Higher takes more. | yes |
+| `StructureDamageMultiplier` | 1 | Damage dealt by things built, such as turrets. Higher is more. | yes |
 | `ShowFloatingDamageText` | False | The damage of a hit is shown as a number where it landed. | yes; clients are told |
 | `AllowHitMarkers` | True | A mark is shown at the crosshair when a hit lands. | yes; clients are told |
 | `PlayerCharacterFoodDrainMultiplier` | 1 | How fast survivors hunger. Higher is faster. | yes |
@@ -173,6 +174,11 @@ the admin's settings page may change a setting without a restart.
 | `DecidePolicy` | none | Who makes each of the movers' small choices, as point=policy pairs with a comma between; * is every point not named. off is today's behaviour, watch answers and logs without acting, rule acts on the hand rule, model on trained weights. Empty is all off. *Ours (planning/workstreams/decide.md). The points are listed at /admin/decide.json.* | yes |
 | `DecideSample` | 256 | One answer in this many is written to the decision log, with what became of the mover; 0 writes none. *Ours.* | yes |
 | `DecideLogMegabytes` | 64 | Megabytes of decision log a world may write in a day. *Ours.* | yes |
+| `FlightReactionTicks` | 6 | Ticks before a body the server flies sees another move or come into view: its reaction time, at 30 ticks a second. 6 is 0.2 s. *Ours (planning/workstreams/flight.md). Fairness for flyers in a fight.* | yes |
+| `FlightTurnRate` | 720 | Degrees a second a flyer's view may turn at most, as a player's hand would; 0 is no limit. *Ours. It strafes freely, so this limits where it looks and aims, not where it goes.* | yes |
+| `FlightStepsPerTick` | 300 | Look-ahead steps all flyers together may take in a tick. A look that would pass it waits a tick and the flyer keeps what it is doing. At least two of a look's 24-tick manoeuvres. *Ours. A step is a few microseconds; the bench in tools/flight/bench.ts sets the default.* | yes |
+| `FlightSkateStepsPerTick` | 600 | Look-ahead steps all skateboards the server rides may take in a tick, on their own budget. A board looks at its 17 manoeuvres 34 ticks ahead, 578 steps; under that a look is spread over ticks and it tricks less. *Ours. Boards are not in fights, so their cap is apart from the flyers'.* | yes |
+| `FlightHeliStepsPerTick` | 120 | Look-ahead steps all helicopters the server flies may take in a tick, on their own budget. The look steps a model of the rotor measured from its physics, about a microsecond and a half a step, so a look of its 11 manoeuvres 45 ticks ahead takes some 0.5 ms whole; at 120 it is spread over about four ticks. *Ours (planning/workstreams/flight.md). At 120 the lab's helicopter scenes (6 families of 12) arrive best; at 250 and 400 the pilot switches more and loses 4 to 5. One helicopter costs about 0.08 ms a tick on average and 0.4 ms at the 99th (a busy machine).* | yes |
 | `WorldLootEnabled` | True | Loot lies in the world besides supply drops: in creatures' bodies, by the drop book's sources. Off, nothing of it is rolled. *Ours (planning/workstreams/loot.md).* | yes |
 | `BodyLootEnabled` | True | A wild creature's body holds loot, more for a bigger creature of a higher level. Off, a body holds only what the creature carried. *Ours.* | yes |
 | `VehicleLootEnabled` | True | A found car or boat holds loot, rolled when its hold is first opened, and dead wrecks and hulls are searched. Off, a found vehicle is empty and a wreck is only salvage. *Ours.* | yes |
@@ -245,6 +251,12 @@ the admin's settings page may change a setting without a restart.
 | `CityBreaksPerMinute` | 600 | The most pieces of the map one survivor may break in a minute: each change of form, fall or emptied slot counts one, a mount's against its rider. Past it, that survivor's hits on the map do nothing until it refills, evenly through the minute. *Ours.* | yes |
 | `RubbleYieldMultiplier` | 1 | What a heap gives when mined. Higher is more. HarvestAmountMultiplier does not apply to a heap. *Ours.* | yes |
 | `WreckYieldMultiplier` | 1 | What a street's wreck gives when salvaged. Higher is more. HarvestAmountMultiplier does not apply to a wreck. *Ours.* | yes |
+| `TekGeneratorRange` | 60 | Metres a lit Tek Generator powers its tribe's devices within, measured along the ground from its middle. *Ours, after ARK's generator. A device is told at once when a change brings it in or out of reach.* | yes |
+| `TekGeneratorElementHours` | 18 | Hours one Element burns in a Tek Generator. FuelConsumptionIntervalMultiplier multiplies it. *Ours, after ARK's 18 hours. The Element burning when it changes keeps the time it had left; the next takes the new time.* | yes |
+| `OrbShield` | True | Each orb on the map holds a field the world owns, a few metres outside its ball, with no pool to break. *Ours. Its mode is OrbShieldMode.* | yes |
+| `OrbShieldMode` | `shots` | What an orb's field does. shots stops shots and blasts from outside and lets bodies through; sealed also bars bodies but those holding Fields.Orb.Enter; safe harms nothing inside and stops shots from outside; off is no field. | yes |
+| `OrbShieldGap` | 6 | Metres from an orb's ball out to its field. | yes |
+| `OrbShieldVisible` | `rim` | How an orb's field is drawn: rim is a faint rim and ripples where it is struck; shell a full shell; hidden nothing. | yes |
 
 ### Game.ini `[/script/shootergame.shootergamemode]`
 
@@ -296,6 +308,7 @@ the admin's settings page may change a setting without a restart.
 | `PreventDinoTameClassNames` | none | Species that cannot be tamed. | yes |
 | `bDisableDinoTaming` | False | Nothing can be tamed. | yes |
 | `bDisableDinoRiding` | False | Nothing can be ridden. | yes |
+| `DinoTurretDamageMultiplier` | 1 | Damage turrets do to creatures. | yes |
 | `DinoSpawnWeightMultipliers` | none | How often a species is drawn where it spawns, by its tag: `(DinoNameTag=dodo,SpawnWeightMultiplier=2,OverrideSpawnLimitPercentage=True,SpawnLimitPercentage=0.3)`. The limit is a share of each region's number. | yes |
 | `NPCReplacements` | none | One species spawned in place of another: `(FromClassName="core:dodo",ToClassName="core:parasaur")`. An empty ToClassName spawns none of it. *What is already in the world stays.* | yes |
 | `ConfigAddNPCSpawnEntriesContainer` | none | Groups added to a spawns table: `(NPCSpawnEntriesContainerClassString="core:spawns_beach",NPCSpawnEntries=((AnEntryName="Raptors",EntryWeight=0.1,NPCsToSpawnStrings=("core:raptor","core:raptor"))),NPCSpawnLimits=((NPCClassString="core:raptor",MaxPercentageOfDesiredNumToAllow=0.1)))`. NPCsToSpawnPercentageChance and NPCsSpawnOffsets are read too. | yes |
@@ -316,6 +329,11 @@ the admin's settings page may change a setting without a restart.
 | `IncreasePvPRespawnIntervalBaseAmount` | 60 | Seconds it grows from. | yes |
 | `IncreasePvPRespawnIntervalCheckPeriod` | 300 | Seconds within which a death counts as again. | yes |
 | `IncreasePvPRespawnIntervalMultiplier` | 2 | What it is multiplied by each time. | yes |
+| `MaxTribeLogs` | 400 | Lines a tribe's log keeps. *Lowered, the oldest lines go at the next line written or read (server/tribes.ts).* | yes |
+| `bLimitTurretsInRange` | True | Turrets near each other are limited. | yes |
+| `LimitTurretsNum` | 100 | The most turrets within the distance below. | yes |
+| `LimitTurretsRange` | 10000 | That distance, in ARK's units: 100 is a metre. | yes |
+| `bHardLimitTurretsInRange` | False | The turret limit applies to those already built: the newest over it do not fire. | yes |
 | `bUseSingleplayerSettings` | False | ARK's single-player factors are put on top of what the files and the command line give: taming x2.5, hatching x9, growing up x35, the wait to mate x0.15, a tame's health per level x2.125 and its melee x2.3529; and what the dead leave lies six times as long. A value set afterwards, at the console or from the live file, is that value outright. | no |
 | `bShowCreativeMode` | True | The game's menu has a Creative entry: the admin's tools, the first a sundial that turns the time of day for everyone. One without the admin role is asked there for the admin password, as enablecheats asks it. *On unless set, where ARK's default is off: with CreativeForAll, also on unless set, every survivor has cheats from the start (D956). ARK's creative mode also makes crafting free and lifts the weight a survivor carries; neither is here yet. The tools are admin actions the server checks, so a session with the role but no menu entry may still use the console.* | yes; clients are told |
 
@@ -337,6 +355,66 @@ the admin's settings page may change a setting without a restart.
 | `-NoDinosExceptWaterSpawn` | not given | No wild creatures are put in the world but those of one kind: forced, streamed, put by hand, or in water. *Undocumented by ARK's makers. No spawn region here is of those kinds, so each acts as -NoDinos; an admin's spawn still works under all of them.* | yes |
 | `-clusterid=` | none | The cluster the server is part of: servers with one cluster id and one folder list each other, and survivors travel between them. *Each needs a save of its own (--db); a new save takes the lowest world id the cluster has not given out.* | no |
 | `-ClusterDirOverride=` | none | The folder the cluster's servers share, on a local disk of this machine. The cluster's files go in a folder of the cluster id inside it. Without it, a folder named clusters beside the save. | no |
+
+### GameUserSettings.ini `[TekShields]`, module tekshield
+
+| Setting | Default | What it does | While running |
+| --- | --- | --- | --- |
+| `TekShieldHealth` | 250000 | Points a shield's pool soaks before it breaks. | yes |
+| `TekShieldTakes` | `0,0,0,1,1,1` | The share of each damage type its pool takes: melee, pierce, bullet, fire, explosive, energy. The others stop at the shell and take nothing. | yes |
+| `ShieldRegenDelayInSeconds` | 300 | Seconds after a blow before a shield's pool regrows. | yes |
+| `TekShieldRegenPerSecond` | 0 | Points a shield's pool regrows a second. 0 is none, as ARK has it. | yes |
+| `ShieldRespawnDelayInSeconds` | 3600 | Seconds after it broke before a shield rises again, if its generator is still powered. | yes |
+| `TekShieldBreaksGenerator` | False | A broken shield destroys its generator, as ARK does. Off, the generator keeps a tenth of its health and loses its element. | yes |
+| `ShieldPowerUpTimeInSeconds` | 300 | Seconds a shield charges before it stands. | yes |
+| `TekShieldMinRadius` | 6 | The smallest radius a shield is set to, in metres. | yes |
+| `TekShieldMaxRadius` | 37.5 | The largest radius a shield is set to, in metres. | yes |
+| `TekShieldResizeMetresPerSecond` | 1 | How fast a shield grows or shrinks to a new radius. 0 is at once. | yes |
+| `TekShieldElementPerHourMin` | 1 | Element an hour a shield of the smallest radius burns. | yes |
+| `TekShieldElementPerHourMax` | 10 | Element an hour a shield of the largest radius burns. | yes |
+| `TekShieldRequiresPower` | True | A shield stands only while a lit Tek Generator of its tribe reaches it. | yes |
+| `MinShieldPlacementDistanceInFoundations` | 8 | Foundations between two shield generators. | yes |
+| `TekShieldsPerTribe` | 3 | Shield generators a tribe may have. 0 is none. | yes |
+| `MaxTekShields` | 64 | Shield generators the map may have. | yes |
+| `TekShieldTrapsEnemies` | False | A stranger inside a shield as it rises may not walk out either. | yes |
+| `TekShieldEjectsOnLogin` | True | A stranger who logs in, or stops being a ghost, inside a shield is set outside it. | yes |
+
+### GameUserSettings.ini `[Teleporters]`, module teleporter
+
+| Setting | Default | What it does | While running |
+| --- | --- | --- | --- |
+| `TeleportersRequirePower` | True | A pad sends and takes only while a lit Tek Generator of its tribe reaches it. | yes |
+| `TeleportersRequirePermission` | False | Using, placing and making public a pad each need their permission (Teleporter.use, .place, .public). | yes |
+| `MaxTeleportersPerTribe` | 12 | Pads a tribe may have; 0 for no limit. | yes |
+| `MaxTeleportersPerPlayer` | 0 | Pads one survivor may set down; 0 for no limit. | yes |
+| `TeleportCooldown` | 15 | Seconds both pads rest after a teleport. | yes |
+| `TeleportCombatCooldown` | 30 | Seconds after a fight with another tribe before a survivor or tame may go. | yes |
+| `BubbleDuration` | 4 | Seconds a teleport charges before it moves anyone: the far pad shows it to everyone. | yes |
+| `EnemyFoundationPreventionRange` | 60 | Metres from another tribe's foundation within which no pad may be set down. | yes |
+| `AllowTeleportingWildDinos` | False | Wild creatures on a pad go too. | yes |
+| `AllowTeleportingVehicles` | False | Vehicles on a pad go too. Not built yet: vehicles stay either way. | yes |
+| `DisableTeleportingDinoClasses` | none | Species that never go, by content id (core:rex) or name (rex). | yes |
+| `AllowPublicTeleporters` | True | A tribe may make an unlocked pad public, for anyone to use and send to. | yes |
+| `TeleportOthersOnPublicPads` | False | On a public pad, other tribes' survivors and tames go too. | yes |
+| `AdminsSeeAllTeleporters` | True | Staff with Teleporter.admin.seeall see every pad in a panel's list. | yes |
+| `TeleportMaxBodies` | 64 | The most bodies one teleport moves; the rest stay and are named. | yes |
+
+### GameUserSettings.ini `[Turrets]`, module turrets
+
+| Setting | Default | What it does | While running |
+| --- | --- | --- | --- |
+| `TurretDamageMultiplier` | 1 | Damage turrets do. Higher is more. | yes |
+| `TurretFireRateMultiplier` | 1 | How often turrets fire. Higher is faster. | yes |
+| `TurretRangeMultiplier` | 1 | How far turrets reach at each range setting. Higher is further. | yes |
+| `TurretAmmoPerShotMultiplier` | 1 | Ammunition a shot spends. 0 spends one. | yes |
+| `TurretTargetClasses` | `survivors,ridden,tamed,wild` | What any turret may fire on: survivors, ridden, tamed and wild. | yes |
+| `TurretWarningSeconds` | `0,2,4` | The warnings a turret's owners may pick, in seconds. | yes |
+| `TurretsRequirePower` | True | Turrets fire only while a lit Tek Generator of their tribe reaches them. | yes |
+| `TurretCastsPerTick` | 16 | Shots and sight checks all turrets may make in a tick. One over waits a tick. | yes |
+| `TurretsPerTarget` | 0 | The most turrets that pick the same target. 0 is any. | yes |
+| `TurretInterceptsRockets` | True | Bullet turrets shoot down rockets and grenades their heads can follow. | yes |
+| `TurretsHarmStructures` | False | Turret rounds harm what is built. | yes |
+| `TurretAmmoBoxRange` | 30 | Metres within which an ammo box tops up its tribe's turrets. | yes |
 
 ## What waits for a feature
 
@@ -372,14 +450,8 @@ what is built next.
 
 | Setting | Default | What it does | Where |
 | --- | --- | --- | --- |
-| `StructureDamageMultiplier` | 1 | Damage dealt by things built, such as spike walls. Higher is more. | GameUserSettings.ini |
 | `AllowMultipleAttachedC4` | False | More than one charge may be stuck to a creature. | GameUserSettings.ini |
-| `DinoTurretDamageMultiplier` | 1 | Damage turrets do to creatures. | Game.ini |
 | `bPassiveDefensesDamageRiderlessDinos` | False | Spike walls harm wild creatures and tames with nobody on them. | Game.ini |
-| `bLimitTurretsInRange` | True | Turrets near each other are limited. | Game.ini |
-| `LimitTurretsNum` | 100 | The most turrets within the distance below. | Game.ini |
-| `LimitTurretsRange` | 10000 | That distance. | Game.ini |
-| `bHardLimitTurretsInRange` | False | The turret limit applies to those already built. | Game.ini |
 
 ### Structure limits, platforms, caves, and where building is prevented
 
@@ -446,7 +518,6 @@ what is built next.
 | `-pveallowtribewar` | not given | Tribe wars in PvE. | Command line |
 | `bPvEAllowTribeWar` | True | Tribes may agree to a war in PvE. | Game.ini |
 | `bPvEAllowTribeWarCancel` | False | A war agreed may be called off before it begins. | Game.ini |
-| `MaxTribeLogs` | 400 | Lines a tribe's log keeps. | Game.ini |
 | `MaxAlliancesPerTribe` | 0 | Alliances a tribe may be in. *No default given.* | Game.ini |
 | `MaxTribesPerAlliance` | 0 | Tribes an alliance may hold. *No default given.* | Game.ini |
 | `TribeSlotReuseCooldown` | 0 | Seconds a place in a tribe stays shut after someone leaves it. | Game.ini |

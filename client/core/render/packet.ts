@@ -113,6 +113,8 @@ export const DETAIL_ROTOR = 32;
 export const DETAIL_LAMP = 64;
 /** A soft column of tier-coloured light rising from a supply capsule. */
 export const DETAIL_BEACON = DETAIL_LAMP | 2;
+/** A horizontal transfer field with a narrow rim and a transparent centre. */
+export const DETAIL_SWEEP = DETAIL_LAMP | 3;
 /** Analytic soft disc of a working street lamp's light: its pool on the ground, or its glow round the lens (street-lamps.ts). */
 export const DETAIL_POOL = 128;
 /** A length of wire hung between two poles (street-wires.ts): the pool's flag over shape 1, as a pool has no shape of its own. */
@@ -147,6 +149,15 @@ export const DETAIL_SMOKE = DETAIL_POOL | DETAIL_LIT | DETAIL_PUFF;
 export const SMOKE_STEPS = 16;
 /** A scorch (shared/pack/details.ts `stain`): an uneven patch of soot with rays, which takes light and gives none. Its second colour's first byte is its seed. */
 export const DETAIL_SCORCH = DETAIL_POOL | DETAIL_LIT | 3;
+/**
+ * Water in the air, worked out with no picture and lit as water (shared/pack/details.ts `water`): a torn sheet drawn out
+ * along its way, and a spray of hard specks that fades near the water under it. Each one's second colour's first byte
+ * is its seed and its second how far through its life it is; a spray's grey byte is how many specks it is across.
+ */
+export const DETAIL_SHEET = DETAIL_POOL | DETAIL_LIT | 1;
+export const DETAIL_SPRAY = DETAIL_POOL | DETAIL_LIT | DETAIL_PUFF | 1;
+/** How many specks a spray's grey byte may say it is across, at the least and the most. */
+export const SPECKS_LEAST = 2, SPECKS_MOST = 48;
 /** The sixteenths of a DETAIL_GLOW particle's grey byte. */
 export const GLOW_STEPS = 16;
 /**
@@ -200,6 +211,17 @@ export const DRAW_SCREENS = 1 << 22;
  * layer and 0 for none, which dyes nothing: its program draws the print (print-term.ts).
  */
 export const DRAW_PRINTED = 1 << 23;
+/**
+ * A field's shell (render/passes/fields.ts): a flat draw of `core:field_shell`, its instance the field. Every bit under
+ * 24 is taken, so it is fire's bit with one no flat draw has: drawn as fire is, light weighed by what shows, front faces alone.
+ */
+export const DRAW_FIELD = DRAW_FIRE | DRAW_PRINTED;
+/**
+ * Water thrown up as meshes (render/splash-meshes.ts): a draw of `core:splash_crown`, `core:splash_column` or
+ * `core:splash_ribbon` whose instances say where each is and how old. No bit is left under the program's facts, so it is
+ * fire's bit with both faces shown, which no fire draw sets: its colour is weighed as fire's is, and both faces show.
+ */
+export const DRAW_SPLASH = DRAW_FIRE | DRAW_TWO_SIDED;
 /** Screens a frame may draw, and the floats of each, as `faces` lays them out (FACE). */
 export const MAX_FACES = 32;
 export const FACE_FLOATS = 24;
@@ -350,6 +372,9 @@ export const GROUND_PARTS = 8;
 /** Bodies the frame block holds for contact (contact.ts). */
 export const MAX_CONTACTS = 12;
 export const MAX_WATER_MARKS = 12;
+/** Things meeting water the frame block holds, each its own slots apart from the marks (water-rings.ts), and its vec4 lanes. */
+export const MAX_WATER_HITS = 8;
+export const WATER_HIT_LANES = 4;
 export const MAX_TIRE_CONTACTS = 8;
 
 /** The supply drops' streaks in the sky a frame holds, and the vec4 lanes of their section (`drops`). */
@@ -359,6 +384,8 @@ export const DROP_LANES = DROP_STREAKS * 2 + 3;
 export const ORB_LANES = 19;
 /** Lights from fire a frame carries at the most (fire-lights.ts), two lanes each. */
 export const FIRE_LIGHTS = 4;
+/** Lanes of fFields (FIELDS_AT): two fields, a lane of both, and four strikes of each. */
+export const FIELD_LANES = 11;
 
 /** A section of the frame block: its name, the first of FRAME_BLOCK's members it holds, and its floats, whole vec4s. */
 export interface FrameSection {
@@ -396,6 +423,8 @@ export const FRAME_SECTIONS = [
   { name: "window", first: "fWindow", floats: 4 },
   { name: "fires", first: "fFires", floats: FIRE_LIGHTS * 8 },
   { name: "mirage", first: "fMirage", floats: 4 },
+  { name: "fields", first: "fFields", floats: FIELD_LANES * 4 },
+  { name: "waterHits", first: "fHits", floats: 4 + MAX_WATER_HITS * WATER_HIT_LANES * 4 },
 ] as const satisfies readonly FrameSection[];
 
 /** Where each section of `rows` begins, in floats, by its name, and where the last ends, `end`. */
@@ -567,7 +596,7 @@ export const LAMP_AT = SECTION.lamp;
  * where it is drawn without, as a supersampled light target is.
  * fShore: 1 where the frame has a sea and the camera is out of the water, so the lit ground knows its height over the
  * sea from its own and is wet just over it (bank.ts shoreWet), else 0. Its second lane is CONTACT_REACH_AT, its third
- * FAR_LAYER_AT, the last is free.
+ * FAR_LAYER_AT, its last FAR_OLD_AT.
  */
 export const GLASS_AT = SECTION.glass;
 export const SHORE_AT = SECTION.shore;
@@ -575,6 +604,12 @@ export const SHORE_AT = SECTION.shore;
 export const CONTACT_REACH_AT = SECTION.shore + 1;
 /** fShore.z: the layer of the shadow array the far map is looked up in (farshadow.ts), while fFarScale is over 0. */
 export const FAR_LAYER_AT = SECTION.shore + 2;
+/**
+ * fShore.w: how much of the far map before this one still shows, 0 for none. Its sign says which layer holds that map:
+ * the one after fFarLayer where positive, the one before where negative. The two are mixed while a new map comes in, so
+ * far shadows glide where they stepped (farshadow.ts FADE).
+ */
+export const FAR_OLD_AT = SECTION.shore + 3;
 /**
  * fDrops: the supply drops' casts in the sky (supply-sky.ts). Two lanes a streak, four streaks: the unit way to its
  * head from the eye and its strength, then the unit way to where its tail ends and its tier's colour as 0xRRGGBB. Then
@@ -622,6 +657,21 @@ export const FIRES_AT = SECTION.fires;
  * phase of their waves, radians.
  */
 export const MIRAGE_AT = SECTION.mirage;
+/**
+ * fFields: the two shells nearest the eye (passes/fields.ts), each its centre from the eye and its radius (0 for none);
+ * how strongly each meets the ground and walls (field-line.ts) and the fields' clock in seconds; then each one's four
+ * strikes, the unit way to the strike from its centre, and its strength and age (field-shell.ts STRIKE_STEP).
+ */
+export const FIELDS_AT = SECTION.fields;
+/**
+ * fHits and fWaterHits: how many things meeting water the frame holds (water-rings.ts) and how many of the first of them
+ * rain drops, then four lanes each: its
+ * place from the eye, x and z, its level from the eye and its age in seconds; its size, its ring's slope now, its foam
+ * now and the foam's radius; its drops' slope, its seed, the share of its foam's life gone and the metres it reaches;
+ * its foam's outline (water-rings.ts foamLobes).
+ */
+export const WATER_HIT_COUNT = SECTION.waterHits;
+export const WATER_HITS_AT = SECTION.waterHits + 4;
 export const OPTIC_NONE = 0;
 export const OPTIC_NIGHT = 1;
 export const OPTIC_HEAT = 2;
@@ -650,6 +700,8 @@ export const FRAME_BLOCK = `layout(std140) uniform Frame {
   highp vec4 fWindow;
   highp vec4 fFires[${FIRE_LIGHTS * 2}];
   highp vec4 fMirage;
+  highp vec4 fFields[${FIELD_LANES}];
+  highp vec4 fHits, fWaterHits[${MAX_WATER_HITS * WATER_HIT_LANES}];
 };
 #define fSkyScale fSkyAbove.w
 #define fTrueSun (-fMoon.xyz)
@@ -876,7 +928,7 @@ export class FramePacket {
   readonly drawBuffer = new Uint32Array(MAX_DRAWS);
   readonly drawFirst = new Uint32Array(MAX_DRAWS);
   readonly drawInstances = new Uint32Array(MAX_DRAWS);
-  /** Camera-relative origin of the buffer's coordinates: x, y, z per draw. */
+  /** Camera-relative origin per draw. A skinned draw uses Y = 1 for a transfer and Z for its cut height from the eye. */
   readonly drawOffset = new Float32Array(MAX_DRAWS * 3);
   /** DRAW_ bits. Draws with DRAW_BLEND come last. */
   readonly drawFlags = new Uint32Array(MAX_DRAWS);
@@ -1057,6 +1109,7 @@ export class FramePacket {
     this.street = this.previousStreet = null;
     this.frame.fill(0, FRAME.tireContacts, FRAME.exhaustPhase);
     this.frame[WATER_MARK_COUNT] = 0;
+    this.frame[WATER_HIT_COUNT] = 0;
     this.frame[FRAME.previousReflection + 3] = 0;
     this.frame[FRAME.reflection + 3] = 0;
     this.uploads.length = 0;

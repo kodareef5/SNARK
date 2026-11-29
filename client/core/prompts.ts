@@ -91,6 +91,13 @@ export function buildingWord(buildings: Buildings | null, chunk: number, slot: n
   return b < 0 ? "" : (buildings!.name(b) ?? buildings!.address(b) ?? kindWords(buildings!.kind(b)));
 }
 
+/** What a tap of the use key does to a built piece of `kind`, or "" for nothing: a door or a box is used, a device says its own word. */
+export function useWord(reg: Registry, kind: number): string {
+  if (reg.opens[kind] !== 0 || reg.structSlots[kind] !== 0) return "use";
+  const use = reg.device[kind]?.use ?? "";
+  return use.charAt(0).toLowerCase() + use.slice(1);
+}
+
 function taken(r: RemoteSample, host: number, k: number): boolean {
   for (let j = 0; j < r.count; j++) if (r.seat[j] === r.id[host]! + 1 && r.seatGen[j] === r.gen[host] && r.seatSlot[j] === k + 1) return true;
   return false;
@@ -362,10 +369,10 @@ export class Prompts implements FramePart {
     if (reg.pieceItem[kind] === 0) return "";
     this.aimed = ref;
     const mine = s.tribe.team !== 0 && t.owner[ref & 0xffff] === s.tribe.team;
-    const usable = (reg.opens[kind] !== 0 || reg.structSlots[kind] !== 0) && rayHit.t <= REACH;
+    const use = rayHit.t <= REACH ? useWord(reg, kind) : "";
     // With a piece in hand, how well a piece of the tribe's own stands is said too.
     const stands = mine && this.builder ? this.builder.stabilityOf(world, ref) : -2;
-    return `${usable ? "E use  " : mine ? "hold E  " : ""}${structName(reg, kind)}  ${Math.ceil(t.hp[ref & 0xffff]!)}/${reg.maxHp[kind]}${stands >= 0 ? `  stability ${stands} of ${reg.stabilityCap[kind] || STABILITY}` : ""}`;
+    return `${use ? `E ${use}  ` : mine ? "hold E  " : ""}${structName(reg, kind)}  ${Math.ceil(t.hp[ref & 0xffff]!)}/${reg.maxHp[kind]}${stands >= 0 ? `  stability ${stands} of ${reg.stabilityCap[kind] || STABILITY}` : ""}`;
   }
 
   /** The use button's prompt, and before it what a click of the soul ball in hand would do. */

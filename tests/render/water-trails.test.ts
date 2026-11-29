@@ -3,8 +3,10 @@ import { ladder } from "../../client/core/governor.ts";
 import type { OwnBody } from "../../client/core/render/scene.ts";
 import { forTouch, tierOf } from "../../client/core/assets/tiers.ts";
 import { WaterTrails } from "../../client/core/render/water-trails.ts";
+import { WaterRings } from "../../client/core/render/water-rings.ts";
+import { WaterHitRing } from "../../client/core/water-hits.ts";
 import { beachWash, swashFrame } from "../../client/core/render/swash.ts";
-import { FRAME_FLOATS, WATER_MARKS, WATER_MARK_COUNT, WATER_PATHS } from "../../client/core/render/packet.ts";
+import { FRAME_FLOATS, WATER_HIT_COUNT, WATER_MARKS, WATER_MARK_COUNT, WATER_PATHS } from "../../client/core/render/packet.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { MODE_SWIM } from "../../shared/sim/character.ts";
@@ -28,7 +30,7 @@ function coast(boat = true) {
     trail.frame(f, hf, eye, null, r, t, budget);
     return f[WATER_MARK_COUNT]!;
   };
-  return { reg, hf, r, f, eye, step };
+  return { reg, hf, r, f, eye, step, trail };
 }
 
 test("a turning hull leaves its old crease in world space, including after it leaves the view; its wake then expires", () => {
@@ -56,13 +58,12 @@ test("a turning hull leaves its old crease in world space, including after it le
   expect(f[WATER_MARK_COUNT]).toBe(0);
 });
 
-test("an impact leaves one widening ring; swimming and near-surface jet flight leave directional traces", () => {
+test("an entry leaves no mark, being a hit's; swimming and near-surface jet flight leave directional traces", () => {
   const { r, f, step } = coast(false);
   step(0);
   r.y[0] = 2.8;
   step(0.125);
-  expect(f[WATER_MARK_COUNT]).toBe(1);
-  expect(f[WATER_MARKS + 7]).toBeLessThan(0);
+  expect(f[WATER_MARK_COUNT]).toBe(0);
   const st = new AnimState();
   st.mode = MODE_SWIM;
   st.grounded = false;
@@ -221,11 +222,68 @@ test("on touch a swimmer treading water or a pilot high overhead leaves the wake
 
 test("the governor gives back wake work without spending beyond the device's original budget", () => {
   for (const base of [tierOf("high"), forTouch(tierOf("high"), true), tierOf("lowpoly")]) {
-    const budgets = ladder(base, 2).map((step) => step.tier.waterMarks);
-    expect(budgets[0]).toBe(base.waterMarks);
-    expect(budgets.at(-1)).toBe(0);
-    for (let i = 1; i < budgets.length; i++) expect(budgets[i]!).toBeLessThanOrEqual(budgets[i - 1]!);
+    for (const of of ["waterMarks", "waterHits"] as const) {
+      const budgets = ladder(base, 2).map((step) => step.tier[of]);
+      expect(budgets[0]).toBe(base[of]);
+      expect(budgets.at(-1)).toBe(0);
+      for (let i = 1; i < budgets.length; i++) expect(budgets[i]!).toBeLessThanOrEqual(budgets[i - 1]!);
+    }
   }
+  expect(["lowpoly", "medium", "high", "ultra"].map((t) => tierOf(t).waterHits)).toEqual([0, 4, 8, 8]);
+  expect(forTouch(tierOf("high"), true).waterHits).toBe(2);
+});
+
+test("a boat's wake fills the marks and never a hit's slot, nor a hit a mark's", () => {
+  const { r, f, eye, step } = coast();
+  const ring = new WaterHitRing(), rings = new WaterRings();
+  rings.take(ring, 0, 8);
+  for (let i = 0; i < 8; i++) ring.push("plunge", 40 + i, 44, 3, 0, 0, 0.4, 5, 0, 0, 100 + i, 1);
+  for (let i = 0; i <= 40; i++) {
+    r.z[0] = 40 + i * 0.9;
+    // Medium's budgets: six marks, four hits.
+    step(i / 8, 6);
+    rings.take(ring, (i / 8) * 1000, 4);
+    rings.write(f, eye, (i / 8) * 1000, 4);
+  }
+  expect([f[WATER_MARK_COUNT], f[WATER_HIT_COUNT]]).toEqual([6, 4]);
+});
+
+test("marks are kept while no water draws, so looking away and back shows the same wake", () => {
+  const seen = coast(), away = coast();
+  for (let i = 0; i <= 16; i++) {
+    for (const c of [seen, away]) c.r.z[0] = 40 + i * 0.9;
+    seen.step(i / 8);
+    // Looking away: the pass's update follows the boat, its draw writes nothing.
+    away.trail.step(away.hf, away.eye, null, away.r, i / 8, 12);
+  }
+  away.trail.write(away.f, away.eye, null, away.r, 2, 12);
+  expect(seen.f[WATER_MARK_COUNT]).toBeGreaterThan(3);
+  expect(away.f).toEqual(seen.f);
+});
+
+test("a creature swimming leaves a wake as wide as it is; walking it leaves none", () => {
+  const { reg, hf, r, f, step } = coast(false);
+  r.kind[0] = reg.index.get("core:rex")!;
+  const st = new AnimState();
+  st.mode = MODE_SWIM;
+  st.grounded = false;
+  r.anim[0] = st.pack();
+  r.y[0] = hf.seaLevel - 2;
+  for (let i = 0; i <= 8; i++) {
+    r.z[0] = 40 + i * 0.5;
+    step(i / 8);
+  }
+  expect(f[WATER_MARK_COUNT]).toBeGreaterThan(0);
+  expect(f[WATER_MARKS + 6]).toBeCloseTo(Math.min(1.6, reg.bodyRadius[r.kind[0]!]! * 0.55), 5);
+  expect(f[WATER_PATHS + 3]).toBe(1);
+  const walk = coast(false);
+  walk.r.kind[0] = reg.index.get("core:rex")!;
+  walk.r.y[0] = hf.seaLevel - 2;
+  for (let i = 0; i <= 8; i++) {
+    walk.r.z[0] = 40 + i * 0.5;
+    walk.step(i / 8);
+  }
+  expect(walk.f[WATER_MARK_COUNT]).toBe(0);
 });
 
 test("a swimmer's live trail stays at the rendered body between samples and a skimming pilot has its own pressure profile", () => {

@@ -170,7 +170,7 @@ test("a post holds the slab over its middle fully, one on a side's middle by 3 a
 
   // With the foundation gone, the slab 6.7 m from it falls too: what stood straight on the foundation is followed.
   const collapse = new Collapse(w.structs, w.reg, (x, z) => w.hf.heightAt(x, z));
-  w.structs.onRemove = (ref, cause) => void (cause !== GONE_FELL && collapse.gone(ref));
+  w.structs.onRemove.on((ref, cause) => void (cause !== GONE_FELL && collapse.gone(ref)));
   w.structs.remove(refsOf(w)[0]!);
   for (let k = 0; collapse.busy && k < 100; k++) collapse.step(16000, k + 1);
   expect([collapse.busy, w.structs.count]).toEqual([false, 0]);
@@ -382,14 +382,14 @@ test("pieces of every material have the same numbers, and a material that says a
 function felled(w: TestWorld, victim: number): number[] {
   const collapse = new Collapse(w.structs, w.reg, (x, z) => w.hf.heightAt(x, z));
   const fell: number[] = [];
-  w.structs.onRemove = (ref, cause) => {
+  w.structs.onRemove.on((ref, cause) => {
     if (cause !== GONE_FELL) collapse.gone(ref);
     else fell.push(ref);
-  };
+  });
   w.structs.remove(victim);
   for (let k = 0; collapse.busy && k < 10000; k++) collapse.step(16000, k + 1);
   expect(collapse.busy).toBe(false);
-  w.structs.onRemove = null;
+  w.structs.onRemove.clear();
   return fell.sort((a, b) => a - b);
 }
 

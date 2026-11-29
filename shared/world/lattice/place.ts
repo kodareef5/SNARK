@@ -98,6 +98,8 @@ export interface Site {
   body?(kind: number, x: number, y: number, z: number, yaw: number, tw: number): number;
   /** Whether another tribe has built too near (x, z). It fills the verdict's detail. */
   enemy?(x: number, z: number, out: Verdict): boolean;
+  /** Whether a piece reaching `reach` metres from (x, y, z) stands in or across a field that bars its builder. */
+  shell?(x: number, y: number, z: number, reach: number): boolean;
   /** Whether as many pieces stand round (x, z) as may. It fills the verdict's detail. */
   full?(x: number, z: number, out: Verdict): boolean;
   /** Whether a piece at this pose (lattice units) that joins nothing would be held up: a thing, or a base's first piece. */
@@ -836,6 +838,7 @@ function rest(site: Site, kind: number, at: Pose, tw: number, out: Verdict, fr =
   if (buried(site.heightAt, site.tables, kind, at, tw)) return refuse(out, RESULT_TERRAIN);
   out.detail = PLACED_NONE;
   if (site.enemy?.(x, z, out)) return (out.code = RESULT_ENEMY_NEAR);
+  if (site.shell?.(x, y, z, site.structs.spread[kind]!)) return (out.code = RESULT_ENEMY_NEAR);
   if (site.full?.(x, z, out)) return (out.code = RESULT_LIMIT);
   // A piece in a slot is asked about by its key. A pose says no slot.
   if (fr !== 0 ? site.standsAt && !site.standsAt(kind, fr, k0, k1) : site.stands && !site.stands(kind, at.x, at.y, at.z, at.yaw)) return refuse(out, RESULT_NO_SUPPORT);
@@ -918,7 +921,9 @@ export function validateFree(site: Site, kind: number, at: Pose, ex: number, ey:
   out.pose.z = at.z;
   out.pose.yaw = at.yaw;
   out.pose.tw = 0;
-  if ((x - ex) * (x - ex) + (y - ey) * (y - ey) + (z - ez) * (z - ez) > PLACE_REACH * PLACE_REACH) return refuse(out, RESULT_FAR);
+  // A thing wider than the reach itself (a teleporter's pad) is reached at its edge.
+  const wide = structs.spread[kind]! > BUILD_REACH ? structs.spread[kind]! : 0;
+  if ((x - ex) * (x - ex) + (y - ey) * (y - ey) + (z - ez) * (z - ez) > (PLACE_REACH + wide) * (PLACE_REACH + wide)) return refuse(out, RESULT_FAR);
   if (!structs.forms || structs.forms.cls[kind]! < 0) {
     if (obstructed(structs, site.tables.parts, kind, x, y, z, at.yaw)) return refuse(out, RESULT_OBSTRUCTED, PLACED_STRUCTURE, obstruction.ref);
     return rest(site, kind, at, 0, out);

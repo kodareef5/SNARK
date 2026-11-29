@@ -1,16 +1,15 @@
 // When the renderer checks the GPU for an out-of-memory error (client/shell/gl.ts `draw`).
 //
-// The check is gl.getError(). It blocks until the GPU has finished everything queued, which on a busy GPU is 30 to 60 ms.
-// So the renderer checks for free when the GPU is idle. On a busy GPU it checks on a timer, and only once memory use is
-// over half the tier's GPU budget: every 5 s while use is at a new high, every 60 s while it is not. Under half the
-// budget a busy GPU is not checked: loading a city took use to a new high every few seconds, and each check was a hitch.
+// The check is gl.getError(). It blocks until the GPU has finished everything queued, which on a busy GPU is 30 to 80 ms.
+// So the renderer checks for free when the GPU is idle. On a busy GPU it checks only once memory use is over half the
+// tier's GPU budget and a quarter above the highest use that passed a check, and then no more often than every 5 s.
+// Use that has passed a check is not checked again on a timer: a GPU that held this much a minute ago holds it now, and
+// the once-a-minute check that stood here was a 60 ms hitch a minute for a player standing still.
 
-/** Timer while GPU memory use is above the highest use that passed a check. */
+/** The least time between checks on a busy GPU. */
 export const CHECK_MS_GROWING = 5000;
-/** Timer while it is not. */
-export const CHECK_MS_STEADY = 60000;
-/** Use counts as a new high once it is 5% over the last checked high. Walking around moves it a few percent. */
-export const NEW_HIGH = 1.05;
+/** Use counts as a new high once it is a quarter over the last checked high: four checks from half the budget to all of it. */
+export const NEW_HIGH = 1.25;
 /** The share of the tier's GPU budget under which a busy GPU is not checked. */
 export const SAFE_SHARE = 0.5;
 
@@ -24,5 +23,5 @@ export const SAFE_SHARE = 0.5;
 export function memoryCheckDue(gpuIdle: boolean, waitedMs: number, usedBytes: number, checkedBytes: number, safeBytes: number): boolean {
   if (gpuIdle) return true;
   if (waitedMs < 0 || usedBytes <= safeBytes) return false;
-  return waitedMs >= (usedBytes > checkedBytes * NEW_HIGH ? CHECK_MS_GROWING : CHECK_MS_STEADY);
+  return usedBytes > checkedBytes * NEW_HIGH && waitedMs >= CHECK_MS_GROWING;
 }

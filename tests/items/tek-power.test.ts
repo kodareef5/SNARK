@@ -1,0 +1,174 @@
+// Element and the Tek Generator (content/items/tek-power.ts, server/tekpower.ts): what powers a device, when the power
+// turns, and the content behind it.
+
+import { expect, test } from "bun:test";
+import type { ClientSession } from "../../client/core/session.ts";
+import { starterBook } from "../../content/supply/starter.ts";
+import { TICK_RATE, STRUCT_UNITS as U } from "../../shared/coords.ts";
+import type { ItemDef, StructureDef } from "../../shared/content/defs.ts";
+import { CMD_PLACE, CMD_STRUCT, RESULT_OK } from "../../shared/net/protocol.ts";
+import { writeNew } from "../../shared/net/place.ts";
+import { tableKey } from "../../shared/supply/book.ts";
+import { STRUCT_DEMOLISH, STRUCT_LIGHT } from "../../shared/world/upkeep.ts";
+import { takeInHand } from "../fixtures/gather.ts";
+import type { Harness } from "../fixtures/net.ts";
+import { coreRegistry } from "../fixtures/world.ts";
+import { camp, id, restart, send, survivor, type CampOptions } from "../kit/kit.ts";
+
+/** Hours an element burns in these tests: 36 s. */
+const HOURS = 0.01;
+const BURN = Math.round(HOURS * 3600 * TICK_RATE);
+
+/** A camp with a Tek Generator ada set down 4 m north of her, and the element given to it. */
+function generator(o: CampOptions = {}, elements = 1) {
+  const c = camp({ ...o, rules: { TekGeneratorElementHours: HOURS, ...o.rules }, items: { piece_tek_generator: 1, ...o.items } });
+  const { h, ada, at } = c;
+  takeInHand(h, ada, id("piece_tek_generator"));
+  expect(send(h, ada, CMD_PLACE, (w) => writeNew(w, 0, Math.round(at.x * U), Math.round((at.z + 4) * U), 0))).toBe(RESULT_OK);
+  const ref = h.host.build.last;
+  const rec = h.host.fixtures.ensure(ref);
+  if (elements > 0) h.host.items.mint(rec, id("element"), elements);
+  const t = h.world.structs.chunks[Math.floor(ref / 65536)]!;
+  return { ...c, ref, rec, gx: t.x[ref & 0xffff]!, gz: t.z[ref & 0xffff]! };
+}
+
+const light = (h: Harness, s: ClientSession, ref: number): number => send(h, s, CMD_STRUCT, (w) => (w.u32(ref), w.u8(STRUCT_LIGHT)));
+
+/** Every onPower the generator's tek power emits, as [id, on]. */
+function told(h: Harness): [number, boolean][] {
+  const out: [number, boolean][] = [];
+  h.host.tekPower.onPower.on((dev, on) => void out.push([dev, on]));
+  return out;
+}
+
+/** The server alone, ticking. */
+const skip = (h: Harness, ticks: number, each?: () => void): void => {
+  for (let i = 0; i < ticks; i++) {
+    h.server.tick();
+    each?.();
+  }
+};
+
+test("an element burns its hours whether its generator is read every tick or never", () => {
+  const { h, ada, me, at } = camp({ rules: { TekGeneratorElementHours: HOURS }, items: { piece_tek_generator: 2 } });
+  const refs: number[] = [];
+  for (const dx of [-3, 3]) {
+    takeInHand(h, ada, id("piece_tek_generator"));
+    expect(send(h, ada, CMD_PLACE, (w) => writeNew(w, 0, Math.round((at.x + dx) * U), Math.round((at.z + 4) * U), 0))).toBe(RESULT_OK);
+    refs.push(h.host.build.last);
+  }
+  const recs = refs.map((ref) => h.host.fixtures.ensure(ref));
+  for (const rec of recs) h.host.items.mint(rec, id("element"), 3);
+  const lit = new Map<number, number>();
+  const out = new Map<number, number>();
+  h.host.stations.onSwap((rec, t, _from, to) => void (h.world.reg.burning[to] === 1 ? lit : out).set(rec.at, t));
+  for (const ref of refs) expect(light(h, ada, ref)).toBe(RESULT_OK);
+  expect(h.host.tekPower.count).toBe(2);
+  // The first is opened every tick, the path a player looking at it takes; the second only by its deadline.
+  skip(h, 3 * BURN + 2 * TICK_RATE, () => void h.host.items.inv(recs[0]!));
+  expect(refs.map((ref) => out.get(ref)! - lit.get(ref)!)).toEqual([3 * BURN, 3 * BURN]);
+  expect([recs.map((r) => r.inv!.total(id("element"))), h.host.tekPower.count, me.team !== 0]).toEqual([[0, 0], 0, true]);
+});
+
+test("a lit generator powers its tribe within reach; burnt out, it powers none", () => {
+  const { h, ada, me, ref, gx, gz } = generator();
+  const heard = told(h);
+  const near = 9001, far = 9002;
+  h.host.tekPower.watch(near, me.team, gx + 59, gz);
+  h.host.tekPower.watch(far, me.team, gx + 61, gz);
+  expect([h.host.tekPower.powered(near), h.host.tekPower.poweredRef(ref)]).toEqual([false, false]);
+
+  expect(light(h, ada, ref)).toBe(RESULT_OK);
+  expect([h.host.tekPower.powered(near), h.host.tekPower.powered(far), h.host.tekPower.poweredRef(ref)]).toEqual([true, false, true]);
+  expect([h.host.tekPower.poweredAt(me.team, gx, gz + 59), h.host.tekPower.poweredAt(me.team, gx + 43, gz + 43)]).toEqual([true, false]);
+  expect(heard).toEqual([[near, true]]);
+
+  skip(h, BURN + TICK_RATE);
+  expect([h.host.tekPower.powered(near), h.host.tekPower.count]).toEqual([false, 0]);
+  expect(heard).toEqual([[near, true], [near, false]]);
+});
+
+test("another tribe's device beside a lit generator is not powered", () => {
+  const { h, ada, me, ref, gx, gz, at } = generator();
+  const bob = survivor(h, "bob", { at: { x: at.x + 2, z: at.z } });
+  const his = h.host.records.byPid.get(h.client(bob)!.pid)!;
+  expect(light(h, ada, ref)).toBe(RESULT_OK);
+  h.host.tekPower.watch(1, his.team, gx + 2, gz);
+  expect([his.team !== me.team, h.host.tekPower.poweredAt(his.team, gx + 2, gz), h.host.tekPower.powered(1), h.host.tekPower.poweredAt(me.team, gx + 2, gz)]).toEqual([true, false, false, true]);
+  expect(h.host.tekPower.poweredAt(0, gx, gz)).toBe(false);
+});
+
+test("a generator demolished while lit stops powering, and its device is told", () => {
+  const { h, ada, me, ref, gx, gz } = generator({}, 5);
+  expect(light(h, ada, ref)).toBe(RESULT_OK);
+  h.host.tekPower.watch(7, me.team, gx + 10, gz);
+  const heard = told(h);
+  expect(send(h, ada, CMD_STRUCT, (w) => (w.u32(ref), w.u8(STRUCT_DEMOLISH)))).toBe(RESULT_OK);
+  h.run(200);
+  expect([h.world.structs.count, h.host.tekPower.count, h.host.tekPower.powered(7), heard]).toEqual([0, 0, false, [[7, false]]]);
+});
+
+test("TekGeneratorRange sets the reach, and a live change moves it", () => {
+  const { h, ada, me, ref, gx, gz } = generator({}, 5);
+  expect(light(h, ada, ref)).toBe(RESULT_OK);
+  const heard = told(h);
+  h.host.tekPower.watch(1, me.team, gx + 45, gz);
+  h.host.tekPower.watch(2, me.team, gx + 75, gz);
+  expect([h.host.tekPower.powered(1), h.host.tekPower.powered(2)]).toEqual([true, false]);
+  h.say(ada, "setting TekGeneratorRange 30");
+  h.run(200);
+  expect([h.host.tekPower.powered(1), h.host.tekPower.poweredAt(me.team, gx + 29, gz), heard]).toEqual([false, true, [[1, false]]]);
+  h.say(ada, "setting TekGeneratorRange 80");
+  h.run(200);
+  expect([h.host.tekPower.powered(1), h.host.tekPower.powered(2), heard]).toEqual([true, true, [[1, false], [1, true], [2, true]]]);
+});
+
+test("TekGeneratorElementHours times the element, and a live change reaches the content", () => {
+  const { h, ada } = camp({ rules: { TekGeneratorElementHours: 2 } });
+  const [out, lit, element] = [id("tek_generator"), id("tek_generator_lit"), id("element")];
+  expect([h.world.reg.stationFuel[out]![element], h.world.reg.stationFuel[lit]![element]]).toEqual([2 * 3600 * TICK_RATE, 2 * 3600 * TICK_RATE]);
+  h.say(ada, "setting TekGeneratorElementHours 5");
+  h.run(200);
+  expect(h.world.reg.stationFuel[lit]![element]).toBe(5 * 3600 * TICK_RATE);
+  h.say(ada, "setting FuelConsumptionIntervalMultiplier 2");
+  h.run(200);
+  expect(h.world.reg.stationFuel[lit]![element]).toBe(10 * 3600 * TICK_RATE);
+});
+
+test("a lit generator still powers after a restart, and goes out on time", () => {
+  const { h, ada, me, ref, gx, gz } = generator({ save: true }, 2);
+  expect(light(h, ada, ref)).toBe(RESULT_OK);
+  skip(h, BURN / 2);
+  const outAt = h.host.fixtures.find(ref)!.fire!.out;
+  ada.close();
+  h.run(200);
+  const next = restart(h);
+  expect([next.host.tekPower.count, next.host.tekPower.poweredAt(me.team, gx + 20, gz)]).toEqual([1, true]);
+  next.host.tekPower.watch(3, me.team, gx + 20, gz);
+  const heard = told(next);
+  skip(next, outAt - next.world.tick + TICK_RATE);
+  expect([next.host.tekPower.count, heard]).toEqual([0, [[3, false]]]);
+});
+
+test("element and shards are made at the fabricator, the generator is Tek tier, and drops hold them", () => {
+  const reg = coreRegistry();
+  const def = (name: string) => reg.defs[reg.index.get(`core:${name}`)!]!;
+  const craft = (name: string) => (def(name) as ItemDef).craft!;
+  expect([craft("element").at, craft("element_shard").at, craft("piece_tek_generator").at]).toEqual(["core:fabricator", "core:fabricator", "core:fabricator"]);
+  expect([craft("element_shard").needs, craft("element_shard").count]).toEqual([[{ item: "core:element", count: 1 }], 100]);
+  for (const name of ["element", "element_shard", "piece_tek_generator"]) expect(def(`engram-${name}`)).toMatchObject({ level: 90 });
+  expect(def("engram-piece_tek_generator")).toMatchObject({ requires: ["core:engram-piece_fabricator", "core:engram-element"] });
+  for (const kind of ["tek_generator", "tek_generator_lit"]) expect(def(kind)).toMatchObject({ class: "station", mesh: "shape", powers: { radius: 60 }, burns: [{ item: "core:element", seconds: 18 * 3600 }] });
+  expect((def("tek_generator") as StructureDef).lights).toBe("core:tek_generator_lit");
+
+  // The UFO's core rolls the best tier's arms, armour, works and voyage tables (modules/ufo.ts).
+  const book = starterBook();
+  const items = (table: string): string[] => book.tables[table]!.slots.flatMap((s) => s.from.flatMap((f) => (f.set ? book.sets[f.set]!.entries.flatMap((e) => e.items) : [])));
+  for (const cls of ["arms", "armour", "works", "voyage"]) expect(items(tableKey("meridian", cls))).toContain("core:element_shard");
+  for (const cls of ["works", "voyage"]) expect(items(tableKey("meridian", cls))).toContain("core:element");
+});
+
+test("element and shards stay on their server, as in ARK", () => {
+  const reg = coreRegistry();
+  for (const name of ["core:element", "core:element_shard"]) expect((reg.defs[reg.index.get(name)!] as ItemDef).travels).toBe(false);
+});

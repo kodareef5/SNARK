@@ -70,6 +70,10 @@ cue("drag/{ground}", BODIES, "step", "body", "waits:dragging", "a body carried o
 cue("splash/in", BODIES, "hit", "body", "fire", "swimming begins: the swim bit or the own body's mode", { falls: ["{owner}/splash/in", "core:body/splash/in/large"] });
 cue("splash/out", BODIES, "hit", "body", "fire", "swimming ends", { falls: ["core:body/splash/out"] });
 cue("swim", BODIES, "step", "body", "fire", "a stroke while swimming, by the water covered", { falls: ["{owner}/swim", "core:body/swim/stroke"] });
+// What meets water, from the client's water hits (client/core/water-hits.ts, client/core/sound/splashes.ts).
+cue("splash/in/small", BODIES, "hit", "world", "fire", "a body under 0.55 m across falls into water", { falls: ["{owner}/splash/in", "core:body/splash/in/small"] });
+cue("splash/in/large", BODIES, "hit", "world", "fire", "a body 0.55 m across or more falls into water", { falls: ["{owner}/splash/in", "core:body/splash/in/large"] });
+cue("wade", CREATURE, "step", "world", "fire", "a creature's foot comes down in water no deeper than its knee", { falls: ["{owner}/wade", "core:movement/wade"] });
 cue("thump", BODIES, "hit", "body", "built", "a body goes down, knocked out or dead, as its hips meet the ground", { falls: ["{owner}/land@0.9", "core:body/thump/medium"] });
 cue("rustle", BODIES, "step", "body", "waits:polish", "a body moves through a plant node", { falls: ["core:body/rustle/foliage"] });
 
@@ -174,6 +178,12 @@ cue("supply/settle", "prop", "build", "world", "fire", "a landed capsule's louvr
 cue("supply/count", "prop", "item", "world", "fire", "a chime for each step of a drop's tier, as its lantern opens", { falls: ["core:tech/chime"] });
 cue("supply/open", "prop", "item", "world", "fire", "a capsule's hatch is first opened", { falls: ["core:bang/gate"] });
 cue("supply/gone", "prop", "item", "world", "fire", "a capsule shuts and goes", { falls: ["core:tech/pulse"] });
+// A teleport (client/core/teleport/hearing.ts), heard from S_TELEPORT and the tick at each pad.
+cue("teleport/hum", "structure", "build", "world", "fire", "a teleport charges: at both pads, rising to its move", { loop: true, falls: ["{owner}/hum", "core:tech/obelisk"] });
+cue("teleport/lock", "structure", "item", "world", "fire", "a teleport locks who goes, at both pads", { falls: ["core:tech/chime"] });
+cue("teleport/out", "structure", "weapon", "world", "fire", "the bodies leave the near pad at the move", { falls: ["core:tech/shimmer"] });
+cue("teleport/in", "structure", "hit", "world", "fire", "the arrival field reaches the deck", { falls: ["core:tech/pulse"] });
+cue("teleport/refused", "structure", "ui", "world", "fire", "a teleport is called off as its far pad is blocked", { falls: ["core:ui/error"] });
 // The orb (shared/world/orb.ts). Nothing is sent for it: each client hears it from the map's sites (client/core/sound/orb.ts).
 // No take of its own exists yet (assets/source/core/sfx/orb): the obelisk's drone stands in, played lower.
 cue("orb/hum", "prop", "build", "world", "fire", "an orb within hearing, at the point of its sphere nearest the ear", { loop: true, falls: ["core:orb/hum", "core:tech/obelisk@0.8"] });
@@ -266,7 +276,7 @@ cue("crate/land", "prop", "build", "world", "waits:loot", "a supply crate lands"
 const VEHICLE = "species/vehicle";
 const WAITS_VEHICLES = "waits:vehicles";
 // Every vehicle fires these from its snapshot state (client/core/sound/vehicles.ts).
-const FIRED = new Set(["engine/{revs}", "engine/start", "engine/stop", "vehicle/cabin", "vehicle/wash", "vehicle/wash/water", "vehicle/hull/slow", "vehicle/hull/fast", "vehicle/thruster/boost", "vehicle/thruster/burst"]);
+const FIRED = new Set(["engine/{revs}", "engine/start", "engine/stop", "vehicle/cabin", "vehicle/wash", "vehicle/wash/water", "vehicle/hull/slow", "vehicle/hull/fast", "vehicle/thruster/boost", "vehicle/thruster/burst", "vehicle/splash", "vehicle/slam"]);
 const vstatus = (name: string): CueStatus => (FIRED.has(name) ? "fire" : WAITS_VEHICLES);
 const vfalls = (n: string, shared = true): string[] => [`{owner}/${n}`, `{family}/${n}`, ...(shared ? [`core:vehicle/${n}`] : [])];
 cue("engine/{revs}", VEHICLE, "vehicle", "body", vstatus("engine/{revs}"), "a running engine (a rotor, a propeller, an outboard): four layers looped and faded across by rpm, not yet pitched to it", { loop: true, falls: vfalls("engine/{revs}") });
@@ -275,7 +285,7 @@ cue("engine/brake", VEHICLE, "vehicle", "body", WAITS_VEHICLES, "a truck slowing
 cue("shift", VEHICLE, "vehicle", "body", WAITS_VEHICLES, "the gear changes", { falls: vfalls("shift") });
 cue("tire/roll/{road}", VEHICLE, "vehicle", "body", WAITS_VEHICLES, "wheels on the ground at speed, by the surface under them (urban:asphalt, gravel, mud)", { loop: true, falls: ["core:vehicle/tire/roll/{road}", "core:vehicle/tire/roll/dirt"] });
 cue("tire/skid/{road}", VEHICLE, "vehicle", "body", WAITS_VEHICLES, "the wheels slip", { loop: true, falls: ["core:vehicle/tire/skid/{road}", "core:vehicle/tire/skid/asphalt"] });
-for (const n of ["brake", "handbrake", "horn", "door/open", "door/close", "crash/light", "crash/heavy", "glass/break", "suspension", "splash"]) cue(`vehicle/${n}`, VEHICLE, "vehicle", "body", WAITS_VEHICLES, `the vehicle: ${n.replace("/", " ")}`, { falls: vfalls(n) });
+for (const n of ["brake", "handbrake", "horn", "door/open", "door/close", "crash/light", "crash/heavy", "glass/break", "suspension", "splash"]) cue(`vehicle/${n}`, VEHICLE, "vehicle", "body", vstatus(`vehicle/${n}`), n === "splash" ? "it falls into water (client/core/water-hits.ts plunge)" : `the vehicle: ${n.replace("/", " ")}`, { falls: vfalls(n) });
 cue("vehicle/wind", VEHICLE, "bed", "ear", WAITS_VEHICLES, "wind past the cabin at speed, for the driver and passengers", { loop: true, falls: ["{family}/wind", "core:vehicle/wind"] });
 cue("vehicle/cabin", VEHICLE, "bed", "ear", vstatus("vehicle/cabin"), "the engine as heard inside, for the pilot and passengers of a helicopter or plane", { loop: true, falls: vfalls("cabin", false) });
 // Each family's own occasions: a rotor's wash, a hull in the water, a raft's paddle and sail, a ship's anchor, a board's tricks.
@@ -286,7 +296,7 @@ const VEHICLE_ONCE: Readonly<Record<string, string>> = {
   touchdown: "a plane's wheels meet the runway",
   stall: "a plane's stall warning, as it slows too far in the air",
   alarm: "a helicopter's cockpit warning: low fuel, a wreck",
-  slam: "a hull drops onto the water off a wave",
+  slam: "a hull drops onto the water off a wave (client/core/water-hits.ts slap)",
   beach: "a hull or raft runs aground",
   bump: "a raft knocks into a rock or a shore",
   paddle: "a paddle stroke",
@@ -299,7 +309,7 @@ const VEHICLE_ONCE: Readonly<Record<string, string>> = {
   ollie: "a skateboard leaves the ground",
   grind: "a skateboard grinds along an edge",
 };
-for (const [n, when] of Object.entries(VEHICLE_ONCE)) cue(`vehicle/${n}`, VEHICLE, "vehicle", "body", WAITS_VEHICLES, when, { falls: vfalls(n, false) });
+for (const [n, when] of Object.entries(VEHICLE_ONCE)) cue(`vehicle/${n}`, VEHICLE, "vehicle", "body", vstatus(`vehicle/${n}`), when, { falls: vfalls(n, false) });
 const VEHICLE_LOOPS: Readonly<Record<string, string>> = {
   wash: "a helicopter's downwash on the ground below it",
   "wash/water": "a helicopter's downwash on the water below it",
@@ -363,6 +373,10 @@ cue("music/explore/{biome}/{time}", "music", "music", "ear", "waits:music", "qui
 cue("music/combat/{time}", "music", "music", "ear", "waits:music", "hostile creatures aware of the player, or recent harm");
 cue("music/death", "music", "music", "ear", "waits:music", "the player dies");
 cue("music/menu", "music", "music", "ear", "waits:music", "the title and creation screens");
+
+// A turret's shots (client/core/sound/mounts.ts): nothing is sent for them; each client finds them from the mounts' rows.
+cue("mount/fire", "structure", "weapon", "world", "fire", "a turret's shot, of the three firing nearest the ear", { falls: ["{owner}/fire", "core:weapon/fire/rifle"] });
+cue("mount/battery", "structure", "weapon", "world", "fire", "the turrets firing past the three nearest, as one sound where they stand", { loop: true, falls: ["{owner}/battery", "core:weapon/fire/rifle@1.15"] });
 
 export const CUES: readonly Cue[] = C;
 

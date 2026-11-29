@@ -16,7 +16,7 @@ import { SMOKE_FIRE } from "./fire-lights.ts";
 import { TILED_GLSL, tiled } from "../tiled-noise.ts";
 import { FIELD_COORDS_GLSL, RIPPLE_GLSL } from "./tek-ripple.ts";
 import { DIGITS_GLSL } from "./digits.ts";
-import { DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SMOKE, FRAME_BLOCK, GLOW_STEPS, SMOKE_STEPS, DETAIL_TIRE, DETAIL_GLASS, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_SHADED_POOL, DETAIL_WAKE, DETAIL_WIRE, MAX_CONTACTS } from "./packet.ts";
+import { DETAIL_SWEEP, DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, FRAME_BLOCK, GLOW_STEPS, SMOKE_STEPS, DETAIL_TIRE, DETAIL_GLASS, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_SHADED_POOL, DETAIL_WAKE, DETAIL_WIRE, MAX_CONTACTS } from "./packet.ts";
 import { POOL_ACROSS, POOL_UP, poolShadeGlsl } from "./lamp.ts";
 import { AMBIENT, DIFFUSE } from "./shading.ts";
 import { DEPTH_SLACK, SHADOW_GLSL } from "./shadowtext.ts";
@@ -93,7 +93,7 @@ ${lit ? SMOKE_SHADE : ""}${FIELD_COORDS_GLSL}void main() {
     vB.xy = fieldCoords(iB) - 3.0 * cell;
   } else vBulge = c.x * normalize(iAcross) + (iMisc.w > ${Math.round(1.5 * SMOKE_STEPS)}u ? 0.0 : c.y) * normalize(iAlong);
 ${lit ? `#ifdef SHADOW_CASCADES
-  vShade = iMisc.y == ${DETAIL_SMOKE}u ? smokeShade(iMiddle) : 1.0;
+  vShade = iMisc.y == ${DETAIL_SMOKE}u || iMisc.y == ${DETAIL_SHEET}u || iMisc.y == ${DETAIL_SPRAY}u ? smokeShade(iMiddle) : 1.0;
 #else
   vShade = 1.0;
 #endif` : "  vShade = 1.0;"}
@@ -196,6 +196,90 @@ const LAMP_SHAPE = `vec3 lampOf(vec2 c) {
 }
 `;
 
+/** The colour thin water takes before the light, where it is not white with air, of 1; and the forward scatter's numbers. */
+export const WATER_THIN = [0.55, 0.68, 0.78] as const;
+const SCATTER_BASE = 0.5, SCATTER_WHITE = 0.85, SCATTER_FORWARD = 1.6, SCATTER_POWER = 6;
+/**
+ * How a sheet tears with age: holes open where its field is under `a × age - b - c × white`, so it holds whole for its
+ * first third, and white water a while longer.
+ */
+const SHEET_TEAR = [1.45, 0.5, 0.15] as const;
+/** The share of a sheet's half length over which it fades into the water it goes into. */
+export const SHEET_SINK = 0.25;
+/** White spray: the haze between its specks near, and what its mean gains far off, at all white. */
+const SPRAY_HAZE = 0.045, SPRAY_WHITE = 0.085;
+
+/**
+ * Water in the air (DETAIL_SHEET, DETAIL_SPRAY), worked out with no picture: a hash of whole numbers, a torn sheet, a
+ * spray of specks, and the light either takes. Twins of waterSheet, waterSpray and waterScatter below.
+ */
+export const WATER_GLSL = `uint waterHash(uint x) {
+  x ^= x >> 16u;
+  x *= 2146121005u;
+  x ^= x >> 15u;
+  x *= 2221713035u;
+  x ^= x >> 16u;
+  return x;
+}
+vec3 sheetOf(vec2 c, float seed, float age, float pixel, float white) {
+  float s = 6.2831853 * seed;
+  float low = min(c.y, 0.0);
+  low *= low;
+  float w = sqrt(max(0.0, 1.0 - low * low)) * (0.88 - 0.16 * c.y) * (0.86 + 0.09 * sin(4.7 * c.y + s) + 0.05 * sin(11.3 * c.y - 2.0 * s));
+  float x = c.x + 0.14 * sin(2.9 * c.y + 1.3 * s) + 0.12 * (c.y + 1.0) * sin(3.0 * s);
+  float edge = abs(x) / max(w, 0.001);
+  float rim = 0.3 + 0.2 * fract(seed * 5.3) + 0.3 * (fract(seed * 3.7) - 0.5) * x + 0.1 * sin(3.4 * x + s) + 0.05 * sin(8.9 * x - 2.0 * s);
+  float body = (1.0 - smoothstep(0.72, 1.0, edge)) * (1.0 - smoothstep(rim - 0.08, rim + 0.04, c.y)), jets = 0.0;
+  for (int k = 0; k < 2; k++) {
+    float fk = float(k);
+    float at = (fract(seed * (11.3 + 6.1 * fk)) - 0.5) * 1.1, wide = 0.05 + 0.06 * fract(seed * (17.9 + 4.3 * fk) + 0.3);
+    float top = min(0.94, rim + 0.05 + (0.5 - 0.25 * fk) * fract(seed * (23.1 + 5.7 * fk) + 0.6));
+    float t = clamp((c.y - rim + 0.1) / max(0.05, top - rim + 0.1), 0.0, 1.0);
+    float off = abs(x - at - 0.1 * t * t * sin(s + 2.3 * fk));
+    float jet = (1.0 - smoothstep(0.7, 1.0, off / (wide * (1.1 - 0.4 * t)))) * (1.0 - smoothstep(top - 0.1, top - 0.04, c.y)) * smoothstep(rim - 0.14, rim - 0.04, c.y);
+    float drop = 1.0 - smoothstep(0.7, 1.0, length(vec2(off, c.y - top + 0.1)) / (1.4 * wide));
+    jets = max(jets, max(jet, drop));
+  }
+  body = max(body, jets);
+  float field = 0.5 + 0.25 * sin(9.0 * x + 2.2 * sin(3.1 * c.y + s)) + 0.25 * sin(5.3 * c.y - 3.7 * x + 1.3 * sin(7.0 * x - s) + 2.0 * s);
+  float open = ${f(SHEET_TEAR[0])} * age - ${f(SHEET_TEAR[1])} - ${f(SHEET_TEAR[2])} * white;
+  float torn = smoothstep(open - 0.08, open + 0.08, field);
+  float bead = mix(1.0, smoothstep(-0.2, 0.6, sin(17.0 * c.y + 5.0 * field + s)), smoothstep(0.55, 0.9, age));
+  float foam = max(smoothstep(0.45, 0.85, edge), 1.0 - smoothstep(0.0, 0.2, field - open));
+  foam = max(foam, smoothstep(0.03, 0.12, pixel));
+  float near = 1.0 - smoothstep(0.005, 0.04, pixel);
+  float thick = white * (1.0 - smoothstep(0.5, 1.0, edge)) * (0.8 + 0.2 * smoothstep(0.7, -0.7, c.y)) * (1.0 - smoothstep(0.4, 0.95, age)) * (1.0 - 0.6 * near);
+  float fine = smoothstep(0.55, 0.85, 0.5 + 0.3 * sin(43.0 * x + 2.1 * sin(3.7 * c.y + 2.0 * s) + 2.0 * s) + 0.2 * sin(97.0 * x - 5.3 * c.y + s)) * smoothstep(0.3, 0.9, 0.5 + 0.5 * sin(6.1 * c.y - 9.0 * x + 3.0 * s));
+  foam = max(max(foam, thick), max(max(1.0 - smoothstep(0.0, 0.14, rim - c.y), jets), 0.85 * near * fine));
+  float grain = 0.5 + 0.3 * sin(17.3 * x + 1.7 * sin(2.3 * c.y + s) + s) + 0.2 * sin(41.0 * x - 2.9 * c.y + 3.0 * s);
+  float flow = 1.0 - 0.4 * thick * (1.0 - smoothstep(0.03, 0.08, pixel)) * (1.0 - smoothstep(0.1, 0.4, grain));
+  return vec3(body * torn * bead * flow * mix(0.4 + 0.6 * foam, 1.0, thick), 0.0, 0.5 + 0.5 * foam);
+}
+vec3 sprayOf(vec2 c, float seed, float age, float cells, float pixel, float white) {
+  if (cells < 1.5) {
+    float edge = length(vec2(c.x * (1.05 - 0.18 * c.y), c.y));
+    float soft = clamp(0.68 * pixel, 0.08, 0.45);
+    float glint = 1.0 - smoothstep(0.15, 0.75, abs(c.x - 0.32 * c.y + 0.18));
+    return vec3((1.0 - smoothstep(0.86 - soft, 0.86 + soft, edge)) * (0.4 + 0.60 * glint), 0.0, 0.73 + 0.74 * glint);
+  }
+  vec2 p = clamp(c * 0.5 + 0.5, 0.0, 0.9999) * cells;
+  vec2 cell = floor(p), f = p - cell;
+  uint h = waterHash(uint(cell.x) * 73u + uint(cell.y) * 9277u + uint(seed * 255.0 + 0.5) * 104729u);
+  float h1 = float(h & 255u) / 255.0, h2 = float((h >> 8u) & 255u) / 255.0, h3 = float((h >> 16u) & 255u) / 255.0, h4 = float(h >> 24u) / 255.0;
+  float phase = 6.2831853 * seed;
+  float spine = c.x + 0.19 * sin(2.7 * c.y + phase) + 0.09 * c.y * sin(2.0 * phase);
+  float dense = (1.0 - smoothstep(0.05, 0.99, length(vec2(1.25 * spine, c.y)))) * (1.0 - smoothstep(0.86, 1.0, abs(c.x))) * (1.0 - 0.68 * age) * (1.0 + 0.24 * white);
+  float rad = 0.115 + 0.17 * h4;
+  vec2 drift = mix(vec2(h2, h3), vec2(h4, h1), 0.75 * age);
+  float d = length(f - (vec2(rad) + (1.0 - 2.0 * rad) * drift));
+  float across = pixel * cells * 0.5;
+  float soft = max(0.04, 0.75 * across);
+  float speck = step(h1, dense) * (1.0 - smoothstep(rad - soft, rad + soft, d));
+  float far = smoothstep(0.6, 1.6, across);
+  return vec3(mix(max(speck, ${f(SPRAY_HAZE)} * white * dense), (0.15 + ${f(SPRAY_WHITE)} * white) * dense, far), 0.0, 0.85 + 0.25 * h2 * (1.0 - far));
+}
+`;
+
 /**
  * Alpha across a street lamp's soft disc of light, falling off smoothly to nothing at its rim, or across a wire's width
  * (DETAIL_WIRE), soft at its edges. Twins of poolOf and wireOf below.
@@ -252,12 +336,27 @@ float scorchOf(vec2 c, float seed) {
   float rays = smoothstep(0.7 + 0.29 * min(1.0, r / reach), 1.0, abs(sin(2.5 * t + s + 0.6 * sin(t + s)))) * (1.0 - smoothstep(0.5 * reach, reach, r));
   return max(soot, 0.7 * rays);
 }
-vec3 pooled(vec2 c) {
+${WATER_GLSL}vec3 pooled(vec2 c) {
+  if (vFlags == ${DETAIL_SHEET}u) return sheetOf(c, vB.r, vB.g, max(length(dFdx(c)), length(dFdy(c))), vB.b);
+  if (vFlags == ${DETAIL_SPRAY}u) return sprayOf(c, vB.r, vB.g, vGrey * 255.0, max(length(dFdx(c)), length(dFdy(c))), vB.b);
   if (vFlags == ${DETAIL_WAKE}u) return wakeOf(c,vGrey);
   if (vFlags == ${DETAIL_SMOKE}u) return smokeOf(c, vB.r, vGrey * ${f(255 / SMOKE_STEPS)}, vB.g);
   if (vFlags == ${DETAIL_SCORCH}u) return vec3(scorchOf(c, vB.r), 0.0, 1.0);
   return (vFlags & 7u) == ${DETAIL_WIRE & 7}u ? wireOf(c) : poolOf(c);
 }
+`;
+
+/** Light from the four jaws catches the edge of the plane most strongly on their axes. */
+const SWEEP_LIGHT = `  if (vFlags == ${DETAIL_SWEEP}u) {
+    float r = length(vCorner), pixel = max(0.002, fwidth(r));
+    float axes = abs(vCorner.x * vCorner.x - vCorner.y * vCorner.y);
+    float jaw = smoothstep(0.65, 1.0, axes);
+    float rim = 1.0 - smoothstep(0.002, 0.007 + pixel, abs(r - 0.985));
+    float fill = (1.0 - smoothstep(0.96, 1.0, r)) * (0.025 + 0.055 * r * r);
+    float alpha = covers((fill + (0.06 + 0.38 * jaw) * rim) * smoothstep(0.4, 2.0, length(vRel)));
+    o = vec4(vA * alpha, 0.15 * alpha);
+    return;
+  }
 `;
 
 export const DETAIL_FLAT_FRAGMENT = `#version 300 es
@@ -277,7 +376,7 @@ ${SHAPES}${ROTOR_SHAPE}${LAMP_SHAPE}${POOL_SHAPE}${KEEPS}${RIPPLE_GLSL}${DIGITS_
     o = weighed(mix(DIGITS_OUTLINE, vA * g.z, g.y), g.x * vShows);
     return;
   }
-  if (vFlags == ${DETAIL_BEACON}u) { o = beaconLight(); return; }
+${SWEEP_LIGHT}  if (vFlags == ${DETAIL_BEACON}u) { o = beaconLight(); return; }
   if (vFlags == ${DETAIL_GLOW}u) {
     o = vec4((1.0 - exp(-vA * (vGrey * ${f(255 / GLOW_STEPS)}))) * covers(poolOf(vCorner).x), 0.0);
     return;
@@ -319,7 +418,7 @@ void main() {
     o = weighed(shown(mix(linear(DIGITS_OUTLINE), linear(vA) * g.z, g.y) / fSunColor.w, vRel), g.x * vShows);
     return;
   }
-  if (vFlags == ${DETAIL_BEACON}u) { o = beaconLight(); return; }
+${SWEEP_LIGHT}  if (vFlags == ${DETAIL_BEACON}u) { o = beaconLight(); return; }
   if (vFlags == ${DETAIL_GLOW}u) {
     // Light with no surface, as bright as its grey says, as the finish takes it or as a display shows it.
     vec3 e = linear(vA) * (vGrey * ${f(255 / GLOW_STEPS)});
@@ -364,7 +463,26 @@ void main() {
     o = weighed(shown(vA * vA * s.z * (fSunColor.rgb * ((0.14 + 0.86 * sun * sun) * key.x) + fMoonColor.rgb * ((0.14 + 0.86 * moon * moon) * key.y) + 1.35 * mix(vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))), sky, 0.4)) + fire, vRel), a);
     return;
   }
+  if (vFlags == ${DETAIL_SHEET}u || vFlags == ${DETAIL_SPRAY}u) {
+    // Water: white where it holds air, thin and tinted by the sky where it does not, brightest looking toward the sun,
+    // whose light the drops scatter on the way it goes, and in the sun's shadow where its middle is.
+    vec3 s = pooled(vCorner);
+    // A sheet ends softly where it goes into the water; a spray fades there as any puff does.
+    float a = covers(s.x) * (vFlags == ${DETAIL_SHEET}u ? clamp((vRel.y - vFloor) / (${f(SHEET_SINK)} * vHalf), 0.0, 1.0) : 1.0);
+    if (a < 0.004) discard;
+    vec3 d = normalize(vRel);
+    vec2 key = keyShade(vShade);
+    // White water sends back more of the light, as snow does; a clear film lets most of it through.
+    float base = mix(${f(SCATTER_BASE)}, ${f(SCATTER_WHITE)}, clamp(2.0 * s.z - 1.0, 0.0, 1.0));
+    float sun = base + ${f(SCATTER_FORWARD)} * pow(max(0.0, dot(d, fSun.xyz)), ${f(SCATTER_POWER)});
+    float moon = base + ${f(SCATTER_FORWARD)} * pow(max(0.0, dot(d, fMoon.xyz)), ${f(SCATTER_POWER)});
+    vec3 body = vA * vA * mix(vec3(${WATER_THIN.map(f).join(", ")}), vec3(1.0), clamp(s.z, 0.0, 1.0));
+    o = weighed(shown(body * (fSunColor.rgb * (sun * key.x) + fMoonColor.rgb * (moon * key.y) + skyOn(0.4)), vRel), a);
+    return;
+  }
   if (vFlags == ${DETAIL_GLASS}u) {
+    float line = dot(vA.rg, vec2(255.0, 65280.0));
+    if (line > 0.5 && -1000.0 * vRel.y > line - 1.0) discard;
     vec3 eye = -normalize(vRel);
     float nv = dot(vNormal,eye), edge = pow(1.0-min(1.0,abs(nv)),3.0);
     float reflected = min(0.86,(nv < 0.0 ? 0.014+0.09*edge : 0.07+0.74*edge)*(1.0+0.45*fStreetLook.x));
@@ -417,6 +535,115 @@ export function wakeFoam(x: number, y: number, seed: number, out: Float64Array |
   const fringe=(1-smooth(.02,.18,Math.abs(spine-.34)))*smooth(-.5,.7,Math.sin(7*y-phase));
   out[0] = edge*(veil*(.12+.73*holes)+.36*fringe);
   out[1] = 0; out[2] = .90+.10*holes;
+}
+
+/** WATER_GLSL's hash of a whole number, as unsigned 32 bits. */
+export function waterHash(x: number): number {
+  x = (x ^ (x >>> 16)) >>> 0;
+  x = Math.imul(x, 0x7feb352d) >>> 0;
+  x = (x ^ (x >>> 15)) >>> 0;
+  x = Math.imul(x, 0x846ca68b) >>> 0;
+  return (x ^ (x >>> 16)) >>> 0;
+}
+
+const smoothstep = (a: number, b: number, v: number): number => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+const fract = (v: number): number => v - Math.floor(v);
+
+/**
+ * A torn sheet of water at corner (x, y) of its card, `y` along the way it flies: a thin film, white with air at its
+ * ragged rim, holed as `age` (0 to 1) goes, each hole's lip white, the holes opening into threads and the threads
+ * beading into drops, until little is left. `pixel` is a pixel's step across the card in its corners' units. Alpha, 0,
+ * and how white it is with air. Twin of sheetOf in the detail shaders.
+ */
+export function waterSheet(x: number, y: number, seed: number, age: number, out: Float64Array | number[], pixel = 0, white = 0): void {
+  const s = 6.2831853 * seed;
+  // Rounded and widest at its root, a little narrower up, its sides ragged and not alike.
+  const low = Math.min(y, 0) ** 4;
+  const w = Math.sqrt(Math.max(0, 1 - low)) * (0.88 - 0.16 * y) * (0.86 + 0.09 * Math.sin(4.7 * y + s) + 0.05 * Math.sin(11.3 * y - 2 * s));
+  // It leans as it rises, each its own way.
+  const across = x + 0.14 * Math.sin(2.9 * y + 1.3 * s) + 0.12 * (y + 1) * Math.sin(3 * s);
+  const edge = Math.abs(across) / Math.max(w, 0.001);
+  // Its head is an uneven rim, sloping one way or the other, from which a jet or two rises with a bead at its end.
+  const rim = 0.3 + 0.2 * fract(seed * 5.3) + 0.3 * (fract(seed * 3.7) - 0.5) * across + 0.1 * Math.sin(3.4 * across + s) + 0.05 * Math.sin(8.9 * across - 2 * s);
+  let body = (1 - smoothstep(0.72, 1, edge)) * (1 - smoothstep(rim - 0.08, rim + 0.04, y)), jets = 0;
+  for (let k = 0; k < 2; k++) {
+    const at = (fract(seed * (11.3 + 6.1 * k)) - 0.5) * 1.1, wide = 0.05 + 0.06 * fract(seed * (17.9 + 4.3 * k) + 0.3);
+    const top = Math.min(0.94, rim + 0.05 + (0.5 - 0.25 * k) * fract(seed * (23.1 + 5.7 * k) + 0.6));
+    const t = clamp01((y - rim + 0.1) / Math.max(0.05, top - rim + 0.1));
+    const off = Math.abs(across - at - 0.1 * t * t * Math.sin(s + 2.3 * k));
+    const jet = (1 - smoothstep(0.7, 1, off / (wide * (1.1 - 0.4 * t)))) * (1 - smoothstep(top - 0.1, top - 0.04, y)) * smoothstep(rim - 0.14, rim - 0.04, y);
+    const drop = 1 - smoothstep(0.7, 1, Math.hypot(off, y - top + 0.1) / (1.4 * wide));
+    jets = Math.max(jets, jet, drop);
+  }
+  body = Math.max(body, jets);
+  const field = 0.5 + 0.25 * Math.sin(9 * across + 2.2 * Math.sin(3.1 * y + s)) + 0.25 * Math.sin(5.3 * y - 3.7 * across + 1.3 * Math.sin(7 * across - s) + 2 * s);
+  const open = SHEET_TEAR[0] * age - SHEET_TEAR[1] - SHEET_TEAR[2] * white;
+  const torn = smoothstep(open - 0.08, open + 0.08, field);
+  const bead = 1 + (smoothstep(-0.2, 0.6, Math.sin(17 * y + 5 * field + s)) - 1) * smoothstep(0.55, 0.9, age);
+  // White with air at its rim and beside each tear, a thin film of water between.
+  // A sheet a few pixels across is all white water: its film and rim are finer than the eye can tell apart.
+  // A thick one (`white`) is white and hides what is behind through its middle and root while young.
+  // Up close the eye sees through it: less of it thick, and fine white streaks of air along the way it flies.
+  const near = 1 - smoothstep(0.005, 0.04, pixel);
+  const thick = white * (1 - smoothstep(0.5, 1, edge)) * (0.8 + 0.2 * smoothstep(0.7, -0.7, y)) * (1 - smoothstep(0.4, 0.95, age)) * (1 - 0.6 * near);
+  const fine = smoothstep(0.55, 0.85, 0.5 + 0.3 * Math.sin(43 * across + 2.1 * Math.sin(3.7 * y + 2 * s) + 2 * s) + 0.2 * Math.sin(97 * across - 5.3 * y + s)) * smoothstep(0.3, 0.9, 0.5 + 0.5 * Math.sin(6.1 * y - 9 * across + 3 * s));
+  // Its rim and its jets are white with air.
+  const foam = Math.max(smoothstep(0.45, 0.85, edge), 1 - smoothstep(0, 0.2, field - open), smoothstep(0.03, 0.12, pixel), thick, 1 - smoothstep(0, 0.14, rim - y), jets, 0.85 * near * fine);
+  // Darker gaps between the streaks where it is thick, near enough to tell them apart.
+  const grain = 0.5 + 0.3 * Math.sin(17.3 * across + 1.7 * Math.sin(2.3 * y + s) + s) + 0.2 * Math.sin(41 * across - 2.9 * y + 3 * s);
+  const flow = 1 - 0.4 * thick * (1 - smoothstep(0.03, 0.08, pixel)) * (1 - smoothstep(0.1, 0.4, grain));
+  out[0] = body * torn * bead * flow * (0.4 + 0.6 * foam + (0.6 - 0.6 * foam) * thick);
+  out[1] = 0;
+  out[2] = 0.5 + 0.5 * foam;
+}
+
+/**
+ * A spray of hard specks at corner (x, y) of its card, `cells` of them across at most, thinning to its rim and as `age`
+ * goes: each a disc with an edge a pixel wide, `pixel` being a pixel's step across the card in its corners' units. Where
+ * a speck is smaller than a pixel the spray is its mean, a mist. Alpha, 0, and its shade. Twin of sprayOf.
+ */
+export function waterSpray(x: number, y: number, seed: number, age: number, cells: number, pixel: number, out: Float64Array | number[], white = 0): void {
+  if (cells < 1.5) {
+    const edge = Math.hypot(x * (1.05 - 0.18 * y), y);
+    const soft = Math.min(0.45, Math.max(0.08, 0.68 * pixel));
+    const glint = 1 - smoothstep(0.15, 0.75, Math.abs(x - 0.32 * y + 0.18));
+    out[0] = (1 - smoothstep(0.86 - soft, 0.86 + soft, edge)) * (0.4 + 0.60 * glint);
+    out[1] = 0;
+    out[2] = 0.73 + 0.74 * glint;
+    return;
+  }
+  const px = Math.min(0.9999, Math.max(0, x * 0.5 + 0.5)) * cells, py = Math.min(0.9999, Math.max(0, y * 0.5 + 0.5)) * cells;
+  const cx = Math.floor(px), cy = Math.floor(py);
+  const h = waterHash((Math.imul(cx, 73) + Math.imul(cy, 9277) + Math.imul(Math.floor(seed * 255 + 0.5), 104729)) >>> 0);
+  const h1 = (h & 255) / 255, h2 = ((h >>> 8) & 255) / 255, h3 = ((h >>> 16) & 255) / 255, h4 = (h >>> 24) / 255;
+  const phase = 6.2831853 * seed;
+  const spine = x + 0.19 * Math.sin(2.7 * y + phase) + 0.09 * y * Math.sin(2 * phase);
+  const dense = (1 - smoothstep(0.05, 0.99, Math.hypot(1.25 * spine, y))) * (1 - smoothstep(0.86, 1, Math.abs(x))) * (1 - 0.68 * age) * (1 + 0.24 * white);
+  const rad = 0.115 + 0.17 * h4;
+  const dx = h2 + (h4 - h2) * 0.75 * age, dy = h3 + (h1 - h3) * 0.75 * age;
+  const d = Math.hypot(px - cx - (rad + (1 - 2 * rad) * dx), py - cy - (rad + (1 - 2 * rad) * dy));
+  const across = pixel * cells * 0.5;
+  const soft = Math.max(0.04, 0.75 * across);
+  const speck = (dense >= h1 ? 1 : 0) * (1 - smoothstep(rad - soft, rad + soft, d));
+  const far = smoothstep(0.6, 1.6, across);
+  // White spray (`white`) has a haze of finer drops between its specks, and is whiter far off.
+  const near = Math.max(speck, SPRAY_HAZE * white * dense);
+  out[0] = near + ((0.15 + SPRAY_WHITE * white) * dense - near) * far;
+  out[1] = 0;
+  out[2] = 0.85 + 0.25 * h2 * (1 - far);
+}
+
+/**
+ * How much of the sun's light (or the moon's) water in the air sends to an eye looking along unit (dx, dy, dz): it scatters
+ * most on the way the light goes, and white water (its `shade` from waterSheet or waterSpray) more all round. Twin of the lit shader's.
+ */
+export function waterScatter(dx: number, dy: number, dz: number, lx: number, ly: number, lz: number, shade = 0.5): number {
+  const white = Math.min(1, Math.max(0, 2 * shade - 1));
+  return SCATTER_BASE + (SCATTER_WHITE - SCATTER_BASE) * white + SCATTER_FORWARD * Math.max(0, dx * lx + dy * ly + dz * lz) ** SCATTER_POWER;
 }
 
 /** Whether a tier's smoke billows (`smokeOf`): where it is lit and its fire reads both octaves of the noise. */

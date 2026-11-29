@@ -263,6 +263,7 @@ export class Builder {
         const own = session.own;
         return capsuleKind(reg.parts, kind, x, y, z, yaw, tw, own.x, own.y, own.z, reg.bodyRadius[session.ownKind]!, reg.bodyHeight[session.ownKind]!, BODY_SLACK) ? handleIndex(session.ownHandle) : -1;
       },
+      shell: (x, y, z, reach) => this.session?.fields?.holds(x, y, z, reach) ?? false,
       enemy: (x, z, out) => {
         if (!this.enemyNear(structs, near, this.reg!, this.session!.tribe.team, x, z)) return false;
         [out.detail, out.a, out.b] = [PLACED_METRES, Math.floor(near[5]!), near[6]!];

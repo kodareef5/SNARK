@@ -185,7 +185,7 @@ function describeData(m: Material): Described {
     return { id: `${m.id}/${role}`, role, top: Math.min(sideOf(p), stepSize(LAST_STEP)) };
   });
   const place = (role: TextureRole): number => textures.findIndex((t) => t.role === role);
-  const material: PackMaterial = { id: m.id, base: place("base"), normal: -1, mro: -1, mask: place("mask"), mask2: place("mask2"), tint: [1, 1, 1], grey: 1, emissive: 0, flags: 0, cutoff: 0, span: 0 };
+  const material: PackMaterial = { id: m.id, base: place("base"), normal: -1, mro: -1, mask: place("mask"), mask2: place("mask2"), tint: [1, 1, 1], grey: 1, emissive: 0, flags: m.spec.cutout ? MATERIAL_CUTOUT : 0, cutoff: 0, span: 0 };
   return { material, textures, maps: {}, flat: 0, faults: [] };
 }
 

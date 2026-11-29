@@ -168,7 +168,7 @@ const names = (lines: readonly string[]): string[] => [...new Set(lines.map((l) 
 
 test("a played script raises every wired event of the server, its sessions, chat, commands and tribes, with what happened in each", () => {
   const wired = wiredOf("server", "command", "session", "chat", "name", "tribe");
-  expect(wired.length).toBe(29);
+  expect(wired.length).toBe(30);
   const all = listener("all", wired);
   const made = loadConfig({ gus: "[ServerSettings]\nAutoSavePeriodMinutes=0.1", game: "" });
   expect([made.report.refused, made.report.unknown]).toEqual([[], []]);
@@ -210,6 +210,8 @@ test("a played script raises every wired event of the server, its sessions, chat
   expect([last("tribe.join"), last("tribe.joined")]).toEqual([{ pid: bobPid, team }, { pid: bobPid, team }]);
   h.say(ada, "tribe name Day Shift");
   expect(last("tribe.renamed")).toEqual({ team, name: "Day Shift" });
+  h.run(60);
+  expect(last("tribe.log")).toEqual({ team, text: "ada named the tribe Day Shift." });
   h.say(ada, "tribe kick bob");
   expect(last("tribe.leave")).toEqual({ team, pid: bobPid, why: "put out", heir: 0, disbanded: false });
   // The owner leaves a tribe of one, and it is gone.

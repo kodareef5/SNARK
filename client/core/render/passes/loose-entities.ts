@@ -19,7 +19,7 @@ import type { Dropped } from "../dropped.ts";
 import { FAR_MESH } from "../far.ts";
 import { FragmentMeshes } from "../fragment-meshes.ts";
 import type { Hiding } from "../hide.ts";
-import { BONE_FLOATS, DRAW_ONE_BONE, DRAW_PLAIN, DRAW_SKINNED, MAX_BONES, MAX_DRAWS, MAX_FALLING, PASS_FAR, PASS_NEAR, TRANSIENT_BUFFER, type FramePacket, type InstanceWriter } from "../packet.ts";
+import { BONE_FLOATS, DRAW_ONE_BONE, DRAW_PLAIN, DRAW_SKINNED, MAX_BONES, MAX_FALLING, PASS_FAR, PASS_NEAR, TRANSIENT_BUFFER, type FramePacket, type InstanceWriter } from "../packet.ts";
 import type { Frame, Pass } from "../pass.ts";
 import { PIECE_FRAMED, pieceWord, plainYaw, writePiece } from "../piece-fit.ts";
 import type { PieceLooks } from "../piece-state.ts";
@@ -365,7 +365,7 @@ export class LooseEntities implements Pass {
         continue;
       }
       const row = p.drawCount, copies = passes === BOTH ? 2 : 1;
-      if (row + this.put.doubled + copies > MAX_DRAWS) {
+      if (row + this.put.doubled + copies > this.put.limit) {
         p.dropped++;
         continue;
       }

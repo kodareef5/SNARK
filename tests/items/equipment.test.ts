@@ -1,4 +1,5 @@
 import { BLOCKED_OUT } from "../../content/items/blockouts.ts";
+import { TURRET_GUNS } from "../../content/items/turrets.ts";
 import { JET_ARMS } from "../../content/vehicles/jet.ts";
 import { BTN_JUMP } from "../../shared/sim/character.ts";
 import { afterAll, expect, test } from "bun:test";
@@ -104,13 +105,15 @@ artTest("the content hangs together: every engram can be reached, every thing th
   const engrams = reg.defs.filter((d): d is EngramDef => d?.type === "engram");
   for (const r of made) expect(engrams.filter((e) => e.item === r.id).length, r.id).toBe(1);
   for (const e of engrams) expect(e.level, e.id).toBeLessThanOrEqual(100);
-  const points = levels.type === "levels" ? levels.engramPoints.reduce((a, b) => a + b, 0) : 0;
-  expect(points).toBeGreaterThan(engrams.reduce((a, e) => a + e.cost, 0));
+  // As in ARK, one survivor cannot learn every engram, but each is in reach at its own level.
+  const points = levels.type === "levels" ? levels.engramPoints : [];
+  const by = (level: number): number => points.slice(0, level).reduce((a, b) => a + b, 0);
+  for (const e of engrams) expect(e.cost, e.id).toBeLessThanOrEqual(by(e.level));
   // A soul ball is held and swung as a thrown weapon is, and harms nothing (content/items/balls.ts): the full one is never
   // made, an empty one becomes it. tests/creatures/balls.test.ts holds them; here, that their meshes follow a hand.
-  // What is blocked out is a plain box in the hand (tests/items/blockouts.test.ts), and so is what is fitted to the jet,
-  // which no hand holds.
-  const blocked = new Set([...BLOCKED_OUT, ...JET_ARMS.map((d) => d.id)]);
+  // What is blocked out is a plain box in the hand (tests/items/blockouts.test.ts), and so is what is fitted to the jet
+  // or a turret, which no hand holds.
+  const blocked = new Set([...BLOCKED_OUT, ...JET_ARMS.map((d) => d.id), ...TURRET_GUNS]);
   const weapons = items.filter((d) => d.weapon && !d.ball && !blocked.has(d.id));
   const balls = items.filter((d) => d.ball);
   expect(balls.map((d) => [d.id.slice(5), d.weapon?.kind, d.craft !== undefined, pack.header.meshes[pack.meshIndex.get(d.weapon!.mesh!)!]!.skeleton])).toEqual([["soul_ball", "thrown", true, "human"], ["soul_ball_full", "thrown", false, "human"]]);

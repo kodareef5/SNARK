@@ -1,5 +1,6 @@
 // Vehicle seats in the normal game world. The surviving actor, its record, inventory,
 // team and connection stay the same; only the body its inputs drive changes.
+import { reachBarred } from './place.ts';
 import { LAUNCH_BOARDING } from '../content/vehicles/boat-art.ts';
 import { Pose } from '../shared/anim/clip.ts';
 import { HUMAN, HUMAN_BONES, SOCKET_EYE } from '../shared/anim/human.ts';
@@ -17,6 +18,7 @@ import { bodyMass } from '../shared/sim/body-mass.ts';
 import { BTN_JUMP, Body, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND, stanceHeight } from '../shared/sim/character.ts';
 import { F_ALIVE, F_AWAKE, F_GROUNDED, F_PLAYER, F_PROP } from '../shared/sim/entities.ts';
 import { stepRotorBody, stepVehicleBody, vehicleDoor, withVehicleDoor, vehicleStep } from '../shared/sim/vehicle-body.ts';
+import type { FieldSet } from '../shared/sim/field-set.ts';
 import type { HelicopterInput } from '../shared/sim/helicopter.ts';
 import { vehiclePoint, vehicleRotation } from '../shared/sim/vehicle-frame.ts';
 import { skateBail } from "../shared/sim/skateboard.ts";
@@ -87,6 +89,8 @@ const MAX_HOSTS = 1 << 16;
 const MAX_ACTORS = 1 << 16;
 /** How often a car at rest that nobody drives is stepped, to find the ground gone from under it. */
 const REST_TICKS = 30;
+/** Metres a second of a strike, and of an aircraft's or a boat's landing, under which a vehicle takes no health. */
+export const HURT_IMPACT = 5, HURT_LANDING = 6;
 /** Ticks a vehicle has nothing to do before it sleeps: two heartbeats, and longer than History keeps. */
 const SLEEP_AFTER = 2 * REST_TICKS;
 /** Metres past the reach of the contact sweeps within which nothing may be awake round a sleeping vehicle. */
@@ -120,6 +124,8 @@ export class Urban {
   /** Bounded live incident feed; production save components are a separate follow-up. */
   readonly incidents: UrbanIncident[] = [];
   private readonly ctx: UrbanContext;
+  /** The shells a vehicle nobody drives may not cross, for its team and riders (server/fields.ts); unset, none. */
+  fieldsFor: ((e: number, b: Body) => FieldSet | null) | null = null;
   private readonly hosts = new Map<number, HostSeat>();
 
   /** Gives each vehicle its definition from the world's content again, which its settings may have changed. */
@@ -160,6 +166,9 @@ export class Urban {
   external: ((e: number) => boolean) | null = null;
   /** Commands for an aircraft nobody sits in that flies itself (shared/autopilot.ts), or null to leave it unflown. */
   autopilot: ((e: number, b: Body) => HelicopterInput | null) | null = null;
+  /** Hears each step `autopilot` flew, with what it met in vehicleStep; and says which aircraft it flies even from cold. */
+  autopiloted: ((e: number, b: Body) => void) | null = null;
+  autopiloting: ((e: number) => boolean) | null = null;
   /** Rotorcraft the world's people fly (Cast's pilots), by vehicle entity: the commands for this tick, read before
    * `autopilot` and only while one who is not a survivor holds its controls. Many fly at once. */
   private readonly pilots = new Map<number, (b: Body) => HelicopterInput | null>();
@@ -817,7 +826,7 @@ export class Urban {
       return true;
     }
     const boat = isBoatVehicle(host.definition), rotor = isRotorVehicle(host.definition);
-    const speed = Math.max(0, report.speed - (boat ? 3 : 5), report.landing - (isWheelVehicle(host.definition) ? 12 : isJetVehicle(host.definition) ? JET_GEAR_SINK : 6));
+    const speed = Math.max(0, report.speed - (boat ? 3 : HURT_IMPACT), report.landing - (isWheelVehicle(host.definition) ? 12 : isJetVehicle(host.definition) ? JET_GEAR_SINK : HURT_LANDING));
     const fresh = world.tick - (this.hurtAt.get(pid) ?? -1000) >= 12;
     let damage = fresh ? speed * speed * (isWheelVehicle(host.definition) ? .8 : 7) : 0;
     if (rotor && report.rotor && fresh && ents.vehicleRotorRpm[v]! > 30) {
@@ -868,7 +877,7 @@ export class Urban {
     for (const [pid, host] of this.hosts) {
       const e = host.entity, seat = host.definition.seats[0];
       if (!isSkateboard(host.definition) || !seat || ents.resolve(host.handle) !== e || records.byPid.get(pid)?.team !== me.team) continue;
-      if (this.occupancy.occupant(pid, seat.id) || Math.abs(ents.y[e]! - ents.y[c.ent]!) > 1.2) continue;
+      if (this.occupancy.occupant(pid, seat.id) || Math.abs(ents.y[e]! - ents.y[c.ent]!) > 1.2 || reachBarred(world, c.ent, e)) continue;
       const d = Math.hypot(ents.x[e]! - ents.x[c.ent]!, ents.z[e]! - ents.z[c.ent]!);
       if (d < best) { best = d; found = e; }
     }
@@ -1187,13 +1196,15 @@ export class Urban {
       if (!driven && !towed && (npc || pilot || !resting || (world.tick + e) % REST_TICKS === 0)) {
         ents.loadBody(e, this.body);
         const b = this.body, x = b.x, y = b.y, z = b.z, qx = b.vehicleQx, qy = b.vehicleQy, qz = b.vehicleQz, qw = b.vehicleQw, steering = b.steering;
+        // Nobody steers it, but its team and everyone in it are still held to the shells.
+        world.fields = this.fieldsFor?.(e, b) ?? null;
         this.stepped++;
         const beat = resting && !pushed && !npc && !pilot ? (host.beat ??= new RestingBeat()) : null;
         if (beat?.holds(world, this.body)) this.restingKept++;
         else {
           beat?.begin(this.body);
           const flown = isRotorVehicle(host.definition) ? pilot?.(this.body) ?? this.autopilot?.(e, this.body) ?? null : null;
-          if (flown) stepRotorBody(world, this.body, flown, host.definition as RotorVehicleDefinition);
+          if (flown) { stepRotorBody(world, this.body, flown, host.definition as RotorVehicleDefinition); this.autopiloted?.(e, this.body); }
           else if (npc) {
             if (!this.pairStep?.(e, this.body, npc.x, npc.z, npc.buttons, host.definition, true)) (this.ctx.vehicleStep ?? stepVehicleBody)(world, this.body, npc.x, npc.z, npc.buttons, host.definition, TICK_DT, this.body.yaw, true);
           } else {
@@ -1202,6 +1213,7 @@ export class Urban {
           }
           beat?.end(world, this.body);
         }
+        world.fields = null;
         if (beat?.kept) host.beatAt = world.tick;
         else idle = false;
         ents.storeBody(e, this.body);
@@ -1712,13 +1724,24 @@ export class Urban {
       return ents.vehicleEngineOn[v] === 0 && ents.vehicleRpm[v] === 0 && ents.steering[v] === 0 && ents.vehicleShiftTime[v] === 0 && ents.vehicleFlooding[v] === 0 && ents.vehicleHullCondition[v]! >= .5 &&
         still(ents.vx[e]!) && still(ents.vy[e]!) && still(ents.vz[e]!) && still(ents.vehicleYawRate[v]!) && still(ents.vehiclePitchRate[v]!) && still(ents.vehicleRollRate[v]!);
     }
-    if (movement === 'rotor' && (ents.vehicleEngineOn[v] !== 0 || ents.vehicleRotorRpm[v]! > 0)) return false;
+    if (movement === 'rotor' && (ents.vehicleEngineOn[v] !== 0 || ents.vehicleRotorRpm[v]! > 0 || this.autopiloting?.(e))) return false;
     if (movement === 'jet' && (ents.vehicleEngineOn[v] !== 0 || jetSpoolAt(ents, v) > 0)) return false;
     return (ents.flags[e]! & F_GROUNDED) !== 0 && ents.vx[e] === 0 && ents.vz[e] === 0 && still(ents.vy[e]!) &&
       still(ents.vehicleYawRate[v]!) && still(ents.vehiclePitchRate[v]!) && still(ents.vehicleRollRate[v]!) && still(ents.vehicleRideVelocity[v]!);
   }
 
   /** Whether anyone sits in the vehicle: an asleep car with nobody in it and its doors shut has nothing to do this tick. */
+  /** The pids of the bodies seated in vehicle `e`, its driver among them. */
+  riders(e: number): number[] {
+    const pid = this.ctx.world.ents.pid[e]!, host = this.hosts.get(pid);
+    const out: number[] = [];
+    if (host) for (const seat of host.definition.seats) {
+      const actor = this.occupancy.occupant(pid, seat.id);
+      if (actor !== 0) out.push(actor);
+    }
+    return out;
+  }
+
   private occupied(pid: number, host: HostSeat): boolean {
     for (const seat of host.definition.seats) if (this.occupancy.occupant(pid, seat.id) !== 0) return true;
     return false;

@@ -64,6 +64,15 @@ export const bakedCurves: Bun.BunPlugin = { name: "curves", setup(b) {
 } };
 
 /**
+ * Checks of content the page leaves out, each module put in its place by one whose checks find nothing: what a page
+ * compiles is the server's content, which they ran on.
+ */
+const SERVER_CHECKED = /[\\/]shared[\\/]content[\\/]kinds[\\/]device-faults\.ts$/;
+export const serverChecked: Bun.BunPlugin = { name: "checked", setup(b) {
+  b.onLoad({ filter: SERVER_CHECKED }, (a) => ({ contents: new Bun.Transpiler({ loader: "ts" }).scan(readFileSync(a.path, "utf8")).exports.map((n) => `export const ${n} = () => [];`).join("\n"), loader: "js" }));
+} };
+
+/**
  * Builds the page's script into `dist`, with `define` as the page's build defines it. Returns the files written, main.js
  * and page.js first.
  */
@@ -73,7 +82,7 @@ export async function buildPageScript(dist: string, define: Record<string, strin
   // The first frame's modules, as the bundler loads them, and the files it fetches later.
   const first = new Set<string>();
   const late = new Set<string>();
-  const find = await Bun.build({ ...opts, entrypoints: [entry], plugins: [{ name: "find", setup(b) {
+  const find = await Bun.build({ ...opts, entrypoints: [entry], plugins: [serverChecked, { name: "find", setup(b) {
     b.onResolve({ filter: /^\./ }, (a) => {
       const file = resolveFrom(a.path, a.importer);
       if (file === null) return undefined;
@@ -126,9 +135,9 @@ export async function buildPageScript(dist: string, define: Record<string, strin
       return { contents: names.length > 0 ? `export { ${names.map((n) => `${named(file, n)} as ${n}`).join(", ")} } from "${FROM_PAGE}";` : `import "${FROM_PAGE}";`, loader: "js" };
     });
   } };
-  const later = late.size > 0 ? await Bun.build({ ...opts, entrypoints: [...late], outdir: dist, naming: { entry: "[name].[ext]", chunk: "chunk-[hash].[ext]" }, splitting: true, sourcemap: "linked", plugins: [dynamic, link, bakedCurves] }) : null;
+  const later = late.size > 0 ? await Bun.build({ ...opts, entrypoints: [...late], outdir: dist, naming: { entry: "[name].[ext]", chunk: "chunk-[hash].[ext]" }, splitting: true, sourcemap: "linked", plugins: [dynamic, link, bakedCurves, serverChecked] }) : null;
   if (later && !later.success) throw new Error(later.logs.map(String).join("\n"));
-  const main = await Bun.build({ ...opts, entrypoints: [entry], outdir: dist, naming: "[name].[ext]", sourcemap: "linked", plugins: [dynamic, link] });
+  const main = await Bun.build({ ...opts, entrypoints: [entry], outdir: dist, naming: "[name].[ext]", sourcemap: "linked", plugins: [dynamic, link, serverChecked] });
   if (!main.success) throw new Error(main.logs.map(String).join("\n"));
   // What they take, which page.js exports.
   const takenBy = (outputs: Bun.BuildArtifact[]): Set<string> => {
@@ -147,7 +156,7 @@ export async function buildPageScript(dist: string, define: Record<string, strin
     if (names.length > 0) lines.push(`export { ${names.map((n) => `${n} as ${named(file, n)}`).join(", ")} } from ${JSON.stringify(file)};`);
     else if (ran.includes(file)) lines.push(`import ${JSON.stringify(file)};`);
   }
-  const page = await Bun.build({ ...opts, entrypoints: [PAGE.replace(/\.js$/, ".ts")], root, outdir: dist, naming: "[name].[ext]", sourcemap: "linked", plugins: [dynamic, { name: "page", setup(b) {
+  const page = await Bun.build({ ...opts, entrypoints: [PAGE.replace(/\.js$/, ".ts")], root, outdir: dist, naming: "[name].[ext]", sourcemap: "linked", plugins: [dynamic, serverChecked, { name: "page", setup(b) {
     b.onResolve({ filter: /^page\.ts$/ }, (a) => (String(a.kind).startsWith("entry-point") ? { path: "page.ts", namespace: "entry" } : undefined));
     b.onLoad({ filter: /.*/, namespace: "entry" }, () => ({ contents: lines.join("\n"), loader: "js" }));
   } }] });

@@ -154,7 +154,7 @@ test("nobody's pieces are scenery: set down by pose they are never judged, and w
   expect([support.standsRef(onIt), support.standsRef(theirs)]).toEqual([true, true]);
   // A piece of the scenery goes: the rest stays, nobody's box with it, and the tribe's box that stood on it falls.
   const collapse = new Collapse(w.structs, w.reg, (x, z) => w.hf.heightAt(x, z));
-  w.structs.onRemove = (ref, cause) => void (cause !== GONE_FELL && collapse.gone(ref));
+  w.structs.onRemove.on((ref, cause) => void (cause !== GONE_FELL && collapse.gone(ref)));
   w.structs.remove(nobodys[1]!);
   for (let k = 0; collapse.busy && k < 100; k++) collapse.step(16000, k + 1);
   const there = (ref: number): boolean => w.structs.chunks[Math.floor(ref / 65536)]!.kind[ref & 0xffff] !== 0;

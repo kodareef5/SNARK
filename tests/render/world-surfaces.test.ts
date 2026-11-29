@@ -80,6 +80,16 @@ test("on a tier that reads the relief, a finish near the eye is read where the r
   expect(read([0, 1, 0], 0.0005)).toEqual(flat);
 });
 
+test("a finish's patches are read at the point in the world, so they stay put as the eye crosses a tile", () => {
+  // A tile point `q` is less the eye's whole tiles (worldPhase): a noise read at it moves a tile when the eye crosses one.
+  expect(WORLD_GLSL.match(/surfaceNoise\(q[fb]? \* /g)).toBeNull();
+  expect(WORLD_GLSL).toContain("vec2 at = (axis == 1 ? p.xz : axis == 0 ? vec2(p.z, -p.y) : vec2(p.x, -p.y)) / metres;");
+  expect(WORLD_GLSL.match(/surfaceNoise\(at \* /g)!.length).toBe(2);
+  // The noise does not repeat by the tile: points whole tiles apart have different shares of the second copy.
+  const shares = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => secondShare(1000 + k, 700));
+  expect(new Set(shares.map((v) => v.toFixed(3))).size).toBeGreaterThan(2);
+});
+
 test("where two heights meet the higher shows: none of the second at its share 0 and all of it at 1, the higher on an even share", () => {
   for (const [a, b] of [[0, 1], [1, 0], [0.3, 0.7]]) {
     expect(higher(a!, b!, 0)).toBe(0);

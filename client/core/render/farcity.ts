@@ -35,6 +35,7 @@ import { WORTH, type Hider } from "./hide.ts";
 import { InlineCityMaker, cityJob, cityKinds, type CityMade, type CityMaker } from "./citymake.ts";
 import { CITY_BUFFER, FAR_HEIGHT } from "./far.ts";
 export { CITY_BUFFER } from "./far.ts";
+import { MeshSender } from "./mesh-sender.ts";
 import type { FramePacket } from "./packet.ts";
 
 /** Chunks along a tile's side, a whole number of tiles to a sector of 16, and its side in metres. */
@@ -260,6 +261,9 @@ export class FarCity {
   /** Slots of levels of a city before this one that it did not take over, let go at its first update. */
   private readonly dropping: number[] = [];
   private readonly arrived: CityMade[] = [];
+  /** Levels going onto the GPU a part a frame, and the slots of those no longer wanted when their last part went, dropped the frame after. */
+  private readonly sender = new MeshSender<{ a: Asked; made: CityMade; slot: number }>();
+  private readonly cancelled: number[] = [];
   private readonly got: CityMade[] = [];
   /** The tiles that may be in reach: those within it and two tiles more of where the camera was when they were found. */
   private around: number[] = [];
@@ -411,6 +415,12 @@ export class FarCity {
   reset(): void {
     for (const tile of this.tiles) if (tile) tile.held.length = 0;
     this.sent = false;
+    // A level part sent is lost with the context: its tile asks for it again.
+    this.sender.clear((s) => {
+      const tile = this.tiles[s.a.tile];
+      if (tile && s.a.epoch === tile.epoch) tile.making &= ~(1 << s.a.form);
+    });
+    this.cancelled.length = 0;
   }
 
   /** Which pieces of `chunk` are gone, or null for none. */
@@ -921,8 +931,12 @@ export class FarCity {
     this.got.length = 0;
   }
 
-  /** Puts the levels made on the card, but for those of tiles let go since or no longer wanted. Returns how many. */
+  /**
+   * Puts the levels made on the GPU a megabyte a frame (MeshSender), but for those of tiles let go since or no longer
+   * wanted. A tile draws the level it had until the new one's last part has gone. Returns how many became drawable.
+   */
   private take(p: FramePacket, budget: { spend(bytes: number): void }): number {
+    for (const slot of this.cancelled.splice(0)) p.assetDrops.push(slot);
     let n = 0;
     for (const made of this.arrived) {
       const a = this.asked.get(made.id)!;
@@ -930,25 +944,43 @@ export class FarCity {
       const tile = this.tiles[a.tile];
       if (!tile || a.epoch !== tile.epoch) continue;
       const bit = 1 << a.form;
-      tile.making &= ~bit;
-      if ((tile.wants & bit) === 0) continue;
-      const old = tile.held[a.form];
-      if (old && old.slot >= 0) p.assetDrops.push(old.slot);
-      // A level with no faces is made but never on the card.
-      let slot = EMPTY;
-      if (made.data.length > 0) {
-        slot = CITY_SLOTS + this.next;
-        this.next = (this.next + 1) % CITY_SLOT_SPAN;
-        const bounds = tile.height > 0 ? { center: [this.bounds.center[0]!, tile.height / 2, this.bounds.center[2]!], half: [this.bounds.half[0]!, tile.height / 2, this.bounds.half[2]!] } : this.bounds;
-        p.assetUploads.push({ slot, mesh: this.mesh, level: 0, data: made.data, indexCount: made.first.at(-1)! + made.count.at(-1)!, indexBytes: made.indexBytes, quads: true, bounds });
-        budget.spend(made.data.length);
+      if ((tile.wants & bit) === 0) {
+        tile.making &= ~bit;
+        continue;
       }
-      // One asked for before a change the tile still waits on is drawn until the wait ends, and is made again then.
-      tile.held[a.form] = { bytes: made.data.length, first: made.first, count: made.count, slot, version: a.version, stale: a.version !== tile.version && tile.changedFrom < 0 };
-      n++;
+      // A level with no faces is made but never on the GPU.
+      if (made.data.length === 0) {
+        this.hold(p, tile, a, made, EMPTY);
+        n++;
+        continue;
+      }
+      const slot = CITY_SLOTS + this.next;
+      this.next = (this.next + 1) % CITY_SLOT_SPAN;
+      const bounds = tile.height > 0 ? { center: [this.bounds.center[0]!, tile.height / 2, this.bounds.center[2]!], half: [this.bounds.half[0]!, tile.height / 2, this.bounds.half[2]!] } : this.bounds;
+      this.sender.add({ slot, mesh: this.mesh, level: 0, data: made.data, indexCount: made.first.at(-1)! + made.count.at(-1)!, indexBytes: made.indexBytes, quads: true, bounds }, { a, made, slot });
     }
     this.arrived.length = 0;
+    budget.spend(this.sender.step(p, (s) => {
+      const tile = this.tiles[s.a.tile], bit = 1 << s.a.form;
+      if (tile && s.a.epoch === tile.epoch && (tile.wants & bit) !== 0) {
+        this.hold(p, tile, s.a, s.made, s.slot);
+        n++;
+        return;
+      }
+      // Let go or no longer wanted while it went: it is dropped next frame, after this frame's part of it has gone.
+      if (tile && s.a.epoch === tile.epoch) tile.making &= ~bit;
+      this.cancelled.push(s.slot);
+    }));
     return n;
+  }
+
+  /** `tile` holds level `made` in `slot` from this frame on, and lets go of the one it had. */
+  private hold(p: FramePacket, tile: Tile, a: Asked, made: CityMade, slot: number): void {
+    tile.making &= ~(1 << a.form);
+    const old = tile.held[a.form];
+    if (old && old.slot >= 0) p.assetDrops.push(old.slot);
+    // One asked for before a change the tile still waits on is drawn until the wait ends, and is made again then.
+    tile.held[a.form] = { bytes: made.data.length, first: made.first, count: made.count, slot, version: a.version, stale: a.version !== tile.version && tile.changedFrom < 0 };
   }
 
   /** Brings what stands up to date: chunks the near store holds whole, and of the rest the lists of pieces gone and the far feed's cells. */

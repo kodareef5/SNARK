@@ -25,6 +25,8 @@ import { START_FIELDS, SoundPacket, type SoundSink } from "../../client/core/sou
 import { Resolver } from "../../client/core/sound/resolve.ts";
 import { Sounds, type SoundView } from "../../client/core/sound/sounds.ts";
 import { WORLD_LOOPS, WorldSounds } from "../../client/core/sound/world.ts";
+import { SplashSounds } from "../../client/core/sound/splashes.ts";
+import { WaterHitRing } from "../../client/core/water-hits.ts";
 import { buildSounds, writeWav } from "../../tools/pack/sound.ts";
 import { FakeNet } from "../fixtures/assetnet.ts";
 import { chirp } from "../fixtures/sounds.ts";
@@ -69,6 +71,35 @@ test("every occasion the client fires by a literal name is in the catalogue, and
   for (const s of ["inventory", "map", "character", "options"]) expect(VARIANTS.screen).toContain(s);
   // Each status says what the game does now; a cue that waits names its feature.
   for (const c of CUES) expect(c.status).toMatch(/^(built|fire|hook|gap|waits:[A-Za-z0-9]+)$/);
+});
+
+test("a water hit is heard by its kind and size: a body's splash, a vehicle's, a hull's slam, a round, a wading foot", () => {
+  const ring = new WaterHitRing(), sounds = new SplashSounds(reg, (id) => owners.indexOf(id) >= 0 ? owners.indexOf(id) : owners.push(id) - 1);
+  const owners: string[] = [];
+  sounds.hits = ring;
+  const heard: string[] = [];
+  const hear: Hear = (owner, key, _entity, _x, _y, _z, _lift, level) => void heard.push(`${owners[owner]} ${KEYS[key]!.key} ${level.toFixed(2)}`);
+  const kind = (id: string): number => reg.index.get(id)!;
+  ring.push("plunge", 0, 0, 0, 0, 0, 0.22, 5, 0, 0, 1, kind("core:dodo"));
+  ring.push("plunge", 0, 0, 0, 0, 0, 1.7, 9, 0, 0, 2, kind("core:rex"));
+  ring.push("plunge", 0, 0, 0, 0, 0, 0.9, 10, 0, 0, 3, kind("core:compact"));
+  ring.push("slap", 0, 0, 0, 0, 0, 0.61, 3, 9, 0, 4, kind("core:riptide"));
+  ring.push("skim", 0, 0, 0, 0, 0, 0.4, 1, 9, 0, 5, kind("core:survivor"));
+  ring.push("shot", 0, 0, 0, 0, 0, 0.04, 400, 0, 0, -1, kind("core:survivor"));
+  ring.push("step", 0, 0, 0, 0, 0, 0.38, 1, 1, 0, 6, kind("core:stego"));
+  // A survivor's wading is heard as its steps on water already (bodies.ts).
+  ring.push("step", 0, 0, 0, 0, 0, 0.12, 1, 1, 0, 7, kind("core:survivor"));
+  // Too far off to hear.
+  ring.push("plunge", 200, 0, 0, 0, 0, 1.7, 9, 0, 0, 8, kind("core:rex"));
+  sounds.update(0, 1.7, 0, hear);
+  expect(heard).toEqual(["core:dodo splash/in/small 1.00", "core:rex splash/in/large 1.00", "core:compact vehicle/splash 1.00", "core:riptide vehicle/slam 0.50", "core:survivor land/water 0.50", "core:survivor impact/water 0.70", "core:stego wade 0.50"]);
+  sounds.update(0, 1.7, 0, hear);
+  expect(heard).toHaveLength(7);
+  // Each finds a take the sound library has: the body's, the movement family's, a hull's family's.
+  expect(candidates("core:dodo", KEYS[cueKey("splash/in/small")]!).map((c) => c.id)).toContain("core:body/sound/splash/in/small");
+  expect(candidates("core:stego", KEYS[cueKey("wade")]!).map((c) => c.id)).toContain("core:movement/sound/wade");
+  expect(candidates("core:riptide", KEYS[cueKey("vehicle/slam")]!, ["core:speedboat", "core:boat"]).map((c) => c.id)).toContain("core:speedboat/sound/slam");
+  for (const n of ["splash/in/small", "splash/in/large", "wade", "vehicle/splash", "vehicle/slam", "land/water", "impact/water"]) expect(KEYS[cueKey(n)]!.cue.status).toBe("fire");
 });
 
 test("the page lets its audio play on a gesture a phone counts as one: a touch is one as it lifts, not as it lands", () => {

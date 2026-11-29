@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { HAND_NEAR } from "../../client/core/render/hand.ts";
-import { DRAW_BLEND, DRAW_WATER, FRAME, FramePacket } from "../../client/core/render/packet.ts";
+import { DRAW_BLEND, DRAW_WATER, FRAME, FramePacket, WATER_MARK_COUNT } from "../../client/core/render/packet.ts";
+import { PROGRAM, drawProgram } from "../../client/core/render/programs.ts";
 import { BENCH_FRAMES, PASSES, PASS_CASTERS, PASS_DOME, PASS_NEAR, PassClock, effectsOff, packetWithout, tierWithout, type QueryGl } from "../../client/core/passes.ts";
 import { BenchRun, alternateSpread, passSpread } from "../../client/core/bench-run.ts";
 import type { MapProgress } from "../../client/core/mapload.ts";
@@ -184,4 +185,18 @@ test("effects off from the address: those in the tier, one copy a tier, and thos
   expect(p.frame[FRAME.edgesOff]).toBe(2);
   packetWithout(p, effectsOff("edges,weather"));
   expect(p.frame[FRAME.edgesOff]).toBe(3);
+});
+
+test("wakes off draws the sea without its marks' program and leaves the rest of the frame", () => {
+  const p = new FramePacket();
+  p.drawCount = 1;
+  p.drawFlags[0] = DRAW_WATER | DRAW_BLEND;
+  p.frame[WATER_MARK_COUNT] = 6;
+  p.frame[FRAME.haze] = 3;
+  expect(drawProgram(p, 0, undefined)).toBe(PROGRAM.waterWake);
+  // An a/b run alternates the two sets; the frame with wakes on keeps its marks.
+  packetWithout(p, effectsOff("haze"));
+  expect(p.frame[WATER_MARK_COUNT]).toBe(6);
+  packetWithout(p, effectsOff("wakes"));
+  expect([p.frame[WATER_MARK_COUNT], p.drawFlags[0], drawProgram(p, 0, undefined)]).toEqual([0, DRAW_WATER | DRAW_BLEND, PROGRAM.water]);
 });

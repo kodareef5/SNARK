@@ -24,10 +24,14 @@ import { ballMeshes } from "./balls.ts";
 import { airSupportMeshes } from "./air-support.ts";
 import { supplyMeshes } from "./supply.ts";
 import { mapEventMeshes } from "./mapevent.ts";
+import { turretMeshes } from "./turrets.ts";
+import { teleporterMeshes } from "./teleporter.ts";
 import { blockoutMeshes } from "./blockout.ts";
 import { gliderMeshes } from "./glider.ts";
 import { weaponMeshes } from "./weapons.ts";
 import { fireMeshes } from "./fire.ts";
+import { fieldMeshes } from "./field.ts";
+import { splashMeshes } from "./splash.ts";
 import { slotMeshes } from "./slots.ts";
 import { boxMesh, buildPack, type SourceLod, type SourceMesh } from "./write.ts";
 
@@ -225,7 +229,7 @@ export function withArt(made: readonly SourceMesh[], art: readonly SourceMesh[])
 
 /** `landmarks` are the rows of landmark far meshes among `extra` (tools/pack/far.ts). */
 export function buildCorePack(extra: SourceMesh[] = [], landmarks: readonly LandmarkFarRow[] = []): Uint8Array {
-  const made = [...grayboxMeshes(CORE_CONTENT), farMesh(), ...mannequinMeshes(), ...weaponMeshes(), ...gliderMeshes(), ...ballMeshes(), ...supplyMeshes(), ...airSupportMeshes(), ...blockoutMeshes(), ...fireMeshes(), ...slotMeshes(), ...mapEventMeshes()];
+  const made = [...grayboxMeshes(CORE_CONTENT), farMesh(), ...mannequinMeshes(), ...weaponMeshes(), ...gliderMeshes(), ...ballMeshes(), ...supplyMeshes(), ...airSupportMeshes(), ...blockoutMeshes(), ...fireMeshes(), ...splashMeshes(), ...slotMeshes(), ...mapEventMeshes(), ...fieldMeshes(), ...turretMeshes(), ...teleporterMeshes()];
   const art = coreArt();
   const rigs = new Map(art.rigs.map((rig) => [rig.id, rig]));
   const available = new Set([...made, ...art.meshes, ...extra].map((m) => m.id));

@@ -51,8 +51,11 @@ const { parsePack } = await load("pack");
 const { describePack } = await load("manifest");
 const { Heightfield } = await load("heightfield");
 const { tierOf } = await load("tiers");
-// The orb's program comes late in the game (orb-late.ts); here it is loaded up front.
+// The orb's program comes late in the game (orb-late.ts), as the splash meshes' and cards' do (splash-late.ts); here they are loaded up front.
 await load("orb-late");
+await load("splash-late");
+// A caller's own late files (litProbe's \`late\`), each a program a check draws.
+for (const name of /*LATE*/[]) await load(name);
 
 const get = async (path) => (await fetch(path)).json();
 const bytes = async (path) => new Uint8Array(await (await fetch(path)).arrayBuffer());
@@ -283,7 +286,7 @@ function chosen(): readonly LitCheck[] {
 }
 
 /** Runs the checks' shots in Chrome, every check's unless `checks` says which, and judges them. True if everything passed. */
-export async function litProbe(chrome: string, checks: readonly LitCheck[] = chosen()): Promise<boolean> {
+export async function litProbe(chrome: string, checks: readonly LitCheck[] = chosen(), late: readonly string[] = []): Promise<boolean> {
   /** The shots and raws of the checks not yet judged, and the check each is of, by key. */
   const live = new Map<string, Shot | RawShot>();
   const owner = new Map<string, number>();
@@ -316,7 +319,7 @@ export async function litProbe(chrome: string, checks: readonly LitCheck[] = cho
     });
     return { shots: listed, raws: raws.map((s) => ({ key: s.key })) };
   };
-  const modules = await Bun.build({ entrypoints: ["client/shell/gl.ts", "client/core/render/packet.ts", "shared/pack/pack.ts", "shared/pack/manifest.ts", "shared/world/heightfield.ts", "client/core/assets/tiers.ts", "client/core/render/orb-late.ts"].map((f) => join(ROOT, f)), target: "browser", splitting: true, format: "esm", naming: "[name].[ext]" });
+  const modules = await Bun.build({ entrypoints: ["client/shell/gl.ts", "client/core/render/packet.ts", "shared/pack/pack.ts", "shared/pack/manifest.ts", "shared/world/heightfield.ts", "client/core/assets/tiers.ts", "client/core/render/orb-late.ts", "client/core/render/splash-late.ts", ...late].map((f) => join(ROOT, f)), target: "browser", splitting: true, format: "esm", naming: "[name].[ext]" });
   if (!modules.success) throw new Error(modules.logs.map(String).join("\n"));
   const served = new Map<string, Blob>(modules.outputs.map((o) => [`/m/${o.path.slice(2)}`, o]));
   const pixels = new Map<string, Uint8Array>();
@@ -366,7 +369,7 @@ export async function litProbe(chrome: string, checks: readonly LitCheck[] = cho
         }
       }
       if (kind === "raw" && raw) return name.endsWith(".bin") ? raw.send() : Response.json(raw.spec());
-      if (path === "/") return new Response(PAGE, { headers: { "content-type": "text/html" } });
+      if (path === "/") return new Response(PAGE.replace("/*LATE*/[]", JSON.stringify(late.map((f) => f.replace(/^.*\//, "").replace(/\.ts$/, "")))), { headers: { "content-type": "text/html" } });
       if (served.has(path)) return new Response(served.get(path)!, { headers: { "content-type": "text/javascript" } });
       if (kind === "pack") {
         const pack = packs[Number(id)];

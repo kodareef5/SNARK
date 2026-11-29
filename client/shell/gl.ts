@@ -21,7 +21,7 @@ import {
 import { made, type Made } from "./texgen.ts";
 import type { Orders, Texgen } from "../core/texgen/engine.ts";
 import { memoryCheckDue } from "../core/memory-check.ts";
-import { PASSES, PASS_CASTERS, PASS_CHECK, PASS_DOME, PASS_FAR_SEE, PASS_FINISH, PASS_MAKING, PASS_OF_STEP, PASS_UPLOADS, type PassClock, type PassCpu } from "../core/passes.ts";
+import { PASSES, PASS_BUFFER_UPLOADS, PASS_CASTERS, PASS_CHECK, PASS_GROUND_UPLOADS, PASS_DOME, PASS_FAR_SEE, PASS_FINISH, PASS_MAKING, PASS_OF_STEP, PASS_UPLOADS, type PassClock, type PassCpu } from "../core/passes.ts";
 import { comparedLookup } from "../core/render/shadowfilter.ts";
 import {
   BLOOM_FORMAT, LIGHT_FORMATS, LIGHT_SAMPLES, bloomLevels, drawsLight, levelShift, passExtent, sceneSize, tapShift,
@@ -84,10 +84,11 @@ const WARM_BEFORE = 4;
 /** The states of a warm draw a target holds as bits of a program's `warm`, and the targets' names in the first draws' notes. */
 const WARM_STATES = 4;
 /**
- * The sets of streams a level is warmed with (warmForm): a near body's, an attachment's, a static's and a built
- * piece's; a level drawn flat takes the last two.
+ * The sets of streams a level is warmed with (warmForm): a near body's, an attachment's, a static's, a built piece's,
+ * and a static's bent along a street (attributes 13 and 14); a level drawn flat takes the last three.
  */
-const WARM_STREAMS = 4;
+const WARM_STREAMS = 5;
+const WARM_BENT = 4;
 const WARM_AIMS = ["light", "canvas", "shadow", "bloom"];
 
 /**
@@ -234,7 +235,7 @@ export class GlRenderer {
    * drawn, and the small targets and vertex arrays they are drawn with. The canvas is its own: a draw of nothing leaves
    * its pixels. Off (`?nowarm`) to measure play without them.
    */
-  private readonly warming: { prog: Program; n: number; aim: number }[] = [];
+  private readonly warming: { prog: Program; n: number; aim: number; bent: boolean }[] = [];
   private warmFence: WebGLSync | null = null;
   private warmTargets: (WebGLFramebuffer | undefined)[] = [];
   private warmForms: (WebGLVertexArrayObject | undefined)[] = [];
@@ -860,13 +861,26 @@ export class GlRenderer {
 
   /**
    * Begins `tier`'s programs before its first frame and draws each warm as it links (warmStep), between the page's
-   * tasks. Done once none is left, or once a frame has been drawn, which draws the rest a frame at a time.
+   * tasks. Done once those the first frame waits for are drawn (WarmDraw.early), or once a frame has been drawn. The
+   * rest are in line behind them and go on being drawn until the first frame: the page spends seconds fetching its map
+   * then, and a program drawn warm in that time is one play does not stall for. A frame of play draws one of what is
+   * still left, and on an iPhone each of those took 0.2 to 0.8 s of its first seconds (frame.md, frame-18).
    */
   prewarm(tier: Tier): Promise<void> {
     if (!this.warmOn) return Promise.resolve();
     this.warmTier(tier, false, true);
+    const early = new Set(this.warming);
+    this.warmTier(tier);
     return new Promise((done) => {
-      const step = (): void => void (this.serial > 0 || this.warmStep(WARM_BEFORE) ? done() : setTimeout(step, 4));
+      let waited = false;
+      const step = (): void => {
+        const none = this.serial > 0 || this.warmStep(WARM_BEFORE);
+        if (!waited && (this.serial > 0 || !this.warming.some((job) => early.has(job)))) {
+          waited = true;
+          done();
+        }
+        if (!none) setTimeout(step, 4);
+      };
       step();
     });
   }
@@ -878,17 +892,26 @@ export class GlRenderer {
    */
   private warmTier(tier: Tier, first = false, early = false): void {
     if (!this.warmOn) return;
-    const light = this.light > 0, jobs = [];
+    const light = this.light > 0, jobs = [], bent = [];
     for (const n of tierPrograms(tier)) {
       if (early && !WARM_DRAWS[n]!.early) continue;
       const prog = this.program(n, light, tier), warm = WARM_DRAWS[n]!, aim = warm.aim ?? (drawsLight(tier, light) ? WARM_AIM.light : WARM_AIM.canvas);
       const bits = warm.states << (aim * WARM_STATES);
-      if ((prog.warm & bits) === bits) continue;
-      prog.warm |= bits;
-      jobs.push({ prog, n, aim });
+      if ((prog.warm & bits) !== bits) {
+        prog.warm |= bits;
+        jobs.push({ prog, n, aim, bent: false });
+      }
+      // A level bent along a street is another set of streams. Streets are the world's own: no first frame waits for
+      // it, and it goes to the end of the line.
+      const bentBit = 1 << (WARM_STATES * WARM_AIMS.length + aim);
+      if (!early && (warm.form === WARM_FORM.mesh || warm.form === WARM_FORM.surface) && (prog.warm & bentBit) === 0) {
+        prog.warm |= bentBit;
+        bent.push({ prog, n, aim, bent: true });
+      }
     }
     if (first) this.warming.unshift(...jobs);
     else this.warming.push(...jobs);
+    this.warming.push(...bent);
   }
 
   /**
@@ -914,7 +937,7 @@ export class GlRenderer {
       this.warming.splice(i, 1);
       // One that failed to link is left to its first draw, which says why.
       if (!this.setUp(prog)) continue;
-      this.warmDraw(prog, job.n, job.aim);
+      this.warmDraw(prog, job.n, job.aim, job.bent);
       drawn++;
     }
     if (drawn > 0) {
@@ -927,19 +950,21 @@ export class GlRenderer {
 
   /**
    * Program `n`'s draws of nothing into target `aim` under each of its states, from vertices of the form its draws give,
-   * a textured level's in each of its sets of streams.
+   * a textured level's in each of its sets of streams but the bent one, or with `bent` in that one alone.
    */
-  private warmDraw(prog: Program, n: number, aim: number): void {
-    const gl = this.gl, { form, states } = WARM_DRAWS[n]!;
+  private warmDraw(prog: Program, n: number, aim: number, bent: boolean): void {
+    const gl = this.gl, { form, states, weighed } = WARM_DRAWS[n]!;
     // Bound whatever the mirrors say: the textures the card makes are drawn between these steps and leave them behind.
     gl.useProgram((this.current = prog).program);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.warmTarget(aim));
     gl.viewport(0, 0, 1, 1);
     for (let streams = form === WARM_FORM.mesh ? 2 : 0; streams < (form === WARM_FORM.mesh || form === WARM_FORM.surface ? WARM_STREAMS : 1); streams++) {
+      if ((streams === WARM_BENT) !== bent) continue;
       gl.bindVertexArray((this.vao = this.warmForm(form, streams)));
       for (let s = 0; s < WARM_STATES; s++) {
         if ((states & (1 << s)) === 0) continue;
-        this.set(s >= 2, false, (s & 1) === 1);
+        // With the blend's own factors: a draw that blends weighed light is another program to the driver.
+        this.set(s >= 2, false, (s & 1) === 1, false, s >= 2 && weighed);
         if (form === WARM_FORM.none) gl.drawArrays(gl.TRIANGLES, 0, 3);
         else if (form === WARM_FORM.detail || form === WARM_FORM.face) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
         else gl.drawElementsInstanced(gl.TRIANGLES, 3, gl.UNSIGNED_SHORT, 0, 1);
@@ -1022,6 +1047,7 @@ export class GlRenderer {
       }
       if (form === WARM_FORM.surface && streams < 2) i(12, 1, gl.UNSIGNED_INT, 4, 0, true);
       if (streams === 3) i(15, 1, gl.UNSIGNED_INT, 4, 0);
+      if (streams === WARM_BENT) for (let a = 13; a < 15; a++) f(a, 4, gl.SHORT, false, BEND_BYTES, (a - 13) * 8, true);
     } else if (form === WARM_FORM.tile) {
       i(0, 4, B, 4, 0);
       f(1, 4, F, false, 24, 0, true);
@@ -1484,6 +1510,7 @@ export class GlRenderer {
     for (const u of p.assetUploads) this.unaskedSlots.push(u.slot);
     for (const u of p.texUploads) if (!this.unaskedTextures.includes(u.slot)) this.unaskedTextures.push(u.slot);
     if (this.unaskedSince < 0 && this.unaskedSlots.length + this.unaskedTextures.length > 0) this.unaskedSince = now;
+    this.mark(PASS_GROUND_UPLOADS);
     // The whole map's pair again where a fill changed the ground since it went on the card; a hold changes none of it.
     for (const c = this.hf.changes; this.mapSeen < c.length; this.mapSeen += 4) {
       if (!this.hf.filled[this.mapSeen / 4]) continue;
@@ -1531,6 +1558,7 @@ export class GlRenderer {
     c.night = lampsOn(p.frame);
     c.exposure = p.frame[FRAME.exposure]!;
 
+    this.mark(PASS_BUFFER_UPLOADS);
     // Resource changes first, in order.
     for (const u of p.uploads) {
       let buffer = this.buffers.get(u.buffer);

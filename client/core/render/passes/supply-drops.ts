@@ -11,7 +11,7 @@ import { TRAIL_SECONDS } from "../supply-sky.ts";
 import { MARKS, POSE_COMING, POSE_FLYING, POSE_GONE, POSE_LANDED, newPose, supplyPose } from "../../../../shared/sim/supply.ts";
 import { nearestColour } from "../../../../shared/pack/palette.ts";
 import { SupplyBeacons } from "../supply-beacon.ts";
-import { BONE_FLOATS, DRAW_EMISSIVE, DRAW_PLAIN, DRAW_SKINNED, MAX_BONES, MAX_DRAWS, TRANSIENT_BUFFER } from "../packet.ts";
+import { BONE_FLOATS, DRAW_EMISSIVE, DRAW_PLAIN, DRAW_SKINNED, MAX_BONES, TRANSIENT_BUFFER } from "../packet.ts";
 
 export class SupplyDrops implements Pass {
   /** The supply drops live on the map, drawn from the list the server tells (client/core/supply.ts). The app sets it (Scene.supply). */
@@ -187,7 +187,7 @@ export class SupplyDrops implements Pass {
   private piece(which: number, glow = false, size = 1, tall = 0): boolean {
     const f = this.f, p = f.packet, cam = f.cam, rows = this.rows;
     const m = this.mesh[which]!;
-    if (m < 0 || p.transientCount >= p.transientIds.length || p.drawCount + f.put.doubled >= MAX_DRAWS || p.boneCount >= Math.min(p.tier.bones, MAX_BONES)) return false;
+    if (m < 0 || p.transientCount >= p.transientIds.length || p.drawCount + f.put.doubled >= f.put.limit || p.boneCount >= Math.min(p.tier.bones, MAX_BONES)) return false;
     const cx = rows[3]!, cy = rows[7]! + tall / 2, cz = rows[11]!;
     const r = (this.radius[m]! + 0.5) * size;
     const up = Math.max(r, tall / 2);

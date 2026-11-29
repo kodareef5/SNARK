@@ -15,6 +15,9 @@ export const SURFACE_GRIPS: Readonly<Record<string, string>> = { asphalt: "Surfa
 
 /** ARK's player settings apply to this species, and its creature settings to every other. */
 const SURVIVOR = "core:survivor";
+/** The station and the fuel whose burn time TekGeneratorElementHours sets. */
+const TEK_GENERATOR = "core:tek_generator";
+const ELEMENT = "core:element";
 
 const words = (n: IniNode | undefined): string => (typeof n === "string" ? unquote(n) : "");
 const number = (n: IniNode | undefined): number => (typeof n === "string" ? toNumber(n) : NaN);
@@ -140,6 +143,10 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
   // Only the surfaces whose grip is set, so a server at the defaults keeps the tuning that changes nothing.
   const surfaces: Record<string, number> = {};
   for (const [surface, name] of Object.entries(SURFACE_GRIPS)) if (rules.num(name) !== rowOf(name)!.def) surfaces[surface] = rules.num(name);
+  // Both kinds of the lit pair, so the burning one takes it too.
+  const elementHours = rules.num("TekGeneratorElementHours");
+  const element = { [ELEMENT]: elementHours * 3600 };
+  const burns: Record<string, Record<string, number>> = elementHours !== rowOf("TekGeneratorElementHours")!.def ? { [TEK_GENERATOR]: element, [`${TEK_GENERATOR}_lit`]: element } : {};
   const tuning: Tuning = {
     stack: rules.num("ItemStackSizeMultiplier"),
     stacks,
@@ -158,6 +165,7 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
     ...(some(wild) || some(tamed) || some(spent) || some(base) ? { gainsOf: { [SURVIVOR]: people } } : {}),
     spoil: rules.num("GlobalSpoilingTimeMultiplier"),
     fuel: rules.num("FuelConsumptionIntervalMultiplier"),
+    burns,
     nodeHits: rules.num("HarvestHealthMultiplier"),
     surfaces,
     // Sent only when set, so a server at the defaults keeps the tuning that changes nothing.

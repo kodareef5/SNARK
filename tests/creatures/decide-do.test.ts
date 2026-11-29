@@ -4,6 +4,8 @@ import { expect, test } from "bun:test";
 import type { Nav } from "../../server/decide/nav.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { SCENES, blockerLeaves, decideBy, hashes } from "../fixtures/decide-scenes.ts";
+import { draw } from "../../tools/decide/random.ts";
+import { build, play } from "../../tools/decide/setups.ts";
 
 const LADDER = "nav.snag=rule,nav.ring=rule";
 const DO = `${LADDER},nav.do=rule`;
@@ -88,5 +90,18 @@ test("with nav.do off or watched the ladder runs the same, to the bit", () => {
   for (const name of ["lowPen", "walledPrey", "blocker"]) {
     const off = run(name, `${LADDER},nav.do=off`), watch = run(name, `${LADDER},nav.do=watch`);
     expect([name, watch.hashes]).toEqual([name, off.hashes]);
+  }
+});
+
+test("a raptor pressed among standing bodies never waits for them", () => {
+  // The lab's crowd scene 500037: the raptor ends up inside the pen of parasaurs that stay, which blocking pushes softly.
+  const b = build(draw("crowd", 500037));
+  try {
+    const t = play(b, { point: "nav.ring", policy: "rule" });
+    const nav = b.lab.host.creatures.mind.ladder as Nav;
+    expect(nav.actions!.started.wait).toBe(0);
+    expect(t.arrivedAt).toBeGreaterThanOrEqual(0);
+  } finally {
+    b.lab.host.shutdown();
   }
 });

@@ -1,0 +1,181 @@
+// Fields' shells (shared/sim/fields.ts), as the session's table has them at the tick the world is drawn at: one draw a
+// shell (../field-shell.ts), the nearest whole as the tier says and the rest as a rim, MOST_DRAWN at the most, listed
+// far to near so each veils what is behind it. A shell rises and falls by the Tek phase wall's dissolve about the tick
+// its change takes effect, and blinks while its pool is nearly spent. The two nearest are written into the frame block
+// (fFields): the lit programs draw where they meet the ground (../field-line.ts) and their strikes ripple.
+
+import { TICK_RATE } from "../../../../shared/coords.ts";
+import { FIELD_HIDDEN } from "../../../../shared/sim/field-flags.ts";
+import { FIELD_LEAD, FIELD_MOST, FIELD_UP, type Fields } from "../../../../shared/sim/fields.ts";
+import type { Assets } from "../../assets/assets.ts";
+import { STRIKE_FLOATS, type FieldsSeen } from "../../fields-seen.ts";
+import { LOOK_RIM, LOOK_SHELL, PHASE_SECONDS, STRIKE_STEP, SHELL_FRIENDLY, SHELL_INSIDE, SHELL_WHOLE, putShell, strikeLife } from "../field-shell.ts";
+import { DRAW_BLEND, DRAW_FIELD, DRAW_PLAIN, FIELD_LANES, FIELDS_AT, TRANSIENT_BUFFER } from "../packet.ts";
+import type { Frame } from "../pass.ts";
+import type { FieldPass } from "../scene.ts";
+
+/** Shells a frame draws at the most, and metres past which none is. */
+export const MOST_DRAWN = 8;
+export const FIELD_REACH = 2048;
+/** The fields' clock comes round in this many seconds, a whole number of the sweep's turns. */
+const CLOCK_TURN = (200 * Math.PI) / 1.7;
+/** How strongly a shell of each look meets the ground: Tek's, the orb's rim, the orb's shell. */
+const LINE_OF_LOOK = [1, 0, 0.6];
+/** The light an orb's look takes by day, when the orb casts none, after exposure. */
+const DAY_TINT = [0.42, 0.5, 0.58];
+
+/** Row `i`'s dissolve at `tick`: 0 standing whole, up to 1 all gone; -1 where nothing of it is drawn. */
+export function phaseOf(t: Fields, i: number, tick: number): number {
+  const up = t.state[i] === FIELD_UP, wasUp = t.wasState[i] === FIELD_UP;
+  // The dissolve runs from the change's news, FIELD_LEAD before it takes effect.
+  const u = (tick - (t.since[i]! - FIELD_LEAD)) / (PHASE_SECONDS * TICK_RATE);
+  if (up && !wasUp) return u <= 0 ? -1 : u >= 1 ? 0 : 1 - u;
+  if (!up && wasUp) return u <= 0 ? 0 : u >= 1 ? -1 : u;
+  return t.stateAt(i, tick) === FIELD_UP ? 0 : -1;
+}
+
+/** How a shell whose pool is in `stage` eighths shows at `now` ms: 1, or a stutter once it is nearly spent. */
+export function blinkOf(stage: number, now: number): number {
+  if (stage > 1) return 1;
+  const t = (now % 700) / 700, dip = t < 0.08 || (t > 0.16 && t < 0.22) ? 0.25 : 1;
+  return stage === 0 ? 0.8 * dip : dip;
+}
+
+export class FieldShells implements FieldPass {
+  seen: FieldsSeen | null = null;
+  orbLight: Float64Array | null = null;
+  /** What the last frame drew: shells whole, shells as a rim, and draws. */
+  whole = 0;
+  rims = 0;
+  draws = 0;
+  /** The mesh, or -1 while the pack has none. */
+  private readonly mesh: number;
+  /** The frame's shells, nearest the eye's shell first: row, metres from the shell, dissolve. */
+  private n = 0;
+  private readonly rows = new Int32Array(FIELD_MOST);
+  private readonly gap = new Float64Array(FIELD_MOST);
+  private readonly phase = new Float64Array(FIELD_MOST);
+  /** Of those, the places of the ones drawn, nearest first. */
+  private readonly chosen = new Int32Array(MOST_DRAWN);
+  private readonly tint = new Float64Array(3);
+  /** Draws kept for this frame's shells (Draws.hold). */
+  private held = 0;
+
+  constructor(assets: Assets) {
+    this.mesh = assets.table.find("core:field_shell");
+  }
+
+  update(f: Frame): void {
+    const frame = f.packet.frame;
+    frame.fill(0, FIELDS_AT, FIELDS_AT + FIELD_LANES * 4);
+    this.n = 0;
+    this.held = 0;
+    const seen = this.seen, t = seen?.table;
+    if (!seen || !t || t.rows === 0) return;
+    const tick = seen.tick, cam = f.cam;
+    for (let i = 0; i < FIELD_MOST; i++) {
+      if (t.used[i] === 0 || (t.flagsAt(i, tick) & FIELD_HIDDEN) !== 0) continue;
+      const amount = phaseOf(t, i, tick), r = t.radiusAt(i, tick);
+      if (amount < 0 || !(r > 0)) continue;
+      const d = Math.hypot(t.x[i]! - cam.x, t.y[i]! - cam.y, t.z[i]! - cam.z);
+      if (d - r > FIELD_REACH) continue;
+      // Kept in order by how far the eye is from the shell, by hand: few are near.
+      const gap = Math.abs(d - r);
+      let k = this.n++;
+      for (; k > 0 && this.gap[k - 1]! > gap; k--) {
+        this.rows[k] = this.rows[k - 1]!;
+        this.gap[k] = this.gap[k - 1]!;
+        this.phase[k] = this.phase[k - 1]!;
+      }
+      this.rows[k] = i;
+      this.gap[k] = gap;
+      this.phase[k] = amount;
+    }
+    frame[FIELDS_AT + 10] = (f.now / 1000) % CLOCK_TURN;
+    for (let k = 0; k < 2 && k < this.n; k++) this.lanes(frame, t, seen, k, tick, f.now, cam.x, cam.y, cam.z);
+    // A full frame keeps room for the shells, each of which may be drawn near and far: a dome left out lets a raider walk into it unseen.
+    this.held = 2 * Math.min(MOST_DRAWN, this.n);
+    f.put.hold(this.held);
+  }
+
+  draw(f: Frame): void {
+    this.whole = this.rims = this.draws = 0;
+    f.put.release(this.held);
+    this.held = 0;
+    const seen = this.seen, t = seen?.table;
+    if (!seen || !t || this.n === 0 || this.mesh < 0) return;
+    const p = f.packet, cam = f.cam, put = f.put, tick = seen.tick, mesh = this.mesh;
+    const errors = f.assets.table.error[mesh]!;
+    this.tints();
+    put.effect.fill(0);
+    // The nearest in view, then drawn far to near.
+    let chosen = 0;
+    for (let k = 0; k < this.n && chosen < MOST_DRAWN; k++) {
+      const i = this.rows[k]!, r = t.radiusAt(i, tick);
+      const x = t.x[i]! - cam.x, y = t.y[i]! - cam.y, z = t.z[i]! - cam.z;
+      if (cam.boxVisible(x - r, y - r, z - r, x + r, y + r, z + r)) this.chosen[chosen++] = k;
+    }
+    const whole = f.tier.fields.whole;
+    for (let c = chosen - 1; c >= 0; c--) {
+      const k = this.chosen[c]!, i = this.rows[k]!;
+      if (p.transientCount >= p.transientIds.length || p.drawCount + put.doubled + 2 > put.limit) break;
+      const r = t.radiusAt(i, tick), look = t.look[i]!;
+      const x = t.x[i]! - cam.x, y = t.y[i]! - cam.y, z = t.z[i]! - cam.z;
+      const inside = Math.hypot(x, y, z) < r;
+      const isWhole = c < whole;
+      const flags = (inside ? SHELL_INSIDE : 0) | (seen.standing?.passes(i, tick) ? SHELL_FRIENDLY : 0) | (isWhole ? SHELL_WHOLE : 0);
+      const first = p.transientCount++;
+      putShell(p.transient, first, x, y, z, r, flags, isWhole && k < 2 ? k + 1 : 0, look, blinkOf(t.stage[i]!, f.now), this.phase[k]!);
+      p.transientIds[first] = 0;
+      const near = Math.max(1, this.gap[k]!) / r;
+      const level = f.assets.choose(errors, near, -1);
+      f.assets.want(mesh, level, near);
+      const tinted = look === LOOK_RIM || look === LOOK_SHELL;
+      for (let ch = 0; ch < 3; ch++) put.glow[ch] = tinted ? this.tint[ch]! : 0;
+      const from = p.drawCount;
+      put.draw(mesh, level, TRANSIENT_BUFFER, first, 1, 0, 0, 0, DRAW_FIELD | DRAW_BLEND | DRAW_PLAIN, cam.passes(x - r, y - r, z - r, x + r, y + r, z + r));
+      put.boxRows(from, p.drawCount, x - r, y - r, z - r, x + r, y + r, z + r);
+      if (p.drawCount === from) continue;
+      this.draws += p.drawCount - from;
+      if (isWhole) this.whole++;
+      else this.rims++;
+    }
+    put.glow.fill(0);
+  }
+
+  /** The frame block's lanes for the `k`th nearest shell: where it is, how it meets the ground, and its strikes. */
+  private lanes(frame: Float32Array, t: Fields, seen: FieldsSeen, k: number, tick: number, now: number, ex: number, ey: number, ez: number): void {
+    const i = this.rows[k]!, r = t.radiusAt(i, tick), at = FIELDS_AT + k * 4;
+    const cx = t.x[i]!, cy = t.y[i]!, cz = t.z[i]!;
+    frame[at] = cx - ex;
+    frame[at + 1] = cy - ey;
+    frame[at + 2] = cz - ez;
+    frame[at + 3] = r;
+    // Its sign is whether the eye's body passes it.
+    const line = (1 - this.phase[k]!) * blinkOf(t.stage[i]!, now) * (LINE_OF_LOOK[t.look[i]!] ?? 1);
+    frame[FIELDS_AT + 8 + k] = seen.standing?.passes(i, tick) ? line : -line;
+    // The newest four strikes on it still showing, each its way from the centre, and its strength and age in one.
+    const s = seen.strikes, total = Math.min(seen.struck, s.length / STRIKE_FLOATS);
+    let lane = FIELDS_AT + 12 + k * 16;
+    for (let n = 1; n <= total && lane < FIELDS_AT + 28 + k * 16; n++) {
+      const o = ((seen.struck - n) % (s.length / STRIKE_FLOATS)) * STRIKE_FLOATS;
+      if (s[o + 3] !== i) continue;
+      const age = (now - s[o + 4]!) / 1000, strength = s[o + 5]!;
+      if (age < 0 || age >= strikeLife(strength)) continue;
+      const dx = s[o]! - cx, dy = s[o + 1]! - cy, dz = s[o + 2]! - cz, l = Math.hypot(dx, dy, dz);
+      if (!(l > 0)) continue;
+      frame[lane] = dx / l;
+      frame[lane + 1] = dy / l;
+      frame[lane + 2] = dz / l;
+      frame[lane + 3] = STRIKE_STEP * strength + age;
+      lane += 4;
+    }
+  }
+
+  /** The light an orb's look takes: the hue of what the nearest orb casts by night, else the day's. */
+  private tints(): void {
+    const shown = this.orbLight, tint = this.tint;
+    const bright = shown ? Math.max(shown[0]!, shown[1]!, shown[2]!) : 0;
+    for (let c = 0; c < 3; c++) tint[c] = bright > 0.001 ? (shown![c]! / bright) * (0.6 + 0.4 * Math.min(1, 4 * bright)) : DAY_TINT[c]!;
+  }
+}

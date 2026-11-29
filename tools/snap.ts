@@ -9,9 +9,13 @@
 // --orbit ROUND,DOWN,NOTCHES with --ride or --fight draws the scene from the orbit camera, swung round by degrees (tools/snap/orbit.ts).
 // --flight draws the pteranodon ridden through a flight, a picture at each moment (tools/snap/flight.ts), with --each DIR each on its own too.
 // --hud MODE draws the HUD or one of its screens in the whole client (tools/snap/hud.ts).
-// --blast LOOK (--surface WHAT, --at MS,MS) draws a blast at moments after it went off, and --rocket a rocket in flight (tools/snap/blast.ts).
+// --blast LOOK (--surface WHAT, --at MS,MS) draws a blast at moments after it went off, --rocket a rocket in flight and --bolt a plasma bolt leaving its gun (tools/snap/blast.ts).
 // --fire draws a lit campfire and burning hulls from near, farther, far off and over them (tools/snap/fires.ts).
+// --fields draws fields' shells from outside and within, struck, spent, rising and falling (tools/snap/fields.ts).
 // --strikes fists|hatchet|pick draws a blow as a sheet of its moments (tools/snap/strikes.ts).
+// --teleport draws a teleport's beats at both pads and from afar (tools/snap/teleport.ts).
+// --pad draws the teleporter's pad, unpowered and powered, by day and night, near and far (tools/snap/pad.ts).
+// --turn survivor|trike|rex draws a body turning where it stands, its feet planted, as a sheet of moments (tools/snap/turn.ts).
 
 import { zoomed } from "../client/core/optics.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -26,6 +30,7 @@ import { DRAW_CUTOUT, DRAW_PLAIN, DRAW_SKINNED, DRAW_TEXTURED, DRAW_TWO_SIDED, F
 import { Scene, bodySeed } from "../client/core/render/scene.ts";
 import "../client/core/render/city-late.ts";
 import "../client/core/render/orb-late.ts";
+import "../client/core/render/planted-late.ts";
 import { skyFrame, theSky } from "../client/core/render/sky.ts";
 import { Falling } from "../client/core/rubble.ts";
 import { ClientSession, RemoteSample, type Rubble } from "../client/core/session.ts";
@@ -88,11 +93,15 @@ import { RIDE_MOMENTS, rideGame, rideScene, type Game, type RideMoment } from ".
 import { orbitScene } from "./snap/orbit.ts";
 import { launcherScene } from "./snap/launcher.ts";
 import { blastSnap } from "./snap/blast.ts";
+import { teleportReal, teleportSnap } from "./snap/teleport.ts";
+import { padSnap } from "./snap/pad.ts";
 import { fireSnap } from "./snap/fires.ts";
+import { fieldSnap } from "./snap/fields.ts";
 import { HUD_MODES, hudScene, type HudMode } from "./snap/hud.ts";
 import { saddleAsset, saddleMeshes, type Ways } from "../tests/fixtures/saddles.ts";
 import { frame as frameFlight, moments, recordFlight, stage } from "./snap/flight.ts";
 import { strikeSheet } from "./snap/strikes.ts";
+import { turnSheet } from "./snap/turn.ts";
 import { frozenPack } from "../tests/fixtures/pack.ts";
 import type { InventoryScreen } from "../client/core/ui/inventory.ts";
 
@@ -306,11 +315,13 @@ export interface ProvingView {
  * With `files` as well (tools/snap/files.ts) those are fetched instead, textures among them. `game` is content and a pack
  * of its own in place of the core's. With `city`, a map's statics are the world's city as well, as a client's are, all
  * of them held whole by the near store: the far shadow, the sky's openness and what stands overhead come with it.
+ * `shape` changes the ground before anything is made on it (tools/snap/range.ts).
  */
-export function provingView(width = 640, height = 360, net?: NetOptions, files?: GameFiles, map?: MapFile, game?: { reg: Registry; pack: Uint8Array }, moved = 0, city = false): ProvingView {
+export function provingView(width = 640, height = 360, net?: NetOptions, files?: GameFiles, map?: MapFile, game?: { reg: Registry; pack: Uint8Array }, moved = 0, city = false, shape?: (hf: Heightfield) => void): ProvingView {
   const reg = game?.reg ?? withContent(compileContent(CORE_CONTENT).registry!, map?.content?.defs ?? []);
   const dims = map?.dims ?? PROVING_DIMS;
   const hf = map ? mapHeightfield(map) : buildProvingHeightfield();
+  shape?.(hf);
   const structs = new StructureStore(dims, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts);
   if (map) placeStatics(map, structs, reg);
   else populateProving(structs, hf, reg);
@@ -1161,12 +1172,25 @@ if (import.meta.main) {
     const i = args.indexOf("--" + name);
     return i >= 0 ? args[i + 1] : undefined;
   };
-  if (args.includes("--blast") || args.includes("--rocket")) {
+  if (args.includes("--blast") || args.includes("--rocket") || args.includes("--bolt")) {
     blastSnap(args, arg, provingView);
+    process.exit(0);
+  }
+  if (args.includes("--pad")) {
+    padSnap(arg, (w, h, shape) => provingView(w, h, undefined, undefined, undefined, undefined, 0, false, shape));
+    process.exit(0);
+  }
+  if (args.includes("--teleport")) {
+    if (args.includes("--real")) teleportReal(arg);
+    else teleportSnap(arg, provingView);
     process.exit(0);
   }
   if (args.includes("--fire")) {
     fireSnap(arg, provingView);
+    process.exit(0);
+  }
+  if (args.includes("--fields")) {
+    fieldSnap(arg, provingView);
     process.exit(0);
   }
   const [w, h] = (arg("size") ?? "960x540").split("x").map(Number);
@@ -1228,6 +1252,19 @@ if (import.meta.main) {
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, encodePng(W, H, pixels));
     console.log(`${out}\n${W}x${H}  ${shots.length} moments of ${f.ticks.length} ticks  ${(performance.now() - t0).toFixed(0)} ms`);
+    process.exit(0);
+  }
+  if (args.includes("--turn")) {
+    // A body turning where it stands, its feet planted (tools/snap/turn.ts).
+    const [tw, th] = (arg("size") ?? "240x300").split("x").map(Number) as [number, number];
+    const columns = Number(arg("columns") ?? 10), what = arg("turn") ?? "survivor";
+    const pixels = new Uint8ClampedArray(tw * columns * th * 2 * 4);
+    const view = provingView(tw, th);
+    turnSheet(view, { what, by: (Number(arg("by") ?? 90) * Math.PI) / 180, over: Number(arg("over") ?? 0.6), columns, every: Number(arg("every") ?? 6), far: Number(arg("far") ?? (what === "survivor" ? 4.5 : 12)), width: tw, height: th }, pixels);
+    const out = resolve(arg("out") ?? `artifacts/turn-${what}.png`);
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, encodePng(tw * columns, th * 2, pixels));
+    console.log(out);
     process.exit(0);
   }
   if (args.includes("--strikes")) {

@@ -27,8 +27,9 @@ import type { Hiding } from "../hide.ts";
 import { LAMP_BIT } from "../lamp.ts";
 import type { NearCity, NearMesh } from "../nearcity.ts";
 import { MESH_SLOT } from "../near-slots.ts";
-import { BEND_BUFFERS, DRAW_PIECE, DRAW_RANGED, DRAW_SIZED, InstanceWriter, MAX_CASCADES, MAX_DRAWS, PASS_FAR, PASS_NEAR, type FramePacket } from "../packet.ts";
+import { BEND_BUFFERS, DRAW_PIECE, DRAW_RANGED, DRAW_SIZED, InstanceWriter, MAX_CASCADES, PASS_FAR, PASS_NEAR, type FramePacket } from "../packet.ts";
 import type { Frame, Pass } from "../pass.ts";
+import type { Probe } from "../../probe.ts";
 import { FIT_YIELD, FrameTable, PIECE_FIT_AT, PIECE_FRAMED, PIECE_FRAMES, PIECE_STATE_AT, pieceWord, plainYaw, writePiece } from "../piece-fit.ts";
 import { PieceLooks, followStages, stageUploads } from "../piece-state.ts";
 import { TekWallView } from "../tek-wall-view.ts";
@@ -296,6 +297,12 @@ export class NearStore implements Pass {
   private now = 0;
   private view = 0;
   private handScale = 1;
+  /** The debug bar's timer and its rows under "near store"; ms this frame laying chunks out, looking at chunks ahead, and making meshes. */
+  private probe: Probe | null = null;
+  private readonly timed = [-1, -1, -1, -1];
+  private layMs = 0;
+  private aheadMs = 0;
+  private meshMs = 0;
   private readonly world: RenderWorld;
   private readonly assets: Assets;
   private readonly packet: FramePacket;
@@ -424,14 +431,30 @@ export class NearStore implements Pass {
   }
 
   /** The structures, then the nodes, and what the card holds of both. */
+  /** Times the parts of `draw` under the debug bar's row `parent` while `probe` is set. */
+  time(probe: Probe | null, parent: number): void {
+    this.probe = probe;
+    if (probe) ["lay out chunks", "chunks ahead", "make meshes", "nodes"].forEach((name, k) => (this.timed[k] = probe.slot(name, parent)));
+  }
+
   draw(f: Frame): void {
     this.now = f.now;
     this.tekWalls.update(f.now, f.tick);
     this.view = f.view;
     this.handScale = f.handScale;
-    const world = this.world;
+    const world = this.world, probe = this.probe;
+    this.layMs = this.aheadMs = this.meshMs = 0;
+    const t0 = probe ? probe.now() : 0;
     this.structures(f.cam, world.structs, 0, this.meshOfKind, this.colorOfKind, null);
+    const t1 = probe ? probe.now() : 0, lay = this.layMs, ahead = this.aheadMs, meshes = this.meshMs;
     if (world.nodes) this.structures(f.cam, world.nodes, NODE_BUFFERS, this.meshOfForm, this.colorOfForm, this.sizeOfForm);
+    if (probe) {
+      // The pieces' parts were timed as they ran, in among the walk over chunks: they are set down one after another.
+      if (lay > 0) probe.add(this.timed[0]!, t0, t0 + lay);
+      if (ahead > 0) probe.add(this.timed[1]!, t0 + lay, t0 + lay + ahead);
+      if (meshes > 0) probe.add(this.timed[2]!, t0 + lay + ahead, t0 + lay + ahead + meshes);
+      probe.add(this.timed[3]!, t1, probe.now());
+    }
     if (this.instanceBytes !== this.instancesReserved) this.assets.residency.reserve(INSTANCES, (this.instancesReserved = this.instanceBytes));
   }
 
@@ -590,7 +613,9 @@ export class NearStore implements Pass {
       // A chunk whose trims turn on the pieces of the chunks round it is laid out again when one of those gains or loses a piece.
       const met = batch !== undefined && batch.borders !== 0 && this.bordering(store, batch.bordered) !== batch.borderSum;
       if (!batch || (!sizeOf && this.tekWalls.layouts.has(chunk)) || learnt || met || batch.mesh !== mesh || (batch.unbent && statics?.squareOf(chunk)?.map.bends.has(chunk)) || (batch.shape !== t.shape && !(turned && this.reform(batch, t, chunk, meshOf, colorOf) && (!own || !batch.mesh || this.keeps(batch, t, meshOf, own.drawn, x0, z0)))) || flood) {
+        const from = this.probe ? this.probe.now() : 0;
         batch = this.rebuild(store, chunk, id, batch, meshOf, colorOf, sizeOf, mesh, own?.drawn ?? null);
+        if (this.probe) this.layMs += this.probe.now() - from;
         if (!sizeOf) this.tekWalls.layouts.delete(chunk);
         laid += t.high;
       }
@@ -655,8 +680,14 @@ export class NearStore implements Pass {
       const sx = -this.casting.sunAt[0]! * this.zoneStretch, sy = -this.casting.sunAt[1]! * this.zoneStretch, sz = -this.casting.sunAt[2]! * this.zoneStretch;
       this.chunkCasts.push(castFrom, p.casterCount, Math.min(ax, ax + sx), Math.min(ay, ay + sy), Math.min(az, az + sz), Math.max(bx, bx + sx), Math.max(by, by + sy), Math.max(bz, bz + sz));
     }
+    const probe = this.probe, from = probe ? probe.now() : 0;
     if (waiting.length > 0) laid = this.ahead(cam, store, waiting, laid, meshOf, colorOf);
+    const mid = probe ? probe.now() : 0;
     near?.end(this.assets.residency, statics!, this.city!, world.hf, this.chunkCells, laid);
+    if (probe) {
+      this.aheadMs += mid - from;
+      this.meshMs += probe.now() - mid;
+    }
   }
 
   /**
@@ -1067,7 +1098,7 @@ export class NearStore implements Pass {
     const p = this.packet;
     const d = p.drawCount;
     const copies = passes === (NEAR | FAR) ? 2 : 1;
-    if (d + this.put.doubled + copies > MAX_DRAWS) {
+    if (d + this.put.doubled + copies > this.put.limit) {
       p.dropped++;
       return;
     }

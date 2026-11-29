@@ -220,3 +220,26 @@ test("a page let go stands in again and held again gives its samples, tints and 
   expect(denseOf(hf)).toEqual(before);
   expect([hf.exactIn(0, 0, hf.sizeX, hf.sizeZ), hf.count]).toEqual([true, grounds.length]);
 });
+
+test("a height where no page is held asks for only the stand-in samples it weighs, and is the same height", () => {
+  const dims = { chunksX: 8, chunksZ: 8, frameX: 0, frameZ: 0 };
+  // A bumpy stand-in, so a wrong sample or weight shows.
+  const steps = (i: number, j: number): number => 1000 + ((i * 37 + j * 91 + ((i * j) % 13) * 7) % 400);
+  let asked = 0;
+  const hf = new GroundPages(dims as ConstructorParameters<typeof GroundPages>[0], 0, 0.125, { sample: (i, j) => (asked++, steps(i, j)) });
+  const cell = hf.cell;
+  // The height as the ground's two triangles a cell have it, from all four samples.
+  const whole = (x: number, z: number): number => {
+    const i = Math.min(hf.nx - 2, Math.floor(x / cell)), j = Math.min(hf.nz - 2, Math.floor(z / cell)), u = x / cell - i, v = z / cell - j;
+    const h00 = steps(i, j), h10 = steps(i + 1, j), h01 = steps(i, j + 1), h11 = steps(i + 1, j + 1);
+    return (u >= v ? h00 + (h10 - h00) * u + (h11 - h10) * v : h00 + (h11 - h01) * u + (h01 - h00) * v) * 0.125;
+  };
+  const counts: number[] = [];
+  for (const [x, z] of [[10, 14], [10.5, 14], [10, 14.75], [10.9, 14.3], [10.3, 14.9], [11.5, 15.5]] as const) {
+    asked = 0;
+    expect(hf.heightAt(x, z)).toBe(whole(x, z));
+    counts.push(asked);
+  }
+  // On a sample, one; on a cell's edge, two; inside a cell, the three of its triangle.
+  expect(counts).toEqual([1, 2, 2, 3, 3, 3]);
+});

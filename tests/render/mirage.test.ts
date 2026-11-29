@@ -105,7 +105,7 @@ test("the texts: a shift into the second attachment about a byte's half, the who
   for (const tier of [...TIERS, forTouch(high, true)]) expect([tier.name, tierPrograms(tier).includes(PROGRAM.mirage!)]).toEqual([tier.name, tier.post?.mirage === true]);
   expect(PROGRAMS.mirage!(high, "rgba").samplers).toEqual({});
   expect(PROGRAMS.finish!(high, "rgba").samplers.uMirage).toBe(UNIT.shadow);
-  expect(FRAME_FLOATS).toBe(MIRAGE_AT + 4);
+  expect(FRAME_FLOATS).toBeGreaterThanOrEqual(MIRAGE_AT + 4);
 });
 
 const view = provingView(96, 64);

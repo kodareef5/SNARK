@@ -5,11 +5,11 @@
 // no player is near sleeps in the creature systems; the stage walks it itself then, in a straight line at its pace,
 // since nobody is there to see it. Rules only, a few bodies a tick: never a model call here.
 
-import { beatOf, END, JOINED, leavesOf, PET_REACTIONS, WILD_REACTIONS, type Material, type Order, type PinAt, PASSED, stanceOf, stepsOf, traitsFit, WATCHED, type Archetype, type Catalogue, type Next, type Outcome, type Response, type Role, type Roll, type Scene, type SceneIf, type Signal, type Stance, type Step, type Stimulus, type Target, type Way } from "../../shared/cast/catalogue.ts";
+import { beatOf, END, JOINED, leavesOf, PET_REACTIONS, WILD_REACTIONS, type Material, type Order, type PinAt, PASSED, stanceOf, stepsOf, traitsFit, WATCHED, type Archetype, type Catalogue, type Next, type Outcome, type Response, type Role, type Roll, type Scene, type SceneIf, type Signal, type Stance, type Step, type Stimulus, type Target, type Traits, type Way } from "../../shared/cast/catalogue.ts";
 import { Queue } from "../../shared/cast/queue.ts";
 import type { Character, Part, Story } from "../../shared/cast/state.ts";
 import { Rng } from "../../shared/rng.ts";
-import { CRUISE, keys, navigable, routeSearch, SEA_CRUISE, seaKeys, seaSearch, type CarState, type Route } from "./drive.ts";
+import { COMPACT_SIZE, Driver, inCone, navigable, SEA_CRUISE, seaKeys, seaSearch, type CarState, type Route, type Spot } from "./drive.ts";
 import { airGoal, CLEAR_M, cruiseAlt, LAP_POINTS, lapPoint, padNear, type AirState, type Craft, type Flight, type FlyHow } from "./fly.ts";
 import type { CarrierGoal } from "../../shared/autopilot.ts";
 import { everyday, RESCUE, type Cast, type Stage } from "./engine.ts";
@@ -18,6 +18,7 @@ import { gunfight, gunfire, type Foe } from "./gunfire.ts";
 import { ADJUSTER, BOUNTY, CastMenace, FEATURED, FEARED, FILMED, HARASS, HURT, KILL, NAMED, REPORTER, REVENGE, ROB, TALKED, WARY } from "./menace.ts";
 import { VIEW_M } from "./density.ts";
 import { deepen, freshMemory, luckNow, meets, readVar, saw, VARS_MOST } from "./memory.ts";
+import { styleOf, type Intent } from "./style.ts";
 import { PACE, SPEED, STEP_MOST, TURN, type Body, type Intruder, type StageApi } from "./verbs/api.ts";
 import { verbOf } from "./verbs/index.ts";
 import type { CastPlayer, CastWorld } from "./world.ts";
@@ -35,9 +36,20 @@ const STARE_RAD = 0.2, STARE_S = 2;
 const WAVES = new Set(["wave", "wave_big", "beckon", "salute", "thumbs_up"]);
 /** Seconds a fight lasts at most, and metres a player gets away to end it: a scene's fight breaks off, never hounds. */
 const FIGHT_MOST = 25, FIGHT_AWAY = 40;
-/** Metres a second police drive to a call at, against everyone's 9. */
-const FAST = CRUISE * 1.6;
-/** Route searches: new cells one slice looks at, new cells all searches may look at in one tick, seconds before a failed
+/** Metres from where it gets out that a driver parks, and about it that it looks for a free place at the kerb. */
+const PARK_M = 25, KERB_M = 14;
+/** Metres between two cars stopped in line, and the metres a second under which a car is standing. */
+const SPOT_GAP = 1.5, STANDING = 0.5;
+/** Metres a goal moves before its parking spot is chosen again; metres a second a quarry is never seen to go past. */
+const SPOT_MOVED_M = 3, QUARRY_MOST = 80;
+/** The goal each spot was chosen for. */
+const spotFor = new WeakMap<Spot, { x: number; z: number }>();
+/** Metres a parked car keeps from the kerb; the most points of road about a goal it tries; how far along and across a
+ * road it looks from one. */
+const KERB_GAP = 0.3, KERB_TRIES = 4, ALONG_M = 12, ACROSS_M = 8;
+/** Metres from whoever gave an order that its driver is let go. */
+const ERRAND_M = 500;
+/** A boat's route search: new cells one slice looks at, new cells all searches may look at in one tick, seconds before a failed
  * search is tried again, and metres a target may move and still count as the same target. */
 const ROUTE_SLICE = 500, ROUTE_LOOKS = 2000, ROUTE_AGAIN_S = 10, ROUTE_SAME_M = 12;
 /** Metres an officer of the stage's comes from when called. */
@@ -187,6 +199,15 @@ export interface CastBeasts {
   /** The nearest awake creature within r metres of (x, z) that is none of the stage's: a wild one, or with `tames` a
    * survivor's; its pid, or -1. */
   near(x: number, z: number, r: number, tames: boolean): number;
+}
+
+/** What an admin's cheat asks of a driver of the stage's (server/commands/castdrive.ts): it chases or runs from the
+ * survivor who gave it, parks at a spot, or drives to a point. */
+export interface Errand {
+  by: string;
+  intent: Intent;
+  to?: { x: number; z: number };
+  spot?: Spot;
 }
 
 /** The gun in a body's hand (server/cast/gunfire.ts runs a gunfight with it). */
@@ -350,6 +371,10 @@ export class CastStage implements Stage {
   readonly log: { pid: number; what: "in" | "out"; x: number; z: number; seen: boolean; t: number }[] = [];
   /** Keep the log of comings and goings (tests); off in a server. */
   logging = false;
+  /** The body whose car is being driven, and the players it sees: so its driver's look needs no function made each turn. */
+  private driving: Body | null = null;
+  private drivingPlayers: readonly StagePlayer[] = [];
+  private readonly aheadOf = (car: CarState): boolean => this.ahead(this.driving!, car, this.drivingPlayers);
 
   constructor(cast: Cast, bodies: CastBodies, seed: number) {
     this.cast = cast;
@@ -701,14 +726,73 @@ export class CastStage implements Stage {
 
   /** Bodies in the world now, with whose they are, for the admin page. */
   list(): { pid: number; character: string; story: string | null; step: string }[] {
-    return [...this.byPid.values()].map((b) => ({ pid: b.pid, character: b.c.id, story: b.story?.id ?? null, step: b.story && b.part ? (this.stepOf(b)?.do ?? "") : "leaving" }));
+    return [...this.byPid.values()].map((b) => ({ pid: b.pid, character: b.c.id, story: b.story?.id ?? null, step: b.errand ? `${b.errand.intent} for ${b.errand.by}` : b.story && b.part ? (this.stepOf(b)?.do ?? "") : "leaving" }));
+  }
+
+  /** A driver's pid, its car's, its order and its driving (its style, quarry and spot): the drivers admins put. */
+  errands(): { pid: number; car: number; errand: Errand; drive: Driver }[] {
+    const out = [];
+    for (const b of this.byPid.values()) if (b.errand) out.push({ pid: b.pid, car: b.car, errand: b.errand, drive: b.drive });
+    return out;
+  }
+
+  /** The driving of one of its bodies, for tests and the admin's look. */
+  driverOf(pid: number): Driver | null {
+    return this.byPid.get(pid)?.drive ?? null;
+  }
+
+  /**
+   * A driver put by an admin's cheat: a new person of an archetype in a new car of a kind, at the first of `at` (a place
+   * and a heading) both fit, getting in at its wheel, then doing as ordered. It is the stage's like any other, kept while
+   * whoever gave the errand is within ERRAND_M, and leaves as anyone does after. Its pid, or why not.
+   */
+  errand(o: Errand, kind: string, archetype: string, at: readonly { x: number; z: number; yaw: number }[], traits?: Partial<Traits>): number | string {
+    const a = this.cast.people.archetype(archetype);
+    if (!a) return `no archetype ${archetype}`;
+    const tick = this.world.tick();
+    const c = this.cast.people.mint(archetype, this.cast.spots.regionAt(at[0]?.x ?? 0, at[0]?.z ?? 0), this.rng.int(0x7fffffff), tick);
+    Object.assign(c.traits, traits);
+    for (const p of at) {
+      const car = this.bodies.spawnCar(kind, p.x, p.z, p.yaw);
+      if (car < 0) continue;
+      const door = this.bodies.door(car);
+      const pid = door ? this.bodies.spawn(c, a, door.x, door.z, p.yaw) : -1;
+      if (pid < 0) {
+        this.bodies.removeCar(car);
+        continue;
+      }
+      this.bodies.board(pid, car);
+      const b = body(pid, c, car, p.x, p.z, tick, this.world.rate);
+      b.errand = o;
+      this.byPid.set(pid, b);
+      this.byChar.set(c.id, b);
+      b.drive.spot = o.spot ?? null;
+      this.intend(b, o.intent);
+      this.counts.entered++;
+      this.counts.cars++;
+      return pid;
+    }
+    this.cast.people.byId.delete(c.id);
+    return `no room for a ${kind} and its driver there`;
+  }
+
+  /** Takes the drivers an admin put (all of them without a name) from the world at once; how many. */
+  stopOrders(by: string | null): number {
+    const tick = this.world.tick();
+    let n = 0;
+    for (const b of [...this.byPid.values()]) {
+      if (!b.errand || (by !== null && b.errand.by !== by)) continue;
+      this.gone(b, tick);
+      n++;
+    }
+    return n;
   }
 
   /** A body's person and what it is doing now, for the console's `cast who`; null for a body that is none of Cast's. */
   doing(pid: number): { pid: number; c: Character; story: Story | null; role: string; choices: Record<string, string>; step: string } | null {
     const b = this.byPid.get(pid);
     if (!b) return null;
-    const step = b.down ? "playing dead" : b.watching ? "watching trouble" : b.fleeing || b.fleeAfter ? "running from trouble" : !b.story ? "leaving" : b.part?.out ? "leaving" : stepWords(this.stepOf(b)) || "waiting for what comes next";
+    const step = b.errand ? `${b.errand.intent} for ${b.errand.by}` : b.down ? "playing dead" : b.watching ? "watching trouble" : b.fleeing || b.fleeAfter ? "running from trouble" : !b.story ? "leaving" : b.part?.out ? "leaving" : stepWords(this.stepOf(b)) || "waiting for what comes next";
     return { pid, c: b.c, story: b.story, role: b.part?.role ?? "", choices: { ...b.story?.choices, ...b.part?.choices }, step };
   }
 
@@ -874,6 +958,7 @@ export class CastStage implements Stage {
     for (const b of this.byPid.values()) bodies.push(b);
     for (let k = 0, n = bodies.length; k < n; k++) {
       const b = bodies[k]!;
+      if (b.errand) this.track(b, b.errand.by, players);
       if ((b.pid + tick) % TURN !== 0) continue;
       if (!this.bodies.alive(b.pid)) {
         this.died(b, tick);
@@ -890,7 +975,7 @@ export class CastStage implements Stage {
         b.begun = false;
       }
       if (b.story && b.part) this.react(b, tick, players);
-      this.witness(b, tick);
+      if (!b.errand) this.witness(b, tick);
       this.work(b, tick, players);
     }
     bodies.length = 0;
@@ -1296,6 +1381,8 @@ export class CastStage implements Stage {
 
   private advance(b: Body, tick: number): void {
     const s = b.story!, part = b.part!, sc = this.cast.scenes.get(s.scene)!;
+    // A spot to park at belongs to the drive it was chosen on.
+    if (!b.errand) b.drive.spot = null;
     part.step = this.next(sc, s, part, part.step);
     part.since = tick;
     b.begun = false;
@@ -1644,6 +1731,7 @@ export class CastStage implements Stage {
       if (at && Math.hypot(at.x - b.landAt.x, at.z - b.landAt.z) > 1) this.bodies.place(b.pid, b.landAt.x, b.landAt.z);
       b.landAt = null;
     }
+    if (b.errand) return this.follow(b, tick, players);
     if (b.down) return this.lieStill(b, tick, players);
     if (b.aside > tick && b.gun) {
       // Shooting back: until the foe is down or gone, then on; out of rounds, with its fists.
@@ -2110,7 +2198,7 @@ export class CastStage implements Stage {
       // People running past are no trouble to an animal: it answers shots, fights and beasts.
       if (b.beast && inc.kind === "panic") continue;
       if (Math.hypot(at.x - inc.x, at.z - inc.z) > REACH[inc.kind]) continue;
-      if (!b.story || !b.part || b.fleeing || b.fleeAfter) {
+      if (!b.story || !b.part || b.fleeing || b.fleeAfter || b.fled) {
         // Already on its way out: it hurries.
         if (!b.fleeing && !b.passenger && !this.bodies.seated(b.pid)) this.run(b, tick, { name: "", x: inc.x, z: inc.z }, inc.cry);
         return;
@@ -2128,7 +2216,7 @@ export class CastStage implements Stage {
     if (b.passenger) {
       const car = this.bodies.seated(b.pid) ? this.bodies.car(b.car) : null;
       if (car) {
-        if (!this.world.seen(car.x, car.z)) this.gone(b, tick);
+        if (!this.world.seen(car.x, car.z) && !this.world.seen(at.x, at.z)) this.gone(b, tick);
         // Its driver is gone (shot dead): it gets out and goes on foot.
         else if (![...this.byPid.values()].some((o) => o !== b && o.car === b.car && !o.passenger)) this.bodies.alight(b.pid);
         return;
@@ -2136,8 +2224,9 @@ export class CastStage implements Stage {
       b.passenger = false;
       b.car = -1;
     }
-    // At the wheel, where its car is seen is what counts: a driver goes with its car.
-    if (!this.world.seen(at.x, at.z) && !(b.car >= 0 && this.bodies.seated(b.pid))) return this.gone(b, tick);
+    // At the wheel, where its car is seen is what counts: a driver goes with its car. Its animal goes with it too, so
+    // it walks on until the animal behind it is out of sight as well.
+    if (!this.world.seen(at.x, at.z) && !(b.car >= 0 && this.bodies.seated(b.pid)) && !this.mountSeen(b)) return this.gone(b, tick);
     // Running from trouble: the first stretch straight away from it, then off out of sight like anyone.
     if (b.fleeing) {
       if (this.there(b, 3)) {
@@ -2152,7 +2241,7 @@ export class CastStage implements Stage {
     // sight. It never goes with a survivor aboard: it waits, then gets out and leaves the vehicle.
     const car = b.car >= 0 ? this.bodies.car(b.car) : null;
     if (car) {
-      if (!this.world.seen(car.x, car.z) && (this.bodies.seated(b.pid) || !this.world.seen(at.x, at.z))) return this.gone(b, tick);
+      if (!this.world.seen(car.x, car.z) && (this.bodies.seated(b.pid) || !this.world.seen(at.x, at.z)) && !this.ridersSeen(b)) return this.gone(b, tick);
       if ((this.bodies.aboard?.(b.car).length ?? 0) > 0) return this.waitAboard(b, tick, players);
       b.held = undefined;
       if (!b.out) {
@@ -2160,11 +2249,16 @@ export class CastStage implements Stage {
         b.tx = out.x;
         b.tz = out.z;
         b.out = true;
-        b.route = null;
+        b.drive.reset();
+        b.drive.spot = null;
         b.air = null;
       }
       if (b.craft === "air") this.flyTo(b, tick, players, { x: b.tx, z: b.tz }, { mode: "over" }, true);
-      else this.driveTo(b, tick, players, { x: b.tx, z: b.tz }, "none");
+      else {
+        // Off from trouble it ran from: it gets away from whoever made it while that one is about, else it hurries.
+        if (b.fled) b.drive.quarry = b.fled.by !== null && this.track(b, b.fled.by, players) ? b.quarry : null;
+        this.driveTo(b, tick, players, { x: b.tx, z: b.tz }, "none");
+      }
       return;
     }
     if (!b.out) {
@@ -2182,7 +2276,8 @@ export class CastStage implements Stage {
   /**
    * Drives its car to a point: to the car and in first if it is out of it, then along a route with a driver's keys, out
    * of the car at the end when `alight`. A car stuck (barely moved for two seconds) backs off a moment and finds its way
-   * again. With no car it walks.
+   * again. With no car it walks. It drives as it means to: in a hurry to a police call, getting away after trouble it
+   * ran from, parking where it stops, else cruising; an admin's driver as it was ordered.
    */
   private driveTo(b: Body, tick: number, players: readonly StagePlayer[], t: { x: number; z: number }, then: "alight" | "stay" | "none", fast = false): void {
     const alight = then === "alight";
@@ -2201,50 +2296,92 @@ export class CastStage implements Stage {
     }
     if (!this.bodies.seated(b.pid)) return this.getIn(b);
     b.boarding = false;
-    const boat = b.craft === "boat";
-    // Bound for a point on the water that moved off (another vessel under way): a new route to it.
-    if (boat && b.route && Math.hypot(b.route.x.at(-1)! - t.x, b.route.z.at(-1)! - t.z) > 12 && navigable(this.world, t.x, t.z)) b.route = null;
-    if (!b.route) {
-      const found = this.findRoute(b, car, t, boat, tick);
-      if (found === "searching") {
-        // A stuck car keeps backing off while its new route search runs.
-        if (tick < b.backUntil) this.bodies.drive(b.car, 60, -70, false);
-        return;
+    if (b.craft === "boat") return this.sailTo(b, tick, players, car, t, then, fast);
+    let to = t;
+    if (b.errand) this.intend(b, b.errand.intent);
+    else if (then !== "none" && Math.hypot(t.x - car.x, t.z - car.z) < PARK_M) {
+      // Where it stops it parks: a place of its own by its goal (spotBy).
+      // Chosen again where the goal has moved (a survivor it picks up walks on).
+      const was = b.drive.spot ? spotFor.get(b.drive.spot) : undefined;
+      if (!b.drive.spot || !was || Math.hypot(was.x - t.x, was.z - t.z) > SPOT_MOVED_M) {
+        b.drive.spot = this.spotBy(b, car, t.x, t.z);
+        spotFor.set(b.drive.spot, { x: t.x, z: t.z });
+        if (Math.hypot(b.drive.spot.x - t.x, b.drive.spot.z - t.z) > 2) b.drive.reset();
       }
-      b.route = found;
-      b.next = 0;
-      b.lastX = car.x;
-      b.lastZ = car.z;
-      b.lastT = tick;
-      if (!b.route) {
-        // No way by road: it gets out and goes on foot. No way by water: it stays where it is, and goes on.
-        if (boat) this.advance(b, tick);
-        else if (alight && this.bodies.alight(b.pid)) this.advance(b, tick);
-        return;
+      to = b.drive.spot;
+      // In a hurry it pulls up at its place and stops as it comes; else it parks there.
+      this.intend(b, fast ? "hurry" : "park");
+    } else this.intend(b, fast ? "hurry" : b.fled ? (b.drive.quarry ? "getaway" : "hurry") : "cruise");
+    this.driving = b;
+    this.drivingPlayers = players;
+    const turn = b.drive.turn(this.world, tick, car, to.x, to.z, this.aheadOf);
+    if (turn === "none") {
+      // No way by road: it gets out and goes on foot.
+      if (alight && this.bodies.alight(b.pid)) {
+        b.drive.spot = null;
+        this.advance(b, tick);
       }
+      return;
     }
-    if (tick < b.backUntil) {
+    this.bodies.drive(b.car, b.drive.moveX, b.drive.moveZ, b.drive.handbrake);
+    if (turn !== "done" || then === "none") return;
+    if (then === "stay") {
+      // There, at the wheel: the script goes on from the car (a pick-up).
+      this.counts.arrived++;
+      b.drive.reset();
+      b.drive.spot = null;
+      this.advance(b, tick);
+      return;
+    }
+    this.counts.arrived++;
+    if (this.bodies.alight(b.pid) || !this.bodies.seated(b.pid)) {
+      b.drive.reset();
+      b.drive.spot = null;
+      this.advance(b, tick);
+    }
+  }
+
+  /** Sails its boat to a point along a sea route with a helm's keys, out onto the quay at the end when it alights; one
+   * stuck backs off a moment and finds its way again. Its driver keeps the route and where the boat was. */
+  private sailTo(b: Body, tick: number, players: readonly StagePlayer[], boat: CarState, t: { x: number; z: number }, then: "alight" | "stay" | "none", fast: boolean): void {
+    const alight = then === "alight", d = b.drive;
+    // Bound for a point on the water that moved off (another vessel under way): a new route to it.
+    if (d.route && Math.hypot(d.route.x.at(-1)! - t.x, d.route.z.at(-1)! - t.z) > 12 && navigable(this.world, t.x, t.z)) d.route = null;
+    if (!d.route) {
+      // The search runs in slices over ticks; a stuck boat keeps backing off while it runs.
+      const found = this.findRoute(b, boat, t, tick);
+      if (found === "searching") {
+        if (tick < d.backUntil) this.bodies.drive(b.car, 60, -70, false);
+        return;
+      }
+      d.route = found;
+      d.next = 0;
+      d.lastX = boat.x;
+      d.lastZ = boat.z;
+      d.lastT = tick;
+      // No way by water: it stays where it is, and goes on.
+      if (!d.route) return this.advance(b, tick);
+    }
+    if (tick < d.backUntil) {
       this.bodies.drive(b.car, 60, -70, false);
       return;
     }
-    const blocked = this.ahead(b, car, players);
-    const k = boat ? seaKeys(car, b.route, b.next, blocked, fast ? SEA_CRUISE * 1.5 : undefined) : keys(car, b.route, b.next, blocked, fast ? FAST : undefined);
-    b.next = k.next;
+    const k = seaKeys(boat, d.route, d.next, this.ahead(b, boat, players), fast ? SEA_CRUISE * 1.5 : undefined);
+    d.next = k.next;
     if (k.done) {
       this.bodies.drive(b.car, 0, 0, true);
       // A boat at sea, with no quay or shore beside it, keeps its skipper at the helm.
-      const land = alight && boat ? (this.bodies.boat?.ashore(b.car) ?? null) : null;
-      if (then === "stay" || (alight && boat && !land)) {
-        // There, at the wheel: the script goes on from the car (a pick-up).
+      const land = alight ? (this.bodies.boat?.ashore(b.car) ?? null) : null;
+      if (then === "stay" || (alight && !land)) {
         this.counts.arrived++;
-        b.route = null;
+        d.route = null;
         this.advance(b, tick);
         return;
       }
       if (!alight) return;
       this.counts.arrived++;
       if (this.bodies.alight(b.pid) || !this.bodies.seated(b.pid)) {
-        b.route = null;
+        d.route = null;
         // Off a boat it steps onto the quay, wherever the way over the side set it down.
         b.landAt = land;
         this.advance(b, tick);
@@ -2252,28 +2389,123 @@ export class CastStage implements Stage {
       return;
     }
     this.bodies.drive(b.car, k.moveX, k.moveZ, k.handbrake);
-    if (tick - b.lastT >= 2 * this.world.rate) {
-      const moved = Math.hypot(car.x - b.lastX, car.z - b.lastZ);
-      if (moved < 0.6 && k.moveZ > 20) {
-        b.backUntil = tick + Math.round(1.2 * this.world.rate);
-        b.route = null;
-      }
-      b.lastX = car.x;
-      b.lastZ = car.z;
-      b.lastT = tick;
+    if (tick - d.lastT < 2 * this.world.rate) return;
+    if (Math.hypot(boat.x - d.lastX, boat.z - d.lastZ) < 0.6 && k.moveZ > 20) {
+      d.backUntil = tick + Math.round(1.2 * this.world.rate);
+      d.route = null;
     }
+    d.lastX = boat.x;
+    d.lastZ = boat.z;
+    d.lastT = tick;
+  }
+
+  /** Where it stops by its goal: the free place at the kerb nearest it, else the goal as it faces, or in line short of
+   * it. Never where a car stands or another of the stage's drivers means to stop. */
+  private spotBy(b: Body, car: CarState, x: number, z: number): Spot {
+    const taken = (sx: number, sz: number): boolean => this.spotTaken(b, car, sx, sz);
+    const kerb = kerbSpot(this.world, x, z, car, taken);
+    if (kerb) return kerb;
+    const size = car.size ?? COMPACT_SIZE, gap = 2 * size.halfLength + SPOT_GAP;
+    const d = Math.hypot(car.x - x, car.z - z), ux = d > 0 ? (car.x - x) / d : 0, uz = d > 0 ? (car.z - z) / d : 0;
+    for (let k = 0; k * gap < d; k++) {
+      const sx = x + ux * gap * k, sz = z + uz * gap * k;
+      if (!taken(sx, sz) && !this.world.blocked(sx, sz, size.halfWidth)) return { x: sx, z: sz, yaw: k === 0 ? car.yaw : Math.atan2(-ux, -uz), back: false };
+    }
+    return { x, z, yaw: car.yaw, back: false };
+  }
+
+  /** Whether a car stands at (x, z), or another driver has chosen to stop there. */
+  private spotTaken(b: Body, car: CarState, x: number, z: number): boolean {
+    const hl = (car.size ?? COMPACT_SIZE).halfLength;
+    for (const o of this.byPid.values()) if (o !== b && o.drive.spot && Math.hypot(o.drive.spot.x - x, o.drive.spot.z - z) < 2 * hl + SPOT_GAP) return true;
+    for (const m of this.world.movers?.(x, z, hl + 6, car.self ?? -1) ?? []) if (m.car && Math.hypot(m.vx, m.vz) < STANDING && Math.hypot(m.x - x, m.z - z) < hl + m.halfLength + SPOT_GAP) return true;
+    return false;
+  }
+
+  /** Its driver's style for what it is doing now, made again only when that changes. */
+  private intend(b: Body, intent: Intent): void {
+    if (b.intent === intent) return;
+    b.intent = intent;
+    b.drive.style = styleOf(intent, b.c.seed, b.c.traits);
+  }
+
+  /** Where the survivor of a name is and how fast it goes, into the body's quarry; false if it is not about. */
+  private track(b: Body, name: string, players: readonly StagePlayer[]): boolean {
+    const q = b.quarry;
+    let p: StagePlayer | null = null;
+    for (const o of players) if (o.name === name) p = o;
+    if (!p) return (q.seen = false);
+    const tick = this.world.tick(), dt = (tick - q.t) / this.world.rate;
+    if (q.seen && dt === 0) return true;
+    // Its velocity from where it was, smoothed: a car or a survivor on foot alike.
+    // A jump no car or body makes (a teleport) is no speed.
+    if (q.seen && dt < 1 && Math.hypot(p.x - q.x, p.z - q.z) / dt < QUARRY_MOST) {
+      q.vx = 0.5 * q.vx + (0.5 * (p.x - q.x)) / dt;
+      q.vz = 0.5 * q.vz + (0.5 * (p.z - q.z)) / dt;
+    } else q.vx = q.vz = 0;
+    q.x = p.x;
+    q.z = p.z;
+    q.t = tick;
+    q.seen = true;
+    return true;
+  }
+
+  /** An admin's driver: it chases or runs from whoever ordered it (its driver picks the goals, pursue.ts), parks or
+   * drives to a point, while that one is near; then it is let go and leaves as anyone does. */
+  private follow(b: Body, tick: number, players: readonly StagePlayer[]): void {
+    const o = b.errand!, at = this.bodies.at(b.pid), car = b.car >= 0 ? this.bodies.car(b.car) : null;
+    let by: StagePlayer | null = null;
+    for (const p of players) if (p.name === o.by) by = p;
+    if (!at || !car || !by || Math.hypot(by.x - at.x, by.z - at.z) > ERRAND_M) {
+      b.errand = null;
+      b.drive.quarry = null;
+      b.drive.spot = null;
+      b.drive.reset();
+      return this.release(b);
+    }
+    const q = b.quarry, pursues = o.intent === "chase" || o.intent === "getaway";
+    b.drive.quarry = pursues && q.seen ? q : null;
+    let tx = car.x, tz = car.z;
+    if (pursues) {
+      tx = q.x;
+      tz = q.z;
+    } else if (o.spot) {
+      tx = o.spot.x;
+      tz = o.spot.z;
+    } else if (o.to) {
+      tx = o.to.x;
+      tz = o.to.z;
+    }
+    this.driveTo(b, tick, players, { x: tx, z: tz }, "none");
+  }
+
+  /** Whether its animal, which goes from the world when it does, is where a player can see it. */
+  private mountSeen(b: Body): boolean {
+    const at = b.mount !== undefined ? this.bodies.at(b.mount) : null;
+    return !!at && this.world.seen(at.x, at.z);
+  }
+
+  /** Whether someone riding beside it stands where a player can see, across a ring's edge from the car's middle. */
+  private ridersSeen(b: Body): boolean {
+    for (const o of this.byPid.values()) {
+      if (!o.passenger || o.car !== b.car) continue;
+      const at = this.bodies.at(o.pid);
+      if (at && this.world.seen(at.x, at.z)) return true;
+    }
+    return false;
   }
 
   /**
-   * Runs a body's route search to `t` within this tick's budget of cells. Returns the route, null if there is none, or
-   * "searching" if the search needs more ticks. A failed search is not started again for ROUTE_AGAIN_S.
+   * Runs a boat's route search to `t` within this tick's budget of cells. Returns the route, null if there is none, or
+   * "searching" if the search needs more ticks. A failed search is not started again for ROUTE_AGAIN_S. A car's route is
+   * its driver's (drive.ts Driver), a few a tick.
    */
-  private findRoute(b: Body, car: CarState, t: { x: number; z: number }, boat: boolean, tick: number): Route | null | "searching" {
+  private findRoute(b: Body, car: CarState, t: { x: number; z: number }, tick: number): Route | null | "searching" {
     const no = b.noRoute;
     if (no && tick < no.until && Math.hypot(no.x - t.x, no.z - t.z) <= ROUTE_SAME_M) return null;
     if (b.seek && Math.hypot(b.seek.x - t.x, b.seek.z - t.z) > ROUTE_SAME_M) b.seek = null;
     if (!b.seek) {
-      const search = boat ? seaSearch(this.world, car.x, car.z, t.x, t.z) : routeSearch(this.world, car.x, car.z, t.x, t.z);
+      const search = seaSearch(this.world, car.x, car.z, t.x, t.z);
       this.counts.routes++;
       if (!search) return this.noRoute(b, t, tick);
       b.seek = { search, x: t.x, z: t.z };
@@ -2448,16 +2680,11 @@ export class CastStage implements Stage {
 
   /** Someone, or another of the stage's bodies, in front of the car within its stopping distance. */
   private ahead(b: Body, car: CarState, players: readonly StagePlayer[]): boolean {
-    const reach = 4 + car.speed * 1.2;
-    const near = (x: number, z: number) => {
-      const dx = x - car.x, dz = z - car.z, d = Math.hypot(dx, dz);
-      return d > 1 && d < reach && Math.abs(angle(Math.atan2(dx, dz) - car.yaw)) < 0.45;
-    };
-    for (const p of players) if (near(p.x, p.z)) return true;
+    for (const p of players) if (inCone(car, p.x, p.z)) return true;
     for (const o of this.byPid.values()) {
       if (o === b || (o.car >= 0 && o.car === b.car) || this.bodies.seated(o.pid)) continue;
       const at = this.bodies.at(o.pid);
-      if (at && near(at.x, at.z)) return true;
+      if (at && inCone(car, at.x, at.z)) return true;
     }
     return false;
   }
@@ -2914,25 +3141,32 @@ export class CastStage implements Stage {
     this.quit(b);
     const at = this.bodies.at(b.pid);
     if (!at) return;
-    let dx = at.x - from.x, dz = at.z - from.z;
-    const d = Math.hypot(dx, dz);
-    if (d < 0.5) {
-      const a = this.rng.float() * Math.PI * 2;
-      dx = Math.sin(a);
-      dz = Math.cos(a);
-    } else {
-      dx /= d;
-      dz /= d;
-    }
-    b.tx = Math.min(this.world.sizeX - 4, Math.max(4, at.x + dx * FLEE_M));
-    b.tz = Math.min(this.world.sizeZ - 4, Math.max(4, at.z + dz * FLEE_M));
+    b.fled = { by: from.name || b.fled?.by || null };
     b.begun = false;
-    b.out = true;
-    b.fleeing = true;
     b.gun = null;
-    this.bodies.stopEmote(b.pid);
-    this.bodies.goTo(b.pid, b.tx, b.tz, PACE.run);
     this.counts.fled++;
+    if (b.car >= 0 && !b.passenger && this.bodies.seated(b.pid)) {
+      // At its own wheel it drives off, out of sight, rather than running from the car.
+      b.out = false;
+      b.drive.spot = null;
+    } else {
+      let dx = at.x - from.x, dz = at.z - from.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.5) {
+        const a = this.rng.float() * Math.PI * 2;
+        dx = Math.sin(a);
+        dz = Math.cos(a);
+      } else {
+        dx /= d;
+        dz /= d;
+      }
+      b.tx = Math.min(this.world.sizeX - 4, Math.max(4, at.x + dx * FLEE_M));
+      b.tz = Math.min(this.world.sizeZ - 4, Math.max(4, at.z + dz * FLEE_M));
+      b.out = true;
+      b.fleeing = true;
+      this.bodies.stopEmote(b.pid);
+      this.bodies.goTo(b.pid, b.tx, b.tz, PACE.run);
+    }
     if (!b.screamed && scream) {
       b.screamed = true;
       this.incident(at.x, at.z, "panic", null, null, cry ?? { n: CRIES });
@@ -2962,10 +3196,11 @@ function body(pid: number, c: Character, car: number, x: number, z: number, tick
   const seed = c.seed >>> 0, share = ((seed >>> 8) % 1000) / 1000;
   return {
     pid, c, story: null, storyId: null, part: null, begun: false, until: 0, tx: 0, tz: 0, outX: 0, outZ: 0, out: false, aside: 0, lastReact: -Infinity, reacted: new Map(),
-    stareSince: new Map(), served: false, car, route: null, next: 0, seek: null, noRoute: null, boarding: car >= 0, lastX: x, lastZ: z, lastT: tick, backUntil: 0, passenger: false, noticed: new Set(),
+    stareSince: new Map(), served: false, car, drive: new Driver(), seek: null, noRoute: null, boarding: car >= 0, passenger: false, noticed: new Set(),
     lastIncident: -Infinity, fleeing: false, screamed: false, fleeAfter: null, watching: null, killer: null, first: new Set(), hurtBy: new Set(), down: null, called: false,
     mattered: c.tier === "featured" || c.person !== undefined, shaken: false, home: false, played: 0, most: DAY_STORIES[0] + (seed % (DAY_STORIES[1] - DAY_STORIES[0] + 1)),
     dayEnd: tick + Math.round((DAY_S[0] + share * (DAY_S[1] - DAY_S[0])) * rate), px: x, pz: z,
+    fled: null, intent: null, errand: null, quarry: { x: 0, z: 0, vx: 0, vz: 0, seen: false, t: 0 },
   };
 }
 
@@ -2979,10 +3214,15 @@ function fresh(b: Body, s: Story, part: Part): void {
   b.out = false;
   b.aside = 0;
   b.served = false;
-  b.route = null;
+  b.drive.reset();
   b.seek = null;
   b.noRoute = null;
-  b.next = 0;
+  // How it drove for its last story: its next drive sets its own intent, spot and quarry. An admin's order stays.
+  b.drive.spot = null;
+  b.drive.quarry = null;
+  b.intent = null;
+  b.fled = null;
+  b.quarry.seen = false;
   b.waiting = false;
   b.hurry = false;
   b.gun = null;
@@ -2995,6 +3235,58 @@ function fresh(b: Body, s: Story, part: Part): void {
 function stepWords(st: Step | null): string {
   if (!st) return "";
   return verbOf(st)?.words?.(st) ?? st.do;
+}
+
+/** Asphalt as a wheel meets it: a road piece's, or the ground's. */
+function road(w: CastWorld, x: number, z: number): boolean {
+  if (w.water(x, z) > 0) return false;
+  return w.surface ? w.surface(x, z).id === "asphalt" : w.ground(x, z) === GROUND_CLASS.ASPHALT;
+}
+
+/** Metres of road from (x, z) along (dx, dz), in steps, up to `most`. */
+function roadRun(w: CastWorld, x: number, z: number, dx: number, dz: number, step: number, most: number): number {
+  let d = 0;
+  while (d < most && road(w, x + dx * (d + step), z + dz * (d + step))) d += step;
+  return d;
+}
+
+/**
+ * The free place at the kerb nearest (x, z) that the car fits: on a road, along the way it runs (its longest stretch
+ * through the point), by the edge nearer, facing whichever way along it is nearer the car's heading, with nothing built
+ * and no car where it would stand. Null if there is none within KERB_M.
+ */
+export function kerbSpot(w: CastWorld, x: number, z: number, car: CarState, taken?: (x: number, z: number) => boolean): Spot | null {
+  const size = car.size ?? COMPACT_SIZE, hw = size.halfWidth, hl = size.halfLength;
+  let tried = 0;
+  for (let r = 0; r <= KERB_M; r += 2) {
+    const n = r === 0 ? 1 : Math.ceil(Math.PI * r);
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * 2 * Math.PI, px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r;
+      if (!road(w, px, pz)) continue;
+      if (++tried > KERB_TRIES) return null;
+      let axis = 0, longest = -1;
+      for (let j = 0; j < 8; j++) {
+        const ya = (j / 8) * Math.PI, sx = Math.sin(ya), sz = Math.cos(ya);
+        const len = roadRun(w, px, pz, sx, sz, 2, ALONG_M) + roadRun(w, px, pz, -sx, -sz, 2, ALONG_M);
+        if (len > longest) (axis = ya), (longest = len);
+      }
+      const fx = Math.sin(axis), fz = Math.cos(axis), nx = fz, nz = -fx;
+      const right = roadRun(w, px, pz, nx, nz, 0.25, ACROSS_M), left = roadRun(w, px, pz, -nx, -nz, 0.25, ACROSS_M);
+      if (right + left < 2 * (hw + KERB_GAP)) continue;
+      const side = right <= left ? 1 : -1, off = Math.min(right, left) - hw - KERB_GAP;
+      const sx = px + side * nx * off, sz = pz + side * nz * off;
+      let fits = true;
+      for (let e = -1; e <= 1 && fits; e++) fits = road(w, sx + fx * hl * e, sz + fz * hl * e) && !w.blocked(sx + fx * (hl - hw) * e, sz + fz * (hl - hw) * e, hw);
+      if (!fits) continue;
+      for (const m of w.movers?.(sx, sz, hl + 6, car.self ?? -1) ?? []) {
+        const along = (m.x - sx) * fx + (m.z - sz) * fz, across = (m.x - sx) * nx + (m.z - sz) * nz;
+        if (m.car && Math.abs(along) < hl + m.halfLength + 0.5 && Math.abs(across) < hw + m.r + KERB_GAP) fits = false;
+      }
+      if (!fits || taken?.(sx, sz)) continue;
+      return { x: sx, z: sz, yaw: Math.abs(angle(axis - car.yaw)) <= Math.PI / 2 ? axis : angle(axis + Math.PI), back: false };
+    }
+  }
+  return null;
 }
 
 function angle(a: number): number {

@@ -8,7 +8,9 @@ import { coreRegistry } from "../../tests/fixtures/world.ts";
 import { swimDepth } from "../../shared/sim/character.ts";
 import { FAMILIES, SITUATIONS } from "./catalog.ts";
 
-export type Family = (typeof FAMILIES)[number] | (typeof SITUATIONS)[number] | "miami";
+/** Chases whose prey moves, beside the catalogue's families and situations: see `chased`. */
+export const CHASES = ["chaseLine", "chaseFlee"] as const;
+export type Family = (typeof FAMILIES)[number] | (typeof SITUATIONS)[number] | (typeof CHASES)[number] | "miami";
 
 /** Bodies that walk, and how often each is the mover. */
 export const MOVERS: readonly (readonly [string, number])[] = [["core:raptor", 3], ["core:dodo", 2], ["core:parasaur", 2], ["core:trike", 1], ["core:stego", 1], ["core:rex", 1]];
@@ -21,12 +23,13 @@ export interface Piece {
   storeys: 1 | 2;
 }
 
-/** A body that stands where it is put until `until` (a tick), then walks to `then`. */
+/** A body that stands where it is put until `until` (a tick), facing `yaw` where given, then walks to `then`. */
 export interface Stander {
   kind: string;
   x: number;
   z: number;
   until: number;
+  yaw?: number;
   then?: { x: number; z: number };
 }
 
@@ -63,7 +66,20 @@ export interface Intent {
   id: number;
   kind: "walk" | "chase" | "escape";
   prey?: string;
+  /** In a chase of `chaseLine` or `chaseFlee`, how its prey moves; without it the prey stands at the goal. */
+  moves?: Moves;
   threat?: { x: number; z: number; speed: number; safe: number; caught: number };
+}
+
+/**
+ * How a chase's prey moves, by the scene and not by its own mind, at `pace`: on a `line` it is sent to `to` at the start;
+ * to `flee`, each second it is sent FLEE_AHEAD metres on, away from the hunter. Once bitten it is left to the game.
+ */
+export interface Moves {
+  how: "line" | "flee";
+  layout: "open" | "wood" | "wall";
+  pace: "walk" | "run";
+  to?: { x: number; z: number };
 }
 
 /**
@@ -78,7 +94,7 @@ export interface Pair {
 }
 
 /** Seconds each family is given. The owner may turn them: they are guesses, long enough that backing away to get round pays. */
-export const HORIZON_SECONDS: Record<Family, number> = { trees: 60, deadEnd: 90, pen: 90, water: 75, blocker: 75, crowd: 75, miami: 90, ford: 90, gap: 90, intentU: 90, intentTrees: 60 };
+export const HORIZON_SECONDS: Record<Family, number> = { trees: 60, deadEnd: 90, pen: 90, water: 75, blocker: 75, crowd: 75, miami: 90, ford: 90, gap: 90, intentU: 90, intentTrees: 60, chaseLine: 45, chaseFlee: 45 };
 /** Seconds an escape is given, whatever its family. */
 export const ESCAPE_SECONDS = 30;
 
@@ -144,6 +160,7 @@ class Frame {
 /** A scene of `family` from `seed`. */
 export function draw(family: Family, seed: number): Scene {
   if (family === "intentU" || family === "intentTrees") return intended(family, seed);
+  if (family === "chaseLine" || family === "chaseFlee") return chased(family, seed);
   if ((SITUATIONS as readonly string[]).includes(family)) return situation(family, seed);
   const rng = new Rng((seed * 2654435761 + FAMILIES.indexOf(family as (typeof FAMILIES)[number]) * 97 + 13) >>> 0);
   const kind = weighted(rng, MOVERS);
@@ -198,7 +215,8 @@ export function draw(family: Family, seed: number): Scene {
     f.along(-half, v0, v0 + len);
     f.along(half, v0, v0 + len);
     const p = f.at(0, v0 + rng.range(0.25, 0.75) * len), away = f.at(rng.float() < 0.5 ? -25 : 25, v0 + len + 12);
-    standers.push({ kind: big, x: p.x, z: p.z, until: Math.round(rng.range(10, 50) * TICK_RATE), then: away });
+    // It faces down the corridor the way it will leave: a long body put down the other way could never turn to go.
+    standers.push({ kind: big, x: p.x, z: p.z, until: Math.round(rng.range(10, 50) * TICK_RATE), then: away, yaw: f.yaw() });
     goalV = v0 + len + rng.range(8, 20);
     goalU = rng.range(-4, 4);
   } else if (family === "crowd") {
@@ -364,6 +382,71 @@ function intended(family: Family, seed: number): Scene {
   if (which === "escape") intent.threat = { ...threat, speed: THREAT_PACE * body.pace, safe: behind + SAFE_GAIN, caught: body.radius + CAUGHT };
   const scene: Scene = { family, map: "flat", seed, kind, start: { ...start, yaw: (f.yaw() + yaw0) & 0xffff }, goal, horizon, pieces: f.pieces, standers: [], intent };
   if (trees) scene.trees = trees;
+  return scene;
+}
+
+/** Prey of the chases whose prey moves, how often each. */
+const CHASE_PREY: readonly (readonly [string, number])[] = [["core:dodo", 1], ["core:parasaur", 3], ["core:trike", 2], ["core:stego", 2]];
+/** A prey runs where its sprint is at most this share of its hunter's, else it walks. */
+const RUN_SHARE = 0.8;
+/** Seconds a hunt lasts (HUNT_TICKS in server/behavior.ts): a line is as long as its prey goes in that time, up to LINE_MAX metres. */
+const HUNT_SECONDS = 40;
+const LINE_MAX = 110;
+/** Metres ahead of itself a fleeing prey is sent each second, and metres it is kept from the map's edge. */
+export const FLEE_AHEAD = 25;
+export const EDGE = 12;
+const LAYOUTS = ["open", "wood", "wall"] as const;
+
+/** A body's sprint on foot, m/s. */
+function sprintOf(kind: string): number {
+  const reg = coreRegistry(), m = reg.move[reg.index.get(kind)!]!;
+  return m.walkSpeed * m.sprintMul;
+}
+
+/** (x, z) kept EDGE metres inside the flat map. */
+export function onMap(x: number, z: number): { x: number; z: number } {
+  return { x: Math.min(FLAT_SIDE - EDGE, Math.max(EDGE, x)), z: Math.min(FLAT_SIDE - EDGE, Math.max(EDGE, z)) };
+}
+
+/**
+ * A chase whose prey moves: the hunter at the origin facing +v, ordered on the prey, which is the scene's goal for the
+ * oracle. `chaseLine`: the prey walks or runs a straight line across in front of the hunter. `chaseFlee`: the prey starts
+ * ahead and runs away from it. Seeds 3n - 2, 3n - 1 and 3n are layout n on open ground, in a wood, and round a wall: on a
+ * line, a wall between the hunter and the line, from behind the prey's start to past the hunter; in a flight, a wall across
+ * just past the prey, one end nearer it, so it must round that corner. The three share hunter, prey, pace and places.
+ */
+function chased(family: Family, seed: number): Scene {
+  const id = Math.floor((seed + 2) / 3), layout = LAYOUTS[(seed + 2) % 3]!;
+  const rng = new Rng((id * 2654435761 + (FAMILIES.length + SITUATIONS.length + CHASES.indexOf(family as (typeof CHASES)[number])) * 97 + 13) >>> 0);
+  const kind = weighted(rng, HUNTERS), body = bodyOf(kind), prey = weighted(rng, CHASE_PREY), pb = bodyOf(prey);
+  const pace = sprintOf(prey) <= RUN_SHARE * sprintOf(kind) ? "run" : "walk", speed = pace === "run" ? sprintOf(prey) : pb.pace;
+  const f = new Frame(FLAT_SIDE / 2 + rng.range(-20, 20), FLAT_SIDE / 2 + rng.range(-20, 20), rng.int(4));
+  const yaw0 = Math.round(rng.range(-0.25, 0.25) * 65536);
+  const side = rng.float() < 0.5 ? -1 : 1;
+  // Every measure is drawn whatever the family and layout, so the three layouts of an id stand the same.
+  const lineV = rng.range(12, 30), lineA = rng.range(8, 25), lineRise = rng.range(0, 8), wallBack = rng.range(3, 8), wallPast = rng.range(0, 20), wallIn = rng.range(3, 5);
+  const fleeV = rng.range(12, 28), fleeU = rng.range(-6, 6), crossAt = rng.range(4, 8), short = rng.range(6, 12), long = rng.range(20, 40);
+  const trees = { perChunk: Math.round((40 + rng.int(100)) * Math.min(1, 1.2 / (Math.max(body.radius, pb.radius) + 0.6))), seed: 1 + rng.int(1 << 20) };
+  const moves: Moves = { how: family === "chaseLine" ? "line" : "flee", layout, pace };
+  let goal: { x: number; z: number };
+  if (family === "chaseLine") {
+    const length = Math.min(LINE_MAX, speed * HUNT_SECONDS), endU = Math.max(-95, Math.min(95, side * (lineA - length)));
+    goal = f.at(side * lineA, lineV);
+    const to = f.at(endU, lineV + lineRise);
+    moves.to = onMap(to.x, to.z);
+    if (layout === "wall") {
+      const [u0, u1] = [side * (lineA + wallBack), -side * wallPast].sort((a, b) => a - b);
+      f.across(u0!, u1!, lineV - wallIn);
+    }
+  } else {
+    goal = f.at(fleeU, fleeV);
+    if (layout === "wall") f.across(fleeU - (side < 0 ? short : long), fleeU + (side < 0 ? long : short), fleeV + crossAt);
+  }
+  const scene: Scene = {
+    family, map: "flat", seed, kind, start: { ...f.at(0, 0), yaw: (f.yaw() + yaw0) & 0xffff }, goal, horizon: HORIZON_SECONDS[family] * TICK_RATE, pieces: f.pieces, standers: [],
+    intent: { id, kind: "chase", prey, moves },
+  };
+  if (layout === "wood") scene.trees = trees;
   return scene;
 }
 

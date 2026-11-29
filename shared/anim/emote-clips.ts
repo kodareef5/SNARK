@@ -802,6 +802,27 @@ function startled(b: PoseBuilder, p: number): void {
   startle(b, Math.max(0, (p - 0.1) / 0.9));
 }
 
+// The lower body keeps its footing or seat while the shoulders take the load.
+function transferPose(b: PoseBuilder, load: number, lead: Side | 0): void {
+  ease_(b);
+  torso(b, 11 * load, 4 * load * lead);
+  head(b, -5 * load, -3 * load * lead);
+  for (const side of [1, -1] as const) {
+    const offset = side * lead;
+    const wrist: V = [0.31, 0.9 + 0.035 * offset, 0.18 + 0.06 * offset];
+    hand(b, side, mixV([0.24, 0.9, 0], wrist, load), [0.6, -0.8, -0.35]);
+    fist(b, side, 0.32 * load, 0.15 * load);
+  }
+}
+
+function braceForTransfer(lead: Side | 0): (b: PoseBuilder, p: number) => void {
+  return (b, p) => transferPose(b, ease(p / 0.42), lead);
+}
+
+function recoverFromTransfer(lead: Side | 0): (b: PoseBuilder, p: number) => void {
+  return (b, p) => transferPose(b, 1 - ease((p - 0.36) / 0.58), lead);
+}
+
 /** Each emote's clip: frames (30 a second), and how it poses at a phase from 0 to 1. */
 const CLIPS: Record<string, [number, (b: PoseBuilder, p: number) => void]> = {
   wave: [66, waveSmall], wave_big: [72, waveBig], beckon: [60, beckon], point: [54, pointAhead], point_up: [54, pointUp],
@@ -818,6 +839,8 @@ const CLIPS: Record<string, [number, (b: PoseBuilder, p: number) => void]> = {
   kneel: [120, kneel], pushups: [45, pushups], play_dead: [180, playDead], cower: [60, cower], stalk: [90, stalk],
   zombie: [60, zombie], cry: [60, cry], handshake: [84, handshake], high_five: [54, highFive], fist_bump: [54, fistBump],
   hug: [96, hug], chest_bump: [54, chestBump], scare: [60, scare], startled: [60, startled],
+  teleport_out_0: [26, braceForTransfer(0)], teleport_out_1: [26, braceForTransfer(-1)], teleport_out_2: [26, braceForTransfer(1)],
+  teleport_in_0: [20, recoverFromTransfer(0)], teleport_in_1: [22, recoverFromTransfer(-1)], teleport_in_2: [24, recoverFromTransfer(1)],
 };
 
 let made: readonly Clip[] | null = null;

@@ -1,0 +1,304 @@
+// Tek shields: ARK's Tek Forcefield as a module written against the contract alone (server/api). A generator raises a
+// dome its tribe walks and shoots through and strangers do not. The dome soaks fire, blasts and energy in its pool, and
+// burns element by its size. The engine bars bodies, stops shots and keeps the pool (server/fields.ts); this holds the
+// rules: who may place one, how many, how far apart, its panel, and what its tribe's log says.
+
+import type { DeviceView, Panel } from "../server/api/device.ts";
+import type { FieldPatch, FieldSpec, FieldView } from "../server/api/fields.ts";
+import { FIELD_BAR_IN, FIELD_BAR_OUT, FIELD_STOP_IN } from "../server/api/fields.ts";
+import type { ModuleContext, ModuleDef, SettingDecl } from "../server/api/module.ts";
+import { TICK_RATE } from "../shared/coords.ts";
+
+const KINDS = ["core:tek_shield", "core:tek_shield_on"];
+const TAG = "tekshield";
+const ELEMENT = "core:element";
+/** Metres a foundation is across, for the spacing. */
+const FOUNDATION = 3;
+/** Metres between the radii a panel offers. */
+const RADIUS_STEP = 1.5;
+/** Seconds the panel's status line shows a time to the second up to. */
+const CLOCK_MOST = 3600;
+
+const SETTINGS: readonly SettingDecl[] = [
+  { name: "TekShieldHealth", kind: "number", default: 250000, min: 1, max: 1e9, doc: "Points a shield's pool soaks before it breaks.", public: true, live: true },
+  { name: "TekShieldTakes", kind: "list", default: ["0", "0", "0", "1", "1", "1"], doc: "The share of each damage type its pool takes: melee, pierce, bullet, fire, explosive, energy. The others stop at the shell and take nothing.", public: true, live: true },
+  { name: "ShieldRegenDelayInSeconds", kind: "number", default: 300, min: 0, max: 86400, doc: "Seconds after a blow before a shield's pool regrows.", live: true },
+  { name: "TekShieldRegenPerSecond", kind: "number", default: 0, min: 0, max: 1e7, doc: "Points a shield's pool regrows a second. 0 is none, as ARK has it.", live: true },
+  { name: "ShieldRespawnDelayInSeconds", kind: "number", default: 3600, min: 0, max: 604800, doc: "Seconds after it broke before a shield rises again, if its generator is still powered.", live: true },
+  { name: "TekShieldBreaksGenerator", kind: "bool", default: false, doc: "A broken shield destroys its generator, as ARK does. Off, the generator keeps a tenth of its health and loses its element.", live: true },
+  { name: "ShieldPowerUpTimeInSeconds", kind: "number", default: 300, min: 0, max: 86400, doc: "Seconds a shield charges before it stands.", public: true, live: true },
+  { name: "TekShieldMinRadius", kind: "number", default: 6, min: 1.5, max: 100, doc: "The smallest radius a shield is set to, in metres.", live: true },
+  { name: "TekShieldMaxRadius", kind: "number", default: 37.5, min: 1.5, max: 200, doc: "The largest radius a shield is set to, in metres.", public: true, live: true },
+  { name: "TekShieldResizeMetresPerSecond", kind: "number", default: 1, min: 0, max: 100, doc: "How fast a shield grows or shrinks to a new radius. 0 is at once.", live: true },
+  { name: "TekShieldElementPerHourMin", kind: "number", default: 1, min: 0.01, max: 1000, doc: "Element an hour a shield of the smallest radius burns.", live: true },
+  { name: "TekShieldElementPerHourMax", kind: "number", default: 10, min: 0.01, max: 1000, doc: "Element an hour a shield of the largest radius burns.", live: true },
+  { name: "TekShieldRequiresPower", kind: "bool", default: true, doc: "A shield stands only while a lit Tek Generator of its tribe reaches it.", public: true, live: true },
+  { name: "MinShieldPlacementDistanceInFoundations", kind: "number", default: 8, min: 0, max: 1000, doc: "Foundations between two shield generators.", live: true },
+  { name: "TekShieldsPerTribe", kind: "whole", default: 3, min: 0, max: 1000, doc: "Shield generators a tribe may have. 0 is none.", public: true, live: true },
+  { name: "MaxTekShields", kind: "whole", default: 64, min: 0, max: 128, doc: "Shield generators the map may have.", live: true },
+  { name: "TekShieldTrapsEnemies", kind: "bool", default: false, doc: "A stranger inside a shield as it rises may not walk out either.", live: true },
+  { name: "TekShieldEjectsOnLogin", kind: "bool", default: true, doc: "A stranger who logs in, or stops being a ghost, inside a shield is set outside it.", live: true },
+];
+
+interface Bag {
+  on: boolean;
+  radius: number;
+  open: boolean;
+  field: number;
+  /** The tick a broken shield may rise again from, 0 for none: kept through its switch, a restart, and no pickup. */
+  downUntil: number;
+}
+
+function tekShield(m: ModuleContext): void {
+  const num = (k: string): number => m.rules.num(k);
+  const minR = (): number => num("TekShieldMinRadius");
+  const maxR = (): number => Math.max(minR(), num("TekShieldMaxRadius"));
+  const takes = (): number[] => {
+    const words = m.rules.list("TekShieldTakes");
+    return Array.from({ length: 6 }, (_, k) => Math.max(0, Number(words[k] ?? 0) || 0));
+  };
+  const perHour = (radius: number): number => {
+    const [lo, hi, a, b] = [minR(), maxR(), num("TekShieldElementPerHourMin"), num("TekShieldElementPerHourMax")];
+    return hi > lo ? a + ((b - a) * (Math.min(hi, Math.max(lo, radius)) - lo)) / (hi - lo) : a;
+  };
+  const powered = (d: DeviceView): boolean => d.powered || !m.rules.on("TekShieldRequiresPower");
+  const bagOf = (d: DeviceView): Bag => {
+    const b = d.bag;
+    return { on: b.on !== false, radius: Number(b.radius ?? minR()), open: b.open === true, field: typeof b.field === "number" ? b.field : -1, downUntil: Number(b.downUntil ?? 0) };
+  };
+  const keep = (d: DeviceView, bag: Bag): void => {
+    Object.assign(d.bag, bag);
+    d.touch();
+  };
+  const fieldOf = (d: DeviceView, bag: Bag): FieldView | null => {
+    const f = bag.field >= 0 ? m.fields.view(bag.field) : null;
+    return f && f.device === d.id ? f : null;
+  };
+  const log = (team: number, text: string): void => m.act.tribeLog(team, text);
+  const where = (d: DeviceView): string => `${d.name || "A tek shield"} at ${Math.round(d.x)}, ${Math.round(d.z)}`;
+
+  const flagsOf = (bag: Bag): number => (bag.open ? 0 : FIELD_BAR_IN) | (m.rules.on("TekShieldTrapsEnemies") && !bag.open ? FIELD_BAR_OUT : 0) | FIELD_STOP_IN;
+  const specOf = (d: DeviceView, bag: Bag): FieldSpec => ({
+    x: d.x, y: d.y, z: d.z, radius: bag.radius, owner: d.team, rule: "team", flags: flagsOf(bag),
+    pool: num("TekShieldHealth"), takes: takes(), regen: num("TekShieldRegenPerSecond"), regenDelay: num("ShieldRegenDelayInSeconds"),
+    charge: num("ShieldPowerUpTimeInSeconds"), burn: { item: ELEMENT, perHour: perHour(bag.radius) }, tag: TAG, device: d.id,
+    wound: m.rules.on("TekShieldBreaksGenerator") ? 0 : 0.1, eject: m.rules.on("TekShieldEjectsOnLogin"),
+  });
+
+  /** Looks at a broken shield again as its wait ends: timers are not saved, so a restart asks again through resume. */
+  const waitOut = (d: DeviceView, until: number): void => {
+    const id = d.id;
+    m.after(Math.max(1, until - m.world.tick), () => {
+      const now = devices.get(id);
+      if (now) sync(now);
+    });
+  };
+
+  /** Brings a standing field to the settings as they are now, and to its device's tribe: for what a setting governs. */
+  const settle = (d: DeviceView, f: FieldView, bag: Bag): void => {
+    const patch: FieldPatch = {
+      ...(f.owner !== d.team ? { owner: d.team } : {}),
+      flags: flagsOf(bag), takes: takes(), pool: num("TekShieldHealth"), regen: num("TekShieldRegenPerSecond"),
+      charge: num("ShieldPowerUpTimeInSeconds"), burn: { item: ELEMENT, perHour: perHour(bag.radius) },
+    };
+    const same = f.owner === d.team && f.flags === patch.flags && f.pool === patch.pool && f.regen === patch.regen && f.charge === patch.charge &&
+      f.takes.every((v, k) => v === patch.takes![k]) && f.burn?.perHour === patch.burn!.perHour;
+    if (!same) m.fields.set(f.id, patch);
+  };
+
+  /** Raises or takes down the device's dome as its switch and power say, and not while a break waits out its delay. */
+  const sync = (d: DeviceView): void => {
+    const bag = bagOf(d);
+    const f = fieldOf(d, bag);
+    const waiting = bag.downUntil > m.world.tick;
+    // A broken dome stays down while it waits, and rises from sync once it is out.
+    const broken = f !== null && f.state === "down" && bag.downUntil > 0;
+    const want = bag.on && powered(d) && !(waiting && (!f || broken));
+    if (bag.on && powered(d) && waiting) waitOut(d, bag.downUntil);
+    // Every rise, first or again, is held to what a placing or a resize is held to.
+    const rising = want && (!f || broken);
+    const clash = rising ? (overlaps(d, bag.radius, f?.id ?? -1) ? "its field would overlap another" : coversPad(d.x, d.y, d.z, bag.radius, d.team) ? "its field would cover another tribe's teleporter pad" : "") : "";
+    if (clash !== "") log(d.team, `${where(d)} does not rise: ${clash}.`);
+    else if (want && f && broken) {
+      m.fields.respawn(f.id, 0);
+      bag.downUntil = 0;
+    } else if (want && !f) {
+      const id = m.fields.raise(specOf(d, bag));
+      if (typeof id === "string") m.log(`${where(d)}: ${id}`);
+      else {
+        bag.field = id;
+        log(d.team, `${where(d)} is charging.`);
+      }
+    } else if (want && f && !broken) settle(d, f, bag);
+    else if (f && !(bag.on && powered(d))) {
+      m.fields.remove(f.id);
+      bag.field = -1;
+      log(d.team, `${where(d)} went down: ${bag.on ? "it has no power" : "it was switched off"}.`);
+    }
+    keep(d, bag);
+  };
+
+  /** Whether a shell of `radius` about (x, y, z) would hold the whole kept-clear cylinder of another tribe's pad. */
+  const coversPad = (x: number, y: number, z: number, radius: number, team: number): boolean =>
+    m.world.clearings(x, z, radius + 64).some((c) => {
+      if (m.world.friendly(c.team, team)) return false;
+      const across = Math.hypot(c.x - x, c.z - z) + c.radius;
+      const up = Math.max(Math.abs(c.y - y), Math.abs(c.y + c.height - y));
+      return across * across + up * up < radius * radius;
+    });
+  const COVERS = "Its field would cover another tribe's teleporter pad.";
+
+  const overlaps = (d: DeviceView, radius: number, self: number): boolean =>
+    m.fields.near(d.x, d.z, radius + 4096).some((f) => f.id !== self && Math.hypot(f.x - d.x, f.y - d.y, f.z - d.z) < radius + f.radius);
+
+  const status = (d: DeviceView, bag: Bag): string => {
+    const f = fieldOf(d, bag);
+    if (!bag.on) return "Switched off.";
+    if (!powered(d)) return "No power: a lit Tek Generator of the tribe must reach it.";
+    if (!f && bag.downUntil > m.world.tick) return `Broken: it may rise in ${clock((bag.downUntil - m.world.tick) / TICK_RATE)}.`;
+    if (!f) return "Down.";
+    const fuel = Number.isFinite(f.fuel) ? `; element for ${clock(f.fuel)}` : "";
+    if (f.state === "charging") return `Charging${fuel}.`;
+    if (f.state === "down") return f.fuel <= 0 ? "Out of element." : "Down; it rises again later.";
+    return `Standing at ${f.now.toFixed(1)} m, ${Math.round(f.left)} of ${Math.round(f.pool)}${fuel}.`;
+  };
+
+  const panel = (d: DeviceView): Panel => {
+    const bag = bagOf(d);
+    return {
+      title: d.name || "Tek shield",
+      rows: [
+        { type: "text", text: status(d, bag) },
+        { type: "switch", action: "toggle", label: "Shield", on: bag.on },
+        { type: "number", action: "radius", label: "Radius, dm", value: Math.round(bag.radius * 10), min: Math.round(minR() * 10), max: Math.round(maxR() * 10), step: RADIUS_STEP * 10 },
+        { type: "switch", action: "door", label: "Strangers may walk in", on: bag.open },
+      ],
+    };
+  };
+
+  const devices = m.device({
+    kinds: KINDS,
+    actions: ["open", "toggle", "radius", "door"],
+    on: {
+      placed: (d) => {
+        keep(d, { on: true, radius: minR(), open: false, field: -1, downUntil: 0 });
+        log(d.team, `${where(d)} was placed.`);
+        sync(d);
+      },
+      removed: (d, cause) => {
+        const f = fieldOf(d, bagOf(d));
+        if (f) m.fields.remove(f.id);
+        log(d.team, `${where(d)} was ${cause}.`);
+      },
+      power: (d) => sync(d),
+      resume: (d) => sync(d),
+      panel: (d) => panel(d),
+      used: (d, by, action, arg) => {
+        if (!m.world.friendly(by.team, d.team)) return "That shield is not your tribe's.";
+        const bag = bagOf(d);
+        if (action === "open") {
+          m.panel(by.pid, d.id, panel(d));
+          return "";
+        }
+        if (action === "toggle") bag.on = !bag.on;
+        else if (action === "door") {
+          bag.open = !bag.open;
+          const f = fieldOf(d, bag);
+          if (f) m.fields.set(f.id, { flags: flagsOf(bag) });
+        } else if (action === "radius") {
+          // In tenths of a metre, held to the steps from the smallest.
+          const r = Math.round((minR() + Math.round((arg / 10 - minR()) / RADIUS_STEP) * RADIUS_STEP) * 10) / 10;
+          if (!(r >= minR() && r <= maxR())) return "";
+          const f = fieldOf(d, bag);
+          if (overlaps(d, r, f?.id ?? -1)) return "At that size it would overlap another field.";
+          if (coversPad(d.x, d.y, d.z, r, d.team)) return COVERS;
+          bag.radius = r;
+          if (f) {
+            m.fields.resize(f.id, r, num("TekShieldResizeMetresPerSecond"));
+            m.fields.set(f.id, { burn: { item: ELEMENT, perHour: perHour(r) } });
+          }
+        }
+        keep(d, bag);
+        sync(d);
+        return "";
+      },
+    },
+  });
+
+  m.field({
+    tag: TAG,
+    on: {
+      raised: (f) => {
+        const d = devices.get(f.device ?? -1);
+        if (d) log(d.team, `${where(d)} is standing.`);
+      },
+      lowered: (f) => {
+        const d = devices.get(f.device ?? -1);
+        if (d && f.fuel <= 0) log(d.team, `${where(d)} ran out of element.`);
+      },
+      broke: (f, by) => {
+        const d = devices.get(f.device ?? -1);
+        if (!d) return;
+        const who = by !== 0 ? m.world.survivor(by)?.name ?? "someone" : "something";
+        log(d.team, `${where(d)} was broken by ${who}.`);
+        if (m.rules.on("TekShieldBreaksGenerator")) return;
+        const delay = num("ShieldRespawnDelayInSeconds");
+        // It rises again through sync, held to the same rules as any rise, once the delay is out.
+        keep(d, { ...bagOf(d), downUntil: m.world.tick + Math.round(delay * TICK_RATE) });
+        sync(d);
+      },
+      respawned: (f) => {
+        const d = devices.get(f.device ?? -1);
+        if (d) log(d.team, `${where(d)} is rising again.`);
+      },
+    },
+  });
+
+  // Settings changed while running reach every standing shield.
+  m.on("server.settings", () => {
+    for (const d of devices.near(0, 0, Infinity)) {
+      const bag = bagOf(d), f = fieldOf(d, bag);
+      if (f) settle(d, f, bag);
+    }
+  });
+
+  // A broken shield is not picked up to be set down again whole.
+  m.on("structure.act", (e) => {
+    if (e.data.action !== "pickup") return;
+    const d = devices.atRef(Number(e.data.ref));
+    if (d && bagOf(d).downUntil > m.world.tick) e.refuse("A broken tek shield cannot be picked up until it may rise again.");
+  });
+
+  m.on("build.place", (e) => {
+    const kind = String(e.data.kind);
+    if (!KINDS.includes(kind)) return;
+    const [by, team, x, z] = [Number(e.data.byPid), Number(e.data.team), Number(e.data.x), Number(e.data.z)];
+    if (!m.perms.has(by, "TekShield.place")) return e.refuse("You may not place a tek shield.");
+    const most = num("TekShieldsPerTribe");
+    if (team !== 0 && devices.count(team) >= most) return e.refuse(most === 0 ? "Tek shields are off on this server." : `A tribe may have ${most} tek shields.`);
+    if (devices.near(0, 0, Infinity).length >= num("MaxTekShields")) return e.refuse("The map holds as many tek shields as it may.");
+    const apart = num("MinShieldPlacementDistanceInFoundations") * FOUNDATION;
+    if (devices.near(x, z, apart).length > 0) return e.refuse(`A tek shield must be ${apart} m from another.`);
+    if (m.fields.at(x, Number(e.data.y) + 1, z).some((f) => f.owner !== team)) return e.refuse("Not inside another's field.");
+    if (coversPad(x, Number(e.data.y), z, minR(), team)) return e.refuse(COVERS);
+    // Its dome at the smallest would overlap one standing near.
+    if (m.fields.near(x, z, minR() + 4096).some((f) => Math.hypot(f.x - x, f.y - Number(e.data.y), f.z - z) < minR() + f.radius)) return e.refuse("Its field would overlap another.");
+  });
+}
+
+const def: ModuleDef = {
+  name: "tekshield",
+  api: 1,
+  settings: { section: "TekShields", rows: SETTINGS },
+  permissions: [{ name: "TekShield.place", default: true, about: "May place a tek shield generator." }],
+  setup: tekShield,
+};
+
+/** A time as hours and minutes, or minutes and seconds under an hour. */
+function clock(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < CLOCK_MOST) return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
+}
+
+export default def;

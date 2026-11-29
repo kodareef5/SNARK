@@ -150,11 +150,7 @@ test("a thing is set down on the ground or on a floor of its builder's tribe, jo
 
   // With the wall gone the floor falls, and the box on it. The boxes on the foundation and on the ground stay.
   const fell: number[] = [];
-  const hook = structs.onRemove!;
-  structs.onRemove = (ref, cause) => {
-    if (cause === GONE_FELL) fell.push(ref);
-    hook(ref, cause);
-  };
+  structs.onRemove.on((ref, cause) => void (cause === GONE_FELL && fell.push(ref)));
   structs.damage(wall, 1e9, h.world.tick);
   h.run(600);
   expect(fell.sort((p, q) => p - q)).toEqual([floor, up.ref].sort((p, q) => p - q));

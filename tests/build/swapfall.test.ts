@@ -26,7 +26,7 @@ test("a fire that goes out while the floor under it is coming down comes down wi
     const fire = w.structs.add(kind("campfire_lit"), 100, top + w.reg.halfY[kind("campfire_lit")]!, 100, 0, 3, 100);
 
     const collapse = new Collapse(w.structs, w.reg, (x, z) => w.hf.heightAt(x, z));
-    w.structs.onRemove = (ref, cause) => void (cause !== GONE_FELL && collapse.gone(ref));
+    w.structs.onRemove.on((ref, cause) => void (cause !== GONE_FELL && collapse.gone(ref)));
     w.structs.remove(ground, GONE_TAKEN, 1);
     // The first wave takes the wall and the floor. The fire stood on the floor when it was judged, so it waits for the next.
     collapse.step(16000, 1);

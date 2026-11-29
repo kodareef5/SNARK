@@ -15,7 +15,7 @@ export function stageOfHealth(hp: number, max: number): number {
 
 /** Per kind and per mesh, what drawing a built piece reads, made once. */
 export class PieceLooks {
-  /** Per mesh: DRAW_PIECE where a kind with a form is drawn with it, else 0. Every instance of such a mesh is laid out as a piece. */
+  /** Per mesh: DRAW_PIECE where a kind with a form, or a built thing of a recipe's material, is drawn with it, else 0. Every instance of such a mesh is laid out as a piece. */
   readonly flag: Uint32Array;
   /** Per kind: its fit byte's class and size; 1 where its ends or sides may yield; the recipe material it wears; its full health. */
   readonly fit: Uint8Array;
@@ -34,9 +34,12 @@ export class PieceLooks {
     for (let k = 1; k < n; k++) {
       // A piece says the material it wears where a static does (scene.ts): the mark, then the number.
       if (regions[k * 5 + 3] === MADE_MARK) this.made[k] = regions[k * 5 + 4]! & PIECE_MADE_BITS;
-      const form = reg.forms?.def[k];
+      const form = reg.forms?.def[k], d = reg.defs[k];
       const mesh = meshOfKind[k]!;
-      if (!form || mesh === missing || mesh >= meshes) continue;
+      if (mesh === missing || mesh >= meshes) continue;
+      // A built thing that wears a recipe's material, a teleporter's pad, is drawn as a piece that nothing fits.
+      if (!form && this.made[k] && d?.type === "structure" && d.class !== "static") this.flag[mesh] = DRAW_PIECE;
+      if (!form) continue;
       this.flag[mesh] = DRAW_PIECE;
       this.fit[k] = fitOfForm(form);
       this.yields[k] = yields(form) ? 1 : 0;

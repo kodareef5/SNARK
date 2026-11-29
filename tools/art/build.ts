@@ -251,12 +251,10 @@ export function convertPieces(asset: Asset & { spec: PiecesAsset }, files: Reado
   for (const mesh of out.meshes) out.lines.push(`${mesh.id.padEnd(28)} triangles ${triangles(mesh)}${mesh.skeleton ? `  held on ${spec.pieces.find((p) => p.id === mesh.id)!.hold}` : ""}`);
 }
 
-/**
- * The sky's or the sea's pictures as the one material of a mesh of one triangle that is never drawn (SkyAsset,
- * WaterAsset). No Blender. The sea's mesh is named apart from the flat mesh core:water the sea is drawn with.
- */
+/** The sky and water carry their textures on a single triangle. */
 export function convertSky(asset: Asset & { spec: SkyAsset | WaterAsset }, out: Built): void {
-  const made = describe(materialsOf(asset)[0]!, stepSize(LAST_STEP), defaultPalette());
+  const m = materialsOf(asset)[0]!;
+  const made = describe(m, stepSize(LAST_STEP), defaultPalette());
   out.faults.push(...made.faults);
   out.meshes.push({
     id: asset.spec.kind === "water" ? `${asset.id}/maps` : asset.id,

@@ -169,9 +169,9 @@ test("a ticket works once, for its own name, before it expires, and not for a su
 
 test("a destination that will not take a survivor refuses before it leaves where that can be known, and otherwise it comes back whole", () => {
   const clock = { ms: Date.now() };
-  // The servers run content with a thing that may not leave its server, as ARK's Element may not, but for one.
-  const element = { type: "item", class: "resource", id: "core:element", stack: 100, weight: 0.01, color: 1, label: "Element", travels: false } as const;
-  const own = compileContent([...CORE_CONTENT, element]).registry!;
+  // The servers run content with a thing that may not leave its server, but for one.
+  const keepsake = { type: "item", class: "resource", id: "core:keepsake", stack: 100, weight: 0.01, color: 1, label: "Keepsake", travels: false } as const;
+  const own = compileContent([...CORE_CONTENT, keepsake]).registry!;
   const a = t.server("Island", "refuse", clock, { reg: own });
   const b = t.server("Miami", "refuse", clock, { reg: own, maxClients: 2 });
   const c = t.server("Tampa", "refuse", clock, { reg: own, argv: ["?PreventDownloadSurvivors=True"] });
@@ -179,15 +179,15 @@ test("a destination that will not take a survivor refuses before it leaves where
   const folder = a.h.host.cluster!.folder;
   const { session, me } = t.survivor(a, "ada");
   const zed = t.survivor(a, "zed");
-  a.h.host.items.mint(me, own.index.get("core:element")!, 3);
+  a.h.host.items.mint(me, own.index.get("core:keepsake")!, 3);
   // The name ada on Miami is someone else's.
   b.h.join("ada", {}, { key: testKey("another ada") });
   b.h.run(300);
   beat(a, b, c, d);
   const leave = (to: number): string => a.h.host.cluster!.leave(a.h.client(session)!, to);
-  expect(leave(b.world)).toBe("you are carrying Element, which cannot be transferred: drop such items and try again");
+  expect(leave(b.world)).toBe("you are carrying Keepsake, which cannot be transferred: drop such items and try again");
   const inv = a.h.host.items.inv(me);
-  a.h.host.items.burn(me, inv.item.indexOf(own.index.get("core:element")!), 3);
+  a.h.host.items.burn(me, inv.item.indexOf(own.index.get("core:keepsake")!), 3);
   expect(leave(b.world)).toBe("the name ada belongs to another survivor on Miami");
   expect(leave(c.world)).toBe("Tampa takes no survivors from other servers");
   expect(leave(d.world)).toBe("Keys runs other content, which what a survivor carries may not exist in");

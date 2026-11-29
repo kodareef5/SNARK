@@ -28,24 +28,26 @@ import type { Seat } from "../../../shared/sim/seats.ts";
 import { isAircraft, isSkateboard, isBoatVehicle, isWheelVehicle, type VehicleDefinition } from "../../../shared/sim/vehicle.ts";
 import { quatAxis, quatMul, quatRotate } from "../../../shared/math/quat.ts";
 import { TAU } from "../../../shared/math/scalar.ts";
-import { B_HEAD, B_HIPS, B_NECK, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_CHEST, SOCKET_EYE, HUMAN, HUMAN_BONES, SLOT_COUNT, SLOT_HEAD, SLOT_FEET, SLOT_HANDS, SLOT_LEGS, SLOT_NAMES, SLOT_TORSO } from "../../../shared/anim/human.ts";
+import { B_HEAD, B_HIPS, B_NECK, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_CHEST, SOCKET_EYE, HUMAN, HUMAN_BONES, HUMAN_PLANT, SLOT_COUNT, SLOT_HEAD, SLOT_FEET, SLOT_HANDS, SLOT_LEGS, SLOT_NAMES, SLOT_TORSO } from "../../../shared/anim/human.ts";
 import { WARDROBE_SLOTS } from "../../../shared/sim/items.ts";
 import { cutMesh } from "../../../shared/people/cuts.ts";
 import { RiderSoles, soleOffsets } from "../../../shared/anim/rider-soles.ts";
 import { RiderGrips } from "../../../shared/anim/rider-grips.ts";
 import { BEARD_STYLES, HAIR_STYLES, LOOK_BEARD, LOOK_BEARD_LENGTH, LOOK_BODY_BYTES, LOOK_BYTES, LOOK_HAIR, LOOK_HAIR_LENGTH, LOOK_SEX, REGION_MAIN, REGION_SECOND, REGION_TRIM, SEX_IDS, defaultLook, lookColors, lookJoints, plantLookFeet, lookScales } from "../../../shared/anim/look.ts";
 import { EMOTES, EMOTE_GROUP, emoteClipId, emoteOf } from "../../../shared/anim/emotes.ts";
-import { AnimState, CUE_TORPOR, DIR_STEPS, HumanAnim, LAUNCHER_AT_MUZZLE, LAUNCHER_FETCHED, LAUNCHER_HOME, advanceHuman, humanPose, launcherReloadShare } from "../../../shared/anim/pose.ts";
+import { AnimState, CUE_TORPOR, DIR_STEPS, HumanAnim, LAUNCHER_AT_MUZZLE, LAUNCHER_FETCHED, LAUNCHER_HOME, advanceHuman, humanPose, launcherReloadShare, standsToTurn, trailShift } from "../../../shared/anim/pose.ts";
+import type { Planted, PlantTable } from "./planted.ts";
+import { PLANT_DROP, PLANT_EASE, PLANT_HOLD, PLANTING } from "./planting.ts";
 import { ROUND_HELD, ROUND_SLIDE } from "../../../shared/anim/launcher-pose.ts";
 import { wield } from "../../../shared/anim/wield.ts";
-import { HELD_MUZZLE, HELD_ROUND } from "../../../shared/content/kinds/weapons.ts";
+import { HELD_ROUND } from "../../../shared/content/kinds/weapons.ts";
 import { handsAt } from "../../../shared/anim/hold.ts";
 import { ACT_COOL, ACT_NONE, ACT_RELOAD, HOLD_CARRY } from "../../../shared/sim/weapon.ts";
 import { MODE_FLYER, MODE_SWIM, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../../../shared/sim/character.ts";
-import { Solved, boneToModel, solve } from "../../../shared/anim/skeleton.ts";
+import { Solved, boneToModel, solve, type Skeleton } from "../../../shared/anim/skeleton.ts";
 import { CreatureAnim, advanceCreature, creaturePose, creatureFootfallDomain, FOOTFALL_NONE, speciesAnim, type FootfallGait } from "../../../shared/anim/creature.ts";
 import { Gait } from "../../../shared/anim/gait.ts";
-import { buildRig, buildRigs } from "../../../shared/anim/rigs.ts";
+import { buildRig, buildRigs, type PlantLeg } from "../../../shared/anim/rigs.ts";
 import { fallenPose, blendFromFall } from "../../../shared/anim/human-fall.ts";
 import { BODY_REACH } from "../../../shared/anim/zones.ts";
 import type { Pack, PackRig, PackGrip } from "../../../shared/pack/pack.ts";
@@ -60,6 +62,7 @@ import { HAIR_STAGES, NO_CLOCK, lengthAt, stageMesh, stageOf, underHat } from ".
 import { Corpses, type Corpse, type HumanFall } from "../ragdoll.ts";
 import type { CorpseMotion } from "../../../shared/net/corpse.ts";
 import type { RemoteSample } from "../session.ts";
+import type { ShotSource } from "../emitters.ts";
 import type { Camera } from "./camera.ts";
 import { nearestColour, REGION_BASE } from "../../../shared/pack/palette.ts";
 import { RIDER_TARGET_FLOATS, RIDER_SOLES, RIDER_GRIPS, RIDER_GRIP_RADIUS, RIDER_GRIP_LOW, RIDER_GRIP_HIGH, RIDER_FOREARM_ALIGNMENT, fitRiderControls } from "../../../shared/anim/rider-controls.ts";
@@ -314,9 +317,9 @@ interface BodyKind {
  * the skin zones its bodies leave undrawn, a bit each (shared/anim/skin-zones.ts), 0 for none. `made` is the slot of the
  * made head (faces.ts) its bodies draw in place of the level's own, 0 for none.
  */
-export type DrawFn = (mesh: number, lod: number, first: number, count: number, flags: number, layer: number, standIn: number, hide: number, made: number) => void;
+export type DrawFn = (mesh: number, lod: number, first: number, count: number, flags: number, layer: number, standIn: number, hide: number, made: number, sweep?: number) => void;
 /** Puts instances into the shadow caster list for `cascades`, a bit each. `lod` is the level the view would draw them at. */
-export type CastFn = (mesh: number, lod: number, first: number, count: number, flags: number, cascades: number, standIn: number) => void;
+export type CastFn = (mesh: number, lod: number, first: number, count: number, flags: number, cascades: number, standIn: number, sweep?: number) => void;
 
 /** What a body's shadow takes, while the sun casts: the cascades a body within `radius` of a camera-relative point can shade, and those a mesh is large enough for. */
 export interface BodyShadows {
@@ -366,6 +369,8 @@ class Stride extends Gait {
   readonly grips = new RiderGrips();
   punchGuard?: PunchGuard;
   armRest?: Solved;
+  /** Its feet planted as it turns where it stands (planted.ts), once it first has. */
+  planted: Planted | null = null;
   /** A skater's move, trick and stance last posed, the pose drawn then, and the crossing from it to a new move. */
   skateKey = -1;
   skateLast: Pose | null = null;
@@ -409,6 +414,19 @@ const ONES = new Float32Array(HUMAN_BONES * 3).fill(1);
 const FULL_RATE_PIXELS = 32;
 const SLIDE_PIXELS = 2;
 const POSE_EVERY = 8;
+/** Metres from its middle at which a body turning or stepping where it stands is posed as often as one walking. */
+const TURN_REACH = 0.5;
+/** Metres a second a body stepping round is posed as if it walked, however slowly it turns. */
+const STEPPING = 0.5;
+/** A skeleton's legs that plant, once the planted feet's code has come (planting.ts): null before, and for one that plants none. */
+const plantLegs = (skel: Skeleton, legs: readonly PlantLeg[]): PlantTable | null => PLANTING.code?.plantTable(skel, legs) ?? null;
+const survivorLegs = (): PlantTable | null => plantLegs(HUMAN, HUMAN_PLANT);
+
+/** Metres a second its feet and shoulders cover as a body turns or steps where it stands, for how often it is posed. */
+function turning(g: Stride): number {
+  const p = g.planted;
+  return p && p.active ? Math.max(STEPPING, Math.abs(p.rate) * TURN_REACH) : 0;
+}
 
 export class Characters {
   /** Directed gaze on a mounted actor, in radians relative to the saddle. */
@@ -467,7 +485,7 @@ export class Characters {
   private readonly creatures: (Creature | null)[];
   private groundWorld: CollisionWorld | null = null;
   /** What each kind of creature plays, by content index, which its dead are posed by too; and the kinds whose clips have not come. */
-  private readonly anims: (CreatureAnim | null)[];
+  readonly anims: (CreatureAnim | null)[];
   private readonly waiting: number[];
   private readonly rigs: readonly PackRig[];
   /** Per content index. */
@@ -502,6 +520,8 @@ export class Characters {
   ownRounds = -1;
   /** The viewer’s body in either camera mode. */
   ownBodyId = -1;
+  /** Each active transfer groups travellers by the plane cutting their meshes and shadows. */
+  sweep: { group(id: number, x: number, y: number, z: number): number; readonly heights: Float32Array } | null = null;
   /** The meshes of a glider's two wings, -1 for one not there, or null where no glider has any. */
   private wings: { right: number; left: number } | null;
   /** 1 for each content index that is a saddle. */
@@ -525,7 +545,7 @@ export class Characters {
   private readonly seatPlace = new Float64Array(3);
   private readonly seating: { role: MountMotionRole; tick: number; startTick: number; durationTicks: number; steering: number | undefined; upper: Pose | undefined } = { role: "ride", tick: 0, startTick: 0, durationTicks: 1, steering: undefined, upper: undefined };
   /** What the meshes of the survivor being added share (queuePart). `stand` is its stand-in's first bone, or -1 posed. */
-  private readonly part = { lod: 0, far: 0, stand: -1, first: 0, color: 0, id: 0, own: false, casts: 0, rest: null as Float32Array | null, made: 0 };
+  private readonly part = { lod: 0, far: 0, stand: -1, first: 0, color: 0, id: 0, own: false, casts: 0, rest: null as Float32Array | null, made: 0, sweep: 0 };
   /** The level each slot of the survivor being added is drawn at: its body's level, or the next where the tier's finestBodies leave it out. */
   private readonly slotLod = new Uint8Array(SLOT_COUNT);
   /** The frame each survivor last drew a slot at its finest level, by its id, which keeps its place in the near ranks (finestKept). */
@@ -602,6 +622,8 @@ export class Characters {
   /** The hair clock of the next body add() draws, which it then forgets, and how fast hair grows (shared/people/hair.ts). */
   hairFrom = NO_CLOCK;
   hairRate = 0;
+  /** Whether the next survivor add() draws turns as a whole on a stand, as the creator shows it, its feet with it. */
+  turntable = false;
   /** The swing of long hair's guides, and the survivors that took guide rows this frame. */
   readonly hairMotion = new HairMotion();
   groomed = 0;
@@ -980,6 +1002,8 @@ export class Characters {
     if (g.moved !== this.frame) {
       g.moved = this.frame;
       advanceCreature(c.anim, g, st, tick, worldX, worldZ, yaw, size, groundSpeedScale(rig, st, this.groundWorld, worldX, worldY, worldZ, yaw, size, c.anim.turns));
+      const legs = plantLegs(rig, rig.planted);
+      if (legs) this.turnFeet(g, legs, yaw, tick, this.override?.id === id || creatureFootfallDomain(c.anim, st, tick) === FOOTFALL_NONE ? PLANT_DROP : st.speed > 0 ? PLANT_EASE : PLANT_HOLD);
     }
     const solved = this.kept(g, rig.bones);
     const aloft = st.mode === MODE_FLYER && !st.grounded;
@@ -991,12 +1015,26 @@ export class Characters {
         solve(rig, rig.a, solved);
         conformCreature(rig, st, rig.a, solved, this.groundWorld, worldX, worldY, worldZ, yaw, size);
       }
-    } else if (this.due(g, kind * 4, id, distance, unseen, aloft ? 0 : g.speed, always || this.springs.active(id))) {
+    } else if (this.due(g, kind * 4, id, distance, unseen, aloft ? 0 : Math.max(g.speed, turning(g) / size), always || this.springs.active(id))) {
       const springs = this.springs;
       poseCreatureOn(c.anim, st, tick, this.groundWorld, worldX, worldY, worldZ, yaw, size, g, solved, springs.active(id) ? (pose) => springs.apply(id, rig, pose, solved) : null);
+      const legs = g.planted ? plantLegs(rig, rig.planted) : null;
+      if (legs && g.planted!.fit(legs, rig, rig.a, solved, 0, 0)) solve(rig, rig.a, solved);
       g.posedGait.phase = g.phase; g.posedGait.speed = g.speed; g.posedGait.domain = creatureFootfallDomain(c.anim, st, tick);
     }
     return solved;
+  }
+
+  /**
+   * Moves the planted feet of `g` on to `yaw` at `tick` for legs `t` as `mode` says (planted.ts), and returns the radians
+   * its hips trail. A body is given its planter the first time it holds its feet.
+   */
+  private turnFeet(g: Stride, t: PlantTable, yaw: number, tick: number, mode: number): number {
+    if (!g.planted) {
+      if (mode !== PLANT_HOLD) return 0;
+      g.planted = new PLANTING.code!.Planted();
+    }
+    return g.planted.turn(t, yaw, tick, mode) ? g.planted.trail : 0;
   }
 
   /** The body's kept pose, made for `bones` bones. */
@@ -1439,7 +1477,7 @@ export class Characters {
       if (!unseen) this.keepHead(c, solved, id, p.camX + x, p.camY + y, p.camZ + z, yaw, size);
     }
     const def = c.vehicle?.def;
-    if (def && !unseen && !st.dead) this.windscreens.add(p, first, def.id, id, st.hurt, vehicle?.missingPanels, rigid ? undefined : c.vehicle?.panels);
+    if (def && !unseen && !st.dead) this.windscreens.add(p, first, def.id, id, st.hurt, vehicle?.missingPanels, rigid ? undefined : c.vehicle?.panels, this.groundWorld?.hf);
     if (!unseen && vehicle?.lightMode && def && isWheelVehicle(def) && def.emergencyLights) {
       this.patrolLights.add(p, first, def.emergencyLights, vehicle.lightMode, tick, id, size);
     }
@@ -1534,7 +1572,9 @@ export class Characters {
     if (!unseen) this.assets.wantTextured(mesh, lod, far);
     if (!unseen && c.clips >= 0) this.assets.wantClips(c.clips);
     const shown = layer > 0 && this.assets.wantLayers(mesh, lod, far) ? layer + (c.wear ? wearOf(colors, colorAt, c.wear) * WEAR_KEY : 0) : 0;
-    const key = this.keyOf(mesh * this.levels + lod, shown, stand, 0, unseen ? 0 : this.glowing(id, y, c.anim.rig.reach * size));
+    const sweep = this.sweep?.group(id, x, y, z) ?? 0;
+    const effect = sweep ? -sweep : unseen ? 0 : this.glowing(id, y, c.anim.rig.reach * size);
+    const key = this.keyOf(mesh * this.levels + lod, shown, stand, 0, effect);
     this.key[n] = key < 0 ? 0 : key;
     this.firstBone[n] = first;
     this.region0[n] = c.flatColors?.[0] ? 0 : c.color;
@@ -1593,7 +1633,7 @@ export class Characters {
     const n = this.count++;
     const level = Math.min(lod, this.assets.table.error[mesh]!.length - 1);
     if (this.near[body] !== CASTS) this.assets.wantTextured(mesh, level, Math.sqrt(x * x + y * y + z * z) / size);
-    const key = this.keyOf(mesh * this.levels + level, 0, stand);
+    const key = this.keyOf(mesh * this.levels + level, 0, stand, 0, -(this.sweep?.group(this.id[body]!, x, y, z) ?? 0));
     this.key[n] = key < 0 ? 0 : key;
     this.firstBone[n] = this.firstBone[body]!;
     this.region0[n] = this.region0[body]!;
@@ -1969,6 +2009,8 @@ export class Characters {
    * body never held back from it.
    */
   add(p: FramePacket, kind: number, x: number, y: number, z: number, yaw: number, st: AnimState, tick: number, look: Uint8Array | null, lookAt: number, colors: Uint8Array, colorAt: number, gear: Uint16Array | null, gearAt: number, id: number, own: boolean, headless: boolean, size = 1, rigid = false, unseen = false, seat: Float64Array | null = null, seatAt = 0, vehicle?: VehicleRenderPose, vehicleSeat?: VehicleSeatPose, steers = true, impaled = false, rider?: RiderFit, rank = -1): boolean {
+    const turntable = this.turntable;
+    this.turntable = false;
     const creature = this.creatures[kind];
     if (creature) return this.addCreature(p, kind, creature, x, y, z, yaw, st, tick, colors, colorAt, gear, gearAt, id, size, rigid, unseen, vehicle);
     const k = this.kinds[kind];
@@ -2037,6 +2079,10 @@ export class Characters {
       if (fallen?.down) yaw = fallen.yaw;
       const g = this.gaitOf(id);
       advanceHuman(this.anim, g, st, tick, x + p.camX, z + p.camZ, yaw);
+      const onFoot = !seat && !vehicleSeat && !impaled && !fallen && !turntable;
+      const legs = onFoot ? survivorLegs() : null;
+      g.trail = legs ? this.turnFeet(g, legs, yaw, tick, standsToTurn(st) ? (st.speed > 0 ? PLANT_EASE : PLANT_HOLD) : PLANT_DROP) : 0;
+      if (!onFoot) g.planted?.reset();
       const solved = this.kept(g, HUMAN_BONES);
       const scales = view ? scalesOf(g, view, set.rest) : null;
       const revision = g.soles.revision;
@@ -2052,7 +2098,7 @@ export class Characters {
       // The viewer's own body in first person, up on its feet or swimming: its eye does not bend over with its back.
       const eyeOwn = own && headless && !seat && !vehicleSeat && !impaled && st.stance !== STANCE_PRONE && !st.out && !st.dead && !fallen;
       // A body reeling moves at least as fast as one walking; one toppling or getting up moves whole, so is posed each frame.
-      const moving = seat || !st.grounded ? 0 : st.react !== 0 ? Math.max(g.speed, REACTING_SPEED) : g.speed, whole = reactKind(st.react) >= REACT_FALL;
+      const moving = seat || !st.grounded ? 0 : st.react !== 0 ? Math.max(g.speed, REACTING_SPEED) : Math.max(g.speed, turning(g)), whole = reactKind(st.react) >= REACT_FALL;
       if (this.due(g, form, id, Math.sqrt(x * x + y * y + z * z), unseen, moving, own || vehicleSeat !== undefined || over !== null || fallen !== undefined || whole || this.springs.active(id))) {
         this.posingId = id;
         // The proportions hits are judged on, which a seat's fit is worked out for (shared/anim/seat-fit.ts).
@@ -2136,6 +2182,7 @@ export class Characters {
     part.far = far;
     part.stand = stand;
     part.first = first;
+    part.sweep = -(this.sweep?.group(id, x, y, z) ?? 0);
     part.color = k.color;
     part.id = id;
     part.own = own;
@@ -2320,16 +2367,14 @@ export class Characters {
     return false;
   }
 
-  /** The same for whichever such body stood nearest under (x, y, z), a place its shot left from: its eye. */
-  heldNear(x: number, y: number, z: number, which: number, out: Float64Array | number[], ammo = 0): boolean {
-    const n = this.nearestGun(x, y, z, which, ammo);
-    return n >= 0 && this.noted(n, which, out);
-  }
-
-  /** World-space barrel tip and unit forward axis from the same hand transform as the visible plasma gun. */
-  plasmaBore(x: number, y: number, z: number, ammo: number, mine: boolean, muzzle: number[] | Float64Array, axis: number[] | Float64Array, shooter?: number): boolean {
-    const n = this.nearestGun(x, y, z, HELD_MUZZLE, ammo, mine, shooter);
-    if (n < 0 || !this.noted(n, HELD_MUZZLE, muzzle)) return false;
+  /**
+   * The same for the held gun that fired `source`, with `axis` the unit way its barrel points (emitters.ts): the
+   * viewer's own, the body the round names, else the nearest under where its line starts, a body's eye.
+   */
+  firedFrom(source: ShotSource, which: number, out: Float64Array | number[], axis?: Float64Array | number[]): boolean {
+    const n = this.nearestGun(source, which);
+    if (n < 0 || !this.noted(n, which, out)) return false;
+    if (!axis) return true;
     const o = n * NOTE_FLOATS + NOTE_AXIS, at = this.noteAt;
     const length = Math.hypot(at[o]!, at[o + 1]!, at[o + 2]!);
     if (length < 1e-6) return false;
@@ -2337,15 +2382,15 @@ export class Characters {
     return true;
   }
 
-  private nearestGun(x: number, y: number, z: number, which: number, ammo: number, mine?: boolean, shooter?: number): number {
+  private nearestGun(source: ShotSource, which: number): number {
     let best = -1, near = SHOOTER_NEAR * SHOOTER_NEAR;
-    const at = this.noteAt;
+    const at = this.noteAt, { x, y, z, ammo, own, id } = source;
     for (let k = 0; k < this.notes; k++) {
       if (this.noteFrame[k]! < this.frame - 1 || (this.noteHas[k]! & (1 << which)) === 0) continue;
       if (ammo && this.noteAmmo[k] !== ammo) continue;
-      if (mine !== undefined && (this.noteId[k] === this.ownBodyId) !== mine) continue;
-      if (shooter !== undefined && this.noteId[k] !== shooter) continue;
-      if (mine || shooter !== undefined) return k;
+      if ((this.noteId[k] === this.ownBodyId) !== own) continue;
+      if (id >= 0 && this.noteId[k] !== id) continue;
+      if (own || id >= 0) return k;
       const o = k * NOTE_FLOATS, dx = at[o]! - x, dy = y - at[o + 1]!, dz = at[o + 2]! - z, d = dx * dx + dz * dz;
       if (d < near && dy > -0.5 && dy < SHOOTER_TALL) { near = d; best = k; }
     }
@@ -2412,6 +2457,7 @@ export class Characters {
     if (onFoot) lookJoints(set.rest, scales, this.joints);
     solve(HUMAN, this.pose, solved, set.rest, scales, onFoot ? this.joints : undefined);
     if (onFoot && scales) plantLookFeet(this.pose, solved, scales, set.rest);
+    if (onFoot && g.planted) this.plantFeet(g.planted, g.trail, set.rest, scales, solved, upright);
     if (upright) {
       if (!g.armRest) {
         g.armRest = new Solved(HUMAN_BONES);
@@ -2425,6 +2471,27 @@ export class Characters {
     if (rider?.profile && seat) fitRiderControls(this.pose, solved, set.rest, scales, rider.targets, steers, undefined, soles, grips);
     if (vehicleSeat?.definition) fitSeatControls(this.pose, solved, set.rest, scales, vehicleSeat.definition, vehicleSeat.steering);
   }
+
+  /**
+   * Puts a survivor's planted feet where they stand (planted.ts), its body moved so its upper chest stands where it is
+   * hit however its hips trail. In first person it is drawn pushed back from where it stands, and its feet turn about there.
+   */
+  private plantFeet(planted: Planted, trail: number, rest: Float32Array, scales: Float32Array | null, solved: Solved, upright: boolean): void {
+    const moved = this.trailMoved;
+    moved[0] = moved[1] = 0;
+    if (trail !== 0) {
+      trailShift(solved, trail, moved);
+      this.pose.root[0]! += moved[0]!;
+      this.pose.root[2]! += moved[1]!;
+      for (let i = 0; i < solved.pos.length; i += 3) {
+        solved.pos[i]! += moved[0]!;
+        solved.pos[i + 2]! += moved[1]!;
+      }
+    }
+    const pivot = upright ? this.eyeRoom(solved, rest, this.eyeDrop) : 0;
+    if (planted.fit(survivorLegs()!, HUMAN, this.pose, solved, pivot, trail, moved[0]!, moved[1]!)) solve(HUMAN, this.pose, solved, rest, scales, this.joints);
+  }
+  private readonly trailMoved = new Float64Array(2);
 
   /** The sim changes a skater's move at once; the pose crosses to the new one over a few ticks from the pose last drawn. */
   private skateBlend(g: Stride, seat: VehicleSeatPose, tick: number): void {
@@ -2462,7 +2529,7 @@ export class Characters {
     }
     const n = this.count++;
     if (!only) this.assets.wantTextured(m, part.lod, part.far);
-    const key = this.keyOf(m * this.levels + part.lod, 0, part.stand, only ? 0 : hide, 0, only ? 0 : part.made);
+    const key = this.keyOf(m * this.levels + part.lod, 0, part.stand, only ? 0 : hide, part.sweep, only ? 0 : part.made);
     this.key[n] = key < 0 ? 0 : key;
     this.firstBone[n] = part.first;
     this.region0[n] = part.color;
@@ -2608,13 +2675,14 @@ export class Characters {
       const f = (stand >= 0 ? flags | DRAW_ONE_BONE : flags) | (this.heatView ? (this.meshHeat.get(mesh) ?? HEAT_WARM) << DRAW_HEAT_SHIFT : 0) | (printed[k] === 1 ? DRAW_PRINTED : 0);
       printed[k] = 0;
       this.glowNow = x < 0 ? 0 : this.extra[x + 4]!;
-      draw?.(mesh, lod, total, counts[k]!, f, x < 0 ? 0 : this.extra[x + 1]!, stand < 0 ? 0 : stand, x < 0 ? 0 : this.extra[x + 3]!, x < 0 ? 0 : this.extra[x + 5]!);
+      const sweep = this.glowNow < 0 ? this.sweep!.heights[-this.glowNow] : undefined;
+      draw?.(mesh, lod, total, counts[k]!, f, x < 0 ? 0 : this.extra[x + 1]!, stand < 0 ? 0 : stand, x < 0 ? 0 : this.extra[x + 3]!, x < 0 ? 0 : this.extra[x + 5]!, sweep);
       this.glowNow = 0;
       if (byMask) {
         for (let m = 0, at = total; m < MASKS; m++) {
           const n = byMask[k * MASKS + m]!;
           this.maskCursor[k * MASKS + m] = at;
-          if (n > 0 && m > 0) cast!(mesh, lod, at, n, f, m, stand < 0 ? 0 : stand);
+          if (n > 0 && m > 0) cast!(mesh, lod, at, n, f, m, stand < 0 ? 0 : stand, sweep);
           byMask[k * MASKS + m] = 0;
           at += n;
         }

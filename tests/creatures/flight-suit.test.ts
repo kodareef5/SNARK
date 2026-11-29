@@ -1,0 +1,193 @@
+// The suit as the pilot flies it (shared/flight/suit.ts, pilot.ts), on its own: the constants it mirrors from the game's
+// step, the reflex's press rhythm, and a pilot through a short course. No host: a flat world and the game's step.
+import { expect, test } from "bun:test";
+import { heapStats } from "bun:jsc";
+import { TICK_DT } from "../../shared/coords.ts";
+import { BodyKeys, BodyState } from "../../shared/flight/body.ts";
+import { Ref } from "../../shared/flight/craft.ts";
+import { Course, GATE_PASS } from "../../shared/flight/course.ts";
+import { Budget, Crowd, Pilot } from "../../shared/flight/pilot.ts";
+import { BURST_DASH, BURST_UP, SuitCraft, descent } from "../../shared/flight/suit.ts";
+import { suitEnvelope } from "../../shared/flight/suit-envelope.ts";
+import { BTN_JUMP, BTN_SPRINT, Body, JET_CAPACITY, JET_FULL_SUIT, JET_UP, stepBody } from "../../shared/sim/character.ts";
+import { flatWorld } from "../fixtures/world.ts";
+
+const w = flatWorld(4), p = w.reg.move[w.kind("core:civilian")]!;
+const env = suitEnvelope(p);
+const { tap: JET_TAP, recovery: JET_RECOVERY, costUp: COST_UP, costDash: COST_DASH } = env;
+
+/** A suited body hovering `y` metres up at (128, 128), full reserve. */
+function aloft(y = 20): Body {
+  const b = new Body();
+  b.x = b.z = 128;
+  b.y = y;
+  b.jetGear = JET_FULL_SUIT;
+  return b;
+}
+
+const step = (b: Body, buttons: number, mz = 0, mx = 0): void => stepBody(w, b, mx, mz, 0, 0, buttons, p, TICK_DT);
+
+test("a kind tuned otherwise is measured anew, and its descent follows", () => {
+  const light = suitEnvelope({ ...p, gravity: p.gravity / 2 });
+  expect(light).not.toBe(env);
+  expect(light.gravity).toBe(p.gravity / 2);
+  expect(light.hover).toBe(env.hover);
+  expect(descent(20, light)).not.toBe(descent(20, env));
+});
+
+test("a second jump press within the tap window bursts, and one a tick later does not", () => {
+  for (const gap of [JET_TAP, JET_TAP + 1]) {
+    const b = aloft();
+    for (let t = 0; t < 10; t++) step(b, BTN_JUMP | BTN_SPRINT);
+    step(b, BTN_SPRINT);
+    step(b, BTN_JUMP | BTN_SPRINT);
+    for (let t = 1; t < gap; t++) step(b, BTN_SPRINT);
+    const spent = b.jetSpent;
+    step(b, BTN_JUMP | BTN_SPRINT);
+    expect([gap, b.jetThrust === JET_UP]).toEqual([gap, gap === JET_TAP]);
+    if (gap === JET_TAP) expect(b.jetSpent - spent).toBe(COST_UP);
+  }
+});
+
+test("bursts come no closer than the recovery, and a dash costs what is mirrored", () => {
+  const b = aloft();
+  const fired: number[] = [];
+  for (let t = 0; t < 120; t++) {
+    step(b, t % 2 === 0 ? BTN_JUMP | BTN_SPRINT : BTN_JUMP, 127);
+    if (b.jetRecovery === JET_RECOVERY) fired.push(t);
+  }
+  expect(fired.length).toBeGreaterThan(1);
+  for (let i = 1; i < fired.length; i++) expect(fired[i]! - fired[i - 1]!).toBeGreaterThanOrEqual(JET_RECOVERY);
+  const d = aloft();
+  for (let t = 0; t < 30; t++) step(d, BTN_JUMP | BTN_SPRINT, 127);
+  const before = d.jetSpent;
+  step(d, BTN_JUMP, 127);
+  step(d, BTN_JUMP | BTN_SPRINT, 127);
+  step(d, BTN_JUMP, 127);
+  step(d, BTN_JUMP | BTN_SPRINT, 127);
+  expect(d.jetSpent - before).toBe(COST_DASH + 3);
+});
+
+/** Flies `s` by the reflex toward `make(t)` for `ticks`, and returns what it pressed. */
+function fly(craft: SuitCraft, s: BodyState, ticks: number, make: (t: number, ref: Ref) => void): { bursts: number; jumpPresses: number[] } {
+  const keys = new BodyKeys(), ref = new Ref(), fair = { turn: 0 };
+  let bursts = 0, last = s.buttons;
+  const jumpPresses: number[] = [];
+  for (let t = 0; t < ticks; t++) {
+    ref.clear();
+    make(t, ref);
+    craft.reflex(s, ref, fair, keys);
+    if ((keys.buttons & BTN_JUMP) !== 0 && (last & BTN_JUMP) === 0) jumpPresses.push(t);
+    last = keys.buttons;
+    craft.step(w, s, keys);
+    if (s.body.jetRecovery === JET_RECOVERY) bursts++;
+  }
+  return { bursts, jumpPresses };
+}
+
+test("the reflex holds a level cruise at the speed asked, within a few centimetres", () => {
+  const craft = new SuitCraft(p), s = new BodyState();
+  s.body.copy(aloft(10));
+  fly(craft, s, 60, (_t, ref) => {
+    ref.vz = 10;
+  });
+  expect(Math.hypot(s.body.vx, s.body.vz)).toBeCloseTo(10, 1);
+  expect(Math.abs(s.body.y - 10)).toBeLessThan(0.1);
+});
+
+test("a wandering reference never makes a burst nobody asked for", () => {
+  const craft = new SuitCraft(p), s = new BodyState();
+  s.body.copy(aloft(40));
+  // Up, down and sideways in turn, which swaps the jet's modes and so presses jump and sprint again and again.
+  const { bursts } = fly(craft, s, 600, (t, ref) => {
+    ref.vy = [3, -4, 0, 4, -2][Math.floor(t / 7) % 5]!;
+    ref.vx = [0, 8, -6, 3][Math.floor(t / 11) % 4]!;
+    ref.vz = [10, 4, -8][Math.floor(t / 13) % 3]!;
+  });
+  expect(bursts).toBe(0);
+});
+
+test("a burst asked for goes off once, and not at all on a reserve too low for it", () => {
+  for (const [spent, want] of [[0, 1], [JET_CAPACITY - COST_UP + 1, 0]] as const) {
+    const craft = new SuitCraft(p), s = new BodyState();
+    s.body.copy(aloft(20));
+    s.body.jetSpent = spent;
+    const got = fly(craft, s, 20, (_t, ref) => {
+      if (!s.fired) ref.burst = BURST_UP;
+    });
+    expect([spent, got.bursts]).toEqual([spent, want]);
+  }
+  const craft = new SuitCraft(p), s = new BodyState();
+  s.body.copy(aloft(20));
+  for (let t = 0; t < 20; t++) step(s.body, BTN_JUMP | BTN_SPRINT, 127);
+  s.buttons = BTN_JUMP | BTN_SPRINT;
+  fly(craft, s, 12, (_t, ref) => {
+    ref.vz = 10;
+    if (!s.fired) {
+      ref.burst = BURST_DASH;
+      ref.bx = 1;
+    }
+  });
+  expect(s.fired).toBe(true);
+  expect(Math.abs(s.body.vx)).toBeGreaterThan(9);
+});
+
+test("a descent's reserve grows with the height to come down from", () => {
+  expect(descent(0, env)).toBe(0);
+  expect(descent(10, env)).toBeLessThan(descent(30, env));
+  expect(descent(30, env)).toBeLessThan(JET_CAPACITY);
+});
+
+/** A course of three gates on flat ground, one a side, and a pilot made for it. */
+function course(): { pilot: Pilot<BodyState, BodyKeys>; craft: SuitCraft } {
+  const craft = new SuitCraft(p), c = new Course().fit(p.radius, p.height, craft.cruise, craft.climb, craft.accel);
+  c.add(GATE_PASS, 140, 4, 140, 0, 1, 2, 2, 0);
+  c.add(GATE_PASS, 132, 6, 156, 0, 1, 2, 2, 0);
+  c.add(GATE_PASS, 142, 4, 172, 0, 1, 2, 2, 0);
+  c.faceAlong(128, 128);
+  const pilot = new Pilot(craft, c, p.radius, p.height);
+  pilot.now.body.copy(aloft(3));
+  return { pilot, craft };
+}
+
+/** Flies a pilot to the end of its course or `ticks`; its keys each tick, as numbers. */
+function run(pilot: Pilot<BodyState, BodyKeys>, craft: SuitCraft, ticks: number): number[] {
+  const crowd = new Crowd(), budget = new Budget(), out: number[] = [];
+  for (let t = 0; t < ticks && !pilot.done; t++) {
+    budget.left = budget.full = 300;
+    const b = pilot.now.body, vy0 = b.vy, g0 = b.grounded;
+    const k = pilot.tick(w, t, crowd, budget);
+    out.push(k.moveX, k.moveZ, k.yaw, k.buttons);
+    stepBody(w, b, k.moveX, k.moveZ, k.yaw, k.pitch, k.buttons, p, TICK_DT);
+    pilot.struck(craft.after(pilot.now, k.buttons, vy0, g0));
+  }
+  return out;
+}
+
+test("the pilot flies three gates in order with nothing struck", () => {
+  const { pilot, craft } = course();
+  run(pilot, craft, 300);
+  expect([pilot.done, pilot.counts.gates, pilot.counts.hits]).toEqual([true, 3, 0]);
+});
+
+test("two pilots from the same state press the same keys", () => {
+  const a = course(), b = course();
+  expect(run(a.pilot, a.craft, 200)).toEqual(run(b.pilot, b.craft, 200));
+});
+
+test("a look allocates nothing", () => {
+  const { pilot, craft } = course();
+  run(pilot, craft, 60);
+  const looks = pilot.counts.decisions;
+  Bun.gc(true);
+  const before = heapStats().heapSize;
+  for (let rep = 0; rep < 8; rep++) {
+    pilot.now.body.copy(aloft(3));
+    pilot.course.version++;
+    run(pilot, craft, 120);
+  }
+  const grew = heapStats().heapSize - before;
+  expect(pilot.counts.decisions - looks).toBeGreaterThan(40);
+  // A few kilobytes of the engine's own; a look that allocated would leave tens of kilobytes a look.
+  expect(grew).toBeLessThan(64 * 1024);
+});

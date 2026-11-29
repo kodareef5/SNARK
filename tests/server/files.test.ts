@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { brotliCompressSync, brotliDecompressSync } from "node:zlib";
-import { serveFile } from "../../server/files.ts";
+import { fixedFiles, serveFile } from "../../server/files.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "snark-files-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -43,7 +43,7 @@ test("a file named after its hash is kept for good, and any other is checked aga
   expect([hashed.status, hashed.headers.get("cache-control"), hashed.headers.get("etag"), hashed.headers.get("accept-ranges")]).toEqual([200, "public, max-age=31536000, immutable", null, "bytes"]);
   const first = await get("/manifest.json");
   const tag = first.headers.get("etag")!;
-  expect([first.status, first.headers.get("cache-control"), tag.length > 4]).toEqual([200, "no-cache", true]);
+  expect([first.status, first.headers.get("cache-control"), tag.length > 4]).toEqual([200, "private, no-cache", true]);
   const again = await get("/manifest.json", { "if-none-match": tag });
   expect([again.status, (await body(again)).length]).toEqual([304, 0]);
   expect((await get("/manifest.json", { "if-none-match": '"other"' })).status).toBe(200);
@@ -90,4 +90,12 @@ test("HUD images and the locally hosted font use typed immutable responses and c
   const response=await get(`/${name}`,{"accept-encoding":"br"});
   expect(response.headers.get("content-encoding")).toBe("br");
   expect(brotliDecompressSync(await body(response))).toEqual(Buffer.from(bytes));
+});
+
+test("a missing file's answer is not kept, and the list of fixed-name scripts leaves out hashed files and chunks", async () => {
+  const missing = await get("/chunk-0a1b2c3d.js");
+  expect([missing.status, missing.headers.get("cache-control")]).toEqual([404, "no-store"]);
+  for (const name of ["entry.js", "main.js", "person-stage.js", "page.css", "chunk-0a1b2c3d.js", "core.page.0123456789abcdef.js", "build.json"]) writeFileSync(join(dir, name), "x");
+  expect(fixedFiles(dir)).toEqual(["entry.js", "main.js", "page.css", "person-stage.js"]);
+  expect(fixedFiles(join(dir, "none"))).toEqual([]);
 });

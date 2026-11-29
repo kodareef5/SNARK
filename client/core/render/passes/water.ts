@@ -7,12 +7,13 @@ import type { Assets } from "../../assets/assets.ts";
 import type { Draws } from "../draws.ts";
 import { FAR_MESH } from "../far.ts";
 import { LAKE_BUFFER, Lakes } from "../lakes.ts";
-import { DRAW_BLEND, DRAW_WATER, MAX_DRAWS, MAX_WATER_TILES, PASS_FAR, PASS_NEAR, TRANSIENT_BUFFER, type FramePacket } from "../packet.ts";
+import { DRAW_BLEND, DRAW_WATER, MAX_WATER_TILES, PASS_FAR, PASS_NEAR, TRANSIENT_BUFFER, type FramePacket } from "../packet.ts";
 import type { Frame, Pass } from "../pass.ts";
 import type { Probe } from "../../probe.ts";
 import type { RenderWorld } from "../scene.ts";
 import { WATER_TILE } from "../shading.ts";
 import type { TerrainLod } from "../terrain.ts";
+import { WaterRings } from "../water-rings.ts";
 import { WaterTrails } from "../water-trails.ts";
 import { WATER_ASKED, WATER_MATERIAL, seaFrame } from "../water.ts";
 
@@ -27,6 +28,7 @@ export class Water implements Pass {
   /** Water on its own surfaces apart from the sea, and the sea round those whose beds go under it (lakes.ts), given the far mesh. */
   private readonly lakes: Lakes | null;
   private readonly trails: WaterTrails;
+  private readonly rings = new WaterRings();
   private readonly packet: FramePacket;
   private readonly put: Draws;
   private readonly terrain: TerrainLod;
@@ -51,6 +53,13 @@ export class Water implements Pass {
   /** After a lost graphics context. */
   reset(): void {
     this.lakes?.reset();
+  }
+
+  /** Each frame, whether or not water draws: the wakes are followed and the hits read, so looking away loses none. */
+  update(f: Frame): void {
+    const now = f.now / 1000;
+    this.trails.step(f.world.hf, f.cam, f.own, f.remote, now, f.tier.waterMarks);
+    this.rings.take(f.waterHits, f.now, f.tier.waterHits);
   }
 
   /** Times the parts of `draw` under the debug bar's row `parent` while `probe` is set. */
@@ -78,7 +87,8 @@ export class Water implements Pass {
     }
     if (!waves) return;
     seaFrame(p.frame, hf, this.terrain.size, p.groundWindow, cam.x, cam.z, f.now / 1000, cam.y);
-    this.trails.frame(p.frame, hf, cam, f.own, f.remote, f.now / 1000, f.tier.waterMarks);
+    this.trails.write(p.frame, cam, f.own, f.remote, f.now / 1000, f.tier.waterMarks);
+    this.rings.write(p.frame, cam, f.now, f.tier.waterHits);
     if (this.material >= 0) f.assets.residency.material(this.material, WATER_ASKED.pixels, WATER_ASKED.distance);
   }
 
@@ -145,7 +155,7 @@ export class Water implements Pass {
     const p = this.packet;
     const d = p.drawCount;
     const copies = passes === (NEAR | FAR) ? 2 : 1;
-    if (d + this.put.doubled + copies > MAX_DRAWS) {
+    if (d + this.put.doubled + copies > this.put.limit) {
       p.dropped++;
       return;
     }

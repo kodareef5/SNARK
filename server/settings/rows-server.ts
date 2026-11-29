@@ -7,6 +7,7 @@ import { FAR_RADIUS } from "../../shared/world/tactical.ts";
 import { ASPHALT, GRAVEL, MUD, OFFROAD, PAVING, SAND } from "../../shared/world/vehicle-surface.ts";
 import { Sheet, live, none, plan, type Row } from "./row.ts";
 import { JET_ARMS, JET_SPECIES, JET_VEHICLE } from "../../content/vehicles/jet.ts";
+import { ELEMENT_HOURS } from "../../content/items/tek-power.ts";
 
 export const SERVER_ROWS: Row[] = [];
 
@@ -39,7 +40,7 @@ s.under("Damage")
   .f("TamedDinoDamageMultiplier", 1, "Damage tamed creatures deal. Higher is more.", live({ live: true }))
   .f("TamedDinoResistanceMultiplier", 1, "Damage tamed creatures take. Higher takes more.", live({ live: true }))
   .f("StructureResistanceMultiplier", 1, "Damage things built take. Higher takes more.", live({ live: true }))
-  .f("StructureDamageMultiplier", 1, "Damage dealt by things built, such as spike walls. Higher is more.", plan("defences"))
+  .f("StructureDamageMultiplier", 1, "Damage dealt by things built, such as turrets. Higher is more.", live({ live: true }))
   .b("ShowFloatingDamageText", false, "The damage of a hit is shown as a number where it landed.", live({ live: true, client: true }))
   .b("AllowHitMarkers", true, "A mark is shown at the crosshair when a hit lands.", live({ live: true, client: true }))
   .b("AllowMultipleAttachedC4", false, "More than one charge may be stuck to a creature.", plan("defences"))
@@ -331,6 +332,13 @@ new Sheet(SERVER_ROWS, "snark", "Decide")
   .i("DecideSample", 256, "One answer in this many is written to the decision log, with what became of the mover; 0 writes none.", live({ live: true, min: 0, max: 1000000, note: "Ours." }))
   .i("DecideLogMegabytes", 64, "Megabytes of decision log a world may write in a day.", live({ live: true, min: 0, max: 4096, note: "Ours." }));
 
+new Sheet(SERVER_ROWS, "snark", "Flight")
+  .i("FlightReactionTicks", 6, "Ticks before a body the server flies sees another move or come into view: its reaction time, at 30 ticks a second. 6 is 0.2 s.", live({ live: true, min: 0, max: 15, note: "Ours (planning/workstreams/flight.md). Fairness for flyers in a fight." }))
+  .f("FlightTurnRate", 720, "Degrees a second a flyer's view may turn at most, as a player's hand would; 0 is no limit.", live({ live: true, min: 0, max: 100000, note: "Ours. It strafes freely, so this limits where it looks and aims, not where it goes." }))
+  .i("FlightStepsPerTick", 300, "Look-ahead steps all flyers together may take in a tick. A look that would pass it waits a tick and the flyer keeps what it is doing. At least two of a look's 24-tick manoeuvres.", live({ live: true, min: 48, max: 100000, note: "Ours. A step is a few microseconds; the bench in tools/flight/bench.ts sets the default." }))
+  .i("FlightSkateStepsPerTick", 600, "Look-ahead steps all skateboards the server rides may take in a tick, on their own budget. A board looks at its 17 manoeuvres 34 ticks ahead, 578 steps; under that a look is spread over ticks and it tricks less.", live({ live: true, min: 68, max: 100000, note: "Ours. Boards are not in fights, so their cap is apart from the flyers'." }))
+  .i("FlightHeliStepsPerTick", 120, "Look-ahead steps all helicopters the server flies may take in a tick, on their own budget. The look steps a model of the rotor measured from its physics, about a microsecond and a half a step, so a look of its 11 manoeuvres 45 ticks ahead takes some 0.5 ms whole; at 120 it is spread over about four ticks.", live({ live: true, min: 45, max: 100000, note: "Ours (planning/workstreams/flight.md). At 120 the lab's helicopter scenes (6 families of 12) arrive best; at 250 and 400 the pilot switches more and loses 4 to 5. One helicopter costs about 0.08 ms a tick on average and 0.4 ms at the 99th (a busy machine)." }));
+
 new Sheet(SERVER_ROWS, "snark", "Loot")
   .b("WorldLootEnabled", true, "Loot lies in the world besides supply drops: in creatures' bodies, by the drop book's sources. Off, nothing of it is rolled.", live({ live: true, public: true, note: "Ours (planning/workstreams/loot.md)." }))
   .b("BodyLootEnabled", true, "A wild creature's body holds loot, more for a bigger creature of a higher level. Off, a body holds only what the creature carried.", live({ live: true, public: true, note: "Ours." }))
@@ -423,6 +431,14 @@ new Sheet(SERVER_ROWS, "snark", "City")
   .f("CityBreaksPerMinute", 600, "The most pieces of the map one survivor may break in a minute: each change of form, fall or emptied slot counts one, a mount's against its rider. Past it, that survivor's hits on the map do nothing until it refills, evenly through the minute.", live({ live: true, min: 1, max: 100000, note: "Ours." }))
   .f("RubbleYieldMultiplier", 1, "What a heap gives when mined. Higher is more. HarvestAmountMultiplier does not apply to a heap.", live({ live: true, public: true, note: "Ours." }))
   .f("WreckYieldMultiplier", 1, "What a street's wreck gives when salvaged. Higher is more. HarvestAmountMultiplier does not apply to a wreck.", live({ live: true, public: true, note: "Ours." }));
+
+new Sheet(SERVER_ROWS, "snark", "Tek")
+  .f("TekGeneratorRange", 60, "Metres a lit Tek Generator powers its tribe's devices within, measured along the ground from its middle.", live({ live: true, public: true, min: 1, max: 1000, note: "Ours, after ARK's generator. A device is told at once when a change brings it in or out of reach." }))
+  .f("TekGeneratorElementHours", ELEMENT_HOURS, "Hours one Element burns in a Tek Generator. FuelConsumptionIntervalMultiplier multiplies it.", live({ live: true, public: true, min: 0.01, max: 720, note: "Ours, after ARK's 18 hours. The Element burning when it changes keeps the time it had left; the next takes the new time." }))
+  .b("OrbShield", true, "Each orb on the map holds a field the world owns, a few metres outside its ball, with no pool to break.", live({ live: true, public: true, note: "Ours. Its mode is OrbShieldMode." }))
+  .t("OrbShieldMode", "shots", "What an orb's field does. shots stops shots and blasts from outside and lets bodies through; sealed also bars bodies but those holding Fields.Orb.Enter; safe harms nothing inside and stops shots from outside; off is no field.", live({ live: true, public: true }))
+  .f("OrbShieldGap", 6, "Metres from an orb's ball out to its field.", live({ live: true, public: true, min: 0, max: 100 }))
+  .t("OrbShieldVisible", "rim", "How an orb's field is drawn: rim is a faint rim and ripples where it is struck; shell a full shell; hidden nothing.", live({ live: true, public: true }));
 
 const c = new Sheet(SERVER_ROWS, "cli", "Command line");
 c.flag("UseDynamicConfig", "The live file is read, and read again while the server runs.", live({ live: true }))

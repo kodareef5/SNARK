@@ -7,7 +7,7 @@ import { AIR_CARRIER_LOAD } from "../../../../content/vehicles/air-freight-art.t
 import { vehicleRotation } from "../../../../shared/sim/vehicle-frame.ts";
 import type { Details } from "../../details/details.ts";
 import type { Assets } from "../../assets/assets.ts";
-import { BONE_FLOATS, DRAW_EMISSIVE, DRAW_PLAIN, DRAW_SKINNED, MAX_BONES, MAX_DRAWS, TRANSIENT_BUFFER } from "../packet.ts";
+import { BONE_FLOATS, DRAW_EMISSIVE, DRAW_PLAIN, DRAW_SKINNED, MAX_BONES, TRANSIENT_BUFFER } from "../packet.ts";
 import type { Frame, Pass } from "../pass.ts";
 import type { RotorBlur } from "../rotor-blur.ts";
 
@@ -318,7 +318,7 @@ export class AirSupport implements Pass {
     if (
       p.boneCount >= Math.min(f.tier.bones, MAX_BONES) ||
       p.transientCount >= p.transientIds.length ||
-      p.drawCount + f.put.doubled >= Math.min(f.tier.budget.draws, MAX_DRAWS)
+      p.drawCount + f.put.doubled >= Math.min(f.tier.budget.draws, f.put.limit)
     )
       return;
     const level = f.assets.choose(f.assets.table.error[mesh]!, far, -1);

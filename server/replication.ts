@@ -87,6 +87,8 @@ export class Replication {
    * are added to its view after those round it, which come first under its cap (D1079).
    */
   cone: ((c: Client) => { readonly chunks: Int32Array; readonly count: number; readonly players?: readonly number[] } | null) | null = null;
+  /** Chunks a session is sent ahead of its body, as a teleport's far end: from what the square and the cone leave, kept as the cone's are. */
+  ahead: ((c: Client) => { readonly chunks: Int32Array; readonly count: number } | null) | null = null;
   private readonly contactSnapshot = new ContactSnapshot();
   /** The entities around each chunk that is some client's centre this tick, gathered once and shared by every client centred there. */
   private readonly around: SentView[] = [];
@@ -714,6 +716,13 @@ export class Replication {
     const cone = this.cone ? this.cone(c) : null;
     for (let k = 0; cone && k < cone.count; k++) {
       const chunk = cone.chunks[k]!;
+      c.coneKept.set(chunk, T + CONE_KEEP);
+      const t = world.structs.chunks[chunk];
+      if (budget > 0 && this.room > 0 && t && t.version > c.known[chunk]!) budget = this.sendChunk(c, chunk, t, budget);
+    }
+    const ahead = this.ahead ? this.ahead(c) : null;
+    for (let k = 0; ahead && k < ahead.count; k++) {
+      const chunk = ahead.chunks[k]!;
       c.coneKept.set(chunk, T + CONE_KEEP);
       const t = world.structs.chunks[chunk];
       if (budget > 0 && this.room > 0 && t && t.version > c.known[chunk]!) budget = this.sendChunk(c, chunk, t, budget);

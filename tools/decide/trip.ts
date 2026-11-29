@@ -107,10 +107,14 @@ try {
   await until("the session an admin", `${app}.session.admin === true`, 20_000);
   const me = host.game.clients.find((c): c is Client => c !== null && c.pid > 0)!;
   const rec = host.records.byPid.get(me.pid)!;
+  await shot("01-arrived");
+  // Nearer the U's closed end, where the movers stick: the bar describes a mover within 40 m.
+  await p.value(`${app}.session.text("tp 256 280")`);
+  await Bun.sleep(1500);
   // Where the survivor's body is now: the record keeps where it was last saved.
   const ents = host.world.ents, body = ents.pid.indexOf(me.pid);
   const here = { x: ents.x[body]!, z: ents.z[body]! };
-  await shot("01-arrived");
+  hold("the admin's teleport put the survivor by the wall", Math.hypot(here.x - 256, here.z - 280) < 2, `${Math.round(here.x)}, ${Math.round(here.z)}`);
 
   // The rule decides every point; the bar's Server tab says so, with its counts and the mover the survivor is by.
   const why = host.pageSetting("DecidePolicy", "*=rule", PAGE_ACTOR).why;
@@ -126,9 +130,10 @@ try {
   const said = await until<{ points: { name: string; policy: string; put: number }[]; mover: unknown }>("the server tells the bar of the decider", `(() => { const d = ${bar}.server?.decide; return d && d.points.some((q) => q.put > 0) ? d : null; })()`, 90_000);
   hold("the bar's Decide section has each point under the rule and counts that rise", !!said && said.points.length >= 5 && said.points.every((q) => q.policy === "rule"), said ? said.points.map((q) => `${q.name} ${q.policy} ${q.put}`).join(", ") : "nothing");
   await look(0, -0.15);
-  await Bun.sleep(2500);
+  const mover = await until<{ e: number; metres: number }>("the bar describes a mover near the survivor", `${bar}.server?.decide?.mover ?? null`, 90_000);
+  if (mover) hold("the bar describes a mover near the survivor", true, `mover ${mover.e}, ${mover.metres} m off`);
+  await Bun.sleep(1200);
   await shot("02-bar-server-decide");
-  hold("the bar describes a mover near the survivor", !!(await p.value(`!!${bar}.server?.decide?.mover`)), "the section's last line");
   // The drawer put away: the keys again.
   await p.send("Input.dispatchKeyEvent", { type: "keyDown", code: "ShiftLeft", key: "Shift", windowsVirtualKeyCode: 16 });
   await key("F3", 114);

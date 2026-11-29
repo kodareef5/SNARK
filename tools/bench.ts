@@ -65,6 +65,7 @@ import { benchVehicleTrees } from "./bench/vehicle-tree.ts";
 import { perCascade } from "./bench/shadow.ts";
 import { benchHunt } from "./bench/hunt.ts";
 import { benchFlock } from "./bench/flock.ts";
+import { benchDecide } from "./bench/decide.ts";
 import { benchBrawlPhysics } from "./bench/brawl-physics.ts";
 import { benchPhysicsRows } from "./bench/physics-rows.ts";
 import { ART } from "./art/source.ts";
@@ -93,6 +94,8 @@ import { benchUi } from "./bench/ui.ts";
 import { Bot } from "./bench/bot.ts";
 import { ASSAULT_RIFLE, FIREFIGHT_GUNS, SHOT_ROUNDS, benchFirefight, benchShots } from "./bench/firefight.ts";
 import { CreatureLoad } from "./bench/load.ts";
+import { turretBase } from "./bench/turrets.ts";
+import { turretsModule } from "../modules/turrets.ts";
 
 const PLAYERS = 100;
 const STRUCTURES = 500000;
@@ -184,7 +187,9 @@ record("structures placed", world.structs.count, "");
 const dbPath = join(dir, "world.db");
 // More seats than ARK's 70, because the sizing target is 100 players.
 // The survivor log has its thread, as on a running server, so the ticks below hold only what it costs the tick thread.
-const host: Host = createHost(reg, { dbPath, world, config: benchRules, commitEvery: 6, game: { maxClients: 128 }, survivorLog: { mode: "worker" } });
+// The fight is at a base of 100 turrets, which fire on it; BENCH_TURRETS=0 leaves them out for a before and after.
+const withTurrets = fightTarget && process.env.BENCH_TURRETS !== "0";
+const host: Host = createHost(reg, { dbPath, world, config: benchRules, commitEvery: 6, game: { maxClients: 128 }, survivorLog: { mode: "worker" }, ...(withTurrets ? { modules: [turretsModule().def] } : {}) });
 const persistence = host.persistence!;
 t0 = performance.now();
 persistence.commit();
@@ -270,7 +275,9 @@ if (fightTarget) {
   try {
     if (host.game.playerCount !== PLAYERS) throw new Error(`Only ${host.game.playerCount} of ${PLAYERS} players joined`);
     world.anim = new HumanAnim(parsePack(buildCorePack()).clips);
+    if (withTurrets) record("turrets at the fight's base", turretBase(host, centers[0]!, 100), "");
     benchFirefight(section, record, host, centers[0]!, run, [ASSAULT_RIFLE]);
+    if (withTurrets) record("turret shots during the fight", host.mounts.shots, "");
   } finally {
     host.shutdown();
     rmSync(dir, { recursive: true, force: true });
@@ -1354,6 +1361,7 @@ benchFrameBudget(section, record);
 benchGovernor(section, record);
 benchHunt(section, record);
 benchFlock(section, record);
+benchDecide(section, record);
 benchBrawlPhysics(section, record);
 benchPhysicsRows(section, record);
 benchFlyers(section, record);

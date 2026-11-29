@@ -11,6 +11,8 @@ import { coreRegistry } from "../fixtures/world.ts";
 export interface Spot {
   x: number;
   z: number;
+  /** Feet at this height, where it matters (a creature stood on something built); else on the ground. */
+  y?: number;
 }
 
 export interface Place {
