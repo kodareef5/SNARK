@@ -1241,7 +1241,9 @@ export class Shots {
    */
   private drawFlash(ch: Characters, p: FramePacket, cam: Camera, f: Flash, again = false): boolean {
     const m = this.muzzle, a = this.boreAxis;
-    if (again && this.placeOnGun(f.source, HELD_MUZZLE, m, a)) {
+    if (again) {
+      // One whose gun is not drawn stays where it is.
+      if (!this.placeOnGun(f.source, HELD_MUZZLE, m, a)) return true;
       f.x = m[0];
       f.y = m[1];
       f.z = m[2];
