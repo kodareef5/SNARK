@@ -2850,6 +2850,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     projectiles,
     vehicleWeapons,
     mounts,
+    // A vehicle's gun and a mount fire after the tick's rounds were told: theirs are told now, not a tick late.
+    { step: () => projectiles.flush() },
     // After this tick's shots and missiles, so the kinds hear of what they did in the same tick.
     mapEvents,
     physics(loose, LANE_ROW.loose),
@@ -2871,6 +2873,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     mark(PART.spawner),
     // Cast's director and stage; its bodies' walking is in creatures.
     castHost,
+    // Cast's people fire here, and their rounds are told this tick too.
+    { step: () => projectiles.flush() },
     mark(PART.cast),
     build,
     plans,

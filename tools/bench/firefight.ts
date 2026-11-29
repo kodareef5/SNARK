@@ -2,14 +2,16 @@
 // 500 shots a second, each aimed at another of them. The server's tick with nobody firing and with each gun, turn about so
 // that a busy machine weighs on each alike; what a shot costs by part; the rounds in the air; and what the shots and their
 // hits add to a listener's line. Those hit are harmed, a fiftieth as much, and mended each tick. Then a client's work on
-// 256 rounds in the air among 2,048 bodies.
-// `bun tools/bench/firefight.ts` runs these alone, on a small world of its own.
+// 256 rounds in the air among 2,048 bodies, and on 500 rifle rounds a second that strike as they are fired.
+// `bun tools/bench/firefight.ts` runs these alone, on a small world of its own; with `--shots`, the client's rows alone,
+// and with `--only <label>` one of them; `--strikes` draws where struck rounds land.
 
 import { heapStats } from "bun:jsc";
 import { Camera } from "../../client/core/render/camera.ts";
 import { Scene } from "../../client/core/render/scene.ts";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import { Shots } from "../../client/core/shots.ts";
+import { ShotStrikes } from "../../client/core/shot-strikes-late.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import type { Client } from "../../server/game.ts";
 import { contentFor, createHost, type Host } from "../../server/host.ts";
@@ -22,7 +24,7 @@ import { hashBytes } from "../../shared/hash.ts";
 import { LoopbackNet, type LoopbackEnd } from "../../shared/net/loopback.ts";
 import { EVENT_BLAST, EVENT_BOLTS, EVENT_ROCKET, EVENT_SHOT, S_EVENT } from "../../shared/net/protocol.ts";
 import { ROCKET_IDS } from "../../shared/net/rockets.ts";
-import { F_ALIVE } from "../../shared/sim/entities.ts";
+import { F_ALIVE, GEAR_COUNT, GEAR_HELD } from "../../shared/sim/entities.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { parsePack, type Pack } from "../../shared/pack/pack.ts";
 import { Rng } from "../../shared/rng.ts";
@@ -50,7 +52,7 @@ export interface FirefightGun {
 }
 
 /** The assault rifle is what the plasma rifle is held against. The sniper's round flies its ten seconds, and stands nowhere. */
-export const ASSAULT_RIFLE: FirefightGun = { label: "assault rifle", weapon: "rifle_assault", ammo: "round_advanced_rifle" };
+export const ASSAULT_RIFLE: FirefightGun = { label: "assault rifle", weapon: "rifle_assault", ammo: "round_advanced_rifle", added: 3.7 };
 export const FIREFIGHT_GUNS: readonly FirefightGun[] = [
   ASSAULT_RIFLE,
   { label: "sniper's round", weapon: "rifle_sniper", ammo: "round_advanced_sniper" },
@@ -68,12 +70,16 @@ export interface ShotRound {
   readonly flying?: number;
   readonly rockets?: number;
   readonly blasts?: number;
+  /** Rounds a second that strike in the tick they are fired, each from the eye of a body that holds `held`; none are kept in the air. */
+  readonly struck?: number;
+  readonly held?: string;
 }
 export const SHOT_ROUNDS: readonly ShotRound[] = [
   { label: "arrows", ammo: "arrow_stone" },
   { label: "plasma bolts", ammo: "plasma_cell", budget: 0.3 },
   { label: "rockets", ammo: "rocket", flying: 12, rockets: 12, blasts: 8, budget: 1, mean: 0.3 },
   { label: "plasma and rockets", ammo: "plasma_cell", rockets: 12, blasts: 8 },
+  { label: "rifle rounds", ammo: "round_advanced_rifle", struck: 500, held: "rifle_assault", budget: 0.3 },
 ];
 
 const FIGHTERS = 50;
@@ -296,8 +302,8 @@ const FRAMES = 300;
  * A client's work on shots: `FLYING` rounds of each ammunition kept in the air among `BODIES` survivors, 60 frames a
  * second. The step that flies them and the draw that queues them are timed apart from the frame that holds them.
  */
-export function benchShots(section: Section, record: Row, scene: Scene, cam: Camera, world: CollisionWorld, reg: Registry, pack: Pack, rounds: readonly ShotRound[]): void {
-  section(`Client shots (headless): ${FLYING} rounds in the air among ${BODIES} survivors in view, or as many as a row says`);
+export function benchShots(section: Section, record: Row, scene: Scene, cam: Camera, world: CollisionWorld, reg: Registry, pack: Pack, rounds: readonly ShotRound[], strikes = false): void {
+  section(`Client shots (headless): ${FLYING} rounds in the air among ${BODIES} survivors in view, or as many as a row says${strikes ? ", their strikes drawn" : ""}`);
   const survivor = reg.index.get("core:survivor")!;
   const crowd = new RemoteSample();
   const put = new Rng(606);
@@ -322,21 +328,29 @@ export function benchShots(section: Section, record: Row, scene: Scene, cam: Cam
     const rockets = round.rockets ?? 0;
     const rocketAmmo = reg.index.get("core:rocket");
     if (rockets && rocketAmmo === undefined) continue;
-    const target = round.flying ?? FLYING;
+    const struck = round.struck ?? 0;
+    const target = struck ? 0 : round.flying ?? FLYING;
+    // The bodies hold the gun for this row alone, so each round's gun is found among those drawn.
+    const held = round.held ? reg.index.get(`core:${round.held}`) ?? 0 : 0;
+    for (let i = 0; i < BODIES; i++) crowd.gear[i * GEAR_COUNT + GEAR_HELD] = held;
     const stepped: number[] = [];
     const drawn: number[] = [];
     const whole: number[] = [];
     const retained: number[] = [];
     let cpu = 0;
     let most = 0;
+    let strikesDrawn = 0;
     for (let pass = 0; pass < 3; pass++) {
       const shots = new Shots(reg, pack);
       scene.shots = shots;
+      // With `strikes`, where they land is drawn among the scene's details, as the late file does once it has come.
+      const landed = strikes ? new ShotStrikes(reg, { details: scene.details, cam, tier: scene.assets.tier, world }) : null;
+      if (landed) shots.onStrike = landed.tell;
       const events: unknown[] = [];
       const session = { fired: [], inventory: null, held: -1, events, ownHandle: 1, driving: -1, own: { x: cam.x, y: world.hf.heightAt(cam.x, cam.z), z: cam.z, kind: survivor, stance: 0, seat: 0 } } as unknown as ClientSession;
       const aim = new Rng(707);
-      const ms = { draw: 0 };
-      const undo = timed(shots, "draw", ms);
+      const ms = { draw: 0, poseOnGuns: 0 };
+      const undo = timed(shots, "draw", ms), undoPose = timed(shots, "poseOnGuns", ms);
       let objects = 0;
       let id = 0;
       const blasts = round.blasts ?? 0;
@@ -364,6 +378,12 @@ export function benchShots(section: Section, record: Row, scene: Scene, cam: Cam
           if (numbered) id = (id % (ROCKET_IDS - 1)) + 1;
           events.push({ kind: numbered ? EVENT_ROCKET : EVENT_SHOT, x, y: world.hf.heightAt(x, z) + 1.5, z, item, flies: true, vx: Math.sin(yaw) * speed, vy: speed * 0.02, vz: Math.cos(yaw) * speed, back: 2, rays: 1, seed: 0, silenced: false, id: numbered ? id : 0, own: false, surface: 0, made: 0, far: 0 });
         }
+        for (let n = Math.floor((f * struck) / 60); n < Math.floor(((f + 1) * struck) / 60); n++) {
+          // From a body's eye: three in four onto the ground 20 to 120 m off, the rest a miss that ran out its 600 m range.
+          const i = aim.int(BODIES), yaw = aim.float() * Math.PI * 2, miss = n % 4 === 0, far = miss ? 600 : aim.range(20, 120);
+          const ex = crowd.x[i]! + Math.sin(yaw) * far, ez = crowd.z[i]! + Math.cos(yaw) * far;
+          events.push({ kind: EVENT_SHOT, x: crowd.x[i]!, y: crowd.y[i]! + 1.62, z: crowd.z[i]!, item: ammo, flies: false, vx: ex, vy: miss ? crowd.y[i]! + 60 : world.hf.heightAt(ex, ez), vz: ez, back: 0, rays: 1, seed: 0, silenced: false, shooter: crowd.id[i]!, id: 0, own: false, surface: 0, made: 0, far: 0 });
+        }
         if (Math.floor(f * blasts / 60) > Math.floor((f - 1) * blasts / 60)) {
           const o = shots.flying.find((shot) => shot.rocket);
           if (o) events.push({ kind: EVENT_BLAST, x: o.x, y: o.y, z: o.z, item: o.ammo, flies: false, vx: 0, vy: 1, vz: 0, back: 0, rays: 1, seed: 0, silenced: false, id: o.id, own: false, surface: 1, made: 0, far: reg.ammoBlast[o.ammo]! });
@@ -372,20 +392,23 @@ export function benchShots(section: Section, record: Row, scene: Scene, cam: Cam
         const t = performance.now();
         shots.absorb(session, world, now);
         shots.step(world, crowd, tick, now);
+        landed?.flush();
         const flown = performance.now() - t;
         const used = worked() - c;
         most = Math.max(most, shots.flying.length);
-        ms.draw = 0;
+        ms.draw = ms.poseOnGuns = 0;
         scene.build(cam, crowd);
         if (f < FRAMES) continue;
         stepped.push(flown);
-        drawn.push(ms.draw);
-        whole.push(flown + ms.draw);
+        drawn.push(ms.draw + ms.poseOnGuns);
+        whole.push(flown + ms.draw + ms.poseOnGuns);
         cpu += used;
       }
       Bun.gc(true);
       retained.push(Math.max(0, heapStats().objectCount - objects));
+      strikesDrawn += landed?.drawn ?? 0;
       undo();
+      undoPose();
       for (const shot of shots.flying) if (shot.lit) scene.blasts.end(shot.key, scene.now);
     }
     record(`${round.label}: rounds in the air at most`, most, "");
@@ -395,6 +418,7 @@ export function benchShots(section: Section, record: Row, scene: Scene, cam: Cam
     record(`${round.label}: a frame's shots in all, mean`, mean(whole), "ms", round.mean ?? null);
     record(`${round.label}: a frame's shots in all, 99th percentile`, high(whole), "ms", round.budget ?? null);
     record(`${round.label}: objects retained over ${FRAMES} frames, median`, median(retained), "");
+    if (strikes) record(`${round.label}: strikes drawn a second`, strikesDrawn / (3 * FRAMES * 2 / 60), "");
   }
   scene.shots = kept;
 }
@@ -447,13 +471,15 @@ if (import.meta.main) {
   run(300, null);
   // Zone hits need bodies posed with the clips a real server has. The bots said hello with none.
   world.anim = new HumanAnim(pack.clips);
-  benchFirefight(section, record, host, centre, run, FIREFIGHT_GUNS);
+  // `--shots` times the client's shots alone.
+  if (!process.argv.includes("--shots")) benchFirefight(section, record, host, centre, run, FIREFIGHT_GUNS);
   const scene = new Scene({ dims, hf, structs: world.structs }, reg, pack);
   const cam = new Camera();
   cam.x = centre[0] + 46;
   cam.z = centre[1];
   cam.y = hf.heightAt(cam.x, cam.z) + 1.7;
-  benchShots(section, record, scene, cam, world, reg, pack, SHOT_ROUNDS);
+  const only = process.argv.indexOf("--only");
+  benchShots(section, record, scene, cam, world, reg, pack, only < 0 ? SHOT_ROUNDS : SHOT_ROUNDS.filter((r) => r.label === process.argv[only + 1]), process.argv.includes("--strikes"));
   host.shutdown();
   process.exit(rows.some((r) => r.budget !== null && r.value > r.budget) ? 1 : 0);
 }

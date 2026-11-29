@@ -1,6 +1,6 @@
 // Turrets on the wire (shared/net/mounts.ts): a row is small, a session reads every row a message holds and none of one
 // cut short, and each client finds the shots from the rows alone, so one who comes while a turret fires draws the same
-// shot ticks from then on as one who was there all along.
+// shot ticks from then on as one who was there all along, each from the muzzle of the head it draws.
 
 import { expect, test } from "bun:test";
 import { mountsTold } from "../../client/core/mounts-load.ts";
@@ -13,6 +13,9 @@ import { S_MOUNTS } from "../../shared/net/protocol.ts";
 import { MOUNT_FIRING, MOUNT_HOLDING, MOUNT_IDLE, SHOT_UNITS, periodUnits } from "../../shared/sim/mount.ts";
 import { creature, survivor } from "../kit/kit.ts";
 import { MountView } from "../fixtures/mount-view.ts";
+import { linesOf } from "../../client/core/mounts-late.ts";
+import { SOURCE_MOUNT } from "../../client/core/emitters.ts";
+import { HELD_MUZZLE } from "../../shared/content/kinds/weapons.ts";
 import { turret, turretCamp } from "../fixtures/turrets.ts";
 
 test("a message's head takes 7 bytes and a firing row with its target 11", () => {
@@ -54,9 +57,18 @@ test("a survivor who comes while a turret fires draws its shots at the ticks the
   const fired: number[] = [];
   const shotsWas = { n: 0 };
   for (const v of views.values()) v.late.log = [];
+  // Each line a view starts, against the muzzle and barrel its emitter gives for the head drawn then.
+  const starts: number[] = [], muzzle = [0, 0, 0], axis = [0, 0, 0];
   const run = (ms: number): void =>
     h.run(ms, (now) => {
-      for (const v of views.values()) v.step(now);
+      for (const v of views.values()) {
+        v.step(now);
+        // A frame that draws two shots, the head turning from one target to the next, is left out.
+        const lines = linesOf(v.shots), ring = lines.ring.slice(0, lines.count).filter((l) => l.born === now);
+        const l = ring[0];
+        if (ring.length !== 1 || !v.late.firedFrom({ kind: SOURCE_MOUNT, id: t.ref, own: false, ammo: 0, x: 0, y: 0, z: 0 }, HELD_MUZZLE, muzzle, axis)) continue;
+        starts.push(Math.hypot(l!.x - muzzle[0]!, l!.y - muzzle[1]!, l!.z - muzzle[2]!), Math.hypot(l!.dx - axis[0]!, l!.dy - axis[1]!, l!.dz - axis[2]!));
+      }
       // The server's shots, by the tick each was fired at.
       if (h.host.mounts.shots > shotsWas.n) fired.push(h.world.tick);
       shotsWas.n = h.host.mounts.shots;
@@ -76,6 +88,9 @@ test("a survivor who comes while a turret fires draws its shots at the ticks the
   // From bob's first, the two draw the same ticks, and every one is a tick the server fired on.
   expect(adas.filter((k) => k >= bobs[0]! && k <= bobs[bobs.length - 1]!)).toEqual(bobs);
   for (const k of bobs) expect(fired).toContain(k);
+  // Every line, bob's from his first, leaves the drawn muzzle along the barrel.
+  expect(starts.length).toBeGreaterThan(adas.length + bobs.length);
+  expect(Math.max(...starts)).toBeLessThan(1e-4);
   // About 2.86 a second: one each 10.5 ticks.
   const period = periodUnits(10.5, 256) / SHOT_UNITS;
   expect((bobs[bobs.length - 1]! - bobs[0]!) / (bobs.length - 1)).toBeCloseTo(period, 0);

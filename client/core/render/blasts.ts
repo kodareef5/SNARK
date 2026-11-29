@@ -14,6 +14,9 @@
 //
 // Nothing here is made in a frame: rockets and blasts are rows of typed arrays, and what is random in a blast comes from
 // its seed, which every client has alike.
+//
+// A blast of energy (the Tek bolt's) burns nothing: it is its flash, its shock, its sparks and the dust or water it
+// throws up, in the plasma's cold light.
 
 import type { Registry } from "../../../shared/content/registry.ts";
 import { SURFACE_AIR, SURFACE_BODY, SURFACE_BUILT, SURFACE_GROUND, SURFACE_VEHICLE, SURFACE_WATER } from "../../../shared/net/rockets.ts";
@@ -78,12 +81,35 @@ const SHOCK_SECONDS = 0.2;
 /** A rocket's reach in metres, which a blast's size is measured against. */
 const ROCKET_REACH = 7.5;
 
-/** How a blast is drawn by what blew (shared/content/kinds/weapons.ts BURST_LOOKS): its fireball's share of its reach, its fire's seconds, and its share of a tier's particles. */
-const LOOKS = [
-  { ball: 0.36, life: 0.85, share: 0.6 },
-  { ball: 0.4, life: 0.9, share: 0.75 },
-  { ball: 0.42, life: 1.05, share: 1 },
-] as const;
+const word = (r: number, g: number, b: number): number => (r | (g << 8) | (b << 16) | (255 << 24)) >>> 0;
+
+interface Look {
+  /** Its fireball's share of its reach, its seconds, and its share of a tier's particles. */
+  ball: number;
+  life: number;
+  share: number;
+  /** Whether it burns: lobes, smoke, soot, debris, scorch, a glow on the ground, fires left and hot air. */
+  burns: boolean;
+  /** Its light's colour as it fades and at its flash, its glow's far off, and the tint of its flash and sparks (-1 for their own). */
+  hot: readonly [number, number, number];
+  white: readonly [number, number, number];
+  far: readonly [number, number, number];
+  flash: number;
+  sparks: number;
+}
+
+/** A fire's colours: orange as it fades, near white at its flash. */
+const FIRE = { burns: true, hot: [1, 0.42, 0.12], white: [1, 0.8, 0.55], far: [255, 170, 80], flash: -1, sparks: -1 } as const;
+/** The plasma's cold blue (assets/source/core/items/weapons/plasma/asset.ts), and whiter at its flash. */
+const COLD = { burns: false, hot: [0.3, 0.85, 1], white: [0.75, 0.93, 1], far: [77, 217, 255], flash: word(150, 230, 255), sparks: word(40, 190, 255) } as const;
+
+/** How a blast is drawn by what blew, in the order of shared/content/kinds/weapons.ts BURST_LOOKS. */
+const LOOKS: readonly Look[] = [
+  { ball: 0.36, life: 0.85, share: 0.6, ...FIRE },
+  { ball: 0.4, life: 0.9, share: 0.75, ...FIRE },
+  { ball: 0.42, life: 1.05, share: 1, ...FIRE },
+  { ball: 0.36, life: 0.5, share: 0.6, ...COLD },
+];
 
 /** A blast's parts among the details, in the order of PARTS. */
 const FLASH = 0, GLOW = 1, SOOT = 2, SMOKE = 3, DUST = 4, DEBRIS = 5, SPARKS = 6, SCORCH = 7, SPRAY = 8, DROPS = 9, RING = 10, LAUNCH_FLASH = 11, BACKBLAST = 12, BACK_DUST = 13, WISPS = 14, MIST = 15, COLUMN = 16, CURTAIN = 17;
@@ -104,9 +130,8 @@ const BY_SURFACE: readonly (readonly number[])[] = [
 const LOBE_ENDS = 0.88;
 /** The share of a blast's fire's life from which the smoke nearer than it is drawn over it. */
 const VEIL_FROM = 0.3;
-const word = (r: number, g: number, b: number): number => (r | (g << 8) | (b << 16) | (255 << 24)) >>> 0;
 /** The colour of the dust off something built, by what it is made of (MADE_): unknown, thatch, wood, stone, metal; and of its debris, which is darker. */
-const MADE_TINT: readonly number[] = [word(150, 146, 138), word(176, 150, 96), word(128, 96, 64), word(150, 146, 138), word(96, 100, 108)];
+export const MADE_TINT: readonly number[] = [word(150, 146, 138), word(176, 150, 96), word(128, 96, 64), word(150, 146, 138), word(96, 100, 108)];
 const MADE_CHUNK: readonly number[] = [word(84, 80, 74), word(112, 92, 54), word(74, 52, 32), word(88, 84, 78), word(52, 56, 62)];
 /** The colour of the clods a blast throws off the ground, and of the shards off a body or a vehicle. */
 const CLOD_TINT = word(56, 44, 34);
@@ -170,6 +195,8 @@ export class Blasts {
   private readonly bLife = new Float32Array(MAX_BURSTS);
   private readonly bBall = new Float32Array(MAX_BURSTS);
   private readonly bLobes = new Uint8Array(MAX_BURSTS);
+  /** Its index into LOOKS. */
+  private readonly bLook = new Uint8Array(MAX_BURSTS);
   /** Its soot's shade and its heat, and how far under it the ground it stands on is (Infinity for none). */
   private readonly bTone = new Float32Array(MAX_BURSTS);
   private readonly bHeat = new Float32Array(MAX_BURSTS);
@@ -339,7 +366,8 @@ export class Blasts {
    * client draws it from (blastSeed).
    */
   burst(look: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, radius: number, surface: number, made: number, seed: number, nowMs: number): void {
-    const recipe = LOOKS[look] ?? LOOKS[0];
+    if (!LOOKS[look]) look = 0;
+    const recipe = LOOKS[look]!, burns = recipe.burns;
     const scale = radius / ROCKET_REACH;
     const nl = Math.hypot(nx, ny, nz);
     if (nl < 0.5 || surface === SURFACE_AIR) {
@@ -373,7 +401,8 @@ export class Blasts {
     this.bBorn[b] = nowMs;
     this.bLife[b] = recipe.life * (0.9 + 0.2 * this.next()) * Math.sqrt(Math.max(0.4, scale));
     this.bBall[b] = ball;
-    this.bLobes[b] = count;
+    this.bLobes[b] = burns ? count : 0;
+    this.bLook[b] = look;
     this.bTone[b] = 0.02 + 0.035 * this.next();
     this.bHeat[b] = surface === SURFACE_WATER ? 0.8 : 1;
     // Fire that stands on the ground or the water fades into it.
@@ -392,7 +421,7 @@ export class Blasts {
     const bx = ny * az - nz * ay, by = nz * ax - nx * az, bz = nx * ay - ny * ax;
     const rise = surface === SURFACE_BUILT ? 0.45 : 0.25;
     const first = this.next() * Math.PI * 2;
-    for (let k = 0; k < LOBES; k++) {
+    for (let k = 0; burns && k < LOBES; k++) {
       const o = (b * LOBES + k) * LOBE, l = this.bLobe;
       // The second leans out one way and the third the other, so the three are never one ball.
       const turn = first + (k === 2 ? Math.PI * (0.7 + 0.6 * this.next()) : 0.4 * (this.next() - 0.5));
@@ -423,10 +452,10 @@ export class Blasts {
     const lift = 0.25 * scale;
     const px = x + nx * lift, py = y + ny * lift, pz = z + nz * lift;
     // A flash is at the fireball's middle, so the ground does not cut it; by the eye it is no wider than the view.
-    this.ask(FLASH, x + nx * 0.55 * ball, y + ny * 0.55 * ball, z + nz * 0.55 * ball, nx, ny, nz, seed, far < ROCKET_REACH * scale ? Math.max(0.15, far / ROCKET_REACH) : scale, 1);
+    this.ask(FLASH, x + nx * 0.55 * ball, y + ny * 0.55 * ball, z + nz * 0.55 * ball, nx, ny, nz, seed, far < ROCKET_REACH * scale ? Math.max(0.15, far / ROCKET_REACH) : scale, 1, recipe.flash);
     // Each part has its share of what a blast may fill of the screen, so one by the eye is still all of them: the
     // scorch, which is little; the ring of dust, which is the blast's reach and what a player must read; then the smoke.
-    if (surface === SURFACE_GROUND) {
+    if (burns && surface === SURFACE_GROUND) {
       let oldest = 0;
       for (let k = 1; k < SCORCHES; k++) if (this.scorched[k]! < this.scorched[oldest]!) oldest = k;
       if (nowMs - this.scorched[oldest]! > SCORCH_MS && this.ask(SCORCH, x, y + 0.05, z, 0, 1, 0, seed, scale, 1) > 0) this.scorched[oldest] = nowMs;
@@ -443,15 +472,19 @@ export class Blasts {
       this.ask(DROPS, x, y + 0.05, z, 0, 1, 0, seed, 6 * scale, this.part(14, 10, unit));
       this.ask(RING, x, y + 0.03, z, 0, 1, 0, seed, 6.5 * scale, 2);
     } else this.ask(DUST, px, py, pz, nx, ny, nz, seed, scale, this.part(DUST_MOST, 12, unit * shares[2]!), built ? MADE_TINT[made] ?? MADE_TINT[0]! : -1, 0.3);
-    // Off water its smoke is small beside its spray.
-    const dark = surface === SURFACE_WATER ? 0.55 * scale : scale;
-    this.ask(SMOKE, px, py, pz, nx, ny, nz, seed, dark, this.part(SMOKE_MOST, 7, unit * shares[1]!), -1, 0.5);
-    this.ask(SOOT, px, py, pz, nx, ny, nz, seed, dark, this.part(SOOT_MOST, 4, unit * shares[0]!), -1, 0.2);
-    // Clods off the ground, pieces of what was built in its own colour, shards off a body or a vehicle; a few trail smoke.
-    const chunk = built ? MADE_CHUNK[made] ?? MADE_CHUNK[0]! : surface === SURFACE_GROUND ? CLOD_TINT : SHARD_TINT;
-    const chunks = this.ask(DEBRIS, px, py, pz, nx, ny, nz, seed, scale, this.part(DEBRIS_MOST, 5, unit * shares[3]!), chunk);
-    if (chunks > 0) this.ask(WISPS, px, py, pz, nx, ny, nz, seed, scale, Math.min(WISPS_MOST, chunks), -1, 0.1);
-    this.ask(SPARKS, px, py, pz, nx, ny, nz, seed, scale, this.part(SPARKS_MOST, 9, unit * shares[4]!));
+    if (burns) {
+      // Off water its smoke is small beside its spray.
+      const dark = surface === SURFACE_WATER ? 0.55 * scale : scale;
+      this.ask(SMOKE, px, py, pz, nx, ny, nz, seed, dark, this.part(SMOKE_MOST, 7, unit * shares[1]!), -1, 0.5);
+      this.ask(SOOT, px, py, pz, nx, ny, nz, seed, dark, this.part(SOOT_MOST, 4, unit * shares[0]!), -1, 0.2);
+      // Clods off the ground, pieces of what was built in its own colour, shards off a body or a vehicle; a few trail smoke.
+      const chunk = built ? MADE_CHUNK[made] ?? MADE_CHUNK[0]! : surface === SURFACE_GROUND ? CLOD_TINT : SHARD_TINT;
+      const chunks = this.ask(DEBRIS, px, py, pz, nx, ny, nz, seed, scale, this.part(DEBRIS_MOST, 5, unit * shares[3]!), chunk);
+      if (chunks > 0) this.ask(WISPS, px, py, pz, nx, ny, nz, seed, scale, Math.min(WISPS_MOST, chunks), -1, 0.1);
+    }
+    this.ask(SPARKS, px, py, pz, nx, ny, nz, seed, scale, this.part(SPARKS_MOST, 9, unit * shares[4]!), recipe.sparks);
+    // Energy leaves nothing glowing on the ground and nothing burning.
+    if (!burns) return;
     if (surface === SURFACE_GROUND) this.ask(GLOW, x, y + 0.06, z, 0, 1, 0, seed, scale, 1);
     // What it leaves burning on level ground: a few small fires within its scorch, each for some seconds, by its seed.
     if (surface === SURFACE_GROUND && ny > 0.7) {
@@ -616,8 +649,8 @@ export class Blasts {
       const x = this.bAt[b * 3]! - cam.x, y = this.bAt[b * 3 + 1]! - cam.y, z = this.bAt[b * 3 + 2]! - cam.z;
       const age = (nowMs - this.bBorn[b]!) / (1000 * this.bLife[b]!);
       if (Math.hypot(x, y, z) <= BURST_REACH || age >= 0.6 || age < 0) continue;
-      const half = this.bBall[b]! * 1.6 * lobeSwell(age);
-      this.glow(cam, x, y + this.bBall[b]! * 0.5, z, half, 0, 1, 0, half, 255, 170, 80, 3 * (1 - age / 0.6), 1, screen);
+      const half = this.bBall[b]! * 1.6 * lobeSwell(age), [r, g, bl] = LOOKS[this.bLook[b]!]!.far;
+      this.glow(cam, x, y + this.bBall[b]! * 0.5, z, half, 0, 1, 0, half, r, g, bl, 3 * (1 - age / 0.6), 1, screen);
     }
   }
 
@@ -858,7 +891,7 @@ export class Blasts {
    */
   private cooling(b: number, cam: Camera, nowMs: number): number {
     const seconds = (nowMs - this.bBorn[b]!) / 1000, life = this.bLife[b]!;
-    if (this.bLive[b] === 0 || seconds < life * VEIL_FROM || seconds >= life * LOBE_ENDS) return -1;
+    if (this.bLive[b] === 0 || this.bLobes[b] === 0 || seconds < life * VEIL_FROM || seconds >= life * LOBE_ENDS) return -1;
     const x = this.bAt[b * 3]! - cam.x, y = this.bAt[b * 3 + 1]! - cam.y, z = this.bAt[b * 3 + 2]! - cam.z, reach = this.bBall[b]! * 3;
     const far = Math.hypot(x, y, z);
     return far <= BURST_REACH && cam.boxVisible(x - reach, y - reach, z - reach, x + reach, y + reach, z + reach) ? far : -1;
@@ -884,7 +917,7 @@ export class Blasts {
 
   /**
    * Hands `lights` each blast's light from the eye at `cam`: a white flash gone in a quarter of a second, then its
-   * fireball's orange glow while it burns, each as strong as its fireball is large.
+   * fireball's glow while it burns, orange or its look's cold blue, each as strong as its fireball is large.
    */
   light(lights: FireLights, cam: Camera, nowMs: number): void {
     if (!this.on) return;
@@ -894,8 +927,8 @@ export class Blasts {
       if (age < 0 || age >= life) continue;
       const ball = this.bBall[b]!, area = ball * ball;
       const flash = FLASH_LIGHT * area * Math.max(0, 1 - age / FLASH_SECONDS) ** 3, fire = BALL_LIGHT * area * (1 - age / life) ** 2, all = flash + fire;
-      const white = flash / Math.max(all, 1e-6);
-      lights.add(this.bAt[b * 3]! - cam.x, this.bAt[b * 3 + 1]! + 0.6 * ball - cam.y, this.bAt[b * 3 + 2]! - cam.z, all, 1, 0.42 + 0.38 * white, 0.12 + 0.43 * white, BLAST_BY_DAY, 0, 0, true);
+      const white = flash / Math.max(all, 1e-6), { hot, white: w } = LOOKS[this.bLook[b]!]!;
+      lights.add(this.bAt[b * 3]! - cam.x, this.bAt[b * 3 + 1]! + 0.6 * ball - cam.y, this.bAt[b * 3 + 2]! - cam.z, all, hot[0] + (w[0] - hot[0]) * white, hot[1] + (w[1] - hot[1]) * white, hot[2] + (w[2] - hot[2]) * white, BLAST_BY_DAY, 0, 0, true);
     }
     // And each fire it left burning, as a small fire that stands gives its own.
     const [r, g, bl] = FIRE_COLOUR;
@@ -907,7 +940,7 @@ export class Blasts {
 
   /**
    * Hands `mirage` each blast's hot air from the eye at `cam`: its shock, a ring thrown out to twice its fireball's reach
-   * in SHOCK_SECONDS, and the air over its fireball while it burns.
+   * in SHOCK_SECONDS, and the air over its fireball while it burns, which a blast of energy has none of.
    */
   waver(mirage: Mirage, cam: Camera, nowMs: number): void {
     if (!this.on) return;
@@ -919,7 +952,7 @@ export class Blasts {
       if (Math.hypot(x, y, z) > MIRAGE_REACH) continue;
       const t = age / SHOCK_SECONDS;
       if (t < 1) mirage.ring(x, y + 0.5 * ball, z, ball * (0.6 + 5 * (1 - (1 - t) * (1 - t))), (1 - t) * (1 - t));
-      mirage.over(x, y + 2.2 * ball, z, 1.3 * ball, 2 * ball, 0.9 * (1 - age / life), (b * 0.37) % 1);
+      if (LOOKS[this.bLook[b]!]!.burns) mirage.over(x, y + 2.2 * ball, z, 1.3 * ball, 2 * ball, 0.9 * (1 - age / life), (b * 0.37) % 1);
     }
   }
 

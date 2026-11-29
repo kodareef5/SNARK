@@ -291,15 +291,20 @@ interface Worn {
 interface Held {
   mesh: number;
   bone: number;
-  /** Its content index, the places on it that Registry.heldHas says it has, and the mesh of the round drawn in it (-1 for none). */
+  /** Its content index, the places on it that Registry.heldHas says it has, and the mesh of its first ammunition's round drawn in it (-1 for none). */
   item: number;
   has: number;
-  ammo: number;
   round: number;
+  /** Every ammunition it fires. */
+  fires: Uint16Array;
+  /** The column of its bone that its barrel lies along: 0 for a bow's +X, 2 for a gun's +Z. */
+  axis: number;
 }
 
 /** Bodies whose held item's places are kept from frame to frame (Characters.heldPoint). */
-const HELD_NOTES = 64;
+const HELD_NOTES = 128;
+/** Metres from the camera within which a body's held gun is noted; the viewer's own always is. */
+const NOTE_NEAR = 150;
 /** Kept for each: where it stood, its item's muzzle, vent and loaded round, then the forward direction of the held mesh. */
 const NOTE_AXIS = 12;
 const NOTE_FLOATS = NOTE_AXIS + 3;
@@ -585,7 +590,7 @@ export class Characters {
   /** The bodies posed holding an item with places on it: each one's id, the frame it was last posed in, and its floats. */
   private readonly noteId = new Int32Array(HELD_NOTES);
   private readonly noteFrame = new Int32Array(HELD_NOTES).fill(-9);
-  private readonly noteAmmo = new Uint16Array(HELD_NOTES);
+  private readonly noteItem = new Uint16Array(HELD_NOTES);
   private readonly noteHas = new Uint8Array(HELD_NOTES);
   private readonly noteAt = new Float64Array(HELD_NOTES * NOTE_FLOATS);
   private notes = 0;
@@ -807,9 +812,9 @@ export class Characters {
     this.held = reg.defs.map((d, item) => {
       const mesh = d?.type === "item" ? human(bind.own(d.id, "held")) : -1;
       if (mesh < 0) return null;
-      // Its loaded round is its first ammunition's, as that flies.
-      const has = reg.heldHas[item]!, ammo = d?.type === "item" ? d.weapon?.ammo?.[0] : undefined;
-      return { mesh, bone: table.bone[mesh]!, item, has, ammo: ammo ? reg.index.get(ammo) ?? 0 : 0, round: (has & (1 << HELD_ROUND)) !== 0 && ammo ? bind.own(ammo, "shot") : -1 };
+      const has = reg.heldHas[item]!, w = d?.type === "item" ? d.weapon : undefined, ammo = w?.ammo?.[0];
+      const fires = Uint16Array.from(w?.ammo ?? [], (a) => reg.index.get(a) ?? 0);
+      return { mesh, bone: table.bone[mesh]!, item, has, round: (has & (1 << HELD_ROUND)) !== 0 && ammo ? bind.own(ammo, "shot") : -1, fires, axis: w?.hold === "bow" ? 0 : 2 };
     });
     // The wings of the first glider that has them, one for each hand.
     this.wings = null;
@@ -2599,22 +2604,23 @@ export class Characters {
   private holding(p: FramePacket, h: Held, st: AnimState, tick: number, rest: Float32Array, first: number, id: number, own: boolean, unseen: boolean, x: number, y: number, z: number): void {
     const bones = p.bones, reg = this.reg;
     let n = -1, old = -1;
-    for (let k = 0; k < this.notes; k++) {
+    const far = id !== this.ownBodyId && x * x + y * y + z * z > NOTE_NEAR * NOTE_NEAR;
+    for (let k = 0; !far && k < this.notes; k++) {
       if (this.noteId[k] === id) { n = k; break; }
       if (old < 0 && this.noteFrame[k]! < this.frame - 1) old = k;
     }
-    if (n < 0) n = old >= 0 ? old : this.notes < HELD_NOTES ? this.notes++ : -1;
+    if (n < 0 && !far) n = old >= 0 ? old : this.notes < HELD_NOTES ? this.notes++ : -1;
     if (n < 0 && id === this.ownBodyId) n = HELD_NOTES - 1;
     const m = (first + h.bone) * BONE_FLOATS, r = h.bone * 3;
     if (n >= 0) {
       this.noteId[n] = id;
       this.noteFrame[n] = this.frame;
       this.noteHas[n] = h.has;
-      this.noteAmmo[n] = h.ammo;
-      const at = this.noteAt, o = n * NOTE_FLOATS;
+      this.noteItem[n] = h.item;
+      const at = this.noteAt, o = n * NOTE_FLOATS, c = m + h.axis;
       at[o] = x + p.camX; at[o + 1] = y + p.camY; at[o + 2] = z + p.camZ;
-      // Held guns point along local +Z; the third column carries it through the same pose as the mesh.
-      at[o + NOTE_AXIS] = bones[m + 2]!; at[o + NOTE_AXIS + 1] = bones[m + 6]!; at[o + NOTE_AXIS + 2] = bones[m + 10]!;
+      // The bone's column carries the barrel's way through the same pose as the mesh.
+      at[o + NOTE_AXIS] = bones[c]!; at[o + NOTE_AXIS + 1] = bones[c + 4]!; at[o + NOTE_AXIS + 2] = bones[c + 8]!;
       for (let k = 0; k < 3; k++) {
         // A vertex of the held mesh goes through its bone from where the bone rests, and so does a place on it.
         const q = k * 3, pt = reg.heldPoints[h.item] ?? NO_POINTS, vx = rest[r]! + pt[q]!, vy = rest[r + 1]! + pt[q + 1]!, vz = rest[r + 2]! + pt[q + 2]!;
@@ -2696,10 +2702,11 @@ export class Characters {
     const at = this.noteAt, { x, y, z, ammo, own, id } = source;
     for (let k = 0; k < this.notes; k++) {
       if (this.noteFrame[k]! < this.frame - 1 || (this.noteHas[k]! & (1 << which)) === 0) continue;
-      if (ammo && this.noteAmmo[k] !== ammo) continue;
       if ((this.noteId[k] === this.ownBodyId) !== own) continue;
       if (id >= 0 && this.noteId[k] !== id) continue;
+      // The viewer's own gun and a named shooter's are theirs whatever they fired.
       if (own || id >= 0) return k;
+      if (ammo && !this.held[this.noteItem[k]!]!.fires.includes(ammo)) continue;
       const o = k * NOTE_FLOATS, dx = at[o]! - x, dy = y - at[o + 1]!, dz = at[o + 2]! - z, d = dx * dx + dz * dz;
       if (d < near && dy > -0.5 && dy < SHOOTER_TALL) { near = d; best = k; }
     }

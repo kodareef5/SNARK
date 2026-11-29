@@ -1,7 +1,7 @@
 // Where a shot goes, end to end (shared/sim/aim.ts; planning/reference/weapons-plan.md, W1): a server and a predicting
 // client on a link with latency and loss agree on every ray of every shot, cone, bloom, kick and sway alike, because both
-// take it from the same body, buttons and seed. A third client is told each shot's end by the server, which is the
-// server's own ray.
+// take it from the same body, buttons and seed. A third client is told each shot's start, way and end by the server,
+// which are the server's own ray's as near as their message packs them.
 import { expect, test } from "bun:test";
 import type { CombatEvent, LocalShot } from "../../client/core/session.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
@@ -117,12 +117,12 @@ function agree(mine: readonly LocalShot[], told: readonly Told[]): void {
   for (let i = 0; i < mine.length; i++) {
     const { o, d } = rayOf(mine[i]!);
     const t = told[i]!;
-    // A round that flies is told to others to 2 cm and a fiftieth of a degree (shared/net/bolts.ts): they draw it, and decide nothing by it.
-    expect(Math.hypot(t.ox - o[0]!, t.oy - o[1]!, t.oz - o[2]!)).toBeLessThan(t.flies ? 0.02 : 0.01);
+    // A round is told to others to 2 cm and a fiftieth of a degree (shared/net/bolts.ts): they draw it, and decide nothing by it.
+    expect(Math.hypot(t.ox - o[0]!, t.oy - o[1]!, t.oz - o[2]!)).toBeLessThan(0.02);
     if (t.flies) {
       const speed = Math.hypot(t.ex, t.ey, t.ez);
       expect(Math.hypot(t.ex / speed - d[0]!, t.ey / speed - d[1]!, t.ez / speed - d[2]!)).toBeLessThan(3e-4);
-    } else expect(offRay(o, d, [t.ex, t.ey, t.ez])).toBeLessThan(0.01);
+    } else expect(offRay(o, d, [t.ex, t.ey, t.ez])).toBeLessThan(0.02 + 3e-4 * Math.hypot(t.ex - t.ox, t.ey - t.oy, t.ez - t.oz));
   }
 }
 
@@ -261,6 +261,7 @@ test("a client that sends a level look while kicked is still shot along the kick
   agree(mine, told);
   // Each round left higher than the last, though every look sent was level: by what was left of the kicks before it.
   const rise = told.map((t) => (Math.atan2(t.ey - t.oy, Math.hypot(t.ex - t.ox, t.ez - t.oz)) * 180) / Math.PI);
-  expect(rise[0]!).toBeCloseTo(0, 4);
+  // The first left level, as near as its way is told: to a fiftieth of a degree.
+  expect(Math.abs(rise[0]!)).toBeLessThan(0.02);
   for (let i = 1; i < 4; i++) expect(rise[i]! - rise[i - 1]!).toBeGreaterThan(2.5);
 });

@@ -26,7 +26,7 @@ const MB = 1024 * KB;
  * Miami's client waits for 1,098. It was 1,104 KB until the soul ball's cast and digitize came
  * (planning/workstreams/soul-show.md), and 1,112 KB until the live tuning, the flight suit's rows and the turret family
  * came on 11-29: Miami's client waits for 1,115, and 1,120 KB until the building limits' words, moving frames and deck
- * rows came the same day: Miami's client waits for 1,120. It is 1,200 KB from then while the owner reworks what goes
+ * rows came the same day, and every shot drawn from its barrel (planning/workstreams/shots.md): Miami's client waits for 1,125. It is 1,200 KB from then while the owner reworks what goes
  * before the first frame, so that building does not stop for it. The rest are waste the build can always avoid.
  */
 export const FIRST_FRAME_BUDGET = 1200 * KB;

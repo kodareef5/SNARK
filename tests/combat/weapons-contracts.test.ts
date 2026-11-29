@@ -15,6 +15,7 @@ import { CLASSES, FIELDS, classRow, defFaults } from "../../shared/content/class
 import type { BuffDef, Def, ItemDef } from "../../shared/content/defs.ts";
 import { compilePacks, type ContentPack } from "../../shared/content/packs.ts";
 import { compileContent } from "../../shared/content/registry.ts";
+import { BURST_LOOKS } from "../../shared/content/kinds/weapons.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import * as P from "../../shared/net/protocol.ts";
 import { Body } from "../../shared/sim/character.ts";
@@ -153,4 +154,29 @@ test("every stub compiles into its column or timing, read by nothing, and what i
   expect(bad({ ...GUN, weapon: { ...GUN.weapon!, spread: { hip: 120, aim: 1 } } })).toEqual(["arms:gun: weapon.spread is in degrees from 0 to 90"]);
   expect(bad({ ...SMOKE, weapon: { ...SMOKE.weapon!, auto: true, cloud: { prop: "core:bag", seconds: 40 } } })).toEqual(["arms:smoke: weapon.auto, reloadEach, spread, recoil and melee are a bow's or gun's", 'arms:smoke: "core:bag" is not a prop/cloud']);
   expect(bad({ ...CHOKING, only: ["core:stone"], after: "core:stone" })).toEqual(['arms:choking: "core:stone" is not a species', 'arms:choking: "core:stone" is not a buff']);
+});
+
+test("the Tek turret's bolt bursts as energy, and only a round with a blast may name a look", () => {
+  const made = compilePacks([CORE_PACK, pack(ARMS)]);
+  const r = made.registry!;
+  expect(BURST_LOOKS[r.burstLook[r.index.get("core:bolt_tek_turret")!]!]).toBe("energy");
+  const looked = compilePacks([CORE_PACK, pack(ARMS.map((d) => (d.id === SHELL.id ? { ...SHELL, ammo: { ...SHELL.ammo!, burst: "energy" } } : d)))]);
+  expect(looked.errors).toEqual([]);
+  expect(BURST_LOOKS[looked.registry!.burstLook[looked.registry!.index.get(SHELL.id)!]!]).toBe("energy");
+  const flare = compilePacks([CORE_PACK, pack(ARMS.map((d) => (d.id === FLARE.id ? { ...FLARE, ammo: { ...FLARE.ammo!, burst: "energy" } } : d)))]);
+  expect(flare.errors).toHaveLength(1);
+  expect(flare.errors[0]).toStartWith("arms:flare: ammo.burst is a round's with a blast");
+});
+
+test("a sighted hold needs a muzzle, a bow may have one, and a round's flash is 0 to 1 metres", () => {
+  const bad = (to: Def): string[] => compilePacks([CORE_PACK, pack(ARMS.map((d) => (d.id === to.id ? to : d)))]).errors;
+  expect(bad({ ...GUN, weapon: { ...GUN.weapon!, pose: "sighted" } })).toEqual(['arms:gun: weapon.pose "sighted" is a rifle\'s or pistol\'s hold, sighted from its weapon.muzzle']);
+  expect(bad({ ...GUN, weapon: { ...GUN.weapon!, pose: "sighted", muzzle: [0, 0.02, 0.6] } })).toEqual([]);
+  expect(bad({ ...SHELL, ammo: { ...SHELL.ammo!, flash: 1.5 } })).toEqual(["arms:shell: ammo.flash is metres from 0 to 1"]);
+  const r = compilePacks([CORE_PACK, pack(ARMS.map((d) => (d.id === SHELL.id ? { ...SHELL, ammo: { ...SHELL.ammo!, flash: 0.28 } } : d)))]).registry!;
+  expect([r.ammoFlash[r.index.get("arms:shell")!]!, r.ammoFlash[r.index.get("arms:flare")!]!].map((v) => +v.toFixed(2))).toEqual([0.28, 0]);
+  // A muzzle alone does not sight a hold; the word does.
+  expect([reg.holdPose[reg.index.get("core:bow")!], reg.heldHas[reg.index.get("core:bow")!]]).toEqual([0, 1]);
+  const bow = WEAPONS.find((d) => d.id === "core:bow") as ItemDef;
+  expect(compilePacks([CORE_PACK, pack([{ ...bow, id: "arms:bow", weapon: { ...bow.weapon!, vent: [0, 0, 0] } }])]).errors).toEqual(["arms:bow: weapon.vent and round are a gun's"]);
 });

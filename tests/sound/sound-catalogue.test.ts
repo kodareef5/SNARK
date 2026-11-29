@@ -430,6 +430,38 @@ test("a shot told from past hearing, for its round's sake, has no report; one wi
   expect(heard).toEqual(["fire/far"]);
 });
 
+test("a bullet from past hearing is heard passing and landing, with no report", () => {
+  const a = new ActionSounds(reg, () => -1);
+  const heard: string[] = [];
+  const own = ownState(), ey = own.y + 1.6;
+  const update = (): void => a.update(new RemoteSample(), own.x, ey, own.z, own, -1, 0, 1, () => false, (_o, key) => void heard.push(KEYS[key]!.key), () => {});
+  update();
+  const round = reg.index.get("core:round_advanced_rifle")!;
+  // Fired 300 m off, its line passes a metre from the ear and ends 40 m past.
+  a.absorb([combatEvent(EVENT_SHOT, { x: own.x + 1, y: ey, z: own.z - 300, item: round, vx: own.x + 1, vy: ey, vz: own.z + 40 })], [], 0);
+  update();
+  expect(heard).toEqual(["whiz", "ricochet"]);
+});
+
+test("a shot of many rays whizzes along its aim and tells no end to land at", () => {
+  const a = new ActionSounds(reg, () => -1);
+  const heard: string[] = [];
+  const own = ownState(), ey = own.y + 1.6;
+  const update = (): void => a.update(new RemoteSample(), own.x, ey, own.z, own, -1, 0, 1, () => false, (_o, key) => void heard.push(KEYS[key]!.key), () => {});
+  update();
+  const shell = reg.index.get("core:round_shotgun")!;
+  // From 30 m off, aimed at the ear (yaw 0 is +Z), and then away from it (a half turn in wire units).
+  const pellets = (yaw: number): CombatEvent => combatEvent(EVENT_SHOT, { x: own.x, y: ey, z: own.z - 30, item: shell, vx: yaw, vy: 0, vz: 4, rays: 8, seed: 9 });
+  a.absorb([pellets(0)], [], 0);
+  update();
+  expect(heard).toContain("whiz");
+  expect(heard).not.toContain("ricochet");
+  heard.length = 0;
+  a.absorb([pellets(32768)], [], 0);
+  update();
+  expect(heard.filter((k) => k === "whiz" || k === "ricochet")).toEqual([]);
+});
+
 test("a throw is heard as a throw, and a thrown bola, which is its own round, is not heard again as a shot", () => {
   const a = new ActionSounds(reg, () => -1);
   const heard: string[] = [];
@@ -491,4 +523,19 @@ test("the owner hears its wave once at the ear without a remote body row", () =>
   frame();
   frame();
   expect(heard).toEqual([["voice/female/emote/greet", true]]);
+});
+
+test("an energy blast is heard by the plasma rifle's take, slower, which the weapon family's sheet has", () => {
+  const sheet = JSON.parse(readFileSync(join(import.meta.dir, "../../assets/source/core/sfx/weapon/sound/sounds.json"), "utf8")) as { sounds: Record<string, { takes: unknown[] }> };
+  const ids = Object.keys(sheet.sounds).filter((n) => sheet.sounds[n]!.takes.length > 0).map((n) => `core:weapon/sound/${n}`);
+  const row = coverage(ids).rows.find((r) => r.key === "burst/energy")!;
+  expect([row.shared, row.rate, row.cue.status]).toEqual(["core:weapon/sound/fire/rifle_plasma", 0.6, "fire"]);
+});
+
+test("a Tek turret's bolt is heard by the plasma rifle's take, lower, but not as low as its blast", () => {
+  const sheet = JSON.parse(readFileSync(join(import.meta.dir, "../../assets/source/core/sfx/weapon/sound/sounds.json"), "utf8")) as { sounds: Record<string, { takes: unknown[] }> };
+  const ids = Object.keys(sheet.sounds).filter((n) => sheet.sounds[n]!.takes.length > 0).map((n) => `core:weapon/sound/${n}`);
+  const rows = coverage(ids).rows, bolt = rows.find((r) => r.key === "mount/bolt")!, blast = rows.find((r) => r.key === "burst/energy")!;
+  expect([bolt.shared, bolt.rate, bolt.cue.status]).toEqual(["core:weapon/sound/fire/rifle_plasma", 0.8, "fire"]);
+  expect(bolt.rate).not.toBe(blast.rate);
 });

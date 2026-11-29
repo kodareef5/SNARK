@@ -5,12 +5,14 @@
 export const SOURCE_BODY = 0;
 /** A mounted barrel, whose launch coordinates already describe its muzzle. */
 export const SOURCE_MOUNT = 1;
+/** A vehicle's gun: the round names the vehicle's entity. */
+export const SOURCE_VEHICLE = 2;
 
 /** What fired a round, as far as this client is told. */
 export interface ShotSource {
   /** SOURCE_BODY, or the kind another emitter was given (Shots.emitFrom). */
   kind: number;
-  /** Which one of its kind: a body's entity index. -1 when the round does not say, and the nearest to (x, y, z) is taken. */
+  /** Which one of its kind: a body's or vehicle's entity index, a mount's structure ref. -1 when the round does not say, and the nearest to (x, y, z) is taken. */
   id: number;
   /** The viewer's own body fired it. */
   own: boolean;
@@ -29,4 +31,9 @@ export interface Emitter {
    * points. False when the gun is not drawn or has no such place.
    */
   firedFrom(source: ShotSource, which: number, out: Float64Array | number[], axis?: Float64Array | number[]): boolean;
+  /**
+   * A round of `source` was seen to leave along the unit (dx, dy, dz): told once, before its muzzle is asked for, so a
+   * head may turn to it. Never for a round told late. `source` is to be read in the call, not kept.
+   */
+  fired?(source: ShotSource, dx: number, dy: number, dz: number, nowMs: number): void;
 }

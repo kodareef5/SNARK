@@ -3,6 +3,7 @@
 
 import { B_PROP_L, B_PROP_R, HUMAN } from "../../shared/anim/human.ts";
 import { ball } from "./fire.ts";
+import { muzzleMeshes } from "./muzzle.ts";
 import { boxMesh, type SourceLod, type SourceMesh } from "./write.ts";
 
 const WOOD = 228;
@@ -123,11 +124,7 @@ export function weaponMeshes(): SourceMesh[] {
     // The origin is at the head, so a stuck arrow stands out of what it hit.
     { id: "core:arrow", lods: [build([[0, 0, -0.36, 0.006, 0.006, 0.36, WOOD_LIGHT], [0, 0, 0.02, 0.014, 0.004, 0.03, STONE], [0, 0, -0.66, 0.003, 0.03, 0.05, STRING], [0, 0, -0.66, 0.03, 0.003, 0.05, STRING]], null)] },
     { id: "core:dart", lods: [build([[0, 0, -0.07, 0.005, 0.005, 0.08, METAL], [0, 0, -0.16, 0.014, 0.014, 0.03, 9]], null)] },
-    // The blast is a cube a metre across, scaled to the size of the explosion when drawn.
     { id: "core:grenade_thrown", lods: [build([[0, 0.05, 0, 0.04, 0.05, 0.04, 7], [0, 0.11, 0, 0.014, 0.014, 0.014, METAL]], null)] },
-    { id: "core:blast", lods: [build([[0, 0, 0, 0.5, 0.5, 0.5, 6]], null)] },
-    // The tracer is a metre long along +Z from the origin, scaled to the length of the shot when drawn.
-    { id: "core:tracer", lods: [build([[0, 0, 0.5, 0.006, 0.006, 0.5, 6]], null)] },
     // Stand-ins the launcher's own art replaces (assets/source/core/items/weapons/launcher): a tube a metre long whose axis is
     // 9 cm over the grip, and its round, 55 cm long with its origin at the tail.
     held("core:rocket_launcher", B_PROP_R, [[0, 0.09, -0.01, 0.045, 0.045, 0.5, 11], [0, 0, 0, 0.016, 0.06, 0.02, DARK], [0, 0.01, 0.22, 0.014, 0.05, 0.016, DARK], [0.03, 0.17, 0.05, 0.02, 0.03, 0.06, SLATE]]),
@@ -135,5 +132,6 @@ export function weaponMeshes(): SourceMesh[] {
     held("core:club", B_PROP_R, club()),
     held("core:slingshot", B_PROP_L, slingshot()),
     { id: "core:stone_shot", lods: [build([[0, 0, 0, 0.02, 0.017, 0.022, STONE], [0.006, 0.008, -0.004, 0.015, 0.014, 0.016, SLATE]], null)] },
+    ...muzzleMeshes(),
   ];
 }

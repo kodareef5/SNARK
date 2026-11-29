@@ -1,4 +1,5 @@
-// A shot is judged as its shooter saw it. A rifle round is one piece, tested against the bodies of Combat.viewTick.
+// A shot is judged as its shooter saw it. A rifle round is one piece, tested against the bodies of Combat.viewTick, and
+// told with the tick's rounds that fly (EVENT_BOLTS) as one with no speed that ended where it hit.
 // An arrow flies one piece a tick. On the tick it is fired it first flies from the view tick up to now. A round with a blast
 // goes off where it ends, and one that carries a light (the flare) flies as a prop every client draws (weapons-plan.md, W6).
 // A round that flies and has a blast has a number: it is told by it (EVENT_ROCKET), and its blast says it.
@@ -7,7 +8,8 @@ import { TAU } from "../shared/math/scalar.ts";
 import { BOLTS_MOST, BOLT_MINE, BOLT_SILENCED, BOLT_WET, packBolt, writeBolt } from "../shared/net/bolts.ts";
 import type { BitWriter } from "../shared/net/codec.ts";
 import { EVENT_BLAST, EVENT_BOLTS, EVENT_ROCKET, EVENT_SHOT, SHOT_HEARD, S_EVENT } from "../shared/net/protocol.ts";
-import { MADE_METAL, MADE_STONE, MADE_THATCH, MADE_UNKNOWN, MADE_WOOD, ROCKET_AGE_MOST, ROCKET_IDS, SURFACE_AIR, SURFACE_BODY, SURFACE_BUILT, SURFACE_GROUND, SURFACE_VEHICLE, SURFACE_WATER, writeBlast, writeRocket } from "../shared/net/rockets.ts";
+import { MADE_METAL, MADE_UNKNOWN, ROCKET_AGE_MOST, ROCKET_IDS, SURFACE_AIR, SURFACE_BODY, SURFACE_BUILT, SURFACE_GROUND, SURFACE_VEHICLE, SURFACE_WATER, writeBlast, writeRocket } from "../shared/net/rockets.ts";
+import { madeBy } from "../shared/net/made.ts";
 import { Rng } from "../shared/rng.ts";
 import { aimSeed, aimShot, scopeFitted, shotAim, shotDir, zeroUnits } from "../shared/sim/aim.ts";
 import { BTN_SECONDARY, Body } from "../shared/sim/character.ts";
@@ -79,16 +81,6 @@ export const FIELD_TARGET = -4;
 const LATE_EVERY = 8;
 /** A grenade this near over the ground goes off on it. */
 const GROUND_NEAR = 0.5;
-
-/** The MADE_ a structure's material or a node's says, by the word in its name. */
-function madeBy(name: string | undefined): number {
-  if (name === undefined) return MADE_UNKNOWN;
-  if (/thatch/.test(name)) return MADE_THATCH;
-  if (/wood|timber/.test(name)) return MADE_WOOD;
-  if (/stone|concrete|block|tile|plaster/.test(name)) return MADE_STONE;
-  if (/metal|steel|sheet/.test(name)) return MADE_METAL;
-  return MADE_UNKNOWN;
-}
 
 export interface ProjectilesContext {
   readonly world: ServerWorld;
@@ -195,13 +187,15 @@ export class Projectiles {
   blasts = 0;
   /** W5: a grenade with a cloud went off (server/clouds.ts): `item`, where, and its thrower's pid. */
   onCloud: ((item: number, x: number, y: number, z: number, by: number) => void) | null = null;
-  /** While `fling` sends a throw: `tell` tells the thrower too. */
+  /** While `fling` sends a throw or a vehicle's gun fires: the round kept is told to its shooter too. */
   private toShooter = false;
+  /** While a vehicle's gun fires: the vehicle's entity, which the round names as its shooter. -1 otherwise. */
+  private firing = -1;
   /**
-   * The rounds that flew off since they were last told, told together (EVENT_BOLTS): where each left on the ground and
+   * The rounds of one ray fired since they were last told, told together (EVENT_BOLTS): where each left on the ground and
    * where its way ends there; its start and way as the message says them; then its ammunition, the whole ticks since it
    * left, what it is besides (BOLT_ bits), the metres it had gone if it has ended, the share of full speed it left at,
-   * whose it is (a client's id), and whether its shooter is told of it too.
+   * the entity that fired it, whose it is (a client's id), and whether its shooter is told of it too.
    */
   private readonly told = new Float64Array(TOLD_MOST * 4);
   private readonly toldEnded = new Float32Array(TOLD_MOST);
@@ -444,7 +438,7 @@ export class Projectiles {
     const d = this.dir;
     const { yaw, pitch, cone } = shotAim;
     const seed = this.shotSeed;
-    this.tell(c, ox, oy, oz, ammo, false, yaw, pitch, cone, 0, rays, seed, this.silencedShot);
+    this.tell(c, ox, oy, oz, ammo, yaw, pitch, cone, rays, seed, this.silencedShot);
     for (let k = 0; k < rays; k++) {
       shotDir(seed, k, yaw, pitch, cone, d);
       this.cast(c.ent, ox, oy, oz, d, view, this.ctx.combat.passOf(rec));
@@ -452,10 +446,13 @@ export class Projectiles {
     }
   }
 
-  /** A round with no speed is not flown. It is one piece along `d` from the origin, tested at the shooter's view tick. */
+  /**
+   * A round with no speed is not flown. It is one piece along `d` from the origin, tested at the shooter's view tick, and
+   * kept to be told with the tick's rounds as one that ended where the piece did.
+   */
   private ray(c: Shooter, rec: EntityRecord, weapon: number, quality: number, ammo: number, ox: number, oy: number, oz: number, d: readonly number[], view: number): void {
     const a = this.cast(c.ent, ox, oy, oz, d, view, this.ctx.combat.passOf(rec));
-    this.tell(c, ox, oy, oz, ammo, false, a.x, a.y, a.z, 0, 1, 0, this.silencedShot);
+    this.keep(c, ox, oy, oz, d, ammo, 0, this.silencedShot ? BOLT_SILENCED : 0, Math.max(a.t, 0.1), 0, 0);
     this.strike(rec, weapon, quality, ammo, ox, oy, oz);
   }
 
@@ -770,7 +767,10 @@ export class Projectiles {
     this.tellKept();
   }
 
-  /** Keeps a round that left `c`'s body along the unit way `d` at `speed`, of its ammunition's `full`, to be told when the step ends. */
+  /**
+   * Keeps a round that left `c`'s body along the unit way `d` at `speed`, of its ammunition's `full`, to be told when the
+   * step ends. One with no speed (`full` 0) went `ended` metres to what it met.
+   */
   private keep(c: Shooter, ox: number, oy: number, oz: number, d: readonly number[], ammo: number, back: number, flags: number, ended: number, speed: number, full: number): void {
     for (const l of this.heard) l("shot", ox, oz, c.name, (flags & BOLT_SILENCED) !== 0, c.ent);
     if (this.toldCount >= TOLD_MOST) this.tellKept();
@@ -790,8 +790,13 @@ export class Projectiles {
     this.toldBack[n] = Math.min(255, Math.round(back));
     this.toldFlags[n] = flags;
     this.toldBy[n] = c.id;
-    this.toldShooter[n] = this.ctx.world.reg.ammoBoltSize[ammo]! > 0 ? c.ent : -1;
+    this.toldShooter[n] = this.firing >= 0 ? this.firing : c.ent;
     this.toldEcho[n] = this.toShooter ? 1 : 0;
+  }
+
+  /** Tells the rounds kept since the step: for what fires after it in the tick, a vehicle's gun or one of Cast's people. */
+  flush(): void {
+    this.tellKept();
   }
 
   /**
@@ -1162,11 +1167,11 @@ export class Projectiles {
 
   /**
    * A gun fixed to a vehicle (server/vehicle-weapons.ts): one round of `ammo` from `weapon` along the unit `d` from (ox, oy,
-   * oz), cast and struck as a round with no speed is, at `c`'s view tick, so its rewind, its credit to `rec` and its tracer
-   * for those near are a hand-held shot's. The pilot and the vehicle it sits in are not in the round's way. The pilot is
-   * told of it too, since its client predicts no round for a vehicle's gun.
+   * oz), cast and struck as a round with no speed is, at `c`'s view tick, so its rewind and its credit to `rec` are a
+   * hand-held shot's. The pilot and the vehicle it sits in are not in the round's way. The round names `vehicle`, the
+   * vehicle's entity, as its shooter, and the pilot is told of it too, since its client predicts no round for a vehicle's gun.
    */
-  vehicleRound(c: Client, rec: EntityRecord, weapon: number, ammo: number, ox: number, oy: number, oz: number, d: readonly number[]): void {
+  vehicleRound(c: Client, rec: EntityRecord, vehicle: number, weapon: number, ammo: number, ox: number, oy: number, oz: number, d: readonly number[]): void {
     if (c.ent < 0 || ammo === 0) return;
     const view = this.ctx.combat.viewTick(c);
     this.fired++;
@@ -1174,10 +1179,12 @@ export class Projectiles {
     this.lastShot.hits = 0;
     this.silencedShot = false;
     this.toShooter = true;
+    this.firing = vehicle;
     try {
       this.ray(c, rec, weapon, 0, ammo, ox, oy, oz, d, view);
     } finally {
       this.toShooter = false;
+      this.firing = -1;
     }
   }
 
@@ -1441,34 +1448,33 @@ export class Projectiles {
   }
 
   /**
-   * Sends the shot to every nearby client but the shooter. `a`, `b`, `c` are its velocity if it flies,
-   * else where it ended. `back` is how many ticks ago it left. A shot of many `rays` (W3 of
-   * planning/reference/weapons-plan.md) sends its aim and cone as `a`, `b`, `c`, and its `seed`. `silenced` is its weapon's
+   * Sends a shot of many `rays` (W3 of planning/reference/weapons-plan.md) to every client within hearing but the shooter:
+   * its aim and cone, the `seed` its rays are laid from, and the entity that fired it. `silenced` is its weapon's
    * silencer (W7): others draw no flash.
    */
-  private tell(shooter: Shooter, ox: number, oy: number, oz: number, ammo: number, flies: boolean, a: number, b: number, c: number, back: number, rays = 1, seed = 0, silenced = false): void {
+  private tell(shooter: Shooter, ox: number, oy: number, oz: number, ammo: number, yaw: number, pitch: number, cone: number, rays: number, seed: number, silenced: boolean): void {
     for (const l of this.heard) l("shot", ox, oz, shooter.name, silenced, shooter.ent);
     const game = this.ctx.game;
     const ents = this.ctx.world.ents;
+    const w = game.begin(S_EVENT);
+    w.u8(EVENT_SHOT);
+    w.f32(ox);
+    w.f32(oy);
+    w.f32(oz);
+    w.u16(ammo);
+    w.f32(yaw);
+    w.f32(pitch);
+    w.f32(cone);
+    w.u8(rays);
+    w.u32(seed);
+    w.bool(silenced);
+    w.bool(shooter.ent >= 0);
+    if (shooter.ent >= 0) w.varint(shooter.ent);
     for (const other of game.clients) {
-      if (!other?.active || other.closed || (other === shooter && !this.toShooter)) continue;
+      if (!other?.active || other.closed || other === shooter) continue;
       const bx = other.ent >= 0 ? ents.x[other.ent]! : other.body.x;
       const bz = other.ent >= 0 ? ents.z[other.ent]! : other.body.z;
       if ((bx - ox) * (bx - ox) + (bz - oz) * (bz - oz) > HEARD * HEARD) continue;
-      const w = game.begin(S_EVENT);
-      w.u8(EVENT_SHOT);
-      w.f32(ox);
-      w.f32(oy);
-      w.f32(oz);
-      w.u16(ammo);
-      w.bool(flies);
-      w.f32(a);
-      w.f32(b);
-      w.f32(c);
-      if (flies) w.u8(back);
-      w.u8(rays);
-      w.u32(seed);
-      w.bool(silenced);
       game.endOwn(other);
     }
   }

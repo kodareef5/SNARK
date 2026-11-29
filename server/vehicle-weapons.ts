@@ -1,8 +1,8 @@
 // A vehicle's own guns and missiles (planning/workstreams/jet.md). Once a tick, after the rounds of hand weapons, it reads
 // the held buttons of each client that drives an armed vehicle, under the vehicle step's own rule for a quiet input:
 // PRIMARY held fires the cannon, SECONDARY held seeks a lock, and SECONDARY let go fires a missile at what is locked.
-// The cannon's rounds go through a survivor's round path (Projectiles.vehicleRound), judged at the pilot's view tick and
-// credited to the pilot. A missile is a prop entity this system flies by proportional navigation, which every client
+// The cannon's rounds go through a survivor's round path (Projectiles.vehicleRound), judged at the pilot's view tick,
+// credited to the pilot and told as the vehicle's. A missile is a prop entity this system flies by proportional navigation, which every client
 // draws from the snapshots it already reads, with a proximity fuse that meets a craft in the sky through combat.sky; it
 // goes off through the ordinary blast (Projectiles.detonate).
 //
@@ -302,7 +302,7 @@ export class VehicleWeapons {
     const n = Math.hypot(dir[0]!, dir[1]!, dir[2]!);
     dir[0] = dir[0]! / n; dir[1] = dir[1]! / n; dir[2] = dir[2]! / n;
     this.rounds++;
-    projectiles.vehicleRound(c, pilot, weapon, ammo, at[0]!, at[1]!, at[2]!, dir);
+    projectiles.vehicleRound(c, pilot, e, weapon, ammo, at[0]!, at[1]!, at[2]!, dir);
     this.ctx.records.dirty.add(vehicle.pid);
     this.touch(vehicle.pid);
     return true;

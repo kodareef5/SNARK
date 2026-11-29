@@ -8,7 +8,7 @@ import { tierOf } from "../../client/core/assets/tiers.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { LOOK_RIM, SHELL_FRIENDLY, SHELL_INSIDE, SHELL_WHOLE, readShell, shellPoint, type ShellInstance } from "../../client/core/render/field-shell.ts";
 import { fieldCast, fieldSees } from "../../client/core/render/field-line.ts";
-import { BLAST_STRENGTH, FieldSight } from "../../client/core/render/field-sight.ts";
+import { BLAST_STRENGTH, FieldSight, TOLD_NEAR } from "../../client/core/render/field-sight.ts";
 import { MOST_DRAWN, blinkOf, phaseOf } from "../../client/core/render/passes/fields.ts";
 import { DRAW_FIELD, DRAW_FIRE, FIELDS_AT, MAX_DRAWS, type FramePacket } from "../../client/core/render/packet.ts";
 import { CHOICE, PROGRAM, drawProgram } from "../../client/core/render/programs.ts";
@@ -18,11 +18,19 @@ import { PROVING_DIMS } from "../../shared/world/proving.ts";
 import { provingView, type ProvingView } from "../../tools/snap.ts";
 import { fieldMeshes } from "../../tools/pack/field.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
+import { ClientFields } from "../../client/core/fields-late.ts";
 import { FIELDS_SEEN } from "../../client/core/fields-seen.ts";
+import { ClientSession } from "../../client/core/session.ts";
+import { STRIKE_SHELL, Shots } from "../../client/core/shots.ts";
+import { packBolt, writeBolt } from "../../shared/net/bolts.ts";
+import { BitWriter } from "../../shared/net/codec.ts";
+import { EVENT_BOLTS, S_EVENT } from "../../shared/net/protocol.ts";
+import type { Connection } from "../../shared/net/transport.ts";
 import { takeInHand } from "../fixtures/gather.ts";
 import { camp, id, look, press, screen, until } from "../kit/kit.ts";
 import { fieldsModule, strangerShell } from "../fixtures/fields.ts";
 import { fillFirst } from "../fixtures/full-packet.ts";
+import { flatWorld } from "../fixtures/world.ts";
 
 const [X, Z, R] = [256, 300, 14];
 const TICK = 3000;
@@ -232,6 +240,49 @@ test("a round's end on a shell strikes it, one ten centimetres off does not, and
   expect(Array.from(sight.strikes.subarray(0, 6))).toEqual([X, 0, Z - 10.04, i, 500, 1]);
   expect(sight.strikes[6 + 5]).toBe(BLAST_STRENGTH);
   expect(Math.hypot(sight.strikes[6]! - X, sight.strikes[7]!, sight.strikes[8]! - Z)).toBeCloseTo(10, 6);
+});
+
+test("another's bullet from 500 m aslant strikes the shell, its packed end off it", () => {
+  const t = table();
+  stranger(t, X, Z, 10);
+  const world = flatWorld();
+  const conn: Connection = { open: true, send() {}, close() {}, onMessage: null, onClose: null };
+  const session = new ClientSession(conn, { name: "eve", key: new Uint8Array(16), registry: world.reg, resolveMap: () => null });
+  const fields = new ClientFields(session);
+  fields.table = t;
+  session.fields = fields;
+  session.shown = TICK;
+  const shots = new Shots(world.reg), sight = FIELDS_SEEN.of!(session)!;
+  const packed = new Uint32Array(5), rifle = world.kind("core:round_rifle"), lean = (55 * Math.PI) / 180;
+  const strikes: number[][] = [];
+  shots.onStrike = (...a) => void strikes.push(a);
+  let off = 0;
+  for (let k = 0; k < 8; k++) {
+    // It ends on the shell 6 m up, having come 500 m down a way 55 degrees off the shell's own way out there.
+    const turn = 0.5 + k * 0.11, out = [0.8 * Math.sin(turn), 0.6, -0.8 * Math.cos(turn)], side = [Math.cos(turn), 0, Math.sin(turn)];
+    const to = [X + 10 * out[0]!, 10 * out[1]!, Z + 10 * out[2]!];
+    const d = out.map((v, i) => -(v * Math.cos(lean) + side[i]! * Math.sin(lean)));
+    const w = new BitWriter(64);
+    packBolt(to[0]! - d[0]! * 500, to[1]! - d[1]! * 500, to[2]! - d[2]! * 500, d[0]!, d[1]!, d[2]!, packed, 0);
+    w.u8(S_EVENT);
+    w.u8(EVENT_BOLTS);
+    w.u8(1);
+    writeBolt(w, packed, 0, rifle, 0, 0, 0, 500, 1, 7);
+    conn.onMessage!(0, w.bytes().slice());
+    const end = session.events.at(-1)!;
+    off = Math.max(off, Math.abs(Math.hypot(end.vx - X, end.vy, end.vz - Z) - 10));
+    shots.absorb(session, world, 100 + k);
+    expect(sight.struck).toBe(k + 1);
+    const o = k * 6, at = [sight.strikes[o]!, sight.strikes[o + 1]!, sight.strikes[o + 2]!];
+    expect(Math.hypot(at[0]! - X, at[1]!, at[2]! - Z)).toBeCloseTo(10, 6);
+    expect(Math.hypot(at[0]! - to[0]!, at[1]! - to[1]!, at[2]! - to[2]!)).toBeLessThan(0.3);
+  }
+  // Some end was told further off the shell than a told end may lie and be its.
+  expect(off).toBeGreaterThan(TOLD_NEAR);
+  // Each round's streak tells its strike on the shell, where the shell is and not where its message put the end.
+  shots.step(world, null, 0, 1000);
+  expect(strikes.map((s) => s[6])).toEqual(Array(8).fill(STRIKE_SHELL));
+  for (const s of strikes) expect(Math.hypot(s[0]! - X, s[1]!, s[2]! - Z)).toBeCloseTo(10, 6);
 });
 
 test("the shells make no objects frame to frame, struck all the while", () => {

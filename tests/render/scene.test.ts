@@ -587,7 +587,9 @@ test("low poly asks for no surface and no texture, draws nothing with a material
   // It was 2041450253 until the Tek Generator's, the teleporter's, the tek shield's and the turrets' meshes took numbers.
   // It was 4048830402 until the teleporter's pad took one shape for both kinds and its own two meshes.
   // The six collection kits renumber the meshes in these two packets.
-  expect(hash).toBe(159420059);
+  // It was 159420059 until the muzzle flash and the flare (tools/pack/muzzle.ts) took mesh numbers.
+  // It was 3244443286 until the cube that stood in for a flash and a blast gave up its number: with it back, it is that again.
+  expect(hash).toBe(48235936);
 
   // The same scene with a saddle on the nearest and the farthest tube (FL5). Each is drawn on its tube's bones, rigid with
   // it when the frame has no bones to pose it, at its tube's level or, where the tube is drawn coarser, at the coarsest of
@@ -641,7 +643,9 @@ test("low poly asks for no surface and no texture, draws nothing with a material
   // The saddled scene uses the same wreck kinds and distance-based loose item levels.
   // And 3741717295 until the devices' meshes, as above.
   // And 1056611150 until the pad's shape and meshes, as above.
-  expect(saddled.hash).toBe(1715220333);
+  // And 1715220333 until the muzzle flash and the flare, as above.
+  // And 4115179552 until the cube gave up its number, as above.
+  expect(saddled.hash).toBe(1443239903);
 });
 
 test("a sized draw at the size a mesh was made draws as it always did, flat and with materials; at another size it is that much larger", () => {

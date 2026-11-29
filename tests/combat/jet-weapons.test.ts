@@ -1,11 +1,11 @@
-// The jet's weapons through the real server and clients: the cannon's rounds judged at the pilot's view tick and credited
-// to the pilot, a locked missile that chases a helicopter down and goes off with the rocket's look, a missile's fuse that
+// The jet's weapons through the real server and clients: the cannon's rounds judged at the pilot's view tick, credited
+// to the pilot and told as the jet's the tick they are fired, a locked missile that chases a helicopter down and goes off with the rocket's look, a missile's fuse that
 // meets a craft in the sky, idle weapons that cost nothing, and racks kept across a restart and filled at the bench.
 
 import { expect, test } from "bun:test";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { makeHandle } from "../../shared/ids.ts";
-import { EVENT_BLAST, RESULT_OK } from "../../shared/net/protocol.ts";
+import { EVENT_BLAST, EVENT_BOLTS, EVENT_SHOT, RESULT_OK, S_EVENT } from "../../shared/net/protocol.ts";
 import { SURFACE_AIR, SURFACE_VEHICLE } from "../../shared/net/rockets.ts";
 import { BURST_LOOKS } from "../../shared/content/kinds/weapons.ts";
 import { BTN_PRIMARY, BTN_SECONDARY } from "../../shared/sim/character.ts";
@@ -15,6 +15,15 @@ import { writeMap } from "../../shared/world/mapfile.ts";
 import type { SkyPoint, SkyTaken, SkyTarget } from "../../server/sky.ts";
 import { ARMS, LOCK_LOCKED, WARN_MISSILE } from "../../server/vehicle-weapons.ts";
 import { WARN_SEEKING } from "../../client/core/arms.ts";
+import { RemoteSample, type ClientSession, type CombatEvent } from "../../client/core/session.ts";
+import { SOURCE_VEHICLE } from "../../client/core/emitters.ts";
+import type { Camera } from "../../client/core/render/camera.ts";
+import type { Characters } from "../../client/core/render/characters.ts";
+import type { FramePacket } from "../../client/core/render/packet.ts";
+import { Shots } from "../../client/core/shots.ts";
+import { VehicleEmitter, vehicleRounds, type VehicleView } from "../../client/core/vehicle-emitter.ts";
+import { predictedVehiclePose } from "../../client/core/vehicle-view.ts";
+import { corePack } from "../fixtures/pack.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -71,6 +80,137 @@ test("the cannon's rounds are judged where the pilot saw its target, and credite
       expect(pilot.arms.now?.rounds).toBe(220 - h.host.vehicleWeapons.rounds);
     } finally { h.host.shutdown(); }
   }
+});
+
+test("a cannon round is told the tick it fires as the jet's, and to its pilot as own", () => {
+  const h = new Harness({}, 12, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(8)) });
+  try {
+    const pilot = h.join("pilot"), watcher = h.join("watcher"); h.run(1200);
+    const c = h.client(pilot)!, ents = h.world.ents;
+    const e = board(h, 0, 200, 200);
+    ents.setPosition(h.client(watcher)!.ent, 215, 0, 200);
+    h.run(500);
+    // The ticks a round left in, and the ticks a batch of rounds went to the watcher in.
+    const firedAt: number[] = [], toldAt: number[] = [];
+    const weapons = h.host.vehicleWeapons, step = weapons.step.bind(weapons);
+    weapons.step = () => { const was = weapons.rounds; step(); if (weapons.rounds > was) firedAt.push(h.world.tick); };
+    const conn = h.client(watcher)!.conn, send = conn.send.bind(conn);
+    conn.send = (channel: number, data: Uint8Array): void => {
+      if (data[0] === S_EVENT && data[1] === EVENT_BOLTS) toldAt.push(h.world.tick);
+      send(channel, data);
+    };
+    const shots = (s: ClientSession): CombatEvent[] => s.events.filter(ev => ev.kind === EVENT_SHOT);
+    h.pilots[0]!.buttons = BTN_PRIMARY; h.run(400); h.pilots[0]!.buttons = 0; h.run(300);
+    expect(firedAt.length).toBeGreaterThan(2);
+    expect(toldAt).toEqual(firedAt);
+    const seen = shots(watcher), own = shots(pilot), round = h.reg.index.get("core:cannon_round")!;
+    expect([seen.length, own.length]).toEqual([firedAt.length, firedAt.length]);
+    expect(seen.every(ev => !ev.flies && ev.item === round && ev.shooter === e && !ev.mine)).toBe(true);
+    expect(own.every(ev => !ev.flies && ev.item === round && ev.shooter === e && ev.mine === true)).toBe(true);
+    // A round that meets the ground 5 cm from its muzzle is told as a tenth of a metre long: one of no length would read as one that flies on.
+    watcher.events.length = 0;
+    h.host.projectiles.vehicleRound(c, h.host.records.byPid.get(c.pid)!, e, h.reg.index.get("core:jet_cannon")!, round, 215, .05, 205, [0, -1, 0]);
+    h.run(100);
+    expect(h.host.projectiles.lastEnd.y).toBeCloseTo(0, 3);
+    const short = shots(watcher);
+    expect(short.map(ev => [ev.flies, ev.shooter])).toEqual([[false, e]]);
+    expect(short[0]!.y - short[0]!.vy).toBeGreaterThan(.06);
+    expect(short[0]!.y - short[0]!.vy).toBeLessThan(.13);
+  } finally { h.host.shutdown(); }
+});
+
+/**
+ * A client's shots of what `s` was told, drawn with the vehicle's gun placed as `view` draws it (vehicle-emitter.ts) and no
+ * body's gun drawn, and what each frame draws, in the world: a mesh's name, where it is, and which way.
+ */
+function drawing(s: ClientSession, view: VehicleView) {
+  const pack = corePack(), shots = new Shots(view.reg, pack), world = s.world!;
+  shots.emitFrom(SOURCE_VEHICLE, new VehicleEmitter(view), vehicleRounds(view.reg));
+  const rows: { mesh: string; at: number[]; way: number[] }[] = [];
+  const packet = { boneCount: 0 } as FramePacket;
+  const cam = { x: 0, y: 0, z: 0, fovY: 1.2, zoom: 1, boxVisible: () => true } as unknown as Camera;
+  const bodies = {
+    firedFrom: () => false,
+    loose: (p: FramePacket, mesh: number, x: number, y: number, z: number, dx: number, dy: number, dz: number) => {
+      rows[p.boneCount++] = { mesh: pack.header.meshes[mesh]!.id, at: [x, y, z], way: [dx, dy, dz] };
+      return true;
+    },
+    poseLoose: (_p: FramePacket, row: number, x: number, y: number, z: number, dx: number, dy: number, dz: number) => void Object.assign(rows[row]!, { at: [x, y, z], way: [dx, dy, dz] }),
+  } as unknown as Characters;
+  /** A frame at `ms`: what was told is taken and drawn, then `posing` moves what is drawn before the guns are posed. */
+  const frame = (ms: number, posing?: () => void) => {
+    shots.absorb(s, world, ms, view.remote);
+    shots.step(world, view.remote, 100 + ms * 0.03, ms);
+    rows.length = packet.boneCount = 0;
+    shots.draw(bodies, packet, cam, 100 + ms * 0.03);
+    posing?.();
+    shots.poseOnGuns(bodies, packet, cam);
+    return { flash: rows.find((r) => r.mesh === "core:muzzle_flash"), streak: rows.find((r) => r.mesh === "core:tracer") };
+  };
+  return { shots, frame };
+}
+
+test("the cannon's flash and streak leave the drawn nose, for a watcher and the pilot", () => {
+  const h = new Harness({}, 13, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(8)) });
+  try {
+    const pilot = h.join("pilot"), watcher = h.join("watcher"); h.run(1200);
+    const e = board(h, 0, 200, 200), ents = h.world.ents;
+    ents.setPosition(h.client(watcher)!.ent, 215, 0, 200);
+    h.run(500);
+    const round = h.reg.index.get("core:cannon_round")!;
+    // The cannon's round is a vehicle's; the missile is a rocket, and leaves the jet its own way.
+    expect(vehicleRounds(h.reg)).toEqual([round]);
+    h.pilots[0]!.buttons = BTN_PRIMARY; h.run(40); h.pilots[0]!.buttons = 0; h.run(100);
+    const told = (s: ClientSession): CombatEvent => s.events.find(ev => ev.kind === EVENT_SHOT && ev.item === round)!;
+    const seen = told(watcher), own = told(pilot);
+    watcher.events.splice(0, Infinity, seen);
+    pilot.events.splice(0, Infinity, own);
+    // The watcher draws the parked jet where the server has it: the flash is on the muzzle the round was fired from, along the nose.
+    const remote = new RemoteSample();
+    watcher.sampleRemote(remote);
+    const jet = [...remote.id.subarray(0, remote.count)].indexOf(e);
+    expect(jet).toBeGreaterThanOrEqual(0);
+    const view: VehicleView = { session: watcher, remote, reg: h.reg, car: null, vehiclePose: undefined, bx: 0, by: 0, bz: 0, carYaw: 0 };
+    const w = drawing(watcher, view);
+    let { flash, streak } = w.frame(1000);
+    // The told start is packed to 1.6 cm.
+    const near = (x: number, y: number, z: number) => [expect.closeTo(x, 1), expect.closeTo(y, 1), expect.closeTo(z, 1)];
+    expect(flash!.at).toEqual(near(seen.x, seen.y, seen.z));
+    expect(flash!.way).toEqual([expect.closeTo(0, 2), expect.closeTo(0, 2), expect.closeTo(1, 2)]);
+    expect(streak).toBeDefined();
+    const start = [w.shots.tracers[0]!.x, w.shots.tracers[0]!.y, w.shots.tracers[0]!.z];
+    expect(start).toEqual(flash!.at.map((v) => expect.closeTo(v, 6)));
+    // Drawn 6 m further on, the jet carries its flash while it lives; the streak keeps the muzzle it left.
+    ({ flash } = w.frame(1016, () => void (remote.z[jet] = remote.z[jet]! + 6)));
+    expect(flash!.at).toEqual(near(seen.x, seen.y, seen.z + 6));
+    expect([w.shots.tracers[0]!.x, w.shots.tracers[0]!.y, w.shots.tracers[0]!.z]).toEqual(start);
+    expect(w.frame(1100).flash).toBeUndefined();
+    // The pilot sees its own, on the jet as its prediction draws it.
+    const own0 = pilot.own, pose = predictedVehiclePose(pilot.ownPrev, own0, 1, false);
+    const mine = drawing(pilot, { session: pilot, remote: new RemoteSample(), reg: h.reg, car: h.reg.vehicle[ents.kind[e]!], vehiclePose: pose, bx: own0.x, by: own0.y, bz: own0.z, carYaw: own0.vehicleYaw });
+    expect(own.mine).toBe(true);
+    expect(mine.frame(1000).flash!.at).toEqual(near(own.x, own.y, own.z));
+  } finally { h.host.shutdown(); }
+});
+
+test("a cannon round whose jet is not drawn flashes for a frame where it was fired", () => {
+  const h = new Harness({}, 14, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(8)) });
+  try {
+    const watcher = h.join("watcher"); h.join("pilot"); h.run(1200);
+    board(h, 1, 200, 200);
+    h.world.ents.setPosition(h.client(watcher)!.ent, 215, 0, 200);
+    h.run(500);
+    h.pilots[1]!.buttons = BTN_PRIMARY; h.run(40); h.pilots[1]!.buttons = 0; h.run(100);
+    const round = h.reg.index.get("core:cannon_round")!, seen = watcher.events.find(ev => ev.kind === EVENT_SHOT && ev.item === round)!;
+    watcher.events.splice(0, Infinity, seen);
+    const remote = new RemoteSample();
+    const w = drawing(watcher, { session: watcher, remote, reg: h.reg, car: null, vehiclePose: undefined, bx: 0, by: 0, bz: 0, carYaw: 0 });
+    // Nothing at a hand point beside an eye: the flash is on the told muzzle, along the round, for its one frame.
+    const { flash } = w.frame(1000);
+    expect(flash!.at).toEqual([seen.x, seen.y, seen.z]);
+    expect(w.shots.flashes[0]!.until - w.shots.flashes[0]!.born).toBe(1);
+    expect(w.frame(1016).flash).toBeUndefined();
+  } finally { h.host.shutdown(); }
 });
 
 test("a missile locked on a helicopter chases it down, its crew warned, and goes off as a rocket", () => {

@@ -183,13 +183,16 @@ test("three hundred frames of a busy scene draw what they drew before", () => {
   // The pad's one shape for both its kinds moves the kind numbers: e3f8049 with a shape for each.
   // It was dfff45 until the turret collection's six more turrets joined the pack: their grey boxes number the meshes
   // after them on.
-  expect(beforePlain).toBe("e4ab9b61");
+  // It was e4ab9b61 until the muzzle flash and the flare (tools/pack/muzzle.ts) took mesh numbers, and d9e5716d with
+  // them until the cube that stood in for a flash and a blast gave up its: with the cube back it is d9e5716d again.
+  expect(beforePlain).toBe("16955e99");
   // And 8a56e259 without them.
   // And abaec19d without the launcher's and the fire's.
   // And 9b5eca1d without the map events' crates and the jet's kinds, and c0bba30d with the UFO's core a box.
   // And b9cef0b9 until the pad's one shape, as above.
   // It was 48be305d until the same six turrets joined the pack.
-  expect(hash).toBe("469ac249");
+  // It was 469ac249 until the flash and the flare, and ef0f8805 until the cube went, as above.
+  expect(hash).toBe("3194c9e1");
   // What the hash cannot say: the 300 frames' draws, triangles and bytes put on the card. A change that moves the hash
   // and leaves the frames as they were leaves these.
   expect(counts).toEqual([34500, 32934000, 0]);
@@ -222,12 +225,14 @@ test("three hundred frames of a busy scene draw what they drew before", () => {
   // And 63cbed4d until the map events' crates and the jet's kinds, and cb9a5279 with the UFO's core a box, as above.
   // And 45222e55 until the pad's one shape, as above.
   // It was 3fba755 until the turret collection's six turrets joined the pack, as above.
-  expect(saddled.beforePlain).toBe("a8fcc091");
+  // It was a8fcc091 until the flash and the flare, and 2594d981 until the cube went, as above.
+  expect(saddled.beforePlain).toBe("743fa4c5");
   // And e2d31e0d until the things blocked out and their box.
   // And 8e058329 until the launcher's and the fire's meshes.
   // And 3e37a70d until the map events' crates and the jet's kinds, and 47f3aaf1 with the UFO's core a box.
   // And 679a0f85 until the pad's one shape, as above.
   // It was be587b5d until the turret collection's six turrets joined the pack, as above.
-  expect(saddled.hash).toBe("a6a06df9");
+  // It was a6a06df9 until the flash and the flare, and b00702b9 until the cube went, as above.
+  expect(saddled.hash).toBe("4315896d");
   expect(saddled.counts).toEqual([34800, 32952000, 0]);
 });

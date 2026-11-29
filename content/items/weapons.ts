@@ -43,21 +43,21 @@ export const WEAPONS: readonly Def[] = [
   // A bow does half the arrow's damage undrawn and all of it after 1.2 s of draw (DRAW_MIN, shared/sim/damage.ts).
   // ark.wiki.gg, Bow, infobox, 2026-11-15: weight 8; durability 50 at 1 a use, so 50 uses. Its reloadtime of 4.3 is not
   // taken: our 0.66 s stands (DEV134).
-  { type: "item", class: "weapon", id: id("bow"), stack: 1, weight: 8, color: 3, weapon: { kind: "bow", ammo: ARROWS, power: 1, reload: 0.66, draw: 1.2, uses: 50, melee: BLOW, mesh: id("bow"), hold: "bow", ...BOW_AIM } },
+  { type: "item", class: "weapon", id: id("bow"), stack: 1, weight: 8, color: 3, weapon: { kind: "bow", ammo: ARROWS, power: 1, reload: 0.66, draw: 1.2, uses: 50, melee: BLOW, mesh: id("bow"), hold: "bow", muzzle: [0.015, 0.097, -0.022], ...BOW_AIM } },
   // A stone arrow from a crossbow does 95, a tranquilizer arrow 34.5 (ARK 35, DEV137).
   // ark.wiki.gg, Crossbow, infobox, 2026-11-15: weight 8; reloadtime 2.61 (its rateoffire 0.383 is one over it); durability
   // 100 at 1 a use, so 100 uses.
-  { type: "item", class: "weapon", id: id("crossbow"), stack: 1, weight: 8, color: 4, weapon: { kind: "gun", ammo: ARROWS, power: 95 / 55, reload: 2.61, uses: 100, wet: true, melee: BLOW, mesh: id("crossbow"), hold: "rifle", ...CROSSBOW_AIM } },
+  { type: "item", class: "weapon", id: id("crossbow"), stack: 1, weight: 8, color: 4, weapon: { kind: "gun", ammo: ARROWS, power: 95 / 55, reload: 2.61, uses: 100, wet: true, melee: BLOW, mesh: id("crossbow"), hold: "rifle", pose: "sighted", muzzle: [0, 0.020, 0.460], ...CROSSBOW_AIM } },
   // ark.wiki.gg, Longneck Rifle, infobox, 2026-11-15: weight 15; 280 a round, magazinesize 1, reloadtime 4.5; durability 70
   // at 1 a use, so 70 uses.
-  { type: "item", class: "weapon", id: id("rifle"), stack: 1, weight: 15, label: "long rifle", color: 228, weapon: { kind: "gun", ammo: [id("round_rifle"), id("dart_tranq"), id("dart_shock")], power: 1, reload: 4.5, uses: 70, fits: ATTACHMENTS, melee: BLOW, mesh: id("rifle"), hold: "rifle", ...RIFLE_AIM } },
+  { type: "item", class: "weapon", id: id("rifle"), stack: 1, weight: 15, label: "long rifle", color: 228, weapon: { kind: "gun", ammo: [id("round_rifle"), id("dart_tranq"), id("dart_shock")], power: 1, reload: 4.5, uses: 70, fits: ATTACHMENTS, melee: BLOW, mesh: id("rifle"), hold: "rifle", pose: "sighted", muzzle: [0, 0.022, 0.980], ...RIFLE_AIM } },
   // ark.wiki.gg, Simple Pistol, infobox and text, 2026-11-15: weight 5; 100 a round, magazinesize 6, reloadtime 3.33,
   // rateoffire 2.1 a second (14 ticks between shots, 0.467 s); durability 60 at 0.2 a use, "a total of 300 uses".
-  { type: "item", class: "weapon", id: id("pistol"), stack: 1, weight: 5, color: 2, weapon: { kind: "gun", ammo: [id("round_pistol")], power: 1, clip: 6, reload: 3.33, interval: 1 / 2.1, uses: 300, fits: ATTACHMENTS, melee: BLOW, mesh: id("pistol"), hold: "pistol", ...PISTOL_AIM } },
+  { type: "item", class: "weapon", id: id("pistol"), stack: 1, weight: 5, color: 2, weapon: { kind: "gun", ammo: [id("round_pistol")], power: 1, clip: 6, reload: 3.33, interval: 1 / 2.1, uses: 300, fits: ATTACHMENTS, melee: BLOW, mesh: id("pistol"), hold: "pistol", pose: "sighted", muzzle: [0, 0.040, 0.230], ...PISTOL_AIM } },
   // ark.wiki.gg, Shotgun, infobox and notes, 2026-11-15 (W3): the double-barrel; rangeddamage "64*10" (10 pellets of 64,
   // each its own collision check), magazinesize 2, reloadtime 3.33, rateoffire 2.85, weight 10, durability 300 at 1 a use,
   // attachments none. Its piece is W9's, in the firearms asset.
-  { type: "item", class: "weapon", id: id("shotgun"), stack: 1, weight: 10, color: 4, weapon: { kind: "gun", ammo: [id("round_shotgun")], power: 1, clip: 2, reload: 3.33, interval: 1 / 2.85, uses: 300, melee: BLOW, mesh: id("shotgun"), hold: "rifle", ...SHOTGUN_AIM } },
+  { type: "item", class: "weapon", id: id("shotgun"), stack: 1, weight: 10, color: 4, weapon: { kind: "gun", ammo: [id("round_shotgun")], power: 1, clip: 2, reload: 3.33, interval: 1 / 2.85, uses: 300, melee: BLOW, mesh: id("shotgun"), hold: "rifle", pose: "sighted", muzzle: [0, 0.020, 0.680], ...SHOTGUN_AIM } },
 
   // The flare gun (W6; ark.wiki.gg Flare Gun, read 2026-11-15): "only good for one use, breaking after firing a single
   // flare", which lights "until it hit[s] the ground", best "fired directly above you"; weight 0.5; no harm (its melee is
@@ -66,13 +66,13 @@ export const WEAPONS: readonly Def[] = [
   // thrown weapon is, and its flare is its own round (D447), which carries a light and so flies as a prop (core:flare_live,
   // server/projectiles.ts) that rises, sinks slowly and goes out where it lands. Its speed, the light's reach and colour,
   // the stack of 1 and its throw's pose in place of a pistol's are ours (DEV156, DEV157). Until rendering has local lights
-  // the flare is a bright mesh (D436): the blast's yellow cube, a metre across, until the art gives it its own.
+  // the flare is a bright mesh (D436): a small glowing star, core:flare (tools/pack/muzzle.ts).
   {
     type: "item", class: "weapon", id: id("flare_gun"), label: "flare gun", stack: 1, weight: 0.5, color: 3,
     weapon: { kind: "thrown", uses: 1, mesh: id("flare_gun"), hold: "pistol" },
-    ammo: { damage: 0, type: "fire", speed: 40, gravity: 9.81, light: { reach: 40, color: 10 }, mesh: id("blast") },
+    ammo: { damage: 0, type: "fire", speed: 40, gravity: 9.81, light: { reach: 40, color: 10 }, mesh: id("flare") },
   },
-  { type: "prop", class: "projectile", id: id("flare_live"), mesh: id("blast"), color: 10, radius: 0.5, height: 1 },
+  { type: "prop", class: "projectile", id: id("flare_live"), mesh: id("flare"), color: 10, radius: 0.5, height: 1 },
 
   // How each is made, from the same infoboxes on 2026-11-15: requiredlevel, engrampoints, the ingredients, craftingtime where
   // the page gives one, and the Crafting XP the page shows (its craftingxp times the global 4 of patches 253.0 and 313.5, as

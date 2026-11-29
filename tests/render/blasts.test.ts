@@ -13,6 +13,8 @@ import { BURST_REACH, Blasts, LOBES_MID, LOBES_NEAR, MAX_BURSTS, MAX_LEFT, MAX_T
 import { Camera } from "../../client/core/render/camera.ts";
 import { DETAIL_FLAT_FRAGMENT, DETAIL_LIT_FRAGMENT } from "../../client/core/render/detailtext.ts";
 import { FIRE_BLAZE, UNGRADED } from "../../client/core/render/fire-light.ts";
+import type { FireLights } from "../../client/core/render/fire-lights.ts";
+import type { Mirage } from "../../client/core/render/mirage.ts";
 import { DETAIL, DETAIL_FLOATS, DETAIL_GLOW, DETAIL_SMOKE, DETAIL_TEK, DRAW_BLEND, DRAW_DETAILS, DRAW_FIRE, FIRES_AT, FramePacket } from "../../client/core/render/packet.ts";
 import { SETTING_ROWS, Settings } from "../../client/core/settings.ts";
 import { SHAKE_LAUNCH, SHAKE_MOST, SHAKE_MS, Shake, blastShake } from "../../client/core/view/shake.ts";
@@ -34,6 +36,8 @@ const hf = buildProvingHeightfield();
 /** Open grass beyond the plaza, and a place 12 m from it to stand. */
 const [X, Z] = [236, 372];
 const ROCKET = BURST_LOOKS.indexOf("rocket");
+const PLAIN = BURST_LOOKS.indexOf("plain");
+const ENERGY = BURST_LOOKS.indexOf("energy");
 const SURFACES = [SURFACE_AIR, SURFACE_GROUND, SURFACE_BUILT, SURFACE_WATER, SURFACE_BODY, SURFACE_VEHICLE];
 
 /** The details and the blasts alone, with no scene: an eye `far` metres from (X, Z) on a tier, a frame in so both know it. */
@@ -620,4 +624,135 @@ test("effects validate their shapes and blend with premultiplied colour", () => 
   expect(shell.includes("this.set(blend, false, !blend, false, blend);")).toBe(true);
   expect(shell.includes("(this.weighed = weighed) ? gl.ONE : gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE")).toBe(true);
   expect(shell.includes("(flags & DRAW_CUTOUT) !== 0, false, fire);")).toBe(true);
+});
+
+/** The effects a blast may ask the details for, by the names its parts have. */
+const NAMES = ["blast_flash", "blast_glow", "blast_soot", "blast_smoke", "blast_dust", "blast_debris", "blast_sparks", "scorch", "blast_spray", "splash_drops", "splash_ring", "blast_wisps", "blast_mist", "splash/blast_column", "splash/blast_curtain"];
+
+/** A blast of `look` alone, 12 m off on medium: the colour words of what it made by part, and how many particles it asked for. */
+function thrown(look: number, surface: number, radius: number, seed: number, tier: Tier = tierOf("medium")): { made: Map<string, number[]>; asked: number; count: number } {
+  const a = alone(tier);
+  const name = new Map(NAMES.map((n) => [a.details.effectOf(n.includes("/") ? n : `core:details/${n}`), n.split("/").pop()!]));
+  const burst = a.details.burst.bind(a.details);
+  let asked = 0;
+  a.details.burst = (...args: Parameters<Details["burst"]>): number => {
+    asked += args[9] ?? 0;
+    return burst(...args);
+  };
+  a.blasts.burst(look, X, surface === SURFACE_AIR ? a.y + 6 : a.y, Z, 0, 1, 0, radius, surface, 0, seed, 0);
+  const made = new Map<string, number[]>(), pool = a.details.pool;
+  for (let i = 0; i < pool.count; i++) {
+    const n = name.get(pool.effect[i]!) ?? `effect ${pool.effect[i]}`;
+    made.set(n, [...(made.get(n) ?? []), pool.colourA[i]!]);
+  }
+  return { made, asked, count: pool.count };
+}
+/** A colour word's blue is over its red. */
+const cold = (w: number): boolean => ((w >>> 16) & 255) > (w & 255);
+
+test("an energy blast burns nothing: its flash, sparks and dust ring, the flash and sparks cold", () => {
+  for (const surface of [SURFACE_GROUND, SURFACE_BUILT, SURFACE_AIR, SURFACE_BODY]) {
+    const { made } = thrown(ENERGY, surface, 3, blastSeed(4, X, 0, Z));
+    for (const n of ["blast_soot", "blast_smoke", "blast_debris", "blast_wisps", "scorch", "blast_glow"]) expect([surface, n, made.has(n)]).toEqual([surface, n, false]);
+    expect([made.has("blast_flash"), made.has("blast_sparks"), made.has("blast_dust")]).toEqual([true, true, surface === SURFACE_GROUND || surface === SURFACE_BUILT]);
+    expect([...made.get("blast_flash")!, ...made.get("blast_sparks")!].every(cold)).toBe(true);
+  }
+  // A plain one burns as it did, in its own warm colours.
+  const plain = thrown(PLAIN, SURFACE_GROUND, 3, blastSeed(4, X, 0, Z)).made;
+  expect(["blast_smoke", "blast_soot", "blast_debris", "scorch", "blast_glow"].every((n) => plain.has(n))).toBe(true);
+  expect([...plain.get("blast_flash")!, ...plain.get("blast_sparks")!].some(cold)).toBe(false);
+  // On water it throws up the water's column and curtain, and no smoke.
+  const wet = thrown(ENERGY, SURFACE_WATER, 3, blastSeed(4, X, 0, Z)).made;
+  expect([wet.has("blast_column"), wet.has("blast_curtain"), wet.has("blast_smoke"), wet.has("blast_soot"), wet.has("blast_dust")]).toEqual([true, true, false, false, false]);
+});
+
+test("an energy blast asks for fewer particles than a plain one, and keeps within its tier from 0.5 m to 60 m", () => {
+  const SEEDS = [1, 2, 3, 4];
+  for (const radius of [0.5, 3, 60]) for (const surface of SURFACES) {
+    let energy = 0, plain = 0;
+    for (const s of SEEDS) {
+      const seed = blastSeed(s, X, surface, Z);
+      const e = thrown(ENERGY, surface, radius, seed);
+      energy += e.asked;
+      plain += thrown(PLAIN, surface, radius, seed).asked;
+      expect(e.count).toBeLessThanOrEqual(tierOf("medium").bursts.particles);
+    }
+    expect([radius, surface, energy < plain]).toEqual([radius, surface, true]);
+  }
+  // With room on the screen, on the tier with the most, it stays within the tier's particles.
+  for (const radius of [0.5, 60]) {
+    const ultra = tierOf("ultra"), roomy = { ...ultra, details: { ...ultra.details, share: 1, fill: 1e9 } };
+    for (const surface of SURFACES) expect(thrown(ENERGY, surface, radius, 9, roomy).count).toBeLessThanOrEqual(ultra.bursts.particles);
+  }
+  // At the Tek bolt's 3 m on the ground it makes about half what a plain one does.
+  const made = (look: number): number => SEEDS.reduce((n, s) => n + thrown(look, SURFACE_GROUND, 3, blastSeed(s, X, 1, Z)).count, 0);
+  expect(made(ENERGY)).toBeLessThan(0.65 * made(PLAIN));
+});
+
+test("an energy blast's dust ring ends at its reach, 0.5 m to 60 m", () => {
+  const effects = pack.header.details!.effects, dust = effects.findIndex((e) => e.id === "core:details/blast_dust");
+  for (const radius of [3, 20]) {
+    const a = alone(tierOf("medium"), 14 + radius);
+    a.blasts.burst(ENERGY, X, a.y, Z, 0, 1, 0, radius, SURFACE_GROUND, 0, 11, 0);
+    const pool = a.details.pool;
+    let far = 0;
+    for (let t = 0; t < 1.2; t += 1 / 20) {
+      a.p.beginFrame();
+      a.details.frame(a.p, a.cam, null, [], [], null, hf, a.p.tier, t * 1000);
+      for (let i = 0; i < pool.count; i++) if (pool.effect[i] === dust) far = Math.max(far, Math.hypot(pool.x[i]! - X, pool.z[i]! - Z));
+    }
+    expect([radius, far > 0.8 * radius, far < 1.2 * radius]).toEqual([radius, true, true]);
+  }
+  // Half a metre still makes its flash and sparks, and no particle of any size is not a number.
+  const tiny = alone(tierOf("medium"));
+  tiny.blasts.burst(ENERGY, X, tiny.y, Z, 0, 1, 0, 0.5, SURFACE_GROUND, 0, 11, 0);
+  expect(tiny.details.pool.count).toBeGreaterThan(2);
+  for (let i = 0; i < tiny.details.pool.count; i++) expect(Number.isFinite(tiny.details.pool.size[i]!)).toBe(true);
+});
+
+test("an energy blast draws no fire and leaves none, and its light, far glow and shock are cold", () => {
+  const { scene } = view;
+  clock += 60000;
+  frame("high", 14, clock);
+  scene.blasts.burst(ENERGY, X, hf.heightAt(X, Z), Z, 0, 1, 0, 3, SURFACE_GROUND, 0, 7, clock);
+  for (const ms of [16, 100, 250]) {
+    const p = frame("high", 14, clock + ms);
+    expect([ms, fires(p).length, leftBurning(p).length, scene.blasts.draws]).toEqual([ms, 0, 0, 0]);
+  }
+  expect(scene.blasts.alight).toBe(1);
+  expect([leftBurning(frame("high", 14, clock + 1500)).length, scene.blasts.alight]).toEqual([0, 0]);
+  clock += 60000;
+
+  // Its light: cold at its flash and as it fades; a plain one's warm, as it was.
+  const light = (look: number, ms: number): number[] => {
+    const a = alone(tierOf("medium"));
+    a.blasts.burst(look, X, a.y, Z, 0, 1, 0, 3, SURFACE_GROUND, 0, 7, 0);
+    const out: number[] = [];
+    a.blasts.light({ add: (_x: number, _y: number, _z: number, l: number, r: number, g: number, b: number) => void out.push(l, r, g, b) } as unknown as FireLights, a.cam, ms);
+    return out;
+  };
+  for (const ms of [0, 200]) {
+    const [l, r, , b] = light(ENERGY, ms) as [number, number, number, number];
+    expect([ms, l > 0, b > r]).toEqual([ms, true, true]);
+  }
+  // At its first instant the flash is 60 of its 74 parts of light (FLASH_LIGHT, BALL_LIGHT).
+  const white = 60 / 74, [, r, g, b] = light(PLAIN, 0) as [number, number, number, number];
+  expect([r, g, b].map((v) => Math.round(v * 1000))).toEqual([1, 0.42 + 0.38 * white, 0.12 + 0.43 * white].map((v) => Math.round(v * 1000)));
+  // The shock bends the air about it; no hot air rises over it, as it does over a fireball.
+  const air = (look: number): string[] => {
+    const a = alone(tierOf("medium"));
+    a.blasts.burst(look, X, a.y, Z, 0, 1, 0, 3, SURFACE_GROUND, 0, 7, 0);
+    const out: string[] = [];
+    a.blasts.waver({ ring: () => void out.push("ring"), over: () => void out.push("over") } as unknown as Mirage, a.cam, 50);
+    return out;
+  };
+  expect([air(ENERGY), air(PLAIN)]).toEqual([["ring"], ["ring", "over"]]);
+  // Too far off for its parts, it is one cold card of light.
+  const far = alone(tierOf("medium"), BURST_REACH + 30);
+  far.blasts.burst(ENERGY, X, far.y, Z, 0, 1, 0, 3, SURFACE_GROUND, 0, 7, 0);
+  far.blasts.cards(far.cam, 50);
+  far.p.beginFrame();
+  far.blasts.write(far.p);
+  const misc = far.p.detailWords[DETAIL.misc]!, colour = far.p.detailWords[DETAIL.colourA]!;
+  expect([far.p.detailCount, (misc >>> 8) & 255, cold(colour)]).toEqual([1, DETAIL_GLOW, true]);
 });

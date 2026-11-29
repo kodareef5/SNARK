@@ -10,12 +10,13 @@ import { BURST_LOOKS } from "../../../shared/content/kinds/weapons.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { EVENT_BLAST, EVENT_DEATH, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_ROCKET, EVENT_SHOT, SHOT_HEARD } from "../../../shared/net/protocol.ts";
 import { shotDir } from "../../../shared/sim/aim.ts";
-import { FLIGHT_TICKS, launchSpeed } from "../../../shared/sim/projectiles.ts";
+import { FLIGHT_TICKS, HITSCAN_RANGE, launchSpeed } from "../../../shared/sim/projectiles.ts";
 import { GEAR_COUNT, GEAR_HELD } from "../../../shared/sim/entities.ts";
 import { V_FOOD, V_HEALTH, V_WATER, type Vitals } from "../../../shared/sim/vitals.ts";
 import { ACT_DRAW, ACT_EQUIP, ACT_RELOAD, ACT_SWING, FISTS, HOLD_NAMES, HOLD_PISTOL, HOLD_RIFLE, HOLD_THROW, POSE_LAUNCHER } from "../../../shared/sim/weapon.ts";
 import { cueKey } from "../../../shared/sound/cues.ts";
 import { WRECK } from "../../../shared/world/breaking.ts";
+import { lookDirection } from "../../../shared/world/ray.ts";
 import type { CombatEvent, LocalShot, RemoteSample } from "../session.ts";
 import type { Hear } from "./bodies.ts";
 import { SOUND_SPEED, STRIKE_LATEST } from "./supply.ts";
@@ -39,6 +40,7 @@ const WHOOSH_FADE = 160;
 const UNTOLD_MS = 2000;
 const ROCKET = BURST_LOOKS.indexOf("rocket");
 const GRENADE = BURST_LOOKS.indexOf("grenade");
+const ENERGY = BURST_LOOKS.indexOf("energy");
 /** A hitscan line that passes this near the ear whizzes. */
 const WHIZ = 4;
 /** Health below this share beats; food or water below this share growls. */
@@ -70,6 +72,7 @@ const K = {
   debris: cueKey("burst/debris"),
   wave: cueKey("burst/shockwave"),
   distant: cueKey("burst/distant"),
+  energy: cueKey("burst/energy"),
   marker: cueKey("hit/marker"),
   head: cueKey("hit/head"),
   kill: cueKey("kill"),
@@ -283,12 +286,13 @@ export class ActionSounds {
         // A thrown weapon that is its own round, the bola, was heard as it was thrown.
         if (this.reg.weapon[e.item]?.hold === HOLD_THROW) continue;
         // One told for its round's sake, from past hearing on the ground, as the server measures it, has no report.
-        if (Math.hypot(e.x - ex, e.z - ez) > SHOT_HEARD) continue;
-        const d = Math.hypot(e.x - ex, e.y - ey, e.z - ez);
-        const h = this.ammoHold[e.item]! >= 0 ? this.ammoHold[e.item]! : HOLD_RIFLE;
-        const gun = h === HOLD_RIFLE || h === HOLD_PISTOL;
-        if (gun && d > SHOT_FAR) hear(survivor, K.far, -1, e.x, e.y, e.z, 0, 1, false);
-        else this.shot(h, this.ammoWeapon[e.item]!, survivor, e.x, e.y, e.z, false, false, hear);
+        if (Math.hypot(e.x - ex, e.z - ez) <= SHOT_HEARD) {
+          const d = Math.hypot(e.x - ex, e.y - ey, e.z - ez);
+          const h = this.ammoHold[e.item]! >= 0 ? this.ammoHold[e.item]! : HOLD_RIFLE;
+          const gun = h === HOLD_RIFLE || h === HOLD_PISTOL;
+          if (gun && d > SHOT_FAR) hear(survivor, K.far, -1, e.x, e.y, e.z, 0, 1, false);
+          else this.shot(h, this.ammoWeapon[e.item]!, survivor, e.x, e.y, e.z, false, false, hear);
+        }
         if (!e.flies) this.line(e, ex, ey, ez, survivor, hear);
       } else if (e.kind === EVENT_ROCKET) {
         const motor = reg.ammoFlame[e.item]! > 0;
@@ -301,7 +305,8 @@ export class ActionSounds {
         }
         // One told again is the round already heard.
         if (this.rockets.some((r) => r.id === e.id)) continue;
-        if (e.back < LEFT_NOW) {
+        // A turret's bolt is heard from the turrets' code (sound/mounts.ts), not as a gun in hand.
+        if (e.back < LEFT_NOW && e.mount === undefined) {
           const h = this.ammoHold[e.item]! >= 0 ? this.ammoHold[e.item]! : HOLD_RIFLE;
           this.shot(h, this.ammoWeapon[e.item]!, survivor, e.x, e.y, e.z, false, false, hear, motor);
         }
@@ -320,7 +325,8 @@ export class ActionSounds {
             if (d <= WAVE_NEAR) hear(survivor, K.wave, -1, e.x, e.y, e.z, 0, 1 - 0.5 * (d / WAVE_NEAR), false, late);
             if (d <= DEBRIS_NEAR) hear(survivor, K.debris, -1, e.x, e.y, e.z, 0, 0.8, false, late + DEBRIS_AFTER);
           }
-        } else {
+        } else if (look === ENERGY) hear(survivor, K.energy, -1, e.x, e.y, e.z, 0, 1, false, late);
+        else {
           hear(survivor, d <= BLAST_NEAR ? K.near : K.blastFar, -1, e.x, e.y, e.z, 0, 1, false, late);
           if (look === GRENADE && d <= DEBRIS_NEAR) hear(survivor, K.debris, -1, e.x, e.y, e.z, 0, 0.5, false, late + DEBRIS_AFTER);
         }
@@ -383,15 +389,20 @@ export class ActionSounds {
     if (key !== undefined) hear(owner, key, entity, x, y, z, flat ? 0 : 1.2, 0.9, flat);
   }
 
-  /** A hitscan shot's line: a whiz where it passes near the ear, and a ricochet where it ends. */
+  /** A hitscan shot's line: a whiz where it passes near the ear, and a ricochet where it ends. One of many rays tells its aim, not its ends. */
   private line(e: CombatEvent, ex: number, ey: number, ez: number, owner: number, hear: Hear): void {
-    const dx = e.vx - e.x;
-    const dy = e.vy - e.y;
-    const dz = e.vz - e.z;
+    const d = this.dir, many = e.rays > 1;
+    let dx = e.vx - e.x, dy = e.vy - e.y, dz = e.vz - e.z;
+    if (many) {
+      lookDirection(e.vx, e.vy, d);
+      dx = d[0]! * HITSCAN_RANGE;
+      dy = d[1]! * HITSCAN_RANGE;
+      dz = d[2]! * HITSCAN_RANGE;
+    }
     const len2 = dx * dx + dy * dy + dz * dz || 1;
     const t = Math.max(0, Math.min(1, ((ex - e.x) * dx + (ey - e.y) * dy + (ez - e.z) * dz) / len2));
     const near = Math.hypot(e.x + dx * t - ex, e.y + dy * t - ey, e.z + dz * t - ez);
     if (near < WHIZ && t > 0.02 && t < 0.98) hear(owner, K.whiz, -1, e.x + dx * t, e.y + dy * t, e.z + dz * t, 0, 1, false);
-    hear(owner, K.ricochet, -1, e.vx, e.vy, e.vz, 0, 0.7, false);
+    if (!many) hear(owner, K.ricochet, -1, e.vx, e.vy, e.vz, 0, 0.7, false);
   }
 }

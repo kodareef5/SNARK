@@ -18,18 +18,18 @@ export const AMMO: readonly Def[] = [
   // 2026-11-15: rounds weigh 0.1 and darts 0.2, each stacking to 100; the rifle's round does 280 and the pistol's 100
   // (Longneck Rifle, Simple Pistol); a dart does 26, the tranquilizer dart adding six times that in torpor at once and 2.5
   // times over 5 s, the shocking one twelve times and five times (Tranquilizer Comparison Table, Utility).
-  { type: "item", class: "ammo", id: id("round_rifle"), stack: 100, weight: 0.1, label: "rifle round", color: 6, ammo: { damage: 280, type: "bullet" } },
-  { type: "item", class: "ammo", id: id("round_pistol"), stack: 100, weight: 0.1, label: "pistol round", color: 6, ammo: { damage: 100, type: "bullet" } },
+  { type: "item", class: "ammo", id: id("round_rifle"), stack: 100, weight: 0.1, label: "rifle round", color: 6, ammo: { damage: 280, type: "bullet", flash: 0.34 } },
+  { type: "item", class: "ammo", id: id("round_pistol"), stack: 100, weight: 0.1, label: "pistol round", color: 6, ammo: { damage: 100, type: "bullet", flash: 0.16 } },
   // ark.wiki.gg, Simple Shotgun Ammo, infobox, 2026-11-15 (W3): weight 0.1, stack 100; a shell is the double-barrel's 10
   // pellets of 64 (Shotgun). Its damage falls off with range ("lacks any sort of long-range capabilities", Shotgun): whole
   // to 10 m, none at 40 m. No page gives a number; ours are DEV142.
-  { type: "item", class: "ammo", id: id("round_shotgun"), stack: 100, weight: 0.1, label: "shotgun shell", color: 4, ammo: { damage: 64, type: "bullet", pellets: 10, falloff: { full: 10, none: 40 } } },
+  { type: "item", class: "ammo", id: id("round_shotgun"), stack: 100, weight: 0.1, label: "shotgun shell", color: 4, ammo: { damage: 64, type: "bullet", pellets: 10, falloff: { full: 10, none: 40 }, flash: 0.28 } },
   // A dart is fired bare (W7): loaded with one, the Longneck "cannot use any attachments" (Longneck Rifle), so loading it
   // puts the attachment in the bag (server/items.ts load).
-  { type: "item", class: "ammo", id: id("dart_tranq"), stack: 100, weight: 0.2, label: "tranquilizer dart", color: 9, ammo: { damage: 26, type: "pierce", speed: 120, gravity: 9.81, torpor: { instant: 6, over: 2.5, seconds: 5 }, mesh: id("dart"), bare: true } },
+  { type: "item", class: "ammo", id: id("dart_tranq"), stack: 100, weight: 0.2, label: "tranquilizer dart", color: 9, ammo: { damage: 26, type: "pierce", speed: 120, gravity: 9.81, torpor: { instant: 6, over: 2.5, seconds: 5 }, mesh: id("dart"), bare: true, flash: 0.14 } },
   // The shocking dart spoils in 4 hours into a tranquilizer dart (Shocking Tranquilizer Dart, 2026-11-15: spoilsin 14400,
   // spoilsto Tranquilizer Dart), in hours of 140 seconds.
-  { type: "item", class: "ammo", id: id("dart_shock"), stack: 100, weight: 0.2, spoilHours: 14400 / 140, spoilsInto: id("dart_tranq"), label: "shock dart", color: 6, ammo: { damage: 26, type: "pierce", speed: 120, gravity: 9.81, torpor: { instant: 12, over: 5, seconds: 5 }, buff: id("stunned"), mesh: id("dart"), bare: true } },
+  { type: "item", class: "ammo", id: id("dart_shock"), stack: 100, weight: 0.2, spoilHours: 14400 / 140, spoilsInto: id("dart_tranq"), label: "shock dart", color: 6, ammo: { damage: 26, type: "pierce", speed: 120, gravity: 9.81, torpor: { instant: 12, over: 5, seconds: 5 }, buff: id("stunned"), mesh: id("dart"), bare: true, flash: 0.14 } },
 
   // ark.wiki.gg, Scope Attachment, Silencer Attachment, Flashlight Attachment and Laser Attachment, infoboxes, 2026-11-15:
   // each weighs 0.1. What each does is W7's (planning/reference/weapons-plan.md, M10; ItemDef.attachment): the scope zooms

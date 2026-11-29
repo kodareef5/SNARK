@@ -1051,6 +1051,8 @@ export class GameApp {
       this.split = this.sound && this.stream ? new SplitPort(this.stream.port) : null;
       this.scene = new Scene(world, this.reg, this.pack, this.split ? { manifest: this.stream!.manifest, port: this.split.assets } : this.stream, { farPalms: this.tools?.farPalms ?? false });
       this.scene.shots = this.shots;
+      // What shots strike, and where a vehicle's gun is, come in a file the first frame does not wait for.
+      void import("./shot-strikes-late.ts").then((m) => m.strikes(f, this.shots), () => {});
       this.scene.waterHits = this.f.waterHits;
       this.scene.supply = this.supply;
       this.scene.characters.edition = session.peopleBook.editionColours;

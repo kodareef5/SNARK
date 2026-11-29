@@ -16,6 +16,7 @@ const reg = coreRegistry();
 const ROCKET = reg.index.get("core:rocket")!;
 const LAUNCHER = reg.index.get("core:rocket_launcher")!;
 const GRENADE = reg.index.get("core:grenade")!;
+const TEK = reg.index.get("core:bolt_tek_turret")!;
 const SPEED = reg.ammoSpeed[ROCKET]!;
 
 function event(kind: number, more: Partial<CombatEvent> = {}): CombatEvent {
@@ -131,6 +132,8 @@ test("a blast is heard by what blew and how far, as late as sound takes to come"
   expect(at(100, GRENADE)).toEqual(["blast/near"]);
   expect(at(240, GRENADE)).toEqual(["blast/far"]);
   expect(at(20, 0)).toEqual(["blast/near"]);
+  // The Tek bolt's blast of energy is one cold crack, near or far, and never a fire's boom.
+  expect([at(20, TEK), at(240, TEK)]).toEqual([["burst/energy"], ["burst/energy"]]);
   // However far, it waits no longer than the supply drop's strike does.
   e.heard.length = 0;
   e.a.absorb([event(EVENT_BLAST, { x: 0, y: 0, z: 9000, item: ROCKET, far: 7.5 })], [], 0);

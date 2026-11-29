@@ -1,6 +1,7 @@
 // The turrets' heads (client/core/render/passes/mounts.ts): each turret in view gets its head, one skinned draw for a
 // mesh at a level however many there are, each head on its own ring and gun bones, aimed where its aim says; low poly
-// draws the coarsest level rigid; the reach's sphere is one draw more; and a frame of a hundred makes nothing new.
+// draws the coarsest level rigid; the reach's sphere is one draw more; and a frame of a hundred makes nothing new. The
+// turrets' emitter (client/core/mounts-late.ts) gives the muzzle and barrel the head is drawn with, kicked back.
 
 import { expect, test } from "bun:test";
 import { heapStats } from "bun:jsc";
@@ -8,13 +9,16 @@ import { tierOf } from "../../client/core/assets/tiers.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { BONE_FLOATS, DRAW_BLEND, DRAW_EMISSIVE, DRAW_SKINNED, type FramePacket } from "../../client/core/render/packet.ts";
 import { MOUNT_RANGE_MESH as PASS_RANGE, MountPass, type HeadAim } from "../../client/core/render/passes/mounts.ts";
-import { Scene } from "../../client/core/render/scene.ts";
+import type { Scene } from "../../client/core/render/scene.ts";
+import { SOURCE_MOUNT, type ShotSource } from "../../client/core/emitters.ts";
+import { KICK_BOLT, KICK_BULLET } from "../../client/core/mounts-late.ts";
+import { HELD_MUZZLE, HELD_VENT } from "../../shared/content/kinds/weapons.ts";
 import type { StructureDef } from "../../shared/content/kinds/structures.ts";
-import { Heightfield, TERRAIN_CELL } from "../../shared/world/heightfield.ts";
-import { StructureStore } from "../../shared/world/structures.ts";
+import type { StructureStore } from "../../shared/world/structures.ts";
 import { INSTANCE_BYTES } from "../../shared/pack/pack.ts";
 import { MOUNT_RANGE_MESH, turretMeshes } from "../../tools/pack/turrets.ts";
 import { iconSubjects } from "../../tools/pack/icons.ts";
+import { BareMounts, drawnGun, lineX0 as x0, turretLine, type MountsSession } from "../fixtures/mount-view.ts";
 import { corePack } from "../fixtures/pack.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
@@ -24,24 +28,11 @@ const facet = (reg.defs[AUTO] as StructureDef).mount!;
 const head = corePack().meshIndex.get(facet.head)!;
 const sphere = corePack().meshIndex.get(MOUNT_RANGE_MESH)!;
 
-/** Where the first of a line of `n` turrets stands across: the line is centred on x 512. */
-const x0 = (n: number): number => 512 - (Math.min(n, 20) - 1) * 0.9;
-
 /** A flat map with rows of `n` auto turrets 25 metres ahead of a camera at (512, 3, 485) looking north. */
 function line(n: number): { scene: Scene; pass: MountPass; cam: Camera; structs: StructureStore; refs: number[] } {
-  const dims = { chunksX: 16, chunksZ: 16 };
-  const hf = new Heightfield(dims, TERRAIN_CELL, -32, 1 / 64);
-  hf.heights.fill(32 * 64);
-  const structs = new StructureStore(dims, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts);
-  const refs: number[] = [];
-  for (let k = 0; k < n; k++) refs.push(structs.add(AUTO, x0(n) + (k % 20) * 1.8, 0.45, 510 + Math.floor(k / 20) * 2, 0, 0, 3000));
-  for (const ref of refs) structs.setMountOnline(ref, true);
-  const scene = new Scene({ dims, hf, structs }, reg, corePack());
+  const { scene, cam, structs, refs } = turretLine(AUTO, n);
   const pass = new MountPass(reg, scene.assets);
   scene.mountPass = pass;
-  const cam = new Camera();
-  [cam.x, cam.y, cam.z, cam.yaw, cam.pitch] = [512, 3, 485, 0, -0.08];
-  cam.update();
   return { scene, pass, cam, structs, refs };
 }
 
@@ -234,6 +225,92 @@ test("low poly pitches a tracking barrel to either pole beside rigid idle heads"
     }
     expect([posed, idle]).toEqual([1, 1]);
   }
+});
+
+const TEK = reg.index.get("core:turret_tek")!;
+/** A session whose body stands at the camera, so the line is within the turrets' reach. */
+const near = (): MountsSession => ({ shown: 0, own: { x: 512, z: 485 }, ownHandle: 0 });
+/** A unit way of `yaw` and `pitch`, as a head aims. */
+const way = (yaw: number, pitch: number): [number, number, number] => [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
+
+test("the turrets' emitter gives the muzzle and barrel its head is drawn with, kicked back", () => {
+  const { scene, world, cam, structs, refs } = turretLine(AUTO, 1);
+  scene.assets.tier = tierOf("high");
+  const mounts = new BareMounts(reg, world, null, scene, near()), late = mounts.late;
+  const source: ShotSource = { kind: SOURCE_MOUNT, id: refs[0]!, own: false, ammo: 0, x: 0, y: 0, z: 0 };
+  const out = [0, 0, 0], axis = [0, 0, 0], up = facet.muzzle[1] - facet.pivot[1], ahead = facet.muzzle[2] - facet.pivot[2];
+  mounts.step(0);
+  let now = 1000;
+  for (const [yaw, pitch] of [[0, 0], [1.1, 0.4], [-2.5, -0.6], [Math.PI, 1.2]] as const) {
+    late.fired(source, ...way(yaw, pitch), now);
+    for (const after of [0, 60]) {
+      if (after > 0) mounts.step(now + after);
+      const m = late.mounts.get(refs[0]!)!, kick = m.kick;
+      expect(kick).toBeCloseTo(after === 0 ? KICK_BULLET : KICK_BULLET * (1 - after / 120) ** 2, 6);
+      const drawn = drawnGun(scene.build(cam, null), head, up, ahead, cam)!;
+      expect(late.firedFrom(source, HELD_MUZZLE, out, axis)).toBe(true);
+      for (let k = 0; k < 3; k++) {
+        expect(out[k]!).toBeCloseTo(drawn.tip[k]!, 3);
+        expect(axis[k]!).toBeCloseTo(drawn.axis[k]!, 5);
+        expect(axis[k]!).toBeCloseTo(way(yaw, pitch)[k]!, 5);
+      }
+      // The kick takes the drawn muzzle back along its barrel.
+      expect(Math.hypot(out[0]! - m.x, out[1]! - (m.y + up), out[2]! - m.z)).toBeCloseTo(ahead - kick, 6);
+    }
+    now += 1000;
+  }
+  // Only a muzzle is given; a parked head, an unpowered one, and a ref with no structure give none.
+  expect(late.firedFrom(source, HELD_VENT, out, axis)).toBe(false);
+  structs.setMountOnline(refs[0]!, false);
+  expect(late.firedFrom(source, HELD_MUZZLE, out, axis)).toBe(false);
+  late.fired(source, 0, 0, 1, now);
+  expect(late.firedFrom(source, HELD_MUZZLE, out, axis)).toBe(false);
+  const none = { ...source, id: refs[0]! + 5 };
+  late.fired(none, 0, 0, 1, now);
+  expect(late.mounts.get(none.id)!.kind).toBe(-1);
+  expect(late.firedFrom(none, HELD_MUZZLE, out, axis)).toBe(false);
+});
+
+test("a Tek head kicks back further and longer than a bullet turret's", () => {
+  const { world, refs } = turretLine(TEK, 1);
+  const mounts = new BareMounts(reg, world, null, undefined, near()), late = mounts.late;
+  const source: ShotSource = { kind: SOURCE_MOUNT, id: refs[0]!, own: false, ammo: 0, x: 0, y: 0, z: 0 };
+  mounts.step(0);
+  late.fired(source, 0, 0, 1, 100);
+  const m = late.mounts.get(refs[0]!)!;
+  const kicks = [100, 200, 300, 399, 400].map((now) => (mounts.step(now), m.kick));
+  expect(kicks[0]).toBe(KICK_BOLT);
+  expect(kicks[1]! / KICK_BOLT).toBeCloseTo((2 / 3) ** 2, 6);
+  expect(kicks[3]).toBeGreaterThan(0);
+  expect(kicks[4]).toBe(0);
+  // Back at rest and still, a head no row holds is let go.
+  expect(late.mounts.has(refs[0]!)).toBe(false);
+});
+
+test("frames of a hundred heads firing and kicking make nothing new", () => {
+  const { scene, world, cam, refs } = turretLine(TEK, 100);
+  scene.assets.tier = tierOf("high");
+  const mounts = new BareMounts(reg, world, null, scene, near()), late = mounts.late;
+  const source: ShotSource = { kind: SOURCE_MOUNT, id: 0, own: false, ammo: 0, x: 0, y: 0, z: 0 };
+  const out = new Float64Array(3), axis = new Float64Array(3);
+  let answered = 0;
+  const frame = (f: number): void => {
+    mounts.step(f * 16);
+    for (let k = 0; k < refs.length; k++) {
+      source.id = refs[k]!;
+      // Each fires every twelfth frame, within the hold, so none is let go.
+      if ((f + k) % 12 === 0) late.fired(source, Math.sin(f * 0.05), 0.2 * Math.cos(f * 0.07), Math.cos(f * 0.05), f * 16);
+      if (late.firedFrom(source, HELD_MUZZLE, out, axis)) answered++;
+    }
+    scene.build(cam, null);
+  };
+  for (let f = 0; f < 200; f++) frame(f);
+  Bun.gc(true);
+  const before = heapStats().objectCount;
+  for (let f = 200; f < 500; f++) frame(f);
+  Bun.gc(true);
+  expect(heapStats().objectCount - before).toBeLessThan(40);
+  expect(answered).toBeGreaterThan(400 * 100);
 });
 
 test("a turret's head waits for its chunk to be laid out near, so none hangs over a base not yet drawn", () => {
