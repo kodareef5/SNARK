@@ -383,6 +383,48 @@ test("a vault whose floor goes comes down whole, onto whatever is under it, with
   expect(h.host.items.audit()).toEqual([]);
 });
 
+test("forty-one falling vaults land whole on one spot", () => {
+  const h = new Harness();
+  const g = flatGround(h, 12, 12);
+  const x = units(g.x + 6) / U;
+  const z = units(g.z + 6) / U;
+  const structs = h.world.structs;
+  const floor = start({ structs, reg }, id("foundation_wood"), x, g.y + FOUNDATION_THICK / 2, z, 0, 1);
+  const top = floorTop(structs, reg, floor, units(x), units(z)) / U;
+  const vault = id("vault");
+  const half = reg.halfY[vault]!;
+  const records = Array.from({ length: 41 }, () => h.host.fixtures.ensure(structs.add(vault, x, top + half, z, 0, 1, 100)));
+  expect(h.host.setSetting("TheMaxStructuresInRange", "1")).toBe("");
+  structs.damage(floor, 1e9, h.world.tick);
+  h.run(1000);
+  expect(h.host.build.landed).toBe(records.length);
+  expect(new Set(records.map((r) => r.at)).size).toBe(records.length);
+  const y = Math.ceil(h.world.hf.heightAt(x, z) * U) / U + half;
+  for (const r of records) expect(row(h, r.at)).toEqual({ kind: vault, x, y, z, hp: 100 });
+  h.host.shutdown();
+});
+
+test("a falling vault in a full chunk spills its goods and tells its owner", () => {
+  const made = builder();
+  const { h, at, structs } = made;
+  const ada = made.sessions[0]!;
+  made.hold(ada, "foundation");
+  const floor = setDown(made, ada, at.x, at.z + 4).ref;
+  equip(made, ada, "piece_vault", 6, 1);
+  const vault = setDown(made, ada, at.x, at.z + 4, floor).ref;
+  expect(vault).toBeGreaterThanOrEqual(0);
+  h.host.items.mint(h.host.fixtures.ensure(vault), id("stone"), 7);
+  structs.add(id("pillar_wood"), at.x + 1.75, at.y + 1.375, at.z + 4, 0, ada.tribe.team, 100);
+  expect(h.host.setSetting("MaxStructuresPerChunk", "1")).toBe("");
+  structs.damage(floor, 1e9, h.world.tick);
+  h.run(1000);
+  expect(h.host.build.landed).toBe(0);
+  expect(ada.log.some((line) => line.text.includes("1 of 1 structures in this chunk"))).toBe(true);
+  const cache = [...h.host.records.byPid.values()].find((r) => r.name === "vault" && r.at === -1);
+  expect(cache && h.host.items.inv(cache).total(id("stone"))).toBe(7);
+  h.host.shutdown();
+});
+
 test("a vault that comes down onto a sloped roof lands on the slope under its middle, not at the height of the roof's top edge, and stands there", () => {
   const reg = hullRegistry();
   const kind = (name: string): number => reg.index.get(name)!;

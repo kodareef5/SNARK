@@ -1,21 +1,26 @@
-// The claims grid (server/claims.ts): the enemy range and the structure cap, read from 16 m cells and proved against a scan.
+// Building limits and the claims grid that counts pieces in range.
 
 import { expect, test } from "bun:test";
 import { buildReason } from "../../client/core/build.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { ENEMY_FOUNDATION, ENEMY_PILLAR } from "../../server/build.ts";
+import { BuildLimits } from "../../server/limits.ts";
+import { Rules } from "../../server/settings/rules.ts";
 import { CAP_CELLS, CLAIM_CELL, Claims } from "../../server/claims.ts";
 import { STRUCT_UNITS, chunkCount, type MapDims } from "../../shared/coords.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
 import { CMD_PLACE, CMD_SELECT, RESULT_LIMIT, RESULT_OK } from "../../shared/net/protocol.ts";
 import { writeNew } from "../../shared/net/place.ts";
 import { Rng } from "../../shared/rng.ts";
-import { GONE_BLAST, GONE_FELL, StructureStore, type PlacedRows } from "../../shared/world/structures.ts";
+import { GONE_BLAST, GONE_FELL, MAX_SLOTS_PER_CHUNK, StructureStore, type PlacedRows } from "../../shared/world/structures.ts";
+import { makeVerdict, validateFree, type Site } from "../../shared/world/lattice/place.ts";
+import { freePose } from "../../shared/world/snap.ts";
 import { STRUCT_DEMOLISH } from "../../shared/world/upkeep.ts";
+import { boxBase, layBase } from "../../tools/bench/base.ts";
 import { PIECES, builder } from "../fixtures/build.ts";
 import { scanNear } from "../fixtures/enemy-scan.ts";
 import { join, start } from "../fixtures/slots.ts";
-import { coreRegistry } from "../fixtures/world.ts";
+import { coreRegistry, flatWorld } from "../fixtures/world.ts";
 
 const reg = coreRegistry();
 const id = (name: string): number => reg.index.get(`core:${name}`)!;
@@ -283,14 +288,14 @@ test("a piece over the structure cap is refused with both numbers", () => {
   expect(h.say(ada, "setting TheMaxStructuresInRange 3")[0]).toContain("TheMaxStructuresInRange=3");
   const had = count(ada, "foundation");
   expect(found()).toBe(RESULT_LIMIT);
-  expect(said).toBe("3 of 3 structures here");
+  expect(said).toBe("3 of 3 structures within 96 m");
   expect([count(ada, "foundation"), h.host.build.refused]).toEqual([had, 1]);
   // Room is made by a higher cap, by a piece taken down, or by no cap at all.
   h.say(ada, "setting TheMaxStructuresInRange 4");
   expect(found()).toBe(RESULT_OK);
   const third = h.host.build.last;
   expect(found()).toBe(RESULT_LIMIT);
-  expect(said).toBe("4 of 4 structures here");
+  expect(said).toBe("4 of 4 structures within 96 m");
   expect(act(ada, third, STRUCT_DEMOLISH)).toBe(RESULT_OK);
   ada.onResult = (_seq, c) => void (code = c);
   expect([found(), found()]).toEqual([RESULT_OK, RESULT_LIMIT]);
@@ -298,6 +303,132 @@ test("a piece over the structure cap is refused with both numbers", () => {
   expect(found()).toBe(RESULT_OK);
   expect(h.host.items.audit()).toEqual([]);
   h.host.shutdown();
+});
+
+test("the forty-first pillar hears the small limit and either zero lifts it", () => {
+  const { h, sessions: [ada], hold, at, count, structs } = builder();
+  hold(ada!, "pillar");
+  const kind = id("pillar_wood"), team = ada!.tribe.team;
+  const pose = makeVerdict().pose;
+  freePose((x, z) => h.world.hf.heightAt(x, z), reg, kind, at.x, at.z + 4, 0, 0, pose);
+  const x = pose.x / U, y = pose.y / U, z = pose.z / U;
+  let said = "", code = -1;
+  ada!.onPlaced = (p) => {
+    code = p.code;
+    said = buildReason(reg, ada!, p.code, p);
+  };
+  const build = () => {
+    ada!.command(CMD_PLACE, (w) => writeNew(w, 0, pose.x, pose.z, 0));
+    h.run(100);
+    return code;
+  };
+  // The stack sits on the edge of the sphere, clear of the pillar's collider.
+  for (let i = 0; i < 39; i++) structs.add(kind, x + 2.25, y, z, 0, team, 100);
+  structs.add(kind, x + 2.25, y + 1 / U, z, 0, team, 100);
+  expect(build()).toBe(RESULT_OK);
+  structs.remove(h.host.build.last);
+  structs.add(kind, x + 2.25, y, z, 0, team, 100);
+  const before = count(ada!, "pillar");
+  expect(build()).toBe(RESULT_LIMIT);
+  expect(said).toBe("40 of 40 structures within 2.25 m");
+  expect(count(ada!, "pillar")).toBe(before);
+  h.say(ada!, "setting RadiusStructuresInSmallRadius 224.6");
+  expect(build()).toBe(RESULT_LIMIT);
+  expect(said).toBe("40 of 40 structures within 2.25 m");
+  h.say(ada!, "setting RadiusStructuresInSmallRadius 0");
+  expect(build()).toBe(RESULT_OK);
+  structs.remove(h.host.build.last);
+  h.say(ada!, "setting RadiusStructuresInSmallRadius 225");
+  h.say(ada!, "setting MaxStructuresInSmallRadius 0");
+  expect(build()).toBe(RESULT_OK);
+  h.host.shutdown();
+});
+
+test("a tower of rooms leaves space around every slot at the default radius", () => {
+  const w = flatWorld(1);
+  const pieces = boxBase(reg, "wood", 20, 0, 20, 2, 1, 256);
+  const limits = new BuildLimits({ structs: w.structs, claims: new Claims(w.structs, reg.role) }, new Rules());
+  const refs = layBase(w.structs, pieces, 1, 100);
+  const frame = w.structs.frames.get(w.structs.frameAt(refs[0]!))!;
+  for (const ref of refs) {
+    const t = w.structs.chunks[Math.floor(ref / 65536)]!, slot = ref & 0xffff;
+    expect(limits.words(t.kind[slot]!, t.x[slot]!, t.y[slot]!, t.z[slot]!, frame, 1)).toBe("");
+  }
+});
+
+test("a chunk at its building limit refuses a piece until a slot is freed", () => {
+  const { h, sessions: [ada], at, hold, structs } = builder();
+  hold(ada!, "pillar");
+  h.say(ada!, "setting MaxStructuresPerChunk 1");
+  let said = "", code = -1;
+  ada!.onPlaced = (p) => {
+    code = p.code;
+    said = buildReason(reg, ada!, p.code, p);
+  };
+  const build = (x: number) => {
+    ada!.command(CMD_PLACE, (w) => writeNew(w, 0, Math.round(x * U), Math.round((at.z + 4) * U), 0));
+    h.run(100);
+    return code;
+  };
+  const x = Math.round(at.x);
+  const beside = x % 64 < 32 ? x + 2 : x - 2;
+  expect(build(x)).toBe(RESULT_OK);
+  const first = h.host.build.last;
+  expect(build(beside)).toBe(RESULT_LIMIT);
+  expect(said).toBe("1 of 1 structures in this chunk");
+  structs.remove(first);
+  expect(build(beside)).toBe(RESULT_OK);
+  h.say(ada!, "setting MaxStructuresPerChunk 0");
+  expect(build(x)).toBe(RESULT_OK);
+  h.host.shutdown();
+});
+
+test("the preview gives a chunk count only from nine tenths of its cap", () => {
+  const { h, sessions: [ada], at, hold, structs } = builder();
+  hold(ada!, "pillar");
+  const add = () => structs.add(id("pillar_wood"), at.x, at.y, at.z, 0, 77, 100);
+  const counts = () => [ada!.buildPreview.built, ada!.buildPreview.chunkCap];
+  h.say(ada!, "setting MaxStructuresPerChunk 10");
+  for (let i = 0; i < 8; i++) add();
+  h.run(1200);
+  expect(counts()).toEqual([0, 10]);
+  add();
+  h.run(1200);
+  expect(counts()).toEqual([9, 10]);
+  add();
+  h.run(1200);
+  expect(counts()).toEqual([10, 10]);
+  h.say(ada!, "setting MaxStructuresPerChunk 0");
+  h.run(1200);
+  expect(counts()).toEqual([0, 0]);
+  h.host.shutdown();
+});
+
+test("a full store names its slot limit even after a map piece is removed", () => {
+  const w = flatWorld(1);
+  const mapped = MAX_SLOTS_PER_CHUNK - 1;
+  const kind = id("pillar_wood");
+  const column = new Float32Array(mapped).fill(8);
+  w.structs.placeMap({
+    first: Uint32Array.of(0, mapped), kind: new Uint16Array(mapped), x: column, z: column,
+    y: new Float32Array(mapped), yaw: new Uint16Array(mapped), row: new Uint32Array(0),
+  }, Uint16Array.of(kind), reg.maxHp);
+  w.structs.remove(mapped - 1);
+  expect(w.structs.add(kind, 8, 1.375, 8, 0, 1, 100)).toBe(mapped);
+  const point = { x: 40 * U, y: 1.375 * U, z: 40 * U, yaw: 0 };
+  expect(w.structs.add(kind, 40, 1.375, 40, 0, 1, 100)).toBe(-1);
+  expect(start(w, kind, 40, 1.375, 40, 0, 1)).toBe(-1);
+  expect(w.structs.frames.count).toBe(0);
+  const rules = new Rules();
+  expect(rules.assign("MaxStructuresPerChunk", "0", "console")).toBe("");
+  const limits = new BuildLimits({ structs: w.structs, claims: new Claims(w.structs, reg.role) }, rules);
+  const site: Site = {
+    structs: w.structs, tables: reg, heightAt: () => 0,
+    full: (kind, x, y, z, frame, out) => limits.full(kind, x, y, z, frame, 1, out),
+  };
+  const out = makeVerdict();
+  expect(validateFree(site, kind, point, 40, 2, 40, out)).toBe(RESULT_LIMIT);
+  expect(limits.words(kind, 40, 1.375, 40, null, 1)).toBe("65,535 of 65,535 slots used in this chunk");
 });
 
 /** A seeded world of bases of several tribes over many chunks, with things, pieces set down by pose and nobody's scenery. */

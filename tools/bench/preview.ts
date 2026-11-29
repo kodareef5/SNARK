@@ -7,6 +7,7 @@ import { PredictBuild } from "../../client/core/predict-build.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { compileContent } from "../../shared/content/registry.ts";
+import { makeBuildPreview } from "../../shared/net/build-preview.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
 import { Heightfield, TERRAIN_CELL } from "../../shared/world/heightfield.ts";
 import { lookDirection } from "../../shared/world/ray.ts";
@@ -36,7 +37,7 @@ export function previewRows(section: Section, record: Row): void {
     // The builder stands outside the south wall, at its middle, with walls in hand.
     const own = { x: 190 + side * 1.5, y: 0, z: 186 };
     const inventory = { hotbar: 0, cap: 10, version: 1, count: new Uint16Array(10).fill(100), item: new Uint16Array(10).fill(item("wall")), total: () => 100 };
-    const session = { command: () => 0, inventory, held: 0, handChanging: false, tribe: { team: TEAM }, own, ownKind: reg.index.get("core:survivor")!, ownHandle: 1, world } as unknown as ClientSession;
+    const session = { buildPreview: { ...makeBuildPreview(), smallCap: 40, radius: 2.25 }, previewMapped: () => 0, buildLimitsVersion: 0, command: () => 0, inventory, held: 0, handChanging: false, tribe: { team: TEAM }, own, ownKind: reg.index.get("core:survivor")!, ownHandle: 1, world } as unknown as ClientSession;
     const b = new Builder();
     const dir = [0, 0, 0];
     let frame = 0;

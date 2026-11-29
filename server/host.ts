@@ -1284,7 +1284,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   };
   tribes.onNotice = (pid, text) => notice(pid, text);
   // Templates set down and not yet built: they follow their team, and go with it.
-  const plans = new Plans({ world, game, records, items, tribes, rules });
+  const plans = new Plans({ world, game, records, items, tribes, rules, limits: build.limits });
   build.plans = plans;
   // Pins on the map follow their team and go with it, as plans do.
   const pins = new Pins({ world, game, records, tribes, deadlines, reach: (c) => gaze.lookReach(c) });

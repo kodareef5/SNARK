@@ -273,17 +273,21 @@ export const S_GONE = serverKind();
 /**
  * The answer to a CMD_PLACE that was judged, sent just before its S_RESULT (shared/net/placed.ts). Reliable. The command's
  * sequence u16; pieces placed, 6 bits, then per piece 1 bit for "the chunk of the piece before" or else its chunk u16, and its
- * slot u16; then 1 bit for "stopped", and if so the RESULT_ code u8 and a detail, 3 bits (PLACED_): nothing, the structure in
+ * slot u16; then 1 bit for "stopped", and if so the RESULT_ code u8 and a detail u8 (PLACED_): nothing, the structure in
  * the way (ref u32), the body in the way (entity index varint), a count and its cap (two varints), or metres to another
- * tribe's piece and the metres it needs (two varints). Last, 1 bit for a plan's fill, and if set the place in the plan's
+ * tribe's piece and the metres it needs (two varints). The small count adds its radius in centimetres (varint). Last, 1 bit for a plan's fill, and if set the place in the plan's
  * order to go on from and the pieces passed over as blocked, two varints.
  */
 export const S_PLACED = serverKind();
-export const PLACED_NONE = 0;
-export const PLACED_STRUCTURE = 1;
-export const PLACED_ENTITY = 2;
-export const PLACED_COUNTS = 3;
-export const PLACED_METRES = 4;
+const placedDetail = counter(0);
+export const PLACED_NONE = placedDetail();
+export const PLACED_STRUCTURE = placedDetail();
+export const PLACED_ENTITY = placedDetail();
+export const PLACED_COUNTS = placedDetail();
+export const PLACED_METRES = placedDetail();
+export const PLACED_SMALL = placedDetail();
+export const PLACED_CHUNK = placedDetail();
+export const PLACED_SLOTS = placedDetail();
 /**
  * A plan, to a member of the tribe it belongs to who is near it (shared/net/plan.ts, server/plans.ts). Reliable, and
  * counted in the chunk window. The plan's id varint, then 1 bit: set for the whole record (shared/world/plan.ts
@@ -582,6 +586,8 @@ export const CMD_TALK = command();
 export const TALK_BYE = 255;
 /** Bytes of a talk's line and of an answer's label as sent. */
 export const TALK_LINE_BYTES = 240, TALK_LABEL_BYTES = 96;
+/** The aimed piece's kind u16, middle in lattice units (3 x i32) and frame varint. OWN_STRUCTURES carries the answer. */
+export const CMD_BUILD_PREVIEW = command();
 /** Chunks from its own within which a client says what it kept: the server's structRadius and the one more it lets go at. */
 export const HAVE_REACH = 4;
 export const SPOT_TICKS = 1800;
@@ -774,10 +780,7 @@ export const OWN_STATION = ownKind();
 export const OWN_KEPT = ownKind();
 /** experience f64, level u16, unspent stat points u16. Sent at each gain, so it carries nothing that a gain leaves as it was. */
 export const OWN_XP = ownKind();
-/**
- * structures of every tribe counted round the survivor varint, the most that may stand there varint (0 for no cap). Sent
- * while a building piece is in hand, when either has changed, at most once a second.
- */
+/** The builder's live limits and what stands at its last aim (shared/net/build-preview.ts). */
 export const OWN_STRUCTURES = ownKind();
 /** What the screens play (shared/video/screen.ts writeScreens): the manifest's id, then per screen show, flags, clip, start tick, next clip. */
 export const OWN_SCREEN = ownKind();

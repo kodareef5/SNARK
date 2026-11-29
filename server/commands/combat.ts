@@ -184,12 +184,14 @@ export function addCombatCommands(con: Console): void {
         const yaw = reg.screenFace[kind] ? (c.heldYaw + 32768) & 0xffff : c.heldYaw & 0xffff;
         // A piece that may begin a base begins one, as one set down by hand does. Any other stands by its pose, in no base.
         const begins = team !== 0 && reg.forms.def[kind]?.root !== undefined;
+        const limit = ctx.host.build.limits.words(kind, x, y, z, null, team);
+        if (limit) return limit;
         const ref = begins ? startBase(world.structs, kind, { x: Math.round(x * STRUCT_UNITS), y: Math.round(y * STRUCT_UNITS), z: Math.round(z * STRUCT_UNITS), yaw }, team, def.hp) : world.structs.add(kind, x, y, z, yaw, team, def.hp);
         // A bed is one only with its record, as one built is (Build.place).
         if (ref >= 0 && reg.isBed[kind] === 1) ctx.host.fixtures.ensure(ref);
         // A device is one only with its record too, and its def hears it was set down.
         if (ref >= 0 && reg.device[kind] != null) ctx.host.devices.placed(c.pid, ref);
-        return ref < 0 ? "no room for it there" : `placed ${def.id} (${def.hp} health)`;
+        return ref < 0 ? "this piece does not fit there" : `placed ${def.id} (${def.hp} health)`;
       },
     },
     {

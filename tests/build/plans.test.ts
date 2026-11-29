@@ -5,7 +5,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { plansOf } from "../../client/core/plans.ts";
+import { plansOf, reportWords } from "../../client/core/plans.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { copyBase } from "../../client/core/templates.ts";
 import { ENEMY_FOUNDATION, PLACE_RATE } from "../../server/build.ts";
@@ -16,7 +16,7 @@ import type { BitWriter } from "../../shared/net/codec.ts";
 import { writeFill, writeNew } from "../../shared/net/place.ts";
 import { makePlaced, type Placed as PlacedAnswer } from "../../shared/net/placed.ts";
 import { PLAN_ASKED, PLAN_CHUNK_FULL, PLAN_COOLDOWN, PLAN_ENEMY, PLAN_FAR, PLAN_LIMIT, PLAN_MALFORMED, PLAN_NOTHING, PLAN_NOT_YOURS, PLAN_NOWHERE, PLAN_NO_HAMMER, PLAN_NO_UPLOAD, PLAN_OK, PLAN_OVERLAP, PLAN_TOO_BIG, PLAN_TOO_MANY, PLAN_UNKNOWN_FORM, makePlanCommit, writePlanCommit, type PlanCommit, type PlanReport } from "../../shared/net/plan.ts";
-import { BOX_SELF, CMD_MOVE, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, CMD_SELECT, RESULT_ENEMY_NEAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_NO_SUPPORT, RESULT_OK, RESULT_SHORT } from "../../shared/net/protocol.ts";
+import { BOX_SELF, CMD_MOVE, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, CMD_SELECT, PLACED_SMALL, RESULT_ENEMY_NEAR, RESULT_INVALID, RESULT_LIMIT, RESULT_NOT_YOURS, RESULT_NO_SUPPORT, RESULT_OK, RESULT_SHORT } from "../../shared/net/protocol.ts";
 import { captureBlueprint, encodeBlueprint, makeBlueprint, placeBlueprint, type Blueprint, type BlueprintPiece } from "../../shared/world/blueprint.ts";
 import { poseOf, type LatticePose } from "../../shared/world/lattice/frames.ts";
 import { keyLvl } from "../../shared/world/lattice/module.ts";
@@ -460,6 +460,33 @@ test("plans are capped: a tribe's, a chunk's, a plan's pieces, the wait between 
   h.say(ada!, "setting TheMaxStructuresInRange 1");
   const capped = paste(ada!, one, ground(one, g.x + 30, g.z + 40, 0));
   expect([capped.code, capped.have, capped.cap]).toEqual([PLAN_LIMIT, 1, 1]);
+  expect(reportWords(capped)).toBe("1 of 1 structures within 96 m");
+});
+
+test("a plan checks each piece for crowding when pasted and again when filled", () => {
+  const { h, sessions, recs, g, tp, stock, paste, ground, fill } = builders(["ada"], 70, { MaxStructuresInSmallRadius: 1 });
+  const ada = sessions[0]!;
+  const bp = makeBlueprint("Pair", "ada", "", [at(reg, "foundation", WOOD, grid(0, 0), 0, 0), at(reg, "foundation", WOOD, grid(1, 0), 0, 0)]);
+  const x = g.x + 30, z = g.z + 30;
+  tp(ada, x, z - 4);
+  stock(ada, bp);
+  const commit = ground(bp, x, z, 0);
+  const pillar = h.world.structs.add(id("pillar_wood"), x + 5.125, g.y + 0.1875, z, 0, recs[0]!.team, 100);
+  expect(pillar).toBeGreaterThanOrEqual(0);
+  const pasting = paste(ada, bp, commit);
+  expect([pasting.code, pasting.detail, pasting.a, pasting.b, pasting.radius]).toEqual([PLAN_LIMIT, PLACED_SMALL, 1, 1, 2.25]);
+  expect(reportWords(pasting)).toBe("1 of 1 structures within 2.25 m");
+  expect(h.host.plans.byId.size).toBe(0);
+
+  h.say(ada, "setting MaxStructuresInSmallRadius 0");
+  const ready = paste(ada, bp, commit);
+  expect(ready.code).toBe(PLAN_OK);
+  h.say(ada, "setting MaxStructuresInSmallRadius 1");
+  const stopped = fill(ada, ready.id);
+  expect([stopped.built, stopped.last.code, stopped.last.detail, stopped.last.a, stopped.last.b, stopped.last.radius]).toEqual([1, RESULT_LIMIT, PLACED_SMALL, 1, 1, 2.25]);
+  expect(h.host.items.inv(recs[0]!).total(id("piece_foundation_wood"))).toBe(1);
+  h.world.structs.remove(pillar);
+  expect(fill(ada, ready.id, stopped.last.next).built).toBe(1);
 });
 
 test("a paste needs the hammer in hand, a place near its builder, and a base of the builder's tribe", () => {

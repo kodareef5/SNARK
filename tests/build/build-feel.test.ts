@@ -17,8 +17,9 @@ import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, T_ATTACK, T_CANCEL, T_FOLLOW_ONE } fro
 import { KEY_PROMPT } from "../../client/core/ui/hud.ts";
 import { KEY_STRUCT_FALLS } from "../../client/core/ui/structure.ts";
 import * as touchLayer from "../../client/core/ui/touch.ts";
+import { STRUCT_UNITS } from "../../shared/coords.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
-import { BOX_SELF, CMD_MOVE, RESULT_NO_SNAP, RESULT_NO_SUPPORT, RESULT_OBSTRUCTED, RESULT_WAIT } from "../../shared/net/protocol.ts";
+import { BOX_SELF, CMD_MOVE, PLACED_SMALL, RESULT_LIMIT, RESULT_NO_SNAP, RESULT_NO_SUPPORT, RESULT_OBSTRUCTED, RESULT_WAIT } from "../../shared/net/protocol.ts";
 import { INSTANCE_BYTES, parsePack } from "../../shared/pack/pack.ts";
 import { flatGround } from "../fixtures/arena.ts";
 import { Harness } from "../fixtures/net.ts";
@@ -807,7 +808,7 @@ test("marks of one piece, colour and fade go as one draw of many, each by its ow
   expect(left).toBe(0);
 });
 
-test("past four fifths of the structure cap in range, the line over the hotbar says how many stand there, before a piece is refused for it", () => {
+test("the ghost warns near the range cap and names the count before a click", () => {
   const { h, app, s, run, aim, click, text, b } = client(["piece_foundation_wood"], 0, 20);
   const ox = s.own.x, oy = s.own.y, oz = s.own.z;
   s.text("setting TheMaxStructuresInRange 5");
@@ -829,16 +830,43 @@ test("past four fifths of the structure cap in range, the line over the hotbar s
   expect([h.host.build.placed, s.structuresNear, text(KEY_BUILD_SAYS)]).toEqual([3, 3, "Stability 4 of 4"]);
   click();
   run(1200);
-  expect([h.host.build.placed, s.structuresNear, b.problem, text(KEY_BUILD_SAYS)]).toEqual([4, 4, 0, "4 of 5 structures here   Stability 4 of 4"]);
+  expect([h.host.build.placed, s.structuresNear, b.problem, text(KEY_BUILD_SAYS)]).toEqual([4, 4, 0, "4 of 5 structures within 96 m   Stability 4 of 4"]);
   // The last one that may stand, and then the refusal the line foretold, in the same words.
   click();
   run(1200);
-  expect([h.host.build.placed, text(KEY_BUILD_SAYS)]).toEqual([5, "5 of 5 structures here   Stability 4 of 4"]);
+  expect([h.host.build.placed, b.problem, text(KEY_PROMPT)]).toEqual([5, RESULT_LIMIT, "5 of 5 structures within 96 m"]);
   click();
   run(300);
-  expect([h.host.build.placed, h.host.build.refused, text(KEY_PROMPT)]).toEqual([5, 1, "5 of 5 structures here"]);
+  expect([h.host.build.placed, h.host.build.refused, text(KEY_PROMPT)]).toEqual([5, 1, "5 of 5 structures within 96 m"]);
   // The cap lifted, the line says nothing of it. The piece put away, nothing is sent of it.
   s.text("setting TheMaxStructuresInRange 0");
   run(1200);
   expect([s.structuresCap, text(KEY_BUILD_SAYS)]).toEqual([0, "Stability 4 of 4"]);
+});
+
+test("a steady ghost hears the small and chunk caps before a piece is sent", () => {
+  const { h, app, s, run, look, b, text, team } = client(["piece_foundation_wood"]);
+  app.key("Digit1", true);
+  look(5);
+  run(1200);
+  const { x, y, z } = b.pose;
+  h.world.structs.add(id("pillar_wood"), x / STRUCT_UNITS + 1.9, y / STRUCT_UNITS, z / STRUCT_UNITS, 0, team, 100);
+  s.text("setting MaxStructuresInSmallRadius 1");
+  run(1200);
+  expect([b.problem, text(KEY_PROMPT)]).toEqual([RESULT_LIMIT, "1 of 1 structures within 2.25 m"]);
+  expect(s.buildPreview.seq).toBeGreaterThan(0);
+  expect(s.buildPreview.detail).toBe(PLACED_SMALL);
+  look(5, -Math.PI / 2);
+  run(50);
+  expect(b.problem).toBe(0);
+  look(5);
+  run(1200);
+  s.text("setting RadiusStructuresInSmallRadius 0");
+  run(500);
+  s.text("setting MaxStructuresPerChunk 1");
+  run(1200);
+  expect([b.problem, text(KEY_PROMPT)]).toEqual([RESULT_LIMIT, "1 of 1 structures in this chunk"]);
+  s.text("setting MaxStructuresPerChunk 2");
+  run(1200);
+  expect([b.problem, h.host.build.placed, h.host.build.refused]).toEqual([0, 0, 0]);
 });

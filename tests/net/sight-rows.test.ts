@@ -3,8 +3,16 @@
 // again is not sent them; their tribe's own base, and the same base to its own tribe, is sent whole. A body in the room
 // is left out of a stranger's view as its walls' insides are.
 import { expect, test } from "bun:test";
+import { askBuildPreview, previewLimit } from "../../client/core/build-limits.ts";
 import { RemoteSample } from "../../client/core/session.ts";
+import { STRUCT_UNITS } from "../../shared/coords.ts";
 import { handleIndex } from "../../shared/ids.ts";
+import { writeNew } from "../../shared/net/place.ts";
+import { CMD_PLACE, PLACED_NONE, PLACED_SMALL, RESULT_LIMIT } from "../../shared/net/protocol.ts";
+import { makeVerdict } from "../../shared/world/lattice/place.ts";
+import { freePose } from "../../shared/world/snap.ts";
+import { Found } from "../../shared/world/structures.ts";
+import { builder } from "../fixtures/build.ts";
 import { camp, record, put, survivor } from "../kit/kit.ts";
 import { field } from "../kit/places.ts";
 import { house } from "../fixtures/house.ts";
@@ -38,6 +46,52 @@ function go(h: Parameters<typeof put>[0], s: Parameters<typeof put>[1], spot: { 
 /** Whether the client's store holds a piece of `kind` at `ref`'s slot. */
 const holds = (s: { world: { structs: { chunks: readonly ({ kind: Uint16Array } | null)[] } } | null }, ref: number, kind: number): boolean =>
   s.world!.structs.chunks[Math.floor(ref / 65536)]?.kind[ref & 0xffff] === kind;
+
+test("a stranger's preview and refusal leave out the boxes behind a shut wall", () => {
+  const { h, sessions, at, hold, structs } = builder();
+  const ada = sessions[0]!;
+  hold(ada, "pillar");
+  h.say(ada, "setting MaxStructuresInSmallRadius 1");
+  h.client(ada)!.admin = false;
+  const pillar = h.reg.index.get("core:pillar_wood")!, crate = h.reg.index.get("core:storage_box")!;
+  const verdict = makeVerdict(), pose = verdict.pose;
+  freePose((x, z) => h.world.hf.heightAt(x, z), h.reg, pillar, at.x, at.z + 4, 0, 0, pose);
+  const x = pose.x / STRUCT_UNITS, y = pose.y / STRUCT_UNITS, z = pose.z / STRUCT_UNITS;
+  const room = house(structs, at.y, x - 1.5, z + 0.75, TRIBE);
+  // A room with a slab floor leaves the ground outside clear of enemy foundations.
+  const floor = room.put("ceiling_stone", 1, 1, 0, 0);
+  const wall = room.put("wall_stone", 1, 0, 0, 0);
+  room.put("wall_stone", 1, 2, 0, 0);
+  room.put("wall_stone", 0, 1, 0, 9);
+  room.put("wall_stone", 2, 1, 0, 9);
+  room.put("ceiling_stone", 1, 1, 4, 0);
+  const t = structs.chunks[Math.floor(floor / 65536)]!, s = floor & 0xffff;
+  const boxY = t.y[s]! + h.reg.halfY[t.kind[s]!]! + h.reg.halfY[crate]!;
+  const boxes = Array.from({ length: 6 }, () => structs.add(crate, x, boxY, z + 1.5, 0, TRIBE, 100));
+  askBuildPreview(ada, pillar, x, y, z, 0, h.now);
+  h.run(150);
+  askBuildPreview(ada, pillar, x, y, z, 0, h.now);
+  h.run(1200);
+  expect(holds(ada, wall, h.reg.index.get("core:wall_stone")!)).toBe(true);
+  expect(boxes.every(ref => holds(h, ref, crate))).toBe(true);
+  expect(boxes.every(ref => !holds(ada, ref, crate))).toBe(true);
+  expect(ada.buildPreview.seq).toBeGreaterThan(0);
+  expect(ada.buildPreview.detail).toBe(PLACED_NONE);
+  expect(previewLimit(ada, ada.world!.structs, pillar, x, y, z, null, verdict, new Found())).toBe(false);
+  structs.add(crate, x - 1.5, at.y + h.reg.halfY[crate]!, z, 0, ada.tribe.team, 100);
+  structs.add(crate, x + 1.5, at.y + h.reg.halfY[crate]!, z, 0, 0, 100);
+  h.run(1200);
+  expect([ada.buildPreview.detail, ada.buildPreview.a, ada.buildPreview.b]).toEqual([PLACED_SMALL, 2, 1]);
+  const reply: number[] = [];
+  ada.onPlaced = p => reply.push(p.code, p.detail, p.a, p.b);
+  ada.command(CMD_PLACE, w => writeNew(w, 0, pose.x, pose.z, 0));
+  h.run(200);
+  expect(reply).toEqual([RESULT_LIMIT, PLACED_SMALL, 2, 1]);
+  record(h, ada).team = 0;
+  h.run(200);
+  expect([ada.buildPreview.detail, ada.buildPreview.a]).toEqual([PLACED_SMALL, 1]);
+  h.host.shutdown();
+});
 
 test("a stranger holds the walls of a shut house and not what is in it, until its door opens", () => {
   const { h, ada, b, crate, box, floor } = shutHouse();

@@ -2,14 +2,12 @@
 // pillars stand there. The enemy range and the structure cap are read from it, so neither reads a chunk's slots.
 // Only a piece with an owner is in it. The store tells it of each one set down, gone or given to another team.
 
+import { CLAIM_CELL, CAP_CELLS } from "../shared/world/limits.ts";
 import { CHUNK_SIZE } from "../shared/coords.ts";
 import { ROLE_FOUNDATION, ROLE_PILLAR } from "../shared/world/snap.ts";
 import type { StructureStore } from "../shared/world/structures.ts";
 
-/** Metres to a side of a cell. */
-export const CLAIM_CELL = 16;
-/** The structure cap counts the cells whose middle is within this many cells of the middle of the piece's own: 96 m. */
-export const CAP_CELLS = 6;
+export { CLAIM_CELL, CAP_CELLS } from "../shared/world/limits.ts";
 const PER_CHUNK = CHUNK_SIZE / CLAIM_CELL;
 
 export class Claims {

@@ -7,7 +7,7 @@ import { STRUCT_UNITS, YAW_UNITS } from "../../shared/coords.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
 import { handleIndex } from "../../shared/ids.ts";
 import { PLACE_JOIN, PLACE_NEW, PLACE_PLAN, PLACE_REST, PLACE_RUN_MOST, writeFill, writeJoin, writeNew, writeRest } from "../../shared/net/place.ts";
-import { BOX_SELF, CMD_MOVE, CMD_PLACE, CMD_SELECT, PLACED_METRES, PLACED_NONE, PLACED_STRUCTURE, RESULT_NOT_YOURS, RESULT_NO_SNAP, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, RESULT_WAIT } from "../../shared/net/protocol.ts";
+import { BOX_SELF, CMD_MOVE, CMD_PLACE, CMD_SELECT, PLACED_COUNTS, PLACED_METRES, PLACED_NONE, PLACED_STRUCTURE, RESULT_LIMIT, RESULT_NOT_YOURS, RESULT_NO_SNAP, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, RESULT_WAIT } from "../../shared/net/protocol.ts";
 import { HOTBAR_SLOTS } from "../../shared/sim/items.ts";
 import { capsuleKind, type CollisionWorld } from "../../shared/world/collide.ts";
 import { dirVector, levelY, twOf, worldOf, yawOf } from "../../shared/world/lattice/basis.ts";
@@ -18,6 +18,9 @@ import { PLACE_REACH, SWITCH_MARGIN, candidates, choose, makeCandidates, makeVer
 import { HIT_STRUCTURE, HIT_TERRAIN, castWorld, rayHit } from "../../shared/world/ray.ts";
 import { BUILD_REACH, LIFT_MAX, LIFT_MIN, ROLE_THING, enemyGap, enemyGapFound, freePose, restPose, type Pose } from "../../shared/world/snap.ts";
 import { STABILITY, Support } from "../../shared/world/support.ts";
+import { limitWords } from "../../shared/net/limit-words.ts";
+import { Found } from "../../shared/world/structures.ts";
+import { askBuildPreview, previewLimit } from "./build-limits.ts";
 import { BuildView, PROVISIONAL, type Overlaid } from "./build-view.ts";
 import { ASKED, PREDICT_MOST, type Asking, type PredictBuild } from "./predict-build.ts";
 import type { ClientSession } from "./session.ts";
@@ -147,6 +150,7 @@ export class Builder {
   /** The plan and the piece of it shown, while the mode is PLACE_PLAN. */
   private planId = 0;
   private planIndex = 0;
+  private aimFrame = 0;
   /** The item in hand that places a piece, or 0. */
   get inHand(): number { return this.item; }
   /** The palette colour the piece is shown in: fine, at the last step that stands or waiting, or refused. */
@@ -198,7 +202,7 @@ export class Builder {
   /** The directions the row may run, what its pieces stand on that is not answered for, and what it was last judged for: its direction, the world's shapes and the predicted pieces' stamp. */
   private readonly rowDirs: number[] = [];
   private readonly rowOn: number[] = [];
-  private readonly rowFor = [-1, -1, -1];
+  private readonly rowFor = [-1, -1, -1, -1];
   /** The row's pieces that would stand, as the view is shown them, so each next one is judged with those before it. */
   private readonly trial: Overlaid[] = Array.from({ length: ROW_MOST }, (_, i) => ({ id: -1 - i, kind: 0, mode: PLACE_JOIN, fr: 0, k0: 0, k1: 0, x: 0, y: 0, z: 0, yaw: 0 }));
   /** What the view is shown over the rows, when it was last put together and from what. */
@@ -221,13 +225,13 @@ export class Builder {
   /** Whether `offered` is of the look as it is now. */
   private joining = false;
   /** Slots judged for their marks: what they were judged for, then each one's frame and key, whether it is fine, and its pose. */
-  private readonly judgedFor = [-1, -1, -1, -1];
+  private readonly judgedFor = new Float64Array(5).fill(-1);
   private judgedN = 0;
   private readonly judged = { fr: new Uint32Array(32), k0: new Uint32Array(32), k1: new Uint32Array(32), ok: new Uint8Array(32), x: new Float64Array(32), y: new Float64Array(32), z: new Float64Array(32), yaw: new Uint16Array(32), tw: new Uint8Array(32) };
   /** What the preview was last worked out from. While none of it changes, it stands. */
   private readonly from = new Float64Array(24).fill(NaN);
   /** The problem and its cause the notice was last worded for. */
-  private readonly worded = [-1, -1, -1, -1];
+  private readonly worded = [-1, -1, -1, -1, -1];
   private words = "";
   private qDownAt = -1;
   /** The structure the look is on within BUILD_REACH, or -1: what a pick takes. */
@@ -244,7 +248,7 @@ export class Builder {
   private refusalUntil = 0;
   private asked = 0;
 
-  /** The checks of a place that are this client's to answer: its own body, the other tribes it has been sent, what holds a piece up. The cap is the server's. */
+  /** The checks of a place that are this client's to answer: its own body, the other tribes it has been sent, what holds a piece up. The server supplies its count where rows are hidden. */
   private siteFor(world: CollisionWorld): Asked {
     for (const a of this.sites) if (a.site.structs === world.structs) return a;
     const structs = world.structs;
@@ -253,6 +257,7 @@ export class Builder {
     const stood = new Float64Array(7).fill(-1);
     const slotted = new Float64Array(6).fill(-1);
     const near = new Float64Array(7).fill(-1);
+    const found = new Found();
     const site: Site = {
       structs,
       tables: this.reg!,
@@ -263,6 +268,7 @@ export class Builder {
         const own = session.own;
         return capsuleKind(reg.parts, kind, x, y, z, yaw, tw, own.x, own.y, own.z, reg.bodyRadius[session.ownKind]!, reg.bodyHeight[session.ownKind]!, BODY_SLACK) ? handleIndex(session.ownHandle) : -1;
       },
+      full: (kind, x, y, z, frame, out) => previewLimit(this.session!, structs, kind, x, y, z, frame, out, found),
       shell: (x, y, z, reach) => this.session?.fields?.holds(x, y, z, reach) ?? false,
       enemy: (x, z, out) => {
         if (!this.enemyNear(structs, near, this.reg!, this.session!.tribe.team, x, z)) return false;
@@ -383,7 +389,7 @@ export class Builder {
     }
     // Nothing the preview is worked out from has changed: it stands as it is.
     const from = this.from;
-    const now = [ox, oy, oz, dx, dy, dz, yaw, kind, this.turn, this.free ? 1 : 0, this.lift, seen === world ? 0 : 1, seen.structs.shapes, world.structs.shapes, this.predict?.stamp ?? 0, team, have, item, this.view!.version, this.planSlot ? plansOf(session).revision : 0];
+    const now = [ox, oy, oz, dx, dy, dz, yaw, kind, this.turn, this.free ? 1 : 0, this.lift, seen === world ? 0 : 1, seen.structs.shapes, world.structs.shapes, this.predict?.stamp ?? 0, team, have, item, this.view!.version, this.planSlot ? plansOf(session).revision : 0, session.buildLimitsVersion];
     let same = this.next === 0 && this.raise === 0;
     for (let i = 0; same && i < now.length; i++) same = from[i] === now[i];
     if (!same) {
@@ -391,6 +397,10 @@ export class Builder {
       // What it asked may have turned the view's rows over and back.
       now[12] = seen.structs.shapes;
       from.set(now);
+    }
+    if (this.mode >= 0 && (this.problem === RESULT_OK || this.problem === RESULT_LIMIT)) {
+      const p = this.pose;
+      askBuildPreview(session, this.kind, p.x / STRUCT_UNITS, p.y / STRUCT_UNITS, p.z / STRUCT_UNITS, this.aimFrame, nowMs);
     }
     this.markOthers(session, seen, world, reg, kind, team);
     this.notice = nowMs < this.refusalUntil ? this.refusal : this.words;
@@ -416,6 +426,7 @@ export class Builder {
     const p = this.pose;
     let problem = 0;
     this.mode = -1;
+    this.aimFrame = 0;
     this.on.length = 0;
     // The free point is where the look ends, facing as the builder does, turned by quarters. Open ground and a thing on a floor use it.
     this.freeX = Math.round((ox + dx * reach) * STRUCT_UNITS);
@@ -425,19 +436,22 @@ export class Builder {
     if (planned) {
       // A plan's hologram the piece in hand fills: its own slot and form, whatever is built round it.
       [this.mode, this.planId, this.planIndex, this.kind] = [PLACE_PLAN, planned.plan, planned.index, planned.kind];
+      this.aimFrame = plansOf(session).plans.get(planned.plan)?.record.fr ?? 0;
       problem = planned.problem;
+      verdict.radius = planned.verdict.radius;
       [verdict.detail, verdict.a, verdict.b] = [planned.verdict.detail, planned.verdict.a, planned.verdict.b];
       [p.x, p.y, p.z, p.yaw] = [planned.verdict.pose.x, planned.verdict.pose.y, planned.verdict.pose.z, planned.verdict.pose.yaw];
       this.tw = planned.verdict.pose.tw;
     } else if (reg.role[kind] === ROLE_THING && looked >= 0) {
       // A thing aimed at a structure rests on top of it where the look is, if it is a floor of the builder's tribe.
       this.floor = looked;
+      this.aimFrame = structs.frameAt(looked);
       const t = structs.chunks[Math.floor(looked / 65536)]!;
       if (!restPose(structs, reg, looked, kind, this.freeX / STRUCT_UNITS, this.freeZ / STRUCT_UNITS, this.freeYaw, p)) problem = RESULT_NO_SNAP;
       else if (t.owner[looked & 0xffff] !== team || team === 0) problem = RESULT_NOT_YOURS;
       // The floor is no row yet, so the command has no ref to name it by.
       else if (unbuilt) problem = RESULT_WAIT;
-      else problem = validateFree(site, kind, p, ox, oy, oz, verdict);
+      else problem = validateFree(site, kind, p, ox, oy, oz, verdict, structs.frames.get(this.aimFrame) ?? null);
       if (problem !== RESULT_NO_SNAP && problem !== RESULT_WAIT) this.mode = PLACE_REST;
     } else if (!this.free && candidates(site, kind, team, ox, oy, oz, dx, dy, dz, reach, this.offered) > 0) {
       const c = this.offered;
@@ -464,6 +478,7 @@ export class Builder {
       }
       [at.fr, at.k0, at.k1] = [c.fr[i]!, c.k0[i]!, c.k1[i]!];
       this.mode = PLACE_JOIN;
+      this.aimFrame = at.fr;
       // What stands round the slot says which of the item's forms fits it, and how turned: a roof's once, when the slot
       // is first shown, and the builder may then turn it and change it; a sloped wall's hand at every turn.
       const item = this.item;
@@ -496,13 +511,13 @@ export class Builder {
     if (this.mode !== PLACE_JOIN) this.pinned = false;
     const by = this.by;
     by.detail = PLACED_NONE;
-    if (problem !== 0 && problem !== RESULT_WAIT && this.mode >= 0) [by.detail, by.a, by.b] = [verdict.detail, verdict.a, verdict.b];
+    if (problem !== 0 && problem !== RESULT_WAIT && this.mode >= 0) [by.detail, by.a, by.b, by.radius] = [verdict.detail, verdict.a, verdict.b, verdict.radius];
     // Every one carried is already on its way down.
     if (problem !== RESULT_NO_SNAP && have <= 0) problem = RESULT_SHORT;
     this.problem = problem;
     const w = this.worded;
-    if (w[0] !== problem || w[1] !== by.detail || w[2] !== by.a || w[3] !== by.b) {
-      [w[0], w[1], w[2], w[3]] = [problem, by.detail, by.a, by.b];
+    if (w[0] !== problem || w[1] !== by.detail || w[2] !== by.a || w[3] !== by.b || w[4] !== (by.radius ?? 0)) {
+      [w[0], w[1], w[2], w[3], w[4]] = [problem, by.detail, by.a, by.b, by.radius ?? 0];
       this.words = problem === 0 ? "" : buildReason(reg, session, problem, by, undefined, structs);
     }
   }
@@ -533,7 +548,7 @@ export class Builder {
     for (let q = 0; q < 12; q += keyCls(r.k0) === CLS_EDGE ? 6 : 3) this.rowDirs.push(dirTurn(r.dir, q));
     this.rowOn.length = 0;
     this.rowOn.push(...this.on);
-    [this.rowFor[0], this.rowFor[1], this.rowFor[2]] = [r.dir, session.world?.structs.shapes ?? -1, predict.stamp];
+    [this.rowFor[0], this.rowFor[1], this.rowFor[2], this.rowFor[3]] = [r.dir, session.world?.structs.shapes ?? -1, predict.stamp, session.buildLimitsVersion];
     this.rowGen++;
     return -1;
   }
@@ -619,8 +634,8 @@ export class Builder {
     r.n = Math.max(1, Math.min(ROW_MOST, r.have, PREDICT_MOST - predict.entries.length, n));
     const judgedFor = this.rowFor;
     const shapes = world.structs.shapes;
-    if (judgedFor[0] !== r.dir || judgedFor[1] !== shapes || judgedFor[2] !== predict.stamp) {
-      [judgedFor[0], judgedFor[1], judgedFor[2]] = [r.dir, shapes, predict.stamp];
+    if (judgedFor[0] !== r.dir || judgedFor[1] !== shapes || judgedFor[2] !== predict.stamp || judgedFor[3] !== session.buildLimitsVersion) {
+      [judgedFor[0], judgedFor[1], judgedFor[2], judgedFor[3]] = [r.dir, shapes, predict.stamp, session.buildLimitsVersion];
       [r.ok, r.code] = [0, 0];
       this.rowGen++;
     }
@@ -639,6 +654,7 @@ export class Builder {
       [r.x[i], r.y[i], r.z[i], r.yaw[i], r.tw[i], r.k0s[i], r.k1s[i]] = [q.x / STRUCT_UNITS, q.y / STRUCT_UNITS, q.z / STRUCT_UNITS, q.yaw, q.tw, stepKey.k0, stepKey.k1];
       if (code !== RESULT_OK) {
         r.code = code;
+        by.radius = this.verdict.radius;
         [by.detail, by.a, by.b] = code === RESULT_NO_SNAP ? [PLACED_NONE, 0, 0] : [this.verdict.detail, this.verdict.a, this.verdict.b];
         break;
       }
@@ -661,9 +677,9 @@ export class Builder {
     const at = this.slot;
     const j = this.judged;
     const forWhat = this.judgedFor;
-    const stamp = [kind, this.turn, this.view?.version ?? 0, seen === world ? world.structs.shapes : -1];
-    if (forWhat[0] !== stamp[0] || forWhat[1] !== stamp[1] || forWhat[2] !== stamp[2] || forWhat[3] !== stamp[3]) {
-      [forWhat[0], forWhat[1], forWhat[2], forWhat[3]] = [stamp[0]!, stamp[1]!, stamp[2]!, stamp[3]!];
+    const stamp = [kind, this.turn, this.view?.version ?? 0, seen === world ? world.structs.shapes : -1, session.buildLimitsVersion];
+    if (forWhat[0] !== stamp[0] || forWhat[1] !== stamp[1] || forWhat[2] !== stamp[2] || forWhat[3] !== stamp[3] || forWhat[4] !== stamp[4]) {
+      forWhat.set(stamp);
       this.judgedN = 0;
     }
     const own = session.own;
@@ -740,7 +756,7 @@ export class Builder {
     const r = this.row;
     const s = this.session;
     // Past four fifths of the most structures that may stand here, how many do: first, so a narrow line keeps it.
-    const room = s !== null && s.structuresCap > 0 && s.structuresNear >= s.structuresCap * CAP_SAID_FROM ? `${s.structuresNear.toLocaleString("en-US")} of ${s.structuresCap.toLocaleString("en-US")} structures here` : "";
+    const room = s !== null && s.structuresCap > 0 && s.structuresNear >= s.structuresCap * CAP_SAID_FROM ? limitWords({ detail: PLACED_COUNTS, a: s.structuresNear, b: s.structuresCap }) : "";
     let stands = this.problem === 0 && this.stability >= 0 ? `Stability ${this.stability} of ${this.stabilityMost}` : "";
     if (r.on && r.ok > 0) {
       let least = this.stabilityMost;

@@ -17,9 +17,10 @@ import * as touchLayout from "../../client/core/ui/touch.ts";
 import { ENEMY_FOUNDATION, ENEMY_PILLAR } from "../../server/build.ts";
 import { Rules } from "../../server/settings/rules.ts";
 import { STRUCT_UNITS, TICK_RATE } from "../../shared/coords.ts";
+import { makeBuildPreview, readBuildPreview, writeBuildPreview } from "../../shared/net/build-preview.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { makePlaced, readPlaced, writePlaced } from "../../shared/net/placed.ts";
-import { BOX_SELF, CMD_MOVE, CMD_SELECT, PLACED_COUNTS, PLACED_ENTITY, PLACED_METRES, PLACED_NONE, PLACED_STRUCTURE, RESULT_BODY, RESULT_ENEMY_NEAR, RESULT_LIMIT, RESULT_NO_SNAP, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT } from "../../shared/net/protocol.ts";
+import { BOX_SELF, CMD_MOVE, CMD_SELECT, PLACED_CHUNK, PLACED_COUNTS, PLACED_ENTITY, PLACED_METRES, PLACED_NONE, PLACED_SLOTS, PLACED_SMALL, PLACED_STRUCTURE, RESULT_BODY, RESULT_ENEMY_NEAR, RESULT_LIMIT, RESULT_NO_SNAP, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT } from "../../shared/net/protocol.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { Rng } from "../../shared/rng.ts";
 import { stanceEye } from "../../shared/sim/character.ts";
@@ -102,18 +103,46 @@ test("the placement's answer is read as it was written, with each kind of cause"
     { seq: 1, refs: [], code: RESULT_BODY, detail: PLACED_ENTITY, a: 4321, b: 0 },
     { seq: 2, refs: [], code: RESULT_ENEMY_NEAR, detail: PLACED_METRES, a: 32, b: 50 },
     { seq: 3, refs: [], code: RESULT_LIMIT, detail: PLACED_COUNTS, a: 10500, b: 10500 },
+    { seq: 5, refs: [], code: RESULT_LIMIT, detail: PLACED_SMALL, a: 40, b: 40, radius: 2.25 },
+    { seq: 6, refs: [], code: RESULT_LIMIT, detail: PLACED_CHUNK, a: 12000, b: 12000 },
+    { seq: 7, refs: [], code: RESULT_LIMIT, detail: PLACED_SLOTS, a: 65535, b: 65535 },
     { seq: 4, refs: [], code: RESULT_NO_SNAP, detail: PLACED_NONE, a: 0, b: 0 },
   ];
   for (const c of cases) {
     w.reset();
-    writePlaced(w, { ...c, next: -1, skipped: 0 });
+    const answer = { radius: 0, ...c, next: -1, skipped: 0 };
+    writePlaced(w, answer);
     r.reset(w.bytes());
     expect(readPlaced(r, out)).toBe(true);
-    expect(out).toEqual({ ...c, next: -1, skipped: 0 });
+    expect(out).toEqual(answer);
   }
   // Cut short, it says so and nothing is taken from it.
   r.reset(new Uint8Array(2));
   expect(readPlaced(r, out)).toBe(false);
+});
+
+test("the preview and refusal send the radius in whole centimetres", () => {
+  const w = new BitWriter(64), r = new BitReader();
+  const refusal = { ...makePlaced(), code: RESULT_LIMIT, detail: PLACED_SMALL, a: 40, b: 40 };
+  const preview = makeBuildPreview();
+  const refusalBytes: number[] = [], previewBytes: number[] = [];
+  for (const radius of [1.27, 1.28]) {
+    w.reset();
+    writePlaced(w, { ...refusal, radius });
+    refusalBytes.push(w.byteLength);
+    r.reset(w.bytes());
+    const out = makePlaced();
+    expect(readPlaced(r, out)).toBe(true);
+    expect(out.radius).toBe(radius);
+    w.reset();
+    writeBuildPreview(w, { ...preview, radius });
+    previewBytes.push(w.byteLength);
+    r.reset(w.bytes());
+    expect(readBuildPreview(r)?.radius).toBe(radius);
+  }
+  // A varint grows by one byte when the radius reaches 128 cm.
+  expect(refusalBytes[1]).toBe(refusalBytes[0]! + 1);
+  expect(previewBytes[1]).toBe(previewBytes[0]! + 1);
 });
 
 test("the client's reach and enemy ranges are the server's", () => {
@@ -257,10 +286,15 @@ test("2,000 seeded placements under loss: the client's rows end as the server's,
     for (const e of predict.entries) if (e.state === REFUSED && !e.undo) refused.add(e.id);
     predict.step(s, h.now);
   };
+  // The ghost asks about a steady aim between clicks, and a held piece can get its frame.
+  const run = (ms: number): void => h.run(ms, () => {
+    preview(h, s, pilot, b, h.now);
+    step();
+  });
   for (let i = 0; counts.asked < 2000 && i < 12000; i++) {
     if (i % 150 === 149) {
       for (const ref of mine()) structs.remove(ref);
-      h.run(300);
+      run(300);
     }
     // Now and then a piece is broken behind the builder's back, sometimes the one just asked for.
     if (rng.int(9) === 0) {
@@ -270,9 +304,9 @@ test("2,000 seeded placements under loss: the client's rows end as the server's,
     if (i % 40 === 0) {
       pilot.moveZ = 1;
       pilot.yaw = rng.range(-Math.PI, Math.PI);
-      h.run(rng.int(600));
+      run(rng.int(600));
       pilot.moveZ = 0;
-      h.run(200);
+      run(200);
     }
     const piece = rng.int(3) === 0 ? 0 : rng.int(PIECES.length), item = id(`piece_${PIECES[piece]}_wood`);
     // The slot in hand is kept stocked on the server, whatever an undo put in the bag.
@@ -284,19 +318,18 @@ test("2,000 seeded placements under loss: the client's rows end as the server's,
     if (s.held !== piece) {
       s.command(CMD_SELECT, (w: BitWriter) => w.u8(piece));
       // Three times in four the builder waits for the piece to be in hand, as one who looks at what they hold does.
-      for (let k = 0; rng.int(4) !== 0 && k < 40 && s.handChanging; k++) h.run(20);
+      for (let k = 0; rng.int(4) !== 0 && k < 40 && s.handChanging; k++) run(20);
     }
     pilot.yaw = rng.range(-Math.PI, Math.PI);
     pilot.pitch = rng.range(-1.3, -0.15);
     // Often too short a wait for the last answer to be back.
-    h.run(20 + rng.int(120));
+    run(20 + rng.int(120));
     for (let k = rng.int(3); k > 0; k--) b.key("KeyR", true, false, h.now, h.reg);
     for (let k = rng.int(3); k > 0; k--) {
       b.key("KeyT", true, false, h.now, h.reg);
       b.key("KeyT", false, false, h.now, h.reg);
     }
     if (rng.int(10) === 0) b.free = !b.free;
-    step();
     preview(h, s, pilot, b, h.now);
     // While the hand is changing nothing is shown, so nothing is set down as the piece being put away.
     if (s.handChanging) expect(b.active).toBe(false);
@@ -313,10 +346,7 @@ test("2,000 seeded placements under loss: the client's rows end as the server's,
     expect(s.world!.structs.count).toBeLessThanOrEqual(structs.count + 64);
     if (rng.int(25) === 0 && predict.undo(s) !== 0) counts.undone++;
   }
-  for (let k = 0; k < 40; k++) {
-    h.run(100);
-    step();
-  }
+  run(4000);
   expect(counts.asked).toBe(2000);
   expect(counts.drawn).toBeGreaterThan(600);
   expect(counts.most).toBeGreaterThan(1);

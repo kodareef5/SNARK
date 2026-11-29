@@ -3,6 +3,8 @@
 // shared/world/plan.ts.
 
 import type { BitReader, BitWriter } from "./codec.ts";
+import { readPlacedDetail, writePlacedDetail, type LimitDetail } from "./placed.ts";
+import { PLACED_NONE } from "./protocol.ts";
 
 /** Why a paste was taken or refused, in S_PLAN_REPORT. */
 export const PLAN_OK = 0;
@@ -127,7 +129,7 @@ export function readPlanCommit(r: BitReader, out: PlanCommit): boolean {
 }
 
 /** S_PLAN_REPORT: what the server made of a paste, after judging every piece from its own rows. */
-export interface PlanReport {
+export interface PlanReport extends LimitDetail {
   /** The commit's sequence number. */
   seq: number;
   /** A PLAN_ code. */
@@ -142,6 +144,7 @@ export interface PlanReport {
   /** Structures standing round the place, and the most that may: 0 for no cap. */
   have: number;
   cap: number;
+  radius: number;
   /** The tribe's plans, and the most it may have. */
   plans: number;
   plansCap: number;
@@ -155,13 +158,14 @@ export interface PlanReport {
 }
 
 export function makePlanReport(): PlanReport {
-  return { seq: 0, code: PLAN_OK, id: 0, pieces: 0, fine: 0, built: 0, blocked: 0, unsupported: 0, have: 0, cap: 0, plans: 0, plansCap: 0, piecesCap: 0, wait: 0, index: [], state: [] };
+  return { seq: 0, code: PLAN_OK, id: 0, pieces: 0, fine: 0, built: 0, blocked: 0, unsupported: 0, have: 0, cap: 0, detail: PLACED_NONE, a: 0, b: 0, radius: 0, plans: 0, plansCap: 0, piecesCap: 0, wait: 0, index: [], state: [] };
 }
 
 /** After the message's kind. */
 export function writePlanReport(w: BitWriter, p: PlanReport): void {
   w.u16(p.seq);
   w.u8(p.code);
+  if (p.code === PLAN_LIMIT) writePlacedDetail(w, p);
   w.varint(p.id);
   w.varint(p.pieces);
   w.varint(p.fine);
@@ -186,6 +190,9 @@ export function writePlanReport(w: BitWriter, p: PlanReport): void {
 export function readPlanReport(r: BitReader, out: PlanReport): boolean {
   out.seq = r.u16();
   out.code = r.u8();
+  out.detail = PLACED_NONE;
+  out.a = out.b = out.radius = 0;
+  if (out.code === PLAN_LIMIT && !readPlacedDetail(r, out)) return false;
   out.id = r.varint();
   out.pieces = r.varint();
   out.fine = r.varint();

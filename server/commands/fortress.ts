@@ -4,8 +4,10 @@
 
 import type { StructureDef } from "../../shared/content/defs.ts";
 import { STRUCT_UNITS } from "../../shared/coords.ts";
-import { keyAt } from "../../shared/world/lattice/frames.ts";
-import { startBase } from "../../shared/world/lattice/place.ts";
+import { limitWords } from "../../shared/net/limit-words.ts";
+import type { LimitDetail } from "../../shared/net/placed.ts";
+import { PLACED_NONE } from "../../shared/net/protocol.ts";
+import { baseOrigin, keyAt, poseOf, type Frame } from "../../shared/world/lattice/frames.ts";
 import { parseNumber } from "../../shared/console.ts";
 import type { ConsoleCommand } from "../console.ts";
 import type { Host } from "../host.ts";
@@ -18,11 +20,53 @@ const STOREY_LEVELS = 4;
 /** The most storeys a wall may stand: the lattice's levels run to 255. */
 export const FORTRESS_STOREYS_MOST = 60;
 
+/** Each command reports the limits it built past and the pieces it could not fit. */
+class BatchLimits {
+  count = 0;
+  private readonly by = { detail: PLACED_NONE, a: 0, b: 0, radius: 0 };
+  private readonly reasons = new Map<number, { count: number; words: string }>();
+  private readonly passed = new Map<number, string>();
+  private readonly pending = new Map<number, string>();
+
+  private readonly note = (by: LimitDetail): void => {
+    if (!this.passed.has(by.detail)) this.pending.set(by.detail, limitWords(by, true));
+  };
+
+  full(host: Host, kind: number, x: number, y: number, z: number, frame: Frame | null, team: number): boolean {
+    this.pending.clear();
+    if (!host.build.limits.full(kind, x, y, z, frame, team, this.by, this.note)) return false;
+    this.record(this.by.detail);
+    return true;
+  }
+
+  placed(): void {
+    for (const [detail, words] of this.pending) this.passed.set(detail, words);
+  }
+
+  doesNotFit(): void {
+    this.record(PLACED_NONE);
+  }
+
+  private record(detail: number): void {
+    this.count++;
+    const group = this.reasons.get(detail);
+    if (group) group.count++;
+    else this.reasons.set(detail, { count: 1, words: detail === PLACED_NONE ? "this piece does not fit there" : limitWords(this.by) });
+  }
+
+  words(): string {
+    const lines = Array.from(this.passed.values(), (words) => `built past the ${words} limit`);
+    for (const g of this.reasons.values()) lines.push(`${g.count} refused (${g.count > 1 ? "first refusal was " : ""}${g.words})`);
+    return lines.join(". ");
+  }
+}
+
 /** What `fortress` laid: pieces and turrets set down, and pieces that found no room. */
 export interface Fortress {
   pieces: number;
   turrets: number;
   refused: number;
+  reason: string;
   /** Its middle and how tall its walls stand, metres. */
   x: number;
   z: number;
@@ -44,55 +88,65 @@ export function layFortress(host: Host, cx: number, cz: number, side: number, st
   let y0 = -Infinity;
   for (let i = 0; i <= side; i++) for (let j = 0; j <= side; j++) y0 = Math.max(y0, world.hf.heightAt(x0 + i * CELL, z0 + j * CELL));
   const at = new Int32Array(4), key = { fr: 0, k0: 0, k1: 0 };
-  const out: Fortress = { pieces: 0, turrets: 0, refused: 0, x: cx, z: cz, top: 0 };
-  let fr = 0;
+  const out = { pieces: 0, turrets: 0, x: cx, z: cz, top: 0 };
+  const limits = new BatchLimits();
+  const result = (): Fortress => ({ ...out, refused: limits.count, reason: limits.words() });
+  const pose = { x: 0, y: 0, z: 0, yaw: 0, tw: 0 };
+  // The base keeps its corner even when the first foundation's chunk is full.
+  const origin = { ox: 0, oy: 0, oz: 0 };
+  baseOrigin(forms, F, Math.round((x0 + CELL / 2) * STRUCT_UNITS), Math.round((y0 + reg.halfY[F]!) * STRUCT_UNITS), Math.round((z0 + CELL / 2) * STRUCT_UNITS), 0, origin);
+  const frame = world.structs.frames.make(origin.ox, origin.oy, origin.oz, 0, FORTRESS_TRIBE);
   /** A piece whose slot's middle is (i, j) half-cells from the corner at level `lvl`, its own +X along `own`. */
-  const put = (kind: number, i: number, j: number, lvl: number, own: number, y: number): void => {
+  const put = (kind: number, i: number, j: number, lvl: number, own: number): void => {
     at[0] = i;
     at[1] = at[2] = 0;
     at[3] = j;
-    if (!keyAt(forms, kind, at, 0, lvl, own, key)) return void out.refused++;
-    const ref = fr === 0
-      ? startBase(world.structs, kind, { x: Math.round((x0 + i * 1.5) * STRUCT_UNITS), y: Math.round(y * STRUCT_UNITS), z: Math.round((z0 + j * 1.5) * STRUCT_UNITS), yaw: own === 0 ? 0 : 16384 }, FORTRESS_TRIBE, hp(kind))
-      : world.structs.place(kind, fr, key.k0, key.k1, FORTRESS_TRIBE, hp(kind));
-    if (ref < 0) return void out.refused++;
-    if (fr === 0) fr = world.structs.frameAt(ref);
+    if (!keyAt(forms, kind, at, 0, lvl, own, key)) return limits.doesNotFit();
+    poseOf(frame, key.k0, key.k1, forms, kind, pose);
+    if (limits.full(host, kind, pose.x / STRUCT_UNITS, pose.y / STRUCT_UNITS, pose.z / STRUCT_UNITS, frame, FORTRESS_TRIBE)) return;
+    const ref = world.structs.place(kind, frame.gid, key.k0, key.k1, FORTRESS_TRIBE, hp(kind));
+    if (ref < 0) return limits.doesNotFit();
+    limits.placed();
     out.pieces++;
   };
-  for (let i = 0; i < side; i++) for (let j = 0; j < side; j++) put(F, 2 * i + 1, 2 * j + 1, 0, 0, y0 + reg.halfY[F]!);
-  if (fr === 0) return out;
+  for (let i = 0; i < side; i++) for (let j = 0; j < side; j++) put(F, 2 * i + 1, 2 * j + 1, 0, 0);
+  if (frame.live === 0) {
+    world.structs.frames.drop(frame.gid);
+    return result();
+  }
   const floor = (s: number): number => y0 + 2 * reg.halfY[F]! + s * CELL;
   // The outer walls, one door in the south side at the bottom.
   for (let s = 0; s < storeys; s++) {
-    const y = floor(s) + reg.halfY[W]!;
     for (let c = 0; c < side; c++) {
       const door = s === 0 && c === side >> 1;
-      put(door ? DF : W, 2 * c + 1, 0, STOREY_LEVELS * s, 0, y);
-      if (door) put(D, 2 * c + 1, 0, 0, 0, floor(0) + reg.halfY[D]!);
-      put(W, 2 * c + 1, 2 * side, STOREY_LEVELS * s, 0, y);
-      put(W, 0, 2 * c + 1, STOREY_LEVELS * s, 9, y);
-      put(W, 2 * side, 2 * c + 1, STOREY_LEVELS * s, 9, y);
+      put(door ? DF : W, 2 * c + 1, 0, STOREY_LEVELS * s, 0);
+      if (door) put(D, 2 * c + 1, 0, 0, 0);
+      put(W, 2 * c + 1, 2 * side, STOREY_LEVELS * s, 0);
+      put(W, 0, 2 * c + 1, STOREY_LEVELS * s, 9);
+      put(W, 2 * side, 2 * c + 1, STOREY_LEVELS * s, 9);
     }
   }
   // The keep: rooms of three cells, a ceiling over every cell of every storey.
   const k0 = Math.floor(side / 3), k1 = side - k0, keepStoreys = Math.min(8, storeys);
   for (let s = 0; s < keepStoreys; s++) {
-    const y = floor(s) + reg.halfY[W]!;
     for (let line = k0; line <= k1; line++) {
       if (line !== k0 && line !== k1 && (line - k0) % 3 !== 0) continue;
       for (let c = k0; c < k1; c++) {
-        put(W, 2 * c + 1, 2 * line, STOREY_LEVELS * s, 0, y);
-        put(W, 2 * line, 2 * c + 1, STOREY_LEVELS * s, 9, y);
+        put(W, 2 * c + 1, 2 * line, STOREY_LEVELS * s, 0);
+        put(W, 2 * line, 2 * c + 1, STOREY_LEVELS * s, 9);
       }
     }
-    for (let i = k0; i < k1; i++) for (let j = k0; j < k1; j++) put(C, 2 * i + 1, 2 * j + 1, STOREY_LEVELS * s + STOREY_LEVELS, 0, floor(s) + CELL - reg.halfY[C]!);
+    for (let i = k0; i < k1; i++) for (let j = k0; j < k1; j++) put(C, 2 * i + 1, 2 * j + 1, STOREY_LEVELS * s + STOREY_LEVELS, 0);
   }
   out.top = floor(storeys) - y0;
   // Turrets: three in four round the walls, the rest on the keep's roof.
   const roof = floor(keepStoreys), outside = Math.ceil(turrets * 0.75);
-  const stand = (x: number, y: number, z: number): void => {
-    const ref = world.structs.add(turret, x, y + reg.halfY[turret]!, z, 0, FORTRESS_TRIBE, hp(turret));
-    if (ref < 0) return void out.refused++;
+  const stand = (x: number, floorY: number, z: number, frame: Frame | null): void => {
+    const y = floorY + reg.halfY[turret]!;
+    if (limits.full(host, turret, x, y, z, frame, FORTRESS_TRIBE)) return;
+    const ref = world.structs.add(turret, x, y, z, 0, FORTRESS_TRIBE, hp(turret));
+    if (ref < 0) return limits.doesNotFit();
+    limits.placed();
     host.fixtures.ensure(ref);
     host.devices.placed(0, ref);
     out.turrets++;
@@ -100,33 +154,40 @@ export function layFortress(host: Host, cx: number, cz: number, side: number, st
   for (let t = 0; t < outside; t++) {
     const a = (t / outside) * Math.PI * 2, r = half * Math.SQRT2 + 8;
     const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
-    stand(x, world.hf.heightAt(x, z), z);
+    stand(x, world.hf.heightAt(x, z), z, null);
   }
   const onRoof = turrets - outside, span = (k1 - k0) * CELL;
   for (let t = 0; t < onRoof; t++) {
     const a = (t / Math.max(1, onRoof)) * Math.PI * 2;
-    stand(x0 + ((k0 + k1) / 2) * CELL + Math.sin(a) * span * 0.35, roof, z0 + ((k0 + k1) / 2) * CELL + Math.cos(a) * span * 0.35);
+    stand(x0 + ((k0 + k1) / 2) * CELL + Math.sin(a) * span * 0.35, roof, z0 + ((k0 + k1) / 2) * CELL + Math.cos(a) * span * 0.35, frame);
   }
-  return out;
+  return result();
 }
 
 /** Sets a box of `kind` on the floor of every closed room of the base nearest (x, z) within 300 m. Returns how many, and the rooms. */
-export function furnish(host: Host, x: number, z: number, kind: number): { boxes: number; rooms: number } {
+export function furnish(host: Host, x: number, z: number, kind: number): { boxes: number; rooms: number; reason: string } {
   const reg = host.world.reg;
   let best = null as ReturnType<Host["baseRooms"]["of"]> | null, far = 300;
   for (const b of host.baseRooms.all()) {
     const f = b.frame, d = Math.hypot(f.ox / STRUCT_UNITS - x, f.oz / STRUCT_UNITS - z);
     if (d < far && b.rooms > 0) [best, far] = [b, d];
   }
-  if (!best) return { boxes: 0, rooms: 0 };
+  if (!best) return { boxes: 0, rooms: 0, reason: "" };
+  const limits = new BatchLimits();
   let boxes = 0;
   for (const spot of best.roomFloors()) {
-    const ref = host.world.structs.add(kind, spot.x, spot.y + reg.halfY[kind]! + 0.01, spot.z, 0, best.frame.team, (reg.defs[kind] as StructureDef).hp ?? 100);
-    if (ref < 0) continue;
+    const y = spot.y + reg.halfY[kind]! + 0.01;
+    if (limits.full(host, kind, spot.x, y, spot.z, best.frame, best.frame.team)) continue;
+    const ref = host.world.structs.add(kind, spot.x, y, spot.z, 0, best.frame.team, (reg.defs[kind] as StructureDef).hp ?? 100);
+    if (ref < 0) {
+      limits.doesNotFit();
+      continue;
+    }
+    limits.placed();
     host.fixtures.ensure(ref);
     boxes++;
   }
-  return { boxes, rooms: best.rooms };
+  return { boxes, rooms: best.rooms, reason: limits.words() };
 }
 
 export const furnishCommand: ConsoleCommand = {
@@ -141,7 +202,9 @@ export const furnishCommand: ConsoleCommand = {
     const kind = ctx.host.world.reg.index.get(`core:${args[0] ?? "storage_box"}`) ?? ctx.host.world.reg.index.get(args[0] ?? "");
     if (kind === undefined) return `no structure ${args[0]}`;
     const f = furnish(ctx.host, c.body.x, c.body.z, kind);
-    return f.rooms === 0 ? "no base with closed rooms within 300 m" : `set ${f.boxes} in ${f.rooms} closed rooms`;
+    if (f.rooms === 0) return "no base with closed rooms within 300 m";
+    const placed = f.boxes < f.rooms ? `set ${f.boxes} of ${f.rooms}` : `set ${f.boxes} in ${f.rooms} closed rooms`;
+    return f.reason ? `${placed}. ${f.reason}` : placed;
   },
 };
 
@@ -188,7 +251,8 @@ export const fortressCommand: ConsoleCommand = {
     const half = (side * CELL) / 2;
     if (x - half < 0 || z - half < 0 || x + half > w.hf.sizeX || z + half > w.hf.sizeZ) return "it would stand off the map there";
     const f = layFortress(ctx.host, x, z, side, storeys, turrets);
-    if (f.pieces === 0) return "no room for it there";
-    return `built a fortress at ${Math.round(f.x)} ${Math.round(f.z)}: ${f.pieces} pieces, walls ${Math.round(f.top)} m high, ${f.turrets} turrets${f.refused ? `; ${f.refused} found no room` : ""}`;
+    const placed = f.refused > 0 ? `built ${f.pieces} pieces and ${f.turrets} turrets`
+      : `built a fortress at ${Math.round(f.x)} ${Math.round(f.z)}: ${f.pieces} pieces, walls ${Math.round(f.top)} m high, ${f.turrets} turrets`;
+    return f.reason ? `${placed}. ${f.reason}` : placed;
   },
 };

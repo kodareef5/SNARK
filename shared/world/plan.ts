@@ -335,6 +335,8 @@ export interface PlanAsks {
   readonly site: Site;
   /** A Support of the judge's own: it is given pieces to pretend. */
   readonly support: Support;
+  /** The same limits a piece meets when a builder sets it down. */
+  readonly full?: Site["full"];
   /** Whether another tribe has built too near (x, z) metres. */
   enemy(x: number, z: number): boolean;
   /** Whether another plan of the tribe has a piece in this cell of frame `fr`, or at this place in metres. */
@@ -366,6 +368,9 @@ export class PlanJudge {
   done = true;
   /** Pieces looked at so far, over every pass: what the work cost. */
   looked = 0;
+  /** The first unbuilt piece at a building limit, or -1. */
+  limited = -1;
+  readonly limit = makeVerdict();
   private placed: Placed | null = null;
   private frame: Frame | null = null;
   private made = false;
@@ -402,6 +407,7 @@ export class PlanJudge {
     this.asks = asks;
     this.book = book;
     this.phase = this.at = this.pass = this.fell = this.looked = 0;
+    this.limited = -1;
     this.pretend = null;
     this.done = false;
   }
@@ -451,10 +457,22 @@ export class PlanJudge {
       this.y[i] = v.pose.y;
       this.z[i] = v.pose.z;
     }
+    this.checkLimits(from, end);
     this.at = end;
     this.looked += end - from;
     if (end === this.n) this.pretending();
     return Math.max(1, end - from);
+  }
+
+  /** Checks a batch of unfilled pieces against what stands at their middles. */
+  checkLimits(from = 0, end = this.n): void {
+    const full = this.asks!.full;
+    if (from === 0) this.limited = -1;
+    if (!full) return;
+    for (let i = from; i < end && this.limited < 0; i++) {
+      if (this.state[i] === PIECE_BUILT || this.state[i] === PIECE_OFF) continue;
+      if (full(this.placed!.kind[i]!, this.x[i]! / U, this.y[i]! / U, this.z[i]! / U, this.frame, this.limit)) this.limited = i;
+    }
   }
 
   /** Counts every fine piece as built, for support to read. */

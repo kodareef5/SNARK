@@ -1,3 +1,4 @@
+import { makeBuildPreview, readBuildPreview } from "../../shared/net/build-preview.ts";
 import { PREDICTED_REACH } from "./map-first.ts";
 export { PREDICTED_REACH } from "./map-first.ts";
 import { Blockers, survivorKind } from "../../shared/sim/blockers.ts";
@@ -679,9 +680,11 @@ export class ClientSession {
   peopleManifest = "";
   /** The cluster's admin populations this client has loaded from the people manifests it was named. */
   readonly peopleBook = new PeopleBook();
-  /** With a piece in hand: the structures of every tribe counted round the survivor, and the most that may stand there, 0 for no cap (OWN_STRUCTURES). */
-  structuresNear = 0;
-  structuresCap = 0;
+  /** The latest counts and caps for the builder's preview. */
+  buildPreview = makeBuildPreview();
+  buildLimitsVersion = 0;
+  get structuresNear(): number { return this.buildPreview.have; }
+  get structuresCap(): number { return this.buildPreview.cap; }
   /** Hotbar slot in hand, 0 to 9, or -1. */
   held = -1;
   /** The last CMD_SELECT not yet answered, and until when its answer's slot may still be on its way. */
@@ -2387,11 +2390,11 @@ export class ClientSession {
     ownKinds.add({
       kind: OWN_STRUCTURES,
       read(s, r) {
-        const have = r.varint();
-        const cap = r.varint();
-        if (r.overflow) return;
-        s.structuresNear = have;
-        s.structuresCap = cap;
+        const preview = readBuildPreview(r);
+        if (preview) {
+          s.buildPreview = preview;
+          s.buildLimitsVersion++;
+        }
       },
     });
     ownKinds.add({
@@ -3049,6 +3052,10 @@ export class ClientSession {
     const at = rows.from + slot;
     return at < rows.to ? this.staticKinds![rows.kind[at]!]! : 0;
   }
+
+  /** The server names the aimed chunk's map slots. Elsewhere a missing map waits for its own count. */
+  readonly previewMapped = (chunk: number): number => chunk === this.buildPreview.chunk ? this.buildPreview.mapped
+    : this.staticKinds ? this.mapCount(chunk) : Infinity;
 
   /** How many rows the map holds in `chunk`, where this client takes chunks from the map's statics; else 0. */
   private mapCount(chunk: number): number {

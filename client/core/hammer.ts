@@ -6,10 +6,11 @@
 import type { Registry } from "../../shared/content/registry.ts";
 import { STRUCT_UNITS, YAW_UNITS } from "../../shared/coords.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
+import { limitWords } from "../../shared/net/limit-words.ts";
 import { writeFill } from "../../shared/net/place.ts";
 import type { Placed as PlacedAnswer } from "../../shared/net/placed.ts";
 import { PLAN_ASKED, PLAN_OK, makePlanCommit, makePlanReport, writePlanCommit, type PlanCommit, type PlanReport } from "../../shared/net/plan.ts";
-import { CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, RESULT_BUSY, RESULT_NO_SUPPORT, RESULT_OK, RESULT_RATE, RESULT_SHORT } from "../../shared/net/protocol.ts";
+import { CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, RESULT_BUSY, RESULT_LIMIT, RESULT_NO_SUPPORT, RESULT_OK, RESULT_RATE, RESULT_SHORT } from "../../shared/net/protocol.ts";
 import { nearestColour } from "../../shared/pack/palette.ts";
 import { encodeBlueprint, type Blueprint } from "../../shared/world/blueprint.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
@@ -40,8 +41,10 @@ import {
 } from "../../shared/world/plan.ts";
 import { HIT_STRUCTURE, HIT_TERRAIN, castWorld, rayHit } from "../../shared/world/ray.ts";
 import { BUILD_REACH, ROLE_FOUNDATION, ROLE_PILLAR } from "../../shared/world/snap.ts";
+import { Found } from "../../shared/world/structures.ts";
 import { Support } from "../../shared/world/support.ts";
 import { BUILD_REASONS, ENEMY_FOUNDATION, ENEMY_PILLAR, GHOST_BAD } from "./build.ts";
+import { askBuildPreview, previewLimit } from "./build-limits.ts";
 import { PlanSlots, open, plansOf, reportWords, type PlanView } from "./plans.ts";
 import { MAX_HOLOGRAMS } from "./render/packet.ts";
 import type { Ghost } from "./render/passes/ghost.ts";
@@ -76,6 +79,7 @@ interface Preview {
   placed: Placed;
   frame: Frame;
   commit: PlanCommit;
+  foot: number;
   /** What the preview was made of: a change in it makes the preview again. */
   key: string;
   x: Float64Array;
@@ -157,6 +161,7 @@ export class Hammer {
   private enemies: number[] = [];
   private judgedKey = "";
   private judgedShapes = -1;
+  private judgedLimits = -1;
   private askedAt = -Infinity;
   private askedKey = "";
   private nowMs = 0;
@@ -214,10 +219,12 @@ export class Hammer {
     if (this.asks?.site.structs === world.structs) return this.asks;
     const structs = world.structs;
     const heightAt = (x: number, z: number): number => world.hf.heightAt(x, z);
+    const found = new Found();
     this.site = { structs, tables: reg, heightAt };
     return (this.asks = {
       site: this.site,
       support: new Support(structs, reg, heightAt),
+      full: (kind, x, y, z, frame, out) => previewLimit(session, structs, kind, x, y, z, frame, out, found),
       enemy: (x, z) => {
         const e = this.enemies;
         for (let i = 0; i < e.length; i += 3) if ((e[i]! - x) * (e[i]! - x) + (e[i + 1]! - z) * (e[i + 1]! - z) < e[i + 2]! * e[i + 2]!) return true;
@@ -284,7 +291,7 @@ export class Hammer {
         const by = [T[0]! - T[4]!, T[1]! - T[5]!, T[2]! - T[6]!, T[3]! - T[7]!];
         const lvl = keyLvl(s1) - keyLvl(k1) + this.raise;
         const fr = this.offered.fr[c]!;
-        const key = `j${fr}/${by.join(",")}/${lvl}/${quarter}/${this.mirror}/${this.chosen}`;
+        const key = `j${fr}/${by.join(",")}/${lvl}/${quarter}/${this.mirror}/${this.chosen}/${team}`;
         if (this.preview?.key === key) made = this.preview;
         else {
           const moved = placePieces(book, bp, this.mirror, quarter * 3, by, lvl);
@@ -303,7 +310,7 @@ export class Hammer {
         const y = (Math.round((yaw / (2 * Math.PI)) * YAW_UNITS) + Math.round(((((this.turn % 12) + 12) % 12) * YAW_UNITS) / 12)) & (YAW_UNITS - 1);
         // The footing lies where a foundation set down by hand at the look's end would: the frame is the one that puts it there.
         if (planGround(this.site!.heightAt, reg, forms, placed, ox + dx * reach, oz + dz * reach, y, this.raise, origin)) {
-          const key = `n${origin.ox}/${origin.oy}/${origin.oz}/${y}/${this.mirror}/${this.chosen}`;
+          const key = `n${origin.ox}/${origin.oy}/${origin.oz}/${y}/${this.mirror}/${this.chosen}/${team}`;
           if (this.preview?.key === key) made = this.preview;
           else made = this.shown(reg, bp, placed, new Frame(GID_UNMADE, origin.ox, origin.oy, origin.oz, y, team), { ...makePlanCommit(), ox: origin.ox, oy: origin.oy, oz: origin.oz, yaw: y, mirror: this.mirror }, key);
         }
@@ -314,7 +321,7 @@ export class Hammer {
 
   private shown(reg: Registry, blueprint: Blueprint, placed: Placed, frame: Frame, commit: PlanCommit, key: string): Preview {
     const n = placed.n;
-    const p: Preview = { blueprint, placed, frame, commit, key, x: new Float64Array(n), y: new Float32Array(n), z: new Float64Array(n), yaw: new Uint16Array(n), tw: new Uint8Array(n) };
+    const p: Preview = { blueprint, placed, frame, commit, foot: planFooting(reg.forms, placed), key, x: new Float64Array(n), y: new Float32Array(n), z: new Float64Array(n), yaw: new Uint16Array(n), tw: new Uint8Array(n) };
     for (let i = 0; i < n; i++) {
       poseOf(frame, placed.k0[i]!, placed.k1[i]!, reg.forms, placed.kind[i]!, lattice);
       p.x[i] = lattice.x / U;
@@ -334,9 +341,12 @@ export class Hammer {
       return;
     }
     const structs = world.structs;
-    if (this.judgedKey !== p.key || this.judgedShapes !== structs.shapes) {
+    const foot = p.foot;
+    askBuildPreview(session, p.placed.kind[foot]!, p.x[foot]!, p.y[foot]!, p.z[foot]!, p.frame.gid, nowMs);
+    if (this.judgedKey !== p.key || this.judgedShapes !== structs.shapes || this.judgedLimits !== session.buildLimitsVersion) {
       this.judgedKey = p.key;
       this.judgedShapes = structs.shapes;
+      this.judgedLimits = session.buildLimitsVersion;
       let far = 0;
       for (let i = 0; i < p.placed.n; i++) far = Math.max(far, Math.hypot(p.x[i]! - p.x[0]!, p.z[i]! - p.z[0]!));
       this.scout(world, reg, session.tribe.team, p.x[0]!, p.z[0]!, far);
@@ -594,19 +604,20 @@ export class Hammer {
     else if (p.code === RESULT_OK && p.next >= 0 && p.next < size) f.waitUntil = 0;
     else {
       if (p.code === RESULT_NO_SUPPORT && p.next >= 0) this.skipFrom.set(f.plan, p.next + 1);
-      this.filled(p.code);
+      this.filled(p.code, p.code === RESULT_LIMIT ? limitWords(p) : "");
     }
     return true;
   }
 
-  private filled(code: number): void {
+  private filled(code: number, reason = ""): void {
     const f = this.filling;
     if (!f) return;
     this.filling = null;
     this.sent.commands = f.commands;
     this.sent.pieces = f.placed;
     const blocked = f.skipped > 0 ? `, ${f.skipped} blocked` : "";
-    if (code === RESULT_OK) this.say(`Built ${f.placed} pieces${blocked}`);
+    if (reason) this.say(`Built ${f.placed} pieces${blocked}. ${reason}`);
+    else if (code === RESULT_OK) this.say(`Built ${f.placed} pieces${blocked}`);
     else if (code === RESULT_SHORT) this.say(`Built ${f.placed} pieces${blocked}: you carry no more of what it needs`);
     else if (code === RESULT_NO_SUPPORT) this.say(`Built ${f.placed} pieces${blocked}: nothing would hold the next one up. Fill again to pass over it`);
     else this.say(`Built ${f.placed} pieces${blocked}: ${BUILD_REASONS[code] ?? "it stopped"}`);
@@ -639,6 +650,7 @@ export class Hammer {
     const n = p.placed.n;
     if (!j.done) return [`Checking ${n} pieces`];
     const c = j.counts;
+    if (j.limited >= 0) out.push(limitWords(j.limit));
     out.push(`${c[PIECE_FINE]} of ${n} to build${c[PIECE_BUILT]! > 0 ? `, ${c[PIECE_BUILT]} built already` : ""}${j.blocked > 0 ? `, ${j.blocked} blocked` : ""}${c[PIECE_UNSUPPORTED]! > 0 ? `, ${c[PIECE_UNSUPPORTED]} with nothing to hold them` : ""}`);
     const structs = session.world?.structs;
     for (let state = 0; state < PIECE_STATES; state++) {
@@ -715,7 +727,8 @@ export class Hammer {
         const state = judged ? this.judge.state[i]! : PIECE_FINE;
         if (state === PIECE_BUILT || !within(p.x[i]!, p.y[i]!, p.z[i]!)) continue;
         if (shown++ === MAX_HOLOGRAMS) return;
-        out.piece(p.placed.kind[i]!, p.x[i]!, p.y[i]!, p.z[i]!, p.yaw[i]!, p.tw[i]!, state === PIECE_FINE ? fine : state === PIECE_UNSUPPORTED ? wait : GHOST_BAD);
+        const limited = judged && this.judge.limited === i;
+        out.piece(p.placed.kind[i]!, p.x[i]!, p.y[i]!, p.z[i]!, p.yaw[i]!, p.tw[i]!, limited ? GHOST_BAD : state === PIECE_FINE ? fine : state === PIECE_UNSUPPORTED ? wait : GHOST_BAD);
       }
     }
     for (const v of plans.values()) {

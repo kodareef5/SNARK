@@ -69,6 +69,7 @@ import { Support } from "../shared/world/support.ts";
 import { ENEMY_FOUNDATION, ENEMY_PILLAR } from "./build.ts";
 import type { Client, GameServer } from "./game.ts";
 import type { Items } from "./items.ts";
+import type { BuildLimits } from "./limits.ts";
 import type { EntityRecord, Records } from "./records.ts";
 import type { Rules } from "./settings/rules.ts";
 import type { Tribes } from "./tribes.ts";
@@ -95,6 +96,7 @@ export interface PlansContext {
   readonly items: Items;
   readonly tribes: Tribes;
   readonly rules: Rules;
+  readonly limits: BuildLimits;
 }
 
 /** A plan as the server keeps it: its record, and its pieces as keys with the order they are filled in. */
@@ -149,6 +151,7 @@ interface Job {
   chunk: number;
   began: number;
   shapes: number;
+  rulesVersion: number;
   restarts: number;
 }
 
@@ -203,6 +206,7 @@ export class Plans {
     this.asks = {
       site: { structs: world.structs, tables: world.reg, heightAt },
       support: new Support(world.structs, world.reg, heightAt),
+      full: (kind, x, y, z, frame, out) => ctx.limits.full(kind, x, y, z, frame, this.asking, out),
       enemy: (x, z) => world.claims.enemyNear(this.asking, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR),
       other: (fr, k0, k1, x, y, z) => this.planned(this.asking, fr, k0, k1, x, y, z),
     };
@@ -248,17 +252,18 @@ export class Plans {
   }
 
   /** The numbers every report carries: what stands round (x, z), the tribe's plans, and the limits. */
-  private limits(team: number, x: number, z: number): void {
-    const { world, rules } = this.ctx;
+  private limits(team: number, x: number, z: number): boolean {
+    const { world, rules, limits } = this.ctx;
     const out = this.report;
-    const cap = rules.num("TheMaxStructuresInRange");
-    out.have = world.claims.near(x, z);
-    out.cap = cap > 0 ? cap : 0;
+    const full = limits.range(x, z, out);
+    out.have = out.a;
+    out.cap = out.b;
     out.plans = this.count(team);
     out.plansCap = rules.num("MaxPlansPerTribe");
     out.piecesCap = rules.num("MaxPlanPieces");
     const wait = (this.lastPaste.get(team) ?? -Infinity) + Math.round(rules.num("PlanPasteCooldown") * TICK_RATE) - world.tick;
     out.wait = wait > 0 ? wait : 0;
+    return full;
   }
 
   private answer(c: Client, seq: number, code: number): void {
@@ -307,7 +312,7 @@ export class Plans {
     if (sound) planAnchor(record, this.anchor);
     else [this.anchor.x, this.anchor.z] = [ents.x[c.ent]!, ents.z[c.ent]!];
     const { x, z } = this.anchor;
-    this.limits(rec.team, x, z);
+    const full = this.limits(rec.team, x, z);
     const refuse = (code: number): number => (this.answer(c, seq, code), RESULT_OK);
     if (commit.ask) return refuse(PLAN_ASKED);
     const inv = items.inv(rec);
@@ -323,7 +328,7 @@ export class Plans {
     const chunk = chunkAt(world.dims, x, z);
     const room = this.room(rec.team, chunk);
     if (room !== PLAN_OK) return refuse(room);
-    if (this.report.cap > 0 && this.report.have >= this.report.cap) return refuse(PLAN_LIMIT);
+    if (full) return refuse(PLAN_LIMIT);
     const read = placePlan(this.book, up.bytes, commit.mirror, commit.turn, [commit.m0, commit.m1, commit.m2, commit.m3], commit.lvl);
     if (!read.ok) {
       const why = read.fault.reason;
@@ -335,7 +340,7 @@ export class Plans {
     if (placed.n > rules.num("MaxPlanPieces")) return refuse(PLAN_TOO_BIG);
     record.bytes = up.bytes;
     // Reading the blueprint was this tick's share of the work: its pieces are judged from the next.
-    this.jobs.push({ c, seq, pid: rec.pid, team: rec.team, commit: { ...commit }, bytes: up.bytes, placed, frame: planFrame(structs, record), x, z, chunk, began: -1, shapes: 0, restarts: 0 });
+    this.jobs.push({ c, seq, pid: rec.pid, team: rec.team, commit: { ...commit }, bytes: up.bytes, placed, frame: planFrame(structs, record), x, z, chunk, began: -1, shapes: 0, rulesVersion: 0, restarts: 0 });
     return RESULT_OK;
   }
 
@@ -349,6 +354,7 @@ export class Plans {
       if (job.began < 0 || (structs.shapes !== job.shapes && job.restarts++ < RESTARTS_MOST)) {
         job.began = this.ctx.world.tick;
         job.shapes = structs.shapes;
+        job.rulesVersion = this.ctx.rules.version;
         this.asking = job.team;
         judge.begin(this.book, job.placed, job.frame, job.team, this.asks);
       }
@@ -377,7 +383,7 @@ export class Plans {
     this.blank();
     out.pieces = n;
     if (!rec || game.clients[c.id] !== c || c.closed) return;
-    this.limits(job.team, job.x, job.z);
+    const full = this.limits(job.team, job.x, job.z);
     const structs = world.structs;
     const U = STRUCT_UNITS;
     this.asking = job.team;
@@ -412,7 +418,13 @@ export class Plans {
     if (judge.counts[PIECE_PLAN]! > 0) return offend(PLAN_OVERLAP, PIECE_PLAN);
     const room = this.room(job.team, job.chunk);
     if (room !== PLAN_OK) return this.answer(c, job.seq, room);
-    if (out.cap > 0 && out.have >= out.cap) return this.answer(c, job.seq, PLAN_LIMIT);
+    if (full) return this.answer(c, job.seq, PLAN_LIMIT);
+    if (job.shapes !== structs.shapes || job.rulesVersion !== rules.version) judge.checkLimits();
+    if (judge.limited >= 0) {
+      const limit = judge.limit;
+      [out.detail, out.a, out.b, out.radius] = [limit.detail, limit.a, limit.b, limit.radius];
+      return this.answer(c, job.seq, PLAN_LIMIT);
+    }
     if (out.built === n) return this.answer(c, job.seq, PLAN_NOTHING);
     const f = job.frame;
     const filled = new Uint8Array(Math.ceil(n / 8));

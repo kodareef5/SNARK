@@ -4,16 +4,18 @@
 
 import type { Registry } from "../../shared/content/registry.ts";
 import { STRUCT_UNITS } from "../../shared/coords.ts";
-import { PLAN_COOLDOWN, PLAN_OK, PLAN_REASONS, makePlanReport, readPlanReport, type PlanReport } from "../../shared/net/plan.ts";
+import { limitWords } from "../../shared/net/limit-words.ts";
+import { PLAN_COOLDOWN, PLAN_LIMIT, PLAN_OK, PLAN_REASONS, makePlanReport, readPlanReport, type PlanReport } from "../../shared/net/plan.ts";
 import { S_PLAN, S_PLAN_GONE, S_PLAN_REPORT } from "../../shared/net/protocol.ts";
 import { BLUEPRINT_PIECES_MOST } from "../../shared/world/blueprint.ts";
 import { poseOf, type LatticePose } from "../../shared/world/lattice/frames.ts";
 import { makeVerdict, validatePlan, type Site, type Verdict } from "../../shared/world/lattice/place.ts";
 import { CellIndex, PLAN_FILL_REACH, filledAt, pieceBook, placePlan, planFrame, readPlan, type Placed, type PlanRecord } from "../../shared/world/plan.ts";
-import type { StructureStore } from "../../shared/world/structures.ts";
+import { Found, type StructureStore } from "../../shared/world/structures.ts";
 import { Support } from "../../shared/world/support.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
 import type { BitReader } from "../../shared/net/codec.ts";
+import { previewLimit } from "./build-limits.ts";
 import { offerPlanReader } from "./editor-load.ts";
 import type { ClientSession } from "./session.ts";
 
@@ -101,6 +103,7 @@ export function plansOf(session: ClientSession): PlanViews {
 
 /** What the server said of a paste, for a player. */
 export function reportWords(r: PlanReport): string {
+  if (r.code === PLAN_LIMIT) return limitWords(r);
   if (r.code === PLAN_OK) return `Plan set: ${r.fine} to build${r.built > 0 ? `, ${r.built} built already` : ""}${r.blocked > 0 ? `, ${r.blocked} blocked` : ""}${r.unsupported > 0 ? `, ${r.unsupported} with nothing to hold them` : ""}`;
   if (r.code === PLAN_COOLDOWN && r.wait > 0) return `Wait ${Math.ceil(r.wait / 30)} s before setting down another plan`;
   return PLAN_REASONS[r.code] ?? "The plan was refused";
@@ -161,15 +164,17 @@ export class PlanSlots {
   private site: Site | null = null;
   private readonly slot: PlanSlot = { plan: 0, index: 0, kind: 0, problem: 0, verdict: makeVerdict() };
 
-  private siteFor(world: CollisionWorld, reg: Registry): Site {
+  private siteFor(session: ClientSession, world: CollisionWorld, reg: Registry): Site {
     if (this.site?.structs === world.structs) return this.site;
     const structs = world.structs;
     const heightAt = (x: number, z: number): number => world.hf.heightAt(x, z);
     const support = new Support(structs, reg, heightAt);
+    const found = new Found();
     return (this.site = {
       structs,
       tables: reg,
       heightAt,
+      full: (kind, x, y, z, frame, out) => previewLimit(session, structs, kind, x, y, z, frame, out, found),
       standsAt: (kind, fr, k0, k1) => {
         const form = reg.forms.def[kind]!;
         if (!structs.frames.get(fr)) return form.root === "always";
@@ -212,7 +217,7 @@ export class PlanSlots {
     slot.plan = found.record.id;
     slot.index = at;
     slot.kind = found.placed.kind[at]!;
-    slot.problem = validatePlan(this.siteFor(world, reg), slot.kind, team, planFrame(structs, found.record), found.placed.k0[at]!, found.placed.k1[at]!, ox, oy, oz, slot.verdict, PLAN_FILL_REACH);
+    slot.problem = validatePlan(this.siteFor(session, world, reg), slot.kind, team, planFrame(structs, found.record), found.placed.k0[at]!, found.placed.k1[at]!, ox, oy, oz, slot.verdict, PLAN_FILL_REACH);
     return slot;
   }
 }

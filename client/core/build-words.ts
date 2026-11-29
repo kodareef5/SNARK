@@ -3,7 +3,9 @@
 
 import type { Registry } from "../../shared/content/registry.ts";
 import { handleIndex } from "../../shared/ids.ts";
-import { PLACED_COUNTS, PLACED_ENTITY, PLACED_METRES, PLACED_STRUCTURE, RESULT_BODY, RESULT_ENEMY_NEAR, RESULT_FAR, RESULT_FULL, RESULT_LIMIT, RESULT_NOT_YOURS, RESULT_NO_SNAP, RESULT_NO_SUPPORT, RESULT_OBSTRUCTED, RESULT_RATE, RESULT_SHORT, RESULT_TERRAIN, RESULT_TOO_HIGH, RESULT_WAIT } from "../../shared/net/protocol.ts";
+import { limitWords } from "../../shared/net/limit-words.ts";
+import type { LimitDetail } from "../../shared/net/placed.ts";
+import { PLACED_ENTITY, PLACED_METRES, PLACED_STRUCTURE, RESULT_BODY, RESULT_ENEMY_NEAR, RESULT_FAR, RESULT_FULL, RESULT_LIMIT, RESULT_NOT_YOURS, RESULT_NO_SNAP, RESULT_NO_SUPPORT, RESULT_OBSTRUCTED, RESULT_RATE, RESULT_SHORT, RESULT_TERRAIN, RESULT_TOO_HIGH, RESULT_WAIT } from "../../shared/net/protocol.ts";
 import type { ClientSession } from "./session.ts";
 import { structName } from "./ui/structure.ts";
 
@@ -42,11 +44,7 @@ export const BUILD_REASONS: Readonly<Record<number, string>> = {
 };
 
 /** What stands in a piece's way, as S_PLACED tells it and the preview finds it: a PLACED_ detail and its numbers. */
-export interface Blocker {
-  detail: number;
-  a: number;
-  b: number;
-}
+export type Blocker = LimitDetail;
 
 /**
  * Why a piece may not go where it was asked, naming the cause where one is known: the piece or the body in the way, or
@@ -63,7 +61,7 @@ export function buildReason(reg: Registry, session: ClientSession, code: number,
     const name = nameOf?.(by.a) ?? "";
     if (name !== "") return `Blocked by ${name}`;
   }
-  if (code === RESULT_LIMIT && by.detail === PLACED_COUNTS) return `${by.a.toLocaleString("en-US")} of ${by.b.toLocaleString("en-US")} structures here`;
+  if (code === RESULT_LIMIT) return limitWords(by) || BUILD_REASONS[RESULT_LIMIT]!;
   if (code === RESULT_ENEMY_NEAR && by.detail === PLACED_METRES) return `${by.a} m from another tribe's ${by.b <= ENEMY_PILLAR ? "pillar" : "foundation"}; ${by.b} needed`;
   return BUILD_REASONS[code] ?? "It cannot be built there";
 }

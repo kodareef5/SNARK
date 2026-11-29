@@ -7,7 +7,8 @@ import type { Holders } from "./holders.ts";
 import { STRUCT_UNITS } from "../shared/coords.ts";
 import type { StructureDef } from "../shared/content/defs.ts";
 import type { BitReader } from "../shared/net/codec.ts";
-import { OWN_STRUCTURES, MAX_NAME_BYTES, TEXT_NOTICE, PLACED_COUNTS, PLACED_METRES, PLACED_NONE, S_PLACED, RESULT_DAMAGED, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_INVALID, RESULT_LOCKED, RESULT_NOT_EMPTY, RESULT_NOT_YOURS, RESULT_NO_SNAP, RESULT_NO_SUPPORT, RESULT_OBSTRUCTED, RESULT_OK, RESULT_PIN, RESULT_RATE, RESULT_SHORT, RESULT_WAIT, SESSION_ALIVE } from "../shared/net/protocol.ts";
+import { limitWords } from "../shared/net/limit-words.ts";
+import { MAX_NAME_BYTES, TEXT_NOTICE, PLACED_METRES, PLACED_NONE, S_PLACED, RESULT_DAMAGED, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_INVALID, RESULT_LIMIT, RESULT_LOCKED, RESULT_NOT_EMPTY, RESULT_NOT_YOURS, RESULT_NO_SNAP, RESULT_NO_SUPPORT, RESULT_OBSTRUCTED, RESULT_OK, RESULT_PIN, RESULT_RATE, RESULT_SHORT, RESULT_WAIT, SESSION_ALIVE } from "../shared/net/protocol.ts";
 import { stanceEye, stanceHeight } from "../shared/sim/character.ts";
 import { HIT_NONE, HIT_STRUCTURE, castWorld, lookDirection, rayHit } from "../shared/world/ray.ts";
 import { F_ALIVE, F_PROP } from "../shared/sim/entities.ts";
@@ -28,6 +29,8 @@ import { holds } from "./door-sensor.ts";
 import type { Fixtures } from "./fixtures.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import { Decay } from "./decay.ts";
+import { BuildLimits } from "./limits.ts";
+import { registerBuildPreview } from "./build-preview.ts";
 import { Guesses } from "./guesses.ts";
 import type { Rules } from "./settings/rules.ts";
 import type { Client, GameServer } from "./game.ts";
@@ -102,9 +105,6 @@ interface Claim {
   cache: EntityRecord | null;
 }
 
-/** One more than the greatest cap a builder is told of: its count and cap go as one number, to tell a change of either. */
-const STRUCTURES_CAP_SPAN = 1 << 21;
-
 export class Build {
   /** Counters. `fallen` counts pieces that fell when their support went. */
   placed = 0;
@@ -122,6 +122,7 @@ export class Build {
   spilled = 0;
   landed = 0;
   readonly decay: Decay;
+  readonly limits: BuildLimits;
   /** Ref of the last piece set down, or -1. */
   last = -1;
   /** What a device kind's use and STRUCT_DEVICE go to (server/devices.ts). The host sets it. */
@@ -185,6 +186,7 @@ export class Build {
     this.ctx = ctx;
     const world = ctx.world;
     this.bootAt = world.tick;
+    this.limits = new BuildLimits(world, ctx.rules);
     const structs = world.structs;
     const heightAt = (x: number, z: number): number => world.hf.heightAt(x, z);
     this.support = new Support(structs, world.reg, heightAt);
@@ -217,13 +219,7 @@ export class Build {
         if (t.holds(x, y, z, reach, world.tick, this.team, c && c.ent >= 0 ? (world.standingOf?.(c.ent) ?? null) : null)) return true;
         return !(c && (c.passwordCheats || c.rank >= RANK_ADMIN)) && t.safeHolds(x, y, z, reach, world.tick);
       },
-      full: (x, z, out) => {
-        const cap = ctx.rules.num("TheMaxStructuresInRange");
-        const have = cap > 0 ? world.claims.near(x, z) : 0;
-        if (!(cap > 0 && have >= cap)) return false;
-        [out.detail, out.a, out.b] = [PLACED_COUNTS, have, cap];
-        return true;
-      },
+      full: (kind, x, y, z, frame, out) => this.limits.full(kind, x, y, z, frame, this.team, out),
       stands: (kind, x, y, z) => this.support.stands(kind, x, y, z),
       // A frame not made yet has no piece to stand on: its first is one that stands anywhere.
       standsAt: (kind, fr, k0, k1) => {
@@ -233,28 +229,7 @@ export class Build {
         return stability >= 0 && stability >= (form.need ?? 0);
       },
     };
-    // A builder is told how near the cap it stands, so the preview can say so before a piece is refused for it.
-    const told = new WeakMap<Client, { at: number; count: number }>();
-    ctx.game.own.add<number>({
-      kind: OWN_STRUCTURES,
-      version: (c, rec) => {
-        const inv = ctx.items.inv(rec);
-        if (c.ent < 0 || rec.held < 0 || !world.reg.places[inv.item[inv.hotbar + rec.held]!]) return undefined;
-        let t = told.get(c);
-        if (!t) told.set(c, (t = { at: -TICK_RATE, count: 0 }));
-        // Counted once a second.
-        if (world.tick - t.at >= TICK_RATE) {
-          t.at = world.tick;
-          t.count = world.claims.near(world.ents.x[c.ent]!, world.ents.z[c.ent]!) * STRUCTURES_CAP_SPAN + Math.max(0, Math.min(STRUCTURES_CAP_SPAN - 1, ctx.rules.num("TheMaxStructuresInRange")));
-        }
-        return t.count;
-      },
-      write: (w, c) => {
-        const count = told.get(c)!.count;
-        w.varint(Math.floor(count / STRUCTURES_CAP_SPAN));
-        w.varint(count % STRUCTURES_CAP_SPAN);
-      },
-    });
+    registerBuildPreview(ctx, this.limits);
     this.decay.lone = (ref) => {
       this.support.forget();
       const node = this.support.node(ref);
@@ -443,12 +418,20 @@ export class Build {
 
   /** Sets down what fell whole where it lands. Its fixture record, if any, is bound to the new ref. */
   private land(): void {
-    const { world, fixtures } = this.ctx;
+    const { world, fixtures, game, records, tribes } = this.ctx;
+    const limit = { detail: PLACED_NONE, a: 0, b: 0 };
     for (const l of this.landing) {
       const half = world.reg.halfY[l.kind]!;
       const y = this.floorUnder(l.x, l.z, l.y - half) + half;
-      this.makeWay(l.kind, l.x, y, l.z, l.yaw, 0);
-      const ref = world.structs.add(l.kind, l.x, y, l.z, l.yaw, l.owner, l.hp);
+      let ref = -1;
+      if (this.limits.chunk(l.x, l.z, limit)) {
+        const message = `A falling piece broke on landing. ${limitWords(limit)}.`;
+        tribes.writeLog(l.owner, message);
+        for (const c of game.clients) if (c?.active && !c.closed && records.byPid.get(c.pid)?.team === l.owner) game.sendText(c, TEXT_NOTICE, message);
+      } else {
+        this.makeWay(l.kind, l.x, y, l.z, l.yaw, 0);
+        ref = world.structs.add(l.kind, l.x, y, l.z, l.yaw, l.owner, l.hp);
+      }
       if (ref >= 0) {
         if (l.rec) {
           fixtures.bind(l.rec, ref);
@@ -989,7 +972,7 @@ export class Build {
       }
       this.refused++;
       // What a later piece cannot mend stops the fill at this piece.
-      if (hand || code === RESULT_NO_SUPPORT || code === RESULT_FULL || code === RESULT_DENIED || code === RESULT_INVALID || code === RESULT_NOT_YOURS || code === RESULT_SHORT) {
+      if (hand || code === RESULT_NO_SUPPORT || code === RESULT_LIMIT || code === RESULT_FULL || code === RESULT_DENIED || code === RESULT_INVALID || code === RESULT_NOT_YOURS || code === RESULT_SHORT) {
         at = plans.cursor - 1;
         break;
       }
@@ -1033,6 +1016,8 @@ export class Build {
     const ez = ents.z[e]!;
     this.team = rec.team;
     this.builder = c;
+    const frame = planned?.frame ?? (req.mode === PLACE_JOIN ? structs.frames.get(req.fr)
+      : req.mode === PLACE_REST ? structs.frames.get(structs.frameAt(req.floor)) : null) ?? null;
     let code: number;
     // A row is reached by its first piece.
     if (planned) code = validatePlan(this.site, kind, rec.team, planned.frame, planned.k0, planned.k1, ex, ey, ez, verdict, PLAN_FILL_REACH);
@@ -1054,7 +1039,7 @@ export class Build {
         if (!tribes.may(rec, t.owner[ts]!)) return RESULT_NOT_YOURS;
         if (!restPose(structs, reg, req.floor, kind, req.x / STRUCT_UNITS, req.z / STRUCT_UNITS, req.yaw, pose)) return RESULT_NO_SNAP;
       }
-      code = validateFree(this.site, kind, pose, ex, ey, ez, verdict);
+      code = validateFree(this.site, kind, pose, ex, ey, ez, verdict, frame);
     }
     const at = verdict.pose;
     const px = at.x / STRUCT_UNITS;
@@ -1066,7 +1051,7 @@ export class Build {
       return RESULT_DENIED;
     }
     if (code !== RESULT_OK) {
-      [answer.detail, answer.a, answer.b] = [verdict.detail, verdict.a, verdict.b];
+      [answer.detail, answer.a, answer.b, answer.radius] = [verdict.detail, verdict.a, verdict.b, verdict.radius];
       return code;
     }
     const kept = clearFault(world, kind, px, py, pz, at.yaw) || this.keepClear.ask(px, pz);
@@ -1086,7 +1071,10 @@ export class Build {
       : req.mode === PLACE_JOIN ? structs.place(kind, req.fr, k0, k1, rec.team, def.hp)
       : reg.forms.cls[kind]! >= 0 ? startBase(structs, kind, at, rec.team, def.hp)
       : structs.add(kind, px, py, pz, at.yaw, rec.team, def.hp);
-    if (ref < 0) return RESULT_FULL;
+    if (ref < 0) {
+      // A build hook may have filled the last slot since the site was checked.
+      return this.limits.full(kind, px, py, pz, frame, rec.team, answer) ? RESULT_LIMIT : RESULT_NO_SNAP;
+    }
     if (planned) items.burnItem(rec, reg.pieceItem[kind]!, 1);
     else items.burn(rec, slot, 1);
     this.last = ref;

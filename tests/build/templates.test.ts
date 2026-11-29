@@ -251,6 +251,36 @@ test("the same template joined to the side of a base, turned a quarter and mirro
   expect([h.host.build.fallen, carried(bp), h.host.items.audit(), s.stats.undecodable]).toEqual([0, 39 - fine, [], 0]);
 });
 
+test("the hammer names the same limit before a paste and when a fill stops", () => {
+  const { h, app, s, rec, g, run, tp, look, tap, click, lines, stock } = client();
+  const hammer = app.hammer!;
+  const one = makeBlueprint("Floor", "ada", "", [at(reg, "foundation", WOOD, grid(0, 0), 0, 0)]);
+  tp(g.x + 20, Math.ceil((g.z + 20) / 16) * 16 - 3);
+  hammer.templates.add(one, book);
+  tap("Digit8");
+  hammer.choose(0);
+  look(6);
+  run(1200);
+  expect(hammer.preview?.placed.n).toBe(1);
+  raise(h, one.pieces, rec.team, g.x + 30, g.z + 20, 0);
+  s.text("setting TheMaxStructuresInRange 1");
+  run(1500);
+  expect(lines()).toContain("1 of 1 structures within 96 m");
+  expect([hammer.sent.messages, h.host.plans.made]).toEqual([0, 0]);
+  s.text("setting TheMaxStructuresInRange 0");
+  run(1500);
+  expect(hammer.judge.limited).toBe(-1);
+  stock(one);
+  click();
+  run(600);
+  expect(hammer.answer.code).toBe(PLAN_OK);
+  s.text("setting TheMaxStructuresInRange 1");
+  run(300);
+  tap("KeyF");
+  run(500);
+  expect(hammer.notice).toBe("Built 0 pieces. 1 of 1 structures within 96 m");
+});
+
 test("a piece in hand fills the hologram looked at, where it would stand: a wall's hologram waits for its foundation", () => {
   const { h, app, s, rec, run, look, click, tap, press } = client(["piece_foundation_wood", "piece_wall_wood"]);
   const hammer = app.hammer!;

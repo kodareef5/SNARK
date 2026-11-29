@@ -100,8 +100,8 @@ export interface Site {
   enemy?(x: number, z: number, out: Verdict): boolean;
   /** Whether a piece reaching `reach` metres from (x, y, z) stands in or across a field that bars its builder. */
   shell?(x: number, y: number, z: number, reach: number): boolean;
-  /** Whether as many pieces stand round (x, z) as may. It fills the verdict's detail. */
-  full?(x: number, z: number, out: Verdict): boolean;
+  /** Whether a building limit bars this piece at its middle in metres. A loose piece can rest on a frame. */
+  full?(kind: number, x: number, y: number, z: number, frame: Frame | null, out: Verdict): boolean;
   /** Whether a piece at this pose (lattice units) that joins nothing would be held up: a thing, or a base's first piece. */
   stands?(kind: number, x: number, y: number, z: number, yaw: number): boolean;
   /** Whether a piece at this key of a frame would be held up. Every piece that joins a base is asked about so, and a plan's piece. */
@@ -114,11 +114,12 @@ export interface Verdict {
   detail: number;
   a: number;
   b: number;
+  radius: number;
   readonly pose: LatticePose;
 }
 
 export function makeVerdict(): Verdict {
-  return { code: RESULT_OK, detail: PLACED_NONE, a: 0, b: 0, pose: { x: 0, y: 0, z: 0, yaw: 0, tw: 0 } };
+  return { code: RESULT_OK, detail: PLACED_NONE, a: 0, b: 0, radius: 0, pose: { x: 0, y: 0, z: 0, yaw: 0, tw: 0 } };
 }
 
 /** Slots a look offers, the best first: each a frame and a key with no turn, and its score in metres. */
@@ -828,7 +829,7 @@ function refuse(out: Verdict, code: number, detail = PLACED_NONE, a = 0): number
 }
 
 /** What is asked of any piece once its pose is known, in the order a builder is told of it: bodies, the ground, other tribes, the cap, support. */
-function rest(site: Site, kind: number, at: Pose, tw: number, out: Verdict, fr = 0, k0 = 0, k1 = 0): number {
+function rest(site: Site, kind: number, at: Pose, tw: number, out: Verdict, frame: Frame | null, k0?: number, k1?: number): number {
   const x = at.x / U;
   const y = at.y / U;
   const z = at.z / U;
@@ -839,9 +840,9 @@ function rest(site: Site, kind: number, at: Pose, tw: number, out: Verdict, fr =
   out.detail = PLACED_NONE;
   if (site.enemy?.(x, z, out)) return (out.code = RESULT_ENEMY_NEAR);
   if (site.shell?.(x, y, z, site.structs.spread[kind]!)) return (out.code = RESULT_ENEMY_NEAR);
-  if (site.full?.(x, z, out)) return (out.code = RESULT_LIMIT);
+  if (site.full?.(kind, x, y, z, frame, out)) return (out.code = RESULT_LIMIT);
   // A piece in a slot is asked about by its key. A pose says no slot.
-  if (fr !== 0 ? site.standsAt && !site.standsAt(kind, fr, k0, k1) : site.stands && !site.stands(kind, at.x, at.y, at.z, at.yaw)) return refuse(out, RESULT_NO_SUPPORT);
+  if (frame && k0 !== undefined && k1 !== undefined ? site.standsAt && !site.standsAt(kind, frame.gid, k0, k1) : site.stands && !site.stands(kind, at.x, at.y, at.z, at.yaw)) return refuse(out, RESULT_NO_SUPPORT);
   return (out.code = RESULT_OK);
 }
 
@@ -903,7 +904,7 @@ function judge(site: Site, forms: FormTable, kind: number, f: Frame, k0: number,
   }
   if (by < 0) by = crowding(site, forms, kind, f, k0, k1, at);
   if (by >= 0) return refuse(out, RESULT_OBSTRUCTED, PLACED_STRUCTURE, by);
-  return rest(site, kind, at, at.tw, out, fr, k0, k1);
+  return rest(site, kind, at, at.tw, out, f, k0, k1);
 }
 
 /**
@@ -911,7 +912,7 @@ function judge(site: Site, forms: FormTable, kind: number, f: Frame, k0: number,
  * or on a floor. The eye reaches it; it overlaps nothing built, a thing by `obstructed` and a lattice piece with no give
  * of its own; then as `validate` ends.
  */
-export function validateFree(site: Site, kind: number, at: Pose, ex: number, ey: number, ez: number, out: Verdict): number {
+export function validateFree(site: Site, kind: number, at: Pose, ex: number, ey: number, ez: number, out: Verdict, frame: Frame | null = null): number {
   const structs = site.structs;
   const x = at.x / U;
   const y = at.y / U;
@@ -926,12 +927,12 @@ export function validateFree(site: Site, kind: number, at: Pose, ex: number, ey:
   if ((x - ex) * (x - ex) + (y - ey) * (y - ey) + (z - ez) * (z - ez) > (PLACE_REACH + wide) * (PLACE_REACH + wide)) return refuse(out, RESULT_FAR);
   if (!structs.forms || structs.forms.cls[kind]! < 0) {
     if (obstructed(structs, site.tables.parts, kind, x, y, z, at.yaw)) return refuse(out, RESULT_OBSTRUCTED, PLACED_STRUCTURE, obstruction.ref);
-    return rest(site, kind, at, 0, out);
+    return rest(site, kind, at, 0, out, frame);
   }
   const reach = structs.spread[kind]!;
   const rows = structs.query(x - reach, z - reach, x + reach, z + reach, near);
   for (let r = 0; r < rows; r++) if (crosses(structs, site.tables.parts, kind, x, y, z, at.yaw, 0, near.refs[r]!, 0, 0, GIVE_OTHER, 0)) return refuse(out, RESULT_OBSTRUCTED, PLACED_STRUCTURE, near.refs[r]!);
-  return rest(site, kind, at, 0, out);
+  return rest(site, kind, at, 0, out, frame);
 }
 
 const origin = { ox: 0, oy: 0, oz: 0 };
