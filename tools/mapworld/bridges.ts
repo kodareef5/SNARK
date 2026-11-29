@@ -28,9 +28,8 @@ export const worldFrame = (grid: Pick<Grid, "sizeX" | "sizeZ">): Frame => ({ x: 
 const SWIM_EVERY = 27;
 /** Metres a level of a way's layer stands over the level under it: a deck and a lorry's headroom. */
 export const LEVEL = 5.5;
-/** Metres round where two levels meet within which a way back from the higher down to the lower fuses them; and, for a
- * stand still lifting after the passes, how far off its way back is looked for. */
-const REACH = 250, FAR = 1000;
+/** Metres round where two levels meet within which a way back from the higher down to the lower fuses them. */
+const REACH = 250;
 /** Metres the ground at a rail line's end stands over the ground under its deck, or the ground ahead over it, on an embankment. */
 const EMBANKMENT = 1.5;
 /** Metres along the plan from where a deck meets another level within which it joins decks as a junction: a level's rise. */
@@ -281,8 +280,8 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
   // How each pair of decks near each other stands, by their places in `planned`.
   const order = new Map<Path, number>(planned.map(({ p }, k) => [p, k]));
   // `at`: the middles of the 32 m squares where they touch.
-  // `depth`: how far their decks overlap at most, across.
-  interface Relation { a: number; b: number; how: "apart" | "continues" | "joins" | "near" | "fused"; at: Point[]; squares: Set<string>; overlaps: boolean; depth: number }
+  // `overlaps`: they share a deck somewhere.
+  interface Relation { a: number; b: number; how: "apart" | "continues" | "joins" | "near" | "fused"; at: Point[]; squares: Set<string>; overlaps: boolean }
   const relations = new Map<number, Relation>();
   const relation = (k: number, m: number) => relations.get(Math.min(k, m) * planned.length + Math.max(k, m));
   planned.forEach(({ p, deck }, k) => { for (const d of deck) {
@@ -294,10 +293,11 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
       if (!r) {
         const met = meets.get(pairKey(p, other.path));
         const how = apart(p, other.path) ? "apart" : met === "continues" ? "continues" : met === "joins" && levelOf(other.path) !== levelOf(p) ? "joins" : "near";
-        relations.set(Math.min(k, m) * planned.length + Math.max(k, m), r = { a: k, b: m, how, at: [], squares: new Set(), overlaps: false, depth: 0 });
+        relations.set(Math.min(k, m) * planned.length + Math.max(k, m), r = { a: k, b: m, how, at: [], squares: new Set(), overlaps: false });
       }
+      // Decks of two levels share a deck where they run along each other overlapping a metre or more.
       const depth = (p.width + other.width) / 2 - Math.hypot(other.d.x - d.x, other.d.z - d.z);
-      if (depth > 0) { r.overlaps = true; r.depth = Math.max(r.depth, depth); }
+      if (depth >= 1 && Math.abs(Math.cos((other.d.yaw - d.yaw) * Math.PI / 180)) >= .9) r.overlaps = true;
       if (!r.squares.has(square)) { r.squares.add(square); r.at.push([(Math.floor(d.x / 32) + .5) * 32, (Math.floor(d.z / 32) + .5) * 32]); }
     }
   } });
@@ -306,12 +306,22 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
   // beside it, joining it or standing over it. Then the two would lift each other away: they are fused, one structure.
   const links = planned.map((): Relation[] => []);
   for (const r of relations.values()) { links[r.a]!.push(r); links[r.b]!.push(r); }
-  const within = (r: Relation, [cx, cz]: Point, reach = REACH): boolean => r.at.some(([x, z]) => Math.hypot(x - cx, z - cz) < reach);
-  /** The way back within `reach`, as the pairs it goes through, or undefined; `overlapping`, also down where decks of two
-   * levels overlap. */
-  const loop = (r: Relation, overlapping: boolean, reach = REACH): Relation[] | undefined => {
+  /** The 32 m squares within REACH of where a pair touches: a way back must keep to them. */
+  const rounds = new Map<Relation, Set<string>>();
+  const round = (r: Relation): Set<string> => {
+    const known = rounds.get(r); if (known) return known;
+    const squares = new Set<string>(), n = Math.ceil(REACH / 32);
+    rounds.set(r, squares);
+    for (const [x, z] of r.at) {
+      const sx = Math.floor(x / 32), sz = Math.floor(z / 32);
+      for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) if (Math.hypot(i, j) * 32 <= REACH) squares.add(`${sx + i},${sz + j}`);
+    }
+    return squares;
+  };
+  /** The way back, as the pairs it goes through, or undefined. */
+  const loop = (r: Relation): Relation[] | undefined => {
     const [lo, hi] = levelOf(planned[r.a]!.p) < levelOf(planned[r.b]!.p) ? [r.a, r.b] : [r.b, r.a];
-    const c: Point = [r.at.reduce((t, [x]) => t + x, 0) / r.at.length, r.at.reduce((t, [, z]) => t + z, 0) / r.at.length];
+    const near = round(r), within = (s: Relation): boolean => [...s.squares].some((k) => near.has(k));
     const from = new Map<number, [number, Relation] | undefined>([[hi, undefined]]), queue = [hi];
     while (queue.length) {
       const v = queue.pop()!;
@@ -320,8 +330,9 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
         if (s === r || from.has(w)) continue;
         const level = levelOf(planned[w]!.p) === levelOf(planned[v]!.p), up = levelOf(planned[w]!.p) > levelOf(planned[v]!.p);
         const ends = s.how === "joins" ? joiner.get(pairKey(planned[v]!.p, planned[w]!.p)) : undefined;
-        const lifts = s.how === "continues" || s.how === "fused" || (s.how === "near" && (level || (overlapping && s.overlaps))) || (ends ? ends === planned[w]!.p || (overlapping && s.overlaps && !up) : up);
-        if (!lifts || !within(s, c, reach)) continue;
+        // A way ending on another lifts it no more, but where a lower one lies on a higher one they settle both ways.
+        const lifts = s.how === "continues" || s.how === "fused" || (s.how === "near" && (level || s.overlaps)) || (ends ? ends === planned[w]!.p || (s.overlaps && ends === planned[v]!.p && up) : up);
+        if (!lifts || !within(s)) continue;
         from.set(w, [v, s]);
         if (w === lo) {
           const way: Relation[] = [];
@@ -335,7 +346,7 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
   };
   for (let changed = true; changed;) {
     changed = false;
-    for (const r of relations.values()) if (r.how === "apart" && loop(r, false)) { r.how = "fused"; changed = true; }
+    for (const r of relations.values()) if (r.how === "apart" && loop(r)) { r.how = "fused"; changed = true; }
   }
   // Each deck point's neighbours by how it moves with them: `beside` both ways within a body-height, `joined` both ways,
   // `follows` and `upward` (within a body-height) it rises to them, and it stands a level over `under`.
@@ -351,27 +362,32 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
         // grade pass after pass; with a deck of another level, only where the two overlap.
         const nearest = new Map<number, { o: DeckPoint; plan: number; list: DeckPoint[] | undefined }>();
         const take = (m: number, o: DeckPoint, plan: number, list: DeckPoint[] | undefined): void => { if (plan < (nearest.get(m)?.plan ?? Infinity)) nearest.set(m, { o, plan, list }); };
+        // So too a level stands over, and rises to, the nearest point of each lower deck: no lift rides along a deck but
+        // by its grade, and only a short way can lead a lift round to where it came from.
+        const over = new Map<number, { o: DeckPoint; plan: number; r: Relation }>(), rise = new Map<number, { o: DeckPoint; plan: number }>();
         const bx = Math.floor(d.x / 16); const bz = Math.floor(d.z / 16);
         for (let x = bx - 2; x <= bx + 2; x++) for (let z = bz - 2; z <= bz + 2; z++) for (const other of deckBins.get(`${x},${z}`) ?? []) {
           const m = order.get(other.path)!, r = m === k ? undefined : relation(k, m);
           if (!r) continue;
           const plan = Math.hypot(other.d.x - d.x, other.d.z - d.z), lowerLevel = levelOf(other.path) < levelOf(p);
-          if (r.how === "apart") { if (lowerLevel && plan < (p.width + other.width) / 2 + 1) below.push({ o: other.d, r }); }
+          if (r.how === "apart") { if (lowerLevel && plan < (p.width + other.width) / 2 + 1 && plan < (over.get(m)?.plan ?? Infinity)) over.set(m, { o: other.d, plan, r }); }
           else if (r.how === "continues") take(m, other.d, plan, one);
           else if (r.how === "joins") {
             // The way that ends runs on the other, a higher one only by their joint; else a higher level runs on a lower.
             // Where a lower way ending on a higher one lies on it, the two settle together like decks of one level.
-            const ends = joiner.get(pairKey(p, other.path)), lying = ends && ends !== p ? false : !lowerLevel && plan < (p.width + other.width) / 2;
+            const ends = joiner.get(pairKey(p, other.path)), lying = ends && ends !== p ? false : !lowerLevel && r.overlaps && plan < (p.width + other.width) / 2;
             if (ends === p && lying) take(m, other.d, plan, near);
             else if (ends ? ends === p && (lowerLevel || zoned(p, d)) : lowerLevel) take(m, other.d, plan, lower);
           }
           else if (r.how === "fused" || levelOf(other.path) === levelOf(p)) take(m, other.d, plan, near);
           else {
-            if (lowerLevel) up.push(other.d);
+            if (lowerLevel && plan < (rise.get(m)?.plan ?? Infinity)) rise.set(m, { o: other.d, plan });
             take(m, other.d, plan, r.overlaps && plan < (p.width + other.width) / 2 ? near : undefined);
           }
         }
         for (const { o, list } of nearest.values()) list?.push(o);
+        for (const { o, r } of over.values()) below.push({ o, r });
+        for (const { o } of rise.values()) up.push(o);
         beside.at(-1)!.push(near); joined.at(-1)!.push(one); follows.at(-1)!.push(lower); upward.at(-1)!.push(up); under.at(-1)!.push(below);
       }
     });
@@ -393,45 +409,13 @@ export function makeBridges(site: Site, accept: (m: Mason) => boolean): { record
     for (const o of upward[k]![n]!) if (o.y - d.y < 3.2) d.y = Math.max(d.y, o.y);
   }));
   // Decks settle together first; then the levels stand apart. Across levels a deck follows only a lower one beside it,
-  // but where it overlaps one. A run returns the stands still lifting at its end.
-  const start = planned.map(({ deck }) => deck.map((d) => d.y));
-  const run = (): Set<Relation> => {
-    planned.forEach(({ deck }, k) => deck.forEach((d, n) => { d.y = start[k]![n]!; }));
-    for (let pass = 0; pass < 16; pass++) { settle(); fade(); }
-    const late = new Set<Relation>();
-    for (let pass = 0; pass < 24; pass++) {
-      settle();
-      planned.forEach(({ deck }, k) => deck.forEach((d, n) => {
-        for (const { o, r } of under[k]![n]!) if (d.y < o.y + LEVEL) { if (pass >= 18 && o.y + LEVEL - d.y > .05) late.add(r); d.y = o.y + LEVEL; }
-      }));
-      fade();
-    }
-    return late;
-  };
-  // A stand still lifting with a way back down through an overlap is lifting itself. Decks of two levels that only touch
-  // along an edge on that way settle no more than across levels elsewhere; where the way overlaps only decks sharing
-  // their width, the stand is fused, one structure. Then the passes run again.
-  const lap = (s: Relation): boolean => s.how === "near" && s.overlaps && levelOf(planned[s.a]!.p) !== levelOf(planned[s.b]!.p);
-  const unwind = (lifting: Set<Relation>): boolean => {
-    let any = false;
-    for (const r of lifting) {
-      const way = r.how === "apart" ? loop(r, true) : undefined;
-      if (!way) continue;
-      const touching = way.filter((s) => lap(s) && s.depth < 2);
-      if (touching.length) for (const s of touching) s.overlaps = false; else r.how = "fused";
-      any = true;
-    }
-    return any;
-  };
+  // but where it shares a deck with one.
   place();
-  let lifting = run();
-  for (let round = 0; round < 6 && lifting.size && unwind(lifting); round++) { place(); lifting = run(); }
-  // A stand that still lifts has a way back farther off, round decks that settle together all along: it is fused.
-  for (let round = 0; round < 3 && lifting.size; round++) {
-    const stuck = [...lifting].filter((r) => r.how === "apart" && loop(r, true, FAR));
-    if (!stuck.length) break;
-    for (const r of stuck) r.how = "fused";
-    place(); lifting = run();
+  for (let pass = 0; pass < 16; pass++) { settle(); fade(); }
+  for (let pass = 0; pass < 24; pass++) {
+    settle();
+    planned.forEach(({ deck }, k) => deck.forEach((d, n) => { for (const { o } of under[k]![n]!) if (d.y < o.y + LEVEL) d.y = o.y + LEVEL; }));
+    fade();
   }
   for (const { deck } of planned) for (const d of deck) d.y = Math.round(d.y * 16) / 16;
   const approaches = new Map<Path, number>();
