@@ -34,7 +34,7 @@ export function blocks(world: ServerWorld, j: number, team: number): boolean {
   if ((ents.flags[j]! & (F_ALIVE | F_PROP | F_HELD)) !== F_ALIVE) return false;
   if (!(reg.footRadius[ents.kind[j]!]! > 0) || reg.vehicle[ents.kind[j]!]) return false;
   if (ents.seat[j] !== 0 || ents.grown[j] !== 0 || (ents.cue[j]! & (CUE_OUT | CUE_HELD | CUE_DEAD)) !== 0) return false;
-  return team === 0 || ents.team[j] !== team;
+  return !world.trust.sameTribe(team, ents.team[j]!);
 }
 
 export class BodyBlocking {
@@ -198,7 +198,7 @@ export class BodyBlocking {
       // Its seat, growth and tribe as that snapshot showed them, which its client judges by too.
       this.shownAt(id, view.rev[j]!);
       const shown = this.shown;
-      if (shown[1] !== 0 || shown[2] !== 0 || (team !== 0 && shown[0] === team)) continue;
+      if (shown[1] !== 0 || shown[2] !== 0 || world.trust.sameTribe(team, shown[0]!)) continue;
       if (this.survivorsPass && this.survivor[kind] === 1 && this.survivor[ents.kind[e]!] === 1) continue;
       const bx = dequantX(view.qx[j]!), bz = dequantX(view.qz[j]!);
       if (Math.abs(bx - x) > far || Math.abs(bz - z) > far) continue;

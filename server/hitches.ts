@@ -132,7 +132,7 @@ export class Hitches {
             const rDef = world.reg.vehicle[ents.kind[r]!];
             if (r === t || !rDef || !isWheelVehicle(rDef) || !rDef.spec.kingpin || this.byTrailer.has(ents.pid[r]!)) continue;
             const owner = records.byPid.get(ents.pid[r]!);
-            if (!owner || (owner.team !== 0 && owner.team !== driver?.team)) continue;
+            if (!owner || (owner.team !== 0 && !world.trust.sameTribe(owner.team, driver?.team ?? 0))) continue;
             const d = ents.vrow[r]!;
             const turned = Math.abs(Math.atan2(Math.sin(ents.vehicleYaw[d]! - yaw), Math.cos(ents.vehicleYaw[d]! - yaw)));
             if (turned > LATCH_YAW) continue;

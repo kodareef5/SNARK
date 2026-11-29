@@ -6,7 +6,7 @@ import { F_ALIVE, F_PROP } from "../shared/sim/entities.ts";
 import { vehicleSolidRadius } from "../shared/world/vehicle-shapes.ts";
 import { Found } from "../shared/world/structures.ts";
 import type { BuildContext } from "./build.ts";
-import { DOOR_REACH, DoorSensor, holds } from "./door-sensor.ts";
+import { DOOR_REACH, DoorSensor } from "./door-sensor.ts";
 
 const EVERY = Math.max(1, Math.round(TICK_RATE / 6)), HOLD = 2 * TICK_RATE;
 const CELL = 4, SIDE = 3;
@@ -161,7 +161,7 @@ export class TekPhaseWalls {
     return { refs, chunks, closeAt: tick + HOLD, visited: -1, mixed: false };
   }
 
-  /** Its own tribe's body or any vehicle in the opening holds it. A stranger on foot does not. */
+  /** Members, allies and vehicles in the opening hold it. A stranger on foot does not. */
   private occupied(field: Aperture): boolean {
     return this.meeting(field, false) > 0;
   }
@@ -175,7 +175,7 @@ export class TekPhaseWalls {
   }
 
   /**
-   * How many bodies stand in the opening that hold it, its own tribe's and vehicles, or with `all` how many of any kind,
+   * How many bodies stand in the opening that hold it, including allies and vehicles, or with `all` how many of any kind,
    * each listed in `inField` with the cell it stands in. Each nearby body queries the cells it could cover, even when a
    * gate spans hundreds of panels.
    */
@@ -187,7 +187,7 @@ export class TekPhaseWalls {
     for (const chunk of field.chunks) for (let e = ents.chunkHead[chunk]!; e >= 0; e = ents.next[e]!) {
       if ((ents.flags[e]! & (F_ALIVE | F_PROP)) !== F_ALIVE) continue;
       const kind = ents.kind[e]!, vehicle = reg.vehicle[kind];
-      if (!all && !vehicle && !holds(ents.team[e]!, owner)) continue;
+      if (!all && !vehicle && !this.ctx.world.trust.mayUse(ents.team[e]!, owner)) continue;
       const r = vehicle ? vehicleSolidRadius(vehicle) : reg.bodyRadius[kind]!;
       const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!;
       const n = structs.query(x - r, z - r, x + r, z + r, this.found, vehicle ? y - r : y, y + (vehicle ? r : reg.bodyHeight[kind]!));

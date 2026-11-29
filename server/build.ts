@@ -25,7 +25,6 @@ import { Support } from "../shared/world/support.ts";
 import { ACT_REACH, DEVICE_TEXT_BYTES, NO_PIN, PIN_TRIES, PIN_WAIT_TICKS, STRUCT_DEMOLISH, STRUCT_DEVICE, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_TRAVEL, STRUCT_TEK_DOOR, STRUCT_SEARCH, STRUCT_TEK_SOLID, STRUCT_UNLOCK, STRUCT_USE, cost, refundOf, repairCostOf } from "../shared/world/upkeep.ts";
 import { TekPhaseWalls } from "./tek-phase-walls.ts";
 import { TekDoors } from "./tek-doors.ts";
-import { holds } from "./door-sensor.ts";
 import type { Fixtures } from "./fixtures.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import { Decay } from "./decay.ts";
@@ -427,7 +426,11 @@ export class Build {
       if (this.limits.chunk(l.x, l.z, limit)) {
         const message = `A falling piece broke on landing. ${limitWords(limit)}.`;
         tribes.writeLog(l.owner, message);
-        for (const c of game.clients) if (c?.active && !c.closed && records.byPid.get(c.pid)?.team === l.owner) game.sendText(c, TEXT_NOTICE, message);
+        for (const c of game.clients) {
+          if (!c?.active || c.closed) continue;
+          const rec = records.byPid.get(c.pid);
+          if (rec && world.trust.sameOwner(rec.team, l.owner)) game.sendText(c, TEXT_NOTICE, message);
+        }
       } else {
         this.makeWay(l.kind, l.x, y, l.z, l.yaw, 0);
         ref = world.structs.add(l.kind, l.x, y, l.z, l.yaw, l.owner, l.hp);
@@ -455,7 +458,7 @@ export class Build {
    * Returns a RESULT code, or -1 if the thing cannot be used.
    */
   use(c: Client, ref: number, pin = NO_PIN): number {
-    const { world, records, tribes, fixtures } = this.ctx;
+    const { world, records, fixtures } = this.ctx;
     const reg = world.reg;
     const structs = world.structs;
     const t = structs.chunks[Math.floor(ref / 65536)];
@@ -476,8 +479,10 @@ export class Build {
       return done;
     }
     const state = fixtures.find(ref);
-    // The owning tribe may always use it. Others may only if it is unlocked or they give its PIN.
-    const byPin = !tribes.may(rec, t.owner[slot]!) && fixtures.locked(ref);
+    // Allies may open doors without a PIN. The owner can use every lock.
+    const owner = t.owner[slot]!;
+    const allowed = opens !== 0 ? world.trust.mayUse(rec.team, owner, (state?.pin ?? -1) >= 0) : world.trust.sameTribe(rec.team, owner);
+    const byPin = !allowed && fixtures.locked(ref);
     if (byPin) {
       const need = state && !this.ctx.rules.on("PreventOutOfTribePinCodeUse") ? state.pin : -1;
       if (need < 0) return RESULT_LOCKED;
@@ -508,16 +513,16 @@ export class Build {
     return RESULT_OK;
   }
 
-  /** Whether a body of the piece's own tribe, or any vehicle, stands where `kind` of `parts` would be at `ref`'s pose: what holds a door open. */
+  /** Tribe members, allies and vehicles can hold a door open. */
   private heldBy(ref: number, kind: number, parts: PartTable, slack: number): boolean {
-    const { ents, reg, structs, dims } = this.ctx.world;
+    const { ents, reg, structs, dims, trust } = this.ctx.world;
     const t = structs.chunks[ref >>> 16]!, slot = ref & 65535, owner = t.owner[slot]!;
     const x = t.x[slot]!, y = t.y[slot]!, z = t.z[slot]!, yaw = t.yaw[slot]!, tw = t.twAt(slot);
     const cx = Math.floor(x / 64), cz = Math.floor(z / 64);
     for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) {
       if (cx + ox < 0 || cz + oz < 0 || cx + ox >= dims.chunksX || cz + oz >= dims.chunksZ) continue;
       for (let i = ents.chunkHead[(cz + oz) * dims.chunksX + cx + ox]!; i >= 0; i = ents.next[i]!) {
-        if ((ents.flags[i]! & (F_ALIVE | F_PROP)) !== F_ALIVE || !(reg.vehicle[ents.kind[i]!] || holds(ents.team[i]!, owner))) continue;
+        if ((ents.flags[i]! & (F_ALIVE | F_PROP)) !== F_ALIVE || !(reg.vehicle[ents.kind[i]!] || trust.mayUse(ents.team[i]!, owner))) continue;
         if (this.bodyMeets(i, kind, x, y, z, yaw, tw, parts, slack)) return true;
       }
     }
@@ -555,9 +560,9 @@ export class Build {
     return false;
   }
 
-  /** Moves aside every body in the way of `kind` of `parts` at `ref`'s pose that is not of the piece's own tribe. A piece nobody owns moves none. */
+  /** An owned door moves strangers aside when they stand in its way. */
   private shoveStrangers(ref: number, kind: number, parts: PartTable, slack: number, reach: number): void {
-    const { ents, reg, structs, dims } = this.ctx.world;
+    const { ents, reg, structs, dims, trust } = this.ctx.world;
     const t = structs.chunks[ref >>> 16]!, slot = ref & 65535, owner = t.owner[slot]!;
     if (owner === 0) return;
     const x = t.x[slot]!, y = t.y[slot]!, z = t.z[slot]!, yaw = t.yaw[slot]!, tw = t.twAt(slot);
@@ -569,14 +574,14 @@ export class Build {
       if (cx + ox < 0 || cz + oz < 0 || cx + ox >= dims.chunksX || cz + oz >= dims.chunksZ) continue;
       for (let i = ents.chunkHead[(cz + oz) * dims.chunksX + cx + ox]!; i >= 0; i = ents.next[i]!) {
         if ((ents.flags[i]! & (F_ALIVE | F_PROP)) !== F_ALIVE || !this.bodyMeets(i, kind, x, y, z, yaw, tw, parts, slack)) continue;
-        if (holds(ents.team[i]!, owner) || reg.vehicle[ents.kind[i]!] || ents.seat[i] !== 0) return;
+        if (trust.mayUse(ents.team[i]!, owner) || reg.vehicle[ents.kind[i]!] || ents.seat[i] !== 0) return;
         found.push(i);
       }
     }
     for (const i of found) this.shove(i, kind, x, y, z, yaw, tw, parts, slack, reach);
   }
 
-  /** A swing keeps the row, lock and PIN and tells the normal structure and save paths. A stranger in its way is moved aside; its own tribe's body stops it. */
+  /** A swing keeps the door row, lock and PIN. */
   private swing(ref: number, to: number, sweep?: PartTable): boolean {
     const { world } = this.ctx;
     const t = world.structs.chunks[ref >>> 16], slot = ref & 65535;
@@ -888,7 +893,7 @@ export class Build {
    */
   private enemyGap(team: number, x: number, z: number, out: Verdict): void {
     const world = this.ctx.world;
-    if (!enemyGap(world.structs, world.reg.role, team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR)) return;
+    if (!enemyGap(world.structs, world.reg.role, team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR, (a, b) => world.trust.mayBuildNear(a, b))) return;
     [out.detail, out.a, out.b] = [PLACED_METRES, Math.floor(enemyGapFound.metres), enemyGapFound.needs];
   }
 

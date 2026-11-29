@@ -103,7 +103,7 @@ export class Decay {
         // A clock outlives the team's last piece in its chunk, and such a chunk's slots are not read.
         const t = this.world.claims.has(team, chunk) ? structs.chunks[chunk] : null;
         for (let s = 0; t && s < t.high && taken < SWEEP_MAX; s++) {
-          if (t.kind[s] === 0 || t.owner[s] !== team) continue;
+          if (t.kind[s] === 0 || !this.world.trust.sameTribe(t.owner[s]!, team)) continue;
           const ref = chunk * 65536 + s;
           if (!this.expired(ref, tick)) continue;
           // The period it expired by, whole or lone, must have passed `after` times over.

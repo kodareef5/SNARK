@@ -34,7 +34,7 @@ const SETTINGS: readonly SettingDecl[] = [
   { name: "TekShieldResizeMetresPerSecond", kind: "number", default: 1, min: 0, max: 100, doc: "How fast a shield grows or shrinks to a new radius. 0 is at once.", live: true },
   { name: "TekShieldElementPerHourMin", kind: "number", default: 1, min: 0.01, max: 1000, doc: "Element an hour a shield of the smallest radius burns.", live: true },
   { name: "TekShieldElementPerHourMax", kind: "number", default: 10, min: 0.01, max: 1000, doc: "Element an hour a shield of the largest radius burns.", live: true },
-  { name: "TekShieldRequiresPower", kind: "bool", default: true, doc: "A shield stands only while a lit Tek Generator of its tribe reaches it.", public: true, live: true },
+  { name: "TekShieldRequiresPower", kind: "bool", default: true, doc: "A shield needs a lit Tek Generator in reach from its tribe or an ally.", public: true, live: true },
   { name: "MinShieldPlacementDistanceInFoundations", kind: "number", default: 8, min: 0, max: 1000, doc: "Foundations between two shield generators.", live: true },
   { name: "TekShieldsPerTribe", kind: "whole", default: 3, min: 0, max: 1000, doc: "Shield generators a tribe may have. 0 is none.", public: true, live: true },
   { name: "MaxTekShields", kind: "whole", default: 64, min: 0, max: 128, doc: "Shield generators the map may have.", live: true },
@@ -147,7 +147,7 @@ function tekShield(m: ModuleContext): void {
   /** Whether a shell of `radius` about (x, y, z) would hold the whole kept-clear cylinder of another tribe's pad. */
   const coversPad = (x: number, y: number, z: number, radius: number, team: number): boolean =>
     m.world.clearings(x, z, radius + 64).some((c) => {
-      if (m.world.friendly(c.team, team)) return false;
+      if (m.world.mayBuildNear(team, c.team)) return false;
       const across = Math.hypot(c.x - x, c.z - z) + c.radius;
       const up = Math.max(Math.abs(c.y - y), Math.abs(c.y + c.height - y));
       return across * across + up * up < radius * radius;
@@ -160,7 +160,7 @@ function tekShield(m: ModuleContext): void {
   const status = (d: DeviceView, bag: Bag): string => {
     const f = fieldOf(d, bag);
     if (!bag.on) return "Switched off.";
-    if (!powered(d)) return "No power: a lit Tek Generator of the tribe must reach it.";
+    if (!powered(d)) return "This shield needs a lit Tek Generator in reach from its tribe or an ally.";
     if (!f && bag.downUntil > m.world.tick) return `Broken: it may rise in ${clock((bag.downUntil - m.world.tick) / TICK_RATE)}.`;
     if (!f) return "Down.";
     const fuel = Number.isFinite(f.fuel) ? `; element for ${clock(f.fuel)}` : "";
@@ -200,7 +200,7 @@ function tekShield(m: ModuleContext): void {
       resume: (d) => sync(d),
       panel: (d) => panel(d),
       used: (d, by, action, arg) => {
-        if (!m.world.friendly(by.team, d.team)) return "That shield is not your tribe's.";
+        if (!m.world.sameTribe(by.team, d.team)) return "That shield is not your tribe's.";
         const bag = bagOf(d);
         if (action === "open") {
           m.panel(by.pid, d.id, panel(d));
@@ -285,7 +285,7 @@ function tekShield(m: ModuleContext): void {
     if (devices.near(0, 0, Infinity).length >= num("MaxTekShields")) return e.refuse("The map holds as many tek shields as it may.");
     const apart = num("MinShieldPlacementDistanceInFoundations") * FOUNDATION;
     if (devices.near(x, z, apart).length > 0) return e.refuse(`A tek shield must be ${apart} m from another.`);
-    if (m.fields.at(x, Number(e.data.y) + 1, z).some((f) => f.owner !== team)) return e.refuse("Not inside another's field.");
+    if (m.fields.at(x, Number(e.data.y) + 1, z).some((f) => !m.world.mayBuildNear(team, f.owner) && !(team === 0 && f.owner === 0))) return e.refuse("Not inside another's field.");
     if (coversPad(x, Number(e.data.y), z, minR(), team)) return e.refuse(COVERS);
     // Its dome at the smallest would overlap one standing near.
     if (m.fields.near(x, z, minR() + 4096).some((f) => Math.hypot(f.x - x, f.y - Number(e.data.y), f.z - z) < minR() + f.radius)) return e.refuse("Its field would overlap another.");

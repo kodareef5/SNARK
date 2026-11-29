@@ -160,7 +160,9 @@ export class Riding {
     if (!me || c.state !== SESSION_ALIVE || c.ent < 0 || me.out || c.drive >= 0 || ents.seat[c.ent] !== 0 || this.occupancy.seatOf(c.pid)) return RESULT_DENIED;
     const rec = e >= 0 && (ents.flags[e]! & F_ALIVE) !== 0 ? records.byPid.get(ents.pid[e]!) : undefined;
     if (!rec || rec.keyHash !== null || world.reg.defs[rec.kind]?.type !== "species" || world.reg.vehicle[rec.kind]) return RESULT_INVALID;
-    if (rec.team === 0 || !tribes.may(me, rec.team) || castBeast(rec)) return RESULT_NOT_YOURS;
+    if (castBeast(rec) || !world.trust.mayUse(me.team, rec.team)) return RESULT_NOT_YOURS;
+    const drives = tribes.may(me, rec.team);
+    if (!drives && !world.reg.saddleSeats[rec.saddle]?.some(s => !s.driver)) return RESULT_NOT_YOURS;
     if (rec.saddle === 0) return RESULT_SHORT;
     if (rec.out || this.ctx.tangled?.(rec) || this.ctx.tangled?.(me)) return RESULT_DENIED;
     if (this.occupancy.pending(c.pid)) return RESULT_BUSY;
@@ -171,7 +173,7 @@ export class Riding {
       const action = this.occupancy.pending(a);
       return action?.host === rec.pid && action.seat === seat.id;
     });
-    const seat = host.seats.find((s) => s.driver && free(s)) ?? host.seats.find((s) => !s.driver && free(s));
+    const seat = host.seats.find((s) => s.driver && drives && free(s)) ?? host.seats.find((s) => !s.driver && free(s));
     if (!seat) return RESULT_BUSY;
     const refused = game.bus.before(RIDE_MOUNT, { pid: me.pid, mount: rec.pid });
     if (refused !== "") {
@@ -297,11 +299,11 @@ export class Riding {
 
   /**
    * Call once a tick, after every body has moved. A rider is pinned to its seat, or put off: one knocked out, whose mount is
-   * knocked out, dead or gone, who is no longer of its tribe, whose connection dropped, or whose flyer touched water.
+   * knocked out, dead or gone, whose seat it no longer allows, whose connection dropped, or whose flyer touched water.
    */
   step(): void {
     if (this.hosts.size === 0) return;
-    const { world, records, tribes } = this.ctx;
+    const { world, records } = this.ctx;
     const ents = world.ents;
     const pids = this.walkPids, hosts = this.walkHosts;
     pids.length = hosts.length = 0;
@@ -333,7 +335,7 @@ export class Riding {
           continue;
         }
         const gone = !c || !c.active || c.closed || c.ent < 0 || c.state !== SESSION_ALIVE || (seat.driver === true && c.drive !== e);
-        if (!me || me.out || rec.out || gone || !tribes.may(me, rec.team)) this.putOff(actor, false);
+        if (!me || me.out || rec.out || gone || !this.mayRide(me, rec, seat)) this.putOff(actor, false);
         else if (wet) this.putOff(actor, true);
         else this.pin(actor, host, seat);
       }
@@ -437,8 +439,12 @@ export class Riding {
     return RESULT_DENIED;
   }
 
+  private mayRide(actor: EntityRecord, mount: EntityRecord, seat: Seat): boolean {
+    return seat.driver ? this.ctx.tribes.may(actor, mount.team) : this.ctx.world.trust.mayUse(actor.team, mount.team);
+  }
+
   private check(action: Readonly<OccupancyAction>, phase: "begin" | "commit"): OccupancyApproval {
-    const { world, records, tribes } = this.ctx, ents = world.ents;
+    const { world, records } = this.ctx, ents = world.ents;
     if (action.kind === "carjack") return { ok: false, reason: "no-carjack" };
     const host = this.hosts.get(action.host), e = host ? this.live(action.host, host) : -1, ae = this.seating.entity(action.actor);
     const seat = host?.seats.find((s) => s.id === action.seat);
@@ -452,9 +458,8 @@ export class Riding {
     }
     const c = this.client(action.actor);
     if (c && (c.drive >= 0 || c.state !== SESSION_ALIVE || c.closed || ents.seat[ae] !== 0)) return { ok: false, reason: "actor-busy" };
-    // Checked again when it lands: a tribe change, a bola or a saddle taken off meanwhile still refuses it. One of the
-    // world's people rides only what is nobody's.
-    if (!c && me.keyHash === null ? rec.team !== 0 : rec.team === 0 || !tribes.may(me, rec.team)) return { ok: false, reason: "not-yours" };
+    // The rider can lose the right to this seat while getting on.
+    if (!c && me.keyHash === null ? rec.team !== 0 : !this.mayRide(me, rec, seat)) return { ok: false, reason: "not-yours" };
     if (rec.saddle !== host.saddle || rec.grown !== 0 || this.ctx.tangled?.(rec) || this.ctx.tangled?.(me)) return { ok: false, reason: "not-ready" };
     if (seat.driver && ents.driven[e] !== 0) return { ok: false, reason: "driven" };
     if (this.far(ae, e)) return { ok: false, reason: "too-far" };

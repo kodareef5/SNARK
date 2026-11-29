@@ -77,7 +77,7 @@ export class Experience {
       if (!gathered) this.gather();
       gathered = true;
       for (let i = 0; i < teams.length; i++) {
-        if (teams[i] !== rec.team || !near(ents, e, bodies[i]!)) continue;
+        if (!world.trust.sameTribe(teams[i]!, rec.team) || !near(ents, e, bodies[i]!)) continue;
         progression.addXp(rec, amount, XP_TIME);
         break;
       }
@@ -98,11 +98,11 @@ export class Experience {
     paid.length = 0;
     for (let i = 0; i < found.length; i++) {
       const mate = found[i]!;
-      if (teams[i] !== rec.team || !near(world.ents, from, bodies[i]!)) continue;
+      if (!world.trust.sameTribe(teams[i]!, rec.team) || !near(world.ents, from, bodies[i]!)) continue;
       if (mate !== rec && mate !== rider) progression.addXp(mate, part, source, false);
       // A tame with several on it has one part, not one for each.
       const mount = this.ctx.mountOf(mate);
-      if (!mount || mount === rec || mount.team !== rec.team || paid.includes(mount)) continue;
+      if (!mount || mount === rec || !world.trust.sameTribe(mount.team, rec.team) || paid.includes(mount)) continue;
       paid.push(mount);
       progression.addXp(mount, part, source, false);
     }

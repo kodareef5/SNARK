@@ -216,7 +216,7 @@ export class Beds {
       if (castWorld(world, p.x, p.y + WALLED_UP, p.z, Math.sin(a), 0, Math.cos(a), WALLED_REACH) !== HIT_STRUCTURE) return false;
       const t = world.structs.chunks[Math.floor(rayHit.ref / 65536)]!;
       const owner = t.owner[rayHit.ref & 0xffff]!;
-      if (owner === 0 || this.ctx.tribes.may(rec, owner)) return false;
+      if (owner === 0 || !world.trust.isTarget(rec.team, owner)) return false;
     }
     return true;
   }
@@ -280,8 +280,8 @@ export class Beds {
    * it was, it waits to rise: the base amount, then that times the multiplier for each time more (ARK 196.0).
    */
   died(rec: EntityRecord, killerTeam: number): void {
-    const { world, rules, tribes } = this.ctx;
-    if (rules.on("serverPVE") || !rules.on("bIncreasePvPRespawnInterval") || killerTeam === 0 || tribes.may(rec, killerTeam)) return;
+    const { world, rules } = this.ctx;
+    if (rules.on("serverPVE") || !rules.on("bIncreasePvPRespawnInterval") || killerTeam === 0 || !world.trust.isTarget(rec.team, killerTeam)) return;
     const was = this.killed.get(rec.pid);
     const n = was && world.tick - was.at <= rules.num("IncreasePvPRespawnIntervalCheckPeriod") * TICK_RATE ? was.n + 1 : 1;
     const wait = n < 2 ? 0 : rules.num("IncreasePvPRespawnIntervalBaseAmount") * rules.num("IncreasePvPRespawnIntervalMultiplier") ** (n - 2);

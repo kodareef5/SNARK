@@ -206,7 +206,7 @@ export class Relook {
     const ents = world.ents, e = ents.resolve(handle);
     const rec = e >= 0 ? records.byPid.get(ents.pid[e]!) : undefined;
     if (!rec || rec.kind !== this.ctx.survivor || records.entOf.get(rec.pid) !== e) return RESULT_INVALID;
-    if (rec.team !== me.team) return RESULT_DENIED;
+    if (!world.trust.sameOwner(rec.team, me.team)) return RESULT_DENIED;
     const dx = ents.x[e]! - ents.x[c.ent]!, dy = ents.y[e]! - ents.y[c.ent]!, dz = ents.z[e]! - ents.z[c.ent]!;
     return dx * dx + dy * dy + dz * dz <= GROOM_REACH * GROOM_REACH ? rec : RESULT_FAR;
   }

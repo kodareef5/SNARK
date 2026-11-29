@@ -158,10 +158,7 @@ export class Breeding {
     return why;
   }
 
-  /**
-   * Works once every PAIR_TICKS. Each willing female with no pair takes the nearest willing male of her kind and tribe
-   * within her species' mating range. A pair is parted when either one has gone, moved out of range, or is no longer willing.
-   */
+  /** A willing female pairs with the nearest willing male of her kind from her tribe or an ally. */
   step(tick: number): void {
     if (tick % PAIR_TICKS !== 0) return;
     const { world, records, creatures, deadlines } = this.ctx;
@@ -186,7 +183,7 @@ export class Breeding {
       let near = range * range;
       let kept = false;
       for (const m of males) {
-        if (ents.kind[m] !== ents.kind[f] || ents.team[m] !== ents.team[f]) continue;
+        if (ents.kind[m] !== ents.kind[f] || !world.trust.mayUse(ents.team[m]!, ents.team[f]!)) continue;
         const dx = ents.x[m]! - ents.x[f]!;
         const dz = ents.z[m]! - ents.z[f]!;
         const d2 = dx * dx + dz * dz;
@@ -250,7 +247,7 @@ export class Breeding {
     const father = records.byPid.get(pair.male);
     const fe = records.entOf.get(pid);
     const me = father ? records.entOf.get(father.pid) : undefined;
-    if (!father || fe === undefined || me === undefined || !this.able(rec, fe) || !this.able(father, me) || !this.together(fe, me) || world.tick < mateReadyAt(rec) || father.kind !== rec.kind || father.team !== rec.team || this.checkRoom(rec, rec.team)) {
+    if (!father || fe === undefined || me === undefined || !this.able(rec, fe) || !this.able(father, me) || !this.together(fe, me) || world.tick < mateReadyAt(rec) || father.kind !== rec.kind || !world.trust.mayUse(father.team, rec.team) || this.checkRoom(rec, rec.team)) {
       this.parted++;
       return;
     }

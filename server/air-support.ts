@@ -143,7 +143,7 @@ export class AirSupport {
     const { world, records } = this.ctx, ents = world.ents, e = ents.seat[c.ent]! - 1;
     if (e < 0 || !ents.seatSlot[c.ent] || ents.seatGen[c.ent] !== ents.gen[e] || this.rigEntity(ents.pid[e]!) !== e) return -1;
     const vehicle = records.byPid.get(ents.pid[e]!)!, actor = records.byPid.get(c.pid)!;
-    return vehicle.team === 0 || vehicle.team === actor.team ? e : -1;
+    return vehicle.team === 0 || world.trust.sameTribe(vehicle.team, actor.team) ? e : -1;
   }
 
   private stationary(e: number): boolean {
@@ -161,7 +161,7 @@ export class AirSupport {
     const tractor = hitches.tractorOf(trailer);
     if (tractor >= 0 && c.drive === tractor && c.driveGen === ents.gen[tractor]) return true;
     const actor = records.byPid.get(c.pid)!;
-    if (rack.owner !== c.pid && (!rack.team || rack.team !== actor.team)) return false;
+    if (rack.owner !== c.pid && !world.trust.sameTribe(rack.team, actor.team)) return false;
     const at = this.frameOf(trailer);
     const local = { x: ents.x[c.ent]! - at.x, z: ents.z[c.ent]! - at.z }, sn = Math.sin(at.yaw), cs = Math.cos(at.yaw);
     const lateral = Math.max(0, Math.abs(local.x * cs - local.z * sn) - T.container.max[0]);
@@ -523,7 +523,7 @@ export class AirSupport {
     }
     if (action === A.dismiss) {
       if (tractor >= 0) return this.tell(c, "Unhitch the trailer before sending it away.", RESULT_BUSY);
-      if (rack.owner !== c.pid && world.ents.team[c.ent] !== rack.team) return RESULT_NOT_YOURS;
+      if (rack.owner !== c.pid && !world.trust.sameOwner(world.ents.team[c.ent]!, rack.team)) return RESULT_NOT_YOURS;
       this.racks.delete(rack.id); this.saved.dirty = true;
       this.ctx.discard(trailer);
       return this.tell(c, "Trailer recalled.");

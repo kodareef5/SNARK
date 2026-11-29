@@ -535,7 +535,7 @@ export class Carry {
     const beak = ents.y[e]! + stanceEye(reg.move[kind]!, ents.stance[e]!);
     const reaches = (o: number): boolean => {
       if (o < 0 || o === e || o === body || (ents.flags[o]! & (F_ALIVE | F_PROP | F_HELD)) !== F_ALIVE) return false;
-      if (ents.team[o] === team || (ents.team[o] === 0 && ents.grown[o] !== 0)) return false;
+      if (!world.trust.isTarget(team, ents.team[o]!) || (ents.team[o] === 0 && ents.grown[o] !== 0)) return false;
       // From its eye to the nearest height of the other, which a bird held at the chest finds far above one at her feet.
       const dx = ents.x[o]! - ents.x[e]!;
       const dz = ents.z[o]! - ents.z[e]!;

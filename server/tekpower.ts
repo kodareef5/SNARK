@@ -1,7 +1,5 @@
-// What a lit Tek Generator powers: its tribe's devices within its reach, measured along the ground. Each team keeps a short
-// list of its lit generators, made again only when one is lit or goes out (the station clock's swap), is removed, changes
-// owner, or TekGeneratorRange changes. A read walks the team's list and nothing else. A device that watches is told
-// through onPower whenever a list made again turns it on or off.
+// Each tribe has a short list of the lit Tek Generators that can power its devices.
+// A change to an alliance, a generator or its reach refreshes that list and wakes affected devices.
 //
 // A generator's reach is its `powers` radius scaled by TekGeneratorRange over the row's default, so the Tek Generator's 60 m
 // facet reaches exactly the row's metres. Removal and owner changes come by the module events (structure.gone,
@@ -14,7 +12,6 @@ import { rowOf } from "./settings/catalog.ts";
 import type { Rules } from "./settings/rules.ts";
 import { Signal } from "./signal.ts";
 import type { Stations } from "./stations.ts";
-import { friendly } from "./tribes.ts";
 import type { ServerWorld } from "./world.ts";
 
 /** Where a watched thing stands now, or null while it stands nowhere. */
@@ -28,7 +25,7 @@ interface Watched {
   where: Where | null;
 }
 
-/** Four numbers a lit generator in a team's list: its team, x, z and reach squared. */
+/** Each lit generator takes four numbers for its owner, x, z and reach squared. */
 const STRIDE = 4;
 
 export class TekPower {
@@ -48,6 +45,7 @@ export class TekPower {
   constructor(world: ServerWorld, rules: Rules, stations: Stations, fixtures: Fixtures, bus: Bus) {
     this.world = world;
     this.rules = rules;
+    world.trust.alliances.changed.on(() => this.recompute());
     stations.onSwap((rec, _t, from, to) => {
       if (rec.at < 0 || (!this.generator(from) && !this.generator(to))) return;
       if (this.world.reg.burning[to] === 1) this.lit.add(rec.at);
@@ -80,19 +78,19 @@ export class TekPower {
     return this.watched.get(id)?.on ?? false;
   }
 
-  /** Whether a device of `team` at (x, z) is within reach of a lit generator of a friendly team. */
+  /** Whether a device of `team` at (x, z) is within reach of a lit generator of its tribe or an ally. */
   poweredAt(team: number, x: number, z: number): boolean {
     const list = this.byTeam.get(team);
     if (list === undefined) return false;
     for (let i = 0; i < list.length; i += STRIDE) {
       const dx = list[i + 1]! - x;
       const dz = list[i + 2]! - z;
-      if (dx * dx + dz * dz <= list[i + 3]! && friendly(list[i]!, team)) return true;
+      if (dx * dx + dz * dz <= list[i + 3]! && this.world.trust.mayUse(team, list[i]!)) return true;
     }
     return false;
   }
 
-  /** Whether the structure at `ref` is within reach of a lit generator of its owner's. */
+  /** Whether a lit generator powers the structure at `ref`. */
   poweredRef(ref: number): boolean {
     const t = this.world.structs.chunks[Math.floor(ref / 65536)];
     const slot = ref & 0xffff;
@@ -131,11 +129,15 @@ export class TekPower {
       const slot = ref & 0xffff;
       const team = t.owner[slot]!;
       // A generator of nobody's powers nothing.
-      if (!friendly(team, team)) continue;
+      if (team === 0) continue;
       const reach = (reg.defs[t.kind[slot]!] as StructureDef).powers!.radius * scale;
-      let list = this.byTeam.get(team);
-      if (list === undefined) this.byTeam.set(team, (list = []));
-      list.push(team, t.x[slot]!, t.z[slot]!, reach * reach);
+      const recipients = this.world.trust.alliances.alliesOf(team);
+      recipients.add(team);
+      for (const recipient of recipients) {
+        let list = this.byTeam.get(recipient);
+        if (!list) this.byTeam.set(recipient, list = []);
+        list.push(team, t.x[slot]!, t.z[slot]!, reach * reach);
+      }
     }
     for (const [id, w] of this.watched) {
       const at = w.where?.();

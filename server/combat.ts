@@ -330,7 +330,7 @@ export class Combat {
       spared: (by, team, type) => this.spared(by, team, type, false), rider: (by) => this.riderOf?.(by) ?? null });
     this.human = Uint8Array.from(reg.defs, (d) => (d?.type === "species" && d.skeleton === HUMAN.id ? 1 : 0));
     this.creature = Uint8Array.from(reg.defs, (d, k) => (d?.type === "species" && d.skeleton !== HUMAN.id && !reg.vehicle[k] ? 1 : 0));
-    this.fields = new ServerFields(ctx.world.dims.chunksX, ctx.world.dims.chunksZ);
+    this.fields = new ServerFields(ctx.world.dims.chunksX, ctx.world.dims.chunksZ, (a, b) => ctx.world.trust.mayUse(a, b));
     this.vehicleReach = Float32Array.from(reg.vehicle, (vehicle, kind) => {
       if (!vehicle) return 0;
       const spec = vehicle.spec, h = reg.bodyHeight[kind]!;
@@ -864,7 +864,7 @@ export class Combat {
         if (fx * fx + fz * fz > (CHUNK_REACH + pad) * (CHUNK_REACH + pad)) continue;
         for (let i = ents.chunkHead[cz * dims.chunksX + cx]!; i >= 0; i = ents.next[i]!) {
           if (i === self || i === this.spare || (i === carrier && !reg.vehicle[ents.kind[i]!]?.breakablePanels) || (ents.flags[i]! & (F_ALIVE | F_PROP | F_HELD)) !== F_ALIVE) continue;
-          if (spareTeam !== 0 && ents.team[i] === spareTeam) continue;
+          if (spareTeam !== 0 && !world.trust.isTarget(spareTeam, ents.team[i]!)) continue;
           const kind = ents.kind[i]!;
           const h = reg.bodyHeight[kind]!;
           const rig = this.anims[kind]?.rig;
@@ -1201,7 +1201,7 @@ export class Combat {
    * too or spares nothing. The wild, and what a record does to itself, are never spared.
    */
   creatureHostile(by: EntityRecord, victim: EntityRecord): boolean {
-    return by !== victim && (by.team === 0 || victim.team !== by.team) && !this.spared(by, victim.team, DMG_MELEE, false);
+    return by !== victim && this.ctx.world.trust.isTarget(by.team, victim.team) && !this.spared(by, victim.team, DMG_MELEE, false);
   }
 
   /** Whether a blow from `by` may knock body `victim` off its feet: wherever a blow of theirs would land on it. */
@@ -1213,7 +1213,9 @@ export class Combat {
     if (!by || self || by.team === 0 || team === 0) return false;
     const rules = this.ctx.rules;
     const pve = rules.on("serverPVE");
-    if (by.team !== team) return pve;
+    const trust = this.ctx.world.trust;
+    if (pve && !trust.sameTribe(by.team, team)) return true;
+    if (trust.isTarget(by.team, team)) return false;
     // What a tribe built never harms the tribe, its blasts neither.
     if (by.at >= 0) return true;
     if (rules.on(pve ? "bPvEDisableFriendlyFire" : "bDisableFriendlyFire")) return true;
@@ -1317,7 +1319,7 @@ export class Combat {
       this.onHarm.emit(victim, taken);
     }
     this.hits++;
-    if (this.onFought && by && !self && hit.rule !== 0 && by.team !== victim.team) this.onFought(by.pid, by.team, victim.pid, victim.team);
+    if (this.onFought && by && !self && hit.rule !== 0 && (by.team !== 0 || victim.team !== 0) && world.trust.isTarget(by.team, victim.team)) this.onFought(by.pid, by.team, victim.pid, victim.team);
     const last = this.last;
     last.by = by ? by.pid : 0;
     last.victim = victim.pid;

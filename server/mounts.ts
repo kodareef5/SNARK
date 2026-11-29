@@ -547,7 +547,7 @@ export class Mounts {
     const inv = items.inv(d.rec);
     const mine: number[] = [];
     this.within(d.x, d.z, r, (s) => {
-      if (this.team[s] === d.team && inv.total(this.magItem[s]!) > 0) mine.push(s);
+      if (world.trust.sameOwner(this.team[s]!, d.team) && inv.total(this.magItem[s]!) > 0) mine.push(s);
     });
     if (mine.length === 0) return 0;
     mine.sort((a, b) => this.stored(a) + this.ammo[a]! - (this.stored(b) + this.ammo[b]!));
@@ -564,7 +564,6 @@ export class Mounts {
       if (this.state[s] === MOUNT_EMPTY) this.emptyAt[s] = 0;
       if (moved >= most) break;
     }
-    void world;
     return moved;
   }
 
@@ -726,7 +725,7 @@ export class Mounts {
     const x = ents.x[e]!, z = ents.z[e]!, cell = this.cellOf(x, z);
     if (this.cellCount[cell] === 0) return;
     const team = ents.team[e]!;
-    if (team !== 0 && this.cellTeam[cell] === team) return;
+    if (!this.ctx.world.trust.isTarget(this.cellTeam[cell]!, team)) return;
     if ((this.cellMask[cell]! & cls) === 0) return;
     if (this.offersLeft <= 0) return;
     this.offersLeft--;
@@ -737,7 +736,7 @@ export class Mounts {
     const teams = this.team, masks = this.mask, px = this.px, py = this.py, pz = this.pz, reach = this.reach, held = this.target, until = tick + HOT_TICKS;
     for (let i = 0; i < list.length; i++) {
       const s = list[i]!;
-      if ((team !== 0 && teams[s] === team) || (masks[s]! & cls) === 0) continue;
+      if (!this.ctx.world.trust.isTarget(teams[s]!, team) || (masks[s]! & cls) === 0) continue;
       const dx = x - px[s]!, dy = y - py[s]!, dz = z - pz[s]!, r = reach[s]!;
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > r * r) continue;
@@ -981,7 +980,7 @@ export class Mounts {
     const ents = this.ctx.world.ents;
     if (e < 0 || ents.gen[e] !== gen || (ents.flags[e]! & F_ALIVE) === 0) return false;
     const team = ents.team[e]!;
-    if (team !== 0 && team === this.team[s]) return false;
+    if (!this.ctx.world.trust.isTarget(this.team[s]!, team)) return false;
     const y = this.middle(e);
     const dx = ents.x[e]! - this.px[s]!, dy = y - this.py[s]!, dz = ents.z[e]! - this.pz[s]!, r = this.reach[s]!;
     return dx * dx + dy * dy + dz * dz <= r * r;
@@ -1223,13 +1222,13 @@ export class Mounts {
   private readonly explosive = (handle: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, team: number): void => {
     if (this.castsLeft <= 0 || this.interceptsLeft <= 0) return;
     const cell = this.cellOf(x, z);
-    if (this.cellCount[cell] === 0 || (team !== 0 && this.cellTeam[cell] === team)) return;
+    if (this.cellCount[cell] === 0 || !this.ctx.world.trust.isTarget(this.cellTeam[cell]!, team)) return;
     // As with bodies: on PvE no tribe's round is any other tribe's to shoot down.
     if (team !== 0 && this.tuning.pve) return;
     const list = this.cellList[cell]!;
     for (let i = 0; i < list.length; i++) {
       const s = list[i]!;
-      if ((this.flags[s]! & F_INTERCEPTS) === 0 || (team !== 0 && this.team[s] === team) || !this.ready(s) || this.state[s] === MOUNT_EMPTY) continue;
+      if ((this.flags[s]! & F_INTERCEPTS) === 0 || !this.ctx.world.trust.isTarget(this.team[s]!, team) || !this.ready(s) || this.state[s] === MOUNT_EMPTY) continue;
       const dx = x - this.px[s]!, dy = y - (this.py[s]! + this.up[s]!), dz = z - this.pz[s]!, r = this.reach[s]!;
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > r * r || d2 < 1) continue;

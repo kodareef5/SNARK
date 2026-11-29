@@ -575,7 +575,7 @@ export class Taming {
       } else if (what === ORDER_ATTACK) {
         // A ridden creature goes where its rider takes it, and none goes for one of its own tribe or for itself.
         if (ents.driven[e] !== 0) return RESULT_BUSY;
-        if (target === e || ents.team[target] === rec.team) return RESULT_INVALID;
+        if (target === e || !world.trust.isTarget(rec.team, ents.team[target]!)) return RESULT_INVALID;
         this.unroute(e, rec);
         creatures.mind.attack(e, target);
       } else if (what >= ORDER_LEVEL) {
@@ -621,10 +621,10 @@ export class Taming {
 
   /** Whether `me` may set her creatures on entity `target`: a live body of no tribe of hers, near enough and in her sight. */
   private mayAttack(c: Client, me: EntityRecord, target: number): number {
-    const { world, tribes } = this.ctx;
+    const { world } = this.ctx;
     const ents = world.ents;
     if (target >= ents.cap || (ents.flags[target]! & (F_ALIVE | F_PROP)) !== F_ALIVE || (ents.cue[target]! & CUE_DEAD) !== 0 || target === c.ent) return RESULT_INVALID;
-    if (ents.team[target] !== 0 && tribes.may(me, ents.team[target]!)) return RESULT_INVALID;
+    if (!world.trust.isTarget(me.team, ents.team[target]!)) return RESULT_INVALID;
     const eye = ents.y[c.ent]! + stanceEye(world.reg.move[ents.kind[c.ent]!]!, ents.stance[c.ent]!);
     const dx = ents.x[target]! - ents.x[c.ent]!;
     const dy = ents.y[target]! + world.reg.bodyHeight[ents.kind[target]!]! * 0.55 - eye;

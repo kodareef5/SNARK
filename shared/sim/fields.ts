@@ -6,6 +6,7 @@
 // (the `was` columns), so a shot judged at its shooter's view tick meets the field its shooter saw, with no history kept.
 
 import { TICK_RATE } from "../coords.ts";
+import { sameTribe } from "../tribe.ts";
 import { FIELD_BAR_IN, FIELD_SAFE, FIELD_STOP_IN, FIELD_STOP_OUT, OWNER_WORLD } from "./field-flags.ts";
 import { FieldSet } from "./field-set.ts";
 
@@ -113,7 +114,10 @@ export class Fields {
   private query = 0;
   private readonly set = new FieldSet();
 
-  constructor(cellsX: number, cellsZ: number) {
+  private readonly mayPass: (team: number, owner: number) => boolean;
+
+  constructor(cellsX: number, cellsZ: number, mayPass = sameTribe) {
+    this.mayPass = mayPass;
     this.cellsX = cellsX;
     this.cellsZ = cellsZ;
     this.head = new Uint32Array(cellsX * cellsZ + 1);
@@ -143,7 +147,7 @@ export class Fields {
   /** Whether `pass` goes through row `i` as it stands at `tick`. */
   passes(i: number, pass: number, tick: number): boolean {
     const cur = tick >= this.since[i]!;
-    return passRule(cur ? this.rule[i]! : this.wasRule[i]!, cur ? this.owner[i]! : this.wasOwner[i]!, pass);
+    return passRule(cur ? this.rule[i]! : this.wasRule[i]!, cur ? this.owner[i]! : this.wasOwner[i]!, pass, this.mayPass);
   }
 
   /** Whether row `i` stands at `tick` with a shell of some size. */
@@ -459,7 +463,7 @@ export class Fields {
   private meet(i: number, pass: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, tick: number, standing: FieldStanding | null, inward: number, outward: number): number {
     const cur = tick >= this.since[i]!;
     if ((cur ? this.state[i]! : this.wasState[i]!) !== FIELD_UP) return Infinity;
-    if (standing ? standing.passes(i, tick) : passRule(cur ? this.rule[i]! : this.wasRule[i]!, cur ? this.owner[i]! : this.wasOwner[i]!, pass)) return Infinity;
+    if (standing ? standing.passes(i, tick) : passRule(cur ? this.rule[i]! : this.wasRule[i]!, cur ? this.owner[i]! : this.wasOwner[i]!, pass, this.mayPass)) return Infinity;
     const r = cur ? ease(this.r0[i]!, this.r1[i]!, this.t0[i]!, this.t1[i]!, tick) : ease(this.wasR0[i]!, this.wasR1[i]!, this.wasT0[i]!, this.wasT1[i]!, tick);
     if (!(r > 0)) return Infinity;
     const flags = cur ? this.flags[i]! : this.wasFlags[i]!;
@@ -513,7 +517,7 @@ export class Fields {
           }
           const cur = tick >= this.since[i]!;
           if ((cur ? this.state[i]! : this.wasState[i]!) !== FIELD_UP) continue;
-          if (standing ? standing.passes(i, tick) : passRule(cur ? this.rule[i]! : this.wasRule[i]!, cur ? this.owner[i]! : this.wasOwner[i]!, pass)) continue;
+          if (standing ? standing.passes(i, tick) : passRule(cur ? this.rule[i]! : this.wasRule[i]!, cur ? this.owner[i]! : this.wasOwner[i]!, pass, this.mayPass)) continue;
           const r = cur ? ease(this.r0[i]!, this.r1[i]!, this.t0[i]!, this.t1[i]!, tick) : ease(this.wasR0[i]!, this.wasR1[i]!, this.wasT0[i]!, this.wasT1[i]!, tick);
           if (!(r > 0)) continue;
           const mx = x - this.x[i]!;
@@ -697,8 +701,8 @@ export class FieldStanding {
 }
 
 /** Whether `pass` goes through a row of `rule` owned by `owner`. */
-export function passRule(rule: number, owner: number, pass: number): boolean {
-  if (rule === RULE_TEAM) return owner !== OWNER_WORLD && owner !== 0 && (pass >= PASS_EXEMPT ? pass - PASS_EXEMPT : pass) === owner;
+export function passRule(rule: number, owner: number, pass: number, mayPass = sameTribe): boolean {
+  if (rule === RULE_TEAM) return owner !== OWNER_WORLD && mayPass(pass >= PASS_EXEMPT ? pass - PASS_EXEMPT : pass, owner);
   if (rule === RULE_ALL) return true;
   if (rule === RULE_PERMISSION) return pass >= PASS_EXEMPT;
   return false;

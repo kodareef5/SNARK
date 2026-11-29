@@ -876,7 +876,9 @@ export class Urban {
     let best = BOARD_REACH, found = -1;
     for (const [pid, host] of this.hosts) {
       const e = host.entity, seat = host.definition.seats[0];
-      if (!isSkateboard(host.definition) || !seat || ents.resolve(host.handle) !== e || records.byPid.get(pid)?.team !== me.team) continue;
+      if (!isSkateboard(host.definition) || !seat || ents.resolve(host.handle) !== e) continue;
+      const team = records.byPid.get(pid)?.team;
+      if (team === undefined || !world.trust.sameOwner(team, me.team)) continue;
       if (this.occupancy.occupant(pid, seat.id) || Math.abs(ents.y[e]! - ents.y[c.ent]!) > 1.2 || reachBarred(world, c.ent, e)) continue;
       const d = Math.hypot(ents.x[e]! - ents.x[c.ent]!, ents.z[e]! - ents.z[c.ent]!);
       if (d < best) { best = d; found = e; }

@@ -19,7 +19,7 @@ export function addCreatureCommands(con: Console): void {
         const hit = host.containers.target(c, 30);
         const rec = hit >= 0 ? host.records.byPid.get(host.world.ents.pid[hit]!) : undefined;
         if (!rec || rec.keyHash !== null || rec.egg !== null || !rec.vitals || host.world.reg.defs[rec.kind]?.type !== "species") return "no creature there";
-        if (rec.team === me.team) return "it is yours already";
+        if (host.world.trust.sameOwner(rec.team, me.team)) return "it is yours already";
         const why = host.taming.tryGive(rec, me, 0, "forced");
         if (why !== "") return why;
         return `tamed ${host.world.reg.ids[rec.kind]} level ${rec.genome ? rec.genome.level : 1}`;

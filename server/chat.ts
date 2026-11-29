@@ -155,7 +155,7 @@ export class Chat {
           const dy = to.body.y - y;
           const dz = to.body.z - z;
           if (dx * dx + dy * dy + dz * dz > LOCAL_RANGE * LOCAL_RANGE) continue;
-        } else if (channel === TEXT_TRIBE && records.byPid.get(to.pid)?.team !== tribe!.id) continue;
+        } else if (channel === TEXT_TRIBE && !tribes.may(records.byPid.get(to.pid), tribe!.id)) continue;
       }
       game.sendChat(to, channel, out, speaker);
       this.delivered++;

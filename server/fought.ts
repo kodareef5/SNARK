@@ -3,13 +3,15 @@
 //
 // Combat tells it through `Combat.onFought`, which the host binds to `mark`, once a blow between two teams has landed.
 
-import { friendly } from "./tribes.ts";
+import { Trust } from "./trust.ts";
 
 export class Fought {
   private readonly at = new Map<number, number>();
   private readonly now: () => number;
+  private readonly trust: Trust;
 
-  constructor(now: () => number) {
+  constructor(now: () => number, trust = new Trust()) {
+    this.trust = trust;
     this.now = now;
   }
 
@@ -18,7 +20,7 @@ export class Fought {
    * neither does a wild creature (team 0). A pid of 0 or less is no body.
    */
   mark(pidA: number, teamA: number, pidB: number, teamB: number, tick: number): void {
-    if (teamA === 0 || teamB === 0 || friendly(teamA, teamB)) return;
+    if (teamA === 0 || teamB === 0 || !this.trust.isTarget(teamA, teamB)) return;
     if (pidA > 0) this.at.set(pidA, tick);
     if (pidB > 0) this.at.set(pidB, tick);
   }

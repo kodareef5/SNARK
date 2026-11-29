@@ -279,7 +279,7 @@ function clearWay(world: ServerWorld, x0: number, y0: number, z0: number, x1: nu
     const m = structs.query(x - r, z - r, x + r, z + r, found, y - PAD, y + (h > 2 * r ? h : 2 * r) + PAD);
     for (let k = 0; k < m; k++) {
       const ref = found.refs[k]!;
-      if (team !== 0 && structs.chunks[Math.floor(ref / 65536)]!.owner[ref & 0xffff] === team) continue;
+      if (world.trust.sameTribe(team, structs.chunks[Math.floor(ref / 65536)]!.owner[ref & 0xffff]!)) continue;
       if (capsuleBox(structs, ref, x, y, z, r, h, SKIN)) return false;
     }
   }

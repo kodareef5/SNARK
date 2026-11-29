@@ -36,7 +36,7 @@ const ROWS: readonly SettingDecl[] = [
   { name: "TurretAmmoPerShotMultiplier", kind: "number", default: 1, min: 0, max: 100, doc: "Ammunition a shot spends. 0 spends one.", live: true },
   { name: "TurretTargetClasses", kind: "list", default: ["survivors", "ridden", "tamed", "wild"], doc: "What any turret may fire on: survivors, ridden, tamed and wild.", live: true },
   { name: "TurretWarningSeconds", kind: "list", default: ["0", "2", "4"], doc: "The warnings a turret's owners may pick, in seconds.", live: true },
-  { name: "TurretsRequirePower", kind: "bool", default: true, doc: "Turrets fire only while a lit Tek Generator of their tribe reaches them.", public: true, live: true },
+  { name: "TurretsRequirePower", kind: "bool", default: true, doc: "Turrets need a lit Tek Generator in reach from their tribe or an ally.", public: true, live: true },
   { name: "TurretCastsPerTick", kind: "whole", default: 16, min: 1, max: 1024, doc: "Shots and sight checks all turrets may make in a tick. One over waits a tick.", live: true },
   { name: "TurretsPerTarget", kind: "whole", default: 0, max: 1000, doc: "The most turrets that pick the same target. 0 is any.", live: true },
   { name: "TurretInterceptsRockets", kind: "bool", default: true, doc: "Bullet turrets shoot down rockets and grenades their heads can follow.", live: true },
@@ -110,7 +110,7 @@ function setup(m: ModuleContext, heard: TurretsHeard): void {
   tune();
 
   const label = (kind: string): string => LABEL.get(kind) ?? "turret";
-  const ours = (d: DeviceView, team: number): boolean => team !== 0 && m.world.friendly(d.team, team);
+  const ours = (d: DeviceView, team: number): boolean => m.world.sameTribe(d.team, team);
 
   const panel = (d: DeviceView): Panel => {
     const v = m.mounts.get(d.id);
@@ -175,7 +175,7 @@ function setup(m: ModuleContext, heard: TurretsHeard): void {
         } else if (action === "copy") {
           let n = 0;
           for (const o of m.mounts.near(d.x, d.z, COPY_REACH)) {
-            if (o.id === d.id || o.kind !== d.kind || o.team !== d.team) continue;
+            if (o.id === d.id || o.kind !== d.kind || !m.world.sameTribe(o.team, d.team)) continue;
             m.mounts.set(o.id, v.settings);
             n++;
           }

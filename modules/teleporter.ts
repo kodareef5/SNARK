@@ -22,7 +22,7 @@ const RANK_ANY = 0;
 const RANK_OWNER = 2;
 
 export const SETTINGS: readonly SettingDecl[] = [
-  { name: "TeleportersRequirePower", kind: "bool", default: true, doc: "A pad sends and takes only while a lit Tek Generator of its tribe reaches it.", public: true, live: true },
+  { name: "TeleportersRequirePower", kind: "bool", default: true, doc: "A pad needs a lit Tek Generator in reach from its tribe or an ally.", public: true, live: true },
   { name: "TeleportersRequirePermission", kind: "bool", default: false, doc: "Using, placing and making public a pad each need their permission (Teleporter.use, .place, .public).", public: true, live: true },
   { name: "MaxTeleportersPerTribe", kind: "whole", default: 12, min: 0, max: 1000, doc: "Pads a tribe may have; 0 for no limit.", public: true, live: true },
   { name: "MaxTeleportersPerPlayer", kind: "whole", default: 0, min: 0, max: 1000, doc: "Pads one survivor may set down; 0 for no limit.", public: true, live: true },
@@ -80,7 +80,7 @@ function setup(m: ModuleContext): void {
   const owner = (team: number): number => m.world.tribe(team)?.owner ?? 0;
   const label = (d: DeviceView): string => d.name || "Large teleporter";
   const isPublic = (d: DeviceView): boolean => on("AllowPublicTeleporters") && d.bag.public === true && d.lock === "open";
-  const mine = (d: DeviceView, team: number): boolean => m.world.friendly(d.team, team);
+  const mine = (d: DeviceView, team: number): boolean => m.world.sameTribe(d.team, team);
   /** Whether the survivor's rank in the pad's tribe reaches what the pad asks. */
   const ranked = (d: DeviceView, by: DeviceUser): boolean => Number(d.bag.rank ?? RANK_ANY) < RANK_OWNER || owner(d.team) === by.pid;
   const log = (team: number, text: string): void => {
@@ -107,7 +107,7 @@ function setup(m: ModuleContext): void {
   const fenced = (t: DeviceView, by: DeviceUser): boolean =>
     m.fields.at(t.x, t.y + 1, t.z).some((f) => {
       if (f.state !== "up" || (f.flags & FIELD_BAR_IN) === 0 || f.rule === "all") return false;
-      if (f.rule === "team") return !(f.owner > 0 && f.owner === by.team);
+      if (f.rule === "team") return !(f.owner > 0 && m.world.friendly(f.owner, by.team));
       if (f.rule === "permission") return !m.perms.has(by.pid, f.perm ?? "");
       return true;
     });
@@ -131,7 +131,7 @@ function setup(m: ModuleContext): void {
    */
   const panel = (d: DeviceView, by: DeviceUser): Panel => {
     const tick = m.world.tick;
-    const status = !power(d) && !staff(by.pid, "nopower") ? "No power: a lit Tek Generator of its tribe must reach it." : d.readyAt > tick ? `Resting ${seconds(d.readyAt - tick)} s.` : "Ready. Stand on the pad and pick where to go.";
+    const status = !power(d) && !staff(by.pid, "nopower") ? "This pad needs a lit Tek Generator in reach from its tribe or an ally." : d.readyAt > tick ? `Resting ${seconds(d.readyAt - tick)} s.` : "Ready. Stand on the pad and pick where to go.";
     const list = destinations(d, by);
     listed.set(by.pid, list.map((t) => t.id));
     const items = list.map((t, i) => ({ arg: i, text: label(t), note: `${distance(d, t)}${mine(t, by.team) ? "" : " · public"}${power(t) ? "" : " · no power"}` }));

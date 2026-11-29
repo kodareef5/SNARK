@@ -49,7 +49,7 @@ export function registerBuildPreview(ctx: BuildContext, limits: BuildLimits): vo
       if (aim && (item === hammer || world.reg.places[item]?.includes(aim.kind))
           && Math.hypot(aim.x - x, aim.y - eye, aim.z - z) <= reach) {
         frame = world.structs.frames.get(aim.fr) ?? null;
-        if (aim.fr === 0 || frame?.team === rec.team) {
+        if (aim.fr === 0 || (frame && world.trust.sameOwner(frame.team, rec.team))) {
           x = aim.x;
           z = aim.z;
           p.seq = aim.seq;

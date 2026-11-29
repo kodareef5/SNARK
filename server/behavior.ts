@@ -689,41 +689,41 @@ export class Behavior {
     this.buttons[e] = 0;
   }
 
-  /**
-   * `by` hurt `victim`, a member of `team`. Each creature of that team within HELP_RANGE of the victim
-   * goes for `by`, unless it is passive or already hunting.
-   */
+  /** Two allies of the same tribe can belong to different alliances. */
+  private willHelp(defender: number, friend: number, target: number): boolean {
+    const trust = this.world.trust;
+    return !trust.isTarget(defender, friend) && trust.isTarget(defender, target);
+  }
+
+  /** Nearby tames defend a tribe mate or an ally unless passive or already hunting. */
   alert(team: number, victim: number, by: number): void {
     if (team === 0 || by < 0 || this.owned.size === 0) return;
     const ents = this.world.ents;
-    if (ents.team[by] === team) return;
+    if (!this.world.trust.isTarget(team, ents.team[by]!)) return;
     const tick = this.world.tick;
     const grid = this.claimedNow();
     const n = grid.near(ents.x[victim]!, ents.z[victim]!, HELP_RANGE + 1);
     for (let k = 0; k < n; k++) {
       const e = grid.found[k]!;
-      if (e === victim || !this.owned.has(e) || ents.team[e] !== team || this.stance[e] === STANCE_PASSIVE || this.mind[e] === MIND_HUNT || (ents.mflags[e]! & MF_OUT) !== 0) continue;
+      if (e === victim || !this.owned.has(e) || !this.willHelp(ents.team[e]!, team, ents.team[by]!) || this.stance[e] === STANCE_PASSIVE || this.mind[e] === MIND_HUNT || (ents.mflags[e]! & MF_OUT) !== 0) continue;
       const dx = ents.x[e]! - ents.x[victim]!;
       const dz = ents.z[e]! - ents.z[victim]!;
       if (dx * dx + dz * dz <= HELP_RANGE * HELP_RANGE) this.hunt(e, by, tick);
     }
   }
 
-  /**
-   * `by` hurt `victim`. Each creature of `by`'s team set to attack its tribe's target, within HELP_RANGE of `by`, goes for
-   * `victim`, leaving any other hunt for it.
-   */
+  /** A nearby tame set to attack its tribe's target will help an ally fight a stranger. */
   assist(by: number, victim: number): void {
     if (by < 0 || this.owned.size === 0) return;
     const ents = this.world.ents;
     const team = ents.team[by]!;
-    if (team === 0 || ents.team[victim] === team || (ents.flags[victim]! & F_ALIVE) === 0) return;
+    if (team === 0 || !this.world.trust.isTarget(team, ents.team[victim]!) || (ents.flags[victim]! & F_ALIVE) === 0) return;
     const tick = this.world.tick;
     const grid = this.claimedNow();
     const n = grid.near(ents.x[by]!, ents.z[by]!, HELP_RANGE + 1);
     for (let k = 0; k < n; k++) {
       const e = grid.found[k]!;
-      if (e === by || e === victim || !this.owned.has(e) || ents.team[e] !== team || this.stance[e] !== STANCE_YOURS || this.targetOf(e) === victim || ents.driven[e] !== 0 || (ents.mflags[e]! & MF_OUT) !== 0) continue;
+      if (e === by || e === victim || !this.owned.has(e) || !this.willHelp(ents.team[e]!, team, ents.team[victim]!) || this.stance[e] !== STANCE_YOURS || this.targetOf(e) === victim || ents.driven[e] !== 0 || (ents.mflags[e]! & MF_OUT) !== 0) continue;
       const dx = ents.x[e]! - ents.x[by]!;
       const dz = ents.z[e]! - ents.z[by]!;
       if (dx * dx + dz * dz <= HELP_RANGE * HELP_RANGE) this.hunt(e, victim, tick);
@@ -848,7 +848,7 @@ export class Behavior {
     if (this.mind[e] !== MIND_HUNT) return -1;
     const prey = this.target[e]!, ents = this.world.ents;
     return prey >= 0 && (ents.flags[prey]! & F_ALIVE) !== 0 && ents.gen[prey] === this.targetGen[e]
-      && (ents.team[e] === 0 || ents.team[prey] !== ents.team[e]) ? prey : -1;
+      && this.world.trust.isTarget(ents.team[e]!, ents.team[prey]!) ? prey : -1;
   }
 
   /** How many points of a way `e` has left to follow, 0 if it heads straight. */
@@ -866,8 +866,8 @@ export class Behavior {
     // An unclaimed young creature reacts to nothing.
     if (team === 0 && ents.grown[e] !== 0) return;
     if (team !== 0) {
-      // An owned creature goes by its stance, not its species' temper, and never attacks its own team.
-      if (this.stance[e] !== STANCE_PASSIVE && by >= 0 && by !== e && ents.team[by] !== team) this.hunt(e, by, tick);
+      // A tame follows its stance and spares its allies.
+      if (this.stance[e] !== STANCE_PASSIVE && by >= 0 && by !== e && this.world.trust.isTarget(team, ents.team[by]!)) this.hunt(e, by, tick);
       return;
     }
     if (this.temper(e) !== TEMPER_FLEES && by >= 0 && by !== e) {
@@ -1321,8 +1321,8 @@ export class Behavior {
       const n = grid.near(ex, ez, sight + 1);
       for (let k = 0; k < n; k++) {
         const o = grid.found[k]!;
-        // Skips itself, the dead, its own team and unclaimed young.
-        if (o === e || (ents.flags[o]! & F_ALIVE) === 0 || (team !== 0 && ents.team[o] === team) || (ents.team[o] === 0 && ents.grown[o] !== 0)) continue;
+        // Unclaimed young have no tribe and are always spared.
+        if (o === e || (ents.flags[o]! & F_ALIVE) === 0 || !this.world.trust.isTarget(team, ents.team[o]!) || (ents.team[o] === 0 && ents.grown[o] !== 0)) continue;
         const dx = ents.x[o]! - ex;
         const dz = ents.z[o]! - ez;
         const d2 = dx * dx + dz * dz;
@@ -1373,8 +1373,8 @@ export class Behavior {
       const reg = this.reg;
       const kind = ents.kind[e]!;
       const prey = this.target[e]!;
-      // The prey is gone, dead, replaced, or now on its own team.
-      if (prey < 0 || (ents.flags[prey]! & F_ALIVE) === 0 || ents.gen[prey] !== this.targetGen[e] || (ents.team[e] !== 0 && ents.team[prey] === ents.team[e])) return this.rest(e, tick, 0);
+      // A new alliance can end a hunt already under way.
+      if (prey < 0 || (ents.flags[prey]! & F_ALIVE) === 0 || ents.gen[prey] !== this.targetGen[e] || !this.world.trust.isTarget(ents.team[e]!, ents.team[prey]!)) return this.rest(e, tick, 0);
       // One of Cast's people nobody is near any more is never hunted down.
       if (this.quarried[e] !== 0 && !this.quarry.has(prey)) return this.rest(e, tick, REST_TICKS);
       const flat = this.aim(e, prey);

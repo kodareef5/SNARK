@@ -5,8 +5,8 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 793 of them: 443 take effect,
-160 wait for a feature that is not built yet, and 190 have no meaning in this
+is listed here, 793 of them: 445 take effect,
+158 wait for a feature that is not built yet, and 190 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
 
@@ -322,7 +322,7 @@ the admin's settings page may change a setting without a restart.
 | `CityBreaksPerMinute` | 600 | The most pieces of the map one survivor may break in a minute: each change of form, fall or emptied slot counts one, a mount's against its rider. Past it, that survivor's hits on the map do nothing until it refills, evenly through the minute. *Ours.* | yes |
 | `RubbleYieldMultiplier` | 1 | What a heap gives when mined. Higher is more. HarvestAmountMultiplier does not apply to a heap. *Ours.* | yes |
 | `WreckYieldMultiplier` | 1 | What a street's wreck gives when salvaged. Higher is more. HarvestAmountMultiplier does not apply to a wreck. *Ours.* | yes |
-| `TekGeneratorRange` | 60 | Metres a lit Tek Generator powers its tribe's devices within, measured along the ground from its middle. *Ours, after ARK's generator. A device is told at once when a change brings it in or out of reach.* | yes |
+| `TekGeneratorRange` | 60 | Metres a lit Tek Generator reaches along the ground. It powers devices belonging to its tribe or an ally. *Ours, after ARK's generator. A device is told at once when a change brings it in or out of reach.* | yes |
 | `TekGeneratorElementHours` | 18 | Hours one Element burns in a Tek Generator. FuelConsumptionIntervalMultiplier multiplies it. *Ours, after ARK's 18 hours. The Element burning when it changes keeps the time it had left; the next takes the new time.* | yes |
 | `OrbShield` | True | Each orb on the map holds a field the world owns, a few metres outside its ball, with no pool to break. *Ours. Its mode is OrbShieldMode.* | yes |
 | `OrbShieldMode` | `shots` | What an orb's field does. shots stops shots and blasts from outside and lets bodies through; sealed also bars bodies but those holding Fields.Orb.Enter; safe harms nothing inside and stops shots from outside; off is no field. | yes |
@@ -392,7 +392,7 @@ the admin's settings page may change a setting without a restart.
 | `StructureDamageRepairCooldown` | 180 | Seconds after it is damaged before something built may be mended. 0 is at once. | yes |
 | `bDisableFriendlyFire` | False | On a server that is not PvE: nothing of a tribe's own can be harmed by its own, not even by their blasts. *Without it a tribe's own blows, arrows and shots already do its own no harm; only its blasts do. ARK's hosts describe this as the switch for PvP servers and the next as the one for PvE servers.* | yes |
 | `bPvEDisableFriendlyFire` | False | The same on a PvE server. | yes |
-| `MaxNumberOfPlayersInTribe` | 0 | The most members a tribe may have. 0 is no limit. | yes |
+| `MaxNumberOfPlayersInTribe` | 0 | The most members a tribe may have. 0 is no limit. Members see everything inside the tribe's bases. Set a cap if secrecy matters. | yes |
 | `MaxFallSpeedMultiplier` | 1 | The speed of a fall at which it begins to hurt. Higher survives longer falls. | yes |
 | `FastDecayInterval` | 43200 | Seconds before a foundation or pillar joined to nothing decays. Needs FastDecayUnsnappedCoreStructures. | yes |
 | `bUseCorpseLocator` | True | A beam marks where a survivor died. | yes; clients are told |
@@ -401,6 +401,8 @@ the admin's settings page may change a setting without a restart.
 | `IncreasePvPRespawnIntervalCheckPeriod` | 300 | Seconds within which a death counts as again. | yes |
 | `IncreasePvPRespawnIntervalMultiplier` | 2 | What it is multiplied by each time. | yes |
 | `MaxTribeLogs` | 400 | Lines a tribe's log keeps. *Lowered, the oldest lines go at the next line written or read (server/tribes.ts).* | yes |
+| `MaxAlliancesPerTribe` | 0 | Alliances a tribe may join. 0 is no limit. | yes |
+| `MaxTribesPerAlliance` | 0 | Tribes an alliance may hold. 0 is no limit. | yes |
 | `bLimitTurretsInRange` | True | Turrets near each other are limited. | yes |
 | `LimitTurretsNum` | 100 | The most turrets within the distance below. | yes |
 | `LimitTurretsRange` | 10000 | That distance, in ARK's units: 100 is a metre. | yes |
@@ -445,7 +447,7 @@ the admin's settings page may change a setting without a restart.
 | `TekShieldResizeMetresPerSecond` | 1 | How fast a shield grows or shrinks to a new radius. 0 is at once. | yes |
 | `TekShieldElementPerHourMin` | 1 | Element an hour a shield of the smallest radius burns. | yes |
 | `TekShieldElementPerHourMax` | 10 | Element an hour a shield of the largest radius burns. | yes |
-| `TekShieldRequiresPower` | True | A shield stands only while a lit Tek Generator of its tribe reaches it. | yes |
+| `TekShieldRequiresPower` | True | A shield needs a lit Tek Generator in reach from its tribe or an ally. | yes |
 | `MinShieldPlacementDistanceInFoundations` | 8 | Foundations between two shield generators. | yes |
 | `TekShieldsPerTribe` | 3 | Shield generators a tribe may have. 0 is none. | yes |
 | `MaxTekShields` | 64 | Shield generators the map may have. | yes |
@@ -456,7 +458,7 @@ the admin's settings page may change a setting without a restart.
 
 | Setting | Default | What it does | While running |
 | --- | --- | --- | --- |
-| `TeleportersRequirePower` | True | A pad sends and takes only while a lit Tek Generator of its tribe reaches it. | yes |
+| `TeleportersRequirePower` | True | A pad needs a lit Tek Generator in reach from its tribe or an ally. | yes |
 | `TeleportersRequirePermission` | False | Using, placing and making public a pad each need their permission (Teleporter.use, .place, .public). | yes |
 | `MaxTeleportersPerTribe` | 12 | Pads a tribe may have; 0 for no limit. | yes |
 | `MaxTeleportersPerPlayer` | 0 | Pads one survivor may set down; 0 for no limit. | yes |
@@ -482,7 +484,7 @@ the admin's settings page may change a setting without a restart.
 | `TurretAmmoPerShotMultiplier` | 1 | Ammunition a shot spends. 0 spends one. | yes |
 | `TurretTargetClasses` | `survivors,ridden,tamed,wild` | What any turret may fire on: survivors, ridden, tamed and wild. | yes |
 | `TurretWarningSeconds` | `0,2,4` | The warnings a turret's owners may pick, in seconds. | yes |
-| `TurretsRequirePower` | True | Turrets fire only while a lit Tek Generator of their tribe reaches them. | yes |
+| `TurretsRequirePower` | True | Turrets need a lit Tek Generator in reach from their tribe or an ally. | yes |
 | `TurretCastsPerTick` | 16 | Shots and sight checks all turrets may make in a tick. One over waits a tick. | yes |
 | `TurretsPerTarget` | 0 | The most turrets that pick the same target. 0 is any. | yes |
 | `TurretInterceptsRockets` | True | Bullet turrets shoot down rockets and grenades their heads can follow. | yes |
@@ -605,8 +607,6 @@ what is built next.
 | `-pveallowtribewar` | not given | Tribe wars in PvE. | Command line |
 | `bPvEAllowTribeWar` | True | Tribes may agree to a war in PvE. | Game.ini |
 | `bPvEAllowTribeWarCancel` | False | A war agreed may be called off before it begins. | Game.ini |
-| `MaxAlliancesPerTribe` | 0 | Alliances a tribe may be in. *No default given.* | Game.ini |
-| `MaxTribesPerAlliance` | 0 | Tribes an alliance may hold. *No default given.* | Game.ini |
 | `TribeSlotReuseCooldown` | 0 | Seconds a place in a tribe stays shut after someone leaves it. | Game.ini |
 
 ### Creatures that harvest, and raid creatures

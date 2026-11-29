@@ -180,7 +180,6 @@ export interface TeleportContext {
   readonly wakeRadius: number;
   /** Ticks since a survivor or creature last fought another tribe; Infinity for never. */
   foughtAgo(pid: number): number;
-  friendly(a: number, b: number): boolean;
   /**
    * Whether setting body `e` from where it stands to (x1, y1, z1) takes it across a shell it may not cross, either way.
    * With `out`, where it does, the nearest place short of the shell goes in it, if there is one.
@@ -608,7 +607,7 @@ export class Teleports {
       const a = (k / WALLED_WAYS) * TAU;
       if (castWorld(world, p.x, p.y + WALLED_UP, p.z, detSin(a), 0, detCos(a), p.r + WALLED_PAST) !== HIT_STRUCTURE) return false;
       const owner = world.structs.chunks[Math.floor(rayHit.ref / 65536)]!.owner[rayHit.ref & 0xffff]!;
-      if (owner === 0 || this.ctx.friendly(owner, team)) return false;
+      if (owner === 0 || !world.trust.isTarget(owner, team)) return false;
     }
     return true;
   }
@@ -730,7 +729,7 @@ export class Teleports {
     if ((f & (F_ALIVE | F_PROP)) !== F_ALIVE) return SKIP;
     const kind = ents.kind[e]!, rec = records.byPid.get(ents.pid[e]!);
     if (!rec || rec.dead) return SKIP;
-    const own = rec.pid === t.by || this.ctx.friendly(rec.team, records.byPid.get(t.by)?.team ?? 0);
+    const own = rec.pid === t.by || world.trust.mayUse(rec.team, records.byPid.get(t.by)?.team ?? 0);
     const mode = ents.mode[e];
     const why = reg.vehicle[kind] ? "vehicles do not go" : t.deny.has(kind) ? "its kind may not go" : mode === MODE_GHOST ? SKIP
       : mode === MODE_SWIM ? "swimming" : (ents.mflags[e]! & MF_DOWN) !== 0 ? "fallen" : this.ctx.tangled(rec) ? "tangled" : "";
@@ -1062,11 +1061,11 @@ export class Teleports {
     return list;
   }
 
-  /** The sum of the versions of the structure chunks the far proof looks at: any change there changes it. */
+  /** A change to an alliance or a nearby piece calls for another look at the far pad. */
   private versionOf(p: Pad): number {
     const { structs, dims } = this.ctx.world;
     const reach = p.r + WALLED_PAST;
-    let sum = 0;
+    let sum = this.ctx.world.trust.alliances.version;
     for (let cz = Math.max(0, Math.floor((p.z - reach) / CHUNK_SIZE)); cz <= Math.min(dims.chunksZ - 1, Math.floor((p.z + reach) / CHUNK_SIZE)); cz++) {
       for (let cx = Math.max(0, Math.floor((p.x - reach) / CHUNK_SIZE)); cx <= Math.min(dims.chunksX - 1, Math.floor((p.x + reach) / CHUNK_SIZE)); cx++) sum += structs.chunks[cz * dims.chunksX + cx]?.version ?? 0;
     }
@@ -1110,14 +1109,14 @@ export class Teleports {
   }
 
   /**
-   * Whether a session may know both ends of a teleport and its name: the starter's tribe and those going (riders too).
+   * Whether a session may know both ends of a teleport and its name: the starter's tribe, its allies and those going (riders too).
    * `t` null for a move of one body by `by`, or of a body that is none.
    */
   private trusted(c: Client, by: number, t: Charge | null): boolean {
     if (c.pid === by || (t !== null && this.travellers.get(c.pid) === t)) return true;
     const { records } = this.ctx;
     const a = records.byPid.get(c.pid), b = records.byPid.get(by);
-    return !!a && !!b && this.ctx.friendly(a.team, b.team);
+    return !!a && !!b && this.ctx.world.trust.maySeeInside(a.team, b.team);
   }
 
   /** One message's bytes, kind first, kept for sending to many. */

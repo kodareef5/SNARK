@@ -31,7 +31,7 @@ export interface CreatureTraitsContext {
   readonly refresh: (rec: EntityRecord) => void;
   /** Rivalry already has its new state when called. Survival must preserve the health fraction, not refill. */
   readonly healthChanged?: (rec: EntityRecord, previous: number, next: number) => void;
-  /** Same nonzero team is always friendly. This can add alliances when the host supports them. */
+  /** A caller may supply further pairs of allies. */
   readonly allied?: (team: number, other: number) => boolean;
 }
 
@@ -135,7 +135,7 @@ export class CreatureTraits {
         if (def?.type !== "species" || def.class !== "creature" || def.temper !== "hunts" || reg.drag[kind]! < rival.minThreatDrag) continue;
         const target = records.byPid.get(ents.pid[other]!);
         if (!target || target.dead || target.out) continue;
-        if (rec.team !== 0 && target.team !== 0 && (rec.team === target.team || allied?.(rec.team, target.team))) continue;
+        if (!world.trust.isTarget(rec.team, target.team) || (rec.team !== 0 && target.team !== 0 && allied?.(rec.team, target.team))) continue;
         const dx = ents.x[other]! - x, dy = ents.y[other]! - y, dz = ents.z[other]! - z;
         if (dx * dx + dy * dy + dz * dz <= radius * radius) return true;
       }

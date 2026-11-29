@@ -1,8 +1,9 @@
 // What each session may be sent of other tribes' bases: a piece in a closed room goes to a stranger only once they can
 // see into that room (server/sight.ts); until then its rows are owed, and the room's slots are sent when it comes into
 // sight. What a session was sent stays with it: a room it saw and that shut again keeps what it held then, and what
-// changes inside while it cannot see is owed. Its own tribe's bases, and an admin, are sent everything.
+// changes inside while it cannot see is owed. Members, allies and admins are sent the whole base.
 
+import type { Trust } from "./trust.ts";
 import type { Registry } from "../shared/content/registry.ts";
 import { chunkAt, type MapDims } from "../shared/coords.ts";
 import { SentView } from "../shared/net/view.ts";
@@ -54,7 +55,7 @@ export class SightFeed {
   private readonly rooms: BaseRooms;
   private readonly sight: Sight;
   private readonly teamOf: (c: Client) => number;
-  private readonly friendly: (a: number, b: number) => boolean;
+  private readonly trust: Trust;
   private readonly watches = new WeakMap<Client, Watch>();
   private readonly where = inBase();
   private readonly eyes: Eye[] = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }];
@@ -70,14 +71,14 @@ export class SightFeed {
   private linesTick = -1;
   private linesFrom = 0;
 
-  constructor(world: CollisionWorld & { readonly structs: StructureStore; readonly reg: Registry; readonly ents: EntityStore; readonly dims: MapDims }, rooms: BaseRooms, teamOf: (c: Client) => number, friendly: (a: number, b: number) => boolean) {
+  constructor(world: CollisionWorld & { readonly structs: StructureStore; readonly reg: Registry; readonly ents: EntityStore; readonly dims: MapDims; readonly trust: Trust }, rooms: BaseRooms, teamOf: (c: Client) => number) {
     this.structs = world.structs;
     this.tick = () => (world as unknown as { tick: number }).tick;
     this.ents = world.ents;
     this.dims = world.dims;
     this.rooms = rooms;
     this.teamOf = teamOf;
-    this.friendly = friendly;
+    this.trust = world.trust;
     const forms = world.reg.forms;
     // A line sees through a door's leaf, open or shut: a shut one's portal is never looked through.
     this.sight = new Sight(world, (ref) => {
@@ -94,7 +95,7 @@ export class SightFeed {
 
   /** Whether `c` sees everything of a base its tribe `team` owns. */
   private trusts(c: Client, team: number): boolean {
-    return (c.admin && !c.strangerSight) || this.friendly(this.teamOf(c), team);
+    return (c.admin && !c.strangerSight) || this.trust.maySeeInside(this.teamOf(c), team);
   }
 
   /** Whether what `c` saw of `b` was asked where it stands now, of the base as it is. */
@@ -158,7 +159,7 @@ export class SightFeed {
     const ents = this.ents, team = this.teamOf(c);
     const hidden = (k: number): boolean => {
       const id = cur.id[k]!;
-      if (id === c.ent || this.friendly(team, ents.team[id]!)) return false;
+      if (id === c.ent || this.trust.maySeeInside(team, ents.team[id]!)) return false;
       let at = this.bodyIn.get(id);
       if (at === undefined) {
         const x = ents.x[id]!, y = ents.y[id]!, z = ents.z[id]!;

@@ -6,6 +6,7 @@ import { CLAIM_CELL, CAP_CELLS } from "../shared/world/limits.ts";
 import { CHUNK_SIZE } from "../shared/coords.ts";
 import { ROLE_FOUNDATION, ROLE_PILLAR } from "../shared/world/snap.ts";
 import type { StructureStore } from "../shared/world/structures.ts";
+import { Trust } from "./trust.ts";
 
 export { CLAIM_CELL, CAP_CELLS } from "../shared/world/limits.ts";
 const PER_CHUNK = CHUNK_SIZE / CLAIM_CELL;
@@ -18,6 +19,7 @@ export class Claims {
   private readonly cellsX: number;
   private readonly cellsZ: number;
   private readonly role: ArrayLike<number>;
+  private readonly trust: Trust;
   /** Owned pieces of each kind in the world. */
   readonly byKind: Uint32Array;
   /** Per cell: its first entry + 1, or 0. */
@@ -42,7 +44,8 @@ export class Claims {
   private total0 = 0;
 
   /** Counts what `structs` holds, and is told of every change to it from then on, in place of any grid made on it before. `role` is the registry's, by kind. */
-  constructor(structs: StructureStore, role: ArrayLike<number>) {
+  constructor(structs: StructureStore, role: ArrayLike<number>, trust = new Trust()) {
+    this.trust = trust;
     this.role = role;
     this.byKind = new Uint32Array(role.length);
     this.chunksX = structs.dims.chunksX;
@@ -74,7 +77,7 @@ export class Claims {
     const z0 = Math.floor(chunk / this.chunksX) * PER_CHUNK;
     for (let cz = z0; cz < z0 + PER_CHUNK; cz++) {
       for (let cx = x0; cx < x0 + PER_CHUNK; cx++) {
-        for (let e = this.head[cz * this.cellsX + cx]!; e !== 0; e = this.next[e - 1]!) if (this.team[e - 1] === team) return true;
+        for (let e = this.head[cz * this.cellsX + cx]!; e !== 0; e = this.next[e - 1]!) if (this.trust.sameTribe(this.team[e - 1]!, team)) return true;
       }
     }
     return false;
@@ -95,7 +98,7 @@ export class Claims {
     return n;
   }
 
-  /** Whether a team other than `team` has a foundation with its middle under `foundation` metres from (x, z), or a pillar under `pillar` metres. */
+  /** A stranger's foundations and pillars keep a builder outside their reach. */
   enemyNear(team: number, x: number, z: number, foundation: number, pillar: number): boolean {
     // The scan this replaced read no chunk for a place further off the map than the longer reach, so such a place has no enemy near.
     const far = Math.max(foundation, pillar);
@@ -111,7 +114,7 @@ export class Claims {
     for (let cz = z0; cz <= z1; cz++) {
       for (let cx = x0; cx <= x1; cx++) {
         for (let e = this.head[cz * this.cellsX + cx]!; e !== 0; e = this.next[e - 1]!) {
-          if (this.team[e - 1] === team) continue;
+          if (this.trust.mayBuildNear(team, this.team[e - 1]!)) continue;
           for (let s = this.first[(e - 1) * 2 + list]!; s !== 0; s = this.spotNext[s - 1]!) {
             const dx = this.spotX[s - 1]! - x;
             const dz = this.spotZ[s - 1]! - z;

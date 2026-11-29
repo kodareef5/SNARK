@@ -36,8 +36,8 @@ export class ServerFields {
   /** Unset, a shell stops what meets it and its pool takes nothing. */
   strike: FieldStrike = () => STOPPED;
 
-  constructor(cellsX: number, cellsZ: number) {
-    this.table = new Fields(cellsX, cellsZ);
+  constructor(cellsX: number, cellsZ: number, mayPass: (team: number, owner: number) => boolean) {
+    this.table = new Fields(cellsX, cellsZ, mayPass);
   }
 }
 
@@ -129,6 +129,7 @@ interface Told {
   team: number;
   own: number;
   perms: number;
+  alliances: number;
   /** The riders of the body it drives, as a key. */
   ridden: string;
   standingSent: boolean;
@@ -697,7 +698,7 @@ export class FieldEngine {
   private toldOf(c: Client): Told {
     let told = this.told.get(c.conn);
     if (!told) {
-      told = { version: -1, rev: new Uint32Array(FIELD_MOST), standing: new FieldStanding(), body: -2, ghost: false, ridden: "", team: -1, own: -1, perms: -1, standingSent: true, rangeAt: 0, bytes: 0 };
+      told = { version: -1, rev: new Uint32Array(FIELD_MOST), standing: new FieldStanding(), body: -2, ghost: false, ridden: "", team: -1, own: -1, perms: -1, alliances: -1, standingSent: true, rangeAt: 0, bytes: 0 };
       this.told.set(c.conn, told);
     }
     return told;
@@ -769,11 +770,13 @@ export class FieldEngine {
     // Who rides, and each one's tribe: a rider leaving its tribe changes what the body passes.
     let ridden = "";
     for (let k = 0; k < riders.length; k++) ridden += `${riders[k]}:${this.ctx.records.byPid.get(riders[k]!)?.team ?? 0},`;
-    if (told.version === t.version && told.body === e && told.team === team && told.own === own && told.perms === perms && told.ridden === ridden && told.standing.safeBuild === safeBuild) return;
+    const alliances = this.ctx.world.trust.alliances.version;
+    if (told.alliances === alliances && told.version === t.version && told.body === e && told.team === team && told.own === own && told.perms === perms && told.ridden === ridden && told.standing.safeBuild === safeBuild) return;
     if (told.standing.safeBuild !== safeBuild) {
       told.standing.safeBuild = safeBuild;
       told.standingSent = false;
     }
+    told.alliances = alliances;
     [told.body, told.team, told.own, told.perms, told.ridden] = [e, team, own, perms, ridden];
     const want = this.want;
     // The body passes where it, its driver and every other rider all do.
@@ -800,8 +803,9 @@ export class FieldEngine {
         pass = (pid !== 0 || riders.length > 0) && (pid === 0 || this.ctx.has(pid, t.perm[i]!));
         for (let k = 0; k < riders.length && pass; k++) pass = this.ctx.has(riders[k]!, t.perm[i]!);
       } else {
-        pass = owner > 0 && team === owner && (pid === 0 || own === owner);
-        for (let k = 0; k < riders.length && pass; k++) pass = (this.ctx.records.byPid.get(riders[k]!)?.team ?? 0) === owner;
+        const { trust } = this.ctx.world;
+        pass = owner > 0 && trust.mayUse(team, owner) && (pid === 0 || trust.mayUse(own, owner));
+        for (let k = 0; k < riders.length && pass; k++) pass = trust.mayUse(this.ctx.records.byPid.get(riders[k]!)?.team ?? 0, owner);
       }
       if (pass) out[i >>> 5]! |= 1 << (i & 31);
     }

@@ -152,6 +152,7 @@ interface Job {
   began: number;
   shapes: number;
   rulesVersion: number;
+  alliances: number;
   restarts: number;
 }
 
@@ -322,7 +323,7 @@ export class Plans {
     if (!up || up.have !== up.got.length || world.tick - up.at > UPLOAD_TICKS) return refuse(PLAN_NO_UPLOAD);
     // A commit uses its upload up, whatever comes of it.
     this.uploads.delete(c);
-    if (commit.fr !== 0 && (!joined || joined.team !== rec.team)) return refuse(PLAN_NOT_YOURS);
+    if (commit.fr !== 0 && !world.trust.sameTribe(joined?.team ?? 0, rec.team)) return refuse(PLAN_NOT_YOURS);
     if (!sound) return refuse(PLAN_NOWHERE);
     if (Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!) > PLAN_SET_REACH) return refuse(PLAN_FAR);
     const chunk = chunkAt(world.dims, x, z);
@@ -340,20 +341,21 @@ export class Plans {
     if (placed.n > rules.num("MaxPlanPieces")) return refuse(PLAN_TOO_BIG);
     record.bytes = up.bytes;
     // Reading the blueprint was this tick's share of the work: its pieces are judged from the next.
-    this.jobs.push({ c, seq, pid: rec.pid, team: rec.team, commit: { ...commit }, bytes: up.bytes, placed, frame: planFrame(structs, record), x, z, chunk, began: -1, shapes: 0, rulesVersion: 0, restarts: 0 });
+    this.jobs.push({ c, seq, pid: rec.pid, team: rec.team, commit: { ...commit }, bytes: up.bytes, placed, frame: planFrame(structs, record), x, z, chunk, began: -1, shapes: 0, rulesVersion: 0, alliances: 0, restarts: 0 });
     return RESULT_OK;
   }
 
   /** Judges the pastes waiting, the oldest first, within what is left of the tick's allowance. */
   private work(): void {
-    const structs = this.ctx.world.structs;
+    const { structs, trust } = this.ctx.world;
     const judge = this.judge;
     while (this.budget > 0 && this.jobs.length > 0) {
       const job = this.jobs[0]!;
-      // A paste is judged against rows that stood still: a piece built or gone since it began starts it again.
-      if (job.began < 0 || (structs.shapes !== job.shapes && job.restarts++ < RESTARTS_MOST)) {
+      // A new ally can clear a foundation that an earlier piece found in its way.
+      if (job.began < 0 || job.alliances !== trust.alliances.version || (structs.shapes !== job.shapes && job.restarts++ < RESTARTS_MOST)) {
         job.began = this.ctx.world.tick;
         job.shapes = structs.shapes;
+        job.alliances = trust.alliances.version;
         job.rulesVersion = this.ctx.rules.version;
         this.asking = job.team;
         judge.begin(this.book, job.placed, job.frame, job.team, this.asks);
@@ -413,7 +415,7 @@ export class Plans {
     out.built = judge.counts[PIECE_BUILT]!;
     out.unsupported = judge.counts[PIECE_UNSUPPORTED]!;
     out.blocked = judge.blocked;
-    if (rec.team !== job.team || (job.commit.fr !== 0 && structs.frames.get(job.commit.fr)?.team !== job.team)) return this.answer(c, job.seq, PLAN_NOT_YOURS);
+    if (!world.trust.sameTribe(rec.team, job.team) || (job.commit.fr !== 0 && !world.trust.sameTribe(structs.frames.get(job.commit.fr)?.team ?? 0, job.team))) return this.answer(c, job.seq, PLAN_NOT_YOURS);
     if (judge.counts[PIECE_ENEMY]! > 0) return offend(PLAN_ENEMY, PIECE_ENEMY);
     if (judge.counts[PIECE_PLAN]! > 0) return offend(PLAN_OVERLAP, PIECE_PLAN);
     const room = this.room(job.team, job.chunk);
@@ -525,7 +527,7 @@ export class Plans {
     this.picked = null;
     const plan = req.mode === PLACE_PLAN ? this.byId.get(req.plan) : undefined;
     if (!plan) return RESULT_INVALID;
-    if (rec.team === 0 || rec.team !== plan.team) return RESULT_NOT_YOURS;
+    if (!this.ctx.world.trust.sameTribe(rec.team, plan.team)) return RESULT_NOT_YOURS;
     const reg = this.ctx.world.reg;
     const placed = plan.placed;
     let i = -1;
@@ -626,7 +628,7 @@ export class Plans {
       const far = (p: Plan): number => Math.max(Math.abs(chunkCx(dims, p.chunk) - cx), Math.abs(chunkCz(dims, p.chunk) - cz));
       for (const id of told.keys()) {
         const p = this.byId.get(id);
-        if (p && p.team === rec?.team && far(p) <= TELL_FAR) continue;
+        if (p && rec && world.trust.sameOwner(p.team, rec.team) && far(p) <= TELL_FAR) continue;
         game.begin(S_PLAN_GONE).varint(id);
         game.endOwn(c);
         told.delete(id);

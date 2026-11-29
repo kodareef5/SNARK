@@ -4,6 +4,7 @@
 
 import { CHUNK_SIZE, STRUCT_UNITS, chunkAt, chunkCount, type MapDims } from "../coords.ts";
 import type { VehicleSurface } from "../sim/vehicle.ts";
+import { sameTribe } from "../tribe.ts";
 import { hullPoint, type HullTable } from "./convex.ts";
 import { CLASS_STRETCH_MOST, HALF_SIDE, STRETCH_MOST, frame, frameOf } from "./frame.ts";
 import type { FormTable } from "./lattice/forms.ts";
@@ -500,7 +501,7 @@ export class StructureStore {
     poseOf(f, k0, k1, this.forms!, kind, pose);
     const x = pose.x / STRUCT_UNITS;
     const z = pose.z / STRUCT_UNITS;
-    if (owner === 0 || owner !== f.team || !(x >= 0 && z >= 0 && x < this.dims.chunksX * CHUNK_SIZE && z < this.dims.chunksZ * CHUNK_SIZE)) return -1;
+    if (!sameTribe(owner, f.team) || !(x >= 0 && z >= 0 && x < this.dims.chunksX * CHUNK_SIZE && z < this.dims.chunksZ * CHUNK_SIZE)) return -1;
     this.placing = f;
     this.placingK0 = k0;
     this.placingK1 = k1;

@@ -144,7 +144,7 @@ export class Clouds {
           const y = ents.y[i]!;
           if (y > c.y + c.height || y + reg.bodyHeight[this.survivor]! < c.y - BELOW) continue;
           const rec = records.byPid.get(ents.pid[i]!);
-          if (!rec || (pve && rec.team !== 0 && rec.team !== c.team && rec.pid !== c.by)) continue;
+          if (!rec || (pve && rec.team !== 0 && !world.trust.sameTribe(rec.team, c.team) && rec.pid !== c.by)) continue;
           if (buffs.give(rec, c.buff, c.by, CLOUD_HOLD)) this.gave++;
         }
       }

@@ -59,8 +59,12 @@ export interface WorldView {
   survivor(pid: number): SurvivorView | null;
   /** A tribe, or null for team 0 and a team that is none. */
   tribe(team: number): TribeView | null;
-  /** Whether two teams are friends: the same tribe now. Team 0 is nobody's friend. */
+  /** A tribe and its allies are friendly. Team zero has no friends. */
   friendly(a: number, b: number): boolean;
+  /** Only the owning tribe manages a device. */
+  sameTribe(a: number, b: number): boolean;
+  /** Allied tribes may build near each other's foundations. */
+  mayBuildNear(a: number, b: number): boolean;
   /** Ticks since the survivor last harmed or was harmed by another tribe; Infinity for never. */
   foughtAgo(pid: number): number;
   /** Whether another team's foundation has its middle within `metres` of (x, z). */

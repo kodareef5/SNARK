@@ -85,7 +85,7 @@ import { TICK_RATE } from "../shared/coords.ts";
 import { Chat, plainRuns } from "./chat.ts";
 import { ChatRelay } from "./cluster/chat-relay.ts";
 import { globalRefused, shownTagNames, speakerLine } from "./permissions/chat-tags.ts";
-import { Tribes, friendly } from "./tribes.ts";
+import { Tribes } from "./tribes.ts";
 import { Fought } from "./fought.ts";
 import { Voice } from "./voice.ts";
 import { Console, OP_ADMIN } from "./console.ts";
@@ -606,6 +606,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // The map's hangar: its one jet, a place of its own that keeps one to a world (server/car-return.ts). Its id makes its origin <map>/hangar.
   const site = opts.hangar !== undefined ? opts.hangar : HANGARS[world.mapId] ?? null;
   const hangar: MapVehicle[] = site && reg.index.has("core:jet") ? [{ kind: "core:jet", id: "hangar", x: site.x, z: site.z, yaw: Math.round(site.yaw / (2 * Math.PI) * 65536) & 65535 }] : [];
+  world.trust.alliances.rules = rules;
   world.clock.cycle = rules.num("DayCycleSpeedScale");
   world.clock.day = rules.num("DayTimeSpeedScale");
   world.clock.night = rules.num("NightTimeSpeedScale");
@@ -817,10 +818,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   containers.eye = (e, out) => { combat.eye(e, out); };
   creatures.onStrike = (e) => combat.bite(e);
   const tribes = new Tribes(world, records);
-  const fought = new Fought(() => world.tick);
+  const fought = new Fought(() => world.tick, world.trust);
   combat.onFought = (pidA, teamA, pidB, teamB) => fought.mark(pidA, teamA, pidB, teamB, world.tick);
   tribes.rules = rules;
   tribes.bus = bus;
+  if (persistence && !loaded!.fresh) world.trust.alliances.restore(persistence.store.meta("alliances"));
+  persistence?.sidecar("alliances", world.trust.alliances);
   if (persistence && !loaded!.fresh) tribes.restore(persistence.store.meta("tribes"));
   const survivorLog = new SurvivorLog({ world, records, tribes, rules, persistence, opAdmin: OP_ADMIN, opActs: [OP_STAFF, OP_OPEN], opDeath: OP_DEATH, causes: CAUSE_WORDS, say }, opts.survivorLog);
   opened.push({ close: () => survivorLog.stop() });
@@ -991,7 +994,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     boarding: (actor, vehicle) => urban.boarding(actor, vehicle),
     anchored: (e, opposing) => {
       const vehicle = records.byPid.get(world.ents.pid[e]!);
-      return !!vehicle && vehicle.team !== 0 && vehicle.team !== opposing.team &&
+      return !!vehicle && vehicle.team !== 0 && !world.trust.sameTribe(vehicle.team, opposing.team) &&
         rules.on("serverPVE") && opposing.team !== 0 && urban.parked(e);
     },
   });
@@ -1106,9 +1109,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (carry.held(e)) return RESULT_BUSY;
     const taken = carry.use(c, e);
     if (taken >= 0) return taken;
-    // Only a saddled, grown, awake creature of the session's tribe can be ridden. -1 passes the press on.
+    // An ally may take a passenger seat on a saddled tame.
     if (rules.on("bDisableDinoRiding")) return -1;
-    if (!rec || rec.keyHash !== null || rec.saddle === 0 || rec.out || rec.grown !== 0 || !tribes.may(records.byPid.get(c.pid), rec.team)) return -1;
+    if (!rec || rec.keyHash !== null || rec.saddle === 0 || rec.out || rec.grown !== 0 || !world.trust.mayUse(records.byPid.get(c.pid)?.team ?? 0, rec.team)) return -1;
     return riding.mount(c, e);
   };
   // A held creature's peck spares its carrier and is credited to it, as a mount's bite is to its rider.
@@ -1296,7 +1299,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (to) game.sendText(to, TEXT_NOTICE, text);
   }
   function tellTeam(team: number, text: string): void {
-    for (const c of game.clients) if (c?.active && !c.closed && records.byPid.get(c.pid)?.team === team) game.sendText(c, TEXT_NOTICE, text);
+    for (const c of game.clients) if (c?.active && !c.closed) {
+      const rec = records.byPid.get(c.pid);
+      if (rec && world.trust.sameOwner(rec.team, team)) game.sendText(c, TEXT_NOTICE, text);
+    }
   }
   const tribesSaved = { dirty: false, serialize: () => tribes.serialize() };
   persistence?.sidecar("tribes", tribesSaved);
@@ -1317,6 +1323,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   persistence?.sidecar("pins", pins, PINS_SAVE_TICKS);
   castHost.survivors.pins = pins;
   tribes.onMerged = (from, to) => {
+    world.trust.alliances.dropTribe(from);
     devices.merged(from, to);
     fieldEngine.merged(from, to);
     mounts.merged(from, to);
@@ -1324,10 +1331,14 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     pins.merge(from, to);
   };
   tribes.onGone = (team) => {
+    world.trust.alliances.dropTribe(team);
     plans.dropTeam(team);
     pins.drop(team);
   };
-  tribes.onLeft = (rec, from, last) => pins.left(from, rec.team, rec.pid, last);
+  tribes.onLeft = (rec, from, last) => {
+    pins.left(from, rec.team, rec.pid, last);
+    refillAlliedSight(sessionOf(rec.pid), from);
+  };
   // Courses walk a body by its goal; a tame keeps its move or patrol on its record and takes it up with each new body.
   const courses = new Courses({ world, mind: creatures.mind });
   const tameOrders = new TameOrders({ world, records, pins, courses, mind: creatures.mind, reach: (c) => gaze.lookReach(c), tell: (pid, text) => notice(pid, text) });
@@ -1502,7 +1513,6 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     },
     wakeRadius: Math.max(0, wakeRadius),
     foughtAgo: (pid) => fought.ago(pid),
-    friendly,
     crosses: (e, x0, y0, z0, x1, y1, z1, out) => {
       const table = combat.fields.table;
       if (table.rows === 0) return false;
@@ -2182,7 +2192,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     register.knows(rec);
     refreshBody(rec);
     const c = sessionOf(rec.pid);
-    if (c) creative.stand(c);
+    if (c) {
+      creative.stand(c);
+      refillAlliedSight(c, rec.team);
+    }
   };
   const loadouts = new Loadouts({ world, records, items, creative, store: loadoutBook, refresh: (rec) => refreshBody(rec) }, (opts.seed ?? 1) + 113);
   game.sessions.onEnter.on((c) => {
@@ -2537,7 +2550,13 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   };
   const tactical = new Tactical(world, game, records, rules);
   const baseRooms = new BaseRooms(world.structs, world.reg);
-  const sight = new SightFeed(world, baseRooms, (c) => records.byPid.get(c.pid)?.team ?? 0, friendly);
+  function refillAlliedSight(c: Client | null, team: number): void {
+    if (c && world.trust.alliances.alliesOf(team).size > 0) game.replication.refillAll(c);
+  }
+  const sight = new SightFeed(world, baseRooms, (c) => records.byPid.get(c.pid)?.team ?? 0);
+  world.trust.alliances.changed.on(teams => {
+    for (const c of game.clients) if (c?.active && !c.closed && teams.has(records.byPid.get(c.pid)?.team ?? 0)) game.replication.refillAll(c);
+  });
   game.replication.sight = sight;
   mounts.hidden = (c, ref) => sight.withhold(c, Math.floor(ref / 65536), ref & 0xffff);
   game.replication.contactProxies = (c, out) => { if (c.drive >= 0) urban.contacts?.proxies(c.drive, out); };
@@ -2702,7 +2721,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
           const t = tribes.byId.get(team);
           return t ? { team, name: t.name, owner: t.owner, members: [...t.members] } : null;
         },
-        friendly,
+        friendly: (a, b) => world.trust.mayUse(a, b),
+        sameTribe: world.trust.sameTribe,
+        mayBuildNear: (a, b) => world.trust.mayBuildNear(a, b),
         foughtAgo: (pid) => fought.ago(pid),
         enemyNear: (team, x, z, metres) => world.claims.enemyNear(team, x, z, metres, 0),
         clearings: (x, z, metres) => {

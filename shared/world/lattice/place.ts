@@ -2,6 +2,7 @@
 // in hand (`candidates`); the builder's client sends the frame and the key of the one chosen; the server works everything
 // out again from them (`validate`). Which form offers which slots is the OFFERS table below, over layers, never over kinds.
 
+import { sameTribe } from "../../tribe.ts";
 import { CHUNK_SIZE, STRUCT_UNITS } from "../../coords.ts";
 import { PLACED_ENTITY, PLACED_NONE, PLACED_STRUCTURE, RESULT_BODY, RESULT_ENEMY_NEAR, RESULT_FAR, RESULT_INVALID, RESULT_LIMIT, RESULT_NOT_YOURS, RESULT_NO_SNAP, RESULT_NO_SUPPORT, RESULT_OBSTRUCTED, RESULT_OK, RESULT_TERRAIN, RESULT_TOO_HIGH } from "../../net/protocol.ts";
 import { BUILD_REACH, GROUNDED, SNAP_SEARCH, buried, crosses, obstructed, obstruction, tooHigh, type PieceTables, type Pose } from "../snap.ts";
@@ -672,7 +673,7 @@ function gather(site: Site, forms: FormTable, kind: number, team: number, ex: nu
     const rz = t.z[slot]! - sz;
     const up = (structs.top[by]! - structs.low[by]!) / 2 + tall;
     if (rx * rx + ry * ry + rz * rz > SNAP_SEARCH * SNAP_SEARCH + 2 * SNAP_SEARCH * Math.sqrt(SIDE_M * SIDE_M + up * up) + SIDE_M * SIDE_M + up * up) continue;
-    if (fr !== lastFr) mine = structs.frames.get((lastFr = fr))!.team === team;
+    if (fr !== lastFr) mine = sameTribe(team, structs.frames.get((lastFr = fr))!.team);
     if (!mine) continue;
     const blocks = forms.def[by]!.blocks;
     if (blocks) for (const rel of blocks) if (relCell(forms, by, t.k0![slot]!, t.k1![slot]!, rel)) blocked.push(fr, cell.k0, cell.k1);
@@ -860,7 +861,7 @@ export function validate(site: Site, kind: number, team: number, fr: number, k0:
   if (!forms || !(kind > 0 && kind < forms.cls.length) || forms.cls[kind]! < 0) return refuse(out, RESULT_INVALID);
   const f = structs.frames.get(fr);
   if (!f) return refuse(out, RESULT_NO_SNAP);
-  if (team === 0 || f.team !== team) return refuse(out, RESULT_NOT_YOURS);
+  if (!sameTribe(team, f.team)) return refuse(out, RESULT_NOT_YOURS);
   return judge(site, forms, kind, f, k0, k1, ex, ey, ez, out, false);
 }
 
@@ -872,7 +873,7 @@ export function validate(site: Site, kind: number, team: number, fr: number, k0:
 export function validatePlan(site: Site, kind: number, team: number, f: Frame, k0: number, k1: number, ex: number, ey: number, ez: number, out: Verdict, reach = PLACE_REACH): number {
   const forms = site.structs.forms;
   if (!forms || !(kind > 0 && kind < forms.cls.length) || forms.cls[kind]! < 0) return refuse(out, RESULT_INVALID);
-  if (team === 0 || f.team !== team) return refuse(out, RESULT_NOT_YOURS);
+  if (!sameTribe(team, f.team)) return refuse(out, RESULT_NOT_YOURS);
   return judge(site, forms, kind, f, k0, k1, ex, ey, ez, out, true, reach);
 }
 

@@ -1,5 +1,5 @@
 // Everything ownable carries one team number. A survivor alone is a team of one, and a tribe takes its founder's
-// team as its own. Every "may this one touch that" question goes through `may` and `relation`.
+// team as its own. The world keeps its rules for owners and allies in Trust.
 
 import { NO_BUS, event, type Bus } from "./events/bus.ts";
 import type { Rules } from "./settings/rules.ts";
@@ -10,22 +10,16 @@ import type { GameServer } from "./game.ts";
 import type { EntityRecord, Records } from "./records.ts";
 import type { ServerWorld } from "./world.ts";
 
+/** Worldless callers have no alliances. Server callers ask their world's Trust. */
+export { sameTribe as friendly } from "../shared/tribe.ts";
+export { REL_NONE, REL_SAME, REL_OTHER, REL_ALLY } from "./trust.ts";
+
 /** The count is one byte on the wire. A larger tribe sends only its first members. */
 const MAX_MEMBERS_SENT = 255;
 
 /** 1 is reserved for an admin rank. */
 export const RANK_MEMBER = 0;
 export const RANK_OWNER = 2;
-
-/** REL_NONE means one of the two teams is 0. */
-export const REL_NONE = 0;
-export const REL_SAME = 1;
-export const REL_OTHER = 2;
-
-/** Whether two teams are friends: the same tribe now. Team 0 is nobody's friend. Every feature asks this; alliances land here. */
-export function friendly(a: number, b: number): boolean {
-  return a !== 0 && a === b;
-}
 
 /** Lines a tribe's log keeps where no rules are given, as MaxTribeLogs defaults. */
 const TRIBE_LOGS_DEFAULT = 400;
@@ -140,12 +134,12 @@ export class Tribes {
 
   /** Returns a REL_ value. */
   relation(a: number, b: number): number {
-    return a === 0 || b === 0 ? REL_NONE : a === b ? REL_SAME : REL_OTHER;
+    return this.world.trust.relation(a, b);
   }
 
   /** Whether `rec` may act as an owner of what belongs to `team`. Nobody may for team 0. */
   may(rec: EntityRecord | null | undefined, team: number): boolean {
-    return !!rec && this.relation(rec.team, team) === REL_SAME;
+    return !!rec && this.world.trust.sameTribe(rec.team, team);
   }
 
   /** The tribe a record is in, or null. */

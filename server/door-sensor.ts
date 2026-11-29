@@ -5,8 +5,6 @@ import type { BuildContext } from "./build.ts";
 import type { Client } from "./game.ts";
 
 export const DOOR_REACH = 2;
-/** Whether a body of `team` holds an opening of `owner`'s: its own tribe's does, and a stranger's is moved aside. */
-export const holds = (team: number, owner: number): boolean => team !== 0 && team === owner;
 interface Watch { gx: number; gy: number; gz: number; shapes: number; refs: number[] }
 
 export class DoorSensor {
@@ -23,7 +21,7 @@ export class DoorSensor {
   }
 
   visit(near: (ref: number, e: number, pid: number, x: number, y: number, z: number) => void): void {
-    const { world, game, records, tribes } = this.ctx;
+    const { world, game, records, fixtures } = this.ctx;
     const { structs, ents, reg } = world;
     for (const c of game.clients) {
       if (!c?.active || c.closed || c.ent < 0 || c.state !== SESSION_ALIVE) continue;
@@ -48,7 +46,9 @@ export class DoorSensor {
       }
       for (const ref of watch.refs) {
         const row = structs.chunks[ref >>> 16]!, slot = ref & 65535;
-        if ((row.kind[slot] === this.closed || row.kind[slot] === this.open) && tribes.may(rec, row.owner[slot]!)) near(ref, e, rec.pid, x, y, z);
+        if (row.kind[slot] !== this.closed && row.kind[slot] !== this.open) continue;
+        const pinned = (fixtures.find(ref)?.pin ?? -1) >= 0 && fixtures.locked(ref);
+        if (world.trust.mayUse(rec.team, row.owner[slot]!, pinned)) near(ref, e, rec.pid, x, y, z);
       }
     }
   }

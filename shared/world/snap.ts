@@ -2,6 +2,7 @@
 // ground allows a foundation, and whether a piece's solid meets one built. A piece that joins a base is placed by its slot
 // (lattice/place.ts). All positions are whole lattice units (1/512 m).
 
+import { sameTribe } from "../tribe.ts";
 import { STRUCT_UNITS, YAW_UNITS } from "../coords.ts";
 import { Solid, boxSolid, hullFace, partSolid, rayHull, solidsCross } from "./convex.ts";
 import { classAxis, frame, frameAxes, frameOf } from "./frame.ts";
@@ -55,7 +56,7 @@ export const enemyGapFound = { metres: 0, needs: 0 };
  * The nearest foundation or pillar of a team other than `team` that stands too near (x, z) for a piece to be built
  * there: within `foundation` metres of a foundation, or `pillar` of a pillar. Fills `enemyGapFound`; false for none.
  */
-export function enemyGap(structs: StructureStore, role: ArrayLike<number>, team: number, x: number, z: number, foundation: number, pillar: number): boolean {
+export function enemyGap(structs: StructureStore, role: ArrayLike<number>, team: number, x: number, z: number, foundation: number, pillar: number, mayBuildNear = sameTribe): boolean {
   const dims = structs.dims;
   let best = Infinity;
   for (let cz = Math.max(0, Math.floor((z - foundation) / 64)); cz <= Math.min(dims.chunksZ - 1, Math.floor((z + foundation) / 64)); cz++) {
@@ -64,7 +65,7 @@ export function enemyGap(structs: StructureStore, role: ArrayLike<number>, team:
       if (!t) continue;
       for (let s = 0; s < t.high; s++) {
         const owner = t.owner[s]!, r = role[t.kind[s]!]!;
-        if (owner === 0 || owner === team || (r !== ROLE_FOUNDATION && r !== ROLE_PILLAR)) continue;
+        if (owner === 0 || (r !== ROLE_FOUNDATION && r !== ROLE_PILLAR) || mayBuildNear(team, owner)) continue;
         const reach = r === ROLE_FOUNDATION ? foundation : pillar;
         const dx = t.x[s]! - x, dz = t.z[s]! - z, far = dx * dx + dz * dz;
         if (far < reach * reach && far < best) [best, enemyGapFound.needs] = [far, reach];

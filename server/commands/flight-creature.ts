@@ -33,7 +33,7 @@ export function addCreatureFlightCommands(con: Console): void {
         if (mode !== undefined && mode !== "plain" && mode !== "stop") return `"${mode}" is neither plain nor stop`;
         const near: number[] = [];
         for (const e of host.creatures.mind.owned) {
-          if (!reg.flies[ents.kind[e]!] || ents.team[e] !== me.team || me.team === 0 || ents.grown[e] !== 0) continue;
+          if (!reg.flies[ents.kind[e]!] || !w.trust.sameTribe(ents.team[e]!, me.team) || ents.grown[e] !== 0) continue;
           if (Math.hypot(ents.x[e]! - c.body.x, ents.z[e]! - c.body.z) <= WHISTLE_RANGE) near.push(e);
         }
         if (mode === "stop") {

@@ -682,9 +682,9 @@ export class Tactical {
       for (let i = 0; tames && i < tames.length; i++) {
         const e = tames[i]!;
         // It may have died or changed hands since the list was made.
-        if (ents.team[e] === team && (ents.flags[e]! & (F_ALIVE | F_PLAYER | F_PROP)) === F_ALIVE) m.add(MARK_TAME, ents.x[e]!, ents.z[e]!, ents.yaw[e]!);
+        if (this.world.trust.sameTribe(ents.team[e]!, team) && (ents.flags[e]! & (F_ALIVE | F_PLAYER | F_PROP)) === F_ALIVE) m.add(MARK_TAME, ents.x[e]!, ents.z[e]!, ents.yaw[e]!);
       }
-      if (everyone) for (const c of clients) if (c?.active && c.ent >= 0 && this.teamOf[c.id] !== team) m.add(MARK_OTHER, ents.x[c.ent]!, ents.z[c.ent]!, ents.yaw[c.ent]!);
+      if (everyone) for (const c of clients) if (c?.active && c.ent >= 0 && !this.world.trust.sameTribe(this.teamOf[c.id]!, team)) m.add(MARK_OTHER, ents.x[c.ent]!, ents.z[c.ent]!, ents.yaw[c.ent]!);
       // What it spotted, where it is now, while it lives and its mark lasts.
       const spots = this.spots.get(team);
       for (let k = spots ? spots.length - 1 : -1; k >= 0; k--) {

@@ -116,7 +116,7 @@ export class Overhead {
   view(c: Client, cur: SentView): SentView {
     const team = c.state === SESSION_SPECTATING ? 0 : (this.ctx.records.byPid.get(c.pid)?.team ?? 0);
     const owner = this.ctx.world.ents.team;
-    const hidden = (k: number): boolean => (cur.cue[k]! & MATING_MASK) > BEGUN && (team === 0 || owner[cur.id[k]!] !== team);
+    const hidden = (k: number): boolean => (cur.cue[k]! & MATING_MASK) > BEGUN && !this.ctx.world.trust.sameTribe(team, owner[cur.id[k]!]!);
     let k = 0;
     while (k < cur.count && !hidden(k)) k++;
     if (k === cur.count) return cur;

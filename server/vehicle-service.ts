@@ -186,7 +186,7 @@ export class VehicleService {
     // Riding it slowly, the rider steps off and picks it up in one go.
     const riding = c.drive === e && isSkateboard(def) && Math.hypot(world.ents.vx[e]!, world.ents.vz[e]!) < 1;
     if (riding && !urban.standOff(c)) return RESULT_DENIED;
-    if (!isSkateboard(def) || actor.team !== rec.team || c.drive >= 0 || world.ents.seat[c.ent]) return RESULT_DENIED;
+    if (!isSkateboard(def) || !world.trust.sameOwner(actor.team, rec.team) || c.drive >= 0 || world.ents.seat[c.ent]) return RESULT_DENIED;
     if (world.ents.flags[e]! & F_PROP) return RESULT_INVALID;
     if (urban.hasOccupants(e) || (!riding && Math.hypot(world.ents.vx[e]!, world.ents.vy[e]!, world.ents.vz[e]!) > .4)) return RESULT_BUSY;
     if (items.inv(rec).count.some(n => n > 0)) {

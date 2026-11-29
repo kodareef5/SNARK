@@ -599,7 +599,7 @@ export class CastHost {
         for (let cx = Math.max(0, Math.floor((x - HOME_M) / CHUNK_SIZE)); !home && cx <= Math.min(dims.chunksX - 1, Math.floor((x + HOME_M) / CHUNK_SIZE)); cx++) {
           const t = structs.chunks[cz * dims.chunksX + cx];
           if (!t || t.live === 0) continue;
-          for (let k = 0; k < t.high && !home; k++) if (t.kind[k] !== 0 && t.owner[k] !== 0 && (t.owner[k] === team || t.owner[k] === c.pid) && Math.hypot(t.x[k]! - x, t.z[k]! - z) < HOME_M) home = true;
+          for (let k = 0; k < t.high && !home; k++) if (t.kind[k] !== 0 && t.owner[k] !== 0 && (world.trust.sameTribe(t.owner[k]!, team) || t.owner[k] === c.pid) && Math.hypot(t.x[k]! - x, t.z[k]! - z) < HOME_M) home = true;
         }
       }
       this.cast.player(c.name).safe = home;
