@@ -149,6 +149,7 @@ export function layFortress(host: Host, cx: number, cz: number, side: number, st
     limits.placed();
     host.fixtures.ensure(ref);
     host.devices.placed(0, ref);
+    if (frame) world.structs.putOnDeck(ref, frame);
     out.turrets++;
   };
   for (let t = 0; t < outside; t++) {
@@ -183,6 +184,7 @@ export function furnish(host: Host, x: number, z: number, kind: number): { boxes
       limits.doesNotFit();
       continue;
     }
+    host.world.structs.putOnDeck(ref, best.frame);
     limits.placed();
     host.fixtures.ensure(ref);
     boxes++;

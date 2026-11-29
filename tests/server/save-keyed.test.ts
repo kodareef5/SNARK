@@ -59,6 +59,87 @@ function table(db: string): number[][] {
   return rows.map((r) => [r.gid, r.team]);
 }
 
+// Schema 8 wrote these two damaged wooden foundations in chunk format 3.
+const OLD_CHUNK = "03000000024DEA00B00E3F0080DD5FF419005CC722";
+
+function save8(path: string): void {
+  const db = new Database(path, { create: true });
+  try {
+    db.exec(`
+      CREATE TABLE meta (key TEXT PRIMARY KEY, value) WITHOUT ROWID;
+      CREATE TABLE content_ids (idx INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE);
+      CREATE TABLE chunk_structs (chunk INTEGER PRIMARY KEY, version INTEGER NOT NULL, data BLOB NOT NULL);
+      CREATE TABLE frames (gid INTEGER PRIMARY KEY, x INTEGER NOT NULL, y INTEGER NOT NULL, z INTEGER NOT NULL, yaw INTEGER NOT NULL, team INTEGER NOT NULL);
+      CREATE TABLE entities (pid INTEGER PRIMARY KEY, kind INTEGER NOT NULL, x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL, yaw INTEGER NOT NULL, data BLOB NOT NULL);
+      CREATE TABLE survivors (name TEXT PRIMARY KEY, pid INTEGER NOT NULL) WITHOUT ROWID;
+      CREATE TABLE journal (seq INTEGER PRIMARY KEY, tick INTEGER NOT NULL, op INTEGER NOT NULL, data BLOB NOT NULL);
+      CREATE TABLE chunk_blobs (chunk INTEGER NOT NULL, tag INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (chunk, tag)) WITHOUT ROWID;
+      CREATE TABLE transfers (id TEXT NOT NULL, dir INTEGER NOT NULL, pid INTEGER NOT NULL, name TEXT NOT NULL, hop INTEGER NOT NULL, peer INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (id, dir)) WITHOUT ROWID;
+      CREATE TABLE plans (id INTEGER PRIMARY KEY, chunk INTEGER NOT NULL, data BLOB NOT NULL);
+      INSERT INTO meta VALUES ('schema_version', 8), ('tick', 112), ('frame_next', 151), ('save_id', 'b8b8b8b8b8b8b8b8');
+      INSERT INTO content_ids VALUES (468, 'core:foundation_wood');
+      INSERT INTO frames VALUES (117, 16384, 2048, 18432, 16384, 7);
+      INSERT INTO chunk_structs VALUES (0, 2, X'${OLD_CHUNK}');
+    `);
+  } finally {
+    db.close();
+  }
+}
+
+test("a schema 8 save keeps its frame and both keyed pieces in schema 9", () => {
+  const path = join(dir, "schema8.db");
+  save8(path);
+  const { reg, structs, kind } = flatWorld(2);
+  const store = new WorldStore(path, reg);
+  try {
+    expect(store.loadChunks(structs)).toBe(2);
+    const wood = kind("core:foundation_wood"), turn = key1(0, 0, 0, reg.forms.layer[wood]!, 0, 0);
+    expect(held(structs)).toEqual({
+      rows: { 0: [
+        [0, wood, 33.5, 3.8125, 34.5, 16384, 7, 8123, 117, key0(CLS_SQUARE, 0, 0, 0), turn, 0],
+        [1, wood, 33.5, 3.8125, 31.5, 16384, 7, 4567, 117, key0(CLS_SQUARE, 2, 0, 0), turn, 0],
+      ] },
+      frames: [[117, 16384, 2048, 18432, 16384, 7, 2, 2, 0]], cells: 2, astray: 0,
+    });
+    expect([structs.frames.get(117)?.carrier, structs.frames.carried.size, structs.frames.next]).toEqual([0, 0, 151]);
+    expect([store.meta("schema_version"), store.meta("tick")]).toEqual([9, 112]);
+    expect(store.db.query("SELECT * FROM deck_pieces").all()).toEqual([]);
+    expect(store.db.query("SELECT version, hex(data) AS bytes FROM chunk_structs").get()).toEqual({ version: 2, bytes: OLD_CHUNK });
+  } finally {
+    store.close();
+  }
+});
+
+test("a failed schema change leaves the old save ready to try again", () => {
+  const path = join(dir, "schema8-retry.db");
+  save8(path);
+  const raw = new Database(path);
+  raw.exec(`
+    CREATE TRIGGER stop_insert BEFORE INSERT ON meta WHEN NEW.key = 'schema_version'
+    BEGIN SELECT RAISE(ABORT, 'save interrupted'); END;
+    CREATE TRIGGER stop_update BEFORE UPDATE ON meta WHEN NEW.key = 'schema_version'
+    BEGIN SELECT RAISE(ABORT, 'save interrupted'); END;
+  `);
+  raw.close();
+  const { reg, structs } = flatWorld(2);
+  expect(() => new WorldStore(path, reg)).toThrow("save interrupted");
+  const retry = new Database(path);
+  try {
+    expect(retry.query("SELECT value FROM meta WHERE key = 'schema_version'").get()).toEqual({ value: 8 });
+    expect(retry.query("SELECT name FROM pragma_table_info('frames') WHERE name = 'carrier'").get()).toBeNull();
+    expect(retry.query("SELECT name FROM sqlite_master WHERE name = 'deck_pieces'").get()).toBeNull();
+    retry.exec("DROP TRIGGER stop_insert; DROP TRIGGER stop_update");
+  } finally {
+    retry.close();
+  }
+  const store = new WorldStore(path, reg);
+  try {
+    expect([store.meta("schema_version"), store.loadChunks(structs), structs.frames.get(117)?.carrier]).toEqual([9, 2, 0]);
+  } finally {
+    store.close();
+  }
+});
+
 test("a save and a load leave every row, key, frame and cell as it was, and a base over chunks one frame", () => {
   const db = join(dir, "round.db");
   const h = new Harness({}, 1, 30, { map: MAP, dbPath: db });

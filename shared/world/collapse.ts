@@ -1,7 +1,7 @@
 // Works a collapse out over shared support nodes (support.ts), within a work budget per call, so a large collapse takes more ticks
 // and never a longer one. A piece found standing is judged again when a piece near it is removed. Authority only, because it removes structures.
 
-import { CHUNK_SIZE, MAX_CHUNKS_PER_AXIS, STRUCT_UNITS } from "../coords.ts";
+import { CHUNK_SIZE, MAX_CHUNKS_PER_AXIS, STRUCT_UNITS, chunkAt } from "../coords.ts";
 import type { PieceTables } from "./snap.ts";
 import { Found, GONE_FELL, GONE_TAKEN, type StructureStore } from "./structures.ts";
 import { COST_NODE, Support, type SupportNode } from "./support.ts";
@@ -64,6 +64,36 @@ export class Collapse {
     this.structs = structs;
     this.tables = tables;
     this.graph = new Support(structs, tables, heightAt);
+    structs.onFrameMoved.on((gid, refs) => this.moved(gid, refs));
+  }
+
+  private moved(gid: number, refs: ReadonlyMap<number, number>): void {
+    this.graph.forget();
+    if (!this.running) return;
+    this.drew.clear();
+    this.batch++;
+    for (let i = this.drawn; i < this.lost.length; i++) {
+      const was = this.lost[i]!;
+      if (was.fr !== gid) continue;
+      // The key still locates the missing support after its row has gone.
+      const now = this.graph.describe(was.kind, gid, was.k0, was.k1);
+      this.lost[i] = now;
+      this.lose(chunkAt(this.structs.dims, now.x / STRUCT_UNITS, now.z / STRUCT_UNITS));
+    }
+    const arrived = new Set(refs.values());
+    this.inDoubt.clear();
+    let end = this.at;
+    for (let i = this.at; i < this.doubt.length; i++) {
+      const from = this.doubt[i]!, to = refs.get(from);
+      // A queued piece could already be gone when another piece takes its slot.
+      if (to === undefined && arrived.has(from)) continue;
+      const ref = to ?? from;
+      this.inDoubt.add(ref);
+      this.doubt[end] = ref;
+      this.doubtBy[end++] = this.doubtBy[i]!;
+      if (to !== undefined) this.lose(Math.floor(to / 65536));
+    }
+    this.doubt.length = this.doubtBy.length = end;
   }
 
   /**

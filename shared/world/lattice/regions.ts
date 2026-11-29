@@ -6,10 +6,10 @@
 // is shell where outside air touches it; the rest belongs to the rooms on its sides.
 
 import { STRUCT_UNITS } from "../../coords.ts";
-import { TAU, detCos, detSin } from "../../math/scalar.ts";
-import { worldOf } from "./basis.ts";
+import { HALF_SIDE, frame, frameOf } from "../frame.ts";
+import { LEVEL_UNITS, QUARTER_YAW, levelY, worldOf } from "./basis.ts";
 import type { FormTable } from "./forms.ts";
-import { poseOf, type Frame, type LatticePose } from "./frames.ts";
+import { Frame, poseOf, type LatticePose } from "./frames.ts";
 import { CLS_EDGE, key1, keyCls, keyDir, keyLvl, keyM3 } from "./module.ts";
 import { Enclosure, SENSE_SEALED } from "./rooms.ts";
 
@@ -25,11 +25,11 @@ export const OUTSIDE = -1;
 export const BREACH_REF = 0x80000000;
 /** The most breaches a base remembers; past it the oldest is forgotten, and its room may open to outside air. */
 export const BREACHES_MOST = 4096;
-/** Metres either side of a piece's middle its rooms are looked for. */
-const PROBE_SIDE = 0.75;
-const PROBE_SLAB = 0.6;
-/** Metres a bucket of the room index is wide. */
-const BUCKET = 3;
+/** How far each probe reaches in lattice units. */
+const PROBE_SIDE = 0.75 * STRUCT_UNITS;
+const PROBE_SLAB = 0.6 * STRUCT_UNITS;
+const BUCKET = 3 * STRUCT_UNITS;
+const LOCAL = new Frame(0, 0, 0, 0, 0, 0);
 
 /** An opening into a room: a quad in metres, its middle, its two axes and their half lengths, and its normal. */
 export interface Portal {
@@ -66,22 +66,31 @@ export interface RegionKinds {
 
 /** What regions read of a structure store. */
 export interface RegionRows {
-  readonly chunks: readonly ({ readonly high: number; readonly kind: Uint16Array; readonly fr: Uint32Array | null; readonly k0: Uint32Array | null; readonly k1: Uint32Array | null } | null)[];
-  rowsOf(fr: number, out: { refs: Uint32Array }): number;
+  readonly chunks: readonly ({ readonly mapped: number; readonly high: number; readonly kind: Uint16Array; readonly fr: Uint32Array | null; readonly k0: Uint32Array | null; readonly k1: Uint32Array | null } | null)[];
+  refAt(fr: number, k0: number, k1: number): number;
 }
 
 interface Row {
+  ref: number;
   kind: number;
   k0: number;
   k1: number;
 }
 
-const found = { refs: new Uint32Array(0) };
+interface Opening {
+  row: Row;
+  what: number;
+  open: boolean;
+  front: number;
+  back: number;
+}
+
 const CELL_SPAN = 2097152;
 const moved: number[] = [];
 const pose: LatticePose = { x: 0, y: 0, z: 0, yaw: 0, tw: 0 };
 const tuples = new Int32Array(16);
 const point = new Int32Array(2);
+const corners = new Float64Array(8);
 
 /** A key with its layer, turn and flip left out: two pieces with the same are in the same place. */
 const placeOf = (k0: number, k1: number): string => `${k0}:${key1(keyM3(k1), keyLvl(k1), keyDir(k1), 0, 0, 0)}`;
@@ -102,13 +111,20 @@ export class BaseRegions {
   readonly enc: Enclosure;
   /** Bumped each time a flood finishes: what `portals`, `roomAt` and `roomsOf` say may have changed. */
   version = 0;
-  portals: Portal[] = [];
+  private openings: Opening[] = [];
+  private quads: Portal[] = [];
+  private quadPose = -1;
+  private store: RegionRows | null = null;
+  private rowPose = -1;
+  private nextRow = 1;
+  /** The flood follows the key when a piece changes chunk slots. */
+  private readonly ids = new Map<string, number>();
   rooms = 0;
   private readonly kinds: RegionKinds;
   private readonly rows = new Map<number, Row>();
   /** Its rows by chunk, for a chunk's rows to be brought up to date alone. */
   private readonly byChunk = new Map<number, Set<number>>();
-  private readonly breaches = new Map<string, Row & { ref: number }>();
+  private readonly breaches = new Map<string, Row>();
   private breachNext = 1;
   /**
    * Per piece not touching outside air, the air cells its sides (or its middle) stand in: the first plus 1, and the
@@ -120,7 +136,7 @@ export class BaseRegions {
   private readonly fresh = new Set<number>();
   private readonly apertures = new Set<number>();
   private readonly leaves = new Map<string, number>();
-  /** The faces with room air, by bucket: each a polygon in metres and its cells. */
+  /** Floor corners in the frame's own lattice units. */
   private polys = new Float64Array(0);
   private faceCorners = new Uint8Array(0);
   private readonly buckets = new Map<number, number[]>();
@@ -145,13 +161,15 @@ export class BaseRegions {
       if (room < 0 || done.has(room)) continue;
       const g = w.face[c]!, n = this.faceCorners[g]!;
       if (n === 0) continue;
+      this.enc.faceCorners(g, tuples);
       let x = 0, z = 0;
       for (let k = 0; k < n; k++) {
-        x += this.polys[g * 8 + 2 * k]!;
-        z += this.polys[g * 8 + 2 * k + 1]!;
+        worldOf(this.frame.basis, this.frame.ox, this.frame.oz, tuples, 4 * k, point, 0);
+        x += point[0]!;
+        z += point[1]!;
       }
       done.add(room);
-      out.push({ room, x: x / n, y: (this.frame.oy + w.lo[c]! * ((STRUCT_UNITS * 3) / 4)) / STRUCT_UNITS, z: z / n });
+      out.push({ room, x: x / (n * STRUCT_UNITS), y: levelY(this.frame.oy, w.lo[c]!) / STRUCT_UNITS, z: z / (n * STRUCT_UNITS) });
     }
     return out;
   }
@@ -170,68 +188,83 @@ export class BaseRegions {
    * kind goes and comes. A closing piece that went leaves a breach where it stood. Returns whether anything changed.
    */
   sync(store: RegionRows): boolean {
-    const n = store.rowsOf(this.frame.gid, found);
-    const seen = new Set<number>();
+    this.store = store;
+    this.rowPose = this.frame.poseVersion;
     let changed = false;
-    for (let i = 0; i < n; i++) {
-      const ref = found.refs[i]!;
-      const t = store.chunks[Math.floor(ref / 65536)];
-      if (!t || !t.k0 || !t.k1) continue;
-      const slot = ref & 0xffff, kind = t.kind[slot]!, k0 = t.k0[slot]!, k1 = t.k1[slot]!;
-      seen.add(ref);
-      const had = this.rows.get(ref);
-      if (had && had.kind === kind && had.k0 === k0 && had.k1 === k1) continue;
-      if (had) this.went(ref, had);
-      this.came(ref, kind, k0, k1);
-      changed = true;
-    }
-    for (const [ref, row] of this.rows) {
-      if (seen.has(ref)) continue;
-      this.went(ref, row);
-      changed = true;
-    }
-    if (changed) this.flooding = true;
-    return changed;
-  }
-
-  /** As `sync`, for the rows of one chunk alone: a chunk whose pieces changed. */
-  syncChunk(store: RegionRows, chunk: number): boolean {
-    const t = store.chunks[chunk], gid = this.frame.gid, mine = this.byChunk.get(chunk);
-    let changed = false;
-    const seen = new Set<number>();
-    if (t && t.fr && t.k0 && t.k1) {
-      for (let s = 0; s < t.high; s++) {
-        if (t.kind[s] === 0 || t.fr[s] !== gid) continue;
-        const ref = chunk * 65536 + s, kind = t.kind[s]!, k0 = t.k0[s]!, k1 = t.k1[s]!;
-        seen.add(ref);
-        const had = this.rows.get(ref);
-        if (had && had.kind === kind && had.k0 === k0 && had.k1 === k1) continue;
-        if (had) this.went(ref, had);
-        this.came(ref, kind, k0, k1);
+    for (const [id, row] of this.rows) {
+      const ref = store.refAt(this.frame.gid, row.k0, row.k1);
+      if (!this.matches(store, row, ref)) {
+        this.went(id, row);
         changed = true;
+      } else if (row.ref !== ref) {
+        this.unlist(id, row.ref);
+        row.ref = ref;
+        this.list(id, ref);
       }
     }
-    for (const ref of mine ?? []) {
-      if (seen.has(ref)) continue;
-      this.went(ref, this.rows.get(ref)!);
-      changed = true;
-    }
+    for (const chunk of this.frame.chunks) if (this.addChunk(store, chunk)) changed = true;
     if (changed) this.flooding = true;
     return changed;
   }
 
-  private came(ref: number, kind: number, k0: number, k1: number): void {
-    this.rows.set(ref, { kind, k0, k1 });
+  /** A moved row may have a new slot while its key and its rooms stay the same. */
+  private matches(store: RegionRows, row: Row, ref: number): boolean {
+    const t = store.chunks[Math.floor(ref / 65536)], s = ref & 0xffff;
+    return !!t && t.fr?.[s] === this.frame.gid && t.kind[s] === row.kind && t.k0?.[s] === row.k0 && t.k1?.[s] === row.k1;
+  }
+
+  /** Brings the rows of one changed chunk up to date. */
+  syncChunk(store: RegionRows, chunk: number): boolean {
+    if (this.rowPose !== this.frame.poseVersion) return this.sync(store);
+    let changed = false;
+    for (const id of this.byChunk.get(chunk) ?? []) {
+      const row = this.rows.get(id)!;
+      if (this.matches(store, row, row.ref)) continue;
+      this.went(id, row);
+      changed = true;
+    }
+    if (this.addChunk(store, chunk)) changed = true;
+    if (changed) this.flooding = true;
+    return changed;
+  }
+
+  private addChunk(store: RegionRows, chunk: number): boolean {
+    const t = store.chunks[chunk];
+    if (!t?.fr || !t.k0 || !t.k1) return false;
+    let changed = false;
+    for (let s = t.mapped; s < t.high; s++) {
+      if (!t.kind[s] || t.fr[s] !== this.frame.gid) continue;
+      const k0 = t.k0[s]!, k1 = t.k1[s]!, key = `${k0}:${k1}`;
+      if (this.ids.has(key)) continue;
+      const id = this.nextRow++;
+      this.ids.set(key, id);
+      this.came(id, chunk * 65536 + s, t.kind[s]!, k0, k1);
+      changed = true;
+    }
+    return changed;
+  }
+
+  private list(id: number, ref: number): void {
     const chunk = Math.floor(ref / 65536);
     let mine = this.byChunk.get(chunk);
     if (!mine) this.byChunk.set(chunk, (mine = new Set()));
-    mine.add(ref);
-    this.enc.add(kind, k0, k1, ref);
-    this.fresh.add(ref);
+    mine.add(id);
+  }
+
+  private unlist(id: number, ref: number): void {
+    const chunk = Math.floor(ref / 65536), mine = this.byChunk.get(chunk)!;
+    mine.delete(id);
+    if (mine.size === 0) this.byChunk.delete(chunk);
+  }
+
+  private came(id: number, ref: number, kind: number, k0: number, k1: number): void {
+    this.rows.set(id, { ref, kind, k0, k1 });
+    this.list(id, ref);
+    this.enc.add(kind, k0, k1, id);
+    this.fresh.add(id);
     const f = this.kinds.forms.def[kind];
-    if (f?.closes === "window" || f?.closes === "doorway") this.apertures.add(ref);
-    else this.apertures.delete(ref);
-    if (f?.layer === "leaf" && f.closes === "full") this.leaves.set(placeOf(k0, k1), ref);
+    if (f?.closes === "window" || f?.closes === "doorway") this.apertures.add(id);
+    if (f?.layer === "leaf" && f.closes === "full") this.leaves.set(placeOf(k0, k1), id);
     // A piece set where a breach is closes it.
     const at = placeOf(k0, k1), breach = this.breaches.get(at);
     if (breach && this.closes(kind)) {
@@ -240,20 +273,21 @@ export class BaseRegions {
     }
   }
 
-  private went(ref: number, row: Row): void {
-    this.rows.delete(ref);
-    this.byChunk.get(Math.floor(ref / 65536))?.delete(ref);
-    this.enc.remove(row.kind, row.k0, row.k1, ref);
-    this.tags.delete(ref);
-    this.fresh.delete(ref);
-    this.apertures.delete(ref);
+  private went(id: number, row: Row): void {
+    this.rows.delete(id);
+    this.ids.delete(`${row.k0}:${row.k1}`);
+    this.unlist(id, row.ref);
+    this.enc.remove(row.kind, row.k0, row.k1, id);
+    this.tags.delete(id);
+    this.fresh.delete(id);
+    this.apertures.delete(id);
     const place = placeOf(row.k0, row.k1);
-    if (this.leaves.get(place) === ref) this.leaves.delete(place);
+    if (this.leaves.get(place) === id) this.leaves.delete(place);
     if (!this.closes(row.kind)) return;
     const at = placeOf(row.k0, row.k1);
     if (this.breaches.has(at)) return;
     if (this.breaches.size >= BREACHES_MOST) {
-      const [oldest, b] = this.breaches.entries().next().value as [string, Row & { ref: number }];
+      const [oldest, b] = this.breaches.entries().next().value as [string, Row];
       this.enc.remove(b.kind, b.k0, b.k1, b.ref);
       this.breaches.delete(oldest);
     }
@@ -293,11 +327,30 @@ export class BaseRegions {
 
   /** The air cell at (x, y, z) metres, or -1. */
   cellAt(x: number, y: number, z: number): number {
+    const f = this.frame, b = f.basis;
+    const dx = x * STRUCT_UNITS - f.ox, dz = z * STRUCT_UNITS - f.oz;
+    const scale = HALF_SIDE / (b[0]! * b[0]! + b[1]! * b[1]!);
+    const lx = (dx * b[0]! + dz * b[1]!) * scale;
+    const lz = (dz * b[0]! - dx * b[1]!) * scale;
+    return this.localCell(lx, y * STRUCT_UNITS - f.oy, lz, dx, dz);
+  }
+
+  private localCell(x: number, y: number, z: number, dx?: number, dz?: number): number {
     const list = this.buckets.get(this.bucket(Math.floor(x / BUCKET), Math.floor(z / BUCKET)));
     if (!list) return -1;
-    const w = this.enc.found, f = this.frame, level = (y * STRUCT_UNITS - f.oy) / ((STRUCT_UNITS * 3) / 4);
+    const w = this.enc.found, level = y / LEVEL_UNITS;
     for (const g of list) {
-      if (!inside(this.polys, g * 8, this.faceCorners[g]!, x, z)) continue;
+      const n = this.faceCorners[g]!;
+      if (dx !== undefined && dz !== undefined && this.frame.yaw % QUARTER_YAW !== 0) {
+        // At other turns the 30-degree lattice vectors round again.
+        this.enc.faceCorners(g, tuples);
+        for (let k = 0; k < n; k++) {
+          worldOf(this.frame.basis, 0, 0, tuples, 4 * k, point, 0);
+          corners[2 * k] = point[0]!;
+          corners[2 * k + 1] = point[1]!;
+        }
+        if (!inside(corners, 0, n, dx, dz)) continue;
+      } else if (!inside(this.polys, g * 8, n, x, z)) continue;
       const first = w.first[g]!;
       for (let c = first; c >= 0 && c < first + w.count[g]!; c++) if (level >= w.lo[c]! && level < w.hi[c]!) return c;
     }
@@ -307,7 +360,10 @@ export class BaseRegions {
   /** The rooms piece `ref` belongs to, into `out`: none for shell. */
   roomsOf(ref: number, out: number[]): number[] {
     out.length = 0;
-    const tag = this.tags.get(ref);
+    const t = this.store?.chunks[Math.floor(ref / 65536)], s = ref & 0xffff;
+    if (!t?.fr || t.fr[s] !== this.frame.gid) return out;
+    const id = this.ids.get(`${t.k0![s]}:${t.k1![s]}`);
+    const tag = id === undefined ? undefined : this.tags.get(id);
     if (tag === undefined) return out;
     const room = this.enc.found.room, a = (tag % CELL_SPAN) - 1, b = Math.floor(tag / CELL_SPAN) - 1;
     if (a >= 0 && room[a]! >= 0) out.push(room[a]!);
@@ -328,7 +384,7 @@ export class BaseRegions {
 
   /** Lays out the faces with room air, by bucket. */
   private index(): void {
-    const w = this.enc.found, f = this.frame;
+    const w = this.enc.found;
     this.buckets.clear();
     if (this.polys.length < w.faces * 8) {
       this.polys = new Float64Array(w.faces * 8);
@@ -340,14 +396,16 @@ export class BaseRegions {
       this.faceCorners[g] = n;
       let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
       for (let k = 0; k < n; k++) {
-        worldOf(f.basis, f.ox, f.oz, tuples, 4 * k, point, 0);
-        const x = point[0]! / STRUCT_UNITS, z = point[1]! / STRUCT_UNITS;
+        worldOf(LOCAL.basis, 0, 0, tuples, 4 * k, point, 0);
+        const x = point[0]!, z = point[1]!;
         this.polys[g * 8 + 2 * k] = x;
         this.polys[g * 8 + 2 * k + 1] = z;
-        x0 = Math.min(x0, x);
-        z0 = Math.min(z0, z);
-        x1 = Math.max(x1, x);
-        z1 = Math.max(z1, z);
+        // Each 30-degree vector can round differently in the two frames.
+        const pad = 2 * (Math.abs(tuples[4 * k + 1]!) + Math.abs(tuples[4 * k + 2]!));
+        x0 = Math.min(x0, x - pad);
+        z0 = Math.min(z0, z - pad);
+        x1 = Math.max(x1, x + pad);
+        z1 = Math.max(z1, z + pad);
       }
       for (let i = Math.floor(x0 / BUCKET); i <= Math.floor(x1 / BUCKET); i++) {
         for (let j = Math.floor(z0 / BUCKET); j <= Math.floor(z1 / BUCKET); j++) {
@@ -360,37 +418,51 @@ export class BaseRegions {
     }
   }
 
-  /** A piece's middle in metres, and its own +X and +Z on the ground, by its pose. */
-  private place(kind: number, k0: number, k1: number): { x: number; y: number; z: number; ax: number; az: number; nx: number; nz: number } {
-    poseOf(this.frame, k0, k1, this.kinds.forms, kind, pose);
-    const a = (pose.yaw / 65536) * TAU, cos = detCos(a), sin = detSin(a);
-    return { x: pose.x / STRUCT_UNITS, y: pose.y / STRUCT_UNITS, z: pose.z / STRUCT_UNITS, ax: cos, az: -sin, nx: sin, nz: cos };
+  /** A piece's middle in lattice units and its axes at the given frame pose. */
+  private place(f: Frame, row: Row) {
+    poseOf(f, row.k0, row.k1, this.kinds.forms, row.kind, pose);
+    frameOf(pose.yaw, pose.tw);
+    return { x: pose.x, y: pose.y, z: pose.z, ax: frame.cos, az: -frame.sin, nx: frame.sin, nz: frame.cos, stretch: frame.stretch };
+  }
+
+  /** The openings in world metres at the frame's current place and turn. */
+  get portals(): readonly Portal[] {
+    if (this.quadPose === this.frame.poseVersion) return this.quads;
+    this.quads = this.openings.map(({ row, what, open, front, back }) => {
+      const p = this.place(this.frame, row), kind = row.kind;
+      const flat = this.kinds.forms.def[kind]!.layer === "slab";
+      const ref = what === PORTAL_BREACH ? row.ref : this.store!.refAt(this.frame.gid, row.k0, row.k1);
+      return {
+        ref, kind, what, open, front, back, cx: p.x / STRUCT_UNITS, cy: p.y / STRUCT_UNITS, cz: p.z / STRUCT_UNITS,
+        ux: p.ax, uy: 0, uz: p.az, hu: this.kinds.halfX[kind]! * p.stretch,
+        vx: flat ? p.nx : 0, vy: flat ? 0 : 1, vz: flat ? p.nz : 0, hv: flat ? this.kinds.halfZ[kind]! * p.stretch : this.kinds.halfY[kind]!,
+        nx: flat ? 0 : p.nx, ny: flat ? 1 : 0, nz: flat ? 0 : p.nz,
+      };
+    });
+    this.quadPose = this.frame.poseVersion;
+    return this.quads;
   }
 
   private findPortals(): void {
-    const forms = this.kinds.forms, out: Portal[] = [];
-    // A doorway is open while no leaf that shuts it fully hangs in its place.
-    const shutAt = this.leaves;
-    const add = (ref: number, row: Row, breach: boolean): void => {
+    const forms = this.kinds.forms, out: Opening[] = [];
+    const add = (row: Row, breach: boolean): void => {
       const f = forms.def[row.kind];
       if (!f) return;
       const what = breach ? PORTAL_BREACH : f.closes === "window" ? PORTAL_WINDOW : f.closes === "doorway" ? (f.layer === "slab" ? PORTAL_HATCH : PORTAL_DOOR) : -1;
       if (what < 0) return;
-      const p = this.place(row.kind, row.k0, row.k1);
-      const flat = f.layer === "slab";
-      const hx = this.kinds.halfX[row.kind]!, hy = this.kinds.halfY[row.kind]!, hz = this.kinds.halfZ[row.kind]!;
-      // A wall's opening is its width by its height, facing along its own +Z; a slab's its two sides, facing up.
-      const [ux, uy, uz, vx, vy, vz, nx, ny, nz] = flat ? [p.ax, 0, p.az, p.nx, 0, p.nz, 0, 1, 0] : [p.ax, 0, p.az, 0, 1, 0, p.nx, 0, p.nz];
-      const reach = flat ? PROBE_SLAB : PROBE_SIDE;
-      const front = this.roomAt(p.x + nx * reach, p.y + ny * reach, p.z + nz * reach);
-      const back = this.roomAt(p.x - nx * reach, p.y - ny * reach, p.z - nz * reach);
+      const p = this.place(LOCAL, row), flat = f.layer === "slab";
+      const nx = flat ? 0 : p.nx * PROBE_SIDE, ny = flat ? PROBE_SLAB : 0, nz = flat ? 0 : p.nz * PROBE_SIDE;
+      const a = this.localCell(p.x + nx, p.y + ny, p.z + nz);
+      const b = this.localCell(p.x - nx, p.y - ny, p.z - nz);
+      const rooms = this.enc.found.room, front = a < 0 ? OUTSIDE : rooms[a]!, back = b < 0 ? OUTSIDE : rooms[b]!;
       if (front === back) return;
-      const open = what !== PORTAL_DOOR && what !== PORTAL_HATCH ? true : !shutAt.has(placeOf(row.k0, row.k1));
-      out.push({ ref, kind: row.kind, what, open, cx: p.x, cy: p.y, cz: p.z, ux, uy, uz, vx, vy, vz, hu: hx, hv: flat ? hz : hy, nx, ny, nz, front, back });
+      const open = what !== PORTAL_DOOR && what !== PORTAL_HATCH || !this.leaves.has(placeOf(row.k0, row.k1));
+      out.push({ row, what, open, front, back });
     };
-    for (const ref of this.apertures) add(ref, this.rows.get(ref)!, false);
-    for (const b of this.breaches.values()) add(b.ref, b, true);
-    this.portals = out;
+    for (const id of this.apertures) add(this.rows.get(id)!, false);
+    for (const b of this.breaches.values()) add(b, true);
+    this.openings = out;
+    this.quadPose = -1;
   }
 
   /**
@@ -400,32 +472,32 @@ export class BaseRegions {
   private tagPieces(whole: boolean): void {
     if (whole) {
       this.tags.clear();
-      for (const ref of this.rows.keys()) this.tag(ref);
+      for (const id of this.rows.keys()) this.tag(id);
     } else {
       moved.length = 0;
       this.enc.movedRefs(moved);
-      for (const ref of moved) if (this.rows.has(ref)) this.tag(ref);
-      for (const ref of this.fresh) this.tag(ref);
+      for (const id of moved) if (this.rows.has(id)) this.tag(id);
+      for (const id of this.fresh) this.tag(id);
     }
     this.fresh.clear();
   }
 
-  private tag(ref: number): void {
-    const row = this.rows.get(ref)!, f = this.kinds.forms.def[row.kind];
-    this.tags.delete(ref);
+  private tag(id: number): void {
+    const row = this.rows.get(id)!, f = this.kinds.forms.def[row.kind];
+    this.tags.delete(id);
     if (this.enc.borders(row.kind, row.k0, row.k1)) return;
-    const p = this.place(row.kind, row.k0, row.k1);
+    const p = this.place(LOCAL, row);
     let a = -1, b = -1;
     if (keyCls(row.k0) === CLS_EDGE) {
-      a = this.cellAt(p.x + p.nx * PROBE_SIDE, p.y + 0.2, p.z + p.nz * PROBE_SIDE);
-      b = this.cellAt(p.x - p.nx * PROBE_SIDE, p.y + 0.2, p.z - p.nz * PROBE_SIDE);
+      a = this.localCell(p.x + p.nx * PROBE_SIDE, p.y + 0.2 * STRUCT_UNITS, p.z + p.nz * PROBE_SIDE);
+      b = this.localCell(p.x - p.nx * PROBE_SIDE, p.y + 0.2 * STRUCT_UNITS, p.z - p.nz * PROBE_SIDE);
       // A side with no air cell is outside: an error toward seen.
       if (a < 0 || b < 0) return;
     } else if (f?.layer === "slab") {
-      a = this.cellAt(p.x, p.y + PROBE_SLAB, p.z);
-      b = this.cellAt(p.x, p.y - PROBE_SLAB, p.z);
-    } else a = this.cellAt(p.x, p.y + 0.2, p.z);
+      a = this.localCell(p.x, p.y + PROBE_SLAB, p.z);
+      b = this.localCell(p.x, p.y - PROBE_SLAB, p.z);
+    } else a = this.localCell(p.x, p.y + 0.2 * STRUCT_UNITS, p.z);
     if (a < 0 && b < 0) return;
-    this.tags.set(ref, a + 1 + (b + 1) * CELL_SPAN);
+    this.tags.set(id, a + 1 + (b + 1) * CELL_SPAN);
   }
 }

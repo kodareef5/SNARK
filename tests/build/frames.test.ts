@@ -20,7 +20,7 @@ import { CLS_ROTS, ownDir, poseOf, rotsOf, twOfKey, type Frame, type LatticeKey,
 import { CLS_DIRS, CLS_EDGE, CLS_SQUARE, CLS_TRIANGLE, CLS_VERTEX, DIRS, cellOf, key0, key1, keyAnchor, keyCls, keyDir, keyLayer, keyLvl, keyRot } from "../../shared/world/lattice/module.ts";
 import { Cells, NO_REF, Occupancy, cellAt, edgeFaces, elementVertices, faceEdges, formCells, vertexEdges, vertexFaces } from "../../shared/world/lattice/occupancy.ts";
 import { populateProving, PROVING_DIMS, buildProvingHeightfield } from "../../shared/world/proving.ts";
-import { Found, GONE_BLAST, PUT_AS_IS, PUT_FREE, StructureStore } from "../../shared/world/structures.ts";
+import { Found, GONE_BLAST, MAX_SLOTS_PER_CHUNK, PUT_AS_IS, PUT_FREE, StructureStore } from "../../shared/world/structures.ts";
 import type { Pose } from "../../shared/world/snap.ts";
 import { STRUCT_PICKUP, STRUCT_USE } from "../../shared/world/upkeep.ts";
 import { builder } from "../fixtures/build.ts";
@@ -161,6 +161,28 @@ test("a piece joined to another is keyed at the level its place says, and set do
   }
   expect(pairs).toBeGreaterThan(400);
   expect(new Set(sockets).size).toBeGreaterThan(20);
+});
+
+test("a full chunk refuses extra pieces and lets two crossing pieces trade places", () => {
+  const w = flatWorld(2), { structs, reg } = w;
+  const mapped = MAX_SLOTS_PER_CHUNK - 1;
+  structs.placeMap({
+    first: Uint32Array.of(0, 0, mapped, mapped, mapped), kind: new Uint16Array(mapped),
+    x: new Float32Array(mapped).fill(80), y: new Float32Array(mapped), z: new Float32Array(mapped).fill(48),
+    yaw: new Uint16Array(mapped), row: new Uint32Array(0),
+  }, Uint16Array.of(w.kind("core:pillar_wood")), reg.maxHp);
+  const west = start(w, w.kind("core:foundation_wood"), 62, 1, 32, 0, 7);
+  const east = join(w, west, "foundation", 1);
+  const f = structs.frames.get(structs.frameAt(west))!;
+  expect(Math.floor(east / 65536)).toBe(1);
+  const before = () => [f.saved(), f.poseVersion, rowOf(structs, west), rowOf(structs, east), structs.chunks[0]!.version, structs.chunks[1]!.version];
+  const was = before(), westKey = keyOf(structs, west), eastKey = keyOf(structs, east);
+  expect(structs.moveFrame(f.gid, f.ox + 3 * U, f.oy, f.oz, 0)).toBe(false);
+  expect(before()).toEqual(was);
+  expect(structs.moveFrame(f.gid, f.ox + 6 * U, f.oy, f.oz + 3 * U, 2 * Q)).toBe(true);
+  expect([keyOf(structs, west), keyOf(structs, east)]).toEqual([eastKey, westKey]);
+  for (const ref of [west, east]) expect(sound(structs, reg, ref)).toBe(f.gid);
+  recount(structs, reg, f);
 });
 
 test("a two-storey house is one frame at any yaw, and is released as it comes down", () => {

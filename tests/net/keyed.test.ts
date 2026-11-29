@@ -201,6 +201,28 @@ test("a base over two chunks is one frame on the client, defined once", () => {
   expect([s.world!.structs.frames.count, mine.live, [mine.ox, mine.oy, mine.oz, mine.yaw, mine.team], seen.defined]).toEqual([1, 3000, [f.ox, f.oy, f.oz, f.yaw, 7], [f.gid]]);
 });
 
+test("a client gets a moved frame's new place with its keys", () => {
+  const { h, s, structs, chunk, x0, z0, go } = watcher({ latencyMs: 30 });
+  const kind = h.reg.index.get("core:foundation_wood")!;
+  const first = start(h.world, kind, x0 + 62, 40, z0 + 20, 0, 7, 100);
+  const f = structs.frames.get(structs.frameAt(first))!;
+  const next = structs.place(kind, f.gid, key0(CLS_SQUARE, 2, 0, 0), key1(0, 0, 0, h.reg.forms.layer[kind]!, 0, 0), 7, 100);
+  expect(Math.floor(next / 65536)).toBe(chunk + 1);
+  h.run(1000);
+  expect(s.world!.structs.frames.get(f.gid)?.live).toBe(2);
+  expect(structs.moveFrame(f.gid, f.ox + 8 * STRUCT_UNITS, f.oy, f.oz, 16384)).toBe(true);
+  h.run(1000);
+  expect(wrong(h, s)).toEqual([]);
+  go(chunk - 5);
+  h.run(1500);
+  expect(s.world!.structs.frames.count).toBe(0);
+  expect(structs.moveFrame(f.gid, f.ox, f.oy + STRUCT_UNITS, f.oz, 900)).toBe(true);
+  go(chunk);
+  h.run(1500);
+  expect(s.world!.structs.frames.get(f.gid)?.live).toBe(2);
+  expect(wrong(h, s)).toEqual([]);
+});
+
 test("a frame gone with its last row here is made again when a row names it, with no second definition", () => {
   const { h, s, chunk, structs, x0, z0 } = watcher();
   const seen = tap(h, s);

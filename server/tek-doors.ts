@@ -1,10 +1,11 @@
 import { TICK_RATE } from "../shared/coords.ts";
 import { hullTable } from "../shared/world/convex.ts";
-import type { PartTable } from "../shared/world/structures.ts";
+import { moveRowTimers, type PartTable } from "../shared/world/structures.ts";
 import type { BuildContext } from "./build.ts";
 import { DOOR_REACH, DoorSensor } from "./door-sensor.ts";
 
 const HOLD = 2 * TICK_RATE;
+const SHUT_BY_HAND = -1;
 const EVERY = Math.max(1, Math.round(TICK_RATE / 6));
 
 /** Four tangents enclose the quarter turn, so a body between the two end poses holds the door. */
@@ -23,7 +24,6 @@ export class TekDoors {
   private readonly sweep: PartTable;
   private readonly sensor: DoorSensor;
   private readonly due = new Map<number, number>();
-  private readonly shutByHand = new Set<number>();
   private readonly held = new Set<number>();
   private readonly blocked: (ref: number, sweep: PartTable) => boolean;
   private readonly sight: (e: number, ref: number, x: number, y: number, z: number) => boolean;
@@ -38,21 +38,18 @@ export class TekDoors {
     this.closed = reg.index.get("core:door_tek") ?? 0;
     this.open = reg.opens[this.closed] ?? 0;
     this.sensor = new DoorSensor(ctx, this.closed, this.open);
+    ctx.world.structs.onFrameMoved.on((_gid, refs) => moveRowTimers(this.due, refs));
     const half = reg.halfX[this.closed]!, thick = reg.halfZ[this.closed]! * 2;
     this.sweep = this.open ? sweptLeaf(half, reg.halfY[this.closed]!, thick, reg.forms.def[this.open]?.off ?? -half + thick / 2) : { start: Uint32Array.of(0, 0), box: new Float32Array(0) };
   }
 
   removed(ref: number): void {
     this.due.delete(ref);
-    this.shutByHand.delete(ref);
   }
 
   manual(ref: number, to: number): void {
     if (to === this.open) this.due.set(ref, this.ctx.world.tick + HOLD);
-    if (to === this.closed) {
-      this.due.delete(ref);
-      this.shutByHand.add(ref);
-    }
+    if (to === this.closed) this.due.set(ref, SHUT_BY_HAND);
   }
 
   /** A saved open leaf starts its clearance interval when the world resumes. */
@@ -76,9 +73,8 @@ export class TekDoors {
       const tx = t.x[slot]!, ty = t.y[slot]!, tz = t.z[slot]!;
       if ((tx - x) ** 2 + (ty - y) ** 2 + (tz - z) ** 2 > DOOR_REACH * DOOR_REACH || !this.sight(e, ref, tx, ty, tz)) return;
       this.held.add(ref);
-      if (t.kind[slot] === this.open || (!this.shutByHand.has(ref) && this.swing(ref, this.open, pid, this.sweep))) this.due.set(ref, tick + HOLD);
+      if (t.kind[slot] === this.open || (this.due.get(ref) !== SHUT_BY_HAND && this.swing(ref, this.open, pid, this.sweep))) this.due.set(ref, tick + HOLD);
     });
-    for (const ref of this.shutByHand) if (!this.held.has(ref)) this.shutByHand.delete(ref);
     for (const [ref, at] of this.due) {
       if (this.held.has(ref)) continue;
       const t = structs.chunks[ref >>> 16];

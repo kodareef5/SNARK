@@ -142,6 +142,32 @@ function askEach(w: TestWorld, victims: number[]): void {
   }
 }
 
+test("a moving base keeps its unfinished collapse and the claim on its pieces", () => {
+  for (const stepFirst of [false, true]) {
+    const w = flatWorld(4), { structs } = w;
+    const wall = w.kind("core:wall_wood");
+    const floor = start(w, w.kind("core:foundation_wood"), 32, FOUNDATION_THICK / 2, 32, 0, 3);
+    const lower = joinTo(w, floor, wall, 0), upper = joinTo(w, lower, wall, 0);
+    const frame = structs.frames.get(structs.frameAt(floor))!;
+    frame.carrier = 17;
+    const collapse = new Collapse(structs, w.reg, (x, z) => w.hf.heightAt(x, z));
+    const claims: number[][] = [];
+    collapse.onClaim = (ref, by) => { claims.push([ref, by]); return true; };
+    collapse.gone(floor, 7);
+    structs.remove(floor);
+    if (stepFirst) expect(collapse.step(1, 1)).toBe(0);
+    expect(structs.moveFrame(frame.gid, frame.ox + 128 * U, frame.oy, frame.oz, frame.yaw)).toBe(true);
+    expect(collapse.chunks.has(2)).toBe(true);
+    const replacement = structs.add(wall, 2, 20, 2, 0, 3, 1);
+    expect(replacement).toBe(upper);
+    for (let tick = 2; collapse.busy && tick < 20; tick++) collapse.step(2000, tick);
+    expect(collapse.busy).toBe(false);
+    expect(claims.sort((a, b) => a[0]! - b[0]!)).toEqual([[2 * 65536, 7], [2 * 65536 + 1, 7]]);
+    expect(structs.count).toBe(1);
+    expect(structs.chunks[0]!.kind[replacement]).toBe(wall);
+  }
+});
+
 test("a collapse leaves what asking piece by piece would, at any work budget and removal bound", () => {
   let fellInAll = 0;
   let mostWaves = 0;

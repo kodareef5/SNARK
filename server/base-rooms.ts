@@ -3,7 +3,9 @@
 // stands when the server starts is found at once. A base not yet flooded since a change answers with its last flood,
 // and a piece it has not tagged yet is shell: an error toward seen.
 
+import { STRUCT_UNITS, chunkAt, chunkCx, chunkCz } from "../shared/coords.ts";
 import type { Registry } from "../shared/content/registry.ts";
+import { CLASS_STRETCH_MOST, HALF_SIDE } from "../shared/world/frame.ts";
 import { BaseRegions, OUTSIDE } from "../shared/world/lattice/regions.ts";
 import type { StructureStore } from "../shared/world/structures.ts";
 
@@ -11,6 +13,8 @@ import type { StructureStore } from "../shared/world/structures.ts";
 export const ROOMS_MS = 0.5;
 /** Faces and cells of flood a step of a base does. */
 const STEP_WORK = 2048;
+/** A floor corner lies within one lattice side of its piece. */
+const FLOOR_REACH = 2 * HALF_SIDE * CLASS_STRETCH_MOST / STRUCT_UNITS;
 
 const clock = (): number => performance.now();
 
@@ -118,15 +122,29 @@ export class BaseRooms {
   pointIn(chunk: number, x: number, y: number, z: number, out: InBase): InBase {
     out.base = null;
     out.rooms.length = 0;
+    if (this.roomInChunk(chunk, x, y, z, out)) return out;
+    // A turned floor can reach over the chunk edge while its middle stays across it.
+    const dims = this.structs.dims;
+    const near = chunkAt(dims, x - FLOOR_REACH, z - FLOOR_REACH), far = chunkAt(dims, x + FLOOR_REACH, z + FLOOR_REACH);
+    for (let cz = chunkCz(dims, near); cz <= chunkCz(dims, far); cz++) {
+      for (let cx = chunkCx(dims, near); cx <= chunkCx(dims, far); cx++) {
+        const next = cz * dims.chunksX + cx;
+        if (next !== chunk && this.roomInChunk(next, x, y, z, out)) return out;
+      }
+    }
+    return out;
+  }
+
+  private roomInChunk(chunk: number, x: number, y: number, z: number, out: InBase): boolean {
     for (const f of this.structs.frames.listed(chunk)) {
       const b = this.bases.get(f.gid);
       const room = b ? b.roomAt(x, y, z) : OUTSIDE;
       if (room === OUTSIDE) continue;
       out.base = b!;
       out.rooms.push(room);
-      return out;
+      return true;
     }
-    return out;
+    return false;
   }
 }
 

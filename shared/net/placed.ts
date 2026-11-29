@@ -1,7 +1,7 @@
 // S_PLACED: what became of a CMD_PLACE, to the session that sent it. The server writes it and the client reads it here.
 
 import type { BitReader, BitWriter } from "./codec.ts";
-import { PLACED_CHUNK, PLACED_COUNTS, PLACED_ENTITY, PLACED_METRES, PLACED_NONE, PLACED_SLOTS, PLACED_SMALL, PLACED_STRUCTURE, RESULT_OK } from "./protocol.ts";
+import { PLACED_COUNTS, PLACED_ENTITY, PLACED_NONE, PLACED_PLATFORM_STOREY, PLACED_SMALL, PLACED_STRUCTURE, RESULT_OK } from "./protocol.ts";
 
 /** Pieces one answer may name. */
 export const PLACED_MOST = 63;
@@ -78,7 +78,7 @@ export function readPlaced(r: BitReader, out: Placed): boolean {
 }
 
 function hasPair(detail: number): boolean {
-  return detail === PLACED_COUNTS || detail === PLACED_METRES || detail === PLACED_SMALL || detail === PLACED_CHUNK || detail === PLACED_SLOTS;
+  return detail >= PLACED_COUNTS && detail <= PLACED_PLATFORM_STOREY;
 }
 
 export function writePlacedDetail(w: BitWriter, p: LimitDetail): void {

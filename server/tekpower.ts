@@ -46,6 +46,13 @@ export class TekPower {
     this.world = world;
     this.rules = rules;
     world.trust.alliances.changed.on(() => this.recompute());
+    world.structs.onFrameMoved.on((_gid, refs) => {
+      if (this.lit.size === 0) return;
+      const moved: number[] = [];
+      for (const [from, to] of refs) if (this.lit.delete(from)) moved.push(to);
+      for (const ref of moved) this.lit.add(ref);
+      this.recompute();
+    });
     stations.onSwap((rec, _t, from, to) => {
       if (rec.at < 0 || (!this.generator(from) && !this.generator(to))) return;
       if (this.world.reg.burning[to] === 1) this.lit.add(rec.at);

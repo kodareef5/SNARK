@@ -28,6 +28,7 @@ const EYE_UP = 1.6;
 const CAMERA_UP = 3.5;
 
 interface Seen {
+  pose: number;
   version: number;
   x: number;
   y: number;
@@ -73,6 +74,7 @@ export class SightFeed {
 
   constructor(world: CollisionWorld & { readonly structs: StructureStore; readonly reg: Registry; readonly ents: EntityStore; readonly dims: MapDims; readonly trust: Trust }, rooms: BaseRooms, teamOf: (c: Client) => number) {
     this.structs = world.structs;
+    this.structs.onFrameMoved.on(() => this.bodyIn.clear());
     this.tick = () => (world as unknown as { tick: number }).tick;
     this.ents = world.ents;
     this.dims = world.dims;
@@ -101,7 +103,7 @@ export class SightFeed {
   /** Whether what `c` saw of `b` was asked where it stands now, of the base as it is. */
   private fresh(c: Client, b: BaseRegions, s: Seen | undefined): boolean {
     const body = c.body;
-    return !!s && s.version === b.version && Math.hypot(body.x - s.x, body.y - s.y, body.z - s.z) < SIGHT_MOVE;
+    return !!s && s.pose === b.frame.poseVersion && s.version === b.version && Math.hypot(body.x - s.x, body.y - s.y, body.z - s.z) < SIGHT_MOVE;
   }
 
   /** Whether the tick's lines are not yet all drawn. */
@@ -121,14 +123,15 @@ export class SightFeed {
   private seen(c: Client, b: BaseRegions, w: Watch, ask = false): Uint8Array {
     const body = c.body;
     let s = w.bases.get(b.frame.gid);
-    if (s !== undefined && (!ask || this.fresh(c, b, s))) return s.rooms.length >= b.rooms ? s.rooms : grownTo(s.rooms, b.rooms);
+    if (s !== undefined && s.pose === b.frame.poseVersion && (!ask || this.fresh(c, b, s))) return s.rooms.length >= b.rooms ? s.rooms : grownTo(s.rooms, b.rooms);
     const [eye, camera] = this.eyes as [Eye, Eye];
     [eye.x, eye.y, eye.z] = [body.x, body.y + EYE_UP, body.z];
     [camera.x, camera.y, camera.z] = [body.x, body.y + CAMERA_UP, body.z];
     const was = s?.version === b.version ? s.rooms : null;
     const rooms = this.sight.rooms(eye, b, new Uint8Array(b.rooms), camera).subarray(0, b.rooms);
     this.stats.asked++;
-    if (!s) w.bases.set(b.frame.gid, (s = { version: 0, x: 0, y: 0, z: 0, rooms }));
+    if (!s) w.bases.set(b.frame.gid, (s = { pose: 0, version: 0, x: 0, y: 0, z: 0, rooms }));
+    s.pose = b.frame.poseVersion;
     [s.version, s.x, s.y, s.z, s.rooms] = [b.version, body.x, body.y, body.z, rooms];
     // A room come into sight, or a base flooded again, may free rows it is owed.
     if (!was || rooms.some((v, k) => v === 1 && was[k] !== 1)) for (const chunk of w.owed.keys()) if (b.holds(chunk)) w.reveal.add(chunk);

@@ -350,9 +350,9 @@ test("a save of format 1 is refused with a plain message", () => {
   h.host.shutdown();
   // A save an older build wrote says so in its schema, and is refused when it is opened.
   const raw = new Database(db);
-  raw.exec(`UPDATE meta SET value = ${SCHEMA_VERSION - 1} WHERE key = 'schema_version'`);
+  raw.exec("UPDATE meta SET value = 7 WHERE key = 'schema_version'");
   raw.close();
-  expect(() => new WorldStore(db, h.reg)).toThrow(`save has schema ${SCHEMA_VERSION - 1}, and this build reads ${SCHEMA_VERSION}: old saves are not read, so start a new save`);
+  expect(() => new WorldStore(db, h.reg)).toThrow(`save has schema 7, and this build reads ${SCHEMA_VERSION}: old saves are not read, so start a new save`);
   // A chunk in the old format under this build's schema, every slot whole, is refused when the chunks are laid down.
   const forged = new Database(db);
   forged.exec(`UPDATE meta SET value = ${SCHEMA_VERSION} WHERE key = 'schema_version'`);

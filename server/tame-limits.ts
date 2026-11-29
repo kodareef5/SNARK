@@ -1,6 +1,7 @@
 // A tame takes one place while it lives outside a soul ball. A platform can take more.
 
 import { TICK_RATE } from "../shared/coords.ts";
+import type { Frame } from "../shared/world/lattice/frames.ts";
 import { castBeast } from "./cast/mark.ts";
 import { part, type EntityRecord, type Records } from "./records.ts";
 import { moved, saved } from "./saved.ts";
@@ -31,8 +32,31 @@ export class TameLimits {
     this.ctx = ctx;
   }
 
+  private hasPlatform(rec: EntityRecord, except?: Frame): boolean {
+    if (rec.part(TAME_LIMIT)?.platform) return true;
+    for (const frame of this.ctx.world.structs.frames.carried) {
+      if (frame !== except && frame.carrier === rec.pid && frame.live > 0) return true;
+    }
+    return false;
+  }
+
   tameCost(rec: EntityRecord): number {
-    return 1 + (rec.part(TAME_LIMIT)?.platform ? this.ctx.rules.num("PersonalTamedDinosSaddleStructureCost") : 0);
+    const extra = this.ctx.rules.num("PersonalTamedDinosSaddleStructureCost");
+    return extra && this.hasPlatform(rec) ? 1 + extra : 1;
+  }
+
+  /** Can this tame take the frame, including any places its old carrier frees? */
+  carry(frame: Frame, rec: EntityRecord): string {
+    const extra = this.ctx.rules.num("PersonalTamedDinosSaddleStructureCost");
+    if (!extra || !this.counted(rec) || this.hasPlatform(rec)) return "";
+    const old = this.ctx.records.byPid.get(frame.carrier);
+    const released = old && this.counted(old) && !this.hasPlatform(old, frame) ? extra : 0;
+    const { all, ours } = this.count(rec.team);
+    const server = this.ctx.rules.num("MaxTamedDinos"), tribe = this.ctx.rules.num("MaxPersonalTamedDinos");
+    if (extra > released && all - released + extra > server) return this.refusal("This server", all - released, server, extra, "This platform needs");
+    const back = old?.team === rec.team ? released : 0;
+    if (extra > back && tribe > 0 && ours - back + extra > tribe) return this.refusal("Your tribe", ours - back, tribe, extra, "This platform needs");
+    return "";
   }
 
   private refusal(who: string, used: number, cap: number, places: number, needs = "This tame needs"): string {

@@ -168,6 +168,33 @@ export class Replication {
     this.aroundAt = new Uint16Array(chunkCount(world.dims));
     this.entityOffsets = nearestFirst(this.opts.entityRadius);
     this.structOffsets = nearestFirst(this.opts.structRadius);
+    world.structs.onFrameMoved.on((_gid, rows) => this.movedBase(rows));
+  }
+
+  /** Clients read keyed rows against the frame already in their store until its last row leaves. */
+  private movedBase(rows: ReadonlyMap<number, number>): void {
+    if (rows.size === 0) return;
+    const from = new Set<number>();
+    for (const ref of rows.keys()) from.add(Math.floor(ref / 65536));
+    for (const c of this.clients) {
+      if (!c?.active || c.closed) continue;
+      for (const [chunk, version] of c.parked) {
+        if (from.has(chunk) || this.world.structs.chunks[chunk]?.version !== version) c.parked.delete(chunk);
+      }
+      const held = new Set(c.subscribed);
+      if (c.syncChunk >= 0) held.add(c.syncChunk);
+      for (const chunk of held) {
+        // A chunk still catching up can have old rows the server has already removed.
+        if (!from.has(chunk) && c.syncChunk !== chunk && c.known[chunk] === this.world.structs.chunks[chunk]?.version) continue;
+        c.known[chunk] = 0;
+        if (c.syncChunk === chunk) c.syncChunk = -1;
+        this.sight?.dropped(c, chunk);
+        this.w.reset();
+        this.w.u8(S_CHUNK_DROP);
+        this.w.u16(chunk);
+        c.conn.send(CH_RELIABLE, this.w.bytes());
+      }
+    }
   }
 
   /** Sends entity `e` this tick to every view centred within `reach` metres of it: a craft fast enough to cross a ring between two snapshots. */

@@ -22,6 +22,17 @@ export class Fixtures {
     this.world = world;
     this.records = records;
     this.items = items;
+    world.structs.onFrameMoved.on((_gid, refs) => {
+      const held = new Map<EntityRecord, number>();
+      for (const [from, to] of refs) {
+        const rec = this.find(from);
+        if (rec) {
+          this.byRef.delete(from);
+          held.set(rec, to);
+        }
+      }
+      for (const [rec, ref] of held) this.bind(rec, ref);
+    });
   }
 
   each(visit: (ref: number, rec: EntityRecord) => void): void {

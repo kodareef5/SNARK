@@ -183,6 +183,24 @@ test("what stood on a piece that is taken back or taken down comes back the same
   expect(ada.stats.undecodable + bob.stats.undecodable).toBe(0);
 });
 
+test("pickup and repair use the piece's own timer after it crosses a chunk border", () => {
+  const made = builder(), { h, sessions: [ada], structs, act } = made;
+  const floor = found(made, ada!, 0, 5), wall = made.join(ada!, "wall", floor, SOUTH).ref;
+  const f = structs.frames.get(structs.frameAt(floor))!;
+  const wallKey = { fr: 0, k0: 0, k1: 0 }, floorKey = { ...wallKey };
+  structs.keyAt(wall, wallKey);
+  structs.keyAt(floor, floorKey);
+  f.carrier = h.client(ada!)!.pid;
+  structs.damage(wall, 2500);
+  h.host.build.hurt(wall, h.world.tick - REPAIR_WAIT);
+  expect(structs.moveFrame(f.gid, f.ox - U, f.oy, f.oz, f.yaw)).toBe(true);
+  const movedWall = structs.refAt(f.gid, wallKey.k0, wallKey.k1), movedFloor = structs.refAt(f.gid, floorKey.k0, floorKey.k1);
+  expect(movedWall).not.toBe(wall);
+  expect(movedFloor).not.toBe(floor);
+  expect(act(ada!, movedWall, STRUCT_REPAIR)).toBe(RESULT_SHORT);
+  expect(act(ada!, movedFloor, STRUCT_PICKUP)).toBe(RESULT_OK);
+});
+
 test("what its tribe has not come near decays: anyone may take it down then, a piece by itself soonest; coming near winds the clock; and the clocks are kept with the world", () => {
   const dir = mkdtempSync(joinPath(tmpdir(), "snark-decay-"));
   const dbPath = joinPath(dir, "world.db");

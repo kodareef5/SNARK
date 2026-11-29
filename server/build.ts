@@ -20,7 +20,7 @@ import { PLAN_FILL_REACH } from "../shared/world/plan.ts";
 import type { Plans } from "./plans.ts";
 import { ROLE_FOUNDATION, ROLE_PILLAR, enemyGap, enemyGapFound, floorTop, freePose, restPose, units, type Pose } from "../shared/world/snap.ts";
 import { Collapse } from "../shared/world/collapse.ts";
-import { Found, GONE_FELL, GONE_TAKEN, toldHealth, type PartTable } from "../shared/world/structures.ts";
+import { Found, GONE_FELL, GONE_TAKEN, moveRowTimers, toldHealth, type PartTable } from "../shared/world/structures.ts";
 import { Support } from "../shared/world/support.ts";
 import { ACT_REACH, DEVICE_TEXT_BYTES, NO_PIN, PIN_TRIES, PIN_WAIT_TICKS, STRUCT_DEMOLISH, STRUCT_DEVICE, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_TRAVEL, STRUCT_TEK_DOOR, STRUCT_SEARCH, STRUCT_TEK_SOLID, STRUCT_UNLOCK, STRUCT_USE, cost, refundOf, repairCostOf } from "../shared/world/upkeep.ts";
 import { TekPhaseWalls } from "./tek-phase-walls.ts";
@@ -185,7 +185,7 @@ export class Build {
     this.ctx = ctx;
     const world = ctx.world;
     this.bootAt = world.tick;
-    this.limits = new BuildLimits(world, ctx.rules);
+    this.limits = new BuildLimits(world, ctx.rules, ctx.records);
     const structs = world.structs;
     const heightAt = (x: number, z: number): number => world.hf.heightAt(x, z);
     this.support = new Support(structs, world.reg, heightAt);
@@ -229,6 +229,13 @@ export class Build {
       },
     };
     registerBuildPreview(ctx, this.limits);
+    structs.onFrameMoved.on((_gid, refs) => {
+      moveRowTimers(this.hurtAt, refs);
+      moveRowTimers(this.placedAt, refs);
+      this.last = refs.get(this.last) ?? this.last;
+      this.support.forget();
+      for (const ref of refs.keys()) this.phaseWalls.removed(ref);
+    });
     this.decay.lone = (ref) => {
       this.support.forget();
       const node = this.support.node(ref);
@@ -1071,7 +1078,7 @@ export class Build {
       return RESULT_DENIED;
     }
     const def = reg.defs[kind] as StructureDef;
-    // A piece of a base goes down by its key; a base's first makes its frame; a thing has only its pose.
+    // Furniture keeps its place on the floor without taking a lattice slot.
     const ref = planned ? this.plans!.setDown(planned, def.hp)
       : req.mode === PLACE_JOIN ? structs.place(kind, req.fr, k0, k1, rec.team, def.hp)
       : reg.forms.cls[kind]! >= 0 ? startBase(structs, kind, at, rec.team, def.hp)
@@ -1080,6 +1087,7 @@ export class Build {
       // A build hook may have filled the last slot since the site was checked.
       return this.limits.full(kind, px, py, pz, frame, rec.team, answer) ? RESULT_LIMIT : RESULT_NO_SNAP;
     }
+    if (req.mode === PLACE_REST && frame) structs.putOnDeck(ref, frame);
     if (planned) items.burnItem(rec, reg.pieceItem[kind]!, 1);
     else items.burn(rec, slot, 1);
     this.last = ref;

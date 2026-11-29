@@ -12,6 +12,7 @@ import { tableKey } from "../../shared/supply/book.ts";
 import { STRUCT_DEMOLISH, STRUCT_LIGHT } from "../../shared/world/upkeep.ts";
 import { takeInHand } from "../fixtures/gather.ts";
 import type { Harness } from "../fixtures/net.ts";
+import { start } from "../fixtures/slots.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 import { camp, id, restart, send, survivor, type CampOptions } from "../kit/kit.ts";
 
@@ -96,6 +97,21 @@ test("another tribe's device beside a lit generator is not powered", () => {
   h.host.tekPower.watch(1, his.team, gx + 2, gz);
   expect([his.team !== me.team, h.host.tekPower.poweredAt(his.team, gx + 2, gz), h.host.tekPower.powered(1), h.host.tekPower.poweredAt(me.team, gx + 2, gz)]).toEqual([true, false, false, true]);
   expect(h.host.tekPower.poweredAt(0, gx, gz)).toBe(false);
+});
+
+test("a lit generator powers devices at its new place when its platform moves", () => {
+  const { h, ada, me, rec, ref, gx, gz } = generator();
+  expect(light(h, ada, ref)).toBe(RESULT_OK);
+  const structs = h.world.structs;
+  const floor = start(h.world, id("foundation_wood"), gx, rec.y - 1, gz, 0, me.team);
+  const f = structs.frames.get(structs.frameAt(floor))!;
+  f.carrier = me.pid;
+  structs.putOnDeck(ref, f);
+  h.host.tekPower.watch(1, me.team, gx, gz);
+  h.host.tekPower.watch(2, me.team, gx + 64, gz);
+  expect(structs.moveFrame(f.gid, f.ox + 64 * U, f.oy, f.oz, f.yaw)).toBe(true);
+  expect(rec.at).not.toBe(ref);
+  expect([h.host.tekPower.count, h.host.tekPower.powered(1), h.host.tekPower.powered(2)]).toEqual([1, false, true]);
 });
 
 test("a generator demolished while lit stops powering, and its device is told", () => {

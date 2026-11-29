@@ -378,9 +378,9 @@ test("a save of another schema is refused, and a damaged one names the backup to
   h.host.exec("backup");
   h.host.shutdown();
   const raw = new Database(db);
-  raw.exec(`UPDATE meta SET value = ${SCHEMA_VERSION - 1} WHERE key = 'schema_version'`);
+  raw.exec(`UPDATE meta SET value = ${SCHEMA_VERSION + 1} WHERE key = 'schema_version'`);
   raw.close();
-  expect(() => new WorldStore(db, h.reg)).toThrow(`save has schema ${SCHEMA_VERSION - 1}, and this build reads ${SCHEMA_VERSION}`);
+  expect(() => new WorldStore(db, h.reg)).toThrow(`save has schema ${SCHEMA_VERSION + 1}, and this build reads ${SCHEMA_VERSION}: a newer build wrote it`);
   const fixed = new Database(db);
   fixed.exec(`UPDATE meta SET value = ${SCHEMA_VERSION} WHERE key = 'schema_version'`);
   fixed.close();

@@ -10,6 +10,7 @@ import { writeNew } from "../../shared/net/place.ts";
 import { STRUCT_UNITS } from "../../shared/coords.ts";
 import { plant, turretCamp } from "../fixtures/turrets.ts";
 import { setDown } from "../fixtures/device-kinds.ts";
+import { start } from "../fixtures/slots.ts";
 
 test("a turret past the limit within its range is refused, and one farther off is not", () => {
   const { h, ada } = turretCamp({ tribe: "Reds", rules: { LimitTurretsNum: 2, LimitTurretsRange: 2000 } });
@@ -29,6 +30,27 @@ test("a turret is refused near another tribe's foundation", () => {
   setDown(h, bob, "core:piece_foundation_wood", 0, 3);
   expect(() => setDown(h, ada, "core:piece_turret_auto", 0, 3)).toThrow(/not set down/);
   expect(h.host.mounts.count).toBe(0);
+});
+
+test("a moved platform turret counts at its new place and keeps its settings", () => {
+  const { h, me, at } = turretCamp({ tribe: "Reds" });
+  const { structs } = h.world;
+  const floor = start(h.world, id("foundation_wood"), at.x, at.y, at.z, 0, me.team);
+  const frame = structs.frames.get(structs.frameAt(floor))!;
+  frame.carrier = me.pid;
+  const turret = plant(h, "core:turret_auto", at.x, at.z, me.team);
+  structs.putOnDeck(turret.ref, frame);
+  h.run(100);
+  const mounts = h.host.mounts;
+  const before = mounts.view(turret.id)!;
+  expect(structs.moveFrame(frame.gid, frame.ox + 64 * STRUCT_UNITS, frame.oy + STRUCT_UNITS, frame.oz, frame.yaw)).toBe(true);
+  const after = mounts.view(turret.id)!;
+  expect([after.x, after.z]).toEqual([before.x + 64, before.z]);
+  expect(after.y).toBeCloseTo(before.y + 1, 5);
+  expect(after.settings).toEqual(before.settings);
+  expect([mounts.countNear(before.x, before.z, 1), mounts.countNear(after.x, after.z, 1)]).toEqual([0, 1]);
+  expect(mounts.bySlot.has(turret.ref)).toBe(false);
+  expect(mounts.bySlot.get(turret.rec.at)).toBe(mounts.byId.get(turret.id));
 });
 
 test("a turret walled in on every side has no field of fire and is refused", () => {

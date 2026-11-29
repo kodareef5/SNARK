@@ -1,6 +1,6 @@
 // The bases of a world. A frame is one base: where its lattice's origin is, on the 1/512 m lattice, and how it is turned.
 // A piece's key says where it is in its frame and holds nothing of the world, so poseOf is the one place a pose is made
-// from one: a frame that moves later changes its own four numbers and no row.
+// from one. StructureStore.moveFrame moves the rows to the places their keys give them.
 //
 // What a key's turn and flip mean, here and in blueprint.ts. A piece's own +X is direction dir − rot·(12 / turns), turns
 // being its form's: as formPose adds a turn to yaw. A square, an edge and a vertex turn where they stand. A triangle's
@@ -40,6 +40,10 @@ export interface FrameDef {
   team: number;
 }
 
+export interface SavedFrame extends FrameDef {
+  carrier: number;
+}
+
 export class Frame {
   /** Never 0 and never given to another frame. */
   readonly gid: number;
@@ -50,6 +54,17 @@ export class Frame {
   yaw: number;
   /** The owner of its rows. */
   team: number;
+  private carrierPid = 0;
+  private readonly carrierChanged: ((frame: Frame) => void) | undefined;
+  /** The persistent id of the entity carrying this frame, or zero on the ground. */
+  get carrier(): number { return this.carrierPid; }
+  set carrier(pid: number) {
+    if (pid === this.carrierPid) return;
+    this.carrierPid = pid;
+    this.carrierChanged?.(this);
+  }
+  /** Changes whenever the frame moves, so its world positions can be found again. */
+  poseVersion = 0;
   /** Rows it has, and how many of them have a form that may hold a base up (`root`), grounded or not. */
   live = 0;
   roots = 0;
@@ -65,13 +80,19 @@ export class Frame {
   /** Its four vectors, as basisOf writes them. */
   readonly basis = new Int32Array(8);
 
-  constructor(gid: number, ox: number, oy: number, oz: number, yaw: number, team: number) {
+  saved(): SavedFrame {
+    const { gid, ox, oy, oz, yaw, team, carrier } = this;
+    return { gid, ox, oy, oz, yaw, team, carrier };
+  }
+
+  constructor(gid: number, ox: number, oy: number, oz: number, yaw: number, team: number, carrierChanged?: (frame: Frame) => void) {
     this.gid = gid;
     this.ox = ox;
     this.oy = oy;
     this.oz = oz;
     this.yaw = yaw;
     this.team = team;
+    this.carrierChanged = carrierChanged;
     basisOf(yaw, this.basis);
   }
 }
@@ -80,6 +101,16 @@ const NO_FRAMES: readonly Frame[] = [];
 
 export class Frames {
   private readonly byGid = new Map<number, Frame>();
+  private readonly byCarrier = new Set<Frame>();
+  private readonly changed: ((frame: Frame) => void) | undefined;
+  private readonly forgotten: ((gid: number) => void) | undefined;
+  get carried(): ReadonlySet<Frame> { return this.byCarrier; }
+  private readonly carrierChanged = (frame: Frame): void => {
+    if (this.get(frame.gid) !== frame) return;
+    if (frame.carrier === 0) this.byCarrier.delete(frame);
+    else this.byCarrier.add(frame);
+    this.changed?.(frame);
+  };
   /** Per chunk, the frames with rows in it, in the order they came. */
   private readonly dir: (Frame[] | null)[];
   /** The gid the next frame made here takes. */
@@ -87,8 +118,10 @@ export class Frames {
   /** Bumped each time a frame comes to a chunk it had no row in. */
   listings = 0;
 
-  constructor(chunks: number) {
+  constructor(chunks: number, changed?: (frame: Frame) => void, forgotten?: (gid: number) => void) {
     this.dir = new Array<Frame[] | null>(chunks).fill(null);
+    this.changed = changed;
+    this.forgotten = forgotten;
   }
 
   get count(): number {
@@ -100,7 +133,7 @@ export class Frames {
     if (gid === 0) gid = this.next;
     else if (this.byGid.has(gid)) throw new Error(`frame ${gid} is already made`);
     if (gid >= this.next) this.next = gid + 1;
-    const f = new Frame(gid, ox, oy, oz, yaw & (YAW_UNITS - 1), team);
+    const f = new Frame(gid, ox, oy, oz, yaw & (YAW_UNITS - 1), team, this.carrierChanged);
     this.byGid.set(gid, f);
     return f;
   }
@@ -122,7 +155,11 @@ export class Frames {
   /** Forgets a frame that has no rows. False if it has some, or is not made. */
   drop(gid: number): boolean {
     const f = this.byGid.get(gid);
-    return f !== undefined && f.live === 0 && this.byGid.delete(gid);
+    if (!f || f.live !== 0) return false;
+    this.byGid.delete(gid);
+    this.byCarrier.delete(f);
+    this.forgotten?.(gid);
+    return true;
   }
 
   /** Counts a row at (x, z) lattice units in `chunk` into `f`. */
@@ -149,7 +186,7 @@ export class Frames {
   }
 
   /** Counts that row out again. The frame is forgotten with its last row. */
-  leave(f: Frame, chunk: number, x: number, z: number, root: boolean): void {
+  leave(f: Frame, chunk: number, x: number, z: number, root: boolean, moving = false): void {
     const i = f.chunks.indexOf(chunk);
     if (--f.rows[i]! === 0) {
       f.chunks.splice(i, 1);
@@ -159,7 +196,7 @@ export class Frames {
     }
     if (root) f.roots--;
     if (x === f.minX || x === f.maxX || z === f.minZ || z === f.maxZ) f.loose = true;
-    if (--f.live === 0) this.byGid.delete(f.gid);
+    if (--f.live === 0 && !moving) this.drop(f.gid);
   }
 }
 

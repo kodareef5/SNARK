@@ -274,8 +274,8 @@ export const S_GONE = serverKind();
  * The answer to a CMD_PLACE that was judged, sent just before its S_RESULT (shared/net/placed.ts). Reliable. The command's
  * sequence u16; pieces placed, 6 bits, then per piece 1 bit for "the chunk of the piece before" or else its chunk u16, and its
  * slot u16; then 1 bit for "stopped", and if so the RESULT_ code u8 and a detail u8 (PLACED_): nothing, the structure in
- * the way (ref u32), the body in the way (entity index varint), a count and its cap (two varints), or metres to another
- * tribe's piece and the metres it needs (two varints). The small count adds its radius in centimetres (varint). Last, 1 bit for a plan's fill, and if set the place in the plan's
+ * the way (ref u32), the body in the way (entity index varint), or two varints for a count and cap or a distance and bound.
+ * Distances are metres to another tribe and millimetres from a platform. The small count adds its radius in centimetres (varint). Last, 1 bit for a plan's fill, and if set the place in the plan's
  * order to go on from and the pieces passed over as blocked, two varints.
  */
 export const S_PLACED = serverKind();
@@ -288,6 +288,12 @@ export const PLACED_METRES = placedDetail();
 export const PLACED_SMALL = placedDetail();
 export const PLACED_CHUNK = placedDetail();
 export const PLACED_SLOTS = placedDetail();
+export const PLACED_PLATFORMS = placedDetail();
+export const PLACED_PLATFORM_PIECES = placedDetail();
+export const PLACED_PLATFORM_REACH = placedDetail();
+export const PLACED_PLATFORM_DEFENCE = placedDetail();
+export const PLACED_PLATFORM_GATES = placedDetail();
+export const PLACED_PLATFORM_STOREY = placedDetail();
 /**
  * A plan, to a member of the tribe it belongs to who is near it (shared/net/plan.ts, server/plans.ts). Reliable, and
  * counted in the chunk window. The plan's id varint, then 1 bit: set for the whole record (shared/world/plan.ts

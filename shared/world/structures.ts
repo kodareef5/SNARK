@@ -1,4 +1,4 @@
-// A structure is a row in its chunk's table, not an entity, with no per-tick cost. ref = chunk * 65536 + slot, stable until removed.
+// A structure's ref is its chunk * 65536 + slot. Its lattice key stays with it across chunk borders.
 // A slot the map set a piece down in stays that piece's when it is emptied, so its ref means that piece for good.
 // Each slot records the table version that last changed it, so a client is brought up to date by a scan, without an op log.
 
@@ -8,7 +8,8 @@ import { sameTribe } from "../tribe.ts";
 import { hullPoint, type HullTable } from "./convex.ts";
 import { CLASS_STRETCH_MOST, HALF_SIDE, STRETCH_MOST, frame, frameOf } from "./frame.ts";
 import type { FormTable } from "./lattice/forms.ts";
-import { Frames, keyFits, poseOf, twOfKey, type Frame, type FrameDef, type LatticeKey, type LatticePose } from "./lattice/frames.ts";
+import { DeckPieces, deckLocal, deckWorld, type DeckPose } from "./lattice/deck.ts";
+import { Frame, Frames, keyFits, poseOf, twOfKey, type SavedFrame, type LatticeKey, type LatticePose } from "./lattice/frames.ts";
 import { Cells, Occupancy, formCells } from "./lattice/occupancy.ts";
 import { Signal } from "../signal.ts";
 
@@ -211,7 +212,7 @@ export class ChunkTable {
   k1: Uint32Array | null = null;
   tw: Uint8Array | null = null;
   /** For a table `detach` gave: the frames its rows were in, to make again those that have gone when it is attached. */
-  away: FrameDef[] | null = null;
+  away: SavedFrame[] | null = null;
   free: number[] = [];
   constructor(cap = 16, lent: Pick<PlacedRows, "x" | "y" | "z" | "yaw"> | null = null) {
     this.cap = cap;
@@ -293,6 +294,37 @@ function cellsOf(forms: FormTable, kind: number, k0: number, k1: number): boolea
   return l.ok;
 }
 const pose: LatticePose = { x: 0, y: 0, z: 0, yaw: 0, tw: 0 };
+
+interface MovingRow {
+  ref: number;
+  chunk: number;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  kind: number;
+  owner: number;
+  hp: number;
+  k0: number;
+  k1: number;
+  deck: DeckPose | undefined;
+  phase: number | undefined;
+  online: boolean;
+}
+
+/** Moves timers with their pieces, including two pieces that trade slots. */
+export function moveRowTimers(timers: Map<number, number>, refs: ReadonlyMap<number, number>): void {
+  if (!timers.size) return;
+  const moved = new Map<number, number>();
+  for (const [from, to] of refs) {
+    if (from === to) continue;
+    const at = timers.get(from);
+    if (at === undefined) continue;
+    timers.delete(from);
+    moved.set(to, at);
+  }
+  for (const [ref, at] of moved) timers.set(ref, at);
+}
 
 /** A query's results. `refs` is replaced when it grows, so read it after the query returns. */
 export class Found {
@@ -382,6 +414,9 @@ export class StructureStore {
   private readonly rooted: Uint8Array;
   /** The bases: each lattice row is in one, by the gid in its `fr`. */
   readonly frames: Frames;
+  /** A move gives each piece its old and new ref, including those that kept their slot. */
+  readonly onFrameMoved = new Signal<[gid: number, refs: ReadonlyMap<number, number>]>();
+  readonly deck = new DeckPieces((chunk) => this.onChunkChanged?.(chunk, false));
   /** Which lattice row fills each cell of each frame. */
   readonly occupied = new Occupancy();
   /** The frame and key `place` is setting a row down by, while `add` writes it. */
@@ -396,7 +431,9 @@ export class StructureStore {
     this.forms = parts?.forms ?? null;
     this.rooted = new Uint8Array(halfX.length);
     for (let k = 0; this.forms !== null && k < this.rooted.length && k < this.forms.def.length; k++) this.rooted[k] = this.forms.def[k]?.root !== undefined ? 1 : 0;
-    this.frames = new Frames(chunkCount(dims));
+    this.frames = new Frames(chunkCount(dims), (f) => {
+      if (f.chunks.length) this.onChunkChanged?.(f.chunks[0]!, false);
+    }, (gid) => this.deck.clear(gid));
     this.halfX = halfX;
     this.halfY = halfY;
     this.halfZ = halfZ;
@@ -458,24 +495,24 @@ export class StructureStore {
     z = Math.round(z * STRUCT_UNITS) / STRUCT_UNITS;
     const chunk = chunkAt(this.dims, x, z);
     const t = this.tableOf(chunk);
-    let slot: number;
-    if (t.freeStale) {
-      // Rows were loaded or applied since the list was kept. A client applies rows every tick and never adds, so it never pays for this.
-      t.free.length = 0;
-      for (let s = t.high - 1; s >= t.mapped; s--) if (t.kind[s] === 0) t.free.push(s);
-      t.freeStale = false;
-    }
-    if (t.free.length > 0) slot = t.free.pop()!;
-    else {
-      if (t.high >= MAX_SLOTS_PER_CHUNK) return -1;
-      slot = t.high;
-    }
+    const slot = this.nextSlot(t);
+    if (slot < 0) return -1;
     t.version++;
     this.write(chunk, t, slot, kind, x, y, z, yaw & 0xffff, owner, hp, t.version);
     if (this.placing) this.key(chunk, t, slot, this.placing, this.placingK0, this.placingK1);
     t.touch(slot, TOUCH_MOVED);
     this.onChunkChanged?.(chunk, false);
     return chunk * 65536 + slot;
+  }
+
+  private nextSlot(t: ChunkTable): number {
+    if (t.freeStale) {
+      // Rows were loaded or applied since the list was kept. A client applies rows every tick and never adds, so it never pays for this.
+      t.free.length = 0;
+      for (let s = t.high - 1; s >= t.mapped; s--) if (t.kind[s] === 0) t.free.push(s);
+      t.freeStale = false;
+    }
+    return t.free.pop() ?? (t.high < MAX_SLOTS_PER_CHUNK ? t.high : -1);
   }
 
   /**
@@ -513,7 +550,16 @@ export class StructureStore {
     return ref;
   }
 
-  /** The gid of the frame the piece `ref` is in, or 0 for a row with a free pose, or for none. */
+  /** Keep a loose piece where it was set on a floor, even if the frame moves later. */
+  putOnDeck(ref: number, f: Frame): void {
+    const chunk = Math.floor(ref / 65536), slot = ref & 65535, t = this.chunks[chunk];
+    if (!t || slot < t.mapped || !t.kind[slot] || t.fr?.[slot] || this.frames.get(f.gid) !== f) return;
+    const u = STRUCT_UNITS;
+    this.deck.bind(ref, deckLocal(f, t.x[slot]! * u, t.y[slot]! * u, t.z[slot]! * u, t.yaw[slot]!));
+    this.onChunkChanged?.(chunk, false);
+  }
+
+  /** The gid of the frame the piece is keyed to, or 0 for a free slot or a missing row. */
   frameAt(ref: number): number {
     const t = this.chunks[Math.floor(ref / 65536)];
     return t && t.fr ? t.fr[ref & 0xffff]! : 0;
@@ -552,6 +598,81 @@ export class StructureStore {
       for (let slot = t.mapped; slot < t.high; slot++) if (of[slot] === fr) out.refs[n++] = chunk * 65536 + slot;
     }
     return n;
+  }
+
+  /** Moves a frame if all its pieces fit on the map and in their chunks. The origin is in lattice units. */
+  moveFrame(gid: number, ox: number, oy: number, oz: number, yaw: number): boolean {
+    const f = this.frames.get(gid);
+    if (!f || (ox | 0) !== ox || (oy | 0) !== oy || (oz | 0) !== oz || !Number.isInteger(yaw)) return false;
+    yaw &= 0xffff;
+    if (f.ox === ox && f.oy === oy && f.oz === oz && f.yaw === yaw) return true;
+    const to = new Frame(gid, ox, oy, oz, yaw, f.team);
+    const found = new Found(f.live);
+    const n = this.rowsOf(gid, found);
+    const refs = Array.from(found.refs.subarray(0, n));
+    for (const ref of this.deck.of(gid).keys()) refs.push(ref);
+    const rows: MovingRow[] = [];
+    const growth = new Map<number, number>();
+    for (const ref of refs) {
+      const chunk = Math.floor(ref / 65536), s = ref & 0xffff, t = this.chunks[chunk]!;
+      const kind = t.kind[s]!, k0 = t.k0?.[s] ?? 0, k1 = t.k1?.[s] ?? 0, deck = this.deck.at(ref);
+      if (deck) deckWorld(to, deck, pose);
+      else poseOf(to, k0, k1, this.forms!, kind, pose);
+      const x = pose.x / STRUCT_UNITS, y = pose.y / STRUCT_UNITS, z = pose.z / STRUCT_UNITS;
+      if (x < 0 || z < 0 || x >= this.dims.chunksX * CHUNK_SIZE || z >= this.dims.chunksZ * CHUNK_SIZE) return false;
+      const dest = chunkAt(this.dims, x, z);
+      growth.set(chunk, (growth.get(chunk) ?? 0) - 1);
+      growth.set(dest, (growth.get(dest) ?? 0) + 1);
+      rows.push({ ref, chunk: dest, x, y, z, yaw: pose.yaw, kind, owner: t.owner[s]!, hp: t.hp[s]!, k0, k1, deck, phase: t.phaseTick?.get(s), online: t.mountOnline?.has(s) ?? false });
+    }
+    for (const [chunk, by] of growth) {
+      const t = this.chunks[chunk];
+      const slots = t ? t.mapped + t.differs - t.changed : 0;
+      if (slots + by > MAX_SLOTS_PER_CHUNK) return false;
+    }
+    this.hold();
+    try {
+      f.ox = ox;
+      f.oy = oy;
+      f.oz = oz;
+      f.yaw = yaw;
+      f.basis.set(to.basis);
+      f.poseVersion++;
+      // All departing slots are free before any arriving row needs one.
+      for (const row of rows) if (Math.floor(row.ref / 65536) !== row.chunk) this.liftRow(row, true);
+      const moved = new Map<number, number>();
+      for (const row of rows) {
+        const t = this.tableOf(row.chunk);
+        let slot = row.ref & 0xffff;
+        if (Math.floor(row.ref / 65536) === row.chunk) this.liftRow(row, false);
+        else slot = this.nextSlot(t);
+        const ref = row.chunk * 65536 + slot;
+        this.write(row.chunk, t, slot, row.kind, row.x, row.y, row.z, row.yaw, row.owner, row.hp, ++t.version);
+        if (row.deck) this.deck.bind(ref, row.deck);
+        else this.key(row.chunk, t, slot, f, row.k0, row.k1);
+        if (row.online) t.setMountOnline(slot, true);
+        if (row.phase !== undefined) t.setPhaseTick(slot, row.phase);
+        t.touch(slot, TOUCH_MOVED);
+        moved.set(row.ref, ref);
+      }
+      this.tighten(f);
+      this.onFrameMoved.emit(gid, moved);
+      for (const chunk of growth.keys()) this.onChunkChanged?.(chunk, false);
+    } finally {
+      this.release();
+    }
+    return true;
+  }
+
+  private liftRow(row: MovingRow, crossing: boolean): void {
+    const chunk = Math.floor(row.ref / 65536), slot = row.ref & 0xffff, t = this.chunks[chunk]!;
+    if (crossing) this.logRemoval(t, slot, GONE_TAKEN, 0);
+    if (!row.deck) this.unkey(chunk, t, slot, false, "frame");
+    this.erase(chunk, t, slot, t.version);
+    if (crossing) {
+      t.touch(slot, TOUCH_MOVED);
+      t.free.push(slot);
+    }
   }
 
   /** Sets the turn class of the row standing in `slot`, and lists it again in the grid cells its turned box covers. */
@@ -623,7 +744,7 @@ export class StructureStore {
    * and its count, for `rekey` once its new kind is written; any other leaves its frame, which goes with its last row, and
    * keeps its key columns only with `keep` (a table detached).
    */
-  private unkey(chunk: number, t: ChunkTable, slot: number, stays: boolean, keep = false): void {
+  private unkey(chunk: number, t: ChunkTable, slot: number, stays: boolean, keep?: "table" | "frame"): void {
     const f = this.frames.get(t.fr![slot]!)!;
     const kind = t.kind[slot]!;
     const root = this.rooted[kind] === 1;
@@ -633,8 +754,8 @@ export class StructureStore {
       if (root) f.roots--;
       return;
     }
-    this.frames.leave(f, chunk, Math.round(t.x[slot]! * STRUCT_UNITS), Math.round(t.z[slot]! * STRUCT_UNITS), root);
-    if (keep) return;
+    this.frames.leave(f, chunk, Math.round(t.x[slot]! * STRUCT_UNITS), Math.round(t.z[slot]! * STRUCT_UNITS), root, keep === "frame");
+    if (keep === "table") return;
     this.turn(chunk, t, slot, 0);
     t.fr![slot] = t.k0![slot] = t.k1![slot] = 0;
   }
@@ -662,9 +783,9 @@ export class StructureStore {
 
   /** Takes every row of a table out of its frame and its cells. The rows keep their keys, and `away` the frames they were in: `detach` does, for `attach`. */
   unkeyRows(chunk: number, t: ChunkTable): void {
-    t.away = this.frames.listed(chunk).map((f) => ({ gid: f.gid, ox: f.ox, oy: f.oy, oz: f.oz, yaw: f.yaw, team: f.team }));
+    t.away = this.frames.listed(chunk).map((f) => f.saved());
     if (!t.fr) return;
-    for (let slot = t.mapped; slot < t.high; slot++) if (t.fr[slot] !== 0) this.unkey(chunk, t, slot, false, true);
+    for (let slot = t.mapped; slot < t.high; slot++) if (t.fr[slot] !== 0) this.unkey(chunk, t, slot, false, "table");
   }
 
   /**
@@ -675,7 +796,7 @@ export class StructureStore {
     const away = t.away ?? [];
     t.away = null;
     if (!t.fr) return;
-    for (const d of away) if (!this.frames.get(d.gid)) this.frames.make(d.ox, d.oy, d.oz, d.yaw, d.team, d.gid);
+    for (const d of away) if (!this.frames.get(d.gid)) this.frames.make(d.ox, d.oy, d.oz, d.yaw, d.team, d.gid).carrier = d.carrier;
     for (let slot = t.mapped; slot < t.high; slot++) {
       const fr = t.fr[slot]!;
       if (fr === 0) continue;
@@ -866,6 +987,15 @@ export class StructureStore {
     const t = this.chunks[chunk];
     if (!t || slot >= t.high || t.kind[slot] === 0) return false;
     this.onRemove.emit(ref, cause);
+    this.logRemoval(t, slot, cause, stamp);
+    this.erase(chunk, t, slot, t.version);
+    t.touch(slot, TOUCH_MOVED);
+    if (slot >= t.mapped) t.free.push(slot);
+    this.onChunkChanged?.(chunk, false);
+    return true;
+  }
+
+  private logRemoval(t: ChunkTable, slot: number, cause: number, stamp: number): void {
     // Removals in a row with the same cause and stamp and no other change between (a blast through a wall)
     // join one batch, which began at the first.
     const last = t.gone[t.gone.length - 1];
@@ -878,11 +1008,6 @@ export class StructureStore {
       last.version = t.version;
       last.count++;
     } else t.log({ version: t.version, cause, x: t.x[slot]!, y: t.y[slot]!, z: t.z[slot]!, stamp, radius: 0, runs: [slot, 1], left: [], count: 1 });
-    this.erase(chunk, t, slot, t.version);
-    t.touch(slot, TOUCH_MOVED);
-    if (slot >= t.mapped) t.free.push(slot);
-    this.onChunkChanged?.(chunk, false);
-    return true;
   }
 
   /**
@@ -1446,6 +1571,7 @@ export class StructureStore {
 
   private erase(chunk: number, t: ChunkTable, slot: number, mod: number, stays = false): void {
     const kind = t.kind[slot]!;
+    if (!stays) this.deck.drop(chunk * 65536 + slot);
     t.phaseTick?.delete(slot);
     if (!stays) t.placed++;
     if (t.fr !== null && t.fr[slot] !== 0) this.unkey(chunk, t, slot, stays);

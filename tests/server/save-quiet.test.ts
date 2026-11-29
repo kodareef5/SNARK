@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { WorldStore } from "../../server/persist/store.ts";
 import { Harness } from "../fixtures/net.ts";
+import { start } from "../fixtures/slots.ts";
+import { flatWorld } from "../fixtures/world.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "snark-quiet-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -122,4 +124,70 @@ test("a world saved elsewhere holds every value in its new file, and only the cl
   h.run(61_000);
   expect(new Set(keys)).toEqual(new Set(["tick"]));
   h.host.shutdown();
+});
+
+function deckWrites(store: WorldStore) {
+  type Statement = { run: (...args: unknown[]) => unknown };
+  const statements = store as unknown as Record<"dropDeck" | "putDeck", Statement>;
+  const calls = { dropDeck: 0, putDeck: 0 };
+  for (const name of ["dropDeck", "putDeck"] as const) {
+    const statement = statements[name];
+    const run = statement.run.bind(statement);
+    statement.run = (...args) => {
+      calls[name]++;
+      return run(...args);
+    };
+  }
+  return calls;
+}
+
+test("a chunk clears saved deck pieces only when it has some on disk", () => {
+  const w = flatWorld();
+  const { structs, reg } = w;
+  const floor = start(w, w.kind("core:foundation_wood"), 20, 1, 20, 0, 7);
+  const frame = structs.frames.get(structs.frameAt(floor))!;
+  const crate = w.kind("core:storage_box");
+  const cargo = structs.add(crate, 20, 2, 20, 0, 7, 90);
+  const ground = structs.add(crate, 90, 1, 20, 0, 7, 90);
+  const chunk = cargo >>> 16;
+  const db = join(dir, "deck.db");
+  let store = new WorldStore(db, reg);
+  try {
+    const writes = deckWrites(store);
+    store.transaction(() => store.saveChunk(chunk, structs));
+    expect(writes).toEqual({ dropDeck: 0, putDeck: 0 });
+    frame.carrier = 8;
+    structs.putOnDeck(cargo, frame);
+    store.transaction(() => {
+      store.saveChunk(chunk, structs);
+      store.saveChunk(ground >>> 16, structs);
+      store.setMeta("tick", 1);
+    });
+    expect(writes).toEqual({ dropDeck: 0, putDeck: 1 });
+  } finally {
+    store.close();
+  }
+
+  store = new WorldStore(db, reg);
+  try {
+    const loaded = flatWorld().structs;
+    store.loadChunks(loaded);
+    expect(loaded.deck.at(cargo)?.fr).toBe(frame.gid);
+    const writes = deckWrites(store);
+    loaded.remove(cargo);
+    expect(() => store.transaction(() => {
+      store.saveChunk(chunk, loaded);
+      throw new Error("the disk is full");
+    })).toThrow("the disk is full");
+    const saved = () => store.db.query("SELECT ref FROM deck_pieces").all();
+    expect(saved()).toEqual([{ ref: cargo }]);
+    expect(writes.dropDeck).toBe(1);
+    store.transaction(() => store.saveChunk(chunk, loaded));
+    expect(saved()).toEqual([]);
+    expect(writes.dropDeck).toBe(2);
+    store.transaction(() => store.saveChunk(chunk, loaded));
+    expect(writes).toEqual({ dropDeck: 2, putDeck: 0 });
+  } finally {
+    store.close();
+  }
 });

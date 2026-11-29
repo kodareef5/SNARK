@@ -323,9 +323,10 @@ export class RowCoder {
       a = n = 0;
       this.frames.write(w, gid, 0);
       if (this.frames.whole) {
-        const f = this.told !== null && !this.told.has(gid) && !this.defined.includes(gid) ? frames.get(gid) : undefined;
-        w.bool(f !== undefined);
-        if (f) {
+        const f = this.told && !this.defined.includes(gid) ? frames.get(gid) : undefined;
+        const define = f !== undefined && (!this.told!.has(gid) || f.poseVersion !== 0);
+        w.bool(define);
+        if (define) {
           const x = f.ox - this.x0;
           const z = f.oz - this.z0;
           const here = x >= 0 && z >= 0 && x < CHUNK_UNITS && z < CHUNK_UNITS;

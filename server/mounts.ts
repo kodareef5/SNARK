@@ -308,6 +308,16 @@ export class Mounts {
     this.cellBits = new Uint16Array(cells * 4);
     this.standList = new Array<number[] | undefined>(cells);
     this.grow(64);
+    ctx.world.structs.onFrameMoved.on((_gid, refs) => {
+      const moved = new Map<number, number>();
+      for (const [from, to] of refs) {
+        const s = this.bySlot.get(from);
+        if (s === undefined) continue;
+        this.leaveSlot(s);
+        moved.set(s, to);
+      }
+      for (const [s, ref] of moved) this.takeSlot(s, ref);
+    });
     ctx.combat.onMountKill.on((killer, victim) => {
       const s = this.byId.get(killer.pid);
       if (s === undefined) return;
@@ -432,9 +442,7 @@ export class Mounts {
     const m = rec.own(MOUNT);
     if (how === "") {
       m.magazine = this.ammo[s]!;
-      this.limitLeft(s);
-      this.unfile(s);
-      this.unplace(s);
+      this.leaveSlot(s);
       this.idle(s);
       this.flags[s] = this.flags[s]! | F_AWAY;
       return;
@@ -452,11 +460,26 @@ export class Mounts {
     const s = this.byId.get(rec.pid);
     if (s === undefined || rec.at < 0) return;
     this.flags[s] = this.flags[s]! & ~F_AWAY;
-    this.stand(s, rec.at);
-    this.ctx.world.structs.setMountOnline(rec.at, this.online(s));
+    this.takeSlot(s, rec.at);
+  }
+
+  private takeSlot(s: number, ref: number): void {
+    if (this.ref[s] !== ref) {
+      this.row[s] = ++this.rowNumber;
+      this.touchOwn(s);
+    }
+    this.stand(s, ref);
+    this.ctx.world.structs.setMountOnline(ref, this.online(s));
     this.file(s);
     this.place(s);
     this.limitArrived(s);
+  }
+
+  private leaveSlot(s: number): void {
+    this.limitLeft(s);
+    this.unfile(s);
+    this.unplace(s);
+    if (this.bySlot.get(this.ref[s]!) === s) this.bySlot.delete(this.ref[s]!);
   }
 
   /** Everything of team `from` became `to`'s. */
@@ -1647,14 +1670,11 @@ export class Mounts {
 
   private drop(s: number): void {
     const rec = this.recs[s]!;
-    this.limitLeft(s);
+    this.leaveSlot(s);
     this.limitDirty.delete(s);
     this.limitSeeds.delete(s);
-    this.unfile(s);
-    this.unplace(s);
     this.idle(s);
     this.byId.delete(rec.pid);
-    if (this.bySlot.get(this.ref[s]!) === s) this.bySlot.delete(this.ref[s]!);
     if (this.inHot[s] === 1) {
       this.inHot[s] = 0;
       const at = this.hot.indexOf(s);

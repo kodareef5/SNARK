@@ -7,7 +7,9 @@ import { Database, type Statement } from "bun:sqlite";
 import type { Registry } from "../../shared/content/registry.ts";
 import { CHUNK_SIZE, STRUCT_UNITS, chunkCx, chunkCz } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
+import type { SavedFrame } from "../../shared/world/lattice/frames.ts";
 import { ROW_BITS_MOST, ROW_FREE, ROW_KEYED, RowCoder } from "../../shared/world/rows.ts";
+import type { DeckPose } from "../../shared/world/lattice/deck.ts";
 import { PUT_FREE, type StructureStore } from "../../shared/world/structures.ts";
 import type { EntityRecord } from "../records.ts";
 import { mkdirSync } from "node:fs";
@@ -17,7 +19,7 @@ import { listBackups } from "./backup.ts";
 import { refuseNetworkDisk } from "./disk.ts";
 import { holdSave, type SaveLock } from "./lock.ts";
 
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 /**
  * A chunk's structures as what differs from the map. Integers are little-endian, and a varint is 7 bits a byte, low first.
  *   format u8, the chunk's map slots u16
@@ -105,14 +107,17 @@ function rowsIn(data: Uint8Array): number {
   return r.overflow ? 0 : n;
 }
 
+const CREATE_DECK_PIECES = "CREATE TABLE deck_pieces (ref INTEGER PRIMARY KEY, fr INTEGER NOT NULL, x REAL NOT NULL, y INTEGER NOT NULL, z REAL NOT NULL, yaw INTEGER NOT NULL)";
+
 // chunk_blobs holds per-chunk state other than structures, keyed by tag. transfers holds what left this world for another
 // of its cluster, and what came (server/cluster/cluster.ts). frames holds each base some saved chunk has a row of: its
-// origin in lattice units, its turn and its team. plans holds each template set down and not yet built (server/plans.ts),
+// origin in lattice units, its turn, team and carrier. plans holds each template set down and not yet built (server/plans.ts),
 // with the chunk its anchor is in.
 const SCHEMA = `
   CREATE TABLE content_ids (idx INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE);
   CREATE TABLE chunk_structs (chunk INTEGER PRIMARY KEY, version INTEGER NOT NULL, data BLOB NOT NULL);
-  CREATE TABLE frames (gid INTEGER PRIMARY KEY, x INTEGER NOT NULL, y INTEGER NOT NULL, z INTEGER NOT NULL, yaw INTEGER NOT NULL, team INTEGER NOT NULL);
+  ${CREATE_DECK_PIECES};
+  CREATE TABLE frames (gid INTEGER PRIMARY KEY, x INTEGER NOT NULL, y INTEGER NOT NULL, z INTEGER NOT NULL, yaw INTEGER NOT NULL, team INTEGER NOT NULL, carrier INTEGER NOT NULL DEFAULT 0);
   CREATE TABLE entities (pid INTEGER PRIMARY KEY, kind INTEGER NOT NULL, x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL, yaw INTEGER NOT NULL, data BLOB NOT NULL);
   CREATE TABLE survivors (name TEXT PRIMARY KEY, pid INTEGER NOT NULL) WITHOUT ROWID;
   CREATE TABLE journal (seq INTEGER PRIMARY KEY, tick INTEGER NOT NULL, op INTEGER NOT NULL, data BLOB NOT NULL);
@@ -185,12 +190,15 @@ export class WorldStore {
   private readonly putMeta: Statement;
   private readonly putChunk: Statement;
   private readonly dropChunk: Statement;
+  private readonly putDeck: Statement;
+  private readonly dropDeck: Statement;
+  private readonly deckChunks = new Set<number>();
   private readonly putFrame: Statement;
   private readonly dropFrame: Statement;
-  /** The team of each frame the save has a row for, and the frames each saved chunk's rows name. */
-  private readonly framesSaved = new Map<number, number>();
+  /** The last definition written for each frame, and the frames each saved chunk's rows name. */
+  private readonly framesSaved = new Map<number, SavedFrame>();
   private readonly chunkFrames = new Map<number, number[]>();
-  /** What puts those two back as they were, should the transaction that changed them fail. */
+  /** A failed transaction also rolls back what the store remembers writing. */
   private readonly undo: (() => void)[] = [];
   /** Writes and reads a chunk's rows, made for the store whose chunks are first saved or loaded. */
   private rows: RowCoder | null = null;
@@ -258,19 +266,24 @@ export class WorldStore {
       const current = Number(this.meta("schema_version") ?? 0);
       // Every commit writes the tick. A file with tables and no tick is a first start that stopped before its first commit.
       this.fresh = this.meta("tick") === null;
-      // Kept from the first open, so a first start that stopped before its first commit is the same save the next time.
-      const named = this.meta("save_id");
-      this.saveId = typeof named === "string" && named !== "" ? named : [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
-      if (named !== this.saveId) db.query("INSERT OR REPLACE INTO meta (key, value) VALUES ('save_id', ?)").run(this.saveId);
       if (current === 0) {
         db.transaction(() => {
           db.exec(SCHEMA);
           db.query("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)").run(SCHEMA_VERSION);
         })();
+      } else if (current === 8) {
+        db.transaction(() => {
+          db.exec("ALTER TABLE frames ADD COLUMN carrier INTEGER NOT NULL DEFAULT 0");
+          db.exec(CREATE_DECK_PIECES);
+          db.exec("UPDATE meta SET value = 9 WHERE key = 'schema_version'");
+        }).immediate();
       } else if (current !== SCHEMA_VERSION) {
-        // Nothing older stays readable (planning/direction.md), so there is no step from one schema to the next.
         throw new Error(`save has schema ${current}, and this build reads ${SCHEMA_VERSION}: ${current < SCHEMA_VERSION ? "old saves are not read, so start a new save" : "a newer build wrote it"}`);
       }
+      // A first start that stops before committing keeps its save ID on the next open.
+      const named = this.meta("save_id");
+      this.saveId = typeof named === "string" && named !== "" ? named : [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      if (named !== this.saveId) db.query("INSERT OR REPLACE INTO meta (key, value) VALUES ('save_id', ?)").run(this.saveId);
 
       // Intern every content id this build knows, then map the save's indices to runtime ones.
       const saved = new Map<string, number>();
@@ -304,7 +317,10 @@ export class WorldStore {
       this.putMeta = db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)");
       this.putChunk = db.prepare("INSERT OR REPLACE INTO chunk_structs (chunk, version, data) VALUES (?, ?, ?)");
       this.dropChunk = db.prepare("DELETE FROM chunk_structs WHERE chunk = ?");
-      this.putFrame = db.prepare("INSERT OR REPLACE INTO frames (gid, x, y, z, yaw, team) VALUES (?, ?, ?, ?, ?, ?)");
+      this.putDeck = db.prepare("INSERT INTO deck_pieces (ref, fr, x, y, z, yaw) VALUES (?, ?, ?, ?, ?, ?)");
+      this.dropDeck = db.prepare("DELETE FROM deck_pieces WHERE ref BETWEEN ? AND ?");
+      for (const { chunk } of db.query("SELECT DISTINCT ref >> 16 AS chunk FROM deck_pieces").all() as { chunk: number }[]) this.deckChunks.add(chunk);
+      this.putFrame = db.prepare("INSERT OR REPLACE INTO frames (gid, x, y, z, yaw, team, carrier) VALUES (?, ?, ?, ?, ?, ?, ?)");
       this.dropFrame = db.prepare("DELETE FROM frames WHERE gid = ?");
       this.putEntity = db.prepare("INSERT OR REPLACE INTO entities (pid, kind, x, y, z, yaw, data) VALUES (?, ?, ?, ?, ?, ?, ?)");
       this.dropEntity = db.prepare("DELETE FROM entities WHERE pid = ?");
@@ -335,7 +351,7 @@ export class WorldStore {
       // A file that cannot be written is closed as it is.
     }
     // A statement left open keeps the connection, and its hold on the file, alive after close.
-    for (const s of [this.putMeta, this.putChunk, this.dropChunk, this.putFrame, this.dropFrame, this.putEntity, this.dropEntity, this.putJournal, this.putSurvivor, this.putTransfer]) s.finalize();
+    for (const s of [this.putMeta, this.putChunk, this.dropChunk, this.putDeck, this.dropDeck, this.putFrame, this.dropFrame, this.putEntity, this.dropEntity, this.putJournal, this.putSurvivor, this.putTransfer]) s.finalize();
     this.db.close();
     this.lock.release();
   }
@@ -350,7 +366,6 @@ export class WorldStore {
     try {
       this.db.transaction(write).immediate();
     } catch (err) {
-      // Nothing was written, so what was noted of frames is taken back.
       for (let i = this.undo.length - 1; i >= 0; i--) this.undo[i]!();
       throw err;
     } finally {
@@ -379,12 +394,15 @@ export class WorldStore {
   /**
    * Writes what differs from the map in `chunk`: its changed map slots, with neighbours that are the same told as one, and
    * its live slots past the map's as rows. A chunk that stands as placed has no row, so one that does again loses its row.
-   * A frame its rows name is written with it if the save has it not, or under another team, and a frame its rows named
+   * A frame its rows name is written with it if the frame is new or has changed, and a frame its rows named
    * before that has since gone is deleted.
    */
   saveChunk(chunk: number, structs: StructureStore): void {
     const t = structs.chunks[chunk];
     const named = this.chunkFrames.get(chunk);
+    const hadDeck = this.deckChunks.has(chunk);
+    let hasDeck = false;
+    if (hadDeck) this.dropDeck.run(chunk * 65536, chunk * 65536 + 65535);
     if (!t || t.differs === 0) this.dropChunk.run(chunk);
     else {
       const list = structs.changedSlots(chunk);
@@ -424,24 +442,39 @@ export class WorldStore {
       w.varint(built);
       const rows = this.coder(structs);
       rows.begin(chunkCx(structs.dims, chunk) * CHUNK_SIZE, chunkCz(structs.dims, chunk) * CHUNK_SIZE, t.mapped - 1);
-      for (let s = t.mapped; s < t.high; s++) if (t.kind[s] !== 0) rows.write(w, t, s, false, false, structs.frames);
+      for (let s = t.mapped; s < t.high; s++) {
+        if (!t.kind[s]) continue;
+        rows.write(w, t, s, false, false, structs.frames);
+        const ref = chunk * 65536 + s, deck = structs.deck.at(ref);
+        if (deck) {
+          this.putDeck.run(ref, deck.fr, deck.x, deck.y, deck.z, deck.yaw);
+          hasDeck = true;
+        }
+      }
       if (w.overflow) throw new Error(`chunk ${chunk}: its structures do not fit the room made for them`);
       this.putChunk.run(chunk, t.version, w.bytes());
+    }
+    if (hasDeck && !hadDeck) {
+      this.deckChunks.add(chunk);
+      this.undo.push(() => this.deckChunks.delete(chunk));
+    } else if (hadDeck && !hasDeck) {
+      this.deckChunks.delete(chunk);
+      this.undo.push(() => this.deckChunks.add(chunk));
     }
     const now = t && t.differs !== 0 ? structs.frames.listed(chunk) : [];
     for (const f of now) {
       const was = this.framesSaved.get(f.gid);
-      if (was === f.team) continue;
-      this.putFrame.run(f.gid, f.ox, f.oy, f.oz, f.yaw, f.team);
+      if (was && was.team === f.team && was.carrier === f.carrier && was.yaw === f.yaw && was.ox === f.ox && was.oy === f.oy && was.oz === f.oz) continue;
+      this.putFrame.run(f.gid, f.ox, f.oy, f.oz, f.yaw, f.team, f.carrier);
       this.undo.push(() => void (was === undefined ? this.framesSaved.delete(f.gid) : this.framesSaved.set(f.gid, was)));
-      this.framesSaved.set(f.gid, f.team);
+      this.framesSaved.set(f.gid, f.saved());
     }
     // A frame goes with its last row, and that row's chunk is saved after it.
     for (const gid of named ?? []) {
-      const team = this.framesSaved.get(gid);
-      if (team === undefined || structs.frames.get(gid)) continue;
+      const was = this.framesSaved.get(gid);
+      if (!was || structs.frames.get(gid)) continue;
       this.dropFrame.run(gid);
-      this.undo.push(() => void this.framesSaved.set(gid, team));
+      this.undo.push(() => void this.framesSaved.set(gid, was));
       this.framesSaved.delete(gid);
     }
     this.names(chunk, now.length > 0 ? now.map((f) => f.gid) : null);
@@ -455,9 +488,9 @@ export class WorldStore {
    */
   loadChunks(structs: StructureStore): number {
     // The frames first, under their own numbers, so that a base is one frame whatever order its rows come in.
-    for (const f of this.db.query("SELECT gid, x, y, z, yaw, team FROM frames").all() as { gid: number; x: number; y: number; z: number; yaw: number; team: number }[]) {
-      structs.frames.make(f.x, f.y, f.z, f.yaw, f.team, f.gid);
-      this.framesSaved.set(f.gid, f.team);
+    for (const f of this.db.query("SELECT gid, x AS ox, y AS oy, z AS oz, yaw, team, carrier FROM frames").all() as SavedFrame[]) {
+      structs.frames.make(f.ox, f.oy, f.oz, f.yaw, f.team, f.gid).carrier = f.carrier;
+      this.framesSaved.set(f.gid, f);
     }
     structs.frames.next = Math.max(structs.frames.next, Number(this.meta("frame_next") ?? 0));
     const rows = this.db.query("SELECT chunk, version, data FROM chunk_structs").all() as { chunk: number; version: number; data: Uint8Array }[];
@@ -506,6 +539,9 @@ export class WorldStore {
     }
     // A frame all of whose rows were left out stands in no chunk. The save lets go of it when its chunk is next written.
     for (const gid of this.framesSaved.keys()) structs.frames.drop(gid);
+    for (const { ref, ...pose } of this.db.query("SELECT ref, fr, x, y, z, yaw FROM deck_pieces").all() as (DeckPose & { ref: number })[]) {
+      if (structs.frames.get(pose.fr) && structs.chunks[Math.floor(ref / 65536)]?.kind[ref & 65535]) structs.deck.bind(ref, pose);
+    }
     return structs.count;
   }
 

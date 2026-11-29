@@ -40,6 +40,32 @@ export function parkAhead(host: Host, c: Client, kind: number, team: number): { 
 export function addAdminCommands(con: Console): void {
   const commands: ConsoleCommand[] = [
     {
+      name: "carry",
+      usage: "<frame> <entity | none>",
+      help: "Attach a base to an entity by its saved ID or live slot. Use none to detach it.",
+      admin: true,
+      run(ctx, args) {
+        if (!con.isAdmin(ctx)) return "denied: this needs an admin";
+        const gid = parseNumber(args[0]), id = parseNumber(args[1]);
+        if (args.length !== 2 || !Number.isSafeInteger(gid) || gid < 1 ||
+          (args[1] !== "none" && (!Number.isSafeInteger(id) || id < 0))) return "usage: carry <frame> <entity | none>";
+        const { world, records, build, taming } = ctx.host;
+        const frame = world.structs.frames.get(gid);
+        if (!frame || !frame.live) return `no built frame ${gid}`;
+        if (args[1] === "none") {
+          frame.carrier = 0;
+          return `frame ${gid} is detached`;
+        }
+        const pid = world.ents.flags[id] ? world.ents.pid[id] : undefined;
+        const carrier = records.byPid.get(id) ?? (pid ? records.byPid.get(pid) : undefined);
+        if (!carrier || carrier.at >= 0 || carrier.dead) return `no living entity ${id}`;
+        const why = build.limits.carry(frame) || taming.limits.carry(frame, carrier);
+        if (why) return why;
+        frame.carrier = carrier.pid;
+        return `entity ${carrier.pid} carries frame ${gid}`;
+      },
+    },
+    {
       name: "ghost",
       usage: "",
       help: "Fly through anything. Others still see you. walk ends it.",

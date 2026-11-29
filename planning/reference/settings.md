@@ -5,8 +5,8 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 793 of them: 445 take effect,
-158 wait for a feature that is not built yet, and 190 have no meaning in this
+is listed here, 793 of them: 451 take effect,
+152 wait for a feature that is not built yet, and 190 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
 
@@ -77,6 +77,11 @@ the admin's settings page may change a setting without a restart.
 | `MaxPlansPerChunk` | 8 | Plans that may stand in one 64 m square of the map, whoever set them down. *Ours.* | yes |
 | `PlanPasteCooldown` | 10 | Seconds a tribe waits between setting down two plans. *Ours.* | yes |
 | `PlanExpiryHours` | 24 | Hours a plan stands after the last piece of it was built. 0 is for good. *Ours. Real hours, while the server runs.* | yes |
+| `MaxPlatformSaddleStructureLimit` | 75 | Frames that carriers may hold on the whole map. Zero bars new platforms. | yes |
+| `PerPlatformMaxStructuresMultiplier` | 1 | How many pieces each carrier can hold, as a share of its usual count. A fraction of a piece rounds down. | yes |
+| `PlatformSaddleBuildAreaBoundsMultiplier` | 1 | How far a piece's middle may be from its carrier, as a share of its usual reach. | yes |
+| `OverrideStructurePlatformPrevention` | False | Turrets and spike walls may be built on platforms. | yes |
+| `MaxGateFrameOnSaddles` | 0 | Gateways one platform may carry. Zero bars gateways. | yes |
 | `MaxStructuresInSmallRadius` | 40 | By default you can build up to 40 pieces within 2.25 m of the new piece. It counts each built piece owned by your tribe or by nobody, even on the same base. RadiusStructuresInSmallRadius sets the distance. 0 turns this limit off. *Official servers use 40.* | yes |
 | `RadiusStructuresInSmallRadius` | 225 | The small-radius limit measures between the middles of pieces in any direction. It rounds to the nearest centimetre. The default of 225 cm gives 2.25 m. 0 turns this limit off. *Official servers use 225.* | yes |
 | `PvEAllowStructuresAtSupplyDrops` | False | On a PvE server, building within 30 m of a place the drop book lands drops at. | yes |
@@ -407,6 +412,7 @@ the admin's settings page may change a setting without a restart.
 | `LimitTurretsNum` | 100 | The most turrets within the distance below. | yes |
 | `LimitTurretsRange` | 10000 | That distance, in ARK's units: 100 is a metre. | yes |
 | `bHardLimitTurretsInRange` | False | The turret limit applies to those already built: the newest over it do not fire. | yes |
+| `bAllowPlatformSaddleMultiFloors` | False | A platform may hold more than one storey. | yes |
 | `bUseSingleplayerSettings` | False | ARK's single-player factors are put on top of what the files and the command line give: taming x2.5, hatching x9, growing up x35, the wait to mate x0.15, a tame's health per level x2.125 and its melee x2.3529; and what the dead leave lies six times as long. A value set afterwards, at the console or from the live file, is that value outright. | no |
 | `bShowCreativeMode` | True | The game's menu has a Creative entry: the admin's tools, the first a sundial that turns the time of day for everyone. One without the admin role is asked there for the admin password, as enablecheats asks it. *On unless set, where ARK's default is off: with CreativeForAll, also on unless set, every survivor has cheats from the start (D956). ARK's creative mode also makes crafting free and lifts the weight a survivor carries; neither is here yet. The tools are admin actions the server checks, so a session with the role but no menu entry may still use the console.* | yes; clients are told |
 
@@ -553,16 +559,10 @@ what is built next.
 | Setting | Default | What it does | Where |
 | --- | --- | --- | --- |
 | `IgnoreLimitMaxStructuresInRangeTypeFlag` | False | No separate limit on decorations. | GameUserSettings.ini |
-| `MaxPlatformSaddleStructureLimit` | 75 | Platform saddles and rafts on the whole map. | GameUserSettings.ini |
-| `PerPlatformMaxStructuresMultiplier` | 1 | Pieces one platform may carry. Higher is more. | GameUserSettings.ini |
-| `PlatformSaddleBuildAreaBoundsMultiplier` | 1 | How far from a platform pieces may be set. Higher is further. | GameUserSettings.ini |
-| `OverrideStructurePlatformPrevention` | False | Turrets and spikes may be built on platforms. | GameUserSettings.ini |
-| `MaxGateFrameOnSaddles` | 0 | Gateways one platform saddle may carry. | GameUserSettings.ini |
 | `AllowCaveBuildingPvE` | False | Building in caves in PvE. | GameUserSettings.ini |
 | `AllowCaveBuildingPvP` | True | Building in caves in PvP. | GameUserSettings.ini |
 | `EnableExtraStructurePreventionVolumes` | False | No building where resources are rich. | GameUserSettings.ini |
 | `PvPZoneStructureDamageMultiplier` | 6 | Damage things built take in caves. | Game.ini |
-| `bAllowPlatformSaddleMultiFloors` | False | Platforms, and where and how pieces may be set. | Game.ini |
 | `bUseTameLimitForStructuresOnly` | False | Platforms, and where and how pieces may be set. | Game.ini |
 | `bIgnoreStructuresPreventionVolumes` | False | Platforms, and where and how pieces may be set. | Game.ini |
 | `bDisableStructurePlacementCollision` | False | Platforms, and where and how pieces may be set. | Game.ini |

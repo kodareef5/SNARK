@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as pathJoin } from "node:path";
 import { RESULT_DENIED, RESULT_OBSTRUCTED, RESULT_OK, RESULT_PIN } from "../../shared/net/protocol.ts";
+import { CHUNK_SIZE, STRUCT_UNITS } from "../../shared/coords.ts";
 import { frame, frameOf } from "../../shared/world/frame.ts";
 import type { ModuleDef } from "../../server/api/module.ts";
 import { flatGround } from "../fixtures/arena.ts";
@@ -67,6 +68,25 @@ test("a solid wall prevents a nearby owner's sensor from opening the door", () =
   world.structs.remove(block);
   h.run(500);
   expect(leaf()).toBe("core:door_open_tek");
+  h.host.shutdown();
+});
+
+test("an open Tek door keeps its closing time across a chunk border", () => {
+  const { h, world, owner, stand, leaf, ref, kind } = scene();
+  const { structs } = world, fixture = h.host.fixtures.ensure(ref);
+  stand(owner, 0, -1.65);
+  h.run(400);
+  expect(leaf()).toBe("core:door_open_tek");
+  stand(owner, 0, -4);
+  h.run(1200);
+  const f = structs.frames.get(structs.frameAt(ref))!;
+  f.carrier = h.client(owner)!.pid;
+  expect(structs.moveFrame(f.gid, f.ox + CHUNK_SIZE * STRUCT_UNITS, f.oy, f.oz, f.yaw)).toBe(true);
+  expect(fixture.at).not.toBe(ref);
+  const door = () => structs.chunks[fixture.at >>> 16]!.kind[fixture.at & 65535];
+  expect(door()).toBe(kind("door_open_tek"));
+  h.run(1100);
+  expect(door()).toBe(kind("door_tek"));
   h.host.shutdown();
 });
 
