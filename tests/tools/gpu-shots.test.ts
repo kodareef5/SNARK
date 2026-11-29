@@ -7,10 +7,10 @@ function taken(source: string, view: string, col: string, skip = ""): Kept[] {
 }
 
 test("the sheet puts the plasma rifle first and shows a missing moment as not taken", () => {
-  const set = [...taken("turret_auto", "from 8 m to the side", "high 13:00"), ...taken("rifle", "first person", "high 13:00", "ground impact"), ...taken("rifle_plasma", "first person", "high 13:00")];
+  const set = [...taken("turret_auto", "from 10 m to the side", "high 13:00"), ...taken("rifle", "first person", "high 13:00", "ground impact"), ...taken("rifle_plasma", "first person", "high 13:00")];
   const html = sheet("before", set);
   const order = [...html.matchAll(/<section class="row[^"]*" id="([^"]+)"/g)].map((m) => m[1]);
-  expect(order).toEqual(["rifle_plasma-first_person", "rifle-first_person", "turret_auto-from_8_m_to_the_side"]);
+  expect(order).toEqual(["rifle_plasma-first_person", "rifle-first_person", "turret_auto-from_10_m_to_the_side"]);
   expect(html.match(/<td>/g)).toHaveLength(18);
   expect(html.match(/not taken/g)).toHaveLength(1);
   expect(html).not.toMatch(/src="http|href="http/);

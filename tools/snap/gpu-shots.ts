@@ -390,10 +390,16 @@ function zoomsOf(h: ScreenHarness, src: Source): number[] {
 
 // ---------------------------------------------------------------- turrets
 
-/** A turret at T, a raider of another tribe set before a stone wall or in the open, a watcher 8 m to the side. */
+/** A turret at T, a raider of another tribe set before a stone wall or in the open past the wall's end. */
 const T = { x: 128, z: 110 };
-const RAID_WALL = { x: T.x, z: T.z + 16 }, RAID_OPEN = { x: T.x + 22, z: T.z + 10 };
-const T_SIDE = { x: T.x - 8, z: T.z + 2 }, FAR = { x: T.x, z: T.z + 125 };
+const RAID_WALL = { x: T.x, z: T.z + 16 }, RAID_OPEN = { x: T.x - 16, z: T.z + 14 }, FAR = { x: T.x, z: T.z + 125 };
+const T_SIDE = { x: T.x - 9, z: T.z - 4 };
+
+/** Where the watcher stands for a turret firing on `raider`, 9 m to the side of the line of fire and 4 m back, and what it looks at. */
+function besideFire(raider: { x: number; z: number }): { at: { x: number; z: number }; look: { x: number; z: number } } {
+  const dx = raider.x - T.x, dz = raider.z - T.z, d = Math.hypot(dx, dz), ux = dx / d, uz = dz / d;
+  return { at: { x: T.x - 9 * uz - 4 * ux, z: T.z + 9 * ux - 4 * uz }, look: { x: T.x + 0.3 * dx, z: T.z + 0.3 * dz } };
+}
 
 export function turretShots(tier: string, at: number, sources: Source[]): Shot[] {
   const col = `${tier} ${at}:00`;
@@ -415,9 +421,10 @@ export function turretShots(tier: string, at: number, sources: Source[]): Shot[]
     const gun = (h.reg.defs[id(src.item)] as StructureDef).mount?.weapon;
     const ammo = gun ? ammoOf(h, gun) : undefined;
     for (const strip of STRIPS) {
-      const spot = strip === "wall" ? RAID_WALL : RAID_OPEN;
-      const steady = (): void => aimAt(h, kit, { x: (T.x + spot.x) / 2, z: (T.z + spot.z) / 2 }, 1.2);
+      const spot = strip === "wall" ? RAID_WALL : RAID_OPEN, side = besideFire(spot);
+      const steady = (): void => aimAt(h, kit, side.look, 1.2);
       put(h, bob, FAR);
+      put(h, kit, side.at);
       h.run(1200, steady);
       // The first shot the server fires from here on, drawn when the tick the remote bodies are shown at reaches it.
       const was = h.host.mounts.shots;
@@ -426,7 +433,7 @@ export function turretShots(tier: string, at: number, sources: Source[]): Shot[]
         if (tick < 0 && h.host.mounts.shots > was) tick = h.world.tick;
         return tick >= 0 && kit.shown >= tick;
       };
-      film.arm({ source: src.key, view: "from 8 m to the side", col, strip }, impactMs(h, ammo, Math.hypot(spot.x - T.x, spot.z - T.z)), extra);
+      film.arm({ source: src.key, view: "from 10 m to the side", col, strip }, impactMs(h, ammo, Math.hypot(spot.x - T.x, spot.z - T.z)), extra);
       put(h, bob, spot);
       until(h, [film], 8000, steady);
       h.run(300, steady);
@@ -461,13 +468,14 @@ export function jetShots(tier: string, at: number): Shot[] {
   const mounted = h.host.urban.mount(client, e);
   h.run(1500);
   if (pilotS.driving !== e) throw new Error(`the pilot did not take the jet's seat (result ${mounted})`);
-  walls(h, S.x, S.z, 40);
+  const stone = walls(h, S.x, S.z, 40);
   hour(h, ada, at);
   for (const strip of STRIPS) {
     const steady = (): void => aimAt(h, wes, { x: S.x, z: S.z + 14 }, 1.5);
     const ctl = pilot(h, pilotS);
-    // The cannon fires along the nose, level on the ground: the open strip is the ground beyond the wall's end.
-    ctl.yaw = strip === "wall" ? 0 : 0.6;
+    // The cannon fires along the nose, level on the ground: for the open strip the wall is taken away and the round runs on.
+    if (strip === "ground") for (const ref of stone) h.world.structs.remove(ref, GONE_TAKEN, h.world.tick);
+    ctl.yaw = 0;
     ctl.pitch = 0;
     h.run(1200, steady);
     for (const f of films) f.arm({ source: "jet", view: f === films[0] ? "the pilot's view" : "from 8 m to the side", col, strip }, impactMs(h, undefined, 40));
@@ -517,7 +525,9 @@ function thumbs(frames: { px: Uint8Array; file: string }[], w: number, h: number
 /** The pictures of a check, written into the label's set, which keeps what other runs took of other rows and columns. */
 function keep(back: Readback, prefix: string): string[] {
   const mine = pics.filter((p) => p.key.startsWith(prefix));
-  const set = new Map(readSet(LABEL).map((k) => [`${k.source}|${k.view}|${k.col}|${k.strip}|${k.moment}`, k]));
+  // A row taken again in a column replaces all it had there, whatever its views were called.
+  const again = new Set(mine.map((p) => `${p.source}|${p.col}`));
+  const set = new Map(readSet(LABEL).filter((k) => !again.has(`${k.source}|${k.col}`)).map((k) => [`${k.source}|${k.view}|${k.col}|${k.strip}|${k.moment}`, k]));
   const small: { px: Uint8Array; file: string }[] = [];
   let tw = 0, th = 0, missing = 0;
   const times = new Map<string, number[]>();
@@ -557,7 +567,7 @@ const COLS = (): string[] => {
   const tiers = ["lowpoly", "medium", "high", "ultra"], hours = ["13:00", "23:00"];
   return tiers.flatMap((t) => hours.map((hh) => `${t} ${hh}`));
 };
-const VIEW_ORDER = ["first person", "from 6 m to the side", "from 8 m to the side", "the pilot's view"];
+const VIEW_ORDER = ["first person", "from 6 m to the side", "from 10 m to the side", "the pilot's view", "from 8 m to the side"];
 const SHOT_ORDER = (k: Kept): number[] => {
   const s = SOURCES.findIndex((x) => x.key === k.source);
   const v = VIEW_ORDER.indexOf(k.view);
