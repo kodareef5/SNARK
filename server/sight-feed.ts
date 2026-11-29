@@ -4,6 +4,9 @@
 // changes inside while it cannot see is owed. Its own tribe's bases, and an admin, are sent everything.
 
 import type { Registry } from "../shared/content/registry.ts";
+import { chunkAt, type MapDims } from "../shared/coords.ts";
+import { SentView } from "../shared/net/view.ts";
+import type { EntityStore } from "../shared/sim/entities.ts";
 import { STRUCT_UNITS } from "../shared/coords.ts";
 import type { CollisionWorld } from "../shared/world/collide.ts";
 import type { BaseRegions } from "../shared/world/lattice/regions.ts";
@@ -45,10 +48,18 @@ export class SightFeed {
   private readonly where = inBase();
   private readonly eyes: Eye[] = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }];
   /** Last tick's work, for the bench. */
-  readonly stats = { asked: 0, withheld: 0, revealed: 0 };
+  readonly stats = { asked: 0, withheld: 0, revealed: 0, hiddenBodies: 0 };
+  private readonly ents: EntityStore;
+  private readonly dims: MapDims;
+  /** Per entity in some view this tick: the base gid it stands in a room of and the room, or 0 for none. */
+  private readonly bodyIn = new Map<number, number>();
+  private bodyTick = -1;
+  private readonly masked = new SentView();
 
-  constructor(world: CollisionWorld & { readonly structs: StructureStore; readonly reg: Registry }, rooms: BaseRooms, teamOf: (c: Client) => number, friendly: (a: number, b: number) => boolean) {
+  constructor(world: CollisionWorld & { readonly structs: StructureStore; readonly reg: Registry; readonly ents: EntityStore; readonly dims: MapDims }, rooms: BaseRooms, teamOf: (c: Client) => number, friendly: (a: number, b: number) => boolean) {
     this.structs = world.structs;
+    this.ents = world.ents;
+    this.dims = world.dims;
     this.rooms = rooms;
     this.teamOf = teamOf;
     this.friendly = friendly;
@@ -103,6 +114,49 @@ export class SightFeed {
     const rooms = this.seen(c, at.base, this.watch(c));
     for (const r of at.rooms) if (rooms[r] === 1) return false;
     return true;
+  }
+
+  /**
+   * The view as `c` may be sent it: a body (a survivor, a tame, a thing dropped) standing in a room of another tribe's
+   * base that `c` does not see into is left out. Returns `cur` itself where none is.
+   */
+  view(c: Client, cur: SentView, tick: number): SentView {
+    if (c.admin) return cur;
+    if (tick !== this.bodyTick) {
+      this.bodyIn.clear();
+      this.bodyTick = tick;
+    }
+    const ents = this.ents, team = this.teamOf(c);
+    const hidden = (k: number): boolean => {
+      const id = cur.id[k]!;
+      if (id === c.ent || this.friendly(team, ents.team[id]!)) return false;
+      let at = this.bodyIn.get(id);
+      if (at === undefined) {
+        const x = ents.x[id]!, y = ents.y[id]!, z = ents.z[id]!;
+        const where = this.rooms.pointIn(chunkAt(this.dims, x, z), x, y + 0.3, z, this.where);
+        at = where.base && where.rooms.length > 0 ? where.base.frame.gid * 65536 + where.rooms[0]! + 1 : 0;
+        this.bodyIn.set(id, at);
+      }
+      if (at === 0) return false;
+      const b = this.rooms.of(Math.floor(at / 65536));
+      if (!b || this.trusts(c, b.frame.team)) return false;
+      return this.seen(c, b, this.watch(c))[(at % 65536) - 1] !== 1;
+    };
+    let k = 0;
+    while (k < cur.count && !hidden(k)) k++;
+    if (k === cur.count) return cur;
+    const out = this.masked;
+    out.count = 0;
+    out.tick = cur.tick;
+    for (let i = 0; i < cur.count; i++) {
+      if (i >= k && hidden(i)) {
+        this.stats.hiddenBodies++;
+        continue;
+      }
+      out.copyFrom(cur, i);
+      out.urgent[out.count - 1] = cur.urgent[i]!;
+    }
+    return out;
   }
 
   /** Notes that `c` was not sent the row of `slot` in `chunk`. */

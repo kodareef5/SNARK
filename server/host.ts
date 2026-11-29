@@ -2868,6 +2868,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     { replicate: (c) => mounts.sync(c) },
     { snapshot: (c, view) => corpseReplication.sync(c, view) },
   ];
+  // After the mating bits are masked, bodies in rooms a session does not see into are left out.
+  const masked = game.replication.viewFor;
+  game.replication.viewFor = (c, cur) => sight.view(c, masked ? masked(c, cur) : cur, world.tick);
   const tick = walk(systems);
   game.onBeforeStep = tick.beforeStep;
   game.onStep = tick.step;

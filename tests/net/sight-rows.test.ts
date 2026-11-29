@@ -1,7 +1,10 @@
 // What of another tribe's base a client is sent (server/sight-feed.ts): what stands in a shut room is not in a stranger's
 // store until they can see in, then it comes without a building's sounds; what is placed inside after the door shuts
-// again is not sent them; their tribe's own base, and the same base to its own tribe, is sent whole.
+// again is not sent them; their tribe's own base, and the same base to its own tribe, is sent whole. A body in the room
+// is left out of a stranger's view as its walls' insides are.
 import { expect, test } from "bun:test";
+import { RemoteSample } from "../../client/core/session.ts";
+import { handleIndex } from "../../shared/ids.ts";
 import { camp, record, put, survivor } from "../kit/kit.ts";
 import { field } from "../kit/places.ts";
 import { house } from "../fixtures/house.ts";
@@ -25,9 +28,9 @@ function shutHouse() {
 }
 
 /** Takes `s` to `spot` on the ground, as an admin's teleport does, without making it one. */
-function go(h: Parameters<typeof put>[0], s: Parameters<typeof put>[1], spot: { x: number; z: number }): void {
+function go(h: Parameters<typeof put>[0], s: Parameters<typeof put>[1], spot: { x: number; z: number; y?: number }): void {
   const e = h.client(s)!.ent;
-  h.world.ents.setPosition(e, spot.x, h.world.hf.heightAt(spot.x, spot.z), spot.z);
+  h.world.ents.setPosition(e, spot.x, spot.y ?? h.world.hf.heightAt(spot.x, spot.z), spot.z);
   h.world.history.discontinuity(e);
   h.run(100);
 }
@@ -76,4 +79,23 @@ test("the house's own tribe is sent all of it, and a stranger behind the house n
   go(h, ada, { x: 144.5, z: 125 });
   h.run(1500);
   expect(holds(ada, box, crate)).toBe(true);
+});
+
+test("a survivor hiding in a shut room is not in a stranger's view until the door opens", () => {
+  const { h, ada, b, floor } = shutHouse();
+  const cid = survivor(h, "cid");
+  record(h, cid).team = TRIBE;
+  go(h, cid, { x: 143, z: 143, y: floor + 0.01 });
+  go(h, ada, { x: 144.5, z: 128 });
+  h.run(1000);
+  const sees = (): boolean => {
+    const seen = new RemoteSample();
+    ada.sampleRemote(seen);
+    return [...seen.id.subarray(0, seen.count)].includes(handleIndex(cid.ownHandle));
+  };
+  expect(sees()).toBe(false);
+  h.world.structs.remove(b.at("door_stone", 3, 0, 0, 0));
+  b.put("door_open_stone", 3, 0, 0, 0);
+  h.run(1000);
+  expect(sees()).toBe(true);
 });
