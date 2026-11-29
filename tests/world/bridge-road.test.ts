@@ -13,6 +13,8 @@ import { flatWorld } from "../fixtures/world.ts";
 import { gridAt } from "../../tools/mapworld/base.ts";
 import { bridgeHoles, corridorIndex, LEVEL, makeBridges, roadDeckSlab, worldFrame, type Corridor, type DeckPoint } from "../../tools/mapworld/bridges.ts";
 import { underDeck } from "../../tools/mapworld/ruins.ts";
+import { HEADROOM } from "../../tools/boat/marinas.ts";
+import { DOCK } from "../../content/docks.ts";
 import { inRing, Mason } from "../../tools/mapworld/ruin-geometry.ts";
 import type { Site } from "../../tools/mapworld/statics.ts";
 import { cutBridgeWater, type Way } from "../../tools/mapworld/ways.ts";
@@ -248,6 +250,26 @@ test("deeper shoulder grading follows its surveyed road and preserves lower cros
     expect(height[index(128, 130)]).toBe(7.5);
     expect(height[index(128, 126)]).toBe(8);
     expect(height[index(130, 126)]).toBe(8);
+  } finally { rmSync(source, { recursive: true, force: true }); }
+});
+
+test("a deep fill along a surveyed road stops at the deck's first slab", () => {
+  const source = mkdtempSync(join(tmpdir(), "snark-road-fill-"));
+  try {
+    mkdirSync(join(source, "base"));
+    writeFileSync(join(source, "base/roads.geojson"), JSON.stringify({ features: [{ properties: { width_m: 8 }, geometry: { type: "LineString", coordinates: [[100, 128], [156, 128]] } }] }));
+    const grid = gridAt([-128, -128, 128, 128]), n = grid.nx * grid.nz;
+    const height = new Float32Array(n).fill(8), water = new Uint8Array(n), gaps = new Uint8Array(n), surface = new Uint8Array(n).fill(S.STREET);
+    const site = { source, ground: { grid, height, water, gaps, surface }, toLattice: (x: number, z: number) => [x, z], groundAt: () => 10 } as unknown as Site;
+    const index = (x: number, z: number) => (grid.z1 - z) / 2 * grid.nx + (grid.x1 - x) / 2;
+    // A deck climbing from its entrance at 10 m: its first slab at the abutment, a second 4 m on, 2.3 m over the ground.
+    const e: RoadEntrance = { x: 128, y: 10, z: 128, dx: 1, dz: 0, width: 8, slabs: [{ kind: "core:zruin_floor4_concrete", x: 128, y: 9.8, z: 128, yaw: 0 },
+      { kind: "core:zruin_floor4_concrete", x: 132, y: 10.1, z: 128, yaw: 0 }] };
+    const roads = roadIndex(site), line = roadRunout(site, e, roads);
+    surveyRoadShoulder(site, e, roads, line!);
+    gradeRoadEntrances(site, [e]);
+    expect(height[index(128, 128)]).toBeGreaterThan(9.9);
+    expect(height[index(132, 128)]).toBe(8);
   } finally { rmSync(source, { recursive: true, force: true }); }
 });
 
@@ -804,3 +826,20 @@ test("a box of a walk stands under no deck that runs low over it", () => {
   const { deck: _, ...onto } = deck(5.75);
   expect(underDeck(box, corridorIndex([onto]))).toBe(false);
 });
+
+test("a pier over a dock's end on the bank clears it and has no support there", () => {
+  // A pier 450 m long along the bank, too long to be a dock, and a marina's dock of 60 m out into the water from under it.
+  const { site, done } = waySite([road(1, 1, "pier", [[-200, 0], [0, 0], [250, 0]], "pier"), road(2, 1, "pier", [[0, 60], [0, 1]], "pier")],
+    (_x, z) => (z < 262 ? .15 : -3));
+  writeFileSync(join(site.source, "blocks/places.json"), JSON.stringify([{ kind: "marina", name: "Harbour", e: 0, n: 40 }]));
+  Object.assign(site, { footprints: [], world: {} });
+  try {
+    const built: Mason[] = [], made = makeBridges(site, (m) => { built.push(m); return true; }), pier = made.records.find((r) => r.id === 1)!.deck;
+    expect(made.records.some((r) => r.id === 2)).toBe(false);
+    const over = pier.reduce((a, b) => Math.abs(b.x - 256) < Math.abs(a.x - 256) ? b : a), far = pier.reduce((a, b) => Math.abs(b.x - 56) < Math.abs(a.x - 56) ? b : a);
+    expect(over.y - .4).toBeGreaterThan(DOCK.height + HEADROOM);
+    expect(far.y).toBeLessThan(2.5);
+    expect(built.flatMap((m) => m.pieces).filter((q) => q.kind.includes("_pier4_") && Math.hypot(q.x - 256, q.z - 257) < 6)).toEqual([]);
+  } finally { done(); }
+});
+

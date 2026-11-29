@@ -102,7 +102,7 @@ export interface MarinaGround {
 
 const RAD = Math.PI / 180;
 /** The room a survivor walks in over a dock's deck, which nothing else may stand in: a pier's deck over it, a building's overhang. */
-const HEADROOM = 2.1;
+export const HEADROOM = 2.1;
 /** How near a module's middle is to a run's line where the two meet: half a walkway, half a module and a margin. */
 export const JOINT = DOCK.walk / 2 + DOCK.length / 2 + .6;
 const yawOf = (dx: number, dz: number): number => ((Math.atan2(dx, dz) / RAD) % 360 + 360) % 360;
