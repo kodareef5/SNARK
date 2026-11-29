@@ -43,7 +43,7 @@ export const WEAPONS: readonly Def[] = [
   // A bow does half the arrow's damage undrawn and all of it after 1.2 s of draw (DRAW_MIN, shared/sim/damage.ts).
   // ark.wiki.gg, Bow, infobox, 2026-11-15: weight 8; durability 50 at 1 a use, so 50 uses. Its reloadtime of 4.3 is not
   // taken: our 0.66 s stands (DEV134).
-  { type: "item", class: "weapon", id: id("bow"), stack: 1, weight: 8, color: 3, weapon: { kind: "bow", ammo: ARROWS, power: 1, reload: 0.66, draw: 1.2, uses: 50, melee: BLOW, mesh: id("bow"), hold: "bow", muzzle: [0.017, 0.097, -0.022], ...BOW_AIM } },
+  { type: "item", class: "weapon", id: id("bow"), stack: 1, weight: 8, color: 3, weapon: { kind: "bow", ammo: ARROWS, power: 1, reload: 0.66, draw: 1.2, uses: 50, melee: BLOW, mesh: id("bow"), hold: "bow", muzzle: [0.015, 0.097, -0.022], ...BOW_AIM } },
   // A stone arrow from a crossbow does 95, a tranquilizer arrow 34.5 (ARK 35, DEV137).
   // ark.wiki.gg, Crossbow, infobox, 2026-11-15: weight 8; reloadtime 2.61 (its rateoffire 0.383 is one over it); durability
   // 100 at 1 a use, so 100 uses.

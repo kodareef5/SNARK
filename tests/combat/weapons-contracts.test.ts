@@ -154,3 +154,16 @@ test("every stub compiles into its column or timing, read by nothing, and what i
   expect(bad({ ...SMOKE, weapon: { ...SMOKE.weapon!, auto: true, cloud: { prop: "core:bag", seconds: 40 } } })).toEqual(["arms:smoke: weapon.auto, reloadEach, spread, recoil and melee are a bow's or gun's", 'arms:smoke: "core:bag" is not a prop/cloud']);
   expect(bad({ ...CHOKING, only: ["core:stone"], after: "core:stone" })).toEqual(['arms:choking: "core:stone" is not a species', 'arms:choking: "core:stone" is not a buff']);
 });
+
+test("a sighted hold needs a muzzle, a bow may have one, and a round's flash is 0 to 1 metres", () => {
+  const bad = (to: Def): string[] => compilePacks([CORE_PACK, pack(ARMS.map((d) => (d.id === to.id ? to : d)))]).errors;
+  expect(bad({ ...GUN, weapon: { ...GUN.weapon!, pose: "sighted" } })).toEqual(['arms:gun: weapon.pose "sighted" is a rifle\'s or pistol\'s hold, sighted from its weapon.muzzle']);
+  expect(bad({ ...GUN, weapon: { ...GUN.weapon!, pose: "sighted", muzzle: [0, 0.02, 0.6] } })).toEqual([]);
+  expect(bad({ ...SHELL, ammo: { ...SHELL.ammo!, flash: 1.5 } })).toEqual(["arms:shell: ammo.flash is metres from 0 to 1"]);
+  const r = compilePacks([CORE_PACK, pack(ARMS.map((d) => (d.id === SHELL.id ? { ...SHELL, ammo: { ...SHELL.ammo!, flash: 0.28 } } : d)))]).registry!;
+  expect([r.ammoFlash[r.index.get("arms:shell")!]!, r.ammoFlash[r.index.get("arms:flare")!]!].map((v) => +v.toFixed(2))).toEqual([0.28, 0]);
+  // A muzzle alone does not sight a hold; the word does.
+  expect([reg.holdPose[reg.index.get("core:bow")!], reg.heldHas[reg.index.get("core:bow")!]]).toEqual([0, 1]);
+  const bow = WEAPONS.find((d) => d.id === "core:bow") as ItemDef;
+  expect(compilePacks([CORE_PACK, pack([{ ...bow, id: "arms:bow", weapon: { ...bow.weapon!, vent: [0, 0, 0] } }])]).errors).toEqual(["arms:bow: weapon.vent and round are a gun's"]);
+});
